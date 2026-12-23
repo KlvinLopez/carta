@@ -1,8 +1,8 @@
 # ADR-023 — El panel del dueño vive en su propia dirección, servido por la misma imagen
 
-**Estado:** propuesta · **Fecha:** 2026-12-22 · **Enmienda, si se acepta:** [ADR-016](ADR-016-service-worker-red-primero.md) (el *service worker* deja de cubrir el panel) y [02 §12](../../plan/02_Arquitectura_v1.md) (cabeceras y permisos por dirección) · **No cambia:** ADR-012, ADR-015, ADR-018 ni ADR-019 · **Especificación:** [`docs/specs/005-panel-en-su-subdominio/spec.md`](../../specs/005-panel-en-su-subdominio/spec.md) (US-43) · **Decisiones:** A3 y C6, puntos 1 y 4, del registro (`docs/plan/decisiones/registro.json`)
+**Estado:** aceptada (Calvin, 2026-12-23, al aprobar la Spec 005; se construye con T-4.39 a T-4.43) · **Fecha:** 2026-12-22 · **Enmienda:** [ADR-016](ADR-016-service-worker-red-primero.md) (el *service worker* deja de cubrir el panel) y [02 §12](../../plan/02_Arquitectura_v1.md) (cabeceras y permisos por dirección) · **No cambia:** ADR-012, ADR-015, ADR-018 ni ADR-019 · **Especificación:** [`docs/specs/005-panel-en-su-subdominio/spec.md`](../../specs/005-panel-en-su-subdominio/spec.md) (US-43) · **Decisiones:** A3 y C6, puntos 1 y 4, del registro (`docs/plan/decisiones/registro.json`)
 
-Las direcciones de este documento usan el nombre recomendado, `panel.carta.cooking` (staging: `panel-staging.carta.cooking`). Lo confirma Calvin en la tarjeta A18.
+Las direcciones de este documento usan el nombre que Calvin aprobó en la tarjeta A18: `panel.carta.cooking` (staging: `panel-staging.carta.cooking`).
 
 ## Contexto
 

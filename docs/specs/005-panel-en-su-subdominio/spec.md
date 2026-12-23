@@ -1,6 +1,6 @@
 # Spec 005 — El panel en su propia dirección
 
-**Fecha:** 2026-12-22 · **Estado:** borrador · **Pedida por:** Calvin (tarjetas A3 y C6, puntos 1 y 4, del registro de decisiones) · **Historia:** US-43 (nueva) · **ADR:** [ADR-023](../../mvp/adr/ADR-023-panel-en-su-subdominio.md) (propuesta) · **Insumo:** pruebas en Chromium con el build de hoy (§10), documentación oficial de Railway, Cloudflare, Firebase, Google y MDN consultada el 22 de diciembre de 2026, y `docs/plan/decisiones/registro.json`
+**Fecha:** 2026-12-22 · **Estado:** aprobada (Calvin, 23 de diciembre de 2026: tarjetas A18, A19, A20 y B23, con sus lecturas de §13) · **Pedida por:** Calvin (tarjetas A3 y C6, puntos 1 y 4, del registro de decisiones) · **Historia:** US-43 (nueva) · **ADR:** [ADR-023](../../mvp/adr/ADR-023-panel-en-su-subdominio.md) (aceptada) · **Insumo:** pruebas en Chromium con el build de hoy (§10), documentación oficial de Railway, Cloudflare, Firebase, Google y MDN consultada el 22 de diciembre de 2026, y `docs/plan/decisiones/registro.json`
 
 ---
 
@@ -18,16 +18,16 @@
 
 **Lo que esto no puede hacer.** La tarjeta que aprobaste decía que ninguna otra página podría *abrir* el panel. No se puede impedir: cualquiera puede poner un enlace. Sí se impide que lo vea, lo maneje o lea lo que guarda. Y como la nota que escribe un comensal se lee dentro del panel, la mudanza no la cubre: por eso revisamos aparte que ningún texto se pueda convertir en código.
 
-**Qué tienes que decidir** (detalle en §8):
+**Qué decidiste el 23 de diciembre de 2026** (el razonamiento, en §8): **sí a las cuatro**, tal como se recomendaban.
 
-| Tarjeta | Pregunta | Recomiendo |
+| Tarjeta | Pregunta | Respuesta |
 |---|---|---|
 | A18 | ¿Se llama `panel.carta.cooking`? | Sí |
 | A19 | La app de los meseros, ¿se queda en `carta.cooking` por ahora? Seguiría expuesta a un código metido en la carta. Moverla obliga a autorizar otra vez cada teléfono | Sí |
 | A20 | Después de publicar en producción, ¿que una revisión automática confirme que las protecciones siguen puestas? Si algo no coincide, lo ves en rojo en GitHub; no deshace nada. Para esto, la maestra cambia el archivo que publica (`deploy.yml`) | Sí |
 | B23 | Si Railway no deja añadir la segunda dirección con tu plan, ¿subes al plan Pro? De 10 a 15 USD más al mes al principio. Pro incluye 20 USD de uso: cuando Carta gaste eso, pagarás lo mismo que sin Pro | Sólo si pasa |
 
-Contesta esas cuatro tarjetas en la página de decisiones. A18 incluye aprobar la spec y sus lecturas (§13).
+A18 incluye la spec y sus lecturas (§13).
 
 **Qué tienes que hacer** (clic a clic en §6):
 1. **Desde que apruebes, sólo en staging:** añadir la dirección nueva en Firebase, en Cloudflare y en Railway.
@@ -131,7 +131,7 @@ Con la semilla: La Ceiba, mesa 7, su dueña y su mesero.
 
 ## 6. Los pasos
 
-Todos los nombres suponen un sí a la tarjeta A18. **Primero todo en staging; producción no se toca hasta que escribas «6 de 6».** En los dos ambientes, primero Cloudflare y después Railway. Si el panel abriera sin su regla, el servidor contaría a todos sus visitantes como uno solo.
+**Primero todo en staging; producción no se toca hasta que escribas «6 de 6».** En los dos ambientes, primero Cloudflare y después Railway. Si el panel abriera sin su regla, el servidor contaría a todos sus visitantes como uno solo.
 
 | Etapa | Quién | Empieza cuando | Termina cuando |
 |---|---|---|---|
@@ -161,7 +161,7 @@ Todos los nombres suponen un sí a la tarjeta A18. **Primero todo en staging; pr
 
 **C. Railway** (después de «Cloudflare listo»)
 1. Proyecto **carta** → selector en **staging** → **api** → **Settings** → **Networking** → **+ Custom Domain** → `panel-staging.carta.cooking`, puerto `8000`.
-2. **Si no te deja**, mándale a la maestra el texto del aviso. Si en la tarjeta B23 dijiste que sí, sube el plan en tu cuenta de Railway y repite el punto 1. Si dijiste que no, detente aquí: ella prepara el otro camino y te escribe con los pasos.
+2. **Si no te deja**, mándale a la maestra el texto del aviso. Si es por el plan, súbelo a Pro en tu cuenta de Railway (tarjeta B23) y repite el punto 1. Si es por otra cosa, detente aquí: ella prepara el otro camino y te escribe con los pasos.
 3. Copia los dos registros (CNAME y TXT) y mándaselos. Ella los crea y te escribe «registros listos».
 4. Desde ese aviso, espera la palomita verde. Suele tardar [hasta una hora](https://docs.railway.com/networking/domains/working-with-domains). Si al día siguiente no está, avisa.
 5. Abre `https://panel-staging.carta.cooking/health`. Debe decir `"borde":"vigente"`. Si dice otra cosa, avisa y no sigas.
@@ -212,7 +212,7 @@ Esa noche, la dirección nueva enseña la versión anterior completa. No la uses
 Con los restaurantes cerrados. Si estás dando de alta uno, termínalo antes: un alta a medias se pierde.
 1. Railway → **produccion** → **api** → **Variables** → **New Variable** → `DOMINIO_PANEL` = `panel.carta.cooking`, sin `https://` → **Deploy**. Espera a que el despliegue diga **Active**. **Sin esa variable, v0.3.0 no arranca**, y sigue la versión anterior.
 2. Fusiona el PR de `VERSION` y aprueba el despliegue, como siempre.
-3. Espera la prueba de humo, en esa misma pantalla de GitHub. Si aceptaste A20, incluye la revisión de las protecciones. En verde, sigue. **En rojo**, abre el menú de una mesa y tu panel:
+3. Espera la prueba de humo, en esa misma pantalla de GitHub. Incluye la revisión de las protecciones (A20). En verde, sigue. **En rojo**, abre el menú de una mesa y tu panel:
    - si alguno no abre, haz *Rollback* (6.7);
    - si los dos abren, no hagas *Rollback*. Mándale a la maestra lo que dice el rojo y sigue con 4 y 5, pero **no avises a los dueños** hasta que te conteste.
 4. Abre `carta.cooking/admin` en tu teléfono. Debes acabar en `panel.carta.cooking`, entrar y ver tu menú. Si no, escríbele a la maestra y no avises a los dueños todavía.
@@ -278,9 +278,9 @@ Para qué sirve: mientras la dirección vieja siga en la lista, una pestaña vie
 
 **Un sábado lleno, sin ataque:** no hay topes nuevos ni nada que dependa de cuánta gente hay. La regla de tasa de Cloudflare sigue siendo de 300 peticiones por 10 s y por IP (`deploy/railway/README.md`), ahora sumando las dos direcciones, igual que hoy suman las tres áreas.
 
-## 8. Preguntas abiertas
+## 8. Preguntas contestadas
 
-Se contestan en la página de decisiones. Aquí está sólo el razonamiento de cada tarjeta.
+Calvin las contestó el 23 de diciembre de 2026 en la página de decisiones, todas con la opción recomendada. Aquí queda el razonamiento de cada tarjeta.
 
 **[ACLARAR-1 → tarjeta A18] ¿Cómo se llama la dirección?** La dueña la va a dictar por teléfono y a guardar en favoritos.
 - **`panel.carta.cooking` (recomendada):** es la palabra que ya usa la app.
@@ -327,9 +327,9 @@ Además, `humo` descarga el código de la etiqueta que se publica, y por eso pas
 | Trusted Types en Safari y Firefox: aquí sólo hay Chromium | El iPhone de Calvin en 6.3; WebKit, si sale D14 |
 | Cuánto vive un enlace de acceso por correo: Firebase no lo documenta | No detiene nada: la redirección no caduca |
 
-## 9. Tareas propuestas
+## 9. Tareas
 
-IDs provisionales (T-4.38 ya es el candado de la base, C6.2). **T-4.39, T-4.40 y T-4.41 entran juntas a `master`**: por separado, el panel o la CI se quedan rotos.
+Cada encargo completo está en [04 §8](../../plan/04_Fases_y_Tareas.md): **T-4.39** (servidor), **T-4.40** (entrada del panel), **T-4.41** (guiones y CI), **T-4.42** (XSS y Trusted Types) y **T-4.43** (cabeceras tras cada despliegue). **T-4.39, T-4.40 y T-4.41 entran juntas a `master`**: por separado, el panel o la CI se quedan rotos.
 
 ```mermaid
 flowchart LR
@@ -341,88 +341,6 @@ flowchart LR
     D --> V[v0.3.0]
     E --> V
 ```
-
-### T-4.39 — Cada dirección sirve sólo lo suyo (servidor)
-**Depende de:** esta spec aprobada · **Carriles:** I (`app/core/`, `deploy/`), A (`app/api/admin/`) · **Modelo:** Opus `xhigh` (decisión 10: seguridad; un error deja todo en 404 o abre el panel) · **Cuándo:** antes de v0.3.0
-**Criterios:** AC-43.1 a AC-43.5, AC-43.7, AC-43.9, AC-43.10, AC-43.11
-**Entregable:**
-1. `DOMINIO_PANEL` en `Settings`, validada como `DOMINIO`; `.env.example` lleva `DOMINIO_PANEL=panel.localhost`. En pruebas, dos nombres propios. **El filtro está encendido en todos los entornos.**
-2. La tabla y el filtro del ADR-023 §2. La prueba recorre las rutas de la aplicación y los archivos de la raíz del build, **`/index.html` incluido**: sin él, el worker de los comensales no se instala.
-3. `RespaldoSpa` entrega `panel.html` a toda ruta de `/admin` en el panel; hoy sólo conoce `index.html`, también para el tipo de contenido y la marca de la cámara (`app/core/estaticos.py`). Con prueba del build sin `panel.html`.
-4. Cabeceras y CSP por dirección (ADR §5), también en el 500, sin Trusted Types todavía. `/health` con `sitio`.
-5. La redirección 302, sólo para GET y HEAD, armada con `raw_path` y `query_string` sin decodificar, y el 410 `PANEL_EN_OTRA_DIRECCION`; los dos con `no-store`. El 410 lo da el filtro y no entra al contrato. Pruebas con `%3F`, `%23` y `%0d%0a`.
-6. El enlace del personal en la respuesta del restaurante, desde `enlaces.py`.
-7. La línea del panel prueba todas las cookies con su nombre y acepta la que valide (ADR §3).
-8. **Las pruebas que rompe el filtro** [contadas el 22 de diciembre sobre `be081db`]:
-   - 40 archivos llaman a `/api/v1/admin`: el cliente de `tests/conftest.py` elige el nombre por el prefijo de la ruta;
-   - 13 archivos crean un cliente con su propia `base_url`, y 8 de ellos llaman a `/api/v1/admin`;
-   - 2 levantan uvicorn en `127.0.0.1` (`test_tope_cuerpo.py`, `test_avisos_dos_workers.py`);
-   - 12 arman la petición ASGI a mano (`"type": "http"`): se revisa que lleven `Host`.
-9. La guía (`deploy/railway/README.md`; `deploy/README.md` §4 con el paso de Firebase y la variable tras un *Rollback*; la sección L con el monitor del panel; la sección J con una expresión que cubra `/api/v1/admin/eventos/{rid}`; `deploy/vps/`: el `Caddyfile` con los dos nombres y `DOMINIO_PANEL` en la lista de variables de `docker-compose.yml`, que es explícita), y `DOMINIO_PANEL` en las variables que `scripts/railway.py` vigila.
-
-**Límites:** ninguna credencial cambia de forma, vida ni `Path`. `X-Forwarded-Host` no se lee.
-**Verificar:** `uv run pytest tests/unit/test_sitios.py tests/integration/test_sitios.py tests/integration/test_seguridad_headers.py`; mutaciones: quitar una fila de la tabla, aceptar un nombre con punto final o repetido, cambiar 302 por 301, y armar la redirección con la ruta decodificada; puerta de calidad.
-**Marcha atrás:** revertir el PR de las tres.
-
-### T-4.40 — La entrada propia del panel (frontend)
-**Depende de:** el contrato de T-4.39 (puntos 5 y 6) · **Carriles:** C, y `frontend/src/{App,main}.tsx`, `src/pwa/`, `vite.config.ts` · **Modelo:** Sonnet `high` · **Cuándo:** antes de v0.3.0
-**Criterios:** AC-43.8, AC-43.9, AC-43.12, AC-43.13, AC-43.14, AC-43.20
-**Entregable:**
-1. `panel.html` y su entrada: sin manifiesto, sin registrar el worker y quitando el que encuentre con sus cachés (`liberarServiceWorker`). `App.tsx` pierde `/admin`; `admin` sale de `RUTAS_SPA`.
-2. La limpieza de la sesión vieja al arrancar la carta y en cada `visibilitychange` a visible: vaciar el almacén de Firebase, nunca borrar la base (se bloquea con otra pestaña abierta), sin esperarla para pintar y sin crear la base donde no existe.
-3. El aviso en la pantalla de acceso, una versión.
-4. El motivo cuando la cámara falta: permiso negado, sin cámara o navegador sin lector (Safari de iPhone [no lo trae activado](https://caniuse.com/mdn-api_barcodedetector)).
-5. `entornoDe` (`observabilidad/limpieza.ts`) reconoce `panel-staging.`: hoy lo tomaría por producción.
-6. `npm run dev` con `localhost:5173` y `panel.localhost:5173`; Vite [admite `.localhost` por omisión](https://vite.dev/config/server-options.html), pero el proxy de `/api` escrito como texto cambia el `Host` por el del destino, y el filtro contestaría 410 a todo el panel: pasa a `{ target, changeOrigin: false }`.
-7. `presupuesto.mjs` para las dos entradas. En el prototipo la carta pasó de 2 a 7 archivos iniciales: hay que juntarlos o medir otra vez AC-01.1.
-
-**Verificar:** `npm --prefix frontend test && npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; `node frontend/scripts/verificar-pwa.mjs`.
-**Marcha atrás:** con T-4.39.
-
-### T-4.41 — Los guiones y la CI con dos direcciones
-**Depende de:** las ramas de T-4.39 y T-4.40 · **Carriles:** I (`frontend/scripts/`, `scripts/`, `.github/workflows/ci.yml`) · **Modelo:** Sonnet `high` · **Cuándo:** antes de v0.3.0
-**Criterios:** AC-43.6, AC-43.8, AC-43.10, AC-43.12, AC-43.14
-**Entregable:**
-1. `comun.mjs` con las dos direcciones. Node no resuelve `panel.localhost`: se llama a `127.0.0.1` con el `Host` escrito.
-2. `verificar-panel.mjs`: los ataques de §7, la cookie falsa con `Path=/`, la mudanza con el worker de v0.2.0 instalado, la red lenta y la marcha atrás. La CI trae la etiqueta `v0.2.0` como ya trae `v0.1.0` y construye su frontend **con su propio `package-lock.json`**: el SDK de Firebase es otro. Incluye una pestaña vieja de v0.2.0 abierta mientras se abre la carta: qué enseña y qué queda en IndexedDB, antes y después de volver a la carta. **Con dos nombres del mismo sitio y HTTPS** (certificado desechable y `--host-resolver-rules`), porque `localhost` y `panel.localhost` son sitios distintos para el navegador.
-3. `verificar-camara.mjs` contra el panel, también al recargar con 304.
-4. `verificar-pwa.mjs` con el filtro encendido: el worker se instala y el menú abre sin red.
-5. **Lo que rompe el filtro fuera de las pruebas:**
-   - todo guion que use `prepararServidor` de `comun.mjs`, porque su `admin()` y la aprobación del aparato van a `/api/v1/admin` en `localhost`: `medir-ac-01-1.mjs`, `verificar-eventos.mjs`, `verificar-personal.mjs`, `verificar-pwa.mjs`, `verificar-camara.mjs` y los `capturas-*` del panel;
-   - `ci.yml`: el trabajo del contrato habla con `http://127.0.0.1:8000`, que deja de ser un nombre conocido, y `probar_contrato.py` usa la dirección del panel para `/api/v1/admin`; el trabajo `imagen` arranca con `.env.example` y pregunta por `localhost:8000`, que sigue siendo la carta: se le añade el panel;
-   - `pruebas/carga/`: la lista de destinos de `lib/red.mjs`, la de `carga.mjs`, y los `127.0.0.1` por omisión de `carga.mjs`, `rafaga.py` y `local/medir.mjs`.
-
-**Verificar:** `node frontend/scripts/verificar-todo.mjs`; cada comprobación nueva en rojo con una mutación (skill `/pruebas`).
-**Marcha atrás:** con T-4.39.
-
-### T-4.42 — Revisión de XSS y Trusted Types (C6.1)
-**Depende de:** las tres anteriores, integradas · **Carriles:** I, C y E · **Modelo:** Opus `xhigh` (seguridad) · **Cuándo:** antes de v0.3.0 y de la prueba de teléfonos
-**Criterios:** AC-43.15, AC-43.16, AC-43.17
-**Entregable:**
-1. Revisión escrita en `docs/plan/seguridad/`: cada sitio donde entra texto de una persona o de un PDF, y cada pantalla que lo pinta, con las URL (logo, fotos, enlaces).
-2. Prueba que falla si aparece una función que convierte texto en página.
-3. La política `carta` para registrar el worker, con lista cerrada en la carta; en el panel, `require-trusted-types-for 'script'` sin lista (ADR §8). `TRUSTED_TYPES` con `exigir`, `informar` y `apagado`; la comprobación de cabeceras avisa si producción no exige.
-4. Los avisos por Sentry, sin dirección, sin texto, y uno por regla y carga. Hoy no llegaría ninguno: `limpiarEvento` descarta lo que no trae excepción y el SDK carga después de `load`. Van como excepción propia, con un escucha en la entrada que guarda los de antes (tope de 10), y se descartan los de extensiones. En staging se provoca uno en cada dirección y se confirma que llega: sin eso, «cero avisos» no dice nada.
-5. Un guion que guarda textos maliciosos en todos los campos y visita todas las pantallas con la política exigida.
-6. Una prueba con teléfono emulado y sesión abierta, con la política de Google renombrada y con su segundo archivo cortado: el panel abre sin esperar.
-7. El estudio de dar el `popupRedirectResolver` sólo a `signInWithPopup`. En la prueba quitó los dos bloqueos; falta el regreso por redirección (`getRedirectResult` y `signInWithRedirect` en `proveedor.ts`), y que el enlace por correo no dependa de Google. Si no se puede, se dice y se deja el punto 6 sólo para la política renombrada.
-
-**Verificar:** el guion nuevo y `verificar-todo.mjs` con `TRUSTED_TYPES=exigir`, sin avisos; una mutación con `innerHTML` los pone en rojo.
-**Marcha atrás:** `TRUSTED_TYPES=informar`, sin código.
-
-### T-4.43 — Las cabeceras, comprobadas tras cada despliegue (C6.4)
-**Depende de:** T-4.39 a T-4.41, integradas; `deploy.yml`, del sí a A20 · **Carriles:** I · **Modelo:** Sonnet `high` · **Cuándo:** antes de v0.3.0
-**Criterios:** AC-43.18, AC-43.19
-**Entregable:** `scripts/comprobar_cabeceras.py`, sólo con la biblioteca estándar y con su propia tabla:
-- **tipos de respuesta:** documento, estático, archivo suelto, API privada, error 404 y redirección;
-- **reparto:** la API del dueño en la carta, la del comensal en el panel, `/index.html` en la carta y `panel.html` en ninguna;
-- **dónde:** en la CI contra el servidor local; en staging la corre la maestra al integrar (skill `/desplegar`) y anota el resultado en su fila de 04 §11; con el sí a A20, en `deploy.yml`;
-- **nunca en verde sin correr:** se salta sólo con las etiquetas `v0.1.*` y `v0.2.*`.
-
-El 500 no se puede provocar en un sitio publicado: lo cubre la prueba de T-4.39.
-
-**Verificar:** en verde contra el servidor local; en rojo con cada cabecera cambiada en un proxy de prueba, y sin el archivo en una etiqueta `v0.3.*` simulada.
-**Marcha atrás:** quitar el paso; no toca la aplicación.
 
 ## 10. Qué se comprobó, y cómo
 
@@ -467,11 +385,11 @@ Tres lecturas independientes revisaron el primer borrador, y una de seguridad en
 - Separar el servidor en dos procesos o dos bases.
 - Los puntos 2, 3 y 5 de C6, que son tareas propias.
 
-## 12. Impacto en el plan (propuesta)
+## 12. Impacto en el plan
 
-Cuando Calvin apruebe: US-43 y sus criterios en 01 §6; 02 §11 y §12; las cinco tareas en 04 §8; `docs/legal/inventario-de-datos.md` (dónde vive la sesión del dueño); el mapa de arquitectura (borde y PWA); los índices de specs y de ADR; y la línea de estado del ADR-016.
+Con la aprobación entraron US-43 y sus criterios en 01 §6, las cinco tareas en 04 §8 y los índices. Con T-4.39 a T-4.43, porque describen lo que ya está construido: 02 §11 y §12; `docs/legal/inventario-de-datos.md` (dónde vive la sesión del dueño); el mapa de arquitectura (borde y PWA); y la línea de estado del ADR-016.
 
-## 13. Lecturas que Calvin aprueba con la tarjeta A18
+## 13. Lecturas que Calvin aprobó con la tarjeta A18
 
 1. «Ninguna otra página puede abrirlo» se lee como «ninguna puede verlo, manejarlo ni leer lo que guarda».
 2. Los dueños entran una vez más, sin versión de gracia en la que el panel funcione en las dos direcciones.

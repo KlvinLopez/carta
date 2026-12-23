@@ -1,6 +1,6 @@
 # ADR-024 — Un restaurante se da de baja en dos etapas: primero se apaga, y se borra cuando se sepa qué hay que guardar
 
-**Estado:** propuesta · **Fecha:** 2026-12-23 · **Enmienda, si se acepta:** la etapa 1, ninguna regla ni invariante. La etapa 2, cuando se apruebe: la regla dura 9 de `CLAUDE.md` y [03 §5.1 y §7](../../plan/03_Datos_v1.md) · **No cambia:** [ADR-017](ADR-017-el-personal-lleva-el-ciclo.md), [ADR-019](ADR-019-aparatos-del-personal.md), [ADR-020](ADR-020-historial-del-plan-gratuito.md) ni [ADR-022](ADR-022-analitica-por-visita.md) · **Especificación:** [`docs/specs/006-baja-de-un-restaurante/spec.md`](../../specs/006-baja-de-un-restaurante/spec.md) (US-44) · **Decisiones:** E2 del registro; por decidir, E3
+**Estado:** aceptada en su etapa 1 (Calvin, 2026-12-23, tarjeta E3; se construye con T-4.47 y T-4.48); la etapa 2 sigue propuesta · **Fecha:** 2026-12-23 · **Enmienda:** la etapa 1, ninguna regla ni invariante. La etapa 2, cuando se apruebe: la regla dura 9 de `CLAUDE.md` y [03 §5.1 y §7](../../plan/03_Datos_v1.md) · **No cambia:** [ADR-017](ADR-017-el-personal-lleva-el-ciclo.md), [ADR-019](ADR-019-aparatos-del-personal.md), [ADR-020](ADR-020-historial-del-plan-gratuito.md) ni [ADR-022](ADR-022-analitica-por-visita.md) · **Especificación:** [`docs/specs/006-baja-de-un-restaurante/spec.md`](../../specs/006-baja-de-un-restaurante/spec.md) (US-44) · **Decisiones:** E2 y E3 del registro
 
 Este documento no es asesoría legal. Las mediciones están en la spec, §10.
 

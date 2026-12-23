@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-23",
-  "actualizado_texto": "23 de diciembre de 2026: nueva, si quieres ver qué mesas se liberaron sin cobrar (C11). Siguen esperando tu sí el panel en su propio subdominio (A18, A19, A20 y B23), las enmiendas A17 y B20, cada cuánto respaldar (B24) y dar de baja un restaurante en dos etapas (E3); y los correos de aviso (B21 y B22), los restaurantes de 40 mesas (B19) y el motor de Safari (D14)",
-  "edicion": "2026-12-22-10",
+  "actualizado_texto": "23 de diciembre de 2026: contestaste las 13. Queda una sola por decidir: si la maestra entendió bien tus avisos de una mesa sin movimiento (A21). Pasos tuyos nuevos: los agentes de prueba en tu laptop (P10), el panel en staging (P11) y la copia diaria del disco (P12)",
+  "edicion": "2026-12-23-1",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -256,16 +256,16 @@
     },
     {"tarjeta": "B19", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "**el límite medido sigue siendo 2**"},
     {
-      "tarjeta": "A18",
+      "tarjeta": "A3",
       "archivo": "frontend/src/admin/acceso/proveedor.ts",
       "contiene": "persistence: [auth.indexedDBLocalPersistence, auth.inMemoryPersistence]"
     },
     {
-      "tarjeta": "A20",
+      "tarjeta": "A3",
       "archivo": ".github/workflows/deploy.yml",
       "contiene": "name: Prueba de humo contra https://carta.cooking"
     },
-    {"tarjeta": "B23", "archivo": "docs/plan/06_Hosting.md", "contiene": "**≈ 5–10 USD/mes** al arrancar"},
+    {"tarjeta": "A3", "archivo": "docs/plan/06_Hosting.md", "contiene": "**≈ 5–10 USD/mes** al arrancar"},
     {
       "tarjeta": "B24",
       "archivo": "deploy/railway/README.md",
@@ -275,501 +275,145 @@
       "tarjeta": "B24",
       "archivo": "deploy/README.md",
       "contiene": "### 8.13 Qué ofrece Railway, comparado con nuestro respaldo"
-    }
+    },
+    {"tarjeta": "A21", "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md", "contiene": "- **AC-30.9**"},
+    {"tarjeta": "C11", "archivo": "app/services/ciclo.py", "contiene": "\"liberada_con_cargos\", sin_pago=True"},
+    {
+      "tarjeta": "B15",
+      "archivo": "docs/specs/001-ciclo-de-la-mesa/spec.md",
+      "contiene": "- **AC-31.14** — CUANDO un comensal de la mesa cuyo pago no se ha validado confirme «Yo pago la de Ana»"
+    },
+    {"tarjeta": "A4", "archivo": "frontend/src/comensal/SesionMesa.tsx", "contiene": "<BarraCuenta"}
   ],
   "tarjetas": [
     {
-      "id": "D14", "seccion": "decidir", "grupo": "detalles",
-      "corto": "Teléfonos simulados",
-      "titulo": "¿Un repaso con el motor de Safari antes de tu prueba de teléfonos?",
-      "cuando": "No detiene nada: sirve más si entra antes de «Tres teléfonos y un iPhone»",
-      "escena": {
-        "titulo": "Buscaste un plugin que haga las pruebas de teléfonos por ti",
-        "pasos": [
-          {
-            "a": "calvin",
-            "como": "Tú, el 22 de diciembre",
-            "t": "Viste Mobile Agent Testers y preguntas si sirve para las pruebas que faltan.",
-            "tipo": "ok"
-          },
-          {
-            "a": "carta",
-            "como": "Lo que hace",
-            "t": "Lanza agentes de Claude en simuladores de iPhone y emuladores de Android. No usa teléfonos de verdad, y para una página web usa el navegador de Playwright con tamaño de teléfono.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "carta",
-            "como": "Lo que falta probar",
-            "t": "El iPhone bloqueado 5 minutos, la autorización desde el icono de la pantalla de inicio y el sonido de la comanda sólo se pueden ver en un teléfono de verdad.",
-            "tipo": "alerta"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Qué cubre cada uno de las pruebas pendientes",
-          "columnas": ["Teléfonos simulados", "Tus teléfonos"],
-          "filas": [
-            ["El iPhone bloqueado 5 min se pone al día en 3 s", "No", "Sí"],
-            ["La autorización vale desde Safari y desde el icono", "No", "Sí"],
-            ["El mesero oye la comanda", "No", "Sí"],
-            ["Un cambio se ve en los demás en 1 s", "Sólo entre navegadores", "Sí, con video"],
-            ["La pantalla se ve bien al tamaño de un iPhone", "Sí, con el motor de Safari", "Sí"]
-          ]
-        }
-      ],
-      "problema": [
-        "Hoy las pasadas con navegador de Carta corren sólo en Chromium, el motor de Chrome. El de Safari (WebKit) no lo probamos en automático: eso sí lo podemos ganar, y sin plugin.",
-        "El plugin corre en GitHub Actions con tu credencial de Claude guardada en GitHub. Lo que se le escribe a una corrida es público en un repositorio público, como el nuestro, y el enlace de una mesa es una llave.",
-        "Su hermano web-agent-testers corre en tu laptop, sin GitHub: agentes que usan la página como personas. Su autor avisa que «no es iOS ni es Safari»."
-      ],
-      "relacion": ["C7"],
-      "fuente": "github.com/pierridotite/mobile-agent-testers (docs/support.md, docs/scope.md y docs/configuration.md) y github.com/pierridotite/web-agent-testers (docs/browsers.md), consultados el 22 de diciembre de 2026; docs/piloto/ensayo.md; frontend/scripts/",
-      "opciones": [
-        {
-          "t": "Correr nuestras pasadas también con el motor de Safari",
-          "rec": true,
-          "efectos": [
-            "La maestra escribe una tarea corta: las pasadas de comensal, personal y eventos, también en WebKit.",
-            "No instala nada de terceros ni saca enlaces de Carta.",
-            "Tu prueba de teléfonos queda igual, con menos sorpresas de pantalla."
-          ]
-        },
-        {
-          "t": "Probar web-agent-testers en tu laptop",
-          "efectos": [
-            "Los agentes recorren staging como comensales y te dan un informe; gasta de tu plan de Claude.",
-            "Alguien tiene que darles la llave de la mesa desde la app del personal.",
-            "Tu prueba de teléfonos queda igual."
-          ]
-        },
-        {
-          "t": "Nada más: sólo la prueba con tus teléfonos",
-          "efectos": ["Nada cambia. Los fallos propios de Safari aparecen en tu prueba o en el restaurante."]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
-    },
-    {
-      "id": "A17", "seccion": "decidir", "grupo": "mesa",
-      "corto": "Mesa sin movimiento",
-      "titulo": "¿Apruebas cómo avisa Carta de una mesa sin movimiento?",
-      "cuando": "Antes de v0.3.0: su tarea espera tu respuesta",
+      "id": "A21", "seccion": "decidir", "grupo": "mesa",
+      "corto": "Mesa sin movimiento: sonido por zona",
+      "titulo": "¿Entendí bien cómo quieres los avisos de una mesa sin movimiento?",
+      "cuando": "Antes de v0.3.0: sus tareas esperan tu respuesta",
+      "interpretacion": "Sin alarma aparte: cada zona de color lleva su propio interruptor de sonido. El aviso ofrece «Todo bien» o «Cerrar la cuenta», y nunca «Liberar», porque la mesa sigue su ciclo: cuenta, pago y mesa limpia.",
       "escena": {
         "titulo": "La mesa 4 se quedó callada",
         "pasos": [
-          {"a": "comensal", "como": "21:00, mesa 4", "t": "Piden el último café. Nadie vuelve a tocar nada."},
           {
             "a": "carta",
             "como": "21:40, a los 40 min",
-            "t": "La mesa se pone en rojo en la app del personal, como hoy."
+            "t": "La mesa pasa a rojo. No suena: Doña Lupe tiene apagado ese sonido."
           },
           {
             "a": "carta",
             "como": "22:20, a los 80 min",
-            "t": "Suena una vez en cada teléfono del personal: «Mesa 4: revisa o libera». El aviso se queda a la vista."
+            "t": "Suena una vez en cada teléfono del personal: «Mesa 4: 80 min sin moverse». El aviso se queda a la vista."
           },
           {
             "a": "mesero",
-            "como": "Marisol, 22:21",
-            "t": "Ve que siguen platicando y toca «todo bien». La cuenta de minutos vuelve a cero y el aviso se quita en todos los aparatos.",
+            "como": "Marisol, si siguen platicando",
+            "t": "Toca «Todo bien». Los minutos vuelven a cero y el aviso se quita en todos los aparatos.",
+            "tipo": "ok"
+          },
+          {
+            "a": "mesero",
+            "como": "Marisol, si ya van a pagar",
+            "t": "Toca «Cerrar la cuenta». Carta le pregunta: «¿Seguro? La mesa 4 ya no podrá pedir más». Confirma."
+          },
+          {
+            "a": "comensal",
+            "como": "Mesa 4, en ese momento",
+            "t": "Su teléfono pasa solo a la pantalla de su cuenta, para que vea cuánto le toca y su propina.",
             "tipo": "ok"
           },
           {
             "a": "carta",
             "como": "Si nadie hace nada, 23:00",
-            "t": "A los 120 min, si Marisol va a darle la entrada a otro grupo, Carta le ofrece primero «Liberar».",
+            "t": "A los 120 min, si Marisol va a sentar a otro grupo ahí, Carta le ofrece primero cerrar la cuenta.",
             "tipo": "alerta"
           }
         ]
       },
       "visual": [
         {
-          "tipo": "comparar",
-          "titulo": "Minutos sin que nadie toque nada",
-          "columnas": ["Hoy", "Propuesta"],
-          "filas": [
-            ["Amarillo", "20", "20"],
-            ["Rojo", "40", "40"],
-            ["Aviso con sonido", "No existe", "80"],
-            ["«Liberar» primero al dar la entrada", "160", "120"],
-            ["¿Los cambia el dueño?", "No hay pantalla", "Sí, en Ajustes"]
-          ]
-        }
-      ],
-      "problema": [
-        "Sale de tu respuesta a A4. Falta que confirmes las cifras con las que nace un restaurante.",
-        "Con la app del personal cerrada el aviso no suena: la v1 no manda notificaciones. Se ve al abrirla.",
-        "Tu respuesta decía que a los 120 min quien quiera entrar deja solicitud. Después elegiste que ya no haya solicitudes (A14), así que a los 120 min sólo queda ofrecer primero «Liberar».",
-        "Con la mesa ya pagada, el aviso dice «márcala limpia»."
-      ],
-      "relacion": ["A4", "A14"],
-      "fuente": "La enmienda propuesta de la Spec 001 (AC-30.13 y AC-30.14, fuera de `master` hasta tu sí); docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.6, AC-30.8 y AC-30.9); app/db/models.py (20, 40 y 120 min por omisión); app/services/entrada.py (`minutos_para_cerrar_primero`: 40 + 120)",
-      "opciones": [
-        {
-          "t": "Sí, así: 20, 40, 80 y 120",
-          "rec": true,
-          "efectos": [
-            "La maestra lanza dos tareas: servidor con los ajustes del dueño, y app del personal.",
-            "El dueño puede cambiar las cuatro cifras, siempre en ese orden."
-          ]
-        },
-        {
-          "t": "Sí, pero sin sonido: sólo a la vista",
-          "efectos": [
-            "El aviso de los 80 min se pinta arriba, junto a las llamadas, sin sonar.",
-            "Una mesa olvidada en una noche llena se nota menos."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
-    },
-    {
-      "id": "B20", "seccion": "decidir", "grupo": "mesa",
-      "corto": "Yo pago la de Ana",
-      "titulo": "¿Apruebas las reglas de «Yo pago la de Ana»?",
-      "cuando": "Antes de v0.3.0: su tarea espera tu respuesta",
-      "escena": {
-        "titulo": "Ana se fue y su cuenta quedó en la mesa",
-        "pasos": [
-          {"a": "comensal", "como": "Ana", "t": "Se va con dos cervezas servidas, $130, sin pagar."},
-          {"a": "mesero", "como": "Marisol", "t": "Toca «Dejar su cuenta en la mesa»."},
-          {
-            "a": "comensal",
-            "como": "Beto, con $480",
-            "t": "Toca «Cerrar mi cuenta» y no puede: «La cuenta de Ana quedó en la mesa: $130. Alguien tiene que pagarla para que cierren las demás».",
-            "tipo": "alerta"
-          },
-          {
-            "a": "comensal",
-            "como": "Beto",
-            "t": "Ve las dos cervezas y confirma «Yo pago la de Ana ($130)». Su cuenta pasa a $610.",
-            "tipo": "ok"
-          },
-          {"a": "carta", "como": "Carta", "t": "Todos los demás ya pueden cerrar la suya.", "tipo": "ok"}
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "lista",
-          "titulo": "Los casos que faltaba resolver",
+          "tipo": "telefonos",
+          "titulo": "Las dos pantallas",
           "items": [
             {
-              "t": "Dos la toman a la vez",
-              "d": "Se la queda la primera persona. La otra ve «Beto ya paga la de Ana», sin que se le sume nada."
+              "quien": "dueno",
+              "titulo": "Ajustes · Mesas sin movimiento",
+              "nota": "Los tiempos siempre van en este orden",
+              "tarjetas": [
+                {"t": "Verde", "d": "hasta 20 min · nunca suena", "color": "verde"},
+                {"t": "Amarillo desde 20 min", "d": "Sonido: apagado", "color": "amarillo"},
+                {"t": "Rojo desde 40 min", "d": "Sonido: apagado", "color": "rojo"},
+                {"t": "Revisar desde 80 min", "d": "Sonido: encendido", "color": "rojo"},
+                {"t": "Cerrar primero desde 120 min", "d": "Sonido: apagado", "color": "rojo"}
+              ],
+              "botones": [{"t": "Guardar", "primario": true}]
             },
             {
-              "t": "Todos habían cerrado su cuenta antes",
-              "d": "Quien la tome conserva su cuenta cerrada, con el total nuevo. Las ya pagadas no pueden tomarla."
-            },
-            {
-              "t": "La propina que Ana había elegido",
-              "d": "No se hereda. Quien paga conserva la suya y la puede cambiar hasta que validen su pago."
-            },
-            {"t": "Ana vuelve a entrar", "d": "Entra como persona nueva. Si nadie tomó su cuenta, la puede tomar ella."},
-            {
-              "t": "El total cambia mientras Beto lo mira",
-              "d": "No se pasa nada: ve el total nuevo y vuelve a confirmar."
-            }
-          ]
-        },
-        {
-          "tipo": "arbol",
-          "titulo": "Beto quiere cerrar su cuenta",
-          "nodo": {
-            "pregunta": "¿Quedó una cuenta en la mesa?",
-            "ramas": [
-              {"si": "No", "a": {"fin": "Cierra como hoy", "tipo": "ok"}},
-              {"si": "Sí, y alguien la toma", "a": {"fin": "Cierra como hoy", "tipo": "ok"}},
-              {
-                "si": "Sí, y nadie la toma",
-                "a": {"fin": "Llama al mesero: el personal le cierra y le cobra la suya", "tipo": "alerta"}
-              }
-            ]
-          }
-        }
-      ],
-      "problema": [
-        "Sale de tu respuesta a B15. Adelanta a la v1 un solo caso de «yo invito»: quedarse completa con la cuenta de quien ya no está. Invitar a alguien presente sigue en la v1.1.",
-        "El personal conserva sus salidas: pasar la cuenta a alguien, cerrar la de un comensal por él y, con permiso, liberar la mesa con cargos. Si no, un comensal que sólo quiere pagar lo suyo quedaría detenido.",
-        "Si alguien la toma por error, sólo el personal lo corrige, y pasa la cuenta completa de esa persona. Por eso se confirma con los platillos y el total a la vista."
-      ],
-      "relacion": ["B15", "B6", "C10"],
-      "fuente": "La enmienda propuesta de la Spec 001 (AC-31.13 a AC-31.17, fuera de `master` hasta tu sí); app/services/correcciones.py (`pasar_cuenta`); prototipo/js/checkout-v2.jsx («¿Quién invita?», «Yo invito»: ahí se invita a alguien presente, con montos)",
-      "opciones": [
-        {
-          "t": "Sí, con esas reglas",
-          "rec": true,
-          "efectos": [
-            "La maestra lanza dos tareas: servidor y teléfono del comensal.",
-            "Nadie cierra su cuenta mientras quede una sin dueño, salvo que el personal se la cierre."
-          ]
-        },
-        {
-          "t": "Sí, pero tampoco el personal puede cerrar cuentas hasta que alguien la tome",
-          "efectos": [
-            "El personal sólo podría pasar la cuenta de Ana o, con permiso, liberar la mesa.",
-            "Un comensal con prisa espera a que otro acepte pagar."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
-    },
-    {
-      "id": "A18", "seccion": "decidir", "grupo": "seguridad",
-      "corto": "El panel se muda",
-      "titulo": "¿Apruebas mudar el panel a panel.carta.cooking, con estas reglas?",
-      "cuando": "Antes de v0.3.0, que espera a esta mudanza",
-      "escena": {
-        "titulo": "La Ceiba, el día del cambio",
-        "pasos": [
-          {
-            "a": "calvin",
-            "como": "La víspera, con todo cerrado",
-            "t": "Repites en producción los pasos que ya salieron bien en staging."
-          },
-          {
-            "a": "dueno",
-            "como": "A la mañana siguiente",
-            "t": "Abre su marcador de siempre y llega solo a panel.carta.cooking. Lee que su panel estrena dirección y entra una vez más, con Google o con su correo.",
-            "tipo": "ok"
-          },
-          {"a": "comensal", "como": "Mesa 7", "t": "Escanea el mismo QR de siempre. No nota nada.", "tipo": "ok"},
-          {"a": "mesero", "como": "Marisol", "t": "Su app sigue en la misma dirección. No nota nada.", "tipo": "ok"},
-          {
-            "a": "atacante",
-            "como": "Si un día lograra meter código en el menú",
-            "t": "Hoy ese código podría leer la sesión del dueño. Después de la mudanza no encuentra nada.",
-            "tipo": "ok"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Qué podría hacer un código malicioso metido en el menú",
-          "columnas": ["Hoy", "Con la mudanza"],
-          "filas": [
-            ["Leer la sesión guardada del dueño", "Sí", "No"],
-            ["Ver y manejar su panel", "Sí", "No"],
-            ["Usar la cámara del panel", "Sí", "No"],
-            ["Poner un enlace al panel", "Sí", "Sí: eso no se puede impedir"]
-          ]
-        },
-        {
-          "tipo": "lista",
-          "titulo": "Lo que apruebas junto con el nombre",
-          "items": [
-            {
-              "t": "Nadie puede ver, manejar ni leer el panel",
-              "d": "Así se lee tu respuesta de A3, que decía «abrirlo». Un enlace siempre se puede poner."
-            },
-            {
-              "t": "Los dueños entran una vez más",
-              "d": "El panel no funciona en las dos direcciones a la vez. La vieja lleva a la nueva, sin fecha de retiro."
-            },
-            {
-              "t": "Producción no se toca hasta que staging salga bien",
-              "d": "Pruebas seis cosas en staging y, con tu «6 de 6», la víspera se repite en producción."
-            },
-            {
-              "t": "El navegador rechaza convertir texto en código",
-              "d": "En las dos direcciones desde v0.3.0. Es la parte de XSS de C6. Una variable en Railway lo baja a «sólo avisar» si algo falla."
-            },
-            {
-              "t": "Si vuelves a la versión anterior, la separación se pierde",
-              "d": "Dura lo que dure la marcha atrás. Se recupera al volver a avanzar."
-            },
-            {
-              "t": "La cámara del panel dice por qué no abre",
-              "d": "Permiso negado, sin cámara o un navegador que no lee códigos, como Safari en iPhone. Cierra un pendiente de T-4.17."
+              "quien": "mesero",
+              "titulo": "Mesa 4 · 80 min sin moverse",
+              "nota": "Sin «Liberar»",
+              "tarjetas": [{"t": "3 personas, $640 por cobrar", "color": "rojo"}],
+              "botones": [
+                {"t": "Todo bien", "primario": true, "nota": "los minutos vuelven a cero"},
+                {"t": "Cerrar la cuenta", "nota": "pregunta antes de hacerlo"}
+              ]
             }
           ]
         }
       ],
       "problema": [
-        "No conocemos ninguna forma de meter ese código hoy. Lo pusimos a propósito en una copia local y llegó a la sesión del dueño: la mudanza cierra ese camino antes de que haga falta.",
-        "La nota que escribe un comensal se lee dentro del panel, así que la mudanza no la cubre. Por eso va junto con la revisión de textos que pediste en C6.",
-        "Son cinco tareas [supuesto, por comparación con la Spec 003]. Las tres primeras entran juntas.",
-        "Falta probar Google con una cuenta real y Safari: van en tus seis pruebas de staging."
+        "El verde no lleva interruptor: una mesa vuelve a verde cada vez que alguien toca algo, y sonaría toda la noche.",
+        "Con la mesa ya pagada, el aviso dice «Márcala limpia».",
+        "Si todos se fueron sin pagar, se cierra la cuenta y quien tenga permiso libera la mesa desde su detalle, como hoy.",
+        "Con la app del personal cerrada, el aviso no suena."
       ],
-      "relacion": ["A3", "C6", "P5"],
-      "fuente": "docs/specs/005-panel-en-su-subdominio/spec.md y docs/mvp/adr/ADR-023-panel-en-su-subdominio.md (rama agente/A3-panel-en-su-subdominio, commit b69a79d, fuera de master hasta tu sí); las pruebas en Chromium están en la spec, §10",
+      "relacion": [],
+      "fuente": "Tu respuesta a A17 del 23 de diciembre de 2026; docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.6, AC-30.8 y AC-30.9); app/services/ciclo.py (`cerrar_cuentas_de_la_mesa`); frontend/src/comensal/SesionMesa.tsx",
       "opciones": [
         {
-          "t": "Sí a todo, con el nombre panel.carta.cooking",
+          "t": "Sí, así. De fábrica sólo suena el de 80 min",
           "rec": true,
+          "efectos": ["El dueño enciende los demás si quiere.", "La maestra lo pasa a la Spec 001 y lanza las tareas."]
+        },
+        {
+          "t": "Sí, y que de fábrica suene también el amarillo",
           "efectos": [
-            "La maestra integra la spec y lanza las tareas.",
-            "Tú empiezas con los pasos de staging en Firebase, Cloudflare y Railway: clic a clic en la spec, §6.1."
+            "Una mesa que come tranquila 20 minutos ya hace sonar todos los teléfonos del personal.",
+            "En una noche llena suena seguido, y se deja de oír."
           ]
         },
         {
-          "t": "Sí a todo, con el nombre admin.carta.cooking",
-          "efectos": ["Todo igual, con otro nombre.", "Es lo primero que prueba un robot, aunque el nombre no protege de nada."]
+          "t": "Sin el renglón de 80: sólo verde, amarillo y rojo",
+          "efectos": [
+            "Quedan tres tiempos: 20, 40 y 120. De fábrica suena el rojo, a los 40 min.",
+            "Más simple de ajustar, y avisa antes."
+          ]
         },
-        {"t": "Todavía no: quiero cambiar algo", "efectos": ["Dime qué en el chat. v0.3.0 sigue esperando."]},
         {"t": "Otra (escríbela)", "otra": true}
       ]
     },
     {
-      "id": "A19", "seccion": "decidir", "grupo": "seguridad",
-      "corto": "¿Y la app del personal?",
-      "titulo": "¿La app de los meseros se queda en carta.cooking por ahora?",
-      "cuando": "Junto con A18",
-      "escena": {
-        "titulo": "Marisol usa un solo teléfono para todo",
-        "pasos": [
-          {"a": "mesero", "como": "Marisol, 14:00", "t": "Entra a la app del personal con su PIN."},
-          {
-            "a": "mesero",
-            "como": "14:20",
-            "t": "Un cliente le pregunta por un platillo y abre el menú de la mesa 7 en ese mismo teléfono."
-          },
-          {
-            "a": "atacante",
-            "como": "Si hubiera código malicioso en ese menú",
-            "t": "Podría atender comandas a nombre de Marisol mientras la página esté abierta, o ver su PIN si lo teclea en ese momento.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "carta",
-            "como": "Lo que sí la protege",
-            "t": "Ese código no puede llevarse su sesión, y el PIN sólo sirve en un aparato que autorizó el dueño.",
-            "tipo": "ok"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Dejarla o moverla",
-          "columnas": ["Se queda", "Se muda también"],
-          "filas": [
-            ["Autorizar otra vez cada teléfono del personal", "No", "Sí, todos"],
-            ["Direcciones que mantener", "2", "3"],
-            ["Un código en el menú puede actuar como el mesero", "Sí, con la página abierta", "No"],
-            ["Se puede mover después", "Sí, sin rehacer nada", "—"]
-          ]
-        }
-      ],
+      "id": "D14", "seccion": "por_hacer",
+      "titulo": "Teléfonos simulados antes de tu prueba: las dos cosas",
+      "tu_respuesta": "Quiero ambas opciones: primero validar con el plugin y luego yo revalido. Correr nuestras pasadas también con el motor de Safari, y probar web-agent-testers en mi laptop.",
+      "decision": "Nuestras pasadas de navegador corren también en el motor de Safari, en cada cambio. Y antes de tu prueba con teléfonos, los agentes de web-agent-testers recorren staging desde tu laptop.",
+      "quien": "Lo primero es T-4.51. Lo segundo lo corres tú.",
+      "tu_parte": "P10, antes de P1.",
       "problema": [
-        "La mudanza de A18 protege la sesión del dueño, que es la que más puede hacer. La del mesero queda como hoy.",
-        "Ese mismo código podría cambiar en la pantalla el código de un aparato por el de otro, para que el dueño autorice uno ajeno [razonado, no probado].",
-        "La regla de A18 que impide convertir texto en código también vale en la app del personal y hace todo esto más difícil."
+        "Ninguna de las dos es un iPhone: el teclado, la cámara y los gestos sólo se ven en el tuyo. Por eso P1 sigue igual."
       ],
-      "relacion": ["A18", "A3"],
-      "fuente": "docs/specs/005-panel-en-su-subdominio/spec.md §7 y §8 (rama agente/A3-panel-en-su-subdominio, commit b69a79d, fuera de master hasta tu sí); docs/mvp/adr/ADR-019-aparatos-del-personal.md",
-      "opciones": [
-        {
-          "t": "Se queda en carta.cooking por ahora",
-          "rec": true,
-          "efectos": ["Ningún mesero nota nada.", "Mudarla después no obliga a rehacer lo de A18."]
-        },
-        {
-          "t": "Se muda también antes de v0.3.0",
-          "efectos": [
-            "Una tarea más y otro día de cambio, esta vez para los meseros.",
-            "El dueño autoriza otra vez cada teléfono y tableta.",
-            "Hace falta una tercera dirección en Railway: con el plan de hoy, que admite dos por servicio, no cabe."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
+      "cuando": "Antes de P1",
+      "fuente": "github.com/pierridotite/web-agent-testers (versión 0.2.0, 19 de diciembre de 2026); docs/plan/04_Fases_y_Tareas.md §8 (T-4.51)"
     },
     {
-      "id": "A20", "seccion": "decidir", "grupo": "seguridad",
-      "corto": "Revisión tras publicar",
-      "titulo": "¿Que cada publicación en producción revise sola sus protecciones?",
-      "cuando": "Junto con A18: cambia el archivo que publica, y ése sólo se toca con tu sí",
-      "escena": {
-        "titulo": "Alguien cambia una regla y nadie se entera",
-        "pasos": [
-          {
-            "a": "calvin",
-            "como": "Un martes",
-            "t": "Mueves una regla en Cloudflare para otra cosa. Sin querer, quita una protección del panel."
-          },
-          {
-            "a": "github",
-            "como": "Al publicar la siguiente versión",
-            "t": "La revisión compara cada protección con su valor esperado, en las dos direcciones. Falta una: el despliegue sale en rojo y dice cuál.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "calvin",
-            "como": "En la misma pantalla donde apruebas",
-            "t": "Lees cuál falta. La versión nueva sigue en línea: la revisión avisa y no deshace nada.",
-            "tipo": "ok"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "cadena",
-          "titulo": "Dónde entra la revisión",
-          "nodos": [
-            {"t": "Apruebas el despliegue"},
-            {"t": "Railway publica la versión"},
-            {"t": "Prueba de humo", "d": "la de hoy: ¿responde?"},
-            {"t": "Revisión de protecciones", "d": "lo nuevo: ¿siguen puestas?"},
-            {"t": "Verde, o rojo con el nombre de la que falta"}
-          ]
-        }
-      ],
-      "problema": [
-        "Es el punto 4 de C6: revisar las cabeceras de seguridad de producción tras cada despliegue.",
-        "Si no puede correr, sale en rojo. Nunca queda en verde sin haber revisado. Sólo se salta con las versiones v0.1 y v0.2, que son anteriores.",
-        "Revisa al publicar, no a diario. Un cambio hecho en Cloudflare entre dos versiones se ve hasta la siguiente."
-      ],
-      "relacion": ["C6", "A18"],
-      "fuente": ".github/workflows/deploy.yml (trabajo «humo»); docs/specs/005-panel-en-su-subdominio/spec.md §8, con el cambio exacto propuesto (rama agente/A3-panel-en-su-subdominio, commit b69a79d, fuera de master hasta tu sí)",
-      "opciones": [
-        {
-          "t": "Sí, que la corra el despliegue",
-          "rec": true,
-          "efectos": [
-            "La maestra añade el paso a deploy.yml en su tarea (T-4.43), y lo revisas en el PR de la versión.",
-            "En staging la corre la maestra al integrar y anota el resultado."
-          ]
-        },
-        {
-          "t": "No, que la corra la maestra a mano",
-          "efectos": ["deploy.yml no cambia.", "Si un día se olvida, no se nota."]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
-    },
-    {
-      "id": "B19", "seccion": "decidir", "grupo": "capacidad",
-      "corto": "Límite de 40 mesas",
-      "titulo": "¿Cuántos restaurantes de 40 mesas aceptamos? La pantalla del mesero ya va al doble de rápido, pero el límite medido sigue en 2",
-      "cuando": "No detiene nada: hace falta antes de vender el plan de 40 mesas",
-      "escena": {
-        "titulo": "Un sábado con tres restaurantes de 40 mesas llenos a la vez",
-        "pasos": [
-          {
-            "a": "comensal",
-            "como": "En cualquier mesa",
-            "t": "Agrega un platillo. Carta avisa a las 6 pantallas del personal de ese restaurante.",
-            "tipo": "ok"
-          },
-          {
-            "a": "carta",
-            "como": "En el mismo instante",
-            "t": "Las 6 pantallas preguntan a la vez «¿qué cambió?» y hacen fila. A la última le toca esperar unas milésimas de más.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "mesero",
-            "como": "Con el teléfono en la mano",
-            "t": "Ve el cambio en medio segundo. Antes de T-4.30, en esa misma prueba, tardaba 2 segundos.",
-            "tipo": "ok"
-          }
-        ]
-      },
+      "id": "B19", "seccion": "por_hacer",
+      "titulo": "Cuántos restaurantes de 40 mesas aceptamos",
+      "tu_respuesta": "Dejarlo en 2 y decidir con la medición de staging.",
+      "decision": "El límite se queda en 2 restaurantes de 40 mesas a la vez, que es lo medido. No se construye nada más por ahora. La medición de staging, en el servidor de verdad, dice cuántos caben; si son menos de los que quieras vender, la maestra vuelve con esa cifra.",
+      "quien": "La parte de staging de T-4.4: la maestra te avisa antes de cada corrida.",
+      "tu_parte": "Sembrar los datos de prueba en staging, cuando la maestra te lo pida.",
+      "cuando": "Antes de vender el plan de 40 mesas",
+      "fuente": "docs/plan/perf/2026-12-19-carga-local.md; docs/plan/02_Arquitectura_v1.md §10.1 y §10.2",
       "visual": [
         {
           "tipo": "comparar",
@@ -782,470 +426,77 @@
             ["3 restaurantes: procesador ocupado", "40.9 %", "24.9 %", "Sin tope fijo"]
           ]
         }
-      ],
-      "problema": [
-        "El 20 de diciembre pediste medir y dejar el arreglo como tarea. T-4.30 lo hizo: leer la pantalla de mesas cuesta 15 consultas a la base en vez de 26.",
-        "Se midió en una computadora de nube más lenta que la primera: ahí el código de antes no cumplía ni con 1 restaurante y el nuevo cumple con 1. Por eso el límite escrito sigue en 2, que es lo medido en la primera.",
-        "Lo único que no cumple es el tiempo de contestar «nada nuevo», y por poco. Los demás objetivos se cumplen con 3.",
-        "Es una medición local. La que vale para vender es la de staging, que ya está pendiente (T-4.4) y necesita que siembres los datos de prueba."
-      ],
-      "relacion": ["B11"],
-      "fuente": "docs/plan/perf/2026-12-19-carga-local.md («La foto del piso en una lectura por restaurante (T-4.30)», el umbral de 40 mesas y «Palancas que quedan»); docs/plan/02_Arquitectura_v1.md §10.1 y §10.2; docs/plan/04_Fases_y_Tareas.md §11 (T-4.30)",
-      "opciones": [
-        {
-          "t": "Dejarlo en 2 y decidir con la medición de staging",
-          "rec": true,
-          "efectos": [
-            "No se construye nada más ahora: todavía no hay ningún restaurante de 40 mesas.",
-            "La medición de staging, en el servidor de verdad, dice cuántos caben. Si son menos de los que quieras vender, vuelve esta tarjeta con esa cifra.",
-            "Hasta entonces no se venden más de 2 planes de 40 mesas."
-          ]
-        },
-        {
-          "t": "Avisar menos al personal: los minutos de cada mesa se ponen al día una vez por minuto",
-          "efectos": [
-            "Las pantallas preguntan menos veces, así que caben más restaurantes. Cuántos más no está medido.",
-            "El color de la mesa (verde, amarillo o rojo) puede tardar hasta un minuto en cambiar. Comandas y llamadas siguen llegando al instante.",
-            "Una tarea con un cambio en la base."
-          ]
-        },
-        {
-          "t": "Que las pantallas no pregunten todas en el mismo instante",
-          "efectos": [
-            "Cada pantalla espera una fracción de segundo distinta antes de preguntar, y se acaba la fila.",
-            "El mesero ve los cambios un poco más tarde; hoy sobra medio segundo.",
-            "Una tarea sólo en la app, sin tocar la base. Cuánto sube el límite no está medido."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
       ]
     },
     {
-      "id": "B21", "seccion": "decidir", "grupo": "capacidad",
-      "corto": "Correos de aviso",
-      "titulo": "¿Cuándo pagamos el envío de correos? El plan gratis deja 100 al día para todos los restaurantes juntos",
-      "cuando": "No detiene nada: hace falta antes del cuarto restaurante con su correo puesto",
-      "escena": {
-        "titulo": "Un sábado con mal servicio en cinco restaurantes",
-        "pasos": [
-          {
-            "a": "carta",
-            "como": "De 13:00 a 21:00",
-            "t": "Tres restaurantes tardan en atender. Cada uno recibe 24 avisos, su máximo.",
-            "tipo": "ok"
-          },
-          {
-            "a": "carta",
-            "como": "A los 80 correos",
-            "t": "Al cuarto restaurante le tocan 8. Ahí Carta se frena sola para no agotar los 100 que Resend regala al día.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "dueno",
-            "como": "El dueño del quinto restaurante, 21:30",
-            "t": "Recibe su primer aviso del día y ya no más, aunque otras mesas esperen.",
-            "tipo": "alerta"
-          }
-        ]
-      },
+      "id": "B21", "seccion": "por_hacer",
+      "titulo": "Avisarle al dueño con una notificación en su teléfono, no con un correo",
+      "tu_respuesta": "No debería ser un correo al cual le llega el dueño en tiempo real, sino una notificación push. ¿Se puede hacer? ¿Esto afectaría mucho nuestros números en tema de infraestructura y hardware?",
+      "decision": "Sí se puede, y casi no cuesta. La notificación push va primero y el correo queda de respaldo para quien no la tenga. Antes de construir va una spec con su ADR, que apruebas tú.",
+      "contradiccion": "Hoy los documentos dicen «sin push» (ADR-018 y las reglas del repositorio), y el panel se muda sin la pieza del navegador que recibe notificaciones (Spec 005). La spec nueva cambia las dos cosas, y sólo para esto.",
       "visual": [
         {
           "tipo": "comparar",
-          "titulo": "Qué cabe en el peor día",
-          "columnas": ["Plan gratis", "Plan Pro"],
+          "titulo": "Lo que cuesta y lo que pide",
+          "columnas": ["Notificación push", "Correo"],
           "filas": [
-            ["Correos al día", "100", "Sin límite diario"],
-            ["Correos al mes", "3,000", "50,000"],
-            ["Restaurantes que pueden llegar a su máximo de 24 a la vez", "3", "Todos"],
-            ["Costo al mes", "0", "20 USD"]
+            [
+              "Servidor",
+              "Un envío pequeño por aviso. En el peor caso, 1,344 al día entre 28 restaurantes [supuesto]: uno por minuto",
+              "Lo mismo"
+            ],
+            [
+              "Dinero",
+              "Menos de 1 centavo de dólar al mes de salida de red en ese peor caso [supuesto]; el servicio de notificaciones no lo pagamos nosotros",
+              "Gratis hasta 100 correos al día; después, 20 USD al mes"
+            ],
+            ["Llega con la app cerrada", "Sí, a la pantalla bloqueada", "Sí, a la bandeja"],
+            ["En iPhone", "Sólo si el dueño añade el panel a su pantalla de inicio y toca «Permitir»", "No pide nada"],
+            [
+              "¿Es seguro que llega?",
+              "Casi siempre: ni Apple ni Google lo garantizan",
+              "Casi siempre: puede caer en spam"
+            ]
           ]
         }
       ],
       "problema": [
-        "Con T-4.29 cada restaurante recibe en su correo sus comandas sin atender. Todos los correos salen de la misma cuenta de Resend.",
-        "Los topes son un supuesto: 24 correos en 24 horas por restaurante y 80 entre todos. Cuántos manda un restaurante de verdad lo dirá el piloto (la línea `G1: correo enviado` del registro).",
-        "Pasada la cuota, Resend rechaza el correo y no lo guarda para después."
+        "En Android falta probar si llega sin instalar nada: va en la spec.",
+        "Cada notificación tiene que verse: Safari retira el permiso a quien manda avisos invisibles.",
+        "No hace falta cuenta de desarrollador de Apple ni un servicio de paga."
       ],
-      "relacion": ["B17", "B22"],
-      "fuente": "resend.com/docs/knowledge-base/account-quotas-and-limits y resend.com/pricing, consultados el 22 de diciembre de 2026; ronda 1 de la revisión de T-4.29 (docs/plan/04_Fases_y_Tareas.md §8 y §11)",
-      "opciones": [
-        {
-          "t": "Seguir gratis en el piloto y pasar a Pro antes del cuarto restaurante",
-          "rec": true,
-          "efectos": [
-            "Cero gasto mientras haya hasta 3 restaurantes con correo: ni en el peor día se frenan los avisos.",
-            "La maestra lo pone en tus pasos antes de dar de alta el cuarto.",
-            "Con lo que mande el piloto se revisa si 24 es un buen tope."
-          ]
-        },
-        {"t": "Pagar Pro desde el piloto", "efectos": ["20 USD al mes desde ya, y el tope común desaparece."]},
-        {
-          "t": "No pagar: bajar el máximo a 10 correos por restaurante",
-          "efectos": [
-            "Caben 8 restaurantes a la vez en el peor día.",
-            "En una tarde mala el dueño deja de recibir avisos antes: 10 correos cubren unas 5 horas, a dos por hora."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
+      "quien": "La maestra: Spec 007 y ADR-025, «Avisos al dueño fuera del panel». La misma pieza podría servir después para el personal; eso lo decides en la spec.",
+      "cuando": "La spec, ahora. Construirlo, después de mudar el panel (A3) y antes del piloto",
+      "fuente": "webkit.org/blog/13878 (iPhone, desde iOS 16.4); developer.chrome.com/blog/web-push-interop-wins (sin cuenta de Firebase); web.dev/articles/push-notifications-overview; developer.apple.com, «Sending web push notifications»; consultadas el 23 de diciembre de 2026. Peor caso: 24 avisos por restaurante (tope de T-4.29) × 28 restaurantes (los que caben con lo que se paga hoy, modelo del 21 de noviembre) × 2 aparatos [supuesto], de 4 KB; salida a 0.05 USD por GB (deploy/README.md §8.13)"
     },
     {
-      "id": "B22", "seccion": "decidir", "grupo": "seguridad",
-      "corto": "Buzón comprobado",
-      "titulo": "¿Comprobamos que el correo de los avisos es del dueño?",
-      "cuando": "Antes de poner la llave de los correos en producción: hoy cualquiera con una cuenta de Google puede dar de alta un restaurante",
-      "escena": {
-        "titulo": "Alguien da de alta un restaurante falso",
-        "pasos": [
-          {
-            "a": "atacante",
-            "como": "Con una cuenta de Google cualquiera",
-            "t": "Crea «Restaurante X» y en Ajustes → Correo pone el correo de otra persona.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "carta",
-            "como": "A los 10 minutos",
-            "t": "Le manda a esa persona un aviso de una mesa que no conoce, desde el dominio de Carta. Hasta 24 en un día.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "calvin",
-            "como": "Tú",
-            "t": "Si varios lo marcan como basura, los avisos de los restaurantes de verdad pueden empezar a caer ahí también.",
-            "tipo": "alerta"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Qué pasa con cada opción",
-          "columnas": ["Comprobar", "Sólo topes"],
-          "filas": [
-            ["Correos a alguien que no los pidió", "1, para preguntarle", "Hasta 24 al día"],
-            ["Los avisos de los restaurantes de verdad", "Siguen saliendo", "Unos falsos pueden callarlos"],
-            ["Un dueño con un error de dedo", "Se entera: no le llega la confirmación", "No se entera"],
-            ["Pasos de más para el dueño", "Un toque; cero si es el correo con el que entra", "Cero"],
-            ["Trabajo", "Una tarea con un cambio en la base", "Nada"]
-          ]
-        }
-      ],
-      "problema": [
-        "El correo de Ajustes lo escribe el dueño y nadie comprueba que sea suyo.",
-        "Además, los restaurantes falsos gastan los 80 correos que comparten todos: con cuatro, en unas dos horas los de verdad se quedan sólo con su primer aviso del día. Con el buzón comprobado, uno sin comprobar no gasta de ahí.",
-        "La ronda de T-4.29 ya quita lo más peligroso: el mensaje empieza con un texto fijo de Carta y el nombre del restaurante no puede llevar enlaces.",
-        "Google o el enlace de acceso ya comprobaron el correo con el que entra el dueño. Hoy Carta no lo guarda, y puede compararlo sin guardarlo."
-      ],
-      "relacion": ["B17", "B21"],
-      "fuente": "Revisión de seguridad de T-4.29 y `/code-review` de su mezcla, 22 de diciembre de 2026 (docs/plan/04_Fases_y_Tareas.md §11); app/services/alertas.py (`MAX_CORREOS_DEL_PROCESO`); app/services/operadores.py (3 restaurantes por cuenta); app/core/firebase.py; docs/legal/inventario-de-datos.md (H5)",
-      "opciones": [
-        {
-          "t": "Comprobarlo: un correo con un botón, y sin paso extra si es el correo con el que entra",
-          "rec": true,
-          "efectos": [
-            "Carta manda un solo correo: «¿Quieres recibir aquí los avisos de La Ceiba?». Sin el toque, no manda más.",
-            "La maestra escribe la tarea para antes de encender los correos en producción; en staging se pueden probar ya.",
-            "Al abogado le quita una pregunta abierta: qué pasa si el buzón es de otra persona."
-          ]
-        },
-        {
-          "t": "Dejar sólo los topes",
-          "efectos": [
-            "No se construye nada.",
-            "Una persona ajena puede recibir hasta 24 correos en un día; el mensaje le dice cómo dejar de recibirlos, pero lo quita el dueño, no ella.",
-            "Quien cree restaurantes falsos puede dejar sin avisos a los demás ese día."
-          ]
-        },
-        {
-          "t": "Usar siempre el correo con el que entra el dueño",
-          "efectos": [
-            "Nadie puede poner un buzón ajeno.",
-            "Carta empieza a guardar ese correo (un dato nuevo) y el dueño no puede elegir otro, como el del gerente."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
+      "id": "B22", "seccion": "por_hacer",
+      "titulo": "El correo de avisos se comprueba con un botón",
+      "tu_respuesta": "Comprobarlo: un correo con un botón, y sin paso extra si es el correo con el que entra.",
+      "decision": "Carta no manda avisos a un correo hasta que alguien toque el botón que le llega ahí. Si es el mismo con el que el dueño entra al panel, no hay paso extra: ya está comprobado.",
+      "quien": "La maestra lo escribe junto con las notificaciones (Spec 007, B21) y sale como tarea propia.",
+      "tu_parte": "No pongas la llave de Resend en producción hasta que esté (P8).",
+      "cuando": "Antes de encender el correo en producción",
+      "fuente": "docs/plan/04_Fases_y_Tareas.md §11 (T-4.29); docs/legal/inventario-de-datos.md"
     },
     {
-      "id": "B23", "seccion": "decidir", "grupo": "capacidad",
-      "corto": "Si Railway no la admite",
-      "titulo": "Si tu plan de Railway no deja añadir la segunda dirección, ¿subes a Pro?",
-      "cuando": "Junto con A18. Sólo hará falta si Railway dice que no, y se sabe en el primer paso de staging",
-      "escena": {
-        "titulo": "El paso de Railway en staging",
-        "pasos": [
-          {"a": "calvin", "como": "Railway → staging → api", "t": "Añades panel-staging.carta.cooking."},
-          {"a": "carta", "como": "Si te deja", "t": "Sigues con el plan de hoy y no pagas nada más.", "tipo": "ok"},
-          {
-            "a": "carta",
-            "como": "Si no te deja",
-            "t": "Hobby admite dos direcciones por servicio, y su documentación no dice si suma las de staging con las de producción. Aquí entra tu respuesta.",
-            "tipo": "alerta"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Los dos caminos si no te deja",
-          "columnas": ["Subir a Pro", "Segundo servicio en Hobby"],
-          "filas": [
-            ["Costo extra al mes, al principio", "De 10 a 15 USD", "Unos 1.8 USD"],
-            ["Uso incluido en el plan", "20 USD", "5 USD"],
-            ["Direcciones por servicio", "20", "2"],
-            ["Despliegues que mantener iguales", "1", "2"]
-          ]
-        }
-      ],
-      "problema": [
-        "Los 10 a 15 USD salen de restar tu consumo estimado al arrancar, de 5 a 10 USD, a los 20 de Pro. Cuando Carta gaste 20 USD al mes, los dos planes cuestan lo mismo.",
-        "Los 1.8 USD son un cálculo: los 183 MB que midió la API por los 10 USD al mes que Railway cobra por GB."
-      ],
-      "relacion": ["A18"],
-      "fuente": "docs.railway.com/networking/domains/working-with-domains y docs.railway.com/pricing/plans, consultados el 22 de diciembre de 2026; docs/plan/06_Hosting.md (5 a 10 USD al arrancar); ADR-023, cálculo del segundo servicio (rama agente/A3-panel-en-su-subdominio, commit b69a79d, fuera de master hasta tu sí)",
-      "opciones": [
-        {
-          "t": "Subir a Pro, sólo si Railway no me deja",
-          "rec": true,
-          "efectos": ["Si te deja, no cambia nada.", "Si no, subes el plan en tu cuenta y repites el paso."]
-        },
-        {
-          "t": "Quedarme en Hobby con un segundo servicio",
-          "efectos": [
-            "Más barato al principio.",
-            "Los dos servicios tienen que publicarse siempre a la vez: si uno se queda atrás, el panel y la carta corren versiones distintas."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
+      "id": "B24", "seccion": "por_hacer",
+      "titulo": "Un respaldo cada hora y, además, la copia diaria del disco",
+      "tu_respuesta": "Nuestro respaldo cada hora y, además, la copia diaria del disco en Railway.",
+      "decision": "En vez de perder hasta 24 horas, se pierde como mucho una; dos, si falló el último. Se guardan todos los de los últimos dos días y uno por día durante 30. La copia del disco es el camino más corto para volver, sin terminal.",
+      "quien": "T-4.50.",
+      "tu_parte": "P12: encender la copia diaria del disco, y después cambiar el horario del respaldo cuando la maestra te avise.",
+      "cuando": "Antes del primer restaurante real",
+      "fuente": "deploy/README.md §8.13; docs/plan/perf/restauraciones.md §5; docs/plan/04_Fases_y_Tareas.md §8 (T-4.50)"
     },
     {
-      "id": "B24", "seccion": "decidir", "grupo": "datos",
-      "corto": "Cada cuánto respaldar",
-      "titulo": "Si producción se daña, ¿cuánto trabajo de los restaurantes aceptas perder?",
-      "cuando": "Antes del primer restaurante real. Si contestas antes de P9, el ensayo ya se hace así",
-      "escena": {
-        "titulo": "Un sábado, con un solo respaldo al día",
-        "pasos": [
-          {
-            "a": "carta",
-            "como": "Viernes, 22:00",
-            "t": "Se guarda el respaldo del día, a media cena. Lo que pase después ya no entra."
-          },
-          {
-            "a": "carta",
-            "como": "Sábado, 21:10",
-            "t": "Una versión nueva daña los datos de todos los restaurantes.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "calvin",
-            "como": "21:40",
-            "t": "Sigues la guía nueva y producción vuelve. La copia más reciente es la de anoche."
-          },
-          {
-            "a": "dueno",
-            "como": "El dueño de La Ceiba",
-            "t": "No están las comandas ni los pagos de las últimas 23 horas: el resto de la cena del viernes y todo el sábado.",
-            "tipo": "alerta"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Ese mismo sábado",
-          "columnas": ["Hoy", "Con lo que recomiendo"],
-          "filas": [
-            ["Se pierde, como mucho", "24 horas", "1 hora"],
-            ["Costo extra al mes", "0", "Centavos"],
-            ["Se recupera desde el teléfono", "No", "Sí, con la copia del disco, que es de un día"],
-            ["Sigue ahí si se borra el proyecto en Railway", "Sí", "Sí, la de cada hora"]
-          ]
-        }
-      ],
-      "problema": [
-        "La guía para recuperar producción (T-4.37) funciona, pero sólo regresa hasta el último respaldo, y hoy hay uno al día.",
-        "Respaldar cada hora usa lo que ya tenemos: sólo cambian el horario y la limpieza. Con una base de 148 MB cada respaldo tardó de 1 a 4 segundos, y con una de 1 GB, de 16 a 20.",
-        "Railway ofrece además dos copias suyas. La del disco es diaria y se recupera desde el teléfono, pero se borra junto con el disco. La del minuto exacto cuesta más y encenderla reinicia la base.",
-        "Los 6 USD salen de suponer 3 GB de cambios al día: Railway sólo dice «unos GB al día» para una base con uso constante."
-      ],
-      "relacion": [],
-      "fuente": "deploy/README.md §8.13 (qué ofrece Railway y sus precios, leído el 22 de diciembre de 2026); docs/plan/perf/restauraciones.md §5 (cuánto tarda respaldar); docs.railway.com/volumes/point-in-time-recovery, sección Cost",
-      "opciones": [
-        {
-          "t": "Nuestro respaldo cada hora y, además, la copia diaria del disco en Railway",
-          "rec": true,
-          "efectos": [
-            "Se pierde como mucho una hora, en lugar de un día.",
-            "Se guardan los de cada hora dos días, y uno por día durante 30.",
-            "La maestra lanza una tarea corta: horario, limpieza y las fechas de la guía.",
-            "Tú enciendes la copia del disco en el panel, si tu plan lo deja. Va en tus pasos, clic a clic."
-          ]
-        },
-        {
-          "t": "Lo anterior y también la copia al minuto exacto",
-          "efectos": [
-            "Se pierden minutos.",
-            "Unos 6 USD más al mes [supuesto]. Conviene medirlo antes una semana en staging.",
-            "Encenderla en producción reinicia la base una vez, fuera de horas de servicio."
-          ]
-        },
-        {
-          "t": "Dejarlo como hoy: uno al día, a las 22:00",
-          "efectos": [
-            "No cuesta nada y no hay que hacer nada.",
-            "Un mal día borra hasta 24 horas de trabajo de todos los restaurantes."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
-    },
-    {
-      "id": "E3", "seccion": "decidir", "grupo": "datos",
-      "corto": "Dar de baja: apagar y borrar",
-      "titulo": "Dar de baja un restaurante: ¿primero apagarlo, y borrarlo cuando conteste el abogado?",
-      "cuando": "Antes del piloto. Si dices que sí, son dos tareas",
-      "escena": {
-        "titulo": "Doña Lupe cierra La Ceiba y el abogado no ha contestado",
-        "pasos": [
-          {
-            "a": "dueno",
-            "como": "Doña Lupe, martes",
-            "t": "En Ajustes toca «Dar de baja La Ceiba», descarga su carta, entra otra vez con su cuenta y escribe el nombre."
-          },
-          {
-            "a": "carta",
-            "como": "En ese minuto",
-            "t": "Se apagan el menú, los QR, los meseros y los pedidos. Le llega un correo: «¿No fuiste tú? Vuelve a abrirlo»."
-          },
-          {
-            "a": "dueno",
-            "como": "Jueves",
-            "t": "Se arrepiente, toca «Volver a abrir» y encuentra todo igual: su carta, sus QR y los PIN de su personal."
-          },
-          {
-            "a": "dueno",
-            "como": "Otro dueño, en febrero",
-            "t": "«Quiero que borren mis datos ya.» Todavía no se le puede dar una fecha.",
-            "tipo": "alerta"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Qué hay antes del piloto",
-          "columnas": ["En dos etapas", "Todo de una vez"],
-          "filas": [
-            ["Se apaga en el momento", "Sí", "Sí"],
-            ["Puede volver a abrir", "Sí, sin plazo", "Sí, durante 7 días"],
-            ["Se borran sus datos", "Cuando conteste el abogado", "A los 7 días"],
-            ["Puede salir algo mal sin regreso", "No: no se borra nada", "Sí: lo borrado no vuelve"],
-            ["Tareas antes del piloto", "2", "Unas 5"]
-          ]
-        }
-      ],
-      "problema": [
-        "Pediste que el dueño se dé de baja con un botón y que, si es gratuito, se borre todo de inmediato. La primera etapa todavía no cumple esa parte: apaga de inmediato, pero no borra ni los datos ni la cuenta.",
-        "Falta que el abogado diga si la ley obliga a guardar algo un tiempo antes de borrarlo (va en tu paso P7). Lo que se guardó de más se puede borrar luego; lo que se borró de más, no vuelve.",
-        "Ninguna opción borra en el momento, a propósito: quien tenga el teléfono desbloqueado de Doña Lupe podría pasar todas las confirmaciones y La Ceiba se perdería en un minuto.",
-        "Con mesas abiertas no hay baja: primero se cierran. Después de volver a abrir pasan 24 horas antes de poder dar otra baja."
-      ],
-      "relacion": [],
-      "fuente": "docs/specs/006-baja-de-un-restaurante/spec.md y docs/mvp/adr/ADR-024-baja-de-un-restaurante.md (rama agente/E2-baja-de-un-restaurante, commit 4119737, fuera de master hasta tu sí); las pruebas con dos conexiones están en la spec, §10",
-      "opciones": [
-        {
-          "t": "En dos etapas: apagar antes del piloto y borrar cuando conteste el abogado",
-          "rec": true,
-          "efectos": [
-            "La maestra lanza dos tareas: el servidor y las pantallas. Ves dos capturas antes de que se programen.",
-            "A quien pida que se borren sus datos se le contesta que su restaurante quedó apagado, que sus datos no se usan y que todavía no hay fecha.",
-            "Con la respuesta del abogado te pregunto cuántos días hay para arrepentirse.",
-            "Apruebas también las ocho lecturas de la spec, §13: ninguna borra nada ni cuesta dinero."
-          ]
-        },
-        {
-          "t": "Todo antes del piloto, con borrado a los 7 días",
-          "efectos": [
-            "Se acerca más a lo que pediste.",
-            "Unas tres tareas más antes del piloto, y la respuesta del abogado puede obligar a rehacerlas.",
-            "Si la ley pedía guardar algo, ya no existe."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
-    },
-    {
-      "id": "C11", "seccion": "decidir", "grupo": "mesa",
-      "corto": "Ver las mesas liberadas sin cobrar",
-      "titulo": "¿Quieres ver en tu panel qué mesas se liberaron sin cobrar, y quién lo hizo?",
+      "id": "C11", "seccion": "por_hacer",
+      "titulo": "Las mesas que se liberaron sin cobrar, a la vista del dueño",
+      "tu_respuesta": "Una lista corta en el panel, sólo para el dueño: mesa, hora, quién y cuánto debía, de los últimos 30 días.",
+      "decision": "El inicio del panel enseña las mesas liberadas con consumo sin cobrar de los últimos 30 días: cuál, cuándo, quién la liberó y cuánto quedó sin cobrar. Sólo la ve el dueño. Si no hubo ninguna, no aparece nada.",
+      "quien": "T-4.54.",
       "cuando": "Antes de que un restaurante encienda el permiso del capitán",
-      "escena": {
-        "titulo": "Doña Lupe enciende el permiso y el sábado no está en el local",
-        "pasos": [
-          {
-            "a": "dueno",
-            "como": "Doña Lupe, viernes",
-            "t": "En Personal enciende «El capitán puede liberar mesas con consumo sin cobrar»."
-          },
-          {
-            "a": "mesero",
-            "como": "Ernesto, capitán, sábado",
-            "t": "La mesa 5 debe $480. Le pagan en efectivo y, en lugar de confirmar el pago, libera la mesa como si se hubieran ido."
-          },
-          {
-            "a": "carta",
-            "como": "En ese momento",
-            "t": "Guarda que la liberó Ernesto y que quedó sin pago, y la mesa queda libre."
-          },
-          {
-            "a": "dueno",
-            "como": "Doña Lupe, domingo",
-            "t": "Abre su panel. La mesa 5 cuenta como cualquier otra: nada le dice que se fue sin cobrar ni quién la liberó.",
-            "tipo": "alerta"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Qué puede saber Doña Lupe el domingo",
-          "columnas": ["Con la lista", "Hoy"],
-          "filas": [
-            ["Que hubo una mesa sin cobrar", "Sí", "No"],
-            ["Quién la liberó y a qué hora", "Sí", "No"],
-            ["Cuánto debía", "Sí: $480", "No"],
-            ["Si el cliente se fue o si alguien se quedó el dinero", "No: eso lo pregunta ella", "No"]
-          ]
-        }
-      ],
-      "problema": [
-        "Hasta ahora sólo el dueño podía liberar una mesa que debe, así que siempre lo sabía. Con el permiso del capitán (C10) puede pasar sin que se entere.",
-        "El dato ya se guarda: quién, cuándo y que quedó sin pago. Lo que falta es enseñarlo. Hoy sólo se puede leer con una consulta a la base.",
-        "No es un reporte de ventas, que está fuera de la v1: es la lista de una excepción. Sería el primer lugar del panel, fuera de Pedidos, que diga cuánto debía una mesa.",
-        "Mientras no exista, el texto del interruptor no promete que se pueda consultar."
-      ],
-      "relacion": [],
-      "fuente": "Revisión de seguridad de T-4.46 (23 de diciembre), con su prueba: la base dice quién liberó y ninguna respuesta del panel lo dice; app/services/ciclo.py (liberar), app/services/metricas.py",
-      "opciones": [
-        {
-          "t": "Una lista corta en el panel, sólo para el dueño: mesa, hora, quién y cuánto debía, de los últimos 30 días",
-          "rec": true,
-          "efectos": [
-            "Una tarea corta, servidor y panel, sin cambiar la base. Antes se añade su criterio a la especificación.",
-            "También salen las que liberes tú, para que la lista esté completa.",
-            "Si no hubo ninguna, no aparece nada."
-          ]
-        },
-        {
-          "t": "Sólo el número en el resumen de la semana",
-          "efectos": ["Sabes que pasó, pero no con quién ni cuánto: para eso tendrías que preguntarle a Carta."]
-        },
-        {"t": "Dejarlo como está", "efectos": ["El permiso funciona igual y nada en tu panel te avisa cuando se usa."]},
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.18); docs/plan/04_Fases_y_Tareas.md §8 (T-4.54)"
     },
     {
       "id": "A7", "seccion": "hecho",
@@ -1567,30 +818,31 @@
     },
     {
       "id": "A3", "seccion": "por_hacer",
-      "titulo": "El panel en su propio subdominio, antes de v0.3.0",
-      "tu_respuesta": "El panel en su propio subdominio antes de v0.3.0.",
-      "decision": "El panel (/admin) se mueve a su propio subdominio antes de v0.3.0. Así ninguna otra página de Carta puede abrirlo ni controlarlo, y una falla XSS ya no llega a su cámara. Los pendientes 1 y 2 también entran antes de v0.3.0. La revisión de XSS con Trusted Types va en C6.",
-      "quien": "El borrador de la Spec 005 y del ADR-023 está listo y revisado: contéstalo en A18, A19, A20 y B23. Con tu sí, cinco tareas lo construyen (T-4.39 a T-4.43).",
-      "tu_parte": "Contestar esas cuatro tarjetas. Después, los pasos de Firebase, Cloudflare y Railway, clic a clic en la spec, §6: primero staging y, la víspera de publicar, producción.",
+      "titulo": "El panel en su propia dirección, panel.carta.cooking, antes de v0.3.0",
+      "tu_respuesta": "El panel en su propio subdominio antes de v0.3.0. Sí a todo, con el nombre panel.carta.cooking; la app del personal se queda en carta.cooking por ahora; la revisión tras publicar la corre el despliegue; subir a Railway Pro sólo si Railway no me deja.",
+      "decision": "El panel del dueño se muda a panel.carta.cooking, con las reglas de la Spec 005. Una falla en la página de los comensales ya no llega a la sesión del dueño. La app del personal no se mueve. Después de publicar, el despliegue comprueba solo las cabeceras de seguridad. Railway Pro (de 10 a 15 USD más al mes al principio) sólo si Hobby no admite la dirección nueva.",
+      "quien": "La maestra, con cinco tareas: T-4.39 a T-4.43. Las tres primeras entran juntas.",
+      "tu_parte": "P11: los pasos de staging, clic a clic. Ya puedes hacer la parte A y la B. La víspera de publicar v0.3.0, los mismos en producción.",
       "cuando": "Antes de v0.3.0 (la retrasa)",
       "problema": [
-        "Toca las cookies del panel, la política de contenido, Firebase, Cloudflare y el despliegue: por eso va con ADR primero.",
-        "v0.3.0 espera a esta tarea (P5)."
+        "v0.3.0 espera a esta mudanza (P5).",
+        "Falta probar Google con una cuenta real y Safari: van en tus pruebas de staging, al final de P11."
       ],
-      "relacion": ["C6", "A18", "A19", "A20", "B23"],
-      "fuente": "04 §11, filas «T-4.17» y «Maestra (integración de T-4.17)» del 17 de diciembre; app/core/cabeceras.py (política de contenido)"
+      "relacion": [],
+      "fuente": "docs/specs/005-panel-en-su-subdominio/spec.md (aprobada el 23 de diciembre de 2026, §6 y §13); docs/mvp/adr/ADR-023-panel-en-su-subdominio.md; docs/plan/04_Fases_y_Tareas.md §8 (T-4.39 a T-4.43)",
+      "tambien": ["A18", "A19", "A20", "B23"]
     },
     {
       "id": "C6", "seccion": "por_hacer",
       "titulo": "Cinco endurecimientos más",
       "tu_respuesta": "Revisión de XSS y Trusted Types; un candado en la base que impida borrar mesas y sesiones; auditar las dependencias de Python en la CI; revisar todas las cabeceras de seguridad de producción tras cada despliegue; borrar las fotos que ya nadie usa.",
       "decision": "Lo de T-4.10 se queda, y se suman cinco: (1) revisión de XSS y Trusted Types; (2) un candado en la base que impida borrar mesas y sesiones (la regla dura 9 también en la base); (3) auditar las dependencias de Python en la CI; (4) revisar todas las cabeceras de seguridad de producción tras cada despliegue; (5) borrar las fotos que ya nadie usa.",
-      "quien": "El (2) está hecho (T-4.38): la base rechaza borrar mesas, sesiones, comandas y todo lo que guarda historia, y dice qué hacer en su lugar. El (3) ya corre en la CI. El (1) y el (4) van en la Spec 005, junto con A3: los apruebas en A18 y A20. El (5) es T-4.44, después de T-4.49.",
+      "quien": "El (2) está hecho (T-4.38): la base rechaza borrar mesas, sesiones, comandas y todo lo que guarda historia, y dice qué hacer en su lugar. El (3) ya corre en la CI. El (1) es T-4.42 y el (4), T-4.43: los aprobaste el 23 de diciembre con A3. El (5) es T-4.44, después de T-4.49.",
       "cuando": "(1) antes de v0.3.0; las demás antes del primer restaurante",
       "problema": [
         "(5) borra las fotos cambiadas o quitadas, 35 días después: antes, un respaldo restaurado las volvería a necesitar. Las de un platillo dado de baja se quedan: se puede reactivar (regla dura 9)."
       ],
-      "relacion": ["A3", "A18", "A20"],
+      "relacion": [],
       "fuente": "04 §11, filas «T-4.10», «T-4.1» y «Maestra (integración de T-4.1)»; docs/plan/seguridad/2026-12-13-lista-basica.md"
     },
     {
@@ -1606,19 +858,20 @@
     },
     {
       "id": "A4", "seccion": "por_hacer",
-      "titulo": "Una mesa sin movimiento: rojo, aviso al personal y después solicitud",
-      "tu_respuesta": "Rojo a los 40 min no es problema. Si pasa más tiempo sin cambios (por ejemplo, 1 h 20, umbral que fije el dueño), un aviso al mesero para revisar o liberar la mesa. Si aun así sigue igual, a los 120 min quien quiera entrar deja solicitud y el mesero ve primero «Liberar».",
-      "decision": "Con los umbrales de tu respuesta, que el dueño ajusta en el panel. (1) Rojo a los 40 min sin acciones, como hoy. (2) A los 80 min sin acciones, el personal recibe un aviso con sonido, como una llamada: «Mesa 4: revisa o libera». (3) A los 120 min sin acciones, quien escanee y no sea de la mesa deja solicitud, y el personal ve primero «Liberar» (AC-33.10, como hoy).",
-      "quien": "La maestra escribió la enmienda el 22 de diciembre de 2026 (AC-30.13 y AC-30.14); entra a la Spec 001 cuando la apruebes. Después, una hija para el servidor y el panel del dueño, y otra para la app del personal.",
-      "tu_parte": "Contestar A17.",
+      "titulo": "Una mesa sin movimiento: cuatro tiempos, y cada uno con sonido o sin él",
+      "tu_respuesta": "El dueño puede cambiar las cuatro cifras (20, 40, 80 y 120), siempre en ese orden. En vez de un tiempo aparte para una alarma, cada zona tiene su aviso de sonido habilitado o no. No habría «Liberar»: los comensales siguen el ciclo de la mesa. El mesero puede decir «todo bien» o cerrar la cuenta, y entonces Carta le pregunta si está seguro: los comensales ya no pueden pedir más y pasan a la pantalla de pagar.",
+      "decision": "Los cuatro tiempos con los que nace un restaurante son 20, 40, 80 y 120 minutos, y el dueño los cambia en Ajustes. Cada zona suena o no, según lo encienda él. El aviso ofrece «Todo bien» y «Cerrar la cuenta», nunca «Liberar».",
+      "quien": "La maestra lo dibujó en A21 para comprobar que lo entendió bien. Con tu sí entra a la Spec 001 y salen tres tareas: el servidor con Ajustes, la app del personal, y un cambio corto en el teléfono del comensal.",
+      "tu_parte": "Contestar A21.",
       "cuando": "Antes de v0.3.0",
       "problema": [
-        "Hoy, con 160 min sin acciones (40 en rojo + 120), «Dar entrada» ofrece primero «Liberar» (AC-42.18, `cerrar_primero_min` del piso); desde la Spec 004 escanear ya no deja solicitud. Con tu cifra baja a 120.",
-        "Carta no manda notificaciones push: el aviso suena y se pinta en la app del personal abierta, como las llamadas.",
-        "Hoy no hay pantalla para los umbrales: el dueño los podrá cambiar en Ajustes."
+        "Hoy, a los 160 min sin acciones (40 en rojo + 120), «Dar entrada» ofrece primero «Liberar» (AC-42.18). Con tu respuesta baja a 120 y ofrece primero cerrar la cuenta.",
+        "Hoy, cuando el personal cierra la cuenta, el teléfono del comensal cambia la barra de abajo a «Mi cuenta», pero no abre esa pantalla sola: eso es lo que hay que cambiar.",
+        "Con la app del personal cerrada el aviso no suena: se ve al abrirla."
       ],
-      "relacion": ["C9", "A17"],
-      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-33.10); app/services/entrada.py (`minutos_para_cerrar_primero`); app/db/models.py (umbrales); frontend/src/personal/DetalleMesa.tsx; 04 §11, fila «Maestra (integración de T-4.14)»"
+      "relacion": ["A21"],
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.6, AC-30.8 y AC-30.9); app/services/entrada.py (`minutos_para_cerrar_primero`); app/db/models.py (umbrales); frontend/src/comensal/SesionMesa.tsx (BarraCuenta y HojaCuenta); frontend/src/personal/DetalleMesa.tsx",
+      "tambien": ["A17"]
     },
     {
       "id": "B9", "seccion": "hecho",
@@ -1702,18 +955,17 @@
     {
       "id": "B15", "seccion": "por_hacer",
       "titulo": "«Yo pago la de Ana»: nadie cierra su cuenta hasta que alguien absorba la que quedó",
-      "tu_respuesta": "No hay que reinventar la rueda. En la app basta con que alguien ponga que invita a Ana (o a quien sea), y la cuenta queda absorbida. El sistema no deja avanzar, por diseño, hasta que alguien la absorba: sólo tiene que darle a «yo pago, yo invito a Ana».",
-      "contradiccion": "Adelanta a la v1 un caso de «yo invito» (US-32), que la Spec 001 dejó para la v1.1 por tu decisión del 12 de noviembre. Sólo el caso de absorber completa una cuenta que quedó en la mesa, sin oferta ni aceptación, porque Ana ya no está. Invitar a alguien presente, «pásale esto» y los montos a medida siguen en la v1.1. Cabe en la costura que la spec dejó lista (el reparto del cargo), así que no rehace nada; se enmienda la Spec 001 antes de construir.",
-      "decision": "Mientras haya una cuenta que quedó en la mesa, ningún comensal puede cerrar la suya. Cualquiera de la mesa toca «Yo pago la de Ana» (el texto lo fija la spec) y la cuenta completa de Ana pasa a la suya; si tocan dos a la vez, se la queda el primero. Desde ahí todos cierran como hoy.",
+      "tu_respuesta": "No hay que reinventar la rueda. En la app basta con que alguien ponga que invita a Ana (o a quien sea), y la cuenta queda absorbida. El sistema no deja avanzar, por diseño, hasta que alguien la absorba. Y el 23 de diciembre: sí, con esas reglas.",
+      "decision": "Mientras haya una cuenta que quedó en la mesa, ningún comensal puede cerrar la suya. Cualquiera de la mesa ve los platillos y el total, toca «Yo pago la de Ana» y la cuenta completa pasa a la suya. Si tocan dos a la vez, se la queda el primero. El personal conserva sus salidas de hoy: pasarla, cerrar y cobrar a quien tenga prisa y, con permiso, liberar con cargos.",
       "problema": [
-        "Leo que el personal conserva sus salidas de hoy: «Pasar la cuenta» y, si nadie la absorbe, liberar con cargos (el dueño, o el capitán con C10). Si quieres que tampoco el personal pueda avanzar sin que alguien absorba, dímelo.",
-        "La spec resuelve los casos: quien ya cerró su cuenta antes de que Ana se fuera, la propina de Ana, y Ana que vuelve a escanear."
+        "Quien ya había cerrado su cuenta también puede tomarla: se queda cerrada con el total nuevo.",
+        "La propina de Ana no se hereda."
       ],
-      "quien": "La maestra escribió la enmienda el 22 de diciembre de 2026 (AC-31.13 a AC-31.17); entra a la Spec 001 cuando la apruebes. Después, una hija del servidor (la acción nueva del comensal) y otra del teléfono.",
-      "tu_parte": "Contestar B20.",
+      "quien": "La maestra, con dos tareas: T-4.52 (servidor) y T-4.53 (teléfono del comensal).",
       "cuando": "Antes de v0.3.0",
-      "relacion": ["B6", "C10", "B20"],
-      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (tabla de alcance, US-32, AC-31.7 y AC-31.8); 04 §11, decisiones de Calvin sobre la versión 2 de la Spec 001 (12 de noviembre); app/services/correcciones.py (perdio_su_lugar y pasar_cuenta)"
+      "relacion": [],
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-31.8 y AC-31.13 a AC-31.17); docs/plan/04_Fases_y_Tareas.md §8 (T-4.52 y T-4.53); app/services/correcciones.py (perdio_su_lugar y pasar_cuenta)",
+      "tambien": ["B20"]
     },
     {
       "id": "B13", "seccion": "hecho",
@@ -1783,7 +1035,7 @@
       "titulo": "El dueño autoriza su propio teléfono como aparato del personal, sin código",
       "tu_respuesta": "Quiero la función: el dueño, con su sesión abierta, autoriza el aparato desde su propio dispositivo sin código.",
       "decision": "Si el dueño tiene abierta su sesión del panel en ese mismo teléfono, lo autoriza como aparato del personal sin escribir el código XXXX-XXXX.",
-      "quien": "La maestra escribe la enmienda de la Spec 003 con /especificar (cómo se reconoce que es el mismo teléfono y qué riesgo abre) cuando contestes A18: si el panel cambia de dirección, la forma de reconocer el teléfono es otra. Después, una hija.",
+      "quien": "Ya se puede escribir: con el panel en su propia dirección (A3), la forma de reconocer el teléfono es otra. La maestra escribe la enmienda de la Spec 003 (cómo se reconoce que es el mismo teléfono y qué riesgo abre) y te la enseña. Después, una tarea.",
       "cuando": "Antes del piloto",
       "fuente": "docs/specs/003-aparatos-del-personal/spec.md; 04 §11, fila de T-3.28 (14 de diciembre), punto 5"
     },
@@ -1963,12 +1215,18 @@
     },
     {
       "id": "E2", "seccion": "por_hacer",
-      "titulo": "Dar de baja un restaurante",
-      "tu_respuesta": "Aceptado como alcance por especificar (12 de noviembre, pregunta 19).",
-      "decision": "Poder dar de baja un restaurante, antes del piloto y con ADR: choca con la regla dura 9 si implica borrar.",
-      "quien": "El borrador de la Spec 006 y del ADR-024 está listo y revisado. Espera tu respuesta en E3; después, dos tareas (servidor y pantallas).",
+      "titulo": "Dar de baja un restaurante: primero se apaga, y se borra cuando conteste el abogado",
+      "tu_respuesta": "En dos etapas: apagar antes del piloto y borrar cuando conteste el abogado.",
+      "decision": "Etapa 1, antes del piloto: el dueño apaga su restaurante desde Ajustes, lo puede volver a abrir y descarga su carta. No se borra nada. Etapa 2: borrar, cuando el abogado diga qué hay que guardar y cuánto tiempo.",
+      "quien": "La maestra, con dos tareas: T-4.47 (servidor) y T-4.48 (pantallas). Antes de programar las pantallas te enseña dos capturas.",
       "cuando": "Antes del piloto",
-      "fuente": "04 §11, fila de las respuestas de la Fase 2 (12 de noviembre, pregunta 19); 04 §8, nota de T-4.5"
+      "fuente": "docs/specs/006-baja-de-un-restaurante/spec.md (etapa 1 aprobada el 23 de diciembre de 2026); docs/mvp/adr/ADR-024-baja-de-un-restaurante.md; docs/plan/04_Fases_y_Tareas.md §8 (T-4.47 y T-4.48)",
+      "tambien": ["E3"],
+      "tu_parte": "La pregunta al abogado va en P7. Y hace falta un correo de contacto de Carta: dile a la maestra cuál quieres que lea el dueño.",
+      "problema": [
+        "Con mesas abiertas no hay baja: primero se cierran.",
+        "Para la etapa 2 te preguntará cuántos días hay para arrepentirse."
+      ]
     },
     {
       "id": "A1", "seccion": "se_queda",
@@ -2152,17 +1410,65 @@
   ],
   "pasos": [
     {
+      "id": "P10",
+      "titulo": "Los agentes de prueba, en tu laptop",
+      "cuando": "Cuando quieras, antes de P1. Sin contar la instalación, unos minutos",
+      "por_que": "Elegiste validar primero con el plugin y después revalidar tú (D14). Siete agentes con distinto carácter recorren la página como comensales y te dan un informe con capturas. Usan tu plan de Claude: en la corrida que publica su autor fueron 88 segundos y 0.48 USD.",
+      "pasos": [
+        "En el panel de staging, crea una mesa sólo para esto y descarga su QR. Escanéalo con tu teléfono y pásate la dirección a la laptop: empieza con https://staging.carta.cooking/m/. Nunca uses una dirección de producción.",
+        "Abre PowerShell y comprueba Node: node --version. Necesitas 22.18 o más nuevo; si no, instálalo de nodejs.org.",
+        "Crea una carpeta aparte, fuera del repositorio de Carta, y abre ahí Claude Code: mkdir $HOME\\pruebas-carta, luego cd $HOME\\pruebas-carta y luego claude.",
+        "Dentro de Claude Code escribe /plugin marketplace add pierridotite/web-agent-testers y después /plugin install web-agent-testers@web-agent-testers. Si no aparece su comando, cierra Claude Code y ábrelo otra vez.",
+        "Escribe /web-agent-testers:test-site y la dirección de la mesa. La primera vez te ofrece instalar los navegadores: acéptalo. Deja encendidas las preguntas de permiso y lee cada una.",
+        "Sin la llave de la mesa pueden ver el menú, buscar, filtrar y armar su orden, pero no pedir. Con eso basta. Si te piden el código, dáselo desde la app del personal con «Dar entrada»: no está comprobado que lo sepan usar.",
+        "Abre el informe: web-agent-testers\\report\\index.html, dentro de esa carpeta. Copia en este chat lo que dice web-agent-testers\\REPORT.md, sin la dirección de la mesa si aparece.",
+        "Al terminar, da de baja esa mesa en el panel. No subas la carpeta a ningún lado: sus capturas pueden traer la dirección de la mesa.",
+        "Si algo falla o te pide algo raro, detente y pégame el mensaje. Es un programa de un tercero y su autor no declara pruebas en Windows."
+      ]
+    },
+    {
       "id": "P1",
       "titulo": "«Tres teléfonos y un iPhone» en staging",
-      "cuando": "Cuando puedas: el domingo 20 de diciembre pasó sin hacerse",
+      "cuando": "Después de P10 (los agentes en tu laptop). Cierra la Fase 3",
       "por_que": "Cierra la Fase 3 y es la última prueba antes de v0.3.0.",
       "pasos": [
         "Abre una sesión maestra (o escríbeme aquí) antes de empezar: la prueba va con ella.",
         "Ten tres teléfonos (Android o iPhone) y un iPhone aparte, todos con datos o wifi.",
         "Cada teléfono que haga de mesero necesita que lo autorices en el panel: Personal → Aparatos autorizados.",
-        "Sigue las secciones «Tres teléfonos y un iPhone» y «El iPhone y el aparato autorizado» de docs/piloto/ensayo.md. Escanear sólo enseña el menú: para sentarse, el mesero toca «Dar entrada» en la mesa y cada teléfono escribe el código o lee el QR de su pantalla. Además prueba: el movimiento de las pantallas (C7) y «Ya estás en otra mesa», con «Seguir en la mesa N» (A5).",
+        "Sigue las secciones «Tres teléfonos y un iPhone» y «El iPhone y el aparato autorizado» de docs/piloto/ensayo.md. Escanear sólo enseña el menú: para sentarse, el mesero toca «Dar entrada» en la mesa y cada teléfono escribe el código o lee el QR de su pantalla. Además prueba: el movimiento de las pantallas (C7) «Ya estás en otra mesa», con «Seguir en la mesa N» (A5), y «Cambiarme a esta mesa»: con algo pedido te deja donde estabas y te dice por qué; sin nada pedido te cambia (A6).",
         "En el iPhone: añade Carta a la pantalla de inicio y da de baja el aparato con la persona dentro. Anota el nombre del aparato.",
         "Al terminar, pega la tabla llena en el chat."
+      ]
+    },
+    {
+      "id": "P11",
+      "titulo": "El panel en panel-staging.carta.cooking",
+      "cuando": "Partes A y B, ya. La C, cuando la maestra te escriba «Cloudflare listo»",
+      "por_que": "La mudanza del panel (A3) necesita tres permisos que sólo tú puedes dar: en Firebase, en Cloudflare y en Railway. Todo esto es sólo staging; producción va la víspera de v0.3.0.",
+      "pasos": [
+        "A · Firebase: console.firebase.google.com → el proyecto de staging → Authentication → Settings → Authorized domains → Add domain → panel-staging.carta.cooking. No borres los que ya están.",
+        "A · Google Cloud: console.cloud.google.com → el mismo proyecto → APIs & Services → Credentials → la llave «Browser key». Sólo si en Application restrictions dice «Websites», añade panel-staging.carta.cooking/* y guarda. Si dice «None», no toques nada.",
+        "A · Sentry, sólo si ya hiciste P8: en el proyecto de la PWA → Settings → Security & Privacy → Allowed Domains, añade panel-staging.carta.cooking.",
+        "B · Cloudflare: el dominio carta.cooking → Rules → Overview → la regla borde-staging → Edit. Copia en un lugar seguro la expresión que tiene hoy. Cámbiala por: (http.host in {\"staging.carta.cooking\" \"panel-staging.carta.cooking\"}). No toques el valor de la cabecera, que es secreto, ni le tomes captura a esa pantalla. Guarda.",
+        "B · Abre https://staging.carta.cooking/health. Tiene que decir \"borde\":\"vigente\". Si no, pega de vuelta la expresión que copiaste y avísame.",
+        "Escribe en el chat: «A y B listos».",
+        "C · Cuando te diga «Cloudflare listo»: Railway → staging → api → Settings → Networking → Custom Domain → panel-staging.carta.cooking, puerto 8000. Si Railway no te deja, ése es el caso en que elegiste subir a Pro: sube y repite.",
+        "C · Pégame los dos registros que te enseña Railway (CNAME y TXT); yo los pongo en Cloudflare y te escribo «registros listos». Desde ahí espera la palomita verde: suele tardar hasta una hora. Luego abre https://panel-staging.carta.cooking/health: tiene que decir \"borde\":\"vigente\".",
+        "C · Railway → staging → api → Variables → New Variable: DOMINIO_PANEL con el valor panel-staging.carta.cooking, sin https://. Pulsa Deploy.",
+        "Escribe «C listo». Después publico la mudanza en staging y te paso las seis pruebas cortas de la spec."
+      ]
+    },
+    {
+      "id": "P12",
+      "titulo": "La copia diaria del disco en Railway",
+      "cuando": "Antes del primer restaurante real",
+      "por_que": "Es la segunda mitad de B24: el camino más corto para volver, sin terminal. Vive dentro de Railway, así que no sustituye a nuestro respaldo.",
+      "pasos": [
+        "Railway → staging → Postgres → pestaña Backups. Busca el horario y enciende Daily.",
+        "Si no te deja, no subas de plan por esto: dime qué mensaje sale. La documentación de Railway no aclara si el plan Hobby la incluye.",
+        "Si te deja, haz lo mismo en produccion → Postgres. Railway cobra 0.15 USD por GB al mes por lo que guarda.",
+        "Dime qué viste: qué plan tienes, si quedó encendida y cuánto pesa el disco.",
+        "El horario de nuestro respaldo no lo cambies todavía: con el código de hoy, cada hora guardaría 720 archivos. Te aviso cuando T-4.50 esté en staging."
       ]
     },
     {
@@ -2193,7 +1499,7 @@
       "id": "P5",
       "titulo": "El PR de VERSION para v0.3.0",
       "cuando": "Junto con P6, cuando lo pidas: después de P1 y de lo que entra antes de v0.3.0",
-      "por_que": "Producción es tuya: tú pides la versión, fusionas el PR y apruebas el despliegue. Antes de v0.3.0 entran A3 (el subdominio del panel, que la retrasa), A4, A5 y la revisión de XSS de C6; A2 y A7 ya están en master (PR 139 y 165).",
+      "por_que": "Producción es tuya: tú pides la versión, fusionas el PR y apruebas el despliegue. Antes de v0.3.0 entran la mudanza del panel (A3), los avisos de una mesa sin movimiento (A4), «Yo pago la de Ana» (B15) y la revisión de textos de C6. A2, A5, A6 y A7 ya están en master.",
       "pasos": [
         "Dime en el chat: «Abre el PR de VERSION para v0.3.0».",
         "La maestra abre un PR que sólo cambia el archivo VERSION. Su descripción es tu guía de revisión: los PR desde v0.2.0, en orden, con lo que cambia y su riesgo.",
@@ -2226,6 +1532,7 @@
         "H2: en la documentación del plan que pagas en Railway y en Cloudflare, anota cuántos días guardan los registros (los de Cloudflare llevan IP), con el nombre del plan y la fecha.",
         "H3 ya está contestada (19 de diciembre de 2026): Sentry se enciende con T-4.2. H4: la maestra busca en los términos vigentes de la API de Anthropic si guarda el PDF y cuánto tiempo, y te enseña la fuente.",
         "Escribe las respuestas de H1 y H2 en el chat de la sesión maestra: ella las pone en el inventario y en el aviso.",
+        "Pregúntale también qué obliga la ley a guardar cuando un restaurante se da de baja, y cuánto tiempo: la pregunta está en docs/legal/preguntas-para-el-abogado.md. De eso depende poder borrar (E2).",
         "Busca un abogado de datos personales en México. Cuando lo tengas, dile a la maestra: te prepara el paquete con los cinco borradores y docs/legal/preguntas-para-el-abogado.md."
       ]
     },
@@ -2238,7 +1545,7 @@
         "Sigue la sección L de deploy/railway/README.md, que la hija de T-4.2 dejó paso a paso y en PowerShell: ahí dice qué cuenta abrir, qué variable crear en Railway y cómo comprobar cada una.",
         "Sentry: una organización con dos proyectos, uno de Python para la API y otro de navegador para la PWA, con la opción que impide guardar direcciones IP. En el de la PWA, «Allowed Domains» y un límite de eventos por llave, porque su DSN viaja en la página. Los dos DSN los pones tú en Railway (SENTRY_DSN y VITE_SENTRY_DSN): no hace falta pasarlos por el chat ni entran al repositorio.",
         "El aviso de caída (B18): una cuenta gratis de HetrixTools con un monitor sobre /health de staging y otro sobre el de producción, cada minuto, con el aviso a tu teléfono por Telegram (el bot hetrixtools_bot te da el número que pide), y en Sentry el monitor de caídas sobre producción con 2 fallos seguidos y aviso por correo. Antes del piloto, confirma en los términos de HetrixTools que el plan gratis admite un negocio, y entra a su panel una vez cada 90 días.",
-        "Resend: la cuenta, el dominio carta.cooking verificado con los registros DNS que pida en Cloudflare, y una llave sólo para enviar que guardas tú en Railway como variable sellada (RESEND_API_KEY). Nunca en el chat ni en el repositorio. El correo de las comandas sin atender va a cada restaurante (B17), y a ti sólo un resumen si les pasa a varios a la vez. Antes de poner la llave en producción, cada restaurante que ya existe necesita su correo en Ajustes → Correo: sin él no recibe avisos.",
+        "Resend: la cuenta, el dominio carta.cooking verificado con los registros DNS que pida en Cloudflare, y una llave sólo para enviar que guardas tú en Railway como variable sellada (RESEND_API_KEY). Nunca en el chat ni en el repositorio. El correo de las comandas sin atender va a cada restaurante (B17), y a ti sólo un resumen si les pasa a varios a la vez. En producción no pongas la llave todavía: primero va la comprobación del correo con un botón (B22). Y antes de ponerla, cada restaurante que ya existe necesita su correo en Ajustes → Correo: sin él no recibe avisos.",
         "La prueba final (sección L, punto 4): el error forzado en Sentry, el correo de G1 y la lectura de /metrics cuando quieras. El paso que apaga staging para ver el aviso de HetrixTools, desde el lunes 21 y avisándole antes a la maestra: anota cuántos minutos tardó en llegarte.",
         "Avísale a la maestra en el chat cuando estén: ella marca la prueba final en el plan."
       ]

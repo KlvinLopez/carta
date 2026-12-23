@@ -1,6 +1,6 @@
 # Spec 006 — Dar de baja un restaurante
 
-**Fecha:** 2026-12-23 · **Estado:** borrador · **Pedida por:** Calvin (tarjeta E2; respuestas del 12 de noviembre de 2026, 04 §11) · **Historia:** US-44 (nueva) · **ADR:** [ADR-024](../../mvp/adr/ADR-024-baja-de-un-restaurante.md) (propuesta) · **Insumo:** mediciones del 23 de diciembre de 2026 (§10)
+**Fecha:** 2026-12-23 · **Estado:** aprobada la etapa 1 (Calvin, 23 de diciembre de 2026: tarjeta E3, con sus lecturas de §13); la etapa 2 sigue propuesta y espera al abogado · **Pedida por:** Calvin (tarjeta E2; respuestas del 12 de noviembre de 2026, 04 §11) · **Historia:** US-44 (nueva) · **ADR:** [ADR-024](../../mvp/adr/ADR-024-baja-de-un-restaurante.md) (aceptada en su etapa 1) · **Insumo:** mediciones del 23 de diciembre de 2026 (§10)
 
 Nada de este documento es asesoría legal. Lo que depende de la ley va marcado y lo contesta el abogado ([pregunta 4](../../legal/preguntas-para-el-abogado.md)).
 
@@ -8,7 +8,7 @@ Nada de este documento es asesoría legal. Lo que depende de la ley va marcado y
 
 ## 0. En una página
 
-**Qué cambia.** Doña Lupe, la dueña de La Ceiba, podrá dar de baja su restaurante desde su panel, sin pedírtelo. Te lo propongo en dos etapas:
+**Qué cambia.** Doña Lupe, la dueña de La Ceiba, podrá dar de baja su restaurante desde su panel, sin pedírtelo. En dos etapas, como aprobaste el 23 de diciembre de 2026:
 
 | Etapa | Cuándo | Qué hace |
 |---|---|---|
@@ -30,7 +30,7 @@ Darse de baja es irse, no tomarse vacaciones. Cuando exista la etapa 2, se borra
 4. Le llega un correo: «Tu restaurante se dio de baja. ¿No fuiste tú? Vuelve a abrirlo».
 5. Su panel dice «Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos», con el botón **Volver a abrir**.
 
-**Qué tienes que decidir: una tarjeta, E3.** ¿Primero apagar, y borrar cuando conteste el abogado?
+**Lo que decidiste (tarjeta E3):** primero apagar, y borrar cuando conteste el abogado.
 
 | Opción | Qué pasa | En contra |
 |---|---|---|
@@ -43,10 +43,9 @@ Darse de baja es irse, no tomarse vacaciones. Cuando exista la etapa 2, se borra
 **Con (a) apruebas la etapa 1 completa.** De lo que decidí por ti, lo que más se nota: con mesas abiertas no hay baja; después de volver a abrir hay que esperar 24 horas para otra baja; y la carta se descarga sin fotos ni ventas. Hay cinco cosas más en §13; ninguna borra nada ni cuesta dinero.
 
 **Qué tienes que hacer:**
-1. Contestar E3.
-2. Mandarle al abogado la [pregunta 4](../../legal/preguntas-para-el-abogado.md): qué datos hay que guardar de un restaurante que se va, y cuánto tiempo.
-3. Decidir cuál es el correo de contacto de Carta. La pantalla lo necesita.
-4. Probarlo en staging cuando la maestra te avise: dar de baja un restaurante de prueba y volver a abrirlo.
+1. Mandarle al abogado la [pregunta 4](../../legal/preguntas-para-el-abogado.md): qué datos hay que guardar de un restaurante que se va, y cuánto tiempo.
+2. Decidir cuál es el correo de contacto de Carta. La pantalla lo necesita.
+3. Probarlo en staging cuando la maestra te avise: dar de baja un restaurante de prueba y volver a abrirlo.
 
 **Si algo sale mal:** en la etapa 1 no se borra nada, así que no se pierde nada. Si alguien usa el teléfono de Doña Lupe para dar de baja La Ceiba, ella entra desde otro y la vuelve a abrir.
 
@@ -207,9 +206,9 @@ Lo peor que puede pasar es que La Ceiba quede **apagada** hasta que su dueña lo
 
 Lo que pasa cuando la baja se cruza con una mesa que se abre, con «Dar entrada» o con un pago está en el ADR-024 §4, con quién gana en cada caso. En resumen: **si alguien ya se sentó o está pagando, gana la mesa; si la baja llegó primero, nadie se queda sentado en un restaurante apagado.** Se vio con dos conexiones reales (§10).
 
-## 8. Pregunta abierta
+## 8. Pregunta contestada
 
-**[ACLARAR-1 → tarjeta E3] ¿Primero apagar, y borrar cuando conteste el abogado?** El identificador está libre en el registro; la maestra crea la tarjeta.
+**[ACLARAR-1 → tarjeta E3] ¿Primero apagar, y borrar cuando conteste el abogado?** Calvin contestó (a) el 23 de diciembre de 2026. Aquí queda el razonamiento.
 
 *Escenario:* es febrero, el piloto lleva dos semanas y el abogado no ha contestado. Doña Lupe decide irse. *Actores:* Doña Lupe, Calvin, el abogado.
 
@@ -228,9 +227,9 @@ Lo que pasa cuando la baja se cruza con una mesa que se abre, con «Dar entrada�
 | Cuánto guarda Anthropic el PDF de la carta | 2 | Hueco H4 del [inventario](../../legal/inventario-de-datos.md) |
 | Si el ciclo de vida del bucket de respaldos deja alguno más de 30 días | 2 | Pendiente P9 de [`restauraciones.md`](../../plan/perf/restauraciones.md) |
 
-## 9. Tareas propuestas de la etapa 1
+## 9. Tareas de la etapa 1
 
-IDs provisionales. **Nada se empieza hasta que Calvin apruebe.** La etapa 2 no tiene tareas ni números: se escriben cuando conteste el abogado y alguien nuevo revise su diseño.
+Cada encargo completo está en [04 §8](../../plan/04_Fases_y_Tareas.md): **T-4.47** (servidor) y **T-4.48** (pantallas). La etapa 2 no tiene tareas ni números: se escriben cuando conteste el abogado y alguien nuevo revise su diseño.
 
 ```mermaid
 flowchart LR
@@ -239,50 +238,6 @@ flowchart LR
     B --> C[Staging: Calvin prueba]
     C -.-> D[El abogado contesta] -.-> E[Etapa 2: se revisa y se especifica]
 ```
-
-### T-4.47 — Dar de baja y volver a abrir (servidor)
-**Depende de:** esta spec aprobada y T-4.38 en `master` (su lista de tablas con candado) · **Carriles:** A (`migrations/`, `app/db/models.py`, `app/api/admin/`) y B (`app/services/`) · **Modelo:** Opus `xhigh` (decisión 10: migración, credenciales y concurrencia) · **Cuándo:** antes del piloto
-**Criterios:** AC-44.1, AC-44.2, AC-44.3, AC-44.4, AC-44.5, AC-44.7, AC-44.8, AC-44.9, AC-44.10, AC-44.11, AC-44.12, AC-44.23
-
-**Problema:** `restaurante.activo` ya apaga casi todo, pero nadie lo puede cambiar sin entrar a la base, y tres sitios no lo miran (§10).
-
-**Entregable:**
-1. Migración, sólo de expansión: `baja_restaurante` con las cuatro columnas del ADR-024 §3 y su índice único parcial. Entra en la lista de tablas con candado.
-2. `app/services/bajas.py`, sin FastAPI. **La baja, en una transacción y en este orden:** el restaurante `FOR UPDATE` con el plazo de 3 s; que siga activo y no se haya vuelto a abrir hace menos de 24 h; **después** las mesas vivas (409 `MESAS_ABIERTAS` con sus números); `activo = false`; la fila de la baja; las importaciones en espera o en curso como fallidas. Tras el `commit`, el menú se invalida y se purga. Repetirla devuelve la misma baja, sin otro correo. Si quedó una baja viva de un restaurante que alguien reabrió a mano, se cierra ésa y se crea otra.
-3. **Volver a abrir:** el restaurante `FOR UPDATE`, `activo = true` y `deshecha_en`, sólo con una baja viva del propio restaurante. Repetirlo contesta 200 sin cambios si está abierto, y 404 si Carta lo suspendió.
-4. Las rutas del ADR-024 §2. `_visibles_para` **no cambia**. `aparatos.restaurante_del_propietario` filtra `activo`, y `aparatos.consultar_codigo` contesta 410 `CODIGO_VENCIDO` con el restaurante apagado, sin tocar la autorización que el aparato tenga en otro.
-5. `IdentidadFirebase` entrega la hora de `auth_time`, que ya se valida, y el correo verificado del token, que hoy descarta. El correo se usa para el aviso y no se guarda ni se registra. Con más de 5 minutos, **403** `ENTRA_OTRA_VEZ` (un 401 saca a la persona del panel: ADR-024 §2).
-6. `procesador.tomar` sólo toma importaciones de restaurantes activos, y crear, reintentar y confirmar vuelven a mirar `activo` después de su candado.
-7. El aviso, por el camino de `alertas.py`, con sus dos topes y su línea en el registro (ADR-024 §5).
-8. La carta en CSV con BOM, sin fórmulas ejecutables (una celda que empieza con `=`, `+`, `-` o `@` va precedida de un apóstrofo).
-9. `scripts/seed.py` y `scripts/sembrar_carga.py` quitan también las bajas de sus restaurantes: sin llave foránea, no se van solas.
-10. Los documentos, columna «Con la etapa 1» del ADR-024: 03 §2 y §7, 08 §6.5, el acuerdo 7.2 y su hueco P9, los términos A9 y el inventario. En `deploy/README.md` §8.8 se **amplía** la fila «Pidió que se borraran sus datos» para nombrar también la baja, sin añadir otra. La sentencia para suspender (ADR-024 §2) entra en esa guía, fuera de §8.1–8.10, que no crecen.
-
-**Fuera de alcance:** borrar filas o archivos, borrar la cuenta, guardar el correo, fechas, registro en el bucket.
-**Verificar:** `uv run pytest tests/integration/test_bajas.py tests/integration/test_bajas_carreras.py tests/integration/test_aislamiento.py tests/integration/test_borrado_fisico.py tests/unit/test_guia_recuperacion.py`.
-- Las seis carreras del ADR-024 §4, con dos conexiones y en los dos órdenes (molde: `test_entrada_personal_carreras.py`).
-- **Todas** las rutas de las tres audiencias, también las de escritura y con identificadores reales del restaurante dado de baja, contestan como con uno inexistente.
-- Un aparato aprobado y sin recoger, con su cookie: después de la baja recibe 410 y sigue entrando en su otro restaurante.
-- Suspendido por Carta con una baja viva: ni reabrir ni repetirlo lo abre.
-- Dar la baja y volver a abrir no cambia ni una fila de las demás tablas, salvo las importaciones pendientes.
-- Renovar el token de Firebase no cambia `auth_time`. Si resulta que sí, se avisa antes de seguir: la defensa 6 de §7 no existiría.
-- Mutaciones: contar las mesas antes del candado, no contar la mesa pagada sin liberar, contar las 24 h desde la baja, aceptar un `auth_time` viejo, abrir un restaurante apagado sin baja, y que el procesador tome una importación de uno apagado.
-
-**Marcha atrás:** revertir el PR. Lo que esté dado de baja sigue apagado y se reabre con la sentencia del ADR-024.
-
-### T-4.48 — Las pantallas de la baja
-**Depende de:** el contrato de T-4.47 y el correo de contacto (§8) · **Carriles:** C (`frontend/src/admin/{ajustes,armazon,acceso}/`) · **Modelo:** Sonnet `high` · **Cuándo:** antes del piloto
-**Criterios:** AC-44.3, AC-44.4, AC-44.5, AC-44.6, AC-44.9, AC-44.10, AC-44.23
-
-**Entregable:**
-1. La sección al final de Ajustes y su hoja: qué se apaga, qué se queda guardado, a dónde escribir; descargar la carta; entrar otra vez; escribir el nombre. El botón no es rojo ni grande: es la última cosa de la pantalla.
-2. La pantalla del restaurante dado de baja, con «Volver a abrir» y la descarga, **en lugar de «Crear mi restaurante»**, que es lo que hoy sale cuando la lista viene vacía (`armazon/Armazon.tsx`). Un enlace secundario, «Crear otro restaurante», para quien cerró uno y abre otro; si llegó al tope de su cuenta, el mensaje dice que los dados de baja cuentan. Con varios restaurantes, los demás siguen igual.
-3. **Ningún texto promete una fecha, un plazo ni que algo «se borró».** Los textos son los de AC-44.6 y AC-44.9.
-4. `proveedor.ts` aprende a reautenticar (ventana de Google o enlace por correo). El enlace por correo vuelve en otra pestaña: la hoja se retoma ahí, sin guardar el nombre escrito. Una prueba comprueba que `ENTRA_OTRA_VEZ` deja la sesión abierta y no reenvía la petición.
-5. El prototipo no trae esta pantalla (se revisó `prototipo/js/admin-*.jsx`): **antes de programar, dos capturas para Calvin**.
-
-**Verificar:** `npm --prefix frontend test && npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; un guion de Chromium que da de baja La Ceiba, la vuelve a abrir y comprueba que el QR funciona otra vez.
-**Marcha atrás:** revertir el PR; la sección desaparece y las rutas quedan sin uso.
 
 ## 10. Qué se comprobó, y cómo
 
@@ -339,11 +294,11 @@ La etapa 2 no se volvió a leer: se revisa cuando toque construirla.
 - Atender la petición de borrado de un comensal o de un mesero (preguntas 5 y 13 del abogado).
 - Descargar las fotos, el personal o el historial.
 
-## 12. Impacto en el plan (propuesta)
+## 12. Impacto en el plan
 
-**Al aprobar E3 con (a):** US-44 y los criterios de la etapa 1 entran en 01 §6 y en el PRD; T-4.47 y T-4.48, en 04 §8; `baja_restaurante`, en 03; las rutas, en 02. No cambia ninguna regla dura ni invariante. **Los criterios de la etapa 2 se quedan aquí.** La tarjeta E2 pasa a «esperando al abogado» para su segunda mitad, para que no se dé por hecha.
+Con la aprobación entraron US-44 y los criterios de la etapa 1 en 01 §6, y T-4.47 y T-4.48 en 04 §8. Con T-4.47, porque describen lo construido: `baja_restaurante`, en 03; las rutas, en 02. No cambia ninguna regla dura ni invariante. **Los criterios de la etapa 2 se quedan aquí.** La tarjeta E2 pasa a «esperando al abogado» para su segunda mitad, para que no se dé por hecha.
 
-## 13. Lecturas que Calvin aprueba con la tarjeta E3
+## 13. Lecturas que Calvin aprobó con la tarjeta E3
 
 1. Con mesas abiertas no hay baja, tampoco si ya pagaron y nadie las ha liberado. No hay botón para cerrarlas todas de golpe.
 2. Tras volver a abrir pasan 24 horas antes de poder dar otra baja.
