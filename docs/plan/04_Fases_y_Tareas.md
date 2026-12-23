@@ -1473,7 +1473,7 @@ Máximo tres hijas a la vez (`/orquestar`). **Desde el 6 de diciembre** las olas
 
 ### T-4.39 — Cada dirección sirve sólo lo suyo (servidor)
 **Depende de:** la Spec 005 · **Carriles:** I (`app/core/`, `deploy/`), A (`app/api/admin/`) · **Modelo:** Opus `xhigh` (decisión 10: seguridad; un error deja todo en 404 o abre el panel) · **Cuándo:** antes de v0.3.0
-**Criterios:** AC-43.1 a AC-43.5, AC-43.7, AC-43.9, AC-43.10, AC-43.11
+**Criterios:** AC-43.1, AC-43.2, AC-43.3, AC-43.4, AC-43.5, AC-43.7, AC-43.9, AC-43.10, AC-43.11
 **Entregable:**
 1. `DOMINIO_PANEL` en `Settings`, validada como `DOMINIO`; `.env.example` lleva `DOMINIO_PANEL=panel.localhost`. En pruebas, dos nombres propios. **El filtro está encendido en todos los entornos.**
 2. La tabla y el filtro del ADR-023 §2. La prueba recorre las rutas de la aplicación y los archivos de la raíz del build, **`/index.html` incluido**: sin él, el worker de los comensales no se instala.
