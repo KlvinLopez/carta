@@ -20,23 +20,24 @@ const SIN_CAMARA: Record<MotivoSinCamara, string> = {
   'sin-lector': `Este navegador no lee códigos con la cámara. ${ESCRIBE}`,
   denegado: 'El navegador tiene bloqueada la cámara. Permítela en los ajustes del sitio o escribe el código que ves en el aparato.',
   'sin-camara': `No encontramos una cámara en este equipo. ${ESCRIBE}`,
+  ocupada: 'Otra aplicación está usando la cámara. Ciérrala y vuelve a intentar.',
   otro: `No pudimos abrir la cámara. ${ESCRIBE}`,
 };
 
-function MotivoCamara({ motivo }: { motivo: MotivoSinCamara }) {
+/** Montada siempre, aunque vacía: muchos lectores de pantalla no anuncian una región que nace con su texto. */
+function MotivoCamara({ motivo }: { motivo: MotivoSinCamara | null }) {
   return (
-    <p className={c.ayuda} role="status">
-      {SIN_CAMARA[motivo]}
+    <p className={`${c.ayuda} ${c.motivo}`} role="status">
+      {motivo && SIN_CAMARA[motivo]}
     </p>
   );
 }
 
 /** Escáner opcional: sólo existe si el navegador trae `BarcodeDetector`; la cámara se apaga al cerrar y al ocultarse la página. */
-function Escaner({ alLeer }: { alLeer: (codigo: string) => void }) {
+function Escaner({ alLeer, alFallar }: { alLeer: (codigo: string) => void; alFallar: (motivo: MotivoSinCamara | null) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const lectura = useRef<Lectura | null>(null);
   const [encendida, setEncendida] = useState(false);
-  const [fallo, setFallo] = useState<MotivoSinCamara | null>(null);
   const alLeerRef = useRef(alLeer);
   alLeerRef.current = alLeer;
 
@@ -60,7 +61,7 @@ function Escaner({ alLeer }: { alLeer: (codigo: string) => void }) {
   function encender() {
     // Un segundo toque no abre un segundo flujo; el control se guarda antes de cualquier espera.
     if (lectura.current || !video.current) return;
-    setFallo(null);
+    alFallar(null);
     setEncendida(true);
     lectura.current = iniciarLectura(
       video.current,
@@ -72,7 +73,7 @@ function Escaner({ alLeer }: { alLeer: (codigo: string) => void }) {
       (motivo) => {
         lectura.current = null;
         setEncendida(false);
-        setFallo(motivo);
+        alFallar(motivo);
       },
     );
   }
@@ -89,7 +90,6 @@ function Escaner({ alLeer }: { alLeer: (codigo: string) => void }) {
           Escanear el QR con la cámara
         </Boton>
       )}
-      {fallo && <MotivoCamara motivo={fallo} />}
     </div>
   );
 }
@@ -109,6 +109,11 @@ export function HojaAprobar({
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const enCurso = useRef(false);
+  const [motivo, setMotivo] = useState<MotivoSinCamara | null>(null);
+  // Se pone después de montar para que la región ya esté cuando llega el texto.
+  useEffect(() => {
+    if (!hayLectorQr()) setMotivo('sin-lector');
+  }, []);
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
@@ -162,16 +167,16 @@ export function HojaAprobar({
           placeholder="K7QM-3XRA"
           error={errorCodigo}
         />
-        {hayLectorQr() ? (
+        {hayLectorQr() && (
           <Escaner
             alLeer={(leido) => {
               setCodigo(leido);
               setErrorCodigo(null);
             }}
+            alFallar={setMotivo}
           />
-        ) : (
-          <MotivoCamara motivo="sin-lector" />
         )}
+        <MotivoCamara motivo={motivo} />
         <Campo
           etiqueta="Nombre del aparato"
           value={nombre}

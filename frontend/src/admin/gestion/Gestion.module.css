@@ -254,6 +254,11 @@
   color: var(--carbon-suave);
 }
 
+.motivo:empty {
+  /* Fuera del flujo para que no sume un hueco, pero sin `display: none`: la región tiene que seguir viva. */
+  position: absolute;
+}
+
 .error {
   margin: 0;
   font-size: 0.875rem;

@@ -207,6 +207,16 @@ describe('enlaces públicos', () => {
     expect(screen.getByText(/El enlace público de tu menú llega con la Fase 2/)).toBeInTheDocument();
   });
 
+  // Una API de antes (marcha atrás con la pestaña abierta) no manda `enlace_personal`.
+  // @ac AC-43.9
+  it('sin el enlace en la respuesta no enseña un enlace vacío ni ofrece copiar «undefined»', async () => {
+    const { enlace_personal: _sinEl, ...restaurante } = restauranteSemilla;
+    montar({ restaurante: restaurante as Restaurante });
+    expect(await screen.findByRole('link', { name: 'Ir a Mesas' })).toBeInTheDocument();
+    expect(screen.queryByText('Entrada del personal')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Copiar entrada/ })).toBeNull();
+  });
+
   it('no pide mesas al servidor: Ajustes ya no depende de ellas', async () => {
     const { sim } = montar();
     await screen.findByRole('button', { name: 'Copiar entrada del personal' });

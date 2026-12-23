@@ -1,5 +1,6 @@
 // El build y el servidor de desarrollo con las dos direcciones (ADR-023 §4).
-import { resolve } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ProxyOptions, UserConfig } from 'vite';
 
@@ -44,6 +45,11 @@ describe('vite.config.ts', () => {
     expect(typeof config.builder?.buildApp).toBe('function');
   });
 
+  it('la carta se construye con la guarda que rechaza cualquier módulo del panel', () => {
+    const nombres = (config.plugins as unknown[]).flat(2).map((p) => (p as { name?: string }).name);
+    expect(nombres).toContain('carta-sin-panel-en-la-carta');
+  });
+
   it('construye la carta primero (vacía dist/) y después el panel', async () => {
     const orden: string[] = [];
     const environments = { client: { name: 'client' }, panel: { name: 'panel' } };
@@ -74,5 +80,23 @@ describe('panel-en-desarrollo.mjs', () => {
     expect(destinoEnElPanel('POST', 'panel.localhost:5173', '/admin')).toBeNull();
     expect(destinoEnElPanel('HEAD', 'PANEL.localhost', '/admin')).toEqual({ reescribir: '/panel.html' });
     expect(destinoEnElPanel('GET', undefined, '/admin')).toBeNull();
+  });
+});
+
+// `import.meta.env` a secas (o con índice) hace que Vite copie **todas** las `VITE_*` en ese sitio: desde la entrada de la
+// carta se irían con ella la configuración de Firebase del panel, y el presupuesto sólo lo vería donde esas variables
+// existen (staging y producción), no en la CI.
+describe('las variables de construcción en la carta', () => {
+  const carpeta = resolve(process.cwd(), 'src');
+  const fuentes = (readdirSync(carpeta, { recursive: true }) as string[])
+    .map((r) => r.replaceAll('\\', '/'))
+    .filter((r) => /\.tsx?$/.test(r) && !/\.test\.|^(?:admin|mocks|pruebas)\//.test(r));
+
+  it('fuera del panel, cada variable se pide por su nombre', () => {
+    expect(fuentes).toContain('observabilidad/index.ts');
+    // Sin las líneas de comentario, que sí pueden nombrarlo.
+    const codigo = (r: string) => readFileSync(join(carpeta, r), 'utf8').replace(/^\s*(?:\/\/|\/?\*).*$/gm, '');
+    const enteras = fuentes.filter((r) => /import\.meta\.env(?![.\w])/.test(codigo(r)));
+    expect(enteras).toEqual([]);
   });
 });

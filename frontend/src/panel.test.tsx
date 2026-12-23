@@ -27,12 +27,22 @@ beforeEach(() => {
 describe('panel.tsx', () => {
   // @ac AC-43.14
   it('al arrancar quita el worker que encuentre con sus cachés, no registra ninguno y no recarga', async () => {
-    await import('./panel');
-    window.dispatchEvent(new Event('load'));
-    await vi.dynamicImportSettled();
-    expect(liberar).toHaveBeenCalledTimes(1);
-    expect(registrar).not.toHaveBeenCalled();
-    expect(observar).toHaveBeenCalledTimes(1);
+    // Un navegador con workers: registrar directamente, sin pasar por `pwa/registro`, también se vería.
+    const register = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { register } });
+    try {
+      await import('./panel');
+      window.dispatchEvent(new Event('load'));
+      await vi.dynamicImportSettled();
+      // Sin argumentos: el navegador y las cachés de verdad.
+      expect(liberar).toHaveBeenCalledTimes(1);
+      expect(liberar).toHaveBeenCalledWith();
+      expect(registrar).not.toHaveBeenCalled();
+      expect(register).not.toHaveBeenCalled();
+      expect(observar).toHaveBeenCalledTimes(1);
+    } finally {
+      Reflect.deleteProperty(navigator, 'serviceWorker');
+    }
   });
 
   it('no vacía la sesión: en esta dirección es la del dueño', async () => {

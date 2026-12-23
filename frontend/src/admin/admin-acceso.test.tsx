@@ -211,6 +211,24 @@ describe('acceso del operador (US-15)', () => {
     }
   });
 
+  // Sin poder recordar que ya entró, el aviso de estreno no debe salir encima del de sesión terminada: ya la tiene.
+  // @ac AC-43.13
+  it('AC-43.13: sin almacenamiento, tras entrar y caducar la sesión dice sólo que terminó', async () => {
+    const escribir = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('bloqueado', 'SecurityError');
+    });
+    try {
+      pedir.mockImplementation(async () => respuesta(NO_AUTENTICADO, 401));
+      const prov = crearProveedor();
+      montar('/admin/menu', prov.fabrica);
+      await iniciar(prov, 'token-vencido');
+      expect(await screen.findByText('Tu sesión terminó. Vuelve a entrar para continuar.')).toBeInTheDocument();
+      expect(screen.queryByText(ESTRENO)).not.toBeInTheDocument();
+    } finally {
+      escribir.mockRestore();
+    }
+  });
+
   it('Google usa redirección (no popup) a través del proveedor', async () => {
     const prov = crearProveedor();
     const { fabrica, proveedor } = prov;

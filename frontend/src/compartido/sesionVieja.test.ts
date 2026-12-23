@@ -37,8 +37,14 @@ function indexedDbFalso(bases: Record<string, Record<string, unknown[]>> = {}) {
         const almacenes = base;
         peticion.result = {
           objectStoreNames: { contains: (a: string) => almacenes.has(a) },
-          transaction: (almacen: string) => ({
-            objectStore: () => ({ clear: () => void almacenes.set(almacen, []) }),
+          // Como en el navegador: sin pedir `readwrite` la transacción es de sólo lectura y `clear` lanza.
+          transaction: (almacen: string, modo: IDBTransactionMode = 'readonly') => ({
+            objectStore: () => ({
+              clear: () => {
+                if (modo !== 'readwrite') throw new DOMException('sólo lectura', 'ReadOnlyError');
+                almacenes.set(almacen, []);
+              },
+            }),
           }),
           close: () => void (abiertas -= 1),
         };

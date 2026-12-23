@@ -29,7 +29,9 @@ export function dsnValido(dsn: string | undefined): string | null {
 }
 
 export function iniciarObservabilidad(
-  entorno: EntornoDeConstruccion = import.meta.env,
+  // Cada variable por su nombre: `import.meta.env` a secas copiaría en la entrada de la carta todas las `VITE_*`,
+  // también la configuración de Firebase del panel.
+  entorno: EntornoDeConstruccion = { VITE_SENTRY_DSN: import.meta.env.VITE_SENTRY_DSN },
   ventana: Pick<Window, 'addEventListener'> & { document: Pick<Document, 'readyState'>; location: Pick<Location, 'hostname'> } = window,
   produccion: boolean = import.meta.env.PROD,
 ): void {

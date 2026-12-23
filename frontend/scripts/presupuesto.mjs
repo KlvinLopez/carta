@@ -211,25 +211,29 @@ if (intrusos.length > 0) {
   fallar(`\nEl grafo del comensal arrastra lo que no es suyo: ${intrusos.join('; ')}.`);
 }
 
-// Nada del panel en la carta (ADR-023): ni de inicio, ni con un `import()`, ni en un trozo del personal. Se sigue todo
-// `.js` que la carta nombra desde su entrada y se mira el contenido: las rutas de su API y las marcas de Firebase.
-const MARCAS_DEL_PANEL = ['/api/v1/admin', ...MARCAS_SDK];
+// Nada del panel en la carta (ADR-023). La guarda de verdad es `sin-panel.mjs`, que mira el grafo de módulos al
+// construir; ésta es la segunda red y mira el resultado: se sigue todo `.js` que la carta nombra desde su entrada y se
+// buscan las rutas de la API del panel y las marcas de Firebase.
+const MARCAS_DEL_PANEL = ['/api/v1/admin', '/admin/restaurantes', ...MARCAS_SDK];
 const NOMBRES_DEL_PANEL = /^(?:panel|Area-admin|Pantalla[A-Z]\w*|Asistente|index\.esm)-/;
 const enAssets = new Set(existsSync(carpetaAssets) ? readdirSync(carpetaAssets) : []);
+/** Los `.js` y `.css` de `assets/` que una página acaba pidiendo, siguiendo los nombres que cada `.js` escribe. */
 function alcanzablesDesde(referencias) {
   const vistos = new Set();
-  const pendientes = [...referencias].map((r) => r.split('/').pop()).filter((n) => n.endsWith('.js'));
+  const pendientes = [...referencias].map((r) => r.split('/').pop());
   while (pendientes.length > 0) {
     const nombre = pendientes.pop();
     if (vistos.has(nombre) || !enAssets.has(nombre)) continue;
     vistos.add(nombre);
+    if (!nombre.endsWith('.js')) continue;
     const codigo = readFileSync(join(carpetaAssets, nombre), 'utf8');
-    for (const m of codigo.matchAll(/["'`](?:\.{1,2}\/|\/?assets\/)([\w.-]+\.js)["'`]/g)) pendientes.push(m[1]);
+    for (const m of codigo.matchAll(/["'`](?:\.{1,2}\/|\/?assets\/)([\w.-]+\.(?:js|css))["'`]/g)) pendientes.push(m[1]);
   }
   return [...vistos];
 }
-const delPanelEnLaCarta = alcanzablesDesde(rutas).filter(
-  (n) => NOMBRES_DEL_PANEL.test(n) || MARCAS_DEL_PANEL.some((marca) => readFileSync(join(carpetaAssets, n), 'utf8').includes(marca)),
+const deLaCarta = new Set(alcanzablesDesde(rutas));
+const delPanelEnLaCarta = [...deLaCarta].filter(
+  (n) => n.endsWith('.js') && (NOMBRES_DEL_PANEL.test(n) || MARCAS_DEL_PANEL.some((marca) => readFileSync(join(carpetaAssets, n), 'utf8').includes(marca))),
 );
 if (delPanelEnLaCarta.length > 0) {
   fallar(`\nLa carta alcanza código del panel: ${delPanelEnLaCarta.join(', ')}.`);
@@ -247,13 +251,14 @@ for (const ruta of precarga) {
   precargaCruda += contenido.length;
   precargaGzip += gzip(contenido);
 }
-console.log(`Precarga del service worker: ${precarga.length} archivos, ${kb(precargaCruda).trim()} crudo, ${kb(precargaGzip).trim()} gzip (sin nada del panel)`);
-// El worker es de la carta: ni la página del panel ni sus archivos se guardan en el teléfono de un comensal.
-const soloDelPanel = new Set(['panel.html', ...[...rutasPanel].map((r) => r.replace(/^\//, ''))]);
-const precargadosDelPanel = precarga.filter((ruta) => soloDelPanel.has(ruta) && !rutas.has(`/${ruta}`));
+// El worker es de la carta: ni la página del panel ni nada que sólo ella pida (de inicio o con `import()`) se guarda
+// en el teléfono de un comensal. Lo que las dos páginas comparten sale con el mismo nombre y no cuenta.
+const soloDelPanel = new Set(['panel.html', ...alcanzablesDesde(rutasPanel).filter((n) => !deLaCarta.has(n)).map((n) => `assets/${n}`)]);
+const precargadosDelPanel = precarga.filter((ruta) => soloDelPanel.has(ruta));
 if (precargadosDelPanel.length > 0) {
   fallar(`\nLa precarga del service worker lleva archivos del panel: ${precargadosDelPanel.join(', ')}.`);
 }
+console.log(`Precarga del service worker: ${precarga.length} archivos, ${kb(precargaCruda).trim()} crudo, ${kb(precargaGzip).trim()} gzip (sin nada del panel)`);
 
 for (const [pagina, total] of [['la carta', totalGzip], ['el panel', totalGzipPanel]]) {
   if (total > LIMITE_BYTES) fallar(`\nPresupuesto excedido en ${pagina}: ${kb(total)} gzip > ${kb(LIMITE_BYTES)}.`);

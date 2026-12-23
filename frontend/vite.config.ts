@@ -6,6 +6,7 @@ import { defineConfig } from 'vitest/config';
 import { entradasDelArmazon } from './scripts/armazon.mjs';
 import { hostParaLaApi, panelEnDesarrollo } from './scripts/panel-en-desarrollo.mjs';
 import { sinMocksEnProduccion } from './scripts/sin-mocks.mjs';
+import { sinPanelEnLaCarta } from './scripts/sin-panel.mjs';
 
 // Dos páginas en el mismo build, cada una para su dirección (ADR-023 §4):
 //  - `index.html`, la carta (`/m` y `/staff`). El personal entra con React.lazy (su propio trozo); el área del
@@ -29,6 +30,7 @@ export default defineConfig({
   plugins: [
     react(),
     sinMocksEnProduccion(),
+    sinPanelEnLaCarta(),
     panelEnDesarrollo(),
     // Service worker (T-2.7): `src/sw.ts` con Workbox; el plugin sólo lo compila e inyecta la lista de
     // precarga. Sin registro automático (la CSP no admite scripts en línea; registra `src/pwa/registro.ts`),

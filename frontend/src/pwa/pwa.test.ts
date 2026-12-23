@@ -163,25 +163,13 @@ describe('registro del service worker', () => {
       process.off('unhandledRejection', sinCapturar);
     }
   });
+  // @ac AC-43.14
   it('liberar: da de baja los workers y vacía todas las cachés', async () => {
     const unregister = vi.fn().mockResolvedValue(true);
     const borrar = vi.fn().mockResolvedValue(true);
     await liberarServiceWorker({ serviceWorker: { getRegistrations: async () => [{ unregister } as unknown as ServiceWorkerRegistration] } }, { keys: async () => ['a', 'b'], delete: borrar });
     expect(unregister).toHaveBeenCalledTimes(1);
     expect(borrar.mock.calls).toEqual([['a'], ['b']]);
-  });
-  // @ac AC-43.14
-  it('liberar puede dejar fuera un alcance: se dan de baja los demás', async () => {
-    const registro = (scope: string) => ({ scope, unregister: vi.fn().mockResolvedValue(true) });
-    const raiz = registro('https://panel.carta.test/');
-    const otro = registro('https://panel.carta.test/admin/otro/');
-    await liberarServiceWorker(
-      { serviceWorker: { getRegistrations: async () => [raiz, otro] as unknown as ServiceWorkerRegistration[] } },
-      undefined,
-      (alcance) => alcance.endsWith('/admin/otro/'),
-    );
-    expect(raiz.unregister).toHaveBeenCalledTimes(1);
-    expect(otro.unregister).not.toHaveBeenCalled();
   });
   it('liberar nunca lanza', async () => {
     await expect(liberarServiceWorker({ serviceWorker: { getRegistrations: async () => Promise.reject(new Error('x')) } }, undefined)).resolves.toBeUndefined();

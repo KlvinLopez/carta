@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -208,6 +209,7 @@ describe('presupuesto.mjs: nada del panel en la carta y el panel sin lo de la ca
     ['un import() de un trozo con las rutas del panel', 'a=()=>import("./otro-1.js")', 'const u = "/api/v1/admin/restaurantes";'],
     ['un trozo del panel por su nombre', 'a=()=>import("./PantallaMenu-1.js")', '//'],
     ['la tabla de precarga de Vite', 'const m=["assets/otro-1.js"]', 'const u = "x.firebaseapp.com";'],
+    ['una ruta del panel relativa al prefijo de la API', 'a=()=>import("./otro-1.js")', 'const u = (r) => `/admin/restaurantes/${r}`;'],
   ])('falla si la carta alcanza el panel por %s', (_como, entrada, trozo) => {
     const raiz = dist(entrada);
     writeFileSync(join(raiz, 'assets', 'otro-1.js'), trozo);
@@ -251,10 +253,36 @@ describe('presupuesto.mjs: nada del panel en la carta y el panel sin lo de la ca
     expect(salida).toContain('panel.html carga de inicio PantallaMesas-1.js');
   });
 
-  it('falla si la precarga del worker lleva un archivo del panel', () => {
-    const raiz = dist('import "./panel-a.js";');
+  // La precarga sale de lo que importa el comensal; `comun-1.js` no tiene nombre ni marca del panel y la carta no lo
+  // nombra desde su entrada: lo único que lo delata es que también lo pide el panel.
+  it.each([
+    ['de inicio', 'import "./comun-1.js";', {}],
+    ['desde un trozo perezoso', 'a=()=>import("./otro-1.js")', { 'otro-1.js': 'import "./comun-1.js";' }],
+  ])('falla si la precarga del worker lleva un archivo que el panel pide %s', (_como, entrada, extra) => {
+    const raiz = dist('console.log("hola");');
+    for (const [nombre, contenido] of Object.entries({ 'comun-1.js': '//', ...extra })) writeFileSync(join(raiz, 'assets', nombre), contenido as string);
+    writeFileSync(join(raiz, 'assets', 'panel-a.js'), entrada);
+    writeFileSync(join(raiz, 'assets', 'Area-comensal-1.js'), 'import "./comun-1.js";');
     const { codigo, salida } = correr(raiz);
     expect(codigo).toBe(1);
-    expect(salida).toMatch(/precarga del service worker lleva archivos del panel|La carta alcanza código del panel/);
+    expect(salida).toContain('La precarga del service worker lleva archivos del panel: assets/comun-1.js');
+    expect(salida).not.toContain('sin nada del panel');
+  });
+
+  // Aleatorio en base64: no se comprime, así que 320 KB de texto son unos 240 KB más de lo que cabe.
+  const PESADO = () => `const x="${randomBytes(300 * 1024).toString('base64')}";`;
+
+  it('falla si la carga inicial de la carta pasa de 250 KB', () => {
+    const { codigo, salida } = correr(dist(PESADO()));
+    expect(codigo).toBe(1);
+    expect(salida).toContain('Presupuesto excedido en la carta');
+  });
+
+  it('falla si la carga inicial del panel pasa de 250 KB', () => {
+    const raiz = dist('console.log("hola");');
+    writeFileSync(join(raiz, 'assets', 'panel-a.js'), PESADO());
+    const { codigo, salida } = correr(raiz);
+    expect(codigo).toBe(1);
+    expect(salida).toContain('Presupuesto excedido en el panel');
   });
 });
