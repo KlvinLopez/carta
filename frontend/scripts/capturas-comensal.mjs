@@ -23,7 +23,7 @@
  * horizontal o con un control tocable de menos de 44 px.
  *
  * T-4.57 (la cuenta que cierra el personal se abre sola): cierre-antes (la hoja de la orden con un platillo sin confirmar)
- * y cierre-solo (lo que ve el comensal cuando Marisol la cierra en ese momento), en las mismas medidas.
+ * y cierre-solo (lo que ve el comensal cuando Marisol la cierra en ese momento, con «Llamar al mesero»), en las mismas medidas.
  *
  * T-4.24 (la llave de la mesa, Spec 004), con el servidor simulado en modo llave, en 375×667 y 820×1180:
  * llave-viendo (el menú sin unirse, con lo armado), llave-viendo-cerrado (fuera de horario), llave-unirme (las seis
@@ -503,6 +503,7 @@ try {
       await pagina.evaluate(() => window.__cierraElPersonal());
       await pagina.getByRole('heading', { name: 'Marisol cerró tu cuenta.' }).waitFor();
       await pagina.getByText('Lo que no habías confirmado no se pidió.').waitFor();
+      await pagina.getByRole('button', { name: 'Llamar al mesero' }).waitFor();
       await pagina.waitForTimeout(600);
     },
     'mi-orden-no-voy': async () => {
