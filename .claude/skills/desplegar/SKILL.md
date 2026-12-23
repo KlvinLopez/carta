@@ -25,6 +25,7 @@ delante del código: entonces avisa y no migra) y sólo cambia el tráfico cuand
 1. Puerta de calidad en verde y CI verde sobre el commit (`uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest -q`).
 2. Para producción: el commit **ya está en `master`** (se etiqueta *después* del merge; `deploy.yml` rechaza otra cosa) y staging funciona con él.
 3. Si hay migración nueva, debe ser compatible hacia atrás (expandir → usar → contraer, 05 §3): el código anterior tiene que seguir funcionando con el esquema nuevo.
+4. **¿Cuántas migraciones sube producción?** Cuenta desde la de su última etiqueta. Si son varias (la siguiente a `v0.2.0` lo es), dile a Calvin que apruebe **con los restaurantes cerrados** (`deploy/README.md` §3, punto 8). No lo «arregles» con `transaction_per_migration=True` en `migrations/env.py`: desde la segunda revisión se pierden `lock_timeout` y el candado entre migraciones, sin ningún error (revisión de T-4.38).
 
 > **Si se perdió la base o los datos están mal**, no es un despliegue ni un rollback: `deploy/README.md` §8 (T-4.37). Y si producción cambió de base alguna vez, el botón **Rollback** de Railway la regresaría a la de antes, porque restaura también las variables: se vuelve atrás por etiqueta.
 
