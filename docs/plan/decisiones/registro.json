@@ -1766,16 +1766,16 @@
       "id": "P5",
       "titulo": "El PR de VERSION para v0.3.0",
       "cuando": "Junto con P6, cuando lo pidas: después de P1 y de lo que entra antes de v0.3.0",
-      "por_que": "Producción es tuya: tú pides la versión, fusionas el PR y apruebas el despliegue. Antes de v0.3.0 entran la mudanza del panel (A3), los avisos de una mesa sin movimiento (A4) y la revisión de textos de C6. A2, A5, A6, A7 y «Yo pago la de Ana» (B15) ya están en master.",
+      "por_que": "Producción es tuya: tú pides la versión, fusionas el PR y apruebas el despliegue. Antes de v0.3.0 entran la mudanza del panel (A3), los avisos de una mesa sin movimiento (A4) y la revisión de textos de C6. El archivo para volver a v0.2.0 si algo sale mal (T-4.62) ya está. A2, A5, A6, A7 y «Yo pago la de Ana» (B15) ya están en master.",
       "pasos": [
         "Dime en el chat: «Abre el PR de VERSION para v0.3.0».",
         "La maestra abre un PR que sólo cambia el archivo VERSION. Su descripción es tu guía de revisión: los PR desde v0.2.0, en orden, con lo que cambia y su riesgo.",
         "Léelo en GitHub (comenta ahí si algo no te cuadra) y, cuando estés conforme, pulsa Merge pull request.",
         "Publicar versión espera hasta 20 min a que la CI de master pase, crea la etiqueta v0.3.0 y lanza el despliegue.",
-        "GitHub te avisa: Actions → Despliegue a producción → la corrida → Review deployments → marca produccion → Approve and deploy. v0.3.0 trae migraciones: no apruebes entre las 21:50 y las 22:20 de la Ciudad de México (03:50 a 04:20 UTC), cuando corre el respaldo.",
+        "GitHub te avisa: Actions → Despliegue a producción → la corrida → Review deployments → marca produccion → Approve and deploy. v0.3.0 trae varias migraciones: apruébala con los restaurantes cerrados, y no entre las 21:50 y las 22:20 de la Ciudad de México (03:50 a 04:20 UTC), cuando corre el respaldo.",
         "Espera los cuatro trabajos en verde: verificar, produccion, humo y publicar.",
         "Ese día cada teléfono del personal necesita tu autorización (Personal → Aparatos autorizados) y todos vuelven a escribir su PIN una vez.",
-        "Si algo sale mal: Railway → produccion → api → Deployments → el despliegue anterior → ⋮ → Rollback (deploy/README.md §4)."
+        "Si algo sale mal, no pulses Rollback todavía: lee antes «Rollback a v0.2.0» en deploy/README.md §4. Volver apaga la app del personal, así que primero avisas a cada restaurante; y después del Rollback pegas en la base el archivo deploy/rollback/v0.2.0.sql, que destraba las mesas con la cuenta cerrada."
       ]
     },
     {

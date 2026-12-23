@@ -147,6 +147,7 @@ Lo que la documentación de Railway no dice y hay que mirar (los **[ensayo]** de
 | ¿La base nueva tiene una variable `POSTGRES_DB`? (Ahorraría escribir la dirección larga de 8.7) | |
 | ¿`respaldo` tiene un botón para correr ahora mismo, o hay que esperar a las 22:00? | |
 | **Backups**: ¿enseña las horas en UTC o en hora de Ciudad de México? | |
+| En la tarjeta de PostgreSQL de staging, **Data** → **Query**: ¿se ve, o hubo que encenderla en **Account Settings → Feature Flags**? Pega `SELECT count(*) FROM mesa;` y pulsa **Run**: ¿sale un número? (Con esa pestaña se pega el archivo de un rollback, §4) | |
 | Al pegar la contraseña en PowerShell con el botón derecho, ¿salen sólo asteriscos y conecta? | |
 | ¿Dónde se cambia la contraseña de PostgreSQL (**Config** → **Regenerate**)? ¿`DATABASE_URL` la toma sola? (Sólo míralo: no la cambies) | |
 | ¿En qué parte del despliegue de `api` de **producción** se lee la versión (`v…`)? | |
