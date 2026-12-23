@@ -68,7 +68,7 @@ flowchart LR
 
 ### 4.1 Fotos sin dueño en R2
 
-Desde T-4.44 las fotos que ningún platillo usa se borran solas a los 35 días (03 §7). Las que ya estaban sueltas antes no: nadie las anotó. `scripts/fotos_sin_dueno.py` dice cuántas son y cuánto pesan, y con esa cifra se decide qué hacer. **Sólo cuenta: no borra nada ni tiene con qué, y no dice cuáles son.**
+Desde T-4.44 las fotos que no usa ningún platillo ni ningún logo se borran solas a los 35 días (03 §7). Las que ya estaban sueltas antes no: nadie las anotó. `scripts/fotos_sin_dueno.py` dice cuántas son y cuánto pesan, y con esa cifra se decide qué hacer. **Sólo cuenta: no borra nada ni tiene con qué, y no dice cuáles son.**
 
 Se corre **dentro** del contenedor de la API, como el reporte semanal: los pasos 1 a 3 de «Antes de la primera vez» de §10 (con una versión que lleve T-4.44) dejan lista la laptop. Contra **staging**, en la carpeta enlazada:
 
@@ -85,13 +85,14 @@ Se corre **dentro** del contenedor de la API, como el reporte semanal: los pasos
   railway ssh -i ~/.ssh/railway -e staging -s api -- /app/.venv/bin/python /app/scripts/fotos_sin_dueno.py
   ```
 
-Sale una tabla. La cifra que se busca es la de «Sin dueño», y dentro de ella la de más de 35 días. Al terminar, `railway logout`.
+Sale una tabla, y su título dice de qué environment es. La cifra que se busca es la de «Sin dueño», y dentro de ella la de más de 35 días. Al terminar, `railway logout`.
 
 | Si dice | Qué pasa |
 |---|---|
-| `Faltan N: …` | Un platillo nombra una foto que no está en R2: el comensal no la ve. Avisa a la maestra. |
+| `Faltan N: …` | Un platillo o un logo nombra una foto que no está en R2: el comensal no la ve. Avisa a la maestra. |
 | `El almacén no respondió (…)` | R2 no contestó o rechazó las llaves. Vuelve a probar en unos minutos. |
 | `La base no respondió (…)` | No llegó a la base. Igual. |
+| `R2_ENDPOINT o DATABASE_URL no es una dirección válida.` | Una de las dos está mal escrita en el servicio. Avisa a la maestra. |
 | `Faltan variables de la API o no valen: …` | Lo mismo que en §10: no lo arregles copiando valores. |
 
 Dato por conseguir: la cuenta de staging y la de producción. Se anotan aquí con su fecha.

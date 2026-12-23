@@ -24,6 +24,8 @@ from uuid import UUID, uuid4
 
 import boto3
 import pytest
+from botocore.stub import Stubber
+from moto.s3.models import s3_backends
 from moto.server import ThreadedMotoServer
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import (
@@ -47,12 +49,13 @@ from app.db.models import (
 )
 from app.schemas.importacion import ResultadoImportacion
 from app.schemas.menu import PlatilloCambios, PlatilloCrear
-from app.services import assets, fotos_sin_uso, importaciones, menu
+from app.schemas.restaurante import RestauranteCrear
+from app.services import assets, fotos_sin_uso, importaciones, menu, operadores
 from app.services import sesion as servicio_sesion
 from app.services.assets import AlmacenLocal, AlmacenS3, ErrorAlmacen
 from app.services.cache_menu import PurgadorCloudflare, cache_menu
-from app.services.fotos_sin_uso import APARTADO, PLAZO, Archivo, Vuelta
-from scripts import seed
+from app.services.fotos_sin_uso import APARTADO, MAX_POR_VUELTA, PLAZO, Archivo, Vuelta
+from scripts import fotos_sin_dueno, seed
 from tests import imagenes_pruebas as img
 from tests.bd_pruebas import RAIZ, alembic, base_desechable
 from tests.borrado_pruebas import borrado_fisico
@@ -88,6 +91,11 @@ class Local:
     rid: UUID
     dueno: UUID
     platillos: list[UUID]
+
+    @property
+    def url(self) -> str:
+        motor: AsyncEngine = self.fabrica.kw["bind"]
+        return motor.url.render_as_string(hide_password=False)
 
     async def subir(
         self, platillo: UUID, datos: bytes = UNA, almacen: AlmacenLocal | None = None
@@ -134,6 +142,31 @@ class Local:
         for archivo in archivos if archivos is not None else await self.pendientes():
             if self.hay(archivo):
                 os.utime(self.almacen.ruta(*archivo), (antes.timestamp(),) * 2)
+
+    async def sueltas(self, cuantas: int, *, dias: float = 36) -> list[Archivo]:
+        """Archivos con su fila, las dos cosas de hace `dias`, que nadie nombra."""
+        antes = datetime.now(UTC) - timedelta(days=dias)
+        nuevas = [
+            Archivo("publico", f"platillos/{self.rid}/{uuid4().hex}-400x300.webp")
+            for _ in range(cuantas)
+        ]
+        for archivo in nuevas:
+            await self.almacen.guardar_publico(archivo.clave, b"x", "image/webp", "")
+            os.utime(self.almacen.ruta(*archivo), (antes.timestamp(),) * 2)
+        async with self.fabrica() as s:
+            s.add_all(
+                FotoPorBorrar(bucket=a.bucket, clave=a.clave, restaurante_id=self.rid, desde=antes)
+                for a in nuevas
+            )
+            await s.commit()
+        return nuevas
+
+    async def poner_logo(self, logo_url: str | None, **mas: Any) -> None:
+        """Como lo hace el panel."""
+        async with self.fabrica() as s:
+            suyo = await s.get(Restaurante, self.rid)
+            assert suyo is not None
+            await operadores.actualizar_restaurante(s, suyo, {"logo_url": logo_url, **mas})
 
     async def vuelta(
         self, almacen: AlmacenLocal | None = None, *, en: timedelta = timedelta(), **extra: Any
@@ -197,6 +230,14 @@ async def otro(
         yield escena
 
 
+@pytest.fixture
+async def tercero(
+    fabrica: async_sessionmaker[AsyncSession], almacen: AlmacenLocal
+) -> AsyncIterator[Local]:
+    async with _restaurante(fabrica, almacen) as escena:
+        yield escena
+
+
 @dataclass
 class _Almacen(AlmacenLocal):
     """El local, con lo que cada prueba le pone en medio. `pasos` es lo que se le pidió."""
@@ -240,7 +281,7 @@ class _Almacen(AlmacenLocal):
 
 @dataclass
 class Compuerta:
-    """Detiene al primero que llegue a `paso`, hasta `abrir`."""
+    """Detiene al primero que llegue a `paso`, hasta que se abra."""
 
     paso: str
     llego: asyncio.Event = field(default_factory=asyncio.Event)
@@ -298,7 +339,6 @@ async def test_dar_de_baja_el_platillo_no_deja_nada_pendiente(local: Local) -> N
     assert await local.pendientes() == {}
 
 
-@pytest.mark.ac("AC-17.3")
 async def test_una_subida_que_falla_a_medias_queda_anotada(local: Local) -> None:
     """R2 guarda dos piezas y rechaza la tercera: ninguna la nombra nadie."""
 
@@ -324,8 +364,16 @@ async def test_lo_que_se_va_a_guardar_se_anota_antes_de_guardarlo(local: Local) 
         if archivo not in await local.pendientes():
             faltaban.append(archivo)
 
-    await local.subir(local.platillos[0], almacen=_Almacen(local.almacen, antes=mira))
+    pastor = local.platillos[0]
+    suya = await local.subir(pastor, almacen=_Almacen(local.almacen, antes=mira))
     assert faltaban == [] and await local.pendientes() == {}
+    # También la que va con otro nombre, porque la suya está apartada.
+    await local.quitar(pastor)
+    async with local.fabrica() as s:
+        await s.execute(update(FotoPorBorrar).values(borrando_desde=func.now()))
+        await s.commit()
+    otra = await local.subir(pastor, almacen=_Almacen(local.almacen, antes=mira))
+    assert faltaban == [] and not otra & suya and set(await local.pendientes()) == suya
 
 
 async def test_si_la_transaccion_del_platillo_falla_no_se_anota_lo_que_sigue_usando(
@@ -360,6 +408,33 @@ async def test_dos_cambios_de_foto_a_la_vez_no_pierden_ninguna(local: Local) -> 
     compuerta.abierta.set()
     quedo = await asyncio.wait_for(lenta, ESPERA)
     assert quedo != rapida and set(await local.pendientes()) == rapida
+
+
+async def test_dos_subidas_que_confirman_a_la_vez_no_pierden_la_primera(
+    local: Local, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La primera ya cambió el platillo y no ha confirmado cuando la segunda pregunta qué foto deja:
+    si no la esperara, anotaría la de antes y la de la primera se quedaría sin dueño."""
+    pastor = local.platillos[0]
+    vieja = await local.subir(pastor)
+    compuerta = Compuerta("confirmar")
+    confirmar = menu.confirmar
+
+    async def despacio(*a: Any, **k: Any) -> Any:
+        await compuerta("confirmar", min(vieja))
+        return await confirmar(*a, **k)
+
+    monkeypatch.setattr(menu, "confirmar", despacio)
+    una = asyncio.create_task(local.subir(pastor, OTRA))
+    await compuerta.esperar()
+    otra = asyncio.create_task(local.subir(pastor, TERCERA))
+    await _alguien_espera_un_candado(local.fabrica.kw["bind"], "platillo")
+    compuerta.abierta.set()
+    await asyncio.wait_for(asyncio.gather(una, otra), ESPERA)
+    quedo = await local.archivos(pastor)
+    pendientes = set(await local.pendientes())
+    assert len(pendientes) == 6 and vieja < pendientes and not pendientes & quedo
+    assert all(local.hay(a) for a in pendientes | quedo)
 
 
 async def test_quien_quita_la_foto_deja_pendiente_la_que_hay_en_ese_momento(local: Local) -> None:
@@ -497,21 +572,126 @@ async def test_basta_con_que_la_nombre_una_columna(local: Local, columna: str) -
     assert local.hay(una) and vuelta.en_uso == 1 and set(vuelta.borrados) == suya - {una}
 
 
-async def test_la_que_el_dueno_puso_de_logo_se_queda(local: Local) -> None:
+# Cómo puede llegar al logo la dirección de una foto de Carta: `{}` es su clave.
+DIRECCIONES: dict[str, Callable[[str], str]] = {
+    "tal cual": lambda clave: f"{URL_FOTOS_PRUEBAS}/{clave}",
+    "con algo detrás": lambda clave: f"{URL_FOTOS_PRUEBAS}/{clave}?v=2#logo",
+    "de otro dominio": lambda clave: f"https://fotos.de.antes/x/{clave}",
+    "con las barras codificadas": lambda clave: (
+        f"https://img.pruebas/{clave.replace('/', '%2F')}?ancho=200"
+    ),
+    "con los guiones codificados": lambda clave: f"{URL_FOTOS_PRUEBAS}/{clave.replace('-', '%2D')}",
+    "dentro de otra": lambda clave: (
+        f"https://img.pruebas/?de={URL_FOTOS_PRUEBAS}/{clave}&ancho=200"
+    ),
+}
+
+
+@pytest.mark.parametrize("de_quien", ["suyo", "de otro restaurante"])
+@pytest.mark.parametrize("escrita", DIRECCIONES)
+async def test_la_que_alguien_puso_de_logo_se_queda(
+    local: Local, otro: Local, monkeypatch: pytest.MonkeyPatch, escrita: str, de_quien: str
+) -> None:
+    """El dueño de dos restaurantes sube el logo como foto de un platillo, copia su dirección, la
+    pega en los dos y quita la foto. El guion que cuenta dice lo mismo que el trabajo."""
     pastor = local.platillos[0]
     suya = await local.subir(pastor)
     logo = min(_de(suya, "publico"))
-    async with local.fabrica() as s:
-        await s.execute(
-            update(Restaurante)
-            .where(Restaurante.id == local.rid)
-            .values(logo_url=local.almacen.url_publica(logo.clave))
-        )
-        await s.commit()
+    quien = local if de_quien == "suyo" else otro
+    await quien.poner_logo(DIRECCIONES[escrita](logo.clave))
     await local.quitar(pastor)
     await local.envejecer()
-    await local.vuelta()
+    monkeypatch.setattr(settings, "DATABASE_URL", local.url)
+    uso = (await fotos_sin_dueno.leer_libro()).uso
+    assert {a for a in suya if uso.nombra(a)} == {logo} and logo in uso.archivos()
+    vuelta = await local.vuelta()
     assert {a for a in suya if local.hay(a)} == {logo}
+    assert (set(vuelta.borrados), vuelta.en_uso) == (suya - {logo}, 1)
+
+
+@pytest.mark.parametrize("nuevo", [None, "https://img.pruebas/otro.png"], ids=["quitar", "cambiar"])
+@pytest.mark.parametrize("escrita", DIRECCIONES)
+async def test_la_que_deja_el_logo_empieza_a_contar_ese_dia(
+    local: Local, otro: Local, escrita: str, nuevo: str | None
+) -> None:
+    """El platillo la dejó hace 36 días y el logo, hoy: el respaldo de anoche la nombra. Queda a
+    nombre del restaurante de su carpeta, aunque el logo fuera de otro."""
+    pastor = local.platillos[0]
+    suya = await local.subir(pastor)
+    logo = min(_de(suya, "publico"))
+    await otro.poner_logo(DIRECCIONES[escrita](logo.clave))
+    await local.quitar(pastor)
+    await local.envejecer()
+    await otro.poner_logo(nuevo)
+    assert set((await local.vuelta()).borrados) == suya - {logo} and local.hay(logo)
+    pendientes = await local.pendientes()
+    assert set(pendientes) == {logo} and await otro.pendientes() == {}
+    assert datetime.now(UTC) - pendientes[logo].desde < timedelta(minutes=1)
+    await local.envejecer()
+    assert (await local.vuelta()).borrados == [logo]
+
+
+async def test_lo_que_no_cambia_el_logo_no_anota_nada(local: Local, otro: Local) -> None:
+    logo = min(_de(await local.subir(local.platillos[0]), "publico"))
+    direccion = local.almacen.url_publica(logo.clave)
+    await otro.poner_logo(direccion)
+    await otro.poner_logo(direccion, nombre="Otro nombre")
+    async with otro.fabrica() as s:
+        suyo = await s.get(Restaurante, otro.rid)
+        assert suyo is not None
+        await operadores.actualizar_restaurante(s, suyo, {"telefono": "5512345678"})
+    assert await local.pendientes() == await otro.pendientes() == {}
+
+
+async def test_si_el_cambio_del_restaurante_no_entra_no_se_anota(local: Local, otro: Local) -> None:
+    """Anotar y cambiar el logo son una sola cosa."""
+    logo = min(_de(await local.subir(local.platillos[0]), "publico"))
+    await otro.poner_logo(local.almacen.url_publica(logo.clave))
+    async with local.fabrica() as s:
+        ocupado = await s.scalar(select(Restaurante.slug).where(Restaurante.id == local.rid))
+    with pytest.raises(ErrorCarta) as error:
+        await otro.poner_logo(None, slug=ocupado)
+    assert error.value.http == 409 and await local.pendientes() == {}
+
+
+@pytest.mark.parametrize(
+    "logo",
+    [
+        "https://img.pruebas/logo.png",
+        "https://fotos.pruebas/platillos/{ajeno}/" + "a" * 32 + "-400x300.webp",  # no existe
+        "https://fotos.pruebas/platillos/{rid}/../../respaldos/a.webp",
+        "https://fotos.pruebas/platillos/{rid}/",
+        "https://fotos.pruebas/respaldos/{rid}/a.webp",
+        "https://fotos.pruebas/originales/{rid}/p/a.jpg",
+    ],
+)
+async def test_un_logo_que_no_es_una_foto_de_carta_se_deja_sin_anotar(
+    local: Local, logo: str
+) -> None:
+    await local.poner_logo(logo.format(rid=local.rid, ajeno=uuid4()))
+    await local.poner_logo(None)
+    async with local.fabrica() as s:
+        assert await s.scalar(select(func.count()).select_from(FotoPorBorrar)) == 0
+
+
+async def test_dos_cambios_de_logo_a_la_vez_no_pierden_ninguno(local: Local) -> None:
+    """El segundo ya había leído el restaurante con el logo de antes: espera al primero y anota el
+    que dejó."""
+    pastor, suadero, _ = local.platillos
+    uno = min(_de(await local.subir(pastor), "publico"))
+    otro_logo = min(_de(await local.subir(suadero, OTRA), "publico"))
+    await local.poner_logo(local.almacen.url_publica(uno.clave))
+    async with local.fabrica() as s:
+        suyo = await s.get(Restaurante, local.rid, with_for_update={"key_share": True})
+        assert suyo is not None
+        suyo.logo_url = local.almacen.url_publica(otro_logo.clave)
+        await fotos_sin_uso.dejar_logo(s, local.almacen.url_publica(uno.clave))
+        await s.flush()
+        quitar = asyncio.create_task(local.poner_logo(None))
+        await _alguien_espera_un_candado(local.fabrica.kw["bind"], "restaurante")
+        await s.commit()
+    await asyncio.wait_for(quitar, ESPERA)
+    assert set(await local.pendientes()) == {uno, otro_logo}
 
 
 async def test_confirmar_una_carta_no_toca_las_fotos_ni_el_libro(local: Local) -> None:
@@ -593,6 +773,32 @@ async def test_una_fila_vieja_no_basta_si_el_archivo_se_guardo_hace_poco(local: 
         assert fila.borrando_desde is None and abs(fila.desde - ahora) < timedelta(seconds=1)
 
 
+async def test_al_archivo_le_falta_un_dia_y_su_fila_ya_vencio(local: Local) -> None:
+    """El límite de la fecha del archivo es el plazo entero, y su fila pasa a contar desde ella."""
+    (casi,) = await local.sueltas(1)
+    hace_34 = datetime.now(UTC) - timedelta(days=34)
+    os.utime(local.almacen.ruta(*casi), (hace_34.timestamp(),) * 2)
+    vuelta = await local.vuelta()
+    assert (vuelta.borrados, vuelta.recientes) == ([], 1) and local.hay(casi)
+    fila = (await local.pendientes())[casi]
+    assert fila.borrando_desde is None and abs(fila.desde - hace_34) < timedelta(seconds=1)
+    assert (await local.vuelta(en=timedelta(days=1, minutes=5))).borrados == [casi]
+
+
+async def test_volver_a_guardar_la_misma_renueva_su_fecha(local: Local) -> None:
+    """De eso vive lo anterior: guardar no se salta el archivo que ya está."""
+    pastor = local.platillos[0]
+    suya = await local.subir(pastor)
+    antes = datetime.now(UTC) - timedelta(days=36)
+    for archivo in suya:
+        os.utime(local.almacen.ruta(*archivo), (antes.timestamp(),) * 2)
+        assert await local.almacen.modificado_en(*archivo) == antes
+    assert await local.subir(pastor) == suya
+    for archivo in suya:
+        fecha = await local.almacen.modificado_en(*archivo)
+        assert fecha is not None and datetime.now(UTC) - fecha < timedelta(minutes=1)
+
+
 async def test_dos_restaurantes_con_la_misma_foto(local: Local, otro: Local) -> None:
     """El mismo contenido da el mismo nombre en la carpeta de cada quien."""
     suya, ajena = await local.subir(local.platillos[0]), await otro.subir(otro.platillos[0])
@@ -646,7 +852,7 @@ def test_una_direccion_que_no_es_una_foto_suya_no_da_ninguna_clave(direccion: st
 @pytest.mark.parametrize("paso", ["fecha", "borrar"])
 async def test_el_trabajo_ya_decidio_y_alguien_la_vuelve_a_subir(local: Local, paso: str) -> None:
     """El trabajo apartó la clave y está hablando con R2. Quien sube la misma foto no lo espera: la
-    guarda con otro nombre, y el borrado, llegue cuando llegue, no la toca."""
+    guarda con otro nombre, y el borrado no la toca."""
     pastor = local.platillos[0]
     vieja = await local.subir(pastor)
     await local.quitar(pastor)
@@ -693,7 +899,9 @@ async def test_el_trabajo_no_espera_ni_toca_una_fila_que_alguien_tiene(local: Lo
     assert set((await local.vuelta()).borrados) == suya
 
 
-async def test_quien_sube_espera_a_que_el_trabajo_termine_de_decidir(local: Local) -> None:
+async def test_quien_sube_espera_a_que_el_trabajo_termine_de_decidir(
+    local: Local, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """El trabajo tiene la fila y aún no dice qué hará con ella. Quien sube espera ese instante y ve
     lo que decidió."""
     pastor = local.platillos[0]
@@ -703,17 +911,14 @@ async def test_quien_sube_espera_a_que_el_trabajo_termine_de_decidir(local: Loca
     compuerta = Compuerta("mirar")
     motor = local.fabrica.kw["bind"]
 
-    # `_alguien_lo_nombra` arma la consulta: la compuerta va en la sesión que la corre.
-    class Lenta(AsyncSession):
-        async def scalar(self, sentencia: Any, *a: Any, **k: Any) -> Any:
-            if "strpos" in str(sentencia):
-                await compuerta("mirar", min(vieja))
-            return await super().scalar(sentencia, *a, **k)
+    leer = fotos_sin_uso.leer_uso
 
-    lenta = async_sessionmaker(motor, class_=Lenta, expire_on_commit=False)
-    trabajo = asyncio.create_task(
-        fotos_sin_uso.borrar_pendientes(lenta, local.almacen, ahora=datetime.now(UTC))
-    )
+    async def despacio(*a: Any, **k: Any) -> Any:
+        await compuerta("mirar", min(vieja))
+        return await leer(*a, **k)
+
+    monkeypatch.setattr(fotos_sin_uso, "leer_uso", despacio)
+    trabajo = asyncio.create_task(local.vuelta())
     await compuerta.esperar()
     subida = asyncio.create_task(local.subir(pastor))
     await _alguien_espera_un_candado(motor)
@@ -821,11 +1026,48 @@ async def test_si_muere_entre_r2_y_la_fila_otra_vuelta_termina(local: Local, cua
     assert await local.pendientes() == {}
 
 
+async def test_nadie_retoma_un_apartado_antes_de_que_venza(local: Local) -> None:
+    (suelta,) = await local.sueltas(1)
+
+    async def muere(paso: str, _: Archivo) -> None:
+        if paso == "borrar":
+            raise _Muere
+
+    with pytest.raises(_Muere):
+        await local.vuelta(_Almacen(local.almacen, antes=muere))
+    assert await local.vuelta(en=APARTADO - timedelta(seconds=5)) == Vuelta()
+    assert local.hay(suelta)
+    assert (await local.vuelta(en=APARTADO + timedelta(seconds=5))).borrados == [suelta]
+
+
+@pytest.mark.parametrize("como", ["borró", "estaba recién guardado"])
+async def test_quien_perdio_el_apartado_ya_no_toca_la_fila(local: Local, como: str) -> None:
+    """Se tardó, otro la retomó y aún no termina. El primero acaba lo suyo: si quitara la fila o la
+    soltara, alguien usaría una clave que el segundo está por borrar."""
+    (suelta,) = await local.sueltas(1)
+    if como != "borró":
+        os.utime(local.almacen.ruta(*suelta))
+    lento, segundo = Compuerta("fecha"), Compuerta("fecha")
+    primera = asyncio.create_task(local.vuelta(_Almacen(local.almacen, despues=lento)))
+    await lento.esperar()
+    retomada = asyncio.create_task(
+        local.vuelta(_Almacen(local.almacen, antes=segundo), en=APARTADO + timedelta(seconds=5))
+    )
+    await segundo.esperar()
+    de_quien = (await local.pendientes())[suelta].borrando_desde
+    lento.abierta.set()
+    acabo = await asyncio.wait_for(primera, ESPERA)
+    assert (len(acabo.borrados), acabo.recientes) == ((1, 0) if como == "borró" else (0, 1))
+    assert (await local.pendientes())[suelta].borrando_desde == de_quien is not None
+    segundo.abierta.set()
+    await asyncio.wait_for(retomada, ESPERA)
+
+
 async def test_un_proceso_congelado_ya_no_borra_lo_que_aparto(
     local: Local, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Entre apartar y borrar pasó más de lo que vale el apartado: otro pudo terminar con ella y
-    alguien volver a usarla."""
+    """Entre apartar y borrar pasó más de la mitad de lo que vale el apartado: ya no alcanza a
+    borrar con la seguridad de que nadie la retomó."""
     suya = await local.subir(local.platillos[0])
     await local.quitar(local.platillos[0])
     await local.envejecer()
@@ -834,7 +1076,7 @@ async def test_un_proceso_congelado_ya_no_borra_lo_que_aparto(
 
     async def se_congela(paso: str, _: Archivo) -> None:
         if paso == "fecha":
-            reloj[0] += APARTADO.total_seconds()
+            reloj[0] += APARTADO.total_seconds() / 2 + 1
 
     almacen = _Almacen(local.almacen, antes=se_congela)
     vuelta = await local.vuelta(almacen)
@@ -842,8 +1084,9 @@ async def test_un_proceso_congelado_ya_no_borra_lo_que_aparto(
 
 
 def test_el_apartado_dura_mas_que_un_borrado_y_menos_que_la_pausa() -> None:
-    """Lo primero, para que un borrado lento no toque una clave que ya se volvió a usar; lo segundo,
-    para que lo que falló se retome en la vuelta siguiente. Y toda la vuelta cabe en su mitad."""
+    """Lo primero, para que un borrado lento no toque una clave que ya se volvió a usar: uno solo cabe
+    en su mitad, y la vuelta entera, en todo él. Lo segundo, para que lo que falló se retome en la
+    vuelta siguiente."""
     vale = APARTADO.total_seconds()
     assert fotos_sin_uso.PLAZO_ARCHIVO_S > assets.PLAZO_ALMACEN_SEGUNDOS
     assert vale / 2 > fotos_sin_uso.PLAZO_ARCHIVO_S
@@ -902,12 +1145,15 @@ async def test_un_error_que_nadie_espera_tampoco_detiene_a_los_demas(local: Loca
     await local.envejecer()
 
     async def revienta(paso: str, archivo: Archivo) -> None:
-        if paso == "borrar" and archivo.bucket == "publico" and len(almacen.hizo("borrar")) == 2:
+        if paso == "borrar" and len(almacen.hizo("borrar")) == 3:
             raise ValueError("clave rara")
 
     almacen = _Almacen(local.almacen, antes=revienta)
-    vuelta = await local.vuelta(almacen)
-    assert vuelta.fallo and len(await local.pendientes()) == len(suya) - len(vuelta.borrados)
+    purgador = _Purgador()
+    vuelta = await local.vuelta(almacen, purgador=purgador)
+    assert vuelta.fallo and [a.bucket for a in vuelta.borrados] == ["privado", "publico"]
+    assert purgador.pedidas == [[local.almacen.url_publica(vuelta.borrados[1].clave)]]
+    assert set(await local.pendientes()) == suya - set(vuelta.borrados)
 
 
 async def test_un_r2_que_no_contesta_se_corta_y_no_retiene_ninguna_conexion(
@@ -966,6 +1212,47 @@ async def test_subir_tampoco_retiene_una_conexion_mientras_guarda(
             assert platillo.imagen_tipo is TipoImagen.foto
     finally:
         await motor.dispose()
+
+
+async def test_un_restaurante_con_muchas_no_atrasa_a_los_demas(local: Local, otro: Local) -> None:
+    """Las de uno son más de las que caben y más viejas. Las del otro salen en la primera vuelta, y
+    lo que sobra lo usa quien tiene muchas."""
+    muchas = await local.sueltas(MAX_POR_VUELTA + 5, dias=90)
+    pocas = await otro.sueltas(3)
+    vuelta = await local.vuelta()
+    assert len(vuelta.borrados) == MAX_POR_VUELTA and set(pocas) < set(vuelta.borrados)
+    assert len(set(muchas) & set(vuelta.borrados)) == MAX_POR_VUELTA - 3
+    # Sin nadie más esperando, las que quedan salen de una vez.
+    assert set((await local.vuelta()).borrados) == set(muchas) - set(vuelta.borrados)
+
+
+async def test_con_dos_lugares_y_dos_restaurantes_sale_uno_de_cada_uno(
+    local: Local, otro: Local, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Salga quien salga primero en el sorteo: el segundo lugar es del otro."""
+    monkeypatch.setattr(fotos_sin_uso, "MAX_POR_VUELTA", 2)
+    await local.sueltas(3, dias=90)
+    await otro.sueltas(3)
+    for n in range(3):
+        vuelta = await local.vuelta(en=timedelta(seconds=n))
+        assert {a.restaurante_id for a in vuelta.borrados} == {local.rid, otro.rid}
+
+
+async def test_con_mas_restaurantes_que_lugares_a_todos_les_toca(
+    local: Local, otro: Local, tercero: Local, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dos lugares por vuelta y dos restaurantes con cola para rato: si pasaran siempre los que
+    llevan más tiempo esperando, el tercero no saldría hasta que ellos acabaran."""
+    monkeypatch.setattr(fotos_sin_uso, "MAX_POR_VUELTA", 2)
+    vueltas = 25  # que en ninguna le toque: una en 10^12
+    await local.sueltas(vueltas, dias=90)
+    await otro.sueltas(vueltas, dias=80)
+    (suya,) = await tercero.sueltas(1)
+    for n in range(vueltas):
+        await local.vuelta(en=timedelta(seconds=n))
+        if not tercero.hay(suya):
+            break
+    assert not tercero.hay(suya) and await local.pendientes() and await otro.pendientes()
 
 
 async def test_la_vuelta_tiene_tope_de_archivos_y_de_tiempo(
@@ -1049,19 +1336,57 @@ async def test_r2_caido_no_detiene_ni_atrasa_los_demas_pasos(
         "g1",
         "fecha",
     ]
-    assert 0.1 <= pausas[0] <= 0.6  # descontado lo que tardó R2
+    assert pausas[0] <= 0.6  # descontado lo que tardó R2
     assert len(await local.pendientes()) == 3
+
+
+async def test_una_vuelta_mas_larga_que_el_intervalo_deja_pausa(
+    fabrica: async_sessionmaker[AsyncSession], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sin ella, un R2 lento tendría a cada worker dando vueltas sin parar."""
+    trabajo = servicio_sesion.TrabajoPeriodico(fabrica, intervalo=0.05)
+    dormir, pausas = asyncio.sleep, []
+
+    async def larga() -> int:
+        await dormir(0.1)
+        return 0
+
+    async def espia(segundos: float) -> None:
+        if asyncio.current_task() is trabajo._tarea:
+            pausas.append(segundos)
+        await dormir(segundos)
+
+    monkeypatch.setattr(trabajo, "ciclo", larga)
+    monkeypatch.setattr(asyncio, "sleep", espia)
+    trabajo.iniciar()
+    try:
+        async with asyncio.timeout(ESPERA):
+            while len(pausas) < 2:
+                await dormir(0.01)
+    finally:
+        await trabajo.detener()
+    assert pausas[0] == pytest.approx(0.005)
 
 
 async def test_si_el_paso_revienta_el_ciclo_sigue(
     local: Local, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
+    veces: list[int] = []
+
     async def revienta(*_: Any, **__: Any) -> None:
+        veces.append(1)
         raise RuntimeError("la base se fue")
 
     monkeypatch.setattr(fotos_sin_uso, "borrar_pendientes", revienta)
-    trabajo = servicio_sesion.TrabajoPeriodico(local.fabrica, almacen=local.almacen)
-    assert await trabajo.ciclo() >= 0
+    trabajo = servicio_sesion.TrabajoPeriodico(local.fabrica, intervalo=0.01, almacen=local.almacen)
+    tarea = trabajo.iniciar()
+    try:
+        async with asyncio.timeout(ESPERA):
+            while len(veces) < 2:
+                await asyncio.sleep(0.01)
+        assert trabajo._tarea is tarea and not tarea.done()  # la misma: no hubo que relanzarla
+    finally:
+        await trabajo.detener()
     assert "falló el borrado de fotos sin uso" in caplog.text
 
 
@@ -1094,7 +1419,11 @@ class _Purgador(PurgadorCloudflare):
         return self.sale
 
 
-async def test_las_variantes_borradas_se_purgan_juntas_antes_de_olvidarlas(local: Local) -> None:
+async def test_las_variantes_borradas_se_purgan_juntas_antes_de_olvidarlas(
+    local: Local, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Con el purgador que arma la aplicación: nadie se lo pasa. Se pone sólo en este módulo, porque
+    quitar la foto deja en camino la purga del menú, que saldría por el mismo sitio."""
     suya = await local.subir(local.platillos[0])
     await local.quitar(local.platillos[0])
     await local.envejecer()
@@ -1102,7 +1431,8 @@ async def test_las_variantes_borradas_se_purgan_juntas_antes_de_olvidarlas(local
     async def ya_no_estan_y_siguen_anotadas() -> None:
         assert not any(local.hay(a) for a in suya) and set(await local.pendientes()) == suya
 
-    cache_menu.purgador = purgador = _Purgador(al_purgar=ya_no_estan_y_siguen_anotadas)
+    purgador = _Purgador(al_purgar=ya_no_estan_y_siguen_anotadas)
+    monkeypatch.setattr(fotos_sin_uso, "purgador_desde_settings", lambda: purgador)
     await local.vuelta()
     # Una sola llamada, sólo las públicas: el original no tiene dirección.
     assert purgador.pedidas == [
@@ -1111,23 +1441,28 @@ async def test_las_variantes_borradas_se_purgan_juntas_antes_de_olvidarlas(local
     assert await local.pendientes() == {}
 
 
-async def test_si_la_purga_falla_se_registra_y_se_sigue(
-    local: Local, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize("purgador", [_Purgador(sale=False), None], ids=["falla", "sin Cloudflare"])
+async def test_si_no_se_pudo_purgar_se_registra_y_se_sigue(
+    local: Local, caplog: pytest.LogCaptureFixture, purgador: _Purgador | None
 ) -> None:
+    """También sin credenciales de Cloudflare: el borde las sigue sirviendo hasta un año."""
     suya = await local.subir(local.platillos[0])
     await local.quitar(local.platillos[0])
     await local.envejecer()
-    vuelta = await local.vuelta(purgador=_Purgador(sale=False))
+    vuelta = await local.vuelta(purgador=purgador)
     assert set(vuelta.borrados) == suya and await local.pendientes() == {}
     aviso = next(r.getMessage() for r in caplog.records if "el borde" in r.getMessage())
     assert all(a.clave in aviso for a in _de(suya, "publico")) and "originales" not in aviso
 
 
-async def test_sin_borrar_nada_no_se_purga_nada(local: Local) -> None:
+async def test_sin_borrar_nada_no_se_purga_nada(
+    local: Local, caplog: pytest.LogCaptureFixture
+) -> None:
     await local.subir(local.platillos[0])
     purgador = _Purgador()
     assert await local.vuelta(en=PLAZO * 2, purgador=purgador) == Vuelta()
-    assert purgador.pedidas == []
+    assert await local.vuelta(en=PLAZO * 2) == Vuelta()
+    assert purgador.pedidas == [] and "el borde" not in caplog.text
 
 
 # ===========================================================================
@@ -1175,6 +1510,40 @@ async def test_la_fecha_de_un_objeto_en_r2(s3: AlmacenS3) -> None:
         await s3_roto.modificado_en("privado", clave)
 
 
+@pytest.mark.parametrize("estado", [403, 500, 503])
+async def test_solo_un_404_dice_que_el_archivo_no_esta(s3: AlmacenS3, estado: int) -> None:
+    """Un tropiezo de R2 no es «ya no está»: con eso se pasaría a borrarlo sin mirar su fecha."""
+    with Stubber(s3._cliente) as r2:
+        r2.add_client_error("head_object", str(estado), http_status_code=estado)
+        with pytest.raises(ErrorAlmacen):
+            await s3.modificado_en("publico", "platillos/a.webp")
+        r2.add_client_error("head_object", "404", http_status_code=404)
+        assert await s3.modificado_en("publico", "platillos/a.webp") is None
+
+
+async def test_volver_a_guardar_la_misma_renueva_su_fecha_en_r2(
+    local: Local, s3: AlmacenS3
+) -> None:
+    """Como en el local: el objeto que ya estaba se guarda otra vez."""
+    pastor = local.platillos[0]
+    suya = await local.subir(pastor, almacen=s3)  # type: ignore[arg-type]
+    antes = datetime.now(UTC) - timedelta(days=36)
+    nombres = {"publico": s3.bucket_publico, "privado": s3.bucket_privado}
+    for bucket, clave in suya:
+        for cuenta in s3_backends.values():
+            for region in cuenta.values():
+                if (guardado := region.buckets.get(nombres[bucket])) is not None:
+                    guardado.keys[clave].last_modified = antes
+        fecha = await s3.modificado_en(bucket, clave)
+        assert fecha is not None and abs(fecha - antes) < timedelta(seconds=2)
+    await local.quitar(pastor)
+    await local.envejecer()
+    assert await local.subir(pastor, almacen=s3) == suya  # type: ignore[arg-type]
+    for archivo in suya:
+        fecha = await s3.modificado_en(*archivo)
+        assert fecha is not None and datetime.now(UTC) - fecha < timedelta(minutes=1)
+
+
 async def test_de_punta_a_punta_contra_r2(local: Local, s3: AlmacenS3) -> None:
     pastor = local.platillos[0]
     suya = await local.subir(pastor, almacen=s3)  # type: ignore[arg-type]
@@ -1214,8 +1583,8 @@ async def test_un_bucket_que_no_existe_no_cuenta_como_archivo_borrado(local: Loc
 async def test_0016_baja_y_sube_sobre_la_semilla(
     url_bd: str, almacen: AlmacenLocal, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Con 18 fotos de verdad y algo pendiente: bajar sólo se lleva el libro, y al volver a subir
-    el trabajo no encuentra nada que borrar."""
+    """Con 18 fotos de verdad y algo pendiente: bajar sólo se lleva el libro. Al volver a subir se
+    puede anotar otra vez, y el trabajo borra lo que dejó de usarse y nada más."""
     monkeypatch.setattr(settings, "ENTORNO", "desarrollo")  # la semilla no corre en otro
     async with base_desechable(url_bd, "fotos_semilla") as url:
         motor = create_async_engine(url, poolclass=NullPool)
@@ -1240,11 +1609,16 @@ async def test_0016_baja_y_sube_sobre_la_semilla(
             alembic("downgrade", "0015_sin_borrado_fisico", url=url)
             assert await fotos() == antes
             alembic("upgrade", "head", url=url)
+            async with fabrica() as s:
+                con_foto = await s.scalar(select(Platillo).where(Platillo.foto_url.is_not(None)))
+                assert con_foto is not None
+                await assets.quitar_foto(s, con_foto)
+            quedan = await fotos()
             vuelta = await fotos_sin_uso.borrar_pendientes(
                 fabrica, almacen, ahora=datetime.now(UTC) + PLAZO * 2
             )
-            assert vuelta == Vuelta() and await fotos() == antes
-            assert all(almacen.ruta(*a).is_file() for a in antes)
+            assert set(vuelta.borrados) == antes - quedan and vuelta.borrados
+            assert await fotos() == quedan and all(almacen.ruta(*a).is_file() for a in quedan)
         finally:
             await motor.dispose()
 
@@ -1268,21 +1642,31 @@ LLAMAN_DE_OTROS = {"app/services/importaciones.py"}
 COLUMNAS_DE_FOTO = {"foto_url", "foto_thumb_url", "foto_detalle_url", "foto_original_url"}
 
 
-def test_solo_el_servicio_de_fotos_dice_que_foto_nombra_un_platillo() -> None:
-    """Quien escriba una de las cuatro columnas sin pasar por `assets` se salta el libro. Un camino
-    nuevo pasa por `cambiar_de_archivos` y entra aquí. No ve un `setattr` ni un SQL a mano."""
+def _escriben(columnas: set[str]) -> set[str]:
+    """Los archivos que asignan una de esas columnas o la pasan por nombre (`Platillo(foto_url=…)`,
+    `.values(foto_url=…)`). No ve un `setattr` ni un SQL a mano."""
     escriben = set()
     for carpeta in ("app", "scripts"):
         for ruta in (RAIZ / carpeta).rglob("*.py"):
             for nodo in ast.walk(ast.parse(ruta.read_text(encoding="utf-8"))):
                 destinos = nodo.targets if isinstance(nodo, ast.Assign) else []
                 asigna = {d.attr for d in destinos if isinstance(d, ast.Attribute)}
-                # `Platillo(foto_url=…)`, `.values(foto_url=…)`
                 nombra = {c.arg for c in nodo.keywords} if isinstance(nodo, ast.Call) else set()
-                if (asigna | nombra) & COLUMNAS_DE_FOTO:
+                if (asigna | nombra) & columnas:
                     escriben.add(str(ruta.relative_to(RAIZ)))
-    # `menu_publico` arma la respuesta del menú, no un platillo.
-    assert escriben == {"app/services/assets.py", "app/services/menu_publico.py"}
+    return escriben - {"app/services/menu_publico.py"}  # arma la respuesta del menú
+
+
+def test_solo_el_servicio_de_fotos_dice_que_foto_nombra_un_platillo() -> None:
+    """Quien escriba una de las cuatro columnas sin pasar por `assets` se salta el libro. Un camino
+    nuevo pasa por `cambiar_de_archivos` y entra aquí."""
+    assert _escriben(COLUMNAS_DE_FOTO) == {"app/services/assets.py"}
     # `menu.cambiar_platillo` escribe lo que mande el dueño: ninguno de esos campos es una foto.
     for esquema in (PlatilloCrear, PlatilloCambios):
         assert not {c for c in esquema.model_fields if c.startswith("foto")}
+
+
+def test_el_logo_solo_se_cambia_por_donde_se_anota_el_que_deja() -> None:
+    """`operadores.actualizar_restaurante` escribe lo que manda el panel y llama a `dejar_logo`. Un
+    camino nuevo también la llama y entra aquí."""
+    assert _escriben({"logo_url"}) == set() and "logo_url" not in RestauranteCrear.model_fields

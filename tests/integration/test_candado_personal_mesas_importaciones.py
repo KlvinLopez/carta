@@ -15,8 +15,9 @@ editar a una persona mientras daba entrada a una mesa acababa en un abrazo morta
    abrazo: quien las tiene ya no pide nada más;
 5. reordenar el menú, que toma varias filas por id, no se abraza con quien las referencia en otro
    orden: la carta que se confirma y lo que un comensal armó antes de unirse;
-6. (T-4.44) renombrar una categoría toma sus platillos por id, como reordenar, y una categoría que se
-   está dando de baja detiene a la carta que iba a usarla.
+6. (T-4.44) renombrar una categoría toma sus platillos por id, como reordenar, y confirmar una carta
+   toma así las categorías que ya estaban; una que se está dando de baja detiene a la carta que iba a
+   usarla.
 
 **Nada de esperas fijas.** El cruce se ordena de tres formas: deteniendo al servicio en un punto
 (`_detenida`), con un testigo que tiene justo lo que va después (`_testigo`), y preguntando a
@@ -30,7 +31,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from decimal import Decimal
-from itertools import combinations_with_replacement
+from itertools import combinations_with_replacement, pairwise
 from types import ModuleType
 from typing import Any
 from uuid import UUID, uuid4
@@ -1049,6 +1050,14 @@ def _ids_opuestos() -> tuple[UUID, UUID]:
 NO_ESTORBA = "SELECT 1 FROM {} WHERE id = :i FOR NO KEY UPDATE"
 
 
+async def _ordena_si_se_lo_piden(s: AsyncSession) -> None:
+    """Recorriendo la tabla entera, el orden en que PostgreSQL toma las filas es el del disco, que
+    cambia con lo que dejaron las pruebas de antes: un `SELECT … FOR UPDATE` sin `ORDER BY` pasa casi
+    siempre. Por índice va siempre en el orden del menú, que aquí es el contrario al de los id."""
+    await s.execute(text("SET LOCAL enable_seqscan = off"))
+    await s.execute(text("SET LOCAL enable_bitmapscan = off"))
+
+
 async def test_reordenar_categorias_mientras_se_confirma_una_carta_no_se_abraza(
     local: Local,
 ) -> None:
@@ -1074,6 +1083,47 @@ async def test_reordenar_categorias_mientras_se_confirma_una_carta_no_se_abraza(
     assert [c.nombre for c in movidas] == ["Baja", "Alta", "Bebidas"]
     assert await _menu_en_orden(local) == [("Baja", 1), ("Alta", 2), ("Bebidas", 3)]
     assert dict(await _categorias_y_platillos(local)) == {"Bebidas": 1, "Alta": 1, "Baja": 1}
+
+
+async def test_confirmar_una_carta_toma_las_categorias_por_id_como_reordenarlas(
+    local: Local,
+) -> None:
+    """T-4.44. Confirmar las toma `FOR SHARE` de una vez. El testigo tiene la de id menor y reordenar
+    la espera sin nada en la mano; si la carta tomara antes la otra, al soltarlo cada quien tendría la
+    que el otro quiere."""
+    # Sin `ORDER BY`, la base las toma por nombre, como las pide la carta o como están en el disco,
+    # según el plan. Entran de id mayor a menor y por nombre; el disco no siempre respeta ese orden
+    # (reusa huecos), así que se escogen dos que sí: de las tres maneras va primero la de id mayor.
+    ids = sorted((uuid4() for _ in range(6)), reverse=True)
+    nombres = {id_: f"Carta {n}" for n, id_ in enumerate(ids)}
+    async with local.mesa.fabrica() as s:
+        for orden_, (id_, nombre) in enumerate(nombres.items(), start=8):
+            s.add(CategoriaMenu(id=id_, restaurante_id=local.rid, nombre=nombre, orden=orden_))
+            await s.flush()
+        await s.commit()
+        en_disco = await s.scalars(
+            select(CategoriaMenu.id).where(CategoriaMenu.id.in_(ids)).order_by(text("ctid"))
+        )
+        alta, baja = next((una, otra) for una, otra in pairwise(en_disco) if una > otra)
+
+    async def confirmar(s: AsyncSession) -> Any:
+        await _ordena_si_se_lo_piden(s)
+        return await importaciones.confirmar(
+            s, local.rid, local.listas.pop(), _revisado(nombres[alta], nombres[baja])
+        )
+
+    async with (
+        _testigo(local, NO_ESTORBA.format("categoria_menu"), i=baja) as testigo,
+        _corre(local, lambda s: menu.reordenar_categorias(s, local.rid, [baja, alta])) as mover,
+    ):
+        await _espera_a(local, mover.c, testigo)
+        async with _corre(local, confirmar) as carta:
+            await _espera_a(local, carta.c, testigo, mover.c)
+            await testigo.s.rollback()
+            movidas, _ = await _terminan(mover, carta)
+    assert [c.id for c in movidas][:2] == [baja, alta]
+    llenas = {nombre: n for nombre, n in await _categorias_y_platillos(local) if n}
+    assert llenas == {"Bebidas": 1, nombres[alta]: 1, nombres[baja]: 1}
 
 
 async def test_reordenar_platillos_mientras_alguien_se_une_con_su_orden_armada_no_se_abraza(
@@ -1142,6 +1192,7 @@ async def test_reordenar_platillos_mientras_se_renombra_su_categoria_no_se_abraz
             await s.commit()
 
     async def renombrar(s: AsyncSession) -> Any:
+        await _ordena_si_se_lo_piden(s)
         suya = await s.get(CategoriaMenu, categoria.id)
         assert suya is not None
         return await menu.cambiar_categoria(s, suya, {"nombre": "Postres"})

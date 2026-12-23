@@ -57,8 +57,8 @@ lectura 10 s, dos intentos y un plazo total de `PLAZO_ALMACEN_SEGUNDOS` → 503
 **Los archivos que nadie usa** (T-4.44, `app.services.fotos_sin_uso`). Cada foto nueva deja sin uso
 las variantes de la anterior y su original, y un fallo a medias deja lo que alcanzó a subir. Todo
 queda anotado en `foto_por_borrar`: lo que se va a subir, **antes** de guardarlo; lo que un platillo
-deja, en la transacción que lo cambia. El trabajo de fondo lo borra a los 35 días si ningún platillo
-lo nombra. Aquí no se borra nada: las direcciones viejas siguen sirviendo al menú en caché.
+deja, en la transacción que lo cambia. El trabajo de fondo lo borra a los 35 días si nadie lo usa.
+Aquí no se borra nada: las direcciones viejas siguen sirviendo al menú en caché.
 
 **Quitar la foto** (`DELETE`) vuelve a `ilustracion_categoria`, vacía las URL del platillo y anota
 sus archivos. Dar de baja un platillo no: sus fotos se quedan, porque se puede reactivar (03 §7).

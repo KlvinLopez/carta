@@ -1,7 +1,7 @@
-"""Los archivos de fotos que ya no usa ningún platillo y esperan su borrado (T-4.44, 03 §2.8).
+"""Los archivos de fotos que ya no usa nadie y esperan su borrado (T-4.44, 03 §2.8).
 
-- **`foto_por_borrar`** (tabla nueva): una fila por archivo de R2 que un platillo dejó de nombrar, o
-  que una subida está a punto de guardar. La llena quien cambia o quita la foto, en la misma
+- **`foto_por_borrar`** (tabla nueva): una fila por archivo de R2 que un platillo o un logo dejó de
+  nombrar, o que una subida está a punto de guardar. La llena quien lo cambia o lo quita, en la misma
   transacción, y la vacía el trabajo de fondo cuando el archivo ya no está
   (`app.services.fotos_sin_uso`). Es una lista de trabajo, sin candado de borrado
   (03 §5.1, «Sin candado»).
@@ -11,7 +11,8 @@
 - **`ck_foto_por_borrar_clave`**: la clave empieza por la carpeta de fotos de su bucket y por su
   propio restaurante. El bucket privado guarda también los respaldos de la base y los PDF de las
   importaciones: una fila de esta tabla nunca puede apuntar a ellos, ni a la foto de otro
-  restaurante, la escriba quien la escriba.
+  restaurante, la escriba quien la escriba. Tampoco lleva una clave que el almacén rechazaría
+  (`assets._validar_clave`: `..`, un nombre vacío), que se intentaría borrar sin fin.
 
 Ninguna línea la lee y no avisa (`fn_avisar_cambio`): excepción de `test_disparador_avisos.py`.
 
@@ -19,7 +20,7 @@ Ninguna línea la lee y no avisa (`fn_avisar_cambio`): excepción de `test_dispa
 escribe, sin disparador en `platillo` y sin cambiar ningún CHECK, tipo ni columna. Si se vuelve a él,
 sigue cambiando fotos sin anotarlas (quedan sin dueño, como hoy, y las cuenta
 `scripts/fotos_sin_dueno.py`) y puede volver a usar una que estaba pendiente: por eso el trabajo no
-decide por la fila sino por los platillos y por la fecha del archivo. La llave foránea toma
+decide por la fila sino por quién lo usa y por la fecha del archivo. La llave foránea toma
 `SHARE ROW EXCLUSIVE` sobre `restaurante` hasta el `commit`: es la última sentencia que espera.
 
 `downgrade()` tira la tabla: lo pendiente se queda en R2, sin nadie que lo borre.
@@ -61,7 +62,8 @@ def upgrade() -> None:
         sa.CheckConstraint("bucket IN ('publico', 'privado')", name="ck_foto_por_borrar_bucket"),
         sa.CheckConstraint(
             "starts_with(clave, CASE bucket WHEN 'publico' THEN 'platillos/' ELSE 'originales/' END "
-            "|| CAST(restaurante_id AS text) || '/')",
+            "|| CAST(restaurante_id AS text) || '/') "
+            "AND clave ~ '^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)+$' AND clave !~ '[.][.]'",
             name="ck_foto_por_borrar_clave",
         ),
     )

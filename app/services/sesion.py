@@ -1059,7 +1059,7 @@ class TrabajoPeriodico:
                 return total
 
     async def _borrar_fotos_sin_uso(self) -> None:
-        # Los archivos que ningún platillo nombra desde hace 35 días (T-4.44, 03 §7).
+        # Los archivos que nadie usa desde hace 35 días (T-4.44, 03 §7).
         from app.services import assets, fotos_sin_uso  # `assets` trae Pillow y boto3
 
         await fotos_sin_uso.borrar_pendientes(

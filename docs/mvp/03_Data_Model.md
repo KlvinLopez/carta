@@ -416,7 +416,7 @@ CREATE TRIGGER tr_item_orden_inmutable
 | `evento_analitica` | 13 meses, luego agregado y purga | Comparación interanual sin conservar detalle indefinido |
 | `sesion_grupal`, `orden_personal`, `item_orden` | 24 meses | Análisis de ticket y comportamiento |
 | `comanda` | 24 meses | Conciliación operativa con el restaurante |
-| Fotos de platillos (original y variantes) | Mientras un platillo las use, activo o de baja, y 35 días más ([plan 03 §7](../plan/03_Datos_v1.md#7-retención), T-4.44) | Quien restaure un respaldo encuentra las fotos de ese día |
+| Fotos de platillos (original y variantes) | Mientras las use un platillo, activo o de baja, o un logo, y 35 días más ([plan 03 §7](../plan/03_Datos_v1.md#7-retención), T-4.44) | Quien restaure un respaldo encuentra las fotos de ese día |
 | Borradores 3D rechazados | 90 días | Mejorar el proceso; después no aportan |
 | `usuario` y perfil alimentario | Hasta que el usuario lo borre | Derecho ARCO (ver [08_Security_Compliance](08_Security_Compliance.md)) |
 

@@ -2,9 +2,10 @@
 
     uv run python scripts/fotos_sin_dueno.py
 
-Compara lo que hay en R2 con lo que nombran los platillos y con el libro de lo que espera su borrado
-(`foto_por_borrar`). Lo que no está en ninguno de los dos es de antes de T-4.44, o de una versión que
-no conoce el libro: el trabajo de fondo no lo borra, y qué hacer con eso se decide con esta cuenta.
+Compara lo que hay en R2 con lo que alguien usa y con el libro de lo que espera su borrado
+(`foto_por_borrar`). Si alguien usa un archivo lo decide la misma función que en el trabajo de fondo
+(`fotos_sin_uso.Uso.nombra`). Lo que no está en ninguno de los dos es de antes de T-4.44, o de una
+versión que no conoce el libro: el trabajo no lo borra, y qué hacer con eso se decide con esta cuenta.
 
 **No borra, y no tiene con qué:**
 
@@ -19,7 +20,8 @@ respaldos y los PDF de las cartas: de ésos no lista nada.
 
 Contra staging o producción se corre **dentro** del contenedor de la API (05 §4.1).
 
-Sale con 0 si imprimió la cuenta y con 1 si faltan variables o si R2 o la base no respondieron.
+Sale con 0 si imprimió la cuenta y con 1 si faltan variables o no valen, o si R2 o la base no
+respondieron.
 """
 
 from __future__ import annotations
@@ -61,15 +63,15 @@ except ValidationError as error:
         "El guion las toma del servicio donde corre (05 §4.1)."
     ) from None
 
-from app.db.models import FotoPorBorrar, Platillo, Restaurante  # noqa: E402
+from app.db.models import FotoPorBorrar  # noqa: E402
 from app.services.fotos_sin_uso import (  # noqa: E402
     CARPETAS,
     PLAZO,
     PLAZO_DIAS,
     Archivo,
     Bucket,
-    archivo_en,
-    archivos_de,
+    Uso,
+    leer_uso,
 )
 
 AJUSTES_DE_LA_CONEXION = {
@@ -156,8 +158,11 @@ def listar() -> list[Objeto]:
 
 @dataclass(frozen=True)
 class Libro:
-    nombrados: frozenset[Archivo]
+    uso: Uso
     pendientes: frozenset[Archivo]
+
+    def conoce(self, archivo: Archivo) -> bool:
+        return archivo in self.pendientes or self.uso.nombra(archivo)
 
 
 async def leer_libro() -> Libro:
@@ -170,23 +175,9 @@ async def leer_libro() -> Libro:
     )
     try:
         async with motor.connect() as c:
-            platillos = await c.execute(
-                select(
-                    Platillo.restaurante_id,
-                    Platillo.foto_url,
-                    Platillo.foto_thumb_url,
-                    Platillo.foto_detalle_url,
-                    Platillo.foto_original_url,
-                )
-            )
-            nombrados = {archivo for fila in platillos for archivo in archivos_de(fila)}
-            for rid, logo in await c.execute(select(Restaurante.id, Restaurante.logo_url)):
-                archivo = archivo_en("publico", rid, logo)
-                if archivo is not None:
-                    nombrados.add(archivo)
+            uso = await leer_uso(c)
             filas = await c.execute(select(FotoPorBorrar.bucket, FotoPorBorrar.clave))
-            pendientes = {Archivo(fila.bucket, fila.clave) for fila in filas}
-        return Libro(frozenset(nombrados), frozenset(pendientes))
+            return Libro(uso, frozenset(Archivo(fila.bucket, fila.clave) for fila in filas))
     finally:
         await motor.dispose()
 
@@ -214,20 +205,21 @@ def _renglon(que: str, objetos: Sequence[Objeto]) -> str:
 def escribir(objetos: Sequence[Objeto], antes: Libro, despues: Libro, ahora: datetime) -> str:
     """`antes` y `despues` son la base a los dos lados de la lista: lo que se subió o se quitó
     mientras tanto no cuenta como sin dueño ni como perdido."""
-    en_uso = [o for o in objetos if o.archivo in despues.nombrados]
+    en_uso = [o for o in objetos if despues.uso.nombra(o.archivo)]
     pendientes = [
-        o for o in objetos if o.archivo in despues.pendientes and o.archivo not in despues.nombrados
+        o for o in objetos if o.archivo in despues.pendientes and not despues.uso.nombra(o.archivo)
     ]
-    conocidos = despues.nombrados | despues.pendientes | antes.nombrados | antes.pendientes
-    sin_dueno = [o for o in objetos if o.archivo not in conocidos]
+    sin_dueno = [
+        o for o in objetos if not despues.conoce(o.archivo) and not antes.conoce(o.archivo)
+    ]
     viejas = [o for o in sin_dueno if o.guardado_en <= ahora - PLAZO]
-    faltan = (antes.nombrados & despues.nombrados) - {o.archivo for o in objetos}
+    faltan = (antes.uso.archivos() & despues.uso.archivos()) - {o.archivo for o in objetos}
     lineas = [
-        f"# Fotos en el almacén, {ahora:%Y-%m-%d %H:%M} UTC",
+        f"# Fotos en el almacén de {settings.ENTORNO}, {ahora:%Y-%m-%d %H:%M} UTC",
         "",
         "| Archivos | Variantes (público) | Originales (privado) | Los dos |",
         "|---|---|---|---|",
-        _renglon("En uso: los nombra un platillo o el logo", en_uso),
+        _renglon("En uso: los nombra un platillo o un logo", en_uso),
         _renglon(f"Esperan sus {PLAZO_DIAS} días para borrarse", pendientes),
         _renglon("**Sin dueño: nadie los nombra ni los espera**", sin_dueno),
         _renglon(f"— de ellos, guardados hace más de {PLAZO_DIAS} días", viejas),
@@ -235,7 +227,7 @@ def escribir(objetos: Sequence[Objeto], antes: Libro, despues: Libro, ahora: dat
         "",
     ]
     if faltan:
-        lineas += [f"**Faltan {len(faltan):,}:** un platillo los nombra y no están.", ""]
+        lineas += [f"**Faltan {len(faltan):,}:** un platillo o un logo los nombra y no están.", ""]
     lineas += ["Sólo es una cuenta: no se borró nada.", ""]
     return "\n".join(lineas)
 
@@ -258,6 +250,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     except (SQLAlchemyError, OSError) as error:
         print(f"La base no respondió ({type(error).__name__}).", file=sys.stderr)
+        return 1
+    except ValueError:  # boto3 y SQLAlchemy ponen en el mensaje la dirección que no entendieron
+        print("R2_ENDPOINT o DATABASE_URL no es una dirección válida.", file=sys.stderr)
         return 1
     # En bytes: con otra codificación en la terminal del contenedor, un acento tumbaría el guion.
     sys.stdout.buffer.write(cuenta.encode())

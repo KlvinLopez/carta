@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from app.core.config import settings
 from app.db.models import FotoPorBorrar, Platillo, Restaurante
-from app.services.fotos_sin_uso import Archivo
+from app.services.fotos_sin_uso import Archivo, Uso
 from scripts import fotos_sin_dueno
 from scripts.fotos_sin_dueno import Libro, Objeto, cliente_que_solo_lista, contar, escribir
 from tests.bd_pruebas import RAIZ
@@ -41,11 +41,18 @@ def _ori(nombre: str) -> Archivo:
     return Archivo("privado", f"originales/{RID}/p/{nombre}.jpg")
 
 
+def _libro(nombra: set[Archivo], pendientes: set[Archivo]) -> Libro:
+    return Libro(Uso({RID: "\n".join(a.clave for a in nombra)}, ""), frozenset(pendientes))
+
+
 def _objeto(archivo: Archivo, megas: float, dias: float = 1) -> Objeto:
     return Objeto(archivo, int(megas * 1_000_000), AHORA - timedelta(days=dias))
 
 
-def test_la_cuenta_entera() -> None:
+def test_la_cuenta_entera(monkeypatch: pytest.MonkeyPatch) -> None:
+    """La base se lee antes y después de la lista: lo que cambió mientras tanto (`…-mientras`) no
+    cuenta ni como sin dueño ni como perdido."""
+    monkeypatch.setattr(settings, "ENTORNO", "staging")
     objetos = [
         _objeto(_var("usada"), 0.1),
         _objeto(_ori("usada"), 3),
@@ -54,38 +61,43 @@ def test_la_cuenta_entera() -> None:
         _objeto(_ori("huerfana"), 5, dias=40),
         _objeto(_ori("reciente"), 4, dias=2),
         _objeto(_var("se-quito-mientras"), 0.4),
+        _objeto(_var("se-borro-mientras"), 0.4),
         _objeto(_var("en-los-dos"), 0.5),
     ]
-    antes = Libro(
-        frozenset({_var("usada"), _ori("usada"), _var("perdida"), _var("se-quito-mientras")}),
-        frozenset({_var("espera"), _var("en-los-dos")}),
+    antes = _libro(
+        {
+            _var("usada"),
+            _ori("usada"),
+            _var("perdida"),
+            _var("se-quito-mientras"),
+            _var("se-quito-y-ya-no-estaba"),
+        },
+        {_var("espera"), _var("en-los-dos"), _var("se-borro-mientras")},
     )
-    despues = Libro(
-        frozenset(
-            {
-                _var("usada"),
-                _ori("usada"),
-                _var("perdida"),
-                _var("subida-mientras"),
-                _var("en-los-dos"),
-            }
-        ),
-        frozenset({_var("espera"), _var("en-los-dos")}),
+    despues = _libro(
+        {
+            _var("usada"),
+            _ori("usada"),
+            _var("perdida"),
+            _var("subida-mientras"),
+            _var("en-los-dos"),
+        },
+        {_var("espera"), _var("en-los-dos")},
     )
     assert (
         escribir(objetos, antes, despues, AHORA)
         == """\
-# Fotos en el almacén, 2026-12-23 18:00 UTC
+# Fotos en el almacén de staging, 2026-12-23 18:00 UTC
 
 | Archivos | Variantes (público) | Originales (privado) | Los dos |
 |---|---|---|---|
-| En uso: los nombra un platillo o el logo | 2 · 0.6 MB | 1 · 3.0 MB | 3 · 3.6 MB |
+| En uso: los nombra un platillo o un logo | 2 · 0.6 MB | 1 · 3.0 MB | 3 · 3.6 MB |
 | Esperan sus 35 días para borrarse | 1 · 0.2 MB | 0 · 0.0 MB | 1 · 0.2 MB |
 | **Sin dueño: nadie los nombra ni los espera** | 1 · 0.3 MB | 2 · 9.0 MB | 3 · 9.3 MB |
 | — de ellos, guardados hace más de 35 días | 1 · 0.3 MB | 1 · 5.0 MB | 2 · 5.3 MB |
-| Todos | 5 · 1.5 MB | 3 · 12.0 MB | 8 · 13.5 MB |
+| Todos | 6 · 1.9 MB | 3 · 12.0 MB | 9 · 13.9 MB |
 
-**Faltan 1:** un platillo los nombra y no están.
+**Faltan 1:** un platillo o un logo los nombra y no están.
 
 Sólo es una cuenta: no se borró nada.
 """
@@ -125,13 +137,16 @@ def r2(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
 async def test_contra_r2_y_la_base(
     r2: Any, motor_pruebas: AsyncEngine, url_bd: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Con más de una página, y sin contar los respaldos ni los PDF del bucket privado."""
+    """Con más de una página, y sin contar los respaldos ni los PDF del bucket privado. El logo es de
+    otro restaurante y su dirección no es la que da Carta."""
     monkeypatch.setattr(settings, "DATABASE_URL", url_bd)
     monkeypatch.setattr(fotos_sin_dueno, "PLAZO", timedelta(0))
     fabrica = async_sessionmaker(motor_pruebas, expire_on_commit=False)
     async with fabrica() as s:
-        restaurante = Restaurante(nombre="Cuenta", slug=f"cuenta-{uuid4().hex[:12]}")
-        s.add(restaurante)
+        restaurante, otro = (
+            Restaurante(nombre="Cuenta", slug=f"cuenta-{uuid4().hex[:12]}") for _ in range(2)
+        )
+        s.add_all([restaurante, otro])
         await s.flush()
         rid = restaurante.id
         s.add(
@@ -149,10 +164,11 @@ async def test_contra_r2_y_la_base(
                 bucket="publico", clave=f"platillos/{rid}/espera.webp", restaurante_id=rid
             )
         )
-        restaurante.logo_url = f"https://fotos.pruebas/platillos/{rid}/logo.webp"
+        logo = "a" * 32 + "-400x300"
+        otro.logo_url = f"https://img.pruebas/platillos%2F{rid}%2F{'a' * 32}%2D400x300.webp?v=2"
         await s.commit()
     try:
-        for nombre in ("usada", "espera", "logo", *(f"suelta-{n}" for n in range(1001))):
+        for nombre in ("usada", "espera", logo, *(f"suelta-{n}" for n in range(1001))):
             r2.put_object(
                 Bucket="cuenta-publico", Key=f"platillos/{rid}/{nombre}.webp", Body=b"x" * 1000
             )
@@ -166,9 +182,10 @@ async def test_contra_r2_y_la_base(
         salida = await contar()
     finally:
         await borrar_restaurante(fabrica, rid)
+        await borrar_restaurante(fabrica, otro.id)
     renglones = [r for r in salida.splitlines() if r.startswith("| ")][1:]
     assert renglones == [
-        "| En uso: los nombra un platillo o el logo | 2 · 0.0 MB | 1 · 1.0 MB | 3 · 1.0 MB |",
+        "| En uso: los nombra un platillo o un logo | 2 · 0.0 MB | 1 · 1.0 MB | 3 · 1.0 MB |",
         "| Esperan sus 35 días para borrarse | 1 · 0.0 MB | 0 · 0.0 MB | 1 · 0.0 MB |",
         "| **Sin dueño: nadie los nombra ni los espera** | 1,001 · 1.0 MB | 1 · 1.0 MB "
         "| 1,002 · 2.0 MB |",
@@ -227,18 +244,10 @@ def test_en_su_codigo_no_hay_con_que_borrar() -> None:
     }
     assert importa == {
         "app.core.config.settings",
-        *(f"app.db.models.{m}" for m in ("FotoPorBorrar", "Platillo", "Restaurante")),
+        "app.db.models.FotoPorBorrar",
         *(
             f"app.services.fotos_sin_uso.{n}"
-            for n in (
-                "CARPETAS",
-                "PLAZO",
-                "PLAZO_DIAS",
-                "Archivo",
-                "Bucket",
-                "archivo_en",
-                "archivos_de",
-            )
+            for n in ("CARPETAS", "PLAZO", "PLAZO_DIAS", "Archivo", "Bucket", "Uso", "leer_uso")
         ),
     }
     nombres = {
@@ -305,15 +314,16 @@ def test_si_algo_no_responde_dice_que_y_nada_mas(tmp_path: Path, url_bd: str) ->
     caida = _correr(tmp_path, f"postgresql+asyncpg://carta:{clave}@127.0.0.1:9/carta_test")
     assert (caida.returncode, caida.stdout) == (1, "")
     assert re.fullmatch(r"La base no respondió \(\w+\)\.\n", caida.stderr)
-    sin_r2 = _correr(
-        tmp_path,
-        url_bd,
-        R2_ENDPOINT="http://127.0.0.1:9",
-        R2_ACCESS_KEY_ID="llave",
-        R2_SECRET_ACCESS_KEY=clave,
-        R2_BUCKET_PUBLICO="a",
-        R2_BUCKET_PRIVADO="b",
-        R2_URL_PUBLICA="https://fotos.pruebas",
-    )
+    r2 = {
+        "R2_ACCESS_KEY_ID": "llave",
+        "R2_SECRET_ACCESS_KEY": clave,
+        "R2_BUCKET_PUBLICO": "a",
+        "R2_BUCKET_PRIVADO": "b",
+        "R2_URL_PUBLICA": "https://fotos.pruebas",
+    }
+    sin_r2 = _correr(tmp_path, url_bd, R2_ENDPOINT="http://127.0.0.1:9", **r2)
     assert (sin_r2.returncode, sin_r2.stdout) == (1, "")
     assert re.fullmatch(r"El almacén no respondió \(\w+\)\.\n", sin_r2.stderr)
+    mal_escrito = _correr(tmp_path, url_bd, R2_ENDPOINT="mi-cuenta.sin-esquema", **r2)
+    assert (mal_escrito.returncode, mal_escrito.stdout) == (1, "")
+    assert mal_escrito.stderr == "R2_ENDPOINT o DATABASE_URL no es una dirección válida.\n"

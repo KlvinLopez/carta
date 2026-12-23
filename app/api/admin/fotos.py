@@ -92,7 +92,5 @@ async def quitar_foto(
     platillo: Platillo = Depends(platillo_del_operador),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> Platillo:
-    """Vuelve a la ilustración de la categoría; los archivos se conservan."""
-    # 35 días, y después los borra el trabajo si nadie los usa (T-4.44, 03 §7). La frase de arriba
-    # sale en el contrato: cambiarla obliga a regenerar `frontend/`.
+    """Vuelve a la ilustración de la categoría; a los 35 días se borran los archivos sin uso."""
     return await assets.quitar_foto(sesion, platillo)

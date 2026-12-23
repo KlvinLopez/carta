@@ -1359,6 +1359,31 @@ CASOS_CHECK = {
         "SELECT 'publico', 'originales/' || id || '/p/a.jpg', id FROM restaurante "
         "WHERE id = :restaurante"
     ),
+    # Las que el almacén rechaza: se intentarían borrar sin fin (`assets._validar_clave`).
+    "foto_por_borrar.clave que sale de su carpeta": (
+        "INSERT INTO foto_por_borrar (bucket, clave, restaurante_id) "
+        "SELECT 'privado', 'originales/' || id || '/../../respaldos/a.age', id FROM restaurante "
+        "WHERE id = :restaurante"
+    ),
+    "foto_por_borrar.clave con dos puntos seguidos": (
+        "INSERT INTO foto_por_borrar (bucket, clave, restaurante_id) "
+        "SELECT 'publico', 'platillos/' || id || '/a..webp', id FROM restaurante "
+        "WHERE id = :restaurante"
+    ),
+    "foto_por_borrar.clave sin nombre": (
+        "INSERT INTO foto_por_borrar (bucket, clave, restaurante_id) "
+        "SELECT 'publico', 'platillos/' || id || '/', id FROM restaurante WHERE id = :restaurante"
+    ),
+    "foto_por_borrar.clave con una carpeta vacía": (
+        "INSERT INTO foto_por_borrar (bucket, clave, restaurante_id) "
+        "SELECT 'privado', 'originales/' || id || '//a.jpg', id FROM restaurante "
+        "WHERE id = :restaurante"
+    ),
+    "foto_por_borrar.clave con mayúsculas": (
+        "INSERT INTO foto_por_borrar (bucket, clave, restaurante_id) "
+        "SELECT 'publico', 'platillos/' || id || '/A.webp', id FROM restaurante "
+        "WHERE id = :restaurante"
+    ),
     "movimiento.tipo fuera de la lista": (
         "INSERT INTO movimiento_cargo (sesion_id, tipo, de_miembro_id) "
         "VALUES (:sesion, 'regalo', :miembro)"

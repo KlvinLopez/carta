@@ -2344,7 +2344,7 @@
         },
         {
           "ruta": "app/services/fotos_sin_uso.py",
-          "d": "La lista de los archivos que nadie usa (`foto_por_borrar`) y su borrado: anota antes de subir y al cambiar la foto, y vuelve a mirar los platillos justo antes de borrar."
+          "d": "La lista de los archivos que nadie usa (`foto_por_borrar`) y su borrado: anota antes de subir y al cambiar la foto o el logo, y vuelve a mirar quién lo usa justo antes de borrar."
         },
         {
           "ruta": "app/api/admin/fotos.py",
@@ -2378,7 +2378,7 @@
             "fuente": "app/services/assets.py; app/api/admin/fotos.py"
           },
           {
-            "t": "Un archivo que ningún platillo usa, activo o de baja, se borra de R2 a los 35 días y se purga del borde (T-4.44). Los que ya estaban sueltos antes no: `scripts/fotos_sin_dueno.py` los cuenta y no los borra.",
+            "t": "Un archivo que no usa ningún platillo, activo o de baja, ni ningún logo se borra de R2 a los 35 días y se purga del borde (T-4.44). Los que ya estaban sueltos antes no: `scripts/fotos_sin_dueno.py` los cuenta y no los borra.",
             "fuente": "app/services/fotos_sin_uso.py (`PLAZO_DIAS`); docs/plan/03_Datos_v1.md §2.8"
           }
         ],
@@ -2407,7 +2407,7 @@
         },
         {"t": "R2 gratis hasta 10 GB-mes, con la salida a internet gratis.", "fuente": "ext:r2-precios"},
         {
-          "t": "Borrado de fotos sin uso: como mucho 30 archivos y 60 s por vuelta y worker, 30 s por archivo; al primer fallo de R2 la vuelta se corta.",
+          "t": "Borrado de fotos sin uso: como mucho 30 archivos y 60 s por vuelta y worker, por turnos entre restaurantes, y 30 s por archivo; al primer fallo de R2 la vuelta se corta.",
           "fuente": "app/services/fotos_sin_uso.py (`MAX_POR_VUELTA`, `PLAZO_VUELTA_S`, `PLAZO_ARCHIVO_S`)"
         }
       ],
@@ -2424,7 +2424,7 @@
         },
         {
           "tipo": "log",
-          "t": "`el almacén rechazó <bucket>: …`, `no se pudo guardar la foto: …`, `no se pudo borrar una foto sin uso …`.",
+          "t": "`el almacén rechazó <bucket>: …`, `no se pudo guardar la foto: …`, `no se pudo borrar una foto sin uso …`, `fotos borradas que el borde puede seguir sirviendo: …`.",
           "fuente": "app/services/assets.py; app/services/fotos_sin_uso.py"
         },
         {
@@ -4955,6 +4955,11 @@
       "ref": "fotos",
       "archivo": "app/services/fotos_sin_uso.py",
       "contiene": "\"no se pudo borrar una foto sin uso (%s, %s); se intenta en la vuelta siguiente\""
+    },
+    {
+      "ref": "fotos",
+      "archivo": "app/services/fotos_sin_uso.py",
+      "contiene": "\"fotos borradas que el borde puede seguir sirviendo: %s\""
     },
     {"ref": "fotos", "archivo": "scripts/fotos_sin_dueno.py", "contiene": "UNICA_OPERACION = \"ListObjectsV2\""},
     {
