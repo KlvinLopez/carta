@@ -28,6 +28,7 @@ const lecturasDeMesa = (m: Mesa) => m.entrada.llamadas.filter((l) => l.metodo ==
 const lecturasDeCuenta = (m: Mesa) => m.cuenta.llamadas.filter((l) => l.metodo === 'obtener').length;
 const boton = (nombre: string | RegExp) => screen.getByRole('button', { name: nombre });
 const sinBoton = (nombre: string | RegExp) => expect(screen.queryByRole('button', { name: nombre })).toBeNull();
+const SI_PASO = 'La cuenta de Ana sí pasó a la tuya. Si no la vas a pagar, avísale a tu mesero.';
 
 /** Ana deja su cuenta y se llega hasta la confirmación, lista para pagar. */
 async function hastaPagar(opciones?: Parameters<typeof montarMesa>[1]) {
@@ -185,8 +186,9 @@ describe('la respuesta que no llega', () => {
     await m.u.click(await within(hoja).findByRole('button', { name: 'Ya no quiero pagarla' }));
     await screen.findByText(/^Dejamos de intentarlo/);
     await act(async () => soltar());
-    await screen.findByText(/^Listo: la cuenta de Ana ya está en la tuya/);
+    await screen.findByText(SI_PASO);
     expect(screen.queryByText(/^Dejamos de intentarlo/)).toBeNull();
+    expect(screen.queryByText(/^Listo/)).toBeNull(); // ya había dicho que no: no es un «Listo»
   });
 
   // @ac AC-31.14
@@ -572,5 +574,237 @@ describe('el servidor simulado contesta como el de verdad', () => {
     expect(m.cuenta.enLaMesa()).toHaveLength(0);
     dejarCuenta(m, 'Carla', [{ nombre: 'Agua de cortesía', cantidad: 1, importeCentavos: 0 }]);
     expect(m.cuenta.enLaMesa()).toHaveLength(0);
+  });
+});
+
+describe('lo que se dejó de pagar y sí pasó', () => {
+  /** El pago no sale, la persona lo deja, y la petición de antes llega al servidor cuando se llama a `llega`. */
+  async function dejada() {
+    const x = await hastaPagar();
+    x.m.cuenta.fallarUnaVez('tomarCuenta', sinRed());
+    await pagar(x.m);
+    await x.m.u.click(await within(x.hoja).findByRole('button', { name: 'Ya no quiero pagarla' }));
+    await screen.findByText(/^Dejamos de intentarlo/);
+    const llega = () => act(async () => void (await x.m.cuenta.servicio.tomarCuenta(x.ana, 13000)));
+    return { ...x, llega };
+  }
+  const noEsta = () => screen.queryByText('La cuenta de Ana ya no está en la mesa.');
+
+  // @ac AC-31.14
+  it('si la vuelve a elegir y llega la de antes, no lee «ya no está» sino que sí pasó', async () => {
+    const { m, hoja, llega } = await dejada();
+    await elegirLaDe(m);
+    await llega();
+    expect(await within(hoja).findByText(SI_PASO)).toBeInTheDocument();
+    expect(noEsta()).toBeNull();
+    sinBoton(/^Yo pago la de Ana/);
+  });
+
+  // @ac AC-31.14
+  it('tampoco si mi cuenta llega antes que la mesa', async () => {
+    const { m, hoja, llega } = await dejada();
+    await elegirLaDe(m);
+    const soltar = m.entrada.retener('estado');
+    await llega();
+    act(() => m.entrada.fijarFase('armando'));
+    await avanzar(500);
+    await act(async () => soltar());
+    await avanzar(500);
+    expect(await within(hoja).findByText(SI_PASO)).toBeInTheDocument();
+    expect(noEsta()).toBeNull();
+  });
+
+  // @ac AC-31.14
+  it('con la de Beto confirmándose, se ve ahí, el botón vuelve a esperar y el «Listo» de Beto no lo borra', async () => {
+    const { m, hoja, llega } = await dejada();
+    dejarCuenta(m, 'Beto', FLAN);
+    await elegirLaDe(m, 'Beto');
+    await llega();
+    const aviso = await within(hoja).findByText(SI_PASO);
+    expect(hoja.contains(aviso) && aviso.closest('[hidden]') === null).toBe(true);
+    expect(aviso.closest('[role="status"]')).toHaveFocus();
+    const antes = llamadasDeTomar(m).length;
+    await pagar(m, 'Beto'); // pegado al aviso, que movió el botón: no paga
+    expect(llamadasDeTomar(m)).toHaveLength(antes);
+    await avanzar(700);
+    await pagar(m, 'Beto');
+    expect(await screen.findByText(/^Listo: la cuenta de Beto/)).toBeInTheDocument();
+    expect(screen.getByText(SI_PASO)).toBeInTheDocument();
+    await m.u.click(within(hoja).getByRole('button', { name: 'Entendido' }));
+    expect(screen.queryByText(SI_PASO)).toBeNull();
+    expect(hoja).toHaveFocus();
+    expect(screen.getByText(/^Listo: la cuenta de Beto/)).toBeInTheDocument();
+  });
+
+  // @ac AC-31.14
+  it('sin ninguna hoja se ve sobre el menú, se sigue viendo en «Mi orden», y se dice una sola vez', async () => {
+    const { m, hoja, llega } = await dejada();
+    await m.u.click(within(hoja).getByRole('button', { name: 'Cerrar la hoja de mi cuenta' }));
+    await llega();
+    expect(await screen.findByText(SI_PASO)).toBeInTheDocument();
+    const orden = await abrirMiOrden(m.u);
+    expect(within(orden).getByText(SI_PASO)).toBeInTheDocument();
+    expect(screen.getAllByText(SI_PASO)).toHaveLength(1);
+    await m.u.click(within(orden).getByRole('button', { name: 'Cerrar mi orden' }));
+    await m.u.click(await screen.findByRole('button', { name: 'Entendido' })); // cerrar la hoja no lo borra: sólo «Entendido»
+    act(() => m.entrada.fijarFase('armando'));
+    await avanzar(1_000);
+    expect(screen.queryByText(SI_PASO)).toBeNull();
+  });
+
+  // @ac AC-31.14
+  it('que pase la dejada no detiene el pago de Beto que sigue sin respuesta', async () => {
+    const { m, llega } = await dejada();
+    const beto = dejarCuenta(m, 'Beto', FLAN);
+    await elegirLaDe(m, 'Beto');
+    m.cuenta.fallarUnaVez('tomarCuenta', sinRed());
+    await pagar(m, 'Beto');
+    await screen.findByText(/Seguimos intentando que la cuenta de Beto/);
+    await llega();
+    await screen.findByText(SI_PASO);
+    expect(screen.getByText(/Seguimos intentando que la cuenta de Beto/)).toBeInTheDocument();
+    await avanzar(30_000);
+    expect(await screen.findByText(/^Listo: la cuenta de Beto/)).toBeInTheDocument();
+    expect(llamadasDeTomar(m).filter(([id]) => id === beto).length).toBeGreaterThan(1);
+  });
+
+  // @ac AC-31.14
+  it('dejada desde la tarjeta de «Mi orden», mi cuenta se relee', async () => {
+    const { m, hoja } = await hastaPagar();
+    for (let i = 0; i < 10; i += 1) m.cuenta.fallarUnaVez('tomarCuenta', sinRed());
+    await pagar(m);
+    await within(hoja).findByText(SEGUIMOS);
+    await m.u.click(within(hoja).getByRole('button', { name: 'Cerrar la hoja de mi cuenta' }));
+    const orden = await abrirMiOrden(m.u);
+    await avanzar(500);
+    const antes = lecturasDeCuenta(m);
+    await m.u.click(within(orden).getByRole('button', { name: 'Ya no quiero pagarla' }));
+    await waitFor(() => expect(lecturasDeCuenta(m)).toBeGreaterThan(antes));
+  });
+
+  // @ac AC-31.14
+  it('si leer mi cuenta falla, se vuelve a pedir hasta que se ve que pasó', async () => {
+    const { m, llega } = await dejada();
+    for (let i = 0; i < 3; i += 1) m.cuenta.fallarUnaVez('obtener', sinRed());
+    await llega();
+    for (let i = 0; i < 60; i += 1) await avanzar(1_000);
+    expect(screen.getByText(SI_PASO)).toBeInTheDocument();
+  });
+});
+
+describe('con un pago sin saber, lo que la persona intenta siempre contesta', () => {
+  /** Mi cuenta la cerró el personal, y el pago de la de Ana se queda sin respuesta. */
+  async function enDudaConLaMiaCerrada() {
+    const m = await montarMesa(RUTA);
+    act(() => m.cuenta.cerrarPorPersonal('Marisol'));
+    const hoja = await dialogo('Mi cuenta');
+    dejarCuenta(m);
+    await elegirLaDe(m);
+    for (let i = 0; i < 80; i += 1) m.cuenta.fallarUnaVez('tomarCuenta', sinRed());
+    await pagar(m);
+    await within(hoja).findByText(SEGUIMOS);
+    await m.u.click(within(hoja).getByRole('button', { name: 'Volver' }));
+    return { m, hoja };
+  }
+  const EN_DUDA = 'Sin conexión. Revisa tu red e inténtalo otra vez.';
+
+  // @ac AC-31.14
+  it.each([
+    ['429', rechazo(429, 'DEMASIADAS_PETICIONES'), 'Vamos un poco rápido. Espera unos segundos e inténtalo de nuevo.'],
+    ['sin red', sinRed(), EN_DUDA],
+    ['500', rechazo(500, 'ERROR_INTERNO'), 'No pudimos completar la acción. Inténtalo de nuevo.'],
+  ])('«Ya pagué» con %s lo dice, también ya sin reintentos, y sin «sigue como estaba»', async (_caso, error, texto) => {
+    const { m, hoja } = await enDudaConLaMiaCerrada();
+    for (let i = 0; i < 200; i += 1) await avanzar(1_000); // pasa a «ya no lo intentamos solos»
+    await within(hoja).findByText(/ya no lo intentamos solos/);
+    m.cuenta.fallarUnaVez('yaPague', error);
+    await m.u.click(within(hoja).getByRole('button', { name: 'Ya pagué' }));
+    expect(await within(hoja).findByText(texto)).toBeInTheDocument();
+    expect(hoja.textContent).not.toMatch(/sigue como estaba/);
+  });
+
+  // @ac AC-31.14
+  it('lo que se repite solo no borra esa respuesta', async () => {
+    const { m, hoja } = await enDudaConLaMiaCerrada();
+    m.cuenta.fallarUnaVez('yaPague', sinRed());
+    await m.u.click(within(hoja).getByRole('button', { name: 'Ya pagué' }));
+    await within(hoja).findByText(EN_DUDA);
+    const antes = llamadasDeTomar(m).length;
+    await avanzar(25_000);
+    expect(llamadasDeTomar(m).length).toBeGreaterThan(antes);
+    expect(within(hoja).getByText(EN_DUDA)).toBeInTheDocument();
+  });
+
+  // @ac AC-31.14
+  it('el aviso de la credencial sale aunque venga de una lectura', async () => {
+    const { m, hoja } = await enDudaConLaMiaCerrada();
+    for (let i = 0; i < 6; i += 1) m.cuenta.fallarUnaVez('obtener', rechazo(401, 'NO_AUTENTICADO'));
+    act(() => m.entrada.fijarFase('armando'));
+    expect(await within(hoja).findByText('Tu lugar en la mesa venció. Vuelve a escanear el código de la mesa.')).toBeInTheDocument();
+  });
+
+  // @ac AC-31.14
+  it('un 4xx que no es de Carta en el primer intento dice que no se pudo y no se repite', async () => {
+    const { m, hoja } = await hastaPagar();
+    m.cuenta.fallarUnaVez('tomarCuenta', rechazo(403, 'ERROR_INTERNO'));
+    await pagar(m);
+    expect(await within(hoja).findByText('No pudimos completar la acción. Inténtalo de nuevo.')).toBeInTheDocument();
+    await avanzar(30_000);
+    expect(llamadasDeTomar(m)).toHaveLength(1);
+    expect(screen.queryByText(SEGUIMOS)).toBeNull();
+  });
+});
+
+describe('mientras el pago que ya se vio hecho sigue en camino', () => {
+  // @ac AC-31.14
+  it('«Cerrar mi cuenta» se ve ocupado y responde al llegar', async () => {
+    const { m, hoja } = await hastaPagar();
+    m.cuenta.fallarUnaVez('tomarCuenta', sinRed());
+    await pagar(m);
+    await within(hoja).findByText(SEGUIMOS);
+    const soltar = m.cuenta.retenerRespuesta('tomarCuenta'); // la repetición se aplica y su respuesta tarda
+    await avanzar(5_000);
+    await screen.findByText(/^Listo: la cuenta de Ana/);
+    const cerrar = within(hoja).getByRole('button', { name: 'Cerrar mi cuenta' });
+    expect(cerrar).toHaveAttribute('aria-disabled', 'true');
+    await act(async () => soltar());
+    await waitFor(() => expect(cerrar).not.toHaveAttribute('aria-disabled'));
+  });
+
+  // @ac AC-31.14
+  it('con mi cuenta cerrada, «Ya pagué» también', async () => {
+    const m = await montarMesa(RUTA);
+    act(() => m.cuenta.cerrarPorPersonal('Marisol'));
+    const hoja = await dialogo('Mi cuenta');
+    dejarCuenta(m);
+    await elegirLaDe(m);
+    m.cuenta.fallarUnaVez('tomarCuenta', sinRed());
+    await pagar(m);
+    await within(hoja).findByText(SEGUIMOS);
+    await m.u.click(within(hoja).getByRole('button', { name: 'Volver' }));
+    const soltar = m.cuenta.retenerRespuesta('tomarCuenta');
+    await avanzar(5_000);
+    await screen.findByText(/^Listo: la cuenta de Ana/);
+    const pague = within(hoja).getByRole('button', { name: 'Ya pagué' });
+    expect(pague).toHaveAttribute('aria-disabled', 'true');
+    await act(async () => soltar());
+    await waitFor(() => expect(pague).not.toHaveAttribute('aria-disabled'));
+  });
+
+  // @ac AC-31.13
+  it('lo que se contestó de la cuenta de la mesa no reaparece junto al «Listo»', async () => {
+    const m = await montarMesa(RUTA);
+    await abrirCerrarMiCuenta(m);
+    const hoja = await dialogo('Cerrar mi cuenta');
+    const ANTES = 'Antes de cerrar la tuya, alguien tiene que pagar la cuenta que quedó en la mesa.';
+    m.cuenta.fallarUnaVez('cerrar', rechazo(409, 'CUENTA_EN_LA_MESA'));
+    await m.u.click(within(hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
+    await within(hoja).findByText(ANTES);
+    dejarCuenta(m);
+    await tarjeta(hoja);
+    await elegirLaDe(m);
+    await pagar(m);
+    await screen.findByText(/^Listo: la cuenta de Ana/);
+    expect(screen.queryByText(ANTES)).toBeNull();
   });
 });

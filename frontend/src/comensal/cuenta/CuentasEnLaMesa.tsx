@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode, type Ref } from 'react';
 
 import { Avatar, Boton } from '../../compartido/componentes';
+import flotante from '../llave/Llave.module.css';
 import estilos from './Cuenta.module.css';
 import { pesosDeCentavos } from './formato';
 import type { ControladorTomar, CuentaQueQuedo, ResultadoDeTomar } from './useTomarCuenta';
@@ -51,6 +52,57 @@ export function textoDeResultado(r: ResultadoDeTomar, miCuentaCerrada: boolean, 
     case 'generico':
       return 'No pudimos completar la acción. Inténtalo de nuevo.';
   }
+}
+
+/** Lo que se le dice a quien dejó de intentarlo y sí pasó: no es un «Listo», porque ya había dicho que no. */
+const frasesDePasadas = (tomar: ControladorTomar) =>
+  tomar.pasadas.map((p) => ({ id: p.miembroId, texto: `La cuenta de ${p.nombre} sí pasó a la tuya. Si no la vas a pagar, avísale a tu mesero.` }));
+
+/** Dentro de una hoja. Se queda hasta «Entendido»: ningún otro resultado lo borra sin que se haya visto. */
+export function AvisoYaPaso({ tomar, refAviso }: { tomar: ControladorTomar; refAviso: Ref<HTMLDivElement> }) {
+  if (tomar.pasadas.length === 0) return null;
+  return (
+    <div className={estilos.seccion}>
+      <div ref={refAviso} tabIndex={-1} role="status" className={estilos.seccion}>
+        {frasesDePasadas(tomar).map((f) => (
+          <p key={f.id} className={estilos.aviso}>
+            {f.texto}
+          </p>
+        ))}
+      </div>
+      <Boton
+        ancho
+        variante="fantasma"
+        onClick={(e) => {
+          e.currentTarget.closest<HTMLElement>('[role="dialog"]')?.focus(); // el botón se va: el foco no queda en el aire
+          tomar.entendido();
+        }}
+      >
+        Entendido
+      </Boton>
+    </div>
+  );
+}
+
+/** Lo mismo sin ninguna hoja abierta, encima del menú. */
+export function AvisoYaPasoEnElMenu({ tomar }: { tomar: ControladorTomar }) {
+  if (tomar.pasadas.length === 0) return null;
+  return (
+    <div className={flotante.avisos}>
+      <div className={flotante.tarjeta} role="status">
+        {frasesDePasadas(tomar).map((f) => (
+          <p key={f.id} className={flotante.tarjetaTexto}>
+            {f.texto}
+          </p>
+        ))}
+        <div className={flotante.acciones}>
+          <button type="button" className={flotante.accion} onClick={tomar.entendido}>
+            Entendido
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function Platillos({ cuenta, nombre }: { cuenta: CuentaQueQuedo; nombre: string }) {
@@ -164,7 +216,8 @@ interface PropsConfirmar {
 /** Los platillos y el total antes de pagar la de otra persona (AC-31.14). */
 export function ConfirmarCuentaEnLaMesa({ tomar, miCierre, pagado, sinPedir, llamarMesero, refTitulo }: PropsConfirmar) {
   const { confirmando, total, sinVer, intento, enviando, ocupado, miNombre, resultado } = tomar;
-  const { reciente, alargar } = useRecienPintado(`${total}:${sinVer}`, ESPERA_ANTES_DE_PAGAR_MS);
+  // El aviso de lo que sí pasó mueve el botón al aparecer o irse: también entonces se vuelve a contar.
+  const { reciente, alargar } = useRecienPintado(`${total}:${sinVer}:${tomar.pasadas.length}`, ESPERA_ANTES_DE_PAGAR_MS);
   if (!confirmando) return null;
   const { cuenta, nombre, totalInicial } = confirmando;
   const enPausa = reciente || sinVer;

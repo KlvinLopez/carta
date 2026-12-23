@@ -67,6 +67,23 @@ describe('HojaInferior', () => {
     expect(onCerrar).toHaveBeenCalledTimes(1);
   });
 
+  it('Tab da la vuelta sin contar lo que está dentro de un [hidden]', async () => {
+    render(
+      <HojaInferior abierta onCerrar={() => undefined} titulo="Mi orden">
+        <button type="button">Se ve</button>
+        <div hidden>
+          <button type="button">Escondido</button>
+        </div>
+      </HojaInferior>,
+    );
+    const cerrar = screen.getByRole('button', { name: 'Cerrar' });
+    screen.getByRole('button', { name: 'Se ve' }).focus();
+    await userEvent.tab();
+    expect(cerrar).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByRole('button', { name: 'Se ve' })).toHaveFocus();
+  });
+
   it('se cierra con el botón', async () => {
     const onCerrar = vi.fn();
     render(
