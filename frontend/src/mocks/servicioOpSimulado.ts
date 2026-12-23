@@ -76,6 +76,8 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
   let rol = opciones.rol ?? 'mesero';
   let autenticado = opciones.autenticado ?? true;
   let permisosVigentes = opciones.permisos;
+  /** La acción en curso la hace el dueño desde su panel: puede todo (AC-36.6). */
+  let actuaElDueno = false;
   let aparatoAutorizado = (opciones.aparato ?? 'autorizado') === 'autorizado';
   /** Estado del código del aparato sin autorizar: `ninguno` (no se pidió), `pendiente`, `aprobado` (el dueño lo aprobó; falta recogerlo) o `vencido`. */
   let codigoAparato: { codigo: string; estado: 'pendiente' | 'aprobado' | 'vencido' } | null = null;
@@ -444,7 +446,10 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       return detalleDe(m);
     },
     async liberar(mesaId, sesionId, conCargos, motivo?: MotivoLiberar) {
+      const porElDueno = actuaElDueno;
       await (motivo ? entrar('liberar', mesaId, sesionId, conCargos, motivo) : entrar('liberar', mesaId, sesionId, conCargos));
+      // Sin el permiso, el 404 de una ruta que no existe, antes de mirar la mesa (`liberar_permitido`, AC-29.12 y AC-36.8).
+      if (conCargos && !porElDueno && !sesion().permisos.includes('liberar_con_cargos')) throw new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos lo que buscas.');
       const m = mesaDeSesion(mesaId, sesionId);
       const hayCargos = vivos(m).some((x) => x.cuenta.estado !== 'pagada' && x.cuenta.consumo_centavos > 0);
       if (hayCargos && !conCargos) throw conflicto('CARGOS_SIN_PAGAR', 'Hay consumo por pagar: confirma el pago o libérala con cargos.');
@@ -744,7 +749,16 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     ultimaAccion(numero: number, haceMin: number) {
       mesas.find((m) => m.numero === numero)!.ultima_accion_en = iso(haceMin);
     },
-    /** El dueño le quita permisos a la persona: la versión cambia, sin avisar (el teléfono se entera cuando vuelva a leer). */
+    /** Lo que hace el dueño desde su panel, con las mismas acciones y sin que le falte ningún permiso. */
+    comoDueno<T>(hacer: () => Promise<T>): Promise<T> {
+      actuaElDueno = true;
+      try {
+        return hacer(); // la acción toma quién la hace al empezar, antes de su primera espera
+      } finally {
+        actuaElDueno = false;
+      }
+    },
+    /** El dueño le da o le quita permisos a la persona: la versión cambia, sin avisar (el teléfono se entera cuando vuelva a leer). */
     cambiarPermisos(permisos: Permiso[]) {
       permisosVigentes = permisos;
       version += 1;

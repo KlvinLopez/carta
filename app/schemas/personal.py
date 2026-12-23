@@ -63,6 +63,19 @@ class PersonalCambios(Entrada):
     activo: StrictBool | None = None
 
 
+class CapitanLiberaConCargos(Esquema):
+    """¿El capitán puede liberar mesas con consumo sin cobrar? (AC-36.8). Apagado de nacimiento."""
+
+    activo: bool
+
+
+class CapitanLiberaConCargosCambio(Entrada):
+    """`PUT /restaurantes/{rid}/capitan-libera-con-cargos`: sólo el valor. El permiso y el rol no
+    viajan: la ruta es de esa celda de la tabla y de ninguna otra (AC-36.7)."""
+
+    activo: StrictBool
+
+
 class PinNuevo(Entrada):
     """`POST /personal/{id}/pin`: reasigna el PIN, revoca su sesión y limpia el bloqueo."""
 

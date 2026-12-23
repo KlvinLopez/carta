@@ -17,6 +17,7 @@ from app.db.models import ItemOrden, Mesa, OrdenPersonal, Platillo, Restaurante
 from app.services import ciclo, orden
 from app.services import sesion as servicio_sesion
 from tests.ciclo_pruebas import (
+    de_operador,
     de_personal,
     grupal,
     marcas,
@@ -28,6 +29,7 @@ from tests.comanda_pruebas import comandas_de
 from tests.conftest import Fabrica
 from tests.invitado_pruebas import P, con_token, entrar
 from tests.orden_pruebas import comensal
+from tests.personal_pruebas import fijar_permiso
 
 
 async def _codigo(promesa: object) -> str:
@@ -500,8 +502,19 @@ async def test_una_mesa_sin_cargos_la_libera_cualquiera(
 
 @pytest.mark.ac("AC-29.12", "AC-35.4")
 async def test_beto_se_fue_sin_pagar_y_liberar_exige_el_permiso(
-    sesion: AsyncSession, mesa: Mesa, platillo: Platillo, marisol: ciclo.AutorPersonal
+    sesion: AsyncSession,
+    mesa: Mesa,
+    platillo: Platillo,
+    marisol: ciclo.AutorPersonal,
+    restaurante: Restaurante,
+    fabrica_operador: Fabrica,
+    fabrica_personal: Fabrica,
 ) -> None:
+    """El servicio también lo comprueba, con la mesa ya tomada (T-4.46): a Marisol, 404 y nada
+    cambia, aunque los capitanes sí puedan; la dueña siempre puede."""
+    await fabrica_personal(restaurante, nombre="Ernesto", rol="capitan")
+    await fijar_permiso(sesion, restaurante.id, "capitan", "liberar_con_cargos", True)
+    lupe = de_operador((await fabrica_operador(restaurante)).usuario_id)
     m7 = await mesa_con_ronda(sesion, mesa, platillo.id, 1)
     autor = marisol
     try:
@@ -510,8 +523,12 @@ async def test_beto_se_fue_sin_pagar_y_liberar_exige_el_permiso(
         assert (error.http, error.codigo) == (409, "CARGOS_SIN_PAGAR")
         assert error.detalles == {"sin_pagar_centavos": 10000}
     else:
-        raise AssertionError("liberó con cargos sin el permiso")
-    await ciclo.liberar(sesion, m7.restaurante_id, m7.sesion_id, autor, con_cargos=True)
+        raise AssertionError("liberó con cargos sin decirlo")
+    forzada = ciclo.liberar(sesion, m7.restaurante_id, m7.sesion_id, autor, con_cargos=True)
+    assert await _codigo(forzada) == "404 RECURSO_NO_ENCONTRADO"
+    intacta = await grupal(sesion, m7.sesion_id)
+    assert (intacta.estado, intacta.liberada_sin_pago) == ("lista_para_enviar", False)
+    await ciclo.liberar(sesion, m7.restaurante_id, m7.sesion_id, lupe, con_cargos=True)
     fila = await grupal(sesion, m7.sesion_id)
     assert (fila.estado, fila.liberada_sin_pago) == ("cerrada", True)
     assert "liberada_con_cargos" in [m.paso for m in await marcas(sesion, m7.sesion_id)]

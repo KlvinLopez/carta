@@ -6,7 +6,8 @@ permiso y la respuesta.
 **Permisos** (T-3.13): cada ruta declara la dependencia de su acción (`contrato.guarda_de`, la
 misma que la prueba de permisos recorre): sin el permiso, el 404 de una ruta inexistente antes de
 validar la ruta y el cuerpo. `liberar` comprueba `liberar_con_cargos` sólo si el cuerpo lo pide y
-pasa **ese mismo** `con_cargos` al servicio.
+pasa **ese mismo** `con_cargos` al servicio, que lo vuelve a comprobar con la mesa ya tomada (el
+dueño puede apagarlo mientras la petición espera, AC-36.8).
 
 **La sesión que se ve.** Las acciones llevan en el cuerpo la sesión que la persona está viendo:
 si no es de este restaurante, o no es de la mesa de la ruta, 404 (regla dura 6); si ya no es la

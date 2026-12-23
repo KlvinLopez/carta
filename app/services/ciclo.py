@@ -82,6 +82,7 @@ from app.db.models import (
 )
 from app.schemas.ciclo import EL_ENCARGADO, CuentaComensal, MarcaTiempo
 from app.services import orden as servicio_orden
+from app.services import permisos
 from app.services import sesion as servicio_sesion
 from app.services.entrada import AutorPersonal, autor_activo
 from app.services.estado_mesa import evaluar_mesa
@@ -853,9 +854,11 @@ async def liberar(
 ) -> None:
     """Libera la mesa antes de «pagada» (AC-29.12). Sin cargos sin pagar la libera cualquiera
     («liberada sin cargos»). Con cargos sin pagar (consumo de cuentas no pagadas o sin
-    responsable), sin `con_cargos` es 409 `CARGOS_SIN_PAGAR`; con `con_cargos` (el permiso
-    `liberar_con_cargos` lo comprueba quien llama) se cierra y queda «liberada sin pago
-    verificado», fuera de los promedios (AC-35.4). Sin `con_cargos`, una ronda sin servir
+    responsable), sin `con_cargos` es 409 `CARGOS_SIN_PAGAR`; con `con_cargos` se cierra y queda
+    «liberada sin pago verificado», fuera de los promedios (AC-35.4). El permiso
+    `liberar_con_cargos` lo comprueba la ruta y, si actúa el personal, **otra vez aquí** con la
+    mesa ya tomada (`permisos.exigir_tras_candado`, AC-36.8): si el dueño lo apagó mientras la
+    petición esperaba, 404 y la mesa sigue como estaba. Sin `con_cargos`, una ronda sin servir
     (comanda `abierta` o `atendida`) también la detiene: 409 `MESA_CON_PENDIENTES` con las
     comandas en `detalles`, como «mesa limpia» (code-review del PR 69). Una mesa pagada se termina
     con «mesa limpia» (409 `MESA_PAGADA`). Confirma.
@@ -866,6 +869,10 @@ async def liberar(
     momento = _ahora(ahora)
     try:
         grupal = await _del_personal(sesion, restaurante_id, sesion_id, autor)
+        if con_cargos and autor.personal_id is not None:
+            await permisos.exigir_tras_candado(
+                sesion, restaurante_id, autor.personal_id, "liberar_con_cargos"
+            )
         if grupal.estado == "pagada":
             raise mesa_pagada()
         consumo = await servicio_orden.consumo_por_miembro(sesion, grupal.id)

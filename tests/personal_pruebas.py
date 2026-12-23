@@ -56,6 +56,21 @@ async def cabecera_de(sesion: AsyncSession, persona: PersonalRestaurante) -> dic
     return {"Cookie": f"{COOKIE_PERSONAL}={token}; {galleta(aparato)}"}
 
 
+async def fijar_permiso(
+    sesion: AsyncSession, restaurante_id: UUID, rol: str, permiso: str, valor: bool
+) -> None:
+    """Deja una fila de `permiso_rol` en `valor` directo en la base, y confirma. En la aplicación
+    el único valor que se mueve es el del interruptor del dueño (AC-36.8, T-4.46)."""
+    await sesion.execute(
+        text(
+            "UPDATE permiso_rol SET permitido = :v "
+            "WHERE restaurante_id = :r AND rol = CAST(:rol AS rol_personal) AND permiso = :p"
+        ),
+        {"v": valor, "r": restaurante_id, "rol": rol, "p": permiso},
+    )
+    await sesion.commit()
+
+
 async def alguien_espera_un_candado(plazo: float = 5.0) -> None:
     """Hasta que `pg_locks` muestre una petición de candado sin conceder **de esta base**: una
     espera negativa sin `sleep` fijo (revisión de T-3.4, C3). Se filtra por la base del proceso

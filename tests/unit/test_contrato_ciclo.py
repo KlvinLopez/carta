@@ -6,7 +6,8 @@ mientras el backend pone las rutas reales. Aquí se fija:
 
 - que cada ruta de la fase está en el contrato con sus esquemas (`CONTRATO_FASE_3`); la tarea
   que la implementa conserva método, ruta y esquema;
-- lo que **no** existe: editar permisos (AC-36.7), cobrar, repartir o reportar propinas
+- lo que **no** existe: editar permisos (AC-36.7), salvo el interruptor del dueño para que el
+  capitán libere con cargos (AC-36.8, T-4.46), cobrar, repartir o reportar propinas
   (AC-37.9) y capturar descuentos o cualquier monto (AC-37.11);
 - que las marcas de tiempo y la propina no llevan nada del comensal (AC-35.5);
 - que, con la fase completa (T-3.7), no queda ni vuelve sin decirlo ninguna ruta de contrato.
@@ -184,16 +185,55 @@ def _cuerpos(openapi: dict[str, Any]) -> Iterator[tuple[str, str, str]]:
 # ---------------------------------------------------------------------------
 
 
+# El único valor de `permiso_rol` que se mueve (T-4.46, AC-36.8): leerlo y cambiarlo, el dueño.
+INTERRUPTOR = f"{A}/restaurantes/{{rid}}/capitan-libera-con-cargos"
+RUTAS_T_4_46 = {("get", INTERRUPTOR), ("put", INTERRUPTOR)}
+
+
 @pytest.mark.ac("AC-36.7")
-def test_no_existe_ruta_para_editar_permisos(openapi: dict[str, Any]) -> None:
+def test_no_existe_ruta_para_editar_permisos_salvo_el_interruptor(openapi: dict[str, Any]) -> None:
+    """Ninguna ruta de permisos y ningún cuerpo que nombre un permiso, un rol (salvo el alta y la
+    edición de una persona) o «permitido». Quién escribe en la tabla lo vigila, módulo por módulo,
+    `test_permisos_personal.test_solo_el_interruptor_escribe_en_la_tabla_de_permisos`."""
     for ruta, operaciones in openapi["paths"].items():
         if "permis" in ruta:
             assert set(operaciones) <= {"get"}, ruta
+    con_rol = set()
     for metodo, ruta, esquema in _cuerpos(openapi):
-        assert not {"permiso", "permisos", "permitido"} & _propiedades(openapi, esquema), (
-            metodo,
-            ruta,
-        )
+        propiedades = _propiedades(openapi, esquema)
+        assert not {"permiso", "permisos", "permitido"} & propiedades, (metodo, ruta)
+        if "rol" in propiedades:
+            con_rol.add((metodo, ruta))
+    assert con_rol == {
+        ("post", f"{A}/restaurantes/{{rid}}/personal"),
+        ("patch", f"{A}/personal/{{personal_id}}"),
+    }
+
+
+@pytest.mark.ac("AC-36.7", "AC-36.8")
+def test_el_interruptor_solo_recibe_un_booleano(openapi: dict[str, Any]) -> None:
+    """Ni el nombre del permiso ni el rol viajan: la ruta es de ese valor, el único parámetro es
+    el restaurante y el cuerpo es un booleano, obligatorio y sin campos de más."""
+    operaciones = openapi["paths"][INTERRUPTOR]
+    assert set(operaciones) == {"get", "put"}
+    for operacion in operaciones.values():
+        assert [(p["in"], p["name"]) for p in operacion.get("parameters", [])] == [("path", "rid")]
+    cuerpo = operaciones["put"]["requestBody"]
+    assert cuerpo["required"] is True
+    esquema = _resolver_esquema(openapi, cuerpo["content"]["application/json"]["schema"])
+    assert {n: c["type"] for n, c in esquema["properties"].items()} == {"activo": "boolean"}
+    assert esquema["required"] == ["activo"]
+    assert esquema["additionalProperties"] is False
+    for operacion in operaciones.values():
+        salida = operacion["responses"]["200"]["content"]["application/json"]["schema"]
+        propiedades = _resolver_esquema(openapi, salida)["properties"]
+        assert {n: c["type"] for n, c in propiedades.items()} == {"activo": "boolean"}
+
+
+def _resolver_esquema(openapi: dict[str, Any], esquema: dict[str, Any]) -> dict[str, Any]:
+    ref = esquema.get("$ref")
+    resuelto: dict[str, Any] = _esquemas(openapi)[ref.rsplit("/", 1)[1]] if ref else esquema
+    return resuelto
 
 
 @pytest.mark.ac("AC-36.7")
@@ -624,7 +664,7 @@ RUTAS_ANTERIORES = {
 @pytest.mark.ac("AC-37.9")
 @pytest.mark.ac("AC-37.11")
 def test_el_contrato_de_la_fase_no_tiene_rutas_de_mas(openapi: dict[str, Any]) -> None:
-    """Ninguna ruta para editar permisos, cobrar, repartir o reportar propinas ni capturar
+    """Ninguna ruta para editar permisos (salvo el interruptor de AC-36.8), cobrar, repartir o reportar propinas ni capturar
     descuentos puede colarse con otro nombre: la API es exactamente lo de antes más la fase."""
     publicadas = {
         (metodo, ruta)
@@ -638,6 +678,7 @@ def test_el_contrato_de_la_fase_no_tiene_rutas_de_mas(openapi: dict[str, Any]) -
         | RUTAS_SPEC_004
         | CONTRATO_SPEC_004
         | RUTAS_T_4_6
+        | RUTAS_T_4_46
     )
     assert publicadas - esperadas == set(), "rutas de más"
     assert esperadas - publicadas == set(), "rutas que faltan"

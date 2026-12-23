@@ -18,9 +18,9 @@ from app.api.operacion import mesa
 from app.api.operacion.contrato import PERMISO_DE_ACCION
 from tests.conftest import Fabrica
 from tests.integration.test_auth_admin import rutas_api
-from tests.integration.test_permisos_personal import _fijar, _ruta_inexistente, _sin_id
+from tests.integration.test_permisos_personal import _ruta_inexistente, _sin_id
 from tests.op_mesa_pruebas import OP, Ceiba, ceiba
-from tests.personal_pruebas import cabecera_de
+from tests.personal_pruebas import cabecera_de, fijar_permiso
 
 __all__ = ["ceiba"]
 
@@ -124,13 +124,13 @@ async def test_cada_accion_con_permiso_llega_al_servicio_con_sesion_real(
     assert permiso is not None
     inexistente = await _ruta_inexistente(ceiba.cliente, ceiba.marisol)
     url, cuerpo = _pedido(ruta, ids)
-    await _fijar(sesion, ceiba.restaurante.id, "mesero", permiso, False)
+    await fijar_permiso(sesion, ceiba.restaurante.id, "mesero", permiso, False)
     antes = await _foto(sesion, ids)
     respuesta = await ceiba.cliente.post(url, headers=ceiba.marisol, json=cuerpo)
     assert respuesta.status_code == 404, respuesta.text
     assert _sin_id(respuesta.json()) == inexistente
     assert await _foto(sesion, ids) == antes
-    await _fijar(sesion, ceiba.restaurante.id, "mesero", permiso, True)
+    await fijar_permiso(sesion, ceiba.restaurante.id, "mesero", permiso, True)
     respuesta = await ceiba.cliente.post(url, headers=ceiba.marisol, json=cuerpo)
     assert respuesta.status_code in (200, 409), respuesta.text
     if respuesta.status_code == 200:

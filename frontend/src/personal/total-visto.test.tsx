@@ -616,7 +616,7 @@ describe('un pago que no quedó registrado no se pierde detrás de otra hoja', (
   const AFIRMA_QUE_NO = /no quedó registrado|no se validó|no se aplicó/;
   const idDe = (op: OpSimulado, alias: number) => op.miembros[idMesa(2)]![alias]!.id;
   const volverALaLista = (u: Usuario) => u.click(screen.getByRole('button', { name: '← Mesas' }));
-  const liberar = (op: OpSimulado) => op.servicio.liberar(idMesa(2), op.mesas[1]!.sesion_id!, true);
+  const liberar = (op: OpSimulado) => op.comoDueno(() => op.servicio.liberar(idMesa(2), op.mesas[1]!.sesion_id!, true));
 
   /** El servidor aplica el pago y a la app le llega un 200 con el cuerpo cortado, por el cliente de verdad. */
   function con200Cortado(op: OpSimulado) {
@@ -780,7 +780,7 @@ describe('un pago que no quedó registrado no se pierde detrás de otra hoja', (
     op.abrirMesa(2, [{ alias: 'Zoe' }], { sesion_id: otra });
     op.linea.avisar();
     await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Pagos por revisar' })).not.toBeInTheDocument());
-    await op.servicio.liberar(idMesa(2), otra, true);
+    await op.comoDueno(() => op.servicio.liberar(idMesa(2), otra, true));
     await avanzar(1_000);
     expect(screen.queryByRole('region', { name: 'Pagos por revisar' })).not.toBeInTheDocument();
   });

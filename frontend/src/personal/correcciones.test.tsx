@@ -141,7 +141,7 @@ describe('quitar, pasar la cuenta y dejarla en la mesa', () => {
     const { u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Dani', consumo: 14500 }]));
     await u.click(screen.getByRole('button', { name: 'Correcciones de Dani' }));
     await u.click(await screen.findByRole('button', { name: 'Dejar su cuenta en la mesa' }));
-    expect(await screen.findByText('Nadie más sigue pidiendo: la cuenta quedará en la mesa y sólo el dueño puede liberarla con cargos.')).toBeInTheDocument();
+    expect(await screen.findByText('Nadie más sigue pidiendo: la cuenta quedará en la mesa y sólo puede liberarla con cargos el dueño o, si lo permite, un capitán.')).toBeInTheDocument();
     await u.click(screen.getAllByRole('button', { name: 'Dejar su cuenta en la mesa' }).at(-1)!);
     await vi.waitFor(() => expect(comensal('Dani')).toHaveTextContent('cuenta en la mesa'));
   });

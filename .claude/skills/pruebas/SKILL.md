@@ -370,3 +370,9 @@ async with async_session() as s:
 - **Al retirar una prueba que comparaba con el código de antes**, escribe en el mismo commit la que fija los valores: la cuenta de sentencias no vigila el contenido (T-4.32: casi todas las mutaciones de la foto del piso pasaban).
 - **Para probar que un aviso nuevo sustituye a otro**, comprueba también que el de antes ya no está: que el nuevo aparezca no lo demuestra (T-4.32, una mutación sobrevivió así).
 - **Mutaciones sin tocar el árbol de trabajo:** copia el árbol con sus cambios sin commit con un índice temporal (`GIT_INDEX_FILE=<tmp> git add -A && git write-tree`) y `git archive <árbol> | tar -x -C <copia>`, aplica la mutación en la copia y corre `<repo>/.venv/bin/python -m pytest -p no:cacheprovider` desde ella con `ENTORNO=pruebas` (así `app` se importa de la copia). Una por regla; la copia sin mutar tiene que pasar.
+
+## Permisos que cambian y quién actúa (trampas de T-4.46)
+
+- **Un permiso leído antes del candado se prueba con la petición ya esperando:** una conexión tiene la mesa, la acción llega a la cola (`_esperan`), otra cambia el permiso y confirma, y entonces se suelta la mesa. Prueba los dos órdenes y di quién gana en cada uno (`tests/integration/test_permisos_carreras.py`). Llamar una cosa después de la otra no ve el hueco.
+- **Una prueba de servicio que libera con cargos actúa como la dueña** (`de_operador(...)`), y ese operador se crea **antes** de la primera llamada que se espera que falle: el servicio hace `rollback` y leer después un objeto del ORM da `MissingGreenlet`.
+- **El servidor simulado niega lo mismo que el real, no sólo esconde el botón:** «Liberar con cargos» sin el permiso da 404 en `servicioOpSimulado`; lo que hace el dueño desde su panel va dentro de `comoDueno(() => …)`.

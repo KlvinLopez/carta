@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import MarcaCiclo, Mesa, Platillo, Restaurante
 from app.services import ciclo
-from tests.ciclo_pruebas import de_personal, marcas, mesa_con_ronda
+from tests.ciclo_pruebas import de_operador, de_personal, marcas, mesa_con_ronda
 from tests.conftest import Fabrica
 
 
@@ -116,13 +116,13 @@ async def test_una_liberacion_forzada_no_entra_en_promedios(
     sesion: AsyncSession,
     mesa: Mesa,
     platillo: Platillo,
-    fabrica_personal: Fabrica,
+    fabrica_operador: Fabrica,
     restaurante: Restaurante,
 ) -> None:
-    lupe = await fabrica_personal(restaurante, nombre="Doña Lupe")
+    lupe = await fabrica_operador(restaurante)
     m7 = await mesa_con_ronda(sesion, mesa, platillo.id, 1)
     await ciclo.liberar(
-        sesion, m7.restaurante_id, m7.sesion_id, de_personal(lupe.id), con_cargos=True
+        sesion, m7.restaurante_id, m7.sesion_id, de_operador(lupe.usuario_id), con_cargos=True
     )
     assert not (
         await ciclo.tiempos_de_la_mesa(sesion, m7.sesion_id, restaurante_id=m7.restaurante_id)

@@ -319,6 +319,14 @@ a.url {
   color: var(--vino);
 }
 
+/* El interruptor del dueño (T-4.46): la frase entera es la etiqueta y todo el renglón se toca. */
+.permiso {
+  width: 100%;
+  gap: var(--esp-3);
+  text-align: left;
+  font-size: 0.9375rem;
+}
+
 /* Aparatos autorizados (T-3.28) */
 .seccionAparatos {
   display: flex;

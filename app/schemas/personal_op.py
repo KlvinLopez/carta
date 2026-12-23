@@ -5,7 +5,8 @@ Las acciones sobre una mesa llevan la **sesión que el personal está viendo** (
 el cuerpo) y responden 409 `SESION_NO_VIGENTE` si ya no es la viva (ADR-017 punto 11): un
 mesero con la pantalla vieja no limpia la mesa del grupo siguiente. Toda acción pasa por el
 punto único de permisos (T-3.13); sin permiso, 404 como cualquier ruta del rol (AC-36.3).
-**No existe ruta para editar permisos** en la v1 (AC-36.7), ni para cobrar, repartir o
+**No existe ruta para editar permisos** en la v1 (AC-36.7), salvo el interruptor del dueño para que
+el capitán libere con consumo sin cobrar (AC-36.8, `app/schemas/personal.py`), ni para cobrar, repartir o
 reportar propinas (AC-37.9), ni para capturar descuentos (AC-37.11).
 """
 
@@ -24,7 +25,8 @@ from app.schemas.orden import EstadoComanda
 from app.schemas.sesion import ColorAvatar
 
 RolPersonal = Literal["mesero", "capitan"]
-# Spec 001 §5 (fija en la v1). El dueño los tiene todos.
+# Spec 001 §5 (fija en la v1, salvo `liberar_con_cargos` del capitán: AC-36.8). El dueño los tiene
+# todos.
 Permiso = Literal[
     "cerrar_cuenta_comensal",
     "cerrar_cuentas_mesa",

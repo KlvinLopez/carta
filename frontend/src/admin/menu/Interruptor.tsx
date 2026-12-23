@@ -14,7 +14,8 @@ export function Interruptor({
   className,
 }: {
   etiqueta: string;
-  platillo: string;
+  /** A qué se refiere, si la etiqueta sola no lo dice («Disponible: Tacos al pastor»). */
+  platillo?: string;
   activo: boolean;
   ocupado: boolean;
   alCambiar: (valor: boolean) => void;
@@ -26,7 +27,7 @@ export function Interruptor({
       type="button"
       role="switch"
       aria-checked={activo}
-      aria-label={`${etiqueta}: ${platillo}`}
+      aria-label={platillo ? `${etiqueta}: ${platillo}` : etiqueta}
       aria-busy={ocupado || undefined}
       disabled={ocupado}
       className={className ? `${c.interruptor} ${className}` : c.interruptor}

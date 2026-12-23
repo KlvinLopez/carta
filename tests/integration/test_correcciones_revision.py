@@ -452,19 +452,19 @@ async def test_cada_dato_de_la_cuenta_cambia_solo_el_etag_de_su_dueno(
 
 @pytest.mark.ac("AC-29.12")
 async def test_liberar_con_cargos_deja_confirmada_la_orden_sin_enviar(
-    ceiba: Ceiba, sesion: AsyncSession, fabrica_personal: Fabrica
+    ceiba: Ceiba, sesion: AsyncSession, fabrica_operador: Fabrica
 ) -> None:
     ana, beto = await ceiba.comensales(2)
     await ceiba.ronda([ana, beto], cocina="servida")
     await ceiba.agrega(beto)  # Beto arma: la ronda 2 de Ana espera
     await ceiba.agrega(ana)
     await ceiba.confirma(ana)
-    persona = await fabrica_personal(ceiba.restaurante)
+    lupe = await fabrica_operador(ceiba.restaurante)
     await ciclo.liberar(
         sesion,
         ceiba.restaurante.id,
         UUID(ceiba.sesion_id(ana)),
-        AutorPersonal(personal_id=persona.id),
+        AutorPersonal(usuario_id=lupe.usuario_id),
         con_cargos=True,
     )
     estados = (

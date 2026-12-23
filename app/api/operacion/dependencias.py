@@ -113,7 +113,8 @@ async def liberar_permitido(
     sesion: AsyncSession = Depends(get_db_session),
 ) -> PersonaActual:
     """Liberar sin cargos lo hace todo el personal; con cargos sin pagar, sólo quien tiene
-    `liberar_con_cargos` (en la v1, sólo el dueño: AC-29.12, AC-36.3)."""
+    `liberar_con_cargos` (AC-29.12, AC-36.3): el dueño y, si él lo encendió en su panel, el
+    capitán (AC-36.8). `ciclo.liberar` lo vuelve a leer con la mesa ya tomada."""
     if cuerpo.con_cargos:
         await permisos.exigir(sesion, persona, "liberar_con_cargos")
     return persona
