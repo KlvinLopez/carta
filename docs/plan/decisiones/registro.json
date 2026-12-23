@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
-  "actualizado": "2026-12-22",
-  "actualizado_texto": "22 de diciembre de 2026: el panel en su propio subdominio espera tu sí (A18, A19, A20 y B23), igual que las enmiendas A17 y B20; nueva, cada cuánto respaldar (B24); siguen los correos de aviso (B21 y B22), los restaurantes de 40 mesas (B19) y el motor de Safari (D14)",
+  "actualizado": "2026-12-23",
+  "actualizado_texto": "23 de diciembre de 2026: nueva, si quieres ver qué mesas se liberaron sin cobrar (C11). Siguen esperando tu sí el panel en su propio subdominio (A18, A19, A20 y B23), las enmiendas A17 y B20, cada cuánto respaldar (B24) y dar de baja un restaurante en dos etapas (E3); y los correos de aviso (B21 y B22), los restaurantes de 40 mesas (B19) y el motor de Safari (D14)",
   "edicion": "2026-12-22-10",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -1178,6 +1178,76 @@
       ]
     },
     {
+      "id": "C11", "seccion": "decidir", "grupo": "mesa",
+      "corto": "Ver las mesas liberadas sin cobrar",
+      "titulo": "¿Quieres ver en tu panel qué mesas se liberaron sin cobrar, y quién lo hizo?",
+      "cuando": "Antes de que un restaurante encienda el permiso del capitán",
+      "escena": {
+        "titulo": "Doña Lupe enciende el permiso y el sábado no está en el local",
+        "pasos": [
+          {
+            "a": "dueno",
+            "como": "Doña Lupe, viernes",
+            "t": "En Personal enciende «El capitán puede liberar mesas con consumo sin cobrar»."
+          },
+          {
+            "a": "mesero",
+            "como": "Ernesto, capitán, sábado",
+            "t": "La mesa 5 debe $480. Le pagan en efectivo y, en lugar de confirmar el pago, libera la mesa como si se hubieran ido."
+          },
+          {
+            "a": "carta",
+            "como": "En ese momento",
+            "t": "Guarda que la liberó Ernesto y que quedó sin pago, y la mesa queda libre."
+          },
+          {
+            "a": "dueno",
+            "como": "Doña Lupe, domingo",
+            "t": "Abre su panel. La mesa 5 cuenta como cualquier otra: nada le dice que se fue sin cobrar ni quién la liberó.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué puede saber Doña Lupe el domingo",
+          "columnas": ["Con la lista", "Hoy"],
+          "filas": [
+            ["Que hubo una mesa sin cobrar", "Sí", "No"],
+            ["Quién la liberó y a qué hora", "Sí", "No"],
+            ["Cuánto debía", "Sí: $480", "No"],
+            ["Si el cliente se fue o si alguien se quedó el dinero", "No: eso lo pregunta ella", "No"]
+          ]
+        }
+      ],
+      "problema": [
+        "Hasta ahora sólo el dueño podía liberar una mesa que debe, así que siempre lo sabía. Con el permiso del capitán (C10) puede pasar sin que se entere.",
+        "El dato ya se guarda: quién, cuándo y que quedó sin pago. Lo que falta es enseñarlo. Hoy sólo se puede leer con una consulta a la base.",
+        "No es un reporte de ventas, que está fuera de la v1: es la lista de una excepción. Sería el primer lugar del panel, fuera de Pedidos, que diga cuánto debía una mesa.",
+        "Mientras no exista, el texto del interruptor no promete que se pueda consultar."
+      ],
+      "relacion": [],
+      "fuente": "Revisión de seguridad de T-4.46 (23 de diciembre), con su prueba: la base dice quién liberó y ninguna respuesta del panel lo dice; app/services/ciclo.py (liberar), app/services/metricas.py",
+      "opciones": [
+        {
+          "t": "Una lista corta en el panel, sólo para el dueño: mesa, hora, quién y cuánto debía, de los últimos 30 días",
+          "rec": true,
+          "efectos": [
+            "Una tarea corta, servidor y panel, sin cambiar la base. Antes se añade su criterio a la especificación.",
+            "También salen las que liberes tú, para que la lista esté completa.",
+            "Si no hubo ninguna, no aparece nada."
+          ]
+        },
+        {
+          "t": "Sólo el número en el resumen de la semana",
+          "efectos": ["Sabes que pasó, pero no con quién ni cuánto: para eso tendrías que preguntarle a Carta."]
+        },
+        {"t": "Dejarlo como está", "efectos": ["El permiso funciona igual y nada en tu panel te avisa cuando se usa."]},
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
       "id": "A7", "seccion": "hecho",
       "titulo": "Llamar al mesero: una vez cada 3 minutos",
       "tu_respuesta": "3 minutos en toda llamada al mesero.",
@@ -1615,7 +1685,7 @@
       "quien": "T-4.46 (04 §8), con el criterio AC-36.8 ya en la Spec 001. En marcha desde el 23 de diciembre.",
       "tu_parte": "Aprobar la enmienda.",
       "cuando": "Antes del primer restaurante",
-      "relacion": ["C3", "B15"],
+      "relacion": ["C3", "B15", "C11"],
       "fuente": "app/db/models.py (permisos por omisión de capitán y mesero); docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.12, AC-36.1 y AC-36.7)"
     },
     {
@@ -2037,9 +2107,9 @@
     {
       "id": "R2", "seccion": "se_queda",
       "titulo": "Quién es el dueño",
-      "decision": "Sólo el propietario, hasta que haya roles nuevos.",
+      "decision": "Sólo el propietario, hasta que haya roles nuevos. Al crear el rol de gerente hay que decidir también quién nombra capitanes: hoy lo puede hacer cualquier operador, y con el permiso de C10 encendido un capitán libera mesas que deben.",
       "fecha": "2026-12-16",
-      "fuente": "04 §11, respuestas de Calvin del 16 de diciembre"
+      "fuente": "04 §11, respuestas de Calvin del 16 de diciembre; la nota del gerente, revisión de T-4.46 del 23 de diciembre"
     },
     {
       "id": "R3", "seccion": "se_queda",
