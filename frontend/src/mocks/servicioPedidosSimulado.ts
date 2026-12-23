@@ -108,7 +108,7 @@ export function crearFetchPedidos(op: OpSimulado, opciones: OpcionesPedidosSimul
           const a = accion.match(patron);
           if (!a) continue;
           const hacer = (op.servicio as unknown as Record<string, (...x: unknown[]) => Promise<unknown>>)[nombre]!;
-          return json(nombre === 'darEntrada' ? 201 : 200, comprobar(ESQUEMA_DE[nombre] ?? 'MesaDetalleOp', await hacer(...argumentos(a, cuerpo))));
+          return json(nombre === 'darEntrada' ? 201 : 200, comprobar(ESQUEMA_DE[nombre] ?? 'MesaDetalleOp', await op.comoDueno(() => hacer(...argumentos(a, cuerpo)))));
         }
       }
       return noEncontrado();

@@ -230,7 +230,7 @@ describe('cada respuesta de las acciones del mock cumple MesaDetalleOp', () => {
     ok('perdioSuLugar', await s.perdioSuLugar(ids[4]!.id, sesion));
     ok('cerrarCuenta', await s.cerrarCuenta(ids[0]!.id, sesion));
     ok('reabrirCuenta', await s.reabrirCuenta(ids[0]!.id, sesion));
-    ok('liberar', await s.liberar(idMesa(2), sesion, true));
+    ok('liberar', await op.comoDueno(() => s.liberar(idMesa(2), sesion, true)));
     // Una mesa nueva para el resto.
     op.abrirMesa(3, [{ alias: 'Ana', consumo: 14500 }, { alias: 'Beto', consumo: 14500 }]);
     const s3 = op.mesas[2]!.sesion_id!;

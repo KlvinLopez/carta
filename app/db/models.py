@@ -152,8 +152,10 @@ VARIANTES_ENTRADA = ("segura", "comoda")  # AC-42.13, AC-42.14: `segura` por omi
 VIAS_ENTRADA = ("cifras", "qr", "ventana")  # `ventana`: «Unirme» en la variante cómoda
 DADORES_LLAVE = ("personal", "operador", "comensal")
 CUPO_MAXIMO_LLAVE = 12  # como `ck_ajuste_max_comensales`
-# Spec 001 §5, fija en la v1 (AC-36.7): permiso → (mesero, capitán). El dueño puede todo y no
-# tiene filas (AC-36.6). La migración 0004 y `tr_restaurante_siembra` siembran estos valores.
+# Spec 001 §5: permiso → (mesero, capitán), los valores con que nace un restaurante. El dueño puede
+# todo y no tiene filas (AC-36.6). La migración 0004 y `tr_restaurante_siembra` siembran estos
+# valores. Fijos en la v1 (AC-36.7), salvo `liberar_con_cargos` del capitán, que el dueño enciende o
+# apaga en su panel (AC-36.8, `app/services/permisos.py`).
 PERMISOS_POR_ROL: dict[str, tuple[bool, bool]] = {
     "cerrar_cuenta_comensal": (True, True),
     "cerrar_cuentas_mesa": (True, True),
@@ -1261,8 +1263,9 @@ class AjusteRestaurante(Base):
 
 
 class PermisoRol(Base):
-    """Tabla de permisos por restaurante y rol (Spec 001 §5). En la v1 no se edita (AC-36.7);
-    la lee un solo punto del servidor, `puede(persona, permiso)` (T-3.13)."""
+    """Tabla de permisos por restaurante y rol (Spec 001 §5). La lee un solo punto del servidor,
+    `app/services/permisos.py` (T-3.13), que también es el único que la escribe: en la v1 sólo se
+    mueve `liberar_con_cargos` del capitán, y sólo lo mueve el dueño (AC-36.7, AC-36.8)."""
 
     __tablename__ = "permiso_rol"
 

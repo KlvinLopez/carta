@@ -13,7 +13,7 @@ import estilos from './Personal.module.css';
 import { useRutasPiso } from './rutasPiso';
 import type { ComandaOp, LlamadaOp, LlaveDada, MesaDetalleOp, MiembroOp, Permiso, ServicioPiso } from './servicio';
 import { TarjetaComensal, nombreDe } from './TarjetaComensal';
-import { clasificarFallo, dinero, sinRespuesta, textoDeLectura, VALIDAR_EN_OTRA_VERSION } from './textos';
+import { clasificarFallo, dinero, QUIEN_LIBERA_CON_CARGOS, sinRespuesta, textoDeLectura, VALIDAR_EN_OTRA_VERSION } from './textos';
 import type { Piso } from './usePiso';
 
 interface Props {
@@ -775,7 +775,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
               </Boton>
             )}
             {hoja.por !== 'pagada' && puedeLiberar && liberar}
-            {hoja.por !== 'pagada' && !puedeLiberar && <p className={estilos.nota}>Hay consumo por pagar: sólo el dueño puede liberarla con cargos.</p>}
+            {hoja.por !== 'pagada' && !puedeLiberar && <p className={estilos.nota}>Hay consumo por pagar: {QUIEN_LIBERA_CON_CARGOS}.</p>}
             {hoja.por === 'rojo' && (
               <Boton ancho variante="fantasma" onClick={() => alDarEntrada(hoja.sesionId)}>
                 Dar entrada a esta sesión
@@ -826,7 +826,7 @@ function Hojas({ hoja, alCerrar, detalle, puede, quedanPidiendo, hayFlotante, se
         >
           {sola && (
             <p className={estilos.nota}>
-              Nadie más sigue pidiendo: la cuenta quedará en la mesa y {puede('liberar_con_cargos') ? 'sólo se libera con «Liberar con cargos»' : 'sólo el dueño puede liberarla con cargos'}.
+              Nadie más sigue pidiendo: la cuenta quedará en la mesa y {puede('liberar_con_cargos') ? 'sólo se libera con «Liberar con cargos»' : QUIEN_LIBERA_CON_CARGOS}.
             </p>
           )}
         </Confirmar>
@@ -918,7 +918,7 @@ function HojaLiberar({ hoja, detalle, alCerrar, abrir, puedeConCargos, alLiberar
   // Apareció consumo con la hoja abierta (o se quitó el permiso): a quien no puede no se le ofrece liberar.
   if (verConCargos && !puedeConCargos) {
     return (
-      <HojaInferior abierta onCerrar={alCerrar} titulo="Liberar la mesa" descripcion="Hay consumo por pagar: sólo el dueño puede liberarla con cargos.">
+      <HojaInferior abierta onCerrar={alCerrar} titulo="Liberar la mesa" descripcion={`Hay consumo por pagar: ${QUIEN_LIBERA_CON_CARGOS}.`}>
         <div className={estilos.hoja}>
           <Boton ancho variante="fantasma" onClick={alCerrar}>
             Entendido

@@ -82,6 +82,7 @@ from app.db.models import (
 )
 from app.schemas.ciclo import EL_ENCARGADO, CuentaComensal, MarcaTiempo
 from app.services import orden as servicio_orden
+from app.services import permisos
 from app.services import sesion as servicio_sesion
 from app.services.entrada import AutorPersonal, autor_activo
 from app.services.estado_mesa import evaluar_mesa
@@ -853,12 +854,19 @@ async def liberar(
 ) -> None:
     """Libera la mesa antes de «pagada» (AC-29.12). Sin cargos sin pagar la libera cualquiera
     («liberada sin cargos»). Con cargos sin pagar (consumo de cuentas no pagadas o sin
-    responsable), sin `con_cargos` es 409 `CARGOS_SIN_PAGAR`; con `con_cargos` (el permiso
-    `liberar_con_cargos` lo comprueba quien llama) se cierra y queda «liberada sin pago
-    verificado», fuera de los promedios (AC-35.4). Sin `con_cargos`, una ronda sin servir
-    (comanda `abierta` o `atendida`) también la detiene: 409 `MESA_CON_PENDIENTES` con las
-    comandas en `detalles`, como «mesa limpia» (code-review del PR 69). Una mesa pagada se termina
-    con «mesa limpia» (409 `MESA_PAGADA`). Confirma.
+    responsable), sin `con_cargos` es 409 `CARGOS_SIN_PAGAR`; con `con_cargos` se cierra y queda
+    «liberada sin pago verificado», fuera de los promedios (AC-35.4). El permiso
+    `liberar_con_cargos` lo comprueba la ruta y, si actúa el personal, **otra vez aquí** con la
+    mesa ya tomada (`permisos.exigir_tras_candado`, AC-36.8): si mientras la petición esperaba el
+    dueño lo apagó, la persona dejó de ser capitán o la dieron de baja, 404 (403 si fue su aparato) y
+    la mesa sigue como estaba. Una mesa pagada se termina con «mesa limpia» (409 `MESA_PAGADA`).
+    Confirma.
+
+    **Una ronda sin servir** (comanda `abierta` o `atendida`) también la detiene: 409
+    `MESA_CON_PENDIENTES` con las comandas en `detalles`, como «mesa limpia» (code-review del PR 69).
+    `con_cargos` la salta si hay consumo por cobrar. Si no se debe nada, sólo la salta el dueño, que
+    puede todo (AC-36.6, decisión C1): el permiso del capitán es para «una mesa con cargos sin pagar»
+    (AC-36.8), y sin ellos vale lo mismo que para un mesero.
 
     **«No había nadie»** (`no_habia_nadie`, AC-42.20, T-4.23): además de liberarla, marca la mesa
     (`marcar_mesa`) en la misma transacción, con quién y cuándo, hasta que el dueño la regrese:
@@ -866,6 +874,13 @@ async def liberar(
     momento = _ahora(ahora)
     try:
         grupal = await _del_personal(sesion, restaurante_id, sesion_id, autor)
+        if con_cargos and autor.personal_id is not None:
+            await permisos.exigir_tras_candado(
+                sesion, restaurante_id, autor.personal_id, "liberar_con_cargos"
+            )
+            # Esa relectura pudo esperar a quien movía el permiso: el aparato, otra vez (y la persona).
+            if not await autor_activo(sesion, restaurante_id, autor):
+                raise sesion_no_encontrada()
         if grupal.estado == "pagada":
             raise mesa_pagada()
         consumo = await servicio_orden.consumo_por_miembro(sesion, grupal.id)
@@ -888,7 +903,10 @@ async def liberar(
                 409,
                 {"sin_pagar_centavos": debe},
             )
-        if not con_cargos:
+        # El permiso del capitán es para consumo sin cobrar (AC-36.8): si la mesa no debe nada, no
+        # salta la ronda que falta servir. El dueño puede todo (AC-36.6).
+        sin_nada_que_permitir = autor.personal_id is not None and not debe
+        if not con_cargos or sin_nada_que_permitir:
             sin_servir = await _comandas_sin_servir(sesion, grupal)
             if sin_servir:
                 rondas = ", ".join(str(c["secuencia"]) for c in sin_servir)

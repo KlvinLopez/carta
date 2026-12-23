@@ -412,11 +412,11 @@ describe('la ronda 1 de revisión de T-4.25', () => {
   });
 
   // @ac AC-42.18
-  it.each(['mesero', 'capitan'] as const)('con consumo por pagar, a un %s le dice que sólo el dueño puede liberarla', async (rol) => {
+  it.each(['mesero', 'capitan'] as const)('con consumo por pagar, a un %s sin el permiso le dice quién puede liberarla', async (rol) => {
     const { u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana', cuenta: 'cuenta_cerrada', consumo: 14500 }], { estado: 'cuenta_cerrada' }), { rol });
     await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
     const hoja = await screen.findByRole('dialog', { name: 'Mesa 2: ciérrala primero' });
-    expect(within(hoja).getByText('Hay consumo por pagar: sólo el dueño puede liberarla con cargos.')).toBeInTheDocument();
+    expect(within(hoja).getByText('Hay consumo por pagar: sólo puede liberarla con cargos el dueño o, si lo permite, un capitán.')).toBeInTheDocument();
     expect(within(hoja).queryByRole('button', { name: /Liberar/ })).not.toBeInTheDocument();
   });
 
