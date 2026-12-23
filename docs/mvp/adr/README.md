@@ -20,7 +20,7 @@ Registro de decisiones técnicas del MVP de Carta. Cada una documenta el context
 | [014](ADR-014-importacion-menu-con-llm.md) | Alta self-service: el PDF se convierte en borrador de menú con un modelo de lenguaje | Aceptada · 2026-11-02 |
 | [015](ADR-015-primer-despliegue-railway.md) | Primer despliegue en Railway; la VM como camino de ahorro y Cloud Run como camino de escala | Aceptada · 2026-11-05 |
 | [016](ADR-016-service-worker-red-primero.md) | Service worker: la red manda, la copia es el respaldo, y nunca se toma una mesa a la fuerza | Aceptada · 2026-11-12 |
-| [017](ADR-017-el-personal-lleva-el-ciclo.md) | El personal lleva el ciclo de la mesa; la sesión no se cierra sola (Spec 001) | Aceptada · 2026-11-13; enmendada por ADR-021 (la llave de la mesa) |
+| [017](ADR-017-el-personal-lleva-el-ciclo.md) | El personal lleva el ciclo de la mesa; la sesión no se cierra sola (Spec 001) | Aceptada · 2026-11-13; enmendada por ADR-021 (la llave de la mesa); puntos 3 y 12 enmendados el 2026-12-23 (A4 y A21: cuatro tiempos sin acciones que cambia el dueño) |
 | [018](ADR-018-entrega-por-eventos.md) | Los cambios llegan por eventos (SSE + `LISTEN/NOTIFY`); el sondeo queda de respaldo | Aceptada · 2026-11-13; sustituye a ADR-004 |
 | [019](ADR-019-aparatos-del-personal.md) | La entrada del personal sólo se abre en aparatos que el dueño autorizó; el PIN dice quién es quién (Spec 003) | Aceptada · 2026-12-13; enmienda el punto 5 de ADR-013; enmendada el 2026-12-16 (la sesión de la persona depende de la autorización, T-4.15) |
 | [020](ADR-020-historial-del-plan-gratuito.md) | El plan gratuito guardará 30 días de historial de mesas; la v1 sigue con 24 meses | Aceptada · 2026-12-16 |

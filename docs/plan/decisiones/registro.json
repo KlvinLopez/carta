@@ -759,6 +759,7 @@
       "cuando": "Antes de v0.3.0",
       "problema": [
         "Si nadie en la mesa ha consumido nada, no hay cuenta que cerrar: el aviso ofrece sólo «Todo bien», y al dar la entrada se conserva «Liberar».",
+        "Si alguien se fue y su cuenta quedó en la mesa, el aviso lleva a esa cuenta: hasta resolverla no se puede cerrar la de todos.",
         "Si todos se fueron sin pagar, se cierra la cuenta y quien tenga permiso libera la mesa desde su detalle, como hoy.",
         "Con la app del personal cerrada el aviso no suena: se ve al abrirla."
       ],
