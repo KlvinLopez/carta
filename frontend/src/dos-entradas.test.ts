@@ -1,7 +1,7 @@
 // El build y el servidor de desarrollo con las dos direcciones (ADR-023 §4).
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { UserConfig } from 'vite';
+import type { ProxyOptions, UserConfig } from 'vite';
 
 import { destinoEnElPanel } from '../scripts/panel-en-desarrollo.mjs';
 
@@ -10,10 +10,33 @@ const RUTA = resolve(__dirname, '..', 'vite.config.ts');
 const config = ((await import(/* @vite-ignore */ RUTA)) as { default: UserConfig }).default;
 
 describe('vite.config.ts', () => {
-  // Escrito como texto, Vite cambia el `Host` por el del destino y el filtro por dirección contestaría 410 al panel.
-  it('el proxy de /api conserva el Host', () => {
-    expect(config.server?.proxy).toEqual({ '/api': { target: 'http://localhost:8000', changeOrigin: false } });
+  /** El `Host` con el que la petición sale del proxy de `/api` hacia la API, con la configuración de verdad. */
+  function hostQueLlega(delNavegador: string | undefined): string | undefined {
+    const opciones = (config.server!.proxy as Record<string, ProxyOptions>)['/api']!;
+    const oyentes: Record<string, (salida: unknown, entrada: unknown) => void> = {};
+    opciones.configure!({ on: (evento: string, f: (salida: unknown, entrada: unknown) => void) => void (oyentes[evento] = f) } as never, opciones);
+    // Con `changeOrigin: false`, el proxy sale con el `Host` del navegador y los oyentes lo pueden cambiar.
+    let host = delNavegador;
+    oyentes.proxyReq!({ setHeader: (_n: string, v: string) => void (host = v) }, { headers: { host: delNavegador } });
+    return host;
+  }
+
+  // Escrito como texto, Vite cambia todo `Host` por el del destino y el filtro contestaría 410 al panel.
+  it('el proxy de /api apunta a la API sin cambiar el origen por su cuenta', () => {
+    expect(config.server?.proxy).toMatchObject({ '/api': { target: 'http://localhost:8000', changeOrigin: false } });
   });
+
+  it.each(['panel.localhost:5173', 'panel.localhost', 'PANEL.localhost:5173'])('el panel llega con su nombre: %s', (host) => {
+    expect(hostQueLlega(host)).toBe(host);
+  });
+
+  // `vite --host` abierto desde un teléfono manda la IP de la máquina, un nombre que el filtro no conoce (404).
+  it.each(['192.168.1.20:5173', 'localhost:5173', '127.0.0.1:5173', '[::1]:5173', 'mi-maquina.local:5173', undefined])(
+    'cualquier otro nombre llega como la carta: %s',
+    (host) => {
+      expect(hostQueLlega(host)).toBe('localhost');
+    },
+  );
 
   it('el panel sale en su propio pase: ningún trozo compartido entra en la carta', () => {
     expect(config.environments?.panel?.consumer).toBe('client');

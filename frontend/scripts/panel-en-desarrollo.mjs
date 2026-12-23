@@ -4,10 +4,21 @@
 
 export const DOMINIO_PANEL_LOCAL = 'panel.localhost';
 
+const esElPanel = (host) => (host ?? '').split(':')[0].toLowerCase() === DOMINIO_PANEL_LOCAL;
+
+/**
+ * El `Host` con el que el proxy de `/api` llama a la API, que por él decide si le habla la carta o el panel. El del panel
+ * se conserva; cualquier otro llega como `localhost`, porque con `vite --host` un teléfono manda la IP de la máquina y
+ * el filtro por dirección contestaría 404 a todo.
+ */
+export function hostParaLaApi(host) {
+  return esElPanel(host) ? host : 'localhost';
+}
+
 /** Qué hacer con una petición del servidor de desarrollo: `null` = nada. */
 export function destinoEnElPanel(metodo, host, url) {
   if (metodo !== 'GET' && metodo !== 'HEAD') return null;
-  if ((host ?? '').split(':')[0].toLowerCase() !== DOMINIO_PANEL_LOCAL) return null;
+  if (!esElPanel(host)) return null;
   const ruta = (url ?? '/').split('?')[0];
   if (ruta === '/') return { redirigir: '/admin' };
   if (ruta === '/admin' || ruta.startsWith('/admin/')) return { reescribir: '/panel.html' };

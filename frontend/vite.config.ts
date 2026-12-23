@@ -4,7 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
 
 import { entradasDelArmazon } from './scripts/armazon.mjs';
-import { panelEnDesarrollo } from './scripts/panel-en-desarrollo.mjs';
+import { hostParaLaApi, panelEnDesarrollo } from './scripts/panel-en-desarrollo.mjs';
 import { sinMocksEnProduccion } from './scripts/sin-mocks.mjs';
 
 // Dos páginas en el mismo build, cada una para su dirección (ADR-023 §4):
@@ -83,9 +83,14 @@ export default defineConfig({
   server: {
     port: 5173,
     // En desarrollo la API corre aparte; en producción comparten dominio (ADR-010, ADR-015).
-    // `changeOrigin: false` conserva el `Host`: con él la API sabe si le habla la carta o el panel.
+    // La API sabe por el `Host` si le habla la carta o el panel: `panel.localhost` se conserva y cualquier otro nombre
+    // (la IP de la máquina con `vite --host` desde un teléfono) llega como `localhost`.
     proxy: {
-      '/api': { target: 'http://localhost:8000', changeOrigin: false },
+      '/api': {
+        target: 'http://localhost:8000',
+        changeOrigin: false,
+        configure: (proxy) => void proxy.on('proxyReq', (salida, entrada) => void salida.setHeader('host', hostParaLaApi(entrada.headers.host))),
+      },
     },
   },
   test: {
