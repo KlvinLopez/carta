@@ -232,11 +232,11 @@
     {
       "id": "respaldo",
       "titulo": "Un respaldo y su restauración",
-      "intro": "El respaldo corre solo cada día. Restaurarlo ya tiene guion y prueba de ida y vuelta; la primera restauración de un respaldo real todavía no se ha hecho.",
+      "intro": "El respaldo corre solo: cada hora desde que se cambie su horario en el panel (registro P12) y, hasta entonces, una vez al día. Restaurarlo ya tiene guion y prueba de ida y vuelta; la primera restauración de un respaldo real todavía no se ha hecho.",
       "dibujo": "respaldo",
       "pasos": [
         {
-          "t": "A las 04:00 UTC el servicio `respaldo` arranca, valida sus variables antes de tocar la base y hace `pg_dump -Fc` con el cliente 18, el mismo que el servidor.",
+          "t": "En la hora en punto (las 04:00 UTC mientras el horario del panel sea el de antes) el servicio `respaldo` arranca, valida sus variables antes de tocar la base y hace `pg_dump -Fc` con el cliente 18, el mismo que el servidor.",
           "fuente": "deploy/railway/README.md, paso D; deploy/respaldo/Dockerfile"
         },
         {
@@ -244,7 +244,7 @@
           "fuente": "deploy/respaldo/respaldar.sh"
         },
         {
-          "t": "Lo sube con `rclone` (3 reintentos) a `respaldos/<entorno>/<fecha>.dump.age` en el bucket privado, compara el tamaño remoto y poda lo que pase de 30 días.",
+          "t": "Lo sube con `rclone` (3 reintentos) a `respaldos/<entorno>/<fecha>.dump.age` en el bucket privado, compara el tamaño remoto y poda: deja todo lo de 48 horas y, de antes, uno por día durante 30 días. Ante cualquier duda no borra nada.",
           "fuente": "deploy/respaldo/respaldar.sh (`--retries 3`, `RESPALDO_DIAS`)"
         },
         {
@@ -1115,7 +1115,7 @@
       ],
       "falla": [
         {
-          "t": "Si la migración falló por candados, revisa que no fuera entre las 03:50 y las 04:20 UTC (el respaldo) y lánzala otra vez.",
+          "t": "Si la migración falló por candados, revisa que no fuera a la hora en punto (el respaldo) y lánzala otra vez entre el minuto 10 y el 45.",
           "fuente": "deploy/README.md §3 punto 7"
         },
         {
@@ -2784,7 +2784,7 @@
       "como": [
         {
           "ruta": "deploy/respaldo/respaldar.sh",
-          "d": "Valida variables, vuelca con `pg_dump -Fc`, cifra con `age`, sube con `rclone`, compara el tamaño y poda."
+          "d": "Valida variables, vuelca con `pg_dump -Fc`, cifra con `age`, sube con `rclone`, compara el tamaño y poda (48 horas enteras y uno por día durante 30)."
         },
         {
           "ruta": "scripts/restaurar.sh",
@@ -2796,7 +2796,7 @@
         },
         {
           "ruta": "deploy/railway/README.md",
-          "d": "Paso D: el servicio `respaldo` con *Cron Schedule* `0 4 * * *`, *Restart Policy* **Never** y *Watch Paths*."
+          "d": "Paso D: el servicio `respaldo` con *Cron Schedule* `0 * * * *`, *Restart Policy* **Never** y *Watch Paths*."
         },
         {
           "ruta": "deploy/rollback/v0.1.0.sql",
@@ -2820,7 +2820,7 @@
       "estado": {
         "hay": [
           {
-            "t": "Un respaldo diario a las 04:00 UTC en staging y producción, cifrado, en `respaldos/<entorno>/`, con poda a los 30 días y la regla del bucket que borra a los 90.",
+            "t": "Un respaldo a las 04:00 UTC en staging y producción, cifrado, en `respaldos/<entorno>/`. El código ya guarda uno por hora: todo lo de 48 horas y uno por día durante 30, con la hora de llegada a R2; la regla del bucket borra a los 90.",
             "fuente": "deploy/railway/README.md, paso D y «Valores reales»; deploy/respaldo/respaldar.sh"
           },
           {
@@ -2837,6 +2837,16 @@
           }
         ],
         "viene": [
+          {
+            "t": "El respaldo de cada hora: falta cambiar el horario en el panel, primero en staging y después en producción (registro P12).",
+            "estado": "viene",
+            "fuente": "deploy/railway/README.md, paso D («Una vez»); docs/plan/decisiones/registro.json (B24, P12)"
+          },
+          {
+            "t": "Un aviso si dejan de salir respaldos (T-4.66): hoy el servicio se queda en rojo en Railway y no le escribe a nadie.",
+            "estado": "viene",
+            "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.66)"
+          },
           {
             "t": "El ensayo completo en staging, el mismo día que la primera restauración real y después de ella (registro P9). Dirá cuánto se tarda de verdad y qué contesta Railway en cada paso marcado [ensayo].",
             "estado": "viene",
@@ -2857,14 +2867,14 @@
         ]
       },
       "limites": [
-        {"t": "RPO: hasta un día de datos (un volcado diario, sin WAL).", "fuente": "deploy/railway/README.md, paso D"},
+        {"t": "RPO: hasta 1 h, 2 h si falló el último, con el horario de cada hora puesto en el panel; hasta entonces, un día. Sin WAL.", "fuente": "docs/plan/05_Operacion.md §4; docs/plan/decisiones/registro.json (P12)"},
         {
           "t": "RTO: ≤ 2 h, supuesto hasta el ensayo de Calvin en staging. Medida sólo la parte de la máquina: restaurar 171 MB tarda 4.4 s en la misma máquina y 51 s con 100 ms de distancia.",
           "fuente": "docs/plan/05_Operacion.md §4; docs/plan/perf/restauraciones.md §5",
           "supuesto": "DC-13"
         },
         {
-          "t": "`pg_dump` sostiene candados de lectura mientras vuelca: una migración entre las 03:50 y las 04:20 UTC espera su `lock_timeout` y falla.",
+          "t": "`pg_dump` sostiene candados de lectura mientras vuelca: una migración a la hora en punto puede agotar su `lock_timeout` y fallar.",
           "fuente": "deploy/README.md §3 punto 7"
         },
         {
@@ -2890,13 +2900,13 @@
         },
         {
           "tipo": "metrica",
-          "t": "Cloudflare → R2 → `carta-privado-<entorno>` → `respaldos/<entorno>/`: falta el archivo del día.",
+          "t": "Cloudflare → R2 → `carta-privado-<entorno>` → `respaldos/<entorno>/`: falta el archivo de la última hora (o el del día, con el horario de antes). Nadie recibe un aviso: lo pone T-4.66.",
           "fuente": "deploy/railway/README.md, paso D"
         }
       ],
       "falla": [
         {
-          "t": "Un respaldo que falló: lee el log del despliegue del servicio `respaldo`, corrige la causa y comprueba al día siguiente que aparece el `.dump.age` (el cron corre a las 04:00 UTC). La guía no dice cómo lanzarlo a mano sin esperar.",
+          "t": "Un respaldo que falló: lee el log del despliegue del servicio `respaldo`, corrige la causa y comprueba en la siguiente hora en punto que aparece el `.dump.age`.",
           "fuente": "deploy/railway/README.md, paso D"
         },
         {
@@ -2918,8 +2928,8 @@
       ],
       "crecer": [
         {
-          "t": "Respaldar cada hora con el mismo servicio (decidido, T-4.50) y encender la copia diaria del disco (registro B24). La recuperación a un minuto exacto de Railway no se eligió.",
-          "costo": "Cada hora, centavos. La del minuto exacto, unos 6 USD al mes con 3 GB de cambios al día (supuesto).",
+          "t": "Encender la copia diaria del disco (registro B24, paso P12). La recuperación a un minuto exacto de Railway no se eligió.",
+          "costo": "La del disco, 0.15 USD por GB al mes. La del minuto exacto, unos 6 USD al mes con 3 GB de cambios al día (supuesto).",
           "fuente": "deploy/README.md §8.13; docs/plan/perf/restauraciones.md §5"
         },
         {
@@ -3093,7 +3103,7 @@
           "fuente": "deploy/README.md §4"
         },
         {
-          "t": "Si la migración choca con el respaldo, no apruebes entre las 03:50 y las 04:20 UTC.",
+          "t": "Si la migración choca con el respaldo, aprueba entre el minuto 10 y el 45 de cualquier hora.",
           "fuente": "deploy/README.md §3 punto 7"
         },
         {
@@ -3675,7 +3685,7 @@
       "dia": 20,
       "tema": "Multi-region",
       "fichas": ["borde", "respaldo"],
-      "t": "Una sola región de origen (Railway) con un borde global delante; la recuperación es un respaldo diario cifrado fuera del sitio, sin réplica en otra región. Lo que cambiaría la decisión es un SLA contractual (02 §9)."
+      "t": "Una sola región de origen (Railway) con un borde global delante; la recuperación es un respaldo cifrado fuera del sitio, cada hora (registro P12), sin réplica en otra región. Lo que cambiaría la decisión es un SLA contractual (02 §9)."
     },
     {
       "dia": 21,
@@ -4712,9 +4722,9 @@
     {"ref": "respaldo", "archivo": "deploy/respaldo/Dockerfile", "contiene": "postgresql18-client"},
     {"ref": "respaldo", "archivo": "deploy/respaldo/respaldar.sh", "contiene": "pg_dump --format=custom --no-password"},
     {"ref": "respaldo", "archivo": "deploy/respaldo/respaldar.sh", "contiene": "RESPALDO_DIAS=\"${RESPALDO_DIAS:-30}\""},
-    {"ref": "respaldo", "archivo": "deploy/respaldo/respaldar.sh", "contiene": "rclone copyto --retries 3"},
+    {"ref": "respaldo", "archivo": "deploy/respaldo/respaldar.sh", "contiene": "r2 copyto --retries 3"},
     {"ref": "respaldo", "archivo": "deploy/respaldo/respaldar.sh", "contiene": "fallo \"el volcado salió vacío\""},
-    {"ref": "respaldo", "archivo": "deploy/railway/README.md", "contiene": "| **Deploy → Cron Schedule** | `0 4 * * *`"},
+    {"ref": "respaldo", "archivo": "deploy/railway/README.md", "contiene": "| **Deploy → Cron Schedule** | `0 * * * *` (cada hora, en el minuto 0) |"},
     {"ref": "respaldo", "archivo": "deploy/railway/README.md", "contiene": "regla `respaldos-90-dias`"},
     {"ref": "despliegue", "archivo": ".github/workflows/deploy.yml", "contiene": "RAILWAY_CLI_VERSION: \"5.71.0\""},
     {

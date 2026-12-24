@@ -141,8 +141,9 @@ ancla entra) y las posteriores `afterLimit`, siempre en orden ascendente.
 - **`redesplegar` no es un rollback:** repite el último despliegue con las variables de ahora.
 - **`respaldo` es un servicio programado:** desplegarlo o `redesplegar respaldo` sólo construye
   la imagen (`SUCCESS` con «0 líneas» de ejecución no es un fallo ni una corrida). El contenedor
-  corre a su hora (`0 4 * * *`, 04:00 UTC) o con **Run now** en el panel, que es de Calvin. Un
-  arreglo del respaldo se comprueba con `logs respaldo` después de las 04:00 UTC (deja un
+  corre a su hora (`0 * * * *`, cada hora en punto desde T-4.50; `estado` avisa si el panel tiene
+  otro) o con **Run now** en el panel, que es de Calvin. Un arreglo del respaldo se comprueba con
+  `logs respaldo` pasada la siguiente hora en punto (deja un
   check-in con `send_later`), no al fusionar. Sólo se redespliega solo cuando cambia
   `deploy/respaldo/` (*Watch Paths*).
 

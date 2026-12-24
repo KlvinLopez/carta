@@ -271,6 +271,9 @@ jobs:
           # Sin variables sale con 2 y dice cuál falta.
           set +e; docker run --rm carta-respaldo:test; estado=$?; set -e
           test "$estado" = "2"
+          # La poda (T-4.50) con el sh, el awk y el date de busybox, que son los de producción: pytest
+          # corre fuera de la imagen. `pg_dump` y `rclone` son de mentira; la imagen y `age`, de verdad.
+          docker run --rm -v "$PWD/scripts:/pruebas:ro" carta-respaldo:test sh /pruebas/probar_poda_en_imagen.sh
 
       - name: Logs del contenedor
         if: always()

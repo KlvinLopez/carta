@@ -24,7 +24,7 @@ El TDD de agosto desplegaba en Cloud Run con Cloud SQL, Memorystore, VPC y conec
 
 ## Consecuencias
 - **Positivas:** 10–15 USD/mes; un `docker compose up` reproduce todo; latencia predecible; costo que no depende del tráfico; una persona puede operarlo desde el teléfono (rollback y reinicio con un comando o un botón).
-- **Negativas:** un punto único de fallo (mitigado con respaldos diarios probados, `cloud-init` para recrear la VM en < 1 h y Cloudflare que absorbe las lecturas); las actualizaciones del sistema operativo las hace uno (automáticas para seguridad); sin SLA hasta la Etapa 2.
+- **Negativas:** un punto único de fallo (mitigado con respaldos cada hora, probados (diarios hasta T-4.50), `cloud-init` para recrear la VM en < 1 h y Cloudflare que absorbe las lecturas); las actualizaciones del sistema operativo las hace uno (automáticas para seguridad); sin SLA hasta la Etapa 2.
 - **Lección de Alerta Roja MX aplicada:** dominio propio y HTTPS desde el día uno; el borde absorbe la virabilidad; el panel y el despliegue son accesibles desde el teléfono para no depender de una computadora ni de la luz de casa.
 
 ## Verificación

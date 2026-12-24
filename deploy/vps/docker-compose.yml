@@ -113,7 +113,7 @@ services:
 
   respaldo:
     # Una ejecución = un respaldo (deploy/respaldo/). No arranca con `up`: lo lanza el cron
-    # del host (`docker compose run --rm respaldo`, instalado por cloud-init.yml a las 04:00).
+    # del host (`docker compose run --rm respaldo`, instalado por cloud-init.yml cada hora).
     build: ../respaldo
     image: ${IMAGEN_RESPALDO:-ghcr.io/klvinlopez/carta-respaldo}:${IMAGEN_TAG:-latest}
     profiles: ["respaldo"]

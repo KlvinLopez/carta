@@ -126,7 +126,7 @@ Desde aquí, **mira siempre el selector antes de tocar algo**: los ajustes y las
 
 ---
 
-## D. El respaldo diario de staging (`respaldo`)
+## D. El respaldo de staging, cada hora (`respaldo`)
 
 1. **+ New** → **GitHub Repo** → **KlvinLopez/carta** otra vez (es otro servicio sobre el mismo repositorio).
 2. Ábrelo → **Settings** → nombre `respaldo`. Luego:
@@ -137,7 +137,7 @@ Desde aquí, **mira siempre el selector antes de tocar algo**: los ajustes y las
    | **Source → Branch** | `master`, la misma que `api` |
    | **Source → Wait for CI** | Activado (no despliega un commit cuyo CI falló) |
    | **Watch Paths** (en **Source** o en **Build**, según cómo lo muestre el panel) | `/deploy/respaldo/**` (sólo se redespliega cuando cambia esa carpeta, no con cada push) |
-   | **Deploy → Cron Schedule** | `0 4 * * *` (todos los días a las 04:00 UTC = 22:00 en Ciudad de México) |
+   | **Deploy → Cron Schedule** | `0 * * * *` (cada hora, en el minuto 0) |
    | **Deploy → Restart Policy** | **Never** (si un respaldo falla, se ve en rojo y no se repite en bucle) |
    | **Deploy → Healthcheck Path** / **Pre-deploy Command** | vacíos |
    | **Networking** | nada: este servicio no tiene dominio ni puerto |
@@ -156,7 +156,26 @@ Desde aquí, **mira siempre el selector antes de tocar algo**: los ajustes y las
    ```
 
    Sella `R2_SECRET_ACCESS_KEY` (**⋮ → Seal**; para cambiarla después, **⋮ → Edit**, no el RAW Editor). La llave de age es pública: no hace falta sellarla.
-4. **Deploy**. Al día siguiente, en Cloudflare → **R2 Object Storage** → `carta-privado-staging` → carpeta `respaldos/staging/` debe haber un archivo `.dump.age` con la fecha. Si no está, abre el servicio `respaldo` → **Deployments** → el último → **View Logs** y pásale el error a la maestra (el script dice qué variable falta).
+4. **Deploy**. Pasada la siguiente hora en punto, en Cloudflare → **R2 Object Storage** → `carta-privado-staging` → carpeta `respaldos/staging/` debe haber un archivo `.dump.age` con el día y la hora (en UTC). Si no está, abre el servicio `respaldo` → **Deployments** → el último → **View Logs** y pásale el error a la maestra (el script dice qué variable falta).
+
+### Una vez, en un montaje ya hecho: cada hora y la copia diaria del disco (T-4.50, B24)
+
+Cuando la maestra diga que el cambio ya está en staging. Primero en **staging** y, visto el primer archivo, en **produccion**. Lo que cuesta está medido y estimado en [`restauraciones.md` §5](../../docs/plan/perf/restauraciones.md).
+
+**El horario de `respaldo`:**
+
+1. Railway → proyecto **carta** → arriba, el selector en el environment → tarjeta **respaldo** → **Deployments**: el último despliegue debe ser posterior a la fusión de este cambio. Si no, espera.
+2. **Settings** → **Deploy** → **Cron Schedule**: cambia `0 4 * * *` por `0 * * * *`.
+3. En la franja, **Details** (debe salir sólo ese cambio) → **Deploy** **[ensayo]**.
+4. Pasada la siguiente hora en punto (Railway [puede atrasarse unos minutos](https://docs.railway.com/cron-jobs), 23 de diciembre de 2026): **Deployments** → el último → **View Logs** termina en «respaldo: listo …», y en R2 hay un archivo de esa hora. Si no, pásale el log a la maestra.
+
+Railway [salta una corrida si la anterior sigue viva](https://docs.railway.com/cron-jobs) (23 de diciembre de 2026): si una lleva más de una hora corriendo, avisa a la maestra. Para volver atrás, `0 4 * * *`: la poda sirve igual con uno al día.
+
+**La copia diaria del disco** (`Postgres`, en los dos environments):
+
+1. Selector en el environment → tarjeta **Postgres** → pestaña **Backups**.
+2. En los horarios, enciende **Daily** y guarda **[ensayo: el nombre de los botones]**. Si el panel dice que tu plan no lo permite, **no cambies de plan**: apunta lo que dice y pásaselo a la maestra.
+3. Al día siguiente, en esa pestaña debe haber una copia con fecha. La diaria [se guarda 6 días](https://docs.railway.com/volumes/backups) y [se cobra como el disco](https://docs.railway.com/pricing/plans), 0.15 USD por GB al mes y sólo por lo que cambia (consultado el 23 de diciembre de 2026).
 
 ---
 
@@ -219,7 +238,7 @@ Cómo funciona Railway aquí: un servicio es una entidad del **proyecto**, con n
    | **Source → Root Directory** | `/deploy/respaldo` |
    | **Source → Wait for CI** | Activado |
    | **Watch Paths** | `/deploy/respaldo/**` (así un push a `master` sólo llega a producción si toca el respaldo y su CI pasó) |
-   | **Deploy → Cron Schedule** | `0 4 * * *` |
+   | **Deploy → Cron Schedule** | `0 * * * *` |
    | **Deploy → Restart Policy** | **Never** |
    | **Deploy → Healthcheck Path** / **Pre-deploy Command** | vacíos |
 
@@ -237,7 +256,7 @@ Cómo funciona Railway aquí: un servicio es una entidad del **proyecto**, con n
    ```
 
    Sella `R2_SECRET_ACCESS_KEY`.
-8. **Deploy** en la franja de cambios pendientes (esta vez sin Alt). `Postgres` y `respaldo` se despliegan (el respaldo correrá a las 04:00 UTC); `api`, sin fuente, queda sin despliegue hasta el paso H. Si en el punto 2 `api` llegó a construirse con variables de staging, ahora **Deployments → ⋮ → Remove** sobre ese despliegue, o déjalo: el paso H lo sustituye.
+8. **Deploy** en la franja de cambios pendientes (esta vez sin Alt). `Postgres` y `respaldo` se despliegan (el respaldo correrá en la siguiente hora en punto); `api`, sin fuente, queda sin despliegue hasta el paso H. Si en el punto 2 `api` llegó a construirse con variables de staging, ahora **Deployments → ⋮ → Remove** sobre ese despliegue, o déjalo: el paso H lo sustituye.
 
 > Alternativa futura para `respaldo` de producción: en vez de seguir una rama, **Source → Docker Image** `ghcr.io/klvinlopez/carta-respaldo:<etiqueta>` (la publica `deploy.yml`). Requiere que el paquete de GHCR sea público o credenciales de registro en Railway.
 
@@ -334,10 +353,10 @@ Desde el teléfono también puedes, en el panel de Railway: ver logs (**Deployme
 | Token `maestra-staging` | *project token* del environment `staging` de Railway, guardado desde el 11 de noviembre de 2026 como *network secret* del entorno de nube «Carta» (host `backboard.railway.com`); lo usa `scripts/railway.py` (paso F.7). No está en GitHub ni en el repositorio |
 | Buckets R2 | `carta-publico-staging`, `carta-privado-staging`, `carta-publico-produccion`, `carta-privado-produccion` |
 | Origen público de imágenes (`R2_URL_PUBLICA`) | staging: `https://img-staging.carta.cooking` · producción: `https://img.carta.cooking` (dominios propios conectados a los buckets públicos, TLS mínimo 1.2; las URL `r2.dev` quedan apagadas: tienen límite de tasa y no pasan por la caché) |
-| Ciclo de vida de los buckets privados | regla `respaldos-90-dias`: borra bajo el prefijo `respaldos/` a los 90 días (red de seguridad de la poda de 30 días de `deploy/respaldo/respaldar.sh`; las fotos originales viven fuera de ese prefijo y no caducan) |
+| Ciclo de vida de los buckets privados | regla `respaldos-90-dias`: borra bajo el prefijo `respaldos/` a los 90 días (red de seguridad de la poda de `deploy/respaldo/respaldar.sh`, que guarda 30 días; las fotos originales viven fuera de ese prefijo y no caducan) |
 | Tokens S3 de R2 (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`) | *Account API tokens* con permiso *Object Read & Write*, uno por ambiente, limitados a sus dos buckets; los valores sólo en el panel de Railway |
 | Llave de respaldo (`RESPALDO_CLAVE_AGE`) | `age1snv8uknzuhdupcpkh8dljw39979dlcjdr0x9p5ck68xgeqn09y6qj267mk` (pública, la misma en staging y producción); la privada vive fuera de todo servidor |
-| Servicios por environment | Los tres servicios se crean en staging y se importan a produccion con **Sync**; cada environment tiene sus ajustes, variables y volumen: `Postgres` (plantilla con volumen), `api` (staging sigue `master`; produccion sin fuente, la despliega CI con `railway up`), `respaldo` (GitHub, `/deploy/respaldo`, Wait for CI, Watch Paths `/deploy/respaldo/**`, cron `0 4 * * *`) |
+| Servicios por environment | Los tres servicios se crean en staging y se importan a produccion con **Sync**; cada environment tiene sus ajustes, variables y volumen: `Postgres` (plantilla con volumen), `api` (staging sigue `master`; produccion sin fuente, la despliega CI con `railway up`), `respaldo` (GitHub, `/deploy/respaldo`, Wait for CI, Watch Paths `/deploy/respaldo/**`, cron `0 * * * *`) |
 
 ---
 

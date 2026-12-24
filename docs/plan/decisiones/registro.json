@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-23",
-  "actualizado_texto": "23 de diciembre de 2026: contestaste las cuatro preguntas del día. Ahora no hay ninguna abierta. Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el correo hola@carta.cooking (P14); los agentes de prueba en tu laptop (P10); la copia diaria del disco (P12) y dos cuentas desde tu laptop (P13)",
+  "actualizado_texto": "23 de diciembre de 2026: contestaste las cuatro preguntas del día. Ahora no hay ninguna abierta. Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el correo hola@carta.cooking (P14); los agentes de prueba en tu laptop (P10); el respaldo de cada hora y la copia del disco (P12) y dos cuentas desde tu laptop (P13)",
   "edicion": "2026-12-23-4",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -274,7 +274,7 @@
     {
       "tarjeta": "B24",
       "archivo": "deploy/railway/README.md",
-      "contiene": "| **Deploy → Cron Schedule** | `0 4 * * *` (todos los días a las 04:00 UTC = 22:00 en Ciudad de México) |"
+      "contiene": "| **Deploy → Cron Schedule** | `0 * * * *` (cada hora, en el minuto 0) |"
     },
     {
       "tarjeta": "B24",
@@ -437,7 +437,7 @@
       "tu_respuesta": "Nuestro respaldo cada hora y, además, la copia diaria del disco en Railway.",
       "decision": "En vez de perder hasta 24 horas, se pierde como mucho una; dos, si falló el último. Se guardan todos los de los últimos dos días y uno por día durante 30. La copia del disco es el camino más corto para volver, sin terminal.",
       "quien": "T-4.50.",
-      "tu_parte": "P12: encender la copia diaria del disco, y después cambiar el horario del respaldo cuando la maestra te avise.",
+      "tu_parte": "P12: cambiar el horario del respaldo (el código ya está listo) y encender la copia diaria del disco.",
       "cuando": "Antes del primer restaurante real",
       "fuente": "deploy/README.md §8.13; docs/plan/perf/restauraciones.md §5; docs/plan/04_Fases_y_Tareas.md §8 (T-4.50)"
     },
@@ -1542,15 +1542,18 @@
     },
     {
       "id": "P12",
-      "titulo": "La copia diaria del disco en Railway",
+      "titulo": "El respaldo de cada hora y la copia diaria del disco, en Railway",
       "cuando": "Antes del primer restaurante real",
-      "por_que": "Es la segunda mitad de B24: el camino más corto para volver, sin terminal. Vive dentro de Railway, así que no sustituye a nuestro respaldo.",
+      "por_que": "Son las dos mitades de B24. Hoy, si algo se rompe, se pierde hasta un día; con el horario nuevo, como mucho una hora. La copia del disco es el camino más corto para volver, sin terminal; vive dentro de Railway, así que no sustituye a nuestro respaldo.",
       "pasos": [
-        "Railway → staging → Postgres → pestaña Backups. Busca el horario y enciende Daily.",
+        "El código que guarda uno por hora ya entró (T-4.50). Comprueba en Railway → staging → respaldo → Deployments que el último despliegue sea del 23 de diciembre en la noche o posterior: con el de antes, cada hora se juntarían 720 archivos en un mes.",
+        "Railway → staging → respaldo → Settings → Deploy → Cron Schedule: cambia 0 4 * * * por 0 * * * *. En la franja, Details (debe salir sólo ese cambio) → Deploy. Los pasos completos están en deploy/railway/README.md §D, «Una vez».",
+        "Pasada la siguiente hora en punto, Deployments → el último → View Logs debe terminar en «respaldo: listo». Si no, pásame el log.",
+        "Si salió bien, haz lo mismo en produccion → respaldo.",
+        "La copia del disco: Railway → staging → Postgres → pestaña Backups. Busca el horario y enciende Daily.",
         "Si no te deja, no subas de plan por esto: dime qué mensaje sale. La documentación de Railway no aclara si el plan Hobby la incluye.",
         "Si te deja, haz lo mismo en produccion → Postgres. Railway cobra 0.15 USD por GB al mes por lo que guarda.",
-        "Dime qué viste: qué plan tienes, si quedó encendida y cuánto pesa el disco.",
-        "El horario de nuestro respaldo no lo cambies todavía: con el código de hoy, cada hora guardaría 720 archivos. Te aviso cuando T-4.50 esté en staging."
+        "Dime qué viste: si quedaron los dos horarios, qué plan tienes, si la copia del disco quedó encendida y cuánto pesa."
       ]
     },
     {
@@ -1601,7 +1604,7 @@
         "La maestra abre un PR que sólo cambia el archivo VERSION. Su descripción es tu guía de revisión: los PR desde v0.2.0, en orden, con lo que cambia y su riesgo.",
         "Léelo en GitHub (comenta ahí si algo no te cuadra) y, cuando estés conforme, pulsa Merge pull request.",
         "Publicar versión espera hasta 20 min a que la CI de master pase, crea la etiqueta v0.3.0 y lanza el despliegue.",
-        "GitHub te avisa: Actions → Despliegue a producción → la corrida → Review deployments → marca produccion → Approve and deploy. v0.3.0 trae varias migraciones: apruébala con los restaurantes cerrados, y no entre las 21:50 y las 22:20 de la Ciudad de México (03:50 a 04:20 UTC), cuando corre el respaldo.",
+        "GitHub te avisa: Actions → Despliegue a producción → la corrida → Review deployments → marca produccion → Approve and deploy. v0.3.0 trae varias migraciones: apruébala con los restaurantes cerrados y entre el minuto 10 y el 45 de cualquier hora: en punto corre el respaldo.",
         "Espera los cuatro trabajos en verde: verificar, produccion, humo y publicar.",
         "Ese día cada teléfono del personal necesita tu autorización (Personal → Aparatos autorizados) y todos vuelven a escribir su PIN una vez.",
         "Si algo sale mal, no pulses Rollback todavía: lee antes «Rollback a v0.2.0» en deploy/README.md §4. Volver apaga la app del personal, así que primero avisas a cada restaurante; y después del Rollback pegas en la base el archivo deploy/rollback/v0.2.0.sql, que destraba las mesas con la cuenta cerrada."
@@ -1653,10 +1656,10 @@
       "por_que": "Un respaldo que nadie ha restaurado no es un respaldo. Los guiones ya se probaron en la sesión con una llave desechable; que el respaldo de Railway se abre con tu llave, y que la guía para recuperar producción funciona en el panel de verdad, sólo lo puedes probar tú. La sesión no tiene tu llave de age ni las credenciales de R2, y no debe tenerlas.",
       "pasos": [
         "Reserva una tarde: unas 3 horas entre los dos [supuesto]. Avísame antes, porque mientras dura nadie más usa staging. Necesitas tu computadora y dos teléfonos.",
-        "La tarde anterior, antes de las 22:00, deja en staging un aparato del personal y una mesa con un pedido, abiertos: deploy/README.md §8.14, paso 1.",
-        "Haz la primera restauración real con §7, pasos 1 a 8. La sección «Una sola vez» trae lo que hay que instalar y cada comando tiene su variante de PowerShell.",
+        "La tarde anterior deja en staging un aparato del personal y una mesa con un pedido, abiertos: deploy/README.md §8.14, paso 1. En la siguiente hora en punto sale el respaldo que los guarda: apunta su día y su hora, y úsalo antes de 48 horas. Conviene haber hecho antes P12.",
+        "Haz la primera restauración real con §7, pasos 1 a 8, con esa hora en lugar de «ultimo». La sección «Una sola vez» trae lo que hay que instalar y cada comando tiene su variante de PowerShell.",
         "Sigue con el ensayo: §8.14, pasos 3 a 10. Apunta en papel lo que pide la tabla de docs/plan/perf/restauraciones.md §6 y díctamelo al final; yo lleno las filas.",
-        "En Cloudflare → R2 → carta-privado-produccion → respaldos/produccion/: comprueba que esté el archivo .dump.age de hoy.",
+        "En Cloudflare → R2 → carta-privado-produccion → respaldos/produccion/: comprueba que esté el archivo .dump.age de la última hora (con el horario de antes, el de hoy).",
         "En Cloudflare → R2 → cada bucket carta-privado-* → Settings → Object lifecycle rules: dime si sigue ahí la regla respaldos-90-dias, que borra lo que se le escape a la limpieza de 30 días.",
         "Si un paso falla, pega en el chat el mensaje del guion: nunca imprime la llave ni la contraseña, y tú tampoco las pegues."
       ]
