@@ -21,6 +21,14 @@
 
 **Un navegador que no conoce Trusted Types** ignora esas directivas y sigue como antes, con las otras tres capas.
 
+**La guarda del código ve las formas directas, no todas.** No sigue lo que pasa por una variable:
+- `nodo[clave] = texto`;
+- otro nombre para `Function`;
+- `createElement` con la etiqueta en una variable;
+- un `href` con la dirección en una variable (los dos que hay se revisaron a mano, §3).
+
+Para eso quedan, en el navegador, Trusted Types y `script-src`.
+
 ## 2. Por dónde entra cada texto y qué pantallas lo enseñan
 
 `node frontend/scripts/verificar-textos.mjs --tabla` escribe esta tabla. El guion guarda en cada campo un texto con una imagen y un `<script>` que encienden un marcador si corren, abre las pantallas en Chromium y en WebKit y comprueba tres cosas: que el texto se lee tal cual y a la vista, que el marcador sigue apagado y que la política no avisó de nada.
@@ -62,6 +70,7 @@
 | Sale por | Qué lo protege |
 |---|---|
 | Correo de Carta con botón | `html.escape` en cada párrafo y en el enlace (`app/services/correo_comprobado.py`), con sus pruebas en `tests/unit/test_correo_comprobado.py` |
+| Correos de alerta (comandas sin atender) y de la baja | Van sólo como texto plano, sin HTML. El nombre del restaurante sale citado y sin nada que un programa de correo vuelva enlace (`nombre_citado` en `app/services/alertas.py`; la baja, `app/services/aviso_de_baja.py`) |
 | La carta en CSV | `carta_csv.celda` evita que Excel tome un texto por fórmula |
 | PDF de los QR | Dibuja el texto letra por letra; no interpreta marcado (`app/services/qr_pdf.py`) |
 
@@ -79,6 +88,8 @@
 
 - **Google renombra su política:** el panel abre igual y se entra con la ventana de Google.
 - **El segundo archivo de Google no llega:** quien ya tenía la sesión abierta entra sin esperarlo. Medido tres veces con `--medir`: antes de esta tarea el panel tardaba 30.6 s, 30.6 s y 30.6 s; ahora, 0.2 s, 0.2 s y 0.2 s.
+- **Google falla o no contesta y no hay sesión:** el botón «Entrar con Google» espera 15 s como mucho (`TOPE_CARGA_MS`). Después se puede tocar, y la pantalla dice que también se entra con un enlace en el correo, que sirve desde el principio.
+- **La sesión guardada no se pudo leer** (token vencido y mala red): la pantalla lo dice y los dos botones se pueden tocar.
 
 **Qué cambió.** El acceso de Firebase cargaba el código de Google antes de decir si había sesión. Ahora primero lee la sesión y prepara Google después, sin que nadie lo espere (`frontend/src/admin/acceso/resolver.ts`). Sólo el botón «Entrar con Google» espera a que esté listo: si la ventana se pidiera tarde, el navegador la bloquearía. Siguen iguales la ventana de Google, el regreso por redirección, el enlace del correo y «entrar otra vez».
 
@@ -90,8 +101,9 @@ Cuando la política detiene algo, a Sentry llega un aviso con tres datos: **la r
 
 - **El archivo** sólo se nombra si es de los nuestros (`/assets/…`, `/panel-assets/…`, `/sw.js`). Cualquier otro sale como «otro», porque el navegador puede poner ahí la dirección de la página, que en la mesa lleva su código.
 - **Nunca viajan** el texto detenido, la dirección de la página, la dirección bloqueada ni de dónde venía la persona.
-- **Cuántos:** uno por regla y carga de la página, y como mucho 5 eventos por carga entre avisos y errores (`MAX_EVENTOS_POR_CARGA`, de T-4.2). Sin `VITE_SENTRY_DSN` no se guarda nada.
-- **Las extensiones del navegador no cuentan:** lo que ellas provocan no es de Carta.
+- **Cuántos:** uno por regla y dos por carga de la página como mucho (`MAX_AVISOS`) [supuesto]. Comparten con los errores el tope de 5 eventos por carga (`MAX_EVENTOS_POR_CARGA`, de T-4.2), así que siempre quedan tres para los errores. Dato por conseguir: cuántas reglas distintas avisan en una misma carga, en Sentry, con el piloto. Sin `VITE_SENTRY_DSN` no se guarda nada.
+- **Sólo cuenta lo que despacha el navegador** (`isTrusted`): un evento armado por un script de la página no llega a Sentry.
+- **Las extensiones del navegador no cuentan, si el navegador las nombra.** Se reconocen por el esquema del archivo (`chrome-extension:` y parecidos). Si no lo da, el aviso sale con el archivo «otro» y puede ser de una extensión.
 - **Las imágenes no avisan** (`img-src`): un logo en otra página mandaría uno por cada comensal.
 
 ## 6. Lo que esto no cubre
@@ -100,7 +112,7 @@ Cuando la política detiene algo, a Sentry llega un aviso con tres datos: **la r
 - **La entrada con Google en WebKit.** `verificar-google.mjs` sólo corre en Chromium: usa opciones suyas para simular a Google y para bloquear ventanas.
 - **El Google de verdad.** En los guiones es una simulación. La prueba real es la de los teléfonos de Calvin en staging.
 - **Lo que pase antes de que cargue la aplicación** no se avisa, aunque sí se bloquea.
-- **Bajar a `informar` puede tardar en verse** en un teléfono con mala red: la copia guardada de la página conserva la política con que se guardó.
+- **Bajar a `informar` no llega a la copia sin conexión de la carta.** El teléfono la guardó con la política de ese día y sólo la cambia un despliegue que cambie `index.html`. La usa sin red, con la red lenta (más de 3 s) o si el servidor falla.
 
 ## 7. Cómo se comprueba y cómo se da marcha atrás
 
