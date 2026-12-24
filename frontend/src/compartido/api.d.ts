@@ -1266,12 +1266,16 @@ export interface paths {
         /**
          * Listar Restaurantes
          * @description Los restaurantes del operador (AC-15.2). Lista vacía si todavía no tiene ninguno.
+         *
+         *     El panel la pide al abrirse, así que aquí se da por comprobado el correo de cada restaurante suyo
+         *     que sea el de su cuenta (AC-45.2).
          */
         get: operations["listar_restaurantes_api_v1_admin_restaurantes_get"];
         put?: never;
         /**
          * Crear Restaurante
-         * @description Alta: crea el restaurante y al operador como `propietario`, con `slug` único.
+         * @description Alta: crea el restaurante y al operador como `propietario`, con `slug` único. Si trae un correo
+         *     que no es el de su cuenta, le manda a esa dirección el del botón (AC-45.1).
          */
         post: operations["crear_restaurante_api_v1_admin_restaurantes_post"];
         delete?: never;
@@ -1300,9 +1304,11 @@ export interface paths {
          *     y los tiempos y sonidos de una mesa sin movimiento (AC-30.15); sólo cambian los campos
          *     enviados, y todos o ninguno.
          *
-         *     La variante de entrada la elige **el dueño** (`permisos.ROLES_DUENO`, registro R2; S1 de la
-         *     ronda 1 de T-4.22): la cómoda deja abrir una mesa vacía con la foto del QR. A cualquier otro
-         *     operador, con `variante_entrada` en el cuerpo, el 404 de siempre y no cambia nada.
+         *     La variante de entrada y el correo los cambia **el dueño** (`permisos.ROLES_DUENO`, registro R2;
+         *     S1 de la ronda 1 de T-4.22, AC-45.6): la cómoda deja abrir una mesa vacía con la foto del QR, y al
+         *     correo le llegan los avisos. A cualquier otro operador, con uno de los dos en el cuerpo, el 404 de
+         *     siempre y no cambia nada. Un correo que no es el de su cuenta recibe el del botón (AC-45.1); cómo
+         *     quedó lo dice `GET …/correo`.
          *
          *     El menú público muestra nombre y logo y vive bajo el `slug`: se invalida el anterior y
          *     el nuevo (T-1.3). Los tiempos llegan solos a los aparatos del personal: el aviso de la base
@@ -2351,6 +2357,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/restaurantes/{rid}/correo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Correo
+         * @description Si al correo de Ajustes le llegan avisos, y qué falta. Lo ve cualquier operador del restaurante.
+         */
+        get: operations["ver_correo_api_v1_admin_restaurantes__rid__correo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/restaurantes/{rid}/correo/comprobacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pedir Comprobacion
+         * @description «Mandar el correo» y «Mandar otra vez». Sólo el dueño; a otro, el 404 de siempre (AC-45.6).
+         *
+         *     409 `YA_NO_CABEN_CORREOS` con `detalles.puede_desde` (AC-45.7), `CUENTA_SIN_COMPROBAR` (quien pide
+         *     entró con un correo que Firebase no da por verificado) o `CORREO_NO_ACEPTADO`; 503 `SIN_CORREO`,
+         *     `CORREO_NO_SALIO` o `SERVICIO_OCUPADO`: con ninguno sale nada. Si el correo guardado no
+         *     necesita que se le mande nada, contesta cómo está y ya.
+         */
+        post: operations["pedir_comprobacion_api_v1_admin_restaurantes__rid__correo_comprobacion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/eventos/{rid}": {
         parameters: {
             query?: never;
@@ -2372,6 +2423,67 @@ export interface paths {
         get: operations["linea_del_panel_api_v1_admin_eventos__rid__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/correo/ver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ver Enlace
+         * @description Qué restaurante quiere avisar en ese correo. No comprueba ni cambia nada (AC-45.3).
+         */
+        post: operations["ver_enlace_api_v1_admin_correo_ver_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/correo/aceptar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Aceptar
+         * @description «Sí, avísenme aquí». 409 `ENLACE_YA_NO_SIRVE` si cambió el correo, salió otro, cumplió 24 h o ya
+         *     dijeron que no (AC-45.5).
+         */
+        post: operations["aceptar_api_v1_admin_correo_aceptar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/correo/rechazar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rechazar
+         * @description «No es para mí», aunque el enlace haya vencido (AC-45.4).
+         */
+        post: operations["rechazar_api_v1_admin_correo_rechazar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2865,6 +2977,43 @@ export interface components {
             items: components["schemas"]["ItemComandaOp"][];
         };
         /**
+         * CorreoRespuesta
+         * @description `GET /admin/restaurantes/{rid}/correo`: si al correo de Ajustes le llegan avisos.
+         */
+        CorreoRespuesta: {
+            /**
+             * Correo
+             * @description El guardado en Ajustes.
+             */
+            correo: string | null;
+            /**
+             * Estado
+             * @description `de_la_cuenta` y `comprobado`: le llegan avisos. `falta`: hay que mandar el correo del botón; `esperando`: ya se mandó; `sin_saber`: no se sabe si salió; `rechazado`: quien lo recibe dijo que no es para él; `no_sirve`: no es una dirección. Quien no es el dueño sólo ve `vacio`, `no_sirve`, `comprobado` o `falta`.
+             * @enum {string}
+             */
+            estado: "vacio" | "no_sirve" | "de_la_cuenta" | "comprobado" | "falta" | "esperando" | "sin_saber" | "rechazado";
+            /**
+             * Puede Cambiarlo
+             * @description Sólo el dueño lo cambia y pide comprobarlo.
+             */
+            puede_cambiarlo: boolean;
+            /**
+             * Puede Mandar
+             * @description Si Carta tiene cómo mandar correos ahora.
+             */
+            puede_mandar: boolean;
+            /**
+             * Reintentar En S
+             * @description Con uno recién mandado: segundos hasta que pedir otra vez vuelva a mandar algo.
+             */
+            reintentar_en_s: number;
+            /**
+             * Puede Desde
+             * @description Hoy ya no caben más: desde cuándo se puede pedir otro.
+             */
+            puede_desde: string | null;
+        };
+        /**
          * CuentaComensal
          * @description La cuenta de un comensal: un **total estimado**, no comprobante (Spec 001 §6).
          *
@@ -3045,6 +3194,18 @@ export interface components {
              * Format: date-time
              */
             creada_en: string;
+        };
+        /**
+         * EnlaceRespuesta
+         * @description `POST /admin/correo/ver`. No cambia nada.
+         */
+        EnlaceRespuesta: {
+            /**
+             * Restaurante
+             * @description El restaurante que quiere avisar en ese correo, entre comillas. `null`: el enlace ya no sirve para decir que sí, pero todavía sirve para decir que no.
+             * @example «La Ceiba»
+             */
+            restaurante: string | null;
         };
         /**
          * EntradaMesa
@@ -4308,6 +4469,14 @@ export interface components {
              * Format: uuid
              */
             destino_miembro_id: string;
+        };
+        /**
+         * PaseDelEnlace
+         * @description Lo que va después de `#` en el enlace del correo.
+         */
+        PaseDelEnlace: {
+            /** Pase */
+            pase: string;
         };
         /**
          * PedirCodigoAparato
@@ -16724,6 +16893,194 @@ export interface operations {
             };
         };
     };
+    ver_correo_api_v1_admin_restaurantes__rid__correo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorreoRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    pedir_comprobacion_api_v1_admin_restaurantes__rid__correo_comprobacion_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorreoRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
     linea_del_panel_api_v1_admin_eventos__rid__get: {
         parameters: {
             query?: never;
@@ -16809,6 +17166,263 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    ver_enlace_api_v1_admin_correo_ver_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaseDelEnlace"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnlaceRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    aceptar_api_v1_admin_correo_aceptar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaseDelEnlace"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    rechazar_api_v1_admin_correo_rechazar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaseDelEnlace"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -234,6 +234,10 @@ def _operaciones_admin(openapi: dict[str, Any]) -> list[tuple[str, str, dict[str
     ]
 
 
+# La página del enlace del correo (T-4.58): quien la abre puede no tener cuenta, y su pase va en el cuerpo.
+SIN_SESION = {f"{A}/correo/{que}" for que in ("ver", "aceptar", "rechazar")}
+
+
 def test_ninguna_operacion_publica_el_error_de_validacion_de_fastapi(
     openapi: dict[str, Any],
 ) -> None:
@@ -246,8 +250,10 @@ def test_toda_operacion_del_operador_declara_401_404_y_422_con_la_envoltura(
 ) -> None:
     operaciones = _operaciones_admin(openapi)
     assert len(operaciones) >= len(CONTRATO_FASE_1)
+    sin_sesion = {ruta for _, ruta, operacion in operaciones if "401" not in operacion["responses"]}
+    assert sin_sesion == SIN_SESION
     for metodo, ruta, operacion in operaciones:
-        for codigo in ("401", "404", "422"):
+        for codigo in ("404", "422") if ruta in SIN_SESION else ("401", "404", "422"):
             esquema = operacion["responses"][codigo]["content"]["application/json"]["schema"]
             assert esquema["$ref"].endswith("/ErrorRespuesta"), (metodo, ruta, codigo)
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Los cuatro `verificar-*` a la vez: el trabajo «Guiones de Chromium» de la CI, y vale igual en local.
+ * Los cinco `verificar-*` a la vez: el trabajo «Guiones de Chromium» de la CI, y vale igual en local.
  *
  *   node frontend/scripts/verificar-todo.mjs      # con lo que pide `comun.mjs` (playwright, psql, base local, build)
  *
@@ -19,12 +19,13 @@ import { fileURLToPath } from 'node:url';
 import { psqlEn, urlDeLaBase } from './comun.mjs';
 
 const CARPETA = fileURLToPath(new URL('.', import.meta.url));
-const GUIONES = ['verificar-eventos', 'verificar-pwa', 'verificar-personal', 'verificar-camara'];
+const GUIONES = ['verificar-eventos', 'verificar-pwa', 'verificar-personal', 'verificar-camara', 'verificar-correo'];
 const PLAZO_MS = 6 * 60_000;
 
 const CON_FORMA_DE_CREDENCIAL = [
   ['una llave en una dirección', /llave#[A-Za-z0-9_-]{8,}/],
   ['un código de mesa en una ruta', /\/m\/(?!llave\b|mesa\b)[A-Za-z0-9_-]{20,}/],
+  ['el pase de un correo', /\b[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/],
   ['una cookie de Carta', /carta_(?:invitado|aparato|personal|linea_panel)=[A-Za-z0-9._-]{8,}/],
   ['un pase (JWT)', /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\./],
   ['una cabecera Bearer', /Bearer\s+[A-Za-z0-9._-]{16,}/],

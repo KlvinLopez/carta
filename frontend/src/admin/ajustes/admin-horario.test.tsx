@@ -136,7 +136,7 @@ describe('editor de horario (US-38)', () => {
     await u.click(seccion().getByRole('switch', { name: /Horario de atención/ }));
     await u.click(guardarHorario());
     await waitFor(() => expect(sim.veces('cambiar')).toBe(2));
-    for (const { argumentos } of sim.llamadas) {
+    for (const { argumentos } of sim.llamadas.filter((l) => l.metodo === 'cambiar')) {
       expect(validador('RestauranteCambios')(argumentos[0])).toMatchObject({ valido: true });
       expect(JSON.stringify(argumentos[0])).not.toContain('fuera_de_horario');
     }

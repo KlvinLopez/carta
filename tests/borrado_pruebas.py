@@ -81,6 +81,7 @@ SIN_CANDADO = {
     "evento_analitica": "ya no se escribe (ADR-022); la retira una migración de contracción",
     "llave_mesa": "credencial de unos minutos; su purga se decide con el piloto (03 §7)",
     "entrada_por_red": "un conteo por día, sin personas (03 §7)",
+    "comprobacion_correo": "purga propia a los 90 días (03 §7)",
     "foto_por_borrar": "lista de trabajo: su fila se va cuando el archivo ya no está (03 §7)",
 }
 CON_CANDADO = SE_DAN_DE_BAJA | SON_HISTORIAL

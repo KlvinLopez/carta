@@ -32,7 +32,7 @@ from sqlalchemy.pool import NullPool
 from app.db import models
 from app.db.database import Base
 from tests.bd_pruebas import RAIZ, alembic, base_desechable
-from tests.borrado_pruebas import CON_CANDADO, SIN_VACIADO, en_su_lugar
+from tests.borrado_pruebas import CON_CANDADO, SIN_VACIADO, borrado_fisico, en_su_lugar
 
 TABLAS_V1 = {
     "restaurante",
@@ -75,6 +75,8 @@ TABLAS_V1 = {
     "foto_por_borrar",
     # 0018 (T-4.47): cada vez que un dueño apagó su restaurante (ADR-024, 03 §2.9)
     "baja_restaurante",
+    # 0019 (T-4.58): los correos para comprobar una dirección (ADR-025 §7, 03 §2.10)
+    "comprobacion_correo",
 }
 TABLAS_RETIRADAS = {"escaneo", "vista_platillo", "ad_restaurante", "modelo_3d", "trabajo_modelo_3d"}
 
@@ -1187,6 +1189,13 @@ CASOS_CHECK = {
         "INSERT INTO baja_restaurante (restaurante_id, deshecha_en) "
         "VALUES (:restaurante, clock_timestamp() - interval '1 minute')"
     ),
+    "correo comprobado con una cuenta y sin huella": (  # 0019
+        "UPDATE restaurante SET correo_comprobado_usuario_id = :usuario WHERE id = :restaurante"
+    ),
+    "comprobacion_correo.motivo fuera de la lista": (
+        "INSERT INTO comprobacion_correo (restaurante_id, motivo, huella, huella_buzon) "
+        "VALUES (:restaurante, 'saludo', 'a', 'b')"
+    ),
     "permiso fuera de la lista": (
         "INSERT INTO permiso_rol (restaurante_id, rol, permiso, permitido) "
         "VALUES (:restaurante, 'mesero', 'cobrar_propina', true)"
@@ -2191,6 +2200,60 @@ async def test_una_baja_viva_por_restaurante_y_las_deshechas_que_haga_falta(
     await conexion.execute(text(nueva), {"r": escenario.restaurante})
     vivas = await conexion.scalars(text("SELECT deshecha_en IS NULL FROM baja_restaurante"))
     assert sorted(vivas) == [False, False, True]
+
+
+async def test_0019_baja_a_0018_y_vuelve_a_subir(url_bd: str) -> None:
+    """`downgrade` real de `0019_correo_comprobado` (T-4.58): quita su tabla y sus dos columnas, y el
+    correo de Ajustes se queda."""
+    async with base_desechable(url_bd, "correo") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", "0018_baja_de_un_restaurante", url=url)
+            async with motor.connect() as conexion:
+                antes = await _tablas(conexion), await _definiciones(conexion)
+                disparadores = await _triggers(conexion)
+            for _ in range(2):  # sube, baja y vuelve a subir
+                alembic("upgrade", "0019_correo_comprobado", url=url)
+                async with motor.begin() as conexion:
+                    assert await _tablas(conexion) - antes[0] == {"comprobacion_correo"}
+                    assert await _triggers(conexion) == disparadores
+                    r = await _uno(
+                        conexion,
+                        "INSERT INTO restaurante (nombre, slug, email, correo_comprobado_huella) "
+                        "VALUES ('R', gen_random_uuid()::text, 'a@a.example', 'h') RETURNING id",
+                    )
+                    await conexion.execute(
+                        text(
+                            "INSERT INTO comprobacion_correo "
+                            "(restaurante_id, motivo, huella, huella_buzon) "
+                            "VALUES (:r, 'comprobacion', 'h', 'b')"
+                        ),
+                        {"r": r},
+                    )
+                alembic("downgrade", "0018_baja_de_un_restaurante", url=url)
+                async with motor.connect() as conexion:
+                    assert (await _tablas(conexion), await _definiciones(conexion)) == antes
+                    correo = await conexion.scalar(
+                        text("SELECT email FROM restaurante WHERE id = :r"), {"r": r}
+                    )
+                    assert correo == "a@a.example"
+        finally:
+            await motor.dispose()
+
+
+async def test_la_cuenta_que_comprobo_un_correo_no_se_borra_dejandolo_comprobado(
+    conexion: AsyncConnection, escenario: Escenario
+) -> None:
+    """T-4.58: con `SET NULL`, un correo que se comprobó solo pasaría por confirmado con el botón."""
+    await conexion.execute(
+        text(
+            "UPDATE restaurante SET correo_comprobado_huella = 'h', "
+            "correo_comprobado_usuario_id = :u WHERE id = :r"
+        ),
+        {"u": escenario.usuario, "r": escenario.restaurante},
+    )
+    async with borrado_fisico(conexion):
+        await _debe_fallar(conexion, "DELETE FROM usuario WHERE id = :u", u=escenario.usuario)
 
 
 @pytest.mark.ac("AC-24.2")

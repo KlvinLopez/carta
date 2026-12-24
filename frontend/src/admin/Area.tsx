@@ -1,125 +1,38 @@
-import { lazy, Suspense, type ReactNode } from 'react';
-import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { lazy, Suspense, useState } from 'react';
+import { Route, Routes } from 'react-router-dom';
 
 import { Cargando } from '../compartido/pantalla/Cargando';
-import { estilosPantalla } from '../compartido/pantalla/Pantalla';
-import { NoEncontrada } from '../compartido/pantalla/NoEncontrada';
-import PantallaAcceso from './acceso/PantallaAcceso';
-import { SesionProvider, useSesion, type FabricaProveedor } from './acceso/Sesion';
-import Armazon from './armazon/Armazon';
+import type { FabricaProveedor } from './acceso/Sesion';
+import { leerPaseDelEnlace } from './correo/enlace';
 
-// El asistente de alta (T-1.11) es un trozo aparte: sólo se descarga al entrar en /admin/alta.
-const AsistenteAlta = lazy(() => import('./alta/Asistente'));
-// La pantalla Menú (T-1.12) también: lista, editor, recorte de foto y arrastre viajan en su propio trozo.
-const PantallaMenu = lazy(() => import('./menu/PantallaMenu'));
-// Mesas, Personal y Ajustes (T-1.13): cada una en su trozo, fuera de la carga inicial.
-const PantallaMesas = lazy(() => import('./mesas/PantallaMesas'));
-const PantallaPersonal = lazy(() => import('./personal/PantallaPersonal'));
-const PantallaAjustes = lazy(() => import('./ajustes/PantallaAjustes'));
-// Pedidos en vivo (T-3.7): la vista del personal (lista, detalle y su canal) en su propio trozo.
-const PantallaPedidos = lazy(() => import('./pedidos/PantallaPedidos'));
+// Dos trozos, y este archivo no importa nada más de ninguno: quien abre el enlace de un correo (T-4.58) puede no tener
+// cuenta, y no descarga el panel ni el SDK de Firebase.
+const AreaConSesion = lazy(() => import('./AreaConSesion'));
+const PantallaCorreo = lazy(() => import('./correo/PantallaCorreo'));
 
-/** Mientras baja el trozo de una sección. */
-function Preparando({ texto, children }: { texto: string; children: ReactNode }) {
+/** El pase sale de la barra aquí, antes de que baje o se pinte la página. */
+function EnlaceDelCorreo() {
+  const [pase] = useState(leerPaseDelEnlace);
   return (
-    <Suspense
-      fallback={
-        <div className={estilosPantalla.centrado} role="status" aria-live="polite">
-          <div className={estilosPantalla.espera} aria-hidden="true" />
-          <p className={estilosPantalla.texto}>{texto}</p>
-        </div>
-      }
-    >
-      {children}
+    <Suspense fallback={<Cargando texto="Abriendo tu enlace…" />}>
+      <PantallaCorreo inicial={pase} />
     </Suspense>
   );
 }
 
-/** Todo lo que no es `/admin/acceso` exige sesión; sin ella se vuelve al acceso recordando adónde iba. */
-function RutaProtegida() {
-  const { estado } = useSesion();
-  const ubicacion = useLocation();
-  if (estado.tipo === 'cargando') return <Cargando texto="Preparando tu panel…" />;
-  if (estado.tipo !== 'con-sesion') {
-    return <Navigate to="/admin/acceso" replace state={{ desde: `${ubicacion.pathname}${ubicacion.search}${ubicacion.hash}` }} />;
-  }
-  return <Outlet />;
-}
-
-/**
- * Área del operador (`/admin`). El SDK de Firebase entra con `import()` dinámico desde
- * `acceso/proveedor.ts`, así que sólo se descarga aquí, nunca en el bundle inicial.
- * `fabrica` permite a las pruebas entregar un proveedor simulado.
- */
+/** Todo lo que cuelga de `/admin`. `fabrica` permite a las pruebas entregar un proveedor de acceso simulado. */
 export default function AreaOperador({ fabrica }: { fabrica?: FabricaProveedor }) {
   return (
-    <SesionProvider fabrica={fabrica}>
-      <Routes>
-        <Route path="acceso" element={<PantallaAcceso />} />
-        <Route element={<RutaProtegida />}>
-          <Route
-            path="alta"
-            element={
-              <Suspense fallback={<Cargando texto="Preparando el asistente…" />}>
-                <AsistenteAlta />
-              </Suspense>
-            }
-          />
-          <Route element={<Armazon />}>
-            <Route index element={<Navigate to="menu" replace />} />
-            <Route
-              path="menu"
-              element={
-                <Preparando texto="Preparando tu menú…">
-                  <PantallaMenu />
-                </Preparando>
-              }
-            />
-            <Route
-              path="mesas"
-              element={
-                <Preparando texto="Preparando tus mesas…">
-                  <PantallaMesas />
-                </Preparando>
-              }
-            />
-            <Route
-              path="personal"
-              element={
-                <Preparando texto="Preparando a tu equipo…">
-                  <PantallaPersonal />
-                </Preparando>
-              }
-            />
-            <Route
-              path="pedidos/*"
-              element={
-                <Preparando texto="Preparando tus pedidos…">
-                  <PantallaPedidos />
-                </Preparando>
-              }
-            />
-            <Route
-              path="ajustes"
-              element={
-                <Preparando texto="Preparando tus ajustes…">
-                  <PantallaAjustes />
-                </Preparando>
-              }
-            />
-          </Route>
-        </Route>
-        <Route
-          path="*"
-          element={
-            <NoEncontrada
-              texto="Esta sección no existe en tu panel. Vuelve al menú para seguir."
-              destino="/admin/menu"
-              enlace="Ir a mi panel"
-            />
-          }
-        />
-      </Routes>
-    </SesionProvider>
+    <Routes>
+      <Route path="correo" element={<EnlaceDelCorreo />} />
+      <Route
+        path="*"
+        element={
+          <Suspense fallback={<Cargando texto="Preparando tu panel…" />}>
+            <AreaConSesion fabrica={fabrica} />
+          </Suspense>
+        }
+      />
+    </Routes>
   );
 }

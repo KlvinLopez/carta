@@ -7,6 +7,8 @@ export type CambiosRestaurante = Partial<
   Pick<components['schemas']['RestauranteCambios'], 'nombre' | 'direccion' | 'telefono' | 'email' | 'logo_url' | 'horario' | 'variante_entrada' | 'mesas_sin_movimiento'>
 >;
 
+export type Correo = components['schemas']['CorreoRespuesta'];
+
 /** Topes de `RestauranteCambios` (app/schemas/restaurante.py); una prueba los ata al contrato. */
 export const TOPES_AJUSTES = { nombre: 200, direccion: 500, telefono: 20, email: 200, logo: 500 } as const;
 
@@ -16,6 +18,10 @@ export interface ServicioAjustes {
   cambiar(rid: string, cambios: CambiosRestaurante, signal?: AbortSignal): Promise<Restaurante>;
   /** `GET /admin/restaurantes/{rid}`: lo que hay guardado ahora (el panel trae la lista una vez, al abrir). */
   leer(rid: string, signal?: AbortSignal): Promise<Restaurante>;
+  /** `GET …/correo`: si al correo guardado le llegan avisos, y qué falta (T-4.58). */
+  correo(rid: string, signal?: AbortSignal): Promise<Correo>;
+  /** `POST …/correo/comprobacion`: «Mandar el correo» y «Mandar otra vez». Sólo el dueño. */
+  mandarCorreo(rid: string, signal?: AbortSignal): Promise<Correo>;
 }
 
 export function crearServicioAjustes(api: ClienteHttp): ServicioAjustes {
@@ -23,6 +29,8 @@ export function crearServicioAjustes(api: ClienteHttp): ServicioAjustes {
   return {
     cambiar: (rid, cambios, signal) => api.solicitar<Restaurante>('PATCH', base(rid), { cuerpo: cambios, signal }),
     leer: (rid, signal) => api.obtener<Restaurante>(base(rid), { signal }),
+    correo: (rid, signal) => api.obtener<Correo>(`${base(rid)}/correo`, { signal }),
+    mandarCorreo: (rid, signal) => api.solicitar<Correo>('POST', `${base(rid)}/correo/comprobacion`, { signal }),
   };
 }
 

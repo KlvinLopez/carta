@@ -31,6 +31,7 @@
 | Analítica | `visita_analitica`, `conteo_platillo_dia`, `lote_analitica` (§2.7); `evento_analitica` sin escribir | T-4.28 | **Desde T-4.28 ([ADR-022](../mvp/adr/ADR-022-analitica-por-visita.md), migración `0014`)**: la visita (una fila por miembro y día del restaurante, con sus cuentas y la familia del navegador), el conteo por platillo y día y los lotes recientes (`lote_id` de 24 h), con los tipos de evento de [01 §7](01_Alcance_v1.md). Ninguna lleva IP ni huella de IP. Ni escanear (`POST /p/mesa/ver`, AC-42.1) ni unirse escriben analítica: no hay `scan`, la entrada ya está en `miembro_sesion`. `evento_analitica` (agosto) deja de escribirse, su `ip_hash` quedó vacío y la retira una migración de contracción una versión después (ADR-016) |
 | Fotos sin uso | `foto_por_borrar` | **Nueva (Fase 4, T-4.44, `0016`)** | §2.8 |
 | Baja de un restaurante | `baja_restaurante` | **Nueva (Fase 4, T-4.47, `0018`)** | §2.9 |
+| El correo comprobado | `comprobacion_correo`; dos columnas nuevas en `restaurante` | **Nuevas (Fase 4, T-4.58, `0019`)** | §2.10 |
 
 **No se crean en la v1:** `modelo_3d`, `trabajo_modelo_3d` (3D, v2), `dispositivo_restaurante` del TDD de agosto (lo sustituyen el PIN y, desde la Spec 003, `aparato_personal`, §2.5), `ad_restaurante`, `escaneo`, `vista_platillo` (sustituidas por `evento_analitica`).
 
@@ -193,7 +194,7 @@ El ámbito `cambio:{miembro_id}` (T-4.45, AC-34.6) no guarda una clave del telé
 | `operador_restaurante` (`INSERT`, `DELETE` y `UPDATE OF activo, rol`; **0008, T-3.7**) | restaurante | La línea del panel del dueño (`GET /admin/eventos`) revalida en cada aviso y latido que el usuario siga siendo dueño activo (`permisos.ROLES_DUENO`); la baja o el cambio de rol la cierran con `fin` (`acceso_revocado`) en el acto. El disparador no ve un cambio de `usuario_id` o `restaurante_id` de la fila: ningún código los escribe (un operador se da de alta o de baja, no se muda); si alguno llegara a escribirlos, se amplía la lista de columnas |
 | `duda_mesa` (**0013, T-4.23**) | mesa (la sesión de la fila) y restaurante | «No lo conozco» lo ven los demás comensales (`SesionEstado.dudas`) y el personal (`MesaOp.dudas`, `MiembroOp.no_lo_conocen`) |
 | `llave_mesa` (**0013, T-4.23**: `INSERT` y `UPDATE OF entradas_cifras, entradas_qr, sustituida_en`, `WHEN (NEW.dada_por <> 'comensal')`) | restaurante | El piso enseña «Entraron N de M» (`MesaOp.llave_en_curso`). Ni las llaves de un comensal ni los intentos de cifras avisan: un guion que teclea códigos no hace releer el piso a todo el personal (lente de abuso de la Spec 004 §6) |
-| `evento_analitica`, `visita_analitica`, `conteo_platillo_dia`, `lote_analitica` (**0014, T-4.28**), `clave_idempotencia`, `importacion_menu`, `usuario`, `entrada_por_red`, `codigo_aparato`, `foto_por_borrar` (**0016, T-4.44**), `baja_restaurante` (**0018, T-4.47**) | **excepción** | No cambian lo que ve una mesa ni el personal. La baja avisa por `restaurante`, que cambia en la misma transacción: las líneas del personal y del panel reciben su `fin` |
+| `evento_analitica`, `visita_analitica`, `conteo_platillo_dia`, `lote_analitica` (**0014, T-4.28**), `clave_idempotencia`, `importacion_menu`, `usuario`, `entrada_por_red`, `codigo_aparato`, `foto_por_borrar` (**0016, T-4.44**), `baja_restaurante` (**0018, T-4.47**), `comprobacion_correo` (**0019, T-4.58**) | **excepción** | No cambian lo que ve una mesa ni el personal. La baja avisa por `restaurante`, que cambia en la misma transacción: las líneas del personal y del panel reciben su `fin` |
 
 **Seguridad del disparador:** la función es `SECURITY INVOKER` (por defecto; nunca `DEFINER`) con `SET search_path = pg_catalog, public`; sólo llama a `pg_notify(canal, id::text)` con ids de la propia fila (`NEW` u `OLD`), nunca con texto calculado de otra fuente. `item_orden` y `comanda_orden` no guardan la sesión: su id se lee por llave de la orden o de la comanda de la fila (también un `uuid`), y el restaurante, de la sesión. Los canales `carta_mesa` y `carta_restaurante` son de toda la base: cualquier sesión con permiso de conexión podría emitir un `NOTIFY` en ellos. Un aviso falso sólo provoca una lectura con ETag (que da `304` si nada cambió) porque el aviso no lleva datos y la versión se recalcula de la base; el usuario de la aplicación es el único que se conecta (03 §6) y la escucha ignora lo que no tenga forma de UUID.
 
@@ -403,6 +404,36 @@ CREATE UNIQUE INDEX uq_baja_restaurante_viva ON baja_restaurante (restaurante_id
 | Cambiar los ajustes, el equipo o las mesas | Espera y se guarda en el restaurante apagado, sin prenderlo |
 
 **Una copia restaurada** de antes de la baja trae el restaurante abierto: el rastro es el correo a operación (`deploy/README.md` §8.8).
+
+**Avisos:** excepción (§2.4).
+
+### 2.10 Fase 4: el correo comprobado (T-4.58, ADR-025 §7)
+
+```sql
+ALTER TABLE restaurante
+    ADD COLUMN correo_comprobado_huella     VARCHAR(64),  -- la huella del correo que se comprobó
+    ADD COLUMN correo_comprobado_usuario_id UUID REFERENCES usuario(id) ON DELETE RESTRICT;
+    -- ck_restaurante_correo_comprobado: con cuenta tiene que haber huella
+
+CREATE TABLE comprobacion_correo (         -- una fila por correo mandado; nunca la dirección
+    id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    restaurante_id UUID NOT NULL REFERENCES restaurante(id) ON DELETE CASCADE,
+    usuario_id     UUID REFERENCES usuario(id) ON DELETE SET NULL,  -- la cuenta que lo pidió
+    motivo         VARCHAR(20) NOT NULL,   -- comprobacion | otro_telefono (T-4.60)
+    huella         VARCHAR(64) NOT NULL,   -- la dirección, sin contar mayúsculas
+    huella_buzon   VARCHAR(64) NOT NULL,   -- además, sin lo que sigue a un «+» y, en Gmail, sin puntos
+    pedida_en      TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    salio_en       TIMESTAMPTZ,            -- nula: no se sabe si salió
+    rechazada_en   TIMESTAMPTZ             -- «No es para mí»
+);
+```
+
+**Comprobado es una comparación, no una marca:** la huella guardada es la del correo de Ajustes de ahora. Si el correo cambia, deja de coincidir sin que nadie borre nada. Con cuenta, además, esa persona tiene que seguir siendo dueña, y se mira cada vez que se va a escribir. **`correo_comprobado.correo_que_vale` es el único sitio que lo decide.**
+
+- **Por qué `RESTRICT` y no `SET NULL`** en la cuenta: con la columna vacía, un correo que se comprobó solo pasaría por uno confirmado con el botón y seguiría recibiendo avisos sin su dueño.
+- **Las huellas son HMAC con `SECRET_KEY`.** Cambiarla olvida lo comprobado y los rechazos: los correos de una cuenta se comprueban solos otra vez y los demás piden el botón.
+- **El orden de los candados:** `restaurante` (`FOR NO KEY UPDATE`), el candado único de los topes y las filas de `comprobacion_correo`. Nadie espera a Resend con uno en la mano.
+- **Los topes de lo que salió se cuentan aquí**, no en la memoria: valen igual con varios procesos. Los rechazos que bastan para no preguntarle más a un buzón se cuentan por cuenta (`usuario_id`); las cuentas que ya no están cuentan juntas como una.
 
 **Avisos:** excepción (§2.4).
 
@@ -621,6 +652,7 @@ Sus filas se quitan una a una; la tabla entera, no (`TRUNCATE` no pasa por INV-3
 | `llave_mesa` | Credencial de unos minutos; su purga se decide con el piloto |
 | `entrada_por_red` | Un número por restaurante y día |
 | `foto_por_borrar` | Lista de trabajo: su fila se va con el archivo |
+| `comprobacion_correo` | Purga propia (90 días desde el envío o el rechazo) |
 
 **La puerta.** `SET LOCAL carta.borrado_fisico = 'si'` deja borrar hasta el final de esa transacción. La abren `scripts/seed.py` (sólo en desarrollo) y el ayudante de las pruebas; más adelante, la purga de 24 meses y el borrado de un restaurante dado de baja (etapa 2 del ADR-024, sin aprobar). Darlo de baja no la abre: no borra nada. Ningún módulo de `app/` la abre.
 
@@ -663,6 +695,7 @@ Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el
 | `foto_por_borrar` (T-4.44) | lo que tarde en borrarse su archivo; se va antes si alguien vuelve a usarlo | `borrar_pendientes` |
 | un restaurante dado de baja (T-4.47, [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md)) | todo se queda, apagado y sin plazo: ningún texto promete una fecha. Las purgas por antigüedad de esta tabla lo alcanzan igual que a uno abierto | el borrado es la etapa 2, que espera al abogado |
 | `baja_restaurante` (T-4.47) | sin purga: una fila de ids y horas por baja | — |
+| `comprobacion_correo` (T-4.58) | 90 días desde el envío o desde el rechazo, lo último [supuesto, ADR-025 §7]: lo que dura un «No es para mí». La fila de la dirección comprobada se queda mientras lo esté, para que su enlace siga sirviendo para decir que no | purga en lotes de `TrabajoPeriodico` (`correo_comprobado.purgar`) |
 | el correo del aviso de una baja (T-4.47) | lo que dura el envío, en la memoria del proceso. No se guarda ni se registra | — |
 | respaldos | 30 días | ciclo de vida del bucket |
 

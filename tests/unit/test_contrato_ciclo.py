@@ -199,6 +199,15 @@ RUTAS_T_4_47 = {
     ("post", f"{A}/bajas/{{baja_id}}/reabrir"),
     ("get", f"{A}/bajas/{{baja_id}}/carta.csv"),
 }
+# T-4.58 (US-45): el dueño ve y comprueba el correo del restaurante; las tres últimas las abre, sin
+# cuenta, quien recibe el correo.
+RUTAS_T_4_58 = {
+    ("get", f"{A}/restaurantes/{{rid}}/correo"),
+    ("post", f"{A}/restaurantes/{{rid}}/correo/comprobacion"),
+    ("post", f"{A}/correo/ver"),
+    ("post", f"{A}/correo/aceptar"),
+    ("post", f"{A}/correo/rechazar"),
+}
 
 
 @pytest.mark.ac("AC-36.7")
@@ -726,6 +735,7 @@ def test_el_contrato_de_la_fase_no_tiene_rutas_de_mas(openapi: dict[str, Any]) -
         | RUTAS_T_4_46
         | RUTAS_T_4_52
         | RUTAS_T_4_47
+        | RUTAS_T_4_58
     )
     assert publicadas - esperadas == set(), "rutas de más"
     assert esperadas - publicadas == set(), "rutas que faltan"

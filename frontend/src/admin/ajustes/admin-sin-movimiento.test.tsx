@@ -163,7 +163,7 @@ describe('mesas sin movimiento (AC-30.15, tarjeta A4)', () => {
     expect(seccion().getByRole('alert')).toHaveTextContent(MENSAJE_MINUTOS);
     soloSeQuejaDe('Cerrar primero', MENSAJE_MINUTOS);
     await waitFor(() => expect(minutos('Cerrar primero')).toHaveFocus());
-    expect(sim.llamadas).toHaveLength(0); // ni una lectura: aquí no hay nada que comparar
+    expect(sim.llamadas.filter((l) => l.metodo !== 'correo')).toHaveLength(0); // ni una lectura: aquí no hay nada que comparar
   });
 
   // @ac AC-30.15

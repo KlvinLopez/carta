@@ -71,7 +71,7 @@ flowchart LR
 | Borde | Cloudflare plan gratuito (proxy naranja) | DNS, TLS, caché del menú y estáticos, límites de tasa, protección DDoS |
 | Autenticación | Comensal: JWT de invitado en cookie (ADR-003) · Personal: PIN → cookie de 12 h (ADR-013) · Operador: Firebase Auth (Google y enlace por correo) | Tres audiencias, tres mecanismos, ninguno comparte credenciales |
 | IA | API de Claude: `claude-opus-5-5` con documento PDF y salida estructurada | Ver §7 |
-| Correo | Resend (3,000 correos/mes y 100 al día gratis, [cuotas](https://resend.com/docs/knowledge-base/account-quotas-and-limits), leído el 22 de diciembre de 2026) | Avisos de comandas sin atender (G1) |
+| Correo | Resend (3,000 correos/mes y 100 al día gratis, [cuotas](https://resend.com/docs/knowledge-base/account-quotas-and-limits), leído el 22 de diciembre de 2026) | Avisos de comandas sin atender (G1), comprobar el correo de un restaurante (T-4.58) y avisar de una baja (T-4.47) |
 | Monitoreo | Sentry (gratis, con su monitor de caídas) · HetrixTools (gratis, cada minuto; decisión B18) · logs JSON con `request_id` | Ver 05 |
 | CI/CD | GitHub Actions → imagen en GHCR → `ssh` a la VM → `docker compose pull && up` | Sin agentes ni runners propios |
 | Infraestructura como código | `deploy/` con `docker-compose.prod.yml`, `Caddyfile`, `cloud-init.yml` para crear la VM | Terraform de GCP se archiva en `deploy/etapa2-gcp/` para la Etapa 2 |
@@ -152,6 +152,8 @@ Las rutas del ciclo de la mesa de la Spec 001 (cerrar mi cuenta, propina declara
 | `POST /restaurantes` | Alta: crea restaurante y al operador como propietario | US-15 |
 | `GET /restaurantes` · `GET /restaurantes/{rid}` · `PATCH /restaurantes/{rid}` | Mis restaurantes; nombre, logo, slug | US-15 |
 | `POST /restaurantes/{rid}/baja` `{nombre}` · `GET /bajas` · `POST /bajas/{id}/reabrir` | Dar de baja, ver las bajas vivas y volver a abrir (T-4.47, [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md)). Sólo el propietario; a otro, 404. Dado de baja, el restaurante es 404 en todas las demás rutas y no sale en `GET /restaurantes`. Contrato y errores en [04 §4.1](../mvp/04_API_Spec.md) | US-44 |
+| `GET /restaurantes/{rid}/correo` · `POST .../correo/comprobacion` | Si al correo de Ajustes le llegan avisos, y mandar el correo que lo comprueba (T-4.58, [ADR-025](../mvp/adr/ADR-025-avisos-fuera-del-panel.md) §7). Mandarlo y cambiar `email`, sólo el dueño | US-45 |
+| `POST /correo/ver` · `POST /correo/aceptar` · `POST /correo/rechazar` `{pase}` | La página del enlace (`/admin/correo`), **sin sesión**: la credencial es el pase firmado, en el cuerpo. Ver no cambia nada (T-4.58) | US-45 |
 | `GET /restaurantes/{rid}/carta.csv` · `GET /bajas/{id}/carta.csv` | La carta en un archivo que abre Excel, antes de la baja y mientras dura (T-4.47) | US-44 |
 | `POST /restaurantes/{rid}/importaciones` (multipart) · `GET .../importaciones/{id}` · `POST .../importaciones/{id}/confirmar` · `POST .../importaciones/{id}/reintentar` | Importar menú desde PDF | US-25 |
 | `GET/POST /restaurantes/{rid}/categorias` · `PATCH/DELETE /categorias/{id}` · `POST .../categorias/reordenar` | Categorías | US-16 |

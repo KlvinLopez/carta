@@ -98,6 +98,11 @@ SIN_ID: dict[tuple[str, str], tuple[str, str]] = {
     ("GET", f"{API}/admin/restaurantes"): (LISTADO, "los restaurantes del token"),
     ("GET", f"{API}/admin/bajas"): (LISTADO, "las bajas de los restaurantes del token (T-4.47)"),
     ("POST", f"{API}/admin/restaurantes"): ("propia", "crea uno nuevo del token"),
+    # Sin sesión (T-4.58): el restaurante sale del pase del correo, que va firmado. Uno de otro
+    # restaurante, inventado o purgado: `test_correo_comprobado.py`.
+    ("POST", f"{API}/admin/correo/ver"): ("propia", "el envío del pase; no escribe nada"),
+    ("POST", f"{API}/admin/correo/aceptar"): ("propia", "el envío del pase"),
+    ("POST", f"{API}/admin/correo/rechazar"): ("propia", "el envío del pase"),
     ("POST", f"{API}/p/sesion/entrar"): (
         "propia",
         "se une con la llave de la mesa (T-4.22): su secreto o sus cifras contra el código "

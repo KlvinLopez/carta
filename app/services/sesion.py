@@ -1028,8 +1028,8 @@ class TrabajoPeriodico:
             await self.vigilante.soltar()  # suelta el candado de G1 para quien venga
 
     async def ciclo(self) -> int:
-        """Corre los siete pasos (huérfanas, solicitudes, aparatos sin recoger, códigos de
-        aparato y las tres purgas de la analítica), G1 y el borrado de las fotos sin uso; el fallo
+        """Corre los ocho pasos (huérfanas, solicitudes, aparatos sin recoger, códigos de aparato,
+        comprobaciones de correo y las tres purgas de la analítica), G1 y el borrado de las fotos sin uso; el fallo
         de uno se registra y no detiene a los demás. Regresa cuántas huérfanas cerró."""
         total = 0
         try:
@@ -1042,6 +1042,7 @@ class TrabajoPeriodico:
             (self._purgar_solicitudes, "la purga de solicitudes"),
             (self._baja_de_aparatos_sin_recoger, "la baja de aparatos sin recoger"),
             (self._purgar_codigos, "la purga de códigos de aparato"),
+            (self._purgar_comprobaciones, "la purga de comprobaciones de correo"),
             # T-4.28 (ADR-022 punto 6): la visita y el conteo a 24 meses, los lotes a 24 h.
             (self._purgar_visitas, "la purga de visitas de la analítica"),
             (self._purgar_conteos, "la purga de conteos de la analítica"),
@@ -1116,6 +1117,16 @@ class TrabajoPeriodico:
             async with self.fabrica() as sesion:
                 borrados = await aparatos.purgar_codigos(sesion, lote=self.lote)
             if borrados < self.lote:
+                return
+
+    async def _purgar_comprobaciones(self) -> None:
+        # Los correos para comprobar una dirección, a los 90 días (T-4.58, 03 §7).
+        from app.services import correo_comprobado
+
+        while True:
+            async with self.fabrica() as sesion:
+                borradas = await correo_comprobado.purgar(sesion, lote=self.lote)
+            if borradas < self.lote:
                 return
 
     async def _purgar_visitas(self) -> None:

@@ -152,6 +152,9 @@ VARIANTES_ENTRADA = ("segura", "comoda")  # AC-42.13, AC-42.14: `segura` por omi
 VIAS_ENTRADA = ("cifras", "qr", "ventana")  # `ventana`: «Unirme» en la variante cómoda
 DADORES_LLAVE = ("personal", "operador", "comensal")
 CUPO_MAXIMO_LLAVE = 12  # como `ck_ajuste_max_comensales`
+# Los correos que gastan de los topes del ADR-025 §7 (`0019`): el del botón (T-4.58) y el de «Se conectó
+# otro teléfono», que todavía no manda nadie (T-4.60).
+MOTIVOS_COMPROBACION = ("comprobacion", "otro_telefono")
 # Spec 001 §5: permiso → (mesero, capitán), los valores con que nace un restaurante. El dueño puede
 # todo y no tiene filas (AC-36.6). La migración 0004 y `tr_restaurante_siembra` siembran estos
 # valores. Fijos en la v1 (AC-36.7), salvo `liberar_con_cargos` del capitán, que el dueño enciende o
@@ -316,6 +319,13 @@ class Restaurante(Base):
     variante_entrada: Mapped[str] = mapped_column(
         String(10), nullable=False, default="segura", server_default="segura"
     )
+    # Qué correo está comprobado y, si se comprobó solo, con qué cuenta (T-4.58, `0019`). Sólo lo leen
+    # y lo escriben las reglas de `app.services.correo_comprobado`. `RESTRICT`: con `SET NULL`, uno que
+    # se comprobó solo pasaría por confirmado con el botón.
+    correo_comprobado_huella: Mapped[str | None] = mapped_column(String(64))
+    correo_comprobado_usuario_id: Mapped[uuid.UUID | None] = _fk_uuid(
+        "usuario.id", ondelete="RESTRICT", nullable=True
+    )
     activo: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=text("true")
     )
@@ -344,6 +354,11 @@ class Restaurante(Base):
             f"variante_entrada IN ({_lista_sql(VARIANTES_ENTRADA)})",
             name="ck_restaurante_variante_entrada",
         ),
+        CheckConstraint(
+            "correo_comprobado_usuario_id IS NULL OR correo_comprobado_huella IS NOT NULL",
+            name="ck_restaurante_correo_comprobado",
+        ),
+        Index("idx_restaurante_correo_comprobado_usuario", "correo_comprobado_usuario_id"),
         CheckConstraint("jsonb_typeof(horarios) = 'object'", name="ck_restaurante_horarios_objeto"),
         Index("idx_restaurante_activo", "activo", postgresql_where=text("activo")),
     )
@@ -555,6 +570,37 @@ class BajaRestaurante(Base):
             unique=True,
             postgresql_where=text("deshecha_en IS NULL"),
         ),
+    )
+
+
+class ComprobacionCorreo(Base):
+    """Un correo que Carta manda a la dirección de un restaurante para comprobarla (T-4.58, `0019`,
+    ADR-025 §7, 03 §2.10). Nunca guarda la dirección, sólo sus huellas. De aquí salen los topes, qué
+    enlace sirve y a quién ya no se le escribe. Se purga (03 §7)."""
+
+    __tablename__ = "comprobacion_correo"
+
+    id: Mapped[uuid.UUID] = _id_uuid()
+    restaurante_id: Mapped[uuid.UUID] = _fk_uuid("restaurante.id", ondelete="CASCADE")
+    usuario_id: Mapped[uuid.UUID | None] = _fk_uuid(
+        "usuario.id", ondelete="SET NULL", nullable=True
+    )
+    motivo: Mapped[str] = mapped_column(String(20), nullable=False)
+    huella: Mapped[str] = mapped_column(String(64), nullable=False)  # comprueba y quita
+    huella_buzon: Mapped[str] = mapped_column(String(64), nullable=False)  # cuenta
+    pedida_en: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
+    )
+    # Cuándo lo aceptó Resend. Nulo: está saliendo, o no se sabe si salió.
+    salio_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)
+    rechazada_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)
+
+    __table_args__ = (
+        CheckConstraint(
+            f"motivo IN ({_lista_sql(MOTIVOS_COMPROBACION)})", name="ck_comprobacion_correo_motivo"
+        ),
+        Index("idx_comprobacion_correo_restaurante", "restaurante_id"),
+        Index("idx_comprobacion_correo_usuario", "usuario_id"),
     )
 
 

@@ -2546,12 +2546,12 @@
       "estado": {
         "hay": [
           {
-            "t": "Siete limpiezas cada 5 min: huérfanas, solicitudes viejas, aparatos sin recoger, códigos de aparato y las tres de la analítica (visitas y conteos a 24 meses, lotes a 24 h). Ningún reloj cierra una mesa (T-3.18).",
-            "fuente": "app/services/sesion.py (`INTERVALO_CIERRE_SEGUNDOS`); app/services/analitica.py (`MESES_DE_HISTORIA`, `VIGENCIA_LOTE`)"
+            "t": "Ocho limpiezas cada 5 min: huérfanas, solicitudes viejas, aparatos sin recoger, códigos de aparato, comprobaciones de correo de más de 90 días y las tres de la analítica (visitas y conteos a 24 meses, lotes a 24 h). Ningún reloj cierra una mesa (T-3.18).",
+            "fuente": "app/services/sesion.py (`INTERVALO_CIERRE_SEGUNDOS`); app/services/analitica.py (`MESES_DE_HISTORIA`, `VIGENCIA_LOTE`); app/services/correo_comprobado.py (`purgar`)"
           },
           {
-            "t": "G1 (T-4.2 y T-4.29): sólo revisa el worker que gana un candado de la base; avisa de la comanda que lleva más de 10 min sin atender. Sin las variables de Resend sólo lo escribe en el log.",
-            "fuente": "app/services/alertas.py (docstring); app/core/config.py (`G1_UMBRAL_MINUTOS`)"
+            "t": "G1 (T-4.2 y T-4.29): sólo revisa el worker que gana un candado de la base; avisa de la comanda que lleva más de 10 min sin atender. Sólo le escribe a un correo comprobado (T-4.58). Sin las variables de Resend, o sin comprobar, sólo lo escribe en el log.",
+            "fuente": "app/services/alertas.py (docstring); app/services/correo_comprobado.py (`correo_que_vale`); app/core/config.py (`G1_UMBRAL_MINUTOS`)"
           }
         ],
         "viene": "No aplica: no hay un trabajo de fondo decidido y por escribir.",
@@ -2573,12 +2573,12 @@
           "fuente": "app/services/sesion.py (`INTERVALO_CIERRE_SEGUNDOS`)"
         },
         {
-          "t": "G1 manda como mucho un correo por restaurante y revisión, 24 por restaurante y 80 entre todos en 24 h corridas, contados en la memoria del proceso: cada proceso que llegue a revisar tiene su propia cuenta.",
+          "t": "G1 manda como mucho un correo por restaurante y revisión, 24 por restaurante, 24 entre los de una misma cuenta y 80 entre todos en 24 h corridas, contados en la memoria del proceso: cada proceso que llegue a revisar tiene su propia cuenta.",
           "fuente": "app/services/alertas.py (`MAX_CORREOS_POR_RESTAURANTE`, `MAX_CORREOS_DEL_PROCESO`)",
           "supuesto": "DC-31"
         },
         {
-          "t": "El plan gratis de Resend deja 100 correos al día y 3,000 al mes; staging y producción comparten la cuota si usan la misma cuenta. Cuando estén T-4.58 a T-4.61, el aviso va primero por notificación y el correo queda de respaldo (ADR-025, registro B21); antes de poner la llave en producción, el buzón se comprueba con un botón (T-4.58, registro B22).",
+          "t": "El plan gratis de Resend deja 100 correos al día y 3,000 al mes; staging y producción comparten la cuota si usan la misma cuenta. Cuando estén T-4.59 a T-4.61, el aviso va primero por notificación y el correo queda de respaldo (ADR-025, registro B21); cada buzón se comprueba con un botón antes de recibir avisos (T-4.58, registro B22).",
           "fuente": "ext:resend-cuotas; docs/plan/decisiones/registro.json (B21, B22)"
         }
       ],
@@ -3492,7 +3492,7 @@
     {
       "t": "El correo de las comandas sin atender",
       "cuando": "Cuando se encienda Resend: el plan gratis deja 100 correos al día, y los topes de Carta sólo dejan sin recortes a 3 restaurantes que tengan un mal día a la vez.",
-      "remedio": "Avisar por notificación push y dejar el correo de respaldo (T-4.58 a T-4.61, ADR-025, registro B21); si no basta, pagar Resend o ajustar los topes.",
+      "remedio": "Avisar por notificación push y dejar el correo de respaldo (T-4.59 a T-4.61, ADR-025, registro B21); si no basta, pagar Resend o ajustar los topes.",
       "medir": "Correos al día por restaurante en Resend → **Emails**.",
       "fuente": "docs/plan/decisiones/registro.json (B21); app/services/alertas.py",
       "supuesto": "DC-31"
@@ -4993,7 +4993,7 @@
     {
       "ref": "trabajos",
       "archivo": "app/services/sesion.py",
-      "contiene": "Corre los siete pasos (huérfanas, solicitudes, aparatos sin recoger, códigos de"
+      "contiene": "Corre los ocho pasos (huérfanas, solicitudes, aparatos sin recoger, códigos de"
     },
     {"ref": "trabajos", "archivo": "app/services/alertas.py", "contiene": "MAX_CORREOS_POR_RESTAURANTE = 24"},
     {"ref": "trabajos", "archivo": "app/services/alertas.py", "contiene": "MAX_CORREOS_DEL_PROCESO = 80"},
