@@ -27,6 +27,7 @@ export default function PantallaAcceso({ destino: fijo }: { destino?: string } =
     proveedor,
     fallaCarga,
     reintentarCarga,
+    googleListo,
     entrarConGoogle,
     enviarEnlace,
     completarEnlace,
@@ -197,7 +198,7 @@ export default function PantallaAcceso({ destino: fijo }: { destino?: string } =
             <p className={e.texto}>Pide otro enlace con tu correo y ábrelo en este dispositivo.</p>
           )}
           <div className={e.acciones}>
-            <Boton ancho disabled={bloqueado} cargando={entrando} onClick={alGoogle}>
+            <Boton ancho disabled={bloqueado} cargando={entrando || (!bloqueado && !googleListo)} onClick={alGoogle}>
               Entrar con Google
             </Boton>
           </div>

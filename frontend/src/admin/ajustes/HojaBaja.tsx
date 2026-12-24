@@ -37,7 +37,7 @@ export function HojaBaja({
   entroOtraVez: boolean;
   onCerrar: () => void;
 }) {
-  const { api, estado, entrarOtraVezConGoogle, enviarEnlace } = useSesion();
+  const { api, estado, googleListo, entrarOtraVezConGoogle, enviarEnlace } = useSesion();
   const { darDeBaja, vigilarBajas, comprobarBajas, sinConstar } = useRestauranteActivo();
   const servicio = useMemo(() => crearServicioBaja(api), [api]);
   const correo = estado.tipo === 'con-sesion' ? estado.usuario.correo : null;
@@ -264,7 +264,7 @@ export function HojaBaja({
               </p>
             )}
             <div className={b.botones}>
-              <Boton ancho className={b.plano} cargando={entrando} conservarFoco onClick={() => void conGoogle()}>
+              <Boton ancho className={b.plano} cargando={entrando || !googleListo} conservarFoco onClick={() => void conGoogle()}>
                 Entrar con Google
               </Boton>
               {correo && (

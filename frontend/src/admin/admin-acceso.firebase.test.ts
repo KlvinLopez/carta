@@ -122,6 +122,27 @@ describe('proveedor Firebase (SDK simulado)', () => {
     expect(opciones.persistence).not.toContain('local');
   });
 
+  // @ac AC-43.15
+  it('inicia con el resolver que no espera a Google, y siempre con el mismo', async () => {
+    class DelSdk {}
+    vi.resetModules();
+    const antes = sdk.browserPopupRedirectResolver;
+    sdk.browserPopupRedirectResolver = DelSdk as unknown as string;
+    try {
+      const { crearProveedorFirebase: crear } = await import('./acceso/proveedor');
+      await crear(CONFIG);
+      await crear(CONFIG);
+      const [uno, otro] = sdk.initializeAuth.mock.calls.map(
+        (args) => (args as unknown as [unknown, { popupRedirectResolver: typeof DelSdk }])[1].popupRedirectResolver,
+      );
+      expect(uno.prototype).toBeInstanceOf(DelSdk);
+      expect(Object.hasOwn(uno.prototype, '_shouldInitProactively')).toBe(true);
+      expect(otro).toBe(uno); // con otro, el SDK diría que la app ya está iniciada con otras opciones
+    } finally {
+      sdk.browserPopupRedirectResolver = antes;
+    }
+  });
+
   it('una segunda carga del proveedor (Reintentar) reutiliza el auth ya inicializado', async () => {
     sdk.initializeAuth.mockImplementationOnce(() => {
       throw new Error('auth/already-initialized');

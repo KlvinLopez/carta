@@ -659,6 +659,39 @@ describe('SDK que no carga o que se cuelga (A2, B8)', () => {
     });
   });
 
+  it('la sesión no espera a Google: mientras se prepara sólo espera su botón, y el correo ya sirve (T-4.42)', async () => {
+    const prov = crearProveedor();
+    let terminar = () => {};
+    const prepararGoogle = vi.fn(() => new Promise<void>((listo) => (terminar = listo)));
+    montar('/admin/acceso', async () => ({ ...prov.proveedor, prepararGoogle }));
+    await waitFor(() => expect(prov.proveedor.suscribir).toHaveBeenCalled());
+    expect(prepararGoogle).not.toHaveBeenCalled(); // primero la sesión
+    await act(async () => prov.emitir(null));
+    expect(prepararGoogle).toHaveBeenCalledOnce();
+    const google = screen.getByRole('button', { name: 'Entrar con Google' });
+    expect(google).toBeDisabled();
+    await userEvent.type(screen.getByLabelText('Tu correo'), 'ana@ejemplo.mx');
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar enlace' }));
+    expect(prov.proveedor.enviarEnlace).toHaveBeenCalledWith('ana@ejemplo.mx');
+    await act(async () => prov.emitir(null)); // renovar el token no vuelve a pedirlo
+    expect(prepararGoogle).toHaveBeenCalledOnce();
+    await act(async () => terminar());
+    expect(prov.proveedor.entrarConGoogle).not.toHaveBeenCalled();
+  });
+
+  it('con Google ya preparado su botón responde (T-4.42)', async () => {
+    const prov = crearProveedor();
+    let terminar = () => {};
+    const prepararGoogle = () => new Promise<void>((listo) => (terminar = listo));
+    montar('/admin/acceso', async () => ({ ...prov.proveedor, prepararGoogle }));
+    await waitFor(() => expect(prov.proveedor.suscribir).toHaveBeenCalled());
+    await act(async () => prov.emitir(null));
+    expect(screen.getByRole('button', { name: 'Entrar con Google' })).toBeDisabled();
+    await act(async () => terminar());
+    await userEvent.click(screen.getByRole('button', { name: 'Entrar con Google' }));
+    expect(prov.proveedor.entrarConGoogle).toHaveBeenCalledOnce();
+  });
+
   it('B8: «Entrar con Google» atascado en «entrando» se reinicia al volver con «atrás» (pageshow)', async () => {
     const prov = crearProveedor();
     prov.proveedor.entrarConGoogle.mockImplementation(() => new Promise(() => {})); // navega fuera
