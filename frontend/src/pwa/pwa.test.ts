@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { archivosDeLaPrecarga, calcularArmazon, listarDist } from '../../scripts/armazon.mjs';
 import { manejarPreloadError, type Ventana } from '../recarga';
-import { liberarServiceWorker, registrarServiceWorker } from './registro';
+import { direccionDelWorker, liberarServiceWorker, registrarServiceWorker } from './registro';
 import { CABECERA_COPIA, PREFIJOS_SPA, RUTAS_SPA, RUTA_MENU, esFalloDeServidor, esGuardable, esPeticionDeMenu } from './rutas';
 
 const ORIGEN = 'https://carta.test';
@@ -142,6 +142,38 @@ describe('registro del service worker', () => {
     expect(register).not.toHaveBeenCalled();
     alCargar();
     expect(register).toHaveBeenCalledWith('/sw.js', { scope: '/', updateViaCache: 'none' });
+  });
+  // @ac AC-43.15
+  it('con Trusted Types registra lo que aprueba la política «carta», que sólo acepta /sw.js', () => {
+    const creadas: string[] = [];
+    let aprobar: (texto: string) => string = () => '';
+    // Como el navegador: la regla corre dentro y lo que sale es un objeto, no un texto.
+    const fabrica = {
+      createPolicy: (nombre: string, reglas: { createScriptURL(texto: string): string }) => {
+        creadas.push(nombre);
+        aprobar = (texto) => reglas.createScriptURL(texto);
+        return { createScriptURL: (texto: string) => ({ aprobado: reglas.createScriptURL(texto) }) };
+      },
+    };
+    const register = vi.fn().mockResolvedValue(undefined);
+    registrarServiceWorker({ serviceWorker: { register } }, { addEventListener: vi.fn(), document: { readyState: 'complete' } }, true, fabrica);
+    expect(creadas).toEqual(['carta']);
+    expect(register).toHaveBeenCalledWith({ aprobado: '/sw.js' }, { scope: '/', updateViaCache: 'none' });
+    for (const otra of ['', '/sw.js?x', '/sw.js ', 'sw.js', '//evil.test/sw.js', 'https://carta.test/sw.js', '/SW.js']) {
+      expect(() => aprobar(otra)).toThrow(TypeError);
+      expect(() => direccionDelWorker(fabrica, otra)).toThrow(TypeError);
+    }
+  });
+  it('si el navegador no deja crear la política, la app sigue sin worker', () => {
+    const register = vi.fn();
+    const fabrica = {
+      createPolicy: () => {
+        throw new TypeError('Policy "carta" disallowed.');
+      },
+    };
+    const pagina = { addEventListener: vi.fn(), document: { readyState: 'complete' as const } };
+    expect(() => registrarServiceWorker({ serviceWorker: { register } }, pagina, true, fabrica)).not.toThrow();
+    expect(register).not.toHaveBeenCalled();
   });
   it('sin soporte del navegador o con un registro que falla, no lanza', async () => {
     registrarServiceWorker({}, { addEventListener: vi.fn(), document: { readyState: 'complete' } }, true);
