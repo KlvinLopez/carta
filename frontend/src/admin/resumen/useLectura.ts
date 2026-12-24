@@ -13,7 +13,8 @@ export type Lectura<T> =
 /**
  * Una lectura de la tarjeta del panel: al entrar y al volver a la pestaña, **sin sondeo** (T-4.6). Al volver, lo de
  * antes se queda hasta que llega la lectura nueva; si falla, se quita. Una respuesta que no pasa `valida` es un fallo
- * de carga: la tarjeta va encima del menú y no puede llevárselo. `leer` tiene que ser estable.
+ * de carga: la tarjeta va encima del menú y no puede llevárselo. `leer` y `valida` tienen que ser estables: con una
+ * función nueva en cada render, la lectura se relanza sin fin.
  */
 export function useLectura<T>(leer: (signal: AbortSignal) => Promise<T>, valida: (dato: T) => boolean) {
   const [estado, setEstado] = useState<Lectura<T>>({ tipo: 'cargando' });

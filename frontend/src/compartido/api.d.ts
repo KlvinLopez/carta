@@ -2257,8 +2257,9 @@ export interface paths {
          * Ver Liberadas Sin Pago
          * @description Las mesas que se liberaron con consumo sin cobrar en los últimos 30 días del restaurante, hoy
          *     incluido: mesa, día, hora, quién y cuánto, la última primero y 20 como mucho (`hay_mas`). Sólo
-         *     para el propietario. Cuenta en el mismo límite que el resumen y contesta como él si hay
-         *     demasiadas lecturas a la vez (429 y 503).
+         *     para el propietario. Como mucho 30 por minuto y operador (429), aparte de las del resumen. Va por
+         *     los mismos turnos que él: 503 `SERVICIO_OCUPADO` si hay demasiadas a la vez o la base no contesta
+         *     a tiempo.
          */
         get: operations["ver_liberadas_sin_pago_api_v1_admin_restaurantes__rid__liberadas_sin_pago_get"];
         put?: never;
@@ -3738,7 +3739,7 @@ export interface components {
             fuiste_tu: boolean;
             /**
              * Sin Pagar Centavos
-             * @description Lo que quedó sin cobrar, sin propina: el `sin_pagar_centavos` que veía quien la liberó.
+             * @description Lo que quedó sin cobrar al liberarla, sin propina.
              */
             sin_pagar_centavos: number;
         };

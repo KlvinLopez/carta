@@ -1,8 +1,8 @@
 """T-4.54 (AC-29.18): las mesas liberadas sin cobrar, a la vista del dueño.
 
-El monto se compara siempre con `sin_pagar_centavos` del 409 que da liberar sin permiso: es lo que
-vio quien después la liberó, calculado aquí de lo que quedó guardado. Ese número además va escrito a
-mano en cada caso, para que un fallo compartido por los dos no pase por bueno.
+El monto se compara con `sin_pagar_centavos` del 409 que da liberar sin permiso: es lo que se debía,
+calculado aquí de lo que quedó guardado. Ese número además va escrito a mano, para que un fallo
+compartido por los dos no pase por bueno.
 """
 
 from __future__ import annotations
@@ -15,9 +15,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from httpx import AsyncClient, Response
-from sqlalchemy import delete, event, text, update
+from sqlalchemy import delete, event, func, select, text, update
 
 from app.db.models import (
+    MiembroSesion,
     OperadorRestaurante,
     PersonalRestaurante,
     RepartoCargo,
@@ -32,6 +33,7 @@ from tests.integration.test_cuenta_en_la_mesa import Mesa7, mesa7
 from tests.invitado_pruebas import con_token
 from tests.op_mesa_pruebas import Ceiba, ceiba, codigo
 from tests.personal_pruebas import fijar_permiso
+from tests.rollback_pruebas import V010
 
 __all__ = ["ceiba", "mesa7"]
 
@@ -73,7 +75,7 @@ async def _montos(c: Ceiba, quien: dict[str, str]) -> list[int]:
 
 
 async def _libera(c: Ceiba, token: str) -> int:
-    """Marisol intenta liberar (409: ve cuánto falta), Ernesto libera así. Da lo que vio Marisol."""
+    """Marisol intenta liberar (409 con cuánto falta) y Ernesto libera así. Da lo que dijo el 409."""
     r = await c.en_mesa("liberar", token)
     assert codigo(r) == (409, "CARGOS_SIN_PAGAR"), r.text
     debe: int = r.json()["error"]["detalles"]["sin_pagar_centavos"]
@@ -88,7 +90,7 @@ async def _paga(m: Mesa7, token: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# El monto es el que vio quien la liberó
+# El monto es lo que se debía al liberarla
 # ---------------------------------------------------------------------------
 # `mesa7`: Ana $130, Beto $480 y Carla $200, confirmado, con la ronda enviada.
 
@@ -220,6 +222,42 @@ async def test_sin_nada_por_cobrar_no_sale(ceiba: Ceiba, duena: dict[str, str]) 
     assert await _montos(c, duena) == []
 
 
+async def test_lo_de_un_retirado_cuenta_como_sin_responsable(
+    ceiba: Ceiba, duena: dict[str, str]
+) -> None:
+    c = ceiba
+    ana, beto = await c.comensales(2)
+    await c.ronda([ana, beto], cocina="servida")
+    await c.sesion.execute(
+        update(MiembroSesion)
+        .where(MiembroSesion.id == UUID(c.miembro(beto)))
+        .values(estado="retirado", retirado_en=datetime.now(UTC))
+    )
+    await c.sesion.commit()
+    assert await _libera(c, ana) == 20_000  # dos platillos de $100.00
+    assert await _montos(c, duena) == [20_000]
+
+
+async def test_tras_el_paso_previo_al_rollback_quien_pago_sigue_sin_contar(
+    mesa7: Mesa7, duena: dict[str, str]
+) -> None:
+    """El SQL de verdad de `v0.1.0` pasa a `activo` a quien pagó también en mesas ya cerradas."""
+    await _paga(mesa7, mesa7.beto)
+    assert await _libera(mesa7.c, mesa7.ana) == 33_000
+    pagados = (
+        select(func.count())
+        .select_from(MiembroSesion)
+        .where(MiembroSesion.estado == "pagada", MiembroSesion.pago_validado_en.is_not(None))
+    )
+    assert await mesa7.c.sesion.scalar(pagados) == 1
+    conexion = await mesa7.c.sesion.connection()
+    await conexion.exec_driver_sql(V010.archivo.read_text(encoding="utf-8"))
+    await mesa7.c.sesion.commit()
+    assert await mesa7.c.sesion.scalar(pagados) == 0  # el archivo sí le quitó el estado
+    await mesa7.c.sesion.refresh(mesa7.c.restaurante)
+    assert await _montos(mesa7.c, duena) == [33_000]
+
+
 # ---------------------------------------------------------------------------
 # Lo que dice y lo que no
 # ---------------------------------------------------------------------------
@@ -268,6 +306,26 @@ async def test_tu_es_solo_quien_mira(ceiba: Ceiba, nombre: str | None) -> None:
     assert (suya["fuiste_tu"], suya["quien"]) == (True, nombre)
     (ajena,) = (await _lee(c, socio))["mesas"]
     assert (ajena["fuiste_tu"], ajena["quien"]) == (False, nombre)
+
+
+async def test_cada_mesa_con_su_monto_y_su_autor(ceiba: Ceiba, duena: dict[str, str]) -> None:
+    c = ceiba
+    una = await c.comensal()
+    await c.ronda([una], cocina="servida")
+    assert await _libera(c, una) == 10_000  # Ernesto
+    dos = await c.comensales(2)
+    await c.ronda(dos, cocina="servida")
+    r = await c.cliente.post(
+        f"{ADMIN}/{c.restaurante.id}/pedidos/mesas/{c.mesa_id}/liberar",
+        headers=duena,
+        json={"sesion_id": c.sesion_id(dos[0]), "con_cargos": True},
+    )
+    assert r.status_code == 200, r.text
+    filas = (await _lee(c, duena))["mesas"]
+    assert [(f["quien"], f["fuiste_tu"], f["sin_pagar_centavos"]) for f in filas] == [
+        ("Lupe", True, 20_000),
+        ("Ernesto", False, 10_000),
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -384,6 +442,31 @@ async def test_pasada_la_medianoche_la_ventana_se_recorre(
     assert (len(antes.mesas), len(despues.mesas)) == (1, 0)
 
 
+async def test_la_ruta_usa_la_zona_del_restaurante(ceiba: Ceiba, duena: dict[str, str]) -> None:
+    c = ceiba
+    zona = "Pacific/Kiritimati"  # UTC+14: la hora nunca coincide con la de UTC ni la de México
+    await c.sesion.execute(
+        text("UPDATE restaurante SET zona_horaria = :z WHERE id = :r"),
+        {"z": zona, "r": c.restaurante.id},
+    )
+    await c.sesion.commit()
+    token = await c.comensal()
+    await c.ronda([token], cocina="servida")
+    await _libera(c, token)
+    fin = await c.sesion.scalar(
+        select(SesionGrupal.fin).where(SesionGrupal.id == UUID(c.sesion_id(token)))
+    )
+    assert fin is not None
+    local = fin.astimezone(ZoneInfo(zona))
+
+    antes = datetime.now(ZoneInfo(zona)).date().isoformat()
+    cuerpo = await _lee(c, duena)
+    despues = datetime.now(ZoneInfo(zona)).date().isoformat()
+    (fila,) = cuerpo["mesas"]
+    assert (fila["dia"], fila["hora"]) == (local.date().isoformat(), f"{local:%H:%M}")
+    assert cuerpo["hoy"] in (antes, despues)
+
+
 # ---------------------------------------------------------------------------
 # El tope, y lo que cuesta
 # ---------------------------------------------------------------------------
@@ -412,13 +495,13 @@ async def test_con_mas_del_tope_salen_las_ultimas_y_lo_dice(
     )
 
 
-async def _sentencias_de_una_lectura(c: Ceiba) -> list[str]:
+async def _sentencias_de_una_lectura(c: Ceiba) -> list[tuple[str, tuple[Any, ...]]]:
     motor = (await c.sesion.connection()).engine.sync_engine
-    sentencias: list[str] = []
+    sentencias: list[tuple[str, tuple[Any, ...]]] = []
 
     def anotar(*args: Any) -> None:
         if not args[2].lstrip().upper().startswith(("SAVEPOINT", "RELEASE", "ROLLBACK")):
-            sentencias.append(args[2])
+            sentencias.append((args[2], tuple(args[3])))
 
     rid = c.restaurante.id
     event.listen(motor, "before_cursor_execute", anotar)
@@ -443,6 +526,9 @@ async def test_las_mismas_sentencias_con_una_mesa_que_con_varias(
     assert len(await _sentencias_de_una_lectura(ceiba)) == len(con_una)
     # La hora, las mesas, sus cargos y los nombres de quien liberó (aquí, sólo personal).
     assert len(con_una) == 4, con_una
+    # El tope lo pone la base: una fila más de las que se enseñan, para saber si hubo otras.
+    sql, parametros = con_una[1]
+    assert "LIMIT" in sql and 21 in parametros, con_una[1]
 
 
 async def test_va_por_turnos(
@@ -458,12 +544,26 @@ async def test_va_por_turnos(
     assert r.headers["retry-after"] == "5"
 
 
-async def test_comparte_el_limite_del_resumen(ceiba: Ceiba, duena: dict[str, str]) -> None:
+async def test_pasado_el_plazo_es_un_503_y_no_un_500(
+    cliente: AsyncClient,
+    ceiba: Ceiba,
+    duena: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(metricas, "PLAZO_SENTENCIA_MS", 50)
+    monkeypatch.setattr(metricas, "consulta_liberadas", lambda *_: select(func.pg_sleep(5)))
+    r = await cliente.get(_ruta(ceiba.restaurante.id), headers=duena)
+    assert codigo(r) == (503, "SERVICIO_OCUPADO")
+    assert r.headers["retry-after"] == "5"
+
+
+async def test_tiene_su_cupo_aparte_del_resumen(ceiba: Ceiba, duena: dict[str, str]) -> None:
     c = ceiba
     resumen = f"{ADMIN}/{c.restaurante.id}/resumen"
-    for _ in range(29):
+    for _ in range(30):
         assert (await c.cliente.get(resumen, headers=duena)).status_code == 200
-    await _lee(c, duena)
+    for _ in range(30):
+        await _lee(c, duena)
     r = await c.cliente.get(_ruta(c.restaurante.id), headers=duena)
     assert codigo(r) == (429, "DEMASIADAS_PETICIONES")
 

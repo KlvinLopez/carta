@@ -550,8 +550,8 @@ def consulta_liberadas(restaurante_id: UUID, inicio: datetime) -> Select[*tuple[
 
 
 def consulta_cargos(sesiones: Sequence[UUID]) -> Select[*tuple[Any, ...]]:
-    """Cada cargo vigente y confirmado de esas sesiones, con quién responde y en qué quedó. Un
-    cargo sin filas de reparto sale una vez, sin nadie."""
+    """Cada cargo vigente y confirmado de esas sesiones, con quién responde y si le validaron el
+    pago. Un cargo sin filas de reparto sale una vez, sin nadie."""
     return (
         select(
             OrdenPersonal.sesion_id,
@@ -559,7 +559,7 @@ def consulta_cargos(sesiones: Sequence[UUID]) -> Select[*tuple[Any, ...]]:
             ItemOrden.subtotal,
             RepartoCargo.posicion,
             RepartoCargo.parte_pb,
-            MiembroSesion.estado,
+            MiembroSesion.pago_validado_en,
         )
         .join(OrdenPersonal, OrdenPersonal.id == ItemOrden.orden_id)
         .outerjoin(RepartoCargo, RepartoCargo.item_id == ItemOrden.id)
@@ -671,16 +671,21 @@ async def resumen(
 
 def _sin_pagar(filas: Sequence[Any]) -> dict[UUID, int]:
     """Por sesión, lo que se debía al liberarla: cada cargo menos la parte de quien ya había pagado.
-    Lo que no tiene responsable también se debía."""
-    cargos: dict[tuple[UUID, UUID], tuple[int, list[tuple[int, int, str]]]] = {}
-    for sesion_id, item_id, subtotal, posicion, parte_pb, estado in filas:
+    Lo que no tiene responsable también se debía.
+
+    Quién pagó se lee de `pago_validado_en`, que sólo escribe `ciclo.validar_pago`, y no de
+    `miembro_sesion.estado`: con la mesa viva dicen lo mismo, pero el paso previo al rollback a
+    `v0.1.0` (`deploy/rollback/v0.1.0.sql`) pasa a `activo` a quien pagó también en mesas ya
+    cerradas, y les deja esa marca."""
+    cargos: dict[tuple[UUID, UUID], tuple[int, list[tuple[int, int, datetime | None]]]] = {}
+    for sesion_id, item_id, subtotal, posicion, parte_pb, validado_en in filas:
         _, partes = cargos.setdefault((sesion_id, item_id), (a_centavos(subtotal), []))
         if parte_pb is not None:
-            partes.append((posicion, parte_pb, estado))
+            partes.append((posicion, parte_pb, validado_en))
     debe: Counter[UUID] = Counter()
     for (sesion_id, _), (subtotal_centavos, partes) in cargos.items():
         importes = repartir(subtotal_centavos, [(p, pb) for p, pb, _ in partes])
-        pagado = sum(i for (_, _, e), i in zip(partes, importes, strict=True) if e == "pagada")
+        pagado = sum(i for (_, _, v), i in zip(partes, importes, strict=True) if v is not None)
         debe[sesion_id] += subtotal_centavos - pagado
     return debe
 

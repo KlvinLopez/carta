@@ -44,6 +44,7 @@ async function volverALaPestana() {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe('las mesas liberadas sin cobrar, en la tarjeta del panel', () => {
@@ -67,6 +68,22 @@ describe('las mesas liberadas sin cobrar, en la tarjeta del panel', () => {
     );
     await lista();
     expect(renglones().map((t) => t!.split(' · ')[1])).toEqual(['hoy, 00:05', 'jueves, 09:00', '11 nov, 23:59']);
+  });
+
+  // @ac AC-29.18
+  it('una de ayer dice su día, no «hoy»', async () => {
+    montar(con([mesa(1, { dia: '2026-11-17' })]));
+    await lista();
+    expect(renglones()[0]).toContain('· martes, 22:10 ·');
+  });
+
+  // @ac AC-29.18
+  it('el día no se recorre con el teléfono en México', async () => {
+    vi.stubEnv('TZ', 'America/Mexico_City');
+    expect(new Date('2026-11-14T00:00:00Z').getDate()).toBe(13); // la zona de la prueba sí cambió
+    montar(con([mesa(5)]));
+    await lista();
+    expect(renglones()[0]).toContain('sábado');
   });
 
   // @ac AC-29.18
@@ -139,6 +156,7 @@ describe('las mesas liberadas sin cobrar, en la tarjeta del panel', () => {
     ['sin lista', { ...sinLiberadas, mesas: undefined }],
     ['sin el día', { ...sinLiberadas, hoy: '' }],
     ['con una fila rota', { ...sinLiberadas, mesas: [{ ...mesa(1), sin_pagar_centavos: undefined }] }],
+    ['con una fila sin día', { ...sinLiberadas, mesas: [{ ...mesa(1), dia: '' }] }],
   ])('una respuesta %s es un fallo de carga, no una pantalla rota', async (_, respuesta) => {
     const servicio: ServicioResumen = {
       leer: () => Promise.resolve(resumenSemilla),
@@ -155,6 +173,20 @@ describe('las mesas liberadas sin cobrar, en la tarjeta del panel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar las cuentas de hoy.');
     await lista();
     expect(renglones()).toHaveLength(1);
+  });
+
+  // @ac AC-29.18
+  it('sin resumen (404) las mesas se ven', async () => {
+    montar(con([mesa(5)]), new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No.', {}));
+    await lista();
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  // @ac AC-29.18
+  it('sin resumen (404) el fallo de las liberadas se dice', async () => {
+    montar(new TypeError('sin red'), new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No.', {}));
+    expect(await screen.findByRole('status')).toHaveTextContent('No pudimos cargar las mesas');
+    expect(screen.queryByRole('table')).toBeNull();
   });
 
   // @ac AC-29.18

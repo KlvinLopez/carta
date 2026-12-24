@@ -17,7 +17,7 @@ from app.api.admin.dependencias import (
     dueno_del_restaurante,
     restaurante_del_operador,
 )
-from app.api.admin.limites import contar_resumen
+from app.api.admin.limites import contar_liberadas, contar_resumen
 from app.db import Restaurante, get_db_session
 from app.schemas.comun import errores
 from app.schemas.resumen import LiberadasSinPago, ResumenRestaurante
@@ -74,14 +74,15 @@ async def ver_resumen(
 )
 async def ver_liberadas_sin_pago(
     response: Response,
-    _limite: None = Depends(contar_resumen),
+    _limite: None = Depends(contar_liberadas),
     dueno: DuenoActual = Depends(dueno_del_restaurante),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> metricas.LiberadasSinPago:
     """Las mesas que se liberaron con consumo sin cobrar en los últimos 30 días del restaurante, hoy
     incluido: mesa, día, hora, quién y cuánto, la última primero y 20 como mucho (`hay_mas`). Sólo
-    para el propietario. Cuenta en el mismo límite que el resumen y contesta como él si hay
-    demasiadas lecturas a la vez (429 y 503)."""
+    para el propietario. Como mucho 30 por minuto y operador (429), aparte de las del resumen. Va por
+    los mismos turnos que él: 503 `SERVICIO_OCUPADO` si hay demasiadas a la vez o la base no contesta
+    a tiempo."""
     response.headers["Cache-Control"] = "private, no-store"
     return await metricas.liberadas_sin_pago(
         sesion, dueno.restaurante.id, dueno.restaurante.zona_horaria, dueno.usuario_id

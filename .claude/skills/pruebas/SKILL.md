@@ -441,3 +441,10 @@ async with async_session() as s:
 ## Una pantalla que cambia de restaurante (trampa de T-4.54)
 
 **«Al cambiar de restaurante no queda nada del anterior» se mira en el primer cuadro.** `rerender` corre los efectos antes de volver, así que la prueba sale verde aunque el dato viejo se haya pintado. Pon junto al componente una sonda que anote `document.body.textContent` en un `useLayoutEffect` (`admin/resumen/admin-liberadas.test.tsx`). Se arregla con `key` por restaurante, y la prueba se pone en rojo quitándola.
+
+## Lo que una lista o una fecha no prueban solas (ronda de T-4.54)
+
+- **Una lectura que devuelve varias filas se prueba con dos filas distintas en todo** (monto y autor). Con una sola, sumar todo en cada fila, o tomar el autor de la primera, pasa.
+- **Lo que la ruta le pasa al servicio se prueba por la ruta**, con un valor que no sea el de fábrica (la zona `Pacific/Kiritimati`): las pruebas del servicio no ven que la ruta mande otra cosa.
+- **La CI corre en UTC:** un formateo de fecha que dependa de la zona del teléfono se prueba con `vi.stubEnv('TZ', 'America/Mexico_City')`, comprobando dentro de la prueba que la zona sí cambió.
+- **Lo que se deduce de un `estado` que otro proceso reescribe** (el paso previo a un rollback) se lee mejor de la marca que se queda (`pago_validado_en`), y se prueba corriendo el `.sql` de verdad.

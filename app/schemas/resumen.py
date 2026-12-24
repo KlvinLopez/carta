@@ -90,8 +90,7 @@ class LiberadaSinPago(Esquema):
     )
     fuiste_tu: bool = Field(description="La liberó quien está preguntando.")
     sin_pagar_centavos: int = Field(
-        description="Lo que quedó sin cobrar, sin propina: el `sin_pagar_centavos` que veía quien "
-        "la liberó.",
+        description="Lo que quedó sin cobrar al liberarla, sin propina.",
         ge=0,
     )
 
