@@ -1139,15 +1139,13 @@ async def purgar(sesion: AsyncSession, *, lote: int = 500) -> int:
         .limit(lote)
         .with_for_update(skip_locked=True)
     )
-    quitados = 0
-    for tabla, cuales in ((SuscripcionAviso, vencidos), (IntentoAviso, viejos)):
-        # En dos sentencias: una subconsulta con `LIMIT` dentro de `IN` se puede evaluar más de una vez.
-        ids = list(await sesion.scalars(cuales))
-        if ids:
-            await sesion.execute(delete(tabla).where(tabla.id.in_(ids)))
-        quitados = max(quitados, len(ids))
+    # En dos sentencias: una subconsulta con `LIMIT` dentro de `IN` se puede evaluar más de una vez.
+    telefonos = list(await sesion.scalars(vencidos))
+    await sesion.execute(delete(SuscripcionAviso).where(SuscripcionAviso.id.in_(telefonos)))
+    intentos = list(await sesion.scalars(viejos))
+    await sesion.execute(delete(IntentoAviso).where(IntentoAviso.id.in_(intentos)))
     await sesion.commit()
-    return quitados
+    return max(len(telefonos), len(intentos))
 
 
 _mensajero: Mensajero | None = None
