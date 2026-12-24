@@ -137,6 +137,7 @@ SIGNIFICA = {
     "Access-Control-Allow-Origin": "otro sitio podría leer respuestas de Carta",
     "Cache-Control": "el borde o el navegador guardarían lo que no deben (o dejarían de guardar)",
     "Location": "la mudanza manda a otro sitio o pierde la ruta",
+    "Content-Type": "no es la respuesta que se pidió, o el navegador no sabe cuál creer",
 }
 
 # --- Red -----------------------------------------------------------------------------------------
@@ -207,6 +208,14 @@ class Red:
                 cuerpo += trozo
                 if time.monotonic() > limite:
                     raise NoSePudo(f"la respuesta tardó más de {self.plazo:g} s")
+            # Nada de esto lanza solo: `read1` devuelve vacío ante un corte, y tras una línea de
+            # cabecera mal formada las que van detrás (quizá la que sobra) ya no se leen.
+            if len(cuerpo) >= CUERPO_MAXIMO:
+                raise NoSePudo(f"el cuerpo pasa de {CUERPO_MAXIMO} bytes y no se leyó entero")
+            if respuesta.length:
+                raise NoSePudo(f"la respuesta llegó cortada: faltan {respuesta.length} bytes")
+            if respuesta.headers.defects:
+                raise NoSePudo("hay una línea de cabecera mal formada: no se leen las de detrás")
             cabeceras = tuple(respuesta.getheaders())
             return Respuesta(
                 respuesta.status, cabeceras, _descomprimir(bytes(cuerpo), respuesta.headers)
@@ -332,6 +341,19 @@ def archivo(comienzo: bytes = b"") -> Cuerpo:
 def _muestra(respuesta: Respuesta) -> str:
     texto = " ".join(respuesta.cuerpo[:160].decode("utf-8", "replace").split())
     return f"«{texto}»" if texto else "un cuerpo vacío"
+
+
+def _puede_traer_datos(fila: Fila, respuesta: Respuesta) -> bool:
+    """Un 2xx donde se espera un rechazo puede ser la autenticación rota: el cuerpo llevaría datos
+    de un restaurante, y el registro del despliegue es público."""
+    return fila.estado >= 400 and 200 <= respuesta.estado < 300
+
+
+def _sin_imprimir(respuesta: Respuesta) -> str:
+    return (
+        f"un {respuesta.estado} con {len(respuesta.cuerpo)} bytes "
+        "(no se imprimen: podrían ser datos)"
+    )
 
 
 @dataclass(frozen=True)
@@ -609,10 +631,15 @@ def comparar(
                 "«Para la maestra: Cloudflare»): tras un Rollback la carta se abriría en el panel",
             )
         elif respuesta.estado != 403 or _codigo_de(respuesta) is not None:
+            llego = (
+                _sin_imprimir(respuesta)
+                if _puede_traer_datos(fila, respuesta)
+                else f"{respuesta.estado} {_codigo_de(respuesta) or _muestra(respuesta)}"
+            )
             mirada.rojo(
                 "reparto",
                 "403 del borde",
-                f"{respuesta.estado} {_codigo_de(respuesta) or _muestra(respuesta)}",
+                llego,
                 "la carta no está cerrada en la dirección del panel",
             )
         return mirada.diferencias
@@ -624,11 +651,15 @@ def comparar(
             f"{respuesta.estado} {_codigo_de(respuesta) or ''}".strip(),
             "no contesta lo que esta dirección debe contestar",
         )
-    tipo = respuesta.primera("Content-Type")
-    if fila.tipo and fila.tipo not in tipo.lower():
-        mirada.rojo("Content-Type", fila.tipo, f"«{tipo}»", "no es la respuesta que se pidió")
-    if fila.cuerpo is not None and (problema := fila.cuerpo(respuesta)) is not None:
-        mirada.rojo("cuerpo", f"el de {fila.ruta}", problema)
+    tipo = mirada.una_sola("Content-Type")
+    if fila.tipo and len(respuesta.todas("Content-Type")) <= 1:
+        if fila.tipo not in (tipo or "").lower():
+            mirada.rojo("Content-Type", fila.tipo, f"«{tipo or ''}»")
+    if fila.cuerpo is not None:
+        if _puede_traer_datos(fila, respuesta):
+            mirada.rojo("cuerpo", f"el de {fila.ruta}", _sin_imprimir(respuesta))
+        elif (problema := fila.cuerpo(respuesta)) is not None:
+            mirada.rojo("cuerpo", f"el de {fila.ruta}", problema)
 
     mirada.csp(fila.sitio, dominio)
     for nombre, valor in FIJAS.items():

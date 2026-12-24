@@ -370,6 +370,16 @@ def test_ci_tiene_el_job_imagen_con_el_verificar_del_brief() -> None:
                 assert re.fullmatch(ACCION_POR_SHA, paso["uses"]), paso["uses"]
 
 
+@pytest.mark.ac("AC-43.19")
+def test_ci_no_puede_saltarse_ni_tragarse_la_comprobacion_de_cabeceras() -> None:
+    imagen = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]["imagen"]
+    (paso,) = [p for p in imagen["steps"] if "comprobar_cabeceras.py" in p.get("run", "")]
+    for nodo in (paso, imagen):
+        assert "continue-on-error" not in nodo and "if" not in nodo
+    assert "||" not in paso["run"] and "set +e" not in paso["run"]
+    assert paso["run"].strip().startswith("python3 scripts/comprobar_cabeceras.py --local")
+
+
 def test_ci_no_cancela_la_corrida_de_otro_evento_sobre_la_misma_punta() -> None:
     """La regla de `master` cuenta un trabajo exigido cancelado como no pasado.
 
@@ -521,6 +531,10 @@ def test_deploy_exige_ci_en_verde_master_y_etiqueta_semver() -> None:
     assert trabajos["humo"]["needs"] == ["verificar", "produccion"]
     # `:latest` en GHCR sólo se mueve si producción quedó desplegada.
     assert {"verificar", "produccion"} <= set(trabajos["publicar"]["needs"])
+    # La imagen se publica aunque `humo` salga en rojo: producción ya está sirviendo ese código.
+    assert "humo" not in trabajos["publicar"]["needs"]
+    # Con un `if`, un *Rollback* a mano (`workflow_dispatch`) podría quedarse sin humo (AC-43.19).
+    assert "if" not in trabajos["humo"]
     pasos = trabajos["verificar"]["steps"]
     (ci,) = [p for p in pasos if "actions/workflows/ci.yml/runs" in p.get("run", "")]
     assert "status=success" in ci["run"]

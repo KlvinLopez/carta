@@ -10,14 +10,17 @@ cada fila y cada cabecera se ponen en rojo sin volver a levantar nada.
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import datetime as dt
 import gzip
 import http.client
 import os
 import re
+import select
 import signal
 import socket
+import socketserver
 import ssl
 import subprocess
 import sys
@@ -28,6 +31,7 @@ from dataclasses import dataclass, field, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import httpx
 import pytest
@@ -133,6 +137,7 @@ class Borde:
     contexto: ssl.SSLContext = field(default_factory=ssl.create_default_context)
     regla: bool = True
     alterar: Alterar | None = None
+    nombres_tls: list[str | None] = field(default_factory=list)  # el SNI de cada conexión
     pedidas: list[tuple[str, str, str]] = field(default_factory=list)
     cabeceras_recibidas: list[dict[str, str]] = field(default_factory=list)
 
@@ -231,6 +236,9 @@ def borde_del_modulo(aplicacion: int, tmp_path_factory: pytest.TempPathFactory) 
     servidor.handle_error = lambda *_: None  # type: ignore[method-assign]
     del_servidor = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     del_servidor.load_cert_chain(cert, llave)
+    del_servidor.sni_callback = lambda _conexion, nombre, _contexto: borde.nombres_tls.append(
+        nombre
+    )
     servidor.socket = del_servidor.wrap_socket(servidor.socket, server_side=True)
     hilo = threading.Thread(target=servidor.serve_forever, daemon=True)
     hilo.start()
@@ -249,6 +257,7 @@ def borde(borde_del_modulo: Borde) -> Borde:
     borde_del_modulo.regla, borde_del_modulo.alterar = True, None
     borde_del_modulo.pedidas.clear()
     borde_del_modulo.cabeceras_recibidas.clear()
+    borde_del_modulo.nombres_tls.clear()
     return borde_del_modulo
 
 
@@ -353,6 +362,29 @@ def test_el_rojo_dice_direccion_ruta_cabecera_esperado_recibido_y_que_no_se_desh
     assert "el despliegue YA ESTÁ HECHO y no se deshace solo" in texto
 
 
+@pytest.mark.ac("AC-43.19")
+def test_en_rojo_tampoco_se_imprimen_el_host_de_sentry_ni_el_proyecto(borde: Borde) -> None:
+    def segunda_fuente(
+        nombre: str, ruta: str, estado: int, cabeceras: Cabeceras, cuerpo: bytes
+    ) -> tuple[int, Cabeceras, bytes]:
+        directiva = "frame-src " if nombre == PANEL else "connect-src "
+        cabeceras = [
+            (k, v.replace(directiva, f"{directiva}https://otra.example "))
+            if k.lower() == "content-security-policy"
+            else (k, v)
+            for k, v in cabeceras
+        ]
+        return estado, cabeceras, cuerpo
+
+    borde.alterar = segunda_fuente
+    salida, texto = borde.correr()
+    assert salida == 1, texto
+    # Las dos diferencias salen, con lo que sí se puede ver.
+    assert "Content-Security-Policy frame-src" in texto and "<proyecto>" in texto
+    assert "Content-Security-Policy connect-src" in texto and "<host de Sentry>" in texto
+    assert PROYECTO not in texto and INGESTA not in texto
+
+
 def _una_regla_del_borde_anade(clave: str, valor: str) -> Alterar:
     def alterar(
         nombre: str, ruta: str, estado: int, cabeceras: Cabeceras, cuerpo: bytes
@@ -370,6 +402,7 @@ def _una_regla_del_borde_anade(clave: str, valor: str) -> Alterar:
         ("X-Frame-Options", "SAMEORIGIN"),
         ("Content-Security-Policy", "default-src *"),
         ("Cache-Control", "max-age=14400"),
+        ("Content-Type", "text/html"),  # aunque el primero siga siendo el bueno
         ("Access-Control-Allow-Origin", "*"),
     ],
 )
@@ -466,6 +499,94 @@ def test_una_respuesta_que_no_llega_corta_en_el_plazo(borde: Borde) -> None:
     salida, texto = borde.correr(borde.red(plazo=0.3))
     assert salida == 2, texto
     assert time.monotonic() - inicio < 10, "una dirección caída se deja de pedir"
+
+
+# --- A través de un proxy (así se corre desde una sesión de la nube) ------------------------------
+
+USUARIO, CLAVE = "usuaria", "clave" + "%40" + "inventada"
+CREDENCIAL = base64.b64encode(f"{USUARIO}:{unquote(CLAVE)}".encode()).decode()
+
+
+@dataclass
+class Proxy:
+    """Un proxy `CONNECT` de mentira: anota lo que le piden y lleva el túnel al borde de prueba."""
+
+    destino: int
+    rechaza: bool = False
+    puerto: int = 0
+    pedidos: list[tuple[str, dict[str, str]]] = field(default_factory=list)
+
+
+def _puentear(uno: socket.socket, otro: socket.socket) -> None:
+    while True:
+        for listo in select.select([uno, otro], [], [], 10)[0] or [None]:
+            trozo = listo.recv(65536) if listo else b""
+            if not trozo:
+                return
+            (otro if listo is uno else uno).sendall(trozo)
+
+
+@pytest.fixture
+def proxy(borde: Borde, monkeypatch: pytest.MonkeyPatch) -> Iterator[Proxy]:
+    propio = Proxy(destino=borde.puerto)
+
+    class Manejador(socketserver.BaseRequestHandler):
+        def handle(self) -> None:
+            pedido = b""
+            while b"\r\n\r\n" not in pedido and (trozo := self.request.recv(4096)):
+                pedido += trozo
+            primera, *resto = pedido.split(b"\r\n\r\n")[0].decode("latin-1").split("\r\n")
+            cabeceras = dict(linea.split(": ", 1) for linea in resto)
+            propio.pedidos.append((primera, {k.lower(): v for k, v in cabeceras.items()}))
+            if propio.rechaza:
+                self.request.sendall(b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n")
+                return
+            with socket.create_connection(("127.0.0.1", propio.destino), timeout=10) as adentro:
+                self.request.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                with contextlib.suppress(OSError):
+                    _puentear(self.request, adentro)
+
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), Manejador) as servidor:
+        servidor.daemon_threads = True
+        propio.puerto = servidor.server_address[1]
+        hilo = threading.Thread(target=servidor.serve_forever, daemon=True)
+        hilo.start()
+        for variable in ("https_proxy", "no_proxy", "NO_PROXY", "REQUEST_METHOD"):
+            monkeypatch.delenv(variable, raising=False)
+        # De mitades: una dirección con usuario y clave tiene forma de credencial.
+        direccion = "http://" + f"{USUARIO}:{CLAVE}" + "@" + f"127.0.0.1:{propio.puerto}"
+        monkeypatch.setenv("HTTPS_PROXY", direccion)
+        try:
+            yield propio
+        finally:
+            servidor.shutdown()
+            hilo.join(5)
+
+
+@pytest.mark.ac("AC-43.18")
+def test_con_proxy_el_tunel_va_al_nombre_y_el_nombre_no_cambia(borde: Borde, proxy: Proxy) -> None:
+    salida, texto = borde.correr(guion.Red(contexto=borde.contexto))
+    assert salida == 0, texto
+    assert len(proxy.pedidos) == len(guion.filas(local=False))
+    tuneles = {" ".join(primera.split()[:2]) for primera, _ in proxy.pedidos}
+    assert tuneles == {f"CONNECT {CARTA}:{borde.puerto}", f"CONNECT {PANEL}:{borde.puerto}"}
+    assert {c["proxy-authorization"] for _, c in proxy.pedidos} == {f"Basic {CREDENCIAL}"}
+    assert set(borde.nombres_tls) == {CARTA, PANEL}
+    hosts = {cabeceras["host"] for cabeceras in borde.cabeceras_recibidas}
+    assert hosts == {f"{CARTA}:{borde.puerto}", f"{PANEL}:{borde.puerto}"}
+    # La credencial es del proxy: ni llega a la aplicación ni se imprime.
+    assert not any("proxy-authorization" in c for c in borde.cabeceras_recibidas)
+    assert CREDENCIAL not in texto and CLAVE not in texto and unquote(CLAVE) not in texto
+
+
+@pytest.mark.ac("AC-43.19")
+def test_si_el_proxy_rechaza_no_se_pudo_y_no_dice_la_credencial(borde: Borde, proxy: Proxy) -> None:
+    proxy.rechaza = True
+    salida, texto = borde.correr(guion.Red(contexto=borde.contexto))
+    assert salida == 2, texto
+    assert proxy.pedidos and not borde.pedidas
+    assert "407" in texto
+    assert CREDENCIAL not in texto and CLAVE not in texto and unquote(CLAVE) not in texto
 
 
 # --- Cada fila y cada cabecera --------------------------------------------------------------------

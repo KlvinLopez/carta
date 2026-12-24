@@ -7,8 +7,12 @@ aplicación pone, para que quien cambie una cabecera sepa que tiene que cambiar 
 from __future__ import annotations
 
 import ast
+import contextlib
+import socketserver
 import subprocess
 import sys
+import threading
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -162,6 +166,7 @@ def test_otro_valor_con_la_misma_forma_no_es_rojo(sitio: str, viejo: str, nuevo:
         ("panel", PROYECTO, "'none'", "frame-src"),
         ("panel", PROYECTO, f"{PROYECTO} https://otro.firebaseapp.com", "frame-src"),
         ("panel", PROYECTO, "https://firebaseapp.com.example", "frame-src"),
+        ("panel", PROYECTO, "https://x.firebaseapp.com.example", "frame-src"),
         ("panel", " https://apis.google.com", "", "script-src"),
         ("panel", "object-src 'none'", "object-src 'self'", "object-src"),
     ],
@@ -284,7 +289,139 @@ def test_la_tabla_cubre_cada_tipo_de_respuesta_en_las_dos_direcciones_con_pocas_
         ("carta", "/index.html"),
         ("carta", "/panel.html"),
         ("panel", "/panel.html"),
+        # Cada tipo de respuesta: documentos, lo inmutable (código y letra) y lo que no existe.
+        ("carta", "/health"),
+        ("carta", "/"),
+        ("carta", "/m/comprobacion-de-cabeceras"),
+        ("carta", "{carta_js}"),
+        ("carta", "{fuente}"),
+        ("carta", "/assets/comprobacion-de-cabeceras.js"),
+        ("carta", "/api/v1/p/menu/comprobacion-de-cabeceras"),
+        ("carta", "/api/v1/op/mesas"),
+        ("carta", "/admin/personal"),
+        ("panel", "/health"),
+        ("panel", "/"),
+        ("panel", "/admin"),
+        ("panel", "{panel_js}"),
+        ("panel", "/api/v1/admin/restaurantes"),
+        ("panel", "/m/comprobacion-de-cabeceras"),
+        ("panel", "/staff/comprobacion-de-cabeceras"),
     } <= rutas
     del_borde = [f for f in tabla if f.borde]
     assert bool(del_borde) is not local
     assert all(f.sitio == "panel" and f.estado == 403 for f in del_borde)
+
+
+# --- El cuerpo ------------------------------------------------------------------------------------
+
+
+def _fila(sitio: str, ruta: str) -> guion.Fila:
+    (fila,) = [f for f in guion.filas(local=True) if (f.sitio, f.ruta) == (sitio, ruta)]
+    return fila
+
+
+def _documento(titulo: str) -> bytes:
+    return f'<title>{titulo}</title><div id="app"></div>'.encode()
+
+
+def _salud(sitio: str) -> bytes:
+    return f'{{"status":"ok","borde":null,"sitio":{sitio}}}'.encode()
+
+
+QUITA = b"self.registration.unregister()"
+
+
+@pytest.mark.ac("AC-43.19")
+@pytest.mark.parametrize(
+    ("sitio", "ruta", "bueno", "malo"),
+    [
+        ("carta", "/health", _salud('"carta"'), _salud("null")),
+        ("carta", "/health", _salud('"carta"'), _salud('"panel"')),
+        ("panel", "/health", _salud('"panel"'), _salud("null")),
+        ("panel", "/health", _salud('"panel"'), _salud('"carta"')),
+        ("panel", "/sw.js", QUITA, QUITA + b" // precache"),
+        ("panel", "/sw.js", QUITA, b"self.skipWaiting()"),
+        ("panel", "/admin", _documento("Carta · Panel"), _documento("Carta")),
+        ("carta", "/", _documento("Carta"), _documento("Carta · Panel")),
+    ],
+)
+def test_el_cuerpo_de_otra_cosa_es_rojo(sitio: str, ruta: str, bueno: bytes, malo: bytes) -> None:
+    mirar = _fila(sitio, ruta).cuerpo
+    assert mirar is not None
+    assert mirar(guion.Respuesta(200, (), bueno)) is None
+    assert mirar(guion.Respuesta(200, (), malo)) is not None
+
+
+@pytest.mark.ac("AC-43.19")
+@pytest.mark.parametrize("local", [True, False])
+def test_un_200_donde_se_espera_un_rechazo_no_copia_sus_datos_al_registro(local: bool) -> None:
+    """Si la autenticación se rompe, lo que llega son datos de un restaurante y el registro del
+    despliegue es público: sólo el estado y el tamaño."""
+    nombre, correo = "Fonda Inventada", "duena.inventada@correo.example"
+    datos = f'[{{"nombre":"{nombre}","email":"{correo}"}}]'.encode()
+    de_rechazo = [f for f in guion.filas(local) if f.estado >= 400]
+    assert len(de_rechazo) >= 8
+    for fila in de_rechazo:
+        direccion = CARTA if fila.sitio == "carta" else PANEL
+        llegada = guion.Respuesta(200, (("Content-Type", "application/json"),), datos)
+        diferencias = guion.comparar(
+            fila, direccion, fila.ruta, llegada, panel=PANEL, dominio=DOMINIO, local=local
+        )
+        texto = "\n".join(map(str, diferencias))
+        assert f"un 200 con {len(datos)} bytes" in texto, fila.ruta
+        assert nombre not in texto and correo not in texto, fila.ruta
+
+
+# --- Respuestas que no se leen enteras ------------------------------------------------------------
+
+
+@contextlib.contextmanager
+def _servidor_que_contesta(respuesta: bytes) -> Iterator[int]:
+    """Un servidor de la máquina que a cualquier petición contesta esos bytes y cierra."""
+
+    class Manejador(socketserver.BaseRequestHandler):
+        def handle(self) -> None:
+            pedido = b""
+            while b"\r\n\r\n" not in pedido and (trozo := self.request.recv(4096)):
+                pedido += trozo
+            with contextlib.suppress(OSError):
+                self.request.sendall(respuesta)
+
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), Manejador) as servidor:
+        hilo = threading.Thread(target=servidor.serve_forever, daemon=True)
+        hilo.start()
+        try:
+            yield servidor.server_address[1]
+        finally:
+            servidor.shutdown()
+            hilo.join(5)
+
+
+@pytest.mark.ac("AC-43.19")
+@pytest.mark.parametrize(
+    ("respuesta", "dicho"),
+    [
+        (b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nhola", "llegó cortada: faltan 96"),
+        (b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + b"a" * 2000, "pasa de 1024 bytes"),
+        (
+            b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nesto no es una cabecera\r\n"
+            b"Access-Control-Allow-Origin: *\r\n\r\nok",
+            "cabecera mal formada",
+        ),
+    ],
+    ids=["cortada", "demasiado-grande", "cabecera-mal-formada"],
+)
+def test_una_respuesta_que_no_se_lee_entera_no_se_compara(
+    monkeypatch: pytest.MonkeyPatch, respuesta: bytes, dicho: str
+) -> None:
+    monkeypatch.setattr(guion, "CUERPO_MAXIMO", 1024)
+    with _servidor_que_contesta(respuesta) as puerto:
+        salida, texto = _ejecutar(
+            "--local",
+            "--carta",
+            f"http://localhost:{puerto}",
+            "--panel",
+            f"http://panel.localhost:{puerto}",
+        )
+    assert salida == 2, texto
+    assert dicho in texto and "0 de 24 filas comprobadas" in texto
