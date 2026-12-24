@@ -1,10 +1,11 @@
 import { useState } from 'react';
 
 import { Boton } from '../../compartido/componentes';
-import { ErrorApi } from '../../compartido/http';
+import type { ErrorApi } from '../../compartido/http';
 import type { Restaurante } from '../armazon/RestauranteActivo';
 import c from '../gestion/Gestion.module.css';
 import { mensajeDe } from '../gestion/mensajes';
+import { useFocoAlGuardar, useGuardadoConDuda } from '../gestion/useGuardadoConDuda';
 import h from './Horario.module.css';
 import type { ServicioAjustes } from './servicio';
 
@@ -39,40 +40,48 @@ export function VarianteEntrada({
   restaurante: Restaurante;
   alGuardar: (nuevo: Restaurante) => void;
 }) {
+  const rid = restaurante.id;
+  const g = useGuardadoConDuda<Restaurante, Variante>({
+    rid,
+    seccion: 'variante',
+    boton: 'Guardar forma de entrar',
+    restaurante,
+    alGuardar,
+    leer: (signal) => servicio.leer(rid, signal),
+    mandar: (variante_entrada, signal) => servicio.cambiar(rid, { variante_entrada }, signal),
+    deLaSeccion: (r) => (OPCIONES.some((o) => o.valor === r?.variante_entrada) ? { variante_entrada: r.variante_entrada } : null),
+    yaQuedo: (r, variante) => r.variante_entrada === variante,
+    alQuedar: () => setCambiada(null),
+  });
+  const foco = useFocoAlGuardar<HTMLElement>(g.listo, g.ocupado);
   // Sólo lo que se eligió aquí: lo guardado puede cambiar debajo (otra persona) y guardar no lo debe regresar.
-  const [cambiada, setCambiada] = useState<Variante | null>(null);
+  const [cambiada, setCambiada] = useState<Variante | null>(() => g.duda ?? null);
   const elegida = cambiada ?? restaurante.variante_entrada;
-  const [enviando, setEnviando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [guardado, setGuardado] = useState(false);
   const [oculta, setOculta] = useState(false);
   if (oculta) return null;
-  const hayCambio = elegida !== restaurante.variante_entrada;
+  const hayCambio = elegida !== restaurante.variante_entrada || g.duda !== undefined;
 
-  async function guardar() {
-    setEnviando(true);
-    setError(null);
-    try {
-      const nuevo = await servicio.cambiar(restaurante.id, { variante_entrada: elegida });
-      alGuardar(nuevo);
-      setCambiada(null);
-      setGuardado(true);
-    } catch (e) {
-      // Quien no es el propietario recibe el 404 de siempre: la sección no es suya.
-      if (e instanceof ErrorApi && e.estado === 404) setOculta(true);
-      else setError(mensajeDe(e, 'No pudimos guardar la forma de entrar. Inténtalo de nuevo.'));
-    } finally {
-      setEnviando(false);
-    }
+  function rechazado(error: ErrorApi) {
+    // Quien no es el propietario recibe el 404 de siempre: la sección no es suya.
+    if (error.estado !== 404) return mensajeDe(error, 'No pudimos guardar la forma de entrar. Inténtalo de nuevo.');
+    g.corregirDuda(() => undefined);
+    setOculta(true);
+    return null;
+  }
+
+  function guardar() {
+    if (g.enCamino()) return;
+    foco.esperar();
+    g.enviar(() => g.mandar(elegida, rechazado));
   }
 
   return (
-    <section className={c.seccion} aria-labelledby="titulo-variante">
+    <section ref={foco.seccion} className={c.seccion} aria-labelledby="titulo-variante">
       <h2 id="titulo-variante" className={c.subtitulo}>
         Cómo se entra a una mesa
       </h2>
       <p className={c.ayuda}>El cambio aplica a la siguiente persona que se una; quien ya está en una mesa sigue como estaba.</p>
-      <fieldset className={h.opciones} disabled={enviando}>
+      <fieldset className={h.opciones} disabled={g.ocupado}>
         <legend className={h.etiquetaCampo}>Entrada a la mesa</legend>
         {OPCIONES.map((o) => (
           <label key={o.valor} className={h.opcion}>
@@ -82,8 +91,9 @@ export function VarianteEntrada({
               value={o.valor}
               checked={elegida === o.valor}
               onChange={() => {
-                setCambiada(o.valor === restaurante.variante_entrada ? null : o.valor);
-                setGuardado(false);
+                // Con algo en duda, volver a lo de antes también es un cambio que hay que mandar.
+                setCambiada(!g.duda && o.valor === restaurante.variante_entrada ? null : o.valor);
+                g.quitarListo();
               }}
             />
             <span>
@@ -93,17 +103,17 @@ export function VarianteEntrada({
           </label>
         ))}
       </fieldset>
-      {error && (
+      {g.aviso && (
         <p className={c.error} role="alert">
-          {error}
+          {g.aviso}
         </p>
       )}
-      {guardado && (
-        <p className={c.exito} role="status">
+      {g.listo && (
+        <p ref={foco.mensaje} tabIndex={-1} className={c.exito} role="status">
           Guardado. Aplica a la siguiente persona que se una.
         </p>
       )}
-      <Boton type="button" ancho cargando={enviando} disabled={!hayCambio} onClick={() => void guardar()}>
+      <Boton type="button" ancho conservarFoco cargando={g.ocupado} disabled={!hayCambio && !g.ocupado} onClick={guardar}>
         Guardar forma de entrar
       </Boton>
     </section>
