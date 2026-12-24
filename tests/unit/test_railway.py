@@ -423,6 +423,7 @@ def test_las_listas_de_variables_son_explicitas() -> None:
         "PORT": "8000",
         "DOMINIO": "staging.carta.cooking",
         "DOMINIO_PANEL": "panel-staging.carta.cooking",
+        "TRUSTED_TYPES": "exigir",
         "R2_BUCKET_PUBLICO": "carta-publico-staging",
         "R2_BUCKET_PRIVADO": "carta-privado-staging",
         "R2_URL_PUBLICA": "https://img-staging.carta.cooking",
@@ -441,6 +442,7 @@ def test_las_listas_de_variables_son_explicitas() -> None:
         "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": "api",
         "DOMINIO_PANEL": "api",
     }
+    assert railway.PUEDE_FALTAR == {"TRUSTED_TYPES": "api"}
     assert railway.VALOR_EN_RANGO == {"WORKERS": range(1, 9), "RESPALDO_DIAS": range(1, 366)}
     assert railway.SOLO_LECTURA == {"VITE_FIREBASE_APP_ID", "CLOUDFLARE_ZONE_ID"}
     assert railway.VARIABLES_NO_SECRETAS == {
@@ -448,6 +450,7 @@ def test_las_listas_de_variables_son_explicitas() -> None:
         "PORT",
         "DOMINIO",
         "DOMINIO_PANEL",
+        "TRUSTED_TYPES",
         "WORKERS",
         "R2_BUCKET_PUBLICO",
         "R2_BUCKET_PRIVADO",
@@ -531,6 +534,8 @@ FIJA = "sólo admite el valor que la guía fija"
         ("DOMINIO", "carta.cooking", FIJA),
         ("DOMINIO_PANEL", "panel.carta.cooking", FIJA),
         ("DOMINIO_PANEL", "staging.carta.cooking", FIJA),
+        ("TRUSTED_TYPES", "informar", FIJA),
+        ("TRUSTED_TYPES", "apagado", FIJA),
         ("DOMINIO", "staging.carta.cooking ", FIJA),
         ("DOMINIO", "Staging.carta.cooking", FIJA),
         ("DOMINIO", "a\u2028b", FIJA),
@@ -944,6 +949,7 @@ def test_el_token_de_otro_proyecto_tampoco_pasa(capsys: pytest.CaptureFixture[st
         ("PORT", "8000"),
         ("DOMINIO", "staging.carta.cooking"),
         ("DOMINIO_PANEL", "panel-staging.carta.cooking"),
+        ("TRUSTED_TYPES", "exigir"),
         ("R2_BUCKET_PUBLICO", "carta-publico-staging"),
         ("R2_BUCKET_PRIVADO", "carta-privado-staging"),
         ("R2_URL_PUBLICA", "https://img-staging.carta.cooking"),
@@ -1018,6 +1024,27 @@ def test_estado_avisa_si_api_no_tiene_la_direccion_del_panel(valor: str | None) 
     assert codigo == 1
     assert "api: DOMINIO_PANEL falta o no es panel-staging.carta.cooking" in salida
     assert "paso C.4" in salida
+
+
+@pytest.mark.ac("AC-43.15")
+@pytest.mark.parametrize("valor", ["informar", "apagado", ""])
+def test_estado_avisa_si_staging_no_exige_trusted_types(valor: str) -> None:
+    """T-4.42: la marcha atrás no se queda puesta sin que nadie lo diga."""
+    falso = RailwayFalso()
+    falso.variables[API]["TRUSTED_TYPES"] = valor
+    codigo, salida = correr(falso, "estado", "--estricto")
+    assert codigo == 1
+    assert "api: TRUSTED_TYPES no es exigir (deploy/railway/README.md, paso C.4)" in salida
+
+
+@pytest.mark.parametrize("valor", [None, "exigir"])
+def test_sin_la_variable_trusted_types_se_exige_y_no_hay_aviso(valor: str | None) -> None:
+    falso = RailwayFalso()
+    falso.variables[API]["ANTHROPIC_API_KEY"] = None  # sellada: lo demás está sano
+    if valor is not None:
+        falso.variables[API]["TRUSTED_TYPES"] = valor
+    codigo, salida = correr(falso, "estado", "--estricto")
+    assert (codigo, "TRUSTED_TYPES" in salida) == (0, False)
 
 
 @pytest.mark.parametrize("valor", [None, "0"])

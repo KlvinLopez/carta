@@ -84,6 +84,9 @@ VALOR_FIJO: dict[str, str] = {
     "DOMINIO": "staging.carta.cooking",
     # La dirección del panel del dueño (ADR-023, T-4.39): sin ella la API no arranca.
     "DOMINIO_PANEL": "panel-staging.carta.cooking",
+    # «Ningún texto se convierte en código» (ADR-023 §8, T-4.42). Desde aquí sólo se vuelve a exigir:
+    # bajarla a `informar` es la marcha atrás, y la hace Calvin en el panel.
+    "TRUSTED_TYPES": "exigir",
     "R2_BUCKET_PUBLICO": "carta-publico-staging",
     "R2_BUCKET_PRIVADO": "carta-privado-staging",
     "R2_URL_PUBLICA": "https://img-staging.carta.cooking",
@@ -114,6 +117,9 @@ SOLO_EN: dict[str, str] = {
     "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": "api",
     "DOMINIO_PANEL": "api",
 }
+# Éstas pueden faltar, porque sin ellas la API ya toma el valor de la guía: `estado` avisa sólo si
+# están con otro, y `variable` no las toca en otro servicio.
+PUEDE_FALTAR: dict[str, str] = {"TRUSTED_TYPES": "api"}
 VARIABLES_NO_SECRETAS = frozenset(VALOR_FIJO) | frozenset(VALOR_EN_RANGO) | SOLO_LECTURA
 # Las que la guía manda sellar (paso C.5): si la API las entrega, están sin sellar y `estado`
 # lo avisa (sin mostrar el valor).
@@ -590,12 +596,17 @@ class Railway:
         return sorted(n for n in DEBEN_ESTAR_SELLADAS if en_claro.get(n) is not None)
 
     def fuera_de_guia(self, servicio: Servicio) -> list[str]:
-        """Las de `SOLO_EN` de este servicio que faltan o no tienen el valor de la guía."""
+        """Las de `SOLO_EN` de este servicio que faltan o no tienen el valor de la guía, y las de
+        `PUEDE_FALTAR` que tienen otro."""
         propias = [n for n, dueno in SOLO_EN.items() if dueno == servicio.nombre]
-        if not propias:
+        opcionales = [n for n, dueno in PUEDE_FALTAR.items() if dueno == servicio.nombre]
+        if not propias and not opcionales:
             return []
         en_claro = self._variables_en_claro(servicio)
-        return [n for n in propias if en_claro.get(n) != VALOR_FIJO[n]]
+        return [
+            *(n for n in propias if en_claro.get(n) != VALOR_FIJO[n]),
+            *(n for n in opcionales if en_claro.get(n, VALOR_FIJO[n]) != VALOR_FIJO[n]),
+        ]
 
     def secretos_que_faltan(self, servicio: Servicio) -> list[str]:
         """Las de `SECRETOS_OBLIGATORIOS` de este servicio que no existen. Sólo mira el nombre
@@ -752,8 +763,9 @@ def presentar_variable(nombre: str, valor: str | None) -> str:
 
 def comprobar_escritura(nombre: str, valor: str, servicio: str | None = None) -> None:
     """Se niega (sin repetir el valor) si el cambio saca a staging de lo que dice la guía."""
-    if nombre in SOLO_EN and servicio is not None and servicio != SOLO_EN[nombre]:
-        raise ErrorRailway(f"{nombre} sólo es de «{SOLO_EN[nombre]}»: aquí no se toca")
+    dueno = {**SOLO_EN, **PUEDE_FALTAR}.get(nombre)
+    if dueno is not None and servicio is not None and servicio != dueno:
+        raise ErrorRailway(f"{nombre} sólo es de «{dueno}»: aquí no se toca")
     if nombre in VALOR_EN_RANGO:
         rango = VALOR_EN_RANGO[nombre]
         es_entero = valor.isdigit() and str(int(valor)) == valor
@@ -1008,6 +1020,12 @@ def avisos(
         for nombre in sin_sellar.get(servicio.nombre, []):
             lista.append(f"{servicio.nombre}: {nombre} está sin sellar (Variables → ⋮ → Seal)")
         for nombre in (fuera_de_guia or {}).get(servicio.nombre, []):
+            if nombre in PUEDE_FALTAR:
+                lista.append(
+                    f"{servicio.nombre}: {nombre} no es {VALOR_FIJO[nombre]} "
+                    "(deploy/railway/README.md, paso C.4)"
+                )
+                continue
             lista.append(
                 f"{servicio.nombre}: {nombre} falta o no es {VALOR_FIJO[nombre]} "
                 "(la crea Calvin en el panel: deploy/railway/README.md, paso C.4)"

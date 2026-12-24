@@ -33,6 +33,7 @@ x-entorno-app: &entorno_app
   <<: *base_de_datos
   DOMINIO: ${DOMINIO:-localhost}
   DOMINIO_PANEL: ${DOMINIO_PANEL:-panel.localhost}
+  TRUSTED_TYPES: ${TRUSTED_TYPES:-exigir}
   SECRET_KEY: ${SECRET_KEY:-}
   SECRETO_DEL_BORDE: ${SECRETO_DEL_BORDE:-}
   # Sólo durante una rotación del secreto del borde (guía de Railway, paso K.7); vacía fuera de ella.
