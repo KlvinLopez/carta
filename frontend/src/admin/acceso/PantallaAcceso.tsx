@@ -5,7 +5,7 @@ import { Boton } from '../../compartido/componentes';
 import { Pantalla, estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import { Cargando } from '../../compartido/pantalla/Cargando';
 import { guardarCorreoPendiente, leerCorreoPendiente, yaEntroAqui } from '../almacen';
-import { mensajeDeAcceso } from './proveedor';
+import { GOOGLE_TARDA, mensajeDeAcceso } from './proveedor';
 import { useSesion } from './Sesion';
 import estilos from './PantallaAcceso.module.css';
 
@@ -28,6 +28,7 @@ export default function PantallaAcceso({ destino: fijo }: { destino?: string } =
     fallaCarga,
     reintentarCarga,
     googleListo,
+    googleTarda,
     entrarConGoogle,
     enviarEnlace,
     completarEnlace,
@@ -202,6 +203,11 @@ export default function PantallaAcceso({ destino: fijo }: { destino?: string } =
               Entrar con Google
             </Boton>
           </div>
+          {googleTarda && !bloqueado && (
+            <p className={e.texto} role="status">
+              {GOOGLE_TARDA}
+            </p>
+          )}
           <p className={estilos.separador}>o con un enlace en tu correo</p>
           <form className={estilos.formulario} onSubmit={alEnviar}>
             <label className={estilos.etiqueta} htmlFor="correo-acceso">

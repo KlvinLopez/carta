@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AreaOperador from './Area';
 import {
   SesionProvider,
-  TOPE_CARGA_MS,
   useSesion,
   type ContextoSesion,
   type FabricaProveedor,
@@ -22,7 +21,9 @@ import {
 } from './almacen';
 import {
   ErrorAcceso,
+  GOOGLE_TARDA,
   leerConfiguracion,
+  TOPE_CARGA_MS,
   type AlCambiarSesion,
   type ProveedorAcceso,
 } from './acceso/proveedor';
@@ -305,7 +306,9 @@ describe('acceso del operador (US-15)', () => {
   it('sin variables VITE_FIREBASE_* no inventa configuración: lo dice y bloquea los botones', async () => {
     montar('/admin/menu', () => Promise.reject(new ErrorAcceso('sin-configurar', 'x')));
     expect(await screen.findByRole('alert')).toHaveTextContent('todavía no está configurado');
-    expect(screen.getByRole('button', { name: 'Entrar con Google' })).toBeDisabled();
+    const google = screen.getByRole('button', { name: 'Entrar con Google' });
+    expect(google).toBeDisabled();
+    expect(google).not.toHaveAttribute('aria-busy'); // apagado, no esperando a Google
     expect(leerConfiguracion({})).toBeNull();
     expect(
       leerConfiguracion({
@@ -662,7 +665,7 @@ describe('SDK que no carga o que se cuelga (A2, B8)', () => {
   it('la sesión no espera a Google: mientras se prepara sólo espera su botón, y el correo ya sirve (T-4.42)', async () => {
     const prov = crearProveedor();
     let terminar = () => {};
-    const prepararGoogle = vi.fn(() => new Promise<void>((listo) => (terminar = listo)));
+    const prepararGoogle = vi.fn(() => new Promise<boolean>((listo) => (terminar = () => listo(true))));
     montar('/admin/acceso', async () => ({ ...prov.proveedor, prepararGoogle }));
     await waitFor(() => expect(prov.proveedor.suscribir).toHaveBeenCalled());
     expect(prepararGoogle).not.toHaveBeenCalled(); // primero la sesión
@@ -682,14 +685,39 @@ describe('SDK que no carga o que se cuelga (A2, B8)', () => {
   it('con Google ya preparado su botón responde (T-4.42)', async () => {
     const prov = crearProveedor();
     let terminar = () => {};
-    const prepararGoogle = () => new Promise<void>((listo) => (terminar = listo));
+    const prepararGoogle = () => new Promise<boolean>((listo) => (terminar = () => listo(true)));
     montar('/admin/acceso', async () => ({ ...prov.proveedor, prepararGoogle }));
     await waitFor(() => expect(prov.proveedor.suscribir).toHaveBeenCalled());
     await act(async () => prov.emitir(null));
     expect(screen.getByRole('button', { name: 'Entrar con Google' })).toBeDisabled();
     await act(async () => terminar());
+    expect(screen.queryByText(GOOGLE_TARDA)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Entrar con Google' }));
     expect(prov.proveedor.entrarConGoogle).toHaveBeenCalledOnce();
+  });
+
+  // La sesión guardada, su token vencido y mala red: `getIdToken` rechaza y el proveedor sólo avisa el error.
+  // @ac AC-43.15
+  it('si la sesión no se pudo leer y sólo llega el error, el botón de Google también se suelta (T-4.42)', async () => {
+    const prov = crearProveedor();
+    const prepararGoogle = vi.fn(async () => true);
+    montar('/admin/acceso', async () => ({ ...prov.proveedor, prepararGoogle }));
+    await waitFor(() => expect(prov.proveedor.suscribir).toHaveBeenCalled());
+    await act(async () => prov.fallar(new ErrorAcceso('sin-red', 'x')));
+    expect(screen.getByRole('alert')).toHaveTextContent('No pudimos conectar');
+    expect(prepararGoogle).toHaveBeenCalledOnce();
+    await userEvent.click(screen.getByRole('button', { name: 'Entrar con Google' }));
+    expect(prov.proveedor.entrarConGoogle).toHaveBeenCalledOnce();
+  });
+
+  // @ac AC-43.15
+  it('si Google falla o no contesta, su botón se suelta y la pantalla ofrece el enlace del correo (T-4.42)', async () => {
+    const prov = crearProveedor();
+    montar('/admin/acceso', async () => ({ ...prov.proveedor, prepararGoogle: async () => false }));
+    await waitFor(() => expect(prov.proveedor.suscribir).toHaveBeenCalled());
+    await act(async () => prov.emitir(null));
+    expect(screen.getByRole('status')).toHaveTextContent(GOOGLE_TARDA);
+    expect(screen.getByRole('button', { name: 'Entrar con Google' })).toBeEnabled();
   });
 
   it('B8: «Entrar con Google» atascado en «entrando» se reinicia al volver con «atrás» (pageshow)', async () => {

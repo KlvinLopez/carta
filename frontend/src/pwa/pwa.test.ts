@@ -164,6 +164,21 @@ describe('registro del service worker', () => {
       expect(() => direccionDelWorker(fabrica, otra)).toThrow(TypeError);
     }
   });
+  // @ac AC-43.15
+  it('usa la fábrica de políticas del navegador si no se le da otra, como en la carta', () => {
+    const createPolicy = vi.fn((_nombre: string, reglas: { createScriptURL(texto: string): string }) => ({
+      createScriptURL: (texto: string) => ({ aprobado: reglas.createScriptURL(texto) }),
+    }));
+    vi.stubGlobal('trustedTypes', { createPolicy });
+    try {
+      const register = vi.fn().mockResolvedValue(undefined);
+      registrarServiceWorker({ serviceWorker: { register } }, { addEventListener: vi.fn(), document: { readyState: 'complete' } }, true);
+      expect(createPolicy).toHaveBeenCalledWith('carta', expect.anything());
+      expect(register).toHaveBeenCalledWith({ aprobado: '/sw.js' }, expect.anything());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it('si el navegador no deja crear la política, la app sigue sin worker', () => {
     const register = vi.fn();
     const fabrica = {

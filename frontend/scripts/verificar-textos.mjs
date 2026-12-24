@@ -112,7 +112,18 @@ const CAMPOS = {
   'POST /api/v1/p/sesion/entrar': { codigo_mesa: no('mesa'), cifras: no('cifras'), llave: no('llave'), 'orden[].notas': 'notaArmada' },
 };
 
-/** Los campos de texto libre de los cuerpos del contrato: sin formato, patrón ni lista cerrada. `METODO ruta` → campos. */
+/**
+ * Los formatos y patrones en los que no cabe un marcado. Lista cerrada: un campo con otro sale como texto libre y pide
+ * que alguien lo clasifique, en vez de quedar fuera en silencio.
+ */
+const NO_CABE_UN_MARCADO = {
+  format: new Set(['uuid', 'binary', 'date-time']),
+  pattern: new Set(['^[0-9]{4,6}$', '^[a-z0-9]+(?:-[a-z0-9]+)*$', '^([01][0-9]|2[0-3]):[0-5][0-9]$', '^(MXN|USD)$']),
+};
+const esTextoLibre = (esquema) =>
+  esquema.type === 'string' && !('enum' in esquema) && !('const' in esquema) && !Object.entries(NO_CABE_UN_MARCADO).some(([clave, conocidos]) => conocidos.has(esquema[clave]));
+
+/** Los campos de texto libre de los cuerpos del contrato. `METODO ruta` → campos. */
 function camposDelContrato() {
   const contrato = JSON.parse(readFileSync(join(RAIZ, 'frontend', 'src', 'mocks', 'openapi.json'), 'utf8'));
   const andar = (esquema, camino, campos, vistos) => {
@@ -125,7 +136,7 @@ function camposDelContrato() {
     for (const [clave, valor] of Object.entries(esquema.properties ?? {})) andar(valor, camino ? `${camino}.${clave}` : clave, campos, vistos);
     if (typeof esquema.additionalProperties === 'object') andar(esquema.additionalProperties, `${camino}.*`, campos, vistos);
     if (esquema.items) andar(esquema.items, `${camino}[]`, campos, vistos);
-    if (esquema.type === 'string' && !['format', 'pattern', 'enum', 'const'].some((k) => k in esquema)) campos.add(camino);
+    if (esTextoLibre(esquema)) campos.add(camino);
   };
   const salida = new Map();
   for (const [ruta, metodos] of Object.entries(contrato.paths)) {

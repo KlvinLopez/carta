@@ -57,17 +57,29 @@ describe('el panel no espera a Google para abrir (SDK de verdad)', () => {
     const { resolver, preparar } = resolverSinEspera(browserPopupRedirectResolver);
     const auth = conNavegador(IPHONE, resolver);
     await primeraSesion(auth);
-    const listo = preparar(auth);
+    const listo = preparar(auth, 5_000);
     await vi.waitFor(() => expect(deGoogle()).toHaveLength(1));
     deGoogle()[0].dispatchEvent(new Event('error'));
-    await expect(listo).resolves.toBeUndefined();
+    await expect(listo).resolves.toBe(false);
+  });
+
+  // @ac AC-43.15
+  it('si el archivo de Google llega y nunca avisa que cargó, `preparar` termina al vencer su plazo', async () => {
+    const { resolver, preparar } = resolverSinEspera(browserPopupRedirectResolver);
+    const auth = conNavegador(IPHONE, resolver);
+    await primeraSesion(auth);
+    const listo = preparar(auth, 50);
+    await vi.waitFor(() => expect(deGoogle()).toHaveLength(1));
+    deGoogle()[0].dispatchEvent(new Event('load'));
+    await expect(listo).resolves.toBe(false);
+    deGoogle()[0].dispatchEvent(new Event('error')); // un fallo tardío no deja un rechazo suelto
   });
 
   it('en la computadora no adelanta nada: Google se carga al tocar, como siempre', async () => {
     const { resolver, preparar } = resolverSinEspera(browserPopupRedirectResolver);
     const auth = conNavegador(ESCRITORIO, resolver);
     await primeraSesion(auth);
-    await preparar(auth);
+    await expect(preparar(auth, 50)).resolves.toBe(true);
     expect(deGoogle()).toHaveLength(0);
   });
 
@@ -75,6 +87,6 @@ describe('el panel no espera a Google para abrir (SDK de verdad)', () => {
     const raro = { opaco: true };
     const { resolver, preparar } = resolverSinEspera(raro);
     expect(resolver).toBe(raro);
-    await expect(preparar({})).resolves.toBeUndefined();
+    await expect(preparar({}, 50)).resolves.toBe(true);
   });
 });

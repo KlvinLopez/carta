@@ -10,11 +10,17 @@ import { avisoDePolitica, type AvisoDePolitica, type EventoDePolitica } from './
 type Cargado = typeof import('./cargado');
 
 const MAX_PENDIENTES = 10;
+/**
+ * [supuesto] Avisos de la política por carga de la página. Salen del mismo tope que los errores (`MAX_EVENTOS_POR_CARGA`,
+ * 5): así siempre quedan tres para lo que de verdad falló. Dato por conseguir: cuántas reglas distintas avisan en una
+ * misma carga, en Sentry, con el piloto.
+ */
+const MAX_AVISOS = 2;
 let cargado: Cargado | null = null;
 let solicitado = false;
 let cargandoElTrozo = false;
 const pendientes: unknown[] = [];
-/** Uno por regla y carga de la página, y MAX_PENDIENTES como mucho. */
+/** Uno por regla y carga de la página, y `MAX_AVISOS` como mucho. */
 const avisos = new Map<string, AvisoDePolitica>();
 
 interface EntornoDeConstruccion {
@@ -66,7 +72,7 @@ export function iniciarObservabilidad(
 }
 
 function anotarViolacion(evento: EventoDePolitica, origen: string): void {
-  if (avisos.size >= MAX_PENDIENTES) return;
+  if (avisos.size >= MAX_AVISOS) return;
   const aviso = avisoDePolitica(evento, origen);
   if (aviso === null || avisos.has(aviso.regla)) return;
   avisos.set(aviso.regla, aviso);

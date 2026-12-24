@@ -166,7 +166,7 @@ describe('iniciarObservabilidad', () => {
       oyentes,
       /** Lo que despacha el navegador; sin escucha no pasa nada. */
       violar: (evento: Partial<SecurityPolicyViolationEvent>) => {
-        const entero = { effectiveDirective: 'require-trusted-types-for', disposition: 'enforce', sourceFile: '', lineNumber: 0, ...evento };
+        const entero = { effectiveDirective: 'require-trusted-types-for', disposition: 'enforce', sourceFile: '', lineNumber: 0, isTrusted: true, ...evento };
         for (const f of violaciones) f(entero as SecurityPolicyViolationEvent);
       },
       v: {
@@ -193,13 +193,22 @@ describe('iniciarObservabilidad', () => {
       [{ regla: 'require-trusted-types-for', detuvo: true, archivo: '/assets/index-Ab12.js', linea: 7 }],
       [{ regla: 'connect-src', detuvo: false, archivo: 'otro', linea: 0 }],
     ]);
-    // Con el SDK cargado sale al momento, y la misma regla ya no.
-    violar({ sourceFile });
-    violar({ effectiveDirective: 'script-src-elem' });
-    expect(avisar).toHaveBeenCalledTimes(3);
   });
 
-  it('una página que no para de violar la política guarda diez avisos como mucho', async () => {
+  it('con el SDK cargado sale al momento, y la misma regla no se repite', async () => {
+    const { iniciarObservabilidad } = await import('./index');
+    const { v, violar } = ventana('complete');
+    iniciarObservabilidad({ VITE_SENTRY_DSN: DSN }, v, true);
+    await vi.waitFor(() => expect(arrancar).toHaveBeenCalled());
+    violar({});
+    violar({});
+    expect(avisar).toHaveBeenCalledTimes(1);
+    violar({ effectiveDirective: 'script-src-elem' });
+    expect(avisar).toHaveBeenCalledTimes(2);
+  });
+
+  // Los avisos y los errores comparten los cinco eventos de una carga: sin tope propio, los primeros se los comerían.
+  it('una página que no para de violar la política manda dos avisos como mucho', async () => {
     const { iniciarObservabilidad } = await import('./index');
     const { v, oyentes, violar } = ventana('loading');
     iniciarObservabilidad({ VITE_SENTRY_DSN: DSN }, v, true);
@@ -207,7 +216,18 @@ describe('iniciarObservabilidad', () => {
     oyentes[0]!();
     await vi.waitFor(() => expect(avisar).toHaveBeenCalled());
     violar({ effectiveDirective: 'otra-mas' });
-    expect(avisar).toHaveBeenCalledTimes(10);
+    expect(avisar).toHaveBeenCalledTimes(2);
+  });
+
+  it('un evento que no despachó el navegador no es un aviso, ni gasta el tope', async () => {
+    const { iniciarObservabilidad } = await import('./index');
+    const { v, violar } = ventana('complete');
+    iniciarObservabilidad({ VITE_SENTRY_DSN: DSN }, v, true);
+    await vi.waitFor(() => expect(arrancar).toHaveBeenCalled());
+    for (const letra of 'abc') violar({ effectiveDirective: `regla-${letra}`, isTrusted: false });
+    expect(avisar).not.toHaveBeenCalled();
+    violar({});
+    expect(avisar).toHaveBeenCalledTimes(1);
   });
 
   // Si contara, taparía el aviso bueno de la misma regla.

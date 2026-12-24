@@ -2,7 +2,9 @@
 // pinta como texto todo lo que se le da; esto vigila que nadie se salga de ahí. En el navegador, además, la política de
 // Trusted Types lo detiene (AC-43.15): esta prueba lo dice antes, y nombra el archivo y la línea.
 //
-// Mira el árbol sintáctico, no el texto: un comentario que nombre `innerHTML` no cuenta, y `nodo['innerHTML']` sí.
+// Mira el árbol sintáctico, no el texto: un comentario que nombre `innerHTML` no cuenta, y `nodo['innerHTML']` sí. Ve las
+// formas directas, no todas: no sigue una variable (`nodo[clave] = texto`, otro nombre para `Function`,
+// `createElement(etiqueta)`, `href={direccion}`). Para eso quedan, en el navegador, Trusted Types y `script-src`.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import ts from 'typescript';
@@ -32,9 +34,9 @@ const RELOJES = new Set(['setTimeout', 'setInterval']);
 // Elementos que ejecutan o cargan un documento.
 const ETIQUETAS = new Set(['script', 'iframe', 'object', 'embed', 'base']);
 /** La única excepción, por su archivo. */
-const PERMITIDO: Record<string, string> = {
-  // La política `carta`, que sólo acepta `/sw.js`.
-  'pwa/registro.ts': 'createPolicy',
+const PERMITIDO: Record<string, readonly string[]> = {
+  // La política `carta`, que sólo acepta `/sw.js`, y el registro del worker con lo que ella aprueba.
+  'pwa/registro.ts': ['createPolicy', 'register'],
 };
 
 function fuentes(dir: string): string[] {
@@ -62,6 +64,22 @@ function usos(codigo: string, nombre = 'x.tsx'): string[] {
           : ts.isParenthesizedExpression(e)
             ? nombreDe(e.expression)
             : '';
+  const sinParentesis = (e: ts.Expression): ts.Expression =>
+    ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isNonNullExpression(e) ? sinParentesis(e.expression) : e;
+  /** Un texto a la vista: literal, plantilla, suma o la rama de una condición. Una suma nunca es una función. */
+  const esTexto = (e: ts.Expression): boolean => {
+    const x = sinParentesis(e);
+    return (
+      ts.isStringLiteralLike(x) ||
+      ts.isTemplateExpression(x) ||
+      (ts.isBinaryExpression(x) &&
+        (x.operatorToken.kind === ts.SyntaxKind.PlusToken ||
+          ([ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken].includes(x.operatorToken.kind) &&
+            (esTexto(x.left) || esTexto(x.right))))) ||
+      (ts.isConditionalExpression(x) && (esTexto(x.whenTrue) || esTexto(x.whenFalse)))
+    );
+  };
+  const esLiteral = (e: ts.Expression | undefined): boolean => e !== undefined && ts.isStringLiteralLike(sinParentesis(e));
   const visitar = (nodo: ts.Node): void => {
     if ((ts.isIdentifier(nodo) || ts.isStringLiteralLike(nodo)) && NOMBRES.has(nodo.text)) anotar(nodo.text, nodo);
     if (ts.isIdentifier(nodo) && nodo.text === 'createPolicy') anotar('createPolicy', nodo);
@@ -70,7 +88,10 @@ function usos(codigo: string, nombre = 'x.tsx'): string[] {
       const [primero, segundo] = nodo.arguments ?? [];
       if (FUNCIONES.has(que)) anotar(que, nodo);
       if (ESCRITURAS.has(que) && /\bdocument\b/.test(nodo.expression.getText(arbol))) anotar(`document.${que}`, nodo);
-      if (RELOJES.has(que) && primero && (ts.isStringLiteralLike(primero) || ts.isTemplateExpression(primero))) anotar(que, nodo);
+      if (RELOJES.has(que) && primero && esTexto(primero)) anotar(que, nodo);
+      // Un módulo o un worker es código: su dirección va escrita, nunca en una variable.
+      if (nodo.expression.kind === ts.SyntaxKind.ImportKeyword && !esLiteral(primero)) anotar('import()', nodo);
+      if (que === 'register' && !esLiteral(primero)) anotar(que, nodo);
       if (/^createElement(?:NS)?$/.test(que)) {
         const etiqueta = que === 'createElement' ? primero : segundo;
         if (etiqueta && ts.isStringLiteralLike(etiqueta) && ETIQUETAS.has(etiqueta.text.toLowerCase())) anotar(`<${etiqueta.text}>`, nodo);
@@ -97,13 +118,14 @@ describe('ninguna fuente convierte texto en página ni en código', () => {
     for (const archivo of fuentes(RAIZ)) {
       const ruta = relative(RAIZ, archivo).replaceAll('\\', '/');
       mirados += 1;
-      const permitido = PERMITIDO[ruta];
-      encontrados.push(...usos(readFileSync(archivo, 'utf8'), archivo).filter((u) => !(permitido && u.startsWith(`${permitido}:`))).map((u) => `${ruta} → ${u}`));
+      const permitidos = PERMITIDO[ruta] ?? [];
+      encontrados.push(...usos(readFileSync(archivo, 'utf8'), archivo).filter((u) => !permitidos.includes(u.replace(/:\d+$/, ''))).map((u) => `${ruta} → ${u}`));
     }
     expect(encontrados).toEqual([]);
     // Que la lista no salga vacía por no haber mirado nada.
     expect(mirados).toBeGreaterThan(150);
-    expect(usos(readFileSync(join(RAIZ, 'pwa/registro.ts'), 'utf8')).some((u) => u.startsWith('createPolicy:'))).toBe(true);
+    const delRegistro = usos(readFileSync(join(RAIZ, 'pwa/registro.ts'), 'utf8')).map((u) => u.replace(/:\d+$/, ''));
+    expect([...new Set(delRegistro)].sort()).toEqual([...PERMITIDO['pwa/registro.ts']!].sort());
   });
 
   it.each([
@@ -124,6 +146,15 @@ describe('ninguna fuente convierte texto en página ni en código', () => {
     ['new Function(texto)();', 'Function'],
     ["setTimeout('correr()', 10);", 'setTimeout'],
     ['setInterval(`correr(${texto})`, 10);', 'setInterval'],
+    ["setTimeout('correr(' + texto + ')', 10);", 'setTimeout'],
+    ['window.setTimeout((inicio + fin) as never, 10);', 'setTimeout'],
+    ["setTimeout(listo ? correr : 'correr()', 10);", 'setTimeout'],
+    ["setInterval(correr ?? 'correr()', 10);", 'setInterval'],
+    ['await import(direccion);', 'import()'],
+    ['import(`./${nombre}.js`);', 'import()'],
+    ["import('https://' + sitio);", 'import()'],
+    ['navigator.serviceWorker.register(direccion);', 'register'],
+    ['contenedor.serviceWorker?.register(direccionDe(x), opciones);', 'register'],
     ["document.createElement('script');", '<script>'],
     ["document.createElementNS(svg, 'script');", '<script>'],
     ['const x = <script src={texto} />;', '<script>'],
@@ -142,6 +173,10 @@ describe('ninguna fuente convierte texto en página ni en código', () => {
     'const x = <p>{texto}</p>;',
     'nodo.textContent = texto;',
     'setTimeout(() => correr(texto), 10);',
+    'setTimeout(correr, 10 + espera);',
+    'setInterval(crearLatido(texto), 10);',
+    "import('./cargado');",
+    "navigator.serviceWorker.register('/sw.js');",
     "document.createElement('canvas');",
     'flujo.write(texto);',
     "nodo.setAttribute('aria-hidden', 'true');",

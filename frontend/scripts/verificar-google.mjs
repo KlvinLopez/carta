@@ -10,12 +10,13 @@
  *
  *   1. con la sesión abierta, el panel abre igual con Google bien, con sus políticas renombradas y con su segundo
  *      archivo cortado. Control: con el arranque del SDK tal cual, cortado, sigue sin abrir a los ocho segundos;
- *   2. sin sesión y con Google cortado, se entra por el enlace del correo;
+ *   2. sin sesión y con Google cortado, el botón de Google se suelta a los 15 s y ofrece el correo, y por ahí se entra;
  *   3. la ventana de Google, con el bloqueo de ventanas del navegador encendido y Google lento: el botón espera y la
  *      ventana abre dentro del toque. Control: sin prepararlo antes, el navegador la bloquea;
  *   4. el regreso por redirección, cuando el navegador no abre ventanas;
  *   5. «Entra otra vez» de la baja de un restaurante;
- *   6. en las dos direcciones el navegador rechaza convertir texto en código, y en todo lo anterior no hubo ni un aviso.
+ *   6. en las dos direcciones el navegador rechaza convertir texto en código y avisa, y en todo lo anterior no hubo ni un
+ *      aviso.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -35,7 +36,7 @@ const TELEFONOS = ['iPhone 14', 'Pixel 7'];
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 21;
+const PASOS = 23;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -56,7 +57,7 @@ async function main() {
     const [hoy, comoElSdk, sinPreparar] = await Promise.all([
       construir(carpeta, 'hoy'),
       construir(carpeta, 'como-el-sdk', { ajustar: (f) => sustituir(resolver(f), "if (typeof delSdk !== 'function')", 'if (delSdk)') }),
-      construir(carpeta, 'sin-preparar', { ajustar: (f) => sustituir(resolver(f), 'if (!creado?.antesDelToque) return;', 'return;') }),
+      construir(carpeta, 'sin-preparar', { ajustar: (f) => sustituir(resolver(f), 'if (!creado?.antesDelToque) return true;', 'return true;') }),
     ]);
     const token = tokenDeDuena();
     frente = await abrirFrente({ token, uid: 'duena' });
@@ -164,6 +165,15 @@ async function main() {
       await pagina.locator('#correo-acceso').fill(CORREO_DE_LA_DUENA);
       comprobar('el botón de Google espera', await botonDeGoogle(pagina).isDisabled());
       comprobar('el del correo ya sirve', await pagina.getByRole('button', { name: 'Enviar enlace' }).isEnabled());
+      // Antes de que el SDK se rinda por su cuenta (30 s): el plazo es nuestro.
+      const desde = performance.now();
+      const seSolto = await esperarA(() => botonDeGoogle(pagina).isEnabled(), { plazo: 22_000 });
+      // @ac AC-43.15
+      comprobar(
+        'Google no llega: su botón se suelta y la pantalla ofrece el enlace del correo',
+        seSolto && (await pagina.getByText('Google está tardando.').isVisible()),
+        `${seSolto}, ${segundos(performance.now() - desde)}`,
+      );
       // @ac AC-43.15
       comprobar('y por el enlace del correo se entra', await entrarPorCorreo(pagina));
       await pagina.context().close();
@@ -239,6 +249,11 @@ async function main() {
     comprobar('en todo lo anterior la política no detuvo ni avisó de nada', avisos.length === 0, [...new Set(avisos)].join(' · '));
     {
       const contexto = await telefono('Pixel 7');
+      // Sin esto, «ni un aviso» saldría en verde con una escucha que no oye.
+      const avisaron = async (desde) => {
+        await esperarA(() => avisos.length >= desde + 2, { plazo: 5000 });
+        return avisos.slice(desde).filter((a) => a.startsWith('require-trusted-types-for ')).length === 2;
+      };
       const intentos = (pagina) =>
         pagina.evaluate(() => {
           const que = (hacer) => {
@@ -260,13 +275,16 @@ async function main() {
       const worker = await carta.evaluate(() => navigator.serviceWorker.ready.then((r) => new URL(r.active.scriptURL).pathname));
       comprobar('la carta registra su worker con la política «carta»', worker === '/sw.js' && avisos.length === 0, `${worker} ${avisos.join()}`);
       const enLaCarta = await intentos(carta);
+      const enLaCartaAvisa = await avisaron(0);
       // @ac AC-43.15
       comprobar('la carta rechaza el marcado, el script y cualquier otra política', Object.values(enLaCarta).every((r) => r === 'TypeError'), JSON.stringify(enLaCarta));
       const panel = await contexto.newPage();
       await panel.goto(`${frente.panel}/admin`);
+      const antesDelPanel = avisos.length;
       const enElPanel = await intentos(panel);
       // @ac AC-43.15
       comprobar('el panel rechaza el marcado y el script, y deja a Google crear las suyas', enElPanel.marcado === 'TypeError' && enElPanel.guion === 'TypeError' && enElPanel.politicaPropia === 'pasa', JSON.stringify(enElPanel));
+      comprobar('control: en las dos, esos intentos sí avisan', enLaCartaAvisa && (await avisaron(antesDelPanel)), avisos.join(' · '));
     }
     if (frente.google.desconocidas.length) decir(`  (el proveedor simulado no conocía: ${[...new Set(frente.google.desconocidas)].join(', ')})`);
   } finally {

@@ -1037,6 +1037,14 @@ def test_estado_avisa_si_staging_no_exige_trusted_types(valor: str) -> None:
     assert "api: TRUSTED_TYPES no es exigir (deploy/railway/README.md, paso C.4)" in salida
 
 
+def test_trusted_types_no_se_escribe_en_otro_servicio(capsys: pytest.CaptureFixture[str]) -> None:
+    falso = RailwayFalso()
+    falso.variables[RESPALDO]["TRUSTED_TYPES"] = "informar"  # aunque exista ahí
+    codigo, salida = correr(falso, "variable", "respaldo", "TRUSTED_TYPES", "exigir")
+    assert (codigo, salida, falso.peticiones) == (2, "", [])
+    assert "TRUSTED_TYPES sólo es de «api»" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("valor", [None, "exigir"])
 def test_sin_la_variable_trusted_types_se_exige_y_no_hay_aviso(valor: str | None) -> None:
     falso = RailwayFalso()
