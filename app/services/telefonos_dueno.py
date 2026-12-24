@@ -801,7 +801,8 @@ async def pedir_codigo(
     sesion: AsyncSession, llave: LlaveDeCarta, *, datos: DatosDelNavegador, ip: str
 ) -> Codigo:
     """Sin sesión (AC-45.9). No llama a ningún lado. Pedirlo otra vez desde el mismo iPhone empieza de
-    nuevo, también si ya habían escrito el anterior. 409 `DEMASIADOS_CODIGOS` si su red ya tiene tres sin escribir, o si ya no caben entre todos."""
+    nuevo, también si ya habían escrito el anterior. 409 `DEMASIADOS_CODIGOS` si su red ya tiene tres sin
+    escribir, o si ya no caben entre todos."""
     suscripcion = _leer(datos, "iphone")
     await sesion.execute(text(f"SET LOCAL lock_timeout = '{PLAZO_CANDADO_MS}ms'"))
     await sesion.execute(select(func.pg_advisory_xact_lock(CANDADO_DE_CODIGOS)))

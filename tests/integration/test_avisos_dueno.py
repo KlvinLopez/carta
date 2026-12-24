@@ -569,7 +569,7 @@ async def test_nadie_ve_ni_toca_los_telefonos_de_otra_persona(escena: Escena) ->
         assert _codigo(await socio.probar(t)) == RECURSO
         assert _codigo(await socio.quitar(t)) == RECURSO
         assert _codigo(await socio.escribir_numero(t, "47")) == RECURSO
-    r = await socio.pide("POST", "/telefonos/este", destino=n.destino)
+    r = await socio.pide("POST", "/este", destino=n.destino)
     assert r.json() == {"conectado": False, "telefono_id": None}
     # Con la dirección de un teléfono ajeno, lo mismo que con una mala.
     ajena, mala = (
@@ -629,7 +629,7 @@ async def test_el_aviso_de_comandas_va_solo_a_los_duenos_y_dice_solo_lo_suyo(
     await escena.comandas(beto)
     assert escena.push.a(d)[-1]["tag"] != aviso["tag"]
     # La etiqueta viaja sin cifrar: no dice de quién es, y cabe.
-    assert len(aviso["tag"]) == 32 and str(lupe.rid) not in aviso["tag"]
+    assert len(aviso["tag"]) == 32 and str(lupe.rid)[:8] not in aviso["tag"]
 
 
 @pytest.mark.ac("AC-45.22")
@@ -696,16 +696,16 @@ async def test_a_uno_que_no_llego_a_conectarse_no_se_le_dice_nada(escena: Escena
 async def test_salir_y_entrar_con_otra_cuenta_callan_a_ese_telefono(escena: Escena) -> None:
     lupe, ernesto = escena.lupe, await escena.dueno()
     (n, _), (otro, _) = await lupe.android(), await lupe.android()
-    assert (await lupe.pide("POST", "/telefonos/salir", destino=n.destino)).status_code == 204
+    assert (await lupe.pide("POST", "/salir", destino=n.destino)).status_code == 204
     assert await escena.le_llegan(lupe, n, otro) == [False, True]
     # Ernesto entra en el otro: el navegador manda su propia dirección con la cuenta de Ernesto.
-    r = await ernesto.pide("POST", "/telefonos/salir", destino=otro.destino)
+    r = await ernesto.pide("POST", "/salir", destino=otro.destino)
     assert r.status_code == 204 and await escena.le_llegan(lupe, otro) == [False]
     # Una que no estaba contesta igual.
     for destino in (otro.destino, "lo que sea"):
-        r = await ernesto.pide("POST", "/telefonos/salir", destino=destino)
+        r = await ernesto.pide("POST", "/salir", destino=destino)
         assert r.status_code == 204 and r.content == b""
-    r = await escena.sin_sesion("/telefonos/salir", destino=otro.destino)
+    r = await escena.sin_sesion("/salir", destino=otro.destino)
     assert r.status_code == 401
 
 
@@ -714,11 +714,11 @@ async def test_preguntar_si_sigue_conectado_dice_si_o_no_y_no_cambia_nada(escena
     lupe = escena.lupe
     n, telefono = await lupe.android()
     [antes] = [(f.id, f.confirmada_en, f.conectada_en) for f in await escena.filas()]
-    r = await lupe.pide("POST", "/telefonos/este", destino=n.destino)
+    r = await lupe.pide("POST", "/este", destino=n.destino)
     assert r.json() == {"conectado": True, "telefono_id": telefono}
     assert await escena.sigue(n)
     for destino in (Navegador.nuevo().destino, "https://10.0.0.1/", "lo que sea"):
-        r = await lupe.pide("POST", "/telefonos/este", destino=destino)
+        r = await lupe.pide("POST", "/este", destino=destino)
         assert r.json() == {"conectado": False, "telefono_id": None}
         r = await escena.sin_sesion("/sigo", destino=destino)
         assert (r.status_code, r.json()) == (200, {"conectado": False})
@@ -1140,8 +1140,8 @@ async def test_sin_la_llave_todas_contestan_lo_mismo_y_no_se_guarda_nada(escena:
         await lupe.escribir_numero(telefono, "47"),
         await lupe.probar(telefono),
         await lupe.quitar(telefono),
-        await lupe.pide("POST", "/telefonos/este", destino=n.destino),
-        await lupe.pide("POST", "/telefonos/salir", destino=n.destino),
+        await lupe.pide("POST", "/este", destino=n.destino),
+        await lupe.pide("POST", "/salir", destino=n.destino),
         await escena.cliente.get(f"{AVISOS}/llave"),
         await escena.pedir_codigo(iphone),
         await escena.sin_sesion("/sigo", destino=n.destino),

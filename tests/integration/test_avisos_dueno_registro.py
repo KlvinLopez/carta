@@ -66,7 +66,7 @@ async def test_ni_la_direccion_ni_las_llaves_ni_el_codigo_salen_en_ningun_sitio(
             n, telefono = await getattr(lupe, clase)()
             todos.append(n)
             respuestas.append((await lupe.probar(telefono)).text)
-            respuestas.append((await lupe.pide("POST", "/telefonos/este", destino=n.destino)).text)
+            respuestas.append((await lupe.pide("POST", "/este", destino=n.destino)).text)
         for respuesta in FALLOS.values():
             n = Navegador.nuevo("android")
             push.contesta[n.destino] = respuesta

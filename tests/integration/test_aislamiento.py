@@ -107,8 +107,8 @@ SIN_ID: dict[tuple[str, str], tuple[str, str]] = {
     ("POST", f"{API}/admin/correo/rechazar"): ("propia", "el envío del pase"),
     # Los avisos al teléfono (T-4.59) son de la persona, no de un restaurante.
     ("GET", f"{API}/admin/avisos"): (LISTADO, "los teléfonos de la persona del token"),
-    ("POST", f"{API}/admin/avisos/telefonos/este"): ("propia", "el navegador que pregunta"),
-    ("POST", f"{API}/admin/avisos/telefonos/salir"): ("propia", "el navegador que sale"),
+    ("POST", f"{API}/admin/avisos/este"): ("propia", "el navegador que pregunta"),
+    ("POST", f"{API}/admin/avisos/salir"): ("propia", "el navegador que sale"),
     # Sin sesión: la página de avisos del iPhone y su worker. Un acuse o una dirección ajenos o inventados:
     # `test_avisos_dueno.py`.
     ("GET", f"{API}/admin/avisos/llave"): ("propia", "la llave pública de Carta"),
@@ -603,8 +603,8 @@ DE_LA_CUENTA = {  # no son de un restaurante: siguen abiertas para su dueño
 # Quitar un teléfono propio funciona aunque su restaurante esté apagado: es de la persona (T-4.59).
 DE_LA_PERSONA = {("DELETE", f"{API}/admin/avisos/telefonos/{{telefono_id}}")}
 CON_OTRA_RESPUESTA: dict[tuple[str, str], tuple[int, str | None]] = {
-    ("POST", f"{API}/admin/avisos/telefonos/este"): (200, None),
-    ("POST", f"{API}/admin/avisos/telefonos/salir"): (204, None),
+    ("POST", f"{API}/admin/avisos/este"): (200, None),
+    ("POST", f"{API}/admin/avisos/salir"): (204, None),
     ("GET", f"{API}/admin/avisos/llave"): (200, None),
     ("POST", f"{API}/admin/avisos/codigo"): (409, "SUSCRIPCION_NO_VALIDA"),
     ("POST", f"{API}/admin/avisos/sigo"): (200, None),

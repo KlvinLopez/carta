@@ -232,7 +232,7 @@ async def quitar(
         )
 
 
-@router.post("/telefonos/este", response_model=EsteTelefono)
+@router.post("/este", response_model=EsteTelefono)
 async def este_telefono(
     datos: DestinoNavegador,
     usuario: Usuario = Depends(operador_actual),
@@ -246,7 +246,7 @@ async def este_telefono(
     return EsteTelefono(conectado=telefono_id is not None, telefono_id=telefono_id)
 
 
-@router.post("/telefonos/salir", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/salir", status_code=status.HTTP_204_NO_CONTENT)
 async def salir(datos: DestinoNavegador, sesion: AsyncSession = Depends(get_db_session)) -> None:
     """Quita este navegador, con cualquier cuenta: «Salir», o entró otra persona (AC-45.21). Contesta lo
     mismo si no estaba."""

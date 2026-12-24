@@ -2551,7 +2551,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/avisos/telefonos/este": {
+    "/api/v1/admin/avisos/este": {
         parameters: {
             query?: never;
             header?: never;
@@ -2564,14 +2564,14 @@ export interface paths {
          * Este Telefono
          * @description Si este navegador sigue conectado a esta cuenta (AC-45.24). No cambia nada.
          */
-        post: operations["este_telefono_api_v1_admin_avisos_telefonos_este_post"];
+        post: operations["este_telefono_api_v1_admin_avisos_este_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/avisos/telefonos/salir": {
+    "/api/v1/admin/avisos/salir": {
         parameters: {
             query?: never;
             header?: never;
@@ -2585,7 +2585,7 @@ export interface paths {
          * @description Quita este navegador, con cualquier cuenta: «Salir», o entró otra persona (AC-45.21). Contesta lo
          *     mismo si no estaba.
          */
-        post: operations["salir_api_v1_admin_avisos_telefonos_salir_post"];
+        post: operations["salir_api_v1_admin_avisos_salir_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18260,7 +18260,7 @@ export interface operations {
             };
         };
     };
-    este_telefono_api_v1_admin_avisos_telefonos_este_post: {
+    este_telefono_api_v1_admin_avisos_este_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -18356,7 +18356,7 @@ export interface operations {
             };
         };
     };
-    salir_api_v1_admin_avisos_telefonos_salir_post: {
+    salir_api_v1_admin_avisos_salir_post: {
         parameters: {
             query?: never;
             header?: never;

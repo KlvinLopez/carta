@@ -1,13 +1,17 @@
 """Prueba de contrato con `schemathesis` contra la API viva (T-4.9).
 
     ENTORNO=desarrollo uv run python scripts/seed.py            # base migrada y sembrada
-    ENTORNO=desarrollo LIMITE_ADMIN_POR_IP=1000000 uv run uvicorn app.main:app --port 8000
+    ENTORNO=desarrollo LIMITE_ADMIN_POR_IP=1000000 AVISOS_LLAVE="$(openssl rand -base64 32)" \\
+        uv run uvicorn app.main:app --port 8000
     ENTORNO=desarrollo uv run python scripts/probar_contrato.py --url http://127.0.0.1:8000
 
 **Dos direcciones** (ADR-023): la API sabe a cuál le hablan por el `Host`, así que cada petición
 lleva el suyo (`DOMINIO` para todo, `DOMINIO_PANEL` para `/api/v1/admin`); `--url` dice sólo a
 dónde conectar. Con el `Host` equivocado casi todo responde 404, que muchas rutas declaran: por
 eso cada pasada falla si ninguna de sus respuestas pasó de 404 o 410 (`llego_a_la_api`).
+
+**Con `AVISOS_LLAVE`** (T-4.59), una nueva cada vez: sin ella las cuatro rutas de avisos sin sesión
+contestan siempre 503, que aquí es un fallo, y no se probaría nada de lo que hay detrás.
 
 Lee `/openapi.json` de la API que corre y comprueba que cada ruta responde sólo lo que su
 contrato declara (códigos, envoltura de error, esquema de la respuesta, cabeceras, sin 5xx):
@@ -160,6 +164,18 @@ def exigir_desarrollo(url: str) -> None:
         print(
             "La API no corre con ENTORNO=desarrollo (no publica /docs): esta prueba y la "
             "semilla sólo valen en desarrollo.",
+            file=sys.stderr,
+        )
+        raise SystemExit(CODIGO_PREPARACION)
+
+
+def exigir_avisos(url: str) -> None:
+    """Los avisos al teléfono están encendidos (`AVISOS_LLAVE`)."""
+    llave = httpx.get(f"{url}/api/v1/admin/avisos/llave", headers=del_panel(), timeout=5)
+    if llave.status_code != 200:
+        print(
+            f"Los avisos al teléfono respondieron {llave.status_code} y no 200: la API corre sin "
+            'AVISOS_LLAVE. Arráncala con AVISOS_LLAVE="$(openssl rand -base64 32)".',
             file=sys.stderr,
         )
         raise SystemExit(CODIGO_PREPARACION)
@@ -330,6 +346,7 @@ def main() -> int:
     esperar_api(url)
     exigir_direcciones(url)
     exigir_desarrollo(url)
+    exigir_avisos(url)
     codigo, platillo, llave = datos_de_la_semilla()
     cookie = cookie_de_invitado(url, codigo, llave)
 
