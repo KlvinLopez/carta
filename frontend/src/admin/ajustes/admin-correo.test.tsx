@@ -5,13 +5,13 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
-import { crearServicioAjustesSimulado, restauranteSemilla, type OpcionesAjustesSimulado } from '../../mocks/servicioAjustesSimulado';
+import { CORREO_DE_LA_CUENTA, crearServicioAjustesSimulado, restauranteSemilla, type OpcionesAjustesSimulado } from '../../mocks/servicioAjustesSimulado';
 import { validador } from '../gestion/utilesContrato';
 import { desdeCuando, SIN_CORREO, TEXTOS_CORREO, YA_NO_CABEN } from './correoTextos';
 import { PantallaAjustesConServicio } from './PantallaAjustes';
 import type { Correo } from './servicio';
 
-const OTRO = 'caja@elpaso.mx';
+const OTRO = 'caja@elpaso.example';
 
 function Anfitrion({ sim, inicial }: { sim: ReturnType<typeof crearServicioAjustesSimulado>; inicial: typeof restauranteSemilla }) {
   const [r, setR] = useState(inicial);
@@ -64,7 +64,7 @@ describe('el correo comprobado en Ajustes (US-45)', () => {
 
   // @ac AC-45.1
   it('guardar otro correo manda uno y lo dice; volver tras tocar el botón ya dice «Comprobado.»', async () => {
-    const { sim, u } = montar({ email: 'hola@elpaso.mx' });
+    const { sim, u } = montar({ email: CORREO_DE_LA_CUENTA });
     await waitFor(() => expect(dice()).toEqual([TEXTOS_CORREO.de_la_cuenta]));
     await u.clear(campo());
     await u.type(campo(), OTRO);
@@ -132,7 +132,7 @@ describe('el correo comprobado en Ajustes (US-45)', () => {
     await volverALaPestana();
     expect(dice()).toContain(YA_NO_CABEN);
     await u.clear(campo());
-    await u.type(campo(), 'nuevo@elpaso.mx');
+    await u.type(campo(), 'nuevo@elpaso.example');
     await u.click(guardar());
     await waitFor(() => expect(dice()).toContain(TEXTOS_CORREO.esperando));
     expect(dice()).not.toContain(YA_NO_CABEN);
@@ -148,7 +148,7 @@ describe('el correo comprobado en Ajustes (US-45)', () => {
 
   // @ac AC-45.1
   it('sin cómo mandar correos no dice que mandó uno ni ofrece mandarlo', async () => {
-    const { u } = montar({ email: 'hola@elpaso.mx', correo: { puede_mandar: false } });
+    const { u } = montar({ email: CORREO_DE_LA_CUENTA, correo: { puede_mandar: false } });
     await waitFor(() => expect(dice()).toEqual([TEXTOS_CORREO.de_la_cuenta]));
     await u.clear(campo());
     await u.type(campo(), OTRO);
@@ -231,10 +231,10 @@ describe('el correo comprobado en Ajustes (US-45)', () => {
   it('si otra persona cambió el correo, se ve el nuevo y cómo está', async () => {
     const { sim } = montar({ correo: { estado: 'comprobado' } });
     await waitFor(() => expect(dice()).toEqual(['Comprobado.']));
-    sim.cambiarPorFuera({ email: 'socio@elpaso.mx' });
+    sim.cambiarPorFuera({ email: 'socio@elpaso.example' });
     sim.cambiarCorreo({ estado: 'esperando' });
     await volverALaPestana();
-    await waitFor(() => expect(campo()).toHaveValue('socio@elpaso.mx'));
+    await waitFor(() => expect(campo()).toHaveValue('socio@elpaso.example'));
     await waitFor(() => expect(dice()).toEqual([TEXTOS_CORREO.esperando]));
   });
 
@@ -263,7 +263,7 @@ describe('el correo comprobado en Ajustes (US-45)', () => {
     await volverALaPestana();
     await waitFor(() => expect(campo()).not.toHaveAttribute('readonly'));
     await u.clear(campo());
-    await u.type(campo(), 'mio@x.mx');
+    await u.type(campo(), 'mio@x.example');
     await u.clear(screen.getByLabelText('Teléfono'));
     await u.click(guardar());
     expect(await screen.findByText(/el correo sólo lo cambia el dueño/)).toBeInTheDocument();

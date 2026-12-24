@@ -47,7 +47,7 @@ function ajustes() {
   const gerente = estado === 'gerente';
   const tope = estado === 'tope';
   const sinLlave = estado === 'sin-llave';
-  const email = estado === 'de_la_cuenta' ? 'hola@elpaso.mx' : estado === 'vacio' ? null : 'caja@elpaso.mx';
+  const email = estado === 'de_la_cuenta' ? restauranteSemilla.email : estado === 'vacio' ? null : 'caja@elpaso.example';
   const real = gerente ? 'comprobado' : tope ? 'esperando' : sinLlave ? 'falta' : estado;
   const restaurante = { ...restauranteSemilla, email };
   const sim = crearServicioAjustesSimulado({

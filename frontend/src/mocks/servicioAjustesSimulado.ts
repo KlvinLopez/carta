@@ -41,7 +41,7 @@ export interface OpcionesAjustesSimulado {
 }
 
 /** El correo con el que entra el dueño simulado: guardarlo lo comprueba solo. */
-export const CORREO_DE_LA_CUENTA = 'hola@elpaso.mx';
+export const CORREO_DE_LA_CUENTA = restauranteSemilla.email ?? '';
 
 function invalido(campo: string, mensaje: string): ErrorApi {
   return new ErrorApi(422, 'PAYLOAD_INVALIDO', mensaje, { errores: [{ campo: `body.${campo}`, mensaje, tipo: 'value_error' }] });

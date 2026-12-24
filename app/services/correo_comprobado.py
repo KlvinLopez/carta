@@ -22,7 +22,7 @@ en los restaurantes donde esa persona es dueña.
 
 **Dos huellas**, las dos HMAC con `SECRET_KEY` porque una dirección se adivina probando: la **exacta** (sin
 contar mayúsculas) comprueba y quita; la del **buzón** cuenta envíos y rechazos, y para ella
-`Lupe+1@x.mx` es `lupe@x.mx` y en Gmail los puntos no cuentan. Cambiar `SECRET_KEY` olvida lo comprobado
+`Lupe+1@x.example` es `lupe@x.example` y en Gmail los puntos no cuentan. Cambiar `SECRET_KEY` olvida lo comprobado
 y los rechazos.
 
 **Los topes** (`POR_RESTAURANTE`, `POR_CUENTA`, `POR_BUZON` y `ENTRE_TODOS`, en 24 h corridas) se cuentan en
