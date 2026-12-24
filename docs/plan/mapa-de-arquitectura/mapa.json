@@ -681,8 +681,8 @@
             "fuente": "frontend/src/comensal/llave/enlace.ts; frontend/src/comensal/armado/almacenArmado.ts; CLAUDE.md, T-4.24 y T-4.25"
           },
           {
-            "t": "Los cuatro guiones `verificar-*` de Chromium corren en la CI (trabajo «Guiones de Chromium»); la regla de `master` todavía no lo exige.",
-            "fuente": ".github/workflows/ci.yml; CLAUDE.md, T-4.34"
+            "t": "Los siete guiones `verificar-*` corren en la CI en Chromium (trabajo «Guiones de Chromium»), y cinco de ellos también en WebKit, el motor de Safari (trabajo «Guiones de WebKit»). La regla de `master` todavía no exige ninguno de los dos. WebKit en Linux no es un iPhone: el teclado, los sonidos y el ícono de inicio sólo los dice uno.",
+            "fuente": ".github/workflows/ci.yml; frontend/scripts/verificar-todo.mjs; docs/plan/04_Fases_y_Tareas.md §11 (T-4.34 y T-4.51)"
           },
           {
             "t": "Sin respuesta de la mesa, la copia del menú también la ve quien sólo escaneó (T-4.36): el teléfono guarda el restaurante y la huella de la última mesa escaneada, 12 h, y los olvida cuando el servidor dice que ese código ya no vale, que la mesa se cerró o que ya no tiene lugar.",
@@ -5031,7 +5031,9 @@
     },
     {"ref": "observabilidad", "archivo": "app/api/metricas.py", "contiene": "/metrics/prueba-de-error"},
     {"ref": "despliegue", "archivo": ".github/workflows/ci.yml", "contiene": "Guiones de Chromium (verificar-*)"},
+    {"ref": "despliegue", "archivo": ".github/workflows/ci.yml", "contiene": "Guiones de WebKit (verificar-*)"},
     {"ref": "despliegue", "archivo": ".github/rulesets/master-protegida.json", "no_contiene": "Guiones de Chromium"},
+    {"ref": "despliegue", "archivo": ".github/rulesets/master-protegida.json", "no_contiene": "Guiones de WebKit"},
     {"ref": "despliegue", "archivo": "app/services/ciclo.py", "contiene": "total_visto_centavos"},
     {
       "ref": "pwa",

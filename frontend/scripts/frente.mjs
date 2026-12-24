@@ -1,5 +1,6 @@
 /**
- * El frente de `verificar-panel.mjs` (T-4.41): lo que en producción son Cloudflare y Google, en la máquina.
+ * El frente de `verificar-panel.mjs` (T-4.41): lo que en producción son Cloudflare y Google, en la máquina. Al final,
+ * `abrirFrenteLocal`, el HTTPS que los demás guiones necesitan en WebKit (T-4.51).
  *
  * - **Dos nombres del mismo sitio y con HTTPS**, como en producción: `carta.test` y `panel.carta.test`. Con `localhost`
  *   y `panel.localhost` el navegador vería dos sitios distintos, y las cookies, `Sec-Fetch-Site` y las ventanas
@@ -40,18 +41,74 @@ export const PROVEEDOR_FALSO = {
 /** Las variables del navegador sin las del proxy de la máquina: los nombres de aquí no salen a la red. */
 const sinProxy = () => Object.fromEntries(Object.entries(process.env).filter(([nombre]) => !/proxy/i.test(nombre)));
 
-function certificado(carpeta) {
+function certificado(carpeta, nombres = [HOST_CARTA, HOST_PANEL, ...DE_GOOGLE]) {
   const llave = join(carpeta, 'llave.pem');
   const cert = join(carpeta, 'cert.pem');
   execFileSync(
     'openssl',
-    ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-keyout', llave, '-out', cert, '-subj', `/CN=${HOST_CARTA}`,
-      '-addext', `subjectAltName=DNS:${HOST_CARTA},DNS:${HOST_PANEL},${DE_GOOGLE.map((n) => `DNS:${n}`).join(',')}`],
+    ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-keyout', llave, '-out', cert, '-subj', `/CN=${nombres[0]}`,
+      '-addext', `subjectAltName=${nombres.map((n) => `DNS:${n}`).join(',')}`],
     { stdio: 'ignore' },
   );
   const pem = readFileSync(cert);
   const huella = createHash('sha256').update(new X509Certificate(pem).publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
   return { key: readFileSync(llave), cert: pem, huella };
+}
+
+/** Pasa una petición a la API de `destino`, conservando el `Host`, como lo hace lo que va delante en producción. */
+function pasarA(destino, peticion, salida, abiertas, alResponder = () => undefined) {
+  const adentro = request(
+    { host: '127.0.0.1', port: destino, method: peticion.method, path: peticion.url, headers: { ...peticion.headers, 'x-forwarded-proto': 'https' } },
+    (respuesta) => {
+      alResponder(respuesta.statusCode);
+      salida.writeHead(respuesta.statusCode, respuesta.headers);
+      salida.flushHeaders();
+      respuesta.pipe(salida);
+      // `pipe` no propaga un corte: sin esto, una respuesta a medias deja al navegador esperando.
+      respuesta.on('close', () => respuesta.complete || salida.destroy());
+    },
+  );
+  adentro.on('error', () => salida.destroy());
+  abiertas.add(salida);
+  salida.on('close', () => {
+    abiertas.delete(salida);
+    adentro.destroy();
+  });
+  peticion.pipe(adentro);
+}
+
+/**
+ * El frente de los demás guiones **en WebKit** (T-4.51): WebKit no guarda una cookie `Secure` en `http://localhost`, y
+ * las de Carta lo son, así que delante de uvicorn va un HTTPS con un certificado desechable para `localhost` y
+ * `panel.localhost`, que el navegador acepta con `ignoreHTTPSErrors`. `destino` es el puerto de uvicorn; `cortado`
+ * corta la red, y si `interceptar(peticion, salida, seguir)` devuelve `true`, contesta él en vez de la API (o la pasa
+ * más tarde con `seguir`).
+ */
+export async function abrirFrenteLocal() {
+  const carpeta = mkdtempSync(join(tmpdir(), 'carta-frente-'));
+  const borrar = () => rmSync(carpeta, { recursive: true, force: true });
+  process.on('exit', borrar);
+  const { key, cert } = certificado(carpeta, ['localhost', 'panel.localhost']);
+  const estado = { destino: null, cortado: false, interceptar: null };
+  const abiertas = new Set();
+  const servidor = createServer({ key, cert }, (peticion, salida) => {
+    if (estado.cortado) return peticion.socket.destroy();
+    const seguir = () => pasarA(estado.destino, peticion, salida, abiertas);
+    return estado.interceptar?.(peticion, salida, seguir) ? undefined : seguir();
+  });
+  await new Promise((listo) => servidor.listen(0, '127.0.0.1', listo));
+  return {
+    puerto: servidor.address().port,
+    estado,
+    /** Las conexiones que siguen abiertas (la línea de avisos dura minutos) se caen con la red. */
+    cortarLoAbierto: () => abiertas.forEach((salida) => salida.destroy()),
+    cerrar: () => {
+      servidor.closeAllConnections();
+      servidor.close();
+      process.off('exit', borrar);
+      borrar();
+    },
+  };
 }
 
 /**
@@ -130,24 +187,7 @@ export async function abrirFrente({ token, uid }) {
       anotada.estado = 403;
       return salida.writeHead(403, { 'content-type': 'text/plain' }).end('negado por el borde');
     }
-    const enviar = () => {
-      const adentro = request(
-        { host: '127.0.0.1', port: estado.destino, method: peticion.method, path: peticion.url, headers: { ...peticion.headers, 'x-forwarded-proto': 'https' } },
-        (respuesta) => {
-          anotada.estado = respuesta.statusCode;
-          salida.writeHead(respuesta.statusCode, respuesta.headers);
-          salida.flushHeaders();
-          respuesta.pipe(salida);
-        },
-      );
-      adentro.on('error', () => salida.destroy());
-      abiertas.add(salida);
-      salida.on('close', () => {
-        abiertas.delete(salida);
-        adentro.destroy();
-      });
-      peticion.pipe(adentro);
-    };
+    const enviar = () => pasarA(estado.destino, peticion, salida, abiertas, (codigo) => (anotada.estado = codigo));
     const esDocumento = String(peticion.headers.accept ?? '').includes('text/html');
     const retraso = Math.max(estado.retraso, esDocumento ? estado.retrasoDeDocumentos : 0);
     if (retraso) setTimeout(enviar, retraso);

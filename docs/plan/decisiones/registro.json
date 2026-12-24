@@ -370,7 +370,7 @@
       "titulo": "Teléfonos simulados antes de tu prueba: las dos cosas",
       "tu_respuesta": "Quiero ambas opciones: primero validar con el plugin y luego yo revalido. Correr nuestras pasadas también con el motor de Safari, y probar web-agent-testers en mi laptop.",
       "decision": "Nuestras pasadas de navegador corren también en el motor de Safari, en cada cambio. Y antes de tu prueba con teléfonos, los agentes de web-agent-testers recorren staging desde tu laptop.",
-      "quien": "Lo primero es T-4.51. Lo segundo lo corres tú.",
+      "quien": "Lo primero ya está hecho (T-4.51) y llega a staging con la mudanza del panel, después de P11. Lo segundo lo corres tú.",
       "tu_parte": "P10, antes de P1.",
       "problema": [
         "Ninguna de las dos es un iPhone: el teclado, la cámara y los gestos sólo se ven en el tuyo. Por eso P1 sigue igual."
