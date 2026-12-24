@@ -1250,7 +1250,7 @@
       "cuando": "Antes del piloto",
       "fuente": "docs/specs/006-baja-de-un-restaurante/spec.md (etapa 1 aprobada el 23 de diciembre de 2026); docs/mvp/adr/ADR-024-baja-de-un-restaurante.md; docs/plan/04_Fases_y_Tareas.md §8 (T-4.47 y T-4.48)",
       "tambien": ["E3"],
-      "tu_parte": "Contesta B28, el correo de contacto de Carta: las pantallas lo necesitan. La pregunta al abogado va en P7.",
+      "tu_parte": "P14, encender hola@carta.cooking. La pregunta al abogado va en P7.",
       "problema": [
         "Con mesas abiertas no hay baja: primero se cierran.",
         "Para la etapa 2 te preguntará cuántos días hay para arrepentirse."
