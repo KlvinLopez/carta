@@ -2,7 +2,7 @@
 
 > **Borrador para el abogado que busca Calvin. No es asesoría legal.** Estado: **borrador 1, 18 de diciembre de 2026** (T-4.21; tarjeta D5 del [registro de decisiones](../plan/decisiones/registro.json)). Reúne lo que pide **juicio de un abogado** y no se puede resolver leyendo el código. Cada pregunta trae su contexto, lo que dice la ley (con fuente), lo que hace Carta hoy (con archivo) y una propuesta de partida **sin revisar**.
 >
-> **Antes de leerlo:** [`inventario-de-datos.md`](inventario-de-datos.md) (qué datos), [`aviso-de-privacidad.md`](aviso-de-privacidad.md), [`terminos.md`](terminos.md) y [`../piloto/acuerdo.md`](../piloto/acuerdo.md). Los marcadores `[NOMBRE DEL RESPONSABLE]`, `[DOMICILIO]` y `[CORREO DE CONTACTO]` no se llenan en este repositorio, que es público.
+> **Antes de leerlo:** [`inventario-de-datos.md`](inventario-de-datos.md) (qué datos), [`aviso-de-privacidad.md`](aviso-de-privacidad.md), [`terminos.md`](terminos.md) y [`../piloto/acuerdo.md`](../piloto/acuerdo.md). Los marcadores `[NOMBRE DEL RESPONSABLE]` y `[DOMICILIO]` no se llenan en este repositorio, que es público; el correo de Carta es `hola@carta.cooking`.
 >
 > **Ley de referencia:** [Ley Federal de Protección de Datos Personales en Posesión de los Particulares, texto vigente, última reforma DOF 14-11-2025](https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPDPPP.pdf) (en adelante, «la ley»; «Nueva Ley publicada en el DOF el 20 de marzo de 2025»; **consultada el 18 de diciembre de 2026**). Autoridad: **Secretaría Anticorrupción y Buen Gobierno** (art. 2, fr. XV, y art. 39), que sustituyó al INAI. Los artículos que se citan los leí en ese texto; **no leí ningún reglamento ni lineamiento** (pregunta 10).
 
@@ -80,7 +80,7 @@ Cada pregunta termina con **«Lo que necesitamos del abogado»**: una decisión 
 
 **Preguntas.**
 1. ¿Cómo se acredita la identidad de alguien de quien Carta no tiene identidad? ¿Basta que dé mesa, fecha, hora y apodo?
-2. ¿Basta el aviso que dice «escribe a `[CORREO DE CONTACTO]` con esos datos» o se requiere un procedimiento más formal?
+2. ¿Basta el aviso que dice «escribe a `hola@carta.cooking` con esos datos» o se requiere un procedimiento más formal?
 3. Si el comensal pide **cancelar** su apodo y notas del historial, ¿puede Carta **disociarlos** (reemplazar por «Comensal»)? ¿Eso cuenta como cancelación?
 4. Como el apodo lo ve el restaurante, ¿a quién se dirige la solicitud: a Carta, al restaurante o a ambos?
 

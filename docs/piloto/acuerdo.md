@@ -2,7 +2,7 @@
 
 > **Borrador para revisión de un abogado. No es asesoría legal ni un contrato listo para firmar.** Estado: **borrador 1, 18 de diciembre de 2026** (T-4.21, primera parte de T-4.5; plantilla que pedía el entregable de T-4.5 en `docs/piloto/acuerdo.md`).
 >
-> **El repositorio es público.** Esta plantilla no lleva ningún nombre, domicilio, correo, teléfono ni datos fiscales reales: todo lo que corresponde a las partes va en marcadores `[…]` que se llenan en la copia que se firma, **fuera del repositorio**.
+> **El repositorio es público.** Esta plantilla no lleva ningún nombre, domicilio, correo, teléfono ni datos fiscales reales: todo lo que corresponde a las partes va en marcadores `[…]` que se llenan en la copia que se firma, **fuera del repositorio**. El correo de Carta es `hola@carta.cooking`.
 >
 > Lo que dice sobre datos sale de [`docs/legal/inventario-de-datos.md`](../legal/inventario-de-datos.md); los términos generales, de [`docs/legal/terminos.md`](../legal/terminos.md); lo que pide juicio de abogado, de [`docs/legal/preguntas-para-el-abogado.md`](../legal/preguntas-para-el-abogado.md). Los compromisos que el plan ya fijaba para el piloto vienen de [`08_Security_Compliance.md` §6](../mvp/08_Security_Compliance.md); donde ese documento prometía algo que la v1 no hace, aquí **no se promete** y se dice por qué.
 
@@ -10,7 +10,7 @@
 
 ## Partes
 
-- **Carta:** `[NOMBRE DEL RESPONSABLE]`, con domicilio en `[DOMICILIO]`, correo `[CORREO DE CONTACTO]`.
+- **Carta:** `[NOMBRE DEL RESPONSABLE]`, con domicilio en `[DOMICILIO]`, correo `hola@carta.cooking`.
 - **El restaurante:** `[NOMBRE DEL RESTAURANTE]`, representado por `[NOMBRE DE QUIEN FIRMA]`, con domicilio en `[DOMICILIO DEL RESTAURANTE]` y correo `[CORREO DEL RESTAURANTE]`.
 - **Fecha:** `[FECHA]`. **Lugar:** `[LUGAR]`.
 
@@ -34,7 +34,7 @@
 
 **Carta:**
 - mantiene el servicio con el objetivo de disponibilidad de 99.5 % en horario de servicio (12:00 a 00:00) — **es un objetivo, no una garantía** ([02 §10.2](../plan/02_Arquitectura_v1.md));
-- da soporte por `[CORREO DE CONTACTO]` y, durante el ensayo, en persona o por mensaje `[CONFIRMAR]`;
+- da soporte por `hola@carta.cooking` y, durante el ensayo, en persona o por mensaje `[CONFIRMAR]`;
 - avisa de mantenimientos y de incidentes que afecten datos (§6.5);
 - trata los datos conforme a este acuerdo y al aviso de privacidad.
 

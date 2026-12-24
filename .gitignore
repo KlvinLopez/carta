@@ -95,3 +95,6 @@ pruebas/carga/local/codigos*
 pruebas/carga/manifiesto*
 pruebas/carga/*.jsonl
 .schemathesis/
+
+# Worktrees de subagentes (nunca van al repositorio)
+.claude/worktrees/
