@@ -521,7 +521,7 @@
         ],
         "viene": [
           {
-            "t": "El panel se muda a `panel.carta.cooking` antes de `v0.3.0` (registro A3; Spec 005 y ADR-023, aprobados): un código metido en la carta ya no llega a la sesión ni a la cámara del dueño. Ya está construido (T-4.39 a T-4.41) y unido con lo demás; llega a staging cuando su dirección exista (P11 del registro). Siguen Trusted Types y la comprobación de cabeceras (T-4.42 y T-4.43).",
+            "t": "El panel se muda a `panel.carta.cooking` antes de `v0.3.0` (registro A3; Spec 005 y ADR-023, aprobados): un código metido en la carta ya no llega a la sesión ni a la cámara del dueño. En staging desde el 24 de diciembre (T-4.39 a T-4.41), con la comprobación de cabeceras tras cada despliegue (T-4.43). Sigue Trusted Types (T-4.42).",
             "estado": "viene",
             "fuente": "docs/plan/decisiones/registro.json (A3)"
           }
