@@ -43,7 +43,7 @@ Los documentos de `docs/mvp/` (PRD, TDD, modelo de datos, API, seguridad, ADR 00
 5. **Cierre con `/compound`.** Cada sesión termina guardando lo aprendido donde corresponde: test, regla en `CLAUDE.md`, skill, hook o ADR.
 6. **Si el plan está mal, se corrige el plan**, no se improvisa en el código. Fila en el registro de cambios de 04 §11.
 7. **Lo que no está en el plan se especifica primero** con `/especificar` (spec en `docs/specs/`), y `/analizar` comprueba antes del PR que spec, contrato, código y pruebas cuenten lo mismo. Cada prueba de criterio lleva `@pytest.mark.ac("AC-x.y")`.
-8. **Varias tareas a la vez:** una sesión maestra con `/orquestar` crea una sesión hija por tarea (una por carril, máximo tres), revisa e integra. Detalle en [07_Spec_Driven.md](07_Spec_Driven.md).
+8. **Varias tareas a la vez:** una sesión maestra con `/orquestar` crea una sesión hija por tarea (una por carril; cuántas a la vez lo fija el 95 % del límite semanal de uso, Calvin, 24 de diciembre de 2026), revisa e integra. Detalle en [07_Spec_Driven.md](07_Spec_Driven.md).
 
 ---
 
