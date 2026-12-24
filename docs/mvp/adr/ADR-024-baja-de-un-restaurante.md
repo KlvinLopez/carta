@@ -138,7 +138,7 @@ El `slug` sigue ocupado mientras el restaurante esté apagado. Los QR no lo llev
 | Qué | Borrar | Disociar | Sólo desactivar | Se decide |
 |---|---|---|---|---|
 | Propiedad y cuenta: `operador_restaurante`, `usuario` | Nada queda | No tiene sentido: es una persona | Queda su identificador de acceso | Borrar la propiedad. La cuenta, cuando la persona lo pida (§4) |
-| Personal y aparatos: `personal_restaurante`, `aparato_personal`, `codigo_aparato` | Nada queda | Queda una fila vacía que nadie lee | Quedan nombres y el hash del PIN | Borrar |
+| Personal y aparatos: `personal_restaurante`, `aparato_personal`, `codigo_aparato`, `pase_aparato` | Nada queda | Queda una fila vacía que nadie lee | Quedan nombres y el hash del PIN | Borrar |
 | Carta: `categoria_menu`, `platillo`, `importacion_menu` | Nada queda | No hay personas que quitar | Queda la carta de quien se fue | Borrar |
 | Mesas y llaves: `mesa`, `llave_mesa`, `entrada_por_red` | El QR impreso deja de existir | — | El código sigue vivo en la base | Borrar |
 | Visitas: `sesion_grupal`, `miembro_sesion`, `duda_mesa`, `llamada_mesero`, `marca_ciclo`, `solicitud_entrada` | Nada queda | Se vacían el apodo y los autores; quedan horas y propinas | Quedan apodos | Borrar |

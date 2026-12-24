@@ -112,6 +112,7 @@ Nombre real obligatorio, correo, teléfono, cuenta, perfil, historial entre visi
 | **Cookie de persona** (`carta_personal`) y **cookie de aparato** (`carta_aparato`, opaca; la base guarda sólo su SHA-256); ver §3.3 | navegador / `aparato_personal.secreto_hash` | Autenticación | 12 h la persona; el aparato vence a los 3 días sin uso | ADR-019; `app/core/seguridad.py` |
 | **Aparato autorizado**: nombre que le pone el dueño, hora de autorización, último uso, última persona que lo usó | `aparato_personal` | Que el dueño sepa qué aparatos operan su piso | Sin purga: la baja conserva el registro (regla dura 9; [03 §7](../plan/03_Datos_v1.md)) | `app/db/models.py`; ADR-019 |
 | **Código de aparato** (hash del código, hash de la IP con sal diaria) | `codigo_aparato` | Autorizar un aparato nuevo | 1 día tras vencer su plazo de 10 min [supuesto de [03 §7](../plan/03_Datos_v1.md)] | `app/services/aparatos.py` |
+| **Enlace de «Usar este teléfono»** (hash de su secreto, qué dueño lo pidió, y cuándo se creó, vence y se usó) | `pase_aparato` | Autorizar el teléfono del dueño sin escribir un código; sirve una vez y dos minutos | 1 día tras vencer, usado o no [supuesto de [03 §7](../plan/03_Datos_v1.md)] | `app/services/aparatos.py`; T-4.64 |
 
 **No se guarda del personal:** apellidos obligatorios, correo, teléfono, CURP, RFC, datos de nómina ni de pago, modelo o sistema del aparato, ni IP fija (ADR-019 punto 8). **Lo que el repositorio no dice:** si el nombre que el dueño escribe es el nombre real completo o un apodo; eso lo decide cada restaurante.
 
