@@ -32,8 +32,10 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { abrirNavegador, ComensalHttp, decir, esperar, esperarA, limpio, pedir, PersonalDeGuion, prepararServidor, secreto, SLUG } from './comun.mjs';
+import { abrirNavegador, ComensalHttp, decir, esperar, esperarA, limpio, pedir, PersonalDeGuion, prepararServidor, secreto, SLUG, soloChromium } from './comun.mjs';
 import { abrirFrente, HOST_CARTA, HOST_PANEL, POLITICA_DE_ACCESO, PROVEEDOR_FALSO } from './frente.mjs';
+
+soloChromium('verificar-panel');
 
 const RAIZ = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 /** La última versión con el panel dentro de la carta. Es el «antes» de la mudanza y el control de los ataques. */

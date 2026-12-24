@@ -21,11 +21,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { abrirNavegador, decir, esperar, esperarA, limpio, pedir, prepararServidor, secreto, SLUG } from './comun.mjs';
+import { abrirNavegador, decir, esperar, esperarA, limpio, pedir, prepararServidor, resumirMotor, secreto, SLUG } from './comun.mjs';
 
 let servidor;
 const fallos = [];
+let corridos = 0;
 function comprobar(nombre, condicion, detalle = '') {
+  corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
   if (!condicion) fallos.push(nombre);
 }
@@ -33,13 +35,13 @@ function comprobar(nombre, condicion, detalle = '') {
 const pases = [];
 const carpeta = () => dirname(servidor.dist);
 
-/** El enlace del último correo, por HTTP: en local no hay nada con HTTPS delante. */
+/** El enlace del último correo, como se abre aquí: por HTTP en Chromium (no hay nada delante) y por el frente en WebKit. */
 function ultimoEnlace() {
   const buzon = join(carpeta(), 'correos');
   const texto = readFileSync(join(buzon, readdirSync(buzon).sort().at(-1)), 'utf8');
   const [, direccion, ruta, pase] = /https:\/\/([^/\s]+)(\/admin\/correo)#(\S+)/.exec(texto);
   pases.push(secreto(pase, 'pase'));
-  return `http://${direccion}${ruta}#${pase}`;
+  return `${new URL(servidor.origenPanel).protocol}//${direccion}${ruta}#${pase}`;
 }
 
 async function main() {
@@ -74,7 +76,7 @@ async function main() {
     const primero = await guardar('caja@laceiba.example');
     comprobar('guardar otro correo manda uno y espera', (await estado()) === 'esperando', await estado());
     comprobar('el enlace va a la dirección del panel', new URL(primero).origin === servidor.origenPanel, new URL(primero).host);
-    for (const metodo of ['GET', 'HEAD']) await pedir(primero, { metodo });
+    for (const metodo of ['GET', 'HEAD']) await pedir(primero, { metodo, puerto: servidor.puerto });
     const uno = await abrir(primero);
     comprobar('pregunta por el restaurante', (await titulo(uno.pagina)) === '¿Te avisamos aquí?' && (await uno.pagina.getByText('«La Ceiba»').count()) > 0);
     // Un programa que aprieta teclas: el foco está en el título, y no en un botón que sólo ignora los toques pegados.
@@ -157,6 +159,7 @@ try {
 } finally {
   await servidor?.detener();
 }
+resumirMotor(corridos);
 if (fallos.length > 0) {
   console.log(`\n${fallos.length} comprobaciones en rojo.`);
   process.exitCode = 1;

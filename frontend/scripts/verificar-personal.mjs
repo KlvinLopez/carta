@@ -10,7 +10,8 @@
  * Prepara su propio servidor (`comun.mjs`: base nueva, semilla, uvicorn con dos workers y el dueño de guiones) y usa
  * la **variante segura**, la de un restaurante nuevo: los comensales son peticiones HTTP que se unen con las cifras que
  * les da otro aparato del personal (Lupita, por la API); Marisol, capitana, es el navegador. Ni el código de la mesa,
- * ni las cifras ni las cookies se imprimen. Con `VERBOSO=1`, al fallar enseña el texto de la pantalla (tachado).
+ * ni las cifras ni las cookies se imprimen. En WebKit (`MOTOR=webkit`, T-4.51) la tablet de la barra va sin *service
+ * worker*, porque el paso H le retiene una lectura y `page.route` no ve las de una página que él controla. Con `VERBOSO=1`, al fallar enseña el texto de la pantalla (tachado).
  *
  * Una línea `ok` o `FALLO` por paso; código 0 sólo si todos pasan:
  *   A. cerrar cuentas → validar los dos pagos → mesa limpia (la mesa queda libre en la base);
@@ -36,7 +37,10 @@
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
-import { abrirNavegador, ComensalHttp, esperar as espera, limpio, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, secreto, SLUG, unirseEnPantalla } from './comun.mjs';
+import {
+  abrirNavegador, ComensalHttp, esperar as espera, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor,
+  secreto, SLUG, unirseEnPantalla, WEBKIT,
+} from './comun.mjs';
 
 const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
@@ -63,13 +67,13 @@ async function main() {
   const nA = mesaA.numero;
   const nB = mesaB.numero;
   const sentar = (mesa) => ComensalHttp.sentar(servidor, salon, mesa);
-  const menu = await (await fetch(`${ORIGEN}/api/v1/p/menu/${SLUG}`)).json();
+  const menu = (await pedir(`${ORIGEN}/api/v1/p/menu/${SLUG}`, { puerto: servidor.puerto })).datos;
   const disponibles = menu.categorias.flatMap((c) => c.platillos).filter((p) => p.disponible !== false);
   const { id: platillo, nombre: nombrePlatillo } = disponibles[0];
   const otroPlatillo = disponibles.find((p) => p.id !== platillo && p.nombre !== nombrePlatillo); // el que se cancela en G
 
   const navegador = await abrirNavegador();
-  const pagina = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 820, height: 1180 } })).newPage();
+  const pagina = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 820, height: 1180 }, ...(WEBKIT && { serviceWorkers: 'block' }) })).newPage();
   // Cuántos tonos pide la app del personal: cada aviso sonoro son dos.
   await pagina.addInitScript(() => {
     window.__tonos = 0;
@@ -407,6 +411,7 @@ async function main() {
   }
   const fallos = resultados.filter((r) => !r).length;
   console.log(`${resultados.length - fallos} de ${resultados.length} pasos ok`);
+  resumirMotor(resultados.length);
   await servidor.detener();
   process.exit(fallos === 0 && resultados.length === 8 ? 0 : 1);
 }

@@ -20,7 +20,9 @@
  *   5. sin red, `/staff/la-ceiba` sale del `index.html` precargado, que lleva la política general: no abre.
  * Una línea ✓ o ✗ por comprobación; código 0 sólo si todas pasan.
  */
-import { abrirNavegador, decir, esperar, esperarA, limpio, prepararServidor, SLUG } from './comun.mjs';
+import { abrirNavegador, decir, esperar, esperarA, limpio, prepararServidor, SLUG, soloChromium } from './comun.mjs';
+
+soloChromium('verificar-camara');
 
 let servidor;
 const fallos = [];

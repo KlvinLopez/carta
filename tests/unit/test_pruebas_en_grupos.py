@@ -797,7 +797,7 @@ def test_la_cobertura_de_la_suite_cuenta_tambien_tras_saltar_de_greenlet() -> No
 
 
 # Trabajos que ya existen en la CI y que la regla de `master` todavía no exige: los añade Calvin en el panel (T-4.34).
-SIN_EXIGIR_TODAVIA = {"Guiones de Chromium (verificar-*)"}
+SIN_EXIGIR_TODAVIA = {"Guiones de Chromium (verificar-*)", "Guiones de WebKit (verificar-*)"}
 
 
 def test_la_ci_corre_el_guion_con_cobertura_y_no_cambia_ningun_nombre_de_trabajo() -> None:

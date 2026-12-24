@@ -2,6 +2,10 @@
 /**
  * Verificación de la PWA del comensal en un Chromium real (T-2.7). Sale con código ≠ 0 si algo falla.
  *
+ * En WebKit (`MOTOR=webkit`, T-4.51) no hay paso de instalabilidad (es de CDP); «sin red» se hace cortando en el frente
+ * y avisando a las páginas, porque `setOffline` de Playwright ahí tampoco deja contestar al *service worker*; el menú
+ * en falla también lo pone el frente, y el paso h va sin *service worker* para que `page.route` vea el JS de entrada.
+ *
  *   npm --prefix frontend run build
  *   node frontend/scripts/verificar-pwa.mjs [--solo-f]
  *
@@ -39,7 +43,10 @@ import { createServer, request as peticionHttp } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { abrirNavegador, abrirPerfil, decir, esperar as espera, esperarA, irALaMesa, limpio, PersonalDeGuion, prepararServidor, SLUG, unirseEnPantalla } from './comun.mjs';
+import {
+  abrirNavegador, abrirPerfil, decir, esperar as espera, esperarA, irALaMesa, limpio, pedir, PersonalDeGuion, prepararServidor, resumirMotor,
+  saltar, SLUG, unirseEnPantalla, WEBKIT,
+} from './comun.mjs';
 
 /** Todo lo que ve el navegador pasa por un proxy mínimo delante del servidor (se llena en `main`): permite simular un 503 del menú. */
 let ORIGEN = '';
@@ -47,7 +54,9 @@ let servidor;
 const SOLO_F = process.argv.includes('--solo-f');
 
 const fallos = [];
+let corridos = 0;
 function comprobar(nombre, condicion, detalle = '') {
+  corridos += 1;
   if (condicion) decir('  ✓', nombre);
   else {
     decir('  ✗', nombre, detalle ? `— ${detalle}` : '');
@@ -72,15 +81,33 @@ const hayServiceWorkerActivo = (pagina) =>
     return Boolean(registro?.active) && registro.active.state === 'activated';
   });
 
+const esElMenu = (url) => /^\/api\/v1\/p\/menu\//.test(url ?? '');
+const contestar503 = (res) => {
+  res.writeHead(503, { 'content-type': 'application/json', 'retry-after': '7', 'cache-control': 'no-store' });
+  res.end('{"error":{"codigo":"SERVICIO_NO_DISPONIBLE","mensaje":"x","detalles":{},"request_id":"proxy"}}');
+};
+
+/** En WebKit el proxy es el propio frente con HTTPS: otro puerto delante no sería un origen que la API admita. */
+function proxyEnElFrente() {
+  const estado = { menu503: false, demoraMenuMs: 0 };
+  servidor.frente.estado.interceptar = (req, res, seguir) => {
+    if (!esElMenu(req.url)) return false;
+    if (estado.menu503) contestar503(res);
+    else if (estado.demoraMenuMs) setTimeout(seguir, estado.demoraMenuMs);
+    else return false;
+    return true;
+  };
+  return { frente: null, estado, origen: servidor.origen };
+}
+
 /** Proxy mínimo delante del servidor: reenvía todo y, cuando se pide, contesta 503 al menú público (un despliegue de Railway). */
 function levantarProxy() {
+  if (WEBKIT) return proxyEnElFrente();
   const destino = new URL(servidor.origen);
   const estado = { menu503: false, demoraMenuMs: 0 };
-  const esElMenu = (url) => /^\/api\/v1\/p\/menu\//.test(url ?? '');
   const frente = createServer((req, res) => {
     if (estado.menu503 && esElMenu(req.url)) {
-      res.writeHead(503, { 'content-type': 'application/json', 'retry-after': '7', 'cache-control': 'no-store' });
-      res.end('{"error":{"codigo":"SERVICIO_NO_DISPONIBLE","mensaje":"x","detalles":{},"request_id":"proxy"}}');
+      contestar503(res);
       return;
     }
     const reenviar = () => {
@@ -100,8 +127,20 @@ function levantarProxy() {
   return new Promise((listo) => frente.listen(0, '127.0.0.1', () => listo({ frente, estado, origen: `http://localhost:${frente.address().port}` })));
 }
 
-const contextoNuevo = (navegador) =>
-  navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, locale: 'es-MX', serviceWorkers: 'allow' });
+const contextoNuevo = (navegador, serviceWorkers = 'allow') =>
+  navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, locale: 'es-MX', serviceWorkers });
+
+/**
+ * Deja sin red (o se la devuelve) a las páginas de `contexto`. En WebKit, `setOffline` corta también lo que el *service
+ * worker* contesta de su caché: se corta en el frente y se dispara el evento que la app escucha (`navigator.onLine`
+ * sigue en `true`).
+ */
+async function cortarRed(contexto, cortada) {
+  if (!WEBKIT) return contexto.setOffline(cortada);
+  servidor.frente.estado.cortado = cortada;
+  if (cortada) servidor.frente.cortarLoAbierto();
+  await Promise.all(contexto.pages().map((p) => p.evaluate((evento) => void window.dispatchEvent(new Event(evento)), cortada ? 'offline' : 'online')));
+}
 const menuDeLaCeiba = (pagina) => pagina.getByRole('heading', { name: 'La Ceiba', level: 1 });
 const copiaDelMenu = async (pagina) => (await clavesDeCache(pagina)).some((c) => c.url === `${ORIGEN}/api/v1/p/menu/${SLUG}`);
 /** ¿Alguna clave de caché lleva alguna de las credenciales (tal cual o codificada)? */
@@ -111,6 +150,25 @@ function anotarPeticiones(contexto) {
   const urls = [];
   contexto.on('request', (p) => urls.push({ url: p.url().split('#')[0] }));
   return urls;
+}
+
+/** g. Lo que Chromium dice que impide instalar la app (CDP, con un perfil de verdad). */
+async function instalabilidad() {
+  const perfil = mkdtempSync(join(tmpdir(), 'pwa-perfil-'));
+  const persistente = await abrirPerfil(perfil, { viewport: { width: 390, height: 844 } });
+  try {
+    const p = persistente.pages()[0] ?? (await persistente.newPage());
+    await p.goto(`${ORIGEN}/`, { waitUntil: 'load' });
+    await esperarA(() => hayServiceWorkerActivo(p));
+    const cdp = await persistente.newCDPSession(p);
+    await cdp.send('Page.enable');
+    await espera(1500);
+    const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
+    comprobar('Page.getInstallabilityErrors está vacío', installabilityErrors.length === 0, JSON.stringify(installabilityErrors));
+  } finally {
+    await persistente.close();
+    rmSync(perfil, { recursive: true, force: true });
+  }
 }
 
 async function main() {
@@ -172,10 +230,12 @@ async function main() {
 
     // ── g. cabeceras, manifest ───────────────────────────────────────────────
     decir('g. sw.js y manifest');
-    const sw = await fetch(`${ORIGEN}/sw.js`);
-    comprobar('sw.js responde 200 con JavaScript', sw.status === 200 && /javascript/.test(sw.headers.get('content-type') ?? ''));
-    comprobar('sw.js se sirve no-cache (un despliegue que lo cambie o lo vacíe llega en la siguiente visita)', (sw.headers.get('cache-control') ?? '') === 'no-cache', sw.headers.get('cache-control') ?? '');
-    const manifest = await (await fetch(`${ORIGEN}/manifest.webmanifest`)).json();
+    // Desde Node: en Chromium por el proxy; con HTTPS delante, derecho a uvicorn.
+    const directo = WEBKIT ? { puerto: servidor.puerto } : {};
+    const sw = await pedir(`${ORIGEN}/sw.js`, directo);
+    comprobar('sw.js responde 200 con JavaScript', sw.estado === 200 && /javascript/.test(sw.cabeceras['content-type'] ?? ''));
+    comprobar('sw.js se sirve no-cache (un despliegue que lo cambie o lo vacíe llega en la siguiente visita)', (sw.cabeceras['cache-control'] ?? '') === 'no-cache', sw.cabeceras['cache-control'] ?? '');
+    const manifest = (await pedir(`${ORIGEN}/manifest.webmanifest`, directo)).datos ?? {};
     const iconos = manifest.icons ?? [];
     comprobar('manifest: nombre, start_url, display y theme_color', Boolean(manifest.name && manifest.short_name) && manifest.start_url === '/' && manifest.display === 'standalone' && /^#[0-9a-fA-F]{6}$/.test(manifest.theme_color ?? ''));
     comprobar('manifest: íconos 192 y 512', ['192x192', '512x512'].every((t) => iconos.some((i) => i.sizes === t && i.type === 'image/png' && (i.purpose ?? 'any').includes('any'))));
@@ -245,7 +305,7 @@ async function main() {
     comprobar('sin copia no se inventa una copia', (await pSin.getByText(/última copia guardada del menú/).count()) === 0);
     await sinCopia.close();
     proxy.estado.menu503 = false;
-    await contexto.setOffline(true);
+    await cortarRed(contexto, true);
     await pagina.reload({ waitUntil: 'load' }).catch((e) => {
       throw new Error(`La recarga sin red no cargó el armazón: ${e.message}`);
     });
@@ -286,7 +346,7 @@ async function main() {
     // ── c. vuelve la red ─────────────────────────────────────────────────────
     decir('c. vuelve la red');
     const antes = menuPedidos.length;
-    await contexto.setOffline(false);
+    await cortarRed(contexto, false);
     comprobar('el aviso de copia se va', await esperarA(async () => !(await aviso.isVisible()), { plazo: 20000 }));
     comprobar('el menú se volvió a pedir', menuPedidos.length > antes, `${menuPedidos.length} peticiones, antes ${antes}`);
     await pagina.getByRole('heading', { name: 'La Ceiba', level: 1 }).waitFor({ timeout: 20000 });
@@ -411,7 +471,7 @@ async function main() {
     const platillo = servidor.sql(`select p.id || '|' || p.nombre from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${SLUG}' and p.disponible and p.activo order by p.nombre limit 1`).split('|');
     const almacenado = await pm.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
     comprobar('nada de lo que guarda el teléfono lleva el código de la mesa', almacenado.includes('carta:armado:v1') && !almacenado.includes(codigo));
-    await soloMira.setOffline(true);
+    await cortarRed(soloMira, true);
     const recargar = async (ruta) => {
       await pm.goto(`${ORIGEN}${ruta}`, { waitUntil: 'load' }).catch(() => {});
     };
@@ -429,24 +489,12 @@ async function main() {
     await recargar(`/m/${mesaDos.codigo}/menu`);
     comprobar('otra mesa, sin red, sigue en «Sin conexión»', await aparece(pm.getByRole('heading', { name: 'Sin conexión' })));
     await soloMira.close();
+    if (WEBKIT) servidor.frente.estado.cortado = false;
 
     // ── instalabilidad ───────────────────────────────────────────────────────
     decir('g. instalabilidad (CDP)');
-    const perfil = mkdtempSync(join(tmpdir(), 'pwa-perfil-'));
-    const persistente = await abrirPerfil(perfil, { viewport: { width: 390, height: 844 } });
-    try {
-      const p = persistente.pages()[0] ?? (await persistente.newPage());
-      await p.goto(`${ORIGEN}/`, { waitUntil: 'load' });
-      await esperarA(() => hayServiceWorkerActivo(p));
-      const cdp = await persistente.newCDPSession(p);
-      await cdp.send('Page.enable');
-      await espera(1500);
-      const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
-      comprobar('Page.getInstallabilityErrors está vacío', installabilityErrors.length === 0, JSON.stringify(installabilityErrors));
-    } finally {
-      await persistente.close();
-      rmSync(perfil, { recursive: true, force: true });
-    }
+    if (WEBKIT) saltar('g. Page.getInstallabilityErrors', 'la instalabilidad sólo la informa el protocolo de depuración de Chromium (CDP)');
+    else await instalabilidad();
 
     // ── h. arranque sin JS (T-2.5, A1) ───────────────────────────────────────
     // Si el JS de entrada no llega (aquí: 503) la pantalla no se queda en «Un momento…» para siempre: pasados ~12 s
@@ -454,7 +502,8 @@ async function main() {
     decir('h. el arranque ofrece ayuda si el JS de entrada no llega (y sólo entonces)');
     {
       const ruta = `${ORIGEN}/m/${'A'.repeat(22)}/menu`; // forma de código válida que no existe: con JS, «mesa inválida»
-      const roto = await contextoNuevo(navegador);
+      // En WebKit sin *service worker*: `page.route` no ve lo que pide una página que él controla.
+      const roto = await contextoNuevo(navegador, WEBKIT ? 'block' : 'allow');
       try {
         let entradasDelHtml = 0;
         const p = await roto.newPage();
@@ -500,8 +549,8 @@ async function main() {
     await pasoF();
   } finally {
     await navegador.close();
-    proxy.frente.closeAllConnections();
-    proxy.frente.close();
+    proxy.frente?.closeAllConnections();
+    proxy.frente?.close();
   }
 }
 
@@ -513,6 +562,7 @@ try {
 } finally {
   await servidor?.detener();
 }
+resumirMotor(corridos);
 if (fallos.length > 0) {
   decir(`\n${fallos.length} comprobación(es) fallaron: ${fallos.join('; ')}`);
   process.exit(1);

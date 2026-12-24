@@ -30,6 +30,7 @@ import {
   PersonalDeGuion,
   prepararServidor,
   RAIZ,
+  resumirMotor,
   SLUG,
   unirseEnPantalla,
 } from './comun.mjs';
@@ -127,7 +128,8 @@ async function main() {
     const { createServer } = await import(pathToFileURL(join(frontend, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
     vite = await createServer({
       root: frontend,
-      server: { port: 0, host: '127.0.0.1', proxy: { '/api': { target: servidor.origen } } },
+      // Derecho a uvicorn: en WebKit `origen` es el frente con HTTPS, cuyo certificado Vite no aceptaría.
+      server: { port: 0, host: '127.0.0.1', proxy: { '/api': { target: `http://localhost:${servidor.puerto}` } } },
       logLevel: 'error',
     });
     await vite.listen();
@@ -330,6 +332,7 @@ await main().catch((error) => {
   console.log(limpio(`FALLO — ${error instanceof Error ? error.message : error}`));
   process.exitCode = 1;
 });
+resumirMotor(comprobaciones);
 if (process.exitCode) {
   console.log(`✗ Se detuvo tras ${comprobaciones} comprobaciones.`);
 } else if (fallos.length > 0) {

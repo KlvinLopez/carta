@@ -1,8 +1,13 @@
 #!/usr/bin/env node
 /**
- * Los siete `verificar-*` a la vez: el trabajo «Guiones de Chromium» de la CI, y vale igual en local.
+ * Los siete `verificar-*` a la vez: los trabajos «Guiones de Chromium» y «Guiones de WebKit» de la CI, y vale igual en
+ * local.
  *
- *   node frontend/scripts/verificar-todo.mjs      # con lo que pide `comun.mjs` (playwright, psql, base local, build)
+ *   node frontend/scripts/verificar-todo.mjs               # con lo que pide `comun.mjs` (playwright, psql, base local, build)
+ *   MOTOR=webkit node frontend/scripts/verificar-todo.mjs  # los que WebKit puede correr; los demás salen como saltados
+ *
+ * En WebKit, un guion entero que no corre sale con su motivo (`SOLO_CHROMIUM`), los pasos saltados dentro de uno salen
+ * con el suyo, y la última línea los suma. Un guion en verde que no diga cuántos pasos corrió pone la corrida en rojo.
  *
  * Cada guion prepara su propio servidor. Se recoge el código de salida de **cada uno**, con un plazo por guion y sin
  * reintentos; sale con 1 si alguno no salió con 0. Su salida va a un registro que sólo se enseña, y sólo se copia a
@@ -16,12 +21,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { psqlEn, urlDeLaBase } from './comun.mjs';
+import { AVISO_WEBKIT, MOTOR, psqlEn, SOLO_CHROMIUM, urlDeLaBase, WEBKIT } from './comun.mjs';
 
 const CARPETA = fileURLToPath(new URL('.', import.meta.url));
-const GUIONES = [
+const TODOS = [
   'verificar-eventos', 'verificar-pwa', 'verificar-personal', 'verificar-camara', 'verificar-correo', 'verificar-baja', 'verificar-panel',
 ];
+const GUIONES = TODOS.filter((nombre) => !(WEBKIT && nombre in SOLO_CHROMIUM));
 // El doble del más lento en GitHub (`verificar-panel`, 293 s el 23 de diciembre de 2026).
 const PLAZO_MS = 10 * 60_000;
 
@@ -41,6 +47,12 @@ export function loQueNoDebeSalir(texto, codigosDeMesa = []) {
   const hallado = CON_FORMA_DE_CREDENCIAL.filter(([, forma]) => forma.test(texto)).map(([nombre]) => nombre);
   if (codigosDeMesa.some((codigo) => texto.includes(codigo))) hallado.push('el código de una mesa');
   return hallado;
+}
+
+/** Lo que cada guion dijo que saltó y cuántos pasos corrió (la línea de `resumirMotor`), o `null` si no lo dijo. */
+export function resumenDeWebkit(texto) {
+  const resumen = /^(\d+) pasos, (\d+) saltados en webkit\.$/m.exec(texto);
+  return resumen && { corridos: Number(resumen[1]), saltados: Number(resumen[2]), lineas: texto.split('\n').filter((l) => l.startsWith('⊘ ')) };
 }
 
 /** Los códigos de mesa de las bases que crearon los guiones de esta corrida. */
@@ -81,6 +93,8 @@ function correr(nombre, registro) {
 }
 
 async function main() {
+  console.log(`Motor: ${MOTOR}.`);
+  if (WEBKIT) console.log(AVISO_WEBKIT);
   urlDeLaBase(); // antes de lanzar nada
   const desde = Date.now();
   const carpeta = mkdtempSync(join(tmpdir(), 'carta-guiones-'));
@@ -122,8 +136,32 @@ async function main() {
       if (destino) copyFileSync(r.registro, join(destino, `${r.nombre}.log`));
     }
   }
-  if (limpios && rojos.length === 0) console.log(`Los ${GUIONES.length} guiones en verde (${codigos.length} códigos de mesa buscados en sus registros).`);
-  process.exitCode = limpios && rojos.length === 0 ? 0 : 1;
+  const contado = !WEBKIT || !limpios || informarDeWebkit(resultados);
+  const bien = limpios && rojos.length === 0 && contado;
+  if (bien) console.log(`Los ${GUIONES.length} guiones en verde (${codigos.length} códigos de mesa buscados en sus registros).`);
+  process.exitCode = bien ? 0 : 1;
+}
+
+/** Lo que se saltó, con su motivo, y la suma. Devuelve `false` si un guion en verde no dijo cuántos pasos corrió. */
+function informarDeWebkit(resultados) {
+  let corridos = 0;
+  let saltados = 0;
+  let todos = true;
+  for (const nombre of TODOS.filter((n) => n in SOLO_CHROMIUM)) console.log(`⊘ saltado en webkit — ${nombre}, entero: ${SOLO_CHROMIUM[nombre]}`);
+  for (const r of resultados) {
+    const resumen = resumenDeWebkit(readFileSync(r.registro, 'utf8'));
+    if (!resumen) {
+      if (r.codigo === 0) console.log(`FALLO — ${r.nombre} salió en verde sin decir cuántos pasos corrió.`);
+      todos &&= r.codigo !== 0;
+      continue;
+    }
+    console.log(`${r.nombre}: ${resumen.corridos} pasos, ${resumen.saltados} saltados en webkit.`);
+    for (const linea of resumen.lineas) console.log(linea);
+    corridos += resumen.corridos;
+    saltados += resumen.saltados;
+  }
+  console.log(`En total: ${corridos} pasos, ${saltados} saltados en webkit, y ${TODOS.length - GUIONES.length} guiones enteros sin correr.`);
+  return todos;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
