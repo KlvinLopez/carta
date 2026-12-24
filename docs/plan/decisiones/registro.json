@@ -1640,10 +1640,10 @@
       "cuando": "Antes del primer restaurante real",
       "por_que": "Son las dos mitades de B24. Hoy, si algo se rompe, se pierde hasta un día; con el horario nuevo, como mucho una hora. La copia del disco es el camino más corto para volver, sin terminal; vive dentro de Railway, así que no sustituye a nuestro respaldo.",
       "pasos": [
-        "El código que guarda uno por hora ya entró (T-4.50). Comprueba en Railway → staging → respaldo → Deployments que el último despliegue sea del 23 de diciembre en la noche o posterior: con el de antes, cada hora se juntarían 720 archivos en un mes.",
+        "El código que guarda uno por hora ya está en staging: se desplegó el 23 de diciembre a las 20:22, hora del centro. Empieza por staging.",
         "Railway → staging → respaldo → Settings → Deploy → Cron Schedule: cambia 0 4 * * * por 0 * * * *. En la franja, Details (debe salir sólo ese cambio) → Deploy. Los pasos completos están en deploy/railway/README.md §D, «Una vez».",
         "Pasada la siguiente hora en punto, Deployments → el último → View Logs debe terminar en «respaldo: listo». Si no, pásame el log.",
-        "Si salió bien, haz lo mismo en produccion → respaldo.",
+        "Si salió bien, ve a produccion → respaldo → Deployments. El último despliegue en verde debe ser del 23 de diciembre a las 20:22 o posterior. Si es más viejo, no cambies el horario y dímelo: con el código de antes se juntarían 720 archivos en un mes. Si es ése, cambia el horario igual que en staging.",
         "La copia del disco: Railway → staging → Postgres → pestaña Backups. Busca el horario y enciende Daily.",
         "Si no te deja, no subas de plan por esto: dime qué mensaje sale. La documentación de Railway no aclara si el plan Hobby la incluye.",
         "Si te deja, haz lo mismo en produccion → Postgres. Railway cobra 0.15 USD por GB al mes por lo que guarda.",
