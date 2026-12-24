@@ -111,17 +111,21 @@ export function useCorreo(servicio: ServicioAjustes, restaurante: Restaurante, a
     setError(null);
     const correo = guardado.current;
     let fallo: unknown = null;
+    let alDia = false;
     try {
       const nueva = await conPlazo((signal) => servicio.mandarCorreo(rid, signal));
       if (vivo.current) aplicar(nueva);
+      alDia = mismo(nueva.correo, guardado.current);
     } catch (e) {
       fallo = e;
     }
     ocupado.current = false;
     if (!vivo.current) return;
+    // Sin respuesta quizá salió; con un error, puede haber cambiado por qué no se puede; y si el correo cambió mientras se
+    // mandaba, la respuesta habla de otro y las lecturas de ese rato no salieron (`ocupado`).
+    if (!alDia) await releer();
+    if (!vivo.current) return;
     if (fallo) {
-      await releer(); // sin respuesta quizá salió; con un error, puede haber cambiado por qué no se puede
-      if (!vivo.current) return;
       const codigo = fallo instanceof ErrorApi ? fallo.codigo : '';
       const desde = fallo instanceof ErrorApi ? fallo.detalles['puede_desde'] : null;
       if (codigo === 'YA_NO_CABEN_CORREOS' && typeof desde === 'string') setTope({ correo, desde: new Date(desde) });
