@@ -395,7 +395,7 @@ Desde el teléfono también puedes, en el panel de Railway: ver logs (**Deployme
    (http.host in {"panel.carta.cooking" "panel-staging.carta.cooking"} and (lower(http.request.uri.path) in {"/m" "/staff"} or starts_with(lower(http.request.uri.path), "/m/") or starts_with(lower(http.request.uri.path), "/staff/") or starts_with(lower(http.request.uri.path), "/api/v1/p/") or starts_with(lower(http.request.uri.path), "/api/v1/op/")))
    ```
 
-   `lower()` es una segunda red: la pantalla no distingue mayúsculas, aunque el servidor sí (`/M/…` da 404). El plan Free admite [5 reglas de éstas](https://developers.cloudflare.com/waf/custom-rules/) (consultado el 23 de diciembre de 2026) y con ésta se usan 2. No cubre `carta.cooking/admin` durante un *Rollback*, que comparte dirección con la carta como hoy. Comprueba (el segundo es el control: la regla no puede tocar la carta):
+   `lower()` es una segunda red: la pantalla no distingue mayúsculas, aunque el servidor sí (`/M/…` da 404). El plan Free admite [5 reglas de éstas](https://developers.cloudflare.com/waf/custom-rules/) (consultado el 23 de diciembre de 2026) y con ésta se usan 2. No cubre `carta.cooking/admin` durante un *Rollback*, que comparte dirección con la carta como hoy. Sin esta regla, la comprobación de cada despliegue sale en rojo (`scripts/comprobar_cabeceras.py`, T-4.43). Comprueba (el segundo es el control: la regla no puede tocar la carta):
 
    ```bash
    curl -s -o /dev/null -w '%{http_code}\n' https://panel-staging.carta.cooking/m/x   # 403
