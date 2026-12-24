@@ -200,6 +200,9 @@ jobs:
       - name: docker run (la base del job, vista desde el contenedor como host.docker.internal)
         run: |
           docker run -d -p 127.0.0.1:8000:8000 --env-file .env.example -e ENTORNO=pruebas \
+            -e 'FIREBASE_CSP_CONNECT_SRC=https://identitytoolkit.googleapis.com https://securetoken.googleapis.com' \
+            -e FIREBASE_CSP_SCRIPT_SRC=https://apis.google.com \
+            -e FIREBASE_CSP_FRAME_SRC=https://carta-ci.firebaseapp.com \
             --add-host=host.docker.internal:host-gateway \
             -e DATABASE_URL=postgresql+asyncpg://carta:carta_ci@host.docker.internal:5432/carta_test \
             --name carta-test carta:test
@@ -294,6 +297,14 @@ jobs:
           # Cualquier otro nombre sólo llega a las sondas.
           test "$(codigo -H 'Host: otro.example' localhost:8000/)" = "404"
           test "$(codigo -H 'Host: otro.example' localhost:8000/health)" = "200"
+
+      - name: Cabeceras y reparto, con la comprobación de cada despliegue (AC-43.18)
+        # El mismo guion y la misma tabla que corren contra lo publicado (`deploy.yml` y la maestra),
+        # aquí sin borde: sin HSTS y con nuestro 404 donde el borde contesta 403. El contenedor lleva
+        # los orígenes de Firebase de la guía, con un proyecto que no existe.
+        run: |
+          python3 scripts/comprobar_cabeceras.py --local \
+            --carta http://localhost:8000 --panel http://panel.localhost:8000
 
       - name: Imagen de respaldo
         run: |

@@ -3085,7 +3085,7 @@
         },
         {
           "tipo": "ci",
-          "t": "`produccion` en rojo en `deploy.yml`: la versión anterior sigue sirviendo. Sólo `humo` en rojo: DNS, certificado o un 503 de `/ready` en un worker que todavía no vio responder a R2; **Re-run failed jobs** repite sólo el humo.",
+          "t": "`produccion` en rojo en `deploy.yml`: la versión anterior sigue sirviendo. Sólo `humo` en rojo: DNS, certificado o un 503 de `/ready` en un worker que todavía no vio responder a R2; **Re-run failed jobs** repite sólo el humo. Desde `v0.3.0` ese trabajo compara también las cabeceras y el reparto de las dos direcciones (`scripts/comprobar_cabeceras.py`): cada línea en rojo dice dirección, ruta, qué se esperaba y qué llegó.",
           "fuente": "deploy/README.md §3; .github/workflows/deploy.yml; app/api/salud.py"
         },
         {
@@ -3830,7 +3830,7 @@
       "archivo": "docs/plan/05_Operacion.md",
       "seccion": "§3, diagrama de despliegue",
       "dice": "Prueba de humo: `/health`, `/ready` y `/m/<codigo-semilla>`.",
-      "encontre": "El trabajo `humo` de `.github/workflows/deploy.yml` prueba `/health`, `/ready`, que la PWA responde, la CSP y HSTS; no abre ninguna mesa."
+      "encontre": "El trabajo `humo` de `.github/workflows/deploy.yml` prueba `/health`, `/ready`, que la PWA responde, la CSP y HSTS y, desde T-4.43, las cabeceras de las dos direcciones; no abre ninguna mesa."
     },
     {
       "id": "DF-13",

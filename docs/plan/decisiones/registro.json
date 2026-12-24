@@ -926,7 +926,7 @@
       "titulo": "El panel en su propia dirección, panel.carta.cooking, antes de v0.3.0",
       "tu_respuesta": "El panel en su propio subdominio antes de v0.3.0. Sí a todo, con el nombre panel.carta.cooking; la app del personal se queda en carta.cooking por ahora; la revisión tras publicar la corre el despliegue; subir a Railway Pro sólo si Railway no me deja.",
       "decision": "El panel del dueño se muda a panel.carta.cooking, con las reglas de la Spec 005. Una falla en la página de los comensales ya no llega a la sesión del dueño. La app del personal no se mueve. Después de publicar, el despliegue comprueba solo las cabeceras de seguridad. Railway Pro (de 10 a 15 USD más al mes al principio) sólo si Hobby no admite la dirección nueva.",
-      "quien": "La maestra, con cinco tareas: T-4.39 a T-4.43. Las tres primeras ya están construidas y llegan juntas a staging cuando termines P11.",
+      "quien": "La maestra, con cinco tareas: T-4.39 a T-4.43. Las tres primeras y la que comprueba las cabeceras tras cada despliegue (T-4.43) ya están construidas y llegan juntas a staging cuando termines P11; la que falta, T-4.42, está en revisión.",
       "tu_parte": "P11: los pasos de staging, clic a clic. Ya puedes hacer la parte A y la B. La víspera de publicar v0.3.0, los mismos en producción.",
       "cuando": "Antes de v0.3.0 (la retrasa)",
       "problema": [
@@ -942,7 +942,7 @@
       "titulo": "Cinco endurecimientos más",
       "tu_respuesta": "Revisión de XSS y Trusted Types; un candado en la base que impida borrar mesas y sesiones; auditar las dependencias de Python en la CI; revisar todas las cabeceras de seguridad de producción tras cada despliegue; borrar las fotos que ya nadie usa.",
       "decision": "Lo de T-4.10 se queda, y se suman cinco: (1) revisión de XSS y Trusted Types; (2) un candado en la base que impida borrar mesas y sesiones (la regla dura 9 también en la base); (3) auditar las dependencias de Python en la CI; (4) revisar todas las cabeceras de seguridad de producción tras cada despliegue; (5) borrar las fotos que ya nadie usa.",
-      "quien": "El (2) está hecho (T-4.38): la base rechaza borrar mesas, sesiones, comandas y todo lo que guarda historia, y dice qué hacer en su lugar. El (3) ya corre en la CI. El (1) es T-4.42 y el (4), T-4.43: los aprobaste el 23 de diciembre con A3. El (5) está hecho (T-4.44, PR 184) para las fotos que se cambien o quiten desde ahora; cuántas quedaron sueltas de antes lo dice tu paso P13.",
+      "quien": "El (2) está hecho (T-4.38): la base rechaza borrar mesas, sesiones, comandas y todo lo que guarda historia, y dice qué hacer en su lugar. El (3) ya corre en la CI. El (4) está construido (T-4.43) y llega con la mudanza del panel: corre solo tras publicar desde v0.3.0. El (1) es T-4.42, en revisión. Los dos los aprobaste el 23 de diciembre con A3. El (5) está hecho (T-4.44, PR 184) para las fotos que se cambien o quiten desde ahora; cuántas quedaron sueltas de antes lo dice tu paso P13.",
       "cuando": "(1) antes de v0.3.0; las demás antes del primer restaurante",
       "problema": [
         "(5) borra las fotos cambiadas o quitadas, 35 días después: antes, un respaldo restaurado las volvería a necesitar. Las de un platillo dado de baja se quedan, porque se puede reactivar (regla dura 9), y también la que algún restaurante usa de logo."
