@@ -32,8 +32,10 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { abrirNavegador, ComensalHttp, decir, esperar, esperarA, limpio, pedir, PersonalDeGuion, prepararServidor, secreto, SLUG } from './comun.mjs';
+import { abrirNavegador, ComensalHttp, decir, esperar, esperarA, limpio, pedir, PersonalDeGuion, prepararServidor, resumirMotor, secreto, SLUG, soloChromium } from './comun.mjs';
 import { abrirFrente, HOST_CARTA, HOST_PANEL, POLITICA_DE_ACCESO, PROVEEDOR_FALSO } from './frente.mjs';
+
+soloChromium('verificar-panel');
 
 const RAIZ = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 /** La última versión con el panel dentro de la carta. Es el «antes» de la mudanza y el control de los ataques. */
@@ -41,7 +43,11 @@ const ETIQUETA_DE_ANTES = 'v0.2.0';
 const CORREO = 'duena@ejemplo.com';
 
 const fallos = [];
+let corridos = 0;
+/** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
+const PASOS = 79;
 function comprobar(nombre, condicion, detalle = '') {
+  corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
   if (!condicion) fallos.push(nombre);
 }
@@ -855,10 +861,11 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  console.log('\nTodo en verde.');
+  if (corridos === PASOS) console.log('\nTodo en verde.');
 }
 
-main().catch((error) => {
+await main().catch((error) => {
   console.error(limpio(error?.message ?? error));
   process.exitCode = 1;
 });
+resumirMotor(corridos, PASOS);
