@@ -11,7 +11,7 @@ Aquí viven las specs de lo que **no está** en `docs/plan/04_Fases_y_Tareas.md`
 | [005](005-panel-en-su-subdominio/spec.md) | El panel en su propia dirección | aprobada (23-dic-2026, Calvin, con sus 8 lecturas) | ADR-023; T-4.39 a T-4.43 en 04 §8, antes de v0.3.0 |
 | [006](006-baja-de-un-restaurante/spec.md) | Dar de baja un restaurante | aprobada la etapa 1 (23-dic-2026, Calvin, con sus 8 lecturas); la etapa 2 espera al abogado | ADR-024; T-4.47 y T-4.48 en 04 §8, antes del piloto |
 | [007](007-avisos-al-dueno/spec.md) | Avisos al dueño fuera del panel | aprobada (23-dic-2026, Calvin, con sus diez decisiones) | ADR-025; T-4.58 a T-4.61 en 04 §8, antes del piloto |
-| [008](008-usuarios-simulados/spec.md) | Usuarios simulados: una noche entera y visitantes sin guion | propuesta (24-dic-2026), espera la tarjeta B30 | T-4.67 y T-4.68 cuando se apruebe |
+| [008](008-usuarios-simulados/spec.md) | Usuarios simulados: una noche entera y visitantes sin guion | aprobada (24-dic-2026, Calvin, con sus 4 lecturas) | T-4.67 y T-4.68 en 04 §8, antes del piloto |
 
 Convenciones:
 - Carpeta `NNN-nombre-en-espanol/` con `spec.md` (numeración consecutiva desde `001`).
