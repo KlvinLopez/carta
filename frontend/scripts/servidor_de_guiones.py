@@ -1,8 +1,9 @@
-"""La app real de Carta para los guiones de navegador (T-4.34): sólo cambia quién es el dueño.
+"""La app real de Carta para los guiones de navegador (T-4.34): sólo cambia quién es el dueño y a dónde van los correos.
 
 En una máquina de pruebas no hay Firebase, y sin dueño no se puede autorizar el aparato del personal (ADR-019), así
 que este módulo sustituye `obtener_verificador` por uno que acepta un único token, que `comun.mjs` genera en cada
-corrida, como el dueño de la semilla. Todo lo demás es la app tal cual.
+corrida, como el dueño de la semilla. El correo que comprueba una dirección (T-4.58) no sale: queda como un archivo en
+`correos/`, junto a la copia del build, con el enlace que recibiría esa persona. Todo lo demás es la app tal cual.
 
 Se niega a cargar fuera de desarrollo, contra una base que no esté en esta máquina (ni con parámetros en la URL ni
 con las variables de libpq que cambian el destino) o sin un token largo. No viaja en la imagen (el `Dockerfile` sólo
@@ -27,6 +28,7 @@ from app.core.firebase import (
     sin_credencial,
 )
 from app.main import app
+from app.services.correo_comprobado import Mandador, obtener_mandador
 from scripts.seed import FIREBASE_UID_OPERADOR
 
 __all__ = ["app"]
@@ -83,3 +85,20 @@ class _VerificadorDeGuion(VerificadorFirebase):
 
 _verificador = _VerificadorDeGuion(proyecto="carta-guiones")
 app.dependency_overrides[obtener_verificador] = lambda: _verificador
+
+
+class _BuzonDeGuion:
+    """Donde caen los correos: `<hora en ns>.txt`, sólo el texto. Se van con la carpeta al apagar."""
+
+    plazo = 1.0
+
+    async def enviar(
+        self, para: str, asunto: str, texto: str, clave: str, *, html: str | None = None
+    ) -> None:
+        carpeta = Path(settings.FRONTEND_DIST).parent / "correos"
+        carpeta.mkdir(exist_ok=True)
+        (carpeta / f"{time.time_ns()}.txt").write_text(texto, encoding="utf-8")
+
+
+_mandador = Mandador(_BuzonDeGuion())
+app.dependency_overrides[obtener_mandador] = lambda: _mandador

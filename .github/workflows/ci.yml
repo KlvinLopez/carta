@@ -499,7 +499,7 @@ jobs:
           pkill -f "uvicorn app.main:app" || true
 
   guiones:
-    # Los cuatro `verificar-*` de `frontend/scripts/` a la vez, en Chromium, contra la app con dos workers (T-4.34):
+    # Los cinco `verificar-*` de `frontend/scripts/` a la vez, en Chromium, contra la app con dos workers (T-4.34):
     # la entrada con la llave, el service worker, el personal y la cámara del panel. vitest no ve nada de eso. Cada
     # guion crea su base y `verificar-todo.mjs` recoge el código de salida de cada uno. Sin reintentos.
     # No está entre los checks exigidos de `.github/rulesets`: se lee en cada PR.
@@ -566,7 +566,7 @@ jobs:
           "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install chromium
           echo "NODE_PATH=$RUNNER_TEMP/playwright/node_modules" >> "$GITHUB_ENV"
 
-      - name: Los cuatro guiones a la vez
+      - name: Los cinco guiones a la vez
         env:
           CARTA_GUIONES_REGISTROS: ${{ runner.temp }}/registros-guiones
         run: node frontend/scripts/verificar-todo.mjs
