@@ -150,7 +150,7 @@ def test_la_excepcion_es_por_el_hash_del_valor_exacto(monkeypatch: pytest.Monkey
 
 
 def test_las_excepciones_son_hashes_de_valores_exactos() -> None:
-    assert len(esc.EXCEPCIONES_POR_VALOR) == 1
+    assert len(esc.EXCEPCIONES_POR_VALOR) == 2  # cada una se agrega a propósito, con su comentario
     assert all(re.fullmatch(r"[0-9a-f]{64}", h) for h in esc.EXCEPCIONES_POR_VALOR)
     assert not hasattr(esc, "EXCEPCIONES") and not hasattr(esc, "EXCEPCIONES_CI")
 

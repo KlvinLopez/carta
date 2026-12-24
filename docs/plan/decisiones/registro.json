@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
-  "actualizado": "2026-12-23",
-  "actualizado_texto": "23 de diciembre de 2026: contestaste las cuatro preguntas del día. Ahora no hay ninguna abierta. Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el correo hola@carta.cooking (P14); los agentes de prueba en tu laptop (P10); el respaldo de cada hora y la copia del disco (P12) y dos cuentas desde tu laptop (P13)",
-  "edicion": "2026-12-23-4",
+  "actualizado": "2026-12-24",
+  "actualizado_texto": "24 de diciembre de 2026: medí otra vez los restaurantes de 40 mesas (B19) y hay una pregunta abierta, sin prisa: cuándo medirlo en staging (B29). Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el correo hola@carta.cooking (P14); los agentes de prueba en tu laptop (P10); el respaldo de cada hora y la copia del disco (P12) y dos cuentas desde tu laptop (P13)",
+  "edicion": "2026-12-24-1",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -242,24 +242,13 @@
     {
       "tarjeta": "B19",
       "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
-      "contiene": "| 3 | **no** (304 p95, 304 p99, lecturas p95, lecturas p99, escrituras p95, escrituras p99, visible piso); 304 p95 179 ms, lectura p95 572 ms, CPU 40.9 % (pico 96 %), visible p95 2.01 s el piso | **no** (304 p95); 304 p95 36 ms, lectura p95 64 ms, CPU 24.9 % (pico 64 %), visible p95 501 ms el piso |"
-    },
-    {
-      "tarjeta": "B19",
-      "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
-      "contiene": "304 p95 61 ms, lectura p95 249 ms"
-    },
-    {
-      "tarjeta": "B19",
-      "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
-      "contiene": "**no** (304 p95); 304 p95 31 ms, lectura p95 55 ms"
-    },
-    {
-      "tarjeta": "B19",
-      "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
       "contiene": "| `GET /op/mesas` | 26 (25 distintas) | 15 (15 distintas) |"
     },
-    {"tarjeta": "B19", "archivo": "docs/plan/02_Arquitectura_v1.md", "contiene": "**el límite medido sigue siendo 2**"},
+    {
+      "tarjeta": "B19",
+      "archivo": "docs/plan/02_Arquitectura_v1.md",
+      "contiene": "**el límite que cuenta para vender sigue en 2 a la vez**"
+    },
     {
       "tarjeta": "A3",
       "archivo": "frontend/src/admin/acceso/proveedor.ts",
@@ -299,9 +288,109 @@
       "archivo": "docs/specs/006-baja-de-un-restaurante/spec.md",
       "contiene": "Si quieres que borremos tus datos o tu cuenta, escríbenos"
     },
-    {"tarjeta": "B28", "archivo": "docs/legal/aviso-de-privacidad.md", "contiene": "hola@carta.cooking"}
+    {"tarjeta": "B28", "archivo": "docs/legal/aviso-de-privacidad.md", "contiene": "hola@carta.cooking"},
+    {
+      "tarjeta": "B19",
+      "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
+      "contiene": "| 2 restaurantes de 40 mesas (240 comensales, 12 pantallas) | 22 ms / 37 ms |"
+    },
+    {
+      "tarjeta": "B19",
+      "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
+      "contiene": "| 20 ms / 35 ms | 35 ms / 60 ms | 57 ms / 94 ms | 266 ms | 476 ms | 0.000 % | 17.0 %"
+    },
+    {
+      "tarjeta": "B19",
+      "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
+      "contiene": "| 4 restaurantes de 40 mesas (480 comensales, 24 pantallas) | 24 ms / 51 ms |"
+    },
+    {
+      "tarjeta": "B29",
+      "archivo": "docs/plan/perf/2026-12-19-carga-local.md",
+      "contiene": "con 4 restaurantes, 3 respuestas 429 de 32,133 peticiones y hasta 1,338 peticiones en 10 s"
+    },
+    {
+      "tarjeta": "B29",
+      "archivo": "deploy/railway/README.md",
+      "contiene": "*Rate limiting rule* de 300 peticiones por 10 s por IP"
+    }
   ],
   "tarjetas": [
+    {
+      "id": "B29", "seccion": "decidir", "grupo": "capacidad",
+      "corto": "Cuándo medir 40 mesas en staging",
+      "titulo": "¿Cuándo medimos en staging cuántos restaurantes de 40 mesas caben?",
+      "cuando": "Antes de vender el plan de 40 mesas",
+      "escena": {
+        "titulo": "La tarde en que lo mides",
+        "pasos": [
+          {
+            "a": "calvin",
+            "como": "Tú, en tu laptop",
+            "t": "Con un comando llenas staging de restaurantes de prueba de 40 mesas."
+          },
+          {"a": "calvin", "como": "Tu laptop", "t": "Hace de 480 comensales y 24 meseros a la vez, desde tu internet."},
+          {
+            "a": "carta",
+            "como": "Cloudflare",
+            "t": "Ve hasta 1,338 peticiones en 10 segundos desde una sola casa. Su tope es 300: sin permiso, la bloquea.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "calvin",
+            "como": "Tú, en Cloudflare",
+            "t": "Antes le diste un permiso temporal: sólo para tu conexión y sólo en staging. Al terminar lo borras.",
+            "tipo": "ok"
+          },
+          {
+            "a": "carta",
+            "como": "La maestra",
+            "t": "Lee en el servidor cuánto tardó cada respuesta y te dice cuántos caben.",
+            "tipo": "ok"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Lo que pide de ti",
+          "columnas": ["Al vender", "Ahora"],
+          "filas": [
+            ["Tu tiempo", "Unas 2 horas", "Unas 2 horas"],
+            ["Qué código se mide", "El que vas a vender", "El de hoy, que todavía cambia"],
+            ["Mientras tanto, el límite", "2", "2"],
+            ["Alguien más en staging", "No", "No"]
+          ]
+        }
+      ],
+      "problema": [
+        "Lo medido hoy es en la nube de la sesión, no en Railway: puede tener más o menos procesador.",
+        "Faltan tareas que tocan el servidor (los avisos al dueño y el panel en su dirección), así que medir ahora probablemente obligue a repetir.",
+        "Las 2 horas son tres corridas de 27 minutos, medidas hoy, más prepararlo [supuesto]. Casi todo es esperar."
+      ],
+      "relacion": [],
+      "fuente": "docs/plan/perf/2026-12-19-carga-local.md («40 mesas con el código del 24 de diciembre» y «Lo que falta en staging»); deploy/railway/README.md, «Para la maestra: Cloudflare», punto 4",
+      "opciones": [
+        {
+          "t": "Cuando vayas a vender el plan de 40 mesas",
+          "rec": true,
+          "efectos": [
+            "No haces nada ahora y no detiene el piloto.",
+            "El límite sigue en 2 restaurantes de 40 mesas a la vez.",
+            "Antes de vender, la maestra te da los pasos, comando por comando."
+          ]
+        },
+        {
+          "t": "Esta semana, desde mi laptop",
+          "efectos": [
+            "La maestra te escribe los pasos y te avisa antes de cada corrida.",
+            "Tú creas el permiso temporal en Cloudflare y lo borras al terminar. La regla de 300 no cambia para nadie más.",
+            "Si el servidor cambia mucho antes de vender, habrá que repetirla."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
     {
       "id": "B27", "seccion": "hecho",
       "titulo": "La nota para la cocina la sigue leyendo toda la mesa, y la app lo dice",
@@ -355,23 +444,28 @@
       "id": "B19", "seccion": "por_hacer",
       "titulo": "Cuántos restaurantes de 40 mesas aceptamos",
       "tu_respuesta": "Dejarlo en 2 y decidir con la medición de staging.",
-      "decision": "El límite se queda en 2 restaurantes de 40 mesas a la vez, que es lo medido. No se construye nada más por ahora. La medición de staging, en el servidor de verdad, dice cuántos caben; si son menos de los que quieras vender, la maestra vuelve con esa cifra.",
-      "quien": "La parte de staging de T-4.4: la maestra te avisa antes de cada corrida.",
-      "tu_parte": "Sembrar los datos de prueba en staging, cuando la maestra te lo pida.",
+      "decision": "El límite se queda en 2 restaurantes de 40 mesas a la vez. No se construye nada más por ahora. En la prueba del 24 de diciembre, con el código de hoy, cupieron 4; el límite sube cuando lo confirme el servidor de verdad, en staging.",
+      "quien": "La maestra ya midió en la nube de la sesión. Cuándo se mide en staging lo decides en B29.",
+      "tu_parte": "Contestar B29.",
       "cuando": "Antes de vender el plan de 40 mesas",
-      "fuente": "docs/plan/perf/2026-12-19-carga-local.md; docs/plan/02_Arquitectura_v1.md §10.1 y §10.2",
+      "fuente": "docs/plan/perf/2026-12-19-carga-local.md («40 mesas con el código del 24 de diciembre»); docs/plan/02_Arquitectura_v1.md §10.1 y §10.2",
       "visual": [
         {
           "tipo": "comparar",
-          "titulo": "La misma máquina, antes y después de T-4.30",
-          "columnas": ["Antes", "Hoy", "Objetivo"],
+          "titulo": "Restaurantes de 40 mesas llenos a la vez",
+          "columnas": ["20 dic", "24 dic"],
           "filas": [
-            ["2 restaurantes: contestar «nada nuevo»", "61 ms", "31 ms", "30 ms o menos"],
-            ["3 restaurantes: contestar «nada nuevo»", "179 ms", "36 ms", "30 ms o menos"],
-            ["3 restaurantes: el mesero ve el cambio", "2.01 s", "0.5 s", "1 s o menos"],
-            ["3 restaurantes: procesador ocupado", "40.9 %", "24.9 %", "Sin tope fijo"]
+            ["2: contestar «nada nuevo» (30 ms o menos)", "29 ms", "22 ms"],
+            ["3: contestar «nada nuevo»", "34 ms, no cumple", "20 ms"],
+            ["4: contestar «nada nuevo»", "Sin medir", "24 ms"],
+            ["3: el mesero ve el cambio (1 s o menos)", "0.55 s", "0.48 s"],
+            ["3: procesador ocupado", "24.3 %", "17 %"]
           ]
         }
+      ],
+      "problema": [
+        "No se sabe cuánto de la mejora es del código y cuánto de la máquina: es el mismo modelo de procesador, pero hoy no se repitió el código de antes.",
+        "Con más de 4 no se probó."
       ]
     },
     {

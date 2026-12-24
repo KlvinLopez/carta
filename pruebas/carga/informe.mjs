@@ -7,6 +7,7 @@
 // El archivo de datos junta, una por línea: las corridas de `carga.mjs` (con su `etiqueta`), las de
 // `explicar.py` (`tipo: consulta` y `tipo: base`; con `--fase`, `consulta_fase`, `sentencias` y
 // `base_fase`), las de `avalancha.py` (`tipo: avalancha`), las de `registro.py` (`tipo: registro`),
+// la serie del 24 de diciembre (registro B19: `contexto` y `cola` con `B19-24dic`, corridas `b24-…`),
 // una `tipo: cola` por cola añadida después (decisión, commit y hora del arranque de la API) y una
 // `tipo: contexto` por máquina (commits, máquina; la de T-4.30 lleva `tarea`). La sección de T-4.30
 // sólo sale con su contexto y sus dos colas («antes» y «después») y sus corridas `t430-<fase>-…`. Los SLO son los de 02 §10.2; el tope de CPU, el margen de
@@ -148,6 +149,17 @@ const textoUmbral30 = (u) =>
       ? `ninguno de 40 mesas (con ${n(u.primero.params.restaurantes)}: ${fallidos(evaluar(u.primero)).join(", ")})`
       : "sin corridas";
 const t430 = Boolean(ctx30 && cola30a && cola30d);
+
+// ---- 24 de diciembre: el código de ese día, sin instrumentar, en otra máquina (registro B19) ----
+// Su `contexto` y su `cola` llevan `B19-24dic`; las corridas, `b24-mixto-<N>x40`, y las de una sola
+// IP, `b24-una-ip-<N>x40` (`carga.mjs --ip una`).
+const ctx24 = lineas.find((l) => l.tipo === "contexto" && l.tarea === "B19-24dic");
+const cola24 = lineas.find((l) => l.tipo === "cola" && l.decision === "B19-24dic");
+const serieDe24 = (patron) =>
+  [...corridas.values()].filter((c) => patron.test(c.etiqueta ?? "")).sort((x, y) => x.params.restaurantes - y.params.restaurantes);
+const mixtos24 = serieDe24(/^b24-mixto-\d+x40$/), unaIp24 = serieDe24(/^b24-una-ip-\d+x40$/);
+const umbral24 = umbral30(mixtos24);
+const b24 = Boolean(ctx24 && cola24 && mixtos24.length);
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
 // ---- Resultado ----
@@ -180,6 +192,9 @@ if (mixtos.length) {
 }
 if (t430) {
   p(`- **Con la foto del piso en una lectura por restaurante (T-4.30)**, medido en la máquina de esa tarea, no en la de la serie de B19 (sección «La foto del piso en una lectura por restaurante»): antes, ${textoUmbral30(umbral30a)}; **después, ${textoUmbral30(umbral30d)}**.${umbral30d.tope && umbral30d.tope.params.restaurantes > 2 ? "" : " No pasa de 2: lo que lo frena, en esa sección. **El límite oficial sigue en 2 restaurantes de 40 mesas** (el de la serie de B19, arriba), y la tarjeta B19 vuelve a Calvin con estas cifras."}`);
+}
+if (b24) {
+  p(`- **Con el código del 24 de diciembre** (sección «40 mesas con el código del 24 de diciembre»): ${textoUmbral30(umbral24)}, en otro contenedor. El límite que cuenta para vender sigue en 2 [documento: registro B19] hasta medirlo en staging.`);
 }
 p(
   `- **Restaurante Chef al tope** [documento: decisión de Calvin del 21 de noviembre, 04 §11]: 6 mesas, el dueño y 3 meseros (3 pantallas del personal con su línea), 50 platillos. **Sábado de quincena** [supuesto, cota alta]: todas las mesas ocupadas a la vez y sin descanso entre grupos, ${n(barrido[0]?.params.por_mesa ?? 0)} comensales por mesa (el máximo del perfil «chico» del simulador de uso: 1.8–2.3–3.0 personas por mesa, \`docs/research/2026-11-13-simulador-de-uso.py\`), todos con la app abierta, y el ciclo de la mesa comprimido a ${n((barrido[0]?.params.ciclo_s ?? 0) / 60)} min (de la llave a la mesa limpia; el simulador da 20–35 min para un chico) para que la fase de armado dé ≈ 3 escrituras por minuto por mesa, el pico de «toda la sala armando a la vez» del ADR-018. Todas las mesas empiezan en el primer minuto (la sala entera en la misma fase) y la ventana de medición es un ciclo entero (${n((barrido[0]?.duracion_s ?? 0) / 60)} min, ${barrido[0]?.calentar_s != null ? `después de ${n(barrido[0].calentar_s / 60)} min de calentamiento` : "después del calentamiento"}): cada punto pasa por el armado, la comanda, el cobro y la mesa limpia de todas las mesas a la vez. El barrido sube desde 20 mientras cumple y, si 20 no cumple, baja (15, 10, 5) hasta el primero que cumple.`,
@@ -335,6 +350,36 @@ if (t430) {
   }
   // El registro de la API de cada cola de T-4.30.
   for (const reg of registros.filter((r) => r.corridas.some((et) => et.startsWith("t430-")))) {
+    p(`**Del registro de la API** (${reg.corridas.map((et) => `\`${et}\``).join(", ")}): caídas de la escucha con los workers en marcha ${f(reg.escucha_caida)}${reg.escucha_caida_al_apagar ? ` (${f(reg.escucha_caida_al_apagar)} más al parar la API)` : ""}; plazos de candado vencidos ${f(reg.plazo_candado)}; pool lleno ${f(reg.pool_lleno)}; respuestas 5xx ${f(reg.respuestas_5xx)}.`, "");
+  }
+}
+
+// ---- 24 de diciembre: la sección ----
+if (b24) {
+  const m = mixtos24[0], pf = umbral24.primero;
+  p(
+    "## 40 mesas con el código del 24 de diciembre",
+    "",
+    `**Fecha:** ${Number(cola24.desde.slice(8, 10))} de ${MESES[Number(cola24.desde.slice(5, 7)) - 1]} de ${cola24.desde.slice(0, 4)} · **Pedida por:** Calvin (registro B19) · **Código:** \`${cola24.commit}\`, \`master\` de ese día, sin instrumentar.`,
+    "",
+    `**Dónde se midió** [medida local]: el contenedor de la sesión, con ${f(ctx24.nucleos)} núcleos (${ctx24.cpu}) y ${f(ctx24.memoria_gb, 1)} GB, PostgreSQL ${ctx24.postgres}, base nueva \`${ctx24.base}\` y la misma disposición y los mismos parámetros que la serie de B19 (${n(m.params.pantallas)} pantallas por restaurante, ${n(m.params.por_mesa)} comensales por mesa, ciclo de ${n(m.params.ciclo_s / 60)} min, la sala entera en la misma fase, ${n(m.duracion_s / 60)} min de medición). ${ctx24.cpu === contexto.cpu ? "Es el mismo modelo de procesador que el de la serie de B19" : "Es otro modelo de procesador que el de la serie de B19"}, pero **aquí no se repitió el código de antes**: cuánto de la diferencia es del código y cuánto de la máquina no se sabe, y el límite que cuenta para vender lo da staging.`,
+    "",
+    "| | 304 p95 / p99 | Lecturas p95 / p99 | Escrituras p95 / p99 | Visible comensal p95 | Visible piso p95 | 5xx | CPU de 2 núcleos | ¿Todos los SLO? |",
+    "|---|---|---|---|---|---|---|---|---|",
+    ...mixtos24.map((c) => filaSlo(`${unoOVarios(c.params.restaurantes)} de 40 mesas (${f(comensales(c))} comensales, ${f(pantallas(c))} pantallas)`, c)),
+    "",
+    `**Umbral en esta máquina: ${textoUmbral30(umbral24)}.**${pf?.rutas_304 && Object.keys(pf.rutas_304).length ? ` En el primero que no cumple, las respuestas 304 por ruta: ${Object.entries(pf.rutas_304).sort(([, x], [, y]) => y.n - x.n).map(([r, v]) => `\`${r}\`, ${f(v.n)} con p95 ${ms(v.p95)}`).join("; ")}.` : ""}`,
+    "",
+  );
+  if (unaIp24.length) {
+    const c = unaIp24.at(-1);
+    const cortes = (x) => Object.entries(x.estados ?? {}).reduce((s, [e, k]) => s + (e.endsWith("→ 429") ? k : 0), 0);
+    p(
+      `**Desde una sola IP** (\`--ip una\`, ${n(c.duracion_s / 60)} min con la sala armando, el tramo con más escrituras): ${unaIp24.map((x) => `con ${unoOVarios(x.params.restaurantes)}, ${f(cortes(x))} respuestas 429 de ${f(x.peticiones)} peticiones y hasta ${f(x.rafagas_10s_por_ip?.max)} peticiones en 10 s`).join("; ")}. ${unaIp24.every((x) => cortes(x) < x.peticiones / 1000) ? `${unaIp24.some((x) => cortes(x) > 0) ? "Los topes por IP de la aplicación apenas se tocan (menos de una de cada mil)" : "Los topes por IP de la aplicación no cortan esa carga"}: para medir en staging hasta ahí basta **una** máquina. Lo que la frena es la regla de tasa de Cloudflare, de 300 peticiones por 10 s: sin una excepción para su IP mientras se mide, no pasa ni un restaurante.` : "Los topes por IP de la aplicación sí cortan: hacen falta más IP de origen."}`,
+      "",
+    );
+  }
+  for (const reg of registros.filter((r) => r.corridas.some((et) => et.startsWith("b24-")))) {
     p(`**Del registro de la API** (${reg.corridas.map((et) => `\`${et}\``).join(", ")}): caídas de la escucha con los workers en marcha ${f(reg.escucha_caida)}${reg.escucha_caida_al_apagar ? ` (${f(reg.escucha_caida_al_apagar)} más al parar la API)` : ""}; plazos de candado vencidos ${f(reg.plazo_candado)}; pool lleno ${f(reg.pool_lleno)}; respuestas 5xx ${f(reg.respuestas_5xx)}.`, "");
   }
 }
@@ -532,7 +577,7 @@ p("| 6c · Drenado de Railway | staging, 5 de diciembre | sus cifras, en [`2026-
 
 
 // Lo que dice el registro de la API de las corridas finales.
-for (const [i, reg] of registros.filter((r) => !r.corridas.some((et) => et.includes("t430-"))).entries()) {
+for (const [i, reg] of registros.filter((r) => !r.corridas.some((et) => et.includes("t430-") || et.startsWith("b24-"))).entries()) {
   const conCpu = reg.corridas.map((et) => corridas.get(et)).filter((c) => c?.cpu);
   const pico = conCpu.length ? Math.max(...conCpu.map((c) => c.cpu.api_pct_pico_5s)) : null;
   p(
@@ -648,6 +693,9 @@ p(
   "",
   "1. **Calvin siembra staging** desde su laptop con la URL de la base de staging: `ENTORNO=staging DATABASE_URL=<la de staging> uv run python scripts/sembrar_carga.py --restaurantes 84 --mesas 20 --personal 3 --platillos 50 --salida <manifiesto A fuera del repo> --confirmo-staging --base-esperada <nombre de la base de staging>` (84 × 20 mesas alcanzan para las 5,000 líneas; el sábado usa las 6 primeras de cada uno) y, para el mixto, `… --restaurantes 10 --desde 101 --mesas 40 --personal 6 --salida <manifiesto B> --confirmo-staging --base-esperada <el mismo nombre>` (como el `manif-B` de la corrida local). El manifiesto lleva credenciales de prueba: va a quien corre el generador por un canal privado, nunca por el chat ni el repositorio. Al terminar, `--retirar` los da de baja.",
   `2. **Varias IP de origen (lo decide Calvin; lo organiza la maestra).** Desde una sola IP cortan antes que el servidor la regla de Cloudflare (300 peticiones por 10 s) y los topes por IP de la app, que son constantes del código y no variables de Railway: 300 líneas por IP y worker (\`avisos.MAX_POR_IP\`), 600 peticiones sin cookie por minuto y worker y 30 \`POST /op/entrar\` por minuto y worker. ${porIpRest ? `Con lo medido aquí, un restaurante Chef del sábado hace hasta ${f(porIpRest, 0)} peticiones en 10 s, así que caben ${f(Math.floor(300 / porIpRest), 0)} restaurantes por IP sin tocar la regla: para el umbral de arriba hacen falta ≈ ${f(Math.ceil((tope?.params.restaurantes ?? 0) / Math.max(1, Math.floor(300 / porIpRest))), 0)} máquinas (o sesiones) generadoras, cada una con su parte del manifiesto (\`--desde\` y \`--restaurantes\`).` : ""} Las 5,000 líneas piden al menos ${f(Math.ceil(5000 / 600), 0)} IP (600 líneas por IP con 2 workers). Una excepción temporal de la regla para esas IP es la alternativa para Cloudflare, no para los topes de la app.`,
+  ...(unaIp24.length
+    ? [`   **Para los restaurantes de 40 mesas basta una máquina** con una excepción temporal para su IP: medido en local el 24 de diciembre con ${unoOVarios(unaIp24.at(-1).params.restaurantes)} («40 mesas con el código del 24 de diciembre»). La excepción es una regla propia, sólo para esa IP y sólo para \`staging.carta.cooking\`; la regla de tasa no se toca. La decide Calvin (registro B29).`]
+    : []),
   "3. `scripts/railway.py estado` limpio y el panel **Metrics** del servicio `api` abierto (CPU y memoria por réplica: las lee Calvin).",
   "",
   "| # | Qué mide | Comando (desde cada máquina generadora, con su parte del manifiesto) | Duración |",
@@ -659,6 +707,8 @@ p(
   "| 5 | Pérdida de la escucha (verificación 5) | sólo con acceso a la base de staging (`pg_terminate_backend`): queda medida en local | — |",
   "| 6 | Regla de Cloudflare por IP (medición 6) | `… --escenario sabado --restaurantes 1 --duracion 300` desde una IP y, durante, un redespliegue: cuenta los 429 del borde | 6 min |",
   "| 7 | `GET /p/menu` desde el borde (SLO p95 ≤ 100 ms) | `… --escenario rafaga --comensales 100` | 2 min |",
+  "",
+  "**Los objetivos de 02 §10.2 son del origen y desde fuera las latencias llevan sumada la red.** Contra staging, `carga.mjs` mide antes la red sola (`red_ida_y_vuelta_ms`, 30 veces `GET /health` sin carga), y el `304` se juzga con la `latencia_ms` del registro de acceso del servicio, que la maestra lee con `scripts/railway.py logs api`. Esa cifra no cuenta la espera antes de que el worker tome la petición: la del cliente menos la red es la cota alta.",
   "",
   "En staging `carga.mjs` no lee la CPU (`/proc` es de la máquina local): la CPU y la memoria salen del panel de Railway.",
   "",

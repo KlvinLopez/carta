@@ -856,7 +856,7 @@
           "fuente": "docs/plan/02_Arquitectura_v1.md §10.1"
         },
         {
-          "t": "Con 2 workers en 2 núcleos, medido en local: 15 restaurantes Chef con la sala en fase cumplen todos los objetivos (CPU 22.1 %) y 20 ya no (el `304` llega a 34 ms en p95). Con 40 mesas por restaurante caben 2 a la vez y 3 no. En Railway falta medirlo.",
+          "t": "Con 2 workers en 2 núcleos, medido en local: 15 restaurantes Chef con la sala en fase cumplen todos los objetivos (CPU 22.1 %) y 20 ya no (el `304` llega a 34 ms en p95). Con 40 mesas por restaurante caben 4 a la vez con el código del 24 de diciembre (no se probó con más); para vender cuenta 2, hasta medirlo en Railway.",
           "fuente": "docs/plan/perf/2026-12-19-carga-local.md",
           "supuesto": "DC-02"
         },
@@ -2867,7 +2867,10 @@
         ]
       },
       "limites": [
-        {"t": "RPO: hasta 1 h, 2 h si falló el último, con el horario de cada hora puesto en el panel; hasta entonces, un día. Sin WAL.", "fuente": "docs/plan/05_Operacion.md §4; docs/plan/decisiones/registro.json (P12)"},
+        {
+          "t": "RPO: hasta 1 h, 2 h si falló el último, con el horario de cada hora puesto en el panel; hasta entonces, un día. Sin WAL.",
+          "fuente": "docs/plan/05_Operacion.md §4; docs/plan/decisiones/registro.json (P12)"
+        },
         {
           "t": "RTO: ≤ 2 h, supuesto hasta el ensayo de Calvin en staging. Medida sólo la parte de la máquina: restaurar 171 MB tarda 4.4 s en la misma máquina y 51 s con 100 ms de distancia.",
           "fuente": "docs/plan/05_Operacion.md §4; docs/plan/perf/restauraciones.md §5",
@@ -3464,8 +3467,8 @@
     },
     {
       "t": "La foto del piso tras cada escritura de un comensal",
-      "cuando": "Medido en local con 2 workers: con la sala entera en la misma fase, 15 restaurantes Chef al tope cumplen los objetivos y con 20 el `304` pasa de 30 ms en p95. Con 40 mesas por restaurante caben 2 a la vez; T-4.30 bajó de 26 a 15 las consultas al rearmarla, y el límite oficial sigue en 2.",
-      "remedio": "Que la foto se rearme menos o cueste menos; qué hacer con el plan de 40 mesas está por decidir (registro B19).",
+      "cuando": "Medido en local con 2 workers: con la sala entera en la misma fase, 15 restaurantes Chef al tope cumplen los objetivos y con 20 el `304` pasa de 30 ms en p95. T-4.30 bajó de 26 a 15 las consultas al rearmarla. Con 40 mesas por restaurante caben 4 a la vez con el código del 24 de diciembre; para vender cuenta 2, hasta medirlo en Railway.",
+      "remedio": "Que la foto se rearme menos o cueste menos; el plan de 40 mesas se decide con la medición de staging (registro B19).",
       "medir": "Las corridas 1, 2 y 4 de staging.",
       "fuente": "docs/plan/perf/2026-12-19-carga-local.md; docs/plan/02_Arquitectura_v1.md §10.1; docs/plan/decisiones/registro.json (B19)",
       "supuesto": "DC-10"
@@ -3890,13 +3893,6 @@
       "seccion": "§4, fila «Fotos y PDFs»",
       "dice": "*Versioning* del bucket activado.",
       "encontre": "Ningún archivo del repositorio registra ese ajuste («Valores reales de Carta» en `deploy/railway/README.md` lista la regla de ciclo de vida, no un *versioning*), y no se comprobó que R2 lo ofrezca."
-    },
-    {
-      "id": "DF-31",
-      "archivo": "deploy/respaldo/README.md",
-      "seccion": "primer párrafo",
-      "dice": "Imagen Alpine 3.23.",
-      "encontre": "`deploy/respaldo/Dockerfile` usa `alpine:3.25`."
     },
     {
       "id": "DF-32",
@@ -4724,7 +4720,11 @@
     {"ref": "respaldo", "archivo": "deploy/respaldo/respaldar.sh", "contiene": "RESPALDO_DIAS=\"${RESPALDO_DIAS:-30}\""},
     {"ref": "respaldo", "archivo": "deploy/respaldo/respaldar.sh", "contiene": "r2 copyto --retries 3"},
     {"ref": "respaldo", "archivo": "deploy/respaldo/respaldar.sh", "contiene": "fallo \"el volcado salió vacío\""},
-    {"ref": "respaldo", "archivo": "deploy/railway/README.md", "contiene": "| **Deploy → Cron Schedule** | `0 * * * *` (cada hora, en el minuto 0) |"},
+    {
+      "ref": "respaldo",
+      "archivo": "deploy/railway/README.md",
+      "contiene": "| **Deploy → Cron Schedule** | `0 * * * *` (cada hora, en el minuto 0) |"
+    },
     {"ref": "respaldo", "archivo": "deploy/railway/README.md", "contiene": "regla `respaldos-90-dias`"},
     {"ref": "despliegue", "archivo": ".github/workflows/deploy.yml", "contiene": "RAILWAY_CLI_VERSION: \"5.71.0\""},
     {
@@ -4923,8 +4923,6 @@
       "contiene": "uno por ambiente, limitados a sus dos buckets"
     },
     {"ref": "DF-29", "archivo": "docs/plan/05_Operacion.md", "contiene": "*versioning* del bucket activado"},
-    {"ref": "DF-31", "archivo": "deploy/respaldo/README.md", "contiene": "Imagen Alpine 3.23"},
-    {"ref": "DF-31", "archivo": "deploy/respaldo/Dockerfile", "contiene": "FROM alpine:3.25"},
     {
       "ref": "DF-32",
       "archivo": "docs/plan/02_Arquitectura_v1.md",

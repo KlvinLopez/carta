@@ -25,7 +25,7 @@ sale con 3 hasta que se amplíe el escáner.
 
 No hay excepciones por archivo (una excepción por archivo deja pasar cualquier llave pegada ahí):
 si un valor de ejemplo se confunde con una llave, se exceptúa por el SHA-256 del valor exacto en
-`EXCEPCIONES_POR_VALOR`, con un comentario que diga qué es. Hoy hay una (un centinela de pruebas). El pragma
+`EXCEPCIONES_POR_VALOR`, con un comentario que diga qué es. Hoy hay dos (de pruebas, en commits viejos). El pragma
 `# pragma: allowlist secret` de detect-secrets está desactivado a propósito.
 
 Límites: un UTF-16 con BOM sólo se ve en `arbol` (git lo da por binario en el historial, y el
@@ -140,6 +140,9 @@ EXCEPCIONES_POR_VALOR: frozenset[str] = frozenset(
         # en los commits viejos, antes de que T-4.10 lo cambiara por uno que empieza por el
         # marcador; el historial no se reescribe.
         "0ddabe675616e274afb538b621f63b7b9b0f83371c1c58ad21785ad165f04007",
+        # La `SECRET_KEY` inventada de `test_la_huella_no_es_la_de_la_direccion_sola` (T-4.58) en un
+        # commit de su rama, antes de cambiarla.
+        "4389c179487c374d92a2d7d32a0737b3445fe8dbde6bc0b4ce6ab71621547e34",
     }
 )
 

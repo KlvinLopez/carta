@@ -22,6 +22,9 @@
 //                 minuto en total, 20 % repetidas con la misma clave
 //   abuso         --comensales normales y un abusador detrás de una IP que abre líneas sin parar
 //
+// Con --ip una, todos los robots salen de la misma IP (para saber si una sola máquina basta contra
+// staging); con --ip telefono, cada teléfono tiene la suya; sin nada, una por restaurante.
+//
 // Con --contadores <carpeta> (la de `CARGA_CONTADORES` de una API arrancada con
 // `pruebas/carga/instrumentada.py`, T-4.30), la línea lleva `contadores`: lo que contaron los
 // workers durante la ventana de medición (sentencias SQL y peticiones por ruta, fotos del piso
@@ -58,6 +61,9 @@ const ctx = {
   escalonS: num("escalon-s", 60),
   sinLinea: Boolean(a["sin-linea"]),
   ipPorTelefono: a.ip === "telefono",
+  // `--ip una`: todos los robots detrás de la misma IP, como al medir staging desde una sola máquina
+  // (con el restaurante por IP, que es lo de siempre, no se ven los topes por IP de la aplicación).
+  unaIp: a.ip === "una" ? ipAlAzar() : null,
   ipAlAzar,
   parar: false,
 };
@@ -92,7 +98,7 @@ let contadoresVentana = null;
 function restaurantes(n, desde = num("desde", 0)) {
   const lista = manifiesto.restaurantes.slice(desde, desde + n);
   if (lista.length < n) throw new Error(`el manifiesto tiene ${manifiesto.restaurantes.length - desde} restaurantes desde ${desde}; faltan`);
-  return lista.map((r) => ({ ...r, ip: ipAlAzar(), pantallas: [], actora: null }));
+  return lista.map((r) => ({ ...r, ip: ctx.unaIp ?? ipAlAzar(), pantallas: [], actora: null }));
 }
 
 /** Pantallas del personal: entran (con un tope de 8 a la vez: Argon2) y abren su línea. */
@@ -164,7 +170,7 @@ async function sabado() {
   apagar();
   await Promise.race([Promise.all(corriendo), espera(5000)]);
   return {
-    params: { restaurantes: rs.length, mesas: mesasPor, por_mesa: ctx.porMesa, pantallas: num("pantallas", 3), ciclo_s: ctx.ciclo, ip: ctx.ipPorTelefono ? "telefono" : "restaurante" },
+    params: { restaurantes: rs.length, mesas: mesasPor, por_mesa: ctx.porMesa, pantallas: num("pantallas", 3), ciclo_s: ctx.ciclo, ip: ctx.unaIp ? "una" : ctx.ipPorTelefono ? "telefono" : "restaurante" },
     t0,
     t1,
   };
@@ -614,12 +620,25 @@ function cpuDeProc(pid) {
 
 // ---------------------------------------------------------------------------
 
+/** Lo que tarda la red sola (`GET /health`, 30 veces, con la API sin carga). Desde otra máquina las
+ *  latencias de la corrida la llevan sumada, y los objetivos de 02 §10.2 son del origen. */
+async function idaYVuelta() {
+  const lat = [];
+  for (let i = 0; i < 31; i++) {
+    const r = await red.pedir(null, "GET", "/health", { clase: "red" });
+    if (i > 0 && r.estado === 200) lat.push(r.ms); // la primera abre la conexión
+    await espera(100);
+  }
+  return resumenDe(lat);
+}
+
 const ESCENARIOS = { sabado, rafaga, lineas, degradado, confirmaciones, abuso, costo, candado };
 
 async function main() {
   if (!ESCENARIOS[ESC]) throw new Error(`escenario desconocido: ${ESC}`);
   // Antes de sembrar mesas o abrir líneas: el escenario que va a correr SQL valida su base.
   if (ESC === "candado" || a["matar-escucha-en"] !== undefined || (a.sondas ?? "").includes("frio") || (a.sondas ?? "").includes("fria")) pgurlDeCarga();
+  const red_ida_y_vuelta_ms = red.local ? null : await idaYVuelta();
   cpu.iniciar();
   const inicio = new Date().toISOString();
   const r = await ESCENARIOS[ESC]();
@@ -631,6 +650,7 @@ async function main() {
     base: red.local ? "local" : new URL(BASE).hostname,
     params: r.params,
     calentar_s: CALENTAR,
+    ...(red_ida_y_vuelta_ms ? { red_ida_y_vuelta_ms } : {}),
     ...med.salida(),
     cpu: cpu.utilizacion(r.t0, r.t1),
     rafagas_10s_por_ip: med.rafagasPorIp(10_000, r.t0, r.t1),
