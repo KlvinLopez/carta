@@ -19,6 +19,9 @@ export const OTRO = 'otro';
 const NUESTRO = /^\/(?:(?:panel-)?assets\/[\w.-]+|sw\.js)$/;
 // El navegador recorta la dirección de una extensión a su esquema, sin `://`.
 const DE_UNA_EXTENSION = /^(?:(?:chrome|moz|safari|safari-web)-extension|webkit-masked-url)(?::|$)/i;
+// El logo que el dueño puso en otra página: la política no deja cargarlo y la bienvenida enseña la inicial. Es lo normal en
+// ese restaurante, no un ataque, y mandaría un aviso por cada comensal que entra. Una imagen no ejecuta nada.
+const SIN_AVISO = 'img-src';
 const FORMA_DE_REGLA = /^[a-z-]{1,40}$/;
 
 function archivoDe(direccion: string, origen: string): string {
@@ -31,9 +34,9 @@ function archivoDe(direccion: string, origen: string): string {
   return OTRO;
 }
 
-/** Lo que sale de una violación, o `null` si la causó una extensión del navegador. */
+/** Lo que sale de una violación, o `null` si la causó una extensión del navegador o es una imagen. */
 export function avisoDePolitica(evento: EventoDePolitica, origen: string): AvisoDePolitica | null {
-  if (DE_UNA_EXTENSION.test(evento.sourceFile)) return null;
+  if (evento.effectiveDirective === SIN_AVISO || DE_UNA_EXTENSION.test(evento.sourceFile)) return null;
   const archivo = archivoDe(evento.sourceFile, origen);
   return {
     regla: FORMA_DE_REGLA.test(evento.effectiveDirective) ? evento.effectiveDirective : 'otra',

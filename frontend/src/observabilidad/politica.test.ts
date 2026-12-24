@@ -56,6 +56,10 @@ describe('avisoDePolitica', () => {
   it('una regla que no tiene forma de regla no se copia', () => {
     expect(avisoDePolitica(violacion({ effectiveDirective: `img-src ${MESA}` }), ORIGEN)!.regla).toBe('otra');
   });
+
+  it('una imagen que la política no deja cargar no es un aviso: pasa en cada visita si el logo vive en otra página', () => {
+    expect(avisoDePolitica(violacion({ effectiveDirective: 'img-src' }), ORIGEN)).toBeNull();
+  });
 });
 
 describe('lo que llega a Sentry', () => {

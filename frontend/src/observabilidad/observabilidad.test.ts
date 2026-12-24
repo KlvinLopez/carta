@@ -185,13 +185,13 @@ describe('iniciarObservabilidad', () => {
     const sourceFile = 'https://staging.carta.cooking/assets/index-Ab12.js';
     violar({ sourceFile, lineNumber: 7 });
     violar({ sourceFile, lineNumber: 99 }); // la misma regla
-    violar({ effectiveDirective: 'img-src', disposition: 'report' });
+    violar({ effectiveDirective: 'connect-src', disposition: 'report' });
     expect(avisar).not.toHaveBeenCalled();
     oyentes[0]!();
     await vi.waitFor(() => expect(avisar).toHaveBeenCalledTimes(2));
     expect(avisar.mock.calls).toEqual([
       [{ regla: 'require-trusted-types-for', detuvo: true, archivo: '/assets/index-Ab12.js', linea: 7 }],
-      [{ regla: 'img-src', detuvo: false, archivo: 'otro', linea: 0 }],
+      [{ regla: 'connect-src', detuvo: false, archivo: 'otro', linea: 0 }],
     ]);
     // Con el SDK cargado sale al momento, y la misma regla ya no.
     violar({ sourceFile });
