@@ -83,6 +83,10 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada }: Pro
         (g) => {
           if (vivo.current && g === generacion.current) setSinAparato(true);
         },
+        // Este teléfono ya servía: «Ese enlace ya no sirve» no se guarda para cuando deje de servir, horas después.
+        () => {
+          if (vivo.current) setEnlaceSinUso(false);
+        },
       ),
     [servicioCrudo],
   );

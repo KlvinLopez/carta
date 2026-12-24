@@ -11,7 +11,7 @@ import estilos from './Personal.module.css';
 import type { ServicioOp } from './servicio';
 
 interface Props {
-  /** El servicio **sin** envolver: estas dos rutas son las únicas que sirven sin aparato autorizado. */
+  /** El servicio **sin** envolver: las dos rutas del código sirven sin aparato autorizado (con las dos del enlace, las únicas). */
   servicio: ServicioOp;
   slug: string;
   /** El dueño aprobó: el aparato ya tiene su credencial (cookie) y pasa a la lista de nombres. */

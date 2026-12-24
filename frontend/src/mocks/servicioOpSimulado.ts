@@ -59,7 +59,7 @@ export interface OpcionesOpSimulado {
   rol?: 'mesero' | 'capitan';
   /** Sin cookie: toda lectura da 401 hasta entrar con el PIN. */
   autenticado?: boolean;
-  /** El aparato (T-3.29): por omisión autorizado; `sin_autorizar` da 403 `APARATO_NO_AUTORIZADO` en toda ruta salvo las dos del código. */
+  /** El aparato (T-3.29): por omisión autorizado; `sin_autorizar` da 403 `APARATO_NO_AUTORIZADO` en toda ruta salvo `SIN_APARATO` (el código y el enlace). */
   aparato?: 'autorizado' | 'sin_autorizar';
   /** «Usar este teléfono» (T-4.64): el enlace que el dueño pidió, el otro restaurante donde ya sirve y si ya hay 20 aparatos. */
   enlace?: { secreto: string; otro?: string; lleno?: boolean };

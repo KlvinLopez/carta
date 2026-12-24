@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
 import { aparatoDe, crearServicioAparatosSimulado, enlaceDe, type OpcionesAparatosSimulado } from '../../mocks/servicioAparatosSimulado';
+import { PLAZO_MS } from '../gestion/plazo';
 import { validador } from '../gestion/utilesContrato';
 import { crearServicioAparatos } from './aparatos';
 import { SeccionAparatos } from './SeccionAparatos';
@@ -47,6 +48,21 @@ describe('«Usar este teléfono» en Aparatos autorizados (AC-41.15)', () => {
     expect(document.documentElement.outerHTML).not.toContain(secreto);
     expect(JSON.stringify([{ ...window.localStorage }, { ...window.sessionStorage }])).not.toContain(secreto);
     expect(screen.queryByRole('button', { name: /copiar/i })).toBeNull();
+  });
+
+  // @ac AC-41.15
+  it('sale con la página misma, nunca con una ventana nueva: tras esperar una respuesta, el iPhone la bloquea', async () => {
+    const assign = vi.fn<(url: string) => void>();
+    vi.stubGlobal('location', { ...window.location, assign });
+    const ventana = vi.fn<typeof window.open>(() => null);
+    vi.stubGlobal('open', ventana);
+    const sim = crearServicioAparatosSimulado();
+    const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(<SeccionAparatos servicio={sim.servicio} rid="r1" />);
+    await u.click(await screen.findByRole('button', { name: 'Usar este teléfono' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+    expect(assign).toHaveBeenCalledWith(enlaceDe(1));
+    expect(ventana).not.toHaveBeenCalled();
   });
 
   // @ac AC-41.15
@@ -105,6 +121,37 @@ describe('«Usar este teléfono» en Aparatos autorizados (AC-41.15)', () => {
     unmount();
     await montar({ aparatos: [aparatoDe(1), aparatoDe(2)], maximo: 2 });
     expect(boton()).toBeDisabled();
+  });
+
+  it('sin respuesta lo dice a los 15 s, corta la petición y el botón vuelve a servir', async () => {
+    const { sim, abrir, u } = await montar();
+    const original = sim.servicio.usarEsteTelefono;
+    let senal: AbortSignal | undefined;
+    sim.servicio.usarEsteTelefono = (_rid, signal) => {
+      senal = signal;
+      return new Promise(() => {});
+    };
+    await u.click(boton()!);
+    await act(() => vi.advanceTimersByTimeAsync(PLAZO_MS - 1000));
+    expect([senal?.aborted, screen.queryByRole('alert')]).toEqual([false, null]);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Carta tardó demasiado en responder. Inténtalo de nuevo.');
+    expect(senal?.aborted).toBe(true);
+    expect(abrir).not.toHaveBeenCalled();
+    sim.servicio.usarEsteTelefono = original;
+    await u.click(boton()!);
+    await waitFor(() => expect(abrir).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('una respuesta sin enlace no navega y se dice', async () => {
+    const { sim, abrir, u } = await montar();
+    for (const rara of [{}, { enlace: null }]) {
+      sim.servicio.usarEsteTelefono = async () => rara as never;
+      await u.click(boton()!);
+      expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos abrir la entrada del personal. Inténtalo de nuevo.');
+    }
+    expect(abrir).not.toHaveBeenCalled();
   });
 
   it('quien ya se fue de la pantalla no sale del panel cuando llega la respuesta', async () => {

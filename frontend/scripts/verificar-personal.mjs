@@ -469,6 +469,7 @@ async function main() {
     const codigosAntes = codigosPedidos();
     await abrirDesdeElPanel(enlace);
     await preguntaDelEnlace.waitFor();
+    // Los primeros 600 ms no responde (`aria-disabled`): Playwright espera a que lo haga, como una persona.
     await mano.getByRole('button', { name: 'Sí, usarlo' }).click();
     await losNombres.waitFor();
     const [activosAntes, usadosAntes] = alPedirlo.split(' ').map(Number);
