@@ -804,3 +804,109 @@ describe('dos secciones que se cruzan no se pisan (T-4.63)', () => {
     expect(tiene.horario.zona_horaria).toBe('America/Tijuana');
   });
 });
+
+/** Lo que contesta el servidor, cuando la prueba quiera: bien (`soltar`) o mal (`romper`). */
+function enElAire() {
+  let soltar!: () => void;
+  let romper!: (error: unknown) => void;
+  const hacer = () => new Promise<void>((bien, mal) => ((soltar = bien), (romper = mal)));
+  return { hacer, soltar: () => act(async () => soltar()), romper: (error: unknown) => act(async () => romper(error)) };
+}
+
+describe('dos envíos de la misma sección en camino (T-4.63)', () => {
+  const [s] = SECCIONES;
+
+  /** Manda uno, sale, vuelve sin poder leer y manda otro: los dos siguen sin contestar. */
+  async function dosEnCamino() {
+    const { sim, u } = montar();
+    const viejo = enElAire();
+    const nuevo = enElAire();
+    sim.alContestar('cambiar', viejo.hacer);
+    await s.cambiar(u);
+    await u.click(boton(s));
+    act(() => irse());
+    sim.alContestar('leer', lanza(sinRed()));
+    await act(async () => volver());
+    await datos().findByText(sinSaber(s.boton));
+    sim.alContestar('cambiar', nuevo.hacer);
+    await u.type(nombre(), ' Dos');
+    await u.click(boton(s));
+    return { sim, viejo, nuevo };
+  }
+
+  it.each(['contesta que sí', 'contesta que no'])('el viejo %s: ni «guardado» ni se olvida la duda del nuevo', async (como) => {
+    const { sim, viejo, nuevo } = await dosEnCamino();
+    await (como === 'contesta que sí' ? viejo.soltar() : viejo.romper(new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Eso no se puede.')));
+    expect(exito(s)).not.toBeInTheDocument();
+    expect(boton(s)).toHaveAttribute('aria-busy', 'true');
+    sim.alContestar('leer', lanza(sinRed()));
+    await nuevo.romper(sinRed());
+    // El texto, tal cual: es lo que lee el dueño.
+    expect(await datos().findByText('No sabemos si se guardó. Toca «Guardar cambios» otra vez para asegurarte.')).toBeInTheDocument();
+    expect(boton(s)).toBeEnabled();
+  });
+});
+
+describe('lo que está en duda se ve y se manda tal cual al volver (T-4.63)', () => {
+  /** Guarda sin respuesta, sale de Ajustes y vuelve sin poder leer. */
+  async function dejarEnDudaYVolver(sim: AjustesSimulado, u: Usuario, s: Seccion) {
+    sim.fallarUnaVez('cambiar', sinRed());
+    await u.click(boton(s));
+    await s.donde().findByRole('alert');
+    act(() => irse());
+    sim.alContestar('leer', lanza(sinRed()));
+    await act(async () => volver());
+  }
+
+  it('un campo que se dejó vacío', async () => {
+    const [s] = SECCIONES;
+    const { sim, u } = montar();
+    await u.clear(datos().getByLabelText('Dirección'));
+    await dejarEnDudaYVolver(sim, u, s);
+    expect(datos().getByLabelText('Dirección')).toHaveValue('');
+    await u.click(boton(s));
+    await datos().findByText(s.exito);
+    expect(cuerpos(sim).at(-1)).toStrictEqual({ direccion: null });
+  });
+
+  it('el horario apagado', async () => {
+    const s = SECCIONES[1];
+    const { sim, u } = montar();
+    await u.click(horario().getByRole('switch', { name: /Horario de atención/ }));
+    await dejarEnDudaYVolver(sim, u, s);
+    expect(horario().queryByRole('switch', { name: /Viernes/ })).not.toBeInTheDocument();
+    await u.click(boton(s));
+    await horario().findByText(s.exito);
+    expect(cuerpos(sim).at(-1)).toStrictEqual({ horario: { horario: null } });
+  });
+});
+
+describe('dos detalles más (T-4.63)', () => {
+  it('un emoji compuesto en el nombre también cuenta como guardado', async () => {
+    const [s] = SECCIONES;
+    const { sim, u } = montar();
+    sim.alContestar('cambiar', lanza(sinRed()));
+    fireEvent.change(nombre(), { target: { value: 'Tacos \u{1F468}\u200d\u{1F373}' } });
+    await u.click(boton(s));
+    expect(await datos().findByText(s.exito)).toBeInTheDocument();
+  });
+
+  it('la lectura del correo y la de una sección que llegan juntas no se pisan', async () => {
+    const s = SECCIONES[2];
+    const { sim, u } = montar();
+    await screen.findByText(TEXTOS_CORREO.de_la_cuenta);
+    const deSeccion = enElAire();
+    const deCorreo = enElAire();
+    sim.fallarUnaVez('cambiar', sinRed());
+    sim.cambiarPorFuera({ email: 'otra@elpaso.example', variante_entrada: 'comoda' });
+    sim.alContestar('leer', deSeccion.hacer);
+    await s.cambiar(u);
+    await u.click(boton(s));
+    sim.alContestar('leer', deCorreo.hacer);
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    await waitFor(() => expect(sim.veces('leer')).toBe(2));
+    await act(async () => void (await Promise.all([deCorreo.soltar(), deSeccion.soltar()])));
+    expect(tiene.email).toBe('otra@elpaso.example');
+    expect(tiene.variante_entrada).toBe('comoda');
+  });
+});
