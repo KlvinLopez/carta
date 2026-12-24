@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { ErrorApi } from '../../compartido/http';
 import type { Restaurante } from '../armazon/RestauranteActivo';
@@ -47,6 +48,8 @@ export function useCorreo(servicio: ServicioAjustes, restaurante: Restaurante, a
   const turno = useRef(0);
   const ocupado = useRef(false);
   const vivo = useRef(true);
+  const ultimo = useRef(restaurante);
+  ultimo.current = restaurante;
   const guardado = useRef(restaurante.email);
   guardado.current = restaurante.email;
   const avisar = useRef(alGuardar);
@@ -73,7 +76,9 @@ export function useCorreo(servicio: ServicioAjustes, restaurante: Restaurante, a
       aplicar(nueva);
       if (!mismo(nueva.correo, guardado.current)) {
         const actual = await conPlazo((signal) => servicio.leer(rid, signal));
-        if (vigente()) avisar.current(actual);
+        // Sólo el correo: es lo que esta lectura vino a buscar. Lo demás es de sus secciones (T-4.63).
+        const email = actual?.email;
+        if (vigente() && (email === null || typeof email === 'string')) flushSync(() => avisar.current({ ...ultimo.current, email }));
       }
       return nueva;
     } catch (fallo) {

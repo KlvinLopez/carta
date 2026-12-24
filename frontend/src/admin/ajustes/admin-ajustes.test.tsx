@@ -13,6 +13,7 @@ import {
 } from '../../mocks/servicioAjustesSimulado';
 import type { Restaurante } from '../armazon/RestauranteActivo';
 import { CopiarEnlace, esUrlWeb } from '../gestion/CopiarEnlace';
+import { olvidarLoQueEstaEnDuda, SIN_CONFIRMAR } from '../gestion/useGuardadoConDuda';
 import { cambiosDe, PantallaAjustesConServicio } from './PantallaAjustes';
 
 /** Como el panel: lo guardado vuelve como la nueva versión del restaurante activo. */
@@ -49,6 +50,7 @@ const guardar = () => screen.getByRole('button', { name: 'Guardar cambios' });
 let escribir: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  olvidarLoQueEstaEnDuda(); // vive fuera de la pantalla a propósito: cada prueba empieza sin nada por aclarar
   escribir = vi.fn(async () => {});
 });
 afterEach(() => vi.restoreAllMocks());
@@ -182,13 +184,14 @@ describe('datos del restaurante (US-21)', () => {
     expect(screen.queryByText('Cambios guardados.')).toBeNull();
   });
 
+  // T-4.63: sin red lee antes de hablar; aquí lee que sigue lo de antes.
   it('un error de red muestra el mensaje y conserva lo escrito para reintentar', async () => {
     const { sim, u } = montar();
     sim.fallarUnaVez('cambiar', new ErrorApi(0, 'SIN_RED', 'No pudimos conectar con Carta.'));
     await u.clear(campo('Nombre'));
     await u.type(campo('Nombre'), 'Otro nombre');
     await u.click(guardar());
-    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos conectar con Carta.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(SIN_CONFIRMAR);
     expect(campo('Nombre')).toHaveValue('Otro nombre');
     await u.click(guardar());
     expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
