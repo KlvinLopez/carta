@@ -308,7 +308,7 @@ Dieciséis teléfonos a la vez (cuatro mesas de tres, dos meseros, un capitán y
 - **Se espera a que algo se vea o conste, nunca segundos.** Un toque que abre una respuesta usa `respuestaDe`/`tocarYConstar`. Antes de «Listo» en «Dar entrada», el mesero espera ver sentados a quienes entraron: tocarlo en el instante en que la mesa libre abre su sesión hace que la hoja vuelva en un teléfono lento (04 §11, T-4.67).
 - **Al cortar la red de un teléfono, las lecturas se cortan antes de que la escritura llegue al servidor**: si no, el aviso de cambio puede leer el estado nuevo y quitar el botón que se iba a reintentar.
 - **Un fallo que sólo sale en un teléfono lento** se busca en Chromium con `Emulation.setCPUThrottlingRate` por CDP; en jsdom el orden entre un efecto de React y un toque no se deja forzar.
-- **En una copia mutada**, `git archive` más el enlace a `node_modules` y `vite build` (nunca `npm run build`), como con los demás guiones.
+- **En una copia mutada**, `git archive` más el enlace a `node_modules` y `vite build` (nunca `npm run build`), como con los demás guiones. **El guion que muta se detiene si el texto a cambiar no está exactamente una vez**: si sigue, corre el código sin mutar y la corrida no prueba nada (pasó con un patrón escrito de memoria).
 
 ## Al quitar una ruta de `contrato.py` (trampas de T-3.3)
 
