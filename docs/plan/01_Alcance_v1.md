@@ -74,7 +74,7 @@ El capitán **no tiene pantallas propias** (C01–C08 del prototipo): es la mism
 ### 3.4 Plataforma
 - Dominio propio con HTTPS, página "Acerca de Carta" y aviso de privacidad desde el primer despliegue (lección de Alerta Roja MX: la confianza se construye el día uno).
 - Analítica mínima para M1–M4 y G1, sin IP ni huella de IP (ADR-022).
-- Respaldos diarios probados, monitoreo de disponibilidad y errores.
+- Respaldos cada hora, probados, monitoreo de disponibilidad y errores.
 
 ---
 

@@ -19,7 +19,7 @@ Cada *environment* de Railway tiene sus propios servicios y variables; nada se c
 ## 2. Primer despliegue en Railway (una vez)
 
 1. Cuenta en Railway con 2FA y tarjeta (plan Hobby). Proyecto `carta` con *environments* `staging` y `produccion`.
-2. En cada *environment*: servicio `postgres` (plantilla oficial, con volumen); servicio `api` conectado al repositorio de GitHub (`staging` sigue `master`; `produccion` se despliega desde CI con etiquetas), construido con el `Dockerfile`, con *Healthcheck Path* `/health`, *Pre-deploy Command* `uv run python scripts/predespliegue.py` (`alembic upgrade head`, salvo que la base vaya por delante del código en un rollback) y *Restart Policy* «On Failure» puestos en el panel (Railway ya no lee `railway.toml` en servicios nuevos; ver 04 §11); servicio `respaldo` con horario diario (desde `deploy/respaldo/`, con *Wait for CI* y *Watch Paths* `/deploy/respaldo/**`).
+2. En cada *environment*: servicio `postgres` (plantilla oficial, con volumen); servicio `api` conectado al repositorio de GitHub (`staging` sigue `master`; `produccion` se despliega desde CI con etiquetas), construido con el `Dockerfile`, con *Healthcheck Path* `/health`, *Pre-deploy Command* `uv run python scripts/predespliegue.py` (`alembic upgrade head`, salvo que la base vaya por delante del código en un rollback) y *Restart Policy* «On Failure» puestos en el panel (Railway ya no lee `railway.toml` en servicios nuevos; ver 04 §11); servicio `respaldo` con horario de cada hora (desde `deploy/respaldo/`, con *Wait for CI* y *Watch Paths* `/deploy/respaldo/**`).
 3. Variables del servicio `api` (las de `.env.example`): `ENTORNO`, `DATABASE_URL` (referencia a la variable del servicio `postgres`), `SECRET_KEY` (256 bits, `openssl rand -base64 32`), `DOMINIO`, `R2_*`, `ANTHROPIC_API_KEY`, `FIREBASE_PROJECT_ID` y `FIREBASE_CSP_*`, `SENTRY_DSN`, más las cuatro `VITE_FIREBASE_*` de la app web de Firebase, que el `Dockerfile` recibe como *build args* y hornea en el bundle del panel. Las de `respaldo`: `DATABASE_URL`, `R2_*`, `RESPALDO_CLAVE_AGE`.
 4. Dominio: en Railway, *custom domain* `staging.<dominio>` y `<dominio>`; en Cloudflare, los `CNAME` (con proxy) y los `TXT` de verificación que Railway indique, SSL *Full (strict)* (Railway documenta *Full*; si da 526, *Full* sólo para `staging.<dominio>` y `<dominio>`), `CNAME img` al bucket R2 público, regla de caché para `/api/v1/p/menu/*`, regla de límite de tasa (p. ej. 300 peticiones/min por IP) y una regla WAF que no rete `/health` ni `/ready`; sin *Bot Fight Mode* (en el plan Free no admite excepciones y reta a los runners de la prueba de humo).
 5. `curl https://staging.<dominio>/health`; en GitHub, el secreto `RAILWAY_TOKEN` en el *Environment* `produccion` (sólo etiquetas `v*` y `master`), no en el repositorio.
@@ -53,7 +53,7 @@ flowchart LR
 
 | Qué | Cómo | Cuándo |
 |---|---|---|
-| Base de datos | Contenedor `respaldo` con `pg_dump -Fc` de cada base → R2 privado (`respaldos/<entorno>/<fecha>.dump.age`), cifrado con `age` | Diario a las 04:00 UTC (22:00 del día anterior en Ciudad de México). Se guardan 30 días: los poda el propio servicio, y la regla `respaldos-90-dias` del bucket borra lo que se le escape |
+| Base de datos | Contenedor `respaldo` con `pg_dump -Fc` de cada base → R2 privado (`respaldos/<entorno>/<fecha>.dump.age`), cifrado con `age` | **Cada hora**, en el minuto 0 (`0 * * * *`; decisión B24). Se guardan todos los de las últimas 48 horas y, de antes, uno por día (el de las 04 UTC o, si falta, el primero) durante 30 días: los poda el propio servicio (`deploy/respaldo/README.md`), y la regla `respaldos-90-dias` del bucket borra lo que se le escape |
 | Copias dentro de Railway (opcional; **no consta que estén encendidas**) | Copia del disco (*volume backup*) y recuperación a un minuto exacto (PITR), sin montar `wal-g`. Qué dan, qué cuestan y qué falta aclarar: `deploy/README.md` §8.13 | Lo decide Calvin: tienen costo |
 | Fotos y PDFs | Ya están en R2 (durable por diseño); *versioning* del bucket activado | — |
 | Configuración | `deploy/` en git; `.env` copiado a un gestor de contraseñas | Al cambiar |
@@ -63,7 +63,7 @@ flowchart LR
 
 | Objetivo | Valor | De dónde sale |
 |---|---|---|
-| Cuánto se puede perder (RPO) | ≤ 24 h; hasta 48 h si falló el respaldo de la última noche. Con PITR encendido, minutos (Railway no publica una cifra) | La frecuencia del respaldo; [documentación de Railway](https://docs.railway.com/volumes/point-in-time-recovery), leída el 22 de diciembre de 2026 |
+| Cuánto se puede perder (RPO) | ≤ 1 h si se restaura antes de 48 h, 2 h si falló el último respaldo; después, ≤ 24 h (con el horario de cada hora puesto en el panel). Con PITR encendido, minutos (Railway no publica una cifra) | La frecuencia del respaldo; [documentación de Railway](https://docs.railway.com/volumes/point-in-time-recovery), leída el 22 de diciembre de 2026 |
 | Cuánto se tarda en volver (RTO) | ≤ 2 h con la laptop ya preparada | **[supuesto]** hasta el ensayo de Calvin en staging. Lo medido es la parte de la máquina: restaurar 171 MB tarda 51 s con 100 ms de distancia, y encender la aplicación, 1 a 2 min (`deploy/README.md` §8.11, [`perf/restauraciones.md`](perf/restauraciones.md) §5) |
 
 ### 4.1 Fotos sin dueño en R2
