@@ -4,7 +4,8 @@
  * contra uvicorn con DOS workers y `TRUSTED_TYPES=exigir`. Google y Firebase se simulan: nada sale a internet.
  *
  *   npm --prefix frontend ci
- *   node frontend/scripts/verificar-textos.mjs
+ *   node frontend/scripts/verificar-textos.mjs             # comprueba
+ *   node frontend/scripts/verificar-textos.mjs --tabla     # además imprime cada texto con las pantallas que lo enseñan
  *
  * El dueño, dos comensales y un PDF guardan textos con marcado. El personal no escribe ninguno (el contrato no le da
  * dónde): lo suyo es su nombre, que pone el dueño. Cada pantalla de `mirar` **demuestra que tenía el texto a la vista**
@@ -220,7 +221,8 @@ async function main() {
       return nuevo;
     };
 
-    const vistos = new Set();
+    /** De cada texto, las pantallas que lo enseñaron. */
+    const vistos = new Map();
     let pantallas = 0;
     async function mirar(nombre, pagina, claves) {
       pantallas += 1;
@@ -234,7 +236,7 @@ async function main() {
         { plazo: 10_000 },
       );
       const nacidos = await nacidosDeUnTexto(pagina);
-      for (const clave of claves) if (!faltan.includes(clave)) vistos.add(clave);
+      for (const clave of claves) if (!faltan.includes(clave)) vistos.set(clave, [...(vistos.get(clave) ?? []), nombre]);
       const queDice = faltan.length ? `no se lee: ${faltan.join(', ')}; la página dice «${(await pagina.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 300)}»` : '';
       // @ac AC-43.16
       comprobar(`${nombre}: se lee tal cual ${claves.join(', ')}`, faltan.length === 0 && nacidos.length === 0, [queDice, nacidos.length && `nacieron: ${nacidos.join(', ')}`].filter(Boolean).join('; '));
@@ -384,6 +386,10 @@ async function main() {
     await mesero.keyboard.press('Escape');
 
     await mirar('la cuenta que cerró el personal, en el teléfono', comensal, ['persona', 'platillo', 'nota']);
+    const { sesion_id: suSesion } = await sala.mesa(mesa.numero);
+    const vecinoId = sql(`select id from miembro_sesion where sesion_id = '${suSesion}' order by unido_en desc limit 1`);
+    await exigir('dejar una cuenta en la mesa', sala.http.pedir('POST', `/miembros/${vecinoId}/flotante`, { sesion_id: suSesion }));
+    await mirar('la cuenta de otra persona que quedó en la mesa', comensal, ['aliasDeOtro', 'platillo']);
 
     await mesero.goto(`${origen}/staff/${SLUG}`);
     await mesero.getByRole('button', { name: 'Agotado', exact: true }).click();
@@ -413,6 +419,11 @@ async function main() {
 
     await duena.goto(`${origenPanel}/admin/personal`);
     await mirar('el personal y sus aparatos', duena, ['persona', 'aparato']);
+    await duena.getByRole('button', { name: /^Editar a Eva </ }).click();
+    await mirar('editar a una persona', duena, ['persona']);
+    await duena.keyboard.press('Escape');
+    await duena.getByRole('button', { name: /^Renombrar Barra </ }).click();
+    await mirar('renombrar un aparato', duena, ['aparato']);
     await duena.goto(`${origenPanel}/admin/pedidos/mesa/${mesaId}`);
     await mirar('los pedidos: una mesa', duena, ['persona', ...loDeLaMesa]);
     await duena.goto(`${origenPanel}/admin/ajustes`);
@@ -431,7 +442,6 @@ async function main() {
     // Liberar con consumo sin cobrar deja escrito quién lo hizo.
     await admin('PUT', `/restaurantes/${rid}/capitan-libera-con-cargos`, { activo: true });
     await exigir('servir', sala.http.pedir('POST', `/comandas/${sql('select id from comanda limit 1')}/servir`));
-    const { sesion_id: suSesion } = await sala.mesa(mesa.numero);
     await exigir('liberar', sala.http.pedir('POST', `/mesas/${mesaId}/liberar`, { sesion_id: suSesion, con_cargos: true }));
     await duena.goto(`${origenPanel}/admin/menu`);
     await mirar('las mesas liberadas sin cobrar', duena, ['persona']);
@@ -481,6 +491,14 @@ async function main() {
     const sinVer = [...new Set(Object.values(CAMPOS).flatMap((campos) => Object.values(campos)))].filter((texto) => typeof texto === 'string' && !vistos.has(texto));
     // @ac AC-43.16
     comprobar(`cada texto que se guarda se leyó en alguna de las ${pantallas} pantallas`, sinVer.length === 0, sinVer.join(', '));
+    if (process.argv.includes('--tabla')) {
+      console.log('\n| Texto | Entra por | Lo enseñan |\n|---|---|---|');
+      for (const clave of Object.keys(TEXTOS).filter((c) => vistos.has(c))) {
+        const entra = Object.entries(CAMPOS).flatMap(([ruta, campos]) => Object.entries(campos).filter(([, texto]) => texto === clave).map(([campo]) => `\`${ruta}\` · \`${campo}\``));
+        console.log(`| ${clave} | ${entra.join('<br>') || 'igual que otro de esta tabla, de otra persona u otro restaurante'} | ${vistos.get(clave).join('; ')} |`);
+      }
+      console.log('');
+    }
     await esperar(500);
     // @ac AC-43.16
     comprobar('nada se ejecutó', ejecuciones.length === 0, ejecuciones.join(', '));
