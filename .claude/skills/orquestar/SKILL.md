@@ -1,6 +1,6 @@
 ---
 name: orquestar
-description: Protocolo de la sesión maestra de Carta — elige la siguiente ola de tareas de docs/plan/04, crea una sesión hija por tarea (una por carril, máximo tres), las vigila, revisa e integra sus ramas en orden y actualiza el estado del plan. Úsala cuando el usuario pida coordinar varias tareas en paralelo, "sé la sesión maestra", o "/orquestar".
+description: Protocolo de la sesión maestra de Carta — elige la siguiente ola de tareas de docs/plan/04, crea una sesión hija por tarea (una por carril), las vigila, revisa e integra sus ramas en orden y actualiza el estado del plan. Úsala cuando el usuario pida coordinar varias tareas en paralelo, "sé la sesión maestra", o "/orquestar".
 argument-hint: fase u ola (p. ej. "Fase 1" o "T-0.2 T-0.3")
 ---
 
@@ -11,7 +11,7 @@ La maestra **coordina, no implementa**. Si te descubres editando `app/` o `front
 ## 0. Antes de empezar
 
 1. `git fetch origin && git log --oneline origin/master -15` y `docs/plan/README.md` §Estado: qué tareas ya están integradas (`git log --oneline | grep -o "T-[0-9]\.[0-9]*" | sort -u`).
-2. Lee `docs/plan/04_Fases_y_Tareas.md` §2 (carriles) y §3 (olas). Elige la ola: las tareas cuyas dependencias ya están integradas, **una por carril, máximo tres a la vez**.
+2. Lee `docs/plan/04_Fases_y_Tareas.md` §2 (carriles) y §3 (olas). Elige la ola: las tareas cuyas dependencias ya están integradas, **una por carril**. Dos en el mismo carril sólo si sus archivos no se cruzan, y el encargo de cada una dice cuáles son de la otra. **El tope no es un número: es el 95 % del límite semanal de uso** (Calvin, 24 de diciembre de 2026; se lee en los `rate_limit_event` de cualquier hija). Por debajo se lanza lo que se pueda hacer a la vez; desde 95 % no se lanza nada más, y cada encargo pide commit y push por bloques.
 3. Confirma con el usuario la ola y el presupuesto (cada hija consume cuota; una tarea mediana son 2–4 h de agente). **No abras PRs sin permiso explícito** en esta misma conversación.
 
 ## 1. Lanzar una hija por tarea
