@@ -927,7 +927,7 @@
       "tu_respuesta": "El panel en su propio subdominio antes de v0.3.0. Sí a todo, con el nombre panel.carta.cooking; la app del personal se queda en carta.cooking por ahora; la revisión tras publicar la corre el despliegue; subir a Railway Pro sólo si Railway no me deja.",
       "decision": "El panel del dueño se muda a panel.carta.cooking, con las reglas de la Spec 005. Una falla en la página de los comensales ya no llega a la sesión del dueño. La app del personal no se mueve. Después de publicar, el despliegue comprueba solo las cabeceras de seguridad. Railway Pro (de 10 a 15 USD más al mes al principio) sólo si Hobby no admite la dirección nueva.",
       "quien": "La maestra, con cinco tareas: T-4.39 a T-4.43. Las tres primeras y la que comprueba las cabeceras tras cada despliegue (T-4.43) ya están construidas y llegan juntas a staging cuando termines P11; la que falta, T-4.42, está en revisión.",
-      "tu_parte": "P11: los pasos de staging, clic a clic. Ya puedes hacer la parte A y la B. La víspera de publicar v0.3.0, los mismos en producción.",
+      "tu_parte": "P11: falta Railway y las seis pruebas (Firebase y Cloudflare ya quedaron). La víspera de publicar v0.3.0, los mismos pasos en producción.",
       "cuando": "Antes de v0.3.0 (la retrasa)",
       "problema": [
         "v0.3.0 espera a esta mudanza (P5).",
@@ -1612,31 +1612,12 @@
       "estado": "En curso",
       "corto": "el panel en su propia dirección, en staging",
       "titulo": "El panel del dueño en su propia dirección, en staging",
-      "tiempo": "20 min tuyos en total, con dos esperas",
+      "tiempo": "10 min, una espera y 20 min de pruebas",
       "con": "Navegador; al final, tu iPhone",
-      "por_que": "La mudanza del panel ya está construida, pero hay tres permisos que sólo tú puedes dar: en Firebase, en Cloudflare y en Railway. Es sólo staging: ningún restaurante lo nota.",
+      "por_que": "Firebase y Cloudflare ya quedaron. Falta Railway, y después las seis pruebas. Es sólo staging: ningún restaurante lo nota.",
       "sirve": "Destraba todo lo que ya está construido encima del panel nuevo, y va antes de {P1} y de {P5}.",
       "pasos": [
-        {"parte": "A · Firebase. Puedes hacerla ya (5 min)"},
-        "Abre [console.firebase.google.com](https://console.firebase.google.com) y entra al proyecto **carta-staging**.",
-        {
-          "t": "**Authentication** → pestaña **Settings** → **Authorized domains** → **Add domain**. Pega esta dirección y pulsa **Add**. No borres las que ya están. Si no ves Authentication en el menú, está dentro de **Security**.",
-          "copia": "panel-staging.carta.cooking"
-        },
-        {
-          "t": "Abre [console.cloud.google.com](https://console.cloud.google.com) con el mismo proyecto elegido arriba → **APIs & Services** → **Credentials** → **Browser key** → **Application restrictions**. Si dice **None**, no toques nada. Si dice **Websites**, añade esta línea y guarda.",
-          "copia": "panel-staging.carta.cooking/*"
-        },
-        {"parte": "B · Cloudflare. También puedes hacerla ya (5 min)"},
-        "Abre [dash.cloudflare.com](https://dash.cloudflare.com) → **carta.cooking** → **Rules** → **Overview** → la regla **borde-staging** → **Edit**.",
-        {
-          "t": "Copia en el Bloc de notas la expresión que tiene hoy: es tu marcha atrás. Después cámbiala por ésta y guarda con **Save**. No toques el valor de la cabecera, que es secreto, ni le tomes captura a esa pantalla.",
-          "copia": "(http.host in {\"staging.carta.cooking\" \"panel-staging.carta.cooking\"})"
-        },
-        "Abre [staging.carta.cooking/health](https://staging.carta.cooking/health). Tiene que decir \"borde\":\"vigente\". Si no, pega de vuelta lo del Bloc de notas, guarda y avísame.",
-        "Abre [claude.ai/customize/connectors](https://claude.ai/customize/connectors) → **Cloudflare** → desconéctalo y conéctalo otra vez con la cuenta donde está carta.cooking. Hoy no veo el dominio desde aquí, y sin eso no puedo hacer mi parte.",
-        "Escribe en el chat: «A y B listos».",
-        {"parte": "C · Railway. Cuando te escriba «Cloudflare listo» (10 min y una espera)"},
+        {"parte": "A · Railway (10 min y una espera)"},
         {
           "t": "[railway.com](https://railway.com) → proyecto **carta** → arriba, el selector en **staging** → tarjeta **api** → **Settings** → **Networking** → **+ Custom Domain**. Pega esta dirección; si pregunta el puerto, 8000.",
           "copia": "panel-staging.carta.cooking"
@@ -1648,8 +1629,8 @@
           "t": "En la misma tarjeta **api** → **Variables** → **New Variable**. Pega el nombre y el valor (sin https://), pulsa **Add** y después **Deploy** en la franja de cambios pendientes.",
           "copia": ["DOMINIO_PANEL", "panel-staging.carta.cooking"]
         },
-        "Escribe «C listo». Yo hago la mudanza y te aviso con «staging listo».",
-        {"parte": "D · Seis pruebas. Cuando te escriba «staging listo» (20 min, con tu iPhone y tu computadora)"},
+        "Escribe «Railway listo». Yo hago la mudanza y te aviso con «staging listo».",
+        {"parte": "B · Seis pruebas. Cuando te escriba «staging listo» (20 min, con tu iPhone y tu computadora)"},
         "Prueba 1. En el iPhone abre [staging.carta.cooking/admin](https://staging.carta.cooking/admin): debe llevarte a panel-staging.carta.cooking y decir que tu panel estrena dirección.",
         "Prueba 2. Entra con Google. Sal, y entra otra vez con el enlace por correo.",
         "Prueba 3. En **Ajustes**, copia el enlace «Entrada del personal»: debe empezar con staging.carta.cooking.",
@@ -1896,7 +1877,7 @@
       "pasos": [
         {"parte": "A · Dos datos que sólo tú puedes ver"},
         "[railway.com](https://railway.com) → **carta** → selector en **produccion** → tarjeta **api** → **Settings** → en **Deploy**, el apartado **Regions**. Apunta la región. Mira lo mismo en la tarjeta **Postgres**.",
-        "Dime esa región, qué plan pagas en Railway y qué plan tienes en Cloudflare. Con eso busco yo cuántos días guarda cada uno los registros y termino de llenar el aviso.",
+        "Dime esa región y qué plan pagas en Railway. Con eso busco cuántos días guardan los registros y termino de llenar el aviso. Lo de Cloudflare ya lo leí yo.",
         {"parte": "B · El abogado"},
         "Busca uno que trabaje con protección de datos personales en México. Si no conoces a nadie, dímelo y te armo una lista de dónde buscar y qué preguntarles antes de contratar.",
         "Cuando lo tengas, escribe «ya tengo abogado». Te preparo un solo paquete con los borradores y las preguntas, ya redactadas, para que nada más se lo reenvíes.",
