@@ -210,7 +210,7 @@ describe('enlaces públicos', () => {
   it('no pide mesas al servidor: Ajustes ya no depende de ellas', async () => {
     const { sim } = montar();
     await screen.findByRole('button', { name: 'Copiar entrada del personal' });
-    expect(sim.llamadas.map((l) => l.metodo)).toEqual([]);
+    expect(sim.llamadas.map((l) => l.metodo)).toEqual(['correo']); // cómo está el correo (T-4.58), y nada más
   });
 
   it('«Mesas» es un enlace del router (no recarga la página ni tira el token) y mide ≥ 44 px por CSS', async () => {

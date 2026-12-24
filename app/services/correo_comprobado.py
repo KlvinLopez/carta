@@ -54,6 +54,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
+from math import ceil
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -263,12 +264,14 @@ class Estado(StrEnum):
 @dataclass(frozen=True)
 class Situacion:
     """Cómo está el correo de un restaurante para quien pregunta. `puede_desde`: hoy ya no caben más, y
-    hasta cuándo. Quien no es su dueño sólo sabe si está comprobado."""
+    hasta cuándo. `reintentar_en_s`: hasta entonces, pedirlo otra vez no manda nada (`EN_CURSO`). Quien no
+    es su dueño sólo sabe si está comprobado."""
 
     correo: str | None = field(repr=False)
     estado: Estado
     es_dueno: bool
     puede_desde: datetime | None = None
+    reintentar_en_s: int = 0
 
 
 async def _leer(sesion: AsyncSession, restaurante_id: UUID) -> Row[Any] | None:
@@ -403,7 +406,12 @@ async def situacion(
     puede_desde = None
     if estado in (Estado.FALTA, Estado.ESPERANDO):
         puede_desde = _topes_propios(await _los_de_hoy(sesion), restaurante_id, usuario_id)
-    return Situacion(actual.correo, estado, True, puede_desde)
+    faltan = 0
+    if estado in (Estado.ESPERANDO, Estado.SIN_SABER):
+        ultimo = await _ultimo(sesion, restaurante_id)
+        if ultimo is not None:
+            faltan = max(0, ceil((ultimo.pedida_en + EN_CURSO - actual.ahora).total_seconds()))
+    return Situacion(actual.correo, estado, True, puede_desde, faltan)
 
 
 _PARA_OTROS = {

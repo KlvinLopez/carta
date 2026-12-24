@@ -1,0 +1,35 @@
+/* Lo que se dice debajo del campo Correo (T-4.58). Pegado a su campo: es parte de él, no otra sección. */
+.estado {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+}
+
+/* Sin nada que decir, no deja un hueco entre el correo y el campo que sigue; la región anunciada sigue ahí. */
+.vacio {
+  margin-top: calc(-1 * var(--esp-4));
+}
+
+.textos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+
+.textos:focus {
+  outline: none; /* recibe el foco para leerse; no es un control */
+}
+
+.texto {
+  margin: 0;
+  color: var(--carbon);
+  font-size: 0.9375rem;
+}
+
+.bien {
+  color: var(--exito);
+}
+
+.mal {
+  color: var(--error);
+}

@@ -89,6 +89,8 @@ Producción se publica por versión y **siempre con un humano en medio**: el tra
 - ¿Volviste a `v0.2.0` y pegaste `v0.1.0.sql`? En las mesas abiertas regresó a quien ya se había ido y quitó los pagos ya validados. Apunta el número de `sesiones_reabiertas`: son las mesas por cobrar. Pega ahora el bueno, sigue desde su paso 5 y **avisa a la maestra**. Que ningún restaurante cobre otra vez a quien diga que ya pagó.
 - ¿Volviste a `v0.1.0` y pegaste `v0.2.0.sql`? No hizo daño, pero **apunta el número de `v020_mesas_reabiertas`** de la primera vez que lo pegaste: son mesas por cobrar que el bueno ya no contará. Pega ahora el bueno, sigue desde su paso 4 y suma ese número a `sesiones_reabiertas`.
 
+**¿Vuelves a una versión sin «Falta comprobarlo» en Ajustes (anterior a T-4.58)? Antes quita `RESEND_API_KEY`** en **api** → **Variables**: esas versiones le escriben a un correo que nadie comprobó. El botón de abajo la puede regresar: mira después que no esté.
+
 Lo más rápido (un clic, menos de un minuto, también desde el teléfono):
 
 1. Railway → environment **produccion** (o **staging**) → servicio **api** → **Deployments**.

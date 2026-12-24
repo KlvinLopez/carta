@@ -35,6 +35,10 @@ class CorreoRespuesta(Esquema):
     )
     puede_cambiarlo: bool = Field(description="Sólo el dueño lo cambia y pide comprobarlo.")
     puede_mandar: bool = Field(description="Si Carta tiene cómo mandar correos ahora.")
+    reintentar_en_s: int = Field(
+        ge=0,
+        description="Con uno recién mandado: segundos hasta que pedir otra vez vuelva a mandar algo.",
+    )
     puede_desde: datetime | None = Field(
         description="Hoy ya no caben más: desde cuándo se puede pedir otro."
     )

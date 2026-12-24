@@ -36,6 +36,7 @@ def _respuesta(situacion: Situacion, mandador: Mandador) -> CorreoRespuesta:
         estado=situacion.estado.value,
         puede_cambiarlo=situacion.es_dueno,
         puede_mandar=mandador.puede,
+        reintentar_en_s=situacion.reintentar_en_s,
         puede_desde=situacion.puede_desde,
     )
 

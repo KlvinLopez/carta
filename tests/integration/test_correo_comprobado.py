@@ -457,6 +457,7 @@ async def test_volver_al_primer_correo_no_revive_su_enlace(escena: Escena) -> No
 @pytest.mark.ac("AC-45.5")
 async def test_solo_sirve_el_ultimo_envio(escena: Escena) -> None:
     await escena.lupe.guardar(OTRO)
+    assert 0 < (await escena.lupe.ver())["reintentar_en_s"] <= 20
     r = await escena.lupe.pedir()  # un segundo toque no manda otro
     assert r.json()["estado"] == "esperando" and len(escena.resend.llegaron) == 1
     r = await escena.otra_vez(escena.lupe)
@@ -858,7 +859,9 @@ async def test_si_quiza_salio_gasta_uno_y_repetirlo_es_el_mismo_correo(
     # Todavía puede estar saliendo: un segundo toque no manda nada.
     assert (await lupe.pedir()).json()["estado"] == "sin_saber"
     assert len(escena.resend.llegaron) == 1
+    assert 0 < (await lupe.ver())["reintentar_en_s"] <= 20
     await escena.hace(correo_comprobado.EN_CURSO)
+    assert (await lupe.ver())["reintentar_en_s"] == 0
     escena.resend.fallas = [falla, sin_conexion]
     assert (await lupe.pedir()).json()["estado"] == "sin_saber"
     assert _codigo(await lupe.pedir()) == (503, "CORREO_NO_SALIO")
