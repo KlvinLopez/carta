@@ -28,7 +28,7 @@ from app.core.peticion import MiddlewareRequestId
 from app.core.registro import configurar_registro
 from app.core.tope_cuerpo import MiddlewareTopeCuerpo
 from app.db import async_session, close_db
-from app.services import alertas, avisos, procesador, sesion
+from app.services import alertas, avisos, procesador, respaldos, sesion
 from app.services.assets import obtener_almacen
 
 
@@ -42,7 +42,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     `pendiente`.
 
     Arranca también el trabajo periódico de sesiones (`app.services.sesion`, T-3.18): cada 5 min
-    (con la revisión de G1, `app.services.alertas`, T-4.2) cierra las sesiones huérfanas (mesa o restaurante de baja) y purga aparatos y las solicitudes
+    (con la revisión de G1, `app.services.alertas`, T-4.2, y la de que salgan
+    respaldos, `app.services.respaldos`, T-4.66) cierra las sesiones huérfanas (mesa o restaurante de baja) y purga aparatos y las solicitudes
     de entrada que quedaron de antes de T-4.22;
     ningún reloj cierra una mesa. Con N workers `SKIP LOCKED` reparte las filas.
 
@@ -53,8 +54,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.openapi()  # arma y guarda el contrato: las métricas lo usan para las plantillas de ruta
     procesador.instalar(trabajador)
     trabajador.iniciar()
+    vigilante = alertas.Vigilante.desde_settings(async_session, settings)
     trabajo = sesion.TrabajoPeriodico(
-        async_session, vigilante=alertas.Vigilante.desde_settings(async_session, settings)
+        async_session,
+        vigilante=vigilante,
+        respaldos=respaldos.VigiaDeRespaldos.desde_settings(vigilante, settings),
     )
     trabajo.iniciar()
     escucha = avisos.Escucha(settings.DATABASE_URL)

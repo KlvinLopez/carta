@@ -143,6 +143,9 @@ REINTENTO_TRAS_FALLO_SEGUNDOS = 5.0
 PLAZO_ALMACEN_SEGUNDOS = 25.0  # las tres subidas juntas; Cloudflare corta a los 100 s
 PLAZO_COLA_SEGUNDOS = 15.0  # espera máxima por el semáforo de Pillow
 HILOS_ALMACEN = 8
+# [supuesto] De 1,000 en 1,000 (el máximo de S3): la lista de un prefijo que crece sin poda no gira
+# sin fin. Un respaldo por hora durante los 90 días del ciclo del bucket son 2,160 archivos.
+MAX_PAGINAS_DE_LISTA = 20
 
 MENSAJE_TIPO = "Sube una foto JPG, PNG o HEIC."
 MENSAJE_INVALIDA = "No pudimos leer la imagen; puede estar dañada. Prueba con otra foto."
@@ -378,6 +381,23 @@ class ErrorAlmacen(Exception):
     """El almacén no respondió o rechazó la operación (red, credenciales, bucket)."""
 
 
+@dataclass(frozen=True)
+class ObjetoGuardado:
+    """Un renglón de la lista de un bucket: no se abre el archivo."""
+
+    clave: str
+    tamano: int
+    modificado_en: datetime  # con zona: la hora con la que el almacén lo recibió
+
+
+def _validar_prefijo(prefijo: str) -> str:
+    """Una carpeta: una clave válida y la `/` final (sin ella entrarían las vecinas)."""
+    if not prefijo.endswith("/"):
+        raise ValueError(f"prefijo de almacén sin `/` final: {prefijo!r}")
+    _validar_clave(prefijo[:-1])
+    return prefijo
+
+
 class Almacen(ABC):
     """Dos buckets: público (variantes, con URL) y privado (originales, sin URL)."""
 
@@ -416,6 +436,12 @@ class Almacen(ABC):
         """Lee del bucket privado (el procesador de importaciones, T-1.9). Lanza `ErrorAlmacen`
         si no responde, la clave no existe o el objeto pasa de `maximo` bytes (se lee a lo
         sumo `maximo + 1`)."""
+
+    @abstractmethod
+    async def listar_privado(self, prefijo: str) -> list[ObjetoGuardado]:
+        """Todo lo que hay bajo `prefijo` (termina en `/`) en el bucket privado: **sólo lista**, no
+        abre ni borra. Entero o nada: lanza `ErrorAlmacen` (sin la excepción original, cuyo mensaje
+        lleva el nombre del bucket) si no puede dar la lista completa. Vacía es que no hay nada."""
 
     @abstractmethod
     async def comprobar(self) -> None:
@@ -499,6 +525,24 @@ class AlmacenLocal(Almacen):
         if len(datos) > maximo:
             raise ErrorAlmacen("ObjetoDemasiadoGrande")
         return datos
+
+    async def listar_privado(self, prefijo: str) -> list[ObjetoGuardado]:
+        carpeta = self.raiz / "privado" / _validar_prefijo(prefijo)
+
+        def recorrer() -> list[ObjetoGuardado]:
+            objetos = []
+            for archivo in sorted(carpeta.rglob("*")):
+                if archivo.is_file() and not archivo.name.startswith(".subiendo-"):
+                    datos = archivo.stat()
+                    clave = prefijo + archivo.relative_to(carpeta).as_posix()
+                    cuando = datetime.fromtimestamp(datos.st_mtime, UTC)
+                    objetos.append(ObjetoGuardado(clave, datos.st_size, cuando))
+            return objetos
+
+        try:
+            return await asyncio.to_thread(recorrer)  # sin carpeta, `rglob` no da nada
+        except OSError as error:
+            raise ErrorAlmacen(type(error).__name__) from None
 
     async def comprobar(self) -> None:
         return None  # `/ready` sólo sondea el almacén en la nube
@@ -664,6 +708,33 @@ class AlmacenS3(Almacen):
         if len(resultado) > maximo:
             raise ErrorAlmacen("ObjetoDemasiadoGrande")
         return resultado
+
+    async def listar_privado(self, prefijo: str) -> list[ObjetoGuardado]:
+        _validar_prefijo(prefijo)
+        objetos: list[ObjetoGuardado] = []
+        pagina_siguiente: dict[str, str] = {}
+        try:
+            async with asyncio.timeout(PLAZO_ALMACEN_SEGUNDOS):  # de toda la lista
+                for _ in range(MAX_PAGINAS_DE_LISTA):
+                    pagina = await _en_hilo_almacen(
+                        self._cliente.list_objects_v2,
+                        Bucket=self.bucket_privado,
+                        Prefix=prefijo,
+                        **pagina_siguiente,
+                    )
+                    objetos += [
+                        ObjetoGuardado(o["Key"], o["Size"], o["LastModified"])
+                        for o in pagina.get("Contents", ())
+                    ]
+                    # S3 lo manda siempre: sin él, la respuesta no es una lista (y no es «vacía»).
+                    if not pagina["IsTruncated"]:
+                        return objetos
+                    pagina_siguiente = {"ContinuationToken": pagina["NextContinuationToken"]}
+            raise ErrorAlmacen("DemasiadasPaginas")
+        except ErrorAlmacen:
+            raise
+        except Exception as error:  # red, credenciales, bucket, respuesta que no se entiende
+            raise ErrorAlmacen(type(error).__name__) from None
 
     @property
     def degradado(self) -> bool:
