@@ -32,6 +32,7 @@
 | Fotos sin uso | `foto_por_borrar` | **Nueva (Fase 4, T-4.44, `0016`)** | §2.8 |
 | Baja de un restaurante | `baja_restaurante` | **Nueva (Fase 4, T-4.47, `0018`)** | §2.9 |
 | El correo comprobado | `comprobacion_correo`; dos columnas nuevas en `restaurante` | **Nuevas (Fase 4, T-4.58, `0019`)** | §2.10 |
+| Los teléfonos que reciben avisos del dueño | `suscripcion_aviso`, `intento_aviso` | **Nuevas (Fase 4, T-4.59, `0021`)** | §2.11 |
 
 **No se crean en la v1:** `modelo_3d`, `trabajo_modelo_3d` (3D, v2), `dispositivo_restaurante` del TDD de agosto (lo sustituyen el PIN y, desde la Spec 003, `aparato_personal`, §2.5), `ad_restaurante`, `escaneo`, `vista_platillo` (sustituidas por `evento_analitica`).
 
@@ -194,7 +195,7 @@ El ámbito `cambio:{miembro_id}` (T-4.45, AC-34.6) no guarda una clave del telé
 | `operador_restaurante` (`INSERT`, `DELETE` y `UPDATE OF activo, rol`; **0008, T-3.7**) | restaurante | La línea del panel del dueño (`GET /admin/eventos`) revalida en cada aviso y latido que el usuario siga siendo dueño activo (`permisos.ROLES_DUENO`); la baja o el cambio de rol la cierran con `fin` (`acceso_revocado`) en el acto. El disparador no ve un cambio de `usuario_id` o `restaurante_id` de la fila: ningún código los escribe (un operador se da de alta o de baja, no se muda); si alguno llegara a escribirlos, se amplía la lista de columnas |
 | `duda_mesa` (**0013, T-4.23**) | mesa (la sesión de la fila) y restaurante | «No lo conozco» lo ven los demás comensales (`SesionEstado.dudas`) y el personal (`MesaOp.dudas`, `MiembroOp.no_lo_conocen`) |
 | `llave_mesa` (**0013, T-4.23**: `INSERT` y `UPDATE OF entradas_cifras, entradas_qr, sustituida_en`, `WHEN (NEW.dada_por <> 'comensal')`) | restaurante | El piso enseña «Entraron N de M» (`MesaOp.llave_en_curso`). Ni las llaves de un comensal ni los intentos de cifras avisan: un guion que teclea códigos no hace releer el piso a todo el personal (lente de abuso de la Spec 004 §6) |
-| `evento_analitica`, `visita_analitica`, `conteo_platillo_dia`, `lote_analitica` (**0014, T-4.28**), `clave_idempotencia`, `importacion_menu`, `usuario`, `entrada_por_red`, `codigo_aparato`, `foto_por_borrar` (**0016, T-4.44**), `baja_restaurante` (**0018, T-4.47**), `comprobacion_correo` (**0019, T-4.58**) | **excepción** | No cambian lo que ve una mesa ni el personal. La baja avisa por `restaurante`, que cambia en la misma transacción: las líneas del personal y del panel reciben su `fin` |
+| `evento_analitica`, `visita_analitica`, `conteo_platillo_dia`, `lote_analitica` (**0014, T-4.28**), `clave_idempotencia`, `importacion_menu`, `usuario`, `entrada_por_red`, `codigo_aparato`, `foto_por_borrar` (**0016, T-4.44**), `baja_restaurante` (**0018, T-4.47**), `comprobacion_correo` (**0019, T-4.58**), `suscripcion_aviso` e `intento_aviso` (**0021, T-4.59**) | **excepción** | No cambian lo que ve una mesa ni el personal. La baja avisa por `restaurante`, que cambia en la misma transacción: las líneas del personal y del panel reciben su `fin` |
 
 **Seguridad del disparador:** la función es `SECURITY INVOKER` (por defecto; nunca `DEFINER`) con `SET search_path = pg_catalog, public`; sólo llama a `pg_notify(canal, id::text)` con ids de la propia fila (`NEW` u `OLD`), nunca con texto calculado de otra fuente. `item_orden` y `comanda_orden` no guardan la sesión: su id se lee por llave de la orden o de la comanda de la fila (también un `uuid`), y el restaurante, de la sesión. Los canales `carta_mesa` y `carta_restaurante` son de toda la base: cualquier sesión con permiso de conexión podría emitir un `NOTIFY` en ellos. Un aviso falso sólo provoca una lectura con ETag (que da `304` si nada cambió) porque el aviso no lleva datos y la versión se recalcula de la base; el usuario de la aplicación es el único que se conecta (03 §6) y la escucha ignora lo que no tenga forma de UUID.
 
@@ -419,7 +420,7 @@ CREATE TABLE comprobacion_correo (         -- una fila por correo mandado; nunca
     id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     restaurante_id UUID NOT NULL REFERENCES restaurante(id) ON DELETE CASCADE,
     usuario_id     UUID REFERENCES usuario(id) ON DELETE SET NULL,  -- la cuenta que lo pidió
-    motivo         VARCHAR(20) NOT NULL,   -- comprobacion | otro_telefono (T-4.60)
+    motivo         VARCHAR(20) NOT NULL,   -- comprobacion | otro_telefono (T-4.59)
     huella         VARCHAR(64) NOT NULL,   -- la dirección, sin contar mayúsculas
     huella_buzon   VARCHAR(64) NOT NULL,   -- además, sin lo que sigue a un «+» y, en Gmail, sin puntos
     pedida_en      TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
@@ -434,6 +435,52 @@ CREATE TABLE comprobacion_correo (         -- una fila por correo mandado; nunca
 - **Las huellas son HMAC con `SECRET_KEY`.** Cambiarla olvida lo comprobado y los rechazos: los correos de una cuenta se comprueban solos otra vez y los demás piden el botón.
 - **El orden de los candados:** `restaurante` (`FOR NO KEY UPDATE`), el candado único de los topes y las filas de `comprobacion_correo`. Nadie espera a Resend con uno en la mano.
 - **Los topes de lo que salió se cuentan aquí**, no en la memoria: valen igual con varios procesos. Los rechazos que bastan para no preguntarle más a un buzón se cuentan por cuenta (`usuario_id`); las cuentas que ya no están cuentan juntas como una.
+
+**Avisos:** excepción (§2.4).
+
+### 2.11 Fase 4: los teléfonos del dueño (T-4.59, ADR-025 §4)
+
+```sql
+CREATE TABLE suscripcion_aviso (           -- un navegador que aceptó recibir avisos
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    usuario_id      UUID REFERENCES usuario(id) ON DELETE CASCADE,  -- nulo mientras espera su código
+    clase           VARCHAR(10) NOT NULL,          -- android | iphone, según a qué servicio va
+    destino         VARCHAR(1024) NOT NULL,        -- la dirección del teléfono: un secreto
+    destino_huella  VARCHAR(64) NOT NULL UNIQUE,   -- su SHA-256: con ella se busca y se compara
+    p256dh          VARCHAR(87) NOT NULL,          -- la llave del navegador
+    auth            VARCHAR(22) NOT NULL,          -- su secreto
+    llave_huella    VARCHAR(64) NOT NULL,          -- la de la AVISOS_LLAVE con la que se suscribió
+    creada_en       TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    vence_en        TIMESTAMPTZ,                   -- sólo sin conectar: 10 minutos
+    codigo_huella   VARCHAR(64) UNIQUE,            -- HMAC del código que enseña el iPhone
+    red_huella      VARCHAR(64),                   -- de qué red se pidió (como visita y aparatos)
+    numero_huella   VARCHAR(64),                   -- HMAC del número que le llegó
+    numero_intentos SMALLINT NOT NULL DEFAULT 0,   -- 3 como mucho
+    conectada_en    TIMESTAMPTZ,                   -- desde aquí recibe avisos
+    confirmada_en   TIMESTAMPTZ                    -- la última vez que enseñó uno
+);
+CREATE TABLE intento_aviso (               -- un código escrito o una prueba mandada
+    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    usuario_id UUID NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
+    motivo     VARCHAR(10) NOT NULL,               -- codigo | prueba
+    en         TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+```
+
+**El teléfono es de una persona, no de un restaurante.** De qué restaurantes le toca saber se busca al enviar, con quién es dueño activo de un restaurante activo en ese momento: perder el rol o dar de baja el restaurante lo calla sin tocar su fila.
+
+| Estado | `usuario_id` | `codigo_huella` | `vence_en` | `conectada_en` | Qué se le envía |
+|---|---|---|---|---|---|
+| Espera que alguien escriba su código (iPhone) | — | sí | sí | — | Nada |
+| Espera el número (iPhone) o que conteste la de prueba (Android) | sí | — | sí | — | Sólo la de prueba |
+| Conectado | sí | — | — | sí | Todo |
+
+`ck_suscripcion_aviso_pasos` no admite otra combinación.
+
+- **`destino`, `p256dh` y `auth` no salen de aquí** más que para enviar: ni en una respuesta, ni en el registro, ni en un error. **`app.services.telefonos_dueno` es el único módulo que los lee.**
+- **Cinco por persona,** contados con su fila de `usuario` tomada `FOR NO KEY UPDATE`. Cuentan los conectados con la llave vigente. **El orden de los candados:** el de los códigos pendientes (consultivo) va solo; `usuario` y después `suscripcion_aviso`. Nadie espera al servicio de avisos con uno en la mano.
+- **Por qué `intento_aviso`:** un código equivocado no corresponde a ninguna fila, y el tope de pruebas es de la persona aunque quite y ponga teléfonos.
+- **`llave_huella`:** al cambiar `AVISOS_LLAVE`, las de antes no se intentan y el panel ofrece activar otra vez. Se quitan cuando esa persona conecta uno nuevo.
 
 **Avisos:** excepción (§2.4).
 
@@ -653,6 +700,8 @@ Sus filas se quitan una a una; la tabla entera, no (`TRUNCATE` no pasa por INV-3
 | `entrada_por_red` | Un número por restaurante y día |
 | `foto_por_borrar` | Lista de trabajo: su fila se va con el archivo |
 | `comprobacion_correo` | Purga propia (90 días desde el envío o el rechazo) |
+| `suscripcion_aviso` | De un teléfono: se va al quitarlo, o cuando su servicio dice que ya no existe |
+| `intento_aviso` | Purga propia (un día) |
 
 **La puerta.** `SET LOCAL carta.borrado_fisico = 'si'` deja borrar hasta el final de esa transacción. La abren `scripts/seed.py` (sólo en desarrollo) y el ayudante de las pruebas; más adelante, la purga de 24 meses y el borrado de un restaurante dado de baja (etapa 2 del ADR-024, sin aprobar). Darlo de baja no la abre: no borra nada. Ningún módulo de `app/` la abre.
 
@@ -696,6 +745,8 @@ Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el
 | un restaurante dado de baja (T-4.47, [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md)) | todo se queda, apagado y sin plazo: ningún texto promete una fecha. Las purgas por antigüedad de esta tabla lo alcanzan igual que a uno abierto | el borrado es la etapa 2, que espera al abogado |
 | `baja_restaurante` (T-4.47) | sin purga: una fila de ids y horas por baja | — |
 | `comprobacion_correo` (T-4.58) | 90 días desde el envío o desde el rechazo, lo último [supuesto, ADR-025 §7]: lo que dura un «No es para mí». La fila de la dirección comprobada se queda mientras lo esté, para que su enlace siga sirviendo para decir que no | purga en lotes de `TrabajoPeriodico` (`correo_comprobado.purgar`) |
+| `suscripcion_aviso` (T-4.59) | sin conectar: hasta que vence (10 minutos) y pasa la siguiente vuelta. Conectada: mientras la persona no la quite, el servicio no diga que ya no existe y la cuenta siga; se queda aunque deje de ser dueña o se dé de baja el restaurante, porque si vuelve recibe otra vez sin tocar nada (AC-45.22) | purga en lotes de `TrabajoPeriodico` (`telefonos_dueno.purgar`) sobre `idx_suscripcion_aviso_purga` |
+| `intento_aviso` (T-4.59) | 1 día [supuesto: los topes miran una hora] | la misma |
 | el correo del aviso de una baja (T-4.47) | lo que dura el envío, en la memoria del proceso. No se guarda ni se registra | — |
 | respaldos | 30 días | ciclo de vida del bucket |
 

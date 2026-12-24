@@ -77,6 +77,9 @@ TABLAS_V1 = {
     "baja_restaurante",
     # 0019 (T-4.58): los correos para comprobar una dirección (ADR-025 §7, 03 §2.10)
     "comprobacion_correo",
+    # 0021 (T-4.59): los teléfonos que reciben avisos del dueño (ADR-025 §4, 03 §2.11)
+    "suscripcion_aviso",
+    "intento_aviso",
 }
 TABLAS_RETIRADAS = {"escaneo", "vista_platillo", "ad_restaurante", "modelo_3d", "trabajo_modelo_3d"}
 
@@ -88,6 +91,7 @@ PREDICADOS = {
     "idx_operador_usuario": "activo",
     "idx_platillo_activo": "activo",
     "idx_restaurante_activo": "activo",
+    "idx_suscripcion_aviso_purga": "(vence_en IS NOT NULL)",
     "uq_categoria_activa_por_nombre": "activa",
     "uq_mesa_activa_por_numero": "activa",
     "uq_orden_viva_por_miembro": (
@@ -1196,6 +1200,47 @@ CASOS_CHECK = {
         "INSERT INTO comprobacion_correo (restaurante_id, motivo, huella, huella_buzon) "
         "VALUES (:restaurante, 'saludo', 'a', 'b')"
     ),
+    "teléfono conectado y sin persona": (  # 0021
+        "INSERT INTO suscripcion_aviso (clase, destino, destino_huella, p256dh, auth, llave_huella, "
+        "codigo_huella, conectada_en) VALUES ('iphone', 'd', repeat('a', 64), 'p', 'a', "
+        "repeat('b', 64), repeat('c', 64), now())"
+    ),
+    "teléfono sin persona y sin código": (
+        "INSERT INTO suscripcion_aviso (clase, destino, destino_huella, p256dh, auth, llave_huella, "
+        "vence_en) VALUES ('iphone', 'd', repeat('a', 64), 'p', 'a', repeat('b', 64), now())"
+    ),
+    "teléfono con persona que conserva su código": (
+        "INSERT INTO suscripcion_aviso (usuario_id, clase, destino, destino_huella, p256dh, auth, "
+        "llave_huella, codigo_huella, vence_en) VALUES (:usuario, 'iphone', 'd', repeat('a', 64), "
+        "'p', 'a', repeat('b', 64), repeat('c', 64), now())"
+    ),
+    "teléfono sin conectar y sin vencimiento": (
+        "INSERT INTO suscripcion_aviso (usuario_id, clase, destino, destino_huella, p256dh, auth, "
+        "llave_huella) VALUES (:usuario, 'android', 'd', repeat('a', 64), 'p', 'a', repeat('b', 64))"
+    ),
+    "teléfono conectado que conserva su número": (
+        "INSERT INTO suscripcion_aviso (usuario_id, clase, destino, destino_huella, p256dh, auth, "
+        "llave_huella, numero_huella, conectada_en) VALUES (:usuario, 'iphone', 'd', "
+        "repeat('a', 64), 'p', 'a', repeat('b', 64), repeat('c', 64), now())"
+    ),
+    "teléfono de una computadora": (
+        "INSERT INTO suscripcion_aviso (usuario_id, clase, destino, destino_huella, p256dh, auth, "
+        "llave_huella, vence_en) VALUES (:usuario, 'mac', 'd', repeat('a', 64), 'p', 'a', "
+        "repeat('b', 64), now())"
+    ),
+    "teléfono con la dirección en lugar de su huella": (
+        "INSERT INTO suscripcion_aviso (usuario_id, clase, destino, destino_huella, p256dh, auth, "
+        "llave_huella, vence_en) VALUES (:usuario, 'android', 'd', 'https://x', 'p', 'a', "
+        "repeat('b', 64), now())"
+    ),
+    "cuarto intento del número": (
+        "INSERT INTO suscripcion_aviso (usuario_id, clase, destino, destino_huella, p256dh, auth, "
+        "llave_huella, numero_intentos, vence_en) VALUES (:usuario, 'iphone', 'd', repeat('a', 64), "
+        "'p', 'a', repeat('b', 64), 4, now())"
+    ),
+    "intento_aviso.motivo fuera de la lista": (
+        "INSERT INTO intento_aviso (usuario_id, motivo) VALUES (:usuario, 'numero')"
+    ),
     "permiso fuera de la lista": (
         "INSERT INTO permiso_rol (restaurante_id, rol, permiso, permitido) "
         "VALUES (:restaurante, 'mesero', 'cobrar_propina', true)"
@@ -2237,6 +2282,58 @@ async def test_0019_baja_a_0018_y_vuelve_a_subir(url_bd: str) -> None:
                         text("SELECT email FROM restaurante WHERE id = :r"), {"r": r}
                     )
                     assert correo == "a@a.example"
+        finally:
+            await motor.dispose()
+
+
+async def test_0021_baja_a_la_anterior_y_vuelve_a_subir(url_bd: str) -> None:
+    """`downgrade` real de `0021_telefonos_del_dueno` (T-4.59): quita sus dos tablas con lo que tengan y
+    nada más. La anterior se lee de la migración: la maestra la encadena al integrar."""
+    async with base_desechable(url_bd, "telefonos") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", "0021_telefonos_del_dueno", url=url)
+            alembic("downgrade", "-1", url=url)
+            async with motor.connect() as conexion:
+                antes = (
+                    await _tablas(conexion),
+                    await _definiciones(conexion),
+                    await _triggers(conexion),
+                )
+            for _ in range(2):  # sube, baja y vuelve a subir
+                alembic("upgrade", "0021_telefonos_del_dueno", url=url)
+                async with motor.begin() as conexion:
+                    assert await _tablas(conexion) - antes[0] == {
+                        "suscripcion_aviso",
+                        "intento_aviso",
+                    }
+                    assert await _triggers(conexion) == antes[2]
+                    u = await _uno(
+                        conexion,
+                        "INSERT INTO usuario (firebase_uid, provider) "
+                        "VALUES (gen_random_uuid()::text, 'google') RETURNING id",
+                    )
+                    await conexion.execute(
+                        text(
+                            "INSERT INTO suscripcion_aviso (usuario_id, clase, destino, "
+                            "destino_huella, p256dh, auth, llave_huella, conectada_en) VALUES "
+                            "(:u, 'android', 'd', repeat('a', 64), 'p', 'a', repeat('b', 64), now())"
+                        ),
+                        {"u": u},
+                    )
+                    await conexion.execute(
+                        text(
+                            "INSERT INTO intento_aviso (usuario_id, motivo) VALUES (:u, 'prueba')"
+                        ),
+                        {"u": u},
+                    )
+                alembic("downgrade", "-1", url=url)
+                async with motor.connect() as conexion:
+                    assert (
+                        await _tablas(conexion),
+                        await _definiciones(conexion),
+                        await _triggers(conexion),
+                    ) == antes
         finally:
             await motor.dispose()
 

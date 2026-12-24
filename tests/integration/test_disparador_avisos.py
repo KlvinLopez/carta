@@ -90,6 +90,8 @@ EXCEPCIONES = {
         "los correos para comprobar una dirección (T-4.58): sólo los ve Ajustes, que pregunta; la "
         "comprobación queda en `restaurante`, que sí avisa"
     ),
+    "suscripcion_aviso": "los teléfonos del dueño (T-4.59): sólo los ve Ajustes, que pregunta",
+    "intento_aviso": "ídem: cuántos códigos y pruebas lleva cada persona",
     "baja_restaurante": (
         "ninguna línea la lee (T-4.47): lo que las cierra es `restaurante.activo`, que sí avisa y "
         "cambia en la misma transacción"
