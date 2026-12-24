@@ -2,7 +2,7 @@
 
 > **Borrador para revisión de un abogado. No es asesoría legal ni un texto listo para publicar.** Estado: **borrador 1, 18 de diciembre de 2026** (T-4.21). Lo escribió un agente de desarrollo; ningún abogado lo ha revisado. Lo que Carta hace y no hace sale de CLAUDE.md («Qué es Carta v1» y «Qué NO construir») y de [`01_Alcance_v1.md`](../plan/01_Alcance_v1.md); si un punto necesitara algo que la v1 no hace, no está en el texto: está en [`preguntas-para-el-abogado.md`](preguntas-para-el-abogado.md).
 >
-> **El repositorio es público:** el responsable, su domicilio y su correo van como `[NOMBRE DEL RESPONSABLE]`, `[DOMICILIO]` y `[CORREO DE CONTACTO]`.
+> **El repositorio es público:** el responsable y su domicilio van como `[NOMBRE DEL RESPONSABLE]` y `[DOMICILIO]`; el correo es el de Carta, `hola@carta.cooking`.
 >
 > **Dónde se publicará** (T-4.5, cuando haya abogado): `/terminos`, enlazada desde el pie de la PWA. El acuerdo individual con cada restaurante piloto es [`docs/piloto/acuerdo.md`](../piloto/acuerdo.md); si hay contradicción, manda el acuerdo.
 
@@ -43,7 +43,7 @@ Fuente: CLAUDE.md, «Qué NO construir»; 01 §4.
 
 ## A5. Uso aceptable
 
-El restaurante no debe: intentar acceder a datos de otros restaurantes; eludir los límites de uso o la autorización de aparatos; subir contenido ilícito, engañoso o que infrinja derechos de terceros; ni usar el servicio para fines distintos a la operación de su restaurante. Carta puede **suspender** una cuenta que lo incumpla o que ponga en riesgo el servicio, avisando por `[CORREO DE CONTACTO]` cuando sea posible.
+El restaurante no debe: intentar acceder a datos de otros restaurantes; eludir los límites de uso o la autorización de aparatos; subir contenido ilícito, engañoso o que infrinja derechos de terceros; ni usar el servicio para fines distintos a la operación de su restaurante. Carta puede **suspender** una cuenta que lo incumpla o que ponga en riesgo el servicio, avisando por `hola@carta.cooking` cuando sea posible.
 
 ## A6. Datos personales
 
@@ -53,7 +53,7 @@ El restaurante no debe: intentar acceder a datos de otros restaurantes; eludir l
 
 ## A7. Disponibilidad y soporte
 
-El servicio se presta **tal cual está («as is») durante el piloto**, sin garantía de continuidad. El objetivo interno es una disponibilidad de **99.5 % en horario de servicio (12:00 a 00:00)** (fuente: [02 §10.2](../plan/02_Arquitectura_v1.md), tabla de objetivos, fila «Disponibilidad en horario de servicio (12:00–00:00) ≥ 99.5 %», medida con HetrixTools); es un **objetivo, no una promesa contractual**. **[Hueco, pregunta: si se ofrece o no un compromiso con consecuencia.]** Soporte por `[CORREO DE CONTACTO]`. Carta puede hacer mantenimiento y avisará cuando razonablemente pueda.
+El servicio se presta **tal cual está («as is») durante el piloto**, sin garantía de continuidad. El objetivo interno es una disponibilidad de **99.5 % en horario de servicio (12:00 a 00:00)** (fuente: [02 §10.2](../plan/02_Arquitectura_v1.md), tabla de objetivos, fila «Disponibilidad en horario de servicio (12:00–00:00) ≥ 99.5 %», medida con HetrixTools); es un **objetivo, no una promesa contractual**. **[Hueco, pregunta: si se ofrece o no un compromiso con consecuencia.]** Soporte por `hola@carta.cooking`. Carta puede hacer mantenimiento y avisará cuando razonablemente pueda.
 
 **El restaurante debe tener un plan alterno:** si el servicio falla, el restaurante sigue atendiendo en papel o de palabra. Carta recomienda no depender de la aplicación como único medio de comandas durante el piloto. (Regla de diseño: ninguna comanda confirmada se pierde, pero eso no es una garantía contractual de disponibilidad.)
 
@@ -63,7 +63,7 @@ El piloto es **sin costo** `[CONFIRMAR]`. La v1 no tiene planes ni cobro (CLAUDE
 
 ## A9. Terminación y baja del restaurante
 
-1. El restaurante puede salir en cualquier momento con **`[15]` días de aviso** por `[CORREO DE CONTACTO]` (cifra heredada de [08 §6](../mvp/08_Security_Compliance.md); supuesto por confirmar).
+1. El restaurante puede salir en cualquier momento con **`[15]` días de aviso** por `hola@carta.cooking` (cifra heredada de [08 §6](../mvp/08_Security_Compliance.md); supuesto por confirmar).
 2. Carta puede terminar el servicio por incumplimiento o por cierre del producto, con **`[30]` días de aviso** salvo riesgo grave.
 3. **Qué pasa con los datos.** El dueño **da de baja** su restaurante desde el panel: deja de atender en ese momento, él descarga su carta y lo puede volver a abrir (T-4.47 y T-4.48, [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md)). Los datos **quedan guardados, sin usarse**: el repositorio **no** permite borrar físicamente a un restaurante (`activo = false`, regla dura 9), la base conserva el historial 24 meses (**sin código de purga al 18 de diciembre de 2026**: hoy nada lo borra) y los respaldos 30 días. [`08_Security_Compliance.md`](../mvp/08_Security_Compliance.md) §6, punto 5 prometía «exportar y eliminar en 30 días»; **contradecía la regla dura 9 y ya no lo dice**. El borrado es la segunda mitad de la tarjeta E2 y espera al abogado (pregunta 4). **Estos términos no prometen borrar nada, ni un plazo.** El texto vigente de este apartado depende de lo que decida el abogado y de lo que se construya.
 

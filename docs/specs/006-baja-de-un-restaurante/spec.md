@@ -44,7 +44,7 @@ Darse de baja es irse, no tomarse vacaciones. Cuando exista la etapa 2, se borra
 
 **Qué tienes que hacer:**
 1. Mandarle al abogado la [pregunta 4](../../legal/preguntas-para-el-abogado.md): qué datos hay que guardar de un restaurante que se va, y cuánto tiempo.
-2. Decidir cuál es el correo de contacto de Carta. La pantalla lo necesita.
+2. ~~Decidir cuál es el correo de contacto de Carta.~~ **Contestado el 23 de diciembre de 2026:** `hola@carta.cooking` (tarjeta B28). Falta que enciendas el buzón (paso P14 del registro) antes de que la pantalla llegue a producción.
 3. Probarlo en staging cuando la maestra te avise: dar de baja un restaurante de prueba y volver a abrirlo.
 
 **Si algo sale mal:** en la etapa 1 no se borra nada, así que no se pierde nada. Si alguien usa el teléfono de Doña Lupe para dar de baja La Ceiba, ella entra desde otro y la vuelve a abrir.
@@ -221,7 +221,7 @@ Lo que pasa cuando la baja se cruza con una mesa que se abre, con «Dar entrada�
 | Dato | Para qué etapa | Cómo se consigue |
 |---|---|---|
 | Cuánto hay que guardar y qué | 2 | Abogado, pregunta 4. Añadirle: «¿Una baja que pide el restaurante es una *cancelación* del art. 24, o el fin de un contrato? Si hay que guardar bloqueado, ¿puede volver a abrir mientras tanto?» |
-| A qué correo escribe quien quiere que se borren sus datos | 1 | Calvin: es el `[CORREO DE CONTACTO]` que le falta al [aviso](../../legal/aviso-de-privacidad.md) (hueco A1). **T-4.48 lo necesita** |
+| ~~A qué correo escribe quien quiere que se borren sus datos~~ | 1 | **Contestado:** `hola@carta.cooking` (B28), el mismo del [aviso](../../legal/aviso-de-privacidad.md). El buzón lo enciende Calvin con P14 |
 | Cuántos días tarda un dueño en notar una baja que no quiso | 2 | El piloto: los días entre `pedida_en` y `deshecha_en` |
 | Qué plan de Sentry se usa (guarda 30 o 90 días los errores) | 2 | Calvin, en Sentry → **Settings → Subscription** |
 | Cuánto guarda Anthropic el PDF de la carta | 2 | Hueco H4 del [inventario](../../legal/inventario-de-datos.md) |

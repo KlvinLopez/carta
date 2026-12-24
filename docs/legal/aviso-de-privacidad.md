@@ -2,7 +2,7 @@
 
 > **Borrador para revisión de un abogado. No es asesoría legal ni un aviso listo para publicar.** Estado: **borrador 1, 18 de diciembre de 2026** (T-4.21). Lo escribió un agente de desarrollo; ningún abogado lo ha revisado. Las partes entre corchetes son huecos; los puntos que piden juicio están en [`preguntas-para-el-abogado.md`](preguntas-para-el-abogado.md). Lo que el aviso afirma sobre los datos sale de [`inventario-de-datos.md`](inventario-de-datos.md), que cita el archivo del repositorio de cada dato.
 >
-> **El repositorio es público:** el responsable, su domicilio y su correo van como marcadores.
+> **El repositorio es público:** el responsable y su domicilio van como marcadores. El correo es el de Carta, `hola@carta.cooking` (decisión B28 del registro), y no el de una persona.
 >
 > **Dónde se publicará** (T-4.5, cuando haya abogado): la versión integral en `/privacidad`; la simplificada, en la entrada del comensal y en el acceso del personal.
 
@@ -35,7 +35,7 @@ Fuentes y fecha de consulta: sección «Fuentes» al final.
 >
 > **No escribas datos de salud ni personales en las notas.** Por ejemplo, «alérgico a…» puede contar como dato de salud. Para alergias usa los filtros del menú: se quedan sólo en tu teléfono.
 >
-> **Tus derechos.** Puedes pedir acceso, rectificación, cancelación u oposición (ARCO) escribiendo a `[CORREO DE CONTACTO]`.
+> **Tus derechos.** Puedes pedir acceso, rectificación, cancelación u oposición (ARCO) escribiendo a `hola@carta.cooking`.
 >
 > **Aviso completo:** `[ENLACE A /privacidad]`.
 
@@ -47,7 +47,7 @@ Fuentes y fecha de consulta: sección «Fuentes» al final.
 
 ## 1. Identidad y domicilio del responsable (art. 15, fr. I)
 
-`[NOMBRE DEL RESPONSABLE]` (en adelante, «Carta»), con domicilio en `[DOMICILIO]` y correo `[CORREO DE CONTACTO]`.
+`[NOMBRE DEL RESPONSABLE]` (en adelante, «Carta»), con domicilio en `[DOMICILIO]` y correo `hola@carta.cooking`.
 
 > **[Hueco, pregunta 2]** Falta decidir y documentar quién es **responsable** y quién es **encargado** (art. 2, fr. XII y XIV). El borrador supone: **Carta es responsable** de los datos del comensal, del personal y del operador que trata para prestar el servicio, y el **restaurante** es responsable de los datos que él decide recabar de sus clientes y de su propio personal. [`docs/mvp/08_Security_Compliance.md`](../mvp/08_Security_Compliance.md) §2.1 (agosto de 2026) decía lo contrario para los datos operativos (Carta como encargado). Se debe decidir por tipo de dato y reflejarlo en el [acuerdo de piloto](../piloto/acuerdo.md).
 
@@ -125,6 +125,7 @@ La ley define **transferencia** como la comunicación de datos a una persona dis
 | Sentry (reporte de errores) | Cuando la aplicación falla: el tipo y el mensaje del error, en qué parte del programa ocurrió, la ruta de la pantalla (sin el código de tu mesa) y un identificador interno de la petición y del restaurante. **No** recibe tu IP, tu apodo, tu orden, tus notas, tus cookies ni lo que escribes | Encontrar y corregir fallas | **[por confirmar]** |
 | HetrixTools y el monitor de caídas de Sentry (aviso si el servicio se cae) | Nada tuyo: sólo preguntan cada minuto si el servicio responde | Enterarnos de una caída | **[por confirmar]** |
 | Resend (envío de correos de aviso) | El correo que el restaurante puso en Ajustes y el texto de su aviso (nombre del restaurante y su identificador en Carta, número de mesa, ronda y minutos de espera de una comanda); y, para Carta, un resumen con cuántos restaurantes y comandas, sin nombres. **Ningún dato del comensal** | Avisar al restaurante de una comanda sin atender, y a Carta si parece una falla general | **[por confirmar]** |
+| Cloudflare (reenvío de correo) y el proveedor de correo de quien opera Carta | Sólo si nos escribes a `hola@carta.cooking` o contestas a un aviso: tu dirección, tu nombre si lo pones, lo que cuentes y los documentos que adjuntes. **[por decidir]** cuánto tiempo los guardamos (hueco H11 del inventario) | Leer y contestar tu mensaje | **[por confirmar]** |
 | Las demás personas de tu mesa | Tu apodo, lo que pides y tus notas para la cocina | Que armen la orden juntos | México |
 | El restaurante donde estás | Tu apodo, tu orden, tus notas y tu propina declarada | Que te atiendan | México |
 
@@ -141,7 +142,7 @@ Comunicación cifrada (HTTPS), cookies `HttpOnly` y `Secure`, PIN guardado como 
 - No hay que registrarse para usar el menú.
 - Tus filtros de alérgenos nunca salen de tu teléfono.
 - Puedes cambiar tu apodo en la mesa (por otro apodo válido; no se puede dejar vacío) y salir de la mesa.
-- Puedes pedir oposición escribiendo a `[CORREO DE CONTACTO]`.
+- Puedes pedir oposición escribiendo a `hola@carta.cooking`.
 
 **[Hueco]** No hay hoy un mecanismo técnico para que el comensal pida que su apodo y sus notas se supriman del historial: no tiene cuenta ni forma de identificarse ante Carta. Ver sección 9 y pregunta 5.
 
@@ -151,7 +152,7 @@ Sólo cookies del propio sitio, necesarias para el funcionamiento: `carta_invita
 
 ## 9. Derechos ARCO y revocación (art. 15, fr. V; arts. 21 a 34)
 
-Quien tenga datos personales en Carta puede ejercer sus derechos de **acceso, rectificación, cancelación y oposición**, y revocar su consentimiento, escribiendo a **`[CORREO DE CONTACTO]`** con lo que pide el art. 28: su nombre y un medio para recibir notificaciones, los documentos que acrediten su identidad (o la de su representante), la descripción clara y precisa de los datos (salvo en el acceso), el derecho que quiere ejercer y cualquier elemento que ayude a localizar los datos. El ejercicio es **gratuito** (art. 34). Carta responde en un máximo de **veinte días** (compromiso **sin proceso detrás todavía**, huecos A1 y A6), y si procede, lo hace efectivo dentro de los quince días siguientes; el plazo puede ampliarse una sola vez por un periodo igual (art. 31; los días son hábiles, art. 2, fr. VIII).
+Quien tenga datos personales en Carta puede ejercer sus derechos de **acceso, rectificación, cancelación y oposición**, y revocar su consentimiento, escribiendo a **`hola@carta.cooking`** con lo que pide el art. 28: su nombre y un medio para recibir notificaciones, los documentos que acrediten su identidad (o la de su representante), la descripción clara y precisa de los datos (salvo en el acceso), el derecho que quiere ejercer y cualquier elemento que ayude a localizar los datos. El ejercicio es **gratuito** (art. 34). Carta responde en un máximo de **veinte días** (compromiso **sin proceso detrás todavía**, huecos A1 y A6), y si procede, lo hace efectivo dentro de los quince días siguientes; el plazo puede ampliarse una sola vez por un periodo igual (art. 31; los días son hábiles, art. 2, fr. VIII).
 
 > **El problema del comensal anónimo [pregunta 5].** Carta no sabe quién es el comensal: sólo tiene un apodo, una cookie y la orden de una mesa y una hora. Para acreditar «su» registro, la persona tendría que dar la mesa, la hora y el apodo. **Propuesta para revisar:** el aviso lo dice y ofrece atender la solicitud con esos datos; el abogado decide si es razonable. **Para el personal y los operadores**, el procedimiento es directo: el responsable es identificable (pregunta 3).
 
@@ -185,12 +186,12 @@ Todas consultadas el **18 de diciembre de 2026**.
 
 | # | Hueco | Quién |
 |---|---|---|
-| A1 | Identidad, domicilio y correo del responsable | Calvin (no van en el repositorio) |
+| A1 | Identidad y domicilio del responsable. **El correo ya está:** `hola@carta.cooking` (B28, 23 de diciembre de 2026). El buzón se enciende con el paso P14 del registro y **este aviso no se publica antes**: un correo ahí rebotaría | Calvin (identidad y domicilio no van en el repositorio) |
 | A2 | Quién es responsable y quién es encargado, por tipo de dato | Abogado, pregunta 2 |
 | A3 | Cláusula de transferencia: si hace falta y cómo | Abogado, pregunta 1 |
 | A4 | País y retención real de Railway, R2, Cloudflare, Anthropic, Firebase | Calvin, huecos H1 a H5 del inventario |
 | A5 | Código de purga de las tablas del historial | Tarea técnica por abrir |
-| A6 | Procedimiento ARCO para el comensal anónimo. **Los 20 días de respuesta y la atención por correo de la sección 9 son compromisos sin proceso detrás**: hoy no hay quien reciba ni herramienta para suprimir un apodo; ligados a A1 (responsable y correo) y a esta fila | Abogado, pregunta 5 |
+| A6 | Procedimiento ARCO para el comensal anónimo. **Los 20 días de respuesta y la atención por correo de la sección 9 son compromisos sin proceso detrás**: hoy no hay herramienta para suprimir un apodo, y quien recibe es Calvin en cuanto encienda el buzón (P14); ligados a A1 y a esta fila | Abogado, pregunta 5 |
 | A7 | Enlace al DOF y sitio de la autoridad para solicitudes de protección | Quien revise la ley |
 | A8 | Vigencia del Reglamento y de lineamientos de aviso | Abogado, pregunta 10 |
 | A9 | Texto del aviso simplificado: ¿botón de aceptación o consentimiento tácito? | Abogado |
