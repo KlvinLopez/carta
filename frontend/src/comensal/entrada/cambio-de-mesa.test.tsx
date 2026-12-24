@@ -168,8 +168,16 @@ describe('«Cambiarme a esta mesa» en un solo paso (AC-34.6)', () => {
     const m = await anaEnLaOcho({ entrada });
     m.entrada.cerrarLaOtra();
     alterar(m);
+    // La pantalla entra una sola vez: montarla dos la anuncia dos veces, y quien la encontró se queda con la que se fue.
+    const montadas = new Set<Element>();
+    const mira = new MutationObserver(() => screen.queryAllByRole('heading', { name: dice }).forEach((h) => montadas.add(h)));
+    mira.observe(document.body, { childList: true, subtree: true });
     await m.u.click(boton(CAMBIARME));
     expect(await titulo(dice)).toBeInTheDocument();
+    await avanzar(50);
+    mira.disconnect();
+    expect(montadas.size).toBe(1);
+    expect(await titulo(dice)).toHaveFocus();
     noDiceQueSigue();
   });
 

@@ -120,11 +120,13 @@ El `slug` sigue ocupado mientras el restaurante esté apagado. Los QR no lo llev
 1. **La fila de la baja no tiene llave foránea** al restaurante: tiene que sobrevivir a su borrado.
 2. **Cada baja es una fila nueva** y volver a abrir la marca, no la borra. La etapa 2 añade columnas, no cambia éstas.
 3. **La baja no toca nada más que `activo`.** Ni `operador_restaurante` (ahí se busca al dueño), ni el `slug`, ni el logo, ni las fotos.
-4. **Ninguna pantalla promete una fecha ni un plazo.** «Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos.»
+4. **Ninguna pantalla promete una fecha ni un plazo.** «Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos.» Tampoco dice que se puede pedir el borrado: eso va en el aviso de privacidad (AC-44.6; Calvin, 24 de diciembre de 2026).
 5. **«Te avisaremos» obliga a la etapa 2:** quien se dio de baja antes recibe la espera completa desde su aviso. Como la etapa 1 no guarda su correo, se toma del token la próxima vez que abra su panel, o lo escribe operación.
 
 ## Etapa 2: diseño propuesto, sin aprobar
 
+> **En duda desde el 24 de diciembre de 2026:** este diseño borra todo lo que siga dado de baja, y Calvin prefiere borrar sólo cuando el dueño lo pida. Si eso cumple el art. 10 lo contesta el abogado ([pregunta 4](../../legal/preguntas-para-el-abogado.md), punto 7).
+>
 > **Nadie lo implementa.** Se aprueba con la respuesta del abogado en la mano, y **alguien que no lo escribió lo vuelve a leer y a revisar** antes de la primera línea. La lectura adversarial encontró ocho fallos graves en tres vueltas, y los arreglos de la última no los ha leído nadie más. No tiene tareas. Sus criterios están en la spec marcados «etapa 2». **Depende de T-4.38:** su puerta deja pasar también el `DELETE` de lo confirmado (INV-3); sin eso no se puede borrar una mesa con una orden confirmada.
 
 ### 9. Qué se borra

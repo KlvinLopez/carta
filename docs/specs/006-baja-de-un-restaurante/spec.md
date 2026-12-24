@@ -15,13 +15,13 @@ Nada de este documento es asesoría legal. Lo que depende de la ley va marcado y
 | **1. Apagar** | Antes del piloto | En ese minuto dejan de funcionar el menú, los QR, los meseros y los pedidos. No se borra nada: puede volver a abrir y encuentra todo igual |
 | **2. Borrar** | Cuando conteste el abogado | A quien se dio de baja le llega un aviso con la fecha y unos días para arrepentirse. Después se borran de verdad sus datos y sus fotos y, si lo pide, su cuenta |
 
-Darse de baja es irse, no tomarse vacaciones. Cuando exista la etapa 2, se borrará todo lo que siga dado de baja, aunque el dueño no lo haya pedido aparte. Siempre con aviso y con días para volver a abrir.
+Darse de baja es irse, no tomarse vacaciones. Cuando exista la etapa 2, se borrará todo lo que siga dado de baja, aunque el dueño no lo haya pedido aparte. Siempre con aviso y con días para volver a abrir. *(En duda desde el 24 de diciembre de 2026: prefieres borrar sólo a quien lo pida. Lo contesta el abogado, §8.)*
 
 **La etapa 1 todavía no cumple lo que pediste.** Dijiste que lo gratuito se borra todo de inmediato. Con la etapa 1 se *apaga* de inmediato, pero **no se borra nada: ni los datos ni la cuenta**. Es por dos motivos:
 1. **No sabemos qué hay que guardar.** La ley habla de conservar los datos un tiempo antes de borrarlos, y falta que el abogado diga si eso aplica aquí. Lo que se guardó de más se puede borrar luego. Lo que se borró de más no vuelve.
 2. **Su respuesta puede cambiar el trabajo.** Borrar bien son unas tres tareas más. Si las hacemos hoy, no las podríamos encender hasta que conteste, y quizá habría que rehacerlas.
 
-**¿Y si un dueño te dice «borren mis datos ya»?** Que te lo pida por escrito. Le contestas tres cosas: su petición queda anotada, su restaurante queda apagado y sus datos dejan de usarse, y todavía **no le puedes dar una fecha de borrado**. Cuando exista el botón, lo apaga él; mientras no exista, pídele la orden a la maestra y la corres tú. No prometas más: el acuerdo del piloto dice hoy que no hay plazo, y que el historial no se borra hasta que tú apruebes cómo hacerlo. Contéstale pronto aunque no puedas borrar: para los datos personales la ley da 20 días hábiles para responder (así está en el borrador del [aviso de privacidad](../../legal/aviso-de-privacidad.md); lo confirma el abogado). Si un caso no puede esperar, lo decides tú, con el abogado.
+**¿Y si un dueño te dice «borren mis datos ya»?** Ninguna pantalla de la baja lo ofrece (decisión tuya del 24 de diciembre de 2026): lo dice el aviso de privacidad, donde la ley obliga a ponerlo. Si alguien escribe, se atiende. Que te lo pida por escrito. Le contestas tres cosas: su petición queda anotada, su restaurante queda apagado y sus datos dejan de usarse, y todavía **no le puedes dar una fecha de borrado**. Cuando exista el botón, lo apaga él; mientras no exista, pídele la orden a la maestra y la corres tú. No prometas más: el acuerdo del piloto dice hoy que no hay plazo, y que el historial no se borra hasta que tú apruebes cómo hacerlo. Contéstale pronto aunque no puedas borrar: para los datos personales la ley da 20 días hábiles para responder (así está en el borrador del [aviso de privacidad](../../legal/aviso-de-privacidad.md); lo confirma el abogado). Si un caso no puede esperar, lo decides tú, con el abogado.
 
 **Qué verá Doña Lupe:**
 1. En **Ajustes**, al final: «Dar de baja La Ceiba». Si hay mesas abiertas, Carta le dice cuáles y no sigue hasta que las cierre.
@@ -44,7 +44,7 @@ Darse de baja es irse, no tomarse vacaciones. Cuando exista la etapa 2, se borra
 
 **Qué tienes que hacer:**
 1. Mandarle al abogado la [pregunta 4](../../legal/preguntas-para-el-abogado.md): qué datos hay que guardar de un restaurante que se va, y cuánto tiempo.
-2. ~~Decidir cuál es el correo de contacto de Carta.~~ **Contestado el 23 de diciembre de 2026:** `hola@carta.cooking` (tarjeta B28). Falta que enciendas el buzón (paso P14 del registro) antes de que la pantalla llegue a producción.
+2. ~~Decidir cuál es el correo de contacto de Carta.~~ **Contestado el 23 de diciembre de 2026:** `hola@carta.cooking` (tarjeta B28). Falta que enciendas el buzón (paso P14 del registro) antes de publicar el aviso de privacidad, que es quien lo nombra.
 3. Probarlo en staging cuando la maestra te avise: dar de baja un restaurante de prueba y volver a abrirlo.
 
 **Si algo sale mal:** en la etapa 1 no se borra nada, así que no se pierde nada. Si alguien usa el teléfono de Doña Lupe para dar de baja La Ceiba, ella entra desde otro y la vuelve a abrir.
@@ -95,7 +95,7 @@ Los números marcados [supuesto] se cambian sin tocar el diseño.
 - **AC-44.3** — SI hace más de 5 minutos [supuesto] que la persona entró con su cuenta, ENTONCES EL sistema DEBERÁ pedirle que entre otra vez, sin sacarla del panel y sin cambiar nada hasta entonces.
 - **AC-44.4** — SI el nombre escrito no es el del restaurante (sin contar mayúsculas, acentos ni espacios de más), ENTONCES EL sistema NO DEBERÁ dar la baja.
 - **AC-44.5** — SI hay alguna mesa abierta, aunque su cuenta ya esté cerrada o pagada, ENTONCES EL sistema NO DEBERÁ dar la baja y DEBERÁ decir cuáles son.
-- **AC-44.6** — CUANDO el propietario abra la hoja de baja, EL sistema DEBERÁ decirle, antes de confirmar, qué se apaga en el momento, que sus datos no se borran todavía, y a dónde escribir si quiere que se borren sus datos o su cuenta.
+- **AC-44.6** — CUANDO el propietario abra la hoja de baja, EL sistema DEBERÁ decirle, antes de confirmar, qué se apaga en el momento y que sus datos no se borran todavía. Ni la hoja, ni la pantalla del restaurante dado de baja, ni el correo de la baja DEBERÁN mencionar que puede pedir el borrado: eso lo dice el aviso de privacidad (Calvin, 24 de diciembre de 2026).
 - **AC-44.7** — CUANDO se dé la baja, EL sistema DEBERÁ mandar un correo a la cuenta que la pidió y al correo del restaurante, y a operación si el restaurante recibió alguna comanda. SI un correo no sale, la baja DEBERÁ seguir en pie, y el fallo DEBERÁ registrarse sin la dirección.
 - **AC-44.8** — SI había una importación de carta esperando o en curso, ENTONCES EL sistema NO DEBERÁ empezarla ni guardar su resultado en la carta.
 - **AC-44.9** — MIENTRAS el restaurante esté dado de baja, EL sistema DEBERÁ mostrarle sólo al propietario que lo está, que sus datos siguen guardados y la forma de volver a abrir, sin anunciar una fecha de borrado.
@@ -131,7 +131,7 @@ Doña Lupe es la dueña de La Ceiba; Marisol es mesera y Ernesto, capitán. La F
 - **AC-44.3** · Dado que Doña Lupe entró a su panel hace tres días · Cuando toca «Dar de baja» · Entonces Carta le pide entrar otra vez; si cierra esa ventana, sigue en su panel y no pasó nada.
 - **AC-44.4** · Dado el campo del nombre · Cuando escribe «la ceiba» · Entonces vale; con «La Ceibita», el botón no da la baja.
 - **AC-44.5** · Dado que la mesa 3 pidió y no ha pagado · Cuando Doña Lupe intenta la baja · Entonces lee «Primero cierra la mesa 3» con un enlace a Pedidos, y la mesa 3 no nota nada. Con la mesa 3 ya pagada pero sin liberar, lee lo mismo.
-- **AC-44.6** · Dado la hoja de baja · Cuando la abre · Entonces lee «Se apaga hoy: tu menú, tus QR, tu personal y los pedidos», «Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos» y «Si quieres que borremos tus datos o tu cuenta, escríbenos», con el correo de contacto. No lee ninguna fecha.
+- **AC-44.6** · Dado la hoja de baja · Cuando la abre · Entonces lee «Se apaga hoy: tu menú, tus QR, tu personal y los pedidos» y «Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos». No lee ninguna fecha, ni un correo a dónde escribir.
 - **AC-44.7** · Dado que el servicio de correo está caído · Cuando Doña Lupe da la baja · Entonces La Ceiba queda apagada, Doña Lupe lo ve en su panel, y operación ve el fallo sin ninguna dirección.
 - **AC-44.8** · Dado que Doña Lupe subió un PDF y la importación espera · Cuando da la baja · Entonces no se convierte, y si ya se estaba convirtiendo, el resultado no llega a la carta.
 - **AC-44.9** · Dado La Ceiba dada de baja · Cuando Doña Lupe abre su panel · Entonces ve «La Ceiba está dada de baja», «Tus datos quedan guardados, sin usarse» y «Volver a abrir», y no «Crear mi restaurante»; Ernesto, en la app del personal, sólo ve que el restaurante no está activo o que su aparato no está autorizado, nunca que se dio de baja.
@@ -220,6 +220,7 @@ Lo que pasa cuando la baja se cruza con una mesa que se abre, con «Dar entrada�
 
 | Dato | Para qué etapa | Cómo se consigue |
 |---|---|---|
+| Si vale guardar los datos de quien se fue y borrarlos sólo cuando lo pida, que es lo que prefiere Calvin (24 de diciembre de 2026). El art. 10 dice que los datos que dejaron de ser necesarios «deberán ser suprimidos» | 2 | Abogado, pregunta 4, punto 7. Hasta entonces el diseño de la etapa 2 (borrar todo lo dado de baja, con aviso) no se da por bueno |
 | Cuánto hay que guardar y qué | 2 | Abogado, pregunta 4. Añadirle: «¿Una baja que pide el restaurante es una *cancelación* del art. 24, o el fin de un contrato? Si hay que guardar bloqueado, ¿puede volver a abrir mientras tanto?» |
 | ~~A qué correo escribe quien quiere que se borren sus datos~~ | 1 | **Contestado:** `hola@carta.cooking` (B28), el mismo del [aviso](../../legal/aviso-de-privacidad.md). El buzón lo enciende Calvin con P14 |
 | Cuántos días tarda un dueño en notar una baja que no quiso | 2 | El piloto: los días entre `pedida_en` y `deshecha_en` |

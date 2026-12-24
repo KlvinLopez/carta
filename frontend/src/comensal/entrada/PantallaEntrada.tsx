@@ -18,7 +18,7 @@ export const servicioEntradaReal = crearServicioEntrada();
 export type EntradaEnCurso = ReturnType<typeof useEntrada>;
 
 /** Rechazos de entrada que dejan ver el menú del restaurante: la mesa cerrando su cuenta (AC-29.5) o llena. */
-const CLASES_CON_MENU: readonly ClaseError[] = ['mesa_cerrando', 'llena'];
+export const CLASES_CON_MENU: readonly ClaseError[] = ['mesa_cerrando', 'llena'];
 
 /** El `slug` del menú que se puede ver sin estar en la mesa (consulta): de la mesa que se escaneó (AC-42.1) o del rechazo. */
 export function slugDeConsulta({ vista }: EntradaEnCurso): string | null {

@@ -10,7 +10,7 @@ import { avisoUnico, useSinRed } from './entrada/AvisoConexion';
 import { SE_DICEN_EN_LA_HOJA, type ResultadoCambio } from './entrada/cambio';
 import type { ClaseError } from './entrada/errores';
 import { espejoLocal, marcaDeMesa, type Espejo } from './entrada/espejo';
-import { pantallaSinMesa, servicioEntradaReal, slugDeConsulta, VistaEntrada, type AccionesOtraMesa } from './entrada/PantallaEntrada';
+import { CLASES_CON_MENU, pantallaSinMesa, servicioEntradaReal, slugDeConsulta, VistaEntrada, type AccionesOtraMesa } from './entrada/PantallaEntrada';
 import type { ServicioEntrada } from './entrada/servicio';
 import { useEntrada, type ComoUnirse, type PaseInicial, type ResultadoUnirse } from './entrada/useEntrada';
 import { AvisoNoSubieron } from './llave/AvisoNoSubieron';
@@ -260,7 +260,11 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
       if (SE_DICEN_EN_LA_HOJA.includes(r.clase)) {
         setAvisoUnirme((MENSAJES_UNIRSE as Record<string, string>)[r.clase] ?? null);
         setUnirmeAbierta(true);
-      } else navigate(base, { replace: true });
+      } else if (CLASES_CON_MENU.includes(r.clase)) {
+        // Llena o cerrando su cuenta dejan ver el menú, que taparía el motivo. Los demás ya se leen aquí: navegar montaría dos
+        // veces la misma pantalla, y el lector la diría dos veces.
+        navigate(base, { replace: true });
+      }
     }
     return r;
   };

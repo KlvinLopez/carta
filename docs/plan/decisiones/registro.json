@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-24",
-  "actualizado_texto": "24 de diciembre de 2026: medí otra vez los restaurantes de 40 mesas (B19) y hay una pregunta abierta, sin prisa: cuándo medirlo en staging (B29). Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el correo hola@carta.cooking (P14); los agentes de prueba en tu laptop (P10); el respaldo de cada hora y la copia del disco (P12) y dos cuentas desde tu laptop (P13)",
-  "edicion": "2026-12-24-1",
+  "actualizado_texto": "24 de diciembre de 2026: contestaste B29 y aprobaste las pantallas para dar de baja un restaurante (E2). Ahora no hay ninguna pregunta abierta. Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el correo hola@carta.cooking (P14); el respaldo de cada hora y la copia del disco (P12), que ya puedes empezar en staging; los agentes de prueba en tu laptop (P10) y dos cuentas desde tu laptop (P13)",
+  "edicion": "2026-12-24-2",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -284,9 +284,9 @@
     {"tarjeta": "B27", "archivo": "frontend/src/comensal/orden/HojaOrden.tsx", "contiene": "i.notas ? <span"},
     {"tarjeta": "A4", "archivo": "frontend/src/personal/Mesas.tsx", "contiene": "<h2>Sin movimiento</h2>"},
     {
-      "tarjeta": "B28",
+      "tarjeta": "E2",
       "archivo": "docs/specs/006-baja-de-un-restaurante/spec.md",
-      "contiene": "Si quieres que borremos tus datos o tu cuenta, escríbenos"
+      "contiene": "No lee ninguna fecha, ni un correo a dónde escribir."
     },
     {"tarjeta": "B28", "archivo": "docs/legal/aviso-de-privacidad.md", "contiene": "hola@carta.cooking"},
     {
@@ -316,81 +316,6 @@
     }
   ],
   "tarjetas": [
-    {
-      "id": "B29", "seccion": "decidir", "grupo": "capacidad",
-      "corto": "Cuándo medir 40 mesas en staging",
-      "titulo": "¿Cuándo medimos en staging cuántos restaurantes de 40 mesas caben?",
-      "cuando": "Antes de vender el plan de 40 mesas",
-      "escena": {
-        "titulo": "La tarde en que lo mides",
-        "pasos": [
-          {
-            "a": "calvin",
-            "como": "Tú, en tu laptop",
-            "t": "Con un comando llenas staging de restaurantes de prueba de 40 mesas."
-          },
-          {"a": "calvin", "como": "Tu laptop", "t": "Hace de 480 comensales y 24 meseros a la vez, desde tu internet."},
-          {
-            "a": "carta",
-            "como": "Cloudflare",
-            "t": "Ve hasta 1,338 peticiones en 10 segundos desde una sola casa. Su tope es 300: sin permiso, la bloquea.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "calvin",
-            "como": "Tú, en Cloudflare",
-            "t": "Antes le diste un permiso temporal: sólo para tu conexión y sólo en staging. Al terminar lo borras.",
-            "tipo": "ok"
-          },
-          {
-            "a": "carta",
-            "como": "La maestra",
-            "t": "Lee en el servidor cuánto tardó cada respuesta y te dice cuántos caben.",
-            "tipo": "ok"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Lo que pide de ti",
-          "columnas": ["Al vender", "Ahora"],
-          "filas": [
-            ["Tu tiempo", "Unas 2 horas", "Unas 2 horas"],
-            ["Qué código se mide", "El que vas a vender", "El de hoy, que todavía cambia"],
-            ["Mientras tanto, el límite", "2", "2"],
-            ["Alguien más en staging", "No", "No"]
-          ]
-        }
-      ],
-      "problema": [
-        "Lo medido hoy es en la nube de la sesión, no en Railway: puede tener más o menos procesador.",
-        "Faltan tareas que tocan el servidor (los avisos al dueño y el panel en su dirección), así que medir ahora probablemente obligue a repetir.",
-        "Las 2 horas son tres corridas de 27 minutos, medidas hoy, más prepararlo [supuesto]. Casi todo es esperar."
-      ],
-      "relacion": [],
-      "fuente": "docs/plan/perf/2026-12-19-carga-local.md («40 mesas con el código del 24 de diciembre» y «Lo que falta en staging»); deploy/railway/README.md, «Para la maestra: Cloudflare», punto 4",
-      "opciones": [
-        {
-          "t": "Cuando vayas a vender el plan de 40 mesas",
-          "rec": true,
-          "efectos": [
-            "No haces nada ahora y no detiene el piloto.",
-            "El límite sigue en 2 restaurantes de 40 mesas a la vez.",
-            "Antes de vender, la maestra te da los pasos, comando por comando."
-          ]
-        },
-        {
-          "t": "Esta semana, desde mi laptop",
-          "efectos": [
-            "La maestra te escribe los pasos y te avisa antes de cada corrida.",
-            "Tú creas el permiso temporal en Cloudflare y lo borras al terminar. La regla de 300 no cambia para nadie más.",
-            "Si el servidor cambia mucho antes de vender, habrá que repetirla."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
-    },
     {
       "id": "B27", "seccion": "hecho",
       "titulo": "La nota para la cocina la sigue leyendo toda la mesa, y la app lo dice",
@@ -445,8 +370,8 @@
       "titulo": "Cuántos restaurantes de 40 mesas aceptamos",
       "tu_respuesta": "Dejarlo en 2 y decidir con la medición de staging.",
       "decision": "El límite se queda en 2 restaurantes de 40 mesas a la vez. No se construye nada más por ahora. En la prueba del 24 de diciembre, con el código de hoy, cupieron 4; el límite sube cuando lo confirme el servidor de verdad, en staging.",
-      "quien": "La maestra ya midió en la nube de la sesión. Cuándo se mide en staging lo decides en B29.",
-      "tu_parte": "Contestar B29.",
+      "quien": "La maestra ya midió en la nube de la sesión. La medición de staging es B29.",
+      "tu_parte": "Nada por ahora: sigue en B29.",
       "cuando": "Antes de vender el plan de 40 mesas",
       "fuente": "docs/plan/perf/2026-12-19-carga-local.md («40 mesas con el código del 24 de diciembre»); docs/plan/02_Arquitectura_v1.md §10.1 y §10.2",
       "visual": [
@@ -467,6 +392,45 @@
         "No se sabe cuánto de la mejora es del código y cuánto de la máquina: es el mismo modelo de procesador, pero hoy no se repitió el código de antes.",
         "Con más de 4 no se probó."
       ]
+    },
+    {
+      "id": "B29", "seccion": "por_hacer",
+      "titulo": "Cuándo medimos en staging los restaurantes de 40 mesas",
+      "tu_respuesta": "Cuando vayas a vender el plan de 40 mesas.",
+      "decision": "Se mide en staging justo antes de vender el plan de 40 mesas, con el código que se va a vender. Hasta entonces el límite es de 2 restaurantes de 40 mesas a la vez.",
+      "quien": "La maestra escribe los pasos, comando por comando, y te avisa antes de cada corrida.",
+      "tu_parte": "Avisar cuando vayas a vender ese plan. Son unas 2 horas desde tu laptop, casi todo esperar [supuesto], con un permiso temporal en Cloudflare que borras al terminar.",
+      "cuando": "Antes de vender el plan de 40 mesas",
+      "fuente": "docs/plan/perf/2026-12-19-carga-local.md («40 mesas con el código del 24 de diciembre» y «Lo que falta en staging»); deploy/railway/README.md, «Para la maestra: Cloudflare», punto 4",
+      "escena": {
+        "titulo": "La tarde en que lo mides",
+        "pasos": [
+          {
+            "a": "calvin",
+            "como": "Tú, en tu laptop",
+            "t": "Con un comando llenas staging de restaurantes de prueba de 40 mesas."
+          },
+          {"a": "calvin", "como": "Tu laptop", "t": "Hace de 480 comensales y 24 meseros a la vez, desde tu internet."},
+          {
+            "a": "carta",
+            "como": "Cloudflare",
+            "t": "Ve hasta 1,338 peticiones en 10 segundos desde una sola casa. Su tope es 300: sin permiso, la bloquea.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "calvin",
+            "como": "Tú, en Cloudflare",
+            "t": "Antes le diste un permiso temporal: sólo para tu conexión y sólo en staging. Al terminar lo borras.",
+            "tipo": "ok"
+          },
+          {
+            "a": "carta",
+            "como": "La maestra",
+            "t": "Lee en el servidor cuánto tardó cada respuesta y te dice cuántos caben.",
+            "tipo": "ok"
+          }
+        ]
+      }
     },
     {
       "id": "B21", "seccion": "por_hacer",
@@ -1339,12 +1303,12 @@
       "id": "E2", "seccion": "por_hacer",
       "titulo": "Dar de baja un restaurante: primero se apaga, y se borra cuando conteste el abogado",
       "tu_respuesta": "En dos etapas: apagar antes del piloto y borrar cuando conteste el abogado.",
-      "decision": "Etapa 1, antes del piloto: el dueño apaga su restaurante desde Ajustes, lo puede volver a abrir y descarga su carta. No se borra nada. Etapa 2: borrar, cuando el abogado diga qué hay que guardar y cuánto tiempo.",
-      "quien": "La maestra. El servidor ya está (T-4.47); siguen las pantallas (T-4.48), y antes de programarlas te enseña dos capturas.",
+      "decision": "Etapa 1, antes del piloto: el dueño apaga su restaurante desde Ajustes, lo puede volver a abrir y descarga su carta. No se borra nada. Etapa 2: borrar, cuando el abogado diga qué hay que guardar y cuánto tiempo. Las pantallas de la baja no dicen que se puede pedir el borrado: eso va sólo en el aviso de privacidad.",
+      "quien": "La maestra. El servidor ya está (T-4.47); siguen las pantallas (T-4.48), con los bocetos que aprobaste el 24 de diciembre.",
       "cuando": "Antes del piloto",
       "fuente": "docs/specs/006-baja-de-un-restaurante/spec.md (etapa 1 aprobada el 23 de diciembre de 2026); docs/mvp/adr/ADR-024-baja-de-un-restaurante.md; docs/plan/04_Fases_y_Tareas.md §8 (T-4.47 y T-4.48)",
       "tambien": ["E3"],
-      "tu_parte": "P14, encender hola@carta.cooking. La pregunta al abogado va en P7.",
+      "tu_parte": "La pregunta al abogado, que va en P7: ahora incluye si vale borrar sólo cuando el dueño lo pida.",
       "problema": [
         "Con mesas abiertas no hay baja: primero se cierran.",
         "Para la etapa 2 te preguntará cuántos días hay para arrepentirse."
@@ -1533,38 +1497,17 @@
       "id": "B28", "seccion": "por_hacer",
       "titulo": "El correo de Carta que lee un dueño: hola@carta.cooking",
       "tu_respuesta": "hola@carta.cooking, y te llega a tu correo.",
-      "decision": "Un dueño que quiere escribirle a Carta usa hola@carta.cooking. Cloudflare lo recibe gratis y te lo reenvía a tu correo de siempre. Es la dirección de la pantalla para dar de baja un restaurante, del aviso de privacidad y de los términos.",
-      "quien": "Los pasos de Cloudflare son tuyos. La maestra pone la dirección en la pantalla (T-4.48); en los borradores legales ya está.",
+      "decision": "Un dueño que quiere escribirle a Carta usa hola@carta.cooking. Cloudflare lo recibe gratis y te lo reenvía a tu correo de siempre. Es la dirección del aviso de privacidad y de los términos. La pantalla para dar de baja un restaurante no la enseña.",
+      "quien": "Los pasos de Cloudflare son tuyos. En los borradores legales la dirección ya está.",
       "tu_parte": "P14.",
-      "cuando": "P14, antes de v0.3.0",
+      "cuando": "P14, antes de publicar el aviso de privacidad",
       "problema": [
         "Mientras no enciendas el buzón (P14), un correo a esa dirección rebota.",
         "Al contestar, tu respuesta sale con tu correo personal a la vista. Cloudflare sólo recibe y reenvía.",
         "Cualquiera puede escribir ahí: Carta nunca pide contraseñas, PIN ni llaves por correo."
       ],
       "relacion": [],
-      "visual": [
-        {
-          "tipo": "telefonos",
-          "titulo": "Lo que lee Don Ramiro",
-          "items": [
-            {
-              "quien": "dueno",
-              "titulo": "Ajustes · Dar de baja",
-              "nota": "La frase es la aprobada en la spec, ya con el correo",
-              "tarjetas": [
-                {"t": "Tus datos quedan guardados, sin usarse.", "d": "Te avisaremos antes de borrarlos."},
-                {
-                  "t": "Si quieres que borremos tus datos o tu cuenta, escríbenos:",
-                  "d": "hola@carta.cooking",
-                  "color": "amarillo"
-                }
-              ]
-            }
-          ]
-        }
-      ],
-      "fuente": "docs/specs/006-baja-de-un-restaurante/spec.md (AC-44.6); developers.cloudflare.com/email-service/get-started/route-emails y resend.com/docs/knowledge-base/how-do-i-avoid-conflicting-with-my-mx-records, consultadas el 23 de diciembre de 2026"
+      "fuente": "docs/legal/aviso-de-privacidad.md §9; docs/specs/006-baja-de-un-restaurante/spec.md (AC-44.6); developers.cloudflare.com/email-service/get-started/route-emails y resend.com/docs/knowledge-base/how-do-i-avoid-conflicting-with-my-mx-records, consultadas el 23 de diciembre de 2026"
     }
   ],
   "pasos": [
@@ -1622,8 +1565,8 @@
     {
       "id": "P14",
       "titulo": "Encender hola@carta.cooking",
-      "cuando": "Cuando quieras, antes de v0.3.0. Unos 5 minutos",
-      "por_que": "Es la dirección que elegiste para que un dueño le escriba a Carta (B28). Hoy el dominio no recibe correo: lo que manden ahí rebota. Es gratis y no cambia nada de la página ni de la app.",
+      "cuando": "Cuando quieras, antes de publicar el aviso de privacidad. Unos 5 minutos",
+      "por_que": "Es la dirección que elegiste para que un dueño le escriba a Carta (B28), y la que nombra el aviso de privacidad. Hoy el dominio no recibe correo: lo que manden ahí rebota. Es gratis y no cambia nada de la página ni de la app.",
       "pasos": [
         "Entra a dash.cloudflare.com con la cuenta donde está carta.cooking. Menú izquierdo → Compute → Email Service → Email Routing.",
         "Abre Destination Addresses, escribe tu correo de siempre y envíalo. Cloudflare te manda un mensaje: ábrelo y pulsa Verify email address. Sin eso no deja seguir.",
@@ -1640,10 +1583,10 @@
       "cuando": "Antes del primer restaurante real",
       "por_que": "Son las dos mitades de B24. Hoy, si algo se rompe, se pierde hasta un día; con el horario nuevo, como mucho una hora. La copia del disco es el camino más corto para volver, sin terminal; vive dentro de Railway, así que no sustituye a nuestro respaldo.",
       "pasos": [
-        "El código que guarda uno por hora ya entró (T-4.50). Comprueba en Railway → staging → respaldo → Deployments que el último despliegue sea del 23 de diciembre en la noche o posterior: con el de antes, cada hora se juntarían 720 archivos en un mes.",
+        "El código que guarda uno por hora ya está en staging: se desplegó el 23 de diciembre a las 20:22, hora del centro. Empieza por staging.",
         "Railway → staging → respaldo → Settings → Deploy → Cron Schedule: cambia 0 4 * * * por 0 * * * *. En la franja, Details (debe salir sólo ese cambio) → Deploy. Los pasos completos están en deploy/railway/README.md §D, «Una vez».",
         "Pasada la siguiente hora en punto, Deployments → el último → View Logs debe terminar en «respaldo: listo». Si no, pásame el log.",
-        "Si salió bien, haz lo mismo en produccion → respaldo.",
+        "Si salió bien, ve a produccion → respaldo → Deployments. El último despliegue en verde debe ser del 23 de diciembre a las 20:22 o posterior. Si es más viejo, no cambies el horario y dímelo: con el código de antes se juntarían 720 archivos en un mes. Si es ése, cambia el horario igual que en staging.",
         "La copia del disco: Railway → staging → Postgres → pestaña Backups. Busca el horario y enciende Daily.",
         "Si no te deja, no subas de plan por esto: dime qué mensaje sale. La documentación de Railway no aclara si el plan Hobby la incluye.",
         "Si te deja, haz lo mismo en produccion → Postgres. Railway cobra 0.15 USD por GB al mes por lo que guarda.",
@@ -1725,7 +1668,7 @@
         "H2: en la documentación del plan que pagas en Railway y en Cloudflare, anota cuántos días guardan los registros (los de Cloudflare llevan IP), con el nombre del plan y la fecha.",
         "H3 ya está contestada (19 de diciembre de 2026): Sentry se enciende con T-4.2. H4: la maestra busca en los términos vigentes de la API de Anthropic si guarda el PDF y cuánto tiempo, y te enseña la fuente.",
         "Escribe las respuestas de H1 y H2 en el chat de la sesión maestra: ella las pone en el inventario y en el aviso.",
-        "Pregúntale también qué obliga la ley a guardar cuando un restaurante se da de baja, y cuánto tiempo: la pregunta está en docs/legal/preguntas-para-el-abogado.md. De eso depende poder borrar (E2).",
+        "Pregúntale también qué obliga la ley a guardar cuando un restaurante se da de baja y cuánto tiempo, y si vale borrar sólo cuando el dueño lo pida. Es la pregunta 4 de docs/legal/preguntas-para-el-abogado.md. De eso depende poder borrar (E2).",
         "Busca un abogado de datos personales en México. Cuando lo tengas, dile a la maestra: te prepara el paquete con los cinco borradores y docs/legal/preguntas-para-el-abogado.md."
       ]
     },
