@@ -26,6 +26,8 @@ import { abrirNavegador, decir, esperar, esperarA, limpio, pedir, prepararServid
 let servidor;
 const fallos = [];
 let corridos = 0;
+/** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
+const PASOS = 25;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -159,7 +161,7 @@ try {
 } finally {
   await servidor?.detener();
 }
-resumirMotor(corridos);
+resumirMotor(corridos, PASOS);
 if (fallos.length > 0) {
   console.log(`\n${fallos.length} comprobaciones en rojo.`);
   process.exitCode = 1;

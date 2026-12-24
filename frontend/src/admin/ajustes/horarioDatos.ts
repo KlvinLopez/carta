@@ -82,14 +82,31 @@ const normalizado = (h: Horario | null): string =>
 
 /**
  * `PATCH` parcial: sólo lo que cambió respecto de lo que el servidor tiene (`{}` si nada). Sólo horario y zona: el ajuste
- * «fuera de horario» ya no existe (T-4.26, tarjeta A15) y el servidor lo rechaza con 422.
+ * «fuera de horario» ya no existe (T-4.26, tarjeta A15) y el servidor lo rechaza con 422. Lo que está en duda (se mandó
+ * y no se sabe si quedó) va aunque se vea igual a lo guardado.
  */
-export function cambiosDeHorario(original: HorarioRestaurante, b: BorradorHorario): HorarioCambios {
+export function cambiosDeHorario(original: HorarioRestaurante, b: BorradorHorario, enDuda: HorarioCambios = {}): HorarioCambios {
   const cambios: HorarioCambios = {};
   const nuevo = b.conHorario ? horarioDe(b) : null;
-  if (normalizado(nuevo) !== normalizado(original.horario)) cambios.horario = nuevo;
-  if (b.zona !== original.zona_horaria) cambios.zona_horaria = b.zona;
+  if (normalizado(nuevo) !== normalizado(original.horario) || 'horario' in enDuda) cambios.horario = nuevo;
+  if (b.zona !== original.zona_horaria || 'zona_horaria' in enDuda) cambios.zona_horaria = b.zona;
   return cambios;
+}
+
+/** Lo guardado con lo mandado encima: lo que se ve al volver a Ajustes con algo en duda. */
+export const conLoMandado = (guardado: HorarioRestaurante, mandado: HorarioCambios): HorarioRestaurante => ({
+  horario: 'horario' in mandado ? (mandado.horario ?? null) : guardado.horario,
+  zona_horaria: mandado.zona_horaria ?? guardado.zona_horaria,
+});
+
+export const yaQuedoHorario = (guardado: HorarioRestaurante, mandado: HorarioCambios): boolean =>
+  (!('horario' in mandado) || normalizado(mandado.horario ?? null) === normalizado(guardado.horario)) &&
+  (!mandado.zona_horaria || mandado.zona_horaria === guardado.zona_horaria);
+
+/** El horario de una respuesta, o `null` si no viene como debe. */
+export function horarioLegible(h: HorarioRestaurante | null | undefined): HorarioRestaurante | null {
+  const bien = h && typeof h.zona_horaria === 'string' && (h.horario === null || typeof h.horario?.dias === 'object');
+  return bien ? h : null;
 }
 
 /** Errores por día antes de mandar nada: un tramo no puede abrir y cerrar a la misma hora. */

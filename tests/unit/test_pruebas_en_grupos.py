@@ -824,3 +824,21 @@ def test_la_ci_corre_el_guion_con_cobertura_y_no_cambia_ningun_nombre_de_trabajo
     assert nombres == exigidos | SIN_EXIGIR_TODAVIA
     # La excepción se borra el día que la regla lo exija.
     assert not (exigidos & SIN_EXIGIR_TODAVIA)
+
+
+def test_el_trabajo_de_webkit_corre_los_guiones_en_webkit_y_nada_lo_anula() -> None:
+    # T-4.51: la regla de `master` no lo exige, así que un trabajo apagado pasaría inadvertido.
+    ci = yaml.safe_load((RAIZ / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    trabajo = ci["jobs"]["guiones-webkit"]
+    assert trabajo["env"]["MOTOR"] == "webkit"
+    pasos = [
+        p
+        for p in trabajo["steps"]
+        if p.get("run", "").strip() == "node frontend/scripts/verificar-todo.mjs"
+    ]
+    assert len(pasos) == 1
+    for donde in (trabajo, pasos[0]):
+        assert "if" not in donde
+        assert "continue-on-error" not in donde
+    # Ni otro `MOTOR` en el paso que tape el del trabajo.
+    assert pasos[0].get("env", {}).get("MOTOR", "webkit") == "webkit"

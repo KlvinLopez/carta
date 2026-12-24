@@ -45,6 +45,8 @@ import {
 const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
+/** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
+const PASOS = 8;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -335,28 +337,34 @@ async function main() {
       let soltar = () => {};
       const retenida = new Promise((r) => (soltar = r));
       let primera = true;
+      let retenidaDeVerdad = false; // que conste: sin retenerla, lo de «al abrir no suena» no prueba nada
       await pagina.route('**/api/v1/op/mesas', async (ruta) => {
         const retener = primera;
         primera = false;
-        if (retener) await retenida;
+        if (retener) {
+          retenidaDeVerdad = true;
+          await retenida;
+        }
         await ruta.continue();
       });
       await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
       await espera(1000);
       await pagina.mouse.click(5, 5);
+      const alTocar = retenidaDeVerdad;
       soltar();
       await tarjeta(mesaH.numero).waitFor();
       await espera(1500); // lo que ya estaba al abrir no suena
       await pagina.unroute('**/api/v1/op/mesas');
+      return alTocar;
     };
-    await alaLista();
+    const retuvoUna = await alaLista();
     const antes = await tonos();
     await haceQue('79 minutes 50 seconds');
     const enLista = aviso.getByRole('button', { name: titulo });
     const sale = await enLista.waitFor({ timeout: 50_000 }).then(() => true, () => false);
     await espera(1000);
     const sono = (await tonos()) - antes;
-    await alaLista();
+    const retuvoOtra = await alaLista();
     const alAbrir = (await enLista.isVisible()) && (await tonos()) === 0;
     await aviso.getByRole('button', { name: `Todo bien en la mesa ${mesaH.numero}` }).click();
     const seQuita = await enLista.waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
@@ -377,7 +385,7 @@ async function main() {
     await seguro.getByRole('button', { name: 'Sí, cerrar' }).click();
     const cerrada = (await pagina.getByRole('button', { name: /^Validar el pago de / }).first().waitFor({ timeout: 8000 }).then(() => true, () => false)) && cerradas() === '1';
     const yaSeMovio = await aviso.waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
-    const pasosH = { sale, unaVez: sono === 2, alAbrir, seQuita, porCobrar, sinLiberar, nada, cerrada, yaSeMovio };
+    const pasosH = { lecturaRetenida: retuvoUna && retuvoOtra, sale, unaVez: sono === 2, alAbrir, seQuita, porCobrar, sinLiberar, nada, cerrada, yaSeMovio };
     const falloH = Object.keys(pasosH).filter((k) => !pasosH[k]);
     anotar('H. mesa sin movimiento: suena una vez al cruzar, al abrir no suena, «Todo bien» la reinicia y «Cerrar la cuenta» pregunta antes', falloH.length === 0, `falló: ${falloH.join(', ')} (tonos ${sono})`);
 
@@ -409,14 +417,18 @@ async function main() {
   } finally {
     await navegador.close();
   }
-  const fallos = resultados.filter((r) => !r).length;
-  console.log(`${resultados.length - fallos} de ${resultados.length} pasos ok`);
-  resumirMotor(resultados.length);
-  await servidor.detener();
-  process.exit(fallos === 0 && resultados.length === 8 ? 0 : 1);
 }
-await main().catch(async (e) => {
+
+// La cuenta va fuera de `main`: un `return` temprano dentro no se la salta.
+try {
+  await main();
+} catch (e) {
   console.error(limpio(e.message));
+  process.exitCode = 1;
+} finally {
   await servidor?.detener();
-  process.exit(1);
-});
+}
+const fallos = resultados.filter((r) => !r).length;
+console.log(`${resultados.length - fallos} de ${resultados.length} pasos ok`);
+const completos = resumirMotor(resultados.length, PASOS);
+process.exit(fallos === 0 && completos && !process.exitCode ? 0 : 1);

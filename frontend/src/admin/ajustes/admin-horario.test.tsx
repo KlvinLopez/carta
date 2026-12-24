@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
 import {
@@ -12,6 +12,7 @@ import {
 } from '../../mocks/servicioAjustesSimulado';
 import type { Restaurante } from '../armazon/RestauranteActivo';
 import { esquema, validador } from '../gestion/utilesContrato';
+import { olvidarLoQueEstaEnDuda, SIN_CONFIRMAR } from '../gestion/useGuardadoConDuda';
 import { borradorDe, cambiosDeHorario, cierraDeMadrugada, DIAS, erroresDeHorario, ZONAS, type HorarioCambios, type HorarioRestaurante } from './horarioDatos';
 import { PantallaAjustesConServicio } from './PantallaAjustes';
 
@@ -39,6 +40,8 @@ function montar(horario: HorarioRestaurante = SIN_HORARIO) {
 const seccion = () => within(screen.getByRole('region', { name: 'Horario' }));
 const guardarHorario = () => seccion().getByRole('button', { name: 'Guardar horario' });
 const hora = (etiqueta: string, valor: string) => fireEvent.change(seccion().getByLabelText(etiqueta), { target: { value: valor } });
+
+beforeEach(() => olvidarLoQueEstaEnDuda());
 
 describe('contrato del horario (T-3.19)', () => {
   it('RestauranteCambios acepta `horario` parcial y la respuesta lo publica, sin `horarios`', () => {
@@ -159,7 +162,8 @@ describe('editor de horario (US-38)', () => {
     hora('Sábado: cierra', '15:00');
     sim.fallarUnaVez('cambiar', new ErrorApi(503, 'SERVICIO_NO_DISPONIBLE', 'Sin servicio.'));
     await u.click(guardarHorario());
-    expect(await screen.findByRole('alert')).toHaveTextContent('Sin servicio.');
+    // T-4.63: un 503 no es un «no»: lee, ve lo de antes y lo dice.
+    expect(await screen.findByRole('alert')).toHaveTextContent(SIN_CONFIRMAR);
     expect(seccion().getByLabelText('Sábado: abre')).toHaveValue('10:00');
     expect(sim.restaurante().horario.horario?.dias).toEqual({ vie: [NOCHE] });
     await u.click(guardarHorario());
@@ -339,7 +343,7 @@ describe('editor de horario (US-38)', () => {
     hora('Viernes: abre', '19:00');
     sim.fallarUnaVez('cambiar', new ErrorApi(503, 'SERVICIO_NO_DISPONIBLE', 'Sin servicio.'));
     await u.click(guardarHorario());
-    await seccion().findByText('Sin servicio.');
+    await seccion().findByText(SIN_CONFIRMAR);
     const interruptor = seccion().getByRole('switch', { name: 'Abierto: Viernes' });
     await u.click(interruptor);
     const aviso = await seccion().findByText(/Marca al menos un día abierto/);

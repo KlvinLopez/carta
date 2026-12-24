@@ -54,6 +54,8 @@ function anotar(nombre, estado, detalle = '') {
   const marca = { ok: 'ok', fallo: 'FALLO', pendiente: 'pendiente' }[estado];
   decir(`${marca} — ${nombre}${detalle ? ` (${detalle})` : ''}`);
 }
+/** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
+const PASOS = 16;
 const comprobar = (nombre, condicion, detalle = '') => anotar(nombre, condicion ? 'ok' : 'fallo', condicion ? '' : detalle);
 
 /**
@@ -468,14 +470,20 @@ async function main() {
 
     // 5. Un 403 de la ruta de eventos (el borde la bloquea) deja la mesa funcionando.
     {
+      // Con la línea real también salen bien 3 intentos o menos: sin contar, el 403 podría no llegar a simularse.
+      let simulados = 0;
       const f = await abrirMesa(navegador, mesa(4), {
-        rutas: (p) => p.route(`${ORIGEN}${RUTA_LINEA}`, (r) => r.fulfill(json(403, 'PROHIBIDO', 'Bloqueada en el borde.'))),
+        rutas: (p) =>
+          p.route(`${ORIGEN}${RUTA_LINEA}`, (r) => {
+            simulados += 1;
+            return r.fulfill(json(403, 'PROHIBIDO', 'Bloqueada en el borde.'));
+          }),
       });
       await espera(8000);
       await sentarOtro(4);
       const vista = await esperarA(() => personas(f.pagina, 2), { plazo: 5000 });
       const sinError = !(await f.pagina.getByRole('heading', { name: /La mesa se cerró|Algo salió mal/ }).isVisible());
-      comprobar('un 403 de la ruta de eventos deja la mesa funcionando', vista && sinError && f.lineas().length <= 3, `visto ${vista}, sin error ${sinError}, intentos ${f.lineas().length}`);
+      comprobar('un 403 de la ruta de eventos deja la mesa funcionando', simulados > 0 && vista && sinError && f.lineas().length <= 3, `403 simulados ${simulados}, visto ${vista}, sin error ${sinError}, intentos ${f.lineas().length}`);
       await f.contexto.close();
     }
 
@@ -561,7 +569,7 @@ try {
 } finally {
   await servidor?.detener();
 }
-resumirMotor(resultados.length);
+const completos = resumirMotor(resultados.length, PASOS);
 const fallidas = resultados.filter((r) => r.estado === 'fallo');
 const pendientes = resultados.filter((r) => r.estado === 'pendiente');
 if (fallidas.length > 0) {
@@ -572,4 +580,4 @@ if (pendientes.length > 0) {
   decir(`\n${pendientes.length} comprobación(es) pendientes de la ruta real (T-3.20): no es éxito.`);
   process.exit(2);
 }
-decir('\nCanal de avisos verificado.');
+if (completos) decir('\nCanal de avisos verificado.');

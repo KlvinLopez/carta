@@ -27,6 +27,7 @@ import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { abrirFrenteLocal } from './frente.mjs';
+import { faltaDePasos, lineaDePasos } from './pasos.mjs';
 
 const require = createRequire(import.meta.url);
 const CARPETA = dirname(fileURLToPath(import.meta.url));
@@ -84,7 +85,7 @@ if (MOTOR !== 'chromium' && MOTOR !== 'webkit') {
 export const WEBKIT = MOTOR === 'webkit';
 /** Lo que un verde en WebKit **no** dice. Sale una vez en cada guion que abre WebKit. */
 export const AVISO_WEBKIT =
-  'Motor: WebKit de Playwright, con tamaño de iPhone y HTTPS local. No es iOS ni Safari: el teclado sobre un campo, la barra que se encoge, el sonido y el ícono de inicio sólo los dice un iPhone.';
+  'Motor: WebKit de Playwright, con tamaño de iPhone y HTTPS local. No es iOS ni Safari: el teclado sobre un campo, la barra que se encoge, el sonido y el ícono de inicio sólo los dice un iPhone. La tablet del personal y los contextos que simulan respuestas van sin service worker en todos sus pasos.';
 /** En WebKit cada pantalla es un iPhone; la medida que pida el guion manda sobre la del aparato. */
 const APARATO_WEBKIT = 'iPhone 13';
 
@@ -121,9 +122,20 @@ export function saltar(paso, motivo) {
   decir(`⊘ saltado en ${MOTOR} — ${paso}: ${motivo}`);
 }
 
-/** La última línea de cada guion fuera de Chromium (en Chromium no dice nada). `verificar-todo.mjs` la suma. */
-export function resumirMotor(corridos) {
-  if (WEBKIT) decir(`${corridos} pasos, ${saltados} saltados en ${MOTOR}.`);
+/**
+ * La línea con que cierra cada guion, en los dos motores: lo corrido más lo saltado tiene que ser lo que el guion
+ * declara. Si no, sale en rojo aunque ninguna comprobación haya fallado (un `return` temprano no comprueba nada).
+ * Devuelve `false` en ese caso. `verificar-todo.mjs` la exige de todos.
+ */
+export function resumirMotor(corridos, esperados) {
+  const resumen = { corridos, saltados, esperados, motor: MOTOR };
+  decir(lineaDePasos(resumen));
+  const falta = faltaDePasos(resumen);
+  if (falta) {
+    decir(`✗ Pasos: ${falta}.`);
+    process.exitCode = 1;
+  }
+  return !falta;
 }
 
 /** Los guiones enteros que sólo sirven en Chromium, y por qué. `verificar-todo.mjs` los salta diciéndolo. */

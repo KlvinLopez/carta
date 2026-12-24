@@ -6,8 +6,9 @@
  *   node frontend/scripts/verificar-todo.mjs               # con lo que pide `comun.mjs` (playwright, psql, base local, build)
  *   MOTOR=webkit node frontend/scripts/verificar-todo.mjs  # los que WebKit puede correr; los demás salen como saltados
  *
- * En WebKit, un guion entero que no corre sale con su motivo (`SOLO_CHROMIUM`), los pasos saltados dentro de uno salen
- * con el suyo, y la última línea los suma. Un guion en verde que no diga cuántos pasos corrió pone la corrida en rojo.
+ * En los dos motores, un guion en verde que no diga cuántos pasos corrió, o que no corra los que declara (`pasos.mjs`),
+ * pone la corrida en rojo. En WebKit, un guion entero que no corre sale con su motivo (`SOLO_CHROMIUM`), los pasos
+ * saltados dentro de uno salen con el suyo, y la última línea los suma.
  *
  * Cada guion prepara su propio servidor. Se recoge el código de salida de **cada uno**, con un plazo por guion y sin
  * reintentos; sale con 1 si alguno no salió con 0. Su salida va a un registro que sólo se enseña, y sólo se copia a
@@ -22,6 +23,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { AVISO_WEBKIT, MOTOR, psqlEn, SOLO_CHROMIUM, urlDeLaBase, WEBKIT } from './comun.mjs';
+import { faltaDePasos, resumenDePasos } from './pasos.mjs';
 
 const CARPETA = fileURLToPath(new URL('.', import.meta.url));
 const TODOS = [
@@ -47,12 +49,6 @@ export function loQueNoDebeSalir(texto, codigosDeMesa = []) {
   const hallado = CON_FORMA_DE_CREDENCIAL.filter(([, forma]) => forma.test(texto)).map(([nombre]) => nombre);
   if (codigosDeMesa.some((codigo) => texto.includes(codigo))) hallado.push('el código de una mesa');
   return hallado;
-}
-
-/** Lo que cada guion dijo que saltó y cuántos pasos corrió (la línea de `resumirMotor`), o `null` si no lo dijo. */
-export function resumenDeWebkit(texto) {
-  const resumen = /^(\d+) pasos, (\d+) saltados en webkit\.$/m.exec(texto);
-  return resumen && { corridos: Number(resumen[1]), saltados: Number(resumen[2]), lineas: texto.split('\n').filter((l) => l.startsWith('⊘ ')) };
 }
 
 /** Los códigos de mesa de las bases que crearon los guiones de esta corrida. */
@@ -136,31 +132,36 @@ async function main() {
       if (destino) copyFileSync(r.registro, join(destino, `${r.nombre}.log`));
     }
   }
-  const contado = !WEBKIT || !limpios || informarDeWebkit(resultados);
+  const contado = !limpios || informarDePasos(resultados);
   const bien = limpios && rojos.length === 0 && contado;
   if (bien) console.log(`Los ${GUIONES.length} guiones en verde (${codigos.length} códigos de mesa buscados en sus registros).`);
   process.exitCode = bien ? 0 : 1;
 }
 
-/** Lo que se saltó, con su motivo, y la suma. Devuelve `false` si un guion en verde no dijo cuántos pasos corrió. */
-function informarDeWebkit(resultados) {
+/**
+ * Los pasos de cada guion y, en WebKit, lo que se saltó con su motivo. Devuelve `false` si un guion en verde no dijo
+ * cuántos pasos corrió o no corrió los que declara, aunque haya salido con 0.
+ */
+function informarDePasos(resultados) {
   let corridos = 0;
   let saltados = 0;
   let todos = true;
-  for (const nombre of TODOS.filter((n) => n in SOLO_CHROMIUM)) console.log(`⊘ saltado en webkit — ${nombre}, entero: ${SOLO_CHROMIUM[nombre]}`);
+  if (WEBKIT) for (const nombre of TODOS.filter((n) => n in SOLO_CHROMIUM)) console.log(`⊘ saltado en webkit — ${nombre}, entero: ${SOLO_CHROMIUM[nombre]}`);
   for (const r of resultados) {
-    const resumen = resumenDeWebkit(readFileSync(r.registro, 'utf8'));
-    if (!resumen) {
-      if (r.codigo === 0) console.log(`FALLO — ${r.nombre} salió en verde sin decir cuántos pasos corrió.`);
-      todos &&= r.codigo !== 0;
-      continue;
+    const resumen = resumenDePasos(readFileSync(r.registro, 'utf8'));
+    const falta = faltaDePasos(resumen);
+    if (falta) {
+      console.log(`FALLO — ${r.nombre}: ${falta}.`);
+      todos = false;
     }
-    console.log(`${r.nombre}: ${resumen.corridos} pasos, ${resumen.saltados} saltados en webkit.`);
-    for (const linea of resumen.lineas) console.log(linea);
+    if (!resumen) continue;
+    console.log(`${r.nombre}: ${resumen.corridos} pasos, ${resumen.saltados} saltados en ${MOTOR}.`);
+    for (const linea of resumen.saltos) console.log(linea);
     corridos += resumen.corridos;
     saltados += resumen.saltados;
   }
-  console.log(`En total: ${corridos} pasos, ${saltados} saltados en webkit, y ${TODOS.length - GUIONES.length} guiones enteros sin correr.`);
+  const enteros = TODOS.length - GUIONES.length;
+  console.log(`En total: ${corridos} pasos, ${saltados} saltados en ${MOTOR}, y ${enteros} guiones enteros sin correr.`);
   return todos;
 }
 

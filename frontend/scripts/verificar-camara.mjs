@@ -20,13 +20,17 @@
  *   5. sin red, `/staff/la-ceiba` sale del `index.html` precargado, que lleva la política general: no abre.
  * Una línea ✓ o ✗ por comprobación; código 0 sólo si todas pasan.
  */
-import { abrirNavegador, decir, esperar, esperarA, limpio, prepararServidor, SLUG, soloChromium } from './comun.mjs';
+import { abrirNavegador, decir, esperar, esperarA, limpio, prepararServidor, resumirMotor, SLUG, soloChromium } from './comun.mjs';
 
 soloChromium('verificar-camara');
 
 let servidor;
 const fallos = [];
+let corridos = 0;
+/** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
+const PASOS = 34;
 function comprobar(nombre, condicion, detalle = '') {
+  corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
   if (!condicion) fallos.push(nombre);
 }
@@ -151,14 +155,15 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  console.log('\nTodo en verde.');
+  if (corridos === PASOS) console.log('\nTodo en verde.');
 }
 
-main()
-  .catch(async (error) => {
-    console.error(limpio(error?.message ?? error));
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    await servidor?.detener();
-  });
+try {
+  await main();
+} catch (error) {
+  console.error(limpio(error?.message ?? error));
+  process.exitCode = 1;
+} finally {
+  await servidor?.detener();
+}
+resumirMotor(corridos, PASOS);

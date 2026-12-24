@@ -64,6 +64,8 @@ function pasarA(destino, peticion, salida, abiertas, alResponder = () => undefin
       salida.writeHead(respuesta.statusCode, respuesta.headers);
       salida.flushHeaders();
       respuesta.pipe(salida);
+      // `pipe` no propaga un corte: sin esto, una respuesta a medias deja al navegador esperando.
+      respuesta.on('close', () => respuesta.complete || salida.destroy());
     },
   );
   adentro.on('error', () => salida.destroy());

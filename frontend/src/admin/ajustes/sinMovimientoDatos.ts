@@ -35,7 +35,7 @@ export const AVISO_APP_CERRADA = 'Con la app del personal cerrada no suena nada.
 /**
  * Sólo lo que el dueño ha cambiado; lo demás se lee siempre de lo guardado, que puede cambiar debajo (otra persona).
  * Escribir algo y devolverlo a como estaba no es un cambio (`editado` lo quita): si contara, guardar regresaría lo que
- * otra persona haya puesto después.
+ * otra persona haya puesto después. Con ese campo en duda sí es un cambio, y se queda.
  */
 export interface Ediciones {
   minutos: Partial<Record<ClaveZona, string>>;
@@ -43,13 +43,13 @@ export interface Ediciones {
 }
 export const SIN_EDICIONES: Ediciones = { minutos: {}, sonidos: {} };
 
-/** `e` con un renglón más editado, y sin los que quedan igual a lo guardado. */
-export function editado(guardado: SinMovimiento, e: Ediciones, parte: Partial<Ediciones>): Ediciones {
+/** `e` con un renglón más editado, y sin los que quedan igual a lo guardado (salvo los que están en duda). */
+export function editado(guardado: SinMovimiento, e: Ediciones, parte: Partial<Ediciones>, enDuda: CambiosSinMovimiento = {}): Ediciones {
   const minutos = { ...e.minutos, ...parte.minutos };
   const sonidos = { ...e.sonidos, ...parte.sonidos };
   for (const { clave } of ZONAS_SIN_MOVIMIENTO) {
-    if (minutosDe(minutos[clave] ?? '') === guardado[campoDe(clave)]) delete minutos[clave];
-    if (sonidos[clave] === guardado.sonidos[clave]) delete sonidos[clave];
+    if (enDuda[campoDe(clave)] === undefined && minutosDe(minutos[clave] ?? '') === guardado[campoDe(clave)]) delete minutos[clave];
+    if (enDuda.sonidos?.[clave] === undefined && sonidos[clave] === guardado.sonidos[clave]) delete sonidos[clave];
   }
   return { minutos, sonidos };
 }

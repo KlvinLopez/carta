@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Boton } from '../../compartido/componentes';
@@ -16,7 +16,9 @@ import { EditorSinMovimiento } from './SinMovimiento';
 import { useCorreo } from './useCorreo';
 import { VarianteEntrada } from './VarianteEntrada';
 import { errorDeCampo, largoEnPuntos, mensajeDe } from '../gestion/mensajes';
-import { ErrorApi } from '../../compartido/http';
+import { useFocoAlGuardar, useGuardadoConDuda } from '../gestion/useGuardadoConDuda';
+import type { ErrorApi } from '../../compartido/http';
+import { CAMPOS, cambiosDe, datosDe, escritoDe, valores, yaQuedoDatos, type Campos, type Valores } from './restauranteDatos';
 import {
   crearServicioAjustes,
   esUrlHttps,
@@ -27,30 +29,23 @@ import {
   type ServicioAjustes,
 } from './servicio';
 
-type Campos = 'nombre' | 'direccion' | 'telefono' | 'email' | 'logo_url';
+export { cambiosDe };
+
 type Errores = Partial<Record<Campos, string>>;
 const SOLO_EL_DUENO = 'Sólo el dueño puede cambiarlo.';
-
-const valores = (r: Restaurante): Record<Campos, string> => ({
-  nombre: r.nombre,
-  direccion: r.direccion ?? '',
-  telefono: r.telefono ?? '',
-  email: r.email ?? '',
-  logo_url: r.logo_url ?? '',
-});
 
 /**
  * Un correo guardado antes de T-4.29 puede no ser una dirección: así no le llega ningún aviso, pero no es motivo para
  * no dejar guardar el teléfono. El campo lo dice y no bloquea; sólo se valida (y se manda) si la persona lo cambia.
  */
-const sinCambiarElCorreo = (original: Restaurante, v: Record<Campos, string>) => v.email.trim() === (original.email ?? '').trim();
-const avisoDelCorreoGuardado = (original: Restaurante, v: Record<Campos, string>) =>
+const sinCambiarElCorreo = (original: Restaurante, v: Valores) => v.email.trim() === (original.email ?? '').trim();
+const avisoDelCorreoGuardado = (original: Restaurante, v: Valores) =>
   sinCambiarElCorreo(original, v) && problemaDelCorreo(v.email)
     ? 'Con este correo no te llega ningún aviso. Escribe uno solo, como hola@tu-restaurante.com, o déjalo vacío.'
     : null;
 
 /** Valida en el cliente con las mismas reglas que el servidor para que un 422 sea raro, no la regla. */
-function validar(original: Restaurante, v: Record<Campos, string>): Errores {
+function validar(original: Restaurante, v: Valores): Errores {
   const errores: Errores = {};
   if (!v.nombre.trim()) errores.nombre = 'Escribe el nombre de tu restaurante.';
   // Puntos de código, como `max_length` del servidor (el `maxLength` del DOM cuenta unidades UTF-16).
@@ -69,18 +64,6 @@ function validar(original: Restaurante, v: Record<Campos, string>): Errores {
     errores.logo_url = 'El enlace del logo debe empezar con https:// y no llevar usuario ni contraseña.';
   }
   return errores;
-}
-
-/** Sólo los campos que cambiaron; vaciar un opcional lo borra (`null`). */
-export function cambiosDe(original: Restaurante, v: Record<Campos, string>): CambiosRestaurante {
-  const antes = valores(original);
-  const cambios: CambiosRestaurante = {};
-  if (v.nombre.trim() !== antes.nombre) cambios.nombre = v.nombre.trim();
-  for (const campo of ['direccion', 'telefono', 'email', 'logo_url'] as const) {
-    const nuevo = v[campo].trim();
-    if (nuevo !== antes[campo]) cambios[campo] = nuevo === '' ? null : nuevo;
-  }
-  return cambios;
 }
 
 /**
@@ -125,53 +108,70 @@ export function PantallaAjustesConServicio({
   /** Después de todo, y sólo si el servidor dijo que quien mira es el dueño (la baja, AC-44.2). */
   soloDueno?: ReactNode;
 }) {
+  const rid = restaurante.id;
+  const g = useGuardadoConDuda<Restaurante, CambiosRestaurante>({
+    rid,
+    seccion: 'datos',
+    boton: 'Guardar cambios',
+    restaurante,
+    alGuardar,
+    leer: (signal) => servicio.leer(rid, signal),
+    mandar: (cuerpo, signal) => servicio.cambiar(rid, cuerpo, signal),
+    deLaSeccion: datosDe,
+    yaQuedo: yaQuedoDatos,
+    alQuedar: () => setEscrito({}),
+  });
+  const foco = useFocoAlGuardar<HTMLFormElement>(g.listo, g.ocupado);
   // Sólo lo que se escribió aquí: lo guardado puede cambiar debajo (otra persona) y guardar no lo debe regresar.
-  const [escrito, setEscrito] = useState<Partial<Record<Campos, string>>>({});
+  const [escrito, setEscrito] = useState<Partial<Valores>>(() => escritoDe(g.duda));
   const correo = useCorreo(servicio, restaurante, alGuardar);
   // A quien no es el dueño, lo que haya escrito en el correo antes de saberlo no le cuenta (AC-45.6).
   const v = { ...valores(restaurante), ...escrito, ...(correo.soloVer && { email: restaurante.email ?? '' }) };
   const [errores, setErrores] = useState<Errores>({});
-  const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
-  const [guardado, setGuardado] = useState(false);
-  const [enviando, setEnviando] = useState(false);
   // Se recuerda la última respuesta: mientras se relee el correo, la hoja de la baja abierta no se desmonta.
   const [esDueno, setEsDueno] = useState(false);
   if (correo.visto && correo.visto.puede_cambiarlo !== esDueno) setEsDueno(correo.visto.puede_cambiarlo);
+  // Tampoco se le vuelve a mandar un correo en duda: el servidor le negaría todo el guardado.
+  useEffect(() => {
+    if (correo.soloVer && !g.ocupado && g.duda && 'email' in g.duda) {
+      g.corregirDuda(({ email: _suyo, ...resto }) => (Object.keys(resto).length > 0 ? resto : undefined));
+    }
+  });
 
-  const cambios = cambiosDe(restaurante, v);
+  const cambios = cambiosDe(restaurante, v, g.duda);
   const hayCambios = Object.keys(cambios).length > 0;
   const poner = (campo: Campos) => (ev: { target: { value: string } }) => {
     const texto = ev.target.value;
-    setEscrito(({ [campo]: _anterior, ...otros }) => (texto === valores(restaurante)[campo] ? otros : { ...otros, [campo]: texto }));
-    setGuardado(false);
+    // Con el campo en duda, volver a lo de antes también es un cambio que hay que mandar.
+    const igual = texto === valores(restaurante)[campo] && !(g.duda && campo in g.duda);
+    setEscrito(({ [campo]: _anterior, ...otros }) => (igual ? otros : { ...otros, [campo]: texto }));
+    g.tocar();
   };
 
-  async function guardar(evento: FormEvent) {
+  async function rechazado(error: ErrorApi) {
+    const deServidor: Errores = {};
+    for (const campo of CAMPOS) {
+      const m = errorDeCampo(error, campo);
+      if (m) deServidor[campo] = m;
+    }
+    // Con el correo entre los cambios, a quien no es el dueño el servidor le niega todo el guardado (AC-45.6).
+    const negado = error.estado === 404 && 'email' in cambios && (await correo.releer())?.puede_cambiarlo === false;
+    if (Object.keys(deServidor).length > 0) {
+      setErrores(deServidor);
+      return null;
+    }
+    if (negado) return 'No guardamos nada: el correo sólo lo cambia el dueño. Guarda otra vez lo demás.';
+    return mensajeDe(error, 'No pudimos guardar tus cambios. Inténtalo de nuevo.');
+  }
+
+  function guardar(evento: FormEvent) {
     evento.preventDefault();
+    if (g.enCamino()) return;
     const malos = validar(restaurante, v);
     setErrores(malos);
-    setErrorEnvio(null);
-    if (Object.keys(malos).length > 0 || !hayCambios) return;
-    setEnviando(true);
-    try {
-      const nuevo = await servicio.cambiar(restaurante.id, cambios);
-      alGuardar(nuevo);
-      setEscrito({});
-      setGuardado(true);
-    } catch (error) {
-      const deServidor: Errores = {};
-      for (const campo of ['nombre', 'direccion', 'telefono', 'email', 'logo_url'] as const) {
-        const m = errorDeCampo(error, campo);
-        if (m) deServidor[campo] = m;
-      }
-      // Con el correo entre los cambios, a quien no es el dueño el servidor le niega todo el guardado (AC-45.6).
-      const negado = error instanceof ErrorApi && error.estado === 404 && 'email' in cambios && (await correo.releer())?.puede_cambiarlo === false;
-      if (Object.keys(deServidor).length > 0) setErrores(deServidor);
-      else if (negado) setErrorEnvio('No guardamos nada: el correo sólo lo cambia el dueño. Guarda otra vez lo demás.');
-      else setErrorEnvio(mensajeDe(error, 'No pudimos guardar tus cambios. Inténtalo de nuevo.'));
-    } finally {
-      setEnviando(false);
-    }
+    if (Object.keys(malos).length > 0 || !hayCambios) return g.soltarAviso();
+    foco.esperar();
+    g.enviar(() => g.mandar(cambios, rechazado));
   }
 
   return (
@@ -181,47 +181,48 @@ export function PantallaAjustesConServicio({
         <h1 className={e.titulo}>Ajustes</h1>
       </header>
 
-      <form className={c.seccion} onSubmit={(ev) => void guardar(ev)} noValidate aria-labelledby="titulo-datos">
+      <form ref={foco.seccion} className={c.seccion} onSubmit={guardar} noValidate aria-labelledby="titulo-datos">
         <h2 id="titulo-datos" className={c.subtitulo}>
           Tu restaurante
         </h2>
-        <Campo etiqueta="Nombre" value={v.nombre} onChange={poner('nombre')} error={errores.nombre} autoComplete="organization" />
-        <Campo etiqueta="Dirección" value={v.direccion} onChange={poner('direccion')} error={errores.direccion} autoComplete="street-address" />
-        <Campo etiqueta="Teléfono" type="tel" inputMode="tel" value={v.telefono} onChange={poner('telefono')} error={errores.telefono} autoComplete="tel" />
+        <Campo etiqueta="Nombre" value={v.nombre} readOnly={g.ocupado} onChange={poner('nombre')} error={errores.nombre} autoComplete="organization" />
+        <Campo etiqueta="Dirección" value={v.direccion} readOnly={g.ocupado} onChange={poner('direccion')} error={errores.direccion} autoComplete="street-address" />
+        <Campo etiqueta="Teléfono" type="tel" inputMode="tel" value={v.telefono} readOnly={g.ocupado} onChange={poner('telefono')} error={errores.telefono} autoComplete="tel" />
         <Campo
           etiqueta="Correo"
           type="email"
           inputMode="email"
           value={v.email}
-          readOnly={correo.soloVer}
+          readOnly={correo.soloVer || g.ocupado}
           onChange={poner('email')}
           error={correo.soloVer ? null : (errores.email ?? avisoDelCorreoGuardado(restaurante, v))}
           autoComplete="email"
           ayuda={correo.soloVer ? SOLO_EL_DUENO : `${PARA_QUE_EL_CORREO} Si lo dejas vacío, no te llega ningún aviso.`}
         />
-        <EstadoDelCorreo control={correo} callado={v.email.trim() !== (restaurante.email ?? '').trim()} />
+        {/* Con el correo en duda lo guardado puede ser otro: de ése no se dice «comprobado». */}
+        <EstadoDelCorreo control={correo} callado={v.email.trim() !== (restaurante.email ?? '').trim() || (!!g.duda && 'email' in g.duda)} />
         <Campo
           etiqueta="Logo (enlace https)"
           type="url"
           inputMode="url"
           value={v.logo_url}
-         
+          readOnly={g.ocupado}
           onChange={poner('logo_url')}
           error={errores.logo_url}
           ayuda="Pega el enlace de una imagen que ya esté en internet. Subir el archivo llegará más adelante."
           autoComplete="off"
         />
-        {errorEnvio && (
+        {g.aviso && (
           <p className={c.error} role="alert">
-            {errorEnvio}
+            {g.aviso}
           </p>
         )}
-        {guardado && (
-          <p className={c.exito} role="status">
+        {g.listo && (
+          <p ref={foco.mensaje} tabIndex={-1} className={c.exito} role="status">
             Cambios guardados.
           </p>
         )}
-        <Boton type="submit" ancho cargando={enviando} disabled={!hayCambios}>
+        <Boton type="submit" ancho conservarFoco cargando={g.ocupado} disabled={!hayCambios && !g.ocupado}>
           Guardar cambios
         </Boton>
       </form>

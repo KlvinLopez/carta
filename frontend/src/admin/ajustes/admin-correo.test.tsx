@@ -2,10 +2,11 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
 import { CORREO_DE_LA_CUENTA, crearServicioAjustesSimulado, restauranteSemilla, type OpcionesAjustesSimulado } from '../../mocks/servicioAjustesSimulado';
+import { olvidarLoQueEstaEnDuda } from '../gestion/useGuardadoConDuda';
 import { validador } from '../gestion/utilesContrato';
 import { CUENTA_SIN_COMPROBAR, desdeCuando, SIN_CORREO, SIN_SABER_Y_SIN_BOTON, TEXTOS_CORREO, YA_NO_CABEN } from './correoTextos';
 import { PantallaAjustesConServicio } from './PantallaAjustes';
@@ -38,6 +39,7 @@ const guardar = () => datos().getByRole('button', { name: 'Guardar cambios' });
 const dice = () => [...document.querySelectorAll('[aria-live=polite] p')].map((p) => p.textContent);
 const volverALaPestana = () => act(async () => void document.dispatchEvent(new Event('visibilitychange')));
 
+beforeEach(() => olvidarLoQueEstaEnDuda());
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();

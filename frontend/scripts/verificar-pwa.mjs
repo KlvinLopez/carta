@@ -55,6 +55,8 @@ const SOLO_F = process.argv.includes('--solo-f');
 
 const fallos = [];
 let corridos = 0;
+/** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
+const PASOS = 76;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -562,9 +564,10 @@ try {
 } finally {
   await servidor?.detener();
 }
-resumirMotor(corridos);
+// `--solo-f` es para depurar un paso: ahí no se cuenta.
+const completos = resumirMotor(corridos, SOLO_F ? corridos : PASOS);
 if (fallos.length > 0) {
   decir(`\n${fallos.length} comprobación(es) fallaron: ${fallos.join('; ')}`);
   process.exit(1);
 }
-decir('\nPWA verificada.');
+if (completos) decir('\nPWA verificada.');
