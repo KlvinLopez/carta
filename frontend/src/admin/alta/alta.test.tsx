@@ -119,12 +119,23 @@ describe('paso 1 · tu restaurante', () => {
     expect(avance).not.toContain('hola@lacocina.mx');
   });
 
+  it('en el tope de la cuenta dice que los dados de baja también cuentan (T-4.48)', async () => {
+    const { sim, u } = montar();
+    sim.fallarUnaVez('crearRestaurante', new ErrorApi(409, 'TOPE_DE_RESTAURANTES', 'Ya tienes el máximo de restaurantes que permite una cuenta.'));
+    await u.type(screen.getByLabelText('Nombre del restaurante'), 'La Cocina');
+    await u.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Ya tienes el máximo de restaurantes que permite una cuenta. Los dados de baja también cuentan.',
+    );
+  });
+
   it('un error de la API se explica con su mensaje de la envoltura, nunca con `detail`', async () => {
     const { sim, u } = montar();
     sim.fallarUnaVez('crearRestaurante', new ErrorApi(409, 'CONFLICTO', 'Ya existe un restaurante con ese nombre.'));
     await u.type(screen.getByLabelText('Nombre del restaurante'), 'La Cocina');
     await u.click(screen.getByRole('button', { name: 'Continuar' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Ya existe un restaurante con ese nombre.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('dados de baja'); // sólo en el error del tope
     expect(screen.getByRole('heading', { name: '¿Cómo se llama tu restaurante?' })).toBeInTheDocument();
   });
 });
@@ -565,6 +576,8 @@ describe('ruta /admin/alta', () => {
       enviarEnlace: vi.fn(),
       esEnlace: vi.fn(async () => false),
       completarEnlace: vi.fn(),
+      entrarOtraVezConGoogle: vi.fn(),
+      completarEnlaceOtraVez: vi.fn(),
       renovar: vi.fn(async () => 'tok'),
       salir: vi.fn(async () => alCambiar(null, null)),
       suscribir: vi.fn((cambio: typeof alCambiar) => {

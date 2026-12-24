@@ -25,6 +25,8 @@ export type CodigoErrorAcceso =
   | 'demasiados-intentos'
   | 'cuenta-deshabilitada'
   | 'cancelado'
+  | 'otra-cuenta'
+  | 'ventana-bloqueada'
   | 'otro';
 
 export class ErrorAcceso extends Error {
@@ -45,6 +47,8 @@ const MENSAJES: Record<CodigoErrorAcceso, string> = {
   'demasiados-intentos': 'Demasiados intentos. Espera unos minutos y vuelve a probar.',
   'cuenta-deshabilitada': 'Esta cuenta está deshabilitada. Habla con quien administra tu restaurante.',
   cancelado: 'Cancelaste el acceso. Cuando quieras, vuelve a intentarlo.',
+  'otra-cuenta': 'Esa no es la cuenta de este panel. No cambió nada.',
+  'ventana-bloqueada': 'Tu navegador no dejó abrir la ventana de Google. Pide el enlace al correo.',
   otro: 'No pudimos darte acceso. Inténtalo de nuevo en un momento.',
 };
 
@@ -57,9 +61,19 @@ export interface ProveedorAcceso {
   /** Avisa de cada cambio (incluida la renovación del token). Devuelve la baja. */
   suscribir(alCambiar: AlCambiarSesion, alError: (error: ErrorAcceso) => void): () => void;
   entrarConGoogle(): Promise<void>;
-  enviarEnlace(correo: string): Promise<void>;
+  /** `vuelta`: a qué página del panel regresa el enlace; por omisión, la del acceso. */
+  enviarEnlace(correo: string, vuelta?: string): Promise<void>;
   esEnlace(url: string): Promise<boolean>;
   completarEnlace(url: string, correo: string): Promise<void>;
+  /**
+   * Volver a autenticarse **sin cambiar de cuenta** (lo delicado lo pide, AC-44.3). Devuelve el token nuevo. Con otra
+   * cuenta lanza `otra-cuenta` y la sesión de antes sigue como estaba, salvo que esa otra cuenta esté deshabilitada: ahí
+   * el SDK cierra la sesión de quien estaba (`_logoutIfInvalidated`). Si la sesión cambia mientras tanto, lanza y no
+   * entrega el token. La ventana de Google se abre dentro del toque: hay que llamarla sin ningún `await` delante.
+   */
+  entrarOtraVezConGoogle(): Promise<string>;
+  /** Lo mismo con un enlace del correo de la sesión. */
+  completarEnlaceOtraVez(url: string): Promise<string>;
   /**
    * Token fresco para reintentar tras un 401. `null` = la sesión ya no existe. Lanza `ErrorAcceso`
    * (`sin-red`) si no pudo preguntar: la sesión se conserva.
@@ -113,6 +127,18 @@ function aErrorAcceso(error: unknown): ErrorAcceso {
   }
 }
 
+/** Al volver a autenticarse, «no es tu cuenta» y «no hubo ventana» se dicen aparte: la sesión sigue en pie. */
+function aErrorDeOtraVez(error: unknown): ErrorAcceso {
+  const codigo = (error as { code?: unknown } | null)?.code;
+  if (codigo === 'auth/user-mismatch' || codigo === 'auth/user-not-found' || codigo === 'auth/invalid-email') {
+    return new ErrorAcceso('otra-cuenta', MENSAJES['otra-cuenta']);
+  }
+  if (codigo === 'auth/popup-blocked' || codigo === 'auth/operation-not-supported-in-this-environment') {
+    return new ErrorAcceso('ventana-bloqueada', MENSAJES['ventana-bloqueada']);
+  }
+  return aErrorAcceso(error);
+}
+
 /** Carga el SDK bajo demanda y arma el proveedor real. */
 export async function crearProveedorFirebase(
   config: ConfiguracionFirebase,
@@ -135,6 +161,13 @@ export async function crearProveedorFirebase(
   } catch {
     // Reintento tras «Reintentar» (otra carga del proveedor sobre la misma app): ya está inicializado.
     instancia = auth.getAuth(app);
+  }
+
+  /** El SDK no cierra la ventana de Google al salir: si ya no es quien estaba, su token no se entrega. */
+  async function tokenDe(usuario: unknown, reautenticado: { getIdToken(): Promise<string> }): Promise<string> {
+    const token = await reautenticado.getIdToken();
+    if (instancia.currentUser !== usuario) throw new ErrorAcceso('otro', MENSAJES.otro);
+    return token;
   }
 
   return {
@@ -179,10 +212,10 @@ export async function crearProveedorFirebase(
         throw aErrorAcceso(e);
       }
     },
-    async enviarEnlace(correo) {
+    async enviarEnlace(correo, vuelta = '/admin/acceso') {
       try {
         await auth.sendSignInLinkToEmail(instancia, correo, {
-          url: `${origen}/admin/acceso`,
+          url: `${origen}${vuelta}`,
           handleCodeInApp: true,
         });
       } catch (e) {
@@ -197,6 +230,31 @@ export async function crearProveedorFirebase(
         await auth.signInWithEmailLink(instancia, correo, url);
       } catch (e) {
         throw aErrorAcceso(e);
+      }
+    },
+    async entrarOtraVezConGoogle() {
+      const usuario = instancia.currentUser;
+      if (!usuario) throw new ErrorAcceso('otro', MENSAJES.otro);
+      const google = new auth.GoogleAuthProvider();
+      // Que la ventana proponga la cuenta de la sesión: elegir otra sólo lleva a un error.
+      if (usuario.email) google.setCustomParameters({ login_hint: usuario.email });
+      try {
+        // Sin respaldo por redirección: recargaría el panel y con `authDomain` ajeno no vuelve (ver arriba).
+        const { user } = await auth.reauthenticateWithPopup(usuario, google);
+        return await tokenDe(usuario, user);
+      } catch (e) {
+        throw aErrorDeOtraVez(e);
+      }
+    },
+    async completarEnlaceOtraVez(url) {
+      const usuario = instancia.currentUser;
+      if (!usuario?.email) throw new ErrorAcceso('otra-cuenta', MENSAJES['otra-cuenta']);
+      try {
+        const credencial = auth.EmailAuthProvider.credentialWithLink(usuario.email, url);
+        const { user } = await auth.reauthenticateWithCredential(usuario, credencial);
+        return await tokenDe(usuario, user);
+      } catch (e) {
+        throw aErrorDeOtraVez(e);
       }
     },
     async renovar() {

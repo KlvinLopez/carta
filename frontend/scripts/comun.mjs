@@ -319,7 +319,8 @@ export async function prepararServidor() {
       return { ...r.datos, baja: () => admin('POST', `/restaurantes/${rid}/aparatos/${r.datos.id}/baja`) };
     };
 
-    return { origen, dist: join(carpeta, 'dist'), sql, admin, mesas, aprobarAparato, detener };
+    // El token sólo lo conoce este proceso y este servidor: `verificar-baja.mjs` se lo entrega al panel de guion.
+    return { origen, dist: join(carpeta, 'dist'), token, sql, admin, mesas, aprobarAparato, detener };
   } catch (error) {
     await detener();
     throw error;

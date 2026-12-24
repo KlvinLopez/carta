@@ -2,7 +2,8 @@
 
 En una máquina de pruebas no hay Firebase, y sin dueño no se puede autorizar el aparato del personal (ADR-019), así
 que este módulo sustituye `obtener_verificador` por uno que acepta un único token, que `comun.mjs` genera en cada
-corrida, como el dueño de la semilla. El correo que comprueba una dirección (T-4.58) no sale: queda como un archivo en
+corrida, como el dueño de la semilla. Con `.ahora` detrás, ese token cuenta como «acaba de entrar»: es lo que la
+baja de un restaurante pide (T-4.47). El correo que comprueba una dirección (T-4.58) no sale: queda como un archivo en
 `correos/`, junto a la copia del build, con el enlace que recibiría esa persona. Todo lo demás es la app tal cual.
 
 Se niega a cargar fuera de desarrollo, contra una base que no esté en esta máquina (ni con parámetros en la URL ni
@@ -17,6 +18,7 @@ import secrets
 import signal
 import threading
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -78,10 +80,16 @@ if os.environ.get("CARTA_GUION_PADRE"):
 
 class _VerificadorDeGuion(VerificadorFirebase):
     async def verificar(self, token: str) -> IdentidadFirebase:
-        if not secrets.compare_digest(token.encode(), _TOKEN.encode()):
+        recien = secrets.compare_digest(token.encode(), f"{_TOKEN}.ahora".encode())
+        if not (recien or secrets.compare_digest(token.encode(), _TOKEN.encode())):
             raise sin_credencial("token de guion inválido")
         # Con su correo verificado: sin él, Carta no le escribe a nadie por esta cuenta (T-4.58).
-        return IdentidadFirebase(uid=FIREBASE_UID_OPERADOR, proveedor="google", correo=CORREO)
+        return IdentidadFirebase(
+            uid=FIREBASE_UID_OPERADOR,
+            proveedor="google",
+            correo=CORREO,
+            entro_en=datetime.now(UTC) if recien else datetime.fromtimestamp(0, UTC),
+        )
 
 
 _verificador = _VerificadorDeGuion(proyecto="carta-guiones")

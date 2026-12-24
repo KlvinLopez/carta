@@ -55,11 +55,24 @@
   flex-shrink: 0;
 }
 
+/* Una palabra larga del título (un nombre de restaurante, a 320 px) se parte en vez de empujar la «×» fuera. */
+.encabezado > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .titulo {
   font-family: var(--fuente-titulo);
   font-size: 1.4375rem;
   color: var(--vino);
   line-height: 1.2;
+}
+
+.recortado {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
 }
 
 .descripcion {

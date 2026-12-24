@@ -1,0 +1,101 @@
+/* La baja (T-4.48). Sin líneas: se separa con tono y espacio. */
+
+/* Ajustes: lo último, sin tarjeta blanca ni sombra para que pese menos que lo de arriba. */
+.seccion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  margin-top: var(--esp-6);
+  padding: var(--esp-5);
+  border-radius: var(--radio);
+  background: var(--crema-baja);
+}
+
+.tituloSeccion {
+  font-size: 1.125rem;
+}
+
+/* Un nombre largo parte el botón en dos renglones en vez de desbordarlo. */
+.largo {
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Hoja */
+.hoja {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+  padding: var(--esp-1);
+  overflow-wrap: anywhere;
+}
+
+.quePasa {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  padding: var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--crema-baja);
+}
+
+.principal {
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.texto {
+  font-size: 0.9375rem;
+  color: var(--carbon-suave);
+}
+
+.descarga {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+
+.nota {
+  font-size: 0.8125rem;
+  color: var(--carbon-suave);
+  text-align: center;
+}
+
+.confirmar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+}
+
+.botones {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+}
+
+/* En las hojas los botones van sin sombra (lección de T-1.13). */
+.hoja .botones > *,
+.hoja .descarga > * {
+  box-shadow: none;
+}
+
+.avisoMesa {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+  padding: var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--aviso-tenue);
+}
+
+.avisoTitulo {
+  font-family: var(--fuente-titulo);
+  font-size: 1.25rem;
+  color: var(--aviso);
+}
+
+.plano {
+  box-shadow: none;
+}

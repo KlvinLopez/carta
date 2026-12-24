@@ -4,7 +4,7 @@ import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { Cargando } from '../compartido/pantalla/Cargando';
 import { estilosPantalla } from '../compartido/pantalla/Pantalla';
 import { NoEncontrada } from '../compartido/pantalla/NoEncontrada';
-import PantallaAcceso from './acceso/PantallaAcceso';
+import Acceso from './acceso/Acceso';
 import { SesionProvider, useSesion, type FabricaProveedor } from './acceso/Sesion';
 import Armazon from './armazon/Armazon';
 
@@ -56,7 +56,7 @@ export default function AreaConSesion({ fabrica }: { fabrica?: FabricaProveedor 
   return (
     <SesionProvider fabrica={fabrica}>
       <Routes>
-        <Route path="acceso" element={<PantallaAcceso />} />
+        <Route path="acceso" element={<Acceso />} />
         <Route element={<RutaProtegida />}>
           <Route
             path="alta"

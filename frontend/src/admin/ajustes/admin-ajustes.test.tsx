@@ -203,8 +203,9 @@ describe('enlaces públicos', () => {
     expect(container.innerHTML).not.toContain('codigo_publico');
     expect(screen.queryByText(/ejemplo: la mesa 1/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Copiar menú/ })).toBeNull();
-    // Y lo dice: el enlace del menú llega con la Fase 2.
-    expect(screen.getByText(/El enlace público de tu menú llega con la Fase 2/)).toBeInTheDocument();
+    // Y dice por dónde entran los comensales.
+    expect(screen.getByText(/Tus comensales abren el menú con el QR de cada mesa/)).toBeInTheDocument();
+    expect(screen.queryByText(/Fase 2/)).not.toBeInTheDocument();
   });
 
   it('no pide mesas al servidor: Ajustes ya no depende de ellas', async () => {

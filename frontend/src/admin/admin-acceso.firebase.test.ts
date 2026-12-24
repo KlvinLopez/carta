@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // El SDK simulado: nada de red ni de Firebase real.
 const sdk = vi.hoisted(() => {
@@ -18,9 +18,17 @@ const sdk = vi.hoisted(() => {
     sendSignInLinkToEmail: vi.fn(async () => {}),
     isSignInWithEmailLink: vi.fn(() => true),
     signInWithEmailLink: vi.fn(async () => ({})),
+    reauthenticateWithPopup: vi.fn(async () => ({ user: { getIdToken: async () => 'token-nuevo' } })),
+    reauthenticateWithCredential: vi.fn(async () => ({ user: { getIdToken: async () => 'token-nuevo' } })),
+    EmailAuthProvider: { credentialWithLink: vi.fn((correo: string, url: string) => ({ correo, url })) },
     signOut: vi.fn(async () => {}),
     onIdTokenChanged: vi.fn(),
-    GoogleAuthProvider: class {},
+    GoogleAuthProvider: class {
+      parametros: Record<string, string> = {};
+      setCustomParameters(p: Record<string, string>) {
+        this.parametros = p;
+      }
+    },
     indexedDBLocalPersistence: 'idb',
     inMemoryPersistence: 'memoria',
     getAuth: vi.fn(() => instancia),
@@ -237,5 +245,95 @@ describe('el SDK sólo vive en el área /admin', () => {
   it('un import() literal de firebase fuera de proveedor.ts es infracción', () => {
     expect(infraccionesDeFirebase("await import('firebase/auth')", false)).not.toEqual([]);
     expect(infraccionesDeFirebase("await import('firebase/auth')", true)).toEqual([]);
+  });
+});
+
+describe('entrar otra vez sin cambiar de cuenta (T-4.48)', () => {
+  const sesionAbierta = () => {
+    const usuario = { email: 'ana@ejemplo.mx', getIdToken: async () => 'token-viejo' };
+    sdk.instancia.currentUser = usuario;
+    return usuario;
+  };
+  afterEach(() => {
+    sdk.instancia.currentUser = null;
+  });
+
+  // @ac AC-44.3
+  it('Google vuelve a autenticar a la misma persona y entrega el token nuevo, sin redirección de respaldo', async () => {
+    const p = await crearProveedorFirebase(CONFIG, 'https://carta.cooking');
+    const usuario = sesionAbierta();
+    await expect(p.entrarOtraVezConGoogle()).resolves.toBe('token-nuevo');
+    expect(sdk.reauthenticateWithPopup).toHaveBeenCalledWith(usuario, expect.anything());
+    expect(sdk.signInWithPopup).not.toHaveBeenCalled();
+    expect(sdk.signInWithRedirect).not.toHaveBeenCalled();
+  });
+
+  // @ac AC-44.3
+  it('Google propone la cuenta de la sesión, para que no se elija otra', async () => {
+    const p = await crearProveedorFirebase(CONFIG, 'https://carta.cooking');
+    sesionAbierta();
+    await p.entrarOtraVezConGoogle();
+    const [, google] = sdk.reauthenticateWithPopup.mock.lastCall as unknown as [unknown, unknown];
+    expect(google).toMatchObject({ parametros: { login_hint: 'ana@ejemplo.mx' } });
+  });
+
+  // @ac AC-44.3
+  it.each([
+    ['Google', () => sdk.reauthenticateWithPopup],
+    ['el enlace', () => sdk.reauthenticateWithCredential],
+  ])('con %s: si mientras tanto salió, no entrega el token', async (caso, reautenticar) => {
+    const p = await crearProveedorFirebase(CONFIG, 'https://carta.cooking');
+    sesionAbierta();
+    reautenticar().mockImplementationOnce(async () => {
+      sdk.instancia.currentUser = null;
+      return { user: { getIdToken: async () => 'token-nuevo' } };
+    });
+    const pendiente = caso === 'Google' ? p.entrarOtraVezConGoogle() : p.completarEnlaceOtraVez('u');
+    await expect(pendiente).rejects.toBeInstanceOf(ErrorAcceso);
+  });
+
+  // @ac AC-44.3
+  it.each([
+    ['auth/user-mismatch', 'otra-cuenta'],
+    ['auth/user-not-found', 'otra-cuenta'],
+    ['auth/invalid-email', 'otra-cuenta'],
+    ['auth/popup-blocked', 'ventana-bloqueada'],
+    ['auth/operation-not-supported-in-this-environment', 'ventana-bloqueada'],
+    ['auth/popup-closed-by-user', 'cancelado'],
+    ['auth/network-request-failed', 'sin-red'],
+  ])('%s es «%s» y la sesión no se cierra', async (code, codigo) => {
+    const p = await crearProveedorFirebase(CONFIG, 'https://carta.cooking');
+    sesionAbierta();
+    sdk.reauthenticateWithPopup.mockRejectedValueOnce({ code });
+    await expect(p.entrarOtraVezConGoogle()).rejects.toMatchObject({ codigo });
+    expect(sdk.signOut).not.toHaveBeenCalled();
+    expect(sdk.signInWithRedirect).not.toHaveBeenCalled();
+  });
+
+  // @ac AC-44.3
+  it('el enlace usa el correo de la sesión, no uno que se escriba', async () => {
+    const p = await crearProveedorFirebase(CONFIG, 'https://carta.cooking');
+    const usuario = sesionAbierta();
+    await expect(p.completarEnlaceOtraVez('https://carta.cooking/admin/acceso?oobCode=x')).resolves.toBe('token-nuevo');
+    expect(sdk.EmailAuthProvider.credentialWithLink).toHaveBeenCalledWith('ana@ejemplo.mx', 'https://carta.cooking/admin/acceso?oobCode=x');
+    expect(sdk.reauthenticateWithCredential).toHaveBeenCalledWith(usuario, expect.anything());
+    expect(sdk.signInWithEmailLink).not.toHaveBeenCalled();
+  });
+
+  it('sin sesión no entra con ninguna cuenta', async () => {
+    const p = await crearProveedorFirebase(CONFIG, 'https://carta.cooking');
+    await expect(p.entrarOtraVezConGoogle()).rejects.toBeInstanceOf(ErrorAcceso);
+    await expect(p.completarEnlaceOtraVez('u')).rejects.toBeInstanceOf(ErrorAcceso);
+    expect(sdk.reauthenticateWithPopup).not.toHaveBeenCalled();
+    expect(sdk.signInWithEmailLink).not.toHaveBeenCalled();
+  });
+
+  it('el enlace puede volver a una página del panel', async () => {
+    const p = await crearProveedorFirebase(CONFIG, 'https://carta.cooking');
+    await p.enviarEnlace('ana@ejemplo.mx', '/admin/acceso?baja=1');
+    expect(sdk.sendSignInLinkToEmail).toHaveBeenCalledWith(sdk.instancia, 'ana@ejemplo.mx', {
+      url: 'https://carta.cooking/admin/acceso?baja=1',
+      handleCodeInApp: true,
+    });
   });
 });
