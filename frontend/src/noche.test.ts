@@ -156,6 +156,16 @@ describe('lo que mira la noche mientras corre', () => {
     expect(sobran[0]).toMatch(/\[el personal valida los pagos\] Marisol \(capitana\): http POST \/api\/v1\/op\/miembros\/:id\/pago\/validar 500 · captura 01-/);
   });
 
+  // @ac AC-46.4
+  it('el mismo error repetido sale una vez, con cuántas veces y una sola captura', async () => {
+    const { vigia, t } = vigiaCon();
+    for (let i = 0; i < 3; i += 1) t.responde(CONFIRMAR, 503);
+    const { sobran, deServidor } = await vigia.revisar();
+    expect(sobran).toEqual([expect.stringContaining('503 ×3')]);
+    expect(deServidor).toBe(3);
+    expect(t.fotos).toHaveLength(1);
+  });
+
   // @ac AC-46.3
   it('un error declarado se admite las veces declaradas, y «sin red» no tapa un 500 en la misma ruta', async () => {
     const { vigia, t } = vigiaCon();

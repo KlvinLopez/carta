@@ -33,7 +33,7 @@ export function crearVigia({ carpetaDeCapturas, decir }) {
   let paso = 'arranque';
   let numero = 0;
   const declarados = [];
-  const sobrantes = [];
+  const sobrantes = new Map();
   const capturas = [];
   const pendientes = [];
 
@@ -67,8 +67,14 @@ export function crearVigia({ carpetaDeCapturas, decir }) {
       espera.vistos += 1;
       return;
     }
-    const captura = capturar(pagina, `error-${evento.quien}-${paso}`);
-    sobrantes.push({ ...evento, paso, captura });
+    // El mismo error de la misma persona se dice una vez, con su primera captura y cuántas veces pasó.
+    const clave = [evento.quien, evento.tipo, evento.metodo, evento.ruta, evento.estado].join('|');
+    const repetido = sobrantes.get(clave);
+    if (repetido) {
+      repetido.veces += 1;
+      return;
+    }
+    sobrantes.set(clave, { ...evento, paso, veces: 1, captura: capturar(pagina, `error-${evento.quien}-${paso}`) });
   }
 
   /** Conecta un teléfono: `quien` es el papel con el que sale en cada rojo. */
@@ -137,10 +143,10 @@ export function crearVigia({ carpetaDeCapturas, decir }) {
       }
       const nombre = (d) => `${d.quien}: ${d.tipo} ${d.metodo ?? ''} ${d.ruta}${d.estado ? ` ${d.estado}` : ''}`.replace(/\s+/g, ' ');
       return {
-        sobran: sobrantes.map((s) => `[${s.paso}] ${nombre(s)}${s.texto ? ` «${s.texto}»` : ''} · captura ${s.captura}`),
+        sobran: [...sobrantes.values()].map((s) => `[${s.paso}] ${nombre(s)}${s.texto ? ` «${s.texto}»` : ''}${s.veces > 1 ? ` ×${s.veces}` : ''} · captura ${s.captura}`),
         faltan: declarados.filter((d) => d.vistos < d.minimo).map((d) => `${nombre(d)}: se esperaba ${d.minimo}, hubo ${d.vistos} (${d.motivo})`),
         vistos: declarados.filter((d) => d.vistos > 0).map((d) => `${nombre(d)} ×${d.vistos} — ${d.motivo}`),
-        deServidor: sobrantes.filter((s) => s.estado >= 500).length,
+        deServidor: [...sobrantes.values()].reduce((n, s) => n + (s.estado >= 500 ? s.veces : 0), 0),
         capturas,
       };
     },
