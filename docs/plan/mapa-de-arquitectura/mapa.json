@@ -2867,7 +2867,10 @@
         ]
       },
       "limites": [
-        {"t": "RPO: hasta 1 h, 2 h si falló el último, con el horario de cada hora puesto en el panel; hasta entonces, un día. Sin WAL.", "fuente": "docs/plan/05_Operacion.md §4; docs/plan/decisiones/registro.json (P12)"},
+        {
+          "t": "RPO: hasta 1 h, 2 h si falló el último, con el horario de cada hora puesto en el panel; hasta entonces, un día. Sin WAL.",
+          "fuente": "docs/plan/05_Operacion.md §4; docs/plan/decisiones/registro.json (P12)"
+        },
         {
           "t": "RTO: ≤ 2 h, supuesto hasta el ensayo de Calvin en staging. Medida sólo la parte de la máquina: restaurar 171 MB tarda 4.4 s en la misma máquina y 51 s con 100 ms de distancia.",
           "fuente": "docs/plan/05_Operacion.md §4; docs/plan/perf/restauraciones.md §5",
@@ -3892,13 +3895,6 @@
       "encontre": "Ningún archivo del repositorio registra ese ajuste («Valores reales de Carta» en `deploy/railway/README.md` lista la regla de ciclo de vida, no un *versioning*), y no se comprobó que R2 lo ofrezca."
     },
     {
-      "id": "DF-31",
-      "archivo": "deploy/respaldo/README.md",
-      "seccion": "primer párrafo",
-      "dice": "Imagen Alpine 3.23.",
-      "encontre": "`deploy/respaldo/Dockerfile` usa `alpine:3.25`."
-    },
-    {
       "id": "DF-32",
       "archivo": "docs/plan/02_Arquitectura_v1.md",
       "seccion": "§9, fila «Búsqueda»",
@@ -4724,7 +4720,11 @@
     {"ref": "respaldo", "archivo": "deploy/respaldo/respaldar.sh", "contiene": "RESPALDO_DIAS=\"${RESPALDO_DIAS:-30}\""},
     {"ref": "respaldo", "archivo": "deploy/respaldo/respaldar.sh", "contiene": "r2 copyto --retries 3"},
     {"ref": "respaldo", "archivo": "deploy/respaldo/respaldar.sh", "contiene": "fallo \"el volcado salió vacío\""},
-    {"ref": "respaldo", "archivo": "deploy/railway/README.md", "contiene": "| **Deploy → Cron Schedule** | `0 * * * *` (cada hora, en el minuto 0) |"},
+    {
+      "ref": "respaldo",
+      "archivo": "deploy/railway/README.md",
+      "contiene": "| **Deploy → Cron Schedule** | `0 * * * *` (cada hora, en el minuto 0) |"
+    },
     {"ref": "respaldo", "archivo": "deploy/railway/README.md", "contiene": "regla `respaldos-90-dias`"},
     {"ref": "despliegue", "archivo": ".github/workflows/deploy.yml", "contiene": "RAILWAY_CLI_VERSION: \"5.71.0\""},
     {
@@ -4923,8 +4923,6 @@
       "contiene": "uno por ambiente, limitados a sus dos buckets"
     },
     {"ref": "DF-29", "archivo": "docs/plan/05_Operacion.md", "contiene": "*versioning* del bucket activado"},
-    {"ref": "DF-31", "archivo": "deploy/respaldo/README.md", "contiene": "Imagen Alpine 3.23"},
-    {"ref": "DF-31", "archivo": "deploy/respaldo/Dockerfile", "contiene": "FROM alpine:3.25"},
     {
       "ref": "DF-32",
       "archivo": "docs/plan/02_Arquitectura_v1.md",
