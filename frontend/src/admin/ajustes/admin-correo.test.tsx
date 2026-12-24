@@ -277,6 +277,30 @@ describe('el correo comprobado en Ajustes (US-45)', () => {
     await waitFor(() => expect(dice()).toEqual([TEXTOS_CORREO.esperando]));
   });
 
+  it('si guarda otro correo mientras se manda el de antes, la respuesta vieja no lo deja sin decir cómo está', async () => {
+    const { sim, u } = montar({ correo: { estado: 'falta' } });
+    await waitFor(() => expect(boton('Mandar el correo')).toBeEnabled());
+    let soltar = () => {};
+    sim.alContestar('mandarCorreo', () => new Promise<void>((listo) => (soltar = listo)));
+    await u.click(boton('Mandar el correo')!);
+    await u.clear(campo());
+    await u.type(campo(), 'nuevo@elpaso.example');
+    await u.click(guardar());
+    await waitFor(() => expect(sim.veces('cambiar')).toBe(1));
+    await act(async () => soltar()); // habla del correo de antes
+    await waitFor(() => expect(dice()).toContain(TEXTOS_CORREO.esperando));
+    expect(campo()).toHaveValue('nuevo@elpaso.example');
+  });
+
+  it('si otra persona cambió el correo mientras se mandaba, se ve el nuevo y cómo está', async () => {
+    const { sim, u } = montar({ correo: { estado: 'falta' } });
+    await waitFor(() => expect(boton('Mandar el correo')).toBeEnabled());
+    sim.cambiarPorFuera({ email: 'socio@elpaso.example' }); // «Mandar» ya contesta por el del socio
+    await u.click(boton('Mandar el correo')!);
+    await waitFor(() => expect(campo()).toHaveValue('socio@elpaso.example'));
+    await waitFor(() => expect(dice()).toEqual([TEXTOS_CORREO.esperando]));
+  });
+
   // @ac AC-45.6
   it('a un gerente se lo enseña sin poder cambiarlo ni pedir nada; lo demás sí lo guarda', async () => {
     const { sim, u } = montar({ rol: 'otro', correo: { estado: 'esperando', puede_desde: new Date(Date.now() + 1e7).toISOString() } });

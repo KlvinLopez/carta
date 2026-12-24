@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-24",
-  "actualizado_texto": "24 de diciembre de 2026: ya está hecho el correo que se comprueba con un botón (B22). No hay ninguna pregunta abierta. Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el correo hola@carta.cooking (P14); el respaldo de cada hora y la copia del disco (P12), que ya puedes empezar en staging; los agentes de prueba en tu laptop (P10) y dos cuentas desde tu laptop (P13)",
-  "edicion": "2026-12-24-2",
+  "actualizado_texto": "24 de diciembre de 2026: ya está hecho el correo que se comprueba con un botón (B22). Hay una pregunta abierta, sin prisa: los usuarios simulados antes del primer restaurante (B30). Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el correo hola@carta.cooking (P14); el respaldo de cada hora y la copia del disco (P12), que ya puedes empezar en staging; los agentes de prueba en tu laptop (P10) y dos cuentas desde tu laptop (P13)",
+  "edicion": "2026-12-24-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -313,6 +313,103 @@
     {"tarjeta": "B22", "archivo": "app/services/alertas.py", "contiene": "correo_comprobado.correo_que_vale(fila)"}
   ],
   "tarjetas": [
+    {
+      "id": "B30", "seccion": "decidir", "grupo": "capacidad",
+      "corto": "Usuarios simulados: la noche y los visitantes",
+      "titulo": "Usuarios simulados antes del primer restaurante: ¿así?",
+      "cuando": "Sin prisa: antes del primer restaurante",
+      "escena": {
+        "titulo": "Un viernes a las 21:00, sin clientes de verdad",
+        "pasos": [
+          {
+            "a": "comensal",
+            "como": "Doce comensales simulados",
+            "t": "Cuatro mesas piden a la vez. A uno se le va la red al confirmar y otro toca dos veces."
+          },
+          {
+            "a": "mesero",
+            "como": "Dos meseros y un capitán simulados",
+            "t": "Dan entrada, atienden, sirven y validan los pagos."
+          },
+          {
+            "a": "carta",
+            "como": "La corrida",
+            "t": "Compara lo que vio cada teléfono con lo que quedó cobrado. Si falta un platillo o un peso, sale en rojo.",
+            "tipo": "ok"
+          },
+          {
+            "a": "comensal",
+            "como": "Un visitante sin guion",
+            "t": "Es un agente con prisa que nunca ha visto Carta. Quiere pagar y no encuentra dónde.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "calvin",
+            "como": "Tú",
+            "t": "Lees una lista corta de lo que confundió, ya repetido por la maestra.",
+            "tipo": "ok"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Quién prueba qué",
+          "columnas": ["Los guiones de hoy", "La noche", "Los visitantes", "El plugin en tu laptop (P10)"],
+          "filas": [
+            [
+              "Quién actúa",
+              "De uno a tres teléfonos",
+              "16 a la vez",
+              "Cinco agentes con personaje",
+              "Siete agentes, sólo comensales"
+            ],
+            [
+              "Qué encuentra",
+              "Un flujo que se rompió",
+              "Lo que falla cuando todo pasa junto",
+              "Lo que no se entiende",
+              "Lo que no se entiende al ver el menú"
+            ],
+            ["Mesero, capitán y dueña", "Uno a la vez", "Sí", "Sí", "No"],
+            [
+              "Cuándo",
+              "En cada cambio",
+              "Antes de cada versión",
+              "Antes del primer restaurante",
+              "Cuando quieras, contra staging"
+            ]
+          ]
+        }
+      ],
+      "problema": [
+        "Corren en la máquina de la sesión, contra una copia de Carta hecha para eso. No tocan staging ni producción y no usan ninguna cuenta tuya.",
+        "No sé cuánto gasta un visitante de tu plan de Claude. Por eso corre uno, te digo cuánto fue y tú decides si siguen los otros cuatro.",
+        "Lo que diga un visitante no se vuelve tarea hasta que la maestra lo repite: un agente se puede equivocar.",
+        "No sustituye tu prueba con teléfonos de verdad (P1): aquí no hay Safari, sonido ni pantalla bloqueada."
+      ],
+      "relacion": [],
+      "fuente": "docs/specs/008-usuarios-simulados/spec.md; docs/plan/perf/2026-11-13-modelo-de-capacidad.md («Usuarios simulados antes de la alfa»); pasos de P10",
+      "opciones": [
+        {
+          "t": "Sí a las dos, con un visitante primero",
+          "rec": true,
+          "efectos": [
+            "La noche se construye después de mudar el panel, porque usa los mismos guiones.",
+            "Después corre un visitante y te digo cuánto gastó. Los otros cuatro esperan tu sí.",
+            "Alguien prueba por fin los papeles de mesero, capitán y dueña sin saberse el camino."
+          ]
+        },
+        {
+          "t": "Sólo la noche; de visitantes me basta el plugin",
+          "efectos": [
+            "Menos trabajo y nada de gasto en agentes.",
+            "Lo que confunda a un mesero o a una dueña lo descubre el primer restaurante."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
     {
       "id": "B22", "seccion": "hecho",
       "titulo": "El correo de avisos se comprueba con un botón",
@@ -822,12 +919,12 @@
       "id": "B10", "seccion": "por_hacer",
       "titulo": "Usuarios simulados: las tres capas antes del primer restaurante",
       "tu_respuesta": "Las tres capas antes del primer restaurante.",
-      "decision": "Antes del primer restaurante corren las tres capas: robots con k6 (es T-4.4), de 10 a 20 teléfonos emulados con Playwright y agentes de prueba con personaje. Las capas 2 y 3 se especifican primero (/especificar) y entran a 04 con su número. El costo de la capa 3 se estima antes de correrla.",
-      "quien": "La maestra especifica las capas 2 y 3; después, una hija por capa.",
-      "tu_parte": "Aprobar la spec y el costo estimado de la capa 3.",
+      "decision": "Antes del primer restaurante corren las tres capas: los robots de carga (T-4.4, ya hechos), una noche entera con unos dieciséis teléfonos emulados y agentes de prueba con personaje. Las capas 2 y 3 están propuestas en la Spec 008. El costo de la capa 3 se mide con un solo agente antes de correr los demás.",
+      "quien": "La maestra ya escribió la propuesta (Spec 008). Con tu respuesta a B30, una hija por capa.",
+      "tu_parte": "Contestar B30.",
       "cuando": "Antes del primer restaurante",
-      "relacion": ["B11"],
-      "fuente": "docs/plan/perf/2026-11-13-modelo-de-capacidad.md (usuarios simulados, tres capas); 04 §8, T-4.4"
+      "relacion": ["B11", "B30"],
+      "fuente": "docs/specs/008-usuarios-simulados/spec.md; docs/plan/perf/2026-11-13-modelo-de-capacidad.md (usuarios simulados, tres capas); 04 §8, T-4.4"
     },
     {
       "id": "A3", "seccion": "por_hacer",
@@ -1586,7 +1683,7 @@
       "cuando": "Antes del primer restaurante real",
       "por_que": "Son las dos mitades de B24. Hoy, si algo se rompe, se pierde hasta un día; con el horario nuevo, como mucho una hora. La copia del disco es el camino más corto para volver, sin terminal; vive dentro de Railway, así que no sustituye a nuestro respaldo.",
       "pasos": [
-        "El código que guarda uno por hora ya está en staging: se desplegó el 23 de diciembre a las 20:22, hora del centro. Empieza por staging.",
+        "El código que guarda uno por hora ya está en staging: se desplegó el 23 de diciembre a las 20:22, hora del centro, y su primer respaldo, a las 22:00, salió bien. Empieza por staging.",
         "Railway → staging → respaldo → Settings → Deploy → Cron Schedule: cambia 0 4 * * * por 0 * * * *. En la franja, Details (debe salir sólo ese cambio) → Deploy. Los pasos completos están en deploy/railway/README.md §D, «Una vez».",
         "Pasada la siguiente hora en punto, Deployments → el último → View Logs debe terminar en «respaldo: listo». Si no, pásame el log.",
         "Si salió bien, ve a produccion → respaldo → Deployments. El último despliegue en verde debe ser del 23 de diciembre a las 20:22 o posterior. Si es más viejo, no cambies el horario y dímelo: con el código de antes se juntarían 720 archivos en un mes. Si es ése, cambia el horario igual que en staging.",
