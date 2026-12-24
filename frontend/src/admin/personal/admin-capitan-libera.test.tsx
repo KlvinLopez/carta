@@ -104,8 +104,9 @@ describe('el interruptor del dueño en Personal', () => {
   it('nace apagado, dice qué pasa al encenderlo, y tocarlo lo guarda', async () => {
     const { sim, u } = montar();
     expect(await interruptor()).toHaveAttribute('aria-checked', 'false');
-    // Sin decir que queda a su nombre: es verdad en la base, pero el dueño no lo ve en ninguna pantalla.
     expect(screen.getByText('Encendido, un capitán puede dejar libre una mesa que todavía debe. Un mesero no puede.')).toBeInTheDocument();
+    // Y dónde se ve después (AC-29.18, T-4.54).
+    expect(screen.getByText('Arriba de tu Menú ves las que se liberaron sin cobrar en los últimos 30 días, y quién lo hizo.')).toBeInTheDocument();
     expect(screen.queryByText(/registrad/)).not.toBeInTheDocument();
     expect(screen.queryByText(SIN_CAPITAN)).not.toBeInTheDocument();
     await u.click(await interruptor());
