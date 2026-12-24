@@ -219,6 +219,13 @@ def test_lo_que_sube_respaldar_sh_cuenta_como_respaldo(tmp_path: Path, entorno: 
     assert ultimo_respaldo(subidos, prefijo_de(entorno), AHORA) == AHORA
 
 
+def test_el_primer_respaldo_por_hora_de_staging_cuenta() -> None:
+    """Medido en staging el 24 de diciembre de 2026: nombre y tamaño del de las 04:00 UTC."""
+    llego = datetime(2026, 12, 24, 4, 0, 23, tzinfo=UTC)
+    objeto = ObjetoGuardado("respaldos/staging/2026-12-24T040020Z.dump.age", 247_873, llego)
+    assert ultimo_respaldo([objeto], prefijo_de("staging"), llego) == llego
+
+
 def test_la_edad_es_la_hora_en_que_llego_no_la_del_nombre() -> None:
     viejo_de_nombre = respaldo_pruebas.nombre(AHORA - timedelta(days=9))
     objeto = guardado(AHORA, nombre=viejo_de_nombre)
@@ -277,6 +284,9 @@ async def test_atrasado_manda_un_evento_y_un_correo_que_dice_desde_cuando(
             id="otros nombres",
         ),
         pytest.param([guardado(AHORA, carpeta="produccion")], id="de otro ambiente"),
+        pytest.param(
+            [ObjetoGuardado(respaldo_pruebas.nombre(AHORA), 4096, AHORA)], id="suelto, sin carpeta"
+        ),
         pytest.param([guardado(AHORA, tamano=0)], id="vacío"),
         pytest.param([guardado(AHORA + timedelta(hours=2))], id="del futuro"),
     ],
@@ -476,6 +486,20 @@ async def test_la_vuelta_que_falla_se_reintenta_y_se_descarta_si_vuelve_a_faltar
     await mundo.tras(hours=2)  # ya pasaron 3 h 30 min: el «ya hay» dejó de ser cierto
     await mundo.tras(hours=1)
     assert mundo.correo.asuntos == [NO_SALEN, NO_SALEN]
+
+
+async def test_la_vuelta_que_no_salio_no_sale_despues_con_la_hora_vieja(mundo: Mundo) -> None:
+    mundo.r2.objetos = [guardado(AHORA - timedelta(hours=4))]
+    await mundo.ciclo()
+    mundo.r2.objetos = [guardado(AHORA + timedelta(minutes=30))]
+    mundo.correo.falla = ErrorCorreo("Resend respondió 500")
+    await mundo.tras(hours=1)  # la vuelta no sale
+    await mundo.tras(hours=3)  # otra caída, y su aviso tampoco sale
+    mundo.correo.falla = None
+    mundo.r2.objetos = [guardado(mundo.reloj.ahora + timedelta(minutes=30))]
+    await mundo.tras(hours=1)
+    assert mundo.correo.asuntos == [NO_SALEN, YA_HAY]
+    assert "llegó a R2 el 2026-12-27 16:30 UTC" in mundo.correo.enviados[-1][2]
 
 
 async def test_sin_resend_quedan_el_evento_y_el_log(

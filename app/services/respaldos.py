@@ -201,7 +201,11 @@ class VigiaDeRespaldos:
         )
 
     async def _atrasado(self, ultimo: datetime | None, ahora: float) -> None:
-        self._vuelta = None  # un «ya hay respaldo» que no salió ya no es cierto
+        if self._vuelta is not None:
+            # Un «ya hay respaldo» que no salió ya no es cierto, pero el aviso que cerraba sí llegó:
+            # al volver otra vez se avisa con la hora nueva.
+            self._vuelta = None
+            self._pudo_llegar_un_correo = True
         if ultimo is None:
             que = f"en R2 no hay ningún respaldo de la base de {self.entorno}"
         else:
