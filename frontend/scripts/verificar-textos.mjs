@@ -146,11 +146,13 @@ const losQueFaltan = (pagina, textos) =>
     // Con tamaño, sin estar escondido y sin nada encima: lo que queda detrás de una hoja abierta no cuenta.
     const aLaVista = (el) => {
       el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-      const caja = el.getClientRects()[0];
-      if (!caja || caja.width <= 1 || caja.height <= 1) return false;
       if (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
-      const encima = document.elementFromPoint(caja.x + caja.width / 2, caja.y + caja.height / 2);
-      return encima !== null && (el.contains(encima) || (encima !== document.body && encima !== document.documentElement && encima.contains(el)));
+      // Un texto partido en renglones tiene un rectángulo por cada uno, y el primero puede quedar en nada.
+      return [...el.getClientRects()].some((caja) => {
+        if (caja.width <= 1 || caja.height <= 1) return false;
+        const encima = document.elementFromPoint(caja.x + caja.width / 2, caja.y + caja.height / 2);
+        return encima !== null && (el.contains(encima) || (encima !== document.body && encima !== document.documentElement && encima.contains(el)));
+      });
     };
     const todos = [...document.body.querySelectorAll('*')];
     const seLee = (texto) =>
@@ -241,7 +243,8 @@ async function main() {
       );
       const nacidos = await nacidosDeUnTexto(pagina);
       for (const clave of claves) if (!faltan.includes(clave)) vistos.set(clave, [...(vistos.get(clave) ?? []), nombre]);
-      const queDice = faltan.length ? `no se lee: ${faltan.join(', ')}; la página dice «${(await pagina.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 300)}»` : '';
+      const escritos = faltan.length ? await pagina.evaluate((textos) => textos.map((t) => document.body.textContent.includes(t)), faltan.map((c) => TEXTOS[c])) : [];
+      const queDice = faltan.length ? `no se lee: ${faltan.map((c, i) => `${c}${escritos[i] ? ' (está en la página, pero no a la vista)' : ''}`).join(', ')}; la página dice «${(await pagina.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 300)}»` : '';
       // @ac AC-43.16
       comprobar(`${nombre}: se lee tal cual ${claves.join(', ')}`, faltan.length === 0 && nacidos.length === 0, [queDice, nacidos.length && `nacieron: ${nacidos.join(', ')}`].filter(Boolean).join('; '));
     }
@@ -391,11 +394,20 @@ async function main() {
     }
     {
       const apuntes = { ejecuciones: [], avisos: [] };
-      const pagina = await (await contexto({ storageState: guardada, bypassCSP: true }, apuntes)).newPage();
+      // La política se quita de la respuesta: `bypassCSP` de Playwright no apaga Trusted Types en WebKit.
+      const sinPolitica = await contexto({ storageState: guardada, serviceWorkers: 'block' }, apuntes);
+      let quitada = 0;
+      await sinPolitica.route(suMesa, async (ruta) => {
+        const respuesta = await ruta.fetch();
+        const { 'content-security-policy': politica, ...cabeceras } = respuesta.headers();
+        if (politica) quitada += 1;
+        await ruta.fulfill({ response: respuesta, headers: cabeceras });
+      });
+      const pagina = await sinPolitica.newPage();
       await pagina.goto(suMesa);
       const corrio = await esperarA(() => apuntes.ejecuciones.length > 0, { plazo: 10_000 });
       const nacidos = await nacidosDeUnTexto(pagina);
-      comprobar('control: y sin política, el código de la nota corre y se ve que nació de un texto', corrio && nacidos.includes('img') && (await losQueFaltan(pagina, [TEXTOS.nota])).length === 1, `${JSON.stringify(apuntes)} ${nacidos.join()}`);
+      comprobar('control: y sin política, el código de la nota corre y se ve que nació de un texto', quitada === 1 && corrio && nacidos.includes('img') && (await losQueFaltan(pagina, [TEXTOS.nota])).length === 1, `${quitada} ${JSON.stringify(apuntes)} ${nacidos.join()}`);
       await pagina.context().close();
     }
 
