@@ -22,26 +22,15 @@ jobs:
           echo "NODE_PATH=$RUNNER_TEMP/playwright/node_modules" >> "$GITHUB_ENV"
           time "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install webkit
           du -sh ~/.cache/ms-playwright
-      - name: ¿Faltan bibliotecas?
+      - name: ¿Arranca sin instalar bibliotecas?
         run: |
-          time (sudo "$(command -v node)" "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install-deps webkit > deps.log 2>&1) || true
-          grep -E 'newly installed|upgraded|^Get:' deps.log | tail -40 || true
-      - name: Sonda sin panel.localhost en hosts
+          node -e "require('playwright').webkit.launch().then((b)=>{console.log('arranca', b.version()); return b.close()}).catch((e)=>{console.log(e.message.slice(0,3000))})"
+      - name: Bibliotecas
         run: |
-          getent hosts panel.localhost || echo "getent no resuelve panel.localhost"
-          SONDA_CA="$RUNNER_TEMP/ca.pem" node sonda/sonda.cjs
-      - name: Sonda con panel.localhost en hosts y CA de confianza
-        run: |
-          echo "127.0.0.1 panel.localhost" | sudo tee -a /etc/hosts
-          # La sonda crea su CA: primero una corrida para sacarla, luego se confía y se repite.
-          cat > pre.cjs <<'EOF'
-          const { execFileSync } = require('node:child_process');
-          const d = process.env.RUNNER_TEMP + '/ca';
-          require('node:fs').mkdirSync(d, { recursive: true });
-          execFileSync('openssl', ['req','-x509','-newkey','rsa:2048','-nodes','-days','2','-keyout',d+'/ca.key','-out',d+'/ca.crt','-subj','/CN=sonda-ca2','-addext','basicConstraints=critical,CA:TRUE','-addext','keyUsage=critical,keyCertSign']);
-          EOF
-          node pre.cjs
-          sudo cp "$RUNNER_TEMP/ca/ca.crt" /usr/local/share/ca-certificates/sonda.crt
-          sudo update-ca-certificates
-          sed -i "s#r('req', '-x509'.*#require('node:fs').copyFileSync(process.env.RUNNER_TEMP + '/ca/ca.crt', join(dir, 'ca.pem')); require('node:fs').copyFileSync(process.env.RUNNER_TEMP + '/ca/ca.key', join(dir, 'ca.key'));#" sonda/sonda.cjs
-          SONDA_CONFIA=1 node sonda/sonda.cjs
+          start=$(date +%s); sudo "$(command -v node)" "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install-deps webkit > deps.log 2>&1 || true; echo "install-deps $(( $(date +%s) - start )) s"
+          grep -E 'newly installed|^Get:' deps.log | awk '{print $NF, $(NF-1)}' | tail -5 || true
+          grep -c '^Get:' deps.log || true
+          grep 'newly installed' deps.log || true
+          sed -n '/The following NEW packages/,/upgraded/p' deps.log | head -20
+      - name: Sonda 2
+        run: node sonda/sonda2.cjs
