@@ -168,7 +168,7 @@ footer{color:var(--tinta3);font-size:.86rem;margin-top:40px}
 </g>
 <text x="235" y="302" text-anchor="middle" fill="currentColor">una imagen Docker: API FastAPI + PWA</text>
 <text x="235" y="324" text-anchor="middle" fill="currentColor">PostgreSQL 18 con volumen</text>
-<text x="235" y="346" text-anchor="middle" fill="currentColor">servicio de respaldo diario</text>
+<text x="235" y="346" text-anchor="middle" fill="currentColor">servicio de respaldo</text>
 <text x="235" y="380" text-anchor="middle" class="ch" fill="currentColor">avisos por LISTEN/NOTIFY y líneas SSE</text>
 <path d="M235 182V248" stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#ctx-f)"/>
 <text x="243" y="214" class="ch" fill="currentColor">proxy con la cabecera secreta del borde</text>
@@ -271,7 +271,7 @@ footer{color:var(--tinta3);font-size:.86rem;margin-top:40px}
 <text x="538" y="460" text-anchor="middle" class="ch" fill="currentColor">clave_idempotencia</text>
 <rect x="676" y="360" width="122" height="110" rx="18" fill="currentColor" fill-opacity=".06" stroke="currentColor" stroke-opacity=".6"/>
 <text x="737" y="384" text-anchor="middle" class="tt" fill="currentColor">respaldo</text>
-<text x="737" y="406" text-anchor="middle" class="ch" fill="currentColor">cron 04:00 UTC</text>
+<text x="737" y="406" text-anchor="middle" class="ch" fill="currentColor">cada hora en punto</text>
 <text x="737" y="424" text-anchor="middle" class="ch" fill="currentColor">pg_dump 18</text>
 <text x="737" y="442" text-anchor="middle" class="ch" fill="currentColor">cifra con age</text>
 <rect x="438" y="520" width="360" height="62" rx="18" fill="currentColor" fill-opacity=".06" stroke="currentColor" stroke-opacity=".6"/>
@@ -525,20 +525,20 @@ footer{color:var(--tinta3);font-size:.86rem;margin-top:40px}
 
 <figure class="dibujo" id="d-respaldo">
 <div class="lienzo">
-<svg viewBox="0 0 790 330" role="img" aria-label="Diagrama de flujo del respaldo y la restauración: cada día a las 04:00 UTC el servicio de respaldo vuelca la base con pg_dump, la cifra con la llave pública de age y la sube a R2 privado, comprueba el tamaño y poda lo de más de 30 días; para restaurar se descifra con la llave privada fuera del servidor, con un guion se restaura en una base temporal y se cuentan las filas, y en una segunda copia sin datos se corren las pruebas de integración.">
+<svg viewBox="0 0 790 330" role="img" aria-label="Diagrama de flujo del respaldo y la restauración: cada hora en punto el servicio de respaldo vuelca la base con pg_dump, la cifra con la llave pública de age y la sube a R2 privado, comprueba el tamaño y poda: deja 48 horas enteras y uno por día durante 30; para restaurar se descifra con la llave privada fuera del servidor, con un guion se restaura en una base temporal y se cuentan las filas, y en una segunda copia sin datos se corren las pruebas de integración.">
 <defs>
 <marker id="rs-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
 </defs>
-<text x="10" y="22" class="tt" fill="currentColor">Respaldo (hoy, cada día)</text>
+<text x="10" y="22" class="tt" fill="currentColor">Respaldo (cada hora, con el horario de P12)</text>
 <g fill="currentColor" fill-opacity=".07" stroke="currentColor" stroke-opacity=".55">
 <rect x="10" y="36" width="140" height="74" rx="16"/><rect x="170" y="36" width="140" height="74" rx="16"/><rect x="330" y="36" width="140" height="74" rx="16"/><rect x="490" y="36" width="140" height="74" rx="16"/><rect x="650" y="36" width="130" height="74" rx="16"/>
 </g>
 <g text-anchor="middle" fill="currentColor">
-<text x="80" y="66" class="tt">cron 0 4 * * *</text><text x="80" y="86" class="ch">04:00 UTC, Railway</text>
+<text x="80" y="66" class="tt">cron 0 * * * *</text><text x="80" y="86" class="ch">en punto, Railway</text>
 <text x="240" y="66" class="tt">pg_dump -Fc</text><text x="240" y="86" class="ch">cliente 18 = servidor</text>
 <text x="400" y="66" class="tt">age</text><text x="400" y="86" class="ch">sólo la llave pública</text>
 <text x="560" y="66" class="tt">rclone a R2</text><text x="560" y="86" class="ch">respaldos/‹entorno›/</text>
-<text x="715" y="66" class="tt">verifica</text><text x="715" y="86" class="ch">tamaño · poda 30 días</text>
+<text x="715" y="66" class="tt">verifica</text><text x="715" y="86" class="ch">tamaño · poda</text>
 </g>
 <g stroke="currentColor" stroke-width="1.6" fill="none" marker-end="url(#rs-f)">
 <path d="M150 73H168"/><path d="M310 73H328"/><path d="M470 73H488"/><path d="M630 73H648"/>

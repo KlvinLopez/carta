@@ -66,6 +66,8 @@ PROYECTO_PERMITIDO = "carta"
 ENVIRONMENT_PERMITIDO = "staging"
 RAMA_DE_STAGING = "master"
 SERVICIOS_OPERABLES = ("api", "respaldo")
+# Un respaldo cada hora (B24, T-4.50). Lo cambia Calvin en el panel; aquí sólo se avisa.
+CRON_DEL_RESPALDO = "0 * * * *"
 PLAZO_PETICION_S = 30.0
 PAUSA_ESPERA_S = 10.0
 PLAZO_MAXIMO_S = 3600.0
@@ -991,6 +993,12 @@ def avisos(
                 )
         if servicio.espera_ci is False:
             lista.append(f"{servicio.nombre}: Wait for CI está apagado")
+        if servicio.nombre == "respaldo" and servicio.cron != CRON_DEL_RESPALDO:
+            lista.append(
+                f"respaldo: su horario es «{limpio(servicio.cron or 'ninguno', 40)}», no "
+                f"«{CRON_DEL_RESPALDO}» (lo cambia Calvin en Settings → Deploy → Cron Schedule: "
+                "deploy/railway/README.md, §D)"
+            )
         for nombre in sin_sellar.get(servicio.nombre, []):
             lista.append(f"{servicio.nombre}: {nombre} está sin sellar (Variables → ⋮ → Seal)")
         for nombre in (fuera_de_guia or {}).get(servicio.nombre, []):

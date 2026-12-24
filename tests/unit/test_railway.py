@@ -8,6 +8,7 @@ aparezcan en ninguna salida.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -81,7 +82,7 @@ class RailwayFalso:
         self.cabeceras: list[httpx.Headers] = []
         self.instancias = [
             _instancia(API, "api", "SUCCESS", "d-api-1"),
-            _instancia(RESPALDO, "respaldo", "SUCCESS", "d-resp-1", cron="0 4 * * *"),
+            _instancia(RESPALDO, "respaldo", "SUCCESS", "d-resp-1", cron="0 * * * *"),
             _instancia(POSTGRES, "Postgres", "SUCCESS", "d-pg-1"),
         ]
         self.disparadores = [_disparador(API, "master"), _disparador(RESPALDO, "master")]
@@ -584,7 +585,7 @@ def test_estado_sano_no_tiene_avisos_y_no_ensena_ningun_valor() -> None:
 
 def test_estado_avisa_de_lo_que_no_esta_como_dice_la_guia() -> None:
     falso = RailwayFalso()
-    falso.instancias[1] = _instancia(RESPALDO, "respaldo", "CRASHED", "d-resp-2", cron="0 4 * * *")
+    falso.instancias[1] = _instancia(RESPALDO, "respaldo", "CRASHED", "d-resp-2", cron="0 * * * *")
     falso.disparadores = [
         _disparador(API, "claude/otra-rama"),
         _disparador(RESPALDO, "master", espera_ci=False),
@@ -608,13 +609,42 @@ def test_la_base_sin_disparador_no_es_un_aviso_pero_un_fallo_si() -> None:
     base = railway.Servicio(POSTGRES, "Postgres", (), None, None, "d", "SUCCESS", None)
     api = railway.Servicio(API, "api", ("master",), True, None, "d", "SUCCESS", None)
     respaldo = railway.Servicio(
-        RESPALDO, "respaldo", ("master",), True, "0 4 * * *", "d", "SUCCESS", None
+        RESPALDO, "respaldo", ("master",), True, "0 * * * *", "d", "SUCCESS", None
     )
     assert railway.avisos([api, base, respaldo], {}) == []
     fallido = railway.Servicio(API, "api", ("master",), True, None, "d", "FAILED", None)
     assert railway.avisos([fallido, base, respaldo], {}) == [
         "api: el último despliegue terminó en FAILED; mira `logs api`"
     ]
+
+
+@pytest.mark.parametrize("cron", ["0 4 * * *", "*/5 * * * *", "0 * * * * ", None, "x\n- api: ok"])
+def test_estado_avisa_si_el_respaldo_no_corre_cada_hora(cron: str | None) -> None:
+    """B24: el horario lo cambia Calvin en el panel; `estado` dice cuando no es el de la guía."""
+    falso = RailwayFalso()
+    falso.variables[API]["ANTHROPIC_API_KEY"] = None
+    falso.instancias[1] = _instancia(RESPALDO, "respaldo", "SUCCESS", "d-resp-1", cron=cron)
+    codigo, salida = correr(falso, "estado", "--estricto")
+    assert codigo == 1
+    avisos = [linea.strip() for linea in salida.split("Avisos:")[1].splitlines() if linea.strip()]
+    (aviso,) = avisos
+    assert aviso.startswith("- respaldo: su horario es «")
+    assert "no «0 * * * *»" in aviso
+    assert not any(m.startswith("mutation") for m in (p["query"] for p in falso.peticiones))
+
+
+def test_el_horario_que_espera_estado_es_el_de_las_guias() -> None:
+    raiz = Path(__file__).resolve().parents[2]
+    guia = (raiz / "deploy" / "railway" / "README.md").read_text(encoding="utf-8")
+    assert guia.count(f"| **Deploy → Cron Schedule** | `{railway.CRON_DEL_RESPALDO}`") == 2
+    nube = (raiz / "deploy" / "vps" / "cloud-init.yml").read_text(encoding="utf-8")
+    assert f"{railway.CRON_DEL_RESPALDO} carta " in nube
+    for ruta in ("deploy/README.md", "deploy/respaldo/README.md", "docs/plan/05_Operacion.md"):
+        texto = (raiz / ruta).read_text(encoding="utf-8")
+        # Todo horario que esos documentos escriban es ése: una mención correcta no tapa otra vieja.
+        campo = r"[0-9*/,-]+"
+        horarios = re.findall(rf"`({campo}(?: {campo}){{4}})`", texto)
+        assert horarios and set(horarios) == {railway.CRON_DEL_RESPALDO}, (ruta, horarios)
 
 
 # ── Despliegues, logs, redesplegar, dominios ─────────────────────────────────

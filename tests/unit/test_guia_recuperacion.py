@@ -212,3 +212,103 @@ def test_las_ordenes_de_psql_apuntan_a_guiones_que_existen() -> None:
     ]
     for carpeta, guion in ordenes:
         assert (RAIZ / carpeta / guion).is_file(), guion
+
+
+def test_el_ensayo_no_manda_a_tocar_produccion_al_regresar_staging() -> None:
+    """El paso 8 reusa «Regresar a la base de antes», que está escrito para producción: repite sus
+    cambios para staging, o quien ensaya apaga producción (T-4.50)."""
+    ensayo = SECCIONES["8.14"]
+    paso = _normal(ensayo[ensayo.index("\n8. ") :].split("\n\n")[0])
+    for frase in ("los cambios del paso 6", "selector en **staging**", "**Redeploy**"):
+        assert frase in paso, frase
+    assert "El workflow de producción no se toca" in paso
+
+
+# --- Lo que Calvin pega para escoger y bajar el respaldo (T-4.50) --------------------------------
+
+EJEMPLO = re.compile(
+    r"daño el (\d+) a las (\d\d):(\d\d) \(te llaman a las (\d\d):(\d\d)\) → el (\d+) a las "
+    r"(\d\d):(\d\d) UTC → `(\d{4}-\d\d-(\d\d)T(\d\d))`, que se hizo a las (\d\d):00\."
+)
+
+
+def _paso(seccion: str, numero: int) -> str:
+    texto = SECCIONES[seccion]
+    desde = texto.index(f"\n{numero}. ")
+    hasta = texto.find(f"\n{numero + 1}. ", desde)
+    return _normal(texto[desde : hasta if hasta > 0 else len(texto)])
+
+
+def _fecha_admitida(fecha: str) -> bool:
+    """El `case` de `restaurar.sh` que rechaza una fecha mal escrita, tal cual, con ésta."""
+    bloques = re.findall(
+        r'^  case "\$fecha" in\n.*?^  esac$', _leer("scripts/restaurar.sh"), re.M | re.S
+    )
+    (bloque,) = [b for b in bloques if "la fecha debe ser" in b]
+    guion = f'fallo() {{ exit 9; }}\nfecha="$1"\n{bloque}\n'
+    codigo = subprocess.run(["sh", "-c", guion, "sh", fecha], check=False).returncode
+    assert codigo in (0, 9)
+    return codigo == 0
+
+
+def test_el_ejemplo_del_paso_5_cuadra_y_es_de_antes_del_dano() -> None:
+    (dano, h, m, lh, lm, dia_utc, uh, um, fecha, dia_archivo, hora_archivo, hecho) = EJEMPLO.search(
+        _paso("8.6", 5)
+    ).groups()
+    assert (lh, lm) > (h, m), "la llamada llega después del daño: son dos horas distintas"
+    utc = int(h) + 6
+    assert (int(uh), um) == (utc % 24, m) and int(dia_utc) == int(dano) + utc // 24
+    assert (dia_archivo, hora_archivo) == (f"{int(dia_utc):02d}", uh), "el último de antes del daño"
+    assert int(hecho) == (int(hora_archivo) - 6) % 24
+    assert _fecha_admitida(fecha)
+
+
+def test_la_fecha_y_la_base_que_se_pegan_las_admite_restaurar_sh() -> None:
+    assert '$FECHA = "AAAA-MM-DDTHH"' in SECCIONES["8.6"]
+    assert (
+        '$BASE = "carta_restauracion_" + $FECHA.Replace("-", "").Replace("T", "_")'
+        in SECCIONES["8.6"]
+    )
+    (linea,) = re.findall(r"^(FECHA=AAAA-MM-DDTHH; .*); echo \$BASE$", SECCIONES["8.12"], re.M)
+    base = subprocess.run(
+        ["bash", "-c", linea.replace("AAAA-MM-DDTHH", "2026-12-27T02") + '; echo "$BASE"'],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert base == "carta_restauracion_20261227_02"
+    (patron,) = re.findall(r"grep -Eq '(\(\^\|_\)\(temporal[^']*)'", _leer("scripts/restaurar.sh"))
+    assert re.search(patron, base)
+    assert _fecha_admitida("2026-12-27T02") and not _fecha_admitida("AAAA-MM-DDTHH")
+
+
+@pytest.mark.parametrize(
+    ("seccion", "orden"),
+    [
+        ("8.6", "restaurar.sh $FECHA --entorno produccion "),
+        ("8.12", 'restaurar.sh "$FECHA" --entorno produccion '),
+        ("8.14", "restaurar.sh $FECHA --entorno staging "),
+        ("8.14", 'restaurar.sh "$FECHA" --entorno staging '),
+    ],
+)
+def test_la_orden_pasa_la_fecha_tal_cual(seccion: str, orden: str) -> None:
+    assert orden in SECCIONES[seccion]
+
+
+def test_lo_que_evita_restaurar_una_copia_con_el_dano() -> None:
+    assert "Toma el primer archivo de esa hora." in _paso("8.6", 6)
+    for frase in ("la última comanda", "**anteriores al daño, minutos incluidos**", "(en UTC)"):
+        assert frase in _paso("8.6", 6), frase
+    assert "**Nunca escribas `ultimo`**" in SECCIONES["8.6"]
+    assert "**Bórralo antes de 30 días**" in SECCIONES["8.12"]
+
+
+def test_el_minuto_en_que_no_estorba_el_respaldo() -> None:
+    rollback = GUIA[GUIA.index("\n## 3. ") : GUIA.index("\n## 5. ")]
+    assert "entre el minuto 10 y el 45" in _normal(rollback)
+    assert "entre el minuto 10 y el 45" in _paso("8.7", 1)
+
+
+def test_el_ensayo_se_hace_en_staging() -> None:
+    assert "El selector de Railway, en **staging**" in _paso("8.14", 5)
+    assert "en **staging** en todos los pasos" in _paso("8.14", 6)
