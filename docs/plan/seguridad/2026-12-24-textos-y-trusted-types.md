@@ -23,7 +23,7 @@
 
 ## 2. Por dónde entra cada texto y qué pantallas lo enseñan
 
-`node frontend/scripts/verificar-textos.mjs --tabla` escribe esta tabla. El guion guarda en cada campo un texto con una imagen y un `<script>` que encienden un marcador si corren, abre las pantallas en Chromium y comprueba tres cosas: que el texto se lee tal cual y a la vista, que el marcador sigue apagado y que la política no avisó de nada.
+`node frontend/scripts/verificar-textos.mjs --tabla` escribe esta tabla. El guion guarda en cada campo un texto con una imagen y un `<script>` que encienden un marcador si corren, abre las pantallas en Chromium y en WebKit y comprueba tres cosas: que el texto se lee tal cual y a la vista, que el marcador sigue apagado y que la política no avisó de nada.
 
 | Texto | Entra por | Lo enseñan |
 |---|---|---|
@@ -96,7 +96,8 @@ Cuando la política detiene algo, a Sentry llega un aviso con tres datos: **la r
 
 ## 6. Lo que esto no cubre
 
-- **WebKit.** Todo se comprobó en Chromium. Los guiones en WebKit llegan con T-4.51.
+- **Un iPhone de verdad.** El guion de textos corre también en el WebKit de Playwright, y ahí la política se aplica igual en las dos direcciones. No es iOS ni Safari. Un Safari que no la conozca la ignora (§1).
+- **La entrada con Google en WebKit.** `verificar-google.mjs` sólo corre en Chromium: usa opciones suyas para simular a Google y para bloquear ventanas.
 - **El Google de verdad.** En los guiones es una simulación. La prueba real es la de los teléfonos de Calvin en staging.
 - **Lo que pase antes de que cargue la aplicación** no se avisa, aunque sí se bloquea.
 - **Bajar a `informar` puede tardar en verse** en un teléfono con mala red: la copia guardada de la página conserva la política con que se guardó.
@@ -106,7 +107,9 @@ Cuando la política detiene algo, a Sentry llega un aviso con tres datos: **la r
 | Comando | Qué dice |
 |---|---|
 | `node frontend/scripts/verificar-textos.mjs` | §2, con dos controles: con una nota pintada como marcado, la política avisa; sin política, el código corre |
-| `node frontend/scripts/verificar-google.mjs` | §4 |
+| `node frontend/scripts/verificar-google.mjs` | §4, sólo en Chromium |
+| `node frontend/scripts/verificar-panel.mjs` | Que un script de la carta no puede traer código de Google: Trusted Types detiene un camino y `script-src` el otro |
+| `node frontend/scripts/verificar-todo.mjs` | Los nueve guiones, como la CI (`MOTOR=webkit` para el motor de Safari) |
 | `npm --prefix frontend test -- src/texto-como-codigo.test.ts src/observabilidad src/pwa src/admin/acceso` | La guarda del código, los avisos, el worker y el acceso |
 | `uv run pytest tests/unit/test_cabeceras.py tests/integration/test_cabeceras.py` | Las cabeceras de cada dirección en los tres modos |
 
