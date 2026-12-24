@@ -910,6 +910,7 @@ def test_la_aplicacion_solo_borra_de_tablas_sin_candado() -> None:
         "app/services/analitica.py": {"visita_analitica", "conteo_platillo_dia", "lote_analitica"},
         "app/services/aparatos.py": {"codigo_aparato"},
         "app/services/ciclo.py": {"item_orden"},
+        "app/services/correo_comprobado.py": {"comprobacion_correo"},
         "app/services/correcciones.py": {"item_orden", "reparto_cargo"},
         "app/services/entrada.py": {"solicitud_entrada"},
         "app/services/fotos_sin_uso.py": {"foto_por_borrar"},

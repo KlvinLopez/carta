@@ -41,6 +41,7 @@ def test_las_mayusculas_y_los_espacios_no_cambian_ninguna_huella(otra: str) -> N
     [
         ("Lupe+1@correo.example", "lupe@correo.example", True),
         ("lupe+a+b@correo.example", "lupe+c@correo.example", True),
+        # Gmail no da nombres de menos de 6 letras: ninguna de estas direcciones es de alguien.
         ("l.u.p.e@gmail.com", "lupe@gmail.com", True),
         ("lupe@googlemail.com", "Lu.pe+x@gmail.com", True),
         ("l.upe@correo.example", "lupe@correo.example", False),  # el punto sólo sobra en Gmail
@@ -67,7 +68,7 @@ def test_la_huella_no_es_la_de_la_direccion_sola(monkeypatch: pytest.MonkeyPatch
     """Con un volcado de la base y sin la llave no se puede probar direcciones hasta dar con una."""
     antes = huellas("lupe@correo.example")
     assert antes is not None and antes.exacta != antes.buzon
-    monkeypatch.setattr(settings, "SECRET_KEY", "otra-llave-de-pruebas-" + "x" * 32)
+    monkeypatch.setattr(settings, "SECRET_KEY", "x" * 48)
     ahora = huellas("lupe@correo.example")
     assert ahora is not None and ahora.exacta != antes.exacta and ahora.buzon != antes.buzon
 

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import AsyncIterator, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -310,6 +310,16 @@ async def test_el_correo_de_la_cuenta_ya_escrito_sirve_con_abrir_el_panel(
     assert await lupe.estado() == "de_la_cuenta" and escena.resend.llegaron == []
 
 
+@pytest.mark.ac("AC-45.1")
+async def test_guardar_otra_vez_el_mismo_correo_no_manda_otro(escena: Escena) -> None:
+    """Un panel de antes, o quien usa la API, puede mandar el correo sin haberlo cambiado."""
+    await escena.lupe.guardar(OTRO)
+    await escena.hace(timedelta(hours=1))
+    await escena.lupe.guardar(OTRO.upper())
+    assert len(escena.resend.llegaron) == 1
+    await escena.acepta(escena.resend.llegaron[0].pase)
+
+
 @pytest.mark.ac("AC-45.2")
 async def test_guardar_el_de_su_cuenta_no_manda_nada_y_volver_a_el_tampoco(escena: Escena) -> None:
     lupe = escena.lupe
@@ -466,6 +476,18 @@ async def test_solo_sirve_el_ultimo_envio(escena: Escena) -> None:
     assert primero != segundo
     await _no_sirve_para_decir_que_si(escena, primero)
     await escena.acepta(segundo)
+
+
+@pytest.mark.ac("AC-45.5")
+async def test_el_ultimo_lo_es_aunque_el_reloj_de_la_base_retroceda(escena: Escena) -> None:
+    lupe = escena.lupe
+    await lupe.guardar(OTRO)
+    await escena.hace(timedelta(minutes=-2))  # salió con la hora adelantada
+    await lupe.guardar("tercera@laceiba.example")
+    viejo, nuevo = escena.resend.llegaron
+    await _no_sirve_para_decir_que_si(escena, viejo.pase)
+    await escena.acepta(nuevo.pase)
+    assert await lupe.recibe() == "tercera@laceiba.example"
 
 
 @pytest.mark.ac("AC-45.5")
@@ -720,6 +742,23 @@ async def test_tres_por_restaurante_y_dice_la_hora_exacta(escena: Escena) -> Non
 
 
 @pytest.mark.ac("AC-45.7")
+async def test_dos_duenos_no_suman_mas_de_tres_en_su_restaurante(escena: Escena) -> None:
+    lupe = escena.lupe
+    socio = await fabricas.crear_usuario(escena.s)
+    restaurante = await escena.s.get(Restaurante, lupe.rid)
+    assert restaurante is not None
+    await fabricas.crear_operador(escena.s, restaurante, socio)
+    el_socio = replace(
+        lupe, uid=socio.firebase_uid, usuario_id=socio.id, cuenta="socio@correo.example"
+    )
+    await lupe.guardar(OTRO)
+    assert (await escena.otra_vez(lupe)).status_code == 200
+    assert (await escena.otra_vez(el_socio)).status_code == 200
+    await _no_caben(await escena.otra_vez(el_socio))
+    assert len(escena.resend.llegaron) == POR_RESTAURANTE
+
+
+@pytest.mark.ac("AC-45.7")
 async def test_tres_por_cuenta_entre_sus_restaurantes(escena: Escena) -> None:
     lupe = escena.lupe
     usuario = await escena.s.get(Usuario, lupe.usuario_id)
@@ -872,6 +911,26 @@ async def test_si_quiza_salio_gasta_uno_y_repetirlo_es_el_mismo_correo(
     assert len(demas) == 3
     assert all((r.clave, r.cuerpo) == (primero.clave, primero.cuerpo) for r in demas)
     await escena.acepta(primero.pase)
+
+
+@pytest.mark.ac("AC-45.1", "AC-45.27")
+async def test_un_fallo_que_nadie_previo_no_tumba_ajustes_ni_dice_la_direccion(
+    escena: Escena, caplog: pytest.LogCaptureFixture
+) -> None:
+    class Roto:
+        plazo = 1.0
+
+        async def enviar(self, para: str, *_: Any, **__: Any) -> None:
+            raise RuntimeError(f"no pude con {para}")
+
+    app.dependency_overrides[obtener_mandador] = lambda: Mandador(Roto())
+    with caplog.at_level(logging.DEBUG):
+        assert (await escena.lupe.guardar(OTRO)).status_code == 200
+    assert await escena.lupe.estado() == "sin_saber"  # no se sabe: gasta, y se puede repetir
+    formato = logging.Formatter()
+    propios = [r for r in caplog.records if r.name.startswith("carta.")]
+    assert any("quizá salió" in r.getMessage() for r in propios)
+    assert not any(OTRO in formato.format(r) for r in propios)
 
 
 @pytest.mark.ac("AC-45.1")

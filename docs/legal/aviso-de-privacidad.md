@@ -79,7 +79,11 @@ Identificador de Firebase, proveedor de acceso (Google o enlace por correo), nom
 
 ### 2.4 Del restaurante
 
-Nombre, dirección, teléfono, correo, logo, horario, carta (platillos, precios, fotos) y mesas. Si el restaurante es una persona física, estos son sus datos personales. El **correo** es opcional: lo escribe el dueño al crear el restaurante o en Ajustes, y Carta lo usa para avisarle ahí de sus comandas sin atender (sección 3). Se deja de usar al borrarlo de Ajustes.
+Nombre, dirección, teléfono, correo, logo, horario, carta (platillos, precios, fotos) y mesas. Si el restaurante es una persona física, estos son sus datos personales. El **correo** es opcional: lo escribe el dueño al crear el restaurante o en Ajustes, y Carta lo usa para avisarle ahí de sus comandas sin atender (sección 3). Antes comprueba que sea de quien lo recibe: es el de la cuenta con la que el dueño entra, o esa persona lo acepta en un correo que Carta le manda. Se deja de usar al borrarlo de Ajustes.
+
+### 2.5 De quien recibe un correo para comprobar una dirección
+
+Si un restaurante escribe tu dirección, te llega un correo que pregunta si quieres sus avisos ahí. Si no contestas, no te llega ninguno de sus avisos. Si dices «No es para mí», tampoco te volvemos a preguntar por ese restaurante en 90 días [supuesto]. Para eso guardamos una huella de tu dirección, no la dirección, esos 90 días; si aceptaste, mientras te lleguen los avisos. La dirección que escribió el restaurante se queda en sus ajustes hasta que él la cambie.
 
 ## 3. Finalidades (art. 15, fr. III)
 
@@ -88,7 +92,8 @@ Nombre, dirección, teléfono, correo, logo, horario, carta (platillos, precios,
 | Que el comensal arme su orden con su mesa y el personal la reciba | Es **necesaria** para el servicio (art. 9, fr. IV: relación jurídica entre titular y responsable) | **[Pregunta: confirmar que el art. 9 fr. IV aplica a un comensal anónimo]** |
 | Llevar la cuenta de la mesa y anotar la propina declarada | Necesaria | Carta no cobra |
 | Autenticar y controlar al personal y a los operadores | Necesaria | |
-| Avisar al restaurante, en el correo que puso en Ajustes, de sus comandas con más de 10 minutos sin atender | **[Por revisar en P7: ¿necesaria para el servicio (art. 9, fr. IV) o secundaria?]** | Finalidad nueva (22 de diciembre de 2026). El correo lleva restaurante, mesa, ronda y minutos, **nada del comensal**; dice por qué llega y cómo dejar de recibirlo. **[Por revisar en P7: Carta no comprueba que el buzón sea del dueño; si es de otra persona, ¿basta con decirle que pida quitarlo?]** |
+| Avisar al restaurante, en el correo comprobado de Ajustes, de sus comandas con más de 10 minutos sin atender | **[Por revisar en P7: ¿necesaria para el servicio (art. 9, fr. IV) o secundaria?]** | Finalidad nueva (22 de diciembre de 2026). El correo lleva restaurante, mesa, ronda y minutos, **nada del comensal**; dice por qué llega y cómo dejar de recibirlo. |
+| Comprobar que la dirección que escribió un restaurante es de quien la recibe, y recordar un «No es para mí» | **[Por revisar en P7: ¿interés legítimo frente a un tercero que no es cliente?]** | Desde el 24 de diciembre de 2026 (T-4.58). Un solo correo por petición del dueño, con topes por restaurante, cuenta y dirección; la huella se borra a los 90 días, o al dejar de usarse si aceptó |
 | Seguridad y prevención de abuso (límites de uso, bloqueo de PIN) | Necesaria | Usa el código de IP con sal diaria |
 | Medir el uso y mejorar el servicio (analítica sin identificar) | **[Pregunta: ¿finalidad secundaria que exige consentimiento o dato disociado (art. 9, fr. III)?]** | Ver pregunta 6 |
 | Respaldos y continuidad | Necesaria | Los respaldos se conservan 30 días |
@@ -124,7 +129,7 @@ La ley define **transferencia** como la comunicación de datos a una persona dis
 | Anthropic (API de Claude) | **PDF de la carta del restaurante** | Convertirlo en borrador de menú, que el operador revisa; **no se envían datos del comensal** | EE. UU. [por confirmar] |
 | Sentry (reporte de errores) | Cuando la aplicación falla: el tipo y el mensaje del error, en qué parte del programa ocurrió, la ruta de la pantalla (sin el código de tu mesa) y un identificador interno de la petición y del restaurante. **No** recibe tu IP, tu apodo, tu orden, tus notas, tus cookies ni lo que escribes | Encontrar y corregir fallas | **[por confirmar]** |
 | HetrixTools y el monitor de caídas de Sentry (aviso si el servicio se cae) | Nada tuyo: sólo preguntan cada minuto si el servicio responde | Enterarnos de una caída | **[por confirmar]** |
-| Resend (envío de correos de aviso) | El correo que el restaurante puso en Ajustes y el texto de su aviso (nombre del restaurante y su identificador en Carta, número de mesa, ronda y minutos de espera de una comanda); y, para Carta, un resumen con cuántos restaurantes y comandas, sin nombres. **Ningún dato del comensal** | Avisar al restaurante de una comanda sin atender, y a Carta si parece una falla general | **[por confirmar]** |
+| Resend (envío de correos de aviso) | El correo que el restaurante puso en Ajustes, con el mensaje para comprobarlo o el texto de su aviso (nombre del restaurante y su identificador en Carta, número de mesa, ronda y minutos de espera de una comanda); y, para Carta, un resumen con cuántos restaurantes y comandas, sin nombres. **Ningún dato del comensal** | Avisar al restaurante de una comanda sin atender, y a Carta si parece una falla general | **[por confirmar]** |
 | Las demás personas de tu mesa | Tu apodo, lo que pides y tus notas para la cocina | Que armen la orden juntos | México |
 | El restaurante donde estás | Tu apodo, tu orden, tus notas y tu propina declarada | Que te atiendan | México |
 
