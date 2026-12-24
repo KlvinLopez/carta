@@ -11,16 +11,23 @@ import { CABECERA_COPIA, PREFIJOS_SPA, RUTAS_SPA, RUTA_MENU, esFalloDeServidor, 
 const ORIGEN = 'https://carta.test';
 
 describe('rutas de la SPA que el worker responde con index.html', () => {
-  it('son las de PREFIJOS_SPA de app/core/estaticos.py (una sola verdad: app/)', () => {
-    const py = readFileSync(resolve(process.cwd(), '../app/core/estaticos.py'), 'utf8');
-    const prefijos = /PREFIJOS_SPA = \(([^)]*)\)/.exec(py);
-    expect(prefijos).toBeTruthy();
-    const delServidor = [...prefijos![1]!.matchAll(/"\/([a-z]+)"/g)].map((m) => m[1]);
-    expect([...PREFIJOS_SPA]).toEqual(delServidor);
+  // La verdad es la tabla del servidor (`app/core/sitios.py`, ADR-023 §2): las filas de páginas de la carta, que son
+  // las que contestan `index.html`. `/admin` es del panel y no entra.
+  it('son las páginas de la carta de app/core/sitios.py (una sola verdad: app/)', () => {
+    const py = readFileSync(resolve(process.cwd(), '../app/core/sitios.py'), 'utf8');
+    const paginas = [...py.matchAll(/^PAGINAS_\w+ = Fila\("\/([a-z]+)", (SOLO_CARTA|SOLO_PANEL), prefijo=True\)$/gm)];
+    const de = (sitio: string) => paginas.filter((m) => m[2] === sitio).map((m) => m[1]);
+    expect(de('SOLO_PANEL')).toEqual(['admin']);
+    expect([...PREFIJOS_SPA]).toEqual(de('SOLO_CARTA'));
   });
 
-  it.each(['/', '/?x=1', '/m', '/m/', '/m/Jx3k9QwLmN2pR7sT4vY8zA', '/m/abc/menu', '/m/abc/platillo/1?x=2', '/staff', '/staff/cola', '/admin', '/admin/menu'])('sí: %s', (ruta) => {
+  it.each(['/', '/?x=1', '/m', '/m/', '/m/Jx3k9QwLmN2pR7sT4vY8zA', '/m/abc/menu', '/m/abc/platillo/1?x=2', '/staff', '/staff/cola'])('sí: %s', (ruta) => {
     expect(RUTAS_SPA.test(ruta)).toBe(true);
+  });
+
+  // El panel vive en otra dirección (ADR-023): sin red, el worker de la carta no responde `/admin` con su armazón.
+  it.each(['/admin', '/admin/menu', '/admin/acceso?x=1'])('no (es del panel): %s', (ruta) => {
+    expect(RUTAS_SPA.test(ruta)).toBe(false);
   });
 
   it.each([
@@ -156,6 +163,7 @@ describe('registro del service worker', () => {
       process.off('unhandledRejection', sinCapturar);
     }
   });
+  // @ac AC-43.14
   it('liberar: da de baja los workers y vacía todas las cachés', async () => {
     const unregister = vi.fn().mockResolvedValue(true);
     const borrar = vi.fn().mockResolvedValue(true);

@@ -23,7 +23,7 @@ T-4.17 dejó la cámara sólo en el documento de `/admin`, pero `Permissions-Pol
 
 ### 1. Una imagen y un servicio, con dos direcciones
 
-El mismo servicio `api` de Railway contesta en `carta.cooking` y en `panel.carta.cooking`. Una variable nueva, `DOMINIO_PANEL`, es obligatoria en staging y producción y distinta de `DOMINIO`; sin ella la API no arranca (AC-43.5).
+El mismo servicio `api` de Railway contesta en `carta.cooking` y en `panel.carta.cooking`. Una variable nueva, `DOMINIO_PANEL`, es obligatoria en staging y producción y distinta de `DOMINIO`; sin ella la API no arranca (AC-43.5). Tampoco si no es del mismo dominio (las dos últimas partes del nombre): la carta manda ahí el enlace de acceso con su código, y una errata lo entregaría a otro sitio (revisión de T-4.39, 23 de diciembre de 2026).
 
 **Costo:** 0 USD más al mes si cabe en el plan de hoy. Railway limita Hobby a [«2 custom domains per service»](https://docs.railway.com/networking/domains/working-with-domains) (consultado el 22 de diciembre de 2026) y no dice si cuenta por *environment*. Con el panel, `api` tendría dos en staging y dos en producción. Es un dato por conseguir en el panel de Railway, y se prueba primero en staging (tarjeta B23).
 
@@ -34,7 +34,7 @@ Un filtro ASGI, por dentro del de cabeceras (su 404 las lleva) y por fuera de lo
 | Dirección | Qué contesta |
 |---|---|
 | Carta (`DOMINIO`) | `/`, `/index.html`, `/m`, `/staff`, `/api/v1/p`, `/api/v1/op`, `/sw.js`, el manifiesto, `/openapi.json` y `/metrics` (con `/metrics/prueba-de-error`). Además, los dos avisos de mudanza del punto 6 |
-| Panel (`DOMINIO_PANEL`) | `/` (302 con `no-store` a `/admin`), `/admin` y `/api/v1/admin` |
+| Panel (`DOMINIO_PANEL`) | `/` (302 con `no-store` a `/admin`), `/admin`, `/panel-assets` (sus trozos, punto 4), `/api/v1/admin` y un `/sw.js` propio, que sólo apaga el que encuentre (punto 4) |
 | Las dos | `/assets`, `/fonts`, los íconos, `/health` y `/ready`. Sólo en desarrollo, también `/almacen`, `/docs` y `/redoc` |
 | Cualquier otro nombre | Sólo `/health` y `/ready` |
 
@@ -49,7 +49,7 @@ Un filtro ASGI, por dentro del de cabeceras (su 404 las lleva) y por fuera de lo
 
 `https://panel.carta.cooking/api/v1/admin/…`: mismo origen, sin CORS. No cambian ni el cliente HTTP, ni la línea `/admin/eventos/{rid}`, ni su cookie (`Strict`, con `Path`), ni el rechazo de la línea si `Sec-Fetch-Site` no es `same-origin`. Se comprobó: el canje del pase y la línea funcionan tal cual en el segundo nombre, y la cookie queda sólo en el panel.
 
-**Un cambio sí hace falta.** Cualquier página del mismo sitio puede poner una cookie `carta_linea_panel` falsa para todo el dominio. Hoy el servidor se queda con la última del mismo nombre, que es la falsa, y Pedidos pierde la línea en ese navegador aunque vuelva a canjear (comprobado). El servidor pasa a probar todas las que lleguen con ese nombre y acepta la que valide (comprobado en una copia: la línea abre con la falsa puesta).
+**Un cambio sí hace falta.** Cualquier página del mismo sitio puede poner una cookie `carta_linea_panel` falsa para todo el dominio. Hoy el servidor se queda con la última del mismo nombre, que es la falsa, y Pedidos pierde la línea en ese navegador aunque vuelva a canjear (comprobado). El servidor pasa a probar las que lleguen con ese nombre y acepta la que valide (comprobado en una copia: la línea abre con la falsa puesta). Prueba 32 como mucho, porque cada una cuesta comprobar una firma. No deja fuera a la buena: el navegador manda primero las de ruta más larga ([RFC 6265 §5.4](https://www.rfc-editor.org/rfc/rfc6265#section-5.4)), que es la suya.
 
  La guarda de origen de `/p` y `/op` sigue exigiendo `https://{DOMINIO}`: una escritura desde el panel se rechaza.
 
@@ -61,7 +61,10 @@ El enlace `/staff/<slug>` que enseña el panel deja de salir de `window.location
 
 - `index.html` (comensal y personal) y `panel.html` (panel) salen del mismo build de Vite. Un prototipo fuera del repositorio lo construyó: la carga inicial de la carta pasa de 114.4 a 117.8 KB gzip y la del panel baja de 114.4 a 63.1 KB; la precarga no trae nada del panel.
 - El panel conserva el prefijo `/admin/…`: la dirección nueva es la vieja con otro nombre delante.
+- **Los trozos y el CSS del panel salen de `/panel-assets/`, no de `/assets/`** (revisión de la mudanza, 23 de diciembre de 2026). Tras una marcha atrás, la dirección del panel sirve la carta de antes con su worker, que contesta `/assets/` desde una caché que cualquier script de esa carta puede escribir: al volver a avanzar, la primera carga del panel ejecutaba lo sembrado y leía la sesión (reproducido en Chromium). `presupuesto.mjs` falla si el panel pide algo de `/assets/`. Las fuentes se quedan en `/fonts/`: no son código. Una tipografía sembrada sí se usa en la primera carga, pero no ejecuta nada.
+- **El borde niega la carta en la dirección del panel** (regla `la-carta-no-en-el-panel`, Spec 005 §6.2; 23 de diciembre de 2026). El reparto de `app/core/sitios.py` se pierde al volver a una versión anterior; una regla de Cloudflare no. Cubre `/m`, `/staff`, `/api/v1/p/` y `/api/v1/op/`: **un prefijo nuevo que sirva contenido de la carta o del personal entra también en ella.**
 - El panel no registra *service worker*, y al arrancar quita el que encuentre **con sus cachés** (`liberarServiceWorker`, que ya existe). Esa primera carga, con la red lenta, puede ser todavía la vieja: la sirve el worker que se va a quitar. Tras una marcha atrás aparece uno: la versión de antes lo instala también en la dirección del panel (comprobado, junto con su limpieza).
+- **`/sw.js` en la dirección del panel es un worker de apagado que escribe el servidor** (`app/core/worker_de_apagado.js`; no sale del build). Si al volver a avanzar la red sigue lenta, el worker viejo contesta en cada visita con su propio documento y el código del panel, que lo quitaría, nunca corre: con un 404 en `/sw.js` se queda para siempre (comprobado en Chromium). El navegador sí busca `/sw.js` en cada visita. El nuevo toma su lugar, se da de baja, borra las cachés y recarga sus páginas, menos la que nació de un enlace de acceso por correo (`oobCode`): recargarla mandaba otra vez un código ya gastado y dejaba al dueño fuera (medido por T-4.41 con el build de v0.2.0); esa página sigue como está y la siguiente carga ya es la de hoy. En la carta, `/sw.js` sigue siendo el del build. Precisión de la revisión de T-4.39, 23 de diciembre de 2026.
 - Con eso deja de aplicar parte de un pendiente de T-4.17: sin worker no hay copia del documento que, con la red lenta, deje al dueño sin cámara a los 3 s.
 
 ### 5. Cabeceras por dirección
@@ -145,8 +148,10 @@ Un guion sin dependencias compara, en las dos direcciones y por tipo de respuest
 **Lo que no arregla** (spec §7): un texto malicioso guardado que llegue al panel; `/staff` y `/m`, que siguen compartiendo origen; cookies puestas desde la carta o desde otro subdominio que impidan abrir el panel en ese navegador; y un fallo del servidor, que sigue siendo un solo proceso.
 
 **Marcha atrás:** el *Rollback* de Railway. La versión anterior contesta en las dos direcciones y la sesión del panel nuevo sigue valiendo. DNS, dominio y reglas se quedan: la versión anterior los ignora. Se comprobó con el código de `313c60d`; T-4.41 lo repite con la etiqueta v0.2.0, que tiene el mismo código propio en `admin/acceso`, `sw.ts` y `pwa/` pero otro SDK de Firebase.
-- **Mientras dure, el aislamiento se pierde.** La versión anterior sirve las tres áreas en las dos direcciones: en `panel.carta.cooking` vuelve a haber una carta con el mismo origen que la sesión del dueño. Se recupera al volver a avanzar.
-- **Sólo funciona mientras `carta.cooking` siga en los dominios autorizados de Firebase.** Si ya se quitó, hay que volver a añadirlo antes. El paso entra en `deploy/README.md` §4.
+- **Mientras dure, el aislamiento se pierde en el servidor.** La versión anterior sirve las tres áreas en las dos direcciones. Lo que impide que en `panel.carta.cooking` vuelva a haber una carta es el borde: la regla `la-carta-no-en-el-panel` contesta 403 antes de llegar a la aplicación, y sin carta en esa dirección no hay desde dónde sembrar. `carta.cooking/admin` vuelve a compartir origen con la carta, como hoy. Sin la regla, al volver a avanzar queda además una excepción: con la página a más de 3 s, sin red o con un error 5xx, el worker que quedó contesta la navegación con su `index.html` guardado, que un script de entonces pudo cambiar. `deploy/README.md` §4 dice qué hacer si se sospecha.
+- **Sólo funciona mientras `carta.cooking` siga en los dominios autorizados de Firebase.** Si ya se quitó, hay que volver a añadirlo antes. El paso entra en `deploy/README.md` §4. **Y se quita otra vez** cuando la versión nueva lleve una semana: la separación regresa al avanzar (con la excepción de arriba); esa lista, no.
+- **Los vigías miran `"sitio"`** (`deploy/railway/README.md`, sección L), que la versión anterior no dice: antes de volver se pausa el del panel y el de la carta regresa a `ok`.
+- **Se ve en la siguiente carga**, porque lo que el navegador revalida (los dos documentos, `/sw.js` y los demás archivos de la raíz) sale con `ETag` y sin `Last-Modified`. La versión anterior mira la fecha aunque el `ETag` no coincida: con ella contestaba 304 para sus archivos, más viejos, y el navegador conservaba la página nueva (medido por T-4.41 en Chromium el 23 de diciembre de 2026, con `v0.2.0` construido un mes antes: con `/sw.js` y, después, también con `/` de la carta y `/admin` del panel; precisión de ese día).
 - **Railway repone la imagen «y sus variables»** (`deploy/README.md` §4). Volver a un despliegue anterior a `DOMINIO_PANEL` puede quitarla, y la siguiente versión no arrancaría: se revisa después de cada *Rollback*.
 - **Para retirar la dirección del todo:** primero el CNAME y el TXT, después el dominio en Railway y al final el nombre en Firebase. Al revés queda un CNAME que apunta a un dominio libre y que Firebase todavía acepta para entrar.
 

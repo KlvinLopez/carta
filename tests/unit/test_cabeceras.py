@@ -13,6 +13,7 @@ import pytest
 from app.core.cabeceras import (
     CSP_SIN_IMAGENES_EXTERNAS,
     HSTS,
+    CabecerasPorDireccion,
     MiddlewareCabecerasSeguridad,
     cabeceras_seguridad,
     es_navegacion_al_panel,
@@ -21,14 +22,13 @@ from app.core.cabeceras import (
     politica_csp,
 )
 from app.core.config import Settings
+from app.core.sitios import CARTA, PANEL, Sitios
+from tests.cabeceras_pruebas import CON_CAMARA, CSP_PANEL, FIREBASE_STAGING, SIN_CAMARA
+from tests.cabeceras_pruebas import CSP_CARTA as CSP_02_12
+from tests.cabeceras_pruebas import HSTS as HSTS_02_12
+from tests.sitios_pruebas import SITIO_CARTA, SITIO_PANEL
 
-# La política exacta de 02 §12 (sin el origen de R2).
-CSP_02_12 = (
-    "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; "
-    "img-src 'self'; manifest-src 'self'; connect-src 'self'; "
-    "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
-)
-HSTS_02_12 = "max-age=31536000; includeSubDomains"
+COOP = "Cross-Origin-Opener-Policy"
 
 
 def _ajustes(**valores: object) -> Settings:
@@ -50,7 +50,9 @@ def test_la_csp_lleva_las_directivas_que_default_src_no_cubre() -> None:
         d.split(" ", 1)[0]: d.split(" ", 1)[1] for d in CSP_SIN_IMAGENES_EXTERNAS.split("; ")
     }
     assert directivas["frame-ancestors"] == "'none'"
-    assert directivas["base-uri"] == "'self'"
+    assert directivas["base-uri"] == "'none'"
+    assert directivas["object-src"] == "'none'"
+    assert directivas["frame-src"] == "'none'"
     assert directivas["form-action"] == "'self'"
 
 
@@ -137,54 +139,52 @@ def test_las_cabeceras_son_ascii_y_sin_saltos_de_linea() -> None:
 # T-1.2 · La CSP se abre a Firebase Auth desde `Settings` (02 §12), cerrada por defecto
 # ---------------------------------------------------------------------------
 
-# Los valores de staging documentados en 04 §11 (fila T-1.2) y en `.env.example`.
-FIREBASE_STAGING = {
-    "FIREBASE_CSP_CONNECT_SRC": (
-        "https://identitytoolkit.googleapis.com https://securetoken.googleapis.com"
-    ),
-    "FIREBASE_CSP_SCRIPT_SRC": "https://apis.google.com",
-    "FIREBASE_CSP_FRAME_SRC": "https://carta-staging.firebaseapp.com",
-}
-CSP_STAGING_CON_FIREBASE = (
-    "default-src 'self'; script-src 'self' https://apis.google.com; style-src 'self'; "
-    "font-src 'self'; img-src 'self'; manifest-src 'self'; "
-    "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; "
-    "frame-src 'self' https://carta-staging.firebaseapp.com; "
-    "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
-)
+
+def _csp(sitio: Any, **valores: object) -> str:
+    return cabeceras_seguridad(_ajustes(**valores), sitio)["Content-Security-Policy"]
 
 
-def test_sin_firebase_en_settings_la_csp_es_la_de_02_12() -> None:
+def test_sin_firebase_en_settings_las_dos_politicas_son_la_de_02_12() -> None:
     for entorno in ("pruebas", "staging", "produccion"):
-        cabeceras = cabeceras_seguridad(_ajustes(ENTORNO=entorno))
-        assert cabeceras["Content-Security-Policy"] == CSP_02_12
-        assert "frame-src" not in cabeceras["Content-Security-Policy"]
+        for sitio in (CARTA, PANEL):
+            assert _csp(sitio, ENTORNO=entorno) == CSP_02_12
 
 
-def test_la_csp_de_staging_abre_solo_los_origenes_de_firebase() -> None:
-    cabeceras = cabeceras_seguridad(_ajustes(ENTORNO="staging", **FIREBASE_STAGING))
-    assert cabeceras["Content-Security-Policy"] == CSP_STAGING_CON_FIREBASE
-    assert "unsafe-inline" not in cabeceras["Content-Security-Policy"]
+@pytest.mark.ac("AC-43.7")
+def test_solo_la_politica_del_panel_abre_los_origenes_de_firebase() -> None:
+    assert _csp(PANEL, ENTORNO="staging", **FIREBASE_STAGING) == CSP_PANEL
+    # La carta no lleva ni uno, aunque el entorno los tenga: ahí nadie entra con Google.
+    carta = _csp(CARTA, ENTORNO="staging", **FIREBASE_STAGING)
+    assert carta == CSP_02_12
+    assert "google" not in carta and "firebase" not in carta
 
 
-def test_firebase_y_r2_conviven_en_la_csp() -> None:
-    csp = cabeceras_seguridad(_ajustes(R2_URL_PUBLICA="https://img.carta.mx", **FIREBASE_STAGING))[
-        "Content-Security-Policy"
-    ]
-    assert csp == CSP_STAGING_CON_FIREBASE.replace(
-        "img-src 'self'", "img-src 'self' https://img.carta.mx"
+@pytest.mark.ac("AC-43.7")
+def test_solo_el_panel_corta_la_referencia_con_quien_lo_abrio() -> None:
+    assert cabeceras_seguridad(_ajustes(), PANEL)[COOP] == "same-origin-allow-popups"
+    assert COOP not in cabeceras_seguridad(_ajustes(), CARTA)
+    # Sin decir la dirección, la política más estrecha.
+    assert cabeceras_seguridad(_ajustes(**FIREBASE_STAGING)) == cabeceras_seguridad(
+        _ajustes(**FIREBASE_STAGING), CARTA
     )
 
 
-def test_las_listas_aceptan_comas_y_quitan_repetidos() -> None:
-    csp = cabeceras_seguridad(
-        _ajustes(
-            FIREBASE_CSP_CONNECT_SRC=(
-                " https://identitytoolkit.googleapis.com/,https://securetoken.googleapis.com ,"
-                "https://IDENTITYTOOLKIT.googleapis.com"
-            )
+def test_firebase_y_r2_conviven_en_la_csp() -> None:
+    con_r2 = {"R2_URL_PUBLICA": "https://img.carta.mx", **FIREBASE_STAGING}
+    for sitio, base in ((CARTA, CSP_02_12), (PANEL, CSP_PANEL)):
+        assert _csp(sitio, **con_r2) == base.replace(
+            "img-src 'self'", "img-src 'self' https://img.carta.mx"
         )
-    )["Content-Security-Policy"]
+
+
+def test_las_listas_aceptan_comas_y_quitan_repetidos() -> None:
+    csp = _csp(
+        PANEL,
+        FIREBASE_CSP_CONNECT_SRC=(
+            " https://identitytoolkit.googleapis.com/,https://securetoken.googleapis.com ,"
+            "https://IDENTITYTOOLKIT.googleapis.com"
+        ),
+    )
     assert (
         "connect-src 'self' https://identitytoolkit.googleapis.com "
         "https://securetoken.googleapis.com;" in csp
@@ -208,20 +208,17 @@ def test_las_listas_aceptan_comas_y_quitan_repetidos() -> None:
     ],
 )
 def test_una_entrada_que_no_es_un_origen_https_limpio_no_abre_la_csp(entrada: str) -> None:
-    csp = cabeceras_seguridad(
-        _ajustes(
-            FIREBASE_CSP_CONNECT_SRC=entrada,
-            FIREBASE_CSP_SCRIPT_SRC=entrada,
-            FIREBASE_CSP_FRAME_SRC=entrada,
-        )
-    )["Content-Security-Policy"]
+    csp = _csp(
+        PANEL,
+        FIREBASE_CSP_CONNECT_SRC=entrada,
+        FIREBASE_CSP_SCRIPT_SRC=entrada,
+        FIREBASE_CSP_FRAME_SRC=entrada,
+    )
     assert csp == CSP_02_12
 
 
 def test_una_entrada_mala_no_tira_las_buenas() -> None:
-    csp = cabeceras_seguridad(
-        _ajustes(FIREBASE_CSP_SCRIPT_SRC="https://*.google.com https://apis.google.com")
-    )["Content-Security-Policy"]
+    csp = _csp(PANEL, FIREBASE_CSP_SCRIPT_SRC="https://*.google.com https://apis.google.com")
     assert "script-src 'self' https://apis.google.com;" in csp
 
 
@@ -230,12 +227,20 @@ def test_una_entrada_mala_no_tira_las_buenas() -> None:
 # ---------------------------------------------------------------------------
 
 
+SITIOS = Sitios(SITIO_CARTA, SITIO_PANEL)
+HOST_CARTA = [(b"host", SITIO_CARTA.encode())]
+HOST_PANEL = [(b"host", SITIO_PANEL.encode())]
+
+
 async def _respuesta(ruta: str, cabeceras_app: list[tuple[bytes, bytes]]) -> dict[str, str]:
     async def app(scope: Any, receive: Any, send: Any) -> None:
         await send({"type": "http.response.start", "status": 200, "headers": cabeceras_app})
         await send({"type": "http.response.body", "body": b"{}"})
 
-    middleware = MiddlewareCabecerasSeguridad(app, cabeceras={"X-Content-Type-Options": "nosniff"})
+    unas = {"X-Content-Type-Options": "nosniff"}
+    middleware = MiddlewareCabecerasSeguridad(
+        app, cabeceras=CabecerasPorDireccion(SITIOS, carta=unas, panel=unas)
+    )
     enviados: list[dict[str, Any]] = []
 
     async def send(mensaje: dict[str, Any]) -> None:
@@ -272,8 +277,7 @@ async def test_una_ruta_privada_que_pone_su_cache_la_conserva() -> None:
 # AC-41.14 (T-4.17): `camera=(self)` sólo en el documento de la SPA para /admin
 # ---------------------------------------------------------------------------
 
-GENERAL = "camera=(), microphone=(), geolocation=()"
-PANEL = "camera=(self), microphone=(), geolocation=()"
+GENERAL = SIN_CAMARA
 
 
 @pytest.mark.ac("AC-41.14")
@@ -304,7 +308,13 @@ def test_es_navegacion_al_panel(ruta: str, cruda: bytes | None, esperado: bool) 
     assert es_navegacion_al_panel(scope) is esperado
 
 
-async def _permisos(ruta: str, *, marca: bool, estado: int = 200) -> str:
+async def _permisos(
+    ruta: str,
+    *,
+    marca: bool,
+    estado: int = 200,
+    host: list[tuple[bytes, bytes]] = HOST_PANEL,
+) -> str:
     """El middleware sobre una app que manda HTML y, si `marca`, declara que es la SPA."""
 
     async def app(scope: Any, receive: Any, send: Any) -> None:
@@ -314,7 +324,7 @@ async def _permisos(ruta: str, *, marca: bool, estado: int = 200) -> str:
         await send({"type": "http.response.body", "body": b"<!doctype html>"})
 
     middleware = MiddlewareCabecerasSeguridad(
-        app, cabeceras=cabeceras_seguridad(_ajustes(ENTORNO="pruebas"))
+        app, cabeceras=CabecerasPorDireccion.de(_ajustes(), SITIOS)
     )
     enviados: list[dict[str, Any]] = []
 
@@ -324,7 +334,8 @@ async def _permisos(ruta: str, *, marca: bool, estado: int = 200) -> str:
     async def receive() -> dict[str, Any]:
         return {"type": "http.request", "body": b""}
 
-    await middleware({"type": "http", "path": ruta, "raw_path": ruta.encode()}, receive, send)
+    scope = {"type": "http", "path": ruta, "raw_path": ruta.encode(), "headers": host}
+    await middleware(scope, receive, send)
     valores = [v.decode() for k, v in enviados[0]["headers"] if k.lower() == b"permissions-policy"]
     assert len(valores) == 1
     return valores[0]
@@ -332,8 +343,8 @@ async def _permisos(ruta: str, *, marca: bool, estado: int = 200) -> str:
 
 @pytest.mark.ac("AC-41.14")
 async def test_solo_el_documento_marcado_de_admin_lleva_la_camara() -> None:
-    assert await _permisos("/admin/personal", marca=True) == PANEL
-    assert await _permisos("/admin/personal", marca=True, estado=304) == PANEL
+    assert await _permisos("/admin/personal", marca=True) == CON_CAMARA
+    assert await _permisos("/admin/personal", marca=True, estado=304) == CON_CAMARA
     # Una ruta bajo /admin que no es el documento de la SPA no la gana.
     assert await _permisos("/admin/personal", marca=False) == GENERAL
     # Un error, aunque se haya marcado antes de fallar, tampoco.
@@ -342,6 +353,13 @@ async def test_solo_el_documento_marcado_de_admin_lleva_la_camara() -> None:
     # El documento de otra área, marcado, sigue cerrado.
     for ruta in ("/m/abc", "/staff/la-ceiba", "/"):
         assert await _permisos(ruta, marca=True) == GENERAL
+
+
+@pytest.mark.ac("AC-43.7")
+@pytest.mark.parametrize("host", [HOST_CARTA, [], HOST_PANEL * 2, [(b"host", b"otra.mx")]])
+async def test_fuera_del_panel_nadie_gana_la_camara(host: list[tuple[bytes, bytes]]) -> None:
+    """Ni con el documento marcado: la dirección manda sobre la ruta."""
+    assert await _permisos("/admin/personal", marca=True, host=host) == GENERAL
 
 
 @pytest.mark.ac("AC-41.14")
@@ -355,7 +373,7 @@ def test_marcar_sin_middleware_no_hace_nada() -> None:
 def test_la_politica_del_panel_solo_abre_la_camara_a_su_origen() -> None:
     from app.core.cabeceras import PERMISSIONS_POLICY_PANEL
 
-    assert PERMISSIONS_POLICY_PANEL == PANEL
+    assert PERMISSIONS_POLICY_PANEL == CON_CAMARA
     assert cabeceras_seguridad(_ajustes())["Permissions-Policy"] == GENERAL
 
 

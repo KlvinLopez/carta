@@ -6,8 +6,10 @@ los briefs de docs/plan/04_Fases_y_Tareas.md (qué criterios cita cada tarea; ac
 en el frontend, un comentario `// @ac AC-x.y` en la línea de arriba de un `it(`, `test(` o
 `describe(` de frontend/src/**/*.test.ts(x) (un criterio que sólo vive en la pantalla, como la
 búsqueda o los filtros, no tiene prueba de backend). Un `AC-x.y` en el título de una prueba no
-cuenta, ni un marcador sobre `it.skip`/`it.todo`. Los pasos manuales de docs/piloto/ensayo.md
-cuentan como cobertura manual.
+cuenta, ni un marcador sobre `it.skip`/`it.todo`. Lo que sólo se ve en un navegador de verdad lo
+marca el mismo comentario en la línea de arriba de un `comprobar(` de
+frontend/scripts/verificar-*.mjs (los guiones que corre la CI). Los pasos manuales de
+docs/piloto/ensayo.md cuentan como cobertura manual.
 
 Uso:
   uv run python scripts/verificar_trazabilidad.py                 # resumen global
@@ -31,6 +33,7 @@ TAREAS = RAIZ / "docs" / "plan" / "04_Fases_y_Tareas.md"
 ENSAYO = RAIZ / "docs" / "piloto" / "ensayo.md"
 PRUEBAS = RAIZ / "tests"
 FRONTEND = RAIZ / "frontend" / "src"
+GUIONES = RAIZ / "frontend" / "scripts"
 
 # Historias retiradas de la v1 (01_Alcance_v1.md §6): sus criterios no cuentan.
 HISTORIAS_RETIRADAS = {7, 8, 18, 19, 20, 22, 23}
@@ -46,6 +49,7 @@ LINEAS_HASTA_DEF = 40
 RE_TAREA = re.compile(r"^###\s+(?:🔴\s+)?(T-\d+\.\d+)\s+—", re.MULTILINE)
 RE_MARCADOR = re.compile(r"mark\.ac\(([^)]*)\)")
 RE_MARCADOR_TS = re.compile(r"^\s*//\s*@ac\s+(.+)$")
+RE_COMPROBACION = re.compile(r"""^\s*comprobar\(\s*(['"`])(.+?)\1""")
 # Inicio de una prueba o de un bloque: `it(`, `test.only(`, `describe.skip(`, `it.each(…)(` o
 # `it.each\`…\`(`. El título de un `.each` va después de la tabla, quizá líneas más abajo.
 RE_PRUEBA_TS = re.compile(r"^(\s*)(it|test|describe)((?:\.\w+)*)\s*[(`]")
@@ -102,10 +106,11 @@ def criterios_por_tarea() -> dict[str, list[str]]:
 
 
 def cobertura_en_pruebas() -> dict[str, list[str]]:
-    """criterio -> [archivo::prueba] para cada marcador, de backend y de frontend."""
+    """criterio -> [archivo::prueba] para cada marcador: backend, frontend y guiones."""
     cobertura: dict[str, list[str]] = defaultdict(list)
-    for ac, pruebas in cobertura_en_frontend().items():
-        cobertura[ac].extend(pruebas)
+    for origen in (cobertura_en_frontend(), cobertura_en_guiones()):
+        for ac, pruebas in origen.items():
+            cobertura[ac].extend(pruebas)
     for archivo in sorted(PRUEBAS.rglob("test_*.py")):
         lineas = archivo.read_text(encoding="utf-8").splitlines()
         for numero, linea in enumerate(lineas):
@@ -155,6 +160,27 @@ def _pruebas_de_vitest(lineas: list[str]) -> dict[int, str]:
         if titulo:
             pruebas[numero] = titulo.group(2)
     return pruebas
+
+
+def cobertura_en_guiones() -> dict[str, list[str]]:
+    """criterio -> [guion::comprobación] para cada `// @ac AC-x.y` justo encima de un `comprobar(`
+    de `verificar-*.mjs`. Un marcador suelto no cuenta."""
+    cobertura: dict[str, list[str]] = defaultdict(list)
+    for archivo in sorted(GUIONES.glob("verificar-*.mjs")):
+        lineas = archivo.read_text(encoding="utf-8").splitlines()
+        for numero, linea in enumerate(lineas):
+            marcador = RE_MARCADOR_TS.match(linea)
+            if not marcador:
+                continue
+            siguiente = numero + 1
+            while siguiente < len(lineas) and RE_MARCADOR_TS.match(lineas[siguiente]):
+                siguiente += 1
+            comprobacion = RE_COMPROBACION.match("".join(lineas[siguiente : siguiente + 1]))
+            if comprobacion is None:
+                continue
+            for ac in expandir(marcador.group(1)):
+                cobertura[ac].append(f"{archivo.relative_to(RAIZ)}::{comprobacion.group(2)}")
+    return cobertura
 
 
 def cobertura_en_frontend() -> dict[str, list[str]]:

@@ -252,6 +252,113 @@ async def test_el_pase_de_otro_restaurante_no_se_emite(
 
 
 # ---------------------------------------------------------------------------
+# T-4.39 (ADR-023 §3) · Una cookie falsa con el mismo nombre
+# ---------------------------------------------------------------------------
+
+
+def _firmado_con_otra_clave(fonda: Fonda) -> str:
+    """Lo que puede fabricar quien no tiene `SECRET_KEY`: los mismos datos, con otra firma."""
+    bueno = emitir_pase_linea(
+        PaseLinea(usuario_id=fonda.usuario_id, restaurante_id=fonda.restaurante_id)
+    )
+    datos = jwt.decode(bueno, options={"verify_signature": False})
+    return jwt.encode(datos, "z" * 43, algorithm="HS256")
+
+
+@pytest.mark.parametrize(
+    "donde", ["antes", "despues", "rodeada", "en_la_primera_cabecera", "en_la_segunda_cabecera"]
+)
+async def test_una_cookie_falsa_no_tapa_a_la_buena(
+    fondas: tuple[Fonda, Fonda], http: AsyncClient, escucha: avisos.Escucha, donde: str
+) -> None:
+    """Una página de la carta puede poner una `carta_linea_panel` para todo el dominio, y el
+    navegador manda las dos. Antes ganaba la última y Pedidos se quedaba sin línea."""
+    uno, otro = fondas
+    pase = await _canjear(http, uno)
+    falsas = [
+        "x",
+        "",
+        "a" * 5000,
+        _firmado_con_otra_clave(uno),
+        emitir_token_invitado(Invitado(uno.usuario_id, uno.usuario_id, uno.restaurante_id)),
+        await _canjear(http, otro),  # buena, pero de otro restaurante
+    ]
+    ruido = "; ".join(f"{COOKIE_LINEA_PANEL}={v}" for v in falsas)
+    buena = f"{COOKIE_LINEA_PANEL}={pase}"
+    # HTTP/2 puede partir las cookies en varias cabeceras. `LineaCruda` pone la suya en la primera
+    # y ésta es la segunda.
+    if donde == "en_la_primera_cabecera":
+        linea = _linea(pase, uno.restaurante_id, cabeceras={"Cookie": ruido})
+    elif donde == "en_la_segunda_cabecera":
+        linea = _linea("x", uno.restaurante_id, cabeceras={"Cookie": f"{ruido}; {buena}"})
+    else:
+        partes = {
+            "antes": [ruido, buena],
+            "despues": [buena, ruido],
+            "rodeada": ["otra=1", ruido, buena, ruido],
+        }[donde]
+        linea = _linea(None, uno.restaurante_id, cabeceras={"Cookie": "; ".join(partes)})
+    await linea.abrir()
+    try:
+        assert linea.estado == 200, linea.cuerpo
+        assert (await linea.siguiente()).datos["etag"] == await _etag_vivo(http, uno)
+    finally:
+        await linea.cerrar()
+
+
+async def test_una_cookie_falsa_no_gana(fondas: tuple[Fonda, Fonda], http: AsyncClient) -> None:
+    """Ninguna sola, ni todas juntas, abre la línea; ni la de otro restaurante la suya aquí."""
+    uno, otro = fondas
+    falsas = ["x", "a" * 5000, _firmado_con_otra_clave(uno), await _canjear(http, otro)]
+    for valores in ([v] for v in falsas):
+        await _es_401(uno, valores)
+    await _es_401(uno, falsas)
+
+
+async def test_con_muchas_iguales_se_prueban_las_primeras_y_no_mas(
+    fondas: tuple[Fonda, Fonda],
+    http: AsyncClient,
+    escucha: avisos.Escucha,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Comprobar una firma cuesta: una petición con miles de cookies iguales no paga miles. Las que
+    otra página puede poner por delante de la buena (una por ruta) caben de sobra."""
+    from app.core import seguridad
+
+    uno, _ = fondas
+    pase = await _canjear(http, uno)
+    firmas: list[str] = []
+    leer = seguridad._leer_pase_linea
+
+    def contar(token: str) -> PaseLinea:
+        firmas.append(token)
+        return leer(token)
+
+    monkeypatch.setattr(seguridad, "_leer_pase_linea", contar)
+    vacias = f"{COOKIE_LINEA_PANEL}=; " * 40  # no cuentan: no hay nada que comprobar
+    falsas = [f"{COOKIE_LINEA_PANEL}=x{n}" for n in range(3000)]
+    buena = f"{COOKIE_LINEA_PANEL}={pase}"
+    linea = _linea(
+        None, uno.restaurante_id, cabeceras={"Cookie": vacias + "; ".join([*falsas[:31], buena])}
+    )
+    await linea.abrir()
+    await linea.cerrar()
+    assert linea.estado == 200, linea.cuerpo
+    firmas.clear()
+    linea = await _linea(None, uno.restaurante_id, cabeceras={"Cookie": "; ".join(falsas)}).abrir()
+    await linea.cerrar()
+    assert linea.estado == 401
+    assert firmas == [f"x{n}" for n in range(32)]
+
+
+async def _es_401(fonda: Fonda, valores: list[str]) -> None:
+    galletas = "; ".join(f"{COOKIE_LINEA_PANEL}={v}" for v in valores)
+    linea = await _linea(None, fonda.restaurante_id, cabeceras={"Cookie": galletas}).abrir()
+    await linea.cerrar()
+    assert linea.estado == 401, valores
+
+
+# ---------------------------------------------------------------------------
 # La línea
 # ---------------------------------------------------------------------------
 

@@ -1,8 +1,9 @@
 """Aplicación FastAPI de Carta.
 
-Sin middleware de CORS: la PWA se sirve desde el mismo dominio que la API (ADR-010, ADR-015);
-la sirve esta misma aplicación (`app.core.estaticos`) con las cabeceras de seguridad de
-`app.core.cabeceras`, así la imagen no necesita ningún proxy delante.
+Sin middleware de CORS: cada página llama a la API de su propia dirección (ADR-010, ADR-015). Hay
+dos, la de la carta y la del panel del dueño, y `app.core.sitios` decide qué contesta cada una
+(ADR-023). La PWA la sirve esta misma aplicación (`app.core.estaticos`) con las cabeceras de
+seguridad de `app.core.cabeceras`, así la imagen no necesita ningún proxy delante.
 """
 
 import os
@@ -20,12 +21,17 @@ from app.api.metricas import router as router_metricas
 from app.api.salud import router as router_salud
 from app.api.topes import tope_de
 from app.core import observabilidad
-from app.core.cabeceras import RUTAS_DOCS, cabeceras_seguridad, registrar_cabeceras_seguridad
+from app.core.cabeceras import (
+    RUTAS_DOCS,
+    CabecerasPorDireccion,
+    registrar_cabeceras_seguridad,
+)
 from app.core.config import settings
 from app.core.errores import registrar_manejadores
 from app.core.estaticos import EstaticosInmutables, montar_frontend
 from app.core.peticion import MiddlewareRequestId
 from app.core.registro import configurar_registro
+from app.core.sitios import MiddlewareSitios, Sitios
 from app.core.tope_cuerpo import MiddlewareTopeCuerpo
 from app.db import async_session, close_db
 from app.services import alertas, avisos, procesador, sesion
@@ -124,8 +130,14 @@ def create_app() -> FastAPI:
     # política en `app.api.topes`).
     app.add_middleware(MiddlewareTopeCuerpo, politica=tope_de)
     app.add_middleware(MiddlewareLimitesAdmin)
+    # T-4.39 (ADR-023 §2): qué contesta cada dirección. Por fuera de los límites y del cuerpo (lo
+    # de la otra dirección no gasta nada) y por dentro del de cabeceras (su 404 las lleva).
+    sitios = Sitios.de(settings)
+    app.add_middleware(MiddlewareSitios, sitios=sitios)
     registrar_cabeceras_seguridad(
-        app, cabeceras_seguridad(settings), sin_csp=RUTAS_DOCS if con_docs else ()
+        app,
+        CabecerasPorDireccion.de(settings, sitios),
+        sin_csp=RUTAS_DOCS if con_docs else (),
     )
     app.add_middleware(MiddlewareRequestId)
 
@@ -138,7 +150,7 @@ def create_app() -> FastAPI:
         publico = Path(settings.ALMACEN_LOCAL_RUTA) / "publico"
         app.mount("/almacen", EstaticosInmutables(directory=publico, check_dir=False), "almacen")
     # Al final: la SPA y los estáticos atienden sólo lo que ninguna ruta anterior reclamó.
-    montar_frontend(app, Path(settings.FRONTEND_DIST))
+    montar_frontend(app, Path(settings.FRONTEND_DIST), sitios)
 
     return app
 

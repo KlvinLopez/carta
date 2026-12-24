@@ -171,6 +171,8 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pyt
 npm --prefix frontend ci && npm --prefix frontend test && npm --prefix frontend run build
 ```
 
+The app answers on two addresses and tells them apart by the `Host` header ([ADR-023](docs/mvp/adr/ADR-023-panel-en-su-subdominio.md)): the menu and the staff app at `http://localhost:8000`, the owner's panel at `http://panel.localhost:8000` (browsers resolve `*.localhost` by themselves; for `curl`, send `-H 'Host: panel.localhost'`). Any other name, `127.0.0.1` included, only gets `/health` and `/ready`. A phone that opens the API by your laptop's IP gets a 404 for the same reason: put `DOMINIO=<that IP>` in `.env` (through the Vite server it already works).
+
 ### Development seed (`scripts/seed.py`)
 
 ```bash

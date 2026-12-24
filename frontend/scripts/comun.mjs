@@ -4,7 +4,10 @@
  *   - **el servidor**: base nueva, migraciones, semilla, copia del build y uvicorn con dos workers (`prepararServidor`);
  *   - **entrar a una mesa como una persona**: el dueño autoriza el aparato, el personal entra con su PIN y da la
  *     entrada por la API, y el comensal escribe las cifras (`PersonalDeGuion`, `unirseEnPantalla`, `ComensalHttp`);
- *   - **lo secreto**: códigos de mesa, cifras, secretos de llave, cookies y tokens nunca se imprimen (`limpio`).
+ *   - **lo secreto**: códigos de mesa, cifras, secretos de llave, cookies y tokens nunca se imprimen (`limpio`);
+ *   - **las dos direcciones** (ADR-023): la carta es `origen` (`localhost`) y el panel `origenPanel` (`panel.localhost`).
+ *     El navegador resuelve solo `*.localhost`; Node no, así que sus peticiones van a 127.0.0.1 con el `Host` escrito
+ *     (`pedir`).
  *
  * El día que cambie cómo se entra a una mesa, se arregla este archivo y no cada guion.
  *
@@ -15,6 +18,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { closeSync, cpSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
+import { request } from 'node:http';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -143,13 +147,19 @@ const EN_BLANCO = [
 
 /**
  * El entorno de la app de los guiones. Lo de fuera va **vacío, no borrado**: `Settings` lee `.env` de la raíz para toda
- * variable que no esté en el entorno, y una variable vacía manda sobre el archivo.
+ * variable que no esté en el entorno, y una variable vacía manda sobre el archivo. `puerto` es el de uvicorn: va en
+ * `DOMINIO_PANEL` para que la redirección de la carta al panel no salga hacia el puerto 80.
  */
-export function entornoDelServidor(base, carpeta, token) {
+export function entornoDelServidor(base, carpeta, token, puerto) {
   const env = {
     ...entornoHeredado(),
     ENTORNO: 'desarrollo',
     DOMINIO: 'localhost',
+    DOMINIO_PANEL: `panel.localhost:${puerto}`,
+    // En local nada va delante de la API: el acceso con Firebase no abre ningún origen en la política.
+    FIREBASE_CSP_CONNECT_SRC: '',
+    FIREBASE_CSP_SCRIPT_SRC: '',
+    FIREBASE_CSP_FRAME_SRC: '',
     DATABASE_URL_SYNC: base.href,
     DATABASE_URL: base.href.replace(/^postgres(?:ql)?(?:\+\w+)?:/, 'postgresql+asyncpg:'),
     SECRET_KEY: randomBytes(32).toString('base64url'),
@@ -194,6 +204,38 @@ const puertoLibre = () =>
     });
   });
 
+/**
+ * Una petición a un nombre que Node no resuelve (`panel.localhost`, `carta.test`): conecta a 127.0.0.1 y escribe el
+ * `Host`, que es por lo que la API sabe a qué dirección le hablan. `puerto` sustituye al de la URL cuando delante hay
+ * un frente con HTTPS y se quiere hablar con uvicorn.
+ */
+export function pedir(url, { metodo = 'GET', cabeceras = {}, cuerpo, puerto } = {}) {
+  const destino = new URL(url);
+  return new Promise((listo, falla) => {
+    const salida = request(
+      { host: '127.0.0.1', port: puerto ?? destino.port, method: metodo, path: destino.pathname + destino.search, headers: { ...cabeceras, host: destino.host } },
+      (respuesta) => {
+        const trozos = [];
+        respuesta.on('data', (trozo) => trozos.push(trozo));
+        respuesta.on('error', falla);
+        respuesta.on('end', () => {
+          const texto = Buffer.concat(trozos).toString('utf8');
+          let datos = null;
+          try {
+            datos = JSON.parse(texto);
+          } catch {
+            // no es JSON
+          }
+          listo({ estado: respuesta.statusCode, cabeceras: respuesta.headers, texto, datos });
+        });
+      },
+    );
+    salida.setTimeout(30_000, () => salida.destroy(new Error('La API no contestó en 30 s.')));
+    salida.on('error', falla);
+    salida.end(cuerpo);
+  });
+}
+
 /** Corre un paso de la preparación. Su salida no se enseña (la semilla imprime códigos y PIN); su error, tachado. */
 function paso(nombre, args, env) {
   try {
@@ -204,13 +246,64 @@ function paso(nombre, args, env) {
   }
 }
 
+/** El Python del proyecto, para correr otra versión del código sin que `uv` le arme un entorno nuevo. */
+export const pythonDelProyecto = () =>
+  execFileSync('uv', ['run', 'python', '-c', 'import sys; print(sys.executable)'], { cwd: RAIZ, env: entornoHeredado(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+
+/**
+ * Un uvicorn con **dos** workers y el entorno dado, hasta que `/ready` contesta 200. `arbol` corre otra versión del
+ * código (con el Python del proyecto); sin él, la de este árbol. Si el guion muere, se apaga solo.
+ */
+export async function arrancarApi({ env, puerto, registro, arbol }) {
+  const salida = openSync(registro, 'a');
+  const deUvicorn = ['servidor_de_guiones:app', '--app-dir', CARPETA, '--host', '127.0.0.1', '--port', String(puerto), '--workers', '2', '--timeout-graceful-shutdown', '3'];
+  const [programa, args] = arbol ? [pythonDelProyecto(), ['-m', 'uvicorn', ...deUvicorn]] : ['uv', ['run', 'uvicorn', ...deUvicorn]];
+  const proceso = spawn(programa, args, { cwd: arbol ?? RAIZ, env: arbol ? { ...env, PYTHONPATH: [arbol, CARPETA].join(delimiter) } : env, detached: true, stdio: ['ignore', salida, salida] });
+  closeSync(salida);
+
+  const matar = (senal) => {
+    if (proceso.pid === undefined) return;
+    try {
+      process.kill(-proceso.pid, senal); // el grupo entero: uv, uvicorn y sus dos workers
+    } catch {
+      // ya no hay grupo
+    }
+  };
+  const alSalir = () => matar('SIGKILL');
+  process.on('exit', alSalir);
+  const muerto = () => proceso.exitCode !== null || proceso.signalCode !== null;
+
+  async function detener() {
+    matar('SIGTERM');
+    await esperarA(muerto, { plazo: 8000 });
+    matar('SIGKILL');
+    process.off('exit', alSalir);
+  }
+
+  // Sólo se pregunta cuando **este** uvicorn dice que abrió el puerto: si no pudo, ahí puede contestar otro programa.
+  const listo = await esperarA(
+    async () => {
+      if (muerto()) return true;
+      if (!readFileSync(registro, 'utf8').includes('Uvicorn running on')) return false;
+      return (await pedir(`http://localhost:${puerto}/ready`)).estado === 200;
+    },
+    { plazo: 90_000, paso: 250 },
+  );
+  if (!listo || muerto()) {
+    const cola = readFileSync(registro, 'utf8').trim().split('\n').slice(-20).join('\n');
+    await detener();
+    throw new Error(`El servidor no arrancó:\n${limpio(cola)}`);
+  }
+  return { puerto, detener };
+}
+
 /**
  * Un servidor propio para esta corrida: base nueva (`carta_guion_…`), `alembic upgrade head`, la semilla «La Ceiba»,
- * una **copia** de `frontend/dist` (un guion que reescribe `sw.js` no toca la del repositorio) y uvicorn con **dos**
- * workers en un puerto libre. Se apaga con `detener()` o, si el guion muere, al salir del proceso.
+ * una **copia** del build (`frontend/dist` si no se da otro: un guion que reescribe `sw.js` no toca el del repositorio)
+ * y uvicorn con **dos** workers en un puerto libre. Se apaga con `detener()` o, si el guion muere, al salir del proceso.
+ * `entorno` añade o sustituye variables de la app y `token` es el del dueño de mentira.
  */
-export async function prepararServidor() {
-  const dist = join(RAIZ, 'frontend', 'dist');
+export async function prepararServidor({ dist = join(RAIZ, 'frontend', 'dist'), entorno = {}, token: tokenDado } = {}) {
   comprobarRequisitos(dist);
   const origenBase = urlDeLaBase();
   const nombre = `carta_guion_${Date.now()}_${process.pid}`;
@@ -220,86 +313,47 @@ export async function prepararServidor() {
 
   const carpeta = mkdtempSync(join(tmpdir(), 'carta-guion-'));
   const borrar = () => rmSync(carpeta, { recursive: true, force: true });
-  let proceso = null;
-  const matar = (senal) => {
-    if (proceso?.pid === undefined) return;
-    try {
-      process.kill(-proceso.pid, senal); // el grupo entero: uv, uvicorn y sus dos workers
-    } catch {
-      // ya no hay grupo
-    }
-  };
-  // Desde que existe la carpeta: una interrupción la borra también. Si el guion muere sin poder atenderla (`kill -9`),
-  // `servidor_de_guiones.py` apaga su grupo (`CARTA_GUION_PADRE`).
-  const alSalir = () => {
-    matar('SIGKILL');
-    borrar();
-  };
+  const apis = [];
+  // Desde que existe la carpeta: una interrupción la borra también (cada API se mata en su propio `exit`). Si el guion
+  // muere sin poder atenderla (`kill -9`), `servidor_de_guiones.py` apaga su grupo (`CARTA_GUION_PADRE`).
   const interrumpido = () => process.exit(130);
-  process.on('exit', alSalir);
+  process.on('exit', borrar);
   process.on('SIGINT', interrumpido);
   process.on('SIGTERM', interrumpido);
-  const muerto = () => proceso.exitCode !== null || proceso.signalCode !== null;
 
   async function detener() {
-    matar('SIGTERM');
-    await esperarA(() => proceso === null || muerto(), { plazo: 8000 });
-    matar('SIGKILL');
-    process.off('exit', alSalir);
+    await Promise.all(apis.map((api) => api.detener()));
+    process.off('exit', borrar);
     process.off('SIGINT', interrumpido);
     process.off('SIGTERM', interrumpido);
     borrar();
   }
 
-  let token;
-  let env;
   try {
-    cpSync(dist, join(carpeta, 'dist'), { recursive: true });
-    token = secreto(randomBytes(32).toString('hex'), 'token');
-    env = entornoDelServidor(base, carpeta, token);
-  } catch (error) {
-    await detener();
-    throw error;
-  }
+    const copia = join(carpeta, 'dist');
+    cpSync(dist, copia, { recursive: true });
+    const token = secreto(tokenDado ?? randomBytes(32).toString('hex'), 'token');
+    const puerto = await puertoLibre();
+    const env = { ...entornoDelServidor(base, carpeta, token, puerto), ...entorno };
 
-  try {
     paso('alembic upgrade head', ['alembic', 'upgrade', 'head'], env);
     paso('scripts/seed.py', ['python', 'scripts/seed.py'], env);
+    apis.push(await arrancarApi({ env, puerto, registro: join(carpeta, 'uvicorn.log') }));
 
-    const puerto = await puertoLibre();
-    const registro = join(carpeta, 'uvicorn.log');
-    const salida = openSync(registro, 'a');
-    proceso = spawn(
-      'uv',
-      ['run', 'uvicorn', 'servidor_de_guiones:app', '--app-dir', CARPETA, '--host', '127.0.0.1', '--port', String(puerto), '--workers', '2', '--timeout-graceful-shutdown', '3'],
-      { cwd: RAIZ, env, detached: true, stdio: ['ignore', salida, salida] },
-    );
-    closeSync(salida);
-
-    const origen = `http://localhost:${puerto}`;
-    // Sólo se pregunta cuando **este** uvicorn dice que abrió el puerto: si no pudo, ahí puede contestar otro programa.
-    const listo = await esperarA(
-      async () => {
-        if (muerto()) return true;
-        if (!readFileSync(registro, 'utf8').includes('Uvicorn running on')) return false;
-        return (await fetch(`${origen}/ready`)).status === 200;
-      },
-      { plazo: 90_000, paso: 250 },
-    );
-    if (!listo || muerto()) {
-      const cola = readFileSync(registro, 'utf8').trim().split('\n').slice(-20).join('\n');
-      throw new Error(`El servidor no arrancó:\n${limpio(cola)}`);
-    }
-
+    // Con `DOMINIO` propio (un frente delante) lleva ya su puerto; sin él, el de uvicorn.
+    const conPuerto = (dominio) => `http://${dominio.includes(':') ? dominio : `${dominio}:${puerto}`}`;
+    const origen = conPuerto(env.DOMINIO);
+    const origenPanel = conPuerto(env.DOMINIO_PANEL);
     const sql = (consulta) => psqlEn(base, consulta);
-    /** La API del dueño (`/admin`): la única puerta que este servidor abre con un token propio. */
+    /** La API del dueño (`/api/v1/admin`, sólo en la dirección del panel): la única puerta que abre un token propio. */
     const admin = async (metodo, ruta, cuerpo) => {
-      const r = await fetch(`${origen}/api/v1/admin${ruta}`, {
-        method: metodo,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+      const r = await pedir(`${origenPanel}/api/v1/admin${ruta}`, {
+        metodo,
+        puerto,
+        cabeceras: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        cuerpo: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
       });
-      return { estado: r.status, datos: await r.json().catch(() => null) };
+      return { estado: r.estado, datos: r.datos };
     };
     /** Las mesas de la semilla en orden. El código de cada una queda anotado como secreto. */
     const mesas = () =>
@@ -318,9 +372,16 @@ export async function prepararServidor() {
       if (r.estado !== 200 && r.estado !== 201) throw new Error(`El dueño no pudo aprobar el aparato (HTTP ${r.estado}).`);
       return { ...r.datos, baja: () => admin('POST', `/restaurantes/${rid}/aparatos/${r.datos.id}/baja`) };
     };
+    /** Otra API sobre la misma base: otra versión del código (`arbol`) con su build (`suDist`), en su propio puerto. */
+    const arrancarOtra = async ({ arbol, dist: suDist, nombre: etiqueta, entorno: suEntorno = {} }) => {
+      const suPuerto = await puertoLibre();
+      const api = await arrancarApi({ env: { ...env, FRONTEND_DIST: suDist, ...suEntorno }, puerto: suPuerto, registro: join(carpeta, `uvicorn-${etiqueta}.log`), arbol });
+      apis.push(api);
+      return api;
+    };
 
     // El token sólo lo conoce este proceso y este servidor: `verificar-baja.mjs` se lo entrega al panel de guion.
-    return { origen, dist: join(carpeta, 'dist'), token, sql, admin, mesas, aprobarAparato, detener };
+    return { origen, origenPanel, puerto, token, dist: copia, sql, admin, mesas, aprobarAparato, arrancarOtra, detener };
   } catch (error) {
     await detener();
     throw error;
@@ -331,22 +392,24 @@ export async function prepararServidor() {
 
 /** Peticiones HTTP con sus cookies, como un teléfono sin pantalla. */
 class ClienteHttp {
-  constructor(base) {
+  constructor(base, puerto) {
     this.base = base;
+    this.puerto = puerto;
     this.cookies = new Map();
   }
   async pedir(metodo, ruta, cuerpo, cabeceras = {}) {
-    const r = await fetch(`${this.base}${ruta}`, {
-      method: metodo,
-      headers: { 'Content-Type': 'application/json', Cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; '), ...cabeceras },
-      body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+    const r = await pedir(`${this.base}${ruta}`, {
+      metodo,
+      puerto: this.puerto,
+      cabeceras: { 'Content-Type': 'application/json', Cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; '), ...cabeceras },
+      cuerpo: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
     });
-    for (const linea of r.headers.getSetCookie()) {
+    for (const linea of r.cabeceras['set-cookie'] ?? []) {
       const [par] = linea.split(';');
       const corte = par.indexOf('=');
       this.cookies.set(par.slice(0, corte), secreto(par.slice(corte + 1), 'cookie'));
     }
-    return { estado: r.status, datos: await r.json().catch(() => null) };
+    return { estado: r.estado, datos: r.datos };
   }
 }
 
@@ -358,7 +421,7 @@ const exigir = (que, r, ...estados) => {
 /** Un teléfono del personal ya autorizado y con la persona dentro. Todo por la API real (ADR-019, Spec 004). */
 export class PersonalDeGuion {
   static async entrar(servidor, { persona = 'Marisol', aparato = 'Teléfono del guion' } = {}) {
-    const http = new ClienteHttp(`${servidor.origen}/api/v1/op`);
+    const http = new ClienteHttp(`${servidor.origen}/api/v1/op`, servidor.puerto);
     const { codigo } = exigir('pedir el código del aparato', await http.pedir('POST', '/aparatos/codigo', { slug: SLUG }), 200, 201);
     await servidor.aprobarAparato(codigo, aparato);
     const espera = exigir('recoger la autorización', await http.pedir('GET', '/aparatos/codigo'), 200);
@@ -399,7 +462,7 @@ export class PersonalDeGuion {
 /** Un comensal sin pantalla que se une con las cifras que le enseña el personal, en la mesa cuyo QR escaneó. */
 export class ComensalHttp {
   static async sentar(servidor, personal, mesa) {
-    const comensal = new ComensalHttp(new ClienteHttp(`${servidor.origen}/api/v1/p`));
+    const comensal = new ComensalHttp(new ClienteHttp(`${servidor.origen}/api/v1/p`, servidor.puerto));
     const { cifras } = await personal.darEntrada(mesa.numero);
     exigir(`unirse a la mesa ${mesa.numero}`, await comensal.http.pedir('POST', '/sesion/entrar', { codigo_mesa: mesa.codigo, cifras }), 200, 201);
     return comensal;

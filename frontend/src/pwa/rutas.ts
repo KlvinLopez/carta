@@ -2,13 +2,14 @@
 // un worker: `sw.ts` sólo importa estas constantes.
 
 /**
- * Rutas de la SPA a las que el worker responde con el `index.html` precargado. Es una lista de
- * **permitidos**: debe coincidir con `PREFIJOS_SPA` de `app/core/estaticos.py` (`/` y `/m`,
- * `/staff`, `/admin` con lo que cuelgue de ellos); una prueba (`pwa-rutas.test.ts`) las ata.
+ * Rutas de la carta a las que el worker responde con el `index.html` precargado. Es una lista de
+ * **permitidos**: `/` y `/m`, `/staff` con lo que cuelgue de ellos. Son las páginas de la carta de
+ * `app/core/sitios.py`; una prueba (`pwa.test.ts`) las ata. `/admin` vive en la dirección del panel
+ * (ADR-023): en la carta el servidor lo redirige y el worker no se mete.
  * `/api/…`, `/health`, `/docs`, `/almacen/…` y cualquier ruta desconocida pasan a la red tal cual.
  * Se compara contra `pathname + search`.
  */
-export const PREFIJOS_SPA = ['m', 'staff', 'admin'] as const;
+export const PREFIJOS_SPA = ['m', 'staff'] as const;
 export const RUTAS_SPA: RegExp = new RegExp(`^/(?:\\?.*)?$|^/(?:${PREFIJOS_SPA.join('|')})(?:[/?].*)?$`);
 
 /** Lo único de la API que se guarda: el menú público de un restaurante (`GET /api/v1/p/menu/{slug}`). */

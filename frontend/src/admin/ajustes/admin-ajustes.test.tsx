@@ -208,6 +208,16 @@ describe('enlaces públicos', () => {
     expect(screen.queryByText(/Fase 2/)).not.toBeInTheDocument();
   });
 
+  // Una API de antes (marcha atrás con la pestaña abierta) no manda `enlace_personal`.
+  // @ac AC-43.9
+  it('sin el enlace en la respuesta no enseña un enlace vacío ni ofrece copiar «undefined»', async () => {
+    const { enlace_personal: _sinEl, ...restaurante } = restauranteSemilla;
+    montar({ restaurante: restaurante as Restaurante });
+    expect(await screen.findByRole('link', { name: 'Ir a Mesas' })).toBeInTheDocument();
+    expect(screen.queryByText('Entrada del personal')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Copiar entrada/ })).toBeNull();
+  });
+
   it('no pide mesas al servidor: Ajustes ya no depende de ellas', async () => {
     const { sim } = montar();
     await screen.findByRole('button', { name: 'Copiar entrada del personal' });
@@ -223,12 +233,14 @@ describe('enlaces públicos', () => {
     expect(fuente).toMatch(/\.enlaceTocable,\s*a\.url \{[^}]*min-height: var\(--tactil\)/);
   });
 
-  it('la entrada del personal lleva «Copiar» y copia ese enlace', async () => {
+  // @ac AC-43.9
+  it('la entrada del personal es la que da el servidor, en la dirección de la carta, no en la del panel', async () => {
     const { u } = montar();
-    const origen = window.location.origin;
     expect(screen.getByText('Entrada del personal')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'https://carta.cooking/staff/taqueria-el-paso' })).toBeInTheDocument();
     await u.click(await screen.findByRole('button', { name: 'Copiar entrada del personal' }));
-    expect(escribir).toHaveBeenCalledWith(`${origen}/staff/taqueria-el-paso`);
+    expect(escribir).toHaveBeenCalledWith('https://carta.cooking/staff/taqueria-el-paso');
+    expect(escribir.mock.calls[0]![0]).not.toContain(window.location.host);
     expect(screen.getByRole('button', { name: 'Copiar entrada del personal' })).toHaveTextContent('Copiado');
   });
 

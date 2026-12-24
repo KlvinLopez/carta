@@ -2,11 +2,16 @@
 
 Qué se sirve y con qué caché:
 
-- `/assets/*` y `/fonts/*` (nombres con hash, o fuentes que no cambian):
+- `/assets/*`, `/panel-assets/*` y `/fonts/*` (nombres con hash, o fuentes que no cambian):
   `Cache-Control: public, max-age=31536000, immutable`.
-- `index.html` para `/` y las rutas de la SPA (`/m/*`, `/staff/*`, `/admin*`):
-  `Cache-Control: no-cache` (el navegador revalida siempre y recibe 304 si no cambió).
+- `index.html` para `/`, `/m/*` y `/staff/*`, y `panel.html` para `/admin*` (la entrada propia
+  del panel, ADR-023 §4): `Cache-Control: no-cache` (el navegador revalida siempre y recibe 304 si
+  no cambió). En qué dirección existe cada ruta lo decide antes `app.core.sitios`: aquí nunca
+  llegan las de la otra, ni `/panel.html` por su nombre.
 - Los archivos sueltos de la raíz del dist (`manifest.webmanifest`, íconos): `no-cache`.
+- Lo que se revalida sale con `ETag` y **sin `Last-Modified`** (`_sin_fecha`).
+- `/sw.js`: en la carta, el del build. En el panel, que no lleva *service worker*,
+  `WORKER_DE_APAGADO`, que no sale del build y se sirve aunque no lo haya.
 - Nada oculto: ningún segmento que empiece por `.` se sirve (`.vite/`, `.env`).
 
 Qué no:
@@ -16,14 +21,15 @@ Qué no:
 - Cualquier otra ruta (`/wp-admin`, `/otra`) es 404 JSON: la SPA sólo vive bajo sus prefijos.
 - Sólo `GET` y `HEAD`; nada fuera del dist (`..`, dotfiles, directorios).
 
-Cómo: dos montajes de `StaticFiles` para `/assets` y `/fonts`, y `RespaldoSpa` como
+Cómo: un montaje de `StaticFiles` por cada carpeta inmutable, y `RespaldoSpa` como
 `router.default`, el ASGI al que Starlette recurre **cuando ninguna ruta coincide** (en lugar
 de su `not_found`). Así `/health`, `/docs` y la API conservan sus 405 (un montaje en `/` o una
 ruta comodín los taparía), y una ruta de la SPA con `%` mal codificado (`/m/%ZZ`) llega aquí
 tal cual y recibe `index.html`: React Router absorbe el `decodeURI` fallido.
 
 Si el dist no existe la aplicación arranca igual (aviso en el log): `/` responde 404 con la
-envoltura y el código `FRONTEND_NO_CONSTRUIDO`; `/assets/*` 404 (`check_dir=False`).
+envoltura y el código `FRONTEND_NO_CONSTRUIDO`; `/assets/*` 404 (`check_dir=False`). Con un dist sin
+`panel.html` pasa lo mismo sólo en `/admin*`: nunca se entrega el documento de la otra dirección.
 
 `/docs` y `/redoc` sólo existen en desarrollo (ver `app.core.cabeceras.RUTAS_DOCS`).
 """
@@ -37,14 +43,24 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from fastapi import FastAPI
-from starlette.datastructures import Headers
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.responses import FileResponse, Response
 from starlette.staticfiles import NotModifiedResponse, StaticFiles
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.cabeceras import marcar_documento_spa
 from app.core.errores import ErrorCarta
+from app.core.sitios import (
+    CLAVE_SITIO,
+    DOCUMENTO_PANEL,
+    PAGINAS_COMENSAL,
+    PAGINAS_PANEL,
+    PAGINAS_PERSONAL,
+    PANEL,
+    WORKER,
+    Sitios,
+)
 
 log = logging.getLogger("carta.estaticos")
 
@@ -54,18 +70,29 @@ mimetypes.add_type("font/woff", ".woff")
 
 CACHE_INMUTABLE = "public, max-age=31536000, immutable"
 CACHE_REVALIDAR = "no-cache"
-PREFIJOS_SPA = ("/m", "/staff", "/admin")
-CARPETAS_INMUTABLES = ("assets", "fonts")
+DOCUMENTO_CARTA = "index.html"
+DOCUMENTOS = (DOCUMENTO_CARTA, DOCUMENTO_PANEL)
+CARPETAS_INMUTABLES = ("assets", "panel-assets", "fonts")
+# El `/sw.js` del panel (AC-43.14). Una versión anterior a T-4.39 instala el suyo en las dos
+# direcciones: tras una marcha atrás se queda en la del panel, y con la red a más de 3 s contesta con
+# su `index.html` en lugar de `panel.html`, cuyo código es el que lo quitaría. El navegador busca
+# `/sw.js` en cada visita, aunque la página la haya puesto el worker viejo: éste lo releva, se da de
+# baja, borra sus cachés y vuelve a cargar las páginas que aquél controlaba, ya sin nadie en medio.
+# No se espera a `navigate`: el relevo no depende de que la red conteste.
+WORKER_DE_APAGADO = Path(__file__).with_name("worker_de_apagado.js").read_text(encoding="utf-8")
 MENSAJE_SIN_FRONTEND = (
-    "Frontend no construido: falta index.html en FRONTEND_DIST "
+    "Frontend no construido: falta {} en FRONTEND_DIST "
     "(`npm --prefix frontend run build`, o usa la imagen de Docker)."
 )
 
 
-def es_ruta_spa(ruta: str) -> bool:
-    if ruta == "/":
-        return True
-    return any(ruta == prefijo or ruta.startswith(prefijo + "/") for prefijo in PREFIJOS_SPA)
+def documento_de(ruta: str) -> str | None:
+    """El documento de la SPA que contesta en esa ruta, o `None` si no es de la SPA."""
+    if PAGINAS_PANEL.cubre(ruta):
+        return DOCUMENTO_PANEL
+    if ruta == "/" or PAGINAS_COMENSAL.cubre(ruta) or PAGINAS_PERSONAL.cubre(ruta):
+        return DOCUMENTO_CARTA
+    return None
 
 
 class EstaticosInmutables(StaticFiles):
@@ -91,11 +118,11 @@ class EstaticosInmutables(StaticFiles):
 
 
 class RespaldoSpa:
-    """ASGI para lo que ninguna ruta atendió: `index.html`, un archivo de la raíz del dist o 404."""
+    """ASGI para lo que ninguna ruta atendió: un documento de la SPA (`index.html` o `panel.html`),
+    un archivo de la raíz del dist o 404."""
 
     def __init__(self, dist: Path, no_encontrado: ASGIApp) -> None:
         self.dist = dist
-        self.indice = dist / "index.html"
         self._no_encontrado = no_encontrado
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -106,21 +133,32 @@ class RespaldoSpa:
             raise HTTPException(status_code=404)
 
         ruta = _ruta_sin_root_path(scope)
-        if es_ruta_spa(ruta):
-            if not self.indice.is_file():
-                raise ErrorCarta("FRONTEND_NO_CONSTRUIDO", MENSAJE_SIN_FRONTEND, 404)
-            archivo = self.indice
+        if WORKER.cubre(ruta) and scope.get(CLAVE_SITIO) == PANEL:
+            apagado = Response(
+                WORKER_DE_APAGADO,
+                media_type="text/javascript",
+                headers={"Cache-Control": CACHE_REVALIDAR},
+            )
+            await apagado(scope, receive, send)
+            return
+        documento = documento_de(ruta)
+        if documento is not None:
+            archivo = self.dist / documento
+            if not archivo.is_file():
+                raise ErrorCarta(
+                    "FRONTEND_NO_CONSTRUIDO", MENSAJE_SIN_FRONTEND.format(documento), 404
+                )
         else:
             candidato = self._archivo_de_la_raiz(ruta)
             if candidato is None:
                 raise HTTPException(status_code=404)
             archivo = candidato
         respuesta: Response = _respuesta_revalidable(archivo, scope)
-        if archivo == self.indice:
+        if archivo.name in DOCUMENTOS:
             # Sólo declara qué es; la política de permisos la decide `app.core.cabeceras`
             # por la ruta (AC-41.14: la cámara, sólo en el documento de `/admin`).
             marcar_documento_spa(scope)
-        await respuesta(scope, receive, send)
+        await respuesta(scope, receive, _sin_fecha(send))
 
     def _archivo_de_la_raiz(self, ruta: str) -> Path | None:
         """`/manifest.webmanifest`, `/icono.svg`…: un archivo regular directamente en el dist."""
@@ -136,6 +174,24 @@ class RespaldoSpa:
         return None
 
 
+def _sin_fecha(send: Send) -> Send:
+    """Quita `Last-Modified` de lo que se revalida: el navegador guarda sólo el `ETag` y pregunta
+    sólo con él.
+
+    Una marcha atrás sirve archivos con fecha anterior, y hasta v0.2.0 la fecha contaba aunque el
+    `ETag` no coincidiera: esa versión contestaba 304 y el navegador conservaba la página nueva,
+    que pide archivos que la imagen anterior no tiene. Se quita al enviar y no de la respuesta,
+    porque `FileResponse` lee ahí la suya para `If-Range`.
+    """
+
+    async def enviar(mensaje: Message) -> None:
+        if mensaje["type"] == "http.response.start":
+            del MutableHeaders(scope=mensaje)["last-modified"]
+        await send(mensaje)
+
+    return enviar
+
+
 def _respuesta_revalidable(archivo: Path, scope: Scope) -> Response:
     """`FileResponse` con `no-cache`, o 304 si el navegador ya tiene esta versión.
 
@@ -143,7 +199,7 @@ def _respuesta_revalidable(archivo: Path, scope: Scope) -> Response:
     (`ETag`, `Last-Modified`), como hace `StaticFiles`.
     """
     stat_result = os.stat(archivo)
-    media_type = "text/html" if archivo.name == "index.html" else None
+    media_type = "text/html" if archivo.name in DOCUMENTOS else None
     respuesta = FileResponse(
         archivo,
         stat_result=stat_result,
@@ -156,12 +212,11 @@ def _respuesta_revalidable(archivo: Path, scope: Scope) -> Response:
 
 
 def _no_modificado(respuesta: Headers, peticion: Headers) -> bool:
-    etag = respuesta.get("etag")
+    """Si viene `If-None-Match`, decide sólo él; la fecha cuenta sin él (RFC 9110 §13.1.3)."""
     if_none_match = peticion.get("if-none-match")
-    if etag and if_none_match:
+    if if_none_match is not None:
         etags = [e.strip().removeprefix("W/") for e in if_none_match.split(",")]
-        if "*" in etags or etag.removeprefix("W/") in etags:
-            return True
+        return "*" in etags or respuesta["etag"].removeprefix("W/") in etags
     if_modified_since = peticion.get("if-modified-since")
     last_modified = respuesta.get("last-modified")
     if if_modified_since and last_modified:
@@ -180,10 +235,29 @@ def _ruta_sin_root_path(scope: Scope) -> str:
     return ruta
 
 
-def montar_frontend(app: FastAPI, dist: Path) -> None:
+def archivos_de_la_raiz(dist: Path) -> list[str]:
+    """Las rutas de los archivos que el build deja sueltos en su raíz (`/sw.js`, `/icono.svg`…)."""
+    if not dist.is_dir():
+        return []
+    return sorted(
+        f"/{archivo.name}"
+        for archivo in dist.iterdir()
+        if archivo.is_file() and not archivo.name.startswith(".")
+    )
+
+
+def montar_frontend(app: FastAPI, dist: Path, sitios: Sitios) -> None:
     """Monta el dist en la aplicación. Se llama al final de `create_app`, después de las rutas."""
-    if not (dist / "index.html").is_file():
-        log.warning("frontend no construido: no existe %s; `/` responderá 404", dist / "index.html")
+    for documento, ruta in ((DOCUMENTO_CARTA, "/"), (DOCUMENTO_PANEL, PAGINAS_PANEL.ruta)):
+        if not (dist / documento).is_file():
+            log.warning(
+                "frontend no construido: no existe %s; `%s` responderá 404", dist / documento, ruta
+            )
+    for ruta in sitios.sin_clasificar(archivos_de_la_raiz(dist)):
+        # La prueba no ve lo que añade el build de verdad: que al menos lo diga el arranque.
+        log.error(
+            "%s no está en `app.core.sitios.TABLA`: responde 404 en las dos direcciones", ruta
+        )
     for carpeta in CARPETAS_INMUTABLES:
         app.mount(
             f"/{carpeta}",

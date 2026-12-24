@@ -33,8 +33,8 @@ export function rutaSegura(url: unknown): string {
     ruta = url.split(/[?#]/, 1)[0] ?? '';
   }
   if (RUTA_DEL_COMENSAL.test(ruta)) return RUTA_COMENSAL;
-  // Los archivos del paquete (`/assets/index-<hash>.js`) llevan el nombre que Vite les da: sin códigos que tachar.
-  if (ruta.startsWith('/assets/')) return ruta;
+  // Los archivos del paquete (`/assets/…`, `/panel-assets/…`) llevan el nombre que Vite les da: sin códigos que tachar.
+  if (ruta.startsWith('/assets/') || ruta.startsWith('/panel-assets/')) return ruta;
   return ruta.replace(UUID, '<id>').replace(PALABRA_CODIGO, TACHADO);
 }
 
@@ -52,8 +52,10 @@ export function areaDe(ruta: string): 'comensal' | 'personal' | 'panel' | 'otra'
 
 /** El entorno por el host: la imagen de cada entorno se construye aparte pero con el mismo código. */
 export function entornoDe(host: string): 'desarrollo' | 'staging' | 'produccion' {
-  if (host === 'localhost' || host === '127.0.0.1') return 'desarrollo';
-  return host.startsWith('staging.') ? 'staging' : 'produccion';
+  if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost')) return 'desarrollo';
+  // La carta es `staging.…` y el panel, `panel-staging.…` (ADR-023): sin el segundo, el panel de staging avisaría
+  // como si fuera producción.
+  return host.startsWith('staging.') || host.startsWith('panel-staging.') ? 'staging' : 'produccion';
 }
 
 interface Excepcion {

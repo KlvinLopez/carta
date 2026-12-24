@@ -4,7 +4,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Boton } from '../../compartido/componentes';
 import { Pantalla, estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import { Cargando } from '../../compartido/pantalla/Cargando';
-import { guardarCorreoPendiente, leerCorreoPendiente } from '../almacen';
+import { guardarCorreoPendiente, leerCorreoPendiente, yaEntroAqui } from '../almacen';
 import { mensajeDeAcceso } from './proveedor';
 import { useSesion } from './Sesion';
 import estilos from './PantallaAcceso.module.css';
@@ -40,6 +40,8 @@ export default function PantallaAcceso({ destino: fijo }: { destino?: string } =
   const [fallo, setFallo] = useState<string | null>(null);
   const [entrando, setEntrando] = useState(false);
   const [enlaceCaducado, setEnlaceCaducado] = useState(false);
+  // Se mira una vez: entrar lo marca y esta pantalla se va.
+  const [estrena] = useState(() => !yaEntroAqui());
   const revisado = useRef(false);
   // El enlace del correo (con su `oobCode`, de un solo uso) se guarda aquí y se quita de la barra.
   const urlEnlace = useRef<string | null>(null);
@@ -146,6 +148,9 @@ export default function PantallaAcceso({ destino: fijo }: { destino?: string } =
           Entra para subir tu carta, imprimir los QR de tus mesas y recibir los pedidos.
         </p>
       </header>
+
+      {/* Aviso de una versión (AC-43.13): ver `yaEntroAqui` en `almacen.ts` para cuándo se quita. */}
+      {estrena && !expirada && <p className={estilos.aviso}>Tu panel estrena dirección. Guárdala en tus favoritos y entra una vez más.</p>}
 
       {expirada && (
         <p className={estilos.aviso} role="status">

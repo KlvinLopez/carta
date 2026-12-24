@@ -10,7 +10,7 @@ import {
 } from 'react';
 
 import { crearCliente, type ClienteHttp } from '../../compartido/http';
-import { borrarAlmacenDelPanel } from '../almacen';
+import { borrarAlmacenDelPanel, marcarEntrada } from '../almacen';
 import {
   crearProveedorFirebase,
   ErrorAcceso,
@@ -124,6 +124,7 @@ export function SesionProvider({
             quien.current = usuario?.correo ?? null;
             setFallaCarga(false);
             if (usuario) {
+              marcarEntrada();
               // Entrar limpia los avisos viejos («Tu sesión terminó», «Cancelaste el acceso»).
               setExpirada(false);
               setError(null);

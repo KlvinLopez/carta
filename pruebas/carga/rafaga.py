@@ -1,7 +1,7 @@
 """Ráfaga de `GET /op/mesas` con un aviso a mitad (ronda 1 de revisión de T-4.30, punto 1).
 
     CARGA_SECRETO_BORDE=… uv run python -m pruebas.carga.rafaga \\
-        --base http://127.0.0.1:8000 --manifiesto /ruta/fuera/del/repo/manifiesto.json \\
+        --base http://localhost:8000 --manifiesto /ruta/fuera/del/repo/manifiesto.json \\
         --fase despues --commit <sha> >> datos.jsonl
 
 Sólo contra una API **local** con un worker y el pool de la aplicación (10 + 10 por omisión), sobre
@@ -200,7 +200,7 @@ async def principal(a: argparse.Namespace) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0] if __doc__ else None)
-    p.add_argument("--base", default="http://127.0.0.1:8000")
+    p.add_argument("--base", default="http://localhost:8000")
     p.add_argument("--manifiesto", required=True, help="el de sembrar_carga, fuera del repositorio")
     p.add_argument(
         "--objetivo", type=int, default=0, help="índice del restaurante en el manifiesto"

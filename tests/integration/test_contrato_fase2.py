@@ -16,6 +16,7 @@ from app.core.config import settings
 from app.db.models import Mesa
 from app.main import app
 from tests.invitado_pruebas import P, con_token, entrar
+from tests.sitios_pruebas import SITIO_CARTA
 
 # (método, ruta, esquema de la respuesta 2xx o None si no tiene cuerpo JSON)
 CONTRATO_FASE_2 = [
@@ -53,7 +54,7 @@ PROHIBIDOS = {
 
 @pytest.fixture(scope="module")
 async def openapi() -> dict[str, Any]:
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://pruebas") as c:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url=f"http://{SITIO_CARTA}") as c:
         respuesta = await c.get("/openapi.json")
     assert respuesta.status_code == 200
     documento: dict[str, Any] = respuesta.json()

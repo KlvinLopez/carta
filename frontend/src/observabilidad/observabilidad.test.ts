@@ -98,12 +98,14 @@ describe('limpiarEvento', () => {
       { filename: `https://carta.cooking/m/${CODIGO}/menu`, abs_path: `https://carta.cooking/m/${CODIGO}/menu`, function: 'f', vars: { a: 1 } },
       { filename: `https://carta.cooking/m/llave#${SECRETO}`, abs_path: `/m/llave#${SECRETO}` },
       { filename: 'https://carta.cooking/assets/Area-personal-zusfF9Mo.js', abs_path: 'https://carta.cooking/assets/Area-personal-zusfF9Mo.js' },
+      // 22 caracteres, el largo de un código de mesa: en los dos directorios del paquete se quedan.
+      { filename: 'https://panel.carta.cooking/panel-assets/PantallaMesas-Ab12Cd34.js', abs_path: 'https://panel.carta.cooking/panel-assets/PantallaMesas-Ab12Cd34.js' },
       { filename: '<anonymous>' },
     ];
     const limpio = limpiarEvento(evento({ exception: { values: [{ type: 'Error', value: 'x', stacktrace: { frames: marcos } }] } }))!;
     const salida = limpio.exception!.values![0]!.stacktrace!.frames!;
-    expect(salida.map((m) => m.filename)).toEqual(['/m/<codigo>', '/m/<codigo>', '/assets/Area-personal-zusfF9Mo.js', '<anonymous>']);
-    expect(salida.map((m) => m.abs_path).slice(0, 3)).toEqual(['/m/<codigo>', '/m/<codigo>', '/assets/Area-personal-zusfF9Mo.js']);
+    expect(salida.map((m) => m.filename)).toEqual(['/m/<codigo>', '/m/<codigo>', '/assets/Area-personal-zusfF9Mo.js', '/panel-assets/PantallaMesas-Ab12Cd34.js', '<anonymous>']);
+    expect(salida.map((m) => m.abs_path).slice(0, 4)).toEqual(['/m/<codigo>', '/m/<codigo>', '/assets/Area-personal-zusfF9Mo.js', '/panel-assets/PantallaMesas-Ab12Cd34.js']);
     expect(JSON.stringify(limpio)).not.toContain(CODIGO);
     expect(JSON.stringify(limpio)).not.toContain(SECRETO);
     expect(salida[0]).not.toHaveProperty('vars');
@@ -135,6 +137,9 @@ it.each([
   ['127.0.0.1', 'desarrollo'],
   ['staging.carta.cooking', 'staging'],
   ['carta.cooking', 'produccion'],
+  ['panel.localhost', 'desarrollo'],
+  ['panel-staging.carta.cooking', 'staging'],
+  ['panel.carta.cooking', 'produccion'],
 ] as const)('entornoDe(%s) = %s', (host, entorno) => {
   expect(entornoDe(host)).toBe(entorno);
 });

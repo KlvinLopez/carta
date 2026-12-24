@@ -27,7 +27,8 @@ export function registrarServiceWorker(
 
 /**
  * Deja la app sin worker ni copias: la salida cuando una pestaña vieja pide un trozo que el servidor ya
- * no tiene (ver `recarga.ts`) y, de paso, la marcha atrás si un worker se portara mal.
+ * no tiene (ver `recarga.ts`), la marcha atrás si un worker se portara mal y lo que hace el panel al
+ * arrancar (`panel.tsx`).
  */
 export async function liberarServiceWorker(
   navegador: { serviceWorker?: Pick<ServiceWorkerContainer, 'getRegistrations'> } = navigator,

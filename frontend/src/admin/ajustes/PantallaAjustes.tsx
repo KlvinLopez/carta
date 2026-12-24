@@ -100,9 +100,12 @@ function Enlaces({ restaurante }: { restaurante: Restaurante }) {
       <Link to="/admin/mesas" className={c.enlaceTocable}>
         Ir a Mesas
       </Link>
-      <ul className={c.enlaces}>
-        <CopiarEnlace etiqueta="Entrada del personal" url={`${window.location.origin}/staff/${restaurante.slug}`} />
-      </ul>
+      {/* El enlace es del servidor: el panel vive en otra dirección que la carta (AC-43.9). Una API de antes no lo manda. */}
+      {restaurante.enlace_personal && (
+        <ul className={c.enlaces}>
+          <CopiarEnlace etiqueta="Entrada del personal" url={restaurante.enlace_personal} />
+        </ul>
+      )}
     </section>
   );
 }

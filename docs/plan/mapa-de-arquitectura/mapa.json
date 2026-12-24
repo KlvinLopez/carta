@@ -474,15 +474,19 @@
       "id": "estaticos",
       "nombre": "Servir la PWA: estáticos y cabeceras",
       "grupo": "borde",
-      "resuelve": "Que la misma imagen sirva la API y la PWA desde el mismo dominio, sin proxy delante, con la caché correcta para cada archivo y las cabeceras de seguridad en toda respuesta, también en los errores.",
+      "resuelve": "Que la misma imagen sirva la API y la PWA, cada página con la API de su propia dirección (la carta o el panel), sin proxy delante, con la caché correcta para cada archivo y las cabeceras de seguridad en toda respuesta, también en los errores.",
       "como": [
         {
           "ruta": "app/core/estaticos.py",
-          "d": "`/assets` y `/fonts` inmutables un año, `index.html` `no-cache` y la SPA por `router.default` (nunca un montaje en `/` ni una ruta comodín, que taparían los 405)."
+          "d": "`/assets` y `/fonts` inmutables un año, `index.html` (la carta) y `panel.html` (el panel) `no-cache`, y la SPA por `router.default` (nunca un montaje en `/` ni una ruta comodín, que taparían los 405)."
+        },
+        {
+          "ruta": "app/core/sitios.py",
+          "d": "Qué contesta cada dirección, la carta o el panel del dueño, con una sola tabla que niega por omisión (ADR-023, T-4.39): lo que no está en ella es 404 en las dos, y con cualquier otro nombre sólo quedan `/health` y `/ready`."
         },
         {
           "ruta": "app/core/cabeceras.py",
-          "d": "HSTS, CSP sin `unsafe-inline`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` (cámara sólo en el documento de `/admin`) y `no-store` en toda envoltura de error; middleware **y** manejador del 500."
+          "d": "HSTS, CSP sin `unsafe-inline`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` (cámara sólo en el documento del panel) y `no-store` en toda envoltura de error, con la política de cada dirección (sólo la del panel se abre a Google); middleware **y** manejador del 500."
         },
         {"ruta": "app/main.py", "d": "`montar_frontend` al final: la SPA atiende sólo lo que ninguna ruta reclamó."},
         {
@@ -517,7 +521,7 @@
         ],
         "viene": [
           {
-            "t": "El panel se muda a `panel.carta.cooking` antes de `v0.3.0` (registro A3; Spec 005 y ADR-023, aprobados; T-4.39 a T-4.43): un código metido en la carta ya no llega a la sesión ni a la cámara del dueño.",
+            "t": "El panel se muda a `panel.carta.cooking` antes de `v0.3.0` (registro A3; Spec 005 y ADR-023, aprobados): un código metido en la carta ya no llega a la sesión ni a la cámara del dueño. Ya está construido (T-4.39 a T-4.41) y unido con lo demás; llega a staging cuando su dirección exista (P11 del registro). Siguen Trusted Types y la comprobación de cabeceras (T-4.42 y T-4.43).",
             "estado": "viene",
             "fuente": "docs/plan/decisiones/registro.json (A3)"
           }
@@ -620,7 +624,7 @@
       "id": "pwa",
       "nombre": "La PWA y su service worker",
       "grupo": "borde",
-      "resuelve": "Que el comensal vea el menú en segundos en un teléfono cualquiera, que lo siga viendo si se cae la señal, y que las tres áreas (comensal, personal, dueño) compartan un solo build sin cargar lo que no usan.",
+      "resuelve": "Que el comensal vea el menú en segundos en un teléfono cualquiera, que lo siga viendo si se cae la señal, y que las tres áreas salgan de un solo build sin cargar lo que no usan: comensal y personal en la página de la carta, el dueño en la suya, sin worker (ADR-023).",
       "como": [
         {
           "ruta": "frontend/src/sw.ts",
@@ -650,7 +654,7 @@
         },
         {"t": "vite-plugin-pwa 2.0.0 con Workbox 7.4.1.", "fuente": "frontend/package-lock.json"},
         {
-          "t": "Vitest 5.1.2 para las pruebas; el SDK de Firebase 13.5.0 sólo por `import()` en `/admin`.",
+          "t": "Vitest 5.1.2 para las pruebas; el SDK de Firebase 13.5.0 sólo por `import()` en el panel (`panel.html`).",
           "fuente": "frontend/package-lock.json"
         }
       ],
@@ -4242,7 +4246,13 @@
     },
     {"ref": "estaticos", "archivo": "app/core/estaticos.py", "contiene": "CACHE_REVALIDAR = \"no-cache\""},
     {"ref": "estaticos", "archivo": "frontend/scripts/presupuesto.mjs", "contiene": "const LIMITE_BYTES = 250 * 1024;"},
-    {"ref": "estaticos", "archivo": "app/main.py", "contiene": "montar_frontend(app, Path(settings.FRONTEND_DIST))"},
+    {
+      "ref": "estaticos",
+      "archivo": "app/main.py",
+      "contiene": "montar_frontend(app, Path(settings.FRONTEND_DIST), sitios)"
+    },
+    {"ref": "estaticos", "archivo": "app/main.py", "contiene": "app.add_middleware(MiddlewareSitios, sitios=sitios)"},
+    {"ref": "estaticos", "archivo": "app/core/sitios.py", "contiene": "Fila(\"/health\", CUALQUIERA)"},
     {"ref": "estaticos", "archivo": "uv.lock", "contiene": "name = \"starlette\"\nversion = \"1.10.0\""},
     {
       "ref": "estaticos",

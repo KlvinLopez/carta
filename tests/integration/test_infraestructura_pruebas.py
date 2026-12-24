@@ -19,6 +19,7 @@ from app.db.models import Mesa, OperadorRestaurante, Restaurante, RolOperador, U
 from app.main import app
 from tests.conftest import Fabrica
 from tests.fabricas import LARGO_CODIGO_MESA
+from tests.sitios_pruebas import SITIO_CARTA
 
 SLUG_QUE_NO_DEBE_SOBREVIVIR = "aislamiento-t-0-4"
 # Lo que una prueba creó y la siguiente debe comprobar que ya no existe (ver abajo).
@@ -159,7 +160,7 @@ async def test_el_pool_de_la_aplicacion_sirve_pruebas_consecutivas(
     pruebas comparten el bucle de eventos (con bucle por función daría 503)."""
     assert get_db_session_sin_sustituir()
     transporte = ASGITransport(app=app, raise_app_exceptions=False)
-    async with AsyncClient(transport=transporte, base_url="http://pruebas") as c:
+    async with AsyncClient(transport=transporte, base_url=f"http://{SITIO_CARTA}") as c:
         respuesta = await c.get("/ready")
     assert respuesta.status_code == 200, (peticion, respuesta.text)
     assert respuesta.json() == {"db": "ok"}

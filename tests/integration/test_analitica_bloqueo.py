@@ -38,6 +38,7 @@ from tests.borrado_pruebas import borrado_fisico
 from tests.fabricas import codigo_de_mesa
 from tests.invitado_pruebas import P, con_token, token_de
 from tests.llave_pruebas import llave_confirmada
+from tests.sitios_pruebas import SITIO_CARTA
 
 # Aperturas repetidas del mismo platillo, a lo largo de la comida (la ventana de un minuto
 # se prueba en `test_analitica.py`).
@@ -81,7 +82,7 @@ async def test_con_la_tabla_bloqueada_el_comensal_sigue_respondiendo_a_tiempo(
 ) -> None:
     mesa, otra = mesa_real["mesas"]
     transporte = ASGITransport(app=app, raise_app_exceptions=False)
-    async with AsyncClient(transport=transporte, base_url="http://pruebas") as c:
+    async with AsyncClient(transport=transporte, base_url=f"http://{SITIO_CARTA}") as c:
         platillo_id = str(mesa_real["platillo"].id)
         entrada = await c.post(
             f"{P}/sesion/entrar",

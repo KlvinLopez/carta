@@ -2,10 +2,12 @@
 
 - `GET /health`: el proceso vive. Lo usan el `HEALTHCHECK` de la imagen y, desde fuera y cada
   minuto, HetrixTools y el monitor de caídas de Sentry (decisión B18).
-  Responde `{"status":"ok","borde":…}`: `"vigente"` o `"nuevo"` si la petición trae el
+  Responde `{"status":"ok","borde":…,"sitio":…}`; `borde` es `"vigente"` o `"nuevo"` si la petición trae el
   secreto del borde que casa con `SECRETO_DEL_BORDE` o con `SECRETO_DEL_BORDE_NUEVO`, y `null`
   si no trae ninguno (revisión de T-2.8, ronda 3, B1: la comprobación positiva de la regla de
-  Cloudflare, guía de despliegue, paso K.4). Sale con `Cache-Control: no-store`: el
+  Cloudflare, guía de despliegue, paso K.4). Añade `"sitio"`: `"carta"` o `"panel"` según el
+  `Host` con el que llegó, y `null` si no es ninguno (ADR-023 §2): dice si el proveedor conserva el
+  nombre. Sale con `Cache-Control: no-store`: el
   borde no debe guardar la respuesta de una petición para darla a otra.
 - `GET /ready`: la base responde a `SELECT 1` y, cuando el almacén es R2 (T-1.4), los dos
   buckets responden a un `HEAD` en ≤ 3 s; **un solo fallo de la sonda de un worker que ya había
@@ -36,6 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.publico.limites import secreto_que_casa
 from app.core.errores import ErrorCarta
+from app.core.sitios import CLAVE_SITIO
 from app.db import get_db_session
 from app.services import avisos, procesador
 from app.services.assets import Almacen, ErrorAlmacen, obtener_almacen
@@ -51,7 +54,11 @@ READY_TIMEOUT_SEGUNDOS = 3.0
 
 async def health(request: Request, response: Response) -> dict[str, str | None]:
     response.headers["Cache-Control"] = "no-store"
-    return {"status": "ok", "borde": secreto_que_casa(request.headers)}
+    return {
+        "status": "ok",
+        "borde": secreto_que_casa(request.headers),
+        "sitio": request.scope.get(CLAVE_SITIO),
+    }
 
 
 async def ready(

@@ -31,5 +31,6 @@ describe('iniciarLectura', () => {
     iniciarLectura(document.createElement('video'), vi.fn(), alFallar);
     await new Promise((r) => setTimeout(r, 10));
     expect(alFallar).toHaveBeenCalledTimes(1);
+    expect(alFallar).toHaveBeenCalledWith('denegado');
   });
 });

@@ -35,6 +35,7 @@ from tests import fabricas
 from tests.aparato_pruebas import poner_aparato
 from tests.borrado_pruebas import borrado_fisico
 from tests.llave_pruebas import llaves_confirmadas, poner_llave
+from tests.sitios_pruebas import BASE_DEL_CLIENTE, por_su_direccion, sitio_de_ruta
 
 RUTA_LINEA = "/api/v1/p/sesion/eventos"
 
@@ -120,7 +121,9 @@ async def cliente_confirmado() -> AsyncClient:
             await poner_llave(request, sesion, llaves_confirmadas)
 
     return AsyncClient(
-        transport=transporte, base_url="http://pruebas", event_hooks={"request": [con_aparato]}
+        transport=transporte,
+        base_url=BASE_DEL_CLIENTE,
+        event_hooks={"request": [por_su_direccion, con_aparato]},
     )
 
 
@@ -158,7 +161,7 @@ class LineaCruda:
     _resto: str = ""
 
     async def abrir(self) -> LineaCruda:
-        crudas = [(b"host", b"pruebas")]
+        crudas = [(b"host", sitio_de_ruta(self.ruta).encode())]
         galletas = [f"{self.cookie}={self.token}"] if self.token else []
         if self.aparato:
             galletas.append(f"{COOKIE_APARATO}={self.aparato}")

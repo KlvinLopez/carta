@@ -8,7 +8,8 @@
  *
  * El panel es el de verdad, servido por Vite con una página temporal que sólo cambia quién es el dueño (aquí no hay
  * Firebase): `guion-baja.html` + `src/guion-baja.tsx`, que se borran al terminar. «Entrar con Google» entrega el token
- * con `.ahora`, que `servidor_de_guiones.py` cuenta como recién entrado. El comensal usa el build que sirve la API.
+ * con `.ahora`, que `servidor_de_guiones.py` cuenta como recién entrado. El comensal usa el build que sirve la API. Vite se
+ * abre en `panel.localhost`: su proxy conserva ese nombre, y por él la API sabe que le habla el panel (ADR-023).
  *
  * Comprueba: el QR enseña la carta → con una mesa abierta no hay baja y se dice cuál → con la mesa libre pide entrar
  * otra vez y nada se manda solo → dada de baja el QR ya no entra y la carta se sigue descargando → «Volver a abrir» y
@@ -130,7 +131,7 @@ async function main() {
       logLevel: 'error',
     });
     await vite.listen();
-    const panel = `http://127.0.0.1:${vite.httpServer.address().port}/guion-baja.html`;
+    const panel = `http://panel.localhost:${vite.httpServer.address().port}/guion-baja.html`;
 
     const [mesa] = servidor.mesas();
     const qr = `${servidor.origen}/m/${encodeURIComponent(mesa.codigo)}`;

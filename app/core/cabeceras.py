@@ -16,7 +16,11 @@ Decisiones:
   ignora HSTS sin TLS, pero un `curl -I` en `localhost` sugeriría lo contrario y una
   cabecera «de adorno» confunde más de lo que protege. Un año e `includeSubDomains`, sin
   `preload` (exige registrarse en la lista de los navegadores y es irreversible en la práctica).
-- `frame-ancestors 'none'`, `base-uri 'self'` y `form-action 'self'` van explícitas:
+- **Cada dirección lleva las suyas** (ADR-023 §5): el código, los marcos y las conexiones de
+  Google (Firebase Auth) sólo se permiten en el panel, que suma `Cross-Origin-Opener-Policy`. Se
+  elige por `Host` (`CabecerasPorDireccion.para`), también en el 500. Cualquier otro nombre lleva
+  las de la carta, que son las más estrechas.
+- `frame-ancestors 'none'`, `base-uri 'none'` y `form-action 'self'` van explícitas:
   `default-src` no las cubre. `X-Frame-Options: DENY` para los navegadores sin
   `frame-ancestors`.
 - El 500 de una excepción no controlada lo envía `ServerErrorMiddleware`, **por fuera** de
@@ -30,8 +34,8 @@ Decisiones:
 
 - **La cámara, sólo en el documento del panel** (AC-41.14, T-4.17; 02 §12, enmienda del 17
   de diciembre de 2026): toda respuesta lleva `camera=(), microphone=(), geolocation=()`,
-  salvo el `index.html` que `RespaldoSpa` sirve para una navegación a `/admin` o `/admin/…`,
-  que lleva `camera=(self)` para que el dueño lea con la cámara el QR de un aparato. La
+  salvo el `panel.html` que `RespaldoSpa` sirve en la dirección del panel para una navegación a
+  `/admin` o `/admin/…`, que lleva `camera=(self)` para que el dueño lea con la cámara el QR de un aparato. La
   excepción vive aquí y no en la ruta: `app.core.estaticos` sólo **declara** que lo que manda
   es el documento de la SPA (`marcar_documento_spa`) y el middleware decide por la ruta de la
   petición (`es_navegacion_al_panel`). Una ruta con `%` o con un segmento `.` o `..` se queda
@@ -60,6 +64,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core import observabilidad
 from app.core.config import Settings
+from app.core.sitios import CARTA, PANEL, Sitio, Sitios
 
 log = logging.getLogger("carta.cabeceras")
 
@@ -70,6 +75,9 @@ PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=()"
 # aparato (T-3.28). Micrófono y ubicación siguen cerrados.
 PERMISSIONS_POLICY_PANEL = "camera=(self), microphone=(), geolocation=()"
 PREFIJO_PANEL = "/admin"
+# El panel corta la referencia con quien abrió su ventana (una página de la carta no la ve ni la
+# maneja) y conserva la de la ventana emergente de Google.
+COOP_PANEL = "same-origin-allow-popups"
 
 # Sólo host (letras, dígitos, puntos y guiones) y puerto opcional: nada que pueda colarse
 # como otra directiva o romper la cabecera.
@@ -136,6 +144,9 @@ def origenes_https(lista: str | None, variable: str = "FIREBASE_CSP_*") -> tuple
     return tuple(origenes)
 
 
+NADIE = "'none'"
+
+
 def _fuente(origenes: Iterable[str]) -> str:
     return " ".join(("'self'", *origenes))
 
@@ -147,11 +158,8 @@ def politica_csp(
     script_src: Iterable[str] = (),
     frame_src: Iterable[str] = (),
 ) -> str:
-    """La política exacta de 02 §12, con el origen de R2 en `img-src` y los de Firebase Auth
-    en `connect-src`, `script-src` y `frame-src` cuando `Settings` los trae.
-
-    Sin orígenes de Firebase la política es la de 02 §12 al pie de la letra (sin `frame-src`:
-    `default-src 'self'` ya lo cubre)."""
+    """La política exacta de 02 §12, con el origen de R2 en `img-src` y, sólo en el panel, los de
+    Firebase Auth en `connect-src`, `script-src` y `frame-src` (`cabeceras_seguridad`)."""
     img_src = "'self'" if not origen_imagenes_externas else f"'self' {origen_imagenes_externas}"
     marcos = tuple(frame_src)
     directivas = [
@@ -162,15 +170,14 @@ def politica_csp(
         f"img-src {img_src}",
         "manifest-src 'self'",
         f"connect-src {_fuente(connect_src)}",
-    ]
-    if marcos:
-        # El SDK de Firebase Auth abre un iframe oculto de `<proyecto>.firebaseapp.com`.
-        directivas.append(f"frame-src {_fuente(marcos)}")
-    directivas += [
+        # Sin `'self'`: Carta no se enmarca a sí misma. El SDK de Firebase Auth abre en el panel
+        # un iframe oculto de `<proyecto>.firebaseapp.com`.
+        f"frame-src {' '.join(marcos) or NADIE}",
+        f"object-src {NADIE}",
         # `default-src` no cubre estas tres: sin `frame-ancestors` la pantalla de PIN se
         # podría embeber en un iframe ajeno (clickjacking).
-        "frame-ancestors 'none'",
-        "base-uri 'self'",
+        f"frame-ancestors {NADIE}",
+        f"base-uri {NADIE}",
         "form-action 'self'",
     ]
     return "; ".join(directivas)
@@ -191,17 +198,21 @@ def _origen_de_sentry(ajustes: Settings) -> tuple[str, ...]:
     return (origen,)
 
 
-def cabeceras_seguridad(ajustes: Settings) -> dict[str, str]:
-    """Las cabeceras que lleva toda respuesta en este entorno."""
+def cabeceras_seguridad(ajustes: Settings, sitio: Sitio = CARTA) -> dict[str, str]:
+    """Las cabeceras que lleva toda respuesta de una dirección en este entorno (ADR-023 §5).
+
+    Sólo la política del panel se abre a Google (Firebase Auth): en la carta nadie entra con esa
+    cuenta (AC-43.7). La de la carta es la más estrecha, y por eso la de por omisión."""
+
+    def de_firebase(variable: str) -> tuple[str, ...]:
+        return origenes_https(getattr(ajustes, variable), variable) if sitio == PANEL else ()
+
     cabeceras = {
         "Content-Security-Policy": politica_csp(
             origen_imagenes(ajustes.R2_URL_PUBLICA),
-            connect_src=(
-                *origenes_https(ajustes.FIREBASE_CSP_CONNECT_SRC, "FIREBASE_CSP_CONNECT_SRC"),
-                *_origen_de_sentry(ajustes),
-            ),
-            script_src=origenes_https(ajustes.FIREBASE_CSP_SCRIPT_SRC, "FIREBASE_CSP_SCRIPT_SRC"),
-            frame_src=origenes_https(ajustes.FIREBASE_CSP_FRAME_SRC, "FIREBASE_CSP_FRAME_SRC"),
+            connect_src=(*de_firebase("FIREBASE_CSP_CONNECT_SRC"), *_origen_de_sentry(ajustes)),
+            script_src=de_firebase("FIREBASE_CSP_SCRIPT_SRC"),
+            frame_src=de_firebase("FIREBASE_CSP_FRAME_SRC"),
         ),
         # Navegadores sin `frame-ancestors`; los demás ignoran esta cabecera cuando hay CSP.
         "X-Frame-Options": "DENY",
@@ -209,9 +220,34 @@ def cabeceras_seguridad(ajustes: Settings) -> dict[str, str]:
         "Referrer-Policy": REFERRER_POLICY,
         "Permissions-Policy": PERMISSIONS_POLICY,
     }
+    if sitio == PANEL:
+        cabeceras["Cross-Origin-Opener-Policy"] = COOP_PANEL
     if not ajustes.es_desarrollo:
         cabeceras["Strict-Transport-Security"] = HSTS
     return cabeceras
+
+
+class CabecerasPorDireccion:
+    """Las cabeceras de cada dirección, calculadas una vez al crear la aplicación."""
+
+    def __init__(
+        self, sitios: Sitios, *, carta: Mapping[str, str], panel: Mapping[str, str]
+    ) -> None:
+        self.sitios = sitios
+        self.carta = dict(carta)
+        self.panel = dict(panel)
+
+    @classmethod
+    def de(cls, ajustes: Settings, sitios: Sitios) -> CabecerasPorDireccion:
+        return cls(
+            sitios,
+            carta=cabeceras_seguridad(ajustes, CARTA),
+            panel=cabeceras_seguridad(ajustes, PANEL),
+        )
+
+    def para(self, scope: Scope) -> Mapping[str, str]:
+        """Las de la dirección que pidió el cliente. Con cualquier otro nombre, las de la carta."""
+        return self.panel if self.sitios.sitio_de(scope) == PANEL else self.carta
 
 
 def poner_cabeceras(destino: MutableHeaders, cabeceras: Mapping[str, str]) -> None:
@@ -286,44 +322,44 @@ class MiddlewareCabecerasSeguridad:
     def __init__(
         self,
         app: ASGIApp,
-        cabeceras: Mapping[str, str],
+        cabeceras: CabecerasPorDireccion,
         sin_csp: Iterable[str] = (),
         privadas: Iterable[str] = PREFIJOS_PRIVADOS,
     ) -> None:
         self.app = app
-        self.cabeceras = dict(cabeceras)
+        self.cabeceras = cabeceras
         self.sin_csp = frozenset(sin_csp)
         self.privadas = tuple(privadas)
-        self.cabeceras_sin_csp = {
-            k: v for k, v in self.cabeceras.items() if k.lower() != "content-security-policy"
-        }
-        # La excepción del panel sólo toca `Permissions-Policy`, y sólo si ya estaba en la
-        # política general (un middleware sin ella no la gana por esta vía).
-        self.cabeceras_panel = {
+        # La excepción del documento sólo toca `Permissions-Policy`, y sólo si ya estaba en la
+        # política del panel (un middleware sin ella no la gana por esta vía).
+        self.documento_panel = {
             k: (PERMISSIONS_POLICY_PANEL if k.lower() == "permissions-policy" else v)
-            for k, v in self.cabeceras.items()
+            for k, v in cabeceras.panel.items()
         }
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        a_poner = self.cabeceras_sin_csp if scope["path"] in self.sin_csp else self.cabeceras
+        a_poner = self.cabeceras.para(scope)
+        en_el_panel = a_poner is self.cabeceras.panel
+        if scope["path"] in self.sin_csp:
+            a_poner = {k: v for k, v in a_poner.items() if k.lower() != "content-security-policy"}
         privada = es_ruta_privada(scope["path"], self.privadas)
         marca: _MarcaDocumento | None = None
-        if a_poner is self.cabeceras and es_navegacion_al_panel(scope):
+        if en_el_panel and es_navegacion_al_panel(scope):
             marca = _MarcaDocumento()
             scope[CLAVE_DOCUMENTO_SPA] = marca
 
         async def enviar(mensaje: Message) -> None:
             if mensaje["type"] == "http.response.start":
                 cabeceras = MutableHeaders(raw=list(mensaje.get("headers", [])))
-                panel = (
+                documento = (
                     marca is not None
                     and marca.servido
                     and mensaje.get("status") in ESTADOS_DOCUMENTO
                 )
-                poner_cabeceras(cabeceras, self.cabeceras_panel if panel else a_poner)
+                poner_cabeceras(cabeceras, self.documento_panel if documento else a_poner)
                 if privada and "cache-control" not in cabeceras:
                     cabeceras["Cache-Control"] = CACHE_PRIVADA
                 mensaje = {**mensaje, "headers": cabeceras.raw}
@@ -333,7 +369,7 @@ class MiddlewareCabecerasSeguridad:
 
 
 def registrar_cabeceras_seguridad(
-    app: FastAPI, cabeceras: Mapping[str, str], sin_csp: Iterable[str] = ()
+    app: FastAPI, cabeceras: CabecerasPorDireccion, sin_csp: Iterable[str] = ()
 ) -> None:
     """Añade el middleware y envuelve el manejador del 500 para que ese camino también las lleve.
 
@@ -349,7 +385,7 @@ def registrar_cabeceras_seguridad(
         respuesta: Any = manejador_original(request, exc)
         if inspect.isawaitable(respuesta):
             respuesta = await respuesta
-        poner_cabeceras(respuesta.headers, cabeceras)
+        poner_cabeceras(respuesta.headers, cabeceras.para(request.scope))
         return respuesta  # type: ignore[no-any-return]
 
     app.add_exception_handler(Exception, manejar_500_con_cabeceras)

@@ -81,7 +81,7 @@ def test_el_pase_lo_tacha_sentry_y_va_despues_del_gato() -> None:
     pase = pase_de(uuid4(), ID, "h")
     assert re.fullmatch(r"[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}", pase)
     enlace = enlace_de(pase)
-    assert enlace == f"https://{settings.DOMINIO}/admin/correo#{pase}"
+    assert enlace == f"https://{settings.DOMINIO_PANEL}/admin/correo#{pase}"
     tachado = observabilidad._PALABRA_CODIGO.sub(observabilidad.TACHADO, f"falló {enlace}")
     assert not any(parte in tachado for parte in pase.split("."))
 

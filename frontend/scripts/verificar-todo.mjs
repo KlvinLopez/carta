@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Los seis `verificar-*` a la vez: el trabajo «Guiones de Chromium» de la CI, y vale igual en local.
+ * Los siete `verificar-*` a la vez: el trabajo «Guiones de Chromium» de la CI, y vale igual en local.
  *
  *   node frontend/scripts/verificar-todo.mjs      # con lo que pide `comun.mjs` (playwright, psql, base local, build)
  *
@@ -19,8 +19,11 @@ import { fileURLToPath } from 'node:url';
 import { psqlEn, urlDeLaBase } from './comun.mjs';
 
 const CARPETA = fileURLToPath(new URL('.', import.meta.url));
-const GUIONES = ['verificar-eventos', 'verificar-pwa', 'verificar-personal', 'verificar-camara', 'verificar-correo', 'verificar-baja'];
-const PLAZO_MS = 6 * 60_000;
+const GUIONES = [
+  'verificar-eventos', 'verificar-pwa', 'verificar-personal', 'verificar-camara', 'verificar-correo', 'verificar-baja', 'verificar-panel',
+];
+// El doble del más lento en GitHub (`verificar-panel`, 293 s el 23 de diciembre de 2026).
+const PLAZO_MS = 10 * 60_000;
 
 const CON_FORMA_DE_CREDENCIAL = [
   ['una llave en una dirección', /llave#[A-Za-z0-9_-]{8,}/],

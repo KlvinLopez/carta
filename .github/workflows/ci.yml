@@ -247,7 +247,8 @@ jobs:
           curl -sI localhost:8000/health | grep -i 'referrer-policy: strict-origin-when-cross-origin'
           curl -sI localhost:8000/health | grep -i 'permissions-policy'
           # En pruebas no hay HSTS (sólo staging y producción).
-          ! curl -sI localhost:8000/health | grep -qi strict-transport-security
+          curl -sI localhost:8000/health > "$RUNNER_TEMP/sondeo.txt"
+          if grep -qi strict-transport-security "$RUNNER_TEMP/sondeo.txt"; then echo "hay HSTS en pruebas"; exit 1; fi
           # El supervisor (proceso padre) también escribe JSON por línea. A un archivo: bajo
           # pipefail `head` cerraría el tubo y `docker logs` saldría con 141.
           docker logs carta-test > "$RUNNER_TEMP/logs.txt" 2>&1
@@ -261,6 +262,38 @@ jobs:
             sleep 1
           done
           test "$(docker inspect -f '{{.State.Health.Status}}' carta-test)" = "healthy"
+
+      - name: Cada dirección sirve sólo lo suyo (ADR-023)
+        # La imagen lleva las dos páginas y sabe por el `Host` a cuál le hablan: `localhost` es la carta y
+        # `panel.localhost` el panel (los de `.env.example`).
+        run: |
+          panel=(-H 'Host: panel.localhost')
+          codigo() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          curl -sf "${panel[@]}" localhost:8000/admin > "$RUNNER_TEMP/panel.html"
+          grep -q '<title>Carta · Panel</title>' "$RUNNER_TEMP/panel.html"
+          # `! orden` no corta con `set -e`: lo que no debe estar se comprueba con `if`.
+          if grep -q 'rel="manifest"' "$RUNNER_TEMP/panel.html"; then echo "el panel trae manifiesto"; exit 1; fi
+          curl -sf localhost:8000/ > "$RUNNER_TEMP/carta.html"
+          if grep -q '<title>Carta · Panel</title>' "$RUNNER_TEMP/carta.html"; then echo "la carta sirve el panel"; exit 1; fi
+          curl -sI "${panel[@]}" localhost:8000/ | grep -i '^location: /admin'
+          curl -sI localhost:8000/admin | grep -Ei '^location: https?://panel\.localhost(:8000)?/admin'
+          test "$(codigo "${panel[@]}" localhost:8000/api/v1/admin/restaurantes)" = "401"
+          test "$(codigo localhost:8000/api/v1/admin/restaurantes)" = "410"
+          # El panel no lleva *service worker*: su `/sw.js` es el de apagado (AC-43.14), que viaja en la imagen.
+          curl -sf "${panel[@]}" localhost:8000/sw.js > "$RUNNER_TEMP/sw-panel.js"
+          grep -q 'unregister' "$RUNNER_TEMP/sw-panel.js"
+          curl -sf localhost:8000/sw.js > "$RUNNER_TEMP/sw-carta.js"
+          if cmp -s "$RUNNER_TEMP/sw-panel.js" "$RUNNER_TEMP/sw-carta.js"; then echo "el panel sirve el worker de la carta"; exit 1; fi
+          test "$(codigo localhost:8000/openapi.json)" = "200"
+          test "$(codigo "${panel[@]}" localhost:8000/openapi.json)" = "404"
+          # Y al revés: los trozos del panel van aparte y la carta no los sirve (ADR-023).
+          trozo="$(grep -o '/panel-assets/[A-Za-z0-9_.-]*\.js' "$RUNNER_TEMP/panel.html" | head -1)"
+          test -n "$trozo"
+          test "$(codigo "${panel[@]}" "localhost:8000$trozo")" = "200"
+          test "$(codigo "localhost:8000$trozo")" = "404"
+          # Cualquier otro nombre sólo llega a las sondas.
+          test "$(codigo -H 'Host: otro.example' localhost:8000/)" = "404"
+          test "$(codigo -H 'Host: otro.example' localhost:8000/health)" = "200"
 
       - name: Imagen de respaldo
         run: |
@@ -330,6 +363,21 @@ jobs:
 
       - name: Presupuesto del bundle
         run: node frontend/scripts/presupuesto.mjs
+
+      # Sin estas variables el panel se construye sin su proveedor de acceso, y lo que sólo entra con él (Firebase) no se
+      # ve: staging y producción las llevan. Los valores son inventados.
+      - name: Build y presupuesto con el proveedor de acceso puesto
+        env:
+          VITE_FIREBASE_API_KEY: valor-inventado
+          VITE_FIREBASE_AUTH_DOMAIN: carta-ci.firebaseapp.com
+          VITE_FIREBASE_PROJECT_ID: carta-ci
+          VITE_FIREBASE_APP_ID: "1:1:web:ci"
+        # Con una variable mal escrita el build saldría igual: se busca su valor en lo que carga el panel.
+        run: |
+          npm --prefix frontend run build
+          node frontend/scripts/presupuesto.mjs
+          trozo="$(grep -o '<script[^>]*src="/panel-assets/[A-Za-z0-9_.-]*\.js"' frontend/dist/panel.html | grep -o 'panel-assets/[A-Za-z0-9_.-]*\.js')"
+          grep -q 'carta-ci\.firebaseapp' "frontend/dist/$trozo"
 
   contrato:
     # Desfase entre el backend y el frontend (T-2.7): regenera el contrato OpenAPI del frontend y sus tipos desde
@@ -502,15 +550,17 @@ jobs:
           pkill -f "uvicorn app.main:app" || true
 
   guiones:
-    # Los cinco `verificar-*` de `frontend/scripts/` a la vez, en Chromium, contra la app con dos workers (T-4.34):
-    # la entrada con la llave, el service worker, el personal y la cámara del panel. vitest no ve nada de eso. Cada
+    # Los siete `verificar-*` de `frontend/scripts/` a la vez, en Chromium, contra la app con dos workers (T-4.34):
+    # la entrada con la llave, el service worker, el personal, la cámara del panel y las dos direcciones (ADR-023),
+    # con los ataques desde la carta y la mudanza desde `v0.2.0`. vitest no ve nada de eso. Cada
     # guion crea su base y `verificar-todo.mjs` recoge el código de salida de cada uno. Sin reintentos.
     # No está entre los checks exigidos de `.github/rulesets`: se lee en cada PR.
     name: Guiones de Chromium (verificar-*)
     runs-on: ubuntu-latest
-    # Medido: de 4 min 10 s a 4 min 57 s (22 de diciembre, 04 §11); el límite es el doble de la más lenta. Cada guion
-    # tiene además 6 min en `verificar-todo.mjs`, para que un colgado se diga con nombre antes de que GitHub corte.
-    timeout-minutes: 10
+    # Medido en GitHub el 23 de diciembre de 2026: 6 min 0 s el trabajo y 4 min 53 s `verificar-panel`, el guion más
+    # lento; el límite es el doble del trabajo. Cada guion tiene además 10 min en `verificar-todo.mjs`, para que un
+    # colgado se diga con nombre antes de que GitHub corte.
+    timeout-minutes: 12
 
     services:
       postgres:
@@ -549,12 +599,23 @@ jobs:
       - name: Dependencias del backend (uv sync --locked)
         run: uv sync --locked
 
+      - name: Etiqueta v0.2.0 (la carta de antes, con el panel dentro)
+        # `verificar-panel.mjs` la construye y la sirve: es el control de cada ataque y la pestaña vieja de la
+        # mudanza. El checkout no trae etiquetas, y una etiqueta se puede mover: se exige el commit publicado.
+        # Va antes de Node: su lock entra en la clave de la caché, para que sus paquetes también se guarden.
+        run: |
+          git fetch --no-tags --depth=1 origin "+refs/tags/v0.2.0:refs/tags/v0.2.0"
+          test "$(git rev-parse 'v0.2.0^{commit}')" = "cf12d50be36fa42a5a607c0669bac1c4377067af"
+          git show v0.2.0:frontend/package-lock.json > lock-de-v0.2.0.json
+
       - name: Node 22 (el de la imagen Docker)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            frontend/package-lock.json
+            lock-de-v0.2.0.json
 
       - name: Dependencias y build del frontend
         run: |
