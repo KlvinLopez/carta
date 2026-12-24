@@ -22,6 +22,16 @@ comprobado y con plazo por petición. **Una sola pasada y sin reintentos**: rein
 salga verde escondería una diferencia que sólo aparece a veces. Contra lo publicado espera antes
 de empezar, porque justo al desplegar todavía puede contestar la versión anterior.
 
+**Lo que el borde cambia y es normal, y por qué no es un rojo:**
+
+- Comprime el cuerpo (se pide sin comprimir; si llega en gzip se lee, y en otra cosa sale con 2).
+- Debilita el `ETag` al comprimir (`W/`): no se compara.
+- Añade cabeceras suyas (`CF-RAY`, `Server`, `NEL`, `Report-To`…): sólo se miran las de la tabla.
+- Puede escribir los nombres, las directivas y las fuentes con otras mayúsculas o en otro orden.
+- Con su *Browser Cache TTL* manda `max-age=14400` sobre los íconos, aunque el origen diga
+  `no-cache` (visto el 12 de noviembre de 2026): no se piden. `/sw.js` sí, porque tiene su regla.
+- Guarda un año lo inmutable con las cabeceras de entonces: se pide con una consulta nueva.
+
 `--local` es para la API de esta máquina (CI y desarrollo): por HTTP, sin HSTS, y la API del
 comensal en el panel contesta nuestro 404. Sin él (staging y producción) se exige HTTPS y HSTS, y
 ahí contesta el 403 del borde (regla `la-carta-no-en-el-panel`, `deploy/railway/README.md`).
