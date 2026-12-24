@@ -1586,7 +1586,7 @@
       "cuando": "Antes del primer restaurante real",
       "por_que": "Son las dos mitades de B24. Hoy, si algo se rompe, se pierde hasta un día; con el horario nuevo, como mucho una hora. La copia del disco es el camino más corto para volver, sin terminal; vive dentro de Railway, así que no sustituye a nuestro respaldo.",
       "pasos": [
-        "El código que guarda uno por hora ya está en staging: se desplegó el 23 de diciembre a las 20:22, hora del centro. Empieza por staging.",
+        "El código que guarda uno por hora ya está en staging: se desplegó el 23 de diciembre a las 20:22, hora del centro, y su primer respaldo, a las 22:00, salió bien. Empieza por staging.",
         "Railway → staging → respaldo → Settings → Deploy → Cron Schedule: cambia 0 4 * * * por 0 * * * *. En la franja, Details (debe salir sólo ese cambio) → Deploy. Los pasos completos están en deploy/railway/README.md §D, «Una vez».",
         "Pasada la siguiente hora en punto, Deployments → el último → View Logs debe terminar en «respaldo: listo». Si no, pásame el log.",
         "Si salió bien, ve a produccion → respaldo → Deployments. El último despliegue en verde debe ser del 23 de diciembre a las 20:22 o posterior. Si es más viejo, no cambies el horario y dímelo: con el código de antes se juntarían 720 archivos en un mes. Si es ése, cambia el horario igual que en staging.",
