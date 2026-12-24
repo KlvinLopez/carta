@@ -61,7 +61,7 @@ Las fábricas viven en `tests/fabricas.py` (una función `crear_<entidad>(sesion
 
 ## 3. Receta de carreras (dos conexiones)
 
-**Las piezas ya están en `tests/carreras_pruebas.py` (T-4.47); no las vuelvas a escribir:** `sin_confirmar` deja a un servicio con todo escrito y a punto de confirmar, `detenida` lo para en el punto que digas, `corre` lanza otro en su conexión, `espera_a` pregunta a PostgreSQL quién lo detiene y `terminan` junta los resultados (un abrazo mortal sale ahí). Ejemplo: `tests/integration/test_bajas_carreras.py`. `testigo` se usa como `carreras_pruebas.testigo(...)`: importado suelto, pytest lo recoge como una prueba porque empieza con «test».
+**Las piezas ya están en `tests/carreras_pruebas.py` (T-4.47); no las vuelvas a escribir:** `sin_confirmar` deja a un servicio con todo escrito y a punto de confirmar, `detenida` lo para en el punto que digas, `corre` lanza otro en su conexión, `espera_a` pregunta a PostgreSQL quién lo detiene **en esta base** (confirmar con un `NOTIFY` toma un candado de todo el servidor, y otro grupo de la suite puede tenerlo) y `terminan` junta los resultados (un abrazo mortal sale ahí). Ejemplo: `tests/integration/test_bajas_carreras.py`. `testigo` se usa como `carreras_pruebas.testigo(...)`: importado suelto, pytest lo recoge como una prueba porque empieza con «test».
 
 Una segunda conexión **no ve** las filas de la transacción de la prueba y, si choca con una clave única sin confirmar, espera hasta `lock_timeout`. Para una carrera real (INV-3 de T-1.1: una conexión bloquea la orden sin confirmar y otra inserta un ítem) los datos base tienen que estar confirmados de verdad:
 
