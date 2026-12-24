@@ -9,9 +9,13 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { vigilarSesionDelPanel } from './compartido/sesionVieja';
 import { iniciarObservabilidad } from './observabilidad';
+import { leerEnlaceDeEsteTelefono } from './personal/enlace';
 import { liberarServiceWorker, registrarServiceWorker } from './pwa/registro';
 import { instalarGuardiaDeRecarga } from './recarga';
 
+// Lo primero: el secreto de «Usar este teléfono» sale de la barra antes de pintar y de que cargue Sentry (AC-41.16). El área del
+// personal llega después, en su trozo, y lo lee de la memoria.
+leerEnlaceDeEsteTelefono();
 // El panel vivía en este origen: lo que dejó se vacía antes de pintar, sin esperarlo (AC-43.12, ADR-023 §6.3).
 vigilarSesionDelPanel();
 // Un trozo que ya no existe en el servidor (despliegue nuevo mientras una pestaña vieja navega):

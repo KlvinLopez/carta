@@ -12,6 +12,7 @@ con N workers, hasta N × el nominal; el techo grueso está en el borde (Cloudfl
 | `GET …/resumen` (T-4.6) | el operador (`usuario`) | 30 por minuto [supuesto] |
 | `GET …/liberadas-sin-pago` (T-4.54) | el operador (`usuario`) | 30 por minuto [supuesto] |
 | Las dos `GET …/carta.csv`, juntas (T-4.47) | el operador (`usuario`) | 10 por minuto [supuesto] |
+| `POST …/aparatos/pase` (T-4.64) | el operador (`usuario`) | 10 por minuto [supuesto] |
 
 Las dos primeras se cuentan en un middleware ASGI (`MiddlewareLimitesAdmin`), **antes de leer
 el cuerpo** y antes del enrutador: una petición limitada no gasta lectura ni validación, y un
@@ -39,7 +40,9 @@ quien lo pidiera en bucle haría esperar a las tarjetas de los demás. El de las
 (`contar_liberadas`) es del mismo tamaño y aparte: la tarjeta lee las dos en cada visita, y con un
 solo cupo el resumen aguantaría la mitad de las vueltas. El de la carta
 (`contar_carta`) también: armar una de 5,000 platillos ocupa el procesador 119 ms (medido en la
-revisión de T-4.47), y mientras tanto ese worker no atiende a nadie.
+revisión de T-4.47), y mientras tanto ese worker no atiende a nadie. El de «Usar este teléfono»
+(`contar_pase`) no cuida al servidor, sino al dueño: cada petición vence el enlace anterior y deja una
+fila un día; nadie autoriza diez teléfonos en un minuto.
 """
 
 from __future__ import annotations
@@ -77,6 +80,10 @@ LIMITE_LIBERADAS_POR_OPERADOR = 30
 # necesita más de una o dos. Dato por conseguir: cuántas pide un dueño real en el piloto (log de acceso
 # de `GET /admin/…/carta.csv` en staging tras T-4.7; 04 §11).
 LIMITE_CARTA_POR_OPERADOR = 10
+# [supuesto] Enlaces de «Usar este teléfono» por operador y minuto: con uno por teléfono basta, y tocar otra
+# vez tras perder la señal son unos pocos. Dato por conseguir: cuántos pide un dueño real en el piloto (log
+# de acceso de `POST /admin/restaurantes/{rid}/aparatos/pase` en staging tras T-4.7; 04 §11).
+LIMITE_PASES_POR_OPERADOR = 10
 # [supuesto] Lecturas por minuto de un operador con token válido (revisión F3). El panel de
 # Pedidos en vivo relee mesas y comandas en cada `cambio` (2 lecturas): con ~150 cambios por
 # minuto en pleno servicio y el panel abierto en dos aparatos son ~600 por minuto; el doble de
@@ -91,6 +98,7 @@ pin_por_operador = VentanaMovil(LIMITE_PIN_POR_OPERADOR)
 resumen_por_operador = VentanaMovil(LIMITE_RESUMEN_POR_OPERADOR)
 liberadas_por_operador = VentanaMovil(LIMITE_LIBERADAS_POR_OPERADOR)
 carta_por_operador = VentanaMovil(LIMITE_CARTA_POR_OPERADOR)
+pases_por_operador = VentanaMovil(LIMITE_PASES_POR_OPERADOR)
 lecturas_por_operador = VentanaMovil(LIMITE_LECTURAS_POR_OPERADOR)
 
 
@@ -102,6 +110,7 @@ def vaciar() -> None:
     resumen_por_operador.vaciar()
     liberadas_por_operador.vaciar()
     carta_por_operador.vaciar()
+    pases_por_operador.vaciar()
     lecturas_por_operador.vaciar()
 
 
@@ -234,10 +243,19 @@ async def contar_carta(usuario: Usuario = Depends(operador_actual)) -> None:
         raise _limitada(espera)
 
 
+async def contar_pase(usuario: Usuario = Depends(operador_actual)) -> None:
+    """Dependencia de «Usar este teléfono»: 429 al pasar de `LIMITE_PASES_POR_OPERADOR` por
+    minuto, antes de leer nada del restaurante."""
+    espera = pases_por_operador.intentar(str(usuario.id))
+    if espera is not None:
+        raise _limitada(espera)
+
+
 __all__ = [
     "MiddlewareLimitesAdmin",
     "contar_carta",
     "contar_liberadas",
+    "contar_pase",
     "contar_pin",
     "contar_resumen",
     "vaciar",

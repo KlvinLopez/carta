@@ -36,6 +36,7 @@ const PLAZO_MS = 10 * 60_000;
 const CON_FORMA_DE_CREDENCIAL = [
   ['una llave en una dirección', /llave#[A-Za-z0-9_-]{8,}/],
   ['un código de mesa en una ruta', /\/m\/(?!llave\b|mesa\b)[A-Za-z0-9_-]{20,}/],
+  ['el enlace de «Usar este teléfono»', /pase(?:=|%3D|"\s*:\s*")[A-Za-z0-9_-]{8,}/i],
   ['el pase de un correo', /\b[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/],
   ['una cookie de Carta', /carta_(?:invitado|aparato|personal|linea_panel)=[A-Za-z0-9._-]{8,}/],
   ['un pase (JWT)', /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\./],

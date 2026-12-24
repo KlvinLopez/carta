@@ -193,7 +193,7 @@ describe('las 14 acciones sobre la mesa: método, URL y cuerpo exactos', () => {
     expect(metodos).toEqual(
       [
         'personal', 'entrar', 'salir', 'mesas', 'comandas', 'mesa', 'atenderComanda', 'servirComanda', 'atenderLlamada', 'platillos',
-        'marcarDisponible', 'resumen', 'pedirCodigoAparato', 'consultarCodigoAparato', 'abrirLinea', 'darEntrada',
+        'marcarDisponible', 'resumen', 'pedirCodigoAparato', 'consultarCodigoAparato', 'mirarPase', 'canjearPase', 'abrirLinea', 'darEntrada',
         // Las 14 acciones de arriba.
         'cerrarCuentasMesa', 'mesaLimpia', 'reabrirMesa', 'liberar', 'todoBien', 'mandarRonda', 'cambiarEntrada',
         'cerrarCuenta', 'reabrirCuenta', 'validarPago', 'quitar', 'perdioSuLugar', 'pasarCuenta', 'cancelarItem',

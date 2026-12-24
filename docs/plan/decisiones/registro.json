@@ -1174,7 +1174,7 @@
       "titulo": "El dueño autoriza su propio teléfono como aparato del personal, sin código",
       "tu_respuesta": "Quiero la función: el dueño, con su sesión abierta, autoriza el aparato desde su propio dispositivo sin código. Y sobre la forma: sí, desde mi panel.",
       "decision": "En tu panel, desde tu teléfono, tocas «Usar este teléfono». Se abre la app del personal, te pregunta si lo usas con ese restaurante y después pide tu PIN. No escribes ningún código.",
-      "quien": "La maestra, con T-4.64: ya están la enmienda de la Spec 003 (AC-41.15 a AC-41.17) y la del ADR-019.",
+      "quien": "La maestra: ya está construido (T-4.64) y llega a staging con el siguiente cambio.",
       "cuando": "Antes del piloto",
       "fuente": "docs/specs/003-aparatos-del-personal/spec.md (AC-41.15 a AC-41.17); docs/mvp/adr/ADR-019-aparatos-del-personal.md (enmienda del 23 de diciembre); docs/plan/04_Fases_y_Tareas.md §8 (T-4.64)",
       "relacion": [],

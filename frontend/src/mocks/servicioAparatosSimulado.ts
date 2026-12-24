@@ -29,6 +29,9 @@ export const aparatosSemilla: Aparato[] = [
   aparatoDe(2, { nombre: 'Teléfono de Marisol', ultimo_uso_en: '2026-12-12T20:00:00Z', vence_en: '2026-12-15T20:00:00Z' }),
 ];
 
+/** El enlace de «Usar este teléfono» que daría el servidor la vez `n`, con la dirección de la carta. */
+export const enlaceDe = (n: number) => `https://carta.example/staff/la-ceiba#pase=${'Zx9_'.repeat(10)}${String(n).padStart(3, '0')}`;
+
 type Metodo = keyof ServicioAparatos;
 
 export interface OpcionesAparatosSimulado {
@@ -58,6 +61,7 @@ export function crearServicioAparatosSimulado(opciones: OpcionesAparatosSimulado
   const llamadas: { metodo: Metodo; argumentos: unknown[] }[] = [];
   const pendientesDeFallo: Partial<Record<Metodo, ErrorApi[]>> = {};
   let siguiente = aparatos.length + 1;
+  let enlaces = 0;
 
   function registrar(metodo: Metodo, ...argumentos: unknown[]) {
     llamadas.push({ metodo, argumentos });
@@ -109,6 +113,10 @@ export function crearServicioAparatosSimulado(opciones: OpcionesAparatosSimulado
     async descartarPendientes() {
       registrar('descartarPendientes');
       pendientes = 0;
+    },
+    async usarEsteTelefono() {
+      registrar('usarEsteTelefono');
+      return { enlace: enlaceDe(++enlaces), vence_en: '2026-12-13T12:02:00Z' };
     },
   };
 

@@ -144,6 +144,10 @@ NO_404: dict[tuple[str, str], tuple[int, str]] = {
     # Con el `slug` de B y la persona de A (variante «sólo `personal_id` de A») responde lo
     # mismo que con una persona que no existe: «nombre o PIN incorrectos».
     ("POST", f"{API}/op/entrar"): (403, "APARATO_NO_AUTORIZADO"),
+    # T-4.64: el restaurante sale del enlace; el `slug` sólo tiene que coincidir. Uno ajeno, con un
+    # enlace de verdad de otro restaurante: `test_aparatos_personal.py`.
+    ("POST", f"{API}/op/aparatos/pase/mirar"): (410, "ENLACE_NO_VALIDO"),
+    ("POST", f"{API}/op/aparatos/pase/canjear"): (410, "ENLACE_NO_VALIDO"),
 }
 # Las líneas son flujos (SSE): la del panel se prueba aparte (`test_linea_del_panel_ajena`).
 FLUJOS = {("GET", f"{API}/admin/eventos/{{rid}}")}
@@ -579,6 +583,9 @@ DE_LA_CUENTA = {  # no son de un restaurante: siguen abiertas para su dueño
 CON_OTRA_RESPUESTA: dict[tuple[str, str], tuple[int, str | None]] = {
     ("POST", f"{API}/op/aparatos/codigo"): (404, "RECURSO_NO_ENCONTRADO"),
     ("GET", f"{API}/op/aparatos/codigo"): (410, "CODIGO_VENCIDO"),
+    # Con un enlace de verdad, pedido antes de apagarlo: `test_aparatos_personal.py`.
+    ("POST", f"{API}/op/aparatos/pase/mirar"): (410, "ENLACE_NO_VALIDO"),
+    ("POST", f"{API}/op/aparatos/pase/canjear"): (410, "ENLACE_NO_VALIDO"),
     ("POST", f"{API}/p/eventos"): (202, None),
 }
 # Dos contestan aquí lo mismo que con el restaurante abierto, así que de ellas sólo se comprueba que no

@@ -18,7 +18,8 @@ from app.schemas.comun import errores
 # (no pasa por el aparato): se acepta así a propósito, por no repetirlos ruta por ruta.
 router = APIRouter(tags=["personal"], responses=errores(400, 403, 422, 429))
 # T-3.27 (ADR-019): todo `/op` exige un aparato autorizado **antes** que la cookie de la
-# persona, salvo pedir y consultar el código del aparato (`aparato.py`), que es cómo se consigue.
+# persona, salvo las cuatro de `aparato.py`, que es cómo se consigue: pedir y consultar el código, y
+# mirar y canjear el enlace de «Usar este teléfono» (T-4.64).
 CON_APARATO = [Depends(aparato_autorizado)]
 router.include_router(aparato.router)
 router.include_router(piso.router, dependencies=CON_APARATO)
