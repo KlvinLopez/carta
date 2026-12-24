@@ -280,7 +280,13 @@ async function leerCifras(persona, numero, distintaDe) {
   return cifras;
 }
 
-const cerrarEntrada = async (p, numero) => {
+/**
+ * «Listo», como lo toca un mesero: cuando ya ve sentados a quienes entraron (`sentados`). Tocarlo en el mismo instante en
+ * que la mesa libre abre su sesión hace que Carta devuelva la hoja en un teléfono lento (fila de T-4.67 en 04 §11): no es
+ * lo que la noche mide, y sería un rojo que sale unas veces sí y otras no.
+ */
+const cerrarEntrada = async (p, numero, sentados = []) => {
+  for (const miembro of sentados) await tarjetaDe(p, miembro).waitFor({ state: 'attached' });
   const hoja = dialogo(p, `Mesa ${numero}: dar entrada`);
   await boton(hoja, 'Listo').click();
   await hoja.waitFor({ state: 'hidden' });
@@ -560,7 +566,7 @@ async function noche() {
       if (m === plan.porCompanero) {
         const primero = faltan[0];
         primero.miembro = await unirse(primero, cifras);
-        await cerrarEntrada(mesero.pagina, numero);
+        await cerrarEntrada(mesero.pagina, numero, gente.map((c) => c.miembro).filter(Boolean));
         await ponerseNombre(primero);
         // Cada quien que entra agrega al siguiente: la llave de un compañero es para una persona.
         let quienDa = primero;
@@ -582,7 +588,7 @@ async function noche() {
         }
       } else {
         await juntas(faltan.map((c) => async () => (c.miembro = await unirse(c, cifras))));
-        await cerrarEntrada(mesero.pagina, numero);
+        await cerrarEntrada(mesero.pagina, numero, gente.map((c) => c.miembro));
       }
       await juntas(gente.filter((c) => m !== plan.porCompanero || c.id === t.codigoVencido).map((c) => () => ponerseNombre(c)));
     }
@@ -628,7 +634,7 @@ async function noche() {
       });
       const cifras = await darEntrada(mesero, x.numero);
       x.miembro = await unirse(x, cifras);
-      await cerrarEntrada(mesero.pagina, x.numero);
+      await cerrarEntrada(mesero.pagina, x.numero, [x.miembro]);
       await ponerseNombre(x);
       await de(mesero, `quitar el lugar viejo de ${x.nombre}`, async (p) => {
         await abrirMesa(p, x.numero);
