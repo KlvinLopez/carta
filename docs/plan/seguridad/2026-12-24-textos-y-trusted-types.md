@@ -109,6 +109,7 @@ Cuando la política detiene algo, a Sentry llega un aviso con tres datos: **la r
 | `node frontend/scripts/verificar-textos.mjs` | §2, con dos controles: con una nota pintada como marcado, la política avisa; sin política, el código corre |
 | `node frontend/scripts/verificar-google.mjs` | §4, sólo en Chromium |
 | `node frontend/scripts/verificar-panel.mjs` | Que un script de la carta no puede traer código de Google: Trusted Types detiene un camino y `script-src` el otro |
+| `python3 scripts/comprobar_cabeceras.py …` | Que lo publicado exige la política en las dos direcciones; si no, el despliegue lo dice en rojo |
 | `node frontend/scripts/verificar-todo.mjs` | Los nueve guiones, como la CI (`MOTOR=webkit` para el motor de Safari) |
 | `npm --prefix frontend test -- src/texto-como-codigo.test.ts src/observabilidad src/pwa src/admin/acceso` | La guarda del código, los avisos, el worker y el acceso |
 | `uv run pytest tests/unit/test_cabeceras.py tests/integration/test_cabeceras.py` | Las cabeceras de cada dirección en los tres modos |

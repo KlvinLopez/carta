@@ -3,7 +3,7 @@
 # en la VM). Un arranque = un respaldo; sale con código ≠ 0 si algo falla.
 # El cliente es PostgreSQL 18 porque la base de la plantilla de Railway es 18: pg_dump se niega a
 # volcar un servidor más nuevo que él. Alpine 3.22 no trae el cliente 18; 3.23 sí.
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 RUN apk add --no-cache postgresql18-client age rclone ca-certificates tzdata \
     && addgroup -S respaldo \

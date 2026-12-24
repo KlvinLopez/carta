@@ -496,11 +496,11 @@
       ],
       "stack": [
         {
-          "t": "Starlette 1.10.0 (bajo FastAPI 0.168.0) con `StaticFiles` y un respaldo de SPA propio.",
+          "t": "Starlette 1.10.0 (bajo FastAPI 0.168.3) con `StaticFiles` y un respaldo de SPA propio.",
           "fuente": "uv.lock"
         },
         {
-          "t": "Vite 8.4.2 construye `frontend/dist` en la etapa de Node 22 del `Dockerfile`.",
+          "t": "Vite 8.4.4 construye `frontend/dist` en la etapa de Node 22 del `Dockerfile`.",
           "fuente": "frontend/package-lock.json; Dockerfile"
         }
       ],
@@ -649,12 +649,12 @@
       ],
       "stack": [
         {
-          "t": "React 18.3.1, React Router 7.18.7, TypeScript 5.9.3 y Vite 8.4.2.",
+          "t": "React 18.3.1, React Router 7.18.8, TypeScript 5.9.3 y Vite 8.4.4.",
           "fuente": "frontend/package-lock.json"
         },
         {"t": "vite-plugin-pwa 2.0.0 con Workbox 7.4.1.", "fuente": "frontend/package-lock.json"},
         {
-          "t": "Vitest 5.1.2 para las pruebas; el SDK de Firebase 13.5.0 sólo por `import()` en el panel (`panel.html`).",
+          "t": "Vitest 5.1.2 para las pruebas; el SDK de Firebase 13.5.1 sólo por `import()` en el panel (`panel.html`).",
           "fuente": "frontend/package-lock.json"
         }
       ],
@@ -820,7 +820,7 @@
       ],
       "stack": [
         {
-          "t": "Python 3.12, FastAPI 0.168.0, Starlette 1.10.0, uvicorn 0.56.0 y Pydantic 2.14.4.",
+          "t": "Python 3.12, FastAPI 0.168.3, Starlette 1.10.0, uvicorn 0.58.0 y Pydantic 2.14.4.",
           "fuente": ".python-version; uv.lock"
         },
         {
@@ -1884,7 +1884,7 @@
       "stack": [
         {"t": "PyJWT 2.15.1 (HS256 propio y RS256 de Google) y argon2-cffi 25.1.0.", "fuente": "uv.lock"},
         {
-          "t": "Firebase Auth en el navegador del dueño (Google por ventana emergente, enlace por correo de respaldo), SDK 13.5.0 cargado sólo por `import()`.",
+          "t": "Firebase Auth en el navegador del dueño (Google por ventana emergente, enlace por correo de respaldo), SDK 13.5.1 cargado sólo por `import()`.",
           "fuente": "frontend/package-lock.json; CLAUDE.md, T-1.10"
         }
       ],
@@ -2197,7 +2197,7 @@
       ],
       "stack": [
         {
-          "t": "SDK `anthropic` 2.20.0 con el modelo `claude-opus-5-5` y esfuerzo bajo; `pypdf` 7.4.0 y Pillow 13.0.0.",
+          "t": "SDK `anthropic` 2.23.0 con el modelo `claude-opus-5-5` y esfuerzo bajo; `pypdf` 7.4.2 y Pillow 13.0.0.",
           "fuente": "uv.lock; app/core/config.py (`IMPORTACION_MODELO`); app/services/importacion_menu.py (`ESFUERZO`)"
         }
       ],
@@ -2367,7 +2367,7 @@
       ],
       "stack": [
         {
-          "t": "Cloudflare R2 por protocolo S3 con boto3 1.44.23; Pillow 13.0.0 y pillow-heif 1.9.0.",
+          "t": "Cloudflare R2 por protocolo S3 con boto3 1.45.5; Pillow 13.0.0 y pillow-heif 1.9.0.",
           "fuente": "uv.lock; app/services/assets.py (docstring)"
         },
         {
@@ -3085,7 +3085,7 @@
         },
         {
           "tipo": "ci",
-          "t": "`produccion` en rojo en `deploy.yml`: la versión anterior sigue sirviendo. Sólo `humo` en rojo: DNS, certificado o un 503 de `/ready` en un worker que todavía no vio responder a R2; **Re-run failed jobs** repite sólo el humo.",
+          "t": "`produccion` en rojo en `deploy.yml`: la versión anterior sigue sirviendo. Sólo `humo` en rojo: DNS, certificado o un 503 de `/ready` en un worker que todavía no vio responder a R2; **Re-run failed jobs** repite sólo el humo. Desde `v0.3.0` ese trabajo compara también las cabeceras y el reparto de las dos direcciones (`scripts/comprobar_cabeceras.py`): cada línea en rojo dice dirección, ruta, qué se esperaba y qué llegó.",
           "fuente": "deploy/README.md §3; .github/workflows/deploy.yml; app/api/salud.py"
         },
         {
@@ -3346,7 +3346,7 @@
           "t": "Better Stack, UptimeRobot o Datadog",
           "gana": "Vigía y búsqueda de logs en un solo sitio.",
           "pierde": "Costo o condiciones de uso comercial; Calvin eligió HetrixTools con el monitor de Sentry de respaldo.",
-          "senal": "Que los términos de HetrixTools no admitan un negocio (entonces, UptimeRobot Solo).",
+          "senal": "Que los términos de HetrixTools dejen de admitir un negocio (hoy no lo prohíben, leídos el 24 de diciembre de 2026; entonces, UptimeRobot Solo).",
           "fuente": "docs/plan/decisiones/registro.json (B18); deploy/railway/README.md §L"
         }
       ]
@@ -3830,7 +3830,7 @@
       "archivo": "docs/plan/05_Operacion.md",
       "seccion": "§3, diagrama de despliegue",
       "dice": "Prueba de humo: `/health`, `/ready` y `/m/<codigo-semilla>`.",
-      "encontre": "El trabajo `humo` de `.github/workflows/deploy.yml` prueba `/health`, `/ready`, que la PWA responde, la CSP y HSTS; no abre ninguna mesa."
+      "encontre": "El trabajo `humo` de `.github/workflows/deploy.yml` prueba `/health`, `/ready`, que la PWA responde, la CSP y HSTS y, desde T-4.43, las cabeceras de las dos direcciones; no abre ninguna mesa."
     },
     {
       "id": "DF-13",
@@ -4257,7 +4257,7 @@
     {
       "ref": "estaticos",
       "archivo": "frontend/package-lock.json",
-      "contiene": "\"node_modules/vite\": {\n      \"version\": \"8.4.2\""
+      "contiene": "\"node_modules/vite\": {\n      \"version\": \"8.4.4\""
     },
     {
       "ref": "estaticos",
@@ -4302,7 +4302,7 @@
     {
       "ref": "pwa",
       "archivo": "frontend/package-lock.json",
-      "contiene": "\"node_modules/firebase\": {\n      \"version\": \"13.5.0\""
+      "contiene": "\"node_modules/firebase\": {\n      \"version\": \"13.5.1\""
     },
     {
       "ref": "pwa",
@@ -4317,10 +4317,10 @@
     {
       "ref": "pwa",
       "archivo": "frontend/package-lock.json",
-      "contiene": "\"node_modules/react-router\": {\n      \"version\": \"7.18.7\""
+      "contiene": "\"node_modules/react-router\": {\n      \"version\": \"7.18.8\""
     },
-    {"ref": "api", "archivo": "uv.lock", "contiene": "name = \"fastapi\"\nversion = \"0.168.0\""},
-    {"ref": "api", "archivo": "uv.lock", "contiene": "name = \"uvicorn\"\nversion = \"0.56.0\""},
+    {"ref": "api", "archivo": "uv.lock", "contiene": "name = \"fastapi\"\nversion = \"0.168.3\""},
+    {"ref": "api", "archivo": "uv.lock", "contiene": "name = \"uvicorn\"\nversion = \"0.58.0\""},
     {"ref": "api", "archivo": "uv.lock", "contiene": "name = \"pydantic\"\nversion = \"2.14.4\""},
     {"ref": "api", "archivo": ".python-version", "contiene": "3.12"},
     {
@@ -4653,8 +4653,8 @@
       "archivo": "app/core/config.py",
       "contiene": "UMBRAL_CORRIDAS_DIA: int = Field(200, ge=1, le=10_000)"
     },
-    {"ref": "importacion", "archivo": "uv.lock", "contiene": "name = \"anthropic\"\nversion = \"2.20.0\""},
-    {"ref": "importacion", "archivo": "uv.lock", "contiene": "name = \"pypdf\"\nversion = \"7.4.0\""},
+    {"ref": "importacion", "archivo": "uv.lock", "contiene": "name = \"anthropic\"\nversion = \"2.23.0\""},
+    {"ref": "importacion", "archivo": "uv.lock", "contiene": "name = \"pypdf\"\nversion = \"7.4.2\""},
     {
       "ref": "importacion",
       "archivo": "docs/plan/02_Arquitectura_v1.md",
@@ -4691,7 +4691,7 @@
     },
     {"ref": "fotos", "archivo": "app/api/admin/fotos.py", "contiene": "PLAZO_SUBIDA_SEGUNDOS = 60.0"},
     {"ref": "fotos", "archivo": "app/api/salud.py", "contiene": "\"ALMACEN_NO_DISPONIBLE\""},
-    {"ref": "fotos", "archivo": "uv.lock", "contiene": "name = \"boto3\"\nversion = \"1.44.23\""},
+    {"ref": "fotos", "archivo": "uv.lock", "contiene": "name = \"boto3\"\nversion = \"1.45.5\""},
     {"ref": "fotos", "archivo": "uv.lock", "contiene": "name = \"pillow\"\nversion = \"13.0.0\""},
     {"ref": "fotos", "archivo": "uv.lock", "contiene": "name = \"pillow-heif\"\nversion = \"1.9.0\""},
     {
