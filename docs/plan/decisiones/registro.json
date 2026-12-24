@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-24",
-  "actualizado_texto": "24 de diciembre de 2026: contestaste B29. Ahora no hay ninguna pregunta abierta. Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el correo hola@carta.cooking (P14); el respaldo de cada hora y la copia del disco (P12), que ya puedes empezar en staging; los agentes de prueba en tu laptop (P10) y dos cuentas desde tu laptop (P13)",
+  "actualizado_texto": "24 de diciembre de 2026: contestaste B29 y aprobaste las pantallas para dar de baja un restaurante (E2). Ahora no hay ninguna pregunta abierta. Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el correo hola@carta.cooking (P14); el respaldo de cada hora y la copia del disco (P12), que ya puedes empezar en staging; los agentes de prueba en tu laptop (P10) y dos cuentas desde tu laptop (P13)",
   "edicion": "2026-12-24-2",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -284,9 +284,9 @@
     {"tarjeta": "B27", "archivo": "frontend/src/comensal/orden/HojaOrden.tsx", "contiene": "i.notas ? <span"},
     {"tarjeta": "A4", "archivo": "frontend/src/personal/Mesas.tsx", "contiene": "<h2>Sin movimiento</h2>"},
     {
-      "tarjeta": "B28",
+      "tarjeta": "E2",
       "archivo": "docs/specs/006-baja-de-un-restaurante/spec.md",
-      "contiene": "Si quieres que borremos tus datos o tu cuenta, escríbenos"
+      "contiene": "No lee ninguna fecha, ni un correo a dónde escribir."
     },
     {"tarjeta": "B28", "archivo": "docs/legal/aviso-de-privacidad.md", "contiene": "hola@carta.cooking"},
     {
@@ -1303,12 +1303,12 @@
       "id": "E2", "seccion": "por_hacer",
       "titulo": "Dar de baja un restaurante: primero se apaga, y se borra cuando conteste el abogado",
       "tu_respuesta": "En dos etapas: apagar antes del piloto y borrar cuando conteste el abogado.",
-      "decision": "Etapa 1, antes del piloto: el dueño apaga su restaurante desde Ajustes, lo puede volver a abrir y descarga su carta. No se borra nada. Etapa 2: borrar, cuando el abogado diga qué hay que guardar y cuánto tiempo.",
-      "quien": "La maestra. El servidor ya está (T-4.47); siguen las pantallas (T-4.48), y antes de programarlas te enseña dos capturas.",
+      "decision": "Etapa 1, antes del piloto: el dueño apaga su restaurante desde Ajustes, lo puede volver a abrir y descarga su carta. No se borra nada. Etapa 2: borrar, cuando el abogado diga qué hay que guardar y cuánto tiempo. Las pantallas de la baja no dicen que se puede pedir el borrado: eso va sólo en el aviso de privacidad.",
+      "quien": "La maestra. El servidor ya está (T-4.47); siguen las pantallas (T-4.48), con los bocetos que aprobaste el 24 de diciembre.",
       "cuando": "Antes del piloto",
       "fuente": "docs/specs/006-baja-de-un-restaurante/spec.md (etapa 1 aprobada el 23 de diciembre de 2026); docs/mvp/adr/ADR-024-baja-de-un-restaurante.md; docs/plan/04_Fases_y_Tareas.md §8 (T-4.47 y T-4.48)",
       "tambien": ["E3"],
-      "tu_parte": "P14, encender hola@carta.cooking. La pregunta al abogado va en P7.",
+      "tu_parte": "La pregunta al abogado, que va en P7: ahora incluye si vale borrar sólo cuando el dueño lo pida.",
       "problema": [
         "Con mesas abiertas no hay baja: primero se cierran.",
         "Para la etapa 2 te preguntará cuántos días hay para arrepentirse."
@@ -1497,38 +1497,17 @@
       "id": "B28", "seccion": "por_hacer",
       "titulo": "El correo de Carta que lee un dueño: hola@carta.cooking",
       "tu_respuesta": "hola@carta.cooking, y te llega a tu correo.",
-      "decision": "Un dueño que quiere escribirle a Carta usa hola@carta.cooking. Cloudflare lo recibe gratis y te lo reenvía a tu correo de siempre. Es la dirección de la pantalla para dar de baja un restaurante, del aviso de privacidad y de los términos.",
-      "quien": "Los pasos de Cloudflare son tuyos. La maestra pone la dirección en la pantalla (T-4.48); en los borradores legales ya está.",
+      "decision": "Un dueño que quiere escribirle a Carta usa hola@carta.cooking. Cloudflare lo recibe gratis y te lo reenvía a tu correo de siempre. Es la dirección del aviso de privacidad y de los términos. La pantalla para dar de baja un restaurante no la enseña.",
+      "quien": "Los pasos de Cloudflare son tuyos. En los borradores legales la dirección ya está.",
       "tu_parte": "P14.",
-      "cuando": "P14, antes de v0.3.0",
+      "cuando": "P14, antes de publicar el aviso de privacidad",
       "problema": [
         "Mientras no enciendas el buzón (P14), un correo a esa dirección rebota.",
         "Al contestar, tu respuesta sale con tu correo personal a la vista. Cloudflare sólo recibe y reenvía.",
         "Cualquiera puede escribir ahí: Carta nunca pide contraseñas, PIN ni llaves por correo."
       ],
       "relacion": [],
-      "visual": [
-        {
-          "tipo": "telefonos",
-          "titulo": "Lo que lee Don Ramiro",
-          "items": [
-            {
-              "quien": "dueno",
-              "titulo": "Ajustes · Dar de baja",
-              "nota": "La frase es la aprobada en la spec, ya con el correo",
-              "tarjetas": [
-                {"t": "Tus datos quedan guardados, sin usarse.", "d": "Te avisaremos antes de borrarlos."},
-                {
-                  "t": "Si quieres que borremos tus datos o tu cuenta, escríbenos:",
-                  "d": "hola@carta.cooking",
-                  "color": "amarillo"
-                }
-              ]
-            }
-          ]
-        }
-      ],
-      "fuente": "docs/specs/006-baja-de-un-restaurante/spec.md (AC-44.6); developers.cloudflare.com/email-service/get-started/route-emails y resend.com/docs/knowledge-base/how-do-i-avoid-conflicting-with-my-mx-records, consultadas el 23 de diciembre de 2026"
+      "fuente": "docs/legal/aviso-de-privacidad.md §9; docs/specs/006-baja-de-un-restaurante/spec.md (AC-44.6); developers.cloudflare.com/email-service/get-started/route-emails y resend.com/docs/knowledge-base/how-do-i-avoid-conflicting-with-my-mx-records, consultadas el 23 de diciembre de 2026"
     }
   ],
   "pasos": [
@@ -1586,8 +1565,8 @@
     {
       "id": "P14",
       "titulo": "Encender hola@carta.cooking",
-      "cuando": "Cuando quieras, antes de v0.3.0. Unos 5 minutos",
-      "por_que": "Es la dirección que elegiste para que un dueño le escriba a Carta (B28). Hoy el dominio no recibe correo: lo que manden ahí rebota. Es gratis y no cambia nada de la página ni de la app.",
+      "cuando": "Cuando quieras, antes de publicar el aviso de privacidad. Unos 5 minutos",
+      "por_que": "Es la dirección que elegiste para que un dueño le escriba a Carta (B28), y la que nombra el aviso de privacidad. Hoy el dominio no recibe correo: lo que manden ahí rebota. Es gratis y no cambia nada de la página ni de la app.",
       "pasos": [
         "Entra a dash.cloudflare.com con la cuenta donde está carta.cooking. Menú izquierdo → Compute → Email Service → Email Routing.",
         "Abre Destination Addresses, escribe tu correo de siempre y envíalo. Cloudflare te manda un mensaje: ábrelo y pulsa Verify email address. Sin eso no deja seguir.",
@@ -1689,7 +1668,7 @@
         "H2: en la documentación del plan que pagas en Railway y en Cloudflare, anota cuántos días guardan los registros (los de Cloudflare llevan IP), con el nombre del plan y la fecha.",
         "H3 ya está contestada (19 de diciembre de 2026): Sentry se enciende con T-4.2. H4: la maestra busca en los términos vigentes de la API de Anthropic si guarda el PDF y cuánto tiempo, y te enseña la fuente.",
         "Escribe las respuestas de H1 y H2 en el chat de la sesión maestra: ella las pone en el inventario y en el aviso.",
-        "Pregúntale también qué obliga la ley a guardar cuando un restaurante se da de baja, y cuánto tiempo: la pregunta está en docs/legal/preguntas-para-el-abogado.md. De eso depende poder borrar (E2).",
+        "Pregúntale también qué obliga la ley a guardar cuando un restaurante se da de baja y cuánto tiempo, y si vale borrar sólo cuando el dueño lo pida. Es la pregunta 4 de docs/legal/preguntas-para-el-abogado.md. De eso depende poder borrar (E2).",
         "Busca un abogado de datos personales en México. Cuando lo tengas, dile a la maestra: te prepara el paquete con los cinco borradores y docs/legal/preguntas-para-el-abogado.md."
       ]
     },

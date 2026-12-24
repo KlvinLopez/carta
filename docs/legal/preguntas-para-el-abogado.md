@@ -69,6 +69,8 @@ Cada pregunta termina con **«Lo que necesitamos del abogado»**: una decisión 
 4. ¿Es razonable **anonimizar** (disociar, art. 2, fr. IX) en lugar de borrar: quitar apodos, notas y nombres del historial y conservar los importes?
 5. El acuerdo de piloto no promete el borrado en 30 días hasta que exista; ¿qué texto sí se puede firmar?
 6. Desde la [Spec 006](../specs/006-baja-de-un-restaurante/spec.md) (aprobada en su etapa 1 el 23 de diciembre de 2026), el dueño **apaga** su restaurante y todavía no se borra nada. ¿Una baja que pide el restaurante es una *cancelación* del art. 24, o el fin de un contrato? Si hay que guardar los datos bloqueados, ¿puede volver a abrir mientras tanto?
+7. Calvin prefiere **no borrar por su cuenta** los datos de un restaurante que se fue: sólo cuando su dueño lo pida (24 de diciembre de 2026). ¿Es compatible con el art. 10, que manda suprimir los datos que dejaron de ser necesarios, o hace falta un plazo máximo?
+8. Las pantallas y el correo de la baja dicen que los datos quedan guardados, y **no** dicen que se puede pedir el borrado; eso lo dice el aviso de privacidad (arts. 14 y 15, fr. V). En el texto de la ley no encontramos la obligación de repetirlo al darse de baja (consultado el 24 de diciembre de 2026). ¿Basta así?
 
 ---
 
