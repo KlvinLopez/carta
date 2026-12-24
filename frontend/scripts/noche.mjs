@@ -138,11 +138,20 @@ async function escanear(c, carta, codigo) {
   });
 }
 
+/**
+ * La respuesta con éxito que va a provocar el toque siguiente. Si el toque falla antes, el plazo de esta espera no queda
+ * suelto: un rechazo sin atrapar tumbaría el guion sin su informe.
+ */
+function respuestaDe(p, ruta, metodo = 'POST') {
+  const respuesta = p.waitForResponse((r) => r.request().method() === metodo && ruta(r.url()) && r.ok(), { timeout: TOPE_MS });
+  respuesta.catch(() => {});
+  return respuesta;
+}
+
 /** Teclea las cifras en la hoja «Unirme» y devuelve el `miembro_id` con que el servidor la sentó. */
 async function unirse(c, cifras) {
   return de(c, 'unirse con las seis cifras', async (p) => {
-    const respuesta = p.waitForResponse((r) => r.url().endsWith('/api/v1/p/sesion/entrar') && r.ok(), { timeout: TOPE_MS });
-    respuesta.catch(() => {}); // si la pantalla falla antes, este plazo no queda suelto
+    const respuesta = respuestaDe(p, (url) => url.endsWith('/api/v1/p/sesion/entrar'));
     if (await dialogo(p).isVisible()) {
       await dialogo(p).getByLabel('Las seis cifras de la entrada').fill(cifras);
       await boton(dialogo(p), 'Entrar a la mesa').click();
@@ -251,8 +260,7 @@ const tarjetaDe = (p, miembro) => p.locator(`[data-miembro="${miembro}"]`);
 
 /** Toca y espera a que el servidor conteste: las hojas se cierran al tocar, así que verlas cerradas no dice nada. */
 async function tocarYConstar(p, control, ruta) {
-  const respuesta = p.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(ruta) && r.ok(), { timeout: TOPE_MS });
-  respuesta.catch(() => {});
+  const respuesta = respuestaDe(p, (url) => url.endsWith(ruta));
   await control.click();
   await respuesta;
 }
@@ -680,7 +688,7 @@ async function noche() {
         const interruptor = hoja.getByRole('switch', { name: `${agotado}: agotado`, exact: true });
         await interruptor.waitFor();
         await revisar(p, 'personal: agotado', capitana.quien);
-        const guardado = p.waitForResponse((r) => r.url().includes('/api/v1/op/platillos/') && r.url().endsWith('/disponible') && r.ok(), { timeout: TOPE_MS });
+        const guardado = respuestaDe(p, (url) => url.includes('/api/v1/op/platillos/') && url.endsWith('/disponible'));
         await interruptor.click();
         await guardado;
         await cerrarHoja(p, hoja, 'Cerrar');
@@ -755,9 +763,11 @@ async function noche() {
             // Lo que hace el teléfono llega entero al servidor; lo que se pierde es la respuesta.
             const cabeceras = await peticion.request().allHeaders();
             delete cabeceras['content-length'];
+            // Las lecturas se cortan **antes** de que el servidor confirme: su aviso de cambio haría leer la mesa al
+            // teléfono, que vería la orden ya confirmada y no tendría qué reintentar.
+            await p.route(lecturas, sinSenal);
             const r = await pedir(`${frente.carta}${ruta}`, { metodo: 'POST', puerto: servidor.puerto, cabeceras: { ...cabeceras, 'x-forwarded-proto': 'https' }, cuerpo: peticion.request().postData() ?? undefined });
             llego = r.estado;
-            await p.route(lecturas, sinSenal);
             await c.contexto.setOffline(true);
             await peticion.abort('internetdisconnected');
           },
@@ -767,7 +777,7 @@ async function noche() {
         await hoja.getByRole('alert').filter({ hasText: 'Sin conexión' }).waitFor();
         await c.contexto.setOffline(false);
         // Todavía no ha podido leer cómo quedó: toca otra vez, con la misma clave.
-        const repetida = p.waitForResponse((r) => r.url().endsWith(ruta) && r.ok(), { timeout: TOPE_MS });
+        const repetida = respuestaDe(p, (url) => url.endsWith(ruta));
         await boton(hoja, 'Confirmar mi orden').click();
         await repetida;
         await p.unroute(lecturas, sinSenal);
