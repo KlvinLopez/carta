@@ -11,16 +11,26 @@ from collections.abc import Sequence
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.admin.dependencias import no_encontrado, operador_actual, restaurante_del_operador
+from app.api.admin.dependencias import (
+    identidad_firebase,
+    no_encontrado,
+    operador_actual,
+    restaurante_del_operador,
+)
+from app.core.firebase import IdentidadFirebase
 from app.db import Restaurante, Usuario, get_db_session
 from app.schemas.comun import errores
 from app.schemas.restaurante import RestauranteCambios, RestauranteCrear, RestauranteRespuesta
 from app.schemas.sin_movimiento import MesasSinMovimiento
-from app.services import avisos, operadores, sin_movimiento
+from app.services import avisos, correo_comprobado, operadores, sin_movimiento
 from app.services.cache_menu import cache_menu
+from app.services.correo_comprobado import Mandador, obtener_mandador
 from app.services.horario import columnas_del_horario
 
 router = APIRouter()
+
+SOLO_DEL_DUENO = {"variante_entrada", "email"}
+"""Lo que un gerente no cambia aunque edite lo demás."""
 
 
 async def _respuestas(
@@ -48,9 +58,14 @@ async def _respuesta(sesion: AsyncSession, restaurante: Restaurante) -> Restaura
 @router.get("/restaurantes", response_model=list[RestauranteRespuesta])
 async def listar_restaurantes(
     usuario: Usuario = Depends(operador_actual),
+    identidad: IdentidadFirebase = Depends(identidad_firebase),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> list[RestauranteRespuesta]:
-    """Los restaurantes del operador (AC-15.2). Lista vacía si todavía no tiene ninguno."""
+    """Los restaurantes del operador (AC-15.2). Lista vacía si todavía no tiene ninguno.
+
+    El panel la pide al abrirse, así que aquí se da por comprobado el correo de cada restaurante suyo
+    que sea el de su cuenta (AC-45.2)."""
+    await correo_comprobado.comprobar_los_suyos(sesion, usuario.id, identidad.correo)
     return await _respuestas(sesion, await operadores.restaurantes_del_usuario(sesion, usuario.id))
 
 
@@ -63,11 +78,23 @@ async def listar_restaurantes(
 async def crear_restaurante(
     datos: RestauranteCrear,
     usuario: Usuario = Depends(operador_actual),
+    identidad: IdentidadFirebase = Depends(identidad_firebase),
+    mandador: Mandador = Depends(obtener_mandador),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> RestauranteRespuesta:
-    """Alta: crea el restaurante y al operador como `propietario`, con `slug` único."""
+    """Alta: crea el restaurante y al operador como `propietario`, con `slug` único. Si trae un correo
+    que no es el de su cuenta, le manda a esa dirección el del botón (AC-45.1)."""
     creado = await operadores.crear_restaurante(sesion, usuario, datos.model_dump())
-    return await _respuesta(sesion, creado)
+    respuesta = await _respuesta(sesion, creado)
+    if datos.email:
+        await correo_comprobado.al_guardar(
+            sesion,
+            mandador,
+            restaurante_id=respuesta.id,
+            usuario_id=usuario.id,
+            de_la_cuenta=identidad.correo,
+        )
+    return respuesta
 
 
 @router.get("/restaurantes/{rid}", response_model=RestauranteRespuesta)
@@ -83,22 +110,26 @@ async def cambiar_restaurante(
     cambios: RestauranteCambios,
     restaurante: Restaurante = Depends(restaurante_del_operador),
     usuario: Usuario = Depends(operador_actual),
+    identidad: IdentidadFirebase = Depends(identidad_firebase),
+    mandador: Mandador = Depends(obtener_mandador),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> RestauranteRespuesta:
     """Nombre, logo, slug, datos de contacto, horario (US-38), la variante de entrada (AC-42.14)
     y los tiempos y sonidos de una mesa sin movimiento (AC-30.15); sólo cambian los campos
     enviados, y todos o ninguno.
 
-    La variante de entrada la elige **el dueño** (`permisos.ROLES_DUENO`, registro R2; S1 de la
-    ronda 1 de T-4.22): la cómoda deja abrir una mesa vacía con la foto del QR. A cualquier otro
-    operador, con `variante_entrada` en el cuerpo, el 404 de siempre y no cambia nada.
+    La variante de entrada y el correo los cambia **el dueño** (`permisos.ROLES_DUENO`, registro R2;
+    S1 de la ronda 1 de T-4.22, AC-45.6): la cómoda deja abrir una mesa vacía con la foto del QR, y al
+    correo le llegan los avisos. A cualquier otro operador, con uno de los dos en el cuerpo, el 404 de
+    siempre y no cambia nada. Un correo que no es el de su cuenta recibe el del botón (AC-45.1); cómo
+    quedó lo dice `GET …/correo`.
 
     El menú público muestra nombre y logo y vive bajo el `slug`: se invalida el anterior y
     el nuevo (T-1.3). Los tiempos llegan solos a los aparatos del personal: el aviso de la base
     despierta a todos los workers, y aquí el piso deja de leerse de la memoria."""
     slug_anterior = restaurante.slug
     valores = cambios.model_dump(exclude_unset=True, mode="json")
-    if "variante_entrada" in valores and (
+    if SOLO_DEL_DUENO & valores.keys() and (
         await operadores.restaurante_del_dueno(sesion, usuario.id, restaurante.id) is None
     ):
         raise no_encontrado()
@@ -108,4 +139,13 @@ async def cambiar_restaurante(
     cache_menu.invalidar(*{slug_anterior, cambiado.slug})
     if sin_movimiento.CAMPO in valores:
         avisos.memoria_piso.invalidar(cambiado.id)
-    return await _respuesta(sesion, cambiado)
+    respuesta = await _respuesta(sesion, cambiado)
+    if valores.get("email"):
+        await correo_comprobado.al_guardar(
+            sesion,
+            mandador,
+            restaurante_id=respuesta.id,
+            usuario_id=usuario.id,
+            de_la_cuenta=identidad.correo,
+        )
+    return respuesta

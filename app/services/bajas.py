@@ -50,7 +50,7 @@ from app.db.models import (
     SesionGrupal,
 )
 from app.schemas.comun import es_invisible
-from app.services import avisos
+from app.services import avisos, correo_comprobado
 from app.services import sesion as servicio_sesion
 from app.services.cache_menu import cache_menu
 from app.services.permisos import ROLES_DUENO
@@ -135,12 +135,13 @@ def _del_propietario[*C](consulta: Select[*C], usuario_id: UUID) -> Select[*C]:
 
 async def _restaurante(
     sesion: AsyncSession, usuario_id: UUID, restaurante_id: UUID
-) -> Row[str, str, str | None, bool] | None:
+) -> Row[Any] | None:
     return (
         await sesion.execute(
             _del_propietario(
                 select(
-                    Restaurante.nombre, Restaurante.slug, Restaurante.email, Restaurante.activo
+                    *(Restaurante.nombre, Restaurante.slug, Restaurante.activo),
+                    *correo_comprobado.columnas_del_correo(),
                 ).where(Restaurante.id == restaurante_id),
                 usuario_id,
             )
@@ -351,7 +352,7 @@ async def dar_de_baja(
         nombre=actual.nombre,
         pedida_en=baja.pedida_en,
         con_comandas=bool(con_comandas),
-        correo=actual.email,
+        correo=correo_comprobado.correo_que_vale(actual),
     )
 
 

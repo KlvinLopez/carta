@@ -100,8 +100,8 @@ RECHAZOS_QUE_BASTAN = 3
 # `pg_advisory_xact_lock(bigint)`: contar y anotar un envío, de uno en uno entre todos los workers.
 CANDADO_UNICO = 4_207_190_058
 PLAZO_CANDADO_MS = 3_000
-# Un envío sin respuesta todavía puede estar en curso: hasta aquí nadie lo repite ni lo quita. Es el doble
-# de `alertas.PLAZO_CORREO_S`, que es total.
+# Un envío sin respuesta todavía puede estar en curso: hasta aquí nadie lo repite ni lo quita, y un segundo
+# toque no manda otro. Es el doble de `alertas.PLAZO_CORREO_S`, que es total.
 EN_CURSO = timedelta(seconds=20)
 # [supuesto] Llamadas a Resend por minuto y proceso. Lo que falla no gasta de los topes de la base: sin
 # este freno, pedir en bucle a una dirección que Resend no acepta le llenaría su límite por segundo, y las
@@ -262,10 +262,12 @@ class Estado(StrEnum):
 
 @dataclass(frozen=True)
 class Situacion:
-    """Cómo está el correo de un restaurante. `puede_desde`: hoy ya no caben más, y hasta cuándo."""
+    """Cómo está el correo de un restaurante para quien pregunta. `puede_desde`: hoy ya no caben más, y
+    hasta cuándo. Quien no es su dueño sólo sabe si está comprobado."""
 
     correo: str | None = field(repr=False)
     estado: Estado
+    es_dueno: bool
     puede_desde: datetime | None = None
 
 
@@ -283,7 +285,9 @@ async def _leer(sesion: AsyncSession, restaurante_id: UUID) -> Row[Any] | None:
     ).one_or_none()
 
 
-async def _ultimo(sesion: AsyncSession, restaurante_id: UUID) -> Row[Any] | None:
+async def _ultimo(
+    sesion: AsyncSession, restaurante_id: UUID
+) -> Row[UUID, str, datetime, datetime | None] | None:
     return (
         await sesion.execute(
             select(
@@ -331,7 +335,7 @@ async def _es_dueno(sesion: AsyncSession, restaurante_id: UUID, usuario_id: UUID
                     OperadorRestaurante.usuario_id == usuario_id,
                     OperadorRestaurante.activo.is_(True),
                     OperadorRestaurante.rol.in_(permisos.ROLES_DUENO),
-                    Restaurante.id == restaurante_id,
+                    Restaurante.id == OperadorRestaurante.restaurante_id,
                     Restaurante.activo.is_(True),
                 )
             )
@@ -339,7 +343,11 @@ async def _es_dueno(sesion: AsyncSession, restaurante_id: UUID, usuario_id: UUID
     )
 
 
-async def _los_de_hoy(sesion: AsyncSession) -> Sequence[Row[Any]]:
+# restaurante_id, usuario_id, huella_buzon, motivo, pedida_en
+_Gasto = Row[UUID, UUID | None, str, str, datetime]
+
+
+async def _los_de_hoy(sesion: AsyncSession) -> Sequence[_Gasto]:
     """Todo lo que gastó de los topes en 24 h, del más viejo al más nuevo (como mucho `ENTRE_TODOS`)."""
     return (
         await sesion.execute(
@@ -362,7 +370,7 @@ def _hasta_cuando(marcas: list[datetime], maximo: int) -> datetime | None:
 
 
 def _topes_propios(
-    hoy: Sequence[Row[Any]], restaurante_id: UUID, usuario_id: UUID
+    hoy: Sequence[_Gasto], restaurante_id: UUID, usuario_id: UUID
 ) -> datetime | None:
     del_restaurante = [
         f.pedida_en for f in hoy if f.restaurante_id == restaurante_id and f.motivo == COMPROBACION
@@ -390,10 +398,20 @@ async def situacion(
     if actual is None:
         raise _no_encontrado()
     estado = await _estado(sesion, restaurante_id, actual, de_la_cuenta)
+    if not await _es_dueno(sesion, restaurante_id, usuario_id):
+        return Situacion(actual.correo, _PARA_OTROS.get(estado, Estado.FALTA), False)
     puede_desde = None
     if estado in (Estado.FALTA, Estado.ESPERANDO):
         puede_desde = _topes_propios(await _los_de_hoy(sesion), restaurante_id, usuario_id)
-    return Situacion(actual.correo, estado, puede_desde)
+    return Situacion(actual.correo, estado, True, puede_desde)
+
+
+_PARA_OTROS = {
+    Estado.VACIO: Estado.VACIO,
+    Estado.NO_SIRVE: Estado.NO_SIRVE,
+    Estado.COMPROBADO: Estado.COMPROBADO,
+    Estado.DE_LA_CUENTA: Estado.COMPROBADO,
+}
 
 
 async def _estado(
@@ -683,6 +701,36 @@ async def pedir(
     return queda
 
 
+async def al_guardar(
+    sesion: AsyncSession,
+    mandador: Mandador,
+    *,
+    restaurante_id: UUID,
+    usuario_id: UUID,
+    de_la_cuenta: str | None,
+) -> None:
+    """Al guardar un correo en Ajustes o al dar de alta el restaurante: lo comprueba solo o manda el del
+    botón, una vez (AC-45.1). Lo guardado ya quedó guardado, así que si el correo no sale no falla: Ajustes
+    dice «Falta comprobarlo» y deja mandarlo. Un rechazo deshace la transacción: quien llama ya tiene lista
+    su respuesta."""
+    try:
+        await pedir(
+            sesion,
+            mandador,
+            restaurante_id=restaurante_id,
+            usuario_id=usuario_id,
+            de_la_cuenta=de_la_cuenta,
+            solo_si_falta=True,
+        )
+    except ErrorCarta as error:
+        log.info(
+            "comprobación: al guardar no salió el correo del restaurante %s (%s)",
+            restaurante_id,
+            error.codigo,
+            extra={"restaurante_id": str(restaurante_id)},
+        )
+
+
 async def _apartar(
     sesion: AsyncSession,
     mandador: Mandador,
@@ -708,8 +756,9 @@ async def _apartar(
     assert suyas is not None and para is not None
     ultimo = await _ultimo(sesion, restaurante_id)
     repetir = ultimo if estado is Estado.SIN_SABER else None
-    if repetir is not None and actual.ahora - repetir.pedida_en < EN_CURSO:
-        return None  # todavía puede estar saliendo
+    recien = ultimo is not None and actual.ahora - ultimo.pedida_en < EN_CURSO
+    if recien and estado is not Estado.FALTA:
+        return None  # está saliendo, o es un segundo toque
     if not mandador.puede:
         raise ErrorCarta("SIN_CORREO", MENSAJE_SIN_CORREO, 503)
     if repetir is None:
@@ -908,6 +957,7 @@ def obtener_mandador() -> Mandador:
 
 __all__ = [
     "ASUNTO",
+    "al_guardar",
     "Envio",
     "Estado",
     "Huellas",

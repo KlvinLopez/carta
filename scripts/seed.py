@@ -50,7 +50,15 @@ from app.db.models import (
     SesionGrupal,
 )
 from app.schemas.importacion import ResultadoImportacion
-from app.services import assets, importaciones, menu, mesas, operadores, personal
+from app.services import (
+    assets,
+    correo_comprobado,
+    importaciones,
+    menu,
+    mesas,
+    operadores,
+    personal,
+)
 
 RAIZ = Path(__file__).resolve().parents[1]
 FOTOS = RAIZ / "tests" / "fixtures" / "fotos"
@@ -58,6 +66,7 @@ MENUS = RAIZ / "tests" / "fixtures" / "menus"
 
 SLUG = "la-ceiba"
 NOMBRE = "La Ceiba"
+CORREO = "hola@la-ceiba.example"  # inventado: `.example` no lleva a ningún buzón (RFC 2606)
 FIREBASE_UID_OPERADOR = "dev-operador-la-ceiba"  # fijo; sólo existe en bases de desarrollo
 PROVEEDOR_OPERADOR = "google"
 NOMBRE_OPERADOR = "Operador de La Ceiba"
@@ -395,9 +404,11 @@ async def sembrar(sesion: AsyncSession, almacen: assets.Almacen) -> Resumen:
         sesion, FIREBASE_UID_OPERADOR, PROVEEDOR_OPERADOR, NOMBRE_OPERADOR
     )
     restaurante = await operadores.crear_restaurante(
-        sesion, usuario, {"nombre": NOMBRE, "slug": SLUG}
+        sesion, usuario, {"nombre": NOMBRE, "slug": SLUG, "email": CORREO}
     )
     rid, uid = restaurante.id, usuario.id
+    # Comprobado, como si fuera el correo con el que entra su dueño (T-4.58).
+    await correo_comprobado.comprobar_los_suyos(sesion, uid, CORREO)
 
     categorias = {n: (await menu.crear_categoria(sesion, rid, n)).id for n in CATEGORIAS}
     con_foto = 0

@@ -105,7 +105,7 @@ async def test_cuando_entro_sale_de_auth_time_y_no_de_cuando_se_renovo_el_token(
         ({}, None),
     ],
 )
-@pytest.mark.ac("AC-44.7")
+@pytest.mark.ac("AC-44.7", "AC-45.2")
 async def test_el_correo_solo_si_esta_verificado_y_nunca_al_imprimirse(
     reclamos: dict[str, Any], correo: str | None, caplog: pytest.LogCaptureFixture
 ) -> None:

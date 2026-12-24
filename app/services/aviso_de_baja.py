@@ -1,7 +1,7 @@
 """El correo de una baja (T-4.47, AC-44.7, ADR-024 §5). Sin FastAPI.
 
 Al dar de baja un restaurante sale «Tu restaurante se dio de baja. ¿No fuiste tú?» a la cuenta que la
-pidió y al correo del restaurante, y otro a operación si ese restaurante recibió alguna comanda. Va
+pidió y al correo del restaurante si está comprobado (T-4.58), y otro a operación si ese restaurante recibió alguna comanda. Va
 por el camino de `app.services.alertas`, con sus mismas reglas: el nombre lo escribe el dueño, así que
 va citado en el cuerpo y nunca en el asunto, y **ninguna dirección** sale en el registro, en Sentry, en
 `/metrics` ni en una excepción (todo fallo es un `ErrorCorreo` sin la excepción de origen).
