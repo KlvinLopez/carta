@@ -856,7 +856,7 @@
           "fuente": "docs/plan/02_Arquitectura_v1.md §10.1"
         },
         {
-          "t": "Con 2 workers en 2 núcleos, medido en local: 15 restaurantes Chef con la sala en fase cumplen todos los objetivos (CPU 22.1 %) y 20 ya no (el `304` llega a 34 ms en p95). Con 40 mesas por restaurante caben 2 a la vez y 3 no. En Railway falta medirlo.",
+          "t": "Con 2 workers en 2 núcleos, medido en local: 15 restaurantes Chef con la sala en fase cumplen todos los objetivos (CPU 22.1 %) y 20 ya no (el `304` llega a 34 ms en p95). Con 40 mesas por restaurante caben 4 a la vez con el código del 24 de diciembre (no se probó con más); para vender cuenta 2, hasta medirlo en Railway.",
           "fuente": "docs/plan/perf/2026-12-19-carga-local.md",
           "supuesto": "DC-02"
         },
@@ -3464,8 +3464,8 @@
     },
     {
       "t": "La foto del piso tras cada escritura de un comensal",
-      "cuando": "Medido en local con 2 workers: con la sala entera en la misma fase, 15 restaurantes Chef al tope cumplen los objetivos y con 20 el `304` pasa de 30 ms en p95. Con 40 mesas por restaurante caben 2 a la vez; T-4.30 bajó de 26 a 15 las consultas al rearmarla, y el límite oficial sigue en 2.",
-      "remedio": "Que la foto se rearme menos o cueste menos; qué hacer con el plan de 40 mesas está por decidir (registro B19).",
+      "cuando": "Medido en local con 2 workers: con la sala entera en la misma fase, 15 restaurantes Chef al tope cumplen los objetivos y con 20 el `304` pasa de 30 ms en p95. T-4.30 bajó de 26 a 15 las consultas al rearmarla. Con 40 mesas por restaurante caben 4 a la vez con el código del 24 de diciembre; para vender cuenta 2, hasta medirlo en Railway.",
+      "remedio": "Que la foto se rearme menos o cueste menos; el plan de 40 mesas se decide con la medición de staging (registro B19).",
       "medir": "Las corridas 1, 2 y 4 de staging.",
       "fuente": "docs/plan/perf/2026-12-19-carga-local.md; docs/plan/02_Arquitectura_v1.md §10.1; docs/plan/decisiones/registro.json (B19)",
       "supuesto": "DC-10"
