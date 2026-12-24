@@ -504,8 +504,8 @@
       "titulo": "Un respaldo cada hora y, además, la copia diaria del disco",
       "tu_respuesta": "Nuestro respaldo cada hora y, además, la copia diaria del disco en Railway.",
       "decision": "En vez de perder hasta 24 horas, se pierde como mucho una; dos, si falló el último. Se guardan todos los de los últimos dos días y uno por día durante 30. La copia del disco es el camino más corto para volver, sin terminal.",
-      "quien": "T-4.50.",
-      "tu_parte": "P12: cambiar el horario del respaldo (el código ya está listo) y encender la copia diaria del disco.",
+      "quien": "T-4.50 (un respaldo cada hora) y T-4.66 (si dejan de salir, la app le escribe a Carta).",
+      "tu_parte": "P12: en staging el horario nuevo ya está. Falta cambiarlo en producción y encender la copia diaria del disco.",
       "cuando": "Antes del primer restaurante real",
       "fuente": "deploy/README.md §8.13; docs/plan/perf/restauraciones.md §5; docs/plan/04_Fases_y_Tareas.md §8 (T-4.50)"
     },

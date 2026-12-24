@@ -2842,6 +2842,10 @@
           {
             "t": "La guía para volver a poner producción en marcha desde una copia, con lo que ve quien tenía la app abierta y lo que cada restaurante tiene que rehacer. `scripts/probar_restauracion.sh` ensaya en local un día perdido, con 31 comprobaciones de quien tenía la app abierta.",
             "fuente": "deploy/README.md §8; docs/plan/perf/restauraciones.md §2 y §5"
+          },
+          {
+            "t": "Un aviso a Carta si dejan de salir respaldos (T-4.66): la API mira la lista de R2 cada hora y manda un evento de Sentry y un correo si el último tiene más de 3 horas [supuesto] o si van 3 horas sin poder mirar.",
+            "fuente": "app/services/respaldos.py; deploy/railway/README.md §L, punto 12"
           }
         ],
         "viene": [
@@ -2849,11 +2853,6 @@
             "t": "El respaldo de cada hora: falta cambiar el horario en el panel, primero en staging y después en producción (registro P12).",
             "estado": "viene",
             "fuente": "deploy/railway/README.md, paso D («Una vez»); docs/plan/decisiones/registro.json (B24, P12)"
-          },
-          {
-            "t": "Un aviso si dejan de salir respaldos (T-4.66): hoy el servicio se queda en rojo en Railway y no le escribe a nadie.",
-            "estado": "viene",
-            "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.66)"
           },
           {
             "t": "El ensayo completo en staging, el mismo día que la primera restauración real y después de ella (registro P9). Dirá cuánto se tarda de verdad y qué contesta Railway en cada paso marcado [ensayo].",
@@ -2911,7 +2910,7 @@
         },
         {
           "tipo": "metrica",
-          "t": "Cloudflare → R2 → `carta-privado-<entorno>` → `respaldos/<entorno>/`: falta el archivo de la última hora (o el del día, con el horario de antes). Nadie recibe un aviso: lo pone T-4.66.",
+          "t": "Cloudflare → R2 → `carta-privado-<entorno>` → `respaldos/<entorno>/`: falta el archivo de la última hora (o el del día, con el horario de antes). Con más de 3 horas [supuesto] sin uno nuevo, la API avisa a Carta (T-4.66); cuando está bien, el log de `api` dice cada hora `respaldos: al día (…)`.",
           "fuente": "deploy/railway/README.md, paso D"
         }
       ],
