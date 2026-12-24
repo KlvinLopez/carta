@@ -80,6 +80,7 @@ from app.services.alertas import Vigilante
 
 if TYPE_CHECKING:
     from app.services.assets import Almacen
+    from app.services.respaldos import VigiaDeRespaldos
 
 log = logging.getLogger("carta.sesion")
 
@@ -991,11 +992,13 @@ class TrabajoPeriodico:
         lote: int = LOTE_CIERRE,
         reloj: Reloj = hora_actual,  # para las purgas de solicitudes y de la analítica
         vigilante: Vigilante | None = None,
+        respaldos: VigiaDeRespaldos | None = None,
         almacen: Almacen | None = None,
     ) -> None:
         self.fabrica = fabrica
         self.almacen = almacen  # R2 (T-4.44): `None` = el de `Settings`, al usarlo
         self.vigilante = vigilante  # G1 (T-4.2): `None` = sin revisión (pruebas)
+        self.respaldos = respaldos  # T-4.66: `None` donde no hay respaldos que mirar
         self.intervalo = intervalo
         self.lote = lote
         self.reloj = reloj
@@ -1029,7 +1032,8 @@ class TrabajoPeriodico:
 
     async def ciclo(self) -> int:
         """Corre los ocho pasos (huérfanas, solicitudes, aparatos sin recoger, códigos de aparato,
-        comprobaciones de correo y las tres purgas de la analítica), G1 y el borrado de las fotos sin uso; el fallo
+        comprobaciones de correo y las tres purgas de la analítica), G1, la revisión de los respaldos y el
+        borrado de las fotos sin uso; el fallo
         de uno se registra y no detiene a los demás. Regresa cuántas huérfanas cerró."""
         total = 0
         try:
@@ -1064,8 +1068,17 @@ class TrabajoPeriodico:
                 raise
             except Exception:
                 log.exception("trabajo periódico: falló la revisión de G1")
+        if self.respaldos is not None:
+            try:
+                # T-4.66: que salgan respaldos. Después de G1, que es más urgente y quien gana el
+                # candado; espera a R2 con plazo, así que una lista lenta no retrasa G1.
+                await self.respaldos.revisar()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("trabajo periódico: falló la revisión de los respaldos")
         try:
-            # El último, detrás hasta de G1: es el único que espera a R2, y tampoco pasa de su plazo.
+            # El último: tampoco pasa de su plazo, y nada urge que salga antes.
             await self._borrar_fotos_sin_uso()
         except asyncio.CancelledError:
             raise
