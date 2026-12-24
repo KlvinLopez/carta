@@ -254,6 +254,11 @@
   color: var(--carbon-suave);
 }
 
+.motivo:empty {
+  /* Fuera del flujo para que no sume un hueco, pero sin `display: none`: la región tiene que seguir viva. */
+  position: absolute;
+}
+
 .error {
   margin: 0;
   font-size: 0.875rem;
@@ -365,4 +370,9 @@ a.url {
   border-radius: var(--radio);
   background: #000;
   object-fit: cover;
+}
+
+/* `base.css` pone `video { display: block }`, que gana al atributo `hidden`: sin esto queda una caja negra con la cámara apagada. */
+.video[hidden] {
+  display: none;
 }

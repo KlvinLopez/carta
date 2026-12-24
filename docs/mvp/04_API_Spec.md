@@ -16,6 +16,8 @@
 | `/api/v1/admin/*` | Back-office | `Authorization: Bearer <Firebase ID token>` |
 | `/health`, `/ready` | Infraestructura | Ninguna |
 
+**Dos direcciones** (ADR-023, T-4.39). `/p` y `/op` contestan sólo en la carta (`DOMINIO`) y `/admin` sólo en el panel (`DOMINIO_PANEL`); `/health` y `/ready`, con cualquier nombre. En la otra dirección, o con otro nombre, la respuesta es el 404 de una ruta que no existe. La excepción es `/api/v1/admin/…` en la carta: 410 `PANEL_EN_OTRA_DIRECCION` con cualquier método, con la dirección nueva en el mensaje y `no-store`, para las pestañas de antes de la mudanza. Lo da el filtro (`app/core/sitios.py`), no una ruta, así que no está en `/openapi.json`.
+
 ### 1.2 Formato de error
 
 Todas las respuestas de error usan la misma envoltura. Nunca se devuelven trazas ni mensajes de base de datos. `request_id` es el de la cabecera `X-Request-ID` de la petición (si vino y es `[A-Za-z0-9._-]{1,64}`) o uno generado; la respuesta siempre lo devuelve en la misma cabecera. En `PAYLOAD_INVALIDO`, `detalles.errores[]` lleva `campo`, `mensaje` y `tipo` de cada error, nunca el valor enviado.
@@ -78,7 +80,7 @@ Los `POST` que crean recursos con efectos visibles para el personal (`/p/orden/c
 | Global por IP, `/admin/**` | 600 peticiones/min: escrituras, y lecturas sin token válido (también una ruta inexistente o la línea del panel), con `limites.VentanaMovil` e `ip_de_peticion` (T-4.1) |
 | Lecturas de `/admin/**` con un token válido | 1200 peticiones/min por operador [supuesto: el panel de Pedidos en vivo relee mesas y comandas en cada cambio, ~150 por minuto en pleno servicio con dos aparatos ≈ 600, con el doble de margen]; no cuentan en la IP, para que el panel en vivo del wifi del restaurante no llene su cubo (T-4.1) |
 | Altas de personal y cambios de PIN (`POST /admin/restaurantes/{rid}/personal`, `POST /admin/personal/{id}/pin`) | 10 por minuto por operador [supuesto] (Argon2id, nota de T-1.6; T-4.1) |
-| `GET /admin/restaurantes/{rid}/resumen` | 30 por minuto por operador [supuesto] (lee varias tablas y va por turnos; T-4.6) |
+| `GET /admin/restaurantes/{rid}/resumen` y `GET /admin/restaurantes/{rid}/liberadas-sin-pago` | 30 por minuto por operador **cada una**, con cupos aparte [supuesto] (leen varias tablas y comparten los turnos; T-4.6, T-4.54) |
 | `GET /admin/restaurantes/{rid}/carta.csv` y `GET /admin/bajas/{id}/carta.csv` | 10 por minuto por operador entre las dos [supuesto] (armar una carta de 5,000 platillos ocupa el procesador 119 ms, medido el 23 de diciembre de 2026 en la revisión de T-4.47) |
 | `POST /admin/restaurantes/{rid}/importaciones` y `…/{id}/reintentar` | `CUOTA_IMPORTACIONES_DIA` (10 [supuesto]) **corridas** (llamadas a la API de Claude, también las de reintentar; una que falló antes de llamarla no cuenta) por restaurante y `CUOTA_IMPORTACIONES_CUENTA_DIA` (10 [supuesto]) por cuenta del dueño (la suma de sus restaurantes) en las últimas 24 h, contadas en la base sobre `importacion_menu` (sin migración: importaciones tocadas en la ventana con sus `intentos` más una por cada `pendiente`); 429 `CUOTA_DE_IMPORTACIONES` con `Retry-After`, antes de leer el cuerpo y otra vez bajo candado. Sin corte global: pasadas `UMBRAL_CORRIDAS_DIA` (200 [supuesto]) en todo el servidor sale un `log.error` `CORRIDAS_DEL_SERVIDOR_ALTAS`; el techo duro del gasto es el tope de la consola de Claude (Calvin, panel) (T-4.1) |
 
@@ -360,6 +362,7 @@ Quita la foto del platillo y vuelve a la ilustración de su categoría (`imagen_
 | `POST` | `/admin/restaurantes/{rid}/dispositivos` | Genera código de emparejamiento de un uso | US-13 |
 | `DELETE` | `/admin/dispositivos/{id}` | Revoca el dispositivo | US-13 |
 | `GET` | `/admin/restaurantes/{rid}/resumen?desde=&hasta=&mesas_servidas=` | Mesas, comensales que entraron y comandas de hoy y de la semana; con un rango (92 días como mucho), además M1–M4 y G1, `null` donde no hay datos. M5 es manual y no sale (T-4.6; detalle en [02 §5.3](../plan/02_Arquitectura_v1.md)) | AC-24.3 |
+| `GET` | `/admin/restaurantes/{rid}/liberadas-sin-pago` | Sólo el dueño: las mesas liberadas con consumo sin cobrar en los últimos 30 días (mesa, día y hora del restaurante, quién y cuánto). A cualquier otro, 404 (T-4.54; detalle en [02 §5.3](../plan/02_Arquitectura_v1.md)) | AC-29.18 |
 
 ---
 
@@ -367,7 +370,7 @@ Quita la foto del platillo y vuelve a la ilustración de su categoría (`imagen_
 
 | Ruta | Respuesta |
 |---|---|
-| `GET /health` | `{"status":"ok","borde":"vigente"\|"nuevo"\|null}`, `Cache-Control: no-store` — el proceso vive (no toca la base). `borde` dice qué secreto del borde casó con `X-Carta-Borde` (`SECRETO_DEL_BORDE` o, en una rotación, `SECRETO_DEL_BORDE_NUEVO`; §1.5): la comprobación positiva de la regla de Cloudflare (`deploy/railway/README.md` paso K.4), sin mostrar valores (revisión de T-2.8, ronda 3) |
+| `GET /health` | `{"status":"ok","borde":"vigente"\|"nuevo"\|null,"sitio":"carta"\|"panel"\|null}`, `Cache-Control: no-store` — el proceso vive (no toca la base). `borde` dice qué secreto del borde casó con `X-Carta-Borde` (`SECRETO_DEL_BORDE` o, en una rotación, `SECRETO_DEL_BORDE_NUEVO`; §1.5): la comprobación positiva de la regla de Cloudflare (`deploy/railway/README.md` paso K.4), sin mostrar valores (revisión de T-2.8, ronda 3). `sitio` dice a qué dirección llegó la petición según su `Host`, y `null` si no es ninguna de las dos (T-4.39) |
 | `GET /ready` | 200 sólo si base y Redis responden; usado por Cloud Run |
 
 ---

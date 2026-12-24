@@ -7,7 +7,9 @@
  *   node frontend/scripts/verificar-eventos.mjs
  *
  * Prepara su propio servidor (base nueva, semilla y uvicorn con dos workers: `comun.mjs`) y abre una mesa por
- * comprobación. Desde la Spec 004 cada comensal entra como una persona: escanea (ve el menú), el personal le da la
+ * comprobación. En WebKit (`MOTOR=webkit`, T-4.51) las pestañas que simulan respuestas van **sin** *service worker*
+ * (`page.route` no ve las peticiones de una página que él controla) y el 304 de la 3 lo contesta el frente, porque
+ * WebKit no deja simularlo. Desde la Spec 004 cada comensal entra como una persona: escanea (ve el menú), el personal le da la
  * entrada y teclea las seis cifras. **Nada de eso se imprime.**
  *
  * Imprime una línea `ok` por comprobación y sale con 0 sólo si todas pasan:
@@ -35,7 +37,10 @@
  * Las comprobaciones 1–3 necesitan la ruta real (`GET /p/sesion/eventos`, T-3.20). Si la ruta aún responde el
  * 404 del contrato salen como `pendiente` y el guion termina con código 2 (no es éxito). Cualquier fallo: código 1.
  */
-import { abrirNavegador, ComensalHttp, decir, esperar as espera, esperarA, irALaMesa, PersonalDeGuion, prepararServidor, unirseEnPantalla } from './comun.mjs';
+import {
+  abrirNavegador, ComensalHttp, decir, esperar as espera, esperarA, irALaMesa, pedir, PersonalDeGuion, prepararServidor, resumirMotor,
+  unirseEnPantalla, WEBKIT,
+} from './comun.mjs';
 
 const RUTA_LINEA = '/api/v1/p/sesion/eventos';
 const RUTA_ESTADO = '/api/v1/p/sesion';
@@ -49,6 +54,8 @@ function anotar(nombre, estado, detalle = '') {
   const marca = { ok: 'ok', fallo: 'FALLO', pendiente: 'pendiente' }[estado];
   decir(`${marca} — ${nombre}${detalle ? ` (${detalle})` : ''}`);
 }
+/** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
+const PASOS = 16;
 const comprobar = (nombre, condicion, detalle = '') => anotar(nombre, condicion ? 'ok' : 'fallo', condicion ? '' : detalle);
 
 /**
@@ -106,8 +113,10 @@ function instrumentar() {
 }
 
 /** Una pestaña de comensal en su mesa (escanea, teclea las cifras y va a la bienvenida), con lo que pide a la API. */
-async function abrirMesa(navegador, mesa, { rutas = async () => undefined, bienvenida = true } = {}) {
-  const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, locale: 'es-MX', serviceWorkers: 'allow' });
+async function abrirMesa(navegador, mesa, { rutas, bienvenida = true, sinWorker = false } = {}) {
+  // En WebKit `page.route` no ve lo que pide una página controlada por el service worker: quien simula va sin él.
+  const serviceWorkers = WEBKIT && (rutas || sinWorker) ? 'block' : 'allow';
+  const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, locale: 'es-MX', serviceWorkers });
   await contexto.addInitScript(instrumentar);
   const pagina = await contexto.newPage();
   const peticiones = [];
@@ -126,7 +135,7 @@ async function abrirMesa(navegador, mesa, { rutas = async () => undefined, bienv
   pagina.on('response', (r) => {
     if (new URL(r.url()).pathname === RUTA_LINEA) respuestasLinea.push({ estado: r.status(), delWorker: r.fromServiceWorker() });
   });
-  await rutas(pagina);
+  await rutas?.(pagina);
   await pagina.goto(`${ORIGEN}/m/${mesa.codigo}`);
   const { cifras } = await personal.darEntrada(mesa.numero);
   await unirseEnPantalla(pagina, cifras);
@@ -145,6 +154,9 @@ const json = (estado, codigo, mensaje) => ({
   headers: { 'Cache-Control': 'no-store' },
   body: JSON.stringify({ error: { codigo, mensaje, detalles: {}, request_id: 'verificar-eventos' } }),
 });
+
+/** Una petición desde Node, como otro teléfono sin pantalla: va derecha a uvicorn (con HTTPS delante, también). */
+const desdeNode = (url, cabeceras, cuerpo) => pedir(url, { metodo: 'POST', puerto: servidor.puerto, cabeceras: { 'Content-Type': 'application/json', ...cabeceras }, cuerpo });
 
 /**
  * El cambio de mesa de punta a punta (AC-34.6), con mesas nuevas: `de` es donde está sentada Ana y `a`, la que escanea.
@@ -165,7 +177,7 @@ async function cambioDeMesa(navegador) {
 
   const beto = await abrirMesa(navegador, de); // mira la mesa de la que Ana se va
   const caro = await abrirMesa(navegador, a); // mira la mesa a la que Ana llega
-  const ana = await abrirMesa(navegador, de);
+  const ana = await abrirMesa(navegador, de, { sinWorker: true }); // 15 y 16 le simulan respuestas perdidas
   const { pagina } = ana;
   const entradas = () => ana.peticiones.filter((p) => p.ruta === '/api/v1/p/sesion/entrar').length;
   const salidas = () => ana.peticiones.filter((p) => p.ruta === '/api/v1/p/mesa/salir').length;
@@ -189,8 +201,8 @@ async function cambioDeMesa(navegador) {
   /** La cookie del comensal de ese teléfono; vive en memoria y nunca se imprime. */
   const paseDe = async (contexto) => (await contexto.cookies(`${ORIGEN}/api/v1/p/sesion`)).map((c) => `${c.name}=${c.value}`).join('; ');
   const esComensal = async (pase, mesa) => {
-    const r = await fetch(`${ORIGEN}/api/v1/p/mesa/ver`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: pase }, body: JSON.stringify({ codigo_mesa: mesa.codigo }) });
-    return (await r.json()).soy_comensal;
+    const r = await desdeNode(`${ORIGEN}/api/v1/p/mesa/ver`, { Cookie: pase }, JSON.stringify({ codigo_mesa: mesa.codigo }));
+    return r.datos.soy_comensal;
   };
   const yaSentada = () => pagina.getByRole('button', { name: /^Mi orden/ }).waitFor({ timeout: 15_000 }).then(() => true, () => false);
 
@@ -205,7 +217,9 @@ async function cambioDeMesa(navegador) {
   const llegaron = await esperarA(() => personas(caro.pagina, 2), { plazo: 5000 });
   const seFue = await esperarA(async () => !(await personas(beto.pagina, 2)), { plazo: 5000 });
   const base12 = [enLaMesa(de), enLaMesa(a), gastados(a) - lugaresAntes];
-  // El teléfono ya leyó su mesa con el pase nuevo: el de antes no dice dónde está ni vale por él.
+  // El pase de antes deja de valer cuando el teléfono lee su mesa con el nuevo (T-4.45), y eso puede ir después de que
+  // las otras dos pantallas vean el cambio: se le espera.
+  await esperarA(async () => !(await esComensal(deAntes, a)), { plazo: 5000, paso: 250 });
   const suya = [await esComensal(await paseDe(ana.contexto), a), await esComensal(deAntes, a)];
   comprobar(
     '«Cambiarme a esta mesa» es una sola entrada, sin «salir», las dos mesas se enteran y el pase de antes deja de valer',
@@ -262,7 +276,7 @@ async function cambioDeMesa(navegador) {
     const cookie = await paseDe(ana.contexto);
     const cabeceras = ruta.request().headers();
     // Desde Node, para que el navegador no guarde la cookie nueva: la respuesta se perdió entera.
-    await fetch(ruta.request().url(), { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie, 'Idempotency-Key': cabeceras['idempotency-key'] }, body: ruta.request().postData() });
+    await desdeNode(ruta.request().url(), { Cookie: cookie, 'Idempotency-Key': cabeceras['idempotency-key'] }, ruta.request().postData());
     await ruta.abort('connectionreset');
   });
   await cambiarme();
@@ -287,8 +301,8 @@ async function cambioDeMesa(navegador) {
       if (!ruta.request().postDataJSON().cambiarme) return ruta.fallback(); // «Ver mi mesa» sí llega
       if (seHizo && !hecho) {
         hecho = true;
-        const cabeceras = { 'Content-Type': 'application/json', Cookie: await paseDe(ana.contexto), 'Idempotency-Key': ruta.request().headers()['idempotency-key'] };
-        await fetch(ruta.request().url(), { method: 'POST', headers: cabeceras, body: ruta.request().postData() });
+        const cabeceras = { Cookie: await paseDe(ana.contexto), 'Idempotency-Key': ruta.request().headers()['idempotency-key'] };
+        await desdeNode(ruta.request().url(), cabeceras, ruta.request().postData());
       }
       await ruta.abort('connectionreset');
     });
@@ -387,16 +401,27 @@ async function main() {
       // 3. La lectura tras el aviso cae en «el otro worker», que aún contesta con la versión vieja (304).
       let viejas = 0;
       let armado = false;
+      const toca = (metodo) => armado && viejas === 0 && metodo === 'GET';
+      if (WEBKIT) {
+        servidor.frente.estado.interceptar = (peticion, salida) => {
+          if (peticion.url !== RUTA_ESTADO || !toca(peticion.method)) return false;
+          viejas += 1;
+          salida.writeHead(304, { etag: peticion.headers['if-none-match'] ?? '' }).end();
+          return true;
+        };
+      }
       const c = await abrirMesa(navegador, mesa(2), {
-        rutas: (p) =>
-          p.route(`${ORIGEN}${RUTA_ESTADO}`, async (ruta) => {
-            if (armado && viejas === 0 && ruta.request().method() === 'GET') {
-              viejas += 1;
-              await ruta.fulfill({ status: 304, headers: { ETag: ruta.request().headers()['if-none-match'] ?? '' } });
-              return;
-            }
-            await ruta.fallback();
-          }),
+        rutas: WEBKIT
+          ? undefined
+          : (p) =>
+              p.route(`${ORIGEN}${RUTA_ESTADO}`, async (ruta) => {
+                if (toca(ruta.request().method())) {
+                  viejas += 1;
+                  await ruta.fulfill({ status: 304, headers: { ETag: ruta.request().headers()['if-none-match'] ?? '' } });
+                  return;
+                }
+                await ruta.fallback();
+              }),
       });
       await esperarA(c.lineaAbierta, { plazo: 8000 });
       await espera(2000);
@@ -412,6 +437,7 @@ async function main() {
         `lecturas ${l.length}, hueco ${hueco} ms`,
       );
       await c.contexto.close();
+      if (WEBKIT) servidor.frente.estado.interceptar = null;
     } else {
       for (const n of [
         'un cambio provoca una sola lectura con If-None-Match',
@@ -444,14 +470,20 @@ async function main() {
 
     // 5. Un 403 de la ruta de eventos (el borde la bloquea) deja la mesa funcionando.
     {
+      // Con la línea real también salen bien 3 intentos o menos: sin contar, el 403 podría no llegar a simularse.
+      let simulados = 0;
       const f = await abrirMesa(navegador, mesa(4), {
-        rutas: (p) => p.route(`${ORIGEN}${RUTA_LINEA}`, (r) => r.fulfill(json(403, 'PROHIBIDO', 'Bloqueada en el borde.'))),
+        rutas: (p) =>
+          p.route(`${ORIGEN}${RUTA_LINEA}`, (r) => {
+            simulados += 1;
+            return r.fulfill(json(403, 'PROHIBIDO', 'Bloqueada en el borde.'));
+          }),
       });
       await espera(8000);
       await sentarOtro(4);
       const vista = await esperarA(() => personas(f.pagina, 2), { plazo: 5000 });
       const sinError = !(await f.pagina.getByRole('heading', { name: /La mesa se cerró|Algo salió mal/ }).isVisible());
-      comprobar('un 403 de la ruta de eventos deja la mesa funcionando', vista && sinError && f.lineas().length <= 3, `visto ${vista}, sin error ${sinError}, intentos ${f.lineas().length}`);
+      comprobar('un 403 de la ruta de eventos deja la mesa funcionando', simulados > 0 && vista && sinError && f.lineas().length <= 3, `403 simulados ${simulados}, visto ${vista}, sin error ${sinError}, intentos ${f.lineas().length}`);
       await f.contexto.close();
     }
 
@@ -537,6 +569,7 @@ try {
 } finally {
   await servidor?.detener();
 }
+const completos = resumirMotor(resultados.length, PASOS);
 const fallidas = resultados.filter((r) => r.estado === 'fallo');
 const pendientes = resultados.filter((r) => r.estado === 'pendiente');
 if (fallidas.length > 0) {
@@ -547,4 +580,4 @@ if (pendientes.length > 0) {
   decir(`\n${pendientes.length} comprobación(es) pendientes de la ruta real (T-3.20): no es éxito.`);
   process.exit(2);
 }
-decir('\nCanal de avisos verificado.');
+if (completos) decir('\nCanal de avisos verificado.');

@@ -141,9 +141,8 @@ MENSAJE_NO_SIRVE = "Este enlace ya no sirve."
 
 
 def enlace_de(pase: str) -> str:
-    """La página del enlace. **El único sitio que arma su dirección**: cuando el panel tenga la suya
-    (T-4.39), aquí se cambia `DOMINIO` por `DOMINIO_PANEL`."""
-    return f"https://{settings.DOMINIO}/admin/correo#{pase}"
+    """La página del enlace, en la dirección del panel (ADR-023). **El único sitio que la arma.**"""
+    return f"https://{settings.DOMINIO_PANEL}/admin/correo#{pase}"
 
 
 # ---------------------------------------------------------------------------

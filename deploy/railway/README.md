@@ -1,6 +1,6 @@
 # Railway, clic por clic (T-0.7)
 
-Guía para **Calvin**: deja `carta.cooking` y `staging.carta.cooking` funcionando en Railway. Tiempo: más o menos una hora. Railway está en inglés, así que los botones van **tal como aparecen en pantalla** (en negritas) y la explicación en español. Nada de este documento es secreto; los secretos **sólo** se pegan en el panel de Railway, nunca en el repositorio ni en un chat.
+Guía para **Calvin**: deja `carta.cooking` y `staging.carta.cooking` funcionando en Railway, cada una con la dirección de su panel (`panel.carta.cooking` y `panel-staging.carta.cooking`). Tiempo: más o menos una hora. Railway está en inglés, así que los botones van **tal como aparecen en pantalla** (en negritas) y la explicación en español. Nada de este documento es secreto; los secretos **sólo** se pegan en el panel de Railway, nunca en el repositorio ni en un chat.
 
 > **¿Producción perdió la base, o los datos están mal?** Esta guía no es ésa: ve a [`deploy/README.md` §8.1](../README.md#81-qué-pasó-empieza-aquí). Si alguna vez se cambió de base con ella, la de producción se llama como quedó apuntado en `docs/incidentes/`, no `Postgres`.
 
@@ -37,9 +37,9 @@ Quién hace qué:
 5. **Un proyecto de Firebase por ambiente** (`carta-staging` y `carta-produccion`): con él el operador entra al panel con Google o con un enlace por correo. En [console.firebase.google.com](https://console.firebase.google.com), con tu cuenta de Google:
    1. **Create a project** → nombre `carta-staging` → apaga **Google Analytics** → **Create project**. Anota el **Project ID** que aparece bajo el nombre (puede llevar un sufijo, como `carta-staging-1a2b3`): es `FIREBASE_PROJECT_ID`.
    2. Menú izquierdo **Build → Authentication → Get started** → pestaña **Sign-in method** → **Google** → **Enable** → elige el correo de soporte → **Save**. Luego **Add new provider → Email/Password** → **Enable**, y abajo también **Email link (passwordless sign-in)** → **Save**.
-   3. Dentro de **Authentication**, pestaña **Settings → Authorized domains → Add domain** → `staging.carta.cooking` (en el proyecto de producción, `carta.cooking`). `localhost` ya viene puesto.
+   3. Dentro de **Authentication**, pestaña **Settings → Authorized domains → Add domain** → `panel-staging.carta.cooking` (en el proyecto de producción, `panel.carta.cooking`): el dueño entra en la dirección del panel (T-4.39). `localhost` ya viene puesto. Para entrar en desarrollo con una cuenta de verdad, añade también `panel.localhost` en el de staging.
    4. ⚙ **Project settings → General** → abajo, **Your apps → Add app → Web (`</>`)** → apodo `Carta panel` → sin Firebase Hosting → **Register app**. Del bloque `firebaseConfig` copia cuatro valores a tu gestor de contraseñas: `apiKey`, `authDomain`, `projectId` y `appId`. Son las `VITE_FIREBASE_*` del paso C. No son secretos (viajan al navegador de cada operador), pero no hace falta pegarlos en ningún chat: van directo al panel de Railway.
-   5. Repite 1 a 4 para `carta-produccion`. Opcional, más adelante: en Google Cloud → **APIs & Services → Credentials**, restringe la *Browser key* de cada proyecto a su dominio.
+   5. Repite 1 a 4 para `carta-produccion`. Opcional, más adelante: en Google Cloud → **APIs & Services → Credentials**, restringe la *Browser key* de cada proyecto a dos sitios: la dirección de su panel (`panel-staging.carta.cooking/*` o `panel.carta.cooking/*`; `carta.cooking/*` **no** la cubre y nadie podría entrar) y `<proyecto>.firebaseapp.com/*`, desde donde se abre la ventana de Google. Si `carta.cooking/*` ya estaba en la lista, déjala: hace falta hasta la mudanza y durante una marcha atrás.
 6. **La llave de la API de Anthropic**, una por ambiente: con ella la aplicación lee las cartas en PDF (T-1.8 y T-1.9). En [console.anthropic.com](https://console.anthropic.com) → **Settings → API keys → Create Key** → nombre `carta-staging` → copia la llave (empieza por `sk-ant-` y sólo se muestra una vez) a tu gestor de contraseñas; otra con nombre `carta-produccion`. Hace falta saldo o un método de pago en **Billing**. Sin la llave la aplicación arranca y la importación responde «no disponible» (503); todo lo demás funciona.
 
 ---
@@ -89,6 +89,7 @@ Desde aquí, **mira siempre el selector antes de tocar algo**: los ajustes y las
    ```text
    ENTORNO=staging
    DOMINIO=staging.carta.cooking
+   DOMINIO_PANEL=panel-staging.carta.cooking
    DATABASE_URL=${{Postgres.DATABASE_URL}}
    SECRET_KEY=<la SECRET_KEY de staging>
    PORT=8000
@@ -114,6 +115,7 @@ Desde aquí, **mira siempre el selector antes de tocar algo**: los ajustes y las
    ```
 
    - `${{Postgres.DATABASE_URL}}` se pega **tal cual**: Railway lo cambia por la dirección real de la base de este environment.
+   - `DOMINIO` y `DOMINIO_PANEL` son las dos direcciones de la misma aplicación (T-4.39, ADR-023): en la primera viven el menú y la app del personal; en la segunda, sólo el panel del dueño. Van sin `https://` ni `/`. **Sin `DOMINIO_PANEL`, o si las dos son iguales o no terminan en el mismo dominio, la API no arranca**: el despliegue sale en rojo, el registro dice cuál de las tres fue y Railway deja la versión anterior. Con cualquier otro nombre la aplicación sólo contesta a `/health` y `/ready`. La crea Calvin en el panel, en `api` (no en `respaldo`); `scripts/railway.py estado` avisa si falta en staging y `variable` sólo la corrige si ya existe.
    - `PORT=8000` fija el puerto en el que escucha la aplicación (y en el que Railway hace el *healthcheck*).
    - `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=5` son los segundos que Railway espera entre el aviso de apagado (`SIGTERM`) y el corte (`SIGKILL`) del contenedor viejo en cada despliegue; por defecto son 0. La aplicación cierra en orden sus líneas de avisos a los 3 s (`--timeout-graceful-shutdown 3` del `Dockerfile`) y el teléfono vuelve solo; sin esta variable el corte llega antes (ADR-018 punto 8, T-3.20). La crea Calvin en el panel, en `api` de staging y de producción (no en `respaldo`); `scripts/railway.py estado` avisa si falta en staging y `variable` sólo la corrige si ya existe.
    - `FIREBASE_PROJECT_ID` es el *Project ID* de Firebase (consola de Firebase → ⚙ **Project settings** → **General**), no es secreto. **Con su sufijo**, por ejemplo `carta-staging-743b1`, no `carta-staging`: con el id incompleto la API rechaza todos los tokens y el panel deja entrar unos segundos y expulsa con «Tu sesión terminó» (pasó el 11 de noviembre de 2026 en staging). Sin él nadie entra al panel del operador. Las tres `FIREBASE_CSP_*` abren la política de seguridad del navegador a Firebase Auth (inicio de sesión con Google y enlace por correo); vacías, el panel no puede iniciar sesión. Los valores vienen de `docs/plan/04_Fases_y_Tareas.md` §11 (filas T-1.2 y T-1.10).
@@ -206,6 +208,7 @@ Cómo funciona Railway aquí: un servicio es una entidad del **proyecto**, con n
    ```text
    ENTORNO=produccion
    DOMINIO=carta.cooking
+   DOMINIO_PANEL=panel.carta.cooking
    DATABASE_URL=${{Postgres.DATABASE_URL}}
    SECRET_KEY=<la SECRET_KEY de producción>
    PORT=8000
@@ -268,6 +271,7 @@ Resumen de lo que cambia entre ambientes:
 |---|---|---|
 | `ENTORNO` | `staging` | `produccion` |
 | `DOMINIO` | `staging.carta.cooking` | `carta.cooking` (sólo el host, sin `https://` ni `/`: se imprime en los QR de las mesas y la API no arranca con `localhost` o una IP privada) |
+| `DOMINIO_PANEL` (T-4.39) | `panel-staging.carta.cooking` | `panel.carta.cooking` (otra distinta de `DOMINIO` y del mismo dominio, `carta.cooking`: si no, la API no arranca) |
 | `SECRET_KEY` | la de staging | la de producción (otra) |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | token de staging | token de producción |
 | `R2_BUCKET_PUBLICO` | `carta-publico-staging` | `carta-publico-produccion` |
@@ -297,25 +301,34 @@ Resumen de lo que cambia entre ambientes:
 
 ---
 
-## G. Los dominios: `staging.carta.cooking` y `carta.cooking`
+## G. Los dominios: dos por ambiente, la carta y el panel
 
 Antes de empezar: si en el paso 3 Railway no te deja añadir un dominio al `api` de **produccion** porque todavía no tiene ningún despliegue, haz primero el paso H, vuelve aquí y, cuando el DNS esté listo, relanza el trabajo `humo` (GitHub → **Actions** → la corrida → **Re-run failed jobs**).
 
-1. Selector en **staging** → tarjeta **api** → **Settings** → **Networking** → **Public Networking** → **+ Custom Domain** → escribe `staging.carta.cooking`. Si pregunta el puerto, elige o escribe `8000`.
-2. Railway muestra **dos registros DNS** para crear: uno **CNAME** (su *Value* termina en `.up.railway.app`) y uno **TXT** (verifica que el dominio es tuyo). **Hacen falta los dos**: sin el TXT el dominio responde 404.
-3. Selector en **produccion** → **api** → **Settings** → **Networking** → **+ Custom Domain** → `carta.cooking`, puerto `8000`. Otros dos registros.
-4. **Copia los cuatro registros exactamente** (botón de copiar junto a cada *Name* y *Value*) y mándaselos a la maestra con esta forma:
+> **La regla del borde va antes que el dominio.** Si la dirección del panel se abre sin estar en la regla `borde-…` (paso K.1) y en las reglas de Cloudflare que nombran un host, el servidor cuenta a todos sus visitantes como uno solo. Añadir el panel a un ambiente que ya funciona, con quién hace qué y en qué orden: [Spec 005 §6](../../docs/specs/005-panel-en-su-subdominio/spec.md).
+
+1. Selector en **staging** → tarjeta **api** → **Settings** → **Networking** → **Public Networking** → **+ Custom Domain** → escribe `staging.carta.cooking`. Si pregunta el puerto, elige o escribe `8000`. Repite con `panel-staging.carta.cooking`, **en el mismo servicio `api`**: es la misma aplicación con otro nombre. El plan Hobby admite [dos dominios propios por servicio](https://docs.railway.com/networking/domains/working-with-domains) (consultado el 22 de diciembre de 2026); si no te deja añadir el segundo, pásale el aviso a la maestra (tarjeta B23).
+2. Por cada dominio, Railway muestra **dos registros DNS** para crear: uno **CNAME** (su *Value* termina en `.up.railway.app`) y uno **TXT** (verifica que el dominio es tuyo). **Hacen falta los dos**: sin el TXT el dominio responde 404.
+3. Selector en **produccion** → **api** → **Settings** → **Networking** → **+ Custom Domain** → `carta.cooking`, puerto `8000`, y otra vez → `panel.carta.cooking`, puerto `8000`. Otros dos registros por cada uno.
+4. **Copia los ocho registros exactamente** (botón de copiar junto a cada *Name* y *Value*) y mándaselos a la maestra con esta forma:
 
    ```text
    staging.carta.cooking
      CNAME  Name: <…>  Value: <…>
      TXT    Name: <…>  Value: <…>
+   panel-staging.carta.cooking
+     CNAME  Name: <…>  Value: <…>
+     TXT    Name: <…>  Value: <…>
    carta.cooking
+     CNAME  Name: <…>  Value: <…>
+     TXT    Name: <…>  Value: <…>
+   panel.carta.cooking
      CNAME  Name: <…>  Value: <…>
      TXT    Name: <…>  Value: <…>
    ```
 
    La maestra los crea en Cloudflare (CNAME con la nube naranja, TXT sin ella). Cuando Railway los vea, junto a cada dominio aparece una palomita verde y el aviso **Cloudflare proxy detected**. Puede tardar de minutos a unas horas.
+5. **Para quitar una dirección**, al revés de como se puso: primero la maestra borra su CNAME y su TXT, después quitas el dominio en Railway y al final el nombre en Firebase. En otro orden queda una dirección que apunta a la nada y que Firebase todavía acepta para entrar.
 
 ---
 
@@ -336,10 +349,11 @@ Si sale en rojo **sólo** el trabajo `humo` y `produccion` salió en verde, prod
 
 Abre en el navegador del teléfono (con datos móviles, no sólo con el wifi de casa):
 
-1. `https://staging.carta.cooking/health` → debe verse `{"status":"ok"}`.
+1. `https://staging.carta.cooking/health` → debe verse `{"status":"ok","borde":"vigente","sitio":"carta"}`.
 2. `https://staging.carta.cooking/ready` → debe decir `"db":"ok"` (la base responde).
 3. `https://staging.carta.cooking/` → carga la aplicación con el fondo crema.
-4. Después del paso H, lo mismo con `https://carta.cooking/health`, `/ready` y `/`.
+4. `https://panel-staging.carta.cooking/health` → lo mismo con `"sitio":"panel"`; y `https://panel-staging.carta.cooking/` → abre el acceso del panel. Si `sitio` dice `null`, el nombre que llega a la aplicación no es el de `DOMINIO_PANEL` (o el de `DOMINIO`, en la carta): con `null` ninguna otra página abre. Revisa la variable y, si está bien, pásale la respuesta a la maestra.
+5. Después del paso H, lo mismo con `https://carta.cooking` y `https://panel.carta.cooking`.
 
 Desde el teléfono también puedes, en el panel de Railway: ver logs (**Deployments → View Logs**), reiniciar (**⋮ → Restart**) y volver a la versión anterior (**Deployments → ⋮ junto al despliegue anterior → Rollback**; ver [`deploy/README.md`](../README.md)).
 
@@ -364,30 +378,44 @@ Desde el teléfono también puedes, en el panel de Railway: ver logs (**Deployme
 
 ## Para la maestra: Cloudflare (05_Operacion §2 paso 4)
 
-1. **DNS**: los `CNAME` que Railway entregue para `staging` y para el apex `carta.cooking` con **proxy activado** (Cloudflare aplana el CNAME del apex), y los dos **TXT** de verificación tal cual (los TXT no llevan proxy).
+1. **DNS**: los `CNAME` que Railway entregue para `staging`, `panel-staging`, `panel` y el apex `carta.cooking` con **proxy activado** (Cloudflare aplana el CNAME del apex), y los **TXT** de verificación tal cual, uno por dirección (los TXT no llevan proxy).
 2. **SSL/TLS**: Railway documenta *Full* y no *Full (strict)* detrás de Cloudflare ([working-with-domains](https://docs.railway.com/networking/domains/working-with-domains)). Se intenta primero con *strict* (la zona ya está así); sólo si `staging.carta.cooking` o `carta.cooking` responden **526**, baja a *Full* con una *Configuration Rule* limitada a esos dos nombres, `staging.carta.cooking` y `carta.cooking` (`img.` e `img-staging.` siguen en *strict*). Consecuencia: *Full* acepta en el origen un certificado caducado o de otro nombre, así que deja de validar la identidad de Railway.
 3. **Always Use HTTPS**: activarlo cuando los dos dominios respondan. HSTS lo manda la aplicación (sólo en `staging` y `produccion`). **Decisión consciente:** `includeSubDomains` desde el apex obliga a HTTPS en **todos** los subdominios de la zona durante un año (`img.`, `staging.` y cualquier otro); no pongas en esa zona nada que deba servirse por HTTP.
-4. **Rules** (hechas el 11 de noviembre de 2026): *Cache Rule* para `/api/v1/p/menu/*` que cachea respetando `Cache-Control` y `ETag` de la API, otra que nunca cachea `/health` ni `/ready`, y una tercera (12 de noviembre) para `/sw.js`, sin caché en el borde y con *Browser TTL: Respect origin* (sin ella Cloudflare mandaba al navegador `max-age=14400` en vez del `no-cache` del origen); **Web Analytics apagado** en la zona (inyectaba `beacon.min.js` en cada página y la CSP lo bloqueaba); *Rate limiting rule* de 300 peticiones por 10 s por IP en `carta.cooking` y `staging.carta.cooking` (el plan Free sólo permite ventanas de 10 s; es una red de seguridad amplia porque todo un restaurante comparte una IP y los límites finos viven en la API, 04_API_Spec §1.5); regla WAF *skip* que exime a `/health` y `/ready` del límite de tasa, del nivel de seguridad y de los retos del navegador. **Sin *Bot Fight Mode***: en el plan Free no admite excepciones y puede retar a los runners de GitHub en la prueba de humo.
+4. **Rules** (hechas el 11 de noviembre de 2026): *Cache Rule* para `/api/v1/p/menu/*` que cachea respetando `Cache-Control` y `ETag` de la API, otra que nunca cachea `/health` ni `/ready`, y una tercera (12 de noviembre) para `/sw.js`, sin caché en el borde y con *Browser TTL: Respect origin* (sin ella Cloudflare mandaba al navegador `max-age=14400` en vez del `no-cache` del origen); **Web Analytics apagado** en la zona (inyectaba `beacon.min.js` en cada página y la CSP lo bloqueaba); *Rate limiting rule* de 300 peticiones por 10 s por IP en `carta.cooking`, `staging.carta.cooking` y, desde el 24 de diciembre de 2026, `panel-staging.carta.cooking` (el plan Free sólo permite ventanas de 10 s; es una red de seguridad amplia porque todo un restaurante comparte una IP y los límites finos viven en la API, 04_API_Spec §1.5); regla WAF *skip* que exime a `/health` y `/ready` del límite de tasa, del nivel de seguridad y de los retos del navegador. **Sin *Bot Fight Mode***: en el plan Free no admite excepciones y puede retar a los runners de GitHub en la prueba de humo.
 5. **Ya integrado en `master`** (PR #1, 10 de noviembre de 2026): **Source → Branch** de `api` y `respaldo` en **staging** y de `respaldo` en **produccion** es `master`; `deploy.yml` está en la rama predeterminada, así que aparece **Run workflow**; la primera etiqueta `v0.0.1` va sobre `master` (paso H).
 6. **Comprobar**:
 
    ```bash
-   curl -sf https://staging.carta.cooking/health            # {"status":"ok"}
+   curl -sf https://staging.carta.cooking/health            # {"status":"ok","borde":"vigente","sitio":"carta"}
+   curl -sf https://panel-staging.carta.cooking/health      # {"status":"ok","borde":"vigente","sitio":"panel"}
    curl -sI https://staging.carta.cooking/ | grep -i -e strict-transport -e content-security-policy
+   ```
+7. **Las reglas que nombran un host tienen que nombrar también al panel, antes de abrirlo** (T-4.39): la de tasa (el plan Free [admite una sola](https://developers.cloudflare.com/waf/rate-limiting-rules/): se amplía), la excepción de `/health` y `/ready`, las de caché que lleven host, la `borde-…` de su ambiente (paso K, la edita Calvin) y, si existen, la de SSL del punto 2 y la de la sección J.
+8. **La carta no existe en la dirección del panel, tampoco tras un *Rollback*** (T-4.41). En la zona, una regla propia del WAF (*Custom rule*), junto a la de *skip*: nombre `la-carta-no-en-el-panel`, acción **Block**. En staging se crea sólo con `panel-staging.carta.cooking`; en producción se le añade `panel.carta.cooking`:
+
+   ```text
+   (http.host in {"panel.carta.cooking" "panel-staging.carta.cooking"} and (lower(http.request.uri.path) in {"/m" "/staff"} or starts_with(lower(http.request.uri.path), "/m/") or starts_with(lower(http.request.uri.path), "/staff/") or starts_with(lower(http.request.uri.path), "/api/v1/p/") or starts_with(lower(http.request.uri.path), "/api/v1/op/")))
+   ```
+
+   `lower()` es una segunda red: la pantalla no distingue mayúsculas, aunque el servidor sí (`/M/…` da 404). El plan Free admite [5 reglas de éstas](https://developers.cloudflare.com/waf/custom-rules/) (consultado el 23 de diciembre de 2026) y con ésta se usan 2. No cubre `carta.cooking/admin` durante un *Rollback*, que comparte dirección con la carta como hoy. Sin esta regla, la comprobación de cada despliegue sale en rojo (`scripts/comprobar_cabeceras.py`, T-4.43). Comprueba (el segundo es el control: la regla no puede tocar la carta):
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' https://panel-staging.carta.cooking/m/x   # 403
+   curl -s -o /dev/null -w '%{http_code}\n' https://staging.carta.cooking/m/x         # 200
    ```
 
 ## J. Líneas de avisos detrás de Cloudflare (T-3.20, sólo si la medición lo pide)
 
-Las líneas de avisos (`/api/v1/p/sesion/eventos`, y más adelante `/api/v1/op/eventos` y `/api/v1/admin/eventos`) son respuestas que no terminan: la aplicación ya manda `Cache-Control: no-store, no-transform` y `X-Accel-Buffering: no` para que nadie las guarde. **No hagas nada de esta sección** salvo que la verificación 1 del ADR-018 en staging (skill `/carga`, «Líneas de avisos en staging») muestre que a través de Cloudflare el `cambio` llega en bloque o tarde (más de 1 s) y directo a Railway no.
+Las líneas de avisos (`/api/v1/p/sesion/eventos`, `/api/v1/op/eventos` y, en la dirección del panel, `/api/v1/admin/eventos/<restaurante>`) son respuestas que no terminan: la aplicación ya manda `Cache-Control: no-store, no-transform` y `X-Accel-Buffering: no` para que nadie las guarde. **No hagas nada de esta sección** salvo que la verificación 1 del ADR-018 en staging (skill `/carga`, «Líneas de avisos en staging») muestre que a través de Cloudflare el `cambio` llega en bloque o tarde (más de 1 s) y directo a Railway no.
 
 1. Cloudflare → zona `carta.cooking` → **Rules** → **Configuration Rules** → **Create rule**. Nombre: `lineas-de-avisos-sin-bufer`.
 2. **If incoming requests match** → **Custom filter expression** → **Edit expression** y pega:
 
    ```text
-   (http.host in {"staging.carta.cooking" "carta.cooking"} and ends_with(http.request.uri.path, "/eventos") and starts_with(http.request.uri.path, "/api/v1/") and http.request.uri.path ne "/api/v1/p/eventos")
+   (http.host in {"staging.carta.cooking" "panel-staging.carta.cooking" "carta.cooking" "panel.carta.cooking"} and (http.request.uri.path in {"/api/v1/p/sesion/eventos" "/api/v1/op/eventos"} or starts_with(http.request.uri.path, "/api/v1/admin/eventos/")))
    ```
 
-   (`/api/v1/p/eventos` es la analítica, un `POST` normal: queda fuera).
+   (`/api/v1/p/eventos` es la analítica, un `POST` normal: queda fuera. La del panel lleva el restaurante al final de la ruta, así que no basta con las que terminan en `/eventos`).
 3. **Then the settings are** → **Response Body Buffering** → **None** (si el plan gratuito no ofrece este ajuste, dilo a la maestra: el ADR-018 lo da por no confirmado y la alternativa se decide con la medición). Si aparece **Cache** → **Bypass**, actívalo también.
 4. **Deploy**. Repite la verificación 1 de `/carga` y anota el resultado en `docs/plan/perf/`.
 
@@ -414,14 +442,16 @@ Para cada environment (primero `staging`, después `produccion`):
    - **If incoming requests match…** → **Custom filter expression** → **Edit expression** y pega, según el environment:
 
      ```text
-     (http.host eq "staging.carta.cooking")
+     (http.host in {"staging.carta.cooking" "panel-staging.carta.cooking"})
      ```
 
      ```text
-     (http.host eq "carta.cooking")
+     (http.host in {"carta.cooking" "panel.carta.cooking"})
      ```
 
-     En `borde-produccion`, comprueba que la expresión dice `carta.cooking`, **sin** `staging`: las dos se parecen y con la de staging la regla de producción no se aplica nunca.
+     En `borde-produccion`, comprueba que la expresión dice `carta.cooking` y `panel.carta.cooking`, **sin** `staging`: las dos se parecen y con la de staging la regla de producción no se aplica nunca. **Las dos direcciones van en la misma regla**, con el mismo secreto: si falta la del panel, todos los dueños cuentan como un solo visitante.
+
+     Si la regla ya existe y sólo le falta el panel (T-4.39): **Edit** → copia en una nota la expresión que tiene, que es tu marcha atrás → pega la de arriba → **Save**. No toques el valor de la cabecera y no sigas con los puntos 2, 3 y 5: el secreto es el mismo.
 
    - **Then… Modify request header** → **Set static** → **Header name:** escribe `X-Carta-Borde`. Deja **Value** vacío por ahora y **no** pulses **Deploy** todavía. Deja la pestaña abierta.
    - En otra pestaña, abre Railway → proyecto `carta` → selector del environment (`staging` o `produccion`) → servicio **api** (no `respaldo`) → **Variables** → **New Variable**, y **escribe** el nombre `SECRETO_DEL_BORDE` (sin copiarlo). Deja el valor vacío por ahora.
@@ -460,7 +490,7 @@ Para cada environment (primero `staging`, después `produccion`):
      curl -s https://staging.carta.cooking/health
      ```
 
-   Debe decir `vigente` (en Mac: `{"status":"ok","borde":"vigente"}`). Si dice nada (Windows), `null` (Mac) o falta `borde`: la regla no llega (sin **Deploy**, otra expresión, *Response* en vez de *Request*) o el valor de Cloudflare no es el de Railway (uno se pegó mal), y **todos** los comensales caerían en el cubo «directo». No sigas: revisa la regla y, si es el valor, repite desde el punto 1 con un valor nuevo en los dos sitios. Si `borde` no aparece en la respuesta, la API desplegada todavía no trae esta comprobación: avisa a la maestra.
+   Debe decir `vigente` (en Mac: `{"status":"ok","borde":"vigente","sitio":"carta"}`). Repítelo con la dirección del panel, `https://panel-staging.carta.cooking/health`, cuando ya exista (paso G). Si dice nada (Windows), `null` (Mac) o falta `borde`: la regla no llega (sin **Deploy**, otra expresión, *Response* en vez de *Request*) o el valor de Cloudflare no es el de Railway (uno se pegó mal), y **todos** los comensales caerían en el cubo «directo». No sigas: revisa la regla y, si es el valor, repite desde el punto 1 con un valor nuevo en los dos sitios. Si `borde` no aparece en la respuesta, la API desplegada todavía no trae esta comprobación: avisa a la maestra.
 
    **b) La regla es de petición** (el secreto no debe salir en ninguna respuesta). En el panel, la regla aparece bajo **Request Header Transform Rules**. Y desde tu computadora:
    - **Windows** (PowerShell):
@@ -478,7 +508,7 @@ Para cada environment (primero `staging`, después `produccion`):
 
      debe dar `0`.
 
-   Para producción, **a)** y **b)** con `https://carta.cooking/health`. **Si en b) sale `True` o `1`**, la regla es de respuesta y el valor ya es público: borra la regla, genera un valor nuevo y vuelve a empezar desde el punto 1 (y cambia también la variable de Railway, que tenía el valor expuesto).
+   Para producción, **a)** y **b)** con `https://carta.cooking/health` y `https://panel.carta.cooking/health`. **Si en b) sale `True` o `1`**, la regla es de respuesta y el valor ya es público: borra la regla, genera un valor nuevo y vuelve a empezar desde el punto 1 (y cambia también la variable de Railway, que tenía el valor expuesto).
 5. **Vacía el portapapeles.**
    - **Windows:** en la misma ventana de PowerShell, `Set-Clipboard -Value ' '`. Si tienes el **Historial del Portapapeles** encendido: **Configuración → Sistema → Portapapeles → Borrar datos del Portapapeles → Borrar** (o, sólo esa entrada: Win+V → «…» junto al valor → **Eliminar**); sin esto el valor sigue en el historial de Win+V.
    - **Mac:** `printf '' | pbcopy`.
@@ -501,6 +531,8 @@ Para cada environment (primero `staging`, después `produccion`):
 
 ## L. Errores, caídas, métricas y alertas (T-4.2)
 
+**Para Calvin:** todo esto está paso a paso, sin tener que leer esta sección, en los pasos P8, P16, P17, P18 y P19 de la página «Decisiones de Carta». Si aquí cambia algo, cambia también allá.
+
 **Qué hace cada servicio.** *Sentry* recibe los errores de la API y de la PWA (sin IP, usuario, cookies, cabeceras ni cuerpos: qué lleva cada reporte está en `docs/legal/inventario-de-datos.md` §5). *HetrixTools* y el monitor de caídas de *Sentry* preguntan desde fuera, cada minuto, si `/health` responde, y te avisan (HetrixTools al teléfono por Telegram y por correo; Sentry por correo). *Resend* manda el correo de las comandas sin atender más de 10 minutos (G1), con dos destinos (decisión B17): **a cada restaurante, sólo las suyas**, en el correo de **Ajustes → Correo**, si está comprobado; y **a ti, un resumen** sin mesas ni nombres, sólo cuando le pasa a 2 restaurantes o más y a la mitad o más de los que tienen mesas abiertas. También manda el correo para comprobar una dirección y el de una baja. Todo está **apagado mientras falte su variable**: la API y la PWA arrancan igual sin ellas.
 
 **Variables del servicio `api`** (en `staging` primero y después en `produccion`; **las crea Calvin en el panel**, ninguna sesión las toca; las que son secreto se **sellan**, paso 5 de la sección C):
@@ -519,23 +551,23 @@ Sin `RESEND_API_KEY` o sin `ALERTAS_CORREO_DE` no sale ningún correo: G1 sólo 
 **Cómo se crea una variable en Railway** (las seis de la tabla, una vez por environment): [railway.com](https://railway.com) → tu proyecto → arriba, el selector de **environment** (`staging` o `produccion`) → la tarjeta **api** → pestaña **Variables** → **New Variable** → escribe el nombre a mano y pega el valor → **Add**. Las que son secreto, después: **⋮** a la derecha de la variable → **Seal** (como en el paso 5 de la sección C). Al terminar pulsa **Deploy** en la franja de cambios pendientes: `VITE_SENTRY_DSN` se hornea en la imagen, así que sin ese despliegue la PWA no la ve.
 
 **1. Sentry.**
-1. Entra a [sentry.io](https://sentry.io) → **Get started** → crea tu cuenta. En **Create Organization** pon un nombre y **elige la región de los datos** (EE. UU. o UE): anótala, va en el aviso de privacidad (`docs/legal/inventario-de-datos.md` §5).
+1. Entra a [sentry.io](https://sentry.io) → **Get started** → crea tu cuenta. En **Create Organization** pon un nombre y **elige la región de los datos** (EE. UU. o UE; [después no se puede cambiar](https://docs.sentry.io/organization/data-storage-location/), leído el 24 de diciembre de 2026): anótala, va en el aviso de privacidad (`docs/legal/inventario-de-datos.md` §5).
 2. **Create Project** con plataforma **Python**, nombre `carta-api`. Repite con plataforma **Browser JavaScript**, nombre `carta-pwa`. Si Sentry te enseña código para pegar, ignóralo: Carta ya lo trae.
 3. El DSN de cada proyecto: **Settings** (engrane, abajo a la izquierda) → **Projects** → el proyecto → **Client Keys (DSN)** → copia el campo **DSN**. El de `carta-api` va en `SENTRY_DSN` y el de `carta-pwa` en `VITE_SENTRY_DSN`. No son secretos.
 4. En **cada** proyecto: **Settings → Projects → el proyecto → Security & Privacy** (el nombre de la sección puede cambiar) → activa **Prevent Storing of IP Addresses**. El código ya no manda la IP; esto es el cinturón de seguridad del lado de Sentry.
 5. **Sólo en `carta-pwa`** (su DSN es público: cualquiera que abra la página la ve):
-   - En **Security & Privacy → Allowed Domains** escribe `carta.cooking` y `staging.carta.cooking`: Sentry rechaza lo que venga de otro origen.
-   - En **Client Keys (DSN) → Configure → Rate Limits**, pon un tope de eventos por ventana, p. ej. **60 por hora** [supuesto: no hay medición; el código ya manda como mucho 5 por carga de página y 30 por minuto por worker en la API (`MAX_EVENTOS_POR_CARGA`, `MAX_EVENTOS_POR_MINUTO`), y 05 §5 pide alertar a 10 por minuto; **dato por conseguir:** eventos por día en staging con el piloto (panel de Sentry → **Stats**), con el que se ajusta].
+   - En **Security & Privacy → Allowed Domains** escribe `carta.cooking`, `panel.carta.cooking`, `staging.carta.cooking` y `panel-staging.carta.cooking`: Sentry rechaza lo que venga de otro origen.
+   - El tope de eventos por DSN (**Configure → Rate Limits**) [pide plan Business](https://docs.sentry.io/pricing/quotas/manage-event-stream-guide/) (leído el 24 de diciembre de 2026): con el plan gratis no se pone. El tope lo da el código: 5 por carga de página y 30 por minuto y worker en la API (`MAX_EVENTOS_POR_CARGA`, `MAX_EVENTOS_POR_MINUTO`). **Dato por conseguir:** eventos por día en staging con el piloto (panel de Sentry → **Stats**).
 6. Alertas (05 §5): en cada proyecto, **Alerts → Create Alert** → **Issues**: una regla que mande **correo al primer error nuevo** (la regla por defecto *New issue* sirve) y otra con umbral de **10 eventos por minuto**.
 7. Pásale a la maestra los dos DSN por el chat (no son secretos) o créalos tú en Railway.
 
 **2. El aviso de caída: HetrixTools y el monitor de Sentry** (decisión B18 de Calvin del 20 de diciembre de 2026, en `docs/plan/decisiones/registro.json`). Dos vigías gratis que se cubren entre sí. HetrixTools pregunta cada minuto desde 4 ciudades por staging y por producción y te avisa al teléfono por Telegram. El monitor de Sentry (el plan gratis trae uno) vigila producción y avisa por correo. Los pasos salen de la documentación de cada uno, leída el 20 de diciembre de 2026 (`docs.hetrixtools.com` y `docs.sentry.io/product/monitors-and-alerts/monitors/uptime-monitoring/`). Las capturas de la de HetrixTools son viejas y la de Sentry no da el recorrido de menús: **si una pantalla no se parece a lo escrito, para y pregunta**.
 
 *HetrixTools* ([hetrixtools.com](https://hetrixtools.com)):
-1. **Sign Up** → confirma tu correo → entra al panel. El plan gratis tiene una condición: **entrar al panel al menos una vez cada 90 días** (su página de precios, pregunta «Is the Free plan really free for life?»). Pon un recordatorio en tu calendario. **Antes del piloto**, lee sus términos (enlace al pie de su sitio) y confirma que el plan gratis admite un negocio: su página de precios no lo dice. Si no lo admite, avísale a la maestra (la alternativa de la tarjeta B18 es UptimeRobot Solo).
+1. **Sign Up** → confirma tu correo → entra al panel. El plan gratis tiene una condición: **entrar al panel al menos una vez cada 90 días** (su página de precios, pregunta «Is the Free plan really free for life?»). Pon un recordatorio en tu calendario. Sus [términos](https://hetrixtools.com/terms-of-service/) no prohíben usarlo para un negocio y piden una sola cuenta gratis por persona u organización (cláusulas 3.1 y 3.3, leídas el 24 de diciembre de 2026); si un día lo prohíben, la alternativa de la tarjeta B18 es UptimeRobot Solo.
 2. **El aviso al teléfono, por Telegram.** Instala **Telegram** en tu teléfono (gratis). Busca el bot `hetrixtools_bot` y pulsa **START**: te contesta con tu **Chat ID**. En el panel de HetrixTools: menú lateral **Contact Lists** → **New contact list** → nombre `Calvin` → **Add a channel** → **Telegram** → pega el Chat ID. **Add a channel** otra vez → **Email** con tu correo → **Create list**. En cada canal, **Send a test**: debe llegarte el mensaje en Telegram y el correo.
-3. **El monitor de staging.** **Uptime Monitors** → **Add Monitor** → **Website**. **Monitor Name:** `Carta staging`. **Website Link:** `https://staging.carta.cooking/health`. **Contact List:** `Calvin`. **Keyword:** `ok` (si la respuesta no la trae, cuenta como caída). **Locations:** las 4 que deja el plan gratis, de preferencia en América. En los ajustes avanzados: **Checkup Frequency** cada minuto, **Number Of Failed Tries** `1` y **Number Of Failed Locations** `2`. Que sean 2 ciudades de 4 es un [supuesto]: descarta el fallo de red de una sola ciudad, y la documentación no da los valores por defecto. **Dato por conseguir:** cuánto tarda el aviso, en el paso 3 de la prueba final (punto 4). **Add Monitor**.
-4. Repite con `Carta producción` y `https://carta.cooking/health`.
+3. **El monitor de staging.** **Uptime Monitors** → **Add Monitor** → **Website**. **Monitor Name:** `Carta staging`. **Website Link:** `https://staging.carta.cooking/health`. **Contact List:** `Calvin`. **Keyword:** `"sitio":"carta"`, **con sus comillas** (si la respuesta no la trae, cuenta como caída). Con `ok` no basta: si la variable `DOMINIO` deja de ser esta dirección, toda la carta da 404 y `/health` sigue en 200 con `ok` y `"sitio":null`. Una versión anterior a T-4.39 no dice `sitio`: mientras staging tenga una de ésas, la palabra es `ok`. **Locations:** las 4 que deja el plan gratis, de preferencia en América. En los ajustes avanzados: **Checkup Frequency** cada minuto, **Number Of Failed Tries** `1` y **Number Of Failed Locations** `2`. Que sean 2 ciudades de 4 es un [supuesto]: descarta el fallo de red de una sola ciudad, y la documentación no da los valores por defecto. **Dato por conseguir:** cuánto tarda el aviso, en el paso 3 de la prueba final (punto 4). **Add Monitor**.
+4. Repite con `Carta producción` y `https://carta.cooking/health`; ahí la palabra es `ok` **hasta que se publique v0.3.0**, y `"sitio":"carta"` desde ese día. Y otra vez, desde que el panel tenga su dirección (T-4.39), con **Monitor Name** `Carta panel`, **Website Link** `https://panel.carta.cooking/health` y **Keyword** `"sitio":"panel"`, **con sus comillas**. El panel puede caerse solo, con la carta arriba: tiene su propio DNS, su certificado y su dominio en Railway. El plan gratis admite [15 monitores](https://hetrixtools.com/pricing/uptime-monitor/) (consultado el 22 de diciembre de 2026) y aquí se usan 3. **Antes de una marcha atrás** a una versión anterior a T-4.39, que no dice `sitio`, pausa `Carta panel` y regresa la palabra del otro a `ok` ([`deploy/README.md`](../README.md) §4): si no, los dos marcan caída sin serlo.
 5. Si HetrixTools marca caída con la API arriba, mira **Cloudflare → Security → Events**: una regla del borde puede estar frenando sus preguntas. Su documentación no da un `User-Agent`; sólo publica sus direcciones IP (`docs.hetrixtools.com/uptime-monitoring-ip-addresses/`).
 
 *El monitor de Sentry* (la cuenta del punto 1):
@@ -543,7 +575,7 @@ Sin `RESEND_API_KEY` o sin `ALERTAS_CORREO_DE` no sale ningún correo: G1 sólo 
 7. Para que avise, una alerta sobre ese monitor (**Alerts → Create Alert**, la de caídas o *uptime*) con **correo** como acción: el plan gratis sólo avisa por correo (su página de precios).
 8. Sus preguntas llegan con `User-Agent: SentryUptimeBot/1.0` y una cabecera `Sentry-Trace`, que la API no sigue (su `traces_sampler` da 0, T-4.2).
 
-`/health` responde `{"status":"ok","borde":…}` sin ningún dato de nadie y acepta `HEAD`. El menú público también contesta a `HEAD` (`HEAD /api/v1/p/menu/<slug>`).
+`/health` responde `{"status":"ok","borde":…,"sitio":…}` sin ningún dato de nadie y acepta `HEAD`. El menú público también contesta a `HEAD` (`HEAD /api/v1/p/menu/<slug>`).
 
 **3. Resend.**
 1. Entra a [resend.com](https://resend.com) → **Sign up** → confirma tu correo.
@@ -581,9 +613,10 @@ Si `sin_comprobar` no es 0, **pídele a cada dueño que abra su panel**: el corr
 Antes de los pasos 1 y 4, deja tu `METRICAS_TOKEN` de staging en una variable de la terminal **sin que se vea**:
 - **Windows (PowerShell):**
   ```powershell
-  $t = Read-Host "METRICAS_TOKEN de staging" -AsSecureString
-  $token = [System.Net.NetworkCredential]::new("", $t).Password
+  $token = [System.Net.NetworkCredential]::new("", (Read-Host "METRICAS_TOKEN de staging" -AsSecureString)).Password
   ```
+
+  Es una sola línea a propósito: con dos, la segunda se pega como si fuera la contraseña.
 - **Mac / Linux:**
   ```bash
   printf 'METRICAS_TOKEN de staging: '; read -rs TOKEN; echo
@@ -602,7 +635,7 @@ Al terminar cierra la ventana de la terminal: la variable no queda guardada en n
      curl -si -X POST -H "Authorization: Bearer $TOKEN" https://staging.carta.cooking/metrics/prueba-de-error | head -8
      ```
    El cuerpo es el de siempre (`ERROR_INTERNO`) y la cabecera `X-Request-ID` trae el número de la petición. En **Sentry → `carta-api` → Issues** debe aparecer en segundos `RuntimeError: Prueba de error de Carta (T-4.2)…` con la etiqueta `request_id` **igual** a esa cabecera. Comprueba que el evento **no** muestra IP, usuario, cookies ni cabeceras. Un 404 en lugar del 500 es que `METRICAS_TOKEN` no está o no coincide con el que escribiste.
-2. **La PWA.** Abre `https://staging.carta.cooking/` en el navegador de tu computadora → tecla **F12** → pestaña **Console** → escribe `setTimeout(() => { throw new Error('prueba de la PWA') })` y Enter. Debe llegar a **Sentry → `carta-pwa` → Issues** con la etiqueta `area` y sin IP. (El SDK se descarga después de la carga, sólo si la imagen se construyó con `VITE_SENTRY_DSN`; si no llega, revisa que redesplegaste tras crear la variable.)
+2. **La PWA**, dos veces: en `https://staging.carta.cooking/` y en `https://panel-staging.carta.cooking/`. Si la del panel no llega, falta en **Allowed Domains** (punto 1.5): sin eso, «cero errores del panel» no quiere decir nada. Abre la dirección en el navegador de tu computadora → tecla **F12** → pestaña **Console** → escribe `setTimeout(() => { throw new Error('prueba de la PWA') })` y Enter. Debe llegar a **Sentry → `carta-pwa` → Issues** con la etiqueta `area` y sin IP. (El SDK se descarga después de la carga, sólo si la imagen se construyó con `VITE_SENTRY_DSN`; si no llega, revisa que redesplegaste tras crear la variable.)
 3. **La caída** (sólo desde el lunes 21, con la maestra enterada, sólo staging). **Railway → `api` de staging → Deployments → ⋮ del despliegue activo → Remove** y empieza a contar el tiempo. Debe llegarte el mensaje de HetrixTools en Telegram, y su correo, en **≤ 3 minutos**: **anota cuántos minutos tardó** (es el dato por conseguir del punto 2; pásaselo a la maestra). El monitor de Sentry vigila producción y no suena en esta prueba. Después **⋮ → Redeploy** en el último despliegue y comprueba que `https://staging.carta.cooking/health` vuelve a responder `ok` y que HetrixTools avisa de que ya está arriba. Este paso no se ha probado: si la pantalla de Railway no se parece a lo escrito, para y pregunta.
 4. **Las métricas.**
    - **Windows (PowerShell):** `Invoke-RestMethod -Uri https://staging.carta.cooking/metrics -Headers @{ Authorization = "Bearer $token" } | ConvertTo-Json -Depth 6`
@@ -610,7 +643,7 @@ Al terminar cierra la ventana de la terminal: la variable no queda guardada en n
 
    Da peticiones por método, plantilla de ruta y estado, y latencias p50, p95 y p99 de los últimos 5 minutos **de un worker** (la respuesta dice cuál con `worker`; con dos workers dos lecturas pueden diferir, el total es la suma). Las líneas de avisos van con método `SSE`; las sondas a R2, con método `SONDA`. Nunca va a un monitor público.
 5. **G1.** Son dos correos distintos:
-   1. **El del restaurante.** En el panel del restaurante de pruebas (`https://staging.carta.cooking/admin/ajustes`) escribe en **Correo** una dirección tuya, **distinta de `ALERTAS_CORREO_PARA`** para no confundirlos, y pulsa **Guardar cambios**. Si no es la de tu cuenta, llega un correo: ábrelo y toca **Sí, avísenme aquí**; Ajustes debe decir «Comprobado.». Deja una comanda abierta de la mesa de pruebas sin que nadie la atienda. A los 10 minutos (y como mucho 5 más) llega **un** correo a esa dirección: empieza con «Aviso automático de Carta», sigue con el nombre del restaurante entre comillas, la mesa, la ronda y los minutos, y al final dice por qué llega y cómo dejar de recibirlo. No se repite en los ciclos siguientes; si en ese rato se despliega o se reinicia la API, se repite una vez. Si Resend está fallando y no confirma el envío, puede llegar repetido, como mucho cada 15 minutos: es a propósito, para no perder el aviso.
+   1. **El del restaurante.** En el panel del restaurante de pruebas (`https://panel-staging.carta.cooking/admin/ajustes`) escribe en **Correo** una dirección tuya, **distinta de `ALERTAS_CORREO_PARA`** para no confundirlos, y pulsa **Guardar cambios**. Si no es la de tu cuenta, llega un correo: ábrelo y toca **Sí, avísenme aquí**; Ajustes debe decir «Comprobado.». Deja una comanda abierta de la mesa de pruebas sin que nadie la atienda. A los 10 minutos (y como mucho 5 más) llega **un** correo a esa dirección: empieza con «Aviso automático de Carta», sigue con el nombre del restaurante entre comillas, la mesa, la ronda y los minutos, y al final dice por qué llega y cómo dejar de recibirlo. No se repite en los ciclos siguientes; si en ese rato se despliega o se reinicia la API, se repite una vez. Si Resend está fallando y no confirma el envío, puede llegar repetido, como mucho cada 15 minutos: es a propósito, para no perder el aviso.
    2. **Quitarlo lo apaga.** Vacía el campo **Correo**, guarda y deja otra comanda sin atender: no llega nada y la línea `G1: comanda sin atender` sale en el log.
    3. **El resumen a `ALERTAS_CORREO_PARA`.** Con un solo restaurante con mesas abiertas **no debe llegar**. Para verlo hacen falta 2 restaurantes de staging con una comanda sin atender cada uno a la vez, y que sean al menos la mitad de los que tienen una mesa abierta con movimiento en las últimas 6 horas: llega un correo que dice cuántos restaurantes y cuántas comandas, sin mesas ni nombres, y como mucho uno por hora.
 

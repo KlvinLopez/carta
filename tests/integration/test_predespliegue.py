@@ -176,6 +176,7 @@ def _entorno_de_servicio(entorno: str, url: str) -> dict[str, str]:
         "ENTORNO": entorno,
         "DATABASE_URL": url,
         "DOMINIO": "staging.carta.cooking",
+        "DOMINIO_PANEL": "panel-staging.carta.cooking",
         "SECRET_KEY": secrets.token_urlsafe(48),
         "SECRETO_DEL_BORDE": secrets.token_hex(32),
         "R2_ENDPOINT": "https://cuenta.r2.cloudflarestorage.com",

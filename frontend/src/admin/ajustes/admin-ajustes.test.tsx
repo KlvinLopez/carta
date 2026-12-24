@@ -13,6 +13,7 @@ import {
 } from '../../mocks/servicioAjustesSimulado';
 import type { Restaurante } from '../armazon/RestauranteActivo';
 import { CopiarEnlace, esUrlWeb } from '../gestion/CopiarEnlace';
+import { olvidarLoQueEstaEnDuda, SIN_CONFIRMAR } from '../gestion/useGuardadoConDuda';
 import { cambiosDe, PantallaAjustesConServicio } from './PantallaAjustes';
 
 /** Como el panel: lo guardado vuelve como la nueva versión del restaurante activo. */
@@ -49,6 +50,7 @@ const guardar = () => screen.getByRole('button', { name: 'Guardar cambios' });
 let escribir: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  olvidarLoQueEstaEnDuda(); // vive fuera de la pantalla a propósito: cada prueba empieza sin nada por aclarar
   escribir = vi.fn(async () => {});
 });
 afterEach(() => vi.restoreAllMocks());
@@ -182,13 +184,14 @@ describe('datos del restaurante (US-21)', () => {
     expect(screen.queryByText('Cambios guardados.')).toBeNull();
   });
 
+  // T-4.63: sin red lee antes de hablar; aquí lee que sigue lo de antes.
   it('un error de red muestra el mensaje y conserva lo escrito para reintentar', async () => {
     const { sim, u } = montar();
     sim.fallarUnaVez('cambiar', new ErrorApi(0, 'SIN_RED', 'No pudimos conectar con Carta.'));
     await u.clear(campo('Nombre'));
     await u.type(campo('Nombre'), 'Otro nombre');
     await u.click(guardar());
-    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos conectar con Carta.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(SIN_CONFIRMAR);
     expect(campo('Nombre')).toHaveValue('Otro nombre');
     await u.click(guardar());
     expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
@@ -203,8 +206,19 @@ describe('enlaces públicos', () => {
     expect(container.innerHTML).not.toContain('codigo_publico');
     expect(screen.queryByText(/ejemplo: la mesa 1/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Copiar menú/ })).toBeNull();
-    // Y lo dice: el enlace del menú llega con la Fase 2.
-    expect(screen.getByText(/El enlace público de tu menú llega con la Fase 2/)).toBeInTheDocument();
+    // Y dice por dónde entran los comensales.
+    expect(screen.getByText(/Tus comensales abren el menú con el QR de cada mesa/)).toBeInTheDocument();
+    expect(screen.queryByText(/Fase 2/)).not.toBeInTheDocument();
+  });
+
+  // Una API de antes (marcha atrás con la pestaña abierta) no manda `enlace_personal`.
+  // @ac AC-43.9
+  it('sin el enlace en la respuesta no enseña un enlace vacío ni ofrece copiar «undefined»', async () => {
+    const { enlace_personal: _sinEl, ...restaurante } = restauranteSemilla;
+    montar({ restaurante: restaurante as Restaurante });
+    expect(await screen.findByRole('link', { name: 'Ir a Mesas' })).toBeInTheDocument();
+    expect(screen.queryByText('Entrada del personal')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Copiar entrada/ })).toBeNull();
   });
 
   it('no pide mesas al servidor: Ajustes ya no depende de ellas', async () => {
@@ -222,12 +236,14 @@ describe('enlaces públicos', () => {
     expect(fuente).toMatch(/\.enlaceTocable,\s*a\.url \{[^}]*min-height: var\(--tactil\)/);
   });
 
-  it('la entrada del personal lleva «Copiar» y copia ese enlace', async () => {
+  // @ac AC-43.9
+  it('la entrada del personal es la que da el servidor, en la dirección de la carta, no en la del panel', async () => {
     const { u } = montar();
-    const origen = window.location.origin;
     expect(screen.getByText('Entrada del personal')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'https://carta.cooking/staff/taqueria-el-paso' })).toBeInTheDocument();
     await u.click(await screen.findByRole('button', { name: 'Copiar entrada del personal' }));
-    expect(escribir).toHaveBeenCalledWith(`${origen}/staff/taqueria-el-paso`);
+    expect(escribir).toHaveBeenCalledWith('https://carta.cooking/staff/taqueria-el-paso');
+    expect(escribir.mock.calls[0]![0]).not.toContain(window.location.host);
     expect(screen.getByRole('button', { name: 'Copiar entrada del personal' })).toHaveTextContent('Copiado');
   });
 

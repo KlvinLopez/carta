@@ -2246,6 +2246,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/restaurantes/{rid}/liberadas-sin-pago": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver Liberadas Sin Pago
+         * @description Las mesas que se liberaron con consumo sin cobrar en los últimos 30 días del restaurante, hoy
+         *     incluido: mesa, día, hora, quién y cuánto, la última primero y 20 como mucho (`hay_mas`). Sólo
+         *     para el propietario. Como mucho 30 por minuto y operador (429), aparte de las del resumen. Va por
+         *     los mismos turnos que él: 503 `SERVICIO_OCUPADO` si hay demasiadas a la vez o la base no contesta
+         *     a tiempo.
+         */
+        get: operations["ver_liberadas_sin_pago_api_v1_admin_restaurantes__rid__liberadas_sin_pago_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/restaurantes/{rid}/baja": {
         parameters: {
             query?: never;
@@ -2415,7 +2439,8 @@ export interface paths {
          *     aviso del restaurante, latido tras 25 s de silencio y cierre a los 10 min ± 20 %. Abre
          *     **sólo** con el pase de línea (401 sin él, vencido o de otra audiencia). El `{rid}` de la ruta
          *     sólo elige qué cookie manda el navegador (una por restaurante, enmienda del ADR-018 §9): si no
-         *     es el del pase firmado, el mismo 401 que sin pase; el restaurante sale del pase (regla 5). `fin` con `acceso_revocado` si el
+         *     es el del pase firmado, el mismo 401 que sin pase (con varias cookies del mismo nombre vale la
+         *     que valida, ADR-023 §3); el restaurante sale del pase (regla 5). `fin` con `acceso_revocado` si el
          *     usuario deja de ser dueño activo del restaurante (en el siguiente aviso o latido, también al
          *     abrir) y `restaurante_inactivo` si el restaurante cierra. 403 `LINEA_NO_PERMITIDA` para una
          *     navegación o una petición de otro sitio; 429 `DEMASIADAS_LINEAS` al pasar un tope.
@@ -3681,6 +3706,68 @@ export interface components {
              * @description Versión vigente si T-3.20 adopta el latido con versión.
              */
             etag?: string | null;
+        };
+        /**
+         * LiberadaSinPago
+         * @description Una mesa que se liberó con consumo sin cobrar (AC-29.18).
+         */
+        LiberadaSinPago: {
+            /**
+             * Mesa
+             * @description El número de la mesa.
+             */
+            mesa: number;
+            /**
+             * Dia
+             * Format: date
+             * @description Cuándo se liberó, en la zona del restaurante.
+             */
+            dia: string;
+            /**
+             * Hora
+             * @description `HH:MM`, en la zona del restaurante.
+             */
+            hora: string;
+            /**
+             * Quien
+             * @description Quién la liberó, aunque ya no trabaje ahí. `null` si fue un dueño cuya cuenta no tiene nombre.
+             */
+            quien: string | null;
+            /**
+             * Fuiste Tu
+             * @description La liberó quien está preguntando.
+             */
+            fuiste_tu: boolean;
+            /**
+             * Sin Pagar Centavos
+             * @description Lo que quedó sin cobrar al liberarla, sin propina.
+             */
+            sin_pagar_centavos: number;
+        };
+        /** LiberadasSinPago */
+        LiberadasSinPago: {
+            /**
+             * Hoy
+             * Format: date
+             * @description Hoy, en la zona del restaurante.
+             */
+            hoy: string;
+            /**
+             * Desde
+             * Format: date
+             * @description Primer día que se mira.
+             */
+            desde: string;
+            /**
+             * Mesas
+             * @description La última primero.
+             */
+            mesas: components["schemas"]["LiberadaSinPago"][];
+            /**
+             * Hay Mas
+             * @description Hubo más de las que van en `mesas`.
+             */
+            hay_mas: boolean;
         };
         /**
          * LiberarMesa
@@ -5195,6 +5282,11 @@ export interface components {
             variante_entrada: "segura" | "comoda";
             /** @description Los tiempos de amarillo, rojo, revisar y cerrar primero, y qué zonas suenan (T-4.55, AC-30.15). El servidor siempre los manda; opcional en el contrato. */
             mesas_sin_movimiento?: components["schemas"]["MesasSinMovimiento"] | null;
+            /**
+             * Enlace Personal
+             * @description `https://{DOMINIO}/staff/{slug}`: la entrada del personal, en la dirección de la carta. El panel la enseña y la copia tal cual: vive en otra dirección (AC-43.9).
+             */
+            readonly enlace_personal: string;
         };
         /** ResultadoImportacion */
         "ResultadoImportacion-Input": {
@@ -16354,6 +16446,100 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResumenRestaurante"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Un servicio del que dependemos no responde; reintenta (`ALMACEN_NO_DISPONIBLE`, `IMPORTACION_NO_DISPONIBLE`, `SERVICIO_OCUPADO`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    ver_liberadas_sin_pago_api_v1_admin_restaurantes__rid__liberadas_sin_pago_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiberadasSinPago"];
                 };
             };
             /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */

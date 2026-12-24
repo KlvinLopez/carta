@@ -56,7 +56,10 @@ export default function PasoRestaurante({
         }),
       );
     } catch (e) {
-      setErrorEnvio(e instanceof ErrorApi ? e.message : 'No pudimos crear tu restaurante. Inténtalo de nuevo.');
+      const mensaje = e instanceof ErrorApi ? e.message : 'No pudimos crear tu restaurante. Inténtalo de nuevo.';
+      // Quien dio de baja uno no lo ve en su lista y no sabe que sigue contando (T-4.48).
+      const enElTope = e instanceof ErrorApi && e.codigo === 'TOPE_DE_RESTAURANTES';
+      setErrorEnvio(enElTope ? `${mensaje} Los dados de baja también cuentan.` : mensaje);
       setEnviando(false);
     }
   }

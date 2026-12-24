@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Carta · Panel</title>
+    <meta name="theme-color" content="#4F1728" />
+    <meta name="color-scheme" content="light" />
+    <!-- El panel del operador (`panel.<dominio>`, ADR-023 §4): sin manifiesto y sin service worker. -->
+    <link rel="icon" href="/icono.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icono-180.png" />
+    <link rel="preload" href="/fonts/DMSerifDisplay-Regular-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/DMSans-variable-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <script type="module" src="/src/panel.tsx"></script>
+  </head>
+  <body>
+    <noscript>Carta necesita JavaScript para mostrar tu panel. Actívalo y recarga la página.</noscript>
+    <div id="app">
+      <div class="arranque">
+        <p class="arranque-marca" aria-hidden="true">Carta</p>
+        <p class="arranque-texto" aria-hidden="true">Un momento…</p>
+        <div class="arranque-ayuda">
+          <p class="arranque-ayuda-texto">Está tardando más de lo normal. Revisa tu conexión.</p>
+          <a class="arranque-reintento" href="">Volver a intentar</a>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -45,12 +47,21 @@ afterEach(() => {
 });
 
 describe('cámara para el QR', () => {
-  it('sin BarcodeDetector no hay botón de cámara, aunque getUserMedia exista', async () => {
+  // @ac AC-43.20
+  it.each([
+    ['sin BarcodeDetector (Safari de iPhone)', () => vi.stubGlobal('BarcodeDetector', undefined)],
+    ['sin getUserMedia', () => Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: undefined })],
+  ])('%s: no hay botón de cámara, dice por qué y el campo del código está', async (_caso, quitar) => {
     camara();
-    vi.stubGlobal('BarcodeDetector', undefined);
+    quitar();
     const { u } = montarAparatos();
     await abrirHoja(u);
     expect(screen.queryByRole('button', { name: /cámara/i })).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Este navegador no lee códigos con la cámara. Escribe el código que ves en el aparato.',
+    );
+    expect(screen.getByLabelText('Código del aparato')).toBeVisible();
+    expect(screen.getByLabelText('Código del aparato')).toBeEnabled();
   });
 
   it('lee el QR, rellena el código y apaga la cámara; un QR que no es un código se ignora y sigue leyendo', async () => {
@@ -65,14 +76,110 @@ describe('cámara para el QR', () => {
     expect(escanear()).toBeInTheDocument();
   });
 
-  it('sin permiso avisa y deja escribir el código', async () => {
+  // @ac AC-43.20
+  it.each([
+    ['NotAllowedError', 'El navegador tiene bloqueada la cámara. Permítela en los ajustes del sitio o escribe el código que ves en el aparato.'],
+    ['SecurityError', 'El navegador tiene bloqueada la cámara. Permítela en los ajustes del sitio o escribe el código que ves en el aparato.'],
+    ['NotFoundError', 'No encontramos una cámara en este equipo. Escribe el código que ves en el aparato.'],
+    ['OverconstrainedError', 'No encontramos una cámara en este equipo. Escribe el código que ves en el aparato.'],
+    ['NotReadableError', 'Otra aplicación está usando la cámara. Ciérrala y vuelve a intentar.'],
+    ['AbortError', 'No pudimos abrir la cámara. Escribe el código que ves en el aparato.'],
+  ])('si la cámara falla con %s dice por qué y deja escribir el código', async (nombre, texto) => {
+    const c = camara();
+    c.getUserMedia.mockRejectedValueOnce(new DOMException('no', nombre));
+    const { u } = montarAparatos();
+    await abrirHoja(u);
+    await u.click(escanear());
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(texto));
+    expect(escanear()).toBeInTheDocument();
+    expect(screen.getByLabelText('Código del aparato')).toBeVisible();
+    await u.type(screen.getByLabelText('Código del aparato'), 'K7QM');
+    expect(screen.getByLabelText('Código del aparato')).toHaveValue('K7QM');
+  });
+
+  // @ac AC-43.20
+  it('si el detector no se puede crear con la cámara abierta, lo dice y apaga la cámara', async () => {
+    const c = camara();
+    vi.stubGlobal(
+      'BarcodeDetector',
+      class {
+        constructor() {
+          throw new TypeError('formato no admitido');
+        }
+      },
+    );
+    const { u } = montarAparatos();
+    await abrirHoja(u);
+    await u.click(escanear());
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('No pudimos abrir la cámara.'));
+    expect(c.parar).toHaveBeenCalled();
+  });
+
+  // Android sin el servicio de lectura: `BarcodeDetector` existe y cada `detect` rechaza. Antes, cámara encendida y silencio.
+  // @ac AC-43.20
+  it('si el detector nunca puede leer (NotSupportedError), dice que no hay lector y apaga la cámara', async () => {
+    const c = camara();
+    const detectar = vi.fn(async (): Promise<{ rawValue: string }[]> => {
+      throw new DOMException('no', 'NotSupportedError');
+    });
+    c.leyendo(detectar);
+    const { u } = montarAparatos();
+    await abrirHoja(u);
+    await u.click(escanear());
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Este navegador no lee códigos con la cámara.'));
+    expect(c.parar).toHaveBeenCalled();
+    expect(escanear()).toBeInTheDocument();
+    expect(detectar).toHaveBeenCalledTimes(1);
+  });
+
+  it('un cuadro que no se pudo leer no es un fallo: sigue leyendo', async () => {
+    const c = camara();
+    const lecturas = [async () => Promise.reject(new DOMException('no', 'InvalidStateError')), async () => [{ rawValue: 'K7QM-3XRA' }]];
+    c.leyendo(() => lecturas.shift()!());
+    const { u } = montarAparatos();
+    await abrirHoja(u);
+    await u.click(escanear());
+    await waitFor(() => expect(screen.getByLabelText('Código del aparato')).toHaveValue('K7QM-3XRA'), { timeout: 3000 });
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  // Muchos lectores de pantalla no anuncian una región que nace ya con su texto.
+  // @ac AC-43.20
+  it('la región que dice el motivo ya está, vacía, antes de que haya motivo: sólo cambia su texto', async () => {
     const c = camara();
     c.getUserMedia.mockRejectedValueOnce(new DOMException('no', 'NotAllowedError'));
     const { u } = montarAparatos();
     await abrirHoja(u);
+    const region = screen.getByRole('status');
+    expect(region).toBeEmptyDOMElement();
     await u.click(escanear());
-    expect(await screen.findByText(/No pudimos abrir la cámara/)).toBeInTheDocument();
-    expect(escanear()).toBeInTheDocument();
+    await waitFor(() => expect(region).toHaveTextContent('tiene bloqueada la cámara'));
+    expect(screen.getByRole('status')).toBe(region);
+  });
+
+  // `base.css` pone `video { display: block }`, que gana al atributo `hidden`: se veía una caja negra con la cámara
+  // apagada, encima del motivo. jsdom no carga las hojas, así que se mira la regla.
+  it('con la cámara apagada el video no se ve: su clase respeta `hidden`', async () => {
+    camara();
+    const { u } = montarAparatos();
+    await abrirHoja(u);
+    const video = screen.getByLabelText('Cámara para leer el código QR');
+    expect(video).toHaveAttribute('hidden');
+    const css = readFileSync(resolve(process.cwd(), 'src/admin/gestion/Gestion.module.css'), 'utf8');
+    expect(css).toMatch(/\.video\[hidden\]\s*\{\s*display:\s*none;?\s*\}/);
+  });
+
+  // @ac AC-43.20
+  it('al volver a intentar, el motivo de antes se quita', async () => {
+    const c = camara(true);
+    const { u } = montarAparatos();
+    await abrirHoja(u);
+    c.getUserMedia.mockRejectedValueOnce(new DOMException('no', 'NotAllowedError'));
+    await u.click(escanear());
+    await screen.findByText(/tiene bloqueada la cámara/);
+    await u.click(escanear());
+    expect(screen.queryByText(/tiene bloqueada la cámara/)).toBeNull();
+    c.abrir();
   });
 
   it('cerrar la hoja antes de que el navegador abra la cámara: al abrir se apaga y no se construye el detector', async () => {

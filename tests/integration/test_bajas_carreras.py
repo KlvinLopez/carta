@@ -624,6 +624,18 @@ async def _importaciones_vivas(e: Escena) -> int:
     )
 
 
+async def _la_foto_se_guardo_o_se_nego(e: Escena, hecho: Any) -> None:
+    """Subir una foto confirma dos veces: anota los archivos, los sube y vuelve a leer el platillo. Si la
+    baja confirma antes de esa última lectura, 404; si no, se guarda. Las dos valen y nunca se pierde:
+    los archivos están en el platillo o anotados para borrarse (T-4.44)."""
+    foto = await e.leer(select(Platillo.foto_url).where(Platillo.id == e.mesa.platillo_id))
+    if isinstance(hecho, ErrorCarta):
+        assert _codigo(hecho) == (404, "RECURSO_NO_ENCONTRADO")
+        assert foto is None
+    else:
+        assert foto is not None
+
+
 @pytest.mark.parametrize("cual", OTRAS)
 @pytest.mark.ac("AC-44.8", "AC-44.12")
 async def test_la_baja_llega_mientras_otra_operacion_escribe(
@@ -637,7 +649,10 @@ async def test_la_baja_llega_mientras_otra_operacion_escribe(
         await espera_a(escena, baja.c, otra.c)
         otra.seguir.set()
         hecho, hecha = await terminan(otra, baja)
-    assert not isinstance(hecho, ErrorCarta), hecho
+    if cual == "subir-una-foto":
+        await _la_foto_se_guardo_o_se_nego(escena, hecho)
+    else:
+        assert not isinstance(hecho, ErrorCarta), hecho
     assert not isinstance(hecha, ErrorCarta), hecha
     assert not await escena.activo()
     assert await _importaciones_vivas(escena) == 0
@@ -666,12 +681,7 @@ async def test_otra_operacion_llega_mientras_se_da_la_baja(
         # Lo que alcanzó a guardar en R2 no se queda sin dueño.
         assert not [f for f in escena.almacen.raiz.rglob("*") if f.is_file()]
     elif cual == "subir-una-foto":
-        # Si la baja confirmó antes de su última lectura, 404; si no, se guarda. Nunca se pierde: los
-        # archivos están en el platillo o anotados para borrarse (T-4.44).
-        platillo = await escena.leer(
-            select(Platillo.foto_url).where(Platillo.id == escena.mesa.platillo_id)
-        )
-        assert (platillo is None) == isinstance(hecho, ErrorCarta)
+        await _la_foto_se_guardo_o_se_nego(escena, hecho)
     else:
         assert not isinstance(hecho, ErrorCarta), hecho
     assert not await escena.activo()
@@ -899,4 +909,8 @@ async def test_seis_personas_se_sientan_a_la_vez_que_se_da_la_baja(escena: Escen
     if await escena.activo():
         assert entraron
     else:
-        assert not entraron and {_codigo(r) for r in entradas} == {(410, "SESION_CERRADA")}
+        assert not entraron
+        # A quien ya esperaba la mesa se le dice que se cerró; a quien llega con el restaurante ya
+        # apagado, que su llave no vale (lo mismo que exige `_no_abre_nada`).
+        negadas = {_codigo(r) for r in entradas}
+        assert negadas <= {(410, "SESION_CERRADA"), (409, "LLAVE_VENCIDA")}

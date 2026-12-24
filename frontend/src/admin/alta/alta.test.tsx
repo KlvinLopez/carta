@@ -119,12 +119,23 @@ describe('paso 1 · tu restaurante', () => {
     expect(avance).not.toContain('hola@lacocina.mx');
   });
 
+  it('en el tope de la cuenta dice que los dados de baja también cuentan (T-4.48)', async () => {
+    const { sim, u } = montar();
+    sim.fallarUnaVez('crearRestaurante', new ErrorApi(409, 'TOPE_DE_RESTAURANTES', 'Ya tienes el máximo de restaurantes que permite una cuenta.'));
+    await u.type(screen.getByLabelText('Nombre del restaurante'), 'La Cocina');
+    await u.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Ya tienes el máximo de restaurantes que permite una cuenta. Los dados de baja también cuentan.',
+    );
+  });
+
   it('un error de la API se explica con su mensaje de la envoltura, nunca con `detail`', async () => {
     const { sim, u } = montar();
     sim.fallarUnaVez('crearRestaurante', new ErrorApi(409, 'CONFLICTO', 'Ya existe un restaurante con ese nombre.'));
     await u.type(screen.getByLabelText('Nombre del restaurante'), 'La Cocina');
     await u.click(screen.getByRole('button', { name: 'Continuar' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Ya existe un restaurante con ese nombre.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('dados de baja'); // sólo en el error del tope
     expect(screen.getByRole('heading', { name: '¿Cómo se llama tu restaurante?' })).toBeInTheDocument();
   });
 });
@@ -532,7 +543,8 @@ describe('pasos 5 a 7 · mesas, personal y listo', () => {
     expect(screen.getByLabelText('PIN (4 a 6 números)')).toHaveValue('');
   });
 
-  it('recorre los siete pasos y termina con los enlaces del menú y del personal', async () => {
+  // @ac AC-43.9
+  it('recorre los siete pasos y termina con los enlaces del menú y del personal, los dos de la carta', async () => {
     vi.spyOn(descarga, 'guardarComoArchivo').mockImplementation(() => {});
     const { sim, u } = montar();
     await hastaRevision(u);
@@ -549,7 +561,7 @@ describe('pasos 5 a 7 · mesas, personal y listo', () => {
     expect(screen.getByText('Paso 7 de 7', { exact: false })).toBeInTheDocument();
     const menu = screen.getByRole('link', { name: /carta\.cooking\/m\// });
     expect(menu).toHaveAttribute('href', 'https://carta.cooking/m/Jx3k9QwLmN2pR7sT4vY8z1');
-    expect(screen.getByRole('link', { name: new RegExp(`/staff/taqueria-el-paso$`) })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'https://carta.cooking/staff/taqueria-el-paso' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ir a mi panel' })).toHaveAttribute('href', '/admin/menu');
     expect(sim.veces('confirmarImportacion')).toBe(1);
   });
@@ -565,6 +577,8 @@ describe('ruta /admin/alta', () => {
       enviarEnlace: vi.fn(),
       esEnlace: vi.fn(async () => false),
       completarEnlace: vi.fn(),
+      entrarOtraVezConGoogle: vi.fn(),
+      completarEnlaceOtraVez: vi.fn(),
       renovar: vi.fn(async () => 'tok'),
       salir: vi.fn(async () => alCambiar(null, null)),
       suscribir: vi.fn((cambio: typeof alCambiar) => {

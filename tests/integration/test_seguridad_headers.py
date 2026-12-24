@@ -31,28 +31,13 @@ from app.core.config import settings
 from app.core.peticion import ruta_para_log
 from app.db.models import Mesa
 from app.main import create_app
+from tests.cabeceras_pruebas import CABECERAS_CARTA, CABECERAS_PANEL, comprobar_carta
 from tests.dist_pruebas import construir_dist
 from tests.invitado_pruebas import P, con_token, entrar
+from tests.sitios_pruebas import SITIO_CARTA, SITIO_PANEL
 
-CSP = (
-    "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; "
-    "img-src 'self'; manifest-src 'self'; connect-src 'self'; "
-    "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
-)
-CABECERAS = {
-    "content-security-policy": CSP,
-    "x-frame-options": "DENY",
-    "x-content-type-options": "nosniff",
-    "referrer-policy": "strict-origin-when-cross-origin",
-    "permissions-policy": "camera=(), microphone=(), geolocation=()",
-}
 A = "/api/v1/admin"
 CODIGO = "Zx9_secreto-de-la-mesa"  # 22 caracteres, como `token_urlsafe(16)`
-
-
-def _comprobar(respuesta: Any) -> None:
-    for nombre, valor in CABECERAS.items():
-        assert respuesta.headers.get(nombre) == valor, (nombre, dict(respuesta.headers))
 
 
 @pytest.fixture
@@ -82,8 +67,11 @@ async def test_202_de_eventos_y_429_del_limite_llevan_las_cabeceras(
 
 
 def _comprobar_sin_img(respuesta: Any) -> None:
-    """Como `_comprobar`, sin fijar `img-src` (depende de `R2_URL_PUBLICA` del entorno)."""
-    for nombre, valor in CABECERAS.items():
+    """Las de la dirección de la petición, sin fijar los orígenes de la CSP: aquí la aplicación es
+    la de siempre, y `R2_URL_PUBLICA` y Firebase dependen del entorno. La política exacta de cada
+    dirección la comparan `test_cabeceras.py` y `test_sitios.py`."""
+    del_panel = respuesta.request.headers["host"] == SITIO_PANEL
+    for nombre, valor in (CABECERAS_PANEL if del_panel else CABECERAS_CARTA).items():
         if nombre == "content-security-policy":
             assert respuesta.headers[nombre].startswith("default-src 'self'; script-src 'self'")
             assert "frame-ancestors 'none'" in respuesta.headers[nombre]
@@ -145,7 +133,7 @@ def aplicacion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sin_r2: None) ->
 @pytest.fixture
 async def cliente_app(aplicacion: FastAPI) -> AsyncIterator[AsyncClient]:
     transporte = ASGITransport(app=aplicacion, raise_app_exceptions=False)
-    async with AsyncClient(transport=transporte, base_url="http://pruebas") as c:
+    async with AsyncClient(transport=transporte, base_url=f"http://{SITIO_CARTA}") as c:
         yield c
 
 
@@ -175,7 +163,7 @@ async def test_el_log_de_acceso_tacha_el_codigo_de_la_mesa(
     with caplog.at_level(logging.INFO):
         respuesta = await cliente_app.get(f"/m/{CODIGO}")
         assert respuesta.status_code == 200
-        _comprobar(respuesta)
+        comprobar_carta(respuesta)
         assert (await cliente_app.get(f"/m/{CODIGO}/explota")).status_code == 500
     acceso = [r for r in caplog.records if r.name == "carta.peticion"]
     assert len(acceso) == 2
@@ -196,17 +184,19 @@ async def test_ninguna_variante_deja_el_codigo_en_el_log(
     _sin_codigo(caplog)
 
 
-@pytest.mark.parametrize("ruta", [f"/M/{CODIGO}/explota", f"/x/{CODIGO}/explota"])
+# Desde T-4.39 sólo puede reventar una ruta clasificada en `app.core.sitios`: `/M/…` y `/x/…` son un
+# 404 del filtro (los ve la prueba de arriba).
+@pytest.mark.parametrize("ruta", [f"/staff/m/{CODIGO}/explota", f"/api/v1/p/{CODIGO}/explota"])
 async def test_la_traza_del_500_no_lleva_el_codigo(
     aplicacion: FastAPI, caplog: pytest.LogCaptureFixture, ruta: str
 ) -> None:
     async def explota() -> None:
         raise RuntimeError("detalle interno")
 
-    aplicacion.add_api_route("/M/{codigo}/explota", explota)
-    aplicacion.add_api_route("/x/{codigo}/explota", explota)
+    aplicacion.add_api_route("/staff/m/{codigo}/explota", explota)
+    aplicacion.add_api_route("/api/v1/p/{codigo}/explota", explota)
     transporte = ASGITransport(app=aplicacion, raise_app_exceptions=False)
-    async with AsyncClient(transport=transporte, base_url="http://pruebas") as c:
+    async with AsyncClient(transport=transporte, base_url=f"http://{SITIO_CARTA}") as c:
         with caplog.at_level(logging.INFO):
             assert (await c.get(ruta)).status_code == 500
     assert any(r.name == "carta.errores" for r in caplog.records)

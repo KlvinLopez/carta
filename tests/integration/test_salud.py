@@ -30,6 +30,7 @@ from app.core.registro import NOMBRE_MANEJADOR, FormateadorJson, request_id_actu
 from app.db import get_db_session
 from app.main import app, create_app
 from tests import borde
+from tests.sitios_pruebas import SITIO_CARTA
 
 NUEVO_DEL_BORDE = secrets.token_hex(32)
 CLAVES_ERROR = {"codigo", "mensaje", "detalles", "request_id"}
@@ -37,7 +38,7 @@ CLAVES_ERROR = {"codigo", "mensaje", "detalles", "request_id"}
 
 def _cliente_de(aplicacion: FastAPI) -> AsyncClient:
     transporte = ASGITransport(app=aplicacion, raise_app_exceptions=False)
-    return AsyncClient(transport=transporte, base_url="http://pruebas")
+    return AsyncClient(transport=transporte, base_url=f"http://{SITIO_CARTA}")
 
 
 def _error(respuesta_json: dict[str, object]) -> dict[str, Any]:
@@ -80,7 +81,7 @@ def _app_con_sesion(al_ejecutar: Any) -> FastAPI:
 async def test_health_responde_que_el_proceso_vive(cliente: AsyncClient) -> None:
     respuesta = await cliente.get("/health")
     assert respuesta.status_code == 200
-    assert respuesta.json() == {"status": "ok", "borde": None}
+    assert respuesta.json() == {"status": "ok", "borde": None, "sitio": "carta"}
     assert respuesta.headers["cache-control"] == "no-store"
 
 
@@ -108,7 +109,7 @@ async def test_health_dice_que_secreto_del_borde_caso(
     monkeypatch.setattr(settings, "SECRETO_DEL_BORDE_NUEVO", SecretStr(NUEVO_DEL_BORDE))
     respuesta = await cliente.get("/health", headers=cabeceras)
     assert respuesta.status_code == 200
-    assert respuesta.json() == {"status": "ok", "borde": esperado}
+    assert respuesta.json() == {"status": "ok", "borde": esperado, "sitio": "carta"}
     # El borde no guarda la respuesta de una petición para dársela a otra.
     assert respuesta.headers["cache-control"] == "no-store"
     # Ni el valor ni su largo salen en la respuesta.
@@ -201,9 +202,9 @@ async def test_http_exception_conserva_cabeceras_y_usa_nuestro_mensaje() -> None
     async def sin_credencial() -> None:
         raise HTTPException(401, detail="Not authenticated", headers={"WWW-Authenticate": "Bearer"})
 
-    aplicacion.add_api_route("/privado", sin_credencial)
+    aplicacion.add_api_route("/api/v1/p/privado", sin_credencial)
     async with _cliente_de(aplicacion) as cliente:
-        respuesta = await cliente.get("/privado")
+        respuesta = await cliente.get("/api/v1/p/privado")
 
     assert respuesta.status_code == 401
     assert respuesta.headers["www-authenticate"] == "Bearer"
@@ -220,9 +221,9 @@ async def test_http_exception_de_una_ruta_usa_la_envoltura() -> None:
     async def no_existe() -> None:
         raise HTTPException(status_code=404, detail="Restaurante no encontrado")
 
-    aplicacion.add_api_route("/no-existe", no_existe)
+    aplicacion.add_api_route("/api/v1/p/no-existe", no_existe)
     async with _cliente_de(aplicacion) as cliente:
-        respuesta = await cliente.get("/no-existe")
+        respuesta = await cliente.get("/api/v1/p/no-existe")
 
     assert respuesta.status_code == 404
     error = _error(respuesta.json())
@@ -240,7 +241,7 @@ def _app_con_validacion() -> FastAPI:
     async def valida(credencial: _Credencial) -> dict[str, str]:
         return {"ok": "si"}
 
-    aplicacion.add_api_route("/valida", valida, methods=["POST"])
+    aplicacion.add_api_route("/api/v1/p/valida", valida, methods=["POST"])
     return aplicacion
 
 
@@ -261,7 +262,7 @@ async def test_validacion_devuelve_422_payload_invalido(
     peticion: dict[str, Any], campo: str, tipo: str
 ) -> None:
     async with _cliente_de(_app_con_validacion()) as cliente:
-        respuesta = await cliente.post("/valida", **peticion)
+        respuesta = await cliente.post("/api/v1/p/valida", **peticion)
 
     assert respuesta.status_code == 422
     error = _error(respuesta.json())
@@ -281,9 +282,9 @@ async def test_error_carta_sale_con_la_envoltura() -> None:
     async def orden_vacia() -> None:
         raise ErrorCarta("ORDEN_VACIA", "Tu orden está vacía.", 409, {"orden": "o1"})
 
-    aplicacion.add_api_route("/orden-vacia", orden_vacia)
+    aplicacion.add_api_route("/api/v1/p/orden-vacia", orden_vacia)
     async with _cliente_de(aplicacion) as cliente:
-        respuesta = await cliente.get("/orden-vacia", headers={"X-Request-ID": "rid-409"})
+        respuesta = await cliente.get("/api/v1/p/orden-vacia", headers={"X-Request-ID": "rid-409"})
 
     assert respuesta.status_code == 409
     error = _error(respuesta.json())
@@ -303,10 +304,10 @@ async def test_error_carta_5xx_se_registra_y_no_publica_detalles(
             "ALMACEN_NO_DISPONIBLE", "No pudimos guardar la foto.", 503, {"dsn": "s3://u:p@h/b"}
         )
 
-    aplicacion.add_api_route("/almacen", almacen_caido)
+    aplicacion.add_api_route("/api/v1/p/almacen", almacen_caido)
     with caplog.at_level("ERROR", logger="carta.errores"):
         async with _cliente_de(aplicacion) as cliente:
-            respuesta = await cliente.get("/almacen", headers={"X-Request-ID": "rid-503"})
+            respuesta = await cliente.get("/api/v1/p/almacen", headers={"X-Request-ID": "rid-503"})
 
     assert respuesta.status_code == 503
     error = _error(respuesta.json())
@@ -330,10 +331,10 @@ async def test_excepcion_no_controlada_devuelve_500_sin_traza(
     async def explota() -> None:
         raise RuntimeError("detalle interno que jamás debe salir")
 
-    aplicacion.add_api_route("/explota", explota)
+    aplicacion.add_api_route("/api/v1/p/explota", explota)
     with caplog.at_level("INFO"):
         async with _cliente_de(aplicacion) as cliente:
-            respuesta = await cliente.get("/explota", headers={"X-Request-ID": "rid-500"})
+            respuesta = await cliente.get("/api/v1/p/explota", headers={"X-Request-ID": "rid-500"})
 
     assert respuesta.status_code == 500
     error = _error(respuesta.json())

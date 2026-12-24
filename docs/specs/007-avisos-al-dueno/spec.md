@@ -49,7 +49,7 @@ Con (a) quedaron aprobadas también las diez decisiones de §14.
 Desde T-4.29, Carta le escribe al dueño cuando una comanda lleva más de 10 minutos sin atender. Tiene dos fallas:
 
 - **El correo no se ve a tiempo.** Doña Lupe lo revisa el domingo.
-- **Nadie sabe de quién es el buzón.** Una letra mal puesta le manda los pedidos de La Ceiba a un desconocido. En producción el correo sigue apagado por eso (P8).
+- **Nadie sabe de quién es el buzón.** Una letra mal puesta le manda los pedidos de La Ceiba a un desconocido. En producción el correo sigue apagado por eso (P19).
 
 **Resultado esperado.** El dueño se entera en su teléfono en la revisión siguiente (cada 5 minutos), o por correo una después. Mueve G1 (comandas perdidas, meta 0).
 
@@ -248,7 +248,7 @@ Basta el iPhone: Safari hace de comensal y «Carta Avisos» recibe. En la comput
 5. Toca **Atender** y escribe «D listo».
 
 **E. Producción**
-1. **El correo, antes que nada.** Aprueba la versión que lleva T-4.58. Cuando esté **Active**, pon ahí la llave de Resend (tarjeta P8). Al revés, Carta escribiría a correos sin comprobar.
+1. **El correo, antes que nada.** Aprueba la versión que lleva T-4.58. Cuando esté **Active**, pon ahí la llave de Resend (paso P19). Al revés, Carta escribiría a correos sin comprobar.
 2. **La llave, la víspera de la versión de los teléfonos.** Con los restaurantes cerrados, repite **B** con una llave **distinta**, «Carta AVISOS_LLAVE producción», y arriba **produccion**. Saldrá **Active** aunque esté mal: la versión que tienes ahí todavía no la usa.
 3. Aprueba la versión como siempre. **Si sale en rojo**, sigue corriendo la de antes: escribe «E rojo» y la maestra te dice si es la llave.
 4. Con el primer dueño a tu lado, y **con su cuenta**, conecta su teléfono: los pasos 1, 2 y 3 de la C si es iPhone, el 5 si es Android. Escribe «E listo».

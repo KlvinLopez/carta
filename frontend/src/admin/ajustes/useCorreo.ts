@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { ErrorApi } from '../../compartido/http';
 import type { Restaurante } from '../armazon/RestauranteActivo';
@@ -47,6 +48,8 @@ export function useCorreo(servicio: ServicioAjustes, restaurante: Restaurante, a
   const turno = useRef(0);
   const ocupado = useRef(false);
   const vivo = useRef(true);
+  const ultimo = useRef(restaurante);
+  ultimo.current = restaurante;
   const guardado = useRef(restaurante.email);
   guardado.current = restaurante.email;
   const avisar = useRef(alGuardar);
@@ -73,7 +76,9 @@ export function useCorreo(servicio: ServicioAjustes, restaurante: Restaurante, a
       aplicar(nueva);
       if (!mismo(nueva.correo, guardado.current)) {
         const actual = await conPlazo((signal) => servicio.leer(rid, signal));
-        if (vigente()) avisar.current(actual);
+        // Sólo el correo: es lo que esta lectura vino a buscar. Lo demás es de sus secciones (T-4.63).
+        const email = actual?.email;
+        if (vigente() && (email === null || typeof email === 'string')) flushSync(() => avisar.current({ ...ultimo.current, email }));
       }
       return nueva;
     } catch (fallo) {
@@ -111,17 +116,21 @@ export function useCorreo(servicio: ServicioAjustes, restaurante: Restaurante, a
     setError(null);
     const correo = guardado.current;
     let fallo: unknown = null;
+    let alDia = false;
     try {
       const nueva = await conPlazo((signal) => servicio.mandarCorreo(rid, signal));
       if (vivo.current) aplicar(nueva);
+      alDia = mismo(nueva.correo, guardado.current);
     } catch (e) {
       fallo = e;
     }
     ocupado.current = false;
     if (!vivo.current) return;
+    // Sin respuesta quizá salió; con un error, puede haber cambiado por qué no se puede; y si el correo cambió mientras se
+    // mandaba, la respuesta habla de otro y las lecturas de ese rato no salieron (`ocupado`).
+    if (!alDia) await releer();
+    if (!vivo.current) return;
     if (fallo) {
-      await releer(); // sin respuesta quizá salió; con un error, puede haber cambiado por qué no se puede
-      if (!vivo.current) return;
       const codigo = fallo instanceof ErrorApi ? fallo.codigo : '';
       const desde = fallo instanceof ErrorApi ? fallo.detalles['puede_desde'] : null;
       if (codigo === 'YA_NO_CABEN_CORREOS' && typeof desde === 'string') setTope({ correo, desde: new Date(desde) });

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Capturas de la pantalla Menú (T-1.12) contra el servicio simulado: lista, editor, confirmación de
- * baja, guía de foto y recorte, a 390×844 y 1280×800 con deviceScaleFactor 2. No es parte de la CI.
+ * baja, guía de foto y recorte, y la tarjeta de encima con las mesas liberadas sin cobrar (T-4.54: una,
+ * varias y el tope), a 390×844 y 1280×800 con deviceScaleFactor 2. No es parte de la CI.
  *
  *   node frontend/scripts/capturas-menu.mjs [carpeta-de-salida]
  *
@@ -35,15 +36,33 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { PantallaMenuConServicio } from './admin/menu/PantallaMenu';
 import { Pantalla } from './compartido/pantalla/Pantalla';
+import { TarjetaResumen } from './admin/resumen/TarjetaResumen';
 import { crearServicioMenuSimulado, muchosPlatillos, platillosSemilla } from './mocks/servicioMenuSimulado';
+import { crearServicioResumenSimulado, resumenSemilla, sinLiberadas } from './mocks/servicioResumenSimulado';
 
 const n = new URLSearchParams(location.search).get('n');
+// ?l=N: la tarjeta con N mesas liberadas sin cobrar; con 20, además, «hubo más».
+const l = Number(new URLSearchParams(location.search).get('l'));
+const quien = ['Ernesto', 'Lupe', 'Toño', null];
+const mesas = Array.from({ length: l }, (_, i) => ({
+  mesa: [5, 2, 11, 8, 14][i % 5]!,
+  dia: new Date(Date.UTC(2026, 10, 18 - i)).toISOString().slice(0, 10),
+  hora: \`\${22 - (i % 4)}:\${String((10 + i * 7) % 60).padStart(2, '0')}\`,
+  quien: quien[i % 4]!,
+  fuiste_tu: i % 4 === 1,
+  sin_pagar_centavos: [48000, 13000, 126550, 9000][i % 4]!,
+}));
+const cuentas = crearServicioResumenSimulado(resumenSemilla, { ...sinLiberadas, mesas, hay_mas: l >= 20 }).servicio;
 const base = platillosSemilla.map((p) => (p.nombre === 'Pastor' ? { ...p, imagen_tipo: 'foto' as const, foto_thumb_url: '/icono-192.png' } : p));
 const sim = crearServicioMenuSimulado({ platillos: n ? muchosPlatillos(Number(n)) : base });
 createRoot(document.getElementById('app')!).render(
   <MemoryRouter>
     <Pantalla escritorio>
-      <PantallaMenuConServicio servicio={sim.servicio} restaurante={{ id: 'r1', nombre: 'Taquería El Paso', slug: 'x', tema: 'vino', activo: true } as never} />
+      <PantallaMenuConServicio
+        servicio={sim.servicio}
+        restaurante={{ id: 'r1', nombre: 'Taquería El Paso', slug: 'x', tema: 'vino', activo: true } as never}
+        resumen={l ? <TarjetaResumen servicio={cuentas} rid="r1" /> : undefined}
+      />
     </Pantalla>
   </MemoryRouter>,
 );
@@ -95,6 +114,29 @@ try {
     await p.getByRole('dialog', { name: /Dar de baja/ }).waitFor();
     await p.waitForTimeout(400);
     await guardar('baja');
+
+    // La tarjeta del inicio con las mesas liberadas sin cobrar (T-4.54).
+    for (const l of [1, 3, 20]) {
+      await p.goto(`${origen}/captura-menu.html?l=${l}`);
+      await p.getByRole('list', { name: 'Se liberaron sin cobrar' }).waitFor();
+      await p.getByRole('heading', { name: /^Tacos/ }).waitFor();
+      await p.waitForTimeout(500);
+      await guardar(`liberadas-${l}`);
+      const revisar = async (donde) => {
+        const sobra = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (sobra > 0) throw new Error(`Liberadas: scroll horizontal de ${sobra} px (${nombre}, ${donde})`);
+        const chicos = await p.locator('section:has(#titulo-liberadas) button').evaluateAll((els) =>
+          els.map((el) => el.getBoundingClientRect().height).filter((h) => h < 44),
+        );
+        if (chicos.length > 0) throw new Error(`Liberadas: controles menores de 44 px (${nombre}, ${donde}): ${chicos}`);
+      };
+      await revisar(`plegada, ${l}`);
+      if (l > 3) {
+        await p.getByRole('button', { name: `Ver las ${l}` }).click();
+        await p.screenshot({ path: join(salida, `${nombre}-liberadas-${l}-todas.png`), fullPage: true });
+        await revisar(`abierta, ${l}`);
+      }
+    }
     await ctx.close();
   }
   console.log(`Capturas en ${salida}`);

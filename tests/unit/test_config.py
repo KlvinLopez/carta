@@ -27,6 +27,7 @@ def crear(**valores: object) -> Settings:
     """Settings sin leer `.env`, para que las pruebas no dependan de la máquina."""
     if valores.get("ENTORNO") in ("staging", "produccion"):
         valores.setdefault("DOMINIO", "carta.cooking")  # fuera de desarrollo no vale localhost
+        valores.setdefault("DOMINIO_PANEL", "panel.carta.cooking")  # obligatoria (T-4.39)
         valores.setdefault("SECRETO_DEL_BORDE", SECRETO_DEL_BORDE)  # obligatorio (T-2.8)
     return Settings(_env_file=None, **valores)  # type: ignore[call-arg]
 
@@ -235,6 +236,136 @@ def test_un_dominio_publico_arranca_en_produccion() -> None:
         ENTORNO="produccion", SECRET_KEY=SECRETO_FUERTE, DOMINIO="carta.cooking", **R2_COMPLETO
     )
     assert s.DOMINIO == "carta.cooking"
+
+
+@pytest.mark.parametrize("entorno", ["staging", "produccion"])
+@pytest.mark.parametrize(
+    ("variable", "valor"),
+    [
+        ("DOMINIO", "carta.cooking:8443"),
+        ("DOMINIO", "carta.cooking:443"),
+        ("DOMINIO_PANEL", "panel.carta.cooking:8443"),
+    ],
+)
+def test_fuera_de_desarrollo_un_dominio_con_puerto_no_arranca(
+    entorno: str, variable: str, valor: str
+) -> None:
+    with pytest.raises(ValidationError, match=f"{variable}='{valor}' lleva puerto"):
+        crear(ENTORNO=entorno, SECRET_KEY=SECRETO_FUERTE, **{variable: valor}, **R2_COMPLETO)
+
+
+# --- DOMINIO_PANEL: la dirección del panel del dueño (T-4.39, ADR-023 §1) ----------------
+
+
+@pytest.mark.ac("AC-43.5")
+@pytest.mark.parametrize("entorno", ["staging", "produccion"])
+def test_sin_la_direccion_del_panel_no_arranca_y_dice_cual_falta(entorno: str) -> None:
+    valores: dict[str, object] = {
+        "ENTORNO": entorno,
+        "SECRET_KEY": SECRETO_FUERTE,
+        "DOMINIO": "carta.cooking",
+        "SECRETO_DEL_BORDE": SECRETO_DEL_BORDE,
+        **R2_COMPLETO,
+    }
+    with pytest.raises(ValidationError, match=f"Falta DOMINIO_PANEL para ENTORNO={entorno}"):
+        Settings(_env_file=None, **valores)  # type: ignore[call-arg, arg-type]
+    # Con ella, arranca: es lo único que faltaba.
+    valores["DOMINIO_PANEL"] = "panel.carta.cooking"
+    listo = Settings(_env_file=None, **valores)  # type: ignore[call-arg, arg-type]
+    assert listo.DOMINIO_PANEL == "panel.carta.cooking"
+
+
+@pytest.mark.ac("AC-43.5")
+@pytest.mark.parametrize("entorno", ["desarrollo", "pruebas", "staging", "produccion"])
+@pytest.mark.parametrize(
+    ("carta", "panel"),
+    [
+        ("carta.cooking", "carta.cooking"),
+        ("carta.cooking", " Carta.Cooking "),
+        ("carta.cooking", "carta.cooking:8443"),  # el puerto no las distingue
+        ("carta.cooking:443", "carta.cooking"),
+    ],
+)
+def test_la_misma_direccion_para_las_dos_no_arranca(entorno: str, carta: str, panel: str) -> None:
+    with pytest.raises(ValidationError, match="DOMINIO_PANEL=.*la misma dirección que DOMINIO"):
+        crear(
+            ENTORNO=entorno,
+            SECRET_KEY=SECRETO_FUERTE,
+            DOMINIO=carta,
+            DOMINIO_PANEL=panel,
+            **R2_COMPLETO,
+        )
+
+
+@pytest.mark.ac("AC-43.5")
+@pytest.mark.parametrize("entorno", ["staging", "produccion"])
+@pytest.mark.parametrize("panel", ["panel.localhost", "panel", "127.0.0.1", "panel.internal"])
+def test_fuera_de_desarrollo_la_direccion_del_panel_es_publica(entorno: str, panel: str) -> None:
+    with pytest.raises(ValidationError, match="DOMINIO_PANEL="):
+        crear(ENTORNO=entorno, SECRET_KEY=SECRETO_FUERTE, DOMINIO_PANEL=panel, **R2_COMPLETO)
+
+
+@pytest.mark.ac("AC-43.5")
+@pytest.mark.parametrize(
+    ("carta", "panel"),
+    [
+        ("carta.cooking", "panel.carta.coking"),
+        ("carta.cooking", "panel.cart.cooking"),
+        ("carta.cooking", "carta.cooking.ejemplo.mx"),
+        ("carta.cooking", "panelcarta.cooking"),
+        ("staging.carta.cooking", "panel-staging.carta-cooking.mx"),
+    ],
+)
+def test_una_errata_en_el_panel_no_manda_al_dueno_a_otro_dominio(carta: str, panel: str) -> None:
+    """La carta redirige ahí el enlace de acceso con su código: quien tuviera ese dominio entraría
+    a la cuenta del dueño."""
+    for entorno in ("staging", "produccion"):
+        with pytest.raises(ValidationError, match="DOMINIO_PANEL=.*no es del mismo dominio"):
+            crear(
+                ENTORNO=entorno,
+                SECRET_KEY=SECRETO_FUERTE,
+                DOMINIO=carta,
+                DOMINIO_PANEL=panel,
+                **R2_COMPLETO,
+            )
+    # En local cada quien usa los nombres que quiera.
+    for entorno in ("desarrollo", "pruebas"):
+        assert crear(ENTORNO=entorno, DOMINIO=carta, DOMINIO_PANEL=panel).DOMINIO_PANEL == panel
+
+
+@pytest.mark.ac("AC-43.5")
+@pytest.mark.parametrize(
+    ("entorno", "carta", "panel"),
+    [
+        ("staging", "staging.carta.cooking", "panel-staging.carta.cooking"),
+        ("produccion", "carta.cooking", "panel.carta.cooking"),
+    ],
+)
+def test_los_nombres_de_la_guia_arrancan(entorno: str, carta: str, panel: str) -> None:
+    s = crear(
+        ENTORNO=entorno,
+        SECRET_KEY=SECRETO_FUERTE,
+        DOMINIO=carta,
+        DOMINIO_PANEL=panel,
+        **R2_COMPLETO,
+    )
+    assert (s.DOMINIO, s.DOMINIO_PANEL) == (carta, panel)
+
+
+@pytest.mark.parametrize(
+    "panel", ["https://panel.carta.cooking", "panel.carta.cooking/", "", "panel.carta.cooking."]
+)
+def test_la_direccion_del_panel_es_solo_el_host_y_el_error_la_nombra(panel: str) -> None:
+    with pytest.raises(ValidationError, match="DOMINIO_PANEL debe ser sólo el host"):
+        crear(ENTORNO="desarrollo", DOMINIO_PANEL=panel)
+    assert crear(DOMINIO_PANEL=" Panel.Carta.Cooking ").DOMINIO_PANEL == "panel.carta.cooking"
+
+
+def test_en_desarrollo_el_panel_vive_en_panel_localhost(monkeypatch: pytest.MonkeyPatch) -> None:
+    for variable in ("DOMINIO", "DOMINIO_PANEL"):
+        monkeypatch.delenv(variable, raising=False)
+    s = crear(ENTORNO="desarrollo")
+    assert (s.DOMINIO, s.DOMINIO_PANEL) == ("localhost", "panel.localhost")
 
 
 def test_la_url_del_qr_se_arma_con_el_dominio(monkeypatch: pytest.MonkeyPatch) -> None:

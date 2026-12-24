@@ -487,6 +487,19 @@ async def test_si_se_supo_que_faltaban_el_cierre_dice_que_ya_hay(mundo: Mundo) -
     assert mundo.correo.asuntos == [NO_SALEN, SIN_MIRAR, YA_HAY]
 
 
+async def test_el_cierre_de_una_averia_no_lleva_lo_que_se_supo_de_la_anterior(mundo: Mundo) -> None:
+    mundo.r2.objetos = [guardado(AHORA - timedelta(hours=4))]
+    await mundo.ciclo()
+    mundo.r2.objetos = [guardado(mundo.reloj.ahora + timedelta(minutes=30))]
+    await mundo.tras(hours=1)  # cerrada
+    mundo.r2.error = ErrorAlmacen("ClientError")
+    await mundo.tras(hours=1)
+    await mundo.tras(hours=3)
+    mundo.r2.error, mundo.r2.objetos = None, [guardado(mundo.reloj.ahora + timedelta(minutes=30))]
+    await mundo.tras(hours=1)
+    assert mundo.correo.asuntos == [NO_SALEN, YA_HAY, SIN_MIRAR, PUEDO]
+
+
 async def test_un_fallo_al_avisar_no_arrastra_el_de_r2(
     mundo: Mundo, sentry: TransporteEnMemoria, caplog: pytest.LogCaptureFixture
 ) -> None:

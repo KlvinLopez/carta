@@ -13,6 +13,7 @@ import {
   type FabricaProveedor,
 } from './acceso/Sesion';
 import {
+  borrarAlmacenDelPanel,
   CLAVE_CORREO,
   CLAVE_RESTAURANTE,
   guardarCorreoPendiente,
@@ -48,6 +49,8 @@ function crearProveedor(opciones: { enlace?: boolean } = {}) {
     enviarEnlace: vi.fn(async (_correo: string) => {}),
     esEnlace: vi.fn(async () => opciones.enlace ?? false),
     completarEnlace: vi.fn(async (_url: string, _correo: string) => {}),
+    entrarOtraVezConGoogle: vi.fn(async () => 'token-reciente'),
+    completarEnlaceOtraVez: vi.fn(async (_url: string) => 'token-reciente'),
     renovar: vi.fn(async () => 'token-renovado' as string | null),
     salir: vi.fn(async () => alCambiar(null, null)),
     suscribir: vi.fn((cambio: AlCambiarSesion, error: (e: ErrorAcceso) => void) => {
@@ -149,6 +152,83 @@ describe('acceso del operador (US-15)', () => {
     expect(await screen.findByRole('button', { name: 'Entrar con Google' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Tu restaurante, listo en minutos' })).toBeInTheDocument();
     expect(pedir).not.toHaveBeenCalled();
+  });
+
+  const ESTRENO = 'Tu panel estrena dirección. Guárdala en tus favoritos y entra una vez más.';
+
+  // @ac AC-43.13
+  it('AC-43.13: mientras no haya entrado en esta dirección, el acceso dice que el panel la estrena', async () => {
+    const prov = crearProveedor();
+    montar('/admin/acceso', prov.fabrica);
+    await iniciar(prov, null);
+    expect(await screen.findByText(ESTRENO)).toBeInTheDocument();
+  });
+
+  // @ac AC-43.13
+  it('AC-43.13: abrir la pantalla no cuenta como haber entrado: sigue ahí la próxima vez', async () => {
+    for (const vez of [1, 2]) {
+      const prov = crearProveedor();
+      const vista = montar('/admin/acceso', prov.fabrica);
+      await iniciar(prov, null);
+      expect(await screen.findByText(ESTRENO), `visita ${vez}`).toBeInTheDocument();
+      vista.unmount();
+    }
+  });
+
+  // @ac AC-43.13
+  it('AC-43.13: una vez que entró, no vuelve, tampoco al salir', async () => {
+    const prov = crearProveedor();
+    const vista = montar('/admin/menu', prov.fabrica);
+    await iniciar(prov, 'token-1');
+    await screen.findByRole('navigation', { name: 'Secciones del panel' });
+    vista.unmount();
+    borrarAlmacenDelPanel(); // lo que hace «Salir»
+
+    const otra = crearProveedor();
+    montar('/admin/acceso', otra.fabrica);
+    await iniciar(otra, null);
+    expect(await screen.findByRole('button', { name: 'Entrar con Google' })).toBeInTheDocument();
+    expect(screen.queryByText(ESTRENO)).not.toBeInTheDocument();
+  });
+
+  // @ac AC-43.13
+  it('AC-43.13: con el almacenamiento bloqueado lo dice igual y deja entrar', async () => {
+    const leer = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('bloqueado', 'SecurityError');
+    });
+    const escribir = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('bloqueado', 'SecurityError');
+    });
+    try {
+      const prov = crearProveedor();
+      montar('/admin/acceso', prov.fabrica);
+      await iniciar(prov, null);
+      expect(await screen.findByText(ESTRENO)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Entrar con Google' })).toBeEnabled();
+      act(() => prov.emitir('token-1'));
+      expect(await screen.findByRole('navigation', { name: 'Secciones del panel' })).toBeInTheDocument();
+    } finally {
+      leer.mockRestore();
+      escribir.mockRestore();
+    }
+  });
+
+  // Sin poder recordar que ya entró, el aviso de estreno no debe salir encima del de sesión terminada: ya la tiene.
+  // @ac AC-43.13
+  it('AC-43.13: sin almacenamiento, tras entrar y caducar la sesión dice sólo que terminó', async () => {
+    const escribir = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('bloqueado', 'SecurityError');
+    });
+    try {
+      pedir.mockImplementation(async () => respuesta(NO_AUTENTICADO, 401));
+      const prov = crearProveedor();
+      montar('/admin/menu', prov.fabrica);
+      await iniciar(prov, 'token-vencido');
+      expect(await screen.findByText('Tu sesión terminó. Vuelve a entrar para continuar.')).toBeInTheDocument();
+      expect(screen.queryByText(ESTRENO)).not.toBeInTheDocument();
+    } finally {
+      escribir.mockRestore();
+    }
   });
 
   it('Google usa redirección (no popup) a través del proveedor', async () => {
@@ -279,8 +359,12 @@ describe('token y cliente HTTP', () => {
     emitir('token-vencido');
     await screen.findByRole('navigation', { name: 'Secciones del panel' });
     expect(proveedor.renovar).toHaveBeenCalledOnce();
-    const segunda = pedir.mock.calls[1] as [URL, RequestInit];
-    expect((segunda[1].headers as Record<string, string>).Authorization).toBe('Bearer token-renovado');
+    // El reintento de la misma ruta: el panel pide a la vez los restaurantes y las bajas (T-4.48).
+    const aRestaurantes = (pedir.mock.calls as [URL, RequestInit][]).filter(([u]) => u.pathname.endsWith('/admin/restaurantes'));
+    expect(aRestaurantes.map(([, i]) => (i.headers as Record<string, string>).Authorization)).toStrictEqual([
+      'Bearer token-vencido',
+      'Bearer token-renovado',
+    ]);
   });
 
   it('401 que persiste: cierra la sesión y vuelve al acceso con el aviso', async () => {

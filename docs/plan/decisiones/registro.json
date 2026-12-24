@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-24",
-  "actualizado_texto": "24 de diciembre de 2026: ya está hecho el correo que se comprueba con un botón (B22). No hay ninguna pregunta abierta. Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el correo hola@carta.cooking (P14); el respaldo de cada hora y la copia del disco (P12), que ya puedes empezar en staging; los agentes de prueba en tu laptop (P10) y dos cuentas desde tu laptop (P13)",
-  "edicion": "2026-12-24-2",
+  "actualizado_texto": "24 de diciembre de 2026: en staging ya ves en tu panel las mesas que se liberaron sin cobrar (C11), y están las pantallas para dar de baja un restaurante y volver a abrirlo (E2), que pruebas tú en staging con P15. No hay ninguna pregunta abierta: la última que contestaste fue la de los usuarios simulados (B30). Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el respaldo de cada hora y la copia del disco (P12), que ya puedes empezar en staging; el correo hola@carta.cooking (P14); la baja de un restaurante (P15); los agentes de prueba en tu laptop (P10) y dos cuentas desde tu laptop (P13)",
+  "edicion": "2026-12-24-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -22,6 +22,13 @@
     "repositorio": "Repositorio",
     "detalles": "Detalles"
   },
+  "tandas": {
+    "navegador": "Primero: cortos y sólo con el navegador",
+    "cuentas": "Después: tres cuentas gratis y su prueba",
+    "legal": "Empiézalo pronto: tarda por otra persona, no por ti",
+    "laptop": "Cuando tengas la laptop y un rato",
+    "final": "Al final: la prueba con teléfonos y publicar"
+  },
   "secciones": [
     {
       "id": "decidir",
@@ -29,14 +36,14 @@
       "intro": "Cada tarjeta trae un escenario, quiénes participan, un dibujo y qué pasa con cada opción. Elige con un toque; al final copias tus respuestas y las pegas en el chat."
     },
     {
+      "id": "tus_pasos",
+      "titulo": "Tus pasos",
+      "intro": "Van en orden: empieza por el 1 y sigue hacia abajo. Primero lo corto; lo que otro paso necesita siempre está más arriba. Toca uno para abrirlo: trae todo lo que hace falta, sin buscar en otro lado. La clave (P11, P12…) es sólo el nombre para hablarme de él, no su orden. Los tiempos son estimaciones mías [supuesto]."
+    },
+    {
       "id": "por_hacer",
       "titulo": "Decidido, por hacer",
       "intro": "Ya lo decidiste. Dice quién lo hace y qué sigue; cuando quede hecho pasa a «Hecho» con su PR."
-    },
-    {
-      "id": "tus_pasos",
-      "titulo": "Tus pasos",
-      "intro": "No son decisiones: son cosas que sólo tú puedes hacer, con su paso a paso."
     },
     {"id": "hecho", "titulo": "Hecho", "intro": "Decisiones ya construidas, con su PR."},
     {"id": "se_queda", "titulo": "Decidido, se queda así", "intro": "Contestadas. No te las vuelvo a preguntar."}
@@ -323,7 +330,7 @@
       "problema": [
         "Los restaurantes que ya existen no reciben correos hasta que su dueño abra el panel o toque el botón.",
         "Quien recibe el correo por error toca «No es para mí» y no se le vuelve a preguntar por ese restaurante en 90 días [supuesto].",
-        "Falta probarlo con un correo de verdad: es parte de P8, con la llave de Resend en staging."
+        "Falta probarlo con un correo de verdad: es parte de P17, con la llave de Resend en staging."
       ],
       "relacion": [],
       "pr": "https://github.com/KlvinLopez/carta/pull/195",
@@ -370,7 +377,7 @@
       "titulo": "Teléfonos simulados antes de tu prueba: las dos cosas",
       "tu_respuesta": "Quiero ambas opciones: primero validar con el plugin y luego yo revalido. Correr nuestras pasadas también con el motor de Safari, y probar web-agent-testers en mi laptop.",
       "decision": "Nuestras pasadas de navegador corren también en el motor de Safari, en cada cambio. Y antes de tu prueba con teléfonos, los agentes de web-agent-testers recorren staging desde tu laptop.",
-      "quien": "Lo primero es T-4.51. Lo segundo lo corres tú.",
+      "quien": "Lo primero ya está hecho (T-4.51) y llega a staging con la mudanza del panel, después de P11. Lo segundo lo corres tú.",
       "tu_parte": "P10, antes de P1.",
       "problema": [
         "Ninguna de las dos es un iPhone: el teclado, la cámara y los gestos sólo se ven en el tuyo. Por eso P1 sigue igual."
@@ -503,13 +510,17 @@
       "fuente": "deploy/README.md §8.13; docs/plan/perf/restauraciones.md §5; docs/plan/04_Fases_y_Tareas.md §8 (T-4.50)"
     },
     {
-      "id": "C11", "seccion": "por_hacer",
+      "id": "C11", "seccion": "hecho",
       "titulo": "Las mesas que se liberaron sin cobrar, a la vista del dueño",
       "tu_respuesta": "Una lista corta en el panel, sólo para el dueño: mesa, hora, quién y cuánto debía, de los últimos 30 días.",
-      "decision": "El inicio del panel enseña las mesas liberadas con consumo sin cobrar de los últimos 30 días: cuál, cuándo, quién la liberó y cuánto quedó sin cobrar. Sólo la ve el dueño. Si no hubo ninguna, no aparece nada.",
-      "quien": "T-4.54.",
-      "cuando": "Antes de que un restaurante encienda el permiso del capitán",
-      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.18); docs/plan/04_Fases_y_Tareas.md §8 (T-4.54)"
+      "decision": "Arriba de tu Menú, bajo las cuentas de hoy, salen las mesas que se liberaron sin cobrar en los últimos 30 días, por ejemplo «Mesa 5 · sábado, 22:10 · Ernesto · $480.00». Si la liberaste tú, dice «Tú». Se ven tres y un botón enseña las demás, hasta 20. Si no hubo ninguna, no aparece nada. Sólo la ve el dueño.",
+      "quien": "La construyó T-4.54, con el criterio AC-29.18 de la Spec 001.",
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.18); docs/plan/04_Fases_y_Tareas.md §11 (T-4.54); frontend/src/admin/resumen/Liberadas.tsx",
+      "problema": [
+        "Si le cambias el nombre a alguien de tu personal, las mesas que esa persona liberó antes salen con el nombre nuevo. Si la das de baja, su nombre se conserva."
+      ],
+      "pr": "https://github.com/KlvinLopez/carta/pull/200",
+      "fecha": "2026-12-24"
     },
     {
       "id": "A7", "seccion": "hecho",
@@ -526,7 +537,7 @@
       "titulo": "El correo de las comandas sin atender le llega a cada restaurante; a Carta, sólo un fallo de todos",
       "tu_respuesta": "Otra: el correo de las comandas sin atender le debe llegar al dueño y no a mí. Yo estoy creando la plataforma, pero si hay algún fallo, no voy a estar llamando a todos los restaurantes que tengan Carta. A menos de que sea un fallo global de todos los restaurantes. Pensemos como plataforma.",
       "decision": "Cada restaurante recibe sus propias comandas sin atender en el correo que el dueño pone en Ajustes, una vez comprobado (B22). A tu dirección sólo llega un resumen cuando les pasa a la vez a 2 o más restaurantes y a la mitad de los que están atendiendo. Como mucho salen 24 correos por restaurante, 24 entre los de una misma cuenta y 80 entre todos en 24 horas, por cada proceso de la API que revise.",
-      "quien": "La construyó T-4.29: servidor, Ajustes, el alta y los borradores legales. No manda nada hasta que pongas la llave de Resend (P8).",
+      "quien": "La construyó T-4.29: servidor, Ajustes, el alta y los borradores legales. No manda nada hasta que pongas la llave de Resend (P17 en staging, P19 en producción).",
       "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.29) y §11 (22 de diciembre de 2026); app/services/alertas.py; deploy/railway/README.md, sección L",
       "pr": "https://github.com/KlvinLopez/carta/pull/164",
       "fecha": "2026-12-22"
@@ -822,20 +833,101 @@
       "id": "B10", "seccion": "por_hacer",
       "titulo": "Usuarios simulados: las tres capas antes del primer restaurante",
       "tu_respuesta": "Las tres capas antes del primer restaurante.",
-      "decision": "Antes del primer restaurante corren las tres capas: robots con k6 (es T-4.4), de 10 a 20 teléfonos emulados con Playwright y agentes de prueba con personaje. Las capas 2 y 3 se especifican primero (/especificar) y entran a 04 con su número. El costo de la capa 3 se estima antes de correrla.",
-      "quien": "La maestra especifica las capas 2 y 3; después, una hija por capa.",
-      "tu_parte": "Aprobar la spec y el costo estimado de la capa 3.",
+      "decision": "Antes del primer restaurante corren las tres capas: los robots de carga (T-4.4, ya hechos), una noche entera con dieciséis navegadores a la vez (T-4.67) y agentes de prueba con personaje (T-4.68). El costo de la última se mide con un solo agente antes de correr los demás.",
+      "quien": "La maestra, con T-4.67 y T-4.68 (Spec 008, aprobada).",
+      "tu_parte": "La de B30.",
       "cuando": "Antes del primer restaurante",
       "relacion": ["B11"],
-      "fuente": "docs/plan/perf/2026-11-13-modelo-de-capacidad.md (usuarios simulados, tres capas); 04 §8, T-4.4"
+      "fuente": "docs/specs/008-usuarios-simulados/spec.md; docs/plan/perf/2026-11-13-modelo-de-capacidad.md (usuarios simulados, tres capas); 04 §8, T-4.4"
+    },
+    {
+      "id": "B30", "seccion": "por_hacer",
+      "titulo": "Usuarios simulados antes del primer restaurante: la noche entera y los visitantes",
+      "tu_respuesta": "Sí a las dos.",
+      "decision": "Antes del primer restaurante corren las dos. Una noche entera con dieciséis navegadores a la vez, y después también antes de cada versión. Y cinco agentes con personaje, sin guion: corre uno, te digo cuánto gastó de tu plan de Claude y los otros cuatro esperan tu sí.",
+      "quien": "La maestra, con T-4.67 y T-4.68. Van después de mudar el panel, porque usan los mismos guiones.",
+      "tu_parte": "Por ahora nada. Cuando corra el primer visitante, decir si siguen los otros cuatro.",
+      "cuando": "Antes del primer restaurante",
+      "escena": {
+        "titulo": "Un viernes a las 21:00, sin clientes de verdad",
+        "pasos": [
+          {
+            "a": "comensal",
+            "como": "Doce comensales simulados",
+            "t": "Cuatro mesas piden a la vez. A uno se le va la red al confirmar y otro toca dos veces."
+          },
+          {
+            "a": "mesero",
+            "como": "Dos meseros y un capitán simulados",
+            "t": "Dan entrada, atienden, sirven y validan los pagos."
+          },
+          {
+            "a": "carta",
+            "como": "La corrida",
+            "t": "Compara lo que vio cada teléfono con lo que quedó cobrado. Si falta un platillo o un peso, sale en rojo.",
+            "tipo": "ok"
+          },
+          {
+            "a": "comensal",
+            "como": "Un visitante sin guion",
+            "t": "Es un agente con prisa que nunca ha visto Carta. Quiere pagar y no encuentra dónde.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "calvin",
+            "como": "Tú",
+            "t": "Lees una lista corta de lo que confundió, ya repetido por la maestra.",
+            "tipo": "ok"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Quién prueba qué",
+          "columnas": ["Los guiones de hoy", "La noche", "Los visitantes", "El plugin en tu laptop (P10)"],
+          "filas": [
+            [
+              "Quién actúa",
+              "De uno a tres teléfonos",
+              "16 a la vez",
+              "Cinco agentes con personaje",
+              "Siete agentes, sólo comensales"
+            ],
+            [
+              "Qué encuentra",
+              "Un flujo que se rompió",
+              "Lo que falla cuando todo pasa junto",
+              "Lo que no se entiende",
+              "Lo que no se entiende al ver el menú"
+            ],
+            ["Mesero, capitán y dueña", "Uno a la vez", "Sí", "Sí", "No"],
+            [
+              "Cuándo",
+              "En cada cambio",
+              "Antes de cada versión",
+              "Antes del primer restaurante",
+              "Cuando quieras, contra staging"
+            ]
+          ]
+        }
+      ],
+      "problema": [
+        "Corren en la máquina de la sesión, contra una copia de Carta hecha para eso. No tocan staging ni producción y no usan ninguna cuenta tuya.",
+        "No sé cuánto gasta un visitante de tu plan de Claude. Por eso corre uno, te digo cuánto fue y tú decides si siguen los otros cuatro.",
+        "Lo que diga un visitante no se vuelve tarea hasta que la maestra lo repite: un agente se puede equivocar.",
+        "No sustituye tu prueba con teléfonos de verdad (P1): aquí no hay Safari, sonido ni pantalla bloqueada."
+      ],
+      "relacion": [],
+      "fuente": "docs/specs/008-usuarios-simulados/spec.md; docs/plan/perf/2026-11-13-modelo-de-capacidad.md («Usuarios simulados antes de la alfa»); pasos de P10; docs/plan/04_Fases_y_Tareas.md §8 (T-4.67 y T-4.68)"
     },
     {
       "id": "A3", "seccion": "por_hacer",
       "titulo": "El panel en su propia dirección, panel.carta.cooking, antes de v0.3.0",
       "tu_respuesta": "El panel en su propio subdominio antes de v0.3.0. Sí a todo, con el nombre panel.carta.cooking; la app del personal se queda en carta.cooking por ahora; la revisión tras publicar la corre el despliegue; subir a Railway Pro sólo si Railway no me deja.",
       "decision": "El panel del dueño se muda a panel.carta.cooking, con las reglas de la Spec 005. Una falla en la página de los comensales ya no llega a la sesión del dueño. La app del personal no se mueve. Después de publicar, el despliegue comprueba solo las cabeceras de seguridad. Railway Pro (de 10 a 15 USD más al mes al principio) sólo si Hobby no admite la dirección nueva.",
-      "quien": "La maestra, con cinco tareas: T-4.39 a T-4.43. Las tres primeras entran juntas.",
-      "tu_parte": "P11: los pasos de staging, clic a clic. Ya puedes hacer la parte A y la B. La víspera de publicar v0.3.0, los mismos en producción.",
+      "quien": "La maestra, con cinco tareas: T-4.39 a T-4.43. Las tres primeras y la que comprueba las cabeceras tras cada despliegue (T-4.43) ya están construidas y llegan juntas a staging cuando termines P11; la que falta, T-4.42, está en revisión.",
+      "tu_parte": "P11: falta Railway y las seis pruebas (Firebase y Cloudflare ya quedaron). La víspera de publicar v0.3.0, los mismos pasos en producción.",
       "cuando": "Antes de v0.3.0 (la retrasa)",
       "problema": [
         "v0.3.0 espera a esta mudanza (P5).",
@@ -850,7 +942,7 @@
       "titulo": "Cinco endurecimientos más",
       "tu_respuesta": "Revisión de XSS y Trusted Types; un candado en la base que impida borrar mesas y sesiones; auditar las dependencias de Python en la CI; revisar todas las cabeceras de seguridad de producción tras cada despliegue; borrar las fotos que ya nadie usa.",
       "decision": "Lo de T-4.10 se queda, y se suman cinco: (1) revisión de XSS y Trusted Types; (2) un candado en la base que impida borrar mesas y sesiones (la regla dura 9 también en la base); (3) auditar las dependencias de Python en la CI; (4) revisar todas las cabeceras de seguridad de producción tras cada despliegue; (5) borrar las fotos que ya nadie usa.",
-      "quien": "El (2) está hecho (T-4.38): la base rechaza borrar mesas, sesiones, comandas y todo lo que guarda historia, y dice qué hacer en su lugar. El (3) ya corre en la CI. El (1) es T-4.42 y el (4), T-4.43: los aprobaste el 23 de diciembre con A3. El (5) está hecho (T-4.44, PR 184) para las fotos que se cambien o quiten desde ahora; cuántas quedaron sueltas de antes lo dice tu paso P13.",
+      "quien": "El (2) está hecho (T-4.38): la base rechaza borrar mesas, sesiones, comandas y todo lo que guarda historia, y dice qué hacer en su lugar. El (3) ya corre en la CI. El (4) está construido (T-4.43) y llega con la mudanza del panel: corre solo tras publicar desde v0.3.0. El (1) es T-4.42, en revisión. Los dos los aprobaste el 23 de diciembre con A3. El (5) está hecho (T-4.44, PR 184) para las fotos que se cambien o quiten desde ahora; cuántas quedaron sueltas de antes lo dice tu paso P13.",
       "cuando": "(1) antes de v0.3.0; las demás antes del primer restaurante",
       "problema": [
         "(5) borra las fotos cambiadas o quitadas, 35 días después: antes, un respaldo restaurado las volvería a necesitar. Las de un platillo dado de baja se quedan, porque se puede reactivar (regla dura 9), y también la que algún restaurante usa de logo."
@@ -977,7 +1069,7 @@
       "titulo": "Un interruptor del dueño: el capitán puede liberar con cargos",
       "tu_respuesta": "Un interruptor en el panel sólo para ese permiso, en la v1.",
       "decision": "En el panel, en Personal, hay un interruptor «El capitán puede liberar mesas con consumo sin cobrar», apagado por omisión. Sólo lo ves y lo mueves tú. Vale desde la siguiente acción del capitán, también si ya tenía la mesa abierta. Sirve para una mesa que debe: si no debe nada y le falta servir algo, el capitán no puede liberarla y tú sí. Es el único permiso que se puede cambiar en la v1.",
-      "quien": "La construyó T-4.46, con el criterio AC-36.8 de la Spec 001. Si quieres ver después qué mesas se liberaron así, es la tarjeta C11.",
+      "quien": "La construyó T-4.46, con el criterio AC-36.8 de la Spec 001. Las mesas que se liberan así las ves arriba de tu Menú (C11).",
       "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-36.7 y AC-36.8); docs/plan/04_Fases_y_Tareas.md §11 (T-4.46); frontend/src/admin/personal/SeccionCapitan.tsx",
       "pr": "https://github.com/KlvinLopez/carta/pull/176",
       "fecha": "2026-12-23"
@@ -1307,11 +1399,11 @@
       "titulo": "Dar de baja un restaurante: primero se apaga, y se borra cuando conteste el abogado",
       "tu_respuesta": "En dos etapas: apagar antes del piloto y borrar cuando conteste el abogado.",
       "decision": "Etapa 1, antes del piloto: el dueño apaga su restaurante desde Ajustes, lo puede volver a abrir y descarga su carta. No se borra nada. Etapa 2: borrar, cuando el abogado diga qué hay que guardar y cuánto tiempo. Las pantallas de la baja no dicen que se puede pedir el borrado: eso va sólo en el aviso de privacidad.",
-      "quien": "La maestra. El servidor ya está (T-4.47); siguen las pantallas (T-4.48), con los bocetos que aprobaste el 24 de diciembre.",
-      "cuando": "Antes del piloto",
+      "quien": "La maestra. La etapa 1 ya está: el servidor (T-4.47) y las pantallas (T-4.48). La etapa 2 se escribe cuando conteste el abogado.",
+      "cuando": "La etapa 1 ya está hecha. La 2, después de que conteste el abogado",
       "fuente": "docs/specs/006-baja-de-un-restaurante/spec.md (etapa 1 aprobada el 23 de diciembre de 2026); docs/mvp/adr/ADR-024-baja-de-un-restaurante.md; docs/plan/04_Fases_y_Tareas.md §8 (T-4.47 y T-4.48)",
       "tambien": ["E3"],
-      "tu_parte": "La pregunta al abogado, que va en P7: ahora incluye si vale borrar sólo cuando el dueño lo pida.",
+      "tu_parte": "P15: probar la baja en staging. Y la pregunta al abogado, que va en P7: ahora incluye si vale borrar sólo cuando el dueño lo pida.",
       "problema": [
         "Con mesas abiertas no hay baja: primero se cierran.",
         "Para la etapa 2 te preguntará cuántos días hay para arrepentirse."
@@ -1483,18 +1575,18 @@
     {
       "id": "B18", "seccion": "por_hacer",
       "titulo": "El aviso de caída: HetrixTools cada minuto y el monitor de Sentry de respaldo, gratis los dos",
-      "cuando": "Antes de la prueba final de T-4.2 (P8)",
+      "cuando": "P16 y P8; la caída se prueba en P18",
       "problema": [
         "El «Verificar» de T-4.2 pide recibir el aviso en 3 minutos o menos tras apagar la API (04 §8). Lo que dijiste: menos de 1 minuto sería lo ideal, 3 es aceptable y 5 ya no.",
         "El plan gratis de UptimeRobot revisa cada 5 minutos. HetrixTools gratis revisa cada minuto «en todos los planes» y el monitor de Sentry, también cada minuto; menos de un minuto sólo está en planes de pago (Checkly Team, 64 USD al mes).",
         "El monitor de Sentry vigila sólo producción, así que la prueba de la caída en staging comprueba HetrixTools."
       ],
-      "relacion": ["P8"],
-      "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.2, «Verificar»); deploy/railway/README.md §L, punto 2; hetrixtools.com/pricing/uptime-monitor y docs.hetrixtools.com (alta de un monitor, listas de contactos, Telegram), docs.sentry.io/product/monitors-and-alerts/monitors/uptime-monitoring y sentry.io/pricing, leídos el 20 de diciembre de 2026",
+      "relacion": [],
+      "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.2, «Verificar»); deploy/railway/README.md §L, punto 2; hetrixtools.com/pricing/uptime-monitor y docs.hetrixtools.com (alta de un monitor, listas de contactos, Telegram), docs.sentry.io/product/monitors-and-alerts/monitors/uptime-monitoring y sentry.io/pricing, leídos el 20 de diciembre de 2026; hetrixtools.com/terms-of-service (cláusulas 3.1 y 3.3), leídos el 24 de diciembre de 2026",
       "tu_respuesta": "HetrixTools gratis como vigía principal y el monitor gratis de Sentry de respaldo",
-      "decision": "Dos vigías gratis sobre `/health`. **HetrixTools** pregunta cada minuto desde 4 ciudades por staging y por producción y te avisa al teléfono por **Telegram** y por correo cuando fallan 2 de las 4 ciudades [supuesto: el número de ciudades; su documentación no da el valor por defecto]. El **monitor de Sentry** (el plan gratis trae uno) vigila producción cada minuto y avisa por correo tras 2 fallos seguidos (el valor por defecto es 3). El criterio de T-4.2, el aviso en ≤ 3 minutos, se queda; cuánto tarda de verdad lo mides tú en la prueba de la caída (P8). La maestra cambió tus pasos de P8, la guía §L (punto 2) y los documentos que nombraban UptimeRobot (02, 05 y los borradores legales).",
-      "quien": "Tú abres la cuenta de HetrixTools y el monitor de Sentry con la guía §L (P8); la maestra ya dejó los documentos.",
-      "tu_parte": "Antes del piloto, leer los términos de HetrixTools y confirmar que el plan gratis admite un negocio: su página de precios no lo dice y sus términos no se pudieron leer desde aquí. Si no lo admite, se pasa a UptimeRobot Solo (12 USD al mes con pago anual). Y entrar a su panel una vez cada 90 días, la condición del plan gratis."
+      "decision": "Dos vigías gratis sobre la dirección de salud de Carta. HetrixTools pregunta cada minuto desde 4 ciudades por staging y por producción y te avisa al teléfono por Telegram y por correo cuando fallan 2 de las 4 ciudades [supuesto: el número de ciudades; su documentación no da el valor por defecto]. El monitor de Sentry (el plan gratis trae uno) vigila producción cada minuto y avisa por correo tras 2 fallos seguidos (el valor por defecto es 3). El criterio de T-4.2, el aviso en ≤ 3 minutos, se queda; cuánto tarda de verdad lo mides tú en la prueba de la caída (P18).",
+      "quien": "Tú abres las dos cuentas (P16 y P8). Los documentos ya están al día.",
+      "tu_parte": "P16, P8 y P18. Los términos de HetrixTools ya están leídos (24 de diciembre de 2026): no prohíben un negocio y piden una sola cuenta gratis por persona u organización. Queda entrar a su panel al menos una vez cada 90 días."
     },
     {
       "id": "B28", "seccion": "por_hacer",
@@ -1515,193 +1607,597 @@
   ],
   "pasos": [
     {
-      "id": "P10",
-      "titulo": "Los agentes de prueba, en tu laptop",
-      "cuando": "Cuando quieras, antes de P1. Sin contar la instalación, unos minutos",
-      "por_que": "Elegiste validar primero con el plugin y después revalidar tú (D14). Siete agentes con distinto carácter recorren la página como comensales y te dan un informe con capturas. Usan tu plan de Claude: en la corrida que publica su autor fueron 88 segundos y 0.48 USD.",
-      "pasos": [
-        "En el panel de staging, crea una mesa sólo para esto y descarga su QR. Escanéalo con tu teléfono y pásate la dirección a la laptop: empieza con https://staging.carta.cooking/m/. Nunca uses una dirección de producción.",
-        "Abre PowerShell y comprueba Node: node --version. Necesitas 22.18 o más nuevo; si no, instálalo de nodejs.org.",
-        "Crea una carpeta aparte, fuera del repositorio de Carta, y abre ahí Claude Code: mkdir $HOME\\pruebas-carta, luego cd $HOME\\pruebas-carta y luego claude.",
-        "Dentro de Claude Code escribe /plugin marketplace add pierridotite/web-agent-testers y después /plugin install web-agent-testers@web-agent-testers. Si no aparece su comando, cierra Claude Code y ábrelo otra vez.",
-        "Escribe /web-agent-testers:test-site y la dirección de la mesa. La primera vez te ofrece instalar los navegadores: acéptalo. Deja encendidas las preguntas de permiso y lee cada una.",
-        "Sin la llave de la mesa pueden ver el menú, buscar, filtrar y armar su orden, pero no pedir. Con eso basta. Si te piden el código, dáselo desde la app del personal con «Dar entrada»: no está comprobado que lo sepan usar.",
-        "Abre el informe: web-agent-testers\\report\\index.html, dentro de esa carpeta. Copia en este chat lo que dice web-agent-testers\\REPORT.md, sin la dirección de la mesa si aparece.",
-        "Al terminar, da de baja esa mesa en el panel. No subas la carpeta a ningún lado: sus capturas pueden traer la dirección de la mesa.",
-        "Si algo falla o te pide algo raro, detente y pégame el mensaje. Es un programa de un tercero y su autor no declara pruebas en Windows."
-      ]
-    },
-    {
-      "id": "P1",
-      "titulo": "«Tres teléfonos y un iPhone» en staging",
-      "cuando": "Después de P10 (los agentes en tu laptop). Cierra la Fase 3",
-      "por_que": "Cierra la Fase 3 y es la última prueba antes de v0.3.0.",
-      "pasos": [
-        "Abre una sesión maestra (o escríbeme aquí) antes de empezar: la prueba va con ella.",
-        "Ten tres teléfonos (Android o iPhone) y un iPhone aparte, todos con datos o wifi.",
-        "Cada teléfono que haga de mesero necesita que lo autorices en el panel: Personal → Aparatos autorizados.",
-        "Sigue las secciones «Tres teléfonos y un iPhone» y «El iPhone y el aparato autorizado» de docs/piloto/ensayo.md. Escanear sólo enseña el menú: para sentarse, el mesero toca «Dar entrada» en la mesa y cada teléfono escribe el código o lee el QR de su pantalla. Además prueba: el movimiento de las pantallas (C7) «Ya estás en otra mesa», con «Seguir en la mesa N» (A5), y «Cambiarme a esta mesa»: con algo pedido te deja donde estabas y te dice por qué; sin nada pedido te cambia (A6).",
-        "En el iPhone: añade Carta a la pantalla de inicio y da de baja el aparato con la persona dentro. Anota el nombre del aparato.",
-        "Oye el aviso de una mesa sin movimiento en el iPhone (A4): en Ajustes baja los tiempos a 1, 2, 3 y 4 minutos, deja quieta una mesa y espera a que suene una vez a los 3. Los pasos están en la sección «El aviso de una mesa sin movimiento, en un iPhone» de docs/piloto/ensayo.md. Al terminar regrésalos a 20, 40, 80 y 120.",
-        "Al terminar, pega la tabla llena en el chat."
-      ]
-    },
-    {
       "id": "P11",
-      "titulo": "El panel en panel-staging.carta.cooking",
-      "cuando": "Partes A y B, ya. La C, cuando la maestra te escriba «Cloudflare listo»",
-      "por_que": "La mudanza del panel (A3) necesita tres permisos que sólo tú puedes dar: en Firebase, en Cloudflare y en Railway. El resto de Cloudflare lo pongo yo, con una regla nueva: la dirección del panel nunca enseña la carta, ni aunque haya que volver a la versión anterior. Todo esto es sólo staging; producción va la víspera de v0.3.0.",
+      "tanda": "navegador",
+      "estado": "En curso",
+      "corto": "el panel en su propia dirección, en staging",
+      "titulo": "El panel del dueño en su propia dirección, en staging",
+      "tiempo": "10 min, una espera y 20 min de pruebas",
+      "con": "Navegador; al final, tu iPhone",
+      "por_que": "Firebase y Cloudflare ya quedaron. Falta Railway, y después las seis pruebas. Es sólo staging: ningún restaurante lo nota.",
+      "sirve": "Destraba todo lo que ya está construido encima del panel nuevo, y va antes de {P1} y de {P5}.",
       "pasos": [
-        "A · Firebase: console.firebase.google.com → el proyecto de staging → Authentication → Settings → Authorized domains → Add domain → panel-staging.carta.cooking. No borres los que ya están.",
-        "A · Google Cloud: console.cloud.google.com → el mismo proyecto → APIs & Services → Credentials → la llave «Browser key». Sólo si en Application restrictions dice «Websites», añade panel-staging.carta.cooking/* y guarda. Si dice «None», no toques nada.",
-        "A · Sentry, sólo si ya hiciste P8: en el proyecto de la PWA → Settings → Security & Privacy → Allowed Domains, añade panel-staging.carta.cooking.",
-        "B · Cloudflare: el dominio carta.cooking → Rules → Overview → la regla borde-staging → Edit. Copia en un lugar seguro la expresión que tiene hoy. Cámbiala por: (http.host in {\"staging.carta.cooking\" \"panel-staging.carta.cooking\"}). No toques el valor de la cabecera, que es secreto, ni le tomes captura a esa pantalla. Guarda.",
-        "B · Abre https://staging.carta.cooking/health. Tiene que decir \"borde\":\"vigente\". Si no, pega de vuelta la expresión que copiaste y avísame.",
-        "Antes de escribirme · El conector de Cloudflare: claude.ai/customize/connectors → Cloudflare → desconéctalo y conéctalo otra vez con la cuenta donde está carta.cooking. Hoy no veo el dominio desde aquí, y sin eso no puedo poner las reglas ni los registros.",
-        "Escribe en el chat: «A y B listos». Yo compruebo primero que ya veo el dominio.",
-        "C · Cuando te diga «Cloudflare listo»: Railway → staging → api → Settings → Networking → Custom Domain → panel-staging.carta.cooking, puerto 8000. Si Railway no te deja, ése es el caso en que elegiste subir a Pro: sube y repite.",
-        "C · Pégame los dos registros que te enseña Railway (CNAME y TXT); yo los pongo en Cloudflare y te escribo «registros listos». Desde ahí espera la palomita verde: suele tardar hasta una hora. Luego abre https://panel-staging.carta.cooking/health: tiene que decir \"borde\":\"vigente\".",
-        "C · Railway → staging → api → Variables → New Variable: DOMINIO_PANEL con el valor panel-staging.carta.cooking, sin https://. Pulsa Deploy.",
-        "Escribe «C listo». Después publico la mudanza en staging y te paso las seis pruebas cortas de la spec."
-      ]
-    },
-    {
-      "id": "P14",
-      "titulo": "Encender hola@carta.cooking",
-      "cuando": "Cuando quieras, antes de publicar el aviso de privacidad. Unos 5 minutos",
-      "por_que": "Es la dirección que elegiste para que un dueño le escriba a Carta (B28), y la que nombra el aviso de privacidad. Hoy el dominio no recibe correo: lo que manden ahí rebota. Es gratis y no cambia nada de la página ni de la app.",
-      "pasos": [
-        "Entra a dash.cloudflare.com con la cuenta donde está carta.cooking. Menú izquierdo → Compute → Email Service → Email Routing.",
-        "Abre Destination Addresses, escribe tu correo de siempre y envíalo. Cloudflare te manda un mensaje: ábrelo y pulsa Verify email address. Sin eso no deja seguir.",
-        "De vuelta en Email Routing: Onboard Domain → carta.cooking → Done. Cloudflare añade solo sus registros: tres MX y dos TXT. Si te avisa que ya hay registros de otro proveedor, detente y dímelo.",
-        "Abre Routing Rules → Create routing rule. En Email pattern escribe hola y elige carta.cooking. En Action, Send to an email. En Destination, tu correo. Pulsa Save.",
-        "Repite el paso anterior con alertas en lugar de hola. Es el remitente de los avisos a los restaurantes: así también te llega lo que alguien conteste.",
-        "Prueba: manda un mensaje a hola@carta.cooking desde otra cuenta de correo, no desde la misma que lo recibe. Si no aparece en unos minutos, mira en spam.",
-        "Escribe en el chat «correo listo». Yo compruebo los registros desde aquí. No me pases tu correo personal."
+        {"parte": "A · Railway (10 min y una espera)"},
+        {
+          "t": "[railway.com](https://railway.com) → proyecto **carta** → arriba, el selector en **staging** → tarjeta **api** → **Settings** → **Networking** → **+ Custom Domain**. Pega esta dirección; si pregunta el puerto, 8000.",
+          "copia": "panel-staging.carta.cooking"
+        },
+        "Si Railway no te deja, mándame el texto del aviso. Si es por el plan, es el caso en que elegiste subir a Pro: súbelo y repite el paso anterior.",
+        "Railway te enseña dos registros, uno **CNAME** y uno **TXT**. Pégamelos en el chat. Yo los pongo en Cloudflare y te escribo «registros listos».",
+        "Desde ahí, espera la palomita verde junto a la dirección: suele tardar hasta una hora. Luego abre [panel-staging.carta.cooking/health](https://panel-staging.carta.cooking/health): tiene que decir \"borde\":\"vigente\". Si al día siguiente no hay palomita, avísame.",
+        {
+          "t": "En la misma tarjeta **api** → **Variables** → **New Variable**. Pega el nombre y el valor (sin https://), pulsa **Add** y después **Deploy** en la franja de cambios pendientes.",
+          "copia": ["DOMINIO_PANEL", "panel-staging.carta.cooking"]
+        },
+        "Escribe «Railway listo». Yo hago la mudanza y te aviso con «staging listo».",
+        {"parte": "B · Seis pruebas. Cuando te escriba «staging listo» (20 min, con tu iPhone y tu computadora)"},
+        "Prueba 1. En el iPhone abre [staging.carta.cooking/admin](https://staging.carta.cooking/admin): debe llevarte a panel-staging.carta.cooking y decir que tu panel estrena dirección.",
+        "Prueba 2. Entra con Google. Sal, y entra otra vez con el enlace por correo.",
+        "Prueba 3. En **Ajustes**, copia el enlace «Entrada del personal»: debe empezar con staging.carta.cooking.",
+        "Prueba 4. Abre ese enlace en una ventana privada de la computadora: enseña un código y su QR. En el iPhone, dentro del panel → **Personal** → «Aparatos autorizados»: debe decirte que ese navegador no lee códigos con la cámara y dejarte escribirlo. Si tienes a la mano un Android, haz lo mismo ahí: ése sí debe leer el QR con la cámara.",
+        "Prueba 5. En la computadora deja abierto **Pedidos** en el panel. Con el iPhone escanea el QR de una mesa, dale entrada desde Pedidos, pide algo y confirma: la comanda debe aparecer sola.",
+        "Prueba 6. En el iPhone, lo de siempre: menú, orden y cuenta.",
+        "Escribe «6 de 6», o el número que falló y lo que viste. Si no tenías un Android: «6 de 6, falta la cámara»."
       ]
     },
     {
       "id": "P12",
-      "titulo": "El respaldo de cada hora y la copia diaria del disco, en Railway",
-      "cuando": "Antes del primer restaurante real",
-      "por_que": "Son las dos mitades de B24. Hoy, si algo se rompe, se pierde hasta un día; con el horario nuevo, como mucho una hora. La copia del disco es el camino más corto para volver, sin terminal; vive dentro de Railway, así que no sustituye a nuestro respaldo.",
+      "tanda": "navegador",
+      "corto": "un respaldo cada hora",
+      "titulo": "Un respaldo cada hora, y la copia diaria del disco",
+      "tiempo": "10 min, y volver una hora después",
+      "con": "Navegador",
+      "por_que": "Hoy el respaldo corre una vez al día: si algo se rompe, se pierde hasta un día. Con el horario nuevo, como mucho una hora. La copia del disco es otro camino para volver, más corto.",
+      "sirve": "Va antes de {P9} y de {P5}, y enciende el aviso de «dejaron de salir respaldos», que ya está construido.",
       "pasos": [
-        "El código que guarda uno por hora ya está en staging: se desplegó el 23 de diciembre a las 20:22, hora del centro. Empieza por staging.",
-        "Railway → staging → respaldo → Settings → Deploy → Cron Schedule: cambia 0 4 * * * por 0 * * * *. En la franja, Details (debe salir sólo ese cambio) → Deploy. Los pasos completos están en deploy/railway/README.md §D, «Una vez».",
-        "Pasada la siguiente hora en punto, Deployments → el último → View Logs debe terminar en «respaldo: listo». Si no, pásame el log.",
-        "Si salió bien, ve a produccion → respaldo → Deployments. El último despliegue en verde debe ser del 23 de diciembre a las 20:22 o posterior. Si es más viejo, no cambies el horario y dímelo: con el código de antes se juntarían 720 archivos en un mes. Si es ése, cambia el horario igual que en staging.",
-        "La copia del disco: Railway → staging → Postgres → pestaña Backups. Busca el horario y enciende Daily.",
-        "Si no te deja, no subas de plan por esto: dime qué mensaje sale. La documentación de Railway no aclara si el plan Hobby la incluye.",
-        "Si te deja, haz lo mismo en produccion → Postgres. Railway cobra 0.15 USD por GB al mes por lo que guarda.",
-        "Dime qué viste: si quedaron los dos horarios, qué plan tienes, si la copia del disco quedó encendida y cuánto pesa."
+        {"parte": "A · Staging"},
+        {
+          "t": "[railway.com](https://railway.com) → proyecto **carta** → arriba, el selector en **staging** → tarjeta **respaldo** → **Settings** → **Deploy** → **Cron Schedule**. Borra lo que hay (0 4 * * *) y pega esto.",
+          "copia": "0 * * * *"
+        },
+        "En la franja de cambios pendientes pulsa **Details**: debe salir sólo ese cambio. Pulsa **Deploy**.",
+        "Pasada la siguiente hora en punto: **Deployments** → el último → **View Logs**. Debe terminar en «respaldo: listo». Si no, pégame lo que dice.",
+        {"parte": "B · Producción, sólo si staging salió bien"},
+        "Selector en **produccion** → **respaldo** → **Deployments**. El último en verde debe ser del 23 de diciembre a las 20:22 o más nuevo. Si es más viejo, no cambies nada y dímelo: esa versión no sabe borrar los de cada hora y se juntarían 720 archivos en un mes.",
+        {
+          "t": "Cambia ahí el horario igual que en staging y pulsa **Deploy**. Pasada la siguiente hora en punto, su último log también debe terminar en «respaldo: listo».",
+          "copia": "0 * * * *"
+        },
+        {"parte": "C · La copia diaria del disco"},
+        "Selector en **staging** → tarjeta **Postgres** → pestaña **Backups**. Busca los horarios, enciende **Daily** y guarda.",
+        "Si no te deja, no subas de plan por esto: cópiame el mensaje.",
+        "Si te dejó, haz lo mismo en **produccion**. Railway cobra 0.15 USD por GB al mes por lo que guarda.",
+        "Escríbeme «respaldo listo», si la copia del disco quedó encendida en los dos y qué plan de Railway tienes."
       ]
     },
     {
-      "id": "P13",
-      "titulo": "Dos cuentas desde tu laptop: las fotos sueltas y el reporte semanal, en staging",
-      "cuando": "Cuando quieras, antes del primer restaurante real. La primera vez hay que instalar el programa de Railway",
-      "por_que": "Con la primera cifra se decide si vale la pena borrar las fotos que quedaron sueltas antes de T-4.44. La segunda prueba el reporte que cada lunes le mandarás al restaurante: nadie lo ha corrido todavía dentro de Railway. Los dos sólo leen; ninguno cambia nada.",
+      "id": "P14",
+      "tanda": "navegador",
+      "corto": "encender hola@carta.cooking",
+      "titulo": "Encender el buzón hola@carta.cooking",
+      "tiempo": "5 min",
+      "con": "Navegador y otra cuenta de correo para probar",
+      "por_que": "Es la dirección a la que un dueño le escribe a Carta. Hoy el dominio no recibe correo: lo que manden ahí rebota. Es gratis y no cambia nada de la página ni de la app.",
+      "sirve": "Hace falta antes de publicar el aviso de privacidad, y recibe lo que alguien conteste a los correos de {P17}.",
       "pasos": [
-        "Instala el programa de Railway y crea tu llave: abre docs/plan/05_Operacion.md en GitHub, sección 10, y haz los pasos 2 y 3 de «Antes de la primera vez». La carpeta se enlaza a staging.",
-        "En esa carpeta, abre PowerShell y pega: [Console]::OutputEncoding = [Text.Encoding]::UTF8",
-        "Cuenta las fotos: railway ssh -i \"$HOME\\.ssh\\railway\" -e staging -s api -- /app/.venv/bin/python /app/scripts/fotos_sin_dueno.py. Te pide la contraseña de la llave. El título de la tabla debe decir staging. Cópiame la tabla entera.",
-        "Prueba el reporte, con el nombre corto de tu restaurante de prueba (lo que va al final de la entrada del personal, en Ajustes): railway ssh -i \"$HOME\\.ssh\\railway\" -e staging -s api -- /app/.venv/bin/python /app/scripts/reporte_semanal.py --restaurante EL-NOMBRE. Dime si salió y si se leen bien los acentos.",
-        "Al terminar: railway logout",
-        "Si dice que faltan variables, detente y cópiame el mensaje. No copies ninguna contraseña ni la dirección de la base."
+        "Abre [dash.cloudflare.com](https://dash.cloudflare.com) con la cuenta donde está carta.cooking. En el menú de la izquierda: **Compute** → **Email Service** → **Email Routing**.",
+        "**Destination Addresses** → escribe tu correo de siempre y envíalo. Cloudflare te manda un mensaje: ábrelo y pulsa **Verify email address**. Sin eso no deja seguir.",
+        "De vuelta en Email Routing: **Onboard Domain** → **carta.cooking** → **Done**. Cloudflare añade solo sus registros. Si te avisa que ya hay registros de otro proveedor, detente y dímelo.",
+        "**Routing Rules** → **Create routing rule**. En **Email pattern** escribe hola y elige carta.cooking. En **Action**, **Send to an email**. En **Destination**, tu correo. Pulsa **Save**.",
+        "Repite el paso anterior con alertas en lugar de hola.",
+        "Desde otra cuenta de correo, manda un mensaje a hola@carta.cooking. Si no te llega en unos minutos, mira en spam.",
+        "Escribe «correo listo». Yo compruebo los registros desde aquí. No me pases tu correo personal."
       ]
     },
     {
-      "id": "P2",
-      "titulo": "Comparar las capturas de T-4.11 con el prototipo",
-      "cuando": "Cuando quieras (lo dejaste para después)",
-      "por_que": "Lo pide el brief de T-4.11: la revisión del movimiento la haces tú.",
+      "id": "P15",
+      "tanda": "navegador",
+      "corto": "probar la baja de un restaurante",
+      "titulo": "Dar de baja un restaurante de prueba y volver a abrirlo",
+      "tiempo": "20 min, contando dos esperas de 5",
+      "con": "Computadora",
+      "por_que": "Es lo único de la baja que no se puede probar sin ti: que Google y el enlace del correo le digan al servidor que acabas de entrar. Es en staging, con restaurantes de prueba.",
+      "sirve": "Hace falta antes del primer restaurante real.",
       "pasos": [
-        "Abre el PR 117 en GitHub: https://github.com/KlvinLopez/carta/pull/117. Ahí están los videos o cuadros del movimiento.",
-        "En tu laptop, después del paso P3, abre prototipo/Prototipo Carta.html con doble clic.",
-        "Compara cada microinteracción y escribe en el chat lo que no se parezca, con el nombre de la pantalla."
+        "Entra a [staging.carta.cooking/admin](https://staging.carta.cooking/admin). Necesitas dos restaurantes de prueba sin mesas abiertas. Si te falta uno, créalo en [staging.carta.cooking/admin/alta](https://staging.carta.cooking/admin/alta): basta con el primer paso.",
+        "Espera más de 5 minutos sin volver a entrar. La baja sólo se la acepta a quien entró hace poco, y eso es lo que vas a probar.",
+        {"parte": "El primer restaurante, con Google"},
+        "**Ajustes** → hasta abajo, **Dar de baja**. Escribe su nombre y toca **Dar de baja**. Debe decir «Entra otra vez», sin sacarte del panel.",
+        "Toca **Entrar con Google** y elige una cuenta de Google que nunca haya entrado a Carta. Debe decir que ésa no es la cuenta de este panel.",
+        "Mira en [console.firebase.google.com](https://console.firebase.google.com) → **carta-staging** → **Authentication** → **Users** si esa cuenta apareció en la lista. Apúntalo.",
+        "Toca **Entrar con Google** otra vez, ahora con tu cuenta. Vuelves a la hoja y todavía no se ha dado de baja nada. Toca **Dar de baja**: la pantalla cambia a «… está de baja». Si te vuelve a pedir que entres, detente y dímelo.",
+        "Toca **Volver a abrir**: regresas a tu panel. Ese restaurante no se puede dar de baja otra vez en 24 horas.",
+        {"parte": "El segundo, con el enlace del correo"},
+        "Espera otros 5 minutos y repite con el segundo restaurante, pero toca **Enviarme un enlace al correo**.",
+        "Abre el enlace en el mismo navegador: debe llegar a la hoja con el campo vacío y sin haber dado de baja nada. Escribe el nombre y dale de baja ahí.",
+        "Regresa a la primera pestaña: también debe decir que está de baja. Toca **Volver a abrir**.",
+        "Escribe «baja probada», si la otra cuenta apareció en Firebase y lo que haya sido distinto."
       ]
     },
     {
-      "id": "P3",
-      "titulo": "T-4.12: el frontend en tu laptop con Windows",
-      "cuando": "Cuando tengas la laptop",
-      "por_que": "La guarda de nombres ya está en la CI (PR 116), pero sólo Windows comprueba que el build y las pruebas salgan con 0. Tu copia local es de agosto: el mensaje no la toca y trabaja en un clon nuevo.",
+      "id": "P16",
+      "tanda": "cuentas",
+      "corto": "el aviso de caída (HetrixTools)",
+      "titulo": "HetrixTools: que tu teléfono te avise si Carta se cae",
+      "tiempo": "15 min",
+      "con": "Navegador y tu teléfono con Telegram",
+      "por_que": "Pregunta cada minuto, desde 4 ciudades, si Carta contesta. Si no, te escribe por Telegram y por correo. Es gratis. Ya leí sus términos por ti: no prohíben usarlo para un negocio; sólo piden una cuenta por persona u organización.",
+      "sirve": "Va antes de {P18}.",
       "pasos": [
-        "Abre Claude Code en la laptop con la carpeta carta como carpeta de trabajo (en la app de escritorio, elige esa carpeta al abrir la sesión).",
-        "Pega el mensaje de abajo tal cual. Instala Node si hace falta y te pide permiso para cada comando.",
-        "Si instala Node y te pide reiniciar la sesión, ciérrala, ábrela otra vez en la misma carpeta y pega el mismo mensaje.",
-        "Cuando termine, pega su respuesta en el chat de la maestra."
-      ],
-      "mensaje": "Eres una sesión local en mi laptop con Windows. Tu única tarea es comprobar T-4.12 («El frontend compila en Windows y macOS»): que el build y las pruebas del frontend salgan con 0 en Windows. No cambies código ni documentos, no hagas commit ni push, no borres nada y no toques la copia que está en esta carpeta.\n\n1. Copia de esta carpeta, sólo para informar: corre git status --short, git branch --show-current y git log -1 --oneline. Anota lo que salga y no cambies nada en ella, aunque tenga cambios sin commit.\n2. Node: corre node -v y npm -v. Hace falta Node 22 o más y npm 10 o más (frontend/package.json, engines). Si falta o es más viejo, instala la versión LTS con: winget install --id OpenJS.NodeJS.LTS -e --accept-package-agreements --accept-source-agreements. Después vuelve a comprobar las versiones. Si el comando node todavía no aparece, prueba con la ruta completa (en PowerShell: & \"C:\\Program Files\\nodejs\\node.exe\" -v); si tampoco, dime que reinicie la sesión y detente. Si winget no existe, dime que instale Node 22 LTS desde nodejs.org y detente.\n3. Clon nuevo, junto a esta carpeta: git clone --filter=blob:none https://github.com/KlvinLopez/carta.git ..\\carta-t412 (si ..\\carta-t412 ya existe, entra en ella y corre git fetch origin y git switch --detach origin/master). Trabaja sólo ahí.\n4. En ..\\carta-t412 anota git rev-parse --short HEAD y git config core.autocrlf.\n5. Corre npm --prefix frontend ci y anota su código de salida.\n6. Corre npm --prefix frontend run build y anota su código de salida.\n7. Entra a la carpeta frontend del clon, corre npx vitest run y anota su código de salida.\nEn PowerShell el código de salida es $LASTEXITCODE; en Git Bash, $?. Si algún paso falla, sigue con los demás cuando se pueda.\n\nRespóndeme con un solo bloque: lo que viste en el paso 1, las versiones de node y npm (y si instalaste Node), el commit del clon, core.autocrlf, los tres códigos de salida y, si alguno no es 0, las primeras 30 líneas de su error."
-    },
-    {
-      "id": "P5",
-      "titulo": "El PR de VERSION para v0.3.0",
-      "cuando": "Junto con P6, cuando lo pidas: después de P1 y de lo que entra antes de v0.3.0",
-      "por_que": "Producción es tuya: tú pides la versión, fusionas el PR y apruebas el despliegue. Antes de v0.3.0 entran la mudanza del panel (A3), los avisos de una mesa sin movimiento (A4) y la revisión de textos de C6. El archivo para volver a v0.2.0 si algo sale mal (T-4.62) ya está. A2, A5, A6, A7 y «Yo pago la de Ana» (B15) ya están en master.",
-      "pasos": [
-        "Dime en el chat: «Abre el PR de VERSION para v0.3.0».",
-        "La maestra abre un PR que sólo cambia el archivo VERSION. Su descripción es tu guía de revisión: los PR desde v0.2.0, en orden, con lo que cambia y su riesgo.",
-        "Léelo en GitHub (comenta ahí si algo no te cuadra) y, cuando estés conforme, pulsa Merge pull request.",
-        "Publicar versión espera hasta 20 min a que la CI de master pase, crea la etiqueta v0.3.0 y lanza el despliegue.",
-        "GitHub te avisa: Actions → Despliegue a producción → la corrida → Review deployments → marca produccion → Approve and deploy. v0.3.0 trae varias migraciones: apruébala con los restaurantes cerrados y entre el minuto 10 y el 45 de cualquier hora: en punto corre el respaldo.",
-        "Espera los cuatro trabajos en verde: verificar, produccion, humo y publicar.",
-        "Ese día cada teléfono del personal necesita tu autorización (Personal → Aparatos autorizados) y todos vuelven a escribir su PIN una vez.",
-        "Si algo sale mal, no pulses Rollback todavía: lee antes «Rollback a v0.2.0» en deploy/README.md §4. Volver apaga la app del personal, así que primero avisas a cada restaurante; y después del Rollback pegas en la base el archivo deploy/rollback/v0.2.0.sql, que destraba las mesas con la cuenta cerrada."
-      ]
-    },
-    {
-      "id": "P6",
-      "titulo": "Los pendientes de seguridad de los paneles",
-      "cuando": "Junto con P5",
-      "por_que": "Son ajustes de tus cuentas.",
-      "pasos": [
-        "Los pasos te los doy en el chat, no aquí: este registro está en el repositorio, que es público (lección 87: el estado de seguridad de una cuenta no se escribe en el repositorio).",
-        "Más adelante, cuando te avise (dos semanas sin un rojo falso): GitHub → el repositorio → Settings → Rules → Rulesets → «master protegido» → Require status checks to pass → Add checks → «Guiones de Chromium (verificar-*)» → Save changes. Desde ese día un PR que rompa la entrada, la línea de avisos, el menú sin red o la cámara del panel no se puede fusionar."
-      ]
-    },
-    {
-      "id": "P7",
-      "titulo": "Llevar los borradores legales a un abogado",
-      "cuando": "Antes del primer restaurante",
-      "por_que": "Los borradores de T-4.5 ya están en master (PR 138), pero no valen hasta que los revise un abogado de datos personales en México, y les faltan cuatro datos que sólo tú puedes ver (huecos H1 a H4 del inventario).",
-      "pasos": [
-        "Abre docs/legal/inventario-de-datos.md en GitHub y busca la tabla de huecos (H1 a H4).",
-        "H1: en el panel de Railway y en el de Cloudflare (R2), anota en qué región y país corren los servidores y el bucket.",
-        "H2: en la documentación del plan que pagas en Railway y en Cloudflare, anota cuántos días guardan los registros (los de Cloudflare llevan IP), con el nombre del plan y la fecha.",
-        "H3 ya está contestada (19 de diciembre de 2026): Sentry se enciende con T-4.2. H4: la maestra busca en los términos vigentes de la API de Anthropic si guarda el PDF y cuánto tiempo, y te enseña la fuente.",
-        "Escribe las respuestas de H1 y H2 en el chat de la sesión maestra: ella las pone en el inventario y en el aviso.",
-        "Pregúntale también qué obliga la ley a guardar cuando un restaurante se da de baja y cuánto tiempo, y si vale borrar sólo cuando el dueño lo pida. Es la pregunta 4 de docs/legal/preguntas-para-el-abogado.md. De eso depende poder borrar (E2).",
-        "Busca un abogado de datos personales en México. Cuando lo tengas, dile a la maestra: te prepara el paquete con los cinco borradores y docs/legal/preguntas-para-el-abogado.md."
+        "Entra a [hetrixtools.com](https://hetrixtools.com) → **Sign Up** → confirma tu correo → entra a su panel.",
+        "En tu teléfono instala Telegram si no lo tienes. Busca el bot hetrixtools_bot y pulsa **START**: te contesta con un número, tu **Chat ID**.",
+        "En el panel de HetrixTools: **Contact Lists** → **New contact list** → nombre Calvin → **Add a channel** → **Telegram** → pega el Chat ID. Otra vez **Add a channel** → **Email** → tu correo. Pulsa **Create list**.",
+        "En cada uno de los dos canales pulsa **Send a test**. Deben llegarte el mensaje de Telegram y el correo.",
+        {
+          "t": "**Uptime Monitors** → **Add Monitor** → **Website**. En **Monitor Name**: Carta staging. En **Website Link**, pega esta dirección. En **Contact List**: Calvin. En **Keyword**: ok. En **Locations**, las 4 que deja el plan gratis, de preferencia en América.",
+          "copia": "https://staging.carta.cooking/health"
+        },
+        "En los ajustes avanzados de ese monitor: **Checkup Frequency** cada minuto, **Number Of Failed Tries** 1 y **Number Of Failed Locations** 2. Pulsa **Add Monitor**.",
+        {
+          "t": "Repite los dos pasos anteriores con el nombre Carta producción y esta dirección.",
+          "copia": "https://carta.cooking/health"
+        },
+        "Espera unos minutos: los dos deben salir en verde. Si uno marca caída y la dirección abre en tu navegador, dímelo.",
+        "Pon un recordatorio en tu calendario cada 80 días: entrar a su panel. El plan gratis pide hacerlo al menos una vez cada 90.",
+        "Escribe «Hetrix listo». Cuando la mudanza del panel esté en staging te digo qué palabra poner en lugar de ok, para que avise también de otra falla."
       ]
     },
     {
       "id": "P8",
-      "titulo": "Las cuentas de T-4.2: errores, caídas y el correo de las comandas sin atender",
-      "cuando": "Ya: T-4.2 quedó construida el 19 de diciembre de 2026 y está apagada hasta que pongas estas cuentas; su prueba final espera a ellas",
-      "por_que": "T-4.2 (observabilidad, 04 §8) necesita servicios gratuitos que se abren con tu cuenta: Sentry para los errores de la API y de la PWA, HetrixTools y el monitor de caídas de Sentry para enterarte si la API se cae (decisión B18), y Resend para el correo de las comandas sin atender más de 10 minutos (G1), que 02 §3 ya eligió. La hija escribió el código; las cuentas y sus llaves son tuyas.",
+      "tanda": "cuentas",
+      "corto": "los errores (Sentry)",
+      "titulo": "Sentry: enterarte de los errores antes que un restaurante",
+      "tiempo": "25 min",
+      "con": "Navegador",
+      "por_que": "Cuando algo falla en el servidor o en un teléfono, Sentry te manda un correo con el detalle, sin datos del comensal. Además vigila producción por su cuenta, como segundo aviso de caída. Es gratis.",
+      "sirve": "Va antes de {P18}. En producción lo enciendes el día de {P5}.",
       "pasos": [
-        "Sigue la sección L de deploy/railway/README.md, que la hija de T-4.2 dejó paso a paso y en PowerShell: ahí dice qué cuenta abrir, qué variable crear en Railway y cómo comprobar cada una.",
-        "Sentry: una organización con dos proyectos, uno de Python para la API y otro de navegador para la PWA, con la opción que impide guardar direcciones IP. En el de la PWA, «Allowed Domains» y un límite de eventos por llave, porque su DSN viaja en la página. Los dos DSN los pones tú en Railway (SENTRY_DSN y VITE_SENTRY_DSN): no hace falta pasarlos por el chat ni entran al repositorio.",
-        "El aviso de caída (B18): una cuenta gratis de HetrixTools con un monitor sobre /health de staging y otro sobre el de producción, cada minuto, con el aviso a tu teléfono por Telegram (el bot hetrixtools_bot te da el número que pide), y en Sentry el monitor de caídas sobre producción con 2 fallos seguidos y aviso por correo. Antes del piloto, confirma en los términos de HetrixTools que el plan gratis admite un negocio, y entra a su panel una vez cada 90 días.",
-        "Resend: la cuenta, el dominio carta.cooking verificado con los registros DNS que pida en Cloudflare, y una llave sólo para enviar que guardas tú en Railway como variable sellada (RESEND_API_KEY). Nunca en el chat ni en el repositorio. El correo de las comandas sin atender va a cada restaurante (B17), y a ti sólo un resumen si les pasa a varios a la vez. Empieza por staging: ahí ya puedes probar también el correo con botón (B22). En producción no pongas la llave hasta que publiques la próxima versión, que trae esa comprobación; el punto 4 bis de la sección L dice cómo contar qué restaurantes se quedarían sin avisos.",
-        "La prueba final (sección L, punto 4): el error forzado en Sentry, el correo de G1 y la lectura de /metrics cuando quieras. El paso que apaga staging para ver el aviso de HetrixTools, desde el lunes 21 y avisándole antes a la maestra: anota cuántos minutos tardó en llegarte.",
-        "Avísale a la maestra en el chat cuando estén: ella marca la prueba final en el plan."
+        {"parte": "A · La cuenta y los dos proyectos"},
+        "Entra a [sentry.io](https://sentry.io) → **Get started** → crea tu cuenta. En **Create Organization** pon de nombre carta y elige dónde se guardan los datos: Estados Unidos o Unión Europea. Las dos sirven, pero después no se puede cambiar. Apunta cuál elegiste.",
+        "**Create Project** → plataforma **Python** → nombre carta-api → crear. Si te enseña código para pegar, ignóralo: Carta ya lo trae.",
+        "Otra vez **Create Project** → plataforma **Browser JavaScript** → nombre carta-pwa → crear.",
+        "**Settings** → **Projects** → **carta-api** → **Security & Privacy** → activa **Prevent Storing of IP Addresses**. Haz lo mismo en **carta-pwa**.",
+        {
+          "t": "Sólo en **carta-pwa**, en esa misma pantalla, busca **Allowed Domains**, deja estas cuatro líneas y guarda.",
+          "copia": "carta.cooking\npanel.carta.cooking\nstaging.carta.cooking\npanel-staging.carta.cooking"
+        },
+        "En cada proyecto: **Alerts** → **Create Alert** → **Issues**. Una regla que te mande un correo cuando aparezca un error nuevo (la que Sentry propone sirve), y otra cuando haya más de 10 eventos en un minuto.",
+        {"parte": "B · Conectarlo con staging"},
+        "En Sentry: **Settings** → **Projects** → **carta-api** → **Client Keys (DSN)** → copia el campo **DSN**.",
+        {
+          "t": "[railway.com](https://railway.com) → proyecto **carta** → selector en **staging** → tarjeta **api** → **Variables** → **New Variable**. Con este nombre, pega el DSN de carta-api y pulsa **Add**.",
+          "copia": "SENTRY_DSN"
+        },
+        {"t": "Copia ahora el DSN de **carta-pwa** y crea otra variable con este nombre.", "copia": "VITE_SENTRY_DSN"},
+        "Pulsa **Deploy** en la franja de cambios pendientes y espera a que **api** diga **Active**: tarda de 3 a 6 minutos.",
+        {"parte": "C · El segundo aviso de caída, sobre producción"},
+        {
+          "t": "Abre [sentry.io/monitors/new](https://sentry.io/monitors/new/) → **Uptime**. Pega esta dirección en **URL**. **Method**: GET. **Interval**: 1 minute. **Failure Tolerance**: 2. Proyecto: carta-api. Guarda.",
+          "copia": "https://carta.cooking/health"
+        },
+        "**Alerts** → **Create Alert** → la de uptime → ese monitor → que te mande un correo.",
+        "Escribe «Sentry listo» y qué región elegiste: va en el aviso de privacidad."
+      ]
+    },
+    {
+      "id": "P17",
+      "tanda": "cuentas",
+      "corto": "los correos de Carta (Resend)",
+      "titulo": "Resend: los correos que manda Carta",
+      "tiempo": "25 min",
+      "con": "Navegador y dos correos tuyos",
+      "por_que": "Con esto Carta le avisa a un restaurante cuando lleva más de 10 minutos con una comanda sin atender, y comprueba su correo con un botón. A ti sólo te llega un resumen si les pasa a varios a la vez. Es gratis hasta 100 correos al día. Por ahora sólo en staging.",
+      "sirve": "Va antes de {P18}. En producción se enciende después de publicar, en {P19}.",
+      "pasos": [
+        {"parte": "A · La cuenta y el dominio"},
+        "Entra a [resend.com](https://resend.com) → **Sign up** → confirma tu correo.",
+        "**Domains** → **Add Domain** → escribe carta.cooking → **Add**. Te enseña una tabla de registros. No enciendas **Receiving**, ni el seguimiento de clics o de aperturas.",
+        "En otra pestaña: [dash.cloudflare.com](https://dash.cloudflare.com) → **carta.cooking** → **DNS** → **Records** → **Add record**, uno por cada fila de la tabla. Copia **Type**, **Name** y **Content** tal cual; si es MX, también **Priority**. En **Proxy status** deja **DNS only**, la nube gris.",
+        "De vuelta en Resend, en el dominio: **Verify DNS Records**. Puede tardar unos minutos: termina cuando dice **Verified** en verde.",
+        {"parte": "B · Conectarlo con staging"},
+        "En Resend: **API Keys** → **Create API Key**. **Name**: carta-staging. **Permission**: **Sending access**. **Domain**: carta.cooking. Pulsa **Add**. La llave se ve una sola vez: déjala en pantalla para el siguiente paso y no la pegues en el chat.",
+        {
+          "t": "[railway.com](https://railway.com) → proyecto **carta** → selector en **staging** → tarjeta **api** → **Variables** → **New Variable**. Con este nombre, pega la llave y pulsa **Add**. Después, a la derecha de la variable: **⋮** → **Seal**.",
+          "copia": "RESEND_API_KEY"
+        },
+        {
+          "t": "Crea otra variable: el nombre y el valor son éstos.",
+          "copia": ["ALERTAS_CORREO_DE", "alertas@carta.cooking"]
+        },
+        {
+          "t": "Y una más, con este nombre y tu correo como valor: ahí te llega el resumen.",
+          "copia": "ALERTAS_CORREO_PARA"
+        },
+        "Pulsa **Deploy** en la franja y espera a que **api** diga **Active**.",
+        {"parte": "C · Probar el correo con botón"},
+        "Entra a [staging.carta.cooking/admin/ajustes](https://staging.carta.cooking/admin/ajustes). En **Correo** escribe una dirección tuya distinta de la que usas para entrar y pulsa **Guardar cambios**. Debajo debe decir «Falta comprobarlo» o «Te mandamos un correo». Si sale el botón **Mandar el correo**, tócalo.",
+        "Abre ese correo y toca **Sí, avísenme aquí**. Recarga Ajustes: debe decir «Comprobado.». Deja esa dirección puesta.",
+        "Escribe «Resend listo»."
+      ]
+    },
+    {
+      "id": "P18",
+      "tanda": "cuentas",
+      "corto": "la prueba de los avisos",
+      "titulo": "La prueba final de los avisos, en staging",
+      "tiempo": "40 min, contando una espera de 15",
+      "con": "Computadora con PowerShell y tu teléfono",
+      "antes": ["P11", "P16", "P8", "P17"],
+      "por_que": "Compruebas con tus ojos que un error, una comanda olvidada y una caída sí te avisan.",
+      "sirve": "Cierra los avisos de staging. En producción se encienden en {P5} y {P19}.",
+      "pasos": [
+        {"parte": "A · Una contraseña para las métricas"},
+        {
+          "t": "Abre PowerShell (tecla Windows → escribe PowerShell → Enter) y pega esta línea. Sale una contraseña de unos 44 caracteres: guárdala en tu gestor de contraseñas como «Carta METRICAS_TOKEN staging».",
+          "copia": "$b = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)"
+        },
+        {
+          "t": "[railway.com](https://railway.com) → **carta** → **staging** → **api** → **Variables** → **New Variable**. Con este nombre, pega la contraseña → **Add** → **⋮** → **Seal** → **Deploy**. Espera **Active**.",
+          "copia": "METRICAS_TOKEN"
+        },
+        {
+          "t": "En PowerShell pega esta línea y pulsa Enter. Se queda esperando: pega ahí la contraseña (no se ve) y pulsa Enter otra vez. No cierres esa ventana hasta el final.",
+          "copia": "$token = [System.Net.NetworkCredential]::new(\"\", (Read-Host \"METRICAS_TOKEN de staging\" -AsSecureString)).Password"
+        },
+        {"parte": "B · Un error te avisa"},
+        {
+          "t": "Pega esta línea: provoca un error a propósito. Debe contestar 500. Si contesta 404, la contraseña no es la misma que pusiste en Railway.",
+          "copia": "$r = try { Invoke-WebRequest -Method Post -UseBasicParsing -Uri https://staging.carta.cooking/metrics/prueba-de-error -Headers @{ Authorization = \"Bearer $token\" } } catch { $_.Exception.Response }; [int]$r.StatusCode"
+        },
+        "En [sentry.io](https://sentry.io) → **carta-api** → **Issues** debe aparecer en segundos «Prueba de error de Carta», y a ti un correo. Ábrelo y comprueba que no enseña ninguna dirección IP, usuario ni cookies.",
+        {
+          "t": "Abre [staging.carta.cooking](https://staging.carta.cooking/), tecla **F12** → pestaña **Console**, pega esta línea y Enter. Si Chrome no te deja pegar, escribe antes allow pasting y Enter. Debe aparecer en Sentry → **carta-pwa** → **Issues**.",
+          "copia": "setTimeout(() => { throw new Error('prueba de la PWA') })"
+        },
+        "Haz lo mismo en [panel-staging.carta.cooking](https://panel-staging.carta.cooking/). Si éste no llega, falta esa dirección en **Allowed Domains** de carta-pwa.",
+        {
+          "t": "De vuelta en PowerShell, las métricas: debe salir una lista larga con números. Dime sólo si salió.",
+          "copia": "Invoke-RestMethod -Uri https://staging.carta.cooking/metrics -Headers @{ Authorization = \"Bearer $token\" } | ConvertTo-Json -Depth 6"
+        },
+        {"parte": "C · Una comanda olvidada le avisa al restaurante"},
+        "En una mesa de prueba de staging, pide algo, confirma y no la atiendas. Entre 10 y 15 minutos después debe llegar un correo a la dirección que dejaste en Ajustes: empieza con «Aviso automático de Carta» y dice la mesa y los minutos. Llega uno solo.",
+        "Al correo del resumen (ALERTAS_CORREO_PARA) no debe llegar nada: es para cuando les pasa a varios restaurantes. Atiende la comanda y libera la mesa.",
+        {"parte": "D · Una caída te avisa"},
+        "Escríbeme «voy a apagar staging» y espera mi «adelante».",
+        "[railway.com](https://railway.com) → **staging** → **api** → **Deployments** → el que está activo → **⋮** → **Remove**. Fíjate bien en que diga staging. Mira la hora.",
+        "Espera el mensaje de Telegram: debe llegar en 3 minutos o menos. Apunta cuántos tardó.",
+        "Enciéndela otra vez: **Deployments** → el último → **⋮** → **Redeploy**. Entre 3 y 6 minutos después, [staging.carta.cooking/health](https://staging.carta.cooking/health) vuelve a contestar y Telegram te dice que ya está arriba.",
+        "Cierra PowerShell y escribe «avisos probados», cuántos minutos tardó Telegram y lo que haya sido distinto."
+      ]
+    },
+    {
+      "id": "P7",
+      "tanda": "legal",
+      "corto": "el abogado",
+      "titulo": "Un abogado para el aviso de privacidad y los términos",
+      "tiempo": "10 min tuyos; el abogado, semanas",
+      "con": "Navegador y teléfono",
+      "por_que": "Los borradores ya están escritos, pero no valen hasta que los revise un abogado de datos personales en México. Es corto para ti y largo para él: por eso conviene empezar antes de necesitarlo.",
+      "sirve": "Hace falta antes del primer restaurante real.",
+      "pasos": [
+        {"parte": "A · Dos datos que sólo tú puedes ver"},
+        "[railway.com](https://railway.com) → **carta** → selector en **produccion** → tarjeta **api** → **Settings** → en **Deploy**, el apartado **Regions**. Apunta la región. Mira lo mismo en la tarjeta **Postgres**.",
+        "Dime esa región y qué plan pagas en Railway. Con eso busco cuántos días guardan los registros y termino de llenar el aviso. Lo de Cloudflare ya lo leí yo.",
+        {"parte": "B · El abogado"},
+        "Busca uno que trabaje con protección de datos personales en México. Si no conoces a nadie, dímelo y te armo una lista de dónde buscar y qué preguntarles antes de contratar.",
+        "Cuando lo tengas, escribe «ya tengo abogado». Te preparo un solo paquete con los borradores y las preguntas, ya redactadas, para que nada más se lo reenvíes.",
+        "Cuando conteste, pégame sus respuestas y yo corrijo los documentos."
+      ]
+    },
+    {
+      "id": "P3",
+      "tanda": "laptop",
+      "corto": "Carta en tu laptop",
+      "titulo": "Comprobar que Carta se construye en Windows",
+      "tiempo": "5 min tuyos; lo demás corre solo",
+      "con": "Laptop con Claude Code",
+      "por_que": "Sólo tu Windows puede decirlo. De paso deja instalado Node y una copia nueva de Carta, que usan los pasos siguientes.",
+      "sirve": "Va antes de {P2}, {P13}, {P10} y {P9}.",
+      "pasos": [
+        "Abre Claude Code en la laptop y elige tu carpeta carta como carpeta de trabajo.",
+        "Copia el mensaje de abajo con su botón y pégalo tal cual. Si te pide permiso para un comando, léelo y acéptalo.",
+        "Si instala Node y te pide reiniciar la sesión, ciérrala, ábrela otra vez en la misma carpeta y pega el mismo mensaje.",
+        "Cuando termine, copia su respuesta y pégala en este chat."
+      ],
+      "mensaje": "Eres una sesión local en mi laptop con Windows. Tu única tarea es comprobar T-4.12 («El frontend compila en Windows y macOS»): que el build y las pruebas del frontend salgan con 0 en Windows. No cambies código ni documentos, no hagas commit ni push, no borres nada y no toques la copia que está en esta carpeta.\n\n1. Copia de esta carpeta, sólo para informar: corre git status --short, git branch --show-current y git log -1 --oneline. Anota lo que salga y no cambies nada en ella, aunque tenga cambios sin commit.\n2. Node: corre node -v y npm -v. Hace falta Node 22 o más y npm 10 o más (frontend/package.json, engines). Si falta o es más viejo, instala la versión LTS con: winget install --id OpenJS.NodeJS.LTS -e --accept-package-agreements --accept-source-agreements. Después vuelve a comprobar las versiones. Si el comando node todavía no aparece, prueba con la ruta completa (en PowerShell: & \"C:\\Program Files\\nodejs\\node.exe\" -v); si tampoco, dime que reinicie la sesión y detente. Si winget no existe, dime que instale Node 22 LTS desde nodejs.org y detente.\n3. Clon nuevo, junto a esta carpeta: git clone --filter=blob:none https://github.com/KlvinLopez/carta.git ..\\carta-t412 (si ..\\carta-t412 ya existe, entra en ella y corre git fetch origin y git switch --detach origin/master). Trabaja sólo ahí.\n4. En ..\\carta-t412 anota git rev-parse --short HEAD y git config core.autocrlf.\n5. Corre npm --prefix frontend ci y anota su código de salida.\n6. Corre npm --prefix frontend run build y anota su código de salida.\n7. Entra a la carpeta frontend del clon, corre npx vitest run y anota su código de salida.\nEn PowerShell el código de salida es $LASTEXITCODE; en Git Bash, $?. Si algún paso falla, sigue con los demás cuando se pueda.\n\nRespóndeme con un solo bloque: lo que viste en el paso 1, las versiones de node y npm (y si instalaste Node), el commit del clon, core.autocrlf, los tres códigos de salida y, si alguno no es 0, las primeras 30 líneas de su error."
+    },
+    {
+      "id": "P2",
+      "tanda": "laptop",
+      "antes": ["P3"],
+      "corto": "comparar el movimiento con el prototipo",
+      "titulo": "Comparar el movimiento de las pantallas con el prototipo",
+      "tiempo": "15 min",
+      "con": "Laptop",
+      "por_que": "El movimiento de las pantallas (los rebotes, las hojas que suben) lo juzgas tú. No detiene nada: si no tienes tiempo, sáltalo.",
+      "sirve": "Es una revisión a tu gusto; ningún otro paso la necesita.",
+      "pasos": [
+        "Abre [los cuadros del movimiento en GitHub](https://github.com/KlvinLopez/carta/pull/117).",
+        "En la laptop abre la carpeta carta-t412, que dejó {P3} junto a tu carpeta carta → **prototipo** → doble clic en **Prototipo Carta.html**.",
+        "Compara y escribe en el chat lo que no se parezca, con el nombre de la pantalla. Si todo se parece: «movimiento bien»."
+      ]
+    },
+    {
+      "id": "P13",
+      "tanda": "laptop",
+      "antes": ["P3"],
+      "corto": "las dos cuentas de staging",
+      "titulo": "Dos cuentas desde tu laptop: fotos sueltas y el reporte semanal",
+      "tiempo": "25 min la primera vez",
+      "con": "Laptop con PowerShell",
+      "por_que": "La primera cifra dice si vale la pena borrar las fotos viejas que quedaron sueltas. La segunda prueba el reporte que cada lunes le mandarás al restaurante. Las dos sólo leen; no cambian nada.",
+      "sirve": "Hace falta antes del primer restaurante real: con esto queda listo el reporte de cada lunes.",
+      "pasos": [
+        {"parte": "A · Una sola vez: el programa de Railway y tu llave"},
+        {
+          "t": "Abre PowerShell y pega estas dos líneas. La primera deja correr, sólo en esta ventana, los programas que se instalan con la segunda.",
+          "copia": "Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned -Force\nnpm install -g @railway/cli"
+        },
+        {"t": "Entra con tu cuenta: abre el navegador solo.", "copia": "railway login"},
+        {
+          "t": "Crea una llave sólo para esto. Pide una contraseña dos veces: ponla, no la dejes vacía, y guárdala en tu gestor de contraseñas.",
+          "copia": "mkdir \"$HOME\\.ssh\" -Force | Out-Null; ssh-keygen -t ed25519 -f \"$HOME\\.ssh\\railway\""
+        },
+        {
+          "t": "Regístrala en tu cuenta.",
+          "copia": "railway ssh keys add --key \"$HOME\\.ssh\\railway.pub\" --name laptop"
+        },
+        {
+          "t": "Crea una carpeta aparte y enlázala. Te pregunta tres cosas: elige el proyecto **carta**, el environment **staging** y el servicio **api**.",
+          "copia": "mkdir \"$HOME\\carta-railway\" -Force | Out-Null; cd \"$HOME\\carta-railway\"; railway link"
+        },
+        {"parte": "B · Las dos cuentas"},
+        {"t": "Para que se lean bien los acentos.", "copia": "[Console]::OutputEncoding = [Text.Encoding]::UTF8"},
+        {
+          "t": "Las fotos sueltas. Te pide la contraseña de la llave. El título de la tabla debe decir staging. Cópiame la tabla entera.",
+          "copia": "railway ssh -i \"$HOME\\.ssh\\railway\" -e staging -s api -- /app/.venv/bin/python /app/scripts/fotos_sin_dueno.py"
+        },
+        {
+          "t": "El reporte. Antes de pegar, cambia EL-NOMBRE por el de tu restaurante de prueba: es lo que va al final del enlace «Entrada del personal», en Ajustes. Dime si salió y si se leen bien los acentos.",
+          "copia": "railway ssh -i \"$HOME\\.ssh\\railway\" -e staging -s api -- /app/.venv/bin/python /app/scripts/reporte_semanal.py --restaurante EL-NOMBRE"
+        },
+        {"t": "Al terminar, cierra la sesión.", "copia": "railway logout"},
+        "Si algún comando dice que faltan variables, detente y cópiame el mensaje. No copies ninguna contraseña ni la dirección de la base."
+      ]
+    },
+    {
+      "id": "P10",
+      "tanda": "laptop",
+      "antes": ["P3"],
+      "corto": "los agentes de prueba",
+      "titulo": "Los agentes que recorren la carta como comensales",
+      "tiempo": "45 min",
+      "con": "Laptop con Claude Code y tu teléfono",
+      "por_que": "Elegiste validar primero con este plugin y después revalidar tú. Siete agentes con distinto carácter recorren la página y te dan un informe con capturas. Usan tu plan de Claude: en la corrida que publica su autor fueron 88 segundos y 0.48 USD. Es un programa de un tercero: si te pide algo raro, detente y pégame el mensaje.",
+      "sirve": "Va antes de {P1}: lo que encuentre se corrige antes de que juntes los teléfonos.",
+      "pasos": [
+        "En el panel de staging → **Mesas**, crea una mesa sólo para esto y descarga su QR. Escanéalo con tu teléfono y pásate la dirección a la laptop: empieza con https://staging.carta.cooking/m/. Nunca uses una de producción.",
+        {
+          "t": "Abre PowerShell y mira qué Node tienes. Hace falta 22.18 o más nuevo; si es más viejo, instala el actual desde [nodejs.org](https://nodejs.org).",
+          "copia": "node --version"
+        },
+        {
+          "t": "Crea una carpeta aparte y abre ahí Claude Code.",
+          "copia": "mkdir \"$HOME\\pruebas-carta\" -Force | Out-Null; cd \"$HOME\\pruebas-carta\"; claude"
+        },
+        {
+          "t": "Si dice que no reconoce claude, instálalo con esta línea, cierra PowerShell, ábrelo otra vez y repite el paso anterior.",
+          "copia": "irm https://claude.ai/install.ps1 | iex"
+        },
+        {
+          "t": "Dentro de Claude Code, estos dos comandos, uno por uno.",
+          "copia": [
+            "/plugin marketplace add pierridotite/web-agent-testers",
+            "/plugin install web-agent-testers@web-agent-testers"
+          ]
+        },
+        {
+          "t": "Ahora éste, un espacio y la dirección de la mesa. La primera vez te ofrece instalar navegadores: acéptalo. Deja encendidas las preguntas de permiso y lee cada una. Si no reconoce el comando, cierra Claude Code y ábrelo otra vez.",
+          "copia": "/web-agent-testers:test-site"
+        },
+        "Pueden ver el menú, buscar, filtrar y armar su orden, pero no pedir: para eso hace falta la llave de la mesa. Con eso basta.",
+        "Al terminar, abre el informe: carpeta pruebas-carta → **web-agent-testers** → **report** → **index.html**. Copia aquí lo que dice el archivo REPORT de la carpeta web-agent-testers, sin la dirección de la mesa si aparece.",
+        "Da de baja esa mesa en el panel. No subas la carpeta a ningún lado: sus capturas pueden traer la dirección de la mesa."
       ]
     },
     {
       "id": "P9",
-      "titulo": "La primera restauración real de un respaldo y, el mismo día, el ensayo de recuperar staging",
-      "cuando": "Antes del primer restaurante real. La restauración, después, una vez al mes",
-      "por_que": "Un respaldo que nadie ha restaurado no es un respaldo. Los guiones ya se probaron en la sesión con una llave desechable; que el respaldo de Railway se abre con tu llave, y que la guía para recuperar producción funciona en el panel de verdad, sólo lo puedes probar tú. La sesión no tiene tu llave de age ni las credenciales de R2, y no debe tenerlas.",
+      "tanda": "laptop",
+      "antes": ["P12", "P3"],
+      "corto": "restaurar un respaldo",
+      "titulo": "Restaurar un respaldo de verdad y ensayar cómo se recupera staging",
+      "tiempo": "40 min un día y una tarde de 3 horas otro",
+      "con": "Laptop y dos teléfonos",
+      "por_que": "Un respaldo que nadie ha restaurado no es un respaldo. Que se abre con tu llave, y que la guía para recuperar producción sirve en el panel de verdad, sólo lo puedes probar tú: yo no tengo tu llave y no debo tenerla.",
+      "sirve": "Hace falta antes del primer restaurante real. La restauración, después, una vez al mes.",
       "pasos": [
-        "Reserva una tarde: unas 3 horas entre los dos [supuesto]. Avísame antes, porque mientras dura nadie más usa staging. Necesitas tu computadora y dos teléfonos.",
-        "La tarde anterior deja en staging un aparato del personal y una mesa con un pedido, abiertos: deploy/README.md §8.14, paso 1. En la siguiente hora en punto sale el respaldo que los guarda: apunta su día y su hora, y úsalo antes de 48 horas. Conviene haber hecho antes P12.",
-        "Haz la primera restauración real con §7, pasos 1 a 8, con esa hora en lugar de «ultimo». La sección «Una sola vez» trae lo que hay que instalar y cada comando tiene su variante de PowerShell.",
-        "Sigue con el ensayo: §8.14, pasos 3 a 10. Apunta en papel lo que pide la tabla de docs/plan/perf/restauraciones.md §6 y díctamelo al final; yo lleno las filas.",
-        "En Cloudflare → R2 → carta-privado-produccion → respaldos/produccion/: comprueba que esté el archivo .dump.age de la última hora (con el horario de antes, el de hoy).",
-        "En Cloudflare → R2 → cada bucket carta-privado-* → Settings → Object lifecycle rules: dime si sigue ahí la regla respaldos-90-dias, que borra lo que se le escape a la limpieza de 30 días.",
-        "Si un paso falla, pega en el chat el mensaje del guion: nunca imprime la llave ni la contraseña, y tú tampoco las pegues."
+        {"parte": "A · Preparar la laptop, una sola vez (40 min; cualquier día)"},
+        "Instala [Docker Desktop](https://www.docker.com/products/docker-desktop/) y deja marcada la casilla **Use WSL 2 instead of Hyper-V**. Si pide reiniciar, reinicia. Ábrelo y espera a que abajo a la izquierda diga **Engine running**. Si pide iniciar sesión, puedes saltártelo.",
+        {
+          "t": "En PowerShell, baja una copia de Carta sólo para restaurar.",
+          "copia": "git clone -c core.autocrlf=false https://github.com/KlvinLopez/carta.git \"$env:USERPROFILE\\carta-restaurar\""
+        },
+        "Crea un permiso de sólo lectura: [dash.cloudflare.com](https://dash.cloudflare.com) → **R2 Object Storage** → **Manage API tokens** → **Create API token** → permiso **Object Read only** → **Specify bucket(s)**: marca carta-privado-staging y carta-privado-produccion → **Create**. Deja esa pantalla abierta: enseña tres valores que necesitas ahora.",
+        {
+          "t": "Abre el Bloc de notas, pega estas cuatro líneas y cambia lo que va entre < > por esos tres valores, sin comillas. **Archivo** → **Guardar como**: en tu carpeta de usuario, tipo **Todos los archivos**, nombre restaurar.env, codificación **UTF-8**.",
+          "copia": "R2_ENDPOINT=https://<ACCOUNT_ID>.r2.cloudflarestorage.com\nR2_ACCESS_KEY_ID=<Access Key ID>\nR2_SECRET_ACCESS_KEY=<Secret Access Key>\nR2_BUCKET_PRIVADO=carta-privado-staging"
+        },
+        "En tu gestor de contraseñas busca la llave privada de age, la que guardaste cuando se crearon los respaldos. Guárdala igual, en tu carpeta de usuario, con el nombre llave-age.txt. Nunca la pegues en un chat.",
+        {"parte": "B · La tarde anterior (10 min)"},
+        "Escríbeme «mañana es el ensayo»: mientras dura, nadie más usa staging.",
+        "En el restaurante de prueba de staging: autoriza un teléfono como aparato del personal y entra con un PIN. Con otro teléfono entra a una mesa y manda un pedido. Deja los dos abiertos: es lo que debe volver.",
+        "Pasada la siguiente hora en punto: Cloudflare → **R2 Object Storage** → **carta-privado-staging** → carpeta **respaldos** → **staging**. Apunta el día y la hora del archivo más nuevo, así: 2026-12-27T03. Ese archivo dura 48 horas.",
+        {"parte": "C · La restauración (30 min)"},
+        {
+          "t": "Con Docker en **Engine running**, abre PowerShell y pega esto. Tarda uno o dos minutos y termina sin líneas de ERROR. No cierres esa ventana.",
+          "copia": "cd \"$env:USERPROFILE\\carta-restaurar\"\ngit pull\ndocker build -t carta-respaldo deploy/respaldo"
+        },
+        {
+          "t": "Levanta una base temporal en tu laptop.",
+          "copia": "docker network create carta-restauracion\ndocker run -d --name bd-restauracion --network carta-restauracion -e POSTGRES_PASSWORD=temporal postgres:18"
+        },
+        {"t": "Cambia el día y la hora por los que apuntaste y pega.", "copia": "$FECHA = \"AAAA-MM-DDTHH\""},
+        {
+          "t": "Restaura. Este bloque va tal cual.",
+          "copia": "$PRUEBA = \"carta_test_restauracion_\" + (Get-Date -Format yyyyMMdd)\ndocker run --rm --network carta-restauracion --env-file \"$env:USERPROFILE\\restaurar.env\" `\n  -e PGHOST=bd-restauracion -e PGUSER=postgres -e PGPASSWORD=temporal `\n  -v \"${PWD}:/repo:ro\" -v \"$env:USERPROFILE\\llave-age.txt:/llave-age.txt:ro\" carta-respaldo `\n  sh /repo/scripts/restaurar.sh $FECHA --entorno staging --llave /llave-age.txt --base $PRUEBA --crear"
+        },
+        "Debe terminar con «restaurar: listo en N s» y cuántas filas tiene cada tabla. Pégame esa salida: nunca trae la llave ni contraseñas. Si dice otra cosa, pégamela también y espera.",
+        {"parte": "D · El ensayo de recuperar staging (2 horas)"},
+        "Escríbeme «empiezo el ensayo». Yo te voy diciendo qué hora y qué detalle apuntar, y lleno la tabla.",
+        "Abre [la guía de recuperación, en «El ensayo»](https://github.com/KlvinLopez/carta/blob/master/deploy/README.md#814-antes-de-que-pase-qué-tener-listo-y-el-ensayo-en-staging) y sigue del punto 3 al 10. Es lo único que te mando a leer en otro lado, y a propósito: el ensayo comprueba que esa guía se entiende, porque es la que vas a usar si un día se cae producción.",
+        {"parte": "E · Cerrar (5 min)"},
+        "En Cloudflare → **R2 Object Storage** → **carta-privado-produccion** → **respaldos** → **produccion**: comprueba que esté el archivo de la última hora. El nombre va en hora UTC, 6 más que la tuya.",
+        {
+          "t": "Si el ensayo no lo borró ya, quita lo temporal con estas dos líneas. Después borra de tu carpeta de usuario llave-age.txt y restaurar.env, y vacía la papelera: viven en tu gestor de contraseñas.",
+          "copia": "docker rm -f bd-restauracion\ndocker network rm carta-restauracion"
+        }
+      ]
+    },
+    {
+      "id": "P1",
+      "tanda": "final",
+      "antes": ["P11", "P10"],
+      "corto": "la prueba con teléfonos",
+      "titulo": "La prueba con teléfonos de verdad, en staging",
+      "tiempo": "2 horas",
+      "con": "Cuatro aparatos y dos personas que te ayuden",
+      "por_que": "Es la última prueba antes de publicar v0.3.0: lo que ningún navegador simulado enseña, como el sonido, el bloqueo del iPhone o tres personas pidiendo a la vez.",
+      "sirve": "Va antes de {P5}.",
+      "pasos": [
+        {"parte": "A · Preparar (15 min)"},
+        "Escríbeme «empiezo la prueba de los teléfonos». Mientras dura miro los registros de staging y no publico nada ahí.",
+        "Junta cuatro aparatos: tres de comensal (tu iPhone y al menos un Android) y uno de mesero, que puede ser otro teléfono, una tableta o tu computadora.",
+        "En el panel de staging → **Ajustes**, copia el enlace «Entrada del personal» y ábrelo en el aparato del mesero: enseña un código. En el panel → **Personal** → «Aparatos autorizados», aprueba ese código. En el aparato, elige el nombre y escribe el PIN.",
+        {"parte": "B · Tres personas piden juntas (45 min)"},
+        "Los tres escanean el QR de la misma mesa: ven el menú, pero todavía no están sentados. El mesero abre esa mesa y toca **Dar entrada**; cada teléfono escribe las seis cifras o lee el QR de su pantalla.",
+        "Uno agrega un platillo. Los otros dos deben verlo en 1 segundo o menos. Si puedes, graba las dos pantallas juntas en un video.",
+        "Los tres confirman. El aparato del mesero debe sonar en 1 segundo o menos.",
+        "El mesero toca **Atender** y luego **Servida**. Bloquea el iPhone 5 minutos mientras otro agrega algo. Al desbloquearlo, debe estar al día en 3 segundos o menos.",
+        "Los tres piden una segunda ronda y confirman.",
+        "Durante todo eso mira la tarjeta de la mesa en el aparato del mesero. Debe ir diciendo: «Ordenando · 1 de 3 listos», «Comanda lista», «En cocina», «Atendida». Apunta cualquier momento en que diga algo que no corresponde, ahí o en los teléfonos.",
+        "Cada uno cierra su cuenta: la tarjeta dice «Pagando». El mesero valida los tres pagos: «Por limpiar». Y libera la mesa.",
+        {"parte": "C · Cambiarse de mesa (10 min)"},
+        "Con un teléfono sentado en una mesa y sin nada pedido, escanea el QR de otra y entra (el mesero le da entrada). Debe decir que ya estás en otra mesa, con «Seguir en la mesa…» y «Cambiarme a esta mesa». Toca **Cambiarme a esta mesa**: te cambia.",
+        "Repite con algo ya pedido: debe dejarte donde estabas y decirte por qué.",
+        {"parte": "D · El iPhone como aparato del personal (20 min)"},
+        "En el iPhone abre en Safari el enlace «Entrada del personal»: debe verse un código con su QR, sin nombres. Toca **Compartir** → **Agregar a inicio**.",
+        "Aprueba ese código en el panel, con el nombre iPhone de prueba. El iPhone debe pasar solo a la lista de nombres en 10 segundos o menos.",
+        "Cierra Safari y abre Carta desde el icono de la pantalla de inicio. Apunta si entra directo o si pide otro código; si lo pide, apruébalo también. Entra con tu PIN.",
+        "En el panel, da de baja ese aparato con tu sesión abierta en el iPhone. Debe volver solo a la pantalla del código. Después autorízalo otra vez.",
+        {"parte": "E · El aviso de una mesa sin movimiento (20 min)"},
+        "En el panel → **Ajustes** → «Mesas sin movimiento», pon 1, 2, 3 y 4 minutos, en ese orden, con el sonido del tercero encendido. Guarda.",
+        "En el iPhone, con la app del personal abierta, toca la pantalla una vez: Safari no deja sonar antes. Con otro teléfono siéntate en una mesa, pide algo y no toques nada más. Entre los 3 minutos y los 3 y medio debe sonar una sola vez y salir la mesa arriba de la lista.",
+        "Toca **Todo bien**: la fila se quita. Espera 2 minutos, bloquea el iPhone hasta pasar los 3 y desbloquéalo: la fila se ve y no suena.",
+        "Repite lo del sonido con el interruptor de silencio del iPhone puesto, y apunta si suena.",
+        "Regresa los tiempos a 20, 40, 80 y 120, y guarda.",
+        {"parte": "F · Contármelo"},
+        "Escríbeme la fecha, los modelos de los teléfonos con su versión, los tres tiempos (ver el platillo, oír la comanda, ponerse al día) y todo lo que apuntaste, aunque parezca chico."
+      ]
+    },
+    {
+      "id": "P6",
+      "tanda": "final",
+      "corto": "los ajustes de tus cuentas",
+      "titulo": "Unos ajustes en tus cuentas, antes de publicar",
+      "tiempo": "15 min",
+      "con": "Navegador",
+      "por_que": "Son ajustes de tus cuentas, y esta página sale de un repositorio público: por eso los pasos no están escritos aquí.",
+      "sirve": "Va antes de {P5}.",
+      "pasos": ["Escríbeme «dame los ajustes de mis cuentas» y te los paso uno por uno en el chat."]
+    },
+    {
+      "id": "P5",
+      "tanda": "final",
+      "antes": ["P11", "P12", "P8", "P16", "P1", "P6"],
+      "corto": "publicar v0.3.0",
+      "titulo": "Publicar v0.3.0",
+      "tiempo": "20 min la víspera y una hora el día",
+      "con": "Navegador y tu teléfono, con los restaurantes cerrados",
+      "por_que": "Producción es tuya: tú pides la versión, fusionas y apruebas. La víspera se prepara la dirección del panel; el día, se publica.",
+      "sirve": "Con esto producción tiene todo lo construido desde noviembre.",
+      "pasos": [
+        {"parte": "A · Pedirla"},
+        "Escríbeme «prepara v0.3.0». Reviso lo que falta y te contesto «producción lista» con el enlace al PR. Su descripción es tu guía: qué cambia y qué riesgo tiene cada cosa. Léela, pero no lo fusiones todavía.",
+        {"parte": "B · La víspera, con los restaurantes cerrados (20 min y una espera)"},
+        {
+          "t": "[Firebase](https://console.firebase.google.com) → proyecto **carta-produccion** → **Authentication** → **Settings** → **Authorized domains** → **Add domain**.",
+          "copia": "panel.carta.cooking"
+        },
+        {
+          "t": "[Google Cloud](https://console.cloud.google.com), con ese mismo proyecto → **APIs & Services** → **Credentials** → **Browser key**. Sólo si dice **Websites**, añade esta línea.",
+          "copia": "panel.carta.cooking/*"
+        },
+        {
+          "t": "[Cloudflare](https://dash.cloudflare.com) → **carta.cooking** → **Rules** → **Overview** → la regla **borde-produccion** → **Edit**. Guarda en el Bloc de notas la expresión que tiene, cámbiala por ésta y pulsa **Save**. No toques el valor de la cabecera.",
+          "copia": "(http.host in {\"carta.cooking\" \"panel.carta.cooking\"})"
+        },
+        "Abre [carta.cooking/health](https://carta.cooking/health): debe decir \"borde\":\"vigente\". Escribe «Firebase y Cloudflare listos».",
+        {
+          "t": "Cuando te conteste «Cloudflare listo»: [railway.com](https://railway.com) → **carta** → selector en **produccion** → **api** → **Settings** → **Networking** → **+ Custom Domain**, puerto 8000. Pégame los dos registros que te enseña.",
+          "copia": "panel.carta.cooking"
+        },
+        "Espera la palomita verde y abre [panel.carta.cooking/health](https://panel.carta.cooking/health): debe decir \"borde\":\"vigente\". Escribe «víspera lista». Esa noche no uses ni compartas la dirección nueva. Si a la mañana siguiente no hay palomita, no publiques: se mueve el día y nadie lo nota.",
+        {"parte": "C · El día, con los restaurantes cerrados (una hora)"},
+        {
+          "t": "Railway → **produccion** → **api** → **Variables** → **New Variable**: el nombre y el valor. Sin ésta, la versión nueva no arranca.",
+          "copia": ["DOMINIO_PANEL", "panel.carta.cooking"]
+        },
+        {
+          "t": "Ahí mismo, los dos DSN de Sentry, con los mismos valores que en staging.",
+          "copia": ["SENTRY_DSN", "VITE_SENTRY_DSN"]
+        },
+        {
+          "t": "Y una más, con este nombre. Su valor es una contraseña nueva: pega la segunda línea en PowerShell y sale. Guárdala como «Carta METRICAS_TOKEN produccion» y séllala con **⋮** → **Seal**.",
+          "copia": [
+            "METRICAS_TOKEN",
+            "$b = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)"
+          ]
+        },
+        "Pulsa **Deploy** y espera a que diga **Active**.",
+        "En GitHub, en el PR que leíste: **Merge pull request**. Tarda hasta 20 minutos en preparar la versión.",
+        "GitHub te avisa. **Actions** → **Despliegue a producción** → la corrida nueva → **Review deployments** → marca **produccion** → **Approve and deploy**. Apruébala entre el minuto 10 y el 45 de la hora: en punto corre el respaldo.",
+        "Espera a que todos los trabajos queden en verde. Si uno sale en rojo, abre la carta de una mesa y tu panel. Si los dos abren, no toques nada y mándame lo que dice el rojo.",
+        "Si alguno no abre, escríbeme «no abre» y no pulses Rollback por tu cuenta: volver atrás apaga la app del personal y lleva un orden. Si no te contesto, está en [volver a v0.2.0, paso a paso](https://github.com/KlvinLopez/carta/blob/master/deploy/README.md#rollback-a-v020-avisar-antes-y-un-paso-después-t-462).",
+        "En tu teléfono abre [carta.cooking/admin](https://carta.cooking/admin): debes acabar en panel.carta.cooking, entrar y ver tu menú.",
+        {
+          "t": "En HetrixTools, en Carta producción, cambia la palabra de **Keyword** por la primera, con sus comillas. Después **Add Monitor** → **Website**, nombre Carta panel, con la dirección segunda y la palabra tercera.",
+          "copia": ["\"sitio\":\"carta\"", "https://panel.carta.cooking/health", "\"sitio\":\"panel\""]
+        },
+        {
+          "t": "Avisa a cada dueño, desde el número que ya conoce.",
+          "copia": "Tu panel de Carta estrena dirección: panel.carta.cooking. Cierra las pestañas del panel que tengas abiertas y entra ahí. Si abres la de siempre, te lleva sola. Te va a pedir entrar una vez más. Además, cada teléfono o tableta de tu personal necesita que lo autorices una vez, en Personal, Aparatos autorizados. Carta nunca te va a pedir una contraseña ni que nos mandes o pegues un enlace."
+        },
+        "Escríbeme «publicada».",
+        {"parte": "D · Una semana después (5 min)"},
+        "En Firebase → **Authorized domains**, quita carta.cooking en **carta-produccion** y staging.carta.cooking en **carta-staging**. Sal del panel y vuelve a entrar, para confirmar que todo sigue bien."
+      ]
+    },
+    {
+      "id": "P19",
+      "tanda": "final",
+      "antes": ["P17", "P5"],
+      "corto": "los correos en producción",
+      "titulo": "Encender los correos en producción",
+      "tiempo": "15 min",
+      "con": "Navegador",
+      "por_que": "Va después de publicar y no antes: la versión de hoy le escribiría a direcciones que nadie ha comprobado.",
+      "sirve": "Desde ese día a un restaurante sí le llega el aviso de una comanda olvidada.",
+      "pasos": [
+        {
+          "t": "[railway.com](https://railway.com) → **carta** → selector en **produccion**. En **api** → **Variables** mira qué tarjeta nombra DATABASE_URL; abre esa tarjeta → **Data** → **Query**, pega esto y pulsa **Run**. Sólo cuenta, no cambia nada.",
+          "copia": "SELECT count(*) AS con_correo,\n       count(*) FILTER (WHERE correo_comprobado_huella IS NULL) AS sin_comprobar\n  FROM restaurante\n WHERE activo AND btrim(coalesce(email, '')) <> '';"
+        },
+        "Si sin_comprobar no es 0, pídele a cada dueño que abra su panel: el correo con el que entra se comprueba solo. A quien use otro, se lo pide su Ajustes.",
+        "En [resend.com](https://resend.com) → **API Keys** → **Create API Key**. **Name**: carta-produccion. **Permission**: **Sending access**. **Domain**: carta.cooking. No la pegues en el chat.",
+        {
+          "t": "En **produccion** → **api** → **Variables**, crea esta variable con la llave como valor y séllala con **⋮** → **Seal**.",
+          "copia": "RESEND_API_KEY"
+        },
+        {"t": "Crea esta otra, con el nombre y el valor.", "copia": ["ALERTAS_CORREO_DE", "alertas@carta.cooking"]},
+        {"t": "Y ésta, con tu correo como valor.", "copia": "ALERTAS_CORREO_PARA"},
+        "Pulsa **Deploy** y espera **Active**. Abre un panel de producción → **Ajustes**: debajo de Correo debe decir «Comprobado.».",
+        "Durante el piloto, una vez por semana: Resend → **Emails**. Si alguno rebotó, pídele a ese restaurante que corrija su correo.",
+        "Si algún día hay que volver a v0.2.0, quita antes RESEND_API_KEY. Escribe «correos encendidos»."
       ]
     }
   ]

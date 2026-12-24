@@ -8,9 +8,9 @@
 
 | Entorno | Dominio | Stack de Compose | Base | Se despliega con |
 |---|---|---|---|---|
-| Desarrollo | `localhost:5173` (Vite) + `localhost:8000` (API) | `docker-compose.yml` (sólo PostgreSQL) | `carta_dev` | `uv run uvicorn …` |
-| Staging | `staging.<dominio>` | Railway, *environment* `staging` | PostgreSQL de Railway (`staging`) | cada push a `master` |
-| Producción | `<dominio>` · `img.<dominio>` (R2) | Railway, *environment* `produccion` | PostgreSQL de Railway (`produccion`) | cada etiqueta `v*` |
+| Desarrollo | `localhost:5173` (Vite) + `localhost:8000` (API); el panel del dueño, en `panel.localhost` con los mismos puertos | `docker-compose.yml` (sólo PostgreSQL) | `carta_dev` | `uv run uvicorn …` |
+| Staging | `staging.<dominio>` · `panel-staging.<dominio>` (el panel del dueño, ADR-023) | Railway, *environment* `staging` | PostgreSQL de Railway (`staging`) | cada push a `master` |
+| Producción | `<dominio>` · `panel.<dominio>` (el panel del dueño) · `img.<dominio>` (R2) | Railway, *environment* `produccion` | PostgreSQL de Railway (`produccion`) | cada etiqueta `v*` |
 
 Cada *environment* de Railway tiene sus propios servicios y variables; nada se comparte entre staging y producción. (Variante VM: dos stacks de Compose en la misma máquina; ver Anexo A.)
 
@@ -20,8 +20,8 @@ Cada *environment* de Railway tiene sus propios servicios y variables; nada se c
 
 1. Cuenta en Railway con 2FA y tarjeta (plan Hobby). Proyecto `carta` con *environments* `staging` y `produccion`.
 2. En cada *environment*: servicio `postgres` (plantilla oficial, con volumen); servicio `api` conectado al repositorio de GitHub (`staging` sigue `master`; `produccion` se despliega desde CI con etiquetas), construido con el `Dockerfile`, con *Healthcheck Path* `/health`, *Pre-deploy Command* `uv run python scripts/predespliegue.py` (`alembic upgrade head`, salvo que la base vaya por delante del código en un rollback) y *Restart Policy* «On Failure» puestos en el panel (Railway ya no lee `railway.toml` en servicios nuevos; ver 04 §11); servicio `respaldo` con horario de cada hora (desde `deploy/respaldo/`, con *Wait for CI* y *Watch Paths* `/deploy/respaldo/**`).
-3. Variables del servicio `api` (las de `.env.example`): `ENTORNO`, `DATABASE_URL` (referencia a la variable del servicio `postgres`), `SECRET_KEY` (256 bits, `openssl rand -base64 32`), `DOMINIO`, `R2_*`, `ANTHROPIC_API_KEY`, `FIREBASE_PROJECT_ID` y `FIREBASE_CSP_*`, `SENTRY_DSN`, más las cuatro `VITE_FIREBASE_*` de la app web de Firebase, que el `Dockerfile` recibe como *build args* y hornea en el bundle del panel. Las de `respaldo`: `DATABASE_URL`, `R2_*`, `RESPALDO_CLAVE_AGE`.
-4. Dominio: en Railway, *custom domain* `staging.<dominio>` y `<dominio>`; en Cloudflare, los `CNAME` (con proxy) y los `TXT` de verificación que Railway indique, SSL *Full (strict)* (Railway documenta *Full*; si da 526, *Full* sólo para `staging.<dominio>` y `<dominio>`), `CNAME img` al bucket R2 público, regla de caché para `/api/v1/p/menu/*`, regla de límite de tasa (p. ej. 300 peticiones/min por IP) y una regla WAF que no rete `/health` ni `/ready`; sin *Bot Fight Mode* (en el plan Free no admite excepciones y reta a los runners de la prueba de humo).
+3. Variables del servicio `api` (las de `.env.example`): `ENTORNO`, `DATABASE_URL` (referencia a la variable del servicio `postgres`), `SECRET_KEY` (256 bits, `openssl rand -base64 32`), `DOMINIO`, `DOMINIO_PANEL` (sin ella la API no arranca), `R2_*`, `ANTHROPIC_API_KEY`, `FIREBASE_PROJECT_ID` y `FIREBASE_CSP_*`, `SENTRY_DSN`, más las cuatro `VITE_FIREBASE_*` de la app web de Firebase, que el `Dockerfile` recibe como *build args* y hornea en el bundle del panel. Las de `respaldo`: `DATABASE_URL`, `R2_*`, `RESPALDO_CLAVE_AGE`.
+4. Dominio: en Railway, *custom domain* `staging.<dominio>`, `panel-staging.<dominio>`, `<dominio>` y `panel.<dominio>`, los dos de cada *environment* en el mismo servicio `api`; en Cloudflare, los `CNAME` (con proxy) y los `TXT` de verificación que Railway indique, SSL *Full (strict)* (Railway documenta *Full*; si da 526, *Full* sólo para `staging.<dominio>` y `<dominio>`), `CNAME img` al bucket R2 público, regla de caché para `/api/v1/p/menu/*`, regla de límite de tasa (p. ej. 300 peticiones/min por IP) y una regla WAF que no rete `/health` ni `/ready`; sin *Bot Fight Mode* (en el plan Free no admite excepciones y reta a los runners de la prueba de humo).
 5. `curl https://staging.<dominio>/health`; en GitHub, el secreto `RAILWAY_TOKEN` en el *Environment* `produccion` (sólo etiquetas `v*` y `master`), no en el repositorio.
 
 Todo esto queda documentado paso a paso en `deploy/README.md` (T-0.7) para poder recrearlo en menos de una hora. La variante de VM está en el Anexo A.
@@ -108,6 +108,7 @@ Dato por conseguir: la cuenta de staging y la de producción. Se anotan aquí co
 | Disco, memoria, CPU de la VM | Agente del proveedor o `node_exporter` + alerta por correo | disco > 80 % |
 | Comandas sin atender > 10 min (G1) | Consulta programada en la API, cada 5 min (`app/services/alertas.py`; un solo worker revisa y cada comanda avisa una vez) | correo por Resend con dos destinos (decisión B17, T-4.29): **a cada restaurante, sólo las suyas**, en el correo de Ajustes (`restaurante.email`), sólo si está comprobado (T-4.58; sin eso no hay aviso; en 24 h corridas y por proceso que revise, 24 a cada uno, 24 entre los de una misma cuenta y 80 entre todos [supuestos], y siempre el primero de cada uno); **a Carta** (`ALERTAS_CORREO_PARA`), un resumen sin mesas ni nombres con comandas sin atender en ≥ 2 restaurantes y en la mitad o más de los que tienen mesas abiertas con movimiento en las últimas 6 h [supuesto]. Un fallo de la cuenta de Resend corta la revisión con un evento de Sentry (el mismo fallo, como mucho uno por hora) y deja en el log cada comanda que no pudo salir (`CORREO_EN_PAUSA`); el de una dirección no detiene a los demás. El plan gratis de Resend deja 100 correos al día: `deploy/railway/README.md` §L, punto 3 |
 | Importaciones fallidas | Sentry + consulta diaria | — |
+| Respaldos que dejan de salir (T-4.66) | La API lista `respaldos/<entorno>/` en R2 cada hora (`app/services/respaldos.py`; sólo el worker que revisa G1; sólo en staging y producción). Cuando todo va bien, el log de **api** dice una vez por hora `respaldos: al día (el último llegó el …)` | **a Carta**: evento de Sentry y correo a `ALERTAS_CORREO_PARA` si el último tiene más de 3 horas [supuesto] o van 3 horas sin poder mirar; se repite cada 24 horas y avisa al volver. Qué hacer: `deploy/railway/README.md` §L, punto 12 |
 | Peticiones por ruta y latencias | `GET /metrics` (token `METRICAS_TOKEN`; por worker, ventana de 5 min, p50/p95/p99 por plantilla de ruta) | — |
 | Logs | JSON por línea con `request_id`, `restaurante_id`, plantilla de ruta, latencia; `docker logs` con rotación 7 días; Caddy access log 30 días | — |
 | Costo | Alertas de presupuesto en Cloudflare y en la consola de Claude (p. ej. 20 USD/mes) | correo |
@@ -190,7 +191,7 @@ Todo incidente se registra en `docs/incidentes/AAAA-MM-DD-titulo.md`, aunque no 
 ## 9. Alta de un restaurante piloto (procedimiento)
 
 1. Visita: medir señal en el local con el teléfono (S2); acordar quién será capitán; firmar el acuerdo de piloto.
-2. El operador entra a `/admin` con Google, crea el restaurante, sube el PDF y revisa el borrador (cronometrar: S4).
+2. El operador entra a `panel.<dominio>` con Google, crea el restaurante, sube el PDF y revisa el borrador (cronometrar: S4).
 3. Fotos: tomar 5–8 platillos con la guía (Top 3 del chef, los más vendidos); subirlas desde el teléfono.
 4. Mesas: crear las mesas, imprimir el PDF de QR en un papel grueso o acrílico (lección: el QR debe mostrar el nombre del restaurante y "Carta", nunca un subdominio raro).
 5. Personal: dar de alta a cada mesero con su PIN; probar la entrada en sus teléfonos.

@@ -17,13 +17,20 @@ configuración del servicio vive en el panel y la guía dice exactamente qué po
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
+from httpx import ASGITransport, AsyncClient
+
+from app.core.config import settings
+from app.main import create_app
 
 RAIZ = Path(__file__).resolve().parents[2]
 DOCKERFILE = RAIZ / "Dockerfile"
@@ -279,6 +286,8 @@ def test_compose_de_la_vm_es_valido_y_tiene_la_forma_acordada() -> None:
         "DATABASE_URL",
         "SECRET_KEY",
         "ENTORNO",
+        "DOMINIO",
+        "DOMINIO_PANEL",  # T-4.39: sin ella la API no arranca fuera de desarrollo
         "WORKERS",
         "R2_URL_PUBLICA",
         "SECRETO_DEL_BORDE",  # T-2.8: sin ella la API no arranca fuera de desarrollo
@@ -326,7 +335,12 @@ def test_caddyfile_solo_hace_proxy_y_tls() -> None:
     ]
     assert "header" not in directivas, "las cabeceras las pone la aplicación"
     assert "reverse_proxy api:8000" in texto
-    assert "{$DOMINIO}" in texto
+    # T-4.39: las dos direcciones van a la misma API, que decide por `Host`. Caddy sólo ve las
+    # variables que el compose le pasa: una que falte deja el nombre vacío y no arranca.
+    assert re.search(r"(?m)^\{\$DOMINIO\}, \{\$DOMINIO_PANEL\} \{$", texto)
+    caddy = yaml.safe_load(COMPOSE_VPS.read_text(encoding="utf-8"))["services"]["caddy"]
+    assert set(re.findall(r"\{\$(\w+)", texto)) <= set(caddy["environment"])
+    assert "header_up" not in texto, "el `Host` llega a la API tal como lo mandó el navegador"
 
 
 def test_ci_tiene_el_job_imagen_con_el_verificar_del_brief() -> None:
@@ -346,6 +360,7 @@ def test_ci_tiene_el_job_imagen_con_el_verificar_del_brief() -> None:
         "cache-control: no-store",
         "docker build -t carta-respaldo:test deploy/respaldo",
         "docker exec carta-test uv run python scripts/predespliegue.py",
+        "python3 scripts/comprobar_cabeceras.py --local",
     ):
         assert fragmento in pasos, fragmento
     for job in ci["jobs"].values():
@@ -353,6 +368,16 @@ def test_ci_tiene_el_job_imagen_con_el_verificar_del_brief() -> None:
             assert "secrets." not in json.dumps(paso), "los jobs no usan secretos"
             if "uses" in paso:
                 assert re.fullmatch(ACCION_POR_SHA, paso["uses"]), paso["uses"]
+
+
+@pytest.mark.ac("AC-43.19")
+def test_ci_no_puede_saltarse_ni_tragarse_la_comprobacion_de_cabeceras() -> None:
+    imagen = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]["imagen"]
+    (paso,) = [p for p in imagen["steps"] if "comprobar_cabeceras.py" in p.get("run", "")]
+    for nodo in (paso, imagen):
+        assert "continue-on-error" not in nodo and "if" not in nodo
+    assert "||" not in paso["run"] and "set +e" not in paso["run"]
+    assert paso["run"].strip().startswith("python3 scripts/comprobar_cabeceras.py --local")
 
 
 def test_ci_no_cancela_la_corrida_de_otro_evento_sobre_la_misma_punta() -> None:
@@ -502,9 +527,14 @@ def test_deploy_cada_trabajo_saca_el_commit_verificado() -> None:
 def test_deploy_exige_ci_en_verde_master_y_etiqueta_semver() -> None:
     trabajos = _deploy()["jobs"]
     assert trabajos["produccion"]["needs"] == "verificar"
-    assert trabajos["humo"]["needs"] == "produccion"
+    # `humo` baja el código del SHA que verificó `verificar` (spec 005 §8, T-4.43).
+    assert trabajos["humo"]["needs"] == ["verificar", "produccion"]
     # `:latest` en GHCR sólo se mueve si producción quedó desplegada.
     assert {"verificar", "produccion"} <= set(trabajos["publicar"]["needs"])
+    # La imagen se publica aunque `humo` salga en rojo: producción ya está sirviendo ese código.
+    assert "humo" not in trabajos["publicar"]["needs"]
+    # Con un `if`, un *Rollback* a mano (`workflow_dispatch`) podría quedarse sin humo (AC-43.19).
+    assert "if" not in trabajos["humo"]
     pasos = trabajos["verificar"]["steps"]
     (ci,) = [p for p in pasos if "actions/workflows/ci.yml/runs" in p.get("run", "")]
     assert "status=success" in ci["run"]
@@ -550,10 +580,88 @@ def test_humo_en_su_propio_trabajo_contra_la_url_de_la_variable() -> None:
     guion = _pasos(humo)
     curls = [linea for linea in guion.splitlines() if "curl " in linea]
     assert curls and all('"$URL_PRODUCCION' in linea for linea in curls), curls
-    assert "https://carta.cooking" not in guion, "la URL sale de la variable"
+    (sondas,) = [p["run"] for p in humo["steps"] if "curl " in p.get("run", "")]
+    assert "https://carta.cooking" not in sondas, "la URL sale de la variable"
     for fragmento in ('/health"', '/ready"', "content-security-policy", "strict-transport"):
         assert fragmento in guion, fragmento
     assert 'curl -sI "$URL_PRODUCCION/" | grep -i content-security-policy' in guion
+
+
+def _paso_de_cabeceras() -> str:
+    humo = _deploy()["jobs"]["humo"]
+    pasos = [p for p in humo["steps"] if "comprobar_cabeceras.py" in p.get("run", "")]
+    (paso,) = pasos
+    assert "if" not in paso, "sólo la etiqueta decide si se salta, y lo dice"
+    return str(paso["run"])
+
+
+def _correr_paso_de_cabeceras(
+    carpeta: Path, etiqueta: str, ruta: str | None = None
+) -> subprocess.CompletedProcess[str]:
+    """El paso tal cual, con las banderas que usa GitHub con `shell: bash`."""
+    guion = carpeta / "paso.sh"
+    guion.write_text(_paso_de_cabeceras(), encoding="utf-8")
+    entorno = {"PATH": ruta or os.environ["PATH"], "ETIQUETA": etiqueta}
+    return subprocess.run(
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", str(guion)],
+        cwd=carpeta,
+        env=entorno,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+@pytest.mark.ac("AC-43.18")
+def test_deploy_comprueba_las_cabeceras_de_las_dos_direcciones(tmp_path: Path) -> None:
+    pasos = _deploy()["jobs"]["humo"]["steps"]
+    posiciones = {
+        "checkout": next(i for i, p in enumerate(pasos) if "uses" in p),
+        "cabeceras": next(
+            i for i, p in enumerate(pasos) if "comprobar_cabeceras" in p.get("run", "")
+        ),
+    }
+    assert posiciones["checkout"] < posiciones["cabeceras"], "sin el código no hay guion"
+    falso = tmp_path / "bin"
+    falso.mkdir()
+    (falso / "python3").write_text('#!/bin/sh\necho "$@"\nexit 7\n', encoding="utf-8")
+    (falso / "python3").chmod(0o755)
+    hecho = _correr_paso_de_cabeceras(tmp_path, "v0.3.0", f"{falso}:{os.environ['PATH']}")
+    assert hecho.returncode == 7, "el rojo del guion es el rojo del paso"
+    assert hecho.stdout.split() == [
+        "scripts/comprobar_cabeceras.py",
+        "--carta",
+        "https://carta.cooking",
+        "--panel",
+        "https://panel.carta.cooking",
+    ]
+
+
+@pytest.mark.ac("AC-43.19")
+@pytest.mark.parametrize("etiqueta", ["v0.1.0", "v0.1.9", "v0.2.0", "v0.2.7", "v0.2.0-rc.1"])
+def test_deploy_salta_las_cabeceras_solo_en_las_versiones_de_antes(
+    tmp_path: Path, etiqueta: str
+) -> None:
+    """Un *Rollback* a una versión sin el guion no puede salir en rojo por eso."""
+    hecho = _correr_paso_de_cabeceras(tmp_path, etiqueta)
+    assert hecho.returncode == 0, hecho.stderr
+    assert "es anterior a esta comprobación" in hecho.stdout
+
+
+@pytest.mark.ac("AC-43.19")
+@pytest.mark.parametrize(
+    "etiqueta", ["v0.3.0", "v0.3.1", "v0.10.0", "v0.20.0", "v1.0.0", "v1.2.0", "v10.1.0", ""]
+)
+def test_deploy_sin_el_guion_sale_en_rojo(tmp_path: Path, etiqueta: str) -> None:
+    """La lista de etiquetas que se saltan es cerrada: fuera de ella, sin archivo no hay verde."""
+    hecho = _correr_paso_de_cabeceras(tmp_path, etiqueta)
+    assert hecho.returncode != 0, hecho.stdout
+    assert "es anterior" not in hecho.stdout
+
+
+def test_deploy_la_lista_de_etiquetas_que_se_saltan_es_cerrada() -> None:
+    patrones = re.findall(r"^\s*(v\S*)\)\s*$", _paso_de_cabeceras(), re.M)
+    assert patrones == ["v0.1.*|v0.2.*"]
 
 
 def test_publicar_sube_la_imagen_a_ghcr_con_la_etiqueta_y_latest() -> None:
@@ -713,6 +821,8 @@ def test_caddy_no_registra_cabeceras_ni_el_codigo_de_mesa() -> None:
     assert "format json" not in sin_comentarios, "sin filtro, las cabeceras van al log"
     assert "format filter" in sin_comentarios
     assert "request>headers delete" in sin_comentarios
+    # T-4.39: el `Location` de la mudanza repite el enlace de acceso del dueño con su código.
+    assert "resp_headers>Location delete" in sin_comentarios
     linea_uri = next(
         linea.strip() for linea in sin_comentarios.splitlines() if "/m/<codigo>" in linea
     )
@@ -739,12 +849,12 @@ def test_caddy_tacha_el_codigo_en_cualquier_segmento_como_peticion_py() -> None:
     lineas = lineas[: next(i for i, linea in enumerate(lineas) if linea.strip() == "}")]
     reglas = [re.findall(r'"([^"]*)"', linea) for linea in lineas]
     assert all(linea.strip().startswith("regexp ") for linea in lineas)
-    assert len(reglas) == 3
+    assert len(reglas) == 4
 
     def tachar(uri: str) -> str:
         for patron, reemplazo in reglas:
             # Caddy escribe `${1}`; Python, `\g<1>`. `(?is)` va en las banderas.
-            compilado = re.compile(patron.replace("(?is)", ""), re.IGNORECASE | re.DOTALL)
+            compilado = re.compile(re.sub(r"^\(\?is?\)", "", patron), re.IGNORECASE | re.DOTALL)
             uri = compilado.sub(reemplazo.replace("${1}", r"\g<1>"), uri)
         return uri
 
@@ -755,6 +865,19 @@ def test_caddy_tacha_el_codigo_en_cualquier_segmento_como_peticion_py() -> None:
     assert tachar(f"/m/{codigo}/menu") == "/m/<codigo>"
     for intacta in ("/api/v1/p/menu/la-ceiba", f"/api/v1/p/x/{codigo}xx", "/manifest.webmanifest"):
         assert tachar(intacta) == intacta, intacta
+    # T-4.39: el código de acceso del dueño, suelto o dentro de otro enlace codificado.
+    acceso = "Zz9_-secreto.del%2Bdueno"
+    assert (
+        tachar(f"/admin/acceso?apiKey=x&oobCode={acceso}&mode=signIn")
+        == "/admin/acceso?apiKey=x&oobCode=<codigo>&mode=signIn"
+    )
+    for uri in (
+        f"/admin/acceso?oobCode={acceso}",
+        f"/admin/acceso?OOBCODE={acceso}",
+        f"/admin/x?link=https%3A%2F%2Fa.b%2F%3FoobCode%3D{acceso}%26mode%3DsignIn&z=1",
+    ):
+        assert "secreto" not in tachar(uri), uri
+        assert "<codigo>" in tachar(uri), uri
 
 
 def test_la_guia_del_borde_genera_el_secreto_despues_de_todo_lo_que_se_copia() -> None:
@@ -812,6 +935,173 @@ def test_la_guia_del_borde_exige_regla_de_peticion_y_lo_comprueba() -> None:
     assert "carta.limites" not in rotacion, "los logs no prueban nada con poco tráfico"
     # La expresión de producción no es la de staging (se parecen).
     assert "sin** `staging`" in seccion
+
+
+CARTAS_Y_PANELES = {
+    "staging": ("staging.carta.cooking", "panel-staging.carta.cooking"),
+    "produccion": ("carta.cooking", "panel.carta.cooking"),
+}
+
+
+def _expresiones(seccion: str) -> list[str]:
+    """Las expresiones de Cloudflare de una sección de la guía, las que se copian y se pegan."""
+    return [x.strip() for x in seccion.splitlines() if x.strip().startswith("(http.host")]
+
+
+def _hosts(expresion: str) -> set[str]:
+    lista = re.match(r"\(http\.host in \{([^}]*)\}", expresion)
+    assert lista, expresion
+    return set(re.findall(r'"([^"]+)"', lista[1]))
+
+
+def test_las_reglas_del_borde_nombran_la_carta_y_el_panel() -> None:
+    """T-4.39: sin el panel en la regla de la cabecera secreta, el servidor cuenta a todos los
+    dueños como un solo visitante. Cada ambiente nombra sus dos direcciones y ninguna del otro."""
+    guia = GUIA_RAILWAY.read_text(encoding="utf-8")
+    seccion = guia[guia.index("## K. La cabecera secreta del borde") : guia.index("\n## L.")]
+    assert [_hosts(x) for x in _expresiones(seccion)] == [
+        set(CARTAS_Y_PANELES["staging"]),
+        set(CARTAS_Y_PANELES["produccion"]),
+    ]
+
+
+def test_la_regla_de_las_lineas_cubre_todas_las_de_la_aplicacion_y_nada_mas() -> None:
+    """La expresión de la sección J, evaluada contra las rutas SSE que publica la aplicación: la
+    del panel lleva el restaurante al final y la expresión de antes no la cubría (T-4.39)."""
+    from app.main import app
+
+    guia = GUIA_RAILWAY.read_text(encoding="utf-8")
+    seccion = guia[guia.index("\n## J.") : guia.index("## K. La cabecera secreta del borde")]
+    (expresion,) = _expresiones(seccion)
+    assert _hosts(expresion) == {h for par in CARTAS_Y_PANELES.values() for h in par}
+    exactas = re.search(r"http\.request\.uri\.path in \{([^}]*)\}", expresion)
+    prefijo = re.search(r'starts_with\(http\.request\.uri\.path, "([^"]+)"\)', expresion)
+    assert exactas and prefijo
+    rutas = set(re.findall(r'"([^"]+)"', exactas[1]))
+
+    def cubre(ruta: str) -> bool:
+        return ruta in rutas or ruta.startswith(prefijo[1])
+
+    lineas, demas = set(), set()
+    for ruta, metodos in app.openapi()["paths"].items():
+        for metodo in metodos.values():
+            contenido = metodo["responses"].get("200", {}).get("content", {})
+            (lineas if "text/event-stream" in contenido else demas).add(ruta.split("{")[0])
+    assert len(lineas) == 3, lineas
+    assert {ruta for ruta in lineas if not cubre(ruta)} == set()
+    assert {ruta for ruta in demas if cubre(ruta)} == set()
+
+
+def test_la_marcha_atras_dice_que_hacer_con_el_panel() -> None:
+    """T-4.39: la versión de antes no conoce la dirección del panel. Lo de Firebase va antes de
+    volver, y la variable se mira después: sin ella la siguiente versión no arranca."""
+    guia = GUIA_DESPLIEGUE.read_text(encoding="utf-8")
+    seccion = guia[guia.index("\n## 4.") : guia.index("\n## 5.")]
+    assert "**Mira que `DOMINIO_PANEL` siga ahí**" in seccion
+    panel = seccion[seccion.index("**El panel, si vuelves a una versión anterior a T-4.39**") :]
+    panel = panel[: panel.index("**Recarga las pantallas")]
+    assert panel.index("**Antes de volver, mira Firebase:**") < panel.index("**No quites nada**")
+    assert "**Add domain** → `carta.cooking`" in panel
+    # La lista de Firebase no se arregla sola al avanzar otra vez: hay que decir que se quita.
+    quitar = panel[panel.index("**Después de volver a avanzar, quítalo otra vez**") :].splitlines()[
+        0
+    ]
+    assert "**Authorized domains**" in quitar and "una semana (Spec 005 §6.6)" in quitar
+    assert "Firebase y los monitores, no" in panel
+    # Los monitores marcarían caída sin serlo: van antes de volver.
+    vigias = panel[panel.index("**Antes de volver, los monitores**") :].splitlines()[0]
+    assert "**pausa `Carta panel`**" in vigias
+    assert "en `Carta producción` cambia **Keyword** a `ok`" in vigias
+    for documento in (
+        RAIZ / "docs" / "mvp" / "adr" / "ADR-023-panel-en-su-subdominio.md",
+        RAIZ / "docs" / "specs" / "005-panel-en-su-subdominio" / "spec.md",
+    ):
+        assert re.search(r"[Qq]u[íi]ta(lo)?\*?\*? otra vez", documento.read_text(encoding="utf-8"))
+
+
+async def test_los_monitores_se_enteran_si_la_carta_deja_de_contestar_en_su_direccion() -> None:
+    """T-4.39: con el `Host` equivocado todo da 404 menos `/health`, que sigue en 200 con `ok`. La
+    palabra que buscan es la que contesta la aplicación cuando la dirección es la suya."""
+    async with AsyncClient(
+        transport=ASGITransport(app=create_app()), base_url="http://otro.ejemplo"
+    ) as http:
+        # Letra por letra: el monitor busca el texto, no lee el JSON.
+        propia = await http.get("/health", headers={"Host": settings.DOMINIO})
+        ajena = await http.get("/health")
+    assert (propia.status_code, ajena.status_code) == (200, 200)
+    assert '"sitio":"carta"' in propia.text
+    assert '"sitio":null' in ajena.text and '"status":"ok"' in ajena.text
+
+    guia = GUIA_RAILWAY.read_text(encoding="utf-8")
+    pasos = {
+        nombre: next(linea for linea in guia.splitlines() if marca in linea)
+        for nombre, marca in (
+            ("staging", "**Monitor Name:** `Carta staging`"),
+            ("produccion", "Repite con `Carta producción`"),
+        )
+    }
+    assert '**Keyword:** `"sitio":"carta"`' in pasos["staging"]
+    assert "la palabra es `ok` **hasta que se publique v0.3.0**" in pasos["produccion"]
+    assert '`"sitio":"carta"` desde ese día' in pasos["produccion"]
+    assert '`"sitio":"panel"`' in pasos["produccion"]
+    # Y un humo en rojo por la variable no se despacha como DNS.
+    despliegue = GUIA_DESPLIEGUE.read_text(encoding="utf-8")
+    publicar = despliegue[despliegue.index("\n## 3.") : despliegue.index("\n## 4.")]
+    caso = next(linea for linea in publicar.splitlines() if '`"sitio":null`' in linea)
+    assert "`DOMINIO`" in caso and "`DOMINIO_PANEL`" in caso
+
+
+# Lo que contesta cada dirección en cada momento de la mudanza. `None`: no hay quien conteste.
+MOMENTOS = {
+    "antes": {"carta.cooking": "200", "panel.carta.cooking": None},
+    "despues": {"carta.cooking": "302", "panel.carta.cooking": "200"},
+}
+
+
+@pytest.mark.parametrize("momento", MOMENTOS)
+@pytest.mark.parametrize("autorizada", [True, False])
+def test_comprobar_paneles_pregunta_donde_vive_el_panel(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    momento: str,
+    autorizada: bool,
+) -> None:
+    """T-4.39: con la carta redirigiendo `/admin`, el guion decía «no encontré la llave» y nadie
+    vigilaba la restricción. La red es de mentira."""
+    ruta = RAIZ / "docs" / "plan" / "seguridad" / "comprobar_paneles.py"
+    especificacion = importlib.util.spec_from_file_location("comprobar_paneles", ruta)
+    assert especificacion is not None and especificacion.loader is not None
+    guion = importlib.util.module_from_spec(especificacion)
+    especificacion.loader.exec_module(guion)
+    assert guion.SITIOS == (
+        ("staging.carta.cooking", "panel-staging.carta.cooking"),
+        ("carta.cooking", "panel.carta.cooking"),
+    )
+    monkeypatch.setattr(guion, "SITIOS", guion.SITIOS[1:])
+    llave = "AI" + "za" + "x" * 35  # de mitades: ninguna llave entera en el repositorio
+    vive = "carta.cooking" if momento == "antes" else "panel.carta.cooking"
+    dominios = ["panel.carta.cooking", *(["carta.cooking"] if autorizada else [])]
+
+    def curl(url: str, *args: str) -> tuple[str, str]:
+        if "googleapis.com" in url:
+            assert url.endswith(f"key={llave}")
+            propia = args == ("-H", f"Referer: https://{vive}/")
+            return ("200", json.dumps({"authorizedDomains": dominios})) if propia else ("403", "")
+        host, _, camino = url.removeprefix("https://").partition("/")
+        codigo = MOMENTOS[momento][host]
+        if codigo != "200":
+            return codigo or "000", ""
+        if camino == "admin":
+            return "200", '<script src="/panel-assets/a.js">'
+        assert camino == "panel-assets/a.js" or vive == "carta.cooking"
+        return "200", f'k="{llave}"'
+
+    monkeypatch.setattr(guion, "curl", curl)
+    guion.llaves_de_firebase()
+    salida = capsys.readouterr().out
+    assert f"   {vive}: " in salida and "→ RESTRINGIDA\n" in salida
+    assert ("sigue autorizada para entrar" in salida) == (momento == "despues" and autorizada)
+    assert llave not in salida
 
 
 def test_borde_mjs_comprueba_la_regla_antes_de_medir() -> None:

@@ -107,6 +107,7 @@ class _Ruta:
     [
         ({"route": _Ruta(), "path": "/api/v1/p/menu/la-ceiba"}, 200, "/api/v1/p/menu/{slug}"),
         ({"path": "/assets/index-abc.js", "method": "GET"}, 200, "/assets/*"),
+        ({"path": "/panel-assets/panel-abc.js", "method": "GET"}, 200, "/panel-assets/*"),
         ({"path": "/fonts/dm-sans.woff2", "method": "GET"}, 200, "/fonts/*"),
         ({"path": "/m/Ab3dEf6hIj9lMn0pQr2tUv", "method": "GET"}, 200, PLANTILLA_SPA),
         ({"path": "/wp-admin/setup.php", "method": "GET"}, 404, PLANTILLA_SIN_RUTA),

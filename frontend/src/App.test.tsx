@@ -16,39 +16,37 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: 'Carta' })).toBeInTheDocument();
   });
 
-  it.each([
-    ['/staff/la-cocina', 'Personal · La Cocina', '¿Quién eres?', null],
-    ['/admin', 'Panel del operador', 'Tu restaurante, listo en minutos', 'Preparando tu panel…'],
-  ])(
-    '%s carga su área por separado: primero su estado de carga, luego la pantalla',
-    async (ruta, sobretitulo, titulo, cargando) => {
-      if (ruta.startsWith('/staff')) {
-        // Sin cookie: las lecturas del piso dan 401 y la entrada pide los nombres del personal (T-3.6).
-        const json = (cuerpo: unknown, estado = 200) =>
-          new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } });
-        vi.stubGlobal(
-          'fetch',
-          vi.fn(async (url: string) =>
-            url.includes('/op/personal/')
-              ? json({ restaurante_nombre: 'La Cocina', personas: [{ id: '00000000-0000-4000-8000-0d0000000001', nombre: 'Luis Ortega' }] })
-              : json({ error: { codigo: 'NO_AUTENTICADO', mensaje: 'x', detalles: {}, request_id: 'r' } }, 401),
-          ),
-        );
-      }
-      irA(ruta);
-      const { container } = render(<App />);
-      // Si el área entrara con un import estático no habría estado de carga: esta es la guarda. Fuera del panel el
-      // estado de carga es el Arranque (el mismo que pinta index.html), y se anuncia a lectores de pantalla.
-      if (cargando === null) {
-        expect(container.querySelector('.arranque')).toHaveTextContent('Carta');
-        expect(screen.getByRole('status')).toHaveTextContent('Un momento…');
-      } else {
-        expect(screen.getByRole('status')).toHaveTextContent(cargando);
-      }
-      expect(await screen.findByText(sobretitulo)).toBeInTheDocument();
-      expect(screen.getByRole('heading', { name: titulo })).toBeInTheDocument();
-    },
-  );
+  it('/staff/:slug carga su área por separado: primero su estado de carga, luego la pantalla', async () => {
+    // Sin cookie: las lecturas del piso dan 401 y la entrada pide los nombres del personal (T-3.6).
+    const json = (cuerpo: unknown, estado = 200) =>
+      new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.includes('/op/personal/')
+          ? json({ restaurante_nombre: 'La Cocina', personas: [{ id: '00000000-0000-4000-8000-0d0000000001', nombre: 'Luis Ortega' }] })
+          : json({ error: { codigo: 'NO_AUTENTICADO', mensaje: 'x', detalles: {}, request_id: 'r' } }, 401),
+      ),
+    );
+    irA('/staff/la-cocina');
+    const { container } = render(<App />);
+    // Si el área entrara con un import estático no habría estado de carga: esta es la guarda. Es el Arranque (el mismo
+    // que pinta index.html), y se anuncia a lectores de pantalla.
+    expect(container.querySelector('.arranque')).toHaveTextContent('Carta');
+    expect(screen.getByRole('status')).toHaveTextContent('Un momento…');
+    expect(await screen.findByText('Personal · La Cocina')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '¿Quién eres?' })).toBeInTheDocument();
+  });
+
+  // El panel vive en su propia dirección (ADR-023): el servidor redirige `carta.cooking/admin` allí. Si no lo hiciera
+  // (o el worker sirviera la copia sin red), la carta no tiene panel que enseñar.
+  it.each(['/admin', '/admin/menu', '/admin/acceso?x=1'])('%s no existe en la carta', (ruta) => {
+    irA(ruta);
+    render(<App />);
+    expect(screen.getByRole('heading', { name: 'No encontramos esta página' })).toBeInTheDocument();
+    expect(screen.queryByText('Panel del operador')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ir al inicio' })).toHaveAttribute('href', '/');
+  });
 
   it('/m/:codigo no espera a un trozo de código: entra a la mesa con la API (T-2.4)', async () => {
     const sim = crearServicioEntradaSimulado();

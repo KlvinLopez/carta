@@ -141,7 +141,7 @@ async def puerto() -> AsyncIterator[int]:
 async def test_cuerpo_que_no_llega_es_408(puerto: int) -> None:
     lector, escritor = await asyncio.open_connection("127.0.0.1", puerto)
     escritor.write(
-        b"POST /api/v1/admin/restaurantes HTTP/1.1\r\nHost: pruebas\r\n"
+        b"POST /api/v1/admin/restaurantes HTTP/1.1\r\nHost: panel.pruebas\r\n"
         b"Content-Type: application/json\r\nContent-Length: 100\r\n\r\n{}"
     )
     await escritor.drain()

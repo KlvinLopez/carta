@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from app.core.config import settings
 from app.core.seguridad import COOKIE_INVITADO, Invitado, emitir_token_invitado
 from tests.bd_pruebas import RAIZ
+from tests.sitios_pruebas import VARIABLES_DE_LOS_SITIOS, poner_host
 
 
 @dataclass(frozen=True)
@@ -188,7 +189,13 @@ def servidor(
         "ENTORNO": "pruebas",
         "SECRET_KEY": settings.SECRET_KEY,  # los dos códigos firman con la misma, como en Railway
         "FRONTEND_DIST": "/nonexistente",
+        # También a la versión vieja: en Railway `DOMINIO_PANEL` sigue puesta después del Rollback.
+        **VARIABLES_DE_LOS_SITIOS,
     }
+
+    def por_su_direccion(peticion: httpx.Request) -> None:
+        poner_host(peticion.headers, peticion.url.path)
+
     orden = [sys.executable, "-c", _ARRANQUE, str(raiz), str(puerto), str(dueno or "")]
     with registro.open("ab") as salida:
         # `cwd` fuera del repositorio: ninguna de las dos versiones lee el `.env` de quien prueba.
@@ -196,7 +203,11 @@ def servidor(
             orden, cwd=registro.parent, env=entorno, stdout=salida, stderr=salida
         )
         try:
-            with httpx.Client(base_url=f"http://127.0.0.1:{puerto}", timeout=20) as cliente:
+            with httpx.Client(
+                base_url=f"http://127.0.0.1:{puerto}",
+                timeout=20,
+                event_hooks={"request": [por_su_direccion]},
+            ) as cliente:
                 limite = time.monotonic() + 40
                 while True:
                     assert proceso.poll() is None, registro.read_text(encoding="utf-8")

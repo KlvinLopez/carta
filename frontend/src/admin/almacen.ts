@@ -9,6 +9,29 @@ export const CLAVE_RESTAURANTE = 'carta.admin.restaurante';
 /** Avance del asistente de alta (T-1.11): ids y paso, nunca el PIN ni el borrador. */
 export const CLAVE_ALTA = 'carta.alta.progreso';
 
+/**
+ * «Ya entró alguna vez en esta dirección», para el aviso de que el panel estrena dirección (AC-43.13). No dice quién
+ * ni sobrevive a otra cosa que el propio navegador. **Aviso de una versión:** se retira junto con `yaEntroAqui`,
+ * `marcarEntrada` y el aviso de `PantallaAcceso` en la versión siguiente a v0.3.0 (04 §11, fila T-4.40).
+ */
+export const CLAVE_ENTRO = 'carta.panel.entro';
+
+export function yaEntroAqui(): boolean {
+  try {
+    return window.localStorage.getItem(CLAVE_ENTRO) !== null;
+  } catch {
+    return false;
+  }
+}
+
+export function marcarEntrada(): void {
+  try {
+    window.localStorage.setItem(CLAVE_ENTRO, '1');
+  } catch {
+    // sin almacenamiento, el aviso vuelve a salir la próxima vez
+  }
+}
+
 /** El correo a medio camino «envié el enlace» → «abrí el enlace» caduca a los 15 minutos. */
 export const VIGENCIA_CORREO_MS = 15 * 60 * 1000;
 
@@ -55,6 +78,15 @@ export function guardarRestauranteElegido(id: string): void {
     window.localStorage.setItem(CLAVE_RESTAURANTE, id);
   } catch {
     // sin almacenamiento: se vuelve al primero al recargar
+  }
+}
+
+/** Para que el panel elija de nuevo (p. ej. antes de crear otro restaurante desde la pantalla del dado de baja). */
+export function olvidarRestauranteElegido(): void {
+  try {
+    window.localStorage.removeItem(CLAVE_RESTAURANTE);
+  } catch {
+    // sin almacenamiento no había nada recordado
   }
 }
 

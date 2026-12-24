@@ -2,6 +2,8 @@
 // de la carga y no la cambia al moverse dentro de la SPA. Un `Link`, `NavLink`, `Navigate` o `navigate()` que cruce de
 // un área a otra (`/admin` ↔ `/m` ↔ `/staff`) dejaría la cámara abierta fuera del panel o cerrada dentro. Un cruce
 // entre áreas tiene que recargar el documento: `<a href>` o `reloadDocument` (02 §12).
+// Además, el panel vive en otra dirección que la carta (ADR-023): desde él, ni recargando sirve una ruta relativa a
+// `/m` o `/staff` (allí es un 404). Esos enlaces son los que da el servidor, completos.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -31,6 +33,9 @@ function areaDelDestino(destino: string): Area | null {
   if (/^\/staff(?:[/?#]|$)/.test(destino)) return 'personal';
   return null;
 }
+
+/** Un enlace a la carta armado en el panel: `href`/`url` que empieza en `/m` o `/staff`, o el origen propio delante. */
+const RELATIVO_A_LA_CARTA = /(?:\b(?:href|url)=\{?\s*[\x60'"]|\$\{[\w.]*origin\})\/(?:m|staff)(?=[/?#'"\x60])/g;
 
 interface Navegacion {
   destino: string;
@@ -73,6 +78,27 @@ describe('ningún paso del enrutador cruza de un área a otra (AC-41.14)', () =>
     // Si el extractor dejara de ver los `Link` del panel, la prueba pasaría vacía.
     expect(vistas).toBeGreaterThan(5);
     expect(cruces).toEqual([]);
+  });
+
+  // @ac AC-43.9
+  it('el panel no arma un enlace a la carta con una ruta relativa ni con su propio origen', () => {
+    const del = fuentes(RAIZ).filter((a) => areaDelArchivo(a) === 'admin');
+    expect(del.length).toBeGreaterThan(20);
+    const malos = del.flatMap((archivo) => {
+      const sin = readFileSync(archivo, 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+      return (sin.match(RELATIVO_A_LA_CARTA) ?? []).map((m) => `${relative(RAIZ, archivo)}: ${m}`);
+    });
+    expect(malos).toEqual([]);
+  });
+
+  // @ac AC-43.9
+  it('ese patrón ve un href, un url= y una plantilla con el origen', () => {
+    for (const mal of ['<a href="/staff/x">', 'url={`${window.location.origin}/staff/${s}`}', "url={'/m/' + c}", 'href={`/m/${c}`}']) {
+      expect(mal.match(RELATIVO_A_LA_CARTA), mal).not.toBeNull();
+    }
+    for (const bien of ['<a href="/admin/menu">', "to=\"/mesas\"", 'url={restaurante.enlace_personal}', '`/admin/restaurantes/${r}/mesas`']) {
+      expect(bien.match(RELATIVO_A_LA_CARTA), bien).toBeNull();
+    }
   });
 
   // @ac AC-41.14

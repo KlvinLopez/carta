@@ -58,7 +58,6 @@ export default function PasoListo({
   /** El operador salió del asistente: ya no hay nada que reanudar. */
   alTerminar: () => void;
 }) {
-  const origen = window.location.origin;
   const primeraMesa = mesas[0];
   return (
     <section className={c.paso} aria-labelledby="titulo-listo">
@@ -76,10 +75,13 @@ export default function PasoListo({
         {primeraMesa && (
           <EnlaceCopiable etiqueta="Tu menú, como lo ve un comensal (mesa 1)" url={primeraMesa.url_publica} />
         )}
-        <EnlaceCopiable
-          etiqueta={hayPersonal ? 'Acceso de tu personal' : 'Acceso del personal (aún sin personal)'}
-          url={`${origen}/staff/${encodeURIComponent(restaurante.slug)}`}
-        />
+        {/* Del servidor, con la dirección de la carta (AC-43.9). Un avance guardado por una versión anterior no lo trae. */}
+        {restaurante.enlace_personal && (
+          <EnlaceCopiable
+            etiqueta={hayPersonal ? 'Acceso de tu personal' : 'Acceso del personal (aún sin personal)'}
+            url={restaurante.enlace_personal}
+          />
+        )}
       </ul>
       <div className={c.acciones}>
         <Link to="/admin/menu" className={clasesBoton({ ancho: true })} onClick={alTerminar}>

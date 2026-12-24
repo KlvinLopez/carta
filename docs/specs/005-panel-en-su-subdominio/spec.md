@@ -88,7 +88,7 @@ Hay además dos huecos vecinos: nada impide que un cambio futuro abra esa puerta
 **El día del cambio**
 - **AC-43.10** — CUANDO alguien abra la dirección de antes del panel (marcador, historial o un enlace de correo ya enviado), EL sistema DEBERÁ llevarlo a la misma pantalla del panel nuevo con todo lo que traía el enlace, sin que el navegador lo recuerde como permanente.
 - **AC-43.11** — CUANDO una pestaña vieja pida o guarde algo, EL sistema DEBERÁ negarlo con un mensaje que diga la dirección nueva. *Excepción:* si mientras tanto se abrió la carta en ese navegador, la pestaña de v0.2.0 vuelve antes al acceso de siempre, sin decirla; la dice en cuanto el dueño entra.
-- **AC-43.12** — CUANDO se abra cualquier página de la carta, o se vuelva a su pestaña, en un navegador donde el dueño había entrado, EL sistema DEBERÁ vaciar la sesión que el panel dejó ahí, pidiéndolo antes de pintar la página, sin hacer esperar al comensal ni tocar lo suyo.
+- **AC-43.12** — CUANDO se abra cualquier página de la carta, o se vuelva a su pestaña, en un navegador donde el dueño había entrado, EL sistema DEBERÁ vaciar la sesión que el panel dejó ahí, pidiéndolo antes de pintar la página, sin hacer esperar al comensal ni tocar lo suyo. Salvedad: si la página la contesta la copia de una versión anterior (la red a más de 3 s, justo después de la mudanza), se vacía en la siguiente visita normal.
 - **AC-43.13** — MIENTRAS el dueño no haya entrado en la dirección nueva, LA pantalla de acceso DEBERÁ decir que el panel estrena dirección y que se entra una vez más.
 - **AC-43.14** — SI se vuelve a la versión anterior mientras la dirección de antes sigue autorizada para entrar (hasta 6.6), ENTONCES EL dueño DEBERÁ poder trabajar en las dos direcciones sin que nadie cambie nada más. Al avanzar otra vez, el panel DEBERÁ quitar lo que esa versión dejó instalado en su dirección.
 
@@ -109,7 +109,7 @@ Hay además dos huecos vecinos: nada impide que un cambio futuro abra esa puerta
 Con la semilla: La Ceiba, mesa 7, su dueña y su mesero.
 
 - **AC-43.1** · Dado el sistema en sus dos direcciones · Cuando se abre el menú de la mesa 7 en la carta y Mesas en el panel · Entonces las dos funcionan.
-- **AC-43.2** · Dado el enlace de la mesa 7 · Cuando se abre con la dirección del panel delante · Entonces responde «no existe» y la mesa no se entera.
+- **AC-43.2** · Dado el enlace de la mesa 7 · Cuando se abre con la dirección del panel delante · Entonces responde «no existe» y la mesa no se entera. En staging y en producción, Cloudflare lo niega antes, con un 403 suyo (regla `la-carta-no-en-el-panel`, §6.2), y no llega al servidor; lo que el criterio exige sigue probándose contra el servidor, que da el 404.
 - **AC-43.3** · Dada una petición del menú con el nombre `otro.ejemplo`, y otra con los dos nombres a la vez · Cuando llegan · Entonces «no existe»; la sonda de salud de Railway, que llega con un nombre propio, recibe su 200.
 - **AC-43.4** · Dada una ruta de prueba, o un archivo nuevo en la raíz del build, sin clasificar · Cuando corre la suite · Entonces falla y dice cuál es.
 - **AC-43.5** · Dado staging sin la dirección del panel · Cuando arranca · Entonces se detiene y dice qué variable falta; sigue activa la versión anterior.
@@ -175,6 +175,14 @@ Con la semilla: La Ceiba, mesa 7, su dueña y su mesero.
 - a la excepción de `/health` y `/ready`, y a las reglas de caché que nombren un host;
 - si existen, a la regla de SSL limitada por nombre y a `lineas-de-avisos-sin-bufer`. La expresión de esta última termina en `/eventos` y no cubre la línea del panel, `/api/v1/admin/eventos/{rid}`: se corrige a la vez.
 
+**Y antes del mismo «Cloudflare listo», la regla `la-carta-no-en-el-panel`** (*Custom rule* del WAF, acción **Block**): la carta no existe en la dirección del panel, tampoco tras un *Rollback*, que se lleva el reparto que hace el servidor. En staging se crea con `panel-staging.carta.cooking` sólo; en la vuelta de producción se le añade `panel.carta.cooking` y queda así:
+
+```text
+(http.host in {"panel.carta.cooking" "panel-staging.carta.cooking"} and (lower(http.request.uri.path) in {"/m" "/staff"} or starts_with(lower(http.request.uri.path), "/m/") or starts_with(lower(http.request.uri.path), "/staff/") or starts_with(lower(http.request.uri.path), "/api/v1/p/") or starts_with(lower(http.request.uri.path), "/api/v1/op/")))
+```
+
+Usa la segunda de las [5 reglas de este tipo que admite el plan Free](https://developers.cloudflare.com/waf/custom-rules/) (consultado el 23 de diciembre de 2026); la primera es la excepción de `/health` y `/ready`. No cubre `carta.cooking/admin` durante un *Rollback*, que comparte origen con la carta como hoy. Cómo se comprueba: `deploy/railway/README.md`, «Para la maestra: Cloudflare».
+
 La regla de tasa y la excepción de `/health` son una sola para los dos ambientes. En la vuelta de staging, la maestra sólo les añade el nombre de staging y no cambia nada de `carta.cooking`: es lo único compartido que se toca antes de «6 de 6».
 
 **Después:**
@@ -195,6 +203,8 @@ Ten a mano tu iPhone, tu computadora y un Android con Chrome. Sin Android, haz e
 5. En la computadora, entra al panel y deja **Pedidos** abierto. Con el iPhone escanea una mesa, dale entrada desde **Pedidos**, pide y confirma: la comanda aparece sola.
 6. En la carta, lo de siempre: menú, orden y cuenta.
 
+**El vigía de staging**, si ya lo creaste: en HetrixTools, `Carta staging` → **Keyword** → `"sitio":"carta"`, con sus comillas, en lugar de `ok`.
+
 Escribe «6 de 6», o el número que falló y lo que viste. Si algo falló, la maestra lo corrige y te dice qué puntos repetir. Producción empieza cuando leas «producción lista».
 
 ### 6.4 La víspera: lo mismo, en producción
@@ -209,15 +219,17 @@ Esa noche, la dirección nueva enseña la versión anterior completa. No la uses
 
 ### 6.5 El día
 
-Con los restaurantes cerrados. Si estás dando de alta uno, termínalo antes: un alta a medias se pierde.
+Con los restaurantes cerrados.
+
+**Sin altas a medias.** Si estás dando de alta un restaurante, termínalo antes. Si alguna quedó a la mitad, no repitas el asistente, que crearía otro restaurante: su avance vive en la pestaña de la dirección vieja. Con platillos, síguela desde **Menú** y **Mesas**. **Sin ningún platillo todavía**, no toques «Importar mi carta en PDF», que abre ese mismo asistente: usa **Agregar un platillo**, o pregunta a la maestra antes de seguir.
 1. Railway → **produccion** → **api** → **Variables** → **New Variable** → `DOMINIO_PANEL` = `panel.carta.cooking`, sin `https://` → **Deploy**. Espera a que el despliegue diga **Active**. **Sin esa variable, v0.3.0 no arranca**, y sigue la versión anterior.
 2. Fusiona el PR de `VERSION` y aprueba el despliegue, como siempre.
 3. Espera la prueba de humo, en esa misma pantalla de GitHub. Incluye la revisión de las protecciones (A20). En verde, sigue. **En rojo**, abre el menú de una mesa y tu panel:
    - si alguno no abre, haz *Rollback* (6.7);
    - si los dos abren, no hagas *Rollback*. Mándale a la maestra lo que dice el rojo y sigue con 4 y 5, pero **no avises a los dueños** hasta que te conteste.
-4. Abre `carta.cooking/admin` en tu teléfono. Debes acabar en `panel.carta.cooking`, entrar y ver tu menú. Si no, escríbele a la maestra y no avises a los dueños todavía.
-5. **El vigía del panel.** En HetrixTools, **Uptime Monitors** → **Add Monitor** → **Website**, igual que el de producción (`deploy/railway/README.md`, sección L) con tres cambios: **Monitor Name** `Carta panel`, **Website Link** `https://panel.carta.cooking/health` y **Keyword** `"sitio":"panel"`, con sus comillas. El plan gratis admite [15 monitores](https://hetrixtools.com/pricing/uptime-monitor/) (22 de diciembre de 2026) y la guía usa 2.
-6. Avisa a cada dueño desde el número que ya conoce: «Tu panel de Carta estrena dirección: panel.carta.cooking. Cierra las pestañas del panel que tengas abiertas y entra ahí. Si abres la de siempre, te lleva sola. Te va a pedir entrar una vez más. Tus QR y tu equipo siguen igual. Carta nunca te va a pedir una contraseña ni que nos mandes o pegues un enlace.»
+4. Abre `carta.cooking/admin` en tu teléfono. Debes acabar en `panel.carta.cooking`, entrar y ver tu menú. Si no, escríbele a la maestra y no avises a los dueños todavía. **Con la red lenta**, quien abra su marcador viejo puede ver el panel de antes en esa visita, porque lo contesta lo que v0.2.0 dejó instalado en su navegador. Ese panel ya dice la dirección nueva: que cierre **todas** las pestañas de Carta, espere un momento y vuelva a abrir, o que escriba la dirección nueva. Con otra pestaña de la carta abierta no basta con cerrar ésa (medido por T-4.41 con la página a 4 s), y con toda la red a 4 s reabrir enseguida todavía da el panel de antes; con la red normal no pasa. Si con la red lenta abrió un **enlace de acceso** en la dirección vieja, ese enlace ya se gastó ahí: que pida otro desde la nueva.
+5. **El vigía del panel.** En HetrixTools, **Uptime Monitors** → **Add Monitor** → **Website**, igual que el de producción (`deploy/railway/README.md`, sección L) con tres cambios: **Monitor Name** `Carta panel`, **Website Link** `https://panel.carta.cooking/health` y **Keyword** `"sitio":"panel"`, con sus comillas. El plan gratis admite [15 monitores](https://hetrixtools.com/pricing/uptime-monitor/) (22 de diciembre de 2026) y la guía usa 2. **En el de producción**, cambia además **Keyword** de `ok` a `"sitio":"carta"`, con sus comillas: con `ok` no avisaría si la carta dejara de contestar en su dirección.
+6. Avisa a cada dueño desde el número que ya conoce: «Tu panel de Carta estrena dirección: panel.carta.cooking. Cierra las pestañas del panel que tengas abiertas y entra ahí. Si abres la de siempre, te lleva sola. Te va a pedir entrar una vez más. Carta nunca te va a pedir una contraseña ni que nos mandes o pegues un enlace.» Lo que cambia para cada restaurante con la versión no va en este mensaje: va en la guía del PR de `VERSION`, que escribe la maestra.
 
 ### 6.6 Una semana después [supuesto: tiempo para descartar una marcha atrás]
 
@@ -232,9 +244,9 @@ Para qué sirve: mientras la dirección vieja siga en la lista, una pestaña vie
 | Algo de Firebase o de Railway, en 6.1 o 6.4 | En este orden: pídele a la maestra que borre el CNAME y el TXT; después quita el dominio en Railway; al final, el nombre en Firebase | Nadie lo notó. Si quitas primero Railway, la dirección se queda apuntando a la nada y todavía autorizada para entrar |
 | La regla de Cloudflare | Pega la expresión de tu nota | Mientras tanto, el servidor contó a todos los visitantes de esa dirección como uno solo |
 | v0.3.0 no arranca | Corrige `DOMINIO_PANEL` en **Variables** → **Deploy**. Luego, en GitHub: **Actions → Despliegue a producción → Run workflow**, con `v0.3.0` | Sigue la versión anterior: nadie lo notó |
-| v0.3.0 arrancó mal, primeras 72 horas | **Antes de pulsar, abre «Rollback a `v0.2.0`» en [`deploy/README.md`](../../../deploy/README.md) §4 y sigue sus pasos:** hay que avisar a los restaurantes y, después, pegar un archivo en la base. El botón: Railway → **Deployments → Rollback**. Después mira que `DOMINIO_PANEL` siga en **Variables** | Vuelve la versión anterior, en las dos direcciones; quien ya entró en la nueva sigue dentro. **La separación se pierde** hasta volver a avanzar. El vigía del panel marcará caída: páusalo. Los restaurantes se quedan sin la app del personal hasta volver a avanzar |
+| v0.3.0 arrancó mal, primeras 72 horas | **Antes de pulsar, abre «Rollback a `v0.2.0`» en [`deploy/README.md`](../../../deploy/README.md) §4 y sigue sus pasos:** hay que avisar a los restaurantes y, después, pegar un archivo en la base. El botón: Railway → **Deployments → Rollback**. Después mira que `DOMINIO_PANEL` siga en **Variables** | Vuelve la versión anterior, en las dos direcciones, salvo lo que niega la regla `la-carta-no-en-el-panel`, que se queda (§6.2); quien ya entró en la nueva sigue dentro. El enlace del personal que enseña el panel no sirve mientras dure `v0.2.0`, con ninguna dirección: esa versión no tiene app del personal. Al volver a la versión nueva funciona otra vez. **La separación se pierde** hasta volver a avanzar, y algo puede quedar sembrado en el navegador del dueño (§7). Los vigías marcarían caída: **antes**, pausa `Carta panel` y en `Carta producción` regresa la palabra a `ok`. Los restaurantes se quedan sin la app del personal hasta volver a avanzar |
 | Lo mismo, pasadas [72 horas](https://docs.railway.com/pricing/plans) | Pídeselo a la maestra: se publica la etiqueta anterior con `deploy.yml`, con los mismos pasos de `deploy/README.md` §4 | Igual |
-| Lo mismo, después de 6.6 | **Antes de pedirlo**, vuelve a añadir `carta.cooking` en Firebase | Sin eso, los dueños no podrían entrar por la dirección vieja |
+| Lo mismo, después de 6.6 | **Antes de pedirlo**, vuelve a añadir `carta.cooking` en Firebase | Sin eso, los dueños no podrían entrar por la dirección vieja. **Quítalo otra vez** cuando la versión nueva lleve una semana (6.6): no se quita solo |
 | Con buena señal, un dueño lee «No pudimos conectar. Revisa tu conexión e inténtalo de nuevo.», con **Entrar con Google** y **Enviar enlace** apagados | Avisa a la maestra. Si te confirma que es la protección contra código, en el ambiente que te diga: **api** → **Variables** → `TRUSTED_TYPES` = `informar` → **Deploy** | Deja de bloquear y sigue avisando. Si no era eso, es el código de Google que no cargó: suele abrir solo en medio minuto |
 
 ## 7. Amenazas
@@ -260,7 +272,9 @@ Para qué sirve: mientras la dirección vieja siga en la lista, una pestaña vie
 | Poner cookies para todo el dominio, desde la carta **o desde cualquier otro subdominio, staging incluido** | Con muchas, el panel no abre en ese navegador hasta borrarlas (comprobado; hoy pasa igual). Una falsa con el nombre de la línea dejaría Pedidos sin avisos en vivo (comprobado): T-4.39 lo corrige. Las del comensal, el personal y el aparato pueden taparse igual, como hoy [mismo mecanismo, no probado]. Ninguna da acceso |
 | Un script que ya corra dentro del panel | Trusted Types no lo detiene: ahí no hay lista cerrada de políticas (ADR-023 §8). Ese script ya tendría la sesión |
 | La sesión que una pestaña vieja deja otra vez en la carta | La carta la vacía al abrirse y al volver a ella. Un script en una pestaña de la carta en segundo plano podría leerla antes. Se cierra en 6.6 |
-| Durante un *Rollback*, todo lo de la tabla de arriba | La versión anterior sirve las tres áreas en las dos direcciones. Se recupera al volver a avanzar |
+| Durante un *Rollback*, todo lo de la tabla de arriba | La versión anterior sirve las tres áreas en las dos direcciones; en la del panel, la regla de borde `la-carta-no-en-el-panel` niega la carta y la app del personal (§6.2). `carta.cooking/admin` vuelve a compartir origen con la carta. Se recupera al volver a avanzar, salvo lo de la fila siguiente |
+| Algo que un script dejó guardado en el navegador del dueño durante un *Rollback* | La regla de borde `la-carta-no-en-el-panel` (§6.2): la carta no abre en la dirección del panel, así que no hay desde dónde sembrar. Debajo, los archivos del panel van en `/panel-assets/`, que el *service worker* de antes no toca (comprobado por T-4.41). **Sin la regla queda abierto:** con la página a más de 3 s, sin red o con un error 5xx, ese worker contesta con la copia de la página que guardó, y el script la pudo cambiar; una tipografía sembrada sí se usa en la primera carga, sin ejecutar código. La regla no cubre `carta.cooking/admin`, que durante el *Rollback* comparte origen con la carta. Si se sospecha, `deploy/README.md` §4 |
+| Con la página a más de 3 s, la sesión vieja que la carta debía vaciar | Lo contesta la copia de la versión anterior, que no la vacía: la vacía la siguiente visita con la red normal (medido por T-4.41) |
 | Un fallo del servidor | Es un solo proceso. Las credenciales y el aislamiento por restaurante no cambian |
 | Una librería maliciosa en el build, una extensión o una cuenta de Google robada | Fuera de esta spec |
 
@@ -357,6 +371,7 @@ flowchart LR
 | Pestaña vieja | Menú, Mesas y Personal dicen la dirección nueva. Pedidos sólo dice «Reintentando…» (v0.2.0 no trae esa pantalla) |
 | Borrar la base de Firebase con una pestaña vieja abierta | Se queda bloqueado. Vaciar el almacén tarda 2 ms, y quien lea en ese instante encuentra cero sesiones |
 | Marcha atrás | El panel sigue abierto en su dirección; la versión vieja instala ahí su worker, y la entrada nueva lo quita |
+| Volver a avanzar con la red lenta (23 de diciembre, T-4.39: un worker viejo simulado, la aplicación de verdad y el HTML a 2 s) | Con `/sw.js` en 404, el worker viejo se queda y enseña su panel en cada visita, porque el código que lo quitaría nunca corre. Con el worker de apagado, la primera visita acaba en el panel nuevo a los 4.7 s, con la consulta y el fragmento del enlace, y quedan 0 registros y 0 cachés |
 | Pedidos en vivo en la segunda dirección | El canje y la línea funcionan; la cookie es sólo del panel |
 | Cookie de línea falsa para todo el dominio, con `Path=/` | Pedidos se queda sin línea, también después de canjear otra vez. Con el arreglo de T-4.39 puesto en la copia, la línea abre |
 | `/index.html` negado en la carta | El worker no se instala (0 registros); servido, se activa |
@@ -399,3 +414,5 @@ Con la aprobación entraron US-43 y sus criterios en 01 §6, las cinco tareas en
 6. Una comprobación de cabeceras en rojo avisa y no deshace el despliegue: la marcha atrás la decide Calvin.
 7. Producción no se toca hasta que staging sale bien: Firebase, Cloudflare y Railway de producción se cambian la víspera.
 8. Mientras dure un *Rollback*, el panel y la carta vuelven a compartir origen.
+
+**Precisión de la revisión de T-4.39 (maestra, 23 de diciembre; no cambia ningún criterio).** Para cumplir AC-43.14 también con la red lenta, la dirección del panel sí contesta a `/sw.js`: un worker fijo, que escribe el servidor, cuyo único trabajo es quitar el que dejó una versión anterior, borrar sus copias y recargar. El panel sigue sin registrar ninguno.

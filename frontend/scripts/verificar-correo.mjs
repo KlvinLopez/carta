@@ -14,17 +14,22 @@
  *   2. el pase sale de la barra y no va en ninguna dirección, cabecera ni registro de acceso;
  *   3. la página no baja el panel ni el SDK de Firebase, ni habla con nadie fuera de Carta;
  *   4. «Sí, avísenme aquí» y «No es para mí» hacen lo suyo, y un enlace viejo ya no comprueba;
- *   5. con el service worker al mando, lo mismo, y ninguna copia guardada lleva el pase;
+ *   5. un enlace de antes de la mudanza (`carta.cooking/admin/correo`) llega al panel con su pase, sin worker de por medio, y
+ *      nada de lo que guarda el navegador lo lleva;
  *   6. a 320 px nada se desborda y todo lo que se toca mide al menos 44 px.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { abrirNavegador, decir, esperar, esperarA, limpio, prepararServidor, secreto, SLUG } from './comun.mjs';
+import { abrirNavegador, decir, esperar, esperarA, limpio, pedir, prepararServidor, resumirMotor, secreto, SLUG } from './comun.mjs';
 
 let servidor;
 const fallos = [];
+let corridos = 0;
+/** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
+const PASOS = 25;
 function comprobar(nombre, condicion, detalle = '') {
+  corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
   if (!condicion) fallos.push(nombre);
 }
@@ -32,13 +37,13 @@ function comprobar(nombre, condicion, detalle = '') {
 const pases = [];
 const carpeta = () => dirname(servidor.dist);
 
-/** El enlace del último correo, en el origen de este servidor. */
+/** El enlace del último correo, como se abre aquí: por HTTP en Chromium (no hay nada delante) y por el frente en WebKit. */
 function ultimoEnlace() {
   const buzon = join(carpeta(), 'correos');
   const texto = readFileSync(join(buzon, readdirSync(buzon).sort().at(-1)), 'utf8');
-  const [, ruta, pase] = /https:\/\/localhost(\/admin\/correo)#(\S+)/.exec(texto);
+  const [, direccion, ruta, pase] = /https:\/\/([^/\s]+)(\/admin\/correo)#(\S+)/.exec(texto);
   pases.push(secreto(pase, 'pase'));
-  return `${servidor.origen}${ruta}#${pase}`;
+  return `${new URL(servidor.origenPanel).protocol}//${direccion}${ruta}#${pase}`;
 }
 
 async function main() {
@@ -72,7 +77,8 @@ async function main() {
     console.log('1. Abrir no cambia nada');
     const primero = await guardar('caja@laceiba.example');
     comprobar('guardar otro correo manda uno y espera', (await estado()) === 'esperando', await estado());
-    for (const metodo of ['GET', 'HEAD']) await fetch(primero, { method: metodo });
+    comprobar('el enlace va a la dirección del panel', new URL(primero).origin === servidor.origenPanel, new URL(primero).host);
+    for (const metodo of ['GET', 'HEAD']) await pedir(primero, { metodo, puerto: servidor.puerto });
     const uno = await abrir(primero);
     comprobar('pregunta por el restaurante', (await titulo(uno.pagina)) === '¿Te avisamos aquí?' && (await uno.pagina.getByText('«La Ceiba»').count()) > 0);
     // Un programa que aprieta teclas: el foco está en el título, y no en un botón que sólo ignora los toques pegados.
@@ -88,8 +94,8 @@ async function main() {
 
     console.log('3. Lo que baja');
     const bajado = uno.pedidas.map((p) => new URL(p.url));
-    comprobar('nada de fuera de Carta', bajado.every((u) => u.origin === servidor.origen), [...new Set(bajado.map((u) => u.host))].join(', '));
-    const trozos = bajado.map((u) => u.pathname).filter((r) => r.startsWith('/assets/') && r.endsWith('.js'));
+    comprobar('nada de fuera de Carta', bajado.every((u) => u.origin === servidor.origenPanel), [...new Set(bajado.map((u) => u.host))].join(', '));
+    const trozos = bajado.map((u) => u.pathname).filter((r) => r.startsWith('/panel-assets/') && r.endsWith('.js'));
     comprobar('sí el trozo de la página', trozos.some((r) => r.includes('PantallaCorreo-')), trozos.join(', '));
     // Por contenido: el nombre de un trozo puede cambiar.
     const delPanel = [];
@@ -118,13 +124,12 @@ async function main() {
     comprobar('al recargar pide abrir otra vez el enlace', await dice(viejo.pagina, 'Abre otra vez el enlace'), await titulo(viejo.pagina));
     await viejo.contexto.close();
 
-    console.log('5. Con el service worker al mando');
+    console.log('5. Un enlace de antes de la mudanza');
     const tercero = await guardar('socio@laceiba.example');
-    const con = await abrir(`${servidor.origen}/admin/correo`, { serviceWorkers: 'allow' });
-    comprobar('el worker controla la página', await esperarA(() => con.pagina.evaluate(() => Boolean(navigator.serviceWorker.controller)), { plazo: 20_000 }));
-    await con.pagina.goto('about:blank');
-    await con.pagina.goto(tercero, { waitUntil: 'load' });
+    const con = await abrir(tercero.replace(servidor.origenPanel, servidor.origen), { serviceWorkers: 'allow' });
+    comprobar('la carta lo manda al panel', new URL(con.pagina.url()).origin === servidor.origenPanel, new URL(con.pagina.url()).host);
     comprobar('abre igual', await dice(con.pagina, '¿Te avisamos aquí?'));
+    comprobar('sin service worker', (await con.pagina.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)) === 0);
     const guardado = await con.pagina.evaluate(async () => {
       const claves = [];
       for (const nombre of await caches.keys()) for (const p of await (await caches.open(nombre)).keys()) claves.push(p.url);
@@ -156,6 +161,7 @@ try {
 } finally {
   await servidor?.detener();
 }
+resumirMotor(corridos, PASOS);
 if (fallos.length > 0) {
   console.log(`\n${fallos.length} comprobaciones en rojo.`);
   process.exitCode = 1;

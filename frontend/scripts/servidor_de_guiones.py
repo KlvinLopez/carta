@@ -2,8 +2,17 @@
 
 En una máquina de pruebas no hay Firebase, y sin dueño no se puede autorizar el aparato del personal (ADR-019), así
 que este módulo sustituye `obtener_verificador` por uno que acepta un único token, que `comun.mjs` genera en cada
-corrida, como el dueño de la semilla. El correo que comprueba una dirección (T-4.58) no sale: queda como un archivo en
+corrida, como el dueño de la semilla. Con `.ahora` detrás, ese token cuenta como «acaba de entrar»: es lo que la
+baja de un restaurante pide (T-4.47). El correo que comprueba una dirección (T-4.58) no sale: queda como un archivo en
 `correos/`, junto a la copia del build, con el enlace que recibiría esa persona. Todo lo demás es la app tal cual.
+
+Con `CARTA_GUION_JUNTO=1` la app corre con **la separación apagada** (T-4.41): `/admin` y `/api/v1/admin` se atienden
+como si hubieran llegado al panel, también en la carta, y sin `Cross-Origin-Opener-Policy`. Es el control de los
+ataques de `verificar-panel.mjs`: con el panel dentro de la carta tienen que funcionar; si no, el ataque está mal
+escrito y su «bloqueado» no dice nada.
+
+Con `CARTA_GUION_APAGADO_SIN_ARREGLO=1` el panel sirve el *service worker* de apagado **sin** la línea que no recarga un
+enlace de acceso: es el control de esa comprobación, que con él tiene que ver el código canjeado dos veces.
 
 Se niega a cargar fuera de desarrollo, contra una base que no esté en esta máquina (ni con parámetros en la URL ni
 con las variables de libpq que cambian el destino) o sin un token largo. No viaja en la imagen (el `Dockerfile` sólo
@@ -12,14 +21,19 @@ copia `frontend/dist` de `frontend/`).
 Si el guion que lo lanzó muere sin apagarlo (`kill -9`), apaga él mismo todo su grupo de procesos (Linux).
 """
 
+import importlib.util
 import os
 import secrets
 import signal
 import threading
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from app.core import estaticos
 from app.core.config import settings
 from app.core.firebase import (
     IdentidadFirebase,
@@ -27,11 +41,14 @@ from app.core.firebase import (
     obtener_verificador,
     sin_credencial,
 )
-from app.main import app
-from app.services.correo_comprobado import Mandador, obtener_mandador
-from scripts.seed import CORREO, FIREBASE_UID_OPERADOR
+from app.main import app as carta
+from scripts import seed
 
 __all__ = ["app"]
+
+# `verificar-panel.mjs` corre también el código de `v0.2.0` con este módulo (la marcha atrás): esa versión no manda
+# correos ni sabe cuándo entró el dueño. Se pregunta si el módulo existe; un fallo al importarlo se ve como lo que es.
+_CON_CORREO = importlib.util.find_spec("app.services.correo_comprobado") is not None
 
 _TOKEN = os.environ.get("CARTA_GUION_TOKEN", "")
 _URL = urlsplit(settings.DATABASE_URL)
@@ -78,14 +95,22 @@ if os.environ.get("CARTA_GUION_PADRE"):
 
 class _VerificadorDeGuion(VerificadorFirebase):
     async def verificar(self, token: str) -> IdentidadFirebase:
-        if not secrets.compare_digest(token.encode(), _TOKEN.encode()):
+        recien = secrets.compare_digest(token.encode(), f"{_TOKEN}.ahora".encode())
+        if not (recien or secrets.compare_digest(token.encode(), _TOKEN.encode())):
             raise sin_credencial("token de guion inválido")
+        if not _CON_CORREO:
+            return IdentidadFirebase(uid=seed.FIREBASE_UID_OPERADOR, proveedor="google")
         # Con su correo verificado: sin él, Carta no le escribe a nadie por esta cuenta (T-4.58).
-        return IdentidadFirebase(uid=FIREBASE_UID_OPERADOR, proveedor="google", correo=CORREO)
+        return IdentidadFirebase(
+            uid=seed.FIREBASE_UID_OPERADOR,
+            proveedor="google",
+            correo=seed.CORREO,
+            entro_en=datetime.now(UTC) if recien else datetime.fromtimestamp(0, UTC),
+        )
 
 
 _verificador = _VerificadorDeGuion(proyecto="carta-guiones")
-app.dependency_overrides[obtener_verificador] = lambda: _verificador
+carta.dependency_overrides[obtener_verificador] = lambda: _verificador
 
 
 class _BuzonDeGuion:
@@ -101,5 +126,47 @@ class _BuzonDeGuion:
         (carpeta / f"{time.time_ns()}.txt").write_text(texto, encoding="utf-8")
 
 
-_mandador = Mandador(_BuzonDeGuion())
-app.dependency_overrides[obtener_mandador] = lambda: _mandador
+if _CON_CORREO:
+    from app.services.correo_comprobado import Mandador, obtener_mandador
+
+    _mandador = Mandador(_BuzonDeGuion())
+    carta.dependency_overrides[obtener_mandador] = lambda: _mandador
+
+
+class _PanelEnLaCarta:
+    """La separación apagada. Va por fuera de todos los middlewares: cambia el `Host` antes de que lo lean."""
+
+    def __init__(self, dentro: ASGIApp) -> None:
+        self.dentro = dentro
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        ruta = scope.get("path", "")
+        del_panel = ruta == "/admin" or ruta.startswith(
+            ("/admin/", "/panel-assets/", "/api/v1/admin")
+        )
+        if scope["type"] != "http" or not del_panel:
+            await self.dentro(scope, receive, send)
+            return
+        cabeceras = [(k, v) for k, v in scope["headers"] if k != b"host"]
+        cabeceras.append((b"host", settings.DOMINIO_PANEL.encode()))
+
+        async def sin_aislamiento(mensaje: Message) -> None:
+            if mensaje["type"] == "http.response.start":
+                mensaje["headers"] = [
+                    (k, v)
+                    for k, v in mensaje["headers"]
+                    if k.lower() != b"cross-origin-opener-policy"
+                ]
+            await send(mensaje)
+
+        await self.dentro({**scope, "headers": cabeceras}, receive, sin_aislamiento)
+
+
+if os.environ.get("CARTA_GUION_APAGADO_SIN_ARREGLO") == "1":
+    _ARREGLO = "if (new URL(pagina.url).searchParams.has('oobCode')) continue;"
+    if _ARREGLO not in estaticos.WORKER_DE_APAGADO:
+        raise RuntimeError("El worker de apagado ya no tiene esa línea: el control no sirve.")
+    estaticos.WORKER_DE_APAGADO = estaticos.WORKER_DE_APAGADO.replace(_ARREGLO, "")
+
+
+app: ASGIApp = _PanelEnLaCarta(carta) if os.environ.get("CARTA_GUION_JUNTO") == "1" else carta

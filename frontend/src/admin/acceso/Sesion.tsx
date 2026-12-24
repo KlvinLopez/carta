@@ -10,7 +10,8 @@ import {
 } from 'react';
 
 import { crearCliente, type ClienteHttp } from '../../compartido/http';
-import { borrarAlmacenDelPanel } from '../almacen';
+import { borrarAlmacenDelPanel, marcarEntrada } from '../almacen';
+import { olvidarLoQueEstaEnDuda } from '../gestion/memoriaDeAjustes';
 import {
   crearProveedorFirebase,
   ErrorAcceso,
@@ -48,8 +49,11 @@ export interface ContextoSesion {
   api: ClienteHttp;
   proveedor: ProveedorAcceso | null;
   entrarConGoogle(): Promise<void>;
-  enviarEnlace(correo: string): Promise<void>;
+  enviarEnlace(correo: string, vuelta?: string): Promise<void>;
   completarEnlace(url: string, correo: string): Promise<void>;
+  /** Volver a autenticarse con la misma cuenta. Lanzan `ErrorAcceso`; la sesión sigue en pie (AC-44.3). */
+  entrarOtraVezConGoogle(): Promise<void>;
+  completarEnlaceOtraVez(url: string): Promise<void>;
   salir(): Promise<void>;
   limpiarError(): void;
 }
@@ -88,6 +92,11 @@ export function SesionProvider({
   const proveedorRef = useRef<ProveedorAcceso | null>(null);
   // ¿Hay una sesión que cerrar? Un 401 en vuelo que llega después de cerrar no la «expira».
   const activa = useRef(false);
+  // Cuál sesión: cambia al cerrarse o al entrar otra persona, no al renovar su token.
+  const sesion = useRef(0);
+  const quien = useRef<string | null>(null);
+  // La última cuenta que entró; a diferencia de `quien`, no se olvida al quedarse sin sesión.
+  const ultimaCuenta = useRef<string | null>(null);
 
   useEffect(() => {
     let vivo = true;
@@ -114,8 +123,13 @@ export function SesionProvider({
             clearTimeout(temporizador);
             token.current = nuevoToken;
             activa.current = usuario !== null;
+            if (usuario === null || (quien.current !== null && usuario.correo !== quien.current)) sesion.current += 1;
+            quien.current = usuario?.correo ?? null;
             setFallaCarga(false);
             if (usuario) {
+              if (ultimaCuenta.current !== null && usuario.correo !== ultimaCuenta.current) olvidarLoQueEstaEnDuda();
+              ultimaCuenta.current = usuario.correo;
+              marcarEntrada();
               // Entrar limpia los avisos viejos («Tu sesión terminó», «Cancelaste el acceso»).
               setExpirada(false);
               setError(null);
@@ -156,11 +170,20 @@ export function SesionProvider({
     setIntento((n) => n + 1);
   }, []);
 
+  /** El token de entrar otra vez sólo se guarda si sigue la sesión que lo pidió. */
+  const guardarDeNuevo = useCallback(async (pedir: () => Promise<string>) => {
+    const era = sesion.current;
+    const nuevo = await pedir(); // `pedir` corre ya, sin `await` delante
+    if (!activa.current || sesion.current !== era) throw new ErrorAcceso('otro', mensajeDeAcceso('otro'));
+    token.current = nuevo;
+  }, []);
+
   /** Cierre voluntario: limpia todo lo de la cuenta y los avisos. Nunca rechaza. */
   const salir = useCallback(async () => {
     activa.current = false;
     token.current = null;
     borrarAlmacenDelPanel();
+    olvidarLoQueEstaEnDuda();
     setExpirada(false);
     setError(null);
     try {
@@ -218,10 +241,21 @@ export function SesionProvider({
           setError(e as ErrorAcceso);
         }
       },
-      enviarEnlace: async (correo) => {
+      enviarEnlace: async (correo, vuelta) => {
         setError(null);
         if (!proveedorRef.current) throw sinProveedor();
-        await proveedorRef.current.enviarEnlace(correo);
+        await proveedorRef.current.enviarEnlace(correo, ...(vuelta ? [vuelta] : []));
+      },
+      entrarOtraVezConGoogle: async () => {
+        // Sin ningún `await` antes de pedirlo: la ventana de Google sólo abre dentro del toque.
+        const p = proveedorRef.current;
+        if (!p) throw sinProveedor();
+        await guardarDeNuevo(() => p.entrarOtraVezConGoogle());
+      },
+      completarEnlaceOtraVez: async (url) => {
+        const p = proveedorRef.current;
+        if (!p) throw sinProveedor();
+        await guardarDeNuevo(() => p.completarEnlaceOtraVez(url));
       },
       completarEnlace: async (url, correo) => {
         setError(null);

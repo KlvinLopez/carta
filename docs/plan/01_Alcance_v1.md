@@ -200,6 +200,10 @@ El texto EARS vigente, con sus escenarios, está en [`docs/specs/006-baja-de-un-
 
 El texto EARS vigente, con sus escenarios, está en [`docs/specs/007-avisos-al-dueno/spec.md` §3](../specs/007-avisos-al-dueno/spec.md) (aprobada por Calvin el 23 de diciembre de 2026: B25; ADR-025). Criterios de la v1: AC-45.1, AC-45.2, AC-45.3, AC-45.4, AC-45.5, AC-45.6, AC-45.7, AC-45.8, AC-45.9, AC-45.10, AC-45.11, AC-45.12, AC-45.13, AC-45.14, AC-45.15, AC-45.16, AC-45.17, AC-45.18, AC-45.19, AC-45.20, AC-45.21, AC-45.22, AC-45.23, AC-45.24, AC-45.25, AC-45.26, AC-45.27, AC-45.28, AC-45.29. Cuando una comanda pasa de 10 minutos sin atender, el teléfono del dueño recibe una notificación; si ninguno la confirma, sale un correo a un buzón que alguien comprobó con un botón. Sólo al dueño y sólo por comandas sin atender. Lo construyen T-4.58 a T-4.61, antes del piloto.
 
+#### US-46 — Usuarios simulados (Spec 008)
+
+El texto EARS vigente, con sus escenarios, está en [`docs/specs/008-usuarios-simulados/spec.md`](../specs/008-usuarios-simulados/spec.md) (aprobada por Calvin el 24 de diciembre de 2026: B30). Criterios de la v1: AC-46.1, AC-46.2, AC-46.3, AC-46.4, AC-46.5, AC-46.6, AC-46.7, AC-46.8, AC-46.9, AC-46.10. Una noche entera con dieciséis navegadores a la vez y cinco visitantes sin guion, contra una copia local de Carta; no añade nada a la aplicación. Lo construyen T-4.67 y T-4.68, antes del piloto.
+
 #### US-40 — Los cambios llegan solos (ADR-018)
 > Como comensal y como mesero, quiero ver al instante lo que cambia en la mesa sin recargar, y que la app no gaste batería ni datos preguntando cuando nada cambia.
 

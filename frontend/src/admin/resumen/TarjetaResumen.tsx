@@ -1,7 +1,13 @@
 import { Boton, Tarjeta } from '../../compartido/componentes';
+import { mensajeDe } from '../gestion/mensajes';
+import { ListaLiberadas } from './Liberadas';
 import r from './Resumen.module.css';
 import type { Cuentas, ServicioResumen } from './servicio';
+import { useLiberadas } from './useLiberadas';
 import { useResumen } from './useResumen';
+
+const ERROR = 'No pudimos cargar las cuentas de hoy.';
+const ERROR_LIBERADAS = 'No pudimos cargar las mesas que se liberaron sin cobrar.';
 
 const numero = (n: number) => n.toLocaleString('es-MX');
 
@@ -25,42 +31,58 @@ function Fila({ titulo, cuentas, fecha }: { titulo: string; cuentas: Cuentas | n
   );
 }
 
-/** Las tres cuentas de hoy y de la semana en curso (AC-24.3), y nada más: las métricas del piloto van en el reporte. */
-export function TarjetaResumen({ servicio, rid }: { servicio: ServicioResumen; rid: string }) {
+function Fallo({ mensaje, rol, reintentar }: { mensaje: string; rol: 'alert' | 'status'; reintentar: () => void }) {
+  return (
+    <div className={r.fallo} role={rol}>
+      <p>{mensaje}</p>
+      <Boton variante="secundario" compacto onClick={reintentar}>
+        Reintentar
+      </Boton>
+    </div>
+  );
+}
+
+type Props = { servicio: ServicioResumen; rid: string };
+
+/**
+ * La tarjeta de encima del menú: las tres cuentas de hoy y de la semana en curso (AC-24.3; las métricas del piloto
+ * van en el reporte) y, al dueño, las mesas que se liberaron sin cobrar (AC-29.18). Son dos lecturas: ninguna espera a
+ * la otra ni se la lleva al fallar. Una por restaurante (`key`): al cambiar no queda a la vista nada del anterior.
+ */
+export function TarjetaResumen(props: Props) {
+  return <DeUnRestaurante key={props.rid} {...props} />;
+}
+
+function DeUnRestaurante({ servicio, rid }: Props) {
   const { estado, reintentar } = useResumen(servicio, rid);
+  const liberadas = useLiberadas(servicio, rid);
+  const mesas = liberadas.estado.tipo === 'listo' ? liberadas.estado.dato : null;
+  const fallaron = liberadas.estado.tipo === 'error';
 
-  if (estado.tipo === 'ausente') return null;
+  if (estado.tipo === 'ausente' && !fallaron && !mesas?.mesas.length) return null;
 
-  if (estado.tipo === 'error') {
-    return (
-      <Tarjeta className={r.tarjeta}>
-        <div className={r.fallo} role="alert">
-          <p>{estado.mensaje}</p>
-          <Boton variante="secundario" compacto onClick={reintentar}>
-            Reintentar
-          </Boton>
-        </div>
-      </Tarjeta>
-    );
-  }
-
-  const resumen = estado.tipo === 'listo' ? estado.resumen : null;
+  const resumen = estado.tipo === 'listo' ? estado.dato : null;
   return (
     <Tarjeta className={r.tarjeta}>
-      <table className={r.tabla} aria-label="Tu restaurante hoy y esta semana" aria-busy={!resumen}>
-        <thead>
-          <tr>
-            <td />
-            <th scope="col">Mesas</th>
-            <th scope="col">Comensales que entraron</th>
-            <th scope="col">Comandas</th>
-          </tr>
-        </thead>
-        <tbody>
-          <Fila titulo="Hoy" cuentas={resumen?.hoy ?? null} fecha={resumen?.hoy.desde} />
-          <Fila titulo="Esta semana" cuentas={resumen?.semana ?? null} />
-        </tbody>
-      </table>
+      {estado.tipo === 'error' && <Fallo rol="alert" mensaje={mensajeDe(estado.error, ERROR)} reintentar={reintentar} />}
+      {(estado.tipo === 'cargando' || estado.tipo === 'listo') && (
+        <table className={r.tabla} aria-label="Tu restaurante hoy y esta semana" aria-busy={!resumen}>
+          <thead>
+            <tr>
+              <td />
+              <th scope="col">Mesas</th>
+              <th scope="col">Comensales que entraron</th>
+              <th scope="col">Comandas</th>
+            </tr>
+          </thead>
+          <tbody>
+            <Fila titulo="Hoy" cuentas={resumen?.hoy ?? null} fecha={resumen?.hoy.desde} />
+            <Fila titulo="Esta semana" cuentas={resumen?.semana ?? null} />
+          </tbody>
+        </table>
+      )}
+      {fallaron && <Fallo rol="status" mensaje={ERROR_LIBERADAS} reintentar={liberadas.reintentar} />}
+      {mesas && <ListaLiberadas datos={mesas} />}
     </Tarjeta>
   );
 }

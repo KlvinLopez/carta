@@ -18,6 +18,7 @@ export const restauranteSemilla: Restaurante = {
   horario: { horario: null, zona_horaria: 'America/Mexico_City' },
   variante_entrada: 'segura',
   mesas_sin_movimiento: SIN_MOVIMIENTO_DE_FABRICA,
+  enlace_personal: 'https://carta.cooking/staff/taqueria-el-paso',
 };
 
 type Metodo = keyof ServicioAjustes;
@@ -48,6 +49,29 @@ const EN_CURSO_S = 20;
 
 function invalido(campo: string, mensaje: string): ErrorApi {
   return new ErrorApi(422, 'PAYLOAD_INVALIDO', mensaje, { errores: [{ campo: `body.${campo}`, mensaje, tipo: 'value_error' }] });
+}
+
+/**
+ * Los textos como los guarda el servidor (`app/schemas/comun.py`): sin formato invisible (salvo ZWNJ, ZWJ y las
+ * etiquetas de bandera) ni espacios en las orillas y, en el nombre, con un solo espacio. Escrito aparte de
+ * `restauranteDatos.comoLoGuarda` a propósito: si el panel compara mal, una prueba lo ve.
+ */
+function comoElServidor<T extends object>(cambios: T): T {
+  const seQueda = (c: string) => {
+    const punto = c.codePointAt(0)!;
+    return !/\p{Cf}/u.test(c) || punto === 0x200c || punto === 0x200d || (punto >= 0xe0020 && punto <= 0xe007f);
+  };
+  return Object.fromEntries(
+    Object.entries(cambios).map(([campo, valor]) => {
+      if (typeof valor !== 'string' || !['nombre', 'direccion', 'telefono', 'email', 'logo_url'].includes(campo)) return [campo, valor];
+      let texto = Array.from(valor).filter(seQueda).join('').trim();
+      for (let previo = ''; previo !== texto; ) {
+        previo = texto;
+        texto = texto.trim().replace(/^[\u200c\u200d]+|[\u200c\u200d]+$/g, '');
+      }
+      return [campo, campo === 'nombre' ? texto.split(/\s+/).join(' ') : texto];
+    }),
+  ) as T;
 }
 
 /** Servicio en memoria de Ajustes: `PATCH` parcial (sólo cambia lo enviado) y el logo sólo `https`. */
@@ -109,7 +133,7 @@ export function crearServicioAjustesSimulado(opciones: OpcionesAjustesSimulado =
       if ('email' in cambios) guardarCorreo(cambios.email);
       const { horario, mesas_sin_movimiento: tiempos, ...planos } = cambios;
       const sinMovimiento = tiempos ? aplicarSinMovimiento(restaurante.mesas_sin_movimiento ?? SIN_MOVIMIENTO_DE_FABRICA, tiempos) : restaurante.mesas_sin_movimiento;
-      restaurante = { ...restaurante, ...planos, mesas_sin_movimiento: sinMovimiento } as Restaurante;
+      restaurante = { ...restaurante, ...comoElServidor(planos), mesas_sin_movimiento: sinMovimiento } as Restaurante;
       if (horario) {
         // `PATCH` parcial anidado: `horario: null` borra el horario; lo que no viene no cambia. El servidor
         // guarda una sola forma: un día sin tramos es lo mismo que un día ausente.

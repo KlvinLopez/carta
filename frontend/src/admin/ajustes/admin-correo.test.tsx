@@ -2,10 +2,11 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
 import { CORREO_DE_LA_CUENTA, crearServicioAjustesSimulado, restauranteSemilla, type OpcionesAjustesSimulado } from '../../mocks/servicioAjustesSimulado';
+import { olvidarLoQueEstaEnDuda } from '../gestion/useGuardadoConDuda';
 import { validador } from '../gestion/utilesContrato';
 import { CUENTA_SIN_COMPROBAR, desdeCuando, SIN_CORREO, SIN_SABER_Y_SIN_BOTON, TEXTOS_CORREO, YA_NO_CABEN } from './correoTextos';
 import { PantallaAjustesConServicio } from './PantallaAjustes';
@@ -38,6 +39,7 @@ const guardar = () => datos().getByRole('button', { name: 'Guardar cambios' });
 const dice = () => [...document.querySelectorAll('[aria-live=polite] p')].map((p) => p.textContent);
 const volverALaPestana = () => act(async () => void document.dispatchEvent(new Event('visibilitychange')));
 
+beforeEach(() => olvidarLoQueEstaEnDuda());
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -273,6 +275,30 @@ describe('el correo comprobado en Ajustes (US-45)', () => {
     sim.cambiarPorFuera({ email: 'socio@elpaso.example' });
     sim.cambiarCorreo({ estado: 'esperando' });
     await volverALaPestana();
+    await waitFor(() => expect(campo()).toHaveValue('socio@elpaso.example'));
+    await waitFor(() => expect(dice()).toEqual([TEXTOS_CORREO.esperando]));
+  });
+
+  it('si guarda otro correo mientras se manda el de antes, la respuesta vieja no lo deja sin decir cómo está', async () => {
+    const { sim, u } = montar({ correo: { estado: 'falta' } });
+    await waitFor(() => expect(boton('Mandar el correo')).toBeEnabled());
+    let soltar = () => {};
+    sim.alContestar('mandarCorreo', () => new Promise<void>((listo) => (soltar = listo)));
+    await u.click(boton('Mandar el correo')!);
+    await u.clear(campo());
+    await u.type(campo(), 'nuevo@elpaso.example');
+    await u.click(guardar());
+    await waitFor(() => expect(sim.veces('cambiar')).toBe(1));
+    await act(async () => soltar()); // habla del correo de antes
+    await waitFor(() => expect(dice()).toContain(TEXTOS_CORREO.esperando));
+    expect(campo()).toHaveValue('nuevo@elpaso.example');
+  });
+
+  it('si otra persona cambió el correo mientras se mandaba, se ve el nuevo y cómo está', async () => {
+    const { sim, u } = montar({ correo: { estado: 'falta' } });
+    await waitFor(() => expect(boton('Mandar el correo')).toBeEnabled());
+    sim.cambiarPorFuera({ email: 'socio@elpaso.example' }); // «Mandar» ya contesta por el del socio
+    await u.click(boton('Mandar el correo')!);
     await waitFor(() => expect(campo()).toHaveValue('socio@elpaso.example'));
     await waitFor(() => expect(dice()).toEqual([TEXTOS_CORREO.esperando]));
   });

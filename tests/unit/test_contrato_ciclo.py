@@ -24,6 +24,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.main import app
+from tests.sitios_pruebas import SITIO_CARTA
 
 P, OP, A = "/api/v1/p", "/api/v1/op", "/api/v1/admin"
 R = "/restaurantes/{rid}"
@@ -103,7 +104,7 @@ CONTRATO_FASE_3 = [
 
 @pytest.fixture(scope="module")
 async def openapi() -> dict[str, Any]:
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://pruebas") as c:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url=f"http://{SITIO_CARTA}") as c:
         respuesta = await c.get("/openapi.json")
     assert respuesta.status_code == 200
     documento: dict[str, Any] = respuesta.json()
@@ -671,6 +672,9 @@ def test_las_rutas_del_dueno_comprueban_su_restaurante() -> None:
 # El resumen del restaurante (T-4.6, AC-24.3): sólo cuentas, sin importes ni propinas.
 RUTAS_T_4_6 = {("get", f"{A}/restaurantes/{{rid}}/resumen")}
 
+# T-4.54 (AC-29.18): el dueño ve las mesas que se liberaron sin pago. Sólo lectura.
+RUTAS_T_4_54 = {("get", f"{A}/restaurantes/{{rid}}/liberadas-sin-pago")}
+
 # ---------------------------------------------------------------------------
 # B13 · listas cerradas: ni rutas ni campos de entrada de más
 # ---------------------------------------------------------------------------
@@ -736,6 +740,7 @@ def test_el_contrato_de_la_fase_no_tiene_rutas_de_mas(openapi: dict[str, Any]) -
         | RUTAS_T_4_52
         | RUTAS_T_4_47
         | RUTAS_T_4_58
+        | RUTAS_T_4_54
     )
     assert publicadas - esperadas == set(), "rutas de más"
     assert esperadas - publicadas == set(), "rutas que faltan"

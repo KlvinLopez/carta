@@ -17,7 +17,7 @@ const a = Object.fromEntries(
     return acc;
   }, []),
 );
-const BASE = new URL(a.base ?? "http://127.0.0.1:8000");
+const BASE = new URL(a.base ?? "http://localhost:8000");
 const ESC = a.escenario ?? "sondeo304";
 const MIEMBROS = Number(a.miembros ?? 1200);
 const POR_MESA = Number(a["por-mesa"] ?? 12);
