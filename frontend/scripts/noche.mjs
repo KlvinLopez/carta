@@ -28,6 +28,7 @@ import {
   resumirMotor, secreto, SLUG, unirseEnPantalla, urlDeLaBase,
 } from './comun.mjs';
 import { abrirFrente, POLITICA_DE_ACCESO, PROVEEDOR_FALSO } from './frente.mjs';
+import { aparatosYPinesEnClaro, compararCobros, compararPlatillos } from './noche-cuenta.mjs';
 import { crearRevisor, crearVigia, erroresDelRegistro } from './noche-vigia.mjs';
 import { CAPITANA, huella, leerArgumentos, MESEROS, planear } from './noche-plan.mjs';
 import { loQueNoDebeSalir } from './verificar-todo.mjs';
@@ -731,8 +732,11 @@ async function noche() {
       const motivo = 'tropiezo: sin red';
       const ruta = '/api/v1/p/orden/confirmar';
       vigia.esperar({ quien: c.quien, tipo: 'red', metodo: 'POST', ruta, motivo });
-      // Cuántas lecturas caen mientras tanto depende de la máquina; son fallos de red, nunca una respuesta del servidor.
-      for (const lectura of ['/api/v1/p/sesion', '/api/v1/p/sesion/eventos', '/api/v1/p/cuenta']) vigia.esperar({ quien: c.quien, tipo: 'red', ruta: lectura, veces: [0, 40], pasos: ['ronda 1: confirman'], motivo });
+      // Mientras no hay señal también caen las lecturas, y el lote de analítica y el refresco del menú si les toca salir
+      // justo entonces. Cuántas depende de la máquina; son fallos de red, nunca una respuesta del servidor.
+      for (const otra of ['/api/v1/p/sesion', '/api/v1/p/sesion/eventos', '/api/v1/p/cuenta', '/api/v1/p/eventos', '/api/v1/p/menu/:slug']) {
+        vigia.esperar({ quien: c.quien, tipo: 'red', ruta: otra, veces: [0, 40], pasos: ['ronda 1: confirman'], motivo });
+      }
       let llego = 0;
       const sinSenal = (r) => r.abort('internetdisconnected');
       const lecturas = /\/api\/v1\/p\/(sesion|cuenta)(\/eventos)?(\?.*)?$/;
@@ -896,7 +900,7 @@ async function noche() {
       de(c, 'ver su cuenta cobrada', async (p) => {
         const tarjeta = p.getByRole('region', { name: 'Para enseñar al mesero' });
         await tarjeta.getByText(/validó tu pago|Tu pago está validado/).waitFor();
-        visto.set(c.miembro, { centavos: aCentavos(await tarjeta.locator('[data-testid="total"]').textContent()), quien: c.quien, pagina: p });
+        visto.set(c.miembro, { centavos: aCentavos(await tarjeta.locator('[data-testid="total"]').textContent()) });
       }),
     ));
 
@@ -948,19 +952,20 @@ async function noche() {
         for (const [nombre, n] of Object.entries(orden)) enLosTelefonos.set(`${c.miembro}|${nombre}`, (enLosTelefonos.get(`${c.miembro}|${nombre}`) ?? 0) + n);
       }
     }
-    const quienEs = (clave) => `${comensales.find((c) => clave.startsWith(c.miembro))?.quien}: ${clave.split('|')[1]}`;
-    const distintos = [...new Set([...enLaBase.keys(), ...enLosTelefonos.keys()])]
-      .filter((k) => enLaBase.get(k) !== enLosTelefonos.get(k))
-      .map((k) => `${quienEs(k)}: el teléfono confirmó ${enLosTelefonos.get(k) ?? 0}, las comandas tienen ${enLaBase.get(k) ?? 0} · captura ${vigia.capturar(comensales.find((c) => k.startsWith(c.miembro)).pagina, 'comanda')}`);
     const repetidas = sql(`select count(*) from (select orden_id from comanda_orden group by orden_id having count(*) > 1) x`);
     const sueltos = sql(`select count(*) from item_orden i join orden_personal o on o.id = i.orden_id
                           where i.estado = 'vigente' and o.miembro_id in (${ids}) and not exists (select 1 from comanda_orden co where co.orden_id = o.id)`);
-    const piezas = [...enLosTelefonos.values()].reduce((a, b) => a + b, 0);
     const piezasEsperadas = comensales.reduce((a, c) => a + c.ronda1.length + c.ronda2.length, 0);
+    const platos = compararPlatillos({ confirmados: enLosTelefonos, enComandas: enLaBase, esperadas: piezasEsperadas });
+    const descuadres = platos.distintos.map(({ clave, telefono, comandas }) => {
+      const [miembro, nombre] = clave.split('|');
+      const c = comensales.find((x) => x.miembro === miembro);
+      return `${c.quien}: ${nombre} — el teléfono confirmó ${telefono}, las comandas tienen ${comandas} · captura ${vigia.capturar(c.pagina, `comanda-${c.quien}`)}`;
+    });
     comprobar(
-      `cada platillo confirmado en un teléfono está en una comanda, una sola vez (${piezas} piezas)`,
-      distintos.length === 0 && repetidas === '0' && sueltos === '0' && piezas === piezasEsperadas && piezas > 0,
-      [...distintos, repetidas !== '0' && `${repetidas} órdenes en dos comandas`, sueltos !== '0' && `${sueltos} platillos confirmados fuera de toda comanda`, piezas !== piezasEsperadas && `se pidieron ${piezasEsperadas} piezas`].filter(Boolean).join('; '),
+      `cada platillo confirmado en un teléfono está en una comanda, una sola vez (${platos.piezas} piezas)`,
+      platos.bien && repetidas === '0' && sueltos === '0',
+      [...descuadres, repetidas !== '0' && `${repetidas} órdenes en dos comandas`, sueltos !== '0' && `${sueltos} platillos confirmados fuera de toda comanda`, platos.piezas !== piezasEsperadas && `se pidieron ${piezasEsperadas} piezas`].filter(Boolean).join('; '),
     );
     const cobrado = new Map(
       filas(
@@ -970,10 +975,12 @@ async function noche() {
               where ms.id in (${ids}) and ms.pago_validado_en is not null group by ms.id`),
       ).map(([id, centavos]) => [id, Number(centavos)]),
     );
-    const otros = [...visto]
-      .filter(([id, v]) => cobrado.get(id) !== v.centavos)
-      .map(([id, v]) => `${v.quien} vio ${pesos(v.centavos)} y se cobró ${cobrado.has(id) ? pesos(cobrado.get(id)) : 'nada'} · captura ${vigia.capturar(v.pagina, `cobro-${v.quien}`)}`);
-    comprobar('lo cobrado en cada cuenta es lo último que vio esa persona en su pantalla (11 cuentas)', visto.size === 11 && cobrado.size === 11 && otros.length === 0, [...otros, `${cobrado.size} cuentas cobradas`].join('; '));
+    const cobros = compararCobros({ vistos: new Map([...visto].map(([id, v]) => [id, v.centavos])), cobrados: cobrado, cuentas: 11 });
+    const otros = cobros.distintos.map(({ persona, visto: suyo, cobrado: enBase }) => {
+      const c = comensales.find((x) => x.miembro === persona);
+      return `${c.quien} vio ${suyo === null ? 'nada' : pesos(suyo)} y se cobró ${enBase === null ? 'nada' : pesos(enBase)} · captura ${vigia.capturar(c.pagina, `cobro-${c.quien}`)}`;
+    });
+    comprobar('lo cobrado en cada cuenta es lo último que vio esa persona en su pantalla (11 cuentas)', cobros.bien, [...otros, `${cobrado.size} cuentas cobradas`].join('; '));
     const sinTerminar = sql(`select count(*) from comanda where estado in ('abierta', 'atendida')`);
     const total = sql(`select count(*) from comanda c join sesion_grupal s on s.id = c.sesion_id join mesa m on m.id = s.mesa_id where m.numero in (${plan.mesas.join(',')})`);
     comprobar('no quedó ninguna comanda a medias (8 comandas)', sinTerminar === '0' && total === '8', `${sinTerminar} sin terminar de ${total}`);
@@ -1017,8 +1024,7 @@ async function noche() {
     hallado.push(...loQueNoDebeSalir(texto, codigos).map((h) => `${nombre}: ${h}`));
     // `limpio` conoce las cifras, los códigos y los pases que se usaron en esta corrida: nada de eso puede estar.
     if (limpio(texto) !== texto) hallado.push(`${nombre}: algo secreto sin tachar`);
-    if (codigosDeAparato.some((c) => texto.includes(c))) hallado.push(`${nombre}: un código de aparato`);
-    if (/PIN\D{0,6}\d{4}/i.test(texto)) hallado.push(`${nombre}: un PIN`);
+    hallado.push(...aparatosYPinesEnClaro(texto, codigosDeAparato).map((h) => `${nombre}: ${h}`));
   }
   comprobar(`lo guardado (${guardados.length} archivos, ${capturas.length} capturas) no lleva códigos, cifras, PIN ni pases`, hallado.length === 0, hallado.join('; '));
   resumirMotor(corridos, PASOS);
