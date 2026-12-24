@@ -86,6 +86,9 @@ CONTRATO_FASE_3 = [
     # Aparatos autorizados del personal (T-3.27, Spec 003): el aparato y el dueño.
     ("post", f"{OP}/aparatos/codigo", "CodigoAparatoRespuesta"),
     ("get", f"{OP}/aparatos/codigo", "EstadoCodigoAparato"),
+    ("post", f"{OP}/aparatos/pase/mirar", "PaseMiradoRespuesta"),  # T-4.64
+    ("post", f"{OP}/aparatos/pase/canjear", "PaseCanjeadoRespuesta"),
+    ("post", f"{A}{R}/aparatos/pase", "PaseAparatoRespuesta"),
     ("get", f"{A}{R}/aparatos", "AparatosRespuesta"),
     ("post", f"{A}{R}/aparatos", "AparatoRespuesta"),
     ("patch", f"{A}{R}/aparatos/{{aparato_id}}", "AparatoRespuesta"),
@@ -764,6 +767,7 @@ CAMPOS_DE_ENTRADA = {
     "PedirCodigoAparato": {"slug"},
     "AprobarAparato": {"codigo", "nombre"},
     "RenombrarAparato": {"nombre"},
+    "PresentarPase": {"pase", "slug"},  # T-4.64: el restaurante sale del pase
 }
 
 

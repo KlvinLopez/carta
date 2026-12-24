@@ -18,6 +18,9 @@
   aparato aprobado que nadie recogió se da de baja solo.
 - `aprobar`, `listar`, `renombrar`, `dar_de_baja`: lo del dueño (`propietario`, AC-41.10) en su
   panel. Aprobar retira la autorización que el aparato tuviera en otro restaurante (AC-41.12).
+- `pedir_pase`, `mirar_pase` y `canjear_pase`: «Usar este teléfono» (T-4.64, AC-41.15 a AC-41.17). El
+  dueño pide en su panel un enlace que vale una vez y `VIGENCIA_PASE`; el teléfono lo mira sin gastar
+  nada, pregunta, y sólo con el sí lo canjea por su autorización.
 - `autorizacion_vigente`: la comprobación única de un aparato **después** de tomar un candado
   (nota 11 de la maestra): la usan `entrada.autor_activo` y `entrar con PIN`.
 
@@ -35,6 +38,8 @@ no vale (`ultimo_uso_en > ahora − 3 días`).
 **Topes y carreras:** pedir y aprobar toman el candado consultivo del restaurante
 (`_ESPACIO_CANDADO`) antes de contar; aprobar toma además el código `FOR UPDATE`, así que dos
 aprobaciones del mismo código a la vez dejan un solo aparato (la segunda ya no lo ve pendiente).
+Pedir y canjear un pase toman el mismo candado; el uso es un solo `UPDATE` que se deshace entero si
+algo de lo que se lee después dice que no.
 
 **Hora:** toda la de la base (`clock_timestamp()`, la hora real y no la del inicio de la
 transacción, como el sello de `personal`): vencimientos y último uso comparten
@@ -44,7 +49,7 @@ reloj entre réplicas.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
@@ -55,6 +60,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errores import ErrorCarta
 from app.core.seguridad import (
     CredencialAparato,
+    es_secreto,
     hash_codigo,
     hash_secreto,
     mostrar_codigo,
@@ -67,6 +73,7 @@ from app.db.models import (
     AparatoPersonal,
     CodigoAparato,
     OperadorRestaurante,
+    PaseAparato,
     PersonalRestaurante,
     RolOperador,
 )
@@ -84,6 +91,10 @@ MAX_PENDIENTES_POR_IP = 3
 MAX_APARATOS = 20  # [supuesto] Spec 003, AC-41.8
 CONSULTA_CADA_S = 5  # ADR-018 punto 10, Spec 003 [ACLARAR-2]
 PURGA_CODIGOS_TRAS = timedelta(days=1)  # 03 §7
+VIGENCIA_PASE = timedelta(minutes=2)  # [supuesto] Spec 003, AC-41.16
+PURGA_PASES_TRAS = timedelta(days=1)  # 03 §7
+# Con el código el dueño escribe el nombre; aquí no se le pregunta nada más. Lo cambia en la lista.
+NOMBRE_DEL_PASE = "Teléfono del dueño"
 LARGO_MAXIMO_NOMBRE = 40
 _ESPACIO_CANDADO = 0x0327
 _INTENTOS_CODIGO = 5  # colisiones de un código pendiente del mismo restaurante
@@ -106,6 +117,25 @@ def codigo_no_valido() -> ErrorCarta:
     )
 
 
+def pase_no_valido() -> ErrorCarta:
+    """**La** respuesta a un enlace de «Usar este teléfono» que no sirve, al mirarlo y al canjearlo:
+    vencido, usado, inventado, mal formado, de un restaurante apagado, de quien ya no es su dueño o
+    abierto en la entrada de otro restaurante. No dice cuál (AC-41.16)."""
+    return ErrorCarta(
+        "ENLACE_NO_VALIDO",
+        "Ese enlace ya no sirve. Vuelve a tu panel y toca otra vez «Usar este teléfono».",
+        410,
+    )
+
+
+def _demasiados_aparatos() -> ErrorCarta:
+    return ErrorCarta(
+        "DEMASIADOS_APARATOS",
+        f"Ya tienes {MAX_APARATOS} aparatos autorizados. Da de baja uno antes de autorizar otro.",
+        409,
+    )
+
+
 def _no_encontrado() -> ErrorCarta:
     return ErrorCarta("RECURSO_NO_ENCONTRADO", "No encontramos lo que buscas.", 404)
 
@@ -117,6 +147,7 @@ class AparatoVigente:
     id: UUID
     restaurante_id: UUID
     restaurante_slug: str
+    restaurante_nombre: str
 
 
 def _vigente() -> list[Any]:
@@ -132,20 +163,49 @@ async def _candado(sesion: AsyncSession, restaurante_id: UUID) -> None:
     await sesion.execute(select(func.pg_advisory_xact_lock(_ESPACIO_CANDADO, clave)))
 
 
+async def _tomar_restaurante(sesion: AsyncSession, restaurante_id: UUID) -> None:
+    """El candado de los aparatos y la fila del restaurante, para autorizar uno. El aparato nuevo toma esa
+    fila por su llave foránea: esperaría a una baja que se está confirmando y entraría en un restaurante
+    apagado. Se espera aquí, y lo que decide se lee en la siguiente sentencia."""
+    await _candado(sesion, restaurante_id)
+    await sesion.execute(
+        select(RestauranteFila.id)
+        .where(RestauranteFila.id == restaurante_id)
+        .with_for_update(read=True, key_share=True)
+    )
+
+
+async def _lleno(sesion: AsyncSession, restaurante_id: UUID) -> bool:
+    """¿Ya hay `MAX_APARATOS` vigentes? (AC-41.8). Se pregunta con el candado tomado."""
+    vigentes = await sesion.scalar(
+        select(func.count())
+        .select_from(AparatoPersonal)
+        .where(AparatoPersonal.restaurante_id == restaurante_id, *_vigente())
+    )
+    return int(vigentes or 0) >= MAX_APARATOS
+
+
+async def _retirar_de_otro(sesion: AsyncSession, aparato_id: UUID) -> None:
+    """La autorización que el aparato tenía en otro restaurante deja de valer (AC-41.12)."""
+    await sesion.execute(
+        update(AparatoPersonal)
+        .where(AparatoPersonal.id == aparato_id, AparatoPersonal.activo.is_(True))
+        .values(activo=False, baja_en=func.clock_timestamp(), motivo_baja="otro_restaurante")
+        .execution_options(synchronize_session=False)
+    )
+
+
 # ---------------------------------------------------------------------------
 # Comprobación en cada petición de /op
 # ---------------------------------------------------------------------------
 
 
-async def comprobar(
-    sesion: AsyncSession, credencial: CredencialAparato | None, *, red: str | None = None
-) -> AparatoVigente:
-    """El aparato de la cookie si sigue autorizado; si no, `rechazo()`. Confirma la renovación
-    del último uso (sólo si tocaba) antes de devolver. Con la renovación guarda también la huella
-    de la red de la petición (`red`, el cubo de una IP confiable), con la sal del día y nunca la
-    dirección: la usa el conteo de entradas desde la red del local (T-4.22, AC-42.25)."""
+async def _leer_autorizacion(
+    sesion: AsyncSession, credencial: CredencialAparato | None
+) -> tuple[AparatoVigente, bool] | None:
+    """El aparato de la cookie si sigue autorizado, y si ya toca renovar su último uso. No escribe."""
     if credencial is None:
-        raise rechazo()
+        return None
     fila = (
         await sesion.execute(
             select(
@@ -153,6 +213,7 @@ async def comprobar(
                 AparatoPersonal.secreto_hash,
                 AparatoPersonal.ultimo_uso_en < func.clock_timestamp() - RENOVAR_USO_TRAS,
                 RestauranteFila.slug,
+                RestauranteFila.nombre,
             )
             .join(RestauranteFila, RestauranteFila.id == AparatoPersonal.restaurante_id)
             .where(
@@ -166,13 +227,27 @@ async def comprobar(
     # existe.
     guardado = fila[1] if fila is not None else "0" * 64
     if not secreto_coincide(credencial.secreto, guardado) or fila is None:
+        return None
+    restaurante_id, _, renovar, slug, nombre = fila
+    return AparatoVigente(credencial.id, restaurante_id, slug, nombre), bool(renovar)
+
+
+async def comprobar(
+    sesion: AsyncSession, credencial: CredencialAparato | None, *, red: str | None = None
+) -> AparatoVigente:
+    """El aparato de la cookie si sigue autorizado; si no, `rechazo()`. Confirma la renovación
+    del último uso (sólo si tocaba) antes de devolver. Con la renovación guarda también la huella
+    de la red de la petición (`red`, el cubo de una IP confiable), con la sal del día y nunca la
+    dirección: la usa el conteo de entradas desde la red del local (T-4.22, AC-42.25)."""
+    leida = await _leer_autorizacion(sesion, credencial)
+    if leida is None:
         raise rechazo()
-    restaurante_id, _, renovar, slug = fila
+    vigente, renovar = leida
     if renovar:
         await sesion.execute(
             update(AparatoPersonal)
             .where(
-                AparatoPersonal.id == credencial.id,
+                AparatoPersonal.id == vigente.id,
                 AparatoPersonal.ultimo_uso_en < func.clock_timestamp() - RENOVAR_USO_TRAS,
             )
             .values(
@@ -182,7 +257,7 @@ async def comprobar(
             .execution_options(synchronize_session=False)
         )
         await sesion.commit()
-    return AparatoVigente(credencial.id, restaurante_id, slug)
+    return vigente
 
 
 async def autorizacion_vigente(
@@ -409,17 +484,7 @@ async def consultar_codigo(
     if fila.entregado_en is None:
         fila.entregado_en = ahora
         if fila.aparato_anterior_id is not None:
-            await sesion.execute(
-                update(AparatoPersonal)
-                .where(
-                    AparatoPersonal.id == fila.aparato_anterior_id,
-                    AparatoPersonal.activo.is_(True),
-                )
-                .values(
-                    activo=False, baja_en=func.clock_timestamp(), motivo_baja="otro_restaurante"
-                )
-                .execution_options(synchronize_session=False)
-            )
+            await _retirar_de_otro(sesion, fila.aparato_anterior_id)
     estado = EstadoCodigo(
         "autorizado",
         credencial=CredencialAparato(fila.aparato_id, credencial.secreto),
@@ -526,14 +591,7 @@ async def aprobar(
     normal = normalizar_codigo(codigo)
     if normal is None:
         raise codigo_no_valido()
-    await _candado(sesion, restaurante_id)
-    # El aparato nuevo toma esta fila por su llave foránea: esperaría a una baja que se está confirmando y
-    # entraría en un restaurante apagado. Se espera aquí, y lo que decide se lee en la siguiente sentencia.
-    await sesion.execute(
-        select(RestauranteFila.id)
-        .where(RestauranteFila.id == restaurante_id)
-        .with_for_update(read=True, key_share=True)
-    )
+    await _tomar_restaurante(sesion, restaurante_id)
     if not await _sigue_siendo_propietario(sesion, usuario_id, restaurante_id):
         raise _no_encontrado()
     fila = await sesion.scalar(
@@ -550,18 +608,9 @@ async def aprobar(
     if fila is None:
         await sesion.rollback()
         raise codigo_no_valido()
-    vigentes = await sesion.scalar(
-        select(func.count())
-        .select_from(AparatoPersonal)
-        .where(AparatoPersonal.restaurante_id == restaurante_id, *_vigente())
-    )
-    if (vigentes or 0) >= MAX_APARATOS:
+    if await _lleno(sesion, restaurante_id):
         await sesion.rollback()
-        raise ErrorCarta(
-            "DEMASIADOS_APARATOS",
-            f"Ya tienes {MAX_APARATOS} aparatos autorizados. Da de baja uno antes de autorizar otro.",
-            409,
-        )
+        raise _demasiados_aparatos()
     aparato = AparatoPersonal(
         restaurante_id=restaurante_id, nombre=nombre, secreto_hash=fila.secreto_hash
     )
@@ -656,6 +705,190 @@ async def dar_de_baja(
         await sesion.rollback()
         raise _no_encontrado()
     await sesion.commit()
+
+
+# ---------------------------------------------------------------------------
+# «Usar este teléfono» (T-4.64, AC-41.15 a AC-41.17)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PaseNuevo:
+    slug: str
+    vence_en: datetime
+    secreto: str = field(repr=False)  # sólo para el enlace de esta respuesta
+
+
+async def pedir_pase(sesion: AsyncSession, restaurante_id: UUID, usuario_id: UUID) -> PaseNuevo:
+    """El permiso que el dueño pide para el teléfono que tiene en la mano: vale una vez y
+    `VIGENCIA_PASE`. **Pedir otro vence el anterior** de la misma persona en ese restaurante: nunca hay dos
+    enlaces suyos vivos. 404 si ya no es su `propietario` o el restaurante se apagó mientras esperaba."""
+    await _tomar_restaurante(sesion, restaurante_id)
+    restaurante = await restaurante_del_propietario(sesion, usuario_id, restaurante_id)
+    if restaurante is None:
+        await sesion.rollback()
+        raise _no_encontrado()
+    slug = restaurante.slug
+    await sesion.execute(
+        update(PaseAparato)
+        .where(
+            PaseAparato.restaurante_id == restaurante_id,
+            PaseAparato.usuario_id == usuario_id,
+            PaseAparato.usado_en.is_(None),
+            PaseAparato.vence_en > func.clock_timestamp(),
+        )
+        .values(vence_en=PaseAparato.creado_en + timedelta(microseconds=1))
+        .execution_options(synchronize_session=False)
+    )
+    ahora = await sesion.scalar(select(func.clock_timestamp()))
+    assert ahora is not None
+    secreto = nuevo_secreto()
+    vence_en = ahora + VIGENCIA_PASE
+    sesion.add(
+        PaseAparato(
+            restaurante_id=restaurante_id,
+            usuario_id=usuario_id,
+            secreto_hash=hash_secreto(secreto),
+            creado_en=ahora,
+            vence_en=vence_en,
+        )
+    )
+    await sesion.commit()
+    return PaseNuevo(slug, vence_en, secreto)
+
+
+def _sin_usar(secreto: str) -> list[Any]:
+    """La fila de ese secreto si todavía vale. Lo que además decide (que quien lo pidió siga siendo el
+    dueño de un restaurante abierto) se lee aparte."""
+    return [
+        PaseAparato.secreto_hash == hash_secreto(secreto),
+        PaseAparato.usado_en.is_(None),
+        PaseAparato.vence_en > func.clock_timestamp(),
+    ]
+
+
+async def restaurante_del_pase(sesion: AsyncSession, secreto: str) -> UUID | None:
+    """De qué restaurante es ese secreto, valga todavía o no. Sólo para saber qué candado tomar y para
+    las etiquetas de la petición: no autoriza nada."""
+    if not es_secreto(secreto):
+        return None
+    encontrado: UUID | None = await sesion.scalar(
+        select(PaseAparato.restaurante_id).where(PaseAparato.secreto_hash == hash_secreto(secreto))
+    )
+    return encontrado
+
+
+@dataclass(frozen=True)
+class PaseMirado:
+    restaurante_nombre: str
+    restaurante_slug: str
+    ya_autorizado: bool
+    dejara_de_servir_en: str | None  # el nombre del otro restaurante (AC-41.17)
+
+
+async def mirar_pase(
+    sesion: AsyncSession, secreto: str, slug: str, actual: CredencialAparato | None
+) -> PaseMirado:
+    """Lo que el teléfono necesita para preguntar. **No escribe nada**, ni el último uso del aparato: abrir
+    un enlace no cambia nada, lo abra una persona o un programa. `slug` es el de la barra: si no es el del
+    pase, no sirve, y así nadie ve el nombre de un restaurante y canjea otro."""
+    if not es_secreto(secreto):
+        raise pase_no_valido()
+    fila = (
+        await sesion.execute(
+            select(PaseAparato.usuario_id, PaseAparato.restaurante_id).where(*_sin_usar(secreto))
+        )
+    ).first()
+    if fila is None:
+        raise pase_no_valido()
+    restaurante = await restaurante_del_propietario(sesion, fila.usuario_id, fila.restaurante_id)
+    if restaurante is None or restaurante.slug != slug:
+        raise pase_no_valido()
+    leida = await _leer_autorizacion(sesion, actual)
+    previo = leida[0] if leida is not None else None
+    aqui = previo is not None and previo.restaurante_id == restaurante.id
+    return PaseMirado(
+        restaurante_nombre=restaurante.nombre,
+        restaurante_slug=restaurante.slug,
+        ya_autorizado=aqui,
+        dejara_de_servir_en=previo.restaurante_nombre if previo is not None and not aqui else None,
+    )
+
+
+@dataclass(frozen=True)
+class PaseCanjeado:
+    restaurante_nombre: str
+    restaurante_slug: str
+    credencial: CredencialAparato | None  # `None`: ya estaba autorizado aquí y conserva la suya
+
+
+async def canjear_pase(
+    sesion: AsyncSession, secreto: str, slug: str, actual: CredencialAparato | None
+) -> PaseCanjeado:
+    """El teléfono dijo que sí: el pase se gasta y nace su autorización, con un secreto nuevo.
+
+    Con el candado del restaurante, el uso es un solo `UPDATE` (dos teléfonos a la vez: gana uno) y lo
+    demás se lee después: que quien lo pidió siga siendo su `propietario`, que el restaurante siga abierto,
+    el `slug` y el tope. Si algo dice que no, **se deshace también el uso**. Con 20 autorizados el error es
+    otro, `DEMASIADOS_APARATOS`, porque el dueño puede hacer algo; sólo lo ve quien trae un pase bueno, que
+    sigue valiendo lo que le quede.
+
+    Si el teléfono estaba autorizado en otro restaurante, allí deja de estarlo aquí mismo (AC-41.17): se
+    lo acaba de decir la pregunta. La entrega **no se repite**: si la respuesta se pierde, el dueño pide
+    otro y el aparato sin recoger ocupa un lugar hasta que vence por no usarse o se da de baja."""
+    restaurante_id = await restaurante_del_pase(sesion, secreto)
+    if restaurante_id is None:
+        raise pase_no_valido()
+    await _tomar_restaurante(sesion, restaurante_id)
+    usuario_id = await sesion.scalar(
+        update(PaseAparato)
+        .where(*_sin_usar(secreto))
+        .values(usado_en=func.clock_timestamp())
+        .returning(PaseAparato.usuario_id)
+        .execution_options(synchronize_session=False)
+    )
+    restaurante = (
+        await restaurante_del_propietario(sesion, usuario_id, restaurante_id)
+        if usuario_id is not None
+        else None
+    )
+    if restaurante is None or restaurante.slug != slug:
+        await sesion.rollback()
+        raise pase_no_valido()
+    nombre = restaurante.nombre
+    leida = await _leer_autorizacion(sesion, actual)
+    previo = leida[0] if leida is not None else None
+    if previo is not None and previo.restaurante_id == restaurante_id:
+        await sesion.rollback()  # sin gastar el pase ni crear un segundo aparato
+        return PaseCanjeado(nombre, slug, None)
+    if await _lleno(sesion, restaurante_id):
+        await sesion.rollback()
+        raise _demasiados_aparatos()
+    nuevo = nuevo_secreto()
+    aparato = AparatoPersonal(
+        restaurante_id=restaurante_id, nombre=NOMBRE_DEL_PASE, secreto_hash=hash_secreto(nuevo)
+    )
+    sesion.add(aparato)
+    await sesion.flush()
+    credencial = CredencialAparato(aparato.id, nuevo)
+    if previo is not None:
+        await _retirar_de_otro(sesion, previo.id)
+    await sesion.commit()
+    return PaseCanjeado(nombre, slug, credencial)
+
+
+async def purgar_pases(sesion: AsyncSession, *, lote: int = 500) -> int:
+    """Borra hasta `lote` pases que vencieron hace más de `PURGA_PASES_TRAS`, usados o no (03 §7): lo que
+    queda es el aparato. La llama `sesion.TrabajoPeriodico` en su ciclo, en lotes. Confirma."""
+    viejos = (
+        select(PaseAparato.id)
+        .where(PaseAparato.vence_en < func.clock_timestamp() - PURGA_PASES_TRAS)
+        .limit(lote)
+        .scalar_subquery()
+    )
+    resultado = await sesion.execute(delete(PaseAparato).where(PaseAparato.id.in_(viejos)))
+    await sesion.commit()
+    return int(resultado.rowcount or 0)  # type: ignore[attr-defined]
 
 
 async def dar_de_baja_sin_recoger(sesion: AsyncSession) -> int:

@@ -14,11 +14,14 @@ from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin.dependencias import no_encontrado, operador_actual
+from app.api.admin.limites import contar_pase
+from app.core.enlaces import url_de_este_telefono
 from app.db import Restaurante, Usuario, get_db_session
 from app.schemas.aparato import (
     AparatoRespuesta,
     AparatosRespuesta,
     AprobarAparato,
+    PaseAparatoRespuesta,
     RenombrarAparato,
 )
 from app.schemas.comun import errores
@@ -125,9 +128,6 @@ async def dar_de_baja_aparato(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-__all__ = ["router"]
-
-
 @router.post(
     "/restaurantes/{rid}/aparatos/codigos/descartar",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -142,3 +142,30 @@ async def descartar_codigos(
     recibe 410 y pide uno nuevo. 404 para quien no es el propietario."""
     await aparatos.descartar_pendientes(sesion, restaurante.id, usuario.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/restaurantes/{rid}/aparatos/pase",
+    response_model=PaseAparatoRespuesta,
+    status_code=status.HTTP_201_CREATED,
+    summary="«Usar este teléfono»: un enlace de un solo uso para el teléfono del dueño",
+    dependencies=[Depends(contar_pase)],
+)
+async def pedir_pase(
+    response: Response,
+    restaurante: Restaurante = Depends(restaurante_del_propietario),
+    usuario: Usuario = Depends(operador_actual),
+    sesion: AsyncSession = Depends(get_db_session),
+) -> PaseAparatoRespuesta:
+    """El enlace a la entrada del personal que autoriza **este** teléfono sin teclear un código (AC-41.15).
+    Vale una vez y dos minutos, pedir otro vence el anterior y no se vuelve a enseñar (AC-41.16). No autoriza
+    nada: eso pasa cuando el teléfono lo abre y la persona dice que sí. 404 para quien no es el
+    propietario."""
+    pase = await aparatos.pedir_pase(sesion, restaurante.id, usuario.id)
+    response.headers["Cache-Control"] = "private, no-store"
+    return PaseAparatoRespuesta(
+        enlace=url_de_este_telefono(pase.slug, pase.secreto), vence_en=pase.vence_en
+    )
+
+
+__all__ = ["router"]

@@ -16,7 +16,11 @@ interface Props {
   slug: string;
   /** El dueño aprobó: el aparato ya tiene su credencial (cookie) y pasa a la lista de nombres. */
   onAutorizado: () => void;
+  /** El enlace de «Usar este teléfono» con el que se llegó no sirvió (T-4.64): se dice y se ofrece el código de siempre. */
+  enlaceSinUso?: boolean;
 }
+
+export const ENLACE_SIN_USO = 'Ese enlace ya no sirve. Vuelve a tu panel y toca otra vez «Usar este teléfono».';
 
 type Fase =
   | { fase: 'pidiendo' }
@@ -51,7 +55,8 @@ function mensajeDeError(error: unknown): string {
  * aprobarlo el dueño, la espera lo detecta y pasa sola a la lista de nombres (AC-41.2). La espera pregunta con
  * `iniciarSondeo`: nada con la página oculta, y sin red, 429 o 5xx no la sacan.
  */
-export function AparatoNoAutorizado({ servicio, slug, onAutorizado }: Props) {
+export function AparatoNoAutorizado({ servicio, slug, onAutorizado, enlaceSinUso = false }: Props) {
+  const avisoDelEnlace = enlaceSinUso && <p className={estilos.aviso}>{ENLACE_SIN_USO}</p>;
   const [vista, setVista] = useState<Fase>({ fase: 'pidiendo' });
   const [intento, setIntento] = useState(0);
   // Cada pantalla nueva (pidiendo, código, vencido, error) lleva el foco a su título: un lector de pantalla la anuncia.
@@ -170,6 +175,7 @@ export function AparatoNoAutorizado({ servicio, slug, onAutorizado }: Props) {
           <p className={e.texto} role="alert">
             {vista.fase === 'vencido' ? 'Los códigos valen 10 minutos. Pide uno nuevo para que el dueño pueda autorizar este aparato.' : vista.mensaje}
           </p>
+          {avisoDelEnlace}
           <Boton onClick={otro}>{vista.fase === 'vencido' ? 'Pedir un código nuevo' : 'Volver a intentar'}</Boton>
         </div>
       </Pantalla>
@@ -186,6 +192,7 @@ export function AparatoNoAutorizado({ servicio, slug, onAutorizado }: Props) {
           </h1>
           <p className={e.texto}>Pídele al dueño o gerente del restaurante que lo autorice con este código. Enséñaselo en persona.</p>
         </header>
+        {avisoDelEnlace}
         <p className={estilos.codigoAparato} aria-label={`Código ${vista.codigo.split('').join(' ')}`}>
           {vista.codigo}
         </p>

@@ -22,6 +22,7 @@ import asyncio
 import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from http.cookies import SimpleCookie
 from typing import Any
 from uuid import UUID, uuid4
@@ -31,7 +32,11 @@ from httpx import AsyncClient, Response
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.operacion import limites as limites_op
 from app.api.operacion.dependencias import aparato_autorizado
+from app.api.publico.limites import VentanaMovil
+from app.core import observabilidad
+from app.core.config import settings
 from app.core.errores import ErrorCarta
 from app.core.seguridad import (
     COOKIE_APARATO,
@@ -47,6 +52,7 @@ from app.db.models import (
     Comanda,
     Mesa,
     OperadorRestaurante,
+    PaseAparato,
     PersonalRestaurante,
     Platillo,
     Restaurante,
@@ -63,6 +69,7 @@ from tests.borde import via_borde
 from tests.borrado_pruebas import borrado_fisico
 from tests.ciclo_pruebas import mesa_con_ronda
 from tests.conftest import Fabrica
+from tests.huella_pruebas import huella
 from tests.integration.test_auth_admin import rutas_api
 from tests.integration.test_permisos_personal import CLASIFICACION, CODIGO_APARATO
 from tests.personal_pruebas import (
@@ -550,7 +557,7 @@ RUTAS_DEL_DUENO = sorted(
 
 
 def test_las_rutas_del_dueno_salen_de_la_app() -> None:
-    assert len(RUTAS_DEL_DUENO) == 5
+    assert len(RUTAS_DEL_DUENO) == 6  # la sexta, «Usar este teléfono» (T-4.64)
 
 
 @pytest.mark.ac("AC-41.10")
@@ -584,7 +591,7 @@ async def test_solo_el_propietario_autoriza_renombra_y_da_de_baja(
     cuerpo = {"codigo": pedido.json()["codigo"], "nombre": "Otra"} if metodo == "POST" else None
     if metodo == "PATCH":
         cuerpo = {"nombre": "Otra"}
-    if url.endswith("/baja"):
+    if url.endswith(("/baja", "/pase")):
         cuerpo = None
     respuesta = await cliente.request(metodo, url, json=cuerpo, headers=cabecera)
     ajeno = await cliente.request(
@@ -1344,16 +1351,19 @@ async def test_recoger_la_credencial_se_repite_dentro_del_margen(
     ).status_code == 200
 
 
-@pytest.mark.parametrize("tabla", ["aparato_personal", "codigo_aparato"])
+@pytest.mark.parametrize("tabla", ["aparato_personal", "codigo_aparato", "pase_aparato"])
 async def test_ni_un_aparato_ni_su_codigo_cambian_de_restaurante(
     sesion: AsyncSession, restaurante: Restaurante, fabrica_restaurante: Fabrica, tabla: str
 ) -> None:
-    """B3 (INV-10): `restaurante_id` es inmutable en las dos tablas."""
+    """B3 (INV-10): `restaurante_id` es inmutable en las tres tablas."""
     from sqlalchemy.exc import DBAPIError
 
     otro = await fabrica_restaurante()
     if tabla == "aparato_personal":
         fila_id = (await autorizar(sesion, restaurante.id))[0].id
+    elif tabla == "pase_aparato":
+        await _enlace(sesion, restaurante)
+        fila_id = await sesion.scalar(select(PaseAparato.id))
     else:
         fila_id = (await aparatos.pedir_codigo(sesion, restaurante, None, None)).credencial.id
     with pytest.raises(DBAPIError, match="no puede cambiar de restaurante"):
@@ -1405,6 +1415,8 @@ def test_los_topes_y_plazos_son_los_de_la_spec() -> None:
     assert aparatos.MARGEN_ENTREGA == timedelta(minutes=10)
     assert aparatos.RENOVAR_USO_TRAS == timedelta(minutes=5)
     assert aparatos.PURGA_CODIGOS_TRAS == timedelta(days=1)
+    assert aparatos.VIGENCIA_PASE == timedelta(minutes=2)  # T-4.64, AC-41.16
+    assert aparatos.PURGA_PASES_TRAS == timedelta(days=1)
 
 
 @pytest.mark.ac("AC-41.8")
@@ -1621,7 +1633,7 @@ async def test_el_ciclo_da_de_baja_lo_que_nadie_recogio(
 
 
 @pytest.mark.ac("AC-41.10")
-@pytest.mark.parametrize("accion", ["descartar", "aprobar", "renombrar", "dar_de_baja"])
+@pytest.mark.parametrize("accion", ["descartar", "aprobar", "renombrar", "dar_de_baja", "enlace"])
 @pytest.mark.parametrize("quien", ["gerente", "dueno_de_baja"])
 async def test_el_servicio_vuelve_a_comprobar_al_propietario(
     sesion: AsyncSession,
@@ -1645,6 +1657,8 @@ async def test_el_servicio_vuelve_a_comprobar_al_propietario(
             await aparatos.descartar_pendientes(sesion, rid, uid)
         elif accion == "aprobar":
             await aparatos.aprobar(sesion, rid, uid, codigo.codigo, "Otra")
+        elif accion == "enlace":
+            await aparatos.pedir_pase(sesion, rid, uid)
         elif accion == "renombrar":
             await aparatos.renombrar(sesion, rid, uid, aid, "Otra")
         else:
@@ -1759,3 +1773,488 @@ async def test_la_baja_sin_recoger_salta_una_entrega_en_curso(esquema_migrado: s
                 await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
                 await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
             await s.commit()
+
+
+# ---------------------------------------------------------------------------
+# «Usar este teléfono» (T-4.64, AC-41.15 a AC-41.17)
+# ---------------------------------------------------------------------------
+
+PASE = f"{OP}/aparatos/pase"
+
+
+async def _enlace(
+    sesion: AsyncSession, restaurante: Restaurante, operador: OperadorRestaurante | None = None
+) -> tuple[str, OperadorRestaurante]:
+    """El secreto de un enlace recién pedido por el dueño, y su dueño."""
+    operador = operador or await fabricas.crear_operador(sesion, restaurante)
+    nuevo = await aparatos.pedir_pase(sesion, restaurante.id, operador.usuario_id)
+    return nuevo.secreto, operador
+
+
+async def _presentar(
+    cliente: AsyncClient, paso: str, secreto: str, slug: str, *cookies: str
+) -> Response:
+    return await cliente.post(
+        f"{PASE}/{paso}", json={"pase": secreto, "slug": slug}, headers=_cookie(*cookies)
+    )
+
+
+async def _aparatos_de(sesion: AsyncSession, restaurante_id: UUID) -> list[AparatoPersonal]:
+    filas = await sesion.scalars(
+        select(AparatoPersonal)
+        .where(AparatoPersonal.restaurante_id == restaurante_id)
+        .order_by(AparatoPersonal.autorizado_en)
+        .execution_options(populate_existing=True)
+    )
+    return list(filas.all())
+
+
+async def _envejecer(sesion: AsyncSession, segundos: float) -> None:
+    """El reloj de la base, `segundos` más tarde para los enlaces."""
+    atras = f"interval '{segundos} seconds'"
+    await sesion.execute(
+        text(
+            f"UPDATE pase_aparato SET creado_en = creado_en - {atras}, "  # noqa: S608
+            f"vence_en = vence_en - {atras}"
+        )
+    )
+    await sesion.commit()
+
+
+@pytest.mark.ac("AC-41.15")
+async def test_usar_este_telefono_lo_autoriza_sin_codigo_y_sigue_pidiendo_el_pin(
+    cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante, fabrica_personal: Fabrica
+) -> None:
+    """El recorrido completo por HTTP: el dueño lo pide, el teléfono lo mira y dice que sí, y queda en la
+    lista de nombres. Para entrar sigue haciendo falta el PIN."""
+    dueno = await _dueno(sesion, restaurante)
+    persona = await fabrica_personal(restaurante, nombre="Marisol")
+    pedido = await cliente.post(f"{A}/restaurantes/{restaurante.id}/aparatos/pase", headers=dueno)
+    assert pedido.status_code == 201, pedido.text
+    assert pedido.headers["cache-control"] == "private, no-store"
+    antes_del_secreto = f"https://{settings.DOMINIO}/staff/{restaurante.slug}#pase="
+    enlace = pedido.json()["enlace"]
+    assert enlace.startswith(antes_del_secreto)
+    secreto = enlace.removeprefix(antes_del_secreto)
+    assert re.fullmatch(r"[A-Za-z0-9_-]{43}", secreto)
+
+    visto = await _presentar(cliente, "mirar", secreto, restaurante.slug)
+    assert visto.status_code == 200, visto.text
+    assert visto.json() == {
+        "restaurante": {"nombre": restaurante.nombre, "slug": restaurante.slug},
+        "ya_autorizado": False,
+        "dejara_de_servir_en": None,
+    }
+    hecho = await _presentar(cliente, "canjear", secreto, restaurante.slug)
+    assert hecho.status_code == 200, hecho.text
+    assert hecho.json() == {"restaurante": {"nombre": restaurante.nombre, "slug": restaurante.slug}}
+    assert hecho.headers["cache-control"] == "private, no-store"
+    galletas = _galletas(hecho)
+    cookie = galletas[COOKIE_APARATO]
+    assert (cookie["path"], cookie["samesite"], cookie["httponly"], cookie["secure"]) == (
+        "/api/v1/op",
+        "strict",
+        True,
+        True,
+    )
+    assert galletas[COOKIE_CODIGO_APARATO]["max-age"] == "0"  # ya no espera ningún código
+    suya = _cookie(galleta(cookie.value))
+    nombres = await cliente.get(f"{OP}/personal/{restaurante.slug}", headers=suya)
+    assert [p["nombre"] for p in nombres.json()["personas"]] == ["Marisol"]
+    sin_pin = await cliente.get(f"{OP}/mesas", headers=suya)
+    assert sin_pin.status_code == 401
+    con_pin = await cliente.post(
+        f"{OP}/entrar",
+        json={"slug": restaurante.slug, "personal_id": str(persona.id), "pin": PIN},
+        headers=suya,
+    )
+    assert con_pin.status_code == 200, con_pin.text
+    lista = (await cliente.get(f"{A}/restaurantes/{restaurante.id}/aparatos", headers=dueno)).json()
+    assert [a["nombre"] for a in lista["aparatos"]] == [aparatos.NOMBRE_DEL_PASE]
+
+
+@pytest.mark.ac("AC-41.15", "AC-41.17")
+async def test_abrir_el_enlace_no_cambia_nada_hasta_que_la_persona_dice_que_si(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_restaurante: Fabrica,
+) -> None:
+    """Mirarlo tres veces, también como lo haría un programa que abre enlaces, no escribe una sola fila: ni
+    el uso del enlace ni el último uso del aparato que ya tenía. Después sigue sirviendo."""
+    otro = await fabrica_restaurante(nombre="El Farolito")
+    aparato, valor = await autorizar(sesion, otro.id)
+    await sesion.execute(  # ya le tocaría renovar el último uso
+        text("UPDATE aparato_personal SET ultimo_uso_en = now() - interval '1 day' WHERE id = :a"),
+        {"a": aparato.id},
+    )
+    secreto, _ = await _enlace(sesion, restaurante)
+    antes = await huella(sesion)
+    for cookies in ((), (galleta(valor),), (galleta(valor),)):
+        visto = await _presentar(cliente, "mirar", secreto, restaurante.slug, *cookies)
+        assert visto.status_code == 200
+        assert "set-cookie" not in visto.headers
+    assert visto.json()["dejara_de_servir_en"] == "El Farolito"
+    assert await huella(sesion) == antes
+    hecho = await _presentar(cliente, "canjear", secreto, restaurante.slug, galleta(valor))
+    assert hecho.status_code == 200
+
+
+NO_SIRVEN = [
+    "usado",
+    "vencido",
+    "sustituido",
+    "inventado",
+    "mal_formado",
+    "vacio",
+    "restaurante_apagado",
+    "ya_no_es_dueno",
+    "dueno_de_baja",
+    "slug_de_otro",
+    "slug_inventado",
+]
+
+
+@pytest.mark.ac("AC-41.16")
+@pytest.mark.parametrize("paso", ["mirar", "canjear"])
+async def test_un_enlace_que_no_sirve_contesta_siempre_lo_mismo(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    fabrica_restaurante: Fabrica,
+    paso: str,
+) -> None:
+    """Una respuesta para todos: cuerpo y cabeceras, sin una cookie, sin un aparato y sin otra fila
+    cambiada. El control de cada caso: justo antes, ese enlace servía."""
+    referencia: Response | None = None
+    for caso in NO_SIRVEN:
+        restaurante, otro = await fabrica_restaurante(), await fabrica_restaurante()
+        rid, slug = restaurante.id, restaurante.slug
+        secreto, operador = await _enlace(sesion, restaurante)
+        uid = operador.usuario_id
+        control = await _presentar(cliente, "mirar", secreto, slug)
+        assert control.status_code == 200, caso
+        if caso == "usado":
+            assert (await _presentar(cliente, "canjear", secreto, slug)).status_code == 200
+        elif caso == "vencido":
+            await _envejecer(sesion, 120)
+        elif caso == "sustituido":
+            await aparatos.pedir_pase(sesion, rid, uid)
+        elif caso == "inventado":
+            secreto = nuevo_secreto()
+        elif caso == "mal_formado":
+            secreto = secreto[:-1] + "\x00 'ñ"
+        elif caso == "vacio":
+            secreto = ""
+        elif caso == "restaurante_apagado":
+            await sesion.execute(
+                text("UPDATE restaurante SET activo = false WHERE id = :r"), {"r": rid}
+            )
+        elif caso == "ya_no_es_dueno":
+            await sesion.execute(
+                text("UPDATE operador_restaurante SET rol = 'gerente' WHERE usuario_id = :u"),
+                {"u": uid},
+            )
+        elif caso == "dueno_de_baja":
+            await sesion.execute(
+                text("UPDATE operador_restaurante SET activo = false WHERE usuario_id = :u"),
+                {"u": uid},
+            )
+        else:
+            slug = otro.slug if caso == "slug_de_otro" else "no-existe"
+        await sesion.commit()
+        antes = await huella(sesion)
+        respuesta = await _presentar(cliente, paso, secreto, slug)
+        assert (respuesta.status_code, _sin_id(respuesta)["codigo"]) == (410, "ENLACE_NO_VALIDO"), (
+            caso,
+            respuesta.text,
+        )
+        referencia = referencia or respuesta
+        assert _sin_id(respuesta) == _sin_id(referencia), caso
+        assert _cabeceras(respuesta) == _cabeceras(referencia), caso
+        assert "set-cookie" not in respuesta.headers
+        assert await huella(sesion) == antes, caso
+
+
+@pytest.mark.ac("AC-41.16")
+async def test_el_enlace_vale_dos_minutos_y_ni_un_segundo_mas(
+    cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante
+) -> None:
+    secreto, _ = await _enlace(sesion, restaurante)
+    await _envejecer(sesion, 110)
+    assert (await _presentar(cliente, "mirar", secreto, restaurante.slug)).status_code == 200
+    await _envejecer(sesion, 10)
+    assert (await _presentar(cliente, "canjear", secreto, restaurante.slug)).status_code == 410
+    assert await _aparatos_de(sesion, restaurante.id) == []
+
+
+@pytest.mark.ac("AC-41.16")
+async def test_pedir_otro_vence_solo_el_suyo_en_ese_restaurante(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_restaurante: Fabrica,
+) -> None:
+    """Otro dueño del mismo restaurante, y el mismo dueño en otro, conservan el suyo."""
+    primero, ana = await _enlace(sesion, restaurante)
+    de_luis, _ = await _enlace(sesion, restaurante)
+    otro = await fabrica_restaurante()
+    usuario = await sesion.get(Usuario, ana.usuario_id)
+    alla, _ = await _enlace(sesion, otro, await fabricas.crear_operador(sesion, otro, usuario))
+    segundo, _ = await _enlace(sesion, restaurante, ana)
+    for secreto, slug, estado in (
+        (primero, restaurante.slug, 410),
+        (de_luis, restaurante.slug, 200),
+        (alla, otro.slug, 200),
+        (segundo, restaurante.slug, 200),
+    ):
+        assert (await _presentar(cliente, "mirar", secreto, slug)).status_code == estado
+
+
+@pytest.mark.ac("AC-41.16")
+async def test_dos_telefonos_a_la_vez_con_el_mismo_enlace_dejan_un_solo_aparato(
+    esquema_migrado: str,
+) -> None:
+    """Cada uno en su conexión y con las dos peticiones dentro antes de seguir: uno queda autorizado y el
+    otro recibe el rechazo de siempre."""
+    async with async_session() as s:
+        restaurante = await fabricas.crear_restaurante(s)
+        secreto, operador = await _enlace(s, restaurante)
+    rid, uid, slug = restaurante.id, operador.usuario_id, restaurante.slug
+    try:
+        juntos = asyncio.Barrier(2)
+
+        async def canjear() -> str:
+            async with async_session() as s:
+                assert await aparatos.restaurante_del_pase(s, secreto) == rid
+                await juntos.wait()
+                try:
+                    await aparatos.canjear_pase(s, secreto, slug, None)
+                    return "ok"
+                except ErrorCarta as error:
+                    return error.codigo
+
+        assert sorted(await asyncio.gather(canjear(), canjear())) == ["ENLACE_NO_VALIDO", "ok"]
+        async with async_session() as s:
+            assert len(await _aparatos_de(s, rid)) == 1
+    finally:
+        async with async_session() as s:
+            async with borrado_fisico(s):
+                await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
+                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
+            await s.commit()
+
+
+@pytest.mark.ac("AC-41.8", "AC-41.16")
+async def test_con_veinte_aparatos_el_enlace_bueno_lo_dice_y_no_se_gasta(
+    cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante
+) -> None:
+    """El tope es lo único que se dice aparte, y sólo a quien trae un enlace bueno. Con lugar otra vez, el
+    mismo enlace todavía sirve."""
+    for i in range(aparatos.MAX_APARATOS):
+        ultimo, _ = await autorizar(sesion, restaurante.id, nombre=f"Aparato {i}")
+    secreto, _ = await _enlace(sesion, restaurante)
+    antes = await huella(sesion)
+    lleno = await _presentar(cliente, "canjear", secreto, restaurante.slug)
+    assert (lleno.status_code, _sin_id(lleno)["codigo"]) == (409, "DEMASIADOS_APARATOS")
+    assert "set-cookie" not in lleno.headers
+    assert await huella(sesion) == antes
+    inventado = await _presentar(cliente, "canjear", nuevo_secreto(), restaurante.slug)
+    assert _sin_id(inventado)["codigo"] == "ENLACE_NO_VALIDO"
+    await sesion.execute(
+        text(
+            "UPDATE aparato_personal SET activo = false, baja_en = now(), motivo_baja = 'dueno' "
+            "WHERE id = :a"
+        ),
+        {"a": ultimo.id},
+    )
+    await sesion.commit()
+    assert (await _presentar(cliente, "canjear", secreto, restaurante.slug)).status_code == 200
+
+
+@pytest.mark.ac("AC-41.12", "AC-41.17")
+async def test_al_decir_que_si_deja_de_servir_en_el_otro_restaurante(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_restaurante: Fabrica,
+) -> None:
+    otro = await fabrica_restaurante(nombre="El Farolito")
+    dueno_alla = await _dueno(sesion, otro)
+    valor = await _autorizar_por_codigo(cliente, otro, dueno_alla)
+    secreto, _ = await _enlace(sesion, restaurante)
+    visto = await _presentar(cliente, "mirar", secreto, restaurante.slug, galleta(valor))
+    assert (visto.json()["ya_autorizado"], visto.json()["dejara_de_servir_en"]) == (
+        False,
+        "El Farolito",
+    )
+    alla = f"{OP}/personal/{otro.slug}"
+    assert (await cliente.get(alla, headers=_cookie(galleta(valor)))).status_code == 200
+    hecho = await _presentar(cliente, "canjear", secreto, restaurante.slug, galleta(valor))
+    nueva = galleta(_galletas(hecho)[COOKIE_APARATO].value)
+    assert (await cliente.get(alla, headers=_cookie(galleta(valor)))).status_code == 403
+    assert (await cliente.get(alla, headers=_cookie(nueva))).status_code == 403
+    aqui = f"{OP}/personal/{restaurante.slug}"
+    assert (await cliente.get(aqui, headers=_cookie(nueva))).status_code == 200
+    [fila] = await _aparatos_de(sesion, otro.id)
+    assert (fila.activo, fila.motivo_baja) == (False, "otro_restaurante")
+
+
+@pytest.mark.ac("AC-41.15")
+async def test_un_telefono_ya_autorizado_aqui_no_crea_otro_aparato_ni_gasta_el_enlace(
+    cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante
+) -> None:
+    _, valor = await autorizar(sesion, restaurante.id, nombre="Mi teléfono")
+    secreto, _ = await _enlace(sesion, restaurante)
+    antes = await huella(sesion)
+    visto = await _presentar(cliente, "mirar", secreto, restaurante.slug, galleta(valor))
+    assert (visto.json()["ya_autorizado"], visto.json()["dejara_de_servir_en"]) == (True, None)
+    hecho = await _presentar(cliente, "canjear", secreto, restaurante.slug, galleta(valor))
+    assert hecho.status_code == 200
+    assert "set-cookie" not in hecho.headers  # conserva la suya
+    assert await huella(sesion) == antes
+
+
+@pytest.mark.ac("AC-41.13", "AC-41.15")
+async def test_la_autorizacion_nueva_vuelve_a_pedir_el_pin(
+    cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante, fabrica_personal: Fabrica
+) -> None:
+    """El teléfono había vencido por no usarse y la persona todavía tenía su sesión de 12 h: es otra
+    autorización, así que esa sesión no pasa a ella."""
+    persona = await fabrica_personal(restaurante)
+    aparato, valor = await autorizar(sesion, restaurante.id)
+    personal = f"{COOKIE_PERSONAL}={await _token(sesion, persona, valor)}"
+    de_antes = await cliente.get(f"{OP}/mesas", headers=_cookie(personal, galleta(valor)))
+    assert de_antes.status_code == 200
+    await sesion.execute(
+        text("UPDATE aparato_personal SET ultimo_uso_en = now() - interval '4 days' WHERE id = :a"),
+        {"a": aparato.id},
+    )
+    secreto, _ = await _enlace(sesion, restaurante)
+    visto = await _presentar(cliente, "mirar", secreto, restaurante.slug, galleta(valor))
+    assert visto.json()["ya_autorizado"] is False
+    hecho = await _presentar(cliente, "canjear", secreto, restaurante.slug, galleta(valor))
+    nueva = galleta(_galletas(hecho)[COOKIE_APARATO].value)
+    respuesta = await cliente.get(f"{OP}/mesas", headers=_cookie(personal, nueva))
+    assert (respuesta.status_code, _sin_id(respuesta)["codigo"]) == (401, "SESION_REVOCADA")
+
+
+@pytest.mark.ac("AC-41.16")
+async def test_el_secreto_del_enlace_no_queda_en_claro_en_ningun_lado(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Ni en la base, ni en el registro, ni en una respuesta que no sea la que lo creó: también al
+    equivocarse de cuerpo, al repetirlo y al pegarlo en la ruta o en la consulta. Y el secreto con el que
+    nace el aparato es otro."""
+    caplog.set_level("DEBUG")
+    dueno = await _dueno(sesion, restaurante)
+    slug = restaurante.slug
+    ruta = f"{A}/restaurantes/{restaurante.id}/aparatos"
+    pedido = await cliente.post(f"{ruta}/pase", headers=dueno)
+    secreto = pedido.json()["enlace"].partition("#pase=")[2]
+    assert len(secreto) == 43
+    respuestas = [
+        await _presentar(cliente, "mirar", secreto, slug),
+        await cliente.post(f"{PASE}/mirar", json={"pase": [secreto], "slug": slug}),
+        await cliente.post(f"{PASE}/mirar", json={"pase": secreto, "slug": slug, "x": secreto}),
+        await _presentar(cliente, "canjear", secreto, slug),
+        await _presentar(cliente, "canjear", secreto, slug),
+        await cliente.get(f"{ruta}", headers=dueno),
+        await cliente.get(f"/staff/{slug}%23pase={secreto}"),
+        await cliente.get(f"/staff/{slug}?pase={secreto}"),
+        await cliente.post(f"{PASE}/{secreto}"),
+        await cliente.post(f"{PASE}/canjear?pase={secreto}", json={}),
+    ]
+    assert [r.status_code for r in respuestas[:6]] == [200, 422, 422, 200, 410, 200]
+    del_aparato = _galletas(respuestas[3])[COOKIE_APARATO].value.partition(".")[2]
+    assert del_aparato != secreto
+    tablas = await sesion.scalars(
+        text(
+            "SELECT to_jsonb(p)::text FROM pase_aparato p UNION ALL "
+            "SELECT to_jsonb(a)::text FROM aparato_personal a"
+        )
+    )
+    volcado = "\n".join(tablas)
+    assert volcado.count("secreto_hash") == 2
+    salida = capsys.readouterr()
+    # Las líneas de `httpx` son de quien pide (la prueba), no del servidor.
+    registro = [
+        linea
+        for linea in (caplog.text + salida.out + salida.err).splitlines()
+        if "http://cliente-de-pruebas" not in linea
+    ]
+    assert len([linea for linea in registro if "carta.peticion" in linea]) >= len(respuestas)
+    for en_claro in (secreto, del_aparato):
+        assert en_claro not in volcado
+        assert not [linea for linea in registro if en_claro in linea]
+        for respuesta in respuestas:
+            assert en_claro not in respuesta.text
+    nuevo, _ = await _enlace(sesion, restaurante)
+    otro = aparatos.PaseNuevo(slug, datetime.now(UTC), nuevo)
+    assert nuevo not in repr(otro)
+
+
+@pytest.mark.parametrize("paso", ["mirar", "canjear"])
+async def test_la_peticion_se_etiqueta_con_el_restaurante_del_enlace(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_restaurante: Fabrica,
+    monkeypatch: pytest.MonkeyPatch,
+    paso: str,
+) -> None:
+    """El de Sentry y el registro es el del enlace, no el de la barra ni el del aparato que traía; también
+    en un rechazo."""
+    etiquetas: list[UUID] = []
+    monkeypatch.setattr(observabilidad, "etiquetar_restaurante", etiquetas.append)
+    otro = await fabrica_restaurante()
+    _, valor = await autorizar(sesion, otro.id)
+    secreto, _ = await _enlace(sesion, restaurante)
+    mal = await _presentar(cliente, paso, secreto, otro.slug, galleta(valor))
+    bien = await _presentar(cliente, paso, secreto, restaurante.slug, galleta(valor))
+    nadie = await _presentar(cliente, paso, nuevo_secreto(), restaurante.slug, galleta(valor))
+    assert [r.status_code for r in (mal, bien, nadie)] == [410, 200, 410]
+    assert etiquetas == [restaurante.id, restaurante.id]
+
+
+@pytest.mark.parametrize("paso", ["mirar", "canjear"])
+async def test_el_enlace_cuenta_en_la_ip_y_no_se_presenta_desde_otro_sitio(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    monkeypatch: pytest.MonkeyPatch,
+    paso: str,
+) -> None:
+    secreto, _ = await _enlace(sesion, restaurante)
+    antes = await huella(sesion)
+    ajena = await cliente.post(
+        f"{PASE}/{paso}",
+        json={"pase": secreto, "slug": restaurante.slug},
+        headers={"Sec-Fetch-Site": "cross-site"},
+    )
+    assert (ajena.status_code, _sin_id(ajena)["codigo"]) == (403, "ORIGEN_NO_PERMITIDO")
+    monkeypatch.setattr(limites_op, "por_ip", VentanaMovil(1))
+    primera = await _presentar(cliente, paso, nuevo_secreto(), restaurante.slug)
+    segunda = await _presentar(cliente, paso, secreto, restaurante.slug)
+    assert (primera.status_code, segunda.status_code) == (410, 429)
+    assert await huella(sesion) == antes
+
+
+async def test_los_enlaces_se_purgan_un_dia_despues_de_vencer(
+    sesion: AsyncSession, restaurante: Restaurante
+) -> None:
+    """03 §7: usados o no. El aparato que nació de uno se queda."""
+    usado, dueno = await _enlace(sesion, restaurante)
+    await aparatos.canjear_pase(sesion, usado, restaurante.slug, None)
+    sin_usar, _ = await _enlace(sesion, restaurante, dueno)
+    await _envejecer(sesion, 24 * 3600 + 130)
+    vencido_hace_poco, _ = await _enlace(sesion, restaurante, dueno)
+    await _envejecer(sesion, 23 * 3600)
+    assert [await aparatos.purgar_pases(sesion, lote=1) for _ in range(3)] == [1, 1, 0]
+    assert await aparatos.restaurante_del_pase(sesion, usado) is None
+    assert await aparatos.restaurante_del_pase(sesion, sin_usar) is None
+    assert await aparatos.restaurante_del_pase(sesion, vencido_hace_poco) == restaurante.id
+    assert len(await _aparatos_de(sesion, restaurante.id)) == 1

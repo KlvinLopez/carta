@@ -52,6 +52,8 @@ export interface SemillaMiembro {
 }
 
 export type MetodoOp = Exclude<keyof ServicioOp, 'abrirLinea'>;
+/** Lo que contesta sin aparato autorizado: el código y «Usar este teléfono». */
+const SIN_APARATO: ReadonlySet<MetodoOp> = new Set(['pedirCodigoAparato', 'consultarCodigoAparato', 'mirarPase', 'canjearPase']);
 
 export interface OpcionesOpSimulado {
   rol?: 'mesero' | 'capitan';
@@ -59,6 +61,8 @@ export interface OpcionesOpSimulado {
   autenticado?: boolean;
   /** El aparato (T-3.29): por omisión autorizado; `sin_autorizar` da 403 `APARATO_NO_AUTORIZADO` en toda ruta salvo las dos del código. */
   aparato?: 'autorizado' | 'sin_autorizar';
+  /** «Usar este teléfono» (T-4.64): el enlace que el dueño pidió, el otro restaurante donde ya sirve y si ya hay 20 aparatos. */
+  enlace?: { secreto: string; otro?: string; lleno?: boolean };
   /** `consulta_cada_s` que manda el servidor con el código (por omisión 5). */
   consultaCadaS?: number;
   linea?: OpcionesLineas;
@@ -85,6 +89,7 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
   /** Estado del código del aparato sin autorizar: `ninguno` (no se pidió), `pendiente`, `aprobado` (el dueño lo aprobó; falta recogerlo) o `vencido`. */
   let codigoAparato: { codigo: string; estado: 'pendiente' | 'aprobado' | 'vencido' } | null = null;
   let nCodigo = 0;
+  let enlaceSirve = opciones.enlace !== undefined;
   let nComanda = 10;
   let nLlamada = 10;
   const llamadasHechas: { metodo: MetodoOp; argumentos: unknown[] }[] = [];
@@ -294,12 +299,16 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     llamadasHechas.push({ metodo, argumentos });
     const fallo = fallos[metodo]?.shift();
     if (fallo) throw fallo;
-    // El aparato va antes que la persona (ADR-019): sin él, el mismo 403 en toda ruta menos las dos del código.
-    if (metodo !== 'pedirCodigoAparato' && metodo !== 'consultarCodigoAparato' && !aparatoAutorizado) {
-      throw new ErrorApi(403, 'APARATO_NO_AUTORIZADO', 'Este aparato no está autorizado.');
-    }
-    if (metodo !== 'personal' && metodo !== 'entrar' && metodo !== 'pedirCodigoAparato' && metodo !== 'consultarCodigoAparato' && !autenticado) throw new ErrorApi(401, 'NO_AUTENTICADO', 'Entra con tu PIN.');
+    if (SIN_APARATO.has(metodo)) return;
+    // El aparato va antes que la persona (ADR-019): sin él, el mismo 403 en todas las demás rutas.
+    if (!aparatoAutorizado) throw new ErrorApi(403, 'APARATO_NO_AUTORIZADO', 'Este aparato no está autorizado.');
+    if (metodo !== 'personal' && metodo !== 'entrar' && !autenticado) throw new ErrorApi(401, 'NO_AUTENTICADO', 'Entra con tu PIN.');
   }
+  /** Un solo rechazo para todo enlace que no sirve (AC-41.16). */
+  const exigirEnlace = (secreto: string, slug: string) => {
+    if (!enlaceSirve || secreto !== opciones.enlace?.secreto || slug !== SLUG_SIMULADO)
+      throw new ErrorApi(410, 'ENLACE_NO_VALIDO', 'Ese enlace ya no sirve. Vuelve a tu panel y toca otra vez «Usar este teléfono».');
+  };
   const encontrar = <T extends { id: string }>(lista: T[], id: string, codigo: string): T => {
     const x = lista.find((e) => e.id === id);
     if (!x) throw new ErrorApi(404, codigo, 'No encontrado.');
@@ -427,6 +436,26 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
         return { estado: 'autorizado', restaurante: { nombre: 'La Ceiba', slug: SLUG_SIMULADO } };
       }
       return { estado: 'pendiente', vence_en: new Date(ahora() + 300_000).toISOString() };
+    },
+    async mirarPase(secreto, slug) {
+      await entrar('mirarPase', secreto, slug);
+      exigirEnlace(secreto, slug);
+      return {
+        restaurante: { nombre: 'La Ceiba', slug: SLUG_SIMULADO },
+        ya_autorizado: aparatoAutorizado,
+        dejara_de_servir_en: aparatoAutorizado ? null : (opciones.enlace?.otro ?? null),
+      };
+    },
+    async canjearPase(secreto, slug) {
+      await entrar('canjearPase', secreto, slug);
+      exigirEnlace(secreto, slug);
+      if (!aparatoAutorizado) {
+        if (opciones.enlace?.lleno)
+          throw new ErrorApi(409, 'DEMASIADOS_APARATOS', 'Ya tienes 20 aparatos autorizados. Da de baja uno antes de autorizar otro.');
+        enlaceSirve = false;
+        aparatoAutorizado = true;
+      }
+      return { restaurante: { nombre: 'La Ceiba', slug: SLUG_SIMULADO } };
     },
     async cerrarCuentasMesa(mesaId, sesionId) {
       await entrar('cerrarCuentasMesa', mesaId, sesionId);
@@ -827,6 +856,10 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
         aparatoAutorizado = false;
         codigoAparato = null;
         if (avisarPorLinea) servidor.terminar('aparato_no_autorizado');
+      },
+      /** Pasaron los 2 min del enlace, o el dueño pidió otro. */
+      vencerEnlace() {
+        enlaceSirve = false;
       },
       get autorizado() {
         return aparatoAutorizado;
