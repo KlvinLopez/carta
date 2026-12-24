@@ -25,7 +25,7 @@ const RID = LA_CEIBA.id;
 /** El SDK simulado. Entrar otra vez deja un token reciente, como `auth_time` al reautenticar. */
 function crearProveedor(opciones: { enlace?: boolean; alSuscribir?: string | null } = {}) {
   let alCambiar: AlCambiarSesion = () => {};
-  const emitir = (token: string | null) => alCambiar(token ? USUARIO : null, token);
+  const emitir = (token: string | null, usuario = USUARIO) => alCambiar(token ? usuario : null, token);
   const p = {
     entrarConGoogle: vi.fn(async () => {}),
     enviarEnlace: vi.fn(async (_correo: string, _vuelta?: string) => {}),
@@ -788,6 +788,29 @@ describe('con la respuesta perdida el panel sigue atento', () => {
     expect(botonDeAbajo()).toHaveTextContent('Cerrar');
   });
 
+  it('con el enlace pedido sigue preguntando después de los 30 s: la baja puede salir de la otra pestaña', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { u, servidor } = montar({ reloj: true });
+    await abrirHoja(u);
+    await escribirYConfirmar(u);
+    await u.click(await screen.findByRole('button', { name: 'Enviarme un enlace al correo' }));
+    await u.click(await within(hoja()).findByRole('button', { name: 'Entendido' }));
+    await abrirHoja(u); // cambia de idea y entra con Google
+    await escribirYConfirmar(u);
+    await u.click(await screen.findByRole('button', { name: 'Entrar con Google' }));
+    await screen.findByRole('dialog', { name: 'Dar de baja La Ceiba' });
+    await pasa(ENFRIAMIENTO_DE_LA_BAJA_MS);
+    servidor.fallar('baja', 'sin-red');
+    await u.click(confirmar());
+    await within(hoja()).findByRole('alert');
+    await pasa(31_000);
+    await vuelveLaRed();
+    await waitFor(() => expect(botonDeAbajo()).toHaveTextContent('No, dejarlo abierto')); // esa petición ya no llegó
+    servidor.darDeBaja(RID); // en la pestaña del enlace
+    await vuelveALaPestana();
+    expect(await tituloCerrado()).toBeInTheDocument();
+  });
+
   it('sin mirar la pestaña no pregunta', async () => {
     const { servidor } = await perderLaBaja();
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
@@ -844,6 +867,18 @@ describe('las bajas no detienen el panel de quien tiene restaurantes', () => {
     await u.click(await screen.findByRole('button', { name: /^Bar Norte/ }));
     expect(within(hoja()).getByRole('button', { name: /La Ceiba.*de baja/ })).toBeInTheDocument();
     expect(screen.getByLabelText('Teléfono')).toBe(campoDeTelefono);
+  });
+
+  it('la baja que se da mientras la primera lectura viene en camino no se pierde al llegar', async () => {
+    const { u, servidor } = montar({ alSuscribir: TOKEN_RECIENTE });
+    const soltar = servidor.retener('bajas');
+    await abrirHoja(u);
+    await escribirYConfirmar(u);
+    await tituloCerrado();
+    await act(async () => soltar());
+    await act(async () => {});
+    expect(await tituloCerrado()).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Volver a abrir' })).toBeInTheDocument();
   });
 
   it('si no se pueden leer y el elegido no está abierto, no salta a otro restaurante: error y «Reintentar»', async () => {
@@ -922,6 +957,30 @@ describe('la pantalla del dado de baja no se queda atrás', () => {
     await waitFor(() => expect(screen.queryByText('La Ceiba ya está funcionando')).not.toBeInTheDocument());
   });
 
+  // Personal es la única sección que ninguna otra prueba de aquí abre: su trozo todavía no ha llegado al volver a abrir.
+  it('si la pantalla que queda tarda en llegar, el foco va a su título cuando llega', async () => {
+    const { u } = montar({ ...cerrada, ruta: '/admin/personal' });
+    await tituloCerrado();
+    await u.click(screen.getByRole('button', { name: 'Volver a abrir' }));
+    const titulo = await screen.findByRole('heading', { name: 'Personal' }, { timeout: 5000 });
+    await waitFor(() => expect(document.activeElement).toBe(titulo));
+  });
+
+  it.each([
+    ['abierto', { restaurantes: [BAR_NORTE], bajas: [bajaDe(LA_CEIBA)] }],
+    ['dado de baja', { restaurantes: [], bajas: [bajaDe(LA_CEIBA, 1), bajaDe(BAR_NORTE, 2)] }],
+  ])('el anuncio se olvida al mirar otro restaurante (%s): al regresar ya no sale', async (_caso, opciones) => {
+    window.localStorage.setItem(CLAVE_RESTAURANTE, RID);
+    const { u } = montar(opciones);
+    await tituloCerrado();
+    await u.click(screen.getByRole('button', { name: 'Volver a abrir' }));
+    await screen.findByText('La Ceiba ya está funcionando', undefined, { timeout: 5000 });
+    await cambiarA(u, 'La Ceiba', 'Bar Norte');
+    await cambiarA(u, 'Bar Norte', 'La Ceiba');
+    await ajustes();
+    expect(screen.queryByText('La Ceiba ya está funcionando')).not.toBeInTheDocument();
+  });
+
   it('reabrir bien y que falle la relectura lleva a «No pudimos cargar tu panel»', async () => {
     const { u, servidor } = montar(cerrada);
     await tituloCerrado();
@@ -957,6 +1016,16 @@ describe('la pantalla del dado de baja no se queda atrás', () => {
     await u.click(screen.getByRole('button', { name: 'Volver a abrir' }));
     expect(await ajustes()).toBeInTheDocument();
     expect(servidor.vivos()).toStrictEqual(['La Ceiba']);
+  });
+
+  it('con dos de baja y ninguna elegida, si reabrieron las dos en otro lado entra a la que se miraba', async () => {
+    const { servidor } = montar(dosDeBaja);
+    await tituloCerrado();
+    servidor.reabrir(dosDeBaja.bajas[1]!.id); // Bar Norte queda primero en la lista
+    servidor.reabrir(dosDeBaja.bajas[0]!.id);
+    await vuelveLaRed();
+    expect(await screen.findByText('La Ceiba ya está funcionando', undefined, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^La Ceiba/ })).toBeInTheDocument();
   });
 
   it('con dos de baja, el fallo de una no se arrastra a la otra', async () => {
@@ -1307,6 +1376,19 @@ describe('entrar otra vez con la sesión que cambia a la mitad', () => {
     m.soltar('token-de-quien-salio');
     await expect(pendiente).rejects.toBeInstanceOf(ErrorAcceso);
     expect(await tokenQueViaja(m.servidor)).toBeNull();
+  });
+
+  it.each([
+    ['tras salir la de antes', [null, 'token-de-luis']],
+    ['sin que se viera salir a la de antes', ['token-de-luis']],
+  ])('si a la mitad entró otra persona (%s), se queda con el suyo', async (_caso, tokens) => {
+    const m = await montarSesion();
+    const pendiente = sesion.entrarOtraVezConGoogle();
+    pendiente.catch(() => {});
+    for (const token of tokens) await act(async () => m.emitir(token, { correo: 'luis@ejemplo.mx', nombre: 'Luis' }));
+    m.soltar('token-de-quien-salio');
+    await expect(pendiente).rejects.toBeInstanceOf(ErrorAcceso);
+    expect(await tokenQueViaja(m.servidor)).toBe('token-de-luis');
   });
 
   it('si se tocó «Salir» a la mitad, tampoco', async () => {

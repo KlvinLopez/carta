@@ -91,9 +91,10 @@ function Contenido() {
   const { estado, activo, cerrado, reabierto, olvidarReapertura, reintentar } = useRestauranteActivo();
   const { salir } = useSesion();
   useVueltaDeLaBaja();
+  const mirado = activo?.id ?? cerrado?.restaurante_id;
   useEffect(() => {
-    if (reabierto && activo && activo.id !== reabierto) olvidarReapertura();
-  }, [reabierto, activo?.id]);
+    if (reabierto && mirado && mirado !== reabierto) olvidarReapertura();
+  }, [reabierto, mirado]);
 
   if (estado.tipo === 'cargando') {
     return (

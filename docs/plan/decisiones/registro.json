@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-24",
-  "actualizado_texto": "24 de diciembre de 2026: ya está hecho el correo que se comprueba con un botón (B22). No hay ninguna pregunta abierta: la última que contestaste fue la de los usuarios simulados (B30). Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el correo hola@carta.cooking (P14); el respaldo de cada hora y la copia del disco (P12), que ya puedes empezar en staging; los agentes de prueba en tu laptop (P10) y dos cuentas desde tu laptop (P13)",
+  "actualizado_texto": "24 de diciembre de 2026: ya están las pantallas para dar de baja un restaurante y volver a abrirlo (E2), y las pruebas tú en staging con P15. No hay ninguna pregunta abierta: la última que contestaste fue la de los usuarios simulados (B30). Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el respaldo de cada hora y la copia del disco (P12), que ya puedes empezar en staging; el correo hola@carta.cooking (P14); la baja de un restaurante (P15); los agentes de prueba en tu laptop (P10) y dos cuentas desde tu laptop (P13)",
   "edicion": "2026-12-24-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -1388,11 +1388,11 @@
       "titulo": "Dar de baja un restaurante: primero se apaga, y se borra cuando conteste el abogado",
       "tu_respuesta": "En dos etapas: apagar antes del piloto y borrar cuando conteste el abogado.",
       "decision": "Etapa 1, antes del piloto: el dueño apaga su restaurante desde Ajustes, lo puede volver a abrir y descarga su carta. No se borra nada. Etapa 2: borrar, cuando el abogado diga qué hay que guardar y cuánto tiempo. Las pantallas de la baja no dicen que se puede pedir el borrado: eso va sólo en el aviso de privacidad.",
-      "quien": "La maestra. El servidor ya está (T-4.47); siguen las pantallas (T-4.48), con los bocetos que aprobaste el 24 de diciembre.",
-      "cuando": "Antes del piloto",
+      "quien": "La maestra. La etapa 1 ya está: el servidor (T-4.47) y las pantallas (T-4.48). La etapa 2 se escribe cuando conteste el abogado.",
+      "cuando": "La etapa 1 ya está hecha. La 2, después de que conteste el abogado",
       "fuente": "docs/specs/006-baja-de-un-restaurante/spec.md (etapa 1 aprobada el 23 de diciembre de 2026); docs/mvp/adr/ADR-024-baja-de-un-restaurante.md; docs/plan/04_Fases_y_Tareas.md §8 (T-4.47 y T-4.48)",
       "tambien": ["E3"],
-      "tu_parte": "La pregunta al abogado, que va en P7: ahora incluye si vale borrar sólo cuando el dueño lo pida.",
+      "tu_parte": "P15: probar la baja en staging. Y la pregunta al abogado, que va en P7: ahora incluye si vale borrar sólo cuando el dueño lo pida.",
       "problema": [
         "Con mesas abiertas no hay baja: primero se cierran.",
         "Para la etapa 2 te preguntará cuántos días hay para arrepentirse."
@@ -1675,6 +1675,22 @@
         "Si no te deja, no subas de plan por esto: dime qué mensaje sale. La documentación de Railway no aclara si el plan Hobby la incluye.",
         "Si te deja, haz lo mismo en produccion → Postgres. Railway cobra 0.15 USD por GB al mes por lo que guarda.",
         "Dime qué viste: si quedaron los dos horarios, qué plan tienes, si la copia del disco quedó encendida y cuánto pesa."
+      ]
+    },
+    {
+      "id": "P15",
+      "titulo": "Dar de baja un restaurante y volver a abrirlo, en staging",
+      "cuando": "Cuando quieras, antes del primer restaurante real. Con dos esperas de 5 minutos",
+      "por_que": "Es lo único de la baja que no se puede probar sin ti: que Google y el enlace del correo le digan al servidor que acabas de entrar. Sólo en staging, con restaurantes de prueba.",
+      "pasos": [
+        "En tu computadora, entra a staging.carta.cooking/admin. Necesitas dos restaurantes de prueba sin mesas abiertas; si te falta uno, créalo en staging.carta.cooking/admin/alta (basta el primer paso). Espera más de 5 minutos sin volver a entrar: la baja sólo la acepta de quien entró hace poco.",
+        "Con el primer restaurante: Ajustes → hasta abajo, «Dar de baja». Escribe su nombre y toca «Dar de baja». Debe decir «Entra otra vez», sin sacarte del panel.",
+        "Toca «Entrar con Google» y elige una cuenta de Google que nunca haya entrado a Carta. Debe decir que ésa no es la cuenta de este panel. Después mira en Firebase → Authentication → Users si esa cuenta apareció en la lista, y dímelo.",
+        "Toca «Entrar con Google» otra vez, ahora con tu cuenta. Vuelves a la hoja y todavía no se ha dado de baja nada. Toca «Dar de baja»: la pantalla cambia a «… está de baja». Si te vuelve a pedir que entres, detente y dímelo.",
+        "Toca «Volver a abrir»: regresas a tu panel. Ese restaurante no se puede dar de baja otra vez en 24 horas.",
+        "Con el segundo, espera otros 5 minutos y repite, pero toca «Enviarme un enlace al correo». Ábrelo en el mismo navegador: debe llegar a la hoja con el campo vacío y sin haber dado de baja nada. Escribe el nombre y dale de baja ahí.",
+        "Regresa a la primera pestaña: también debe decir que está de baja. Toca «Volver a abrir».",
+        "Escribe en el chat «baja probada» y lo que haya sido distinto."
       ]
     },
     {
