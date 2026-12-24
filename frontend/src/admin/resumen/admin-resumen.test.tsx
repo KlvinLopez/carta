@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { crearCliente, ErrorApi } from '../../compartido/http';
 import { crearServicioMenuSimulado } from '../../mocks/servicioMenuSimulado';
-import { crearServicioResumenSimulado, resumenSemilla } from '../../mocks/servicioResumenSimulado';
+import { crearServicioResumenSimulado, resumenSemilla, sinLiberadas } from '../../mocks/servicioResumenSimulado';
 import { metodosDe, validador } from '../gestion/utilesContrato';
 import { PantallaMenuConServicio } from '../menu/PantallaMenu';
 import { RESTAURANTE } from '../menu/utilesPrueba';
@@ -38,6 +38,7 @@ function conRespuestasAMano() {
   const lecturas: { signal: AbortSignal | undefined; llega: (r: Resumen) => void; falla: (e: Error) => void }[] = [];
   const servicio: ServicioResumen = {
     leer: (_rid, signal) => new Promise((llega, falla) => void lecturas.push({ signal, llega, falla })),
+    leerLiberadas: () => new Promise(() => undefined),
   };
   return { lecturas, servicio };
 }
@@ -143,7 +144,7 @@ describe('la tarjeta del inicio del panel', () => {
 });
 
 describe('la tarjeta encima del menú', () => {
-  const conMenu = (resumen: Parameters<typeof TarjetaResumen>[0]['servicio']) =>
+  const conMenu = (resumen: ServicioResumen) =>
     render(
       <MemoryRouter>
         <PantallaMenuConServicio
@@ -169,7 +170,7 @@ describe('la tarjeta encima del menú', () => {
     ['responde sin la fecha', () => Promise.resolve({ ...resumenSemilla, hoy: { ...resumenSemilla.hoy, desde: '' } })],
     ['responde vacío', () => Promise.resolve(undefined as unknown as Resumen)],
   ])('si %s, el menú sigue ahí', async (_, leer) => {
-    conMenu({ leer });
+    conMenu({ leer, leerLiberadas: () => Promise.resolve(sinLiberadas) });
     expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar las cuentas de hoy.');
     expect(await screen.findByLabelText('Buscar platillo')).toBeInTheDocument();
   });

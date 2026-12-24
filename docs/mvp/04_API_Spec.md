@@ -78,7 +78,7 @@ Los `POST` que crean recursos con efectos visibles para el personal (`/p/orden/c
 | Global por IP, `/admin/**` | 600 peticiones/min: escrituras, y lecturas sin token válido (también una ruta inexistente o la línea del panel), con `limites.VentanaMovil` e `ip_de_peticion` (T-4.1) |
 | Lecturas de `/admin/**` con un token válido | 1200 peticiones/min por operador [supuesto: el panel de Pedidos en vivo relee mesas y comandas en cada cambio, ~150 por minuto en pleno servicio con dos aparatos ≈ 600, con el doble de margen]; no cuentan en la IP, para que el panel en vivo del wifi del restaurante no llene su cubo (T-4.1) |
 | Altas de personal y cambios de PIN (`POST /admin/restaurantes/{rid}/personal`, `POST /admin/personal/{id}/pin`) | 10 por minuto por operador [supuesto] (Argon2id, nota de T-1.6; T-4.1) |
-| `GET /admin/restaurantes/{rid}/resumen` | 30 por minuto por operador [supuesto] (lee varias tablas y va por turnos; T-4.6) |
+| `GET /admin/restaurantes/{rid}/resumen` y `GET /admin/restaurantes/{rid}/liberadas-sin-pago` | 30 por minuto por operador entre las dos [supuesto] (leen varias tablas y van por turnos; T-4.6, T-4.54) |
 | `GET /admin/restaurantes/{rid}/carta.csv` y `GET /admin/bajas/{id}/carta.csv` | 10 por minuto por operador entre las dos [supuesto] (armar una carta de 5,000 platillos ocupa el procesador 119 ms, medido el 23 de diciembre de 2026 en la revisión de T-4.47) |
 | `POST /admin/restaurantes/{rid}/importaciones` y `…/{id}/reintentar` | `CUOTA_IMPORTACIONES_DIA` (10 [supuesto]) **corridas** (llamadas a la API de Claude, también las de reintentar; una que falló antes de llamarla no cuenta) por restaurante y `CUOTA_IMPORTACIONES_CUENTA_DIA` (10 [supuesto]) por cuenta del dueño (la suma de sus restaurantes) en las últimas 24 h, contadas en la base sobre `importacion_menu` (sin migración: importaciones tocadas en la ventana con sus `intentos` más una por cada `pendiente`); 429 `CUOTA_DE_IMPORTACIONES` con `Retry-After`, antes de leer el cuerpo y otra vez bajo candado. Sin corte global: pasadas `UMBRAL_CORRIDAS_DIA` (200 [supuesto]) en todo el servidor sale un `log.error` `CORRIDAS_DEL_SERVIDOR_ALTAS`; el techo duro del gasto es el tope de la consola de Claude (Calvin, panel) (T-4.1) |
 
@@ -360,6 +360,7 @@ Quita la foto del platillo y vuelve a la ilustración de su categoría (`imagen_
 | `POST` | `/admin/restaurantes/{rid}/dispositivos` | Genera código de emparejamiento de un uso | US-13 |
 | `DELETE` | `/admin/dispositivos/{id}` | Revoca el dispositivo | US-13 |
 | `GET` | `/admin/restaurantes/{rid}/resumen?desde=&hasta=&mesas_servidas=` | Mesas, comensales que entraron y comandas de hoy y de la semana; con un rango (92 días como mucho), además M1–M4 y G1, `null` donde no hay datos. M5 es manual y no sale (T-4.6; detalle en [02 §5.3](../plan/02_Arquitectura_v1.md)) | AC-24.3 |
+| `GET` | `/admin/restaurantes/{rid}/liberadas-sin-pago` | Sólo el dueño: las mesas liberadas con consumo sin cobrar en los últimos 30 días (mesa, día y hora del restaurante, quién y cuánto). A cualquier otro, 404 (T-4.54; detalle en [02 §5.3](../plan/02_Arquitectura_v1.md)) | AC-29.18 |
 
 ---
 

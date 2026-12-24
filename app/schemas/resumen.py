@@ -1,7 +1,11 @@
 """Resumen del restaurante en el panel (T-4.6, `GET /admin/restaurantes/{rid}/resumen`, AC-24.3).
 
-Sólo cuentas: ni importes, ni nadie identificable. Una métrica sin datos es `null`, nunca 0. Las
-definiciones y lo que se eligió donde admiten dos lecturas están en `app/services/metricas.py`.
+El resumen son sólo cuentas: ni importes, ni nadie identificable. Una métrica sin datos es `null`,
+nunca 0. Las definiciones y lo que se eligió donde admiten dos lecturas están en
+`app/services/metricas.py`.
+
+Aparte, y sólo para el dueño, las mesas liberadas sin cobrar (T-4.54, AC-29.18): ésas sí dicen quién
+del restaurante la liberó y cuánto quedó; del comensal, nada.
 """
 
 from __future__ import annotations
@@ -72,3 +76,28 @@ class ResumenRestaurante(Esquema):
     metricas: MetricasDelRango | None = Field(
         description="Sólo con `desde` y `hasta`; `null` sin ellos."
     )
+
+
+class LiberadaSinPago(Esquema):
+    """Una mesa que se liberó con consumo sin cobrar (AC-29.18)."""
+
+    mesa: int = Field(description="El número de la mesa.")
+    dia: date = Field(description="Cuándo se liberó, en la zona del restaurante.")
+    hora: str = Field(description="`HH:MM`, en la zona del restaurante.")
+    quien: str | None = Field(
+        description="Quién la liberó, aunque ya no trabaje ahí. `null` si fue un dueño cuya cuenta "
+        "no tiene nombre."
+    )
+    fuiste_tu: bool = Field(description="La liberó quien está preguntando.")
+    sin_pagar_centavos: int = Field(
+        description="Lo que quedó sin cobrar, sin propina: el `sin_pagar_centavos` que veía quien "
+        "la liberó.",
+        ge=0,
+    )
+
+
+class LiberadasSinPago(Esquema):
+    hoy: date = Field(description="Hoy, en la zona del restaurante.")
+    desde: date = Field(description="Primer día que se mira.")
+    mesas: list[LiberadaSinPago] = Field(description="La última primero.")
+    hay_mas: bool = Field(description="Hubo más de las que van en `mesas`.")
