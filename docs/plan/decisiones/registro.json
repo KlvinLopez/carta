@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-24",
-  "actualizado_texto": "24 de diciembre de 2026: ya están las pantallas para dar de baja un restaurante y volver a abrirlo (E2), y las pruebas tú en staging con P15. No hay ninguna pregunta abierta: la última que contestaste fue la de los usuarios simulados (B30). Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el respaldo de cada hora y la copia del disco (P12), que ya puedes empezar en staging; el correo hola@carta.cooking (P14); la baja de un restaurante (P15); los agentes de prueba en tu laptop (P10) y dos cuentas desde tu laptop (P13)",
+  "actualizado_texto": "24 de diciembre de 2026: en staging ya ves en tu panel las mesas que se liberaron sin cobrar (C11), y están las pantallas para dar de baja un restaurante y volver a abrirlo (E2), que pruebas tú en staging con P15. No hay ninguna pregunta abierta: la última que contestaste fue la de los usuarios simulados (B30). Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el respaldo de cada hora y la copia del disco (P12), que ya puedes empezar en staging; el correo hola@carta.cooking (P14); la baja de un restaurante (P15); los agentes de prueba en tu laptop (P10) y dos cuentas desde tu laptop (P13)",
   "edicion": "2026-12-24-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -503,13 +503,17 @@
       "fuente": "deploy/README.md §8.13; docs/plan/perf/restauraciones.md §5; docs/plan/04_Fases_y_Tareas.md §8 (T-4.50)"
     },
     {
-      "id": "C11", "seccion": "por_hacer",
+      "id": "C11", "seccion": "hecho",
       "titulo": "Las mesas que se liberaron sin cobrar, a la vista del dueño",
       "tu_respuesta": "Una lista corta en el panel, sólo para el dueño: mesa, hora, quién y cuánto debía, de los últimos 30 días.",
-      "decision": "El inicio del panel enseña las mesas liberadas con consumo sin cobrar de los últimos 30 días: cuál, cuándo, quién la liberó y cuánto quedó sin cobrar. Sólo la ve el dueño. Si no hubo ninguna, no aparece nada.",
-      "quien": "T-4.54.",
-      "cuando": "Antes de que un restaurante encienda el permiso del capitán",
-      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.18); docs/plan/04_Fases_y_Tareas.md §8 (T-4.54)"
+      "decision": "Arriba de tu Menú, bajo las cuentas de hoy, salen las mesas que se liberaron sin cobrar en los últimos 30 días, por ejemplo «Mesa 5 · sábado, 22:10 · Ernesto · $480.00». Si la liberaste tú, dice «Tú». Se ven tres y un botón enseña las demás, hasta 20. Si no hubo ninguna, no aparece nada. Sólo la ve el dueño.",
+      "quien": "La construyó T-4.54, con el criterio AC-29.18 de la Spec 001.",
+      "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-29.18); docs/plan/04_Fases_y_Tareas.md §11 (T-4.54); frontend/src/admin/resumen/Liberadas.tsx",
+      "problema": [
+        "Si le cambias el nombre a alguien de tu personal, las mesas que esa persona liberó antes salen con el nombre nuevo. Si la das de baja, su nombre se conserva."
+      ],
+      "pr": "https://github.com/KlvinLopez/carta/pull/200",
+      "fecha": "2026-12-24"
     },
     {
       "id": "A7", "seccion": "hecho",
@@ -1058,7 +1062,7 @@
       "titulo": "Un interruptor del dueño: el capitán puede liberar con cargos",
       "tu_respuesta": "Un interruptor en el panel sólo para ese permiso, en la v1.",
       "decision": "En el panel, en Personal, hay un interruptor «El capitán puede liberar mesas con consumo sin cobrar», apagado por omisión. Sólo lo ves y lo mueves tú. Vale desde la siguiente acción del capitán, también si ya tenía la mesa abierta. Sirve para una mesa que debe: si no debe nada y le falta servir algo, el capitán no puede liberarla y tú sí. Es el único permiso que se puede cambiar en la v1.",
-      "quien": "La construyó T-4.46, con el criterio AC-36.8 de la Spec 001. Si quieres ver después qué mesas se liberaron así, es la tarjeta C11.",
+      "quien": "La construyó T-4.46, con el criterio AC-36.8 de la Spec 001. Las mesas que se liberan así las ves arriba de tu Menú (C11).",
       "fuente": "docs/specs/001-ciclo-de-la-mesa/spec.md (AC-36.7 y AC-36.8); docs/plan/04_Fases_y_Tareas.md §11 (T-4.46); frontend/src/admin/personal/SeccionCapitan.tsx",
       "pr": "https://github.com/KlvinLopez/carta/pull/176",
       "fecha": "2026-12-23"
