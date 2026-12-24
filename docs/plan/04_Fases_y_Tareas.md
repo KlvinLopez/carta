@@ -833,7 +833,7 @@ Máximo tres hijas a la vez (`/orquestar`). **Desde el 6 de diciembre** las olas
 **Verificar:** `uv run pytest tests/integration/test_metricas_restaurante.py -q` (`test_metricas.py` es de T-4.2) con visitas, conteos y operación sembrados y valores calculados a mano, en dos restaurantes a la vez (lo del otro nunca cambia un número), los bordes del día en una zona distinta de UTC, una mesa que cruza la medianoche, una comanda cancelada, un comensal que salió y volvió, y el rango vacío; la ruta en `tests/integration/test_aislamiento.py`; la tarjeta en vitest; el reporte de la semilla comparado línea por línea; `EXPLAIN` de cada consulta con el volumen de `scripts/sembrar_carga.py`; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.6 --estricto`; puerta de calidad y vitest completo.
 
 ### T-4.7 — Ensayo en restaurante real
-**Depende de:** T-4.1–T-4.6 · **Entregable:** el procedimiento de [05 §9](05_Operacion.md) ejecutado en el primer restaurante con iPhone y Android; lista de 12 pasos (`docs/piloto/ensayo.md`, derivada de `07_Test_Strategy.md` §5 sin AR) firmada; hallazgos convertidos en tareas.
+**Depende de:** T-4.1–T-4.6, T-4.67 y T-4.68 (usuarios simulados, B10) · **Entregable:** el procedimiento de [05 §9](05_Operacion.md) ejecutado en el primer restaurante con iPhone y Android; lista de 12 pasos (`docs/piloto/ensayo.md`, derivada de `07_Test_Strategy.md` §5 sin AR) firmada; hallazgos convertidos en tareas.
 **Verificar:** los 12 pasos en verde; ninguna comanda perdida en 3 días de operación.
 **Nota (Spec 003, 13 de diciembre):** T-3.27 a T-3.29 van antes de este ensayo. El primer día, el dueño autoriza la tablet del restaurante y el teléfono de un mesero con el tiempo cronometrado (señal de la Spec 003 §2), y se anotan en `docs/piloto/ensayo.md` los bloqueos de PIN y los intentos desde aparatos sin autorizar.
 
@@ -1889,6 +1889,43 @@ El 500 no se puede provocar en un sitio publicado: lo cubre la prueba de T-4.39.
 **Verificar:** pruebas con un R2 simulado (al día, atrasado, vacío, con archivos de otro nombre, con más de 1000, caído, lento), con el reloj inyectado y con dos workers; mutaciones en rojo; la puerta completa. En staging, la maestra comprueba que calla.
 **Marcha atrás:** revertir el PR.
 
+> **[Spec 008](../specs/008-usuarios-simulados/spec.md) (usuarios simulados, US-46), aprobada por Calvin el 24 de diciembre de 2026: «Sí a las dos», B30.** Son las capas 2 y 3 de B10; la 1, los robots, es T-4.4. Las dos corren en la máquina de la sesión, contra una copia local; nunca contra staging ni producción.
+
+### T-4.67 — La noche de La Ceiba: dieciséis teléfonos a la vez (B10, capa 2)
+**Depende de:** T-4.41 (los guiones con dos direcciones) y T-4.51 (los mismos guiones en el motor de Safari) · **Carril:** I (`frontend/scripts/`) · **Modelo:** Sonnet `high` · **Cuándo:** antes de T-4.7; después, antes de cada versión
+**Criterios:** AC-46.1, AC-46.2, AC-46.3, AC-46.4, AC-46.5, AC-46.9, AC-46.10
+
+**Problema:** cada guion de navegador prueba un flujo, con uno a tres teléfonos. Un restaurante lleno son varias mesas en fases distintas en el mismo minuto, y eso no lo prueba nadie con pantallas.
+
+**Entregable:**
+1. **Primero, medir si caben** dieciséis navegadores, el servidor con dos workers y PostgreSQL en la máquina de la sesión (4 procesadores, 15 GB): memoria, CPU y si algún paso tarda por la máquina y no por Carta. Si no caben, se baja y se dice; menos de diez no cumple lo que pidió Calvin y se avisa a la maestra.
+2. `frontend/scripts/noche.mjs`, sobre `comun.mjs`: cuatro mesas de tres comensales, dos meseros, un capitán y la dueña, dos rondas, cuentas, pagos y mesa limpia. **No entra en `verificar-todo.mjs` ni en la CI.**
+3. Los ocho tropiezos de AC-46.3, cada uno dicho en la salida con su mesa y su persona. Los errores de consola que causa un tropiezo se esperan uno por uno, por su tipo y su ruta: nunca un filtro que calle a los demás.
+4. Al final, la cuenta contra la base: cada platillo confirmado en una sola comanda, lo cobrado igual a lo último que enseñó cada teléfono, y ninguna comanda sin terminar.
+5. Una semilla que fija el orden de las acciones y sale en la primera línea. Dos corridas con la misma semilla dan la misma lista de acciones.
+6. La dueña entra al panel sustituyendo a Google **por fuera de Carta**, en el servidor de guiones (ya existe) y en el navegador de la prueba. Ninguna puerta de prueba en `app/` ni en `frontend/src/`; `sin-mocks.mjs` y una prueba lo vigilan.
+7. Accesibilidad en cada pantalla visitada, sólo problemas graves. Si pide una dependencia de desarrollo nueva, se dice cuál, su licencia y su peso; no entra al bundle.
+8. `/orquestar` y 05 §6 dicen cuándo corre: antes del PR de `VERSION`, con su resultado en la descripción.
+
+**Verificar:** la noche en verde dos veces seguidas con la misma semilla y una con otra; en rojo con una mutación por criterio (un platillo que se pierde, un total distinto en pantalla, un 500, un error de consola ajeno al tropiezo, una mesa que no queda libre, una dirección que no es local); la revisión de `verificar-todo.mjs` sobre lo que guarda.
+**Marcha atrás:** borrar el guion; no toca la aplicación.
+
+### T-4.68 — Visitantes sin guion (B10, capa 3)
+**Depende de:** T-4.67 (el servidor, la dueña y las guardas) y P10 (lo que encuentre el plugin en la laptop de Calvin, para no repetirlo) · **Carril:** I · **Modelo:** Sonnet `high` · **Cuándo:** antes de T-4.7
+**Criterios:** AC-46.6, AC-46.7, AC-46.8, AC-46.9, AC-46.10
+
+**Problema:** ningún guion encuentra lo que confunde, porque lo escribe quien ya sabe usar Carta. Los papeles de mesero, capitán y dueña no los ha probado nadie que llegue sin saber.
+
+**Entregable:**
+1. Una forma de que un agente use un navegador como una persona: mira la pantalla, toca y escribe. No lee el código, las rutas ni la respuesta del servidor.
+2. Los cinco personajes, cada uno con lo que esa persona sabría y nada más: comensal con prisa, comensal mayor con la letra grande, mesero distraído, capitán en su primer día y dueña que no sabe de tecnología. Al agente se le da su papel, no el repositorio.
+3. **Corre uno, el mesero distraído.** Se mide su consumo (el uso de la sesión antes y después) y cuántos pasos necesitó; con eso se fija el tope (60 es un supuesto).
+4. **Se detiene ahí.** La maestra le enseña a Calvin el consumo del primero y lo que costarían los otros cuatro. Sólo corren con su sí.
+5. Un informe por visitante: qué quería, si lo logró, dónde dudó, con capturas. La maestra repite cada hallazgo antes de anotarlo; lo que no se repite se descarta y se dice.
+
+**Verificar:** el informe del primer visitante, con su consumo; una prueba de que la forma del punto 1 no le da nada fuera de la pantalla y de que se niega a una dirección que no es local.
+**Marcha atrás:** borrar la carpeta; no toca la aplicación.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
@@ -2403,3 +2440,4 @@ En orden tentativo de valor: ilustración generada por IA para platillos sin fot
 | 2026-12-24 | Maestra (integración de T-4.58) | **Entra a `master` por el PR 195** (hija en Opus 5.6 `xhigh`, una ronda de 21 puntos). Tres lentes sobre `d94d208`, sin nada que detuviera; la diferencia de la ronda la leyó entera la maestra. **Mutaciones propias:** 24 sobre lo nuevo de la ronda (topes por cuenta y por envío, quién cuenta como rechazo, el orden de los topes, los teléfonos tachados y el código de G1), todas en rojo. **Al mezclar:** el aviso de privacidad dice ahora los tres correos que salen por Resend (el del botón, el de una comanda sin atender y el de la baja), y las páginas de decisiones y del mapa dejan de citar dos frases que el código cambió. **No le escribe a nadie hasta que haya llave de Resend.** Al desplegar, el correo de cada restaurante que ya existe queda sin comprobar hasta que su dueño abra el panel (si es el de su cuenta) o alguien toque el botón. **Se queda así hasta T-4.60:** con el correo vacío, Ajustes dice casi lo mismo dos veces, en la ayuda del campo y debajo. | registro (B17, B21, B22, P8), `docs/plan/README.md`, `mapa.json`, `docs/legal/` |
 | 2026-12-24 | Maestra (propuesta de la Spec 008: usuarios simulados, B10) | **Sólo documentos; nada se construye hasta que Calvin conteste B30.** Las capas 2 y 3 que pidió para antes del primer restaurante: una noche entera con dieciséis navegadores a la vez (T-4.67) y cinco agentes con personaje, sin guion (T-4.68). **Cambia de la propuesta del 13 de noviembre:** corren contra una copia local y no contra staging, porque desde los ADR-019 y ADR-021 allá harían falta un aparato autorizado y una llave, y no se guardan credenciales de staging. **Sin fuente todavía:** cuánto gasta un agente; lo mide el primero, antes de correr los otros cuatro. | `docs/specs/008-usuarios-simulados/spec.md`, `docs/specs/README.md`, `decisiones/registro.json` (B10, B30) |
 | 2026-12-24 | Maestra (arreglo de T-4.58, de la segunda pasada de `/code-review`) | **Si el correo cambiaba mientras se mandaba la comprobación, Ajustes se quedaba sin estado y sin botón** hasta volver a la pestaña: la respuesta hablaba del correo de antes y las lecturas de ese rato no habían salido (`ocupado`). No se le escribía a nadie de más. `useCorreo.mandar` relee ahora también cuando la respuesta es de otro correo. Dos pruebas, en rojo sin el arreglo: lo cambia el dueño y lo cambia otra persona. **Lección 63 de `/orquestar`:** una revisión que vuelve vacía se repite **antes** de fusionar; el PR 195 entró con una sola. | `frontend/src/admin/ajustes/{useCorreo.ts,admin-correo.test.tsx}`, `.claude/skills/orquestar/SKILL.md` |
+| 2026-12-24 | Calvin (B30: usuarios simulados) | **«Sí a las dos».** La Spec 008 queda aprobada con sus cuatro lecturas, US-46 entra a 01 §6 y entran los encargos de T-4.67 (la noche entera) y T-4.68 (los visitantes, uno primero y los otros cuatro sólo con el sí de Calvin al ver su consumo). Van después de T-4.41 y T-4.51 porque usan los mismos guiones, y antes de T-4.7. **Precisión de la maestra al aprobar:** AC-46.4 no cuenta los errores de consola que causa un tropiezo provocado; sin eso, AC-46.3 lo ponía siempre en rojo. | `docs/specs/008-usuarios-simulados/spec.md`, `docs/specs/README.md`, 01 §6, 04 §8, `docs/plan/README.md`, `decisiones/registro.json` (B10, B30) |

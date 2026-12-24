@@ -1,12 +1,12 @@
 # Spec 008 — Usuarios simulados: una noche entera y visitantes sin guion
 
-**Fecha:** 2026-12-24 · **Estado:** propuesta; espera la tarjeta B30 · **Pedida por:** Calvin (tarjeta B10: «las tres capas antes del primer restaurante») · **Historia:** US-46 (nueva) · **Insumo:** [modelo de capacidad](../../plan/perf/2026-11-13-modelo-de-capacidad.md), «Usuarios simulados antes de la alfa»
+**Fecha:** 2026-12-24 · **Estado:** aprobada (Calvin, 24 de diciembre de 2026: «Sí a las dos», B30, con un visitante primero y las cuatro lecturas del final) · **Pedida por:** Calvin (tarjeta B10: «las tres capas antes del primer restaurante») · **Historia:** US-46 (nueva) · **Insumo:** [modelo de capacidad](../../plan/perf/2026-11-13-modelo-de-capacidad.md), «Usuarios simulados antes de la alfa»
 
 ---
 
 ## 0. En una página
 
-Pediste tres capas de usuarios simulados antes del primer restaurante. La primera, los robots de carga, ya existe (T-4.4). Esta spec propone las otras dos.
+Pediste tres capas de usuarios simulados antes del primer restaurante. La primera, los robots de carga, ya existe (T-4.4). Esta spec trae las otras dos.
 
 | Capa | Qué es | Qué encuentra que hoy nadie busca |
 |---|---|---|
@@ -17,7 +17,7 @@ Pediste tres capas de usuarios simulados antes del primer restaurante. La primer
 
 **Qué no sustituyen.** Tu prueba con teléfonos de verdad (P1) ni la de los agentes en tu laptop (P10). Un navegador con tamaño de iPhone no es un iPhone: no suena, no se bloquea y no usa Safari.
 
-**Qué cuesta.** Tu tiempo: contestar la tarjeta B30 y leer un informe corto. Dinero: nada aparte; la capa 3 gasta de tu plan de Claude. **No sé todavía cuánto**, y por eso propongo correr primero un visitante, medirlo y enseñártelo antes de los otros cuatro.
+**Qué cuesta.** Tu tiempo: decir si siguen los otros cuatro visitantes y leer un informe corto. Dinero: nada aparte; la capa 3 gasta de tu plan de Claude. **No sé todavía cuánto**, y por eso corre primero un visitante, se mide y te lo enseño antes de los otros cuatro.
 
 ## Problema
 
@@ -40,7 +40,7 @@ Antes de cada versión hay una corrida que dice si una noche completa sale bien:
 - **AC-46.1** — CUANDO corra la noche simulada, EL sistema DEBERÁ llevar a la vez cuatro mesas de tres comensales, dos meseros, un capitán y la dueña, cada uno en su propio navegador, desde escanear hasta dejar las cuatro mesas libres.
 - **AC-46.2** — CUANDO termine la noche, EL sistema DEBERÁ comprobar que cada platillo confirmado en un teléfono está en una comanda, una sola vez, y que lo cobrado en cada cuenta es lo último que vio esa persona en su pantalla.
 - **AC-46.3** — MIENTRAS corre la noche, EL sistema DEBERÁ provocar estos tropiezos, cada uno al menos una vez y dicho en la salida: sin red, recarga a medio pedido, sesión del teléfono borrada, doble toque en confirmar, dos personas con el mismo nombre, mesa llena, código de entrada vencido y un platillo que se agota con gente pidiéndolo.
-- **AC-46.4** — SI hay un error del servidor, un error en la consola de un navegador o un problema grave de accesibilidad en una pantalla visitada, ENTONCES la corrida DEBERÁ fallar y decir en qué paso, en qué papel y con qué captura.
+- **AC-46.4** — SI hay un error del servidor, un error en la consola de un navegador que no venga de un tropiezo provocado (AC-46.3) o un problema grave de accesibilidad en una pantalla visitada, ENTONCES la corrida DEBERÁ fallar y decir en qué paso, en qué papel y con qué captura.
 - **AC-46.5** — CUANDO se repita la noche con la misma semilla, EL sistema DEBERÁ seguir el mismo orden de acciones, para poder repetir un fallo.
 
 **Los visitantes (capa 3)**
@@ -87,7 +87,7 @@ Nada de esto se instala en Carta ni queda encendido: no hay ruta, permiso ni ent
 
 ## Preguntas abiertas
 
-- **[ACLARAR-1] ¿Corremos también nuestros visitantes, además del plugin de tu laptop?** Es la tarjeta B30. Recomendación: sí, uno primero. El plugin sólo hace de comensal y, sin que alguien le dé la llave, no pasa de armar su orden. Los papeles de mesero, capitán y dueña no los prueba nadie.
+Ninguna. **¿Corremos también nuestros visitantes, además del plugin de tu laptop?** Sí (B30). El plugin sólo hace de comensal y, sin que alguien le dé la llave, no pasa de armar su orden; los papeles de mesero, capitán y dueña no los probaba nadie. Queda una decisión para después: si corren los otros cuatro, con el consumo del primero a la vista.
 
 ## Datos por conseguir
 
@@ -97,14 +97,14 @@ Nada de esto se instala en Carta ni queda encendido: no hay ruta, permiso ni ent
 | Si caben 16 navegadores y el servidor en la máquina de la sesión (4 procesadores, 15 GB) | Primer paso de T-4.67. Si no caben, se baja a doce y se dice; menos de diez ya no cumple lo que pediste |
 | Cuántos pasos necesita una persona para completar su visita | La corrida del primer visitante fija el tope |
 
-## Impacto en el plan (propuesta, no decisión)
+## Impacto en el plan
 
-No toca `02_Arquitectura_v1.md` ni `03_Datos_v1.md` y no pide ADR. Dos tareas, las dos del carril I y antes de T-4.7:
+No toca `02_Arquitectura_v1.md` ni `03_Datos_v1.md` y no pide ADR. Dos tareas, las dos del carril I y antes de T-4.7; sus encargos están en [04 §8](../../plan/04_Fases_y_Tareas.md):
 
 - **T-4.67 — La noche de La Ceiba** (capa 2; AC-46.1, AC-46.2, AC-46.3, AC-46.4, AC-46.5, AC-46.9, AC-46.10). Depende de T-4.41 y T-4.51, que cambian los mismos guiones. Modelo: Sonnet `high`. Verificar: la noche en verde dos veces seguidas y en rojo con una mutación por criterio.
 - **T-4.68 — Los visitantes** (capa 3; AC-46.6, AC-46.7, AC-46.8, AC-46.9, AC-46.10). Depende de T-4.67 y de P10. Modelo: Sonnet `high`. Verificar: el informe del primer visitante con su consumo; los otros cuatro, después del sí de Calvin.
 
-## Lecturas que Calvin aprueba con la tarjeta B30
+## Lecturas aprobadas con la tarjeta B30
 
 1. Las dos capas corren en la máquina de la sesión, no en staging.
 2. La noche corre antes de cada versión, no en cada cambio.
