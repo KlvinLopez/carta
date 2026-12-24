@@ -21,6 +21,7 @@ from app.core.config import Settings
 from app.core.errores import ErrorCarta, registrar_manejadores
 from app.core.peticion import MiddlewareRequestId
 from app.core.registro import etiquetas_actuales
+from tests.push_pruebas import Navegador
 
 DSN = "https://llavepublica@o4500000.ingest.us.sentry.io/4500001"
 # Armada de mitades: ninguna cadena completa con forma de llave entra al repositorio.
@@ -400,6 +401,23 @@ def test_limpiar_evento_quita_todo_lo_sucio_aunque_el_sdk_no_lo_haya_recogido() 
     texto = repr(limpio)
     for secreto in ("Ana", "jwt", "203.0.113.9", "1234", CODIGO_MESA, SECRETO_LLAVE):
         assert secreto not in texto
+
+
+@pytest.mark.ac("AC-45.27")
+@pytest.mark.parametrize("clase", ["android", "firefox", "iphone"])
+def test_la_direccion_de_un_telefono_no_sale_en_ningun_texto_del_evento(clase: str) -> None:
+    destino = Navegador.nuevo(clase).destino
+    for texto in (destino, f"POST {destino!r} falló", destino.removeprefix("https://").upper()):
+        limpio = observabilidad.limpiar_evento(
+            {
+                "exception": {"values": [{"type": "E", "value": texto}]},
+                "logentry": {"formatted": texto},
+                "message": texto,
+            }
+        )
+        dicho = repr(limpio)
+        assert dicho.count("<aviso>") == 3
+        assert destino.rsplit("/", 1)[1].lower() not in dicho.lower()
 
 
 def test_el_limitador_deja_pasar_el_maximo_por_minuto_y_la_ventana_se_desliza() -> None:

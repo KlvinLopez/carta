@@ -19,6 +19,8 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
+from app.core.webpush import tachar_destinos
+
 request_id_actual: ContextVar[str | None] = ContextVar("request_id_actual", default=None)
 # Las etiquetas de la petición en curso (`request_id`, y `restaurante_id` cuando la dependencia
 # que lo saca del token lo anota; T-4.2): un diccionario que fija el middleware y que se muta
@@ -70,14 +72,14 @@ class FormateadorJson(logging.Formatter):
             "ts": datetime.now(UTC).isoformat(timespec="milliseconds"),
             "nivel": record.levelname,
             "logger": record.name,
-            "mensaje": record.getMessage(),
+            "mensaje": tachar_destinos(record.getMessage()),
             "request_id": getattr(record, "request_id", None) or request_id_actual.get(),
         }
         for clave, valor in vars(record).items():
             if clave in CAMPOS_EXTRA or (clave not in _ATRIBUTOS_ESTANDAR and clave not in datos):
                 datos[clave] = valor
         if record.exc_info:
-            datos["excepcion"] = self.formatException(record.exc_info)
+            datos["excepcion"] = tachar_destinos(self.formatException(record.exc_info))
         try:
             return json.dumps(datos, ensure_ascii=False, default=_seguro)
         except Exception as error:
@@ -107,7 +109,9 @@ def configurar_registro(nivel: int = logging.INFO) -> None:
     """Deja el logger raíz escribiendo JSON a stdout. Idempotente.
 
     El log de acceso de uvicorn se apaga: la línea por petición la escribe el middleware
-    de `request_id`, con ruta, estado y latencia. Los demás loggers de uvicorn se redirigen
+    de `request_id`, con ruta, estado y latencia. `httpx` y `httpcore` hablan sólo desde
+    `WARNING`: en `INFO` escriben la URL de cada llamada, y la de un aviso al teléfono de un
+    dueño es un secreto (AC-45.27). Los demás loggers de uvicorn se redirigen
     al raíz para que todo salga en el mismo formato, sin la traza duplicada.
     """
     raiz = logging.getLogger()
@@ -119,6 +123,8 @@ def configurar_registro(nivel: int = logging.INFO) -> None:
         raiz.addHandler(manejador)
 
     logging.getLogger("uvicorn.access").disabled = True
+    for nombre in ("httpx", "httpcore"):
+        logging.getLogger(nombre).setLevel(logging.WARNING)
     for nombre in ("uvicorn", "uvicorn.error"):
         logger = logging.getLogger(nombre)
         logger.handlers.clear()

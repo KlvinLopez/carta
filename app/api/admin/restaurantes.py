@@ -7,8 +7,9 @@ responde el mismo 404 (AC-15.3). Las categorías y los platillos viven en `menu.
 """
 
 from collections.abc import Sequence
+from functools import partial
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin.dependencias import (
@@ -18,14 +19,22 @@ from app.api.admin.dependencias import (
     restaurante_del_operador,
 )
 from app.core.firebase import IdentidadFirebase
+from app.core.webpush import Mensajero
 from app.db import Restaurante, Usuario, get_db_session
 from app.schemas.comun import errores
 from app.schemas.restaurante import RestauranteCambios, RestauranteCrear, RestauranteRespuesta
 from app.schemas.sin_movimiento import MesasSinMovimiento
-from app.services import avisos, correo_comprobado, operadores, sin_movimiento
+from app.services import (
+    avisos,
+    correo_comprobado,
+    operadores,
+    sin_movimiento,
+    telefonos_dueno,
+)
 from app.services.cache_menu import cache_menu
 from app.services.correo_comprobado import Mandador, obtener_mandador
 from app.services.horario import columnas_del_horario
+from app.services.telefonos_dueno import obtener_mensajero
 
 router = APIRouter()
 
@@ -108,10 +117,12 @@ async def ver_restaurante(
 @router.patch("/restaurantes/{rid}", response_model=RestauranteRespuesta, responses=errores(409))
 async def cambiar_restaurante(
     cambios: RestauranteCambios,
+    tareas: BackgroundTasks,
     restaurante: Restaurante = Depends(restaurante_del_operador),
     usuario: Usuario = Depends(operador_actual),
     identidad: IdentidadFirebase = Depends(identidad_firebase),
     mandador: Mandador = Depends(obtener_mandador),
+    mensajero: Mensajero | None = Depends(obtener_mensajero),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> RestauranteRespuesta:
     """Nombre, logo, slug, datos de contacto, horario (US-38), la variante de entrada (AC-42.14)
@@ -122,12 +133,12 @@ async def cambiar_restaurante(
     S1 de la ronda 1 de T-4.22, AC-45.6): la cómoda deja abrir una mesa vacía con la foto del QR, y al
     correo le llegan los avisos. A cualquier otro operador, con uno de los dos en el cuerpo, el 404 de
     siempre y no cambia nada. Un correo que no es el de su cuenta recibe el del botón (AC-45.1); cómo
-    quedó lo dice `GET …/correo`.
+    quedó lo dice `GET …/correo`. Si el correo cambió, se les dice a los teléfonos de sus dueños (AC-45.23).
 
     El menú público muestra nombre y logo y vive bajo el `slug`: se invalida el anterior y
     el nuevo (T-1.3). Los tiempos llegan solos a los aparatos del personal: el aviso de la base
     despierta a todos los workers, y aquí el piso deja de leerse de la memoria."""
-    slug_anterior = restaurante.slug
+    slug_anterior, correo_anterior = restaurante.slug, restaurante.email
     valores = cambios.model_dump(exclude_unset=True, mode="json")
     if SOLO_DEL_DUENO & valores.keys() and (
         await operadores.restaurante_del_dueno(sesion, usuario.id, restaurante.id) is None
@@ -140,6 +151,18 @@ async def cambiar_restaurante(
     if sin_movimiento.CAMPO in valores:
         avisos.memoria_piso.invalidar(cambiado.id)
     respuesta = await _respuesta(sesion, cambiado)
+    if mensajero is not None and (respuesta.email or "") != (correo_anterior or ""):
+        tareas.add_task(
+            telefonos_dueno.en_segundo_plano,
+            "avisar que cambió un correo",
+            partial(
+                telefonos_dueno.avisar_del_correo,
+                sesion,
+                mensajero,
+                restaurante_id=respuesta.id,
+                lo_rechazaron=False,
+            ),
+        )
     if valores.get("email"):
         await correo_comprobado.al_guardar(
             sesion,

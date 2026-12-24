@@ -13,7 +13,8 @@ ahí no hay certificado de ese servicio y la petición no llega a salir.
 
 **La dirección es un secreto** (RFC 8030 §8.3). No sale en ningún `repr` ni en ninguna excepción, y `enviar`
 no lanza: contesta un `Resultado`, que lleva como mucho el nombre del tipo de fallo. El registro de `httpx`
-la escribiría en cada petición: `app.core.registro` lo calla.
+la escribiría en cada petición: `app.core.registro` lo calla. Y por si una aparece en el texto de un error
+que nadie previó, `tachar_destinos` la quita del registro y de Sentry.
 
 **Qué va.** El mensaje cifrado de punta a punta (RFC 8291) y la firma de Carta (VAPID, RFC 8292). La llave
 efímera y la sal son nuevas en cada mensaje; la firma es una por servicio y se reutiliza `FIRMA_VALE_S`, que
@@ -80,6 +81,19 @@ _POR_NOMBRE = {
 # Con al menos un nombre delante y su punto: ni `malopush.apple.com` ni `push.apple.com`.
 _DE_APPLE = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+push\.apple\.com")
 _FORMA = re.compile(r"https://([a-z0-9.-]+)/(?:[A-Za-z0-9!$&'()*+,./:;=?@_~-]|%[0-9A-Fa-f]{2})+")
+
+
+# Sobrar es inocuo: en un texto se tacha todo lo que siga al nombre de uno de los tres, con o sin `https://`.
+_EN_UN_TEXTO = re.compile(
+    r"(?i)[^\s\"'<>(]*(?:"
+    + "|".join(re.escape(n) for n in (*_POR_NOMBRE, "push.apple.com"))
+    + r")[^\s\"'<>]*"
+)
+
+
+def tachar_destinos(texto: str) -> str:
+    """El texto sin direcciones de los tres servicios."""
+    return _EN_UN_TEXTO.sub("<aviso>", texto)
 
 
 @dataclass(frozen=True, slots=True)
@@ -292,7 +306,7 @@ class Que(StrEnum):
 @dataclass(frozen=True, slots=True)
 class Resultado:
     que: Que
-    servicio: Servicio
+    servicio: Servicio | None  # `None`: la dirección no es de ninguno y no se llamó a nadie
     detalle: str  # el estado HTTP o el tipo del fallo: nunca la dirección
     esperar_s: int = 0
 
@@ -391,9 +405,6 @@ class Mensajero:
             # Si el estado ya llegó, lo que falle después no lo cambia.
             return resultado or Resultado(Que.QUIZA, destino.servicio, type(error).__name__)
         return resultado
-
-    async def cerrar(self) -> None:
-        await self._http.aclose()
 
 
 async def _terminar(respuesta: httpx.Response) -> None:

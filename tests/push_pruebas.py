@@ -15,14 +15,18 @@ import json
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
+from uuid import UUID
 
 import httpx
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.webpush import LlaveDeCarta, Mensajero, leer_llave
+from app.db.models import SuscripcionAviso
 
 CONTACTO = "https://panel.pruebas"
 _SERVICIOS = {
@@ -142,3 +146,23 @@ def con_estado(estado: int, **cabeceras: str) -> Respuesta:
 
 def sin_respuesta(peticion: httpx.Request) -> httpx.Response:
     raise httpx.ReadTimeout(f"nada de {peticion.url}")
+
+
+async def conectado(
+    sesion: AsyncSession, usuario_id: UUID, llave: LlaveDeCarta, clase: str = "android"
+) -> tuple[Navegador, UUID]:
+    """Un teléfono que esa persona ya conectó, sin pasar por las rutas. Confirma."""
+    n = Navegador.nuevo(clase)
+    ahora = datetime.now(UTC)
+    fila = SuscripcionAviso(
+        usuario_id=usuario_id,
+        clase="iphone" if clase == "iphone" else "android",
+        destino_huella=hashlib.sha256(n.destino.encode()).hexdigest(),
+        llave_huella=llave.huella,
+        conectada_en=ahora,
+        confirmada_en=ahora,
+        **n.datos,
+    )
+    sesion.add(fila)
+    await sesion.commit()
+    return n, fila.id

@@ -5,7 +5,16 @@ from __future__ import annotations
 import json
 import logging
 
-from app.core.registro import FiltroTrazaDuplicada, FormateadorJson, request_id_actual
+import httpx
+import pytest
+
+from app.core.registro import (
+    FiltroTrazaDuplicada,
+    FormateadorJson,
+    configurar_registro,
+    request_id_actual,
+)
+from tests.push_pruebas import Navegador
 
 
 def _registro(mensaje: str = "hola", **extra: object) -> logging.LogRecord:
@@ -68,3 +77,42 @@ def test_filtro_descarta_la_traza_de_uvicorn_y_deja_el_resto() -> None:
     filtro = FiltroTrazaDuplicada()
     assert not filtro.filter(_registro("Exception in ASGI application"))
     assert filtro.filter(_registro("Application startup complete."))
+
+
+@pytest.mark.ac("AC-45.27")
+def test_una_llamada_que_sale_bien_no_deja_su_url_en_el_registro() -> None:
+    """`httpx` escribe la URL de cada petición en `INFO`; la de un aviso es un secreto."""
+    configurar_registro()
+    lineas: list[str] = []
+
+    class Junta(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            lineas.append(record.getMessage())
+
+    junta, raiz = Junta(), logging.getLogger()
+    raiz.addHandler(junta)
+    try:
+        with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(201))) as c:
+            c.post("https://servicio.example/un-secreto")
+        for nombre in ("httpx", "httpcore", "httpcore.http11", "httpcore.connection"):
+            logging.getLogger(nombre).info("https://servicio.example/un-secreto")
+            logging.getLogger(nombre).warning("esto sí")
+    finally:
+        raiz.removeHandler(junta)
+    assert lineas == ["esto sí"] * 4
+
+
+@pytest.mark.ac("AC-45.27")
+@pytest.mark.parametrize("clase", ["android", "firefox", "iphone"])
+def test_la_direccion_de_un_telefono_no_sale_ni_en_una_traza(clase: str) -> None:
+    destino = Navegador.nuevo(clase).destino
+    try:
+        raise RuntimeError(f"nadie previó ({destino!r}, 'otra cosa')")
+    except RuntimeError:
+        import sys
+
+        registro = _registro(f"falló con {destino} y siguió")
+        registro.exc_info = sys.exc_info()
+    texto = FormateadorJson().format(registro)
+    assert destino.rsplit("/", 1)[1] not in texto and "https://" not in texto
+    assert "falló con <aviso> y siguió" in texto and "otra cosa" in texto

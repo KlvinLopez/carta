@@ -128,6 +128,7 @@ RECHAZADAS_POR_CUENTA = 3
 REPETICIONES = 3
 
 COMPROBACION = "comprobacion"
+OTRO_TELEFONO = "otro_telefono"
 
 MENSAJE_OCUPADO = "Hay otra operación en curso; inténtalo en un momento."
 MENSAJE_SIN_CORREO = "Por ahora no podemos mandar correos."
@@ -725,14 +726,16 @@ class Mandador:
     def puede_repetir(self, envio_id: UUID) -> bool:
         return len(self._repetidos.get(envio_id, ())) < REPETICIONES
 
-    async def enviar(self, para: str, texto: str, cuerpo: str, envio_id: UUID) -> None:
+    async def enviar(
+        self, para: str, texto: str, cuerpo: str | None, envio_id: UUID, asunto: str = ASUNTO
+    ) -> None:
         """Cualquier fallo es un `ErrorCorreo`: el mensaje de otra excepción podría llevar la dirección.
         La clave cambia con el cuerpo, porque con la misma y otro cuerpo Resend contesta 409."""
         assert self.enviador is not None
-        resumen = hashlib.sha256(f"{para}\n{cuerpo}".encode()).hexdigest()[:16]
+        resumen = hashlib.sha256(f"{para}\n{cuerpo or texto}".encode()).hexdigest()[:16]
         try:
             await self.enviador.enviar(
-                para, ASUNTO, texto, f"comprobar-{envio_id}-{resumen}", html=cuerpo
+                para, asunto, texto, f"comprobar-{envio_id}-{resumen}", html=cuerpo
             )
         except ErrorCorreo:
             raise
@@ -1027,11 +1030,13 @@ async def aceptar(sesion: AsyncSession, envio: Envio) -> None:
         await sesion.commit()
 
 
-async def rechazar(sesion: AsyncSession, envio: Envio) -> None:
+async def rechazar(sesion: AsyncSession, envio: Envio) -> bool:
     """«No es para mí» (AC-45.4): vale aunque el enlace haya vencido o el restaurante esté apagado. Quita
-    la comprobación sólo si la dirección comprobada es ésta."""
+    la comprobación sólo si la dirección comprobada es ésta. Dice si es la primera vez y ese buzón es el
+    que el restaurante tiene ahora: entonces se les avisa a los teléfonos de sus dueños (AC-45.23)."""
     async with _con_el_restaurante_tomado(sesion, envio.restaurante_id):
         actual = await _leer(sesion, envio.restaurante_id)
+        ya_lo_habia_dicho = await _rechazado(sesion, envio.restaurante_id, envio.huella_buzon)
         await sesion.execute(
             update(ComprobacionCorreo)
             .where(ComprobacionCorreo.id == envio.id)
@@ -1041,6 +1046,120 @@ async def rechazar(sesion: AsyncSession, envio: Envio) -> None:
         if actual is not None and actual.huella == envio.huella:
             await _guardar_comprobado(sesion, envio.restaurante_id, None)
         await sesion.commit()
+    suyas = huellas(actual.correo) if actual is not None else None
+    return not ya_lo_habia_dicho and suyas is not None and suyas.buzon == envio.huella_buzon
+
+
+# ---------------------------------------------------------------------------
+# «Se conectó otro teléfono» (T-4.59, AC-45.23)
+# ---------------------------------------------------------------------------
+
+ASUNTO_OTRO_TELEFONO = "Se conectó otro teléfono a tu cuenta de Carta"
+
+
+def redactar_otro_telefono(nombre: str) -> str:
+    return (
+        "Aviso automático de Carta: otro teléfono ya recibe los avisos de tus restaurantes.\n\n"
+        "Si fuiste tú, no tienes que hacer nada.\n\n"
+        "¿No fuiste tú? Entra a tu panel de Carta, abre Ajustes, Avisos, y toca «Quitar» en ese teléfono. "
+        "Después cambia la contraseña de tu cuenta de Google o de tu correo.\n\n"
+        f"Por qué te llega: este es el correo comprobado de {quien_es(nombre)}."
+    )
+
+
+async def avisar_otro_telefono(
+    sesion: AsyncSession, mandador: Mandador, *, usuario_id: UUID
+) -> None:
+    """A los correos comprobados de los restaurantes de los que esa persona es dueña, uno por dirección.
+    Gasta de `POR_CUENTA` y `ENTRE_TODOS`, los mismos que las comprobaciones: quien conecte y quite sin
+    parar no puede mandar más. Si ya no caben no sale, y el teléfono ya quedó conectado. Son filas de otro
+    motivo, así que no cambian cuál es el último enlace de un restaurante. No falla: lo registra."""
+    if not mandador.puede:
+        return
+    for envio in await _apartar_otro_telefono(sesion, mandador, usuario_id):
+        try:
+            await mandador.enviar(
+                envio.para,
+                redactar_otro_telefono(envio.nombre),
+                None,
+                envio.id,
+                ASUNTO_OTRO_TELEFONO,
+            )
+        except ErrorCorreo as error:
+            mandador.anotar_fallo(envio.restaurante_id, error)
+            if not error.pudo_salir:  # seguro que no salió: no gasta
+                await sesion.execute(
+                    delete(ComprobacionCorreo).where(ComprobacionCorreo.id == envio.id)
+                )
+        else:
+            await sesion.execute(
+                update(ComprobacionCorreo)
+                .where(ComprobacionCorreo.id == envio.id)
+                .values(salio_en=func.clock_timestamp())
+                .execution_options(synchronize_session=False)
+            )
+        await sesion.commit()
+
+
+@dataclass(frozen=True)
+class _OtroTelefono:
+    id: UUID
+    restaurante_id: UUID
+    para: str = field(repr=False)
+    nombre: str
+
+
+async def _apartar_otro_telefono(
+    sesion: AsyncSession, mandador: Mandador, usuario_id: UUID
+) -> list[_OtroTelefono]:
+    """Los que caben, ya anotados, y confirma. No toma ningún restaurante, así que respeta el orden de los
+    candados."""
+    filas = await sesion.execute(
+        select(Restaurante.id, Restaurante.nombre, *columnas_del_correo())
+        .join(OperadorRestaurante, OperadorRestaurante.restaurante_id == Restaurante.id)
+        .where(
+            OperadorRestaurante.usuario_id == usuario_id,
+            OperadorRestaurante.activo.is_(True),
+            OperadorRestaurante.rol.in_(permisos.ROLES_DUENO),
+            Restaurante.activo.is_(True),
+        )
+        .order_by(Restaurante.id)
+    )
+    por_direccion: dict[str, tuple[Huellas, _OtroTelefono]] = {}
+    for f in filas.all():
+        para, suyas = correo_que_vale(f), huellas(f.correo)
+        if para is not None and suyas is not None:
+            por_direccion.setdefault(
+                suyas.exacta, (suyas, _OtroTelefono(uuid4(), f.id, para, f.nombre))
+            )
+    if not por_direccion:
+        await sesion.commit()
+        return []
+    await sesion.execute(text(f"SET LOCAL lock_timeout = '{PLAZO_CANDADO_MS}ms'"))
+    await sesion.execute(select(func.pg_advisory_xact_lock(CANDADO_UNICO)))
+    hoy = await _los_de_hoy(sesion)
+    if len(hoy) >= ENTRE_TODOS:
+        mandador.anotar_lleno()
+    caben = min(
+        ENTRE_TODOS - len(hoy), POR_CUENTA - sum(1 for f in hoy if f.usuario_id == usuario_id)
+    )
+    apartados = []
+    for suyas, envio in list(por_direccion.values())[: max(0, caben)]:
+        if not mandador.tomar_turno():
+            break
+        await sesion.execute(
+            insert(ComprobacionCorreo).values(
+                id=envio.id,
+                restaurante_id=envio.restaurante_id,
+                usuario_id=usuario_id,
+                motivo=OTRO_TELEFONO,
+                huella=suyas.exacta,
+                huella_buzon=suyas.buzon,
+            )
+        )
+        apartados.append(envio)
+    await sesion.commit()
+    return apartados
 
 
 # ---------------------------------------------------------------------------
@@ -1057,6 +1176,7 @@ async def purgar(sesion: AsyncSession, *, lote: int = 500) -> int:
         .where(
             Restaurante.id == ComprobacionCorreo.restaurante_id,
             Restaurante.correo_comprobado_huella == ComprobacionCorreo.huella,
+            ComprobacionCorreo.motivo == COMPROBACION,  # sólo ése lleva un enlace
         )
         .correlate(ComprobacionCorreo)
     )
@@ -1097,6 +1217,7 @@ __all__ = [
     "Mandador",
     "Situacion",
     "aceptar",
+    "avisar_otro_telefono",
     "columnas_del_correo",
     "comprobar_los_suyos",
     "correo_que_vale",
