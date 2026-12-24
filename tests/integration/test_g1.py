@@ -21,12 +21,19 @@ from uuid import UUID, uuid4
 import asyncpg
 import httpx
 import pytest
-from sqlalchemy import event, text
+from sqlalchemy import event, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
-from app.db.models import Mesa, Platillo, Restaurante
-from app.services import alertas
+from app.db.models import (
+    ComprobacionCorreo,
+    Mesa,
+    OperadorRestaurante,
+    Platillo,
+    Restaurante,
+    Usuario,
+)
+from app.services import alertas, correo_comprobado
 from app.services import sesion as servicio_sesion
 from app.services.alertas import (
     CANDADO_G1,
@@ -39,8 +46,11 @@ from app.services.alertas import (
     redactar,
     una_direccion,
 )
+from app.services.correo_comprobado import huellas
+from tests import fabricas
 from tests.ciclo_pruebas import mesa_con_ronda
 from tests.conftest import URL_PRUEBAS
+from tests.correo_pruebas import comprobado
 
 LLAVE = "re_" + "prueba" + "0123456789abcdef0123456789abcdef"
 
@@ -86,7 +96,7 @@ class CorreoEnMemoria:
 @pytest.fixture
 async def restaurante(fabrica_restaurante: Any) -> Restaurante:
     """El de `mesa` y `platillo`, con el «Correo» de Ajustes puesto."""
-    creado: Restaurante = await fabrica_restaurante(email=CORREO)
+    creado: Restaurante = await fabrica_restaurante(**comprobado(CORREO))
     return creado
 
 
@@ -602,6 +612,8 @@ def con_alerta(
     numeros = iter(range(301, 400))
 
     async def _crear(minutos: int = 12, **valores: Any) -> Restaurante:
+        # Con su correo comprobado; lo que pasa sin comprobar está en `test_correo_comprobado.py`.
+        valores |= comprobado(valores.pop("email", None))
         nuevo: Restaurante = await fabrica_restaurante(**valores)
         mesa = await fabrica_mesa(nuevo, numero=next(numeros))
         platillo = await fabrica_platillo(nuevo, await fabrica_categoria(nuevo))
@@ -639,6 +651,11 @@ async def _cambiar(sesion: AsyncSession, restaurante_id: UUID, columna: str, val
         text(f"UPDATE restaurante SET {columna} = :v WHERE id = :r"),
         {"v": valor, "r": restaurante_id},
     )
+    if columna == "email":
+        await sesion.execute(
+            text("UPDATE restaurante SET correo_comprobado_huella = :h WHERE id = :r"),
+            {"h": comprobado(valor)["correo_comprobado_huella"], "r": restaurante_id},
+        )
     await sesion.commit()
 
 
@@ -1654,6 +1671,160 @@ async def test_un_restaurante_recibe_24_en_cualquier_ventana_de_24_h_y_no_frena_
     assert len(correo.de("a@x.example")) == 26
     assert alertas.MAX_CORREOS_POR_RESTAURANTE == 24
     assert alertas.VENTANA_DEL_TOPE_S == 24 * 3600
+
+
+async def _suma_dueno(sesion: AsyncSession, *restaurantes: Restaurante) -> UUID:
+    """Una cuenta nueva, dueña de todos ellos."""
+    usuario = await fabricas.crear_usuario(sesion)
+    for r in restaurantes:
+        await fabricas.crear_operador(sesion, r, usuario)
+    return usuario.id
+
+
+async def _quita_duenos(sesion: AsyncSession, *restaurantes: Restaurante) -> None:
+    await sesion.execute(
+        update(OperadorRestaurante)
+        .where(OperadorRestaurante.restaurante_id.in_([r.id for r in restaurantes]))
+        .values(activo=False)
+    )
+    await sesion.commit()
+
+
+async def test_el_tope_de_la_cuenta_suma_sus_restaurantes_y_no_calla_a_nadie_mas(
+    sesion: AsyncSession,
+    fabrica_sesion: Any,
+    con_alerta: Any,
+    vigilantes: list[Vigilante],
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """T-4.58: pasado, sale sólo el primero de cada restaurante suyo; el de otra cuenta sigue igual."""
+    assert alertas.MAX_CORREOS_POR_CUENTA == 24
+    monkeypatch.setattr(alertas, "MAX_CORREOS_POR_CUENTA", 4)
+    a, b = await con_alerta(email="a@x.example"), await con_alerta(email="b@x.example")
+    ajeno = await con_alerta(email="ajeno@x.example")
+    await _quita_duenos(sesion, a, b)  # la fábrica le pone a cada uno el suyo
+    cuenta = await _suma_dueno(sesion, a, b)
+    v, correo, reloj = _con_reloj(fabrica_sesion)
+    vigilantes.append(v)
+    with caplog.at_level(logging.INFO, logger="carta.alertas"):
+        for _ in range(4):
+            await v.revisar()
+            for r in (a, b, ajeno):
+                await _otra_comanda(sesion, r.id)
+            reloj["t"] += 60
+    assert (len(correo.de("a@x.example")), len(correo.de("b@x.example"))) == (2, 2)
+    assert len(correo.de("ajeno@x.example")) == 4
+    codigos = {
+        (r.restaurante_id, r.codigo)  # type: ignore[attr-defined]
+        for r in caplog.records
+        if getattr(r, "codigo", None)
+    }
+    assert codigos == {(str(r.id), "TOPE_DE_LA_CUENTA") for r in (a, b)}
+    # Uno nuevo de la misma cuenta: su primer correo sí sale, y el segundo ya no.
+    c = await con_alerta(email="c@x.example")
+    await _quita_duenos(sesion, c)
+    await fabricas.crear_operador(sesion, c, await sesion.get(Usuario, cuenta))
+    await v.revisar()
+    await _otra_comanda(sesion, c.id)
+    await v.revisar()
+    assert len(correo.de("c@x.example")) == 1
+    # Dar de baja uno no devuelve lo que ya gastó.
+    await _cambiar(sesion, a.id, "activo", False)
+    await v.revisar()
+    assert len(correo.de("b@x.example")) == 2
+    # A las 24 h de los primeros hay lugar otra vez.
+    reloj["t"] = 1000.0 + alertas.VENTANA_DEL_TOPE_S
+    await _otra_comanda(sesion, b.id)
+    await v.revisar()
+    assert len(correo.de("b@x.example")) == 3
+
+
+async def test_un_socio_no_se_queda_sin_avisos_por_lo_que_gasta_el_otro(
+    sesion: AsyncSession,
+    fabrica_sesion: Any,
+    con_alerta: Any,
+    vigilantes: list[Vigilante],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Con dos dueños sólo frena si los dos pasaron el suyo; si uno se va, cuenta el que queda."""
+    monkeypatch.setattr(alertas, "MAX_CORREOS_POR_CUENTA", 3)
+    ruidoso, compartido = [await con_alerta(email=f"{x}@x.example") for x in ("r", "c")]
+    await _quita_duenos(sesion, ruidoso, compartido)
+    await _suma_dueno(sesion, ruidoso, compartido)
+    await _suma_dueno(sesion, compartido)
+    v, correo, reloj = _con_reloj(fabrica_sesion)
+    vigilantes.append(v)
+
+    async def revisar() -> list[str]:
+        await v.revisar()
+        for r in (ruidoso, compartido):
+            await _otra_comanda(sesion, r.id)
+        reloj["t"] += 60
+        return sorted(correo.turnos())
+
+    assert await revisar() == ["c@x.example", "r@x.example"]
+    # El tercero del gastador es de cualquiera de los dos; desde ahí el ruidoso calla y el compartido no.
+    assert "c@x.example" in await revisar()
+    assert await revisar() == ["c@x.example"]
+    assert await revisar() == []  # el socio también llegó a sus 3
+    await _quita_duenos(sesion, compartido)
+    await _suma_dueno(sesion, compartido)
+    assert await revisar() == ["c@x.example"]  # la dueña nueva no hereda lo que gastaron otros
+    await _quita_duenos(sesion, compartido)
+    assert await revisar() == ["c@x.example"]  # sin dueño, sólo los otros dos topes
+
+
+@pytest.mark.ac("AC-45.1")
+async def test_un_correo_sin_comprobar_queda_en_el_log_y_no_sale(
+    sesion: AsyncSession,
+    fabrica_sesion: Any,
+    con_alerta: Any,
+    vigilantes: list[Vigilante],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    a = await con_alerta(email=CORREO)
+    await sesion.execute(update(Restaurante).values(correo_comprobado_huella=None))
+    await sesion.commit()
+    v, correo, _ = _con_reloj(fabrica_sesion)
+    vigilantes.append(v)
+    with caplog.at_level(logging.INFO, logger="carta.alertas"):
+        await v.revisar()
+    assert correo.enviados == []
+    [linea] = [r for r in caplog.records if "comanda sin atender" in r.getMessage()]
+    assert linea.restaurante_id == str(a.id)  # type: ignore[attr-defined]
+    assert linea.codigo == "CORREO_SIN_COMPROBAR"  # type: ignore[attr-defined]
+    await _cambiar(sesion, a.id, "email", CORREO)  # lo confirman: sale lo que sigue sin atender
+    await v.revisar()
+    assert len(correo.de(CORREO)) == 1
+
+
+@pytest.mark.ac("AC-45.4")
+async def test_un_aviso_pendiente_no_se_reintenta_tras_el_rechazo(
+    sesion: AsyncSession, fabrica_sesion: Any, con_alerta: Any, vigilantes: list[Vigilante]
+) -> None:
+    """El primer envío quizá salió, y quien lo recibió dijo «No es para mí» antes de la repetición."""
+    a = await con_alerta(email=CORREO)
+    suyas = huellas(CORREO)
+    assert suyas is not None
+    fila = ComprobacionCorreo(
+        restaurante_id=a.id,
+        motivo="comprobacion",
+        huella=suyas.exacta,
+        huella_buzon=suyas.buzon,
+    )
+    sesion.add(fila)
+    await sesion.commit()
+    resend = ResendSimulado()
+    resend.fallas[CORREO] = _colgado
+    v = _vigilante(fabrica_sesion, resend.enviador)
+    vigilantes.append(v)
+    assert await v.revisar() == [] and resend.turnos() == [CORREO]
+    pase = correo_comprobado.pase_de(fila.id, a.id, suyas.exacta)
+    await correo_comprobado.rechazar(sesion, await correo_comprobado.leer_pase(sesion, pase))
+    resend.fallas.clear()
+    await v.revisar()
+    assert resend.turnos() == []
 
 
 async def test_pasado_el_tope_comun_solo_sale_el_primero_de_cada_quien_y_el_resumen(

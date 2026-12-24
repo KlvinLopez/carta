@@ -101,7 +101,7 @@ describe('paso 1 · tu restaurante', () => {
     const { sim, u } = montar();
     const correo = screen.getByLabelText('Correo (opcional)');
     expect(correo).toHaveAccessibleDescription(
-      'Aquí te avisamos si una comanda lleva más de 10 minutos sin atender. Sin correo no te llega ningún aviso; lo puedes poner después en Ajustes.',
+      'Aquí te avisamos si una comanda lleva más de 10 minutos sin atender. Sin correo no te llega ningún aviso; lo puedes poner después en Ajustes. Si no es el correo con el que entras, te mandamos uno para confirmarlo.',
     );
     await u.type(screen.getByLabelText('Nombre del restaurante'), 'La Cocina');
     await u.type(correo, 'a@x.mx, b@y.mx');

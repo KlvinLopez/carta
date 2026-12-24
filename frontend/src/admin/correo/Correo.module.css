@@ -1,0 +1,41 @@
+/* La página del enlace de un correo (T-4.58): una pregunta y dos botones, de 320 px en adelante. */
+.pagina {
+  justify-content: center;
+}
+
+.tarjeta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-4);
+  padding: var(--esp-6) var(--esp-5);
+  border-radius: var(--radio-grande);
+  background: var(--superficie);
+  box-shadow: var(--sombra-tarjeta);
+}
+
+.titulo {
+  margin: 0;
+  font-family: var(--fuente-titulo);
+  font-size: 1.875rem;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--carbon);
+}
+
+.titulo:focus {
+  outline: none; /* recibe el foco para anunciarse; no es un control */
+}
+
+.texto {
+  margin: 0;
+  color: var(--carbon-suave);
+  font-size: 1rem;
+  overflow-wrap: anywhere; /* el nombre lo escribe el dueño */
+}
+
+.acciones {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  margin-top: var(--esp-2);
+}

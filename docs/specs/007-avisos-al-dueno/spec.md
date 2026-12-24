@@ -87,8 +87,11 @@ Todo se puede hacer en el mismo iPhone, con el panel abierto en Safari. Si lo ab
 | Esperando el botón | «Te mandamos un correo. Ábrelo y toca "Sí, avísenme aquí". Mientras, por ahí no llega nada.» · **Mandar otra vez** |
 | Comprobado | «Comprobado.» |
 | Alguien dijo que no es suyo | «Quien recibe en ese correo dijo que no es para él. Escribe otro.» |
-| Vacío | «Sin correo no hay respaldo si tu teléfono está apagado.» |
+| Vacío | «Sin correo no hay respaldo si tu teléfono está apagado.» Hasta que T-4.60 traiga los avisos al teléfono: «Sin correo no te llega ningún aviso.» |
 | Hoy ya no caben más | «Hoy ya no podemos mandar otro. Con el correo con el que entras no hace falta.» |
+| Pide comprobarlo desde una cuenta sin correo verificado | «Para comprobar otro correo, entra con Google o con el enlace que te mandamos por correo.» |
+
+En el alta, debajo del campo: «Si no es el correo con el que entras, te mandamos uno para confirmarlo.»
 
 **Sin teléfono ni correo comprobado,** Pedidos enseña siempre: «Nadie va a recibir avisos de este restaurante», con un botón a Ajustes.
 
@@ -186,8 +189,8 @@ La Ceiba, sábado. Doña Lupe es la dueña y entra con `lupe@…`. Ernesto es el
 | **Un bromista sentado** | Pedir y pedir | Un aviso por revisión como mucho, y sólo si nadie atiende. Es lo que ella quiere saber |
 | **Quien se haga pasar por Carta** | Que el dueño escriba el código de otro iPhone | Necesita que escriba también el número, con una pregunta que lo advierte. Si lo logra, lee mesas y horas y puede callar avisos; no entra al panel. A los otros teléfonos del dueño y a su correo les llega «Se conectó otro teléfono» |
 | **Quien pida códigos sin parar** | Que nadie más pueda conectar un iPhone | 3 pendientes por red y 1,000 en total [supuestos], que vencen en 10 minutos. No llaman a nadie. Con cientos de redes lo lograría un rato; lo ya conectado sigue |
-| **Quien quiere molestar a un tercero** | Poner su correo en restaurantes falsos | Le llegan 6 mensajes en 24 horas como mucho, y con tres «No es para mí», ninguno más |
-| **Cuentas falsas** | Gastar las comprobaciones del día, o conectar y quitar un teléfono sin parar | Las dos cosas gastan del mismo tope: 3 por cuenta y 15 entre todos. Con 5 cuentas lo agotan, y no gasta del tope de las alertas. Deja sin comprobar, ese día, a quien use **otro** correo; el de la cuenta sigue sirviendo. Riesgo aceptado |
+| **Quien quiere molestar a un tercero** | Poner su correo en restaurantes falsos | Le llegan 6 mensajes en 24 horas como mucho, y cuando le dice «No es para mí» a tres cuentas distintas, ninguno más. En el nombre que ve van tachados los enlaces y los teléfonos. **Lo que queda:** con tres cuentas falsas, si esa persona toca «No es para mí» en las tres, su propio restaurante no puede comprobar **ese** correo en 90 días. Su salida es el correo con el que entra |
+| **Cuentas falsas** | Gastar las comprobaciones del día, o conectar y quitar un teléfono sin parar | Las dos cosas gastan del mismo tope: 3 por cuenta y 15 entre todos. Una cuenta sin correo verificado no manda nada, y con tres direcciones que Resend no acepta se queda sin pedir 24 horas. Con 5 cuentas lo agotan, y no gasta del tope de las alertas. Deja sin comprobar, ese día, a quien use **otro** correo; el de la cuenta sigue sirviendo. Riesgo aceptado |
 | **Dos cuentas falsas** | Dejar comandas sin atender en 4 restaurantes, para gastar los correos de alerta | Ya se puede hoy: 24 por restaurante y 80 entre todos (T-4.29). Pasados los 80, a los demás les sale sólo el primer correo de cada 24 horas. Desde esta spec sus teléfonos siguen sonando |
 | **Quien recibió un correo por error** | Quitarle el suyo a La Ceiba | Sólo rechaza el que le llegó a él |
 | **Quien usa el panel que alguien dejó abierto** | Callar las dos vías, o conectar su propio teléfono | Puede, pero le llega a los teléfonos, y si conectó otro, también al correo. Un gerente, con su cuenta, no puede |

@@ -7,6 +7,7 @@
 from fastapi import APIRouter
 
 from app.api.admin import router as router_admin
+from app.api.admin.correo import router_del_enlace as router_del_enlace_del_correo
 from app.api.admin.pedidos import router_linea as router_linea_admin
 from app.api.operacion import router as router_operacion
 from app.api.publico import router as router_publico
@@ -17,5 +18,7 @@ router.include_router(router_operacion, prefix="/op")
 router.include_router(router_admin, prefix="/admin")
 # `GET /admin/eventos` abre con el pase de línea, no con el token (ADR-018 punto 9, T-3.7).
 router.include_router(router_linea_admin, prefix="/admin")
+# La página del enlace de un correo: su credencial es el pase del enlace (ADR-025 §7, T-4.58).
+router.include_router(router_del_enlace_del_correo, prefix="/admin")
 
 __all__ = ["router"]

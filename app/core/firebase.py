@@ -37,9 +37,10 @@ Decisiones:
   enlace). Cualquier otro (anónimo, teléfono, token propio) → 401.
 - **Nombre:** sin caracteres de control y recortado a 100; es lo único que se guarda además
   del `uid` y el proveedor.
-- **Cuándo entró y su correo** (T-4.47): `auth_time` sirve para pedir que alguien entre otra vez
-  antes de dar de baja su restaurante, y el correo, sólo si Firebase lo da por verificado, para
-  avisarle de esa baja. Ninguno de los dos se guarda ni se registra.
+- **Cuándo entró y su correo** (T-4.47, T-4.58): `auth_time` sirve para pedir que alguien entre otra
+  vez antes de dar de baja su restaurante; el correo, sólo si Firebase lo da por verificado, para
+  avisarle de esa baja y para saber si el de Ajustes es el suyo. Ninguno de los dos se guarda ni se
+  registra.
 
 `obtener_verificador` es la dependencia de FastAPI; las pruebas de rutas la sustituyen con
 `app.dependency_overrides` por un verificador falso (brief de T-1.2).

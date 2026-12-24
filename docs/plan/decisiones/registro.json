@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-24",
-  "actualizado_texto": "24 de diciembre de 2026: contestaste B29 y aprobaste las pantallas para dar de baja un restaurante (E2). Ahora no hay ninguna pregunta abierta. Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el correo hola@carta.cooking (P14); el respaldo de cada hora y la copia del disco (P12), que ya puedes empezar en staging; los agentes de prueba en tu laptop (P10) y dos cuentas desde tu laptop (P13)",
+  "actualizado_texto": "24 de diciembre de 2026: ya está hecho el correo que se comprueba con un botón (B22). No hay ninguna pregunta abierta. Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el correo hola@carta.cooking (P14); el respaldo de cada hora y la copia del disco (P12), que ya puedes empezar en staging; los agentes de prueba en tu laptop (P10) y dos cuentas desde tu laptop (P13)",
   "edicion": "2026-12-24-2",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -208,11 +208,7 @@
       "archivo": "app/db/models.py",
       "contiene": "email: Mapped[str | None] = mapped_column(String(200))"
     },
-    {
-      "tarjeta": "B17",
-      "archivo": "frontend/src/admin/ajustes/PantallaAjustes.tsx",
-      "contiene": "<Campo etiqueta=\"Correo\""
-    },
+    {"tarjeta": "B17", "archivo": "frontend/src/admin/ajustes/PantallaAjustes.tsx", "contiene": "etiqueta=\"Correo\""},
     {
       "tarjeta": "B18",
       "archivo": "deploy/railway/README.md",
@@ -313,9 +309,26 @@
       "tarjeta": "B29",
       "archivo": "deploy/railway/README.md",
       "contiene": "*Rate limiting rule* de 300 peticiones por 10 s por IP"
-    }
+    },
+    {"tarjeta": "B22", "archivo": "app/services/alertas.py", "contiene": "correo_comprobado.correo_que_vale(fila)"}
   ],
   "tarjetas": [
+    {
+      "id": "B22", "seccion": "hecho",
+      "titulo": "El correo de avisos se comprueba con un botón",
+      "tu_respuesta": "Comprobarlo: un correo con un botón, y sin paso extra si es el correo con el que entra.",
+      "decision": "Carta no manda avisos a un correo hasta que alguien toque el botón que le llega ahí. Si es el mismo con el que el dueño entra al panel, no hay paso extra: se comprueba solo la primera vez que abre el panel.",
+      "quien": "La maestra, con T-4.58. En producción sale con la próxima versión.",
+      "fuente": "docs/specs/007-avisos-al-dueno/spec.md (AC-45.1 a AC-45.7); docs/plan/04_Fases_y_Tareas.md §8 (T-4.58)",
+      "problema": [
+        "Los restaurantes que ya existen no reciben correos hasta que su dueño abra el panel o toque el botón.",
+        "Quien recibe el correo por error toca «No es para mí» y no se le vuelve a preguntar por ese restaurante en 90 días [supuesto].",
+        "Falta probarlo con un correo de verdad: es parte de P8, con la llave de Resend en staging."
+      ],
+      "relacion": [],
+      "pr": "https://github.com/KlvinLopez/carta/pull/195",
+      "fecha": "2026-12-24"
+    },
     {
       "id": "B27", "seccion": "hecho",
       "titulo": "La nota para la cocina la sigue leyendo toda la mesa, y la app lo dice",
@@ -473,21 +486,11 @@
         "Le avisa sólo al dueño, y sólo en teléfonos.",
         "En silencio también confirma: Carta no puede saber si alguien lo vio."
       ],
-      "quien": "La maestra, con cuatro tareas: T-4.58 (el correo con botón, B22), T-4.59 (el servidor de avisos), T-4.60 (activar y conectar teléfonos) y T-4.61 (las comandas sin atender).",
-      "cuando": "Antes del piloto. El correo con botón, en cuanto termine la baja de un restaurante; lo demás, después de mudar el panel (P11)",
+      "quien": "La maestra. El correo con botón (T-4.58, B22) ya está. Siguen T-4.59 (el servidor de avisos), T-4.60 (activar y conectar teléfonos) y T-4.61 (las comandas sin atender).",
+      "cuando": "Antes del piloto. Lo que falta va después de mudar el panel (P11)",
       "fuente": "docs/specs/007-avisos-al-dueno/spec.md (aprobada el 23 de diciembre de 2026) y docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §9 (el costo: 288 avisos al día por restaurante y 2 teléfonos [supuesto]); docs/plan/04_Fases_y_Tareas.md §8 (T-4.58 a T-4.61)",
       "tu_parte": "Todavía nada. Después de mudar el panel te toca una llave en Railway y seis pruebas con tus teléfonos en staging, paso a paso (spec, §6). Yo te aviso.",
       "tambien": ["B25"]
-    },
-    {
-      "id": "B22", "seccion": "por_hacer",
-      "titulo": "El correo de avisos se comprueba con un botón",
-      "tu_respuesta": "Comprobarlo: un correo con un botón, y sin paso extra si es el correo con el que entra.",
-      "decision": "Carta no manda avisos a un correo hasta que alguien toque el botón que le llega ahí. Si es el mismo con el que el dueño entra al panel, no hay paso extra: ya está comprobado.",
-      "quien": "La maestra, con T-4.58, la primera de las cuatro de B21. Sale en una versión propia.",
-      "tu_parte": "No pongas la llave de Resend en producción hasta que esté (P8).",
-      "cuando": "Antes de encender el correo en producción",
-      "fuente": "docs/specs/007-avisos-al-dueno/spec.md (AC-45.1 a AC-45.7); docs/plan/04_Fases_y_Tareas.md §8 (T-4.58)"
     },
     {
       "id": "B24", "seccion": "por_hacer",
@@ -522,7 +525,7 @@
       "id": "B17", "seccion": "hecho",
       "titulo": "El correo de las comandas sin atender le llega a cada restaurante; a Carta, sólo un fallo de todos",
       "tu_respuesta": "Otra: el correo de las comandas sin atender le debe llegar al dueño y no a mí. Yo estoy creando la plataforma, pero si hay algún fallo, no voy a estar llamando a todos los restaurantes que tengan Carta. A menos de que sea un fallo global de todos los restaurantes. Pensemos como plataforma.",
-      "decision": "Cada restaurante recibe sus propias comandas sin atender en el correo que el dueño pone en Ajustes. A tu dirección sólo llega un resumen cuando les pasa a la vez a 2 o más restaurantes y a la mitad de los que están atendiendo. Como mucho salen 24 correos por restaurante y 80 entre todos en 24 horas, por cada proceso de la API que revise.",
+      "decision": "Cada restaurante recibe sus propias comandas sin atender en el correo que el dueño pone en Ajustes, una vez comprobado (B22). A tu dirección sólo llega un resumen cuando les pasa a la vez a 2 o más restaurantes y a la mitad de los que están atendiendo. Como mucho salen 24 correos por restaurante, 24 entre los de una misma cuenta y 80 entre todos en 24 horas, por cada proceso de la API que revise.",
       "quien": "La construyó T-4.29: servidor, Ajustes, el alta y los borradores legales. No manda nada hasta que pongas la llave de Resend (P8).",
       "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.29) y §11 (22 de diciembre de 2026); app/services/alertas.py; deploy/railway/README.md, sección L",
       "pr": "https://github.com/KlvinLopez/carta/pull/164",
@@ -1681,7 +1684,7 @@
         "Sigue la sección L de deploy/railway/README.md, que la hija de T-4.2 dejó paso a paso y en PowerShell: ahí dice qué cuenta abrir, qué variable crear en Railway y cómo comprobar cada una.",
         "Sentry: una organización con dos proyectos, uno de Python para la API y otro de navegador para la PWA, con la opción que impide guardar direcciones IP. En el de la PWA, «Allowed Domains» y un límite de eventos por llave, porque su DSN viaja en la página. Los dos DSN los pones tú en Railway (SENTRY_DSN y VITE_SENTRY_DSN): no hace falta pasarlos por el chat ni entran al repositorio.",
         "El aviso de caída (B18): una cuenta gratis de HetrixTools con un monitor sobre /health de staging y otro sobre el de producción, cada minuto, con el aviso a tu teléfono por Telegram (el bot hetrixtools_bot te da el número que pide), y en Sentry el monitor de caídas sobre producción con 2 fallos seguidos y aviso por correo. Antes del piloto, confirma en los términos de HetrixTools que el plan gratis admite un negocio, y entra a su panel una vez cada 90 días.",
-        "Resend: la cuenta, el dominio carta.cooking verificado con los registros DNS que pida en Cloudflare, y una llave sólo para enviar que guardas tú en Railway como variable sellada (RESEND_API_KEY). Nunca en el chat ni en el repositorio. El correo de las comandas sin atender va a cada restaurante (B17), y a ti sólo un resumen si les pasa a varios a la vez. En producción no pongas la llave todavía: primero va la comprobación del correo con un botón (B22). Y antes de ponerla, cada restaurante que ya existe necesita su correo en Ajustes → Correo: sin él no recibe avisos.",
+        "Resend: la cuenta, el dominio carta.cooking verificado con los registros DNS que pida en Cloudflare, y una llave sólo para enviar que guardas tú en Railway como variable sellada (RESEND_API_KEY). Nunca en el chat ni en el repositorio. El correo de las comandas sin atender va a cada restaurante (B17), y a ti sólo un resumen si les pasa a varios a la vez. Empieza por staging: ahí ya puedes probar también el correo con botón (B22). En producción no pongas la llave hasta que publiques la próxima versión, que trae esa comprobación; el punto 4 bis de la sección L dice cómo contar qué restaurantes se quedarían sin avisos.",
         "La prueba final (sección L, punto 4): el error forzado en Sentry, el correo de G1 y la lectura de /metrics cuando quieras. El paso que apaga staging para ver el aviso de HetrixTools, desde el lunes 21 y avisándole antes a la maestra: anota cuántos minutos tardó en llegarte.",
         "Avísale a la maestra en el chat cuando estén: ella marca la prueba final en el plan."
       ]

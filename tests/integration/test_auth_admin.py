@@ -77,7 +77,10 @@ def _rutas_admin() -> list[tuple[str, str]]:
     return sorted((m, re.sub(r"\{[^}]+\}", UUID_X, r)) for m, r in vistas)
 
 
-RUTAS_ADMIN = _rutas_admin()
+# Las tres del enlace del correo (T-4.58): las abre quien recibe el correo, que no tiene cuenta. Su
+# credencial es el pase, en el cuerpo, y sin él no dicen nada (`test_correo_comprobado.py`).
+DEL_ENLACE = {("POST", f"{A}/correo/{que}") for que in ("ver", "aceptar", "rechazar")}
+RUTAS_ADMIN = [clave for clave in _rutas_admin() if clave not in DEL_ENLACE]
 
 
 def _error(respuesta: Response) -> dict[str, Any]:
@@ -119,6 +122,7 @@ async def _platillo(sesion: AsyncSession, restaurante: Restaurante, **valores: A
 
 
 def test_hay_rutas_de_admin_que_revisar() -> None:
+    assert set(_rutas_admin()) >= DEL_ENLACE  # una que desaparece sale también de la lista
     assert len(RUTAS_ADMIN) >= 28  # las de `CONTRATO_FASE_1` (02 §5.3), publicadas desde T-1.1
 
 
@@ -128,6 +132,18 @@ async def test_toda_ruta_del_operador_sin_token_es_401(
     cliente: AsyncClient, metodo: str, ruta: str
 ) -> None:
     _es_401(await cliente.request(metodo, ruta))
+
+
+@pytest.mark.parametrize(("metodo", "ruta"), sorted(DEL_ENLACE))
+async def test_las_del_enlace_no_miran_la_sesion(
+    cliente: AsyncClient, metodo: str, ruta: str
+) -> None:
+    """Con o sin un token bueno contestan lo mismo: ser dueño no abre el enlace de otra persona."""
+    pase = {"pase": "x"}
+    for cabeceras in ({}, cabecera_de("uid-cualquiera"), {"Authorization": "Bearer malo"}):
+        _es_404(await cliente.request(metodo, ruta, json=pase, headers=cabeceras))
+        sin_pase = await cliente.request(metodo, ruta, headers=cabeceras)
+        assert sin_pase.status_code == 422, sin_pase.text
 
 
 @pytest.mark.ac("AC-15.1")

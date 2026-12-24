@@ -8,11 +8,14 @@ import { useRestauranteActivo, type Restaurante } from '../armazon/RestauranteAc
 import { Campo } from '../alta/Campo';
 import { CopiarEnlace } from '../gestion/CopiarEnlace';
 import c from '../gestion/Gestion.module.css';
+import { EstadoDelCorreo } from './EstadoDelCorreo';
 import { EditorHorario } from './Horario';
 import { LimiteGestion } from '../gestion/LimiteGestion';
 import { EditorSinMovimiento } from './SinMovimiento';
+import { useCorreo } from './useCorreo';
 import { VarianteEntrada } from './VarianteEntrada';
 import { errorDeCampo, largoEnPuntos, mensajeDe } from '../gestion/mensajes';
+import { ErrorApi } from '../../compartido/http';
 import {
   crearServicioAjustes,
   esUrlHttps,
@@ -25,6 +28,7 @@ import {
 
 type Campos = 'nombre' | 'direccion' | 'telefono' | 'email' | 'logo_url';
 type Errores = Partial<Record<Campos, string>>;
+const SOLO_EL_DUENO = 'Sólo el dueño puede cambiarlo.';
 
 const valores = (r: Restaurante): Record<Campos, string> => ({
   nombre: r.nombre,
@@ -117,7 +121,9 @@ export function PantallaAjustesConServicio({
 }) {
   // Sólo lo que se escribió aquí: lo guardado puede cambiar debajo (otra persona) y guardar no lo debe regresar.
   const [escrito, setEscrito] = useState<Partial<Record<Campos, string>>>({});
-  const v = { ...valores(restaurante), ...escrito };
+  const correo = useCorreo(servicio, restaurante, alGuardar);
+  // A quien no es el dueño, lo que haya escrito en el correo antes de saberlo no le cuenta (AC-45.6).
+  const v = { ...valores(restaurante), ...escrito, ...(correo.soloVer && { email: restaurante.email ?? '' }) };
   const [errores, setErrores] = useState<Errores>({});
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [guardado, setGuardado] = useState(false);
@@ -149,7 +155,10 @@ export function PantallaAjustesConServicio({
         const m = errorDeCampo(error, campo);
         if (m) deServidor[campo] = m;
       }
+      // Con el correo entre los cambios, a quien no es el dueño el servidor le niega todo el guardado (AC-45.6).
+      const negado = error instanceof ErrorApi && error.estado === 404 && 'email' in cambios && (await correo.releer())?.puede_cambiarlo === false;
       if (Object.keys(deServidor).length > 0) setErrores(deServidor);
+      else if (negado) setErrorEnvio('No guardamos nada: el correo sólo lo cambia el dueño. Guarda otra vez lo demás.');
       else setErrorEnvio(mensajeDe(error, 'No pudimos guardar tus cambios. Inténtalo de nuevo.'));
     } finally {
       setEnviando(false);
@@ -170,7 +179,18 @@ export function PantallaAjustesConServicio({
         <Campo etiqueta="Nombre" value={v.nombre} onChange={poner('nombre')} error={errores.nombre} autoComplete="organization" />
         <Campo etiqueta="Dirección" value={v.direccion} onChange={poner('direccion')} error={errores.direccion} autoComplete="street-address" />
         <Campo etiqueta="Teléfono" type="tel" inputMode="tel" value={v.telefono} onChange={poner('telefono')} error={errores.telefono} autoComplete="tel" />
-        <Campo etiqueta="Correo" type="email" inputMode="email" value={v.email} onChange={poner('email')} error={errores.email ?? avisoDelCorreoGuardado(restaurante, v)} autoComplete="email" ayuda={`${PARA_QUE_EL_CORREO} Si lo dejas vacío, no te llega ningún aviso.`} />
+        <Campo
+          etiqueta="Correo"
+          type="email"
+          inputMode="email"
+          value={v.email}
+          readOnly={correo.soloVer}
+          onChange={poner('email')}
+          error={correo.soloVer ? null : (errores.email ?? avisoDelCorreoGuardado(restaurante, v))}
+          autoComplete="email"
+          ayuda={correo.soloVer ? SOLO_EL_DUENO : `${PARA_QUE_EL_CORREO} Si lo dejas vacío, no te llega ningún aviso.`}
+        />
+        <EstadoDelCorreo control={correo} callado={v.email.trim() !== (restaurante.email ?? '').trim()} />
         <Campo
           etiqueta="Logo (enlace https)"
           type="url"

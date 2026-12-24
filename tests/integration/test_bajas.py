@@ -57,6 +57,7 @@ from tests.aparato_pruebas import SIN_APARATO, autorizar, con_cookie_aparato
 from tests.auth_pruebas import cabecera_de
 from tests.bd_pruebas import RAIZ
 from tests.ciclo_pruebas import mesa_con_ronda
+from tests.correo_pruebas import comprobado
 from tests.huella_pruebas import huella
 from tests.invitado_pruebas import P, entrar
 from tests.personal_pruebas import cabecera_de as cabecera_personal
@@ -147,7 +148,9 @@ class Escena:
 
 @pytest.fixture
 async def escena(cliente: AsyncClient, sesion: AsyncSession) -> AsyncIterator[Escena]:
-    restaurante = await fabricas.crear_restaurante(sesion, nombre="La Ceiba", email=DEL_RESTAURANTE)
+    restaurante = await fabricas.crear_restaurante(
+        sesion, nombre="La Ceiba", **comprobado(DEL_RESTAURANTE)
+    )
     lupe = await fabricas.crear_usuario(sesion)
     await fabricas.crear_operador(sesion, restaurante, lupe)
     categoria = await fabricas.crear_categoria(sesion, restaurante)
@@ -912,7 +915,7 @@ async def test_el_aviso_llega_a_la_cuenta_al_restaurante_y_a_operacion_si_hubo_c
 async def test_a_quien_le_llega_segun_los_correos_que_haya(
     escena: Escena, cuenta: str | None, del_restaurante: str | None, a_quien: list[str]
 ) -> None:
-    await escena.s.execute(update(Restaurante).values(email=del_restaurante))
+    await escena.s.execute(update(Restaurante).values(**comprobado(del_restaurante)))
     await escena.s.commit()
     assert (await escena.baja(correo=cuenta)).status_code == 200
     assert escena.correo.a() == a_quien  # sin comandas, operación no recibe nada

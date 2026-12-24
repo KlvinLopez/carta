@@ -1,4 +1,4 @@
-import type { CambiosRestaurante, ServicioAjustes } from '../admin/ajustes/servicio';
+import type { CambiosRestaurante, Correo, ServicioAjustes } from '../admin/ajustes/servicio';
 import type { Restaurante } from '../admin/alta/tipos';
 import { erroresDePeticion } from '../admin/gestion/utilesContrato';
 import { ErrorApi } from '../compartido/http';
@@ -36,7 +36,15 @@ export interface OpcionesAjustesSimulado {
   errores?: Partial<Record<Metodo, ErrorApi>>;
   /** Quién es el operador: sólo el propietario cambia la variante de entrada (AC-42.14); a otro, el 404 de siempre. */
   rol?: 'propietario' | 'otro';
+  /** Cómo está el correo guardado (T-4.58); por omisión, es el de la cuenta con la que entró. */
+  correo?: Partial<Correo>;
 }
+
+/** El correo con el que entra el dueño simulado: guardarlo lo comprueba solo. */
+export const CORREO_DE_LA_CUENTA = restauranteSemilla.email ?? '';
+
+/** Recién mandado uno, cuánto falta para que pedir otro mande algo (`correo_comprobado.EN_CURSO`). */
+const EN_CURSO_S = 20;
 
 function invalido(campo: string, mensaje: string): ErrorApi {
   return new ErrorApi(422, 'PAYLOAD_INVALIDO', mensaje, { errores: [{ campo: `body.${campo}`, mensaje, tipo: 'value_error' }] });
@@ -55,10 +63,39 @@ export function crearServicioAjustesSimulado(opciones: OpcionesAjustesSimulado =
     if (fallo) throw fallo;
   }
 
-  async function contestar(metodo: Metodo): Promise<Restaurante> {
-    const respuesta = { ...restaurante }; // lo de este momento, aunque tarde en llegar
+  async function contestar<T = Restaurante>(metodo: Metodo, respuesta = { ...restaurante } as T): Promise<T> {
+    // La respuesta es lo de este momento, aunque tarde en llegar.
     const cambiada = await alContestar[metodo]?.shift()?.();
-    return (cambiada ?? respuesta) as Restaurante;
+    return (cambiada ?? respuesta) as T;
+  }
+
+  // Como el servidor (T-4.58): guardar otro correo manda uno, si se puede, y se espera el botón; el mismo con otras
+  // mayúsculas se queda como estaba, salvo que faltara mandarlo; el de la cuenta se comprueba solo; quien no es el dueño sólo
+  // ve si está comprobado.
+  const normal = (correo: string | null | undefined) => (correo ?? '').trim().toLowerCase();
+  const estadoAlGuardar = (correo: string | null | undefined, seMando = true): Correo['estado'] => {
+    if (!normal(correo)) return 'vacio';
+    if (normal(correo) === CORREO_DE_LA_CUENTA) return 'de_la_cuenta';
+    return seMando ? 'esperando' : 'falta';
+  };
+  function guardarCorreo(correo: string | null | undefined) {
+    if (normal(correo) === normal(restaurante.email) && delCorreo.estado !== 'falta') return;
+    const estado = estadoAlGuardar(correo, delCorreo.puede_mandar !== false && !delCorreo.puede_desde);
+    delCorreo = { ...delCorreo, estado, reintentar_en_s: estado === 'esperando' ? EN_CURSO_S : 0 };
+  }
+  let delCorreo: Partial<Correo> = { estado: estadoAlGuardar(restaurante.email), ...opciones.correo };
+  function verCorreo(): Correo {
+    const dueno = opciones.rol !== 'otro';
+    const estado = delCorreo.estado!;
+    const paraOtros = estado === 'vacio' || estado === 'no_sirve' ? estado : estado === 'comprobado' || estado === 'de_la_cuenta' ? 'comprobado' : 'falta';
+    return {
+      correo: restaurante.email ?? null,
+      estado: dueno ? estado : paraOtros,
+      puede_cambiarlo: dueno,
+      puede_mandar: delCorreo.puede_mandar ?? true,
+      reintentar_en_s: dueno ? (delCorreo.reintentar_en_s ?? 0) : 0,
+      puede_desde: dueno ? (delCorreo.puede_desde ?? null) : null,
+    };
   }
 
   const servicio: ServicioAjustes = {
@@ -66,9 +103,10 @@ export function crearServicioAjustesSimulado(opciones: OpcionesAjustesSimulado =
       registrar('cambiar', cambios);
       const malos = erroresDePeticion('RestauranteCambios', cambios);
       if (malos) throw new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Dato inválido.', { errores: malos });
-      if ('variante_entrada' in cambios && opciones.rol === 'otro') throw new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos lo que buscas.');
+      if (('variante_entrada' in cambios || 'email' in cambios) && opciones.rol === 'otro') throw new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos lo que buscas.');
       if ('nombre' in cambios && !cambios.nombre?.trim()) throw invalido('nombre', 'El nombre no puede quedar vacío.');
       if (cambios.logo_url && !/^https:\/\/[^/@\s]+/.test(cambios.logo_url)) throw invalido('logo_url', 'el logo debe ser una URL https');
+      if ('email' in cambios) guardarCorreo(cambios.email);
       const { horario, mesas_sin_movimiento: tiempos, ...planos } = cambios;
       const sinMovimiento = tiempos ? aplicarSinMovimiento(restaurante.mesas_sin_movimiento ?? SIN_MOVIMIENTO_DE_FABRICA, tiempos) : restaurante.mesas_sin_movimiento;
       restaurante = { ...restaurante, ...planos, mesas_sin_movimiento: sinMovimiento } as Restaurante;
@@ -97,6 +135,19 @@ export function crearServicioAjustesSimulado(opciones: OpcionesAjustesSimulado =
       registrar('leer');
       return contestar('leer');
     },
+    async correo(_rid) {
+      registrar('correo');
+      return contestar('correo', verCorreo());
+    },
+    async mandarCorreo(_rid) {
+      registrar('mandarCorreo');
+      if (opciones.rol === 'otro') throw new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos lo que buscas.');
+      if (['falta', 'esperando', 'sin_saber'].includes(delCorreo.estado!) && !delCorreo.reintentar_en_s) {
+        if (delCorreo.puede_mandar === false) throw new ErrorApi(503, 'SIN_CORREO', 'Por ahora no podemos mandar correos.');
+        delCorreo = { ...delCorreo, estado: 'esperando', reintentar_en_s: EN_CURSO_S };
+      }
+      return contestar('mandarCorreo', verCorreo());
+    },
   };
 
   return {
@@ -108,6 +159,8 @@ export function crearServicioAjustesSimulado(opciones: OpcionesAjustesSimulado =
     },
     /** Otra persona, u otra pestaña, cambió el restaurante. */
     cambiarPorFuera: (parte: Partial<Restaurante>) => void (restaurante = { ...restaurante, ...parte }),
+    /** Pasó algo con el correo fuera del panel: tocaron el botón, dijeron que no, venció. */
+    cambiarCorreo: (parte: Partial<Correo>) => void (delCorreo = { ...delCorreo, ...parte }),
     /**
      * La siguiente respuesta, ya con lo pedido hecho en el servidor: `hacer` la retiene (una promesa), la pierde (lanza) o
      * la cambia por otra cosa (devuelve algo).

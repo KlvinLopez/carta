@@ -499,7 +499,8 @@ async def test_un_mismo_navegador_guarda_un_pase_por_restaurante_y_cada_linea_es
 
 def test_la_linea_es_la_unica_ruta_de_admin_con_rid_que_no_depende_del_token() -> None:
     """Las guardas de las demás pruebas siguen en pie: toda ruta de `/admin` depende de
-    `operador_actual` salvo la línea del panel, que abre con el pase."""
+    `operador_actual` salvo la línea del panel, que abre con el pase, y las tres del enlace del correo,
+    que no llevan `rid` (T-4.58)."""
     sin_token = sorted(
         ruta
         for ruta, api, heredadas in rutas_api()
@@ -508,7 +509,8 @@ def test_la_linea_es_la_unica_ruta_de_admin_con_rid_que_no_depende_del_token() -
         not in {getattr(d.dependency, "__name__", "") for d in heredadas}
         | {getattr(sub.call, "__name__", "") for sub in api.dependant.dependencies}
     )
-    assert sin_token == [RUTA_LINEA]
+    del_enlace = [f"{A}/correo/{que}" for que in ("aceptar", "rechazar", "ver")]
+    assert sin_token == [*del_enlace, RUTA_LINEA]
 
 
 # ---------------------------------------------------------------------------
@@ -520,7 +522,10 @@ def _rutas_admin() -> list[tuple[str, str]]:
     return sorted(
         (metodo, ruta)
         for ruta, api, _ in rutas_api()
-        if ruta.startswith(f"{A}/") and ruta != RUTA_LINEA
+        if ruta.startswith(f"{A}/")
+        and ruta != RUTA_LINEA
+        # Las del enlace del correo no miran ninguna sesión (T-4.58, `test_auth_admin.py`).
+        and not ruta.startswith(f"{A}/correo/")
         for metodo in api.methods
     )
 
