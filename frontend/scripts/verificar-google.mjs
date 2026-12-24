@@ -21,9 +21,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { abrirNavegador, decir, dispositivo, esperar, esperarA, limpio, prepararServidor } from './comun.mjs';
+import { abrirNavegador, decir, dispositivo, esperar, esperarA, limpio, prepararServidor, resumirMotor, soloChromium } from './comun.mjs';
 import { construir, sustituir } from './construccion.mjs';
 import { abrirFrente, POLITICA_DE_ACCESO, PROVEEDOR_FALSO, tokenDeDuena, CORREO_DE_LA_DUENA } from './frente.mjs';
+
+soloChromium('verificar-google');
 
 const MEDIR = process.argv.includes('--medir');
 /** Con Google cortado el SDK espera 30 s o más (`NETWORK_TIMEOUT`): lo que abre antes de esto no lo esperó. */
@@ -31,7 +33,11 @@ const SIN_ESPERAR_MS = 8_000;
 const TELEFONOS = ['iPhone 14', 'Pixel 7'];
 
 const fallos = [];
+let corridos = 0;
+/** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
+const PASOS = 21;
 function comprobar(nombre, condicion, detalle = '') {
+  corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
   if (!condicion) fallos.push(nombre);
 }
@@ -132,7 +138,7 @@ async function main() {
         tiempos.every((t) => t.abrio),
         JSON.stringify(tiempos),
       );
-      comprobar(`${caso}: y el teléfono sí le pidió su código a Google`, await esperarA(() => google.peticiones.segundo > antes, { plazo: 5000 }).then(() => true, () => false));
+      comprobar(`${caso}: y el teléfono sí le pidió su código a Google`, await esperarA(() => google.peticiones.segundo > antes, { plazo: 5000 }));
     }
     publicar('comoElSdk');
     conGoogle({ segundo: 'cortado' });
@@ -225,7 +231,7 @@ async function main() {
       await esperar(900); // la hoja ignora los toques recién vuelta
       await hoja.getByRole('button', { name: 'Dar de baja' }).click();
       // @ac AC-43.15
-      comprobar('y con esa entrada el servidor acepta la baja', await esperarA(() => servidor.sql("select activo from restaurante where slug = 'la-ceiba'") === 'f').then(() => true, () => false));
+      comprobar('y con esa entrada el servidor acepta la baja', await esperarA(() => servidor.sql("select activo from restaurante where slug = 'la-ceiba'") === 'f'));
       await pagina.close();
     }
 
@@ -276,10 +282,11 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  console.log('\nTodo en verde.');
+  if (corridos === PASOS) console.log('\nTodo en verde.');
 }
 
-main().catch((error) => {
-  console.error(limpio(error?.stack ?? error));
+await main().catch((error) => {
+  console.error(limpio(error?.stack ?? error).split('\n').slice(0, 12).join('\n'));
   process.exitCode = 1;
 });
+resumirMotor(corridos, PASOS);

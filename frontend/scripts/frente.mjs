@@ -126,7 +126,7 @@ export async function abrirFrenteLocal() {
 
 /**
  * El proveedor simulado. `token` es el que la API de los guiones acepta como dueño (el SDK lo manda tal cual). Lo que
- * un correo de verdad llevaría (el enlace) se queda en `enlaces`. Quien vuelve a entrar con la sesión abierta recibe
+ * un correo de verdad llevaría (el enlace) se queda en `enlaces`. Quien entra por la ventana de Google recibe
  * `<token>.ahora`, que la API de los guiones cuenta como recién entrado. `dominios`, desde dónde deja abrir su ventana.
  */
 export function proveedor({ token, uid, dominios = [HOST_PANEL] }) {
@@ -151,9 +151,8 @@ export function proveedor({ token, uid, dominios = [HOST_PANEL] }) {
     }
     if (ruta.endsWith('/v1/projects')) return { projectId: '1', authorizedDomains: dominios };
     if (ruta.endsWith('accounts:signInWithIdp')) {
-      // Volver a autenticarse no crea cuentas: así lo pide el SDK.
-      const idToken = JSON.parse(cuerpo).autoCreate === false ? `${token}.ahora` : token;
-      return { providerId: 'google.com', localId: uid, email: correo, emailVerified: true, idToken, refreshToken: 'refresco-de-guion', expiresIn: '3600', oauthIdToken: 'de-google' };
+      // Pasar por la ventana de Google es entrar ahora, la primera vez y al volver a hacerlo (`auth_time`).
+      return { providerId: 'google.com', localId: uid, email: correo, emailVerified: true, idToken: `${token}.ahora`, refreshToken: 'refresco-de-guion', expiresIn: '3600', oauthIdToken: 'de-google' };
     }
     if (ruta.endsWith('accounts:lookup')) {
       return { users: [{ localId: uid, email: correo, emailVerified: true, validSince: '0', createdAt: '0', lastLoginAt: '0', providerUserInfo: [{ providerId: 'password', email: correo, federatedId: correo, rawId: correo }] }] };
@@ -169,8 +168,9 @@ export function proveedor({ token, uid, dominios = [HOST_PANEL] }) {
     const abierto = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
     if (peticion.method === 'OPTIONS') return salida.writeHead(204, abierto).end();
     if (DE_GOOGLE_CODIGO.includes(peticion.headers.host)) {
-      // Lo que no contesta se queda abierto: así falla una red que se cae a media carga.
-      return codigo.responder(`https://${peticion.headers.host}${peticion.url}`).then((r) => r && salida.writeHead(r.estado, r.cabeceras).end(r.cuerpo));
+      // Lo que no contesta se queda abierto: así falla una red que se cae a media carga. Con `abierto`, `import()` también
+      // puede cargarlo: si no llega, es que la política de la página lo vetó.
+      return codigo.responder(`https://${peticion.headers.host}${peticion.url}`).then((r) => r && salida.writeHead(r.estado, { ...abierto, ...r.cabeceras }).end(r.cuerpo));
     }
     const datos = respuesta(ruta, cuerpo);
     if (!datos) desconocidas.push(`${peticion.headers.host}${ruta}`);

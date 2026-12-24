@@ -20,13 +20,17 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { abrirNavegador, ComensalHttp, decir, esperar, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO, prepararServidor, RAIZ, secreto, SLUG } from './comun.mjs';
+import { abrirNavegador, ComensalHttp, decir, esperar, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO, prepararServidor, RAIZ, resumirMotor, secreto, SLUG, WEBKIT } from './comun.mjs';
 import { construir, sustituir } from './construccion.mjs';
 import { CORREO_DE_LA_DUENA, POLITICA_DE_ACCESO, proveedor, PROVEEDOR_FALSO, tokenDeDuena } from './frente.mjs';
 import { DE_GOOGLE_CODIGO } from './google.mjs';
 
 const fallos = [];
+let corridos = 0;
+/** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
+const PASOS = 50;
 function comprobar(nombre, condicion, detalle = '') {
+  corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
   if (!condicion) fallos.push(nombre);
 }
@@ -191,7 +195,7 @@ async function main() {
     const ejecuciones = [];
     const avisos = [];
     const contexto = async (opciones = {}, apuntes = { ejecuciones, avisos }) => {
-      const nuevo = await navegador.newContext({ locale: 'es-MX', reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, ...opciones });
+      const nuevo = await navegador.newContext({ locale: 'es-MX', reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, ...(WEBKIT && { serviceWorkers: 'block' }), ...opciones });
       nuevo.setDefaultTimeout(20_000);
       await nuevo.exposeBinding('__ejecutado', ({ page }) => void apuntes.ejecuciones.push(new URL(page.url()).pathname.split('/')[1]));
       await nuevo.exposeBinding('__aviso', (_, regla) => void apuntes.avisos.push(regla));
@@ -285,6 +289,24 @@ async function main() {
     const deLaMesa = await contexto();
     const comensal = await deLaMesa.newPage();
     await comensal.goto(`${origen}/m/${mesa.codigo}`);
+    // Que este motor sí aplica la política: sin esto, «no avisó de nada» no diría nada.
+    for (const [donde, direccion] of [['la carta', `${origen}/m/mesa`], ['el panel', `${origenPanel}/admin`]]) {
+      const apuntes = { ejecuciones: [], avisos: [] };
+      const pagina = await (await contexto({}, apuntes)).newPage();
+      await pagina.goto(direccion);
+      const lanzo = await pagina.evaluate(() => {
+        try {
+          document.createElement('p').innerHTML = '<b>x</b>';
+          return null;
+        } catch (error) {
+          return error.name;
+        }
+      });
+      const aviso = await esperarA(() => apuntes.avisos.includes('require-trusted-types-for'), { plazo: 5000 });
+      // @ac AC-43.15
+      comprobar(`${donde}: el navegador rechaza el marcado y lo avisa`, lanzo === 'TypeError' && aviso, `${lanzo} ${JSON.stringify(apuntes.avisos)}`);
+      await pagina.context().close();
+    }
     await mirar('la carta, al escanear', comensal, ['restaurante', 'categoria', 'platillo', 'descripcion', 'categoriaDelPdf', 'platilloDelPdf', 'descripcionDelPdf', 'varianteDelPdf']);
     await comensal.getByRole('button', { name: /^Filtros/ }).click();
     await mirar('los filtros', comensal, ['alergeno', 'etiqueta', 'alergenoDelPdf', 'etiquetaDelPdf']);
@@ -356,7 +378,9 @@ async function main() {
 
     // El control va aquí, con la misma mesa y la misma sesión del personal.
     const guardada = await delPersonal.storageState();
-    const suMesa = `http://localhost:${conElFallo.puerto}/staff/${SLUG}/mesa/${mesaId}`;
+    // En WebKit las cookies `Secure` sólo viajan por el frente: contesta la otra API mientras dura el control.
+    const suMesa = `${WEBKIT ? origen : `http://localhost:${conElFallo.puerto}`}/staff/${SLUG}/mesa/${mesaId}`;
+    if (WEBKIT) servidor.frente.estado.destino = conElFallo.puerto;
     {
       const apuntes = { ejecuciones: [], avisos: [] };
       const pagina = await (await contexto({ storageState: guardada }, apuntes)).newPage();
@@ -374,6 +398,8 @@ async function main() {
       comprobar('control: y sin política, el código de la nota corre y se ve que nació de un texto', corrio && nacidos.includes('img') && (await losQueFaltan(pagina, [TEXTOS.nota])).length === 1, `${JSON.stringify(apuntes)} ${nacidos.join()}`);
       await pagina.context().close();
     }
+
+    if (WEBKIT) servidor.frente.estado.destino = servidor.puerto;
 
     await mesero.getByRole('button', { name: 'Atender', exact: true }).click();
     await mirar('la comanda atendida', mesero, ['persona', ...loDeLaMesa]);
@@ -516,10 +542,11 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  console.log('\nTodo en verde.');
+  if (corridos === PASOS) console.log('\nTodo en verde.');
 }
 
-main().catch((error) => {
+await main().catch((error) => {
   console.error(limpio(error?.stack ?? error).split('\n').slice(0, 12).join('\n'));
   process.exitCode = 1;
 });
+resumirMotor(corridos, PASOS);
