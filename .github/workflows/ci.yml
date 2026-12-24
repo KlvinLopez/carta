@@ -650,7 +650,8 @@ jobs:
     # No está entre los checks exigidos de `.github/rulesets`: se lee en cada PR.
     name: Guiones de WebKit (verificar-*)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # El doble de la más lenta de tres corridas verdes del 24 de diciembre de 2026 (6:04, 5:27 y 4:57).
+    timeout-minutes: 13
 
     services:
       postgres:
