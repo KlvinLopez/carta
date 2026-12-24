@@ -162,8 +162,8 @@ class Settings(BaseSettings):
     # Correo de las alertas (G1, comandas sin atender; T-4.29): llave de Resend (variable sellada) y
     # el remitente (un correo de un dominio verificado en Resend). Con las dos, cada restaurante
     # recibe las suyas en su «Correo» de Ajustes; sin ellas, G1 sólo escribe en el log.
-    # `ALERTAS_CORREO_PARA` es la dirección de operación de Carta: sólo recibe el resumen de un fallo
-    # que parece de la plataforma, y sin ella no hay resumen.
+    # `ALERTAS_CORREO_PARA` es la dirección de operación de Carta: recibe el resumen de un fallo que
+    # parece de la plataforma y los avisos de respaldos (T-4.66); sin ella no sale ninguno por correo.
     RESEND_API_KEY: SecretStr | None = None
     ALERTAS_CORREO_DE: str | None = None
     ALERTAS_CORREO_PARA: str | None = None
