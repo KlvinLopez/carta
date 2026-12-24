@@ -29,7 +29,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient, Response
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.operacion import limites as limites_op
@@ -61,6 +61,7 @@ from app.db.models import (
 )
 from app.services import aparatos, avisos
 from app.services import comanda as servicio_comanda
+from app.services import sesion as servicio_sesion
 from tests import auth_pruebas, fabricas
 from tests.aparato_pruebas import SIN_APARATO, autorizar, galleta
 from tests.avisos_pruebas import LineaCruda, escucha_en_proceso
@@ -1620,8 +1621,6 @@ async def test_el_ciclo_da_de_baja_lo_que_nadie_recogio(
     fabrica_sesion: Any,
 ) -> None:
     """Verificación 4: una vuelta de `TrabajoPeriodico` llama a la baja automática."""
-    from app.services import sesion as servicio_sesion
-
     dueno = await _dueno(sesion, restaurante)
     pedido, _ = await _pedir_codigo(cliente, restaurante.slug)
     aprobado = await _aprobar(cliente, restaurante, dueno, pedido.json()["codigo"], "Barra")
@@ -2044,6 +2043,89 @@ async def test_dos_telefonos_a_la_vez_con_el_mismo_enlace_dejan_un_solo_aparato(
             await s.commit()
 
 
+def _esperar_al_segundo(monkeypatch: pytest.MonkeyPatch, nombre: str) -> None:
+    """Quien termina de leer `aparatos.<nombre>` espera a que el otro también haya leído, un segundo como
+    mucho: sin el candado los dos deciden con lo mismo; con él, el segundo no llega y el primero sigue."""
+    original = getattr(aparatos, nombre)
+    leyeron: list[int] = []
+
+    async def leer_y_esperar(*args: Any) -> Any:
+        resultado = await original(*args)
+        leyeron.append(1)
+        limite = asyncio.get_running_loop().time() + 1.0
+        while len(leyeron) < 2 and asyncio.get_running_loop().time() < limite:
+            await asyncio.sleep(0.01)
+        return resultado
+
+    monkeypatch.setattr(aparatos, nombre, leer_y_esperar)
+
+
+async def _borrar_confirmado(rid: UUID, *usuarios: UUID) -> None:
+    async with async_session() as s:
+        async with borrado_fisico(s):
+            await s.execute(text("DELETE FROM restaurante WHERE id = :r"), {"r": rid})
+            for uid in usuarios:
+                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": uid})
+        await s.commit()
+
+
+@pytest.mark.ac("AC-41.8")
+async def test_dos_enlaces_a_la_vez_no_pasan_de_veinte_aparatos(
+    esquema_migrado: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Con 19 aparatos, dos dueños con su enlace cada uno y los dos teléfonos diciendo que sí a la vez."""
+    async with async_session() as s:
+        restaurante = await fabricas.crear_restaurante(s)
+        for i in range(aparatos.MAX_APARATOS - 1):
+            await autorizar(s, restaurante.id, nombre=f"Aparato {i}")
+        enlaces = [await _enlace(s, restaurante) for _ in range(2)]
+    rid, slug = restaurante.id, restaurante.slug
+    _esperar_al_segundo(monkeypatch, "_lleno")
+
+    async def canjear(secreto: str) -> str:
+        async with async_session() as s:
+            try:
+                await aparatos.canjear_pase(s, secreto, slug, None)
+                return "ok"
+            except ErrorCarta as error:
+                return error.codigo
+
+    try:
+        resultados = await asyncio.gather(*(canjear(secreto) for secreto, _ in enlaces))
+        assert sorted(resultados) == ["DEMASIADOS_APARATOS", "ok"]
+        async with async_session() as s:
+            assert len(await aparatos.listar(s, rid)) == aparatos.MAX_APARATOS
+    finally:
+        await _borrar_confirmado(rid, *(o.usuario_id for _, o in enlaces))
+
+
+@pytest.mark.ac("AC-41.16")
+async def test_dos_pedidos_a_la_vez_del_mismo_dueno_dejan_un_solo_enlace_vivo(
+    esquema_migrado: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with async_session() as s:
+        restaurante = await fabricas.crear_restaurante(s)
+        operador = await fabricas.crear_operador(s, restaurante)
+    rid, uid = restaurante.id, operador.usuario_id
+    _esperar_al_segundo(monkeypatch, "restaurante_del_propietario")
+
+    async def pedir() -> None:
+        async with async_session() as s:
+            await aparatos.pedir_pase(s, rid, uid)
+
+    try:
+        await asyncio.gather(pedir(), pedir())
+        async with async_session() as s:
+            pases = await s.scalars(
+                select(PaseAparato.vence_en > func.clock_timestamp()).where(
+                    PaseAparato.restaurante_id == rid
+                )
+            )
+        assert sorted(pases) == [False, True]
+    finally:
+        await _borrar_confirmado(rid, uid)
+
+
 @pytest.mark.ac("AC-41.8", "AC-41.16")
 async def test_con_veinte_aparatos_el_enlace_bueno_lo_dice_y_no_se_gasta(
     cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante
@@ -2112,6 +2194,93 @@ async def test_un_telefono_ya_autorizado_aqui_no_crea_otro_aparato_ni_gasta_el_e
     assert hecho.status_code == 200
     assert "set-cookie" not in hecho.headers  # conserva la suya
     assert await huella(sesion) == antes
+
+
+@pytest.mark.ac("AC-41.15")
+@pytest.mark.parametrize("donde", ["aqui", "en_otro"])
+async def test_autorizarse_con_el_enlace_vence_el_codigo_que_esperaba(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_restaurante: Fabrica,
+    donde: str,
+) -> None:
+    """El teléfono mostraba un código y su dueño lo autorizó con el enlace: aprobar ese código después crearía
+    un segundo aparato que nadie recoge. Sólo vence el suyo, sea de este restaurante o de otro, y sólo si
+    trae su secreto; con 20 aparatos no se autorizó, así que lo sigue esperando."""
+    espera_en = restaurante if donde == "aqui" else await fabrica_restaurante()
+    suyo = await aparatos.pedir_codigo(sesion, espera_en, None, None)
+    ajeno = await aparatos.pedir_codigo(sesion, espera_en, None, None)
+    rid, uid = espera_en.id, (await fabricas.crear_operador(sesion, espera_en)).usuario_id
+    for i in range(aparatos.MAX_APARATOS):
+        ultimo, _ = await autorizar(sesion, restaurante.id, nombre=f"Aparato {i}")
+    secreto, operador = await _enlace(sesion, restaurante)
+    galleta_de = f"{COOKIE_CODIGO_APARATO}={{}}.{{}}".format
+
+    async def canjear(espera: str) -> int:
+        nuevo, _ = await _enlace(sesion, restaurante, operador)
+        hecho = await _presentar(cliente, "canjear", nuevo, restaurante.slug, espera)
+        return hecho.status_code
+
+    async def pendientes() -> int:
+        return await aparatos.pendientes_del_restaurante(sesion, rid)
+
+    con_el_suyo = galleta_de(suyo.credencial.id, suyo.credencial.secreto)
+    assert (await canjear(con_el_suyo), await pendientes()) == (409, 2)
+    await aparatos.dar_de_baja(sesion, restaurante.id, operador.usuario_id, ultimo.id)
+    otro_secreto = galleta_de(ajeno.credencial.id, suyo.credencial.secreto)
+    assert (await canjear(otro_secreto), await pendientes()) == (200, 2)
+    # Por nombre: en la transacción de la prueba todos tienen la misma hora de autorización.
+    [recien] = [
+        a
+        for a in await _aparatos_de(sesion, restaurante.id)
+        if a.nombre == aparatos.NOMBRE_DEL_PASE
+    ]
+    await aparatos.dar_de_baja(sesion, restaurante.id, operador.usuario_id, recien.id)
+    assert (await canjear(con_el_suyo), await pendientes()) == (200, 1)
+
+    async def aprobar(codigo: str) -> None:
+        await aparatos.aprobar(sesion, rid, uid, codigo, "Otro")
+
+    with pytest.raises(ErrorCarta, match="ya no sirve"):
+        await aprobar(suyo.codigo)
+    if donde == "en_otro":
+        await aprobar(ajeno.codigo)
+
+
+@pytest.mark.ac("AC-41.2")
+async def test_un_codigo_ya_aprobado_no_vence_porque_su_telefono_pida_otra_cosa(
+    sesion: AsyncSession, restaurante: Restaurante, fabrica_restaurante: Fabrica
+) -> None:
+    """Lo aprobado se recoge o se da de baja solo a los 10 min; ni pedir otro código ni el enlace lo cambian."""
+    dueno = await fabricas.crear_operador(sesion, restaurante)
+    aprobado = await aparatos.pedir_codigo(sesion, restaurante, None, None)
+    await aparatos.aprobar(sesion, restaurante.id, dueno.usuario_id, aprobado.codigo, "Barra")
+    otro = await fabrica_restaurante()
+    await aparatos.pedir_codigo(sesion, otro, None, aprobado.credencial)
+    secreto, _ = await _enlace(sesion, otro)
+    await aparatos.canjear_pase(sesion, secreto, otro.slug, None, aprobado.credencial)
+    fila = await sesion.get(CodigoAparato, aprobado.credencial.id, populate_existing=True)
+    assert fila is not None
+    assert fila.vence_en == aprobado.vence_en
+    assert (await aparatos.consultar_codigo(sesion, aprobado.credencial)).estado == "autorizado"
+
+
+@pytest.mark.ac("AC-41.15")
+async def test_el_enlace_lleva_la_direccion_de_ahora_aunque_cambiara_mientras_esperaba(
+    sesion: AsyncSession, restaurante: Restaurante
+) -> None:
+    """La ruta ya había leído el restaurante cuando la petición esperó su turno, y en ese rato el dueño le
+    cambió la dirección: con la vieja, el enlace no serviría."""
+    operador = await fabricas.crear_operador(sesion, restaurante)
+    assert await aparatos.restaurante_del_propietario(sesion, operador.usuario_id, restaurante.id)
+    vieja = restaurante.slug
+    await sesion.execute(
+        text("UPDATE restaurante SET slug = :s WHERE id = :r"),
+        {"s": f"{vieja}-nueva", "r": restaurante.id},
+    )
+    pase = await aparatos.pedir_pase(sesion, restaurante.id, operador.usuario_id)
+    assert pase.slug == f"{vieja}-nueva"
 
 
 @pytest.mark.ac("AC-41.13", "AC-41.15")
@@ -2258,3 +2427,13 @@ async def test_los_enlaces_se_purgan_un_dia_despues_de_vencer(
     assert await aparatos.restaurante_del_pase(sesion, sin_usar) is None
     assert await aparatos.restaurante_del_pase(sesion, vencido_hace_poco) == restaurante.id
     assert len(await _aparatos_de(sesion, restaurante.id)) == 1
+
+
+async def test_el_ciclo_borra_todos_los_enlaces_viejos_aunque_no_quepan_en_un_lote(
+    sesion: AsyncSession, restaurante: Restaurante, fabrica_sesion: Any
+) -> None:
+    for _ in range(2):
+        await _enlace(sesion, restaurante)
+    await _envejecer(sesion, 24 * 3600 + 130)
+    await servicio_sesion.TrabajoPeriodico(fabrica_sesion, lote=1).ciclo()
+    assert await sesion.scalar(select(func.count()).select_from(PaseAparato)) == 0

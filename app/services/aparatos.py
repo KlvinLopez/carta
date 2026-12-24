@@ -195,6 +195,30 @@ async def _retirar_de_otro(sesion: AsyncSession, aparato_id: UUID) -> None:
     )
 
 
+async def _vencer_lo_que_esperaba(sesion: AsyncSession, espera: CredencialAparato | None) -> None:
+    """El código que este mismo aparato esperaba (su cookie de espera) ya no hace falta: porque pidió otro o
+    porque se autorizó con un enlace. Uno que el dueño ya aprobó no se toca, tampoco si lo aprueba mientras
+    esto espera la fila. Quien además retire la autorización de otro restaurante llama a esto **antes**:
+    `consultar_codigo` toma las filas en ese orden, y al revés dos pestañas del mismo teléfono se abrazan."""
+    if espera is None:
+        return
+    guardado = await sesion.scalar(
+        select(CodigoAparato.secreto_hash).where(CodigoAparato.id == espera.id)
+    )
+    if guardado is None or not secreto_coincide(espera.secreto, guardado):
+        return
+    await sesion.execute(
+        update(CodigoAparato)
+        .where(
+            CodigoAparato.id == espera.id,
+            CodigoAparato.aprobado_en.is_(None),
+            CodigoAparato.vence_en > func.clock_timestamp(),
+        )
+        .values(vence_en=CodigoAparato.creado_en + timedelta(microseconds=1))
+        .execution_options(synchronize_session=False)
+    )
+
+
 # ---------------------------------------------------------------------------
 # Comprobación en cada petición de /op
 # ---------------------------------------------------------------------------
@@ -362,21 +386,7 @@ async def pedir_codigo(
             "APARATO_YA_AUTORIZADO", "Este aparato ya está autorizado en este restaurante.", 409
         )
     await _candado(sesion, rid)
-    if anterior is not None:
-        guardado = await sesion.scalar(
-            select(CodigoAparato.secreto_hash).where(
-                CodigoAparato.id == anterior.id, CodigoAparato.aprobado_en.is_(None)
-            )
-        )
-        if guardado is not None and secreto_coincide(anterior.secreto, guardado):
-            await sesion.execute(
-                update(CodigoAparato)
-                .where(
-                    CodigoAparato.id == anterior.id, CodigoAparato.vence_en > func.clock_timestamp()
-                )
-                .values(vence_en=CodigoAparato.creado_en + timedelta(microseconds=1))
-                .execution_options(synchronize_session=False)
-            )
+    await _vencer_lo_que_esperaba(sesion, anterior)
     ahora = await sesion.scalar(select(func.clock_timestamp()))
     assert ahora is not None
     ip_hash = hash_ip(ip, dia=ahora.astimezone(UTC).date())
@@ -505,7 +515,8 @@ async def restaurante_del_propietario(
 ) -> RestauranteFila | None:
     """El restaurante si está abierto y el usuario es su `propietario` activo; si no, `None` (la ruta
     da el 404 de siempre, AC-41.10). Dado de baja, nadie toca sus aparatos (T-4.47): al volver a abrir
-    siguen como estaban."""
+    siguen como estaban. Se vuelve a leer la fila aunque la sesión ya la tuviera: tras un candado, su
+    `slug` pudo cambiar."""
     resultado: RestauranteFila | None = await sesion.scalar(
         select(RestauranteFila)
         .join(OperadorRestaurante, OperadorRestaurante.restaurante_id == RestauranteFila.id)
@@ -516,6 +527,7 @@ async def restaurante_del_propietario(
             OperadorRestaurante.activo.is_(True),
             OperadorRestaurante.rol == RolOperador.propietario,
         )
+        .execution_options(populate_existing=True)
     )
     return resultado
 
@@ -823,7 +835,11 @@ class PaseCanjeado:
 
 
 async def canjear_pase(
-    sesion: AsyncSession, secreto: str, slug: str, actual: CredencialAparato | None
+    sesion: AsyncSession,
+    secreto: str,
+    slug: str,
+    actual: CredencialAparato | None,
+    espera: CredencialAparato | None = None,
 ) -> PaseCanjeado:
     """El teléfono dijo que sí: el pase se gasta y nace su autorización, con un secreto nuevo.
 
@@ -834,7 +850,8 @@ async def canjear_pase(
     sigue valiendo lo que le quede.
 
     Si el teléfono estaba autorizado en otro restaurante, allí deja de estarlo aquí mismo (AC-41.17): se
-    lo acaba de decir la pregunta. La entrega **no se repite**: si la respuesta se pierde, el dueño pide
+    lo acaba de decir la pregunta. El código que esperaba (`espera`, su cookie) vence: ya no lo necesita, y
+    aprobarlo después crearía un segundo aparato que nadie recoge. La entrega **no se repite**: si la respuesta se pierde, el dueño pide
     otro y el aparato sin recoger ocupa un lugar hasta que vence por no usarse o se da de baja."""
     restaurante_id = await restaurante_del_pase(sesion, secreto)
     if restaurante_id is None:
@@ -871,6 +888,7 @@ async def canjear_pase(
     sesion.add(aparato)
     await sesion.flush()
     credencial = CredencialAparato(aparato.id, nuevo)
+    await _vencer_lo_que_esperaba(sesion, espera)
     if previo is not None:
         await _retirar_de_otro(sesion, previo.id)
     await sesion.commit()

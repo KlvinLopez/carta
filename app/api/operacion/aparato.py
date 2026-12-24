@@ -1,9 +1,10 @@
 """El aparato sin autorizar pide su código y pregunta si ya lo aprobaron (T-3.27, AC-41.1,
 AC-41.2, AC-41.7, AC-41.8; ADR-019 punto 2).
 
-Son las **únicas** rutas de `/op` que no exigen un aparato autorizado (es lo que vienen a
-conseguir). No entregan nada del personal: ni nombres, ni mesas, ni aceptan un PIN. Cuentan en
-los límites de `/op` y comprueban el origen como todas (`RutaOp`).
+Con las del enlace de «Usar este teléfono» son las **únicas** rutas de `/op` que no exigen un
+aparato autorizado (es lo que vienen a conseguir). No entregan nada del personal: ni nombres, ni
+mesas, ni aceptan un PIN. Cuentan en los límites de `/op` y comprueban el origen como todas
+(`RutaOp`).
 
 - `POST /op/aparatos/codigo` crea un código de un solo uso para el restaurante del `slug` (10
   min) y pone la cookie de espera `carta_aparato_codigo`. El código sólo se ve en esta respuesta.
@@ -166,14 +167,19 @@ async def canjear_pase(
     """Gasta el enlace y pone la cookie `carta_aparato`; si el teléfono estaba autorizado en otro
     restaurante, allí deja de estarlo. Falta el PIN de siempre. 410 `ENLACE_NO_VALIDO` si no sirve; 409
     `DEMASIADOS_APARATOS` con 20 autorizados, sin gastarlo. Un teléfono que ya operaba este restaurante
-    conserva su autorización y el enlace no se gasta. La entrega no se repite."""
+    conserva su autorización y el enlace no se gasta. El código que esperaba vence. La entrega no se
+    repite."""
     await _etiquetar(sesion, cuerpo.pase)
     hecho = await aparatos.canjear_pase(
-        sesion, cuerpo.pase, cuerpo.slug, credencial_aparato_de_peticion(request)
+        sesion,
+        cuerpo.pase,
+        cuerpo.slug,
+        credencial_aparato_de_peticion(request),
+        credencial_codigo_de_peticion(request),
     )
     if hecho.credencial is not None:
         poner_cookie_aparato(response, hecho.credencial)
-        borrar_cookie_codigo_aparato(response)  # si esperaba un código, ya no lo necesita
+        borrar_cookie_codigo_aparato(response)  # si esperaba un código, venció
     response.headers["Cache-Control"] = SIN_CACHE
     return PaseCanjeadoRespuesta.model_validate(
         {"restaurante": {"nombre": hecho.restaurante_nombre, "slug": hecho.restaurante_slug}}

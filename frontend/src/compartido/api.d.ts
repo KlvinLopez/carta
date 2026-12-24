@@ -665,7 +665,8 @@ export interface paths {
          * @description Gasta el enlace y pone la cookie `carta_aparato`; si el teléfono estaba autorizado en otro
          *     restaurante, allí deja de estarlo. Falta el PIN de siempre. 410 `ENLACE_NO_VALIDO` si no sirve; 409
          *     `DEMASIADOS_APARATOS` con 20 autorizados, sin gastarlo. Un teléfono que ya operaba este restaurante
-         *     conserva su autorización y el enlace no se gasta. La entrega no se repite.
+         *     conserva su autorización y el enlace no se gasta. El código que esperaba vence. La entrega no se
+         *     repite.
          */
         post: operations["canjear_pase_api_v1_op_aparatos_pase_canjear_post"];
         delete?: never;
