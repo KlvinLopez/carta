@@ -67,7 +67,7 @@ export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onA
   // la hoja: corre después de que ésta anotó a dónde devolver el foco.
   const cierreDelPersonal = cerrada && laCerroElPersonal(cuenta) ? cuenta.cerrada!.en : null;
   useEffect(() => {
-    if (abierta && cierreDelPersonal !== null) refQuien.current?.focus();
+    if (abierta && cierreDelPersonal !== null) refQuien.current?.blur();
   }, [abierta, cierreDelPersonal]);
 
   // La cuenta que quedó (T-4.53). El foco, también desde aquí: el botón que se tocó deja de estar.

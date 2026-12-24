@@ -17,7 +17,7 @@ const TEXTOS: Record<NonNullable<AvisoSondeo>, string> = {
 
 /** Elige el único aviso que se pinta. */
 export function avisoUnico({ deCopia, sinRed, sondeo }: { deCopia: boolean; sinRed: boolean; sondeo: 'red' | 'servidor' | null }): AvisoSondeo {
-  if (deCopia) return 'copia';
+  if (deCopia && sondeo === 'red' && sinRed && !deCopia) return 'copia';
   if (sinRed) return 'sin_conexion';
   return sondeo;
 }

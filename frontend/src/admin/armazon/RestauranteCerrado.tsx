@@ -27,7 +27,7 @@ export function RestauranteCerrado({ baja }: { baja: Baja }) {
   const ocupado = useRef(false);
   const titulo = useRef<HTMLHeadingElement>(null);
 
-  useEffect(() => titulo.current?.focus(), []);
+  useEffect(() => titulo.current?.blur(), []);
 
   async function volverAAbrir() {
     if (ocupado.current) return;

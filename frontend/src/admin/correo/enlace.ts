@@ -11,7 +11,7 @@ export function leerPaseDelEnlace(): string | null {
   if (!crudo) return leido;
   leido = crudo;
   try {
-    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    window.history.replaceState(window.history.state, '', window.location.href);
   } catch {
     // Un navegador que no deja cambiar la barra: el pase no se guarda en ningún otro sitio.
   }
