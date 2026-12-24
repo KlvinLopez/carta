@@ -58,7 +58,7 @@ class Escena:
             self.mandador,
             restaurante_id=rid or self.rid,
             usuario_id=quien or self.lupe,
-            de_la_cuenta=None,
+            de_la_cuenta=CUENTA,
         )
 
     async def abrir_el_panel(self, s: AsyncSession) -> None:
@@ -122,7 +122,7 @@ class Escena:
 
     async def situacion(self) -> Situacion:
         async with self.mesa.fabrica() as s:
-            return await correo_comprobado.situacion(s, self.rid, self.lupe, None)
+            return await correo_comprobado.situacion(s, self.mandador, self.rid, self.lupe, None)
 
     async def filas(self) -> int:
         async with self.mesa.fabrica() as s:

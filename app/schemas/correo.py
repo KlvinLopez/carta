@@ -28,8 +28,7 @@ class CorreoRespuesta(Esquema):
     estado: EstadoDelCorreo = Field(
         description=(
             "`de_la_cuenta` y `comprobado`: le llegan avisos. `falta`: hay que mandar el correo del "
-            "botón; `esperando`: ya se mandó; `sin_saber`: no se sabe si salió, y repetirlo no gasta "
-            "otro; `rechazado`: quien lo recibe dijo que no es para él; `no_sirve`: no es una "
+            "botón; `esperando`: ya se mandó; `sin_saber`: no se sabe si salió; `rechazado`: quien lo recibe dijo que no es para él; `no_sirve`: no es una "
             "dirección. Quien no es el dueño sólo ve `vacio`, `no_sirve`, `comprobado` o `falta`."
         )
     )

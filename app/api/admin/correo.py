@@ -53,7 +53,7 @@ async def ver_correo(
     rid, quien = restaurante.id, usuario.id
     await correo_comprobado.comprobar_los_suyos(sesion, quien, identidad.correo)
     return _respuesta(
-        await correo_comprobado.situacion(sesion, rid, quien, identidad.correo), mandador
+        await correo_comprobado.situacion(sesion, mandador, rid, quien, identidad.correo), mandador
     )
 
 
@@ -70,8 +70,9 @@ async def pedir_comprobacion(
 ) -> CorreoRespuesta:
     """«Mandar el correo» y «Mandar otra vez». Sólo el dueño; a otro, el 404 de siempre (AC-45.6).
 
-    409 `YA_NO_CABEN_CORREOS` con `detalles.puede_desde` (AC-45.7) o `CORREO_NO_ACEPTADO`; 503
-    `SIN_CORREO`, `CORREO_NO_SALIO` o `SERVICIO_OCUPADO`: con ninguno sale nada. Si el correo guardado no
+    409 `YA_NO_CABEN_CORREOS` con `detalles.puede_desde` (AC-45.7), `CUENTA_SIN_COMPROBAR` (quien pide
+    entró con un correo que Firebase no da por verificado) o `CORREO_NO_ACEPTADO`; 503 `SIN_CORREO`,
+    `CORREO_NO_SALIO` o `SERVICIO_OCUPADO`: con ninguno sale nada. Si el correo guardado no
     necesita que se le mande nada, contesta cómo está y ya."""
     return _respuesta(
         await correo_comprobado.pedir(

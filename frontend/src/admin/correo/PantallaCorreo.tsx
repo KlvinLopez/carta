@@ -140,7 +140,7 @@ export default function PantallaCorreo({ inicial, servicio: dado }: { inicial: s
     case 'si':
       return pintar('Listo', [`A este correo van a llegar los avisos de ${fase.restaurante}.`, 'Ya puedes cerrar esta página.']);
     case 'no':
-      return pintar('Entendido', ['No te escribimos por ese restaurante en 90 días.', 'Ya puedes cerrar esta página.']);
+      return pintar('Entendido', ['A este correo no te escribimos por ese restaurante en 90 días.', 'Ya puedes cerrar esta página.']);
     case 'no-sirve':
       return pintar(
         'Este enlace ya no sirve',

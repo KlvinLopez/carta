@@ -7,11 +7,15 @@ export const TEXTOS_CORREO: Record<Correo['estado'], string> = {
   esperando: 'Te mandamos un correo. Ábrelo y toca "Sí, avísenme aquí". Mientras, por ahí no llega nada.',
   comprobado: 'Comprobado.',
   rechazado: 'Quien recibe en ese correo dijo que no es para él. Escribe otro.',
-  vacio: 'Sin correo no hay respaldo si tu teléfono está apagado.',
+  // T-4.60, que trae los avisos al teléfono, pone el definitivo: «Sin correo no hay respaldo si tu teléfono está apagado.»
+  vacio: 'Sin correo no te llega ningún aviso.',
   no_sirve: 'Por ese correo no llega ningún aviso.',
   // Ningún texto de la spec cubre no saber si salió.
   sin_saber: 'No sabemos si el correo salió. Búscalo también en spam; si no está, toca "Mandar otra vez".',
 };
+/** Lo mismo cuando ya no se puede mandar otro: sin nombrar un botón que no está. */
+export const SIN_SABER_Y_SIN_BOTON = 'No sabemos si el correo salió. Búscalo también en spam.';
+export const CUENTA_SIN_COMPROBAR = 'Para comprobar otro correo, entra con Google o con el enlace que te mandamos por correo.';
 export const YA_NO_CABEN = 'Hoy ya no podemos mandar otro. Con el correo con el que entras no hace falta.';
 export const SIN_CORREO = 'Por ahora no podemos mandar correos. Con el correo con el que entras no hace falta.';
 

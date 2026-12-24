@@ -29,7 +29,7 @@ from app.core.firebase import (
 )
 from app.main import app
 from app.services.correo_comprobado import Mandador, obtener_mandador
-from scripts.seed import FIREBASE_UID_OPERADOR
+from scripts.seed import CORREO, FIREBASE_UID_OPERADOR
 
 __all__ = ["app"]
 
@@ -80,7 +80,8 @@ class _VerificadorDeGuion(VerificadorFirebase):
     async def verificar(self, token: str) -> IdentidadFirebase:
         if not secrets.compare_digest(token.encode(), _TOKEN.encode()):
             raise sin_credencial("token de guion inválido")
-        return IdentidadFirebase(uid=FIREBASE_UID_OPERADOR, proveedor="google")
+        # Con su correo verificado: sin él, Carta no le escribe a nadie por esta cuenta (T-4.58).
+        return IdentidadFirebase(uid=FIREBASE_UID_OPERADOR, proveedor="google", correo=CORREO)
 
 
 _verificador = _VerificadorDeGuion(proyecto="carta-guiones")

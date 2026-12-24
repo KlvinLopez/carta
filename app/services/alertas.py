@@ -20,7 +20,7 @@ de 2026):
   abiertas suben el denominador, así que una cuenta con varios restaurantes de mentira puede callar
   el resumen (no los correos de cada quien).
 
-Un restaurante sin correo, o con uno sin comprobar, sólo queda
+Un restaurante sin correo, o con uno sin comprobar (`CORREO_SIN_COMPROBAR`), sólo queda
 en el log (una línea por comanda, una vez, de sus `MAX_POR_RESTAURANTE` más viejas); uno inactivo no
 recibe nada. Lo mismo pasa con todos sin `RESEND_API_KEY` y `ALERTAS_CORREO_DE`.
 
@@ -284,12 +284,13 @@ class Panorama:
 @dataclass(frozen=True)
 class Destino:
     """El restaurante como está ahora mismo. `correo` viene sólo si está comprobado, y no sale en el
-    `repr`. `duenos`: sus dueños activos, para el tope de la cuenta."""
+    `repr`; `sin_comprobar`: hay uno guardado, y no lo está. `duenos`: sus dueños activos, para el tope de la cuenta."""
 
     nombre: str
     slug: str
     correo: str | None = field(repr=False)
     duenos: tuple[UUID, ...] = ()
+    sin_comprobar: bool = False
 
 
 @dataclass
@@ -465,7 +466,8 @@ async def leer_destino(sesion: AsyncSession, restaurante_id: UUID) -> Destino | 
         )
     )
     correo = correo_comprobado.correo_que_vale(fila)
-    return Destino(fila.nombre, fila.slug, correo, tuple(duenos))
+    sin_comprobar = correo is None and una_direccion(fila.correo) is not None
+    return Destino(fila.nombre, fila.slug, correo, tuple(duenos), sin_comprobar)
 
 
 def _separar_punto(punto: re.Match[str]) -> str:
@@ -840,6 +842,8 @@ class Vigilante:
         if destino is None or not vigentes:
             return []
         para = destino.correo
+        if para is None and destino.sin_comprobar:
+            return self._solo_en_el_log(vigentes, codigo="CORREO_SIN_COMPROBAR")
         if para is None:
             return self._solo_en_el_log(vigentes)
         if self._rechazada(restaurante_id, para):

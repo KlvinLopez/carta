@@ -43,6 +43,9 @@ export interface OpcionesAjustesSimulado {
 /** El correo con el que entra el dueño simulado: guardarlo lo comprueba solo. */
 export const CORREO_DE_LA_CUENTA = restauranteSemilla.email ?? '';
 
+/** Recién mandado uno, cuánto falta para que pedir otro mande algo (`correo_comprobado.EN_CURSO`). */
+const EN_CURSO_S = 20;
+
 function invalido(campo: string, mensaje: string): ErrorApi {
   return new ErrorApi(422, 'PAYLOAD_INVALIDO', mensaje, { errores: [{ campo: `body.${campo}`, mensaje, tipo: 'value_error' }] });
 }
@@ -66,13 +69,20 @@ export function crearServicioAjustesSimulado(opciones: OpcionesAjustesSimulado =
     return (cambiada ?? respuesta) as T;
   }
 
-  // Como el servidor (T-4.58): guardar otro correo manda uno y se espera el botón; el de la cuenta se comprueba solo; quien
-  // no es el dueño sólo ve si está comprobado.
-  const estadoAlGuardar = (correo: string | null | undefined, puedeMandar = true): Correo['estado'] => {
-    if (!correo?.trim()) return 'vacio';
-    if (correo.toLowerCase() === CORREO_DE_LA_CUENTA) return 'de_la_cuenta';
-    return puedeMandar ? 'esperando' : 'falta';
+  // Como el servidor (T-4.58): guardar otro correo manda uno, si se puede, y se espera el botón; el mismo con otras
+  // mayúsculas se queda como estaba, salvo que faltara mandarlo; el de la cuenta se comprueba solo; quien no es el dueño sólo
+  // ve si está comprobado.
+  const normal = (correo: string | null | undefined) => (correo ?? '').trim().toLowerCase();
+  const estadoAlGuardar = (correo: string | null | undefined, seMando = true): Correo['estado'] => {
+    if (!normal(correo)) return 'vacio';
+    if (normal(correo) === CORREO_DE_LA_CUENTA) return 'de_la_cuenta';
+    return seMando ? 'esperando' : 'falta';
   };
+  function guardarCorreo(correo: string | null | undefined) {
+    if (normal(correo) === normal(restaurante.email) && delCorreo.estado !== 'falta') return;
+    const estado = estadoAlGuardar(correo, delCorreo.puede_mandar !== false && !delCorreo.puede_desde);
+    delCorreo = { ...delCorreo, estado, reintentar_en_s: estado === 'esperando' ? EN_CURSO_S : 0 };
+  }
   let delCorreo: Partial<Correo> = { estado: estadoAlGuardar(restaurante.email), ...opciones.correo };
   function verCorreo(): Correo {
     const dueno = opciones.rol !== 'otro';
@@ -96,7 +106,7 @@ export function crearServicioAjustesSimulado(opciones: OpcionesAjustesSimulado =
       if (('variante_entrada' in cambios || 'email' in cambios) && opciones.rol === 'otro') throw new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos lo que buscas.');
       if ('nombre' in cambios && !cambios.nombre?.trim()) throw invalido('nombre', 'El nombre no puede quedar vacío.');
       if (cambios.logo_url && !/^https:\/\/[^/@\s]+/.test(cambios.logo_url)) throw invalido('logo_url', 'el logo debe ser una URL https');
-      if ('email' in cambios) delCorreo = { ...delCorreo, reintentar_en_s: 0, estado: estadoAlGuardar(cambios.email, delCorreo.puede_mandar) };
+      if ('email' in cambios) guardarCorreo(cambios.email);
       const { horario, mesas_sin_movimiento: tiempos, ...planos } = cambios;
       const sinMovimiento = tiempos ? aplicarSinMovimiento(restaurante.mesas_sin_movimiento ?? SIN_MOVIMIENTO_DE_FABRICA, tiempos) : restaurante.mesas_sin_movimiento;
       restaurante = { ...restaurante, ...planos, mesas_sin_movimiento: sinMovimiento } as Restaurante;
@@ -132,7 +142,10 @@ export function crearServicioAjustesSimulado(opciones: OpcionesAjustesSimulado =
     async mandarCorreo(_rid) {
       registrar('mandarCorreo');
       if (opciones.rol === 'otro') throw new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos lo que buscas.');
-      if (delCorreo.estado === 'falta' || delCorreo.estado === 'sin_saber') delCorreo = { ...delCorreo, estado: 'esperando' };
+      if (['falta', 'esperando', 'sin_saber'].includes(delCorreo.estado!) && !delCorreo.reintentar_en_s) {
+        if (delCorreo.puede_mandar === false) throw new ErrorApi(503, 'SIN_CORREO', 'Por ahora no podemos mandar correos.');
+        delCorreo = { ...delCorreo, estado: 'esperando', reintentar_en_s: EN_CURSO_S };
+      }
       return contestar('mandarCorreo', verCorreo());
     },
   };

@@ -4,6 +4,7 @@ import { ErrorApi } from '../../compartido/http';
 import type { Restaurante } from '../armazon/RestauranteActivo';
 import { mensajeDe } from '../gestion/mensajes';
 import { conPlazo } from '../gestion/plazo';
+import { CUENTA_SIN_COMPROBAR } from './correoTextos';
 import type { Correo, ServicioAjustes } from './servicio';
 
 export interface ControlCorreo {
@@ -148,6 +149,7 @@ export function useCorreo(servicio: ServicioAjustes, restaurante: Restaurante, a
 }
 
 function textoDelFallo(fallo: unknown): string {
+  if (fallo instanceof ErrorApi && fallo.codigo === 'CUENTA_SIN_COMPROBAR') return CUENTA_SIN_COMPROBAR;
   // Sin respuesta, o con un 5xx que no es nuestro, quizá sí salió: nunca «no se mandó».
   const contesto = fallo instanceof ErrorApi && fallo.estado > 0 && fallo.codigo !== 'ERROR_INTERNO' && fallo.codigo !== 'RESPUESTA_INVALIDA';
   return contesto ? mensajeDe(fallo, 'No pudimos mandar el correo.') : 'No sabemos si el correo salió. Mira si te llegó antes de pedir otro.';

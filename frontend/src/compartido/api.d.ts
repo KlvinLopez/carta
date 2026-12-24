@@ -2390,8 +2390,9 @@ export interface paths {
          * Pedir Comprobacion
          * @description «Mandar el correo» y «Mandar otra vez». Sólo el dueño; a otro, el 404 de siempre (AC-45.6).
          *
-         *     409 `YA_NO_CABEN_CORREOS` con `detalles.puede_desde` (AC-45.7) o `CORREO_NO_ACEPTADO`; 503
-         *     `SIN_CORREO`, `CORREO_NO_SALIO` o `SERVICIO_OCUPADO`: con ninguno sale nada. Si el correo guardado no
+         *     409 `YA_NO_CABEN_CORREOS` con `detalles.puede_desde` (AC-45.7), `CUENTA_SIN_COMPROBAR` (quien pide
+         *     entró con un correo que Firebase no da por verificado) o `CORREO_NO_ACEPTADO`; 503 `SIN_CORREO`,
+         *     `CORREO_NO_SALIO` o `SERVICIO_OCUPADO`: con ninguno sale nada. Si el correo guardado no
          *     necesita que se le mande nada, contesta cómo está y ya.
          */
         post: operations["pedir_comprobacion_api_v1_admin_restaurantes__rid__correo_comprobacion_post"];
@@ -2987,7 +2988,7 @@ export interface components {
             correo: string | null;
             /**
              * Estado
-             * @description `de_la_cuenta` y `comprobado`: le llegan avisos. `falta`: hay que mandar el correo del botón; `esperando`: ya se mandó; `sin_saber`: no se sabe si salió, y repetirlo no gasta otro; `rechazado`: quien lo recibe dijo que no es para él; `no_sirve`: no es una dirección. Quien no es el dueño sólo ve `vacio`, `no_sirve`, `comprobado` o `falta`.
+             * @description `de_la_cuenta` y `comprobado`: le llegan avisos. `falta`: hay que mandar el correo del botón; `esperando`: ya se mandó; `sin_saber`: no se sabe si salió; `rechazado`: quien lo recibe dijo que no es para él; `no_sirve`: no es una dirección. Quien no es el dueño sólo ve `vacio`, `no_sirve`, `comprobado` o `falta`.
              * @enum {string}
              */
             estado: "vacio" | "no_sirve" | "de_la_cuenta" | "comprobado" | "falta" | "esperando" | "sin_saber" | "rechazado";

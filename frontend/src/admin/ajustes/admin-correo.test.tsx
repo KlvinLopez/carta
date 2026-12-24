@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErrorApi } from '../../compartido/http';
 import { CORREO_DE_LA_CUENTA, crearServicioAjustesSimulado, restauranteSemilla, type OpcionesAjustesSimulado } from '../../mocks/servicioAjustesSimulado';
 import { validador } from '../gestion/utilesContrato';
-import { desdeCuando, SIN_CORREO, TEXTOS_CORREO, YA_NO_CABEN } from './correoTextos';
+import { CUENTA_SIN_COMPROBAR, desdeCuando, SIN_CORREO, SIN_SABER_Y_SIN_BOTON, TEXTOS_CORREO, YA_NO_CABEN } from './correoTextos';
 import { PantallaAjustesConServicio } from './PantallaAjustes';
 import type { Correo } from './servicio';
 
@@ -52,7 +52,7 @@ describe('el correo comprobado en Ajustes (US-45)', () => {
     ['esperando', 'Te mandamos un correo. Ábrelo y toca "Sí, avísenme aquí". Mientras, por ahí no llega nada.', 'Mandar otra vez'],
     ['comprobado', 'Comprobado.', null],
     ['rechazado', 'Quien recibe en ese correo dijo que no es para él. Escribe otro.', null],
-    ['vacio', 'Sin correo no hay respaldo si tu teléfono está apagado.', null],
+    ['vacio', 'Sin correo no te llega ningún aviso.', null], // el definitivo, con T-4.60
   ])('con %s dice «%s»', async (estado, texto, accion) => {
     montar({ email: estado === 'vacio' ? null : OTRO, correo: { estado } });
     await waitFor(() => expect(dice()).toEqual([texto]));
@@ -158,7 +158,8 @@ describe('el correo comprobado en Ajustes (US-45)', () => {
     expect(document.body).not.toHaveTextContent('Te mandamos un correo');
   });
 
-  it('si no se sabe si salió, no dice que no: relee y deja mandar otra vez', async () => {
+  it('si no se sabe si salió, no dice que no: relee y, a los 20 s, deja mandar otra vez', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const { sim, u } = montar({ correo: { estado: 'falta' } });
     await waitFor(() => expect(boton('Mandar el correo')).toBeEnabled());
     sim.alContestar('mandarCorreo', () => {
@@ -168,7 +169,31 @@ describe('el correo comprobado en Ajustes (US-45)', () => {
     await u.click(boton('Mandar el correo')!);
     await waitFor(() => expect(dice()).toEqual([TEXTOS_CORREO.sin_saber]));
     expect(datos().getByRole('alert')).toHaveTextContent('No sabemos si el correo salió.');
+    expect(boton('Mandar otra vez')).toBeDisabled();
+    await act(async () => void vi.advanceTimersByTime(20_500));
     expect(boton('Mandar otra vez')).toBeEnabled();
+  });
+
+  // @ac AC-45.7
+  it('sin saber si salió y sin poder mandar otro, no nombra un botón que no está', async () => {
+    const desde = new Date(Date.now() + 3 * 3_600_000);
+    const { sim } = montar({ correo: { estado: 'sin_saber', puede_desde: desde.toISOString() } });
+    await waitFor(() => expect(dice()).toEqual([SIN_SABER_Y_SIN_BOTON, YA_NO_CABEN, desdeCuando(desde, new Date())]));
+    sim.cambiarCorreo({ puede_desde: null, puede_mandar: false });
+    await volverALaPestana();
+    await waitFor(() => expect(dice()).toEqual([SIN_SABER_Y_SIN_BOTON, SIN_CORREO]));
+    expect(boton('Mandar otra vez')).toBeNull();
+  });
+
+  // @ac AC-45.2
+  it('a una cuenta sin correo verificado le dice cómo entrar, con su texto y no con el del servidor', async () => {
+    const { sim, u } = montar({ correo: { estado: 'falta' } });
+    sim.fallarUnaVez('mandarCorreo', new ErrorApi(409, 'CUENTA_SIN_COMPROBAR', 'x'));
+    await waitFor(() => expect(boton('Mandar el correo')).toBeEnabled());
+    await u.click(boton('Mandar el correo')!);
+    expect(await datos().findByRole('alert')).toHaveTextContent(CUENTA_SIN_COMPROBAR);
+    expect(CUENTA_SIN_COMPROBAR).toBe('Para comprobar otro correo, entra con Google o con el enlace que te mandamos por correo.');
+    expect(dice()).toEqual([TEXTOS_CORREO.falta]);
   });
 
   it.each([
@@ -193,6 +218,20 @@ describe('el correo comprobado en Ajustes (US-45)', () => {
     expect(boton('Volver a intentar')).toBeNull();
     await u.type(campo(), 'x');
     expect(dice()).toEqual([]);
+  });
+
+  // @ac AC-45.1
+  it('tras guardar otro correo, si no se puede releer no sigue diciendo «Comprobado.»', async () => {
+    const { sim, u } = montar({ correo: { estado: 'comprobado' } });
+    await waitFor(() => expect(dice()).toEqual(['Comprobado.']));
+    sim.fallarUnaVez('correo', new ErrorApi(503, 'SERVICIO_OCUPADO', 'x'));
+    await u.clear(campo());
+    await u.type(campo(), 'nuevo@elpaso.example');
+    await u.click(guardar());
+    expect(await datos().findByText('No pudimos ver si tu correo está comprobado.')).toBeInTheDocument();
+    expect(dice()).not.toContain('Comprobado.');
+    await u.click(boton('Volver a intentar')!);
+    await waitFor(() => expect(dice()).toEqual([TEXTOS_CORREO.esperando]));
   });
 
   it('la primera lectura que falla ofrece volver a intentar', async () => {
@@ -271,6 +310,24 @@ describe('el correo comprobado en Ajustes (US-45)', () => {
     await u.click(guardar());
     expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
     expect(sim.ultima('cambiar')!.argumentos[0]).toStrictEqual({ telefono: null });
+  });
+
+  it('el simulador hace lo del servidor al guardar y al mandar', async () => {
+    const nuevo = (correo: Partial<Correo>, email = OTRO) =>
+      crearServicioAjustesSimulado({ restaurante: { ...restauranteSemilla, email }, correo }).servicio;
+    const alGuardar = async (servicio: ReturnType<typeof nuevo>, email: string) => {
+      await servicio.cambiar('r', { email });
+      const { estado, reintentar_en_s } = await servicio.correo('r');
+      return [estado, reintentar_en_s];
+    };
+    expect(await alGuardar(nuevo({ estado: 'comprobado' }), 'nuevo@elpaso.example')).toEqual(['esperando', 20]);
+    for (const estado of ['comprobado', 'rechazado'] as const) {
+      expect(await alGuardar(nuevo({ estado }), OTRO.toUpperCase())).toEqual([estado, 0]);
+    }
+    expect(await alGuardar(nuevo({ estado: 'falta' }), OTRO)).toEqual(['esperando', 20]);
+    expect(await alGuardar(nuevo({ estado: 'falta', puede_desde: '2026-12-25T10:00:00Z' }), OTRO)).toEqual(['falta', 0]);
+    await expect(nuevo({ estado: 'falta', puede_mandar: false }).mandarCorreo('r')).rejects.toMatchObject({ estado: 503, codigo: 'SIN_CORREO' });
+    expect((await nuevo({ estado: 'comprobado', puede_mandar: false }).mandarCorreo('r')).estado).toBe('comprobado');
   });
 
   it('lo que contesta el simulador cumple el contrato', async () => {

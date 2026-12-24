@@ -25,8 +25,15 @@ from sqlalchemy import event, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
-from app.db.models import Mesa, OperadorRestaurante, Platillo, Restaurante, Usuario
-from app.services import alertas
+from app.db.models import (
+    ComprobacionCorreo,
+    Mesa,
+    OperadorRestaurante,
+    Platillo,
+    Restaurante,
+    Usuario,
+)
+from app.services import alertas, correo_comprobado
 from app.services import sesion as servicio_sesion
 from app.services.alertas import (
     CANDADO_G1,
@@ -39,6 +46,7 @@ from app.services.alertas import (
     redactar,
     una_direccion,
 )
+from app.services.correo_comprobado import huellas
 from tests import fabricas
 from tests.ciclo_pruebas import mesa_con_ronda
 from tests.conftest import URL_PRUEBAS
@@ -1785,9 +1793,38 @@ async def test_un_correo_sin_comprobar_queda_en_el_log_y_no_sale(
     assert correo.enviados == []
     [linea] = [r for r in caplog.records if "comanda sin atender" in r.getMessage()]
     assert linea.restaurante_id == str(a.id)  # type: ignore[attr-defined]
+    assert linea.codigo == "CORREO_SIN_COMPROBAR"  # type: ignore[attr-defined]
     await _cambiar(sesion, a.id, "email", CORREO)  # lo confirman: sale lo que sigue sin atender
     await v.revisar()
     assert len(correo.de(CORREO)) == 1
+
+
+@pytest.mark.ac("AC-45.4")
+async def test_un_aviso_pendiente_no_se_reintenta_tras_el_rechazo(
+    sesion: AsyncSession, fabrica_sesion: Any, con_alerta: Any, vigilantes: list[Vigilante]
+) -> None:
+    """El primer envío quizá salió, y quien lo recibió dijo «No es para mí» antes de la repetición."""
+    a = await con_alerta(email=CORREO)
+    suyas = huellas(CORREO)
+    assert suyas is not None
+    fila = ComprobacionCorreo(
+        restaurante_id=a.id,
+        motivo="comprobacion",
+        huella=suyas.exacta,
+        huella_buzon=suyas.buzon,
+    )
+    sesion.add(fila)
+    await sesion.commit()
+    resend = ResendSimulado()
+    resend.fallas[CORREO] = _colgado
+    v = _vigilante(fabrica_sesion, resend.enviador)
+    vigilantes.append(v)
+    assert await v.revisar() == [] and resend.turnos() == [CORREO]
+    pase = correo_comprobado.pase_de(fila.id, a.id, suyas.exacta)
+    await correo_comprobado.rechazar(sesion, await correo_comprobado.leer_pase(sesion, pase))
+    resend.fallas.clear()
+    await v.revisar()
+    assert resend.turnos() == []
 
 
 async def test_pasado_el_tope_comun_solo_sale_el_primero_de_cada_quien_y_el_resumen(

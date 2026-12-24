@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import logging
 import re
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -12,14 +13,16 @@ import pytest
 from app.core import observabilidad
 from app.core.config import settings
 from app.services import alertas, aviso_de_baja, correo_comprobado
-from app.services.alertas import Culpa, ErrorCorreo
+from app.services.alertas import Culpa, ErrorCorreo, nombre_citado
 from app.services.correo_comprobado import (
     INTENTOS_POR_MINUTO,
     Mandador,
     enlace_de,
     huellas,
     pase_de,
+    quien_es,
     redactar,
+    sin_telefonos,
 )
 from tests.bd_pruebas import RAIZ
 from tests.correo_pruebas import Resend, contesta
@@ -107,6 +110,44 @@ def test_el_correo_cita_el_nombre_escapa_el_html_y_lleva_un_solo_enlace() -> Non
         assert parrafo in plano or parrafo == enlace
 
 
+@pytest.mark.ac("AC-45.1")
+@pytest.mark.parametrize(
+    ("escrito", "queda"),
+    [
+        ("Llama ya al +52 55 1234 5678", "Llama ya al •••"),
+        ("+52 (55) 1234-5678 urgente", "••• urgente"),
+        ("Premio 55.1234.5678!", "Premio •••!"),
+        ("Tel 1234567", "Tel •••"),
+        ("５５１２３４５６７８", "•••"),
+        ("٥٥١٢٣٤٥٦٧٨", "•••"),
+        ("5️⃣5️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣", None),
+        ("①②③④⑤⑥⑦", "•••"),
+        ("llama-al-55-1234-5678", "llama-al-•••"),
+        ("Tacos 1985", "Tacos 1985"),
+        ("La 27", "La 27"),
+        ("La Ceiba 24/7 desde 1985", "La Ceiba 24/7 desde 1985"),
+        ("Tel 123456", "Tel 123456"),
+    ],
+)
+def test_un_telefono_no_llega_a_quien_no_ha_aceptado_nada(escrito: str, queda: str | None) -> None:
+    tachado = sin_telefonos(escrito)
+    assert tachado == queda or (queda is None and not re.search(r"\d", tachado))
+    texto, cuerpo = redactar(escrito, escrito, "https://carta.example/admin/correo#p")
+    for version in (texto, html.unescape(cuerpo).split("</head>")[1]):
+        assert (escrito in version) is (tachado == escrito)
+    assert (escrito in quien_es(escrito)) is (tachado == escrito)
+
+
+def test_el_correo_no_deja_que_el_telefono_haga_enlaces_de_numeros() -> None:
+    _, cuerpo = redactar("La 27", "la-27", "https://carta.example/admin/correo#p")
+    cabeza = cuerpo.split("</head>")[0]
+    assert '<meta name="format-detection" content="telephone=no">' in cabeza
+
+
+def test_en_las_alertas_el_nombre_va_como_siempre() -> None:
+    assert "55 1234 5678" in nombre_citado("Tacos 55 1234 5678")
+
+
 async def test_el_html_viaja_solo_si_se_pide() -> None:
     resend = Resend()
     await resend.enviador.enviar("a@x.example", "A", "t", "c1")
@@ -154,6 +195,42 @@ def test_un_fallo_es_un_evento_por_hora_y_el_de_una_direccion_ninguno(
         reloj["t"] = alertas.PAUSA_DEL_EVENTO_S
         mandador.anotar_fallo(ID, de_la_cuenta)
     assert [bool(r.exc_info) for r in caplog.records] == [True, False, False, True]
+
+
+def test_que_ya_no_caben_es_un_evento_por_hora(caplog: pytest.LogCaptureFixture) -> None:
+    reloj = {"t": 0.0}
+    mandador = Mandador(None, reloj=lambda: reloj["t"])
+    with caplog.at_level(logging.INFO, logger="carta.correo"):
+        for t in (0.0, 1.0, alertas.PAUSA_DEL_EVENTO_S - 1, alertas.PAUSA_DEL_EVENTO_S):
+            reloj["t"] = t
+            mandador.anotar_lleno()
+    assert [bool(r.exc_info) for r in caplog.records] == [True, False, False, True]
+
+
+def test_el_descanso_acaba_cuando_quedan_menos_del_tope() -> None:
+    """Los que ya iban en camino pueden pasarlo: con uno de más, manda el segundo."""
+    reloj, ahora = {"t": 0.0}, datetime(2026, 12, 24, tzinfo=UTC)
+    mandador = Mandador(None, reloj=lambda: reloj["t"])
+    for t in (0.0, 10.0, 20.0, 30.0):
+        assert mandador.descansa_hasta(ID, ahora) == (
+            None if t < 30 else ahora + timedelta(hours=24, seconds=-30)
+        )
+        mandador.anotar_rechazada(ID)
+        reloj["t"] = t + 10
+    assert mandador.descansa_hasta(ID, ahora) == ahora + timedelta(hours=24, seconds=-30)
+    assert mandador.descansa_hasta(uuid4(), ahora) is None
+
+
+def test_la_memoria_del_mandador_no_crece_sin_fin() -> None:
+    reloj = {"t": 0.0}
+    mandador = Mandador(None, reloj=lambda: reloj["t"])
+    for _ in range(50):
+        mandador.anotar_rechazada(uuid4())
+        mandador.anotar_repeticion(uuid4())
+    reloj["t"] = 24 * 3600.0
+    mandador.anotar_rechazada(ID)
+    mandador.anotar_repeticion(ID)
+    assert set(mandador._rechazadas) == set(mandador._repetidos) == {ID}
 
 
 async def test_la_clave_cambia_si_cambia_el_cuerpo() -> None:

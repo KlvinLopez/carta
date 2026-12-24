@@ -16,20 +16,32 @@ pasa por ahí.
 **El enlace** lleva un pase firmado (el envío, el restaurante y la huella) después de `#`: no llega al
 servidor ni a sus registros, y la página lo manda en el cuerpo. Sirve para comprobar sólo el último envío
 del restaurante, 24 h, y si su correo sigue siendo ése. Para decir «No es para mí» sirve siempre, mientras
-exista la fila. Un rechazo dura 90 días [supuesto], gana a cualquier «sí» y quita la comprobación sólo si
-la dirección comprobada es la que rechaza. Lo levanta antes entrar al panel con la cuenta de ese buzón,
-en los restaurantes donde esa persona es dueña.
+exista la fila. Un rechazo dura 90 días [supuesto]: por ese restaurante no se le vuelve a preguntar a ese
+buzón y ninguno de sus enlaces sirve ya para decir que sí. La comprobación la quita sólo si la dirección
+comprobada es la que rechaza: otra forma del mismo buzón que ya había dicho que sí sigue recibiendo. Lo
+levanta antes entrar al panel con la cuenta de ese buzón, en los restaurantes donde esa persona es dueña.
 
 **Dos huellas**, las dos HMAC con `SECRET_KEY` porque una dirección se adivina probando: la **exacta** (sin
 contar mayúsculas) comprueba y quita; la del **buzón** cuenta envíos y rechazos, y para ella
-`Lupe+1@x.example` es `lupe@x.example` y en Gmail los puntos no cuentan. Cambiar `SECRET_KEY` olvida lo comprobado
-y los rechazos.
+`Lupe+1@x.example` es `lupe@x.example` y en Gmail los puntos no cuentan. Cambiar `SECRET_KEY` olvida lo
+comprobado y los rechazos.
 
 **Los topes** (`POR_RESTAURANTE`, `POR_CUENTA`, `POR_BUZON` y `ENTRE_TODOS`, en 24 h corridas) se cuentan en
 la base con un candado único, así que valen igual con varios workers. Sólo gasta lo que salió o quizá
-salió. A quien pide se le dice la hora exacta cuando el tope es suyo; si el que se llenó depende de otros
-restaurantes, o si ese buzón ya le dijo «No es para mí» a tres, la respuesta es la misma y dice «mañana»:
-así el panel no cuenta lo que hicieron otros.
+salió. A quien pide se le dice la hora exacta cuando el tope es suyo, y el suyo se mira primero; si el que
+se llenó depende de otros restaurantes, o si ese buzón ya le dijo «No es para mí» a tres cuentas
+(`RECHAZOS_QUE_BASTAN`), la respuesta es la misma y dice «mañana»: así el panel no cuenta lo que hicieron
+otros. Cuentan **cuentas** y no restaurantes: con una sola, que puede tener varios, alguien dejaría a otra
+persona sin poder comprobar su propio correo. Con tres cuentas todavía se puede; a esa persona le queda el
+correo con el que entra.
+
+**Lo que no gasta de la base lo frena la memoria de cada proceso** (`Mandador`): las direcciones que Resend
+no acepta (`RECHAZADAS_POR_CUENTA`), las repeticiones de un envío que no se sabe si salió
+(`REPETICIONES`) y las llamadas por minuto entre todos (`INTENTOS_POR_MINUTO`). Un reinicio los pone en
+cero, y con dos procesos son el doble.
+
+**Quien no tiene un correo verificado en su cuenta no le escribe a nadie** (`CUENTA_SIN_COMPROBAR`):
+registrar cuentas así no cuesta nada, y los topes van por cuenta.
 
 **Candados, siempre en este orden:** la fila de `restaurante` (`FOR NO KEY UPDATE`, T-4.49), el candado
 único y las filas de `comprobacion_correo`. Quien tiene el único nunca espera un restaurante, así que no se
@@ -54,6 +66,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
+from itertools import groupby
 from math import ceil
 from typing import Any
 from uuid import UUID, uuid4
@@ -61,6 +74,8 @@ from uuid import UUID, uuid4
 from sqlalchemy import (
     ColumnElement,
     Row,
+    String,
+    cast,
     delete,
     exists,
     func,
@@ -96,7 +111,7 @@ POR_RESTAURANTE = 3
 POR_CUENTA = 3
 POR_BUZON = 6
 ENTRE_TODOS = 15
-# [supuesto] A quien le dijeron «No es para mí» desde tantos restaurantes no se le pregunta más.
+# [supuesto] A quien le dijo «No es para mí» a tantas cuentas distintas no se le pregunta más.
 RECHAZOS_QUE_BASTAN = 3
 # `pg_advisory_xact_lock(bigint)`: contar y anotar un envío, de uno en uno entre todos los workers.
 CANDADO_UNICO = 4_207_190_058
@@ -104,10 +119,13 @@ PLAZO_CANDADO_MS = 3_000
 # Un envío sin respuesta todavía puede estar en curso: hasta aquí nadie lo repite ni lo quita, y un segundo
 # toque no manda otro. Es el doble de `alertas.PLAZO_CORREO_S`, que es total.
 EN_CURSO = timedelta(seconds=20)
-# [supuesto] Llamadas a Resend por minuto y proceso. Lo que falla no gasta de los topes de la base: sin
-# este freno, pedir en bucle a una dirección que Resend no acepta le llenaría su límite por segundo, y las
-# alertas de los demás restaurantes recibirían un 429.
+# [supuestos] Lo que no gasta de la base, por proceso. Las llamadas a Resend por minuto, entre todos: sin este
+# freno, pedir en bucle le llenaría su límite por segundo y las alertas de los demás restaurantes recibirían
+# un 429. Las direcciones que Resend no acepta, por cuenta y 24 h: sin él, una sola se quedaría con los
+# turnos de todos. Y las veces que se repite un envío que no se sabe si salió: la siguiente ya es otro envío.
 INTENTOS_POR_MINUTO = 6
+RECHAZADAS_POR_CUENTA = 3
+REPETICIONES = 3
 
 COMPROBACION = "comprobacion"
 
@@ -116,6 +134,9 @@ MENSAJE_SIN_CORREO = "Por ahora no podemos mandar correos."
 MENSAJE_NO_SALIO = "No pudimos mandar el correo. Inténtalo en unos minutos."
 MENSAJE_DIRECCION = "No pudimos mandar nada a ese correo. Revisa que esté bien escrito."
 MENSAJE_NO_CABEN = "Hoy ya no podemos mandar otro."
+MENSAJE_CUENTA = (
+    "Para comprobar otro correo, entra con Google o con el enlace que te mandamos por correo."
+)
 MENSAJE_NO_SIRVE = "Este enlace ya no sirve."
 
 
@@ -373,7 +394,10 @@ def _hasta_cuando(marcas: list[datetime], maximo: int) -> datetime | None:
 
 
 def _topes_propios(
-    hoy: Sequence[_Gasto], restaurante_id: UUID, usuario_id: UUID
+    hoy: Sequence[_Gasto],
+    restaurante_id: UUID,
+    usuario_id: UUID,
+    descansa_hasta: datetime | None,
 ) -> datetime | None:
     del_restaurante = [
         f.pedida_en for f in hoy if f.restaurante_id == restaurante_id and f.motivo == COMPROBACION
@@ -385,6 +409,7 @@ def _topes_propios(
             for hasta in (
                 _hasta_cuando(del_restaurante, POR_RESTAURANTE),
                 _hasta_cuando(de_la_cuenta, POR_CUENTA),
+                descansa_hasta,
             )
             if hasta is not None
         ),
@@ -393,7 +418,11 @@ def _topes_propios(
 
 
 async def situacion(
-    sesion: AsyncSession, restaurante_id: UUID, usuario_id: UUID, de_la_cuenta: str | None
+    sesion: AsyncSession,
+    mandador: Mandador,
+    restaurante_id: UUID,
+    usuario_id: UUID,
+    de_la_cuenta: str | None,
 ) -> Situacion:
     """Lo que Ajustes le dice a esta persona. `puede_desde` sólo cuenta sus propios topes: los que
     dependen de otros se saben al pedir."""
@@ -403,17 +432,24 @@ async def situacion(
     estado = await _estado(sesion, restaurante_id, actual, de_la_cuenta)
     if not await _es_dueno(sesion, restaurante_id, usuario_id):
         return Situacion(actual.correo, _PARA_OTROS.get(estado, Estado.FALTA), False)
-    puede_desde = None
-    if estado in (Estado.FALTA, Estado.ESPERANDO):
-        puede_desde = _topes_propios(await _los_de_hoy(sesion), restaurante_id, usuario_id)
-    faltan = 0
+    puede_desde, faltan, repite = None, 0, False
     if estado in (Estado.ESPERANDO, Estado.SIN_SABER):
         ultimo = await _ultimo(sesion, restaurante_id)
         if ultimo is not None:
             faltan = max(0, ceil((ultimo.pedida_en + EN_CURSO - actual.ahora).total_seconds()))
+            repite = estado is Estado.SIN_SABER and mandador.puede_repetir(ultimo.id)
+    if estado in _SE_PIDE and not repite:  # repetir no gasta
+        puede_desde = _topes_propios(
+            await _los_de_hoy(sesion),
+            restaurante_id,
+            usuario_id,
+            mandador.descansa_hasta(usuario_id, actual.ahora),
+        )
     return Situacion(actual.correo, estado, True, puede_desde, faltan)
 
 
+# En los que «Mandar» manda algo.
+_SE_PIDE = (Estado.FALTA, Estado.ESPERANDO, Estado.SIN_SABER)
 _PARA_OTROS = {
     Estado.VACIO: Estado.VACIO,
     Estado.NO_SIRVE: Estado.NO_SIRVE,
@@ -578,10 +614,32 @@ async def _lo_de_su_cuenta(
 ASUNTO = "¿Quieres recibir aquí los avisos de un restaurante?"
 
 
+CIFRAS_DE_UN_TELEFONO = 7
+
+
+def sin_telefonos(texto: str) -> str:
+    """Tacha las cifras de lo que puede ser un teléfono: siete o más sin ninguna letra en medio, escritas como
+    sea («+52 (55) 1234-5678», «５５…», «5️⃣5️⃣…»). «Tacos 1985» y «La 27» quedan igual."""
+    trozos = []
+    for son_letras, grupo in groupby(texto, key=str.isalpha):
+        trozo = "".join(grupo)
+        cifras = [i for i, c in enumerate(trozo) if c.isdigit()]
+        if not son_letras and len(cifras) >= CIFRAS_DE_UN_TELEFONO:
+            trozo = f"{trozo[: cifras[0]].rstrip('+(')}•••{trozo[cifras[-1] + 1 :]}"
+        trozos.append(trozo)
+    return "".join(trozos)
+
+
+def quien_es(nombre: str) -> str:
+    """El nombre del restaurante para alguien que no ha aceptado nada: lo escribe el dueño, así que va
+    citado, sin enlaces y sin teléfonos. En una alerta el teléfono sí puede ir: esa persona dijo que sí."""
+    return sin_telefonos(nombre_citado(nombre))
+
+
 def redactar(nombre: str, slug: str, enlace: str) -> tuple[str, str]:
-    """El texto y su HTML. Lo primero es texto fijo de Carta; el nombre lo escribe el dueño, así que va
-    citado y nunca en el asunto."""
-    quien = f"{nombre_citado(nombre)} ({slug})"
+    """El texto y su HTML. Lo primero es texto fijo de Carta; el nombre y el `slug` los escribe el dueño, así
+    que nunca van en el asunto."""
+    quien = f"{quien_es(nombre)} ({sin_telefonos(slug)})"
     antes = (
         "Un restaurante que usa Carta quiere que sus avisos lleguen a este correo.",
         f"Restaurante: {quien}",
@@ -598,7 +656,9 @@ def redactar(nombre: str, slug: str, enlace: str) -> tuple[str, str]:
         f'" href="{html.escape(enlace)}">Abrir y contestar</a></p>'
     )
     cuerpo = (
-        '<!DOCTYPE html><html lang="es"><body style="margin:0;padding:24px;background:#FEF9F1;'
+        '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">'
+        '<meta name="format-detection" content="telephone=no"></head>'
+        '<body style="margin:0;padding:24px;background:#FEF9F1;'
         'color:#1A1A1A;font-family:Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5">'
         + "".join(parrafo.format(html.escape(p)) for p in antes)
         + boton
@@ -609,7 +669,8 @@ def redactar(nombre: str, slug: str, enlace: str) -> tuple[str, str]:
 
 
 class Mandador:
-    """El camino a Resend de estos correos en un proceso, con su freno (`INTENTOS_POR_MINUTO`)."""
+    """El camino a Resend de estos correos en un proceso, con la memoria de lo que no gasta de la base:
+    `INTENTOS_POR_MINUTO`, `RECHAZADAS_POR_CUENTA` y `REPETICIONES`. Lo de hace más de 24 h se olvida."""
 
     def __init__(
         self, enviador: Enviador | None, *, reloj: Callable[[], float] = time.monotonic
@@ -617,6 +678,8 @@ class Mandador:
         self.enviador = enviador
         self._reloj = reloj
         self._intentos: deque[float] = deque()
+        self._rechazadas: dict[UUID, list[float]] = {}  # por cuenta
+        self._repetidos: dict[UUID, list[float]] = {}  # por envío
         self._con_evento: dict[str, float] = {}
 
     @property
@@ -631,6 +694,37 @@ class Mandador:
             return False
         self._intentos.append(ahora)
         return True
+
+    def _anotar(self, en: dict[UUID, list[float]], cual: UUID) -> None:
+        ahora = self._reloj()
+        for clave, marcas in list(en.items()):
+            en[clave] = [marca for marca in marcas if ahora - marca < DIA.total_seconds()]
+            if not en[clave]:
+                del en[clave]
+        en.setdefault(cual, []).append(ahora)
+
+    def anotar_rechazada(self, usuario_id: UUID) -> None:
+        """Resend no aceptó una dirección que pidió esta cuenta."""
+        self._anotar(self._rechazadas, usuario_id)
+
+    def descansa_hasta(self, usuario_id: UUID, ahora: datetime) -> datetime | None:
+        """Cuándo puede pedir otro esta cuenta, o `None` si puede ya. `ahora` es la hora de la base. Pueden
+        pasarse los que ya iban en camino, que mientras no contestan sí gastan de `POR_CUENTA`."""
+        reloj = self._reloj()
+        faltan = [
+            falta
+            for marca in self._rechazadas.get(usuario_id, ())
+            if (falta := marca + DIA.total_seconds() - reloj) > 0
+        ]
+        if len(faltan) < RECHAZADAS_POR_CUENTA:
+            return None
+        return ahora + timedelta(seconds=faltan[-RECHAZADAS_POR_CUENTA])
+
+    def anotar_repeticion(self, envio_id: UUID) -> None:
+        self._anotar(self._repetidos, envio_id)
+
+    def puede_repetir(self, envio_id: UUID) -> bool:
+        return len(self._repetidos.get(envio_id, ())) < REPETICIONES
 
     async def enviar(self, para: str, texto: str, cuerpo: str, envio_id: UUID) -> None:
         """Cualquier fallo es un `ErrorCorreo`: el mensaje de otra excepción podría llevar la dirección.
@@ -651,13 +745,7 @@ class Mandador:
     def anotar_fallo(self, restaurante_id: UUID, error: ErrorCorreo) -> None:
         """Al registro siempre; con la excepción (un evento de Sentry), el mismo fallo una vez por hora y
         nunca por una dirección que Resend no acepta."""
-        ahora, mensaje = self._reloj(), str(error)
-        ultimo = self._con_evento.get(mensaje)
-        toca = error.culpa is not Culpa.DIRECCION and (
-            ultimo is None or ahora - ultimo >= PAUSA_DEL_EVENTO_S
-        )
-        if toca:
-            self._con_evento[mensaje] = ahora
+        toca = error.culpa is not Culpa.DIRECCION and self._toca_evento(str(error))
         log.log(
             logging.ERROR if toca else logging.WARNING,
             "comprobación: el correo del restaurante %s %s (%s)",
@@ -667,6 +755,26 @@ class Mandador:
             exc_info=error if toca else None,
             extra={"restaurante_id": str(restaurante_id)},
         )
+
+    def anotar_lleno(self) -> None:
+        """Alguien pidió uno y ya no caben entre todos: que Carta se entere, una vez por hora. No dice de
+        quién era ni a dónde iba."""
+        lleno = ErrorCorreo(f"ya salieron los {ENTRE_TODOS} que caben en 24 h entre todos")
+        toca = self._toca_evento(str(lleno))
+        log.log(
+            logging.ERROR if toca else logging.WARNING,
+            "comprobación: %s",
+            lleno,
+            exc_info=lleno if toca else None,
+        )
+
+    def _toca_evento(self, mensaje: str) -> bool:
+        ahora = self._reloj()
+        ultimo = self._con_evento.get(mensaje)
+        toca = ultimo is None or ahora - ultimo >= PAUSA_DEL_EVENTO_S
+        if toca:
+            self._con_evento[mensaje] = ahora
+        return toca
 
 
 @dataclass(frozen=True)
@@ -691,20 +799,21 @@ async def pedir(
     """Manda el correo del botón, si hace falta, y cuenta cómo quedó (AC-45.1). `solo_si_falta`: al guardar
     Ajustes no se repite uno que ya salió a esa dirección.
 
-    404 si quien pide no es su dueño; 409 `YA_NO_CABEN_CORREOS` con `detalles.puede_desde` (AC-45.7) o
-    `CORREO_NO_ACEPTADO` si Resend dice que esa dirección no sirve; 503 `SIN_CORREO`, `CORREO_NO_SALIO` o
-    `SERVICIO_OCUPADO`. Con ninguno sale nada ni se gasta de los topes.
+    404 si quien pide no es su dueño; 409 `YA_NO_CABEN_CORREOS` con `detalles.puede_desde` (AC-45.7),
+    `CUENTA_SIN_COMPROBAR` si su cuenta no tiene un correo verificado o `CORREO_NO_ACEPTADO` si Resend dice
+    que esa dirección no sirve; 503 `SIN_CORREO`, `CORREO_NO_SALIO` o `SERVICIO_OCUPADO`. Con ninguno sale
+    nada ni se gasta de los topes de la base.
 
-    Si no se sabe si salió, gasta, y volver a pedirlo repite **ese** correo con su misma clave: Resend no lo
-    manda dos veces."""
+    Si no se sabe si salió, gasta, y volver a pedirlo repite **ese** correo con su misma clave, `REPETICIONES`
+    veces como mucho: Resend no lo manda dos veces."""
     async with _con_el_restaurante_tomado(sesion, restaurante_id):
         por_mandar = await _apartar(
             sesion, mandador, restaurante_id, usuario_id, de_la_cuenta, solo_si_falta
         )
         await sesion.commit()
     if por_mandar is not None:
-        await _mandar(sesion, mandador, restaurante_id, por_mandar)
-    queda = await situacion(sesion, restaurante_id, usuario_id, de_la_cuenta)
+        await _mandar(sesion, mandador, restaurante_id, usuario_id, por_mandar)
+    queda = await situacion(sesion, mandador, restaurante_id, usuario_id, de_la_cuenta)
     await sesion.commit()
     return queda
 
@@ -756,24 +865,29 @@ async def _apartar(
     actual = await _leer(sesion, restaurante_id)
     assert actual is not None
     estado = await _estado(sesion, restaurante_id, actual, de_la_cuenta)
-    if estado not in (Estado.FALTA, Estado.ESPERANDO, Estado.SIN_SABER):
+    if estado not in _SE_PIDE:
         return None
     if solo_si_falta and estado is not Estado.FALTA:
         return None
+    if de_la_cuenta is None:
+        raise ErrorCarta("CUENTA_SIN_COMPROBAR", MENSAJE_CUENTA, 409)
     suyas, para = huellas(actual.correo), una_direccion(actual.correo)
     assert suyas is not None and para is not None
     ultimo = await _ultimo(sesion, restaurante_id)
-    repetir = ultimo if estado is Estado.SIN_SABER else None
+    repetir = None
+    if estado is Estado.SIN_SABER and ultimo is not None and mandador.puede_repetir(ultimo.id):
+        repetir = ultimo
     recien = ultimo is not None and actual.ahora - ultimo.pedida_en < EN_CURSO
     if recien and estado is not Estado.FALTA:
         return None  # está saliendo, o es un segundo toque
     if not mandador.puede:
         raise ErrorCarta("SIN_CORREO", MENSAJE_SIN_CORREO, 503)
     if repetir is None:
-        hora = await _exigir_que_quepa(sesion, restaurante_id, usuario_id, suyas.buzon)
+        hora = await _exigir_que_quepa(sesion, mandador, restaurante_id, usuario_id, suyas.buzon)
     if not mandador.tomar_turno():
         raise ErrorCarta("CORREO_NO_SALIO", MENSAJE_NO_SALIO, 503, cabeceras={"Retry-After": "60"})
     if repetir is not None:
+        mandador.anotar_repeticion(repetir.id)
         return _PorMandar(repetir.id, False, para, actual.nombre, actual.slug, suyas.exacta)
     nuevo = uuid4()
     if (
@@ -794,31 +908,37 @@ async def _apartar(
     return _PorMandar(nuevo, True, para, actual.nombre, actual.slug, suyas.exacta)
 
 
+# La cuenta que pidió un envío. Las que ya no están (`usuario_id` nulo) cuentan juntas como una: no se sabe
+# cuántas eran, y contarlas de más deja a alguien sin poder comprobar su propio correo.
+_quien_pidio = func.coalesce(cast(ComprobacionCorreo.usuario_id, String), "")
+
+
 async def _exigir_que_quepa(
-    sesion: AsyncSession, restaurante_id: UUID, usuario_id: UUID, buzon: str
+    sesion: AsyncSession, mandador: Mandador, restaurante_id: UUID, usuario_id: UUID, buzon: str
 ) -> datetime:
-    """Los topes, con el candado único tomado hasta el `commit()`. Devuelve la hora de la base."""
+    """Los topes, con el candado único tomado hasta el `commit()`: primero los de quien pide, porque una hora
+    distinta le diría si el de otros está lleno. Devuelve la hora de la base."""
     await sesion.execute(select(func.pg_advisory_xact_lock(CANDADO_UNICO)))
     hoy = await _los_de_hoy(sesion)
     ya_no = (
         await sesion.execute(
             select(
-                func.count(ComprobacionCorreo.restaurante_id.distinct()).label("restaurantes"),
+                func.count(_quien_pidio.distinct()).label("cuentas"),
                 func.clock_timestamp().label("ahora"),
             ).where(*_rechazos_de(buzon))
         )
     ).one()
-    al_buzon = [f for f in hoy if f.huella_buzon == buzon and f.motivo == COMPROBACION]
-    if (
-        len(hoy) >= ENTRE_TODOS
-        or len(al_buzon) >= POR_BUZON
-        or ya_no.restaurantes >= RECHAZOS_QUE_BASTAN
-    ):
-        # Depende de otros restaurantes: los tres casos se contestan igual.
-        raise _no_caben(ya_no.ahora + DIA)
-    if (hasta := _topes_propios(hoy, restaurante_id, usuario_id)) is not None:
-        raise _no_caben(hasta)
     ahora: datetime = ya_no.ahora
+    lleno = len(hoy) >= ENTRE_TODOS
+    if lleno:
+        mandador.anotar_lleno()
+    descansa_hasta = mandador.descansa_hasta(usuario_id, ahora)
+    if hasta := _topes_propios(hoy, restaurante_id, usuario_id, descansa_hasta):
+        raise _no_caben(hasta)
+    al_buzon = [f for f in hoy if f.huella_buzon == buzon and f.motivo == COMPROBACION]
+    if lleno or len(al_buzon) >= POR_BUZON or ya_no.cuentas >= RECHAZOS_QUE_BASTAN:
+        # Depende de otros restaurantes: los tres casos se contestan igual.
+        raise _no_caben(ahora + DIA)
     return ahora
 
 
@@ -829,7 +949,11 @@ def _no_caben(desde: datetime) -> ErrorCarta:
 
 
 async def _mandar(
-    sesion: AsyncSession, mandador: Mandador, restaurante_id: UUID, envio: _PorMandar
+    sesion: AsyncSession,
+    mandador: Mandador,
+    restaurante_id: UUID,
+    usuario_id: UUID,
+    envio: _PorMandar,
 ) -> None:
     """Sin transacción ni conexión mientras contesta Resend. Lo que seguro no salió se quita, y así no
     gasta; lo que quizá salió se queda como está."""
@@ -840,6 +964,8 @@ async def _mandar(
         await mandador.enviar(envio.para, texto, cuerpo, envio.id)
     except ErrorCorreo as error:
         mandador.anotar_fallo(restaurante_id, error)
+        if error.culpa is Culpa.DIRECCION:
+            mandador.anotar_rechazada(usuario_id)
         if error.pudo_salir:
             return
         if envio.nuevo:
@@ -873,12 +999,12 @@ async def _mandar(
 
 
 async def quien_pregunta(sesion: AsyncSession, envio: Envio) -> str | None:
-    """El nombre, citado, del restaurante que quiere avisar ahí; `None` si el enlace ya no sirve para
+    """El nombre (`quien_es`) del restaurante que quiere avisar ahí; `None` si el enlace ya no sirve para
     comprobar, sin decir por qué (AC-45.3, AC-45.5). No escribe nada."""
     actual = await _leer(sesion, envio.restaurante_id)
     if actual is None or not await _sirve(sesion, envio, actual):
         return None
-    return nombre_citado(actual.nombre)
+    return quien_es(actual.nombre)
 
 
 async def _sirve(sesion: AsyncSession, envio: Envio, actual: Row[Any]) -> bool:
@@ -982,8 +1108,10 @@ __all__ = [
     "pase_de",
     "pedir",
     "purgar",
+    "quien_es",
     "quien_pregunta",
     "rechazar",
     "redactar",
+    "sin_telefonos",
     "situacion",
 ]

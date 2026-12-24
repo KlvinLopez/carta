@@ -17,7 +17,7 @@ from sqlalchemy.pool import NullPool
 
 from app.db.models import ComprobacionCorreo, OperadorRestaurante, Restaurante, RolOperador, Usuario
 from app.services import alertas, correo_comprobado
-from app.services.correo_comprobado import Estado
+from app.services.correo_comprobado import Estado, Mandador
 from tests.bd_pruebas import RAIZ, alembic, base_desechable
 from tests.correo_pruebas import comprobado
 from tests.rollback_pruebas import V010, V020, Etiqueta, codigo_de, servidor
@@ -63,7 +63,9 @@ async def test_la_version_de_antes_funciona_y_no_deja_comprobado_lo_que_cambia(
 
             async def como_esta() -> tuple[Estado, str | None]:
                 async with fabrica() as s:
-                    situacion = await correo_comprobado.situacion(s, rid, dueno.id, None)
+                    situacion = await correo_comprobado.situacion(
+                        s, Mandador(None), rid, dueno.id, None
+                    )
                     destino = await alertas.leer_destino(s, rid)
                     return situacion.estado, destino.correo if destino else None
 

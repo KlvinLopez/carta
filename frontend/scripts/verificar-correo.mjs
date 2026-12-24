@@ -75,7 +75,9 @@ async function main() {
     for (const metodo of ['GET', 'HEAD']) await fetch(primero, { method: metodo });
     const uno = await abrir(primero);
     comprobar('pregunta por el restaurante', (await titulo(uno.pagina)) === '¿Te avisamos aquí?' && (await uno.pagina.getByText('«La Ceiba»').count()) > 0);
-    await uno.pagina.keyboard.press('Enter'); // un programa que aprieta teclas: el foco está en el título
+    // Un programa que aprieta teclas: el foco está en el título, y no en un botón que sólo ignora los toques pegados.
+    await esperar(700);
+    await uno.pagina.keyboard.press('Enter');
     await esperar(1500);
     comprobar('con GET, HEAD y el JavaScript corriendo, sigue sin comprobar', (await estado()) === 'esperando', await estado());
 

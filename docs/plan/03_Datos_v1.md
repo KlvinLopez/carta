@@ -433,7 +433,7 @@ CREATE TABLE comprobacion_correo (         -- una fila por correo mandado; nunca
 - **Por qué `RESTRICT` y no `SET NULL`** en la cuenta: con la columna vacía, un correo que se comprobó solo pasaría por uno confirmado con el botón y seguiría recibiendo avisos sin su dueño.
 - **Las huellas son HMAC con `SECRET_KEY`.** Cambiarla olvida lo comprobado y los rechazos: los correos de una cuenta se comprueban solos otra vez y los demás piden el botón.
 - **El orden de los candados:** `restaurante` (`FOR NO KEY UPDATE`), el candado único de los topes y las filas de `comprobacion_correo`. Nadie espera a Resend con uno en la mano.
-- **Los topes se cuentan aquí**, no en la memoria: valen igual con varios procesos.
+- **Los topes de lo que salió se cuentan aquí**, no en la memoria: valen igual con varios procesos. Los rechazos que bastan para no preguntarle más a un buzón se cuentan por cuenta (`usuario_id`); las cuentas que ya no están cuentan juntas como una.
 
 **Avisos:** excepción (§2.4).
 

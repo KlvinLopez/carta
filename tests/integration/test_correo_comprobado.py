@@ -37,6 +37,8 @@ from app.services.correo_comprobado import (
     POR_BUZON,
     POR_CUENTA,
     POR_RESTAURANTE,
+    RECHAZADAS_POR_CUENTA,
+    REPETICIONES,
     Mandador,
     huellas,
     obtener_mandador,
@@ -44,7 +46,15 @@ from app.services.correo_comprobado import (
 from app.services.sesion import TrabajoPeriodico
 from tests import fabricas
 from tests.auth_pruebas import cabecera_de
-from tests.correo_pruebas import Resend, colgado, comprobado, contesta, sin_conexion
+from tests.correo_pruebas import (
+    LLAVE,
+    REMITENTE,
+    Resend,
+    colgado,
+    comprobado,
+    contesta,
+    sin_conexion,
+)
 from tests.huella_pruebas import huella
 from tests.unit.test_observabilidad import TransporteEnMemoria
 
@@ -158,6 +168,17 @@ class Escena:
 
     async def filas(self) -> int:
         return int(await self.s.scalar(select(func.count()).select_from(ComprobacionCorreo)) or 0)
+
+    async def apunta(self, *quienes: UUID | None, buzon: str = "b", **valores: Any) -> None:
+        """Un envío de `lupe` por cada cuenta, sin mandar nada."""
+        for quien in quienes:
+            base = {"motivo": "comprobacion", "huella": "h", "huella_buzon": buzon}
+            self.s.add(
+                ComprobacionCorreo(
+                    restaurante_id=self.lupe.rid, usuario_id=quien, **(base | valores)
+                )
+            )
+        await self.s.commit()
 
     async def rol(self, de: Dueno, **valores: Any) -> None:
         await self.s.execute(
@@ -344,6 +365,71 @@ async def test_sin_un_correo_verificado_en_el_acceso_no_se_comprueba_solo(escena
 
 
 @pytest.mark.ac("AC-45.2")
+async def test_sin_un_correo_verificado_en_el_acceso_no_se_le_escribe_a_nadie(
+    escena: Escena,
+) -> None:
+    lupe = escena.lupe
+    lupe.cuenta = None
+    r = await lupe.guardar(OTRO)
+    assert r.status_code == 200 and r.json()["email"] == OTRO  # guardar sigue funcionando
+    r = await escena.cliente.post(
+        f"{ADMIN}/restaurantes", json={"nombre": "Nuevo", "email": OTRO}, headers=lupe.cabecera
+    )
+    assert r.status_code == 201
+    for suyo in (lupe, replace(lupe, rid=UUID(r.json()["id"]))):
+        assert await suyo.estado() == "falta"
+        r = await suyo.pedir()
+        assert _codigo(r) == (409, "CUENTA_SIN_COMPROBAR")
+        assert r.json()["error"]["mensaje"] == correo_comprobado.MENSAJE_CUENTA
+    assert escena.resend.llegaron == [] and await escena.filas() == 0
+    lupe.cuenta = CUENTA  # entra con Google: ya puede
+    assert (await lupe.pedir()).json()["estado"] == "esperando"
+    lupe.cuenta = None  # y lo que no manda nada no se niega
+    await escena.acepta(escena.resend.llegaron[0].pase)
+    assert (await lupe.pedir()).json()["estado"] == "comprobado"
+
+
+@pytest.mark.ac("AC-45.2")
+async def test_una_cuenta_verificada_que_no_puede_recibir_avisos_si_puede_pedir(
+    escena: Escena,
+) -> None:
+    """Un correo con acentos no tiene huella, pero Firebase sí lo dio por verificado."""
+    escena.lupe.cuenta = "ñandú@correo.example"
+    assert huellas(escena.lupe.cuenta) is None
+    await escena.lupe.guardar(OTRO)
+    assert await escena.lupe.estado() == "esperando"
+
+
+@pytest.mark.ac("AC-45.2")
+async def test_abrir_el_panel_comprueba_todos_sus_restaurantes(escena: Escena) -> None:
+    usuario = await escena.s.get(Usuario, escena.lupe.usuario_id)
+    suyos = [escena.lupe, await escena.otro(usuario=usuario, cuenta=CUENTA)]
+    await escena.s.execute(update(Restaurante).values(email=CUENTA))
+    await escena.s.commit()
+    await escena.lupe.abrir_el_panel()
+    assert [await suyo.recibe() for suyo in suyos] == [CUENTA, CUENTA]
+
+
+@pytest.mark.ac("AC-45.2")
+async def test_otro_dueno_que_abre_el_panel_no_le_quita_el_suyo_al_primero(
+    escena: Escena,
+) -> None:
+    lupe = escena.lupe
+    await lupe.guardar(CUENTA)
+    restaurante = await escena.s.get(Restaurante, lupe.rid)
+    assert restaurante is not None
+    socio = await fabricas.crear_usuario(escena.s)
+    await fabricas.crear_operador(escena.s, restaurante, socio)
+    el_socio = replace(
+        lupe, uid=socio.firebase_uid, usuario_id=socio.id, cuenta="socio@correo.example"
+    )
+    antes = await huella(escena.s)
+    await el_socio.abrir_el_panel()
+    assert await el_socio.estado() == "comprobado"
+    assert await lupe.recibe() == CUENTA and await huella(escena.s) == antes
+
+
+@pytest.mark.ac("AC-45.2")
 @pytest.mark.parametrize("cambio", [{"activo": False}, {"rol": RolOperador.gerente}])
 async def test_deja_de_valer_si_esa_persona_deja_de_ser_duena(
     escena: Escena, cambio: dict[str, Any]
@@ -422,6 +508,22 @@ async def test_abrir_el_enlace_dice_quien_pregunta_y_no_cambia_nada(escena: Esce
     for metodo in ("GET", "HEAD"):
         await escena.cliente.request(metodo, "/admin/correo")
     assert await huella(escena.s) == antes and await escena.lupe.recibe() is None
+
+
+@pytest.mark.ac("AC-45.3")
+async def test_ni_el_correo_ni_la_pagina_ensenan_el_telefono_que_traiga_el_nombre(
+    escena: Escena,
+) -> None:
+    await escena.s.execute(
+        update(Restaurante).values(nombre="Llama ya al +52 55 1234 5678", slug="al-55-1234-5678")
+    )
+    await escena.s.commit()
+    await escena.lupe.guardar(OTRO)
+    [recibido] = escena.resend.llegaron
+    dice = recibido.cuerpo["text"] + recibido.cuerpo["html"]
+    assert "1234" not in dice.replace(recibido.pase, "")
+    r = await escena.enlace("ver", recibido.pase)
+    assert r.json() == {"restaurante": "«Llama ya al •••»"}
 
 
 @pytest.mark.ac("AC-45.3")
@@ -790,7 +892,7 @@ async def test_seis_por_buzon_entre_restaurantes_distintos(escena: Escena) -> No
 
 
 @pytest.mark.ac("AC-45.7")
-async def test_quince_entre_todos(escena: Escena) -> None:
+async def test_quince_entre_todos(escena: Escena, caplog: pytest.LogCaptureFixture) -> None:
     duenos = [await escena.otro() for _ in range(ENTRE_TODOS + 1)]
     for i, dueno in enumerate(duenos):
         await dueno.guardar(f"r{i}@x.example")
@@ -798,6 +900,10 @@ async def test_quince_entre_todos(escena: Escena) -> None:
     ahora = await _hora(escena)
     desde = await _no_caben(await duenos[-1].pedir())
     assert timedelta(0) <= desde - (ahora + timedelta(hours=24)) < timedelta(seconds=10)
+    # Carta se entera, una vez; y no de quién era.
+    lineas = [r for r in caplog.records if "ya salieron los 15" in r.getMessage()]
+    assert [bool(r.exc_info) for r in lineas] == [True, False]
+    assert not any(hasattr(r, "restaurante_id") or "@" in r.getMessage() for r in lineas)
     # Las alertas y el correo de su cuenta no gastan de ahí.
     await duenos[-1].guardar(duenos[-1].cuenta)
     assert await duenos[-1].recibe() == duenos[-1].cuenta
@@ -805,7 +911,7 @@ async def test_quince_entre_todos(escena: Escena) -> None:
 
 @pytest.mark.ac("AC-45.4")
 @pytest.mark.ac("AC-45.7")
-async def test_con_tres_no_de_restaurantes_distintos_no_se_le_pregunta_mas(escena: Escena) -> None:
+async def test_con_un_no_a_tres_cuentas_no_se_le_pregunta_mas(escena: Escena) -> None:
     duenos = [await escena.otro() for _ in range(4)]
     for dueno in duenos[:3]:
         await dueno.guardar("victima@x.example")
@@ -825,23 +931,85 @@ async def test_con_tres_no_de_restaurantes_distintos_no_se_le_pregunta_mas(escen
     assert await duenos[3].estado() == "falta" and len(escena.resend.llegaron) == 4
 
 
+@pytest.mark.ac("AC-45.4", "AC-45.7")
+async def test_una_sola_cuenta_no_deja_a_otra_persona_sin_su_correo(escena: Escena) -> None:
+    """Quien molesta pone el correo de Lupe en sus tres restaurantes; ella dice que no en los tres, y aun
+    así comprueba el suyo en La Ceiba."""
+    malo = await escena.otro()
+    usuario = await escena.s.get(Usuario, malo.usuario_id)
+    suyos = [malo, *[await escena.otro(usuario=usuario) for _ in range(2)]]
+    for suyo in suyos:
+        await suyo.guardar(OTRO)
+    for recibido in list(escena.resend.llegaron):
+        await escena.rechaza(recibido.pase)
+    assert [await suyo.estado() for suyo in suyos] == ["rechazado"] * 3
+    await escena.lupe.guardar(OTRO)
+    assert await escena.lupe.estado() == "esperando"
+
+
+@pytest.mark.ac("AC-45.4", "AC-45.7")
+async def test_las_cuentas_que_ya_no_estan_cuentan_juntas_como_una(escena: Escena) -> None:
+    buzon = huellas(OTRO)
+    assert buzon is not None
+    ahora = await _hora(escena)
+    dijeron_que_no = {"rechazada_en": ahora, "pedida_en": ahora - timedelta(days=5)}
+    una, otra = [(await escena.otro()).usuario_id for _ in range(2)]
+    victima = await escena.otro()
+    await escena.apunta(None, None, None, None, una, buzon=buzon.buzon, **dijeron_que_no)
+    await victima.guardar(OTRO)
+    assert await victima.estado() == "esperando"
+    await escena.apunta(otra, buzon=buzon.buzon, **dijeron_que_no)
+    await _no_caben(await escena.otra_vez(victima))
+
+
+@pytest.mark.ac("AC-45.7")
+@pytest.mark.parametrize("ajeno", ["buzon lleno", "rechazado", "todos"])
+async def test_con_lo_suyo_gastado_la_hora_no_dice_nada_de_los_demas(
+    escena: Escena, ajeno: str
+) -> None:
+    lupe = escena.lupe
+    await lupe.guardar("uno@x.example")
+    await escena.hace(timedelta(hours=5))
+    for _ in range(POR_RESTAURANTE - 1):
+        assert (await escena.otra_vez(lupe)).status_code == 200
+    primero = await escena.s.scalar(select(func.min(ComprobacionCorreo.pedida_en)))
+    assert primero is not None
+    otros = [await escena.otro() for _ in range(POR_BUZON if ajeno == "buzon lleno" else 3)]
+    if ajeno == "todos":
+        await escena.apunta(*[None] * (ENTRE_TODOS - POR_RESTAURANTE), motivo="otro_telefono")
+    else:
+        for otro in otros:
+            await otro.guardar(OTRO)
+        if ajeno == "rechazado":
+            for recibido in escena.resend.llegaron[-3:]:
+                await escena.rechaza(recibido.pase)
+    await lupe.guardar(OTRO)
+    assert await _no_caben(await lupe.pedir()) == primero + timedelta(hours=24)
+
+
+@pytest.mark.ac("AC-45.7")
+async def test_los_correos_de_otro_telefono_no_gastan_del_buzon_ni_del_restaurante_y_si_de_todos(
+    escena: Escena,
+) -> None:
+    lupe, buzon = escena.lupe, huellas(OTRO)
+    assert buzon is not None
+    de_otro_telefono = {"motivo": "otro_telefono", "buzon": buzon.buzon}
+    await escena.apunta(*[None] * POR_BUZON, **de_otro_telefono)
+    await lupe.guardar(OTRO)
+    assert await lupe.estado() == "esperando" and len(escena.resend.llegaron) == 1
+    await escena.apunta(*[None] * (ENTRE_TODOS - POR_BUZON - 1), **de_otro_telefono)
+    ajeno = await escena.otro()
+    await ajeno.guardar("nuevo@x.example")
+    assert await ajeno.estado() == "falta" and len(escena.resend.llegaron) == 1
+
+
 @pytest.mark.ac("AC-45.7")
 async def test_el_otro_correo_gasta_de_la_cuenta_y_de_todos_y_no_de_los_demas(
     escena: Escena,
 ) -> None:
     """«Se conectó otro teléfono» (T-4.60) escribirá aquí con su motivo."""
     lupe = escena.lupe
-    for _ in range(2):
-        escena.s.add(
-            ComprobacionCorreo(
-                restaurante_id=lupe.rid,
-                usuario_id=lupe.usuario_id,
-                motivo="otro_telefono",
-                huella="h",
-                huella_buzon="b",
-            )
-        )
-    await escena.s.commit()
+    await escena.apunta(*[lupe.usuario_id] * 2, motivo="otro_telefono")
     await lupe.guardar(OTRO)  # el tercero de la cuenta
     assert await lupe.estado() == "esperando"
     await _no_caben(await escena.otra_vez(lupe))
@@ -953,15 +1121,96 @@ async def test_sin_llave_no_dice_que_mando_nada(escena: Escena) -> None:
     assert await lupe.recibe() == CUENTA
 
 
-async def test_pedir_en_bucle_a_una_direccion_mala_no_llena_resend(escena: Escena) -> None:
+@pytest.mark.ac("AC-45.7")
+async def test_repetir_uno_que_quiza_salio_tiene_tope_y_despues_ya_es_otro(escena: Escena) -> None:
+    """Cambiar el nombre cambia el correo y su clave, así que Resend los manda todos: sin tope, con una fila
+    saldrían los que quisiera."""
+    lupe = escena.lupe
+    escena.resend.fallas = [colgado] * 40
+    await lupe.guardar(OTRO)
+    gastadas = []
+    for i in range(20):
+        await escena.s.execute(update(Restaurante).values(nombre=f"La Ceiba {'x' * i}"))
+        await escena.s.commit()
+        await escena.otra_vez(lupe)
+        gastadas.append(await escena.filas())
+    assert gastadas[:REPETICIONES] == [1] * REPETICIONES and gastadas[REPETICIONES] == 2
+    assert len(escena.resend.llegaron) == POR_RESTAURANTE * (1 + REPETICIONES)
+    visto = await lupe.ver()
+    assert visto["estado"] == "sin_saber" and visto["puede_desde"] is not None
+    await _no_caben(await lupe.pedir())
+
+
+@pytest.mark.ac("AC-45.7")
+async def test_mientras_se_pueda_repetir_no_dice_que_ya_no_caben(escena: Escena) -> None:
+    lupe = escena.lupe
+    escena.resend.fallas = [contesta(200, json={"id": "1"})] * 2 + [colgado]
+    await lupe.guardar(OTRO)
+    for _ in range(2):
+        assert (await escena.otra_vez(lupe)).status_code == 200
+    visto = await lupe.ver()
+    assert (visto["estado"], visto["puede_desde"]) == ("sin_saber", None)
+    assert (await escena.otra_vez(lupe)).json()["estado"] == "esperando"
+    assert (await lupe.ver())["puede_desde"] is not None
+
+
+async def test_pedir_en_bucle_no_llena_resend(escena: Escena) -> None:
     """Lo que falla no gasta de los topes de la base: lo frena el proceso."""
     mandador = Mandador(escena.resend.enviador, reloj=lambda: 0.0)
     app.dependency_overrides[obtener_mandador] = lambda: mandador
-    escena.resend.fallas = [contesta(422)] * 50
+    escena.resend.fallas = [contesta(429)] * 50
     await escena.lupe.guardar(OTRO)
     codigos = [_codigo(await escena.lupe.pedir()) for _ in range(10)]
     assert len(escena.resend.llegaron) == correo_comprobado.INTENTOS_POR_MINUTO
-    assert codigos[-1] == (503, "CORREO_NO_SALIO")
+    assert (
+        codigos == [(503, "CORREO_NO_SALIO")] * 10
+    )  # y un fallo que no es de la dirección no cuenta
+
+
+@pytest.mark.ac("AC-45.7")
+async def test_una_cuenta_con_direcciones_malas_no_deja_a_otra_sin_comprobar(
+    escena: Escena,
+) -> None:
+    """Los turnos por minuto son de todos. Quien pide en bucle a direcciones que Resend no acepta se queda
+    sin pedir 24 h, en todos sus restaurantes, y no gasta los turnos de los demás."""
+    reloj = {"t": 0.0}
+    mandador = Mandador(escena.resend.enviador, reloj=lambda: reloj["t"])
+    app.dependency_overrides[obtener_mandador] = lambda: mandador
+    malo = await escena.otro()
+    usuario = await escena.s.get(Usuario, malo.usuario_id)
+    su_otro = await escena.otro(usuario=usuario)
+    escena.resend.fallas = [contesta(422)] * RECHAZADAS_POR_CUENTA
+    await malo.guardar("mala@x.example")
+    for _ in range(RECHAZADAS_POR_CUENTA - 1):
+        reloj["t"] += 1
+        assert _codigo(await malo.pedir()) == (409, "CORREO_NO_ACEPTADO")
+    reloj["t"] = 60.0
+    cabe = await _hora(escena) + timedelta(hours=24, seconds=-60)
+    for _ in range(30):
+        desde = await _no_caben(await malo.pedir())
+    assert timedelta(0) <= desde - cabe < timedelta(seconds=10)
+    await su_otro.guardar("buena@x.example")
+    assert await su_otro.estado() == "falta" and len(escena.resend.llegaron) == 3
+    visto = datetime.fromisoformat((await su_otro.ver())["puede_desde"])
+    assert timedelta(0) <= visto - cabe < timedelta(seconds=10)
+    assert await escena.filas() == 0
+
+    await escena.lupe.guardar(OTRO)  # en el mismo minuto, y con los turnos que quedan
+    assert await escena.lupe.estado() == "esperando"
+    reloj["t"] = 24 * 3600.0
+    assert (await su_otro.ver())["puede_desde"] is None
+    assert (await su_otro.pedir()).json()["estado"] == "esperando"
+
+
+def test_con_la_llave_puesta_el_mandador_del_proceso_manda(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Las demás pruebas lo cambian por el suyo: con `Mandador(None)` aquí, en producción no saldría nada."""
+    monkeypatch.setattr(correo_comprobado, "_mandador", None)
+    monkeypatch.setattr(settings, "RESEND_API_KEY", SecretStr(LLAVE))
+    monkeypatch.setattr(settings, "ALERTAS_CORREO_DE", REMITENTE)
+    assert obtener_mandador().puede and obtener_mandador() is obtener_mandador()
+    monkeypatch.setattr(correo_comprobado, "_mandador", None)
+    monkeypatch.setattr(settings, "RESEND_API_KEY", None)
+    assert not obtener_mandador().puede
 
 
 @pytest.mark.parametrize("correo", [None, "", "  ", "esto no es un correo"])
@@ -999,11 +1248,17 @@ async def test_ni_la_direccion_ni_el_pase_salen_en_registros_sentry_metricas_ni_
     monkeypatch.setattr(settings, "METRICAS_TOKEN", SecretStr("m" * 40))
     respuestas: list[str] = []
     with caplog.at_level(logging.DEBUG):
-        escena.resend.fallas = [contesta(200, json={"id": "1"}), contesta(500), contesta(401)]
-        await escena.lupe.guardar(OTRO)
+        escena.resend.fallas = [
+            contesta(401),
+            contesta(200, json={"id": "1"}),
+            contesta(500),
+            contesta(401),
+        ]
+        await escena.lupe.guardar(OTRO)  # el que falla al guardar
+        await escena.lupe.pedir()
         await escena.otra_vez(escena.lupe)
         respuestas.append((await escena.otra_vez(escena.lupe)).text)
-        pase = escena.resend.llegaron[0].pase
+        pase = escena.resend.llegaron[1].pase
         for que in ("ver", "aceptar", "rechazar"):
             respuestas.append((await escena.enlace(que, pase)).text)
             respuestas.append(
@@ -1024,13 +1279,15 @@ async def test_ni_la_direccion_ni_el_pase_salen_en_registros_sentry_metricas_ni_
         assert metricas.status_code == 200
     sentry_sdk.flush()
     eventos = list(sentry_sdk.get_client().transport.eventos)  # type: ignore[union-attr]
-    assert {e["tags"].get("restaurante_id") for e in eventos} >= {str(escena.lupe.rid)}
+    [del_enlace] = [e for e in eventos if e["exception"]["values"][-1]["type"] == "RuntimeError"]
+    assert del_enlace["tags"]["restaurante_id"] == str(escena.lupe.rid)
     # La traza de la excepción de mentira sí lleva el pase en el registro local: es lo que se inventó.
     registro = "\n".join(
         f"{r.getMessage()} {vars(r)}"
         for r in caplog.records
         if "nadie previó" not in str(r.exc_info)
     )
+    assert "al guardar no salió el correo" in registro
     todo = "\n".join([registro, repr(eventos), metricas.text, *respuestas])
     for secreto in (OTRO, "laceiba", CUENTA, *pase.split(".")):
         assert secreto not in todo, secreto

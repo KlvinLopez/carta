@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { Boton } from '../../compartido/componentes';
 import g from '../gestion/Gestion.module.css';
 import c from './EstadoDelCorreo.module.css';
-import { desdeCuando, SIN_CORREO, TEXTOS_CORREO, YA_NO_CABEN } from './correoTextos';
+import { desdeCuando, SIN_CORREO, SIN_SABER_Y_SIN_BOTON, TEXTOS_CORREO, YA_NO_CABEN } from './correoTextos';
 import type { ControlCorreo } from './useCorreo';
 
 const TONO: Partial<Record<string, string>> = { de_la_cuenta: c.bien, comprobado: c.bien, rechazado: c.mal };
@@ -22,12 +22,12 @@ export function EstadoDelCorreo({ control, callado }: { control: ControlCorreo; 
 
   const estado = callado ? null : (visto?.estado ?? null);
   const pide = !soloVer && (estado === 'falta' || estado === 'esperando' || estado === 'sin_saber');
+  const conBoton = pide && visto?.puede_mandar && !desde;
   const parrafos: string[] = [];
   // Al dueño, un correo guardado que no es una dirección se lo dice el propio campo, con cómo arreglarlo.
-  if (estado && (estado !== 'no_sirve' || soloVer)) parrafos.push(TEXTOS_CORREO[estado]);
+  if (estado && (estado !== 'no_sirve' || soloVer)) parrafos.push(estado === 'sin_saber' && !conBoton ? SIN_SABER_Y_SIN_BOTON : TEXTOS_CORREO[estado]);
   if (pide && !visto?.puede_mandar) parrafos.push(SIN_CORREO);
   else if (pide && desde) parrafos.push(YA_NO_CABEN, desdeCuando(desde, new Date()));
-  const conBoton = pide && visto?.puede_mandar && !desde;
   const falloAlLeer = sinLeer && !visto && !callado;
   const nada = parrafos.length === 0 && !(error && !callado) && !falloAlLeer;
 
