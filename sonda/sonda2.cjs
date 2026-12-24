@@ -60,7 +60,7 @@ const probar = async (nombre, fn) => {
     await q.goto(base + '/');
     const reg = await q.evaluate(async () => { try { await navigator.serviceWorker.register('/sw.js'); return 'registra'; } catch (e) { return 'no registra ' + e.name; } });
     let n = 0;
-    await q.route('**/menu', async (ruta) => { n += 1; if (n === 1) return ruta.fulfill({ status: 304, headers: { ETag: '"a"' } }); if (n === 2) return ruta.abort('connectionreset'); const r = await ruta.fetch(); return ruta.fulfill({ response: r }); });
+    await q.route('**/menu', async (ruta) => { n += 1; if (n === 1) return ruta.fulfill({ status: 404, contentType: 'application/json', body: '{}' }); if (n === 2) return ruta.abort('connectionreset'); const r = await ruta.fetch(); return ruta.fulfill({ response: r }); });
     const out = await q.evaluate(async () => { const v = []; for (let i = 0; i < 3; i++) { try { const r = await fetch('/menu', { cache: 'no-store' }); v.push(r.status); } catch (e) { v.push('error'); } } return v; });
     await q.route('**/sse', (ruta) => ruta.fulfill({ status: 404, contentType: 'application/json', body: '{}' }));
     const es = await q.evaluate(() => new Promise((ok) => { const e = new EventSource('/sse'); e.onerror = () => ok({ estado: e.readyState }); setTimeout(() => ok('nada'), 3000); }));
