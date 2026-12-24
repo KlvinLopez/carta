@@ -108,6 +108,11 @@
   outline-offset: -3px;
 }
 
+/* Sin barra inferior no hace falta su hueco. */
+.contenido.sinNavegacion {
+  padding-bottom: var(--esp-8);
+}
+
 .restaurantes {
   display: flex;
   flex-direction: column;

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useSearchParams } from 'react-router-dom';
 
 import { Boton, clasesBoton } from '../../compartido/componentes/Boton';
 import { ErrorApi } from '../../compartido/http';
@@ -8,6 +8,7 @@ import { useSesion } from '../acceso/Sesion';
 import estilos from './Armazon.module.css';
 import { EstadoVacio } from './EstadoVacio';
 import { IconoAjustes, IconoMenu, IconoMesas, IconoPedidos, IconoPersonal } from './iconos';
+import { RestauranteCerrado } from './RestauranteCerrado';
 import { RestauranteProvider, useRestauranteActivo } from './RestauranteActivo';
 import { SelectorRestaurante } from './SelectorRestaurante';
 
@@ -19,9 +20,29 @@ const SECCIONES: { ruta: string; etiqueta: string; icono: ReactNode }[] = [
   { ruta: 'ajustes', etiqueta: 'Ajustes', icono: <IconoAjustes /> },
 ];
 
+/**
+ * `?baja=<id>` es la vuelta de entrar otra vez: se mira ese restaurante y su sección de Ajustes abre la hoja (y quita el
+ * parámetro). Si ya no está abierto, no hay hoja que abrir: se quita aquí, para que no salte al volver a abrirlo.
+ */
+function useVueltaDeLaBaja() {
+  const { estado, elegir } = useRestauranteActivo();
+  const [consulta, setConsulta] = useSearchParams();
+  const baja = consulta.get('baja');
+  useEffect(() => {
+    if (!baja || estado.tipo !== 'listo') return;
+    const abierto = estado.restaurantes.some((r) => r.id === baja);
+    if (abierto || estado.bajas.some((b) => b.restaurante_id === baja)) elegir(baja);
+    if (!abierto) {
+      consulta.delete('baja');
+      setConsulta(consulta, { replace: true });
+    }
+  }, [baja, estado]);
+}
+
 function Contenido() {
-  const { estado, reintentar } = useRestauranteActivo();
+  const { estado, cerrado, reintentar } = useRestauranteActivo();
   const { salir } = useSesion();
+  useVueltaDeLaBaja();
 
   if (estado.tipo === 'cargando') {
     return (
@@ -49,7 +70,7 @@ function Contenido() {
       </EstadoVacio>
     );
   }
-  if (estado.restaurantes.length === 0) {
+  if (estado.restaurantes.length === 0 && estado.bajas.length === 0) {
     return (
       <EstadoVacio
         glifo="C"
@@ -69,6 +90,7 @@ function Contenido() {
       </EstadoVacio>
     );
   }
+  if (cerrado) return <RestauranteCerrado key={cerrado.id} baja={cerrado} />;
   return <Outlet />;
 }
 
@@ -110,22 +132,30 @@ function Navegacion() {
   );
 }
 
+/** Dado de baja no hay secciones a las que ir: el panel va sin navegación. */
+function Marco() {
+  const { cerrado } = useRestauranteActivo();
+  return (
+    <div className={estilos.armazon}>
+      {!cerrado && <Navegacion />}
+      <main className={`pantalla ${estilos.contenido} ${cerrado ? estilos.sinNavegacion : ''}`}>
+        <header className={estilos.cabecera}>
+          <span className={estilos.marca}>Carta</span>
+          <SelectorRestaurante />
+        </header>
+        <div className={e.lista}>
+          <Contenido />
+        </div>
+      </main>
+    </div>
+  );
+}
+
 /** Armazón del panel del operador: cabecera con selector, contenido y navegación de cinco secciones. */
 export default function Armazon() {
   return (
     <RestauranteProvider>
-      <div className={estilos.armazon}>
-        <Navegacion />
-        <main className={`pantalla ${estilos.contenido}`}>
-          <header className={estilos.cabecera}>
-            <span className={estilos.marca}>Carta</span>
-            <SelectorRestaurante />
-          </header>
-          <div className={e.lista}>
-            <Contenido />
-          </div>
-        </main>
-      </div>
+      <Marco />
     </RestauranteProvider>
   );
 }

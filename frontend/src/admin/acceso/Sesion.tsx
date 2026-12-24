@@ -48,8 +48,11 @@ export interface ContextoSesion {
   api: ClienteHttp;
   proveedor: ProveedorAcceso | null;
   entrarConGoogle(): Promise<void>;
-  enviarEnlace(correo: string): Promise<void>;
+  enviarEnlace(correo: string, vuelta?: string): Promise<void>;
   completarEnlace(url: string, correo: string): Promise<void>;
+  /** Volver a autenticarse con la misma cuenta. Lanzan `ErrorAcceso`; la sesión sigue en pie (AC-44.3). */
+  entrarOtraVezConGoogle(): Promise<void>;
+  completarEnlaceOtraVez(url: string): Promise<void>;
   salir(): Promise<void>;
   limpiarError(): void;
 }
@@ -218,10 +221,19 @@ export function SesionProvider({
           setError(e as ErrorAcceso);
         }
       },
-      enviarEnlace: async (correo) => {
+      enviarEnlace: async (correo, vuelta) => {
         setError(null);
         if (!proveedorRef.current) throw sinProveedor();
-        await proveedorRef.current.enviarEnlace(correo);
+        await proveedorRef.current.enviarEnlace(correo, ...(vuelta ? [vuelta] : []));
+      },
+      entrarOtraVezConGoogle: async () => {
+        // Sin ningún `await` antes de pedirlo: la ventana de Google sólo abre dentro del toque.
+        if (!proveedorRef.current) throw sinProveedor();
+        token.current = await proveedorRef.current.entrarOtraVezConGoogle();
+      },
+      completarEnlaceOtraVez: async (url) => {
+        if (!proveedorRef.current) throw sinProveedor();
+        token.current = await proveedorRef.current.completarEnlaceOtraVez(url);
       },
       completarEnlace: async (url, correo) => {
         setError(null);

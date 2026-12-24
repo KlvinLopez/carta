@@ -565,6 +565,8 @@ describe('ruta /admin/alta', () => {
       enviarEnlace: vi.fn(),
       esEnlace: vi.fn(async () => false),
       completarEnlace: vi.fn(),
+      entrarOtraVezConGoogle: vi.fn(),
+      completarEnlaceOtraVez: vi.fn(),
       renovar: vi.fn(async () => 'tok'),
       salir: vi.fn(async () => alCambiar(null, null)),
       suscribir: vi.fn((cambio: typeof alCambiar) => {
