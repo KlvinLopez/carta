@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-24",
-  "actualizado_texto": "24 de diciembre de 2026: medí otra vez los restaurantes de 40 mesas (B19) y hay una pregunta abierta, sin prisa: cuándo medirlo en staging (B29). Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el correo hola@carta.cooking (P14); los agentes de prueba en tu laptop (P10); el respaldo de cada hora y la copia del disco (P12) y dos cuentas desde tu laptop (P13)",
-  "edicion": "2026-12-24-1",
+  "actualizado_texto": "24 de diciembre de 2026: contestaste B29. Ahora no hay ninguna pregunta abierta. Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el correo hola@carta.cooking (P14); el respaldo de cada hora y la copia del disco (P12), que ya puedes empezar en staging; los agentes de prueba en tu laptop (P10) y dos cuentas desde tu laptop (P13)",
+  "edicion": "2026-12-24-2",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -317,81 +317,6 @@
   ],
   "tarjetas": [
     {
-      "id": "B29", "seccion": "decidir", "grupo": "capacidad",
-      "corto": "Cuándo medir 40 mesas en staging",
-      "titulo": "¿Cuándo medimos en staging cuántos restaurantes de 40 mesas caben?",
-      "cuando": "Antes de vender el plan de 40 mesas",
-      "escena": {
-        "titulo": "La tarde en que lo mides",
-        "pasos": [
-          {
-            "a": "calvin",
-            "como": "Tú, en tu laptop",
-            "t": "Con un comando llenas staging de restaurantes de prueba de 40 mesas."
-          },
-          {"a": "calvin", "como": "Tu laptop", "t": "Hace de 480 comensales y 24 meseros a la vez, desde tu internet."},
-          {
-            "a": "carta",
-            "como": "Cloudflare",
-            "t": "Ve hasta 1,338 peticiones en 10 segundos desde una sola casa. Su tope es 300: sin permiso, la bloquea.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "calvin",
-            "como": "Tú, en Cloudflare",
-            "t": "Antes le diste un permiso temporal: sólo para tu conexión y sólo en staging. Al terminar lo borras.",
-            "tipo": "ok"
-          },
-          {
-            "a": "carta",
-            "como": "La maestra",
-            "t": "Lee en el servidor cuánto tardó cada respuesta y te dice cuántos caben.",
-            "tipo": "ok"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Lo que pide de ti",
-          "columnas": ["Al vender", "Ahora"],
-          "filas": [
-            ["Tu tiempo", "Unas 2 horas", "Unas 2 horas"],
-            ["Qué código se mide", "El que vas a vender", "El de hoy, que todavía cambia"],
-            ["Mientras tanto, el límite", "2", "2"],
-            ["Alguien más en staging", "No", "No"]
-          ]
-        }
-      ],
-      "problema": [
-        "Lo medido hoy es en la nube de la sesión, no en Railway: puede tener más o menos procesador.",
-        "Faltan tareas que tocan el servidor (los avisos al dueño y el panel en su dirección), así que medir ahora probablemente obligue a repetir.",
-        "Las 2 horas son tres corridas de 27 minutos, medidas hoy, más prepararlo [supuesto]. Casi todo es esperar."
-      ],
-      "relacion": [],
-      "fuente": "docs/plan/perf/2026-12-19-carga-local.md («40 mesas con el código del 24 de diciembre» y «Lo que falta en staging»); deploy/railway/README.md, «Para la maestra: Cloudflare», punto 4",
-      "opciones": [
-        {
-          "t": "Cuando vayas a vender el plan de 40 mesas",
-          "rec": true,
-          "efectos": [
-            "No haces nada ahora y no detiene el piloto.",
-            "El límite sigue en 2 restaurantes de 40 mesas a la vez.",
-            "Antes de vender, la maestra te da los pasos, comando por comando."
-          ]
-        },
-        {
-          "t": "Esta semana, desde mi laptop",
-          "efectos": [
-            "La maestra te escribe los pasos y te avisa antes de cada corrida.",
-            "Tú creas el permiso temporal en Cloudflare y lo borras al terminar. La regla de 300 no cambia para nadie más.",
-            "Si el servidor cambia mucho antes de vender, habrá que repetirla."
-          ]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
-    },
-    {
       "id": "B27", "seccion": "hecho",
       "titulo": "La nota para la cocina la sigue leyendo toda la mesa, y la app lo dice",
       "visual": [
@@ -445,8 +370,8 @@
       "titulo": "Cuántos restaurantes de 40 mesas aceptamos",
       "tu_respuesta": "Dejarlo en 2 y decidir con la medición de staging.",
       "decision": "El límite se queda en 2 restaurantes de 40 mesas a la vez. No se construye nada más por ahora. En la prueba del 24 de diciembre, con el código de hoy, cupieron 4; el límite sube cuando lo confirme el servidor de verdad, en staging.",
-      "quien": "La maestra ya midió en la nube de la sesión. Cuándo se mide en staging lo decides en B29.",
-      "tu_parte": "Contestar B29.",
+      "quien": "La maestra ya midió en la nube de la sesión. La medición de staging es B29.",
+      "tu_parte": "Nada por ahora: sigue en B29.",
       "cuando": "Antes de vender el plan de 40 mesas",
       "fuente": "docs/plan/perf/2026-12-19-carga-local.md («40 mesas con el código del 24 de diciembre»); docs/plan/02_Arquitectura_v1.md §10.1 y §10.2",
       "visual": [
@@ -467,6 +392,45 @@
         "No se sabe cuánto de la mejora es del código y cuánto de la máquina: es el mismo modelo de procesador, pero hoy no se repitió el código de antes.",
         "Con más de 4 no se probó."
       ]
+    },
+    {
+      "id": "B29", "seccion": "por_hacer",
+      "titulo": "Cuándo medimos en staging los restaurantes de 40 mesas",
+      "tu_respuesta": "Cuando vayas a vender el plan de 40 mesas.",
+      "decision": "Se mide en staging justo antes de vender el plan de 40 mesas, con el código que se va a vender. Hasta entonces el límite es de 2 restaurantes de 40 mesas a la vez.",
+      "quien": "La maestra escribe los pasos, comando por comando, y te avisa antes de cada corrida.",
+      "tu_parte": "Avisar cuando vayas a vender ese plan. Son unas 2 horas desde tu laptop, casi todo esperar [supuesto], con un permiso temporal en Cloudflare que borras al terminar.",
+      "cuando": "Antes de vender el plan de 40 mesas",
+      "fuente": "docs/plan/perf/2026-12-19-carga-local.md («40 mesas con el código del 24 de diciembre» y «Lo que falta en staging»); deploy/railway/README.md, «Para la maestra: Cloudflare», punto 4",
+      "escena": {
+        "titulo": "La tarde en que lo mides",
+        "pasos": [
+          {
+            "a": "calvin",
+            "como": "Tú, en tu laptop",
+            "t": "Con un comando llenas staging de restaurantes de prueba de 40 mesas."
+          },
+          {"a": "calvin", "como": "Tu laptop", "t": "Hace de 480 comensales y 24 meseros a la vez, desde tu internet."},
+          {
+            "a": "carta",
+            "como": "Cloudflare",
+            "t": "Ve hasta 1,338 peticiones en 10 segundos desde una sola casa. Su tope es 300: sin permiso, la bloquea.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "calvin",
+            "como": "Tú, en Cloudflare",
+            "t": "Antes le diste un permiso temporal: sólo para tu conexión y sólo en staging. Al terminar lo borras.",
+            "tipo": "ok"
+          },
+          {
+            "a": "carta",
+            "como": "La maestra",
+            "t": "Lee en el servidor cuánto tardó cada respuesta y te dice cuántos caben.",
+            "tipo": "ok"
+          }
+        ]
+      }
     },
     {
       "id": "B21", "seccion": "por_hacer",
