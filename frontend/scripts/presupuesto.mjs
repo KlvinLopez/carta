@@ -19,7 +19,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { archivosDeLaPrecarga, calcularArmazon, listarDist } from './armazon.mjs';
+import { archivosDeLaPrecarga, calcularArmazon, listarDist, loQueArrastra } from './armazon.mjs';
 
 const LIMITE_BYTES = 250 * 1024;
 const raiz = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -73,6 +73,13 @@ const html = readFileSync(indice, 'utf8');
 const htmlPanel = readFileSync(indicePanel, 'utf8');
 const rutas = inicialesDe('index.html', html);
 const rutasPanel = inicialesDe('panel.html', htmlPanel);
+// El panel con sesión es un trozo aparte de la página del correo (T-4.58), y todo dueño lo baja antes de ver nada: sin
+// sumarlo, ni su peso ni un SDK que se le cuele saldrían en ninguna cuenta.
+const conSesion = listarDist(dist).filter((n) => /^panel-assets\/AreaConSesion-[\w-]+\.js$/.test(n));
+if (conSesion.length !== 1) fallar(`\nCode splitting roto: se esperaba un dist/panel-assets/AreaConSesion-*.js y hay ${conSesion.length}.`);
+for (const entrada of [...rutasPanel].filter((r) => r.endsWith('.js'))) {
+  for (const ruta of loQueArrastra(dist, entrada.replace(/^\//, ''), conSesion[0])) rutasPanel.add(`/${ruta}`);
+}
 
 /** Ruta absoluta dentro de dist/, o falla si apunta fuera. */
 function archivoDe(ruta) {
@@ -113,7 +120,7 @@ function medir(titulo, pagina, contenidoHtml, referencias) {
 }
 
 const totalGzip = medir('Bundle inicial de la carta (lo que carga la primera pantalla)', 'index.html', html, rutas);
-const totalGzipPanel = medir('Bundle inicial del panel', 'panel.html', htmlPanel, rutasPanel);
+const totalGzipPanel = medir('Bundle inicial del panel (con la sesión, que todo dueño baja)', 'panel.html', htmlPanel, rutasPanel);
 
 // Guarda del SDK de Firebase (T-1.10): pesa ~47 KB gzip y sólo lo necesita `/admin`. Si alguna forma
 // de import (estático, `import 'firebase/auth'` con efecto lateral, `export … from`, `require`) lo
@@ -132,8 +139,7 @@ const conSentry = [...rutas]
   .map((ruta) => [ruta, readFileSync(archivoDe(ruta), 'utf8')])
   .filter(([, contenido]) => MARCAS_SENTRY.some((marca) => contenido.includes(marca)))
   .map(([ruta]) => ruta);
-// En el panel, la configuración de Firebase (con su `authDomain`) va en la entrada desde que el área no es un trozo
-// aparte: su marca del SDK es sólo la del cliente de la API de Google, que la app no escribe.
+// En el panel, la configuración de Firebase (con su `authDomain`) sí va en lo que baja todo dueño: su marca del SDK es sólo la del cliente de la API de Google, que la app no escribe.
 const conSdkEnElPanel = [...rutasPanel].filter((ruta) => readFileSync(archivoDe(ruta), 'utf8').includes('identitytoolkit'));
 const conSentryEnElPanel = [...rutasPanel].filter((ruta) => MARCAS_SENTRY.some((marca) => readFileSync(archivoDe(ruta), 'utf8').includes(marca)));
 if (conSdkEnElPanel.length > 0) {

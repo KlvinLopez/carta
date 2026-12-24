@@ -33,9 +33,23 @@ function dependenciasDelImport(codigoEntrada, destino) {
   if (!tabla) return [];
   const archivos = [...tabla[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
   const nombre = destino.split('/').pop();
-  const llamada = new RegExp(`import\\("\\./${nombre.replace(/[.]/g, '\\.')}"\\),__vite__mapDeps\\(\\[([\\d,]+)\\]\\)`).exec(codigoEntrada);
+  // El minificador escribe el nombre con acentos graves y, si el trozo comparte exportaciones, un `.then(e=>e.t)`.
+  const llamada = new RegExp(`import\\(["'\`]\\./${nombre.replace(/[.]/g, '\\.')}["'\`]\\)(?:\\.then\\([\\w$]+=>[\\w$.]+\\))?,__vite__mapDeps\\(\\[([\\d,]+)\\]\\)`).exec(codigoEntrada);
   if (!llamada) return [destino];
   return llamada[1].split(',').map((i) => archivos[Number(i)]).filter(Boolean);
+}
+
+/** Lo que se descarga con el `import()` de `destino` desde `entrada`: el trozo, lo que Vite pide con él y sus imports. */
+export function loQueArrastra(dist, entrada, destino) {
+  const vistos = new Set();
+  const pendientes = [destino, ...dependenciasDelImport(leer(dist, entrada), destino)];
+  while (pendientes.length > 0) {
+    const ruta = pendientes.pop();
+    if (vistos.has(ruta)) continue;
+    vistos.add(ruta);
+    if (ruta.endsWith('.js')) pendientes.push(...importsEstaticos(dist, ruta));
+  }
+  return vistos;
 }
 
 export function calcularArmazon(dist, archivos) {

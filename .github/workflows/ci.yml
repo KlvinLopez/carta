@@ -372,12 +372,11 @@ jobs:
           VITE_FIREBASE_AUTH_DOMAIN: carta-ci.firebaseapp.com
           VITE_FIREBASE_PROJECT_ID: carta-ci
           VITE_FIREBASE_APP_ID: "1:1:web:ci"
-        # Con una variable mal escrita el build saldría igual: se busca su valor en lo que carga el panel.
+        # Con una variable mal escrita el build saldría igual: se busca su valor en los archivos del panel.
         run: |
           npm --prefix frontend run build
           node frontend/scripts/presupuesto.mjs
-          trozo="$(grep -o '<script[^>]*src="/panel-assets/[A-Za-z0-9_.-]*\.js"' frontend/dist/panel.html | grep -o 'panel-assets/[A-Za-z0-9_.-]*\.js')"
-          grep -q 'carta-ci\.firebaseapp' "frontend/dist/$trozo"
+          grep -lr 'carta-ci\.firebaseapp' frontend/dist/panel-assets
 
   contrato:
     # Desfase entre el backend y el frontend (T-2.7): regenera el contrato OpenAPI del frontend y sus tipos desde
