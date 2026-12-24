@@ -8,7 +8,8 @@
  *
  * El panel es el de verdad, servido por Vite con una página temporal que sólo cambia quién es el dueño (aquí no hay
  * Firebase): `guion-baja.html` + `src/guion-baja.tsx`, que se borran al terminar. «Entrar con Google» entrega el token
- * con `.ahora`, que `servidor_de_guiones.py` cuenta como recién entrado. El comensal usa el build que sirve la API.
+ * con `.ahora`, que `servidor_de_guiones.py` cuenta como recién entrado. El comensal usa el build que sirve la API. Vite se
+ * abre en `panel.localhost`: su proxy conserva ese nombre, y por él la API sabe que le habla el panel (ADR-023).
  *
  * Comprueba: el QR enseña la carta → con una mesa abierta no hay baja y se dice cuál → con la mesa libre pide entrar
  * otra vez y nada se manda solo → dada de baja el QR ya no entra y la carta se sigue descargando → «Volver a abrir» y
@@ -29,6 +30,7 @@ import {
   PersonalDeGuion,
   prepararServidor,
   RAIZ,
+  resumirMotor,
   SLUG,
   unirseEnPantalla,
 } from './comun.mjs';
@@ -39,6 +41,8 @@ if (capturas) mkdirSync(capturas, { recursive: true });
 
 const fallos = [];
 let comprobaciones = 0;
+/** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
+const PASOS = 39;
 function comprobar(nombre, condicion, detalle = '') {
   comprobaciones += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -126,11 +130,12 @@ async function main() {
     const { createServer } = await import(pathToFileURL(join(frontend, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
     vite = await createServer({
       root: frontend,
-      server: { port: 0, host: '127.0.0.1', proxy: { '/api': { target: servidor.origen } } },
+      // Derecho a uvicorn: en WebKit `origen` es el frente con HTTPS, cuyo certificado Vite no aceptaría.
+      server: { port: 0, host: '127.0.0.1', proxy: { '/api': { target: `http://localhost:${servidor.puerto}` } } },
       logLevel: 'error',
     });
     await vite.listen();
-    const panel = `http://127.0.0.1:${vite.httpServer.address().port}/guion-baja.html`;
+    const panel = `http://panel.localhost:${vite.httpServer.address().port}/guion-baja.html`;
 
     const [mesa] = servidor.mesas();
     const qr = `${servidor.origen}/m/${encodeURIComponent(mesa.codigo)}`;
@@ -329,11 +334,13 @@ await main().catch((error) => {
   console.log(limpio(`FALLO — ${error instanceof Error ? error.message : error}`));
   process.exitCode = 1;
 });
-if (process.exitCode) {
+const interrumpido = Boolean(process.exitCode);
+const completos = resumirMotor(comprobaciones, PASOS);
+if (interrumpido) {
   console.log(`✗ Se detuvo tras ${comprobaciones} comprobaciones.`);
 } else if (fallos.length > 0) {
   console.log(`✗ ${fallos.length} de ${comprobaciones} comprobaciones fallaron.`);
   process.exitCode = 1;
-} else {
+} else if (completos) {
   console.log(`✓ ${comprobaciones} de ${comprobaciones} comprobaciones.`);
 }

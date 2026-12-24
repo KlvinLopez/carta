@@ -10,7 +10,8 @@
  * Prepara su propio servidor (`comun.mjs`: base nueva, semilla, uvicorn con dos workers y el dueño de guiones) y usa
  * la **variante segura**, la de un restaurante nuevo: los comensales son peticiones HTTP que se unen con las cifras que
  * les da otro aparato del personal (Lupita, por la API); Marisol, capitana, es el navegador. Ni el código de la mesa,
- * ni las cifras ni las cookies se imprimen. Con `VERBOSO=1`, al fallar enseña el texto de la pantalla (tachado).
+ * ni las cifras ni las cookies se imprimen. En WebKit (`MOTOR=webkit`, T-4.51) la tablet de la barra va sin *service
+ * worker*, porque el paso H le retiene una lectura y `page.route` no ve las de una página que él controla. Con `VERBOSO=1`, al fallar enseña el texto de la pantalla (tachado).
  *
  * Una línea `ok` o `FALLO` por paso; código 0 sólo si todos pasan:
  *   A. cerrar cuentas → validar los dos pagos → mesa limpia (la mesa queda libre en la base);
@@ -36,11 +37,16 @@
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
-import { abrirNavegador, ComensalHttp, esperar as espera, limpio, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, secreto, SLUG, unirseEnPantalla } from './comun.mjs';
+import {
+  abrirNavegador, ComensalHttp, esperar as espera, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor,
+  secreto, SLUG, unirseEnPantalla, WEBKIT,
+} from './comun.mjs';
 
 const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
+/** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
+const PASOS = 8;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -63,13 +69,13 @@ async function main() {
   const nA = mesaA.numero;
   const nB = mesaB.numero;
   const sentar = (mesa) => ComensalHttp.sentar(servidor, salon, mesa);
-  const menu = await (await fetch(`${ORIGEN}/api/v1/p/menu/${SLUG}`)).json();
+  const menu = (await pedir(`${ORIGEN}/api/v1/p/menu/${SLUG}`, { puerto: servidor.puerto })).datos;
   const disponibles = menu.categorias.flatMap((c) => c.platillos).filter((p) => p.disponible !== false);
   const { id: platillo, nombre: nombrePlatillo } = disponibles[0];
   const otroPlatillo = disponibles.find((p) => p.id !== platillo && p.nombre !== nombrePlatillo); // el que se cancela en G
 
   const navegador = await abrirNavegador();
-  const pagina = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 820, height: 1180 } })).newPage();
+  const pagina = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 820, height: 1180 }, ...(WEBKIT && { serviceWorkers: 'block' }) })).newPage();
   // Cuántos tonos pide la app del personal: cada aviso sonoro son dos.
   await pagina.addInitScript(() => {
     window.__tonos = 0;
@@ -331,28 +337,34 @@ async function main() {
       let soltar = () => {};
       const retenida = new Promise((r) => (soltar = r));
       let primera = true;
+      let retenidaDeVerdad = false; // que conste: sin retenerla, lo de «al abrir no suena» no prueba nada
       await pagina.route('**/api/v1/op/mesas', async (ruta) => {
         const retener = primera;
         primera = false;
-        if (retener) await retenida;
+        if (retener) {
+          retenidaDeVerdad = true;
+          await retenida;
+        }
         await ruta.continue();
       });
       await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
       await espera(1000);
       await pagina.mouse.click(5, 5);
+      const alTocar = retenidaDeVerdad;
       soltar();
       await tarjeta(mesaH.numero).waitFor();
       await espera(1500); // lo que ya estaba al abrir no suena
       await pagina.unroute('**/api/v1/op/mesas');
+      return alTocar;
     };
-    await alaLista();
+    const retuvoUna = await alaLista();
     const antes = await tonos();
     await haceQue('79 minutes 50 seconds');
     const enLista = aviso.getByRole('button', { name: titulo });
     const sale = await enLista.waitFor({ timeout: 50_000 }).then(() => true, () => false);
     await espera(1000);
     const sono = (await tonos()) - antes;
-    await alaLista();
+    const retuvoOtra = await alaLista();
     const alAbrir = (await enLista.isVisible()) && (await tonos()) === 0;
     await aviso.getByRole('button', { name: `Todo bien en la mesa ${mesaH.numero}` }).click();
     const seQuita = await enLista.waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
@@ -373,7 +385,7 @@ async function main() {
     await seguro.getByRole('button', { name: 'Sí, cerrar' }).click();
     const cerrada = (await pagina.getByRole('button', { name: /^Validar el pago de / }).first().waitFor({ timeout: 8000 }).then(() => true, () => false)) && cerradas() === '1';
     const yaSeMovio = await aviso.waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
-    const pasosH = { sale, unaVez: sono === 2, alAbrir, seQuita, porCobrar, sinLiberar, nada, cerrada, yaSeMovio };
+    const pasosH = { lecturaRetenida: retuvoUna && retuvoOtra, sale, unaVez: sono === 2, alAbrir, seQuita, porCobrar, sinLiberar, nada, cerrada, yaSeMovio };
     const falloH = Object.keys(pasosH).filter((k) => !pasosH[k]);
     anotar('H. mesa sin movimiento: suena una vez al cruzar, al abrir no suena, «Todo bien» la reinicia y «Cerrar la cuenta» pregunta antes', falloH.length === 0, `falló: ${falloH.join(', ')} (tonos ${sono})`);
 
@@ -405,13 +417,18 @@ async function main() {
   } finally {
     await navegador.close();
   }
-  const fallos = resultados.filter((r) => !r).length;
-  console.log(`${resultados.length - fallos} de ${resultados.length} pasos ok`);
-  await servidor.detener();
-  process.exit(fallos === 0 && resultados.length === 8 ? 0 : 1);
 }
-await main().catch(async (e) => {
+
+// La cuenta va fuera de `main`: un `return` temprano dentro no se la salta.
+try {
+  await main();
+} catch (e) {
   console.error(limpio(e.message));
+  process.exitCode = 1;
+} finally {
   await servidor?.detener();
-  process.exit(1);
-});
+}
+const fallos = resultados.filter((r) => !r).length;
+console.log(`${resultados.length - fallos} de ${resultados.length} pasos ok`);
+const completos = resumirMotor(resultados.length, PASOS);
+process.exit(fallos === 0 && completos && !process.exitCode ? 0 : 1);

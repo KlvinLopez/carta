@@ -34,6 +34,12 @@ DIBUJOS = {"cadena", "arbol", "lista", "comparar", "barras", "telefonos"}
 TIPOS_PASO = {None, "ok", "alerta"}
 COLORES = {None, "verde", "amarillo", "rojo"}
 
+# Los pasos de Calvin van en el orden en que se hacen y se bastan solos (regla del 24 de diciembre de 2026).
+CITA_PASO = re.compile(r"\{(P\d+)\}")
+ENLACE = re.compile(r"\[([^\]]+)\]\((https://[^\s)]+)\)")
+# Lo que manda a buscar a otro lado: una tarea, una sección, un documento o la clave de un paso sin sus llaves.
+DE_FUERA = re.compile(r"\bT-\d|§|\.md\b|\b[Ss]ecci[óo]n [A-Z0-9]|(?<!\{)\bP\d{1,2}\b")
+
 
 class Registro:
     def __init__(self, datos):
@@ -53,6 +59,7 @@ class Registro:
             "regla",
             "actores",
             "grupos",
+            "tandas",
             "secciones",
             "tarjetas",
             "pasos",
@@ -71,8 +78,7 @@ class Registro:
             vistos.add(x.get("id"))
         for t in d["tarjetas"]:
             self.tarjeta(t, vistos)
-        for p in d["pasos"]:
-            self.paso(p)
+        self.pasos(d["pasos"])
 
     def tarjeta(self, t, ids):
         i = t.get("id", "?")
@@ -98,7 +104,9 @@ class Registro:
             self.error(i, "una tarjeta por hacer dice lo decidido en «decision»")
         if s == "hecho" and not t.get("pr"):
             self.error(i, "una tarjeta hecha lleva el enlace de su PR en «pr»")
-        if t.get("pr") and not re.fullmatch(r"https://github\.com/KlvinLopez/carta/pull/\d+", t["pr"]):
+        if t.get("pr") and not re.fullmatch(
+            r"https://github\.com/KlvinLopez/carta/pull/\d+", t["pr"]
+        ):
             self.error(i, "«pr» es el enlace de un PR de KlvinLopez/carta")
         opciones = t.get("opciones") or []
         recomendadas = sum(1 for o in opciones if o.get("rec"))
@@ -168,11 +176,61 @@ class Registro:
         for r in n["ramas"]:
             self.rama(donde, r.get("a") or {})
 
-    def paso(self, p):
-        i = p.get("id", "?")
-        for clave in ("id", "titulo", "pasos"):
-            if not p.get(clave):
-                self.error(i, f"falta «{clave}»")
+    def pasos(self, pasos):
+        """El orden de la lista es el orden en que se hacen: lo que un paso necesita o menciona va antes que él."""
+        todos = {p.get("id") for p in pasos}
+        tandas = list(self.d["tandas"])
+        antes, ultima = set(), 0
+        for p in pasos:
+            i = p.get("id", "?")
+            for clave in (
+                "id",
+                "corto",
+                "titulo",
+                "tanda",
+                "tiempo",
+                "con",
+                "por_que",
+                "sirve",
+                "pasos",
+            ):
+                if not p.get(clave):
+                    self.error(i, f"falta «{clave}»")
+            if p.get("tanda") not in tandas:
+                self.error(i, f"tanda «{p.get('tanda')}» no existe")
+            elif tandas.index(p["tanda"]) < ultima:
+                self.error(i, f"su tanda «{p['tanda']}» va antes que la del paso de arriba")
+            else:
+                ultima = tandas.index(p["tanda"])
+            for ref in p.get("antes") or []:
+                if ref not in antes:
+                    self.error(i, f"necesita {ref}, que no está más arriba")
+            for ref in CITA_PASO.findall(p.get("sirve") or ""):
+                if ref not in todos:
+                    self.error(i, f"«sirve» menciona {ref}, que no existe")
+            textos = [("titulo", p.get("titulo")), ("por_que", p.get("por_que"))]
+            for n, x in enumerate(p.get("pasos") or [], 1):
+                textos.append((f"renglón {n}", self.renglon(i, n, x)))
+            for donde, texto in textos:
+                visible = ENLACE.sub(r"\1", texto or "")
+                if hallado := DE_FUERA.search(visible):
+                    self.error(i, f"{donde} manda a otro lado: «{hallado.group()}»")
+                for ref in CITA_PASO.findall(texto or ""):
+                    if ref not in antes:
+                        self.error(i, f"{donde} menciona {ref}, que no está más arriba")
+            antes.add(p.get("id"))
+
+    def renglon(self, i, n, x):
+        """Un renglón es un texto, `{"parte"}` (el rótulo de una parte) o `{"t", "copia"}` (con algo que se copia)."""
+        if isinstance(x, str):
+            return x
+        if set(x) == {"parte"}:
+            return x["parte"]
+        copia = x.get("copia")
+        copias = copia if isinstance(copia, list) else [copia]
+        if set(x) != {"t", "copia"} or not all(isinstance(c, str) and c for c in copias):
+            self.error(i, f"renglón {n}: debe ser un texto, «parte» o «t» con «copia»")
+        return x.get("t")
 
     def verificar(self):
         """Cada afirmación del registro sobre el código o sobre una medición se comprueba contra el

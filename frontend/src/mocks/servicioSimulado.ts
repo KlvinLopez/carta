@@ -52,15 +52,17 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
   const servicio: ServicioAlta = {
     async crearRestaurante({ nombre, email, logo_url }) {
       registrar('crearRestaurante', { nombre, email, logo_url });
+      const slug = nombre
+        .normalize('NFD')
+        .replace(/[̀-ͯ]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
       const restaurante: Restaurante = {
         id: '00000000-0000-4000-8000-0000000000a1',
         nombre,
-        slug: nombre
-          .normalize('NFD')
-          .replace(/[̀-ͯ]/g, '')
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/^-|-$/g, ''),
+        slug,
+        enlace_personal: `https://carta.cooking/staff/${slug}`,
         email: email ?? null,
         logo_url: logo_url ?? null,
         tema: 'vino',

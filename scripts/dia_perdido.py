@@ -3,6 +3,9 @@
 
     uv run python scripts/dia_perdido.py antes|despues|comprobar|envejecido --api URL --estado ARCHIVO
 
+`--api` es la dirección de la carta. Lo del dueño va al mismo servidor con el `Host` de `--panel`
+(ADR-023).
+
 Son cuatro momentos de La Ceiba (la semilla), cada uno contra el servidor que el guion levantó:
 
 - `antes`: lo que ya existía a la hora del respaldo (dos aparatos con su persona dentro, un comensal con
@@ -107,8 +110,9 @@ def comprobar(frase: str, cumple: bool, visto: object = "") -> None:
 class Restaurante:
     """La API del dueño y las pocas vueltas que da un teléfono para entrar."""
 
-    def __init__(self, api: str) -> None:
+    def __init__(self, api: str, panel: str = "panel.localhost") -> None:
         self.api = api
+        self._panel = panel
         self._token = os.environ["CARTA_GUION_TOKEN"]
         lista = exigir("los restaurantes del dueño", self.admin("GET", "/restaurantes"), 200)
         self.rid = next(r["id"] for r in lista if r["slug"] == SLUG)
@@ -118,7 +122,7 @@ class Restaurante:
             metodo,
             f"{self.api}/api/v1/admin{ruta}",
             json=cuerpo,
-            headers={"Authorization": f"Bearer {self._token}"},
+            headers={"Authorization": f"Bearer {self._token}", "Host": self._panel},
             timeout=PLAZO_S,
         )
         return r.status_code, r.json() if r.content else None
@@ -530,13 +534,14 @@ def main(argumentos: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="El día que se pierde al volver a un respaldo (T-4.37)")
     p.add_argument("momento", choices=("antes", "despues", "comprobar", "envejecido"))
     p.add_argument("--api", required=True)
+    p.add_argument("--panel", default="panel.localhost", help="el `Host` de la API del dueño")
     p.add_argument("--estado", type=Path, required=True)
     a = p.parse_args(argumentos)
     if urlsplit(a.api).hostname not in {"localhost", "127.0.0.1"}:
         print("dia_perdido: sólo contra un servidor de esta máquina", file=sys.stderr)
         return 2
     try:
-        ceiba = Restaurante(a.api)
+        ceiba = Restaurante(a.api, a.panel)
         if a.momento == "antes":
             estado = antes(ceiba)
         else:

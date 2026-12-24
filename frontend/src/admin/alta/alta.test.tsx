@@ -543,7 +543,8 @@ describe('pasos 5 a 7 · mesas, personal y listo', () => {
     expect(screen.getByLabelText('PIN (4 a 6 números)')).toHaveValue('');
   });
 
-  it('recorre los siete pasos y termina con los enlaces del menú y del personal', async () => {
+  // @ac AC-43.9
+  it('recorre los siete pasos y termina con los enlaces del menú y del personal, los dos de la carta', async () => {
     vi.spyOn(descarga, 'guardarComoArchivo').mockImplementation(() => {});
     const { sim, u } = montar();
     await hastaRevision(u);
@@ -560,7 +561,7 @@ describe('pasos 5 a 7 · mesas, personal y listo', () => {
     expect(screen.getByText('Paso 7 de 7', { exact: false })).toBeInTheDocument();
     const menu = screen.getByRole('link', { name: /carta\.cooking\/m\// });
     expect(menu).toHaveAttribute('href', 'https://carta.cooking/m/Jx3k9QwLmN2pR7sT4vY8z1');
-    expect(screen.getByRole('link', { name: new RegExp(`/staff/taqueria-el-paso$`) })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'https://carta.cooking/staff/taqueria-el-paso' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ir a mi panel' })).toHaveAttribute('href', '/admin/menu');
     expect(sim.veces('confirmarImportacion')).toBe(1);
   });

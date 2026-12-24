@@ -142,8 +142,25 @@ textarea.nota:focus{outline:3px solid var(--dorado)}
 .datos dd{margin:0}
 .paso-n{counter-reset:p;list-style:none;padding:0;margin:0;display:grid;gap:8px}
 .paso-n li{counter-increment:p;display:grid;grid-template-columns:32px 1fr;gap:10px;align-items:start}
-.paso-n li>span{min-width:0;overflow-wrap:anywhere}
-.paso-n li:before{content:counter(p);width:32px;height:32px;border-radius:50%;background:var(--vino);color:#fff;display:grid;place-items:center;font-weight:700;font-size:.9rem}
+.paso-n li>div{min-width:0;overflow-wrap:break-word;padding-top:3px}
+.paso-n li.parte{display:block;margin-top:14px;font-weight:700;color:var(--vino)}
+.paso-n li.parte:first-child{margin-top:0}
+.paso-n li.parte{counter-increment:none}
+.paso-n li:not(.parte):before{content:counter(p);width:32px;height:32px;border-radius:50%;background:var(--vino);color:#fff;display:grid;place-items:center;font-weight:700;font-size:.9rem}
+.copia{display:flex;align-items:center;gap:8px;background:var(--tinta);border-radius:20px;padding:6px 6px 6px 14px;margin-top:8px}
+.copia pre{flex:1;min-width:0;margin:0;padding:6px 0;overflow-x:auto;color:#F5EEE3;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.copia .boton{flex:none;align-self:flex-end;padding:0 16px;font-size:.88rem}
+details.tuyo>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:46px 1fr 22px;gap:12px;align-items:center;min-height:46px;border-radius:20px}
+details.tuyo>summary::-webkit-details-marker{display:none}
+details.tuyo>summary:after{content:"";width:10px;height:10px;border-right:2.5px solid var(--vino2);border-bottom:2.5px solid var(--vino2);transform:rotate(45deg);justify-self:center;transition:transform .35s var(--resorte)}
+details.tuyo[open]>summary:after{transform:rotate(225deg)}
+details.tuyo>summary:focus-visible{outline:3px solid var(--dorado);outline-offset:4px}
+.orden{width:46px;height:46px;border-radius:50%;background:linear-gradient(135deg,var(--vino),var(--vino2));color:#fff;display:grid;place-items:center;font-family:"DM Serif Display",Georgia,serif;font-size:1.35rem}
+.renglon{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:5px;font-size:.86rem;color:var(--tinta2)}
+.clave{font-weight:700;color:var(--tinta3)}
+.estado{background:var(--verdeT);color:var(--verde);border-radius:999px;padding:2px 10px;font-weight:700}
+article.tarjeta.del-paso{padding:16px 18px;margin-bottom:12px}
+.del-paso .datos{margin:14px 0 18px}
 .mensaje{position:relative;margin-top:12px}
 .mensaje pre{white-space:pre-wrap;word-break:break-word;background:var(--tinta);color:#F5EEE3;border-radius:20px;padding:16px 14px 56px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin:0}
 .boton{border:0;border-radius:999px;min-height:44px;padding:0 20px;font:600 .95rem "DM Sans",system-ui,sans-serif;cursor:pointer;background:linear-gradient(135deg,var(--vino),var(--vino2));color:#fff;transition:transform .35s var(--resorte)}
@@ -262,9 +279,23 @@ function tarjeta(t){
  if(t.fuente)h+=`<p class="fuente">Fuente: ${esc(t.fuente)}</p>`;
  return h+`</article>`;
 }
-function pasoTuyo(p){
- return `<article class="tarjeta" id="t-${p.id}"><div class="cima"><span class="id">${esc(p.id)}</span>${p.cuando?`<span class="cuando">${esc(p.cuando)}</span>`:""}</div><h3>${esc(p.titulo)}</h3>${p.por_que?`<p class="sub" style="margin:8px 0 14px">${esc(p.por_que)}</p>`:""}<ol class="paso-n">${p.pasos.map(s=>`<li><span>${esc(s)}</span></li>`).join("")}</ol>${p.mensaje?`<div class="mensaje"><pre id="msg-${p.id}">${esc(p.mensaje)}</pre><button class="boton" type="button" data-copiar="msg-${p.id}">Copiar mensaje</button></div>`:""}</article>`;
+const pasoPorId=Object.fromEntries(R.pasos.map(p=>[p.id,p]));
+const alPaso=id=>`<a href="#t-${id}">${esc(id)} · ${esc(pasoPorId[id]?.corto||"")}</a>`;
+// Texto de un paso: **botón**, [texto](https://…) y {P12}, que se vuelve un enlace con el nombre del paso.
+const rico=s=>esc(s).replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>").replace(/\{(P\d+)\}/g,(_,id)=>alPaso(id));
+function renglon(p,x,n){
+ if(x.parte)return `<li class="parte">${rico(x.parte)}</li>`;
+ const copias=[].concat(x.copia??[]);
+ return `<li><div>${rico(x.t??x)}${copias.map((c,k)=>`<div class="copia"><pre id="copia-${p.id}-${n}-${k}" tabindex="0">${esc(c)}</pre><button class="boton" type="button" data-copiar="copia-${p.id}-${n}-${k}">Copiar</button></div>`).join("")}</div></li>`;
 }
+function pasoTuyo(p,i){
+ const antes=(p.antes||[]).length?`<dt>Antes</dt><dd>${p.antes.map(alPaso).join("<br>")}</dd>`:"";
+ return `<article class="tarjeta del-paso"><details class="tuyo" id="t-${p.id}"${p.estado?" open":""}><summary><span class="orden" aria-hidden="true">${i+1}</span><span><h3>${esc(p.titulo)}</h3><span class="renglon"><span class="clave">${esc(p.id)}</span><span>${esc(p.tiempo)}</span>${p.estado?`<span class="estado">${esc(p.estado)}</span>`:""}</span></span></summary>
+ <p class="sub" style="margin-top:14px">${rico(p.por_que)}</p><dl class="datos"><dt>Con qué</dt><dd>${rico(p.con)}</dd>${antes}<dt>Para qué sirve</dt><dd>${rico(p.sirve)}</dd></dl>
+ <ol class="paso-n">${p.pasos.map((x,n)=>renglon(p,x,n)).join("")}</ol>${p.mensaje?`<div class="mensaje"><pre id="msg-${p.id}">${esc(p.mensaje)}</pre><button class="boton" type="button" data-copiar="msg-${p.id}">Copiar mensaje</button></div>`:""}</details></article>`;
+}
+// Un enlace a un paso cerrado lo abre.
+function abrirDelEnlace(){const d=document.getElementById(location.hash.slice(1));if(d?.tagName==="DETAILS"){d.open=true;d.scrollIntoView()}}
 function pintar(){
  $("titulo").textContent=R.titulo;$("regla").textContent=R.regla;$("fecha").textContent="Actualizado el "+R.actualizado_texto+".";
  const nombres={decidir:"por decidir",por_hacer:"decididas, por hacer",tus_pasos:"pasos tuyos",hecho:"hechas",se_queda:"se quedan así"};
@@ -277,7 +308,7 @@ function pintar(){
  for(const s of visibles){
   h+=`<section class="seccion" id="s-${s.id}"><h2>${esc(s.titulo)}</h2><p class="intro">${esc(s.intro)}</p>`;
   if(s.id==="decidir"){for(const g of Object.keys(R.grupos)){const ts=enSeccion("decidir").filter(t=>t.grupo===g);if(!ts.length)continue;h+=`<p class="grupo">${esc(R.grupos[g])}</p>`+ts.map(tarjeta).join("")}}
-  else if(s.id==="tus_pasos")h+=R.pasos.map(pasoTuyo).join("");
+  else if(s.id==="tus_pasos"){let tanda;R.pasos.forEach((p,i)=>{if(p.tanda!==tanda){tanda=p.tanda;h+=`<p class="grupo">${esc(R.tandas[tanda])}</p>`}h+=pasoTuyo(p,i)})}
   else if(s.id==="se_queda")h+=`<div class="queda">${enSeccion("se_queda").map(t=>`<div class="q" id="t-${t.id}"><span class="id">${esc(t.id)}</span><div><b>${esc(t.titulo)}</b><p>${esc(t.decision)}</p><small>${esc(fechaLarga(t.fecha))} · ${esc(t.fuente||"")}</small></div></div>`).join("")}</div>`;
   else h+=enSeccion(s.id).map(tarjeta).join("");
   h+=`</section>`;
@@ -321,7 +352,10 @@ function iniciar(datos){
  estado=deEstaEdicion(datos)||deEstaEdicion(leerLocal())||{r:{},n:{}};
  estado.e=R.edicion;
  estado.r=estado.r||{};estado.n=estado.n||{};
- pintar();aplicar();
+ pintar();aplicar();abrirDelEnlace();
+ addEventListener("hashchange",abrirDelEnlace);
+ // Tocar otra vez el mismo enlace no cambia la dirección: se abre aquí.
+ document.addEventListener("click",e=>{const a=e.target.closest('a[href^="#t-P"]');if(a&&a.getAttribute("href")===location.hash)abrirDelEnlace()});
  window.claude?.hot?.snapshot?.(()=>estado);
  document.addEventListener("change",e=>{
   const i=e.target;if(!(i.type==="radio"||i.type==="checkbox"))return;

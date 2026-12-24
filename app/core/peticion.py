@@ -82,7 +82,7 @@ PLANTILLA_SPA = "<spa>"
 # límites de `/admin`): no son un escaneo de rutas inventadas y se leen aparte.
 PLANTILLA_MIDDLEWARE = "<middleware>"
 ESTADOS_DE_MIDDLEWARE = (408, 413, 429)
-PREFIJOS_ESTATICOS = ("/assets/", "/fonts/", "/almacen/")
+PREFIJOS_ESTATICOS = ("/assets/", "/panel-assets/", "/fonts/", "/almacen/")
 
 
 # FastAPI deja en `scope["route"]` la ruta con su camino **relativo** al router que la incluyó

@@ -1,10 +1,12 @@
 # Caddy mínimo para la variante de VM (ADR-012): HTTPS automático (ACME) y proxy a la API.
-# El dominio llega por la variable DOMINIO del servicio `caddy` en docker-compose.yml.
+# Las dos direcciones llegan por DOMINIO (la carta) y DOMINIO_PANEL (el panel del dueño, ADR-023)
+# del servicio `caddy` en docker-compose.yml. Las dos van a la misma API, que decide por `Host` qué
+# sirve en cada una: Caddy lo conserva tal cual al hacer de proxy y aquí no se reparte nada.
 # Las cabeceras de seguridad (HSTS, CSP, nosniff, Referrer-Policy, Permissions-Policy) las pone
 # la aplicación: aquí no se añade ni se quita ninguna.
 # Con Cloudflare delante: SSL/TLS en modo Full (strict); el reto ACME HTTP-01 pasa por el proxy.
 
-{$DOMINIO} {
+{$DOMINIO}, {$DOMINIO_PANEL} {
 	encode zstd gzip
 	reverse_proxy api:8000
 
@@ -19,6 +21,9 @@
 	# URI tal como llega, sin decodificar, así que un código escrito con `%XX` no se tacha (sólo
 	# lo haría quien escribe la URL a mano; el QR y la app nunca lo codifican).
 	# Validado con Caddy 2.11.9 (revisión de T-2.8, ronda 3, C2; 04 §11).
+	# El código de un enlace de acceso (`oobCode`) abre la cuenta del dueño: se tacha en la URI, tal
+	# cual o dentro de otro enlace ya codificado, y no se escribe el `Location` con el que la carta lo
+	# manda al panel (T-4.39). Estas dos reglas no se han validado con Caddy.
 	# Se quedan `remote_ip` y `client_ip` (la IP que se conecta a Caddy; 02 §12 lo permite).
 	log {
 		output stdout
@@ -26,10 +31,12 @@
 			wrap json
 			fields {
 				request>headers delete
+				resp_headers>Location delete
 				request>uri multi_regexp {
 					regexp "(?is)^/+m(/.*)?$" "/m/<codigo>"
 					regexp "/[A-Za-z0-9_-]{22}(/|\?|$)" "/<codigo>${1}"
 					regexp "/[A-Za-z0-9_-]{22}(/|\?|$)" "/<codigo>${1}"
+					regexp "(?i)(oobCode(?:=|%3D))[^&]*" "${1}<codigo>"
 				}
 			}
 		}

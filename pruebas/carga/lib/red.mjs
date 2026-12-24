@@ -3,6 +3,8 @@
 //
 // **Destinos permitidos** (skill `/carga`, regla 1): sólo una API local (127.0.0.1, localhost) o
 // staging (`staging.carta.cooking`). Producción, nunca: el guion sale con 2 antes de mandar nada.
+// En local se le llama por `localhost`: la API sabe por el `Host` si le habla la carta o el panel
+// (ADR-023), y por `127.0.0.1` sólo responde `/health` y `/ready`, salvo que corra con ese `DOMINIO`.
 //
 // **La IP del robot.** En local la API no tiene Cloudflare delante: el robot hace de borde.
 // - Sin `SECRETO_DEL_BORDE` en el entorno del generador, manda `X-Forwarded-For` con su IP y la API

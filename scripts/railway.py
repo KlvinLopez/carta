@@ -82,6 +82,8 @@ VALOR_FIJO: dict[str, str] = {
     "ENTORNO": "staging",
     "PORT": "8000",
     "DOMINIO": "staging.carta.cooking",
+    # La dirección del panel del dueño (ADR-023, T-4.39): sin ella la API no arranca.
+    "DOMINIO_PANEL": "panel-staging.carta.cooking",
     "R2_BUCKET_PUBLICO": "carta-publico-staging",
     "R2_BUCKET_PRIVADO": "carta-privado-staging",
     "R2_URL_PUBLICA": "https://img-staging.carta.cooking",
@@ -106,8 +108,12 @@ SOLO_LECTURA = frozenset({"VITE_FIREBASE_APP_ID", "CLOUDFLARE_ZONE_ID"})
 # `R2_ACCESS_KEY_ID`. Una variable nueva que no sea secreta se añade aquí en un PR.
 # Variables de `VALOR_FIJO` que sólo son de un servicio: `variable` no las toca en otro y
 # `estado` avisa si ese servicio no las tiene con el valor de la guía. La de drenado de las
-# líneas de avisos (T-3.20) la crea Calvin en el panel (deploy/railway/README.md, paso C.4).
-SOLO_EN: dict[str, str] = {"RAILWAY_DEPLOYMENT_DRAINING_SECONDS": "api"}
+# líneas de avisos (T-3.20) y la dirección del panel (T-4.39) las crea Calvin en el panel de
+# Railway (deploy/railway/README.md, paso C.4).
+SOLO_EN: dict[str, str] = {
+    "RAILWAY_DEPLOYMENT_DRAINING_SECONDS": "api",
+    "DOMINIO_PANEL": "api",
+}
 VARIABLES_NO_SECRETAS = frozenset(VALOR_FIJO) | frozenset(VALOR_EN_RANGO) | SOLO_LECTURA
 # Las que la guía manda sellar (paso C.5): si la API las entrega, están sin sellar y `estado`
 # lo avisa (sin mostrar el valor).

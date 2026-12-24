@@ -51,10 +51,14 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from tests.bd_pruebas import alembic, url_de_pruebas
+from tests.sitios_pruebas import BASE_DEL_CLIENTE, SITIO_CARTA, SITIO_PANEL, por_su_direccion
 
 URL_PRUEBAS = url_de_pruebas()
 os.environ["DATABASE_URL"] = URL_PRUEBAS
 settings.DATABASE_URL = URL_PRUEBAS
+# Las dos direcciones (T-4.39): `create_app` las lee al crearse.
+settings.DOMINIO = SITIO_CARTA
+settings.DOMINIO_PANEL = SITIO_PANEL
 
 # Sólo después de fijar la URL: importar cualquier `app.db.*` crea el motor global de la
 # aplicación, que así nace ya sobre la base de pruebas.
@@ -234,7 +238,8 @@ async def cliente(
 ) -> AsyncIterator[AsyncClient]:
     """Cliente httpx sobre la aplicación real. Cada petición recibe su propia sesión sobre la
     transacción de la prueba: una petición que falla en la base no contamina a la siguiente,
-    y comparte con `sesion` todo lo que las fábricas crearon. Las fotos van a `almacen`."""
+    y comparte con `sesion` todo lo que las fábricas crearon. Las fotos van a `almacen`. Cada
+    petición va a la dirección de su ruta (`tests/sitios_pruebas.py`, T-4.39)."""
 
     async def sesion_por_peticion() -> AsyncIterator[AsyncSession]:
         async with fabrica_sesion() as sesion_peticion:
@@ -259,8 +264,8 @@ async def cliente(
     try:
         async with AsyncClient(
             transport=transporte,
-            base_url="http://pruebas",
-            event_hooks={"request": [con_aparato]},
+            base_url=BASE_DEL_CLIENTE,
+            event_hooks={"request": [por_su_direccion, con_aparato]},
         ) as c:
             yield c
     finally:

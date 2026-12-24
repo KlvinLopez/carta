@@ -10,7 +10,8 @@ import {
 } from 'react';
 
 import { crearCliente, type ClienteHttp } from '../../compartido/http';
-import { borrarAlmacenDelPanel } from '../almacen';
+import { borrarAlmacenDelPanel, marcarEntrada } from '../almacen';
+import { olvidarLoQueEstaEnDuda } from '../gestion/memoriaDeAjustes';
 import {
   crearProveedorFirebase,
   ErrorAcceso,
@@ -94,6 +95,8 @@ export function SesionProvider({
   // Cuál sesión: cambia al cerrarse o al entrar otra persona, no al renovar su token.
   const sesion = useRef(0);
   const quien = useRef<string | null>(null);
+  // La última cuenta que entró; a diferencia de `quien`, no se olvida al quedarse sin sesión.
+  const ultimaCuenta = useRef<string | null>(null);
 
   useEffect(() => {
     let vivo = true;
@@ -124,6 +127,9 @@ export function SesionProvider({
             quien.current = usuario?.correo ?? null;
             setFallaCarga(false);
             if (usuario) {
+              if (ultimaCuenta.current !== null && usuario.correo !== ultimaCuenta.current) olvidarLoQueEstaEnDuda();
+              ultimaCuenta.current = usuario.correo;
+              marcarEntrada();
               // Entrar limpia los avisos viejos («Tu sesión terminó», «Cancelaste el acceso»).
               setExpirada(false);
               setError(null);
@@ -177,6 +183,7 @@ export function SesionProvider({
     activa.current = false;
     token.current = null;
     borrarAlmacenDelPanel();
+    olvidarLoQueEstaEnDuda();
     setExpirada(false);
     setError(null);
     try {

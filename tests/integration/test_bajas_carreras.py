@@ -909,4 +909,8 @@ async def test_seis_personas_se_sientan_a_la_vez_que_se_da_la_baja(escena: Escen
     if await escena.activo():
         assert entraron
     else:
-        assert not entraron and {_codigo(r) for r in entradas} == {(410, "SESION_CERRADA")}
+        assert not entraron
+        # A quien ya esperaba la mesa se le dice que se cerró; a quien llega con el restaurante ya
+        # apagado, que su llave no vale (lo mismo que exige `_no_abre_nada`).
+        negadas = {_codigo(r) for r in entradas}
+        assert negadas <= {(410, "SESION_CERRADA"), (409, "LLAVE_VENCIDA")}

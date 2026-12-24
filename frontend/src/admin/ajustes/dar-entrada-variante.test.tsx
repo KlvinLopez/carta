@@ -6,10 +6,11 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { crearServicioAjustesSimulado, restauranteSemilla, type OpcionesAjustesSimulado } from '../../mocks/servicioAjustesSimulado';
 import type { Restaurante } from '../armazon/RestauranteActivo';
+import { olvidarLoQueEstaEnDuda } from '../gestion/useGuardadoConDuda';
 import { erroresDePeticion } from '../gestion/utilesContrato';
 import { PantallaAjustesConServicio } from './PantallaAjustes';
 
@@ -37,6 +38,8 @@ function montar(opciones: OpcionesAjustesSimulado = {}) {
   return { sim, guardados, u: userEvent.setup() };
 }
 const guardar = () => screen.getByRole('button', { name: 'Guardar forma de entrar' });
+
+beforeEach(() => olvidarLoQueEstaEnDuda());
 
 describe('la variante de entrada (AC-42.14)', () => {
   // @ac AC-42.14

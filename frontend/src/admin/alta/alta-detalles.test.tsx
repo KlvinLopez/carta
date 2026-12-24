@@ -162,7 +162,7 @@ describe('B10/B11 · confirmar con 409', () => {
     render(
       <PasoConfirmar
         servicio={sim.servicio}
-        restaurante={{ id: 'r', nombre: 'X', slug: 'x', tema: 'vino', activo: true, creado_en: 'x', horario: { horario: null, zona_horaria: 'America/Mexico_City' }, variante_entrada: 'segura' }}
+        restaurante={{ id: 'r', nombre: 'X', slug: 'x', tema: 'vino', activo: true, creado_en: 'x', horario: { horario: null, zona_horaria: 'America/Mexico_City' }, variante_entrada: 'segura', enlace_personal: 'https://carta.cooking/staff/x' }}
         importacion={{ id: 'i', estado: 'listo', archivo_tipo: 'application/pdf', intentos: 1, creado_en: 'x' }}
         borrador={malo}
         alVolver={() => {}}
@@ -275,17 +275,40 @@ describe('B4 · enlaces del paso Listo', () => {
     expect(esUrlWeb('/m/abc')).toBe(true); // relativo al origen: http(s)
   });
 
-  it('una url_publica con javascript: no es un <a href>, y el slug se codifica', () => {
-    const restaurante = { id: 'r', nombre: 'X', slug: 'a/b?c', tema: 'vino' as const, activo: true, creado_en: 'x', horario: { horario: null, zona_horaria: 'America/Mexico_City' }, variante_entrada: 'segura' as const };
+  const restaurante = { id: 'r', nombre: 'X', slug: 'x', tema: 'vino' as const, activo: true, creado_en: 'x', horario: { horario: null, zona_horaria: 'America/Mexico_City' }, variante_entrada: 'segura' as const, enlace_personal: 'https://carta.cooking/staff/x' };
+
+  it('una url_publica o un enlace_personal con javascript: no son un <a href>', () => {
     const mesas = [{ id: 'm', numero: 1, codigo_publico: 'c', url_publica: 'javascript:alert(1)', capacidad: 4, activa: true }];
     render(
       <MemoryRouter>
-        <PasoListo restaurante={restaurante} menuCreado mesas={mesas} hayPersonal alTerminar={() => {}} />
+        <PasoListo restaurante={{ ...restaurante, enlace_personal: 'javascript:alert(2)' }} menuCreado mesas={mesas} hayPersonal alTerminar={() => {}} />
       </MemoryRouter>,
     );
     expect(screen.getByText('javascript:alert(1)').closest('a')).toBeNull();
-    const personal = screen.getByRole('link', { name: /\/staff\// });
-    expect(personal.getAttribute('href')).toMatch(/\/staff\/a%2Fb%3Fc$/);
+    expect(screen.getByText('javascript:alert(2)').closest('a')).toBeNull();
+  });
+
+  // @ac AC-43.9
+  it('el enlace del personal es el del servidor, tal cual', () => {
+    render(
+      <MemoryRouter>
+        <PasoListo restaurante={restaurante} menuCreado mesas={[]} hayPersonal alTerminar={() => {}} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: 'https://carta.cooking/staff/x' })).toHaveAttribute('href', 'https://carta.cooking/staff/x');
+  });
+
+  // Un avance guardado por la versión anterior (tras una marcha atrás, en la misma pestaña) no trae el campo: mejor
+  // sin enlace que uno armado aquí o un «undefined».
+  it('sin enlace_personal no se enseña ni se inventa', () => {
+    const { enlace_personal: _sin, ...viejo } = restaurante;
+    render(
+      <MemoryRouter>
+        <PasoListo restaurante={viejo as typeof restaurante} menuCreado mesas={[]} hayPersonal alTerminar={() => {}} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText(/Acceso de tu personal/)).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('/staff/');
   });
 });
 

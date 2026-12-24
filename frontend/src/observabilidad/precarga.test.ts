@@ -91,6 +91,14 @@ describe('vite:preloadError mientras se pide el trozo de observabilidad', () => 
     await vi.waitFor(() => expect(staff.recargar).toHaveBeenCalledTimes(1));
   });
 
+  it('el trozo de Sentry del panel, nombrado por su ruta sola, tampoco recarga', async () => {
+    // Sin la bandera puesta: sólo la ruta del mensaje dice qué trozo es.
+    const { manejarPreloadError } = await import('../recarga');
+    const sentry = ventanaFalsa();
+    expect(manejarPreloadError(eventoConMensaje('Unable to preload CSS for /panel-assets/cargado-D9zmZrvh.js'), sentry.v)).toBe(false);
+    expect(sentry.recargar).not.toHaveBeenCalled();
+  });
+
   it('sin URL en el payload (Safari) y con la bandera puesta no recarga; sin la bandera sí', async () => {
     vi.doMock('./cargado', () => new Promise(() => undefined));
     const { iniciarObservabilidad } = await import('./index');

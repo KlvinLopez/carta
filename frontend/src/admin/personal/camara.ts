@@ -22,6 +22,21 @@ export function codigoDeQr(texto: string): string | null {
   return /^[2-9A-HJ-NP-Z]{4}-?[2-9A-HJ-NP-Z]{4}$/i.test(limpio) ? limpio : null;
 }
 
+/** Por qué no se pudo usar la cámara (AC-43.20). «Sin lector» se sabe antes, con `hayLectorQr`. */
+export type MotivoSinCamara = 'sin-lector' | 'denegado' | 'sin-camara' | 'ocupada' | 'otro';
+
+const nombreDe = (error: unknown) => (error as { name?: unknown } | null)?.name;
+
+function motivoDe(error: unknown): MotivoSinCamara {
+  const nombre = nombreDe(error);
+  // `SecurityError` es la forma antigua de la misma negativa; `Permissions-Policy` también llega como `NotAllowedError`.
+  if (nombre === 'NotAllowedError' || nombre === 'SecurityError') return 'denegado';
+  if (nombre === 'NotFoundError' || nombre === 'OverconstrainedError') return 'sin-camara';
+  // Hay cámara y permiso, pero el sistema no la entrega: la tiene otra aplicación.
+  if (nombre === 'NotReadableError') return 'ocupada';
+  return 'otro';
+}
+
 export interface Lectura {
   detener(): void;
 }
@@ -30,9 +45,13 @@ export interface Lectura {
  * Enciende la cámara trasera sobre `video` y llama a `alLeer` con el primer código válido que lea.
  * Devuelve **de inmediato** el control: `detener()` vale aunque el navegador aún no haya abierto la cámara
  * (el permiso puede tardar segundos). Tras `detener()` no se vuelve a llamar a `alLeer` ni a `alFallar`, y
- * una cámara que abre tarde se apaga sola. `alFallar` si no hay permiso, cámara o detector.
+ * una cámara que abre tarde se apaga sola. `alFallar` dice el motivo si no hay permiso, cámara o detector.
  */
-export function iniciarLectura(video: HTMLVideoElement, alLeer: (codigo: string) => void, alFallar: () => void): Lectura {
+export function iniciarLectura(
+  video: HTMLVideoElement,
+  alLeer: (codigo: string) => void,
+  alFallar: (motivo: MotivoSinCamara) => void,
+): Lectura {
   let activa = true;
   let flujo: MediaStream | null = null;
   const detener = () => {
@@ -45,10 +64,10 @@ export function iniciarLectura(video: HTMLVideoElement, alLeer: (codigo: string)
     let abierto: MediaStream;
     try {
       abierto = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-    } catch {
+    } catch (error) {
       if (activa) {
         detener();
-        alFallar();
+        alFallar(motivoDe(error));
       }
       return;
     }
@@ -75,7 +94,13 @@ export function iniciarLectura(video: HTMLVideoElement, alLeer: (codigo: string)
               return;
             }
           }
-        } catch {
+        } catch (error) {
+          // Android sin el servicio de lectura: `BarcodeDetector` existe y ningún `detect` va a servir nunca.
+          if (activa && nombreDe(error) === 'NotSupportedError') {
+            detener();
+            alFallar('sin-lector');
+            return;
+          }
           /* un cuadro que no se pudo leer no es un fallo */
         }
         await new Promise((r) => setTimeout(r, 250));
@@ -83,7 +108,7 @@ export function iniciarLectura(video: HTMLVideoElement, alLeer: (codigo: string)
     } catch {
       if (activa) {
         detener();
-        alFallar();
+        alFallar('otro');
       }
     }
   })();

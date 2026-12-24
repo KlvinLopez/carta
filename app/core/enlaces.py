@@ -1,4 +1,4 @@
-"""URLs públicas que Carta imprime o comparte (el QR de cada mesa)."""
+"""URLs públicas que Carta imprime o comparte (el QR de cada mesa, la entrada del personal)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,13 @@ def url_de_mesa(codigo_publico: str) -> str:
     """`https://{DOMINIO}/m/{codigo}`: lo que lleva el QR de la mesa. El código es
     `token_urlsafe` (letras, dígitos, `-` y `_`), así que va tal cual en la ruta."""
     return f"https://{settings.DOMINIO}/m/{codigo_publico}"
+
+
+def url_del_personal(slug: str) -> str:
+    """`https://{DOMINIO}/staff/{slug}`: la entrada del personal. La enseña y la copia el panel, que
+    vive en otra dirección (ADR-023 §3): con el origen de la página saldría la del panel, donde
+    `/staff` no existe (AC-43.9). El `slug` son letras minúsculas, dígitos y guiones."""
+    return f"https://{settings.DOMINIO}/staff/{slug}"
 
 
 def url_de_llave(token: str) -> str:

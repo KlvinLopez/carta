@@ -4,13 +4,18 @@
     ENTORNO=desarrollo LIMITE_ADMIN_POR_IP=1000000 uv run uvicorn app.main:app --port 8000
     ENTORNO=desarrollo uv run python scripts/probar_contrato.py --url http://127.0.0.1:8000
 
+**Dos direcciones** (ADR-023): la API sabe a cuál le hablan por el `Host`, así que cada petición
+lleva el suyo (`DOMINIO` para todo, `DOMINIO_PANEL` para `/api/v1/admin`); `--url` dice sólo a
+dónde conectar. Con el `Host` equivocado casi todo responde 404, que muchas rutas declaran: por
+eso cada pasada falla si ninguna de sus respuestas pasó de 404 o 410 (`llego_a_la_api`).
+
 Lee `/openapi.json` de la API que corre y comprueba que cada ruta responde sólo lo que su
 contrato declara (códigos, envoltura de error, esquema de la respuesta, cabeceras, sin 5xx):
 todas las comprobaciones de la 4.36.2 listadas en `COMPROBACIONES`, menos
-`positive_data_acceptance` (abajo). Tres pasadas:
+`positive_data_acceptance` (abajo). Cuatro pasadas:
 
-1. **Sin credencial**, todas las rutas: cada una debe responder lo declarado (401, 403, 404, 422,
-   429…) con la envoltura de error, nunca un 500.
+1. **Sin credencial**, todas las rutas, en dos tandas (las de la carta y las del panel): cada una
+   debe responder lo declarado (401, 403, 404, 422, 429…) con la envoltura de error, nunca un 500.
 2. **Con la cookie de invitado** de la mesa 1 de «La Ceiba» (la que deja `scripts/seed.py`), las
    rutas de `/p`: así llegan a la lógica del comensal. Va a 110 peticiones por minuto: el límite
    del comensal es de 120 por minuto por miembro y un 429 ocultaría lo que hay detrás.
@@ -42,7 +47,7 @@ pierde rutas no puede pasar en verde.
 
 Cómo declarar una respuesta nueva para que esta prueba no falle: ver 04 §11, fila de T-4.9.
 
-Sale con 0 si las tres pasadas pasan, con 1 si alguna encuentra un fallo y con 2 si no pudo
+Sale con 0 si todas las pasadas pasan, con 1 si alguna encuentra un fallo y con 2 si no pudo
 prepararse (API caída, entorno que no es desarrollo, semilla ausente).
 """
 
@@ -50,6 +55,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import re
 import subprocess
 import sys
@@ -103,11 +109,15 @@ COMPROBACIONES = (
 )
 # Mínimo de operaciones que cada pasada debe probar (línea «Tested: N» del resumen de
 # `schemathesis`): un `/openapi.json` que pierde rutas hace fallar el job en vez de pasar con menos.
-# Origen: medido el 16 de diciembre de 2026 en la corrida de T-4.9 (ver 04 §11, fila de T-4.9).
-MINIMO_SIN_CREDENCIAL = 105
+# Origen: las de `/p` y «salir», medidas en la corrida de T-4.9 (04 §11, su fila); las dos tandas
+# sin credencial, el 23 de diciembre de 2026 en la de T-4.41.
+MINIMO_DE_LA_CARTA = 52
+MINIMO_DEL_PANEL = 57
 MINIMO_CON_COOKIE = 18
 MINIMO_SALIR = 1
 CODIGO_PREPARACION = 2
+# Las rutas que sólo existen en la dirección del panel (`app.core.sitios.API_PANEL`).
+RUTAS_DEL_PANEL = r"^/api/v1/admin"
 RE_PROBADAS = re.compile(r"^\s*Tested:\s+(\d+)\s*$", re.MULTILINE)
 
 
@@ -124,9 +134,29 @@ def esperar_api(url: str, segundos: int = 60) -> None:
     raise SystemExit(CODIGO_PREPARACION)
 
 
+def de_la_carta() -> dict[str, str]:
+    return {"Host": settings.DOMINIO}
+
+
+def del_panel() -> dict[str, str]:
+    return {"Host": settings.DOMINIO_PANEL}
+
+
+def exigir_direcciones(url: str) -> None:
+    """La API conoce las mismas dos direcciones que este guion: sin eso todo sería 404."""
+    panel = httpx.get(f"{url}/api/v1/admin/restaurantes", headers=del_panel(), timeout=5)
+    if panel.status_code != 401:
+        print(
+            f"El panel ({settings.DOMINIO_PANEL}) respondió {panel.status_code} y no 401: la API "
+            "y este guion deben correr con los mismos DOMINIO y DOMINIO_PANEL.",
+            file=sys.stderr,
+        )
+        raise SystemExit(CODIGO_PREPARACION)
+
+
 def exigir_desarrollo(url: str) -> None:
     """En desarrollo FastAPI publica Swagger en `/docs`; en los demás entornos no."""
-    if httpx.get(f"{url}/docs", timeout=5).status_code != 200:
+    if httpx.get(f"{url}/docs", headers=de_la_carta(), timeout=5).status_code != 200:
         print(
             "La API no corre con ENTORNO=desarrollo (no publica /docs): esta prueba y la "
             "semilla sólo valen en desarrollo.",
@@ -188,6 +218,7 @@ def cookie_de_invitado(url: str, codigo: str, llave: str) -> str:
     respuesta = httpx.post(
         f"{url}/api/v1/p/sesion/entrar",
         json={"codigo_mesa": codigo, "llave": llave},
+        headers=de_la_carta(),
         timeout=10,
     )
     if respuesta.status_code not in (200, 201):
@@ -204,24 +235,44 @@ def cookie_de_invitado(url: str, codigo: str, llave: str) -> str:
     raise SystemExit(CODIGO_PREPARACION)
 
 
+def llego_a_la_api(informe: Path) -> bool:
+    """Si alguna respuesta de `/api/` pasó del 404 y del 410, que es lo que contesta la dirección
+    equivocada. `informe` es el HAR de la pasada."""
+    entradas = json.loads(informe.read_text(encoding="utf-8"))["log"]["entries"]
+    return any(
+        "/api/" in e["request"]["url"] and e["response"]["status"] not in (404, 410)
+        for e in entradas
+    )
+
+
 def correr(
     url: str,
+    contrato: Path,
     titulo: str,
     *extra: str,
+    host: dict[str, str],
     ejemplos: int,
     semilla: int,
     minimo: int,
     config: Path | None = None,
     excluir: tuple[str, ...] = (),
 ) -> bool:
-    """Una pasada de `schemathesis`. Falla si encuentra algo **o** si prueba menos de `minimo`
-    operaciones (una lista de rutas que se encoge no puede pasar en verde)."""
+    """Una pasada de `schemathesis`. Falla si encuentra algo, si prueba menos de `minimo`
+    operaciones (una lista de rutas que se encoge no puede pasar en verde) o si sus peticiones no
+    llegaron a la API (`llego_a_la_api`)."""
     print(f"\n=== {titulo} ===", flush=True)
+    informe = contrato.with_name("pasada.har")
+    informe.unlink(missing_ok=True)
     orden = [
         "schemathesis",
         *(["--config-file", str(config)] if config else []),
         "run",
-        f"{url}/openapi.json",
+        str(contrato),
+        "--url",
+        url,
+        *(arg for nombre, valor in host.items() for arg in ("-H", f"{nombre}: {valor}")),
+        "--report-har-path",
+        str(informe),
         "--checks",
         ",".join(COMPROBACIONES),
         "--max-examples",
@@ -254,6 +305,13 @@ def correr(
             file=sys.stderr,
         )
         return False
+    if not llego_a_la_api(informe):
+        print(
+            "FALLA: ninguna respuesta pasó de 404 o 410: las peticiones no llegaron a la API "
+            f"por {host}.",
+            file=sys.stderr,
+        )
+        return False
     print(f"operaciones probadas: {n} (mínimo {minimo})")
     return True
 
@@ -270,6 +328,7 @@ def main() -> int:
     url = args.url.rstrip("/")
 
     esperar_api(url)
+    exigir_direcciones(url)
     exigir_desarrollo(url)
     codigo, platillo, llave = datos_de_la_semilla()
     cookie = cookie_de_invitado(url, codigo, llave)
@@ -281,17 +340,38 @@ def main() -> int:
         config.write_text(
             f'[parameters]\nslug = "{SLUG}"\nplatillo_id = "{platillo}"\n', encoding="utf-8"
         )
+        # El contrato sólo se publica en la carta; las rutas del panel se prueban desde el archivo.
+        contrato = Path(carpeta) / "openapi.json"
+        publicado = httpx.get(f"{url}/openapi.json", headers=de_la_carta(), timeout=10)
+        contrato.write_bytes(publicado.raise_for_status().content)
         pasadas = {
-            "sin credencial": correr(
+            "sin credencial, carta": correr(
                 url,
-                "Todas las rutas, sin credencial",
+                contrato,
+                "Las rutas de la carta, sin credencial",
+                "--exclude-path-regex",
+                RUTAS_DEL_PANEL,
+                host=de_la_carta(),
                 ejemplos=args.ejemplos,
                 semilla=args.semilla,
-                minimo=MINIMO_SIN_CREDENCIAL,
+                minimo=MINIMO_DE_LA_CARTA,
+                config=config,
+            ),
+            "sin credencial, panel": correr(
+                url,
+                contrato,
+                "Las rutas del panel, sin credencial",
+                "--include-path-regex",
+                RUTAS_DEL_PANEL,
+                host=del_panel(),
+                ejemplos=args.ejemplos,
+                semilla=args.semilla,
+                minimo=MINIMO_DEL_PANEL,
                 config=config,
             ),
             "con cookie de invitado": correr(
                 url,
+                contrato,
                 "Rutas de /p con la cookie de invitado de la mesa 1",
                 "-H",
                 f"Cookie: {cookie}",
@@ -299,6 +379,7 @@ def main() -> int:
                 r"^/api/v1/p/",
                 "--rate-limit",
                 "110/m",
+                host=de_la_carta(),
                 ejemplos=args.ejemplos_con_cookie,
                 semilla=args.semilla,
                 minimo=MINIMO_CON_COOKIE,
@@ -308,11 +389,13 @@ def main() -> int:
             # Salir retira al miembro: va aparte y al final, porque después todo da 403.
             "salir": correr(
                 url,
+                contrato,
                 "Salir de la mesa (retira al miembro de la cookie)",
                 "-H",
                 f"Cookie: {cookie}",
                 "--include-name",
                 SALIR,
+                host=de_la_carta(),
                 ejemplos=args.ejemplos_con_cookie,
                 semilla=args.semilla,
                 minimo=MINIMO_SALIR,

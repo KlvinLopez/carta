@@ -24,6 +24,7 @@ from app.schemas.importacion import ResultadoImportacion
 from app.schemas.menu import CategoriaCambios, CategoriaCrear
 from app.schemas.personal import PersonalCambios, PersonalCrear
 from tests.conftest import Fabrica
+from tests.sitios_pruebas import SITIO_CARTA
 
 A = "/api/v1/admin"
 
@@ -94,7 +95,7 @@ def _con_token_del_operador(request: pytest.FixtureRequest) -> None:
 
 @pytest.fixture(scope="module")
 async def openapi() -> dict[str, Any]:
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://pruebas") as c:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url=f"http://{SITIO_CARTA}") as c:
         respuesta = await c.get("/openapi.json")
     assert respuesta.status_code == 200
     documento: dict[str, Any] = respuesta.json()
@@ -189,6 +190,7 @@ async def test_el_crud_heredado_responde_con_el_esquema_v1(
         "horario",
         "variante_entrada",  # T-4.22
         "mesas_sin_movimiento",  # T-4.55
+        "enlace_personal",  # T-4.39
         "tema",
         "activo",
         "creado_en",
@@ -626,8 +628,9 @@ CAMPOS = {
             "horario",
             "variante_entrada",  # T-4.22, 03 §2.6
             "mesas_sin_movimiento",  # T-4.55, 03 §2.4
+            "enlace_personal",  # T-4.39
         },
-        {"id", "nombre", "slug", "tema", "activo", "creado_en", "horario"},
+        {"id", "nombre", "slug", "tema", "activo", "creado_en", "horario", "enlace_personal"},
     ),
     "DetalleError": (
         {"codigo", "mensaje", "detalles", "request_id"},

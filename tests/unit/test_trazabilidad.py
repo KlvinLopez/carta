@@ -62,6 +62,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(traza, "RAIZ", tmp_path)
     monkeypatch.setattr(traza, "FRONTEND", tmp_path / "frontend" / "src")
     monkeypatch.setattr(traza, "PRUEBAS", pruebas)
+    monkeypatch.setattr(traza, "GUIONES", tmp_path / "frontend" / "scripts")
     return tmp_path
 
 
@@ -371,3 +372,22 @@ def test_toda_hija_de_un_padre_pendiente_es_pendiente_aunque_tenga_su_id(
         "## Otro paso (AC-41.2)\n\nEjecutado.\n\n### AC-41.3 hija\n\nEjecutada.\n",
     )
     assert traza.pasos_manuales() == ({"AC-41.2", "AC-41.3"}, {"AC-40.10", "AC-40.11"})
+
+
+def test_un_marcador_sobre_una_comprobacion_de_un_guion_cuenta(repo: Path) -> None:
+    guiones = repo / "frontend" / "scripts"
+    guiones.mkdir()
+    (guiones / "verificar-panel.mjs").write_text(
+        "      // @ac AC-43.8\n      // @ac AC-43.9\n      comprobar('la cámara abre', ok);\n"
+        "      // @ac AC-07.1\n      const suelto = 1;\n      comprobar('lejos', ok);\n",
+        encoding="utf-8",
+    )
+    # Sólo los guiones que corre la CI: una captura no comprueba nada.
+    (guiones / "capturas-panel.mjs").write_text(
+        "// @ac AC-07.2\ncomprobar('no cuenta', ok);\n", encoding="utf-8"
+    )
+    cubierto = traza.cobertura_en_pruebas()
+    esperado = ["frontend/scripts/verificar-panel.mjs::la cámara abre"]
+    assert cubierto["AC-43.8"] == esperado
+    assert cubierto["AC-43.9"] == esperado
+    assert "AC-07.1" not in cubierto and "AC-07.2" not in cubierto
