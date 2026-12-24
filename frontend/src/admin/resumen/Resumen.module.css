@@ -51,3 +51,53 @@
   color: var(--carbon-suave);
   font-size: 0.9375rem;
 }
+
+/* Las mesas liberadas sin cobrar (T-4.54), bajo las cuentas. Se separan con espacio, sin línea. */
+.liberadas {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--esp-2);
+}
+
+.tabla + .liberadas,
+.fallo + .liberadas,
+.tabla + .fallo,
+.fallo + .fallo {
+  margin-top: var(--esp-4);
+}
+
+.titulo {
+  font-size: 1.125rem;
+  line-height: 1.25;
+}
+
+.nota {
+  color: var(--carbon-suave);
+  font-size: 0.8125rem;
+}
+
+.lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  align-self: stretch;
+}
+
+.renglon {
+  padding: var(--esp-2) var(--esp-3);
+  border-radius: var(--radio);
+  background: var(--crema);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.monto {
+  font-weight: 700;
+  color: var(--vino);
+  white-space: nowrap;
+}

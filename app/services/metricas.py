@@ -1,8 +1,10 @@
 """Métricas del piloto por restaurante (T-4.6, AC-24.3, 01 §1). Sin FastAPI.
 
-Dos lectores: `GET /admin/restaurantes/{rid}/resumen` (`resumen`: las tres cuentas de hoy y de la
-semana, y M1–M4 y G1 de un rango) y `scripts/reporte_semanal.py` (`reporte`: lo mismo más los
-platillos y las horas). `app/core/metricas.py` es otra cosa: la salud del proceso (T-4.2).
+Tres lectores: `GET /admin/restaurantes/{rid}/resumen` (`resumen`: las tres cuentas de hoy y de la
+semana, y M1–M4 y G1 de un rango), `GET /admin/restaurantes/{rid}/liberadas-sin-pago`
+(`liberadas_sin_pago`, sólo del dueño, T-4.54) y `scripts/reporte_semanal.py` (`reporte`: lo del
+resumen más los platillos y las horas). `app/core/metricas.py` es otra cosa: la salud del proceso
+(T-4.2).
 
 **El día es el del restaurante.** Un rango va de la medianoche local de `desde` a la medianoche
 local que sigue a `hasta` (los dos inclusive), y esas dos medianoches se pasan a UTC en Python con
@@ -48,9 +50,15 @@ un operador tiene su propio límite por minuto (`app.api.admin.limites.contar_re
 abusa no llene esa fila. Pasado el plazo o la espera, 503 `SERVICIO_OCUPADO`. Lo que se midió, antes y
 después: docs/plan/perf/2026-12-22-metricas-del-restaurante.md.
 
-**Nada de una persona:** de aquí sólo salen cuentas y nombres de platillos. Con pocas mesas, hasta una
-cuenta señala a alguien, y por eso el reporte calla lo que se miró (`scripts/reporte_semanal.py`). La
-ruta no tiene ese mínimo: no nombra platillos, y uno por rango se saltaría restando dos rangos.
+**Nada de un comensal:** el resumen y el reporte sólo dan cuentas y nombres de platillos. Con pocas
+mesas, hasta una cuenta señala a alguien, y por eso el reporte calla lo que se miró
+(`scripts/reporte_semanal.py`). La ruta no tiene ese mínimo: no nombra platillos, y uno por rango se
+saltaría restando dos rangos.
+
+**Las liberadas sin cobrar** (AC-29.18) son de una mesa: cuál, cuándo, quién del restaurante la
+liberó y cuánto quedó. El monto no se guarda: se calcula de los cargos y del reparto, que desde que
+la mesa se cierra ya no cambian, con la regla de `ciclo.liberar` (todo lo vigente y confirmado menos
+la parte de quien ya había pagado).
 """
 
 from __future__ import annotations
@@ -78,8 +86,12 @@ from app.db.models import (
     ConteoPlatilloDia,
     EstadoComanda,
     ItemOrden,
+    MarcaCiclo,
+    Mesa,
     MiembroSesion,
+    OrdenPersonal,
     Platillo,
+    RepartoCargo,
     SesionGrupal,
     VisitaAnalitica,
 )
@@ -88,6 +100,10 @@ from app.db.models import (
 # su rango podrían quedar en días distintos.
 from app.services.analitica import _zona as zona_del_restaurante
 from app.services.analitica import dia_del_restaurante
+
+# La regla de qué se debe y quién firma cada paso son del ciclo de la mesa; aquí sólo se leen.
+from app.services.ciclo import ESTADOS_ORDEN_CON_CARGOS, _nombres
+from app.services.orden import a_centavos, repartir
 
 # Un trimestre completo [supuesto, 04 §8 T-4.6].
 MAX_DIAS_RANGO = 92
@@ -102,6 +118,9 @@ RETRY_AFTER_S = 5
 LECTURAS_A_LA_VEZ = 2
 ESPERA_TURNO_S = 2.0
 _SENTENCIA_CANCELADA = "57014"  # `statement_timeout`
+# Las liberadas sin cobrar: cuántos días se miran (AC-29.18), contando hoy, y cuántas como mucho.
+DIAS_LIBERADAS = 30
+MAX_LIBERADAS = 20  # [supuesto: una lista de panel; si hay más, se dice]
 # Toda zona vigente dista de UTC un múltiplo de 15 minutos: con esa rejilla la hora local se calcula
 # en Python, con las mismas zonas que el resto del módulo.
 _REJILLA = timedelta(minutes=15)
@@ -144,6 +163,27 @@ class Resumen:
     hoy: Cuentas
     semana: Cuentas
     metricas: Metricas | None
+
+
+@dataclass(frozen=True)
+class LiberadaSinPago:
+    """Una mesa que se liberó con consumo sin cobrar. `dia` y `hora` son los del restaurante;
+    `quien` es `None` si es la cuenta de un dueño sin nombre."""
+
+    mesa: int
+    dia: date
+    hora: str
+    quien: str | None
+    fuiste_tu: bool
+    sin_pagar_centavos: int
+
+
+@dataclass(frozen=True)
+class LiberadasSinPago:
+    hoy: date
+    desde: date
+    mesas: tuple[LiberadaSinPago, ...]
+    hay_mas: bool
 
 
 @dataclass(frozen=True)
@@ -486,6 +526,54 @@ def consulta_entradas(
     )
 
 
+def consulta_liberadas(restaurante_id: UUID, inicio: datetime) -> Select[*tuple[Any, ...]]:
+    """Las mesas liberadas sin cobrar desde `inicio`, la última primero, con su marca (quién). Una
+    más de las que se enseñan, para saber si hay más."""
+    return (
+        select(SesionGrupal.id, SesionGrupal.fin, Mesa.numero, MarcaCiclo)
+        .join(Mesa, Mesa.id == SesionGrupal.mesa_id)
+        .join(
+            MarcaCiclo,
+            and_(
+                MarcaCiclo.sesion_id == SesionGrupal.id,
+                MarcaCiclo.paso == "liberada_con_cargos",
+            ),
+        )
+        .where(
+            SesionGrupal.restaurante_id == restaurante_id,
+            SesionGrupal.liberada_sin_pago,
+            SesionGrupal.fin >= inicio,
+        )
+        .order_by(SesionGrupal.fin.desc(), SesionGrupal.id)
+        .limit(MAX_LIBERADAS + 1)
+    )
+
+
+def consulta_cargos(sesiones: Sequence[UUID]) -> Select[*tuple[Any, ...]]:
+    """Cada cargo vigente y confirmado de esas sesiones, con quién responde y si le validaron el
+    pago. Un cargo sin filas de reparto sale una vez, sin nadie."""
+    return (
+        select(
+            OrdenPersonal.sesion_id,
+            ItemOrden.id,
+            ItemOrden.subtotal,
+            RepartoCargo.posicion,
+            RepartoCargo.parte_pb,
+            MiembroSesion.pago_validado_en,
+        )
+        .join(OrdenPersonal, OrdenPersonal.id == ItemOrden.orden_id)
+        .outerjoin(RepartoCargo, RepartoCargo.item_id == ItemOrden.id)
+        .outerjoin(MiembroSesion, MiembroSesion.id == RepartoCargo.miembro_id)
+        .where(
+            OrdenPersonal.sesion_id.in_(sesiones),
+            OrdenPersonal.estado.in_(ESTADOS_ORDEN_CON_CARGOS),
+            ItemOrden.estado == "vigente",
+        )
+        # El orden de `orden.consumo_por_miembro`: decide a quién le tocan los centavos que sobran.
+        .order_by(ItemOrden.id, RepartoCargo.posicion, RepartoCargo.id)
+    )
+
+
 # ---------------------------------------------------------------------------
 # Los números
 # ---------------------------------------------------------------------------
@@ -581,6 +669,68 @@ async def resumen(
     return Resumen(zona_del_restaurante(zona).key, de_hoy, semana, metricas)
 
 
+def _sin_pagar(filas: Sequence[Any]) -> dict[UUID, int]:
+    """Por sesión, lo que se debía al liberarla: cada cargo menos la parte de quien ya había pagado.
+    Lo que no tiene responsable también se debía.
+
+    Quién pagó se lee de `pago_validado_en`, que sólo escribe `ciclo.validar_pago`, y no de
+    `miembro_sesion.estado`: con la mesa viva dicen lo mismo, pero el paso previo al rollback a
+    `v0.1.0` (`deploy/rollback/v0.1.0.sql`) pasa a `activo` a quien pagó también en mesas ya
+    cerradas, y les deja esa marca."""
+    cargos: dict[tuple[UUID, UUID], tuple[int, list[tuple[int, int, datetime | None]]]] = {}
+    for sesion_id, item_id, subtotal, posicion, parte_pb, validado_en in filas:
+        _, partes = cargos.setdefault((sesion_id, item_id), (a_centavos(subtotal), []))
+        if parte_pb is not None:
+            partes.append((posicion, parte_pb, validado_en))
+    debe: Counter[UUID] = Counter()
+    for (sesion_id, _), (subtotal_centavos, partes) in cargos.items():
+        importes = repartir(subtotal_centavos, [(p, pb) for p, pb, _ in partes])
+        pagado = sum(i for (_, _, v), i in zip(partes, importes, strict=True) if v is not None)
+        debe[sesion_id] += subtotal_centavos - pagado
+    return debe
+
+
+async def liberadas_sin_pago(
+    sesion: AsyncSession,
+    restaurante_id: UUID,
+    zona: str | None,
+    usuario_id: UUID,
+    *,
+    ahora: datetime | None = None,
+) -> LiberadasSinPago:
+    """Las mesas que se liberaron con consumo sin cobrar en los últimos `DIAS_LIBERADAS` días del
+    restaurante, hoy incluido (AC-29.18): la última primero y `MAX_LIBERADAS` como mucho. Es sólo
+    del dueño: la ruta lo comprueba, y `usuario_id` es quien mira (`fuiste_tu`). Por turnos, sólo
+    lectura y con plazo, como `resumen`; **deshace la transacción de `sesion`**."""
+    tz = zona_del_restaurante(zona)
+    async with _turno(sesion), _lectura(sesion, PLAZO_SENTENCIA_MS) as hora:
+        hoy = dia_del_restaurante(ahora or hora, zona)
+        desde = hoy - timedelta(days=DIAS_LIBERADAS - 1)
+        inicio, _ = limites(zona, desde, hoy)
+        filas = (await sesion.execute(consulta_liberadas(restaurante_id, inicio))).all()
+        vistas = filas[:MAX_LIBERADAS]
+        debe: dict[UUID, int] = {}
+        if vistas:
+            cargos = await sesion.execute(consulta_cargos([f.id for f in vistas]))
+            debe = _sin_pagar(cargos.all())
+        marcas = [f.MarcaCiclo for f in vistas]
+        nombres = await _nombres(sesion, marcas)
+        mesas = []
+        for f in vistas:
+            cuando = f.fin.astimezone(tz)
+            mesas.append(
+                LiberadaSinPago(
+                    mesa=f.numero,
+                    dia=cuando.date(),
+                    hora=f"{cuando:%H:%M}",
+                    quien=nombres.de_la_marca(f.MarcaCiclo).get("nombre"),
+                    fuiste_tu=f.MarcaCiclo.autor_usuario_id == usuario_id,
+                    sin_pagar_centavos=debe.get(f.id, 0),
+                )
+            )
+    return LiberadasSinPago(hoy, desde, tuple(mesas), len(filas) > MAX_LIBERADAS)
+
+
 async def reporte(
     sesion: AsyncSession,
     restaurante_id: UUID,
@@ -655,14 +805,19 @@ def _por_hora(
 
 
 __all__ = [
+    "DIAS_LIBERADAS",
     "MAX_DIAS_RANGO",
+    "MAX_LIBERADAS",
     "PLATILLOS_PARA_EXPLORAR",
     "Cuentas",
+    "LiberadaSinPago",
+    "LiberadasSinPago",
     "Metricas",
     "PlatilloDelRango",
     "Reporte",
     "Resumen",
     "comprobar_rango",
+    "liberadas_sin_pago",
     "limites",
     "lunes_de",
     "reporte",

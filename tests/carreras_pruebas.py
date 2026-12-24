@@ -49,17 +49,21 @@ async def conexion(en: EnBase) -> AsyncIterator[Conexion]:
             yield Conexion(s, pid)
 
 
+# Quien confirma con avisos (`NOTIFY`) toma un candado que es uno solo para todo el servidor, así que
+# puede hacer fila detrás de otro grupo de la suite, que corre en otra base: ésos no son de la prueba.
+_LO_DETIENEN = text(
+    "SELECT ARRAY(SELECT otro.pid FROM unnest(pg_blocking_pids(:p)) AS b (pid) "
+    "JOIN pg_stat_activity AS otro ON otro.pid = b.pid WHERE otro.datname = current_database())"
+)
+
+
 async def espera_a(en: EnBase, quien: Conexion, *a: Conexion) -> None:
-    """Hasta que PostgreSQL diga que `quien` espera un candado, y que sólo lo detiene alguien de
-    `a` (en una cola, al segundo lo detienen el que tiene el candado o el primero)."""
+    """Hasta que PostgreSQL diga que `quien` espera un candado, y que en esta base sólo lo detiene
+    alguien de `a` (en una cola, al segundo lo detienen el que tiene el candado o el primero)."""
     limite = asyncio.get_running_loop().time() + ESPERA
     async with en.motor.connect() as c:
         while asyncio.get_running_loop().time() < limite:
-            bloquean = set(
-                (
-                    await c.execute(text("SELECT pg_blocking_pids(:p)"), {"p": quien.pid})
-                ).scalar_one()
-            )
+            bloquean = set((await c.execute(_LO_DETIENEN, {"p": quien.pid})).scalar_one())
             if bloquean:
                 assert bloquean <= {uno.pid for uno in a}, f"lo detiene {bloquean}"
                 return
