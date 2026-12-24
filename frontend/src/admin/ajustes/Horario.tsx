@@ -98,7 +98,7 @@ export function EditorHorario({
       const igual = JSON.stringify(diasDe(nuevo)) === JSON.stringify(diasDe(deLoGuardado));
       setDias(igual && !(g.duda && 'horario' in g.duda) ? null : diasDe(nuevo));
     }
-    g.quitarListo();
+    g.tocar();
   };
   const poner = (dia: DiaSemana, parte: Partial<BorradorHorario['dias'][DiaSemana]>) =>
     editar((p) => ({ ...p, dias: { ...p.dias, [dia]: { ...p.dias[dia], ...parte } } }));

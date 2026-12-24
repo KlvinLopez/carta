@@ -145,7 +145,7 @@ export function PantallaAjustesConServicio({
     // Con el campo en duda, volver a lo de antes también es un cambio que hay que mandar.
     const igual = texto === valores(restaurante)[campo] && !(g.duda && campo in g.duda);
     setEscrito(({ [campo]: _anterior, ...otros }) => (igual ? otros : { ...otros, [campo]: texto }));
-    g.quitarListo();
+    g.tocar();
   };
 
   async function rechazado(error: ErrorApi) {

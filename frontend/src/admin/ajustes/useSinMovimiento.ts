@@ -126,10 +126,10 @@ export function useSinMovimiento({ servicio, restaurante, guardado, alGuardar }:
       return error && !(error.conLoGuardado && comprobando) ? error.mensaje : undefined;
     },
     editar(parte: Partial<Ediciones>) {
-      setE((previo) => editado(guardado, previo, parte));
+      setE((previo) => editado(guardado, previo, parte, g.duda));
       setDelServidor({});
       g.soltarAviso();
-      g.quitarListo();
+      g.tocar();
     },
     /** Al salir de un campo. */
     revisar() {

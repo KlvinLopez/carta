@@ -93,7 +93,7 @@ export function VarianteEntrada({
               onChange={() => {
                 // Con algo en duda, volver a lo de antes también es un cambio que hay que mandar.
                 setCambiada(!g.duda && o.valor === restaurante.variante_entrada ? null : o.valor);
-                g.quitarListo();
+                g.tocar();
               }}
             />
             <span>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import { ErrorApi } from '../../compartido/http';
+import { delPanel, enDuda, envios } from './memoriaDeAjustes';
 import { mensajeDe } from './mensajes';
 import { conPlazo, vencio } from './plazo';
 
@@ -12,7 +13,10 @@ import { conPlazo, vencio } from './plazo';
  *   hay. Si ya es lo que se mandó, quedó; si no se puede leer, «No sabemos si se guardó». Hasta que el servidor lo
  *   aclare, lo mandado está **en duda**: la sección lo vuelve a mandar aunque se vea igual a lo guardado (el cambio puede
  *   entrar después de la lectura) y su botón sigue encendido.
- * - La duda es por restaurante y por sección, y sobrevive a salir de Ajustes y volver (sólo en memoria).
+ * - La duda es por restaurante y por sección, y sobrevive a salir de Ajustes y volver (sólo en memoria, y de quien la
+ *   escribió: `memoriaDeAjustes`).
+ * - Una respuesta que llega tarde no suelta lo que se escribió después.
+ * - La respuesta de un guardado que se cruzó con otro del mismo restaurante pone sólo lo de su sección.
  * - Un 4xx (salvo 408 y 429) sí es un no.
  * - Una lectura sólo pone en el panel lo de la sección que la pidió, y una que salió antes de un guardado no lo pisa.
  */
@@ -20,12 +24,19 @@ export const COMPROBANDO = 'No sabemos si se guardó: lo estamos comprobando.';
 export const SIN_CONFIRMAR = 'No pudimos confirmar el cambio: por ahora sigue lo de antes. Inténtalo de nuevo.';
 export const sinSaber = (boton: string) => `No sabemos si se guardó. Toca «${boton}» otra vez para asegurarte.`;
 
-/** Lo que se mandó y no se sabe si quedó, por `restaurante/sección`. Vive fuera de la pantalla. */
-const enDudaPorSeccion = new Map<string, unknown>();
 /** La pantalla que está a la vista, por si la respuesta a un guardado llega cuando quien lo mandó ya se fue. */
 const aLaVista = new Map<string, () => void>();
-/** Para las pruebas: cada una empieza sin nada por aclarar. */
-export const olvidarLoQueEstaEnDuda = () => enDudaPorSeccion.clear();
+export { olvidarLoQueEstaEnDuda } from './memoriaDeAjustes';
+
+/** Anota un `PATCH` que sale. `seCruzo`: había otro en camino o salió otro después, y su respuesta puede ser vieja. */
+function anotarEnvio(rid: string) {
+  const cuenta = envios.get(rid) ?? { salidos: 0, enCamino: 0 };
+  envios.set(rid, cuenta);
+  const conOtro = cuenta.enCamino > 0;
+  const mio = (cuenta.salidos += 1);
+  cuenta.enCamino += 1;
+  return { seCruzo: () => conOtro || cuenta.salidos !== mio, llego: () => void (cuenta.enCamino -= 1) };
+}
 
 /** Un 4xx: el servidor contestó que no. Con 408 o 429, sin red, con un 5xx o con algo ilegible, no se sabe. */
 const dijoQueNo = (error: unknown): error is ErrorApi =>
@@ -50,8 +61,10 @@ interface Opciones<R, C> {
 }
 
 export function useGuardadoConDuda<R, C>(opciones: Opciones<R, C>) {
-  const clave = `${opciones.rid}/${opciones.seccion}`;
-  const duda = enDudaPorSeccion.get(clave) as C | undefined;
+  const { rid } = opciones;
+  const clave = `${rid}/${opciones.seccion}`;
+  delPanel.set(rid, opciones.restaurante);
+  const duda = enDuda.get(clave) as C | undefined;
   /** `deLaDuda`: se queda al editar y se va cuando el servidor aclara si quedó. */
   const [aviso, setAviso] = useState<{ texto: string; deLaDuda: boolean } | null>(null);
   const [listo, setListo] = useState(false);
@@ -59,6 +72,8 @@ export function useGuardadoConDuda<R, C>(opciones: Opciones<R, C>) {
   const [, setCorregida] = useState(0);
 
   const enCurso = useRef(false);
+  /** Se escribió, o se está corrigiendo un «no», después de lo que consta: una respuesta tardía no lo suelta. */
+  const tocado = useRef(false);
   /** Cambia al desmontar: lo que venía en camino ya no pinta aquí. */
   const epoca = useRef(0);
   const lectura = useRef<{ control: AbortController; promesa: Promise<R | null> } | null>(null);
@@ -66,7 +81,10 @@ export function useGuardadoConDuda<R, C>(opciones: Opciones<R, C>) {
   ultimo.current = opciones;
 
   /** Pintado en el acto: dos secciones que leen a la vez no parten de un restaurante viejo ni se pisan. */
-  const poner = (nuevo: R) => flushSync(() => ultimo.current.alGuardar(nuevo));
+  const poner = (nuevo: R) => {
+    delPanel.set(rid, nuevo);
+    flushSync(() => ultimo.current.alGuardar(nuevo));
+  };
 
   /** Lo que hay guardado ahora, con lo de la sección ya puesto en el panel, o `null`. Una a la vez, compartida. */
   function leer(): Promise<R | null> {
@@ -104,10 +122,10 @@ export function useGuardadoConDuda<R, C>(opciones: Opciones<R, C>) {
     const mia = epoca.current;
     const r = await leer();
     // Sin duda ya: quien lo había mandado recibió la respuesta mientras esto leía.
-    const mandado = enDudaPorSeccion.get(clave) as C | undefined;
+    const mandado = enDuda.get(clave) as C | undefined;
     if (mia !== epoca.current || mandado === undefined) return;
     if (r && ultimo.current.yaQuedo(r, mandado)) {
-      enDudaPorSeccion.delete(clave);
+      enDuda.delete(clave);
       quedo();
     } else if (!r) setAviso({ texto: sinSaber(ultimo.current.boton), deLaDuda: true });
     else {
@@ -123,28 +141,33 @@ export function useGuardadoConDuda<R, C>(opciones: Opciones<R, C>) {
   async function mandar(cuerpo: C, alRechazar: (error: ErrorApi) => string | null | Promise<string | null>) {
     soltarLectura(); // lo que estuviera leyendo es de antes de este guardado
     const mia = epoca.current;
-    const antes = enDudaPorSeccion.get(clave);
-    enDudaPorSeccion.set(clave, cuerpo);
+    const antes = enDuda.get(clave);
+    enDuda.set(clave, cuerpo);
+    const envio = anotarEnvio(rid);
     try {
-      const nuevo = await conPlazo((signal) => ultimo.current.mandar(cuerpo, signal));
-      if (!ultimo.current.deLaSeccion(nuevo)) throw new Error('respuesta ilegible');
-      const sigueEnDuda = enDudaPorSeccion.get(clave) === cuerpo;
-      if (sigueEnDuda) enDudaPorSeccion.delete(clave);
+      const nuevo = await conPlazo((signal) => ultimo.current.mandar(cuerpo, signal)).finally(envio.llego);
+      const parte = ultimo.current.deLaSeccion(nuevo);
+      if (!parte) throw new Error('respuesta ilegible');
+      const sigueEnDuda = enDuda.get(clave) === cuerpo;
+      if (sigueEnDuda) enDuda.delete(clave);
+      const suyo = (sobre: R) => (envio.seCruzo() ? { ...sobre, ...parte } : nuevo);
       if (mia === epoca.current) {
-        poner(nuevo);
+        poner(suyo(ultimo.current.restaurante));
         quedo();
       } else if (sigueEnDuda) {
-        // Ya salió de aquí: se entera la pantalla a la que volvió (si no volvió, basta con lo que tiene el panel).
-        poner(nuevo);
+        // Ya salió de aquí, y el restaurante con el que se quedó es viejo: va sobre lo último que tiene el panel. Se
+        // entera la pantalla a la que volvió (si no volvió, basta con eso).
+        poner(suyo(delPanel.get(rid) as R));
         aLaVista.get(clave)?.();
       }
     } catch (error) {
       if (dijoQueNo(error)) {
         // No se aplicó nada (el servidor cambia todo o nada): lo escrito queda para corregir, y lo que ya estaba en duda, en duda.
-        if (enDudaPorSeccion.get(clave) === cuerpo) {
-          if (antes === undefined) enDudaPorSeccion.delete(clave);
-          else enDudaPorSeccion.set(clave, antes);
+        if (enDuda.get(clave) === cuerpo) {
+          if (antes === undefined) enDuda.delete(clave);
+          else enDuda.set(clave, antes);
         }
+        tocado.current = true;
         const texto = await alRechazar(error);
         setAviso(texto === null ? null : { texto, deLaDuda: false });
         return;
@@ -172,10 +195,10 @@ export function useGuardadoConDuda<R, C>(opciones: Opciones<R, C>) {
   useEffect(() => {
     const enterarse = () => {
       soltarLectura(); // pudo salir antes de que entrara el cambio
-      quedo();
+      if (!tocado.current) quedo(); // con algo escrito después, ni se suelta ni se dice «guardado»
     };
     aLaVista.set(clave, enterarse);
-    if (enDudaPorSeccion.has(clave)) void ocupar(() => aclarar());
+    if (enDuda.has(clave)) void ocupar(() => aclarar());
     return () => {
       if (aLaVista.get(clave) === enterarse) aLaVista.delete(clave);
       epoca.current += 1;
@@ -197,7 +220,11 @@ export function useGuardadoConDuda<R, C>(opciones: Opciones<R, C>) {
     mandar,
     quedo,
     soltarAviso,
-    quitarListo: () => setListo(false),
+    /** Se editó la sección. */
+    tocar() {
+      tocado.current = true;
+      setListo(false);
+    },
     /** Cambia al desmontar: quien espera una lectura mira si la pantalla sigue siendo ésta. */
     epoca: () => epoca.current,
     /** ¿Hay un guardado en camino? Sin esperar a que se pinte: un doble envío no manda dos. */
@@ -211,11 +238,11 @@ export function useGuardadoConDuda<R, C>(opciones: Opciones<R, C>) {
     },
     /** Quita de la duda lo que ya no tiene sentido volver a mandar. */
     corregirDuda(cambio: (duda: C) => C | undefined) {
-      const actual = enDudaPorSeccion.get(clave) as C | undefined;
+      const actual = enDuda.get(clave) as C | undefined;
       if (actual === undefined) return;
       const nueva = cambio(actual);
-      if (nueva === undefined) enDudaPorSeccion.delete(clave);
-      else enDudaPorSeccion.set(clave, nueva);
+      if (nueva === undefined) enDuda.delete(clave);
+      else enDuda.set(clave, nueva);
       setCorregida((n) => n + 1);
     },
   };

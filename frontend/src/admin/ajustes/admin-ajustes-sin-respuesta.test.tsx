@@ -557,3 +557,250 @@ describe('la forma de entrar: lo propio (T-4.63)', () => {
     expect(screen.getByRole('button', { name: 'Guardar forma de entrar' })).toBeDisabled();
   });
 });
+
+/** La respuesta del siguiente `PATCH` se queda en camino, con lo que el servidor tenía al hacerlo. */
+function retenerRespuesta(sim: AjustesSimulado) {
+  let soltar!: () => void;
+  sim.alContestar('cambiar', () => new Promise<void>((listo) => (soltar = listo)));
+  return () => act(async () => soltar());
+}
+
+/** El siguiente `PATCH` tarda entero: no entra en el servidor ni contesta hasta que se suelta. */
+function elSiguienteTarda(sim: AjustesSimulado) {
+  let entrar!: () => void;
+  const deVerdad = sim.servicio.cambiar;
+  sim.servicio.cambiar = async (...argumentos) => {
+    sim.servicio.cambiar = deVerdad;
+    await new Promise<void>((listo) => (entrar = listo));
+    return deVerdad(...argumentos);
+  };
+  return () => act(async () => entrar());
+}
+
+/** Guarda con la respuesta por llegar, se va de Ajustes y vuelve: la lectura todavía no ve el cambio. */
+async function irseAMedioGuardar(s: Seccion, u: Usuario, sim: AjustesSimulado) {
+  const entrar = elSiguienteTarda(sim);
+  await s.cambiar(u);
+  await u.click(boton(s));
+  act(() => irse());
+  await act(async () => volver());
+  await waitFor(() => expect(boton(s)).not.toHaveAttribute('aria-busy'));
+  return entrar;
+}
+
+describe.each(SECCIONES)('$seccion: la respuesta tardía no toca lo que se está escribiendo (T-4.63)', (s) => {
+  it.each([1, 2])('lo regresado sin tocar «Guardar» no se voltea ni se da por guardado (salidas: %i)', async (veces) => {
+    const { sim, u } = montar();
+    const entrar = await irseAMedioGuardar(s, u, sim);
+    for (let i = 1; i < veces; i += 1) {
+      act(() => irse());
+      await act(async () => volver());
+      await waitFor(() => expect(boton(s)).not.toHaveAttribute('aria-busy'));
+    }
+    await s.regresar(u);
+    await entrar();
+    expect(s.seVe()).toBe(s.antes);
+    expect(exito(s)).not.toBeInTheDocument();
+    expect(s.donde().queryByRole('alert')).not.toBeInTheDocument();
+    expect(s.guardado(tiene)).toBe(s.despues);
+    expect(boton(s)).toBeEnabled();
+    await u.click(boton(s));
+    expect(await s.donde().findByText(s.exito)).toBeInTheDocument();
+    expect(s.guardado(sim.restaurante())).toBe(s.antes);
+  });
+
+  it('con un segundo intento rechazado, la respuesta del primero no borra el «no» ni dice «guardado»', async () => {
+    const { sim, u } = montar();
+    const entrar = await irseAMedioGuardar(s, u, sim);
+    sim.fallarUnaVez('cambiar', new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Eso no se puede.'));
+    await u.click(boton(s)); // sin editar nada: se manda lo que estaba en duda
+    expect(await s.donde().findByRole('alert')).toHaveTextContent('Eso no se puede.');
+    await entrar();
+    expect(s.donde().getByRole('alert')).toHaveTextContent('Eso no se puede.');
+    expect(exito(s)).not.toBeInTheDocument();
+  });
+});
+
+describe('lo recién escrito sobrevive a la respuesta tardía (T-4.63)', () => {
+  it('«Tu restaurante»: el teléfono escrito al volver no se borra, y se manda', async () => {
+    const [s] = SECCIONES;
+    const { sim, u } = montar();
+    const entrar = await irseAMedioGuardar(s, u, sim);
+    const telefono = () => datos().getByLabelText('Teléfono');
+    await u.clear(telefono());
+    await u.type(telefono(), '55 1111 2222');
+    await entrar();
+    expect(telefono()).toHaveValue('55 1111 2222');
+    expect(exito(s)).not.toBeInTheDocument();
+    expect(boton(s)).toBeEnabled();
+    await u.click(boton(s));
+    expect(await datos().findByText(s.exito)).toBeInTheDocument();
+    expect(cuerpos(sim).at(-1)).toStrictEqual({ telefono: '55 1111 2222' });
+  });
+
+  it('el horario: el día recién tocado no se regresa', async () => {
+    const s = SECCIONES[1];
+    const { sim, u } = montar();
+    const entrar = await irseAMedioGuardar(s, u, sim);
+    await u.click(horario().getByRole('switch', { name: 'Cerrado: Lunes' }));
+    await entrar();
+    expect(horario().getByRole('switch', { name: 'Abierto: Lunes' })).toBeInTheDocument();
+    expect(exito(s)).not.toBeInTheDocument();
+    await u.click(boton(s));
+    expect(await horario().findByText(s.exito)).toBeInTheDocument();
+    expect(sim.restaurante().horario.horario?.dias).toHaveProperty('lun');
+    expect(sim.restaurante().horario.zona_horaria).toBe(s.despues);
+  });
+
+  it('«Mesas sin movimiento»: los minutos recién escritos no se borran', async () => {
+    const tiempos = () => within(screen.getByRole('form', { name: 'Mesas sin movimiento' }));
+    const minutos = (zonaDe: string) => tiempos().getByRole('textbox', { name: `${zonaDe} desde (minutos)` });
+    const guardar = () => tiempos().getByRole('button', { name: 'Guardar tiempos y sonidos' });
+    const escribirMinutos = async (u: Usuario, zonaDe: string, valor: string) => {
+      await u.clear(minutos(zonaDe));
+      await u.type(minutos(zonaDe), valor);
+    };
+    const { sim, u } = montar();
+    const entrar = elSiguienteTarda(sim);
+    await escribirMinutos(u, 'Revisar', '60');
+    await u.click(guardar());
+    act(() => irse());
+    await act(async () => volver());
+    await waitFor(() => expect(guardar()).not.toHaveAttribute('aria-busy'));
+    await escribirMinutos(u, 'Rojo', '45');
+    await entrar();
+    expect(minutos('Rojo')).toHaveValue('45');
+    expect(minutos('Revisar')).toHaveValue('60');
+    expect(tiempos().queryByText(/^Guardado\./)).not.toBeInTheDocument();
+    await u.click(guardar());
+    await waitFor(() => expect(sim.restaurante().mesas_sin_movimiento?.rojo_min).toBe(45));
+    expect(cuerpos(sim).at(-1)).toStrictEqual({ mesas_sin_movimiento: { rojo_min: 45 } });
+  });
+
+  it('«Mesas sin movimiento»: lo que se regresó no se voltea si el cambio tardío aparece antes de guardar', async () => {
+    const tiempos = () => within(screen.getByRole('form', { name: 'Mesas sin movimiento' }));
+    const amarillo = () => tiempos().getByRole('textbox', { name: 'Amarillo desde (minutos)' });
+    const sonido = () => tiempos().getByRole('switch', { name: /: Rojo$/ });
+    const guardar = () => tiempos().getByRole('button', { name: 'Guardar tiempos y sonidos' });
+    const { sim, u } = montar();
+    sim.fallarUnaVez('cambiar', sinRed());
+    await u.clear(amarillo());
+    await u.type(amarillo(), '25');
+    await u.click(sonido());
+    await u.click(guardar());
+    await tiempos().findByText(SIN_CONFIRMAR);
+    await u.clear(amarillo());
+    await u.type(amarillo(), '20');
+    await u.click(sonido());
+    await act(async () => void (await sim.servicio.cambiar('r', cuerpos(sim)[0] as never)));
+    act(() => poner(sim.restaurante()));
+    expect(amarillo()).toHaveValue('20');
+    expect(sonido()).toHaveAttribute('aria-checked', 'false');
+    await u.click(guardar());
+    await waitFor(() => expect(sim.restaurante().mesas_sin_movimiento?.amarillo_min).toBe(20));
+    expect(sim.restaurante().mesas_sin_movimiento?.sonidos.rojo).toBe(false);
+  });
+});
+
+describe('dos secciones que se cruzan no se pisan (T-4.63)', () => {
+  const [deDatos, deHorario, deVariante] = SECCIONES;
+  const guardarYVer = async (s: Seccion, u: Usuario) => {
+    await s.cambiar(u);
+    await u.click(boton(s));
+  };
+
+  it('A: la respuesta de «Tu restaurante» llega después de la forma de entrar y no la regresa', async () => {
+    const { sim, u } = montar();
+    const soltar = retenerRespuesta(sim);
+    await guardarYVer(deDatos, u);
+    await guardarYVer(deVariante, u);
+    await variante().findByText(deVariante.exito);
+    await soltar();
+    expect(datos().getByText(deDatos.exito)).toBeInTheDocument();
+    expect(radio('Cómoda')).toBeChecked();
+    expect(tiene.variante_entrada).toBe('comoda');
+    expect(tiene.nombre).toBe('El Paso Norte');
+    expect(boton(deVariante)).toBeDisabled();
+  });
+
+  it('B: la respuesta vieja no esconde el día que se acaba de abrir, y el siguiente guardado no lo pierde', async () => {
+    const { sim, u } = montar();
+    const soltar = retenerRespuesta(sim);
+    await guardarYVer(deDatos, u);
+    await u.click(horario().getByRole('switch', { name: 'Cerrado: Lunes' }));
+    await u.click(boton(deHorario));
+    await horario().findByText(deHorario.exito);
+    await soltar();
+    expect(horario().getByRole('switch', { name: 'Abierto: Lunes' })).toBeInTheDocument();
+    await u.click(horario().getByRole('switch', { name: 'Cerrado: Martes' }));
+    await u.click(boton(deHorario));
+    await horario().findByText(deHorario.exito);
+    expect(Object.keys(sim.restaurante().horario.horario!.dias).sort()).toEqual(['lun', 'mar', 'vie']);
+  });
+
+  it.each(['se queda en Ajustes', 'se vuelve a ir'])(
+    'C: la respuesta de antes de salir llega después de guardar otra sección (%s)',
+    async (despues) => {
+      const { sim, u } = montar();
+      const soltar = retenerRespuesta(sim);
+      sim.alContestar('leer', lanza(sinRed()));
+      await guardarYVer(deDatos, u);
+      act(() => irse());
+      await act(async () => volver());
+      await datos().findByText(sinSaber('Guardar cambios'));
+      await guardarYVer(deVariante, u);
+      await variante().findByText(deVariante.exito);
+      if (despues === 'se vuelve a ir') act(() => irse());
+      await soltar();
+      expect(tiene.variante_entrada).toBe('comoda');
+      expect(tiene.nombre).toBe('El Paso Norte');
+    },
+  );
+
+  it('E: dos respuestas que llegan fuera de Ajustes ponen cada una lo suyo', async () => {
+    const { sim, u } = montar();
+    const soltarDatos = retenerRespuesta(sim);
+    await guardarYVer(deDatos, u);
+    const soltarVariante = retenerRespuesta(sim);
+    await guardarYVer(deVariante, u);
+    act(() => irse());
+    await soltarDatos();
+    await soltarVariante();
+    expect(tiene).toStrictEqual({ ...CON_VIERNES, nombre: 'El Paso Norte', variante_entrada: 'comoda' });
+  });
+
+  it('D: el que salió con otro en camino pone sólo lo suyo, aunque nada saliera después', async () => {
+    const { sim, u } = montar();
+    const entrar = elSiguienteTarda(sim);
+    await guardarYVer(deDatos, u);
+    const soltar = retenerRespuesta(sim); // la forma de entrar contesta con lo de antes de que entrara el nombre
+    await guardarYVer(deVariante, u);
+    await entrar();
+    await soltar();
+    expect(tiene.nombre).toBe('El Paso Norte');
+    expect(tiene.variante_entrada).toBe('comoda');
+  });
+
+  it('sin cruce, la respuesta trae el restaurante entero, como antes', async () => {
+    const { sim, u } = montar();
+    await guardarYVer(deDatos, u);
+    await datos().findByText(deDatos.exito);
+    sim.cambiarPorFuera({ horario: { horario: null, zona_horaria: 'America/Tijuana' } });
+    await guardarYVer(deVariante, u);
+    await variante().findByText(deVariante.exito);
+    expect(tiene.horario.zona_horaria).toBe('America/Tijuana');
+  });
+
+  it('olvidar también olvida lo que iba en camino', async () => {
+    const colgado = montar();
+    colgado.sim.alContestar('cambiar', nunca);
+    await guardarYVer(deDatos, colgado.u);
+    colgado.unmount();
+    olvidarLoQueEstaEnDuda();
+    const { sim, u } = montar();
+    sim.cambiarPorFuera({ horario: { horario: null, zona_horaria: 'America/Tijuana' } });
+    await guardarYVer(deVariante, u);
+    await variante().findByText(deVariante.exito);
+    expect(tiene.horario.zona_horaria).toBe('America/Tijuana');
+  });
+});
