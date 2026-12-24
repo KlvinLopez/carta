@@ -25,10 +25,11 @@ function dist(js: string, trozosExtra: string[] = TROZOS_DE_PANTALLA): string {
   escribirPanel(raiz);
   writeFileSync(join(raiz, 'panel-assets', 'panel-a.js'), 'const api = "/api/v1/admin";');
   for (const n of ['Area-comensal-1.js', 'Area-personal-1.js']) writeFileSync(join(raiz, 'assets', n), '//');
-  for (const n of trozosExtra) writeFileSync(join(raiz, 'panel-assets', n), '//');
+  for (const n of ['AreaConSesion-1.js', ...trozosExtra]) writeFileSync(join(raiz, 'panel-assets', n), '//');
   return raiz;
 }
 
+const SDK_DE_GOOGLE = 'fetch("https://identitytoolkit.googleapis.com/v1");';
 const PANEL_HTML = '<!doctype html><html><head><script type="module" src="/panel-assets/panel-a.js"></script></head><body></body></html>';
 function escribirPanel(raiz: string, cabeza = '') {
   writeFileSync(join(raiz, 'panel.html'), PANEL_HTML.replace('<head>', `<head>${cabeza}`));
@@ -240,6 +241,40 @@ describe('presupuesto.mjs: nada del panel en la carta y el panel sin lo de la ca
     const { codigo, salida } = correr(raiz);
     expect(codigo).toBe(1);
     expect(salida).toContain(mensaje);
+  });
+
+  it.each<[string, (raiz: string) => void]>([
+    ['el trozo mismo', (raiz) => writeFileSync(join(raiz, 'panel-assets', 'AreaConSesion-1.js'), SDK_DE_GOOGLE)],
+    ['un trozo que importa', (raiz) => {
+      writeFileSync(join(raiz, 'panel-assets', 'AreaConSesion-1.js'), 'import{a}from"./comun-1.js";');
+      writeFileSync(join(raiz, 'panel-assets', 'comun-1.js'), SDK_DE_GOOGLE);
+    }],
+  ])('lo que baja con la sesión cuenta como carga inicial del panel: falla si lleva el SDK %s', (_donde, sembrar) => {
+    const raiz = dist('console.log("hola");');
+    sembrar(raiz);
+    const { codigo, salida } = correr(raiz);
+    expect(codigo).toBe(1);
+    expect(salida).toContain('SDK de Firebase está en la carga inicial del panel');
+  });
+
+  it('el peso y los estilos de lo que baja con la sesión entran en la cuenta del panel', () => {
+    const raiz = dist('console.log("hola");');
+    const entrada = '__vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["panel-assets/AreaConSesion-1.js","panel-assets/sesion-1.css"])))=>i.map(i=>d[i]);a=()=>b(()=>import(`./AreaConSesion-1.js`).then(e=>e.t),__vite__mapDeps([0,1]))';
+    writeFileSync(join(raiz, 'panel-assets', 'panel-a.js'), entrada);
+    writeFileSync(join(raiz, 'panel-assets', 'sesion-1.css'), 'a{}');
+    const bien = correr(raiz);
+    expect(bien.codigo, bien.salida).toBe(0);
+    expect(bien.salida).toContain('/panel-assets/sesion-1.css');
+    writeFileSync(join(raiz, 'panel-assets', 'AreaConSesion-1.js'), `const s = "${randomBytes(400_000).toString('base64')}";`);
+    expect(correr(raiz).codigo).toBe(1);
+  });
+
+  it('falla si el panel con sesión no es su propio trozo', () => {
+    const raiz = dist('console.log("hola");');
+    rmSync(join(raiz, 'panel-assets', 'AreaConSesion-1.js'));
+    const { codigo, salida } = correr(raiz);
+    expect(codigo).toBe(1);
+    expect(salida).toContain('AreaConSesion');
   });
 
   it('el authDomain de la configuración en la entrada del panel no es el SDK', () => {
