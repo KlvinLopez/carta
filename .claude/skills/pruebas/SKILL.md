@@ -296,6 +296,20 @@ La CI corre con `ENTORNO=pruebas` y la sesión de agente con `desarrollo`: una p
 - **En una hoja, el ancho del documento no delata un desborde y `fullPage` no enseña lo que queda debajo:** se mide dentro de `[role="dialog"]` (sin el `HEADER`, cuya «×» lleva margen negativo) y se toma otra captura con la hoja desplazada (`sinDesbordeEnLaHoja` en `capturas-comensal.mjs`).
 - `capturas-movimiento.mjs` mide tareas largas y puede fallar solo (un 63 ms contra 50): una mutación se da por buena cuando lo que falla es lo mutado, no con ver el código 1.
 
+## La noche de La Ceiba (`noche.mjs`, T-4.67)
+
+Dieciséis teléfonos a la vez (cuatro mesas de tres, dos meseros, un capitán y la dueña), dos rondas, cuentas, pagos y mesa limpia, con los ocho tropiezos de la Spec 008. **No entra en `verificar-todo.mjs` ni en la CI**: la corre la maestra antes de cada versión (`/orquestar`). Pide lo mismo que los demás guiones con servidor; sólo Chromium; `--semilla N` repite el orden y `--salida` elige la carpeta (fuera del repositorio).
+
+- **Las piezas:** `noche.mjs` (las pantallas), `noche-plan.mjs` (la semilla, qué pide cada quien y qué direcciones se niegan), `noche-vigia.mjs` (errores declarados, accesibilidad conocida) y `noche-cuenta.mjs` (la cuenta contra la base y los secretos). Las reglas puras se prueban en `src/noche.test.ts`.
+- **Un error que un tropiezo causa se declara** con quién, tipo, método, ruta, estado, pasos y veces (`vigia.declarar`): de más o de menos es rojo. Lo que no está declarado es rojo; nada de filtros generales.
+- **Un problema de accesibilidad que ya existía se anota en `CONOCIDOS`** con regla, pantalla, cuántos elementos y por qué; uno más es rojo. Quien lo corrige quita o baja su entrada.
+- **Quien cambie un texto, un rótulo o un botón del comensal, del personal o del panel que la noche toca, la corre**: nadie más lo hará por él.
+- **Las acciones a la vez salen juntas con `juntas([...funciones])`**, no con promesas ya arrancadas: cada rama anota en su sitio y la lista de acciones sale igual entre corridas.
+- **Se espera a que algo se vea o conste, nunca segundos.** Un toque que abre una respuesta usa `respuestaDe`/`tocarYConstar`. Antes de «Listo» en «Dar entrada», el mesero espera ver sentados a quienes entraron: tocarlo en el instante en que la mesa libre abre su sesión hace que la hoja vuelva en un teléfono lento (04 §11, T-4.67).
+- **Al cortar la red de un teléfono, las lecturas se cortan antes de que la escritura llegue al servidor**: si no, el aviso de cambio puede leer el estado nuevo y quitar el botón que se iba a reintentar.
+- **Un fallo que sólo sale en un teléfono lento** se busca en Chromium con `Emulation.setCPUThrottlingRate` por CDP; en jsdom el orden entre un efecto de React y un toque no se deja forzar.
+- **En una copia mutada**, `git archive` más el enlace a `node_modules` y `vite build` (nunca `npm run build`), como con los demás guiones.
+
 ## Al quitar una ruta de `contrato.py` (trampas de T-3.3)
 
 1. Saca también la ruta de `RUTAS_DE_CONTRATO` en `tests/unit/test_contrato_ciclo.py` (la suite completa lo avisa con tres fallos `test_con_credencial_una_ruta_de_contrato_es_un_404`; el archivo de la tarea no).

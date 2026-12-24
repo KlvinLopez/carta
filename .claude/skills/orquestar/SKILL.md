@@ -68,6 +68,17 @@ Para cada rama terminada, en la maestra:
 3. Reporte al usuario: tabla tarea · rama · estado · PR · tiempo · bloqueos, y la propuesta de la siguiente ola.
 4. Si la ola cierra una fase o la sesión termina: pasa la **salida limpia** de `docs/plan/07_Spec_Driven.md` §8.1 (ramas `agente/*` fusionadas **conservadas** como registro, por decisión de Calvin del 11 de noviembre; PRs de la fase y de bots resueltos, check-ins y suscripciones cancelados, hijas archivadas, worktrees quitados, documentos y decisiones al día, staging y producción respondiendo) y entrega el mensaje de arranque literal de la siguiente sesión. Lo que no cierre, a 04 §11 con dueño y fecha.
 
+## Antes del PR de `VERSION`: la noche de La Ceiba (T-4.67)
+
+Con lo que se va a publicar ya en `master` y **antes de abrir el PR de `VERSION`**, la maestra corre la noche entera en una máquina sin nada más pesado a la vez (ni suite, ni hijas en la misma máquina):
+
+```bash
+npm --prefix frontend ci && npm --prefix frontend run build
+NODE_PATH=$(npm root -g) node frontend/scripts/noche.mjs --semilla <n> --salida <carpeta fuera del repositorio>
+```
+
+Dura menos de dos minutos (medido: 76–85 s, 24 de diciembre de 2026, 4 procesadores y 15 GB). La descripción del PR de `VERSION` lleva el resultado: verde o rojo, la semilla, la huella, la duración y la lista de problemas de accesibilidad conocidos que salió. **En rojo no se abre el PR**: el rojo dice paso, quién y captura; se repite con la misma semilla y, si es de Carta, va como tarea; si es de la noche, se arregla la noche. Nunca se quita una comprobación para pasar.
+
 ## Límites
 
 - Nunca dos hijas en el mismo carril.
