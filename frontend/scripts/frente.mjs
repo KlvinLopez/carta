@@ -11,31 +11,44 @@
  * - Puede ir lento (`retraso`; `retrasoDeDocumentos`, sólo el HTML) o cortarse (`cortado`), y anota cada petición que le llega.
  */
 import { execFileSync } from 'node:child_process';
-import { createHash, X509Certificate } from 'node:crypto';
+import { createHash, randomBytes, X509Certificate } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { request } from 'node:http';
 import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { secreto } from './comun.mjs';
+import { codigoDeGoogle, DE_GOOGLE_CODIGO, DOMINIO_DE_ACCESO } from './google.mjs';
+
 export const HOST_CARTA = 'carta.test';
 export const HOST_PANEL = 'panel.carta.test';
-const DE_GOOGLE = ['identitytoolkit.googleapis.com', 'securetoken.googleapis.com', 'apis.google.com'];
+const DE_GOOGLE = ['identitytoolkit.googleapis.com', 'securetoken.googleapis.com', ...DE_GOOGLE_CODIGO];
 
 /** Lo que la API necesita para que el panel pueda hablar con el proveedor (como en producción). */
 export const POLITICA_DE_ACCESO = {
   FIREBASE_CSP_CONNECT_SRC: 'https://identitytoolkit.googleapis.com https://securetoken.googleapis.com',
   FIREBASE_CSP_SCRIPT_SRC: 'https://apis.google.com',
-  FIREBASE_CSP_FRAME_SRC: 'https://carta-guion.firebaseapp.com',
+  FIREBASE_CSP_FRAME_SRC: `https://${DOMINIO_DE_ACCESO}`,
 };
 
 /** La configuración pública de un proyecto que no existe, para construir las dos versiones del panel. */
 export const PROVEEDOR_FALSO = {
   VITE_FIREBASE_API_KEY: 'clave-falsa-de-guion',
-  VITE_FIREBASE_AUTH_DOMAIN: 'carta-guion.firebaseapp.com',
+  VITE_FIREBASE_AUTH_DOMAIN: DOMINIO_DE_ACCESO,
   VITE_FIREBASE_PROJECT_ID: 'carta-guion',
   VITE_FIREBASE_APP_ID: '1:1:web:guion',
 };
+
+export const CORREO_DE_LA_DUENA = 'duena@ejemplo.com';
+
+/** Con forma de token de sesión, armado al correr: es el que la API de los guiones acepta como dueño. */
+export function tokenDeDuena() {
+  const parte = (objeto) => Buffer.from(JSON.stringify(objeto)).toString('base64url');
+  const ahora = Math.floor(Date.now() / 1000);
+  const datos = { sub: 'duena', user_id: 'duena', email: CORREO_DE_LA_DUENA, iat: ahora, auth_time: ahora, exp: ahora + 3600, firebase: { sign_in_provider: 'password' } };
+  return secreto([parte({ alg: 'RS256', typ: 'JWT' }), parte(datos), randomBytes(32).toString('base64url')].join('.'), 'token');
+}
 
 /** Las variables del navegador sin las del proxy de la máquina: los nombres de aquí no salen a la red. */
 const sinProxy = () => Object.fromEntries(Object.entries(process.env).filter(([nombre]) => !/proxy/i.test(nombre)));
@@ -56,15 +69,17 @@ function certificado(carpeta) {
 
 /**
  * El proveedor simulado. `token` es el que la API de los guiones acepta como dueño (el SDK lo manda tal cual). Lo que
- * un correo de verdad llevaría (el enlace) se queda en `enlaces`.
+ * un correo de verdad llevaría (el enlace) se queda en `enlaces`. Quien vuelve a entrar con la sesión abierta recibe
+ * `<token>.ahora`, que la API de los guiones cuenta como recién entrado. `dominios`, desde dónde deja abrir su ventana.
  */
-function proveedor({ token, uid }) {
+export function proveedor({ token, uid, dominios = [HOST_PANEL] }) {
   const enlaces = [];
   const desconocidas = [];
   const demora = { ms: 0 };
   /** Cada vez que alguien intenta canjear un código de enlace. Como el de verdad, cada código sirve una vez. */
   const canjes = [];
-  const correo = 'duena@ejemplo.com';
+  const codigo = codigoDeGoogle();
+  const correo = CORREO_DE_LA_DUENA;
   const respuesta = (ruta, cuerpo) => {
     if (ruta.endsWith('accounts:sendOobCode')) {
       enlaces.push(JSON.parse(cuerpo).continueUrl);
@@ -76,6 +91,12 @@ function proveedor({ token, uid }) {
       canjes.push(oobCode);
       if (gastado) return { error: { code: 400, message: 'INVALID_OOB_CODE' } };
       return { localId: uid, email: correo, idToken: token, refreshToken: 'refresco-de-guion', expiresIn: '3600', isNewUser: false };
+    }
+    if (ruta.endsWith('/v1/projects')) return { projectId: '1', authorizedDomains: dominios };
+    if (ruta.endsWith('accounts:signInWithIdp')) {
+      // Volver a autenticarse no crea cuentas: así lo pide el SDK.
+      const idToken = JSON.parse(cuerpo).autoCreate === false ? `${token}.ahora` : token;
+      return { providerId: 'google.com', localId: uid, email: correo, emailVerified: true, idToken, refreshToken: 'refresco-de-guion', expiresIn: '3600', oauthIdToken: 'de-google' };
     }
     if (ruta.endsWith('accounts:lookup')) {
       return { users: [{ localId: uid, email: correo, emailVerified: true, validSince: '0', createdAt: '0', lastLoginAt: '0', providerUserInfo: [{ providerId: 'password', email: correo, federatedId: correo, rawId: correo }] }] };
@@ -90,8 +111,9 @@ function proveedor({ token, uid }) {
     const ruta = peticion.url.split('?')[0];
     const abierto = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
     if (peticion.method === 'OPTIONS') return salida.writeHead(204, abierto).end();
-    if (peticion.headers.host === 'apis.google.com') {
-      return salida.writeHead(200, { 'content-type': 'text/javascript' }).end('window.__codigoDeGoogle = true;');
+    if (DE_GOOGLE_CODIGO.includes(peticion.headers.host)) {
+      // Lo que no contesta se queda abierto: así falla una red que se cae a media carga.
+      return codigo.responder(`https://${peticion.headers.host}${peticion.url}`).then((r) => r && salida.writeHead(r.estado, r.cabeceras).end(r.cuerpo));
     }
     const datos = respuesta(ruta, cuerpo);
     if (!datos) desconocidas.push(`${peticion.headers.host}${ruta}`);
@@ -102,7 +124,7 @@ function proveedor({ token, uid }) {
     else contestar();
   }
 
-  return { atender, enlaces, desconocidas, canjes, demora };
+  return { atender, enlaces, desconocidas, canjes, demora, codigo };
 }
 
 /** La regla de borde `la-carta-no-en-el-panel` (deploy/railway/README.md), que Cloudflare aplica antes de la aplicación. */
