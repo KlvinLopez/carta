@@ -44,5 +44,5 @@ export function cuandoPodra(puedeDesde: unknown, zona: string | undefined, ahora
 
 export const reabiertoHacePoco = (cuando: string | null) =>
   cuando
-    ? `La volviste a abrir hace poco. Podrás darla de baja ${cuando}.`
-    : 'La volviste a abrir hace poco. Todavía no puedes darla de baja; inténtalo más tarde.';
+    ? `Volviste a abrir hace poco. Podrás dar la baja ${cuando}.`
+    : 'Volviste a abrir hace poco. Todavía no puedes dar la baja; inténtalo más tarde.';

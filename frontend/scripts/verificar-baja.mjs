@@ -153,6 +153,10 @@ async function main() {
     const dueno = await contextoDueno.newPage();
     const errores = [];
     dueno.on('pageerror', (e) => errores.push(e.message));
+    let bajasPedidas = 0;
+    dueno.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith('/baja')) bajasPedidas += 1;
+    });
     const captura = async (nombre, pagina = dueno) => {
       if (!capturas) return;
       await esperar(400);
@@ -205,12 +209,16 @@ async function main() {
     comprobar('al volver lo dice', await veTexto('Listo, ya entraste otra vez'));
     await esperar(800); // pasado el rato en que «Dar de baja» ignora los toques
     comprobar('y nada se mandó solo', activo());
+    const antesDeEnter = bajasPedidas;
+    await campo.press('Enter');
+    await esperar(800);
+    comprobar('Enter con el nombre escrito y recién entrado no da la baja', bajasPedidas === antesDeEnter && activo());
     await hoja.getByRole('button', { name: 'Dar de baja', exact: true }).click();
-    const titulo = dueno.getByRole('heading', { name: 'La Ceiba está dada de baja' });
+    const titulo = dueno.getByRole('heading', { name: 'La Ceiba está de baja' });
     comprobar('queda dada de baja', (await ve(titulo)) && !activo());
     comprobar('el título tiene el foco', await esperarA(() => titulo.evaluate((h) => h === document.activeElement), { plazo: 3000 }));
     comprobar('sin navegación del panel', (await dueno.getByRole('navigation', { name: 'Secciones del panel' }).count()) === 0);
-    comprobar('la pantalla se monta una sola vez', (await montajes('La Ceiba está dada de baja')) === 1, `${await montajes('La Ceiba está dada de baja')} veces`);
+    comprobar('la pantalla se monta una sola vez', (await montajes('La Ceiba está de baja')) === 1, `${await montajes('La Ceiba está de baja')} veces`);
     await captura('5-dada-de-baja');
 
     const [descarga] = await Promise.all([dueno.waitForEvent('download'), dueno.getByRole('button', { name: 'Descargar mi carta' }).click()]);
@@ -226,6 +234,9 @@ async function main() {
     await dueno.getByRole('button', { name: 'Volver a abrir' }).click();
     comprobar('regresa a Ajustes con su navegación', (await ve(dueno.getByRole('heading', { name: 'Ajustes' }))) && (await ve(dueno.getByRole('navigation', { name: 'Secciones del panel' }))) && activo());
     comprobar('sin la hoja abierta', (await dueno.getByRole('dialog').count()) === 0);
+    comprobar('lo anuncia', await veTexto('La Ceiba ya está funcionando'));
+    const tituloAjustes = dueno.getByRole('heading', { name: 'Ajustes' });
+    comprobar('y el foco va al título que queda', await esperarA(() => tituloAjustes.evaluate((h) => h === document.activeElement), { plazo: 3000 }));
     await comensal.reload();
     comprobar('el mismo QR vuelve a enseñar la carta', await ve(unirme));
     const { cifras } = await personal.darEntrada(mesa.numero);
@@ -238,8 +249,18 @@ async function main() {
     await campo.fill('La Ceiba');
     await hoja.getByRole('button', { name: 'Dar de baja', exact: true }).click();
     const aviso = hoja.getByRole('alert');
-    comprobar('dice cuándo se puede, en la hora del restaurante', (await ve(aviso)) && /Podrás darla de baja mañana a las? \d{1,2}:\d{2}\./.test(await aviso.innerText()), await aviso.innerText().catch(() => ''));
-    comprobar('y sigue abierta', activo());
+    await ve(aviso);
+    const dicho = await aviso.innerText().catch(() => '');
+    // Si la medianoche del restaurante cae entre reabrir y esta lectura, «mañana» ya es «hoy» (o no cae en esos días).
+    const reloj = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+    const enElBorde = /^(23:5|00:0)/.test(reloj);
+    comprobar(
+      'dice cuándo se puede, en la hora del restaurante',
+      /Podrás dar la baja mañana a las? \d{1,2}:\d{2}\./.test(dicho) ||
+        (enElBorde && /Podrás dar la baja hoy a las? \d{1,2}:\d{2}\.|Todavía no puedes dar la baja/.test(dicho)),
+      dicho,
+    );
+    comprobar('y sigue funcionando', activo());
 
     console.log('7. A 320 px con el teclado abierto');
     await dueno.setViewportSize({ width: 320, height: 568 });
@@ -271,8 +292,8 @@ async function main() {
     comprobar('y sus controles miden 44 px', m.chicos.length === 0, m.chicos.join(' | '));
     await captura('7-320-dada-de-baja');
 
-    console.log('8. A 320 px con un nombre largo');
-    const largo = 'Mariscos y Antojitos Supercalifragilisticoespialidosos de Tlaquepaque';
+    console.log('8. A 320 px con un nombre larguísimo sin espacios');
+    const largo = 'W'.repeat(200); // el peor caso: el máximo que admite un nombre, sin espacios y con la letra más ancha
     await dueno.getByRole('button', { name: 'Volver a abrir' }).click();
     await ve(dueno.getByRole('heading', { name: 'Ajustes' }));
     servidor.sql(`update restaurante set nombre = '${largo}' where slug = '${SLUG}'`);
@@ -285,6 +306,14 @@ async function main() {
     await ve(hoja.getByRole('textbox'));
     m = await medir(dueno, '[role="dialog"]');
     comprobar('la hoja cabe', m.desbordan.length === 0, m.desbordan.join(' | '));
+    await hoja.getByRole('textbox').fill('x');
+    const dar = hoja.getByRole('button', { name: 'Dar de baja', exact: true });
+    await dar.scrollIntoViewIfNeeded().catch(() => {});
+    const alcanza = await dar.evaluate((b) => {
+      const r = b.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= window.innerHeight && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    });
+    comprobar('«Dar de baja» queda al alcance del dedo', alcanza);
     await captura('8-320-nombre-largo');
 
     comprobar('ningún error en la página del panel', errores.length === 0, errores.join(' | '));

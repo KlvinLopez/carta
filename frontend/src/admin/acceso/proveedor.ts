@@ -67,8 +67,9 @@ export interface ProveedorAcceso {
   completarEnlace(url: string, correo: string): Promise<void>;
   /**
    * Volver a autenticarse **sin cambiar de cuenta** (lo delicado lo pide, AC-44.3). Devuelve el token nuevo. Con otra
-   * cuenta lanza `otra-cuenta` y la sesión de antes sigue como estaba. La ventana de Google se abre dentro del toque:
-   * hay que llamarla sin ningún `await` delante.
+   * cuenta lanza `otra-cuenta` y la sesión de antes sigue como estaba, salvo que esa otra cuenta esté deshabilitada: ahí
+   * el SDK cierra la sesión de quien estaba (`_logoutIfInvalidated`). Si la sesión cambia mientras tanto, lanza y no
+   * entrega el token. La ventana de Google se abre dentro del toque: hay que llamarla sin ningún `await` delante.
    */
   entrarOtraVezConGoogle(): Promise<string>;
   /** Lo mismo con un enlace del correo de la sesión. */
@@ -162,6 +163,13 @@ export async function crearProveedorFirebase(
     instancia = auth.getAuth(app);
   }
 
+  /** El SDK no cierra la ventana de Google al salir: si ya no es quien estaba, su token no se entrega. */
+  async function tokenDe(usuario: unknown, reautenticado: { getIdToken(): Promise<string> }): Promise<string> {
+    const token = await reautenticado.getIdToken();
+    if (instancia.currentUser !== usuario) throw new ErrorAcceso('otro', MENSAJES.otro);
+    return token;
+  }
+
   return {
     suscribir(alCambiar, alError) {
       // Al volver de Google el resultado del redirect se consume una vez; `onIdTokenChanged`
@@ -227,10 +235,13 @@ export async function crearProveedorFirebase(
     async entrarOtraVezConGoogle() {
       const usuario = instancia.currentUser;
       if (!usuario) throw new ErrorAcceso('otro', MENSAJES.otro);
+      const google = new auth.GoogleAuthProvider();
+      // Que la ventana proponga la cuenta de la sesión: elegir otra sólo lleva a un error.
+      if (usuario.email) google.setCustomParameters({ login_hint: usuario.email });
       try {
         // Sin respaldo por redirección: recargaría el panel y con `authDomain` ajeno no vuelve (ver arriba).
-        const { user } = await auth.reauthenticateWithPopup(usuario, new auth.GoogleAuthProvider());
-        return await user.getIdToken();
+        const { user } = await auth.reauthenticateWithPopup(usuario, google);
+        return await tokenDe(usuario, user);
       } catch (e) {
         throw aErrorDeOtraVez(e);
       }
@@ -241,7 +252,7 @@ export async function crearProveedorFirebase(
       try {
         const credencial = auth.EmailAuthProvider.credentialWithLink(usuario.email, url);
         const { user } = await auth.reauthenticateWithCredential(usuario, credencial);
-        return await user.getIdToken();
+        return await tokenDe(usuario, user);
       } catch (e) {
         throw aErrorDeOtraVez(e);
       }

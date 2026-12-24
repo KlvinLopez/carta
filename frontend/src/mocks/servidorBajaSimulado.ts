@@ -50,11 +50,14 @@ export type Fallo =
   | 'colgada'
   | { estado: number; codigo: string; mensaje?: string; detalles?: Record<string, unknown>; espera?: number };
 
+/** Una mesa viva: su número y, si no es `abierta`, en qué estado va. */
+export type MesaViva = number | { numero: number; estado: 'abierta' | 'cuenta_cerrada' | 'pagada' };
+
 export interface OpcionesBajaSimulada {
   restaurantes?: Restaurante[];
   bajas?: Baja[];
-  /** Números de las mesas vivas de cada restaurante. */
-  mesasAbiertas?: Record<string, number[]>;
+  /** Las mesas vivas de cada restaurante. */
+  mesasAbiertas?: Record<string, MesaViva[]>;
   /** `false`: quien entra es gerente (AC-44.2). */
   dueno?: boolean;
 }
@@ -81,16 +84,26 @@ function cumple<T>(esquema: string, valor: T): T {
   return valor;
 }
 
+const numeroDe = (mesa: MesaViva) => (typeof mesa === 'number' ? mesa : mesa.numero);
+
+/** El archivo de `app/services/carta_csv.py`: BOM, su encabezado y todas las celdas entre comillas. */
+export const CARTA_CSV =
+  '\ufeff"Categoría","Platillo","Descripción","Precio","Alérgenos","Etiquetas"\r\n"Tacos","Al pastor","","28.00","",""\r\n';
+
 const llaveDelNombre = (texto: string) =>
   texto.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().split(/\s+/).filter(Boolean).join(' ');
 
 export function crearServidorBajaSimulado(opciones: OpcionesBajaSimulada = {}) {
   let restaurantes: Restaurante[] = [...(opciones.restaurantes ?? [LA_CEIBA])];
+  /** Las vivas, que son las que el servidor lista (AC-44.9). */
   let bajas: Baja[] = [...(opciones.bajas ?? [])];
+  /** Las ya reabiertas: repetir «volver a abrir» contesta con ellas. */
+  const deshechas: Baja[] = [];
   /** Los apagados, para devolverlos al reabrir. */
   const apagados = new Map<string, Restaurante>();
   for (const b of bajas) apagados.set(b.restaurante_id, { ...LA_CEIBA, id: b.restaurante_id, nombre: b.nombre });
-  const mesasAbiertas: Record<string, number[]> = { ...opciones.mesasAbiertas };
+  const mesasAbiertas: Record<string, MesaViva[]> = { ...opciones.mesasAbiertas };
+  let correoGuardado = 'ana@ejemplo.mx';
   const dueno = opciones.dueno ?? true;
   const peticiones: Peticion[] = [];
   const fallos: Partial<Record<Clave, Fallo[]>> = {};
@@ -109,17 +122,29 @@ export function crearServidorBajaSimulado(opciones: OpcionesBajaSimulada = {}) {
     return baja;
   }
 
+  const abierto = (rid: string) => restaurantes.some((r) => r.id === rid);
+
   function reabrir(bajaId: string): Baja | null {
+    // Repetirlo contesta lo que ya quedó, mientras el restaurante siga abierto.
+    const hecha = deshechas.find((b) => b.id === bajaId);
+    if (hecha) return abierto(hecha.restaurante_id) ? hecha : null;
     const baja = bajas.find((b) => b.id === bajaId);
     if (!baja) return null;
     bajas = bajas.filter((b) => b !== baja);
     restaurantes = [...restaurantes, apagados.get(baja.restaurante_id)!];
-    return { ...baja, deshecha_en: '2026-12-24T19:00:00Z' };
+    const deshecha = { ...baja, deshecha_en: '2026-12-24T19:00:00Z' };
+    deshechas.push(deshecha);
+    return deshecha;
   }
 
   function mesas(rid: string): MesasOp {
-    const abiertas = mesasAbiertas[rid] ?? [];
-    const todas = [...new Set([1, 2, ...abiertas])].sort((a, b) => a - b);
+    const vivas = mesasAbiertas[rid] ?? [];
+    const todas = [...new Set([1, 2, ...vivas.map(numeroDe)])].sort((a, b) => a - b);
+    const estadoDe = (numero: number) => {
+      const viva = vivas.find((v) => numeroDe(v) === numero);
+      if (viva === undefined) return 'libre';
+      return typeof viva === 'number' ? 'abierta' : viva.estado;
+    };
     return {
       yo: { persona: null, restaurante: { id: rid, nombre: 'La Ceiba', slug: 'la-ceiba' }, permisos: [] },
       ajustes: { amarillo_min: 20, rojo_min: 40, recordatorio_min: 30 },
@@ -127,8 +152,8 @@ export function crearServidorBajaSimulado(opciones: OpcionesBajaSimulada = {}) {
         id: `00000000-0000-4000-8000-0000000000${String(numero).padStart(2, '0')}`,
         numero,
         capacidad: 4,
-        estado: abiertas.includes(numero) ? 'abierta' : 'libre',
-        sesion_id: abiertas.includes(numero) ? `00000000-0000-4000-8000-00000000f0${String(numero).padStart(2, '0')}` : null,
+        estado: estadoDe(numero),
+        sesion_id: estadoDe(numero) === 'libre' ? null : `00000000-0000-4000-8000-00000000f0${String(numero).padStart(2, '0')}`,
       })) as MesasOp['mesas'], // lo demás de cada mesa tiene valor por omisión; Ajv comprueba la forma
     };
   }
@@ -149,7 +174,8 @@ export function crearServidorBajaSimulado(opciones: OpcionesBajaSimulada = {}) {
     let m: RegExpExecArray | null;
     if (!p.token) return error(401, 'SIN_CREDENCIAL', 'Necesitas iniciar sesión para hacer esto.');
     if (ruta === '/admin/restaurantes' && metodo === 'GET') return json(restaurantes);
-    if (ruta === '/admin/bajas') return json(cumple('BajasRespuesta', { bajas }));
+    // A un gerente no se le listan, ni se le deja reabrir ni descargar (AC-44.2).
+    if (ruta === '/admin/bajas') return json(cumple('BajasRespuesta', { bajas: dueno ? bajas : [] }));
     if ((m = /^\/admin\/restaurantes\/([^/]+)\/baja$/.exec(ruta)) && metodo === 'POST') {
       if (erroresDePeticion('DarDeBaja', p.cuerpo)) return error(422, 'PAYLOAD_INVALIDO', 'Revisa lo que escribiste.');
       const rid = m[1]!;
@@ -164,16 +190,19 @@ export function crearServidorBajaSimulado(opciones: OpcionesBajaSimulada = {}) {
       if (llaveDelNombre((p.cuerpo as { nombre: string }).nombre) !== llaveDelNombre(restaurante.nombre)) {
         return error(409, 'NOMBRE_NO_COINCIDE', 'El nombre que escribiste no es el de este restaurante. No cambió nada.');
       }
-      const abiertas = mesasAbiertas[rid] ?? [];
+      const abiertas = (mesasAbiertas[rid] ?? []).map(numeroDe);
       if (abiertas.length) return error(409, 'MESAS_ABIERTAS', `Primero cierra la mesa ${abiertas[0]}.`, { mesas: abiertas });
       return json(cumple('BajaRespuesta', darDeBaja(rid)!));
     }
     if ((m = /^\/admin\/bajas\/([^/]+)\/reabrir$/.exec(ruta)) && metodo === 'POST') {
-      const hecha = reabrir(m[1]!);
+      const hecha = dueno ? reabrir(m[1]!) : null;
       return hecha ? json(cumple('BajaRespuesta', hecha)) : NO_EXISTE();
     }
     if ((m = /^\/admin\/(restaurantes|bajas)\/([^/]+)\/carta\.csv$/.exec(ruta))) {
-      return new Response('categoria,platillo,precio\r\n', {
+      // La del restaurante sólo con él abierto; la de la baja, sólo mientras siga apagado.
+      const hay = m[1] === 'restaurantes' ? abierto(m[2]!) : bajas.some((b) => b.id === m![2]);
+      if (!dueno || !hay) return NO_EXISTE();
+      return new Response(CARTA_CSV, {
         status: 200,
         headers: {
           'Content-Type': 'text/csv; charset=utf-8',
@@ -182,12 +211,13 @@ export function crearServidorBajaSimulado(opciones: OpcionesBajaSimulada = {}) {
       });
     }
     if ((m = /^\/admin\/restaurantes\/([^/]+)\/mesas-vivo$/.exec(ruta))) {
-      return dueno ? json(cumple('MesasOp', mesas(m[1]!))) : NO_EXISTE();
+      return dueno && abierto(m[1]!) ? json(cumple('MesasOp', mesas(m[1]!))) : NO_EXISTE();
     }
     if ((m = /^\/admin\/restaurantes\/([^/]+)\/correo$/.exec(ruta))) {
+      if (!abierto(m[1]!)) return NO_EXISTE();
       return json(
         cumple('CorreoRespuesta', {
-          correo: 'ana@ejemplo.mx',
+          correo: correoGuardado,
           estado: 'comprobado',
           puede_cambiarlo: dueno,
           puede_mandar: false,
@@ -252,8 +282,12 @@ export function crearServidorBajaSimulado(opciones: OpcionesBajaSimulada = {}) {
         soltar();
       };
     },
-    mesas: (rid: string, abiertas: number[]) => {
-      mesasAbiertas[rid] = abiertas;
+    mesas: (rid: string, vivas: MesaViva[]) => {
+      mesasAbiertas[rid] = vivas;
+    },
+    /** Otra persona cambió el correo: lo dice `/correo` y aquí el restaurante todavía no se releyó. */
+    correo: (nuevo: string) => {
+      correoGuardado = nuevo;
     },
     /** Lo que otra pestaña hizo sin que ésta se entere. */
     darDeBaja,

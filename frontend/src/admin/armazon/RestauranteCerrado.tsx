@@ -32,6 +32,7 @@ export function RestauranteCerrado({ baja }: { baja: Baja }) {
   async function volverAAbrir() {
     if (ocupado.current) return;
     ocupado.current = true;
+    const rid = baja.restaurante_id;
     setAbriendo(true);
     setFallo(null);
     let texto: string | null = null;
@@ -48,7 +49,7 @@ export function RestauranteCerrado({ baja }: { baja: Baja }) {
           const bajas = await conPlazo((signal) => servicio.bajas(signal));
           releer = !bajas.some((b) => b.id === baja.id);
           if (!releer) {
-            texto = `No recibimos respuesta. Por ahora ${baja.nombre} sigue dada de baja. Puedes tocar «Volver a abrir» otra vez.`;
+            texto = `No recibimos respuesta. Por ahora ${baja.nombre} sigue de baja. Puedes tocar «Volver a abrir» otra vez.`;
           }
         } catch {
           releer = false;
@@ -56,7 +57,7 @@ export function RestauranteCerrado({ baja }: { baja: Baja }) {
         }
       }
     }
-    if (releer) await recargar(); // si ya abrió, esta pantalla desaparece aquí
+    if (releer) await recargar(rid); // si ya abrió, esta pantalla desaparece aquí
     ocupado.current = false;
     setAbriendo(false);
     setFallo(texto);
@@ -68,7 +69,7 @@ export function RestauranteCerrado({ baja }: { baja: Baja }) {
         C
       </div>
       <h1 id="titulo-cerrado" ref={titulo} tabIndex={-1} className={estilos.titulo}>
-        {baja.nombre} está dada de baja
+        {baja.nombre} está de baja
       </h1>
       <p className={e.texto}>Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos.</p>
       <div className={estilos.volver}>
@@ -83,7 +84,10 @@ export function RestauranteCerrado({ baja }: { baja: Baja }) {
           </p>
         )}
       </div>
-      <BotonDescargarCarta pedir={(signal) => servicio.cartaDeBaja(baja.id, signal)} />
+      <BotonDescargarCarta
+        pedir={(signal) => servicio.cartaDeBaja(baja.id, signal)}
+        alNoExistir={() => void recargar(baja.restaurante_id)}
+      />
       <div className={estilos.otros}>
         <Link
           to="/admin/alta"

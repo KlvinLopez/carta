@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { HojaInferior, useEnfriamientoTrasCambio } from '../../compartido/componentes';
@@ -38,7 +38,7 @@ export function HojaBaja({
   onCerrar: () => void;
 }) {
   const { api, estado, entrarOtraVezConGoogle, enviarEnlace } = useSesion();
-  const { darDeBaja, vigilarBajas } = useRestauranteActivo();
+  const { darDeBaja, vigilarBajas, comprobarBajas, sinConstar } = useRestauranteActivo();
   const servicio = useMemo(() => crearServicioBaja(api), [api]);
   const correo = estado.tipo === 'con-sesion' ? estado.usuario.correo : null;
   const { id: rid, nombre: deQuien } = restaurante;
@@ -85,8 +85,7 @@ export function HojaBaja({
     setPaso(nuevo);
   };
 
-  async function enviar(evento: FormEvent) {
-    evento.preventDefault();
+  async function enviar() {
     if (ocupado.current || recienVuelta() || !nombre.trim()) return;
     ocupado.current = true;
     setEnviando(true);
@@ -94,10 +93,11 @@ export function HojaBaja({
     setErrorNombre(null);
     setYaEntro(false);
     let hecha: Baja | null = null;
+    const pedidaEn = Date.now();
     try {
       hecha = await conPlazo((signal) => servicio.darDeBaja(rid, nombre, signal));
     } catch (error) {
-      hecha = await resolverFallo(error);
+      hecha = await resolverFallo(error, pedidaEn);
     }
     ocupado.current = false;
     if (hecha) return darDeBaja(hecha); // esta hoja desaparece con el restaurante
@@ -105,7 +105,7 @@ export function HojaBaja({
   }
 
   /** La baja, si al releer resulta que sí quedó. */
-  async function resolverFallo(error: unknown): Promise<Baja | null> {
+  async function resolverFallo(error: unknown, pedidaEn: number): Promise<Baja | null> {
     if (constaQueNo(error)) {
       const abiertas = error.detalles['mesas'];
       if (error.codigo === 'ENTRA_OTRA_VEZ') ir('entrar');
@@ -123,10 +123,13 @@ export function HojaBaja({
       const bajas = await conPlazo((signal) => servicio.bajas(signal));
       const quedo = bajas.find((x) => x.restaurante_id === rid);
       if (quedo) return quedo;
-      setFallo(`No recibimos respuesta. Por ahora ${deQuien} sigue abierta. Si tocas «Dar de baja» otra vez, no pasa dos veces.`);
+      setFallo(
+        `No recibimos respuesta. Por ahora ${deQuien} sigue funcionando. Si tocas «Dar de baja» otra vez, no pasa dos veces.`,
+      );
     } catch {
       setFallo(`No sabemos si ${deQuien} se dio de baja. Revisa tu conexión y toca «Dar de baja» otra vez: no pasa dos veces.`);
     }
+    vigilarBajas(rid, pedidaEn); // el servidor todavía puede confirmarla
     return null;
   }
 
@@ -156,7 +159,7 @@ export function HojaBaja({
     setMandando(true);
     try {
       await enviarEnlace(correo, vueltaDelEnlace(rid));
-      vigilarBajas(); // la baja quizá se confirme en la pestaña del enlace
+      vigilarBajas(rid); // la baja quizá se confirme en la pestaña del enlace
       ir('enviado');
     } catch (error) {
       setFallo(mensajeDeAcceso(codigoDe(error)));
@@ -165,17 +168,19 @@ export function HojaBaja({
   }
 
   const cerrar = () => {
-    if (!ocupado.current) onCerrar();
+    if (ocupado.current) return;
+    comprobarBajas();
+    onCerrar();
   };
   const dejarlo = (
     <Boton variante="fantasma" ancho onClick={cerrar} disabled={enviando}>
-      No, dejarlo abierto
+      {sinConstar(rid) ? 'Cerrar' : 'No, dejarlo abierto'}
     </Boton>
   );
   const enEntrar = paso === 'entrar' || paso === 'enviado';
 
   return (
-    <HojaInferior abierta onCerrar={cerrar} titulo={enEntrar ? 'Entra otra vez' : `Dar de baja ${deQuien}`}>
+    <HojaInferior abierta onCerrar={cerrar} titulo={enEntrar ? 'Entra otra vez' : `Dar de baja ${deQuien}`} tituloRecortado>
       <div ref={contenido} className={b.hoja}>
         {!enEntrar && (
           <>
@@ -220,7 +225,8 @@ export function HojaBaja({
         )}
 
         {paso === 'confirmar' && (
-          <form className={b.confirmar} onSubmit={(ev) => void enviar(ev)} noValidate>
+          // Enter o «Ir» del teclado no mandan nada: la baja sale sólo al tocar el botón.
+          <form className={b.confirmar} onSubmit={(ev) => ev.preventDefault()} noValidate>
             <Campo
               etiqueta={`Para confirmar, escribe el nombre: ${deQuien}`}
               value={nombre}
@@ -238,7 +244,7 @@ export function HojaBaja({
               </p>
             )}
             <div className={b.botones}>
-              <Boton type="submit" ancho disabled={!nombre.trim()} cargando={enviando} conservarFoco>
+              <Boton ancho disabled={!nombre.trim()} cargando={enviando} conservarFoco onClick={() => void enviar()}>
                 Dar de baja
               </Boton>
               {dejarlo}

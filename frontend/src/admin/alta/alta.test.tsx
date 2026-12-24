@@ -135,6 +135,7 @@ describe('paso 1 · tu restaurante', () => {
     await u.type(screen.getByLabelText('Nombre del restaurante'), 'La Cocina');
     await u.click(screen.getByRole('button', { name: 'Continuar' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Ya existe un restaurante con ese nombre.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('dados de baja'); // sólo en el error del tope
     expect(screen.getByRole('heading', { name: '¿Cómo se llama tu restaurante?' })).toBeInTheDocument();
   });
 });

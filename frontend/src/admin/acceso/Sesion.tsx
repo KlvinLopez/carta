@@ -91,6 +91,9 @@ export function SesionProvider({
   const proveedorRef = useRef<ProveedorAcceso | null>(null);
   // ¿Hay una sesión que cerrar? Un 401 en vuelo que llega después de cerrar no la «expira».
   const activa = useRef(false);
+  // Cuál sesión: cambia al cerrarse o al entrar otra persona, no al renovar su token.
+  const sesion = useRef(0);
+  const quien = useRef<string | null>(null);
 
   useEffect(() => {
     let vivo = true;
@@ -117,6 +120,8 @@ export function SesionProvider({
             clearTimeout(temporizador);
             token.current = nuevoToken;
             activa.current = usuario !== null;
+            if (usuario === null || (quien.current !== null && usuario.correo !== quien.current)) sesion.current += 1;
+            quien.current = usuario?.correo ?? null;
             setFallaCarga(false);
             if (usuario) {
               // Entrar limpia los avisos viejos («Tu sesión terminó», «Cancelaste el acceso»).
@@ -157,6 +162,14 @@ export function SesionProvider({
   const reintentarCarga = useCallback(() => {
     setError(null);
     setIntento((n) => n + 1);
+  }, []);
+
+  /** El token de entrar otra vez sólo se guarda si sigue la sesión que lo pidió. */
+  const guardarDeNuevo = useCallback(async (pedir: () => Promise<string>) => {
+    const era = sesion.current;
+    const nuevo = await pedir(); // `pedir` corre ya, sin `await` delante
+    if (!activa.current || sesion.current !== era) throw new ErrorAcceso('otro', mensajeDeAcceso('otro'));
+    token.current = nuevo;
   }, []);
 
   /** Cierre voluntario: limpia todo lo de la cuenta y los avisos. Nunca rechaza. */
@@ -228,12 +241,14 @@ export function SesionProvider({
       },
       entrarOtraVezConGoogle: async () => {
         // Sin ningún `await` antes de pedirlo: la ventana de Google sólo abre dentro del toque.
-        if (!proveedorRef.current) throw sinProveedor();
-        token.current = await proveedorRef.current.entrarOtraVezConGoogle();
+        const p = proveedorRef.current;
+        if (!p) throw sinProveedor();
+        await guardarDeNuevo(() => p.entrarOtraVezConGoogle());
       },
       completarEnlaceOtraVez: async (url) => {
-        if (!proveedorRef.current) throw sinProveedor();
-        token.current = await proveedorRef.current.completarEnlaceOtraVez(url);
+        const p = proveedorRef.current;
+        if (!p) throw sinProveedor();
+        await guardarDeNuevo(() => p.completarEnlaceOtraVez(url));
       },
       completarEnlace: async (url, correo) => {
         setError(null);

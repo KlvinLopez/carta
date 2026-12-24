@@ -13,7 +13,7 @@ import {
 } from '../mocks/servidorBajaSimulado';
 import AreaOperador from './Area';
 import { ErrorAcceso, type AlCambiarSesion, type ProveedorAcceso } from './acceso/proveedor';
-import type { FabricaProveedor } from './acceso/Sesion';
+import { SesionProvider, useSesion, type ContextoSesion, type FabricaProveedor } from './acceso/Sesion';
 import { CLAVE_ALTA, CLAVE_RESTAURANTE } from './almacen';
 import { ENFRIAMIENTO_DE_LA_BAJA_MS } from './ajustes/HojaBaja';
 import { cuandoPodra } from './ajustes/textosBaja';
@@ -73,7 +73,7 @@ const botonDeSeccion = () => screen.findByRole('button', { name: 'Dar de baja La
 const hoja = () => screen.getByRole('dialog');
 const campo = () => within(hoja()).findByLabelText('Para confirmar, escribe el nombre: La Ceiba');
 const confirmar = () => within(hoja()).getByRole('button', { name: 'Dar de baja' });
-const tituloCerrado = () => screen.findByRole('heading', { name: 'La Ceiba está dada de baja' }, { timeout: 5000 });
+const tituloCerrado = () => screen.findByRole('heading', { name: 'La Ceiba está de baja' }, { timeout: 5000 });
 const navegacion = () => screen.queryByRole('navigation', { name: 'Secciones del panel' });
 const pedidas = (s: ReturnType<typeof crearServidorBajaSimulado>) => s.de('POST', /\/baja$/);
 
@@ -226,7 +226,7 @@ describe('la sección de la baja en Ajustes', () => {
     });
     await escribirYConfirmar(u);
     expect(await within(hoja()).findByRole('alert')).toHaveTextContent(
-      'La volviste a abrir hace poco. Podrás darla de baja mañana a las 19:00.',
+      'Volviste a abrir hace poco. Podrás dar la baja mañana a las 19:00.',
     );
   });
 
@@ -250,7 +250,7 @@ describe('la sección de la baja en Ajustes', () => {
     servidor.fallar('baja', { estado: 409, codigo: 'REABIERTO_HACE_POCO' });
     await escribirYConfirmar(u);
     const aviso = await within(hoja()).findByRole('alert');
-    expect(aviso).toHaveTextContent('La volviste a abrir hace poco. Todavía no puedes darla de baja; inténtalo más tarde.');
+    expect(aviso).toHaveTextContent('Volviste a abrir hace poco. Todavía no puedes dar la baja; inténtalo más tarde.');
     expect(aviso.textContent).not.toMatch(/\d/);
   });
 
@@ -287,6 +287,8 @@ describe('entrar otra vez (AC-44.3)', () => {
     expect(within(hoja()).getByText(/Sigues en tu panel y todavía no ha cambiado nada/)).toBeInTheDocument();
     expect(proveedor.salir).not.toHaveBeenCalled();
     expect(navegacion()).toBeInTheDocument();
+    const ahora = Date.now();
+    const reloj = vi.spyOn(Date, 'now').mockReturnValue(ahora);
     await u.click(within(hoja()).getByRole('button', { name: 'Entrar con Google' }));
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Dar de baja La Ceiba' })).toBeInTheDocument());
     expect(document.activeElement).toBe(hoja());
@@ -295,9 +297,10 @@ describe('entrar otra vez (AC-44.3)', () => {
     expect(pedidas(servidor)).toHaveLength(1); // nada se reenvió solo
     expect(await campo()).toHaveValue('La Ceiba');
     // Un toque pegado al regreso no da la baja; el siguiente, de una persona que ya lo vio, sí.
+    reloj.mockReturnValue(ahora + ENFRIAMIENTO_DE_LA_BAJA_MS - 1);
     await u.click(confirmar());
     expect(pedidas(servidor)).toHaveLength(1);
-    await act(() => new Promise((r) => setTimeout(r, ENFRIAMIENTO_DE_LA_BAJA_MS + 50)));
+    reloj.mockReturnValue(ahora + ENFRIAMIENTO_DE_LA_BAJA_MS);
     await u.click(confirmar());
     expect(await tituloCerrado()).toBeInTheDocument();
     expect(pedidas(servidor).map((p) => p.token)).toStrictEqual(['token-viejo', TOKEN_RECIENTE]);
@@ -377,6 +380,7 @@ describe('entrar otra vez (AC-44.3)', () => {
     expect(await screen.findByRole('alert', undefined, { timeout: 5000 })).toHaveTextContent('Este enlace ya no sirve');
     expect(proveedor.salir).not.toHaveBeenCalled();
     expect(servidor.de('POST', /./)).toHaveLength(0);
+    await waitFor(() => expect(ubicacion()).toBe('/admin/acceso'));
     await u.click(screen.getByRole('button', { name: 'Volver a la baja' }));
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Dar de baja La Ceiba' })).toBeInTheDocument(), { timeout: 5000 });
     expect(within(hoja()).queryByRole('status')).not.toBeInTheDocument();
@@ -434,7 +438,7 @@ describe('sin respuesta no se dice «no se pudo»', () => {
     servidor.fallar('baja', 'sin-red');
     await escribirYConfirmar(u);
     expect(await within(hoja()).findByRole('alert')).toHaveTextContent(
-      'No recibimos respuesta. Por ahora La Ceiba sigue abierta. Si tocas «Dar de baja» otra vez, no pasa dos veces.',
+      'No recibimos respuesta. Por ahora La Ceiba sigue funcionando. Si tocas «Dar de baja» otra vez, no pasa dos veces.',
     );
     expect(textoDeLaPantalla()).not.toMatch(/no (se )?pud/i);
     await u.click(confirmar());
@@ -497,7 +501,7 @@ describe('el restaurante dado de baja (AC-44.9)', () => {
   });
 
   // @ac AC-44.9
-  it('al abrir el panel dice que está dada de baja y cómo volver, no «Crear mi restaurante»', async () => {
+  it('al abrir el panel dice que está de baja y cómo volver, no «Crear mi restaurante»', async () => {
     montar(cerrada);
     await tituloCerrado();
     expect(screen.getByText('Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos.')).toBeInTheDocument();
@@ -530,7 +534,7 @@ describe('el restaurante dado de baja (AC-44.9)', () => {
     await act(async () => soltar());
     expect(await screen.findByRole('heading', { name: 'Ajustes' }, { timeout: 5000 })).toBeInTheDocument();
     expect(navegacion()).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'La Ceiba está dada de baja' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'La Ceiba está de baja' })).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(servidor.de('POST', /reabrir$/)).toHaveLength(1);
     expect(servidor.de('POST', /reabrir$/)[0]!.token).toBe('token-viejo');
@@ -550,7 +554,7 @@ describe('el restaurante dado de baja (AC-44.9)', () => {
     servidor.fallar('reabrir', 'sin-red');
     await u.click(screen.getByRole('button', { name: 'Volver a abrir' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No recibimos respuesta. Por ahora La Ceiba sigue dada de baja. Puedes tocar «Volver a abrir» otra vez.',
+      'No recibimos respuesta. Por ahora La Ceiba sigue de baja. Puedes tocar «Volver a abrir» otra vez.',
     );
     servidor.fallar('reabrir', 'sin-red');
     servidor.fallar('bajas', 'sin-red');
@@ -662,5 +666,666 @@ describe('ningún texto de la baja ofrece pedir el borrado ni promete cuándo (A
     await tituloCerrado();
     vigilar();
     expect(document.body.textContent).not.toContain('@');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Ronda de revisión de T-4.48
+// ---------------------------------------------------------------------------------------------------------------------
+
+type Servidor = ReturnType<typeof crearServidorBajaSimulado>;
+const dosDeBaja = { restaurantes: [], bajas: [bajaDe(LA_CEIBA, 1), bajaDe(BAR_NORTE, 2)] };
+const vuelveALaPestana = () => act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+const vuelveLaRed = () => act(async () => void window.dispatchEvent(new Event('online')));
+const lecturasDeBajas = (s: Servidor) => s.de('GET', /^\/admin\/bajas$/).length;
+const ajustes = () => screen.findByRole('heading', { name: 'Ajustes' }, { timeout: 5000 });
+const botonDeAbajo = () => within(hoja()).getByText(/^(Cerrar|No, dejarlo abierto)$/).closest('button')!;
+const pasa = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+
+/** Pide la baja y la red se corta: ni llegó la respuesta ni, al releer, consta. */
+async function perderLaBaja(opciones: Parameters<typeof montar>[0] = {}) {
+  const m = montar({ alSuscribir: TOKEN_RECIENTE, ...opciones });
+  await abrirHoja(m.u);
+  m.servidor.fallar('baja', 'sin-red');
+  await escribirYConfirmar(m.u);
+  await within(hoja()).findByRole('alert');
+  return m;
+}
+
+/** Cambia de restaurante con el selector de la cabecera. */
+async function cambiarA(u: ReturnType<typeof userEvent.setup>, desde: string, a: string) {
+  await u.click(screen.getByRole('button', { name: new RegExp(`^${desde}`) }));
+  await u.click(within(hoja()).getByRole('button', { name: new RegExp(`^${a}`) }));
+}
+
+describe('la baja sale sólo al tocar «Dar de baja»', () => {
+  // @ac AC-44.4
+  it('Enter (o «Ir» del teclado) no la manda', async () => {
+    const { u, servidor } = montar({ alSuscribir: TOKEN_RECIENTE });
+    await abrirHoja(u);
+    await u.type(await campo(), 'La Ceiba{Enter}');
+    expect(pedidas(servidor)).toHaveLength(0);
+    expect(servidor.vivos()).toStrictEqual(['La Ceiba']);
+    expect(confirmar()).toHaveAttribute('type', 'button');
+  });
+});
+
+describe('con la respuesta perdida el panel sigue atento', () => {
+  it('el botón de abajo dice «Cerrar», y al cerrar la hoja se relee: la baja que llegó tarde se ve', async () => {
+    const { u, servidor } = await perderLaBaja();
+    expect(botonDeAbajo()).toHaveTextContent('Cerrar');
+    servidor.darDeBaja(RID); // el servidor confirmó después de que este teléfono releyó
+    await u.click(botonDeAbajo());
+    expect(await tituloCerrado()).toBeInTheDocument();
+  });
+
+  it.each([
+    ['vuelve la red', vuelveLaRed],
+    ['se vuelve a la pestaña', vuelveALaPestana],
+  ])('cuando %s, relee', async (_caso, disparar) => {
+    const { servidor } = await perderLaBaja();
+    servidor.darDeBaja(RID);
+    await disparar();
+    expect(await tituloCerrado()).toBeInTheDocument();
+  });
+
+  it('si tampoco se pudo leer, igual se queda atento', async () => {
+    const { u, servidor } = montar({ alSuscribir: TOKEN_RECIENTE });
+    await abrirHoja(u);
+    servidor.fallar('baja', 'sin-red');
+    servidor.fallar('bajas', 'sin-red');
+    await escribirYConfirmar(u);
+    await within(hoja()).findByRole('alert');
+    expect(botonDeAbajo()).toHaveTextContent('Cerrar');
+    servidor.darDeBaja(RID);
+    await vuelveLaRed();
+    expect(await tituloCerrado()).toBeInTheDocument();
+  });
+
+  it('con un rechazo claro del servidor el botón sigue diciendo «No, dejarlo abierto» y no se pregunta nada', async () => {
+    const { u, servidor } = montar({ alSuscribir: TOKEN_RECIENTE });
+    await abrirHoja(u);
+    await escribirYConfirmar(u, 'otra cosa');
+    await within(hoja()).findByRole('alert');
+    expect(botonDeAbajo()).toHaveTextContent('No, dejarlo abierto');
+    const leidas = lecturasDeBajas(servidor);
+    await vuelveLaRed();
+    await vuelveALaPestana();
+    expect(lecturasDeBajas(servidor)).toBe(leidas);
+  });
+
+  it('deja de preguntar cuando una lectura posterior a 30 s de la petición contesta que no la hay', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { servidor } = await perderLaBaja({ reloj: true });
+    await pasa(10_000);
+    let leidas = lecturasDeBajas(servidor);
+    await vuelveLaRed();
+    expect(lecturasDeBajas(servidor)).toBe(leidas + 1);
+    expect(botonDeAbajo()).toHaveTextContent('Cerrar');
+    await pasa(30_000);
+    servidor.fallar('bajas', 'sin-red'); // sin respuesta no se sabe: sigue atento
+    await vuelveLaRed();
+    expect(botonDeAbajo()).toHaveTextContent('Cerrar');
+    await vuelveLaRed();
+    await waitFor(() => expect(botonDeAbajo()).toHaveTextContent('No, dejarlo abierto'));
+    leidas = lecturasDeBajas(servidor);
+    await vuelveLaRed();
+    expect(lecturasDeBajas(servidor)).toBe(leidas);
+  });
+
+  it('los 30 s cuentan desde la última petición', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { u, servidor } = await perderLaBaja({ reloj: true });
+    await pasa(20_000);
+    servidor.fallar('baja', 'sin-red');
+    await u.click(confirmar());
+    await waitFor(() => expect(pedidas(servidor)).toHaveLength(2));
+    await pasa(20_000); // 40 s desde la primera, 20 desde la última
+    await vuelveLaRed();
+    expect(botonDeAbajo()).toHaveTextContent('Cerrar');
+  });
+
+  it('sin mirar la pestaña no pregunta', async () => {
+    const { servidor } = await perderLaBaja();
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const leidas = lecturasDeBajas(servidor);
+    await vuelveALaPestana();
+    expect(lecturasDeBajas(servidor)).toBe(leidas);
+  });
+
+  it('una baja de antes de otro restaurante no mueve el panel', async () => {
+    const { servidor } = await perderLaBaja({ bajas: [bajaDe(BAR_NORTE, 2)] });
+    const leidas = lecturasDeBajas(servidor);
+    await vuelveLaRed();
+    expect(lecturasDeBajas(servidor)).toBe(leidas + 1);
+    expect(screen.getByRole('dialog', { name: 'Dar de baja La Ceiba' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Bar Norte está de baja' })).not.toBeInTheDocument();
+  });
+
+  it('no saca a nadie del restaurante que está mirando: la lista se pone al día y la pantalla se queda', async () => {
+    const { u, servidor } = await perderLaBaja({ restaurantes: [LA_CEIBA, BAR_NORTE] });
+    await u.click(botonDeAbajo());
+    await cambiarA(u, 'La Ceiba', 'Bar Norte');
+    await u.type(screen.getByLabelText('Teléfono'), '555');
+    const escrito = screen.getByLabelText<HTMLInputElement>('Teléfono').value;
+    servidor.darDeBaja(RID);
+    await vuelveLaRed();
+    await u.click(screen.getByRole('button', { name: /^Bar Norte/ }));
+    expect(await within(hoja()).findByRole('button', { name: /La Ceiba.*de baja/ })).toBeInTheDocument();
+    expect(screen.getByLabelText('Teléfono')).toHaveValue(escrito);
+    expect(screen.queryByRole('heading', { name: 'La Ceiba está de baja' })).not.toBeInTheDocument();
+  });
+});
+
+describe('las bajas no detienen el panel de quien tiene restaurantes', () => {
+  it.each([
+    ['sin red', 'sin-red'],
+    ['con un 500', { estado: 500, codigo: 'ERROR_INTERNO' }],
+    ['con un 429', { estado: 429, codigo: 'DEMASIADAS_PETICIONES' }],
+    ['sin contestar', 'colgada'],
+  ] as const)('/admin/bajas %s: el panel se pinta igual', async (_caso, fallo) => {
+    const { servidor } = montar();
+    servidor.fallar('bajas', fallo);
+    expect(await ajustes()).toBeInTheDocument();
+    expect(screen.queryByText('Preparando tu panel…')).not.toBeInTheDocument();
+    expect(navegacion()).toBeInTheDocument();
+  });
+
+  it('las bajas se suman al llegar, sin volver a montar la pantalla', async () => {
+    const { u, servidor } = montar({ restaurantes: [BAR_NORTE], bajas: [bajaDe(LA_CEIBA)] });
+    const soltar = servidor.retener('bajas');
+    await ajustes();
+    await u.type(screen.getByLabelText('Teléfono'), '555');
+    const campoDeTelefono = screen.getByLabelText<HTMLInputElement>('Teléfono');
+    await act(async () => soltar());
+    await u.click(await screen.findByRole('button', { name: /^Bar Norte/ }));
+    expect(within(hoja()).getByRole('button', { name: /La Ceiba.*de baja/ })).toBeInTheDocument();
+    expect(screen.getByLabelText('Teléfono')).toBe(campoDeTelefono);
+  });
+
+  it('si no se pueden leer y el elegido no está abierto, no salta a otro restaurante: error y «Reintentar»', async () => {
+    window.localStorage.setItem(CLAVE_RESTAURANTE, RID);
+    const { u, servidor } = montar({ restaurantes: [BAR_NORTE], bajas: [bajaDe(LA_CEIBA)] });
+    servidor.fallar('bajas', 'sin-red');
+    expect(await screen.findByText('No pudimos cargar tu panel', undefined, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Ajustes' })).not.toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await tituloCerrado()).toBeInTheDocument();
+  });
+
+  it('«Volver a abrir» no espera a las bajas para volver al panel, ni lo repinta al vencer su plazo', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { u, servidor } = montar({ restaurantes: [], bajas: [bajaDe(LA_CEIBA)], reloj: true });
+    await tituloCerrado();
+    servidor.fallar('bajas', 'colgada');
+    await u.click(screen.getByRole('button', { name: 'Volver a abrir' }));
+    await ajustes();
+    const campoDeTelefono = screen.getByLabelText('Teléfono');
+    await pasa(PLAZO_MS * 2);
+    expect(screen.getByLabelText('Teléfono')).toBe(campoDeTelefono);
+  });
+});
+
+describe('la pantalla del dado de baja no se queda atrás', () => {
+  const cerrada = { restaurantes: [], bajas: [bajaDe(LA_CEIBA)] };
+
+  it.each([
+    ['vuelve la red', vuelveLaRed],
+    ['se vuelve a la pestaña', vuelveALaPestana],
+  ])('lo reabrieron en otro lado: cuando %s, entra', async (_caso, disparar) => {
+    const { servidor } = montar(cerrada);
+    await tituloCerrado();
+    servidor.reabrir(cerrada.bajas[0]!.id);
+    await disparar();
+    expect(await ajustes()).toBeInTheDocument();
+    expect(screen.getByText('La Ceiba ya está funcionando')).toBeInTheDocument();
+  });
+
+  it('si «Descargar mi carta» contesta 404 es que ya no está de baja: relee', async () => {
+    const { u, servidor } = montar(cerrada);
+    await tituloCerrado();
+    servidor.reabrir(cerrada.bajas[0]!.id);
+    await u.click(screen.getByRole('button', { name: 'Descargar mi carta' }));
+    expect(await ajustes()).toBeInTheDocument();
+    expect(descargas).toStrictEqual([]);
+  });
+
+  // @ac AC-44.10
+  it('lo reabrieron en otro teléfono y aquí se toca «Volver a abrir»: entra, sin error', async () => {
+    const { u, servidor } = montar(cerrada);
+    await tituloCerrado();
+    servidor.reabrir(cerrada.bajas[0]!.id);
+    await u.click(screen.getByRole('button', { name: 'Volver a abrir' }));
+    expect(await ajustes()).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  // @ac AC-44.2
+  it('a un gerente de un restaurante dado de baja no se le enseña ni se le ofrece volver a abrir', async () => {
+    montar({ dueno: false, restaurantes: [], bajas: [bajaDe(LA_CEIBA)] });
+    expect(await screen.findByText('Todavía no tienes un restaurante', undefined, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Volver a abrir' })).not.toBeInTheDocument();
+  });
+
+  // @ac AC-44.10
+  it('al volver a abrir lo anuncia y el foco va al título de la pantalla que queda', async () => {
+    const { u } = montar(cerrada);
+    await tituloCerrado();
+    await u.click(screen.getByRole('button', { name: 'Volver a abrir' }));
+    const titulo = await ajustes();
+    await waitFor(() => expect(document.activeElement).toBe(titulo));
+    await waitFor(() => expect(screen.getByText('La Ceiba ya está funcionando').closest('[role="status"]')).not.toBeNull());
+    await u.click(screen.getByRole('link', { name: 'Mesas' }));
+    await waitFor(() => expect(screen.queryByText('La Ceiba ya está funcionando')).not.toBeInTheDocument());
+  });
+
+  it('reabrir bien y que falle la relectura lleva a «No pudimos cargar tu panel»', async () => {
+    const { u, servidor } = montar(cerrada);
+    await tituloCerrado();
+    servidor.fallar('restaurantes', 'sin-red', 'sin-red');
+    await u.click(screen.getByRole('button', { name: 'Volver a abrir' }));
+    expect(await screen.findByText('No pudimos cargar tu panel', undefined, { timeout: 5000 })).toBeInTheDocument();
+  });
+
+  it('un 404 al reabrir cambia la pantalla: lo que se veía ya no era verdad', async () => {
+    const { u, servidor } = montar(cerrada);
+    await tituloCerrado();
+    servidor.reabrir(cerrada.bajas[0]!.id);
+    servidor.fallar('reabrir', { estado: 404, codigo: 'RECURSO_NO_ENCONTRADO' });
+    await u.click(screen.getByRole('button', { name: 'Volver a abrir' }));
+    expect(await ajustes()).toBeInTheDocument();
+  });
+
+  it('reabrir sin respuesta se corta a los 15 s', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { u, servidor } = montar({ ...cerrada, reloj: true });
+    await tituloCerrado();
+    servidor.fallar('reabrir', 'colgada');
+    await u.click(screen.getByRole('button', { name: 'Volver a abrir' }));
+    await pasa(PLAZO_MS);
+    expect(await screen.findByRole('alert')).toHaveTextContent('No recibimos respuesta');
+  });
+
+  it('con dos de baja, la respuesta perdida al reabrir una entra a sus Ajustes', async () => {
+    window.localStorage.setItem(CLAVE_RESTAURANTE, RID);
+    const { u, servidor } = montar(dosDeBaja);
+    await tituloCerrado();
+    servidor.fallar('reabrir', 'perdida');
+    await u.click(screen.getByRole('button', { name: 'Volver a abrir' }));
+    expect(await ajustes()).toBeInTheDocument();
+    expect(servidor.vivos()).toStrictEqual(['La Ceiba']);
+  });
+
+  it('con dos de baja, el fallo de una no se arrastra a la otra', async () => {
+    window.localStorage.setItem(CLAVE_RESTAURANTE, RID);
+    const { u, servidor } = montar(dosDeBaja);
+    await tituloCerrado();
+    servidor.fallar('reabrir', 'sin-red');
+    await u.click(screen.getByRole('button', { name: 'Volver a abrir' }));
+    await screen.findByRole('alert');
+    await cambiarA(u, 'La Ceiba', 'Bar Norte');
+    expect(await screen.findByRole('heading', { name: 'Bar Norte está de baja' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('con dos restaurantes', () => {
+  // @ac AC-44.9
+  it('al dar de baja uno, sin nada recordado, se queda mirando ése y el otro sigue', async () => {
+    const { u, servidor } = montar({ restaurantes: [LA_CEIBA, BAR_NORTE], alSuscribir: TOKEN_RECIENTE });
+    await abrirHoja(u);
+    await escribirYConfirmar(u);
+    expect(await tituloCerrado()).toBeInTheDocument();
+    expect(pedidas(servidor)[0]!.ruta).toBe(`/admin/restaurantes/${RID}/baja`);
+    expect(servidor.vivos()).toStrictEqual(['Bar Norte']);
+  });
+
+  it('la baja de antes de otro no prueba la de éste tras un «sin respuesta»', async () => {
+    await perderLaBaja({ bajas: [bajaDe(BAR_NORTE, 2)] });
+    expect(within(hoja()).getByRole('alert')).toHaveTextContent('Por ahora La Ceiba sigue funcionando');
+    expect(screen.queryByRole('heading', { name: 'Bar Norte está de baja' })).not.toBeInTheDocument();
+  });
+
+  it('«?baja=» de uno ya dado de baja, con otro abierto, enseña el dado de baja; reabrirlo no hace saltar la hoja', async () => {
+    const { u } = montar({ restaurantes: [BAR_NORTE], bajas: [bajaDe(LA_CEIBA)], ruta: `/admin/ajustes?baja=${RID}` });
+    await tituloCerrado();
+    await waitFor(() => expect(ubicacion()).toBe('/admin/ajustes'));
+    await u.click(screen.getByRole('button', { name: 'Volver a abrir' }));
+    await ajustes();
+    await act(async () => {});
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('«?baja=» se aplica una sola vez: después se puede mirar otro y guardar ahí', async () => {
+    const { u, servidor } = montar({ dueno: false, restaurantes: [LA_CEIBA, BAR_NORTE], ruta: `/admin/ajustes?baja=${RID}` });
+    await ajustes();
+    await u.click(await screen.findByRole('button', { name: /^La Ceiba/ }));
+    await u.click(within(hoja()).getByRole('button', { name: /^Bar Norte/ }));
+    await u.type(screen.getByLabelText('Teléfono'), '555');
+    await u.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    await waitFor(() => expect(servidor.de('PATCH', /./)).toHaveLength(1));
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: /^Bar Norte/ })).toBeInTheDocument();
+  });
+});
+
+describe('ningún texto de la baja supone el género del nombre', () => {
+  const GENERO = /dada|abierta| la apagas|darla/i;
+  const sinGenero = (...elementos: Element[]) => {
+    for (const el of elementos) expect(el.textContent).not.toMatch(GENERO);
+  };
+
+  // @ac AC-44.9
+  it('con «Bar Norte»: la sección, la hoja, sus mensajes y la pantalla', async () => {
+    const { u, servidor } = montar({ restaurantes: [BAR_NORTE], alSuscribir: TOKEN_RECIENTE });
+    const boton = await screen.findByRole('button', { name: 'Dar de baja Bar Norte' }, { timeout: 5000 });
+    sinGenero(boton.closest('section')!);
+    await u.click(boton);
+    const escrito = await within(hoja()).findByLabelText('Para confirmar, escribe el nombre: Bar Norte');
+    await u.type(escrito, 'Bar Norte');
+    sinGenero(hoja());
+    const tocar = () => u.click(confirmar());
+    servidor.fallar('baja', { estado: 409, codigo: 'REABIERTO_HACE_POCO' });
+    await tocar();
+    await within(hoja()).findByRole('alert');
+    sinGenero(hoja());
+    servidor.fallar('baja', 'sin-red');
+    await tocar();
+    await within(hoja()).findByText(/sigue funcionando/);
+    sinGenero(hoja());
+    await tocar();
+    expect(await screen.findByRole('heading', { name: 'Bar Norte está de baja' })).toBeInTheDocument();
+    sinGenero(document.body);
+    servidor.fallar('reabrir', 'sin-red');
+    await u.click(screen.getByRole('button', { name: 'Volver a abrir' }));
+    await screen.findByRole('alert');
+    sinGenero(document.body);
+  });
+});
+
+describe('ningún estado ofrece el borrado ni promete un plazo (AC-44.6)', () => {
+  const PROHIBIDO = /borr|elimin|supri|escr[ií]b(e|enos)|av[ií]sanos|cont[aá]ct|en (un|una) (d[ií]a|semana|mes|año)/i;
+  /** Las dos frases legítimas se quitan antes de buscar. */
+  const sinPromesas = (el: Element) => {
+    const texto = (el.textContent ?? '').split('Te avisaremos antes de borrarlos').join('').split('escribe el nombre').join('');
+    expect(texto).not.toMatch(PROHIBIDO);
+    expect(texto).not.toMatch(/[\w.+-]+@(?!ejemplo)[\w-]+\.\w+/);
+  };
+
+  type Montado = ReturnType<typeof montar>;
+  const conFalloDeBaja =
+    (...fallos: Parameters<Servidor['fallar']>[1][]) =>
+    async ({ u, servidor }: Montado) => {
+      servidor.fallar('baja', ...fallos);
+      await escribirYConfirmar(u);
+      await within(hoja()).findByRole('alert');
+    };
+  const conGoogleQueFalla =
+    (codigo: ConstructorParameters<typeof ErrorAcceso>[0]) =>
+    async ({ u, proveedor }: Montado) => {
+      proveedor.entrarOtraVezConGoogle.mockRejectedValueOnce(new ErrorAcceso(codigo, 'x'));
+      await escribirYConfirmar(u);
+      await u.click(await screen.findByRole('button', { name: 'Entrar con Google' }));
+      await within(hoja()).findByRole('alert');
+    };
+
+  // @ac AC-44.6
+  it.each<[string, string, (m: Montado) => Promise<void>]>([
+    ['sin respuesta', TOKEN_RECIENTE, conFalloDeBaja('sin-red')],
+    [
+      'sin saber si quedó',
+      TOKEN_RECIENTE,
+      async (m) => {
+        m.servidor.fallar('bajas', 'sin-red');
+        await conFalloDeBaja({ estado: 502, codigo: 'ERROR_INTERNO' })(m);
+      },
+    ],
+    ['reabierto hace poco', TOKEN_RECIENTE, conFalloDeBaja({ estado: 409, codigo: 'REABIERTO_HACE_POCO' })],
+    ['otro nombre', TOKEN_RECIENTE, async ({ u }) => {
+      await escribirYConfirmar(u, 'otro');
+      await within(hoja()).findByRole('alert');
+    }],
+    ['servicio ocupado', TOKEN_RECIENTE, conFalloDeBaja({ estado: 503, codigo: 'SERVICIO_OCUPADO', mensaje: 'Hay otra operación en curso en tu restaurante. Inténtalo de nuevo en un momento.' })],
+    ['otra cuenta', 'token-viejo', conGoogleQueFalla('otra-cuenta')],
+    ['ventana cerrada', 'token-viejo', conGoogleQueFalla('cancelado')],
+    ['ventana bloqueada', 'token-viejo', conGoogleQueFalla('ventana-bloqueada')],
+    ['Google sin red', 'token-viejo', conGoogleQueFalla('sin-red')],
+    ['cuenta deshabilitada', 'token-viejo', conGoogleQueFalla('cuenta-deshabilitada')],
+    ['otro fallo de Google', 'token-viejo', conGoogleQueFalla('otro')],
+    [
+      'el enlace no salió',
+      'token-viejo',
+      async ({ u, proveedor }) => {
+        proveedor.enviarEnlace.mockRejectedValueOnce(new ErrorAcceso('demasiados-intentos', 'x'));
+        await escribirYConfirmar(u);
+        await u.click(await screen.findByRole('button', { name: 'Enviarme un enlace al correo' }));
+        await within(hoja()).findByRole('alert');
+      },
+    ],
+    [
+      'la descarga falló',
+      TOKEN_RECIENTE,
+      async ({ u, servidor }) => {
+        servidor.fallar('carta', { estado: 500, codigo: 'ERROR_INTERNO' });
+        await u.click(within(hoja()).getByRole('button', { name: 'Descargar mi carta' }));
+        await within(hoja()).findByRole('alert');
+      },
+    ],
+  ])('en la hoja: %s', async (_caso, token, llegar) => {
+    const m = montar({ alSuscribir: token });
+    await abrirHoja(m.u);
+    await campo();
+    await llegar(m);
+    sinPromesas(hoja());
+  });
+
+  // @ac AC-44.6
+  it.each(['otra-cuenta', 'enlace-invalido', 'sin-red', 'otro'] as const)('al volver del enlace y fallar (%s)', async (codigo) => {
+    const m = montar({ enlace: true, ruta: `/admin/acceso?baja=${RID}&oobCode=a&mode=signIn` });
+    m.proveedor.completarEnlaceOtraVez.mockRejectedValueOnce(new ErrorAcceso(codigo, 'x'));
+    await screen.findByRole('alert', undefined, { timeout: 5000 });
+    sinPromesas(document.body);
+  });
+
+  // @ac AC-44.6 AC-44.9
+  it.each<[string, (u: ReturnType<typeof userEvent.setup>, s: Servidor) => Promise<void>]>([
+    ['sin respuesta al reabrir', async (u, s) => {
+      s.fallar('reabrir', 'sin-red');
+      await u.click(screen.getByRole('button', { name: 'Volver a abrir' }));
+    }],
+    ['sin saber si abrió', async (u, s) => {
+      s.fallar('reabrir', 'sin-red');
+      s.fallar('bajas', 'sin-red');
+      await u.click(screen.getByRole('button', { name: 'Volver a abrir' }));
+    }],
+    ['reabrir rechazado', async (u, s) => {
+      s.fallar('reabrir', { estado: 503, codigo: 'SERVICIO_OCUPADO', mensaje: 'Hay otra operación en curso.' });
+      await u.click(screen.getByRole('button', { name: 'Volver a abrir' }));
+    }],
+    ['la descarga falló', async (u, s) => {
+      s.fallar('carta', { estado: 500, codigo: 'ERROR_INTERNO' });
+      await u.click(screen.getByRole('button', { name: 'Descargar mi carta' }));
+    }],
+  ])('en la pantalla del dado de baja: %s', async (_caso, llegar) => {
+    const { u, servidor } = montar({ restaurantes: [], bajas: [bajaDe(LA_CEIBA)] });
+    await tituloCerrado();
+    await llegar(u, servidor);
+    await screen.findByRole('alert');
+    sinPromesas(document.body);
+  });
+});
+
+describe('lo que se dice tras un fallo, y lo que no', () => {
+  const yaEntro = () => screen.queryByText(/ya entraste otra vez/);
+
+  it('tras cerrar la ventana de Google se puede volver a intentar', async () => {
+    const { u, proveedor } = montar();
+    proveedor.entrarOtraVezConGoogle.mockRejectedValueOnce(new ErrorAcceso('cancelado', 'x'));
+    await abrirHoja(u);
+    await escribirYConfirmar(u);
+    await u.click(await screen.findByRole('button', { name: 'Entrar con Google' }));
+    await within(hoja()).findByRole('alert');
+    await u.click(within(hoja()).getByRole('button', { name: 'Entrar con Google' }));
+    await waitFor(() => expect(yaEntro()).toBeInTheDocument());
+  });
+
+  it('«ya entraste» desaparece al mandar: nunca junto a «No sabemos si…»', async () => {
+    const { u, servidor } = montar();
+    await abrirHoja(u);
+    await escribirYConfirmar(u);
+    const reloj = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    await u.click(await screen.findByRole('button', { name: 'Entrar con Google' }));
+    await waitFor(() => expect(yaEntro()).toBeInTheDocument());
+    reloj.mockRestore();
+    await act(() => new Promise((r) => setTimeout(r, ENFRIAMIENTO_DE_LA_BAJA_MS + 100)));
+    servidor.fallar('baja', 'sin-red');
+    servidor.fallar('bajas', 'sin-red');
+    await u.click(confirmar());
+    expect(await within(hoja()).findByText(/No sabemos si/)).toBeInTheDocument();
+    expect(yaEntro()).not.toBeInTheDocument();
+  });
+
+  it('«ya entraste» no va junto al aviso de mesas', async () => {
+    montar({ enlace: true, mesasAbiertas: { [RID]: [2] }, ruta: `/admin/acceso?baja=${RID}&oobCode=a&mode=signIn` });
+    expect(await screen.findByText('Primero cierra la mesa 2', undefined, { timeout: 5000 })).toBeInTheDocument();
+    expect(yaEntro()).not.toBeInTheDocument();
+  });
+
+  // @ac AC-44.5
+  it.each(['cuenta_cerrada', 'pagada'] as const)('una mesa con la cuenta en «%s» también cuenta', async (estado) => {
+    const { u } = montar({ mesasAbiertas: { [RID]: [{ numero: 4, estado }] } });
+    await abrirHoja(u);
+    expect(await within(hoja()).findByRole('alert')).toHaveTextContent('Primero cierra la mesa 4');
+  });
+
+  it('un 408 no prueba que no se hizo: se relee antes de decir nada', async () => {
+    const { u, servidor } = montar({ alSuscribir: TOKEN_RECIENTE });
+    await abrirHoja(u);
+    servidor.fallar('baja', { estado: 408, codigo: 'TIEMPO_AGOTADO', mensaje: 'La petición tardó demasiado.' });
+    await escribirYConfirmar(u);
+    expect(await within(hoja()).findByRole('alert')).toHaveTextContent('No recibimos respuesta');
+  });
+
+  it('si la lectura de las mesas no contesta, a los 15 s aparece el campo', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { u, servidor } = montar({ reloj: true });
+    await botonDeSeccion();
+    servidor.fallar('mesas', 'colgada');
+    await abrirHoja(u);
+    await pasa(PLAZO_MS);
+    expect(await campo()).toBeInTheDocument();
+  });
+
+  it('el asistente a medias de otro restaurante sobrevive a la baja', async () => {
+    const progreso = { paso: 'mesas', restaurante: BAR_NORTE, mesas: [], equipo: [], menuCreado: true, importacionId: null };
+    window.sessionStorage.setItem(CLAVE_ALTA, JSON.stringify(progreso));
+    const { u } = montar({ alSuscribir: TOKEN_RECIENTE });
+    await abrirHoja(u);
+    await escribirYConfirmar(u);
+    await tituloCerrado();
+    expect(window.sessionStorage.getItem(CLAVE_ALTA)).not.toBeNull();
+  });
+
+  it('la sección no se enseña antes de saber que es el dueño', async () => {
+    const { servidor } = montar();
+    servidor.retener('correo');
+    await ajustes();
+    await act(async () => {});
+    expect(screen.queryByRole('heading', { name: 'Dar de baja el restaurante' })).not.toBeInTheDocument();
+  });
+
+  it('a un gerente no se le enseña aunque no se pueda leer el correo', async () => {
+    const { servidor } = montar({ dueno: false });
+    servidor.fallar('correo', 'sin-red');
+    await ajustes();
+    await waitFor(() => expect(servidor.de('GET', /\/correo$/).length).toBeGreaterThan(0));
+    await act(async () => {});
+    expect(screen.queryByRole('heading', { name: 'Dar de baja el restaurante' })).not.toBeInTheDocument();
+  });
+
+  it('que se relea el correo no cierra la hoja abierta', async () => {
+    const { u, servidor } = montar();
+    await abrirHoja(u);
+    await u.type(await campo(), 'La Cei');
+    servidor.correo('otra@ejemplo.mx');
+    await vuelveALaPestana();
+    await waitFor(() => expect(servidor.de('GET', new RegExp(`^/admin/restaurantes/${RID}$`))).toHaveLength(1));
+    await act(async () => {});
+    expect(screen.getByRole('dialog', { name: 'Dar de baja La Ceiba' })).toBeInTheDocument();
+    expect(await campo()).toHaveValue('La Cei');
+  });
+
+  it('«?baja=» que no es un identificador se ignora', async () => {
+    const { proveedor } = montar({ enlace: true, ruta: '/admin/acceso?baja=..%2F..%2Fotro&oobCode=a&mode=signIn' });
+    await screen.findByRole('navigation', { name: 'Secciones del panel' }, { timeout: 5000 });
+    expect(proveedor.completarEnlaceOtraVez).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('entrar otra vez con la sesión que cambia a la mitad', () => {
+  let sesion: ContextoSesion;
+  function Sonda() {
+    sesion = useSesion();
+    return null;
+  }
+
+  async function montarSesion() {
+    const servidor = crearServidorBajaSimulado();
+    vi.stubGlobal('fetch', vi.fn(servidor.fetch));
+    const prov = crearProveedor();
+    render(
+      <SesionProvider fabrica={prov.fabrica}>
+        <Sonda />
+      </SesionProvider>,
+    );
+    await waitFor(() => expect(sesion.estado.tipo).toBe('con-sesion'));
+    let soltar = (_token: string) => {};
+    const retenido = () => new Promise<string>((ok) => (soltar = ok));
+    prov.proveedor.entrarOtraVezConGoogle.mockImplementation(retenido);
+    prov.proveedor.completarEnlaceOtraVez.mockImplementation(retenido);
+    return { ...prov, servidor, soltar: (token: string) => soltar(token) };
+  }
+  /** El de la primera petición: sin token el cliente renueva y reintenta con otro. */
+  const tokenQueViaja = async (servidor: Servidor) => {
+    const antes = servidor.peticiones.length;
+    await sesion.api.obtener('/admin/restaurantes').catch(() => {});
+    return servidor.peticiones[antes]!.token;
+  };
+
+  it.each([
+    ['Google', () => sesion.entrarOtraVezConGoogle()],
+    ['el enlace', () => sesion.completarEnlaceOtraVez('u')],
+  ])('con %s: si la sesión se cerró en otra pestaña, el token que llega no se guarda', async (_caso, entrar) => {
+    const m = await montarSesion();
+    const pendiente = entrar();
+    pendiente.catch(() => {});
+    await act(async () => m.emitir(null));
+    m.soltar('token-de-quien-salio');
+    await expect(pendiente).rejects.toBeInstanceOf(ErrorAcceso);
+    expect(await tokenQueViaja(m.servidor)).toBeNull();
+  });
+
+  it('si se tocó «Salir» a la mitad, tampoco', async () => {
+    const m = await montarSesion();
+    m.proveedor.salir.mockImplementation(async () => {});
+    const pendiente = sesion.entrarOtraVezConGoogle();
+    pendiente.catch(() => {});
+    await act(() => sesion.salir());
+    m.soltar('token-de-quien-salio');
+    await expect(pendiente).rejects.toBeInstanceOf(ErrorAcceso);
+    expect(await tokenQueViaja(m.servidor)).toBeNull();
+  });
+
+  it('con la misma sesión sí se guarda, también si el SDK la renueva mientras tanto', async () => {
+    const m = await montarSesion();
+    const pendiente = sesion.entrarOtraVezConGoogle();
+    await act(async () => m.emitir('token-renovado'));
+    m.soltar(TOKEN_RECIENTE);
+    await pendiente;
+    expect(await tokenQueViaja(m.servidor)).toBe(TOKEN_RECIENTE);
   });
 });

@@ -23,7 +23,12 @@ const sdk = vi.hoisted(() => {
     EmailAuthProvider: { credentialWithLink: vi.fn((correo: string, url: string) => ({ correo, url })) },
     signOut: vi.fn(async () => {}),
     onIdTokenChanged: vi.fn(),
-    GoogleAuthProvider: class {},
+    GoogleAuthProvider: class {
+      parametros: Record<string, string> = {};
+      setCustomParameters(p: Record<string, string>) {
+        this.parametros = p;
+      }
+    },
     indexedDBLocalPersistence: 'idb',
     inMemoryPersistence: 'memoria',
     getAuth: vi.fn(() => instancia),
@@ -264,8 +269,34 @@ describe('entrar otra vez sin cambiar de cuenta (T-4.48)', () => {
   });
 
   // @ac AC-44.3
+  it('Google propone la cuenta de la sesión, para que no se elija otra', async () => {
+    const p = await crearProveedorFirebase(CONFIG, 'https://carta.cooking');
+    sesionAbierta();
+    await p.entrarOtraVezConGoogle();
+    const [, google] = sdk.reauthenticateWithPopup.mock.lastCall as unknown as [unknown, unknown];
+    expect(google).toMatchObject({ parametros: { login_hint: 'ana@ejemplo.mx' } });
+  });
+
+  // @ac AC-44.3
+  it.each([
+    ['Google', () => sdk.reauthenticateWithPopup],
+    ['el enlace', () => sdk.reauthenticateWithCredential],
+  ])('con %s: si mientras tanto salió, no entrega el token', async (caso, reautenticar) => {
+    const p = await crearProveedorFirebase(CONFIG, 'https://carta.cooking');
+    sesionAbierta();
+    reautenticar().mockImplementationOnce(async () => {
+      sdk.instancia.currentUser = null;
+      return { user: { getIdToken: async () => 'token-nuevo' } };
+    });
+    const pendiente = caso === 'Google' ? p.entrarOtraVezConGoogle() : p.completarEnlaceOtraVez('u');
+    await expect(pendiente).rejects.toBeInstanceOf(ErrorAcceso);
+  });
+
+  // @ac AC-44.3
   it.each([
     ['auth/user-mismatch', 'otra-cuenta'],
+    ['auth/user-not-found', 'otra-cuenta'],
+    ['auth/invalid-email', 'otra-cuenta'],
     ['auth/popup-blocked', 'ventana-bloqueada'],
     ['auth/operation-not-supported-in-this-environment', 'ventana-bloqueada'],
     ['auth/popup-closed-by-user', 'cancelado'],

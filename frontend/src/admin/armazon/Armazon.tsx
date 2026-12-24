@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Link, NavLink, Outlet, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom';
 
 import { Boton, clasesBoton } from '../../compartido/componentes/Boton';
 import { ErrorApi } from '../../compartido/http';
 import { estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import { useSesion } from '../acceso/Sesion';
+import c from '../gestion/Gestion.module.css';
 import estilos from './Armazon.module.css';
 import { EstadoVacio } from './EstadoVacio';
 import { IconoAjustes, IconoMenu, IconoMesas, IconoPedidos, IconoPersonal } from './iconos';
@@ -28,8 +29,11 @@ function useVueltaDeLaBaja() {
   const { estado, elegir } = useRestauranteActivo();
   const [consulta, setConsulta] = useSearchParams();
   const baja = consulta.get('baja');
+  // El id se aplica una sola vez: si nadie quita el parámetro (un gerente), no vuelve a mandar en qué se mira.
+  const aplicada = useRef<string | null>(null);
   useEffect(() => {
-    if (!baja || estado.tipo !== 'listo') return;
+    if (!baja || estado.tipo !== 'listo' || aplicada.current === baja) return;
+    aplicada.current = baja;
     const abierto = estado.restaurantes.some((r) => r.id === baja);
     if (abierto || estado.bajas.some((b) => b.restaurante_id === baja)) elegir(baja);
     if (!abierto) {
@@ -39,10 +43,57 @@ function useVueltaDeLaBaja() {
   }, [baja, estado]);
 }
 
+/**
+ * Lo que se dice al volver a abrir: el anuncio, y el foco al título de la pantalla que queda (la del dado de baja, que lo
+ * tenía, ya no está). Se olvida al ir a otra sección o a otro restaurante.
+ */
+function Reapertura({ nombre }: { nombre: string }) {
+  const { olvidarReapertura } = useRestauranteActivo();
+  const { pathname } = useLocation();
+  const ruta = useRef(pathname);
+  ruta.current = pathname;
+  const enfocadaEn = useRef<string | null>(null);
+  const aviso = useRef<HTMLParagraphElement>(null);
+  const [texto, setTexto] = useState('');
+
+  // La región entra vacía y se llena después: así el lector la anuncia.
+  useEffect(() => setTexto(`${nombre} ya está funcionando`), [nombre]);
+  useEffect(() => {
+    const contenedor = aviso.current!.parentElement!;
+    const enfocar = () => {
+      const titulo = contenedor.querySelector('h1');
+      if (!titulo) return false;
+      titulo.tabIndex = -1;
+      titulo.focus();
+      enfocadaEn.current = ruta.current;
+      return true;
+    };
+    if (enfocar()) return;
+    // La pantalla viaja en su propio trozo: su título llega después.
+    const observador = new MutationObserver(() => {
+      if (enfocar()) observador.disconnect();
+    });
+    observador.observe(contenedor, { childList: true, subtree: true });
+    return () => observador.disconnect();
+  }, []);
+  useEffect(() => {
+    if (enfocadaEn.current !== null && pathname !== enfocadaEn.current) olvidarReapertura();
+  }, [pathname]);
+
+  return (
+    <p ref={aviso} className={c.exito} role="status">
+      {texto}
+    </p>
+  );
+}
+
 function Contenido() {
-  const { estado, cerrado, reintentar } = useRestauranteActivo();
+  const { estado, activo, cerrado, reabierto, olvidarReapertura, reintentar } = useRestauranteActivo();
   const { salir } = useSesion();
   useVueltaDeLaBaja();
+  useEffect(() => {
+    if (reabierto && activo && activo.id !== reabierto) olvidarReapertura();
+  }, [reabierto, activo?.id]);
 
   if (estado.tipo === 'cargando') {
     return (
@@ -91,7 +142,12 @@ function Contenido() {
     );
   }
   if (cerrado) return <RestauranteCerrado key={cerrado.id} baja={cerrado} />;
-  return <Outlet />;
+  return (
+    <>
+      {activo && activo.id === reabierto && <Reapertura nombre={activo.nombre} />}
+      <Outlet />
+    </>
+  );
 }
 
 /**

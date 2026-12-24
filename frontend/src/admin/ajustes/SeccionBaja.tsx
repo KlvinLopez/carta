@@ -28,8 +28,8 @@ export function SeccionBaja({ restaurante }: { restaurante: Restaurante }) {
         Dar de baja el restaurante
       </h2>
       <p className={c.ayuda}>
-        Si vas a dejar de usar Carta en {restaurante.nombre}, aquí la apagas. Tus datos quedan guardados y puedes volver a
-        abrir.
+        Si vas a dejar de usar Carta en {restaurante.nombre}, aquí puedes dar la baja. Tus datos quedan guardados y puedes
+        volver a abrir.
       </p>
       <Boton variante="secundario" ancho className={b.largo} onClick={() => setHoja({ entroOtraVez: false })}>
         Dar de baja {restaurante.nombre}
