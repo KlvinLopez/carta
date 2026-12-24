@@ -48,6 +48,8 @@ function crearProveedor(opciones: { enlace?: boolean } = {}) {
     enviarEnlace: vi.fn(async (_correo: string) => {}),
     esEnlace: vi.fn(async () => opciones.enlace ?? false),
     completarEnlace: vi.fn(async (_url: string, _correo: string) => {}),
+    entrarOtraVezConGoogle: vi.fn(async () => 'token-reciente'),
+    completarEnlaceOtraVez: vi.fn(async (_url: string) => 'token-reciente'),
     renovar: vi.fn(async () => 'token-renovado' as string | null),
     salir: vi.fn(async () => alCambiar(null, null)),
     suscribir: vi.fn((cambio: AlCambiarSesion, error: (e: ErrorAcceso) => void) => {
@@ -279,8 +281,12 @@ describe('token y cliente HTTP', () => {
     emitir('token-vencido');
     await screen.findByRole('navigation', { name: 'Secciones del panel' });
     expect(proveedor.renovar).toHaveBeenCalledOnce();
-    const segunda = pedir.mock.calls[1] as [URL, RequestInit];
-    expect((segunda[1].headers as Record<string, string>).Authorization).toBe('Bearer token-renovado');
+    // El reintento de la misma ruta: el panel pide a la vez los restaurantes y las bajas (T-4.48).
+    const aRestaurantes = (pedir.mock.calls as [URL, RequestInit][]).filter(([u]) => u.pathname.endsWith('/admin/restaurantes'));
+    expect(aRestaurantes.map(([, i]) => (i.headers as Record<string, string>).Authorization)).toStrictEqual([
+      'Bearer token-vencido',
+      'Bearer token-renovado',
+    ]);
   });
 
   it('401 que persiste: cierra la sesión y vuelve al acceso con el aviso', async () => {

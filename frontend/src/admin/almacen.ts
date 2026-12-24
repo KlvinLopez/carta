@@ -58,6 +58,15 @@ export function guardarRestauranteElegido(id: string): void {
   }
 }
 
+/** Para que el panel elija de nuevo (p. ej. antes de crear otro restaurante desde la pantalla del dado de baja). */
+export function olvidarRestauranteElegido(): void {
+  try {
+    window.localStorage.removeItem(CLAVE_RESTAURANTE);
+  } catch {
+    // sin almacenamiento no había nada recordado
+  }
+}
+
 /** Cierre de sesión: no sobrevive nada de la cuenta anterior. */
 export function borrarAlmacenDelPanel(): void {
   try {

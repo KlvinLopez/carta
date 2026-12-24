@@ -1,0 +1,48 @@
+/* El restaurante dado de baja (T-4.48): una sola columna centrada, sin líneas; se separa con espacio. */
+.cerrado {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-4);
+  width: 100%;
+  max-width: 400px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.titulo {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 1.875rem;
+}
+.titulo:focus {
+  outline: none;
+}
+
+.volver {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  width: 100%;
+  margin-top: var(--esp-2);
+}
+
+.nota {
+  color: var(--carbon-suave);
+  font-size: 0.8125rem;
+}
+
+.otros {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-1);
+}
+
+.enlace {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tactil);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}

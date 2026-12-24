@@ -18,7 +18,8 @@ function destinoSeguro(desde: unknown): string {
     : '/admin/menu';
 }
 
-export default function PantallaAcceso() {
+/** `destino`: a dónde ir al entrar, si no es la ruta que se quería abrir. */
+export default function PantallaAcceso({ destino: fijo }: { destino?: string } = {}) {
   const {
     estado,
     error,
@@ -100,7 +101,7 @@ export default function PantallaAcceso() {
 
   if (estado.tipo === 'cargando') return <Cargando texto="Preparando tu panel…" />;
   if (estado.tipo === 'con-sesion') {
-    const destino = destinoSeguro((ubicacion.state as { desde?: unknown } | null)?.desde);
+    const destino = destinoSeguro(fijo ?? (ubicacion.state as { desde?: unknown } | null)?.desde);
     return <Navigate to={destino} replace />;
   }
 

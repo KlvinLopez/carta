@@ -11,6 +11,7 @@ import c from '../gestion/Gestion.module.css';
 import { EstadoDelCorreo } from './EstadoDelCorreo';
 import { EditorHorario } from './Horario';
 import { LimiteGestion } from '../gestion/LimiteGestion';
+import { SeccionBaja } from './SeccionBaja';
 import { EditorSinMovimiento } from './SinMovimiento';
 import { useCorreo } from './useCorreo';
 import { VarianteEntrada } from './VarianteEntrada';
@@ -85,7 +86,7 @@ export function cambiosDe(original: Restaurante, v: Record<Campos, string>): Cam
 /**
  * Enlaces públicos. Ninguna URL de mesa es pública: el código de la mesa es su credencial (quien lo tiene
  * entra a su sesión y pide sin estar en el restaurante) y muere al regenerarla. Por eso aquí sólo está la
- * entrada del personal; el enlace del menú por `slug` llega con la Fase 2 (T-2.2).
+ * entrada del personal.
  */
 function Enlaces({ restaurante }: { restaurante: Restaurante }) {
   return (
@@ -94,8 +95,7 @@ function Enlaces({ restaurante }: { restaurante: Restaurante }) {
         Enlaces públicos
       </h2>
       <p className={c.ayuda}>
-        El enlace público de tu menú llega con la Fase 2. Mientras tanto, tus comensales lo abren con el QR de cada mesa:
-        descarga el PDF listo para imprimir en la sección Mesas.
+        Tus comensales abren el menú con el QR de cada mesa: descarga el PDF listo para imprimir en la sección Mesas.
       </p>
       <Link to="/admin/mesas" className={c.enlaceTocable}>
         Ir a Mesas
@@ -112,12 +112,15 @@ export function PantallaAjustesConServicio({
   restaurante,
   alGuardar,
   pie,
+  soloDueno,
 }: {
   servicio: ServicioAjustes;
   restaurante: Restaurante;
   alGuardar: (nuevo: Restaurante) => void;
   /** Lo que va al final de la pantalla (la cuenta y «Salir»). */
   pie?: ReactNode;
+  /** Después de todo, y sólo si el servidor dijo que quien mira es el dueño (la baja, AC-44.2). */
+  soloDueno?: ReactNode;
 }) {
   // Sólo lo que se escribió aquí: lo guardado puede cambiar debajo (otra persona) y guardar no lo debe regresar.
   const [escrito, setEscrito] = useState<Partial<Record<Campos, string>>>({});
@@ -128,6 +131,9 @@ export function PantallaAjustesConServicio({
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [guardado, setGuardado] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  // Se recuerda la última respuesta: mientras se relee el correo, la hoja de la baja abierta no se desmonta.
+  const [esDueno, setEsDueno] = useState(false);
+  if (correo.visto && correo.visto.puede_cambiarlo !== esDueno) setEsDueno(correo.visto.puede_cambiarlo);
 
   const cambios = cambiosDe(restaurante, v);
   const hayCambios = Object.keys(cambios).length > 0;
@@ -226,6 +232,8 @@ export function PantallaAjustesConServicio({
       <Enlaces restaurante={restaurante} />
 
       {pie}
+
+      {esDueno && soloDueno}
     </div>
   );
 }
@@ -252,7 +260,13 @@ export default function PantallaAjustes() {
   if (!activo) return null;
   return (
     <LimiteGestion key={activo.id} nombre="tus ajustes">
-      <PantallaAjustesConServicio servicio={servicio} restaurante={activo} alGuardar={reemplazar} pie={<Cuenta />} />
+      <PantallaAjustesConServicio
+        servicio={servicio}
+        restaurante={activo}
+        alGuardar={reemplazar}
+        pie={<Cuenta />}
+        soloDueno={<SeccionBaja restaurante={activo} />}
+      />
     </LimiteGestion>
   );
 }

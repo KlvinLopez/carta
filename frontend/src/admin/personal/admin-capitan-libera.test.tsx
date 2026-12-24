@@ -130,6 +130,8 @@ describe('el interruptor del dueño en Personal', () => {
       entrarConGoogle: async () => {},
       enviarEnlace: async () => {},
       completarEnlace: async () => {},
+      entrarOtraVezConGoogle: async () => 't',
+      completarEnlaceOtraVez: async () => 't',
     } satisfies ProveedorAcceso;
     const pedidas: string[] = [];
     vi.stubGlobal('fetch', async (url: URL, init: RequestInit = {}) => {

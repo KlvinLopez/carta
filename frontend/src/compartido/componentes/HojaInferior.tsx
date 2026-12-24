@@ -11,6 +11,11 @@ export interface PropsHojaInferior {
   children: ReactNode;
   /** Etiqueta accesible del botón de cierre. */
   etiquetaCerrar?: string;
+  /**
+   * Para un título con un nombre escrito por alguien: a lo más 3 líneas a la vista (el lector lo oye entero), o a 320 px
+   * no queda sitio para el contenido. Quien lo use repite el nombre completo dentro.
+   */
+  tituloRecortado?: boolean;
 }
 
 const SELECTOR_ENFOCABLE =
@@ -31,6 +36,7 @@ export function HojaInferior({
   descripcion,
   children,
   etiquetaCerrar = 'Cerrar',
+  tituloRecortado = false,
 }: PropsHojaInferior) {
   const idTitulo = useId();
   const idDescripcion = useId();
@@ -107,7 +113,7 @@ export function HojaInferior({
           <header className={estilos.encabezado}>
             <div>
               {titulo && (
-                <h2 id={idTitulo} className={estilos.titulo}>
+                <h2 id={idTitulo} className={tituloRecortado ? `${estilos.titulo} ${estilos.recortado}` : estilos.titulo}>
                   {titulo}
                 </h2>
               )}
