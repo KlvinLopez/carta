@@ -432,9 +432,15 @@ async function main() {
     mano.setDefaultTimeout(15_000);
     const pedidas = [];
     mano.on('request', (q) => pedidas.push(`${q.url().split('#')[0]} ${q.headers().referer ?? ''}`));
-    /** Como el botón: en la misma pestaña y desde la dirección del panel. */
+    /**
+     * Como el botón: en la misma pestaña, desde la dirección del panel y con el panel ya pintado. Al cargar, el panel
+     * lleva a su acceso (`replaceState`, unos milisegundos después de `load`), y en WebKit eso deja sin efecto una
+     * navegación que ya había salido; nadie puede tocar un botón antes de que exista.
+     */
     const abrirDesdeElPanel = async (enlace) => {
       await mano.goto(`${servidor.origenPanel}/admin`);
+      await mano.waitForURL('**/admin/acceso');
+      await mano.getByRole('heading').first().waitFor();
       await Promise.all([mano.waitForURL(`${ORIGEN}/staff/**`), mano.evaluate((u) => window.location.assign(u), enlace.url)]);
     };
     const preguntaDelEnlace = mano.getByRole('heading', { name: '¿Usar este teléfono en La Ceiba?' });

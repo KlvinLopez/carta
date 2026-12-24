@@ -95,6 +95,32 @@ async def aprobar_aparato(
     return _respuesta(vista)
 
 
+# Va antes que `/aparatos/{aparato_id}`: el 405 lo contesta la primera ruta que casa, y detrás de ella «pase» pasaba
+# por el id de un aparato y anunciaba `Allow: PATCH` (lo dice la prueba de contrato).
+@router.post(
+    "/restaurantes/{rid}/aparatos/pase",
+    response_model=PaseAparatoRespuesta,
+    status_code=status.HTTP_201_CREATED,
+    summary="«Usar este teléfono»: un enlace de un solo uso para el teléfono del dueño",
+    dependencies=[Depends(contar_pase)],
+)
+async def pedir_pase(
+    response: Response,
+    restaurante: Restaurante = Depends(restaurante_del_propietario),
+    usuario: Usuario = Depends(operador_actual),
+    sesion: AsyncSession = Depends(get_db_session),
+) -> PaseAparatoRespuesta:
+    """El enlace a la entrada del personal que autoriza **este** teléfono sin teclear un código (AC-41.15).
+    Vale una vez y dos minutos, pedir otro vence el anterior y no se vuelve a enseñar (AC-41.16). No autoriza
+    nada: eso pasa cuando el teléfono lo abre y la persona dice que sí. 404 para quien no es el
+    propietario."""
+    pase = await aparatos.pedir_pase(sesion, restaurante.id, usuario.id)
+    response.headers["Cache-Control"] = "private, no-store"
+    return PaseAparatoRespuesta(
+        enlace=url_de_este_telefono(pase.slug, pase.secreto), vence_en=pase.vence_en
+    )
+
+
 @router.patch(
     "/restaurantes/{rid}/aparatos/{aparato_id}",
     response_model=AparatoRespuesta,
@@ -142,30 +168,6 @@ async def descartar_codigos(
     recibe 410 y pide uno nuevo. 404 para quien no es el propietario."""
     await aparatos.descartar_pendientes(sesion, restaurante.id, usuario.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@router.post(
-    "/restaurantes/{rid}/aparatos/pase",
-    response_model=PaseAparatoRespuesta,
-    status_code=status.HTTP_201_CREATED,
-    summary="«Usar este teléfono»: un enlace de un solo uso para el teléfono del dueño",
-    dependencies=[Depends(contar_pase)],
-)
-async def pedir_pase(
-    response: Response,
-    restaurante: Restaurante = Depends(restaurante_del_propietario),
-    usuario: Usuario = Depends(operador_actual),
-    sesion: AsyncSession = Depends(get_db_session),
-) -> PaseAparatoRespuesta:
-    """El enlace a la entrada del personal que autoriza **este** teléfono sin teclear un código (AC-41.15).
-    Vale una vez y dos minutos, pedir otro vence el anterior y no se vuelve a enseñar (AC-41.16). No autoriza
-    nada: eso pasa cuando el teléfono lo abre y la persona dice que sí. 404 para quien no es el
-    propietario."""
-    pase = await aparatos.pedir_pase(sesion, restaurante.id, usuario.id)
-    response.headers["Cache-Control"] = "private, no-store"
-    return PaseAparatoRespuesta(
-        enlace=url_de_este_telefono(pase.slug, pase.secreto), vence_en=pase.vence_en
-    )
 
 
 __all__ = ["router"]
