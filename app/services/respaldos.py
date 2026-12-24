@@ -258,6 +258,8 @@ class VigiaDeRespaldos:
             alarma.correo_en, alarma.pendiente = ahora, None
 
     async def _al_dia(self, ultimo: datetime, ahora: float) -> None:
+        # Una línea por hora: sin ella, «calla» no se distingue de «no está mirando».
+        log.info("respaldos: al día (el último llegó el %s)", _hora(ultimo))
         self._atraso = _Alarma()
         if self._avisado:
             log.warning("respaldos: ya hay un respaldo reciente (llegó el %s)", _hora(ultimo))

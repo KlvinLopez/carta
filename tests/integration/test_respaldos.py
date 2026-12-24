@@ -239,11 +239,14 @@ async def test_con_un_respaldo_reciente_no_dice_nada(
     mundo: Mundo, sentry: TransporteEnMemoria, caplog: pytest.LogCaptureFixture
 ) -> None:
     mundo.r2.objetos = [guardado(AHORA - timedelta(hours=1))]
-    with caplog.at_level(logging.WARNING, "carta.respaldos"):
+    with caplog.at_level(logging.INFO, "carta.respaldos"):
         await mundo.ciclo()
     assert mundo.r2.listas == ["respaldos/staging/"]
     assert mundo.correo.intentos == [] and sentry.eventos == []
-    assert [r for r in caplog.records if r.name == "carta.respaldos"] == []
+    # Lo único que deja es la línea con la que se comprueba que sí está mirando.
+    [linea] = [r for r in caplog.records if r.name == "carta.respaldos"]
+    assert linea.levelno == logging.INFO
+    assert linea.getMessage() == "respaldos: al día (el último llegó el 2026-12-27 11:00 UTC)"
 
 
 @pytest.mark.parametrize(("de_mas", "avisa"), [(0, 0), (1, 1)])
