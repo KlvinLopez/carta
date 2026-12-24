@@ -72,7 +72,8 @@ function EntrarConEnlace({ destino }: { destino: string }) {
       <p className={`${estilos.aviso} ${estilos.error}`} role="alert">
         {fallo}
       </p>
-      <p className={e.texto}>Sigues en tu panel y no se ha dado de baja nada.</p>
+      {/* No se afirma cómo está el restaurante: un enlace viejo puede abrirse con la baja ya dada. */}
+      <p className={e.texto}>Sigues en tu panel. Abrir este enlace no cambió nada.</p>
       <Boton ancho onClick={() => navegar(destino, { replace: true })}>
         Volver a la baja
       </Boton>

@@ -15,6 +15,7 @@ import AreaOperador from './Area';
 import { ErrorAcceso, type AlCambiarSesion, type ProveedorAcceso } from './acceso/proveedor';
 import type { FabricaProveedor } from './acceso/Sesion';
 import { CLAVE_ALTA, CLAVE_RESTAURANTE } from './almacen';
+import { ENFRIAMIENTO_DE_LA_BAJA_MS } from './ajustes/HojaBaja';
 import { cuandoPodra } from './ajustes/textosBaja';
 import { PLAZO_MS } from './gestion/plazo';
 
@@ -293,6 +294,10 @@ describe('entrar otra vez (AC-44.3)', () => {
     expect(proveedor.entrarOtraVezConGoogle).toHaveBeenCalledOnce();
     expect(pedidas(servidor)).toHaveLength(1); // nada se reenvió solo
     expect(await campo()).toHaveValue('La Ceiba');
+    // Un toque pegado al regreso no da la baja; el siguiente, de una persona que ya lo vio, sí.
+    await u.click(confirmar());
+    expect(pedidas(servidor)).toHaveLength(1);
+    await act(() => new Promise((r) => setTimeout(r, ENFRIAMIENTO_DE_LA_BAJA_MS + 50)));
     await u.click(confirmar());
     expect(await tituloCerrado()).toBeInTheDocument();
     expect(pedidas(servidor).map((p) => p.token)).toStrictEqual(['token-viejo', TOKEN_RECIENTE]);
@@ -608,13 +613,19 @@ describe('el restaurante dado de baja (AC-44.9)', () => {
     expect(within(hoja()).getByRole('button', { name: /La Ceiba.*de baja/ })).toBeInTheDocument();
   });
 
-  it('«Crear otro restaurante» no arrastra el dado de baja al asistente', async () => {
+  it.each([
+    ['del dado de baja se olvida', LA_CEIBA, false],
+    ['de otro restaurante se conserva', BAR_NORTE, true],
+  ])('«Crear otro restaurante»: el asistente a medias %s', async (_caso, deQuien, queda) => {
     window.localStorage.setItem(CLAVE_RESTAURANTE, RID);
+    const progreso = { paso: 'mesas', restaurante: deQuien, mesas: [], equipo: [], menuCreado: true, importacionId: null };
+    window.sessionStorage.setItem(CLAVE_ALTA, JSON.stringify(progreso));
     const { u } = montar(cerrada);
     await tituloCerrado();
     await u.click(screen.getByRole('link', { name: 'Crear otro restaurante' }));
     await waitFor(() => expect(ubicacion()).toBe('/admin/alta'));
     expect(window.localStorage.getItem(CLAVE_RESTAURANTE)).toBeNull();
+    expect(window.sessionStorage.getItem(CLAVE_ALTA) !== null).toBe(queda);
   });
 });
 

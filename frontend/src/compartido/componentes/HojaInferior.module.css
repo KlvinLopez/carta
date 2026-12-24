@@ -55,6 +55,12 @@
   flex-shrink: 0;
 }
 
+/* Una palabra larga del título (un nombre de restaurante, a 320 px) se parte en vez de empujar la «×» fuera. */
+.encabezado > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .titulo {
   font-family: var(--fuente-titulo);
   font-size: 1.4375rem;

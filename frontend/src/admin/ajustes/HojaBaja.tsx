@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 
-import { HojaInferior } from '../../compartido/componentes';
+import { HojaInferior, useEnfriamientoTrasCambio } from '../../compartido/componentes';
 import { Boton, clasesBoton } from '../../compartido/componentes/Boton';
 import { vueltaDelEnlace } from '../acceso/Acceso';
 import { mensajeDeAcceso, type CodigoErrorAcceso } from '../acceso/proveedor';
@@ -17,6 +17,9 @@ import b from './Baja.module.css';
 import { cuandoPodra, queHacerConLasMesas, reabiertoHacePoco, tituloDeMesas } from './textosBaja';
 
 type Paso = 'revisando' | 'mesas' | 'confirmar' | 'entrar' | 'enviado';
+
+/** Cuánto ignora «Dar de baja» los toques tras volver a aparecer [supuesto, el de validar un pago en T-4.31]. */
+export const ENFRIAMIENTO_DE_LA_BAJA_MS = 600;
 
 const codigoDe = (error: unknown) => (error as { codigo?: CodigoErrorAcceso }).codigo ?? 'otro';
 
@@ -52,6 +55,8 @@ export function HojaBaja({
   const ocupado = useRef(false);
   const contenido = useRef<HTMLDivElement>(null);
   const pasoAnterior = useRef<Paso>('revisando');
+  // Al volver de entrar, el nombre sigue escrito: un toque que ya venía en camino no puede dar la baja.
+  const recienVuelta = useEnfriamientoTrasCambio(paso === 'entrar', ENFRIAMIENTO_DE_LA_BAJA_MS);
 
   useEffect(() => {
     const control = new AbortController();
@@ -82,7 +87,7 @@ export function HojaBaja({
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
-    if (ocupado.current || !nombre.trim()) return;
+    if (ocupado.current || recienVuelta() || !nombre.trim()) return;
     ocupado.current = true;
     setEnviando(true);
     setFallo(null);

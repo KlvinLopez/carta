@@ -5,7 +5,7 @@ import { Boton } from '../../compartido/componentes';
 import { estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import { useSesion } from '../acceso/Sesion';
 import { olvidarRestauranteElegido } from '../almacen';
-import { borrarProgreso } from '../alta/progreso';
+import { borrarProgreso, leerProgreso } from '../alta/progreso';
 import c from '../gestion/Gestion.module.css';
 import { mensajeDe } from '../gestion/mensajes';
 import { conPlazo } from '../gestion/plazo';
@@ -89,8 +89,9 @@ export function RestauranteCerrado({ baja }: { baja: Baja }) {
           to="/admin/alta"
           className={estilos.enlace}
           onClick={() => {
-            // Que el asistente empiece de cero y que el panel no vuelva a mostrar éste al terminar.
-            borrarProgreso();
+            // Que el asistente no retome el de éste (el de otro restaurante a medias sí se conserva) y que el panel
+            // no vuelva a mostrar el dado de baja al terminar.
+            if (leerProgreso()?.restaurante.id === baja.restaurante_id) borrarProgreso();
             olvidarRestauranteElegido();
           }}
         >
