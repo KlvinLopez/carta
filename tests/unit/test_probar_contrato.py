@@ -179,8 +179,11 @@ COMPLETA = [
         ([*COMPLETA, ("/api/v1/p/sesion", 401, "")], False),
         (COMPLETA[:1], False),  # nunca llegó al compañero
         (COMPLETA[1:], False),  # nunca dijo «no lo conozco» de sí mismo
+        # Cuenta el código, no sólo el 409; y el 200 de otra ruta no es el de «no lo conozco».
+        ([(NO_LO_CONOZCO, 409, '{"error":{"codigo":"ENTRO_ANTES_QUE_TU"}}'), COMPLETA[1]], False),
+        ([COMPLETA[0], ("/api/v1/p/sesion", 200, "{}")], False),
     ],
-    ids=["completa", "rechazada", "sin_companero", "sin_uno_mismo"],
+    ids=["completa", "rechazada", "sin_companero", "sin_uno_mismo", "otro_409", "200_de_otra_ruta"],
 )
 def test_la_pasada_con_sesion_se_juzga_por_lo_que_respondio(
     tmp_path: Path,
