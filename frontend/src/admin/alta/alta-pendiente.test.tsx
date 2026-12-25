@@ -88,7 +88,9 @@ describe('T-4.76 · pasar de paso', () => {
     expect(campo('Pastor', nombre)).toHaveValue('🥜');
     expect(campo('Pastor', nombre)).toBeInvalid();
     expect(campo('Pastor', nombre)).toHaveAccessibleDescription(/No pudimos usar «🥜»/);
-    expect(screen.getByText(/Hay algo escrito en alérgenos o etiquetas que no se agregó/)).toBeInTheDocument();
+    expect(screen.getByText(/En «Pastor» hay algo escrito en alérgenos o etiquetas que no se agregó/)).toBeInTheDocument();
+    expect(campo('Pastor', nombre)).toHaveFocus();
+    expect(within(fila('Pastor')).getByRole('alert')).toHaveTextContent('No pudimos usar «🥜»');
     await u.clear(campo('Pastor', nombre));
     expect(screen.queryByText(/que no se agregó/)).not.toBeInTheDocument();
     await continuar(u);
@@ -134,6 +136,56 @@ describe('T-4.76 · pasar de paso', () => {
   });
 });
 
+describe('T-4.76 · dice cuál platillo y lleva hasta el campo', () => {
+  // @ac AC-25.3
+  it('con varios, nombra el primero de la carta, cuenta los demás y enfoca su primer campo', async () => {
+    const { u } = montar();
+    await u.type(campo('Suadero', 'Etiquetas'), '🥜');
+    await u.type(campo('Pastor', 'Etiquetas'), '🥜');
+    await continuar(u);
+    expect(screen.getByText(/En «Pastor» hay algo escrito.*Pasa lo mismo en 1 platillo más\./)).toBeInTheDocument();
+    expect(campo('Pastor', 'Etiquetas')).toHaveFocus();
+    // Cada intento vuelve a llevar hasta allí, aunque el campo sea el mismo.
+    await u.click(campo('Gringa'));
+    await continuar(u);
+    expect(campo('Pastor', 'Etiquetas')).toHaveFocus();
+  });
+
+  // @ac AC-25.3
+  it('a un platillo sin nombre lo dice por su lugar y su categoría', async () => {
+    const { u } = montar();
+    const nombre = within(fila('Suadero')).getByLabelText('Platillo');
+    const suadero = nombre.closest('li') as HTMLElement;
+    await u.type(within(suadero).getByRole('textbox', { name: 'Alérgenos' }), '🥜');
+    await u.clear(nombre);
+    await continuar(u);
+    expect(screen.getByText(/En el platillo 2 de Tacos hay algo escrito/)).toBeInTheDocument();
+  });
+
+  // @ac AC-25.3
+  it('falta un precio y además hay algo que no entra: en el mismo toque se dicen los dos', async () => {
+    const { u, estado } = montar(aBorrador(menuSemilla));
+    await u.type(campo('Pastor'), '🥜');
+    await u.type(campo('Gringa'), 'cacahuate');
+    await continuar(u);
+    expect(estado.continuar).not.toHaveBeenCalled();
+    expect(screen.getByText(/Antes de seguir, corrige 1 detalle/)).toBeInTheDocument();
+    expect(screen.getByText(/En «Pastor» hay algo escrito/)).toBeInTheDocument();
+    expect(campo('Pastor')).toBeInvalid();
+    expect(enviado(estado.borrador, 'Gringa').alergenos_sugeridos).toContain('cacahuate');
+  });
+
+  // @ac AC-25.3
+  it('una frase larga con Enter se queda escrita y «Continuar» se detiene', async () => {
+    const { u, estado } = montar();
+    await u.type(campo('Pastor'), 'puede contener trazas de nuez y cacahuate{Enter}');
+    expect(campo('Pastor')).toHaveValue('puede contener trazas de nuez y cacahuate');
+    expect(campo('Pastor')).toBeValid();
+    await continuar(u);
+    expect(estado.continuar).not.toHaveBeenCalled();
+  });
+});
+
 describe('T-4.76 · ocultar los platillos de una categoría', () => {
   const ocultar = (u: ReturnType<typeof userEvent.setup>) =>
     u.click(screen.getByRole('button', { name: 'Ocultar los platillos de Tacos' }));
@@ -170,6 +222,7 @@ describe('T-4.76 · ocultar los platillos de una categoría', () => {
     expect(estado.continuar).not.toHaveBeenCalled();
     expect(campo('Pastor')).toHaveValue('🥜');
     expect(campo('Pastor')).toBeInvalid();
+    expect(campo('Pastor')).toHaveFocus();
     // Volver a ocultarla no la deja fuera de la vista al intentarlo otra vez.
     await ocultar(u);
     expect(screen.getByText('Hay platillos por corregir en esta categoría.')).toBeInTheDocument();

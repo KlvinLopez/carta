@@ -17,11 +17,8 @@ export interface Pendiente {
 
 export const SIN_PENDIENTE: Pendiente = { texto: '', aviso: null, rechazado: false };
 
-/**
- * Parte lo escrito y lo suma a `valores`. Con `recortar` (Enter o «Agregar», donde la persona ve el chip que quedó) una
- * parte muy larga se acorta; al guardar no, porque lo cortado podía ser justo el alérgeno.
- */
-function incorporar(valores: string[], crudo: string, recortar: boolean) {
+/** Parte lo escrito y lo suma a `valores`. Nada se recorta: lo que no cabe sale en `fuera`, con su aviso. */
+function incorporar(valores: string[], crudo: string) {
   // «Lácteos, huevo» pegado de una vez se parte en dos chips.
   const partes = crudo.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
   const nuevos = [...valores];
@@ -32,16 +29,16 @@ function incorporar(valores: string[], crudo: string, recortar: boolean) {
     if (!clave) {
       avisos.push(`No pudimos usar «${parte}»: escribe con letras (a–z) o números.`);
       fuera.push(parte);
+    } else if (largo(parte) > TOPES.claveLargo) {
+      // Antes que «repetida»: cortada coincidiría con un chip que no dice lo que se perdería.
+      avisos.push(`«${parte.slice(0, 20)}…» es muy largo (máximo ${TOPES.claveLargo} letras): acórtalo o sepáralo con comas.`);
+      fuera.push(parte);
     } else if (nuevos.includes(clave)) {
       // repetida: se ignora en silencio
     } else if (nuevos.length >= TOPES.sugeridos) {
       avisos.push(`Máximo ${TOPES.sugeridos} por platillo: «${parte}» no se agregó.`);
       fuera.push(parte);
-    } else if (largo(parte) > TOPES.claveLargo && !recortar) {
-      avisos.push(`«${parte.slice(0, 20)}…» es muy largo (máximo ${TOPES.claveLargo} letras): acórtalo o sepáralo con comas.`);
-      fuera.push(parte);
     } else {
-      if (largo(parte) > TOPES.claveLargo) avisos.push(`«${parte.slice(0, 20)}…» se acortó a ${TOPES.claveLargo} letras.`);
       nuevos.push(clave);
     }
   }
@@ -52,12 +49,22 @@ function incorporar(valores: string[], crudo: string, recortar: boolean) {
   };
 }
 
+/** Lo escrito sin lo que la sugerencia completa («nue» → Frutos secos), o `null` si no es un comienzo suyo. */
+function sinElComienzoDe(texto: string, clave: string): string | null {
+  // Sólo el último trozo: lo de antes de la coma es otra cosa.
+  const ultimo = texto.split(/[,;\n]/).pop()!;
+  const escrito = normalizarClave(ultimo);
+  const nombres = [clave, ...clave.split('_'), ...(clave === 'frutos_secos' ? ['nuez', 'nueces'] : [])];
+  if (!escrito || !nombres.some((nombre) => nombre.startsWith(escrito))) return null;
+  return texto.slice(0, texto.length - ultimo.length).replace(/[\s,;]+$/, '');
+}
+
 /**
  * Al guardar o pasar de paso: lo que se puede usar se vuelve chip; lo demás se queda escrito, con su aviso, y quien
  * guarda no debe seguir (`pendiente.rechazado`).
  */
 export function confirmarPendiente(valores: string[], pendiente: Pendiente): { valores: string[]; pendiente: Pendiente } {
-  const r = incorporar(valores, pendiente.texto, false);
+  const r = incorporar(valores, pendiente.texto);
   return {
     valores: r.valores,
     pendiente: r.fuera.length === 0 ? SIN_PENDIENTE : { texto: r.fuera.join(', '), aviso: r.aviso, rechazado: true },
@@ -73,6 +80,7 @@ export function EditorChips({
   pendiente,
   alEscribir,
   tono,
+  idCampo,
 }: {
   etiqueta: string;
   valores: string[];
@@ -81,8 +89,11 @@ export function EditorChips({
   pendiente: Pendiente;
   alEscribir: (pendiente: Pendiente) => void;
   tono: 'alergeno' | 'etiqueta';
+  /** Para llevar el foco hasta aquí desde quien guarda. */
+  idCampo?: string;
 }) {
-  const id = useId();
+  const idPropio = useId();
+  const id = idCampo ?? idPropio;
   const idAviso = useId();
   const { texto, aviso, rechazado } = pendiente;
   // Las sugerencias sólo aparecen al trabajar en este campo: repetidas en cada platillo alargarían la tabla.
@@ -90,24 +101,27 @@ export function EditorChips({
   const lleno = valores.length >= TOPES.sugeridos;
   const faltantes = sugerencias.filter((s) => !valores.includes(s));
 
-  function agregar() {
-    const r = incorporar(valores, texto, true);
+  // Enter, coma y «Agregar» hacen lo que al guardar: lo que cabe se vuelve chip y lo demás se queda escrito.
+  function agregar(coma = '') {
+    const r = incorporar(valores, texto);
     if (r.valores !== valores) alCambiar(r.valores);
-    alEscribir({ texto: '', aviso: r.aviso, rechazado: false });
+    // La coma tecleada se conserva: sin ella, lo siguiente se pegaría a lo que no entró.
+    alEscribir({ texto: r.fuera.length > 0 ? r.fuera.join(', ') + coma : '', aviso: r.aviso, rechazado: false });
   }
 
   function sugerir(clave: string) {
-    const r = incorporar(valores, clave, true);
+    const r = incorporar(valores, clave);
     if (r.valores !== valores) alCambiar(r.valores);
-    // Lo escrito sólo se borra si la sugerencia lo completa («caca» → Cacahuate); lo demás se queda.
-    const escrito = normalizarClave(texto);
-    if (escrito && clave.startsWith(escrito)) alEscribir(SIN_PENDIENTE);
+    const queda = sinElComienzoDe(texto, clave);
+    if (queda !== null) alEscribir({ ...SIN_PENDIENTE, texto: queda });
   }
 
   function alTeclear(evento: KeyboardEvent<HTMLInputElement>) {
-    if (evento.key === 'Enter' || evento.key === ',') {
+    // Una coma en medio del texto se escribe como cualquier letra: así se separa una frase que no cupo.
+    const coma = evento.key === ',' && evento.currentTarget.selectionStart === texto.length;
+    if (evento.key === 'Enter' || coma) {
       evento.preventDefault();
-      agregar();
+      agregar(coma ? ',' : '');
     }
   }
 
@@ -142,7 +156,7 @@ export function EditorChips({
           id={id}
           className={c.entrada}
           value={texto}
-          onChange={(ev) => alEscribir({ texto: ev.target.value, aviso: rechazado ? null : aviso, rechazado: false })}
+          onChange={(ev) => alEscribir({ ...SIN_PENDIENTE, texto: ev.target.value })}
           onKeyDown={alTeclear}
           placeholder="Escribe y presiona Enter"
           // Con algo escrito no se apaga: si no, no habría cómo borrarlo.
@@ -154,7 +168,7 @@ export function EditorChips({
         <button
           type="button"
           className={c.botonSecundarioChico}
-          onClick={agregar}
+          onClick={() => agregar()}
           disabled={!texto.trim() || lleno}
         >
           Agregar

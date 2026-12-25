@@ -69,6 +69,11 @@ export function EditorPlatillo({
   alCerrar: () => void;
 }) {
   const idCategoria = useId();
+  const idAlergenos = useId();
+  const idEtiquetas = useId();
+  // El platillo como se abrió. `platillo` cambia al subir o quitar la foto y trae lo que otra persona haya escrito:
+  // comparar contra él mandaría los valores viejos como si fueran un cambio de ésta.
+  const [abierto] = useState(platillo);
   const [vista, setVista] = useState<'datos' | 'foto' | 'descartar'>('datos');
   const [nombre, setNombre] = useState(platillo?.nombre ?? '');
   const [descripcion, setDescripcion] = useState(platillo?.descripcion ?? '');
@@ -85,12 +90,12 @@ export function EditorPlatillo({
   const nuevo = platillo === null;
   // ¿Hay algo escrito que se perdería? Se compara con lo que se abrió (o con el formulario vacío).
   const sucio =
-    nombre !== (platillo?.nombre ?? '') ||
-    descripcion !== (platillo?.descripcion ?? '') ||
-    precio !== (platillo ? String(platillo.precio).replace('.', ',') : '') ||
-    categoria !== (platillo ? (platillo.categoria_id ?? '') : (categoriaInicial ?? '')) ||
-    !mismos(alergenos, platillo?.alergenos ?? []) ||
-    !mismos(etiquetas, platillo?.etiquetas ?? []) ||
+    nombre !== (abierto?.nombre ?? '') ||
+    descripcion !== (abierto?.descripcion ?? '') ||
+    precio !== (abierto ? String(abierto.precio).replace('.', ',') : '') ||
+    categoria !== (abierto ? (abierto.categoria_id ?? '') : (categoriaInicial ?? '')) ||
+    !mismos(alergenos, abierto?.alergenos ?? []) ||
+    !mismos(etiquetas, abierto?.etiquetas ?? []) ||
     alergenoEscrito.texto.trim() !== '' ||
     etiquetaEscrita.texto.trim() !== '';
   /** Escape, el fondo y «Cancelar»: con cambios sin guardar se pregunta antes de descartarlos. */
@@ -111,6 +116,8 @@ export function EditorPlatillo({
     setAlergenoEscrito(conAlergenos.pendiente);
     setEtiquetas(conEtiquetas.valores);
     setEtiquetaEscrita(conEtiquetas.pendiente);
+    const porCorregir = conAlergenos.pendiente.rechazado ? idAlergenos : conEtiquetas.pendiente.rechazado ? idEtiquetas : null;
+    if (porCorregir) document.getElementById(porCorregir)?.focus();
     const problemas: Errores = {};
     const limpio = nombre.trim();
     if (!limpio) problemas.nombre = 'Escribe el nombre del platillo.';
@@ -120,7 +127,7 @@ export function EditorPlatillo({
     if ([...descripcion].length > TOPES_MENU.descripcion) problemas.descripcion = `Máximo ${TOPES_MENU.descripcion} letras.`;
     setErrores(problemas);
     if (Object.keys(problemas).length > 0 || valor === null) return;
-    if (conAlergenos.pendiente.rechazado || conEtiquetas.pendiente.rechazado) return;
+    if (porCorregir) return;
 
     const completo = {
       nombre: limpio,
@@ -131,15 +138,15 @@ export function EditorPlatillo({
       etiquetas: conEtiquetas.valores,
     };
     let datos: PlatilloNuevo | CambiosPlatillo = completo;
-    if (platillo) {
+    if (abierto) {
       // Sólo viajan los campos que cambiaron: un PATCH nunca pisa lo que otro editó mientras tanto.
       const cambios: CambiosPlatillo = {};
-      if (completo.nombre !== platillo.nombre) cambios.nombre = completo.nombre;
-      if (completo.descripcion !== (platillo.descripcion ?? null)) cambios.descripcion = completo.descripcion;
-      if (completo.precio !== Number(platillo.precio)) cambios.precio = completo.precio;
-      if (completo.categoria_id !== (platillo.categoria_id ?? null)) cambios.categoria_id = completo.categoria_id;
-      if (!mismos(completo.alergenos, platillo.alergenos)) cambios.alergenos = completo.alergenos;
-      if (!mismos(completo.etiquetas, platillo.etiquetas)) cambios.etiquetas = completo.etiquetas;
+      if (completo.nombre !== abierto.nombre) cambios.nombre = completo.nombre;
+      if (completo.descripcion !== (abierto.descripcion ?? null)) cambios.descripcion = completo.descripcion;
+      if (completo.precio !== Number(abierto.precio)) cambios.precio = completo.precio;
+      if (completo.categoria_id !== (abierto.categoria_id ?? null)) cambios.categoria_id = completo.categoria_id;
+      if (!mismos(completo.alergenos, abierto.alergenos)) cambios.alergenos = completo.alergenos;
+      if (!mismos(completo.etiquetas, abierto.etiquetas)) cambios.etiquetas = completo.etiquetas;
       if (Object.keys(cambios).length === 0) {
         alCerrar();
         return;
@@ -251,6 +258,7 @@ export function EditorPlatillo({
             pendiente={alergenoEscrito}
             alEscribir={setAlergenoEscrito}
             tono="alergeno"
+            idCampo={idAlergenos}
           />
           <EditorChips
             etiqueta="Etiquetas"
@@ -260,6 +268,7 @@ export function EditorPlatillo({
             pendiente={etiquetaEscrita}
             alEscribir={setEtiquetaEscrita}
             tono="etiqueta"
+            idCampo={idEtiquetas}
           />
 
           <div className={c.bloqueFoto}>

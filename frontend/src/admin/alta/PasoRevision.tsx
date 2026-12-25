@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useState } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import { HojaInferior } from '../../compartido/componentes/HojaInferior';
@@ -65,6 +65,7 @@ interface PropsFila {
   indice: number;
   total: number;
   problemas: Problema[];
+  idBase: string;
   alergenoEscrito: Pendiente;
   etiquetaEscrita: Pendiente;
   onEscribir: (clave: string, campo: CampoChips, pendiente: Pendiente) => void;
@@ -82,6 +83,7 @@ const FilaPlatillo = memo(function FilaPlatillo({
   indice,
   total,
   problemas,
+  idBase,
   alergenoEscrito,
   etiquetaEscrita,
   onEscribir,
@@ -187,6 +189,7 @@ const FilaPlatillo = memo(function FilaPlatillo({
           alCambiar={(alergenos) => onCambiar(clave, { alergenos })}
           pendiente={alergenoEscrito}
           alEscribir={(p) => onEscribir(clave, 'alergenos', p)}
+          idCampo={`${idBase}-${llaveChips(clave, 'alergenos')}`}
         />
         <EditorChips
           etiqueta="Etiquetas"
@@ -196,6 +199,7 @@ const FilaPlatillo = memo(function FilaPlatillo({
           alCambiar={(etiquetas) => onCambiar(clave, { etiquetas })}
           pendiente={etiquetaEscrita}
           alEscribir={(p) => onEscribir(clave, 'etiquetas', p)}
+          idCampo={`${idBase}-${llaveChips(clave, 'etiquetas')}`}
         />
       </div>
       <BotonesFila
@@ -213,6 +217,7 @@ const FilaPlatillo = memo(function FilaPlatillo({
   a.indice === b.indice &&
   a.total === b.total &&
   mismosProblemas(a.problemas, b.problemas) &&
+  a.idBase === b.idBase &&
   a.alergenoEscrito === b.alergenoEscrito &&
   a.etiquetaEscrita === b.etiquetaEscrita &&
   a.onEscribir === b.onEscribir &&
@@ -243,6 +248,13 @@ export default function PasoRevision({
   );
   const conRechazo = (platillos: PlatilloBorrador[]) =>
     platillos.some((p) => CAMPOS_CHIPS.some((campo) => escritos.get(llaveChips(p.clave, campo))?.rechazado));
+  const idBase = useId();
+  // Un objeto nuevo en cada intento: se vuelve a llevar el foco aunque el campo sea el mismo.
+  const [porEnfocar, setPorEnfocar] = useState<{ id: string } | null>(null);
+  // En un efecto: la fila puede estar en una categoría que se acaba de abrir.
+  useEffect(() => {
+    if (porEnfocar) document.getElementById(porEnfocar.id)?.focus();
+  }, [porEnfocar]);
   const [cerradas, setCerradas] = useState<Set<string>>(() =>
     contarPlatillos(borrador) > PLATILLOS_PARA_COLAPSAR ? new Set(borrador.categorias.slice(1).map((c) => c.clave)) : new Set(),
   );
@@ -280,10 +292,11 @@ export default function PasoRevision({
     });
   }, [intentoAvanzar, borrador.categorias, porClave]);
 
-  /** Vuelve chips lo que quedó escrito; devuelve las categorías donde algo no se pudo agregar. */
-  function agregarLoEscrito(): Set<string> {
+  /** Vuelve chips lo que quedó escrito; dice en qué categorías algo no se pudo agregar y cuál es el primer campo. */
+  function agregarLoEscrito(): { rechazadas: Set<string>; primero: string | null } {
     const siguientes = new Map(escritos);
     const rechazadas = new Set<string>();
+    let primero: string | null = null;
     for (const categoria of borrador.categorias) {
       for (const p of categoria.platillos) {
         for (const campo of CAMPOS_CHIPS) {
@@ -293,23 +306,37 @@ export default function PasoRevision({
           const r = confirmarPendiente(p[campo], escrito);
           if (r.valores !== p[campo]) onCambiar(p.clave, { [campo]: r.valores });
           siguientes.set(llave, r.pendiente);
-          if (r.pendiente.rechazado) rechazadas.add(categoria.clave);
+          if (r.pendiente.rechazado) {
+            rechazadas.add(categoria.clave);
+            primero ??= `${idBase}-${llave}`;
+          }
         }
       }
     }
     setEscritos(siguientes);
-    return rechazadas;
+    return { rechazadas, primero };
   }
 
   function continuar() {
-    const rechazadas = agregarLoEscrito();
-    if (rechazadas.size > 0) {
+    const { rechazadas, primero } = agregarLoEscrito();
+    if (primero) {
       setCerradas((actual) => new Set([...actual].filter((clave) => !rechazadas.has(clave))));
+      setPorEnfocar({ id: primero });
     }
     if (problemas.length > 0) setIntentoAvanzar(true);
-    if (problemas.length > 0 || rechazadas.size > 0) return;
+    if (problemas.length > 0 || primero) return;
     alContinuar();
   }
+
+  /** Cómo se llama cada platillo con algo que no entró, en el orden de la carta. */
+  const sinAgregar = borrador.categorias.flatMap((categoria, i) =>
+    categoria.platillos.flatMap((p, j) => {
+      if (!conRechazo([p])) return [];
+      const nombre = p.nombre.trim();
+      return [nombre ? `«${nombre}»` : `el platillo ${j + 1} de ${categoria.nombre.trim() || `la categoría ${i + 1}`}`];
+    }),
+  );
+  const otros = sinAgregar.length - 1;
 
   return (
     <section className={c.paso} aria-labelledby="titulo-revision">
@@ -392,6 +419,7 @@ export default function PasoRevision({
                       indice={j}
                       total={categoria.platillos.length}
                       problemas={porClave.get(p.clave) ?? SIN_PROBLEMAS}
+                      idBase={idBase}
                       alergenoEscrito={escritos.get(llaveChips(p.clave, 'alergenos')) ?? SIN_PENDIENTE}
                       etiquetaEscrita={escritos.get(llaveChips(p.clave, 'etiquetas')) ?? SIN_PENDIENTE}
                       onEscribir={onEscribir}
@@ -441,9 +469,12 @@ export default function PasoRevision({
           ))}
         </div>
       )}
-      {borrador.categorias.some((categoria) => conRechazo(categoria.platillos)) && (
+      {sinAgregar.length > 0 && (
         <div className={c.mensajeError} role="alert">
-          <p>Hay algo escrito en alérgenos o etiquetas que no se agregó: corrígelo o bórralo.</p>
+          <p>
+            {`En ${sinAgregar[0]} hay algo escrito en alérgenos o etiquetas que no se agregó: corrígelo o bórralo.`}
+            {otros > 0 ? ` Pasa lo mismo en ${otros} ${otros === 1 ? 'platillo' : 'platillos'} más.` : ''}
+          </p>
         </div>
       )}
       <div className={c.acciones}>

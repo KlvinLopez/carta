@@ -2,6 +2,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import { platilloDe } from '../../mocks/servicioMenuSimulado';
 import { montarMenu } from './utilesPrueba';
 
 type M = Awaited<ReturnType<typeof abrir>>;
@@ -61,6 +62,8 @@ describe('T-4.76 · guardar', () => {
     expect(campo(nombre)).toHaveAccessibleDescription(/No pudimos usar «🥜»/);
     expect(within(hoja()).getByText(`No se guardó: revisa lo que escribiste en ${nombre.toLowerCase()}.`)).toBeInTheDocument();
     expect(chips(nombre)).toEqual(antes);
+    expect(campo(nombre)).toHaveFocus();
+    expect(within(hoja()).getAllByRole('alert').map((a) => a.textContent).join(' ')).toContain('No pudimos usar «🥜»');
     // Al corregirlo, el aviso se va y se guarda.
     await m.u.clear(campo(nombre));
     await m.u.type(campo(nombre), 'vegano');
@@ -145,6 +148,151 @@ describe('T-4.76 · guardar', () => {
     await guardar(m);
     await cerrada();
     expect(m.sim.llamadasDe('cambiarPlatillo')).toHaveLength(0);
+  });
+});
+
+describe('T-4.76 · con Enter, coma o «Agregar» lo que no cabe se queda escrito', () => {
+  const largo = 'puede contener trazas de nuez y cacahuate';
+  const agregarPor = {
+    Enter: (m: M) => m.u.type(campo('Alérgenos'), '{Enter}'),
+    coma: (m: M) => m.u.type(campo('Alérgenos'), ','),
+    '«Agregar»': (m: M) => m.u.click(within(hoja()).getAllByRole('button', { name: 'Agregar' })[0]!),
+  };
+
+  // @ac AC-16.1
+  it.each(Object.keys(agregarPor) as (keyof typeof agregarPor)[])('una frase larga con %s no se corta', async (via) => {
+    const m = await abrir();
+    await m.u.type(campo('Alérgenos'), largo);
+    await agregarPor[via](m);
+    expect(chips('Alérgenos')).toEqual([]);
+    expect(campo('Alérgenos')).toHaveValue(via === 'coma' ? `${largo},` : largo);
+    expect(within(hoja()).getByRole('status')).toHaveTextContent('es muy largo (máximo 40 letras)');
+    // Todavía no hubo intento de guardar.
+    expect(within(hoja()).queryByText(/No se guardó/)).not.toBeInTheDocument();
+    expect(campo('Alérgenos')).toBeValid();
+    await guardar(m);
+    expect(m.sim.llamadasDe('cambiarPlatillo')).toHaveLength(0);
+  });
+
+  // @ac AC-16.1
+  it('una frase larga no desaparece aunque su recorte ya sea un chip', async () => {
+    const recortado = 'puede_contener_trazas_de_nuez_y_cacahuat';
+    const m = montarMenu({ platillos: [platilloDe(1, { nombre: 'Pastor', alergenos: [recortado] })] });
+    await screen.findByRole('heading', { name: /^Tacos/ });
+    await m.u.click(screen.getByRole('button', { name: 'Editar Pastor' }));
+    await screen.findByRole('dialog');
+    await m.u.type(campo('Alérgenos'), `${largo}{Enter}`);
+    expect(campo('Alérgenos')).toHaveValue(largo);
+  });
+
+  // @ac AC-16.1
+  it('lo que no se puede usar sigue ahí tras Enter, y Guardar no cierra la hoja', async () => {
+    const m = await abrir();
+    await m.u.type(campo('Alérgenos'), '🥜{Enter}');
+    expect(campo('Alérgenos')).toHaveValue('🥜');
+    await guardar(m);
+    expect(hoja()).toHaveAccessibleName('Editar platillo');
+    expect(m.sim.llamadasDe('cambiarPlatillo')).toHaveLength(0);
+  });
+
+  // @ac AC-16.1
+  it('con 30 chips, Enter no borra lo escrito', async () => {
+    const m = await abrir();
+    await m.u.click(campo('Alérgenos'));
+    await m.u.paste(Array.from({ length: 29 }, (_, i) => `a${i}`).join(', '));
+    await m.u.keyboard('{Enter}');
+    await m.u.paste('uno, dos');
+    await m.u.keyboard('{Enter}');
+    expect(chips('Alérgenos')).toHaveLength(30);
+    expect(campo('Alérgenos')).toHaveValue('dos');
+    await guardar(m);
+    expect(m.sim.llamadasDe('cambiarPlatillo')).toHaveLength(0);
+  });
+
+  // @ac AC-16.1
+  it('lo que se escribe después de la coma no se pega a lo que no entró', async () => {
+    const m = await abrir();
+    await m.u.type(campo('Alérgenos'), '🥜, huevo{Enter}');
+    expect(chips('Alérgenos')).toEqual(['Huevo']);
+    expect(campo('Alérgenos')).toHaveValue('🥜');
+  });
+
+  // @ac AC-16.1
+  it('la frase larga se puede separar con una coma en medio, como pide el aviso', async () => {
+    const m = await abrir();
+    await m.u.type(campo('Alérgenos'), `${largo}{Enter}`);
+    const corte = largo.indexOf(' y cacahuate');
+    await m.u.type(campo('Alérgenos'), ',', { initialSelectionStart: corte, initialSelectionEnd: corte });
+    expect(campo('Alérgenos')).toHaveValue('puede contener trazas de nuez, y cacahuate');
+    await m.u.type(campo('Alérgenos'), '{Enter}');
+    expect(chips('Alérgenos')).toEqual(['Puede contener trazas de nuez', 'Y cacahuate']);
+    expect(campo('Alérgenos')).toHaveValue('');
+  });
+});
+
+describe('T-4.76 · una sugerencia quita sólo el comienzo de lo que sugiere', () => {
+  const casos: [string, 'Alérgenos' | 'Etiquetas', string, string][] = [
+    ['nue', 'Alérgenos', '+ Frutos secos', ''],
+    ['nuez', 'Alérgenos', '+ Frutos secos', ''],
+    ['sec', 'Alérgenos', '+ Frutos secos', ''],
+    ['huevo, caca', 'Alérgenos', '+ Cacahuate', 'huevo'],
+    ['glu', 'Etiquetas', '+ Sin gluten', ''],
+    ['huevo', 'Alérgenos', '+ Frutos secos', 'huevo'],
+    ['nue, mango', 'Alérgenos', '+ Frutos secos', 'nue, mango'],
+  ];
+
+  // @ac AC-16.1
+  it.each(casos)('con «%s» en %s, «%s» deja «%s»', async (escrito, nombre, sugerencia, queda) => {
+    const m = await abrir();
+    await m.u.click(campo(nombre));
+    await m.u.paste(escrito);
+    await m.u.click(within(hoja()).getByRole('button', { name: sugerencia }));
+    expect(campo(nombre)).toHaveValue(queda);
+  });
+
+  // @ac AC-16.1
+  it('no queda basura que se publique', async () => {
+    const m = await abrir();
+    await m.u.type(campo('Alérgenos'), 'nue');
+    await m.u.click(within(hoja()).getByRole('button', { name: '+ Frutos secos' }));
+    await guardar(m);
+    await cerrada();
+    expect(cambios(m)).toEqual([{ alergenos: ['frutos_secos'] }]);
+  });
+});
+
+describe('T-4.76 · cambiar la foto no deshace lo que otra persona escribió', () => {
+  async function quitarLaFotoMientrasOtroEdita() {
+    const m = montarMenu({ platillos: [platilloDe(1, { nombre: 'Pastor', imagen_tipo: 'foto', foto_thumb_url: '/f/p.webp' })] });
+    await screen.findByRole('heading', { name: /^Tacos/ });
+    await m.u.click(screen.getByRole('button', { name: 'Editar Pastor' }));
+    await screen.findByRole('dialog');
+    Object.assign(m.sim.platillos[0]!, { alergenos: ['cacahuate'], etiquetas: ['vegano'], descripcion: 'La puso otra persona' });
+    await m.u.click(within(hoja()).getByRole('button', { name: 'Cambiar foto' }));
+    await m.u.click(await within(hoja()).findByRole('button', { name: 'Quitar la foto' }));
+    await m.u.click(within(hoja()).getByRole('button', { name: 'Sí, quitar la foto' }));
+    await within(hoja()).findByRole('button', { name: 'Agregar foto' });
+    return m;
+  }
+
+  // @ac AC-16.1
+  it('al guardar el nombre viaja sólo el nombre', async () => {
+    const m = await quitarLaFotoMientrasOtroEdita();
+    await m.u.type(within(hoja()).getByRole('textbox', { name: 'Nombre' }), ' con piña');
+    await guardar(m);
+    await cerrada();
+    expect(cambios(m)).toEqual([{ nombre: 'Pastor con piña' }]);
+  });
+
+  // @ac AC-16.1
+  it('sin haber tocado nada, cerrar no pregunta y guardar no manda nada', async () => {
+    const m = await quitarLaFotoMientrasOtroEdita();
+    await m.u.click(within(hoja()).getByRole('button', { name: 'Cancelar' }));
+    await cerrada();
+    await m.u.click(screen.getByRole('button', { name: 'Editar Pastor' }));
+    await guardar(m);
+    await cerrada();
+    expect(cambios(m)).toEqual([]);
   });
 });
 

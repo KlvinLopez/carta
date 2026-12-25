@@ -33,33 +33,40 @@ const NOMBRES: Record<string, string> = {
 
 // ── Qué claves caen en cada opción del filtro de alérgenos (T-4.76) ───────────────────────────────────
 // El lector del PDF sugiere «nueces» y el filtro ofrece «frutos_secos»: comparar claves exactas dejaba el platillo a la
-// vista. Entra lo que es ese alérgeno o lo lleva siempre, nunca un nombre de platillo («mole», «milanesa»). El grupo es
-// sólo del filtro: la tarjeta y el detalle enseñan lo que declaró el restaurante. Una palabra nueva en la lista de
-// `app/services/importacion_menu.py` se decide aquí (`alergenos.test.tsx` falla hasta entonces).
+// vista. Entra lo que es ese alérgeno o suele llevarlo, nunca un nombre de platillo («mole», «milanesa», «sushi») ni una
+// palabra ambigua («mero», «dorado», «concha»). Ante la duda, de más: «harina_de_maiz» cae en gluten. El grupo es sólo
+// del filtro: la tarjeta y el detalle enseñan lo que declaró el restaurante. Una palabra nueva en la lista de
+// `app/services/importacion_menu.py` se decide aquí (`alergenos.test.tsx` falla hasta entonces). Las palabras sueltas van
+// en singular (el plural sale solo); las frases, como se escriban.
 const GRUPOS: Record<string, string> = {
   frutos_secos:
-    'frutos_secos fruto_seco frutos_de_cascara fruto_de_cascara nueces nuez almendra almendras pistache pistaches ' +
-    'pistacho pistachos avellana avellanas macadamia macadamias pecana pecanas pinon pinones anacardo anacardos ' +
-    'maranon maranones castana castanas',
+    'frutos_secos fruto_seco frutos_de_cascara fruto_de_cascara frutas_secas fruta_seca oleaginosa nuez almendra ' +
+    'almendrado pistache pistacho avellana macadamia pecana pinon anacardo maranon castana praline mazapan',
   lacteos:
-    'lacteos lacteo lactosa leche leches queso quesos quesillo quesillos panela requeson mozzarella parmesano crema ' +
-    'cremas mantequilla mantequillas nata natas requesones yogur yogures yogurt yogurts yoghurt jocoque cajeta cajetas',
-  gluten: 'gluten trigo cebada centeno avena espelta kamut semola cuscus couscous seitan bulgur malta',
-  huevo: 'huevo huevos yema yemas clara claras albumina mayonesa mayonesas',
-  cacahuate: 'cacahuate cacahuates cacahuete cacahuetes cacahuet mani manies manis',
+    'lacteo lactea lactosa leche lechera queso quesito quesillo panela requeson mozzarella mozarella mozzarela ' +
+    'mozarela parmesano manchego cotija asadero cheddar gouda ricotta mascarpone feta brie provolone burrata ' +
+    'roquefort gorgonzola crema chantilly mantequilla ghee nata yogur yogurt yoghurt yogourt yogurth jocoque kefir ' +
+    'cuajada helado cajeta suero lactosuero caseina caseinato',
+  gluten:
+    'gluten trigo cebada centeno avena espelta kamut semola semolina cuscus couscous seitan bulgur malta triticale ' +
+    'farro salvado harina pan pasta galleta cerveza empanizado empanizada panko fideo hojaldre cereal',
+  huevo: 'huevo huevito blanquillo yema clara albumina ovoalbumina mayonesa mahonesa alioli aioli merengue',
+  cacahuate: 'cacahuate cacaguate cacahuete cacahuet mani manies oleaginosa mazapan',
   mariscos:
-    'mariscos marisco camaron camarones gamba gambas langosta langostas langostino langostinos cangrejo cangrejos ' +
-    'jaiba jaibas acocil acociles pulpo pulpos calamar calamares sepia sepias chipiron chipirones ostion ostiones ' +
-    'ostra ostras almeja almejas mejillon mejillones vieira vieiras callo_de_hacha callos_de_hacha caracol caracoles ' +
-    'abulon abulones crustaceo crustaceos molusco moluscos surimi',
+    'marisco frutos_de_mar fruto_de_mar frutos_del_mar camaron camaroncito gamba langosta langostino cangrejo jaiba ' +
+    'centolla bogavante cigala acocil krill pulpo calamar sepia chipiron ostion ostra almeja mejillon vieira callo ' +
+    'callo_de_hacha callos_de_hacha percebe erizo caracol abulon crustaceo molusco surimi kanikama',
   pescado:
-    'pescado pescados pez peces atun atunes salmon salmones robalo robalos huachinango huachinangos bacalao bacalaos ' +
-    'sardina sardinas anchoa anchoas boqueron boquerones trucha truchas mojarra mojarras tilapia tilapias marlin surimi',
-  soya: 'soya soja tofu edamame edamames miso tempeh',
-  ajonjoli: 'ajonjoli ajonjolis sesamo sesamos tahini tahina',
-  mostaza: 'mostaza mostazas',
-  apio: 'apio apios',
-  sulfitos: 'sulfitos sulfito',
+    'pescado pescadito pez atun salmon robalo huachinango guachinango bacalao sardina anchoa boqueron trucha mojarra ' +
+    'tilapia marlin lenguado pargo merluza cazon tiburon bagre charal corvina curvina jurel anguila arenque caballa ' +
+    'macarela esmedregal mantarraya mahi_mahi hueva caviar surimi kanikama',
+  soya: 'soya soja tofu edamame miso tempeh tamari shoyu teriyaki ponzu natto',
+  ajonjoli: 'ajonjoli sesamo tahini tahina tahin tahine gomasio',
+  mostaza: 'mostaza',
+  apio: 'apio',
+  coco: 'coco',
+  lupino: 'lupino altramuz',
+  sulfitos: 'sulfito bisulfito metabisulfito vino',
 };
 
 /** Las palabras de una clave, sin acentos ni mayúsculas. */
@@ -80,16 +87,43 @@ export function sinRepetir(claves: string[]): string[] {
   return [...new Map(claves.map((clave) => [textoLlano(clave), clave])).values()];
 }
 
+/** Una palabra y su plural: «coco» y «cocos» no son dos opciones. Tras consonante, los dos («yogurts», «panes»). */
+function conPlural(clave: string): string[] {
+  if (clave.includes('_')) return [clave];
+  if (/[aeiou]$/.test(clave)) return [clave, `${clave}s`];
+  return [clave, `${clave}s`, clave.endsWith('z') ? `${clave.slice(0, -1)}ces` : `${clave}es`];
+}
+
 // Por las palabras pegadas, así «frutos secos», «frutos_secos» y «frutossecos» son lo mismo.
 const OPCIONES_DE_LA_TABLA = new Map<string, string[]>();
 let MAXIMO_DE_PALABRAS = 1;
 for (const [opcion, claves] of Object.entries(GRUPOS)) {
-  for (const clave of claves.split(' ')) {
+  for (const clave of claves.split(' ').flatMap(conPlural)) {
     const palabras = palabrasDe(clave);
     const junta = palabras.join('');
     MAXIMO_DE_PALABRAS = Math.max(MAXIMO_DE_PALABRAS, palabras.length);
     OPCIONES_DE_LA_TABLA.set(junta, [...(OPCIONES_DE_LA_TABLA.get(junta) ?? []), opcion]);
   }
+}
+
+// «Huevo y kiwi» nombra dos: cada lado de un conector se decide aparte, y el que no está en la tabla no se pierde dentro
+// del que sí.
+const CONECTOR = /(?:^|[^\p{L}\p{M}\p{N}])(?:y|e|o|u|con)(?=[^\p{L}\p{M}\p{N}]|$)/iu;
+const BORDES = /^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu;
+
+function partesDe(clave: string): string[] {
+  const partes = clave.split(CONECTOR).map((p) => p.replace(BORDES, '')).filter(Boolean);
+  return partes.length > 1 ? partes : [clave];
+}
+
+/** Las opciones de la tabla que nombran las palabras de un texto, solas o juntas. */
+function deLaTabla(texto: string): string[] {
+  const palabras = palabrasDe(texto);
+  return palabras.flatMap((_, i) =>
+    Array.from({ length: Math.min(MAXIMO_DE_PALABRAS, palabras.length - i) }, (__, n) =>
+      OPCIONES_DE_LA_TABLA.get(palabras.slice(i, i + n + 1).join('')) ?? [],
+    ).flat(),
+  );
 }
 
 /**
@@ -98,14 +132,11 @@ for (const [opcion, claves] of Object.entries(GRUPOS)) {
  * tabla es su propia opción, con el texto que escribió el restaurante.
  */
 export function opcionesDe(clave: string): string[] {
-  const palabras = palabrasDe(clave);
-  const opciones = new Set<string>();
-  for (let i = 0; i < palabras.length; i += 1) {
-    for (let n = 1; n <= MAXIMO_DE_PALABRAS && i + n <= palabras.length; n += 1) {
-      OPCIONES_DE_LA_TABLA.get(palabras.slice(i, i + n).join(''))?.forEach((o) => opciones.add(o));
-    }
-  }
-  return opciones.size > 0 ? [...opciones] : [clave];
+  const opciones = partesDe(clave).flatMap((parte) => {
+    const conocidas = deLaTabla(parte);
+    return conocidas.length > 0 ? conocidas : [parte];
+  });
+  return [...new Set(opciones)];
 }
 
 /** El nombre de una clave para la persona; una clave que no conocemos se lee igual, sin guiones bajos. */

@@ -26,35 +26,64 @@ const TABLA: Record<string, string[]> = {
     'frutos_secos', 'fruto_seco', 'frutos_de_cascara', 'fruto_de_cascara', 'nueces', 'nuez', 'almendra', 'almendras',
     'pistache', 'pistaches', 'pistacho', 'pistachos', 'avellana', 'avellanas', 'macadamia', 'macadamias', 'pecana',
     'pecanas', 'pinon', 'pinones', 'anacardo', 'anacardos', 'maranon', 'maranones', 'castana', 'castanas',
+    'frutas_secas', 'fruta_seca', 'oleaginosa', 'almendrado', 'praline', 'mazapan',
   ],
   lacteos: [
     'lacteos', 'lacteo', 'lactosa', 'leche', 'leches', 'queso', 'quesos', 'quesillo', 'quesillos', 'panela', 'requeson', 'requesones',
     'mozzarella', 'parmesano', 'crema', 'cremas', 'mantequilla', 'mantequillas', 'nata', 'natas', 'yogur', 'yogures', 'yogurt', 'yogurts',
     'yoghurt', 'jocoque', 'cajeta', 'cajetas',
+    'lactea', 'caseina', 'caseinato', 'suero', 'lactosuero', 'mozarella', 'mozzarela', 'mozarela', 'manchego',
+    'cotija', 'asadero', 'cheddar', 'gouda', 'ricotta', 'mascarpone', 'feta', 'brie', 'provolone', 'burrata',
+    'roquefort', 'gorgonzola', 'quesito', 'yogourt', 'yogurth', 'kefir', 'cuajada', 'ghee', 'chantilly', 'helado',
+    'lechera',
   ],
   gluten: [
     'gluten', 'trigo', 'cebada', 'centeno', 'avena', 'espelta', 'kamut', 'semola', 'cuscus', 'couscous', 'seitan',
     'bulgur', 'malta',
+    'harina', 'pan', 'pasta', 'galleta', 'cerveza', 'semolina', 'triticale', 'farro', 'salvado', 'empanizado',
+    'empanizada', 'panko', 'fideo', 'hojaldre', 'cereal',
   ],
-  huevo: ['huevo', 'huevos', 'yema', 'yemas', 'clara', 'claras', 'albumina', 'mayonesa', 'mayonesas'],
-  cacahuate: ['cacahuate', 'cacahuates', 'cacahuete', 'cacahuetes', 'cacahuet', 'mani', 'manies', 'manis'],
+  huevo: [
+    'huevo', 'huevos', 'yema', 'yemas', 'clara', 'claras', 'albumina', 'mayonesa', 'mayonesas',
+    'huevito', 'blanquillo', 'ovoalbumina', 'alioli', 'aioli', 'mahonesa', 'merengue',
+  ],
+  cacahuate: [
+    'cacahuate', 'cacahuates', 'cacahuete', 'cacahuetes', 'cacahuet', 'mani', 'manies', 'manis',
+    'cacaguate', 'oleaginosa', 'mazapan',
+  ],
   mariscos: [
     'mariscos', 'marisco', 'camaron', 'camarones', 'gamba', 'gambas', 'langosta', 'langostas', 'langostino',
     'langostinos', 'cangrejo', 'cangrejos', 'jaiba', 'jaibas', 'acocil', 'acociles', 'pulpo', 'pulpos', 'calamar',
     'calamares', 'sepia', 'sepias', 'chipiron', 'chipirones', 'ostion', 'ostiones', 'ostra', 'ostras', 'almeja', 'almejas',
     'mejillon', 'mejillones', 'vieira', 'vieiras', 'callo_de_hacha', 'callos_de_hacha', 'caracol', 'caracoles', 'abulon', 'abulones', 'crustaceo',
     'crustaceos', 'molusco', 'moluscos',
+    'frutos_de_mar', 'fruto_de_mar', 'frutos_del_mar', 'camaroncito', 'callo', 'percebe', 'erizo', 'centolla',
+    'bogavante', 'cigala', 'krill', 'kanikama',
   ],
   pescado: [
     'pescado', 'pescados', 'pez', 'peces', 'atun', 'atunes', 'salmon', 'salmones', 'robalo', 'robalos', 'huachinango',
     'huachinangos', 'bacalao', 'bacalaos', 'sardina', 'sardinas', 'anchoa', 'anchoas', 'boqueron', 'boquerones',
     'trucha', 'truchas', 'mojarra', 'mojarras', 'tilapia', 'tilapias', 'marlin',
+    'guachinango', 'pescadito', 'lenguado', 'pargo', 'merluza', 'cazon', 'tiburon', 'bagre', 'charal', 'corvina',
+    'curvina', 'jurel', 'anguila', 'arenque', 'caballa', 'macarela', 'esmedregal', 'mantarraya', 'mahi_mahi',
+    'hueva', 'caviar', 'kanikama',
   ],
-  soya: ['soya', 'soja', 'tofu', 'edamame', 'edamames', 'miso', 'tempeh'],
-  ajonjoli: ['ajonjoli', 'ajonjolis', 'sesamo', 'sesamos', 'tahini', 'tahina'],
+  soya: [
+    'soya', 'soja', 'tofu', 'edamame', 'edamames', 'miso', 'tempeh',
+    'tamari', 'shoyu', 'teriyaki', 'ponzu', 'natto',
+  ],
+  ajonjoli: [
+    'ajonjoli', 'ajonjolis', 'sesamo', 'sesamos', 'tahini', 'tahina',
+    'tahin', 'tahine', 'gomasio',
+  ],
   mostaza: ['mostaza', 'mostazas'],
   apio: ['apio', 'apios'],
-  sulfitos: ['sulfitos', 'sulfito'],
+  coco: ['coco'],
+  lupino: ['lupino', 'altramuz', 'altramuces'],
+  sulfitos: [
+    'sulfitos', 'sulfito',
+    'bisulfito', 'metabisulfito', 'vino',
+  ],
 };
 
 const RENGLONES = Object.entries(TABLA).flatMap(([opcion, claves]) => claves.map((clave) => [clave, opcion] as const));
@@ -124,16 +153,16 @@ describe('T-4.76 · la tabla del filtro', () => {
 
   // @ac AC-05.2
   it('lo que no está en la tabla es su propia opción, y una clave compuesta que lo lleva se oculta con ella', () => {
-    expect(opcionesDe('lupino')).toEqual(['lupino']);
+    expect(opcionesDe('kiwi')).toEqual(['kiwi']);
     expect(opcionesDe('Hoja Santa')).toEqual(['Hoja Santa']);
     expect(opcionesDe('🥜')).toEqual(['🥜']);
-    expect(visible('lupino', 'lupino')).toBe(false);
-    expect(visible('harina_de_lupino', 'lupino')).toBe(false);
-    expect(visible('queso_de_lupino', 'lupino')).toBe(false);
+    expect(visible('kiwi', 'kiwi')).toBe(false);
+    expect(visible('harina_de_kiwi', 'kiwi')).toBe(false);
+    expect(visible('queso_de_kiwi', 'kiwi')).toBe(false);
     expect(visible('Hoja Santa', 'hoja_santa')).toBe(false);
     expect(visible('🥜', '🥜')).toBe(false);
-    expect(visible('lupino', 'harina_de_lupino')).toBe(true);
-    expect(visible('🥜', 'lupino')).toBe(true);
+    expect(visible('kiwi', 'harina_de_kiwi')).toBe(true);
+    expect(visible('🥜', 'kiwi')).toBe(true);
   });
 
   // @ac AC-05.2
@@ -141,6 +170,77 @@ describe('T-4.76 · la tabla del filtro', () => {
     expect(() => cumpleFiltros(trae(clave), sin('lacteos'))).not.toThrow();
     expect(cumpleFiltros(trae(clave), sin('lacteos'))).toBe(true);
     expect(opcionesDe(clave).every((o) => typeof o === 'string')).toBe(true);
+  });
+});
+
+describe('T-4.76 · plurales, y lo que no se junta', () => {
+  // @ac AC-05.2
+  it.each([
+    ['harinas', 'gluten'], ['panes', 'gluten'], ['cereales', 'gluten'], ['galletas', 'gluten'], ['peces', 'pescado'],
+    ['charales', 'pescado'], ['tiburones', 'pescado'], ['huevitos', 'huevo'], ['percebes', 'mariscos'],
+    ['lupinos', 'lupino'], ['altramuces', 'lupino'], ['cocos', 'coco'], ['manis', 'cacahuate'],
+  ])('el plural «%s» cae en «%s»', (clave, opcion) => {
+    expect(opcionesDe(clave)).toContain(opcion);
+  });
+
+  // @ac AC-05.2
+  it.each([
+    'mero', 'sierra', 'dorado', 'tuna', 'concha', 'hummus', 'sushi', 'bechamel', 'rompope', 'pana', 'pane_rallado_no',
+    'vinagre', 'huevas_no', 'cocoa', 'cereza', 'res', 'col',
+  ])('«%s» no cae en ninguna opción de la tabla', (clave) => {
+    const tabla = new Set(Object.keys(TABLA));
+    const caidas = opcionesDe(clave).filter((o) => tabla.has(o));
+    expect(caidas).toEqual(clave === 'huevas_no' ? ['pescado'] : []);
+  });
+
+  // @ac AC-05.2
+  it.each(['harina', 'huevo_y_harina', 'cerveza', 'harina_de_maiz'])('«%s» no se ve con «Gluten» puesto', (clave) => {
+    expect(visible(clave, 'gluten')).toBe(false);
+  });
+
+  // @ac AC-05.2
+  it.each([
+    ['leche_de_coco', ['lacteos', 'coco']],
+    ['oleaginosas', ['frutos_secos', 'cacahuate']],
+    ['mazapan', ['frutos_secos', 'cacahuate']],
+    ['kanikama', ['mariscos', 'pescado']],
+    ['queso_fresco', ['lacteos']],
+    ['trazas_de_nuez', ['frutos_secos']],
+  ])('«%s» es %j y nada más', (clave, opciones) => {
+    expect([...opcionesDe(clave)].sort()).toEqual([...opciones].sort());
+  });
+});
+
+describe('T-4.76 · una clave que mezcla lo conocido con lo de fuera no pierde lo de fuera', () => {
+  // @ac AC-05.2
+  it.each([
+    ['kiwi_y_nuez', ['kiwi', 'frutos_secos']],
+    ['huevo_y_kiwi', ['huevo', 'kiwi']],
+    ['nuez_y_o_kiwi', ['frutos_secos', 'kiwi']],
+    ['Leche con Mango', ['lacteos', 'Mango']],
+    ['arroz_e_higo', ['arroz', 'higo']],
+    ['fresa_o_kiwi', ['fresa', 'kiwi']],
+    ['higo_u_hoja_santa', ['higo', 'hoja_santa']],
+    ['con_nuez', ['frutos_secos']],
+    ['vitamina_e', ['vitamina_e']],
+    ['yuca', ['yuca']],
+    ['jamon_serrano', ['jamon_serrano']],
+  ])('«%s» se ofrece como %j', (clave, opciones) => {
+    expect([...opcionesDe(clave)].sort()).toEqual([...opciones].sort());
+    for (const opcion of opciones) expect(visible(clave, opcion), opcion).toBe(false);
+  });
+
+  // @ac AC-05.2
+  it('en la pantalla se puede quitar el kiwi, y la tarjeta sigue diciendo lo declarado', async () => {
+    const menu = cartaImportada();
+    const p = menu.categorias[0]!.platillos[0]!;
+    p.alergenos = ['huevo_y_kiwi'];
+    const { u } = montarMenu({ menu });
+    const hoja = await abrirHoja(u);
+    expect(screen.getAllByText('Contiene: Huevo y kiwi').length).toBeGreaterThan(0);
+    await u.click(within(hoja).getByRole('button', { name: 'Kiwi' }));
+    await u.click(within(hoja).getByRole('button', { name: /^Ver \d+ platillos$/ }));
+    expect(nombresEnLista()).not.toContain(p.nombre);
   });
 });
 
@@ -163,7 +263,8 @@ describe('T-4.76 · la lista que puede sugerir el modelo cae en el filtro', () =
     // Las opciones de una carta con todo lo que el lector puede sugerir, más las que se ofrecen siempre: una lista
     // cerrada de doce alergias distintas. Un nombre nuevo que abra otra opción tiene que entrar aquí a propósito.
     const opciones = new Set([...ALERGENOS_COMUNES, ...lista].flatMap(opcionesDe));
-    expect([...opciones].sort()).toEqual(Object.keys(TABLA).sort());
+    // `coco` y `lupino` son de la tabla, pero el lector no los sugiere.
+    expect([...opciones].sort()).toEqual(Object.keys(TABLA).filter((o) => o !== 'coco' && o !== 'lupino').sort());
   });
 });
 
@@ -240,25 +341,25 @@ describe('T-4.76 · en la pantalla', () => {
   // @ac AC-05.2
   it('lo que no está en la tabla se ofrece con el texto que escribió el restaurante', async () => {
     const menu = cartaImportada();
-    menu.categorias[0]!.platillos[0]!.alergenos = ['<lupino> (flor)'];
+    menu.categorias[0]!.platillos[0]!.alergenos = ['<kiwi> (flor)'];
     const { u } = montarMenu({ menu });
     const hoja = await abrirHoja(u);
-    expect(within(hoja).getByRole('button', { name: '<lupino> (flor)' })).toBeInTheDocument();
+    expect(within(hoja).getByRole('button', { name: '<kiwi> (flor)' })).toBeInTheDocument();
   });
 
   // @ac AC-05.2
   it('dos grafías de lo que no está en la tabla son una sola opción, marcada con la que se había guardado', async () => {
     const menu = cartaImportada();
     const [uno, otro] = menu.categorias.flatMap((c) => c.platillos);
-    uno!.alergenos = ['Lupino'];
-    otro!.alergenos = ['LUPINO'];
-    window.localStorage.setItem(CLAVE_FILTROS, JSON.stringify({ alergenos: ['lupino'], etiquetas: [] }));
+    uno!.alergenos = ['Kiwi'];
+    otro!.alergenos = ['KIWI'];
+    window.localStorage.setItem(CLAVE_FILTROS, JSON.stringify({ alergenos: ['kiwi'], etiquetas: [] }));
     const { u } = montarMenu({ menu, props: { almacen: almacenFiltrosLocal } });
     await screen.findByRole('heading', { name: 'La Ceiba', level: 1 });
     expect(screen.getByRole('button', { name: 'Filtros, 1 activos' })).toBeInTheDocument();
     for (const p of [uno!, otro!]) expect(nombresEnLista()).not.toContain(p.nombre);
     const hoja = await abrirHoja(u);
-    const fichas = within(hoja).getAllByRole('button', { name: /^lupino$/i });
+    const fichas = within(hoja).getAllByRole('button', { name: /^kiwi$/i });
     expect(fichas).toHaveLength(1);
     expect(fichas[0]).toHaveAttribute('aria-pressed', 'true');
   });
