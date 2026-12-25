@@ -72,6 +72,14 @@ function palabrasDe(clave: string): string[] {
     .filter(Boolean);
 }
 
+/** Una clave como se compara: sin acentos, mayúsculas ni separadores distintos. */
+const textoLlano = (clave: string): string => palabrasDe(clave).join('_') || clave;
+
+/** Una por texto llano. Entre dos grafías queda la última: puesta al final, la elegida conserva su ficha marcada. */
+export function sinRepetir(claves: string[]): string[] {
+  return [...new Map(claves.map((clave) => [textoLlano(clave), clave])).values()];
+}
+
 // Por las palabras pegadas, así «frutos secos», «frutos_secos» y «frutossecos» son lo mismo.
 const OPCIONES_DE_LA_TABLA = new Map<string, string[]>();
 let MAXIMO_DE_PALABRAS = 1;
@@ -87,7 +95,7 @@ for (const [opcion, claves] of Object.entries(GRUPOS)) {
 /**
  * Las opciones del filtro en las que cae la clave de un alérgeno. Ante la duda se oculta de más: una clave de varias
  * palabras cae en la opción de cualquiera de ellas («crema_de_cacahuate»: lácteos y cacahuate). Lo que no está en la
- * tabla es su propia opción.
+ * tabla es su propia opción, con el texto que escribió el restaurante.
  */
 export function opcionesDe(clave: string): string[] {
   const palabras = palabrasDe(clave);
@@ -97,7 +105,7 @@ export function opcionesDe(clave: string): string[] {
       OPCIONES_DE_LA_TABLA.get(palabras.slice(i, i + n).join(''))?.forEach((o) => opciones.add(o));
     }
   }
-  return opciones.size > 0 ? [...opciones] : [palabras.join('_') || clave];
+  return opciones.size > 0 ? [...opciones] : [clave];
 }
 
 /** El nombre de una clave para la persona; una clave que no conocemos se lee igual, sin guiones bajos. */
@@ -122,13 +130,13 @@ export function mismosFiltros(a: Filtros, b: Filtros): boolean {
 
 /** AC-05.2: un platillo con un alérgeno descartado se oculta; uno sin las etiquetas pedidas, también. */
 export function cumpleFiltros(p: Pick<PlatilloPublico, 'alergenos' | 'etiquetas'>, f: Filtros): boolean {
-  const descartadas = f.alergenos.flatMap(opcionesDe);
+  const descartadas = f.alergenos.flatMap(opcionesDe).map(textoLlano);
   const loLleva =
     descartadas.length > 0 &&
     p.alergenos.some((alergeno) => {
-      const suyas = opcionesDe(alergeno);
+      const suyas = opcionesDe(alergeno).map(textoLlano);
       // Una opción que no está en la tabla («lupino») también oculta «harina_de_lupino».
-      const texto = `_${palabrasDe(alergeno).join('_')}_`;
+      const texto = `_${textoLlano(alergeno)}_`;
       return descartadas.some((opcion) => suyas.includes(opcion) || texto.includes(`_${opcion}_`));
     });
   return !loLleva && f.etiquetas.every((e) => p.etiquetas.includes(e));

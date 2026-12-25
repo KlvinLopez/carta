@@ -9,7 +9,7 @@ import { PantallaError } from '../entrada/PantallaError';
 import { useFocoEnTitulo } from '../entrada/useFocoEnTitulo';
 import { AVISO_ALERGENOS } from './avisos';
 import { coincide, pajarDe } from './busqueda';
-import { ALERGENOS_COMUNES, ETIQUETAS_COMUNES, cumpleFiltros, hayFiltros, opcionesDe, totalFiltros, type AlmacenFiltros, type Filtros } from './filtros';
+import { ALERGENOS_COMUNES, ETIQUETAS_COMUNES, cumpleFiltros, hayFiltros, opcionesDe, sinRepetir, totalFiltros, type AlmacenFiltros, type Filtros } from './filtros';
 import { HojaFiltros } from './HojaFiltros';
 import estilos from './Menu.module.css';
 import { servicioMenuReal, type MenuPublico, type PlatilloPublico, type ServicioMenu } from './servicioMenu';
@@ -155,7 +155,7 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, c
           .slice(0, 4)
           .find((p) => p.imagen_tipo === 'foto' && p.foto_thumb_url)?.id ?? null);
   const conteo = visibles.size === 0 ? 'Sin resultados' : visibles.size === 1 ? '1 platillo' : `${visibles.size} platillos`;
-  const alergenosOpciones = unir(ALERGENOS_COMUNES, indice.alergenos, filtros.alergenos.flatMap(opcionesDe));
+  const alergenosOpciones = sinRepetir(unir(ALERGENOS_COMUNES, indice.alergenos, filtros.alergenos));
   const etiquetasOpciones = unir(ETIQUETAS_COMUNES, indice.etiquetas, filtros.etiquetas);
 
   return (

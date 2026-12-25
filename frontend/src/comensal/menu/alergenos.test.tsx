@@ -125,7 +125,7 @@ describe('T-4.76 · la tabla del filtro', () => {
   // @ac AC-05.2
   it('lo que no está en la tabla es su propia opción, y una clave compuesta que lo lleva se oculta con ella', () => {
     expect(opcionesDe('lupino')).toEqual(['lupino']);
-    expect(opcionesDe('Hoja Santa')).toEqual(['hoja_santa']);
+    expect(opcionesDe('Hoja Santa')).toEqual(['Hoja Santa']);
     expect(opcionesDe('🥜')).toEqual(['🥜']);
     expect(visible('lupino', 'lupino')).toBe(false);
     expect(visible('harina_de_lupino', 'lupino')).toBe(false);
@@ -235,6 +235,32 @@ describe('T-4.76 · en la pantalla', () => {
     await u.click(within(hoja).getByRole('button', { name: /^Ver \d+ platillos$/ }));
     expect(nombresEnLista()).toContain('Flan de cajeta');
     expect(window.localStorage.getItem(CLAVE_FILTROS)).toBeNull();
+  });
+
+  // @ac AC-05.2
+  it('lo que no está en la tabla se ofrece con el texto que escribió el restaurante', async () => {
+    const menu = cartaImportada();
+    menu.categorias[0]!.platillos[0]!.alergenos = ['<lupino> (flor)'];
+    const { u } = montarMenu({ menu });
+    const hoja = await abrirHoja(u);
+    expect(within(hoja).getByRole('button', { name: '<lupino> (flor)' })).toBeInTheDocument();
+  });
+
+  // @ac AC-05.2
+  it('dos grafías de lo que no está en la tabla son una sola opción, marcada con la que se había guardado', async () => {
+    const menu = cartaImportada();
+    const [uno, otro] = menu.categorias.flatMap((c) => c.platillos);
+    uno!.alergenos = ['Lupino'];
+    otro!.alergenos = ['LUPINO'];
+    window.localStorage.setItem(CLAVE_FILTROS, JSON.stringify({ alergenos: ['lupino'], etiquetas: [] }));
+    const { u } = montarMenu({ menu, props: { almacen: almacenFiltrosLocal } });
+    await screen.findByRole('heading', { name: 'La Ceiba', level: 1 });
+    expect(screen.getByRole('button', { name: 'Filtros, 1 activos' })).toBeInTheDocument();
+    for (const p of [uno!, otro!]) expect(nombresEnLista()).not.toContain(p.nombre);
+    const hoja = await abrirHoja(u);
+    const fichas = within(hoja).getAllByRole('button', { name: /^lupino$/i });
+    expect(fichas).toHaveLength(1);
+    expect(fichas[0]).toHaveAttribute('aria-pressed', 'true');
   });
 
   // @ac AC-05.2
