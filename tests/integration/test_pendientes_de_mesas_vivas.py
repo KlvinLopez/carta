@@ -24,7 +24,13 @@ from app.services import sesion as servicio_sesion
 from tests.auth_pruebas import cabecera_de as cabecera_admin
 from tests.ciclo_pruebas import mesa_con_ronda
 from tests.conftest import Fabrica
-from tests.integration.test_sentencias_del_piso import Piso, _libre, armar_piso
+from tests.integration.test_sentencias_del_piso import (
+    FASES,
+    Piso,
+    _atendida_por_dueno,
+    _libre,
+    armar_piso,
+)
 from tests.personal_pruebas import cabecera_de
 
 OP = "/api/v1/op"
@@ -313,3 +319,34 @@ async def test_una_mesa_liberada_a_mitad_de_la_lectura_no_deja_la_lista_incohere
     armadas = servicio_comanda._comandas_de_la_foto(despues)
     assert armadas is not None and armadas[0].comandas == []
     assert despues.huella != a_medias.huella
+
+
+@pytest.mark.ac("AC-13.1")
+async def test_el_nombre_del_dueno_que_atendio_sale_en_las_pendientes(
+    cliente: AsyncClient, sesion: AsyncSession
+) -> None:
+    """La foto lee ese nombre con las mesas, y sólo sabe de quién porque antes leyó las
+    pendientes. Aquí nadie ha marcado una mesa, que es la otra razón para leerlo."""
+    piso = await armar_piso(sesion, mesas=1, fases=(_atendida_por_dueno,), baja=False)
+    cabecera = await cabecera_de(sesion, piso.persona)
+
+    respuesta = await cliente.get(f"{OP}/comandas", headers=cabecera)
+
+    assert respuesta.status_code == 200, respuesta.text
+    assert [(c["estado"], c["atendida_por"]) for c in respuesta.json()["comandas"]] == [
+        ("atendida", "Doña Rosa")
+    ]
+
+
+@pytest.mark.ac("AC-13.1")
+async def test_la_foto_y_la_lectura_sin_estado_dan_lo_mismo(sesion: AsyncSession) -> None:
+    """Sin `estado` hay dos caminos (la foto y `comandas_pendientes`, el de un restaurante sin
+    foto) y dan el mismo cuerpo, con las mesas cerradas, la reutilizada y la de baja."""
+    piso = await armar_piso(sesion, mesas=len(FASES))
+
+    foto = await servicio_comanda.leer_foto(sesion, piso.restaurante.id)
+    armadas = servicio_comanda._comandas_de_la_foto(foto)
+    sin_foto = await servicio_comanda.comandas_pendientes(sesion, piso.restaurante.id)
+
+    assert armadas is not None and armadas[0].comandas
+    assert armadas[0].model_dump_json() == sin_foto.model_dump_json()
