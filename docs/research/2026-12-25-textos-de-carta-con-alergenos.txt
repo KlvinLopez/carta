@@ -1,0 +1,408 @@
+# 403 textos de platillo para probar quién nombra un alérgeno (T-4.81, Spec 009, reglas 1 a 5).
+# Los escribió una revisión el 25 de diciembre de 2026, con la forma en que escriben los restaurantes mexicanos: son
+# inventados, no salen de cartas reales. Un renglón por texto: nombre|descripción|lo que se espera que se avise.
+# L lácteos · H huevo · G gluten · C cacahuate · N nueces y frutos secos · S soya · A ajonjolí · P pescado · M mariscos ·
+# T mostaza · K coco · I apio · X sulfitos. Vacío: no se avisa nada.
+Quesadilla de flor de calabaza|Tortilla de maíz hecha a mano con queso Oaxaca y epazote|L
+Quesadilla sin queso|Champiñón, epazote y chile de árbol|
+Quesadilla sin queso|Con quesillo +$10|L
+Sope de chorizo|Frijol, lechuga, crema y queso fresco|L
+Sope vegano|Frijol, nopales, sin crema ni queso|
+Sopes (3 pzas)|2 con queso y 1 sin queso|L
+Gordita de chicharrón prensado|Nata, queso y salsa verde|L
+Huarache de bistec|c/ queso y nopales|L
+Huarache sencillo|s/ queso|L
+Tlayuda|Asiento, frijol, quesillo, tasajo|L
+Tlayuda vegana|Sin quesillo; con aguacate y hongos|
+Tlacoyo de haba|Nopales, queso. Pídelo sin queso|L
+Tacos de canasta|5 pzas: papa, frijol, chicharrón|
+Tacos dorados de papa|Crema, queso, lechuga|L
+Flautas de pollo|Sin crema. Queso y salsa aparte|L
+Enchiladas suizas|Gratinadas con queso manchego|L
+Enchiladas verdes|Pollo, crema y cebolla. Veganas: sin crema ni pollo|L
+Enchiladas verdes|Pollo y cebolla. Veganas: sin crema ni queso|L
+Enchiladas potosinas|Rellenas de queso, sin picante|L
+Enmoladas|Mole poblano (cacahuate, almendra, ajonjolí), crema y queso|CNAL
+Mole negro|Pieza de pollo, arroz. Lleva cacahuate, nuez y pan tostado|CNG
+Mole verde|Pepita, sin nueces ni cacahuate|
+Mole coloradito|Sin gluten, sin lácteos, sin nueces|
+Pipián rojo|Pepita y ajonjolí, sin cacahuate|A
+Pozole rojo|Maíz, cerdo, orégano, rábano|
+Pozole verde estilo Guerrero|Con chicharrón, aguacate y sardina|P
+Pozole blanco|Trae tostadas con crema|L
+Tamal oaxaqueño|Mole con pollo en hoja de plátano|
+Tamal de rajas con queso|Masa batida con mantequilla|L
+Tamal de dulce|Pasas y piña. Sin gluten.|
+Tamal de elote|Con crema y queso (opcional)|L
+Chiles en nogada|Nogada de nuez de castilla, granada, queso de cabra|NL
+Chiles en nogada|Con o sin capear. Nogada con nuez, almendra y leche|NL
+Chile relleno|De queso o picadillo, capeado con huevo|LH
+Chile relleno sin capear|Relleno de queso panela|L
+Chile relleno|Sin capear ni queso|
+Chilaquiles rojos|Crema, queso, cebolla y huevo al gusto|LH
+Chilaquiles verdes|Sin crema ni queso +$0|L
+Chilaquiles|Con pollo +$25, con huevo +$15|H
+Molletes|Bolillo, frijol, queso gratinado, pico de gallo|L
+Torta de milanesa|Milanesa empanizada, mayonesa, aguacate, quesillo|GHL
+Torta ahogada|Birote, carnitas, salsa de jitomate|
+Torta cubana|Pierna, milanesa, salchicha, queso amarillo, huevo|LH
+Torta de jamón|Sin mayonesa ni crema. Con queso panela|L
+Torta de queso de puerco|Aguacate, jitomate, mayonesa|H
+Pambazo|Papa con chorizo, crema, queso|L
+Cemita poblana|Quesillo, pápalo, milanesa|L
+Guajolota|Tamal en bolillo|
+Consomé de barbacoa|Garbanzo, arroz, cilantro. Sin gluten|
+Caldo tlalpeño|Pollo, garbanzo, aguacate, queso|L
+Sopa azteca|Tortilla frita, aguacate, crema, queso y chile pasilla|L
+Sopa azteca|Sin crema, sin queso, sin aguacate|
+Sopa de fideo|Con crema y queso|GL
+Sopa de fideo seco|Aguacate, crema, queso (sin crema si gusta)|GL
+Crema de elote|Con crotones|L
+Crema de champiñón|Sin lactosa|L
+Crema de cilantro con nuez|Base de papa, sin harina|LN
+Crema de almendras|Sopa cremosa con almendra tostada|LN
+Arroz con huevo|1 huevo estrellado|H
+Frijoles charros|Tocino, chorizo, cerveza|G
+Frijoles refritos|Con queso y totopos|L
+Guacamole|Con totopos y queso fresco (a un lado)|L
+Esquites|Mayonesa, queso cotija, chile piquín|HL
+Esquites|Con todo o sin mayonesa|H
+Elote preparado|Mayonesa, queso y chile. Hazlo sin mayonesa|HL
+Elote entero|Con mantequilla|L
+Ceviche de pescado|Limón, jitomate, cilantro, tostadas|P
+Ceviche tropical|Pescado, mango, leche de coco|PK
+Ceviche peruano|Pescado en leche de tigre, camote|P
+Aguachile verde|Camarón crudo, pepino, cebolla morada|M
+Aguachile negro|Camarón y callo, salsa de soya, limón|MS
+Aguachile de carne|Sin mariscos. Res, limón, chile chiltepín|
+Aguachile mixto|Camarón, pulpo, callo de hacha|M
+Coctel de camarón|Chico $95 · Mediano $130 · Grande $160|M
+Vuelve a la vida|Ostión, camarón, pulpo, caracol|M
+Campechana|Camarón y ostión|M
+Tostada de atún|Atún fresco, mayonesa de chipotle, poro frito, soya|PHS
+Tostada de jaiba|Jaiba, mayonesa, aguacate|MH
+Tostada de marlin|Marlin ahumado, crema, chipotle|PL
+Tacos de pescado estilo Baja|Pescado capeado en cerveza, col, crema|PGL
+Tacos de camarón estilo Baja|Camarón rebozado con harina y cerveza, mayonesa|MGH
+Tacos gobernador|Camarón, queso, chile poblano en tortilla de harina|MLG
+Filete al mojo de ajo|Robalo o huachinango según el día|P
+Filete empapelado|Pescado, crema y rajas|PL
+Pescado zarandeado|Por kilo $420. Con mayonesa y mostaza|PHT
+Camarones a la diabla|Muy picantes. Con arroz y pan|MG
+Camarones al coco|Empanizados con coco rallado, salsa de mango|MGK
+Camarones momia|Envueltos en tocino, rellenos de queso|ML
+Pulpo a las brasas|Papas, alioli, paprika|MH
+Pulpo encebollado|Sin gluten. Sin lactosa.|M
+Arroz a la tumbada|Camarón, jaiba, pescado, almeja|MP
+Sopa de mariscos|Camarón, pulpo, jaiba, almeja (picosa)|M
+Chilpachole|De jaiba o camarón|M
+Empanadas de camarón|Masa de maíz, 3 pzas|M
+Barra libre de mariscos|Viernes y sábados $399|M
+Buffet dominical|Barra fría de mariscos, sushi y postres|M
+Papas a la francesa|Con queso cheddar +$20|L
+Papas gajo|Aderezo ranch, sin queso|
+Aros de cebolla|Empanizados con panko, aderezo de mostaza y miel|GT
+Alitas BBQ|10 pzas, apio y zanahoria, aderezo blue cheese|I
+Alitas mango habanero|Con apio, sin aderezo|I
+Boneless|250 g empanizados. Aderezo ranch|G
+Dedos de queso|6 pzas con salsa marinara|L
+Nachos|Queso amarillo, jalapeños, frijol|L
+Nachos sin queso|Frijol, pico de gallo, guacamole|
+Hamburguesa clásica|150 g de res, queso americano, lechuga, jitomate, mayonesa|LH
+Hamburguesa vegana|Carne de lentejas, sin queso, con mayonesa vegana|H
+Hamburguesa vegana|Portobello, pan sin gluten, sin mayonesa|
+Hamburguesa BBQ|Tocino, aros de cebolla. Pan sin gluten +$25|G
+Hamburguesa BBQ|Tocino, aros de cebolla. Contamos con pan sin gluten|G
+Hamburguesa de pollo|Pollo empanizado, col, mayonesa (sin mayonesa: avísanos)|GH
+Hamburguesa doble|2 carnes, doble queso, sin pepinillos|L
+Hamburguesa keto|Sin pan, en hojas de lechuga, queso manchego|L
+Hamburguesa keto|Sin pan. Con mayonesa casera|H
+Hamburguesa de camarón|Camarón, mayonesa sriracha, ajonjolí en el pan|MHAG
+Hot dog|Salchicha, tocino, mostaza, catsup|T
+Hot dog jumbo|Salchicha con tocino. Con todo: mayonesa, mostaza, catsup|HT
+Club sándwich|Pan blanco, pollo, jamón, queso, huevo, mayonesa|GLH
+Sándwich de atún|Pan integral, atún, mayonesa, apio|GPHI
+Sándwich caprese|Pan sin gluten, mozzarella, pesto de nuez|LN
+Baguette de pavo|Queso panela, mostaza, sin mayonesa|LT
+Chapata de arrachera|Quesillo, guacamole|L
+Bagel de salmón|Salmón ahumado, queso crema, alcaparras|PL
+Panini 3 quesos|Manchego, mozzarella y parmesano|L
+Wrap de pollo|Tortilla de harina, aderezo césar, parmesano|GL
+Burrito norteño|Tortilla de harina de trigo, machaca, huevo|GH
+Burrito de frijol|Tortilla de harina, sin queso|G
+Ensalada César|Lechuga, crotones, parmesano, anchoa|LP
+Ensalada César|Sin crotones ni anchoas. Con parmesano|L
+Ensalada de la casa|Espinaca, fresa, nuez caramelizada, queso de cabra, vinagreta de mostaza|NLT
+Ensalada griega|Pepino, aceituna, queso feta|L
+Ensalada de betabel|Arándano, almendra, sin queso|N
+Ensalada de quinoa|Aguacate, mango, cacahuate, aderezo de ajonjolí|CA
+Ensalada fresca|Sin aderezo. Aderezos: mostaza-miel, ranch, cesar|T
+Ensalada de atún|Atún en agua, mayonesa light, apio, sin pan|PHI
+Bowl poke de atún|Arroz, edamame, atún, aguacate, ajonjolí, salsa ponzu|SPA
+Bowl poke de tofu|Tofu, edamame, zanahoria; sin pescado ni mariscos|S
+Bowl vegano|Garbanzo, tahini, betabel|A
+Rollo California|Surimi, aguacate, pepino, ajonjolí|PMA
+Rollo Philadelphia|Salmón, queso crema, pepino|PL
+Rollo empanizado|Camarón empanizado, queso crema, salsa de anguila|MGLP
+Rollo vegetariano|Aguacate, pepino, zanahoria. Sin pescado ni mariscos crudos|PM
+Rollo mar y tierra|Camarón, res, queso manchego, salsa teriyaki|MLS
+Rollo dragón|Anguila, aguacate, sin queso crema|PL
+Rollo tampico|Sin pescado crudo. Surimi con mayonesa|PMH
+Nigiri de salmón|2 pzas sobre arroz|P
+Sashimi mixto|Atún, salmón y robalo con soya|PS
+Yakimeshi mixto|Arroz frito, huevo, camarón, res, soya|HMS
+Yakimeshi de verduras|Sin huevo. Con salsa de soya|S
+Yakisoba|Fideo, verduras, pollo, salsa teriyaki|GS
+Ramen tonkotsu|Fideos de trigo, huevo, cerdo, ajonjolí|GHA
+Ramen vegano|Caldo de miso, tofu, fideo de arroz|SG
+Gyozas|5 pzas de cerdo y camarón, salsa ponzu|MS
+Edamames|Al vapor con sal de mar|S
+Sopa miso|Miso, tofu, alga|S
+Pad thai|Fideo de arroz, camarón, huevo, cacahuate, salsa de pescado|GMHCP
+Pad thai vegano|Fideo de arroz, tofu y cacahuate; sin huevo ni salsa de pescado|GSCP
+Curry verde|Pollo, leche de coco, albahaca|K
+Curry de camarón|Leche de coco, camarón, arroz jazmín, sin lácteos|KM
+Pizza margarita|Salsa de tomate, mozzarella fresca, albahaca|L
+Pizza margarita|Mozzarella. Masa: tradicional, delgada, sin gluten|LG
+Pizza vegana|Masa integral, verduras, sin queso|
+Pizza 4 quesos|Mozzarella, gorgonzola, parmesano, provolone|L
+Pizza hawaiana|Jamón, piña, extra queso|L
+Pizza de camarón|Camarón, ajo, queso|ML
+Pizza mitad y mitad|½ pepperoni, ½ sin queso|L
+Pizza familiar|Mitad pepperoni, mitad sin queso|L
+Spaghetti a la boloñesa|Carne de res, jitomate, parmesano|L
+Spaghetti a los 4 quesos|Crema, parmesano, gouda, manchego|L
+Fettuccine Alfredo|Crema, mantequilla, parmesano. Pollo +$35|L
+Pasta al pesto|Albahaca, piñón, parmesano, aceite de oliva|GNL
+Pasta de chile poblano|Con pollo y elote|G
+Pasta de chile poblano|Con crema y elote|GL
+Pasta con camarones|Al ajillo, sin crema|GM
+Pasta sin gluten|Salsa pomodoro y albahaca|
+Pasta sin gluten|Salsa pomodoro. No apta para celíacos|G
+Pasta corta|Sin gluten disponible|G
+Lasaña de carne|Pasta, bechamel, queso|GL
+Ravioles de espinaca|Rellenos de ricotta, salsa de nuez|LN
+Risotto de hongos|Vino blanco, parmesano, mantequilla|L
+Risotto de hongos|Vegano: sin mantequilla ni parmesano|L
+Milanesa de pollo|Empanizada, con papas y ensalada|G
+Milanesa napolitana|Jamón, queso, salsa de tomate. Sin gluten: en harina de arroz|LG
+Pechuga cordon bleu|Rellena de jamón y queso, empanizada|LG
+Pechuga a la plancha|Verduras al vapor. Sin grasa, sin gluten, sin lácteos|
+Arrachera 300 g|Guacamole, nopales, cebollitas. Sin gluten|
+Cochinita pibil|Cebolla morada, naranja agria. Sin gluten ni lácteos|
+Carne en su jugo|Frijol, tocino, cebolla|
+Cecina de Yecapixtla|Crema, queso y nopales|L
+Puntas al albañil|Con queso +$20|L
+Fajitas mixtas|Res, pollo y camarón, tortillas de harina o maíz|MG
+Alambre de res|Tocino, pimiento, cebolla. Con o sin queso|L
+Alambre vegetariano|Champiñón, pimiento; quesillo gratinado|L
+Molcajete|Arrachera, pollo, chorizo, queso panela, nopales|L
+Parrillada para 2|500 g de carnes, 2 quesadillas, guacamole|
+Barbacoa de borrego|1/2 kg. Con consomé, tortillas y salsas|
+Mixiote de pollo|Sin gluten|
+Tinga de pollo|3 tostadas con crema y queso|L
+Chicharrón en salsa verde|Con frijoles|
+Rajas con crema|Chile poblano, elote, crema ácida|L
+Rajas con crema|Sin crema para veganos|L
+Calabacitas a la mexicana|Elote, jitomate, queso|L
+Nopales asados|Con queso panela a la plancha|L
+Coliflor capeada|Harina, huevo, caldillo de jitomate|GH
+Tortitas de camarón|Con romeritos y mole|M
+Romeritos|Mole con camarón seco y papa|M
+Bacalao a la vizcaína|Aceituna, almendra, jitomate, chile güero|PN
+Caldo de res|Elote, col, zanahoria. Sin gluten|
+Caldo de camarón|Camarón seco, papa, zanahoria|M
+Huevos rancheros|Tortilla, salsa roja, frijoles|H
+Huevos motuleños|Jamón, chícharo, queso, plátano|HL
+Huevos divorciados|Salsa verde y roja|H
+Huevos al gusto|Estrellados, revueltos, tibios|H
+Omelette de espinacas|Queso panela, champiñón|L
+Omelette de claras|Espinaca y champiñón, sin queso|H
+Omelette sin yema|Con verduras|H
+Omelette|Sólo claras, sin yema|H
+Hot cakes|Mantequilla y miel de maple|L
+Hot cakes|3 pzas. Con harina de avena, sin gluten añadido|G
+Hot cakes de avena|Sin harina, sin leche, con plátano|G
+Hot cakes|Sin huevo ni leche en la mezcla|LH
+Waffles|Fresas, plátano, cajeta o Nutella|L
+Pan francés|Pan brioche, huevo, leche, canela|GHL
+Pan tostado|Con mantequilla y mermelada|GL
+Avena con fruta|Leche o agua, plátano, canela|GL
+Avena|Con leche de almendra, plátano, chía|GN
+Avena|Con leche de almendra o entera|GNL
+Granola con yogurt|Yogurt natural, miel, almendra, coco|LNK
+Yogurt con granola|Sin azúcar. Con nuez|LN
+Fruta de temporada|Con yogurt griego y granola (sin granola $45)|L
+Fruta con miel|Sin yogurt, con granola|
+Jugo verde|Nopal, apio, piña, naranja, perejil|I
+Jugo de naranja|500 ml|
+Licuado de plátano|Leche entera, avena, vainilla|LG
+Licuado de fresa|Con leche deslactosada, light o de almendra|LN
+Licuado de mamey|Agua o leche|L
+Licuado de cacahuate|Leche de coco, cacahuate, plátano|KC
+Chocomilk|Leche, chocolate|L
+Café americano|12 oz|
+Café americano|Sin leche|
+Café de olla|Canela y piloncillo|
+Latte|Leche de almendra, coco o soya +$15|LNKS
+Latte|Espresso con leche entera. Leche de almendra +$12|LN
+Latte|Con leche de coco, soya o tradicional|LKS
+Latte|Caliente $55 · Frío $60 · Leche de almendra +$10|LN
+Latte de matcha|Leche de avena por $15 más|LG
+Capuchino|Espresso, leche cremada|L
+Capuchino|Disponible con leche de almendra o soya|LNS
+Moka|Chocolate, crema batida. Sin crema batida: avísanos|L
+Frappé de cajeta|Cajeta, café, crema batida|L
+Frappé de cookies|Con galleta oreo, sin crema batida|GL
+Chai latte|Té negro, especias; elige leche de soya, coco o entera|LSK
+Chocolate caliente|En agua o en leche|L
+Chocolate de metate|Con almendra. En agua, sin leche|N
+Té helado|Limón o durazno|
+Café helado|Con helado de vainilla|L
+Malteada de vainilla|Helado, leche, crema batida|L
+Malteada vegana|Leche de coco y helado de coco|KL
+Horchata|Arroz, canela, leche evaporada|L
+Horchata|Leche de arroz, evaporada y condensada|L
+Horchata de coco|Sin leche. Con agua de coco|K
+Agua de jamaica|Sin azúcar|
+Agua de limón con chía|1 L $45|
+Limonada mineral|Suero de limón y sal|
+Michelada|Cerveza clara u oscura, limón, sal|G
+Michelada cubana|Cerveza, salsa inglesa, soya, limón|GS
+Clamato con camarón|Cerveza, clamato, camarones|GM
+Cerveza sin alcohol|355 ml|G
+Cerveza artesanal|IPA, trigo o stout|G
+Piña colada|Ron, crema de coco, piña|K
+Piña colada|Ron, crema de coco, leche evaporada|KL
+Carajillo|Licor 43 y espresso|
+Vino tinto de la casa|Copa $95 · Botella $420|
+Sangría|Vino, fruta, sin azúcar|
+Flan napolitano|Huevo, leche, queso crema, caramelo|HL
+Flan de coco|Leche de coco, condensada y evaporada, huevo|KLH
+Flan de coco|Leche de coco, leche condensada, huevo|KLH
+Pastel de tres leches|Evaporada, condensada y crema|L
+Pastel de chocolate|Sin gluten. Con nuez y mantequilla|NL
+Pastel de chocolate|Sin gluten (harina de almendra), huevo|NH
+Pastel de zanahoria|Nuez, betún de queso crema|NL
+Pastel vegano de chocolate|Sin huevo ni lácteos; harina de trigo, leche de soya|GS
+Pastel del día|Pregunta sabores. Sin gluten los martes|G
+Pastel imposible|Cajeta, huevo, harina|LHG
+Cheesecake de fresa|Queso crema, base de galleta|LG
+Cheesecake sin horno|Queso crema, base de galleta|LG
+Cheesecake keto|Sin azúcar, sin gluten, base de nuez|N
+Brownie|Con nuez y helado de vainilla|NL
+Brownie sin gluten|Harina de almendra, chocolate, huevo|NH
+Brownie sin nuez|Con helado|L
+Galletas de avena|Con chispas de chocolate, sin huevo|G
+Galleta de mantequilla|Pieza $18|GL
+Galletas sin gluten|Harina de arroz y mantequilla|L
+Concha de vainilla|Pan dulce del día|G
+Pan de muerto|Naranja, mantequilla, azúcar|GL
+Pan de elote|Elote, mantequilla, huevo|GLH
+Pan de elote sin gluten|Elote, mantequilla, huevo|LH
+Pan de plátano|Con nuez. Sin azúcar añadida|GN
+Pan de masa madre|Harina, agua, sal|G
+Pan de la casa sin gluten|Harina de arroz y maíz|
+Orejas|Hojaldre y azúcar|G
+Empanada de atún|Hojaldre, atún, jitomate|GP
+Rosca de reyes|Pan, huevo, mantequilla, ate|GHL
+Bisquet|Mantequilla y mermelada|L
+Croissant de almendra|Crema de almendra, almendra fileteada|N
+Croissant de jamón y queso|Recién horneado|L
+Churros|6 pzas con cajeta o lechera|L
+Churros|Sin azúcar. Relleno: cajeta, chocolate|L
+Buñuelos|Harina, piloncillo, anís|G
+Arroz con leche|Canela y pasas|L
+Arroz con leche|Vegano: leche de coco|LK
+Gelatina de mosaico|Leche condensada, crema|L
+Gelatina de agua|Sin leche|
+Nieve de limón|Sin lácteos|
+Nieve de garrafa|Limón, mango (de agua). Nuez y vainilla (de leche)|NL
+Helado de vainilla|1 bola $35 · 2 bolas $60|L
+Paleta de agua|Fresa, limón, mango|
+Fresas con crema|Con granola y nuez|LN
+Fresas con crema|Sin leche condensada|L
+Crepa de cajeta|Con nuez|LN
+Crepa de Nutella|Avellana, plátano|N
+Plátanos fritos|Con lechera y crema|L
+Plátanos fritos|Sin lechera, con crema|L
+Mazapán|De cacahuate, pieza|CN
+Alegría de amaranto|Miel, cacahuate, pasas|C
+Obleas|Con cajeta|L
+Menú del día|Sopa o crema, arroz, guisado, agua y postre|L
+Menú del día|Sopa de pasta, pechuga empanizada, agua fresca|G
+Menú infantil|Nuggets, papas, jugo. Sin gluten: pechuga a la plancha|G
+Comida corrida $85|Consomé, arroz con huevo, milanesa, frijoles|H
+Paquete 1|2 tacos + refresco|
+Desayuno completo|Huevos, jugo, café, pan dulce|HG
+Desayuno ligero|Fruta, café. Sin pan|
+Sincronizada|Tortilla de harina, jamón, queso|GL
+Gringa de pastor|Tortilla de harina, queso|GL
+Volcán|Tostada con queso y bistec|L
+Vampiro sin queso|Carne asada, guacamole|
+Costra de queso|Bistec, sin tortilla|L
+Taco de suadero|$22 pza|
+Taco de rib eye|Costra de queso, sin cebolla ni cilantro|L
+Taco de pastor|Con todo: piña, cebolla, cilantro|
+Taco de camarón|Sin queso $45 / Con queso $55|ML
+Taco vegano|Coliflor, crema de cacahuate, sin lácteos|C
+✨Taco Sin Miedo✨|🌶️🌶️🌶️ camarón, queso, habanero|ML
+🥑 Aguacate toast|Pan de masa madre · huevo pochado · ajonjolí|GHA
+🍔 SMASH BURGER|DOBLE CARNE • DOBLE QUESO • SIN CEBOLLA|L
+🍕 PEPPERONI|QUESO MOZZARELLA • SIN GLUTEN +$30|LG
+GLUTEN FREE|Brownie de almendra|GN
+Dairy free latte|Leche de avena|G
+Dairy free cake|Harina, huevo, aceite de coco|GHK
+Vegan bowl|Tofu, no dairy, no nuts|S
+Tostada d pulpo|pulpo, mayoneza, aguacate|M
+Tacos d camaron|camaron, qeso, tortilla de harina|MG
+Quesadillas de "queso"|Con "crema" al lado|L
+Ensalada|(con nuez) (sin queso)|N
+Ensalada|[Sin nuez] [Con queso]|L
+Tosta de salmón|Queso crema, eneldo. «Sin gluten»|PL
+Tabla de quesos|Manchego, brie, nueces, miel. Sin embutidos|LN
+Tabla de carnes frías|Jamón serrano, salami, sin quesos ni nueces|
+Tabla mixta|Jamón serrano, quesos. Sin nueces.|L
+Sopa del día|Sin crema: verduras. Con crema: elote|L
+Sopa del día|Lunes: fideo. Martes: lentejas|G
+Ostiones Rockefeller|Espinaca, parmesano, mantequilla, pan molido|MLG
+Ostiones frescos|Docena $220|M
+Almejas gratinadas|Queso, vino blanco|ML
+Mejillones al vino|Mantequilla, ajo, pan|MLG
+Paella|Camarón, mejillón, calamar, pollo. Sin gluten|M
+Fideuá|Fideo, calamar, alioli|GMH
+Croquetas de bacalao|Bacalao, bechamel, panko|PG
+Croquetas de jamón|Leche, harina, huevo, pan molido|LGH
+Tempura de verduras|Harina, huevo, salsa de soya|GHS
+Tofu al ajillo|Sin soya añadida|S
+Edamame picante|Sin ajonjolí|S
+Verduras al wok|Salsa de soya, ajonjolí, nuez de la india|SAN
+Verduras al wok|Tamari sin gluten, sin ajonjolí|S
+Pollo a la naranja|Rebozado, ajonjolí. Sin cacahuate.|A
+Pollo Kung Pao|Cacahuate, apio, soya|CIS
+Pollo Kung Pao|Sin cacahuate, con nuez|N
+Satay de pollo|Salsa de cacahuate, leche de coco|CK
+Falafel|Garbanzo, tahini, pan árabe|AG
+Hummus|Garbanzo, tahini. Pita o crudités (sin gluten)|A
+Kebab|Cordero, yogurt, pepino, pan pita|LG
+Carpaccio de res|Alcaparras, parmesano, mostaza|LT
+Tártara de atún|Aguacate, ajonjolí, soya, sin huevo|PAS
+Tártara de res|Yema curada, mostaza, pan|HTG
+Salmón a la mantequilla|Sin espinas. Puré de papa|PL
+Salmón glaseado|Teriyaki, ajonjolí, arroz|PSA
+Pescado del día|Sin espinas ni piel|P
+Mojarra frita|Con harina, arroz y ensalada|PG
+Mojarra frita|Sin harina|P
+Trucha almendrada|Mantequilla, almendra|PNL
+Costillas BBQ|Mostaza y miel, 1/2 rack|T
+Carne tártara|Cruda, con mostaza y sin huevo|T
+Bebida de avena|Sin leche|G
+Smoothie verde|Espinaca, plátano, leche de almendra (sin lactosa)|N
+Smoothie de cacahuate|Crema de cacahuate, plátano, leche|CL
+Proteína|Suero de leche, plátano, crema de almendra|LN
+Panqué de limón|Sin gluten. Lleva almendra|N
+Panqué de naranja|Harina, yogurt griego|GL
+Muffin de arándano|Avena, huevo, sin azúcar|GH
+Bolitas de energía|Avena, crema de cacahuate, coco|GCK
+Barra de cereal|Avena, nuez, miel. Sin lactosa|GN
+Tostadas de harina horneada|Sin queso|G
