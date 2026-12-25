@@ -21,13 +21,13 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { closeSync, cpSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { request } from 'node:http';
 import { createRequire } from 'node:module';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { abrirFrenteLocal } from './frente.mjs';
 import { faltaDePasos, lineaDePasos } from './pasos.mjs';
+import { lanzarEn, reservarPuerto } from './puerto.mjs';
 
 const require = createRequire(import.meta.url);
 const CARPETA = dirname(fileURLToPath(import.meta.url));
@@ -203,6 +203,10 @@ export function urlDeLaBase() {
   return url;
 }
 
+/** Ninguna orden externa se queda esperando para siempre (una base bloqueada, un `uv` sin red). [supuestos] */
+const PLAZO_PSQL_MS = 60_000;
+const PLAZO_PASO_MS = 5 * 60_000;
+
 /** Los datos de conexión van por separado y la contraseña por `PGPASSWORD`: nada de eso sale en la lista de procesos. */
 export function psqlEn(url, sql) {
   const env = entornoHeredado();
@@ -210,10 +214,10 @@ export function psqlEn(url, sql) {
   const usuario = url.username ? ['-U', decodeURIComponent(url.username)] : [];
   const args = ['-h', url.hostname, '-p', url.port || '5432', ...usuario, '-d', decodeURIComponent(url.pathname.slice(1)), '-Atq', '-v', 'ON_ERROR_STOP=1', '-c', sql];
   try {
-    return execFileSync('psql', args, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return execFileSync('psql', args, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: PLAZO_PSQL_MS, killSignal: 'SIGKILL' }).trim();
   } catch {
     // Nada del error de `execFileSync` se imprime (T-4.1).
-    throw new Error('psql falló (revisa DATABASE_URL_SYNC y que PostgreSQL esté arriba).');
+    throw new Error(`psql falló o pasó de ${PLAZO_PSQL_MS / 1000} s (revisa DATABASE_URL_SYNC y que PostgreSQL esté arriba).`);
   }
 }
 
@@ -262,7 +266,7 @@ function comprobarRequisitos(dist) {
     faltan.push('playwright (Node no lo localiza: instálalo global o apunta NODE_PATH a él)');
   }
   try {
-    execFileSync('psql', ['--version'], { stdio: 'ignore' });
+    execFileSync('psql', ['--version'], { stdio: 'ignore', timeout: PLAZO_PSQL_MS });
   } catch {
     faltan.push('psql (el cliente de PostgreSQL)');
   }
@@ -272,16 +276,6 @@ function comprobarRequisitos(dist) {
 }
 
 // ── El servidor ──────────────────────────────────────────────────────────────────────────────────────────────────
-
-const puertoLibre = () =>
-  new Promise((listo, falla) => {
-    const s = createServer();
-    s.once('error', falla);
-    s.listen(0, '127.0.0.1', () => {
-      const { port } = s.address();
-      s.close(() => listo(port));
-    });
-  });
 
 /**
  * Una petición a un nombre que Node no resuelve (`panel.localhost`, `carta.test`): conecta a 127.0.0.1 y escribe el
@@ -318,26 +312,29 @@ export function pedir(url, { metodo = 'GET', cabeceras = {}, cuerpo, puerto } = 
 /** Corre un paso de la preparación. Su salida no se enseña (la semilla imprime códigos y PIN); su error, tachado. */
 function paso(nombre, args, env) {
   try {
-    execFileSync('uv', ['run', ...args], { cwd: RAIZ, env, encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] });
+    execFileSync('uv', ['run', ...args], { cwd: RAIZ, env, encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'], timeout: PLAZO_PASO_MS });
   } catch (error) {
     const cola = String(error.stderr ?? '').trim().split('\n').slice(-12).join('\n');
-    throw new Error(`Falló la preparación (${nombre}):\n${limpio(cola)}`);
+    const porque = error.code === 'ETIMEDOUT' ? `pasó de ${PLAZO_PASO_MS / 60_000} min` : limpio(cola);
+    throw new Error(`Falló la preparación (${nombre}):\n${porque}`);
   }
 }
 
 /** El Python del proyecto, para correr otra versión del código sin que `uv` le arme un entorno nuevo. */
 export const pythonDelProyecto = () =>
-  execFileSync('uv', ['run', 'python', '-c', 'import sys; print(sys.executable)'], { cwd: RAIZ, env: entornoHeredado(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  execFileSync('uv', ['run', 'python', '-c', 'import sys; print(sys.executable)'], { cwd: RAIZ, env: entornoHeredado(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: PLAZO_PASO_MS }).trim();
 
 /**
  * Un uvicorn con **dos** workers y el entorno dado, hasta que `/ready` contesta 200. `arbol` corre otra versión del
  * código (con el Python del proyecto); sin él, la de este árbol. Si el guion muere, se apaga solo.
  */
-export async function arrancarApi({ env, puerto, registro, arbol }) {
+export async function arrancarApi({ env, reserva, registro, arbol }) {
+  const { puerto } = reserva;
   const salida = openSync(registro, 'a');
   const deUvicorn = ['servidor_de_guiones:app', '--app-dir', CARPETA, '--host', '127.0.0.1', '--port', String(puerto), '--workers', '2', '--timeout-graceful-shutdown', '3'];
   const [programa, args] = arbol ? [pythonDelProyecto(), ['-m', 'uvicorn', ...deUvicorn]] : ['uv', ['run', 'uvicorn', ...deUvicorn]];
-  const proceso = spawn(programa, args, { cwd: arbol ?? RAIZ, env: arbol ? { ...env, PYTHONPATH: [arbol, CARPETA].join(delimiter) } : env, detached: true, stdio: ['ignore', salida, salida] });
+  const opciones = { cwd: arbol ?? RAIZ, env: arbol ? { ...env, PYTHONPATH: [arbol, CARPETA].join(delimiter) } : env, detached: true, stdio: ['ignore', salida, salida] };
+  const proceso = await lanzarEn(reserva, () => spawn(programa, args, opciones));
   closeSync(salida);
 
   const matar = (senal) => {
@@ -371,7 +368,8 @@ export async function arrancarApi({ env, puerto, registro, arbol }) {
   if (!listo || muerto()) {
     const cola = readFileSync(registro, 'utf8').trim().split('\n').slice(-20).join('\n');
     await detener();
-    throw new Error(`El servidor no arrancó:\n${limpio(cola)}`);
+    const ocupado = cola.includes('Address already in use') ? ` el puerto ${puerto} ya estaba tomado cuando uvicorn quiso abrirlo. Vuelve a correr.` : '';
+    throw new Error(`El servidor no arrancó:${ocupado}\n${limpio(cola)}`);
   }
   return { puerto, detener };
 }
@@ -379,7 +377,7 @@ export async function arrancarApi({ env, puerto, registro, arbol }) {
 /**
  * Un servidor propio para esta corrida: base nueva (`carta_guion_…`), `alembic upgrade head`, la semilla «La Ceiba»,
  * una **copia** del build (`frontend/dist` si no se da otro: un guion que reescribe `sw.js` no toca el del repositorio)
- * y uvicorn con **dos** workers en un puerto libre. Se apaga con `detener()` o, si el guion muere, al salir del proceso.
+ * y uvicorn con **dos** workers en un puerto libre (`puerto.mjs`). Se apaga con `detener()` o, si el guion muere, al salir del proceso.
  * En WebKit, delante va un HTTPS (`frente`): `origen` y `origenPanel` son los suyos y `puerto` sigue siendo el de uvicorn.
  * `entorno` añade o sustituye variables de la app y `token` es el del dueño de mentira.
  */
@@ -415,7 +413,9 @@ export async function prepararServidor({ dist = join(RAIZ, 'frontend', 'dist'), 
     const copia = join(carpeta, 'dist');
     cpSync(dist, copia, { recursive: true });
     const token = secreto(tokenDado ?? randomBytes(32).toString('hex'), 'token');
-    const puerto = await puertoLibre();
+    // Retenido hasta que uvicorn va a tomarlo: en medio corren `alembic` y la semilla (`puerto.mjs`).
+    const reserva = await reservarPuerto();
+    const { puerto } = reserva;
     // En WebKit lo que ve el navegador es el frente con HTTPS, y la API lo tiene que saber: con su puerto en `DOMINIO`
     // salen bien el origen permitido, los enlaces y la redirección al panel. Node sigue hablando con uvicorn (`puerto`).
     frente = WEBKIT ? await abrirFrenteLocal() : null;
@@ -425,7 +425,7 @@ export async function prepararServidor({ dist = join(RAIZ, 'frontend', 'dist'), 
 
     paso('alembic upgrade head', ['alembic', 'upgrade', 'head'], env);
     paso('scripts/seed.py', ['python', 'scripts/seed.py'], env);
-    apis.push(await arrancarApi({ env, puerto, registro: join(carpeta, 'uvicorn.log') }));
+    apis.push(await arrancarApi({ env, reserva, registro: join(carpeta, 'uvicorn.log') }));
 
     // Con `DOMINIO` propio (un frente delante) lleva ya su puerto; sin él, el de uvicorn.
     const esquema = frente ? 'https' : 'http';
@@ -462,8 +462,7 @@ export async function prepararServidor({ dist = join(RAIZ, 'frontend', 'dist'), 
     };
     /** Otra API sobre la misma base: otra versión del código (`arbol`) con su build (`suDist`), en su propio puerto. */
     const arrancarOtra = async ({ arbol, dist: suDist, nombre: etiqueta, entorno: suEntorno = {} }) => {
-      const suPuerto = await puertoLibre();
-      const api = await arrancarApi({ env: { ...env, FRONTEND_DIST: suDist, ...suEntorno }, puerto: suPuerto, registro: join(carpeta, `uvicorn-${etiqueta}.log`), arbol });
+      const api = await arrancarApi({ env: { ...env, FRONTEND_DIST: suDist, ...suEntorno }, reserva: await reservarPuerto(), registro: join(carpeta, `uvicorn-${etiqueta}.log`), arbol });
       apis.push(api);
       return api;
     };

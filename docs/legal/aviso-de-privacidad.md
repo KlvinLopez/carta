@@ -62,7 +62,7 @@ Fuentes y fecha de consulta: sección «Fuentes» al final.
 | Notas para la cocina | Texto libre de hasta 140 caracteres. |
 | Propina declarada | Un monto que tú eliges al cerrar tu cuenta. Carta **no cobra ni custodia** la propina. |
 | Datos de uso | Cuántas veces abriste el menú, abriste un platillo, buscaste y filtraste cada día (**sin lo que escribiste ni los filtros**), ligado a tu lugar en la mesa; cuántas veces se abrió cada platillo ese día (sin quién); la familia de tu navegador (por ejemplo «ios-safari»); y, por 24 h, un número al azar de cada envío con su hora de llegada, para no contarlo dos veces. **Ni tu IP ni una huella de ella.** |
-| Registros técnicos | Tu IP y la ruta pedida aparecen en los registros del borde (Cloudflare) por un periodo de **[30 días — por confirmar, hueco H2 del inventario]**. |
+| Registros técnicos | Tu IP y la ruta pedida aparecen en los registros del borde (Cloudflare) hasta **31 días** en lo que podemos consultar. Cloudflare no publica cuánto los guarda por su cuenta (hueco H2 del inventario) **[para el abogado: cómo decirlo]**. |
 | Cookies del propio sitio | Una cookie de sesión (24 h sin usarse). No se usan cookies de publicidad. Ver sección 8. |
 
 **Datos que no tratamos:** nombre real, correo, teléfono, cuenta, perfil, historial entre visitas, ubicación, datos de pago, edad, ni tus filtros de alérgenos (se guardan **sólo en tu teléfono**).
@@ -111,7 +111,7 @@ Si un restaurante escribe tu dirección, te llega un correo que pregunta si quie
 | Solicitudes de entrada a la mesa | 24 h tras vencer (purga periódica, según 03 §7) | 03 §7 |
 | Respaldos de la base | 30 días (ciclo de vida del bucket, según 03 §7) | 03 §7 |
 | PDF de la carta y su importación | 90 días tras confirmar. **Sin código de purga al 18 de diciembre de 2026** | 03 §7 |
-| Registros del borde con IP | **[30 días: por confirmar]** | [02 §12](../plan/02_Arquitectura_v1.md) |
+| Registros del borde con IP | Hasta 31 días en el panel; el plazo interno de Cloudflare no está publicado | Inventario, H2 |
 | Registros del personal y operadores | Mientras exista la cuenta; la baja es lógica | 03 §7; regla dura 9 |
 
 > **[Hueco]** La ley dice que los datos que dejen de ser necesarios deben suprimirse previo bloqueo (art. 10), y que la cancelación da lugar a un periodo de bloqueo equivalente a la prescripción de las acciones derivadas de la relación jurídica (art. 24). **Aún no existe código de purga** de las tablas de historial (03 §7). Antes de publicar este aviso con esos plazos, la purga debe existir o el aviso debe decir otra cosa. **[Preguntas 4, 5 y 13.]**
@@ -126,7 +126,7 @@ La ley define **transferencia** como la comunicación de datos a una persona dis
 | Cloudflare (borde, DNS, caché, protección) | IP y tráfico | Entregar el servicio con seguridad | Global |
 | Cloudflare R2 (archivos y respaldos cifrados) | Fotos, PDF de cartas, respaldos cifrados | Almacenamiento | **[por confirmar]** |
 | Firebase / Google | Correo y credenciales del operador | Inicio de sesión del operador | EE. UU. y otros [por confirmar] |
-| Anthropic (API de Claude) | **PDF de la carta del restaurante** | Convertirlo en borrador de menú, que el operador revisa; **no se envían datos del comensal** | EE. UU. [por confirmar] |
+| Anthropic (API de Claude) | **PDF de la carta del restaurante** | Convertirlo en borrador de menú, que el operador revisa; **no se envían datos del comensal**. Lo borra dentro de 30 días, salvo que lo marque como infracción a su política de uso o la ley le exija conservarlo (inventario, H4) | EE. UU. [por confirmar] |
 | Sentry (reporte de errores) | Cuando la aplicación falla: el tipo y el mensaje del error, en qué parte del programa ocurrió, la ruta de la pantalla (sin el código de tu mesa) y un identificador interno de la petición y del restaurante. **No** recibe tu IP, tu apodo, tu orden, tus notas, tus cookies ni lo que escribes | Encontrar y corregir fallas | **[por confirmar]** |
 | HetrixTools y el monitor de caídas de Sentry (aviso si el servicio se cae) | Nada tuyo: sólo preguntan cada minuto si el servicio responde | Enterarnos de una caída | **[por confirmar]** |
 | Resend (envío de correos de aviso) **[apagado desde el 25 de diciembre de 2026, B31: esta fila se quita de lo que se publique mientras siga así]** | El correo que el restaurante puso en Ajustes, con el mensaje para comprobarlo o el texto de su aviso (nombre del restaurante y su identificador en Carta, número de mesa, ronda y minutos de espera de una comanda). Si se da de baja, el nombre del restaurante y cómo volver a abrirlo, a ese correo y al de la cuenta del dueño. Y, para Carta, un resumen con cuántos restaurantes y comandas, sin nombres. **Ningún dato del comensal** | Comprobar que ese correo es suyo, avisar al restaurante de una comanda sin atender o de su baja, y a Carta si parece una falla general | **[por confirmar]** |

@@ -23,3 +23,12 @@ export declare function crearVigia(opciones: { carpetaDeCapturas: string; decir:
   revisar(): Promise<{ sobran: string[]; faltan: string[]; vistos: string[]; deServidor: number; capturas: string[] }>;
   decir: (...partes: string[]) => void;
 };
+
+export declare function crearRevisor(opciones: { vigia: { pasoActual(): string; capturar(pagina: unknown, motivo: string): string } }): {
+  revisar(pagina: unknown, pantalla: string, quien: string): Promise<void>;
+  arreglados(): string[];
+  pantallas(): string[];
+  graves: string[];
+  conocidos: string[];
+};
+export declare function salidaOcupada(ruta: string): string | null;

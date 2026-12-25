@@ -49,6 +49,7 @@ x-entorno-app: &entorno_app
   IMPORTACION_MODELO: ${IMPORTACION_MODELO:-claude-opus-5-5}
   FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
   SENTRY_DSN: ${SENTRY_DSN:-}
+  AVISOS_LLAVE: ${AVISOS_LLAVE:-}
 
 services:
   caddy:

@@ -6,7 +6,7 @@
  * Un error sólo se admite si alguien lo **declaró antes** de provocarlo, con su quién, su tipo, su ruta y cuántas veces.
  * No hay filtros por texto: lo que no está declarado, y lo declarado que no ocurrió, ponen la noche en rojo.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
@@ -42,7 +42,9 @@ export function crearVigia({ carpetaDeCapturas, decir }) {
     numero += 1;
     const nombre = `${String(numero).padStart(2, '0')}-${motivo.toLowerCase().replace(/[^a-z0-9áéíóúñ]+/g, '-').slice(0, 60)}.png`;
     const hecha = pagina
-      .screenshot({ path: join(carpetaDeCapturas, nombre), mask: TAPAR.map((s) => pagina.locator(s)), maskColor: '#4F1728', timeout: 10_000 })
+      // Sin animaciones: una hoja a media subida deja la tapa en un sitio y las cifras en otro. (La opción `style` no sirve:
+      // la CSP de Carta la bloquea.)
+      .screenshot({ path: join(carpetaDeCapturas, nombre), mask: TAPAR.map((s) => pagina.locator(s)), maskColor: '#4F1728', animations: 'disabled', timeout: 10_000 })
       .then(() => capturas.push(nombre))
       .catch(() => {
         // la página pudo cerrarse
@@ -170,16 +172,33 @@ export function erroresDelRegistro(texto) {
 
 /**
  * Problemas graves de accesibilidad que ya existían cuando nació la noche (24 de diciembre de 2026), uno por regla y
- * pantalla, con su motivo y con cuántos elementos tenía: **uno más la pone en rojo**. No son un filtro: cada corrida
- * los dice. Quien corrija uno borra su línea; la lista está en manos de la maestra (fila de T-4.67 en 04 §11).
+ * pantalla, con su motivo y con cuántos elementos tenía: **uno más, o uno menos, la pone en rojo**. No son un filtro:
+ * cada corrida los dice. Quien corrija uno baja su tope o borra su línea; la lista está en manos de la maestra (fila de
+ * T-4.67 en 04 §11).
  * Vacía desde T-4.69. Cada línea nueva es `{ regla, pantalla, hasta, motivo }`.
  */
 export const CONOCIDOS = [];
 
-/** Revisa con axe-core las pantallas que la noche visita, una vez cada una. Sólo cuentan `serious` y `critical`. */
+/** Lo que tarda una revisión de axe en una pantalla grande de una máquina llena es de segundos; más, es que no contesta. */
+const PLAZO_AXE_MS = 60_000;
+
+function conPlazo(promesa, ms, que) {
+  let reloj;
+  const vence = new Promise((_, falla) => {
+    reloj = setTimeout(() => falla(new Error(`${que} no contestó en ${ms / 1000} s.`)), ms);
+  });
+  return Promise.race([promesa, vence]).finally(() => clearTimeout(reloj));
+}
+
+/**
+ * Revisa con axe-core las pantallas que la noche visita, una vez cada nombre. Sólo cuentan `serious` y `critical`. Lo de
+ * `CONOCIDOS` se compara exacto: con más elementos es un problema nuevo, y con menos ya se arregló y su tope sobra.
+ */
 export function crearRevisor({ vigia }) {
   const fuente = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
   const vistas = new Map();
+  /** `pantalla` → `{regla: elementos}`, sólo de las que axe llegó a mirar. */
+  const contados = new Map();
   const graves = [];
   const yaConocidos = [];
 
@@ -189,13 +208,15 @@ export function crearRevisor({ vigia }) {
     // Una hoja a media animación da contrastes que no existen: se espera a que nada se mueva.
     await pagina.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity), undefined, { timeout: 15_000 });
     // La evaluación va por el protocolo del navegador: la CSP de Carta no se toca ni se apaga.
-    if (!(await pagina.evaluate(() => Boolean(window.axe)))) await pagina.evaluate(fuente);
-    const problemas = await pagina.evaluate(async () => {
-      const { violations } = await window.axe.run(document, { resultTypes: ['violations'] });
-      return violations
-        .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-        .map((v) => ({ regla: v.id, impacto: v.impact, nodos: v.nodes.length, ejemplo: v.nodes[0]?.target.join(' ') ?? '' }));
-    });
+    const revision = async () => {
+      if (!(await pagina.evaluate(() => Boolean(window.axe)))) await pagina.evaluate(fuente);
+      return pagina.evaluate(async () => {
+        const { violations } = await window.axe.run(document, { resultTypes: ['violations'] });
+        return violations.map((v) => ({ regla: v.id, impacto: v.impact, nodos: v.nodes.length, ejemplo: v.nodes[0]?.target.join(' ') ?? '' }));
+      });
+    };
+    const problemas = (await conPlazo(revision(), PLAZO_AXE_MS, `axe en «${pantalla}»`)).filter((v) => v.impacto === 'serious' || v.impacto === 'critical');
+    contados.set(pantalla, new Map(problemas.map((p) => [p.regla, p.nodos])));
     for (const problema of problemas) {
       const anotado = CONOCIDOS.find((c) => c.regla === problema.regla && c.pantalla === pantalla && problema.nodos <= c.hasta);
       const texto = `${pantalla} (${quien}): ${problema.regla} [${problema.impacto}] en ${problema.nodos} elemento(s), p. ej. ${problema.ejemplo}`;
@@ -204,5 +225,22 @@ export function crearRevisor({ vigia }) {
     }
   }
 
-  return { revisar, pantallas: () => [...vistas.keys()], graves, conocidos: yaConocidos };
+  /** Lo anotado en `CONOCIDOS` que ahora sale en menos elementos de su tope: hay que bajarlo (o borrar la línea). */
+  function arreglados() {
+    return CONOCIDOS.filter((c) => contados.has(c.pantalla) && (contados.get(c.pantalla).get(c.regla) ?? 0) < c.hasta).map((c) => {
+      const hay = contados.get(c.pantalla).get(c.regla) ?? 0;
+      return `${c.pantalla}: ${c.regla} está en ${hay} elemento(s) y el tope es ${c.hasta}: ya se arregló, ${hay === 0 ? 'borra su línea de CONOCIDOS' : `baja el tope a ${hay}`}`;
+    });
+  }
+
+  return { revisar, arreglados, pantallas: () => [...vistas.keys()], graves, conocidos: yaConocidos };
+}
+
+/** Por qué no se puede guardar en `ruta`, o `null`. Se mira antes de empezar: al final ya no habría veredicto que salvar. */
+export function salidaOcupada(ruta) {
+  try {
+    return readdirSync(ruta).length === 0 ? null : `--salida ${ruta} ya tiene algo dentro: la noche quiere una carpeta vacía o que no exista.`;
+  } catch (error) {
+    return error.code === 'ENOENT' ? null : `--salida ${ruta} no es una carpeta que se pueda usar (${error.code}).`;
+  }
 }

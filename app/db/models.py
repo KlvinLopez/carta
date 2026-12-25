@@ -153,8 +153,10 @@ VIAS_ENTRADA = ("cifras", "qr", "ventana")  # `ventana`: «Unirme» en la varian
 DADORES_LLAVE = ("personal", "operador", "comensal")
 CUPO_MAXIMO_LLAVE = 12  # como `ck_ajuste_max_comensales`
 # Los correos que gastan de los topes del ADR-025 §7 (`0019`): el del botón (T-4.58) y el de «Se conectó
-# otro teléfono», que todavía no manda nadie (T-4.60).
+# otro teléfono» (T-4.59).
 MOTIVOS_COMPROBACION = ("comprobacion", "otro_telefono")
+CLASES_DE_TELEFONO = ("android", "iphone")
+MOTIVOS_INTENTO_AVISO = ("codigo", "prueba", "correo")
 # Spec 001 §5: permiso → (mesero, capitán), los valores con que nace un restaurante. El dueño puede
 # todo y no tiene filas (AC-36.6). La migración 0004 y `tr_restaurante_siembra` siembran estos
 # valores. Fijos en la v1 (AC-36.7), salvo `liberar_con_cargos` del capitán, que el dueño enciende o
@@ -601,6 +603,105 @@ class ComprobacionCorreo(Base):
         ),
         Index("idx_comprobacion_correo_restaurante", "restaurante_id"),
         Index("idx_comprobacion_correo_usuario", "usuario_id"),
+    )
+
+
+class SuscripcionAviso(Base):
+    """Un teléfono que recibe los avisos de **una persona**, o que espera conectarse (T-4.59, `0021`,
+    ADR-025 §4, 03 §2.11). `destino`, `p256dh` y `auth` son secretos: con ellos se le escribe a ese
+    teléfono. No salen de `app.services.telefonos_dueno`, y para buscar o comparar está `destino_huella`."""
+
+    __tablename__ = "suscripcion_aviso"
+
+    id: Mapped[uuid.UUID] = _id_uuid()
+    # Nula mientras espera su código: a un teléfono sin persona no se le envía nada.
+    usuario_id: Mapped[uuid.UUID | None] = _fk_uuid("usuario.id", ondelete="CASCADE", nullable=True)
+    clase: Mapped[str] = mapped_column(String(10), nullable=False)
+    destino: Mapped[str] = mapped_column(String(1024), nullable=False)
+    destino_huella: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    p256dh: Mapped[str] = mapped_column(String(87), nullable=False)
+    auth: Mapped[str] = mapped_column(String(22), nullable=False)
+    # La de la llave de Carta con la que se suscribió: con otra, el servicio la rechaza.
+    llave_huella: Mapped[str] = mapped_column(String(64), nullable=False)
+    creada_en: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
+    )
+    vence_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)  # sólo sin conectar
+    codigo_huella: Mapped[str | None] = mapped_column(String(64), unique=True)
+    red_huella: Mapped[str | None] = mapped_column(String(64))
+    bloque_huella: Mapped[str | None] = mapped_column(String(64))  # el /48 de una IPv6
+    numero_huella: Mapped[str | None] = mapped_column(String(64))
+    numero_intentos: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, default=0, server_default="0"
+    )
+    conectada_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)
+    confirmada_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)  # su último acuse
+
+    __table_args__ = (
+        CheckConstraint(
+            f"clase IN ({_lista_sql(CLASES_DE_TELEFONO)})", name="ck_suscripcion_aviso_clase"
+        ),
+        *(
+            CheckConstraint(
+                f"{columna} IS NULL OR {columna} ~ '^[0-9a-f]{{64}}$'",
+                name=f"ck_suscripcion_aviso_{columna}",
+            )
+            for columna in (
+                "destino_huella",
+                "llave_huella",
+                "codigo_huella",
+                "numero_huella",
+                "red_huella",
+                "bloque_huella",
+            )
+        ),
+        CheckConstraint(
+            "(usuario_id IS NULL) = (codigo_huella IS NOT NULL) "
+            "AND (conectada_en IS NULL) = (vence_en IS NOT NULL) "
+            "AND (conectada_en IS NULL OR usuario_id IS NOT NULL) "
+            "AND (numero_huella IS NULL OR (usuario_id IS NOT NULL AND conectada_en IS NULL))",
+            name="ck_suscripcion_aviso_pasos",
+        ),
+        CheckConstraint(
+            "numero_intentos BETWEEN 0 AND 3", name="ck_suscripcion_aviso_numero_intentos"
+        ),
+        Index("idx_suscripcion_aviso_usuario", "usuario_id"),
+        Index(
+            "idx_suscripcion_aviso_purga",
+            "vence_en",
+            postgresql_where=text("vence_en IS NOT NULL"),
+        ),
+    )
+
+
+class IntentoAviso(Base):
+    """Un código que alguien escribió, una prueba que mandó o un cambio de correo que se avisó (T-4.59,
+    `0021`): de aquí salen los topes por persona; el del correo, por persona y restaurante. Se purga al día
+    (03 §7)."""
+
+    __tablename__ = "intento_aviso"
+
+    id: Mapped[uuid.UUID] = _id_uuid()
+    usuario_id: Mapped[uuid.UUID] = _fk_uuid("usuario.id", ondelete="CASCADE")
+    motivo: Mapped[str] = mapped_column(String(10), nullable=False)
+    # De cuál cambió el correo.
+    restaurante_id: Mapped[uuid.UUID | None] = _fk_uuid(
+        "restaurante.id", ondelete="CASCADE", nullable=True
+    )
+    en: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            f"motivo IN ({_lista_sql(MOTIVOS_INTENTO_AVISO)})", name="ck_intento_aviso_motivo"
+        ),
+        CheckConstraint(
+            "(motivo = 'correo') = (restaurante_id IS NOT NULL)",
+            name="ck_intento_aviso_restaurante",
+        ),
+        Index("idx_intento_aviso_usuario", "usuario_id", "en"),
+        Index("idx_intento_aviso_restaurante", "restaurante_id"),
     )
 
 
