@@ -222,6 +222,8 @@ class Sala:
             "UPDATE aviso_comanda SET vista_en = vista_en - CAST(:m AS interval), correo_en = correo_en - CAST(:m AS interval), "
             "confirmada_en = confirmada_en - CAST(:m AS interval), sin_via_en = sin_via_en - CAST(:m AS interval)",
             "UPDATE suscripcion_personal SET confirmada_hasta = confirmada_hasta - CAST(:m AS interval)",
+            "UPDATE aparato_personal SET sesion_emitida_en = sesion_emitida_en - CAST(:m AS interval)",
+            "UPDATE personal_restaurante SET sesiones_desde = sesiones_desde - CAST(:m AS interval)",
         ):
             await self.s.execute(text(sentencia), antes)
         await self.s.commit()
