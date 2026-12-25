@@ -4,7 +4,7 @@
 // El código vive sólo en la pantalla: ni en la dirección, ni en un almacén, ni en un registro.
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { conPlazo } from '../../admin/gestion/plazo';
+import { conPlazo } from '../../compartido/plazo';
 import { Boton, Tarjeta } from '../../compartido/componentes';
 import { ErrorApi } from '../../compartido/http';
 import { estilosPantalla as e, Pantalla } from '../../compartido/pantalla/Pantalla';

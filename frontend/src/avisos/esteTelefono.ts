@@ -2,7 +2,7 @@
 //
 // La marca local dice **qué cuenta** activó (su huella, no el correo). No se borra si no se pudo quitar la suscripción: es
 // lo que hace que la siguiente cuenta que entre la quite, y que la pantalla de acceso lo diga.
-import { conPlazo } from '../admin/gestion/plazo';
+import { conPlazo } from '../compartido/plazo';
 import { almacenDeAvisos, type AlmacenDeAvisos } from './almacen';
 import { aparato, cerrarNotificaciones, permisoDado, puedeAvisar, suscripcionActual } from './navegador';
 import type { ServicioAvisos, ServicioSinSesion } from './servicio';
