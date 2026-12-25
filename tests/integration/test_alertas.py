@@ -222,6 +222,8 @@ class Sala:
             "UPDATE aviso_comanda SET vista_en = vista_en - CAST(:m AS interval), correo_en = correo_en - CAST(:m AS interval), "
             "confirmada_en = confirmada_en - CAST(:m AS interval), sin_via_en = sin_via_en - CAST(:m AS interval)",
             "UPDATE suscripcion_personal SET confirmada_hasta = confirmada_hasta - CAST(:m AS interval)",
+            "UPDATE aparato_personal SET sesion_emitida_en = sesion_emitida_en - CAST(:m AS interval)",
+            "UPDATE personal_restaurante SET sesiones_desde = sesiones_desde - CAST(:m AS interval)",
         ):
             await self.s.execute(text(sentencia), antes)
         await self.s.commit()
@@ -299,22 +301,24 @@ def _eventos(caplog: pytest.LogCaptureFixture) -> list[str]:
 @pytest.mark.ac("AC-45.12")
 async def test_a_los_10_minutos_al_personal_y_a_los_25_al_dueno(sala: Sala) -> None:
     ceiba = await sala.restaurante("lupe@x.example", nombre="La Ceiba")
+    beto = await sala.en_turno(ceiba)
+    await sala.cambia(AparatoPersonal, sesion_emitida_en=None)  # ya salió
     marisol, (lupe, _) = await sala.en_turno(ceiba), await sala.dueno(ceiba)
     otro = await sala.restaurante()
-    ajenos = [await sala.en_turno(otro), (await sala.dueno(otro))[0]]
+    ajenos = [beto, await sala.en_turno(otro), (await sala.dueno(otro))[0]]
     comanda = await sala.comanda(ceiba, minutos=9)
     await sala.revisa()
-    assert sala.sonaron(marisol, lupe, *ajenos) == [False] * 4
+    assert sala.sonaron(marisol, lupe, *ajenos) == [False] * 5
     await sala.pasan(3)  # 12
     await sala.revisa()
-    assert sala.sonaron(marisol, lupe, *ajenos) == [True, False, False, False]
+    assert sala.sonaron(marisol, lupe, *ajenos) == [True, False, False, False, False]
     await sala.pasan(12)  # 24: todavía es del personal
     await sala.revisa()
-    assert sala.sonaron(marisol, lupe, *ajenos) == [True, False, False, False]
+    assert sala.sonaron(marisol, lupe, *ajenos) == [True, False, False, False, False]
     assert await sala.avisos() == {} and sala.correo and sala.correo.nuevos() == []
     await sala.pasan(2)  # 26
     await sala.revisa()
-    assert sala.sonaron(marisol, lupe, *ajenos) == [True, True, False, False]
+    assert sala.sonaron(marisol, lupe, *ajenos) == [True, True, False, False, False]
     assert await sala.avisos() == {comanda: SOLO_VISTA}
     assert sala.correo.nuevos() == []  # el teléfono tiene sus 4 minutos
 
@@ -424,6 +428,38 @@ async def test_lo_que_cambia_a_media_revision_se_vuelve_a_leer(sala: Sala) -> No
     assert sala.sonaron(*(n for n, _ in duenos)) == [True, False, False, False]
 
 
+@pytest.mark.parametrize("quien", ["personal", "dueno"])
+async def test_un_restaurante_que_falla_no_detiene_a_los_demas(
+    sala: Sala, quien: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Lo que falle al avisar en uno (una zona horaria que no existe, por ejemplo) se queda ahí: suena lo
+    demás de ese restaurante, los que siguen y, a su hora, su correo."""
+    monkeypatch.setattr(alertas, "A_LA_VEZ", 1)  # en fila, y el que falla va primero
+    roto, sano = await sala.restaurante("roto@x.example"), await sala.restaurante()
+    suenan = [n for r in (roto, sano) for n in (await sala.en_turno(r), (await sala.dueno(r))[0])]
+    await sala.comanda(roto, minutos=40)
+    await sala.comanda(sano, minutos=30)
+    modulo: Any = telefonos_personal if quien == "personal" else telefonos_dueno
+    avisar, turnos = modulo.avisar_comandas, []
+
+    async def falla_en_el_roto(sesion: Any, mensajero: Any, que: Any) -> Any:
+        turnos.append(que.restaurante_id)
+        if que.restaurante_id == roto.id:
+            raise KeyError("Marte/Olimpo")
+        return await avisar(sesion, mensajero, que)
+
+    monkeypatch.setattr(modulo, "avisar_comandas", falla_en_el_roto)
+    _eventos(caplog)
+    await sala.revisa()
+    assert turnos == [roto.id, sano.id]
+    assert sala.sonaron(*suenan) == [quien != "personal", quien != "dueno", True, True]
+    [evento] = _eventos(caplog)
+    assert str(roto.id) in evento
+    await sala.pasan(5)
+    await sala.revisa()
+    assert sala.correo is not None and sala.correo.nuevos() == ["roto@x.example"]
+
+
 @pytest.mark.ac("AC-45.15")
 async def test_antes_de_cada_correo_se_vuelve_a_mirar_si_todavia_hace_falta(sala: Sala) -> None:
     """Mientras sale el primer correo, un teléfono confirma la del segundo y otro proceso ya le escribió al
@@ -470,6 +506,7 @@ async def test_quien_deja_de_ser_dueno_deja_de_recibir_y_vuelve_sin_tocar_nada(s
         assert sala.sonaron(lupe, ernesto) == [abierto, False]
 
 
+@pytest.mark.ac("AC-45.31")
 @pytest.mark.ac("AC-45.14")
 async def test_deja_de_sonar_a_las_6_horas_o_al_atenderla(sala: Sala) -> None:
     ceiba = await sala.restaurante()

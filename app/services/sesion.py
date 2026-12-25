@@ -1032,9 +1032,10 @@ class TrabajoPeriodico:
 
     async def ciclo(self) -> int:
         """Corre los doce pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,
-        comprobaciones de correo, teléfonos del dueño, avisos de aparatos que ya no valen, avisos de comandas y
-        las tres purgas de la analítica), G1, la revisión de los respaldos y el borrado de las fotos sin uso; el fallo de uno se
-        registra y no detiene a los demás. Regresa cuántas huérfanas cerró."""
+        comprobaciones de correo, teléfonos del dueño, avisos de aparatos que ya no valen,
+        avisos de comandas y las tres purgas de la analítica), G1, la revisión de los respaldos y el
+        borrado de las fotos sin uso; el fallo de uno se registra y no detiene a los demás. Regresa
+        cuántas huérfanas cerró."""
         total = 0
         try:
             total = await self._cerrar_huerfanas()
