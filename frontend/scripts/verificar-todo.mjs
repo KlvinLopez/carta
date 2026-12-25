@@ -29,7 +29,7 @@ const CARPETA = fileURLToPath(new URL('.', import.meta.url));
 /** En el orden en que entran: los largos primero, y los que levantan más de una API cuando ya terminó alguno. */
 const TODOS = [
   'verificar-panel', 'verificar-eventos', 'verificar-pwa', 'verificar-personal',
-  'verificar-camara', 'verificar-correo', 'verificar-baja', 'verificar-textos', 'verificar-google',
+  'verificar-camara', 'verificar-correo', 'verificar-baja', 'verificar-textos', 'verificar-google', 'verificar-letra',
 ];
 const GUIONES = TODOS.filter((nombre) => !(WEBKIT && nombre in SOLO_CHROMIUM));
 // El doble del más lento en GitHub (`verificar-panel`, 293 s el 23 de diciembre de 2026).
