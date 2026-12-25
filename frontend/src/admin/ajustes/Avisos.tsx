@@ -40,12 +40,14 @@ export interface PropsAvisos {
 export function AvisosDeAjustes({ servicio, restaurante, correo, esDueno, cuenta }: PropsAvisos) {
   const lista = useTelefonos(servicio);
   const [hoja, setHoja] = useState<PasoIphone | null>(null);
+  /** Lo que se dice de la lista vive aquí: quitar el último teléfono no puede llevarse el «Teléfono quitado.». */
+  const [aviso, setAviso] = useState<string | null>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   const { hash } = useLocation();
   const { datos } = lista;
   const conLlave = !!datos?.llave_publica;
   const telefonos = datos?.telefonos ?? [];
-  const seVe = !lista.oculta && (datos ? telefonos.length > 0 || (esDueno && conLlave) : lista.sinLeer);
+  const seVe = !lista.oculta && (datos ? telefonos.length > 0 || (esDueno && conLlave) || aviso !== null : lista.sinLeer);
 
   // Desde «Activar» o desde Pedidos se llega a `#avisos`: la sección llega después que la pantalla.
   useEffect(() => {
@@ -76,7 +78,7 @@ export function AvisosDeAjustes({ servicio, restaurante, correo, esDueno, cuenta
       {datos && (
         <>
           {esDueno && conLlave && <EsteAparato servicio={servicio} lista={lista} restaurante={restaurante} correo={correo} cuenta={cuenta} />}
-          <Telefonos servicio={servicio} lista={lista} restaurante={restaurante} esDueno={esDueno} conectarNumero={(telefonoId) => setHoja({ paso: 'numero', telefonoId })} />
+          <Telefonos aviso={aviso} setAviso={setAviso} servicio={servicio} lista={lista} restaurante={restaurante} esDueno={esDueno} conectarNumero={(telefonoId) => setHoja({ paso: 'numero', telefonoId })} />
           {esDueno && conLlave && (
             <>
               <Boton variante="secundario" ancho onClick={() => setHoja({ paso: 'codigo' })}>
@@ -223,13 +225,14 @@ interface PropsTelefonos {
   restaurante: { id: string };
   esDueno: boolean;
   conectarNumero(telefonoId: string): void;
+  aviso: string | null;
+  setAviso(texto: string | null): void;
 }
 
-function Telefonos({ servicio, lista, restaurante, esDueno, conectarNumero }: PropsTelefonos) {
+function Telefonos({ servicio, lista, restaurante, esDueno, conectarNumero, aviso, setAviso }: PropsTelefonos) {
   const { como, revisar } = useEsteTelefono();
   const [porQuitar, setPorQuitar] = useState<Telefono | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
   /** El que no se sabe si se quitó: se vigila hasta que la lista lo diga. */
   const [duda, setDuda] = useState<string | null>(null);
   const telefonos = lista.datos?.telefonos ?? [];

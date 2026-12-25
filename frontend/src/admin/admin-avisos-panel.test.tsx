@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { huellaDeCuenta, leerMarca, ponerMarca } from '../avisos/esteTelefono';
+import { huellaDeCuenta, leerMarca, ponerMarca, PLAZO_PARA_QUITAR_MS } from '../avisos/esteTelefono';
 import { PARA_ABRIR_EL_TOQUE_MS } from './avisos/EsteTelefono';
 import { DESTINO, navegadorDeAvisos, UA, type Opciones } from '../mocks/navegadorDeAvisos';
 import { restauranteSemilla } from '../mocks/servicioAjustesSimulado';
@@ -325,6 +325,37 @@ describe('si no se puede quitar, se dice', () => {
 
     await waitFor(() => expect(p.salir).toHaveBeenCalled(), { timeout: 1500 });
   });
+
+  // @ac AC-45.21
+  it('con el navegador mudo «Salir» cierra igual: la baja del servidor basta', async () => {
+    await marcar();
+    const { u, proveedor: p } = montar({ suscrito: true, permiso: 'granted' });
+    await panelListo();
+    Object.assign(navegador.estado.suscripcion!, { unsubscribe: vi.fn(() => new Promise<boolean>(() => undefined)) });
+
+    await u.click(await screen.findByRole('button', { name: 'Salir' }, { timeout: 5000 }));
+
+    await waitFor(() => expect(p.salir).toHaveBeenCalled(), { timeout: 1500 });
+  });
+
+  // @ac AC-45.21
+  it('con el token vencido y Google mudo, «Salir» cierra igual al acabarse el plazo', async () => {
+    await marcar();
+    const { u, proveedor: p } = montar({ suscrito: true, permiso: 'granted' });
+    await panelListo();
+    p.renovar.mockImplementation(() => new Promise<never>(() => undefined));
+    const antes = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string | URL, o?: RequestInit) =>
+      String(url).endsWith('/avisos/salir')
+        ? new Response(JSON.stringify({ error: { codigo: 'SIN_CREDENCIAL', mensaje: 'x', detalles: {}, request_id: 'r' } }), { status: 401, headers: { 'Content-Type': 'application/json' } })
+        : antes(url, o),
+    );
+    Object.assign(navegador.estado.suscripcion!, { unsubscribe: vi.fn(() => new Promise<boolean>(() => undefined)) });
+
+    await u.click(await screen.findByRole('button', { name: 'Salir' }, { timeout: 5000 }));
+
+    await waitFor(() => expect(p.salir).toHaveBeenCalled(), { timeout: PLAZO_PARA_QUITAR_MS + 1500 });
+  }, 15_000);
 
   it('mientras sale, el botón se ve ocupado', async () => {
     await marcar();

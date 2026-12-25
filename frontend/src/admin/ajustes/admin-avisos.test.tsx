@@ -520,6 +520,19 @@ describe('lo que no se sabe no se dice como hecho', () => {
     expect(await screen.findByText(/Tu otro teléfono conectado sí te avisa\./)).not.toHaveTextContent('no tienes otra forma');
   });
 
+  // @ac AC-45.21
+  it('quitar el último con los avisos apagados dice que se quitó', async () => {
+    const u = userEvent.setup();
+    const { sim } = montar({ como: { estado: 'sin-saber' }, suscrito: true, permiso: 'granted', lista: { llave_publica: null, telefonos: [telefono()] } });
+
+    await u.click(await screen.findByRole('button', { name: 'Quitar' }));
+    await u.click(screen.getByRole('button', { name: 'Sí, quitarlo' }));
+    await waitFor(() => expect(sim.datos.telefonos).toEqual([]));
+    await act(async () => undefined);
+
+    expect(screen.getByText('Teléfono quitado.')).toBeInTheDocument();
+  });
+
   it('cerrar la hoja con el código en camino no la vuelve a abrir', async () => {
     const u = userEvent.setup();
     const { sim } = montar({ agente: UA.computadora });
