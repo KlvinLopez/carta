@@ -271,14 +271,18 @@ def _corre(escena: Callable[[_BucleSinEsperar], Coroutine[Any, Any, None]]) -> N
 
 
 class _Tarda(Servicio):
-    """Contesta que salió, a los `segundos`."""
+    """Contesta que salió, a los `segundos`. `maximo` es cuántos envíos llegó a tener en curso a la vez."""
 
     def __init__(self, segundos: float) -> None:
         super().__init__()
         self.segundos = segundos
+        self.en_curso = self.maximo = 0
 
     async def enviar(self, suscripcion: Suscripcion, mensaje: Mensaje) -> Resultado:
+        self.en_curso += 1
+        self.maximo = max(self.maximo, self.en_curso)
         await asyncio.sleep(self.segundos)
+        self.en_curso -= 1
         return await super().enviar(suscripcion, mensaje)
 
 
@@ -400,6 +404,27 @@ def test_un_dueno_en_la_fila_del_personal_pasa_a_su_turno_en_el_segundo_veinte()
             assert bucle.time() == pytest.approx(20 + 4.9)
 
     _corre(escena)
+
+
+@pytest.mark.ac("AC-45.15")
+def test_en_la_reserva_hay_como_mucho_dos_turnos_en_curso_por_servicio() -> None:
+    """El del personal que acaba y el de los dueños que empieza, aunque esperen cuarenta teléfonos de cada uno:
+    con más no habría conexión para todos (`webpush.CONEXIONES`) y parecería que el servicio no contesta."""
+    servicio = _Tarda(4.9)
+
+    async def escena(bucle: _BucleSinEsperar) -> None:
+        vigilante = Vigilante(async_session, "", None, 10, reloj=bucle.time)
+        conducto = _Conducto(servicio, vigilante, bucle.time())
+        await asyncio.sleep(19)
+        async with asyncio.TaskGroup() as todos:
+            for por in (conducto.del_personal, conducto):
+                for _ in range(40):
+                    todos.create_task(por.enviar(SUSCRIPCION, MENSAJE))
+            await asyncio.sleep(0.5)
+            assert servicio.maximo == alertas.A_LA_VEZ
+
+    _corre(escena)
+    assert servicio.maximo == 2 * alertas.A_LA_VEZ
 
 
 @pytest.mark.ac("AC-45.15")
