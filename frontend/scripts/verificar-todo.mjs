@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Los diez `verificar-*`, cinco a la vez: los trabajos «Guiones de Chromium» y «Guiones de WebKit» de la CI, y vale igual en
+ * Los once `verificar-*`, cinco a la vez: los trabajos «Guiones de Chromium» y «Guiones de WebKit» de la CI, y vale igual en
  * local.
  *
  *   node frontend/scripts/verificar-todo.mjs               # con lo que pide `comun.mjs` (playwright, psql, base local, build)
@@ -30,6 +30,7 @@ const CARPETA = fileURLToPath(new URL('.', import.meta.url));
 const TODOS = [
   'verificar-panel', 'verificar-eventos', 'verificar-pwa', 'verificar-personal',
   'verificar-camara', 'verificar-correo', 'verificar-baja', 'verificar-textos', 'verificar-google', 'verificar-alergenos',
+  'verificar-letra',
 ];
 const GUIONES = TODOS.filter((nombre) => !(WEBKIT && nombre in SOLO_CHROMIUM));
 // El doble del más lento en GitHub (`verificar-panel`, 293 s el 23 de diciembre de 2026).
