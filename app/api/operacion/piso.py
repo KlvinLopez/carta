@@ -136,9 +136,11 @@ async def personal_del_restaurante(
 
 @router.post("/salir", status_code=204, summary="Salir", responses=errores(401, 403))
 async def salir(
-    request: Request, aparato: AparatoVigente = Depends(aparato_autorizado)
+    request: Request,
+    aparato: AparatoVigente = Depends(aparato_autorizado),
+    sesion: AsyncSession = Depends(get_db_session),
 ) -> Response:
-    """Borra la cookie de este aparato. Para revocar todas las de una persona, el operador la
+    """Borra la cookie de este aparato, que deja de recibir los avisos del personal (AC-45.32). Para revocar todas las de una persona, el operador la
     da de baja o le reasigna el PIN (AC-26.3). Desde un aparato autorizado para el restaurante
     de la cookie (T-3.27): si no, el 403 del aparato, como toda ruta de `/op`."""
     if token_personal_de_peticion(request) is None:
@@ -146,6 +148,7 @@ async def salir(
     credencial = credencial_personal_opcional(request)
     if credencial is not None and credencial.restaurante_id != aparato.restaurante_id:
         raise aparatos.rechazo()
+    await aparatos.anotar_salida(sesion, aparato.id, credencial)
     respuesta = Response(status_code=204, headers={"Cache-Control": SIN_CACHE})
     borrar_cookie_personal(respuesta)
     return respuesta

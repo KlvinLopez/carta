@@ -227,13 +227,13 @@ A los 10 minutos se avisa al personal en turno y a los 25 al dueño (Spec 007 §
 
 | Tema | Decisión |
 |---|---|
-| **De quién es la suscripción** | Del **aparato autorizado** (ADR-019) y se va con él. Guarda además qué persona tiene la sesión abierta ahí y hasta cuándo: lo escribe la entrada con PIN y lo borra «Salir» |
-| **A quién se envía** | Se comprueba en cada envío, como la credencial de `/op`: aparato vigente, persona activa, su sello posterior a `sesiones_desde` y sesión sin vencer. Nada que limpiar cuando alguien pierde el acceso |
-| **Dónde vive el worker** | En su propia carpeta, `/staff/avisos/`, con el mismo archivo que el del panel. No manda en `/staff/<slug>`, así que `/sw.js` sigue como está (ADR-016) |
+| **De quién es la suscripción** | Del **aparato autorizado** (ADR-019) y se va con él. No dice de quién: **la sesión abierta es del aparato** (`aparato_personal`: quién y la hora de emisión de su cookie). La escribe la entrada con PIN en la sentencia que ya hacía, tenga o no avisos, y la vacía «Salir». Activar exige que la sesión abierta sea la de quien pide: si no, pide el PIN otra vez |
+| **A quién se envía** | Se comprueba en cada envío, como la credencial de `/op`: aparato vigente, persona activa, su sello posterior a `sesiones_desde`, sesión sin vencer y restaurante abierto. Nada que limpiar cuando alguien pierde el acceso. «¿Este aparato recibe?» es la misma consulta |
+| **Dónde vive el worker** | En su propia carpeta, `/staff/_avisos/`, con el mismo archivo que el del panel. El guion bajo es a propósito: ningún `slug` lo lleva (`PATRON_SLUG`), así que no choca con un restaurante que se llame «Avisos». No manda en `/staff/<slug>`, así que `/sw.js` sigue como está (ADR-016) |
 | **El permiso** | Es de `carta.cooking` entera, también de las páginas del comensal. Sólo lo pide la app del personal, y una prueba vigila que nada de `comensal/` lo haga |
 | **El acuse** | Cada suscripción guarda hasta qué revisión confirmó. Calla sólo a ese aparato. No se añade una fila por comanda y aparato |
 | **Cuándo** | En la revisión de T-4.29, cada 5 minutos: suena entre los 10 y los 15. No nace del aviso de la base: la app abierta ya suena al llegar la comanda, y esto es para la que se olvidó |
-| **El ícono** | Un manifiesto por restaurante, que sirve la API, con `start_url` en `/staff/<slug>` y su propio `id`. El de `public/` abre `/`, que es la carta |
+| **El ícono** | Un manifiesto por restaurante, que sirve la API, con `start_url` en `/staff/<slug>` y su propio `id`. El de `public/` abre `/`, que es la carta. Su `scope` va por prefijo, así que el de `/staff/ceiba` abarca `/staff/ceiba-norte`: sólo decide en qué ventana se abre una dirección, no quién entra, y el `id` distingue las dos apps |
 | **El correo** | Construido y apagado: sin `RESEND_API_KEY` no sale. Encenderlo no pide código. Entonces es el respaldo del aviso al dueño, y se cuenta desde sus 25 minutos |
 
 **Lo que cuesta.** Con 5 aparatos del personal por restaurante además de los 2 teléfonos del dueño [supuesto], el peor caso de §9 pasa de 0.13 a ≈ 0.46 USD al mes con 28 restaurantes (7 aparatos en vez de 2). No pide más servidor.
