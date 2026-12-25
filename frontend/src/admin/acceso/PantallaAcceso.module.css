@@ -1,3 +1,10 @@
+/* Con la letra grande el rótulo de sus botones pasa a otro renglón (la regla de `Boton`). Se declaran aquí porque
+   `Pantalla` no es contenedor a propósito (T-4.90). */
+.botones,
+.formulario {
+  container-type: inline-size;
+}
+
 .formulario {
   display: flex;
   flex-direction: column;
@@ -35,6 +42,7 @@
 }
 
 .aviso {
+  overflow-wrap: anywhere; /* el correo que se escribió, con la letra grande */
   padding: var(--esp-3) var(--esp-4);
   border-radius: var(--radio);
   background: var(--crema-baja);
