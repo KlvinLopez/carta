@@ -158,9 +158,20 @@ from uuid import UUID, uuid4
 
 import asyncpg
 import httpx
-from sqlalchemy import ColumnElement, Select, delete, func, or_, select, update
+from sqlalchemy import (
+    ColumnElement,
+    Connection,
+    Select,
+    delete,
+    event,
+    func,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert as insert_pg
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import Session, SessionTransaction
 
 from app.core.config import Settings
 from app.core.metricas import metricas
@@ -954,6 +965,10 @@ class _Conducto(Mensajero):
         return resultado
 
 
+def _con_plazo(_sesion: Session, _transaccion: SessionTransaction, conexion: Connection) -> None:
+    conexion.exec_driver_sql(f"SET LOCAL statement_timeout = {int(PLAZO_CONSULTA_S * 1000)}")
+
+
 class Vigilante:
     """El revisor de G1 de un worker. `revisar()` es un ciclo; lo llama `TrabajoPeriodico`."""
 
@@ -1087,7 +1102,12 @@ class Vigilante:
         return await self._escribir(ronda)
 
     def _sesion(self) -> AsyncSession:
-        return self.fabrica()
+        """La única puerta de la revisión a la base: cada transacción empieza con su `statement_timeout`, que
+        cuenta también la espera de un candado. Sin él, una consulta colgada detiene los demás pasos de
+        `TrabajoPeriodico`; con él falla sola y la revisión siguiente vuelve a empezar."""
+        sesion = self.fabrica()
+        event.listen(sesion.sync_session, "after_begin", _con_plazo)
+        return sesion
 
     # --- Las notificaciones ---------------------------------------------------------------------
 

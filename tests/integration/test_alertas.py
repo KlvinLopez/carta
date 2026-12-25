@@ -20,7 +20,7 @@ import httpx
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import func, select, text, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
@@ -1248,3 +1248,46 @@ async def test_la_comanda_y_su_aviso_son_del_mismo_restaurante(sala: Sala) -> No
         await sala.s.commit()
     await sala.s.rollback()
     assert await sala.avisos() == {}
+
+
+@pytest.mark.parametrize(
+    ("tabla", "se_cae"),
+    [("aviso_comanda", True), ("suscripcion_personal", True), ("suscripcion_aviso", False)],
+)
+async def test_una_consulta_atorada_se_rinde_sola(
+    confirmados: Callable[[int], Awaitable[Confirmados]],
+    tabla: str,
+    se_cae: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Otra conexión tiene la tabla tomada: la revisión termina, no espera a que la suelten, y así los demás
+    pasos de `TrabajoPeriodico` corren (`test_g1.py` prueba que uno que lanza no los detiene). Con la tabla
+    libre, la siguiente avisa."""
+    todos = await confirmados(1)
+    push = ServicioFalso()
+    mensajero = push.mensajero()
+    async with async_session() as s:
+        restaurante = await s.get(Restaurante, todos.lugares[0].restaurante)
+        assert restaurante is not None
+        operador = await fabricas.crear_operador(s, restaurante)
+        navegador, _ = await conectado(s, operador.usuario_id, mensajero.llave)
+    monkeypatch.setattr(alertas, "PLAZO_CONSULTA_S", 0.4)
+    v = Vigilante(async_session, url_de_pruebas(), None, 10, mensajero=mensajero)
+    try:
+        async with async_session() as otra:
+            await otra.execute(text(f"LOCK TABLE {tabla} IN ACCESS EXCLUSIVE MODE"))
+            if se_cae:
+                with pytest.raises(DBAPIError, match="statement timeout"):
+                    await asyncio.wait_for(v.revisar(), 10)
+            else:
+                await asyncio.wait_for(v.revisar(), 10)
+                assert any(
+                    "falló la notificación al dueño" in r.getMessage() for r in caplog.records
+                )
+            assert push.a(navegador) == []
+            await otra.rollback()
+        await v.revisar()
+        assert len(push.a(navegador)) == 1
+    finally:
+        await v.soltar()

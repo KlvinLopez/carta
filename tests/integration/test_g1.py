@@ -614,25 +614,32 @@ async def test_la_memoria_de_g1_olvida_lo_que_pasa_de_la_ventana(
 
 
 @pytest.fixture
-def con_alerta(
-    sesion: AsyncSession,
-    fabrica_restaurante: Any,
-    fabrica_mesa: Any,
-    fabrica_categoria: Any,
-    fabrica_platillo: Any,
-) -> Any:
+def con_alerta(sesion: AsyncSession, fabrica_restaurante: Any) -> Any:
     """Un restaurante con una mesa abierta y su comanda de hace `minutos` (menos de 10: no es
-    alerta). El número de mesa es único por restaurante para reconocerlo en un correo."""
+    alerta). El número de mesa es único por restaurante para reconocerlo en un correo.
+
+    La mesa se escribe directo en la base, con lo que lee la revisión: unirla y pedir por los servicios
+    eran dos tercios de lo que tardaba este archivo. Las pruebas de la consulta sí pasan por ellos
+    (`mesa_con_ronda`)."""
     numeros = iter(range(301, 400))
 
     async def _crear(minutos: int = 12, **valores: Any) -> Restaurante:
         # Con su correo comprobado; lo que pasa sin comprobar está en `test_correo_comprobado.py`.
         valores |= comprobado(valores.pop("email", None))
         nuevo: Restaurante = await fabrica_restaurante(**valores)
-        mesa = await fabrica_mesa(nuevo, numero=next(numeros))
-        platillo = await fabrica_platillo(nuevo, await fabrica_categoria(nuevo))
-        ronda = await mesa_con_ronda(sesion, mesa, platillo.id, servir=False)
-        await _comanda_vieja(sesion, ronda.sesion_id, minutos)
+        await sesion.execute(
+            text(
+                "WITH m AS (INSERT INTO mesa (restaurante_id, numero, codigo_publico) "
+                "VALUES (:r, :n, :c) RETURNING id, restaurante_id), "
+                "s AS (INSERT INTO sesion_grupal (mesa_id, restaurante_id) "
+                "SELECT id, restaurante_id FROM m RETURNING id, mesa_id, restaurante_id) "
+                "INSERT INTO comanda (sesion_id, mesa_id, restaurante_id, secuencia, total_estimado, "
+                "num_comensales, creada_en) SELECT id, mesa_id, restaurante_id, 1, 0, 2, "
+                "now() - make_interval(mins => :m) FROM s"
+            ),
+            {"r": nuevo.id, "n": next(numeros), "c": fabricas.codigo_de_mesa(), "m": minutos},
+        )
+        await sesion.commit()
         return nuevo
 
     return _crear
