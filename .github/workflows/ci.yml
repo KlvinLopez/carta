@@ -126,16 +126,12 @@ jobs:
         with:
           path: ${{ runner.temp }}/paquetes-webkit
           key: webkit-apt-1.63.0-${{ steps.imagen.outputs.os }}-${{ steps.imagen.outputs.version }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: webkit-apt-1.63.0-${{ steps.imagen.outputs.os }}-${{ steps.imagen.outputs.version }}-${{ runner.arch }}
+          restore-keys: webkit-apt-1.63.0-${{ steps.imagen.outputs.os }}-${{ steps.imagen.outputs.version }}-${{ runner.arch }}-
 
-      - name: SABOTAJE 8 (lo guardado viene roto e incompleto)
+      - name: SABOTAJE 9 (sin espejos de apt)
         run: |
-          d="$RUNNER_TEMP/paquetes-webkit"
-          mkdir -p "$d"
-          echo "guardados antes: $(ls "$d" | wc -l)"
-          rm -f "$d"/libevent-2.1-7t64_*.deb "$d"/libgtk-4-1_*.deb
-          echo basura > "$d/cortado.deb"
-          echo "guardados después: $(ls "$d" | wc -l)"
+          sudo sed -i -E 's#https?://[^ /]+#http://192.0.2.1#' /etc/apt/apt-mirrors.txt
+          cat /etc/apt/apt-mirrors.txt
 
       - name: Playwright (versión fijada), su WebKit y las bibliotecas que pide
         id: webkit
