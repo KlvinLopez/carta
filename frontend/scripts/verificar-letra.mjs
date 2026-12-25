@@ -13,6 +13,9 @@
  * dos rótulos encimados), ningún rótulo pegado al borde de su botón, y ningún control de menos de 44 px ni encimado con otro. En la barra, además, cada sección de
  * 44 px o más y sin tapar lo último. **Una pantalla u hoja nueva del panel entra en la lista de `main`.**
  *
+ * Las pantallas van en tres grupos que corren **a la vez**, cada uno con su contexto y su página contra el mismo servidor
+ * (seguidas, en WebKit tardaban tres minutos). Cada grupo junta sus líneas y las dice al terminar.
+ *
  * Las cuentas de la tarjeta se contestan fijas y grandes: la medida no depende del día ni de la semilla.
  */
 import { randomBytes } from 'node:crypto';
@@ -34,11 +37,6 @@ const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
 const PASOS = 310;
-function comprobar(nombre, condicion, detalle = '') {
-  corridos += 1;
-  decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
-  if (!condicion) fallos.push(nombre);
-}
 
 // ── Las cuentas, fijas ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -334,6 +332,163 @@ const cifrasEnSuSitio = (pagina) =>
     return { columnas, mal };
   }, TABLA);
 
+// ── Una ventana ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Su contexto, su página y las líneas que dirá al terminar (`decirTodo`): los grupos corren a la vez y sin esto se
+ * mezclarían. Cada uno entra con su propia sesión.
+ */
+async function abrirGrupo({ navegador, google, origenPanel }) {
+  const lineas = [];
+  const titulo = (texto) => lineas.push(texto);
+  const comprobar = (nombre, condicion, detalle = '') => {
+    corridos += 1;
+    lineas.push(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
+    if (!condicion) fallos.push(nombre);
+  };
+  const decirTodo = () => lineas.splice(0).forEach((linea) => decir(linea));
+
+  const contexto = await navegador.newContext({
+    locale: 'es-MX',
+    reducedMotion: 'reduce',
+    viewport: { width: 390, height: ALTO },
+    // Con el dedo, como en un teléfono: salen también los botones que sólo tiene un teléfono («Usar este teléfono»).
+    hasTouch: true,
+    ...(CAPTURAS && { deviceScaleFactor: 2 }),
+    ...(WEBKIT && { serviceWorkers: 'block' }),
+  });
+  contexto.setDefaultTimeout(20_000);
+  // Nada sale a internet: Google y Firebase, simulados; lo demás no contesta.
+  await contexto.route(
+    (url) => !/^(?:.+\.)?localhost$/.test(url.hostname),
+    async (ruta) => {
+      const url = new URL(ruta.request().url());
+      if (!['identitytoolkit.googleapis.com', 'securetoken.googleapis.com', ...DE_GOOGLE_CODIGO].includes(url.hostname)) return ruta.abort();
+      const salida = {
+        writeHead(estado, cabeceras = {}) {
+          Object.assign(this, { status: estado, headers: cabeceras });
+          return this;
+        },
+        end(cuerpo = '') {
+          void ruta.fulfill({ status: this.status, headers: this.headers, body: cuerpo }).catch(() => {});
+        },
+      };
+      return google.atender({ method: ruta.request().method(), url: url.pathname + url.search, headers: { host: url.hostname } }, salida, ruta.request().postData() ?? '');
+    },
+  );
+  await contexto.route('**/api/v1/admin/restaurantes/*/resumen', (ruta) => ruta.fulfill({ json: RESUMEN }));
+  const pagina = await contexto.newPage();
+  // El alta avisa antes de salir de ella; aquí se sale.
+  pagina.on('dialog', (d) => void d.accept());
+
+  /**
+   * Una pantalla u hoja: `abrir` la deja puesta (a 390 px y al 100 %) y se mide en los seis tamaños. `raiz` es lo que se
+   * mide: `main`, o la hoja. Con carpeta, deja la captura de cada tamaño y, de las hojas, la hoja entera.
+   */
+  async function pantalla(nombre, abrir, raiz = 'main') {
+    await pagina.setViewportSize({ width: 390, height: ALTO });
+    await ponerLetra(pagina, 100);
+    let error = '';
+    const abrio = await abrir().then(
+      () => true,
+      (e) => ((error = String(e.message).split('\n')[0]), false),
+    );
+    comprobar(`${nombre}: se abre`, abrio, error);
+    if (!abrio) return;
+    const archivo = nombre.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+    const enHoja = raiz !== 'main';
+    for (const ancho of ANCHOS) {
+      for (const letra of LETRAS) {
+        await acomodar(pagina, ancho, letra);
+        const faltas = (await faltasEn(pagina, raiz)) ?? [`no está ${raiz}`];
+        const sobra = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (sobra > 1) faltas.push(`la página desborda ${sobra} px`);
+        comprobar(`${nombre}, ${ancho} px al ${letra} %`, faltas.length === 0, faltas.join('; '));
+        if (CAPTURAS) await retratar(`${archivo}-${ancho}x${letra}`, enHoja);
+      }
+    }
+    // Con la letra normal y más ancho, para comparar antes y después: ahí nada debe moverse.
+    if (CAPTURAS) {
+      for (const ancho of [430, 768, 1100]) {
+        await acomodar(pagina, ancho, 100);
+        await retratar(`${archivo}-${ancho}x100`, enHoja);
+      }
+    }
+    await ponerLetra(pagina, 100);
+    await pagina.setViewportSize({ width: 390, height: ALTO });
+  }
+  /** Una hoja no crece más del 88 % de la ventana: se retrata con una ventana muy alta, para verla entera. */
+  async function retratar(archivo, enHoja) {
+    const { width, height } = pagina.viewportSize();
+    if (enHoja) await pagina.setViewportSize({ width, height: 2600 });
+    // La hoja mide en `dvh`: se le dan dos cuadros para volver a medirse antes del retrato.
+    await pagina.evaluate(() => new Promise((listo) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(listo, 150)))));
+    await pagina.screenshot({ path: join(CAPTURAS, `${archivo}.png`), fullPage: !enHoja });
+    if (enHoja) await pagina.setViewportSize({ width, height });
+  }
+
+  async function medirBarraYTabla() {
+    await pagina.goto(`${origenPanel}/admin/menu`);
+    await pagina.locator(TABLA).getByText('1,043').waitFor();
+    // Y la lista: si llega después de bajar al final, «lo último» queda miles de px más abajo (rojo en la CI).
+    await pagina.getByRole('button', { name: /^Editar / }).first().waitFor();
+    await pagina.locator(`${NAV} a`).nth(4).waitFor();
+    for (const ancho of ANCHOS) {
+      for (const letra of LETRAS) {
+        const donde = `${ancho} px al ${letra} %`;
+        await acomodar(pagina, ancho, letra);
+        const { letra: px, enlaces, altoBarra } = await barra(pagina);
+        comprobar(`${donde}: la letra está al ${letra} %`, Math.abs(px - (12 * letra) / 100) < 0.5, `${px} px`);
+        if (CAPTURAS) await pagina.screenshot({ path: join(CAPTURAS, `letra-${ancho}x${letra}-arriba.png`) });
+
+        const enBarra = await faltasEn(pagina, NAV);
+        for (const [i, e] of enlaces.slice(1).entries()) {
+          const antes = enlaces[i];
+          const hueco = e.izquierda - antes.derecha;
+          if (Math.abs(e.arriba - antes.arriba) < 1 && hueco < ENTRE_NOMBRES) enBarra.push(`pegados: «${antes.nombre}» y «${e.nombre}» (${Math.round(hueco)} px)`);
+        }
+        comprobar(
+          `${donde}: la barra enseña sus cinco nombres enteros, sin encimarse`,
+          enlaces.map((e) => e.nombre).join() === 'Menú,Mesas,Personal,Pedidos,Ajustes' && enBarra.length === 0,
+          enBarra.join('; '),
+        );
+        const chicos = enlaces.filter((e) => e.ancho < 44 || e.alto < 44);
+        comprobar(`${donde}: cada sección mide 44 px o más`, chicos.length === 0, chicos.map((e) => `${e.nombre} ${e.ancho}×${e.alto}`).join(', '));
+        const enTabla = await faltasEn(pagina, TABLA);
+        comprobar(`${donde}: la tabla de las cuentas, sin encimarse ni cortarse`, enTabla?.length === 0, enTabla?.join('; '));
+        const tabla = await cifrasEnSuSitio(pagina);
+        comprobar(`${donde}: cada cifra, con su cuenta y su periodo`, tabla.mal.length === 0, tabla.mal.join(', '));
+        if (ancho === 390 && letra === 100) {
+          const anchos = enlaces.map((e) => e.ancho);
+          comprobar(
+            `${donde}: como siempre, la barra en un renglón de 72 px y la tabla en columnas`,
+            new Set(enlaces.map((e) => Math.round(e.arriba))).size === 1 && Math.max(...anchos) - Math.min(...anchos) < 1 && Math.abs(altoBarra - 72) < 1 && tabla.columnas,
+            `${altoBarra} px; ${anchos.map(Math.round).join(', ')}`,
+          );
+        }
+        const pie = await alPie(pagina);
+        comprobar(`${donde}: la barra va al pie de la ventana y no tapa lo último`, pie.despegada <= 1 && pie.tapado === 0, `despegada ${pie.despegada} px, tapa ${pie.tapado} px`);
+        if (CAPTURAS) await pagina.screenshot({ path: join(CAPTURAS, `letra-${ancho}x${letra}-abajo.png`) });
+      }
+    }
+  }
+
+  const hoja = pagina.getByRole('dialog');
+  /** Más que los 600 ms en que un botón que acaba de aparecer o de moverse no responde (T-4.84). */
+  const RATO_MS = 700;
+  const ir = async (ruta, lista) => {
+    await pagina.goto(new URL(ruta, origenPanel).href);
+    await lista.waitFor();
+  };
+  const tocar = async (boton, lista = hoja) => {
+    await boton.click();
+    await lista.waitFor();
+  };
+  const boton = (nombre) => pagina.getByRole('button', { name: nombre });
+
+  return { pagina, titulo, decirTodo, pantalla, medirBarraYTabla, ir, tocar, boton, hoja, esperarUnRato: () => esperar(RATO_MS) };
+}
+
 // ── El panel ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 async function main() {
@@ -355,366 +510,253 @@ async function main() {
     // Chromium, con las letras a píxel entero, como las pinta la máquina de la CI: son las más anchas («Comensales» mide
     // 78 px y no 75), y así lo que aquí sale en verde no sale allá en rojo.
     navegador = await abrirNavegador(WEBKIT ? undefined : { args: ['--font-render-hinting=full'] });
-    const contexto = await navegador.newContext({
-      locale: 'es-MX',
-      reducedMotion: 'reduce',
-      viewport: { width: 390, height: ALTO },
-      // Con el dedo, como en un teléfono: salen también los botones que sólo tiene un teléfono («Usar este teléfono»).
-      hasTouch: true,
-      ...(CAPTURAS && { deviceScaleFactor: 2 }),
-      ...(WEBKIT && { serviceWorkers: 'block' }),
-    });
-    contexto.setDefaultTimeout(20_000);
-    // Nada sale a internet: Google y Firebase, simulados; lo demás no contesta.
-    await contexto.route(
-      (url) => !/^(?:.+\.)?localhost$/.test(url.hostname),
-      async (ruta) => {
-        const url = new URL(ruta.request().url());
-        if (!['identitytoolkit.googleapis.com', 'securetoken.googleapis.com', ...DE_GOOGLE_CODIGO].includes(url.hostname)) return ruta.abort();
-        const salida = {
-          writeHead(estado, cabeceras = {}) {
-            Object.assign(this, { status: estado, headers: cabeceras });
-            return this;
-          },
-          end(cuerpo = '') {
-            void ruta.fulfill({ status: this.status, headers: this.headers, body: cuerpo }).catch(() => {});
-          },
-        };
-        return google.atender({ method: ruta.request().method(), url: url.pathname + url.search, headers: { host: url.hostname } }, salida, ruta.request().postData() ?? '');
-      },
-    );
-    await contexto.route('**/api/v1/admin/restaurantes/*/resumen', (ruta) => ruta.fulfill({ json: RESUMEN }));
-    const pagina = await contexto.newPage();
-    // El alta avisa antes de salir de ella; aquí se sale.
-    pagina.on('dialog', (d) => void d.accept());
-
-    /**
-     * Una pantalla u hoja: `abrir` la deja puesta (a 390 px y al 100 %) y se mide en los seis tamaños. `raiz` es lo que se
-     * mide: `main`, o la hoja. Con carpeta, deja la captura de cada tamaño y, de las hojas, la hoja entera.
-     */
-    async function pantalla(nombre, abrir, raiz = 'main') {
-      await pagina.setViewportSize({ width: 390, height: ALTO });
-      await ponerLetra(pagina, 100);
-      let error = '';
-      const abrio = await abrir().then(
-        () => true,
-        (e) => ((error = String(e.message).split('\n')[0]), false),
-      );
-      comprobar(`${nombre}: se abre`, abrio, error);
-      if (!abrio) return;
-      const archivo = nombre.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
-      const enHoja = raiz !== 'main';
-      for (const ancho of ANCHOS) {
-        for (const letra of LETRAS) {
-          await acomodar(pagina, ancho, letra);
-          const faltas = (await faltasEn(pagina, raiz)) ?? [`no está ${raiz}`];
-          const sobra = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-          if (sobra > 1) faltas.push(`la página desborda ${sobra} px`);
-          comprobar(`${nombre}, ${ancho} px al ${letra} %`, faltas.length === 0, faltas.join('; '));
-          if (CAPTURAS) await retratar(`${archivo}-${ancho}x${letra}`, enHoja);
-        }
-      }
-      // Con la letra normal y más ancho, para comparar antes y después: ahí nada debe moverse.
-      if (CAPTURAS) {
-        for (const ancho of [430, 768, 1100]) {
-          await acomodar(pagina, ancho, 100);
-          await retratar(`${archivo}-${ancho}x100`, enHoja);
-        }
-      }
-      await ponerLetra(pagina, 100);
-      await pagina.setViewportSize({ width: 390, height: ALTO });
-    }
-    /** Una hoja no crece más del 88 % de la ventana: se retrata con una ventana muy alta, para verla entera. */
-    async function retratar(archivo, enHoja) {
-      const { width, height } = pagina.viewportSize();
-      if (enHoja) await pagina.setViewportSize({ width, height: 2600 });
-      // La hoja mide en `dvh`: se le dan dos cuadros para volver a medirse antes del retrato.
-      await pagina.evaluate(() => new Promise((listo) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(listo, 150)))));
-      await pagina.screenshot({ path: join(CAPTURAS, `${archivo}.png`), fullPage: !enHoja });
-      if (enHoja) await pagina.setViewportSize({ width, height });
+    if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
+    /** El último enlace pedido. Cada código sirve una vez: quien lo abre pone el suyo. */
+    const enlaceDelCorreo = (codigo) => `${google.enlaces.at(-1)}?apiKey=${PROVEEDOR_FALSO.VITE_FIREBASE_API_KEY}&oobCode=${codigo}&mode=signIn&lang=es`;
+    const nuevoGrupo = () => abrirGrupo({ navegador, google, origenPanel });
+    const grupos = [await nuevoGrupo(), await nuevoGrupo(), await nuevoGrupo()];
+    // Los que no miden el acceso entran **antes** de empezar: los enlaces del correo van a una sola lista, y el último
+    // tiene que ser el del que entra.
+    for (const [i, g] of grupos.slice(1).entries()) {
+      await g.ir('/admin/acceso', g.pagina.locator('#correo-acceso'));
+      await g.pagina.locator('#correo-acceso').fill(CORREO_DE_LA_DUENA);
+      await g.tocar(g.boton('Enviar enlace'), g.pagina.getByText('Te enviamos un enlace a'));
+      await g.ir(enlaceDelCorreo(`antes-${i}`), g.pagina.getByRole('heading', { name: 'Menú', exact: true }));
     }
 
-    async function medirBarraYTabla() {
-      await pagina.goto(`${origenPanel}/admin/menu`);
-      await pagina.locator(TABLA).getByText('1,043').waitFor();
-      // Y la lista: si llega después de bajar al final, «lo último» queda miles de px más abajo (rojo en la CI).
-      await pagina.getByRole('button', { name: /^Editar / }).first().waitFor();
-      await pagina.locator(`${NAV} a`).nth(4).waitFor();
-      if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
-      for (const ancho of ANCHOS) {
-        for (const letra of LETRAS) {
-          const donde = `${ancho} px al ${letra} %`;
-          await acomodar(pagina, ancho, letra);
-          const { letra: px, enlaces, altoBarra } = await barra(pagina);
-          comprobar(`${donde}: la letra está al ${letra} %`, Math.abs(px - (12 * letra) / 100) < 0.5, `${px} px`);
-          if (CAPTURAS) await pagina.screenshot({ path: join(CAPTURAS, `letra-${ancho}x${letra}-arriba.png`) });
+    // El acceso se mide antes de entrar; lo demás, con la sesión de la dueña. El alta va en orden, en su grupo.
+    const entradaYMenu = async (g) => {
+      const { pagina, pantalla, medirBarraYTabla, ir, tocar, boton, hoja, esperarUnRato } = g;
+      g.titulo('1. Entrar');
+      await pantalla('el acceso', () => ir('/admin/acceso', pagina.locator('#correo-acceso')));
+      await pantalla('el acceso con el enlace enviado', async () => {
+        await ir('/admin/acceso', pagina.locator('#correo-acceso'));
+        await pagina.locator('#correo-acceso').fill(CORREO_DE_LA_DUENA);
+        await tocar(boton('Enviar enlace'), pagina.getByText('Te enviamos un enlace a'));
+      });
+      // El enlace abierto donde no se guardó el correo (otro navegador): pide confirmarlo, y con él se entra.
+      const enlace = enlaceDelCorreo('el-que-se-mide');
+      await pantalla('el acceso, confirmar el correo', async () => {
+        await pagina.evaluate(() => sessionStorage.clear());
+        await ir(enlace, boton('Terminar de entrar'));
+      });
+      await pagina.locator('#correo-confirmar').fill(CORREO_DE_LA_DUENA);
+      await boton('Terminar de entrar').click();
+      await pagina.getByRole('heading', { name: 'Menú', exact: true }).waitFor();
 
-          const enBarra = await faltasEn(pagina, NAV);
-          for (const [i, e] of enlaces.slice(1).entries()) {
-            const antes = enlaces[i];
-            const hueco = e.izquierda - antes.derecha;
-            if (Math.abs(e.arriba - antes.arriba) < 1 && hueco < ENTRE_NOMBRES) enBarra.push(`pegados: «${antes.nombre}» y «${e.nombre}» (${Math.round(hueco)} px)`);
-          }
-          comprobar(
-            `${donde}: la barra enseña sus cinco nombres enteros, sin encimarse`,
-            enlaces.map((e) => e.nombre).join() === 'Menú,Mesas,Personal,Pedidos,Ajustes' && enBarra.length === 0,
-            enBarra.join('; '),
-          );
-          const chicos = enlaces.filter((e) => e.ancho < 44 || e.alto < 44);
-          comprobar(`${donde}: cada sección mide 44 px o más`, chicos.length === 0, chicos.map((e) => `${e.nombre} ${e.ancho}×${e.alto}`).join(', '));
-          const enTabla = await faltasEn(pagina, TABLA);
-          comprobar(`${donde}: la tabla de las cuentas, sin encimarse ni cortarse`, enTabla?.length === 0, enTabla?.join('; '));
-          const tabla = await cifrasEnSuSitio(pagina);
-          comprobar(`${donde}: cada cifra, con su cuenta y su periodo`, tabla.mal.length === 0, tabla.mal.join(', '));
-          if (ancho === 390 && letra === 100) {
-            const anchos = enlaces.map((e) => e.ancho);
-            comprobar(
-              `${donde}: como siempre, la barra en un renglón de 72 px y la tabla en columnas`,
-              new Set(enlaces.map((e) => Math.round(e.arriba))).size === 1 && Math.max(...anchos) - Math.min(...anchos) < 1 && Math.abs(altoBarra - 72) < 1 && tabla.columnas,
-              `${altoBarra} px; ${anchos.map(Math.round).join(', ')}`,
-            );
-          }
-          const pie = await alPie(pagina);
-          comprobar(`${donde}: la barra va al pie de la ventana y no tapa lo último`, pie.despegada <= 1 && pie.tapado === 0, `despegada ${pie.despegada} px, tapa ${pie.tapado} px`);
-          if (CAPTURAS) await pagina.screenshot({ path: join(CAPTURAS, `letra-${ancho}x${letra}-abajo.png`) });
-        }
-      }
-    }
+      g.titulo('2. La barra y la tabla');
+      await medirBarraYTabla();
 
-    const hoja = pagina.getByRole('dialog');
-    /** Más que los 600 ms en que un botón que acaba de aparecer o de moverse no responde (T-4.84). */
-    const RATO_MS = 700;
-    const ir = async (ruta, lista) => {
-      await pagina.goto(new URL(ruta, origenPanel).href);
-      await lista.waitFor();
-    };
-    const tocar = async (boton, lista = hoja) => {
-      await boton.click();
-      await lista.waitFor();
-    };
-    const boton = (nombre) => pagina.getByRole('button', { name: nombre });
-
-    // El acceso se mide antes de entrar; lo demás, con la sesión de la dueña.
-    console.log('1. Entrar');
-    await pantalla('el acceso', () => ir('/admin/acceso', pagina.locator('#correo-acceso')));
-    await pantalla('el acceso con el enlace enviado', async () => {
-      await ir('/admin/acceso', pagina.locator('#correo-acceso'));
-      await pagina.locator('#correo-acceso').fill(CORREO_DE_LA_DUENA);
-      await tocar(boton('Enviar enlace'), pagina.getByText('Te enviamos un enlace a'));
-    });
-    // El enlace abierto donde no se guardó el correo (otro navegador): pide confirmarlo, y con él se entra.
-    const enlace = `${google.enlaces.at(-1)}?apiKey=${PROVEEDOR_FALSO.VITE_FIREBASE_API_KEY}&oobCode=uno&mode=signIn&lang=es`;
-    await pantalla('el acceso, confirmar el correo', async () => {
-      await pagina.evaluate(() => sessionStorage.clear());
-      await ir(enlace, boton('Terminar de entrar'));
-    });
-    await pagina.locator('#correo-confirmar').fill(CORREO_DE_LA_DUENA);
-    await boton('Terminar de entrar').click();
-    await pagina.getByRole('heading', { name: 'Menú', exact: true }).waitFor();
-
-    console.log('2. La barra y la tabla');
-    await medirBarraYTabla();
-
-    console.log('3. El menú');
-    const menu = () => ir('/admin/menu', boton(/^Editar /).first());
-    await pantalla('el menú', async () => {
-      await menu();
-      await pagina.locator(TABLA).getByText('1,043').waitFor();
-      await pagina.getByRole('list', { name: 'Platillos por revisar' }).waitFor();
-    });
-    const editor = async () => {
-      await menu();
-      await tocar(boton('Editar Guacamole de la casa'));
-    };
-    await pantalla('el editor de un platillo', editor, '[role="dialog"]');
-    await pantalla(
-      'la foto del platillo',
-      async () => {
-        await editor();
-        await tocar(hoja.getByRole('button', { name: /^(Cambiar|Agregar) foto$/ }), hoja.getByRole('button', { name: 'Elegir foto' }).or(hoja.getByText('Elegir foto')).first());
-      },
-      '[role="dialog"]',
-    );
-    await pantalla(
-      'el recorte de la foto',
-      async () => {
-        await editor();
-        await hoja.getByRole('button', { name: /^(Cambiar|Agregar) foto$/ }).click();
-        await hoja.locator('input[type="file"]').setInputFiles(join(RAIZ, 'tests', 'fixtures', 'fotos', 'guacamole-de-la-casa.jpg'));
-        await hoja.getByRole('img', { name: 'Vista previa de la foto recortada' }).waitFor();
-      },
-      '[role="dialog"]',
-    );
-    const conAvisos = async () => {
-      await menu();
-      await tocar(boton('Agregar platillo').first());
-      await hoja.getByRole('textbox', { name: 'Nombre' }).fill('Elote preparado');
-      await hoja.getByRole('textbox', { name: 'Precio' }).fill('45');
-      await hoja.getByRole('textbox', { name: 'Descripción' }).fill('Con mayonesa y queso');
-      await tocar(hoja.getByRole('button', { name: 'Agregar platillo' }), hoja.getByRole('list', { name: 'Avisos de los alérgenos' }).getByRole('listitem').first());
-    };
-    await pantalla('el editor con avisos de alérgenos', conAvisos, '[role="dialog"]');
-    await pantalla(
-      'el editor que se contradice',
-      async () => {
-        await conAvisos();
-        const etiqueta = hoja.getByRole('textbox', { name: 'Etiquetas' });
-        await etiqueta.fill('Vegano');
-        await etiqueta.press('Enter');
-        await esperar(RATO_MS);
-        await tocar(hoja.getByRole('button', { name: 'Agregar platillo' }), hoja.getByText(/¿Qué es cierto\?/).first());
-      },
-      '[role="dialog"]',
-    );
-    await pantalla(
-      'descartar los cambios',
-      async () => {
+      g.titulo('3. El menú');
+      const menu = () => ir('/admin/menu', boton(/^Editar /).first());
+      await pantalla('el menú', async () => {
         await menu();
-        await tocar(boton('Agregar platillo').first());
-        await hoja.getByRole('textbox', { name: 'Nombre' }).fill('Elote preparado');
-        await tocar(hoja.getByRole('button', { name: 'Cancelar' }), hoja.getByText('¿Descartar los cambios?'));
-      },
-      '[role="dialog"]',
-    );
-    await pantalla(
-      'la baja de un platillo',
-      async () => {
+        await pagina.locator(TABLA).getByText('1,043').waitFor();
+        await pagina.getByRole('list', { name: 'Platillos por revisar' }).waitFor();
+      });
+      const editor = async () => {
         await menu();
-        await tocar(pagina.getByRole('switch', { name: 'Activo: Guacamole de la casa' }));
-      },
-      '[role="dialog"]',
-    );
-
-    console.log('4. Las mesas');
-    const mesas = () => ir('/admin/mesas', boton(/^Regenerar código de la mesa/).first());
-    await pantalla('las mesas', mesas);
-    await pantalla(
-      'agregar mesas',
-      async () => {
-        await mesas();
-        await tocar(boton('Agregar mesas').first());
-      },
-      '[role="dialog"]',
-    );
-    const regenerar = async () => {
-      await mesas();
-      await tocar(boton(/^Regenerar código de la mesa/).first());
-    };
-    await pantalla('regenerar el código', regenerar, '[role="dialog"]');
-    await pantalla('las mesas con un código nuevo', async () => {
-      await regenerar();
-      await tocar(hoja.getByRole('button', { name: 'Regenerar código' }), pagina.getByText(/^Código nuevo para la mesa/));
-    });
-
-    console.log('5. El personal');
-    // Un aparato autorizado y un código esperando: la sección de aparatos se ve entera.
-    await PersonalDeGuion.entrar(servidor, { aparato: 'Teléfono de la barra' });
-    await pedir(`${servidor.origen}/api/v1/op/aparatos/codigo`, { metodo: 'POST', puerto: servidor.puerto, cabeceras: { 'Content-Type': 'application/json' }, cuerpo: JSON.stringify({ slug: SLUG }) });
-    const personal = () => ir('/admin/personal', boton('Editar a Marisol'));
-    await pantalla('el personal', async () => {
-      await personal();
-      await boton('Renombrar Teléfono de la barra').waitFor();
-    });
-    const hojaDelPersonal = (nombre, que) =>
-      pantalla(
-        nombre,
+        await tocar(boton('Editar Guacamole de la casa'));
+      };
+      await pantalla('el editor de un platillo', editor, '[role="dialog"]');
+      await pantalla(
+        'la foto del platillo',
         async () => {
-          await personal();
-          await tocar(que().first());
+          await editor();
+          await tocar(hoja.getByRole('button', { name: /^(Cambiar|Agregar) foto$/ }), hoja.getByRole('button', { name: 'Elegir foto' }).or(hoja.getByText('Elegir foto')).first());
         },
         '[role="dialog"]',
       );
-    await hojaDelPersonal('agregar a una persona', () => boton('Agregar persona'));
-    await hojaDelPersonal('editar a una persona', () => boton('Editar a Marisol'));
-    await hojaDelPersonal('cambiar un PIN', () => boton('Cambiar el PIN de Marisol'));
-    await hojaDelPersonal('dar de baja a una persona', () => boton('Dar de baja a Marisol'));
-    await hojaDelPersonal('autorizar un aparato', () => boton('Autorizar un aparato'));
-    await hojaDelPersonal('renombrar un aparato', () => boton('Renombrar Teléfono de la barra'));
-    await hojaDelPersonal('dar de baja un aparato', () => boton('Dar de baja Teléfono de la barra'));
-    await hojaDelPersonal('descartar los códigos', () => boton('Descartar'));
+      await pantalla(
+        'el recorte de la foto',
+        async () => {
+          await editor();
+          await hoja.getByRole('button', { name: /^(Cambiar|Agregar) foto$/ }).click();
+          await hoja.locator('input[type="file"]').setInputFiles(join(RAIZ, 'tests', 'fixtures', 'fotos', 'guacamole-de-la-casa.jpg'));
+          await hoja.getByRole('img', { name: 'Vista previa de la foto recortada' }).waitFor();
+        },
+        '[role="dialog"]',
+      );
+      const conAvisos = async () => {
+        await menu();
+        await tocar(boton('Agregar platillo').first());
+        await hoja.getByRole('textbox', { name: 'Nombre' }).fill('Elote preparado');
+        await hoja.getByRole('textbox', { name: 'Precio' }).fill('45');
+        await hoja.getByRole('textbox', { name: 'Descripción' }).fill('Con mayonesa y queso');
+        await tocar(hoja.getByRole('button', { name: 'Agregar platillo' }), hoja.getByRole('list', { name: 'Avisos de los alérgenos' }).getByRole('listitem').first());
+      };
+      await pantalla('el editor con avisos de alérgenos', conAvisos, '[role="dialog"]');
+      await pantalla(
+        'el editor que se contradice',
+        async () => {
+          await conAvisos();
+          const etiqueta = hoja.getByRole('textbox', { name: 'Etiquetas' });
+          await etiqueta.fill('Vegano');
+          await etiqueta.press('Enter');
+          await esperarUnRato();
+          await tocar(hoja.getByRole('button', { name: 'Agregar platillo' }), hoja.getByText(/¿Qué es cierto\?/).first());
+        },
+        '[role="dialog"]',
+      );
+      await pantalla(
+        'descartar los cambios',
+        async () => {
+          await menu();
+          await tocar(boton('Agregar platillo').first());
+          await hoja.getByRole('textbox', { name: 'Nombre' }).fill('Elote preparado');
+          await tocar(hoja.getByRole('button', { name: 'Cancelar' }), hoja.getByText('¿Descartar los cambios?'));
+        },
+        '[role="dialog"]',
+      );
+      await pantalla(
+        'la baja de un platillo',
+        async () => {
+          await menu();
+          await tocar(pagina.getByRole('switch', { name: 'Activo: Guacamole de la casa' }));
+        },
+        '[role="dialog"]',
+      );
 
-    console.log('6. Los pedidos');
-    await pantalla('los pedidos', () => ir('/admin/pedidos', pagina.getByRole('heading', { name: /Pedidos/ }).first()));
-    await pantalla('una mesa en pedidos', () => ir(`/admin/pedidos/mesa/${mesaId}`, pagina.getByRole('heading', { name: /Mesa \d+/ }).first()));
-
-    console.log('7. Los ajustes');
-    const ajustes = () => ir('/admin/ajustes', pagina.getByRole('heading', { name: 'Avisos' }));
-    await pantalla('los ajustes', async () => {
-      await ajustes();
-      await boton('Conectar un iPhone').waitFor();
-      await pagina.getByRole('link', { name: 'Ir a Mesas' }).or(pagina.getByRole('heading', { name: 'Tus enlaces' })).first().waitFor();
-    });
-    await pantalla(
-      'conectar un iPhone',
-      async () => {
-        await ajustes();
-        await tocar(boton('Conectar un iPhone'));
-      },
-      '[role="dialog"]',
-    );
-    await pantalla(
-      'dar de baja el restaurante',
-      async () => {
-        await ajustes();
-        await tocar(boton(/^Dar de baja/).last());
-      },
-      '[role="dialog"]',
-    );
-
-    console.log('8. El alta');
-    const [restaurante, importacionId] = sql(
-      `select json_build_object('id', r.id, 'nombre', r.nombre, 'slug', r.slug), i.id from importacion_menu i join restaurante r on r.id = i.restaurante_id where r.id = '${rid}'`,
-    ).split('|');
-    const lasMesas = servidor.mesas().slice(0, 3).map(({ numero, codigo }) => ({ id: `m${numero}`, numero, capacidad: 4, activa: true, url: `${servidor.origen}/m/${codigo}`, codigo_publico: codigo }));
-    const equipo = [
-      { id: 'p1', nombre: 'Marisol', rol: 'capitan' },
-      { id: 'p2', nombre: 'Juan Carlos Hernández', rol: 'mesero' },
-    ];
-    /** El asistente en el paso que se pida, como si se reanudara. */
-    const alta = async (avance, lista) => {
-      // Una página del mismo origen sin la aplicación: deja el alta (que si no reescribe su avance) y no hay un panel a
-      // medio abrir que mande al acceso mientras se salta a la siguiente (en WebKit interrumpía la navegación).
-      await pagina.goto(`${origenPanel}/health`);
-      await pagina.evaluate(([clave, valor]) => (valor ? sessionStorage.setItem(clave, valor) : sessionStorage.removeItem(clave)), [
-        'carta.alta.progreso',
-        avance && JSON.stringify({ restaurante: JSON.parse(restaurante), importacionId: null, menuCreado: false, mesas: [], equipo: [], ...avance }),
-      ]);
-      await ir('/admin/alta', lista);
+      g.titulo('4. Los pedidos');
+      await pantalla('los pedidos', () => ir('/admin/pedidos', pagina.getByRole('heading', { name: /Pedidos/ }).first()));
+      await pantalla('una mesa en pedidos', () => ir(`/admin/pedidos/mesa/${mesaId}`, pagina.getByRole('heading', { name: /Mesa \d+/ }).first()));
     };
-    const paso = (nombre) => pagina.getByRole('heading', { name: nombre });
-    await pantalla('el alta, tu restaurante', () => alta(null, pagina.getByRole('textbox').first()));
-    await pantalla('el alta, tu carta', () => alta({ paso: 'carta' }, pagina.getByText('Elegir archivo PDF').or(pagina.locator('input[type="file"]')).first()));
-    await pantalla('el alta, con un archivo elegido', async () => {
-      await alta({ paso: 'carta' }, pagina.locator('input[type="file"]'));
-      await pagina.locator('input[type="file"]').setInputFiles({ name: 'carta-de-la-ceiba-de-temporada.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') });
-      await boton(/^Subir/).waitFor();
-    });
-    await pantalla('el alta, la carta leída', () => alta({ paso: 'carta', importacionId }, boton('Revisar mi carta')));
-    const revisa = () => alta({ paso: 'revisa', importacionId }, boton('Continuar'));
-    await pantalla('el alta, la revisión', async () => {
-      await revisa();
-      await pagina.getByText(/^Marcamos alérgenos en/).waitFor();
-    });
-    const antesDeSeguir = async () => {
-      await revisa();
-      // Con algo que decir: el precio que el lector no pudo leer y una descripción que nombra un alérgeno sin marcar.
-      const platillos = pagina.getByRole('textbox', { name: 'Platillo', exact: true });
-      const filaDe = async (nombre) =>
-        platillos.nth(await platillos.evaluateAll((els, n) => els.findIndex((el) => el.value === n), nombre)).locator('xpath=ancestor::li[1]');
-      await (await filaDe('Pescado zarandeado')).getByRole('textbox', { name: 'Precio', exact: true }).fill('230');
-      await (await filaDe('Guacamole de la casa')).getByLabel('Descripción').evaluate((el) => (el.focus(), el.setSelectionRange(el.value.length, el.value.length)));
-      await pagina.keyboard.type(', mayonesa');
-      await tocar(boton('Continuar'), pagina.getByRole('group', { name: 'Antes de seguir' }));
+    const mesasYPersonal = async (g) => {
+      const { pagina, pantalla, ir, tocar, boton, hoja } = g;
+      g.titulo('5. Las mesas');
+      const mesas = () => ir('/admin/mesas', boton(/^Regenerar código de la mesa/).first());
+      await pantalla('las mesas', mesas);
+      await pantalla(
+        'agregar mesas',
+        async () => {
+          await mesas();
+          await tocar(boton('Agregar mesas').first());
+        },
+        '[role="dialog"]',
+      );
+      const regenerar = async () => {
+        await mesas();
+        await tocar(boton(/^Regenerar código de la mesa/).first());
+      };
+      await pantalla('regenerar el código', regenerar, '[role="dialog"]');
+      await pantalla('las mesas con un código nuevo', async () => {
+        await regenerar();
+        await tocar(hoja.getByRole('button', { name: 'Regenerar código' }), pagina.getByText(/^Código nuevo para la mesa/));
+      });
+
+      g.titulo('6. El personal');
+      // Un aparato autorizado y un código esperando: la sección de aparatos se ve entera.
+      await PersonalDeGuion.entrar(servidor, { aparato: 'Teléfono de la barra' });
+      await pedir(`${servidor.origen}/api/v1/op/aparatos/codigo`, { metodo: 'POST', puerto: servidor.puerto, cabeceras: { 'Content-Type': 'application/json' }, cuerpo: JSON.stringify({ slug: SLUG }) });
+      const personal = () => ir('/admin/personal', boton('Editar a Marisol'));
+      await pantalla('el personal', async () => {
+        await personal();
+        await boton('Renombrar Teléfono de la barra').waitFor();
+      });
+      const hojaDelPersonal = (nombre, que) =>
+        pantalla(
+          nombre,
+          async () => {
+            await personal();
+            await tocar(que().first());
+          },
+          '[role="dialog"]',
+        );
+      await hojaDelPersonal('agregar a una persona', () => boton('Agregar persona'));
+      await hojaDelPersonal('editar a una persona', () => boton('Editar a Marisol'));
+      await hojaDelPersonal('cambiar un PIN', () => boton('Cambiar el PIN de Marisol'));
+      await hojaDelPersonal('dar de baja a una persona', () => boton('Dar de baja a Marisol'));
+      await hojaDelPersonal('autorizar un aparato', () => boton('Autorizar un aparato'));
+      await hojaDelPersonal('renombrar un aparato', () => boton('Renombrar Teléfono de la barra'));
+      await hojaDelPersonal('dar de baja un aparato', () => boton('Dar de baja Teléfono de la barra'));
+      await hojaDelPersonal('descartar los códigos', () => boton('Descartar'));
     };
-    await pantalla('el alta, antes de seguir', antesDeSeguir);
-    await pantalla('el alta, confirmar', async () => {
-      await antesDeSeguir();
-      await esperar(RATO_MS);
-      await tocar(boton('Continuar'), boton('Confirmar y crear mi menú'));
-    });
-    await pantalla('el alta, las mesas', () => alta({ paso: 'mesas' }, paso('¿Cuántas mesas tienes?')));
-    await pantalla('el alta, el personal', () => alta({ paso: 'personal', mesas: lasMesas }, paso(/equipo|personal|mesero/i)));
-    await pantalla('el alta, listo', () => alta({ paso: 'listo', mesas: lasMesas, equipo, menuCreado: true }, paso(/list[oa]/i)));
+    const ajustesYAlta = async (g) => {
+      const { pagina, pantalla, ir, tocar, boton, esperarUnRato } = g;
+      g.titulo('7. Los ajustes');
+      const ajustes = () => ir('/admin/ajustes', pagina.getByRole('heading', { name: 'Avisos' }));
+      await pantalla('los ajustes', async () => {
+        await ajustes();
+        await boton('Conectar un iPhone').waitFor();
+        await pagina.getByRole('link', { name: 'Ir a Mesas' }).or(pagina.getByRole('heading', { name: 'Tus enlaces' })).first().waitFor();
+      });
+      await pantalla(
+        'conectar un iPhone',
+        async () => {
+          await ajustes();
+          await tocar(boton('Conectar un iPhone'));
+        },
+        '[role="dialog"]',
+      );
+      await pantalla(
+        'dar de baja el restaurante',
+        async () => {
+          await ajustes();
+          await tocar(boton(/^Dar de baja/).last());
+        },
+        '[role="dialog"]',
+      );
+
+      g.titulo('8. El alta');
+      const [restaurante, importacionId] = sql(
+        `select json_build_object('id', r.id, 'nombre', r.nombre, 'slug', r.slug), i.id from importacion_menu i join restaurante r on r.id = i.restaurante_id where r.id = '${rid}'`,
+      ).split('|');
+      const lasMesas = servidor.mesas().slice(0, 3).map(({ numero, codigo }) => ({ id: `m${numero}`, numero, capacidad: 4, activa: true, url: `${servidor.origen}/m/${codigo}`, codigo_publico: codigo }));
+      const equipo = [
+        { id: 'p1', nombre: 'Marisol', rol: 'capitan' },
+        { id: 'p2', nombre: 'Juan Carlos Hernández', rol: 'mesero' },
+      ];
+      /** El asistente en el paso que se pida, como si se reanudara. */
+      const alta = async (avance, lista) => {
+        // Una página del mismo origen sin la aplicación: deja el alta (que si no reescribe su avance) y no hay un panel a
+        // medio abrir que mande al acceso mientras se salta a la siguiente (en WebKit interrumpía la navegación).
+        await pagina.goto(`${origenPanel}/health`);
+        await pagina.evaluate(([clave, valor]) => (valor ? sessionStorage.setItem(clave, valor) : sessionStorage.removeItem(clave)), [
+          'carta.alta.progreso',
+          avance && JSON.stringify({ restaurante: JSON.parse(restaurante), importacionId: null, menuCreado: false, mesas: [], equipo: [], ...avance }),
+        ]);
+        await ir('/admin/alta', lista);
+      };
+      const paso = (nombre) => pagina.getByRole('heading', { name: nombre });
+      await pantalla('el alta, tu restaurante', () => alta(null, pagina.getByRole('textbox').first()));
+      await pantalla('el alta, tu carta', () => alta({ paso: 'carta' }, pagina.getByText('Elegir archivo PDF').or(pagina.locator('input[type="file"]')).first()));
+      await pantalla('el alta, con un archivo elegido', async () => {
+        await alta({ paso: 'carta' }, pagina.locator('input[type="file"]'));
+        await pagina.locator('input[type="file"]').setInputFiles({ name: 'carta-de-la-ceiba-de-temporada.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') });
+        await boton(/^Subir/).waitFor();
+      });
+      await pantalla('el alta, la carta leída', () => alta({ paso: 'carta', importacionId }, boton('Revisar mi carta')));
+      const revisa = () => alta({ paso: 'revisa', importacionId }, boton('Continuar'));
+      await pantalla('el alta, la revisión', async () => {
+        await revisa();
+        await pagina.getByText(/^Marcamos alérgenos en/).waitFor();
+      });
+      const antesDeSeguir = async () => {
+        await revisa();
+        // Con algo que decir: el precio que el lector no pudo leer y una descripción que nombra un alérgeno sin marcar.
+        const platillos = pagina.getByRole('textbox', { name: 'Platillo', exact: true });
+        const filaDe = async (nombre) =>
+          platillos.nth(await platillos.evaluateAll((els, n) => els.findIndex((el) => el.value === n), nombre)).locator('xpath=ancestor::li[1]');
+        await (await filaDe('Pescado zarandeado')).getByRole('textbox', { name: 'Precio', exact: true }).fill('230');
+        await (await filaDe('Guacamole de la casa')).getByLabel('Descripción').evaluate((el) => (el.focus(), el.setSelectionRange(el.value.length, el.value.length)));
+        await pagina.keyboard.type(', mayonesa');
+        await tocar(boton('Continuar'), pagina.getByRole('group', { name: 'Antes de seguir' }));
+      };
+      await pantalla('el alta, antes de seguir', antesDeSeguir);
+      await pantalla('el alta, confirmar', async () => {
+        await antesDeSeguir();
+        await esperarUnRato();
+        await tocar(boton('Continuar'), boton('Confirmar y crear mi menú'));
+      });
+      await pantalla('el alta, las mesas', () => alta({ paso: 'mesas' }, paso('¿Cuántas mesas tienes?')));
+      await pantalla('el alta, el personal', () => alta({ paso: 'personal', mesas: lasMesas }, paso(/equipo|personal|mesero/i)));
+      await pantalla('el alta, listo', () => alta({ paso: 'listo', mesas: lasMesas, equipo, menuCreado: true }, paso(/list[oa]/i)));
+    };
+
+    // Si uno se cae, los demás terminan y dicen lo suyo antes de apagar el servidor.
+    const finales = await Promise.allSettled([entradaYMenu, mesasYPersonal, ajustesYAlta].map((correr, i) => correr(grupos[i]).finally(grupos[i].decirTodo)));
+    const caido = finales.find((final) => final.status === 'rejected');
+    if (caido) throw caido.reason;
   } finally {
     await navegador?.close();
     await servidor?.detener();
