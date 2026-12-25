@@ -239,13 +239,8 @@ async def test_quitar_que_llega_mientras_se_activa(
     assert await e.cuantas() == 1 and await e.le_suena()
 
 
-@pytest.mark.ac("AC-45.35")
-async def test_dos_aparatos_que_se_cambian_la_direccion_a_la_vez(
-    escena: Escena, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Cada uno borra la suya y pide la del otro: sin tomarlas en orden, 34 de 36 cruces acababan en un abrazo
-    mortal (medido el 25 de diciembre de 2026)."""
-    e = escena
+async def _dos_que_se_cambian(e: Escena) -> list[tuple[Escena, Que]]:
+    """Dos aparatos con sus avisos, por el id de su suscripción, y cada uno pidiendo la dirección del otro."""
     async with e.mesa.fabrica() as s:
         fila, _ = await autorizar(s, e.mesa.restaurante_id)
     otro = dataclasses.replace(e, aparato=fila.id)
@@ -253,23 +248,51 @@ async def test_dos_aparatos_que_se_cambian_la_direccion_a_la_vez(
     x, y = Navegador.nuevo(), Navegador.nuevo()
     await e.haz(e.activar(aqui, x))
     await e.haz(otro.activar(alla, y))
+    async with e.mesa.fabrica() as s:
+        por_id = await s.scalars(
+            select(SuscripcionPersonal.aparato_id)
+            .where(SuscripcionPersonal.restaurante_id == e.mesa.restaurante_id)
+            .order_by(SuscripcionPersonal.id)
+        )
+    dos = {e.aparato: (e, e.activar(aqui, y)), otro.aparato: (otro, otro.activar(alla, x))}
+    return [dos[a] for a in por_id]
+
+
+@pytest.mark.ac("AC-45.35")
+async def test_dos_aparatos_que_se_cambian_la_direccion_a_la_vez(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cada uno borra la suya y pide la del otro: sin tomarlas antes, 34 de 36 cruces acababan en un abrazo
+    mortal (medido el 25 de diciembre de 2026)."""
+    e = escena
+    (a, pide_a), (b, pide_b) = await _dos_que_se_cambian(e)
     toma = telefonos_personal._tomar_las_que_toca
     async with (
-        detenida(
-            e,
-            monkeypatch,
-            telefonos_personal,
-            toma.__name__,
-            e.activar(aqui, y),
-            antes=toma,
-        ) as uno,
-        corre(e, otro.activar(alla, x)) as dos,
+        detenida(e, monkeypatch, telefonos_personal, toma.__name__, pide_a, antes=toma) as uno,
+        corre(e, pide_b) as dos,
     ):
         await espera_a(e, dos.c, uno.c)
         uno.seguir.set()
         respuestas = await terminan(uno, dos)
     assert [_codigo(r) for r in respuestas] == ["SUSCRIPCION_NO_VALIDA"] * 2
-    assert (await e.cuantas(), await otro.cuantas()) == (1, 1)
+    assert (await a.cuantas(), await b.cuantas()) == (1, 1)
+
+
+@pytest.mark.ac("AC-45.35")
+async def test_las_dos_suscripciones_se_toman_por_id(escena: Escena) -> None:
+    """Quien tiene la de id mayor espera por la otra sin haber tomado la suya."""
+    e = escena
+    (menor, _), (mayor, pide) = await _dos_que_se_cambian(e)
+    toma = "SELECT 1 FROM suscripcion_personal WHERE aparato_id = :a FOR UPDATE"
+    async with (
+        carreras_pruebas.testigo(e, toma, a=menor.aparato) as t,
+        corre(e, pide) as uno,
+    ):
+        await espera_a(e, uno.c, t)
+        async with carreras_pruebas.testigo(e, toma + " NOWAIT", a=mayor.aparato):
+            pass
+        await t.s.rollback()
+        assert [_codigo(r) for r in await terminan(uno)] == ["SUSCRIPCION_NO_VALIDA"]
 
 
 @pytest.mark.ac("AC-41.12")
