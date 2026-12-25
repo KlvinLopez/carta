@@ -1,5 +1,6 @@
 /* Asistente de alta · teléfono primero (390 px); en escritorio los pasos se centran en una columna ancha. */
 .asistente {
+  container-type: inline-size;
   gap: var(--esp-5);
 }
 
@@ -80,7 +81,7 @@
 }
 
 .tituloPaso {
-  font-size: 1.875rem;
+  font-size: min(1.875rem, 12vw);
   line-height: 1.15;
   color: var(--carbon);
 }
@@ -333,6 +334,7 @@ div.mensajeError {
 }
 
 .chipsBloque {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--esp-2);
@@ -389,6 +391,28 @@ div.mensajeError {
 .agregarChip {
   display: flex;
   gap: var(--esp-2);
+}
+
+.agregarChip .entrada::placeholder {
+  font-size: min(1rem, 7cqi);
+}
+
+/* Campo y «Agregar» no caben lado a lado: con la letra grande (o a 375 px en la revisión) y en un teléfono de 320. Las
+   consultas de medios miden la letra del navegador y no la de la raíz: la de 22rem es la del teléfono angosto. */
+@container (max-width: 16.5rem) {
+  .agregarChip {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 22rem) {
+  .agregarChip {
+    flex-direction: column;
+  }
+  .categoria,
+  .platillo {
+    padding: var(--esp-3);
+  }
 }
 
 .sugerencias {
@@ -686,4 +710,13 @@ div.mensajeError {
 .antesDeSeguirNombre {
   overflow-wrap: anywhere;
   font-weight: 600;
+}
+
+/* Letra grande en un teléfono: nombre y precio, y las dos cuentas del resumen, uno debajo del otro (T-4.90). */
+@container (max-width: 15rem) {
+  .platilloCabecera,
+  .varianteFila,
+  .resumen {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

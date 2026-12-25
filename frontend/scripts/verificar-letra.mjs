@@ -1,25 +1,26 @@
 #!/usr/bin/env node
 /**
- * El panel con la letra grande y en un teléfono angosto (T-4.88), contra uvicorn con dos workers. Google y Firebase se
- * simulan: nada sale a internet.
+ * El panel con la letra grande y en un teléfono angosto (T-4.88, T-4.90), contra uvicorn con dos workers. Google y
+ * Firebase se simulan: nada sale a internet.
  *
  *   npm --prefix frontend ci
  *   node frontend/scripts/verificar-letra.mjs              # comprueba
- *   node frontend/scripts/verificar-letra.mjs <carpeta>    # además guarda capturas de la barra y la tabla
+ *   node frontend/scripts/verificar-letra.mjs <carpeta>    # además guarda las capturas, también a 430, 768 y 1100 px
  *
- * A 320, 375 y 390 px, con la letra al 100 % y al 200 % (la del navegador, no el zoom):
- * - **comprueba** la barra de secciones y la tabla de las cuentas: ningún texto encima de otro, partido, fuera de su
- *   botón o celda ni de la pantalla (se comparan las cajas de los textos: el `scrollWidth` de la página no ve dos rótulos
- *   encimados), cada sección de 44 px o más y la barra sin tapar lo último;
- * - **apunta**, sin ponerse en rojo, lo mismo en las demás pantallas del panel: son de otras tareas.
+ * A 320, 375 y 390 px, con la letra al 100 % y al 200 % (la del navegador, no el zoom), **comprueba** la barra de
+ * secciones, la tabla de las cuentas y cada pantalla y hoja del panel: ningún texto encima de otro, partido, cortado,
+ * fuera de su botón o celda ni de la pantalla (se comparan las cajas de los textos: el `scrollWidth` de la página no ve
+ * dos rótulos encimados), y ningún control de menos de 44 px ni encimado con otro. En la barra, además, cada sección de
+ * 44 px o más y sin tapar lo último. **Una pantalla u hoja nueva del panel entra en la lista de `main`.**
  *
  * Las cuentas de la tarjeta se contestan fijas y grandes: la medida no depende del día ni de la semilla.
  */
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { abrirNavegador, decir, esperarA, limpio, prepararServidor, resumirMotor, SLUG, WEBKIT } from './comun.mjs';
+import { abrirNavegador, decir, esperar, limpio, pedir, PersonalDeGuion, prepararServidor, RAIZ, resumirMotor, SLUG, WEBKIT } from './comun.mjs';
 import { construir } from './construccion.mjs';
 import { CORREO_DE_LA_DUENA, POLITICA_DE_ACCESO, proveedor, PROVEEDOR_FALSO, tokenDeDuena } from './frente.mjs';
 import { DE_GOOGLE_CODIGO } from './google.mjs';
@@ -32,7 +33,13 @@ const ALTO = 844;
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 45;
+const PASOS = 303;
+
+/**
+ * Lo que ya se cortaba con la letra normal y no se quita sin mover algo a 390 px: lo decide quien lleva el plan (04 §11,
+ * T-4.90). Se dice y no pone en rojo; si crece, o si sale en otro sitio, sí.
+ */
+const CONOCIDA = { pantallas: /^el alta, (la revisión|antes de seguir)$/, ancho: 390, letra: 100, texto: 'Escribe y presiona Enter', tope: 48 };
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -71,35 +78,55 @@ async function acomodar(pagina, ancho, letra) {
 }
 
 /**
- * Los textos a la vista dentro de `raiz`, comparados entre sí y con sus cajas. Cada falta, en una frase con sus px:
- * encimados (dos textos en el mismo sitio), partidos (una palabra en dos renglones), fuera de su botón, enlace o celda,
- * fuera de la pantalla y cortados (con puntos suspensivos o recortados).
+ * Lo que está mal dentro de `raiz`, en frases con sus px. **Los textos a la vista**, comparados entre sí y con sus cajas:
+ * encimados (dos en el mismo sitio), partidos (una palabra en dos renglones; una dirección o un correo, que no caben, sí
+ * pueden), fuera de su botón, enlace, celda o renglón, fuera de la pantalla, y cortados (recortados, con puntos
+ * suspensivos, o la pista de un campo que no cabe en él). **Los controles**: de menos de 44 px (con lo que un `::after`
+ * les extiende), encimados entre sí o fuera de la caja que los lleva. Lo que una caja con `overflow: hidden` esconde no
+ * cuenta como encimado: sale como cortado.
  */
-const faltasEn = (pagina, raiz) =>
-  pagina.evaluate((selector) => {
+const faltasEn = (pagina, raiz, conocida = null) =>
+  pagina.evaluate(([selector, conocida]) => {
     const ancho = document.documentElement.clientWidth;
     const redondo = (n) => Math.round(n);
+    const base = document.querySelector(selector);
+    if (!base) return null;
     const escondido = (el) => {
       if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return true;
       const caja = el.getBoundingClientRect();
       return caja.width <= 1 || caja.height <= 1; // lo que sólo oye el lector de pantalla
     };
+    const nombreDe = (el) => `«${(el.getAttribute('aria-label') || el.textContent || el.getAttribute('placeholder') || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 30)}»`;
+    /** La parte de un rectángulo que las cajas que recortan o desplazan dejan ver. */
+    const aLaVista = (el, c) => {
+      let { left: l, right: r, top: t, bottom: b } = c;
+      for (let de = el; de && de !== base.parentElement; de = de.parentElement) {
+        const estilo = getComputedStyle(de);
+        const marco = de.getBoundingClientRect();
+        // La propia caja no recorta su texto a lo ancho: eso es «cortado», no «escondido».
+        if (estilo.overflowX !== 'visible') [l, r] = [Math.max(l, marco.left), Math.min(r, marco.right)];
+        if (estilo.overflowY !== 'visible') [t, b] = [Math.max(t, marco.top), Math.min(b, marco.bottom)];
+      }
+      return r - l > 0.5 && b - t > 0.5 ? { l, r, t, b } : null;
+    };
     const trozos = [];
     const partidos = [];
-    const base = document.querySelector(selector);
-    if (!base) return null;
     const paseo = document.createTreeWalker(base, NodeFilter.SHOW_TEXT);
     for (let nodo = paseo.nextNode(); nodo; nodo = paseo.nextNode()) {
       const el = nodo.parentElement;
-      if (!el || el.closest('svg, select, option') || escondido(el)) continue;
+      if (!el || el.closest('svg, select, option, textarea') || escondido(el)) continue;
       for (const palabra of nodo.data.matchAll(/\S+/g)) {
         const rango = document.createRange();
         rango.setStart(nodo, palabra.index);
         rango.setEnd(nodo, palabra.index + palabra[0].length);
         const cajas = [...rango.getClientRects()].filter((c) => c.width > 0.5);
-        // Un guion propio («auto-servicio») puede partir: no es cortar una palabra.
-        if (cajas.length > 1 && !palabra[0].includes('-') && new Set(cajas.map((c) => redondo(c.top))).size > 1) partidos.push(`«${palabra[0]}»`);
-        for (const c of cajas) trozos.push({ nodo, el, texto: palabra[0], l: c.left, r: c.right, t: c.top, b: c.bottom });
+        // Un guion propio («auto-servicio») puede partir, y una dirección o un correo también: no es cortar una palabra.
+        const puede = /-|@|:\/\/|\/\w|\w\.[a-z]{2,}(\/|$)/i.test(palabra[0]);
+        if (cajas.length > 1 && !puede && new Set(cajas.map((c) => redondo(c.top))).size > 1) partidos.push(`«${palabra[0]}»`);
+        for (const c of cajas) {
+          const v = aLaVista(el, c);
+          if (v) trozos.push({ nodo, el, texto: palabra[0], ...v });
+        }
       }
     }
     const encimados = new Map();
@@ -116,29 +143,116 @@ const faltasEn = (pagina, raiz) =>
     const salidos = new Map();
     const fuera = new Map();
     for (const t of trozos) {
-      const caja = t.el.closest('a, button, th, td, label, li')?.getBoundingClientRect();
-      const sobra = caja ? Math.max(caja.left - t.l, t.r - caja.right) : 0;
-      if (sobra > 1) salidos.set(`«${t.texto}»`, redondo(sobra));
+      const control = t.el.closest('a, button, th, td, label, li');
+      let renglon = t.el;
+      while (renglon !== base && getComputedStyle(renglon).display === 'inline') renglon = renglon.parentElement;
+      for (const marco of [control, renglon]) {
+        if (!marco) continue;
+        const caja = marco.getBoundingClientRect();
+        const sobra = Math.max(caja.left - t.l, t.r - caja.right);
+        if (sobra > 1) salidos.set(`«${t.texto}»`, Math.max(redondo(sobra), salidos.get(`«${t.texto}»`) ?? 0));
+      }
       const lejos = Math.max(-t.l, t.r - ancho);
       if (lejos > 1) fuera.set(`«${t.texto}»`, redondo(lejos));
     }
+
     const cortados = [];
+    const lienzo = document.createElement('canvas').getContext('2d');
+    // La pista de un campo puede llevar su propia letra (`::placeholder`). Se pregunta si este motor la sabe decir.
+    const sabeDeLaPista = (() => {
+      const hoja = new CSSStyleSheet();
+      hoja.replaceSync('.sonda-de-pista::placeholder { font-size: 7px }');
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, hoja];
+      const campo = Object.assign(document.createElement('input'), { className: 'sonda-de-pista', placeholder: 'x' });
+      document.body.append(campo);
+      const si = getComputedStyle(campo, '::placeholder').fontSize === '7px';
+      campo.remove();
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((otra) => otra !== hoja);
+      return si;
+    })();
     for (const el of [base, ...base.querySelectorAll('*')]) {
-      if (el.closest('select') || escondido(el) || !el.textContent.trim()) continue;
+      if (el.closest('select, svg') || escondido(el)) continue;
       const estilo = getComputedStyle(el);
-      const recorta = estilo.overflowX !== 'visible' && estilo.overflowX !== 'auto' && estilo.overflowX !== 'scroll';
-      const sobra = el.scrollWidth - el.clientWidth;
-      if (recorta && sobra > 1) cortados.push(`«${el.textContent.trim().slice(0, 30)}» ${sobra} px`);
+      if (el.matches('input, select')) {
+        const pista = !el.matches('select') && !el.value;
+        const texto = el.matches('select')
+          ? el.selectedOptions[0]?.text
+          : ['text', 'search', 'email', 'tel', 'number', 'password'].includes(el.type) && (pista ? sabeDeLaPista && el.placeholder : el.value.length <= 6 && el.value);
+        if (texto) {
+          const letra = pista ? getComputedStyle(el, '::placeholder') : estilo;
+          lienzo.font = `${letra.fontWeight} ${letra.fontSize} ${letra.fontFamily}`;
+          const flecha = el.matches('select') && estilo.appearance !== 'none' ? 16 : 0;
+          // No `clientWidth`: en un campo, Chromium ya le quita el relleno y WebKit no.
+          const relleno = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((suma, lado) => suma + parseFloat(estilo[lado]), 0);
+          const sobra = lienzo.measureText(texto).width - (el.offsetWidth - relleno - flecha);
+          if (sobra > 1 && !(conocida?.texto === texto && sobra <= conocida.tope)) cortados.push(`${el.matches('select') ? 'lo elegido' : 'en el campo'} «${texto}» ${redondo(sobra)} px`);
+        }
+        continue;
+      }
+      if (!el.textContent.trim()) continue;
+      const recorta = (eje) => ['hidden', 'clip'].includes(eje);
+      const ancho_ = el.scrollWidth - el.clientWidth;
+      if (recorta(estilo.overflowX) && ancho_ > 1) cortados.push(`«${el.textContent.trim().slice(0, 30)}» ${ancho_} px`);
+      const alto = el.scrollHeight - el.clientHeight;
+      // Lo que rebasa por abajo el rabillo de una «j» (menos de 0.1 em) no es un renglón cortado.
+      if (recorta(estilo.overflowY) && alto > Math.max(2, 0.1 * parseFloat(estilo.fontSize))) cortados.push(`«${el.textContent.trim().slice(0, 30)}» ${alto} px de alto`);
     }
+
+    // ── Controles ────────────────────────────────────────────────────────────────────────────────────────────────
+    const masAlla = (el) => {
+      const { content, position, top, bottom, left, right } = getComputedStyle(el, '::after');
+      if (content === 'none' || position !== 'absolute') return [0, 0];
+      const mas = (v) => Math.max(0, -parseFloat(v) || 0);
+      return [mas(left) + mas(right), mas(top) + mas(bottom)];
+    };
+    const controles = [...base.querySelectorAll('a[href], button, input, select, textarea')].filter(
+      (el) => !escondido(el) && !(el.matches('input[type="checkbox"], input[type="radio"]') && el.closest('label')),
+    );
+    const chicos = [];
+    for (const el of controles) {
+      const c = el.getBoundingClientRect();
+      const [ex, ey] = masAlla(el);
+      if (c.width + ex < 43.5 || c.height + ey < 43.5) chicos.push(`${nombreDe(el)} ${redondo(c.width + ex)}×${redondo(c.height + ey)}`);
+    }
+    const sueltos = controles.filter((el) => getComputedStyle(el).position !== 'absolute');
+    const pisados = [];
+    for (let i = 0; i < sueltos.length; i++) {
+      for (let j = i + 1; j < sueltos.length; j++) {
+        if (sueltos[i].contains(sueltos[j]) || sueltos[j].contains(sueltos[i])) continue;
+        // Lo que ya salió de la zona que desplaza no está encima de nada.
+        const [a, b] = [sueltos[i], sueltos[j]].map((el) => aLaVista(el, el.getBoundingClientRect()));
+        if (!a || !b) continue;
+        const dx = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+        const dy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+        if (dx > 1 && dy > 1) pisados.push(`${nombreDe(sueltos[i])} y ${nombreDe(sueltos[j])} ${redondo(dx)}×${redondo(dy)}`);
+      }
+    }
+    // Lo que sobresale de la caja que lo lleva (un botón más ancho que su tarjeta, sin salirse de la pantalla). Se
+    // toleran los márgenes negativos de la «×» y del asa; se dice sólo el de más afuera.
+    const desbordan = [];
+    const conTexto = [...base.querySelectorAll('*')].filter((el) => !el.closest('svg, select') && !escondido(el) && getComputedStyle(el).position !== 'absolute');
+    for (const el of conTexto) {
+      const padre = el.parentElement;
+      if (padre === null || getComputedStyle(padre).display === 'contents' || desbordan.some(([d]) => d.contains(el))) continue;
+      const c = el.getBoundingClientRect();
+      const p = padre.getBoundingClientRect();
+      const sobra = Math.max(p.left - c.left, c.right - p.right);
+      if (sobra > 10) desbordan.push([el, `${nombreDe(el)} ${redondo(sobra)} px`]);
+    }
+
     const lista = (mapa, que) => (mapa.size ? [`${que} ${[...mapa].map(([k, px]) => `${k} ${px} px`).join(', ')}`] : []);
+    const suelta = (cosas, que) => (cosas.length ? [`${que} ${[...new Set(cosas)].join(', ')}`] : []);
     return [
       ...lista(encimados, 'encimados:'),
-      ...(partidos.length ? [`partidos: ${[...new Set(partidos)].join(', ')}`] : []),
+      ...suelta(partidos, 'partidos:'),
       ...lista(salidos, 'se salen de su caja:'),
       ...lista(fuera, 'fuera de la pantalla:'),
-      ...(cortados.length ? [`cortados: ${cortados.join(', ')}`] : []),
+      ...suelta(cortados, 'cortados:'),
+      ...suelta(chicos, 'menos de 44 px:'),
+      ...suelta(pisados, 'controles encimados:'),
+      ...suelta(desbordan.map(([, t]) => t), 'sobresalen:'),
     ];
-  }, raiz);
+  }, [raiz, conocida]);
 
 const NAV = 'nav[aria-label="Secciones del panel"]';
 const TABLA = 'table[aria-label="Tu restaurante hoy y esta semana"]';
@@ -225,7 +339,8 @@ async function main() {
     const dist = await construir(carpeta, 'hoy');
     const token = tokenDeDuena();
     const google = proveedor({ token, uid: 'duena', dominios: ['panel.localhost'] });
-    servidor = await prepararServidor({ dist, token, entorno: { ...POLITICA_DE_ACCESO } });
+    // Con la llave de los avisos, Ajustes trae también «Avisos» y «Conectar un iPhone».
+    servidor = await prepararServidor({ dist, token, entorno: { ...POLITICA_DE_ACCESO, AVISOS_LLAVE: randomBytes(32).toString('base64') } });
     const { origenPanel, sql } = servidor;
     const rid = sql(`select id from restaurante where slug = '${SLUG}'`);
     const mesaId = sql(`select id from mesa where restaurante_id = '${rid}' order by numero limit 1`);
@@ -237,6 +352,8 @@ async function main() {
       locale: 'es-MX',
       reducedMotion: 'reduce',
       viewport: { width: 390, height: ALTO },
+      // Con el dedo, como en un teléfono: salen también los botones que sólo tiene un teléfono («Usar este teléfono»).
+      hasTouch: true,
       ...(CAPTURAS && { deviceScaleFactor: 2 }),
       ...(WEBKIT && { serviceWorkers: 'block' }),
     });
@@ -261,92 +378,329 @@ async function main() {
     );
     await contexto.route('**/api/v1/admin/restaurantes/*/resumen', (ruta) => ruta.fulfill({ json: RESUMEN }));
     const pagina = await contexto.newPage();
+    // El alta avisa antes de salir de ella; aquí se sale.
+    pagina.on('dialog', (d) => void d.accept());
 
-    /** Cada pantalla se abre y se mide con las cuatro medidas. `lista` prueba que se abrió. */
-    async function recorrer(nombre, ruta, lista, raiz = 'main') {
+    /**
+     * Una pantalla u hoja: `abrir` la deja puesta (a 390 px y al 100 %) y se mide en los seis tamaños. `raiz` es lo que se
+     * mide: `main`, o la hoja. Con carpeta, deja la captura de cada tamaño y, de las hojas, la hoja entera.
+     */
+    async function pantalla(nombre, abrir, raiz = 'main') {
       await pagina.setViewportSize({ width: 390, height: ALTO });
-      await pagina.goto(`${origenPanel}${ruta}`);
-      const abrio = await lista(pagina).waitFor().then(() => true, () => false);
-      comprobar(`${nombre}: se abre`, abrio);
+      await ponerLetra(pagina, 100);
+      let error = '';
+      const abrio = await abrir().then(
+        () => true,
+        (e) => ((error = String(e.message).split('\n')[0]), false),
+      );
+      comprobar(`${nombre}: se abre`, abrio, error);
       if (!abrio) return;
+      const archivo = nombre.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+      const enHoja = raiz !== 'main';
       for (const ancho of ANCHOS) {
         for (const letra of LETRAS) {
           await acomodar(pagina, ancho, letra);
-          const faltas = await faltasEn(pagina, raiz);
+          const conocida = CONOCIDA.pantallas.test(nombre) && CONOCIDA.ancho === ancho && CONOCIDA.letra === letra ? CONOCIDA : null;
+          if (conocida) decir(`  · conocido y sin corregir: en ${nombre}, ${ancho} px al ${letra} %, la pista «${conocida.texto}» sale cortada`);
+          const faltas = (await faltasEn(pagina, raiz, conocida)) ?? [`no está ${raiz}`];
           const sobra = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
           if (sobra > 1) faltas.push(`la página desborda ${sobra} px`);
-          if (faltas.length) decir(`  · apunta ${nombre}, ${ancho} px al ${letra} % — ${faltas.join('; ')}`);
+          comprobar(`${nombre}, ${ancho} px al ${letra} %`, faltas.length === 0, faltas.join('; '));
+          if (CAPTURAS) await retratar(`${archivo}-${ancho}x${letra}`, enHoja);
+        }
+      }
+      // Con la letra normal y más ancho, para comparar antes y después: ahí nada debe moverse.
+      if (CAPTURAS) {
+        for (const ancho of [430, 768, 1100]) {
+          await acomodar(pagina, ancho, 100);
+          await retratar(`${archivo}-${ancho}x100`, enHoja);
         }
       }
       await ponerLetra(pagina, 100);
+      await pagina.setViewportSize({ width: 390, height: ALTO });
+    }
+    /** Una hoja no crece más del 88 % de la ventana: se retrata con una ventana muy alta, para verla entera. */
+    async function retratar(archivo, enHoja) {
+      const { width, height } = pagina.viewportSize();
+      if (enHoja) await pagina.setViewportSize({ width, height: 2600 });
+      // La hoja mide en `dvh`: se le dan dos cuadros para volver a medirse antes del retrato.
+      await pagina.evaluate(() => new Promise((listo) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(listo, 150)))));
+      await pagina.screenshot({ path: join(CAPTURAS, `${archivo}.png`), fullPage: !enHoja });
+      if (enHoja) await pagina.setViewportSize({ width, height });
     }
 
-    const titulo = (texto) => (p) => p.getByRole('heading', { name: texto }).first();
+    async function medirBarraYTabla() {
+      await pagina.goto(`${origenPanel}/admin/menu`);
+      await pagina.locator(TABLA).getByText('1,043').waitFor();
+      // Y la lista: si llega después de bajar al final, «lo último» queda miles de px más abajo (rojo en la CI).
+      await pagina.getByRole('button', { name: /^Editar / }).first().waitFor();
+      await pagina.locator(`${NAV} a`).nth(4).waitFor();
+      if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
+      for (const ancho of ANCHOS) {
+        for (const letra of LETRAS) {
+          const donde = `${ancho} px al ${letra} %`;
+          await acomodar(pagina, ancho, letra);
+          const { letra: px, enlaces, altoBarra } = await barra(pagina);
+          comprobar(`${donde}: la letra está al ${letra} %`, Math.abs(px - (12 * letra) / 100) < 0.5, `${px} px`);
+          if (CAPTURAS) await pagina.screenshot({ path: join(CAPTURAS, `letra-${ancho}x${letra}-arriba.png`) });
+
+          const enBarra = await faltasEn(pagina, NAV);
+          for (const [i, e] of enlaces.slice(1).entries()) {
+            const antes = enlaces[i];
+            const hueco = e.izquierda - antes.derecha;
+            if (Math.abs(e.arriba - antes.arriba) < 1 && hueco < ENTRE_NOMBRES) enBarra.push(`pegados: «${antes.nombre}» y «${e.nombre}» (${Math.round(hueco)} px)`);
+          }
+          comprobar(
+            `${donde}: la barra enseña sus cinco nombres enteros, sin encimarse`,
+            enlaces.map((e) => e.nombre).join() === 'Menú,Mesas,Personal,Pedidos,Ajustes' && enBarra.length === 0,
+            enBarra.join('; '),
+          );
+          const chicos = enlaces.filter((e) => e.ancho < 44 || e.alto < 44);
+          comprobar(`${donde}: cada sección mide 44 px o más`, chicos.length === 0, chicos.map((e) => `${e.nombre} ${e.ancho}×${e.alto}`).join(', '));
+          const enTabla = await faltasEn(pagina, TABLA);
+          comprobar(`${donde}: la tabla de las cuentas, sin encimarse ni cortarse`, enTabla?.length === 0, enTabla?.join('; '));
+          const tabla = await cifrasEnSuSitio(pagina);
+          comprobar(`${donde}: cada cifra, con su cuenta y su periodo`, tabla.mal.length === 0, tabla.mal.join(', '));
+          if (ancho === 390 && letra === 100) {
+            const anchos = enlaces.map((e) => e.ancho);
+            comprobar(
+              `${donde}: como siempre, la barra en un renglón de 72 px y la tabla en columnas`,
+              new Set(enlaces.map((e) => Math.round(e.arriba))).size === 1 && Math.max(...anchos) - Math.min(...anchos) < 1 && Math.abs(altoBarra - 72) < 1 && tabla.columnas,
+              `${altoBarra} px; ${anchos.map(Math.round).join(', ')}`,
+            );
+          }
+          const pie = await alPie(pagina);
+          comprobar(`${donde}: la barra va al pie de la ventana y no tapa lo último`, pie.despegada <= 1 && pie.tapado === 0, `despegada ${pie.despegada} px, tapa ${pie.tapado} px`);
+          if (CAPTURAS) await pagina.screenshot({ path: join(CAPTURAS, `letra-${ancho}x${letra}-abajo.png`) });
+        }
+      }
+    }
+
+    const hoja = pagina.getByRole('dialog');
+    /** Más que los 600 ms en que un botón que acaba de aparecer o de moverse no responde (T-4.84). */
+    const RATO_MS = 700;
+    const ir = async (ruta, lista) => {
+      await pagina.goto(`${origenPanel}${ruta}`);
+      await lista.waitFor();
+    };
+    const tocar = async (boton, lista = hoja) => {
+      await boton.click();
+      await lista.waitFor();
+    };
+    const boton = (nombre) => pagina.getByRole('button', { name: nombre });
 
     // El acceso se mide antes de entrar; lo demás, con la sesión de la dueña.
     console.log('1. Entrar');
-    await recorrer('el acceso', '/admin/acceso', (p) => p.locator('#correo-acceso'));
-    await pagina.setViewportSize({ width: 390, height: ALTO });
-    await pagina.locator('#correo-acceso').fill(CORREO_DE_LA_DUENA);
-    await pagina.getByRole('button', { name: 'Enviar enlace' }).click();
-    await pagina.getByText('Te enviamos un enlace a').waitFor();
+    await pantalla('el acceso', () => ir('/admin/acceso', pagina.locator('#correo-acceso')));
+    await pantalla('el acceso con el enlace enviado', async () => {
+      await ir('/admin/acceso', pagina.locator('#correo-acceso'));
+      await pagina.locator('#correo-acceso').fill(CORREO_DE_LA_DUENA);
+      await tocar(boton('Enviar enlace'), pagina.getByText('Te enviamos un enlace a'));
+    });
     await pagina.goto(`${google.enlaces.at(-1)}?apiKey=${PROVEEDOR_FALSO.VITE_FIREBASE_API_KEY}&oobCode=uno&mode=signIn&lang=es`);
     await pagina.getByRole('heading', { name: 'Menú', exact: true }).waitFor();
 
     console.log('2. La barra y la tabla');
-    await pagina.goto(`${origenPanel}/admin/menu`);
-    await pagina.locator(TABLA).getByText('1,043').waitFor();
-    // Y la lista: si llega después de bajar al final, «lo último» queda miles de px más abajo (rojo en la CI).
-    await pagina.getByRole('button', { name: /^Editar / }).first().waitFor();
-    await pagina.locator(`${NAV} a`).nth(4).waitFor();
-    if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
-    for (const ancho of ANCHOS) {
-      for (const letra of LETRAS) {
-        const donde = `${ancho} px al ${letra} %`;
-        await acomodar(pagina, ancho, letra);
-        const { letra: px, enlaces, altoBarra } = await barra(pagina);
-        comprobar(`${donde}: la letra está al ${letra} %`, Math.abs(px - (12 * letra) / 100) < 0.5, `${px} px`);
-        if (CAPTURAS) await pagina.screenshot({ path: join(CAPTURAS, `letra-${ancho}x${letra}-arriba.png`) });
+    await medirBarraYTabla();
 
-        const enBarra = await faltasEn(pagina, NAV);
-        for (const [i, e] of enlaces.slice(1).entries()) {
-          const antes = enlaces[i];
-          const hueco = e.izquierda - antes.derecha;
-          if (Math.abs(e.arriba - antes.arriba) < 1 && hueco < ENTRE_NOMBRES) enBarra.push(`pegados: «${antes.nombre}» y «${e.nombre}» (${Math.round(hueco)} px)`);
-        }
-        comprobar(
-          `${donde}: la barra enseña sus cinco nombres enteros, sin encimarse`,
-          enlaces.map((e) => e.nombre).join() === 'Menú,Mesas,Personal,Pedidos,Ajustes' && enBarra.length === 0,
-          enBarra.join('; '),
-        );
-        const chicos = enlaces.filter((e) => e.ancho < 44 || e.alto < 44);
-        comprobar(`${donde}: cada sección mide 44 px o más`, chicos.length === 0, chicos.map((e) => `${e.nombre} ${e.ancho}×${e.alto}`).join(', '));
-        const enTabla = await faltasEn(pagina, TABLA);
-        comprobar(`${donde}: la tabla de las cuentas, sin encimarse ni cortarse`, enTabla?.length === 0, enTabla?.join('; '));
-        const tabla = await cifrasEnSuSitio(pagina);
-        comprobar(`${donde}: cada cifra, con su cuenta y su periodo`, tabla.mal.length === 0, tabla.mal.join(', '));
-        if (ancho === 390 && letra === 100) {
-          const anchos = enlaces.map((e) => e.ancho);
-          comprobar(
-            `${donde}: como siempre, la barra en un renglón de 72 px y la tabla en columnas`,
-            new Set(enlaces.map((e) => Math.round(e.arriba))).size === 1 && Math.max(...anchos) - Math.min(...anchos) < 1 && Math.abs(altoBarra - 72) < 1 && tabla.columnas,
-            `${altoBarra} px; ${anchos.map(Math.round).join(', ')}`,
-          );
-        }
-        const pie = await alPie(pagina);
-        comprobar(`${donde}: la barra va al pie de la ventana y no tapa lo último`, pie.despegada <= 1 && pie.tapado === 0, `despegada ${pie.despegada} px, tapa ${pie.tapado} px`);
-        if (CAPTURAS) await pagina.screenshot({ path: join(CAPTURAS, `letra-${ancho}x${letra}-abajo.png`) });
-      }
-    }
+    console.log('3. El menú');
+    const menu = () => ir('/admin/menu', boton(/^Editar /).first());
+    await pantalla('el menú', async () => {
+      await menu();
+      await pagina.locator(TABLA).getByText('1,043').waitFor();
+      await pagina.getByRole('list', { name: 'Platillos por revisar' }).waitFor();
+    });
+    const editor = async () => {
+      await menu();
+      await tocar(boton('Editar Guacamole de la casa'));
+    };
+    await pantalla('el editor de un platillo', editor, '[role="dialog"]');
+    await pantalla(
+      'la foto del platillo',
+      async () => {
+        await editor();
+        await tocar(hoja.getByRole('button', { name: /^(Cambiar|Agregar) foto$/ }), hoja.getByRole('button', { name: 'Elegir foto' }).or(hoja.getByText('Elegir foto')).first());
+      },
+      '[role="dialog"]',
+    );
+    await pantalla(
+      'el recorte de la foto',
+      async () => {
+        await editor();
+        await hoja.getByRole('button', { name: /^(Cambiar|Agregar) foto$/ }).click();
+        await hoja.locator('input[type="file"]').setInputFiles(join(RAIZ, 'tests', 'fixtures', 'fotos', 'guacamole-de-la-casa.jpg'));
+        await hoja.getByRole('img', { name: 'Vista previa de la foto recortada' }).waitFor();
+      },
+      '[role="dialog"]',
+    );
+    const conAvisos = async () => {
+      await menu();
+      await tocar(boton('Agregar platillo').first());
+      await hoja.getByRole('textbox', { name: 'Nombre' }).fill('Elote preparado');
+      await hoja.getByRole('textbox', { name: 'Precio' }).fill('45');
+      await hoja.getByRole('textbox', { name: 'Descripción' }).fill('Con mayonesa y queso');
+      await tocar(hoja.getByRole('button', { name: 'Agregar platillo' }), hoja.getByRole('list', { name: 'Avisos de los alérgenos' }).getByRole('listitem').first());
+    };
+    await pantalla('el editor con avisos de alérgenos', conAvisos, '[role="dialog"]');
+    await pantalla(
+      'el editor que se contradice',
+      async () => {
+        await conAvisos();
+        const etiqueta = hoja.getByRole('textbox', { name: 'Etiquetas' });
+        await etiqueta.fill('Vegano');
+        await etiqueta.press('Enter');
+        await esperar(RATO_MS);
+        await tocar(hoja.getByRole('button', { name: 'Agregar platillo' }), hoja.getByText(/¿Qué es cierto\?/).first());
+      },
+      '[role="dialog"]',
+    );
+    await pantalla(
+      'descartar los cambios',
+      async () => {
+        await menu();
+        await tocar(boton('Agregar platillo').first());
+        await hoja.getByRole('textbox', { name: 'Nombre' }).fill('Elote preparado');
+        await tocar(hoja.getByRole('button', { name: 'Cancelar' }), hoja.getByText('¿Descartar los cambios?'));
+      },
+      '[role="dialog"]',
+    );
+    await pantalla(
+      'la baja de un platillo',
+      async () => {
+        await menu();
+        await tocar(pagina.getByRole('switch', { name: 'Activo: Guacamole de la casa' }));
+      },
+      '[role="dialog"]',
+    );
 
-    console.log('3. Las demás pantallas (se apunta, no falla)');
-    await recorrer('el menú', '/admin/menu', (p) => p.getByRole('button', { name: /^Editar / }).first());
-    await recorrer('las mesas', '/admin/mesas', titulo('Mesas'));
-    await recorrer('el personal', '/admin/personal', (p) => p.getByRole('button', { name: /^Editar a / }).first());
-    await recorrer('los pedidos', '/admin/pedidos', titulo(/Pedidos/));
-    await recorrer('una mesa en pedidos', `/admin/pedidos/mesa/${mesaId}`, titulo(/Mesa \d+/));
-    await recorrer('los ajustes', '/admin/ajustes', titulo('Ajustes'));
-    await recorrer('el alta', '/admin/alta', (p) => p.getByRole('heading').first());
+    console.log('4. Las mesas');
+    const mesas = () => ir('/admin/mesas', boton(/^Regenerar código de la mesa/).first());
+    await pantalla('las mesas', mesas);
+    await pantalla(
+      'agregar mesas',
+      async () => {
+        await mesas();
+        await tocar(boton('Agregar mesas').first());
+      },
+      '[role="dialog"]',
+    );
+    const regenerar = async () => {
+      await mesas();
+      await tocar(boton(/^Regenerar código de la mesa/).first());
+    };
+    await pantalla('regenerar el código', regenerar, '[role="dialog"]');
+    await pantalla('las mesas con un código nuevo', async () => {
+      await regenerar();
+      await tocar(hoja.getByRole('button', { name: 'Regenerar código' }), pagina.getByText(/^Código nuevo para la mesa/));
+    });
+
+    console.log('5. El personal');
+    // Un aparato autorizado y un código esperando: la sección de aparatos se ve entera.
+    await PersonalDeGuion.entrar(servidor, { aparato: 'Teléfono de la barra' });
+    await pedir(`${servidor.origen}/api/v1/op/aparatos/codigo`, { metodo: 'POST', puerto: servidor.puerto, cabeceras: { 'Content-Type': 'application/json' }, cuerpo: JSON.stringify({ slug: SLUG }) });
+    const personal = () => ir('/admin/personal', boton('Editar a Marisol'));
+    await pantalla('el personal', async () => {
+      await personal();
+      await boton('Renombrar Teléfono de la barra').waitFor();
+    });
+    const hojaDelPersonal = (nombre, que) =>
+      pantalla(
+        nombre,
+        async () => {
+          await personal();
+          await tocar(que().first());
+        },
+        '[role="dialog"]',
+      );
+    await hojaDelPersonal('agregar a una persona', () => boton('Agregar persona'));
+    await hojaDelPersonal('editar a una persona', () => boton('Editar a Marisol'));
+    await hojaDelPersonal('cambiar un PIN', () => boton('Cambiar el PIN de Marisol'));
+    await hojaDelPersonal('dar de baja a una persona', () => boton('Dar de baja a Marisol'));
+    await hojaDelPersonal('autorizar un aparato', () => boton('Autorizar un aparato'));
+    await hojaDelPersonal('renombrar un aparato', () => boton('Renombrar Teléfono de la barra'));
+    await hojaDelPersonal('dar de baja un aparato', () => boton('Dar de baja Teléfono de la barra'));
+    await hojaDelPersonal('descartar los códigos', () => boton('Descartar'));
+
+    console.log('6. Los pedidos');
+    await pantalla('los pedidos', () => ir('/admin/pedidos', pagina.getByRole('heading', { name: /Pedidos/ }).first()));
+    await pantalla('una mesa en pedidos', () => ir(`/admin/pedidos/mesa/${mesaId}`, pagina.getByRole('heading', { name: /Mesa \d+/ }).first()));
+
+    console.log('7. Los ajustes');
+    const ajustes = () => ir('/admin/ajustes', pagina.getByRole('heading', { name: 'Avisos' }));
+    await pantalla('los ajustes', async () => {
+      await ajustes();
+      await boton('Conectar un iPhone').waitFor();
+      await pagina.getByRole('link', { name: 'Ir a Mesas' }).or(pagina.getByRole('heading', { name: 'Tus enlaces' })).first().waitFor();
+    });
+    await pantalla(
+      'conectar un iPhone',
+      async () => {
+        await ajustes();
+        await tocar(boton('Conectar un iPhone'));
+      },
+      '[role="dialog"]',
+    );
+    await pantalla(
+      'dar de baja el restaurante',
+      async () => {
+        await ajustes();
+        await tocar(boton(/^Dar de baja/).last());
+      },
+      '[role="dialog"]',
+    );
+
+    console.log('8. El alta');
+    const [restaurante, importacionId] = sql(
+      `select json_build_object('id', r.id, 'nombre', r.nombre, 'slug', r.slug), i.id from importacion_menu i join restaurante r on r.id = i.restaurante_id where r.id = '${rid}'`,
+    ).split('|');
+    const lasMesas = servidor.mesas().slice(0, 3).map(({ numero, codigo }) => ({ id: `m${numero}`, numero, capacidad: 4, activa: true, url: `${servidor.origen}/m/${codigo}`, codigo_publico: codigo }));
+    const equipo = [
+      { id: 'p1', nombre: 'Marisol', rol: 'capitan' },
+      { id: 'p2', nombre: 'Juan Carlos Hernández', rol: 'mesero' },
+    ];
+    /** El asistente en el paso que se pida, como si se reanudara. */
+    const alta = async (avance, lista) => {
+      await pagina.goto(`${origenPanel}/admin/menu`);
+      await pagina.evaluate(([clave, valor]) => (valor ? sessionStorage.setItem(clave, valor) : sessionStorage.removeItem(clave)), [
+        'carta.alta.progreso',
+        avance && JSON.stringify({ restaurante: JSON.parse(restaurante), importacionId: null, menuCreado: false, mesas: [], equipo: [], ...avance }),
+      ]);
+      await ir('/admin/alta', lista);
+    };
+    const paso = (nombre) => pagina.getByRole('heading', { name: nombre });
+    await pantalla('el alta, tu restaurante', () => alta(null, pagina.getByRole('textbox').first()));
+    await pantalla('el alta, tu carta', () => alta({ paso: 'carta' }, pagina.getByText('Elegir archivo PDF').or(pagina.locator('input[type="file"]')).first()));
+    await pantalla('el alta, con un archivo elegido', async () => {
+      await alta({ paso: 'carta' }, pagina.locator('input[type="file"]'));
+      await pagina.locator('input[type="file"]').setInputFiles({ name: 'carta-de-la-ceiba-de-temporada.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') });
+      await boton(/^Subir/).waitFor();
+    });
+    await pantalla('el alta, la carta leída', () => alta({ paso: 'carta', importacionId }, boton('Revisar mi carta')));
+    const revisa = () => alta({ paso: 'revisa', importacionId }, boton('Continuar'));
+    await pantalla('el alta, la revisión', async () => {
+      await revisa();
+      await pagina.getByText(/^Marcamos alérgenos en/).waitFor();
+    });
+    const antesDeSeguir = async () => {
+      await revisa();
+      // Con algo que decir: el precio que el lector no pudo leer y una descripción que nombra un alérgeno sin marcar.
+      const platillos = pagina.getByRole('textbox', { name: 'Platillo', exact: true });
+      const filaDe = async (nombre) =>
+        platillos.nth(await platillos.evaluateAll((els, n) => els.findIndex((el) => el.value === n), nombre)).locator('xpath=ancestor::li[1]');
+      await (await filaDe('Pescado zarandeado')).getByRole('textbox', { name: 'Precio', exact: true }).fill('230');
+      await (await filaDe('Guacamole de la casa')).getByLabel('Descripción').evaluate((el) => (el.focus(), el.setSelectionRange(el.value.length, el.value.length)));
+      await pagina.keyboard.type(', mayonesa');
+      await tocar(boton('Continuar'), pagina.getByRole('group', { name: 'Antes de seguir' }));
+    };
+    await pantalla('el alta, antes de seguir', antesDeSeguir);
+    await pantalla('el alta, confirmar', async () => {
+      await antesDeSeguir();
+      await esperar(RATO_MS);
+      await tocar(boton('Continuar'), boton('Confirmar y crear mi menú'));
+    });
+    await pantalla('el alta, las mesas', () => alta({ paso: 'mesas' }, paso('¿Cuántas mesas tienes?')));
+    await pantalla('el alta, el personal', () => alta({ paso: 'personal', mesas: lasMesas }, paso(/equipo|personal|mesero/i)));
+    await pantalla('el alta, listo', () => alta({ paso: 'listo', mesas: lasMesas, equipo, menuCreado: true }, paso(/list[oa]/i)));
   } finally {
     await navegador?.close();
     await servidor?.detener();

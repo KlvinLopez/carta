@@ -35,6 +35,7 @@
 }
 
 .aviso {
+  overflow-wrap: anywhere; /* el correo que se escribió, con la letra grande */
   padding: var(--esp-3) var(--esp-4);
   border-radius: var(--radio);
   background: var(--crema-baja);

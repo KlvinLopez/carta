@@ -63,7 +63,8 @@
 
 .titulo {
   font-family: var(--fuente-titulo);
-  font-size: 1.4375rem;
+  /* Con la letra grande no crece más allá de lo que deja entera una palabra larga («¿Regenerar»). */
+  font-size: min(1.4375rem, 11vw);
   color: var(--vino);
   line-height: 1.2;
 }
@@ -101,6 +102,8 @@
 }
 
 .contenido {
+  /* Lo de dentro puede medirse contra la hoja: se reacomoda con la letra grande (T-4.90). */
+  container-type: inline-size;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;

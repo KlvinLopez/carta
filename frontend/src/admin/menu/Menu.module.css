@@ -100,6 +100,7 @@
 
 /* ── Categoría ────────────────────────────────────────────────────────────────────────── */
 .grupo {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--esp-3);
@@ -676,5 +677,35 @@
   .pista,
   .chevron {
     transition: none;
+  }
+}
+
+/* Letra grande en un teléfono: el nombre pide todo el ancho, debajo de su foto, y se lee entero. */
+@container (max-width: 15rem) {
+  /* La pista no parte en renglones: crece sólo hasta donde se lee entera. */
+  .busqueda::placeholder {
+    font-size: min(1rem, 6cqi);
+  }
+  .alternar {
+    flex-wrap: wrap;
+  }
+  .nombreGrupo {
+    flex-basis: 100%;
+  }
+  .principal {
+    flex-wrap: wrap;
+  }
+  .cuerpo {
+    flex-basis: 100%;
+  }
+  .nombre {
+    display: block;
+  }
+  .bloqueFoto {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .guia {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
