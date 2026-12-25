@@ -1,0 +1,191 @@
+// El worker de avisos (ADR-025 §3). Hace dos cosas: enseñar lo que llega y atender el toque. **No escucha `fetch` ni
+// guarda cachés**: ninguna página sale de él, así que una versión nueva del panel se ve en la primera recarga.
+//
+// El mismo archivo sirve a los dos sitios (`/admin/avisos/` hoy y, con T-4.71, `/staff/avisos/`): lo único que cambia es
+// a dónde lleva el toque, y eso lo decide sólo `destinoDelToque`, por el alcance con que se registró.
+import { almacenDeAvisos, type AlmacenDeAvisos } from '../almacen';
+import { esUuid, HAY_AVISO, PARAMETRO_DEL_AVISO, type AbrirEnElPanel } from '../mensajes';
+
+/** Lo que se usa de una ventana abierta. */
+export interface Ventana {
+  url: string;
+  focus(): Promise<unknown>;
+  postMessage(mensaje: unknown): void;
+}
+
+/** Lo que se usa de `self`. No se usa el tipo del navegador: la biblioteca `webworker` choca con la de `dom`. */
+export interface Ambito {
+  registration: { scope: string; showNotification(titulo: string, opciones: Record<string, unknown>): Promise<void> };
+  clients: {
+    matchAll(opciones: { type: 'window'; includeUncontrolled: true }): Promise<readonly Ventana[]>;
+    openWindow(direccion: string): Promise<unknown>;
+  };
+  addEventListener(tipo: string, manejador: (evento: never) => void): void;
+  skipWaiting(): Promise<void>;
+  fetch(direccion: string, opciones: RequestInit): Promise<unknown>;
+}
+
+export const ACUSE = '/api/v1/admin/avisos/acuse';
+
+type Tipo = 'comandas' | 'prueba' | 'cuenta';
+
+/** Lo que viaja con la notificación hasta que se toca. */
+interface Datos {
+  tipo: Tipo | null;
+  restauranteId: string | null;
+  abre: string | null;
+  titulo: string;
+  cuerpo: string;
+  llego: number;
+}
+
+export interface Aviso {
+  titulo: string;
+  cuerpo: string;
+  etiqueta: string;
+  tipo: Tipo | null;
+  restauranteId: string | null;
+  abre: string | null;
+  acuse: string | null;
+}
+
+/** Con lo que no se entiende: el navegador exige enseñar algo por cada envío, y callar le quita el permiso. */
+export const GENERICO: Aviso = {
+  titulo: 'Carta',
+  cuerpo: 'Tienes un aviso. Ábrelo para verlo.',
+  etiqueta: 'carta-aviso',
+  tipo: null,
+  restauranteId: null,
+  abre: null,
+  acuse: null,
+};
+
+const objeto = (valor: unknown): Record<string, unknown> => (typeof valor === 'object' && valor !== null ? (valor as Record<string, unknown>) : {});
+const texto = (valor: unknown): string | null => (typeof valor === 'string' && valor !== '' ? valor : null);
+
+/**
+ * El aviso en sus dos formas: Safari lo entrega ya armado en `event.notification`, con `event.data` vacío; los demás,
+ * como el JSON declarativo (`web_push: 8030`) en `event.data`.
+ */
+export function leerAviso(evento: { data?: { json(): unknown } | null; notification?: unknown }): Aviso {
+  try {
+    const declarado = evento.notification ? objeto(evento.notification) : objeto(objeto(evento.data?.json()).notification);
+    const titulo = texto(declarado.title);
+    if (!titulo) return GENERICO;
+    const datos = objeto(declarado.data);
+    const tipo = datos.tipo === 'comandas' || datos.tipo === 'prueba' || datos.tipo === 'cuenta' ? datos.tipo : null;
+    return {
+      titulo,
+      cuerpo: texto(declarado.body) ?? '',
+      etiqueta: texto(declarado.tag) ?? GENERICO.etiqueta,
+      tipo,
+      restauranteId: esUuid(datos.restaurante_id) ? datos.restaurante_id : null,
+      abre: texto(declarado.navigate),
+      acuse: texto(datos.acuse),
+    };
+  } catch {
+    return GENERICO;
+  }
+}
+
+export type Destino = { a: 'pagina'; ruta: string } | { a: 'panel'; pantalla: 'pedidos' | 'ajustes' | null };
+
+/**
+ * **El único sitio que decide a dónde lleva el toque.** En el sitio del dueño, el iPhone abre su página de avisos, que no
+ * tiene sesión, y el Android el panel; cuál es lo dice el servidor en `navigate`, del que sólo se mira la ruta.
+ */
+export function destinoDelToque(alcance: string, abre: string | null): Destino {
+  const base = new URL(alcance);
+  if (!abre) return { a: 'pagina', ruta: base.pathname };
+  let ruta: string;
+  try {
+    ruta = new URL(abre, base).pathname;
+  } catch {
+    return { a: 'pagina', ruta: base.pathname };
+  }
+  if (ruta.startsWith(base.pathname)) return { a: 'pagina', ruta: base.pathname };
+  if (ruta === '/admin/pedidos') return { a: 'panel', pantalla: 'pedidos' };
+  if (ruta === '/admin/ajustes') return { a: 'panel', pantalla: 'ajustes' };
+  return { a: 'panel', pantalla: null };
+}
+
+const rutaDe = (direccion: string): string => {
+  try {
+    return new URL(direccion).pathname;
+  } catch {
+    return '';
+  }
+};
+
+async function abrir(ambito: Ambito, destino: Destino, restauranteId: string | null): Promise<void> {
+  const ventanas = await ambito.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const pagina = destino.a === 'pagina';
+  const paginaDeAvisos = new URL(ambito.registration.scope).pathname;
+  const abierta = ventanas.find((v) => {
+    const ruta = rutaDe(v.url);
+    if (pagina) return ruta.startsWith(paginaDeAvisos);
+    return (ruta === '/admin' || ruta.startsWith('/admin/')) && !ruta.startsWith(paginaDeAvisos);
+  });
+  if (abierta) {
+    const mensaje: AbrirEnElPanel | { tipo: typeof HAY_AVISO } = destino.a === 'pagina' ? { tipo: HAY_AVISO } : { tipo: 'carta-abrir', pantalla: destino.pantalla, restauranteId };
+    abierta.postMessage(mensaje);
+    await abierta.focus();
+    return;
+  }
+  if (destino.a === 'pagina') {
+    await ambito.clients.openWindow(destino.ruta);
+    return;
+  }
+  const ruta = destino.pantalla ? `/admin/${destino.pantalla}` : '/admin';
+  await ambito.clients.openWindow(restauranteId ? `${ruta}?${PARAMETRO_DEL_AVISO}=${restauranteId}` : ruta);
+}
+
+export function instalarWorker(ambito: Ambito, almacen: AlmacenDeAvisos = almacenDeAvisos(), ahora: () => number = Date.now): void {
+  // Sin páginas controladas no hay nada a medias que cuidar: una corrección llega al teléfono en cuanto se publica.
+  ambito.addEventListener('install', () => void ambito.skipWaiting());
+
+  ambito.addEventListener('push', (evento: { data?: { json(): unknown } | null; notification?: unknown; waitUntil(p: Promise<unknown>): void }) => {
+    const aviso = leerAviso(evento);
+    const llego = ahora();
+    const datos: Datos = { tipo: aviso.tipo, restauranteId: aviso.restauranteId, abre: aviso.abre, titulo: aviso.titulo, cuerpo: aviso.cuerpo, llego };
+    evento.waitUntil(
+      (async () => {
+        await ambito.registration.showNotification(aviso.titulo, {
+          body: aviso.cuerpo,
+          // La del servidor: la de comandas sustituye a la anterior y la de prueba no la pisa (AC-45.19).
+          tag: aviso.etiqueta,
+          renotify: true,
+          lang: 'es-MX',
+          dir: 'ltr',
+          icon: '/icono-192.png',
+          data: datos,
+        });
+        if (aviso.tipo === 'comandas') {
+          await almacen.guardar('ultimo', { titulo: aviso.titulo, cuerpo: aviso.cuerpo, restauranteId: aviso.restauranteId, llego }).catch(() => undefined);
+        }
+        // El acuse, ya enseñada: es lo que dice que este teléfono sí la mostró.
+        if (aviso.acuse) {
+          await ambito
+            .fetch(ACUSE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acuse: aviso.acuse }), credentials: 'omit' })
+            .catch(() => undefined);
+        }
+      })(),
+    );
+  });
+
+  ambito.addEventListener('notificationclick', (evento: { notification: { data?: unknown; close(): void }; waitUntil(p: Promise<unknown>): void }) => {
+    const datos = objeto(evento.notification.data) as Partial<Datos>;
+    evento.notification.close();
+    const restauranteId = esUuid(datos.restauranteId) ? datos.restauranteId : null;
+    const destino = destinoDelToque(ambito.registration.scope, texto(datos.abre));
+    evento.waitUntil(
+      (async () => {
+        if (datos.tipo === 'comandas' && texto(datos.titulo)) {
+          const tocado = { titulo: String(datos.titulo), cuerpo: texto(datos.cuerpo) ?? '', restauranteId, llego: Number(datos.llego) || ahora() };
+          await almacen.guardar('tocado', tocado).catch(() => undefined);
+        }
+        await abrir(ambito, destino, restauranteId);
+      })(),
+    );
+  });
+}
