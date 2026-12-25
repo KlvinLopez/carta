@@ -25,8 +25,6 @@ ni al revés. La de prueba no lleva.
 
 from __future__ import annotations
 
-import asyncio
-import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -55,18 +53,14 @@ from app.core.webpush import (
 )
 from app.db.models import AparatoPersonal, PersonalRestaurante, Restaurante, SuscripcionPersonal
 from app.services import aparatos, telefonos_dueno
-from app.services.alertas import sin_enlaces
 from app.services.telefonos_dueno import (
     ACUSE_VALE,
-    ENVIOS_A_LA_VEZ,
     PLAZO_CANDADO_MS,
     VIDA_DE_UN_AVISO_S,
     DatosDelNavegador,
     Salio,
     Tipo,
 )
-
-log = logging.getLogger("carta.telefonos_personal")
 
 # Lo que el servicio contestó y no deja esperar que el siguiente le llegue: ese aparato no cuenta como
 # alguien que puede recibir (AC-45.33).
@@ -255,7 +249,8 @@ async def activar(
 
 
 async def quitar(sesion: AsyncSession, *, restaurante_id: UUID, aparato_id: UUID) -> None:
-    """«Quitar los avisos de este aparato». Repetirlo contesta lo mismo. Confirma."""
+    """«Quitar los avisos de este aparato». Vale también sin `AVISOS_LLAVE`: si no, al volver la llave sonaría
+    el que alguien quiso quitar. Repetirlo contesta lo mismo. Confirma."""
     await sesion.execute(
         delete(SuscripcionPersonal)
         .where(
@@ -357,27 +352,12 @@ class _Aviso:
 async def _enviar(
     sesion: AsyncSession, mensajero: Mensajero, aviso: _Aviso, destinatarios: Sequence[Destinatario]
 ) -> list[Envio]:
-    """Lo manda a cada uno y quita a los que ya no existen. **Quien llama ya confirmó.** El fallo de uno no
-    toca a los demás."""
-    turno = asyncio.Semaphore(ENVIOS_A_LA_VEZ)
-
-    async def uno(a: Destinatario) -> Envio:
-        async with turno:
-            try:
-                resultado = await mensajero.enviar(a.suscripcion, aviso.para(a))
-            except ErrorSuscripcion:
-                resultado = Resultado(Que.RECHAZADO, None, "fuera de la lista")
-        return Envio(a.id, a.aparato_id, resultado)
-
-    envios = list(await asyncio.gather(*(uno(a) for a in destinatarios)))
+    """Lo manda a cada uno y quita a los que ya no existen. **Quien llama ya confirmó.**"""
+    resultados = await telefonos_dueno._repartir(
+        mensajero, [(a.suscripcion, aviso.para(a)) for a in destinatarios]
+    )
+    envios = [Envio(a.id, a.aparato_id, r) for a, r in zip(destinatarios, resultados, strict=True)]
     for envio in envios:
-        if envio.resultado.que is not Que.SALIO:
-            log.warning(
-                "avisos: el envío a un aparato del personal no salió bien (%s, %s: %s)",
-                envio.resultado.que,
-                envio.resultado.servicio,
-                envio.resultado.detalle,
-            )
         if envio.resultado.que is Que.YA_NO_EXISTE:
             # Por su id: si mientras tanto lo activaron otra vez, la nueva es otra fila y se queda.
             await sesion.execute(
@@ -463,8 +443,9 @@ async def avisar_comandas(sesion: AsyncSession, mensajero: Mensajero, que: SinAt
         _Aviso(
             Tipo.COMANDAS,
             f"{'1 comanda' if una else f'{que.cuantas} comandas'} sin atender · "
-            f"{telefonos_dueno._nombre_corto(restaurante.nombre)}",
-            f"{'Mesa' if una else 'La más antigua: mesa'} {sin_enlaces(que.mesa)}, desde las {hora}.",
+            f"{telefonos_dueno._corto(restaurante.nombre)}",
+            f"{'Mesa' if una else 'La más antigua: mesa'} {telefonos_dueno._corto(que.mesa)}, "
+            f"desde las {hora}.",
             f"{url_del_personal(restaurante.slug)}/mesa/{que.mesa_id}",
             telefonos_dueno._etiqueta(f"comandas-personal:{que.restaurante_id}"),
             que.revisada_en,

@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-25",
-  "actualizado_texto": "25 de diciembre de 2026: no hay preguntas abiertas. Entrar con Google ya funciona en staging y en producción. Una comanda olvidada le va a sonar primero al personal y después al dueño, sin correo (B31): se empieza a construir el lunes 28. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12), la baja de un restaurante (P15) y pegar dos valores de Sentry en Railway (P8).",
+  "actualizado_texto": "25 de diciembre de 2026: no hay preguntas abiertas. Sentry ya recibe los errores de staging, sin dirección IP ni lugar, y la maestra puede ajustar HetrixTools con tu llave: el vigía de producción ya te avisa también por Telegram. Una comanda olvidada le va a sonar primero al personal y después al dueño, sin correo (B31): ya se está construyendo. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15).",
   "edicion": "2026-12-25-1",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -350,7 +350,7 @@
         "En iPhone cada quien pone la app del personal en su pantalla de inicio y autoriza ese ícono una vez. Falta verlo en un iPhone de verdad.",
         "Sin Resend, el dueño sólo puede usar el correo con el que entra, y al dar de baja un restaurante no sale el correo que lo avisa. Si un día lo quieres, se enciende sin construir nada."
       ],
-      "quien": "La maestra, a partir del lunes 28 de diciembre: T-4.59 y T-4.60 (ya previstas), T-4.70 y T-4.71 (nuevas, las del personal) y T-4.61 (la que los hace sonar).",
+      "quien": "La maestra, desde el 25 de diciembre: T-4.59 (el servidor, en su revisión), T-4.60 (las pantallas del panel) y T-4.70 (el servidor del personal); después T-4.71 (la app del personal) y T-4.61 (la que los hace sonar).",
       "cuando": "Antes del piloto",
       "tu_parte": "Todavía nada. Cuando esté construido te toca poner una llave en Railway y probarlo con tus teléfonos en staging. Yo te aviso.",
       "relacion": ["B21", "B17"],
@@ -1620,14 +1620,14 @@
         "El «Verificar» de T-4.2 pide recibir el aviso en 3 minutos o menos tras apagar la API (04 §8). Lo que dijiste: menos de 1 minuto sería lo ideal, 3 es aceptable y 5 ya no.",
         "El plan gratis de UptimeRobot revisa cada 5 minutos. HetrixTools gratis revisa cada minuto «en todos los planes» y el monitor de Sentry, también cada minuto; menos de un minuto sólo está en planes de pago (Checkly Team, 64 USD al mes).",
         "El monitor de Sentry vigila sólo producción, así que la prueba de la caída en staging comprueba HetrixTools.",
-        "La pantalla de HetrixTools ya no enseña los dos ajustes que pedía el paso (intentos y ciudades), así que se queda la regla de fábrica. HetrixTools ofrece conectarse a Claude; con dos monitores que ya avisan al teléfono no hace falta guardar otra llave."
+        "La pantalla de HetrixTools ya no enseña los dos ajustes que pedía el paso. El de intentos lo puso la maestra en 1 desde fuera, con la llave que le dio Calvin; el de ciudades se queda en el de fábrica."
       ],
       "relacion": [],
       "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.2, «Verificar»); deploy/railway/README.md §L, punto 2; hetrixtools.com/pricing/uptime-monitor y docs.hetrixtools.com (alta de un monitor, listas de contactos, Telegram), docs.sentry.io/product/monitors-and-alerts/monitors/uptime-monitoring y sentry.io/pricing, leídos el 20 de diciembre de 2026; hetrixtools.com/terms-of-service (cláusulas 3.1 y 3.3), leídos el 24 de diciembre de 2026; docs.hetrixtools.com/location-fails-warning, leído el 25 de diciembre de 2026 (la regla de fábrica: la mitad más una)",
       "tu_respuesta": "HetrixTools gratis como vigía principal y el monitor gratis de Sentry de respaldo",
       "decision": "Dos vigías gratis sobre la dirección de salud de Carta. HetrixTools pregunta cada minuto desde 4 ciudades por staging y por producción y te avisa al teléfono por Telegram y por correo cuando falla más de la mitad de las ciudades: 3 de 4. El monitor de Sentry (el plan gratis trae uno) vigila producción cada minuto y avisa por correo tras 2 fallos seguidos (el valor por defecto es 3). El criterio de T-4.2, el aviso en ≤ 3 minutos, se queda; cuánto tarda de verdad lo mides tú en la prueba de la caída (P18).",
       "quien": "Los dos están encendidos desde el 25 de diciembre de 2026: HetrixTools lo encendió Calvin y el monitor de Sentry, la maestra, con el acceso que él aprobó.",
-      "tu_parte": "P18. Los términos de HetrixTools ya están leídos (24 de diciembre de 2026): no prohíben un negocio y piden una sola cuenta gratis por persona u organización. Queda entrar a su panel al menos una vez cada 90 días."
+      "tu_parte": "P18. Los cambios en HetrixTools los hace la maestra con tu llave. Los términos de HetrixTools ya están leídos (24 de diciembre de 2026): no prohíben un negocio y piden una sola cuenta gratis por persona u organización. Queda entrar a su panel al menos una vez cada 90 días."
     },
     {
       "id": "B28", "seccion": "hecho",
@@ -1711,36 +1711,14 @@
       ]
     },
     {
-      "id": "P8",
-      "tanda": "cuentas",
-      "corto": "los errores (Sentry)",
-      "titulo": "Sentry: pegar dos valores en Railway",
-      "tiempo": "8 min",
-      "con": "Navegador",
-      "por_que": "Cuando algo falla en el servidor o en un teléfono, Sentry te manda un correo con el detalle, sin datos del comensal. La cuenta ya está lista por dentro: falta conectarla con staging.",
-      "sirve": "Va antes de {P18}. En producción lo enciendes el día de {P5}.",
-      "pasos": [
-        "Los dos proyectos, la privacidad, los correos de aviso y el vigía de producción ya los dejé hechos. No tienes que tocar nada en Sentry.",
-        {
-          "t": "[railway.com](https://railway.com) → proyecto **carta** → selector en **staging** → tarjeta **api** → **Variables** → **New Variable**. Con este nombre, pega el primer valor que te di en el chat y pulsa **Add**.",
-          "copia": "SENTRY_DSN"
-        },
-        {"t": "Otra variable con este nombre y el segundo valor.", "copia": "VITE_SENTRY_DSN"},
-        "Pulsa **Deploy** en la franja de cambios pendientes y espera a que **api** diga **Active**: tarda de 3 a 6 minutos.",
-        "Si perdiste los valores, están en [sentry.io](https://sentry.io) → **Settings** → **Projects** → **carta-api** o **carta-pwa** → **Client Keys (DSN)**. No son secretos.",
-        "Escribe «Sentry listo» y compruebo que lleguen los errores."
-      ],
-      "estado": "En curso"
-    },
-    {
       "id": "P18",
       "tanda": "cuentas",
       "corto": "la prueba de los avisos",
       "titulo": "La prueba final de los avisos, en staging",
-      "tiempo": "25 min",
+      "tiempo": "20 min",
       "con": "Computadora con PowerShell y tu teléfono",
-      "antes": ["P11", "P8"],
-      "por_que": "Compruebas con tus ojos que un error y una caída sí te avisan.",
+      "antes": ["P11"],
+      "por_que": "Que un error en los teléfonos le llega a Sentry ya lo comprobé yo. Falta ver que también llega uno del servidor, y que una caída te avisa al teléfono.",
       "sirve": "Cierra los avisos de staging. En producción se encienden en {P5}.",
       "pasos": [
         {"parte": "A · Una contraseña para las métricas"},
@@ -1762,11 +1740,6 @@
           "copia": "$r = try { Invoke-WebRequest -Method Post -UseBasicParsing -Uri https://staging.carta.cooking/metrics/prueba-de-error -Headers @{ Authorization = \"Bearer $token\" } } catch { $_.Exception.Response }; [int]$r.StatusCode"
         },
         "En [sentry.io](https://sentry.io) → **carta-api** → **Issues** debe aparecer en segundos «Prueba de error de Carta», y a ti un correo. Ábrelo y comprueba que no enseña ninguna dirección IP, usuario ni cookies.",
-        {
-          "t": "Abre [staging.carta.cooking](https://staging.carta.cooking/), tecla **F12** → pestaña **Console**, pega esta línea y Enter. Si Chrome no te deja pegar, escribe antes allow pasting y Enter. Debe aparecer en Sentry → **carta-pwa** → **Issues**.",
-          "copia": "setTimeout(() => { throw new Error('prueba de la PWA') })"
-        },
-        "Haz lo mismo en [panel-staging.carta.cooking](https://panel-staging.carta.cooking/). Si éste no llega, falta esa dirección en **Allowed Domains** de carta-pwa.",
         {
           "t": "De vuelta en PowerShell, las métricas: debe salir una lista larga con números. Dime sólo si salió.",
           "copia": "Invoke-RestMethod -Uri https://staging.carta.cooking/metrics -Headers @{ Authorization = \"Bearer $token\" } | ConvertTo-Json -Depth 6"
@@ -1999,7 +1972,7 @@
     {
       "id": "P5",
       "tanda": "final",
-      "antes": ["P11", "P12", "P8", "P1", "P6"],
+      "antes": ["P11", "P12", "P1", "P6"],
       "corto": "publicar v0.3.0",
       "titulo": "Publicar v0.3.0",
       "tiempo": "20 min la víspera y una hora el día",
@@ -2050,10 +2023,7 @@
         "Espera a que todos los trabajos queden en verde. Si uno sale en rojo, abre la carta de una mesa y tu panel. Si los dos abren, no toques nada y mándame lo que dice el rojo.",
         "Si alguno no abre, escríbeme «no abre» y no pulses Rollback por tu cuenta: volver atrás apaga la app del personal y lleva un orden. Si no te contesto, está en [volver a v0.2.0, paso a paso](https://github.com/KlvinLopez/carta/blob/master/deploy/README.md#rollback-a-v020-avisar-antes-y-un-paso-después-t-462).",
         "En tu teléfono abre [carta.cooking/admin](https://carta.cooking/admin): debes acabar en panel.carta.cooking, entrar y ver tu menú.",
-        {
-          "t": "En HetrixTools, en Carta producción, cambia la palabra de **Keyword** por la primera, con sus comillas. Después **Add Monitor** → **Website**, nombre Carta panel, con la dirección segunda y la palabra tercera.",
-          "copia": ["\"sitio\":\"carta\"", "https://panel.carta.cooking/health", "\"sitio\":\"panel\""]
-        },
+        "Los vigías de caídas los ajusto yo cuando me escribas «publicada»: no tienes que entrar a HetrixTools.",
         {
           "t": "Avisa a cada dueño, desde el número que ya conoce.",
           "copia": "Tu panel de Carta estrena dirección: panel.carta.cooking. Cierra las pestañas del panel que tengas abiertas y entra ahí. Si abres la de siempre, te lleva sola. Te va a pedir entrar una vez más. Además, cada teléfono o tableta de tu personal necesita que lo autorices una vez, en Personal, Aparatos autorizados. Carta nunca te va a pedir una contraseña ni que nos mandes o pegues un enlace."

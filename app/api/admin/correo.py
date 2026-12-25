@@ -147,6 +147,6 @@ async def rechazar(
                 sesion,
                 mensajero,
                 restaurante_id=envio.restaurante_id,
-                lo_rechazaron=True,
+                lo_cambio=None,
             ),
         )

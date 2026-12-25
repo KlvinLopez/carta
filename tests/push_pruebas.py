@@ -1,9 +1,9 @@
 """Un servicio de avisos de mentira y navegadores que descifran lo que les llega (T-4.59).
 
 `Navegador` tiene sus llaves y descifra con su propio código, escrito aparte del de
-`app.core.webpush`: así una prueba lee lo que leería el teléfono. `ServicioFalso` guarda cada petición y
-contesta 201; `contesta[destino]` cambia la respuesta de un teléfono. Todo se genera al correr: ninguna
-llave ni dirección vive en el repositorio.
+`app.core.webpush`: así una prueba lee lo que leería el teléfono. `ServicioFalso` rechaza lo que rechazaría
+uno de verdad (`rechazo_de`: 400 y 403) y guarda en `llegaron` sólo lo que pasó; a eso contesta 201, o lo que
+diga `contesta[destino]`. Todo se genera al correr: ninguna llave ni dirección vive en el repositorio.
 """
 
 from __future__ import annotations
@@ -12,7 +12,9 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import secrets
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -20,6 +22,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx
+import jwt
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
@@ -113,6 +116,31 @@ class Recibido:
 
 
 Respuesta = Callable[[httpx.Request], httpx.Response]
+UN_DIA_S = 24 * 3600
+
+
+def rechazo_de(peticion: httpx.Request, ahora: float) -> int | None:
+    """Con qué estado rechaza un servicio de verdad esta petición, o `None`. 400: el `Topic` no tiene su forma
+    (RFC 8030 §5.4). 403: la firma no es de quien dice `k`, es para otro servicio, venció o dura más de un
+    día (RFC 8292 §2)."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", peticion.headers.get("topic", "")):
+        return 400
+    firma = re.fullmatch(
+        r"vapid t=([\w.-]+), k=([\w-]+)", peticion.headers.get("authorization", ""), re.ASCII
+    )
+    if firma is None:
+        return 403
+    try:
+        dicho = jwt.decode(
+            firma[1],
+            ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), de_b64(firma[2])),
+            algorithms=["ES256"],
+            audience=f"https://{peticion.url.host}",
+            options={"require": ["aud", "exp", "sub"], "verify_exp": False},
+        )
+    except (jwt.PyJWTError, ValueError):
+        return 403
+    return None if ahora < dicho["exp"] <= ahora + UN_DIA_S else 403
 
 
 @dataclass
@@ -120,9 +148,15 @@ class ServicioFalso:
     llegaron: list[Recibido] = field(default_factory=list)
     contesta: dict[str, Respuesta] = field(default_factory=dict)
     al_llegar: Callable[[httpx.Request], Any] | None = None
+    reloj: Callable[[], float] = time.time
+    rechazados: list[int] = field(default_factory=list)
 
     async def _contestar(self, peticion: httpx.Request) -> httpx.Response:
         destino = str(peticion.url)
+        rechazo = rechazo_de(peticion, self.reloj())
+        if rechazo is not None:
+            self.rechazados.append(rechazo)
+            return httpx.Response(rechazo)
         self.llegaron.append(Recibido(destino, peticion.headers, peticion.content))
         if self.al_llegar is not None:
             await self.al_llegar(peticion)
@@ -133,6 +167,7 @@ class ServicioFalso:
 
     def mensajero(self, llave: LlaveDeCarta | None = None, **kw: Any) -> Mensajero:
         kw.setdefault("cliente", self.cliente())
+        self.reloj = kw.get("reloj", self.reloj)
         return Mensajero(llave or llave_nueva(), CONTACTO, **kw)
 
     def a(self, navegador: Navegador) -> list[dict[str, Any]]:

@@ -1258,6 +1258,21 @@ CASOS_CHECK = {
         "llave_huella, numero_intentos, vence_en) VALUES (:usuario, 'iphone', 'd', repeat('a', 64), "
         "'p', 'a', repeat('b', 64), 4, now())"
     ),
+    "intentos del número en menos uno": (
+        "INSERT INTO suscripcion_aviso (usuario_id, clase, destino, destino_huella, p256dh, auth, "
+        "llave_huella, numero_intentos, vence_en) VALUES (:usuario, 'iphone', 'd', repeat('a', 64), "
+        "'p', 'a', repeat('b', 64), -1, now())"
+    ),
+    "número de un teléfono sin persona": (
+        "INSERT INTO suscripcion_aviso (clase, destino, destino_huella, p256dh, auth, llave_huella, "
+        "codigo_huella, numero_huella, vence_en) VALUES ('iphone', 'd', repeat('a', 64), 'p', 'a', "
+        "repeat('b', 64), repeat('c', 64), repeat('d', 64), now())"
+    ),
+    "teléfono con su red en lugar de la huella": (
+        "INSERT INTO suscripcion_aviso (clase, destino, destino_huella, p256dh, auth, llave_huella, "
+        "codigo_huella, bloque_huella, vence_en) VALUES ('iphone', 'd', repeat('a', 64), 'p', 'a', "
+        "repeat('b', 64), repeat('c', 64), '2001:db8:1::/48', now())"
+    ),
     "aparato con la dirección en lugar de su huella": (  # 0022
         "WITH a AS (INSERT INTO aparato_personal (restaurante_id, nombre, secreto_hash) "
         "VALUES (:restaurante, 'Tablet', repeat('c', 64)) RETURNING id) "

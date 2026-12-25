@@ -26,7 +26,11 @@ class AvisosDelAparato(Esquema):
             "que Carta decide a quién se lo manda."
         )
     )
-    llave_publica: str = Field(description="`applicationServerKey` para suscribirse.")
+    llave_publica: str | None = Field(
+        description=(
+            "`applicationServerKey` para suscribirse. Nula sólo al quitar con los avisos apagados."
+        )
+    )
 
 
 class PruebaDelAparato(Esquema):

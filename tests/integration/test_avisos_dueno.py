@@ -9,6 +9,7 @@ restaurante o un teléfono ajeno, además, en `test_aislamiento.py`.
 
 from __future__ import annotations
 
+import asyncio
 import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -38,7 +39,7 @@ from app.services import permisos, telefonos_dueno
 from app.services.correo_comprobado import Mandador, huellas, obtener_mandador
 from app.services.sesion import TrabajoPeriodico
 from app.services.telefonos_dueno import Acuse, SinAtender, Tipo, obtener_mensajero
-from tests import fabricas
+from tests import borde, fabricas
 from tests.auth_pruebas import cabecera_de
 from tests.correo_pruebas import Resend, colgado, comprobado, contesta
 from tests.push_pruebas import Navegador, ServicioFalso, con_estado, llave_nueva, sin_respuesta
@@ -145,8 +146,11 @@ class Escena:
     async def sin_sesion(self, ruta: str, **cuerpo: Any) -> Response:
         return await self.cliente.post(f"{AVISOS}{ruta}", json=cuerpo)
 
-    async def pedir_codigo(self, n: Navegador) -> Response:
-        return await self.sin_sesion("/codigo", **n.datos)
+    async def pedir_codigo(self, n: Navegador, ip: str | None = None) -> Response:
+        """Con `ip`, por Cloudflare: la prueba activa antes `tests/borde.py`."""
+        return await self.cliente.post(
+            f"{AVISOS}/codigo", json=n.datos, headers=borde.via_borde(ip) if ip else None
+        )
 
     async def codigo(self, n: Navegador) -> str:
         r = await self.pedir_codigo(n)
@@ -190,6 +194,15 @@ class Escena:
     async def filas(self) -> list[SuscripcionAviso]:
         self.s.expire_all()
         return list(await self.s.scalars(select(SuscripcionAviso)))
+
+    async def ya_hubo(self, de: Dueno, **cuantos: int) -> None:
+        """Intentos que esa persona gastó hace un momento, por motivo."""
+        self.s.add_all(
+            IntentoAviso(usuario_id=de.usuario_id, motivo=motivo)
+            for motivo, n in cuantos.items()
+            for _ in range(n)
+        )
+        await self.s.commit()
 
     async def cambia(self, tabla: Any, *donde: Any, **valores: Any) -> None:
         await self.s.execute(update(tabla).where(*donde).values(**valores))
@@ -326,6 +339,33 @@ async def test_a_las_veinte_pruebas_en_una_hora_espera(escena: Escena) -> None:
     assert (await lupe.probar(telefono)).status_code == 200
 
 
+async def test_cada_tope_por_hora_cuenta_lo_suyo(escena: Escena) -> None:
+    lupe, otra = escena.lupe, await escena.dueno()
+    await escena.ya_hubo(lupe, codigo=20, correo=20)
+    assert (await lupe.activar(Navegador.nuevo())).status_code == 201
+    await escena.ya_hubo(otra, prueba=20, correo=20)
+    assert _codigo(await otra.escribir_codigo("AAAA-AAAA")) == CODIGO_MALO
+
+
+async def test_si_se_va_mientras_se_prepara_la_de_prueba_contesta_que_no_esta(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """«Salir» desde ese teléfono no espera a la persona que lo está probando."""
+    lupe = escena.lupe
+    n, telefono = await lupe.android()
+    a_quien = telefonos_dueno._a_quien
+
+    async def y_se_va(s: AsyncSession, *a: Any, **k: Any) -> Any:
+        encontrados = await a_quien(s, *a, **k)
+        await s.execute(text("DELETE FROM suscripcion_aviso WHERE id = :t"), {"t": telefono})
+        return encontrados
+
+    antes = len(escena.push.llegaron)
+    monkeypatch.setattr(telefonos_dueno, "_a_quien", y_se_va)
+    assert _codigo(await lupe.probar(telefono)) == RECURSO
+    assert len(escena.push.llegaron) == antes
+
+
 # ---------------------------------------------------------------------------------------------
 # Un iPhone
 # ---------------------------------------------------------------------------------------------
@@ -395,19 +435,64 @@ async def test_al_tercer_numero_malo_hay_que_pedir_otro_codigo(escena: Escena) -
     lupe = escena.lupe
     n, telefono = await lupe.iphone_que_espera_numero()
     primero = escena.numero(n)
-    r = await lupe.escribir_numero(telefono, _otro_numero(primero))
+    malo = _otro_numero(primero)
+    r = await lupe.escribir_numero(telefono, malo)
     assert _codigo(r) == (409, "NUMERO_INCORRECTO")
     assert r.json()["error"]["detalles"] == {"quedan": 2}
-    # Mandar otra de prueba cambia el número, y no da más intentos.
-    while escena.numero(n) == primero:
-        r = await lupe.probar(telefono)
-        assert r.json()["telefono"]["estado"] == "espera_numero"
-    r = await lupe.escribir_numero(telefono, primero)
-    assert r.json()["error"]["detalles"] == {"quedan": 1}
-    r = await lupe.escribir_numero(telefono, _otro_numero(escena.numero(n)))
-    assert r.json()["error"]["detalles"] == {"quedan": 0}
-    assert _codigo(await lupe.escribir_numero(telefono, escena.numero(n))) == RECURSO
+    # Mandar otra de prueba no da más intentos.
+    r = await lupe.probar(telefono)
+    assert r.json()["telefono"]["estado"] == "espera_numero"
+    for quedan in (1, 0):
+        r = await lupe.escribir_numero(telefono, malo)
+        assert r.json()["error"]["detalles"] == {"quedan": quedan}
+    assert _codigo(await lupe.escribir_numero(telefono, primero)) == RECURSO
     assert await lupe.telefonos() == [] and await escena.le_llegan(lupe, n) == [False]
+
+
+@pytest.mark.ac("AC-45.10")
+async def test_el_numero_que_quedo_en_la_pantalla_sirve_aunque_se_mande_otra_prueba(
+    escena: Escena,
+) -> None:
+    lupe = escena.lupe
+    n, telefono = await lupe.iphone_que_espera_numero()
+    primero = escena.numero(n)
+    for _ in range(4):
+        assert (await lupe.probar(telefono)).status_code == 200
+        assert escena.numero(n) == primero
+    # Cada código da un teléfono nuevo, con el suyo: no es el mismo para todos.
+    otros = {escena.numero((await lupe.iphone_que_espera_numero())[0]) for _ in range(3)}
+    assert otros != {primero}
+    assert (await lupe.escribir_numero(telefono, primero)).status_code == 200
+
+
+@pytest.mark.ac("AC-45.10")
+async def test_otra_de_prueba_le_da_otros_diez_minutos(escena: Escena) -> None:
+    lupe = escena.lupe
+    n, telefono = await lupe.iphone_que_espera_numero()
+    await escena.pasan(timedelta(minutes=9))
+    assert (await lupe.probar(telefono)).status_code == 200
+    await escena.pasan(timedelta(minutes=9))
+    assert (await lupe.escribir_numero(telefono, escena.numero(n))).status_code == 200
+
+
+@pytest.mark.ac("AC-45.8")
+async def test_un_android_no_se_conecta_escribiendo_un_numero(escena: Escena) -> None:
+    lupe = escena.lupe
+    r = await lupe.activar(Navegador.nuevo())
+    telefono = r.json()["telefono"]["id"]
+    numero = telefonos_dueno._numero_de(UUID(telefono))
+    assert _codigo(await lupe.escribir_numero(telefono, numero)) == RECURSO
+    assert await lupe.estados() == ["espera_confirmacion"]
+
+
+@pytest.mark.ac("AC-45.10")
+async def test_al_escribir_el_codigo_se_olvida_de_que_red_se_pidio(escena: Escena) -> None:
+    await escena.codigo(Navegador.nuevo("iphone"))
+    [fila] = await escena.filas()
+    assert fila.red_huella is not None and fila.bloque_huella is not None
+    await escena.lupe.iphone_que_espera_numero()
+    [esperando] = [f for f in await escena.filas() if f.usuario_id is not None]
+    assert (esperando.codigo_huella, esperando.red_huella, esperando.bloque_huella) == (None,) * 3
 
 
 @pytest.mark.ac("AC-45.10")
@@ -501,36 +586,89 @@ async def test_un_android_a_medias_de_otra_cuenta_se_puede_activar(escena: Escen
 
 
 @pytest.mark.ac("AC-45.9")
-async def test_tres_codigos_sin_escribir_por_red_y_mil_en_total(escena: Escena) -> None:
+async def test_tres_codigos_sin_escribir_por_red(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    borde.activar(monkeypatch)
     lupe = escena.lupe
-    codigos = [await escena.codigo(Navegador.nuevo("iphone")) for _ in range(3)]
-    r = await escena.pedir_codigo(Navegador.nuevo("iphone"))
+
+    async def pide(ip: str) -> Response:
+        return await escena.pedir_codigo(Navegador.nuevo("iphone"), ip)
+
+    codigos = [(await pide("203.0.113.7")).json()["codigo"] for _ in range(3)]
+    r = await pide("203.0.113.7")
     assert _codigo(r) == (409, "DEMASIADOS_CODIGOS")
+    assert "sin el wifi" in r.json()["error"]["mensaje"]
+    assert (await pide("203.0.113.8")).status_code == 201  # la de al lado no paga
     # Uno escrito ya no espera, y uno vencido tampoco.
     assert (await lupe.escribir_codigo(codigos[0])).status_code == 200
-    assert (await escena.pedir_codigo(Navegador.nuevo("iphone"))).status_code == 201
-    assert (await escena.pedir_codigo(Navegador.nuevo("iphone"))).status_code == 409
+    assert (await pide("203.0.113.7")).status_code == 201
+    assert (await pide("203.0.113.7")).status_code == 409
     await escena.pasan(timedelta(minutes=10))
-    await escena.codigo(Navegador.nuevo("iphone"))
-    # Con 999 de otras redes, el que falta para mil entra y el siguiente no, con la misma respuesta.
+    assert (await pide("203.0.113.7")).status_code == 201
+
+
+@pytest.mark.ac("AC-45.9")
+async def test_veinte_codigos_sin_escribir_por_bloque_de_redes(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Una conexión de casa trae un `/48` entero: cambiar de red ahí dentro no da más."""
+    borde.activar(monkeypatch)
+
+    async def pide(ip: str) -> Response:
+        return await escena.pedir_codigo(Navegador.nuevo("iphone"), ip)
+
+    assert [(await pide(f"2001:db8:1:1::{i}")).status_code for i in range(4)] == [201] * 3 + [409]
+    for red in range(2, 19):
+        assert (await pide(f"2001:db8:1:{red:x}::1")).status_code == 201
+    r = await pide("2001:db8:1:ffff::1")
+    assert _codigo(r) == (409, "DEMASIADOS_CODIGOS")
+    assert "sin el wifi" in r.json()["error"]["mensaje"]
+    assert (await pide("2001:db8:2:1::1")).status_code == 201
+
+
+async def _llenan(escena: Escena, cuantos: int) -> None:
+    """Códigos de `cuantos` bloques distintos, uno de cada uno."""
+    ya = len(await escena.filas())
     await escena.s.execute(
         text(
             "INSERT INTO suscripcion_aviso (clase, destino, destino_huella, p256dh, auth, "
-            "llave_huella, vence_en, codigo_huella, red_huella) SELECT 'iphone', 'x', "
-            "encode(sha256(('d' || i)::bytea), 'hex'), 'x', 'x', repeat('0', 64), now() + "
-            "interval '5 min', encode(sha256(('c' || i)::bytea), 'hex'), "
-            "encode(sha256(('r' || i)::bytea), 'hex') FROM generate_series(1, 998) AS i"
-        )
+            "llave_huella, vence_en, codigo_huella, red_huella, bloque_huella) "
+            "SELECT 'iphone', 'x', encode(sha256(('d' || i)::bytea), 'hex'), 'x', 'x', "
+            "repeat('0', 64), now() + interval '5 min', encode(sha256(('c' || i)::bytea), 'hex'), "
+            "h, h FROM (SELECT i, encode(sha256(('r' || i)::bytea), 'hex') AS h "
+            "FROM generate_series(CAST(:de AS int), CAST(:a AS int)) AS i) AS t"
+        ),
+        {"de": ya + 1, "a": ya + cuantos},
     )
     await escena.s.commit()
-    assert (await escena.pedir_codigo(Navegador.nuevo("iphone"))).status_code == 201
-    lleno = await escena.pedir_codigo(Navegador.nuevo("iphone"))
-    assert (
-        _codigo(lleno) == _codigo(r)
-        and lleno.json()["error"]["mensaje"] == (r.json()["error"]["mensaje"])
-    )
+
+
+@pytest.mark.ac("AC-45.9")
+async def test_con_los_mil_llenos_todavia_entra_uno_por_bloque_que_no_tenga_ninguno(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    borde.activar(monkeypatch)
+
+    async def pide(ip: str) -> Response:
+        return await escena.pedir_codigo(Navegador.nuevo("iphone"), ip)
+
+    await _llenan(escena, 998)
+    # Mientras no estén llenos, el segundo del mismo bloque entra: con él son mil.
+    assert (await pide("2001:db8:1:1::1")).status_code == 201
+    assert (await pide("2001:db8:1:2::1")).status_code == 201
+    r = await pide("2001:db8:1:3::1")
+    assert _codigo(r) == (409, "DEMASIADOS_CODIGOS")
+    assert (await pide("198.51.100.1")).status_code == 201
+    assert (await pide("198.51.100.1")).status_code == 409
+    # La reserva también tiene fin, y entonces cambiar de red no sirve de nada.
+    await _llenan(escena, 998)
+    assert (await pide("198.51.100.2")).status_code == 201
+    r = await pide("198.51.100.3")
+    assert _codigo(r) == (409, "DEMASIADOS_CODIGOS")
+    assert "wifi" not in r.json()["error"]["mensaje"]
     # Lo ya conectado, y conectar un Android, siguen.
-    await lupe.android()
+    await escena.lupe.android()
 
 
 # ---------------------------------------------------------------------------------------------
@@ -632,6 +770,54 @@ async def test_el_aviso_de_comandas_va_solo_a_los_duenos_y_dice_solo_lo_suyo(
     assert len(aviso["tag"]) == 32 and str(lupe.rid)[:8] not in aviso["tag"]
 
 
+@pytest.mark.ac("AC-45.13")
+@pytest.mark.parametrize(
+    ("escrito", "sale"),
+    [
+        ("Tacos wa.me/5215512345678", "Tacos wa. me/•••"),
+        ("Llama al 55 1234 5678", "Llama al •••"),
+        ("Mariscos La Perla de Mazatlán y sus anexas", "Mariscos La Perla de Mazatlán y sus ane…"),
+    ],
+)
+async def test_el_nombre_y_la_mesa_salen_cortos_sin_enlaces_ni_telefonos(
+    escena: Escena, escrito: str, sale: str
+) -> None:
+    """Una prueba puede llegarle a quien nunca pidió nada: su código, mal escrito."""
+    lupe = escena.lupe
+    await escena.cambia(Restaurante, Restaurante.id == lupe.rid, nombre=escrito)
+    n, _ = await lupe.android()
+    await escena.comandas(lupe, cuantas=1, mesa=escrito)
+    prueba, comandas = escena.push.a(n)
+    assert prueba["title"] == f"Prueba · {sale}"
+    assert comandas["title"] == f"1 comanda sin atender · {sale}"
+    assert comandas["body"] == f"Mesa {sale}, desde las 21:04."
+
+
+async def test_no_salen_mas_de_ocho_a_la_vez(escena: Escena) -> None:
+    lupe = escena.lupe
+    socio = await escena.otro_en(lupe.rid)
+    for quien in (lupe, socio):
+        for _ in range(5):
+            await quien.android()
+    dentro, mas, ocho = 0, 0, asyncio.Event()
+
+    async def espera_a_los_demas(_: httpx.Request) -> None:
+        nonlocal dentro, mas
+        dentro += 1
+        mas = max(mas, dentro)
+        if dentro == 8:
+            ocho.set()
+        await ocho.wait()
+        for _ in range(50):  # si cupiera otro, ya estaría aquí
+            await asyncio.sleep(0)
+        dentro -= 1
+
+    escena.push.al_llegar = espera_a_los_demas
+    async with asyncio.timeout(5):
+        envios = await escena.comandas(lupe)
+    assert len(envios) == 10 and mas == 8
+
+
 @pytest.mark.ac("AC-45.22")
 async def test_quien_deja_de_ser_dueno_no_recibe_nada_y_si_vuelve_recibe_otra_vez(
     escena: Escena, monkeypatch: pytest.MonkeyPatch
@@ -644,7 +830,7 @@ async def test_quien_deja_de_ser_dueno_no_recibe_nada_y_si_vuelve_recibe_otra_ve
         assert await escena.le_llegan(lupe, n, otro) == [False, False]
         antes = len(escena.push.llegaron)
         await telefonos_dueno.avisar_del_correo(
-            escena.s, escena.mensajero, restaurante_id=lupe.rid, lo_rechazaron=False
+            escena.s, escena.mensajero, restaurante_id=lupe.rid, lo_cambio=lupe.usuario_id
         )
         assert (await lupe.probar(telefono)).status_code == 404
         assert len(escena.push.llegaron) == antes
@@ -770,6 +956,19 @@ async def test_conectar_uno_se_les_dice_a_los_otros_y_al_correo_comprobado(
 
 
 @pytest.mark.ac("AC-45.23")
+async def test_repetir_el_numero_no_lo_dice_otra_vez(escena: Escena) -> None:
+    lupe = escena.lupe
+    await escena.cambia(Restaurante, Restaurante.id == lupe.rid, **comprobado("caja@x.example"))
+    a, _ = await lupe.android()
+    escena.resend.llegaron.clear()
+    n, telefono = await lupe.iphone()
+    for _ in range(3):
+        assert (await lupe.escribir_numero(telefono, escena.numero(n))).status_code == 200
+    assert (await _titulos(escena, a)).count(SE_CONECTO) == 1
+    assert escena.resend.a() == ["caja@x.example"]
+
+
+@pytest.mark.ac("AC-45.23")
 async def test_cada_aviso_de_cuenta_lleva_su_etiqueta(escena: Escena) -> None:
     """Si no, el segundo borraría de la cola al primero: a quien estaba en el metro le llegaría uno solo."""
     lupe = escena.lupe
@@ -789,14 +988,16 @@ async def test_un_correo_por_direccion_y_solo_a_los_comprobados(escena: Escena) 
     lupe = escena.lupe
     await escena.cambia(Restaurante, Restaurante.id == lupe.rid, **comprobado("caja@x.example"))
 
-    async def tambien_de(rol: RolOperador = RolOperador.propietario, **valores: Any) -> None:
+    async def tambien_de(
+        rol: RolOperador = RolOperador.propietario, sigue: bool = True, **valores: Any
+    ) -> None:
         r = await fabricas.crear_restaurante(escena.s, nombre="Otro suyo", **valores)
         await escena.s.execute(
             text(
-                "INSERT INTO operador_restaurante (restaurante_id, usuario_id, rol) "
-                "VALUES (:r, :u, :rol)"
+                "INSERT INTO operador_restaurante (restaurante_id, usuario_id, rol, activo) "
+                "VALUES (:r, :u, :rol, :sigue)"
             ),
-            {"r": r.id, "u": lupe.usuario_id, "rol": rol.value},
+            {"r": r.id, "u": lupe.usuario_id, "rol": rol.value, "sigue": sigue},
         )
         await escena.s.commit()
 
@@ -804,6 +1005,7 @@ async def test_un_correo_por_direccion_y_solo_a_los_comprobados(escena: Escena) 
     await tambien_de(**comprobado("bar@x.example"))
     await tambien_de(email="sin-comprobar@x.example")
     await tambien_de(RolOperador.gerente, **comprobado("de-otro-dueno@x.example"))
+    await tambien_de(sigue=False, **comprobado("ya-no-es-suyo@x.example"))
     await tambien_de(activo=False, **comprobado("cerrado@x.example"))
     await lupe.android()
     assert sorted(x.lower() for x in escena.resend.a()) == ["bar@x.example", "caja@x.example"]
@@ -899,6 +1101,7 @@ async def test_si_cambia_el_correo_se_les_dice_a_todos_los_duenos(escena: Escena
     lupe = escena.lupe
     socio, gerente = await escena.otro_en(lupe.rid), await escena.otro_en(lupe.rid)
     (a, _), (b, _), (c, _) = await lupe.android(), await socio.iphone(), await gerente.android()
+    de_otro, _ = await (await escena.dueno()).android()
     await escena.rol(gerente, rol=RolOperador.gerente)
     escena.push.llegaron.clear()
 
@@ -913,13 +1116,40 @@ async def test_si_cambia_el_correo_se_les_dice_a_todos_los_duenos(escena: Escena
         [aviso] = escena.push.a(n)
         assert aviso["title"] == "Cambió el correo de los avisos · La Ceiba"
         assert "nuevo@" not in str(aviso)
-    assert escena.push.a(c) == []
+    assert escena.push.a(c) == [] and escena.push.a(de_otro) == []
     assert {r.cabeceras["ttl"] for r in escena.push.llegaron} == {"86400"}
     await guardar(email="nuevo@x.example", telefono="55 1234 5678")  # el mismo
     await guardar(nombre="La Ceiba Roja")
     assert len(escena.push.a(a)) == 1
     await guardar(email=None)
     assert len(escena.push.a(a)) == 2
+
+
+@pytest.mark.ac("AC-45.23")
+async def test_cambiarlo_sin_parar_deja_de_hacerlos_sonar_y_el_correo_cambia_igual(
+    escena: Escena,
+) -> None:
+    lupe = escena.lupe
+    socio, callado = await escena.otro_en(lupe.rid), await escena.dueno()
+    n, _ = await lupe.android()
+
+    async def cambian(quien: Dueno, correo: str) -> int:
+        """Cuántas veces le suena a Lupe."""
+        antes = len(escena.push.a(n))
+        r = await escena.cliente.patch(
+            f"{ADMIN}/restaurantes/{quien.rid}", json={"email": correo}, headers=quien.cabecera
+        )
+        assert r.status_code == 200 and r.json()["email"] == correo
+        return len(escena.push.a(n)) - antes
+
+    assert [await cambian(lupe, f"c{i}@x.example") for i in range(11)] == [1] * 10 + [0]
+    assert await cambian(socio, "del-socio@x.example") == 1  # cada quien gasta lo suyo
+    await escena.pasan(timedelta(hours=1))
+    assert await cambian(lupe, "otra-vez@x.example") == 1
+    # Sin nadie a quien decírselo no gasta nada.
+    await cambian(callado, "nuevo@x.example")
+    de_callado = select(func.count()).where(IntentoAviso.usuario_id == callado.usuario_id)
+    assert await escena.s.scalar(de_callado) == 0
 
 
 @pytest.mark.ac("AC-45.23")
@@ -1091,6 +1321,22 @@ async def test_un_acuse_que_no_vale_contesta_lo_mismo_y_no_cambia_nada(escena: E
     assert await telefonos_dueno.confirmar(escena.s, escena.mensajero.llave, bueno) is None
 
 
+@pytest.mark.ac("AC-45.29")
+async def test_un_acuse_despues_de_cambiar_la_llave_no_cuenta(escena: Escena) -> None:
+    """Ese teléfono ya no recibe: lo que diga no calla ninguna comanda."""
+    lupe, antes = escena.lupe, escena.mensajero
+    n, _ = await lupe.android()
+    await escena.comandas(lupe)
+    acuse = escena.push.a(n)[-1]["data"]["acuse"]
+    await escena.cambia(SuscripcionAviso, confirmada_en=None)
+    otra = escena.push.mensajero(llave_nueva())
+    escena.usar(otra)
+    assert await telefonos_dueno.confirmar(escena.s, otra.llave, acuse) is None
+    assert (await escena.sin_sesion("/acuse", acuse=acuse)).status_code == 204
+    assert (await escena.filas())[0].confirmada_en is None
+    assert await telefonos_dueno.confirmar(escena.s, antes.llave, acuse) is not None
+
+
 async def test_el_acuse_de_un_aviso_de_comandas_no_conecta_a_nadie(escena: Escena) -> None:
     lupe = escena.lupe
     r = await lupe.activar(Navegador.nuevo())
@@ -1127,21 +1373,33 @@ async def test_con_otra_llave_los_de_antes_no_se_intentan_y_con_la_misma_vuelven
     assert await escena.le_llegan(lupe, n, nuevo) == [False, True]
 
 
-async def test_sin_la_llave_todas_contestan_lo_mismo_y_no_se_guarda_nada(escena: Escena) -> None:
+@pytest.mark.ac("AC-45.29", "AC-45.10")
+async def test_un_codigo_pedido_con_la_llave_anterior_no_sirve(escena: Escena) -> None:
+    """Su suscripción es para esa llave: nunca le llegaría nada."""
+    lupe, antes = escena.lupe, escena.mensajero
+    n = Navegador.nuevo("iphone")
+    codigo = await escena.codigo(n)
+    escena.usar(escena.push.mensajero(llave_nueva()))
+    assert _codigo(await lupe.escribir_codigo(codigo)) == CODIGO_MALO
+    assert escena.push.a(n) == [] and await lupe.telefonos() == []
+    escena.usar(antes)
+    assert (await lupe.escribir_codigo(codigo)).status_code == 200
+
+
+async def test_sin_la_llave_no_se_conecta_ni_se_envia_y_todas_contestan_lo_mismo(
+    escena: Escena,
+) -> None:
     lupe = escena.lupe
     n, telefono = await lupe.android()
     escena.usar(None)
     nuevo, iphone = Navegador.nuevo(), Navegador.nuevo("iphone")
     cuantos = await escena.s.scalar(select(func.count()).select_from(IntentoAviso))
     respuestas = [
-        await lupe.pide("GET", ""),
         await lupe.activar(nuevo),
         await lupe.escribir_codigo("AAAA-AAAA"),
         await lupe.escribir_numero(telefono, "47"),
         await lupe.probar(telefono),
-        await lupe.quitar(telefono),
         await lupe.pide("POST", "/este", destino=n.destino),
-        await lupe.pide("POST", "/salir", destino=n.destino),
         await escena.cliente.get(f"{AVISOS}/llave"),
         await escena.pedir_codigo(iphone),
         await escena.sin_sesion("/sigo", destino=n.destino),
@@ -1159,6 +1417,29 @@ async def test_sin_la_llave_todas_contestan_lo_mismo_y_no_se_guarda_nada(escena:
     assert r.status_code == 200
     escena.usar(escena.mensajero)
     assert await escena.sigue(n)
+
+
+@pytest.mark.ac("AC-45.21")
+async def test_sin_la_llave_se_pueden_ver_quitar_y_salir_y_al_volver_no_suenan(
+    escena: Escena,
+) -> None:
+    lupe, otra = escena.lupe, await escena.dueno()
+    (queda, _), (quitado, id_quitado), (sale, _) = (
+        await lupe.android(),
+        await lupe.iphone(),
+        await lupe.android(),
+    )
+    antes = len(escena.push.llegaron)
+    escena.usar(None)
+    r = await lupe.pide("GET", "")
+    assert r.status_code == 200 and r.json()["llave_publica"] is None
+    assert [t["estado"] for t in r.json()["telefonos"]] == ["conectado"] * 3
+    assert _codigo(await otra.quitar(id_quitado)) == RECURSO
+    assert (await lupe.quitar(id_quitado)).status_code == 204
+    assert (await lupe.pide("POST", "/salir", destino=sale.destino)).status_code == 204
+    assert len(await lupe.telefonos()) == 1 and len(escena.push.llegaron) == antes
+    escena.usar(escena.mensajero)
+    assert await escena.le_llegan(lupe, queda, quitado, sale) == [True, False, False]
 
 
 def test_el_mensajero_del_proceso_sale_de_la_variable(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1285,12 +1566,18 @@ async def test_mientras_se_envia_no_hay_ninguna_transaccion_abierta(
             yield s
 
     vistas: list[bool] = []
+    al_mandar_correo: list[bool] = []
 
     async def mira(_: httpx.Request) -> None:
         vistas.append(any(s.in_transaction() for s in abiertas))
 
+    def mira_el_correo(_: httpx.Request) -> httpx.Response:
+        al_mandar_correo.append(any(s.in_transaction() for s in abiertas))
+        return httpx.Response(200, json={"id": "1"})
+
     monkeypatch.setitem(app.dependency_overrides, get_db_session, anotada)
     escena.push.al_llegar = mira
+    escena.resend.fallas = [mira_el_correo] * 9
     lupe = escena.lupe
     await escena.cambia(Restaurante, Restaurante.id == lupe.rid, **comprobado("caja@x.example"))
     _, telefono = await lupe.android()
@@ -1303,3 +1590,4 @@ async def test_mientras_se_envia_no_hay_ninguna_transaccion_abierta(
     )
     await lupe.quitar(telefono)
     assert len(vistas) == len(escena.push.llegaron) >= 9 and not any(vistas)
+    assert len(al_mandar_correo) == len(escena.resend.llegaron) >= 2 and not any(al_mandar_correo)

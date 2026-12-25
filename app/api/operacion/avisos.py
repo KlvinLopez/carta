@@ -7,7 +7,7 @@ no opera desde un aparato autorizado y tiene los suyos en `/admin/avisos`.
 `router_sin_sesion` es el acuse de su worker, que contesta también cuando la sesión de la persona ya terminó. No
 pide aparato ni persona: quién lo enseñó va firmado dentro, y contesta lo mismo si no vale.
 
-Sin `AVISOS_LLAVE` contestan 503 `AVISOS_NO_DISPONIBLES`. La lógica vive en `app.services.telefonos_personal`,
+Sin `AVISOS_LLAVE` contestan 503 `AVISOS_NO_DISPONIBLES`, menos quitar. La lógica vive en `app.services.telefonos_personal`,
 sin FastAPI.
 """
 
@@ -112,14 +112,17 @@ async def mandar_prueba(
 @router.post("/quitar", response_model=AvisosDelAparato, summary="Quitar los avisos del aparato")
 async def quitar(
     persona: PersonaActual = Depends(personal_actual),
-    mensajero: Mensajero = Depends(avisos_encendidos),
+    mensajero: Mensajero | None = Depends(obtener_mensajero),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> AvisosDelAparato:
-    """Este aparato deja de recibir, sea quien sea el que entre. Repetirlo contesta lo mismo."""
+    """Este aparato deja de recibir, sea quien sea el que entre. Repetirlo contesta lo mismo. Con los avisos
+    apagados también se puede, y `llave_publica` viene nula."""
     await telefonos_personal.quitar(
         sesion, restaurante_id=persona.restaurante_id, aparato_id=persona.credencial.aparato_id
     )
-    return AvisosDelAparato(recibe=False, llave_publica=mensajero.llave.publica)
+    return AvisosDelAparato(
+        recibe=False, llave_publica=mensajero.llave.publica if mensajero is not None else None
+    )
 
 
 router_sin_sesion = APIRouter(

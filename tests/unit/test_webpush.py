@@ -5,9 +5,15 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 import logging
+import socket
 import ssl
+import threading
+import time
 from collections.abc import AsyncIterator
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -15,19 +21,23 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from app.core import webpush
+from app.core import observabilidad, webpush
+from app.core.registro import FormateadorJson
 from app.core.webpush import (
     ErrorLlave,
     ErrorSuscripcion,
     Mensaje,
     Mensajero,
     Que,
+    Resultado,
     Servicio,
     Suscripcion,
+    carga_declarativa,
     cifrar_con,
     leer_destino,
     leer_llave,
     leer_suscripcion,
+    tachar_destinos,
 )
 from tests.push_pruebas import (
     CONTACTO,
@@ -37,6 +47,7 @@ from tests.push_pruebas import (
     con_estado,
     de_b64,
     llave_nueva,
+    rechazo_de,
     sin_respuesta,
     valor_de_llave,
 )
@@ -97,6 +108,9 @@ OTRAS = {
     "letras anchas": "https://ｆcm.googleapis.com/x",
     "punto ideográfico": "https://web。push.apple.com/x",
     "punycode": "https://xn--fm-hmc.googleapis.com/x",
+    "punycode de Apple": "https://xn--fm-hmc.push.apple.com/x",
+    "punycode mal formado": "https://xn--a.push.apple.com/x",
+    "punycode vacío": "https://xn--.push.apple.com/x",
     "barra invertida": "https://10.0.0.1\\@fcm.googleapis.com/x",
     "barra invertida en la ruta": "https://fcm.googleapis.com\\@10.0.0.1/x",
     "almohadilla": "https://10.0.0.1#@fcm.googleapis.com/x",
@@ -127,7 +141,7 @@ async def test_a_otro_sitio_no_se_llama_ni_al_guardar_ni_al_enviar(caso: str) ->
     guardada = Suscripcion(OTRAS[caso], navegador.datos["p256dh"], navegador.datos["auth"])
     with pytest.raises(ErrorSuscripcion) as al_enviar:
         await servicio.mensajero().enviar(guardada, MENSAJE)
-    assert servicio.llegaron == []
+    assert servicio.llegaron == servicio.rechazados == []
     for error in (al_guardar.value, al_enviar.value):
         assert str(error) == "la suscripción de avisos no es de un navegador conocido"
         assert error.__cause__ is None and error.__context__ is None
@@ -146,18 +160,138 @@ async def test_una_redireccion_no_se_sigue(estado: int) -> None:
 
 @pytest.mark.ac("AC-45.25")
 def test_el_cliente_de_verdad_no_usa_el_entorno_y_comprueba_el_certificado(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     for variable in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"):
         monkeypatch.setenv(variable, "http://10.0.0.1:3128")
-    cliente = Mensajero(llave_nueva(), CONTACTO)._http
     url = httpx.URL("https://fcm.googleapis.com/x")
-    assert cliente._transport_for_url(url) is cliente._transport
-    assert httpx.AsyncClient()._transport_for_url(url) is not cliente._transport
-    assert cliente.follow_redirects is False
-    tls = cliente._transport._pool._ssl_context  # type: ignore[attr-defined]
-    assert tls.verify_mode is ssl.CERT_REQUIRED and tls.check_hostname is True
-    assert (cliente.timeout.read, cliente.timeout.connect) == (5.0, 2.5)
+    assert httpx.AsyncClient()._transport_for_url(url) is not httpx.AsyncClient()._transport
+    monkeypatch.setenv("SSL_CERT_FILE", str(tmp_path / "otras-autoridades.pem"))
+    with pytest.raises(FileNotFoundError):  # quien mira el entorno la lee, y no está
+        httpx.AsyncClient()
+    clientes = Mensajero(llave_nueva(), CONTACTO)._http
+    assert set(clientes) == set(Servicio)
+    for cliente in clientes.values():
+        assert cliente._transport_for_url(url) is cliente._transport
+        assert cliente.follow_redirects is False
+        tls = cliente._transport._pool._ssl_context  # type: ignore[attr-defined]
+        assert tls.verify_mode is ssl.CERT_REQUIRED and tls.check_hostname is True
+        assert (cliente.timeout.read, cliente.timeout.connect) == (5.0, 2.5)
+    # Uno lento llena sus conexiones y no las de los otros.
+    assert len({id(c._transport._pool) for c in clientes.values()}) == 3  # type: ignore[attr-defined]
+
+
+@pytest.fixture
+def red(monkeypatch: pytest.MonkeyPatch) -> Red:
+    return Red(monkeypatch)
+
+
+class Red:
+    """El DNS y las conexiones, sin salir: `dns[nombre]` son sus direcciones y `caidas` no contestan."""
+
+    def __init__(self, parche: pytest.MonkeyPatch) -> None:
+        self.dns: dict[str, list[str] | threading.Event] = {}
+        self.caidas: set[str] = set()
+        self.peticiones: list[httpx.Request] = []
+        parche.setattr(webpush, "preguntar_al_dns", self._resolver)
+        parche.setattr(httpx.AsyncHTTPTransport, "handle_async_request", self._conectar)
+
+    def _resolver(self, host: str) -> list[str]:
+        dicho = self.dns.get(host)
+        if isinstance(dicho, threading.Event):
+            dicho.wait(10)  # no contesta
+            return []
+        if dicho is None:
+            raise socket.gaierror("no existe")
+        return dicho
+
+    async def _conectar(self, peticion: httpx.Request) -> httpx.Response:
+        self.peticiones.append(peticion)
+        if peticion.url.host in self.caidas:
+            raise httpx.ConnectTimeout("nadie")
+        return httpx.Response(201)
+
+    async def enviar(self, clase: str, mensajero: Mensajero | None = None) -> Resultado:
+        mensajero = mensajero or Mensajero(llave_nueva(), CONTACTO, plazo_s=0.3)
+        return await mensajero.enviar(_de(Navegador.nuevo(clase)), MENSAJE)
+
+
+@pytest.mark.ac("AC-45.25")
+async def test_se_conecta_a_la_direccion_que_resolvio_y_pide_el_certificado_del_nombre(
+    red: Red,
+) -> None:
+    red.dns["fcm.googleapis.com"] = ["142.250.0.95", "142.250.0.94"]
+    red.caidas = {"142.250.0.94"}
+    assert (await red.enviar("android")).que is Que.SALIO
+    assert [p.url.host for p in red.peticiones] == ["142.250.0.94", "142.250.0.95"]
+    for peticion in red.peticiones:
+        assert peticion.url.path.startswith("/fcm/send/") and peticion.url.port is None
+        assert peticion.headers["host"] == "fcm.googleapis.com"
+        assert peticion.extensions["sni_hostname"] == "fcm.googleapis.com"
+
+
+@pytest.mark.ac("AC-45.25")
+@pytest.mark.parametrize(
+    "direcciones",
+    [["10.0.0.1"], ["127.0.0.1"], ["169.254.169.254"], ["100.64.0.1"], ["224.0.1.1"], [], None],
+)
+async def test_si_el_nombre_lleva_a_la_red_interna_no_se_abre_ninguna_conexion(
+    red: Red, direcciones: list[str] | None
+) -> None:
+    if direcciones is not None:
+        red.dns["fcm.googleapis.com"] = list(direcciones)
+    resultado = await red.enviar("android")
+    assert (resultado.que, red.peticiones) == (Que.QUIZA, [])
+
+
+async def test_un_dns_que_no_contesta_no_le_quita_hilos_a_nadie(red: Red) -> None:
+    """Ni al proceso, que comparte el ejecutor de asyncio con la base, ni a los otros dos servicios."""
+    bucle, calla = asyncio.get_running_loop(), threading.Event()
+    bucle.set_default_executor(ThreadPoolExecutor(1))
+    red.dns = {"web.push.apple.com": calla, "fcm.googleapis.com": ["142.250.0.95"]}
+    mensajero = Mensajero(llave_nueva(), CONTACTO, plazo_s=0.3)
+    try:
+        apple = await asyncio.gather(
+            *(red.enviar("iphone", mensajero) for _ in range(webpush.HILOS_DNS + 1))
+        )
+        assert {(r.que, r.detalle) for r in apple} == {(Que.QUIZA, "TimeoutError")}
+        assert (await red.enviar("android", mensajero)).que is Que.SALIO
+        assert await asyncio.wait_for(bucle.run_in_executor(None, lambda: "libre"), 1) == "libre"
+    finally:
+        calla.set()
+
+
+# ---------------------------------------------------------------------------
+# Lo que se tacha del registro
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-45.27")
+@pytest.mark.parametrize("clase", ["android", "firefox", "iphone"])
+def test_una_direccion_se_tacha_entera_del_texto(clase: str) -> None:
+    destino = Navegador.nuevo(clase).destino
+    for texto, queda in (
+        (f"POST {destino} dio 410", "POST <aviso> dio 410"),
+        (f"URL('{destino}')", "URL('<aviso>')"),
+        (f'{{"a":"{destino.removeprefix("https://")}","b":1}}', '{"a":"<aviso>","b":1}'),
+        (destino.upper(), "<aviso>"),
+        (f"{destino}\n{destino}", "<aviso>\n<aviso>"),
+        ("GET /p/menu/la-ceiba", "GET /p/menu/la-ceiba"),
+    ):
+        assert tachar_destinos(texto) == queda
+
+
+@pytest.mark.parametrize("en_medio", ["", "fcm.googleapis.com", "push.apple.com" * 100])
+def test_tachar_tarda_lo_que_mide_el_texto(en_medio: str) -> None:
+    """Corre en cada línea del registro, y una ruta de 16,000 letras sin espacios la escribe cualquiera: con
+    una expresión cuadrática congelaba el proceso tres segundos."""
+    largo = "a" * 50_000
+    linea = logging.LogRecord("carta", logging.INFO, "", 0, f"{largo}{en_medio}{largo}", None, None)
+    antes = time.perf_counter()
+    dicho = json.loads(FormateadorJson().format(linea))["mensaje"]
+    assert observabilidad.tachar_texto(dicho) == dicho
+    assert time.perf_counter() - antes < 1
+    assert dicho == ("<aviso>" if en_medio else largo * 2)
 
 
 # ---------------------------------------------------------------------------
@@ -342,6 +476,49 @@ async def test_lo_que_ve_el_servicio() -> None:
     assert 12 * 3600 < dicho["exp"] - ahora < 24 * 3600
 
 
+def test_el_aviso_vuelve_a_sonar_aunque_sustituya_a_otro() -> None:
+    """Sin `renotify`, el segundo con la misma etiqueta llegaría en silencio."""
+    aviso = json.loads(
+        carga_declarativa(titulo="t", cuerpo="c", abre="https://p/", etiqueta="e", datos={})
+    )["notification"]
+    assert (aviso["tag"], aviso["renotify"], aviso["silent"]) == ("e", True, False)
+
+
+@pytest.mark.parametrize(
+    ("tema", "cambia", "estado"),
+    [
+        ("tema", {}, None),
+        ("con espacio", {}, 400),
+        ("x" * 33, {}, 400),
+        ("", {}, 400),
+        ("tema", {"reloj": -12 * 3600}, 403),  # dura más de un día
+        ("tema", {"reloj": 14 * 3600}, 403),  # venció
+        ("tema", {"k": True}, 403),  # la firmó otra llave
+        ("tema", {"url": "https://updates.push.services.mozilla.com/x"}, 403),  # es para otro
+        ("tema", {"authorization": "vapid"}, 403),
+    ],
+)
+async def test_el_servicio_de_mentira_rechaza_lo_que_rechaza_uno_de_verdad(
+    tema: str, cambia: dict[str, Any], estado: int | None
+) -> None:
+    servicio, navegador = ServicioFalso(), Navegador.nuevo()
+    vistas: list[httpx.Request] = []
+    cliente = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda p: vistas.append(p) or httpx.Response(201))  # type: ignore[func-returns-value]
+    )
+    mensaje = Mensaje(MENSAJE.carga, 240, tema)
+    await servicio.mensajero(cliente=cliente).enviar(_de(navegador), mensaje)
+    [peticion] = vistas
+    if "k" in cambia:
+        firma = peticion.headers["authorization"].partition(", k=")[0]
+        peticion.headers["authorization"] = f"{firma}, k={llave_nueva().publica}"
+    if "authorization" in cambia:
+        peticion.headers["authorization"] = cambia["authorization"]
+    if "url" in cambia:
+        peticion.url = httpx.URL(cambia["url"])
+    assert rechazo_de(peticion, time.time() + cambia.get("reloj", 0)) == estado
+
+
 async def test_una_firma_por_servicio_que_dura_doce_horas() -> None:
     reloj = [1_800_000_000.0]
     servicio = ServicioFalso()
@@ -418,6 +595,7 @@ async def test_que_quiere_decir_cada_respuesta(clase: str, estado: int, que: Que
         ("mañana", 300),
         ("-5", 300),
         ("Wed, 24 Dec 2026 10:00:00 GMT", 300),
+        ("²", 300),  # `isdigit` dice que sí e `int` lanza
     ],
 )
 async def test_cuanto_se_espera_tras_un_429(dicho: str | None, espera: int) -> None:

@@ -393,14 +393,13 @@ async def test_a_las_veinte_pruebas_en_una_hora_espera_solo_ese_aparato(escena: 
     assert await escena.le_suena(a, b) == [True, True]
 
 
-async def test_sin_la_llave_de_avisos_todas_contestan_que_no_hay(escena: Escena) -> None:
+async def test_sin_la_llave_de_avisos_no_se_activa_ni_se_manda_nada(escena: Escena) -> None:
     a = await escena.con_avisos(escena.marisol)
     escena.usar(None)
     for ruta, cuerpo in (
         ("este", {}),
         ("activar", a.navegador.datos),
         ("prueba", {}),
-        ("quitar", {}),
         ("acuse", {"acuse": "x"}),
     ):
         r = await a.pide(f"/avisos/{ruta}", **cuerpo)
@@ -408,6 +407,18 @@ async def test_sin_la_llave_de_avisos_todas_contestan_que_no_hay(escena: Escena)
     # Entrar y salir no se enteran.
     await a.sale()
     await a.entra(escena.beto)
+
+
+@pytest.mark.ac("AC-45.35")
+async def test_sin_la_llave_de_avisos_se_puede_quitar_y_al_volver_no_suena(escena: Escena) -> None:
+    a, b = await escena.con_avisos(escena.marisol), await escena.con_avisos(escena.beto)
+    de_siempre = escena.mensajero
+    escena.usar(None)
+    for _ in range(2):
+        r = await a.pide("/avisos/quitar")
+        assert (r.status_code, r.json()) == (200, {"recibe": False, "llave_publica": None})
+    escena.usar(de_siempre)
+    assert await escena.le_suena(a, b) == [False, True]
 
 
 @pytest.mark.ac("AC-45.32")

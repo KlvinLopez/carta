@@ -63,7 +63,7 @@ async def test_la_direccion_y_las_llaves_de_un_aparato_no_salen_en_ningun_sitio(
     formato = FormateadorJson()
     registro = "\n".join(formato.format(r) for r in registros)
     crudos = "\n".join(f"{r.getMessage()} {vars(r)}" for r in registros if r.exc_info is None)
-    assert "el envío a un aparato del personal no salió bien" in registro
+    assert "el envío a un teléfono no salió bien" in registro
     todo = "\n".join([registro, crudos, repr(eventos), *respuestas, "".join(capsys.readouterr())])
     for n in todos:
         for secreto in (n.destino.rsplit("/", 1)[1], n.datos["p256dh"], n.datos["auth"]):

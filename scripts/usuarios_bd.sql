@@ -3,6 +3,8 @@
 -- Es idempotente y se corre DOS veces en un servidor nuevo:
 --   1. antes de la primera migración: crea los roles y hace a carta_migrador dueño de la base;
 --   2. después de `alembic upgrade head`: aplica los permisos por tabla y por columna.
+-- Y otra vez después de una migración que añada un bloque de los de abajo: hasta entonces,
+-- carta_lector lee entera la tabla nueva.
 -- Las contraseñas llegan por variables de entorno (nunca por -v, que queda en `ps` y en el
 -- historial; nunca en este archivo, regla dura 12):
 --
@@ -57,8 +59,9 @@ ALTER DEFAULT PRIVILEGES FOR ROLE carta_migrador IN SCHEMA public
 -- - carta_app no toca el historial de migraciones;
 -- - carta_lector no lee hashes de PIN, identificadores de Firebase, hashes de IP ni los hashes
 --   de los secretos de los aparatos, de sus códigos, de sus enlaces (T-4.64) y de las llaves de la
---   mesa (T-4.22, S3). Una tabla nueva con un `*_hash` lleva su bloque aquí
---   (`tests/unit/test_usuarios_bd.py`).
+--   mesa (T-4.22, S3), las huellas de los correos comprobados (T-4.58), ni la dirección, las llaves y
+--   las huellas de los teléfonos que reciben avisos (T-4.59): con ellas se le escribe a ese teléfono.
+--   Una tabla nueva con un `*_hash` o una huella lleva su bloque aquí (`tests/unit/test_usuarios_bd.py`).
 -- La analítica de T-4.28 (visita_analitica, conteo_platillo_dia y lote_analitica, 03 §2.7) se lee
 -- entera con el SELECT general: no lleva IP, hash ni texto. `evento_analitica.ip_hash` sigue fuera
 -- aunque la migración 0014 lo vació, hasta que una migración de contracción retire la tabla.
@@ -112,5 +115,15 @@ BEGIN
                       miembro_id, aparato_id, cupo, entradas_cifras, entradas_qr, intentos,
                       cifras_apagadas_en, creada_en, vence_en, sustituida_en)
             ON public.llave_mesa TO carta_lector;
+    END IF;
+    IF to_regclass('public.comprobacion_correo') IS NOT NULL THEN
+        REVOKE SELECT ON public.comprobacion_correo FROM carta_lector;
+        GRANT SELECT (id, restaurante_id, usuario_id, motivo, pedida_en, salio_en, rechazada_en)
+            ON public.comprobacion_correo TO carta_lector;
+    END IF;
+    IF to_regclass('public.suscripcion_aviso') IS NOT NULL THEN
+        REVOKE SELECT ON public.suscripcion_aviso FROM carta_lector;
+        GRANT SELECT (id, usuario_id, clase, creada_en, vence_en, conectada_en, confirmada_en)
+            ON public.suscripcion_aviso TO carta_lector;
     END IF;
 END $$;
