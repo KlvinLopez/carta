@@ -8,6 +8,7 @@ exista o no el restaurante y no dice cuáles hay.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import AsyncIterator
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from app.core import estaticos
 from app.core.config import settings
 from app.main import create_app
 from app.schemas.restaurante import LARGO_MAXIMO_SLUG, PATRON_SLUG
+from app.services.operadores import slug_desde
 from tests.dist_pruebas import construir_dist
 from tests.sitios_pruebas import SITIO_CARTA, SITIO_PANEL
 
@@ -83,6 +85,7 @@ async def test_contesta_lo_mismo_exista_o_no_el_restaurante(http: AsyncClient) -
     [
         "La-Ceiba",
         "la_ceiba",
+        "_avisos",
         "-ceiba",
         "ceiba-",
         "la--ceiba",
@@ -106,6 +109,12 @@ async def test_una_direccion_sin_forma_es_el_404_de_siempre(http: AsyncClient, s
     error = respuesta.json()["error"]
     assert error["codigo"] == "RECURSO_NO_ENCONTRADO"
     assert error["mensaje"] == (await http.get("/assets/nada.js")).json()["error"]["mensaje"]
+
+
+def test_ningun_restaurante_puede_tomar_la_carpeta_del_worker() -> None:
+    """`/staff/_avisos/` (ADR-025 §10): ni pidiendo ese `slug` ni llamándose así."""
+    assert re.fullmatch(PATRON_SLUG, "_avisos") is None
+    assert slug_desde("_avisos") == "avisos"
 
 
 def test_la_forma_es_la_del_contrato() -> None:
