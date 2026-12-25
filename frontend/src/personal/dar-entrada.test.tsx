@@ -27,6 +27,8 @@ afterEach(() => {
 const tarjeta = (numero: number) => screen.getByRole('button', { name: new RegExp(`^Mesa ${numero},`) });
 const llamadasA = (op: OpSimulado, metodo: string) => op.llamadas.filter((l) => l.metodo === metodo);
 const DOS = [{ alias: 'Ana' }, { alias: 'Luis' }];
+/** El `performance` que el `Scheduler` de React se guardó al cargar: los relojes falsos lo sustituyen en `globalThis`. */
+const RELOJ_DEL_SCHEDULER = performance;
 
 describe('«Dar entrada» enseña la llave en pantalla (AC-42.4)', () => {
   // @ac AC-42.4
@@ -439,6 +441,44 @@ describe('la ronda 1 de revisión de T-4.25', () => {
       op.otraLlave(1, 4);
     });
     expect(await screen.findByText('Esta mesa cambió mientras la veías. Ya la actualizamos.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/482 9\d\d/);
+  });
+
+  // @ac AC-42.4
+  it('T-4.69: «Listo» tocado justo cuando la mesa libre abre su sesión cierra la hoja y no vuelve a abrirse', async () => {
+    const { op, u } = await montarMesa(1, () => {});
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await screen.findByText('Entraron 0 de 4');
+    // El toque cae entre el pintado que trae la sesión nueva y el efecto que la adopta. `act` vacía los efectos al
+    // instante y esconde ese hueco: fuera de él, el observador corre en el microtask que sigue al pintado.
+    const entorno = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const antes = entorno.IS_REACT_ACT_ENVIRONMENT;
+    entorno.IS_REACT_ACT_ENVIRONMENT = false;
+    let tocado = false;
+    const observador = new MutationObserver(() => {
+      if (tocado || !document.body.textContent?.includes('Comensales ·')) return;
+      tocado = true;
+      screen.getByRole('button', { name: 'Listo' }).click();
+    });
+    observador.observe(document.body, { childList: true, subtree: true, characterData: true });
+    let reloj = RELOJ_DEL_SCHEDULER.now();
+    vi.spyOn(RELOJ_DEL_SCHEDULER, 'now').mockImplementation(() => (reloj += 10));
+    // jsdom deja `window.event` con el último clic; React lo lee para marcar síncrono lo que llega después. En un
+    // navegador, cuando llega la lectura no hay ningún evento en curso.
+    const eventoEnCurso = Object.getOwnPropertyDescriptor(window, 'event');
+    Object.defineProperty(window, 'event', { configurable: true, get: () => undefined });
+    try {
+      op.abrirMesa(1, [{ alias: 'Ana' }]);
+      op.entraron(1, 1);
+      await vi.waitFor(() => expect(tocado).toBe(true));
+      await vi.advanceTimersByTimeAsync(1_000);
+    } finally {
+      observador.disconnect();
+      entorno.IS_REACT_ACT_ENVIRONMENT = antes;
+      if (eventoEnCurso) Object.defineProperty(window, 'event', eventoEnCurso);
+      else delete (window as { event?: unknown }).event;
+    }
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/482 9\d\d/);
   });

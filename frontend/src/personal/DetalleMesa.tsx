@@ -405,7 +405,8 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
       if (!sesionNueva) return;
       const enCurso = mesaVigente.llave_en_curso;
       // Sin llave en el piso (gastada o vencida) tampoco hay otra: la sesión nueva es la que abrió la nuestra.
-      if (enCurso == null || mismaLlave(enCurso.vence_en, llave.venceEn)) setLlave({ ...llave, sesionId: sesionNueva });
+      // Sólo si la llave que capturó el efecto sigue en pantalla: entre el pintado y el efecto pudo caer «Listo» (T-4.69).
+      if (enCurso == null || mismaLlave(enCurso.vence_en, llave.venceEn)) setLlave((l) => (l === llave ? { ...llave, sesionId: sesionNueva } : l));
       else {
         setLlave(null);
         setAviso('Esta mesa cambió mientras la veías. Ya la actualizamos.');
