@@ -34,12 +34,6 @@ const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
 const PASOS = 303;
-
-/**
- * Lo que ya se cortaba con la letra normal y no se quita sin mover algo a 390 px: lo decide quien lleva el plan (04 §11,
- * T-4.90). Se dice y no pone en rojo; si crece, o si sale en otro sitio, sí.
- */
-const CONOCIDA = { pantallas: /^el alta, (la revisión|antes de seguir)$/, ancho: 390, letra: 100, texto: 'Escribe y presiona Enter', tope: 48 };
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -85,8 +79,8 @@ async function acomodar(pagina, ancho, letra) {
  * les extiende), encimados entre sí o fuera de la caja que los lleva. Lo que una caja con `overflow: hidden` esconde no
  * cuenta como encimado: sale como cortado.
  */
-const faltasEn = (pagina, raiz, conocida = null) =>
-  pagina.evaluate(([selector, conocida]) => {
+const faltasEn = (pagina, raiz) =>
+  pagina.evaluate((selector) => {
     const ancho = document.documentElement.clientWidth;
     const redondo = (n) => Math.round(n);
     const base = document.querySelector(selector);
@@ -185,7 +179,7 @@ const faltasEn = (pagina, raiz, conocida = null) =>
           // No `clientWidth`: en un campo, Chromium ya le quita el relleno y WebKit no.
           const relleno = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((suma, lado) => suma + parseFloat(estilo[lado]), 0);
           const sobra = lienzo.measureText(texto).width - (el.offsetWidth - relleno - flecha);
-          if (sobra > 1 && !(conocida?.texto === texto && sobra <= conocida.tope)) cortados.push(`${el.matches('select') ? 'lo elegido' : 'en el campo'} «${texto}» ${redondo(sobra)} px`);
+          if (sobra > 1) cortados.push(`${el.matches('select') ? 'lo elegido' : 'en el campo'} «${texto}» ${redondo(sobra)} px`);
         }
         continue;
       }
@@ -252,7 +246,7 @@ const faltasEn = (pagina, raiz, conocida = null) =>
       ...suelta(pisados, 'controles encimados:'),
       ...suelta(desbordan.map(([, t]) => t), 'sobresalen:'),
     ];
-  }, [raiz, conocida]);
+  }, raiz);
 
 const NAV = 'nav[aria-label="Secciones del panel"]';
 const TABLA = 'table[aria-label="Tu restaurante hoy y esta semana"]';
@@ -400,9 +394,7 @@ async function main() {
       for (const ancho of ANCHOS) {
         for (const letra of LETRAS) {
           await acomodar(pagina, ancho, letra);
-          const conocida = CONOCIDA.pantallas.test(nombre) && CONOCIDA.ancho === ancho && CONOCIDA.letra === letra ? CONOCIDA : null;
-          if (conocida) decir(`  · conocido y sin corregir: en ${nombre}, ${ancho} px al ${letra} %, la pista «${conocida.texto}» sale cortada`);
-          const faltas = (await faltasEn(pagina, raiz, conocida)) ?? [`no está ${raiz}`];
+          const faltas = (await faltasEn(pagina, raiz)) ?? [`no está ${raiz}`];
           const sobra = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
           if (sobra > 1) faltas.push(`la página desborda ${sobra} px`);
           comprobar(`${nombre}, ${ancho} px al ${letra} %`, faltas.length === 0, faltas.join('; '));

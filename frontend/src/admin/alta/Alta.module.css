@@ -394,21 +394,18 @@ div.mensajeError {
 }
 
 .agregarChip .entrada::placeholder {
-  font-size: min(1rem, 7cqi);
+  font-size: min(1rem, 9cqi);
 }
 
-/* Campo y «Agregar» no caben lado a lado: con la letra grande (o a 375 px en la revisión) y en un teléfono de 320. Las
-   consultas de medios miden la letra del navegador y no la de la raíz: la de 22rem es la del teléfono angosto. */
+/* Campo y «Agregar» no caben lado a lado: con la letra grande, y con la normal en la revisión a 375 px o menos. */
 @container (max-width: 16.5rem) {
   .agregarChip {
     flex-direction: column;
   }
 }
 
+/* En un teléfono de 320 (las consultas de medios miden la letra del navegador, no la de la raíz). */
 @media (max-width: 22rem) {
-  .agregarChip {
-    flex-direction: column;
-  }
   .categoria,
   .platillo {
     padding: var(--esp-3);
