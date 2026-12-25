@@ -35,7 +35,7 @@
       },
       {
         "t": "De fuera hay además Sentry (errores y un segundo vigía de caídas) y HetrixTools (vigía de caídas). Los correos por Resend están construidos y apagados por decisión de Calvin (registro B31).",
-        "fuente": "deploy/railway/README.md §L; docs/plan/decisiones/registro.json (P8, B18)"
+        "fuente": "deploy/railway/README.md §L; docs/plan/decisiones/registro.json (B18)"
       }
     ]
   },
@@ -1031,7 +1031,7 @@
       "estado": {
         "hay": [
           {
-            "t": "Veinte migraciones (`0001` a `0020`), todas en el repositorio; nunca `create_all` (regla dura 3).",
+            "t": "Veintiuna migraciones (`0001` a `0021`), todas en el repositorio; nunca `create_all` (regla dura 3).",
             "fuente": "migrations/versions/"
           },
           {
@@ -2553,7 +2553,7 @@
       "estado": {
         "hay": [
           {
-            "t": "Ocho limpiezas cada 5 min: huérfanas, solicitudes viejas, aparatos sin recoger, códigos de aparato, comprobaciones de correo de más de 90 días y las tres de la analítica (visitas y conteos a 24 meses, lotes a 24 h). Ningún reloj cierra una mesa (T-3.18).",
+            "t": "Diez limpiezas cada 5 min: huérfanas, solicitudes viejas, aparatos sin recoger, códigos y pases de aparato, comprobaciones de correo de más de 90 días, teléfonos del dueño sin conectar y las tres de la analítica (visitas y conteos a 24 meses, lotes a 24 h). Ningún reloj cierra una mesa (T-3.18).",
             "fuente": "app/services/sesion.py (`INTERVALO_CIERRE_SEGUNDOS`); app/services/analitica.py (`MESES_DE_HISTORIA`, `VIGENCIA_LOTE`); app/services/correo_comprobado.py (`purgar`)"
           },
           {
@@ -3228,8 +3228,8 @@
             "fuente": "app/core/peticion.py"
           },
           {
-            "t": "Están construidos (T-4.2) Sentry, `GET /metrics`, G1 y el `HEAD` del menú. El `HEAD` ya responde; Sentry está apagado sin `SENTRY_DSN`, `/metrics` no existe sin `METRICAS_TOKEN` y G1, sin Resend, sólo escribe en el log. La cuenta de Sentry ya existe (25 de diciembre de 2026); falta poner sus dos variables (registro P8).",
-            "fuente": "app/api/publico/menu.py; deploy/railway/README.md §L; docs/plan/decisiones/registro.json (P8)"
+            "t": "Están construidos (T-4.2) Sentry, `GET /metrics`, G1 y el `HEAD` del menú. El `HEAD` ya responde; Sentry está apagado sin `SENTRY_DSN`, `/metrics` no existe sin `METRICAS_TOKEN` y G1, sin Resend, sólo escribe en el log. En staging Sentry recibe errores desde el 25 de diciembre de 2026; en producción, con v0.3.0 (registro P5).",
+            "fuente": "app/api/publico/menu.py; deploy/railway/README.md §L; docs/plan/decisiones/registro.json (P5)"
           },
           {
             "t": "La línea de acceso lleva la plantilla de la ruta y el `restaurante_id`; la llave de la mesa, como el código, nunca va al log.",
@@ -3321,7 +3321,7 @@
         {
           "t": "Encender lo construido (cuentas de Calvin) y hacer la prueba final de staging.",
           "costo": "Planes gratis de Sentry y HetrixTools. Resend, apagado (registro B31).",
-          "fuente": "deploy/railway/README.md §L; docs/plan/decisiones/registro.json (P8)"
+          "fuente": "deploy/railway/README.md §L; docs/plan/decisiones/registro.json (P5)"
         },
         {
           "t": "Con varias instancias, métricas sumadas (Prometheus o Grafana Cloud).",
@@ -5009,7 +5009,7 @@
     {
       "ref": "trabajos",
       "archivo": "app/services/sesion.py",
-      "contiene": "Corre los nueve pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,"
+      "contiene": "Corre los diez pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,"
     },
     {"ref": "importacion", "archivo": "app/services/purga_importaciones.py", "contiene": "PLAZO_DIAS = 90"},
     {"ref": "trabajos", "archivo": "app/services/purga_importaciones.py", "contiene": "MAX_POR_VUELTA = 20"},

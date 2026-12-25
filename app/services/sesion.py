@@ -1032,10 +1032,10 @@ class TrabajoPeriodico:
             await self.vigilante.soltar()  # suelta el candado de G1 para quien venga
 
     async def ciclo(self) -> int:
-        """Corre los nueve pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,
-        comprobaciones de correo y las tres purgas de la analítica), G1, la revisión de los respaldos, el
-        borrado de las fotos sin uso y la purga de las importaciones; el fallo
-        de uno se registra y no detiene a los demás. Regresa cuántas huérfanas cerró."""
+        """Corre los diez pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,
+        comprobaciones de correo, teléfonos del dueño y las tres purgas de la analítica), G1, la revisión de
+        los respaldos, el borrado de las fotos sin uso y la purga de las importaciones; el fallo de uno se
+        registra y no detiene a los demás. Regresa cuántas huérfanas cerró."""
         total = 0
         try:
             total = await self._cerrar_huerfanas()
@@ -1049,6 +1049,7 @@ class TrabajoPeriodico:
             (self._purgar_codigos, "la purga de códigos de aparato"),
             (self._purgar_pases, "la purga de pases de aparato"),
             (self._purgar_comprobaciones, "la purga de comprobaciones de correo"),
+            (self._purgar_telefonos, "la purga de teléfonos del dueño sin conectar"),
             # T-4.28 (ADR-022 punto 6): la visita y el conteo a 24 meses, los lotes a 24 h.
             (self._purgar_visitas, "la purga de visitas de la analítica"),
             (self._purgar_conteos, "la purga de conteos de la analítica"),
@@ -1171,6 +1172,16 @@ class TrabajoPeriodico:
             async with self.fabrica() as sesion:
                 borradas = await correo_comprobado.purgar(sesion, lote=self.lote)
             if borradas < self.lote:
+                return
+
+    async def _purgar_telefonos(self) -> None:
+        # Los que no terminaron de conectarse, y los intentos de hace más de un día (T-4.59, 03 §7).
+        from app.services import telefonos_dueno
+
+        while True:
+            async with self.fabrica() as sesion:
+                borrados = await telefonos_dueno.purgar(sesion, lote=self.lote)
+            if borrados < self.lote:
                 return
 
     async def _purgar_visitas(self) -> None:

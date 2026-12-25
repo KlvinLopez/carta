@@ -916,6 +916,7 @@ def test_la_aplicacion_solo_borra_de_tablas_sin_candado() -> None:
         "app/services/fotos_sin_uso.py": {"foto_por_borrar"},
         "app/services/orden.py": {"item_orden"},
         "app/services/purga_importaciones.py": {"importacion_menu"},
+        "app/services/telefonos_dueno.py": {"suscripcion_aviso", "intento_aviso"},
     }
     assert {a for a, tablas in borradas.items() if tablas & CON_CANDADO} == {"scripts/seed.py"}
 

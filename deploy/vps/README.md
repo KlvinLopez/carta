@@ -24,6 +24,7 @@ Las de `.env.example` más las que interpola el compose. Cada servicio recibe s�
 | `ENTORNO`, `SECRET_KEY`, `R2_*`, `ANTHROPIC_API_KEY`, `IMPORTACION_MODELO`, `FIREBASE_PROJECT_ID`, `SENTRY_DSN` | Las de `.env.example` |
 | `SECRETO_DEL_BORDE` | Obligatoria (T-2.8): el mismo valor que la regla de Cloudflare que añade `X-Carta-Borde` (guía de Railway, paso K; Caddy deja pasar la cabecera tal cual) |
 | `SECRETO_DEL_BORDE_NUEVO` | Vacía salvo durante una rotación del secreto del borde (guía de Railway, paso K.7): el valor nuevo, que la API acepta junto al vigente hasta que pasa a `SECRETO_DEL_BORDE`. Tras cambiarla, `docker compose up -d api` |
+| `AVISOS_LLAVE` | Los avisos al teléfono del dueño (ADR-025 §6); vacía, apagados. 32 bytes al azar en base64: `openssl rand -base64 32`. Cambiarla desconecta todos los teléfonos |
 | `RESPALDO_CLAVE_AGE`, `RESPALDO_DIAS` | Llave pública de `age` y días que se conservan (≥ 1) |
 
 ## Dos avisos
