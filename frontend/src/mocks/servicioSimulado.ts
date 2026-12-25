@@ -20,6 +20,12 @@ export interface OpcionesSimulado {
 
 const AHORA = '2026-11-06T12:00:00Z';
 
+/** El mismo texto que `importaciones.MENSAJE_YA_NO_ESTA`: el servidor lo da en su 404. */
+export const YA_NO_ESTA =
+  'Ya no tenemos esta carta: las que nadie confirma se borran a los 30 días de subirlas. Sube tu archivo otra vez.';
+const yaNoEsta = () => new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', YA_NO_ESTA, { motivo: 'carta_borrada' });
+const MAX_CORRIDAS = 3; // como `importaciones.MAX_CORRIDAS`
+
 /**
  * Servicio en memoria con la forma exacta del contrato (`app/schemas/*`): lo usan las pruebas y las
  * capturas mientras T-1.9/T-1.5/T-1.6 no están integradas. No duerme: el sondeo lo controla el reloj.
@@ -36,7 +42,6 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
 
   let consultas = 0;
   let importacion: Importacion | null = null;
-  let intentos = 0;
   let confirmaciones = 0;
   const llamadas: { metodo: keyof ServicioAlta; argumentos: unknown[] }[] = [];
   const personal: Personal[] = [];
@@ -76,29 +81,27 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
     async subirCarta(_rid, archivo) {
       registrar('subirCarta', archivo.name, archivo.type, archivo.size);
       consultas = 0;
-      intentos = 1;
       importacion = {
         id: '00000000-0000-4000-8000-0000000000c1',
         estado: 'pendiente',
         archivo_tipo: archivo.type,
         paginas: 2,
-        intentos,
+        intentos: 0,
         creado_en: AHORA,
       };
       return importacion;
     },
     async consultarImportacion(_rid, id) {
       registrar('consultarImportacion', id);
-      if (!importacion || importacion.id !== id) {
-        throw new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos esta importación.');
-      }
+      if (!importacion || importacion.id !== id) throw yaNoEsta();
       consultas += 1;
-      if (importacion.estado === 'confirmado') return importacion;
-      if (sinTerminar) return { ...importacion, estado: 'procesando', iniciado_en: AHORA };
-      if (consultas <= consultasAntesDeTerminar) {
-        importacion = { ...importacion, estado: consultas === 1 ? 'pendiente' : 'procesando', iniciado_en: AHORA };
-        return importacion;
+      if (importacion.estado === 'confirmado' || importacion.estado === 'fallido') return importacion;
+      if (consultas === 1 && consultasAntesDeTerminar > 0 && !sinTerminar) return importacion;
+      // El intento se cuenta al tomarla, no al subirla ni al pedir otro.
+      if (importacion.estado === 'pendiente') {
+        importacion = { ...importacion, estado: 'procesando', intentos: importacion.intentos + 1, iniciado_en: AHORA };
       }
+      if (sinTerminar || consultas <= consultasAntesDeTerminar) return importacion;
       if (final === 'listo') {
         importacion = { ...importacion, estado: 'listo', resultado, finalizado_en: AHORA };
       } else if (final === 'listo-sin-resultado') {
@@ -115,19 +118,28 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
     },
     async reintentarImportacion(_rid, id) {
       registrar('reintentarImportacion', id);
+      if (!importacion || importacion.id !== id) throw yaNoEsta();
+      if (importacion.estado !== 'fallido') {
+        throw new ErrorApi(409, 'IMPORTACION_NO_REINTENTABLE', 'Sólo se puede reintentar una lectura que falló.');
+      }
+      if (importacion.intentos >= MAX_CORRIDAS) {
+        throw new ErrorApi(
+          409,
+          'IMPORTACION_SIN_REINTENTOS',
+          'Ya intentamos leer esta carta 3 veces. Sube otro archivo o captura el menú a mano.',
+          { intentos: MAX_CORRIDAS },
+        );
+      }
       consultas = 0;
-      intentos += 1;
-      importacion = {
-        ...(importacion as Importacion),
-        estado: 'pendiente',
-        intentos,
-        error_mensaje: null,
-        resultado: null,
-      };
+      importacion = { ...importacion, estado: 'pendiente', error_mensaje: null, resultado: null, iniciado_en: null, finalizado_en: null };
       return importacion;
     },
     async confirmarImportacion(_rid, id, cuerpo: Resultado) {
       registrar('confirmarImportacion', id, cuerpo);
+      if (!importacion || importacion.id !== id) throw yaNoEsta();
+      if (importacion.estado === 'fallido') {
+        throw new ErrorApi(409, 'IMPORTACION_NO_LISTA', importacion.error_mensaje ?? '', { estado: 'fallido' });
+      }
       if (confirmaciones > 0) {
         throw new ErrorApi(409, 'CONFLICTO', 'Esta carta ya se confirmó.');
       }
@@ -172,6 +184,14 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
     /** Otra pestaña confirmó la importación: la siguiente lectura la devuelve `confirmado`. */
     marcarConfirmada() {
       if (importacion) importacion = { ...importacion, estado: 'confirmado', confirmado_en: AHORA };
+    },
+    /** La purga la aparta (no se puede confirmar) y después se lleva la fila, como en el servidor. */
+    apartar() {
+      if (!importacion) return;
+      importacion = { ...importacion, estado: 'fallido', intentos: MAX_CORRIDAS, iniciado_en: null, error_mensaje: YA_NO_ESTA };
+    },
+    borrar() {
+      importacion = null;
     },
     /** Encola un fallo para la próxima llamada a `metodo` (después vuelve a funcionar). */
     fallarUnaVez(metodo: keyof ServicioAlta, error: ErrorApi) {

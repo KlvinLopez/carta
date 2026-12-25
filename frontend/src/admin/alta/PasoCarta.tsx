@@ -17,6 +17,8 @@ const MENSAJES_LECTURA = [
   'Revisando que los precios se lean bien…',
 ];
 const CADA_MENSAJE_MS = 6000;
+/** Las veces que el servidor lee una carta (`importaciones.MAX_CORRIDAS`); pasadas, reintentar es un 409. */
+const MAX_CORRIDAS = 3;
 
 function useMensajeRotativo(activo: boolean): string {
   const [indice, setIndice] = useState(0);
@@ -205,7 +207,7 @@ export default function PasoCarta({
           </p>
         )}
         <div className={c.acciones}>
-          {sondeo.importacion?.estado === 'fallido' && (
+          {sondeo.importacion?.estado === 'fallido' && sondeo.importacion.intentos < MAX_CORRIDAS && (
             <Boton ancho cargando={reintentando} onClick={() => void reintentar()}>
               Reintentar
             </Boton>

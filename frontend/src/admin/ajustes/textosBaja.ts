@@ -1,4 +1,4 @@
-/** Los textos de la baja que dependen de un dato. Ninguno promete una fecha de borrado (AC-44.6). */
+/** Los textos de la baja que dependen de un dato. Ninguno habla de borrar nada (AC-44.6). */
 
 export const tituloDeMesas = (numeros: number[]) =>
   numeros.length === 1

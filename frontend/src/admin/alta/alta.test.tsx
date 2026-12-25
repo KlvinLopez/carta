@@ -229,6 +229,21 @@ describe('paso 2 · tu carta', () => {
     expect(await screen.findByRole('heading', { name: 'Estamos leyendo tu carta' })).toBeInTheDocument();
   });
 
+  it('AC-25.4: a la tercera lectura fallida ya no se ofrece reintentar', async () => {
+    const { sim, u } = montar({ final: 'fallido', consultasAntesDeTerminar: 0 });
+    await paso1(u);
+    await subir(u);
+    for (const fallidas of [1, 2, 3]) {
+      await avanzar(INTERVALO_MS);
+      expect(await screen.findByRole('heading', { name: 'No pudimos leer tu carta' })).toBeInTheDocument();
+      const reintentar = screen.queryByRole('button', { name: 'Reintentar' });
+      if (fallidas === 3) expect(reintentar).toBeNull();
+      else await u.click(reintentar!);
+    }
+    expect(sim.veces('reintentarImportacion')).toBe(2);
+    expect(screen.getByRole('button', { name: 'Subir otro archivo' })).toBeInTheDocument();
+  });
+
   it('AC-25.4: «capturar a mano» sigue con las mesas y el final lo dice', async () => {
     const { u } = montar({ final: 'fallido', consultasAntesDeTerminar: 0 });
     await paso1(u);

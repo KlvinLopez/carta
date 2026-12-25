@@ -28,7 +28,7 @@ Darse de baja es irse, no tomarse vacaciones. Cuando exista la etapa 2, se borra
 2. Una hoja que dice qué se apaga y que nada se borra todavía, con un botón para descargar su carta.
 3. Entra otra vez con su cuenta y escribe el nombre del restaurante.
 4. Le llega un correo: «Tu restaurante se dio de baja. ¿No fuiste tú? Vuelve a abrirlo».
-5. Su panel dice «Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos», con el botón **Volver a abrir**.
+5. Su panel dice «Tus datos quedan guardados, sin usarse. El PDF de tu carta se borra solo, a los 90 días como mucho; de lo demás te avisaremos antes de borrarlo.», con el botón **Volver a abrir**.
 
 **Lo que decidiste (tarjeta E3):** primero apagar, y borrar cuando conteste el abogado.
 
@@ -95,10 +95,10 @@ Los números marcados [supuesto] se cambian sin tocar el diseño.
 - **AC-44.3** — SI hace más de 5 minutos [supuesto] que la persona entró con su cuenta, ENTONCES EL sistema DEBERÁ pedirle que entre otra vez, sin sacarla del panel y sin cambiar nada hasta entonces.
 - **AC-44.4** — SI el nombre escrito no es el del restaurante (sin contar mayúsculas, acentos ni espacios de más), ENTONCES EL sistema NO DEBERÁ dar la baja.
 - **AC-44.5** — SI hay alguna mesa abierta, aunque su cuenta ya esté cerrada o pagada, ENTONCES EL sistema NO DEBERÁ dar la baja y DEBERÁ decir cuáles son.
-- **AC-44.6** — CUANDO el propietario abra la hoja de baja, EL sistema DEBERÁ decirle, antes de confirmar, qué se apaga en el momento y que sus datos no se borran todavía. Ni la hoja, ni la pantalla del restaurante dado de baja, ni el correo de la baja DEBERÁN mencionar que puede pedir el borrado: eso lo dice el aviso de privacidad (Calvin, 24 de diciembre de 2026).
+- **AC-44.6** — CUANDO el propietario abra la hoja de baja, EL sistema DEBERÁ decirle, antes de confirmar, qué se apaga en el momento y que sus datos no se borran todavía, salvo el PDF de su carta, con su plazo. Ni la hoja, ni la pantalla del restaurante dado de baja, ni el correo de la baja DEBERÁN mencionar que puede pedir el borrado: eso lo dice el aviso de privacidad (Calvin, 24 de diciembre de 2026).
 - **AC-44.7** — CUANDO se dé la baja, EL sistema DEBERÁ mandar un correo a la cuenta que la pidió y al correo del restaurante, y a operación si el restaurante recibió alguna comanda. SI un correo no sale, la baja DEBERÁ seguir en pie, y el fallo DEBERÁ registrarse sin la dirección.
 - **AC-44.8** — SI había una importación de carta esperando o en curso, ENTONCES EL sistema NO DEBERÁ empezarla ni guardar su resultado en la carta.
-- **AC-44.9** — MIENTRAS el restaurante esté dado de baja, EL sistema DEBERÁ mostrarle sólo al propietario que lo está, que sus datos siguen guardados y la forma de volver a abrir, sin anunciar una fecha de borrado.
+- **AC-44.9** — MIENTRAS el restaurante esté dado de baja, EL sistema DEBERÁ mostrarle sólo al propietario que lo está, que sus datos siguen guardados y la forma de volver a abrir, sin anunciar otra fecha de borrado que el plazo del PDF de su carta.
 - **AC-44.10** — CUANDO el propietario vuelva a abrir, EL sistema DEBERÁ dejar la carta, las mesas con los mismos QR, el personal con sus PIN y el historial como estaban, salvo lo que ya se borra por antigüedad.
 - **AC-44.11** — SI el restaurante se volvió a abrir hace menos de 24 horas [supuesto], ENTONCES EL sistema NO DEBERÁ dar otra baja.
 - **AC-44.12** — MIENTRAS el restaurante esté dado de baja, EL sistema NO DEBERÁ borrar ninguno de sus datos, salvo lo que ya se borra por antigüedad en todos los restaurantes, ni permitir que otro restaurante tome su dirección.
@@ -131,7 +131,7 @@ Doña Lupe es la dueña de La Ceiba; Marisol es mesera y Ernesto, capitán. La F
 - **AC-44.3** · Dado que Doña Lupe entró a su panel hace tres días · Cuando toca «Dar de baja» · Entonces Carta le pide entrar otra vez; si cierra esa ventana, sigue en su panel y no pasó nada.
 - **AC-44.4** · Dado el campo del nombre · Cuando escribe «la ceiba» · Entonces vale; con «La Ceibita», el botón no da la baja.
 - **AC-44.5** · Dado que la mesa 3 pidió y no ha pagado · Cuando Doña Lupe intenta la baja · Entonces lee «Primero cierra la mesa 3» con un enlace a Pedidos, y la mesa 3 no nota nada. Con la mesa 3 ya pagada pero sin liberar, lee lo mismo.
-- **AC-44.6** · Dado la hoja de baja · Cuando la abre · Entonces lee «Se apaga hoy: tu menú, tus QR, tu personal y los pedidos» y «Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos». No lee ninguna fecha, ni un correo a dónde escribir.
+- **AC-44.6** · Dado la hoja de baja · Cuando la abre · Entonces lee «Se apaga hoy: tu menú, tus QR, tu personal y los pedidos» y «Tus datos quedan guardados, sin usarse. El PDF de tu carta se borra solo, a los 90 días como mucho; de lo demás te avisaremos antes de borrarlo.» El del PDF es el único plazo que lee, porque es el único que ya se cumple solo y sin avisar (T-4.72 y T-4.80); no lee ninguna otra fecha, ni un correo a dónde escribir.
 - **AC-44.7** · Dado que el servicio de correo está caído · Cuando Doña Lupe da la baja · Entonces La Ceiba queda apagada, Doña Lupe lo ve en su panel, y operación ve el fallo sin ninguna dirección.
 - **AC-44.8** · Dado que Doña Lupe subió un PDF y la importación espera · Cuando da la baja · Entonces no se convierte, y si ya se estaba convirtiendo, el resultado no llega a la carta.
 - **AC-44.9** · Dado La Ceiba dada de baja · Cuando Doña Lupe abre su panel · Entonces ve «La Ceiba está de baja», «Tus datos quedan guardados, sin usarse» y «Volver a abrir», y no «Crear mi restaurante»; Ernesto, en la app del personal, sólo ve que el restaurante no está activo o que su aparato no está autorizado, nunca que se dio de baja.
@@ -147,7 +147,7 @@ Doña Lupe es la dueña de La Ceiba; Marisol es mesera y Ernesto, capitán. La F
 - **AC-44.15** · Dado un borrado a la mitad · Cuando Carta se reinicia por un despliegue · Entonces sigue con lo que faltaba y termina.
 - **AC-44.16** · Dado un restaurante con 24 meses de historial borrándose · Cuando en La Fonda confirman una orden · Entonces la espera es la de siempre.
 - **AC-44.17** · Dado que son las 11:20 del martes 19 · Cuando Doña Lupe toca «Volver a abrir» en el segundo en que empieza el borrado · Entonces La Ceiba vuelve completa, o lee «Ya se está borrando».
-- **AC-44.18** · Dado que el abogado no ha contestado y el borrado está detenido · Cuando Doña Lupe da la baja · Entonces lee «Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos», ninguna fecha, y puede volver a abrir aunque pasen tres meses.
+- **AC-44.18** · Dado que el abogado no ha contestado y el borrado está detenido · Cuando Doña Lupe da la baja · Entonces lee «Tus datos quedan guardados, sin usarse. El PDF de tu carta se borra solo, a los 90 días como mucho; de lo demás te avisaremos antes de borrarlo.», ninguna otra fecha, y puede volver a abrir aunque pasen tres meses.
 - **AC-44.19** · Dado el borrado terminado · Cuando operación mira la constancia · Entonces ve un número, tres fechas y un total de filas, y nada que diga «La Ceiba».
 - **AC-44.20** · Dado que La Ceiba se dio de baja el martes 12 y la base se pierde el jueves 14 · Cuando Calvin restaura la copia del lunes 11 · Entonces La Ceiba sale abierta en esa copia y Carta la apaga sola en 5 minutos y le avisa. Si en cambio Doña Lupe la había vuelto a abrir el miércoles y la copia es del martes por la noche, sale apagada y Carta la abre.
 - **AC-44.21** · Dado que La Ceiba ya se borró, era su único restaurante y no tiene el panel abierto en otra pestaña · Cuando Doña Lupe pide borrar su cuenta y entra otra vez · Entonces su cuenta desaparece y, si vuelve, empieza de cero.

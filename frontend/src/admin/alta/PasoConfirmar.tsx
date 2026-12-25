@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import { ErrorApi } from '../../compartido/http';
@@ -6,6 +6,35 @@ import c from './Alta.module.css';
 import { aResultado, categoriasConPlatillos, contarPlatillos, preciosPorRevisar, validar, type Borrador } from './borrador';
 import type { ServicioAlta } from './servicio';
 import type { Importacion, Restaurante } from './tipos';
+
+/** Sólo este motivo dice que la carta se borró (T-4.80). Cualquier otro 404 puede pasarse, y dar por
+ *  perdida la carta tira lo que la persona ya corrigió. */
+const seBorro = (e: unknown) =>
+  e instanceof ErrorApi && e.estado === 404 && e.detalles.motivo === 'carta_borrada' ? e.message : null;
+
+/** Un componente aparte, para que el aviso sea un elemento nuevo: en el mismo sitio, React convertiría en
+ *  aviso el párrafo de debajo del título, y un lector de pantalla no siempre lee ese cambio. */
+function YaNoEsta({ mensaje, alSubirOtraVez }: { mensaje: string; alSubirOtraVez: () => void }) {
+  const titulo = useRef<HTMLHeadingElement>(null);
+  useEffect(() => titulo.current?.focus(), []);
+  return (
+    <section className={c.paso} aria-labelledby="titulo-confirmar">
+      <header className={c.encabezadoPaso}>
+        <h2 id="titulo-confirmar" ref={titulo} tabIndex={-1} className={c.tituloPaso}>
+          No pudimos crear tu menú
+        </h2>
+        <p className={c.mensajeError} role="alert">
+          {mensaje}
+        </p>
+      </header>
+      <div className={c.acciones}>
+        <Boton ancho onClick={alSubirOtraVez}>
+          Subir mi carta otra vez
+        </Boton>
+      </div>
+    </section>
+  );
+}
 
 /** Paso 4 · Confirmar: aquí, y sólo aquí, el borrador pasa a ser el menú (INV-9). */
 export default function PasoConfirmar({
@@ -15,6 +44,7 @@ export default function PasoConfirmar({
   borrador,
   alVolver,
   alConfirmar,
+  alSubirOtraVez,
 }: {
   servicio: ServicioAlta;
   restaurante: Restaurante;
@@ -23,9 +53,12 @@ export default function PasoConfirmar({
   alVolver: () => void;
   /** `yaConfirmada`: el 409 se resolvió porque otra pestaña (o un toque anterior) ya la había confirmado. */
   alConfirmar: (yaConfirmada: boolean) => void;
+  /** La carta ya no está en el servidor: sólo queda subirla de nuevo. */
+  alSubirOtraVez: () => void;
 }) {
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [yaNoEsta, setYaNoEsta] = useState<string | null>(null);
   const platillos = contarPlatillos(borrador);
   const porRevisar = preciosPorRevisar(borrador);
   const hayProblemas = validar(borrador).length > 0;
@@ -37,6 +70,8 @@ export default function PasoConfirmar({
       await servicio.confirmarImportacion(restaurante.id, importacion.id, aResultado(borrador));
       alConfirmar(false);
     } catch (e) {
+      // Nadie la confirmó en 30 días y se borró (T-4.80): el mensaje lo dice el servidor.
+      let perdida = seBorro(e);
       if (e instanceof ErrorApi && e.estado === 409) {
         // Un toque doble o una respuesta perdida: si ya quedó confirmada, seguimos.
         try {
@@ -45,14 +80,22 @@ export default function PasoConfirmar({
             alConfirmar(true);
             return;
           }
-        } catch {
-          // se cae al mensaje del 409
+          // Se estaba borrando justo ahora: una lista ya no vuelve a fallar por otra cosa.
+          if (actual.estado === 'fallido') perdida = actual.error_mensaje ?? e.message;
+        } catch (alConsultar) {
+          perdida = seBorro(alConsultar); // si es otro fallo, se cae al mensaje del 409
         }
+      }
+      if (perdida) {
+        setYaNoEsta(perdida);
+        return;
       }
       setError(e instanceof ErrorApi ? e.message : 'No pudimos crear tu menú. Inténtalo de nuevo.');
       setEnviando(false);
     }
   }
+
+  if (yaNoEsta) return <YaNoEsta mensaje={yaNoEsta} alSubirOtraVez={alSubirOtraVez} />;
 
   return (
     <section className={c.paso} aria-labelledby="titulo-confirmar">
