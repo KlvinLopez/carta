@@ -95,20 +95,20 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada }: Pro
 
   // Sin aparato, la entrada anterior ya no vale: una autorización nueva pide el PIN (AC-41.13).
   useEffect(() => {
-    if (sinAparato) olvidarEntrada();
-  }, [sinAparato]);
+    if (sinAparato) olvidarEntrada(slug);
+  }, [sinAparato, slug]);
 
   const salir = useCallback((texto: string | null) => {
-    olvidarEntrada();
+    olvidarEntrada(slug);
     setMotivo(texto);
     setDentro(false);
-  }, []);
+  }, [slug]);
   const alSinAparato = useCallback(() => setSinAparato(true), []);
 
   // El aparato quedó autorizado (AC-41.2, AC-41.15): sin volver a escanear nada, a la lista de nombres y el teclado de PIN.
   const alAutorizar = () => {
     generacion.current += 1;
-    olvidarEntrada();
+    olvidarEntrada(slug);
     soltarEnlace(false);
     setSinAparato(false);
     setMotivo(null);

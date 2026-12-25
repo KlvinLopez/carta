@@ -99,6 +99,14 @@ describe('T-4.69: sin persona no se pide el piso', () => {
     expect(hayEntradaVigente(SLUG_SIMULADO)).toBe(false);
   });
 
+  // @ac AC-41.1
+  it('abrir la dirección de otro restaurante no le quita la entrada a la de éste', async () => {
+    anotarEntrada(SLUG_SIMULADO);
+    await montar({ ...sinNadie, ruta: '/staff/otro-restaurante', aparato: 'sin_autorizar' });
+    expect(await screen.findByRole('heading', { name: 'Este aparato no está autorizado' })).toBeInTheDocument();
+    expect(hayEntradaVigente(SLUG_SIMULADO)).toBe(true);
+  });
+
   // @ac AC-26.1
   it('pasadas las 12 h de la cookie no se intenta el piso', async () => {
     anotarEntrada(SLUG_SIMULADO, Date.now() - VIGENCIA_ENTRADA_MS - 1);

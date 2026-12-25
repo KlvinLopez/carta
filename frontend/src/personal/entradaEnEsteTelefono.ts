@@ -28,9 +28,11 @@ export function hayEntradaVigente(slug: string, ahora = Date.now()): boolean {
   }
 }
 
-export function olvidarEntrada(): void {
+/** Sólo la de este restaurante: abrir la dirección de otro no le quita la suya a quien entró aquí. */
+export function olvidarEntrada(slug: string): void {
   try {
-    window.localStorage.removeItem(CLAVE);
+    const marca = JSON.parse(window.localStorage.getItem(CLAVE) ?? 'null') as { slug?: unknown } | null;
+    if (marca?.slug === slug) window.localStorage.removeItem(CLAVE);
   } catch {
     // Sin almacenamiento no había marca.
   }
