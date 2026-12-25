@@ -321,6 +321,8 @@ def test_la_tabla_cubre_cada_tipo_de_respuesta_en_las_dos_direcciones_con_pocas_
         ("panel", "/api/v1/admin/restaurantes"),
         ("panel", "/m/comprobacion-de-cabeceras"),
         ("panel", "/staff/comprobacion-de-cabeceras"),
+        ("panel", "/admin/avisos/"),
+        ("panel", "/admin/avisos/sw.js"),
     } <= rutas
     del_borde = [f for f in tabla if f.borde]
     assert bool(del_borde) is not local

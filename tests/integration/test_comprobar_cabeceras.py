@@ -78,6 +78,13 @@ def _build_de_mentira(dist: Path) -> None:
     (dist / "panel-assets" / "entrada-abc.js").write_text("console.log('panel')\n")
     (dist / "fonts" / "letra.woff2").write_bytes(b"wOF2" + bytes(32))
     (dist / "sw.js").write_text("self.addEventListener('fetch', () => {}); // precache\n")
+    (dist / "avisos.html").write_text(
+        pagina.format(titulo="Carta Avisos", carpeta="panel-assets"), encoding="utf-8"
+    )
+    (dist / "admin" / "avisos").mkdir(parents=True)
+    (dist / "admin" / "avisos" / "sw.js").write_text(
+        "self.addEventListener('notificationclick', () => {});\n"
+    )
 
 
 @pytest.fixture(scope="module")

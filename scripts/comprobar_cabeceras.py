@@ -446,6 +446,15 @@ def filas(local: bool) -> list[Fila]:
         ),
         error(PANEL, "/api/v1/admin/restaurantes", 401, "SIN_CREDENCIAL"),
         error(PANEL, "/panel.html", 404, "RECURSO_NO_ENCONTRADO"),
+        # «Carta Avisos» (ADR-025 §2): su documento, sin la cámara del panel, y su worker.
+        documento(PANEL, "/admin/avisos/", con_texto("<title>Carta Avisos</title>", 'id="app"')),
+        Fila(
+            PANEL,
+            "/admin/avisos/sw.js",
+            tipo=js,
+            cache=REVALIDAR,
+            cuerpo=con_texto("notificationclick"),
+        ),
         de_la_carta_en_el_panel("/m/comprobacion-de-cabeceras"),
         de_la_carta_en_el_panel("/staff/comprobacion-de-cabeceras"),
         de_la_carta_en_el_panel(menu),

@@ -142,7 +142,7 @@ describe('quien sólo escaneó, sin red, ve el menú de su mesa (AC-42.1)', () =
     await act(async () => soltar());
     await botonUnirme();
     // Con la mesa vista, agregar vuelve a funcionar.
-    await m.u.click(screen.getAllByText('Guacamole de la casa')[0]!.closest('a,button,[role="button"],article,li')!);
+    await m.u.click(screen.getAllByRole('button', { name: 'Ver Guacamole de la casa' })[0]!);
     await m.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
     await screen.findByText('Agregado a tu orden');
     await m.u.click(screen.getByRole('button', { name: /^Volver/ }));

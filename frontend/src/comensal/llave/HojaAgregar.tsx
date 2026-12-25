@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Boton, HojaInferior } from '../../compartido/componentes';
 import { ErrorApi } from '../../compartido/http';
+import { CodigoQr } from '../../compartido/qr/CodigoQr';
 import { claseDeError } from '../entrada/errores';
 import type { LlaveDada, ServicioEntrada } from '../entrada/servicio';
-import { CodigoQr } from './CodigoQr';
 import { agrupar } from './cifras';
 import estilos from './Llave.module.css';
 
@@ -113,7 +113,7 @@ export function HojaAgregar({ abierta, onCerrar, servicio, alSalirDeLaMesa, alCe
         {estado.fase === 'llave' && !vencida && (
           <div className={estilos.llave}>
             <p className={estilos.texto}>Que apunte la cámara de su teléfono a este QR o escriba estas cifras. Sirve para una persona.</p>
-            <CodigoQr enlace={estado.llave.enlace} />
+            <CodigoQr texto={estado.llave.enlace} modo="Byte" etiqueta="Código QR de la llave" className={estilos.qr} />
             <p className={estilos.cifras} aria-label={`Cifras: ${estado.llave.cifras.split('').join(' ')}`}>
               {agrupar(estado.llave.cifras)}
             </p>

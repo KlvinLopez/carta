@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 import { Boton, HojaInferior, Rotulo } from '../compartido/componentes';
-import { CodigoQr } from './CodigoQr';
+import { CodigoQr } from '../compartido/qr/CodigoQr';
 import estilos from './Personal.module.css';
 import type { LlaveDada, LlaveEnCursoOp } from './servicio';
 import { useAhora } from './useAhora';
@@ -90,7 +90,7 @@ export function HojaLlave({ llave, enCurso, desfaseMs, cargando, fallo, alDarOtr
             <div className={estilos.llaveCifras} aria-label={`Cifras de la llave: ${llave.datos.cifras.split('').join(' ')}`} role="group">
               {enSeisCifras(llave.datos.cifras)}
             </div>
-            <CodigoQr codigo={llave.datos.enlace} modo="Byte" etiqueta="Código QR de la llave de la mesa" />
+            <CodigoQr texto={llave.datos.enlace} modo="Byte" etiqueta="Código QR de la llave de la mesa" className={estilos.qr} />
             <p className={estilos.llaveCuenta} role="timer" aria-label="Tiempo que le queda a la llave">
               Vence en {cuenta(restante)}
             </p>

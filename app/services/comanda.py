@@ -24,11 +24,17 @@ no vale: dada de baja (`persona_inactiva`), con el PIN o el rol cambiados (`sesi
 sello `sesiones_desde`, AC-26.3) o con el restaurante inactivo (`restaurante_inactivo`)
 (AC-40.11). Se lee siempre de la base (una lectura por aviso y worker, `avisos.Canal`).
 
+**Las comandas pendientes** (`abierta` y `atendida`: el piso, su versión y `GET /op/comandas`
+con su gemela del panel) son sólo las de una **sesión viva** (`ESTADOS_VIVOS`, T-4.78). La ronda
+que nadie sirvió de una mesa ya cerrada se queda en la base tal como estaba (regla dura 8) y
+ninguna pantalla la recibe; `servida` y `cancelada` son historial y no miran la sesión.
+
 **Atender, servir y atender una llamada** siguen el protocolo de candados de
 `app.services.orden`: la sesión `FOR NO KEY UPDATE` antes que la comanda o la llamada, así
 `entrada.salir` y el ciclo (que leen las comandas `FOR SHARE` bajo el `FOR UPDATE` de la
 sesión) nunca ven a medias un cargo recién validado. Se toma la sesión aunque ya no esté viva:
-una comanda abierta de una mesa que se cerró sigue hasta su estado terminal (regla dura 8).
+una comanda abierta de una mesa que se cerró todavía se puede atender o servir por su id, aunque
+ninguna pantalla la enseñe (regla dura 8).
 Repetir una acción ya hecha responde el estado vigente (un toque doble o dos meseros a la vez
 no son un error); cada acción queda a nombre de quien la hizo (AC-13.3, AC-39.4). Las horas
 las pone la base (`clock_timestamp()`): `servida_en >= atendida_en` (INV-6) no depende del
@@ -743,8 +749,8 @@ class _LecturaPiso:
     dudas: list[servicio_sesion.Duda] = field(default_factory=list)  # de `todas`
     llamadas: list[_FilaLlamada] = field(default_factory=list)  # de `todas`
     usuarios: dict[UUID, str | None] = field(default_factory=dict)  # nombres leídos
-    # Con `con_pendientes` (la foto del piso): las comandas pendientes del restaurante, de la
-    # más antigua a la más nueva, y sus ítems, leídos **después** de las mesas.
+    # Con `con_pendientes` (la foto del piso): las comandas pendientes de `todas`, de la más
+    # antigua a la más nueva, y sus ítems, leídos **después** de las mesas.
     pendientes: list[Any] = field(default_factory=list)
     items: list[Any] = field(default_factory=list)
 
@@ -796,13 +802,18 @@ async def _leer_piso(
     nombres de `usuarios` (los dueños que atendieron o sirvieron una comanda pendiente) se leen
     en la misma consulta que los de quien marcó una mesa (`lectura.usuarios`).
 
-    Con `con_pendientes` (la foto del piso) lee además las comandas pendientes del restaurante
-    y sus ítems **justo después de las mesas** (ronda 1 de T-4.30, punto 8), como el código de
-    antes (las mesas y después las comandas): una ronda que sale entre las dos sentencias está
-    en la lista aunque `ultima_comanda` aún no la nombre, nunca al revés. Con READ COMMITTED
-    ningún orden quita todo: una comanda servida entre las dos todavía sale en `ultima_comanda`
-    y ya no en la lista. Las dos cosas las arregla el aviso de esa misma escritura, que llega
-    después y cambia la versión."""
+    Con `con_pendientes` (la foto del piso) lee además las comandas pendientes y sus ítems
+    **justo después de las mesas** (ronda 1 de T-4.30, punto 8), como el código de antes (las
+    mesas y después las comandas): una ronda que sale entre las dos sentencias está en la lista
+    aunque `ultima_comanda` aún no la nombre, nunca al revés. Con READ COMMITTED ningún orden
+    quita todo: una comanda servida entre las dos todavía sale en `ultima_comanda` y ya no en la
+    lista. Las dos cosas las arregla el aviso de esa misma escritura, que llega después y cambia
+    la versión.
+
+    Las pendientes se piden **por las sesiones que la sentencia de las mesas vio vivas**
+    (T-4.78), no volviendo a mirar su estado: una mesa que se libera entre las dos sale ocupada
+    y con su ronda, que es lo que la pantalla pinta junto (`pendientesDe`), y el aviso de la
+    liberación trae las dos cosas ya sin ella."""
     if mesa_id is None:
         filas = (await sesion.execute(_SQL_PISO, {"rid": restaurante_id})).all()
     else:
@@ -810,13 +821,6 @@ async def _leer_piso(
             await sesion.execute(_SQL_UNA_MESA, {"rid": restaurante_id, "mesa": mesa_id})
         ).all()
     lectura = _LecturaPiso()
-    if con_pendientes:
-        lectura.pendientes = sorted(
-            (await sesion.execute(_SQL_PENDIENTES, {"rid": restaurante_id})).all(),
-            key=lambda c: (c.creada_en, c.id),
-        )
-        lectura.items = list(await _items_de(sesion, [c.id for c in lectura.pendientes]))
-        usuarios = set(usuarios) | _usuarios_de(lectura.pendientes)
     todas: dict[UUID, _Viva] = {}
     for f in filas:
         if f.sesion_id is not None:
@@ -827,6 +831,17 @@ async def _leer_piso(
             if f.activa:
                 lectura.vivas[f.id] = viva
     lectura.todas = list(todas)
+    if con_pendientes:
+        lectura.pendientes = sorted(
+            (
+                await sesion.execute(
+                    _SQL_PENDIENTES, {"rid": restaurante_id, "sesiones": lectura.todas}
+                )
+            ).all(),
+            key=lambda c: (c.creada_en, c.id),
+        )
+        lectura.items = list(await _items_de(sesion, [c.id for c in lectura.pendientes]))
+        usuarios = set(usuarios) | _usuarios_de(lectura.pendientes)
     activas = [f for f in filas if f.activa]
     abiertas = {v.id for v in lectura.vivas.values()}
     ids_sesion = [v.id for v in lectura.vivas.values()]
@@ -1142,7 +1157,6 @@ async def leer_foto(sesion: AsyncSession, restaurante_id: UUID) -> FotoRestauran
     )
     if recibe_hasta is not None:
         vencimientos.append(recibe_hasta)
-    todas = set(lectura.todas)
     foto = FotoRestaurante(
         restaurante_id=restaurante_id,
         restaurante=datos_restaurante,
@@ -1159,10 +1173,8 @@ async def leer_foto(sesion: AsyncSession, restaurante_id: UUID) -> FotoRestauran
         comandas=pendientes,
         items=items,
         usuarios=lectura.usuarios,
-        # «N teléfonos en la mesa» (AC-42.19): sólo las sesiones aún vivas llevan el dato.
-        telefonos={
-            c.sesion_id: lectura.en_la_mesa[c.sesion_id] for c in pendientes if c.sesion_id in todas
-        },
+        # «N teléfonos en la mesa» (AC-42.19): toda pendiente es de una sesión viva (T-4.78).
+        telefonos={c.sesion_id: lectura.en_la_mesa[c.sesion_id] for c in pendientes},
         llamadas=sorted(
             (ll for ll in lectura.llamadas if ll.mesa_activa), key=lambda ll: (ll.creada_en, ll.id)
         ),
@@ -1333,10 +1345,11 @@ def _lo_que_cambia_el_piso(
 ) -> dict[str, Any]:
     """Lo que sirven `GET /op/mesas` y `GET /op/comandas` y no siempre cambia el contenido de
     las mesas (revisión de T-3.4, B1): atender la comanda 1 con la 2 abierta en la misma mesa,
-    la comanda de una mesa ya cerrada, la llamada A atendida mientras llega la B. Entra en la
-    huella (la versión de la línea); T-3.6 lee las dos rutas en cada aviso. Desde T-4.30 sale de
-    la misma lectura que la foto, sin consultas propias; cada lista va ordenada por id (el orden
-    de PostgreSQL y el de `UUID` en Python son el mismo: los 16 bytes de mayor a menor)."""
+    la llamada A atendida mientras llega la B. Las rondas de una mesa ya cerrada no cuentan:
+    ninguna pantalla las enseña (T-4.78). Entra en la huella (la versión de la línea); T-3.6 lee
+    las dos rutas en cada aviso. Desde T-4.30 sale de la misma lectura que la foto, sin consultas
+    propias; cada lista va ordenada por id (el orden de PostgreSQL y el de `UUID` en Python son el
+    mismo: los 16 bytes de mayor a menor)."""
     return {
         "comandas": [[str(c.id), _valor(c.estado)] for c in sorted(pendientes, key=lambda c: c.id)],
         "items": [
@@ -1482,10 +1495,12 @@ _SQL_COMANDAS = (
     .outerjoin(_ATENDIO, _ATENDIO.id == Comanda.atendida_por_personal_id)
     .outerjoin(_SIRVIO, _SIRVIO.id == Comanda.servida_por_personal_id)
 )
-# Las `abierta` y `atendida` de todo el restaurante (`idx_comanda_abierta`), también las de una
-# mesa ya cerrada: ninguna se pierde.
+# Las `abierta` y `atendida` de las sesiones vivas, que `_leer_piso` ya leyó con las mesas
+# (T-4.78). Las de una mesa ya cerrada siguen en la base y no viajan.
 _SQL_PENDIENTES = _SQL_COMANDAS.where(
-    Comanda.restaurante_id == bindparam("rid"), _en(Comanda.estado, ESTADOS_PENDIENTES)
+    Comanda.restaurante_id == bindparam("rid"),
+    _en(Comanda.estado, ESTADOS_PENDIENTES),
+    _en_lista(Comanda.sesion_id, "sesiones"),
 )
 _SQL_COMANDAS_POR_ID = _SQL_COMANDAS.where(_en_lista(Comanda.id, "comandas"))
 # Los ítems de esas comandas por comensal (por orden de llegada a la mesa) y por ítem.
@@ -1658,18 +1673,14 @@ async def _llamadas_op(
 async def comandas_pendientes(
     sesion: AsyncSession, restaurante_id: UUID, estado: str | None = None
 ) -> ComandasOp:
-    """`GET /op/comandas` (AC-13.1, AC-14.1): las comandas de la más antigua a la más nueva
-    (sin `estado`, las `abierta` y `atendida` de todo el restaurante, también las de una mesa
-    ya cerrada: ninguna se pierde) y las llamadas sin atender de las mesas vivas, aparte (una
-    llamada se distingue de una comanda). Sin `estado` la sirve la foto del piso
-    (`comandas_del_piso`); esta lectura queda para los filtros y para un restaurante sin foto."""
+    """`GET /op/comandas` (AC-13.1, AC-14.1): las comandas de la más antigua a la más nueva y
+    las llamadas sin atender de las mesas vivas, aparte (una llamada se distingue de una
+    comanda). Sin `estado`, las `abierta` y `atendida` de las sesiones vivas, como con
+    `?estado=abierta` o `atendida` (T-4.78); `servida` y `cancelada` son historial, también de
+    mesas ya cerradas. Sin `estado` la sirve la foto del piso (`comandas_del_piso`); esta
+    lectura queda para los filtros y para un restaurante sin foto."""
     consulta = select(Comanda).where(Comanda.restaurante_id == restaurante_id)
-    if estado is None:
-        consulta = consulta.where(Comanda.estado.in_(ESTADOS_PENDIENTES)).order_by(
-            Comanda.creada_en, Comanda.id
-        )
-        comandas = list((await sesion.scalars(consulta)).all())
-    elif estado == EstadoComanda.servida.value:
+    if estado == EstadoComanda.servida.value:
         recientes = (
             await sesion.scalars(
                 consulta.where(Comanda.estado == EstadoComanda.servida)
@@ -1679,14 +1690,15 @@ async def comandas_pendientes(
         ).all()
         comandas = sorted(recientes, key=lambda c: (c.creada_en, str(c.id)))
     else:
+        pedidos = ESTADOS_PENDIENTES if estado is None else (EstadoComanda(estado),)
+        consulta = consulta.where(Comanda.estado.in_(pedidos))
+        if estado != EstadoComanda.cancelada.value:
+            consulta = consulta.join(SesionGrupal, SesionGrupal.id == Comanda.sesion_id).where(
+                SesionGrupal.restaurante_id == restaurante_id,
+                _en(SesionGrupal.estado, ESTADOS_VIVOS),
+            )
         comandas = list(
-            (
-                await sesion.scalars(
-                    consulta.where(Comanda.estado == EstadoComanda(estado)).order_by(
-                        Comanda.creada_en, Comanda.id
-                    )
-                )
-            ).all()
+            (await sesion.scalars(consulta.order_by(Comanda.creada_en, Comanda.id))).all()
         )
     llamadas = (
         await sesion.scalars(

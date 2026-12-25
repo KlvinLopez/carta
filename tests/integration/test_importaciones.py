@@ -32,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.api.admin import importaciones as rutas_importaciones
 from app.core.config import settings
-from app.core.errores import ErrorCarta
+from app.core.errores import ErrorCarta, mensaje_por_http
 from app.db.models import (
     CategoriaMenu,
     EstadoImportacion,
@@ -631,7 +631,11 @@ async def test_solo_se_confirma_una_importacion_lista(
         headers=cabecera_operador,
     )
     assert respuesta.status_code == 409
-    assert respuesta.json()["error"]["codigo"] == "IMPORTACION_NO_LISTA"
+    error = respuesta.json()["error"]
+    assert error["codigo"] == "IMPORTACION_NO_LISTA"
+    assert error["detalles"] == {"estado": estado.value}
+    if estado is not EstadoImportacion.fallido:  # la fallida lleva el suyo (T-4.80)
+        assert error["mensaje"] == importaciones.MENSAJE_NO_LISTA
     assert await _platillos(sesion, restaurante) == []
 
 
@@ -921,7 +925,25 @@ async def test_una_importacion_ajena_es_404_igual_que_una_inexistente(
         ),
     ]
     assert [r.status_code for r in respuestas] == [404, 404, 404]
-    assert len({_error_de(r) for r in respuestas}) == 1
+    mia, por_la_del_otro, inexistente = (
+        {k: v for k, v in r.json()["error"].items() if k != "request_id"} for r in respuestas
+    )
+    # Lo que se lee sirve a quien perdió la suya a los 30 días (T-4.80), y no dice de cuál se trata.
+    assert (
+        mia
+        == inexistente
+        == {
+            "codigo": "RECURSO_NO_ENCONTRADO",
+            "mensaje": importaciones.MENSAJE_YA_NO_ESTA,
+            "detalles": {"motivo": "carta_borrada"},
+        }
+    )
+    # Ahí lo que no se encuentra es el restaurante, como con uno inventado.
+    assert por_la_del_otro == {
+        "codigo": "RECURSO_NO_ENCONTRADO",
+        "mensaje": mensaje_por_http(404),
+        "detalles": {},
+    }
     await sesion.refresh(ajena)
     assert ajena.estado is EstadoImportacion.listo
 

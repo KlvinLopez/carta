@@ -57,7 +57,9 @@ from app.core.cabeceras import marcar_documento_spa
 from app.core.errores import ErrorCarta
 from app.core.sitios import (
     CLAVE_SITIO,
+    DOCUMENTO_AVISOS,
     DOCUMENTO_PANEL,
+    PAGINA_AVISOS,
     PAGINAS_COMENSAL,
     PAGINAS_PANEL,
     PAGINAS_PERSONAL,
@@ -71,12 +73,20 @@ log = logging.getLogger("carta.estaticos")
 # `python:3.12-slim` no trae /etc/mime.types: sin esto las fuentes saldrían como octet-stream.
 mimetypes.add_type("font/woff2", ".woff2")
 mimetypes.add_type("font/woff", ".woff")
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 CACHE_INMUTABLE = "public, max-age=31536000, immutable"
 CACHE_REVALIDAR = "no-cache"
 DOCUMENTO_CARTA = "index.html"
 DOCUMENTOS = (DOCUMENTO_CARTA, DOCUMENTO_PANEL)
 CARPETAS_INMUTABLES = ("assets", "panel-assets", "fonts")
+# Lo que hay en `/admin/avisos/` (ADR-025 §2) y de qué archivo del dist sale. Lo demás de ahí no
+# existe: nunca `panel.html`, que pediría la sesión en una página que no la tiene.
+ARCHIVOS_DE_AVISOS = {
+    f"{PAGINA_AVISOS.ruta}/": DOCUMENTO_AVISOS,
+    f"{PAGINA_AVISOS.ruta}/sw.js": "admin/avisos/sw.js",
+    f"{PAGINA_AVISOS.ruta}/app.webmanifest": "admin/avisos/app.webmanifest",
+}
 # El `/sw.js` del panel (AC-43.14). Una versión anterior a T-4.39 instala el suyo en las dos
 # direcciones: tras una marcha atrás se queda en la del panel, y con la red a más de 3 s contesta con
 # su `index.html` en lugar de `panel.html`, cuyo código es el que lo quitaría. El navegador busca
@@ -193,6 +203,9 @@ class RespaldoSpa:
             )
             await apagado(scope, receive, send)
             return
+        if PAGINA_AVISOS.cubre(ruta):
+            await self._de_avisos(ruta, scope)(scope, receive, _sin_fecha(send))
+            return
         slug = _slug_del_manifiesto(ruta)
         if slug is not None:
             if len(slug) > LARGO_MAXIMO_SLUG or FORMA_SLUG.fullmatch(slug) is None:
@@ -222,6 +235,22 @@ class RespaldoSpa:
             # por la ruta (AC-41.14: la cámara, sólo en el documento de `/admin`).
             marcar_documento_spa(scope)
         await respuesta(scope, receive, _sin_fecha(send))
+
+    def _de_avisos(self, ruta: str, scope: Scope) -> Response:
+        if ruta == PAGINA_AVISOS.ruta:
+            # Con la barra: sin ella la página queda fuera del alcance de su worker.
+            return Response(
+                status_code=302,
+                headers={"Location": f"{ruta}/", "Cache-Control": "no-store"},
+            )
+        relativo = ARCHIVOS_DE_AVISOS.get(ruta)
+        if relativo is None or not (self.dist / relativo).is_file():
+            if relativo == DOCUMENTO_AVISOS:
+                raise ErrorCarta(
+                    "FRONTEND_NO_CONSTRUIDO", MENSAJE_SIN_FRONTEND.format(relativo), 404
+                )
+            raise HTTPException(status_code=404)
+        return _respuesta_revalidable(self.dist / relativo, scope)
 
     def _archivo_de_la_raiz(self, ruta: str) -> Path | None:
         """`/manifest.webmanifest`, `/icono.svg`…: un archivo regular directamente en el dist."""
@@ -311,7 +340,12 @@ def archivos_de_la_raiz(dist: Path) -> list[str]:
 
 def montar_frontend(app: FastAPI, dist: Path, sitios: Sitios) -> None:
     """Monta el dist en la aplicación. Se llama al final de `create_app`, después de las rutas."""
-    for documento, ruta in ((DOCUMENTO_CARTA, "/"), (DOCUMENTO_PANEL, PAGINAS_PANEL.ruta)):
+    documentos = (
+        (DOCUMENTO_CARTA, "/"),
+        (DOCUMENTO_PANEL, PAGINAS_PANEL.ruta),
+        (DOCUMENTO_AVISOS, f"{PAGINA_AVISOS.ruta}/"),
+    )
+    for documento, ruta in documentos:
         if not (dist / documento).is_file():
             log.warning(
                 "frontend no construido: no existe %s; `%s` responderá 404", dist / documento, ruta
