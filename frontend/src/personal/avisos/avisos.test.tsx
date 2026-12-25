@@ -522,6 +522,16 @@ describe('un aparato que ya recibe', () => {
     expect(avisos.servicio.quitar).toHaveBeenCalledTimes(2);
   });
 
+  it('si el propio «Quitar» pide el PIN, también queda pendiente para después de escribirlo', async () => {
+    const { avisos, navegadorCon } = recibiendo();
+    const { u } = await montar({ avisos, navegadorCon });
+    await screen.findByText('Este aparato te avisa');
+    avisos.servicio.quitar.mockRejectedValueOnce(error(401, 'NO_AUTENTICADO'));
+    await u.click(screen.getByRole('button', { name: 'Quitar' }));
+    await entrarConPin(u, 'Valeria Ruiz', PIN_SIMULADO);
+    await waitFor(() => expect(avisos.servicio.quitar).toHaveBeenCalledTimes(2));
+  });
+
   it('si al volver ya pide el PIN, se repite después de escribirlo', async () => {
     const { avisos, u } = await quitarConCartaFallando();
     avisos.servicio.quitar.mockRejectedValueOnce(error(401, 'NO_AUTENTICADO'));
