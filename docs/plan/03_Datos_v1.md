@@ -34,6 +34,7 @@
 | El correo comprobado | `comprobacion_correo`; dos columnas nuevas en `restaurante` | **Nuevas (Fase 4, T-4.58, `0019`)** | §2.10 |
 | El enlace de «Usar este teléfono» | `pase_aparato` | **Nueva (Fase 4, T-4.64, `0020`)** | §2.5 |
 | Los teléfonos que reciben avisos del dueño | `suscripcion_aviso`, `intento_aviso` | **Nuevas (Fase 4, T-4.59, `0021`)** | §2.11 |
+| Los aparatos que reciben avisos del personal | `suscripcion_personal`; una columna nueva en `aparato_personal` | **Nuevas (Fase 4, T-4.70, `0022`)** | §2.12 |
 
 **No se crean en la v1:** `modelo_3d`, `trabajo_modelo_3d` (3D, v2), `dispositivo_restaurante` del TDD de agosto (lo sustituyen el PIN y, desde la Spec 003, `aparato_personal`, §2.5), `ad_restaurante`, `escaneo`, `vista_platillo` (sustituidas por `evento_analitica`).
 
@@ -196,7 +197,7 @@ El ámbito `cambio:{miembro_id}` (T-4.45, AC-34.6) no guarda una clave del telé
 | `operador_restaurante` (`INSERT`, `DELETE` y `UPDATE OF activo, rol`; **0008, T-3.7**) | restaurante | La línea del panel del dueño (`GET /admin/eventos`) revalida en cada aviso y latido que el usuario siga siendo dueño activo (`permisos.ROLES_DUENO`); la baja o el cambio de rol la cierran con `fin` (`acceso_revocado`) en el acto. El disparador no ve un cambio de `usuario_id` o `restaurante_id` de la fila: ningún código los escribe (un operador se da de alta o de baja, no se muda); si alguno llegara a escribirlos, se amplía la lista de columnas |
 | `duda_mesa` (**0013, T-4.23**) | mesa (la sesión de la fila) y restaurante | «No lo conozco» lo ven los demás comensales (`SesionEstado.dudas`) y el personal (`MesaOp.dudas`, `MiembroOp.no_lo_conocen`) |
 | `llave_mesa` (**0013, T-4.23**: `INSERT` y `UPDATE OF entradas_cifras, entradas_qr, sustituida_en`, `WHEN (NEW.dada_por <> 'comensal')`) | restaurante | El piso enseña «Entraron N de M» (`MesaOp.llave_en_curso`). Ni las llaves de un comensal ni los intentos de cifras avisan: un guion que teclea códigos no hace releer el piso a todo el personal (lente de abuso de la Spec 004 §6) |
-| `evento_analitica`, `visita_analitica`, `conteo_platillo_dia`, `lote_analitica` (**0014, T-4.28**), `clave_idempotencia`, `importacion_menu`, `usuario`, `entrada_por_red`, `codigo_aparato`, `foto_por_borrar` (**0016, T-4.44**), `baja_restaurante` (**0018, T-4.47**), `comprobacion_correo` (**0019, T-4.58**), `pase_aparato` (**0020, T-4.64**), `suscripcion_aviso` e `intento_aviso` (**0021, T-4.59**) | **excepción** | No cambian lo que ve una mesa ni el personal. La baja avisa por `restaurante`, que cambia en la misma transacción: las líneas del personal y del panel reciben su `fin` |
+| `evento_analitica`, `visita_analitica`, `conteo_platillo_dia`, `lote_analitica` (**0014, T-4.28**), `clave_idempotencia`, `importacion_menu`, `usuario`, `entrada_por_red`, `codigo_aparato`, `foto_por_borrar` (**0016, T-4.44**), `baja_restaurante` (**0018, T-4.47**), `comprobacion_correo` (**0019, T-4.58**), `pase_aparato` (**0020, T-4.64**), `suscripcion_aviso` e `intento_aviso` (**0021, T-4.59**), `suscripcion_personal` (**0022, T-4.70**) | **excepción** | No cambian lo que ve una mesa ni el personal. La baja avisa por `restaurante`, que cambia en la misma transacción: las líneas del personal y del panel reciben su `fin` |
 
 **Seguridad del disparador:** la función es `SECURITY INVOKER` (por defecto; nunca `DEFINER`) con `SET search_path = pg_catalog, public`; sólo llama a `pg_notify(canal, id::text)` con ids de la propia fila (`NEW` u `OLD`), nunca con texto calculado de otra fuente. `item_orden` y `comanda_orden` no guardan la sesión: su id se lee por llave de la orden o de la comanda de la fila (también un `uuid`), y el restaurante, de la sesión. Los canales `carta_mesa` y `carta_restaurante` son de toda la base: cualquier sesión con permiso de conexión podría emitir un `NOTIFY` en ellos. Un aviso falso sólo provoca una lectura con ETag (que da `304` si nada cambió) porque el aviso no lleva datos y la versión se recalcula de la base; el usuario de la aplicación es el único que se conecta (03 §6) y la escucha ignora lo que no tenga forma de UUID.
 
@@ -216,6 +217,7 @@ CREATE TABLE aparato_personal (            -- un navegador autorizado para UN re
     activo            BOOLEAN NOT NULL DEFAULT true,
     baja_en           TIMESTAMPTZ,
     motivo_baja       VARCHAR(20),                      -- dueno · otro_restaurante (AC-41.12) · sin_recoger
+    sesion_emitida_en TIMESTAMPTZ,                      -- 0022: la sesión abierta en él, o nula tras «Salir» (§2.12)
     UNIQUE (id, restaurante_id),
     FOREIGN KEY (ultima_persona_id, restaurante_id)
         REFERENCES personal_restaurante (id, restaurante_id) ON DELETE SET NULL (ultima_persona_id),
@@ -502,6 +504,46 @@ CREATE TABLE intento_aviso (               -- un código escrito o una prueba ma
 
 **Avisos:** excepción (§2.4).
 
+### 2.12 Fase 4: los avisos al personal en turno (T-4.70, ADR-025 §10)
+
+```sql
+CREATE TABLE suscripcion_personal (        -- el navegador de un aparato autorizado que recibe avisos
+    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    restaurante_id   UUID NOT NULL REFERENCES restaurante(id) ON DELETE CASCADE,
+    aparato_id       UUID NOT NULL UNIQUE,          -- una por aparato: activar otra vez sustituye
+    destino          VARCHAR(1024) NOT NULL,        -- la dirección del navegador: un secreto
+    destino_huella   VARCHAR(64) NOT NULL UNIQUE,   -- su SHA-256: con ella se busca y se compara
+    p256dh           VARCHAR(87) NOT NULL,          -- la llave del navegador
+    auth             VARCHAR(22) NOT NULL,          -- su secreto
+    llave_huella     VARCHAR(64) NOT NULL,          -- la de la AVISOS_LLAVE con la que se suscribió
+    creada_en        TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    confirmada_hasta TIMESTAMPTZ,                   -- la última revisión de comandas que enseñó
+    FOREIGN KEY (aparato_id, restaurante_id)
+        REFERENCES aparato_personal (id, restaurante_id) ON DELETE CASCADE
+);
+ALTER TABLE aparato_personal ADD COLUMN sesion_emitida_en TIMESTAMPTZ;  -- la sesión abierta en él
+```
+
+**La suscripción es del aparato; la sesión, también.** La fila no dice de quién es: lo dice el aparato, con `ultima_persona_id` y `sesion_emitida_en`, que es la misma hora de emisión que lleva la cookie de esa persona, al microsegundo. Entrar con PIN escribe las dos en la sentencia con que ya anotaba quién entró, tenga o no avisos el aparato; «Salir» vacía la segunda, sólo si sigue siendo la suya.
+
+**A quién se le envía se busca en cada envío** (`telefonos_personal.a_quien`, una consulta), y contesta también «¿este aparato recibe?». Todo tiene que cumplirse en ese momento, con la hora de la base:
+
+| Se exige | Se cae con |
+|---|---|
+| El aparato autorizado: activo y usado en los últimos 3 días | Su baja, o que venza. **Recibir un aviso no cuenta como uso** |
+| Una sesión abierta en él, emitida hace menos de 12 horas | «Salir», o el paso del tiempo |
+| La persona de esa sesión, activa y del mismo restaurante | Su baja |
+| `sesion_emitida_en >= personal_restaurante.sesiones_desde` | El cambio de su PIN, o su baja aunque la reactiven |
+| El restaurante abierto | Su baja, o que Carta lo apague |
+| La suscripción hecha con la `AVISOS_LLAVE` de hoy | Cambiar la llave: hay que activar otra vez |
+
+- **`destino`, `p256dh` y `auth` no salen de aquí** más que para enviar; `app.services.telefonos_personal` es el único módulo que los lee.
+- **Activar toma la fila del aparato** `FOR NO KEY UPDATE` y exige que su sesión abierta sea la de quien pide. Si no lo es (salió mientras la petición viajaba, entró otra persona, o entró antes de esta versión), 409 y no guarda nada. **El orden de los candados:** `personal_restaurante`, `aparato_personal`, `suscripcion_personal`.
+- **`confirmada_hasta` calla sólo a ese aparato,** hasta que haya una comanda que olvidar más nueva. No marca la comanda ni toca a los demás.
+- **Volver a una versión anterior y otra vez adelante:** la vieja escribe `ultima_persona_id` y no la otra, y su «Salir» no vacía nada. Queda, como mucho, la sesión de la última entrada con esta versión, que vale hasta 12 horas después de emitida: en ese rato puede sonar un aparato del que ya salieron. Entrar o salir con esta versión lo corrige.
+
+**Avisos:** excepción (§2.4). La columna del aparato tampoco avisa: `tr_aviso_aparato_personal` sólo mira `activo`.
+
 ## 3. Alteraciones a tablas existentes
 
 ```sql
@@ -721,6 +763,7 @@ Sus filas se quitan una a una; la tabla entera, no (`TRUNCATE` no pasa por INV-3
 | `comprobacion_correo` | Purga propia (90 días desde el envío o el rechazo) |
 | `suscripcion_aviso` | De un teléfono: se va al quitarlo, o cuando su servicio dice que ya no existe |
 | `intento_aviso` | Purga propia (un día) |
+| `suscripcion_personal` | De un aparato: se va al quitarla, cuando su servicio dice que ya no existe o cuando el aparato deja de estar autorizado |
 
 **La puerta.** `SET LOCAL carta.borrado_fisico = 'si'` deja borrar hasta el final de esa transacción. La abren `scripts/seed.py` (sólo en desarrollo) y el ayudante de las pruebas; más adelante, la purga de 24 meses y el borrado de un restaurante dado de baja (etapa 2 del ADR-024, sin aprobar). Darlo de baja no la abre: no borra nada. Ningún módulo de `app/` la abre.
 
@@ -737,7 +780,7 @@ Sus filas se quitan una a una; la tabla entera, no (`TRUNCATE` no pasa por INV-3
 |---|---|---|
 | `carta_migrador` | dueño del esquema | sólo el paso de migraciones del despliegue |
 | `carta_app` | `SELECT, INSERT, UPDATE, DELETE` sobre las tablas; sin `CREATE`, `ALTER`, `DROP`; **sin acceso a `alembic_version`** | la API |
-| `carta_lector` | `SELECT`, **sin** `personal_restaurante.pin_hash`, `usuario.firebase_uid`, `evento_analitica.ip_hash`, `aparato_personal.secreto_hash` y `red_hash`, `codigo_aparato.codigo_hash`, `secreto_hash` e `ip_hash`, `pase_aparato.secreto_hash`, ni `llave_mesa.cifras_hash` y `token_hash` (permisos por columna) | reportes y el capitán del futuro panel de analítica. La visita, el conteo y los lotes (T-4.28) se leen enteros: no llevan IP, hash ni texto. `evento_analitica.ip_hash` sigue fuera aunque quedó vacío, hasta que la tabla se retire |
+| `carta_lector` | `SELECT`, **sin** `personal_restaurante.pin_hash`, `usuario.firebase_uid`, `evento_analitica.ip_hash`, `aparato_personal.secreto_hash` y `red_hash`, `codigo_aparato.codigo_hash`, `secreto_hash` e `ip_hash`, `pase_aparato.secreto_hash`, `suscripcion_personal.destino`, `p256dh`, `auth` y sus dos huellas, ni `llave_mesa.cifras_hash` y `token_hash` (permisos por columna) | reportes y el capitán del futuro panel de analítica. La visita, el conteo y los lotes (T-4.28) se leen enteros: no llevan IP, hash ni texto. `evento_analitica.ip_hash` sigue fuera aunque quedó vacío, hasta que la tabla se retire |
 
 Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el esquema. El script es `scripts/usuarios_bd.sql`: lee las contraseñas de variables de entorno (`\getenv`), silencia el log del servidor mientras crea los roles, y se corre dos veces en un servidor nuevo (antes de la primera migración, para que `carta_migrador` sea el dueño; después, para los permisos por tabla y columna).
 
@@ -767,6 +810,7 @@ Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el
 | `comprobacion_correo` (T-4.58) | 90 días desde el envío o desde el rechazo, lo último [supuesto, ADR-025 §7]: lo que dura un «No es para mí». La fila de la dirección comprobada se queda mientras lo esté, para que su enlace siga sirviendo para decir que no | purga en lotes de `TrabajoPeriodico` (`correo_comprobado.purgar`) |
 | `suscripcion_aviso` (T-4.59) | sin conectar: hasta que vence (10 minutos) y pasa la siguiente vuelta. Conectada: mientras la persona no la quite, el servicio no diga que ya no existe y la cuenta siga; se queda aunque deje de ser dueña o se dé de baja el restaurante, porque si vuelve recibe otra vez sin tocar nada (AC-45.22) | purga en lotes de `TrabajoPeriodico` (`telefonos_dueno.purgar`) sobre `idx_suscripcion_aviso_purga` |
 | `intento_aviso` (T-4.59) | 1 día [supuesto: los topes miran una hora] | la misma |
+| `suscripcion_personal` (T-4.70) | mientras el aparato siga autorizado, no se quite y el servicio no diga que ya no existe. Se queda aunque nadie tenga su sesión abierta: quien entre recibe sin activar otra vez (AC-45.32) | purga en lotes de `TrabajoPeriodico` (`telefonos_personal.purgar`) de las de aparatos dados de baja o vencidos |
 | el correo del aviso de una baja (T-4.47) | lo que dura el envío, en la memoria del proceso. No se guarda ni se registra | — |
 | respaldos | 30 días | ciclo de vida del bucket |
 

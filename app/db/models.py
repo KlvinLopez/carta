@@ -1724,6 +1724,9 @@ class AparatoPersonal(Base):
     # La red desde la que se usó por última vez, con la sal del día (`analitica.hash_ip`), nunca
     # la dirección (T-4.22, AC-42.25, `0012`).
     red_hash: Mapped[str | None] = mapped_column(String(64))
+    # La sesión abierta de `ultima_persona_id` (T-4.70, `0022`): la emisión que lleva su cookie, y nula
+    # tras «Salir». Sólo decide a quién se le avisa; la credencial de `/op` sigue siendo la cookie.
+    sesion_emitida_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)
 
     __table_args__ = (
         _unico_con(),
@@ -1815,6 +1818,40 @@ class PaseAparato(Base):
         Index("idx_pase_aparato_restaurante", "restaurante_id"),
         Index("idx_pase_aparato_usuario", "usuario_id"),
         Index("idx_pase_aparato_purga", "vence_en"),
+    )
+
+
+class SuscripcionPersonal(Base):
+    """El navegador de **un aparato autorizado** que recibe los avisos del personal (T-4.70, `0022`,
+    ADR-025 §10, 03 §2.12). De quién es la sesión lo dice el aparato. `destino`, `p256dh` y `auth` son
+    secretos: no salen de `app.services.telefonos_personal`, y para comparar está `destino_huella`."""
+
+    __tablename__ = "suscripcion_personal"
+
+    id: Mapped[uuid.UUID] = _id_uuid()
+    restaurante_id: Mapped[uuid.UUID] = _fk_uuid("restaurante.id", ondelete="CASCADE")
+    aparato_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, unique=True)
+    destino: Mapped[str] = mapped_column(String(1024), nullable=False)
+    destino_huella: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    p256dh: Mapped[str] = mapped_column(String(87), nullable=False)
+    auth: Mapped[str] = mapped_column(String(22), nullable=False)
+    # La de la llave de Carta con la que se suscribió: con otra, el servicio la rechaza.
+    llave_huella: Mapped[str] = mapped_column(String(64), nullable=False)
+    creada_en: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
+    )
+    # La última revisión de comandas que este aparato enseñó (AC-45.31).
+    confirmada_hasta: Mapped[datetime | None] = _marca_tiempo(nullable=True)
+
+    __table_args__ = (
+        _fk_compuesta("aparato_id", "aparato_personal", ondelete="CASCADE"),
+        CheckConstraint(
+            "destino_huella ~ '^[0-9a-f]{64}$'", name="ck_suscripcion_personal_destino_huella"
+        ),
+        CheckConstraint(
+            "llave_huella ~ '^[0-9a-f]{64}$'", name="ck_suscripcion_personal_llave_huella"
+        ),
+        Index("idx_suscripcion_personal_restaurante", "restaurante_id"),
     )
 
 

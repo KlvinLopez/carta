@@ -87,8 +87,13 @@ BEGIN
     IF to_regclass('public.aparato_personal') IS NOT NULL THEN
         REVOKE SELECT ON public.aparato_personal FROM carta_lector;
         GRANT SELECT (id, restaurante_id, nombre, autorizado_en, ultimo_uso_en,
-                      ultima_persona_id, activo, baja_en, motivo_baja)
+                      ultima_persona_id, activo, baja_en, motivo_baja, sesion_emitida_en)
             ON public.aparato_personal TO carta_lector;
+    END IF;
+    IF to_regclass('public.suscripcion_personal') IS NOT NULL THEN
+        REVOKE SELECT ON public.suscripcion_personal FROM carta_lector;
+        GRANT SELECT (id, restaurante_id, aparato_id, creada_en, confirmada_hasta)
+            ON public.suscripcion_personal TO carta_lector;
     END IF;
     IF to_regclass('public.codigo_aparato') IS NOT NULL THEN
         REVOKE SELECT ON public.codigo_aparato FROM carta_lector;

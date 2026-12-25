@@ -30,8 +30,14 @@ def _columnas_que_lee(tabla: str) -> set[str]:
         rf"GRANT SELECT \(([^)]*)\)\s+ON public\.{tabla} TO carta_lector;\s+END IF;",
         GUION,
     )
-    assert bloque is not None, f"{tabla} tiene {sorted(CON_HUELLA[tabla])} y no tiene su bloque"
+    assert bloque is not None, f"{tabla} tiene {sorted(CON_HUELLA.get(tabla, ()))} y no su bloque"
     return {c.strip() for c in bloque.group(1).split(",")}
+
+
+def test_el_lector_no_lee_a_donde_se_le_escribe_a_un_aparato() -> None:
+    """T-4.70: con la dirección, sus dos llaves y la de Carta se le manda un aviso a ese aparato."""
+    lee = _columnas_que_lee("suscripcion_personal")
+    assert lee == {"id", "restaurante_id", "aparato_id", "creada_en", "confirmada_hasta"}
 
 
 def test_se_reconocen_las_tablas_con_huella() -> None:
