@@ -4,7 +4,8 @@ Las pruebas no construyen el frontend: arman este dist en `tmp_path`, apuntan
 `settings.FRONTEND_DIST` ahí y crean la aplicación con `create_app()`. Tiene la misma forma
 que deja `vite build`: `index.html` (la carta) y `panel.html` (el panel del dueño), cada uno con
 su `<div id="app">` y su marca, `assets/` y `panel-assets/` con nombres con hash, `fonts/`, `sw.js`,
-`manifest.webmanifest` y un ícono en la raíz.
+`manifest.webmanifest` y un ícono en la raíz; y «Carta Avisos»: `avisos.html` y, en `admin/avisos/`,
+su worker y su manifiesto (T-4.60).
 """
 
 from __future__ import annotations
@@ -22,6 +23,13 @@ CSS = "body{background:#FEF9F1}\n"
 FUENTE = b"wOF2" + bytes(16)
 MANIFEST = '{"name": "Carta", "start_url": "/"}'
 SVG = '<svg xmlns="http://www.w3.org/2000/svg"></svg>'
+
+MARCA_AVISOS = 'data-entrada="avisos"'
+AVISOS_HTML = (
+    f'<!doctype html><html lang="es"><body {MARCA_AVISOS}><div id="app"></div></body></html>'
+)
+SW_AVISOS = "(function () {})(); // avisos\n"
+MANIFEST_AVISOS = '{"name": "Carta Avisos", "scope": "/admin/avisos/"}'
 
 ASSET_JS = "assets/Area-a1b2c3d4.js"
 ASSET_CSS = "assets/index-e5f6a7b8.css"
@@ -42,4 +50,8 @@ def construir_dist(raiz: Path) -> Path:
     (raiz / FUENTE_WOFF2).write_bytes(FUENTE)
     (raiz / "manifest.webmanifest").write_text(MANIFEST, encoding="utf-8")
     (raiz / "icono.svg").write_text(SVG, encoding="utf-8")
+    (raiz / "admin" / "avisos").mkdir(parents=True)
+    (raiz / "avisos.html").write_text(AVISOS_HTML, encoding="utf-8")
+    (raiz / "admin" / "avisos" / "sw.js").write_text(SW_AVISOS, encoding="utf-8")
+    (raiz / "admin" / "avisos" / "app.webmanifest").write_text(MANIFEST_AVISOS, encoding="utf-8")
     return raiz

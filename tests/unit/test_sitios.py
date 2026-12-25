@@ -60,6 +60,7 @@ ESPERADO = {
     "/icono-maskable.svg": "cp",
     "/icono-maskable-512.png": "cp",
     "/panel.html": "",  # nunca por su nombre
+    "/avisos.html": "",  # nunca por su nombre: se entrega en `/admin/avisos/`
     # Lo que la SPA contesta y no es ni una ruta ni un archivo.
     "/": "c",
     "/m": "c",
@@ -69,6 +70,10 @@ ESPERADO = {
     "/admin": "p",
     "/admin/": "p",
     "/admin/personal": "p",
+    "/admin/avisos": "p",
+    "/admin/avisos/": "p",
+    "/admin/avisos/sw.js": "p",
+    "/admin/avisos/app.webmanifest": "p",
 }
 ESPERADO_EN_DESARROLLO = {
     "/almacen": "cp",
@@ -93,7 +98,7 @@ def rutas_de(aplicacion: FastAPI) -> list[str]:
 def archivos_del_build() -> list[str]:
     """Lo que `vite build` deja en la raíz: `public/` y lo que él escribe. Si hay un build de
     verdad en el árbol, también el suyo."""
-    escritos = ["/index.html", "/panel.html", "/sw.js"]
+    escritos = ["/index.html", "/panel.html", "/avisos.html", "/sw.js"]
     publicos = archivos_de_la_raiz(RAIZ / "frontend" / "public")
     assert "/manifest.webmanifest" in publicos
     return sorted({*escritos, *publicos, *archivos_de_la_raiz(RAIZ / "frontend" / "dist")})
@@ -166,6 +171,7 @@ def test_una_ruta_o_un_archivo_nuevo_sin_clasificar_sale_por_su_nombre(
 def test_ninguna_fila_sobra(entorno: str) -> None:
     """Una fila sin nada detrás es una puerta que alguien podría estrenar sin pensarlo."""
     existe = [*rutas_de(create_app()), *archivos_del_build(), "/", "/m", "/staff", "/admin"]
+    existe.append("/admin/avisos/")
     filas = (*TABLA, *TABLA_DESARROLLO) if entorno == "desarrollo" else TABLA
     sobran = [f.ruta for f in filas if not any(f.cubre(ruta) for ruta in existe)]
     assert sobran == []

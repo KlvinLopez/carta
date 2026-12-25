@@ -14,8 +14,9 @@ decodificar (el tope de `assets`); una imagen que no decodifica, 422. Pillow cor
 con el semáforo de las fotos (`assets`: el presupuesto de memoria es por proceso). Lo que se
 guarda en el bucket privado (`importaciones/<restaurante>/<id>.<ext>`) es exactamente lo que
 leerá el modelo; `archivo_url` lleva esa **clave**, no una URL. Primero el almacén y después
-la fila: si la base fallara queda un archivo huérfano (inofensivo); al revés, el procesador
-encontraría una importación sin archivo.
+la fila: al revés, el procesador encontraría una importación sin archivo. Si la fila no llega a
+escribirse, el archivo se borra ahí mismo: sin fila, la purga de los 90 días no lo ve y la carta se
+quedaría guardada para siempre (T-4.72).
 
 **Cupo**: a lo sumo `MAX_EN_CURSO` importaciones `pendiente`/`procesando` por restaurante
 (409 `IMPORTACION_EN_CURSO`), comprobado antes de leer el cuerpo y otra vez con la fila del
@@ -25,9 +26,7 @@ corrida paga una llamada a la API de Claude, así que se cuentan corridas, no fi
 `CUOTA_IMPORTACIONES_CUENTA_DIA` por cuenta de su dueño en las últimas 24 h (hora de la base),
 antes de subir (antes de leer el cuerpo y otra vez bajo candado) y al reintentar; 429
 `CUOTA_DE_IMPORTACIONES` con `Retry-After`. Sin corte global: el servidor sólo avisa en el log
-(`exigir_cuota_del_dia`). Si la cuota o el cupo
-saltan bajo el candado, el archivo ya guardado se borra. pypdf y Pillow comparten el semáforo de las
-fotos (revisión A1).
+(`exigir_cuota_del_dia`). pypdf y Pillow comparten el semáforo de las fotos (revisión A1).
 
 **Reintentar** sólo una importación `fallido` y con menos de `MAX_CORRIDAS` corridas
 (`intentos`, `ck_importacion_intentos`): vuelve a `pendiente`. Si no, 409.
@@ -54,6 +53,7 @@ La importación guarda en `resultado` el borrador revisado (lo que entró al men
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import io
 import logging
 import math
@@ -134,14 +134,26 @@ MENSAJE_SIN_CORRIDAS = (
 # ---------------------------------------------------------------------------
 
 
+# Con qué extensión se guarda cada tipo. La purga (T-4.72) vuelve a armar la clave con esto y el
+# `archivo_tipo` de la fila: un tipo que deje de estar aquí deja sus archivos sin borrar.
+EXTENSIONES = {
+    "application/pdf": "pdf",
+    assets.JPEG.tipo_mime: assets.JPEG.extension,
+    assets.PNG.tipo_mime: assets.PNG.extension,
+}
+
+
 @dataclass(frozen=True)
 class ArchivoPreparado:
     """Lo que se guarda y leerá el modelo."""
 
     datos: bytes
     tipo_mime: str
-    extension: str
     paginas: int
+
+    @property
+    def extension(self) -> str:
+        return EXTENSIONES[self.tipo_mime]
 
 
 def _error_tipo() -> ErrorCarta:
@@ -187,7 +199,7 @@ def _preparar_imagen(datos: bytes, formato: assets.Formato) -> ArchivoPreparado:
             if max(ancho, alto) <= LADO_MAXIMO and len(datos) <= TAMANO_MAXIMO_IMAGEN:
                 if not girada:
                     imagen.load()  # decodifica entera: una imagen rota es 422 antes del 202
-                    return ArchivoPreparado(datos, formato.tipo_mime, formato.extension, 1)
+                    return ArchivoPreparado(datos, formato.tipo_mime, 1)
             if formato is assets.JPEG:
                 imagen.draft("RGB", (LADO_MAXIMO, LADO_MAXIMO))
             imagen.load()
@@ -205,7 +217,7 @@ def _preparar_imagen(datos: bytes, formato: assets.Formato) -> ArchivoPreparado:
     jpeg = salida.getvalue()
     if len(jpeg) > TAMANO_MAXIMO_IMAGEN:  # pragma: no cover - 2576² en JPEG 85 ronda 2 MB
         raise _error_imagen()
-    return ArchivoPreparado(jpeg, assets.JPEG.tipo_mime, assets.JPEG.extension, 1)
+    return ArchivoPreparado(jpeg, assets.JPEG.tipo_mime, 1)
 
 
 def preparar_archivo(datos: bytes) -> ArchivoPreparado:
@@ -223,7 +235,7 @@ def preparar_archivo(datos: bytes) -> ArchivoPreparado:
             paginas = contar_paginas(datos)
         except ArchivoNoValido as error:
             raise traducir_archivo_no_valido(error) from error
-        return ArchivoPreparado(datos, "application/pdf", "pdf", paginas)
+        return ArchivoPreparado(datos, "application/pdf", paginas)
     formato = assets.formato_por_firma(datos)
     if formato not in (assets.JPEG, assets.PNG):  # HEIC no: la API no lo lee
         raise _error_tipo()
@@ -426,7 +438,7 @@ async def _borrar_huerfano(almacen: Almacen, clave: str) -> None:
         async with asyncio.timeout(assets.PLAZO_ALMACEN_SEGUNDOS):
             await almacen.borrar_privado(clave)
     except (ErrorAlmacen, TimeoutError) as error:
-        # Queda para la retención de archivos huérfanos (04 §11, nota de T-1.4).
+        # Se queda en el bucket y ninguna fila lo nombra: la purga de T-4.72 no lo alcanza (03 §7).
         log.warning("importacion: no se pudo borrar un archivo huérfano: %s", type(error).__name__)
 
 
@@ -445,7 +457,11 @@ async def crear_importacion(
 
     Llega **sin conexión retenida** (la ruta soltó la sesión antes de leer el cuerpo): la
     validación y el almacén corren sin ella y sólo al final se vuelve a comprobar que el
-    restaurante siga siendo del operador (404 si no) y se escribe la fila."""
+    restaurante siga siendo del operador (404 si no) y se escribe la fila.
+
+    Desde que el archivo se guarda hasta que su fila se escribe, **cualquier** fallo lo borra: sin
+    fila, nada más sabe que existe (la purga de T-4.72 parte de las filas). El `commit()` queda fuera
+    a propósito: si falla no se sabe si confirmó, y borrarlo podría dejar una fila sin su archivo."""
     archivo = await _preparar_en_cola(datos)
     importacion_id = uuid4()
     clave = clave_del_archivo(restaurante_id, importacion_id, archivo.extension)
@@ -455,30 +471,31 @@ async def crear_importacion(
     except (ErrorAlmacen, TimeoutError) as error:
         log.error("importacion: no se pudo guardar el archivo: %s", type(error).__name__)
         raise ErrorCarta("ALMACEN_NO_DISPONIBLE", MENSAJE_ALMACEN, 503) from error
-    if await operadores.restaurante_del_usuario(sesion, usuario_id, restaurante_id) is None:
-        await _borrar_huerfano(almacen, clave)
-        raise _no_encontrada()
-    # Candados: dos subidas a la vez no saltan el cupo ni la cuota (la segunda espera y
-    # cuenta la fila de la primera).
-    await bloquear_cuota(sesion, restaurante_id)
     try:
+        if await operadores.restaurante_del_usuario(sesion, usuario_id, restaurante_id) is None:
+            raise _no_encontrada()
+        # Candados: dos subidas a la vez no saltan el cupo ni la cuota (la segunda espera y
+        # cuenta la fila de la primera).
+        await bloquear_cuota(sesion, restaurante_id)
         await _exigir_abierto(sesion, restaurante_id)
         await exigir_cupo(sesion, restaurante_id)
-    except ErrorCarta:
-        await sesion.rollback()
-        # El archivo ya se guardó y nadie lo enlazará (revisión B4): se borra aquí.
+        importacion = ImportacionMenu(
+            id=importacion_id,
+            restaurante_id=restaurante_id,
+            solicitado_por=usuario_id,
+            archivo_url=clave,
+            archivo_tipo=archivo.tipo_mime,
+            paginas=archivo.paginas,
+            estado=EstadoImportacion.pendiente,
+        )
+        sesion.add(importacion)
+        await sesion.flush()
+    except Exception:
+        # Antes que el archivo: el almacén se espera sin candado ni conexión.
+        with contextlib.suppress(Exception):  # con la base caída tampoco hay qué deshacer
+            await sesion.rollback()
         await _borrar_huerfano(almacen, clave)
         raise
-    importacion = ImportacionMenu(
-        id=importacion_id,
-        restaurante_id=restaurante_id,
-        solicitado_por=usuario_id,
-        archivo_url=clave,
-        archivo_tipo=archivo.tipo_mime,
-        paginas=archivo.paginas,
-        estado=EstadoImportacion.pendiente,
-    )
-    sesion.add(importacion)
     await sesion.commit()
     await sesion.refresh(importacion)
     log.info(

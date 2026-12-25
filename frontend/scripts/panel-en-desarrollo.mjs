@@ -21,6 +21,10 @@ export function destinoEnElPanel(metodo, host, url) {
   if (!esElPanel(host)) return null;
   const ruta = (url ?? '/').split('?')[0];
   if (ruta === '/') return { redirigir: '/admin' };
+  // «Carta Avisos» es otra página (ADR-025 §2). Su worker sólo existe construido: en desarrollo no hay avisos.
+  if (ruta === '/admin/avisos') return { redirigir: '/admin/avisos/' };
+  if (ruta === '/admin/avisos/') return { reescribir: '/avisos.html' };
+  if (ruta.startsWith('/admin/avisos/')) return null;
   if (ruta === '/admin' || ruta.startsWith('/admin/')) return { reescribir: '/panel.html' };
   return null;
 }

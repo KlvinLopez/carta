@@ -1705,8 +1705,9 @@ def test_ninguna_ruta_ni_servicio_borra_archivos_por_su_cuenta() -> None:
     assert llaman - {"app/services/fotos_sin_uso.py", "scripts/seed.py"} == LLAMAN_DE_OTROS
 
 
-# El PDF de una importación que no se llegó a encolar (T-1.9), no una foto.
-LLAMAN_DE_OTROS = {"app/services/importaciones.py"}
+# Los dos borran la carta que se subió para importar, nunca una foto: la que no se llegó a encolar
+# (T-1.9) y la confirmada hace más de 90 días, que sólo sale si la clave es la suya (T-4.72).
+LLAMAN_DE_OTROS = {"app/services/importaciones.py", "app/services/purga_importaciones.py"}
 
 
 COLUMNAS_DE_FOTO = {"foto_url", "foto_thumb_url", "foto_detalle_url", "foto_original_url"}
