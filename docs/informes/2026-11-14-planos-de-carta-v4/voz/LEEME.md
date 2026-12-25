@@ -41,10 +41,12 @@ sólo sirvió para elegir entre voces de la biblioteca.
 
 ## Licencia de las voces
 
-Todo se grabó con el **plan gratuito** de ElevenLabs. Sus términos de uso (sección 1(c), versión del 9 de
-octubre de 2026, leídos el 22 de noviembre de 2026 en https://elevenlabs.io/terms-of-use) dicen que quien
-usa el servicio sin pagar sólo puede usarlo con fines no comerciales; la licencia comercial viene con los
-planes de pago (https://elevenlabs.io/pricing).
+Todo se grabó con el **plan gratuito** de ElevenLabs, y **ese plan no permite uso comercial**. Sus
+términos (https://elevenlabs.io/terms-of-use, versión para fuera del Espacio Económico Europeo, «Last
+Updated: 09 October 2026», leídos el 25 de diciembre de 2026) lo dicen en la sección 1(c), «Use
+Restrictions»: quien usa el servicio sin pagar, «you may only use the Services for non-commercial
+purposes», y ha de hacerlo con un correo personal. El uso comercial es de quien paga. No se leyeron los
+términos por servicio ni la política de uso que esa página enlaza.
 
 El repositorio es público y GitHub Pages publica `master`, así que estas voces quedan a la vista de
 cualquiera. **Calvin lo decidió así el 22 de noviembre de 2026**, sabiendo lo anterior: la película se
@@ -52,9 +54,10 @@ integra con sus voces y las grabaciones se quedan en las ramas de trabajo. **Ant
 comercial se vuelven a grabar con un plan de pago**; los términos no dicen que pasar a un plan de pago
 cubra lo ya generado.
 
-Gasto: el 25 de diciembre de 2026 la cuenta marca 1,450 de los 10,000 créditos del mes (leído de la
-cuenta), todos de ese día: 21 frases y las repeticiones de `ticket-02`, `b3-01` y `abierta-11`. El guion
-entero son 4,815 caracteres con marcas (lo cuenta `apoyo/cine/guion.mjs`), a un crédito por carácter.
+Créditos, leídos de la cuenta el 25 de diciembre de 2026: antes de grabar, 0 gastados de 10,000; después,
+1,450 (quedan 8,550), en 21 frases y las repeticiones de `ticket-02`, `b3-01` y `abierta-11`. La cuenta
+renueva el 22 de enero de 2027. El guion entero son 4,815 caracteres con marcas (lo cuenta
+`apoyo/cine/guion.mjs`), a un crédito por carácter.
 
 ## Susurros
 
@@ -77,7 +80,8 @@ Medido el 25 de diciembre de 2026 sobre las 45 frases de la narradora: fuera de 
 que van exentas por decisión de Calvin, ninguna llega al umbral. Las rachas sin tono más largas son
 0.39 s en `b3-01` («…y mucha fe», que además termina con aire: **es la primera que conviene oír**),
 0.37 s en `pagada-04` (el final de «restaurante»), 0.36 s en `avisa-01` y 0.30 s en `sucia-02`; las demás
-miden 0.29 s o menos. La regla que se vigila es la del guion, y el oído es de Calvin.
+miden 0.29 s o menos. La regla que se vigila es la del guion, y el oído es de Calvin. `pagada-04`
+todavía lleva la marca `[softly]`: si se vuelve a grabar, va sin ella.
 
 Dos grabaciones llevan un retoque de `ffmpeg` sobre el archivo que entregó ElevenLabs: `b3-01` se apaga
 desde el segundo 3.76 (`afade`, quita una exhalación final) y `abierta-11` tiene en silencio de 2.10 a
