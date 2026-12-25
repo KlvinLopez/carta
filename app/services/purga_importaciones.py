@@ -3,8 +3,8 @@
 Sin FastAPI. Es un paso de `sesion.TrabajoPeriodico`. Borra la fila de `importacion_menu` y el PDF (o
 la imagen) que nombra en el bucket privado. Lo que entró al menú ya es del menú y no se toca.
 
-**Sólo las `confirmado`.** De las demás 03 §7 no dice un plazo: no se borran, y una línea al día en el
-registro dice cuántas hay y desde cuándo, para decidirlo.
+**Sólo las `confirmado`.** Las demás no tienen plazo todavía (03 §7): no se borran, y una línea al día
+en el registro dice cuántas hay y desde cuándo, para decidirlo.
 
 **Primero el archivo y después la fila.** Al revés, un fallo entre los dos dejaría un archivo que nadie
 nombra. Si el archivo no se pudo borrar, o el proceso muere en medio, la fila se queda y otra vuelta lo
@@ -109,13 +109,11 @@ async def _borrar_archivo(almacen: Almacen, fila: Row[UUID, UUID, str]) -> None:
     await almacen.borrar_privado(fila.archivo_url)
 
 
-async def _quitar_fila(
-    fabrica: async_sessionmaker[AsyncSession], importacion_id: UUID, ahora: datetime
-) -> bool:
+async def _quitar_fila(fabrica: async_sessionmaker[AsyncSession], importacion_id: UUID) -> bool:
     """`False` si otro la quitó o la tiene tomada."""
     libre = (
         select(ImportacionMenu.id)
-        .where(ImportacionMenu.id == importacion_id, _vencida(ahora))
+        .where(ImportacionMenu.id == importacion_id)
         .with_for_update(skip_locked=True)
         .scalar_subquery()
     )
@@ -149,7 +147,7 @@ async def purgar(
         except Exception as error:  # R2 caído, lento o que rechaza: la fila se queda
             vuelta.fallos[type(error).__name__] += 1
             continue
-        vuelta.borradas += await _quitar_fila(fabrica, fila.id, ahora)
+        vuelta.borradas += await _quitar_fila(fabrica, fila.id)
     async with fabrica() as sesion:
         cuenta = select(func.count()).select_from(ImportacionMenu).where(_vencida(ahora))
         vuelta.quedan = int(await sesion.scalar(cuenta) or 0)

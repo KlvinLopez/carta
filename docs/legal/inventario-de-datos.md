@@ -123,7 +123,7 @@ Nombre real obligatorio, correo, teléfono, cuenta, perfil, historial entre visi
 | **Identificador de Firebase** (`firebase_uid`), **proveedor** (`google` o `email_link`) y **nombre para mostrar** | `usuario` | Reconocer su cuenta | Mientras exista la cuenta; baja lógica | `app/db/models.py` (`Usuario`) |
 | **Fechas de alta y de último acceso** | `usuario.creado_en`, `usuario.ultimo_login` | Control | Igual | `app/db/models.py` |
 | **Relación con el restaurante y rol** (`propietario`, etc.) | `operador_restaurante` | Permisos | Igual | `app/db/models.py`; `app/services/permisos.py` |
-| **Importaciones que solicitó** | `importacion_menu.solicitado_por` | Trazabilidad | 90 días tras confirmar ([03 §7](../plan/03_Datos_v1.md)) | `app/db/models.py` |
+| **Importaciones que solicitó** | `importacion_menu.solicitado_por` | Trazabilidad | 90 días tras confirmar; las que nadie confirmó, sin plazo ([03 §7](../plan/03_Datos_v1.md)) | `app/db/models.py` |
 | **Token de Firebase** | en memoria del navegador; no se guarda en servidor | Autenticar cada llamada a `/admin` | Vida del token de Firebase | CLAUDE.md (T-1.10) |
 
 ### 4.3 Dónde está el correo del operador
@@ -176,7 +176,7 @@ Nombre, `slug`, dirección, teléfono, correo del negocio, logo, tema, horario y
 | **Registros del borde (Cloudflare)** con IP | IP, ruta, país, etc. | **30 días** según [02 §12](../plan/02_Arquitectura_v1.md) **[supuesto]**: confirmar en el panel real; ver 04 T-4.5 («IPs en registros 30 días») | 02 §12; 04 §8 T-4.5 |
 | **Respaldos de la base** (`pg_dump` cifrado con `age`) | **Copia completa**, incluidos alias, notas y orden | **30 días** (ciclo de vida del bucket) | [03 §7](../plan/03_Datos_v1.md); [05 §4](../plan/05_Operacion.md) |
 | **Fotos de platillos** (original y variantes) | Fotos de platillos | Mientras las use un platillo, activo o dado de baja, o el logo de un restaurante, y 35 días más desde que nadie las usa | 03 §7; las borra solo `app/services/fotos_sin_uso.py` (T-4.44). Las que ya estaban sueltas antes de T-4.44 siguen ahí: falta decidir qué se hace con ellas |
-| **PDF original y fila de importación** | La carta del restaurante | 90 días tras confirmar | 03 §7 (**sin código de purga al 18 de diciembre de 2026**: no hay ningún `delete` de importaciones en `app/`) |
+| **PDF original y fila de importación** | La carta del restaurante | 90 días tras confirmar. Las que nadie confirmó **no tienen plazo** y nada las borra (hueco H12) | 03 §7; las borra solo `app/services/purga_importaciones.py` (T-4.72) |
 | **Historial de mesas, órdenes y comandas** | Ver §3.1 | **24 meses** (v1). El plan gratuito, cuando exista, 30 días (ADR-020); la v1 no tiene planes | 03 §7; ADR-020 |
 | **Analítica** | Ver §3.1 | 13 meses; 24 meses desde T-4.28 (ADR-022) | 03 §7 |
 
@@ -195,7 +195,7 @@ Nombre, `slug`, dirección, teléfono, correo del negocio, logo, tema, horario y
 | Los filtros de alérgenos no salen del teléfono | Por diseño; **no hay prueba que impida** que una versión futura los mande | regla dura 10 |
 | El texto libre no contiene datos de salud | **No** (no se puede garantizar) | §3.2 |
 | El historial se purga a los 24 meses | **No hay código de purga todavía** | 03 §7; ADR-020 |
-| El PDF se borra a los 90 días | **[supuesto]**, verificar | 03 §7 |
+| El PDF de una carta confirmada se borra a los 90 días, y su fila con él | Sí (T-4.72). Si el almacén falla, se reintenta en cada vuelta | `app/services/purga_importaciones.py`; `tests/integration/test_purga_importaciones.py` |
 
 ---
 
@@ -216,8 +216,9 @@ Nombre, `slug`, dirección, teléfono, correo del negocio, logo, tema, horario y
 | H4 | Si Anthropic retiene el PDF y por cuánto tiempo, según el contrato de API vigente | Términos de la API y del acuerdo de datos de Anthropic (fuente primaria y fecha) |
 | H5 | ~~Si el correo del operador se copia fuera de Firebase~~ **Cerrado:** el servidor no lo guarda (§4.3); sigue pasando por el navegador (§4.3 bis) | — |
 | H6 | Retención de `llamada_mesero` y de `marca_ciclo` | Decisión de Calvin; hoy 03 §7 no las lista |
-| H7 | Que existan los códigos de purga (historial y PDF; la de la analítica existe desde T-4.28) | Tarea de purga (hoy «todavía sin código», 03 §7) |
+| H7 | Que exista el código de purga del historial (la de la analítica existe desde T-4.28 y la del PDF, desde T-4.72) | Tarea de purga (hoy «todavía sin código», 03 §7) |
 | H8 | Responsable legal de Carta (persona física o moral, y su domicilio). El correo ARCO ya está: `hola@carta.cooking` (B28) | Calvin; no va en este repositorio |
 | H11 | Cuánto se guardan los mensajes que lleguen a `hola@carta.cooking` y quién los borra | Decisión de Calvin, con lo que conteste el abogado (pregunta 5) |
+| H12 | Cuánto se guarda una carta que se subió y nadie confirmó (con su PDF) | Decisión de Calvin; cuántas hay y desde cuándo lo dice cada día el registro de la API (T-4.72) |
 | H9 | Si el nombre del personal es real o apodo (lo decide cada restaurante) | Acuerdo de piloto, §4 |
 | H10 | `docs/mvp/08_Security_Compliance.md` está desactualizado respecto de la v1 (perfil alimentario) | Actualizar el 08 o archivarlo (tarea de documentación) |

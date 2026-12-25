@@ -60,6 +60,7 @@ from tests.conftest import URL_FOTOS_PRUEBAS
 
 ESPERA = 10.0  # sólo se agota si algo se colgó
 CARTA = b"%PDF-1.4 la carta"
+SUBIDA = timedelta(days=30)  # lo que pasó entre subirla y confirmarla: el plazo no cuenta desde ahí
 BORRADOR = {
     "moneda": "MXN",
     "categorias": [
@@ -96,7 +97,7 @@ class Local:
         con_archivo: bool = True,
         almacen: AlmacenLocal | AlmacenS3 | None = None,
     ) -> ImportacionMenu:
-        """Una importación con su archivo, las dos cosas de hace `dias`."""
+        """Una importación confirmada hace `dias` y subida 30 días antes, con su archivo."""
         antes, suyo = datetime.now(UTC) - timedelta(days=dias), uuid4()
         propia = importaciones.clave_del_archivo(self.rid, suyo, "pdf")
         fila = ImportacionMenu(
@@ -107,7 +108,7 @@ class Local:
             archivo_tipo="application/pdf",
             estado=estado,
             resultado=BORRADOR,
-            creado_en=antes,
+            creado_en=antes - SUBIDA,
             # También en las que nadie confirmó: el estado manda, no la hora.
             confirmado_en=antes,
         )
@@ -213,7 +214,7 @@ class _Almacen(AlmacenLocal):
 
 
 async def _cuelga(_: str) -> None:
-    await asyncio.sleep(3600)
+    await asyncio.sleep(ESPERA)
 
 
 # ===========================================================================
@@ -404,19 +405,18 @@ async def test_el_tope_de_una_vuelta(local: Local) -> None:
 async def test_las_que_fallan_siempre_no_ocupan_el_lugar_de_las_demas(
     local: Local, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Tantas como caben en una vuelta, y más viejas que la buena."""
-    monkeypatch.setattr(purga_importaciones, "MAX_POR_VUELTA", 2)
-    malas = {(await local.importar(dias=200)).archivo_url for _ in range(2)}
-    buena = await local.importar()
+    """Cabe una por vuelta y todas fallan: a cada una le llega su turno, no siempre a la misma."""
+    monkeypatch.setattr(purga_importaciones, "MAX_POR_VUELTA", 1)
+    claves = {(await local.importar(dias=dias)).archivo_url for dias in (300, 200, 100)}
 
-    async def falla(clave: str) -> None:
-        if clave in malas:
-            raise ErrorAlmacen("AccessDenied")
+    async def falla(_: str) -> None:
+        raise ErrorAlmacen("AccessDenied")
 
-    # Cada vuelta le toca con probabilidad 2/3: que no salga en 40 es 1 en 10^19.
-    for n in range(40):
-        await local.vuelta(_Almacen(local.almacen, falla), en=timedelta(minutes=5 * n))
-    assert local.hay(buena) == [False] and len(await local.filas()) == 2
+    roto = _Almacen(local.almacen, falla)
+    # Que a una de las tres no le toque en 60 vueltas es 1 en 10^10.
+    for n in range(60):
+        await local.vuelta(roto, en=timedelta(minutes=5 * n))
+    assert set(roto.pedidas) == claves and len(roto.pedidas) == 60
 
 
 async def test_con_r2_colgado_la_vuelta_no_pasa_de_su_plazo(
@@ -531,7 +531,7 @@ async def test_una_linea_al_dia_dice_cuantas_nadie_confirmo_y_desde_cuando(
 ) -> None:
     caplog.set_level(logging.INFO)
     hoy = datetime.now(UTC).replace(hour=12)
-    vieja = hoy - timedelta(days=200)
+    vieja = hoy - timedelta(days=200) - SUBIDA
     await local.importar(dias=0)  # la confirmada no cuenta
     trabajo = TrabajoPeriodico(local.fabrica, almacen=local.almacen, reloj=lambda: hoy)
     await trabajo.ciclo()

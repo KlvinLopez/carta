@@ -110,7 +110,7 @@ Si un restaurante escribe tu dirección, te llega un correo que pregunta si quie
 | Llaves de idempotencia | 24 h (purga horaria, según 03 §7) | 03 §7 |
 | Solicitudes de entrada a la mesa | 24 h tras vencer (purga periódica, según 03 §7) | 03 §7 |
 | Respaldos de la base | 30 días (ciclo de vida del bucket, según 03 §7) | 03 §7 |
-| PDF de la carta y su importación | 90 días tras confirmar. **Sin código de purga al 18 de diciembre de 2026** | 03 §7 |
+| PDF de la carta y su importación | 90 días tras confirmar (purga periódica desde T-4.72). Si nadie la confirmó, **[sin plazo: por decidir]** | 03 §7 |
 | Registros del borde con IP | **[30 días: por confirmar]** | [02 §12](../plan/02_Arquitectura_v1.md) |
 | Registros del personal y operadores | Mientras exista la cuenta; la baja es lógica | 03 §7; regla dura 9 |
 
