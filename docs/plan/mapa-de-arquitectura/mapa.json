@@ -2938,7 +2938,7 @@
       ],
       "crecer": [
         {
-          "t": "Encender la copia diaria del disco (registro B24, paso P12). La recuperación a un minuto exacto de Railway no se eligió.",
+          "t": "Encender la copia diaria del disco, si el plan de Railway la enseña (registro B24: el 25 de diciembre de 2026 no la enseñaba, y no se sube de plan sólo por esto). La recuperación a un minuto exacto de Railway no se eligió.",
           "costo": "La del disco, 0.15 USD por GB al mes. La del minuto exacto, unos 6 USD al mes con 3 GB de cambios al día (supuesto).",
           "fuente": "deploy/README.md §8.13; docs/plan/perf/restauraciones.md §5"
         },

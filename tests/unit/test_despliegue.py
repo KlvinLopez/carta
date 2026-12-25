@@ -1060,14 +1060,17 @@ MOMENTOS = {
 
 @pytest.mark.parametrize("momento", MOMENTOS)
 @pytest.mark.parametrize("autorizada", [True, False])
+@pytest.mark.parametrize("ventana_de_google", ["200", "403", "000"])
 def test_comprobar_paneles_pregunta_donde_vive_el_panel(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     momento: str,
     autorizada: bool,
+    ventana_de_google: str,
 ) -> None:
     """T-4.39: con la carta redirigiendo `/admin`, el guion decía «no encontré la llave» y nadie
-    vigilaba la restricción. La red es de mentira."""
+    vigilaba la restricción. Y del 16 al 25 de diciembre de 2026 dijo «RESTRINGIDA» de una llave
+    que tampoco dejaba entrar con Google. La red es de mentira."""
     ruta = RAIZ / "docs" / "plan" / "seguridad" / "comprobar_paneles.py"
     especificacion = importlib.util.spec_from_file_location("comprobar_paneles", ruta)
     assert especificacion is not None and especificacion.loader is not None
@@ -1080,11 +1083,14 @@ def test_comprobar_paneles_pregunta_donde_vive_el_panel(
     monkeypatch.setattr(guion, "SITIOS", guion.SITIOS[1:])
     llave = "AI" + "za" + "x" * 35  # de mitades: ninguna llave entera en el repositorio
     vive = "carta.cooking" if momento == "antes" else "panel.carta.cooking"
-    dominios = ["panel.carta.cooking", *(["carta.cooking"] if autorizada else [])]
+    acceso = "carta-de-mentira.firebaseapp.com"
+    dominios = [acceso, "panel.carta.cooking", *(["carta.cooking"] if autorizada else [])]
 
     def curl(url: str, *args: str) -> tuple[str, str]:
         if "googleapis.com" in url:
             assert url.endswith(f"key={llave}")
+            if args == ("-H", f"Referer: https://{acceso}/"):
+                return ventana_de_google, ""
             propia = args == ("-H", f"Referer: https://{vive}/")
             return ("200", json.dumps({"authorizedDomains": dominios})) if propia else ("403", "")
         host, _, camino = url.removeprefix("https://").partition("/")
@@ -1101,6 +1107,10 @@ def test_comprobar_paneles_pregunta_donde_vive_el_panel(
     salida = capsys.readouterr().out
     assert f"   {vive}: " in salida and "→ RESTRINGIDA\n" in salida
     assert ("sigue autorizada para entrar" in salida) == (momento == "despues" and autorizada)
+    assert (f"NADIE PUEDE ENTRAR CON GOOGLE: falta «{acceso}/*»" in salida) == (
+        ventana_de_google == "403"
+    )
+    assert ("no se pudo comprobar (000)" in salida) == (ventana_de_google == "000")
     assert llave not in salida
 
 
