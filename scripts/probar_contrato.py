@@ -20,10 +20,21 @@ todas las comprobaciones de la 4.36.2 listadas en `COMPROBACIONES`, menos
 
 1. **Sin credencial**, todas las rutas, en dos tandas (las de la carta y las del panel): cada una
    debe responder lo declarado (401, 403, 404, 422, 429…) con la envoltura de error, nunca un 500.
-2. **Con la cookie de invitado** de la mesa 1 de «La Ceiba» (la que deja `scripts/seed.py`), las
-   rutas de `/p`: así llegan a la lógica del comensal. Va a 110 peticiones por minuto: el límite
-   del comensal es de 120 por minuto por miembro y un 429 ocultaría lo que hay detrás.
-3. **Salir de la mesa**, aparte y al final: retira al miembro de la cookie y todo lo que venga
+2. **Con la cookie de invitado**, las rutas de `/p`: así llegan a la lógica del comensal. El
+   límite del comensal es de 120 peticiones por minuto **por miembro** y un 429 ocultaría lo que
+   hay detrás, así que se turnan `MIEMBROS` comensales, cada uno solo en su mesa de «La Ceiba»
+   (las que deja `scripts/seed.py`): a cada uno le toca una petición de cada `MIEMBROS` y ninguno
+   pasa de `RITMO_POR_MIEMBRO` (T-4.74; con uno solo, la pasada era 361 de los 390 s del paso,
+   medido en la corrida 51705036050). Los casos son los mismos: el turno cambia sólo la cabecera
+   `Cookie` de lo que ya se iba a mandar (`before_call`, en este mismo archivo). Cada uno tiene
+   además **un compañero en su mesa**, que entró después: una ruta con `{miembro_id}` recibe por
+   turnos al propio comensal, a su compañero y el identificador generado, y la pasada falla si
+   falta alguna de las respuestas de `EXIGIDAS_CON_SESION`. La pasada llega con su propia IP (`IP_DE_LOS_COMENSALES`, por `X-Forwarded-For`, que uvicorn sólo cree
+   desde la misma máquina): `entrar` y `ver` cuentan por IP y las pasadas anteriores, sin
+   credencial, ya gastaron el minuto. Un 401 o un 429 del límite de tasa en esta pasada la pone
+   en rojo (`sin_rechazos_de_la_puerta`): el turno no está puesto, el ritmo ya no cabe o la API
+   no corre como en `ci.yml`.
+3. **Salir de la mesa**, aparte y al final: retira al miembro de la mesa 1 y todo lo que venga
    después daría 403.
 
 **Por qué `ENTORNO=desarrollo`.** La semilla se niega en cualquier otro entorno (borra y recrea
@@ -59,15 +70,21 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import itertools
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
 import time
+import uuid
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any, NamedTuple
 
 import httpx
+import schemathesis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
@@ -79,6 +96,25 @@ from app.services.entrada import AutorPersonal
 
 SLUG = "la-ceiba"
 SEMILLA = 20261216
+RAIZ = Path(__file__).resolve().parents[1]
+# Quiénes se turnan en la pasada con cookie, cada uno en una mesa (la semilla trae 8), y lo que
+# cada uno puede mandar por minuto (el límite es de 120, `app.api.publico.limites`).
+MIEMBROS = 8
+RITMO_POR_MIEMBRO = 110
+# Los comensales del turno llegan al proceso de `schemathesis` por aquí, y a este archivo como sus
+# *hooks* (`SCHEMATHESIS_HOOKS`).
+VARIABLE_COMENSALES = "CARTA_COMENSALES_DEL_CONTRATO"
+# Respuestas que la pasada con cookie tiene que haber visto (final de la ruta, código de estado,
+# código de error): sin el propio `miembro_id` y el de un compañero no se llega a ellas.
+EXIGIDAS_CON_SESION = (
+    ("/no-lo-conozco", 409, "SOBRE_TI_MISMO"),
+    ("/no-lo-conozco", 200, ""),
+)
+IP_DE_LOS_COMENSALES = "192.0.2.74"  # bloque reservado para ejemplos (RFC 5737)
+# Sentar a la mesa también cuenta en el cubo de la IP: con la suya no le quita sitio a las tandas
+# sin credencial (sus 429 llegarían antes y taparían otras respuestas).
+IP_DE_LA_PREPARACION = "192.0.2.73"
+MODULO_DE_HOOKS = "scripts.probar_contrato"
 # Operaciones que quedan fuera de las pasadas, por método y ruta (lista cerrada: un patrón sobre
 # la ruta atrapaba también `POST /p/eventos`, la analítica, y `DELETE …/foto`, que no son lo que
 # se quería sacar). `tests/unit/test_probar_contrato.py` la compara con `app.openapi()`: una ruta
@@ -181,19 +217,22 @@ def exigir_avisos(url: str) -> None:
         raise SystemExit(CODIGO_PREPARACION)
 
 
-async def _datos_de_la_semilla() -> tuple[str, str, str] | None:
-    """(código público de la mesa 1, id de un platillo, secreto del QR de una llave nueva del
-    dueño para esa mesa) de «La Ceiba», o `None` sin semilla. Desde T-4.22 escanear no une a
+async def _datos_de_la_semilla() -> tuple[str, list[tuple[str, str]]] | None:
+    """(id de un platillo, [(código público, secreto del QR de una llave nueva del dueño)] de las
+    mesas 1 a `MIEMBROS`) de «La Ceiba», o `None` sin semilla. Desde T-4.22 escanear no une a
     nadie (Spec 004): la cookie del comensal sale de unirse con la llave, que se pide aquí al
     servicio, como el dueño, y sólo vive en memoria."""
     motor = create_async_engine(settings.DATABASE_URL)
     try:
         async with AsyncSession(motor, expire_on_commit=False) as sesion:
-            mesa = await sesion.scalar(
-                select(Mesa)
-                .join(Restaurante, Restaurante.id == Mesa.restaurante_id)
-                .where(Restaurante.slug == SLUG, Mesa.numero == 1)
-            )
+            mesas = (
+                await sesion.scalars(
+                    select(Mesa)
+                    .join(Restaurante, Restaurante.id == Mesa.restaurante_id)
+                    .where(Restaurante.slug == SLUG, Mesa.numero <= MIEMBROS)
+                    .order_by(Mesa.numero)
+                )
+            ).all()
             platillo = await sesion.scalar(
                 select(Platillo.id)
                 .join(Restaurante, Restaurante.id == Platillo.restaurante_id)
@@ -201,26 +240,32 @@ async def _datos_de_la_semilla() -> tuple[str, str, str] | None:
                 .order_by(Platillo.id)
                 .limit(1)
             )
-            if mesa is None or platillo is None:
+            if len(mesas) != MIEMBROS or platillo is None:
                 return None
+            restaurante_id = mesas[0].restaurante_id
             dueno = await sesion.scalar(
                 select(OperadorRestaurante.usuario_id).where(
-                    OperadorRestaurante.restaurante_id == mesa.restaurante_id,
+                    OperadorRestaurante.restaurante_id == restaurante_id,
                     OperadorRestaurante.rol.in_(permisos.ROLES_DUENO),
                     OperadorRestaurante.activo.is_(True),
                 )
             )
             if dueno is None:
                 return None
-            dada = await llaves.dar_del_personal(
-                sesion, mesa.restaurante_id, mesa.id, AutorPersonal(usuario_id=dueno)
-            )
-            return mesa.codigo_publico, str(platillo), dada.token
+            # Antes de la primera llave: `dar_del_personal` confirma y expira lo cargado.
+            datos = [(m.id, m.codigo_publico) for m in mesas]
+            llaves_dadas: list[tuple[str, str]] = []
+            for mesa_id, codigo in datos:
+                dada = await llaves.dar_del_personal(
+                    sesion, restaurante_id, mesa_id, AutorPersonal(usuario_id=dueno)
+                )
+                llaves_dadas.append((codigo, dada.token))
+            return str(platillo), llaves_dadas
     finally:
         await motor.dispose()
 
 
-def datos_de_la_semilla() -> tuple[str, str, str]:
+def datos_de_la_semilla() -> tuple[str, list[tuple[str, str]]]:
     datos = asyncio.run(_datos_de_la_semilla())
     if datos is None:
         print("No hay «la-ceiba» sembrada: corre scripts/seed.py antes.", file=sys.stderr)
@@ -228,27 +273,124 @@ def datos_de_la_semilla() -> tuple[str, str, str]:
     return datos
 
 
-def cookie_de_invitado(url: str, codigo: str, llave: str) -> str:
-    """Se une a la mesa 1 de la semilla con la llave y devuelve `carta_invitado=<pase>` listo
-    para `-H Cookie`."""
+class Comensal(NamedTuple):
+    """Quien se turna en la pasada con cookie."""
+
+    cookie: str  # `carta_invitado=<pase>`, para la cabecera `Cookie`
+    propio: str  # su `miembro_id`
+    companero: str  # el de quien entró a su mesa después que él
+
+
+def de_la_preparacion() -> dict[str, str]:
+    return {**de_la_carta(), "X-Forwarded-For": IP_DE_LA_PREPARACION}
+
+
+def unirse(url: str, cuerpo: dict[str, str]) -> tuple[str, str]:
+    """Se une a una mesa de la semilla: (`carta_invitado=<pase>`, `miembro_id`)."""
     respuesta = httpx.post(
-        f"{url}/api/v1/p/sesion/entrar",
-        json={"codigo_mesa": codigo, "llave": llave},
-        headers=de_la_carta(),
-        timeout=10,
+        f"{url}/api/v1/p/sesion/entrar", json=cuerpo, headers=de_la_preparacion(), timeout=10
     )
     if respuesta.status_code not in (200, 201):
         print(
-            f"Entrar a la mesa 1 dio {respuesta.status_code}: la prueba fuerza la mesa hasta "
-            "dejarla cerrada; vuelve a correr scripts/seed.py antes de repetirla.",
+            f"Entrar a una mesa dio {respuesta.status_code}: la prueba fuerza las mesas hasta "
+            "dejarlas cerradas; vuelve a correr scripts/seed.py antes de repetirla.",
             file=sys.stderr,
         )
         raise SystemExit(CODIGO_PREPARACION)
     for cabecera in respuesta.headers.get_list("set-cookie"):
         if cabecera.startswith(f"{COOKIE_INVITADO}="):
-            return cabecera.split(";", 1)[0]
+            return cabecera.split(";", 1)[0], str(respuesta.json()["miembro"]["id"])
     print("La entrada no dejó la cookie de invitado.", file=sys.stderr)
     raise SystemExit(CODIGO_PREPARACION)
+
+
+def _pedir_como(url: str, ruta: str, cookie: str) -> dict[str, Any]:
+    cabeceras = {**de_la_preparacion(), "Cookie": cookie}
+    respuesta = httpx.post(f"{url}{ruta}", headers=cabeceras, timeout=10)
+    if respuesta.status_code not in (200, 201):
+        print(f"Sentar a un compañero: {ruta} dio {respuesta.status_code}.", file=sys.stderr)
+        raise SystemExit(CODIGO_PREPARACION)
+    return dict(respuesta.json())
+
+
+def sentar_comensales(url: str, llaves_de_mesas: list[tuple[str, str]]) -> list[Comensal]:
+    """Un comensal por mesa, con la llave del dueño, y después su compañero, con «Agregar a
+    alguien». El compañero dice «No voy a pedir»: cuenta como listo y no detiene las rondas."""
+    comensales = []
+    for codigo, llave in llaves_de_mesas:
+        cookie, propio = unirse(url, {"codigo_mesa": codigo, "llave": llave})
+        cifras = _pedir_como(url, "/api/v1/p/mesa/agregar", cookie)["cifras"]
+        del_companero, companero = unirse(url, {"codigo_mesa": codigo, "cifras": cifras})
+        _pedir_como(url, "/api/v1/p/orden/no-voy-a-pedir", del_companero)
+        comensales.append(Comensal(cookie, propio, companero))
+    return comensales
+
+
+def _es_uuid(valor: object) -> bool:
+    try:
+        uuid.UUID(str(valor))
+    except ValueError:
+        return False
+    return True
+
+
+def turno_de_cookies(comensales: list[Comensal]) -> Callable[[Any, Any, dict[str, Any]], None]:
+    """El *hook* `before_call`: pone a cada petición la cookie del siguiente comensal y, si la ruta
+    lleva un `miembro_id` con forma de identificador, le toca por turnos el suyo, el de su
+    compañero o el generado. Lo que se genera y cuánto se genera no cambia; lo que no es un UUID
+    (un caso negativo) se manda tal cual. Va en el caso y no en `kwargs`, que `Case.call` ya
+    reparte aparte (`headers=` repetido es un `TypeError`)."""
+    turno = itertools.cycle(comensales)
+    con_miembro = itertools.count()
+
+    def before_call(context: Any, case: Any, kwargs: dict[str, Any]) -> None:
+        quien = next(turno)
+        case.headers = {**(case.headers or {}), "Cookie": quien.cookie}
+        parametros = getattr(case, "path_parameters", None) or {}
+        if _es_uuid(parametros.get("miembro_id")):
+            elegido = (quien.propio, quien.companero, parametros["miembro_id"])
+            case.path_parameters = {
+                **parametros,
+                "miembro_id": elegido[next(con_miembro) % len(elegido)],
+            }
+
+    return before_call
+
+
+if os.environ.get(VARIABLE_COMENSALES):  # dentro del proceso de `schemathesis`
+    schemathesis.hook(
+        turno_de_cookies([Comensal(*c) for c in json.loads(os.environ[VARIABLE_COMENSALES])])
+    )
+
+
+def faltan_respuestas(informe: Path) -> list[str]:
+    """Las de `EXIGIDAS_CON_SESION` que la pasada no vio."""
+    entradas = json.loads(informe.read_text(encoding="utf-8"))["log"]["entries"]
+    return [
+        f"{final} → {estado} {codigo}".strip()
+        for final, estado, codigo in EXIGIDAS_CON_SESION
+        if not any(
+            e["request"]["url"].split("?")[0].endswith(final)
+            and e["response"]["status"] == estado
+            and codigo in e["response"].get("content", {}).get("text", "")
+            for e in entradas
+        )
+    ]
+
+
+def sin_rechazos_de_la_puerta(informe: Path) -> bool:
+    """En la pasada con cookie ninguna respuesta puede ser 401 (el turno no está puesto o un pase
+    no vale) ni el 429 del límite de tasa (el ritmo no cabe o la pasada comparte IP): las dos
+    esconden lo que hay detrás. Otro 429 es del dominio (`LLAMADA_RECIENTE`) y sí vale."""
+    entradas = json.loads(informe.read_text(encoding="utf-8"))["log"]["entries"]
+    return not any(
+        e["response"]["status"] == 401
+        or (
+            e["response"]["status"] == 429
+            and "DEMASIADAS_PETICIONES" in e["response"].get("content", {}).get("text", "")
+        )
+        for e in entradas
+    )
 
 
 def llego_a_la_api(informe: Path) -> bool:
@@ -272,10 +414,14 @@ def correr(
     minimo: int,
     config: Path | None = None,
     excluir: tuple[str, ...] = (),
+    comensales: list[Comensal] | None = None,
+    con_sesion: bool = False,
 ) -> bool:
     """Una pasada de `schemathesis`. Falla si encuentra algo, si prueba menos de `minimo`
     operaciones (una lista de rutas que se encoge no puede pasar en verde) o si sus peticiones no
-    llegaron a la API (`llego_a_la_api`)."""
+    llegaron a la API (`llego_a_la_api`). Con `comensales`, se turnan (`turno_de_cookies`). La
+    pasada `con_sesion` no admite que la puerta la rechace (`sin_rechazos_de_la_puerta`) y tiene
+    que haber visto lo de `EXIGIDAS_CON_SESION`: lo exige la pasada, lleguen o no las cookies."""
     print(f"\n=== {titulo} ===", flush=True)
     informe = contrato.with_name("pasada.har")
     informe.unlink(missing_ok=True)
@@ -303,8 +449,20 @@ def correr(
         *extra,
     ]
     salida: list[str] = []
+    entorno = None
+    if comensales:
+        entorno = {
+            **os.environ,
+            "SCHEMATHESIS_HOOKS": MODULO_DE_HOOKS,
+            VARIABLE_COMENSALES: json.dumps(comensales),
+        }
     with subprocess.Popen(
-        orden, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        orden,
+        cwd=RAIZ,  # `schemathesis` importa sus *hooks* desde la carpeta en que corre
+        env=entorno,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
     ) as proceso:
         assert proceso.stdout is not None
         for linea in proceso.stdout:
@@ -328,6 +486,19 @@ def correr(
             file=sys.stderr,
         )
         return False
+    if con_sesion and not sin_rechazos_de_la_puerta(informe):
+        print(
+            "FALLA: la pasada con cookie recibió un 401 o el 429 del límite de tasa: el turno de "
+            "cookies no está puesto, un pase no vale o el ritmo ya no cabe.",
+            file=sys.stderr,
+        )
+        return False
+    if con_sesion and (faltan := faltan_respuestas(informe)):
+        print(
+            f"FALLA: la pasada con cookie no llegó a estas respuestas: {'; '.join(faltan)}.",
+            file=sys.stderr,
+        )
+        return False
     print(f"operaciones probadas: {n} (mínimo {minimo})")
     return True
 
@@ -347,8 +518,9 @@ def main() -> int:
     exigir_direcciones(url)
     exigir_desarrollo(url)
     exigir_avisos(url)
-    codigo, platillo, llave = datos_de_la_semilla()
-    cookie = cookie_de_invitado(url, codigo, llave)
+    platillo, llaves_de_mesas = datos_de_la_semilla()
+    comensales = sentar_comensales(url, llaves_de_mesas)
+    cookie = comensales[0].cookie  # la de la mesa 1, la que sale de la mesa al final
 
     with tempfile.TemporaryDirectory() as carpeta:
         # Valores reales para los parámetros de ruta que el azar no acierta: sin ellos el menú
@@ -389,19 +561,21 @@ def main() -> int:
             "con cookie de invitado": correr(
                 url,
                 contrato,
-                "Rutas de /p con la cookie de invitado de la mesa 1",
+                f"Rutas de /p con la cookie de invitado de {MIEMBROS} comensales por turnos",
                 "-H",
-                f"Cookie: {cookie}",
+                f"X-Forwarded-For: {IP_DE_LOS_COMENSALES}",
                 "--include-path-regex",
                 r"^/api/v1/p/",
                 "--rate-limit",
-                "110/m",
+                f"{MIEMBROS * RITMO_POR_MIEMBRO}/m",
                 host=de_la_carta(),
                 ejemplos=args.ejemplos_con_cookie,
                 semilla=args.semilla,
                 minimo=MINIMO_CON_COOKIE,
                 config=config,
                 excluir=(SALIR,),
+                comensales=comensales,
+                con_sesion=True,
             ),
             # Salir retira al miembro: va aparte y al final, porque después todo da 403.
             "salir": correr(

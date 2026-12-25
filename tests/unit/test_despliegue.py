@@ -51,7 +51,8 @@ DEPENDABOT = RAIZ / ".github" / "dependabot.yml"
 PYPROJECT = RAIZ / "pyproject.toml"
 PREDESPLIEGUE = "uv run python scripts/predespliegue.py"
 ETAPA2 = RAIZ / "deploy" / "etapa2-gcp"
-ACCION_POR_SHA = r"[\w.-]+/[\w.-]+@[0-9a-f]{40}"
+# Dueño, repositorio y, si la acción vive en una carpeta suya (`actions/cache/save`), la carpeta.
+ACCION_POR_SHA = r"[\w.-]+/[\w.-]+(?:/[\w.-]+)*@[0-9a-f]{40}"
 DIGEST = r"@sha256:[0-9a-f]{64}"
 LLAVE_PUBLICA_AGE = "age1snv8uknzuhdupcpkh8dljw39979dlcjdr0x9p5ck68xgeqn09y6qj267mk"
 

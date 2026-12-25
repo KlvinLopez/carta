@@ -52,6 +52,7 @@ import {
   abrirNavegador, arrancarAtrasada, ATRASO_DEL_AVISO_MS, ComensalHttp, desviarLecturas, enSuMemoria, esperar as espera, esperarA, limpio, pedir,
   PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, secreto, sinEnterarse, SLUG, unirseEnPantalla, WEBKIT,
 } from './comun.mjs';
+import { vigilarTelefono } from './lo-que-vio.mjs';
 
 const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
@@ -106,6 +107,7 @@ async function main() {
   const sinFlotante = async (que) => {
     if (/flotante/i.test(await pagina.locator('body').innerText())) faltan.push(`«flotante» a la vista en ${que}`);
   };
+  let alFallar = null; // lo pone el paso que tiene algo más que contar que la pantalla principal
   try {
     // La tablet de la barra: sin aparato autorizado, el dueño la aprueba y pasa a la lista de nombres.
     await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
@@ -584,6 +586,9 @@ async function main() {
     const mesaK = servidor.mesas()[5];
     const suyo = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 } })).newPage();
     suyo.setDefaultTimeout(15_000);
+    const vio = vigilarTelefono(suyo); // si K falla, qué vio este teléfono (T-4.74)
+    alFallar = () => vio.contar();
+    vio.hito('goto /m/<codigo>');
     await suyo.goto(`${ORIGEN}/m/${mesaK.codigo}`);
     await unirseEnPantalla(suyo, (await salon.darEntrada(mesaK.numero)).cifras);
     const cuatro = disponibles.slice(-4);
@@ -594,12 +599,15 @@ async function main() {
       );
       if (estado !== 201) throw new Error(`agregar un platillo: HTTP ${estado}`);
     }
+    vio.hito('goto /m/<codigo>/menu');
     await suyo.goto(`${ORIGEN}/m/${mesaK.codigo}/menu`);
+    vio.hito('toque en «Mi orden»');
     await suyo.getByRole('button', { name: /^Mi orden/ }).click();
     const suOrden = suyo.getByRole('dialog');
     await suOrden.getByRole('button', { name: /^Confirmar mi orden/ }).waitFor();
     const agotado = await salon.http.pedir('POST', `/platillos/${cuatro[3].id}/disponible`, { disponible: false });
     if (agotado.estado !== 200) throw new Error(`marcar agotado: HTTP ${agotado.estado}`);
+    vio.hito('toque en «Confirmar mi orden»');
     await suOrden.getByRole('button', { name: /^Confirmar mi orden/ }).click();
     const suAviso = suOrden.getByRole('alert');
     await suAviso.filter({ hasText: cuatro[3].nombre }).waitFor();
@@ -610,7 +618,10 @@ async function main() {
       return { arriba: Math.round(r.top), abajo: Math.round(r.bottom), ventana: window.innerHeight, despejado: encima.every(Boolean) };
     });
     anotar('K. con cuatro platillos y uno agotado, el aviso de confirmar queda dentro de la ventana y sin nada encima', lugar.arriba >= 0 && lugar.abajo <= lugar.ventana && lugar.despejado, JSON.stringify(lugar));
+    if (!resultados.at(-1)) await alFallar();
+    alFallar = null;
   } catch (error) {
+    await alFallar?.();
     if (process.env.VERBOSO) console.log(limpio(await pagina.locator('body').innerText().catch(() => '')).slice(0, 1500));
     anotar('guion interrumpido', false, limpio(error.message).split('\n').slice(0, 4).join(' '));
   } finally {

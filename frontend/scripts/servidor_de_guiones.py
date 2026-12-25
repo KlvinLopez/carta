@@ -52,6 +52,7 @@ from app.core.firebase import (
     obtener_verificador,
     sin_credencial,
 )
+from app.main import MiddlewareWorkerDePruebas
 from app.main import app as carta
 from scripts import seed
 
@@ -224,4 +225,8 @@ if os.environ.get("CARTA_GUION_APAGADO_SIN_ARREGLO") == "1":
     estaticos.WORKER_DE_APAGADO = estaticos.WORKER_DE_APAGADO.replace(_ARREGLO, "")
 
 
-app: ASGIApp = _PanelEnLaCarta(carta) if os.environ.get("CARTA_GUION_JUNTO") == "1" else carta
+# `X-Carta-Worker` en cada respuesta, para saber qué worker contestó cuando un guion falle (T-4.74): la app sólo lo pone
+# con `ENTORNO=pruebas`, y los guiones corren en `desarrollo`.
+app: ASGIApp = MiddlewareWorkerDePruebas(
+    _PanelEnLaCarta(carta) if os.environ.get("CARTA_GUION_JUNTO") == "1" else carta
+)

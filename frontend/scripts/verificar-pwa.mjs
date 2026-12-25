@@ -198,6 +198,10 @@ async function main() {
     await p2.goto(`${ORIGEN}/m/${mesaTres.codigo}/menu`, { waitUntil: 'load' });
     await unirseEnPantalla(p2, (await personal.darEntrada(mesaTres.numero)).cifras);
     await menuDeLaCeiba(p2).waitFor({ timeout: 20000 });
+    // El nombre del restaurante ya se veía antes de unirse: «Mi mesa» sólo existe ya sentado, y la hoja de unirse deja
+    // `#app` inerte hasta un instante después de desaparecer (lo escrito ahí se pierde sin ningún error). T-4.74.
+    await p2.getByRole('button', { name: 'Mi mesa', exact: true }).waitFor({ timeout: 20000 });
+    await p2.locator('#app:not([inert])').waitFor({ timeout: 10000 });
     await p2.evaluate(() => {
       window.__sinRecarga = true;
     });
@@ -206,8 +210,10 @@ async function main() {
     await buscador.fill(consulta);
     const estadoDelPlatillo = p2.locator(`[data-platillo="${platilloAgotado.id}"] [data-agotado]`);
     await estadoDelPlatillo.first().waitFor({ timeout: 10000 });
+    // Si la búsqueda no está, el fallo dice si no llegó a escribirse o si algo la borró después.
+    const escrito = `en el campo: «${await buscador.inputValue()}»`;
     comprobar('antes, ESA tarjeta no está agotada', (await estadoDelPlatillo.first().getAttribute('data-agotado')) === 'no');
-    comprobar('antes, ninguna otra tarjeta visible dice «Agotado hoy»', (await p2.getByText('Agotado hoy').count()) === 0);
+    comprobar('antes, ninguna otra tarjeta visible dice «Agotado hoy»', (await p2.getByText('Agotado hoy').count()) === 0, escrito);
     servidor.sql(`update platillo set disponible = false where id = '${platilloAgotado.id}'`);
     // El servidor guarda el menú 30 s en memoria (y esta escritura directa no lo invalida, a diferencia de una del
     // operador): se espera ese plazo real antes de adelantar el reloj de la página al siguiente turno de 25 s.
@@ -221,7 +227,7 @@ async function main() {
     decir(`  · agotado visible ${Date.now() - inicio} ms reales después de cruzar el turno`);
     comprobar('ESA tarjeta pasa a agotada tras un turno de 25 s del reloj de la página (peor caso del servidor: 30 s de copia + 25 s = 55 s)', visto, `${Date.now() - inicio} ms reales`);
     comprobar('sin recargar la página', await p2.evaluate(() => window.__sinRecarga === true));
-    comprobar('la búsqueda escrita se conserva', (await buscador.inputValue()) === consulta);
+    comprobar('la búsqueda escrita se conserva', (await buscador.inputValue()) === consulta, `al escribir había ${escrito}`);
     await ctx2.close();
   };
 
