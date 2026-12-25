@@ -1,5 +1,5 @@
 """T-4.30, ronda 1 de revisión (punto 1): la lectura compartida de la foto del piso no agota el
-pool. Con el código de la primera versión, quien iba a leer se anunciaba en `comanda._en_curso`
+pool. Con el código de la primera versión, quien iba a leer se anunciaba en `comanda._vuelo`
 **antes** de tener conexión: el canal (`lector_de_restaurante`, una sesión sin conexión) quedaba
 como líder en la cola del pool y las peticiones que ya tenían la suya (`aparato_autorizado`,
 `personal_actual`) lo esperaban sin soltarla. Nadie avanzaba hasta el plazo del pool.
@@ -51,11 +51,11 @@ def memoria_sana() -> Iterator[None]:
     """La memoria del piso con la vida de la escucha sana: sólo así se comparte una lectura."""
     avisos.memoria_piso.vida = servicio_sesion.VIDA_ESTADO_CON_ESCUCHA_SEGUNDOS
     avisos.memoria_piso.vaciar()
-    servicio_comanda._en_curso.clear()
+    servicio_comanda._vuelo.en_curso.clear()
     yield
     avisos.memoria_piso.vida = 0.0
     avisos.memoria_piso.vaciar()
-    servicio_comanda._en_curso.clear()
+    servicio_comanda._vuelo.en_curso.clear()
 
 
 async def test_quien_ya_tiene_conexion_no_espera_al_canal_que_hace_cola_en_el_pool(
@@ -80,9 +80,9 @@ async def test_quien_ya_tiene_conexion_no_espera_al_canal_que_hace_cola_en_el_po
             await peticion.connection()  # la única conexión, como tras `aparato_autorizado`
             canal = asyncio.create_task(lector(real.restaurante_id))
             # El canal llega primero y queda en la cola del pool (o, con el código de antes,
-            # anunciado en `_en_curso`).
+            # anunciado en `_vuelo`).
             for _ in range(50):
-                if real.restaurante_id in servicio_comanda._en_curso:
+                if real.restaurante_id in servicio_comanda._vuelo.en_curso:
                     break
                 await asyncio.sleep(0.01)
             foto = await asyncio.wait_for(

@@ -1,0 +1,68 @@
+{"etiqueta":"porque0b","caso":"sin decir qué espera","vuelta":1,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":237,"ultima_ms":638,"mesas_leidas_de_la_base":0,"pisos_leidos_de_la_base":0,"max_conexiones":20}
+{"etiqueta":"porque0b","caso":"sin decir qué espera","vuelta":2,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":83,"ultima_ms":238,"mesas_leidas_de_la_base":0,"pisos_leidos_de_la_base":0,"max_conexiones":20}
+{"etiqueta":"porque0b","caso":"sin decir qué espera","vuelta":3,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":94,"ultima_ms":228,"mesas_leidas_de_la_base":0,"pisos_leidos_de_la_base":0,"max_conexiones":20}
+{"etiqueta":"porque0b","caso":"sin decir qué espera","vuelta":4,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":89,"ultima_ms":546,"mesas_leidas_de_la_base":0,"pisos_leidos_de_la_base":0,"max_conexiones":20}
+{"etiqueta":"porque0b","caso":"sin decir qué espera","vuelta":5,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":145,"ultima_ms":490,"mesas_leidas_de_la_base":0,"pisos_leidos_de_la_base":0,"max_conexiones":20}
+{"etiqueta":"porque0b","caso":"sin decir qué espera","vuelta":6,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":85,"ultima_ms":267,"mesas_leidas_de_la_base":0,"pisos_leidos_de_la_base":0,"max_conexiones":20}
+{"etiqueta":"porque0b","caso":"sin decir qué espera","vuelta":7,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":74,"ultima_ms":431,"mesas_leidas_de_la_base":0,"pisos_leidos_de_la_base":0,"max_conexiones":20}
+{"etiqueta":"porque0b","caso":"sin decir qué espera","vuelta":8,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":113,"ultima_ms":405,"mesas_leidas_de_la_base":0,"pisos_leidos_de_la_base":0,"max_conexiones":20}
+{"etiqueta":"porque0b","caso":"sin decir qué espera","vuelta":9,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":78,"ultima_ms":550,"mesas_leidas_de_la_base":0,"pisos_leidos_de_la_base":0,"max_conexiones":20}
+{"etiqueta":"porque0b","caso":"sin decir qué espera","vuelta":10,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":95,"ultima_ms":292,"mesas_leidas_de_la_base":0,"pisos_leidos_de_la_base":0,"max_conexiones":20}
+{"etiqueta":"porque0b","caso":"sin decir qué espera","vuelta":11,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":91,"ultima_ms":254,"mesas_leidas_de_la_base":0,"pisos_leidos_de_la_base":0,"max_conexiones":20}
+{"etiqueta":"porque0b","caso":"sin decir qué espera","vuelta":12,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":84,"ultima_ms":416,"mesas_leidas_de_la_base":0,"pisos_leidos_de_la_base":0,"max_conexiones":20}
+{"etiqueta":"porque0b","caso":"con una versión que nadie tiene","vuelta":1,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":596,"ultima_ms":1334,"mesas_leidas_de_la_base":121,"pisos_leidos_de_la_base":4,"max_conexiones":20}
+ERROR ECONNRESET reusada true
+{"etiqueta":"porque0b","caso":"con una versión que nadie tiene","vuelta":2,"comensales":240,"personal":12,"estados":{"0":1,"200":263},"p50_ms":873,"ultima_ms":1598,"mesas_leidas_de_la_base":121,"pisos_leidos_de_la_base":6,"max_conexiones":20}
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+{"etiqueta":"porque0b","caso":"con una versión que nadie tiene","vuelta":3,"comensales":240,"personal":12,"estados":{"0":2,"200":262},"p50_ms":784,"ultima_ms":1539,"mesas_leidas_de_la_base":108,"pisos_leidos_de_la_base":7,"max_conexiones":20}
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+{"etiqueta":"porque0b","caso":"con una versión que nadie tiene","vuelta":4,"comensales":240,"personal":12,"estados":{"0":2,"200":262},"p50_ms":963,"ultima_ms":1305,"mesas_leidas_de_la_base":95,"pisos_leidos_de_la_base":7,"max_conexiones":20}
+{"etiqueta":"porque0b","caso":"con una versión que nadie tiene","vuelta":5,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":753,"ultima_ms":1440,"mesas_leidas_de_la_base":129,"pisos_leidos_de_la_base":3,"max_conexiones":20}
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+{"etiqueta":"porque0b","caso":"con una versión que nadie tiene","vuelta":6,"comensales":240,"personal":12,"estados":{"0":3,"200":261},"p50_ms":817,"ultima_ms":1624,"mesas_leidas_de_la_base":113,"pisos_leidos_de_la_base":9,"max_conexiones":20}
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+{"etiqueta":"porque0b","caso":"con una versión que nadie tiene","vuelta":7,"comensales":240,"personal":12,"estados":{"0":10,"200":254},"p50_ms":742,"ultima_ms":1604,"mesas_leidas_de_la_base":122,"pisos_leidos_de_la_base":6,"max_conexiones":20}
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+{"etiqueta":"porque0b","caso":"con una versión que nadie tiene","vuelta":8,"comensales":240,"personal":12,"estados":{"0":2,"200":262},"p50_ms":1046,"ultima_ms":1453,"mesas_leidas_de_la_base":116,"pisos_leidos_de_la_base":3,"max_conexiones":20}
+{"etiqueta":"porque0b","caso":"con una versión que nadie tiene","vuelta":9,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":823,"ultima_ms":1485,"mesas_leidas_de_la_base":120,"pisos_leidos_de_la_base":4,"max_conexiones":20}
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+{"etiqueta":"porque0b","caso":"con una versión que nadie tiene","vuelta":10,"comensales":240,"personal":12,"estados":{"0":6,"200":258},"p50_ms":828,"ultima_ms":1695,"mesas_leidas_de_la_base":109,"pisos_leidos_de_la_base":4,"max_conexiones":20}
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+{"etiqueta":"porque0b","caso":"con una versión que nadie tiene","vuelta":11,"comensales":240,"personal":12,"estados":{"0":7,"200":257},"p50_ms":811,"ultima_ms":1469,"mesas_leidas_de_la_base":105,"pisos_leidos_de_la_base":4,"max_conexiones":20}
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+ERROR ECONNRESET reusada true
+{"etiqueta":"porque0b","caso":"con una versión que nadie tiene","vuelta":12,"comensales":240,"personal":12,"estados":{"0":11,"200":253},"p50_ms":1051,"ultima_ms":1611,"mesas_leidas_de_la_base":101,"pisos_leidos_de_la_base":7,"max_conexiones":20}

@@ -75,6 +75,8 @@ export interface OpcionesOpSimulado {
   fechaServidor?: false | (() => number);
   /** Un servidor anterior a T-4.55 (durante un despliegue): el piso no trae `revisar_min` ni `sonidos`. */
   servidorDeAntes?: boolean;
+  /** Un servidor anterior a T-4.87: las comandas no dicen de qué versión del piso son. */
+  comandasSinVersion?: boolean;
 }
 
 export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
@@ -349,10 +351,13 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     },
     async comandas(etag): Promise<Leida<ComandasOp>> {
       await entrar('comandas', etag);
-      if (etag === etagComandas()) return { sinCambios: true, fecha: null };
+      // Como el servidor desde T-4.87: dice de qué versión de `mesas` son, también con 304.
+      const version = opciones.comandasSinVersion ? undefined : etagMesas();
+      if (etag === etagComandas()) return { sinCambios: true, fecha: null, version };
       return {
         sinCambios: false,
         fecha: null,
+        version,
         etag: etagComandas(),
         datos: {
           comandas: structuredClone(comandas.filter((c) => c.estado !== 'servida' && c.estado !== 'cancelada')),

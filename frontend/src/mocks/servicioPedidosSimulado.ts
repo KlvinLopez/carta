@@ -1,5 +1,5 @@
 import { validador } from '../admin/gestion/utilesContrato';
-import { ErrorApi } from '../compartido/http';
+import { CABECERA_VERSION, ErrorApi } from '../compartido/http';
 import type { MesasOp } from '../personal/servicio';
 import permisosSembrados from './permisos.json';
 import type { OpSimulado } from './servicioOpSimulado';
@@ -76,6 +76,7 @@ export function crearFetchPedidos(op: OpSimulado, opciones: OpcionesPedidosSimul
     const metodo = (init?.method ?? 'GET').toUpperCase();
     const cuerpo = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {};
     const etag = cabeceras.get('If-None-Match');
+    const esperada = cabeceras.get(CABECERA_VERSION);
     peticiones.push({ metodo, ruta: url.pathname, cuerpo: init?.body ? cuerpo : undefined, autorizacion: cabeceras.get('Authorization'), etag });
     if (!cabeceras.get('Authorization')) return error(401, 'SIN_CREDENCIAL', 'Necesitas identificarte.');
     const m = url.pathname.match(/^\/api\/v1\/admin\/restaurantes\/([^/]+)(\/.*)$/);
@@ -83,15 +84,16 @@ export function crearFetchPedidos(op: OpSimulado, opciones: OpcionesPedidosSimul
     const resto = m[2]!;
     try {
       if (metodo === 'GET' && resto === '/mesas-vivo') {
-        const r = await op.servicio.mesas(etag);
+        const r = await op.servicio.mesas(etag, undefined, esperada);
         if (r.sinCambios) return new Response(null, { status: 304, headers: { ETag: etag ?? '', Date: new Date().toUTCString() } });
         const datos = { ...r.datos, yo: { persona: null, restaurante: r.datos.yo.restaurante, permisos: PERMISOS_DUENO } };
         return json(200, comprobar('MesasOp', datos), { ETag: r.etag ?? '' });
       }
       if (metodo === 'GET' && resto === '/comandas') {
-        const r = await op.servicio.comandas(etag);
-        if (r.sinCambios) return new Response(null, { status: 304, headers: { ETag: etag ?? '' } });
-        return json(200, comprobar('ComandasOp', r.datos), { ETag: r.etag ?? '' });
+        const r = await op.servicio.comandas(etag, undefined, esperada);
+        const delPiso: Record<string, string> = r.version === undefined ? {} : { [CABECERA_VERSION]: r.version };
+        if (r.sinCambios) return new Response(null, { status: 304, headers: { ETag: etag ?? '', ...delPiso } });
+        return json(200, comprobar('ComandasOp', r.datos), { ETag: r.etag ?? '', ...delPiso });
       }
       const detalle = resto.match(/^\/mesas-vivo\/([^/]+)$/);
       if (metodo === 'GET' && detalle) return json(200, comprobar('MesaDetalleOp', await op.servicio.mesa(detalle[1]!)));

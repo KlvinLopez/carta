@@ -606,6 +606,7 @@ describe('un pago que no quedó registrado no se pierde detrás de otra hoja', (
     soltar();
     expect(await screen.findByText(SIN_REGISTRAR)).toBeInTheDocument();
     op.mesas[1]!.sesion_id = '00000000-0000-4000-8000-0f0000009999';
+    op.abrirMesa(3, [{ alias: 'Zoe' }]); // cambia la versión del piso: el aviso hace releer
     op.linea.avisar();
     await vi.waitFor(() => expect(screen.queryByText(SIN_REGISTRAR)).not.toBeInTheDocument());
   });

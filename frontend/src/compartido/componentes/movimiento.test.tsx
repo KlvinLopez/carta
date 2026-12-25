@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -148,5 +151,18 @@ describe('Confeti y Celebracion', () => {
     const { rerender } = render(<Celebracion lista claves={[]} />);
     rerender(<Celebracion lista claves={['pago']} />);
     expect(screen.queryByTestId('confeti')).toBeNull();
+  });
+});
+
+describe('lo que se recrea al cambiar no recibe el clic', () => {
+  // Con ratón, si lo que se apretó se recrea antes de soltar no hay `click` y el botón no responde. Aquí se mira el CSS;
+  // que el clic llegue de verdad lo comprueba el paso N de `verificar-personal.mjs`.
+  it.each([
+    ['Rebota', '.base > span'],
+    ['Rotulo', '.rotulo'],
+  ])('%s', (componente, selector) => {
+    const css = readFileSync(resolve(process.cwd(), `src/compartido/componentes/${componente}.module.css`), 'utf8');
+    const regla = css.split('}').find((r) => r.split('{')[0]?.trim().endsWith(selector));
+    expect(regla).toMatch(/pointer-events:\s*none/);
   });
 });

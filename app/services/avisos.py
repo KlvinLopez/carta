@@ -51,8 +51,9 @@ el latido también revalida la identidad (contra la memoria, que el aviso invali
 se cierra sola a los `LINEA_VIDA_S` (10 min) ± 20 % sin `fin`: el `retry: 3000` del primer
 mensaje hace que el navegador reconecte solo.
 
-Un fallo de la escucha o de una lectura nunca tumba una ruta ni una línea: el respaldo del
-teléfono (una lectura al reconectar, al volver a primer plano o a la red) lo cubre.
+Un fallo de la escucha o de una lectura nunca tumba una ruta ni una línea. La lectura de un aviso
+que falla se intenta una vez más; si tampoco sale, el teléfono se pone al día con el latido, al
+reconectar o al volver a primer plano o a la red.
 """
 
 from __future__ import annotations
@@ -317,6 +318,7 @@ class Canal:
 
     async def _repartir_mientras_haya(self, clave: UUID) -> None:
         reintentada = False  # una relectura compartida fallida se reintenta una vez
+        fallida = False  # la última lectura falló y nadie ha avisado de otro cambio desde entonces
         while clave in self._sucias:
             await self._esperar_intervalo(clave)
             self._sucias.discard(clave)
@@ -330,13 +332,20 @@ class Canal:
                 return
             except asyncio.CancelledError:
                 raise
-            except Exception as error:  # la base falló: el respaldo del teléfono cubre
+            except Exception as error:
                 log.warning("avisos: no se pudo leer el estado (%s)", type(error).__name__)
-                if clave not in self._sucias:
+                # Nadie vuelve a avisar de este cambio, y con el latido con versión el teléfono no
+                # lee por su cuenta: sin otro intento no lo ve hasta el latido (25 s). Uno por
+                # aviso, con pausa y sin conexión ni turno de lectura en la mano; el que llegó
+                # durante la lectura fallida trae el suyo. Si falla otra vez, el latido (T-4.87).
+                otro_aviso = clave in self._sucias
+                if fallida and not otro_aviso:
                     return
-                # Llegó otro aviso durante la lectura fallida: se reintenta, con pausa.
+                fallida = not otro_aviso
                 await asyncio.sleep(PAUSA_TRAS_FALLO_S)
+                self._sucias.add(clave)
                 continue
+            fallida = False
             viejas = []
             for linea in list(self.lineas.get(clave, ())):
                 try:
@@ -367,7 +376,7 @@ class Canal:
             return True
         except asyncio.CancelledError:
             raise
-        except Exception as error:  # el respaldo del teléfono cubre
+        except Exception as error:  # quien llama lo intenta otra vez, y después el latido
             log.warning("avisos: no se pudo releer el estado (%s)", type(error).__name__)
             return False
         for linea in viejas:

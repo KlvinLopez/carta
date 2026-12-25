@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { iniciarCanal, type Canal, type Lectura, type MotivoFin } from '../compartido/eventos/canal';
+import { iniciarCanal, mismaVersion, type Canal, type Lectura, type MotivoFin } from '../compartido/eventos/canal';
 import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
 import type { Alerta } from './alerta';
 import { RUTA_EVENTOS_PERSONAL, type ComandasOp, type MesasOp, type Permiso, type ServicioPiso } from './servicio';
@@ -79,16 +79,22 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
   }, []);
 
   const leerAhora = useCallback(
-    async (etag: string | null, signal: AbortSignal): Promise<Lectura> => {
+    async (signal: AbortSignal, esperada: string | null): Promise<Lectura> => {
       const { servicio: s, alerta: a } = refs.current;
+      // La de las mesas que se ven **ahora**. La del canal no sirve: no la hay si la última lectura no cuadró, y es de antes
+      // de esperar turno, cuando `recargar` pudo pintar otra; un 304 a ella no repintaría.
+      const enviado = etagMesas.current;
       try {
         let hayNovedad = false;
         // Primero las mesas y **después** las comandas (heredado de T-3.7): así las comandas nunca son más viejas que la
         // versión que se guarda. A la vez, un cambio que confirmara entre las dos lecturas dejaba la versión nueva con
         // las comandas viejas, y el `cambio` de ese evento (con la versión ya guardada) no volvía a leer.
-        const m = await s.mesas(etag, signal);
+        const m = await s.mesas(enviado, signal, esperada);
         if (signal.aborted || !vivo.current) return { tipo: 'fallo', reintentarEnS: null };
-        const c = await s.comandas(etagComandas.current, signal);
+        // Cada una la contesta el worker que toque, y uno puede ir atrasado: las comandas esperan la versión de estas mesas
+        // y dicen de cuál son (T-4.87).
+        const delPiso = m.sinCambios ? enviado : m.etag;
+        const c = await s.comandas(etagComandas.current, signal, delPiso);
         if (signal.aborted || !vivo.current) return { tipo: 'fallo', reintentarEnS: null };
         // La hora del servidor llega con cada lectura de las mesas (200 o 304); al segundo, como el propio `Date`.
         if (m.fecha !== null) setDesfaseMs(Math.round((m.fecha - Date.now()) / 1000) * 1000);
@@ -119,7 +125,10 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
         }
         setAviso(null);
         if (hayNovedad) setVersion((v) => v + 1);
-        return { tipo: 'ok', etag: m.sinCambios ? etag : m.etag };
+        // Si no son del mismo piso se pinta lo que hay, pero el canal no lo da por leído: con la versión nueva guardada, ni
+        // la repetición ni el latido volverían a leer, y una comanda nueva no se vería hasta el siguiente cambio.
+        // Tampoco si no dicen de cuál son (un servidor de antes): cuesta una repetición por aviso y una lectura por latido.
+        return { tipo: 'ok', etag: c.version !== undefined && mismaVersion(c.version, delPiso) ? delPiso : null };
       } catch (error) {
         if (signal.aborted || !vivo.current) return { tipo: 'fallo', reintentarEnS: null };
         if (error instanceof ErrorApi && (error.estado === 401 || error.estado === 404)) {
@@ -134,16 +143,31 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
   );
 
   // Una sola lectura a la vez: si el canal y una acción piden lo mismo al mismo tiempo, comparten la respuesta.
-  const leer = useCallback(
-    (etag: string | null, signal: AbortSignal): Promise<Lectura> => {
-      if (enVuelo.current) return enVuelo.current;
-      const p = leerAhora(etag, signal).finally(() => {
+  const lanzar = useCallback(
+    (signal: AbortSignal, esperada: string | null): Promise<Lectura> => {
+      const p = leerAhora(signal, esperada).finally(() => {
         if (enVuelo.current === p) enVuelo.current = null;
       });
       enVuelo.current = p;
       return p;
     },
     [leerAhora],
+  );
+
+  const leer = useCallback(
+    async (etag: string | null, signal: AbortSignal, esperada: string | null): Promise<Lectura> => {
+      while (enVuelo.current) {
+        const r = await enVuelo.current;
+        // La que volaba pudo salir antes del aviso, sin decir qué versión se espera: si no la trae, se pide ahora. Si no,
+        // la única repetición del canal se podría gastar en una respuesta que nadie pidió por esa versión (T-4.87).
+        // La de volver a la app o a la red sólo pide que no sea más vieja que lo que se ve, como la que volaba: se comparte.
+        if (esperada === null || mismaVersion(esperada, etag) || r.tipo !== 'ok' || mismaVersion(r.etag, esperada)) return r;
+      }
+      // Se ocultó, o se fue, mientras esperaba su turno: con la página oculta no sale nada (AC-40.6).
+      if (signal.aborted) return { tipo: 'fallo', reintentarEnS: null };
+      return lanzar(signal, esperada);
+    },
+    [lanzar],
   );
 
   useEffect(() => {
@@ -172,8 +196,11 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
   const recargar = useCallback(async () => {
     const previa = enVuelo.current;
     if (previa) await previa.catch(() => undefined);
-    await leer(etagMesas.current, new AbortController().signal);
-  }, [leer]);
+    // Si el canal empezó otra al terminar ésa, sirve. Si no, la propia, que contesta cualquier worker: se le pide que no
+    // sea más vieja que lo pintado, y el canal se entera de con qué versión se quedó la pantalla y la repite si hace falta.
+    const r = await (enVuelo.current ?? lanzar(new AbortController().signal, etagMesas.current));
+    if (r.tipo === 'ok') canalRef.current?.pintada(r.etag);
+  }, [lanzar]);
 
   const enLinea = useCallback(() => canalRef.current?.modo === 'linea', []);
   const permisosVigentes = useCallback(() => permisosRef.current, []);

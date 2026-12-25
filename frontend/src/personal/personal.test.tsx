@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ENFRIAMIENTO_TRAS_CAMBIO_MS } from '../compartido/componentes';
 import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
-import { PIN_SIMULADO } from '../mocks/servicioOpSimulado';
+import { PIN_SIMULADO, SLUG_SIMULADO } from '../mocks/servicioOpSimulado';
 import { waitFor } from '@testing-library/react';
+import { hayEntradaVigente } from './entradaEnEsteTelefono';
 import { avanzar, entrarConPin, montar, ocultar, screen } from './utilesPrueba';
 
 beforeEach(() => {
@@ -44,8 +45,11 @@ describe('entrada con PIN', () => {
     for (const d of PIN_SIMULADO) await u.click(screen.getByRole('button', { name: d }));
     await u.click(screen.getByRole('button', { name: 'Entrar' }));
     expect(await screen.findByRole('heading', { name: 'Mesas' })).toBeInTheDocument();
-    expect(JSON.stringify({ ...window.localStorage })).not.toContain(PIN_SIMULADO);
-    expect(JSON.stringify({ ...window.sessionStorage })).not.toContain(PIN_SIMULADO);
+    // La marca de T-4.69 se mira por su forma, no buscando el PIN en ella: su hora en milisegundos puede traer esas cifras.
+    const { 'carta:personal:v1': marca, ...resto } = { ...window.localStorage } as Record<string, string>;
+    expect(JSON.parse(marca!)).toEqual({ slug: SLUG_SIMULADO, desde: expect.any(Number) });
+    expect(hayEntradaVigente(SLUG_SIMULADO)).toBe(true); // y `desde` es la hora de ahora, no otro número
+    expect(JSON.stringify([resto, { ...window.sessionStorage }])).not.toContain(PIN_SIMULADO);
     expect(op.cuantas('entrar')).toBe(2);
   });
 

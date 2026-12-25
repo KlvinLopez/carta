@@ -264,6 +264,20 @@ describe('leerConVersion (pedidos en vivo del dueño, T-3.7)', () => {
     expect(r).toEqual({ sinCambios: false, datos: { mesas: [] }, etag: '"v2"', fecha: Date.parse(FECHA) });
   });
 
+  // @ac AC-40.2
+  it('manda la versión que espera en X-Carta-Version y devuelve la de la respuesta, con 200 y con 304', async () => {
+    const { cliente, peticiones } = armar();
+    peticiones.mockResolvedValueOnce(json({ comandas: [] }, 200, { 'X-Carta-Version': '"v2"' }));
+    peticiones.mockResolvedValueOnce(new Response(null, { status: 304, headers: { 'X-Carta-Version': '"v3"' } }));
+    peticiones.mockResolvedValueOnce(json({ comandas: [] }, 200));
+    expect(await cliente.leerConVersion('/admin/restaurantes/r/comandas', { esperada: '"v2"' })).toMatchObject({ version: '"v2"' });
+    expect(cabeceras(peticiones.mock.calls[0]!)).toMatchObject({ 'X-Carta-Version': '"v2"' });
+    expect(cabeceras(peticiones.mock.calls[0]!)).not.toHaveProperty('If-None-Match');
+    expect(await cliente.leerConVersion('/admin/restaurantes/r/comandas', { etag: '"c"' })).toMatchObject({ sinCambios: true, version: '"v3"' });
+    expect(cabeceras(peticiones.mock.calls[1]!)).not.toHaveProperty('X-Carta-Version');
+    expect((await cliente.leerConVersion('/admin/restaurantes/r/comandas')).version).toBeUndefined();
+  });
+
   it('un 200 sin JSON es RESPUESTA_INVALIDA', async () => {
     const { cliente, peticiones } = armar();
     peticiones.mockResolvedValueOnce(new Response('<html>', { status: 200, headers: { 'Content-Type': 'text/html' } }));

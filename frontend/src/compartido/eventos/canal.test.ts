@@ -26,16 +26,19 @@ function banco(op: OpcionesBanco = {}) {
   const etagVigente = () => `"v${version}"`;
   const lineas = crearServidorDeLineas(etagVigente, op);
   const lecturas: (string | null)[] = [];
-  /** Respuestas forzadas para las próximas lecturas (si no, la versión vigente). */
-  const forzadas: Lectura[] = [];
+  /** La versión que dijo esperar cada lectura (`X-Carta-Version`), en el mismo orden. */
+  const esperadas: (string | null)[] = [];
+  /** Respuestas forzadas para las próximas lecturas (si no, la versión vigente); una promesa es una que tarda. */
+  const forzadas: (Lectura | Promise<Lectura>)[] = [];
   let siempre: Lectura | null = null;
   let intervalo: number | null = op.intervalo === undefined ? 3000 : op.intervalo;
   const fines: MotivoFin[] = [];
   const canal: Canal = iniciarCanal({
     ruta: RUTA,
     abrir: (r) => lineas.abrir(r),
-    leer: async (etag) => {
+    leer: async (etag, _signal, esperada) => {
       lecturas.push(etag);
+      esperadas.push(esperada);
       const f = forzadas.shift() ?? siempre;
       if (f) return f;
       return { tipo: 'ok', etag: op.etagDebil ? `W/${etagVigente()}` : etagVigente() };
@@ -48,9 +51,16 @@ function banco(op: OpcionesBanco = {}) {
     canal,
     lineas,
     lecturas,
+    esperadas,
     fines,
     forzadas,
-    forzar: (...r: Lectura[]) => forzadas.push(...r),
+    forzar: (...r: (Lectura | Promise<Lectura>)[]) => forzadas.push(...r),
+    /** La próxima lectura se queda en vuelo hasta que la prueba la contesta con la versión que diga. */
+    retener() {
+      let contestar!: (etag: string) => void;
+      forzadas.push(new Promise((r) => (contestar = (etag) => r({ tipo: 'ok', etag }))));
+      return (etag: string) => contestar(etag);
+    },
     fallarSiempre: (r: Lectura | null) => (siempre = r),
     fijarIntervalo: (ms: number | null) => (intervalo = ms),
     /** Una escritura confirmada: sube la versión y avisa a las líneas abiertas. */
@@ -140,7 +150,7 @@ describe('línea viva', () => {
 
   // @ac AC-40.2
   it('si la respuesta no trae la versión anunciada repite una vez a los 300 ms, y no más', async () => {
-    const b = montar();
+    const b = montar({ azar: 0 });
     await avanzar(10);
     b.forzar({ tipo: 'ok', etag: '"v1"' }, { tipo: 'ok', etag: '"v1"' }); // el otro worker contesta 304 viejo dos veces
     b.escribir();
@@ -182,6 +192,432 @@ describe('línea viva', () => {
     b.lineas.latir();
     await avanzar(10);
     expect(b.lecturas).toEqual([null, '"v1"']);
+  });
+});
+
+/** El aviso le llegó a la línea y la lectura cae en otro worker, que todavía no lo procesó (T-4.87). */
+describe('la versión que se espera', () => {
+  const vieja: Lectura = { tipo: 'ok', etag: '"v1"' };
+
+  // @ac AC-40.2
+  it('la lectura de un aviso dice qué versión espera, y su repetición también; la de volver, la que se ve; las demás, ninguna', async () => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    expect(b.esperadas).toEqual(['"v1"']); // la del hola
+    b.forzar(vieja);
+    b.escribir();
+    await avanzar(400);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v2"']);
+    b.subirVersionSinAviso();
+    b.lineas.latir(b.etagVigente());
+    await avanzar(10);
+    expect(b.esperadas.at(-1)).toBe('"v3"');
+    window.dispatchEvent(new Event('online'));
+    await avanzar(10);
+    expect(b.esperadas).toHaveLength(5);
+    expect(b.esperadas.at(-1)).toBe('"v3"');
+    b.lineas.cortar('rechazar'); // la de antes de recrear la línea no viene de ningún aviso
+    await avanzar(10);
+    expect(b.esperadas).toHaveLength(6);
+    expect(b.esperadas.at(-1)).toBeNull();
+  });
+
+  // @ac AC-40.2
+  it.each([
+    [0, 300],
+    [0.5, 375],
+    [0.999, 449],
+  ])('con azar %s repite a los %i ms: ni antes de 300 ni todos a la vez', async (azar, ms) => {
+    const b = montar({ azar });
+    await avanzar(10);
+    b.forzar(vieja);
+    b.escribir();
+    await avanzar(ms - 2);
+    const antes = b.lecturas.length;
+    await avanzar(4);
+    expect([antes, b.lecturas.length]).toEqual([2, 3]);
+  });
+
+  // @ac AC-40.2
+  it('si la repetición tampoco la trae, el siguiente latido con esa versión vuelve a leer', async () => {
+    const b = montar({ azar: 0, latidoConVersion: true });
+    await avanzar(10);
+    b.forzar(vieja, vieja);
+    b.escribir();
+    await avanzar(24_000);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v2"']); // ni una más por su cuenta
+    b.lineas.latir();
+    await avanzar(10);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v2"', '"v2"']);
+    b.lineas.latir();
+    await avanzar(1000);
+    expect(b.esperadas).toHaveLength(4);
+  });
+
+  // @ac AC-40.2
+  it('un aviso más nuevo sustituye a la repetición pendiente: se pide el nuevo, una vez', async () => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    b.forzar(vieja);
+    b.escribir(); // "v2", y la lectura trae la de antes
+    await avanzar(100);
+    b.escribir(); // "v3" antes de que salte la repetición de "v2"
+    await avanzar(2000);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v3"']);
+  });
+
+  // @ac AC-40.2
+  it('un aviso con la versión que ya se tiene quita la repetición de la anterior', async () => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    b.forzar({ tipo: 'ok', etag: '"v3"' }); // la lectura por "v2" ya trajo algo más nuevo
+    b.escribir();
+    await avanzar(100);
+    b.lineas.avisar('"v3"');
+    await avanzar(2000);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"']);
+  });
+
+  // @ac AC-40.2
+  it.each([
+    ['un latido', (b: ReturnType<typeof montar>) => b.lineas.latir('"v1"')],
+    ['un hola', (b: ReturnType<typeof montar>) => b.lineas.fuentes.at(-1)!.emitir({ evento: 'hola', etag: '"v1"', ventana_reconexion_s: 5 })],
+  ])('%s con la versión propia no la quita: puede ser de un worker atrasado', async (_nombre, decir) => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    b.forzar(vieja);
+    b.escribir();
+    await avanzar(100);
+    decir(b);
+    await avanzar(2000);
+    expect(b.esperadas.slice(0, 3)).toEqual(['"v1"', '"v2"', '"v2"']);
+    // Y como la línea acabó diciendo otra cosa, una más por ésa: no se sabe cuál es la nueva.
+    expect(b.esperadas.slice(3)).toEqual(['"v1"']);
+  });
+
+  // @ac AC-40.2
+  it.each([
+    ['un cambio', (b: ReturnType<typeof montar>) => b.escribir()],
+    [
+      'un latido',
+      (b: ReturnType<typeof montar>) => {
+        b.subirVersionSinAviso();
+        b.lineas.latir('"v3"');
+      },
+    ],
+  ])('la repetición de la versión vieja no ocupa el sitio de la nueva que trajo %s con una lectura en vuelo', async (_nombre, anunciar) => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    let soltar = (_r: Lectura) => {};
+    b.forzar(vieja, new Promise<Lectura>((r) => (soltar = r)) as unknown as Lectura);
+    b.escribir(); // "v2": trae la de antes y deja su repetición a los 300 ms
+    await avanzar(100);
+    window.dispatchEvent(new Event('online')); // una lectura lenta, en vuelo
+    await avanzar(100);
+    anunciar(b); // "v3" se queda esperando a esa lectura
+    await avanzar(1000); // y la repetición de "v2" ya habría saltado
+    soltar(vieja);
+    await avanzar(10);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v1"', '"v3"']);
+  });
+
+  // @ac AC-40.2
+  it('«otra vez» no gasta la repetición: la lectura de verdad todavía puede repetirse', async () => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    b.forzar({ tipo: 'otra_vez' }, vieja);
+    b.escribir();
+    await avanzar(10);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v2"']);
+    await avanzar(2000);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v2"', '"v2"']);
+  });
+
+  // @ac AC-40.2
+  it('si la lectura falla, la que la reintenta sigue esperando la misma versión', async () => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    b.forzar({ tipo: 'fallo', reintentarEnS: null });
+    b.escribir();
+    await avanzar(10_000);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v2"']);
+  });
+
+  // @ac AC-40.6
+  it.each([
+    ['con la página oculta', () => ocultar(true)],
+    ['tras detener el canal', (b: ReturnType<typeof montar>) => b.canal.detener()],
+    ['tras el fin de la línea', (b: ReturnType<typeof montar>) => b.lineas.terminar('sesion_cerrada')],
+  ])('%s no repite', async (_nombre, apagar) => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    b.forzar(vieja);
+    b.escribir();
+    await avanzar(100);
+    apagar(b);
+    expect(vi.getTimerCount()).toBe(0);
+    await avanzar(5000);
+    expect(b.lecturas).toHaveLength(2);
+  });
+
+  // @ac AC-40.2
+  it('lo que la pantalla leyó por su cuenta, si es más viejo que lo anunciado, se repite una vez', async () => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    b.escribir();
+    await avanzar(10);
+    b.canal.pintada('"v1"'); // la contestó el worker atrasado
+    await avanzar(280);
+    expect(b.lecturas).toHaveLength(2);
+    await avanzar(2000);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v2"']);
+    // Igual si las dos mitades no eran del mismo piso.
+    b.canal.pintada(null);
+    await avanzar(2000);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v2"', '"v2"']);
+  });
+
+  // @ac AC-40.2
+  // @ac AC-40.6
+  it('tampoco la quita una lectura de vuelta que falla', async () => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    b.forzar(vieja, { tipo: 'fallo', reintentarEnS: null });
+    b.escribir();
+    await avanzar(100);
+    window.dispatchEvent(new Event('online'));
+    await avanzar(250);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v1"', '"v2"']); // la última, la repetición, a su hora
+  });
+
+  // @ac AC-40.2
+  it('si es lo último que se anunció, o el aviso de esa versión llega enseguida, no se lee de más', async () => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    b.canal.pintada('"v1"');
+    await avanzar(1000);
+    b.subirVersionSinAviso(); // la acción ya confirmó: la pantalla la leyó antes de que llegara su aviso
+    b.canal.pintada('"v2"');
+    await avanzar(50);
+    b.lineas.avisar('"v2"');
+    await avanzar(2000);
+    expect(b.esperadas).toEqual(['"v1"']);
+  });
+
+  // @ac AC-40.6
+  it('con la página oculta no deja nada programado: al volver se lee de todos modos', async () => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    ocultar(true);
+    b.canal.pintada(null);
+    expect(vi.getTimerCount()).toBe(0);
+    await avanzar(5000);
+    expect(b.lecturas).toHaveLength(1);
+  });
+});
+
+describe('una lectura que termina se compara con lo último que dijo la línea viva', () => {
+  // @ac AC-40.2
+  it('un aviso que no pidió nada, porque la pantalla ya tenía esa versión, cuenta igual si la que volaba pinta algo más viejo', async () => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    const contestar = b.retener();
+    b.escribir(); // «v2»: su lectura se queda en vuelo
+    await avanzar(10);
+    b.subirVersionSinAviso(); // «v3», que la pantalla lee por su cuenta antes que el aviso
+    b.canal.pintada('"v3"');
+    b.lineas.avisar();
+    await avanzar(10);
+    contestar('"v2"');
+    await avanzar(280);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"']);
+    await avanzar(5000);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v3"']);
+    expect(b.lecturas.at(-1)).toBe('"v2"');
+  });
+
+  // @ac AC-40.2
+  it('también si la que volaba era la repetición: la de una versión no gasta la de la siguiente', async () => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    b.forzar({ tipo: 'ok', etag: '"v1"' });
+    b.escribir();
+    await avanzar(10);
+    const contestar = b.retener();
+    await avanzar(300); // la repetición de «v2», en vuelo
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v2"']);
+    b.subirVersionSinAviso();
+    b.canal.pintada('"v3"');
+    b.lineas.avisar();
+    contestar('"v2"');
+    await avanzar(5000);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v2"', '"v3"']);
+  });
+
+  // @ac AC-40.2
+  // @ac AC-40.6
+  it('al volver la red con la línea viva dice qué versión se ve y, si trae una más vieja, repite una vez', async () => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    b.escribir();
+    await avanzar(10);
+    b.forzar({ tipo: 'ok', etag: '"v1"' });
+    window.dispatchEvent(new Event('online'));
+    await avanzar(10);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v2"']);
+    await avanzar(5000);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v2"', '"v2"']);
+    expect(b.lecturas.at(-1)).toBe('"v1"');
+  });
+
+  // @ac AC-40.6
+  it('lo que dijo una línea que ya se cerró no cuenta: al volver de oculta se lee una vez aunque haya cambiado', async () => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    ocultar(true);
+    b.subirVersionSinAviso();
+    b.lineas.cambiarModo('colgada'); // la línea nueva todavía no habla
+    ocultar(false);
+    await avanzar(5000);
+    expect(b.esperadas).toEqual(['"v1"', '"v1"']); // la segunda, la de la vuelta: que no sea más vieja que lo que se ve
+  });
+
+  // @ac AC-40.4
+  it('tampoco lo de la línea de antes del cierre programado, mientras el navegador reconecta', async () => {
+    const b = montar({ azar: 0, latidoConVersion: true });
+    await avanzar(10);
+    b.lineas.latir();
+    await avanzar(9 * MIN);
+    b.lineas.cambiarModo('colgada');
+    b.lineas.cortar('cortar');
+    b.subirVersionSinAviso();
+    window.dispatchEvent(new Event('online'));
+    await avanzar(5000);
+    expect(b.esperadas).toEqual(['"v1"', '"v1"']);
+  });
+
+  // @ac AC-40.2
+  it('el hola que llega con una lectura fallida pendiente también es lo último que dijo la línea', async () => {
+    const b = montar({ azar: 0, modo: 'colgada' });
+    b.forzar({ tipo: 'fallo', reintentarEnS: null });
+    window.dispatchEvent(new Event('online'));
+    await avanzar(10);
+    const f = b.lineas.fuentes[0]!;
+    f.conectar();
+    f.emitir({ evento: 'hola', etag: '"v1"', ventana_reconexion_s: 5 });
+    await avanzar(10);
+    expect(b.esperadas).toEqual([null, '"v1"']);
+    b.canal.pintada('"v0"');
+    await avanzar(5000);
+    expect(b.esperadas).toEqual([null, '"v1"', '"v1"']);
+  });
+
+  // @ac AC-40.7
+  it('gastada la repetición de una versión, cada latido que la dice lee una vez y no vuelve a repetir', async () => {
+    const b = montar({ azar: 0, latidoConVersion: true });
+    await avanzar(10);
+    b.fallarSiempre({ tipo: 'ok', etag: null }); // nunca sabe de qué versión es
+    b.escribir();
+    await avanzar(5000);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v2"']);
+    b.lineas.latir();
+    await avanzar(5000);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v2"', '"v2"']);
+    b.lineas.latir();
+    await avanzar(5000);
+    expect(b.esperadas).toHaveLength(5);
+  });
+
+  // @ac AC-40.2
+  it('una versión que vuelve (algo que se puso y se quitó) estrena su repetición con el aviso', async () => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    b.forzar({ tipo: 'ok', etag: '"v1"' });
+    b.escribir();
+    await avanzar(1000); // «v2» gastó la suya
+    b.forzar({ tipo: 'ok', etag: '"v1"' });
+    b.lineas.avisar('"v1"');
+    await avanzar(1000);
+    const n = b.lecturas.length;
+    b.forzar({ tipo: 'ok', etag: '"v1"' });
+    b.lineas.avisar('"v2"');
+    await avanzar(1000);
+    expect(b.esperadas.slice(n)).toEqual(['"v2"', '"v2"']);
+  });
+
+  // @ac AC-40.4
+  it('si la línea se corta con la lectura en vuelo, cuenta lo que se anunció al pedirla', async () => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    const contestar = b.retener();
+    b.escribir();
+    await avanzar(10);
+    b.lineas.cambiarModo('colgada');
+    b.lineas.cortar('cortar'); // el navegador reconecta solo, y tarda
+    contestar('"v1"');
+    await avanzar(1000);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v2"']);
+  });
+
+  // @ac AC-40.2
+  it.each([
+    ['una línea nueva que dice la misma', (b: ReturnType<typeof montar>) => b.lineas.cortar('cortar')],
+    ['volver a la red', () => window.dispatchEvent(new Event('online'))],
+  ])('una versión que ya gastó su repetición la estrena con %s', async (_nombre, volver) => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    b.fallarSiempre({ tipo: 'ok', etag: '"v1"' }); // el worker atrasado no se entera nunca
+    b.escribir();
+    await avanzar(1000);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v2"']);
+    await avanzar(9 * MIN); // la edad de un cierre programado: el navegador reconecta solo, sin leer antes
+    const n = b.lecturas.length;
+    volver(b);
+    await avanzar(5000);
+    expect(b.lecturas).toHaveLength(n + 2); // la suya, que vuelve a traer «v1», y una más
+    expect(b.esperadas.at(-1)).toBe('"v2"');
+  });
+
+  describe('la lectura de volver dice qué versión se ve', () => {
+    const volverLaRed = () => window.dispatchEvent(new Event('online'));
+
+    // @ac AC-40.6
+    it('aunque tenga que esperar a la que ya volaba', async () => {
+      const b = montar({ azar: 0 });
+      await avanzar(10);
+      const contestar = b.retener();
+      b.escribir();
+      await avanzar(10);
+      volverLaRed();
+      contestar('"v2"');
+      await avanzar(5000);
+      expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v2"']);
+    });
+
+    // @ac AC-40.6
+    it.each([
+      ['falle y se reintente', { tipo: 'fallo', reintentarEnS: null }],
+      ['haya que pedirla otra vez', { tipo: 'otra_vez' }],
+    ] as const)('aunque %s', async (_nombre, primera) => {
+      const b = montar({ azar: 0 });
+      await avanzar(10);
+      b.forzar(primera);
+      volverLaRed();
+      await avanzar(10_000);
+      expect(b.esperadas).toEqual(['"v1"', '"v1"', '"v1"']);
+    });
+
+    // @ac AC-40.6
+    it('y también con la línea reemplazada por otra pestaña', async () => {
+      const b = montar({ azar: 0 });
+      await avanzar(10);
+      b.lineas.terminar('reemplazada');
+      await avanzar(1000);
+      const n = b.lecturas.length;
+      volverLaRed();
+      await avanzar(10);
+      expect(b.esperadas.slice(n)).toEqual(['"v1"']);
+    });
   });
 });
 
@@ -644,7 +1080,7 @@ describe('la línea vuelve con una lectura fallida pendiente (T-4.56)', () => {
   // @ac AC-40.2
   // @ac AC-40.5
   it('si algo cambió durante el corte y esa lectura cae en un worker atrasado, repite a los 300 ms', async () => {
-    const b = montar({ latidoConVersion: true });
+    const b = montar({ latidoConVersion: true, azar: 0 });
     await avanzar(10);
     b.fallarSiempre({ tipo: 'fallo', reintentarEnS: null });
     b.lineas.cambiarModo('no_existe');
@@ -708,7 +1144,7 @@ describe('ronda 3 de revisión (code-review del PR 54)', () => {
 
   // @ac AC-40.2
   it('una lectura de vuelta que cae en el worker atrasado no cancela la repetición de la versión anunciada (a)', async () => {
-    const b = montar();
+    const b = montar({ azar: 0 });
     await avanzar(10);
     b.forzar({ tipo: 'ok', etag: '"v1"' }, { tipo: 'ok', etag: '"v1"' });
     b.escribir(); // anuncia "v2"; la lectura cae en el worker atrasado
@@ -724,7 +1160,7 @@ describe('ronda 3 de revisión (code-review del PR 54)', () => {
 
   // @ac AC-40.2
   it('la primera lectura tras el hola cae en un worker atrasado: repite una vez a los 300 ms (G)', async () => {
-    const b = montar({ modo: 'colgada' }); // el hola lo manda la prueba
+    const b = montar({ modo: 'colgada', azar: 0 }); // el hola lo manda la prueba
     await avanzar(10);
     b.lineas.fuentes[0]!.conectar();
     b.forzar({ tipo: 'ok', etag: '"v0"' });
@@ -739,7 +1175,7 @@ describe('ronda 3 de revisión (code-review del PR 54)', () => {
 
   // @ac AC-40.2
   it('si la lectura trae otra versión que la anunciada (de otro worker), repite una vez y no más (G)', async () => {
-    const b = montar();
+    const b = montar({ azar: 0 });
     await avanzar(10);
     b.subirVersionSinAviso();
     b.subirVersionSinAviso(); // el servidor va en "v3"

@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-25",
-  "actualizado_texto": "25 de diciembre de 2026: hay seis preguntas. La primera decide si la v0.3.0 espera al arreglo de las comandas sin sonar (B41); la segunda es nueva y sale de ahí: el teléfono que cree estar conectado y no lo está (B42). Las otras cuatro son de alérgenos y no tienen prisa (B37 a B40). En B41 cambiaron dos frases de lo que explica, no sus opciones. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
+  "actualizado_texto": "25 de diciembre de 2026: no te queda ninguna pregunta por contestar. Las cuatro de alérgenos (B37 a B40) ya tienen tu respuesta y su tarea. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
   "edicion": "2026-12-25-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -339,10 +339,10 @@
   ],
   "tarjetas": [
     {
-      "id": "B41", "seccion": "decidir", "grupo": "mesa",
+      "id": "B41", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "Que ninguna comanda se quede sin sonar",
-      "titulo": "Al leer un cambio, ¿que el teléfono diga qué versión espera?",
-      "cuando": "La v0.3.0 la espera, salvo que elijas publicarla sin esto",
+      "titulo": "Al leer un cambio, el teléfono dice qué versión espera",
+      "cuando": "Antes de la v0.3.0",
       "escena": {
         "titulo": "Martes, noche tranquila en La Ceiba",
         "pasos": [
@@ -379,7 +379,7 @@
         "Es prevención: sólo lo hemos visto al provocarlo, atrasando 0.7 segundos una mitad del servidor. Con la sala de 40 mesas llena y sin atrasar nada, no pasó en 6,828 lecturas del personal.",
         "Cuántas veces pasaría en un restaurante de verdad no está medido. Si pasa, nadie se entera hasta que algo más cambie en el restaurante; el riesgo es la noche tranquila.",
         "El mismo hueco puede esconderle a un comensal su propia orden unos 25 segundos si recarga la página justo después de pedir: le sale vacía. No se pierde, está en el servidor, pero podría pedirla dos veces. También se vio sólo al provocarlo, y el arreglo cierra los dos casos.",
-        "El arreglo ya está escrito y revisado: sólo espera tu respuesta. Cuesta poco: el servidor leyó la base de más en 20 de 2,871 lecturas del personal.",
+        "Cuesta poco: el servidor leyó la base de más en 20 de 2,871 lecturas del personal.",
         "No lo quita todo: si la mitad atrasada es la que da el aviso, algo que ya se veía puede desaparecer un momento y volver solo, o sonar una vez de más. Con la regla de hoy también pasa, y más seguido.",
         "Producción no lo tiene: la app del personal se estrena con esta versión.",
         "Cambia dos textos que aprobaste: la regla AC-40.2 y la decisión de los avisos en vivo (ADR-018), que además precisa tres cosas: lo que dijo una conexión ya cerrada sólo cuenta para la lectura que nació de ese aviso; al volver a la app o a la red, el teléfono dice cuál es la última versión que leyó completa, para que no le contesten algo anterior; y si el servidor deja de recibir avisos, cada lectura va a la base. Los demás plazos siguen igual.",
@@ -387,33 +387,16 @@
       ],
       "relacion": [],
       "fuente": "docs/plan/01_Alcance_v1.md, AC-40.2; docs/mvp/adr/ADR-018-entrega-por-eventos.md, punto 3; informe de T-4.87 (25 de diciembre de 2026, en su rama): 0 lecturas con comandas viejas en 3,437 con el teléfono nuevo y 3,391 con el de antes, sin atraso provocado; lecturas de más, 20 de 2,871 con su última ronda. La orden del comensal al recargar, en Chromium y con una mitad atrasada a propósito 0.7, 1.5 y 5 s: con el código de hoy tardó más de 15 s en 23 de 24 vueltas (25.4 s como mucho); con el arreglo, en ninguna de 24 (0.3 s como mucho). Lo que desaparece un momento, en corridas al azar con sucesos apretados a propósito: 1,002 veces en 12,000 con el código de hoy y 364 con el arreglo; avisos sonoros de más, 76 y 30 en 6,000. Corrige la cifra anterior de esta tarjeta (98 de 751), que contaba versiones distintas y no comandas perdidas",
-      "opciones": [
-        {
-          "t": "Sí, con la regla nueva",
-          "rec": true,
-          "efectos": [
-            "La comanda se ve y suena aunque una mitad del servidor vaya atrasada, y el comensal que recarga ve su orden."
-          ]
-        },
-        {
-          "t": "Publicar la v0.3.0 sin esto, y que entre en la siguiente",
-          "efectos": [
-            "La app del personal se estrena con la regla de hoy: si una mitad del servidor se atrasa, una comanda puede quedarse sin sonar.",
-            "Hoy no adelanta la fecha: la v0.3.0 también espera tus pasos P11 y P12."
-          ]
-        },
-        {
-          "t": "No: sólo que el teléfono repita más veces",
-          "efectos": ["Baja el atraso de 25 segundos.", "No arregla la comanda que no suena."]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
+      "tu_respuesta": "Dale (a la pregunta «¿Apruebas B41 y B42 como te las recomiendo?»).",
+      "decision": "Si contesta una mitad del servidor que va atrasada, lee la base antes de responder, y el teléfono repite la lectura una vez. Las mesas y las comandas sólo cuentan como leídas si son de la misma versión. La v0.3.0 sale con esto.",
+      "quien": "La segunda maestra, con T-4.87: ya está escrita y revisada, y es lo siguiente que entra a master.",
+      "tu_parte": "Nada."
     },
     {
-      "id": "B42", "seccion": "decidir", "grupo": "mesa",
+      "id": "B42", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "El teléfono que se quedó sin conexión y no lo sabe",
-      "titulo": "Si la conexión se queda callada, ¿que el teléfono la dé por caída a los 40 segundos?",
-      "cuando": "Antes del piloto; no detiene la v0.3.0",
+      "titulo": "Si la conexión se queda callada, el teléfono la da por caída a los 40 segundos",
+      "cuando": "Antes del piloto",
       "escena": {
         "titulo": "Viernes, 20:30, se cae el internet del local",
         "pasos": [
@@ -461,31 +444,16 @@
       ],
       "relacion": ["B41"],
       "fuente": "frontend/src/compartido/eventos/canal.ts, armarRespaldo: tras una señal con versión, el respaldo se vuelve a armar y nunca lee; docs/plan/01_Alcance_v1.md, AC-40.5; medido por la segunda maestra el 25 de diciembre de 2026 en Chromium, contra la API en local: tras la primera señal, sin verse en 6 min con un intermediario que calla, y 7 min 25 s perdiendo todos los paquetes; antes de la primera señal, 56.5 y 56.4 s",
-      "opciones": [
-        {
-          "t": "Sí, antes del piloto y sin detener la v0.3.0",
-          "rec": true,
-          "efectos": ["En menos de un minuto el teléfono vuelve a preguntar o avisa que está sin conexión."]
-        },
-        {
-          "t": "Sí, y que la v0.3.0 la espere",
-          "efectos": [
-            "La app del personal se estrena ya con esto.",
-            "La v0.3.0 espera una tarea más, que empieza cuando entre B41."
-          ]
-        },
-        {
-          "t": "Dejarlo para después del piloto",
-          "efectos": ["En el piloto, un corte así deja al mesero sin comandas y sin saberlo."]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
+      "tu_respuesta": "Dale (a la pregunta «¿Apruebas B41 y B42 como te las recomiendo?»).",
+      "decision": "A los 40 segundos sin ninguna señal, el teléfono deja de fiarse de esa conexión, vuelve a preguntar y, si no puede, lo dice. Vale para el comensal, el personal y el dueño. Va antes del piloto y no detiene la v0.3.0.",
+      "quien": "La segunda maestra, con T-4.89. Empieza cuando T-4.87 (B41) esté en master, porque cambian el mismo archivo.",
+      "tu_parte": "Nada."
     },
     {
-      "id": "B37", "seccion": "decidir", "grupo": "mesa",
-      "corto": "Lo que propone el modelo: ¿así se acepta?",
-      "titulo": "Cuando el modelo propone qué lleva un platillo, ¿lo acepta el dueño cosa por cosa?",
-      "cuando": "Antes de construir la propuesta (T-4.85)",
+      "id": "B37", "seccion": "por_hacer", "grupo": "mesa",
+      "corto": "Lo que propone el modelo, cosa por cosa",
+      "titulo": "Lo que propone el modelo lo aceptas cosa por cosa",
+      "cuando": "Antes del piloto",
       "escena": {
         "titulo": "Doña Lupe acaba de subir su carta",
         "pasos": [
@@ -506,7 +474,7 @@
           "items": [
             {
               "quien": "dueno",
-              "titulo": "Lo que propongo",
+              "titulo": "Lo que aprobaste",
               "nota": "Toca cada una, o ninguna",
               "tarjetas": [
                 {"t": "¿Lleva algo de esto?", "d": "Lo que no toques no se guarda"},
@@ -523,34 +491,19 @@
           ]
         }
       ],
-      "problema": [
-        "Van dos reglas más con ésta. Sólo propone lo que puede dar alergia: el chocolate del mole lo escribe el dueño.",
-        "Y sólo propone al subir una carta. Si falla, la revisión sale sin propuestas y no lo dice."
-      ],
+      "problema": ["El chocolate del mole no se propone, porque no está en la lista de alérgenos: lo escribe el dueño."],
       "relacion": ["E1"],
       "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md, «Lecturas aprobadas con la tarjeta E1», 14 a 16",
-      "opciones": [
-        {
-          "t": "Sí a las tres reglas",
-          "rec": true,
-          "efectos": ["Nada que el dueño no tocó llega al menú.", "Son unos toques más por platillo."]
-        },
-        {
-          "t": "Sí, pero con un botón para aceptar todo",
-          "efectos": ["Más rápido al subir la carta.", "Una almendra que nadie leyó puede salir en el menú."]
-        },
-        {
-          "t": "Que proponga todos los ingredientes, no sólo los que dan alergia",
-          "efectos": ["El renglón sale más completo.", "Hay más cosas que revisar, y más que pueden estar mal."]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
+      "tu_respuesta": "Sí a las tres reglas.",
+      "decision": "Se toca cada cosa por separado y no hay un botón para aceptar todo. Sólo propone lo que puede dar alergia. Y sólo propone al subir una carta: si falla, la revisión sale sin propuestas y no lo dice.",
+      "quien": "La segunda maestra, con T-4.85, después de T-4.82.",
+      "tu_parte": "Nada."
     },
     {
-      "id": "B38", "seccion": "decidir", "grupo": "mesa",
-      "corto": "Si dice «sin queso» o «leche de coco», ¿se enseña?",
-      "titulo": "Un platillo dice «sin queso» o «leche de almendra» y alguien filtra Lácteos: ¿se lo enseñamos?",
-      "cuando": "Sin prisa: entra después de v0.3.0",
+      "id": "B38", "seccion": "por_hacer", "grupo": "mesa",
+      "corto": "«Sin queso» también se enseña",
+      "titulo": "«Sin queso» y «leche de coco» también se enseñan a quien filtra",
+      "cuando": "Después de la v0.3.0, antes del piloto",
       "escena": {
         "titulo": "Ana es alérgica a la leche",
         "pasos": [
@@ -575,13 +528,13 @@
           "items": [
             {
               "quien": "comensal",
-              "titulo": "Lo aprobado",
+              "titulo": "Como estaba",
               "nota": "Carta decide que esas frases quieren decir «no lleva»",
               "tarjetas": [{"t": "Latte", "d": "$55.00"}, {"t": "Risotto de hongos", "d": "$165.00"}]
             },
             {
               "quien": "comensal",
-              "titulo": "Lo que propongo",
+              "titulo": "Lo que aprobaste",
               "nota": "Ana lee la frase y decide ella",
               "tarjetas": [
                 {"t": "Latte", "d": "Dice \"leche de almendra\": pregunta", "color": "amarillo"},
@@ -592,31 +545,23 @@
         }
       ],
       "problema": [
-        "La última revisión probó 403 textos inventados. En 19, el platillo llevaba el alérgeno y Carta callaba: diez decían «sin…» y nueve, algo como «leche de almendra». Ya está corregido en el código que entra después de la v0.3.0, contestes lo que contestes: ahí no calla en ninguno. Pero en tres revisiones, cada vez salieron otros.",
-        "El costo es un aviso de más: «Pan sin gluten» diría «Dice \"sin gluten\": pregunta». En los 59 platillos de nuestras cartas de prueba no saldría ninguno; en la carta de un restaurante real no está medido.",
-        "De las cosas con nombre parecido, sólo se enseñarían las leches y las harinas («leche de coco», «harina de arroz»), porque el platillo puede llevar además otra. «Cerveza clara» con el filtro de Huevo seguiría sin aviso: si avisáramos de todo, dejarían de creernos.",
+        "La última revisión probó 403 textos inventados. En 19, el platillo llevaba el alérgeno y Carta callaba: diez decían «sin…» y nueve, algo como «leche de almendra». Ya está corregido en el código que entra después de la v0.3.0: ahí no calla en ninguno. Pero en tres revisiones, cada vez salieron otros.",
+        "El costo es un aviso de más: «Pan sin gluten» dirá «Dice \"sin gluten\": pregunta». En los 59 platillos de nuestras cartas de prueba no sale ninguno; en la carta de un restaurante real no está medido.",
+        "De las cosas con nombre parecido, sólo se enseñan las leches y las harinas («leche de coco», «harina de arroz»), porque el platillo puede llevar además otra. «Cerveza clara» con el filtro de Huevo sigue sin aviso: si avisáramos de todo, dejarían de creernos.",
         "En tu panel no cambia nada: «sin queso» no marca Lácteos."
       ],
       "relacion": ["E1"],
       "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md, reglas 3 y 4 y AC-47.3; revisión de T-4.81 y sus 403 textos, que entran con esa tarea (25 de diciembre de 2026); con la versión final (226b7d2f), 0 callan. Medido por T-4.81: en esos 403 textos, escritos para probar el «sin», 86 platillos ganarían un aviso y 28 no tenían ninguno; en los 22 de la semilla y los 37 de dos PDF de prueba, ninguno",
-      "opciones": [
-        {
-          "t": "Sí, con las palabras de la carta: «Dice \"sin queso\": pregunta», «Dice \"leche de coco\": pregunta»",
-          "rec": true,
-          "efectos": ["Es verdad siempre, y un error nuestro al leer deja de ser peligroso."]
-        },
-        {
-          "t": "No: si Carta entiende que no lleva, sale sin aviso",
-          "efectos": ["La lista se ve más limpia.", "Si Carta lee mal la frase, quien tiene la alergia no ve nada."]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
+      "tu_respuesta": "Sí, con las palabras de la carta: «Dice \"sin queso\": pregunta», «Dice \"leche de coco\": pregunta».",
+      "decision": "Con el filtro puesto, Carta no decide que esas frases quieren decir «no lleva»: enseña la frase y pide preguntar. De las cosas con nombre parecido, sólo las leches y las harinas.",
+      "quien": "La segunda maestra, con T-4.91, encima de lo que ya está escrito de los alérgenos (T-4.81 y T-4.84).",
+      "tu_parte": "Nada."
     },
     {
-      "id": "B39", "seccion": "decidir", "grupo": "mesa",
-      "corto": "¿El aviso también al abrir el platillo?",
-      "titulo": "«Dice \"queso\": pregunta» sale en la lista. ¿También al abrir el platillo?",
-      "cuando": "Sin prisa: entra después de v0.3.0",
+      "id": "B39", "seccion": "por_hacer", "grupo": "mesa",
+      "corto": "El aviso, también al abrir el platillo",
+      "titulo": "El aviso sale también al abrir el platillo",
+      "cuando": "Después de la v0.3.0, antes del piloto",
       "escena": {
         "titulo": "Beto filtra Lácteos y abre la sopa",
         "pasos": [
@@ -637,13 +582,13 @@
           "items": [
             {
               "quien": "comensal",
-              "titulo": "Lo aprobado",
+              "titulo": "Como estaba",
               "nota": "El aviso se quedó en la lista",
               "tarjetas": [{"t": "Sopa de tortilla", "d": "El restaurante no declaró alérgenos en este platillo"}, {"t": "Agregar"}]
             },
             {
               "quien": "comensal",
-              "titulo": "Lo que propongo",
+              "titulo": "Lo que aprobaste",
               "nota": "El aviso, junto al botón de agregar",
               "tarjetas": [{"t": "Sopa de tortilla", "d": "Dice \"queso\": pregunta", "color": "amarillo"}, {"t": "Agregar"}]
             }
@@ -653,17 +598,16 @@
       "problema": ["Es la pantalla donde se agrega a la orden. Quien llega ahí ya no ve la lista."],
       "relacion": ["E1"],
       "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md, AC-47.3; frontend/src/comensal/platillo/Platillo.tsx",
-      "opciones": [
-        {"t": "Sí, también ahí", "rec": true, "efectos": ["Lo lee justo antes de agregar."]},
-        {"t": "No, sólo en la lista", "efectos": ["Las dos pantallas parecen decir cosas distintas."]},
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
+      "tu_respuesta": "Sí, también ahí.",
+      "decision": "«Dice \"queso\": pregunta» se lee en la lista y en la pantalla donde se agrega a la orden.",
+      "quien": "La segunda maestra, con T-4.91, encima de lo que ya está escrito de los alérgenos (T-4.81 y T-4.84).",
+      "tu_parte": "Nada."
     },
     {
-      "id": "B40", "seccion": "decidir", "grupo": "mesa",
-      "corto": "El título del filtro de alérgenos",
-      "titulo": "El filtro se llama «Sin estos alérgenos». ¿Lo cambiamos?",
-      "cuando": "Sin prisa: entra después de v0.3.0",
+      "id": "B40", "seccion": "por_hacer", "grupo": "mesa",
+      "corto": "«Alérgenos que evitas»",
+      "titulo": "El filtro se llama «Alérgenos que evitas»",
+      "cuando": "Después de la v0.3.0, antes del piloto",
       "escena": {
         "titulo": "Ana abre los filtros",
         "pasos": [
@@ -693,11 +637,10 @@
       ],
       "relacion": ["E1"],
       "fuente": "frontend/src/comensal/menu/HojaFiltros.tsx; revisión de T-4.81 (25 de diciembre de 2026)",
-      "opciones": [
-        {"t": "«Alérgenos que evitas»", "rec": true, "efectos": ["No promete nada que Carta no sepa."]},
-        {"t": "Dejarlo como está", "efectos": ["Es más corto de entender, y promete de más."]},
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
+      "tu_respuesta": "«Alérgenos que evitas».",
+      "decision": "El título deja de decir «Sin estos alérgenos», que prometía algo que Carta no sabe.",
+      "quien": "La segunda maestra, con T-4.91, encima de lo que ya está escrito de los alérgenos (T-4.81 y T-4.84).",
+      "tu_parte": "Nada."
     },
     {
       "id": "B31", "seccion": "por_hacer",
@@ -1848,10 +1791,10 @@
         }
       ],
       "problema": [
-        "Leo «el dueño lo revisa» así: una propuesta que nadie tocó no se publica, y no hay un botón para aceptarlas todas. El modelo puede equivocarse, y una almendra que nadie revisó es justo lo que no debe salir en el menú. Lo confirmas en B37.",
+        "Leo «el dueño lo revisa» así: una propuesta que nadie tocó no se publica, y no hay un botón para aceptarlas todas. El modelo puede equivocarse, y una almendra que nadie revisó es justo lo que no debe salir en el menú. Lo confirmaste en B37.",
         "Una sola lista dice qué palabra es qué alérgeno («queso» es lácteo). Hoy la escribimos nosotros: antes del piloto la tiene que leer alguien de cocina."
       ],
-      "quien": "La segunda maestra lanza sus cinco tareas, una detrás de otra (T-4.81, T-4.84, T-4.82, T-4.85 y T-4.83).",
+      "quien": "La segunda maestra. T-4.81 y T-4.84 están terminadas y entran después de la v0.3.0. Siguen T-4.91 (B38, B39 y B40), T-4.82, T-4.85 y T-4.83.",
       "tu_parte": "P21: pasarle la lista de palabras a alguien de cocina.",
       "cuando": "Antes del piloto",
       "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md; 04 §11, fila de las respuestas de la Fase 2 (12 de noviembre, pregunta 11) y fila del 25 de diciembre"

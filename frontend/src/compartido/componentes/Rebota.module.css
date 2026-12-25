@@ -1,6 +1,11 @@
 .base {
   transform-origin: left center;
 }
+/* El `span` de dentro se recrea con cada cambio. Si recibiera el clic y cambiara entre apretar y soltar el ratón, el
+   navegador no lo daría por hecho y el botón que lo contiene no respondería: que lo reciba siempre el de fuera. */
+.base > span {
+  pointer-events: none;
+}
 .rebota {
   display: inline-block;
   transform-origin: left center;
