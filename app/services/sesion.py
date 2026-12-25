@@ -83,6 +83,7 @@ from app.db.models import (
 )
 from app.services import analitica
 from app.services.alertas import Vigilante
+from app.services.listas_fijas import no_en_fijos
 
 if TYPE_CHECKING:
     from app.services.assets import Almacen
@@ -914,8 +915,8 @@ async def dudas_pendientes(sesion: AsyncSession, sesion_ids: Sequence[UUID]) -> 
         .where(
             DudaMesa.sesion_id.in_(sesion_ids),
             DudaMesa.resuelta_en.is_(None),
-            sobre.estado.not_in(ESTADOS_MIEMBRO_SIN_LUGAR),
-            por.estado.not_in(ESTADOS_MIEMBRO_SIN_LUGAR),
+            no_en_fijos(sobre.estado, ESTADOS_MIEMBRO_SIN_LUGAR),
+            no_en_fijos(por.estado, ESTADOS_MIEMBRO_SIN_LUGAR),
             por.unido_en < sobre.unido_en,
         )
         .order_by(DudaMesa.creada_en, DudaMesa.id)
