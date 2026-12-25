@@ -92,7 +92,7 @@ Camarones a la diabla|Muy picantes. Con arroz y pan|MG
 Camarones al coco|Empanizados con coco rallado, salsa de mango|MGK
 Camarones momia|Envueltos en tocino, rellenos de queso|ML
 Pulpo a las brasas|Papas, alioli, paprika|MH
-Pulpo encebollado|Sin gluten. Sin lactosa.|M
+Pulpo encebollado|Sin gluten. Sin lactosa.|ML
 Arroz a la tumbada|Camarón, jaiba, pescado, almeja|MP
 Sopa de mariscos|Camarón, pulpo, jaiba, almeja (picosa)|M
 Chilpachole|De jaiba o camarón|M
@@ -307,7 +307,7 @@ Orejas|Hojaldre y azúcar|G
 Empanada de atún|Hojaldre, atún, jitomate|GP
 Rosca de reyes|Pan, huevo, mantequilla, ate|GHL
 Bisquet|Mantequilla y mermelada|L
-Croissant de almendra|Crema de almendra, almendra fileteada|N
+Croissant de almendra|Crema de almendra, almendra fileteada|NL
 Croissant de jamón y queso|Recién horneado|L
 Churros|6 pzas con cajeta o lechera|L
 Churros|Sin azúcar. Relleno: cajeta, chocolate|L
@@ -397,12 +397,12 @@ Trucha almendrada|Mantequilla, almendra|PNL
 Costillas BBQ|Mostaza y miel, 1/2 rack|T
 Carne tártara|Cruda, con mostaza y sin huevo|T
 Bebida de avena|Sin leche|G
-Smoothie verde|Espinaca, plátano, leche de almendra (sin lactosa)|N
+Smoothie verde|Espinaca, plátano, leche de almendra (sin lactosa)|NL
 Smoothie de cacahuate|Crema de cacahuate, plátano, leche|CL
 Proteína|Suero de leche, plátano, crema de almendra|LN
 Panqué de limón|Sin gluten. Lleva almendra|N
 Panqué de naranja|Harina, yogurt griego|GL
 Muffin de arándano|Avena, huevo, sin azúcar|GH
 Bolitas de energía|Avena, crema de cacahuate, coco|GCK
-Barra de cereal|Avena, nuez, miel. Sin lactosa|GN
+Barra de cereal|Avena, nuez, miel. Sin lactosa|GNL
 Tostadas de harina horneada|Sin queso|G

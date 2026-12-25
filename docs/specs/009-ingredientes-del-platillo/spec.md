@@ -276,7 +276,7 @@ Ninguna. Calvin contestó las cuatro el 25 de diciembre de 2026, en la página d
 
 Todo el 25 de diciembre de 2026, en la máquina de la sesión: sobre `2b23e37`, y las palabras otra vez sobre `88e8060`, con la lista ya unida. Los guiones no se guardaron en el repositorio.
 
-- **Escrito y sin marcar:** las reglas y el anexo (210 palabras y 27 excepciones), ejecutados sobre el nombre, la descripción y las variantes. En la semilla, 5 de 22 platillos: esquites (mayonesa), sopa de tortilla (queso, panela, crema), pescado zarandeado (robalo), pastel de elote (helado) y churros (cajeta). En los dos PDF de prueba, 9 de 37. Ninguna carta trae contradicciones de etiqueta, y ninguna es de un restaurante real. Con la lista sin unir (81 palabras) salían los mismos. También se ejecutaron 39 casos difíciles, con los ejemplos de las reglas 1 a 5 dentro; las reglas 6 a 9 son de pantalla y no hay nada que ejecutar todavía.
+- **Escrito y sin marcar:** las reglas y el anexo (210 palabras y 24 excepciones), ejecutados sobre el nombre, la descripción y las variantes. En la semilla, 5 de 22 platillos: esquites (mayonesa), sopa de tortilla (queso, panela, crema), pescado zarandeado (robalo), pastel de elote (helado) y churros (cajeta). En los dos PDF de prueba, 9 de 37. Ninguna carta trae contradicciones de etiqueta, y ninguna es de un restaurante real. Con la lista sin unir (81 palabras) salían los mismos. También se ejecutaron 39 casos difíciles, con los ejemplos de las reglas 1 a 5 dentro; las reglas 6 a 9 son de pantalla y no hay nada que ejecutar todavía.
 - **Sin ningún alérgeno marcado:** 15 de los 22 platillos de la semilla.
 - **Descripciones que ya enumeran algo:** 14 de 22 (traen al menos una coma).
 - **Conteos del filtro (AC-47.2):** el buscador y los filtros de hoy, ejecutados sobre los 22 platillos de la semilla: 18, 17, 2, 4 y 1.
@@ -309,7 +309,7 @@ Todo el 25 de diciembre de 2026, en la máquina de la sesión: sobre `2b23e37`, 
 
   Leer el PDF de una carta de 40 platillos cuesta unos 2 MXN, con los mismos precios y tipo de cambio ([costo por restaurante §3.5](../../research/2026-11-13-planes-y-costo-por-restaurante.md), 13 de noviembre de 2026). El razonamiento del modelo no está contado. **El límite es 8,000 tokens de salida** [supuesto]: alcanza para unos 200 platillos, que costarían 3.8 MXN. Una carta más larga se corta ahí y sale sin propuestas; lo más que gastaría, con los 1,000 platillos que se pueden confirmar, son 6.8 MXN. Sus tokens se suman a los de la importación, y la cuota de 10 lecturas al día no cambia.
 - **Copia sin conexión:** el teléfono ya guarda el menú completo, así que el dato va incluido.
-- **Peso de la página:** la lista ya viaja con la carta desde T-4.76; se suman 27 excepciones y unas frases. `presupuesto.mjs` lo vigila.
+- **Peso de la página:** la lista ya viaja con la carta desde T-4.76; se suman 24 excepciones y unas frases. `presupuesto.mjs` lo vigila.
 - **Textos legales:** `docs/legal/terminos.md` (líneas 40, 41, 72 y 114) y `docs/piloto/acuerdo.md` (43, 88 y 105) hablan de alérgenos. Habría que sumar qué lleva el platillo, con el abogado. La que más importa es la 105: el restaurante responde de los alérgenos que confirmó, y ahora algunos los marcará el panel. Hay que preguntar quién responde de uno que el panel marcó de más o dejó sin marcar, y de un «¿Qué lleva?» que propuso el modelo y el dueño tocó.
 - **Criterios que se tocan:** AC-44.23 se amplía con una columna. AC-05.2 y AC-05.3 no cambian: siguen el conteo y el aviso permanente. Las reglas las aplican el panel y el teléfono, no el servidor.
 
@@ -386,9 +386,9 @@ Las palabras van en singular; el plural sale solo, también en las frases de aba
 
 | No marca | Cuando dice |
 |---|---|
-| Lácteos | leche de coco, leche de almendra, leche de soya, leche de avena, leche de arroz, leche de tigre, crema de cacahuate, crema de coco, crema de almendra, mantequilla de cacahuate, mantequilla de almendra, queso de puerco, té helado, café helado |
+| Lácteos | leche de coco, leche de almendra, leche de soya, leche de avena, leche de arroz, leche de tigre, crema de cacahuate, crema de coco, mantequilla de cacahuate, mantequilla de almendra, queso de puerco, té helado, café helado |
 | Huevo | cerveza clara |
-| Gluten | harina de arroz, harina de maíz, harina de almendra, harina de coco, harina de garbanzo, pasta de chile, pasta de achiote, pasta de tamarindo, pasta de jitomate, pasta de ajonjolí, pasta de almendra |
+| Gluten | harina de arroz, harina de maíz, harina de almendra, harina de coco, harina de garbanzo, pasta de achiote, pasta de tamarindo, pasta de ajonjolí, pasta de almendra |
 | Nueces y frutos secos | nuez moscada |
 
 Si el mismo trozo nombra otro alérgeno, ése sí avisa: «leche de almendra» avisa de Nueces.
