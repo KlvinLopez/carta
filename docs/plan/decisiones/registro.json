@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-25",
-  "actualizado_texto": "25 de diciembre de 2026: hay seis preguntas. La primera decide si la v0.3.0 espera al arreglo de las comandas sin sonar (B41); la segunda es nueva y sale de ahí: el teléfono que cree estar conectado y no lo está (B42). Las otras cuatro son de alérgenos y no tienen prisa (B37 a B40). En B41 cambiaron dos frases de lo que explica, no sus opciones. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
+  "actualizado_texto": "25 de diciembre de 2026: aprobaste el arreglo de las comandas que podían quedarse sin sonar (B41) y el del teléfono que se queda sin conexión y no lo sabe (B42). Quedan cuatro preguntas, todas de alérgenos y sin prisa (B37 a B40). De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
   "edicion": "2026-12-25-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -339,149 +339,6 @@
   ],
   "tarjetas": [
     {
-      "id": "B41", "seccion": "decidir", "grupo": "mesa",
-      "corto": "Que ninguna comanda se quede sin sonar",
-      "titulo": "Al leer un cambio, ¿que el teléfono diga qué versión espera?",
-      "cuando": "La v0.3.0 la espera, salvo que elijas publicarla sin esto",
-      "escena": {
-        "titulo": "Martes, noche tranquila en La Ceiba",
-        "pasos": [
-          {"a": "comensal", "como": "Ana, mesa 7", "t": "Manda su pedido. Es la única mesa ocupada."},
-          {"a": "carta", "como": "Carta", "t": "Avisa al teléfono del mesero: hay algo nuevo."},
-          {
-            "a": "mesero",
-            "como": "Luis, mesero",
-            "t": "Su teléfono lee, pero le contesta una mitad del servidor que va atrasada y todavía no se enteró. No ve la comanda ni le suena.",
-            "tipo": "alerta"
-          },
-          {
-            "a": "mesero",
-            "como": "Luis, mesero",
-            "t": "No hay otro movimiento que lo despierte. En una prueba, con esa mitad atrasada a propósito, 40 segundos después seguía sin verla.",
-            "tipo": "alerta"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Qué pasa cuando contesta la mitad atrasada",
-          "columnas": ["Regla de hoy", "Regla nueva"],
-          "filas": [
-            ["El teléfono", "Vuelve a leer una vez y se conforma", "Dice qué versión espera, y vuelve a leer una vez"],
-            ["El servidor", "Contesta lo que recuerda", "Si no tiene esa versión, la lee de la base antes de contestar"],
-            ["Mesas y comandas", "Cada una por su lado", "Sólo cuentan como leídas si son de la misma versión"],
-            ["Si algo falla", "Hasta 25 s atrasado, o hasta el siguiente cambio", "El latido lo corrige: unos 25 s"]
-          ]
-        }
-      ],
-      "problema": [
-        "Es prevención: sólo lo hemos visto al provocarlo, atrasando 0.7 segundos una mitad del servidor. Con la sala de 40 mesas llena y sin atrasar nada, no pasó en 6,828 lecturas del personal.",
-        "Cuántas veces pasaría en un restaurante de verdad no está medido. Si pasa, nadie se entera hasta que algo más cambie en el restaurante; el riesgo es la noche tranquila.",
-        "El mismo hueco puede esconderle a un comensal su propia orden unos 25 segundos si recarga la página justo después de pedir: le sale vacía. No se pierde, está en el servidor, pero podría pedirla dos veces. También se vio sólo al provocarlo, y el arreglo cierra los dos casos.",
-        "El arreglo ya está escrito y revisado: sólo espera tu respuesta. Cuesta poco: el servidor leyó la base de más en 20 de 2,871 lecturas del personal.",
-        "No lo quita todo: si la mitad atrasada es la que da el aviso, algo que ya se veía puede desaparecer un momento y volver solo, o sonar una vez de más. Con la regla de hoy también pasa, y más seguido.",
-        "Producción no lo tiene: la app del personal se estrena con esta versión.",
-        "Cambia dos textos que aprobaste: la regla AC-40.2 y la decisión de los avisos en vivo (ADR-018), que además precisa tres cosas: lo que dijo una conexión ya cerrada sólo cuenta para la lectura que nació de ese aviso; al volver a la app o a la red, el teléfono dice cuál es la última versión que leyó completa, para que no le contesten algo anterior; y si el servidor deja de recibir avisos, cada lectura va a la base. Los demás plazos siguen igual.",
-        "El texto nuevo de AC-40.2: «CUANDO un teléfono abra la línea, EL sistema DEBERÁ mandarle primero la versión vigente de su estado, y con cada aviso la versión nueva; el teléfono sólo DEBERÁ pedir el estado si esa versión no es la suya, y al pedirlo DEBERÁ decir cuál espera. SI quien contesta no la tiene y su copia empezó a leerse hace 0.25 s o más, ENTONCES DEBERÁ leer la base antes de responder; y SI aun así la respuesta no trae la versión esperada, el teléfono DEBERÁ repetir la lectura una vez. El personal y el dueño leen las mesas y las comandas, y sólo DEBERÁN darse por leídas cuando las dos son de la misma versión.»"
-      ],
-      "relacion": [],
-      "fuente": "docs/plan/01_Alcance_v1.md, AC-40.2; docs/mvp/adr/ADR-018-entrega-por-eventos.md, punto 3; informe de T-4.87 (25 de diciembre de 2026, en su rama): 0 lecturas con comandas viejas en 3,437 con el teléfono nuevo y 3,391 con el de antes, sin atraso provocado; lecturas de más, 20 de 2,871 con su última ronda. La orden del comensal al recargar, en Chromium y con una mitad atrasada a propósito 0.7, 1.5 y 5 s: con el código de hoy tardó más de 15 s en 23 de 24 vueltas (25.4 s como mucho); con el arreglo, en ninguna de 24 (0.3 s como mucho). Lo que desaparece un momento, en corridas al azar con sucesos apretados a propósito: 1,002 veces en 12,000 con el código de hoy y 364 con el arreglo; avisos sonoros de más, 76 y 30 en 6,000. Corrige la cifra anterior de esta tarjeta (98 de 751), que contaba versiones distintas y no comandas perdidas",
-      "opciones": [
-        {
-          "t": "Sí, con la regla nueva",
-          "rec": true,
-          "efectos": [
-            "La comanda se ve y suena aunque una mitad del servidor vaya atrasada, y el comensal que recarga ve su orden."
-          ]
-        },
-        {
-          "t": "Publicar la v0.3.0 sin esto, y que entre en la siguiente",
-          "efectos": [
-            "La app del personal se estrena con la regla de hoy: si una mitad del servidor se atrasa, una comanda puede quedarse sin sonar.",
-            "Hoy no adelanta la fecha: la v0.3.0 también espera tus pasos P11 y P12."
-          ]
-        },
-        {
-          "t": "No: sólo que el teléfono repita más veces",
-          "efectos": ["Baja el atraso de 25 segundos.", "No arregla la comanda que no suena."]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
-    },
-    {
-      "id": "B42", "seccion": "decidir", "grupo": "mesa",
-      "corto": "El teléfono que se quedó sin conexión y no lo sabe",
-      "titulo": "Si la conexión se queda callada, ¿que el teléfono la dé por caída a los 40 segundos?",
-      "cuando": "Antes del piloto; no detiene la v0.3.0",
-      "escena": {
-        "titulo": "Viernes, 20:30, se cae el internet del local",
-        "pasos": [
-          {
-            "a": "carta",
-            "como": "Carta",
-            "t": "Mantiene una conexión abierta con el teléfono de Luis y le manda una señal de vida cada 25 segundos."
-          },
-          {
-            "a": "mesero",
-            "como": "Luis, mesero",
-            "t": "El módem deja de pasar datos, pero no corta. Su teléfono sigue en el wifi y no recibe ningún error."
-          },
-          {"a": "comensal", "como": "Ana, mesa 7", "t": "Manda su pedido con sus datos móviles. Al servidor sí llega."},
-          {
-            "a": "mesero",
-            "como": "Luis, mesero",
-            "t": "No ve la comanda, no le suena y la pantalla no le dice que está sin conexión. En una prueba siguió así 6 minutos.",
-            "tipo": "alerta"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Cuánto tarda en verse la comanda, medido el 25 de diciembre",
-          "columnas": ["Hoy", "Con la regla nueva"],
-          "filas": [
-            ["Conexión sana", "0.2 a 0.3 s", "Igual"],
-            [
-              "Algo en medio deja de pasar datos, sin cortar",
-              "No se vio en 6 minutos",
-              "A los 40 s la da por caída y vuelve a preguntar"
-            ],
-            ["Se pierden todos los datos", "7 min 25 s", "A los 40 s vuelve a preguntar, y si no puede, lo dice"]
-          ]
-        }
-      ],
-      "problema": [
-        "El servidor ya manda la señal de vida, pero el teléfono no se fija en si deja de llegar. Pasa en los tres: comensal, personal y dueño.",
-        "Se probó en Chromium con la app del personal, una vez por caso y cortando a propósito. No sabemos cada cuánto pasa en un restaurante de verdad ni cuánto tarda un iPhone en notarlo solo.",
-        "La comanda no se pierde: está en el servidor y se ve al salir de la app y volver, si hay internet.",
-        "Los 40 segundos son un supuesto: los 25 de la señal más 15 de margen.",
-        "El texto nuevo, AC-40.13: «SI con la página visible la línea pasa más de 40 s sin ningún mensaje, ENTONCES el teléfono DEBERÁ darla por caída, leer su estado y abrir otra; si no lo consigue, DEBERÁ seguir preguntando como dice AC-40.5.»"
-      ],
-      "relacion": ["B41"],
-      "fuente": "frontend/src/compartido/eventos/canal.ts, armarRespaldo: tras una señal con versión, el respaldo se vuelve a armar y nunca lee; docs/plan/01_Alcance_v1.md, AC-40.5; medido por la segunda maestra el 25 de diciembre de 2026 en Chromium, contra la API en local: tras la primera señal, sin verse en 6 min con un intermediario que calla, y 7 min 25 s perdiendo todos los paquetes; antes de la primera señal, 56.5 y 56.4 s",
-      "opciones": [
-        {
-          "t": "Sí, antes del piloto y sin detener la v0.3.0",
-          "rec": true,
-          "efectos": ["En menos de un minuto el teléfono vuelve a preguntar o avisa que está sin conexión."]
-        },
-        {
-          "t": "Sí, y que la v0.3.0 la espere",
-          "efectos": [
-            "La app del personal se estrena ya con esto.",
-            "La v0.3.0 espera una tarea más, que empieza cuando entre B41."
-          ]
-        },
-        {
-          "t": "Dejarlo para después del piloto",
-          "efectos": ["En el piloto, un corte así deja al mesero sin comandas y sin saberlo."]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
-    },
-    {
       "id": "B37", "seccion": "decidir", "grupo": "mesa",
       "corto": "Lo que propone el modelo: ¿así se acepta?",
       "titulo": "Cuando el modelo propone qué lleva un platillo, ¿lo acepta el dueño cosa por cosa?",
@@ -698,6 +555,117 @@
         {"t": "Dejarlo como está", "efectos": ["Es más corto de entender, y promete de más."]},
         {"t": "Otra (escríbela)", "otra": true}
       ]
+    },
+    {
+      "id": "B41", "seccion": "por_hacer", "grupo": "mesa",
+      "corto": "Que ninguna comanda se quede sin sonar",
+      "titulo": "Al leer un cambio, el teléfono dice qué versión espera",
+      "cuando": "Antes de la v0.3.0",
+      "escena": {
+        "titulo": "Martes, noche tranquila en La Ceiba",
+        "pasos": [
+          {"a": "comensal", "como": "Ana, mesa 7", "t": "Manda su pedido. Es la única mesa ocupada."},
+          {"a": "carta", "como": "Carta", "t": "Avisa al teléfono del mesero: hay algo nuevo."},
+          {
+            "a": "mesero",
+            "como": "Luis, mesero",
+            "t": "Su teléfono lee, pero le contesta una mitad del servidor que va atrasada y todavía no se enteró. No ve la comanda ni le suena.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "mesero",
+            "como": "Luis, mesero",
+            "t": "No hay otro movimiento que lo despierte. En una prueba, con esa mitad atrasada a propósito, 40 segundos después seguía sin verla.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué pasa cuando contesta la mitad atrasada",
+          "columnas": ["Regla de hoy", "Regla nueva"],
+          "filas": [
+            ["El teléfono", "Vuelve a leer una vez y se conforma", "Dice qué versión espera, y vuelve a leer una vez"],
+            ["El servidor", "Contesta lo que recuerda", "Si no tiene esa versión, la lee de la base antes de contestar"],
+            ["Mesas y comandas", "Cada una por su lado", "Sólo cuentan como leídas si son de la misma versión"],
+            ["Si algo falla", "Hasta 25 s atrasado, o hasta el siguiente cambio", "El latido lo corrige: unos 25 s"]
+          ]
+        }
+      ],
+      "problema": [
+        "Es prevención: sólo lo hemos visto al provocarlo, atrasando 0.7 segundos una mitad del servidor. Con la sala de 40 mesas llena y sin atrasar nada, no pasó en 6,828 lecturas del personal.",
+        "Cuántas veces pasaría en un restaurante de verdad no está medido. Si pasa, nadie se entera hasta que algo más cambie en el restaurante; el riesgo es la noche tranquila.",
+        "El mismo hueco puede esconderle a un comensal su propia orden unos 25 segundos si recarga la página justo después de pedir: le sale vacía. No se pierde, está en el servidor, pero podría pedirla dos veces. También se vio sólo al provocarlo, y el arreglo cierra los dos casos.",
+        "Cuesta poco: el servidor leyó la base de más en 20 de 2,871 lecturas del personal.",
+        "No lo quita todo: si la mitad atrasada es la que da el aviso, algo que ya se veía puede desaparecer un momento y volver solo, o sonar una vez de más. Con la regla de hoy también pasa, y más seguido.",
+        "Producción no lo tiene: la app del personal se estrena con esta versión.",
+        "Cambia dos textos que aprobaste: la regla AC-40.2 y la decisión de los avisos en vivo (ADR-018), que además precisa tres cosas: lo que dijo una conexión ya cerrada sólo cuenta para la lectura que nació de ese aviso; al volver a la app o a la red, el teléfono dice cuál es la última versión que leyó completa, para que no le contesten algo anterior; y si el servidor deja de recibir avisos, cada lectura va a la base. Los demás plazos siguen igual.",
+        "El texto nuevo de AC-40.2: «CUANDO un teléfono abra la línea, EL sistema DEBERÁ mandarle primero la versión vigente de su estado, y con cada aviso la versión nueva; el teléfono sólo DEBERÁ pedir el estado si esa versión no es la suya, y al pedirlo DEBERÁ decir cuál espera. SI quien contesta no la tiene y su copia empezó a leerse hace 0.25 s o más, ENTONCES DEBERÁ leer la base antes de responder; y SI aun así la respuesta no trae la versión esperada, el teléfono DEBERÁ repetir la lectura una vez. El personal y el dueño leen las mesas y las comandas, y sólo DEBERÁN darse por leídas cuando las dos son de la misma versión.»"
+      ],
+      "relacion": [],
+      "fuente": "docs/plan/01_Alcance_v1.md, AC-40.2; docs/mvp/adr/ADR-018-entrega-por-eventos.md, punto 3; informe de T-4.87 (25 de diciembre de 2026, en su rama): 0 lecturas con comandas viejas en 3,437 con el teléfono nuevo y 3,391 con el de antes, sin atraso provocado; lecturas de más, 20 de 2,871 con su última ronda. La orden del comensal al recargar, en Chromium y con una mitad atrasada a propósito 0.7, 1.5 y 5 s: con el código de hoy tardó más de 15 s en 23 de 24 vueltas (25.4 s como mucho); con el arreglo, en ninguna de 24 (0.3 s como mucho). Lo que desaparece un momento, en corridas al azar con sucesos apretados a propósito: 1,002 veces en 12,000 con el código de hoy y 364 con el arreglo; avisos sonoros de más, 76 y 30 en 6,000. Corrige la cifra anterior de esta tarjeta (98 de 751), que contaba versiones distintas y no comandas perdidas",
+      "tu_respuesta": "Dale (a la pregunta «¿Apruebas B41 y B42 como te las recomiendo?»).",
+      "decision": "Si contesta una mitad del servidor que va atrasada, lee la base antes de responder, y el teléfono repite la lectura una vez. Las mesas y las comandas sólo cuentan como leídas si son de la misma versión. La v0.3.0 sale con esto.",
+      "quien": "La segunda maestra, con T-4.87: ya está escrita y revisada, y es lo siguiente que entra a master.",
+      "tu_parte": "Nada."
+    },
+    {
+      "id": "B42", "seccion": "por_hacer", "grupo": "mesa",
+      "corto": "El teléfono que se quedó sin conexión y no lo sabe",
+      "titulo": "Si la conexión se queda callada, el teléfono la da por caída a los 40 segundos",
+      "cuando": "Antes del piloto",
+      "escena": {
+        "titulo": "Viernes, 20:30, se cae el internet del local",
+        "pasos": [
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "Mantiene una conexión abierta con el teléfono de Luis y le manda una señal de vida cada 25 segundos."
+          },
+          {
+            "a": "mesero",
+            "como": "Luis, mesero",
+            "t": "El módem deja de pasar datos, pero no corta. Su teléfono sigue en el wifi y no recibe ningún error."
+          },
+          {"a": "comensal", "como": "Ana, mesa 7", "t": "Manda su pedido con sus datos móviles. Al servidor sí llega."},
+          {
+            "a": "mesero",
+            "como": "Luis, mesero",
+            "t": "No ve la comanda, no le suena y la pantalla no le dice que está sin conexión. En una prueba siguió así 6 minutos.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Cuánto tarda en verse la comanda, medido el 25 de diciembre",
+          "columnas": ["Hoy", "Con la regla nueva"],
+          "filas": [
+            ["Conexión sana", "0.2 a 0.3 s", "Igual"],
+            [
+              "Algo en medio deja de pasar datos, sin cortar",
+              "No se vio en 6 minutos",
+              "A los 40 s la da por caída y vuelve a preguntar"
+            ],
+            ["Se pierden todos los datos", "7 min 25 s", "A los 40 s vuelve a preguntar, y si no puede, lo dice"]
+          ]
+        }
+      ],
+      "problema": [
+        "El servidor ya manda la señal de vida, pero el teléfono no se fija en si deja de llegar. Pasa en los tres: comensal, personal y dueño.",
+        "Se probó en Chromium con la app del personal, una vez por caso y cortando a propósito. No sabemos cada cuánto pasa en un restaurante de verdad ni cuánto tarda un iPhone en notarlo solo.",
+        "La comanda no se pierde: está en el servidor y se ve al salir de la app y volver, si hay internet.",
+        "Los 40 segundos son un supuesto: los 25 de la señal más 15 de margen.",
+        "El texto nuevo, AC-40.13: «SI con la página visible la línea pasa más de 40 s sin ningún mensaje, ENTONCES el teléfono DEBERÁ darla por caída, leer su estado y abrir otra; si no lo consigue, DEBERÁ seguir preguntando como dice AC-40.5.»"
+      ],
+      "relacion": ["B41"],
+      "fuente": "frontend/src/compartido/eventos/canal.ts, armarRespaldo: tras una señal con versión, el respaldo se vuelve a armar y nunca lee; docs/plan/01_Alcance_v1.md, AC-40.5; medido por la segunda maestra el 25 de diciembre de 2026 en Chromium, contra la API en local: tras la primera señal, sin verse en 6 min con un intermediario que calla, y 7 min 25 s perdiendo todos los paquetes; antes de la primera señal, 56.5 y 56.4 s",
+      "tu_respuesta": "Dale (a la pregunta «¿Apruebas B41 y B42 como te las recomiendo?»).",
+      "decision": "A los 40 segundos sin ninguna señal, el teléfono deja de fiarse de esa conexión, vuelve a preguntar y, si no puede, lo dice. Vale para el comensal, el personal y el dueño. Va antes del piloto y no detiene la v0.3.0.",
+      "quien": "La segunda maestra, con T-4.89. Empieza cuando T-4.87 (B41) esté en master, porque cambian el mismo archivo.",
+      "tu_parte": "Nada."
     },
     {
       "id": "B31", "seccion": "por_hacer",
