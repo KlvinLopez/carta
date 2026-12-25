@@ -472,3 +472,37 @@ describe('el toque no se pierde', () => {
     expect(ubicacion()).not.toBe('/admin/pedidos');
   });
 });
+
+describe('lo que quedó por quitar se deja de decir cuando ya no toca', () => {
+  const AL_SALIR = /no pudimos quitar los avisos de este teléfono/;
+
+  // @ac AC-45.21
+  it('tras recargar, el acceso lo sigue diciendo', async () => {
+    ponerMarca({ cuenta: await huellaDeCuenta(CUENTA), activado: true, porQuitar: true });
+    montar({ ruta: '/admin/acceso', sinSesion: true, suscrito: true, permiso: 'granted' });
+    expect(await screen.findByText(AL_SALIR, undefined, { timeout: 5000 })).toBeInTheDocument();
+  });
+
+  // @ac AC-45.21
+  it.each([CUENTA, 'ernesto@ejemplo.test'])('si después entra %s y su sesión se cierra sin «Salir», no lo dice', async (quien) => {
+    await marcar();
+    const { u, proveedor: p } = montar({ suscrito: true, permiso: 'granted' });
+    await panelListo();
+    const suscripcion = navegador.estado.suscripcion!;
+    const original = (suscripcion as unknown as { unsubscribe: () => Promise<boolean> }).unsubscribe;
+    sinBajaDelNavegador();
+    red.avisosCaidos = true;
+    await u.click(await screen.findByRole('button', { name: 'Salir' }, { timeout: 5000 }));
+    await screen.findByText(AL_SALIR);
+
+    Object.assign(suscripcion, { unsubscribe: original });
+    red.avisosCaidos = false;
+    act(() => p.entrar(quien));
+    await panelListo();
+    await waitFor(() => expect(leerMarca()?.porQuitar).toBeUndefined());
+    await act(async () => p.suscribir.mock.calls[0]![0](null, null)); // caducó, o se cerró en otra pestaña
+
+    await screen.findByRole('button', { name: 'Entrar con Google' }, { timeout: 5000 });
+    expect(screen.queryByText(AL_SALIR)).not.toBeInTheDocument();
+  }, 15_000);
+});

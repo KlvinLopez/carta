@@ -270,7 +270,11 @@ function Telefonos({ servicio, lista, restaurante, esDueno, conectarNumero, avis
     try {
       await conPlazo((signal) => servicio.quitar(t.id, signal));
       // El que se quitó es el que tiene en la mano: que el navegador también se dé de baja.
-      if (t.id === miId) await quitarEsteTelefono(servicio);
+      if (t.id === miId) {
+        await quitarEsteTelefono(servicio);
+        // Lo quitó a propósito y Carta ya no lo tiene: aunque el navegador tarde, no se le dirá «ya no recibe».
+        quitarMarca();
+      }
       setAviso('Teléfono quitado.');
     } catch (fallo) {
       if (esRechazo(fallo) && fallo.estado === 404) setAviso('Teléfono quitado.');

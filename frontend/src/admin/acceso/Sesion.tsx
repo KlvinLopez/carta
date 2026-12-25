@@ -153,6 +153,8 @@ export function SesionProvider({
               // Entrar limpia los avisos viejos («Tu sesión terminó», «Cancelaste el acceso»).
               setExpirada(false);
               setError(null);
+              // Lo que quedó sin quitar era de antes de entrar: quien entra lo revisa y, si sigue así, lo dice su panel.
+              setAvisosSinQuitar(false);
             }
             setEstado(usuario ? { tipo: 'con-sesion', usuario } : { tipo: 'sin-sesion' });
             prepararGoogle(p);

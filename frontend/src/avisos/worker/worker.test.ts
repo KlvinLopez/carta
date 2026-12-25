@@ -213,3 +213,27 @@ describe('el worker de avisos', () => {
     expect(destinoDelToque(ALCANCE, null)).toEqual({ a: 'pagina', ruta: '/admin/avisos/' });
   });
 });
+
+describe('el acuse y lo guardado no se esperan', () => {
+  const iphone = (title: string) => declarativo({ navigate: ALCANCE, title });
+
+  // @ac AC-45.19
+  it('con el acuse colgado, el último aviso queda guardado', async () => {
+    const m = montar();
+    m.ambito.fetch.mockImplementation(() => new Promise<never>(() => undefined));
+    void m.llega(iphone('A'));
+    await vi.waitFor(() => expect(m.guardados.get('ultimo')?.titulo).toBe('A'));
+  });
+
+  it('un acuse lento del primero no deja su aviso encima del segundo', async () => {
+    const m = montar();
+    let soltar = () => {};
+    m.ambito.fetch.mockImplementationOnce(() => new Promise<undefined>((r) => (soltar = () => r(undefined))) as never);
+    const primero = m.llega(iphone('A'));
+    await vi.waitFor(() => expect(m.ambito.fetch).toHaveBeenCalled());
+    await m.llega(iphone('B'));
+    soltar();
+    await primero;
+    expect(m.guardados.get('ultimo')?.titulo).toBe('B');
+  });
+});

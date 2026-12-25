@@ -85,7 +85,6 @@ export async function quitarEsteTelefono(
   servicio: Pick<ServicioAvisos, 'salir'> | null,
   almacen: AlmacenDeAvisos = almacenDeAvisos(),
 ): Promise<boolean> {
-  const deQuien = leerMarca()?.cuenta;
   const limpieza = borrarLoQueQuedo(almacen).then(() => true);
   const baja = (async () => {
     const suscripcion = await suscripcionActual();
@@ -96,8 +95,9 @@ export async function quitarEsteTelefono(
       suscripcion.unsubscribe(),
     ]);
   })().catch(() => false);
-  // Aunque salga tarde, la marca ya no hace falta; si entretanto activó otra cuenta, la suya no se toca.
-  void baja.then((salio) => salio && leerMarca()?.cuenta === deQuien && quitarMarca());
+  // Si sale tarde, borra lo que se anotó como pendiente. Nada más: quien volvió a entrar tiene una marca nueva, y sin ella
+  // no se le diría «ya no recibe».
+  void baja.then((salio) => salio && leerMarca()?.porQuitar && quitarMarca());
   const [quitado] = await Promise.all([conTope(baja, PLAZO_PARA_QUITAR_MS), conTope(limpieza, PLAZO_PARA_QUITAR_MS)]);
   if (quitado) quitarMarca();
   return quitado;

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorApi } from '../compartido/http';
 import { DESTINO, navegadorDeAvisos, UA } from '../mocks/navegadorDeAvisos';
 import type { AlmacenDeAvisos } from './almacen';
-import { huellaDeCuenta, leerMarca, PLAZO_PARA_QUITAR_MS, ponerMarca, quitarEsteTelefono, revisarEsteTelefono } from './esteTelefono';
+import { huellaDeCuenta, leerMarca, PLAZO_PARA_QUITAR_MS, ponerMarca, quitarEsteTelefono, recordarPorQuitar, revisarEsteTelefono } from './esteTelefono';
 import type { ServicioAvisos } from './servicio';
 
 let navegador: ReturnType<typeof navegadorDeAvisos>;
@@ -245,5 +245,37 @@ describe('quitar, con plazo y sin dejar rastro', () => {
     } finally {
       AbortSignal.timeout = original;
     }
+  });
+});
+
+describe('una baja que llega después del plazo', () => {
+  const tarde = async () => {
+    navegador = navegadorDeAvisos({ suscrito: true, permiso: 'granted' });
+    const { servicio } = servidor();
+    servicio.salir.mockImplementation(() => new Promise<undefined>((r) => setTimeout(() => r(undefined), PLAZO_PARA_QUITAR_MS * 2)));
+    Object.assign(navegador.estado.suscripcion!, { unsubscribe: vi.fn(async () => Promise.reject(new Error('no'))) });
+    vi.useFakeTimers();
+    const trabajo = quitarEsteTelefono(servicio);
+    await vi.advanceTimersByTimeAsync(PLAZO_PARA_QUITAR_MS);
+    expect(await trabajo).toBe(false);
+    await recordarPorQuitar('ana@ejemplo.test');
+  };
+
+  // @ac AC-45.21
+  it.each([true, false])('quita el pendiente, hubiera o no marca (%s)', async (conMarca) => {
+    if (conMarca) await marcar();
+    await tarde();
+    expect(leerMarca()?.porQuitar).toBe(true);
+    await vi.advanceTimersByTimeAsync(PLAZO_PARA_QUITAR_MS);
+    expect(leerMarca()).toBeNull();
+  });
+
+  // @ac AC-45.24
+  it('no borra la marca de quien volvió a entrar: sin ella no se le diría «ya no recibe»', async () => {
+    await marcar();
+    await tarde();
+    await marcar(); // lo que hace `revisarEsteTelefono` al ver que sigue conectado
+    await vi.advanceTimersByTimeAsync(PLAZO_PARA_QUITAR_MS);
+    expect(leerMarca()?.activado).toBe(true);
   });
 });

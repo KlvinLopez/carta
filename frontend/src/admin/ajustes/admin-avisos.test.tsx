@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { leerMarca } from '../../avisos/esteTelefono';
+import { leerMarca, PLAZO_PARA_QUITAR_MS, ponerMarca } from '../../avisos/esteTelefono';
 import type { ComoEsta } from '../../avisos/esteTelefono';
 import { ErrorApi } from '../../compartido/http';
 import { DESTINO, navegadorDeAvisos, UA, type Opciones } from '../../mocks/navegadorDeAvisos';
@@ -519,6 +519,21 @@ describe('lo que no se sabe no se dice como hecho', () => {
     montar({ permiso: 'denied', correo: { ...CORREO, puede_mandar: false }, lista: { telefonos: [telefono({ clase: 'iphone' })] } });
     expect(await screen.findByText(/Tu otro teléfono conectado sí te avisa\./)).not.toHaveTextContent('no tienes otra forma');
   });
+
+  // @ac AC-45.21
+  it('quitar éste desde la lista olvida la marca aunque la baja del navegador no conteste', async () => {
+    const u = userEvent.setup();
+    ponerMarca({ cuenta: 'huella', activado: true });
+    const { sim } = montar({ como: { estado: 'te-avisa', telefonoId: telefono().id }, suscrito: true, permiso: 'granted', lista: { telefonos: [telefono()] } });
+    sim.servicio.salir.mockImplementation(() => new Promise<never>(() => undefined));
+    Object.assign(navegador.estado.suscripcion!, { unsubscribe: vi.fn(() => new Promise<boolean>(() => undefined)) });
+
+    await u.click(await screen.findByRole('button', { name: 'Quitar' }));
+    await u.click(screen.getByRole('button', { name: 'Sí, quitarlo' }));
+
+    await screen.findByText('Teléfono quitado.', undefined, { timeout: PLAZO_PARA_QUITAR_MS + 1500 });
+    expect(leerMarca()).toBeNull();
+  }, 10_000);
 
   // @ac AC-45.21
   it('quitar el último con los avisos apagados dice que se quitó', async () => {

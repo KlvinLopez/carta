@@ -174,16 +174,17 @@ export function instalarWorker(ambito: Ambito, almacen: AlmacenDeAvisos = almace
           icon: '/icono-192.png',
           data: datos,
         });
-        // El acuse, ya enseñada: es lo que dice que este teléfono sí la mostró. No espera a que se guarde nada.
-        if (aviso.acuse) {
-          await ambito
-            .fetch(ACUSE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acuse: aviso.acuse }), credentials: 'omit' })
-            .catch(() => undefined);
-        }
-        // Sólo lo que la página de avisos va a enseñar: en un Android no hay página, y lo guardado se vería sin sesión.
-        if (aviso.tipo === 'comandas' && destinoDelToque(ambito.registration.scope, aviso.abre).a === 'pagina') {
-          await conTope(almacen.guardar('ultimo', { titulo: aviso.titulo, cuerpo: aviso.cuerpo, restauranteId: aviso.restauranteId, llego }));
-        }
+        // A la vez, ya enseñada: el acuse dice que este teléfono sí la mostró y no tiene plazo, así que ninguno espera al otro.
+        await Promise.all([
+          aviso.acuse &&
+            ambito
+              .fetch(ACUSE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acuse: aviso.acuse }), credentials: 'omit' })
+              .catch(() => undefined),
+          // Sólo lo que la página de avisos va a enseñar: en un Android no hay página, y lo guardado se vería sin sesión.
+          aviso.tipo === 'comandas' &&
+            destinoDelToque(ambito.registration.scope, aviso.abre).a === 'pagina' &&
+            conTope(almacen.guardar('ultimo', { titulo: aviso.titulo, cuerpo: aviso.cuerpo, restauranteId: aviso.restauranteId, llego })),
+        ]);
       })(),
     );
   });
