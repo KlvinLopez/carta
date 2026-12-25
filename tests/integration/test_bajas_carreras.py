@@ -25,7 +25,7 @@ import pytest
 from sqlalchemy import func, insert, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from app.core.errores import ErrorCarta
+from app.core.errores import ErrorCarta, mensaje_por_http
 from app.db.models import (
     AparatoPersonal,
     BajaRestaurante,
@@ -677,6 +677,9 @@ async def test_otra_operacion_llega_mientras_se_da_la_baja(
     assert not isinstance(hecha, ErrorCarta), hecha
     if cual in SE_NIEGAN:
         assert _codigo(hecho) == (404, "RECURSO_NO_ENCONTRADO")
+        # Lo que no se encuentra es el restaurante: decir que la carta se borró sería mentira, y la
+        # pantalla tiraría lo que la persona ya editó (T-4.80).
+        assert (hecho.mensaje, hecho.detalles) == (mensaje_por_http(404), {})
         assert await escena.leer(categorias) == antes
         # Lo que alcanzó a guardar en R2 no se queda sin dueño.
         assert not [f for f in escena.almacen.raiz.rglob("*") if f.is_file()]

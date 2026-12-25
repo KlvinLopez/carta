@@ -156,6 +156,14 @@ describe('bloque normal', () => {
   // @ac AC-11.8
   it('dentro de un describe normal', () => {});
 });
+
+// @ac AC-11.9
+it.each<[string, (m: ReturnType<typeof montar>) => void]>([
+  ['a', () => {}],
+])('con el tipo de la tabla %s', () => {});
+
+// @ac AC-11.10
+it.skip.each<[string]>([['a']])('each con tipo, saltado', () => {});
 """
 
 
@@ -172,6 +180,8 @@ def test_it_each_cuenta_con_su_titulo_y_un_describe_saltado_no(repo: Path) -> No
     assert "AC-11.4" not in cobertura, "un it dentro de describe.skip no corre"
     assert "AC-11.5" not in cobertura, "ni lo anidado dentro de un describe.skip"
     assert "AC-11.7" not in cobertura, "un it.skip.each no corre"
+    assert cobertura["AC-11.9"] == [f"{ruta}::con el tipo de la tabla %s"]
+    assert "AC-11.10" not in cobertura, "tampoco con el tipo escrito"
 
 
 def test_un_parametrize_largo_entre_el_marcador_y_la_funcion_no_pierde_el_nombre(

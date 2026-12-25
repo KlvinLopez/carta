@@ -16,7 +16,7 @@ import { useRestauranteActivo } from './RestauranteActivo';
 
 /**
  * El restaurante dado de baja, en el lugar de todo el panel (AC-44.9): que lo está, que sus datos siguen guardados,
- * cómo volver a abrir y su carta. Ningún texto promete una fecha ni habla de pedir el borrado (AC-44.6).
+ * cómo volver a abrir y su carta. El único plazo que se dice es el del PDF; nada habla de pedir el borrado (AC-44.6).
  */
 export function RestauranteCerrado({ baja }: { baja: Baja }) {
   const { api, salir, saliendo } = useSesion();
@@ -71,7 +71,9 @@ export function RestauranteCerrado({ baja }: { baja: Baja }) {
       <h1 id="titulo-cerrado" ref={titulo} tabIndex={-1} className={estilos.titulo}>
         {baja.nombre} está de baja
       </h1>
-      <p className={e.texto}>Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos.</p>
+      <p className={e.texto}>
+        Tus datos quedan guardados, sin usarse. El PDF de tu carta se borra solo, a los 90 días como mucho; de lo demás te avisaremos antes de borrarlo.
+      </p>
       <div className={estilos.volver}>
         <Boton ancho cargando={abriendo} conservarFoco onClick={() => void volverAAbrir()}>
           Volver a abrir

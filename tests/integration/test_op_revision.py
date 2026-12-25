@@ -149,8 +149,8 @@ async def test_la_version_cambia_con_cada_evento_del_piso(
     await _cambia(cliente, cabecera, etag)
 
 
-@pytest.mark.ac("AC-40.1")
-async def test_atender_la_comanda_de_una_mesa_cerrada_cambia_la_version(
+@pytest.mark.ac("AC-13.1")
+async def test_atender_la_comanda_de_una_mesa_cerrada_no_cambia_la_version(
     cliente: AsyncClient,
     sesion: AsyncSession,
     restaurante: Restaurante,
@@ -159,6 +159,13 @@ async def test_atender_la_comanda_de_una_mesa_cerrada_cambia_la_version(
     fabrica_personal: Fabrica,
 ) -> None:
     cabecera = await cabecera_de(sesion, await fabrica_personal(restaurante))
+    capitan = await cabecera_de(sesion, await fabrica_personal(restaurante, rol="capitan"))
+
+    async def servidas_del_turno() -> int:
+        resumen = await cliente.get(f"{OP}/resumen", headers=capitan)
+        assert resumen.status_code == 200, resumen.text
+        return int(resumen.json()["comandas_servidas"])
+
     ronda = await mesa_con_ronda(sesion, mesa, platillo.id, servir=False)
     await sesion.execute(
         text("UPDATE sesion_grupal SET estado = 'cerrada', fin = now() WHERE id = :s"),
@@ -167,8 +174,23 @@ async def test_atender_la_comanda_de_una_mesa_cerrada_cambia_la_version(
     await sesion.commit()
     etag = await _etag(cliente, cabecera)
     comanda_id = await sesion.scalar(select(Comanda.id).where(Comanda.sesion_id == ronda.sesion_id))
-    await cliente.post(f"{OP}/comandas/{comanda_id}/atender", headers=cabecera)
-    await _cambia(cliente, cabecera, etag)
+    atendida = await cliente.post(f"{OP}/comandas/{comanda_id}/atender", headers=cabecera)
+    assert atendida.status_code == 200, atendida.text
+    # Esa ronda ya no la enseña ninguna pantalla (T-4.78): atenderla por id la cambia en la
+    # base y nada en el piso, así que la versión es la misma.
+    estado = text("SELECT estado FROM comanda WHERE id = :c")
+    assert await sesion.scalar(estado, {"c": comanda_id}) == "atendida"
+    igual = await cliente.get(f"{OP}/mesas", headers={**cabecera, "If-None-Match": etag})
+    assert igual.status_code == 304
+
+    # Servirla sí mueve el resumen del turno y la versión sigue igual: quien tenga Turno abierto
+    # ve la cuenta nueva hasta el siguiente cambio del piso. Se acepta.
+    assert await servidas_del_turno() == 0
+    servida = await cliente.post(f"{OP}/comandas/{comanda_id}/servir", headers=cabecera)
+    assert servida.status_code == 200, servida.text
+    assert await servidas_del_turno() == 1
+    igual = await cliente.get(f"{OP}/mesas", headers={**cabecera, "If-None-Match": etag})
+    assert igual.status_code == 304
 
 
 # ---------------------------------------------------------------------------

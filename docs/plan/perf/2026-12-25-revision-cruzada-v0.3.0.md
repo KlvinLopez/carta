@@ -34,6 +34,8 @@ uv run python c1_servidor_viejo.py trafico 3
 node c1_navegador.mjs abierta     # y lenta, lentisima, llave, atras y panel
 ```
 
+`c1_navegador.mjs abierta` se corrió validando el pago sin el total que se vio, el camino opcional de T-4.31: el guion leía un campo que no existe. Se corrigió al integrarlo y no se volvió a correr. No cambia lo que se cuenta aquí, que es lo que ve el comensal; el pago con su total lo valida `c2_despues.py`, y contesta 200.
+
 ### El servidor de `v0.2.0` sobre la base ya migrada
 
 **No se rompe nada.** El servidor real de `v0.2.0` (su código, sus dependencias, dos workers) hizo todo lo que hace su aplicación, 49 pasos del panel y del comensal, antes de migrar; `scripts/predespliegue.py` subió la base de la `0004` a la `0020`; y el mismo proceso, con sus conexiones y sentencias ya preparadas, los repitió. Los 49 dieron el mismo estado y el mismo código de error (el cuerpo no se compara), y también con un proceso nuevo de `v0.2.0`. Sin trazas en su registro.

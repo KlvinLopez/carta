@@ -890,10 +890,10 @@ async def test_el_aviso_llega_a_la_cuenta_al_restaurante_y_a_operacion_si_hubo_c
     (_, asunto, texto), _, (_, a_operacion, detalle) = escena.correo.enviados
     assert asunto == "Tu restaurante se dio de baja. ¿No fuiste tú? Vuelve a abrirlo"
     assert "«La Ceiba»" in texto and "Volver a abrir" in texto
-    assert "Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos." in texto
-    # Ninguna fecha ni plazo de borrado (ADR-024 §8), y el nombre, que escribe el dueño, sólo en el
-    # cuerpo.
-    assert not re.search(r"\d+ (días|meses|horas)", texto)
+    # El plazo del PDF es el único que se dice (ADR-024 §8): el resto de la frase, en
+    # `tests/unit/test_frase_de_la_baja.py`. El nombre, que escribe el dueño, sólo en el cuerpo.
+    assert re.findall(r"\d+ (?:días|meses|horas)", texto) == ["90 días"]
+    assert "de lo demás te avisaremos antes de borrarlo" in texto
     assert "Ceiba" not in asunto + a_operacion
     assert str(escena.rid) in detalle and re.search(r"\d{4}-\d\d-\d\d \d\d:\d\d UTC", detalle)
     for _, _, cuerpo in escena.correo.enviados:

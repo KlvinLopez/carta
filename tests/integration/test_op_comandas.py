@@ -186,7 +186,8 @@ async def test_una_comanda_de_una_mesa_ya_cerrada_se_puede_servir(
     platillo: Platillo,
     fabrica_personal: Fabrica,
 ) -> None:
-    """Regla dura 8: la comanda sigue hasta su estado terminal aunque la mesa se cierre."""
+    """Regla dura 8: la comanda sigue hasta su estado terminal aunque la mesa se cierre. Deja de
+    listarse entre las pendientes (T-4.78) y por id se sirve como siempre."""
     cabecera = await cabecera_de(sesion, await fabrica_personal(restaurante))
     ronda = await mesa_con_ronda(sesion, mesa, platillo.id, servir=False)
     comanda = await _comanda(sesion, ronda.sesion_id)
@@ -196,9 +197,11 @@ async def test_una_comanda_de_una_mesa_ya_cerrada_se_puede_servir(
     )
     await sesion.commit()
     pendientes = await cliente.get(f"{OP}/comandas", headers=cabecera)
-    assert [c["id"] for c in pendientes.json()["comandas"]] == [str(comanda.id)]
+    assert pendientes.json()["comandas"] == []
     respuesta = await cliente.post(f"{OP}/comandas/{comanda.id}/servir", headers=cabecera)
     assert respuesta.status_code == 200 and respuesta.json()["estado"] == "servida"
+    servidas = await cliente.get(f"{OP}/comandas?estado=servida", headers=cabecera)
+    assert [c["id"] for c in servidas.json()["comandas"]] == [str(comanda.id)]
 
 
 @pytest.mark.ac("AC-13.3")
