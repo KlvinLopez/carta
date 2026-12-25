@@ -44,6 +44,7 @@ from app.db.models import (
     Usuario,
 )
 from app.main import app
+from app.schemas import comun as textos
 from app.schemas.importacion import PlatilloImportado, ResultadoImportacion
 from app.services import assets, importacion_menu, importaciones, procesador
 from app.services.assets import AlmacenLocal, ErrorAlmacen
@@ -1744,21 +1745,32 @@ async def test_confirmar_sin_content_length_se_corta_al_pasar_de_2_mb(
 
 
 @pytest.mark.ac("AC-25.3")
-async def test_un_aviso_enorme_es_422_rapido(
+async def test_un_aviso_enorme_es_422_sin_recorrerlo(
     cliente: AsyncClient,
     fabrica_importacion: Fabrica,
     restaurante: Restaurante,
     usuario: Usuario,
     cabecera_operador: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Se rechaza por su largo, antes de limpiarlo carácter por carácter, y la respuesta no lo devuelve."""
     importacion = await _lista(fabrica_importacion, restaurante, usuario)
     borrador = _borrador_valido() | {"avisos": ["x" * int(1.9 * MB)]}
-    inicio = time.perf_counter()
+    mirados = 0
+    es_invisible = textos.es_invisible
+
+    def contar(caracter: str) -> bool:
+        nonlocal mirados
+        mirados += 1
+        return es_invisible(caracter)
+
+    monkeypatch.setattr(textos, "es_invisible", contar)
     respuesta = await cliente.post(
         _ruta(restaurante, importacion.id, "confirmar"), json=borrador, headers=cabecera_operador
     )
-    assert time.perf_counter() - inicio < 0.5
     assert respuesta.status_code == 422
+    assert 0 < mirados < 1000, "sólo los textos de verdad del borrador"
+    assert len(respuesta.content) < 2000
     (error,) = respuesta.json()["error"]["detalles"]["errores"]
     assert (error["campo"], error["tipo"]) == ("body.avisos.0", "string_too_long")
 

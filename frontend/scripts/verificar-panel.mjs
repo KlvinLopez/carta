@@ -948,7 +948,7 @@ async function main() {
 
     console.log('9. El enlace del correo con el worker de v0.2.0 puesto en el panel');
     /** La dueña abre el enlace mientras `version` quita el worker de v0.2.0. Las únicas esperas fijas son las dos redes. */
-    async function entrarPorElEnlace(version, { documentos, proveedor, mismaPestana }) {
+    async function entrarPorElEnlace(version, { documentos, proveedor, mismaPestana, hastaElSegundoCanje = false }) {
       publicar('antes');
       const contexto = await nuevoContexto();
       const pide = await contexto.newPage();
@@ -963,6 +963,7 @@ async function main() {
       publicar(version);
       frente.estado.retrasoDeDocumentos = documentos;
       frente.google.demora.ms = proveedor;
+      frente.google.demora.hastaElSegundoCanje = hastaElSegundoCanje;
       const desde = frente.peticiones.length;
       const canjesAntes = frente.google.canjes.length;
       /** Páginas que ha pedido este enlace: la segunda es una recarga. */
@@ -978,9 +979,12 @@ async function main() {
       const caducado = pagina.getByText('Este enlace ya no sirve');
       // Acaba dentro, oyendo que el enlace ya no sirve o, tras una recarga, otra vez ante «confirma tu correo».
       await esperarA(async () => (await dentro.count()) > 0 || (await caducado.count()) > 0 || (paginas() > 1 && (await confirmar.count()) > 0), { plazo: 45_000 });
-      const resultado = { canjes: frente.google.canjes.length - canjesAntes, dentro: (await dentro.count()) > 0, luego: '' };
+      const resultado = { canjes: frente.google.canjes.length - canjesAntes, dentro: (await dentro.count()) > 0, luego: '', vio: '' };
+      const enPantalla = await pagina.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 400)).catch(() => 'nada que leer');
+      resultado.vio = `canjes ${resultado.canjes}, dentro ${resultado.dentro}, ${paginas()} páginas pedidas, en pantalla: ${enPantalla}`;
       frente.estado.retrasoDeDocumentos = 0;
       frente.google.demora.ms = 0;
+      frente.google.demora.hastaElSegundoCanje = false;
       // Sin registro, la carga siguiente ya no pasa por ningún worker.
       await esperarA(() => pagina.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length === 0), { plazo: 20_000 });
       await pagina.reload();
@@ -994,8 +998,10 @@ async function main() {
 
     // El proveedor tarda más en contestar que la red en traer la página de la recarga: ahí está el riesgo.
     const muyLenta = { documentos: 4000, proveedor: 5000 };
-    const control = await entrarPorElEnlace('sinArreglo', { ...muyLenta, mismaPestana: true });
-    comprobar('control: sin la línea que no recarga un enlace de acceso, el código se canjea dos veces y queda fuera', control.canjes === 2 && !control.dentro, `canjes ${control.canjes}, dentro ${control.dentro}`);
+    // En el control, el primer canje espera al segundo: con un plazo fijo, si el worker tardaba unos segundos de más en
+    // instalarse, la dueña entraba antes de la recarga y el control salía rojo sin que nada estuviera mal.
+    const control = await entrarPorElEnlace('sinArreglo', { documentos: 4000, proveedor: 0, mismaPestana: true, hastaElSegundoCanje: true });
+    comprobar('control: sin la línea que no recarga un enlace de acceso, el código se canjea dos veces y queda fuera', control.canjes === 2 && !control.dentro, control.vio);
     for (const red of [
       { documentos: 0, proveedor: 0, mismaPestana: true },
       { documentos: 4000, proveedor: 1500, mismaPestana: false },
@@ -1004,7 +1010,7 @@ async function main() {
     ]) {
       const caso = `HTML a ${red.documentos / 1000} s, proveedor a ${red.proveedor / 1000} s, ${red.mismaPestana ? 'misma pestaña' : 'pestaña nueva'}`;
       const r = await entrarPorElEnlace('hoy', red);
-      comprobar(`${caso}: el código se canjea una sola vez y queda dentro`, r.canjes === 1 && r.dentro, `canjes ${r.canjes}, dentro ${r.dentro}`);
+      comprobar(`${caso}: el código se canjea una sola vez y queda dentro`, r.canjes === 1 && r.dentro, r.vio);
       comprobar(`${caso}: y al recargar está en el panel de hoy, sin worker`, r.luego === 'Carta · Panel · Menú · 0 workers', r.luego);
     }
 

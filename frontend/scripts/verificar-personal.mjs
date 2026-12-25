@@ -41,10 +41,11 @@
  *      con ese enlace ve que ya no sirve, y uno nuevo en el teléfono ya autorizado va derecho a los nombres sin gastarse;
  *   J. la tarjeta de una mesa se toca entera: su esquina de abajo, fuera del botón con el nombre, también la abre (T-4.69);
  *   K. con cuatro platillos en la orden y uno recién agotado, «Confirmar mi orden» deja el aviso dentro de la ventana y
- *      sin nada encima, en un teléfono de 390×844 (T-4.69, AC-04.4).
+ *      sin nada encima, en un teléfono de 390×844 (T-4.69, AC-04.4);
  *   L. con el otro worker 700 ms atrasado (T-4.87, AC-13.4 y AC-40.2), una comanda nueva se ve y suena en menos de 5 s: si
  *      caen en él las dos lecturas (antes, 25 s) y si cae sólo la de las comandas (antes, hasta el siguiente cambio);
- *   M. y al volver la red con ese worker atrasado, la comanda que ya se veía ni desaparece (antes, 25 s) ni suena otra vez.
+ *   M. y al volver la red con ese worker atrasado, la comanda que ya se veía ni desaparece (antes, 25 s) ni suena otra vez;
+ *   N. un clic de ratón en «Mi orden» que coincide con un cambio de su número abre la hoja igual.
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
@@ -58,7 +59,7 @@ const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 13;
+const PASOS = 14;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -620,6 +621,25 @@ async function main() {
     anotar('K. con cuatro platillos y uno agotado, el aviso de confirmar queda dentro de la ventana y sin nada encima', lugar.arriba >= 0 && lugar.abajo <= lugar.ventana && lugar.despejado, JSON.stringify(lugar));
     if (!resultados.at(-1)) await alFallar();
     alFallar = null;
+
+    // N. Con ratón, el clic no llega si lo que se apretó se recrea antes de soltar: la barra cambia de número con el botón apretado.
+    {
+      await suyo.keyboard.press('Escape');
+      const barra = suyo.getByRole('button', { name: /^Mi orden/ });
+      await suOrden.waitFor({ state: 'hidden' });
+      const antes = await barra.innerText();
+      const caja = await barra.boundingBox();
+      await suyo.mouse.move(caja.x + caja.width / 2, caja.y + caja.height / 2);
+      await suyo.mouse.down();
+      await suyo.evaluate(
+        (id) => fetch('/api/v1/p/orden/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ platillo_id: id, cantidad: 1 }) }),
+        cuatro[0].id,
+      );
+      const cambio = await esperarA(async () => (await barra.innerText()) !== antes);
+      await suyo.mouse.up();
+      const abrio = await suOrden.waitFor({ timeout: 5000 }).then(() => true, () => false);
+      anotar('N. un clic en «Mi orden» que coincide con un cambio de su número abre la hoja igual', Boolean(cambio) && abrio, `cambió: ${Boolean(cambio)}, abrió: ${abrio}`);
+    }
   } catch (error) {
     await alFallar?.();
     if (process.env.VERBOSO) console.log(limpio(await pagina.locator('body').innerText().catch(() => '')).slice(0, 1500));
