@@ -131,6 +131,7 @@ DEBEN_ESTAR_SELLADAS = frozenset(
         "ANTHROPIC_API_KEY",
         "SECRETO_DEL_BORDE",
         "SECRETO_DEL_BORDE_NUEVO",
+        "AVISOS_LLAVE",
     }
 )
 # Secretos que un servicio debe tener (sellados): `estado` comprueba **sólo que existen**, sin

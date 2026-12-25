@@ -612,7 +612,8 @@ jobs:
 
       - name: La API sobre la semilla
         run: |
-          nohup uv run --no-sync uvicorn app.main:app --port 8000 > "${RUNNER_TEMP}/api.log" 2>&1 &
+          AVISOS_LLAVE="$(openssl rand -base64 32)" \
+            nohup uv run --no-sync uvicorn app.main:app --port 8000 > "${RUNNER_TEMP}/api.log" 2>&1 &
           echo $! > "${RUNNER_TEMP}/api.pid"
 
       - name: schemathesis (sin credencial, con cookie de invitado y saliendo)

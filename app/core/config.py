@@ -205,6 +205,9 @@ class Settings(BaseSettings):
     ALERTAS_CORREO_PARA: str | None = None
     # G1 (01 §4): una comanda abierta sin `atendida_en` pasados estos minutos es una alerta.
     G1_UMBRAL_MINUTOS: int = Field(10, ge=1, le=120)
+    # La llave con la que Carta firma los avisos al teléfono del dueño (T-4.59, ADR-025 §6): 32 bytes
+    # al azar en base64. Sin ella están apagados. Cambiarla desconecta todos los teléfonos.
+    AVISOS_LLAVE: SecretStr | None = None
 
     # Líneas de avisos (ADR-018, T-3.20). Cotas: latido 1–25 s, vida 5 s–12 min, ventana de
     # reconexión 5–600 s. **Fuera de `ENTORNO=pruebas` sólo valen los del ADR** (latido 25 s,
@@ -276,6 +279,7 @@ class Settings(BaseSettings):
         "RESEND_API_KEY",
         "ALERTAS_CORREO_DE",
         "ALERTAS_CORREO_PARA",
+        "AVISOS_LLAVE",
         *VARIABLES_R2,
         mode="before",
     )
@@ -438,6 +442,28 @@ class Settings(BaseSettings):
                     "METRICAS_TOKEN debe tener de 32 a 256 caracteres de [A-Za-z0-9+/=_-] y no "
                     "ser trivial: genera uno con `openssl rand -hex 32`."
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _llave_de_avisos(self) -> Settings:
+        """Con una llave que no sirve no arranca: si no, cada aviso fallaría sin que nadie lo note.
+        El mensaje dice qué tiene, nunca cuál es."""
+        if self.AVISOS_LLAVE is not None:
+            from app.core.webpush import (
+                ErrorLlave,
+                leer_llave,
+            )  # sólo si hay llave: trae el cifrado
+
+            valor = self.AVISOS_LLAVE.get_secret_value()
+            try:
+                leer_llave(valor)
+            except ErrorLlave as error:
+                raise ValueError(
+                    f"AVISOS_LLAVE {error}. Son 32 bytes al azar en base64 (44 caracteres): "
+                    "`openssl rand -base64 32`."
+                ) from None
+            if valor == self.SECRET_KEY:
+                raise ValueError("AVISOS_LLAVE es la misma que SECRET_KEY: saca otra.")
         return self
 
     @model_validator(mode="after")
