@@ -481,8 +481,8 @@ export async function prepararServidor({ dist = join(RAIZ, 'frontend', 'dist'), 
 export const ATRASO_DEL_AVISO_MS = 700;
 
 /** «El otro worker», que todavía no se enteró: otra API sobre la misma base, de **un** worker, que procesa cada aviso tarde. */
-export const arrancarAtrasada = (servidor) =>
-  servidor.arrancarOtra({ dist: servidor.dist, nombre: 'atrasada', workers: 1, entorno: { CARTA_GUION_AVISO_ATRASADO_MS: String(ATRASO_DEL_AVISO_MS) } });
+export const arrancarAtrasada = (servidor, { ms = ATRASO_DEL_AVISO_MS, ...otra } = {}) =>
+  servidor.arrancarOtra({ dist: servidor.dist, nombre: 'atrasada', workers: 1, entorno: { CARTA_GUION_AVISO_ATRASADO_MS: String(ms) }, ...otra });
 
 /**
  * Desde aquí, las lecturas (`GET`) de `rutas` que haga la página las contesta `otra`, con sus cabeceras y su cookie; la

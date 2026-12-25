@@ -42,6 +42,8 @@ afterEach(() => {
 interface Pantalla {
   seVe: () => (number | null)[];
   releer: () => Promise<unknown>;
+  /** Los platillos de la orden propia; `null` si no enseña ninguna. */
+  miOrden?: () => number | null;
   sonidos: () => number;
   desmontar: () => void;
 }
@@ -82,7 +84,9 @@ function mesa(mundo: Mundo): Pantalla {
     async estado(etag, signal, esperada): Promise<RespuestaEstado> {
       const r = await mundo.leer(signal, esperada);
       if (r.etag === etag) return { sinCambios: true };
-      const estado: SesionEstado = { id: SESION.id, estado: 'activa', mesa: SESION.mesa, yo: YO.id, listos: r.version, total_miembros: 1, miembros: [{ ...YO, estado: 'armando' }] };
+      // Cada cambio es un platillo más en la orden propia; sin ninguno no hay orden, como en el servidor.
+      const mi_orden = r.version === 1 ? null : ({ estado: 'armando', items: Array.from({ length: r.version - 1 }, (_, i) => ({ id: `i${i + 2}` })) } as unknown as SesionEstado['mi_orden']);
+      const estado: SesionEstado = { id: SESION.id, estado: 'activa', mesa: SESION.mesa, yo: YO.id, listos: r.version, total_miembros: 1, miembros: [{ ...YO, estado: 'armando' }], mi_orden };
       return { sinCambios: false, estado, etag: r.etag };
     },
     cambiarAlias: () => Promise.reject(new Error('no se usa')),
@@ -90,8 +94,10 @@ function mesa(mundo: Mundo): Pantalla {
     abrirLinea: () => mundo.abrirLinea('/api/v1/p/sesion/eventos'),
   };
   const h = renderHook(() => useEntrada('codigo-de-prueba', servicio));
+  const estado = () => (h.result.current.vista.fase === 'lista' ? h.result.current.vista.estado : null);
   return {
-    seVe: () => [h.result.current.vista.fase === 'lista' ? (h.result.current.vista.estado?.listos ?? null) : null],
+    seVe: () => [estado()?.listos ?? null],
+    miOrden: () => estado()?.mi_orden?.items.length ?? null,
     releer: () => h.result.current.releer(),
     sonidos: () => 0,
     desmontar: h.unmount,
@@ -164,4 +170,30 @@ describe('dos workers, uno atrasado, y todo lo que puede pasar a la vez', () => 
     }
     expect(todas.filter((r) => r.atorada || r.trasElLatido).map((r) => r.semilla)).toEqual([]);
   }, 3_600_000);
+});
+
+describe('pedir y recargar, con las lecturas en el worker atrasado', () => {
+  // Lo que se midió en el navegador (`docs/plan/perf/2026-12-25-version-esperada/recarga.mjs`): la primera lectura decía
+  // que no había orden, la repetición era un 304 y la orden no salía hasta el latido.
+  // @ac AC-10.3
+  // @ac AC-40.2
+  it.each([700, 1500, 5000])('con %i ms de atraso, la orden sale completa en menos de 2.5 s', async (atrasoMs) => {
+    for (let semilla = 1; semilla <= 10; semilla++) {
+      const mundo = crearDosWorkers({ azar: conSemilla(semilla), atrasoMs, leeDelAtrasado: true });
+      // De a poco: React no pinta, y el canal no arranca, hasta que termina cada `act`.
+      const pasar = async (ms: number) => {
+        for (let t = 0; t < ms; t += 25) await avanzar(25);
+      };
+      const antes = mesa(mundo);
+      await pasar(2000);
+      expect(antes.seVe()).toEqual([1]);
+      antes.desmontar();
+      for (let i = 0; i < 4; i++) mundo.escribir();
+      const sinDecirNada = mundo.leer(undefined, null); // el control: el atrasado todavía contesta lo de antes
+      const recargada = mesa(mundo);
+      await pasar(2500);
+      expect({ semilla, atrasado: (await sinDecirNada).version, platillos: recargada.miOrden!() }).toEqual({ semilla, atrasado: 1, platillos: 4 });
+      recargada.desmontar();
+    }
+  });
 });

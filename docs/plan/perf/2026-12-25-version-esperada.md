@@ -67,6 +67,23 @@ Con el arreglo, en verde. El segundo no se deja provocar en el navegador sin fab
 
 **Lo que no cambia:** el respaldo, el sondeo y la lectura de antes de recrear una línea siguen sin esperar ninguna versión, así que un corte masivo cuesta lo mismo (abajo, medido otra vez).
 
+## El mismo hueco le escondía su orden al comensal
+
+Lo encontró la maestra en el paso K de `verificar-personal.mjs` y aquí se repite con [`recarga.mjs`](2026-12-25-version-esperada/recarga.mjs), en Chromium: un comensal pide cuatro platillos, recarga la página y a sus lecturas de la mesa les contesta un worker que procesa cada aviso tarde y que ya había leído la mesa antes. Cada vuelta comprueba que, al recargar, ese worker seguía contestando lo de antes: así fue en las 48.
+
+| Código | Atraso | «Confirmar mi orden» tarda más de 15 s | El peor | Los cuatro platillos tardan más de 15 s | El peor |
+|---|---|---|---|---|---|
+| `master`, `cb1d1ab` | 0.7 s | 7 de 8 | 25.3 s | 7 de 8 | 25.3 s |
+| `master`, `cb1d1ab` | 1.5 s | 8 de 8 | 25.3 s | 8 de 8 | 25.3 s |
+| `master`, `cb1d1ab` | 5 s | 8 de 8 | 25.4 s | 8 de 8 | 25.4 s |
+| La rama, `fbed9e2` | 0.7 s | 0 de 8 | 0.3 s | 0 de 8 | 0.3 s |
+| La rama, `fbed9e2` | 1.5 s | 0 de 8 | 0.3 s | 0 de 8 | 0.3 s |
+| La rama, `fbed9e2` | 5 s | 0 de 8 | 0.3 s | 0 de 8 | 0.3 s |
+
+Una de las de `master`: a los 186 ms, 200 sin orden; a los 495 ms, 304; a los 25,188 ms, 200 con 4 platillos. Hasta el latido, la hoja dice «Todavía no has agregado nada», y «no tengo orden» también borra la copia que el teléfono guarda para cuando se recarga (`comensal/orden/useOrden.ts`, AC-10.3). La orden nunca se perdió en el servidor. Ahora la primera lectura ya dice qué versión espera, la que trajo la línea al abrirse, y la contesta la base.
+
+**Con el atraso provocado:** no es una frecuencia de la vida real, y no se sabe si ésta fue la causa del paso K que salió rojo en la corrida 51803657282 de la CI. El guion agrega los platillos por la API desde la página, sin tocar los botones. La prueba de esta secuencia es «pedir y recargar, con las lecturas en el worker atrasado» (`frontend/src/compartido/eventos/dos-workers.test.tsx`).
+
 ## Una sala llena
 
 Escenario `sabado`: 1 restaurante, 40 mesas, 3 por mesa, 6 pantallas del personal, 60 s de medida tras 25 s de calentar. «A la base por no traer la versión» son las lecturas que este cambio añade: la copia del worker era vigente y no era la esperada.
@@ -271,3 +288,5 @@ Cada una cambia una línea del código, corre las pruebas de alrededor y la rest
 ## Cómo se repite
 
 La base se siembra con `scripts/sembrar_carga.py` y la API se arranca con `pruebas/carga/instrumentada.py` (skill `/carga`). El manifiesto lleva credenciales de prueba y no se guarda aquí. Para el «antes», la API sale de un `git worktree` en `0bdb8b5` (`CARGA_RAIZ`) y los robots de `lib/` son los de ese commit con la medida por contenido añadida. El teléfono de antes contra el servidor nuevo es `CARGA_TELEFONO_DE_ANTES=1`.
+
+La recarga del comensal prepara su propio servidor: `node recarga.mjs <salida.jsonl>` mide este árbol y `node recarga.mjs <salida.jsonl> <otra copia>`, el servidor y el teléfono de otra copia del repositorio con su `frontend/dist` construido.

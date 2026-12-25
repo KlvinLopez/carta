@@ -108,6 +108,29 @@ ${tabla(
 
 `;
 
+// `recarga.mjs`: una línea por vuelta.
+const recargas = [...lineas("recarga-antes.jsonl"), ...lineas("recarga-ronda.jsonl")];
+if (recargas.some((r) => !r.iba_atrasada)) throw new Error("Una vuelta de `recarga.mjs` no ejerció el atraso.");
+const DE_MAS_MS = 15_000;
+const deMas = (lista, campo) => `${lista.filter((r) => r[campo] === null || r[campo] > DE_MAS_MS).length} de ${lista.length}`;
+const elPeor = (lista, campo) => (lista.some((r) => r[campo] === null) ? "no salió en 45 s" : `${n(Math.max(...lista.map((r) => r[campo])) / 1000)} s`);
+const casosDeRecarga = [...new Set(recargas.map((r) => `${r.copia} ${r.atrasoMs}`))].map((c) => recargas.filter((r) => `${r.copia} ${r.atrasoMs}` === c));
+const unaVieja = recargas.find((r) => r.copia && r.completa_ms > DE_MAS_MS);
+const seccionRecarga = `## El mismo hueco le escondía su orden al comensal
+
+Lo encontró la maestra en el paso K de \`verificar-personal.mjs\` y aquí se repite con [\`recarga.mjs\`](2026-12-25-version-esperada/recarga.mjs), en Chromium: un comensal pide cuatro platillos, recarga la página y a sus lecturas de la mesa les contesta un worker que procesa cada aviso tarde y que ya había leído la mesa antes. Cada vuelta comprueba que, al recargar, ese worker seguía contestando lo de antes: así fue en las ${recargas.length}.
+
+${tabla(
+  ["Código", "Atraso", "«Confirmar mi orden» tarda más de 15 s", "El peor", "Los cuatro platillos tardan más de 15 s", "El peor"],
+  casosDeRecarga.map((l) => [`${l[0].copia ? "\`master\`" : "La rama"}, \`${l[0].codigo}\``, `${n(l[0].atrasoMs / 1000)} s`, deMas(l, "boton_ms"), elPeor(l, "boton_ms"), deMas(l, "completa_ms"), elPeor(l, "completa_ms")]),
+)}
+
+Una de las de \`master\`: ${unaVieja.lecturas.map((l) => `a los ${n(l.ms)} ms, ${l.estado}${l.platillos === null ? "" : l.platillos === 0 ? " sin orden" : ` con ${l.platillos} platillos`}`).join("; ")}. Hasta el latido, la hoja dice «Todavía no has agregado nada», y «no tengo orden» también borra la copia que el teléfono guarda para cuando se recarga (\`comensal/orden/useOrden.ts\`, AC-10.3). La orden nunca se perdió en el servidor. Ahora la primera lectura ya dice qué versión espera, la que trajo la línea al abrirse, y la contesta la base.
+
+**Con el atraso provocado:** no es una frecuencia de la vida real, y no se sabe si ésta fue la causa del paso K que salió rojo en la corrida 51803657282 de la CI. El guion agrega los platillos por la API desde la página, sin tocar los botones. La prueba de esta secuencia es «pedir y recargar, con las lecturas en el worker atrasado» (\`frontend/src/compartido/eventos/dos-workers.test.tsx\`).
+
+`;
+
 const texto = `# La lectura dice qué versión espera (T-4.87)
 
 Escrito por [\`2026-12-25-version-esperada/informe.mjs\`](2026-12-25-version-esperada/informe.mjs) con las corridas de [\`salidas/\`](2026-12-25-version-esperada/salidas/). El «antes» es \`master\` en \`0bdb8b5\` y el «después», la rama de la tarea en \`552c577\`, antes de la ronda de revisión; lo medido después de ella lo dice. Todo se midió el 25 de diciembre de 2026 en el contenedor de la sesión: dos workers de uvicorn en los núcleos 0 y 1, los robots en el 2 y PostgreSQL 16 sin fijar. **No es Railway:** sirve para comparar el antes y el después.
@@ -126,7 +149,7 @@ ${salida("guiones-despues.txt").trim().split("\n").map((l) => `- ${l}`).join("\n
 
 ${salida("guiones-control.txt").trim().split("\n").map((l) => `- ${l}`).join("\n")}
 
-${seccionRonda}## Una sala llena
+${seccionRonda}${seccionRecarga}## Una sala llena
 
 Escenario \`sabado\`: ${P.restaurantes} restaurante, ${P.mesas} mesas, ${P.por_mesa} por mesa, ${P.pantallas} pantallas del personal, ${salas[0].d.duracion_s} s de medida tras ${salas[0].d.calentar_s} s de calentar. «A la base por no traer la versión» son las lecturas que este cambio añade: la copia del worker era vigente y no era la esperada.
 
@@ -189,5 +212,7 @@ ${tabla(["Lado", "Mutación", "Caen", "Una de ellas"], mutaciones.map(([lado, m,
 ## Cómo se repite
 
 La base se siembra con \`scripts/sembrar_carga.py\` y la API se arranca con \`pruebas/carga/instrumentada.py\` (skill \`/carga\`). El manifiesto lleva credenciales de prueba y no se guarda aquí. Para el «antes», la API sale de un \`git worktree\` en \`0bdb8b5\` (\`CARGA_RAIZ\`) y los robots de \`lib/\` son los de ese commit con la medida por contenido añadida. El teléfono de antes contra el servidor nuevo es \`CARGA_TELEFONO_DE_ANTES=1\`.
+
+La recarga del comensal prepara su propio servidor: \`node recarga.mjs <salida.jsonl>\` mide este árbol y \`node recarga.mjs <salida.jsonl> <otra copia>\`, el servidor y el teléfono de otra copia del repositorio con su \`frontend/dist\` construido.
 `;
 fs.writeFileSync(`${AQUI}.md`, texto);

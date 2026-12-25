@@ -30,9 +30,10 @@ interface Copia {
  * El servidor de la entrega con **dos workers** y todo lo que tarda (T-4.87): la base va por una `version` que sube con
  * cada cambio; cada worker guarda una copia, se entera de los cambios con su propio retraso (uno de los dos, el
  * `atrasado`, unos `atrasoMs` tarde) y reparte `cambio` a sus líneas; cada petición le toca a cualquiera de los dos y
- * tarda en ir y en volver. Sirve para probar el teléfono con órdenes de llegada que nadie escribiría a mano.
+ * tarda en ir y en volver. Sirve para probar el teléfono con órdenes de llegada que nadie escribiría a mano. Con
+ * `leeDelAtrasado` no hay azar en el reparto: las lecturas le tocan al atrasado, y la línea y las acciones, al otro.
  */
-export function crearDosWorkers({ azar, atrasoMs }: { azar: () => number; atrasoMs: number }) {
+export function crearDosWorkers({ azar, atrasoMs, leeDelAtrasado = false }: { azar: () => number; atrasoMs: number; leeDelAtrasado?: boolean }) {
   const entre = (a: number, b: number) => a + azar() * (b - a);
   const esperar = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   const etagDe = (version: number) => `"v${version}"`;
@@ -112,7 +113,10 @@ export function crearDosWorkers({ azar, atrasoMs }: { azar: () => number; atraso
     }
   }
 
-  const alguno = () => workers[azar() < 0.5 ? 0 : 1]!;
+  const alguno = (que: 'lectura' | 'linea' | 'accion') => {
+    if (leeDelAtrasado) return workers[que === 'lectura' ? atrasado : 1 - atrasado]!;
+    return workers[azar() < 0.5 ? 0 : 1]!;
+  };
   const deIda = () => entre(1, azar() < 0.1 ? 400 : 60);
 
   return {
@@ -125,7 +129,7 @@ export function crearDosWorkers({ azar, atrasoMs }: { azar: () => number; atraso
     /** Una acción de esta pantalla: la atiende cualquier worker. */
     async actuar() {
       await esperar(deIda());
-      escribir(alguno());
+      escribir(alguno('accion'));
       await esperar(deIda());
     },
     /** Una lectura (`mesas`, `comandas` o el estado de la mesa): de qué versión es la copia que contestó. */
@@ -135,7 +139,7 @@ export function crearDosWorkers({ azar, atrasoMs }: { azar: () => number; atraso
       const abortada = new Promise<never>((_, rechazar) => signal?.addEventListener('abort', () => rechazar(new DOMException('abortada', 'AbortError'))));
       const contestar = async () => {
         await ida;
-        const c = await foto(alguno(), esperada ?? null);
+        const c = await foto(alguno('lectura'), esperada ?? null);
         await esperar(deIda());
         avisoViejo = c.version < version && esperada === etagDe(c.version);
         return { version: c.version, etag: etagDe(c.version) };
@@ -143,7 +147,7 @@ export function crearDosWorkers({ azar, atrasoMs }: { azar: () => number; atraso
       return Promise.race([contestar(), abortada]);
     },
     abrirLinea(ruta: string): FuenteSimulada {
-      const w = alguno();
+      const w = alguno('linea');
       const l: Linea = { fuente: new FuenteSimulada(ruta), llega: 0 };
       setTimeout(async () => {
         if (l.fuente.cerrada) return;
