@@ -660,7 +660,9 @@ async function main() {
     ];
     /** El asistente en el paso que se pida, como si se reanudara. */
     const alta = async (avance, lista) => {
-      await pagina.goto(`${origenPanel}/admin/menu`);
+      // Una página del mismo origen sin la aplicación: deja el alta (que si no reescribe su avance) y no hay un panel a
+      // medio abrir que mande al acceso mientras se salta a la siguiente (en WebKit interrumpía la navegación).
+      await pagina.goto(`${origenPanel}/health`);
       await pagina.evaluate(([clave, valor]) => (valor ? sessionStorage.setItem(clave, valor) : sessionStorage.removeItem(clave)), [
         'carta.alta.progreso',
         avance && JSON.stringify({ restaurante: JSON.parse(restaurante), importacionId: null, menuCreado: false, mesas: [], equipo: [], ...avance }),
