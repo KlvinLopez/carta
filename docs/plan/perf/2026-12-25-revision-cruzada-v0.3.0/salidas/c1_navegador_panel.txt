@@ -1,0 +1,15 @@
+— desde aquí contesta v0.3.0
+▸ El panel de v0.3.0, con la dueña dentro: h1 «Menú» · avisos «¦ ¦ ¦» · «Menú Mesas Personal Pedidos Ajustes Carta La Ceiba LA CEIBA Menú Mesas Comensales que entraron Comandas Hoy 24 dic 0 0 0 Esta semana 0 0 0 Buscar platillo Agregar platillo Activos (22) Dados de baja (»
+— desde aquí contesta v0.2.0
+▸ Rollback: Mesas, sin recargar: h1 «Mesas» · avisos «» · «Menú Mesas Personal Pedidos Ajustes Carta La Ceiba LA CEIBA Mesas 8 mesas activas Agregar mesas Descargar QR (PDF) Mesa 1 4 lugares Activa Regenerar código Mesa 2 4 lugares Activa Regenerar código Mes»
+  pidió: GET /admin/restaurantes/{id}/mesas 200 ×2
+▸ Rollback: Personal, sin recargar: h1 «Personal» · avisos «» · «Menú Mesas Personal Pedidos Ajustes Carta La Ceiba LA CEIBA Personal 3 de 50 activas Agregar persona Activos (3) Dados de baja (0) Capitanes (1) M Marisol Capitán Editar Cambiar PIN Dar de baja Mesero»
+  pidió: GET /admin/restaurantes/{id}/personal 200, GET /admin/restaurantes/{id}/capitan-libera-con-cargos 404, GET /admin/restaurantes/{id}/aparatos 404
+▸ Rollback: Pedidos, sin recargar: h1 «No encontramos esta página» · avisos «» · «Menú Mesas Personal Pedidos Ajustes Carta La Ceiba ? No encontramos esta página Esta sección no existe en tu panel. Vuelve al menú para seguir. Ir a mi panel»
+  pidió: POST /admin/restaurantes/{id}/linea 404, GET /admin/restaurantes/{id}/mesas-vivo 404
+▸ Rollback: Ajustes, sin recargar: h1 «Ajustes» · avisos «» · «Menú Mesas Personal Pedidos Ajustes Carta La Ceiba LA CEIBA Ajustes Tu restaurante Nombre Dirección Teléfono Correo Aquí te avisamos si una comanda lleva más de 10 minutos sin atender. Si lo dejas vac»
+  pidió: GET /admin/restaurantes/{id}/correo 404
+▸ Rollback: Menú, sin recargar: h1 «Menú» · avisos «¦ ¦ ¦» · «Menú Mesas Personal Pedidos Ajustes Carta La Ceiba LA CEIBA Menú Buscar platillo Agregar platillo Activos (22) Dados de baja (0) Arrastra el asa de un platillo para cambiar su orden dentro de la categ»
+  pidió: GET /admin/restaurantes/{id}/resumen 404, GET /admin/restaurantes/{id}/categorias 200, GET /admin/restaurantes/{id}/platillos 200 ×2, GET /admin/restaurantes/{id}/liberadas-sin-pago 404
+  pidió: PATCH /admin/platillos/{id} 200
+rc=0

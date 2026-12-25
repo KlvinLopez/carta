@@ -1,0 +1,21 @@
+— desde aquí contesta v0.3.0
+▸ Ana, sentada con v0.3.0, ya agregó un platillo: h1 «La Ceiba» · avisos «» · «L MESA 7 Mi mesa La Ceiba Filtros La información de alérgenos la declara el restaurante y no sustituye preguntar al personal. Top 3 del chef Guacamole de la casa Aguacate, chile serrano, totopos de ma»
+  en la base: activa, activo, comandas ninguna
+  pidió: POST /p/mesa/ver 200 ×2, GET /p/menu/la-ceiba 200 ×2, POST /p/sesion/entrar 200, GET /p/sesion/eventos 200, GET /p/sesion 200 ×2, GET /p/platillos/{id} 200, POST /p/orden/items 201
+— desde aquí contesta v0.2.0
+▸ Ana, 5 s después del Rollback, sin tocar nada: h1 «La Ceiba» · avisos «» · «L MESA 7 Mi mesa La Ceiba Filtros La información de alérgenos la declara el restaurante y no sustituye preguntar al personal. Top 3 del chef Guacamole de la casa Aguacate, chile serrano, totopos de ma»
+  pidió: GET /p/sesion 200, GET /p/sesion/eventos 200, POST /p/eventos 401, POST /p/eventos 422
+▸ Ana agrega otro platillo contra v0.2.0: h1 «La Ceiba» · avisos «» · «L MESA 7 Mi mesa La Ceiba Filtros La información de alérgenos la declara el restaurante y no sustituye preguntar al personal. Top 3 del chef Guacamole de la casa Aguacate, chile serrano, totopos de ma»
+▸ y confirma: h1 «La Ceiba» · avisos «¦ Mi orden × 0 de 1 listos C1 Tu ronda ya salió. ¿Quieres algo más? Pedir otra vez Ronda 1: Enviada al mesero Llamar al mesero Agregar a alguien Cerrar mi cuenta Mis ajustes ¦ 0 de 1 listos ¦ Ronda 1: Enviada al mesero» · «L MESA 7 Mi mesa La Ceiba Filtros La información de alérgenos la declara el restaurante y no sustituye preguntar al personal. Top 3 del chef Guacamole de la casa Aguacate, chile serrano, totopos de ma»
+  pidió: GET /p/platillos/{id} 200, POST /p/orden/items 201, GET /p/sesion 200 ×2, POST /p/orden/confirmar 200
+  en la base: lista_para_enviar, activo, comandas abierta
+▸ Ana abre su cuenta: h1 «La Ceiba» · avisos «¦ Cerrar mi cuenta × No pudimos completar la acción. Inténtalo de nuevo. Mis ajustes ¦ No pudimos completar la acción. Inténtalo de nuevo. ¦» · «L MESA 7 Mi mesa La Ceiba Filtros La información de alérgenos la declara el restaurante y no sustituye preguntar al personal. Top 3 del chef Guacamole de la casa Aguacate, chile serrano, totopos de ma»
+  pidió: GET /p/cuenta 404, POST /p/eventos 422
+▸ Quien sólo miraba el menú, sin tocar nada: h1 «La Ceiba» · avisos «» · «L MESA 6 La Ceiba Filtros La información de alérgenos la declara el restaurante y no sustituye preguntar al personal. Top 3 del chef Guacamole de la casa Aguacate, chile serrano, totopos de maíz azul »
+▸ y escribe unas cifras para unirse: h1 «La Ceiba» · avisos «¦ Unirme a la mesa 6 × Pídele a tu mesero, o a alguien de tu mesa, que te dé la entrada y escribe las seis cifras que ve en su pantalla. 1 2 3 4 5 6 O apunta la cámara de tu teléfono al QR de su pantalla. No pudimos unirte a la mesa. Inténtalo de nuevo. Entrar» · «L MESA 6 La Ceiba Filtros La información de alérgenos la declara el restaurante y no sustituye preguntar al personal. Top 3 del chef Guacamole de la casa Aguacate, chile serrano, totopos de maíz azul »
+  pidió: POST /p/sesion/entrar 422
+▸ Vuelve a escanear con el HTML a 4.5 s: el worker de v0.3.0 da su propio documento: h1 «Este menú ya no está disponible» · avisos «– Este menú ya no está disponible Pregunta al personal por la carta del restaurante.» · «– Este menú ya no está disponible Pregunta al personal por la carta del restaurante.»
+  pidió: POST /p/mesa/ver 404
+▸ Recarga con la red rápida: h1 «Estás en la mesa 6» · avisos «» · «L La Ceiba TE DAMOS LA BIENVENIDA Estás en la mesa 6 C1 ASÍ TE VEN EN LA MESA Comensal 1 Cambiar Ver el menú Sin cuentas ni datos personales: sólo una cookie propia y una marca en tu teléfono que recu»
+  pidió: POST /p/sesion/entrar 200, GET /p/sesion/eventos 200, GET /p/sesion 200
+rc=0
