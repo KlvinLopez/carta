@@ -87,13 +87,21 @@ export async function registrarWorkerDeAvisos(plazo = PLAZO_ACTIVACION_MS): Prom
   return registro;
 }
 
-/** La suscripción de avisos de este navegador, si tiene una. No pregunta nada ni registra nada. */
-export async function suscripcionActual(): Promise<PushSubscription | null> {
+async function registroDeAvisos(): Promise<ServiceWorkerRegistration | null> {
   if (!puedeAvisar()) return null;
   const registro = await navigator.serviceWorker.getRegistration(AMBITO);
   // `getRegistration` da también uno de alcance más ancho (el que dejó una marcha atrás): sólo vale el de avisos.
-  if (!registro || new URL(registro.scope).pathname !== AMBITO) return null;
-  return registro.pushManager.getSubscription();
+  return registro && new URL(registro.scope).pathname === AMBITO ? registro : null;
+}
+
+/** La suscripción de avisos de este navegador, si tiene una. No pregunta nada ni registra nada. */
+export async function suscripcionActual(): Promise<PushSubscription | null> {
+  return (await registroDeAvisos())?.pushManager.getSubscription() ?? null;
+}
+
+/** Quita de la bandeja los avisos que sigan puestos. */
+export async function cerrarNotificaciones(): Promise<void> {
+  for (const puesta of (await (await registroDeAvisos())?.getNotifications()) ?? []) puesta.close();
 }
 
 /** La llave del servidor como la pide `subscribe` (base64url → bytes). */

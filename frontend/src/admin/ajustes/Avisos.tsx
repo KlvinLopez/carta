@@ -91,7 +91,7 @@ export function AvisosDeAjustes({ servicio, restaurante, correo, esDueno, cuenta
   );
 }
 
-type Resultado = { tipo: 'activado' | 'negado' } | { tipo: 'fallo'; texto: string } | null;
+type Resultado = { tipo: 'activado' } | { tipo: 'fallo'; texto: string } | null;
 
 /** El teléfono que se tiene en la mano: sólo un Android se activa desde el panel. */
 function EsteAparato({ servicio, lista, restaurante, correo, cuenta }: Omit<PropsAvisos, 'esDueno'> & { lista: ListaDeTelefonos }) {
@@ -104,15 +104,25 @@ function EsteAparato({ servicio, lista, restaurante, correo, cuenta }: Omit<Prop
     return () => void (vivo.current = false);
   }, []);
 
+  // Una respuesta nueva que ya no diga «te avisa» (se quitó, se perdió el permiso) apaga el «Activado».
+  useEffect(() => {
+    if (como && como.estado !== 'te-avisa') setResultado((antes) => (antes?.tipo === 'activado' ? null : antes));
+  }, [como]);
+
+  // Los 30 segundos son de reloj: con la red colgada, contar vueltas los alargaba a minutos.
   const confirmacion = useCallback(
     async (destino: string) => {
-      for (let pasado = 0; pasado < PARA_CONFIRMAR_MS && vivo.current; pasado += CADA_CUANTO_MIRA_MS) {
-        await esperar(CADA_CUANTO_MIRA_MS);
-        try {
-          if ((await conPlazo((signal) => servicio.este(destino, signal))).conectado) return true;
-        } catch {
-          // Se vuelve a preguntar.
-        }
+      const fin = Date.now() + PARA_CONFIRMAR_MS;
+      while (vivo.current && Date.now() < fin) {
+        await esperar(Math.min(CADA_CUANTO_MIRA_MS, fin - Date.now()));
+        const conectado = await Promise.race([
+          conPlazo((signal) => servicio.este(destino, signal)).then(
+            (r) => r.conectado,
+            () => false, // Se vuelve a preguntar.
+          ),
+          esperar(Math.max(0, fin - Date.now())).then(() => false),
+        ]);
+        if (conectado) return true;
       }
       return false;
     },
@@ -122,11 +132,13 @@ function EsteAparato({ servicio, lista, restaurante, correo, cuenta }: Omit<Prop
   if (aparato() !== 'android') {
     return <p className={c.ayuda}>Para un teléfono Android, abre tu panel en ese teléfono y entra a Ajustes → Avisos.</p>;
   }
-  const negado = !puedeAvisar() || resultado?.tipo === 'negado' || Notification.permission === 'denied';
-  if (negado) {
+  // Lo dice el navegador en cada pintado: quien lo permite en los ajustes y vuelve ya no lee que no le avisa.
+  if (!puedeAvisar() || Notification.permission === 'denied') {
+    // Con la marca de activado, un Android de la lista puede ser éste; un iPhone nunca.
+    const conOtro = !!lista.datos?.telefonos.some((t) => t.estado === 'conectado' && (t.clase === 'iphone' || !leerMarca()?.activado));
     return (
       <p role="status">
-        {NO_TE_VA_A_AVISAR} {porDondeTeAvisamos(correo)} {puedeAvisar() ? CAMBIALO_EN_LOS_AJUSTES : 'Prueba con Chrome, al día.'}
+        {NO_TE_VA_A_AVISAR} {porDondeTeAvisamos(correo, conOtro)} {puedeAvisar() ? CAMBIALO_EN_LOS_AJUSTES : 'Prueba con Chrome, al día.'}
       </p>
     );
   }
@@ -148,7 +160,7 @@ function EsteAparato({ servicio, lista, restaurante, correo, cuenta }: Omit<Prop
     try {
       // Antes de cualquier espera: es la respuesta al toque.
       if (!(await pedirPermiso())) {
-        setResultado(Notification.permission === 'denied' ? { tipo: 'negado' } : { tipo: 'fallo', texto: 'Sin el permiso no podemos avisarte.' });
+        if (Notification.permission !== 'denied') setResultado({ tipo: 'fallo', texto: 'Sin el permiso no podemos avisarte.' });
         return;
       }
       const suscripcion = await suscribirDeNuevo(llave);
@@ -226,16 +238,26 @@ function Telefonos({ servicio, lista, restaurante, esDueno, conectarNumero }: Pr
   const { releer } = lista;
 
   useEffect(() => {
+    if (!duda || lista.datos?.telefonos.some((t) => t.id === duda)) return;
+    setDuda(null);
+    setAviso('Teléfono quitado.');
+    void revisar();
+  }, [duda, lista.datos, revisar]);
+
+  // Se rearma tras cada lectura, salga o no: una que falla no puede dejar la duda sin vigilar.
+  useEffect(() => {
     if (!duda) return;
-    if (!lista.datos?.telefonos.some((t) => t.id === duda)) {
-      setDuda(null);
-      setAviso('Teléfono quitado.');
-      void revisar();
-      return;
-    }
-    const reloj = setTimeout(() => void releer(), VIGILAR_QUITADO_MS);
-    return () => clearTimeout(reloj);
-  }, [duda, lista.datos, releer, revisar]);
+    let sigue = true;
+    let reloj: ReturnType<typeof setTimeout>;
+    const mirar = () => {
+      reloj = setTimeout(() => void releer().finally(() => sigue && mirar()), VIGILAR_QUITADO_MS);
+    };
+    mirar();
+    return () => {
+      sigue = false;
+      clearTimeout(reloj);
+    };
+  }, [duda, releer]);
 
   async function quitar(t: Telefono) {
     setPorQuitar(null);

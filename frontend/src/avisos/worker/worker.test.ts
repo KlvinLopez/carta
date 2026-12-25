@@ -21,13 +21,15 @@ function declarativo(cambios: Record<string, unknown> = {}, datos: Record<string
   };
 }
 
-function montar(ventanas: Ventana[] = []) {
+function montar(ventanas: Ventana[] = [], cambios: Partial<AlmacenDeAvisos> = {}) {
   const manejadores = new Map<string, (evento: never) => void>();
   const orden: string[] = [];
   const guardados = new Map<CualAviso, AvisoGuardado>();
   const almacen: AlmacenDeAvisos = {
     guardar: async (cual, aviso) => void guardados.set(cual, aviso),
     leer: async (cual) => guardados.get(cual) ?? null,
+    borrar: async () => guardados.clear(),
+    ...cambios,
   };
   const ambito = {
     registration: { scope: ALCANCE, showNotification: vi.fn(async (_t: string, _o: Record<string, unknown>) => void orden.push('enseñar')) },
@@ -77,8 +79,74 @@ describe('el worker de avisos', () => {
     await m.llega(declarativo({ title: 'Prueba · 47 · La Ceiba', tag: 'etiqueta-prueba' }, { tipo: 'prueba' }));
     const etiquetas = m.ambito.registration.showNotification.mock.calls.map(([, o]) => o['tag']);
     expect(etiquetas).toEqual(['etiqueta-comandas', 'etiqueta-prueba']);
-    // Ni el número de la prueba ni nada de ella queda guardado: sólo las de comandas.
+  });
+
+  // @ac AC-45.20
+  it('guarda sólo las comandas que la página de avisos va a enseñar: ni la prueba ni lo de un Android', async () => {
+    const m = montar();
+    await m.llega(declarativo());
+    expect(m.guardados.size).toBe(0);
+    const enIphone = { navigate: `${ORIGEN}/admin/avisos/` };
+    await m.llega(declarativo(enIphone));
+    await m.llega(declarativo({ ...enIphone, title: 'Prueba · 47 · La Ceiba' }, { tipo: 'prueba' }));
     expect(m.guardados.get('ultimo')?.titulo).toBe('2 comandas sin atender · La Ceiba');
+    await m.toca({ tipo: 'comandas', restauranteId: RID, abre: `${ORIGEN}/admin/pedidos`, titulo: 't', cuerpo: 'c', llego: 5 });
+    expect(m.guardados.has('tocado')).toBe(false);
+  });
+
+  // @ac AC-45.19
+  it('si no se pudo enseñar, no confirma que la enseñó', async () => {
+    const m = montar();
+    m.ambito.registration.showNotification.mockRejectedValueOnce(new TypeError('sin permiso'));
+    await expect(m.llega(declarativo())).rejects.toThrow('sin permiso');
+    expect(m.ambito.fetch).not.toHaveBeenCalled();
+  });
+
+  // @ac AC-45.19
+  it('suena y se enseña también con el panel abierto', async () => {
+    const m = montar([ventana('/admin/pedidos')]);
+    await m.llega(declarativo());
+    expect(m.ambito.registration.showNotification).toHaveBeenCalledTimes(1);
+    const opciones = m.ambito.registration.showNotification.mock.calls[0]![1];
+    expect(opciones['silent']).not.toBe(true);
+  });
+
+  it('el acuse y la ventana no se quedan esperando a un almacén que no contesta', async () => {
+    vi.useFakeTimers();
+    try {
+      const m = montar([], { guardar: () => new Promise<void>(() => undefined) });
+      const enIphone = { navigate: `${ORIGEN}/admin/avisos/` };
+      const llega = m.llega(declarativo(enIphone));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(m.ambito.fetch).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(2_000);
+      await llega;
+
+      const toca = m.toca({ tipo: 'comandas', restauranteId: RID, abre: enIphone.navigate, titulo: 't', cuerpo: 'c', llego: 5 });
+      await vi.advanceTimersByTimeAsync(2_000);
+      await toca;
+      expect(m.ambito.clients.openWindow).toHaveBeenCalledWith('/admin/avisos/');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // @ac AC-45.20
+  it.each(['/admin/correo', '/admin/alta'])('una ventana en %s no puede atender el toque: se abre otra', async (ruta) => {
+    const quieta = ventana(ruta);
+    const m = montar([quieta]);
+    await m.toca({ tipo: 'comandas', restauranteId: RID, abre: `${ORIGEN}/admin/pedidos`, titulo: 't', cuerpo: 'c', llego: 5 });
+    expect(quieta.postMessage).not.toHaveBeenCalled();
+    expect(m.ambito.clients.openWindow).toHaveBeenCalledWith(`/admin/pedidos?aviso=${RID}`);
+  });
+
+  it('prefiere la ventana con el panel a la del acceso', async () => {
+    const acceso = ventana('/admin/acceso');
+    const panel = ventana('/admin/menu');
+    const m = montar([acceso, panel]);
+    await m.toca({ tipo: 'comandas', restauranteId: RID, abre: `${ORIGEN}/admin/pedidos`, titulo: 't', cuerpo: 'c', llego: 5 });
+    expect(panel.postMessage).toHaveBeenCalled();
+    expect(acceso.postMessage).not.toHaveBeenCalled();
   });
 
   it('también lee la forma de Safari: el aviso ya armado y sin datos', async () => {
@@ -136,7 +204,7 @@ describe('el worker de avisos', () => {
     const m = montar([ventana('/admin/menu')]);
     await m.toca({ tipo: 'comandas', restauranteId: RID, abre: `${ORIGEN}/admin/avisos/`, titulo: '1 comanda sin atender · La Ceiba', cuerpo: 'Mesa 7, desde las 21:04.', llego: 5 });
     expect(m.ambito.clients.openWindow).toHaveBeenCalledWith('/admin/avisos/');
-    expect(m.guardados.get('tocado')).toEqual({ titulo: '1 comanda sin atender · La Ceiba', cuerpo: 'Mesa 7, desde las 21:04.', restauranteId: RID, llego: 5 });
+    expect(m.guardados.get('tocado')).toEqual({ titulo: '1 comanda sin atender · La Ceiba', cuerpo: 'Mesa 7, desde las 21:04.', restauranteId: RID, llego: 5, tocadoEn: 1_000 });
   });
 
   it('la dirección de otro origen no se abre: del aviso sólo se mira la ruta', () => {

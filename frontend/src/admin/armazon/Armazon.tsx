@@ -91,7 +91,7 @@ function Reapertura({ nombre }: { nombre: string }) {
 
 function Contenido() {
   const { estado, activo, cerrado, reabierto, olvidarReapertura, reintentar } = useRestauranteActivo();
-  const { salir } = useSesion();
+  const { salir, saliendo } = useSesion();
   useVueltaDeLaBaja();
   const mirado = activo?.id ?? cerrado?.restaurante_id;
   useEffect(() => {
@@ -114,7 +114,7 @@ function Contenido() {
         accion={
           <div className={estilos.acciones}>
             <Boton onClick={reintentar}>Reintentar</Boton>
-            <Boton variante="fantasma" onClick={() => void salir()}>
+            <Boton variante="fantasma" conservarFoco cargando={saliendo} onClick={() => void salir()}>
               Salir
             </Boton>
           </div>
@@ -134,7 +134,7 @@ function Contenido() {
             <Link to="/admin/alta" className={clasesBoton()}>
               Crear mi restaurante
             </Link>
-            <Boton variante="fantasma" onClick={() => void salir()}>
+            <Boton variante="fantasma" conservarFoco cargando={saliendo} onClick={() => void salir()}>
               Salir
             </Boton>
           </div>

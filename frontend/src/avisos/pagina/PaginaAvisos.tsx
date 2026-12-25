@@ -4,6 +4,7 @@
 // El código vive sólo en la pantalla: ni en la dirección, ni en un almacén, ni en un registro.
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { conPlazo } from '../../admin/gestion/plazo';
 import { Boton, Tarjeta } from '../../compartido/componentes';
 import { ErrorApi } from '../../compartido/http';
 import { estilosPantalla as e, Pantalla } from '../../compartido/pantalla/Pantalla';
@@ -17,6 +18,7 @@ import estilos from './PaginaAvisos.module.css';
 /** Este iPhone llegó a estar conectado: sólo entonces «ya no recibe» quiere decir algo. */
 const CLAVE_CONECTADO = 'carta.avisos.conectado';
 export const CADA_CUANTO_PREGUNTA_MS = 3_000;
+const VENCIO = 'El código venció. Pide otro.';
 
 type Vista =
   | { a: 'cargando' | 'no-es-iphone' | 'instalar' | 'sin-soporte' | 'negado' | 'conectado' | 'sin-saber' }
@@ -49,11 +51,11 @@ export function cuandoLlego(llego: number, ahora: Date): string {
   return hoy ? `Llegó a las ${hora(fecha)}` : `Llegó el ${fecha.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })} a las ${hora(fecha)}`;
 }
 
-/** El que se enseña: el que se tocó, salvo que después haya llegado otro. */
+/** El que se enseña: el que se tocó, salvo que después de tocarlo haya llegado otro. */
 async function elAviso(almacen: AlmacenDeAvisos): Promise<AvisoGuardado | null> {
   const [tocado, ultimo] = await Promise.all([almacen.leer('tocado').catch(() => null), almacen.leer('ultimo').catch(() => null)]);
   if (!tocado) return ultimo;
-  return ultimo && ultimo.llego > tocado.llego ? ultimo : tocado;
+  return ultimo && ultimo.llego > (tocado.tocadoEn ?? tocado.llego) ? ultimo : tocado;
 }
 
 export function PaginaAvisos({ servicio, almacen, ahora = () => new Date() }: { servicio: ServicioSinSesion; almacen: AlmacenDeAvisos; ahora?: () => Date }) {
@@ -62,31 +64,45 @@ export function PaginaAvisos({ servicio, almacen, ahora = () => new Date() }: { 
   const [activando, setActivando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [llave, setLlave] = useState<string | null>(null);
+  const [suscrito, setSuscrito] = useState(false);
   const vivo = useRef(true);
   const turno = useRef(0);
+  const enCamino = useRef(false);
 
   /** Cómo está este iPhone. Sin respuesta no cambia nada de lo que se veía. */
-  const revisar = useCallback(async () => {
-    const mio = ++turno.current;
-    const vigente = () => vivo.current && mio === turno.current;
+  const revisar = useCallback(async (codigoVencido = false) => {
     void elAviso(almacen).then((nuevo) => vivo.current && setAviso(nuevo));
     if (aparato() !== 'iphone') return setVista({ a: 'no-es-iphone' });
     if (!instalada()) return setVista({ a: 'instalar' });
     if (!puedeAvisar()) return setVista({ a: 'sin-soporte' });
     if (Notification.permission === 'denied') return setVista({ a: 'negado' });
+    // Una a la vez: descartar la que viene en camino para lanzar otra, con señal mala, no llegaba nunca a «Conectado».
+    if (enCamino.current) return;
+    enCamino.current = true;
+    const mio = ++turno.current;
+    const vigente = () => vivo.current && mio === turno.current;
     try {
       const suscripcion = await suscripcionActual();
-      const conectado = suscripcion !== null && Notification.permission === 'granted' && (await servicio.sigo(suscripcion.endpoint)).conectado;
+      if (vigente()) setSuscrito(suscripcion !== null);
+      const conectado =
+        suscripcion !== null &&
+        Notification.permission === 'granted' &&
+        (await conPlazo((signal) => servicio.sigo(suscripcion.endpoint, signal))).conectado;
       if (!vigente()) return;
       if (conectado) {
         marca.poner(true);
         return setVista({ a: 'conectado' });
       }
       const yaNo = marca.leer() ? YA_NO_RECIBE : null;
-      // Con un código en pantalla se sigue esperando a que lo escriban.
-      setVista((antes) => (antes.a === 'codigo' ? antes : { a: 'activar', aviso: yaNo }));
+      // Con un código en pantalla se sigue esperando a que lo escriban; vencido, ya se preguntó y se ofrece otro.
+      setVista((antes) => {
+        if (antes.a === 'codigo') return codigoVencido ? { a: 'activar', aviso: VENCIO } : antes;
+        return { a: 'activar', aviso: yaNo ?? (antes.a === 'activar' ? antes.aviso : null) };
+      });
     } catch {
       if (vigente()) setVista((antes) => (antes.a === 'cargando' ? { a: 'sin-saber' } : antes));
+    } finally {
+      enCamino.current = false;
     }
   }, [servicio, almacen]);
 
@@ -124,17 +140,16 @@ export function PaginaAvisos({ servicio, almacen, ahora = () => new Date() }: { 
 
   const esperando = vista.a === 'codigo' ? vista : null;
   const vence = esperando?.vence;
+  // Mientras haya suscripción se sigue preguntando: el servidor da otros 10 minutos cuando el dueño escribe el código,
+  // así que puede quedar conectado después de que aquí venció.
+  const preguntar = vista.a === 'codigo' || (vista.a === 'activar' && suscrito);
   useEffect(() => {
-    if (vence === undefined) return;
+    if (!preguntar) return;
     const reloj = setInterval(() => {
-      if (ahora().getTime() >= vence) {
-        setVista({ a: 'activar', aviso: 'El código venció. Pide otro.' });
-      } else if (document.visibilityState === 'visible') {
-        void revisar();
-      }
+      if (document.visibilityState === 'visible') void revisar(vence !== undefined && ahora().getTime() >= vence);
     }, CADA_CUANTO_PREGUNTA_MS);
     return () => clearInterval(reloj);
-  }, [vence, revisar, ahora]);
+  }, [preguntar, vence, revisar, ahora]);
 
   async function activar() {
     setError(null);
@@ -145,10 +160,19 @@ export function PaginaAvisos({ servicio, almacen, ahora = () => new Date() }: { 
         setVista(Notification.permission === 'denied' ? { a: 'negado' } : { a: 'activar', aviso: 'Sin el permiso no podemos avisarte.' });
         return;
       }
+      turno.current += 1; // una revisión en camino ya no habla de lo que viene
+      // Activar estrena suscripción: si la de ahora ya está conectada, tocarlo la desconectaba.
+      const previa = await suscripcionActual();
+      if (previa && (await conPlazo((signal) => servicio.sigo(previa.endpoint, signal))).conectado) {
+        marca.poner(true);
+        setVista({ a: 'conectado' });
+        return;
+      }
       const publica = llave ?? (await servicio.llave()).llave_publica;
       const suscripcion = await suscribirDeNuevo(publica);
       const nuevo: Codigo = await servicio.pedirCodigo(datosDe(suscripcion));
-      turno.current += 1; // una revisión en camino ya no habla de este código
+      turno.current += 1;
+      setSuscrito(true);
       marca.poner(false);
       setVista({ a: 'codigo', codigo: nuevo.codigo, vence: ahora().getTime() + nuevo.vence_en_s * 1000 });
     } catch (fallo) {

@@ -2,12 +2,13 @@
  * T-4.60 · lo que los avisos ponen en el panel entero: el cartel de «ya no recibe», el toque de un aviso, «Salir» y el
  * aviso fijo de Pedidos. Se monta el panel de verdad con un proveedor y un `fetch` simulados.
  */
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { huellaDeCuenta, leerMarca, ponerMarca } from '../avisos/esteTelefono';
+import { PARA_ABRIR_EL_TOQUE_MS } from './avisos/EsteTelefono';
 import { DESTINO, navegadorDeAvisos, UA, type Opciones } from '../mocks/navegadorDeAvisos';
 import { restauranteSemilla } from '../mocks/servicioAjustesSimulado';
 import { telefono } from '../mocks/servicioAvisosSimulado';
@@ -17,7 +18,7 @@ import AreaConSesion from './AreaConSesion';
 import { NADIE_VA_A_RECIBIR } from './pedidos/NadieVaARecibir';
 
 const CUENTA = 'lupe@ejemplo.test';
-const CEIBA = { ...restauranteSemilla, id: '6f1f5b0a-1111-4222-8333-944455556666', nombre: 'La Ceiba', slug: 'la-ceiba' };
+const CEIBA = { ...restauranteSemilla, id: '6f1f5b0a-1111-4222-8333-944455556666', nombre: 'La Ceiba', slug: 'la-ceiba', email: CUENTA };
 const CANTINA = { ...restauranteSemilla, id: '7f1f5b0a-1111-4222-8333-944455557777', nombre: 'La Cantina', slug: 'la-cantina' };
 const CORREO: Correo = { correo: CUENTA, estado: 'de_la_cuenta', puede_cambiarlo: true, puede_mandar: true, reintentar_en_s: 0, puede_desde: null };
 
@@ -29,12 +30,17 @@ interface Montaje extends Opciones {
   llave?: string | null;
   mio?: boolean;
   avisosCaidos?: boolean;
+  /** Arranca en la pantalla de acceso; `entrar` manda la sesión después. */
+  sinSesion?: boolean;
 }
 
 let navegador: ReturnType<typeof navegadorDeAvisos>;
 let peticiones: { metodo: string; ruta: string; autorizacion: string | null }[];
 
-function proveedor(cuenta: string) {
+/** Lo que se puede cambiar a media prueba. */
+let red: { avisosCaidos: boolean; salirMudo: boolean; espera: Promise<void> | null };
+
+function proveedor(cuenta: string, sinSesion = false) {
   let alCambiar: AlCambiarSesion = () => {};
   const p = {
     entrarConGoogle: vi.fn(async () => {}),
@@ -47,11 +53,11 @@ function proveedor(cuenta: string) {
     salir: vi.fn(async () => alCambiar(null, null)),
     suscribir: vi.fn((cambio: AlCambiarSesion) => {
       alCambiar = cambio;
-      queueMicrotask(() => cambio({ correo: cuenta, nombre: 'Lupe' }, 'token'));
+      queueMicrotask(() => (sinSesion ? cambio(null, null) : cambio({ correo: cuenta, nombre: 'Lupe' }, 'token')));
       return () => {};
     }),
   } satisfies ProveedorAcceso;
-  return p;
+  return Object.assign(p, { entrar: (correo = cuenta) => alCambiar({ correo, nombre: 'Lupe' }, 'token') });
 }
 
 function Ubicacion() {
@@ -60,9 +66,10 @@ function Ubicacion() {
 }
 const ubicacion = () => screen.getByTestId('ubicacion').textContent;
 
-function montar({ ruta = '/admin/ajustes', cuenta = CUENTA, correo, telefonos = [], llave = 'BAAA', mio = true, avisosCaidos = false, ...opciones }: Montaje = {}) {
+function montar({ ruta = '/admin/ajustes', cuenta = CUENTA, correo, telefonos = [], llave = 'BAAA', mio = true, avisosCaidos = false, sinSesion = false, ...opciones }: Montaje = {}) {
   navegador = navegadorDeAvisos(opciones);
   peticiones = [];
+  red = { avisosCaidos, salirMudo: false, espera: null };
   const json = (cuerpo: unknown, estado = 200) => new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } });
   const fallo = (estado: number, codigo: string) => json({ error: { codigo, mensaje: codigo, detalles: {}, request_id: 'r' } }, estado);
   vi.stubGlobal(
@@ -72,7 +79,10 @@ function montar({ ruta = '/admin/ajustes', cuenta = CUENTA, correo, telefonos = 
       const camino = new URL(String(url), 'http://x').pathname.replace('/api/v1', '');
       peticiones.push({ metodo, ruta: camino, autorizacion: new Headers(o?.headers).get('authorization') });
       if (camino.startsWith('/admin/avisos')) {
-        if (avisosCaidos) return fallo(503, 'SERVICIO_OCUPADO');
+        const caidos = red.avisosCaidos;
+        if (red.espera) await red.espera;
+        if (camino === '/admin/avisos/salir' && red.salirMudo) return new Promise<Response>(() => undefined);
+        if (caidos) return fallo(503, 'SERVICIO_OCUPADO');
         if (camino === '/admin/avisos') return json({ llave_publica: llave, maximo: 5, telefonos });
         if (camino === '/admin/avisos/este') return json({ conectado: mio, telefono_id: mio ? telefono().id : null });
         if (camino === '/admin/avisos/sigo') return json({ conectado: !mio });
@@ -88,7 +98,7 @@ function montar({ ruta = '/admin/ajustes', cuenta = CUENTA, correo, telefonos = 
       return fallo(404, 'RECURSO_NO_ENCONTRADO');
     }),
   );
-  const p = proveedor(cuenta);
+  const p = proveedor(cuenta, sinSesion);
   const u = userEvent.setup();
   const fabrica = async () => p;
   render(
@@ -252,5 +262,181 @@ describe('el aviso fijo de Pedidos', () => {
   ])('no lo dice %s', async (_c, opciones) => {
     await pedidos(opciones);
     expect(screen.queryByText(NADIE_VA_A_RECIBIR)).not.toBeInTheDocument();
+  });
+});
+
+const volver = () => act(() => void document.dispatchEvent(new Event('visibilitychange')));
+/** La baja del navegador que no sale. */
+const sinBajaDelNavegador = () => Object.assign(navegador.estado.suscripcion!, { unsubscribe: vi.fn(async () => Promise.reject(new Error('no'))) });
+
+describe('si no se puede quitar, se dice', () => {
+  const AL_SALIR = /no pudimos quitar los avisos de este teléfono/;
+
+  // @ac AC-45.21
+  it('al salir lo dice en la pantalla de acceso, y «Reintentar» da de baja el navegador sin sesión', async () => {
+    await marcar();
+    const { u, proveedor: p } = montar({ suscrito: true, permiso: 'granted' });
+    await panelListo();
+    const baja = navegador.estado.suscripcion!.endpoint;
+    const suscripcion = navegador.estado.suscripcion!;
+    const original = (suscripcion as unknown as { unsubscribe: () => Promise<boolean> }).unsubscribe;
+    sinBajaDelNavegador();
+    red.avisosCaidos = true;
+
+    await u.click(await screen.findByRole('button', { name: 'Salir' }, { timeout: 5000 }));
+
+    expect(await screen.findByText(AL_SALIR)).toBeInTheDocument();
+    expect(p.salir).toHaveBeenCalled();
+    expect(leerMarca()).toMatchObject({ porQuitar: true });
+
+    Object.assign(suscripcion, { unsubscribe: original });
+    await u.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    await waitFor(() => expect(screen.queryByText(AL_SALIR)).not.toBeInTheDocument());
+    expect(navegador.hechos).toContain(`baja:${baja}`);
+    expect(leerMarca()).toBeNull();
+  });
+
+  // @ac AC-45.21
+  it('a la otra cuenta se lo dice en su panel, con «Reintentar»', async () => {
+    await marcar('ernesto@ejemplo.test');
+    montar({ ruta: '/admin/mesas', suscrito: true, permiso: 'granted', avisosCaidos: true, mio: false });
+    const suscripcion = navegador.estado.suscripcion!;
+    const original = (suscripcion as unknown as { unsubscribe: () => Promise<boolean> }).unsubscribe;
+    sinBajaDelNavegador();
+
+    expect(await screen.findByText(/seguir recibiendo los avisos de otra cuenta/, undefined, { timeout: 5000 })).toBeInTheDocument();
+
+    Object.assign(suscripcion, { unsubscribe: original });
+    await userEvent.setup().click(within(screen.getByRole('region', { name: 'Avisos de este teléfono' })).getByRole('button', { name: 'Reintentar' }));
+
+    await waitFor(() => expect(screen.queryByText(/de otra cuenta/)).not.toBeInTheDocument());
+    expect(navegador.hechos).toContain(`baja:${DESTINO}`);
+  });
+
+  // @ac AC-45.21
+  it('con el servidor mudo «Salir» cierra igual, sin esperarlo', async () => {
+    await marcar();
+    const { u, proveedor: p } = montar({ suscrito: true, permiso: 'granted' });
+    await panelListo();
+    red.salirMudo = true;
+
+    await u.click(await screen.findByRole('button', { name: 'Salir' }, { timeout: 5000 }));
+
+    await waitFor(() => expect(p.salir).toHaveBeenCalled(), { timeout: 1500 });
+  });
+
+  it('mientras sale, el botón se ve ocupado', async () => {
+    await marcar();
+    const { u } = montar({ suscrito: true, permiso: 'granted' });
+    await panelListo();
+    red.salirMudo = true;
+    Object.assign(navegador.estado.suscripcion!, { unsubscribe: vi.fn(() => new Promise<boolean>(() => undefined)) });
+
+    const salir = await screen.findByRole('button', { name: 'Salir' }, { timeout: 5000 });
+    await u.click(salir);
+
+    expect(salir).toHaveAttribute('aria-busy', 'true');
+  });
+});
+
+describe('cada revisión cuenta en su orden', () => {
+  const CARTEL = 'Este teléfono ya no recibe avisos.';
+
+  // @ac AC-45.24
+  it('con «ya no recibe» en pantalla, un 503 no lo borra', async () => {
+    await marcar();
+    montar({ ruta: '/admin/mesas', suscrito: true, permiso: 'granted', mio: false });
+    await screen.findByText(CARTEL);
+    const antes = peticiones.length;
+    red.avisosCaidos = true;
+
+    await volver();
+
+    await waitFor(() => expect(peticiones.length).toBeGreaterThan(antes));
+    await act(async () => undefined);
+    expect(screen.getByText(CARTEL)).toBeInTheDocument();
+  });
+
+  // @ac AC-45.24
+  it('una respuesta vieja que llega tarde no pisa a la nueva', async () => {
+    await marcar();
+    montar({ ruta: '/admin/mesas', suscrito: true, permiso: 'granted', mio: false });
+    await screen.findByText(CARTEL);
+    let soltar = () => {};
+    red.espera = new Promise((r) => (soltar = r));
+    red.avisosCaidos = false;
+    await volver(); // la vieja: se queda esperando
+    await waitFor(() => expect(peticiones.filter((x) => x.ruta === '/admin/avisos/este')).toHaveLength(2));
+    red.espera = null;
+    navegador.estado.suscripcion = null;
+    localStorage.removeItem('carta.avisos.cuenta');
+    await volver(); // la nueva: sin suscripción ni marca, no hay nada que decir
+    await waitFor(() => expect(screen.queryByText(CARTEL)).not.toBeInTheDocument());
+
+    await act(async () => soltar());
+
+    expect(screen.queryByText(CARTEL)).not.toBeInTheDocument();
+  });
+
+  // @ac AC-45.11
+  it('quien permite las notificaciones en los ajustes y vuelve ya puede activar', async () => {
+    montar({ permiso: 'denied' });
+    await screen.findByText(/Este teléfono no te va a avisar/, undefined, { timeout: 5000 });
+
+    navegador.estado.permiso = 'granted';
+    await volver();
+
+    expect(await screen.findByRole('button', { name: 'Activar en este teléfono' })).toBeInTheDocument();
+  });
+});
+
+describe('el toque no se pierde', () => {
+  const tocar = () => act(() => navegador.mensaje({ tipo: 'carta-abrir', pantalla: 'pedidos', restauranteId: CANTINA.id }));
+
+  // @ac AC-45.20
+  it('con la ventana en el acceso, se abre al entrar', async () => {
+    const { proveedor: p } = montar({ ruta: '/admin/acceso', sinSesion: true });
+    await screen.findByRole('button', { name: 'Entrar con Google' }, { timeout: 5000 });
+
+    tocar();
+    act(() => p.entrar());
+
+    await waitFor(() => expect(ubicacion()).toBe('/admin/pedidos'), { timeout: 5000 });
+    expect(restauranteMirado()).toBe('La Cantina');
+  });
+
+  // @ac AC-45.20
+  it('pasado su plazo ya no se abre', async () => {
+    const { proveedor: p } = montar({ ruta: '/admin/acceso', sinSesion: true });
+    await screen.findByRole('button', { name: 'Entrar con Google' }, { timeout: 5000 });
+    tocar();
+    const ahora = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(ahora + PARA_ABRIR_EL_TOQUE_MS);
+
+    act(() => p.entrar());
+
+    await panelListo();
+    await act(async () => undefined);
+    expect(ubicacion()).toBe('/admin/menu');
+    expect(restauranteMirado()).toBe('La Ceiba');
+  });
+
+  // @ac AC-45.20
+  it('no sobrevive a que entre otra cuenta', async () => {
+    const { proveedor: p } = montar({ ruta: '/admin/acceso', sinSesion: true });
+    await screen.findByRole('button', { name: 'Entrar con Google' }, { timeout: 5000 });
+    // Hubo sesión de Lupe, se cerró, y en el acceso llega un toque.
+    act(() => p.entrar());
+    await panelListo();
+    await act(async () => void (await p.salir()));
+    await screen.findByRole('button', { name: 'Entrar con Google' }, { timeout: 5000 });
+    tocar();
+
+    act(() => p.entrar('ernesto@ejemplo.test'));
+
+    await panelListo();
+    await act(async () => undefined);
+    expect(ubicacion()).not.toBe('/admin/pedidos');
   });
 });

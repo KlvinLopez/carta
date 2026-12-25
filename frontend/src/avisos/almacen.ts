@@ -7,6 +7,8 @@ export interface AvisoGuardado {
   restauranteId: string | null;
   /** Cuándo lo enseñó este teléfono, en milisegundos. */
   llego: number;
+  /** Cuándo se tocó; sólo lo lleva el tocado. */
+  tocadoEn?: number;
 }
 
 /** El último que llegó y el último que se tocó. */
@@ -15,6 +17,8 @@ export type CualAviso = 'ultimo' | 'tocado';
 export interface AlmacenDeAvisos {
   guardar(cual: CualAviso, aviso: AvisoGuardado): Promise<void>;
   leer(cual: CualAviso): Promise<AvisoGuardado | null>;
+  /** Al quitar el teléfono no queda nada que enseñar. */
+  borrar(): Promise<void>;
 }
 
 const BASE = 'carta-avisos';
@@ -44,5 +48,6 @@ export function almacenDeAvisos(fabrica: () => IDBFactory = () => indexedDB): Al
   return {
     guardar: async (cual, aviso) => void (await conElCajon('readwrite', (cajon) => cajon.put(aviso, cual))),
     leer: async (cual) => ((await conElCajon('readonly', (cajon) => cajon.get(cual))) as AvisoGuardado | undefined) ?? null,
+    borrar: async () => void (await conElCajon('readwrite', (cajon) => cajon.clear())),
   };
 }

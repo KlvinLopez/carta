@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 
-import { quitarEsteTelefono } from '../../avisos/esteTelefono';
+import { leerMarca, quitarEsteTelefono, recordarPorQuitar } from '../../avisos/esteTelefono';
 import { puedeAvisar } from '../../avisos/navegador';
 import { crearServicioAvisos } from '../../avisos/servicio';
 import { crearCliente, type ClienteHttp } from '../../compartido/http';
@@ -60,6 +60,11 @@ export interface ContextoSesion {
   entrarOtraVezConGoogle(): Promise<void>;
   completarEnlaceOtraVez(url: string): Promise<void>;
   salir(): Promise<void>;
+  /** «Salir» en camino. */
+  saliendo: boolean;
+  /** Se salió y este teléfono quizá sigue recibiendo avisos. */
+  avisosSinQuitar: boolean;
+  reintentarQuitarAvisos(): Promise<void>;
   limpiarError(): void;
 }
 
@@ -221,11 +226,26 @@ export function SesionProvider({
     [],
   );
 
+  const [saliendo, setSaliendo] = useState(false);
+  const saliendoYa = useRef(false);
+  const [avisosSinQuitar, setAvisosSinQuitar] = useState(() => leerMarca()?.porQuitar === true);
+  /** Sin sesión sólo se puede dar de baja el navegador, y con eso basta. */
+  const reintentarQuitarAvisos = useCallback(async () => {
+    setAvisosSinQuitar(!(await quitarEsteTelefono(null)));
+  }, []);
+
   /** Cierre voluntario: limpia todo lo de la cuenta y los avisos. Nunca rechaza. */
   const salir = useCallback(async () => {
+    if (saliendoYa.current) return;
+    saliendoYa.current = true;
+    setSaliendo(true);
     activa.current = false;
     // Con el token todavía puesto: este teléfono deja de recibir antes de cerrar la sesión (AC-45.21). No rechaza.
-    if (puedeAvisar()) await quitarEsteTelefono(crearServicioAvisos(api));
+    if (puedeAvisar()) {
+      const quitado = await quitarEsteTelefono(crearServicioAvisos(api));
+      if (!quitado) await recordarPorQuitar(quien.current ?? '').catch(() => undefined);
+      setAvisosSinQuitar(!quitado);
+    }
     token.current = null;
     borrarAlmacenDelPanel();
     olvidarLoQueEstaEnDuda();
@@ -236,6 +256,9 @@ export function SesionProvider({
     } catch {
       // `signOut` falló (IndexedDB bloqueado): la sesión sigue en pie, que vuelva a intentarlo.
       activa.current = true;
+    } finally {
+      saliendoYa.current = false;
+      setSaliendo(false);
     }
   }, [api]);
 
@@ -254,6 +277,9 @@ export function SesionProvider({
       googleTarda: google === 'tarda',
       limpiarError: () => setError(null),
       salir,
+      saliendo,
+      avisosSinQuitar,
+      reintentarQuitarAvisos,
       entrarConGoogle: async () => {
         setError(null);
         try {
@@ -285,7 +311,7 @@ export function SesionProvider({
         await proveedorRef.current.completarEnlace(url, correo);
       },
     }),
-    [estado, error, expirada, fallaCarga, reintentarCarga, google, api, proveedor, salir],
+    [estado, error, expirada, fallaCarga, reintentarCarga, google, api, proveedor, salir, saliendo, avisosSinQuitar, reintentarQuitarAvisos],
   );
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
