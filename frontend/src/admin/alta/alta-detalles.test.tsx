@@ -318,7 +318,7 @@ describe('B5 · chips', () => {
     return <PasoRevision borrador={b} alCambiar={(f) => setB(f)} alContinuar={() => {}} />;
   }
 
-  it('pegar «Lácteos, huevo» crea dos chips; una clave vacía o recortada avisa', async () => {
+  it('pegar «Lácteos, huevo» crea dos chips; una clave vacía o demasiado larga se queda escrita y avisa', async () => {
     const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(<Tabla inicial={aBorrador(menuSemilla)} />);
     const pastor = screen.getAllByLabelText('Platillo').find((el) => (el as HTMLInputElement).value === 'Pastor')!.closest('li') as HTMLElement;
@@ -331,9 +331,13 @@ describe('B5 · chips', () => {
     expect(lista.getByText('Huevo')).toBeInTheDocument();
     await u.type(campo, '麩質{Enter}');
     expect(within(pastor).getByRole('status')).toHaveTextContent('No pudimos usar «麩質»');
+    expect(campo).toHaveValue('麩質');
+    await u.clear(campo);
     await u.paste('a'.repeat(50));
     await u.keyboard('{Enter}');
-    expect(within(pastor).getByRole('status')).toHaveTextContent('se acortó a 40 letras');
+    expect(within(pastor).getByRole('status')).toHaveTextContent('es muy largo (máximo 40 letras)');
+    expect(campo).toHaveValue('a'.repeat(50));
+    expect(lista.getAllByRole('listitem')).toHaveLength(2);
   });
 
   it('al llegar a 30 chips avisa en lugar de ignorar en silencio', async () => {
