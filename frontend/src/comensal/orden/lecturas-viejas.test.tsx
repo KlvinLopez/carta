@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CODIGO_SEMILLA, crearServicioEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
+import { CODIGO_SEMILLA, crearServicioEntradaSimulado, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { crearServicioOrdenSimulado, PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
 import { avanzar, diferido, montarMesa } from './utilesPrueba';
 
@@ -16,7 +16,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-async function conUnaLecturaRetenida() {
+/** `salio`: la lectura retenida sale durante el primer «Agregar» (lo normal) o ya terminado, por otra cosa de la mesa. */
+async function conUnaLecturaRetenida(salio: 'durante' | 'despues' = 'durante') {
   const entrada = crearServicioEntradaSimulado({ linea: { modo: 'normal' } });
   const orden = crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o) });
   const real = entrada.servicio.estado;
@@ -24,7 +25,7 @@ async function conUnaLecturaRetenida() {
   // después se quedan en la red hasta que la prueba las deje pasar.
   const vieja = diferido<void>();
   const siguientes = diferido<void>();
-  const lecturas = { retenidas: 0, despues: 0 };
+  const lecturas = { retenidas: 0, despues: 0, retener: salio === 'durante' };
   entrada.servicio.estado = async (etag, signal) => {
     if (lecturas.retenidas) {
       lecturas.despues += 1;
@@ -32,7 +33,7 @@ async function conUnaLecturaRetenida() {
       return real(etag, signal);
     }
     const r = await real(etag, signal);
-    if (!r.sinCambios && r.estado.mi_orden?.items.length) {
+    if (lecturas.retener && !r.sinCambios && r.estado.mi_orden?.items.length) {
       lecturas.retenidas = 1;
       await vieja.promesa;
     }
@@ -41,6 +42,11 @@ async function conUnaLecturaRetenida() {
   const m = await montarMesa(`/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`, { sims: { entrada, orden }, esperarMesa: false });
   await m.u.click(await screen.findByRole('button', { name: /^Agregar a mi orden/ }));
   await screen.findByText('Agregado a tu orden');
+  if (salio === 'despues') {
+    await avanzar(1000);
+    lecturas.retener = true;
+    entrada.fijarCuentasEnLaMesa([]); // otra cosa cambia en la mesa
+  }
   await waitFor(() => expect(lecturas.retenidas).toBe(1));
   await m.u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
   const hoja = screen.getByRole('dialog');
@@ -63,6 +69,18 @@ describe('una lectura que salió antes de que terminara la última escritura', (
     await avanzar(1000);
     expect(m.pintado()).toBe('$290.00');
     expect(m.lecturas.despues).toBeGreaterThan(0); // se pidió otra
+  });
+
+  // @ac AC-11.4
+  it('llega con la escritura en vuelo y la escritura falla: no se da por buena, se pide otra', async () => {
+    const m = await conUnaLecturaRetenida('despues');
+    m.orden.fallarUnaVez('cambiar', errorSimulado(503, 'SERVICIO_OCUPADO')); // sin escribir: el servidor no avisa de nada
+    m.vieja.resolver();
+    await avanzar(100);
+    m.soltarEscritura();
+    await avanzar(1000);
+    expect(m.pintado()).toBe('$145.00');
+    expect(m.lecturas.despues).toBeGreaterThan(0);
   });
 
   // @ac AC-11.4
