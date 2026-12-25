@@ -132,7 +132,9 @@ export async function abrirFrenteLocal() {
 export function proveedor({ token, uid, dominios = [HOST_PANEL] }) {
   const enlaces = [];
   const desconocidas = [];
-  const demora = { ms: 0 };
+  /** `hastaElSegundoCanje`: el primer canje no se contesta hasta que llega otro, tarde lo que tarde la recarga que lo manda. */
+  const demora = { ms: 0, hastaElSegundoCanje: false };
+  let contestarElPrimero = null;
   /** Cada vez que alguien intenta canjear un código de enlace. Como el de verdad, cada código sirve una vez. */
   const canjes = [];
   const codigo = codigoDeGoogle();
@@ -177,6 +179,14 @@ export function proveedor({ token, uid, dominios = [HOST_PANEL] }) {
     const estado = datos ? (datos.error ? datos.error.code : 200) : 404;
     const contestar = () => salida.writeHead(estado, { ...abierto, 'content-type': 'application/json' }).end(JSON.stringify(datos ?? { error: { message: 'NOT_FOUND' } }));
     // El código ya quedó gastado al llegar la petición: lo que tarda es la respuesta, como con la red lenta.
+    if (ruta.endsWith('accounts:signInWithEmailLink') && demora.hastaElSegundoCanje) {
+      if (!contestarElPrimero) {
+        contestarElPrimero = contestar;
+        return;
+      }
+      contestarElPrimero();
+      contestarElPrimero = null;
+    }
     if (demora.ms) setTimeout(contestar, demora.ms);
     else contestar();
   }
