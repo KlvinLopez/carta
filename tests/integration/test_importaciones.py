@@ -2402,23 +2402,27 @@ async def test_una_respuesta_que_no_casa_es_422_y_no_confirma_nada(
 @pytest.mark.ac("AC-47.6")
 async def test_un_platillo_no_guarda_mas_respuestas_de_las_que_el_panel_podria_volver_a_mandar(
     cliente: AsyncClient,
+    sesion: AsyncSession,
     fabrica_importacion: Fabrica,
     restaurante: Restaurante,
     usuario: Usuario,
     cabecera_operador: dict[str, str],
 ) -> None:
+    """Caben 300, repetidas aparte; con 301 no se confirma nada."""
     importacion = await _lista(fabrica_importacion, restaurante, usuario)
-    respuesta = await cliente.post(
-        _ruta(restaurante, importacion.id, "confirmar"),
-        json={
-            **_carta_con_variante(),
-            "no_lo_lleva": [_respuesta(0, 0, "gluten", f"pan {n}") for n in range(301)],
-        },
-        headers=cabecera_operador,
-    )
+    ruta = _ruta(restaurante, importacion.id, "confirmar")
+    todas = [_respuesta(0, 0, "gluten", f"pan {n}") for n in range(301)]
+    cuerpo = {**_carta_con_variante(), "no_lo_lleva": todas}
+    respuesta = await cliente.post(ruta, json=cuerpo, headers=cabecera_operador)
     assert respuesta.status_code == 422, respuesta.text
     (error,) = respuesta.json()["error"]["detalles"]["errores"]
-    assert error["tipo"] == "demasiadas_respuestas"
+    assert (error["campo"], error["tipo"]) == ("body.no_lo_lleva.300", "demasiadas_respuestas")
+    assert await _platillos(sesion, restaurante) == []
+
+    cuerpo["no_lo_lleva"] = [*todas[:300], todas[0]]
+    respuesta = await cliente.post(ruta, json=cuerpo, headers=cabecera_operador)
+    assert respuesta.status_code == 200, respuesta.text
+    assert sorted(len(p.no_lo_lleva) for p in await _platillos(sesion, restaurante))[-1] == 300
 
 
 @pytest.mark.ac("AC-47.8")

@@ -147,6 +147,16 @@ describe('T-4.84 · «No lo lleva» vale por el trozo', () => {
   });
 
   // @ac AC-47.6
+  it('se olvida aunque no haya nada más que cambiar', () => {
+    expect(revisar(marcas({ noLoLleva: no('huevo', 'Con mayonesa') }), ['Con sal'])).toEqual(marcas());
+  });
+
+  // @ac AC-47.6
+  it('contestar un alérgeno no calla otro del mismo trozo', () => {
+    expect(pregunta('Camarones con crema', no('mariscos', 'Camarones con crema'))).toEqual(['lacteos']);
+  });
+
+  // @ac AC-47.6
   it('la marca que puso un trozo nuevo se va con él: el otro ya se contestó', () => {
     const con = revisar(marcas({ noLoLleva: vegana }), ['mayonesa de chile pasilla, mayonesa']);
     expect(con.puestas).toEqual([{ alergeno: 'huevo', palabras: ['mayonesa'] }]);
@@ -311,6 +321,30 @@ describe('T-4.84 · lo ya publicado', () => {
   });
 
   // @ac AC-47.9
+  it('el nombre del platillo también pregunta', () => {
+    const p = publicado({ nombre: 'Camarones al ajillo', descripcion: 'Con ajo' });
+    expect(preguntasDe(p).map((x) => x.alergeno)).toEqual(['mariscos']);
+  });
+
+  // @ac AC-47.9
+  it('una sola pregunta aunque dos marcas digan lo mismo', () => {
+    expect(preguntasDe(publicado({ descripcion: '', alergenos: ['queso_fresco', 'crema'], etiquetas: ['vegano'] }))).toHaveLength(1);
+  });
+
+  // La respuesta vale por lo que se enseñó: con otra huella, no se escribe (`useMenu.contestarAlergeno`).
+  // @ac AC-47.9 AC-47.11
+  it.each<[string, Partial<ReturnType<typeof publicado>>]>([
+    ['otra palabra del mismo alérgeno', { descripcion: 'Con huevo cocido' }],
+    ['un «Vegano» que puso otra pantalla', { etiquetas: ['vegano'] }],
+    ['otro alérgeno por el mismo trozo', { descripcion: 'Con mayonesa y crema', alergenos: ['huevo'] }],
+  ])('es otra pregunta: %s', (_, cambio) => {
+    const base = cambio.alergenos ? { descripcion: 'Con mayonesa y crema', alergenos: ['lacteos'] } : {};
+    const [antes] = preguntasDe(publicado(base));
+    const [despues] = preguntasDe(publicado(cambio));
+    expect(despues!.huella).not.toBe(antes!.huella);
+  });
+
+  // @ac AC-47.9
   it('de un servidor que no manda las respuestas no se pregunta nada: tampoco las guardaría', () => {
     expect(preguntasDe(publicado({ no_lo_lleva: undefined }))).toEqual([]);
   });
@@ -370,6 +404,18 @@ describe('T-4.84 · lo que otra pantalla cambió mientras ésta estaba abierta',
     expect(sobreLoDeHoy({ alergenos: ['gluten', 'soya', 'lacteos'] }, abierto, hoy)).toEqual({ alergenos: ['gluten', 'lacteos'] });
     const mios = { alergenos: ['lacteos', 'gluten'], precio: 5 };
     expect(sobreLoDeHoy(mios, abierto, abierto)).toBe(mios);
+  });
+
+  // @ac AC-47.5
+  it('una etiqueta que otra persona quitó tampoco vuelve', () => {
+    const hoy = publicado({ ...abierto, etiquetas: [] });
+    expect(sobreLoDeHoy({ etiquetas: ['picante', 'de_la_casa'] }, abierto, hoy)).toEqual({ etiquetas: ['de_la_casa'] });
+  });
+
+  // @ac AC-47.5
+  it('la descripción que borro no cuenta como publicada, aunque la otra pantalla la haya cambiado', () => {
+    const hoy = publicado({ ...abierto, descripcion: 'Con mayonesa y crema' });
+    expect(sobreLoDeHoy({ descripcion: null }, abierto, hoy)).toEqual({ descripcion: null });
   });
 
   // @ac AC-47.6

@@ -144,8 +144,11 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
         throw new ErrorApi(409, 'CONFLICTO', 'Esta carta ya se confirmó.');
       }
       // Como `importaciones.casar_respuestas`: un «No lo lleva» que no dice su platillo no confirma nada.
-      if (cuerpo.no_lo_lleva?.some((r) => !cuerpo.categorias[r.categoria]?.platillos[r.platillo])) {
-        throw new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Una respuesta no corresponde a ningún platillo.');
+      const sinPlatillo = (cuerpo.no_lo_lleva ?? []).findIndex((r) => !cuerpo.categorias[r.categoria]?.platillos[r.platillo]);
+      if (sinPlatillo >= 0) {
+        const mensaje = 'Una respuesta no corresponde a ningún platillo.';
+        const errores = [{ campo: `body.no_lo_lleva.${sinPlatillo}`, mensaje, tipo: 'respuesta_sin_platillo' }];
+        throw new ErrorApi(422, 'PAYLOAD_INVALIDO', mensaje, { errores });
       }
       confirmaciones += 1;
       importacion = { ...(importacion as Importacion), estado: 'confirmado', confirmado_en: AHORA };

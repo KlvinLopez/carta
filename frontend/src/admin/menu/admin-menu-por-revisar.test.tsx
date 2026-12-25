@@ -1,22 +1,20 @@
 // T-4.84: la lista de lo ya publicado que nombra un alérgeno sin marcar o que se contradice (Spec 009, AC-47.9, .10, .11, .21).
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
 import { platilloDe } from '../../mocks/servicioMenuSimulado';
 import { PLATILLOS_A_LA_VISTA } from './PorRevisar';
 import type { Platillo } from './tipos';
-import { ESPERA_TRAS_CAMBIO_MS } from './useToquePegado';
-import { montarMenu } from './utilesPrueba';
+import { montarMenu, pararElReloj } from './utilesPrueba';
 
-let adelanto = 0;
+let avanzar: (ms: number) => void;
 beforeEach(() => {
-  adelanto = 0;
-  const real = performance.now.bind(performance);
-  vi.spyOn(performance, 'now').mockImplementation(() => real() + adelanto);
+  avanzar = pararElReloj();
 });
 afterEach(() => vi.restoreAllMocks());
-const pasaUnRato = () => void (adelanto += ESPERA_TRAS_CAMBIO_MS);
+/** Los 600 ms escritos: con la constante importada, cambiarla no se notaría. */
+const pasaUnRato = () => avanzar(600);
 
 const ESQUITES: Partial<Platillo> = { nombre: 'Esquites', descripcion: 'Con mayonesa' };
 const SOPA: Partial<Platillo> = { nombre: 'Sopa', descripcion: 'Con queso panela y crema' };
@@ -64,8 +62,48 @@ describe('T-4.84 · lo publicado que falta revisar', () => {
     const m = await montar(ESQUITES, SOPA);
     await m.u.click(boton('Marcar Huevo: Esquites'));
     await waitFor(() => expect(nombres()).toEqual(['Sopa']));
+    avanzar(599);
     await m.u.click(boton('Marcar Lácteos: Sopa'));
+    await act(() => new Promise((ok) => setTimeout(ok, 50)));
     expect(cambios(m)).toHaveLength(1);
+    avanzar(600);
+    await m.u.click(boton('Marcar Lácteos: Sopa'));
+    await waitFor(() => expect(cambios(m)).toHaveLength(2));
+  });
+
+  // @ac AC-47.9
+  it('con una respuesta en camino, la otra del mismo platillo no sale: espera y se guardan las dos', async () => {
+    const m = await montar({ nombre: 'Esquites', descripcion: 'Con mayonesa y queso' });
+    const real = m.sim.servicio.cambiarPlatillo;
+    let soltar = () => {};
+    m.sim.servicio.cambiarPlatillo = async (...a) => {
+      const respuesta = await real(...a);
+      await new Promise<void>((ok) => (soltar = ok));
+      return respuesta;
+    };
+    await m.u.click(boton('Marcar Huevo: Esquites'));
+    await waitFor(() => expect(cambios(m)).toHaveLength(1));
+    pasaUnRato();
+    await m.u.click(boton('Marcar Lácteos: Esquites'));
+    await act(() => new Promise((ok) => setTimeout(ok, 50)));
+    expect(cambios(m)).toHaveLength(1);
+    soltar();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Marcar Huevo: Esquites' })).not.toBeInTheDocument());
+    pasaUnRato();
+    await m.u.click(boton('Marcar Lácteos: Esquites'));
+    await waitFor(() => expect(cambios(m)).toHaveLength(2));
+    soltar();
+    await waitFor(() => expect(lista()).toBeNull());
+    expect(m.sim.platillos[0]!.alergenos).toEqual(['huevo', 'lacteos']);
+  });
+
+  // @ac AC-47.9
+  it('si el platillo ya no aparece en ninguna parte, no se escribe y se dice', async () => {
+    const m = await montar(ESQUITES);
+    m.sim.platillos.splice(0, 1);
+    await m.u.click(boton('Marcar Huevo: Esquites'));
+    expect(await within(lista()!).findByRole('alert')).toHaveTextContent('Vuelve a cargar esta página');
+    expect(cambios(m)).toEqual([]);
   });
 
   // @ac AC-47.9
@@ -228,6 +266,28 @@ describe('T-4.84 · marcar agotado no se detiene por nada de esto', () => {
     await waitFor(() => expect(screen.getByRole('switch', { name: /Disponible/ })).toBeEnabled());
     expect(lista()).toBeNull();
     expect(screen.getByRole('switch', { name: /Disponible/ })).not.toBeChecked();
+  });
+
+  // @ac AC-47.21
+  it('ni la respuesta del alérgeno que salió antes regresa el agotado que se acaba de marcar', async () => {
+    const m = await montar(ESQUITES);
+    const { cambiarPlatillo } = m.sim.servicio;
+    let soltar = () => {};
+    m.sim.servicio.cambiarPlatillo = async (id, datos, signal) => {
+      const respuesta = await cambiarPlatillo(id, datos, signal);
+      if (!('disponible' in datos)) await new Promise<void>((ok) => (soltar = ok));
+      return respuesta;
+    };
+    await m.u.click(boton('Marcar Huevo: Esquites'));
+    await waitFor(() => expect(cambios(m)).toHaveLength(1));
+    const disponible = () => screen.getByRole('switch', { name: /Disponible/ });
+    await m.u.click(disponible());
+    await waitFor(() => expect(cambios(m)).toHaveLength(2));
+    await waitFor(() => expect(disponible()).toBeEnabled());
+    expect(disponible()).not.toBeChecked();
+    soltar();
+    await waitFor(() => expect(lista()).toBeNull());
+    expect(disponible()).not.toBeChecked();
   });
 
   // @ac AC-47.21

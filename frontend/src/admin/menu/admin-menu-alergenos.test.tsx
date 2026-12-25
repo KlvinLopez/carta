@@ -1,25 +1,22 @@
 // T-4.84: el editor marca los alérgenos que el texto nombra, a la vista y diciendo por qué palabra (Spec 009, AC-47.5, .6, .11
 // y .20). Las reglas, sin pantalla, en `loEscrito.test.ts`.
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
 import { platilloDe, uuid } from '../../mocks/servicioMenuSimulado';
 import type { Platillo } from './tipos';
-import { ESPERA_TRAS_CAMBIO_MS } from './useToquePegado';
-import { montarMenu } from './utilesPrueba';
+import { montarMenu, pararElReloj } from './utilesPrueba';
 
 type M = Awaited<ReturnType<typeof abrir>>;
 
-/** El reloj del teléfono, que las pruebas adelantan: un toque pegado es cuestión de milisegundos. */
-let adelanto = 0;
+let avanzar: (ms: number) => void;
 beforeEach(() => {
-  adelanto = 0;
-  const real = performance.now.bind(performance);
-  vi.spyOn(performance, 'now').mockImplementation(() => real() + adelanto);
+  avanzar = pararElReloj();
 });
 afterEach(() => vi.restoreAllMocks());
-const pasaUnRato = () => void (adelanto += ESPERA_TRAS_CAMBIO_MS);
+/** Los 600 ms escritos: con la constante importada, cambiarla no se notaría. */
+const pasaUnRato = () => avanzar(600);
 
 const ELOTE: Partial<Platillo> = { nombre: 'Elote', descripcion: 'Con sal' };
 
@@ -43,6 +40,14 @@ const cambios = (m: M) => m.sim.llamadasDe('cambiarPlatillo').map((l) => l.argum
 const guardado = (m: M) => m.sim.platillos[0]!;
 /** Escribe un chip y Enter. */
 const agregar = (m: M, campoDe: string, texto: string) => m.u.type(campo(campoDe), `${texto}{Enter}`);
+/** Se detuvo aquí mismo: ni escribe ni sale a preguntar cómo está hoy, tampoco un momento después del toque. */
+async function noSale(m: M) {
+  const lecturas = m.sim.llamadasDe('listarPlatillos').length;
+  await act(() => new Promise((ok) => setTimeout(ok, 50)));
+  expect(cambios(m)).toEqual([]);
+  expect(m.sim.llamadasDe('listarPlatillos')).toHaveLength(lecturas);
+  expect(within(hoja()).queryByText(/otra pantalla/)).not.toBeInTheDocument();
+}
 /** Lo dice, no escribe nada y el editor sigue abierto con lo escrito. */
 async function noSeGuardo(m: M) {
   expect(await within(hoja()).findByText(/alguien cambió este platillo en otra pantalla/)).toBeInTheDocument();
@@ -211,6 +216,20 @@ describe('T-4.84 · «No lo lleva»', () => {
   });
 
   // @ac AC-47.6
+  it('también en el primer platillo de una carta vacía', async () => {
+    const m = montarMenu({ platillos: [] });
+    await m.u.click(await screen.findByRole('button', { name: 'Agregar un platillo' }));
+    await m.u.type(campo('Nombre'), 'Esquites con mayonesa');
+    await m.u.type(campo('Precio'), '40');
+    pasaUnRato();
+    await m.u.click(within(avisos()).getByRole('button', { name: 'No lo lleva: Huevo' }));
+    pasaUnRato();
+    await m.u.click(guardar());
+    await cerrada();
+    expect(guardado(m)).toMatchObject({ alergenos: [], no_lo_lleva: [{ alergeno: 'huevo', trozo: 'Esquites con mayonesa' }] });
+  });
+
+  // @ac AC-47.6
   it('contra un servidor que no manda las respuestas, guardar no las manda ni se rompe', async () => {
     const m = await abrir({ ...ELOTE, no_lo_lleva: undefined });
     await escribir(m, 'Descripción', 'Con mayonesa');
@@ -302,7 +321,7 @@ describe('T-4.84 · el toque de «Guardar» no guarda una marca que nadie vio', 
     await escribir(m, 'Precio', '40');
     pasaUnRato();
     await m.u.keyboard('{Enter}');
-    expect(cambios(m)).toEqual([]);
+    await noSale(m);
     expect(avisos()).toHaveFocus();
     pasaUnRato();
     fireEvent.submit(guardar().closest('form')!);
@@ -319,11 +338,26 @@ describe('T-4.84 · el toque de «Guardar» no guarda una marca que nadie vio', 
     expect(within(hoja()).getByRole('alert')).toHaveTextContent('Todavía no se guarda');
     await m.u.click(guardar());
     await m.u.click(guardar());
-    expect(cambios(m)).toEqual([]);
+    await noSale(m);
     pasaUnRato();
     await m.u.click(guardar());
     await cerrada();
     expect(cambios(m)).toEqual([{ descripcion: 'Con mayonesa', alergenos: ['huevo'] }]);
+  });
+
+  // @ac AC-47.20
+  it.each([
+    [599, false],
+    [600, true],
+  ])('a los %i ms de enseñarla, ¿el toque guarda? %s', async (ms, guarda) => {
+    const m = await abrir();
+    await escribir(m, 'Descripción', 'Con mayonesa');
+    await m.u.click(guardar());
+    avanzar(ms);
+    await m.u.click(guardar());
+    if (!guarda) return noSale(m);
+    await cerrada();
+    expect(cambios(m)).toHaveLength(1);
   });
 
   // @ac AC-47.20
@@ -332,10 +366,10 @@ describe('T-4.84 · el toque de «Guardar» no guarda una marca que nadie vio', 
     await escribir(m, 'Descripción', 'Con mayonesa');
     await m.u.click(guardar());
     for (let i = 0; i < 3; i += 1) {
-      adelanto += ESPERA_TRAS_CAMBIO_MS / 2;
+      avanzar(300);
       await m.u.click(guardar());
     }
-    expect(cambios(m)).toEqual([]);
+    await noSale(m);
   });
 
   // @ac AC-47.20
@@ -354,7 +388,7 @@ describe('T-4.84 · el toque de «Guardar» no guarda una marca que nadie vio', 
     const m = await abrir();
     await escribir(m, 'Nombre', 'Elote con mayonesa');
     await m.u.keyboard('{Enter}');
-    expect(cambios(m)).toEqual([]);
+    await noSale(m);
     expect(avisos()).toHaveFocus();
     pasaUnRato();
     fireEvent.submit(guardar().closest('form')!);
@@ -369,7 +403,7 @@ describe('T-4.84 · el toque de «Guardar» no guarda una marca que nadie vio', 
     await escribir(m, 'Descripción', 'Con mayonesa');
     await m.u.click(guardar());
     expect(within(hoja()).getByRole('alert')).toHaveTextContent('Ya hay 30 alérgenos y falta marcar Huevo');
-    expect(cambios(m)).toEqual([]);
+    await noSale(m);
   });
 });
 
@@ -391,7 +425,7 @@ describe('T-4.84 · lo que se contradice no se guarda', () => {
     pasaUnRato();
     await m.u.click(guardar());
     expect(within(hoja()).getByRole('alert')).toHaveTextContent('escoge arriba qué es cierto');
-    expect(cambios(m)).toEqual([]);
+    await noSale(m);
 
     await m.u.click(within(avisos()).getByRole('button', { name: boton }));
     expect(avisos()).toBeEmptyDOMElement();
@@ -407,7 +441,7 @@ describe('T-4.84 · lo que se contradice no se guarda', () => {
     await m.u.type(campo('Etiquetas'), 'vegana');
     await m.u.click(guardar());
     expect(avisos()).toHaveTextContent('Está marcado Huevo, pero tiene la etiqueta «Vegana»');
-    expect(cambios(m)).toEqual([]);
+    await noSale(m);
   });
 
   // @ac AC-47.11

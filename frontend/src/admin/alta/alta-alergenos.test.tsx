@@ -9,25 +9,26 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
+import openapi from '../../mocks/openapi.json';
 import { crearServicioSimulado } from '../../mocks/servicioSimulado';
-import { ESPERA_TRAS_CAMBIO_MS } from '../menu/useToquePegado';
+import { contradicciones } from '../menu/loEscrito';
+import { pararElReloj } from '../menu/utilesPrueba';
 import { AsistenteConServicio } from './Asistente';
 import { aBorrador, aResultado, operaciones, type Borrador } from './borrador';
 import PasoRevision from './PasoRevision';
+import { TOPES } from './tipos';
 
 type Leido = Parameters<typeof aBorrador>[0];
 type PlatilloLeido = Leido['categorias'][number]['platillos'][number];
 
-/** El reloj del teléfono, que las pruebas adelantan. */
-let adelanto = 0;
+let avanzar: (ms: number) => void;
 beforeEach(() => {
   window.sessionStorage.clear();
-  adelanto = 0;
-  const real = performance.now.bind(performance);
-  vi.spyOn(performance, 'now').mockImplementation(() => real() + adelanto);
+  avanzar = pararElReloj();
 });
 afterEach(() => vi.restoreAllMocks());
-const pasaUnRato = () => void (adelanto += ESPERA_TRAS_CAMBIO_MS);
+/** Los 600 ms escritos: con la constante importada, cambiarla no se notaría. */
+const pasaUnRato = () => avanzar(600);
 
 /** Lo que el lector contestó con el PDF de prueba, y una torta con sus rellenos como variantes. */
 function laCeiba(): Leido {
@@ -228,6 +229,7 @@ describe('T-4.84 · «Continuar»', () => {
     expect(antes()).toHaveTextContent('En «Taco 1»');
     expect(antes()).toHaveTextContent('Marcamos Huevo porque escribiste "mayonesa"');
     expect(within(antes()).getByRole('alert')).toHaveTextContent('mira lo que marcamos arriba y vuelve a tocar');
+    avanzar(599);
     await u.click(continuar());
     expect(estado.continuar).not.toHaveBeenCalled();
     pasaUnRato();
@@ -417,6 +419,42 @@ describe('T-4.84 · al confirmar', () => {
 });
 
 describe('T-4.84 · el borrador', () => {
+  const primero = (b: Borrador) => b.categorias[0]!.platillos[0]!;
+
+  // @ac AC-47.8
+  it('marca también lo que nombra el nombre del platillo', () => {
+    expect(primero(aBorrador(carta({ nombre: 'Camarones al ajillo' }))).alergenos).toEqual(['mariscos']);
+  });
+
+  // @ac AC-47.8
+  it('«en N platillos» cuenta platillos, no marcas', () => {
+    expect(aBorrador(carta({ descripcion: 'queso y huevo' }, { descripcion: 'sal' })).marcados).toBe(1);
+  });
+
+  // @ac AC-47.11
+  it('«Lleva huevo» hace suya la marca: no se va aunque cambie el texto', () => {
+    let b = aBorrador(carta({ descripcion: 'mayonesa', etiquetas_sugeridas: ['vegano'] }));
+    const { clave, alergenos: marcados, etiquetas } = primero(b);
+    b = operaciones.escoger(b, clave, contradicciones(marcados, etiquetas)[0]!, true);
+    b = operaciones.revisarAlergenos(operaciones.editarPlatillo(b, clave, { descripcion: 'sal' }), clave);
+    expect(primero(b).alergenos).toEqual(['huevo']);
+  });
+
+  // @ac AC-47.6
+  it('el servidor simulado tampoco confirma una respuesta que no dice de qué platillo es', async () => {
+    const { servicio } = crearServicioSimulado({ consultasAntesDeTerminar: 0 });
+    const { id } = await servicio.subirCarta('r', new File(['%PDF-1.4 x'], 'c.pdf', { type: 'application/pdf' }));
+    await servicio.consultarImportacion('r', id);
+    const cuerpo = aResultado(aBorrador(carta({})));
+    const respuesta = (categoria: number, platillo: number) => ({ alergeno: 'huevo', trozo: 'x', categoria, platillo });
+    for (const mala of [respuesta(1, 0), respuesta(0, 1)]) {
+      const intento = servicio.confirmarImportacion('r', id, { ...cuerpo, no_lo_lleva: [respuesta(0, 0), mala] });
+      const errores = [expect.objectContaining({ campo: 'body.no_lo_lleva.1', tipo: 'respuesta_sin_platillo' })];
+      await expect(intento).rejects.toMatchObject({ estado: 422, detalles: { errores } });
+    }
+    expect(await servicio.confirmarImportacion('r', id, { ...cuerpo, no_lo_lleva: [respuesta(0, 0)] })).toMatchObject({ estado: 'confirmado' });
+  });
+
   it('salir de un campo sin nada que marcar deja el mismo borrador: no se repinta', () => {
     const b = aBorrador(laCeiba());
     expect(operaciones.revisarTodo(b)).toBe(b);
@@ -431,5 +469,6 @@ describe('T-4.84 · el borrador', () => {
     const todas = b.categorias[0]!.platillos.reduce((n, p) => n + p.noLoLleva.length, 0);
     expect(todas).toBeGreaterThan(5000);
     expect(respuestas(b)).toHaveLength(5000);
+    expect(openapi.components.schemas.ConfirmarImportacion.properties.no_lo_lleva.maxItems).toBe(TOPES.noLoLlevaPorCarta);
   });
 });
