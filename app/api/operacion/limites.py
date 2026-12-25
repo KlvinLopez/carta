@@ -11,6 +11,7 @@ workers, hasta N × el nominal.
 | Fallos de PIN | restaurante + IP | 5 por minuto (AC-26.2) |
 | Intentos de PIN en vuelo a la vez | restaurante + IP | `MAX_EN_VUELO_POR_DIRECCION` |
 | Fallos de PIN | restaurante | `LIMITE_FALLOS_POR_RESTAURANTE` por minuto |
+| Avisos de prueba (T-4.70) | el aparato | `PRUEBAS_POR_HORA` por hora |
 
 Como en el comensal (fila de T-2.3 en 04 §11), con cookie válida se cuenta por persona: todo
 el personal de un restaurante sale por la misma IP del local y cada aviso hace que cada
@@ -30,6 +31,7 @@ hasta `MAX_EN_VUELO_POR_DIRECCION` personas entrando a la vez desde el wifi del 
 
 from __future__ import annotations
 
+import math
 import time
 from collections import Counter, OrderedDict, deque
 from collections.abc import Callable, Coroutine
@@ -50,9 +52,11 @@ from app.api.publico.limites import (
     demasiadas,
     ip_de_peticion,
 )
+from app.core.errores import ErrorCarta
 from app.core.seguridad import credencial_personal_opcional
 from app.services import avisos
 from app.services.comanda import demasiados_intentos
+from app.services.telefonos_dueno import PRUEBAS_POR_HORA
 
 LIMITE_POR_PERSONA = 600  # 04_API_Spec §1.5
 LIMITE_POR_IP = 600  # 04_API_Spec §1.5
@@ -67,6 +71,8 @@ MAX_EN_VUELO_POR_DIRECCION = 10
 # [supuesto] Fallos por restaurante desde todas las IP: frena a quien reparte el ataque entre
 # muchas direcciones (los fallos de cada persona ya los frena su bloqueo progresivo).
 LIMITE_FALLOS_POR_RESTAURANTE = 30
+# Por aparato y no en su suscripción: quitar los avisos y activarlos otra vez no la pone en cero.
+VENTANA_DE_PRUEBAS_S = 3600.0
 
 
 class VentanaDeFallos:
@@ -124,12 +130,13 @@ techo_por_ip = VentanaMovil(LIMITE_TECHO_POR_IP)
 entrar_por_ip = VentanaMovil(LIMITE_ENTRAR_POR_IP)
 fallos_por_direccion = VentanaDeFallos(LIMITE_FALLOS_POR_DIRECCION)
 fallos_por_restaurante = VentanaDeFallos(LIMITE_FALLOS_POR_RESTAURANTE)
+pruebas_de_aviso = VentanaMovil(PRUEBAS_POR_HORA, VENTANA_DE_PRUEBAS_S)
 en_vuelo: Counter[str] = Counter()
 
 
 def vaciar() -> None:
     """Olvida todas las cuentas de este worker (pruebas)."""
-    for ventana in (por_persona, por_ip, techo_por_ip, entrar_por_ip):
+    for ventana in (por_persona, por_ip, techo_por_ip, entrar_por_ip, pruebas_de_aviso):
         ventana.vaciar()
     fallos_por_direccion.vaciar()
     fallos_por_restaurante.vaciar()
@@ -153,6 +160,19 @@ def contar(request: Request, *, entrar: bool = False) -> None:
         espera = entrar_por_ip.intentar(ip)
     if espera is not None:
         raise demasiadas(espera)
+
+
+def contar_prueba_de_aviso(aparato_id: UUID) -> None:
+    """Un aviso de prueba que pide este aparato; 429 con `Retry-After` al pasarse. Los demás aparatos del
+    restaurante siguen teniendo los suyos."""
+    espera = pruebas_de_aviso.intentar(str(aparato_id))
+    if espera is not None:
+        raise ErrorCarta(
+            "DEMASIADOS_INTENTOS",
+            "Ya mandaste muchos avisos de prueba. Espera un rato.",
+            429,
+            cabeceras={"Retry-After": str(max(1, math.ceil(espera)))},
+        )
 
 
 class TopesDeEntrada:

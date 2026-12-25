@@ -54,12 +54,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errores import ErrorCarta
 from app.core.seguridad import (
     CredencialAparato,
+    CredencialPersonal,
     es_secreto,
     hash_codigo,
     hash_secreto,
@@ -150,8 +151,9 @@ class AparatoVigente:
     restaurante_nombre: str
 
 
-def _vigente() -> list[Any]:
-    """Condiciones de un aparato que sigue autorizado (activo y usado hace menos de 3 días)."""
+def vigente() -> list[Any]:
+    """Condiciones de un aparato que sigue autorizado (activo y usado hace menos de 3 días). La única
+    definición: la usan también los avisos al personal (`telefonos_personal`)."""
     return [
         AparatoPersonal.activo.is_(True),
         AparatoPersonal.ultimo_uso_en > func.clock_timestamp() - SIN_USO,
@@ -180,7 +182,7 @@ async def _lleno(sesion: AsyncSession, restaurante_id: UUID) -> bool:
     vigentes = await sesion.scalar(
         select(func.count())
         .select_from(AparatoPersonal)
-        .where(AparatoPersonal.restaurante_id == restaurante_id, *_vigente())
+        .where(AparatoPersonal.restaurante_id == restaurante_id, *vigente())
     )
     return int(vigentes or 0) >= MAX_APARATOS
 
@@ -243,7 +245,7 @@ async def _leer_autorizacion(
             .where(
                 AparatoPersonal.id == credencial.id,
                 RestauranteFila.activo.is_(True),
-                *_vigente(),
+                *vigente(),
             )
         )
     ).first()
@@ -294,29 +296,72 @@ async def autorizacion_vigente(
         select(AparatoPersonal.id).where(
             AparatoPersonal.id == aparato_id,
             AparatoPersonal.restaurante_id == restaurante_id,
-            *_vigente(),
+            *vigente(),
         )
     )
     return encontrado is not None
 
 
 async def anotar_entrada(
-    sesion: AsyncSession, aparato_id: UUID, restaurante_id: UUID, personal_id: UUID
+    sesion: AsyncSession,
+    aparato_id: UUID,
+    restaurante_id: UUID,
+    personal_id: UUID,
+    emitida_en: datetime,
 ) -> bool:
     """Quién entró por última vez desde el aparato (AC-41.6), en la transacción de `entrar`.
-    `False` si el aparato ya no está autorizado: `entrar` no emite la cookie."""
+    `False` si el aparato ya no está autorizado: `entrar` no emite la cookie.
+
+    Con la misma sentencia queda abierta su sesión, con `emitida_en`, **la hora que lleva su cookie**
+    (T-4.70): si el aparato tiene avisos, desde aquí le suenan a esta persona (AC-45.32)."""
     anotado = await sesion.scalar(
         update(AparatoPersonal)
         .where(
             AparatoPersonal.id == aparato_id,
             AparatoPersonal.restaurante_id == restaurante_id,
-            *_vigente(),
+            *vigente(),
         )
-        .values(ultima_persona_id=personal_id, ultimo_uso_en=func.clock_timestamp())
+        .values(
+            ultima_persona_id=personal_id,
+            ultimo_uso_en=func.clock_timestamp(),
+            sesion_emitida_en=emitida_en,
+        )
         .returning(AparatoPersonal.id)
         .execution_options(synchronize_session=False)
     )
     return anotado is not None
+
+
+async def anotar_salida(
+    sesion: AsyncSession, aparato_id: UUID, credencial: CredencialPersonal | None
+) -> None:
+    """«Salir»: el aparato se queda sin sesión abierta y deja de recibir avisos (T-4.70, AC-45.32).
+    Confirma.
+
+    Sólo cierra la de quien sale, o una anterior: un «Salir» que llega tarde no calla a quien ya entró
+    después. Es la sesión del aparato con el que se emitió la cookie. Con una cookie que no se puede leer no
+    hay de quién decirlo, y en ese navegador nadie tiene ya una sesión que valga: se cierra la que haya."""
+    if credencial is None:
+        cierra: list[Any] = [AparatoPersonal.id == aparato_id]
+    else:
+        cierra = [
+            AparatoPersonal.id == credencial.aparato_id,
+            AparatoPersonal.restaurante_id == credencial.restaurante_id,
+            or_(
+                AparatoPersonal.sesion_emitida_en < credencial.emitida_en,
+                and_(
+                    AparatoPersonal.sesion_emitida_en == credencial.emitida_en,
+                    AparatoPersonal.ultima_persona_id == credencial.personal_id,
+                ),
+            ),
+        ]
+    await sesion.execute(
+        update(AparatoPersonal)
+        .where(*cierra)
+        .values(sesion_emitida_en=None)
+        .execution_options(synchronize_session=False)
+    )
+    await sesion.commit()
 
 
 async def vigentes_del_restaurante(sesion: AsyncSession, restaurante_id: UUID) -> frozenset[UUID]:
@@ -335,7 +380,7 @@ async def vigentes_y_primer_vencimiento(
     filas = (
         await sesion.execute(
             select(AparatoPersonal.id, AparatoPersonal.ultimo_uso_en).where(
-                AparatoPersonal.restaurante_id == restaurante_id, *_vigente()
+                AparatoPersonal.restaurante_id == restaurante_id, *vigente()
             )
         )
     ).all()
@@ -554,7 +599,7 @@ async def _vistas(
     consulta = (
         select(AparatoPersonal, PersonalRestaurante.nombre)
         .outerjoin(PersonalRestaurante, PersonalRestaurante.id == AparatoPersonal.ultima_persona_id)
-        .where(AparatoPersonal.restaurante_id == restaurante_id, *_vigente())
+        .where(AparatoPersonal.restaurante_id == restaurante_id, *vigente())
         .order_by(func.lower(AparatoPersonal.nombre), AparatoPersonal.id)
         .execution_options(populate_existing=True)
     )
@@ -645,7 +690,7 @@ async def renombrar(
         .where(
             AparatoPersonal.id == aparato_id,
             AparatoPersonal.restaurante_id == restaurante_id,
-            *_vigente(),
+            *vigente(),
         )
         .values(nombre=nombre)
         .returning(AparatoPersonal.id)
@@ -707,7 +752,7 @@ async def dar_de_baja(
         .where(
             AparatoPersonal.id == aparato_id,
             AparatoPersonal.restaurante_id == restaurante_id,
-            *_vigente(),
+            *vigente(),
         )
         .values(activo=False, baja_en=func.clock_timestamp(), motivo_baja="dueno")
         .returning(AparatoPersonal.id)

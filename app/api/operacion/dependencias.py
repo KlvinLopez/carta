@@ -1,7 +1,7 @@
 """Dependencias del personal (T-3.4): quién opera, a partir de la cookie `carta_personal`.
 
 - `aparato_autorizado` (T-3.27, ADR-019): **toda** ruta de `/op` salvo las cuatro que sirven para
-  conseguirla (`aparato.py`: el código y el enlace) la exige, antes que la cookie de la persona
+  conseguirla (`aparato.py`: el código y el enlace) y el acuse de un aviso (`avisos.py`) la exige, antes que la cookie de la persona
   (dependencia del `include_router` en `app/api/operacion/__init__.py`). Un aparato sin autorizar, vencido, dado de baja o de otro
   restaurante recibe **el mismo** 403 `APARATO_NO_AUTORIZADO` (`aparatos.rechazo`), sin
   cookies en la respuesta. «De este restaurante» lo comprueban `personal_actual` (contra el
