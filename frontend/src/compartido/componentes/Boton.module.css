@@ -19,6 +19,15 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Letra grande en un teléfono (el `rem` de una consulta de contenedor crece con ella): el rótulo pasa a otro renglón en
+   vez de salirse del botón. Sólo dentro de una caja que se declare contenedor; con la letra normal no cambia (T-4.90). */
+@container (max-width: 15rem) {
+  .boton {
+    white-space: normal;
+    text-align: center;
+  }
+}
+
 .boton:active:not(:disabled) {
   transform: scale(0.96);
 }

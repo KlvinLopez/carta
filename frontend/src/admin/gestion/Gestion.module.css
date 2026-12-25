@@ -112,6 +112,16 @@
   min-width: 0;
 }
 
+/* A 320 px, o con la letra grande, las dos no caben lado a lado. */
+@container (max-width: 20rem) {
+  .botonera {
+    flex-direction: column;
+  }
+  .botonera > * {
+    flex: none;
+  }
+}
+
 .tramo {
   display: flex;
   flex-direction: column;
@@ -284,6 +294,7 @@
 
 /* Ajustes */
 .seccion {
+  overflow-wrap: break-word; /* un correo largo no sale de su tarjeta */
   display: flex;
   flex-direction: column;
   gap: var(--esp-4);
@@ -345,6 +356,11 @@ a.url {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--esp-3);
+}
+
+.pendientes > button {
+  max-width: 100%;
+  white-space: normal;
 }
 
 .seguridad {

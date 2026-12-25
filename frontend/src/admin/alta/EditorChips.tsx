@@ -171,7 +171,7 @@ export function EditorChips({
           value={texto}
           onChange={(ev) => alEscribir({ ...SIN_PENDIENTE, texto: ev.target.value })}
           onKeyDown={alTeclear}
-          placeholder="Escribe y presiona Enter"
+          placeholder="Escribe y agrega"
           // Con algo escrito no se apaga: si no, no habría cómo borrarlo.
           disabled={lleno && !texto}
           autoComplete="off"
