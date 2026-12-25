@@ -16,6 +16,8 @@ El plazo es de 5 s (AC-40.2 y AC-13.4). `null` es que no pasó en los 30 s que e
 
 - CI, Chromium, trabajo 160074746718 (`552c577`, antes de la ronda de revisión): verificar-eventos, 18 pasos, 0 saltados; verificar-personal, 12 pasos, 0 saltados
 - CI, WebKit, trabajo 160074746829 (`552c577`, antes de la ronda de revisión): verificar-eventos, 18 pasos, 0 saltados; verificar-personal, 12 pasos, 0 saltados
+- CI, Chromium, trabajo 160161039332 (`58e9723`, con la ronda y el control del atraso): verificar-eventos, 18 pasos, 0 saltados; verificar-personal, 13 pasos, 0 saltados
+- CI, WebKit, trabajo 160161039389 (`58e9723`, con la ronda y el control del atraso): verificar-eventos, 18 pasos, 0 saltados; verificar-personal, 13 pasos, 0 saltados
 
 **Un verde que no prueba nada también es rojo.** Los pasos comprueban que el otro worker seguía contestando lo de antes 100 ms después de la escritura, y que le tocó alguna lectura que decía qué versión espera. Con un servidor que no mira la versión, lo que sale es distinto según haya atraso o no:
 
