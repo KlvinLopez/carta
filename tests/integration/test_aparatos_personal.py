@@ -2181,6 +2181,39 @@ async def test_al_decir_que_si_deja_de_servir_en_el_otro_restaurante(
     assert (fila.activo, fila.motivo_baja) == (False, "otro_restaurante")
 
 
+@pytest.mark.ac("AC-41.17")
+async def test_la_pregunta_nombra_al_otro_restaurante_aunque_este_de_baja(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    fabrica_restaurante: Fabrica,
+) -> None:
+    """Puede volver a abrir: el teléfono también dejará de servir allí. Con esa autorización ya vencida por no
+    usarse, no hay nada que advertir."""
+    otro = await fabrica_restaurante(nombre="El Farolito")
+    aparato, valor = await autorizar(sesion, otro.id)
+    await sesion.execute(
+        text("UPDATE restaurante SET activo = false WHERE id = :r"), {"r": otro.id}
+    )
+    secreto, _ = await _enlace(sesion, restaurante)
+
+    async def dejara() -> str | None:
+        visto = await _presentar(cliente, "mirar", secreto, restaurante.slug, galleta(valor))
+        assert visto.status_code == 200, visto.text
+        nombre: str | None = visto.json()["dejara_de_servir_en"]
+        return nombre
+
+    assert await dejara() == "El Farolito"
+    # Ese restaurante sigue sin dejar pasar a nadie.
+    alla = await cliente.get(f"{OP}/personal/{otro.slug}", headers=_cookie(galleta(valor)))
+    assert alla.status_code == 403
+    await sesion.execute(
+        text("UPDATE aparato_personal SET ultimo_uso_en = now() - interval '4 days' WHERE id = :a"),
+        {"a": aparato.id},
+    )
+    assert await dejara() is None
+
+
 @pytest.mark.ac("AC-41.15")
 async def test_un_telefono_ya_autorizado_aqui_no_crea_otro_aparato_ni_gasta_el_enlace(
     cliente: AsyncClient, sesion: AsyncSession, restaurante: Restaurante

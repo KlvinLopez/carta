@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.metricas import Metricas
-from app.core.seguridad import VIGENCIA_PERSONAL
+from app.core.seguridad import COOKIE_PERSONAL, VIGENCIA_PERSONAL
 from app.core.webpush import Mensajero
 from app.db import async_session
 from app.db.models import (
@@ -33,6 +33,7 @@ from app.db.models import (
     AvisoComanda,
     Comanda,
     OperadorRestaurante,
+    PersonalRestaurante,
     Restaurante,
     SesionGrupal,
     SuscripcionAviso,
@@ -44,7 +45,7 @@ from app.services.alertas import Culpa, ErrorCorreo, Vigilante
 from app.services.sesion import TrabajoPeriodico
 from app.services.telefonos_dueno import obtener_mensajero
 from tests import fabricas
-from tests.aparato_pruebas import SIN_APARATO, autorizar
+from tests.aparato_pruebas import SIN_APARATO, autorizar, galleta
 from tests.auth_pruebas import cabecera_de
 from tests.avisos_pruebas import MesaConfirmada
 from tests.bd_pruebas import url_de_pruebas
@@ -381,6 +382,48 @@ async def test_uno_que_confirma_no_calla_a_los_demas_ni_al_dueno(sala: Sala) -> 
     await sala.revisa()
     assert sala.sonaron(tablet, marisol, lupe) == [True, True, True]
     assert otra not in await sala.avisos()
+
+
+@pytest.mark.ac("AC-45.31")
+@pytest.mark.ac("AC-45.33")
+async def test_a_quien_entra_despues_en_la_misma_tablet_si_le_suena(sala: Sala) -> None:
+    """Beto la vio y salió sin atenderla. Marisol entra con su PIN en esa tablet: a ella nadie se la enseñó."""
+    ceiba = await sala.restaurante()
+    beto, marisol = [await fabricas.crear_personal(sala.s, ceiba) for _ in range(2)]
+    _, cookie = await autorizar(sala.s, ceiba.id)
+    tablet, (lupe, _) = Navegador.nuevo("android"), await sala.dueno(ceiba)
+
+    async def pide(ruta: str, persona: str = "", **cuerpo: Any) -> httpx.Response:
+        r = await sala.cliente.post(
+            f"/api/v1/op{ruta}", json=cuerpo, headers={"Cookie": f"{galleta(cookie)}{persona}"}
+        )
+        assert r.is_success, r.text
+        sala.cliente.cookies.clear()
+        return r
+
+    async def entra(quien: PersonalRestaurante) -> str:
+        r = await pide("/entrar", slug=ceiba.slug, personal_id=str(quien.id), pin="1234")
+        return f"; {COOKIE_PERSONAL}={r.cookies[COOKIE_PERSONAL]}"
+
+    de_beto = await entra(beto)
+    await pide("/avisos/activar", de_beto, **tablet.datos)
+    await sala.comanda(ceiba, minutos=12)
+    await sala.revisa()
+    assert sala.sonaron(tablet, lupe) == [True, False]
+    await sala.acusa(tablet, ruta=ACUSE_DEL_PERSONAL)
+    await sala.pasan(5)
+    await sala.revisa()
+    assert sala.sonaron(tablet, lupe) == [False, False]  # Beto ya la vio y sigue en turno
+    await pide("/salir", de_beto)
+    await sala.revisa()
+    assert sala.sonaron(tablet, lupe) == [False, True]  # no hay nadie: ya le toca al dueño
+    await entra(marisol)
+    await sala.revisa()
+    assert sala.sonaron(tablet, lupe) == [True, True]
+    await sala.acusa(tablet, ruta=ACUSE_DEL_PERSONAL)
+    await sala.pasan(5)
+    await sala.revisa()
+    assert sala.sonaron(tablet, lupe) == [False, True]
 
 
 @pytest.mark.ac("AC-45.31")

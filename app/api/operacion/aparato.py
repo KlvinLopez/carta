@@ -99,7 +99,9 @@ async def consultar_codigo(
     `autorizado`, con la cookie `carta_aparato` y sin la de espera (AC-41.2); se repite igual
     durante 10 min tras la aprobación, por si la respuesta se perdió. Vencido, ya
     entregado, sin cookie de espera o con el aparato ya dado de baja: 410 `CODIGO_VENCIDO`."""
-    estado = await aparatos.consultar_codigo(sesion, credencial_codigo_de_peticion(request))
+    estado = await aparatos.consultar_codigo(
+        sesion, credencial_codigo_de_peticion(request), credencial_aparato_de_peticion(request)
+    )
     response.headers["Cache-Control"] = SIN_CACHE
     if estado.estado == "pendiente":
         return EstadoCodigoAparato(estado="pendiente", vence_en=estado.vence_en)

@@ -18,7 +18,6 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from math import ceil
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import jwt
 
@@ -26,6 +25,7 @@ from app.core.config import settings
 from app.core.errores import ErrorCarta
 from app.core.webpush import ErrorSuscripcion, Mensaje, Mensajero, Que, Resultado, Suscripcion
 from app.services.alertas import sin_enlaces
+from app.services.analitica import zona_de
 from app.services.correo_comprobado import sin_telefonos
 
 log = logging.getLogger("carta.telefonos")
@@ -138,7 +138,7 @@ def texto_de_comandas(
     """Título y cuerpo (AC-45.13): `mesa` y `desde`, los de la más antigua. Nunca un alias, un platillo ni una
     nota."""
     una = cuantas == 1
-    hora = desde.astimezone(ZoneInfo(zona)).strftime("%H:%M")
+    hora = desde.astimezone(zona_de(zona)).strftime("%H:%M")
     return (
         f"{'1 comanda' if una else f'{cuantas} comandas'} sin atender · {corto(restaurante)}",
         f"{'Mesa' if una else 'La más antigua: mesa'} {corto(mesa)}, desde las {hora}.",

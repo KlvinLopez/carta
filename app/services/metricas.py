@@ -95,11 +95,11 @@ from app.db.models import (
     SesionGrupal,
     VisitaAnalitica,
 )
+from app.services.analitica import dia_del_restaurante
 
 # La misma zona, con el mismo respaldo, que fecha las visitas y los conteos: con otra, un conteo y
 # su rango podrían quedar en días distintos.
-from app.services.analitica import _zona as zona_del_restaurante
-from app.services.analitica import dia_del_restaurante
+from app.services.analitica import zona_de as zona_del_restaurante
 
 # La regla de qué se debe y quién firma cada paso son del ciclo de la mesa; aquí sólo se leen.
 from app.services.ciclo import ESTADOS_ORDEN_CON_CARGOS, _nombres

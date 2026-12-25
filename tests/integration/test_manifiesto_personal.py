@@ -8,17 +8,22 @@ exista o no el restaurante y no dice cuáles hay.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
+from sqlalchemy import Engine, event, text
 
 from app.core import estaticos
 from app.core.config import settings
+from app.db import async_session
 from app.main import create_app
 from app.schemas.restaurante import LARGO_MAXIMO_SLUG, PATRON_SLUG
+from app.services.operadores import slug_desde
 from tests.dist_pruebas import construir_dist
 from tests.sitios_pruebas import SITIO_CARTA, SITIO_PANEL
 
@@ -36,7 +41,6 @@ def aplicacion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FastAPI:
 
 @pytest.fixture
 async def http(aplicacion: FastAPI) -> AsyncIterator[AsyncClient]:
-    """Sin base de datos: si el manifiesto la mirara, aquí se vería."""
     transporte = ASGITransport(app=aplicacion, raise_app_exceptions=False)
     async with AsyncClient(transport=transporte, base_url=f"http://{SITIO_CARTA}") as cliente:
         yield cliente
@@ -78,11 +82,30 @@ async def test_contesta_lo_mismo_exista_o_no_el_restaurante(http: AsyncClient) -
     }
 
 
+async def test_no_le_pregunta_nada_a_la_base(http: AsyncClient, esquema_migrado: str) -> None:
+    vistas: list[str] = []
+
+    def anota(_c: Any, _cur: Any, sql: str, *_: Any) -> None:
+        vistas.append(sql)
+
+    event.listen(Engine, "before_cursor_execute", anota)
+    try:
+        assert (await _manifiesto(http, "la-ceiba")).status_code == 200
+        assert (await _manifiesto(http, "la_ceiba")).status_code == 404
+        assert vistas == []
+        async with async_session() as s:  # el control: lo que pasa por la base de la API sí se ve
+            await s.execute(text("SELECT 1"))
+        assert vistas == ["SELECT 1"]
+    finally:
+        event.remove(Engine, "before_cursor_execute", anota)
+
+
 @pytest.mark.parametrize(
     "slug",
     [
         "La-Ceiba",
         "la_ceiba",
+        "_avisos",
         "-ceiba",
         "ceiba-",
         "la--ceiba",
@@ -106,6 +129,12 @@ async def test_una_direccion_sin_forma_es_el_404_de_siempre(http: AsyncClient, s
     error = respuesta.json()["error"]
     assert error["codigo"] == "RECURSO_NO_ENCONTRADO"
     assert error["mensaje"] == (await http.get("/assets/nada.js")).json()["error"]["mensaje"]
+
+
+def test_ningun_restaurante_puede_tomar_la_carpeta_del_worker() -> None:
+    """`/staff/_avisos/` (ADR-025 §10): ni pidiendo ese `slug` ni llamándose así."""
+    assert re.fullmatch(PATRON_SLUG, "_avisos") is None
+    assert slug_desde("_avisos") == "avisos"
 
 
 def test_la_forma_es_la_del_contrato() -> None:

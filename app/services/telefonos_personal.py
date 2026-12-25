@@ -7,19 +7,22 @@ es lo dice la fila del aparato, que escriben entrar con PIN y «Salir» (`aparat
 **`a_quien` es el único sitio que arma destinatarios del personal.** Es una sola consulta y todo se comprueba en
 el momento, con la hora de la base: aparato vigente, persona activa, su sello, su sesión sin vencer y el
 restaurante abierto. No hay ninguna marca de «recibe» que mantener. «¿Este aparato recibe?» (`recibe`) es la
-misma consulta: una pantalla no puede decir que sí y que luego no suene.
+misma consulta: una pantalla no puede decir que sí y que luego Carta no se lo mande. Que el servicio de avisos lo
+acepte es otra cosa: si lo rechaza (un 403), la suscripción se queda, `recibe` sigue en sí y no suena nunca. Eso
+sólo lo dicen la de prueba (`Salio.NO`) y `pueden_recibir`, que no lo cuenta.
 
 **Recibir un aviso no es usar el aparato** (AC-41.11): nada de aquí mueve `ultimo_uso_en`.
 
-**Candados.** `personal_restaurante`, `aparato_personal` y después `suscripcion_personal`. `activar` toma la fila
-del aparato y lee lo que decide en la sentencia siguiente. Nadie espera al servicio de avisos con un candado o
+**Candados.** `personal_restaurante`, `aparato_personal` y después `suscripcion_personal`, por id. `activar` y
+`quitar` toman la fila del aparato y leen lo que decide en la sentencia siguiente. Nadie espera al servicio de avisos con un candado o
 una transacción abierta.
 
 **La dirección es un secreto** (RFC 8030 §8.3): sale de aquí sólo hacia `app.core.webpush`; no va en una
 respuesta, un error ni un registro.
 
 **El acuse** va cifrado dentro del aviso y firmado: qué suscripción lo enseñó y de qué revisión. Calla sólo a ese
-aparato (AC-45.31); no marca la comanda ni le dice nada al aviso del dueño. Su firma no sirve para el del dueño
+aparato (AC-45.31), y mientras siga abierta la sesión a la que se lo enseñó: a quien entre después sí le suena. No
+marca la comanda ni le dice nada al aviso del dueño. Su firma no sirve para el del dueño
 ni al revés. La de prueba no lleva.
 """
 
@@ -31,7 +34,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import ColumnElement, and_, delete, func, or_, select, text, update
+from sqlalchemy import ColumnElement, and_, case, delete, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as insert_pg
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -94,7 +97,7 @@ def _sin_activar() -> ErrorCarta:
 class Destinatario:
     id: UUID
     aparato_id: UUID
-    confirmada_hasta: datetime | None
+    confirmada_hasta: datetime | None  # `None` también si la enseñó en una sesión anterior
     suscripcion: Suscripcion = field(repr=False)
 
 
@@ -132,7 +135,12 @@ async def a_quien(
         select(
             SuscripcionPersonal.id,
             SuscripcionPersonal.aparato_id,
-            SuscripcionPersonal.confirmada_hasta,
+            case(
+                (
+                    SuscripcionPersonal.confirmada_hasta >= AparatoPersonal.sesion_emitida_en,
+                    SuscripcionPersonal.confirmada_hasta,
+                )
+            ).label("confirmada_hasta"),
             SuscripcionPersonal.destino,
             SuscripcionPersonal.p256dh,
             SuscripcionPersonal.auth,
@@ -200,6 +208,32 @@ async def recibe(
 # ---------------------------------------------------------------------------
 
 
+async def _tomar_el_aparato(sesion: AsyncSession, aparato_id: UUID) -> None:
+    """Sólo toma el candado: lo que decide se lee en la siguiente sentencia."""
+    await sesion.execute(text(f"SET LOCAL lock_timeout = '{PLAZO_CANDADO_MS}ms'"))
+    await sesion.execute(
+        select(AparatoPersonal.id)
+        .where(AparatoPersonal.id == aparato_id)
+        .with_for_update(key_share=True)
+    )
+
+
+async def _tomar_las_que_toca(sesion: AsyncSession, aparato_id: UUID, huella: str) -> None:
+    """La suscripción del aparato y la que ya tenga esa dirección, por id: dos aparatos que se cambian las suyas
+    a la vez borran cada quien la propia y esperan la del otro, y sin este orden se abrazan."""
+    await sesion.execute(
+        select(SuscripcionPersonal.id)
+        .where(
+            or_(
+                SuscripcionPersonal.aparato_id == aparato_id,
+                SuscripcionPersonal.destino_huella == huella,
+            )
+        )
+        .order_by(SuscripcionPersonal.id)
+        .with_for_update()
+    )
+
+
 async def activar(
     sesion: AsyncSession,
     llave: LlaveDeCarta,
@@ -219,13 +253,7 @@ async def activar(
     except ErrorSuscripcion:
         raise suscripcion_no_valida() from None
     aparato_id, restaurante_id = credencial.aparato_id, credencial.restaurante_id
-    # Sólo toma el candado: lo que decide se lee en la siguiente sentencia.
-    await sesion.execute(text(f"SET LOCAL lock_timeout = '{PLAZO_CANDADO_MS}ms'"))
-    await sesion.execute(
-        select(AparatoPersonal.id)
-        .where(AparatoPersonal.id == aparato_id)
-        .with_for_update(key_share=True)
-    )
+    await _tomar_el_aparato(sesion, aparato_id)
     if not await aparatos.autorizacion_vigente(sesion, aparato_id, restaurante_id):
         raise aparatos.rechazo()
     es_la_suya = await sesion.scalar(
@@ -239,6 +267,7 @@ async def activar(
     if es_la_suya is None:
         raise _pide_el_pin()
     huella = huella_destino(suscripcion.destino)
+    await _tomar_las_que_toca(sesion, aparato_id, huella)
     otro = SuscripcionPersonal.aparato_id == AparatoPersonal.id
     ya_no_vale = ~select(AparatoPersonal.id).where(otro, *aparatos.vigente()).exists()
     await sesion.execute(
@@ -278,7 +307,9 @@ async def activar(
 
 async def quitar(sesion: AsyncSession, *, restaurante_id: UUID, aparato_id: UUID) -> None:
     """«Quitar los avisos de este aparato». Vale también sin `AVISOS_LLAVE`: si no, al volver la llave sonaría
-    el que alguien quiso quitar. Repetirlo contesta lo mismo. Confirma."""
+    el que alguien quiso quitar. Repetirlo contesta lo mismo. Con la fila del aparato tomada: si no, no vería la que
+    otra pestaña está activando y diría que se quitó. Confirma."""
+    await _tomar_el_aparato(sesion, aparato_id)
     await sesion.execute(
         delete(SuscripcionPersonal)
         .where(

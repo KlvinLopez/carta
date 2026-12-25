@@ -749,11 +749,11 @@ async def test_la_lista_no_ensena_la_direccion(escena: Escena) -> None:
         assert secreto not in r.text
 
 
-@pytest.mark.ac("AC-45.12", "AC-45.13")
 async def test_el_aviso_de_comandas_va_solo_a_los_duenos_y_dice_solo_lo_suyo(
     escena: Escena,
 ) -> None:
-    """Lo que T-4.61 va a llamar. Ernesto es gerente del mismo restaurante; Beto, dueño de otro."""
+    """Lo que llama la revisión; a qué hora, en `test_alertas.py`. Ernesto es gerente del mismo restaurante;
+    Beto, dueño de otro."""
     lupe = escena.lupe
     socio, ernesto = await escena.otro_en(lupe.rid), await escena.otro_en(lupe.rid)
     beto = await escena.dueno()
@@ -804,6 +804,14 @@ async def test_el_nombre_y_la_mesa_salen_cortos_sin_enlaces_ni_telefonos(
     assert prueba["title"] == f"Prueba · {sale}"
     assert comandas["title"] == f"1 comanda sin atender · {sale}"
     assert comandas["body"] == f"Mesa {sale}, desde las 21:04."
+
+
+async def test_una_zona_que_python_no_conoce_no_deja_sin_avisos(escena: Escena) -> None:
+    lupe = escena.lupe
+    await escena.cambia(Restaurante, Restaurante.id == lupe.rid, zona_horaria="Mars/Base")
+    n, _ = await lupe.android()
+    assert await escena.le_llegan(lupe, n) == [True]
+    assert escena.push.a(n)[-1]["body"].endswith("desde las 21:04.")
 
 
 async def test_no_salen_mas_de_ocho_a_la_vez(escena: Escena) -> None:
