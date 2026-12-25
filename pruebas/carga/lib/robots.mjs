@@ -17,10 +17,19 @@
 // desde que termina la escritura de un robot hasta que otra pantalla de la mesa (o del piso) termina
 // una lectura (200 o 304) que empezó después, o recibe un aviso cuya versión ya es la suya ≥ 1 s
 // después (entonces se cuenta hasta ese aviso: cota alta).
-import { Canal } from "./canal.mjs";
+import { Canal, mismaVersion } from "./canal.mjs";
 import { azar, espera } from "./red.mjs";
 
 export const PLAZO_VISIBLE_MS = 60_000;
+
+/** `CARGA_TELEFONO_DE_ANTES=1`: teléfonos anteriores a T-4.87, que no dicen qué versión esperan. */
+const TELEFONO_DE_ANTES = process.env.CARGA_TELEFONO_DE_ANTES === "1";
+
+/** Las cabeceras de una lectura: la versión que se tiene y, si nace de un aviso, la que se espera. */
+const condiciones = (etag, esperada) => ({
+  ...(etag ? { "if-none-match": etag } : {}),
+  ...(esperada && !TELEFONO_DE_ANTES ? { "x-carta-version": esperada } : {}),
+});
 
 let siguienteClave = 1;
 const clave = () => `carga-${process.pid}-${Date.now().toString(36)}-${(siguienteClave++).toString(36)}`;
@@ -112,20 +121,25 @@ export class Personal extends Pantalla {
     return false;
   }
 
-  async leer(etag) {
-    const h = etag ? { "if-none-match": etag } : {};
+  async leer(etag, esperada = null) {
+    const h = condiciones(etag, esperada);
     const r = await this.red.pedir(this, "GET", "/api/v1/op/mesas", { cabeceras: h, clase: "op_mesas" });
     if (r.estado === 401 || r.estado === 403) return { tipo: "detenida" };
     if (r.estado !== 200 && r.estado !== 304) return { tipo: "fallo" };
     if (r.estado === 200) this.piso = r.json;
-    const hc = this.etagComandas ? { "if-none-match": this.etagComandas } : {};
+    // Como `usePiso`: las comandas esperan la versión que trajeron las mesas y dicen de cuál son.
+    const delPiso = r.cabeceras.etag ?? etag;
+    const hc = condiciones(this.etagComandas, delPiso);
     const c = await this.red.pedir(this, "GET", "/api/v1/op/comandas", { cabeceras: hc, clase: "op_comandas" });
     if (c.estado === 200) {
       this.comandas = c.json;
       this.etagComandas = c.cabeceras.etag ?? null;
     }
     this.pendientes.alLeer(r.inicio, performance.now());
-    return { tipo: "ok", etag: r.cabeceras.etag ?? etag };
+    const deQueVersion = TELEFONO_DE_ANTES ? undefined : c.cabeceras["x-carta-version"];
+    const cuadran = deQueVersion === undefined || mismaVersion(deQueVersion, delPiso);
+    if (!cuadran) this.med.contar("piso_sin_cuadrar");
+    return { tipo: "ok", etag: cuadran ? delPiso : null };
   }
 
   iniciar({ sinLinea = false } = {}) {
@@ -134,7 +148,7 @@ export class Personal extends Pantalla {
       robot: this,
       alAnuncioIgual: () => this.pendientes.alAnuncioIgual(performance.now()),
       ruta: "/api/v1/op/eventos",
-      leer: (etag) => this.leer(etag),
+      leer: (etag, esperada) => this.leer(etag, esperada),
       intervaloDegradado: () => 5000,
       alFin: (motivo) => {
         this.med.contar(`personal_fin_${motivo}`);
@@ -267,8 +281,8 @@ export class Comensal extends Pantalla {
     return true;
   }
 
-  async leer(etag) {
-    const h = etag ? { "if-none-match": etag } : {};
+  async leer(etag, esperada = null) {
+    const h = condiciones(etag, esperada);
     const r = await this.red.pedir(this, "GET", "/api/v1/p/sesion", { cabeceras: h, clase: "p_sesion" });
     if ([401, 403, 410].includes(r.estado)) return { tipo: "detenida" };
     if (r.estado !== 200 && r.estado !== 304) return { tipo: "fallo" };
@@ -292,7 +306,7 @@ export class Comensal extends Pantalla {
       robot: this,
       alAnuncioIgual: () => this.pendientes.alAnuncioIgual(performance.now()),
       ruta: "/api/v1/p/sesion/eventos",
-      leer: (etag) => this.leer(etag),
+      leer: (etag, esperada) => this.leer(etag, esperada),
       intervaloDegradado: () => this.intervaloDegradado(),
       alFin: () => {
         this.vivo = false;

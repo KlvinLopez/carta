@@ -55,17 +55,25 @@ describe('la mesa por el canal de avisos', () => {
   });
 
   // @ac AC-40.2
-  it('si la lectura no trae la versión anunciada (cayó en otro worker), repite una vez a los 300 ms y no más', async () => {
+  it('si la lectura no trae la versión anunciada (cayó en otro worker), repite una vez y no más', async () => {
     const { sim } = await montar({ linea: { modo: 'normal' } });
+    const { estado } = sim.servicio;
+    const esperadas: (string | null | undefined)[] = [];
+    sim.servicio.estado = (etag, signal, esperada) => {
+      esperadas.push(esperada);
+      return estado(etag, signal, esperada);
+    };
     await waitFor(() => expect(screen.getByText('Comensal 1')).toBeInTheDocument());
     const n = lecturas(sim);
     sim.lineas.avisar('"version-de-otro-worker"'); // la lectura contesta con la versión que el worker conoce
     await avanzar(10);
     await waitFor(() => expect(lecturas(sim)).toBe(n + 1));
-    await avanzar(400);
+    await avanzar(500); // 300 ms y hasta 150 más, al azar
     expect(lecturas(sim)).toBe(n + 2);
     await avanzar(10_000);
     expect(lecturas(sim)).toBe(n + 2);
+    // Y las dos dijeron qué versión esperan (T-4.87): la del worker atrasado sale de la base.
+    expect(esperadas.slice(-2)).toEqual(['"version-de-otro-worker"', '"version-de-otro-worker"']);
   });
 
   // @ac AC-40.5

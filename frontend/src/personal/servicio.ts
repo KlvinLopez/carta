@@ -1,6 +1,6 @@
 import type { components } from '../compartido/api';
 import type { FuenteEventos } from '../compartido/eventos/canal';
-import { ErrorApi } from '../compartido/http';
+import { CABECERA_VERSION, ErrorApi, type LecturaConVersion } from '../compartido/http';
 import { crearPeticion, esObjetoJson, esTextoJson } from '../comensal/entrada/servicio';
 
 export type PersonalDelRestaurante = components['schemas']['PersonalDelRestaurante'];
@@ -31,9 +31,7 @@ export type MotivoLiberar = NonNullable<components['schemas']['LiberarMesa']['mo
 export const RUTA_EVENTOS_PERSONAL = '/api/v1/op/eventos';
 
 /** Una lectura con `If-None-Match`: `sinCambios` con 304 (se conserva lo pintado). */
-export type Leida<T> =
-  | { sinCambios: true; fecha: number | null }
-  | { sinCambios: false; datos: T; etag: string | null; fecha: number | null };
+export type Leida<T> = LecturaConVersion<T>;
 
 /** Lo que la app del personal necesita de `/api/v1/op` (la cookie viaja sola; nunca `Authorization`). */
 export interface ServicioOp {
@@ -41,9 +39,13 @@ export interface ServicioOp {
   /** El PIN sólo viaja en este cuerpo: nunca se guarda ni se registra. */
   entrar(slug: string, personalId: string, pin: string, signal?: AbortSignal): Promise<SesionPersonal>;
   salir(signal?: AbortSignal): Promise<void>;
-  /** `etag` es el de la última respuesta pintada. El que anuncia la línea sólo se compara, nunca se manda. */
-  mesas(etag: string | null, signal?: AbortSignal): Promise<Leida<MesasOp>>;
-  comandas(etag: string | null, signal?: AbortSignal): Promise<Leida<ComandasOp>>;
+  /**
+   * `etag` es el de la última respuesta pintada; `esperada`, la versión que anunció la línea (T-4.87): quien conteste y no
+   * la tenga lee la base. Nunca se confunden: con la anunciada en `If-None-Match`, un 304 dejaría lo pintado de antes.
+   */
+  mesas(etag: string | null, signal?: AbortSignal, esperada?: string | null): Promise<Leida<MesasOp>>;
+  /** Aquí `esperada` es la versión que trajo `mesas`, y la `version` de la respuesta, de cuál son éstas. */
+  comandas(etag: string | null, signal?: AbortSignal, esperada?: string | null): Promise<Leida<ComandasOp>>;
   mesa(mesaId: string, signal?: AbortSignal): Promise<MesaDetalleOp>;
   atenderComanda(comandaId: string, signal?: AbortSignal): Promise<ComandaOp>;
   servirComanda(comandaId: string, signal?: AbortSignal): Promise<ComandaOp>;
@@ -238,20 +240,23 @@ const BASE_OP = '/api/v1/op/';
 export function crearServicioOp(buscar: typeof fetch = (...args) => fetch(...args)): ServicioOp {
   // La hora del servidor (cabecera `Date` de la última respuesta): con ella el teléfono corrige su reloj sin pedir nada más.
   let fechaDelServidor: number | null = null;
+  let versionDelPiso: string | undefined;
   const haciaOp: typeof fetch = async (entrada, init) => {
     const url = String(entrada);
     const respuesta = await buscar(url.startsWith(BASE_P) ? BASE_OP + url.slice(BASE_P.length) : url, init);
     const t = Date.parse(respuesta.headers.get('Date') ?? '');
     fechaDelServidor = Number.isFinite(t) ? t : null;
+    versionDelPiso = respuesta.headers.get(CABECERA_VERSION) ?? undefined;
     return respuesta;
   };
   const pedir = crearPeticion(haciaOp);
   const id = encodeURIComponent;
-  async function leida<T>(ruta: string, valido: (v: unknown) => v is T, etag: string | null, signal?: AbortSignal): Promise<Leida<T>> {
+  async function leida<T>(ruta: string, valido: (v: unknown) => v is T, etag: string | null, signal?: AbortSignal, esperada?: string | null): Promise<Leida<T>> {
     fechaDelServidor = null;
-    const r = await pedir('GET', ruta, valido, { etag, signal });
-    const fecha = fechaDelServidor;
-    return r === null ? { sinCambios: true, fecha } : { sinCambios: false, datos: r.datos, etag: r.etag, fecha };
+    versionDelPiso = undefined;
+    const r = await pedir('GET', ruta, valido, { etag, signal, cabeceras: esperada ? { [CABECERA_VERSION]: esperada } : undefined });
+    const [fecha, version] = [fechaDelServidor, versionDelPiso];
+    return r === null ? { sinCambios: true, fecha, version } : { sinCambios: false, datos: r.datos, etag: r.etag, fecha, version };
   }
   const dato = async <T>(metodo: string, ruta: string, valido: (v: unknown) => v is T, cuerpo?: unknown, signal?: AbortSignal) =>
     (await pedir(metodo, ruta, valido, { cuerpo, signal }))!.datos;
@@ -267,8 +272,8 @@ export function crearServicioOp(buscar: typeof fetch = (...args) => fetch(...arg
         if (!(error instanceof ErrorApi && error.estado === 204)) throw error;
       }
     },
-    mesas: (etag, signal) => leida('/mesas', esMesasOp, etag, signal),
-    comandas: (etag, signal) => leida('/comandas', esComandasOp, etag, signal),
+    mesas: (etag, signal, esperada) => leida('/mesas', esMesasOp, etag, signal, esperada),
+    comandas: (etag, signal, esperada) => leida('/comandas', esComandasOp, etag, signal, esperada),
     mesa: (mesaId, signal) => dato('GET', `/mesas/${id(mesaId)}`, esMesaDetalleOp, undefined, signal),
     atenderComanda: (comandaId, signal) => dato('POST', `/comandas/${id(comandaId)}/atender`, esComanda, undefined, signal),
     servirComanda: (comandaId, signal) => dato('POST', `/comandas/${id(comandaId)}/servir`, esComanda, undefined, signal),

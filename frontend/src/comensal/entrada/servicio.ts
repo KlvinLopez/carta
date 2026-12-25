@@ -1,6 +1,6 @@
 import type { components } from '../../compartido/api';
 import type { FuenteEventos } from '../../compartido/eventos/canal';
-import { ErrorApi, ESTADO_SIN_RED } from '../../compartido/http';
+import { CABECERA_VERSION, ErrorApi, ESTADO_SIN_RED } from '../../compartido/http';
 import { CABECERA_COPIA } from '../../pwa/rutas';
 
 export type EntrarRespuesta = components['schemas']['EntrarRespuesta'];
@@ -53,7 +53,8 @@ export interface ServicioEntrada {
   /** «No lo conozco» sobre otro comensal, o confirmar sacarlo (AC-42.16, AC-42.17). */
   noLoConozco(miembroId: string, signal?: AbortSignal): Promise<NoLoConozcoRespuesta>;
   /** `etag` es el de la última respuesta pintada; con 304 se conserva lo pintado. */
-  estado(etag: string | null, signal?: AbortSignal): Promise<RespuestaEstado>;
+  /** `esperada`: la versión que anunció la línea (T-4.87); quien conteste y no la tenga lee la base. */
+  estado(etag: string | null, signal?: AbortSignal, esperada?: string | null): Promise<RespuestaEstado>;
   cambiarAlias(alias: string, signal?: AbortSignal): Promise<MiembroRespuesta>;
   /** «Salir de la mesa» (AC-34.4): 204, o 409 `CARGOS_SIN_PAGAR` con `detalles.restaurante.nombre`. */
   salir(signal?: AbortSignal): Promise<void>;
@@ -266,8 +267,9 @@ export function crearServicioEntrada(buscar: typeof fetch = (...args) => fetch(.
       const r = await pedir('POST', `/miembros/${encodeURIComponent(miembroId)}/no-lo-conozco`, esNoLoConozcoRespuesta, { signal });
       return r!.datos;
     },
-    async estado(etag, signal) {
-      const r = await pedir('GET', '/sesion', esSesionEstado, { etag, signal });
+    async estado(etag, signal, esperada) {
+      const cabeceras = esperada ? { [CABECERA_VERSION]: esperada } : undefined;
+      const r = await pedir('GET', '/sesion', esSesionEstado, { etag, cabeceras, signal });
       return r === null ? { sinCambios: true } : { sinCambios: false, estado: r.datos, etag: r.etag };
     },
     async cambiarAlias(alias, signal) {

@@ -13,6 +13,7 @@ import { crearCliente, ErrorApi, ESTADO_SIN_RED } from '../../compartido/http';
 import { crearFetchPedidos, PERMISOS_DUENO, type OpcionesPedidosSimulado } from '../../mocks/servicioPedidosSimulado';
 import { crearServicioOpSimulado, idComanda, idLlamada, idMesa, type OpSimulado } from '../../mocks/servicioOpSimulado';
 import { FuenteSimulada } from '../../mocks/lineaSimulada';
+import { atrasarLecturas } from '../../mocks/workerAtrasado';
 import { historialDelNavegador } from '../../personal/utilesPrueba';
 import { VistaPedidos } from './PantallaPedidos';
 import { crearServicioPedidos, FuenteConPase, RENOVAR_PASE_MS, rutaEventosDueno } from './servicio';
@@ -92,6 +93,39 @@ describe('una mesa sin movimiento también se ve y suena en el panel', () => {
     await u.click(within(aviso).getByRole('button', { name: 'Todo bien en la mesa 2' }));
     await vi.waitFor(() => expect(rutas(peticiones)).toContain(`POST ${BASE}/pedidos/mesas/${idMesa(2)}/todo-bien`));
     await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Sin movimiento' })).not.toBeInTheDocument());
+  });
+});
+
+describe('el panel con el otro worker atrasado (T-4.87)', () => {
+  // @ac AC-40.2
+  // @ac AC-39.2
+  it.each([
+    ['las dos lecturas', ['mesas', 'comandas']],
+    ['sólo las comandas', ['comandas']],
+  ] as const)('si caen en él %s, la comanda se ve y suena en menos de medio segundo', async (_nombre, lecturas) => {
+    const { op, alerta } = montar();
+    await screen.findByRole('heading', { name: 'Mesas' });
+    const worker = await atrasarLecturas(op, [...lecturas]);
+    await avanzar(1000);
+    op.crearComanda(2);
+    await avanzar(50);
+    expect(screen.getAllByText(/^Comanda lista/)).toHaveLength(1);
+    expect(alerta.sonar).toHaveBeenCalledTimes(1);
+    expect(worker.forzadas).toBe(1);
+  });
+
+  // @ac AC-40.2
+  it('si su copia es de hace un instante, la repetición ya trae la comanda', async () => {
+    const { op, alerta } = montar();
+    await screen.findByRole('heading', { name: 'Mesas' });
+    await avanzar(1000);
+    await atrasarLecturas(op, ['comandas']);
+    op.crearComanda(2);
+    await avanzar(50);
+    expect(screen.queryAllByText(/^Comanda lista/)).toHaveLength(0);
+    await avanzar(500);
+    expect(screen.getAllByText(/^Comanda lista/)).toHaveLength(1);
+    expect(alerta.sonar).toHaveBeenCalledTimes(1);
   });
 });
 

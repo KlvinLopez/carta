@@ -40,7 +40,7 @@ from app.api.contrato import (
     RespuestaEventos,
     respuestas_de_linea,
 )
-from app.api.linea import RespuestaLinea
+from app.api.linea import CABECERA_VERSION, RespuestaLinea, version_esperada
 from app.api.operacion import llave
 from app.api.operacion.contrato import ERRORES_OP, PERMISO_DE_ACCION
 from app.api.operacion.mesa import _de_esta_mesa, _mesa_de_la_sesion
@@ -184,7 +184,10 @@ async def mesas_vivo(
     rid = dueno.restaurante.id
     try:
         foto, etag = await comanda.decidir_con_el_piso(
-            sesion, rid, lambda f: comanda.version_del_dueno(f, rid, dueno.usuario_id)
+            sesion,
+            rid,
+            comanda.version_de_dueno(rid, dueno.usuario_id),
+            esperada=version_esperada(request),
         )
     except avisos.SinAcceso as error:
         raise _sin_acceso_de_lectura(error) from error
@@ -225,9 +228,15 @@ async def comandas(
 ) -> Response:
     """Las pendientes (`abierta` y `atendida`) y las llamadas sin atender, como
     `GET /op/comandas`. Con `ETag`."""
-    # De la memoria del piso (T-4.4), como `GET /op/comandas`.
-    cuerpo, etag = await comanda.comandas_del_piso(sesion, dueno.restaurante.id)
-    cabeceras = {"ETag": etag, "Cache-Control": SIN_CACHE}
+    # De la memoria del piso (T-4.4) y diciendo de qué versión son, como `GET /op/comandas`.
+    rid = dueno.restaurante.id
+    cuerpo, etag, del_piso = await comanda.comandas_del_piso(
+        sesion,
+        rid,
+        comanda.version_de_dueno(rid, dueno.usuario_id),
+        esperada=version_esperada(request),
+    )
+    cabeceras = {"ETag": etag, "Cache-Control": SIN_CACHE, CABECERA_VERSION: del_piso}
     if servicio_sesion.coincide_etag(request.headers.get("if-none-match"), etag):
         return Response(status_code=304, headers=cabeceras)
     return Response(

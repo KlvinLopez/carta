@@ -15,7 +15,7 @@ Envuelve `app.main:app` **sin cambiar su comportamiento** y cuenta, en la memori
   comandas o sin foto) y, sin foto, lo último que le pasó: invalidada por un aviso de la base,
   invalidada por una escritura atendida en este worker, vencida, vaciada o nunca guardada; con
   el código de T-4.30, `sin_foto_en_vuelo` si había una lectura de la foto en curso al llegar
-  (`comanda._en_curso`: la espera sin sentencias propias si su generación es la vigente);
+  (`comanda._vuelo`: la espera sin sentencias propias si su generación es la vigente);
 - con el código de T-4.30, cada `comanda._foto_del_piso` por ruta con el mismo estado y su origen
   (`memoria` si no corrió ninguna sentencia: de la memoria o de una lectura en curso).
 
@@ -95,8 +95,8 @@ def _envolver_memoria() -> None:
         _ultimo[clave] = "invalidada_por_aviso" if _en_aviso else "invalidada_por_escritura"
         invalidar(clave)
 
-    def guardar_contado(foto: Any, generacion: int, *, vida_maxima: float | None = None) -> None:
-        guardar(foto, generacion, vida_maxima=vida_maxima)
+    def guardar_contado(foto: Any, generacion: int, **resto: Any) -> None:
+        guardar(foto, generacion, **resto)
         clave = foto.restaurante_id
         entrada = memoria._fotos.get(clave)
         if entrada is not None and entrada.foto is foto:
@@ -134,7 +134,8 @@ def _estado_de(clave: UUID) -> str:
     entrada = memoria._fotos.get(clave)
     if entrada is not None and entrada.expira > memoria.reloj():
         return "foto_con_comandas" if "comandas" in entrada.foto.extras else "foto_sin_comandas"
-    if clave in getattr(comanda, "_en_curso", {}):  # sólo existe desde T-4.30
+    vuelo = getattr(comanda, "_vuelo", None)  # desde T-4.87; en T-4.30 era `_en_curso`
+    if clave in (getattr(comanda, "_en_curso", {}) if vuelo is None else vuelo.en_curso):
         return "sin_foto_en_vuelo"
     if entrada is not None:
         return "sin_foto_vencida"
@@ -147,12 +148,12 @@ def _estado_de(clave: UUID) -> str:
 def _envolver_comandas() -> None:
     original: Callable[..., Awaitable[Any]] = comanda.comandas_del_piso
 
-    async def comandas_del_piso(sesion: Any, restaurante_id: UUID) -> Any:
+    async def comandas_del_piso(sesion: Any, restaurante_id: UUID, *pos: Any, **resto: Any) -> Any:
         estado = _estado_de(restaurante_id)
         caja = [0]
         ficha = _CAJAS.set((*_CAJAS.get(), caja))
         try:
-            return await original(sesion, restaurante_id)
+            return await original(sesion, restaurante_id, *pos, **resto)
         finally:
             _CAJAS.reset(ficha)
             origen = "base" if caja[0] else "memoria"
@@ -169,12 +170,14 @@ def _envolver_vuelo() -> None:
         return
     leer = original
 
-    async def foto_del_piso(sesion: Any, restaurante_id: UUID, *, de_la_base: bool) -> Any:
+    async def foto_del_piso(
+        sesion: Any, restaurante_id: UUID, *, de_la_base: bool, **resto: Any
+    ) -> Any:
         estado = "de_la_base" if de_la_base else _estado_de(restaurante_id)
         caja = [0]
         ficha = _CAJAS.set((*_CAJAS.get(), caja))
         try:
-            return await leer(sesion, restaurante_id, de_la_base=de_la_base)
+            return await leer(sesion, restaurante_id, de_la_base=de_la_base, **resto)
         finally:
             _CAJAS.reset(ficha)
             origen = "base" if caja[0] else "memoria"
