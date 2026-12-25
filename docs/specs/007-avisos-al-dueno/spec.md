@@ -95,7 +95,7 @@ Todo se puede hacer en el mismo iPhone, con el panel abierto en Safari. Si lo ab
 
 En el alta, debajo del campo: «Si no es el correo con el que entras, te mandamos uno para confirmarlo.»
 
-**Sin teléfono ni correo comprobado,** Pedidos enseña siempre: «Nadie va a recibir avisos de este restaurante», con un botón a Ajustes.
+**Sin teléfono ni correo comprobado,** Pedidos enseña siempre: «Nadie va a recibir avisos de este restaurante», con un botón a Ajustes. Desde B31 (§15), si algún aparato del personal sí puede recibir, dice en su lugar: «A ti no te van a llegar avisos: una comanda olvidada sólo le suena al personal en turno.»
 
 ---
 
@@ -459,6 +459,8 @@ Los 10 minutos ya estaban; los 25 salen del prototipo («Demoras en cocina», `a
 - **AC-45.35** · Dado un comensal que recorre toda la carta y paga · Cuando se cuentan las veces que el navegador pidió permiso · Entonces son cero.
 - **AC-45.36** · Dado el ícono puesto desde `/staff/la-ceiba` · Cuando se abre · Entonces sale la entrada del personal de La Ceiba; el puesto desde la carta abre la carta.
 - **AC-45.37** · Dado el correo apagado y dos restaurantes con comandas olvidadas, la mitad de los que atienden · Cuando pasa la revisión · Entonces a Carta le llega un evento con cuántos son.
+
+**Pedidos y el personal (T-4.71).** El aviso fijo de AC-45.18 cuenta a los dos: sin un teléfono del dueño ni un correo, dice «Nadie va a recibir» si tampoco hay un aparato del personal que pueda recibir en ese momento, y si lo hay, que a él no le va a llegar. Al dueño le sigue interesando: es a quien se escala.
 
 ### Quién podría abusar
 

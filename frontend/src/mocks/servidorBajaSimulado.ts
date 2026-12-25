@@ -211,7 +211,7 @@ export function crearServidorBajaSimulado(opciones: OpcionesBajaSimulada = {}) {
       });
     }
     if ((m = /^\/admin\/restaurantes\/([^/]+)\/mesas-vivo$/.exec(ruta))) {
-      return dueno && abierto(m[1]!) ? json(cumple('MesasOp', mesas(m[1]!))) : NO_EXISTE();
+      return dueno && abierto(m[1]!) ? json(cumple('MesasDueno', { ...mesas(m[1]!), personal_recibe: false })) : NO_EXISTE();
     }
     if ((m = /^\/admin\/restaurantes\/([^/]+)\/correo$/.exec(ruta))) {
       if (!abierto(m[1]!)) return NO_EXISTE();

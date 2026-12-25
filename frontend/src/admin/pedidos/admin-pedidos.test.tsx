@@ -674,6 +674,6 @@ describe('el servicio del panel', () => {
       const r = await original(...a);
       return r.sinCambios ? r : { ...r, datos: { ...r.datos, mesas: [{ numero: 'uno' }] as never } };
     };
-    await expect(buscar(`http://localhost${BASE}/mesas-vivo`, { headers: { Authorization: 'Bearer t' } })).rejects.toThrow(/fuera del contrato \(MesasOp\)/);
+    await expect(buscar(`http://localhost${BASE}/mesas-vivo`, { headers: { Authorization: 'Bearer t' } })).rejects.toThrow(/fuera del contrato \(MesasDueno\)/);
   });
 });

@@ -86,7 +86,7 @@ export function crearFetchPedidos(op: OpSimulado, opciones: OpcionesPedidosSimul
         const r = await op.servicio.mesas(etag);
         if (r.sinCambios) return new Response(null, { status: 304, headers: { ETag: etag ?? '', Date: new Date().toUTCString() } });
         const datos = { ...r.datos, yo: { persona: null, restaurante: r.datos.yo.restaurante, permisos: PERMISOS_DUENO } };
-        return json(200, comprobar('MesasOp', datos), { ETag: r.etag ?? '' });
+        return json(200, comprobar('MesasDueno', { ...datos, personal_recibe: false }), { ETag: r.etag ?? '' });
       }
       if (metodo === 'GET' && resto === '/comandas') {
         const r = await op.servicio.comandas(etag);
