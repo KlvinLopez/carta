@@ -446,10 +446,7 @@ async function noche() {
 
     empezar('los aparatos del personal');
     for (const x of personal) {
-      // La app pide el piso antes de saber que el aparato no está autorizado: dos 403 de Carta en cada teléfono nuevo.
-      const motivo = 'aparato nuevo: la app pide el piso antes de saber que no está autorizado (comportamiento de Carta)';
-      vigia.esperar({ quien: x.quien, ruta: '/api/v1/op/mesas', estado: 403, veces: 1, motivo });
-      vigia.esperar({ quien: x.quien, ruta: '/api/v1/op/eventos', estado: 403, veces: [0, 1], motivo });
+      vigia.esperar({ quien: x.quien, ruta: `/api/v1/op/personal/${SLUG}`, estado: 403, veces: 1, motivo: 'aparato nuevo: la lista de nombres le contesta que no está autorizado' });
     }
     await juntas(
       personal.map((x) => () =>
@@ -502,10 +499,6 @@ async function noche() {
     });
 
     // ── Llegan ──
-    const mirando = 'quien sólo mira manda la analítica del menú sin su cookie y el servidor la rechaza (comportamiento de Carta)';
-    for (const c of comensales) {
-      vigia.esperar({ quien: c.quien, metodo: 'POST', ruta: '/api/v1/p/eventos', estado: 401, veces: [0, 3], pasos: ['todos escanean', 'la mesa llena', 'entran'], motivo: mirando });
-    }
     empezar('todos escanean');
     await juntas(comensales.map((c) => () => escanear(c, frente.carta, codigoDe(c.id === t.mesaLlena ? plan.llena : c.numero))));
     await revisar(comensales[0].pagina, 'comensal: menú', comensales[0].quien);
@@ -630,7 +623,6 @@ async function noche() {
       const mesero = meseroDe(x.mesa);
       await agregar(x, platillo(x.ronda1[0]));
       const anterior = x.miembro;
-      vigia.esperar({ quien: x.quien, metodo: 'POST', ruta: '/api/v1/p/eventos', estado: 401, veces: [0, 3], pasos: ['sesión borrada'], motivo: mirando });
       await de(x, 'perder la sesión del teléfono y volver a abrir la mesa', async (p) => {
         await p.evaluate(() => {
           localStorage.clear();
