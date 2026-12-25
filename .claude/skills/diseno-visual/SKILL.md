@@ -49,6 +49,13 @@ La interfaz es el marco; la comida es el arte. Calidez de comedor fino con preci
 15. **Nombre accesible (T-4.69):** contiene el texto que se ve en el control (WCAG 2.5.3): «Ver Guacamole», «Mesa 3, Libre». Un control sin texto a la vista no tiene esa exigencia. **Una tarjeta que se toca entera y trae más que su nombre** lleva un botón vacío que la cubre (`Tarjeta` con `accion`), con `aria-label` y `aria-describedby` apuntando a la descripción y el precio: un `role="button"` alrededor de todo los vuelve parte del nombre o los calla. Ese botón lleva `data-cubre`, para que la revisión de «a la vista» de `verificar-textos.mjs` mire debajo. Se comprueba en el árbol de accesibilidad de Chromium, no sólo con axe.
 16. **Lo atenuado (agotado) se apaga por color y por la foto, nunca con `opacity` sobre el texto:** baja el contraste de AA sin que ningún token lo diga (`--carbon-suave` sí cumple).
 
+17. **Letra grande y teléfono angosto (T-4.88).** Se mide a 320 y 390 px con la letra del navegador al 100 % y al 200 % (sólo crece lo que va en `rem`: los espacios van en px).
+    - Una barra al pie cuya altura puede cambiar va `position: sticky`, no `fixed`: ocupa su sitio y nadie tiene que saber cuánto mide.
+    - A un elemento flex con un rótulo no se le pone `min-width: var(--tactil)`: lo deja encogerse por debajo de su nombre. Sin `min-width` no baja de su palabra más larga; los 44 px van en `flex-basis`.
+    - Lo que se reacomoda por falta de sitio usa `@container` con el corte en `rem`, que crece con la letra. El corte se mide: la tabla de las cuentas ya se salía a 375 px con la letra normal.
+    - En un `.module.css` no escribas `:is(a, b)` con elementos: `movimiento.test.ts` parte los selectores por las comas y lo pone en rojo.
+    - La prueba es `node frontend/scripts/verificar-letra.mjs`: compara las cajas de los textos entre sí; el `scrollWidth` de la página no ve dos rótulos encimados.
+
 Un título o una frase que lleva un nombre que escribe alguien (restaurante, persona) se prueba a 320 px con una palabra larga sin espacios: dentro de un `flex` hacen falta `min-width: 0` y `overflow-wrap: anywhere` (T-4.48: el título de una hoja sacaba la «×»). En una hoja, un título larguísimo deja sin sitio al contenido: `HojaInferior` tiene `tituloRecortado` (3 líneas a la vista). El peor caso es el máximo de letras con la más ancha (`'W'.repeat(200)`): con palabras largas de ancho normal la comprobación pasaba sin el arreglo. Y una frase con un nombre no supone su género: «{nombre} está de baja», no «dada de baja».
 
 ## Movimiento
