@@ -190,3 +190,8 @@ Fuera de la v1: `floaty` y la retícula del escáner (`reticlePulse`), porque so
 - Una prueba que dispara `online` justo después de `findByRole` pierde el evento si el efecto del oyente no corrió: `await act(async () => {})` antes de dispararlo.
 - Cuenta atrás visible: `setInterval` de 1 s (efecto sobre el vencimiento), no `setTimeout` encadenado por estado: con fake timers un solo `advanceTimersByTimeAsync(30_000)` sólo re-renderiza una vez (T-3.5, `useOrden`).
 - Frontend en sesión nueva: `npm --prefix frontend ci` primero (no hay `node_modules`); la comprobación de tipos es `npx tsc -b` (`tsc --noEmit -p .` no revisa nada: el `tsconfig` raíz sólo tiene referencias); **no corras `prettier`**: no hay configuración y reformatea archivos enteros.
+
+## Lo que aparece con el mismo toque (T-4.84)
+
+- **Un aviso que nace al tocar «Guardar» o «Continuar» usa dos piezas de `admin/menu/`:** `useBotonesFijos` (el botón sigue debajo del dedo; el contenedor lleva `overflow-anchor: none`, o se compensa dos veces) y `useToquePegado` (600 ms sin responder tras aparecer, moverse o cambiar de efecto). Con el teclado no hay dedo que cuidar: el foco va a lo que apareció y `fijar()` no se llama, o el siguiente Enter cuenta como un toque.
+- **«Lo vio» se decide con lo que estaba en la ventana al empezar a tocar** (`pointerdown`), no al soltar: salir del campo con ese toque ya pintó lo nuevo. Se comprueba en Chromium con `touchscreen.tap` sobre la misma coordenada; en jsdom todo mide cero.
