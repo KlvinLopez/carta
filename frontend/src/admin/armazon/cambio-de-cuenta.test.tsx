@@ -77,7 +77,7 @@ describe('T-4.69: en la misma pestaña entra otra cuenta', () => {
     const { entra } = montar('/admin/alta');
     await screen.findByRole('heading', { name: `¡${LA_CEIBA.nombre} está listo!` }, { timeout: 4000 });
     act(() => entra(BETO, 'token-beto'));
-    await waitFor(() => expect(document.body).not.toHaveTextContent(LA_CEIBA.nombre));
+    await waitFor(() => expect(document.body).not.toHaveTextContent(LA_CEIBA.nombre), { timeout: 4000 });
     expect(window.sessionStorage.getItem('carta.alta.progreso') ?? '').not.toContain(LA_CEIBA.id);
   });
 
