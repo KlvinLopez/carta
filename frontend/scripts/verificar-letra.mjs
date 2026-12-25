@@ -14,7 +14,7 @@
  * 44 px o más y sin tapar lo último. **Una pantalla u hoja nueva del panel entra en la lista de `main`.**
  *
  * Las pantallas van en tres grupos que corren **a la vez**, cada uno con su contexto y su página contra el mismo servidor
- * (seguidas, en WebKit tardaban tres minutos). Cada grupo junta sus líneas y las dice al terminar.
+ * (en fila pasaba del minuto en Chromium). Cada grupo junta sus líneas y las dice al terminar.
  *
  * Las cuentas de la tarjeta se contestan fijas y grandes: la medida no depende del día ni de la semilla.
  */
