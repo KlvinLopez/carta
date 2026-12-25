@@ -1980,6 +1980,22 @@ El 500 no se puede provocar en un sitio publicado: lo cubre la prueba de T-4.39.
 **Verificar:** `npm --prefix frontend test`, `node frontend/scripts/noche.mjs` en verde y sin conocidos, y el caso del punto 1 con el procesador frenado.
 **Marcha atrás:** revertir el commit; no toca el servidor ni datos.
 
+### T-4.72 — El PDF de la carta y su importación se borran a los 90 días
+**Depende de:** T-4.44 (`foto_por_borrar` y su orden para borrar fuera de la base) · **Carril:** B (importación) · **Modelo:** Opus `xhigh` (borra datos y archivos sin vuelta atrás) · **Cuándo:** antes del piloto
+**Criterios:** no lleva criterio nuevo: cumple [03 §7](03_Datos_v1.md), fila de `importacion_menu`
+
+**Problema:** 03 §7 y el borrador del aviso de privacidad prometen que el PDF original y su importación se borran 90 días después de confirmarla, y ninguna tarea lo construyó (hueco H7 del inventario legal). La purga del historial a los 24 meses no entra aquí: abre la puerta de 03 §5.1, espera al abogado (preguntas 4, 5 y 13) y la primera fila no vence hasta noviembre de 2028.
+
+**Entregable:**
+1. Un paso más de `sesion.TrabajoPeriodico`, con su guarda: las importaciones `confirmado` con `confirmado_en` de hace más de 90 días pierden su archivo del almacén privado y después su fila. En lotes con tope y plazo, `FOR UPDATE SKIP LOCKED`, sin transacción abierta durante el borrado del archivo.
+2. Un archivo que no se pudo borrar conserva su fila y se reintenta en otra vuelta; uno que ya no está cuenta como borrado. Nunca queda un archivo sin fila que lo nombre.
+3. Lo que no está confirmado no se toca: 03 §7 no dice su plazo. El registro dice cuántas hay y de cuándo es la más vieja, para decidirlo.
+4. Comprobar que nada lee después esa fila: el menú, las cuotas de importación, las métricas, la baja de un restaurante y el panel.
+5. Documentos: 03 §7, `docs/legal/` (inventario, aviso y preguntas dejan de decir que no hay código para esto, y siguen diciéndolo del historial), 05 si hace falta y el mapa.
+
+**Verificar:** `uv run pytest tests/integration/test_purga_importaciones.py tests/integration/test_borrado_fisico.py tests/integration/test_aislamiento.py`. Mutaciones en rojo: 89 días; borrar una sin confirmar; borrar la fila con el archivo todavía ahí; un fallo del almacén que detiene a las demás o a los otros pasos; dos workers a la vez; borrar la importación de otro restaurante por la clave.
+**Marcha atrás:** revertir el commit. Lo ya borrado no vuelve, salvo del respaldo de la base; el PDF no está en ningún respaldo.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
