@@ -26,6 +26,7 @@ description: Cómo correr las pruebas de carga de Carta (robots de pruebas/carga
 psql "$DATABASE_URL_SYNC" -c "CREATE DATABASE carta_carga_<algo>"
 export DATABASE_URL=…/carta_carga_<algo> ENTORNO=desarrollo && uv run alembic upgrade head
 uv run python scripts/sembrar_carga.py --restaurantes 100 --mesas 20 --salida $SCRATCH/manifiesto.json
+psql "$DATABASE_URL_SYNC" -c ANALYZE   # y antes de cada corrida: con la base recién sembrada y sin estadísticas, PostgreSQL gastó 73 % de un núcleo en vez de 11 % (T-4.87)
 nohup taskset -c 0,1 .venv/bin/uvicorn app.main:app --workers 2 --timeout-graceful-shutdown 3 --no-access-log > $SCRATCH/api-$(date -u +%H%M).log 2>&1 &   # su PID en el scratchpad
 uv run python scripts/sembrar_carga.py --solo-liberar          # antes de cada corrida: mesas libres, comandas servidas
 taskset -c 2 node pruebas/carga/carga.mjs --escenario sabado --manifiesto $SCRATCH/manifiesto.json --padre <pid del maestro de uvicorn> --restaurantes 20 --ciclo-s 900 --etiqueta barrido-20 >> datos.jsonl
