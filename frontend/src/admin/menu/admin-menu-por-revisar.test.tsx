@@ -52,7 +52,7 @@ describe('T-4.84 · lo publicado que falta revisar', () => {
     await m.u.click(boton('Marcar Huevo: Esquites'));
     await waitFor(() => expect(nombres()).toEqual(['Sopa']));
     pasaUnRato();
-    await m.u.click(boton('No lo lleva Lácteos: Sopa'));
+    await m.u.click(boton('No lo lleva: Lácteos, Sopa'));
     await waitFor(() => expect(lista()).toBeNull());
     const [[, uno], [, dos]] = cambios(m) as [[string, unknown], [string, Record<string, unknown>]];
     expect(uno).toEqual({ alergenos: ['huevo'] });
@@ -91,7 +91,7 @@ describe('T-4.84 · lo publicado que falta revisar', () => {
   it('si el platillo cambió en otra pantalla, la respuesta no se escribe sobre otra cosa', async () => {
     const m = await montar(ESQUITES);
     m.sim.platillos[0]!.descripcion = 'Con queso';
-    await m.u.click(boton('No lo lleva Huevo: Esquites'));
+    await m.u.click(boton('No lo lleva: Huevo, Esquites'));
     expect(await within(lista()!).findByRole('alert')).toHaveTextContent('cambió en otra pantalla');
     expect(lista()).toHaveTextContent('Dice "queso" y no tiene marcado Lácteos.');
     expect(cambios(m)).toEqual([]);
@@ -111,7 +111,7 @@ describe('T-4.84 · al terminar', () => {
   // @ac AC-47.10
   it('queda el aviso de lo que la carta no dice', async () => {
     const m = await montar(ESQUITES);
-    await m.u.click(boton('No lo lleva Huevo: Esquites'));
+    await m.u.click(boton('No lo lleva: Huevo, Esquites'));
     expect(await screen.findByText(CIERRE)).toHaveFocus();
   });
 
@@ -129,7 +129,7 @@ describe('T-4.84 · lo que se contradice, en la lista', () => {
     const m = await montar({ ...ESQUITES, etiquetas: ['vegano'] });
     await m.u.click(boton('Marcar Huevo: Esquites'));
     expect(cambios(m)).toEqual([]);
-    expect(lista()).toHaveTextContent('Dice "mayonesa" y tiene la etiqueta «Vegano». ¿Qué es cierto?');
+    expect(lista()).toHaveTextContent('Dice "mayonesa", pero tiene la etiqueta «Vegano». ¿Qué es cierto?');
     // Un doble toque en «Marcar» cae donde ahora está «Lleva huevo».
     await m.u.click(boton('Lleva huevo: Esquites'));
     expect(cambios(m)).toEqual([]);
@@ -142,7 +142,7 @@ describe('T-4.84 · lo que se contradice, en la lista', () => {
   // @ac AC-47.11
   it('lo publicado que ya se contradice también sale', async () => {
     const m = await montar({ nombre: 'Tlayuda', alergenos: ['lacteos'], etiquetas: ['vegano'] });
-    expect(lista()).toHaveTextContent('Está marcado Lácteos y tiene la etiqueta «Vegano». ¿Qué es cierto?');
+    expect(lista()).toHaveTextContent('Está marcado Lácteos, pero tiene la etiqueta «Vegano». ¿Qué es cierto?');
     await m.u.click(boton('Es vegano: Tlayuda'));
     await waitFor(() => expect(cambios(m)).toHaveLength(1));
     expect(cambios(m)[0]![1]).toEqual({ alergenos: [] });

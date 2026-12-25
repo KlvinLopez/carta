@@ -1,7 +1,8 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 
 import c from './Alta.module.css';
-import { etiquetaLegible, largo, normalizarClave } from './borrador';
+import { nombreDeClave } from '../../comensal/menu/filtros';
+import { largo, normalizarClave } from './borrador';
 import { TOPES } from './tipos';
 
 /**
@@ -139,11 +140,11 @@ export function EditorChips({
       <ul className={c.chips} aria-label={etiqueta}>
         {valores.map((valor) => (
           <li key={valor} className={[c.chip, tono === 'alergeno' ? c.chipAlergeno : c.chipEtiqueta].join(' ')}>
-            <span>{etiquetaLegible(valor)}</span>
+            <span>{nombreDeClave(valor)}</span>
             <button
               type="button"
               className={c.quitarChip}
-              aria-label={`Quitar ${etiquetaLegible(valor)} de ${etiqueta.toLowerCase()}`}
+              aria-label={`Quitar ${nombreDeClave(valor)} de ${etiqueta.toLowerCase()}`}
               onClick={() => alCambiar(valores.filter((v) => v !== valor))}
             >
               <span aria-hidden="true">×</span>
@@ -184,7 +185,7 @@ export function EditorChips({
           {faltantes.map((s) => (
             <li key={s}>
               <button type="button" className={c.sugerencia} onClick={() => sugerir(s)}>
-                + {etiquetaLegible(s)}
+                + {nombreDeClave(s)}
               </button>
             </li>
           ))}

@@ -112,11 +112,6 @@ export function normalizarLista(claves: string[]): { claves: string[]; recortada
   };
 }
 
-export function etiquetaLegible(clave: string): string {
-  const texto = clave.replace(/_/g, ' ');
-  return texto.charAt(0).toUpperCase() + texto.slice(1);
-}
-
 export function aBorrador(resultado: ResultadoLeido): Borrador {
   const ordenadas = [...resultado.categorias].sort((a, b) => a.orden - b.orden);
   const notas: string[] = [];

@@ -327,7 +327,7 @@ describe('B5 · chips', () => {
     await u.paste('Lácteos, huevo');
     await u.keyboard('{Enter}');
     const lista = within(within(pastor).getByRole('list', { name: 'Alérgenos' }));
-    expect(lista.getByText('Lacteos')).toBeInTheDocument();
+    expect(lista.getByText('Lácteos')).toBeInTheDocument();
     expect(lista.getByText('Huevo')).toBeInTheDocument();
     await u.type(campo, '麩質{Enter}');
     expect(within(pastor).getByRole('status')).toHaveTextContent('No pudimos usar «麩質»');

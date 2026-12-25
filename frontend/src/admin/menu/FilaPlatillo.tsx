@@ -1,7 +1,7 @@
 import { memo, type KeyboardEvent, type PointerEvent } from 'react';
 
 import { Chip } from '../../compartido/componentes';
-import { etiquetaLegible } from '../alta/borrador';
+import { nombreDeClave } from '../../comensal/menu/filtros';
 import { Interruptor } from './Interruptor';
 import c from './Menu.module.css';
 import { Miniatura } from './Miniatura';
@@ -83,7 +83,7 @@ export const FilaPlatillo = memo(function FilaPlatillo({
             <span id={`etiquetas-${id}`} className={c.etiquetas}>
               {!platillo.disponible && <Chip tono="error">Agotado</Chip>}
               {alergenos.map((a) => (
-                <Chip key={a}>{etiquetaLegible(a)}</Chip>
+                <Chip key={a}>{nombreDeClave(a)}</Chip>
               ))}
               {restantes > 0 && <Chip>+{restantes}</Chip>}
             </span>

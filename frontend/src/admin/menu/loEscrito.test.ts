@@ -219,7 +219,7 @@ describe('T-4.84 · lo que se contradice (regla 9)', () => {
   it('se dice con sus nombres', () => {
     const [pescado] = contradicciones(['pescado'], ['vegano', 'vegetariano']);
     expect([siLoLleva(pescado!), noLoLleva(pescado!)]).toEqual(['Lleva pescado', 'Es vegano y vegetariano']);
-    expect(porQueChoca(pescado!)).toBe('Está marcado Pescado y tiene las etiquetas «Vegano» y «Vegetariano».');
+    expect(porQueChoca(pescado!)).toBe('Está marcado Pescado, pero tiene las etiquetas «Vegano» y «Vegetariano».');
     const [gluten] = contradicciones(['gluten'], ['sin_gluten']);
     expect([siLoLleva(gluten!), noLoLleva(gluten!)]).toEqual(['Lleva gluten', 'No lleva gluten']);
     expect(porQue({ alergeno: 'lacteos', palabras: ['queso', 'panela', 'crema'] })).toBe('Marcamos Lácteos porque escribiste "queso", "panela" y "crema"');
@@ -265,7 +265,7 @@ describe('T-4.84 · lo ya publicado', () => {
   it('lo que se contradice con una etiqueta: «Lleva huevo» la quita, «Es vegano» guarda la respuesta', () => {
     const p = publicado({ etiquetas: ['vegano', 'picante'] });
     const [x] = preguntasDe(p);
-    expect(loQuePasa(x!, true)).toBe('Dice "mayonesa" y tiene la etiqueta «Vegano».');
+    expect(loQuePasa(x!, true)).toBe('Dice "mayonesa", pero tiene la etiqueta «Vegano».');
     expect(cambiosPorRespuesta(p, x!, true)).toEqual({ alergenos: ['huevo'], etiquetas: ['picante'] });
     expect(Object.keys(cambiosPorRespuesta(p, x!, false))).toEqual(['no_lo_lleva']);
   });
@@ -275,7 +275,7 @@ describe('T-4.84 · lo ya publicado', () => {
     const p = publicado({ alergenos: ['huevo'], etiquetas: ['vegano'] });
     const [x, ...mas] = preguntasDe(p);
     expect(mas).toEqual([]);
-    expect(loQuePasa(x!, true)).toBe('Está marcado Huevo y tiene la etiqueta «Vegano».');
+    expect(loQuePasa(x!, true)).toBe('Está marcado Huevo, pero tiene la etiqueta «Vegano».');
     expect(cambiosPorRespuesta(p, x!, true)).toEqual({ etiquetas: [] });
     const vegano = cambiosPorRespuesta(p, x!, false);
     expect(vegano.alergenos).toEqual([]);

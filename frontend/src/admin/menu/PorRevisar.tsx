@@ -126,7 +126,7 @@ export function PorRevisar({
                           variante="fantasma"
                           compacto
                           disabled={ocupado}
-                          aria-label={`No lo lleva ${nombreDeClave(x.alergeno)}: ${p.nombre}`}
+                          aria-label={`No lo lleva: ${nombreDeClave(x.alergeno)}, ${p.nombre}`}
                           onClick={() => responder(false)}
                         >
                           No lo lleva

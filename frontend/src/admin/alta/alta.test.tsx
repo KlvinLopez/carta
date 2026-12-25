@@ -286,8 +286,8 @@ describe('paso 3 · revisa', () => {
     await u.click(within(gringa).getByRole('button', { name: 'Quitar Gluten de alérgenos' }));
     await u.type(within(gringa).getByRole('textbox', { name: 'Alérgenos' }), 'Frutos secos{Enter}');
     const chips = within(within(gringa).getByRole('list', { name: 'Alérgenos' }));
-    expect(chips.getByText('Lacteos')).toBeInTheDocument();
-    expect(chips.getByText('Frutos secos')).toBeInTheDocument();
+    expect(chips.getByText('Lácteos')).toBeInTheDocument();
+    expect(chips.getByText('Nueces y frutos secos')).toBeInTheDocument();
     expect(chips.queryByText('Gluten')).not.toBeInTheDocument();
     // Etiqueta desde una sugerencia.
     await u.click(within(gringa).getByRole('textbox', { name: 'Etiquetas' }));

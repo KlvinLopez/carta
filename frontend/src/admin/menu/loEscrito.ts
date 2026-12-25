@@ -285,15 +285,15 @@ export const porQue = (p: Puesta): string =>
 const tieneLaEtiqueta = (x: Contradiccion): string =>
   `tiene ${x.etiquetas.length > 1 ? 'las etiquetas' : 'la etiqueta'} ${enLista.format(x.etiquetas.map((e) => `«${nombreDeClave(e)}»`))}`;
 
-/** `Está marcado Huevo y tiene la etiqueta «Vegano».`; si lo acaba de marcar el panel, por qué lo marcó. */
+/** `Está marcado Huevo, pero tiene la etiqueta «Vegano».`; si lo acaba de marcar el panel, por qué lo marcó. */
 export const porQueChoca = (x: Contradiccion, puesta?: Puesta): string =>
-  `${puesta ? porQue(puesta) : `Está marcado ${nombreDeClave(x.alergeno)}`} y ${tieneLaEtiqueta(x)}.`;
+  `${puesta ? porQue(puesta) : `Está marcado ${nombreDeClave(x.alergeno)}`}, pero ${tieneLaEtiqueta(x)}.`;
 
 /** Lo que se le enseña al dueño de lo ya publicado: `Dice "queso" y "crema" y no tiene marcado Lácteos.` */
 export function loQuePasa(x: Pregunta, escogiendo: boolean): string {
   if (x.marcado && x.choque) return porQueChoca(x.choque);
   const dice = `Dice ${entreComillas(x.palabras)}`;
-  return escogiendo && x.choque ? `${dice} y ${tieneLaEtiqueta(x.choque)}.` : `${dice} y no tiene marcado ${nombreDeClave(x.alergeno)}.`;
+  return escogiendo && x.choque ? `${dice}, pero ${tieneLaEtiqueta(x.choque)}.` : `${dice} y no tiene marcado ${nombreDeClave(x.alergeno)}.`;
 }
 
 /** «Lleva huevo» */

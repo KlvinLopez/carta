@@ -232,7 +232,7 @@ describe('T-4.84 · lo que se contradice no se guarda', () => {
     const m = await abrir(VEGANO);
     await escribir(m, 'Descripción', 'Con mayonesa');
     await m.u.tab();
-    expect(avisos()).toHaveTextContent('Marcamos Huevo porque escribiste "mayonesa" y tiene la etiqueta «Vegano». ¿Qué es cierto?');
+    expect(avisos()).toHaveTextContent('Marcamos Huevo porque escribiste "mayonesa", pero tiene la etiqueta «Vegano». ¿Qué es cierto?');
     expect(within(avisos()).queryByRole('button', { name: /No lo lleva/ })).not.toBeInTheDocument();
     pasaUnRato();
     await m.u.click(guardar());
@@ -254,7 +254,7 @@ describe('T-4.84 · lo que se contradice no se guarda', () => {
     const m = await abrir({ ...ELOTE, alergenos: ['huevo'] });
     await m.u.type(campo('Etiquetas'), 'vegana');
     await m.u.click(guardar());
-    expect(avisos()).toHaveTextContent('Está marcado Huevo y tiene la etiqueta «Vegana»');
+    expect(avisos()).toHaveTextContent('Está marcado Huevo, pero tiene la etiqueta «Vegana»');
     expect(cambios(m)).toEqual([]);
   });
 
