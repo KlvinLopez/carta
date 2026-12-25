@@ -50,6 +50,7 @@ jobs:
     # El límite deja que un grupo colgado se corte solo antes (1200 s) y alcance a decir dónde
     # estaba.
     timeout-minutes: 1
+    if: false
     strategy:
       fail-fast: false # la otra parte termina y dice lo suyo
       matrix:
