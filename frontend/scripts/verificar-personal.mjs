@@ -122,7 +122,9 @@ async function avisosEnElAparato(mesa) {
     const conSuManifiesto = delPersonal[0] === `/staff/${SLUG}/app.webmanifest` && delPersonal[1] === `/staff/${SLUG}`;
     await pagina.goto(`${ORIGEN}/m/${mesa.codigo}`);
     await pagina.getByRole('heading').first().waitFor();
-    const laCartaElSuyo = (await manifiesto()) === '/manifest.webmanifest';
+    await espera(1000);
+    // La carta, en el mismo teléfono que ya usó el personal: su manifiesto y ningún permiso pedido (AC-45.35).
+    const laCartaElSuyo = (await manifiesto()) === '/manifest.webmanifest' && (await pagina.evaluate(() => window.__pidioPermiso === 0));
     await pagina.goto(APP);
     await activarBoton.waitFor();
 
@@ -148,7 +150,8 @@ async function avisosEnElAparato(mesa) {
     });
     const llega = async (cuerpo) => {
       await entregar(deComandas(cuerpo));
-      return esperarA(async () => (await enseñadas()).some((n) => n.cuerpo === cuerpo), { plazo: 10_000 });
+      const enseñada = await esperarA(async () => (await enseñadas()).some((n) => n.cuerpo === cuerpo), { plazo: 10_000 });
+      if (!enseñada) throw new Error(`La notificación «${cuerpo}» no llegó a enseñarse.`);
     };
     await llega('Mesa 1, hace 10 minutos');
     await llega('Mesas 1 y 2');

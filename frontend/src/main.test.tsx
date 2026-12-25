@@ -50,6 +50,21 @@ describe('main.tsx', () => {
     window.history.replaceState(null, '', '/');
   });
 
+  // @ac AC-45.36
+  it.each([
+    ['/staff/la-ceiba', '/staff/la-ceiba/app.webmanifest'],
+    ['/m/abc', '/manifest.webmanifest'],
+  ])('en %s el manifiesto queda puesto antes de pintar y de que llegue el área', async (ruta, manifiesto) => {
+    vi.resetModules();
+    window.history.replaceState(null, '', ruta);
+    document.head.innerHTML = '<link rel="manifest" href="/manifest.webmanifest">';
+    document.body.innerHTML = '<div id="app"></div>';
+    await import('./main');
+    expect(document.querySelector('link')!.getAttribute('href')).toBe(manifiesto);
+    window.history.replaceState(null, '', '/');
+    document.head.innerHTML = '';
+  });
+
   it('instala la guardia con «liberar el worker» y registra el service worker', async () => {
     vi.resetModules();
     instalar.mockClear();

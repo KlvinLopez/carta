@@ -1,6 +1,6 @@
 // La tarjeta «Activar avisos» y lo que la rodea (T-4.71): el permiso sólo al tocar, qué dice de cada aparato, el toque
 // de un aviso y el manifiesto. El servidor de avisos es falso y el navegador, `mocks/navegadorDeAvisos`.
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -455,7 +455,7 @@ describe('un aparato que ya recibe', () => {
     expect(await screen.findByText(textos.COMO_SALIO.quiza)).toBeInTheDocument();
   });
 
-  // @ac AC-45.35
+  // @ac AC-45.32
   it('«Salir» no quita la suscripción: quien entra después recibe sin activarlos otra vez', async () => {
     const { avisos, navegadorCon } = recibiendo();
     const { u, op, navegador: n } = await montar({ avisos, navegadorCon });
@@ -518,10 +518,116 @@ describe('el toque de un aviso (AC-45.34)', () => {
     ['con una mesa sin forma de id', `/staff/${SLUG_SIMULADO}/mesa/..`],
   ])('una ruta %s no se sigue', async (_cual, destino) => {
     const { navegador: n } = await montar();
-    n.mensaje({ tipo: 'carta-abrir-mesa', ruta: destino });
-    n.mensaje({ tipo: 'otra-cosa', ruta: `/staff/${SLUG_SIMULADO}/mesa/${idMesa(3)}` });
+    // Dentro de `act`: si se siguiera, la pantalla ya habría cambiado al mirar.
+    await act(async () => {
+      n.mensaje({ tipo: 'carta-abrir-mesa', ruta: destino });
+      n.mensaje({ tipo: 'otra-cosa', ruta: `/staff/${SLUG_SIMULADO}/mesa/${idMesa(3)}` });
+    });
     expect(screen.getByRole('heading', { name: 'Mesas' })).toBeInTheDocument();
     expect(ruta).toBe(`/staff/${SLUG_SIMULADO}`);
+  });
+});
+
+describe('lo que un toque deja atrás (AC-45.34)', () => {
+  const abrirOtraMesa = (n: NavegadorFalso) => act(async () => n.mensaje({ tipo: 'carta-abrir-mesa', ruta: `/staff/${SLUG_SIMULADO}/mesa/${idMesa(3)}` }));
+
+  // @ac AC-45.34
+  it('las cifras de la mesa que se estaba viendo no salen sobre la del aviso', async () => {
+    const { u, navegador: n } = await montar({ ruta: `/staff/${SLUG_SIMULADO}/mesa/${idMesa(2)}`, esperar: 'Mesa 2' });
+    await u.click(await screen.findByRole('button', { name: 'Dar entrada' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    await abrirOtraMesa(n);
+    expect(await screen.findByRole('heading', { name: 'Mesa 3' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  // @ac AC-45.34
+  it('la hoja de «Agotado» se cierra', async () => {
+    const { u, navegador: n } = await montar();
+    await u.click(await screen.findByRole('button', { name: 'Agotado' }));
+    expect(await screen.findByRole('dialog', { name: 'Agotado' })).toBeInTheDocument();
+    await abrirOtraMesa(n);
+    expect(await screen.findByRole('heading', { name: 'Mesa 3' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('el permiso, la relectura y las respuestas fuera de orden (AC-45.35)', () => {
+  const recibiendo = () => {
+    const avisos = avisosFalsos();
+    avisos.ponerActivado(DESTINO);
+    return { avisos, navegadorCon: { suscrito: true, permiso: 'granted' as const } };
+  };
+
+  // @ac AC-45.35
+  it('el permiso se pide en el mismo toque, sin esperar nada antes: si no, el navegador ya no pregunta', async () => {
+    const { navegador: n } = await montar();
+    const boton = await activar();
+    fireEvent.click(boton);
+    expect(n.pedirPermiso).toHaveBeenCalledTimes(1);
+    await screen.findByText('Este aparato te avisa');
+  });
+
+  it.each([
+    ['la red', () => void window.dispatchEvent(new Event('online'))],
+    ['la pestaña', () => void document.dispatchEvent(new Event('visibilitychange'))],
+  ])('al volver %s se vuelve a preguntar', async (_cual, volver) => {
+    const { avisos } = await montar();
+    await activar();
+    const antes = avisos.servicio.este.mock.calls.length;
+    avisos.servicio.este.mockResolvedValue({ recibe: false, llave_publica: null });
+    await act(async () => volver());
+    expect(avisos.servicio.este).toHaveBeenCalledTimes(antes + 1);
+    expect(screen.queryByRole('button', { name: 'Activar avisos' })).not.toBeInTheDocument();
+  });
+
+  it('con las notificaciones bloqueadas no dice que avisa, aunque Carta le mande', async () => {
+    const { avisos } = recibiendo();
+    await montar({ avisos, navegadorCon: { suscrito: true, permiso: 'denied' } });
+    expect(await screen.findByText('Este aparato no te va a avisar')).toBeInTheDocument();
+    expect(screen.queryByText('Este aparato te avisa')).not.toBeInTheDocument();
+  });
+
+  it('una respuesta vieja que llega después no pisa a la nueva', async () => {
+    const avisos = avisosFalsos();
+    let soltarLaPrimera: () => void = () => {};
+    avisos.servicio.este.mockImplementationOnce(
+      () => new Promise((resolver) => (soltarLaPrimera = () => resolver({ recibe: false, llave_publica: LLAVE }))),
+    );
+    avisos.servicio.este.mockResolvedValue({ recibe: true, llave_publica: LLAVE });
+    await montar({ avisos, navegadorCon: { suscrito: true, permiso: 'granted' } });
+    await waitFor(() => expect(avisos.servicio.este).toHaveBeenCalledTimes(1));
+    await act(async () => void window.dispatchEvent(new Event('online')));
+    expect(await screen.findByText('Este aparato te avisa')).toBeInTheDocument();
+    await act(async () => soltarLaPrimera());
+    expect(screen.getByText('Este aparato te avisa')).toBeInTheDocument();
+  });
+
+  it('sin el worker de avisos, la suscripción de otro worker no cuenta', async () => {
+    const { avisos } = await montar({ navegadorCon: { suscrito: true, permiso: 'granted', ambito: '/' } });
+    await activar();
+    expect(avisos.servicio.este).toHaveBeenCalledWith(null);
+    expect(avisos.servicio.este).not.toHaveBeenCalledWith(DESTINO);
+  });
+
+  describe.each([
+    ['activar', 'Activar avisos', false],
+    ['prueba', 'Mandar una de prueba', true],
+    ['quitar', 'Quitar', true],
+  ] as const)('al %s', (accion, boton, yaRecibe) => {
+    // Con el 403 la app pide un código de aparato; aquí el aparato ya está autorizado y vuelve sola a los nombres.
+    it.each([
+      [401, 'SIN_CREDENCIAL', false],
+      [403, 'APARATO_NO_AUTORIZADO', true],
+    ] as const)('un %i saca de las mesas', async (estado, codigo, pideAparato) => {
+      const avisos = avisosFalsos();
+      if (yaRecibe) avisos.ponerActivado(DESTINO);
+      avisos.servicio[accion].mockRejectedValueOnce(error(estado, codigo));
+      const { op, u } = await montar({ avisos, navegadorCon: yaRecibe ? { suscrito: true, permiso: 'granted' } : {} });
+      await u.click(await screen.findByRole('button', { name: boton }));
+      expect(await screen.findByRole('heading', { name: '¿Quién eres?' })).toBeInTheDocument();
+      expect(op.llamadas.some((l) => l.metodo === 'pedirCodigoAparato')).toBe(pideAparato);
+    });
   });
 });
 

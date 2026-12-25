@@ -39,7 +39,6 @@ async def cliente(dist: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[
         yield c
 
 
-@pytest.mark.ac("AC-45.34")
 async def test_el_worker_del_personal_es_el_de_avisos_y_llega_de_la_red(
     cliente: AsyncClient,
 ) -> None:
