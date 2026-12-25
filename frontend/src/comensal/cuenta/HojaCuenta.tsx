@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject, type ReactNode, type RefObject } from 'react';
 
 import { Boton, HojaInferior, Palomita } from '../../compartido/componentes';
+import { textoFueraDelMenu } from '../orden/textos';
 import estilos from './Cuenta.module.css';
 import { AvisoYaPaso, ConfirmarCuentaEnLaMesa, CuentasEnLaMesa, textoDeResultado } from './CuentasEnLaMesa';
 import { pesosDeCentavos } from './formato';
@@ -23,6 +24,8 @@ export interface PropsHojaCuenta {
   llamarMesero?: ReactNode;
   /** «Yo pago la de Ana»: las cuentas que quedaron en la mesa y la que se está confirmando (AC-31.13 a AC-31.16). */
   tomar: ControladorTomar;
+  /** Cómo se llaman esos renglones de la orden que tiene el teléfono. */
+  nombresDeLaOrden?: (itemIds: string[]) => string[];
 }
 
 const MENSAJES: Record<string, string> = {
@@ -59,7 +62,7 @@ const quienCerro = (cuenta: CuentaComensal): string => {
 };
 
 /** Hoja «Mi cuenta»: antes de cerrar, el desglose y la propina; con la cuenta cerrada, la vista para enseñar al mesero. */
-export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onAjustes, sinPedir = false, llamarMesero, tomar }: PropsHojaCuenta) {
+export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onAjustes, sinPedir = false, llamarMesero, tomar, nombresDeLaOrden }: PropsHojaCuenta) {
   const { cuenta, cargando, aviso, avisoDeLectura, miCuenta } = controlador;
   const cerrada = cuenta !== null && cuenta.estado !== 'pidiendo';
   const refQuien = useRef<HTMLHeadingElement>(null);
@@ -149,7 +152,7 @@ export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onA
         ) : cerrada ? (
           <CuentaCerrada cuenta={cuenta} controlador={controlador} sinPedir={sinPedir} refTitulo={refQuien} llamarMesero={hayEnLaMesa ? undefined : llamarMesero} />
         ) : (
-          <Checkout cuenta={cuenta} controlador={controlador} almacenPropina={almacenPropina} abierta={abierta} onCerrar={onCerrar} bloqueada={bloqueada} releerMesa={tomar.releerMesa} />
+          <Checkout cuenta={cuenta} controlador={controlador} almacenPropina={almacenPropina} abierta={abierta} onCerrar={onCerrar} bloqueada={bloqueada} releerMesa={tomar.releerMesa} nombresDeLaOrden={nombresDeLaOrden} />
         )}
         {onAjustes && (
           <Boton ancho variante="fantasma" onClick={onAjustes}>
@@ -216,7 +219,7 @@ function Totales({ consumo, propina }: { consumo: number; propina: number | null
 }
 
 /** Antes de cerrar: el desglose con la propina que arranca de su elección por defecto, nunca preseleccionada (AC-37.1, AC-37.2). */
-function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar, bloqueada, releerMesa }: { cuenta: CuentaComensal; controlador: ControladorCuenta; almacenPropina: AlmacenPropina; abierta: boolean; onCerrar: () => void; bloqueada: boolean; releerMesa: () => void }) {
+function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar, bloqueada, releerMesa, nombresDeLaOrden }: { cuenta: CuentaComensal; controlador: ControladorCuenta; almacenPropina: AlmacenPropina; abierta: boolean; onCerrar: () => void; bloqueada: boolean; releerMesa: () => void; nombresDeLaOrden?: (itemIds: string[]) => string[] }) {
   const [eleccion, setEleccion] = useState<EleccionPropina | null>(() => eleccionInicial(almacenPropina.leer()));
   const [problema, setProblema] = useState<string | null>(null);
   const [pendientes, setPendientes] = useState(false);
@@ -251,6 +254,7 @@ function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar, bloq
     setCerrando(false);
     if (r.ok) return;
     if (r.motivo === 'pendientes') setPendientes(true);
+    else if (r.motivo === 'fuera_del_menu') setProblema(textoFueraDelMenu(nombresDeLaOrden?.(r.itemIds) ?? []));
     // Los avisos de red y de límite ya los pinta el controlador.
     else if (r.motivo !== 'sin_conexion' && r.motivo !== 'limite' && r.motivo !== 'credencial' && r.motivo !== 'generico') setProblema(MENSAJES[r.motivo] ?? null);
     // El teléfono no sabía que quedaba una: se pide ya, sin esperar al aviso del canal.

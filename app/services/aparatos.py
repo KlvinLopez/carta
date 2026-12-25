@@ -12,17 +12,22 @@
   de la petición (la cookie de la persona, el `slug`), con el mismo rechazo (AC-41.9).
 - `pedir_codigo` / `consultar_codigo`: el aparato sin autorizar pide un código de un solo uso
   (AC-41.1) y pregunta cada 5 s si ya lo aprobaron; al aprobado se le entrega su credencial
-  durante `MARGEN_ENTREGA` (AC-41.2), y la primera entrega le retira la autorización que tenía
-  en otro restaurante (AC-41.12).
+  durante `MARGEN_ENTREGA` (AC-41.2), y al entregársela se le retira la que tenía en otro
+  restaurante (AC-41.12).
 - `descartar_pendientes`, `dar_de_baja_sin_recoger`: el dueño vence los códigos que esperan; un
   aparato aprobado que nadie recogió se da de baja solo.
 - `aprobar`, `listar`, `renombrar`, `dar_de_baja`: lo del dueño (`propietario`, AC-41.10) en su
-  panel. Aprobar retira la autorización que el aparato tuviera en otro restaurante (AC-41.12).
+  panel.
 - `pedir_pase`, `mirar_pase` y `canjear_pase`: «Usar este teléfono» (T-4.64, AC-41.15 a AC-41.17). El
   dueño pide en su panel un enlace que vale una vez y `VIGENCIA_PASE`; el teléfono lo mira sin gastar
   nada, pregunta, y sólo con el sí lo canjea por su autorización.
 - `autorizacion_vigente`: la comprobación única de un aparato **después** de tomar un candado
   (nota 11 de la maestra): la usan `entrada.autor_activo` y `entrar con PIN`.
+
+**Un aparato, un restaurante (AC-41.12).** Al estrenar autorización se retira la de **la cookie que trae**, que
+la nueva sustituye en ese navegador, **también si su restaurante está de baja**: si no, al volver a abrirlo ese
+aparato recibiría sus mesas (T-4.70). La fila del aparato se toma siempre al final, y dos, por id; ni la baja de
+un restaurante ni volver a abrirlo tocan aparatos.
 
 **Cifras:** `VIGENCIA_CODIGO` (10 min), `MAX_PENDIENTES` (10) y `MAX_APARATOS` (20) son supuestos
 de la Spec 003 (AC-41.1, AC-41.8) que se revisan con el piloto; `SIN_USO` (3 días) es decisión
@@ -60,6 +65,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errores import ErrorCarta
 from app.core.seguridad import (
     CredencialAparato,
+    CredencialPersonal,
     es_secreto,
     hash_codigo,
     hash_secreto,
@@ -150,8 +156,9 @@ class AparatoVigente:
     restaurante_nombre: str
 
 
-def _vigente() -> list[Any]:
-    """Condiciones de un aparato que sigue autorizado (activo y usado hace menos de 3 días)."""
+def vigente() -> list[Any]:
+    """Condiciones de un aparato que sigue autorizado (activo y usado hace menos de 3 días). La única
+    definición: la usan también los avisos al personal (`telefonos_personal`)."""
     return [
         AparatoPersonal.activo.is_(True),
         AparatoPersonal.ultimo_uso_en > func.clock_timestamp() - SIN_USO,
@@ -180,19 +187,21 @@ async def _lleno(sesion: AsyncSession, restaurante_id: UUID) -> bool:
     vigentes = await sesion.scalar(
         select(func.count())
         .select_from(AparatoPersonal)
-        .where(AparatoPersonal.restaurante_id == restaurante_id, *_vigente())
+        .where(AparatoPersonal.restaurante_id == restaurante_id, *vigente())
     )
     return int(vigentes or 0) >= MAX_APARATOS
 
 
-async def _retirar_de_otro(sesion: AsyncSession, aparato_id: UUID) -> None:
-    """La autorización que el aparato tenía en otro restaurante deja de valer (AC-41.12)."""
-    await sesion.execute(
-        update(AparatoPersonal)
-        .where(AparatoPersonal.id == aparato_id, AparatoPersonal.activo.is_(True))
-        .values(activo=False, baja_en=func.clock_timestamp(), motivo_baja="otro_restaurante")
-        .execution_options(synchronize_session=False)
-    )
+async def _retirar_de_otro(sesion: AsyncSession, *aparatos: UUID | None) -> None:
+    """La autorización que el aparato tenía en otro restaurante deja de valer (AC-41.12). También la que tenía
+    aquí mismo con otra fila, que sale con el mismo `motivo_baja`: nadie lo lee y no tiene uno propio."""
+    for aparato_id in sorted({a for a in aparatos if a is not None}):
+        await sesion.execute(
+            update(AparatoPersonal)
+            .where(AparatoPersonal.id == aparato_id, AparatoPersonal.activo.is_(True))
+            .values(activo=False, baja_en=func.clock_timestamp(), motivo_baja="otro_restaurante")
+            .execution_options(synchronize_session=False)
+        )
 
 
 async def _vencer_lo_que_esperaba(sesion: AsyncSession, espera: CredencialAparato | None) -> None:
@@ -225,9 +234,11 @@ async def _vencer_lo_que_esperaba(sesion: AsyncSession, espera: CredencialAparat
 
 
 async def _leer_autorizacion(
-    sesion: AsyncSession, credencial: CredencialAparato | None
+    sesion: AsyncSession, credencial: CredencialAparato | None, *, aunque_este_de_baja: bool = False
 ) -> tuple[AparatoVigente, bool] | None:
-    """El aparato de la cookie si sigue autorizado, y si ya toca renovar su último uso. No escribe."""
+    """El aparato de la cookie si sigue autorizado, y si ya toca renovar su último uso. No escribe.
+
+    `aunque_este_de_baja` (el restaurante) es para quien va a sustituir esa cookie, nunca para dejar pasar."""
     if credencial is None:
         return None
     fila = (
@@ -242,8 +253,8 @@ async def _leer_autorizacion(
             .join(RestauranteFila, RestauranteFila.id == AparatoPersonal.restaurante_id)
             .where(
                 AparatoPersonal.id == credencial.id,
-                RestauranteFila.activo.is_(True),
-                *_vigente(),
+                *([] if aunque_este_de_baja else [RestauranteFila.activo.is_(True)]),
+                *vigente(),
             )
         )
     ).first()
@@ -254,6 +265,14 @@ async def _leer_autorizacion(
         return None
     restaurante_id, _, renovar, slug, nombre = fila
     return AparatoVigente(credencial.id, restaurante_id, slug, nombre), bool(renovar)
+
+
+async def _el_que_sustituye(
+    sesion: AsyncSession, credencial: CredencialAparato | None
+) -> AparatoVigente | None:
+    """El aparato autorizado que era este navegador, el que perderá al recibir otra cookie."""
+    leida = await _leer_autorizacion(sesion, credencial, aunque_este_de_baja=True)
+    return leida[0] if leida is not None else None
 
 
 async def comprobar(
@@ -294,29 +313,67 @@ async def autorizacion_vigente(
         select(AparatoPersonal.id).where(
             AparatoPersonal.id == aparato_id,
             AparatoPersonal.restaurante_id == restaurante_id,
-            *_vigente(),
+            *vigente(),
         )
     )
     return encontrado is not None
 
 
 async def anotar_entrada(
-    sesion: AsyncSession, aparato_id: UUID, restaurante_id: UUID, personal_id: UUID
+    sesion: AsyncSession,
+    aparato_id: UUID,
+    restaurante_id: UUID,
+    personal_id: UUID,
+    emitida_en: datetime,
 ) -> bool:
     """Quién entró por última vez desde el aparato (AC-41.6), en la transacción de `entrar`.
-    `False` si el aparato ya no está autorizado: `entrar` no emite la cookie."""
+    `False` si el aparato ya no está autorizado: `entrar` no emite la cookie.
+
+    Con la misma sentencia queda abierta su sesión, con `emitida_en`, **la hora que lleva su cookie**
+    (T-4.70): si el aparato tiene avisos, desde aquí le suenan a esta persona (AC-45.32)."""
     anotado = await sesion.scalar(
         update(AparatoPersonal)
         .where(
             AparatoPersonal.id == aparato_id,
             AparatoPersonal.restaurante_id == restaurante_id,
-            *_vigente(),
+            *vigente(),
         )
-        .values(ultima_persona_id=personal_id, ultimo_uso_en=func.clock_timestamp())
+        .values(
+            ultima_persona_id=personal_id,
+            ultimo_uso_en=func.clock_timestamp(),
+            sesion_emitida_en=emitida_en,
+        )
         .returning(AparatoPersonal.id)
         .execution_options(synchronize_session=False)
     )
     return anotado is not None
+
+
+async def anotar_salida(
+    sesion: AsyncSession, aparato_id: UUID, credencial: CredencialPersonal | None
+) -> None:
+    """«Salir»: el aparato se queda sin sesión abierta y deja de recibir avisos (T-4.70, AC-45.32).
+    Confirma.
+
+    Sólo cierra la de quien sale: un «Salir» que llega tarde no calla a otra persona que ya entró. Basta con que
+    sea ella, aunque su cookie sea de una entrada anterior: si la respuesta de la última se perdió, nadie tiene
+    la suya. Es la sesión del aparato con el que se emitió la cookie, no la del que pide. Sin cookie, o con una
+    que no se puede leer, en ese navegador nadie tiene una sesión que valga: se cierra la que haya."""
+    if credencial is None:
+        cierra: list[Any] = [AparatoPersonal.id == aparato_id]
+    else:
+        cierra = [
+            AparatoPersonal.id == credencial.aparato_id,
+            AparatoPersonal.restaurante_id == credencial.restaurante_id,
+            AparatoPersonal.ultima_persona_id == credencial.personal_id,
+        ]
+    await sesion.execute(
+        update(AparatoPersonal)
+        .where(*cierra)
+        .values(sesion_emitida_en=None)
+        .execution_options(synchronize_session=False)
+    )
+    await sesion.commit()
 
 
 async def vigentes_del_restaurante(sesion: AsyncSession, restaurante_id: UUID) -> frozenset[UUID]:
@@ -335,7 +392,7 @@ async def vigentes_y_primer_vencimiento(
     filas = (
         await sesion.execute(
             select(AparatoPersonal.id, AparatoPersonal.ultimo_uso_en).where(
-                AparatoPersonal.restaurante_id == restaurante_id, *_vigente()
+                AparatoPersonal.restaurante_id == restaurante_id, *vigente()
             )
         )
     ).all()
@@ -453,15 +510,19 @@ class EstadoCodigo:
 
 
 async def consultar_codigo(
-    sesion: AsyncSession, credencial: CredencialAparato | None
+    sesion: AsyncSession,
+    credencial: CredencialAparato | None,
+    actual: CredencialAparato | None = None,
 ) -> EstadoCodigo:
     """Lo que el aparato pregunta cada 5 s (AC-41.2). Pendiente y vigente: `pendiente`.
     Aprobado, dentro de `MARGEN_ENTREGA` y con su aparato todavía autorizado: `autorizado` con
     la credencial del aparato. Se puede **repetir** dentro del margen (una respuesta perdida no
     deja el aparato sin credencial; el secreto es el de la cookie de espera, así que repetirla
-    no expone nada nuevo, ronda de la maestra, B2). La primera entrega retira la autorización
-    que el aparato tenía en otro restaurante (AC-41.12), en la misma transacción: si nunca la
-    recoge, sigue valiendo allá. Cualquier otro caso (sin cookie, vencido, fuera del margen,
+    no expone nada nuevo, ronda de la maestra, B2). La entrega retira la autorización que el
+    aparato tenía en otro restaurante (AC-41.12), en la misma transacción: si nunca la
+    recoge, sigue valiendo allá. Son la que tenía al pedir el código y la de `actual`, la cookie que trae
+    ahora, que pudo conseguir mientras esperaba, y ésa **también si es de este restaurante** (un enlace): sin
+    su cookie nadie podría callarla con «Salir». Cualquier otro caso (sin cookie, vencido, fuera del margen,
     aparato dado de baja, restaurante apagado): 410 `CODIGO_VENCIDO`, y el aparato pide uno nuevo
     (AC-41.7). Con el restaurante apagado conserva además la autorización que tenía en otro (T-4.47)."""
     vencido = ErrorCarta("CODIGO_VENCIDO", "El código venció; pide uno nuevo.", 410)
@@ -491,10 +552,14 @@ async def consultar_codigo(
         or not await autorizacion_vigente(sesion, fila.aparato_id, fila.restaurante_id)
     ):
         raise vencido
+    de_ahora = await _el_que_sustituye(sesion, actual)
+    sustituidos: set[UUID | None] = set()
+    if de_ahora is not None and de_ahora.id != fila.aparato_id:
+        sustituidos.add(de_ahora.id)
     if fila.entregado_en is None:
         fila.entregado_en = ahora
-        if fila.aparato_anterior_id is not None:
-            await _retirar_de_otro(sesion, fila.aparato_anterior_id)
+        sustituidos.add(fila.aparato_anterior_id)
+    await _retirar_de_otro(sesion, *sustituidos)
     estado = EstadoCodigo(
         "autorizado",
         credencial=CredencialAparato(fila.aparato_id, credencial.secreto),
@@ -554,7 +619,7 @@ async def _vistas(
     consulta = (
         select(AparatoPersonal, PersonalRestaurante.nombre)
         .outerjoin(PersonalRestaurante, PersonalRestaurante.id == AparatoPersonal.ultima_persona_id)
-        .where(AparatoPersonal.restaurante_id == restaurante_id, *_vigente())
+        .where(AparatoPersonal.restaurante_id == restaurante_id, *vigente())
         .order_by(func.lower(AparatoPersonal.nombre), AparatoPersonal.id)
         .execution_options(populate_existing=True)
     )
@@ -645,7 +710,7 @@ async def renombrar(
         .where(
             AparatoPersonal.id == aparato_id,
             AparatoPersonal.restaurante_id == restaurante_id,
-            *_vigente(),
+            *vigente(),
         )
         .values(nombre=nombre)
         .returning(AparatoPersonal.id)
@@ -707,7 +772,7 @@ async def dar_de_baja(
         .where(
             AparatoPersonal.id == aparato_id,
             AparatoPersonal.restaurante_id == restaurante_id,
-            *_vigente(),
+            *vigente(),
         )
         .values(activo=False, baja_en=func.clock_timestamp(), motivo_baja="dueno")
         .returning(AparatoPersonal.id)
@@ -795,7 +860,8 @@ class PaseMirado:
     restaurante_nombre: str
     restaurante_slug: str
     ya_autorizado: bool
-    dejara_de_servir_en: str | None  # el nombre del otro restaurante (AC-41.17)
+    # El nombre del otro restaurante, también si está de baja (AC-41.17).
+    dejara_de_servir_en: str | None
 
 
 async def mirar_pase(
@@ -816,8 +882,7 @@ async def mirar_pase(
     restaurante = await restaurante_del_propietario(sesion, fila.usuario_id, fila.restaurante_id)
     if restaurante is None or restaurante.slug != slug:
         raise pase_no_valido()
-    leida = await _leer_autorizacion(sesion, actual)
-    previo = leida[0] if leida is not None else None
+    previo = await _el_que_sustituye(sesion, actual)
     aqui = previo is not None and previo.restaurante_id == restaurante.id
     return PaseMirado(
         restaurante_nombre=restaurante.nombre,
@@ -873,8 +938,7 @@ async def canjear_pase(
         await sesion.rollback()
         raise pase_no_valido()
     nombre = restaurante.nombre
-    leida = await _leer_autorizacion(sesion, actual)
-    previo = leida[0] if leida is not None else None
+    previo = await _el_que_sustituye(sesion, actual)
     if previo is not None and previo.restaurante_id == restaurante_id:
         await sesion.rollback()  # sin gastar el pase ni crear un segundo aparato
         return PaseCanjeado(nombre, slug, None)

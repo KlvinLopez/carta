@@ -9,8 +9,11 @@ import {
   type ReactNode,
 } from 'react';
 
+import { leerMarca, quitarEsteTelefono, recordarPorQuitar } from '../../avisos/esteTelefono';
+import { puedeAvisar } from '../../avisos/navegador';
+import { crearServicioAvisos } from '../../avisos/servicio';
 import { crearCliente, type ClienteHttp } from '../../compartido/http';
-import { borrarAlmacenDelPanel, marcarEntrada } from '../almacen';
+import { borrarAlmacenDelPanel, marcarEntrada, olvidarAltaAMedias } from '../almacen';
 import { olvidarLoQueEstaEnDuda } from '../gestion/memoriaDeAjustes';
 import {
   crearProveedorFirebase,
@@ -57,6 +60,11 @@ export interface ContextoSesion {
   entrarOtraVezConGoogle(): Promise<void>;
   completarEnlaceOtraVez(url: string): Promise<void>;
   salir(): Promise<void>;
+  /** «Salir» en camino. */
+  saliendo: boolean;
+  /** Se salió y este teléfono quizá sigue recibiendo avisos. */
+  avisosSinQuitar: boolean;
+  reintentarQuitarAvisos(): Promise<void>;
   limpiarError(): void;
 }
 
@@ -139,12 +147,17 @@ export function SesionProvider({
             quien.current = usuario?.correo ?? null;
             setFallaCarga(false);
             if (usuario) {
-              if (ultimaCuenta.current !== null && usuario.correo !== ultimaCuenta.current) olvidarLoQueEstaEnDuda();
+              if (ultimaCuenta.current !== null && usuario.correo !== ultimaCuenta.current) {
+                olvidarLoQueEstaEnDuda();
+                olvidarAltaAMedias();
+              }
               ultimaCuenta.current = usuario.correo;
               marcarEntrada();
               // Entrar limpia los avisos viejos («Tu sesión terminó», «Cancelaste el acceso»).
               setExpirada(false);
               setError(null);
+              // Lo que quedó sin quitar era de antes de entrar: quien entra lo revisa y, si sigue así, lo dice su panel.
+              setAvisosSinQuitar(false);
             }
             setEstado(usuario ? { tipo: 'con-sesion', usuario } : { tipo: 'sin-sesion' });
             prepararGoogle(p);
@@ -193,22 +206,6 @@ export function SesionProvider({
     token.current = nuevo;
   }, []);
 
-  /** Cierre voluntario: limpia todo lo de la cuenta y los avisos. Nunca rechaza. */
-  const salir = useCallback(async () => {
-    activa.current = false;
-    token.current = null;
-    borrarAlmacenDelPanel();
-    olvidarLoQueEstaEnDuda();
-    setExpirada(false);
-    setError(null);
-    try {
-      await proveedorRef.current?.salir();
-    } catch {
-      // `signOut` falló (IndexedDB bloqueado): la sesión sigue en pie, que vuelva a intentarlo.
-      activa.current = true;
-    }
-  }, []);
-
   const api = useMemo(
     () =>
       crearCliente({
@@ -234,6 +231,42 @@ export function SesionProvider({
     [],
   );
 
+  const [saliendo, setSaliendo] = useState(false);
+  const saliendoYa = useRef(false);
+  const [avisosSinQuitar, setAvisosSinQuitar] = useState(() => leerMarca()?.porQuitar === true);
+  /** Sin sesión sólo se puede dar de baja el navegador, y con eso basta. */
+  const reintentarQuitarAvisos = useCallback(async () => {
+    setAvisosSinQuitar(!(await quitarEsteTelefono(null)));
+  }, []);
+
+  /** Cierre voluntario: limpia todo lo de la cuenta y los avisos. Nunca rechaza. */
+  const salir = useCallback(async () => {
+    if (saliendoYa.current) return;
+    saliendoYa.current = true;
+    setSaliendo(true);
+    activa.current = false;
+    // Con el token todavía puesto: este teléfono deja de recibir antes de cerrar la sesión (AC-45.21). No rechaza.
+    if (puedeAvisar()) {
+      const quitado = await quitarEsteTelefono(crearServicioAvisos(api));
+      if (!quitado) await recordarPorQuitar(quien.current ?? '').catch(() => undefined);
+      setAvisosSinQuitar(!quitado);
+    }
+    token.current = null;
+    borrarAlmacenDelPanel();
+    olvidarLoQueEstaEnDuda();
+    setExpirada(false);
+    setError(null);
+    try {
+      await proveedorRef.current?.salir();
+    } catch {
+      // `signOut` falló (IndexedDB bloqueado): la sesión sigue en pie, que vuelva a intentarlo.
+      activa.current = true;
+    } finally {
+      saliendoYa.current = false;
+      setSaliendo(false);
+    }
+  }, [api]);
+
   const sinProveedor = () => new ErrorAcceso('sin-red', mensajeDeAcceso('sin-red'));
 
   const valor = useMemo<ContextoSesion>(
@@ -249,6 +282,9 @@ export function SesionProvider({
       googleTarda: google === 'tarda',
       limpiarError: () => setError(null),
       salir,
+      saliendo,
+      avisosSinQuitar,
+      reintentarQuitarAvisos,
       entrarConGoogle: async () => {
         setError(null);
         try {
@@ -280,7 +316,7 @@ export function SesionProvider({
         await proveedorRef.current.completarEnlace(url, correo);
       },
     }),
-    [estado, error, expirada, fallaCarga, reintentarCarga, google, api, proveedor, salir],
+    [estado, error, expirada, fallaCarga, reintentarCarga, google, api, proveedor, salir, saliendo, avisosSinQuitar, reintentarQuitarAvisos],
   );
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;

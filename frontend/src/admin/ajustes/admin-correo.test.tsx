@@ -54,7 +54,7 @@ describe('el correo comprobado en Ajustes (US-45)', () => {
     ['esperando', 'Te mandamos un correo. Ábrelo y toca "Sí, avísenme aquí". Mientras, por ahí no llega nada.', 'Mandar otra vez'],
     ['comprobado', 'Comprobado.', null],
     ['rechazado', 'Quien recibe en ese correo dijo que no es para él. Escribe otro.', null],
-    ['vacio', 'Sin correo no te llega ningún aviso.', null], // el definitivo, con T-4.60
+    ['vacio', 'Sin correo no hay respaldo si tu teléfono está apagado.', null],
   ])('con %s dice «%s»', async (estado, texto, accion) => {
     montar({ email: estado === 'vacio' ? null : OTRO, correo: { estado } });
     await waitFor(() => expect(dice()).toEqual([texto]));
@@ -62,6 +62,13 @@ describe('el correo comprobado en Ajustes (US-45)', () => {
       if (nombre === accion) expect(boton(nombre)).toBeEnabled();
       else expect(boton(nombre)).toBeNull();
     }
+  });
+
+  // Con el correo apagado no se promete un respaldo que no sale (B31).
+  // @ac AC-45.11
+  it('vacío y con el correo apagado dice que hoy no se manda', async () => {
+    montar({ email: null, correo: { estado: 'vacio', puede_mandar: false } });
+    await waitFor(() => expect(dice()).toEqual(['Por ahora no mandamos correos: si tu teléfono está apagado, no te llega el aviso.']));
   });
 
   // @ac AC-45.1

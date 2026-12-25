@@ -806,6 +806,14 @@ async def test_el_nombre_y_la_mesa_salen_cortos_sin_enlaces_ni_telefonos(
     assert comandas["body"] == f"Mesa {sale}, desde las 21:04."
 
 
+async def test_una_zona_que_python_no_conoce_no_deja_sin_avisos(escena: Escena) -> None:
+    lupe = escena.lupe
+    await escena.cambia(Restaurante, Restaurante.id == lupe.rid, zona_horaria="Mars/Base")
+    n, _ = await lupe.android()
+    assert await escena.le_llegan(lupe, n) == [True]
+    assert escena.push.a(n)[-1]["body"].endswith("desde las 21:04.")
+
+
 async def test_no_salen_mas_de_ocho_a_la_vez(escena: Escena) -> None:
     lupe = escena.lupe
     socio = await escena.otro_en(lupe.rid)

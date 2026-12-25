@@ -18,7 +18,9 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-const tarjeta = (numero: number) => screen.getByRole('button', { name: new RegExp(`^Mesa ${numero},`) });
+/** El botón «Mesa N, fase» de una tarjeta, y la tarjeta entera (con lo que acompaña a la fase). */
+const botonDeMesa = (numero: number) => screen.getByRole('button', { name: new RegExp(`^Mesa ${numero},`) });
+const tarjeta = (numero: number) => botonDeMesa(numero).closest<HTMLElement>('[data-estado]')!;
 const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 const mesa = (op: OpSimulado, numero: number) => op.mesas[numero - 1]!;
 const DOS = [{ alias: 'Ana' }, { alias: 'Beto' }];
@@ -44,13 +46,13 @@ describe('el nombre y el reloj de cada fase en la tarjeta', () => {
         mesa(o, 4).pagada_en = hace(3);
       },
     });
-    expect(tarjeta(1)).toHaveAccessibleName('Mesa 1, Libre');
-    expect(tarjeta(2)).toHaveAccessibleName('Mesa 2, Ocupada');
+    expect(botonDeMesa(1)).toHaveAccessibleName(/^Mesa 1, Libre(\s·\s\d+\smin)?$/);
+    expect(botonDeMesa(2)).toHaveAccessibleName(/^Mesa 2, Ocupada(\s·\s\d+\smin)?$/);
     expect(tarjeta(2)).toHaveTextContent('2 comensales');
-    expect(tarjeta(3)).toHaveAccessibleName('Mesa 3, Pagando');
+    expect(botonDeMesa(3)).toHaveAccessibleName(/^Mesa 3, Pagando(\s·\s\d+\smin)?$/);
     expect(tarjeta(3)).toHaveTextContent('Pagando · 6 min');
     expect(tarjeta(3)).toHaveTextContent('1 comensal');
-    expect(tarjeta(4)).toHaveAccessibleName('Mesa 4, Por limpiar');
+    expect(botonDeMesa(4)).toHaveAccessibleName(/^Mesa 4, Por limpiar(\s·\s\d+\smin)?$/);
     expect(tarjeta(4)).toHaveTextContent('Por limpiar · 3 min');
     expect(tarjeta(4)).toHaveTextContent('2 comensales');
     expect(screen.queryByText(/listos/)).toBeNull();
@@ -64,7 +66,7 @@ describe('el nombre y el reloj de cada fase en la tarjeta', () => {
     const comanda = op.crearComanda(2);
     await op.servicio.atenderComanda(comanda.id);
     await op.servicio.servirComanda(comanda.id);
-    await vi.waitFor(() => expect(tarjeta(2)).toHaveAccessibleName('Mesa 2, Atendida'));
+    await vi.waitFor(() => expect(botonDeMesa(2)).toHaveAccessibleName(/^Mesa 2, Atendida(\s·\s\d+\smin)?$/));
     expect(tarjeta(2)).toHaveTextContent('Sobremesa · 0 min');
 
     const pedidas = op.llamadas.length;
@@ -75,10 +77,10 @@ describe('el nombre y el reloj de cada fase en la tarjeta', () => {
     await pasar(op, 24);
     const postre = op.crearComanda(2, [{ nombre: 'Flan de cajeta', cantidad: 1 }]);
     await op.servicio.atenderComanda(postre.id);
-    await vi.waitFor(() => expect(tarjeta(2)).toHaveAccessibleName('Mesa 2, En cocina'));
+    await vi.waitFor(() => expect(botonDeMesa(2)).toHaveAccessibleName(/^Mesa 2, En cocina(\s·\s\d+\smin)?$/));
     expect(tarjeta(2)).not.toHaveTextContent('Sobremesa');
     await op.servicio.servirComanda(postre.id);
-    await vi.waitFor(() => expect(tarjeta(2)).toHaveAccessibleName('Mesa 2, Atendida'));
+    await vi.waitFor(() => expect(botonDeMesa(2)).toHaveAccessibleName(/^Mesa 2, Atendida(\s·\s\d+\smin)?$/));
     await pasar(op, 5);
     expect(tarjeta(2)).toHaveTextContent('Sobremesa · 5 min');
   });
@@ -107,14 +109,14 @@ describe('el nombre y el reloj de cada fase en la tarjeta', () => {
     expect(tarjeta(2)).toHaveTextContent('Ordenando · 3 de 4 listos');
     expect(tarjeta(2)).not.toHaveTextContent('comensales');
     const comanda = op.crearComanda(2);
-    await vi.waitFor(() => expect(tarjeta(2)).toHaveAccessibleName('Mesa 2, Comanda lista'));
+    await vi.waitFor(() => expect(botonDeMesa(2)).toHaveAccessibleName(/^Mesa 2, Comanda lista(\s·\s\d+\smin)?$/));
     expect(tarjeta(2)).not.toHaveTextContent('listos');
     expect(tarjeta(2)).toHaveTextContent('4 comensales');
     // Servida: quienes estaban listos ya van en la ronda, así que no vuelve «Ordenando» (Luis confirmó para que saliera).
     op.miembros[idMesa(2)]![3]!.orden = 'enviada';
     await op.servicio.atenderComanda(comanda.id);
     await op.servicio.servirComanda(comanda.id);
-    await vi.waitFor(() => expect(tarjeta(2)).toHaveAccessibleName('Mesa 2, Atendida'));
+    await vi.waitFor(() => expect(botonDeMesa(2)).toHaveAccessibleName(/^Mesa 2, Atendida(\s·\s\d+\smin)?$/));
     expect(tarjeta(2)).not.toHaveTextContent('listos');
   });
 });
@@ -131,7 +133,7 @@ describe('los relojes van con la hora del servidor (AC-30.11)', () => {
         },
       });
       expect(tarjeta(2)).toHaveTextContent('Por limpiar · 3 min');
-      await u.click(tarjeta(2));
+      await u.click(botonDeMesa(2));
       await screen.findByRole('heading', { name: 'Mesa 2' });
       expect(within(screen.getByRole('heading', { name: 'Mesa 2' }).parentElement!).getByText('Por limpiar · 3 min')).toBeInTheDocument();
       cleanup();

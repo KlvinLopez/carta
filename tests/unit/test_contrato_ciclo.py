@@ -693,6 +693,10 @@ RUTAS_T_4_6 = {("get", f"{A}/restaurantes/{{rid}}/resumen")}
 
 # T-4.54 (AC-29.18): el dueño ve las mesas que se liberaron sin pago. Sólo lectura.
 RUTAS_T_4_54 = {("get", f"{A}/restaurantes/{{rid}}/liberadas-sin-pago")}
+# T-4.70: los avisos de un aparato del personal (US-45). Sin gemela en el panel.
+RUTAS_T_4_70 = {
+    ("post", f"{OP}/avisos/{accion}") for accion in ("este", "activar", "prueba", "quitar", "acuse")
+}
 
 # ---------------------------------------------------------------------------
 # B13 · listas cerradas: ni rutas ni campos de entrada de más
@@ -761,6 +765,7 @@ def test_el_contrato_de_la_fase_no_tiene_rutas_de_mas(openapi: dict[str, Any]) -
         | RUTAS_T_4_58
         | RUTAS_T_4_59
         | RUTAS_T_4_54
+        | RUTAS_T_4_70
     )
     assert publicadas - esperadas == set(), "rutas de más"
     assert esperadas - publicadas == set(), "rutas que faltan"

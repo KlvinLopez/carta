@@ -1,0 +1,132 @@
+Disparadores que bloquean filas: [('comanda', 'tr_comanda_autores', 'operador_restaurante', 'SHARE'), ('comanda', 'tr_comanda_autores', 'personal_restaurante', 'SHARE'), ('item_orden', 'tr_item_orden_autores', 'operador_restaurante', 'SHARE'), ('item_orden', 'tr_item_orden_autores', 'personal_restaurante', 'SHARE'), ('item_orden', 'tr_item_orden_inmutable', 'comanda', 'SHARE'), ('item_orden', 'tr_item_orden_inmutable', 'orden_personal', 'SHARE'), ('marca_ciclo', 'tr_marca_ciclo_inmutable', 'operador_restaurante', 'SHARE'), ('miembro_sesion', 'tr_miembro_sesion_autores', 'operador_restaurante', 'SHARE'), ('miembro_sesion', 'tr_miembro_sesion_autores', 'personal_restaurante', 'SHARE'), ('movimiento_cargo', 'tr_movimiento_cargo_autores', 'operador_restaurante', 'SHARE'), ('movimiento_cargo', 'tr_movimiento_cargo_autores', 'personal_restaurante', 'SHARE'), ('reparto_cargo', 'tr_reparto_cargo_autores', 'operador_restaurante', 'SHARE'), ('reparto_cargo', 'tr_reparto_cargo_autores', 'personal_restaurante', 'SHARE'), ('sesion_grupal', 'tr_sesion_grupal_autores', 'operador_restaurante', 'SHARE'), ('sesion_grupal', 'tr_sesion_grupal_autores', 'personal_restaurante', 'SHARE')]
+
+98 rutas con candados, 270 órdenes distintos, 8,156 peticiones anotadas
+
+## Ruta → candados, en orden (el más largo que se vio)
+
+ks = FOR KEY SHARE, s = FOR SHARE, nku = FOR NO KEY UPDATE, U = FOR UPDATE, adv = consultivo, * = SKIP LOCKED
+
+- `DELETE ?/mesa`: mesa U
+- `POST admin/bajas/{baja_id}/reabrir`: restaurante U → baja_restaurante nku
+- `DELETE admin/categorias/{categoria_id}`: categoria_menu nku
+- `PATCH admin/categorias/{categoria_id}`: platillo nku → categoria_menu nku
+- `POST admin/correo/aceptar`: restaurante nku → usuario ks
+- `POST admin/correo/rechazar`: restaurante nku → comprobacion_correo nku → usuario ks
+- `POST admin/mesas/{mesa_id}/regenerar-codigo`: mesa U
+- `PATCH admin/personal/{personal_id}`: restaurante nku → personal_restaurante U
+- `POST admin/personal/{personal_id}/pin`: personal_restaurante U
+- `DELETE admin/platillos/{platillo_id}`: platillo nku
+- `PATCH admin/platillos/{platillo_id}`: platillo nku → categoria_menu ks
+- `DELETE admin/platillos/{platillo_id}/foto`: platillo nku → restaurante ks
+- `POST admin/platillos/{platillo_id}/foto`: platillo nku → restaurante ks → foto_por_borrar U
+- `GET admin/restaurantes`: restaurante nku* → comprobacion_correo nku → usuario ks
+- `POST admin/restaurantes`: restaurante nku → comprobacion_correo nku → (consultivo) adv → usuario ks
+- `PATCH admin/restaurantes/{rid}`: restaurante nku → comprobacion_correo nku → (consultivo) adv → usuario ks
+- `POST admin/restaurantes/{rid}/aparatos`: (consultivo) adv → restaurante ks → codigo_aparato U → aparato_personal ks
+- `POST admin/restaurantes/{rid}/aparatos/codigos/descartar`: (consultivo) adv → codigo_aparato nku
+- `POST admin/restaurantes/{rid}/aparatos/pase`: (consultivo) adv → restaurante ks → pase_aparato nku → usuario ks
+- `PATCH admin/restaurantes/{rid}/aparatos/{aparato_id}`: aparato_personal nku
+- `POST admin/restaurantes/{rid}/aparatos/{aparato_id}/baja`: aparato_personal nku
+- `POST admin/restaurantes/{rid}/baja`: restaurante U → baja_restaurante nku → importacion_menu nku
+- `PUT admin/restaurantes/{rid}/capitan-libera-con-cargos`: permiso_rol U → restaurante ks
+- `POST admin/restaurantes/{rid}/categorias`: restaurante ks
+- `POST admin/restaurantes/{rid}/categorias/reordenar`: categoria_menu nku
+- `GET admin/restaurantes/{rid}/correo`: restaurante nku* → comprobacion_correo nku
+- `POST admin/restaurantes/{rid}/correo/comprobacion`: restaurante nku → comprobacion_correo nku → (consultivo) adv → usuario ks
+- `POST admin/restaurantes/{rid}/importaciones`: restaurante nku → (consultivo) adv → usuario ks
+- `POST admin/restaurantes/{rid}/importaciones/{importacion_id}/confirmar`: restaurante nku → importacion_menu U → categoria_menu s
+- `POST admin/restaurantes/{rid}/importaciones/{importacion_id}/reintentar`: restaurante nku → (consultivo) adv → importacion_menu U
+- `POST admin/restaurantes/{rid}/mesas`: restaurante nku
+- `GET admin/restaurantes/{rid}/mesas/qr.pdf`: mesa U
+- `POST admin/restaurantes/{rid}/pedidos/comandas/{comanda_id}/atender`: sesion_grupal nku → comanda U → usuario ks → operador_restaurante s → personal_restaurante s
+- `POST admin/restaurantes/{rid}/pedidos/comandas/{comanda_id}/servir`: sesion_grupal nku → comanda U → usuario ks → operador_restaurante s → personal_restaurante s
+- `POST admin/restaurantes/{rid}/pedidos/items/{item_id}/cancelar`: sesion_grupal U → item_orden U → comanda U → operador_restaurante s → personal_restaurante s → usuario ks → orden_personal s → miembro_sesion ks → restaurante ks
+- `POST admin/restaurantes/{rid}/pedidos/llamadas/{llamada_id}/atender`: sesion_grupal nku → llamada_mesero U
+- `POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/cuentas/cerrar`: sesion_grupal U → orden_personal U → usuario ks → miembro_sesion ks → restaurante ks → operador_restaurante s → personal_restaurante s → miembro_sesion nku
+- `POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/dar-entrada`: mesa U → llave_mesa nku → restaurante ks → usuario ks
+- `POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/entrada`: sesion_grupal nku → usuario ks → restaurante ks → operador_restaurante s → personal_restaurante s
+- `POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/liberar`: sesion_grupal U → comanda s → orden_personal nku → item_orden U → usuario ks → restaurante ks → operador_restaurante s → personal_restaurante s → mesa nku
+- `POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/limpia`: sesion_grupal U → comanda s → orden_personal nku → item_orden U → usuario ks → restaurante ks → operador_restaurante s → personal_restaurante s
+- `POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/mandar-ronda`: sesion_grupal U → orden_personal U → operador_restaurante s → personal_restaurante s → mesa ks → restaurante ks → comanda ks → usuario ks
+- `POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/reabrir`: sesion_grupal U → usuario ks → restaurante ks → operador_restaurante s → personal_restaurante s
+- `POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/regresar`: mesa nku → personal_restaurante ks
+- `POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/todo-bien`: sesion_grupal nku → usuario ks → restaurante ks → operador_restaurante s → personal_restaurante s → duda_mesa nku
+- `POST admin/restaurantes/{rid}/pedidos/miembros/{miembro_id}/cuenta/cerrar`: sesion_grupal U → orden_personal U → usuario ks → miembro_sesion ks → restaurante ks → operador_restaurante s → personal_restaurante s → miembro_sesion nku
+- `POST admin/restaurantes/{rid}/pedidos/miembros/{miembro_id}/cuenta/reabrir`: sesion_grupal U → usuario ks → miembro_sesion ks → restaurante ks → operador_restaurante s → personal_restaurante s → miembro_sesion nku
+- `POST admin/restaurantes/{rid}/pedidos/miembros/{miembro_id}/flotante`: sesion_grupal U → comanda s → orden_personal nku → orden_personal U → usuario ks → miembro_sesion ks → restaurante ks → operador_restaurante s → item_orden ks → personal_restaurante s → miembro_sesion nku
+- `POST admin/restaurantes/{rid}/pedidos/miembros/{miembro_id}/pago/validar`: sesion_grupal U → usuario ks → miembro_sesion ks → restaurante ks → operador_restaurante s → personal_restaurante s → miembro_sesion nku
+- `POST admin/restaurantes/{rid}/pedidos/miembros/{miembro_id}/pasar-cuenta`: sesion_grupal U → orden_personal nku → orden_personal U → reparto_cargo U → miembro_sesion ks → item_orden ks → usuario ks → operador_restaurante s → personal_restaurante s → restaurante ks → miembro_sesion nku
+- `POST admin/restaurantes/{rid}/pedidos/miembros/{miembro_id}/quitar`: sesion_grupal U → comanda s → orden_personal nku → orden_personal U → usuario ks → miembro_sesion ks → restaurante ks → operador_restaurante s → personal_restaurante s → miembro_sesion nku
+- `POST admin/restaurantes/{rid}/personal`: restaurante nku
+- `POST admin/restaurantes/{rid}/platillos`: categoria_menu ks → restaurante ks
+- `POST admin/restaurantes/{rid}/platillos/reordenar`: platillo nku
+- `GET op/aparatos/codigo`: codigo_aparato U → aparato_personal nku
+- `POST op/aparatos/codigo`: (consultivo) adv → aparato_personal ks → restaurante ks
+- `POST op/aparatos/pase/canjear`: (consultivo) adv → restaurante ks → pase_aparato nku → aparato_personal nku
+- `POST op/comandas/{comanda_id}/atender`: sesion_grupal nku → comanda U → personal_restaurante ks → operador_restaurante s → personal_restaurante s
+- `POST op/comandas/{comanda_id}/servir`: sesion_grupal nku → comanda U → personal_restaurante ks → operador_restaurante s → personal_restaurante s
+- `POST op/entrar`: personal_restaurante nku → aparato_personal nku
+- `GET op/eventos`: personal_restaurante nku
+- `POST op/items/{item_id}/cancelar`: sesion_grupal U → item_orden U → comanda U → operador_restaurante s → personal_restaurante s → orden_personal s → miembro_sesion ks → restaurante ks → miembro_sesion nku
+- `POST op/llamadas/{llamada_id}/atender`: sesion_grupal nku → llamada_mesero U → personal_restaurante ks
+- `GET op/mesas`: aparato_personal nku
+- `POST op/mesas/{mesa_id}/cuentas/cerrar`: sesion_grupal U → orden_personal U → personal_restaurante ks → miembro_sesion ks → restaurante ks → operador_restaurante s → personal_restaurante s → miembro_sesion nku
+- `POST op/mesas/{mesa_id}/dar-entrada`: sesion_grupal nku → mesa nku → llave_mesa nku → aparato_personal ks → personal_restaurante ks → restaurante ks
+- `POST op/mesas/{mesa_id}/entrada`: sesion_grupal nku → personal_restaurante ks → restaurante ks → operador_restaurante s → personal_restaurante s
+- `POST op/mesas/{mesa_id}/liberar`: sesion_grupal U → comanda s → orden_personal nku → item_orden U → personal_restaurante ks → restaurante ks → operador_restaurante s → personal_restaurante s → mesa nku → usuario ks
+- `POST op/mesas/{mesa_id}/limpia`: sesion_grupal U → comanda s → orden_personal nku → item_orden U → personal_restaurante ks → restaurante ks → operador_restaurante s → personal_restaurante s
+- `POST op/mesas/{mesa_id}/mandar-ronda`: sesion_grupal U → orden_personal U → operador_restaurante s → personal_restaurante s → mesa ks → restaurante ks → comanda ks
+- `POST op/mesas/{mesa_id}/reabrir`: sesion_grupal U → personal_restaurante ks → restaurante ks → operador_restaurante s → personal_restaurante s
+- `POST op/mesas/{mesa_id}/todo-bien`: sesion_grupal nku → personal_restaurante ks → restaurante ks → operador_restaurante s → personal_restaurante s → duda_mesa nku
+- `POST op/miembros/{miembro_id}/cuenta/cerrar`: sesion_grupal U → orden_personal U → personal_restaurante ks → miembro_sesion ks → restaurante ks → operador_restaurante s → personal_restaurante s → miembro_sesion nku
+- `POST op/miembros/{miembro_id}/cuenta/reabrir`: sesion_grupal U → personal_restaurante ks → miembro_sesion ks → restaurante ks → operador_restaurante s → miembro_sesion nku → personal_restaurante s
+- `POST op/miembros/{miembro_id}/flotante`: sesion_grupal U → comanda s → orden_personal nku → orden_personal U → personal_restaurante ks → miembro_sesion ks → restaurante ks → operador_restaurante s → item_orden ks → personal_restaurante s → miembro_sesion nku
+- `POST op/miembros/{miembro_id}/pago/validar`: sesion_grupal U → personal_restaurante ks → miembro_sesion ks → restaurante ks → operador_restaurante s → personal_restaurante s → miembro_sesion nku
+- `POST op/miembros/{miembro_id}/pasar-cuenta`: sesion_grupal U → orden_personal nku → orden_personal U → item_orden U → comanda s → reparto_cargo U → personal_restaurante ks → miembro_sesion ks → restaurante ks → operador_restaurante s → personal_restaurante s → miembro_sesion nku → mesa ks
+- `POST op/miembros/{miembro_id}/quitar`: sesion_grupal U → comanda s → orden_personal nku → orden_personal U → item_orden U → personal_restaurante ks → miembro_sesion ks → restaurante ks → operador_restaurante s → personal_restaurante s → miembro_sesion nku → mesa ks
+- `POST op/platillos/{platillo_id}/disponible`: platillo U → personal_restaurante ks
+- `POST p/cuenta/cerrar`: sesion_grupal U → orden_personal U → miembro_sesion ks → restaurante ks → operador_restaurante s → personal_restaurante s → miembro_sesion nku
+- `PUT p/cuenta/propina`: sesion_grupal U → operador_restaurante s → personal_restaurante s → miembro_sesion nku
+- `POST p/cuenta/ya-pague`: sesion_grupal U → miembro_sesion ks → restaurante ks → operador_restaurante s → personal_restaurante s → miembro_sesion nku
+- `POST p/eventos`: miembro_sesion ks → platillo ks
+- `POST p/llamar-mesero`: sesion_grupal nku → mesa ks → miembro_sesion ks → restaurante ks → operador_restaurante s → personal_restaurante s → clave_idempotencia U
+- `GET p/menu/{slug}`: platillo nku
+- `POST p/mesa/agregar`: sesion_grupal nku → llave_mesa nku → mesa ks → miembro_sesion ks → restaurante ks
+- `POST p/mesa/salir`: sesion_grupal U → miembro_sesion U → comanda s → restaurante ks → operador_restaurante s → personal_restaurante s → orden_personal nku → orden_personal U → mesa ks
+- `PATCH p/miembro`: sesion_grupal nku → operador_restaurante s → personal_restaurante s → miembro_sesion nku
+- `POST p/miembros/{miembro_id}/no-lo-conozco`: sesion_grupal U → duda_mesa nku → comanda s → orden_personal nku → orden_personal U → miembro_sesion ks → restaurante ks → operador_restaurante s → personal_restaurante s → miembro_sesion nku
+- `POST p/miembros/{miembro_id}/tomar-cuenta`: sesion_grupal U → orden_personal nku → orden_personal U → item_orden U → comanda s → reparto_cargo U → miembro_sesion ks → operador_restaurante s → personal_restaurante s → restaurante ks → miembro_sesion nku
+- `POST p/orden/confirmar`: sesion_grupal U → orden_personal U → operador_restaurante s → personal_restaurante s → mesa ks → restaurante ks → comanda ks → clave_idempotencia U
+- `POST p/orden/deshacer`: sesion_grupal U → orden_personal U → operador_restaurante s → personal_restaurante s
+- `POST p/orden/items`: sesion_grupal nku → orden_personal U → miembro_sesion ks → personal_restaurante ks → platillo ks → comanda s → operador_restaurante s → personal_restaurante s → item_orden ks
+- `DELETE p/orden/items/{item_id}`: sesion_grupal U → orden_personal U → item_orden U → comanda s → operador_restaurante s → personal_restaurante s → mesa ks → restaurante ks
+- `PATCH p/orden/items/{item_id}`: sesion_grupal nku → orden_personal U → item_orden nku → comanda s → operador_restaurante s → personal_restaurante s
+- `POST p/orden/no-voy-a-pedir`: sesion_grupal U → orden_personal U → operador_restaurante s → personal_restaurante s → miembro_sesion ks → mesa ks → restaurante ks → comanda ks → clave_idempotencia U
+- `GET p/sesion`: clave_idempotencia nku
+- `POST p/sesion/entrar`: sesion_grupal nku → sesion_grupal U → miembro_sesion U → llave_mesa U → comanda s → restaurante ks → operador_restaurante s → personal_restaurante s → orden_personal nku → orden_personal U → platillo ks → item_orden ks → clave_idempotencia U
+
+## Las cinco filas del encargo: cada orden visto entre ellas, y las rutas que lo siguen
+
+- mesa U → restaurante ks: `POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/dar-entrada`, `POST op/mesas/{mesa_id}/dar-entrada`
+- mesa ks → restaurante ks → sesion_grupal U: `POST p/sesion/entrar`
+- restaurante ks → foto_por_borrar U: `POST admin/platillos/{platillo_id}/foto`
+- restaurante nku → ajuste_restaurante nku: `PATCH admin/restaurantes/{rid}`
+- restaurante nku → ajuste_restaurante nku → restaurante U: `PATCH admin/restaurantes/{rid}`
+- sesion_grupal U → mesa ks → restaurante ks: `DELETE p/orden/items/{item_id}`, `POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/mandar-ronda`, `POST op/mesas/{mesa_id}/mandar-ronda`, `POST p/orden/confirmar`, `POST p/orden/no-voy-a-pedir`, `POST p/sesion/entrar`
+- sesion_grupal U → restaurante ks: `POST admin/restaurantes/{rid}/pedidos/items/{item_id}/cancelar`, `POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/cuentas/cerrar`, `POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/liberar`, `POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/limpia`, `POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/reabrir`, `POST admin/restaurantes/{rid}/pedidos/miembros/{miembro_id}/cuenta/cerrar`, `POST admin/restaurantes/{rid}/pedidos/miembros/{miembro_id}/cuenta/reabrir`, `POST admin/restaurantes/{rid}/pedidos/miembros/{miembro_id}/flotante`, `POST admin/restaurantes/{rid}/pedidos/miembros/{miembro_id}/pago/validar`, `POST admin/restaurantes/{rid}/pedidos/miembros/{miembro_id}/pasar-cuenta`, `POST admin/restaurantes/{rid}/pedidos/miembros/{miembro_id}/quitar`, `POST op/items/{item_id}/cancelar`, `POST op/mesas/{mesa_id}/cuentas/cerrar`, `POST op/mesas/{mesa_id}/liberar`, `POST op/mesas/{mesa_id}/limpia`, `POST op/mesas/{mesa_id}/reabrir`, `POST op/miembros/{miembro_id}/cuenta/cerrar`, `POST op/miembros/{miembro_id}/cuenta/reabrir`, `POST op/miembros/{miembro_id}/flotante`, `POST op/miembros/{miembro_id}/pago/validar`, `POST op/miembros/{miembro_id}/pasar-cuenta`, `POST op/miembros/{miembro_id}/quitar`, `POST p/cuenta/cerrar`, `POST p/cuenta/ya-pague`, `POST p/mesa/salir`, `POST p/miembros/{miembro_id}/no-lo-conozco`, `POST p/miembros/{miembro_id}/tomar-cuenta`, `POST p/sesion/entrar`
+- sesion_grupal U → restaurante ks → mesa ks: `POST op/miembros/{miembro_id}/pasar-cuenta`, `POST op/miembros/{miembro_id}/quitar`, `POST p/mesa/salir`, `POST p/miembros/{miembro_id}/no-lo-conozco`, `POST p/sesion/entrar`
+- sesion_grupal U → restaurante ks → mesa nku: `POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/liberar`, `POST op/mesas/{mesa_id}/liberar`
+- sesion_grupal nku → mesa ks → restaurante ks: `POST p/llamar-mesero`, `POST p/mesa/agregar`
+- sesion_grupal nku → mesa nku: `POST op/mesas/{mesa_id}/dar-entrada`
+- sesion_grupal nku → mesa nku → restaurante ks: `POST op/mesas/{mesa_id}/dar-entrada`
+- sesion_grupal nku → restaurante ks: `POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/entrada`, `POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/todo-bien`, `POST op/mesas/{mesa_id}/entrada`, `POST op/mesas/{mesa_id}/todo-bien`, `POST p/sesion/entrar`
+- sesion_grupal nku → sesion_grupal U → restaurante ks: `POST p/sesion/entrar`
+
+## Parejas en orden contrario con candados que chocan
+
+- **llave_mesa nku → mesa ks** en ['POST p/mesa/agregar']
+  contra **mesa U → llave_mesa nku** en ['POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/dar-entrada', 'POST op/mesas/{mesa_id}/dar-entrada']
+- **llave_mesa U → mesa ks** en ['POST p/sesion/entrar']
+  contra **mesa U → llave_mesa nku** en ['POST admin/restaurantes/{rid}/pedidos/mesas/{mesa_id}/dar-entrada', 'POST op/mesas/{mesa_id}/dar-entrada']
+
+37 parejas más van en orden contrario, pero las dos toman antes un mismo candado que choca

@@ -7,6 +7,7 @@ import { vi } from 'vitest';
 import { crearServicioOpSimulado, SLUG_SIMULADO, PIN_SIMULADO, idMesa, type OpcionesOpSimulado, type OpSimulado } from '../mocks/servicioOpSimulado';
 import type { Alerta } from './alerta';
 import { AppPersonal } from './Area';
+import { anotarEntrada } from './entradaEnEsteTelefono';
 
 export const avanzar = (ms: number) =>
   act(async () => {
@@ -42,7 +43,11 @@ export function historialDelNavegador() {
 }
 
 /** `/staff/la-ceiba` con el servidor simulado (línea normal) y la alerta sonora espiada. */
-export async function montar(opciones: OpcionesOpSimulado & { ruta?: string; esperarMesas?: boolean; preparar?: (op: OpSimulado) => void } = {}) {
+export async function montar(
+  opciones: OpcionesOpSimulado & { ruta?: string; esperarMesas?: boolean; preparar?: (op: OpSimulado) => void; sinEntrada?: boolean } = {},
+) {
+  // Por omisión, alguien ya entró con su PIN en este teléfono (T-4.69): así se abre el piso sin pasar por los nombres.
+  if (!opciones.sinEntrada) anotarEntrada(SLUG_SIMULADO);
   const op = crearServicioOpSimulado({ linea: { modo: 'normal' }, ...opciones });
   opciones.preparar?.(op);
   const alerta = alertaFalsa();

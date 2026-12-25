@@ -1,0 +1,13 @@
+— desde aquí contesta v0.2.0
+— desde aquí contesta v0.3.0
+▸ con toda la red a 4.5 s, primera visita tras el despliegue (7.7 s): h1 «Algo salió mal» · avisos «! Algo salió mal Fue de nuestro lado, no tuyo. Inténtalo de nuevo en un momento. Reintentar» · «! Algo salió mal Fue de nuestro lado, no tuyo. Inténtalo de nuevo en un momento. Reintentar»
+  guiones: index-md3GKQ13.js
+  pidió: POST /p/sesion/entrar 409
+▸ toca «Reintentar»: h1 «Algo salió mal» · avisos «! Algo salió mal Fue de nuestro lado, no tuyo. Inténtalo de nuevo en un momento. Reintentar» · «! Algo salió mal Fue de nuestro lado, no tuyo. Inténtalo de nuevo en un momento. Reintentar»
+  pidió: POST /p/sesion/entrar 409
+▸ y recarga la página: h1 «Algo salió mal» · avisos «! Algo salió mal Fue de nuestro lado, no tuyo. Inténtalo de nuevo en un momento. Reintentar» · «! Algo salió mal Fue de nuestro lado, no tuyo. Inténtalo de nuevo en un momento. Reintentar»
+  pidió: POST /p/sesion/entrar 409
+▸ con toda la red a 4.5 s, segunda visita tras el despliegue (11.7 s): h1 «La Ceiba» · avisos «Estás viendo la última copia guardada del menú. Se actualiza sola en cuanto la red responda. ¦» · «L MESA 4 La Ceiba Estás viendo la última copia guardada del menú. Se actualiza sola en cuanto la red responda. Filtros La información de alérgenos la declara el restaurante y no sustituye preguntar al»
+  guiones: index-DzKIEGmS.js
+  pidió: POST /p/mesa/ver 200, GET /p/menu/la-ceiba cortada
+rc=0

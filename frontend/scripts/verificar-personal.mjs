@@ -38,7 +38,10 @@
  *      dueño. Abrirlo pregunta y no cambia nada en la base; «No» deja el código de siempre; el mismo enlace, que nadie
  *      gastó, vuelve a preguntar y «Sí, usarlo» lleva a los nombres y al PIN sin escribir un código. El secreto no queda
  *      en la barra, la página, lo que guarda el navegador, las direcciones pedidas ni en claro en la base; otro teléfono
- *      con ese enlace ve que ya no sirve, y uno nuevo en el teléfono ya autorizado va derecho a los nombres sin gastarse.
+ *      con ese enlace ve que ya no sirve, y uno nuevo en el teléfono ya autorizado va derecho a los nombres sin gastarse;
+ *   J. la tarjeta de una mesa se toca entera: su esquina de abajo, fuera del botón con el nombre, también la abre (T-4.69);
+ *   K. con cuatro platillos en la orden y uno recién agotado, «Confirmar mi orden» deja el aviso dentro de la ventana y
+ *      sin nada encima, en un teléfono de 390×844 (T-4.69, AC-04.4).
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
@@ -51,7 +54,7 @@ const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 9;
+const PASOS = 11;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -153,7 +156,16 @@ async function main() {
     await b1.confirmar();
     await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
     await fase('tarjeta «Ordenando · 1 de 2 listos»', tarjeta(nB), /^Ordenando\s·\s1\sde\s2\slistos$/);
-    await tarjeta(nB).click();
+    // J. El botón lleva sólo «Mesa N» y su fase; el resto de la tarjeta lo cubre su `::after`.
+    const entera = tarjeta(nB).locator('xpath=..');
+    await entera.scrollIntoViewIfNeeded();
+    const [suBoton, suTarjeta] = [await tarjeta(nB).boundingBox(), await entera.boundingBox()];
+    const esquina = { x: suTarjeta.x + suTarjeta.width - 10, y: suTarjeta.y + suTarjeta.height - 10 };
+    const fueraDelBoton = esquina.x > suBoton.x + suBoton.width || esquina.y > suBoton.y + suBoton.height;
+    await pagina.mouse.click(esquina.x, esquina.y);
+    const abrio = await pagina.getByRole('heading', { name: `Mesa ${nB}` }).waitFor({ timeout: 4000 }).then(() => true, () => false);
+    anotar('J. la tarjeta de una mesa se toca entera, también su esquina de abajo, fuera del botón', abrio && fueraDelBoton, `abrió: ${abrio}; fuera del botón: ${fueraDelBoton}`);
+    if (!abrio) await tarjeta(nB).click();
     await pagina.getByRole('heading', { name: `Mesa ${nB}` }).waitFor();
     await sinFlotante('una mesa armando');
     await pagina.getByRole('button', { name: 'Mandar la ronda' }).click();
@@ -499,6 +511,37 @@ async function main() {
     const pasosI = { bienArmado: enlace.bienArmado, barraLimpia, abrirNoCambia, noDejaTodo, autorizado, conPin, yaNoSirve, ajenoSinNombres, derecho, sinSecreto, soloSuHash: enClaro === '0' && guardados === '2' };
     const falloI = Object.keys(pasosI).filter((k) => !pasosI[k]);
     anotar('I. «Usar este teléfono»: abrir el enlace sólo pregunta, «Sí» autoriza sin código, sirve una vez y el secreto no queda en ningún lado', falloI.length === 0, `falló: ${falloI.join(', ')}`);
+
+    // K. El aviso se pinta arriba de la hoja y «Confirmar» queda abajo. Va al final: deja un platillo agotado.
+    const mesaK = servidor.mesas()[5];
+    const suyo = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 } })).newPage();
+    suyo.setDefaultTimeout(15_000);
+    await suyo.goto(`${ORIGEN}/m/${mesaK.codigo}`);
+    await unirseEnPantalla(suyo, (await salon.darEntrada(mesaK.numero)).cifras);
+    const cuatro = disponibles.slice(-4);
+    for (const p of cuatro) {
+      const estado = await suyo.evaluate(
+        async (id) => (await fetch('/api/v1/p/orden/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ platillo_id: id, cantidad: 1 }) })).status,
+        p.id,
+      );
+      if (estado !== 201) throw new Error(`agregar un platillo: HTTP ${estado}`);
+    }
+    await suyo.goto(`${ORIGEN}/m/${mesaK.codigo}/menu`);
+    await suyo.getByRole('button', { name: /^Mi orden/ }).click();
+    const suOrden = suyo.getByRole('dialog');
+    await suOrden.getByRole('button', { name: /^Confirmar mi orden/ }).waitFor();
+    const agotado = await salon.http.pedir('POST', `/platillos/${cuatro[3].id}/disponible`, { disponible: false });
+    if (agotado.estado !== 200) throw new Error(`marcar agotado: HTTP ${agotado.estado}`);
+    await suOrden.getByRole('button', { name: /^Confirmar mi orden/ }).click();
+    const suAviso = suOrden.getByRole('alert');
+    await suAviso.filter({ hasText: cuatro[3].nombre }).waitFor();
+    await espera(300); // el desplazamiento
+    const lugar = await suAviso.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const encima = [r.top + 4, r.top + r.height / 2, r.bottom - 4].map((y) => el.contains(document.elementFromPoint(r.left + r.width / 2, y)));
+      return { arriba: Math.round(r.top), abajo: Math.round(r.bottom), ventana: window.innerHeight, despejado: encima.every(Boolean) };
+    });
+    anotar('K. con cuatro platillos y uno agotado, el aviso de confirmar queda dentro de la ventana y sin nada encima', lugar.arriba >= 0 && lugar.abajo <= lugar.ventana && lugar.despejado, JSON.stringify(lugar));
   } catch (error) {
     if (process.env.VERBOSO) console.log(limpio(await pagina.locator('body').innerText().catch(() => '')).slice(0, 1500));
     anotar('guion interrumpido', false, limpio(error.message).split('\n').slice(0, 4).join(' '));

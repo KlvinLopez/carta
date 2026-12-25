@@ -33,6 +33,35 @@
   transform: scale(0.98);
 }
 
+/* Con botón que cubre (T-4.69). `isolation`: su `z-index` no compite con lo pegado de la página. */
+.conBoton {
+  position: relative;
+  isolation: isolate;
+}
+.conBoton:hover {
+  box-shadow: var(--sombra);
+}
+.conBoton:has(> .boton:active) {
+  transform: scale(0.98);
+}
+.boton {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radio-grande);
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Hacia dentro: con `ajustada` la tarjeta recorta lo que se sale. */
+.boton:focus-visible {
+  outline: 3px solid var(--dorado);
+  outline-offset: -3px;
+}
+
 .ajustada {
   padding: 0;
   overflow: hidden;

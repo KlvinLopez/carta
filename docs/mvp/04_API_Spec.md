@@ -277,7 +277,7 @@ Máximo 50 eventos por lote. Responde `202` siempre; un fallo de analítica jam�
 Canjea un código de emparejamiento de un solo uso generado en el back-office por una cookie de dispositivo de 90 días.
 
 #### `GET /op/comandas`
-Lista de comandas abiertas y llamadas pendientes. Soporta `If-None-Match`.
+Lista de las comandas y llamadas pendientes. Soporta `If-None-Match`. Las comandas pendientes (`abierta` y `atendida`, juntas o filtradas con `?estado=`) son **sólo las de sesiones vivas** (activa, lista para enviar, con la cuenta cerrada o pagada): la ronda que nadie sirvió de una mesa ya cerrada se queda en la base sin cambiar de estado y no sale aquí, ni en su gemela del panel (`GET /admin/restaurantes/{rid}/comandas`), ni cambia el `ETag` (T-4.78). `?estado=servida` es historial y sí incluye las de mesas cerradas. Atender y servir por id siguen funcionando.
 
 ```json
 {
@@ -326,6 +326,11 @@ Todos exigen Firebase ID token y una fila activa en `operador_restaurante`. El `
 | `POST` | `/admin/avisos/codigo` | El iPhone pide su código: `{destino, p256dh, auth}` → `201 {codigo, vence_en_s}`. No le manda nada. 409 `DEMASIADOS_CODIGOS` (tres sin escribir por red, veinte por `/48` de IPv6, o mil entre todos y uno por `/48` hasta dos mil [supuestos]; el mensaje sugiere otra conexión, wifi o datos, cuando cambiar de red sirve) o `SUSCRIPCION_NO_VALIDA` | AC-45.9 |
 | `POST` | `/admin/avisos/sigo` | `{destino}` → `{conectado}`, y nada más | AC-45.24 |
 | `POST` | `/admin/avisos/acuse` | `{acuse}`, el que venía cifrado en el aviso: el teléfono lo enseñó. **Siempre 204**, valga o no | AC-45.8 |
+| `POST` | `/op/avisos/este` | Los avisos del personal (T-4.70), con aparato y persona, como las tres siguientes; ninguna lleva id: es **este** aparato. Cuerpo `{destino}`, la dirección de su navegador, opcional → `{recibe, llave_publica}`. `recibe` es la regla con la que Carta decide a quién se lo manda, no «hay una fila» | AC-45.35 |
+| `POST` | `/op/avisos/activar` | `{destino, p256dh, auth}` → `{recibe, llave_publica}`. Sustituye lo que el aparato tuviera. 409 `AVISOS_PIDEN_TU_PIN` (la sesión abierta en el aparato no es la de quien pide: entrar otra vez y repetir) o `SUSCRIPCION_NO_VALIDA` (no es de uno de los tres servicios, o la usa otro aparato autorizado: la misma respuesta; suscribirse otra vez) | AC-45.32, AC-45.35 |
+| `POST` | `/op/avisos/prueba` | Manda una a este aparato → `{salio}`: `si`, `quiza`, `no` o `ya_no_existe` (y se quitó). 409 `AVISOS_SIN_ACTIVAR` si no le sonaría una de verdad; 429 `DEMASIADOS_INTENTOS` con `Retry-After` a las 20 en una hora, por aparato y por worker [supuesto] | AC-45.35 |
+| `POST` | `/op/avisos/quitar` | Quita los avisos de este aparato, sea quien sea el que entre después. Repetirlo contesta lo mismo. **Sin `AVISOS_LLAVE` también funciona** (las otras cuatro, 503), y entonces `llave_publica` viene nula | AC-45.35 |
+| `POST` | `/op/avisos/acuse` | Como el del dueño, para su aparato: calla **sólo a ése**. **Sin aparato ni persona**; siempre 204, valga o no | AC-45.31 |
 | `GET` | `/admin/restaurantes/{rid}/carta.csv` y `/admin/bajas/{id}/carta.csv` | La carta en CSV (UTF-8 con BOM, comas): categoría, platillo, descripción, precio, alérgenos y etiquetas; con lo agotado y sin lo dado de baja. Una celda que Excel tomaría por fórmula lleva un apóstrofo delante. La segunda, sólo mientras dura la baja. Sólo el propietario | AC-44.23 |
 | `GET` | `/admin/restaurantes/{rid}/categorias` | Lista categorías | US-16 |
 | `POST` | `/admin/restaurantes/{rid}/categorias` | Crea categoría | AC-16.1 |

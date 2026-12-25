@@ -54,7 +54,7 @@ function FilaPersona({
               Editar
             </Boton>
             <Boton variante="secundario" compacto disabled={ocupada} onClick={() => alPin(persona)} aria-label={`Cambiar el PIN de ${persona.nombre}`}>
-              Cambiar PIN
+              Cambiar el PIN
             </Boton>
             <Boton variante="fantasma" compacto disabled={ocupada} onClick={() => alBaja(persona)} aria-label={`Dar de baja a ${persona.nombre}`}>
               Dar de baja
@@ -66,7 +66,7 @@ function FilaPersona({
               Reactivar
             </Boton>
             <Boton variante="secundario" compacto disabled={ocupada} onClick={() => alPin(persona)} aria-label={`Cambiar el PIN de ${persona.nombre}`}>
-              Cambiar PIN
+              Cambiar el PIN
             </Boton>
           </>
         )}

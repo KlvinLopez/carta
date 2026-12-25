@@ -1,0 +1,13 @@
+— desde aquí contesta v0.2.0
+— desde aquí contesta v0.3.0
+— Ana enseña el QR de su mesa: 201, vence en 121 s
+▸ Beto lo abre con la red rápida: h1 «Te dieron entrada a una mesa» · avisos «» · «✓ Te dieron entrada a una mesa Toca para sumarte. Lo que armaste en el menú sube contigo. Unirme a la mesa»
+  pidió: nada
+  el secreto: ya no está en la barra, y en 0 de 2 entradas del historial de la pestaña
+▸ Beto lo abre con el HTML a 4.5 s: h1 «No encontramos esta mesa» · avisos «? No encontramos esta mesa Pide al personal que te comparta el QR de la mesa y vuelve a escanearlo.» · «? No encontramos esta mesa Pide al personal que te comparta el QR de la mesa y vuelve a escanearlo.»
+  pidió: POST /p/eventos 202
+  el secreto: sigue en la barra, y en 1 de 2 entradas del historial de la pestaña
+▸ Cierra la pestaña y lo escanea otra vez, con la red igual de lenta: h1 «Te dieron entrada a una mesa» · avisos «» · «✓ Te dieron entrada a una mesa Toca para sumarte. Lo que armaste en el menú sube contigo. Unirme a la mesa»
+  pidió: nada
+  el secreto: ya no está en la barra
+rc=0
