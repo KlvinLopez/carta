@@ -6,6 +6,7 @@ salió. Por eso `activar` toma la fila del aparato y lee después de quién es l
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 from collections.abc import AsyncIterator, Callable, Coroutine
 from dataclasses import dataclass
@@ -330,6 +331,7 @@ async def test_un_aparato_ocupado_no_deja_esperando(
     toma = "SELECT 1 FROM aparato_personal WHERE id = :a FOR UPDATE"
     async with carreras_pruebas.testigo(e, toma, a=e.aparato):
         for que in (e.activar(de_marisol), e.quitar):
+            # Antes de los 5 s que ya pone la conexión de las pruebas: el plazo es el suyo.
             with pytest.raises(Exception, match="lock timeout"):
-                await e.haz(que)
+                await asyncio.wait_for(e.haz(que), 2)
     assert await e.cuantas() == 0
