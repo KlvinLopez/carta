@@ -51,20 +51,26 @@ const despues = salas.filter((s) => s.quien === QUIEN.despues);
 const total = (lista, campo) => lista.reduce((t, s) => t + s[campo], 0);
 const pct = (a, b) => `${n(a)} de ${n(b)} (${n((100 * a) / b)} %)`;
 
-const seccionPares = !pares.length ? "" : `## Las mesas y las comandas, de versiones distintas
+const noCuadran = (c, cual) => c[`piso_sin_cuadrar_${cual}`] ?? 0;
+const CUALES = ["comandas_viejas", "mesas_viejas", "sin_saber"];
+const comandasViejas = pares.reduce((t, { d }) => t + noCuadran(d.contadores, "comandas_viejas"), 0);
+const todasLasQueNo = pares.reduce((t, { d }) => t + CUALES.reduce((x, k) => x + noCuadran(d.contadores, k), 0), 0);
+
+const seccionPares = `## Las mesas y las comandas, de versiones distintas
 
 El personal lee dos rutas, una detrás de otra, y entre las dos el restaurante puede cambiar o contestar otro worker. La misma sala, con el ciclo completo de la mesa (${n(pares[0].d.params.ciclo_s)} s) y ${n(pares[0].d.duracion_s)} s de medida, **sin ningún atraso provocado**. Los \`ETag\` no dicen cuál de dos versiones es la más vieja: se sabe por la hora en que empezó a leerse la foto de cada respuesta (\`X-Carga-Foto\`, \`pruebas/carga/instrumentada.py\`).
 
 ${tabla(
   ["Corrida", "Lecturas del piso", "De versiones distintas", "Las comandas eran las viejas", "Las mesas eran las viejas", "Sin saber"],
   pares.map(({ quien, d: { contadores: c } }) => {
-    const de = (cual) => c[`piso_sin_cuadrar_${cual}`] ?? 0;
-    const [viejas, mesas, nose] = ["comandas_viejas", "mesas_viejas", "sin_saber"].map(de);
+    const [viejas, mesas, nose] = CUALES.map((k) => noCuadran(c, k));
     return [quien, n(c.piso_leido), pct(viejas + mesas + nose, c.piso_leido), n(viejas), n(mesas), n(nose)];
   }),
 )}
 
-El daño que corrige esta tarea es el de las comandas viejas: con las mesas nuevas guardadas, el teléfono de antes no volvía a leer. Con las mesas viejas lo que llega se pinta y suena igual, y el siguiente aviso o latido trae el resto.
+**Las comandas eran las viejas en ${n(comandasViejas)} de las ${n(todasLasQueNo)} que no cuadran.** ${comandasViejas === 0 ? "Sin un worker atrasado, lo que pasa es que el restaurante cambia entre una lectura y la otra: las comandas, que se piden después, ya son las nuevas." : "Ésas son las que el teléfono de antes habría dado por buenas."} El daño que corrige esta tarea es el otro caso, el de las comandas viejas: con las mesas nuevas guardadas, el teléfono de antes no volvía a leer. Aquí sólo apareció al atrasar un worker a propósito (la primera sección); cuántas veces pasa en un restaurante de verdad **no está medido**.
+
+Con las mesas viejas, lo que llega se pinta y suena a la primera, el teléfono no guarda la versión y repite una vez. Aunque las dos lecturas no cuadren nunca, no da vueltas: lo prueba «en una sala que cambia entre lectura y lectura pinta lo que llega, repite una vez y lo deja al latido» (\`frontend/src/personal/version-esperada.test.tsx\`).
 
 `;
 

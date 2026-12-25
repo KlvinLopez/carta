@@ -40,6 +40,19 @@ Un «→ 0» es una petición sin respuesta; de ésa no quedó el código. Lo m�
 | Después | 518 | 42.8 ms | 255.4 ms | 299.9 ms | 341.2 ms | 0 |
 | Servidor nuevo, teléfono de antes | 518 | 43.8 ms | 256.6 ms | 272.7 ms | 325.1 ms | 0 |
 
+## Las mesas y las comandas, de versiones distintas
+
+El personal lee dos rutas, una detrás de otra, y entre las dos el restaurante puede cambiar o contestar otro worker. La misma sala, con el ciclo completo de la mesa (300 s) y 300 s de medida, **sin ningún atraso provocado**. Los `ETag` no dicen cuál de dos versiones es la más vieja: se sabe por la hora en que empezó a leerse la foto de cada respuesta (`X-Carga-Foto`, `pruebas/carga/instrumentada.py`).
+
+| Corrida | Lecturas del piso | De versiones distintas | Las comandas eran las viejas | Las mesas eran las viejas | Sin saber |
+|---|---|---|---|---|---|
+| Después | 3,437 | 417 de 3,437 (12.1 %) | 0 | 417 | 0 |
+| Servidor nuevo, teléfono de antes | 3,391 | 551 de 3,391 (16.2 %) | 0 | 551 | 0 |
+
+**Las comandas eran las viejas en 0 de las 968 que no cuadran.** Sin un worker atrasado, lo que pasa es que el restaurante cambia entre una lectura y la otra: las comandas, que se piden después, ya son las nuevas. El daño que corrige esta tarea es el otro caso, el de las comandas viejas: con las mesas nuevas guardadas, el teléfono de antes no volvía a leer. Aquí sólo apareció al atrasar un worker a propósito (la primera sección); cuántas veces pasa en un restaurante de verdad **no está medido**.
+
+Con las mesas viejas, lo que llega se pinta y suena a la primera, el teléfono no guarda la versión y repite una vez. Aunque las dos lecturas no cuadren nunca, no da vueltas: lo prueba «en una sala que cambia entre lectura y lectura pinta lo que llega, repite una vez y lo deja al latido» (`frontend/src/personal/version-esperada.test.tsx`).
+
 ## Un corte masivo
 
 Escenario `lineas`: un `SIGHUP` al maestro de uvicorn reemplaza los dos workers, como un despliegue, y todas las líneas se caen y vuelven con la memoria vacía.
