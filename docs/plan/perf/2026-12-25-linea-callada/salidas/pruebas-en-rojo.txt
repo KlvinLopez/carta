@@ -29,3 +29,13 @@ Las del panel del dueño, con el canal.ts nuevo y el servicio de master (sin pla
  × src/admin/pedidos/admin-pedidos.test.tsx > el servicio del panel > leer una mesa se rinde a los 15 s, y antes si quien la pidió la corta
 ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
       Tests  4 failed | 45 passed (49)
+
+# El latido, con app/services/avisos.py de 3a70c01 (sin plazo): uv run pytest tests/unit/test_latido_con_plazo.py
+FAILED tests/unit/test_latido_con_plazo.py::test_con_la_base_parada_el_latido_sale_sin_version_y_a_su_hora
+FAILED tests/unit/test_latido_con_plazo.py::test_con_la_base_parada_diez_minutos_no_se_acumulan_lecturas
+FAILED tests/unit/test_latido_con_plazo.py::test_una_conexion_que_no_contesta_nunca_no_se_queda_con_el_turno
+FAILED tests/unit/test_latido_con_plazo.py::test_al_volver_la_base_el_latido_vuelve_a_llevar_la_version
+FAILED tests/unit/test_latido_con_plazo.py::test_vencer_el_plazo_de_una_linea_no_corta_la_lectura_que_otra_espera
+FAILED tests/unit/test_latido_con_plazo.py::test_un_fin_que_llega_mientras_se_espera_sale_al_acabar_la_espera_y_sin_latido
+FAILED tests/unit/test_latido_con_plazo.py::test_quien_ya_no_vale_se_entera_en_el_latido_siguiente
+7 failed, 3 passed in 0.73s

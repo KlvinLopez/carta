@@ -1,0 +1,12 @@
+mutación	pruebas en rojo	la primera
+sin plazo	8	test_con_la_base_parada_el_latido_sale_sin_version_y_a_su_hora
+un plazo de 20 s	7	test_el_latido_sale_con_margen_antes_de_que_el_telefono_se_canse
+al vencer cancela la lectura, y con ella la de quien esperaba la misma	4	test_mientras_no_conteste_no_se_pide_otra_ni_se_abren_mas_conexiones
+un latido a tiempo sale sin versión	4	test_mientras_no_conteste_no_se_pide_otra_ni_se_abren_mas_conexiones
+el latido siguiente suelta la lectura colgada y pide otra	2	test_mientras_no_conteste_no_se_pide_otra_ni_se_abren_mas_conexiones
+al irse la línea su lectura se queda	5	test_con_la_base_parada_el_latido_sale_sin_version_y_a_su_hora
+una lectura que falla tarde sale como excepción sin recoger	2	test_al_volver_la_base_el_latido_vuelve_a_llevar_la_version
+quien ya no vale recibe un latido en vez de `fin`	1	test_quien_ya_no_vale_se_entera_en_el_latido_siguiente
+un `fin` que llegó durante la espera deja salir antes el latido	1	test_un_fin_que_llega_mientras_se_espera_sale_al_acabar_la_espera_y_sin_latido
+el servidor late cada 30 s	8	test_el_latido_sale_con_margen_antes_de_que_el_telefono_se_canse
+el teléfono se cansa a los 35 s	1	test_el_latido_sale_con_margen_antes_de_que_el_telefono_se_canse

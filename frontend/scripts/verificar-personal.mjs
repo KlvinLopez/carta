@@ -165,7 +165,9 @@ async function lineaCallada(navegador, pagina, numero, confirmar) {
     ejercido && antesDe(60_000, laCallada) && una(pidioCallada) && pidioCallada.eventos === 1 && callada.linea.cerrada,
     detalle,
   );
-  anotar('P. con la línea sana, en ese mismo rato, se ve y suena enseguida, con una lectura y ninguna línea más', antesDe(5000, laSana) && una(pidioSana) && pidioSana.eventos === 0, detalle);
+  // Dos, si la primera la contestó el worker al que todavía no le había llegado el aviso (AC-40.2).
+  const laDeUnCambio = [1, 2].includes(pidioSana.mesas) && pidioSana.comandas === pidioSana.mesas;
+  anotar('P. con la línea sana, en ese mismo rato, se ve y suena enseguida, sólo con lo que pide un cambio y ninguna línea más', antesDe(5000, laSana) && laDeUnCambio && pidioSana.eventos === 0, detalle);
   await callada.contexto.close();
   await control.contexto.close();
   inter.dejar();

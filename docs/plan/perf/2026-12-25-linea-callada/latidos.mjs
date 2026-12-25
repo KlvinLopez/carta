@@ -1,41 +1,138 @@
 #!/usr/bin/env node
-// Cuánto pasa entre dos mensajes de una línea de un servidor de verdad (T-4.89): el teléfono la da por caída a los 40 s, y
-// el servidor promete uno cada 25 s. Dos workers, trescientas líneas de comensales y nadie que escriba nada.
+// Cuánto pasa entre dos mensajes de una línea de un servidor de verdad (T-4.89), con la base sana y con la base parada. Dos
+// workers, trescientos comensales en veinticinco mesas. El teléfono da la línea por caída a los 40 s; el servidor promete
+// hablar cada 25.
 //
-//   node docs/plan/perf/2026-12-25-linea-callada/latidos.mjs [sana|parada] > …/salidas/latidos-<caso>.json   (≈ 90 s)
+//   node docs/plan/perf/2026-12-25-linea-callada/latidos.mjs <antes|ahora> <segundos de base parada> <lineas|telefonos>
 //
-// `parada`: entre la API y la base hay un intermediario que deja de pasar bytes durante `PARADA_S`, sin cerrar nada, para
-// saber cuánto se retrasa el latido cuando la base no contesta. Pide lo mismo que un guion de navegador (`comun.mjs`).
+// - `antes` arranca la API de `master` sin T-4.89 (la etiqueta `ANTES`, sacada con `git archive`) sobre la misma base.
+// - `lineas`: quien escucha nunca cuelga; se mide cuánto calla cada línea. `telefonos`: trescientos `canal.ts` de verdad, los
+//   de esta rama, que cierran, leen y vuelven a abrir; se cuenta lo que piden y cuándo ven un cambio que pasó con la base
+//   parada.
+// - Base parada: entre la API y PostgreSQL hay un intermediario que retiene los bytes de los dos lados sin cerrar nada, y los
+//   entrega al volver. También los de una conexión que la API ya soltó: PostgreSQL se la encuentra igual.
+//
+// Escribe un JSON en `salidas/`. Tarda 90 s más lo que la base esté parada. Pide lo mismo que un guion de navegador.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { connect, createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { ComensalHttp, esperar, PersonalDeGuion, prepararServidor } from "../../../../frontend/scripts/comun.mjs";
+import { iniciarCanal, PLAZO_SILENCIO_MS } from "../../../../frontend/src/compartido/eventos/canal.ts";
 
-const CASO = process.argv[2] ?? "sana";
+const ANTES = "76ac03b7";
+const [CODIGO, PARADA, QUIEN] = process.argv.slice(2);
+const PARADA_S = Number(PARADA);
+if (!["antes", "ahora"].includes(CODIGO) || !Number.isFinite(PARADA_S) || !["lineas", "telefonos"].includes(QUIEN)) {
+  console.error("Uso: latidos.mjs <antes|ahora> <segundos de base parada> <lineas|telefonos>");
+  process.exit(2);
+}
 const MESAS = 25;
 const POR_MESA = 12;
-const PARADA_S = 30;
-const MIRAR_S = 75;
-const PLAZO_S = 40;
+const TOTAL = MESAS * POR_MESA;
+const ANTES_DE_PARAR_S = 15;
+const DESPUES_S = 75;
+const RUTA = "/api/v1/p/sesion";
+const ALIAS = "Cambio de prueba";
+const RAIZ = join(import.meta.dirname, "../../../..");
+
+// ── La base, con un intermediario delante ──────────────────────────────────────────────────────────────────────────
 
 const base = new URL(process.env.DATABASE_URL_SYNC);
-const cortes = { parado: false, tuberias: new Set() };
+const tubos = new Set();
+let parada = false;
 const intermediario = createServer((deLaApi) => {
   const aLaBase = connect(Number(base.port || 5432), base.hostname);
-  for (const [de, a] of [[deLaApi, aLaBase], [aLaBase, deLaApi]]) {
-    de.pipe(a);
-    de.on("error", () => a.destroy());
-    de.on("close", () => a.destroy());
-  }
-  const par = [deLaApi, aLaBase];
-  cortes.tuberias.add(par);
-  deLaApi.on("close", () => cortes.tuberias.delete(par));
-  if (cortes.parado) par.forEach((s) => s.pause());
+  /** `espera`: lo último que pasó fue algo que la API mandó, y sigue sin respuesta. `api`: la API no la ha soltado. */
+  const tubo = { espera: false, api: true, soltar: () => undefined };
+  const retenido = [];
+  const pasar = (hacia, trozo) => (parada ? retenido.push([hacia, trozo]) : hacia.write(trozo));
+  tubo.soltar = () => {
+    for (const [hacia, trozo] of retenido.splice(0)) if (!hacia.destroyed) hacia.write(trozo);
+    if (!tubo.api) aLaBase.end();
+  };
+  deLaApi.on("data", (t) => void ((tubo.espera = true), pasar(aLaBase, t)));
+  aLaBase.on("data", (t) => void ((tubo.espera = parada), pasar(deLaApi, t)));
+  deLaApi.on("close", () => void ((tubo.api = false), parada || aLaBase.end()));
+  aLaBase.on("close", () => void (tubos.delete(tubo), deLaApi.destroy()));
+  for (const s of [deLaApi, aLaBase]) s.on("error", () => undefined);
+  tubos.add(tubo);
 });
 await new Promise((listo) => intermediario.listen(0, "127.0.0.1", listo));
-const parar = (si) => {
-  cortes.parado = si;
-  for (const par of cortes.tuberias) par.forEach((s) => (si ? s.pause() : s.resume()));
+const pico = { esperando: 0, abiertas: 0, en_la_base: 0 };
+const contarTubos = () => {
+  const todos = [...tubos];
+  const ahora = { esperando: todos.filter((t) => t.api && t.espera).length, abiertas: todos.filter((t) => t.api).length, en_la_base: todos.length };
+  for (const k of Object.keys(pico)) pico[k] = Math.max(pico[k], ahora[k]);
+  return ahora;
 };
+
+// ── Un `EventSource` sobre `http`, con lo que `canal.ts` usa ───────────────────────────────────────────────────────
+
+class Linea {
+  readyState = 0;
+  oyentes = {};
+  constructor({ puerto, cookies, alMensaje = () => undefined, alCerrar = () => undefined }) {
+    this.ultimoEn = performance.now();
+    this.alCerrar = alCerrar;
+    const headers = { Host: `localhost:${puerto}`, Cookie: cookies, Accept: "text/event-stream" };
+    this.peticion = request({ host: "127.0.0.1", port: puerto, path: `${RUTA}/eventos`, agent: false, headers }, (r) => {
+      if (r.statusCode !== 200) return void (r.resume(), this.fallar(2));
+      this.readyState = 1;
+      let resto = "";
+      r.setEncoding("utf8").on("data", (trozo) => {
+        const partes = (resto + trozo).split("\n\n");
+        resto = partes.pop();
+        for (const parte of partes) {
+          const evento = /^event: ?(\w+)/m.exec(parte)?.[1];
+          const data = /^data: ?(.*)/m.exec(parte)?.[1];
+          alMensaje(evento, data);
+          this.ultimoEn = performance.now();
+          for (const f of this.oyentes[evento] ?? []) f({ data });
+        }
+      });
+      r.on("close", () => this.fallar(0));
+    });
+    this.peticion.on("error", () => this.fallar(2)).end();
+  }
+  fallar(estado) {
+    if (this.cerrada) return;
+    this.readyState = estado;
+    for (const f of this.oyentes.error ?? []) f({});
+  }
+  addEventListener(tipo, f) {
+    (this.oyentes[tipo] ??= []).push(f);
+  }
+  close() {
+    if (this.cerrada) return;
+    this.cerrada = true;
+    this.readyState = 2;
+    this.alCerrar(performance.now() - this.ultimoEn);
+    this.peticion.destroy();
+  }
+}
+
+const porSegundo = (horas) => {
+  const cuenta = {};
+  for (const h of horas) cuenta[Math.floor(h / 1000)] = (cuenta[Math.floor(h / 1000)] ?? 0) + 1;
+  return Math.max(0, ...Object.values(cuenta));
+};
+const ordenar = (xs) => [...xs].sort((a, b) => a - b);
+const enElLugar = (xs, p) => (xs.length ? Math.round(ordenar(xs)[Math.min(xs.length - 1, Math.floor(xs.length * p))]) : null);
+
+// ── La medida ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const carpeta = mkdtempSync(join(tmpdir(), "carta-latidos-"));
+process.on("exit", () => rmSync(carpeta, { recursive: true, force: true }));
+let arbol;
+if (CODIGO === "antes") {
+  arbol = join(carpeta, "antes");
+  mkdirSync(arbol);
+  execFileSync("git", ["archive", "-o", `${arbol}.tar`, ANTES, "app"], { cwd: RAIZ });
+  execFileSync("tar", ["-x", "-f", `${arbol}.tar`, "-C", arbol]);
+}
 
 const servidor = await prepararServidor();
 let salida;
@@ -44,7 +141,8 @@ try {
   porElIntermediario.hostname = "127.0.0.1";
   porElIntermediario.port = String(intermediario.address().port);
   porElIntermediario.pathname = `/${servidor.sql("select current_database()")}`;
-  const api = await servidor.arrancarOtra({
+  const { puerto } = await servidor.arrancarOtra({
+    arbol,
     dist: servidor.dist,
     nombre: "latidos",
     workers: 2,
@@ -62,70 +160,131 @@ try {
       const c = new ComensalHttp(new personal.http.constructor(`${servidor.origen}/api/v1/p`, servidor.puerto));
       const r = await c.http.pedir("POST", "/sesion/entrar", { codigo_mesa: mesa.codigo, cifras: llave.datos.cifras });
       if (r.estado >= 300) throw new Error(`No entró a la mesa: HTTP ${r.estado}.`);
-      comensales.push(c);
+      comensales.push([...c.http.cookies].map(([k, v]) => `${k}=${v}`).join("; "));
     }
   }
+  /** Cambia algo que ve cada mesa, directo en PostgreSQL: el aviso se queda del otro lado del intermediario. */
+  const cambiar = () =>
+    servidor.sql(
+      `update miembro_sesion set alias = '${ALIAS}' where id in (select distinct on (sesion_id) id from miembro_sesion order by sesion_id, id)`,
+    );
+  const transacciones = () => Number(servidor.sql("select xact_commit + xact_rollback from pg_stat_database where datname = current_database()"));
 
-  const huecos = [];
-  const cuenta = {};
-  let cerradas = 0;
-  const lineas = comensales.map(
-    (c) =>
-      new Promise((abierta, mal) => {
-        const cookies = [...c.http.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
-        const linea = { ultimo: null, mayor: 0, peticion: null };
-        const alMensaje = (trozo) => {
-          const ahora = performance.now();
-          if (linea.ultimo !== null) {
-            huecos.push(ahora - linea.ultimo);
-            linea.mayor = Math.max(linea.mayor, ahora - linea.ultimo);
-          }
-          linea.ultimo = ahora;
-          const evento = /event: ?(\w+)/.exec(trozo)?.[1] ?? "otro";
-          const nombre = evento === "latido" && /"etag": ?null/.test(trozo) ? "latido sin versión" : evento;
-          cuenta[nombre] = (cuenta[nombre] ?? 0) + 1;
-          abierta(linea);
-        };
-        linea.peticion = request(
-          { host: "127.0.0.1", port: api.puerto, path: "/api/v1/p/sesion/eventos", agent: false, headers: { Host: `localhost:${api.puerto}`, Cookie: cookies, Accept: "text/event-stream" } },
-          (r) => {
-            if (r.statusCode !== 200) return mal(new Error(`La línea contestó ${r.statusCode}.`));
-            r.setEncoding("utf8").on("data", alMensaje).on("close", () => (cerradas += 1));
-          },
-        );
-        linea.peticion.on("error", () => undefined).end();
-      }),
-  );
-  const abiertas = await Promise.all(lineas);
-  // Sin tiempo para que la foto de la memoria venza sola (60 s): el segundo latido ya sale de una leída otra vez.
-  if (CASO === "parada") {
-    await esperar(15_000);
-    parar(true);
-    await esperar(PARADA_S * 1000);
-    parar(false);
-    await esperar((MIRAR_S - 15 - PARADA_S) * 1000);
-  } else {
-    await esperar(MIRAR_S * 1000);
-  }
-  const alFinal = performance.now();
-  const callan = abiertas.map((l) => Math.max(l.mayor, alFinal - l.ultimo)).sort((a, b) => a - b);
-  salida = {
-    caso: CASO,
-    workers: 2,
-    lineas: abiertas.length,
-    mirando_s: MIRAR_S,
-    ...(CASO === "parada" && { base_parada_s: PARADA_S }),
-    mensajes: cuenta,
-    huecos: huecos.length,
-    mayor_silencio_ms: Math.round(callan.at(-1)),
-    mediana_del_mayor_silencio_ms: Math.round(callan[Math.floor(callan.length / 2)]),
-    lineas_que_callan_mas_del_plazo: callan.filter((ms) => ms > PLAZO_S * 1000).length,
-    cerradas_por_el_servidor: cerradas,
+  const mensajes = {};
+  const mayores = [];
+  const colgaron = []; // cuánto llevaba callada cada línea que cerró un teléfono
+  const aperturas = [];
+  const lecturas = [];
+  const vieronEn = [];
+  const canales = [];
+  let fallidas = 0;
+  let vuelveEn = Infinity;
+
+  const nuevaLinea = (cookies, i) => {
+    aperturas.push(performance.now());
+    let previo = performance.now();
+    return new Linea({
+      puerto,
+      cookies,
+      alMensaje(evento, data) {
+        const nombre = evento === "latido" && JSON.parse(data).etag === null ? "latido_sin_version" : evento;
+        mensajes[nombre] = (mensajes[nombre] ?? 0) + 1;
+        if (nombre !== "hola") mayores[i] = Math.max(mayores[i] ?? 0, performance.now() - previo);
+        previo = performance.now();
+      },
+      alCerrar: (callada) => colgaron.push(callada),
+    });
   };
-  abiertas.forEach((l) => l.peticion.destroy());
+  const leer = (cookies, i) => (etag, signal, anunciado) =>
+    new Promise((contestar) => {
+      lecturas.push(performance.now());
+      const fallo = (s = null) => void ((fallidas += 1), contestar({ tipo: "fallo", reintentarEnS: s }));
+      const headers = { Host: `localhost:${puerto}`, Cookie: cookies, ...(etag && { "If-None-Match": etag }), ...(anunciado && { "X-Carta-Version": anunciado }) };
+      const plazo = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
+      request({ host: "127.0.0.1", port: puerto, path: RUTA, agent: false, headers, signal: plazo }, (r) => {
+        let cuerpo = "";
+        r.setEncoding("utf8").on("data", (t) => (cuerpo += t));
+        r.on("error", () => fallo());
+        r.on("end", () => {
+          if (r.statusCode === 304) return contestar({ tipo: "ok", etag });
+          if (r.statusCode !== 200) return fallo(Number(r.headers["retry-after"]) || null);
+          if (cuerpo.includes(ALIAS)) vieronEn[i] ??= performance.now();
+          contestar({ tipo: "ok", etag: r.headers.etag });
+        });
+      })
+        .on("error", () => fallo())
+        .end();
+    });
+
+  const lineas = [];
+  const abrir = (cookies, i) => {
+    if (QUIEN === "lineas") return void lineas.push(nuevaLinea(cookies, i));
+    const pantalla = () => Object.assign(new EventTarget(), { visibilityState: "visible", hidden: false });
+    canales.push(iniciarCanal({ ruta: RUTA, documento: pantalla(), ventana: pantalla(), abrir: () => nuevaLinea(cookies, i), leer: leer(cookies, i), intervaloDegradado: () => 3000 }));
+  };
+  // Por tandas: abrir todas en el mismo instante agota el pool antes de empezar a medir.
+  for (let i = 0; i < TOTAL; i += 20) {
+    comensales.slice(i, i + 20).forEach((cookies, j) => abrir(cookies, i + j));
+    for (let v = 0; v < 100 && (mensajes.hola ?? 0) < i + 20; v++) await esperar(50);
+  }
+  if (mensajes.hola !== TOTAL) throw new Error(`Abrieron ${mensajes.hola} líneas de ${TOTAL}.`);
+
+  await esperar(ANTES_DE_PARAR_S * 1000);
+  const muestreo = setInterval(contarTubos, 100);
+  const [aperturasAntes, lecturasAntes, trasAbrir] = [aperturas.length, lecturas.length, transacciones()];
+  for (const k of Object.keys(pico)) pico[k] = 0;
+  parada = PARADA_S > 0;
+  if (parada) {
+    await esperar(PARADA_S * 1000 - 5000);
+    cambiar();
+    await esperar(5000);
+  }
+  const conLaBaseParada = { ...pico };
+  for (const k of Object.keys(pico)) pico[k] = 0;
+  parada = false;
+  vuelveEn = performance.now();
+  for (const t of tubos) t.soltar();
+  await esperar(DESPUES_S * 1000);
+  clearInterval(muestreo);
+  const hechas = transacciones() - trasAbrir;
+
+  const alFinal = performance.now();
+  if (QUIEN === "lineas") lineas.forEach((l, i) => (mayores[i] = Math.max(mayores[i] ?? 0, alFinal - l.ultimoEn)));
+  const { hola, ...habladas } = mensajes;
+  const deDespues = (xs) => xs.filter((h) => h >= vuelveEn);
+  salida = {
+    codigo: CODIGO,
+    base_parada_s: PARADA_S,
+    quien: QUIEN,
+    workers: 2,
+    lineas: TOTAL,
+    plazo_s: PLAZO_SILENCIO_MS / 1000,
+    mirando_s: ANTES_DE_PARAR_S + PARADA_S + DESPUES_S,
+    mensajes: habladas,
+    ...(QUIEN === "lineas"
+      ? { mayor_silencio_ms: enElLugar(mayores, 1), mediana_del_mayor_silencio_ms: enElLugar(mayores, 0.5), callan_mas_del_plazo: mayores.filter((ms) => ms > PLAZO_SILENCIO_MS).length }
+      : {
+          lineas_dadas_por_caidas: colgaron.filter((ms) => ms > PLAZO_SILENCIO_MS - 500).length,
+          aperturas: aperturas.length - aperturasAntes,
+          lecturas: lecturas.length - lecturasAntes,
+          lecturas_fallidas: fallidas,
+          lecturas_en_el_peor_segundo: porSegundo(lecturas.slice(lecturasAntes)),
+          tras_volver: { aperturas: deDespues(aperturas).length, lecturas: deDespues(lecturas).length },
+          ...(PARADA_S > 0 && {
+            ven_el_cambio: vieronEn.filter(Boolean).length,
+            tardan_ms: { mediana: enElLugar(vieronEn.filter(Boolean).map((h) => h - vuelveEn), 0.5), p95: enElLugar(vieronEn.filter(Boolean).map((h) => h - vuelveEn), 0.95), ultimo: enElLugar(vieronEn.filter(Boolean).map((h) => h - vuelveEn), 1) },
+          }),
+        }),
+    conexiones: { con_la_base_parada: conLaBaseParada, despues: { ...pico } },
+    transacciones: hechas,
+  };
+  canales.forEach((c) => c.detener());
+  lineas.forEach((l) => l.close());
 } finally {
   await servidor.detener();
   intermediario.close();
 }
+const archivo = join(import.meta.dirname, "salidas", `latidos-${CODIGO}-${PARADA_S}-${QUIEN}.json`);
+writeFileSync(archivo, `${JSON.stringify(salida, null, 1)}\n`);
 console.log(JSON.stringify(salida));
 process.exit(0);

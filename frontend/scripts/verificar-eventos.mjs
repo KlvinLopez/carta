@@ -420,7 +420,8 @@ async function lineaCallada(navegador, mesa) {
     ejercido && tardo.callado !== null && tardo.callado < 60_000 && enElCallado.lecturas === 1 && enElCallado.lineas === 1 && otra,
     detalle,
   );
-  comprobar('con la línea sana, en ese mismo rato, una sola lectura y ninguna línea más', tardo.sano !== null && tardo.sano < 5000 && enElSano.lecturas === 1 && enElSano.lineas === 0, detalle);
+  // Dos, si la primera la contestó el worker al que todavía no le había llegado el aviso (AC-40.2).
+  comprobar('con la línea sana, en ese mismo rato, sólo lo que pide un cambio y ninguna línea más', tardo.sano !== null && tardo.sano < 5000 && [1, 2].includes(enElSano.lecturas) && enElSano.lineas === 0, detalle);
   for (const m of todos) await m.contexto.close();
   inter.dejar();
 }
@@ -650,7 +651,9 @@ async function main() {
     }
 
     // A la vez: 19 y 20 son más de un minuto de espera, y van en otra mesa.
-    await Promise.all([cambioDeMesa(navegador), lineaCallada(navegador, mesa(1))]); // 12–16 y 19–20
+    // 12–16 y 19–20. En WebKit, uno tras otro: ahí la red se corta en el frente, para todos los teléfonos a la vez.
+    if (WEBKIT) await cambioDeMesa(navegador);
+    await Promise.all([!WEBKIT && cambioDeMesa(navegador), lineaCallada(navegador, mesa(1))]);
     await avisoAtrasado(navegador, mesa(0), mesa(3), (m) => ComensalHttp.sentar(servidor, personal, m)); // 17–18
   } finally {
     await navegador.close();
