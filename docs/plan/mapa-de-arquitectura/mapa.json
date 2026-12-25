@@ -2517,7 +2517,7 @@
       "como": [
         {
           "ruta": "app/services/sesion.py",
-          "d": "`TrabajoPeriodico`: al arrancar y cada 5 min corre las limpiezas, cada una con su guarda, después la revisión de G1 y la de los respaldos, y al final las dos limpiezas que esperan a R2: las fotos sin uso y las importaciones vencidas; si la tarea muere, se relanza a los 5 s."
+          "d": "`TrabajoPeriodico`: al arrancar y cada 5 min corre doce limpiezas, cada una con su guarda, después la revisión de G1 y la de los respaldos, y al final las dos limpiezas que esperan a R2: las fotos sin uso y las importaciones vencidas; si la tarea muere, se relanza a los 5 s."
         },
         {
           "ruta": "app/services/aparatos.py",
@@ -2565,8 +2565,8 @@
       "estado": {
         "hay": [
           {
-            "t": "Catorce limpiezas cada 5 min: huérfanas, solicitudes viejas, aparatos sin recoger, códigos y pases de aparato, comprobaciones de correo de más de 90 días, teléfonos del dueño sin conectar, avisos de aparatos del personal que ya no valen, avisos de comandas a las 48 h, las tres de la analítica (visitas y conteos a 24 meses, lotes a 24 h) y, al final, las dos que esperan a R2: las fotos sin uso a los 35 días y las importaciones a los 90 de confirmarlas. Ningún reloj cierra una mesa (T-3.18).",
-            "fuente": "app/services/sesion.py (`INTERVALO_CIERRE_SEGUNDOS`); app/services/analitica.py (`MESES_DE_HISTORIA`, `VIGENCIA_LOTE`); app/services/correo_comprobado.py (`purgar`); app/services/fotos_sin_uso.py (`PLAZO_DIAS`); app/services/purga_importaciones.py (`PLAZO_DIAS`); app/services/alertas.py (`SE_PURGA_A_LAS_HORAS`)"
+            "t": "Catorce limpiezas cada 5 min: huérfanas, solicitudes viejas, aparatos sin recoger, códigos y pases de aparato, comprobaciones de correo de más de 90 días, teléfonos del dueño sin conectar, avisos de aparatos que ya no valen, avisos de comandas a las 48 h, las tres de la analítica (visitas y conteos a 24 meses, lotes a 24 h) y, al final, las dos que esperan a R2: las fotos sin uso a los 35 días y las importaciones a los 90 de confirmarlas. Ningún reloj cierra una mesa (T-3.18).",
+            "fuente": "app/services/sesion.py (`INTERVALO_CIERRE_SEGUNDOS`); app/services/analitica.py (`MESES_DE_HISTORIA`, `VIGENCIA_LOTE`); app/services/correo_comprobado.py (`purgar`); app/services/alertas.py (`SE_PURGA_A_LAS_HORAS`); app/services/fotos_sin_uso.py (`PLAZO_DIAS`); app/services/purga_importaciones.py (`PLAZO_DIAS`)"
           },
           {
             "t": "G1 (T-4.2, T-4.29 y T-4.61): sólo revisa el worker que gana un candado de la base. Una comanda sin atender le suena a los 10 min al personal en turno y a los 25 al dueño, o a los 10 si nadie del personal puede recibirla; se repite en cada revisión hasta que un teléfono la enseña, alguien la atiende o pasan 6 h. El correo sale a los 4 min de sonarle al dueño si nadie la confirmó, sólo a un buzón comprobado (T-4.58) y con Resend encendido (hoy no, B31). Sin `AVISOS_LLAVE` no suena ningún teléfono.",

@@ -183,9 +183,9 @@ Procedimiento y escenarios de T-4.4 (skill `/carga`; la primera medición, local
 | HetrixTools o el monitor de Sentry: caído | Desde el teléfono, `deploy/README.md` §8.1: dice si es la base, el código o Railway, y qué hacer en cada caso | Causa raíz en `docs/incidentes/` |
 | **La base no contesta, se borró, o los datos están mal** | No borrar nada ni pulsar **Restore**. `deploy/README.md` §8.1 | §8.10 de la misma guía, antes de borrar la base de antes |
 | Errores 5xx en Sentry tras un despliegue | *Rollback* a la imagen anterior | Arreglar en rama, pasar CI, redesplegar |
-| Resumen de comandas sin atender (G1) en varios restaurantes (correo, o Sentry con el correo apagado) | A quien tiene por dónde ya le llegó su aviso: no se le llama. Revisar Sentry y `/health`: puede ser un fallo de Carta |
+| Resumen de comandas sin atender (G1) en varios restaurantes (correo, o Sentry con el correo apagado) | A quien tiene por dónde ya le llegó su aviso: no se le llama. Revisar Sentry y `/health`: puede ser un fallo de Carta | Revisar logs de `/op/mesas` y las líneas `G1:` (llevan el `restaurante_id`) |
 | `restaurante sin ninguna vía para sus avisos` en Sentry | Llamar al dueño: que conecte su teléfono en Ajustes → Avisos, o que alguien del personal active los avisos en su aparato | El id del mensaje es el del restaurante. No se repite en 24 h aunque siga igual |
-| `notificación no aceptada` en Sentry | Un `403` es la llave (`AVISOS_LLAVE`): ningún teléfono se borra, y vuelven a sonar al corregirla. `429` o `5xx`, el servicio de Google, Apple o Mozilla: Carta reintenta sola | Revisar logs de `/op/mesas` y las líneas `G1:` (llevan el `restaurante_id`) |
+| `notificación no aceptada` en Sentry | Un `403` es la llave (`AVISOS_LLAVE`): ningún teléfono se borra, y vuelven a sonar al corregirla. `429` o `5xx`, el servicio de Google, Apple o Mozilla: Carta reintenta sola | — |
 | Disco de la base lleno | `deploy/README.md` §8.2, paso 4 (**Live Resize**) | Alerta más temprana |
 | Sospecha de fuga de datos o abuso | Revocar: rotar `SECRET_KEY` (invalida cookies), desactivar al personal afectado, bloquear IP en Cloudflare | Procedimiento de `08_Security_Compliance.md` §8; notificar en ≤ 72 h si hubo datos personales |
 | La API de Claude falla | Las importaciones quedan `pendiente` y se reintentan; el resto del sistema no depende de ella | — |

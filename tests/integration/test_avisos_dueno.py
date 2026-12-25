@@ -749,11 +749,11 @@ async def test_la_lista_no_ensena_la_direccion(escena: Escena) -> None:
         assert secreto not in r.text
 
 
-@pytest.mark.ac("AC-45.12", "AC-45.13")
 async def test_el_aviso_de_comandas_va_solo_a_los_duenos_y_dice_solo_lo_suyo(
     escena: Escena,
 ) -> None:
-    """Lo que T-4.61 va a llamar. Ernesto es gerente del mismo restaurante; Beto, dueño de otro."""
+    """Lo que llama la revisión; a qué hora, en `test_alertas.py`. Ernesto es gerente del mismo restaurante;
+    Beto, dueño de otro."""
     lupe = escena.lupe
     socio, ernesto = await escena.otro_en(lupe.rid), await escena.otro_en(lupe.rid)
     beto = await escena.dueno()
