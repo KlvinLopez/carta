@@ -829,7 +829,7 @@ jobs:
           echo 'APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99-guardar > /dev/null
           instalar() { sudo timeout --kill-after=10 "$1" "$(command -v node)" "$playwright" install-deps webkit; }
           if ! instalar 4m; then
-            echo "::warning title=Espejo de apt::No alcanzó en 4 min; se sigue con archive.ubuntu.com."
+            echo "::warning title=Espejo de apt::Falló o pasó de 4 min; se sigue con archive.ubuntu.com."
             sudo dpkg --configure -a
             if [ -f /etc/apt/apt-mirrors.txt ]; then
               sudo sed -i 's#azure\.archive\.ubuntu\.com#archive.ubuntu.com#g' /etc/apt/apt-mirrors.txt
