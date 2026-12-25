@@ -1,0 +1,8 @@
+{"telefonos":100,"enFase":true,"ventana_s":5,"lecturas":100,"aperturas":100,"pico_lecturas_s":32,"pico_aperturas_s":32,"primera_lectura_ms":39904,"ultima_lectura_ms":44878,"ultima_apertura_ms":45928}
+{"telefonos":100,"enFase":false,"ventana_s":5,"lecturas":100,"aperturas":100,"pico_lecturas_s":10,"pico_aperturas_s":10,"primera_lectura_ms":17075,"ultima_lectura_ms":42986,"ultima_apertura_ms":44036}
+{"telefonos":250,"enFase":true,"ventana_s":5,"lecturas":250,"aperturas":250,"pico_lecturas_s":67,"pico_aperturas_s":67,"primera_lectura_ms":39904,"ultima_lectura_ms":44884,"ultima_apertura_ms":45934}
+{"telefonos":250,"enFase":false,"ventana_s":5,"lecturas":250,"aperturas":250,"pico_lecturas_s":15,"pico_aperturas_s":15,"primera_lectura_ms":16067,"ultima_lectura_ms":43946,"ultima_apertura_ms":44996}
+{"telefonos":1000,"enFase":true,"ventana_s":20,"lecturas":1000,"aperturas":1000,"pico_lecturas_s":71,"pico_aperturas_s":71,"primera_lectura_ms":39912,"ultima_lectura_ms":59871,"ultima_apertura_ms":60921}
+{"telefonos":1000,"enFase":false,"ventana_s":20,"lecturas":1000,"aperturas":1000,"pico_lecturas_s":63,"pico_aperturas_s":63,"primera_lectura_ms":15433,"ultima_lectura_ms":59629,"ultima_apertura_ms":60679}
+{"telefonos":2000,"enFase":true,"ventana_s":40,"lecturas":2000,"aperturas":2000,"pico_lecturas_s":73,"pico_aperturas_s":73,"primera_lectura_ms":39925,"ultima_lectura_ms":79853,"ultima_apertura_ms":80903}
+{"telefonos":2000,"enFase":false,"ventana_s":40,"lecturas":2000,"aperturas":2000,"pico_lecturas_s":66,"pico_aperturas_s":66,"primera_lectura_ms":15295,"ultima_lectura_ms":78663,"ultima_apertura_ms":79713}

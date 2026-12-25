@@ -19,7 +19,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { closeSync, cpSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
-import { request } from 'node:http';
+import { createServer, request } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
@@ -555,6 +555,82 @@ export async function sinEnterarse({ pagina, otra, ruta, dejar, escribir }) {
   } finally {
     soltar?.();
   }
+}
+
+// ── La línea que se queda callada ────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Entre el navegador y la API, para callar una línea de avisos (`ruta`) sin que nadie la cierre: el router que se quedó
+ * sin internet con la tableta en el wifi (T-4.89). Todo lo demás pasa igual. En Chromium es otro puerto de `localhost`
+ * (`origen`); en WebKit, el frente que ya está delante.
+ *
+ * `lineas` son las que se han abierto por aquí, en orden. De cada una: `latidos`, los que ya le llegaron al navegador;
+ * `callar()`, desde cuándo no le llega nada; `tragado`, los bytes que la API mandó y se perdieron; y `cerrada`, si la soltó
+ * el navegador. `dejar()` lo quita.
+ */
+export async function abrirIntermediario(servidor, ruta) {
+  const lineas = [];
+  const pasar = (peticion, salida) => {
+    const linea = peticion.url.split('?')[0] === ruta ? { latidos: 0, callada: false, tragado: 0, cerrada: false, callar: () => void (linea.callada = true) } : null;
+    if (linea) lineas.push(linea);
+    const headers = WEBKIT ? { ...peticion.headers, 'x-forwarded-proto': 'https' } : peticion.headers;
+    // Sin reutilizar conexiones: uvicorn cierra a los 5 s la que está quieta, y la petición que sale en ese instante falla.
+    const adentro = request({ host: '127.0.0.1', port: servidor.puerto, method: peticion.method, path: peticion.url, headers, agent: false }, (respuesta) => {
+      salida.writeHead(respuesta.statusCode, respuesta.headers);
+      salida.flushHeaders();
+      respuesta.on('data', (trozo) => {
+        if (linea?.callada) return void (linea.tragado += trozo.length);
+        if (linea && String(trozo).includes('latido')) linea.latidos += 1;
+        salida.write(trozo);
+      });
+      // Si la API se va, a quien está detrás de una línea callada tampoco le llega eso.
+      respuesta.on('close', () => linea?.callada || (respuesta.complete ? salida.end() : salida.destroy()));
+    });
+    adentro.on('error', () => linea?.callada || salida.destroy());
+    salida.on('close', () => {
+      if (linea) linea.cerrada = true;
+      adentro.destroy();
+    });
+    peticion.pipe(adentro);
+  };
+  if (WEBKIT) {
+    const { estado } = servidor.frente;
+    estado.interceptar = (peticion, salida) => {
+      if (peticion.url.split('?')[0] !== ruta) return false;
+      pasar(peticion, salida);
+      return true;
+    };
+    return { origen: servidor.origen, lineas, dejar: () => void (estado.interceptar = null) };
+  }
+  const delante = createServer(pasar);
+  await new Promise((listo) => delante.listen(0, '127.0.0.1', listo));
+  const dejar = () => {
+    delante.closeAllConnections();
+    delante.close();
+  };
+  return { origen: `http://localhost:${delante.address().port}`, lineas, dejar };
+}
+
+/**
+ * La pantalla de control: la misma app sin el plazo del silencio (`PLAZO_SILENCIO_MS` de `canal.ts`). Si a ella también le
+ * llega el cambio, la línea no estaba callada y el paso no probó nada. `window.__plazosQuitados` dice que había qué quitar.
+ */
+export const sinPlazoDeSilencio = (contexto) =>
+  contexto.addInitScript(() => {
+    const poner = window.setTimeout.bind(window);
+    window.__plazosQuitados = 0;
+    window.setTimeout = (fn, ms, ...resto) => {
+      if (ms !== 40_000) return poner(fn, ms, ...resto);
+      window.__plazosQuitados += 1;
+      return 0;
+    };
+  });
+
+/** Espera a que a cada una le llegue un latido y las calla: antes del primero, el respaldo de 60 s taparía el fallo. */
+export async function callarTrasUnLatido(lineas) {
+  const latieron = await esperarA(() => lineas.every((l) => l.latidos > 0), { plazo: 40_000, paso: 50 });
+  for (const linea of lineas) linea.callar();
+  return latieron;
 }
 
 // ── Entrar como una persona ──────────────────────────────────────────────────────────────────────────────────────

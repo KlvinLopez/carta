@@ -1417,6 +1417,25 @@ describe('la línea que se queda callada (T-4.89)', () => {
   });
 
   // @ac AC-40.13
+  // @ac AC-40.5
+  it('volver a la app le devuelve la confianza: si luego falla y pasa a preguntar, el `hola` basta para dejar de hacerlo', async () => {
+    const b = montar({ latidoConVersion: true, azar: 0 });
+    await avanzar(25_010);
+    b.lineas.callar();
+    b.lineas.cambiarModo('no_existe');
+    await avanzar(40_100);
+    ocultar(true);
+    ocultar(false);
+    await avanzar(20_000);
+    expect(b.canal.modo).toBe('degradado');
+    b.lineas.cambiarModo('muda');
+    await avanzar(60_000);
+    expect(b.canal.modo).toBe('linea');
+    const n = b.lecturas.length;
+    await avanzar(10_000);
+    expect(b.lecturas).toHaveLength(n);
+  });
+
   // @ac AC-40.6
   it('oculta mientras espera al azar: no lee, y al volver una lectura y una línea', async () => {
     const b = montar({ latidoConVersion: true, ventanaReconexionS: 40, azar: 0.5 });

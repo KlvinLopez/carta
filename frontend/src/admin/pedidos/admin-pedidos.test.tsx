@@ -380,7 +380,7 @@ describe('la línea del panel: el pase de línea antes de abrir (ADR-018 punto 9
     await avanzar(15_000);
     expect(screen.getByText(/^Sin conexión/)).toBeInTheDocument();
     caida = false;
-    await avanzar(10_000);
+    await avanzar(40_000); // con tiempo de que se rinda la que hubiera salido justo antes
     expect(alerta.sonar).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/^Sin conexión/)).not.toBeInTheDocument();
   });

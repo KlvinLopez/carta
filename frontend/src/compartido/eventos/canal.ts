@@ -538,7 +538,6 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   /** La línea sigue abierta y no dice nada (AC-40.13): nadie la cerró, así que la cierra el teléfono. */
   function alCallarLinea() {
     cerrarLinea();
-    if (oculto()) return;
     // Nunca «sana», aunque llevara minutos abierta: una que saluda y se calla, una y otra vez, no pasaría de la primera.
     fallosLinea += 1;
     desconfiada = true;

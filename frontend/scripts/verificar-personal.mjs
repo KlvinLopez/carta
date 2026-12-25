@@ -45,13 +45,18 @@
  *   L. con el otro worker 700 ms atrasado (T-4.87, AC-13.4 y AC-40.2), una comanda nueva se ve y suena en menos de 5 s: si
  *      caen en él las dos lecturas (antes, 25 s) y si cae sólo la de las comandas (antes, hasta el siguiente cambio);
  *   M. y al volver la red con ese worker atrasado, la comanda que ya se veía ni desaparece (antes, 25 s) ni suena otra vez;
- *   N. un clic de ratón en «Mi orden» que coincide con un cambio de su número abre la hoja igual.
+ *   N. un clic de ratón en «Mi orden» que coincide con un cambio de su número abre la hoja igual;
+ *   O. la línea de una tableta se queda callada después de un latido, sin que nadie la cierre (T-4.89, AC-40.13): una
+ *      comanda nueva se ve y suena en menos de 60 s, y otra tableta igual, sin el plazo del silencio, no se entera;
+ *   P. y en ese mismo rato, la tablet de la línea sana la ve y suena enseguida, con una lectura de las mesas y una de las
+ *      comandas y sin abrir otra línea.
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
 import {
-  abrirNavegador, arrancarAtrasada, ATRASO_DEL_AVISO_MS, ComensalHttp, desviarLecturas, enSuMemoria, esperar as espera, esperarA, limpio, pedir,
-  PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, secreto, sinEnterarse, SLUG, unirseEnPantalla, WEBKIT,
+  abrirIntermediario, abrirNavegador, arrancarAtrasada, ATRASO_DEL_AVISO_MS, callarTrasUnLatido, ComensalHttp, desviarLecturas, enSuMemoria,
+  esperar as espera, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, secreto, sinEnterarse,
+  sinPlazoDeSilencio, SLUG, unirseEnPantalla, WEBKIT,
 } from './comun.mjs';
 import { vigilarTelefono } from './lo-que-vio.mjs';
 
@@ -59,7 +64,7 @@ const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 14;
+const PASOS = 16;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -71,6 +76,99 @@ async function aprobarEnElPanel(pagina, nombre) {
   const codigo = (await pagina.locator('body').innerText()).match(CODIGO_DE_APARATO)?.[0];
   if (!codigo) throw new Error('El aviso no mostró un código.');
   return servidor.aprobarAparato(secreto(codigo, 'codigo-de-aparato'), nombre);
+}
+
+/** Cuántos tonos pide la app del personal: cada aviso sonoro son dos. */
+function contarTonos() {
+  window.__tonos = 0;
+  const crear = window.AudioContext?.prototype.createOscillator;
+  if (crear) {
+    window.AudioContext.prototype.createOscillator = function () {
+      window.__tonos += 1;
+      return crear.call(this);
+    };
+  }
+}
+
+/** De un aparato sin autorizar a las mesas: el dueño lo aprueba y la persona entra con su PIN. */
+async function entrarEnTableta(pagina, origen, aparato, persona) {
+  await pagina.goto(`${origen}/staff/${SLUG}`);
+  await aprobarEnElPanel(pagina, aparato);
+  await pagina.getByRole('heading', { name: '¿Quién eres?' }).waitFor({ timeout: 15_000 });
+  await pagina.getByRole('button', { name: `Entrar como ${persona}` }).click();
+  for (const d of PIN) await pagina.getByRole('button', { name: d, exact: true }).click();
+  await pagina.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await pagina.getByRole('heading', { name: 'Mesas' }).waitFor();
+}
+
+const RUTA_LINEA = '/api/v1/op/eventos';
+
+/**
+ * O y P. A dos tabletas se les calla la línea después de un latido; a una se le quitó además el plazo del silencio, y es
+ * quien prueba que la línea de verdad estaba callada. La sana es la de la barra (`pagina`). `confirmar` manda la comanda
+ * nueva de la mesa `numero`, que no debe tener ninguna lista al empezar.
+ */
+async function lineaCallada(navegador, pagina, numero, confirmar) {
+  const inter = await abrirIntermediario(servidor, RUTA_LINEA);
+  const tableta = async (aparato, persona, preparar) => {
+    const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 820, height: 1180 } });
+    await contexto.addInitScript(contarTonos);
+    await preparar?.(contexto);
+    const suya = await contexto.newPage();
+    await entrarEnTableta(suya, inter.origen, aparato, persona);
+    if (!(await esperarA(() => inter.lineas.length > 0, { plazo: 8000 }))) throw new Error('La tableta no abrió su línea.');
+    return { contexto, pagina: suya, linea: inter.lineas.at(-1) };
+  };
+  const callada = await tableta('Tableta de la terraza', 'Lupita');
+  const control = await tableta('Tableta de control', 'Marisol', sinPlazoDeSilencio);
+  if (callada.linea === control.linea) throw new Error('La tableta de control no abrió su línea.');
+  const todas = { callada, sana: { pagina }, control };
+  for (const t of Object.values(todas)) {
+    t.pide = [];
+    t.pagina.on('request', (p) => t.pide.push({ ruta: new URL(p.url()).pathname, t: Date.now() }));
+    t.laVe = () => t.pagina.getByRole('button', { name: new RegExp(`^Mesa ${numero},`) }).getByText(/^Comanda lista/).first().isVisible();
+    t.tonos = () => t.pagina.evaluate(() => window.__tonos);
+    await t.pagina.mouse.click(5, 5); // sin un toque desde su última carga, el navegador no la deja sonar
+  }
+  const latieron = await callarTrasUnLatido([callada.linea, control.linea]);
+  for (const t of Object.values(todas)) t.sonaba = await t.tonos();
+  const vacias = !(await Promise.all(Object.values(todas).map((t) => t.laVe()))).some(Boolean);
+  const antes = Date.now();
+  await confirmar();
+  const t0 = Date.now();
+  const mirar = async (t) => {
+    const tardo = { ver: null, sonar: null };
+    await esperarA(
+      async () => {
+        if (tardo.ver === null && (await t.laVe())) tardo.ver = Date.now() - t0;
+        if (tardo.sonar === null && (await t.tonos()) > t.sonaba) tardo.sonar = Date.now() - t0;
+        return tardo.ver !== null && tardo.sonar !== null;
+      },
+      { plazo: 62_000, paso: 50 },
+    );
+    return tardo;
+  };
+  const [laCallada, laSana] = await Promise.all([mirar(callada), mirar(todas.sana)]);
+  await espera(2000);
+  const elControlLaVio = await control.laVe();
+  const quitados = await control.pagina.evaluate(() => window.__plazosQuitados);
+  const cuenta = (t) => Object.fromEntries(['mesas', 'comandas', 'eventos'].map((que) => [que, t.pide.filter((p) => p.ruta === `/api/v1/op/${que}` && p.t >= antes).length]));
+  const [pidioCallada, pidioSana] = [cuenta(callada), cuenta(todas.sana)];
+  const ejercido = latieron && vacias && callada.linea.tragado > 0 && control.linea.tragado > 0 && quitados > 0 && !elControlLaVio;
+  const cuentas = `callada ${JSON.stringify({ ...laCallada, ...pidioCallada })}, sana ${JSON.stringify({ ...laSana, ...pidioSana })}, el control la vio: ${elControlLaVio}`;
+  if (process.env.VERBOSO) console.log(limpio(`  ${cuentas}`));
+  const detalle = `${ejercido ? '' : `no se ejerció el silencio (latieron ${latieron}, sin comanda al empezar ${vacias}, tragado ${callada.linea.tragado} y ${control.linea.tragado}, plazos quitados ${quitados}): `}${cuentas}`;
+  const antesDe = (ms, t) => t.ver !== null && t.ver < ms && t.sonar !== null && t.sonar < ms;
+  const una = (c) => c.mesas === 1 && c.comandas === 1;
+  anotar(
+    'O. con la línea callada después de un latido, una comanda nueva se ve y suena en menos de 60 s, con una lectura y otra línea',
+    ejercido && antesDe(60_000, laCallada) && una(pidioCallada) && pidioCallada.eventos === 1 && callada.linea.cerrada,
+    detalle,
+  );
+  anotar('P. con la línea sana, en ese mismo rato, se ve y suena enseguida, con una lectura y ninguna línea más', antesDe(5000, laSana) && una(pidioSana) && pidioSana.eventos === 0, detalle);
+  await callada.contexto.close();
+  await control.contexto.close();
+  inter.dejar();
 }
 
 async function main() {
@@ -89,17 +187,7 @@ async function main() {
 
   const navegador = await abrirNavegador();
   const pagina = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 820, height: 1180 }, ...(WEBKIT && { serviceWorkers: 'block' }) })).newPage();
-  // Cuántos tonos pide la app del personal: cada aviso sonoro son dos.
-  await pagina.addInitScript(() => {
-    window.__tonos = 0;
-    const crear = window.AudioContext?.prototype.createOscillator;
-    if (crear) {
-      window.AudioContext.prototype.createOscillator = function () {
-        window.__tonos += 1;
-        return crear.call(this);
-      };
-    }
-  });
+  await pagina.addInitScript(contarTonos);
   const tarjeta = (n) => pagina.getByRole('button', { name: new RegExp(`^Mesa ${n},`) });
   const encabezado = (n) => pagina.getByRole('heading', { name: `Mesa ${n}`, exact: true }).locator('xpath=..');
   /** Lo que faltó de E: se apunta y se sigue, para saber todas las fases que fallan y no sólo la primera. */
@@ -111,13 +199,7 @@ async function main() {
   let alFallar = null; // lo pone el paso que tiene algo más que contar que la pantalla principal
   try {
     // La tablet de la barra: sin aparato autorizado, el dueño la aprueba y pasa a la lista de nombres.
-    await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
-    await aprobarEnElPanel(pagina, 'Tablet de la barra');
-    await pagina.getByRole('heading', { name: '¿Quién eres?' }).waitFor({ timeout: 15_000 });
-    await pagina.getByRole('button', { name: 'Entrar como Marisol' }).click();
-    for (const d of PIN) await pagina.getByRole('button', { name: d, exact: true }).click();
-    await pagina.getByRole('button', { name: 'Entrar', exact: true }).click();
-    await pagina.getByRole('heading', { name: 'Mesas' }).waitFor();
+    await entrarEnTableta(pagina, ORIGEN, 'Tablet de la barra', 'Marisol');
 
     // A. Cerrar cuentas → validar pagos → mesa limpia.
     const a1 = await sentar(mesaA);
@@ -469,9 +551,13 @@ async function main() {
     const { mesa: mesaM, pide: pideM } = ultimoEnPedir;
     const listaM = tarjeta(mesaM.numero).getByText(/^Comanda lista/).first();
     const idM = (await salon.mesa(mesaM.numero)).id;
-    const primera = (await salon.http.pedir('GET', '/comandas')).datos.comandas.find((c) => c.mesa_id === idM);
-    for (const paso of ['atender', 'servir']) await salon.http.pedir('POST', `/comandas/${primera.id}/${paso}`);
-    const servidaM = await listaM.waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
+    /** Lupita sirve lo que la mesa tiene pedido; devuelve si dejó de verse en la barra. */
+    const servirLaDeM = async () => {
+      const pedida = (await salon.http.pedir('GET', '/comandas')).datos.comandas.find((c) => c.mesa_id === idM);
+      for (const paso of ['atender', 'servir']) await salon.http.pedir('POST', `/comandas/${pedida.id}/${paso}`);
+      return listaM.waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
+    };
+    const servidaM = await servirLaDeM();
     await pideM.agregar(platillo);
     const alAtrasado = ['/api/v1/op/mesas', '/api/v1/op/comandas'];
     await espera(2000);
@@ -499,6 +585,11 @@ async function main() {
     const ejercidoL = tardanzas.every((t) => t.ibaAtrasada && t.leTocaron > 0);
     const aTiempo = (t) => t.ver !== null && t.ver < 5000 && t.sonar !== null && t.sonar < 5000;
     anotar('L. con el otro worker atrasado, una comanda nueva se ve y suena en menos de 5 s', ejercidoL && tardanzas.every(aTiempo), `${ejercidoL ? '' : 'no se ejerció el atraso: '}[las dos lecturas | sólo comandas] ${JSON.stringify(tardanzas)}`);
+
+    // O y P. Con la tercera ronda de esa misma mesa: la segunda se sirve antes.
+    await servirLaDeM();
+    await pideM.agregar(platillo);
+    await lineaCallada(navegador, pagina, mesaM.numero, () => pideM.confirmar());
 
     // I. «Usar este teléfono»: el dueño, desde su panel, en el teléfono que tiene en la mano.
     const rid = servidor.sql(`select id from restaurante where slug = '${SLUG}'`);

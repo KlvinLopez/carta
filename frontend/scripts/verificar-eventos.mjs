@@ -37,12 +37,15 @@
  *  17. (T-4.87, AC-40.2) con el otro worker 700 ms atrasado y contestando todas las lecturas, un cambio se ve en menos de
  *      5 s y con dos lecturas como mucho. Antes, la lectura y su repetición caían en él y se veía a los 25 s;
  *  18. lo mismo al volver a la app: el cambio pasó con la página oculta y es el `hola` de la línea nueva quien lo dice.
+ *  19. (T-4.89, AC-40.13) la línea se queda callada después de un latido, sin que nadie la cierre: el cambio se ve en menos de
+ *      60 s, con una lectura, y la pantalla de control, la misma sin el plazo del silencio, no se entera;
+ *  20. y en ese mismo rato, el teléfono de la línea sana lo ve enseguida, con una lectura y sin abrir otra línea.
  * Las comprobaciones 1–3 necesitan la ruta real (`GET /p/sesion/eventos`, T-3.20). Si la ruta aún responde el
  * 404 del contrato salen como `pendiente` y el guion termina con código 2 (no es éxito). Cualquier fallo: código 1.
  */
 import {
-  abrirNavegador, arrancarAtrasada, ComensalHttp, decir, desviarLecturas, enSuMemoria, esperar as espera, esperarA, irALaMesa, pedir, PersonalDeGuion,
-  prepararServidor, resumirMotor, sinEnterarse, unirseEnPantalla, WEBKIT,
+  abrirIntermediario, abrirNavegador, arrancarAtrasada, callarTrasUnLatido, ComensalHttp, decir, desviarLecturas, enSuMemoria, esperar as espera, esperarA,
+  irALaMesa, pedir, PersonalDeGuion, prepararServidor, resumirMotor, sinEnterarse, sinPlazoDeSilencio, unirseEnPantalla, WEBKIT,
 } from './comun.mjs';
 
 const RUTA_LINEA = '/api/v1/p/sesion/eventos';
@@ -58,7 +61,7 @@ function anotar(nombre, estado, detalle = '') {
   decir(`${marca} — ${nombre}${detalle ? ` (${detalle})` : ''}`);
 }
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 18;
+const PASOS = 20;
 const comprobar = (nombre, condicion, detalle = '') => anotar(nombre, condicion ? 'ok' : 'fallo', condicion ? '' : detalle);
 
 /**
@@ -116,11 +119,12 @@ function instrumentar() {
 }
 
 /** Una pestaña de comensal en su mesa (escanea, teclea las cifras y va a la bienvenida), con lo que pide a la API. */
-async function abrirMesa(navegador, mesa, { rutas, bienvenida = true, sinWorker = false } = {}) {
+async function abrirMesa(navegador, mesa, { rutas, bienvenida = true, sinWorker = false, origen = ORIGEN, preparar } = {}) {
   // En WebKit `page.route` no ve lo que pide una página controlada por el service worker: quien simula va sin él.
   const serviceWorkers = WEBKIT && (rutas || sinWorker) ? 'block' : 'allow';
   const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, locale: 'es-MX', serviceWorkers });
   await contexto.addInitScript(instrumentar);
+  await preparar?.(contexto);
   const pagina = await contexto.newPage();
   const peticiones = [];
   const respuestasLinea = [];
@@ -139,7 +143,7 @@ async function abrirMesa(navegador, mesa, { rutas, bienvenida = true, sinWorker 
     if (new URL(r.url()).pathname === RUTA_LINEA) respuestasLinea.push({ estado: r.status(), delWorker: r.fromServiceWorker() });
   });
   await rutas?.(pagina);
-  await pagina.goto(`${ORIGEN}/m/${mesa.codigo}`);
+  await pagina.goto(`${origen}/m/${mesa.codigo}`);
   const { cifras } = await personal.darEntrada(mesa.numero);
   await unirseEnPantalla(pagina, cifras);
   if (bienvenida) await irALaMesa(pagina);
@@ -376,6 +380,51 @@ async function avisoAtrasado(navegador, mesaDelCambio, mesaDeLaVuelta, sentarEn)
   await atrasada.detener();
 }
 
+/**
+ * 19 y 20. Tres teléfonos en la misma mesa. A dos se les calla la línea después de un latido; a uno de ellos se le quitó
+ * además el plazo del silencio, y es quien prueba que la línea de verdad estaba callada.
+ */
+async function lineaCallada(navegador, mesa) {
+  const inter = await abrirIntermediario(servidor, RUTA_LINEA);
+  /** El teléfono y la línea que tiene abierta, ya con todo lo de su entrada leído. */
+  const telefono = async (opciones) => {
+    const m = await abrirMesa(navegador, mesa, { origen: inter.origen, ...opciones });
+    await esperarA(m.lineaAbierta, { plazo: 8000 });
+    return { ...m, linea: inter.lineas.at(-1) };
+  };
+  const callado = await telefono();
+  const control = await telefono({ preparar: sinPlazoDeSilencio });
+  const sano = await telefono();
+  const todos = [callado, control, sano];
+  const cuantas = parseInt(await sano.pagina.getByText(/^\d+ personas en la mesa$/).innerText(), 10);
+  const juntos = await esperarA(async () => (await Promise.all(todos.map((m) => personas(m.pagina, cuantas)))).every(Boolean), { plazo: 8000 });
+  const latieron = await callarTrasUnLatido([callado.linea, control.linea]);
+  await ComensalHttp.sentar(servidor, personal, mesa);
+  const t0 = Date.now();
+  const alSentarse = await Promise.all(todos.map((m) => m.lineaAbierta()));
+  const tardo = {};
+  const mirar = (quien, m) => esperarA(() => personas(m.pagina, cuantas + 1), { plazo: 62_000, paso: 50 }).then((visto) => (tardo[quien] = visto ? Date.now() - t0 : null));
+  await Promise.all([mirar('callado', callado), mirar('sano', sano)]);
+  await espera(2000);
+  const elControlLoVio = await personas(control.pagina, cuantas + 1);
+  const quitados = await control.pagina.evaluate(() => window.__plazosQuitados);
+  const [enElCallado, enElSano] = [callado, sano].map((m) => ({ lecturas: m.lecturas(t0 - 200).length, lineas: m.lineas(t0 - 200).length }));
+  const otra = inter.lineas.length > 3 && callado.linea.cerrada && (await callado.lineaAbierta());
+  // Sin latido, sin algo que se perdiera o con el navegador ya enterado de que no había línea, no se ejerció el fallo.
+  const ejercido = juntos && latieron && alSentarse.every(Boolean) && callado.linea.tragado > 0 && control.linea.tragado > 0 && quitados > 0 && !elControlLoVio;
+  const cuenta = `callado ${tardo.callado} ms ${JSON.stringify(enElCallado)}, sano ${tardo.sano} ms ${JSON.stringify(enElSano)}, el control lo vio: ${elControlLoVio}`;
+  if (process.env.VERBOSO) decir(`  ${cuenta}`);
+  const detalle = `${ejercido ? '' : `no se ejerció el silencio (juntos ${juntos}, latieron ${latieron}, abiertas ${alSentarse}, tragado ${callado.linea.tragado} y ${control.linea.tragado}, plazos quitados ${quitados}): `}${cuenta}, abrió otra: ${otra}`;
+  comprobar(
+    'una línea que se calla después de un latido no deja la pantalla vieja: el cambio se ve en menos de 60 s, con una lectura y otra línea',
+    ejercido && tardo.callado !== null && tardo.callado < 60_000 && enElCallado.lecturas === 1 && enElCallado.lineas === 1 && otra,
+    detalle,
+  );
+  comprobar('con la línea sana, en ese mismo rato, una sola lectura y ninguna línea más', tardo.sano !== null && tardo.sano < 5000 && enElSano.lecturas === 1 && enElSano.lineas === 0, detalle);
+  for (const m of todos) await m.contexto.close();
+  inter.dejar();
+}
+
 async function main() {
   servidor = await prepararServidor();
   ORIGEN = servidor.origen;
@@ -600,7 +649,8 @@ async function main() {
       await k.contexto.close();
     }
 
-    await cambioDeMesa(navegador); // 12–16
+    // A la vez: 19 y 20 son más de un minuto de espera, y van en otra mesa.
+    await Promise.all([cambioDeMesa(navegador), lineaCallada(navegador, mesa(1))]); // 12–16 y 19–20
     await avisoAtrasado(navegador, mesa(0), mesa(3), (m) => ComensalHttp.sentar(servidor, personal, m)); // 17–18
   } finally {
     await navegador.close();
