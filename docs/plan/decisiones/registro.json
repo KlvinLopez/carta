@@ -519,7 +519,7 @@
         }
       ],
       "problema": [
-        "La última revisión probó 403 textos inventados. En 19, el platillo llevaba el alérgeno y Carta callaba: diez decían «sin…» y nueve, algo como «leche de almendra». Ya están corregidos y hoy no calla en ninguno, contestes lo que contestes; pero en tres revisiones, cada vez salieron otros.",
+        "La última revisión probó 403 textos inventados. En 19, el platillo llevaba el alérgeno y Carta callaba: diez decían «sin…» y nueve, algo como «leche de almendra». Ya está corregido en el código que entra después de la v0.3.0, contestes lo que contestes: ahí no calla en ninguno. Pero en tres revisiones, cada vez salieron otros.",
         "El costo es un aviso de más: «Pan sin gluten» diría «Dice \"sin gluten\": pregunta». En los 59 platillos de nuestras cartas de prueba no saldría ninguno; en la carta de un restaurante real no está medido.",
         "De las cosas con nombre parecido, sólo se enseñarían las leches y las harinas («leche de coco», «harina de arroz»), porque el platillo puede llevar además otra. «Cerveza clara» con el filtro de Huevo seguiría sin aviso: si avisáramos de todo, dejarían de creernos.",
         "En tu panel no cambia nada: «sin queso» no marca Lácteos."
