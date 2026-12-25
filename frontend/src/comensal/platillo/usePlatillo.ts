@@ -26,11 +26,19 @@ export interface OpcionesPlatillo {
   enMemoria?: (PlatilloPublico & { categoria_nombre?: string | null }) | null;
 }
 
+/** Lo que dice un platillo, para comparar el del menú con el del detalle. Sin `disponible`: ése siempre sale del menú. */
+function loQueDice({ disponible: _, ...platillo }: NonNullable<OpcionesPlatillo['enMemoria']>): string {
+  return JSON.stringify(Object.entries(platillo).sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
 /**
  * El detalle de un platillo. Con el platillo en memoria se pinta de inmediato y el servidor sólo lo
  * completa o lo corrige; sin él (enlace directo) hay un esqueleto. Un 404 es definitivo (nada de
  * «reintentar»); un fallo de red o un 429 con datos en memoria se avisa sin tapar el platillo, y la
  * petición se repite sola al volver la red o la pestaña.
+ *
+ * Con el platillo abierto el menú se vuelve a leer (AC-04.4). Si trae de este platillo algo que el detalle no decía, se
+ * pinta lo del menú y se le pregunta otra vez al servidor, que manda: una copia del menú puede llegar con retraso (T-4.91).
  */
 export function usePlatillo({ id, servicio, enMemoria = null }: OpcionesPlatillo): { estado: EstadoPlatillo; reintentar: () => void } {
   const idValido = ID_PLATILLO.test(id);
@@ -38,6 +46,20 @@ export function usePlatillo({ id, servicio, enMemoria = null }: OpcionesPlatillo
   const [respuesta, setRespuesta] = useState<
     { tipo: 'detalle'; detalle: PlatilloDetalle } | { tipo: 'no_existe' } | { tipo: 'fallo'; clase: ClaseError; reintentarEn: number | null } | null
   >(null);
+
+  // Se decide al pintar y no en un efecto: ni un cuadro con el texto o las marcas de antes.
+  const delMenu = enMemoria && loQueDice(enMemoria);
+  const [vista, setVista] = useState(delMenu);
+  const [huboDetalle, setHuboDetalle] = useState(false);
+  if (delMenu !== vista) {
+    setVista(delMenu);
+    const yaLoDecia = respuesta?.tipo === 'detalle' && (delMenu === null || delMenu === loQueDice(respuesta.detalle));
+    if (respuesta?.tipo !== 'no_existe' && !yaLoDecia) {
+      setHuboDetalle(huboDetalle || respuesta?.tipo === 'detalle');
+      setRespuesta(null);
+      setIntento((n) => n + 1);
+    }
+  }
 
   useEffect(() => {
     if (!idValido) return;
@@ -88,7 +110,8 @@ export function usePlatillo({ id, servicio, enMemoria = null }: OpcionesPlatillo
       fase: 'listo',
       platillo: enMemoria,
       confirmado: respuesta?.tipo === 'fallo',
-      aviso: respuesta?.tipo === 'fallo' ? { clase: respuesta.clase, reintentarEn: respuesta.reintentarEn } : null,
+      // Si falla al releer no hay nada viejo que avisar: lo que se ve acaba de llegar con el menú.
+      aviso: respuesta?.tipo === 'fallo' && !huboDetalle ? { clase: respuesta.clase, reintentarEn: respuesta.reintentarEn } : null,
     };
   } else if (respuesta?.tipo === 'fallo') estado = { fase: 'error', clase: respuesta.clase, reintentarEn: respuesta.reintentarEn };
   else estado = { fase: 'cargando' };

@@ -195,6 +195,67 @@
   min-width: 0;
 }
 
+/* ── El pie: los avisos arriba, en su caja, y los botones debajo ───────────────────────────
+   Los botones no encogen; la caja, sí. Encima del pie queda siempre a la vista un pedazo del platillo, donde cabe un renglón
+   del nombre y se toca «← Menú», también con el teléfono bajo o de lado y la letra al 200 % (T-4.91). */
+div.pie {
+  flex-flow: column nowrap;
+  align-items: stretch;
+  /* Si ni así caben, lo que sobra sale por arriba: los botones no se van de la pantalla. */
+  justify-content: flex-end;
+  max-height: calc(100vh - max(96px, 3rem));
+  max-height: calc(100dvh - max(96px, 3rem) - env(safe-area-inset-top, 0px));
+}
+/* Un agotado sin nada que preguntar: ni se ve ni ocupa lugar, y la zona que lo anunciaría sigue ahí. */
+div.pie[data-vacio='si'] {
+  position: absolute;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.botones {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-3);
+}
+/* Lo que no quepa se recorre dentro, y una sombra al borde dice que falta: el corte puede caer justo entre dos renglones. */
+.avisos {
+  flex: 0 1 auto;
+  min-height: calc(1.1rem + 2 * var(--esp-2)); /* un renglón de «Dice "…": pregunta» */
+  max-height: 50vh;
+  max-height: 50dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  padding: var(--esp-2) var(--esp-3);
+  border-radius: var(--radio);
+  /* `--aviso-tenue` sobre Crema, opaco: la primera capa se mueve con el texto y tapa la sombra al llegar al final.
+     La sombra va 1 px arriba del borde: al ras, el redondeo dejaba asomar una raya. */
+  --fondo: #fdecd1;
+  background:
+    linear-gradient(transparent, var(--fondo) 30%) bottom / 100% 1rem no-repeat local,
+    linear-gradient(transparent, rgb(154 71 7 / 35%)) 0 calc(100% - 1px) / 100% 0.75rem no-repeat scroll,
+    var(--fondo);
+}
+/* Sin nada que decir no se ve ni ocupa lugar, y sigue ahí para el lector de pantalla. */
+.avisos[data-vacia='si'] {
+  position: absolute;
+  min-height: 0;
+  padding: 0;
+}
+.avisos > * {
+  flex: none;
+}
+.mensaje {
+  color: var(--aviso);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
 /* ── Esqueleto ────────────────────────────────────────────────────────────────────────── */
 .esqueleto {
   display: flex;

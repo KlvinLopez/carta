@@ -222,6 +222,7 @@ try {
     const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
     const entrada = crearServicioEntradaSimulado({ linea: { modo: 'normal' } });
     const orden = crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o) });
+    if (modo === 'fallo') orden.fallarUnaVez('agregar', errorSimulado(0, 'SIN_RED'));
     const ruta = '/m/' + CODIGO_SEMILLA + (modo === 'menu' ? '/menu' : '/platillo/' + (modo === 'una' ? segundo : primero).id);
     createRoot(document.getElementById('app')!).render(
       <MemoryRouter initialEntries={[ruta]}>
@@ -889,7 +890,15 @@ try {
       for (const modo of ['una', 'cinco', 'agotado']) await pregunta(modo, `platillo-${modo}`, ancho, 844, letra);
     }
   }
-  await pregunta('cinco', 'platillo-cinco-bajo', 320, 568, 200);
+  // Con el teléfono bajo o de lado, y con el aviso de que no se pudo agregar, que va en la misma caja.
+  for (const [ancho, alto, letra] of [[320, 568, 200], [375, 667, 200], [844, 390, 100], [844, 390, 200]]) {
+    await pregunta('cinco', `platillo-cinco-x${alto}`, ancho, alto, letra);
+    await pregunta('fallo', `platillo-fallo-x${alto}`, ancho, alto, letra, async () => {
+      await pagina.getByRole('button', { name: /^Agregar a mi orden/ }).click();
+      await pagina.getByRole('alert').waitFor();
+    });
+  }
+  await pregunta('fallo', 'platillo-fallo-x844', 390, 844, 100, () => pagina.getByRole('button', { name: /^Agregar a mi orden/ }).click());
   await pagina.setViewportSize({ width: 390, height: 844 });
 
   // ── T-4.65: quién lee la nota (AC-10.5), en la mesa y antes de unirse, con uno y con varios platillos ──

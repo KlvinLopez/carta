@@ -31,7 +31,7 @@ describe('agregar desde el detalle', () => {
     const boton = await screen.findByRole('button', { name: /^Agregar a mi orden/ });
     // Fijo: es el pie de la capa, no parte del texto del platillo.
     expect(boton.closest('article')).toBeNull();
-    expect(boton.parentElement?.className).toMatch(/pie/);
+    expect(boton.closest('.pie')).not.toBeNull();
     await u.click(screen.getByRole('button', { name: 'Agregar uno' }));
     expect(screen.getByRole('button', { name: /Agregar a mi orden · \$290\.00/ })).toBeInTheDocument();
     await u.click(boton);

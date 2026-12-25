@@ -87,3 +87,22 @@ it('de los 403, cuántos platillos ganan un aviso con la regla 10', () => {
   });
   expect(ganan).toHaveLength(82);
 });
+
+// Enseñar «leche» en vez de «leche de coco o entera» sólo escoge con qué palabras se avisa: nunca si se avisa.
+// @ac AC-47.3
+it.each(['', ' o entera', ' o la de siempre', ', la tradicional', ' +$10', '. Leche de almendra', ', leche de coco o de vaca', ', harina de arroz o la normal', ', sin leche de soya'])(
+  'con «…%s», avisa en los mismos textos y alérgenos que nombra, que niega o en que hay otra leche u otra harina',
+  (cola) => {
+    const DE_OTRA = Object.entries(EXCEPCIONES).map(([alergeno, lista]) => ({ alergeno, frases: lista.split(', ').filter((f) => /^(?:leche|harina) /.test(f)).map(buscador) }));
+    const mal = TEXTOS.flatMap(([nombre, descripcion]) => {
+      const texto: [string, string] = [nombre, `${descripcion}${cola}`];
+      const { nombra, niega, dice } = alergenosDelTexto(texto);
+      const escrito = llano(texto.join('\n'));
+      const conOtra = DE_OTRA.filter(({ frases }) => frases.some((f) => escrito.search(f) >= 0));
+      const debe = [...new Set([...nombra, ...niega, ...conOtra].map((a) => a.alergeno))].sort();
+      const avisa = dice.map((d) => d.alergeno).sort();
+      return debe.join() === avisa.join() ? [] : [`${texto.join(' | ')}: ${avisa.join()} y no ${debe.join()}`];
+    });
+    expect(mal).toEqual([]);
+  },
+);

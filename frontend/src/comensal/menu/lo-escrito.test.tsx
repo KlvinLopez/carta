@@ -235,6 +235,21 @@ describe('AC-47.3 · «Dice "queso": pregunta»', () => {
   });
 });
 
+describe('AC-47.3 · cada platillo se lee por su cuenta', () => {
+  // @ac AC-47.3
+  it.each([['Del día'], [null]])('dos con la misma descripción (%j) y otro nombre: cada uno dice lo suyo', async (descripcion) => {
+    const menu = cartaDeLaSemilla();
+    Object.assign(platillo(menu, 'Limonada'), { nombre: 'Agua con queso', descripcion });
+    Object.assign(platillo(menu, 'Agua del día'), { nombre: 'Agua con crema', descripcion });
+    montarMenu({ menu, filtros: conAlergenos('lacteos') });
+    await listo();
+    expect(losDice().filter(([p]) => p!.startsWith('Agua'))).toEqual([
+      ['Agua con crema', 'Dice "crema": pregunta'],
+      ['Agua con queso', 'Dice "queso": pregunta'],
+    ]);
+  });
+});
+
 describe('AC-47.3 · lo que niega, y otra leche u otra harina (regla 10)', () => {
   // @ac AC-47.3
   it('sale una frase por filtro, también en un agotado, y se oye en el botón', async () => {
@@ -280,8 +295,20 @@ describe('AC-47.27 · la hoja de filtros no promete lo que Carta no sabe', () =>
     for (const name of ['Gluten', 'Lácteos', 'Huevo', 'Nueces y frutos secos', 'Cacahuate', 'Mariscos', 'Pescado', 'Soya']) {
       expect(within(grupo).getByRole('button', { name })).toBeInTheDocument();
     }
+    // Lo que la hoja dice, entero: una frase de más que prometa algo se nota aunque no esté en ninguna lista.
+    const textos = () => [...hoja.querySelectorAll('h1, h2, h3, p, button, li, [role="status"]')].map((el) => el.textContent);
+    const ALERGENOS = ['Gluten', 'Lácteos', 'Huevo', 'Nueces y frutos secos', 'Cacahuate', 'Mariscos', 'Pescado', 'Soya', 'Ajonjolí'];
+    const ETIQUETAS = ['Vegetariano', 'Vegano', 'Picante', 'Sin gluten', 'Temporada']; // las que puso este restaurante
+    const laHoja = (...botones: string[]) => {
+      expect(grupo.closest('section')!.textContent).toBe(['Alérgenos que evitas', ...ALERGENOS].join(''));
+      const dice = ['Filtrar el menú', 'Se guardan sólo en tu teléfono.', '×', 'Alérgenos que evitas', ...ALERGENOS, 'Sólo platillos', ...ETIQUETAS, 'La información de alérgenos la declara el restaurante. Ante cualquier duda, pregunta al personal.', ...botones];
+      expect(textos()).toEqual(dice);
+      expect(hoja.textContent).toBe(dice.join(''));
+    };
+    laHoja('Ver 22 platillos');
     nadaQuePrometa();
     await u.click(within(grupo).getByRole('button', { name: 'Lácteos' }));
+    laHoja('Ver 18 platillos', 'Quitar filtros');
     nadaQuePrometa();
     await u.click(within(hoja).getByRole('button', { name: 'Ver 18 platillos' }));
     nadaQuePrometa();

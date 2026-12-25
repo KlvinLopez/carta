@@ -42,24 +42,40 @@ const OTRA_LECHE = [
   'entera', 'deslactosada', 'descremada', 'semidescremada', 'light', 'normal', 'regular', 'evaporada', 'condensada', 'tradicional',
   'clasica', 'cabra',
 ].flatMap(conPlural);
+const OTRA_HARINA = ['normal', 'regular', 'tradicional', 'clasica', 'integral', 'blanca', 'refinada'].flatMap(conPlural);
+const deVaca = (t: Palabra[], i: number): boolean => t[i]!.llana === 'vaca' && /^(?:de|[yo])$/.test(t[i - 1]?.llana ?? '');
+
+/** Las frases del texto con una palabra que cumple. */
+const frasesCon = (t: Palabra[], cumple: (p: Palabra, i: number) => boolean): Set<number> => new Set(t.filter(cumple).map((p) => p.frase));
+const conOtraLeche = (t: Palabra[]): Set<number> => frasesCon(t, (p, i) => OTRA_LECHE.includes(p.llana) || deVaca(t, i));
 
 /** Las excepciones de la lista que empiezan en cada palabra. La leche y la harina, sólo si no puede haber otra. */
 function excepcionesDe(leido: Leido): (i: number) => Map<string, number> {
   const { palabras: t, trozos } = leido;
-  const deVaca = (i: number) => t[i]!.llana === 'vaca' && /^(?:de|[yo])$/.test(t[i - 1]?.llana ?? '');
-  const conOtraLeche = new Set(t.filter((p, i) => OTRA_LECHE.includes(p.llana) || deVaca(i)).map((p) => p.frase));
+  const conOtra = conOtraLeche(t);
   const hayOpcion = seOfrece(leido);
   return (i) => {
     const { llana, frase, trozo } = t[i]!;
     const esLeche = /^leches?$/.test(llana);
     const puedeHaberOtra = (esLeche || /^harinas?$/.test(llana)) && (hayOpcion || trozos[trozo]!.includes('$'));
-    return puedeHaberOtra || (esLeche && conOtraLeche.has(frase)) ? new Map() : frasesEn(NO_MARCAN, t, i);
+    return puedeHaberOtra || (esLeche && conOtra.has(frase)) ? new Map() : frasesEn(NO_MARCAN, t, i);
   };
 }
 
 /** «Leche de coco», «harina de arroz»: las excepciones que se enseñan enteras, marquen o no (regla 10). */
 const deOtraCosa = (t: Palabra[], i: number): Map<string, number> =>
   /^(?:leche|harina)s?$/.test(t[i]!.llana) ? frasesEn(NO_MARCAN, t, i) : new Map<string, number>();
+
+/** Si en la frase de esa leche o esa harina la carta ofrece además otra que sí puede llevarlo: «o entera», «o la de siempre». */
+function ofreceOtraDe(t: Palabra[]): (i: number) => boolean {
+  const conLeche = conOtraLeche(t);
+  const conHarina = frasesCon(t, (p) => OTRA_HARINA.includes(p.llana));
+  const conLaOtra = frasesCon(t, (p, i) => {
+    const antes = t[i - 1]?.llana === 'de' ? i - 1 : i;
+    return /^(?:las?|una|otras?|siempre)$/.test(p.llana) && (/^[ou]$/.test(t[antes - 1]?.llana ?? '') || t[antes]!.entre.includes('/'));
+  });
+  return (i) => conLaOtra.has(t[i]!.frase) || (t[i]!.llana.startsWith('leche') ? conLeche : conHarina).has(t[i]!.frase);
+}
 
 /** El nombre que puso el restaurante puede venir en plural («hongos», «raíces») y el texto en singular. */
 const conSingular = (palabra: string): string[] =>
@@ -82,6 +98,7 @@ export function lectorDe(propias: string[]): (textos: (string | null | undefined
     const leido = separar(texto);
     const { palabras: t, trozos } = leido;
     const excepcionesEn = excepcionesDe(leido);
+    const ofreceOtra = ofreceOtraDe(t);
     const { negadas, sinGluten } = negaciones(leido, nombran, excepcionesEn);
 
     // «Leche de coco» no es leche, pero sí coco: la excepción es de un alérgeno.
@@ -94,14 +111,19 @@ export function lectorDe(propias: string[]): (textos: (string | null | undefined
 
     const nombra = new Map<string, PalabraEscrita[]>();
     const niega = new Map<string, PalabraEscrita[]>();
-    // La primera palabra que nombra a cada uno sin empezar una frase de la regla 10, y la primera de esas frases.
+    // De cada uno, y en este orden de preferencia (regla 10): la primera palabra que lo nombra sin empezar una de esas frases,
+    // la «leche» o la «harina» de una frase que ofrece además otra, y la primera frase entera.
     const solas = new Map<string, string>();
+    const conOtra = new Map<string, string>();
     const frases = new Map<string, string>();
     const apuntar = (m: Map<string, string>, alergeno: string, frase: string) => void (m.has(alergeno) || m.set(alergeno, frase));
     t.forEach((palabra, i) => {
       const comoSeEscribio = (desde: number, largo: number) => texto.slice(t[desde]!.inicio, t[i + largo - 1]!.fin).replace(/\s+/g, ' ');
       const deOtra = deOtraCosa(t, i);
-      for (const [alergeno, largo] of deOtra) apuntar(frases, alergeno, comoSeEscribio(negadas.get(i) ?? i, largo));
+      for (const [alergeno, largo] of deOtra) {
+        if (!negadas.has(i) && ofreceOtra(i)) apuntar(conOtra, alergeno, comoSeEscribio(i, 1));
+        else apuntar(frases, alergeno, comoSeEscribio(negadas.get(i) ?? i, largo));
+      }
       for (const [alergeno, largo] of frasesEn(nombran, t, i, seguida)) {
         if (exceptuadas.has(`${alergeno} ${i}`)) continue;
         const escrita = { palabra: comoSeEscribio(i, largo), trozo: trozos[palabra.trozo]! };
@@ -113,7 +135,7 @@ export function lectorDe(propias: string[]): (textos: (string | null | undefined
       }
     });
     const enLista = (m: Map<string, PalabraEscrita[]>) => [...m].map(([alergeno, palabras]) => ({ alergeno, palabras }));
-    const dice = [...new Map([...frases, ...solas])].map(([alergeno, frase]) => ({ alergeno, frase }));
+    const dice = [...new Map([...frases, ...conOtra, ...solas])].map(([alergeno, frase]) => ({ alergeno, frase }));
     return { nombra: enLista(nombra), niega: enLista(niega), dice };
   };
 }

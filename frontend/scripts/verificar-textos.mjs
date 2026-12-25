@@ -16,7 +16,8 @@
  * pantalla enseña (`CALLADO`), también: vuelven tal cual al panel, no están escritos en su página y no salen en la carta.
  *
  * También **mide** que lo que hay que preguntar («Dice "sin queso": pregunta», T-4.91) se vea con cinco alérgenos filtrados,
- * en la tarjeta y al abrir el platillo, a 320 y 390 px y con la letra al 100 % y al 200 %, y que no saque el botón de agregar.
+ * en la tarjeta y al abrir el platillo, en teléfonos altos, bajos y de lado y con la letra al 100 % y al 200 %; que el pie donde
+ * va, también con el aviso de que no se pudo agregar, no saque ningún botón ni tape el platillo; y que se llegue con el teclado.
  *
  * Control: con la nota pintada como marcado (`dangerouslySetInnerHTML`), estas mismas comprobaciones la ven.
  */
@@ -32,7 +33,7 @@ import { DE_GOOGLE_CODIGO } from './google.mjs';
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 69;
+const PASOS = 86;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -241,33 +242,80 @@ const faltasEnLaTarjeta = (pagina, nombre) =>
   }, nombre);
 
 /**
- * Al abrir el platillo y sin bajar: el pie entero en la ventana, sus botones a la vista y sin nada encima, y cada frase
- * completa. `recorrer`: en una ventana donde no caben, se llega a la última dentro de su caja.
+ * Con el platillo abierto. Sin bajar: «← Menú» se puede tocar, el pie cabe entero en la ventana y cada botón suyo está a la
+ * vista y sin nada encima. Y recorriendo: cada renglón del platillo (nombre, descripción, alérgenos…) se ve entero alguna
+ * vez por encima del pie, y cada frase y el aviso de fallo, dentro de su caja. `todas`: las cinco frases, sin recorrer nada.
  */
-const faltasEnElPlatillo = (pagina, recorrer) =>
-  pagina.evaluate((conRecorrido) => {
-    const zona = document.getElementById('por-preguntar');
-    const pie = zona?.parentElement;
-    const lineas = [...(zona?.children ?? [])];
-    if (lineas.length !== 5) return [`${lineas.length} frases`];
-    const caja = (el) => el.getBoundingClientRect();
-    const faltas = [];
-    if (caja(pie).top < 0 || caja(pie).bottom > innerHeight + 1) faltas.push(`el pie va de ${Math.round(caja(pie).top)} a ${Math.round(caja(pie).bottom)} en ${innerHeight} px`);
-    const botones = [...pie.querySelectorAll('button')];
-    if (!botones.some((b) => b.textContent.startsWith('Agregar a mi orden'))) faltas.push('no está el botón de agregar');
-    for (const b of botones) {
-      const c = caja(b);
-      const encima = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2);
-      if (c.top < 0 || c.bottom > innerHeight + 1 || !b.contains(encima)) faltas.push(`no se alcanza «${b.textContent}»`);
-    }
-    const aLaVista = (p) => caja(p).top >= caja(zona).top - 1 && caja(p).bottom <= caja(zona).bottom + 1;
-    if (!conRecorrido) for (const p of lineas) if (!aLaVista(p)) faltas.push(`no se ve: ${p.textContent}`);
-    zona.scrollTop = zona.scrollHeight;
-    if (!aLaVista(lineas.at(-1))) faltas.push('no se llega a la última');
-    zona.scrollTop = 0;
-    for (const el of [zona, ...lineas, document.documentElement]) if (el.scrollWidth > el.clientWidth) faltas.push(`se sale a lo ancho: ${el.localName}`);
-    return faltas;
-  }, recorrer);
+const faltasEnElPlatillo = (pagina, { todas = false, conFallo = false }) =>
+  pagina.evaluate(
+    (o) => {
+      const faltas = [];
+      const caja = (el) => el.getBoundingClientRect();
+      const subir = (el, cumple) => {
+        let n = el;
+        while (n && !cumple(getComputedStyle(n))) n = n.parentElement;
+        return n;
+      };
+      const queSeRecorre = (el) => subir(el, (c) => /auto|scroll/.test(c.overflowY)) ?? document.scrollingElement;
+      const zona = document.getElementById('por-preguntar');
+      const frases = [...(zona?.children ?? [])];
+      if (frases.length !== 5) return [`${frases.length} frases`];
+      const pie = subir(zona, (c) => c.position === 'sticky');
+      const platillo = document.getElementById('titulo-platillo').closest('article');
+      const pagina = queSeRecorre(platillo);
+      const enSuCentro = (el) => el.contains(document.elementFromPoint(caja(el).left + caja(el).width / 2, caja(el).top + caja(el).height / 2));
+
+      /** Los renglones de `el` que no se ven enteros, recorriendo de 8 en 8 px lo que los contiene. */
+      const noSeLeen = (el, { sinRecorrer = false, piso = () => innerHeight } = {}) => {
+        const mueve = queSeRecorre(el);
+        const textos = [];
+        const letras = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        while (letras.nextNode()) textos.push(letras.currentNode);
+        const renglones = () =>
+          textos.flatMap((texto) => {
+            const trozo = document.createRange();
+            trozo.selectNodeContents(texto);
+            return [...trozo.getClientRects()].filter((c) => c.width > 1).map((c) => ({ c, texto }));
+          });
+        const vistos = new Set();
+        const mirar = () =>
+          renglones().forEach(({ c, texto }, i) => {
+            const encima = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2);
+            if (c.top >= Math.max(0, caja(mueve).top) - 1 && c.bottom <= Math.min(piso(), caja(mueve).bottom) + 1 && texto.parentElement.contains(encima)) vistos.add(i);
+          });
+        if (sinRecorrer) mirar();
+        else {
+          for (let y = 0; y <= mueve.scrollHeight - mueve.clientHeight + 8; y += 8) {
+            mueve.scrollTop = y;
+            mirar();
+          }
+          mueve.scrollTop = 0;
+        }
+        return renglones().flatMap(({ texto }, i) => (vistos.has(i) ? [] : [`el renglón ${i + 1} («${texto.data.slice(0, 24)}»)`]));
+      };
+
+      if (o.conFallo) {
+        const fallo = pie.querySelector('[role="alert"]');
+        if (!fallo) return ['no salió el aviso de fallo'];
+        const [primero] = noSeLeen(fallo, { sinRecorrer: true });
+        if (primero?.startsWith('el renglón 1 ')) faltas.push('el aviso de fallo no está a la vista al salir');
+        faltas.push(...noSeLeen(fallo).map((r) => `del aviso de fallo no se lee ${r}`));
+      }
+      pagina.scrollTop = 0;
+      const volver = [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Volver al menú' && pagina.contains(b));
+      if (!volver || !enSuCentro(volver)) faltas.push('«← Menú» no se puede tocar');
+      if (caja(pie).top < 0 || caja(pie).bottom > innerHeight + 1) faltas.push(`el pie va de ${Math.round(caja(pie).top)} a ${Math.round(caja(pie).bottom)} en ${innerHeight} px`);
+      const botones = [...pie.querySelectorAll('button')];
+      if (!botones.some((b) => b.textContent.startsWith('Agregar a mi orden'))) faltas.push('no está el botón de agregar');
+      for (const b of botones) if (caja(b).top < 0 || caja(b).bottom > innerHeight + 1 || !enSuCentro(b)) faltas.push(`no se alcanza «${b.textContent}»`);
+      if (o.todas) faltas.push(...noSeLeen(zona, { sinRecorrer: true }).map((r) => `sin recorrer no se lee ${r}`));
+      faltas.push(...noSeLeen(zona).map((r) => `de las frases no se lee ${r}`));
+      faltas.push(...noSeLeen(platillo, { piso: () => caja(pie).top }).map((r) => `bajo el pie se queda ${r}`));
+      for (const el of [queSeRecorre(zona), zona, ...frases, pagina, document.documentElement]) if (el.scrollWidth > el.clientWidth) faltas.push(`se sale a lo ancho: ${el.localName}`);
+      return faltas;
+    },
+    { todas, conFallo },
+  );
 
 /** Elementos que nacieron de un texto: nuestras páginas no llevan ningún atributo `on…` ni un script en línea. */
 const nacidosDeUnTexto = (pagina) =>
@@ -424,6 +472,19 @@ async function main() {
     await comensal.goto(`${origen}/m/${mesa.codigo}/platillo/${platillo.id}`);
     await mirar('el platillo', comensal, ['platillo', 'descripcion', 'alergeno', 'etiqueta']);
 
+    /** Desde la página de un comensal, con sus cookies: lo mismo que mandan sus botones. */
+    const enElTelefonoDe = (pagina) => async (metodo, ruta, cuerpo) => {
+      const r = await pagina.evaluate(
+        async (p) => {
+          const respuesta = await fetch(`/api/v1/p${p.ruta}`, { method: p.metodo, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p.cuerpo) });
+          return { estado: respuesta.status, datos: await respuesta.json().catch(() => null) };
+        },
+        { metodo, ruta, cuerpo },
+      );
+      if (r.estado !== 200 && r.estado !== 201) throw new Error(`${metodo} ${ruta}: HTTP ${r.estado} ${r.datos?.error?.codigo ?? ''}`);
+      return r.datos;
+    };
+
     // Con sus filtros puestos, lo que hay que preguntar (T-4.91). Son de otro teléfono: a éste no se le queda ninguno.
     const conFiltros = await contexto();
     await conFiltros.addInitScript((alergenos) => localStorage.setItem('carta:filtros:v1', JSON.stringify({ alergenos, etiquetas: [] })), SUS_FILTROS);
@@ -438,28 +499,61 @@ async function main() {
     }
     await alergico.goto(`${origen}/m/${mesa.codigo}/platillo/${conMarcado.id}`);
     await mirar('el platillo con filtros', alergico, ['loQueDice']);
-    await alergico.goto(`${origen}/m/${mesa.codigo}/platillo/${conCinco.id}`);
+    // Sentado en otra mesa, para que «Agregar» pueda fallar: sin red, que es el aviso más largo de los que da.
+    const otraMesa = servidor.mesas()[1];
+    await enElTelefonoDe(alergico)('POST', '/sesion/entrar', { codigo_mesa: otraMesa.codigo, cifras: (await sala.darEntrada(otraMesa.numero)).cifras });
+    await alergico.route('**/api/v1/p/orden/items', (ruta) => ruta.abort());
+    await alergico.goto(`${origen}/m/${otraMesa.codigo}/platillo/${conCinco.id}`);
     await alergico.locator('#por-preguntar p').nth(4).waitFor();
-    for (const [ancho, alto, letra] of [[320, 844, 100], [320, 844, 200], [390, 844, 100], [390, 844, 200], [320, 568, 200]]) {
+    const VENTANAS = [[320, 844], [390, 844], [320, 568], [375, 667], [844, 390]].flatMap(([ancho, alto]) => [[ancho, alto, 100], [ancho, alto, 200]]);
+    for (const [ancho, alto, letra] of VENTANAS) {
       await acomodar(alergico, ancho, alto, letra);
-      const faltas = await faltasEnElPlatillo(alergico, alto === 568);
+      const faltas = await faltasEnElPlatillo(alergico, { todas: alto === 844 });
       // @ac AC-47.3
-      comprobar(`el platillo a ${ancho} × ${alto} px y al ${letra} %: ${alto === 568 ? 'se llega a la última frase' : 'las cinco frases'} sin perder el botón de agregar`, faltas.length === 0, faltas.join('; '));
+      comprobar(`el platillo a ${ancho} × ${alto} px y al ${letra} %: se lee entero sobre el pie, y ${alto === 844 ? 'las cinco frases, a la vez' : 'se llega a las cinco frases'}`, faltas.length === 0, faltas.join('; '));
     }
+    for (const [ancho, alto, letra] of VENTANAS) {
+      await acomodar(alergico, ancho, alto, letra);
+      // Con la caja recorrida hasta el final: el aviso que sale tiene que verse.
+      await alergico.evaluate(() => {
+        for (let n = document.getElementById('por-preguntar'); n; n = n.parentElement) if (/auto|scroll/.test(getComputedStyle(n).overflowY)) n.scrollTop = n.scrollHeight;
+        [...document.querySelectorAll('button')].find((b) => b.textContent.startsWith('Agregar a mi orden')).click();
+      });
+      await alergico.getByRole('alert').filter({ hasText: 'Sin conexión' }).waitFor({ state: 'attached' });
+      const faltas = await faltasEnElPlatillo(alergico, { conFallo: true });
+      // @ac AC-47.3
+      comprobar(`el platillo a ${ancho} × ${alto} px y al ${letra} %, si no se pudo agregar: el aviso se lee y no tapa nada`, faltas.length === 0, faltas.join('; '));
+    }
+    // Con teclado: del título, con el tabulador, a la caja; y con las flechas se recorre.
+    await acomodar(alergico, 320, 568, 200);
+    const cajaDelPie = alergico.getByRole('group', { name: 'Avisos de este platillo' });
+    const enfocada = () => cajaDelPie.evaluate((el) => el === document.activeElement, null, { timeout: 2000 }).catch(() => false);
+    await alergico.locator('#titulo-platillo').focus();
+    for (let i = 0; i < 8 && !(await enfocada()); i += 1) await alergico.keyboard.press('Tab');
+    const alcanzada = await enfocada();
+    for (let i = 0; alcanzada && i < 4; i += 1) await alergico.keyboard.press('ArrowDown');
+    // @ac AC-47.3
+    comprobar('con el teclado se llega a los avisos del pie y se recorren', alcanzada && (await esperarA(() => cajaDelPie.evaluate((el) => el.scrollTop > 0), { plazo: 3000 })), alcanzada ? 'las flechas no la mueven' : 'el tabulador no llega');
     await conFiltros.close();
+    await sala.liberar(otraMesa.numero);
 
-    /** Desde la página del comensal, con sus cookies: lo mismo que mandan sus botones. */
-    const enSuTelefono = async (metodo, ruta, cuerpo) => {
-      const r = await comensal.evaluate(
-        async (p) => {
-          const respuesta = await fetch(`/api/v1/p${p.ruta}`, { method: p.metodo, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p.cuerpo) });
-          return { estado: respuesta.status, datos: await respuesta.json().catch(() => null) };
-        },
-        { metodo, ruta, cuerpo },
-      );
-      if (r.estado !== 200 && r.estado !== 201) throw new Error(`${metodo} ${ruta}: HTTP ${r.estado} ${r.datos?.error?.codigo ?? ''}`);
-      return r.datos;
-    };
+    // Agotado y sin nada que preguntar: el pie sigue ahí para el lector de pantalla, y no deja una franja vacía.
+    await admin('PATCH', `/platillos/${conCinco.id}`, { disponible: false });
+    await comensal.goto(`${origen}/m/${mesa.codigo}/platillo/${conCinco.id}`);
+    await comensal.getByText('Hoy no se puede pedir este platillo.').waitFor({ timeout: 60_000 }); // el menú guardado dura 30 s
+    const vacio = await comensal.evaluate(() => {
+      const zona = document.getElementById('por-preguntar');
+      const pie = zona.closest('[data-vacio="si"]');
+      if (!pie) return 'el pie no está vacío';
+      const { width, height } = pie.getBoundingClientRect();
+      const seOye = zona.getAttribute('aria-live') === 'polite' && zona.checkVisibility({ visibilityProperty: true }) && !zona.closest('[aria-hidden="true"]');
+      return [width * height > 0 && `mide ${width} × ${height}`, getComputedStyle(pie).boxShadow !== 'none' && 'deja una sombra', !seOye && 'la zona no se oye'].filter(Boolean).join('; ');
+    });
+    // @ac AC-47.3
+    comprobar('un agotado sin nada que preguntar no deja un pie vacío a la vista, y la zona que lo anunciaría está', vacio === '', vacio);
+    await admin('PATCH', `/platillos/${conCinco.id}`, { disponible: true });
+
+    const enSuTelefono = enElTelefonoDe(comensal);
     const { cifras } = await sala.darEntrada(mesa.numero);
     await enSuTelefono('POST', '/sesion/entrar', { codigo_mesa: mesa.codigo, cifras, orden: [{ platillo_id: platillo.id, cantidad: 1, notas: TEXTOS.notaArmada }] });
     await enSuTelefono('PATCH', '/miembro', { alias: TEXTOS.alias });

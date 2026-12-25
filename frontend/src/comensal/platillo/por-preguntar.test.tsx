@@ -1,15 +1,21 @@
 // T-4.91: al abrir el platillo se lee lo mismo que en su tarjeta, «Dice "queso": pregunta», junto con el botón de agregar.
 // Que se vea sin bajar la pantalla, con la letra grande y a 320 px, lo mide `scripts/verificar-textos.mjs` en un navegador.
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { crearMenuSemilla } from '../../mocks/servicioMenuComensalSimulado';
 import { PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
+import { crearServicioPlatilloSimulado } from '../../mocks/servicioPlatilloSimulado';
 import type { Filtros } from '../menu/filtros';
 import type { MenuPublico, PlatilloPublico } from '../menu/servicioMenu';
+import { INTERVALO_MENU_MS } from '../menu/useControladorMenu';
+import { analiticaFalsa } from '../menu/utilesPrueba';
 import { abrirMiOrden, montarMesa } from '../orden/utilesPrueba';
-import { atrasDelNavegador, asentar, espiarDesplazamiento, idDe, montarSesion, rutaMenu, rutaPlatillo } from './utilesPrueba';
+import { PlatilloVista } from './Platillo';
+import type { PlatilloDetalle, ServicioPlatillo } from './servicioPlatillo';
+import { atrasDelNavegador, asentar, espiarDesplazamiento, idDe, montarSesion, rutaMenu, rutaPlatillo, vistas } from './utilesPrueba';
 
 let desplazamiento: ReturnType<typeof espiarDesplazamiento>;
 beforeEach(() => {
@@ -56,14 +62,25 @@ describe('AC-47.3 · al abrir el platillo', () => {
 
   // @ac AC-47.3
   it.each(FILAS)('«%s» con %j: %j, igual que su tarjeta', async (descripcion, filtros, lineas) => {
-    const { u } = montarSesion(rutaMenu, { ...lasDos(carta({ descripcion })), filtros: con(...filtros) });
+    // El precio sólo lo trae el servidor: con él se sabe que ya contestó.
+    const { u, soltarDetalle } = montarSesion(rutaMenu, { menu: { menu: carta({ descripcion }) }, platillo: { menu: carta({ descripcion, precio: 321 }) }, filtros: con(...filtros), retener: ['detalle'] });
     await screen.findByRole('heading', { name: 'La Ceiba', level: 1 });
     expect(enLaTarjeta()).toEqual(lineas);
     await u.click(screen.getByRole('button', { name: `Ver ${NOMBRE}` }));
     await titulo();
+    expect(within(capa()).queryByText('$321.00')).toBeNull();
     expect(losDice()).toEqual(lineas);
-    await asentar(); // y con la respuesta del servidor, igual
+    soltarDetalle();
+    await within(capa()).findByText('$321.00'); // y con la respuesta del servidor, igual
     expect(losDice()).toEqual(lineas);
+  });
+
+  // @ac AC-47.3
+  it('lo que nombra el nombre del platillo también se dice', async () => {
+    const nombre = 'Tacos con queso';
+    montarSesion(rutaPlatillo(ID), { ...lasDos(carta({ nombre, descripcion: 'Con sal' })), filtros: con('lacteos') });
+    await titulo(nombre);
+    expect(losDice()).toEqual(['Dice "queso": pregunta']);
   });
 
   // @ac AC-47.3
@@ -117,14 +134,23 @@ describe('AC-47.3 · al abrir el platillo', () => {
     expect(within(capa()).queryByRole('button', { name: /^Agregar/ })).toBeNull();
     expect(losDice()).toEqual(['Dice "Sin queso": pregunta']);
     expect(within(capa()).getByText(/^Dice "/).closest('.pie')).not.toBeNull();
+    // Y se oye al abrir, como en uno que sí se puede pedir.
+    await waitFor(() => expect(screen.getByRole('heading', { name: NOMBRE, level: 1 })).toHaveFocus());
+    expect(screen.getByRole('heading', { name: NOMBRE, level: 1 })).toHaveAccessibleDescription('Dice "Sin queso": pregunta');
   });
 
   // @ac AC-47.3
-  it('agotado y sin nada que preguntar no deja un pie vacío', async () => {
+  it('agotado y sin nada que preguntar no deja un pie vacío a la vista: sólo la zona que lo anunciaría', async () => {
     montarSesion(rutaPlatillo(ID), { ...lasDos(carta({ descripcion: 'Con sal', disponible: false })), filtros: con('lacteos') });
     await titulo();
     await asentar();
-    expect(capa().querySelector('.pie')).toBeNull();
+    // Que `data-vacio` no se vea ni ocupe lugar lo mide `scripts/verificar-textos.mjs`: aquí no hay hojas de estilo.
+    const pie = capa().querySelector<HTMLElement>('.pie')!;
+    expect(pie).toHaveAttribute('data-vacio', 'si');
+    expect(pie).toHaveTextContent('');
+    expect(within(pie).queryByRole('button')).toBeNull();
+    expect(pie.querySelector('[tabindex]')).toBeNull();
+    expect(pie.querySelector('[aria-live="polite"]')).toBeEmptyDOMElement();
   });
 
   // @ac AC-47.3
@@ -151,6 +177,33 @@ describe('AC-47.3 · se lee sobre el texto que se ve ahí', () => {
     soltarDetalle();
     await within(capa()).findByText('Con mole de cacahuate');
     expect(losDice()).toEqual(['Dice "cacahuate": pregunta']);
+  });
+
+  // @ac AC-47.3
+  it('y un nombre más nuevo también', async () => {
+    const nuevo = 'Cochinita con crema';
+    const { soltarDetalle } = montarSesion(rutaPlatillo(ID), {
+      menu: { menu: carta({ descripcion: 'Con sal' }) },
+      platillo: { menu: carta({ nombre: nuevo, descripcion: 'Con sal' }) },
+      filtros: con('lacteos'),
+      retener: ['detalle'],
+    });
+    await titulo();
+    expect(losDice()).toEqual([]);
+    soltarDetalle();
+    await titulo(nuevo);
+    expect(losDice()).toEqual(['Dice "crema": pregunta']);
+  });
+
+  // @ac AC-47.3
+  it.each([
+    ['sin red', errorSimulado(0, 'SIN_RED'), /^Sin conexión\. Te mostramos lo que ya teníamos/],
+    ['con el servidor caído', errorSimulado(500, 'ERROR_INTERNO'), /^No pudimos actualizar el platillo/],
+  ])('si el detalle falla %s, se ve lo del menú y se sigue diciendo', async (_, error, aviso) => {
+    montarSesion(rutaPlatillo(ID), { menu: { menu: carta({ descripcion: 'Con queso' }) }, platillo: { error }, filtros: con('lacteos') });
+    await titulo();
+    expect(await within(capa()).findByText(aviso)).toBeInTheDocument();
+    expect(losDice()).toEqual(['Dice "queso": pregunta']);
   });
 
   // @ac AC-47.3
@@ -197,6 +250,137 @@ describe('AC-47.3 · se lee sobre el texto que se ve ahí', () => {
   });
 });
 
+describe('AC-47.3 · el restaurante lo cambia mientras el platillo está abierto', () => {
+  const filaDe = (menu: MenuPublico) => menu.categorias.flatMap((c) => c.platillos).find((p) => p.id === ID)!;
+
+  /** El platillo abierto y contestado por el servidor, con el reloj en la mano. */
+  async function abierto(antes: Partial<PlatilloPublico>, filtros = con('lacteos')) {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const m = montarSesion(rutaPlatillo(ID), { menu: { menu: carta(antes) }, platillo: { menu: carta(antes) }, filtros });
+    const h1 = await titulo();
+    await waitFor(() => expect(m.detalle.llamadas).toHaveLength(1));
+    await asentar();
+    return {
+      ...m,
+      h1,
+      /** El restaurante lo guarda. `solo`: a quién le llega. */
+      cambia(cambios: Partial<PlatilloPublico>, solo?: 'menu') {
+        m.menu.reemplazar(carta({ ...antes, ...cambios }));
+        if (solo !== 'menu') Object.assign(filaDe(m.detalle.menu), cambios);
+      },
+      /** La siguiente relectura del menú. */
+      async relee() {
+        await act(async () => void (await vi.advanceTimersByTimeAsync(INTERVALO_MENU_MS)));
+        await asentar();
+      },
+    };
+  }
+
+  // @ac AC-47.3
+  it('el texto: se lee el nuevo y se dice, sin esqueleto, sin mover nada y sin contar otra vista', async () => {
+    const { u, h1, cola, detalle, cambia, relee } = await abierto({ descripcion: 'Con sal' });
+    expect(losDice()).toEqual([]);
+    await u.click(within(capa()).getByRole('button', { name: 'Agregar uno' }));
+    const conFoco = document.activeElement;
+    capa().scrollTop = 120;
+    cambia({ descripcion: 'Con sal y queso' });
+    const soltar = detalle.retener(); // mientras el servidor contesta, ya se lee lo que trajo el menú
+    await relee();
+    expect(within(capa()).getByText('Con sal y queso')).toBeInTheDocument();
+    expect(losDice()).toEqual(['Dice "queso": pregunta']);
+    soltar();
+    await asentar();
+    expect(losDice()).toEqual(['Dice "queso": pregunta']);
+    expect(detalle.llamadas).toHaveLength(2);
+    expect(within(capa()).getByRole('heading', { level: 1 })).toBe(h1); // la misma pantalla, no otra
+    expect(conFoco).toHaveFocus();
+    expect(capa().scrollTop).toBe(120);
+    expect(within(capa()).getByRole('group', { name: 'Cantidad' })).toHaveTextContent('2');
+    expect(vistas(cola.registrar, 'dish_view')).toHaveLength(1);
+  });
+
+  // @ac AC-47.3
+  it('la marca: «Contiene: Lácteos», y ya no dice que no declaró nada', async () => {
+    const { cambia, relee } = await abierto({ descripcion: 'Con sal y queso' });
+    expect(within(capa()).getByText('El restaurante no declaró alérgenos en este platillo.')).toBeInTheDocument();
+    cambia({ alergenos: ['lacteos'] });
+    await relee();
+    expect(within(capa()).getByText(/^Contiene: Lácteos/)).toBeInTheDocument();
+    expect(within(capa()).queryByText(/no declaró/)).toBeNull();
+    expect(losDice()).toEqual([]);
+  });
+
+  // @ac AC-47.3
+  it('un menú igual, o en el que sólo cambió otro platillo o si queda, no vuelve a pedir nada', async () => {
+    const { menu, detalle, cambia, relee } = await abierto({ descripcion: 'Con sal' });
+    const leido = menu.llamadas.length;
+    await relee();
+    const otro = carta({ descripcion: 'Con sal' });
+    otro.categorias.flatMap((c) => c.platillos).find((p) => p.id !== ID)!.descripcion = 'Otra cosa';
+    menu.reemplazar(otro);
+    await relee();
+    cambia({ disponible: false });
+    await relee();
+    expect(menu.llamadas.length).toBeGreaterThanOrEqual(leido + 3);
+    expect(within(capa()).getByText('Agotado hoy')).toBeInTheDocument(); // eso ya lo dice el menú
+    expect(detalle.llamadas).toHaveLength(1);
+  });
+
+  // @ac AC-47.3
+  it('el menú se entera después que el detalle: no cambia nada ni se pide otra vez', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { menu, detalle } = montarSesion(rutaPlatillo(ID), { menu: { menu: carta({ descripcion: 'Con sal' }) }, platillo: { menu: carta({ descripcion: 'Con sal y queso' }) }, filtros: con('lacteos') });
+    await titulo();
+    await within(capa()).findByText('Con sal y queso');
+    menu.reemplazar(carta({ descripcion: 'Con sal y queso' }));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(INTERVALO_MENU_MS)));
+    await asentar();
+    expect(losDice()).toEqual(['Dice "queso": pregunta']);
+    expect(detalle.llamadas).toHaveLength(1);
+  });
+
+  // Una copia guardada puede llegar después de la nueva: por eso se le pregunta al servidor.
+  // @ac AC-47.3
+  it('si el menú trae una copia vieja, manda lo que contesta el servidor', async () => {
+    const { detalle, cambia, relee } = await abierto({ descripcion: 'Con sal y queso' });
+    cambia({ descripcion: 'Con sal' }, 'menu');
+    await relee();
+    expect(detalle.llamadas).toHaveLength(2);
+    expect(losDice()).toEqual(['Dice "queso": pregunta']);
+  });
+
+  // @ac AC-47.3
+  it.each([
+    ['sin red', errorSimulado(0, 'SIN_RED')],
+    ['con el servidor caído', errorSimulado(500, 'ERROR_INTERNO')],
+  ])('si esa petición falla %s, se queda lo del menú, que es lo nuevo', async (_, error) => {
+    const { detalle, cambia, relee } = await abierto({ descripcion: 'Con sal' });
+    cambia({ descripcion: 'Con sal y queso' });
+    detalle.fallarUnaVez(error);
+    await relee();
+    expect(detalle.llamadas).toHaveLength(2);
+    expect(within(capa()).getByText('Con sal y queso')).toBeInTheDocument();
+    expect(losDice()).toEqual(['Dice "queso": pregunta']);
+    // Lo que se ve está al día: ni un aviso que diga otra cosa ni un salto de la página.
+    expect(within(capa()).queryByRole('button', { name: /^Reintentar/ })).toBeNull();
+  });
+
+  // @ac AC-47.3
+  it('si cambia antes de que el servidor conteste la primera vez, no gana lo que ya venía en camino', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const contestan: ((p: PlatilloDetalle) => void)[] = [];
+    const servicioPlatillo: ServicioPlatillo = { platillo: () => new Promise((listo) => contestan.push(listo)) };
+    const antes = carta({ descripcion: 'Con sal' });
+    const { menu } = montarSesion(rutaPlatillo(ID), { menu: { menu: antes }, servicioPlatillo, filtros: con('lacteos') });
+    await titulo();
+    menu.reemplazar(carta({ descripcion: 'Con sal y queso' }));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(INTERVALO_MENU_MS)));
+    await act(async () => contestan[0]!({ ...filaDe(antes) }));
+    expect(contestan).toHaveLength(2);
+    expect(losDice()).toEqual(['Dice "queso": pregunta']);
+  });
+});
+
 describe('AC-47.3 · con el lector de pantalla', () => {
   // @ac AC-47.3
   it('se lee al abrir: es la descripción del título, que recibe el foco', async () => {
@@ -208,20 +392,139 @@ describe('AC-47.3 · con el lector de pantalla', () => {
 
   // El foco ya estaba en el título: lo que llega después se anuncia en su propia zona.
   // @ac AC-47.3
-  it('si cambia con la respuesta del servidor, se anuncia', async () => {
+  it.each([true, false])('si cambia con la respuesta del servidor, se anuncia (disponible: %j)', async (disponible) => {
     const { soltarDetalle } = montarSesion(rutaPlatillo(ID), {
-      menu: { menu: carta({ descripcion: 'Con sal' }) },
-      platillo: { menu: carta({ descripcion: 'Con sal y queso' }) },
+      menu: { menu: carta({ descripcion: 'Con sal', disponible }) },
+      platillo: { menu: carta({ descripcion: 'Con sal y queso', disponible }) },
       filtros: con('lacteos'),
       retener: ['detalle'],
     });
     await titulo();
-    const pie = within(capa()).getByRole('button', { name: /^Agregar a mi orden/ }).closest('.pie')!;
-    const zona = pie.querySelector('[aria-live="polite"]')!;
+    const zona = capa().querySelector('.pie [aria-live="polite"]')!;
     expect(zona).toBeEmptyDOMElement();
     soltarDetalle();
     const linea = await within(capa()).findByText('Dice "queso": pregunta');
+    expect(zona).toBeInTheDocument();
     expect(zona).toContainElement(linea);
+  });
+
+  // @ac AC-47.3
+  it.each([
+    ['se agota', true],
+    ['vuelve a haber', false],
+  ])('y si además %s en ese momento, la zona es la misma', async (_, antes) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { menu } = montarSesion(rutaPlatillo(ID), {
+      menu: { menu: carta({ descripcion: 'Con sal', disponible: antes }) },
+      platillo: { error: errorSimulado(500, 'ERROR_INTERNO') },
+      filtros: con('lacteos'),
+    });
+    await titulo();
+    await asentar();
+    const zona = capa().querySelector('.pie [aria-live="polite"]')!;
+    expect(zona).toBeEmptyDOMElement();
+    menu.reemplazar(carta({ descripcion: 'Con sal y queso', disponible: !antes }));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(INTERVALO_MENU_MS)));
+    expect(within(capa()).queryAllByText('Agotado hoy')).toHaveLength(antes ? 1 : 0);
+    expect(zona).toBeInTheDocument();
+    expect(zona).toContainElement(within(capa()).getByText('Dice "queso": pregunta'));
+  });
+});
+
+describe('AC-47.3 · los avisos del pie, en una caja que se recorre', () => {
+  const NO_SE_AGREGO = 'Sin conexión. Podrás agregarlo cuando vuelva la red.';
+  /** Sólo el platillo, con frases o sin ellas y con «Agregar» fallando siempre. */
+  async function platilloSuelto(frases: string[]) {
+    const { servicio } = crearServicioPlatilloSimulado({ menu: carta({}) });
+    const vista = (f: string[]) => <PlatilloVista id={ID} servicio={servicio} analitica={analiticaFalsa().analitica} onAgregar={() => Promise.resolve(false)} avisoOrden={NO_SE_AGREGO} porPreguntar={() => f} onVolver={() => undefined} />;
+    const { rerender } = render(vista(frases));
+    await titulo();
+    return { u: userEvent.setup(), cambian: (f: string[]) => rerender(vista(f)) };
+  }
+  const laCaja = () => screen.queryByRole('group', { name: 'Avisos de este platillo' });
+
+  // @ac AC-47.3
+  it('tiene nombre y se llega con el teclado: del título, a ella y luego a los botones', async () => {
+    const { u } = await platilloSuelto(['sin queso', 'yema']);
+    expect(within(laCaja()!).getAllByText(/^Dice "/)).toHaveLength(2);
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+    await u.tab();
+    expect(laCaja()).toHaveFocus();
+    await u.tab({ shift: true });
+    await u.tab();
+    await u.tab();
+    expect(screen.getByRole('button', { name: 'Agregar uno' })).toHaveFocus(); // «Quitar uno» está apagado: hay una pieza
+  });
+
+  // @ac AC-47.3
+  it('sin nada que decir no hay caja ni parada del teclado, y la zona que anuncia sigue ahí', async () => {
+    await platilloSuelto([]);
+    expect(laCaja()).toBeNull();
+    expect(document.querySelector('.pie [tabindex="0"]')).toBeNull();
+    expect(document.querySelector('.pie [aria-live="polite"]')).toBeEmptyDOMElement();
+  });
+
+  // @ac AC-47.3
+  it('si no se pudo agregar, se dice en la misma caja, arriba y a la vista aunque estuviera recorrida', async () => {
+    const { u, cambian } = await platilloSuelto(['sin queso', 'yema']);
+    laCaja()!.scrollTop = 40;
+    await u.click(screen.getByRole('button', { name: /^Agregar a mi orden/ }));
+    const aviso = await within(laCaja()!).findByRole('alert');
+    expect(aviso).toHaveTextContent(NO_SE_AGREGO);
+    expect([...laCaja()!.querySelectorAll('p')].map((p) => p.textContent)).toEqual([NO_SE_AGREGO, 'Dice "sin queso": pregunta', 'Dice "yema": pregunta']);
+    expect(laCaja()!.scrollTop).toBe(0);
+    // Y se queda donde la persona la deje: ni cambiar la cantidad ni un menú que se vuelve a leer la mueven.
+    laCaja()!.scrollTop = 25;
+    await u.click(screen.getByRole('button', { name: 'Agregar uno' }));
+    cambian(['queso', 'yema']);
+    expect(within(laCaja()!).getByText('Dice "queso": pregunta')).toBeInTheDocument();
+    expect(laCaja()!.scrollTop).toBe(25);
+  });
+});
+
+describe('AC-47.3 · mientras se agrega y después', () => {
+  const FRASES = ['Dice "sin queso": pregunta'];
+  const NO_SE_AGREGO = 'Sin conexión. Podrás agregarlo cuando vuelva la red.';
+
+  // @ac AC-47.3
+  it.each([
+    ['se agregó', true],
+    ['no se pudo', false],
+  ])('sigue ahí mientras el servidor contesta y cuando %s', async (_, bien) => {
+    const { servicio } = crearServicioPlatilloSimulado({ menu: carta({}) });
+    let contestar: (ok: boolean) => void = () => undefined;
+    const onAgregar = () => new Promise<boolean>((listo) => (contestar = listo));
+    render(
+      <div className="capa">
+        <PlatilloVista id={ID} servicio={servicio} analitica={analiticaFalsa().analitica} onAgregar={onAgregar} avisoOrden={NO_SE_AGREGO} porPreguntar={() => ['sin queso']} onVolver={() => undefined} />
+      </div>,
+    );
+    await titulo();
+    const u = userEvent.setup();
+    const boton = screen.getByRole('button', { name: /^Agregar a mi orden/ });
+    await u.click(boton);
+    expect(boton).toBeDisabled(); // en camino
+    expect(losDice()).toEqual(FRASES);
+    await act(async () => contestar(bien));
+    expect(await screen.findByText(bien ? 'Agregado a tu orden' : NO_SE_AGREGO)).toBeInTheDocument();
+    expect(losDice()).toEqual(FRASES);
+  });
+
+  // @ac AC-47.3
+  it('un aviso de que no se pudo no vuelve a salir si se agota y luego vuelve a haber', async () => {
+    const { servicio } = crearServicioPlatilloSimulado({ menu: carta({}) });
+    const vista = (disponible: boolean) => (
+      <PlatilloVista id={ID} servicio={servicio} enMemoria={{ ...carta({ disponible }).categorias.flatMap((c) => c.platillos).find((p) => p.id === ID)!, categoria_nombre: 'Platos fuertes' }} analitica={analiticaFalsa().analitica} onAgregar={() => Promise.resolve(false)} avisoOrden={NO_SE_AGREGO} porPreguntar={() => ['sin queso']} onVolver={() => undefined} />
+    );
+    const { rerender } = render(vista(true));
+    await titulo();
+    await userEvent.setup().click(screen.getByRole('button', { name: /^Agregar a mi orden/ }));
+    expect(await screen.findByText(NO_SE_AGREGO)).toBeInTheDocument();
+    rerender(vista(false));
+    expect(screen.queryByText(NO_SE_AGREGO)).toBeNull();
+    rerender(vista(true));
+    expect(screen.getByRole('button', { name: /^Agregar a mi orden/ })).toBeEnabled();
+    expect(screen.queryByText(NO_SE_AGREGO)).toBeNull();
   });
 });
 
@@ -261,6 +564,24 @@ describe('AC-47.3 · en la mesa', () => {
     const cerrada = await within(capa()).findByText('Tu cuenta está cerrada: ya no puedes agregar platillos.');
     const pie = cerrada.closest<HTMLElement>('.pie')!;
     expect(await within(pie).findByText('Dice "sin mayonesa ni queso": pregunta')).toBeInTheDocument();
+  });
+
+  // @ac AC-47.3
+  it('agotado y con mi cuenta cerrada a la vez, también', async () => {
+    const { u, cuenta, menu, nombre } = await conFiltro();
+    cuenta.cerrarPorPersonal('Marisol');
+    await screen.findByRole('dialog');
+    await u.keyboard('{Escape}');
+    await u.click((await screen.findAllByRole('button', { name: `Ver ${nombre}` }))[0]!);
+    await within(capa()).findByText('Dice "sin mayonesa ni queso": pregunta');
+    // Se agota con el platillo abierto: desde el menú, uno agotado ya no se abre.
+    const agotado = crearMenuSemilla();
+    agotado.categorias.flatMap((c) => c.platillos).find((p) => p.id === PLATILLO_B)!.disponible = false;
+    menu.reemplazar(agotado);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(INTERVALO_MENU_MS)));
+    expect(within(capa()).getByText('Hoy no se puede pedir este platillo.')).toBeInTheDocument();
+    expect(within(capa()).getByText('Dice "sin mayonesa ni queso": pregunta')).toBeInTheDocument();
+    expect(within(capa()).queryByRole('button', { name: /^Agregar/ })).toBeNull();
   });
 });
 

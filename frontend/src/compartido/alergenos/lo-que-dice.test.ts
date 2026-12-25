@@ -31,6 +31,8 @@ describe('T-4.91 · regla 10: lo que el texto niega sale con su «sin»', () => 
     // La primera, si hay varias
     ['Taco sin queso, sin crema', 'lacteos', 'sin queso'],
     ['Taco sin queso ni crema', 'lacteos', 'sin queso'],
+    // Y sólo la suya: la cadena de antes habla de otra cosa
+    ['Taco sin huevo, sin queso', 'lacteos', 'sin queso'],
     ['Taco sin cebolla. Sin queso', 'lacteos', 'Sin queso'],
     // Un espacio de más no se ve
     ['Taco sin   queso', 'lacteos', 'sin queso'],
@@ -79,14 +81,13 @@ describe('T-4.91 · regla 10: otra leche y otra harina salen enteras', () => {
     expect(dice(`Con ${frase}, sal`, alergeno)).toBe(frase);
     expect(dice(`Con ${frase} +$10`, alergeno)).toBe(frase);
     expect(dice(`Disponible con ${frase}`, alergeno)).toBe(frase);
-    expect(dice(`Con ${frase} o la de siempre`, alergeno)).toBe(frase);
+    expect(dice(`Con ${frase} o fruta`, alergeno)).toBe(frase);
   });
 
   // @ac AC-47.3
   it.each([
     ['Latte. Leche de almendra +$10', 'lacteos', 'Leche de almendra'],
     ['Latte. Leches de almendras', 'lacteos', 'Leches de almendras'],
-    ['Flan. Leche de coco, condensada', 'lacteos', 'Leche de coco'],
     ['LECHE DE COCO', 'lacteos', 'LECHE DE COCO'],
     // Negada, también con su «sin»
     ['Latte sin leche de almendra', 'lacteos', 'sin leche de almendra'],
@@ -97,6 +98,45 @@ describe('T-4.91 · regla 10: otra leche y otra harina salen enteras', () => {
     ['Harina de almendra, sin gluten', 'gluten', 'Harina de almendra'],
     ['Pan sin gluten: harina de almendra', 'gluten', 'sin gluten'],
   ])('«%s» con %s: «%s»', (texto, alergeno, frase) => expect(dice(texto, alergeno)).toBe(frase));
+
+  // «Dice "leche de coco"» tranquiliza a quien lee: si en esa frase también hay de vaca, avisa menos que «leche».
+  // @ac AC-47.3
+  it.each([
+    ['Leche de coco o entera', 'lacteos', 'Leche'],
+    ['Leche de almendra, de coco o de vaca', 'lacteos', 'Leche'],
+    ['Con leche de coco (o de vaca si lo prefieres)', 'lacteos', 'leche'],
+    ['Leche de avena, regular o deslactosada', 'lacteos', 'Leche'],
+    ['Flan. Leche de coco, condensada', 'lacteos', 'Leche'],
+    ['Con leche de coco o la de siempre', 'lacteos', 'leche'],
+    ['Harina de arroz o la tradicional', 'gluten', 'Harina'],
+    ['Leche de almendra +$10 o entera', 'lacteos', 'Leche'],
+    // «La de siempre», también al final de una lista en la que nada marca
+    ['Leche de coco, de almendra o la de siempre', 'lacteos', 'Leche'],
+    ['Leche de coco / la de la casa', 'lacteos', 'Leche'],
+    ['Leche de soya u otra', 'lacteos', 'Leche'],
+    ['Harina de maíz o la de siempre', 'gluten', 'Harina'],
+    ['Harina de coco, integral', 'gluten', 'Harina'],
+    // La primera palabra que avisa, si hay varias
+    ['Crema, leche de coco o entera', 'lacteos', 'Crema'],
+    ['Sin queso, leche de coco o entera', 'lacteos', 'leche'],
+    ['Leche de coco o entera, queso', 'lacteos', 'queso'],
+  ])('si además ofrece otra que sí puede llevarlo, la palabra sola: «%s» con %s, «%s»', (texto, alergeno, palabra) => expect(dice(texto, alergeno)).toBe(palabra));
+
+  // @ac AC-47.3
+  it.each([
+    ['Latte. Leche de almendra +$10', 'lacteos', 'Leche de almendra'],
+    ['Disponible con leche de almendra', 'lacteos', 'leche de almendra'],
+    ['Leche de coco +$10', 'lacteos', 'Leche de coco'],
+    ['Leche de tigre o aguachile', 'lacteos', 'Leche de tigre'],
+    ['Leche de coco o de almendra', 'lacteos', 'Leche de coco'],
+    ['Harina de arroz o maíz', 'gluten', 'Harina de arroz'],
+    // Lo ofrece otra frase
+    ['Café regular. Leche de coco', 'lacteos', 'Leche de coco'],
+    ['Pan integral. Harina de arroz', 'gluten', 'Pan'],
+    ['Tarta integral. Harina de arroz', 'gluten', 'Harina de arroz'],
+    // Lo negado no cambia
+    ['Licuado sin leche de almendra, con mango o la fruta de temporada', 'lacteos', 'sin leche de almendra'],
+  ])('si no ofrece otra, la frase entera: «%s» con %s, «%s»', (texto, alergeno, frase) => expect(dice(texto, alergeno)).toBe(frase));
 
   // Lo que la leche o la harina sí nombran de otro alérgeno sale como siempre: su palabra.
   // @ac AC-47.3

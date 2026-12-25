@@ -183,7 +183,6 @@ function DetalleListo({ platillo, porPreguntar = [], aviso, onReintentar, onAgre
   const titulo = useFocoEnTitulo();
   const agotado = !platillo.disponible;
   const alergenos = platillo.alergenos.map(nombreDeClave);
-  const pregunta = <PorPreguntar id="por-preguntar" frases={porPreguntar} enElPie />;
   return (
     <Pantalla className={estilos.detalle}>
       <div className={estilos.barra}>
@@ -245,29 +244,60 @@ function DetalleListo({ platillo, porPreguntar = [], aviso, onReintentar, onAgre
       {/* Fijo abajo en todas las pantallas (decisión de Calvin del 12 de noviembre): nunca queda bajo el pliegue. */}
       {/* Con la cuenta cerrada tampoco hay «Ver mi orden»: esa hoja ofrece pedir. */}
       {/* Lo que hay que preguntar va en el pie, no en el texto: se lee al decidir y sin bajar (AC-47.3). */}
-      {agotado ? (
-        porPreguntar.length > 0 && <div className={ordenEstilos.pie}>{pregunta}</div>
-      ) : cuentaCerrada ? (
-        <div className={ordenEstilos.pie}>
-          {pregunta}
-          <p className={ordenEstilos.avisoPie} role="status">
-            Tu cuenta está cerrada: ya no puedes agregar platillos.
-          </p>
-        </div>
-      ) : (
-        <PieAgregar platilloId={platillo.id} precio={Number(platillo.precio)} pregunta={pregunta} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} />
-      )}
+      <Pie platillo={platillo} porPreguntar={porPreguntar} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} />
     </Pantalla>
   );
 }
 
-function PieAgregar({ platilloId, precio, pregunta, onAgregar, onVerOrden, avisoOrden }: { platilloId: string; precio: number; pregunta: ReactNode; onAgregar?: PropsPlatilloVista['onAgregar']; onVerOrden?: () => void; avisoOrden?: string | null }) {
+/**
+ * Los avisos del pie, en una sola caja con tope de alto: por qué no se pudo agregar (o que la cuenta está cerrada) y por qué
+ * hay que preguntar. Lo que no cabe se recorre dentro, también con el teclado; lo que acaba de pasar va arriba y a la vista.
+ */
+function AvisosDelPie({ mensaje = null, rol = 'alert', frases }: { mensaje?: string | null; rol?: 'alert' | 'status'; frases: string[] }) {
+  const caja = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (mensaje && caja.current) caja.current.scrollTop = 0;
+  }, [mensaje]);
+  const vacia = !mensaje && frases.length === 0;
+  return (
+    <div ref={caja} className={estilos.avisos} data-vacia={vacia ? 'si' : 'no'} {...(!vacia && { role: 'group', 'aria-label': 'Avisos de este platillo', tabIndex: 0 })}>
+      {mensaje && (
+        <p key={rol} className={estilos.mensaje} role={rol}>
+          {mensaje}
+        </p>
+      )}
+      <PorPreguntar id="por-preguntar" frases={frases} enElPie />
+    </div>
+  );
+}
+
+type PropsPie = Pick<PropsPlatilloVista, 'onAgregar' | 'onVerOrden'>;
+
+/**
+ * El pie es uno solo, se pueda pedir o no: la zona que anuncia lo que hay que preguntar tiene que estar desde antes de que
+ * cambie, también en un agotado y al agotarse. Sin nada que decir ni que tocar no se ve.
+ */
+function Pie({ platillo, porPreguntar, onAgregar, onVerOrden, avisoOrden = null, cuentaCerrada }: PropsPie & { platillo: PlatilloVisto; porPreguntar: string[]; avisoOrden?: string | null; cuentaCerrada: boolean }) {
+  const [fallo, setFallo] = useState(false);
+  const agotado = !platillo.disponible;
+  const cerrada = cuentaCerrada && !agotado;
+  const sePide = !agotado && !cuentaCerrada;
+  // Lo que falló antes no vuelve a salir cuando vuelve a haber.
+  if (fallo && !sePide) setFallo(false);
+  return (
+    <div className={`${ordenEstilos.pie} ${estilos.pie}`} data-vacio={agotado && porPreguntar.length === 0 ? 'si' : 'no'}>
+      <AvisosDelPie rol={cerrada ? 'status' : 'alert'} mensaje={cerrada ? 'Tu cuenta está cerrada: ya no puedes agregar platillos.' : fallo ? avisoOrden : null} frases={porPreguntar} />
+      {sePide && <Agregar platilloId={platillo.id} precio={Number(platillo.precio)} onAgregar={onAgregar} onVerOrden={onVerOrden} onFallo={setFallo} />}
+    </div>
+  );
+}
+
+function Agregar({ platilloId, precio, onAgregar, onVerOrden, onFallo }: PropsPie & { platilloId: string; precio: number; onFallo: (fallo: boolean) => void }) {
   const [cantidad, setCantidad] = useState(1);
   const [agregado, setAgregado] = useState(false);
   // Cada éxito vuelve a montar el aviso: el anterior ya salió (animación `forwards` con `visibility: hidden`).
   const [avisos, setAvisos] = useState(0);
   const [enCurso, setEnCurso] = useState(false);
-  const [fallo, setFallo] = useState(false);
   const cambiar = (n: number) => {
     setAgregado(false);
     setCantidad(n);
@@ -275,18 +305,17 @@ function PieAgregar({ platilloId, precio, pregunta, onAgregar, onVerOrden, aviso
   const agregar = async () => {
     if (!onAgregar || enCurso) return;
     setEnCurso(true);
-    setFallo(false);
+    onFallo(false);
     const ok = await onAgregar(platilloId, cantidad);
     setEnCurso(false);
     setAgregado(ok);
     if (ok) setAvisos((n) => n + 1);
-    setFallo(!ok);
+    onFallo(!ok);
     if (ok) setCantidad(1);
   };
   const total = Number.isFinite(precio) ? cantidad * precio : null;
   return (
-    <div className={ordenEstilos.pie}>
-      {pregunta}
+    <div className={estilos.botones}>
       {onAgregar && (
         <div className={ordenEstilos.paso} role="group" aria-label="Cantidad">
           <button type="button" className={ordenEstilos.pasoBoton} aria-label="Quitar uno" disabled={cantidad <= 1} onClick={() => cambiar(cantidad - 1)}>
@@ -301,11 +330,6 @@ function PieAgregar({ platilloId, precio, pregunta, onAgregar, onVerOrden, aviso
       <Boton ancho disabled={!onAgregar || enCurso} className={ordenEstilos.pieAgregar} onClick={() => void agregar()}>
         {onAgregar ? `Agregar a mi orden${total !== null ? ` · ${formatearPrecio(total)}` : ''}` : 'Agregar a mi orden · Pronto'}
       </Boton>
-      {fallo && avisoOrden && (
-        <p className={ordenEstilos.avisoPie} role="alert">
-          {avisoOrden}
-        </p>
-      )}
       {agregado && (
         <p key={avisos} className={ordenEstilos.agregado} role="status">
           Agregado a tu orden
