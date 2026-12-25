@@ -69,9 +69,9 @@ from app.services.telefonos_comun import (
     texto_de_comandas,
 )
 
-# Lo que el servicio contestó y no deja esperar que el siguiente le llegue: ese aparato no cuenta como
-# alguien que puede recibir (AC-45.33).
-NO_LE_LLEGAN = frozenset({Que.YA_NO_EXISTE, Que.RECHAZADO})
+# Lo que no deja esperar que le llegue: ese aparato no cuenta como alguien que puede recibir (AC-45.33). El
+# que se intentó y no se sabe si salió (`Que.QUIZA`) sí cuenta.
+NO_LE_LLEGAN = frozenset({Que.YA_NO_EXISTE, Que.RECHAZADO, Que.NO_SE_LLAMO})
 
 
 def _pide_el_pin() -> ErrorCarta:

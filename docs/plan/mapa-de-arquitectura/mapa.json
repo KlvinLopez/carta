@@ -2614,7 +2614,7 @@
         },
         {
           "tipo": "error",
-          "t": "En Sentry, `AvisoACarta`: `restaurante sin ninguna vía para sus avisos` (una vez cada 24 h por restaurante), `notificación no aceptada` (una por hora y tipo) y, con el correo apagado, `comandas sin atender en varios restaurantes a la vez` (una vez cada 24 h).",
+          "t": "En Sentry, `AvisoACarta`: `restaurante sin ninguna vía para sus avisos` (una vez cada 24 h por restaurante), `notificación no aceptada` (una por hora y tipo) y, con el correo apagado o sin `ALERTAS_CORREO_PARA`, `comandas sin atender en varios restaurantes a la vez` (una vez cada 24 h, y antes si son al menos el doble).",
           "fuente": "app/services/alertas.py (`PAUSA_DEL_EVENTO_S`)"
         },
         {

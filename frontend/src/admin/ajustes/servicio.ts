@@ -54,7 +54,7 @@ const CORREO =
 export const esCorreo = (texto: string): boolean => CORREO.test(texto);
 
 /** Para qué es el correo (T-4.29). Los minutos son `G1_UMBRAL_MINUTOS`: los ata `tests/unit/test_cableado_observabilidad.py`. */
-export const PARA_QUE_EL_CORREO = 'Aquí te avisamos si una comanda lleva más de 10 minutos sin atender.';
+export const PARA_QUE_EL_CORREO = 'Aquí te avisamos si una comanda se queda sin atender.';
 
 /** Qué le falta al correo que escribió el dueño; `null` si está bien o vacío (es opcional). */
 export function problemaDelCorreo(texto: string): string | null {

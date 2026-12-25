@@ -322,6 +322,7 @@ class Que(StrEnum):
     RECHAZADO = "rechazado"  # quizá es un error de Carta: no se borra
     ESPERAR = "esperar"
     QUIZA = "quiza"  # 5xx o nada
+    NO_SE_LLAMO = "no_se_llamo"  # lo dice quien reparte (`alertas._Conducto`), nunca un servicio
 
 
 @dataclass(frozen=True, slots=True)

@@ -142,9 +142,11 @@ La revisión es la de T-4.29: un solo proceso, cada 5 minutos más lo que tarde 
 | 429 | Espera lo que diga `Retry-After`, una hora como mucho. Mientras, correo |
 | 5xx o sin respuesta | Quizá salió. Sigue la revisión siguiente, como si no confirmara |
 
-Cada teléfono responde sólo por sí mismo. Un fallo que no sea 404 ni 410 da un evento de Sentry por hora y tipo, sin decir de quién es. Si la ronda se queda sin tiempo antes del turno de un restaurante, el correo sale igual en la siguiente.
+Cada teléfono responde sólo por sí mismo, y **cada servicio también**: los tres tienen su propio turno de 8 envíos a la vez, y al que deja vencer 8 plazos seguidos [supuesto] no se le llama más en esa revisión. Lo que se saltó por eso o por falta de tiempo se intenta en la siguiente, primero, y mientras no cuenta como alguien que puede recibir: si era todo el personal, le suena ya al dueño (§10). Un envío que sí se intentó y no se sabe si salió cuenta.
 
-**Si no queda ninguna vía,** Pedidos enseña fijo «Nadie va a recibir avisos de este restaurante», la línea del registro de T-4.29 se conserva y a Carta le llega un evento por restaurante cada 24 horas, sólo con su id. Un teléfono es vía si confirmó la de prueba y su llave es la vigente; un correo, si está comprobado y hay `RESEND_API_KEY`.
+Lo que no sea un 404 ni un 410 da un evento de Sentry al cerrar los envíos de la revisión: uno por servicio y qué contestó, una vez por hora, con cuántos fueron («12 de 14 envíos») y sin decir de quién. Un servicio que no contesta es uno solo. Si la ronda se queda sin tiempo antes del turno de un restaurante, el correo sale igual en la siguiente.
+
+**Si no queda ninguna vía,** Pedidos enseña fijo «Nadie va a recibir avisos de este restaurante», la línea del registro de T-4.29 se conserva y a Carta le llega un evento por restaurante cada 24 horas, sólo con su id, y como mucho 10 por revisión [supuesto]: los demás, en la siguiente. Un teléfono es vía si confirmó la de prueba y su llave es la vigente, aunque su servicio lo rechace (eso ya es otro evento); un correo, si está comprobado y hay `RESEND_API_KEY`; y para Carta también un aparato del personal en turno (§10).
 
 **Lo que dice el modelo de la regla** [medido]: 20,000 noches al azar, una dueña con dos restaurantes, 278,329 comandas, teléfonos sin red a ratos, correo caído a ratos, 3 % de buzones que rebotan, 2 % de revisiones que mueren a la mitad y 1 % de acuses perdidos. «Sin aviso» son las que siguieron sin atender al menos dos revisiones, tuvieron por dónde salir y no le llegaron:
 
@@ -234,7 +236,8 @@ A los 10 minutos se avisa al personal en turno y a los 25 al dueño (Spec 007 §
 | **El acuse** | Cada suscripción guarda hasta qué revisión confirmó. Calla sólo a ese aparato, y sólo para quien lo tenía cuando la enseñó: a quien entre después le suena. No se añade una fila por comanda y aparato |
 | **Cuándo** | En la revisión de T-4.29, cada 5 minutos: suena entre los 10 y los 15. No nace del aviso de la base: la app abierta ya suena al llegar la comanda, y esto es para la que se olvidó |
 | **El ícono** | Un manifiesto por restaurante, que sirve la API, con `start_url` en `/staff/<slug>` y su propio `id`. El de `public/` abre `/`, que es la carta. Su `scope` va por prefijo, así que el de `/staff/ceiba` abarca `/staff/ceiba-norte`: sólo decide en qué ventana se abre una dirección, no quién entra, y el `id` distingue las dos apps |
-| **El correo** | Construido y apagado: sin `RESEND_API_KEY` no sale. Encenderlo no pide código. Entonces es el respaldo del aviso al dueño, y se cuenta desde sus 25 minutos |
+| **Si a nadie del personal le va a llegar** | Al dueño le suena en esa misma revisión: no hay ninguno en turno, su servicio los rechazó o no se les llegó a llamar. También si falló el envío y no se sabe: ante la duda, al dueño |
+| **El correo** | Construido y apagado: sin `RESEND_API_KEY` no sale. Encenderlo no pide código. Entonces es el respaldo del aviso al dueño, y se cuenta desde sus 25 minutos. Mientras no haya a dónde escribirle a Carta, su resumen sale por el reporte de errores: uno cada 24 horas, y antes si los afectados son al menos el doble que en el último |
 
 **Lo que cuesta.** Con 5 aparatos del personal por restaurante además de los 2 teléfonos del dueño [supuesto], el peor caso de §9 pasa de 0.13 a ≈ 0.46 USD al mes con 28 restaurantes (7 aparatos en vez de 2). No pide más servidor.
 

@@ -749,6 +749,7 @@ async def test_la_lista_no_ensena_la_direccion(escena: Escena) -> None:
         assert secreto not in r.text
 
 
+@pytest.mark.ac("AC-45.13")
 async def test_el_aviso_de_comandas_va_solo_a_los_duenos_y_dice_solo_lo_suyo(
     escena: Escena,
 ) -> None:
