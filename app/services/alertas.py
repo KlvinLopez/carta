@@ -100,13 +100,16 @@ dados, el correo que quizá salió y el resumen a Carta, que con un líder nuevo
 
 **Un servicio de notificaciones que falla** no detiene a los demás: cada uno tiene su turno, y al que deja
 vencer `PLAZOS_VENCIDOS_SEGUIDOS` plazos seguidos no se le llama más en esa revisión. El restaurante al que por
-eso, o por falta de tiempo, no se le llamó a nadie, o no se le llamó al dueño, va en la siguiente delante de los
-que sí tuvieron su turno completo, y detrás de los que no se alcanzaron. Del personal sólo **cuenta como que
-puede recibir** aquel cuyo servicio aceptó el aviso, o que ya lo enseñó: si no hay ninguno, le suena ya al
-dueño. Es un evento por servicio y qué contestó, una vez por hora, al cerrar los envíos, con cuántos fueron y
-sin decir de quién; el de un servicio que dejó de contestar va aparte del de un plazo suelto. Un 401 o un 403
-no borra ningún teléfono (sólo un 404 o un 410, en `telefonos_comun.repartir`). A quien contesta `Retry-After`
-no se le vuelve a llamar hasta entonces, como mucho `PAUSA_MAXIMA_S`.
+eso, o por falta de tiempo, no se le llamó a nadie conserva su lugar en la fila, como si no se le hubiera
+alcanzado; si sólo faltó llamarle al dueño, va en la siguiente detrás de ésos y delante de los que en ésta
+tuvieron su turno completo. **Eso reparte los turnos, no el tiempo:** con un servicio lento y muchos aparatos,
+el personal puede gastar los 30 s y a ningún dueño se le llama (medido en 04 §11, T-4.61).
+
+Del personal sólo **cuenta como que puede recibir** aquel cuyo servicio aceptó el aviso, o que ya lo enseñó: si
+no hay ninguno, le suena ya al dueño. Es un evento por servicio y qué contestó, una vez por hora, al cerrar los
+envíos, con cuántos fueron y sin decir de quién; el de un servicio que dejó de contestar va aparte del de un
+plazo suelto. Un 401 o un 403 no borra ningún teléfono (sólo un 404 o un 410, en `telefonos_comun.repartir`). A
+quien contesta `Retry-After` no se le vuelve a llamar hasta entonces, como mucho `PAUSA_MAXIMA_S`.
 
 **Un fallo de Resend no arrastra a los demás.** Qué pasa depende de quién falló (`Culpa`, con los códigos de la
 documentación de errores de Resend, leída el 22 de diciembre de 2026):
@@ -1211,10 +1214,15 @@ class Vigilante:
                 if restaurante_id is None:
                     return
                 completo = await self._su_turno(restaurante_id, conducto, ronda)
-                # Con `empezo`, en la siguiente va delante de los que sí lo tuvieron en ésta y detrás de los
-                # que no se alcanzaron: sin anotarlo iría siempre primero, y uno que gasta todo el tiempo
-                # dejaría fuera a los demás.
-                self._con_turno[restaurante_id] = (self._reloj() if completo else empezo, completo)
+                # A medias, con `empezo`: en la siguiente va delante de los que sí lo tuvieron en ésta y detrás
+                # de los que no se alcanzaron. Sin anotarlo iría siempre primero, y uno que gasta todo el
+                # tiempo dejaría fuera a los demás. Al que no se le llamó a nadie no se le anota: conserva su
+                # hora de antes, o empataría con los que se quedaron a medias a la vez que él.
+                if completo is not None:
+                    self._con_turno[restaurante_id] = (
+                        self._reloj() if completo else empezo,
+                        completo,
+                    )
 
         await asyncio.gather(*(atender() for _ in range(min(A_LA_VEZ, len(en_orden)))))
         self._decir_que_fallo(conducto)
@@ -1226,10 +1234,12 @@ class Vigilante:
                 faltan,
             )
 
-    async def _su_turno(self, restaurante_id: UUID, conducto: _Conducto, ronda: _Ronda) -> bool:
-        """Regresa si lo tuvo completo: no si, por falta de tiempo o porque su servicio no contesta, no se le
-        llamó a nadie **o no se le llamó al dueño**. El personal va antes y puede gastar el tiempo de los dos:
-        haberle llamado a él no basta."""
+    async def _su_turno(
+        self, restaurante_id: UUID, conducto: _Conducto, ronda: _Ronda
+    ) -> bool | None:
+        """Regresa si lo tuvo completo. `None` si, por falta de tiempo o porque su servicio no contesta, no se
+        le llamó a nadie: es como no tenerlo. `False`, a medias, si sólo faltó llamarle al dueño: el personal
+        va antes y puede gastar el tiempo de los dos."""
         contestaron: list[set[Que]] = []
         for quien, avisar in (("al personal", self._al_personal), ("al dueño", self._al_dueno)):
             suyos: set[Que] = set()
@@ -1242,7 +1252,9 @@ class Vigilante:
                 self._fallo_del_camino(ronda, que, error, restaurante_id)
             contestaron.append(suyos)
         personal, dueno = contestaron
-        return {Que.NO_SE_LLAMO} not in (dueno, personal | dueno)
+        if personal | dueno == {Que.NO_SE_LLAMO}:
+            return None
+        return dueno != {Que.NO_SE_LLAMO}
 
     async def _al_personal(
         self, restaurante_id: UUID, conducto: _Conducto, ronda: _Ronda
