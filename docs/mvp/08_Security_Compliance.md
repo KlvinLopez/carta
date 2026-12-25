@@ -117,7 +117,7 @@ El contrato de piloto debe fijar por escrito:
 2. **Portabilidad.** Al terminar el piloto, el restaurante recibe sus modelos 3D en formato `.glb` sin costo.
 3. **Confidencialidad de métricas.** Los datos de ventas y tickets de un restaurante no se comparten con otros ni se publican identificados.
 4. **Sin exclusividad de datos.** Carta puede publicar métricas agregadas y anónimas del piloto.
-5. **Baja.** El restaurante puede salir en cualquier momento: su dueño lo apaga desde el panel, en el momento, y descarga su carta (T-4.47 y T-4.48, [ADR-024](adr/ADR-024-baja-de-un-restaurante.md)). **No hay plazo de borrado:** los datos quedan guardados, sin usarse, hasta que conteste el abogado (etapa 2).
+5. **Baja.** El restaurante puede salir en cualquier momento: su dueño lo apaga desde el panel, en el momento, y descarga su carta (T-4.47 y T-4.48, [ADR-024](adr/ADR-024-baja-de-un-restaurante.md)). **No hay plazo de borrado:** los datos quedan guardados, sin usarse, hasta que conteste el abogado (etapa 2). Sólo el PDF de su carta tiene uno, el mismo que con el restaurante abierto: 90 días tras confirmarla, o 30 tras subirla si nadie la confirmó (03 §7).
 
 ---
 

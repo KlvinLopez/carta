@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi, crearCliente } from '../../compartido/http';
 import { menuSemilla } from '../../mocks/menuSemilla';
-import { crearServicioSimulado } from '../../mocks/servicioSimulado';
+import { crearServicioSimulado, YA_NO_ESTA } from '../../mocks/servicioSimulado';
 import { AsistenteConServicio } from './Asistente';
 import { validarArchivo, validarFirma } from './archivo';
 import { aBorrador, operaciones, platilloVacio, categoriaVacia, type Borrador } from './borrador';
@@ -167,9 +167,142 @@ describe('B10/B11 · confirmar con 409', () => {
         borrador={malo}
         alVolver={() => {}}
         alConfirmar={() => {}}
+        alSubirOtraVez={() => {}}
       />,
     );
     expect(screen.getByRole('button', { name: 'Confirmar y crear mi menú' })).toBeDisabled();
+  });
+});
+
+describe('T-4.80 · la carta que se revisaba ya se borró', () => {
+  const confirmar = (u: U) => u.click(screen.getByRole('button', { name: 'Confirmar y crear mi menú' }));
+  async function loDiceYSeSubeOtra(u: U) {
+    expect(await screen.findByRole('alert')).toHaveTextContent(YA_NO_ESTA);
+    expect(screen.queryByRole('button', { name: 'Confirmar y crear mi menú' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Seguir editando' })).not.toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Subir mi carta otra vez' }));
+    expect(await screen.findByRole('heading', { name: 'Sube tu carta' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Elegir archivo')).toBeInTheDocument();
+  }
+
+  // @ac AC-25.3
+  it('404 al confirmar: dice qué pasó y sólo queda subirla de nuevo', async () => {
+    const { sim, u } = montar({ consultasAntesDeTerminar: 0 });
+    await hastaConfirmar(u);
+    sim.borrar();
+    await confirmar(u);
+    await loDiceYSeSubeOtra(u);
+  });
+
+  it('409 porque se está borrando en ese momento: lo mismo', async () => {
+    const { sim, u } = montar({ consultasAntesDeTerminar: 0 });
+    await hastaConfirmar(u);
+    sim.apartar();
+    await confirmar(u);
+    await loDiceYSeSubeOtra(u);
+  });
+
+  it('409, y al preguntar ya no estaba: lo mismo', async () => {
+    const { sim, u } = montar({ consultasAntesDeTerminar: 0 });
+    await hastaConfirmar(u);
+    sim.fallarUnaVez('confirmarImportacion', new ErrorApi(409, 'IMPORTACION_NO_LISTA', 'Otra cosa.'));
+    sim.borrar();
+    await confirmar(u);
+    await loDiceYSeSubeOtra(u);
+  });
+
+  it.each([
+    ['el del restaurante dado de baja en otra pestaña', new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos lo que buscas.')],
+    ['uno sin envoltura', new ErrorApi(404, 'ERROR_DESCONOCIDO', 'Algo salió mal de nuestro lado.')],
+  ])('otro 404 (%s) no es la carta borrada: se queda, con lo editado, y el segundo toque confirma', async (_, error) => {
+    const { sim, u } = montar({ consultasAntesDeTerminar: 0 });
+    await hastaConfirmar(u);
+    sim.fallarUnaVez('confirmarImportacion', error);
+    await confirmar(u);
+    expect(await screen.findByRole('alert')).toHaveTextContent(error.message);
+    expect(screen.queryByRole('button', { name: 'Subir mi carta otra vez' })).not.toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Seguir editando' }));
+    const cecina = (await screen.findAllByLabelText('Platillo')).find((el) => (el as HTMLInputElement).value === 'Cecina enchilada')!;
+    expect(within(cecina.closest('li') as HTMLElement).getByLabelText('Precio')).toHaveValue('38');
+    await u.click(screen.getByRole('button', { name: 'Continuar' }));
+    await confirmar(u);
+    expect(await screen.findByRole('heading', { name: '¿Cuántas mesas tienes?' })).toBeInTheDocument();
+    const enviado = sim.ultima('confirmarImportacion')!.argumentos[1] as { categorias: { platillos: { nombre: string; precio: unknown }[] }[] };
+    const suya = enviado.categorias.flatMap((k) => k.platillos).find((p) => p.nombre === 'Cecina enchilada');
+    expect(Number(suya?.precio)).toBe(38);
+  });
+
+  it('409, y al preguntar otro 404: tampoco la da por perdida', async () => {
+    const { sim, u } = montar({ consultasAntesDeTerminar: 0 });
+    await hastaConfirmar(u);
+    sim.fallarUnaVez('confirmarImportacion', new ErrorApi(409, 'CONFLICTO', 'Otra revisión está en curso.'));
+    sim.fallarUnaVez('consultarImportacion', new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos lo que buscas.'));
+    await confirmar(u);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Otra revisión está en curso.');
+    expect(screen.getByRole('button', { name: 'Seguir editando' })).toBeEnabled();
+  });
+
+  it('409 por otra cosa, y al preguntar ya estaba apartada: el mensaje es el de la carta', async () => {
+    const { sim, u } = montar({ consultasAntesDeTerminar: 0 });
+    await hastaConfirmar(u);
+    sim.fallarUnaVez('confirmarImportacion', new ErrorApi(409, 'MENU_CAMBIANDO', 'Intenta confirmar otra vez.'));
+    sim.apartar();
+    await confirmar(u);
+    await loDiceYSeSubeOtra(u);
+  });
+
+  it('el aviso es un elemento nuevo, también tras otro fallo, y el foco va al título', async () => {
+    const { sim, u } = montar({ consultasAntesDeTerminar: 0 });
+    await hastaConfirmar(u);
+    sim.fallarUnaVez('confirmarImportacion', new ErrorApi(0, 'SIN_RED', 'No pudimos conectar con Carta.'));
+    await confirmar(u);
+    const antes = [await screen.findByRole('alert'), screen.getByText(/^Al confirmar, esto es lo que verán/)];
+    sim.borrar();
+    await confirmar(u);
+    const titulo = await screen.findByRole('heading', { name: 'No pudimos crear tu menú' });
+    expect(titulo).toHaveFocus();
+    expect(screen.getByRole('alert')).toHaveTextContent(YA_NO_ESTA);
+    for (const viejo of antes) expect(viejo).not.toBeInTheDocument();
+  });
+
+  it('409, y al preguntar no hay red: se queda en confirmar, no la da por perdida', async () => {
+    const { sim, u } = montar({ consultasAntesDeTerminar: 0 });
+    await hastaConfirmar(u);
+    sim.fallarUnaVez('confirmarImportacion', new ErrorApi(409, 'CONFLICTO', 'Otra revisión está en curso.'));
+    sim.fallarUnaVez('consultarImportacion', new ErrorApi(0, 'SIN_RED', 'No pudimos conectar con Carta.'));
+    await confirmar(u);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Otra revisión está en curso.');
+    expect(screen.getByRole('button', { name: 'Confirmar y crear mi menú' })).toBeEnabled();
+  });
+
+  it('apartada mientras se espera la lectura: un solo aviso, y no ofrece reintentar lo que daría 409', async () => {
+    const { sim, u } = montar({ sinTerminar: true });
+    await hastaCarta(u);
+    await u.upload(screen.getByLabelText('Elegir archivo'), new File(['%PDF-1.4 x'], 'c.pdf', { type: 'application/pdf' }));
+    await u.click(await screen.findByRole('button', { name: 'Subir y leer mi carta' }));
+    await screen.findByRole('heading', { name: 'Estamos leyendo tu carta' });
+    sim.apartar();
+    await avanzar(3000);
+    expect(await screen.findByRole('alert')).toHaveTextContent(YA_NO_ESTA);
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Subir otro archivo' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Capturar mis platillos a mano' })).toBeEnabled();
+  });
+
+  it('se borra mientras se espera la lectura: la sonda se detiene, lo dice y ofrece otro archivo', async () => {
+    const { sim, u } = montar({ sinTerminar: true });
+    await hastaCarta(u);
+    await u.upload(screen.getByLabelText('Elegir archivo'), new File(['%PDF-1.4 x'], 'c.pdf', { type: 'application/pdf' }));
+    await u.click(await screen.findByRole('button', { name: 'Subir y leer mi carta' }));
+    await screen.findByRole('heading', { name: 'Estamos leyendo tu carta' });
+    sim.borrar();
+    await avanzar(9000);
+    expect(await screen.findByRole('alert')).toHaveTextContent(YA_NO_ESTA);
+    const preguntas = sim.veces('consultarImportacion');
+    await avanzar(30_000);
+    expect(sim.veces('consultarImportacion')).toBe(preguntas);
+    await u.click(screen.getByRole('button', { name: 'Subir otro archivo' }));
+    expect(await screen.findByRole('heading', { name: 'Sube tu carta' })).toBeInTheDocument();
   });
 });
 

@@ -21,6 +21,9 @@ import { PLAZO_MS } from './gestion/plazo';
 
 const USUARIO = { correo: 'ana@ejemplo.mx', nombre: 'Ana' };
 const RID = LA_CEIBA.id;
+/** La misma en la hoja, en la pantalla de después y en el correo (`tests/unit/test_frase_de_la_baja.py`). */
+const QUE_PASA_CON_TUS_DATOS =
+  'Tus datos quedan guardados, sin usarse. El PDF de tu carta se borra solo, a los 90 días como mucho; de lo demás te avisaremos antes de borrarlo.';
 
 /** El SDK simulado. Entrar otra vez deja un token reciente, como `auth_time` al reautenticar. */
 function crearProveedor(opciones: { enlace?: boolean; alSuscribir?: string | null; prepararGoogle?: () => Promise<boolean> } = {}) {
@@ -116,7 +119,7 @@ describe('la sección de la baja en Ajustes', () => {
     await u.click(boton);
     expect(screen.getByRole('dialog', { name: 'Dar de baja La Ceiba' })).toBeInTheDocument();
     expect(within(hoja()).getByText('Se apaga hoy: tu menú, tus QR, tu personal y los pedidos.')).toBeInTheDocument();
-    expect(within(hoja()).getByText('Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos.')).toBeInTheDocument();
+    expect(within(hoja()).getByText(QUE_PASA_CON_TUS_DATOS)).toBeInTheDocument();
     expect(within(hoja()).getByText('Archivo CSV que abre en Excel. Sin fotos ni ventas.')).toBeInTheDocument();
   });
 
@@ -522,7 +525,7 @@ describe('el restaurante dado de baja (AC-44.9)', () => {
   it('al abrir el panel dice que está de baja y cómo volver, no «Crear mi restaurante»', async () => {
     montar(cerrada);
     await tituloCerrado();
-    expect(screen.getByText('Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos.')).toBeInTheDocument();
+    expect(screen.getByText(QUE_PASA_CON_TUS_DATOS)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Volver a abrir' })).toBeInTheDocument();
     expect(screen.getByText('Vuelven los mismos QR, tu carta y los PIN de tu personal.')).toBeInTheDocument();
     expect(screen.getByText('Quizá tengas que autorizar otra vez los teléfonos de tu personal.')).toBeInTheDocument();
@@ -651,9 +654,9 @@ describe('el restaurante dado de baja (AC-44.9)', () => {
   });
 });
 
-describe('ningún texto de la baja ofrece pedir el borrado ni promete cuándo (AC-44.6)', () => {
+describe('ningún texto de la baja ofrece pedir el borrado ni promete otro cuándo que el del PDF (AC-44.6)', () => {
   const vigilar = () => {
-    const texto = document.body.textContent ?? '';
+    const texto = (document.body.textContent ?? '').split(QUE_PASA_CON_TUS_DATOS).join('');
     expect(texto).not.toMatch(/[\w.+-]+@(?!ejemplo)[\w-]+\.\w+/); // ningún correo a dónde escribir
     expect(texto).not.toMatch(/escr[ií]benos|solicit|pedir (que|el) borr|borrado|se borr[óo]/i);
     expect(texto).not.toMatch(/\b\d+ (días|semanas|meses|años)\b|\d{1,2} de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)/i);
@@ -1133,11 +1136,11 @@ describe('ningún texto de la baja supone el género del nombre', () => {
   });
 });
 
-describe('ningún estado ofrece el borrado ni promete un plazo (AC-44.6)', () => {
+describe('ningún estado ofrece el borrado ni promete otro plazo que el del PDF (AC-44.6)', () => {
   const PROHIBIDO = /borr|elimin|supri|escr[ií]b(e|enos)|av[ií]sanos|cont[aá]ct|en (un|una) (d[ií]a|semana|mes|año)/i;
   /** Las dos frases legítimas se quitan antes de buscar. */
   const sinPromesas = (el: Element) => {
-    const texto = (el.textContent ?? '').split('Te avisaremos antes de borrarlos').join('').split('escribe el nombre').join('');
+    const texto = (el.textContent ?? '').split(QUE_PASA_CON_TUS_DATOS).join('').split('escribe el nombre').join('');
     expect(texto).not.toMatch(PROHIBIDO);
     expect(texto).not.toMatch(/[\w.+-]+@(?!ejemplo)[\w-]+\.\w+/);
   };

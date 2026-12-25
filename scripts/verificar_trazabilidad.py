@@ -51,8 +51,9 @@ RE_MARCADOR = re.compile(r"mark\.ac\(([^)]*)\)")
 RE_MARCADOR_TS = re.compile(r"^\s*//\s*@ac\s+(.+)$")
 RE_COMPROBACION = re.compile(r"""^\s*comprobar\(\s*(['"`])(.+?)\1""")
 # Inicio de una prueba o de un bloque: `it(`, `test.only(`, `describe.skip(`, `it.each(…)(` o
-# `it.each\`…\`(`. El título de un `.each` va después de la tabla, quizá líneas más abajo.
-RE_PRUEBA_TS = re.compile(r"^(\s*)(it|test|describe)((?:\.\w+)*)\s*[(`]")
+# `it.each\`…\`(`, también con el tipo de la tabla (`it.each<[string]>(`). El título de un `.each`
+# va después de la tabla, quizá líneas más abajo.
+RE_PRUEBA_TS = re.compile(r"^(\s*)(it|test|describe)((?:\.\w+)*)\s*[(`<]")
 RE_TITULO_TS = re.compile(r"""^\s*(?:it|test|describe)(?:\.\w+)*\(\s*(['"`])(.+?)\1""")
 RE_TITULO_EACH_TS = re.compile(r"""[)`]\s*\(\s*(['"`])(.+?)\1""")
 LINEAS_DE_TABLA_EACH = 60
