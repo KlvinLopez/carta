@@ -12,8 +12,8 @@ import type { Importacion, Restaurante } from './tipos';
 const seBorro = (e: unknown) =>
   e instanceof ErrorApi && e.estado === 404 && e.detalles.motivo === 'carta_borrada' ? e.message : null;
 
-/** Aparte, para que el aviso y su botón sean nuevos: ni el aviso anterior cambia de texto sin leerse, ni
- *  un doble toque en «Confirmar» cae en «Subir mi carta otra vez». */
+/** Un componente aparte, para que el aviso sea un elemento nuevo: en el mismo sitio, React convertiría en
+ *  aviso el párrafo de debajo del título, y un lector de pantalla no siempre lee ese cambio. */
 function YaNoEsta({ mensaje, alSubirOtraVez }: { mensaje: string; alSubirOtraVez: () => void }) {
   const titulo = useRef<HTMLHeadingElement>(null);
   useEffect(() => titulo.current?.focus(), []);

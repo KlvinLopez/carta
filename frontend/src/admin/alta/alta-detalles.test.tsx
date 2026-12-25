@@ -251,12 +251,12 @@ describe('T-4.80 · la carta que se revisaba ya se borró', () => {
     await loDiceYSeSubeOtra(u);
   });
 
-  it('el aviso es otro elemento que el del fallo anterior, y el foco va al título', async () => {
+  it('el aviso es un elemento nuevo, también tras otro fallo, y el foco va al título', async () => {
     const { sim, u } = montar({ consultasAntesDeTerminar: 0 });
     await hastaConfirmar(u);
     sim.fallarUnaVez('confirmarImportacion', new ErrorApi(0, 'SIN_RED', 'No pudimos conectar con Carta.'));
     await confirmar(u);
-    const antes = [await screen.findByRole('alert'), screen.getByRole('button', { name: 'Confirmar y crear mi menú' })];
+    const antes = [await screen.findByRole('alert'), screen.getByText(/^Al confirmar, esto es lo que verán/)];
     sim.borrar();
     await confirmar(u);
     const titulo = await screen.findByRole('heading', { name: 'No pudimos crear tu menú' });
