@@ -142,6 +142,15 @@ describe('«Activar avisos» (AC-45.35)', () => {
     expect(avisos.servicio.activar).not.toHaveBeenCalled();
   });
 
+  it('tras estrenar la suscripción no dice que avisa si Carta contesta que no recibe', async () => {
+    const avisos = avisosFalsos();
+    avisos.servicio.activar.mockResolvedValueOnce({ recibe: false, llave_publica: LLAVE });
+    await montar({ avisos, navegadorCon: DE_ANTES });
+    await waitFor(() => expect(avisos.servicio.activar).toHaveBeenCalledTimes(1));
+    expect(await activar()).toBeInTheDocument();
+    expect(screen.queryByText('Este aparato te avisa')).not.toBeInTheDocument();
+  });
+
   it('con `llave_publica` nula los avisos están apagados, no hay otra llave: la suscripción se queda', async () => {
     const avisos = avisosFalsos();
     avisos.servicio.este.mockResolvedValue({ recibe: false, llave_publica: null });
@@ -422,6 +431,9 @@ describe('un aparato que ya recibe', () => {
     n.registro.pushManager.getSubscription.mockRejectedValueOnce(new Error('x'));
     await u.click(screen.getByRole('button', { name: 'Quitar' }));
     expect(await screen.findByText(textos.NO_SE_SABE_SI_SE_QUITARON)).toBeInTheDocument();
+    // El aparato sigue recibiendo: nada queda pendiente para quitarlo solo más tarde.
+    await act(async () => void window.dispatchEvent(new Event('online')));
+    expect(avisos.servicio.quitar).toHaveBeenCalledTimes(1);
   });
 
   it('«Quitar» sin red, con la mitad del navegador hecha, deja de decir que este aparato avisa', async () => {
@@ -435,6 +447,88 @@ describe('un aparato que ya recibe', () => {
     expect(screen.queryByText('Este aparato te avisa')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Activar avisos' })).toBeInTheDocument();
     expect(n.estado.suscripcion).toBeNull();
+  });
+
+  const volverLaRed = () => act(async () => void window.dispatchEvent(new Event('online')));
+  /** «Quitar» con el navegador cumplido y Carta contestando `fallo` una vez. */
+  const quitarConCartaFallando = async (fallo = error(ESTADO_SIN_RED, 'SIN_RED')) => {
+    const { avisos, navegadorCon } = recibiendo();
+    const montado = await montar({ avisos, navegadorCon });
+    await screen.findByText('Este aparato te avisa');
+    avisos.servicio.quitar.mockRejectedValueOnce(fallo);
+    await montado.u.click(screen.getByRole('button', { name: 'Quitar' }));
+    expect(await screen.findByText(textos.QUITADOS)).toBeInTheDocument();
+    return { ...montado, avisos };
+  };
+
+  it.each([
+    ['sin red', () => error(ESTADO_SIN_RED, 'SIN_RED')],
+    ['un 503', () => error(503, 'SERVICIO_OCUPADO')],
+    ['un 429', () => error(429, 'DEMASIADAS_PETICIONES')],
+  ])('«Quitar» con %s en Carta se repite al volver la red, antes de preguntar, y una sola vez', async (_cual, fallo) => {
+    const { avisos } = await quitarConCartaFallando(fallo());
+    expect(avisos.servicio.quitar).toHaveBeenCalledTimes(1);
+
+    await volverLaRed();
+    expect(avisos.servicio.quitar).toHaveBeenCalledTimes(2);
+    expect(avisos.servicio.quitar.mock.invocationCallOrder[1]).toBeLessThan(avisos.servicio.este.mock.invocationCallOrder.at(-1)!);
+    await volverLaRed();
+    expect(avisos.servicio.quitar).toHaveBeenCalledTimes(2);
+  });
+
+  it('si la repetición tampoco llega, se intenta a la siguiente vuelta', async () => {
+    const { avisos } = await quitarConCartaFallando();
+    avisos.servicio.quitar.mockRejectedValueOnce(error(ESTADO_SIN_RED, 'SIN_RED'));
+    await volverLaRed();
+    await volverLaRed();
+    expect(avisos.servicio.quitar).toHaveBeenCalledTimes(3);
+    await volverLaRed();
+    expect(avisos.servicio.quitar).toHaveBeenCalledTimes(3);
+  });
+
+  it('una negativa de Carta ya es una respuesta: no se repite', async () => {
+    const { avisos } = await quitarConCartaFallando(error(422, 'DATOS_INVALIDOS'));
+    await volverLaRed();
+    expect(avisos.servicio.quitar).toHaveBeenCalledTimes(1);
+  });
+
+  it('si antes se activan otra vez, el «Quitar» pendiente se olvida', async () => {
+    const { avisos, u } = await quitarConCartaFallando();
+    await u.click(await activar());
+    await screen.findByText('Este aparato te avisa');
+    await volverLaRed();
+    expect(avisos.servicio.quitar).toHaveBeenCalledTimes(1);
+  });
+
+  it('con la repetición en camino no sale otra, y «Activar» espera a que llegue', async () => {
+    const { avisos, u } = await quitarConCartaFallando();
+    let contestar = () => {};
+    avisos.servicio.quitar.mockImplementationOnce(
+      () =>
+        new Promise((_bien, mal) => {
+          contestar = () => mal(error(ESTADO_SIN_RED, 'SIN_RED'));
+        }),
+    );
+    await volverLaRed();
+    await volverLaRed();
+    expect(avisos.servicio.quitar).toHaveBeenCalledTimes(2);
+
+    await u.click(await activar());
+    expect(avisos.servicio.activar).not.toHaveBeenCalled();
+    await act(async () => contestar());
+    await screen.findByText('Este aparato te avisa');
+    // Lo que acaba de activar no lo quita un pendiente viejo, aunque ése también se quedara sin respuesta.
+    await volverLaRed();
+    expect(avisos.servicio.quitar).toHaveBeenCalledTimes(2);
+  });
+
+  it('si al volver ya pide el PIN, se repite después de escribirlo', async () => {
+    const { avisos, u } = await quitarConCartaFallando();
+    avisos.servicio.quitar.mockRejectedValueOnce(error(401, 'NO_AUTENTICADO'));
+    avisos.servicio.este.mockRejectedValueOnce(error(401, 'NO_AUTENTICADO'));
+    await volverLaRed();
+    await entrarConPin(u, 'Valeria Ruiz', PIN_SIMULADO);
+    await waitFor(() => expect(avisos.servicio.quitar).toHaveBeenCalledTimes(3));
   });
 
   it('con el permiso otra vez en «preguntar» no dice que avisa, aunque Carta le mande', async () => {

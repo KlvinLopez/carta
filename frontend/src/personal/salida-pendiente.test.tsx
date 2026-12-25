@@ -11,7 +11,7 @@ import { ErrorApi } from '../compartido/http';
 import { crearServicioOpSimulado, PIN_SIMULADO, SLUG_SIMULADO, type OpSimulado } from '../mocks/servicioOpSimulado';
 import { anotarEntrada } from './entradaEnEsteTelefono';
 import { AppPersonal } from './Area';
-import { FALTA_AVISAR_QUE_SALISTE, PLAZO_DEL_INTENTO_MS, TOLERANCIA_DEL_RELOJ_MS, VIDA_DE_UNA_SESION_MS } from './salidaPendiente';
+import { FALTA_AVISAR_QUE_SALISTE, hayPendiente, PLAZO_DEL_INTENTO_MS, TOLERANCIA_DEL_RELOJ_MS, VIDA_DE_UNA_SESION_MS } from './salidaPendiente';
 import { alertaFalsa, ocultar } from './utilesPrueba';
 
 const CLAVE = 'carta:salida:v1';
@@ -142,6 +142,25 @@ describe('«Salir» sin red (AC-45.32)', () => {
     await screen.findByRole('heading', { name: 'Mesas' });
     expect(salidas(op)).toBe(0);
     expect(localStorage.getItem(CLAVE)).toBeNull();
+  });
+
+  it('a un reloj corregido hacia atrás se le perdonan 5 minutos, ni uno más', () => {
+    const ahora = 1_800_000_000_000;
+    localStorage.setItem(CLAVE, String(ahora + 12 * 3600_000 + 5 * 60_000));
+    expect(hayPendiente(ahora)).toBe(true);
+    localStorage.setItem(CLAVE, String(ahora + 12 * 3600_000 + 5 * 60_000 + 1));
+    expect(hayPendiente(ahora)).toBe(false);
+  });
+
+  // @ac AC-45.32
+  it('con uno en camino no sale otro, aunque vuelva la red dos veces', async () => {
+    const op = nuevo();
+    await salirSin(op, sinRed());
+    const soltar = op.retener('salir');
+    await volverLaRed();
+    await volverLaRed();
+    expect(salidas(op)).toBe(2);
+    await act(async () => soltar());
   });
 
   it('lo apuntado caduca con la sesión, a las 12 h', async () => {

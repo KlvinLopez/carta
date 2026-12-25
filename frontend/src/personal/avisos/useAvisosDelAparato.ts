@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { datosDe, enDosPasadas, pedirPermiso, puedeAvisar } from '../../avisos/navegador';
 import { ErrorApi } from '../../compartido/http';
 import { esRechazoDeAparato } from '../aparato';
+import { faltaPorAvisar } from '../salidaPendiente';
 import { sinRespuesta, textoDeFallo } from '../textos';
 import { cerrarNotificacionesDelPersonal, conOtraLlave, faltaInstalar, suscribirAlPersonal, suscripcionDelPersonal } from './navegador';
 import type { AvisosDelAparato, PruebaDelAparato, ServicioAvisosPersonal } from './servicio';
@@ -37,6 +38,18 @@ export const COMO_SALIO: Record<PruebaDelAparato['salio'], string> = {
 
 const codigoDe = (error: unknown): string | null => (error instanceof ErrorApi ? error.codigo : null);
 
+/**
+ * Un «Quitar» que el navegador cumplió y Carta no oyó. Mientras Carta crea que este aparato recibe, se lo dice al dueño en
+ * Pedidos y le deja el aviso a él para más tarde; se repite hasta que conteste. En memoria: con la app cerrada se pierde.
+ */
+export interface BajaPendiente {
+  falta: boolean;
+  enCamino: Promise<void> | null;
+}
+
+/** No contestó, o pidió el PIN antes de hacerlo. */
+const sigueFaltando = (error: unknown): boolean => faltaPorAvisar(error) || (error instanceof ErrorApi && error.estado === 401);
+
 function segun(respuesta: AvisosDelAparato): EstadoAvisos {
   if (Notification.permission === 'denied') return { a: 'bloqueada' };
   // Con el permiso otra vez en «preguntar» no enseña nada, aunque Carta le mande.
@@ -50,9 +63,11 @@ interface Opciones {
   onSinAparato: () => void;
   /** Una llave nueva que no se llegó a guardar. Vive por encima del panel: la puerta del PIN lo vuelve a montar. */
   porRenovar: MutableRefObject<boolean>;
+  /** Por encima del panel, igual que `porRenovar`. */
+  porQuitar: MutableRefObject<BajaPendiente>;
 }
 
-export function useAvisosDelAparato({ servicio, alNoAutorizado, onSinAparato, porRenovar }: Opciones) {
+export function useAvisosDelAparato({ servicio, alNoAutorizado, onSinAparato, porRenovar, porQuitar }: Opciones) {
   const [estado, setEstado] = useState<EstadoAvisos>({ a: 'cargando' });
   const [haciendo, setHaciendo] = useState<Haciendo>(null);
   const [nota, setNota] = useState<string | null>(null);
@@ -108,12 +123,28 @@ export function useAvisosDelAparato({ servicio, alNoAutorizado, onSinAparato, po
     [servicio, deLaApp, hacer, porRenovar],
   );
 
+  /** Repite el «Quitar» pendiente; uno solo en camino. Lo que no sea de los avisos lo contesta la pregunta que sigue. */
+  const mandarLaBaja = useCallback(async () => {
+    const baja = porQuitar.current;
+    if (!baja.falta) return;
+    baja.enCamino ??= servicio
+      .quitar()
+      .then(
+        () => void (baja.falta = false),
+        (error: unknown) => void (baja.falta = sigueFaltando(error)),
+      )
+      .finally(() => void (baja.enCamino = null));
+    await baja.enCamino;
+  }, [servicio, porQuitar]);
+
   const revisar = useCallback(async () => {
     // Lo que le falta al navegador sólo se explica si Carta manda avisos ahora: primero se le pregunta.
     const leFalta = faltaInstalar() ? 'instalar' : puedeAvisar() ? null : 'sin_soporte';
     const mio = ++turno.current;
     const vigente = () => vivo.current && mio === turno.current;
     const suscripcion = leFalta ? null : await suscripcionDelPersonal().catch(() => null);
+    await mandarLaBaja();
+    if (!vigente()) return;
     try {
       const respuesta = await servicio.este(suscripcion?.endpoint ?? null);
       if (!vigente()) return;
@@ -131,7 +162,7 @@ export function useAvisosDelAparato({ servicio, alNoAutorizado, onSinAparato, po
       // Sin respuesta se deja lo que hubiera: al volver a la pestaña o a la red se pregunta otra vez.
       setEstado((antes) => (antes.a === 'cargando' ? { a: 'oculta' } : antes));
     }
-  }, [servicio, deLaApp, renovar, porRenovar]);
+  }, [servicio, deLaApp, renovar, porRenovar, mandarLaBaja]);
 
   useEffect(() => {
     vivo.current = true;
@@ -160,7 +191,11 @@ export function useAvisosDelAparato({ servicio, alNoAutorizado, onSinAparato, po
           else setNota(SIN_PERMISO);
           return;
         }
-        const respuesta = await servicio.activar(datosDe(await suscribirAlPersonal(llave)));
+        const suscripcion = datosDe(await suscribirAlPersonal(llave));
+        // El «Quitar» que vaya en camino llega antes que esto, y desde aquí ya no hay nada pendiente de quitar.
+        await porQuitar.current.enCamino;
+        porQuitar.current.falta = false;
+        const respuesta = await servicio.activar(suscripcion);
         porRenovar.current = false;
         setEstado(segun(respuesta));
         if (!respuesta.recibe) setNota(NO_QUEDO);
@@ -207,8 +242,10 @@ export function useAvisosDelAparato({ servicio, alNoAutorizado, onSinAparato, po
         servicio.quitar(),
         suscripcionDelPersonal().then((s) => (s ? s.unsubscribe() : false)),
       ]);
+      const soloElNavegador = enElNavegador.status === 'fulfilled' && enElNavegador.value;
+      porQuitar.current.falta = soloElNavegador && enCarta.status === 'rejected' && sigueFaltando(enCarta.reason);
       if (enCarta.status === 'rejected' && deLaApp(enCarta.reason)) return;
-      if (enCarta.status === 'fulfilled' || (enElNavegador.status === 'fulfilled' && enElNavegador.value)) {
+      if (enCarta.status === 'fulfilled' || soloElNavegador) {
         porRenovar.current = false;
         // Lo que seguía en la bandeja se va con los avisos, sin hacer esperar a «Quitar». «Salir» no la toca: tocar una
         // comanda olvidada lleva al PIN y a su mesa (AC-45.34).

@@ -2,7 +2,8 @@
 // le seguiría avisando hasta 12 h. Por eso se apunta antes de mandarlo y se repite solo hasta que Carta conteste: al
 // cargar, al volver la red, al volver la pestaña y por tiempo mientras la página se ve. **Se olvida en cuanto entra
 // alguien**, también la misma persona: repetirlo después cerraría su sesión nueva. La suscripción del aparato no se toca:
-// quien entre después recibe sin activar otra vez.
+// quien entre después recibe sin activar otra vez. Tampoco se limpia la bandeja: la comanda olvidada que siga ahí lleva,
+// tras el PIN, a su mesa (AC-45.34), y quitarla sería perderla.
 //
 // **Es el único sitio que manda «Salir».** Uno solo va en camino a la vez y «Entrar» lo espera, también al primero: su
 // respuesta borraría la cookie de quien acaba de entrar.

@@ -95,7 +95,7 @@ Todo se puede hacer en el mismo iPhone, con el panel abierto en Safari. Si lo ab
 
 En el alta, debajo del campo: «Si no es el correo con el que entras, te mandamos uno para confirmarlo.»
 
-**Sin teléfono ni correo comprobado,** Pedidos enseña siempre: «Nadie va a recibir avisos de este restaurante», con un botón a Ajustes. Desde B31 (§15), si algún aparato del personal sí puede recibir, dice en su lugar: «No activaste los avisos como dueño: de una comanda olvidada sólo se avisa al personal en turno.»
+**Sin teléfono ni correo comprobado,** Pedidos enseña siempre: «Nadie va a recibir avisos de este restaurante», con un botón a Ajustes. Desde B31 (§15), si algún aparato del personal sí puede recibir, dice en su lugar: «Como dueño no te llegan avisos: de una comanda olvidada sólo se avisa al personal en turno.»
 
 ---
 

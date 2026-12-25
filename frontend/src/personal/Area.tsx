@@ -13,7 +13,7 @@ import { enlazarManifiesto } from './avisos/manifiesto';
 import { crearServicioAvisosPersonal, type ServicioAvisosPersonal } from './avisos/servicio';
 import { TarjetaAvisos } from './avisos/TarjetaAvisos';
 import { useToqueDelAviso } from './avisos/toque';
-import { useAvisosDelAparato } from './avisos/useAvisosDelAparato';
+import { useAvisosDelAparato, type BajaPendiente } from './avisos/useAvisosDelAparato';
 import { DetalleMesa } from './DetalleMesa';
 import { leerEnlaceDeEsteTelefono, soltarEnlaceDeEsteTelefono } from './enlace';
 import { Entrada } from './Entrada';
@@ -125,6 +125,7 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada, aviso
   }, [slug]);
   const alSinAparato = useCallback(() => setSinAparato(true), []);
   const porRenovar = useRef(false);
+  const porQuitar = useRef<BajaPendiente>({ falta: false, enCamino: null });
   // En el mismo toque: se apunta, se manda y se vuelve a la entrada. Nada de aquí espera a la red (AC-45.32).
   const cerrarSesion = () => {
     salida.salir();
@@ -172,7 +173,7 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada, aviso
       />
     );
   }
-  return <Panel key={ciclo} slug={slug} servicio={servicio} avisos={avisos} alerta={alerta} onSalir={salir} onSinAparato={alSinAparato} onCerrarSesion={cerrarSesion} porRenovar={porRenovar} />;
+  return <Panel key={ciclo} slug={slug} servicio={servicio} avisos={avisos} alerta={alerta} onSalir={salir} onSinAparato={alSinAparato} onCerrarSesion={cerrarSesion} porRenovar={porRenovar} porQuitar={porQuitar} />;
 }
 
 type Pestana = 'mesas' | 'turno';
@@ -186,9 +187,10 @@ interface PropsPanel {
   onSinAparato: () => void;
   onCerrarSesion: () => void;
   porRenovar: MutableRefObject<boolean>;
+  porQuitar: MutableRefObject<BajaPendiente>;
 }
 
-function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinAparato, onCerrarSesion, porRenovar }: PropsPanel) {
+function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinAparato, onCerrarSesion, porRenovar, porQuitar }: PropsPanel) {
   const [pestana, setPestana] = useState<Pestana>('mesas');
   const [agotado, setAgotado] = useState(false);
   const alFin = useCallback((m: string) => (m === MOTIVO_FIN_APARATO ? onSinAparato() : onSalir(MOTIVO_FIN[m] ?? null)), [onSalir, onSinAparato]);
@@ -202,7 +204,7 @@ function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinA
   useSonidoSinMovimiento(piso, alerta, ahora);
   // Por encima de las rutas: un pago que no consta sigue a la vista al salir de la mesa. Se vacía con el panel, al volver al PIN.
   const pagos = usePagosSinRegistrar(piso.mesas?.mesas);
-  const avisos = useAvisosDelAparato({ servicio: servicioAvisos, alNoAutorizado, onSinAparato, porRenovar });
+  const avisos = useAvisosDelAparato({ servicio: servicioAvisos, alNoAutorizado, onSinAparato, porRenovar, porQuitar });
   // Al cambiar de pantalla (también por el toque de un aviso) no se queda abierta la hoja de «Agotado».
   const { pathname } = useLocation();
   useEffect(() => setAgotado(false), [pathname]);
