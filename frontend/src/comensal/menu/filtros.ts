@@ -1,5 +1,6 @@
+import { PALABRAS } from '../../compartido/alergenos/lista';
 import { opcionesDe, palabrasDe } from '../../compartido/alergenos/opciones';
-import { alergenosDelTexto, sinMarcar } from '../../compartido/alergenos/texto';
+import { sinMarcar, type LoEscrito } from '../../compartido/alergenos/texto';
 import type { PlatilloPublico } from './servicioMenu';
 
 export { opcionesDe };
@@ -79,11 +80,16 @@ export function cumpleFiltros(p: Pick<PlatilloPublico, 'alergenos' | 'etiquetas'
 
 // ── Lo que el filtro no pudo quitar (T-4.81) ──────────────────────────────────────────────────────────
 
-/** AC-47.2: el filtro sólo conoce lo marcado, y lo dice junto al número. */
+const esDeLaLista = (opcion: string): boolean => Object.hasOwn(PALABRAS, opcion);
+
+/** Los alérgenos que puso el restaurante y no están en nuestra lista: en un texto, su palabra es su nombre. */
+export const fueraDeLaLista = (opciones: string[]): string[] => [...new Set(opciones)].filter((o) => !esDeLaLista(o)).sort();
+
+/** AC-47.2: el filtro sólo conoce lo marcado, y lo dice junto al número. Un nombre que no es nuestro va entre «». */
 export function fraseDeLoQuitado(descartados: string[]): string {
-  const nombres = descartados.map(nombreDeClave);
+  const nombres = descartados.map((o) => (esDeLaLista(o) ? nombreDeClave(o) : `«${nombreDeClave(o).replace(/[«»]/g, '')}»`));
   const ultimo = nombres.at(-1)!;
-  const lista = nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} ${/^h?[oó]/i.test(ultimo) ? 'u' : 'o'} ${ultimo}` : ultimo;
+  const lista = nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} ${/^«?h?[oó]/i.test(ultimo) ? 'u' : 'o'} ${ultimo}` : ultimo;
   return `Por ${lista} sólo quitamos los que el restaurante marcó. Si tienes una alergia, pregunta.`;
 }
 
@@ -91,16 +97,18 @@ export function fraseDeLoQuitado(descartados: string[]): string {
  * AC-47.3: la primera palabra de cada alérgeno descartado que el texto del platillo nombra sin tenerlo marcado. Se
  * calcula en el teléfono y ahí se queda (regla dura 10).
  */
-export function palabrasPorPreguntar(p: Pick<PlatilloPublico, 'nombre' | 'descripcion' | 'alergenos'>, descartados: string[]): string[] {
-  const pendientes = sinMarcar(alergenosDelTexto([p.nombre, p.descripcion]).nombra, p.alergenos);
-  const primeras = descartados.flatMap(opcionesDe).flatMap((opcion) => pendientes.find((a) => a.alergeno === opcion)?.palabras[0]?.palabra ?? []);
+export function palabrasPorPreguntar(escrito: LoEscrito, marcados: string[], descartados: string[]): string[] {
+  if (escrito.nombra.length === 0) return [];
+  const pendientes = sinMarcar(escrito.nombra, marcados);
+  const primeras = descartados.flatMap((opcion) => pendientes.find((a) => a.alergeno === opcion)?.palabras[0]?.palabra ?? []);
   return [...new Set(primeras)];
 }
 
 // ── Persistencia: `localStorage` del teléfono, nada más ───────────────────────────────────────────────
 
 export const CLAVE_FILTROS = 'carta:filtros:v1';
-const CLAVE_VALIDA = /^[a-z0-9_]{1,40}$/;
+/** Lo que admite el servidor (`ClaveMenu`): «piña», «frutos rojos». Si no, un filtro de alergia se pierde al recargar. */
+const CLAVE_VALIDA = /^(?=.*\S)\P{Cc}{1,40}$/u;
 const MAXIMO_POR_LISTA = 30;
 
 export interface AlmacenFiltros {

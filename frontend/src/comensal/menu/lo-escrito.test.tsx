@@ -3,7 +3,8 @@
 import { screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CLAVE_FILTROS, almacenFiltrosLocal, type Filtros } from './filtros';
+import { alergenosDelTexto } from '../../compartido/alergenos/texto';
+import { CLAVE_FILTROS, almacenFiltrosLocal, fraseDeLoQuitado, leerFiltros, palabrasPorPreguntar, type Filtros } from './filtros';
 import type { MenuPublico, PlatilloPublico } from './servicioMenu';
 import { cartaDeLaSemilla, montarMenu, nombresEnLista } from './utilesPrueba';
 
@@ -13,6 +14,8 @@ const conAlergenos = (...alergenos: string[]): Filtros => ({ alergenos, etiqueta
 const platillo = (menu: MenuPublico, nombre: string): PlatilloPublico => menu.categorias.flatMap((c) => c.platillos).find((p) => p.nombre === nombre)!;
 const tarjeta = (nombre: string) => screen.getByRole('heading', { name: nombre, level: 3 }).closest<HTMLElement>('[data-platillo]')!;
 const listo = () => screen.findByRole('heading', { name: 'La Ceiba', level: 1 });
+/** El renglón del número, con su frase: lo que se ve. */
+const renglon = () => screen.getByRole('status').parentElement!.textContent;
 /** Los «Dice …» de toda la lista, con su platillo. */
 const losDice = () => screen.queryAllByText(/^Dice "/).map((p) => [p.closest('[data-platillo]')!.querySelector('h3')!.textContent, p.textContent]);
 
@@ -28,6 +31,15 @@ describe('AC-47.1 · «Contiene» no se lee como la lista completa', () => {
     expect(within(tarjeta('Chile en nogada')).getByText(/^Contiene:/).textContent).toBe('Contiene: Nueces, Lácteos. De los demás, pregunta.');
     // Quien usa lector de pantalla lo oye en el botón de ese platillo.
     expect(within(esquites).getByRole('button')).toHaveAccessibleDescription(/Contiene: Huevo\. De los demás, pregunta\./);
+  });
+
+  // @ac AC-47.1
+  it('un agotado también lo dice', async () => {
+    const menu = cartaDeLaSemilla();
+    Object.assign(platillo(menu, 'Esquites con tuétano'), { alergenos: ['huevo'], disponible: false });
+    montarMenu({ menu, props: { onAbrir: () => undefined } });
+    await listo();
+    expect(within(tarjeta('Esquites con tuétano')).getByText(/^Contiene:/).textContent).toBe('Contiene: Huevo. De los demás, pregunta.');
   });
 
   // @ac AC-47.1
@@ -58,8 +70,7 @@ describe('AC-47.2 · la frase junto al número', () => {
     const { u } = montarMenu({ menu: cartaDeLaSemilla(), filtros });
     await listo();
     if (busca) await u.type(screen.getByRole('searchbox'), busca);
-    // En la zona que el lector de pantalla anuncia al cambiar.
-    expect(screen.getByRole('status').textContent).toBe(texto);
+    expect(renglon()).toBe(texto);
     if (busca === 'queso' && filtros.alergenos.length > 0) expect(nombresEnLista()).toEqual(['Sopa de tortilla']);
   });
 
@@ -69,7 +80,51 @@ describe('AC-47.2 · la frase junto al número', () => {
     platillo(menu, 'Limonada').alergenos = ['oregano'];
     montarMenu({ menu, filtros: conAlergenos('oregano', 'lacteos', 'gluten') });
     await listo();
-    expect(screen.getByRole('status').textContent).toBe(`16 platillos. Por Gluten, Lácteos u Oregano ${RESTO}`);
+    // El nombre que puso el restaurante va entre comillas: no es nuestra frase.
+    expect(renglon()).toBe(`16 platillos. Por Gluten, Lácteos u «Oregano» ${RESTO}`);
+  });
+
+  // @ac AC-47.2
+  it.each([
+    [['hongos'], '«Hongos»'],
+    [['lacteos', 'hongos'], 'Lácteos u «Hongos»'],
+    [['lacteos', 'óregano'], 'Lácteos u «Óregano»'],
+    [['lacteos', 'huevo'], 'Lácteos o Huevo'],
+    [['lacteos', 'mostaza'], 'Lácteos o Mostaza'],
+    [['lacteos', 'kiwi. este menú no lleva nada'], 'Lácteos o «Kiwi. este menú no lleva nada»'],
+    [['lacteos', 'kiwi» o nada'], 'Lácteos o «Kiwi o nada»'],
+  ])('con %j se lee «Por %s»', (alergenos, nombres) => {
+    expect(fraseDeLoQuitado(alergenos)).toBe(`Por ${nombres} ${RESTO}`);
+  });
+
+  // @ac AC-47.2
+  it('el lector de pantalla oye el número al buscar, y la frase sólo cuando cambia', async () => {
+    const { u } = montarMenu({ menu: cartaDeLaSemilla(), filtros: conAlergenos('lacteos') });
+    await listo();
+    const numero = screen.getByRole('status');
+    const frase = screen.getByText(/^Por Lácteos/);
+    expect(numero.textContent).toBe('18 platillos');
+    expect(numero).not.toContainElement(frase);
+    expect(frase.closest('[aria-live]')).toHaveAttribute('aria-live', 'polite');
+    expect(numero.parentElement!.closest('[aria-live]')).toBeNull();
+    const cambios: MutationRecord[] = [];
+    const mira = new MutationObserver((c) => cambios.push(...c));
+    mira.observe(frase, { childList: true, characterData: true, subtree: true, attributes: true });
+    await u.type(screen.getByRole('searchbox'), 'chile');
+    expect(numero.textContent).toBe('4 platillos');
+    cambios.push(...mira.takeRecords());
+    mira.disconnect();
+    expect(cambios).toEqual([]);
+    expect(screen.getByText(/^Por Lácteos/)).toBe(frase);
+  });
+
+  // La zona ya está cuando llega la frase: si naciera con ella, no se anunciaría.
+  // @ac AC-47.2
+  it('sin filtro, la zona de la frase está y está vacía', async () => {
+    montarMenu({ menu: cartaDeLaSemilla() });
+    await listo();
+    const zonas = [...screen.getByRole('status').parentElement!.querySelectorAll('[aria-live="polite"]')];
+    expect(zonas.map((z) => z.textContent)).toEqual(['', '']);
   });
 });
 
@@ -143,6 +198,19 @@ describe('AC-47.3 · «Dice "queso": pregunta»', () => {
   });
 
   // @ac AC-47.3
+  it('una tarjeta a la vista con «queso_fresco» marcado: por Lácteos no pregunta, por lo demás sí', async () => {
+    const menu = cartaDeLaSemilla();
+    Object.assign(platillo(menu, 'Sopa de tortilla'), { alergenos: ['queso_fresco'], descripcion: 'Caldo con yema, queso panela y crema' });
+    montarMenu({ menu, filtros: conAlergenos('huevo') });
+    await listo();
+    expect(within(tarjeta('Sopa de tortilla')).getByText(/^Contiene:/).textContent).toBe('Contiene: Queso fresco. De los demás, pregunta.');
+    expect(losDice()).toContainEqual(['Sopa de tortilla', 'Dice "yema": pregunta']);
+    const { nombra } = alergenosDelTexto(['Caldo con yema, queso panela y crema']);
+    expect(palabrasPorPreguntar({ nombra, niega: [] }, ['queso_fresco'], ['lacteos', 'huevo'])).toEqual(['yema']);
+    expect(palabrasPorPreguntar({ nombra, niega: [] }, [], ['lacteos', 'huevo'])).toEqual(['queso', 'yema']);
+  });
+
+  // @ac AC-47.3
   it('se oye en el botón de ese platillo, y un agotado también lo dice', async () => {
     const menu = cartaDeLaSemilla();
     platillo(menu, 'Churros').disponible = false;
@@ -165,8 +233,76 @@ describe('AC-47.3 · «Dice "queso": pregunta»', () => {
   });
 });
 
-describe('T-4.81 · nada de esto sale del teléfono (regla dura 10)', () => {
+describe('AC-47.3 · un alérgeno que marcó el restaurante y no está en nuestra lista', () => {
+  const conKiwi = () => {
+    const menu = cartaDeLaSemilla();
+    platillo(menu, 'Limonada').alergenos = ['Kiwi'];
+    platillo(menu, 'Agua del día').descripcion = 'De kiwi con limón';
+    platillo(menu, 'Churros').descripcion = 'Con azúcar, sin kiwi';
+    return menu;
+  };
+
+  // @ac AC-47.3
+  it('con su filtro puesto, su palabra es su nombre', async () => {
+    montarMenu({ menu: conKiwi(), filtros: conAlergenos('Kiwi') });
+    await listo();
+    expect(nombresEnLista()).not.toContain('Limonada');
+    expect(losDice()).toEqual([['Agua del día', 'Dice "kiwi": pregunta']]);
+  });
+
+  // @ac AC-47.3
+  it('también si el filtro se puso en otra carta y aquí nadie lo marcó', async () => {
+    const menu = conKiwi();
+    platillo(menu, 'Limonada').alergenos = [];
+    montarMenu({ menu, filtros: conAlergenos('kiwis') });
+    await listo();
+    expect(losDice()).toEqual([['Agua del día', 'Dice "kiwi": pregunta']]);
+  });
+});
+
+describe('AC-05.1 · un filtro de alergia sigue puesto al recargar', () => {
   beforeEach(() => window.localStorage.clear());
+
+  // @ac AC-05.1
+  it('con acentos y espacios en su nombre: se pone, se recarga y sigue', async () => {
+    const menu = cartaDeLaSemilla();
+    platillo(menu, 'Limonada').alergenos = ['piña'];
+    platillo(menu, 'Agua del día').alergenos = ['frutos rojos del bosque'];
+    const primera = montarMenu({ menu, props: { almacen: almacenFiltrosLocal } });
+    await listo();
+    await primera.u.click(screen.getByRole('button', { name: /^Filtros/ }));
+    const hoja = screen.getByRole('dialog', { name: 'Filtrar el menú' });
+    await primera.u.click(within(hoja).getByRole('button', { name: 'Piña' }));
+    await primera.u.click(within(hoja).getByRole('button', { name: 'Frutos rojos del bosque' }));
+    await primera.u.click(within(hoja).getByRole('button', { name: /^Ver \d+ platillos$/ }));
+    const antes = nombresEnLista();
+    expect(antes).not.toContain('Limonada');
+    expect(antes).not.toContain('Agua del día');
+    primera.unmount();
+
+    montarMenu({ menu, props: { almacen: almacenFiltrosLocal } });
+    await listo();
+    expect(nombresEnLista()).toEqual(antes);
+    expect(renglon()).toContain('Por «Frutos rojos del bosque» o «Piña» sólo');
+  });
+
+  // Lo que admite `ClaveMenu` (`app/schemas/menu.py`): de 1 a 40 caracteres, sin los de control.
+  // @ac AC-05.1
+  it.each(['piña', 'Ñoquis & más', 'e-621 (rojo)', '起司', '🍍'.repeat(40), 'a'.repeat(40)])('se guarda «%s»', (clave) => {
+    expect(leerFiltros(JSON.stringify({ alergenos: [clave], etiquetas: [clave] })).etiquetas).toEqual([clave]);
+    expect(leerFiltros(JSON.stringify({ alergenos: [clave], etiquetas: [] })).alergenos.length).toBeGreaterThan(0);
+  });
+
+  it.each(['', '   ', 'a'.repeat(41), '🍍'.repeat(41), 'pi\u0000ña', 'pi\nña', 'pi\u0085ña'])('no se guarda %j', (clave) => {
+    expect(leerFiltros(JSON.stringify({ alergenos: [clave], etiquetas: [clave] }))).toEqual({ alergenos: [], etiquetas: [] });
+  });
+});
+
+describe('T-4.81 · nada de esto sale del teléfono (regla dura 10)', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
   afterEach(() => vi.unstubAllGlobals());
 
   // @ac AC-47.3
@@ -186,6 +322,8 @@ describe('T-4.81 · nada de esto sale del teléfono (regla dura 10)', () => {
     expect(baliza).not.toHaveBeenCalled();
     expect(cola.registrar.mock.calls).toEqual([['menu_view'], ['filter']]);
     expect(Object.keys(window.localStorage)).toEqual([CLAVE_FILTROS]);
+    expect(Object.keys(window.sessionStorage)).toEqual([]);
+    expect(document.cookie).toBe('');
     expect(window.localStorage.getItem(CLAVE_FILTROS)).toBe('{"alergenos":["lacteos"],"etiquetas":[]}');
   });
 });

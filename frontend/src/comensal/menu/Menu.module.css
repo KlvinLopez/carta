@@ -173,11 +173,12 @@
 }
 .platillo {
   display: flex;
-  gap: var(--esp-4);
+  flex-wrap: wrap;
+  gap: var(--esp-2) var(--esp-4);
   padding: var(--esp-4);
 }
 .platilloDestacado {
-  flex-direction: column;
+  flex-flow: column nowrap;
   gap: var(--esp-3);
   padding: var(--esp-3) var(--esp-3) var(--esp-4);
 }
@@ -222,8 +223,10 @@
   font-size: 0.8125rem;
   color: var(--carbon-suave);
 }
-/* «Dice "queso": pregunta»: una por alérgeno filtrado. No es un control: no lleva sombra ni forma de botón. */
+/* «Dice "queso": pregunta»: una por alérgeno filtrado. No es un control: no lleva sombra ni forma de botón. Va bajo la
+   foto, a lo ancho de la tarjeta: junto a ella, a 320 px y con el texto al 200 %, la palabra se partía. */
 .porPreguntar {
+  width: 100%;
   display: flex;
   flex-wrap: wrap;
   gap: var(--esp-1) var(--esp-2);

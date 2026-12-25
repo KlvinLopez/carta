@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 
+import { lectorDe, type LoEscrito } from '../../compartido/alergenos/texto';
 import { Boton, Ilustracion } from '../../compartido/componentes';
 import { Pantalla, estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import type { Analitica } from '../analitica/cola';
@@ -14,6 +15,7 @@ import {
   ETIQUETAS_COMUNES,
   cumpleFiltros,
   fraseDeLoQuitado,
+  fueraDeLaLista,
   hayFiltros,
   opcionesDe,
   palabrasPorPreguntar,
@@ -142,10 +144,22 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, c
     () => [...filtros.alergenos].sort((a, b) => alergenosOpciones.indexOf(a) - alergenosOpciones.indexOf(b)),
     [filtros, alergenosOpciones],
   );
-  const porPreguntar = useMemo(
-    () => new Map(descartados.length === 0 ? [] : [...indice.porId].map(([id, { platillo }]) => [id, palabrasPorPreguntar(platillo, descartados)])),
-    [indice, descartados],
-  );
+  // Cada texto se lee una vez por menú, con el primer filtro: después sólo se busca en lo leído. Un filtro puesto en otra
+  // carta puede traer un alérgeno que aquí nadie marcó.
+  const propias = JSON.stringify(fueraDeLaLista([...indice.alergenos, ...filtros.alergenos]));
+  const escritos = useMemo(() => ({ leer: lectorDe(JSON.parse(propias) as string[]), de: new Map<string, LoEscrito>() }), [indice, propias]);
+  const porPreguntar = useMemo(() => {
+    const palabras = new Map<string, string[]>();
+    if (descartados.length === 0) return palabras;
+    for (const [id, { platillo }] of indice.porId) {
+      const escrito = escritos.de.get(id) ?? escritos.leer([platillo.nombre, platillo.descripcion]);
+      escritos.de.set(id, escrito);
+      const suyas = palabrasPorPreguntar(escrito, platillo.alergenos, descartados);
+      // Sin nada que preguntar no se le pasa nada: la tarjeta es `memo` y no se vuelve a pintar.
+      if (suyas.length > 0) palabras.set(id, suyas);
+    }
+    return palabras;
+  }, [indice, escritos, descartados]);
 
   function aplicar(nuevos: Filtros) {
     setHojaAbierta(false);
@@ -177,6 +191,7 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, c
           .slice(0, 4)
           .find((p) => p.imagen_tipo === 'foto' && p.foto_thumb_url)?.id ?? null);
   const conteo = visibles.size === 0 ? 'Sin resultados' : visibles.size === 1 ? '1 platillo' : `${visibles.size} platillos`;
+  const frase = descartados.length > 0 && visibles.size > 0 ? fraseDeLoQuitado(descartados) : '';
   const etiquetasOpciones = unir(ETIQUETAS_COMUNES, indice.etiquetas, filtros.etiquetas);
 
   return (
@@ -242,10 +257,15 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, c
       <p className={estilos.aviso}>{AVISO_ALERGENOS}</p>
 
       {indice.total > 0 && (
-        <p className={estilos.conteo} role="status" aria-live="polite">
-          {activo ? conteo : ''}
-          {/* AC-47.2: dentro de la zona que se anuncia, para que se oiga con el número. */}
-          {descartados.length > 0 && visibles.size > 0 && <span className={estilos.conteoFrase}>. {fraseDeLoQuitado(descartados)}</span>}
+        <p className={estilos.conteo}>
+          <span role="status" aria-live="polite">
+            {activo ? conteo : ''}
+          </span>
+          {frase && '. '}
+          {/* AC-47.2: en su propia zona. El número cambia con cada letra que se busca y la frase no se vuelve a leer. */}
+          <span className={estilos.conteoFrase} aria-live="polite" aria-atomic="true">
+            {frase}
+          </span>
         </p>
       )}
 
