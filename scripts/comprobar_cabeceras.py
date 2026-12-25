@@ -71,8 +71,8 @@ CARTA, PANEL = "carta", "panel"
 
 # --- Lo esperado ---------------------------------------------------------------------------------
 
-# T-4.42: cuando Trusted Types se exija, esta línea pasa a `True`.
-EXIGE_TRUSTED_TYPES = False
+# T-4.42: publicar con `TRUSTED_TYPES=informar` o `apagado` es un rojo, también a propósito.
+EXIGE_TRUSTED_TYPES = True
 TRUSTED_TYPES = {
     # La lista cerrada de nombres, sólo en la carta: en el panel los pone Google (ADR-023 §8).
     CARTA: {"require-trusted-types-for": ("'script'",), "trusted-types": ("carta",)},
@@ -128,6 +128,9 @@ INMUTABLE = "public, max-age=31536000, immutable"
 
 SIGNIFICA = {
     "Content-Security-Policy": "cambia de dónde puede cargar código, imágenes o datos la página",
+    "Content-Security-Policy require-trusted-types-for": (
+        "un texto podría volverse código: ¿`TRUSTED_TYPES` está en `informar` o `apagado`?"
+    ),
     "X-Frame-Options": "otra página podría enmarcar ésta y robar toques (el PIN)",
     "X-Content-Type-Options": "el navegador podría adivinar el tipo y ejecutar lo que no es código",
     "Referrer-Policy": "la dirección de la página (con el código de mesa) podría salir a otro sitio",
@@ -499,7 +502,7 @@ class _Mirada:
                 que,
                 esperado,
                 recibido,
-                significa or SIGNIFICA.get(que.split(" ")[0], ""),
+                significa or SIGNIFICA.get(que) or SIGNIFICA.get(que.split(" ")[0], ""),
             )
         )
 

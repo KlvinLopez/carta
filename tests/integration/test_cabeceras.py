@@ -32,10 +32,13 @@ from app.main import app, create_app
 from tests.cabeceras_pruebas import (
     CON_CAMARA,
     CSP_CARTA,
+    CSP_CARTA_SIN_TT,
     CSP_PANEL,
     FIREBASE_STAGING,
     HSTS,
     SIN_CAMARA,
+    TT_CARTA,
+    TT_PANEL,
     comprobar_carta,
     comprobar_panel,
     poner_firebase,
@@ -220,7 +223,10 @@ async def test_hsts_en_staging_y_produccion() -> None:
             for ruta in ("/", "/admin"):
                 respuesta = await cliente.get(ruta)
                 assert respuesta.headers["strict-transport-security"] == HSTS
-                assert respuesta.headers["content-security-policy"] == CSP_CARTA
+                # Sin Firebase, la del panel sólo se distingue por no llevar lista (T-4.42).
+                del_panel = respuesta.request.headers["host"] == SITIO_PANEL
+                tt = TT_PANEL if del_panel else TT_CARTA
+                assert respuesta.headers["content-security-policy"] == f"{CSP_CARTA_SIN_TT}; {tt}"
 
 
 def test_el_middleware_de_cabeceras_queda_por_dentro_del_de_request_id() -> None:

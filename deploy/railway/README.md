@@ -90,6 +90,7 @@ Desde aquí, **mira siempre el selector antes de tocar algo**: los ajustes y las
    ENTORNO=staging
    DOMINIO=staging.carta.cooking
    DOMINIO_PANEL=panel-staging.carta.cooking
+   TRUSTED_TYPES=exigir
    DATABASE_URL=${{Postgres.DATABASE_URL}}
    SECRET_KEY=<la SECRET_KEY de staging>
    PORT=8000
@@ -116,6 +117,7 @@ Desde aquí, **mira siempre el selector antes de tocar algo**: los ajustes y las
 
    - `${{Postgres.DATABASE_URL}}` se pega **tal cual**: Railway lo cambia por la dirección real de la base de este environment.
    - `DOMINIO` y `DOMINIO_PANEL` son las dos direcciones de la misma aplicación (T-4.39, ADR-023): en la primera viven el menú y la app del personal; en la segunda, sólo el panel del dueño. Van sin `https://` ni `/`. **Sin `DOMINIO_PANEL`, o si las dos son iguales o no terminan en el mismo dominio, la API no arranca**: el despliegue sale en rojo, el registro dice cuál de las tres fue y Railway deja la versión anterior. Con cualquier otro nombre la aplicación sólo contesta a `/health` y `/ready`. La crea Calvin en el panel, en `api` (no en `respaldo`); `scripts/railway.py estado` avisa si falta en staging y `variable` sólo la corrige si ya existe.
+   - `TRUSTED_TYPES` es la protección contra código metido en un texto (T-4.42, ADR-023 §8): con `exigir` el navegador se niega a convertir un texto en código, en las dos direcciones. Sin la variable también se exige; vacía o con una errata la API no arranca, y Railway deja la versión anterior. **Marcha atrás:** `informar` deja de bloquear y sigue avisando; `apagado` la quita del todo. Sólo si la maestra lo confirma: **api** → **Variables** → `TRUSTED_TYPES` = `informar` → **Deploy**, y después se regresa a `exigir`. **Mientras no esté en `exigir`, la comprobación de cabeceras sale en rojo, también a propósito:** publicar así deja `humo` en rojo y nombra la variable. La versión nueva ya está sirviendo; no hay que volver atrás por ese rojo. `scripts/railway.py estado` avisa mientras staging no la exija, y `variable` sólo puede volver a exigirla.
    - `PORT=8000` fija el puerto en el que escucha la aplicación (y en el que Railway hace el *healthcheck*).
    - `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=5` son los segundos que Railway espera entre el aviso de apagado (`SIGTERM`) y el corte (`SIGKILL`) del contenedor viejo en cada despliegue; por defecto son 0. La aplicación cierra en orden sus líneas de avisos a los 3 s (`--timeout-graceful-shutdown 3` del `Dockerfile`) y el teléfono vuelve solo; sin esta variable el corte llega antes (ADR-018 punto 8, T-3.20). La crea Calvin en el panel, en `api` de staging y de producción (no en `respaldo`); `scripts/railway.py estado` avisa si falta en staging y `variable` sólo la corrige si ya existe.
    - `FIREBASE_PROJECT_ID` es el *Project ID* de Firebase (consola de Firebase → ⚙ **Project settings** → **General**), no es secreto. **Con su sufijo**, por ejemplo `carta-staging-743b1`, no `carta-staging`: con el id incompleto la API rechaza todos los tokens y el panel deja entrar unos segundos y expulsa con «Tu sesión terminó» (pasó el 11 de noviembre de 2026 en staging). Sin él nadie entra al panel del operador. Las tres `FIREBASE_CSP_*` abren la política de seguridad del navegador a Firebase Auth (inicio de sesión con Google y enlace por correo); vacías, el panel no puede iniciar sesión. Los valores vienen de `docs/plan/04_Fases_y_Tareas.md` §11 (filas T-1.2 y T-1.10).
@@ -209,6 +211,7 @@ Cómo funciona Railway aquí: un servicio es una entidad del **proyecto**, con n
    ENTORNO=produccion
    DOMINIO=carta.cooking
    DOMINIO_PANEL=panel.carta.cooking
+   TRUSTED_TYPES=exigir
    DATABASE_URL=${{Postgres.DATABASE_URL}}
    SECRET_KEY=<la SECRET_KEY de producción>
    PORT=8000
@@ -272,6 +275,7 @@ Resumen de lo que cambia entre ambientes:
 | `ENTORNO` | `staging` | `produccion` |
 | `DOMINIO` | `staging.carta.cooking` | `carta.cooking` (sólo el host, sin `https://` ni `/`: se imprime en los QR de las mesas y la API no arranca con `localhost` o una IP privada) |
 | `DOMINIO_PANEL` (T-4.39) | `panel-staging.carta.cooking` | `panel.carta.cooking` (otra distinta de `DOMINIO` y del mismo dominio, `carta.cooking`: si no, la API no arranca) |
+| `TRUSTED_TYPES` (T-4.42) | `exigir` | `exigir` (sin ella también se exige; `informar` es la marcha atrás, paso C.4) |
 | `SECRET_KEY` | la de staging | la de producción (otra) |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | token de staging | token de producción |
 | `R2_BUCKET_PUBLICO` | `carta-publico-staging` | `carta-publico-produccion` |

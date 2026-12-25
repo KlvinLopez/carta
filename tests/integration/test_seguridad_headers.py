@@ -31,7 +31,13 @@ from app.core.config import settings
 from app.core.peticion import ruta_para_log
 from app.db.models import Mesa
 from app.main import create_app
-from tests.cabeceras_pruebas import CABECERAS_CARTA, CABECERAS_PANEL, comprobar_carta
+from tests.cabeceras_pruebas import (
+    CABECERAS_CARTA,
+    CABECERAS_PANEL,
+    TT_CARTA,
+    TT_PANEL,
+    comprobar_carta,
+)
 from tests.dist_pruebas import construir_dist
 from tests.invitado_pruebas import P, con_token, entrar
 from tests.sitios_pruebas import SITIO_CARTA, SITIO_PANEL
@@ -76,6 +82,7 @@ def _comprobar_sin_img(respuesta: Any) -> None:
         if nombre == "content-security-policy":
             assert respuesta.headers[nombre].startswith("default-src 'self'; script-src 'self'")
             assert "frame-ancestors 'none'" in respuesta.headers[nombre]
+            assert respuesta.headers[nombre].endswith(TT_PANEL if del_panel else TT_CARTA)
         else:
             assert respuesta.headers.get(nombre) == valor, nombre
 

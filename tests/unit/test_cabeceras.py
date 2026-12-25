@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from app.core.cabeceras import (
     CSP_SIN_IMAGENES_EXTERNAS,
@@ -23,8 +24,17 @@ from app.core.cabeceras import (
 )
 from app.core.config import Settings
 from app.core.sitios import CARTA, PANEL, Sitios
-from tests.cabeceras_pruebas import CON_CAMARA, CSP_PANEL, FIREBASE_STAGING, SIN_CAMARA
-from tests.cabeceras_pruebas import CSP_CARTA as CSP_02_12
+from tests.cabeceras_pruebas import (
+    CON_CAMARA,
+    CSP_CARTA,
+    CSP_CARTA_SIN_TT,
+    CSP_PANEL,
+    CSP_PANEL_SIN_TT,
+    FIREBASE_STAGING,
+    SIN_CAMARA,
+    TT_CARTA,
+    TT_PANEL,
+)
 from tests.cabeceras_pruebas import HSTS as HSTS_02_12
 from tests.sitios_pruebas import SITIO_CARTA, SITIO_PANEL
 
@@ -40,7 +50,7 @@ def _ajustes(**valores: object) -> Settings:
 
 
 def test_la_csp_es_la_de_02_12_sin_nonces() -> None:
-    assert CSP_SIN_IMAGENES_EXTERNAS == CSP_02_12
+    assert CSP_SIN_IMAGENES_EXTERNAS == CSP_CARTA_SIN_TT
     assert "unsafe-inline" not in CSP_SIN_IMAGENES_EXTERNAS
     assert "nonce" not in CSP_SIN_IMAGENES_EXTERNAS
 
@@ -83,8 +93,8 @@ def test_origen_de_imagenes_desde_r2_url_publica(url: str | None, origen: str | 
 
 
 def test_politica_csp_con_y_sin_origen_de_imagenes() -> None:
-    assert politica_csp(None) == CSP_02_12
-    assert politica_csp("https://img.carta.mx") == CSP_02_12.replace(
+    assert politica_csp(None) == CSP_CARTA_SIN_TT
+    assert politica_csp("https://img.carta.mx") == CSP_CARTA_SIN_TT.replace(
         "img-src 'self'", "img-src 'self' https://img.carta.mx"
     )
 
@@ -92,7 +102,7 @@ def test_politica_csp_con_y_sin_origen_de_imagenes() -> None:
 def test_valores_literales_del_brief_y_de_02_12() -> None:
     cabeceras = cabeceras_seguridad(_ajustes(ENTORNO="produccion"))
     assert cabeceras == {
-        "Content-Security-Policy": CSP_02_12,
+        "Content-Security-Policy": CSP_CARTA,
         "X-Frame-Options": "DENY",
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -146,8 +156,8 @@ def _csp(sitio: Any, **valores: object) -> str:
 
 def test_sin_firebase_en_settings_las_dos_politicas_son_la_de_02_12() -> None:
     for entorno in ("pruebas", "staging", "produccion"):
-        for sitio in (CARTA, PANEL):
-            assert _csp(sitio, ENTORNO=entorno) == CSP_02_12
+        for sitio, tt in ((CARTA, TT_CARTA), (PANEL, TT_PANEL)):
+            assert _csp(sitio, ENTORNO=entorno) == f"{CSP_CARTA_SIN_TT}; {tt}"
 
 
 @pytest.mark.ac("AC-43.7")
@@ -155,7 +165,7 @@ def test_solo_la_politica_del_panel_abre_los_origenes_de_firebase() -> None:
     assert _csp(PANEL, ENTORNO="staging", **FIREBASE_STAGING) == CSP_PANEL
     # La carta no lleva ni uno, aunque el entorno los tenga: ahí nadie entra con Google.
     carta = _csp(CARTA, ENTORNO="staging", **FIREBASE_STAGING)
-    assert carta == CSP_02_12
+    assert carta == CSP_CARTA
     assert "google" not in carta and "firebase" not in carta
 
 
@@ -171,7 +181,7 @@ def test_solo_el_panel_corta_la_referencia_con_quien_lo_abrio() -> None:
 
 def test_firebase_y_r2_conviven_en_la_csp() -> None:
     con_r2 = {"R2_URL_PUBLICA": "https://img.carta.mx", **FIREBASE_STAGING}
-    for sitio, base in ((CARTA, CSP_02_12), (PANEL, CSP_PANEL)):
+    for sitio, base in ((CARTA, CSP_CARTA), (PANEL, CSP_PANEL)):
         assert _csp(sitio, **con_r2) == base.replace(
             "img-src 'self'", "img-src 'self' https://img.carta.mx"
         )
@@ -214,12 +224,102 @@ def test_una_entrada_que_no_es_un_origen_https_limpio_no_abre_la_csp(entrada: st
         FIREBASE_CSP_SCRIPT_SRC=entrada,
         FIREBASE_CSP_FRAME_SRC=entrada,
     )
-    assert csp == CSP_02_12
+    assert csp == f"{CSP_CARTA_SIN_TT}; {TT_PANEL}"
 
 
 def test_una_entrada_mala_no_tira_las_buenas() -> None:
     csp = _csp(PANEL, FIREBASE_CSP_SCRIPT_SRC="https://*.google.com https://apis.google.com")
     assert "script-src 'self' https://apis.google.com;" in csp
+
+
+# ---------------------------------------------------------------------------
+# T-4.42 · Trusted Types: ningún texto se convierte en código (ADR-023 §8)
+# ---------------------------------------------------------------------------
+
+SOLO_AVISA = "Content-Security-Policy-Report-Only"
+
+
+@pytest.mark.ac("AC-43.15")
+@pytest.mark.parametrize("entorno", ["desarrollo", "pruebas", "staging", "produccion"])
+def test_sin_la_variable_las_dos_direcciones_lo_exigen(entorno: str) -> None:
+    carta = cabeceras_seguridad(_ajustes(ENTORNO=entorno, **FIREBASE_STAGING), CARTA)
+    panel = cabeceras_seguridad(_ajustes(ENTORNO=entorno, **FIREBASE_STAGING), PANEL)
+    assert carta["Content-Security-Policy"] == f"{CSP_CARTA_SIN_TT}; {TT_CARTA}"
+    assert panel["Content-Security-Policy"] == f"{CSP_PANEL_SIN_TT}; {TT_PANEL}"
+    # En el panel, ninguna lista: los nombres los pone Google.
+    assert "trusted-types carta" not in panel["Content-Security-Policy"]
+    assert SOLO_AVISA not in carta and SOLO_AVISA not in panel
+
+
+@pytest.mark.ac("AC-43.15")
+def test_informar_no_toca_la_politica_normal_y_avisa_con_solo_esas_directivas() -> None:
+    con = {"TRUSTED_TYPES": "informar", **FIREBASE_STAGING}
+    carta = cabeceras_seguridad(_ajustes(**con), CARTA)
+    panel = cabeceras_seguridad(_ajustes(**con), PANEL)
+    assert (carta["Content-Security-Policy"], carta[SOLO_AVISA]) == (CSP_CARTA_SIN_TT, TT_CARTA)
+    assert (panel["Content-Security-Policy"], panel[SOLO_AVISA]) == (CSP_PANEL_SIN_TT, TT_PANEL)
+
+
+def test_apagado_es_la_politica_de_antes() -> None:
+    con = {"TRUSTED_TYPES": "apagado", **FIREBASE_STAGING}
+    for sitio, csp in ((CARTA, CSP_CARTA_SIN_TT), (PANEL, CSP_PANEL_SIN_TT)):
+        cabeceras = cabeceras_seguridad(_ajustes(**con), sitio)
+        assert cabeceras["Content-Security-Policy"] == csp
+        assert SOLO_AVISA not in cabeceras
+
+
+@pytest.mark.ac("AC-43.17")
+@pytest.mark.parametrize("modo", ["exigir", "informar", "apagado"])
+def test_el_navegador_nunca_informa_por_su_cuenta(modo: str) -> None:
+    """Ese informe lleva la dirección completa, que en la mesa incluye su código."""
+    for sitio in (CARTA, PANEL):
+        for nombre, valor in cabeceras_seguridad(_ajustes(TRUSTED_TYPES=modo), sitio).items():
+            assert "report-uri" not in valor and "report-to" not in valor
+            assert nombre.lower() not in ("report-to", "reporting-endpoints")
+
+
+@pytest.mark.ac("AC-43.15")
+@pytest.mark.parametrize("valor", ["", "Exigir", "exigir ", "si", "0", "off", "report-only"])
+def test_un_valor_que_no_es_de_los_tres_no_arranca(
+    valor: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TRUSTED_TYPES", valor)
+    with pytest.raises(ValidationError, match="TRUSTED_TYPES"):
+        Settings(_env_file=None)
+
+
+@pytest.mark.ac("AC-43.15")
+def test_sin_la_variable_se_exige(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TRUSTED_TYPES", raising=False)
+    assert Settings(_env_file=None).TRUSTED_TYPES == "exigir"
+    for valor in ("exigir", "informar", "apagado"):
+        monkeypatch.setenv("TRUSTED_TYPES", valor)
+        assert Settings(_env_file=None).TRUSTED_TYPES == valor
+
+
+@pytest.mark.parametrize("modo", ["exigir", "informar"])
+async def test_la_documentacion_de_desarrollo_sale_sin_ninguna_de_las_dos(modo: str) -> None:
+    async def app(scope: Any, receive: Any, send: Any) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    middleware = MiddlewareCabecerasSeguridad(
+        app,
+        cabeceras=CabecerasPorDireccion.de(_ajustes(TRUSTED_TYPES=modo), SITIOS),
+        sin_csp=["/docs"],
+    )
+    enviados: list[dict[str, Any]] = []
+
+    async def send(mensaje: dict[str, Any]) -> None:
+        enviados.append(mensaje)
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "http.request", "body": b""}
+
+    await middleware({"type": "http", "path": "/docs", "headers": HOST_CARTA}, receive, send)
+    nombres = {k.decode().lower() for k, _ in enviados[0]["headers"]}
+    assert not nombres & {"content-security-policy", "content-security-policy-report-only"}
+    assert "x-content-type-options" in nombres
 
 
 # ---------------------------------------------------------------------------

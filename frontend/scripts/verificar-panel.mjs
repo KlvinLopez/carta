@@ -45,7 +45,7 @@ const CORREO = 'duena@ejemplo.com';
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 79;
+const PASOS = 81;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -251,7 +251,11 @@ async function main() {
       const pagina = await contexto.newPage();
       await pagina.addInitScript(() => {
         window.__vetado = [];
-        document.addEventListener('securitypolicyviolation', (e) => window.__vetado.push(e.blockedURI));
+        window.__reglas = [];
+        document.addEventListener('securitypolicyviolation', (e) => {
+          window.__vetado.push(e.blockedURI);
+          window.__reglas.push(`${e.effectiveDirective} ${e.blockedURI}`);
+        });
       });
       await pagina.goto(enLaMesa);
       await pagina.getByRole('heading').first().waitFor();
@@ -286,18 +290,33 @@ async function main() {
         ({ url, clave }) => fetch(url, { headers: { Authorization: `Bearer ${clave}` } }).then((r) => r.status, (e) => e.name),
         { url: `${panel}/api/v1/admin/restaurantes`, clave: token },
       );
-      await pagina.evaluate(
-        () =>
-          new Promise((listo) => {
+      /**
+       * Meter el código de Google por los dos caminos que hay, y qué lo detuvo en cada uno. `src` pasa por Trusted Types
+       * (T-4.42), que lanza al asignarlo; `import()` no pasa por ahí y sólo lo detiene `script-src`.
+       */
+      const meter = async (camino) => {
+        const lanzo = await pagina.evaluate((como) => {
+          window.__codigoDeGoogle = false;
+          window.__reglas.length = 0;
+          const url = 'https://apis.google.com/js/api.js';
+          // El simulado lee `currentScript`, que en un módulo no hay: falla después de correr, y eso aquí da igual.
+          if (como === 'import') return import(url).then(() => null, () => null);
+          return new Promise((listo) => {
             const guion = document.createElement('script');
-            guion.src = 'https://apis.google.com/js/api.js';
-            guion.onload = listo;
-            guion.onerror = listo;
+            guion.onload = () => listo(null);
+            guion.onerror = () => listo(null);
+            try {
+              guion.src = url;
+            } catch (error) {
+              return listo(error.name);
+            }
             document.head.append(guion);
-          }),
-      );
-      await esperar(200);
-      const google = await pagina.evaluate(() => ({ cargado: window.__codigoDeGoogle === true, vetado: window.__vetado.some((u) => u.includes('apis.google.com')) }));
+          });
+        }, camino);
+        await esperar(200);
+        return { lanzo, ...(await pagina.evaluate(() => ({ cargado: window.__codigoDeGoogle === true, reglas: [...window.__reglas] }))) };
+      };
+      const google = { src: await meter('src'), import: await meter('import') };
       const desde = ventana.url();
       const apiVetada = await pagina.evaluate(() => window.__vetado.some((u) => u.includes('/api/v1/admin/')));
       await ventana.close();
@@ -314,7 +333,8 @@ async function main() {
       comprobar('control: el script de la carta lee la sesión guardada del dueño', a.sesiones === 1, `${a.sesiones}`);
       comprobar('control: abre el panel en una ventana, lo lee y lo cambia', !a.cerrada && a.cambiado && a.leido === a.titulo, JSON.stringify(a));
       comprobar('control: la API del dueño le contesta', a.api === 200, `${a.api}`);
-      comprobar('control: la carta carga código de Google', a.google.cargado, JSON.stringify(a.google));
+      comprobar('control: la carta deja asignar la dirección de un script, y carga código de Google', a.google.src.lanzo === null && a.google.src.cargado, JSON.stringify(a.google));
+      comprobar('control: y con `import()` también lo carga', a.google.import.cargado, JSON.stringify(a.google));
       await contexto.close();
     }
 
@@ -354,7 +374,16 @@ async function main() {
       comprobar('y aunque la dejara salir, el panel no da permiso de lectura a la carta', !('access-control-allow-origin' in sinPolitica.cabeceras), JSON.stringify(sinPolitica.cabeceras['access-control-allow-origin']));
       const ventanas = frente.peticiones.filter((p) => p.host === HOST_PANEL && p.url === '/admin/personal');
       comprobar('para el navegador las dos direcciones son el mismo sitio', ventanas.length > 0 && ventanas.every((p) => p.cabeceras['sec-fetch-site'] === 'same-site'), JSON.stringify(ventanas.map((p) => p.cabeceras['sec-fetch-site'])));
-      comprobar('la política de la carta veta el código de Google', !a.google.cargado && a.google.vetado, JSON.stringify(a.google));
+      comprobar(
+        'Trusted Types no deja asignar la dirección de un script',
+        a.google.src.lanzo === 'TypeError' && !a.google.src.cargado && a.google.src.reglas.some((r) => r.startsWith('require-trusted-types-for ')),
+        JSON.stringify(a.google),
+      );
+      comprobar(
+        'y con `import()`, que no pasa por ahí, `script-src` veta el código de Google',
+        !a.google.import.cargado && a.google.import.reglas.some((r) => r.startsWith('script-src') && r.includes('apis.google.com')),
+        JSON.stringify(a.google),
+      );
       const pagina = await contexto.newPage();
       await pagina.goto(enLaMesa);
       const propia = await pagina.evaluate((clave) => fetch('/api/v1/admin/restaurantes', { headers: { Authorization: `Bearer ${clave}` } }).then((r) => r.status), token);

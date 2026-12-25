@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Los siete `verificar-*` a la vez: los trabajos «Guiones de Chromium» y «Guiones de WebKit» de la CI, y vale igual en
+ * Los nueve `verificar-*`, cinco a la vez: los trabajos «Guiones de Chromium» y «Guiones de WebKit» de la CI, y vale igual en
  * local.
  *
  *   node frontend/scripts/verificar-todo.mjs               # con lo que pide `comun.mjs` (playwright, psql, base local, build)
@@ -26,12 +26,17 @@ import { AVISO_WEBKIT, MOTOR, psqlEn, SOLO_CHROMIUM, urlDeLaBase, WEBKIT } from 
 import { faltaDePasos, resumenDePasos } from './pasos.mjs';
 
 const CARPETA = fileURLToPath(new URL('.', import.meta.url));
+/** En el orden en que entran: los largos primero, y los que levantan más de una API cuando ya terminó alguno. */
 const TODOS = [
-  'verificar-eventos', 'verificar-pwa', 'verificar-personal', 'verificar-camara', 'verificar-correo', 'verificar-baja', 'verificar-panel',
+  'verificar-panel', 'verificar-eventos', 'verificar-pwa', 'verificar-personal',
+  'verificar-camara', 'verificar-correo', 'verificar-baja', 'verificar-textos', 'verificar-google',
 ];
 const GUIONES = TODOS.filter((nombre) => !(WEBKIT && nombre in SOLO_CHROMIUM));
 // El doble del más lento en GitHub (`verificar-panel`, 293 s el 23 de diciembre de 2026).
 const PLAZO_MS = 10 * 60_000;
+// Cada guion levanta de una a cinco API sobre el mismo PostgreSQL, que admite 100 conexiones, y los nueve a la vez casi las
+// gastan. Así la corrida dura lo mismo: lo que el más lento. Cuántas usa: `select count(*) from pg_stat_activity`.
+const A_LA_VEZ = 5;
 
 const CON_FORMA_DE_CREDENCIAL = [
   ['una llave en una dirección', /llave#[A-Za-z0-9_-]{8,}/],
@@ -101,7 +106,15 @@ async function main() {
       process.exit(130);
     });
   }
-  const resultados = await Promise.all(GUIONES.map((nombre) => correr(nombre, join(carpeta, `${nombre}.log`))));
+  const resultados = [];
+  let siguiente = 0;
+  const turno = async () => {
+    while (siguiente < GUIONES.length) {
+      const i = siguiente++;
+      resultados[i] = await correr(GUIONES[i], join(carpeta, `${GUIONES[i]}.log`));
+    }
+  };
+  await Promise.all(Array.from({ length: A_LA_VEZ }, turno));
   for (const r of resultados) console.log(`${r.nombre}: salida ${r.codigo}, ${r.segundos} s`);
 
   let codigos;

@@ -11,6 +11,13 @@ Decisiones:
   `Settings.R2_URL_PUBLICA` lo tiene (las fotos de los platillos se sirven desde ahí); de la
   URL sólo se toma `esquema://host[:puerto]`, y si no es un origen limpio se ignora: una
   variable mal puesta no debe abrir la política ni romper la cabecera.
+- **Ningún texto se convierte en código** (Trusted Types, ADR-023 §8, T-4.42). En la carta con
+  una lista cerrada, la política `carta`, que crea `frontend/src/pwa/registro.ts` y sólo deja
+  registrar `/sw.js`. En el panel sin lista: esos nombres los pone Google, y uno cambiado dejaría
+  fuera al dueño. `Settings.TRUSTED_TYPES` baja a `informar` (una segunda cabecera con sólo esas
+  directivas, que avisa y no detiene nada) o a `apagado` sin desplegar código. Nunca lleva
+  `report-uri` ni `report-to`: ese informe lo manda el navegador con la dirección completa, que en
+  la mesa incluye su código. Los avisos salen de la PWA (`observabilidad/`).
 - **HSTS sólo en `staging` y `produccion`.** Ahí la aplicación siempre va por HTTPS (el
   proxy del proveedor o Caddy, con Cloudflare delante). En desarrollo y pruebas corre por HTTP: el navegador
   ignora HSTS sin TLS, pero un `curl -I` en `localhost` sugeriría lo contrario y una
@@ -157,9 +164,11 @@ def politica_csp(
     connect_src: Iterable[str] = (),
     script_src: Iterable[str] = (),
     frame_src: Iterable[str] = (),
+    al_final: Iterable[str] = (),
 ) -> str:
     """La política exacta de 02 §12, con el origen de R2 en `img-src` y, sólo en el panel, los de
-    Firebase Auth en `connect-src`, `script-src` y `frame-src` (`cabeceras_seguridad`)."""
+    Firebase Auth en `connect-src`, `script-src` y `frame-src` (`cabeceras_seguridad`). `al_final`
+    son directivas enteras: las de Trusted Types cuando se exigen."""
     img_src = "'self'" if not origen_imagenes_externas else f"'self' {origen_imagenes_externas}"
     marcos = tuple(frame_src)
     directivas = [
@@ -179,11 +188,18 @@ def politica_csp(
         f"frame-ancestors {NADIE}",
         f"base-uri {NADIE}",
         "form-action 'self'",
+        *al_final,
     ]
     return "; ".join(directivas)
 
 
 CSP_SIN_IMAGENES_EXTERNAS = politica_csp(None)
+
+
+def directivas_de_trusted_types(sitio: Sitio) -> tuple[str, ...]:
+    """Las de cada dirección. La lista de nombres, sólo en la carta: en el panel los pone Google."""
+    exige = "require-trusted-types-for 'script'"
+    return (exige,) if sitio == PANEL else (exige, "trusted-types carta")
 
 
 def _origen_de_sentry(ajustes: Settings) -> tuple[str, ...]:
@@ -207,12 +223,14 @@ def cabeceras_seguridad(ajustes: Settings, sitio: Sitio = CARTA) -> dict[str, st
     def de_firebase(variable: str) -> tuple[str, ...]:
         return origenes_https(getattr(ajustes, variable), variable) if sitio == PANEL else ()
 
+    trusted_types = directivas_de_trusted_types(sitio)
     cabeceras = {
         "Content-Security-Policy": politica_csp(
             origen_imagenes(ajustes.R2_URL_PUBLICA),
             connect_src=(*de_firebase("FIREBASE_CSP_CONNECT_SRC"), *_origen_de_sentry(ajustes)),
             script_src=de_firebase("FIREBASE_CSP_SCRIPT_SRC"),
             frame_src=de_firebase("FIREBASE_CSP_FRAME_SRC"),
+            al_final=trusted_types if ajustes.TRUSTED_TYPES == "exigir" else (),
         ),
         # Navegadores sin `frame-ancestors`; los demás ignoran esta cabecera cuando hay CSP.
         "X-Frame-Options": "DENY",
@@ -220,6 +238,8 @@ def cabeceras_seguridad(ajustes: Settings, sitio: Sitio = CARTA) -> dict[str, st
         "Referrer-Policy": REFERRER_POLICY,
         "Permissions-Policy": PERMISSIONS_POLICY,
     }
+    if ajustes.TRUSTED_TYPES == "informar":
+        cabeceras["Content-Security-Policy-Report-Only"] = "; ".join(trusted_types)
     if sitio == PANEL:
         cabeceras["Cross-Origin-Opener-Policy"] = COOP_PANEL
     if not ajustes.es_desarrollo:
@@ -260,6 +280,7 @@ def poner_cabeceras(destino: MutableHeaders, cabeceras: Mapping[str, str]) -> No
 # funciona bajo la CSP. Fuera de desarrollo no se publica (`create_app`); en desarrollo estas
 # rutas, y sólo éstas, salen sin CSP (las demás cabeceras se conservan).
 RUTAS_DOCS = frozenset({"/docs", "/docs/oauth2-redirect", "/redoc"})
+CABECERAS_CSP = frozenset({"content-security-policy", "content-security-policy-report-only"})
 
 
 # Respuestas autenticadas (operador y personal): nunca en una caché compartida ni en el disco
@@ -344,7 +365,7 @@ class MiddlewareCabecerasSeguridad:
         a_poner = self.cabeceras.para(scope)
         en_el_panel = a_poner is self.cabeceras.panel
         if scope["path"] in self.sin_csp:
-            a_poner = {k: v for k, v in a_poner.items() if k.lower() != "content-security-policy"}
+            a_poner = {k: v for k, v in a_poner.items() if k.lower() not in CABECERAS_CSP}
         privada = es_ruta_privada(scope["path"], self.privadas)
         marca: _MarcaDocumento | None = None
         if en_el_panel and es_navegacion_al_panel(scope):
