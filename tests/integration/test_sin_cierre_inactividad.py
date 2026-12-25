@@ -246,11 +246,27 @@ async def test_el_ciclo_corre_cada_paso_sin_parchear_nada(
             {"r": restaurante.id},
         )
     ).scalar_one()
+    pase = (
+        await sesion.execute(
+            text(
+                "WITH u AS (INSERT INTO usuario (firebase_uid, provider) "
+                "VALUES (gen_random_uuid()::text, 'google') RETURNING id) "
+                "INSERT INTO pase_aparato (restaurante_id, usuario_id, secreto_hash, creado_en,"
+                " vence_en) SELECT :r, u.id, repeat('f', 64), now() - interval '3 days',"
+                " now() - interval '2 days' FROM u RETURNING id"
+            ),
+            {"r": restaurante.id},
+        )
+    ).scalar_one()
     await sesion.commit()
     cerradas = await servicio_sesion.TrabajoPeriodico(fabrica_sesion).ciclo()
     assert cerradas >= 1  # otras huérfanas de la base de pruebas no se descartan
     assert (await grupal(sesion, ana.sesion_id)).estado == "cerrada"
-    for tabla, fila in (("solicitud_entrada", solicitud), ("codigo_aparato", codigo)):
+    for tabla, fila in (
+        ("solicitud_entrada", solicitud),
+        ("codigo_aparato", codigo),
+        ("pase_aparato", pase),
+    ):
         quedan = await sesion.scalar(
             text(f"SELECT count(*) FROM {tabla} WHERE id = :i"), {"i": fila}
         )

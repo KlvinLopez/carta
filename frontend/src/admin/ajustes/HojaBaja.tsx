@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { HojaInferior, useEnfriamientoTrasCambio } from '../../compartido/componentes';
 import { Boton, clasesBoton } from '../../compartido/componentes/Boton';
 import { vueltaDelEnlace } from '../acceso/Acceso';
-import { mensajeDeAcceso, type CodigoErrorAcceso } from '../acceso/proveedor';
+import { GOOGLE_TARDA, mensajeDeAcceso, type CodigoErrorAcceso } from '../acceso/proveedor';
 import { useSesion } from '../acceso/Sesion';
 import { Campo } from '../alta/Campo';
 import { BotonDescargarCarta } from '../armazon/BotonDescargarCarta';
@@ -37,7 +37,7 @@ export function HojaBaja({
   entroOtraVez: boolean;
   onCerrar: () => void;
 }) {
-  const { api, estado, entrarOtraVezConGoogle, enviarEnlace } = useSesion();
+  const { api, estado, googleListo, googleTarda, entrarOtraVezConGoogle, enviarEnlace } = useSesion();
   const { darDeBaja, vigilarBajas, comprobarBajas, sinConstar } = useRestauranteActivo();
   const servicio = useMemo(() => crearServicioBaja(api), [api]);
   const correo = estado.tipo === 'con-sesion' ? estado.usuario.correo : null;
@@ -258,13 +258,18 @@ export function HojaBaja({
               Por seguridad, antes de dar de baja {deQuien} entra otra vez con tu cuenta. Sigues en tu panel y todavía no ha
               cambiado nada.
             </p>
+            {googleTarda && correo && (
+              <p className={b.texto} role="status">
+                {GOOGLE_TARDA}
+              </p>
+            )}
             {fallo && (
               <p className={c.error} role="alert">
                 {fallo}
               </p>
             )}
             <div className={b.botones}>
-              <Boton ancho className={b.plano} cargando={entrando} conservarFoco onClick={() => void conGoogle()}>
+              <Boton ancho className={b.plano} cargando={entrando || !googleListo} conservarFoco onClick={() => void conGoogle()}>
                 Entrar con Google
               </Boton>
               {correo && (

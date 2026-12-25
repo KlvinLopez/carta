@@ -16,11 +16,12 @@ from fastapi.testclient import TestClient
 from sentry_sdk.transport import Transport
 
 from app.core import observabilidad
-from app.core.cabeceras import CSP_SIN_IMAGENES_EXTERNAS, cabeceras_seguridad
+from app.core.cabeceras import cabeceras_seguridad
 from app.core.config import Settings
 from app.core.errores import ErrorCarta, registrar_manejadores
 from app.core.peticion import MiddlewareRequestId
 from app.core.registro import etiquetas_actuales
+from tests.cabeceras_pruebas import CSP_CARTA
 from tests.push_pruebas import Navegador
 
 DSN = "https://llavepublica@o4500000.ingest.us.sentry.io/4500001"
@@ -118,13 +119,13 @@ def test_la_csp_abre_connect_src_sólo_al_host_de_ingesta_de_la_pwa() -> None:
     con = cabeceras_seguridad(Settings(SENTRY_DSN_PWA=DSN))["Content-Security-Policy"]
     assert "connect-src 'self' https://o4500000.ingest.us.sentry.io;" in con
     # lo demás de la política no cambia
-    assert con.replace(" https://o4500000.ingest.us.sentry.io", "") == CSP_SIN_IMAGENES_EXTERNAS
+    assert con.replace(" https://o4500000.ingest.us.sentry.io", "") == CSP_CARTA
 
 
 def test_sin_dsn_de_la_pwa_o_con_uno_roto_la_csp_es_la_de_02_12() -> None:
-    assert cabeceras_seguridad(Settings())["Content-Security-Policy"] == CSP_SIN_IMAGENES_EXTERNAS
+    assert cabeceras_seguridad(Settings())["Content-Security-Policy"] == CSP_CARTA
     roto = cabeceras_seguridad(Settings(SENTRY_DSN_PWA="http://x@evil.test/1"))
-    assert roto["Content-Security-Policy"] == CSP_SIN_IMAGENES_EXTERNAS
+    assert roto["Content-Security-Policy"] == CSP_CARTA
 
 
 def test_el_dsn_de_la_pwa_se_lee_tambien_de_la_variable_de_la_construccion(

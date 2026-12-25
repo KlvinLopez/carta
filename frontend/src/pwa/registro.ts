@@ -10,15 +10,43 @@ interface Contenedor {
   serviceWorker?: Pick<ServiceWorkerContainer, 'register'>;
 }
 
+/** Lo que se usa de `window.trustedTypes`; un navegador anterior no lo tiene. */
+interface FabricaDePoliticas {
+  createPolicy(nombre: string, reglas: { createScriptURL(texto: string): string }): { createScriptURL(texto: string): unknown };
+}
+
+const WORKER = '/sw.js';
+
+/**
+ * La dirección del worker como la exige la política de la página (T-4.42, ADR-023 §8): registrar un worker es convertir
+ * un texto en código, y la carta sólo admite lo que apruebe la política `carta`. Ésta acepta esa cadena y ninguna más.
+ */
+export function direccionDelWorker(fabrica: FabricaDePoliticas | undefined, direccion: string = WORKER): string {
+  if (!fabrica) return direccion;
+  const politica = fabrica.createPolicy('carta', {
+    createScriptURL(texto) {
+      if (texto !== WORKER) throw new TypeError('La política «carta» sólo admite el worker de la carta.');
+      return texto;
+    },
+  });
+  // `register` acepta el objeto que da la política; los tipos del navegador todavía dicen `string`.
+  return politica.createScriptURL(direccion) as string;
+}
+
 export function registrarServiceWorker(
   navegador: Contenedor = navigator,
   ventana: Pick<Window, 'addEventListener'> & { document: Pick<Document, 'readyState'> } = window,
   produccion: boolean = import.meta.env.PROD && import.meta.env.VITE_SW_APAGADO !== '1',
+  fabrica: FabricaDePoliticas | undefined = (globalThis as { trustedTypes?: FabricaDePoliticas }).trustedTypes,
 ): void {
   if (!produccion || !navegador.serviceWorker) return;
   const registrar = () => {
     // Sin worker la app funciona igual (sólo sin copia sin conexión): un fallo no se propaga.
-    navegador.serviceWorker?.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => undefined);
+    try {
+      navegador.serviceWorker?.register(direccionDelWorker(fabrica), { scope: '/', updateViaCache: 'none' }).catch(() => undefined);
+    } catch {
+      // El navegador no dejó crear la política.
+    }
   };
   // Después de la carga, para no competir con el menú por la red.
   if (ventana.document.readyState === 'complete') registrar();

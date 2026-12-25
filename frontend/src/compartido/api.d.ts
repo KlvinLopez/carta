@@ -630,6 +630,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/op/aparatos/pase/mirar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Qué restaurante autoriza el enlace de «Usar este teléfono», sin gastarlo
+         * @description De qué restaurante es, si este teléfono ya lo opera y en cuál otro dejaría de servir (AC-41.17). No
+         *     cambia nada. 410 `ENLACE_NO_VALIDO` si no sirve, sin decir por qué (AC-41.16).
+         */
+        post: operations["mirar_pase_api_v1_op_aparatos_pase_mirar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/op/aparatos/pase/canjear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * La persona dijo que sí: este teléfono queda autorizado
+         * @description Gasta el enlace y pone la cookie `carta_aparato`; si el teléfono estaba autorizado en otro
+         *     restaurante, allí deja de estarlo. Falta el PIN de siempre. 410 `ENLACE_NO_VALIDO` si no sirve; 409
+         *     `DEMASIADOS_APARATOS` con 20 autorizados, sin gastarlo. Un teléfono que ya operaba este restaurante
+         *     conserva su autorización y el enlace no se gasta. El código que esperaba vence. La entrega no se
+         *     repite.
+         */
+        post: operations["canjear_pase_api_v1_op_aparatos_pase_canjear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/op/entrar": {
         parameters: {
             query?: never;
@@ -1725,6 +1770,29 @@ export interface paths {
          *     autorizado en otro restaurante, allí deja de estarlo (AC-41.12).
          */
         post: operations["aprobar_aparato_api_v1_admin_restaurantes__rid__aparatos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/restaurantes/{rid}/aparatos/pase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Usar este teléfono»: un enlace de un solo uso para el teléfono del dueño
+         * @description El enlace a la entrada del personal que autoriza **este** teléfono sin teclear un código (AC-41.15).
+         *     Vale una vez y dos minutos, pedir otro vence el anterior y no se vuelve a enseñar (AC-41.16). No autoriza
+         *     nada: eso pasa cuando el teléfono lo abre y la persona dice que sí. 404 para quien no es el
+         *     propietario.
+         */
+        post: operations["pedir_pase_api_v1_admin_restaurantes__rid__aparatos_pase_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4891,12 +4959,55 @@ export interface components {
             destino_miembro_id: string;
         };
         /**
+         * PaseAparatoRespuesta
+         * @description `POST /admin/restaurantes/{rid}/aparatos/pase`: a dónde va este teléfono para quedar autorizado. Vale
+         *     una vez y hasta `vence_en`, y no se vuelve a enseñar. El secreto va detrás del `#`, que el navegador no
+         *     manda a ningún servidor.
+         */
+        PaseAparatoRespuesta: {
+            /**
+             * Enlace
+             * @example https://carta.example/staff/la-ceiba#pase=…
+             */
+            enlace: string;
+            /**
+             * Vence En
+             * Format: date-time
+             */
+            vence_en: string;
+        };
+        /**
+         * PaseCanjeadoRespuesta
+         * @description El teléfono quedó autorizado: la cookie del aparato va en la respuesta. Falta el PIN.
+         */
+        PaseCanjeadoRespuesta: {
+            restaurante: components["schemas"]["RestauranteDelAparato"];
+        };
+        /**
          * PaseDelEnlace
          * @description Lo que va después de `#` en el enlace del correo.
          */
         PaseDelEnlace: {
             /** Pase */
             pase: string;
+        };
+        /**
+         * PaseMiradoRespuesta
+         * @description Lo que hace falta para preguntar «¿Usar este teléfono en La Ceiba?». Mirar no gasta el enlace.
+         */
+        PaseMiradoRespuesta: {
+            restaurante: components["schemas"]["RestauranteDelAparato"];
+            /**
+             * Ya Autorizado
+             * @description Este teléfono ya opera este restaurante: no hay nada que preguntar.
+             */
+            ya_autorizado: boolean;
+            /**
+             * Dejara De Servir En
+             * @description El otro restaurante en el que este teléfono dejaría de servir (AC-41.17).
+             * @example El Farolito
+             */
+            dejara_de_servir_en?: string | null;
         };
         /**
          * PedirCodigoAparato
@@ -5376,6 +5487,20 @@ export interface components {
              * Format: date-time
              */
             actualizado_en: string;
+        };
+        /**
+         * PresentarPase
+         * @description `POST /op/aparatos/pase/mirar` y `/canjear`: lo que traía el enlace y la entrada en la que se abrió.
+         *     Los dos son texto libre a propósito: algo mal formado contesta lo mismo que algo vencido, no un 422.
+         */
+        PresentarPase: {
+            /** Pase */
+            pase: string;
+            /**
+             * Slug
+             * @example la-ceiba
+             */
+            slug: string;
         };
         /**
          * PropinaDeclarada
@@ -8612,6 +8737,171 @@ export interface operations {
             };
             /** @description Choca con el estado actual */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    mirar_pase_api_v1_op_aparatos_pase_mirar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresentarPase"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaseMiradoRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La sesión de la mesa ya se cerró (`SESION_CERRADA`): vuelve a escanear el QR */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    canjear_pase_api_v1_op_aparatos_pase_canjear_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresentarPase"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaseCanjeadoRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Credencial válida, acción no permitida; el código dice cuál */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Choca con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La sesión de la mesa ya se cerró (`SESION_CERRADA`): vuelve a escanear el QR */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14131,6 +14421,91 @@ export interface operations {
             };
             /** @description Choca con el estado actual */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description El archivo es demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Datos inválidos (`PAYLOAD_INVALIDO`, con `detalles.errores[]`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Demasiadas peticiones; espera un momento (`DEMASIADAS_PETICIONES`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+        };
+    };
+    pedir_pase_api_v1_admin_restaurantes__rid__aparatos_pase_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaseAparatoRespuesta"];
+                };
+            };
+            /** @description Petición malformada (multipart roto, `Content-Length` inválido, subida cortada) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description Falta la credencial o expiró */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description No existe o no es de tu restaurante (nunca 403, AC-15.3) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorRespuesta"];
+                };
+            };
+            /** @description La subida no terminó a tiempo (`SUBIDA_INCOMPLETA`) */
+            408: {
                 headers: {
                     [name: string]: unknown;
                 };

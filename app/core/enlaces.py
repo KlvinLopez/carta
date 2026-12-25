@@ -24,3 +24,10 @@ def url_de_llave(token: str) -> str:
     servidor ni al borde: no queda en ningún registro de acceso (AC-42.11). La pantalla lo lee y
     lo manda en el cuerpo de `POST /p/sesion/entrar` (`llave`)."""
     return f"https://{settings.DOMINIO}/m/llave#{token}"
+
+
+def url_de_este_telefono(slug: str, secreto: str) -> str:
+    """`https://{DOMINIO}/staff/{slug}#pase={secreto}`: a dónde va el teléfono del dueño al tocar «Usar
+    este teléfono» en su panel (T-4.64, AC-41.15). El secreto va en el **fragmento**, como el de la llave de
+    la mesa: el navegador no lo manda a nadie. La app del personal lo quita de la barra al abrir."""
+    return f"{url_del_personal(slug)}#pase={secreto}"

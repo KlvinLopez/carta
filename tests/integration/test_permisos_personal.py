@@ -86,7 +86,7 @@ TABLA_SPEC_001: dict[str, tuple[bool, bool]] = {
 ROLES = ("mesero", "capitan")
 
 PUBLICA = "pública"  # sin cookie de la persona, con aparato (entrar, lista de nombres, salir)
-# T-3.27: las únicas sin aparato autorizado (es lo que vienen a conseguir, ADR-019 punto 2).
+# T-3.27 y T-4.64: las únicas sin aparato autorizado (es lo que vienen a conseguir, ADR-019 punto 2).
 CODIGO_APARATO = "código del aparato"
 PERSONAL = "personal"  # todo el personal: no está en la tabla de §5
 
@@ -94,6 +94,9 @@ PERSONAL = "personal"  # todo el personal: no está en la tabla de §5
 CLASIFICACION: dict[tuple[str, str], str] = {
     ("POST", "/aparatos/codigo"): CODIGO_APARATO,
     ("GET", "/aparatos/codigo"): CODIGO_APARATO,
+    # T-4.64: el teléfono que abrió «Usar este teléfono» tampoco lo tiene todavía.
+    ("POST", "/aparatos/pase/mirar"): CODIGO_APARATO,
+    ("POST", "/aparatos/pase/canjear"): CODIGO_APARATO,
     ("POST", "/entrar"): PUBLICA,
     ("GET", "/personal/{slug}"): PUBLICA,
     ("POST", "/salir"): PUBLICA,

@@ -16,7 +16,12 @@ import {
 
 const arrancar = vi.fn();
 const capturar = vi.fn();
-vi.mock('./cargado', () => ({ arrancar: (...a: unknown[]) => arrancar(...a), capturar: (...a: unknown[]) => capturar(...a) }));
+const avisar = vi.fn();
+vi.mock('./cargado', () => ({
+  arrancar: (...a: unknown[]) => arrancar(...a),
+  capturar: (...a: unknown[]) => capturar(...a),
+  avisar: (...a: unknown[]) => avisar(...a),
+}));
 
 const DSN = 'https://llavepublica@o4500000.ingest.us.sentry.io/4500001';
 // Armadas de mitades: ninguna cadena completa con forma de llave entra al repositorio.
@@ -149,21 +154,114 @@ describe('iniciarObservabilidad', () => {
     vi.resetModules();
     arrancar.mockReset();
     capturar.mockReset();
+    avisar.mockReset();
     (await import('./index')).reiniciarObservabilidad();
   });
   afterEach(() => vi.restoreAllMocks());
 
   function ventana(estado: 'complete' | 'loading') {
     const oyentes: Array<() => void> = [];
+    const violaciones: Array<(evento: Partial<SecurityPolicyViolationEvent>) => void> = [];
     return {
       oyentes,
+      /** Lo que despacha el navegador; sin escucha no pasa nada. */
+      violar: (evento: Partial<SecurityPolicyViolationEvent>) => {
+        const entero = { effectiveDirective: 'require-trusted-types-for', disposition: 'enforce', sourceFile: '', lineNumber: 0, isTrusted: true, ...evento };
+        for (const f of violaciones) f(entero as SecurityPolicyViolationEvent);
+      },
       v: {
-        addEventListener: (_: string, f: () => void) => void oyentes.push(f),
+        addEventListener: (nombre: string, f: () => void) => void (nombre === 'load' ? oyentes : violaciones).push(f),
         document: { readyState: estado },
-        location: { hostname: 'staging.carta.cooking' },
+        location: { hostname: 'staging.carta.cooking', origin: 'https://staging.carta.cooking' },
       } as never,
     };
   }
+
+  // @ac AC-43.17
+  it('guarda los avisos de la política que llegan antes que el SDK, uno por regla, y los manda al cargarlo', async () => {
+    const { iniciarObservabilidad } = await import('./index');
+    const { v, oyentes, violar } = ventana('loading');
+    iniciarObservabilidad({ VITE_SENTRY_DSN: DSN }, v, true);
+    const sourceFile = 'https://staging.carta.cooking/assets/index-Ab12.js';
+    violar({ sourceFile, lineNumber: 7 });
+    violar({ sourceFile, lineNumber: 99 }); // la misma regla
+    violar({ effectiveDirective: 'connect-src', disposition: 'report' });
+    expect(avisar).not.toHaveBeenCalled();
+    oyentes[0]!();
+    await vi.waitFor(() => expect(avisar).toHaveBeenCalledTimes(2));
+    expect(avisar.mock.calls).toEqual([
+      [{ regla: 'require-trusted-types-for', detuvo: true, archivo: '/assets/index-Ab12.js', linea: 7 }],
+      [{ regla: 'connect-src', detuvo: false, archivo: 'otro', linea: 0 }],
+    ]);
+  });
+
+  it('con el SDK cargado sale al momento, y la misma regla no se repite', async () => {
+    const { iniciarObservabilidad } = await import('./index');
+    const { v, violar } = ventana('complete');
+    iniciarObservabilidad({ VITE_SENTRY_DSN: DSN }, v, true);
+    await vi.waitFor(() => expect(arrancar).toHaveBeenCalled());
+    violar({});
+    violar({});
+    expect(avisar).toHaveBeenCalledTimes(1);
+    violar({ effectiveDirective: 'script-src-elem' });
+    expect(avisar).toHaveBeenCalledTimes(2);
+  });
+
+  // Los avisos y los errores comparten los cinco eventos de una carga: sin tope propio, los primeros se los comerían.
+  it('una página que no para de violar la política manda dos avisos como mucho', async () => {
+    const { iniciarObservabilidad } = await import('./index');
+    const { v, oyentes, violar } = ventana('loading');
+    iniciarObservabilidad({ VITE_SENTRY_DSN: DSN }, v, true);
+    for (const letra of 'abcdefghijklmnop') violar({ effectiveDirective: `regla-${letra}` });
+    oyentes[0]!();
+    await vi.waitFor(() => expect(avisar).toHaveBeenCalled());
+    violar({ effectiveDirective: 'otra-mas' });
+    expect(avisar).toHaveBeenCalledTimes(2);
+  });
+
+  it('un evento que no despachó el navegador no es un aviso, ni gasta el tope', async () => {
+    const { iniciarObservabilidad } = await import('./index');
+    const { v, violar } = ventana('complete');
+    iniciarObservabilidad({ VITE_SENTRY_DSN: DSN }, v, true);
+    await vi.waitFor(() => expect(arrancar).toHaveBeenCalled());
+    for (const letra of 'abc') violar({ effectiveDirective: `regla-${letra}`, isTrusted: false });
+    expect(avisar).not.toHaveBeenCalled();
+    violar({});
+    expect(avisar).toHaveBeenCalledTimes(1);
+  });
+
+  // Si contara, taparía el aviso bueno de la misma regla.
+  it('lo de una extensión del navegador no cuenta', async () => {
+    const { iniciarObservabilidad } = await import('./index');
+    const { v, violar } = ventana('complete');
+    iniciarObservabilidad({ VITE_SENTRY_DSN: DSN }, v, true);
+    await vi.waitFor(() => expect(arrancar).toHaveBeenCalled());
+    for (const sourceFile of ['chrome-extension', 'chrome-extension://abc/x.js', 'moz-extension://a', 'safari-web-extension', 'webkit-masked-url://hidden/']) violar({ sourceFile });
+    expect(avisar).not.toHaveBeenCalled();
+    violar({});
+    expect(avisar).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['sin DSN', {}, true],
+    ['fuera de producción', { VITE_SENTRY_DSN: DSN }, false],
+  ] as const)('%s ni siquiera escucha', async (_, entorno, produccion) => {
+    const { iniciarObservabilidad } = await import('./index');
+    const escuchar = vi.fn();
+    iniciarObservabilidad(entorno, { addEventListener: escuchar, document: { readyState: 'loading' }, location: { hostname: 'x', origin: 'https://x' } } as never, produccion);
+    expect(escuchar).not.toHaveBeenCalled();
+  });
+
+  it('un aviso que falla al mandarse no rompe nada', async () => {
+    avisar.mockImplementation(() => {
+      throw new Error('x');
+    });
+    const { iniciarObservabilidad } = await import('./index');
+    const { v, violar } = ventana('complete');
+    iniciarObservabilidad({ VITE_SENTRY_DSN: DSN }, v, true);
+    await vi.waitFor(() => expect(arrancar).toHaveBeenCalled());
+    expect(() => violar({})).not.toThrow();
+  });
 
   it('sin DSN no carga el SDK', async () => {
     const { iniciarObservabilidad } = await import('./index');
@@ -230,8 +328,8 @@ describe('iniciarObservabilidad', () => {
 
 describe('el SDK sólo entra por import()', () => {
   const leer = (nombre: string) => readFileSync(fileURLToPath(new URL(nombre, import.meta.url)), 'utf8');
-  it('ni index.ts ni limpieza.ts importan @sentry', () => {
-    for (const archivo of ['./index.ts', './limpieza.ts']) expect(leer(archivo)).not.toMatch(/from\s+['"]@sentry/);
+  it('ni index.ts, ni politica.ts, ni limpieza.ts importan @sentry', () => {
+    for (const archivo of ['./index.ts', './politica.ts', './limpieza.ts']) expect(leer(archivo)).not.toMatch(/from\s+['"]@sentry/);
     expect(leer('./index.ts')).toMatch(/import\('\.\/cargado'\)/);
   });
 });

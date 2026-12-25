@@ -908,7 +908,7 @@ def test_la_aplicacion_solo_borra_de_tablas_sin_candado() -> None:
     assert {archivo: t for archivo, t in borradas.items() if archivo.startswith("app/")} == {
         "app/core/idempotencia.py": {"clave_idempotencia"},
         "app/services/analitica.py": {"visita_analitica", "conteo_platillo_dia", "lote_analitica"},
-        "app/services/aparatos.py": {"codigo_aparato"},
+        "app/services/aparatos.py": {"codigo_aparato", "pase_aparato"},
         "app/services/ciclo.py": {"item_orden"},
         "app/services/correo_comprobado.py": {"comprobacion_correo"},
         "app/services/correcciones.py": {"item_orden", "reparto_cargo"},

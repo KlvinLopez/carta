@@ -23,6 +23,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 log = logging.getLogger(__name__)
 
 Entorno = Literal["desarrollo", "pruebas", "staging", "produccion"]
+ModoTrustedTypes = Literal["exigir", "informar", "apagado"]
 
 # Valores que aparecen en ejemplos y plantillas; jamás válidos fuera de desarrollo.
 SECRETOS_DE_EJEMPLO = frozenset(
@@ -115,6 +116,10 @@ class Settings(BaseSettings):
     # `app.core.sitios` reparte por `Host`. Obligatoria y pública en staging y producción, y
     # nunca igual a `DOMINIO`.
     DOMINIO_PANEL: str = "panel.localhost"
+    # «Ningún texto se convierte en código» (ADR-023 §8, T-4.42), una orden al navegador en las dos
+    # direcciones. Sin la variable se exige; con otro valor, o vacía, la API no arranca: olvidarla o
+    # escribirla mal no deja la protección apagada. `informar` es la marcha atrás sin desplegar código.
+    TRUSTED_TYPES: ModoTrustedTypes = "exigir"
 
     # Base de datos
     DATABASE_URL: str = "postgresql+asyncpg://carta:carta_dev_password@localhost:5432/carta_db"
@@ -193,8 +198,8 @@ class Settings(BaseSettings):
     # Correo de las alertas (G1, comandas sin atender; T-4.29): llave de Resend (variable sellada) y
     # el remitente (un correo de un dominio verificado en Resend). Con las dos, cada restaurante
     # recibe las suyas en su «Correo» de Ajustes; sin ellas, G1 sólo escribe en el log.
-    # `ALERTAS_CORREO_PARA` es la dirección de operación de Carta: sólo recibe el resumen de un fallo
-    # que parece de la plataforma, y sin ella no hay resumen.
+    # `ALERTAS_CORREO_PARA` es la dirección de operación de Carta: recibe el resumen de un fallo que
+    # parece de la plataforma y los avisos de respaldos (T-4.66); sin ella no sale ninguno por correo.
     RESEND_API_KEY: SecretStr | None = None
     ALERTAS_CORREO_DE: str | None = None
     ALERTAS_CORREO_PARA: str | None = None

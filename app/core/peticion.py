@@ -58,18 +58,24 @@ _SEGMENTO_CODIGO = re.compile(r"(?<![^/])[A-Za-z0-9_-]{22}(?![^/])")
 # de su QR, que el navegador nunca manda. Por si una ruta futura la pusiera en un segmento, se
 # tacha el secreto del QR (`secrets.token_urlsafe(32)`: 43 caracteres) y las seis cifras.
 _SEGMENTO_LLAVE = re.compile(r"(?<![^/])(?:[A-Za-z0-9_-]{43}|[0-9]{6})(?![^/])")
+# El secreto de «Usar este teléfono» (T-4.64, AC-41.16) viaja en el fragmento y en el cuerpo. Quien pegue el
+# enlace mal lo pondría en la ruta detrás de `pase=`, con el `#` y el `=` tal cual o codificados (una o más
+# veces: el servidor ya decodificó la primera): se tacha entero lo que sigue, tenga la forma que tenga.
+_PASE = re.compile(r"(pase(?:=|%(?:25)*3D))[^&/?#]*", re.IGNORECASE)
 RUTA_COMENSAL_TACHADA = "/m/<codigo>"
 CODIGO_TACHADO = "<codigo>"
 LLAVE_TACHADA = "<llave>"
+PASE_TACHADO = r"\1<pase>"
 
 
 def ruta_para_log(ruta: str | None) -> str | None:
-    """La ruta tal como se puede escribir en un log: sin el código de mesa (T-2.3) ni una llave
-    de la mesa (T-4.22)."""
+    """La ruta tal como se puede escribir en un log: sin el código de mesa (T-2.3), una llave
+    de la mesa (T-4.22) ni el secreto de «Usar este teléfono» (T-4.64)."""
     if ruta is None:
         return None
     if _RUTA_COMENSAL.fullmatch(ruta):
         return RUTA_COMENSAL_TACHADA
+    ruta = _PASE.sub(PASE_TACHADO, ruta)
     return _SEGMENTO_LLAVE.sub(LLAVE_TACHADA, _SEGMENTO_CODIGO.sub(CODIGO_TACHADO, ruta))
 
 

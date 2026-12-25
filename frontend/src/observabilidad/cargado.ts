@@ -12,7 +12,8 @@ import {
   type ErrorEvent,
 } from '@sentry/browser';
 
-import { entornoDe, limpiarEvento, type EventoSentry } from './limpieza';
+import { entornoDe, limpiarEvento, PoliticaDeSeguridad, type EventoSentry } from './limpieza';
+import type { AvisoDePolitica } from './politica';
 
 /**
  * [supuesto] Tope de eventos por carga de página: un bucle de errores en un teléfono no gasta la cuota del proyecto
@@ -80,4 +81,9 @@ export function arrancar(dsn: string, host: string): void {
 
 export function capturar(error: unknown): void {
   captureException(error);
+}
+
+/** Un aviso de la política de la página: sale como excepción porque `limpiarEvento` descarta todo lo demás. */
+export function avisar(aviso: AvisoDePolitica): void {
+  captureException(new PoliticaDeSeguridad(aviso));
 }

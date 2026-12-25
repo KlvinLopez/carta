@@ -417,6 +417,9 @@ def borrar_cookie_personal(response: Response) -> None:
 # `SECRET_KEY` (más el restaurante): 40 bits a secas se recorren en minutos si la base se filtra.
 #
 # Las dos cookies: `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/op` (ADR-019 punto 1).
+#
+# «Usar este teléfono» (T-4.64) trae otro secreto de la misma forma, el del enlace que pidió el dueño: vale
+# una vez y dos minutos, no va en ninguna cookie y nunca pasa a ser el del aparato, que nace con uno nuevo.
 
 COOKIE_APARATO = "carta_aparato"
 COOKIE_CODIGO_APARATO = "carta_aparato_codigo"
@@ -446,6 +449,11 @@ class CredencialAparato:
 def nuevo_secreto() -> str:
     """256 bits de azar en base64url (43 caracteres)."""
     return secrets.token_urlsafe(32)
+
+
+def es_secreto(texto: str) -> bool:
+    """¿Tiene la forma de `nuevo_secreto`? Lo que no la tiene no se busca en la base."""
+    return _SECRETO.fullmatch(texto) is not None
 
 
 def hash_secreto(secreto: str) -> str:

@@ -1791,6 +1791,33 @@ class CodigoAparato(Base):
     )
 
 
+class PaseAparato(Base):
+    """El permiso de «Usar este teléfono» (T-4.64, `0020`, AC-41.15 a AC-41.17): lo pide el dueño en su
+    panel y vale una vez y dos minutos. Sólo el SHA-256 del secreto que va en el enlace. Con quién lo pidió:
+    al usarlo se comprueba que siga siendo dueño. Se purga (03 §7)."""
+
+    __tablename__ = "pase_aparato"
+
+    id: Mapped[uuid.UUID] = _id_uuid()
+    restaurante_id: Mapped[uuid.UUID] = _fk_uuid("restaurante.id", ondelete="CASCADE")
+    usuario_id: Mapped[uuid.UUID] = _fk_uuid("usuario.id", ondelete="CASCADE")
+    secreto_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    creado_en: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
+    )
+    vence_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    usado_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("secreto_hash ~ '^[0-9a-f]{64}$'", name="ck_pase_aparato_secreto_hash"),
+        CheckConstraint("vence_en > creado_en", name="ck_pase_aparato_vence"),
+        CheckConstraint("usado_en IS NULL OR usado_en >= creado_en", name="ck_pase_aparato_uso"),
+        Index("idx_pase_aparato_restaurante", "restaurante_id"),
+        Index("idx_pase_aparato_usuario", "usuario_id"),
+        Index("idx_pase_aparato_purga", "vence_en"),
+    )
+
+
 # ---------------------------------------------------------------------------
 # La llave de la mesa (T-4.22, Spec 004, ADR-021, migración 0012)
 # ---------------------------------------------------------------------------

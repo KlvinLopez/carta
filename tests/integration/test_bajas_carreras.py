@@ -807,25 +807,31 @@ async def test_el_dueno_no_abre_lo_que_carta_suspendio_mientras_su_peticion_espe
 
 
 # ---------------------------------------------------------------------------
-# Aprobar un aparato
+# Autorizar un aparato, con el código o con «Usar este teléfono»
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("como", ["codigo", "enlace"])
 @pytest.mark.parametrize("quien", ["la-baja", "carta"])
-@pytest.mark.ac("AC-44.1")
-async def test_no_se_aprueba_un_aparato_si_el_restaurante_se_apaga_mientras_espera(
-    escena: Escena, monkeypatch: pytest.MonkeyPatch, quien: str
+@pytest.mark.ac("AC-44.1", "AC-41.16")
+async def test_no_se_autoriza_un_aparato_si_el_restaurante_se_apaga_mientras_espera(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch, quien: str, como: str
 ) -> None:
-    """El aparato nuevo espera la fila del restaurante por su llave foránea. Lo que `aprobar` leyó antes de
+    """El aparato nuevo espera la fila del restaurante por su llave foránea. Lo que se leyó antes de
     esperar decía que estaba abierto."""
     async with escena.mesa.fabrica() as s:
         restaurante = await s.get_one(Restaurante, escena.rid)
+        slug = restaurante.slug
         pedido = await aparatos.pedir_codigo(s, restaurante, None, None)
+    async with escena.mesa.fabrica() as s:
+        enlace = await aparatos.pedir_pase(s, escena.rid, escena.lupe)
     suyos = select(func.count()).select_from(AparatoPersonal)
     suyos = suyos.where(AparatoPersonal.restaurante_id == escena.rid)
     antes = await escena.leer(suyos)
 
     def aprobar(s: AsyncSession) -> Any:
+        if como == "enlace":
+            return aparatos.canjear_pase(s, enlace.secreto, slug, None)
         return aparatos.aprobar(s, escena.rid, escena.lupe, pedido.codigo, "Tablet")
 
     if quien == "la-baja":
@@ -844,9 +850,41 @@ async def test_no_se_aprueba_un_aparato_si_el_restaurante_se_apaga_mientras_espe
             await carta.s.execute(text(_suspender(escena)))
             await carta.s.commit()
             (negada,) = await terminan(aprueba)
-    assert _codigo(negada) == (404, "RECURSO_NO_ENCONTRADO")
+    assert _codigo(negada) == (
+        (404, "RECURSO_NO_ENCONTRADO") if como == "codigo" else (410, "ENLACE_NO_VALIDO")
+    )
     assert await escena.leer(suyos) == antes
     assert not await escena.activo()
+
+
+@pytest.mark.ac("AC-41.16")
+async def test_no_se_autoriza_con_un_enlace_si_quien_lo_pidio_deja_de_ser_dueno_mientras_espera(
+    escena: Escena,
+) -> None:
+    """Quién es dueño se lee con el candado ya tomado, no antes de esperarlo."""
+    async with escena.mesa.fabrica() as s:
+        slug = (await s.get_one(Restaurante, escena.rid)).slug
+    async with escena.mesa.fabrica() as s:
+        enlace = await aparatos.pedir_pase(s, escena.rid, escena.lupe)
+    suyos = select(func.count()).select_from(AparatoPersonal)
+    suyos = suyos.where(AparatoPersonal.restaurante_id == escena.rid)
+    antes = await escena.leer(suyos)
+    async with (
+        carreras_pruebas.testigo(escena, TOMA_EL_RESTAURANTE, r=escena.rid) as otro,
+        corre(escena, lambda s: aparatos.canjear_pase(s, enlace.secreto, slug, None)) as canjea,
+    ):
+        await espera_a(escena, canjea.c, otro)
+        await otro.s.execute(
+            text(
+                "UPDATE operador_restaurante SET rol = 'gerente' "
+                "WHERE restaurante_id = :r AND usuario_id = :u"
+            ),
+            {"r": escena.rid, "u": escena.lupe},
+        )
+        await otro.s.commit()
+        (negada,) = await terminan(canjea)
+    assert _codigo(negada) == (410, "ENLACE_NO_VALIDO")
+    assert await escena.leer(suyos) == antes
 
 
 @pytest.mark.ac("AC-44.12")
@@ -909,4 +947,8 @@ async def test_seis_personas_se_sientan_a_la_vez_que_se_da_la_baja(escena: Escen
     if await escena.activo():
         assert entraron
     else:
-        assert not entraron and {_codigo(r) for r in entradas} == {(410, "SESION_CERRADA")}
+        assert not entraron
+        # A quien ya esperaba la mesa se le dice que se cerró; a quien llega con el restaurante ya
+        # apagado, que su llave no vale (lo mismo que exige `_no_abre_nada`).
+        negadas = {_codigo(r) for r in entradas}
+        assert negadas <= {(410, "SESION_CERRADA"), (409, "LLAVE_VENCIDA")}

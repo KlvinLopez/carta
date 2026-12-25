@@ -5,6 +5,7 @@
 // mesa) y sin el código de la mesa. Es la contraparte de `app/core/observabilidad.py`.
 //
 // Sin dependencias del SDK: se prueba sola y no entra a la entrada de la PWA.
+import type { AvisoDePolitica } from './politica';
 
 export const TACHADO = '<tachado>';
 export const RUTA_COMENSAL = '/m/<codigo>';
@@ -79,6 +80,26 @@ export interface EventoSentry {
   [campo: string]: unknown;
 }
 
+/** El navegador detuvo algo por la política de la página, o informó de ello (T-4.42). Sólo la crea `cargado.avisar`. */
+export class PoliticaDeSeguridad extends Error {
+  static readonly NOMBRE = 'PoliticaDeSeguridad';
+  override readonly name = PoliticaDeSeguridad.NOMBRE;
+  constructor(readonly aviso: AvisoDePolitica) {
+    super(`${aviso.regla}: ${aviso.detuvo ? 'lo detuvo' : 'sólo informó'}`);
+  }
+}
+
+// Lo que el SDK pone en todo evento y no dice nada de la página ni de la persona.
+const DE_TODO_EVENTO = ['event_id', 'timestamp', 'platform', 'environment', 'level', 'sdk'];
+
+/** Un aviso nuestro sale sólo con la regla, si detuvo o informó, y el archivo: ni la ruta de la página ni la traza. */
+function eventoDePolitica(evento: EventoSentry, { aviso, name, message }: PoliticaDeSeguridad): EventoSentry {
+  for (const campo of Object.keys(evento)) if (!DE_TODO_EVENTO.includes(campo)) delete evento[campo];
+  const marco = { filename: rutaSegura(aviso.archivo), ...(aviso.linea > 0 ? { lineno: aviso.linea } : {}) };
+  evento.exception = { values: [{ type: name, value: message, stacktrace: { frames: [marco] } }] };
+  return evento;
+}
+
 /** El `requestId` de un `ErrorApi` (`compartido/http.ts`) que originó el evento, si lo hay. */
 function requestIdDe(pista: { originalException?: unknown } | undefined): string | undefined {
   const origen = pista?.originalException;
@@ -95,6 +116,9 @@ export function limpiarEvento(
 ): EventoSentry | null {
   const valores = evento.exception?.values;
   if (!valores || valores.length === 0) return null;
+  // Por identidad, nunca por el nombre: así ningún otro error se salta la limpieza de abajo ni pasa por un aviso.
+  const origen = pista?.originalException;
+  if (origen instanceof PoliticaDeSeguridad) return eventoDePolitica(evento, origen);
   for (const campo of ['user', 'breadcrumbs', 'extra', 'server_name', 'logentry', 'spans']) {
     delete evento[campo];
   }
@@ -104,6 +128,7 @@ export function limpiarEvento(
   if (evento.contexts) delete evento.contexts.request;
   if (typeof evento.message === 'string') evento.message = textoSeguro(evento.message);
   for (const excepcion of valores) {
+    if (excepcion.type === PoliticaDeSeguridad.NOMBRE) excepcion.type = 'Error';
     excepcion.value = textoSeguro(excepcion.value);
     for (const marco of excepcion.stacktrace?.frames ?? []) {
       delete marco.vars;

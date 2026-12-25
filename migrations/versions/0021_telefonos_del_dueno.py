@@ -29,7 +29,7 @@ Candados: `SHARE ROW EXCLUSIVE` sobre `usuario` por las llaves foráneas, con el
 `downgrade()` desconecta todos los teléfonos: al volver a subir hay que activarlos otra vez.
 
 Revision ID: 0021_telefonos_del_dueno
-Revises: 0019_correo_comprobado
+Revises: 0020_pase_del_aparato
 Create Date: 2026-12-24
 """
 
@@ -40,7 +40,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "0021_telefonos_del_dueno"
-down_revision: str | None = "0019_correo_comprobado"
+down_revision: str | None = "0020_pase_del_aparato"
 branch_labels: Sequence[str] | None = None
 depends_on: Sequence[str] | None = None
 

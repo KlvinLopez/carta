@@ -21,6 +21,16 @@
 
 Una tarjeta que absorbe a otra lleva su id en `tambien`; el id absorbido ya no existe como tarjeta.
 
+## Los pasos de Calvin
+
+Pedido de Calvin del 24 de diciembre de 2026: en orden, de lo corto a lo largo, y sin mandarlo a otro lado. `generar.py` falla si no se cumple.
+
+- **El orden de `pasos` es el orden en que se hacen**, por esfuerzo y dependencias, en las `tandas` del registro. Lo que un paso necesita (`antes`) o menciona (`{P11}`) está más arriba; sólo `sirve` puede hablar de lo que viene después. La clave (P11) no es el orden: no se renumera, porque otros documentos la citan.
+- **Un paso se basta solo.** Trae cada clic, cada valor y cada comando; no cita tareas, secciones ni documentos. Si algo lo puede comprobar la maestra, no se le pide a él. La única excepción de hoy es el ensayo de P9: seguir la guía es justo lo que se prueba, y va con su enlace directo.
+- Cada paso lleva `tiempo` (estimado, [supuesto]), `con` (qué necesita), `por_que` y `sirve`. Un renglón es un texto, un rótulo `{"parte"}` o `{"t", "copia"}` con lo que se copia tal cual; `estado` abre el paso y dice «En curso».
+- Un comando que espera algo escrito (`Read-Host`) va en un solo bloque de una línea: en PowerShell, la línea siguiente se pega como respuesta.
+- Un paso terminado se quita de la lista y queda en 04 §11.
+
 ## Reglas del contenido
 
 - **Cifras con fuente.** Toda cifra dice de dónde sale (`fuente` de la tarjeta, y `fuente` obligatoria en las barras). Lo que es juicio se escribe como supuesto.

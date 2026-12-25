@@ -1,6 +1,7 @@
 /**
  * Lo común a los guiones de navegador de Carta (T-4.34). Aquí, y sólo aquí:
- *   - **el navegador**: el motor se elige en `MOTOR` (WebKit llega con T-4.51, tarjeta D14);
+ *   - **el navegador**: el motor se elige con la variable `MOTOR` (`chromium`, por omisión, o `webkit`; T-4.51, D14),
+ *     y lo que un motor no puede decir se salta con su motivo (`saltar`, `soloChromium`);
  *   - **el servidor**: base nueva, migraciones, semilla, copia del build y uvicorn con dos workers (`prepararServidor`);
  *   - **entrar a una mesa como una persona**: el dueño autoriza el aparato, el personal entra con su PIN y da la
  *     entrada por la API, y el comensal escribe las cifras (`PersonalDeGuion`, `unirseEnPantalla`, `ComensalHttp`);
@@ -24,6 +25,9 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { abrirFrenteLocal } from './frente.mjs';
+import { faltaDePasos, lineaDePasos } from './pasos.mjs';
 
 const require = createRequire(import.meta.url);
 const CARPETA = dirname(fileURLToPath(import.meta.url));
@@ -69,12 +73,87 @@ delete process.env.DEBUG;
 
 // ── El navegador ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** El motor de todos los guiones. Los que abren una sesión CDP (red y procesador limitados) sólo sirven en Chromium. */
-const MOTOR = 'chromium';
+/**
+ * El motor de todos los guiones, de una lista cerrada: otro valor detiene el guion, **nunca** cae a Chromium en silencio.
+ * Los que abren una sesión CDP (red y procesador limitados, instalabilidad) sólo sirven en Chromium.
+ */
+export const MOTOR = process.env.MOTOR ?? 'chromium';
+if (MOTOR !== 'chromium' && MOTOR !== 'webkit') {
+  console.error(`✗ MOTOR=${JSON.stringify(MOTOR)} no es un motor: vale \`chromium\` (por omisión) o \`webkit\`.`);
+  process.exit(2);
+}
+export const WEBKIT = MOTOR === 'webkit';
+/** Lo que un verde en WebKit **no** dice. Sale una vez en cada guion que abre WebKit. */
+export const AVISO_WEBKIT =
+  'Motor: WebKit de Playwright, con tamaño de iPhone y HTTPS local. No es iOS ni Safari: el teclado sobre un campo, la barra que se encoge, el sonido y el ícono de inicio sólo los dice un iPhone. La tablet del personal y los contextos que simulan respuestas van sin service worker en todos sus pasos.';
+/** En WebKit cada pantalla es un iPhone; la medida que pida el guion manda sobre la del aparato. */
+const APARATO_WEBKIT = 'iPhone 13';
+
 const playwright = () => require('playwright');
-export const abrirNavegador = (opciones) => playwright()[MOTOR].launch(opciones);
-export const abrirPerfil = (carpeta, opciones) => playwright()[MOTOR].launchPersistentContext(carpeta, opciones);
 export const dispositivo = (nombre) => playwright().devices[nombre];
+
+function comoIphone(opciones) {
+  const { userAgent, viewport, deviceScaleFactor, isMobile, hasTouch } = dispositivo(APARATO_WEBKIT);
+  // `ignoreHTTPSErrors` sólo aquí: el certificado del frente local es desechable.
+  return { userAgent, viewport, deviceScaleFactor, isMobile, hasTouch, ignoreHTTPSErrors: true, ...opciones };
+}
+
+let avisado = false;
+
+export async function abrirNavegador(opciones) {
+  const navegador = await playwright()[MOTOR].launch(opciones);
+  if (!WEBKIT) return navegador;
+  if (!avisado) decir(AVISO_WEBKIT);
+  avisado = true;
+  const crear = navegador.newContext.bind(navegador);
+  navegador.newContext = (suyas = {}) => crear(comoIphone(suyas));
+  return navegador;
+}
+export const abrirPerfil = (carpeta, opciones = {}) => playwright()[MOTOR].launchPersistentContext(carpeta, WEBKIT ? comoIphone(opciones) : opciones);
+
+// ── Lo que un motor no puede decir ───────────────────────────────────────────────────────────────────────────────
+
+let saltados = 0;
+
+/** Un paso que este motor no puede correr: sale con su motivo y se cuenta. Sin motivo, el guion se pone en rojo. */
+export function saltar(paso, motivo) {
+  if (!String(motivo ?? '').trim()) throw new Error(`Paso saltado sin motivo: «${paso}».`);
+  saltados += 1;
+  decir(`⊘ saltado en ${MOTOR} — ${paso}: ${motivo}`);
+}
+
+/**
+ * La línea con que cierra cada guion, en los dos motores: lo corrido más lo saltado tiene que ser lo que el guion
+ * declara. Si no, sale en rojo aunque ninguna comprobación haya fallado (un `return` temprano no comprueba nada).
+ * Devuelve `false` en ese caso. `verificar-todo.mjs` la exige de todos.
+ */
+export function resumirMotor(corridos, esperados) {
+  const resumen = { corridos, saltados, esperados, motor: MOTOR };
+  decir(lineaDePasos(resumen));
+  const falta = faltaDePasos(resumen);
+  if (falta) {
+    decir(`✗ Pasos: ${falta}.`);
+    process.exitCode = 1;
+  }
+  return !falta;
+}
+
+/** Los guiones enteros que sólo sirven en Chromium, y por qué. `verificar-todo.mjs` los salta diciéndolo. */
+export const SOLO_CHROMIUM = {
+  'verificar-camara':
+    'lee la política del documento con `document.featurePolicy`, que WebKit no tiene; mira el 304 por el protocolo de depuración de Chromium (CDP) y usa su cámara de mentira.',
+  'verificar-google':
+    'usa el mismo frente que `verificar-panel`, con sus opciones de Chromium, y el bloqueo de ventanas del Chromium entero, que Playwright no enciende en WebKit.',
+  'verificar-panel':
+    'pone dos nombres del mismo sitio con `--host-resolver-rules` y acepta su certificado por la huella, que son opciones de Chromium, y usa su cámara de mentira.',
+};
+
+/** Al arrancar uno de esos guiones en otro motor: dice por qué y no corre (código 2, no es éxito). */
+export function soloChromium(nombre) {
+  if (MOTOR === 'chromium') return;
+  console.error(`✗ ${nombre} sólo corre en Chromium: ${SOLO_CHROMIUM[nombre]}`);
+  process.exit(2);
+}
 
 // ── Esperas ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -301,6 +380,7 @@ export async function arrancarApi({ env, puerto, registro, arbol }) {
  * Un servidor propio para esta corrida: base nueva (`carta_guion_…`), `alembic upgrade head`, la semilla «La Ceiba»,
  * una **copia** del build (`frontend/dist` si no se da otro: un guion que reescribe `sw.js` no toca el del repositorio)
  * y uvicorn con **dos** workers en un puerto libre. Se apaga con `detener()` o, si el guion muere, al salir del proceso.
+ * En WebKit, delante va un HTTPS (`frente`): `origen` y `origenPanel` son los suyos y `puerto` sigue siendo el de uvicorn.
  * `entorno` añade o sustituye variables de la app y `token` es el del dueño de mentira.
  */
 export async function prepararServidor({ dist = join(RAIZ, 'frontend', 'dist'), entorno = {}, token: tokenDado } = {}) {
@@ -321,7 +401,9 @@ export async function prepararServidor({ dist = join(RAIZ, 'frontend', 'dist'), 
   process.on('SIGINT', interrumpido);
   process.on('SIGTERM', interrumpido);
 
+  let frente = null;
   async function detener() {
+    frente?.cerrar();
     await Promise.all(apis.map((api) => api.detener()));
     process.off('exit', borrar);
     process.off('SIGINT', interrumpido);
@@ -334,14 +416,20 @@ export async function prepararServidor({ dist = join(RAIZ, 'frontend', 'dist'), 
     cpSync(dist, copia, { recursive: true });
     const token = secreto(tokenDado ?? randomBytes(32).toString('hex'), 'token');
     const puerto = await puertoLibre();
-    const env = { ...entornoDelServidor(base, carpeta, token, puerto), ...entorno };
+    // En WebKit lo que ve el navegador es el frente con HTTPS, y la API lo tiene que saber: con su puerto en `DOMINIO`
+    // salen bien el origen permitido, los enlaces y la redirección al panel. Node sigue hablando con uvicorn (`puerto`).
+    frente = WEBKIT ? await abrirFrenteLocal() : null;
+    const delFrente = frente ? { DOMINIO: `localhost:${frente.puerto}`, DOMINIO_PANEL: `panel.localhost:${frente.puerto}` } : {};
+    const env = { ...entornoDelServidor(base, carpeta, token, puerto), ...delFrente, ...entorno };
+    if (frente) frente.estado.destino = puerto;
 
     paso('alembic upgrade head', ['alembic', 'upgrade', 'head'], env);
     paso('scripts/seed.py', ['python', 'scripts/seed.py'], env);
     apis.push(await arrancarApi({ env, puerto, registro: join(carpeta, 'uvicorn.log') }));
 
     // Con `DOMINIO` propio (un frente delante) lleva ya su puerto; sin él, el de uvicorn.
-    const conPuerto = (dominio) => `http://${dominio.includes(':') ? dominio : `${dominio}:${puerto}`}`;
+    const esquema = frente ? 'https' : 'http';
+    const conPuerto = (dominio) => `${esquema}://${dominio.includes(':') ? dominio : `${dominio}:${puerto}`}`;
     const origen = conPuerto(env.DOMINIO);
     const origenPanel = conPuerto(env.DOMINIO_PANEL);
     const sql = (consulta) => psqlEn(base, consulta);
@@ -381,7 +469,7 @@ export async function prepararServidor({ dist = join(RAIZ, 'frontend', 'dist'), 
     };
 
     // El token sólo lo conoce este proceso y este servidor: `verificar-baja.mjs` se lo entrega al panel de guion.
-    return { origen, origenPanel, puerto, token, dist: copia, sql, admin, mesas, aprobarAparato, arrancarOtra, detener };
+    return { origen, origenPanel, puerto, frente, token, dist: copia, sql, admin, mesas, aprobarAparato, arrancarOtra, detener };
   } catch (error) {
     await detener();
     throw error;

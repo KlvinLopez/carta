@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ErrorApi } from '../../compartido/http';
 import { fueAbortado, mensajeDe } from '../gestion/mensajes';
+import { conPlazo } from '../gestion/plazo';
 import type { Aparato, AparatosLista, ServicioAparatos } from './aparatos';
 
 export type EstadoAparatos =
@@ -184,6 +185,21 @@ export function useAparatos(servicio: ServicioAparatos, rid: string) {
     void releer();
   }, [servicio, rid, releer]);
 
+  /** El enlace de «Usar este teléfono», o `null` si no llegó (queda el aviso). No se guarda en ningún estado. */
+  const pedirEnlace = useCallback(async (): Promise<string | null> => {
+    setAviso(null);
+    setNota(null);
+    const mia = epoca.current;
+    try {
+      const { enlace } = await conPlazo((signal) => servicio.usarEsteTelefono(rid, signal));
+      if (typeof enlace !== 'string') throw new TypeError('La respuesta no trae el enlace.');
+      return epoca.current === mia ? enlace : null;
+    } catch (error) {
+      if (epoca.current === mia) setAviso(mensajeDe(error, 'No pudimos abrir la entrada del personal. Inténtalo de nuevo.'));
+      return null;
+    }
+  }, [servicio, rid]);
+
   return {
     estado,
     aparatos: datos.aparatos,
@@ -199,5 +215,7 @@ export function useAparatos(servicio: ServicioAparatos, rid: string) {
     renombrar,
     darDeBaja,
     descartarPendientes,
+    pedirEnlace,
+    releer,
   };
 }

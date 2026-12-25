@@ -34,7 +34,7 @@
         "fuente": "app/main.py (lifespan); app/services/sesion.py (`TrabajoPeriodico`); app/services/alertas.py (docstring)"
       },
       {
-        "t": "De fuera hay además Sentry (errores), HetrixTools (vigía de caídas) y Resend (el correo de las comandas sin atender). Lo que necesita código ya está en `master`, pero nada de esto se enciende hasta que Calvin cree las cuentas (registro P8).",
+        "t": "De fuera hay además Sentry (errores y un segundo vigía de caídas) y HetrixTools (vigía de caídas). Los correos por Resend están construidos y apagados por decisión de Calvin (registro B31).",
         "fuente": "deploy/railway/README.md §L; docs/plan/decisiones/registro.json (P8, B18)"
       }
     ]
@@ -496,11 +496,11 @@
       ],
       "stack": [
         {
-          "t": "Starlette 1.10.0 (bajo FastAPI 0.168.0) con `StaticFiles` y un respaldo de SPA propio.",
+          "t": "Starlette 1.10.0 (bajo FastAPI 0.168.3) con `StaticFiles` y un respaldo de SPA propio.",
           "fuente": "uv.lock"
         },
         {
-          "t": "Vite 8.4.2 construye `frontend/dist` en la etapa de Node 22 del `Dockerfile`.",
+          "t": "Vite 8.4.4 construye `frontend/dist` en la etapa de Node 22 del `Dockerfile`.",
           "fuente": "frontend/package-lock.json; Dockerfile"
         }
       ],
@@ -521,7 +521,7 @@
         ],
         "viene": [
           {
-            "t": "El panel se muda a `panel.carta.cooking` antes de `v0.3.0` (registro A3; Spec 005 y ADR-023, aprobados): un código metido en la carta ya no llega a la sesión ni a la cámara del dueño. Ya está construido (T-4.39 a T-4.41) y unido con lo demás; llega a staging cuando su dirección exista (P11 del registro). Siguen Trusted Types y la comprobación de cabeceras (T-4.42 y T-4.43).",
+            "t": "El panel se muda a `panel.carta.cooking` antes de `v0.3.0` (registro A3; Spec 005 y ADR-023, aprobados): un código metido en la carta ya no llega a la sesión ni a la cámara del dueño. En staging desde el 24 de diciembre (T-4.39 a T-4.41), con la comprobación de cabeceras tras cada despliegue (T-4.43). El navegador se niega además a convertir un texto en código en las dos direcciones (Trusted Types, T-4.42).",
             "estado": "viene",
             "fuente": "docs/plan/decisiones/registro.json (A3)"
           }
@@ -649,12 +649,12 @@
       ],
       "stack": [
         {
-          "t": "React 18.3.1, React Router 7.18.7, TypeScript 5.9.3 y Vite 8.4.2.",
+          "t": "React 18.3.1, React Router 7.18.8, TypeScript 5.9.3 y Vite 8.4.4.",
           "fuente": "frontend/package-lock.json"
         },
         {"t": "vite-plugin-pwa 2.0.0 con Workbox 7.4.1.", "fuente": "frontend/package-lock.json"},
         {
-          "t": "Vitest 5.1.2 para las pruebas; el SDK de Firebase 13.5.0 sólo por `import()` en el panel (`panel.html`).",
+          "t": "Vitest 5.1.2 para las pruebas; el SDK de Firebase 13.5.1 sólo por `import()` en el panel (`panel.html`).",
           "fuente": "frontend/package-lock.json"
         }
       ],
@@ -681,8 +681,8 @@
             "fuente": "frontend/src/comensal/llave/enlace.ts; frontend/src/comensal/armado/almacenArmado.ts; CLAUDE.md, T-4.24 y T-4.25"
           },
           {
-            "t": "Los cuatro guiones `verificar-*` de Chromium corren en la CI (trabajo «Guiones de Chromium»); la regla de `master` todavía no lo exige.",
-            "fuente": ".github/workflows/ci.yml; CLAUDE.md, T-4.34"
+            "t": "Los siete guiones `verificar-*` corren en la CI en Chromium (trabajo «Guiones de Chromium»), y cinco de ellos también en WebKit, el motor de Safari (trabajo «Guiones de WebKit»). La regla de `master` todavía no exige ninguno de los dos. WebKit en Linux no es un iPhone: el teclado, los sonidos y el ícono de inicio sólo los dice uno.",
+            "fuente": ".github/workflows/ci.yml; frontend/scripts/verificar-todo.mjs; docs/plan/04_Fases_y_Tareas.md §11 (T-4.34 y T-4.51)"
           },
           {
             "t": "Sin respuesta de la mesa, la copia del menú también la ve quien sólo escaneó (T-4.36): el teléfono guarda el restaurante y la huella de la última mesa escaneada, 12 h, y los olvida cuando el servidor dice que ese código ya no vale, que la mesa se cerró o que ya no tiene lugar.",
@@ -820,7 +820,7 @@
       ],
       "stack": [
         {
-          "t": "Python 3.12, FastAPI 0.168.0, Starlette 1.10.0, uvicorn 0.56.0 y Pydantic 2.14.4.",
+          "t": "Python 3.12, FastAPI 0.168.3, Starlette 1.10.0, uvicorn 0.58.0 y Pydantic 2.14.4.",
           "fuente": ".python-version; uv.lock"
         },
         {
@@ -1031,7 +1031,7 @@
       "estado": {
         "hay": [
           {
-            "t": "Quince migraciones (`0001` a `0015`), todas en el repositorio; nunca `create_all` (regla dura 3).",
+            "t": "Veinte migraciones (`0001` a `0020`), todas en el repositorio; nunca `create_all` (regla dura 3).",
             "fuente": "migrations/versions/"
           },
           {
@@ -1884,7 +1884,7 @@
       "stack": [
         {"t": "PyJWT 2.15.1 (HS256 propio y RS256 de Google) y argon2-cffi 25.1.0.", "fuente": "uv.lock"},
         {
-          "t": "Firebase Auth en el navegador del dueño (Google por ventana emergente, enlace por correo de respaldo), SDK 13.5.0 cargado sólo por `import()`.",
+          "t": "Firebase Auth en el navegador del dueño (Google por ventana emergente, enlace por correo de respaldo), SDK 13.5.1 cargado sólo por `import()`.",
           "fuente": "frontend/package-lock.json; CLAUDE.md, T-1.10"
         }
       ],
@@ -1899,7 +1899,7 @@
             "fuente": "app/core/config.py (`SIN_USO_ADR_H`); app/core/seguridad.py (`RENOVAR_PASE_TRAS`, `CONSERVAR_PASE_CADUCADO`)"
           },
           {
-            "t": "Personal: aparato autorizado por el propietario con un código de 8 caracteres que vence a los 10 min; la autorización vence tras 3 días sin uso; 20 aparatos como máximo; cookie de la persona de 12 h.",
+            "t": "Personal: aparato autorizado por el propietario con un código de 8 caracteres que vence a los 10 min o, si es su propio teléfono, con un enlace de un solo uso que vence a los 2 min (T-4.64); la autorización vence tras 3 días sin uso; 20 aparatos como máximo; cookie de la persona de 12 h.",
             "fuente": "app/core/seguridad.py (`LARGO_CODIGO`, `VIGENCIA_PERSONAL`); app/services/aparatos.py (`VIGENCIA_CODIGO`, `SIN_USO`, `MAX_APARATOS`)"
           },
           {
@@ -1984,7 +1984,7 @@
       ],
       "falla": [
         {
-          "t": "Un aparato perdido o robado: Personal → Aparatos autorizados → baja. Su línea recibe `fin` y todo `/op` le responde 403; para volver a usarlo hace falta un código nuevo que apruebe el dueño y, después, el PIN.",
+          "t": "Un aparato perdido o robado: Personal → Aparatos autorizados → baja. Su línea recibe `fin` y todo `/op` le responde 403; para volver a usarlo hace falta un código nuevo que apruebe el dueño (o su enlace, si es su teléfono) y, después, el PIN.",
           "fuente": "app/services/aparatos.py; frontend/src/personal/Area.tsx"
         },
         {
@@ -2197,7 +2197,7 @@
       ],
       "stack": [
         {
-          "t": "SDK `anthropic` 2.20.0 con el modelo `claude-opus-5-5` y esfuerzo bajo; `pypdf` 7.4.0 y Pillow 13.0.0.",
+          "t": "SDK `anthropic` 2.23.0 con el modelo `claude-opus-5-5` y esfuerzo bajo; `pypdf` 7.4.2 y Pillow 13.0.0.",
           "fuente": "uv.lock; app/core/config.py (`IMPORTACION_MODELO`); app/services/importacion_menu.py (`ESFUERZO`)"
         }
       ],
@@ -2367,7 +2367,7 @@
       ],
       "stack": [
         {
-          "t": "Cloudflare R2 por protocolo S3 con boto3 1.44.23; Pillow 13.0.0 y pillow-heif 1.9.0.",
+          "t": "Cloudflare R2 por protocolo S3 con boto3 1.45.5; Pillow 13.0.0 y pillow-heif 1.9.0.",
           "fuente": "uv.lock; app/services/assets.py (docstring)"
         },
         {
@@ -2582,7 +2582,7 @@
           "supuesto": "DC-31"
         },
         {
-          "t": "El plan gratis de Resend deja 100 correos al día y 3,000 al mes; staging y producción comparten la cuota si usan la misma cuenta. Cuando estén T-4.59 a T-4.61, el aviso va primero por notificación y el correo queda de respaldo (ADR-025, registro B21); cada buzón se comprueba con un botón antes de recibir avisos (T-4.58, registro B22).",
+          "t": "El plan gratis de Resend deja 100 correos al día y 3,000 al mes; staging y producción comparten la cuota si usan la misma cuenta. Está apagado (registro B31). Con T-4.61, una comanda olvidada le suena a los 10 minutos al personal en turno y a los 25 al dueño (ADR-025 §10); si un día se enciende el correo, queda de respaldo del dueño y cada buzón se comprueba con un botón antes de recibir avisos (T-4.58, registro B22).",
           "fuente": "ext:resend-cuotas; docs/plan/decisiones/registro.json (B21, B22)"
         }
       ],
@@ -2594,7 +2594,7 @@
         },
         {
           "tipo": "metrica",
-          "t": "Filas vencidas acumulándose en `codigo_aparato`, `lote_analitica` o `foto_por_borrar`."
+          "t": "Filas vencidas acumulándose en `codigo_aparato`, `pase_aparato`, `lote_analitica` o `foto_por_borrar`."
         },
         {
           "tipo": "ready",
@@ -2842,6 +2842,10 @@
           {
             "t": "La guía para volver a poner producción en marcha desde una copia, con lo que ve quien tenía la app abierta y lo que cada restaurante tiene que rehacer. `scripts/probar_restauracion.sh` ensaya en local un día perdido, con 31 comprobaciones de quien tenía la app abierta.",
             "fuente": "deploy/README.md §8; docs/plan/perf/restauraciones.md §2 y §5"
+          },
+          {
+            "t": "Un aviso a Carta si dejan de salir respaldos (T-4.66): la API mira la lista de R2 cada hora y manda un evento de Sentry y un correo si el último tiene más de 3 horas [supuesto] o si van 3 horas sin poder mirar.",
+            "fuente": "app/services/respaldos.py; deploy/railway/README.md §L, punto 12"
           }
         ],
         "viene": [
@@ -2849,11 +2853,6 @@
             "t": "El respaldo de cada hora: falta cambiar el horario en el panel, primero en staging y después en producción (registro P12).",
             "estado": "viene",
             "fuente": "deploy/railway/README.md, paso D («Una vez»); docs/plan/decisiones/registro.json (B24, P12)"
-          },
-          {
-            "t": "Un aviso si dejan de salir respaldos (T-4.66): hoy el servicio se queda en rojo en Railway y no le escribe a nadie.",
-            "estado": "viene",
-            "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.66)"
           },
           {
             "t": "El ensayo completo en staging, el mismo día que la primera restauración real y después de ella (registro P9). Dirá cuánto se tarda de verdad y qué contesta Railway en cada paso marcado [ensayo].",
@@ -2911,7 +2910,7 @@
         },
         {
           "tipo": "metrica",
-          "t": "Cloudflare → R2 → `carta-privado-<entorno>` → `respaldos/<entorno>/`: falta el archivo de la última hora (o el del día, con el horario de antes). Nadie recibe un aviso: lo pone T-4.66.",
+          "t": "Cloudflare → R2 → `carta-privado-<entorno>` → `respaldos/<entorno>/`: falta el archivo de la última hora (o el del día, con el horario de antes). Con más de 3 horas [supuesto] sin uno nuevo, la API avisa a Carta (T-4.66); cuando está bien, el log de `api` dice cada hora `respaldos: al día (…)`.",
           "fuente": "deploy/railway/README.md, paso D"
         }
       ],
@@ -2939,7 +2938,7 @@
       ],
       "crecer": [
         {
-          "t": "Encender la copia diaria del disco (registro B24, paso P12). La recuperación a un minuto exacto de Railway no se eligió.",
+          "t": "Encender la copia diaria del disco, si el plan de Railway la enseña (registro B24: el 25 de diciembre de 2026 no la enseñaba, y no se sube de plan sólo por esto). La recuperación a un minuto exacto de Railway no se eligió.",
           "costo": "La del disco, 0.15 USD por GB al mes. La del minuto exacto, unos 6 USD al mes con 3 GB de cambios al día (supuesto).",
           "fuente": "deploy/README.md §8.13; docs/plan/perf/restauraciones.md §5"
         },
@@ -3085,7 +3084,7 @@
         },
         {
           "tipo": "ci",
-          "t": "`produccion` en rojo en `deploy.yml`: la versión anterior sigue sirviendo. Sólo `humo` en rojo: DNS, certificado o un 503 de `/ready` en un worker que todavía no vio responder a R2; **Re-run failed jobs** repite sólo el humo.",
+          "t": "`produccion` en rojo en `deploy.yml`: la versión anterior sigue sirviendo. Sólo `humo` en rojo: DNS, certificado o un 503 de `/ready` en un worker que todavía no vio responder a R2; **Re-run failed jobs** repite sólo el humo. Desde `v0.3.0` ese trabajo compara también las cabeceras y el reparto de las dos direcciones (`scripts/comprobar_cabeceras.py`): cada línea en rojo dice dirección, ruta, qué se esperaba y qué llegó.",
           "fuente": "deploy/README.md §3; .github/workflows/deploy.yml; app/api/salud.py"
         },
         {
@@ -3226,7 +3225,7 @@
             "fuente": "app/core/peticion.py"
           },
           {
-            "t": "Están construidos (T-4.2) Sentry, `GET /metrics`, G1 y el `HEAD` del menú. El `HEAD` ya responde; Sentry está apagado sin `SENTRY_DSN`, `/metrics` no existe sin `METRICAS_TOKEN` y G1, sin Resend, sólo escribe en el log. Las cuentas las crea Calvin (registro P8).",
+            "t": "Están construidos (T-4.2) Sentry, `GET /metrics`, G1 y el `HEAD` del menú. El `HEAD` ya responde; Sentry está apagado sin `SENTRY_DSN`, `/metrics` no existe sin `METRICAS_TOKEN` y G1, sin Resend, sólo escribe en el log. La cuenta de Sentry ya existe (25 de diciembre de 2026); falta poner sus dos variables (registro P8).",
             "fuente": "app/api/publico/menu.py; deploy/railway/README.md §L; docs/plan/decisiones/registro.json (P8)"
           },
           {
@@ -3318,7 +3317,7 @@
       "crecer": [
         {
           "t": "Encender lo construido (cuentas de Calvin) y hacer la prueba final de staging.",
-          "costo": "Planes gratis de Sentry, HetrixTools y Resend.",
+          "costo": "Planes gratis de Sentry y HetrixTools. Resend, apagado (registro B31).",
           "fuente": "deploy/railway/README.md §L; docs/plan/decisiones/registro.json (P8)"
         },
         {
@@ -3346,7 +3345,7 @@
           "t": "Better Stack, UptimeRobot o Datadog",
           "gana": "Vigía y búsqueda de logs en un solo sitio.",
           "pierde": "Costo o condiciones de uso comercial; Calvin eligió HetrixTools con el monitor de Sentry de respaldo.",
-          "senal": "Que los términos de HetrixTools no admitan un negocio (entonces, UptimeRobot Solo).",
+          "senal": "Que los términos de HetrixTools dejen de admitir un negocio (hoy no lo prohíben, leídos el 24 de diciembre de 2026; entonces, UptimeRobot Solo).",
           "fuente": "docs/plan/decisiones/registro.json (B18); deploy/railway/README.md §L"
         }
       ]
@@ -3500,7 +3499,7 @@
     {
       "t": "El correo de las comandas sin atender",
       "cuando": "Cuando se encienda Resend: el plan gratis deja 100 correos al día, y los topes de Carta sólo dejan sin recortes a 3 restaurantes que tengan un mal día a la vez.",
-      "remedio": "Avisar por notificación push y dejar el correo de respaldo (T-4.59 a T-4.61, ADR-025, registro B21); si no basta, pagar Resend o ajustar los topes.",
+      "remedio": "Hoy no aplica: el correo está apagado y se avisa por notificación push (T-4.59 a T-4.61, T-4.70 y T-4.71; ADR-025 §10, registro B31). Si se enciende y no basta, pagar Resend o ajustar los topes.",
       "medir": "Correos al día por restaurante en Resend → **Emails**.",
       "fuente": "docs/plan/decisiones/registro.json (B21); app/services/alertas.py",
       "supuesto": "DC-31"
@@ -3830,7 +3829,7 @@
       "archivo": "docs/plan/05_Operacion.md",
       "seccion": "§3, diagrama de despliegue",
       "dice": "Prueba de humo: `/health`, `/ready` y `/m/<codigo-semilla>`.",
-      "encontre": "El trabajo `humo` de `.github/workflows/deploy.yml` prueba `/health`, `/ready`, que la PWA responde, la CSP y HSTS; no abre ninguna mesa."
+      "encontre": "El trabajo `humo` de `.github/workflows/deploy.yml` prueba `/health`, `/ready`, que la PWA responde, la CSP y HSTS y, desde T-4.43, las cabeceras de las dos direcciones; no abre ninguna mesa."
     },
     {
       "id": "DF-13",
@@ -4257,7 +4256,7 @@
     {
       "ref": "estaticos",
       "archivo": "frontend/package-lock.json",
-      "contiene": "\"node_modules/vite\": {\n      \"version\": \"8.4.2\""
+      "contiene": "\"node_modules/vite\": {\n      \"version\": \"8.4.4\""
     },
     {
       "ref": "estaticos",
@@ -4302,7 +4301,7 @@
     {
       "ref": "pwa",
       "archivo": "frontend/package-lock.json",
-      "contiene": "\"node_modules/firebase\": {\n      \"version\": \"13.5.0\""
+      "contiene": "\"node_modules/firebase\": {\n      \"version\": \"13.5.1\""
     },
     {
       "ref": "pwa",
@@ -4317,10 +4316,10 @@
     {
       "ref": "pwa",
       "archivo": "frontend/package-lock.json",
-      "contiene": "\"node_modules/react-router\": {\n      \"version\": \"7.18.7\""
+      "contiene": "\"node_modules/react-router\": {\n      \"version\": \"7.18.8\""
     },
-    {"ref": "api", "archivo": "uv.lock", "contiene": "name = \"fastapi\"\nversion = \"0.168.0\""},
-    {"ref": "api", "archivo": "uv.lock", "contiene": "name = \"uvicorn\"\nversion = \"0.56.0\""},
+    {"ref": "api", "archivo": "uv.lock", "contiene": "name = \"fastapi\"\nversion = \"0.168.3\""},
+    {"ref": "api", "archivo": "uv.lock", "contiene": "name = \"uvicorn\"\nversion = \"0.58.0\""},
     {"ref": "api", "archivo": "uv.lock", "contiene": "name = \"pydantic\"\nversion = \"2.14.4\""},
     {"ref": "api", "archivo": ".python-version", "contiene": "3.12"},
     {
@@ -4653,8 +4652,8 @@
       "archivo": "app/core/config.py",
       "contiene": "UMBRAL_CORRIDAS_DIA: int = Field(200, ge=1, le=10_000)"
     },
-    {"ref": "importacion", "archivo": "uv.lock", "contiene": "name = \"anthropic\"\nversion = \"2.20.0\""},
-    {"ref": "importacion", "archivo": "uv.lock", "contiene": "name = \"pypdf\"\nversion = \"7.4.0\""},
+    {"ref": "importacion", "archivo": "uv.lock", "contiene": "name = \"anthropic\"\nversion = \"2.23.0\""},
+    {"ref": "importacion", "archivo": "uv.lock", "contiene": "name = \"pypdf\"\nversion = \"7.4.2\""},
     {
       "ref": "importacion",
       "archivo": "docs/plan/02_Arquitectura_v1.md",
@@ -4691,7 +4690,7 @@
     },
     {"ref": "fotos", "archivo": "app/api/admin/fotos.py", "contiene": "PLAZO_SUBIDA_SEGUNDOS = 60.0"},
     {"ref": "fotos", "archivo": "app/api/salud.py", "contiene": "\"ALMACEN_NO_DISPONIBLE\""},
-    {"ref": "fotos", "archivo": "uv.lock", "contiene": "name = \"boto3\"\nversion = \"1.44.23\""},
+    {"ref": "fotos", "archivo": "uv.lock", "contiene": "name = \"boto3\"\nversion = \"1.45.5\""},
     {"ref": "fotos", "archivo": "uv.lock", "contiene": "name = \"pillow\"\nversion = \"13.0.0\""},
     {"ref": "fotos", "archivo": "uv.lock", "contiene": "name = \"pillow-heif\"\nversion = \"1.9.0\""},
     {
@@ -5007,7 +5006,7 @@
     {
       "ref": "trabajos",
       "archivo": "app/services/sesion.py",
-      "contiene": "Corre los ocho pasos (huérfanas, solicitudes, aparatos sin recoger, códigos de"
+      "contiene": "Corre los nueve pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,"
     },
     {"ref": "trabajos", "archivo": "app/services/alertas.py", "contiene": "MAX_CORREOS_POR_RESTAURANTE = 24"},
     {"ref": "trabajos", "archivo": "app/services/alertas.py", "contiene": "MAX_CORREOS_DEL_PROCESO = 80"},
@@ -5031,7 +5030,9 @@
     },
     {"ref": "observabilidad", "archivo": "app/api/metricas.py", "contiene": "/metrics/prueba-de-error"},
     {"ref": "despliegue", "archivo": ".github/workflows/ci.yml", "contiene": "Guiones de Chromium (verificar-*)"},
+    {"ref": "despliegue", "archivo": ".github/workflows/ci.yml", "contiene": "Guiones de WebKit (verificar-*)"},
     {"ref": "despliegue", "archivo": ".github/rulesets/master-protegida.json", "no_contiene": "Guiones de Chromium"},
+    {"ref": "despliegue", "archivo": ".github/rulesets/master-protegida.json", "no_contiene": "Guiones de WebKit"},
     {"ref": "despliegue", "archivo": "app/services/ciclo.py", "contiene": "total_visto_centavos"},
     {
       "ref": "pwa",

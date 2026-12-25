@@ -48,11 +48,16 @@ workers y sin despliegues, el doble como mucho (el candado sólo cambia si el l�
 cada despliegue o caída suma otro tanto por cada proceso nuevo que llegue a revisar. Un proceso no pasa de
 los suyos aunque pierda y recupere el candado.
 
+**Los avisos de respaldos** (`app.services.respaldos`, T-4.66) salen por `avisar_a_carta`: a
+`ALERTAS_CORREO_PARA`, contados dentro de los `MAX_CORREOS_DEL_PROCESO`. El primero en 24 h sale
+aunque estén llenos, igual que el primero de cada restaurante.
+
 **Cuántos correos caben en un día, la única cuenta** (los demás documentos citan ésta): 80 alertas, 24
 resúmenes a Carta, 15 para comprobar un correo (`correo_comprobado`) y 15 de bajas (6 + 3 + 6,
 `aviso_de_baja`) son **134 con un solo proceso**, más que los 100 diarios del plan gratis de Resend, y los
 primeros de cada restaurante van aparte. Las alertas, los resúmenes y las bajas se cuentan por proceso; las
-comprobaciones, en la base, así que no se multiplican. Son máximos que no se han visto juntos: pasados los
+comprobaciones, en la base, así que no se multiplican. El primer aviso de respaldos va aparte, como los
+primeros de cada restaurante. Son máximos que no se han visto juntos: pasados los
 100, Resend contesta 429 y las alertas esperan a que vuelva, sin perderse.
 
 **Un mismo aviso no se repite cada 5 minutos, con N workers y sin base nueva.** Sólo un worker
@@ -233,6 +238,15 @@ class Culpa(enum.Enum):
     CUENTA = "cuenta"
     DIRECCION = "direccion"
     CAMINO = "camino"
+
+
+class EnvioACarta(enum.Enum):
+    """Qué pasó con un correo a Carta que no es de G1 (`Vigilante.avisar_a_carta`)."""
+
+    ENVIADO = "enviado"
+    QUIZA = "quiza"  # quizá salió: no cuenta como enviado y se repite con la misma clave
+    NO = "no"  # seguro que no salió: freno, rechazo o fallo
+    SIN_CORREO = "sin_correo"  # sin Resend o sin `ALERTAS_CORREO_PARA`: no hay a dónde
 
 
 class ErrorCorreo(Exception):
@@ -679,6 +693,9 @@ class Vigilante:
         self._rechazadas: dict[UUID | None, tuple[str, float]] = {}
         self._rechazos_con_evento: dict[UUID | None, float] = {}
         self._tope_comun_con_evento: float | None = None
+        # Clave de idempotencia → cuándo salió (o quizá salió): los avisos a Carta de `avisar_a_carta`
+        # de las últimas 24 h. Ocupan sitio en el tope común.
+        self._a_carta: dict[str, float] = {}
         self._en_pausa_hasta = float("-inf")
         self._ultimo_resumen: float | None = None
         self._resumidas_hasta: datetime | None = None  # `creada_en` de la más nueva ya resumida
@@ -806,6 +823,7 @@ class Vigilante:
         self._correos = {r: correos for r, correos in self._correos.items() if correos}
         self._por_cuenta = {u: correos for u, correos in self._por_cuenta.items() if correos}
         self._intentados = {r: t for r, t in self._intentados.items() if t > limite}
+        self._a_carta = {c: t for c, t in self._a_carta.items() if t > limite}
         self._rechazadas = {r: x for r, x in self._rechazadas.items() if x[1] > limite}
         self._rechazos_con_evento = {
             r: t for r, t in self._rechazos_con_evento.items() if t > limite
@@ -941,7 +959,7 @@ class Vigilante:
             len(self._por_cuenta.get(u, ())) >= MAX_CORREOS_POR_CUENTA for u in duenos
         ):
             return "TOPE_DE_LA_CUENTA"
-        if sum(map(len, self._correos.values())) < MAX_CORREOS_DEL_PROCESO:
+        if self._correos_en_el_tope_comun() < MAX_CORREOS_DEL_PROCESO:
             return None
         ahora = self._reloj()
         ultimo = self._tope_comun_con_evento
@@ -952,6 +970,46 @@ class Vigilante:
                 "G1: tope común de correos; sólo sale el primero de cada quien", exc_info=error
             )
         return "TOPE_COMUN_DE_CORREOS"
+
+    def _correos_en_el_tope_comun(self) -> int:
+        return sum(map(len, self._correos.values())) + len(self._a_carta)
+
+    async def avisar_a_carta(self, asunto: str, texto: str, clave: str) -> EnvioACarta:
+        """Un correo a `ALERTAS_CORREO_PARA` que no es de G1 (T-4.66: los respaldos). Mismo enviador y
+        mismos frenos: la pausa de `Retry-After`, la dirección que Resend rechazó, el corte de la
+        cuenta. Ocupa uno de los `MAX_CORREOS_DEL_PROCESO`; como el primer correo de cada
+        restaurante, el primero en 24 h sale aunque ya estén llenos. No lanza por un fallo de Resend:
+        dice qué pasó, y repetir con la misma `clave` y el mismo texto no manda dos."""
+        para = self.correo_de_carta
+        if self.enviador is None or para is None:
+            return EnvioACarta.SIN_CORREO
+        ahora = self._reloj()
+        if ahora < self._en_pausa_hasta or self._rechazada(None, para):
+            return EnvioACarta.NO
+        limite = ahora - VENTANA_DEL_TOPE_S
+        de_hoy = [c for c, cuando in self._a_carta.items() if cuando > limite]
+        if (
+            de_hoy
+            and clave not in de_hoy
+            and self._correos_en_el_tope_comun() >= MAX_CORREOS_DEL_PROCESO
+        ):
+            return EnvioACarta.NO
+        try:
+            await self._enviar(para, asunto, texto, clave)
+        except ErrorCorreo as error:
+            if error.culpa is Culpa.CUENTA:
+                self._cortar(None, error)
+            elif error.culpa is Culpa.DIRECCION:
+                self._rechazar(None, para, error)
+            else:
+                self._fallo_del_camino(_Ronda(corte=ahora), "el aviso a Carta no salió", error)
+            if not error.pudo_salir:
+                return EnvioACarta.NO
+            self._a_carta.setdefault(clave, ahora)
+            return EnvioACarta.QUIZA
+        self._cortaron.discard(None)
+        self._a_carta.setdefault(clave, ahora)
+        return EnvioACarta.ENVIADO
 
     def _rechazada(self, quien: UUID | None, para: str) -> bool:
         return quien in self._rechazadas and self._rechazadas[quien][0] == para

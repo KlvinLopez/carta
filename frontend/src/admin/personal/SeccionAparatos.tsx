@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import c from '../gestion/Gestion.module.css';
-import type { Aparato, ServicioAparatos } from './aparatos';
+import { seUsaConElDedo, type Aparato, type ServicioAparatos } from './aparatos';
 import { HojaAprobar, HojaBajaAparato, HojaDescartarCodigos, HojaRenombrarAparato } from './HojaAparato';
 import { fechaDe, haceCuanto, venceDe } from './tiempoAparatos';
 import { useAparatos } from './useAparatos';
@@ -45,6 +45,53 @@ function FilaAparato({
   );
 }
 
+/** Si el teléfono no salió del panel en este rato (sin red, o se detuvo la carga), el botón vuelve a servir [supuesto]. */
+const ESPERA_DE_SALIDA_MS = 8000;
+
+/**
+ * «Usar este teléfono» (AC-41.15): pide el enlace y lo abre aquí mismo, en la misma pestaña. Sigue ocupado hasta salir, para
+ * que un segundo toque no venza el enlace que ya se está abriendo; al volver con «atrás» sirve otra vez.
+ */
+function UsarEsteTelefono({ disabled, pedirEnlace, alVolver, abrir }: { disabled: boolean; pedirEnlace: () => Promise<string | null>; alVolver: () => void; abrir: (enlace: string) => void }) {
+  const [ocupado, setOcupado] = useState(false);
+  const enVuelo = useRef(false);
+  const reloj = useRef<ReturnType<typeof setTimeout>>();
+  const volver = useRef(alVolver);
+  volver.current = alVolver;
+  const soltar = () => {
+    clearTimeout(reloj.current);
+    enVuelo.current = false;
+    setOcupado(false);
+  };
+  useEffect(() => {
+    // El navegador guardó la página entera al salir: vuelve tal cual, con el botón ocupado y la lista de antes.
+    const alMostrar = (ev: PageTransitionEvent) => {
+      if (!ev.persisted) return;
+      soltar();
+      volver.current();
+    };
+    window.addEventListener('pageshow', alMostrar);
+    return () => {
+      window.removeEventListener('pageshow', alMostrar);
+      clearTimeout(reloj.current);
+    };
+  }, []);
+  async function usar() {
+    if (enVuelo.current) return;
+    enVuelo.current = true;
+    setOcupado(true);
+    const enlace = await pedirEnlace();
+    if (enlace === null) return soltar();
+    reloj.current = setTimeout(soltar, ESPERA_DE_SALIDA_MS);
+    abrir(enlace);
+  }
+  return (
+    <Boton compacto variante="secundario" disabled={disabled} cargando={ocupado} conservarFoco onClick={() => void usar()}>
+      Usar este teléfono
+    </Boton>
+  );
+}
+
 /**
  * Aparatos autorizados del personal (US-41, ADR-019), dentro de la pantalla Personal. El contrato no
  * dice si quien mira es el propietario: la sección se pinta sólo si la lista responde 200; con 404 no se
@@ -54,12 +101,15 @@ export function SeccionAparatos({
   servicio,
   rid,
   ahora = () => Date.now(),
+  abrir = (enlace) => window.location.assign(enlace),
 }: {
   servicio: ServicioAparatos;
   rid: string;
   ahora?: () => number;
+  abrir?: (enlace: string) => void;
 }) {
   const a = useAparatos(servicio, rid);
+  const [conElDedo] = useState(seUsaConElDedo);
   const [hoja, setHoja] = useState<Hoja | null>(null);
   const [confirmacion, setConfirmacion] = useState<string | null>(null);
   const enHoja = useMemo(
@@ -108,7 +158,13 @@ export function SeccionAparatos({
         <Boton compacto disabled={lleno} onClick={() => setHoja({ tipo: 'aprobar' })}>
           Autorizar un aparato
         </Boton>
+        {conElDedo && <UsarEsteTelefono disabled={lleno} pedirEnlace={a.pedirEnlace} alVolver={() => void a.releer()} abrir={abrir} />}
       </div>
+      {conElDedo && (
+        <p className={c.ayuda}>
+          «Usar este teléfono» abre aquí la entrada del personal, sin código. En un iPhone, el ícono de Carta en la pantalla de inicio se autoriza aparte, con un código.
+        </p>
+      )}
       {lleno && (
         <p className={c.ayuda} role="status">
           Ya tienes {a.maximo} aparatos autorizados. Da de baja uno antes de autorizar otro.

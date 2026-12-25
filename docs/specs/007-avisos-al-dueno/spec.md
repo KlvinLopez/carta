@@ -1,10 +1,12 @@
 # Spec 007 — Avisos al dueño fuera del panel
 
-**Fecha:** 2026-12-23 · **Estado:** aprobada (Calvin, 23-dic-2026: «Todo, antes del piloto», B25, con sus diez decisiones de §14) · **Pedida por:** Calvin (tarjetas B21 y B22) · **Historia:** US-45 (nueva) · **ADR:** [ADR-025](../../mvp/adr/ADR-025-avisos-fuera-del-panel.md) (aceptada) · **Base:** T-4.29 (el correo de hoy), Spec 005 (el panel en su dirección)
+**Fecha:** 2026-12-23 · **Estado:** aprobada (Calvin, 23-dic-2026: «Todo, antes del piloto», B25, con sus diez decisiones de §14); **enmendada el 25-dic-2026 con B31: primero al personal, §15** · **Pedida por:** Calvin (tarjetas B21, B22 y B31) · **Historia:** US-45 (nueva) · **ADR:** [ADR-025](../../mvp/adr/ADR-025-avisos-fuera-del-panel.md) (aceptada) · **Base:** T-4.29 (el correo de hoy), Spec 005 (el panel en su dirección)
 
 ---
 
 ## 0. En una página
+
+> **Enmienda del 25 de diciembre de 2026 (B31, §15).** A los 10 minutos le suena al **personal en turno**; al dueño, a los 25. El correo se queda construido y **apagado**: no se abre la cuenta de Resend. Lo de abajo describe el aviso al dueño: léelo con 25 minutos donde dice 10, y sin la columna del correo mientras siga apagado.
 
 **Preguntaste si se puede avisar al dueño con una notificación en su teléfono, y si eso afecta los números de infraestructura y hardware.** Se puede, y no los mueve: en el peor caso, 13 centavos de dólar al mes con 28 restaurantes ([cuentas](../../mvp/adr/ADR-025-avisos-fuera-del-panel.md), §9). No pide más servidor ni disco. El límite está en el correo: 100 al día gratis entre todos los restaurantes; el 101 no sale.
 
@@ -49,7 +51,7 @@ Con (a) quedaron aprobadas también las diez decisiones de §14.
 Desde T-4.29, Carta le escribe al dueño cuando una comanda lleva más de 10 minutos sin atender. Tiene dos fallas:
 
 - **El correo no se ve a tiempo.** Doña Lupe lo revisa el domingo.
-- **Nadie sabe de quién es el buzón.** Una letra mal puesta le manda los pedidos de La Ceiba a un desconocido. En producción el correo sigue apagado por eso (P8).
+- **Nadie sabe de quién es el buzón.** Una letra mal puesta le manda los pedidos de La Ceiba a un desconocido. En producción el correo sigue apagado por eso.
 
 **Resultado esperado.** El dueño se entera en su teléfono en la revisión siguiente (cada 5 minutos), o por correo una después. Mueve G1 (comandas perdidas, meta 0).
 
@@ -118,12 +120,12 @@ En el alta, debajo del campo: «Si no es el correo con el que entras, te mandamo
 
 **Avisar**
 
-- **AC-45.12** — CUANDO una comanda pase de 10 minutos sin atender, EL sistema DEBERÁ notificar, en la revisión siguiente, a los teléfonos de los dueños de ese restaurante, y sólo a ellos.
+- **AC-45.12** — CUANDO una comanda pase de 25 minutos sin atender (10 en el caso de AC-45.33), EL sistema DEBERÁ notificar, en la revisión siguiente, a los teléfonos de los dueños de ese restaurante, y sólo a ellos.
 - **AC-45.13** — LA notificación DEBERÁ decir sólo el restaurante, cuántas comandas siguen sin atender, y la mesa y la hora de la más antigua.
 - **AC-45.14** — MIENTRAS la comanda siga sin atender y ningún teléfono la haya confirmado, EL sistema DEBERÁ repetir la notificación en cada revisión, hasta 6 horas, también si el correo ya salió o no puede salir.
-- **AC-45.15** — SI en la revisión siguiente ningún teléfono la confirmó, ENTONCES EL sistema DEBERÁ avisar al correo comprobado, una vez por comanda.
-- **AC-45.16** — SI no hay ningún teléfono, o el servicio los rechaza todos o pide esperar, ENTONCES EL correo DEBERÁ salir en esa misma revisión.
-- **AC-45.17** — CUANDO un teléfono confirme una notificación, EL sistema NO DEBERÁ avisar más, por ninguna vía, de las comandas que contaba, y sólo de ésas.
+- **AC-45.15** — SI en la revisión siguiente ningún teléfono del dueño la confirmó y el correo está encendido, ENTONCES EL sistema DEBERÁ avisar al correo comprobado, una vez por comanda.
+- **AC-45.16** — SI no hay ningún teléfono del dueño, o el servicio los rechaza todos o pide esperar, y el correo está encendido, ENTONCES EL correo DEBERÁ salir en esa misma revisión.
+- **AC-45.17** — CUANDO un teléfono del dueño confirme una notificación, EL sistema NO DEBERÁ avisarle más a él, por ninguna vía, de las comandas que contaba, y sólo de ésas.
 - **AC-45.18** — MIENTRAS un restaurante no tenga un teléfono que reciba ni un correo comprobado al que se pueda escribir, Pedidos DEBERÁ decirlo; y CUANDO ahí se olvide una comanda, Carta DEBERÁ enterarse, una vez al día y sin datos del pedido.
 - **AC-45.19** — CUANDO llegue una notificación del mismo restaurante, DEBERÁ sustituir a la anterior y volver a sonar; una de prueba NO DEBERÁ quitar una de verdad.
 - **AC-45.20** — CUANDO se toque la notificación, DEBERÁ abrirse Pedidos de ese restaurante en Android, y en iPhone la página con ese aviso, su hora y cómo seguir.
@@ -248,7 +250,7 @@ Basta el iPhone: Safari hace de comensal y «Carta Avisos» recibe. En la comput
 5. Toca **Atender** y escribe «D listo».
 
 **E. Producción**
-1. **El correo, antes que nada.** Aprueba la versión que lleva T-4.58. Cuando esté **Active**, pon ahí la llave de Resend (tarjeta P8). Al revés, Carta escribiría a correos sin comprobar.
+1. **El correo está apagado (B31) y aquí no se toca.** Si un día se enciende: primero la versión que lleva T-4.58 y, ya **Active**, la llave de Resend. Al revés, Carta escribiría a correos sin comprobar.
 2. **La llave, la víspera de la versión de los teléfonos.** Con los restaurantes cerrados, repite **B** con una llave **distinta**, «Carta AVISOS_LLAVE producción», y arriba **produccion**. Saldrá **Active** aunque esté mal: la versión que tienes ahí todavía no la usa.
 3. Aprueba la versión como siempre. **Si sale en rojo**, sigue corriendo la de antes: escribe «E rojo» y la maestra te dice si es la llave.
 4. Con el primer dueño a tu lado, y **con su cuenta**, conecta su teléfono: los pasos 1, 2 y 3 de la C si es iPhone, el 5 si es Android. Escribe «E listo».
@@ -266,7 +268,7 @@ Railway → comprueba el ambiente arriba → **api** → **Variables** → en la
 
 ## 8. Fuera de alcance
 
-- Avisar al personal con la app cerrada, y al dueño en computadoras o tabletas (ADR-025, «La extensión»). Al comensal, nunca.
+- Avisar al dueño en computadoras o tabletas (ADR-025, «La extensión»). Al comensal, nunca. (Al personal, sí: §15.)
 - **Una mesa sin movimiento** (AC-30.13 y AC-30.14 de la Spec 001). La respuesta de Calvin a A21 fue sobre la pantalla abierta; fuera del panel sería otra pregunta para él.
 - Otros motivos (reseñas, propinas, resumen diario, llamadas de mesa), y elegir horario, sonido o umbral.
 - Avisar a gerentes. Dueño es sólo el propietario (R2).
@@ -411,7 +413,63 @@ Las aprobó Calvin al contestar B25. Si algo no te gusta al verlo, dilo.
 4. **Con el teléfono sin red, el correo llega 5 minutos después que hoy.** Pueden llegar los dos.
 5. **Sólo teléfonos,** 5 por dueño como mucho. Una computadora o una tablet pueden ser las del local.
 6. **El ícono del iPhone sólo enseña avisos.** No tiene la sesión del panel, que se abre aparte. A cambio, nadie entra a un panel engañando a su dueño con un código.
-7. **Le avisa sólo al dueño**, en todos sus restaurantes. Al gerente y al capitán, no. Al personal ya le suena su pantalla con la app abierta.
+7. **Le avisa sólo al dueño**, en todos sus restaurantes. *(Cambió con B31, §15: antes que a él, al personal en turno, capitán incluido. Al gerente, no.)*
 8. **El correo del restaurante lo cambia sólo el dueño.** Hoy también puede el gerente. Ajustes se lo dice.
 9. **Un correo sin comprobar no recibe nada**, tampoco los de hoy. El de la cuenta se comprueba solo cuando el dueño abre el panel. Vale también para el correo que confirma que se dio de baja un restaurante (Spec 006).
 10. **El correo trae otro botón, «No es para mí».** Si lo tocan, Carta no escribe ahí por ese restaurante en 90 días.
+
+---
+
+## 15. Enmienda del 25 de diciembre de 2026: primero al personal, y sin correo (B31)
+
+**Lo que dijo Calvin:** una comanda olvidada «yo lo veo más que nada como un push notification a los… meseros, capitán, y en dado caso de que sea algo más grave o crítico, al dueño del restaurante, pero no un correo»; a la propuesta, «Haz el push» y «Resend fuera».
+
+| Sábado, mesa 7, pidió a las 21:00 | A quién | Cómo |
+|---|---|---|
+| 21:00 | A quien tenga la app abierta | Suena una vez, como hoy |
+| Entre 21:10 y 21:15 | Meseros y capitán con su sesión abierta | Notificación, aunque la app esté cerrada |
+| Cada 5 minutos | A los aparatos que no la hayan enseñado | Otra vez |
+| Entre 21:25 y 21:30 | Además, al dueño | Notificación (§2 a §5) |
+
+Los 10 minutos ya estaban; los 25 salen del prototipo («Demoras en cocina», `admin-ops.jsx`, `AdminSettings`). Los cinco de diferencia son la revisión, que pasa cada 5 minutos.
+
+**Quién está en turno:** quien entró con su PIN en ese aparato y no ha salido. La sesión dura 12 horas.
+
+**La primera vez, en cada aparato.** Mesas → **Activar avisos** → **Permitir**. En iPhone, antes hay que poner la app del personal en la pantalla de inicio; al abrirla desde ahí, el aparato pide autorización otra vez, porque esa app no comparte nada con Safari ([supuesto] a partir de WebKit, §12: se comprueba en un iPhone).
+
+### Criterios
+
+- **AC-45.30** — CUANDO una comanda pase de 10 minutos sin atender, EL sistema DEBERÁ notificar, en la revisión siguiente, a cada aparato autorizado de ese restaurante que tenga los avisos activados y a una persona del personal con su sesión abierta, y a ninguno más.
+- **AC-45.31** — MIENTRAS la comanda siga sin atender, EL sistema DEBERÁ repetirla en cada revisión en los aparatos del personal que no la hayan confirmado, hasta 6 horas. Uno que confirma NO DEBERÁ callar a los demás ni al dueño.
+- **AC-45.32** — CUANDO la persona salga, venza su sesión, le cambien el PIN o la den de baja, o el aparato se dé de baja o venza, ESE aparato DEBERÁ dejar de recibir. CUANDO alguien entre con su PIN en un aparato que ya tenía los avisos activados, DEBERÁ volver a recibir sin activarlos otra vez.
+- **AC-45.33** — SI ningún aparato del personal puede recibir en ese momento, ENTONCES el aviso al dueño DEBERÁ salir a los 10 minutos y no a los 25.
+- **AC-45.34** — CUANDO se toque la notificación, DEBERÁ abrirse en la app del personal la mesa de la comanda más antigua; SI la sesión ya terminó, la entrada con PIN.
+- **AC-45.35** — LA app del personal DEBERÁ pedir el permiso sólo cuando alguien toque «Activar avisos», y decir si ese aparato recibe. A un comensal NUNCA se le DEBERÁ pedir, aunque use la misma dirección.
+- **AC-45.36** — CUANDO alguien ponga la app del personal en su pantalla de inicio, el ícono DEBERÁ abrir la entrada del personal de ese restaurante. El de la carta DEBERÁ seguir abriendo la carta.
+- **AC-45.37** — MIENTRAS el correo esté apagado, lo que Carta se avisaba a sí misma por correo cuando les pasa a varios restaurantes a la vez DEBERÁ llegarle por su reporte de errores, sin mesas ni nombres.
+
+### Escenarios
+
+- **AC-45.30** · Dado Marisol con su sesión abierta y Beto, que salió a las 18:00 · Cuando la revisión de las 21:12 ve la mesa 7 · Entonces suena el teléfono de Marisol y el de Beto no.
+- **AC-45.31** · Dado que la tablet de la barra la enseñó y el teléfono de Marisol estaba sin red · Cuando llega la revisión siguiente · Entonces suena el de Marisol, y la tablet ya no.
+- **AC-45.32** · Dado que el dueño da de baja a Beto con su sesión abierta · Cuando se olvida otra comanda · Entonces su teléfono no suena. Si Marisol entra con su PIN en esa tablet, a ella sí le suena.
+- **AC-45.33** · Dado un restaurante donde el dueño es el único mesero y nadie más entró · Cuando la mesa 7 pasa de 10 minutos · Entonces le suena a él en esa revisión.
+- **AC-45.34** · Dado el aviso de la mesa 7 · Cuando Marisol lo toca · Entonces ve la mesa 7. Si ya habían pasado sus 12 horas, ve dónde escribir su PIN.
+- **AC-45.35** · Dado un comensal que recorre toda la carta y paga · Cuando se cuentan las veces que el navegador pidió permiso · Entonces son cero.
+- **AC-45.36** · Dado el ícono puesto desde `/staff/la-ceiba` · Cuando se abre · Entonces sale la entrada del personal de La Ceiba; el puesto desde la carta abre la carta.
+- **AC-45.37** · Dado el correo apagado y dos restaurantes con comandas olvidadas, la mitad de los que atienden · Cuando pasa la revisión · Entonces a Carta le llega un evento con cuántos son.
+
+### Quién podría abusar
+
+| Quién | Qué intenta | Qué pasa |
+|---|---|---|
+| **Un bromista sentado** | Pedir y pedir para que le suene al personal | Un aviso por revisión y aparato como mucho, y sólo si nadie atiende. Para pedir necesita la llave (Spec 004) |
+| **Alguien que ya no trabaja ahí** | Seguir leyendo mesas y horas en su teléfono | Se corta con su baja o con la de su aparato, y se mira en cada envío |
+| **Quien tome la tablet de la barra** | Leer los avisos en la pantalla bloqueada | Lee mesa y hora. Es lo mismo que ya enseña la tablet encendida |
+| **Un sábado lleno, sin ataque** | — | 12 avisos por hora y aparato como mucho, que en la pantalla son uno que se actualiza |
+
+### Lo que decidió la maestra y Calvin puede cambiar
+
+1. **Si no hay nadie del personal que pueda recibirlo, al dueño le llega a los 10 minutos** (AC-45.33). Sin eso, un dueño que atiende solo se enteraría a los 25.
+2. **Un aparato que lo enseña no calla a los demás:** a todos los que están en turno les suena.
+3. **Sirve también en tabletas y computadoras del local,** porque ninguna calla a nadie.

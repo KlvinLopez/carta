@@ -17,12 +17,10 @@ import {
   ErrorAcceso,
   leerConfiguracion,
   mensajeDeAcceso,
+  TOPE_CARGA_MS,
   type ProveedorAcceso,
   type UsuarioAcceso,
 } from './proveedor';
-
-/** Si Firebase no contesta en este tiempo (redirect colgado, red lenta) no dejamos «Cargando» eterno. */
-export const TOPE_CARGA_MS = 15_000;
 
 /** Pruebas y otras áreas pueden entregar su propio proveedor (el SDK simulado). */
 export type FabricaProveedor = () => Promise<ProveedorAcceso>;
@@ -45,6 +43,10 @@ export interface ContextoSesion {
    */
   fallaCarga: boolean;
   reintentarCarga(): void;
+  /** El botón de Google ya se puede tocar. Mientras no, espera, y el correo ya sirve. */
+  googleListo: boolean;
+  /** Google falló o no contestó a tiempo: su botón se suelta igual, y la pantalla ofrece el enlace (`GOOGLE_TARDA`). */
+  googleTarda: boolean;
   /** Cliente HTTP con `Authorization: Bearer` y manejo de 401. */
   api: ClienteHttp;
   proveedor: ProveedorAcceso | null;
@@ -84,6 +86,7 @@ export function SesionProvider({
   const [expirada, setExpirada] = useState(false);
   const [proveedor, setProveedor] = useState<ProveedorAcceso | null>(null);
   const [fallaCarga, setFallaCarga] = useState(false);
+  const [google, setGoogle] = useState<'preparando' | 'listo' | 'tarda'>('preparando');
   const [intento, setIntento] = useState(0);
   // El ID token propio vive sólo aquí, en memoria: nuestro código jamás lo escribe en el
   // almacenamiento. (El SDK de Firebase sí guarda su sesión —con el refresh token— en IndexedDB
@@ -103,8 +106,17 @@ export function SesionProvider({
     let baja: (() => void) | undefined;
     let temporizador: ReturnType<typeof setTimeout> | undefined;
     let emitido = false;
+    let googlePedido = false;
     setEstado({ tipo: 'cargando' });
     setFallaCarga(false);
+    setGoogle('preparando');
+    /** Con la sesión ya leída, nunca antes: el panel no espera a Google (T-4.42). */
+    const prepararGoogle = (p: ProveedorAcceso) => {
+      if (googlePedido) return;
+      googlePedido = true;
+      if (!p.prepararGoogle) return setGoogle('listo');
+      void p.prepararGoogle().then((listo) => vivo && setGoogle(listo ? 'listo' : 'tarda'));
+    };
     fabrica().then(
       (p) => {
         if (!vivo) return;
@@ -135,12 +147,15 @@ export function SesionProvider({
               setError(null);
             }
             setEstado(usuario ? { tipo: 'con-sesion', usuario } : { tipo: 'sin-sesion' });
+            prepararGoogle(p);
           },
           (e) => {
             emitido = true;
             clearTimeout(temporizador);
             setError(e);
             setEstado((actual) => (actual.tipo === 'cargando' ? { tipo: 'sin-sesion' } : actual));
+            // Quizá no llegue otro aviso (sesión guardada, token vencido y mala red): sin esto su botón esperaría siempre.
+            prepararGoogle(p);
           },
         );
       },
@@ -230,6 +245,8 @@ export function SesionProvider({
       proveedor,
       fallaCarga,
       reintentarCarga,
+      googleListo: google !== 'preparando',
+      googleTarda: google === 'tarda',
       limpiarError: () => setError(null),
       salir,
       entrarConGoogle: async () => {
@@ -263,7 +280,7 @@ export function SesionProvider({
         await proveedorRef.current.completarEnlace(url, correo);
       },
     }),
-    [estado, error, expirada, fallaCarga, reintentarCarga, api, proveedor, salir],
+    [estado, error, expirada, fallaCarga, reintentarCarga, google, api, proveedor, salir],
   );
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;

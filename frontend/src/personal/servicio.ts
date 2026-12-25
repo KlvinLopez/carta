@@ -19,6 +19,8 @@ export type MiembroOp = components['schemas']['MiembroOp'];
 export type CuentaComensal = components['schemas']['CuentaComensal'];
 export type CodigoAparato = components['schemas']['CodigoAparatoRespuesta'];
 export type EstadoCodigoAparato = components['schemas']['EstadoCodigoAparato'];
+export type PaseMirado = components['schemas']['PaseMiradoRespuesta'];
+export type PaseCanjeado = components['schemas']['PaseCanjeadoRespuesta'];
 export type LlaveDada = components['schemas']['LlaveDada'];
 export type LlaveEnCursoOp = components['schemas']['LlaveEnCursoOp'];
 export type MarcaMesaOp = components['schemas']['MarcaMesaOp'];
@@ -50,11 +52,15 @@ export interface ServicioOp {
   marcarDisponible(platilloId: string, disponible: boolean, signal?: AbortSignal): Promise<PlatilloOp>;
   resumen(signal?: AbortSignal): Promise<ResumenTurno>;
   abrirLinea(): FuenteEventos;
-  // --- Aparato (T-3.29, ADR-019): las únicas dos rutas de `/op` que sirven sin aparato autorizado. ---
+  // --- Aparato (T-3.29, ADR-019; T-4.64): las únicas rutas de `/op` que sirven sin aparato autorizado. ---
   /** Un código de un solo uso (10 min) para que el dueño autorice este aparato; deja la cookie de espera. */
   pedirCodigoAparato(slug: string, signal?: AbortSignal): Promise<CodigoAparato>;
   /** `pendiente` o `autorizado`; al autorizarse el servidor deja la credencial en su cookie `HttpOnly` (el teléfono nunca la ve). */
   consultarCodigoAparato(signal?: AbortSignal): Promise<EstadoCodigoAparato>;
+  /** Qué preguntar al abrir «Usar este teléfono» (T-4.64). No cambia nada, tampoco gasta el enlace. */
+  mirarPase(secreto: string, slug: string, signal?: AbortSignal): Promise<PaseMirado>;
+  /** La persona dijo que sí: gasta el enlace y el servidor deja la credencial en su cookie `HttpOnly`. El secreto sólo viaja en estos dos cuerpos. */
+  canjearPase(secreto: string, slug: string): Promise<PaseCanjeado>;
   // --- Ciclo de la mesa y correcciones (T-3.11): cada acción manda la sesión que se está viendo y responde con la mesa. ---
   cerrarCuentasMesa(mesaId: string, sesionId: string): Promise<MesaDetalleOp>;
   mesaLimpia(mesaId: string, sesionId: string): Promise<MesaDetalleOp>;
@@ -203,7 +209,23 @@ export function esCodigoAparato(v: unknown): v is CodigoAparato {
 export function esEstadoCodigoAparato(v: unknown): v is EstadoCodigoAparato {
   if (!esObjetoJson(v)) return false;
   if (v.estado === 'pendiente') return true;
-  return v.estado === 'autorizado' && esObjetoJson(v.restaurante) && esTextoJson(v.restaurante.slug) && esTextoJson(v.restaurante.nombre);
+  return v.estado === 'autorizado' && esRestauranteDelAparato(v.restaurante);
+}
+
+const esRestauranteDelAparato = (v: unknown) => esObjetoJson(v) && esTextoJson(v.slug) && esTextoJson(v.nombre);
+
+export function esPaseMirado(v: unknown): v is PaseMirado {
+  return (
+    esObjetoJson(v) &&
+    esRestauranteDelAparato(v.restaurante) &&
+    typeof v.ya_autorizado === 'boolean' &&
+    // Sin saber si dejará de servir en otro sitio no se pregunta: AC-41.17.
+    (v.dejara_de_servir_en === null || esTextoJson(v.dejara_de_servir_en))
+  );
+}
+
+export function esPaseCanjeado(v: unknown): v is PaseCanjeado {
+  return esObjetoJson(v) && esRestauranteDelAparato(v.restaurante);
 }
 
 const BASE_P = '/api/v1/p/';
@@ -256,6 +278,8 @@ export function crearServicioOp(buscar: typeof fetch = (...args) => fetch(...arg
     resumen: (signal) => dato('GET', '/resumen', esResumenTurno, undefined, signal),
     pedirCodigoAparato: (slug, signal) => dato('POST', '/aparatos/codigo', esCodigoAparato, { slug }, signal),
     consultarCodigoAparato: (signal) => dato('GET', '/aparatos/codigo', esEstadoCodigoAparato, undefined, signal),
+    mirarPase: (secreto, slug, signal) => dato('POST', '/aparatos/pase/mirar', esPaseMirado, { pase: secreto, slug }, signal),
+    canjearPase: (secreto, slug) => dato('POST', '/aparatos/pase/canjear', esPaseCanjeado, { pase: secreto, slug }),
     cerrarCuentasMesa: (m, sesion) => accion(`/mesas/${id(m)}/cuentas/cerrar`, { sesion_id: sesion }),
     mesaLimpia: (m, sesion) => accion(`/mesas/${id(m)}/limpia`, { sesion_id: sesion }),
     reabrirMesa: (m, sesion) => accion(`/mesas/${id(m)}/reabrir`, { sesion_id: sesion }),

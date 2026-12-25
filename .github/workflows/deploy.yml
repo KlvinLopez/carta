@@ -160,7 +160,7 @@ jobs:
 
   humo:
     name: Prueba de humo contra https://carta.cooking
-    needs: produccion
+    needs: [verificar, produccion]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -183,6 +183,22 @@ jobs:
           curl -sI "$URL_PRODUCCION/" | grep -i content-security-policy
           curl -sI "$URL_PRODUCCION/" | grep -i strict-transport-security
           echo "### Producción en ${URL_PRODUCCION} con ${ETIQUETA}" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verificar.outputs.sha }}
+          persist-credentials: false
+
+      # AC-43.18 y AC-43.19 (T-4.43). El despliegue ya está hecho: un rojo aquí no lo deshace.
+      - name: Cabeceras y reparto de las dos direcciones
+        run: |
+          case "$ETIQUETA" in
+            v0.1.*|v0.2.*)
+              echo "$ETIQUETA es anterior a esta comprobación: sólo la prueba de humo."
+              exit 0 ;;
+          esac
+          python3 scripts/comprobar_cabeceras.py \
+            --carta https://carta.cooking --panel https://panel.carta.cooking
 
   publicar:
     name: Imagen en GHCR (variante de VM)

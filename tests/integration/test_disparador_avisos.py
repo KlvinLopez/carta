@@ -79,6 +79,9 @@ EXCEPCIONES = {
         "nombre de un platillo (M3 de la revisión de T-4.4)"
     ),
     "codigo_aparato": "la espera del aparato sin autorizar; la pantalla pregunta (ADR-018 §10)",
+    "pase_aparato": (
+        "el enlace de «Usar este teléfono» (T-4.64): lo mira y lo gasta el teléfono que lo abrió"
+    ),
     # T-4.22 (0012). `llave_mesa` pasó a `OBSERVADAS` con T-4.23 (`0013`): el piso la lee.
     "entrada_por_red": "conteo del piloto (AC-42.25); no la lee ninguna línea",
     # T-4.28 (0014, ADR-022): la analítica sustituye a `evento_analitica` y tampoco es estado.
