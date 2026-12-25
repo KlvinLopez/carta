@@ -512,6 +512,28 @@ async def test_si_falla_el_envio_al_personal_al_dueno_le_suena_ya(
     assert "falló la notificación al personal" in evento
 
 
+@pytest.mark.ac("AC-45.18")
+async def test_si_falla_el_envio_al_personal_no_se_dice_que_no_hay_por_donde(
+    sala: Sala, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Sin correo y sin teléfono del dueño. Que el envío falle no quiere decir que no haya un aparato en turno:
+    a Carta le llega el fallo, y no que a ese restaurante no hay por dónde avisarle."""
+    ceiba = await sala.restaurante()
+    marisol = await sala.en_turno(ceiba)
+    comanda = await sala.comanda(ceiba, minutos=30)
+    sala.correo = None
+
+    async def lanza(*_: Any) -> Any:
+        raise KeyError("Marte/Olimpo")
+
+    monkeypatch.setattr(telefonos_personal, "avisar_comandas", lanza)
+    await sala.revisa()
+    assert sala.sonaron(marisol) == [False]
+    [evento] = _eventos(caplog)
+    assert "falló la notificación al personal" in evento
+    assert await sala.avisos() == {comanda: SOLO_VISTA}  # `sin_via_en`, vacía
+
+
 @pytest.mark.ac("AC-45.31")
 async def test_uno_que_confirma_no_calla_a_los_demas_ni_al_dueno(sala: Sala) -> None:
     ceiba = await sala.restaurante()
