@@ -45,11 +45,10 @@ export const NO_VALEN_EN_UN_TEXTO = ['clara', 'suero', 'vino'];
 export const EXCEPCIONES: Record<string, string> = {
   lacteos:
     'leche de coco, leche de almendra, leche de soya, leche de avena, leche de arroz, leche de tigre, crema de cacahuate, ' +
-    'crema de coco, crema de almendra, mantequilla de cacahuate, mantequilla de almendra, queso de puerco, té helado, ' +
-    'café helado',
+    'crema de coco, mantequilla de cacahuate, mantequilla de almendra, queso de puerco, té helado, café helado',
   huevo: 'cerveza clara',
   gluten:
-    'harina de arroz, harina de maíz, harina de almendra, harina de coco, harina de garbanzo, pasta de chile, ' +
-    'pasta de achiote, pasta de tamarindo, pasta de jitomate, pasta de ajonjolí, pasta de almendra',
+    'harina de arroz, harina de maíz, harina de almendra, harina de coco, harina de garbanzo, ' +
+    'pasta de achiote, pasta de tamarindo, pasta de ajonjolí, pasta de almendra',
   frutos_secos: 'nuez moscada',
 };

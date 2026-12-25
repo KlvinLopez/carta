@@ -56,14 +56,14 @@ export const TarjetaPlatillo = memo(function TarjetaPlatillo({ platillo, variant
             <span>. De los demás, pregunta.</span>
           </p>
         )}
-        {porPreguntar.length > 0 && (
-          <div id={`${id}q`} className={estilos.porPreguntar}>
-            {porPreguntar.map((palabra) => (
-              <p key={palabra}>{`Dice "${palabra}": pregunta`}</p>
-            ))}
-          </div>
-        )}
       </div>
+      {porPreguntar.length > 0 && (
+        <div id={`${id}q`} className={estilos.porPreguntar}>
+          {porPreguntar.map((palabra) => (
+            <p key={palabra}>{`Dice "${palabra}": pregunta`}</p>
+          ))}
+        </div>
+      )}
     </div>
   );
   return (
