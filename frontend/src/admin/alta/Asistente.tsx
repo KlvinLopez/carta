@@ -239,6 +239,7 @@ export function AsistenteConServicio({ servicio }: { servicio: ServicioAlta }) {
             importacion={importacion}
             borrador={borrador}
             alVolver={() => setPaso('revisa')}
+            alSubirOtraVez={reiniciarCarta}
             alConfirmar={(yaConfirmada) => {
               setMenuCreado(true);
               if (yaConfirmada) {

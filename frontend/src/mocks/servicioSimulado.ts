@@ -20,6 +20,10 @@ export interface OpcionesSimulado {
 
 const AHORA = '2026-11-06T12:00:00Z';
 
+/** El mismo texto que `importaciones.MENSAJE_YA_NO_ESTA`: el servidor lo da en su 404. */
+export const YA_NO_ESTA =
+  'Ya no tenemos esta carta: las que nadie confirma se borran a los 30 días de subirlas. Sube tu archivo otra vez.';
+
 /**
  * Servicio en memoria con la forma exacta del contrato (`app/schemas/*`): lo usan las pruebas y las
  * capturas mientras T-1.9/T-1.5/T-1.6 no están integradas. No duerme: el sondeo lo controla el reloj.
@@ -90,10 +94,10 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
     async consultarImportacion(_rid, id) {
       registrar('consultarImportacion', id);
       if (!importacion || importacion.id !== id) {
-        throw new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos esta importación.');
+        throw new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', YA_NO_ESTA);
       }
       consultas += 1;
-      if (importacion.estado === 'confirmado') return importacion;
+      if (importacion.estado === 'confirmado' || importacion.estado === 'fallido') return importacion;
       if (sinTerminar) return { ...importacion, estado: 'procesando', iniciado_en: AHORA };
       if (consultas <= consultasAntesDeTerminar) {
         importacion = { ...importacion, estado: consultas === 1 ? 'pendiente' : 'procesando', iniciado_en: AHORA };
@@ -128,6 +132,10 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
     },
     async confirmarImportacion(_rid, id, cuerpo: Resultado) {
       registrar('confirmarImportacion', id, cuerpo);
+      if (!importacion || importacion.id !== id) throw new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', YA_NO_ESTA);
+      if (importacion.estado === 'fallido') {
+        throw new ErrorApi(409, 'IMPORTACION_NO_LISTA', importacion.error_mensaje ?? '', { estado: 'fallido' });
+      }
       if (confirmaciones > 0) {
         throw new ErrorApi(409, 'CONFLICTO', 'Esta carta ya se confirmó.');
       }
@@ -172,6 +180,13 @@ export function crearServicioSimulado(opciones: OpcionesSimulado = {}) {
     /** Otra pestaña confirmó la importación: la siguiente lectura la devuelve `confirmado`. */
     marcarConfirmada() {
       if (importacion) importacion = { ...importacion, estado: 'confirmado', confirmado_en: AHORA };
+    },
+    /** La purga la aparta (no se puede confirmar) y después se lleva la fila, como en el servidor. */
+    apartar() {
+      if (importacion) importacion = { ...importacion, estado: 'fallido', error_mensaje: YA_NO_ESTA };
+    },
+    borrar() {
+      importacion = null;
     },
     /** Encola un fallo para la próxima llamada a `metodo` (después vuelve a funcionar). */
     fallarUnaVez(metodo: keyof ServicioAlta, error: ErrorApi) {

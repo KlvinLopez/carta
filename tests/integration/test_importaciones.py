@@ -32,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.api.admin import importaciones as rutas_importaciones
 from app.core.config import settings
-from app.core.errores import ErrorCarta
+from app.core.errores import ErrorCarta, mensaje_por_http
 from app.db.models import (
     CategoriaMenu,
     EstadoImportacion,
@@ -921,7 +921,11 @@ async def test_una_importacion_ajena_es_404_igual_que_una_inexistente(
         ),
     ]
     assert [r.status_code for r in respuestas] == [404, 404, 404]
-    assert len({_error_de(r) for r in respuestas}) == 1
+    mia, por_la_del_otro, inexistente = (_error_de(r) for r in respuestas)
+    # Lo que se lee sirve a quien perdió la suya a los 30 días (T-4.80), y no dice de cuál se trata.
+    assert mia == inexistente == ("RECURSO_NO_ENCONTRADO", importaciones.MENSAJE_YA_NO_ESTA)
+    # Ahí lo que no se encuentra es el restaurante, como con uno inventado.
+    assert por_la_del_otro == ("RECURSO_NO_ENCONTRADO", mensaje_por_http(404))
     await sesion.refresh(ajena)
     assert ajena.estado is EstadoImportacion.listo
 

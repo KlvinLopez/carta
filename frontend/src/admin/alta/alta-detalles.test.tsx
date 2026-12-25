@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi, crearCliente } from '../../compartido/http';
 import { menuSemilla } from '../../mocks/menuSemilla';
-import { crearServicioSimulado } from '../../mocks/servicioSimulado';
+import { crearServicioSimulado, YA_NO_ESTA } from '../../mocks/servicioSimulado';
 import { AsistenteConServicio } from './Asistente';
 import { validarArchivo, validarFirma } from './archivo';
 import { aBorrador, operaciones, platilloVacio, categoriaVacia, type Borrador } from './borrador';
@@ -167,9 +167,74 @@ describe('B10/B11 · confirmar con 409', () => {
         borrador={malo}
         alVolver={() => {}}
         alConfirmar={() => {}}
+        alSubirOtraVez={() => {}}
       />,
     );
     expect(screen.getByRole('button', { name: 'Confirmar y crear mi menú' })).toBeDisabled();
+  });
+});
+
+describe('T-4.80 · la carta que se revisaba ya se borró', () => {
+  const confirmar = (u: U) => u.click(screen.getByRole('button', { name: 'Confirmar y crear mi menú' }));
+  async function loDiceYSeSubeOtra(u: U) {
+    expect(await screen.findByRole('alert')).toHaveTextContent(YA_NO_ESTA);
+    expect(screen.queryByRole('button', { name: 'Confirmar y crear mi menú' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Seguir editando' })).not.toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Subir mi carta otra vez' }));
+    expect(await screen.findByRole('heading', { name: 'Sube tu carta' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Elegir archivo')).toBeInTheDocument();
+  }
+
+  // @ac AC-25.3
+  it('404 al confirmar: dice qué pasó y sólo queda subirla de nuevo', async () => {
+    const { sim, u } = montar({ consultasAntesDeTerminar: 0 });
+    await hastaConfirmar(u);
+    sim.borrar();
+    await confirmar(u);
+    await loDiceYSeSubeOtra(u);
+  });
+
+  it('409 porque se está borrando en ese momento: lo mismo', async () => {
+    const { sim, u } = montar({ consultasAntesDeTerminar: 0 });
+    await hastaConfirmar(u);
+    sim.apartar();
+    await confirmar(u);
+    await loDiceYSeSubeOtra(u);
+  });
+
+  it('409, y al preguntar ya no estaba: lo mismo', async () => {
+    const { sim, u } = montar({ consultasAntesDeTerminar: 0 });
+    await hastaConfirmar(u);
+    sim.fallarUnaVez('confirmarImportacion', new ErrorApi(409, 'IMPORTACION_NO_LISTA', 'Otra cosa.'));
+    sim.borrar();
+    await confirmar(u);
+    await loDiceYSeSubeOtra(u);
+  });
+
+  it('409, y al preguntar no hay red: se queda en confirmar, no la da por perdida', async () => {
+    const { sim, u } = montar({ consultasAntesDeTerminar: 0 });
+    await hastaConfirmar(u);
+    sim.fallarUnaVez('confirmarImportacion', new ErrorApi(409, 'CONFLICTO', 'Otra revisión está en curso.'));
+    sim.fallarUnaVez('consultarImportacion', new ErrorApi(0, 'SIN_RED', 'No pudimos conectar con Carta.'));
+    await confirmar(u);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Otra revisión está en curso.');
+    expect(screen.getByRole('button', { name: 'Confirmar y crear mi menú' })).toBeEnabled();
+  });
+
+  it('se borra mientras se espera la lectura: la sonda se detiene, lo dice y ofrece otro archivo', async () => {
+    const { sim, u } = montar({ sinTerminar: true });
+    await hastaCarta(u);
+    await u.upload(screen.getByLabelText('Elegir archivo'), new File(['%PDF-1.4 x'], 'c.pdf', { type: 'application/pdf' }));
+    await u.click(await screen.findByRole('button', { name: 'Subir y leer mi carta' }));
+    await screen.findByRole('heading', { name: 'Estamos leyendo tu carta' });
+    sim.borrar();
+    await avanzar(9000);
+    expect(await screen.findByRole('alert')).toHaveTextContent(YA_NO_ESTA);
+    const preguntas = sim.veces('consultarImportacion');
+    await avanzar(30_000);
+    expect(sim.veces('consultarImportacion')).toBe(preguntas);
+    await u.click(screen.getByRole('button', { name: 'Subir otro archivo' }));
+    expect(await screen.findByRole('heading', { name: 'Sube tu carta' })).toBeInTheDocument();
   });
 });
 

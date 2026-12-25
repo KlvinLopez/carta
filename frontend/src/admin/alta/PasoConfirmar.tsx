@@ -7,6 +7,8 @@ import { aResultado, categoriasConPlatillos, contarPlatillos, preciosPorRevisar,
 import type { ServicioAlta } from './servicio';
 import type { Importacion, Restaurante } from './tipos';
 
+const noEncontrada = (e: unknown) => (e instanceof ErrorApi && e.estado === 404 ? e.message : null);
+
 /** Paso 4 · Confirmar: aquí, y sólo aquí, el borrador pasa a ser el menú (INV-9). */
 export default function PasoConfirmar({
   servicio,
@@ -15,6 +17,7 @@ export default function PasoConfirmar({
   borrador,
   alVolver,
   alConfirmar,
+  alSubirOtraVez,
 }: {
   servicio: ServicioAlta;
   restaurante: Restaurante;
@@ -23,9 +26,12 @@ export default function PasoConfirmar({
   alVolver: () => void;
   /** `yaConfirmada`: el 409 se resolvió porque otra pestaña (o un toque anterior) ya la había confirmado. */
   alConfirmar: (yaConfirmada: boolean) => void;
+  /** La carta ya no está en el servidor: sólo queda subirla de nuevo. */
+  alSubirOtraVez: () => void;
 }) {
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [yaNoEsta, setYaNoEsta] = useState<string | null>(null);
   const platillos = contarPlatillos(borrador);
   const porRevisar = preciosPorRevisar(borrador);
   const hayProblemas = validar(borrador).length > 0;
@@ -37,6 +43,8 @@ export default function PasoConfirmar({
       await servicio.confirmarImportacion(restaurante.id, importacion.id, aResultado(borrador));
       alConfirmar(false);
     } catch (e) {
+      // Nadie la confirmó en 30 días y se borró (T-4.80): el mensaje lo dice el servidor.
+      let perdida = noEncontrada(e);
       if (e instanceof ErrorApi && e.estado === 409) {
         // Un toque doble o una respuesta perdida: si ya quedó confirmada, seguimos.
         try {
@@ -45,13 +53,39 @@ export default function PasoConfirmar({
             alConfirmar(true);
             return;
           }
-        } catch {
-          // se cae al mensaje del 409
+          // Se estaba borrando justo ahora: una lista ya no vuelve a fallar por otra cosa.
+          if (actual.estado === 'fallido') perdida = e.message;
+        } catch (alConsultar) {
+          perdida = noEncontrada(alConsultar); // si es otro fallo, se cae al mensaje del 409
         }
+      }
+      if (perdida) {
+        setYaNoEsta(perdida);
+        return;
       }
       setError(e instanceof ErrorApi ? e.message : 'No pudimos crear tu menú. Inténtalo de nuevo.');
       setEnviando(false);
     }
+  }
+
+  if (yaNoEsta) {
+    return (
+      <section className={c.paso} aria-labelledby="titulo-confirmar">
+        <header className={c.encabezadoPaso}>
+          <h2 id="titulo-confirmar" className={c.tituloPaso}>
+            No pudimos crear tu menú
+          </h2>
+          <p className={c.mensajeError} role="alert">
+            {yaNoEsta}
+          </p>
+        </header>
+        <div className={c.acciones}>
+          <Boton ancho onClick={alSubirOtraVez}>
+            Subir mi carta otra vez
+          </Boton>
+        </div>
+      </section>
+    );
   }
 
   return (

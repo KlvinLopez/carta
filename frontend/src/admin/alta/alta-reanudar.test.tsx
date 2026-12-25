@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
-import { crearServicioSimulado, type OpcionesSimulado } from '../../mocks/servicioSimulado';
+import { crearServicioSimulado, YA_NO_ESTA, type OpcionesSimulado } from '../../mocks/servicioSimulado';
 import { CLAVE_ALTA } from '../almacen';
 import { AsistenteConServicio } from './Asistente';
 import { leerProgreso } from './progreso';
@@ -102,6 +102,19 @@ describe('reanudar el asistente (A1)', () => {
     await u.click(screen.getByRole('button', { name: 'Reintentar' }));
     // La lectura ya había terminado mientras no estábamos: se retoma directamente en el borrador listo.
     expect(await screen.findByRole('heading', { name: '¡Ya leímos tu carta!' })).toBeInTheDocument();
+    expect(sim.veces('crearRestaurante')).toBe(1);
+  });
+
+  it('si la carta ya se borró (T-4.80), al volver lo dice y se sube otra vez', async () => {
+    const sim = crearServicioSimulado({ consultasAntesDeTerminar: 0 });
+    const primera = montar(sim);
+    await hastaLeyendo(primera.u);
+    primera.vista.unmount();
+    sim.borrar();
+    const { u } = montar(sim);
+    expect(await screen.findByRole('alert')).toHaveTextContent(YA_NO_ESTA);
+    await u.click(screen.getByRole('button', { name: 'Subir mi carta otra vez' }));
+    expect(await screen.findByRole('heading', { name: 'Sube tu carta' })).toBeInTheDocument();
     expect(sim.veces('crearRestaurante')).toBe(1);
   });
 
