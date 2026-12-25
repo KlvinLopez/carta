@@ -44,8 +44,17 @@ def test_la_baja_dice_lo_mismo_en_sus_tres_sitios() -> None:
         for ruta in ("admin/ajustes/HojaBaja.tsx", "admin/armazon/RestauranteCerrado.tsx")
     )
     assert [_seguido(texto).count(FRASE) for texto in (correo, hoja, cerrado)] == [1, 1, 1]
-    # Y ninguna otra promesa de borrar. La de las pantallas la busca `admin-baja.test.tsx`, ya pintadas.
-    assert "borr" not in _seguido(correo).replace(FRASE, "")
+    # Y ni una palabra más sobre los datos: el párrafo entero, y ningún otro que hable de ellos. En las
+    # pantallas lo mira `admin-baja.test.tsx`, ya pintadas.
+    sobre_los_datos = [
+        _seguido(parrafo)
+        for parrafo in correo.split("\n\n")
+        if any(palabra in parrafo for palabra in ("datos", "borr", "elimin"))
+    ]
+    assert sobre_los_datos == [
+        "Desde ahora no se ve su menú, sus códigos QR no abren ninguna mesa y su personal no puede "
+        f"entrar. {FRASE}"
+    ]
 
 
 @pytest.mark.ac("AC-44.6")
