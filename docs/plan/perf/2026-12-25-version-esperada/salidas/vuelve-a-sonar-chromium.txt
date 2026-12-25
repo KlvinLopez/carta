@@ -1,0 +1,1 @@
+Medido por la maestra B el 25 de diciembre de 2026 en Chromium sobre `63ab654`, con dos API, atraso de 700 ms y las lecturas dirigidas: 3 de 3. Se ve a los 66 ms, desaparece a los 558 y se ve otra vez a los 809, con dos avisos sonoros.

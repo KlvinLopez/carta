@@ -23,19 +23,26 @@ afterEach(() => {
 
 const YO = { id: 'm-1', alias: 'Viejo', color_avatar: '#4F1728', rol: 'host' as const };
 const SESION = { id: 's-1', estado: 'activa' as const, mesa: { numero: 7, capacidad: 4 }, restaurante: { id: 'r', nombre: 'La Ceiba', slug: 'la-ceiba', logo_url: null, tema: 'vino' } };
+/** Un estado de una sola versión: el nombre dice la de la mesa y el platillo, la de la orden propia. */
+const deLaVersion = (v: string): SesionEstado => ({ ...estadoCon(v), mi_orden: { estado: 'armando', items: [{ id: v }] } as unknown as SesionEstado['mi_orden'] });
 const estadoCon = (alias: string, id = SESION.id): SesionEstado => ({ id, estado: 'activa', mesa: SESION.mesa, yo: YO.id, listos: 0, total_miembros: 1, miembros: [{ ...YO, alias, estado: 'armando' }] });
 
 /** Cada lectura de la mesa queda pendiente hasta que la prueba la contesta. La primera es la del canal. */
 function guion(modo: 'no_existe' | 'normal' = 'no_existe', anunciada = () => '"x"') {
   const lineas = crearServidorDeLineas(anunciada, { modo });
-  const lecturas: { esperada?: string | null; traer: (e: SesionEstado, etag?: string) => void; fallar: (error: unknown) => void }[] = [];
+  const lecturas: { etag: string | null; esperada?: string | null; traer: (e: SesionEstado, etag?: string) => void; responder: (v: string) => void; fallar: (error: unknown) => void }[] = [];
   const servicio: ServicioEntrada = {
     ...sinLlaves,
     async entrar() {
       return { sesion: SESION, miembro: YO };
     },
-    estado(_etag, _signal, esperada) {
-      return new Promise<RespuestaEstado>((resolver, rechazar) => lecturas.push({ esperada, traer: (e, etag = `"${lecturas.length}"`) => resolver({ sinCambios: false, estado: e, etag }), fallar: rechazar }));
+    estado(etag, _signal, esperada) {
+      return new Promise<RespuestaEstado>((resolver, rechazar) => {
+        const traer = (e: SesionEstado, suEtag = `"${lecturas.length}"`) => resolver({ sinCambios: false, estado: e, etag: suEtag });
+        /** Como el servidor: 304 si lo que mandó el teléfono es la versión `v`. */
+        const responder = (v: string) => (etag === `"${v}"` ? resolver({ sinCambios: true }) : traer(deLaVersion(v), `"${v}"`));
+        lecturas.push({ etag, esperada, traer, responder, fallar: rechazar });
+      });
     },
     async cambiarAlias(alias) {
       return { ...YO, alias };
@@ -56,6 +63,10 @@ async function enLaMesa(...linea: Parameters<typeof guion>) {
 }
 type Hook = Awaited<ReturnType<typeof enLaMesa>>['h'];
 const aliasPintado = (h: Hook) => (h.result.current.vista.fase === 'lista' ? h.result.current.vista.estado?.miembros[0]?.alias : undefined);
+const pintado = (h: Hook) => {
+  const estado = h.result.current.vista.fase === 'lista' ? h.result.current.vista.estado : null;
+  return { mesa: estado?.miembros[0]?.alias, orden: estado?.mi_orden?.items[0]?.id };
+};
 /** Pide una lectura suelta sin esperar a que conteste. */
 function pedir(h: Hook) {
   let pendiente!: Promise<number | null>;
@@ -117,6 +128,48 @@ describe('useEntrada.releer', () => {
     expect(lecturas[3]!.esperada).toBe('"3"');
     await act(async () => lecturas[3]!.traer(estadoCon('Lo último'), '"3"'));
     expect(aliasPintado(h)).toBe('Lo último');
+  });
+
+  // @ac AC-40.2
+  // @ac AC-31.14
+  it('con una mesa de una versión y mi orden de otra a la vista, se pide entera: un 304 las dejaría así para siempre', async () => {
+    const { h, lecturas, lineas } = await enLaMesa('normal', () => '"v3"');
+    await act(async () => lecturas[0]!.responder('v1'));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(500)));
+    await act(async () => lecturas[1]!.responder('v1')); // la única repetición por el `hola`: todavía nada nuevo
+    const terminar = h.result.current.escrituras.empezar(); // agrega un platillo
+    act(() => lineas.avisar('"v2"')); // otra persona pidió: la lectura del canal, que tarda
+    expect(lecturas).toHaveLength(3);
+    act(() => terminar());
+    const releida = pedir(h); // «Yo pago la de Ana»
+    await act(async () => lecturas[3]!.responder('v3'));
+    await releida;
+    act(() => lineas.avisar('"v3"')); // ya se tiene: no pide nada
+    expect(lecturas).toHaveLength(4);
+    await act(async () => lecturas[2]!.responder('v2')); // salió antes de que terminara la escritura
+    expect(pintado(h)).toEqual({ mesa: 'v2', orden: 'v3' });
+    expect(lecturas).toHaveLength(5);
+    await act(async () => lecturas[4]!.responder('v3'));
+    expect(pintado(h)).toEqual({ mesa: 'v3', orden: 'v3' });
+    // Y si no: ningún latido volvía a leer, porque la versión ya era «la que se tiene».
+    for (let i = 0; i < 24; i++) act(() => lineas.latir('"v3"'));
+    expect(lecturas).toHaveLength(5);
+    act(() => lineas.avisar('"v4"')); // ya entera, vuelve a decir cuál tiene
+    expect(lecturas.map((l) => l.etag)).toEqual([null, '"v1"', '"v1"', null, null, '"v3"']);
+  });
+
+  // @ac AC-40.2
+  it('un 304 que llega tarde habla de lo que se mandó, no de lo que se pintó mientras volaba', async () => {
+    const { h, lecturas, lineas } = await enLaMesa('normal', () => '"v1"');
+    await act(async () => lecturas[0]!.responder('v1'));
+    act(() => lineas.avisar('"v2"')); // la del canal, que tarda
+    const releida = pedir(h);
+    await act(async () => lecturas[2]!.responder('v2'));
+    await releida;
+    act(() => lineas.avisar('"v1"')); // se deshizo: espera a que termine la que vuela
+    await act(async () => lecturas[1]!.responder('v1')); // 304
+    await act(async () => lecturas[3]!.responder('v1'));
+    expect(pintado(h)).toEqual({ mesa: 'v1', orden: 'v1' });
   });
 
   // @ac AC-31.14

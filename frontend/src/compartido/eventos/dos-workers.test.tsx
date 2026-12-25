@@ -17,7 +17,7 @@ import { sinLlaves } from '../../mocks/servicioEntradaSimulado';
 import type { ComandasOp, MesasOp, ServicioPiso } from '../../personal/servicio';
 import { usePiso } from '../../personal/usePiso';
 
-const CORRIDAS = Number(process.env.CORRIDAS ?? 60);
+const CORRIDAS = Number(process.env.CORRIDAS ?? 150);
 const SALIDA = process.env.SALIDA;
 /** Cuánto se espera tras el último suceso: mucho más que el atraso y la repetición, mucho menos que el latido (25 s). */
 const ASENTARSE_MS = 5000;
@@ -44,6 +44,8 @@ interface Pantalla {
   releer: () => Promise<unknown>;
   /** Los platillos de la orden propia; `null` si no enseña ninguna. */
   miOrden?: () => number | null;
+  /** Agrega un platillo a la orden propia: mientras dura, una lectura de la mesa puede no traerlo (`escrituras`). */
+  pedir?: () => Promise<void>;
   sonidos: () => number;
   desmontar: () => void;
 }
@@ -98,10 +100,21 @@ function mesa(mundo: Mundo): Pantalla {
   return {
     seVe: () => [estado()?.listos ?? null],
     miOrden: () => estado()?.mi_orden?.items.length ?? null,
+    async pedir() {
+      const terminar = h.result.current.escrituras.empezar();
+      await mundo.actuar();
+      terminar();
+    },
     releer: () => h.result.current.releer(),
     sonidos: () => 0,
     desmontar: h.unmount,
   };
+}
+
+/** La mesa de quien además pide: lo que se ve son dos cosas, la mesa y su orden, y las dos tienen que ser de ahora. */
+function mesaQuePide(mundo: Mundo): Pantalla {
+  const p = mesa(mundo);
+  return { ...p, seVe: () => [...p.seVe(), (p.miOrden!() ?? 0) + 1] };
 }
 
 async function corrida(semilla: number, atrasoMs: number, montar: (m: Mundo) => Pantalla) {
@@ -127,9 +140,15 @@ async function corrida(semilla: number, atrasoMs: number, montar: (m: Mundo) => 
   };
   // Pocos sucesos y muy seguidos: lo que importa es lo que se cruza con una lectura o con un aviso que todavía no llega.
   const sucesos = 2 + Math.floor(azar() * 5);
+  const pide = montar === mesaQuePide;
   for (let i = 0; i < sucesos; i++) {
     const x = azar();
-    if (x < 0.4) mundo.escribir();
+    if (pide && x < 0.7) {
+      // «Yo pago la de Ana» relee sin esperar a que terminen los platillos que se están agregando.
+      if (x < 0.3) mundo.escribir();
+      else if (x < 0.6) void p.pedir!().then(() => p.releer());
+      else void p.releer();
+    } else if (x < 0.4) mundo.escribir();
     else if (x < 0.65) {
       // Una acción de esta pantalla que salió, o que el servidor rechazó, y su lectura.
       void (azar() < 0.5 ? mundo.actuar() : Promise.resolve()).then(() => p.releer());
@@ -159,6 +178,8 @@ describe('dos workers, uno atrasado, y todo lo que puede pasar a la vez', () => 
     ['el piso', 700, piso],
     ['la mesa', 270, mesa],
     ['la mesa', 700, mesa],
+    ['la mesa de quien pide', 0, mesaQuePide],
+    ['la mesa de quien pide', 700, mesaQuePide],
   ] as const)('%s, con %i ms de atraso: nada se queda viejo', async (nombre, atrasoMs, montar) => {
     const todas: Awaited<ReturnType<typeof corrida>>[] = [];
     for (let s = 1; s <= CORRIDAS; s++) todas.push(await corrida(s, atrasoMs, montar));
@@ -179,7 +200,7 @@ describe('pedir y recargar, con las lecturas en el worker atrasado', () => {
   // @ac AC-40.2
   it.each([700, 1500, 5000])('con %i ms de atraso, la orden sale completa en menos de 2.5 s', async (atrasoMs) => {
     for (let semilla = 1; semilla <= 10; semilla++) {
-      const mundo = crearDosWorkers({ azar: conSemilla(semilla), atrasoMs, leeDelAtrasado: true });
+      const mundo = crearDosWorkers({ azar: conSemilla(semilla), atrasoMs, fijo: { lectura: 'atrasado', linea: 'alDia' } });
       // De a poco: React no pinta, y el canal no arranca, hasta que termina cada `act`.
       const pasar = async (ms: number) => {
         for (let t = 0; t < ms; t += 25) await avanzar(25);
@@ -197,3 +218,44 @@ describe('pedir y recargar, con las lecturas en el worker atrasado', () => {
     }
   });
 });
+
+/**
+ * Lo que **queda** (no se exige, se cuenta para el informe): con la línea abierta en el atrasado, volver la red o una
+ * acción propia trae la comanda del otro worker y suena; la repetición pide lo último que anunció la línea, que es lo de
+ * antes, y la comanda desaparece y vuelve a sonar.
+ */
+function contarLasQueVuelvenASonar() {
+  it.each([
+    ['online', 400],
+    ['online', 700],
+    ['una acción propia', 400],
+    ['una acción propia', 700],
+  ] as const)('%s, con %i ms de atraso', async (disparo, atrasoMs) => {
+    const cuenta = { vuelveASonar: 0, sinVerse: 0 };
+    for (let semilla = 1; semilla <= CORRIDAS; semilla++) {
+      const azar = conSemilla(semilla);
+      const suyo = vi.spyOn(Math, 'random').mockImplementation(conSemilla(semilla ^ 0x5bd1e995));
+      const mundo = crearDosWorkers({ azar, atrasoMs, fijo: { linea: 'atrasado' } });
+      const p = piso(mundo);
+      for (let t = 0; t < 2000; t += 25) await avanzar(25);
+      mundo.escribir();
+      await avanzar(azar() * 100);
+      if (disparo === 'online') act(() => void window.dispatchEvent(new Event('online')));
+      else void p.releer();
+      let seVio = false;
+      let desaparecio = false;
+      for (let t = 0; t < 2500; t += 25) {
+        await avanzar(25);
+        const seVe = p.seVe()[1] === 2;
+        desaparecio ||= seVio && !seVe;
+        seVio ||= seVe;
+      }
+      if (desaparecio && p.sonidos() > 1) cuenta.vuelveASonar += 1;
+      if (!seVio) cuenta.sinVerse += 1;
+      p.desmontar();
+      suyo.mockRestore();
+    }
+    appendFileSync(SALIDA as string, `${JSON.stringify({ medida: 'vuelve a sonar', disparo, atrasoMs, corridas: CORRIDAS, ...cuenta })}\n`);
+  }, 3_600_000);
+}
+if (SALIDA) describe('la comanda que se ve, desaparece y vuelve a sonar', contarLasQueVuelvenASonar);

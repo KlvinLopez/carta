@@ -289,12 +289,14 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   useEffect(() => {
     if (!clave) return;
     let estadoActual: SesionEstado | null = null;
+    /** Se ve la mesa de una versión y mi orden de otra: no hay ninguna que mandar, y un 304 las dejaría así para siempre. */
+    let aMedias = false;
 
     const leer = async (etag: string | null, signal: AbortSignal, esperada: string | null): Promise<Lectura> => {
       const versionAlias = cambiosAlias.current;
       const escritas = escrituras.terminadas();
       try {
-        const r = await servicio.estado(etag, signal, esperada);
+        const r = await servicio.estado(aMedias ? null : etag, signal, esperada);
         if (signal.aborted) return { tipo: 'fallo', reintentarEnS: null };
         // Pedido antes de un cambio de alias: trae el alias viejo. Se descarta, sin guardar su ETag.
         if (cambiosAlias.current !== versionAlias) return { tipo: 'otra_vez' };
@@ -308,6 +310,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
         const vieja = !r.sinCambios && (escrituras.enCurso() || escrituras.terminadas() !== escritas);
         if (!r.sinCambios) {
           estadoActual = r.estado;
+          aMedias = vieja;
           lecturas.current += 1;
         }
         setVista((v) => {
@@ -320,7 +323,8 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
           await escrituras.quietas();
           return { tipo: 'otra_vez' };
         }
-        versionPintada.current = r.sinCambios ? etag : r.etag;
+        // Un 304 habla de la versión que se mandó: si `releer` pintó otra mientras volaba, la que se ve sigue siendo ésa.
+        if (!r.sinCambios) versionPintada.current = r.etag;
         return { tipo: 'ok', etag: versionPintada.current };
       } catch (error) {
         if (signal.aborted) return { tipo: 'fallo', reintentarEnS: null };

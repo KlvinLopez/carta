@@ -79,10 +79,11 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
   }, []);
 
   const leerAhora = useCallback(
-    async (etag: string | null, signal: AbortSignal, esperada: string | null): Promise<Lectura> => {
+    async (signal: AbortSignal, esperada: string | null): Promise<Lectura> => {
       const { servicio: s, alerta: a } = refs.current;
-      // El canal no tiene versión cuando la última lectura no cuadró: lo pintado sigue siendo de ésta.
-      const enviado = etag ?? etagMesas.current;
+      // La de las mesas que se ven **ahora**. La del canal no sirve: no la hay si la última lectura no cuadró, y es de antes
+      // de esperar turno, cuando `recargar` pudo pintar otra; un 304 a ella no repintaría.
+      const enviado = etagMesas.current;
       try {
         let hayNovedad = false;
         // Primero las mesas y **después** las comandas (heredado de T-3.7): así las comandas nunca son más viejas que la
@@ -143,8 +144,8 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
 
   // Una sola lectura a la vez: si el canal y una acción piden lo mismo al mismo tiempo, comparten la respuesta.
   const lanzar = useCallback(
-    (etag: string | null, signal: AbortSignal, esperada: string | null): Promise<Lectura> => {
-      const p = leerAhora(etag, signal, esperada).finally(() => {
+    (signal: AbortSignal, esperada: string | null): Promise<Lectura> => {
+      const p = leerAhora(signal, esperada).finally(() => {
         if (enVuelo.current === p) enVuelo.current = null;
       });
       enVuelo.current = p;
@@ -164,7 +165,7 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
       }
       // Se ocultó, o se fue, mientras esperaba su turno: con la página oculta no sale nada (AC-40.6).
       if (signal.aborted) return { tipo: 'fallo', reintentarEnS: null };
-      return lanzar(etag, signal, esperada);
+      return lanzar(signal, esperada);
     },
     [lanzar],
   );
@@ -197,7 +198,7 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
     if (previa) await previa.catch(() => undefined);
     // Si el canal empezó otra al terminar ésa, sirve. Si no, la propia, que contesta cualquier worker: se le pide que no
     // sea más vieja que lo pintado, y el canal se entera de con qué versión se quedó la pantalla y la repite si hace falta.
-    const r = await (enVuelo.current ?? lanzar(etagMesas.current, new AbortController().signal, etagMesas.current));
+    const r = await (enVuelo.current ?? lanzar(new AbortController().signal, etagMesas.current));
     if (r.tipo === 'ok') canalRef.current?.pintada(r.etag);
   }, [lanzar]);
 

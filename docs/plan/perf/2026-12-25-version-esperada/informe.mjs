@@ -95,7 +95,7 @@ ${salida("guion-ronda-antes.txt").trim().split("\n").map((l) => `- ${l}`).join("
 
 Con el arreglo, en verde. El segundo no se deja provocar en el navegador sin fabricarlo: hay que ordenar a mano cuatro respuestas y que el worker atrasado tenga justo la foto de en medio. Lo cubren las pruebas con los hooks de verdad y las corridas de abajo.
 
-**Corridas al azar** (\`frontend/src/compartido/eventos/dos-workers.test.tsx\`): \`usePiso\` y \`useEntrada\` de verdad contra dos workers simulados, uno atrasado, mientras entran cambios, la pantalla actúa, vuelve la red, se oculta y vuelve la app y se corta la línea. Los sucesos van apretados a propósito: **no es una frecuencia de la vida real**. Son ${n(azares[0].corridas)} corridas por renglón, las mismas semillas para los tres códigos. «Atorada» es que 5 s después del último suceso la pantalla no enseña lo que hay.
+**Corridas al azar** (\`frontend/src/compartido/eventos/dos-workers.test.tsx\`): \`usePiso\` y \`useEntrada\` de verdad contra dos workers simulados, uno atrasado, mientras entran cambios, la pantalla actúa, vuelve la red, se oculta y vuelve la app y se corta la línea. Los sucesos van apretados a propósito: **no es una frecuencia de la vida real**. Son ${n(azares[0].corridas)} corridas por renglón, las mismas semillas para los tres códigos; el último es el de ahora. «Atorada» es que 5 s después del último suceso la pantalla no enseña lo que hay.
 
 ${tabla(
   ["Código", "Pantalla", "Atraso", "Atoradas a los 5 s", "Siguen tras el latido", "Veces que algo visto se dejó de ver un momento", "… porque la línea anunció una versión vieja", "Avisos sonoros de más", "Lecturas"],
@@ -105,6 +105,40 @@ ${tabla(
 **Lo que queda:** ${n(deTodas(deLaRonda, "retrocesos"))} parpadeos en ${n(deTodas(deLaRonda, "corridas"))} corridas, y se arreglan solos. En ${n(deTodas(deLaRonda, "porAvisoViejo"))} es la propia línea, abierta en el worker atrasado, la que anuncia una versión vieja: el teléfono la pide y se la dan, hasta que ese worker procesa el aviso siguiente. Los \`ETag\` no dicen cuál es más nuevo, así que el teléfono no lo puede saber.
 
 **Lo que no cambia:** el respaldo, el sondeo y la lectura de antes de recrear una línea siguen sin esperar ninguna versión, así que un corte masivo cuesta lo mismo (abajo, medido otra vez).
+
+`;
+
+const NOMBRE = { "0bdb8b5": "`master`, `0bdb8b5`", "56e2f12": "Lo que se revisó, `56e2f12`", "63ab654": "Con la ronda de revisión, `63ab654`", ahora: "Ahora" };
+const [pide, suena] = ["azar-pide.jsonl", "vuelve-a-sonar.jsonl"].map(lineas);
+const deAzar = (codigo, atrasoMs) => pide.find((p) => p.codigo === codigo && p.atrasoMs === atrasoMs);
+const deMaster = (disparo) => suena.find((x) => x.codigo === "0bdb8b5" && x.disparo === disparo && x.atrasoMs === 700);
+const seccionSegunda = `## La segunda vuelta: lo que se manda en \`If-None-Match\`
+
+**La mesa del comensal se podía quedar vieja sin ningún worker atrasado, y lo introdujo esta tarea.** Está agregando un platillo cuando sale una lectura lenta; termina; «Yo pago la de Ana» relee y pinta todo al día, y el canal anota esa versión; llega la lectura lenta, que por haber salido antes de que terminara el platillo pinta la mesa de antes con la orden de ahora (T-4.69) y se pide otra. Esa otra decía «ya tengo la de ahora», el servidor contestaba 304 y la pantalla se quedaba con la mesa vieja: ningún latido la corregía. **Lo que se manda es ahora la versión de lo que se ve, y si lo que se ve es de dos versiones, ninguna.**
+
+Con la misma regla había dos casos más, los dos con un cambio que se deshace: un 304 que llega después de que la pantalla pintó otra cosa, en el comensal; y una lectura del piso que esperaba su turno con la versión de antes de esperar.
+
+Corridas al azar como las de arriba, ${n(pide[0].corridas)} por renglón, con quien además agrega platillos y relee. «Atorada» es que la mesa **o** la orden propia no son las de ahora:
+
+${tabla(
+  ["Código", "Atraso", "Atoradas a los 5 s", "Siguen tras el latido", "Lecturas"],
+  pide.map((p) => [NOMBRE[p.codigo], `${p.atrasoMs} ms`, n(p.atoradas), n(p.trasElLatido), n(p.peticiones)]),
+)}
+
+Cuesta lo mismo: ${n(deAzar("ahora", 0).peticiones)} lecturas frente a ${n(deAzar("63ab654", 0).peticiones)} sin atraso, y ${n(deAzar("ahora", 700).peticiones)} frente a ${n(deAzar("63ab654", 700).peticiones)} con 700 ms.
+
+## Lo que queda sin arreglar: la comanda que se ve, desaparece y vuelve a sonar
+
+Con la línea abierta en el worker atrasado, volver la red o una acción propia trae la comanda del worker que va al día, y suena. Después la repetición pide lo último que anunció la línea, que es lo de **antes**; el atrasado lo tiene, la comanda desaparece un momento y, cuando ese worker se entera, vuelve a sonar.
+
+${salida("vuelve-a-sonar-chromium.txt").trim()} Aquí se repitió con los hooks de verdad y los dos workers simulados (\`dos-workers.test.tsx\`), la línea siempre en el atrasado y ${n(suena[0].corridas)} corridas por renglón:
+
+${tabla(
+  ["Código", "Qué hace releer", "Atraso", "Desaparece y vuelve a sonar", "No se ve ni suena en 2.5 s"],
+  suena.map((x) => [NOMBRE[x.codigo], x.disparo === "online" ? "vuelve la red" : x.disparo, `${x.atrasoMs} ms`, n(x.vuelveASonar), n(x.sinVerse)]),
+)}
+
+Por una acción propia ya pasaba con lo que se revisó; al volver la red lo estrena la ronda de revisión. \`master\` no lo tiene, pero al volver la red hace algo peor: con 700 ms de atraso, en ${n(deMaster("online").sinVerse)} de ${n(deMaster("online").corridas)} la comanda no se ve ni suena en 2.5 s. **Va en otra tarea:** arreglarlo cambia cuándo se repite, que es parte del texto que aprueba Calvin.
 
 `;
 
@@ -149,7 +183,7 @@ ${salida("guiones-despues.txt").trim().split("\n").map((l) => `- ${l}`).join("\n
 
 ${salida("guiones-control.txt").trim().split("\n").map((l) => `- ${l}`).join("\n")}
 
-${seccionRonda}${seccionRecarga}## Una sala llena
+${seccionRonda}${seccionSegunda}${seccionRecarga}## Una sala llena
 
 Escenario \`sabado\`: ${P.restaurantes} restaurante, ${P.mesas} mesas, ${P.por_mesa} por mesa, ${P.pantallas} pantallas del personal, ${salas[0].d.duracion_s} s de medida tras ${salas[0].d.calentar_s} s de calentar. «A la base por no traer la versión» son las lecturas que este cambio añade: la copia del worker era vigente y no era la esperada.
 

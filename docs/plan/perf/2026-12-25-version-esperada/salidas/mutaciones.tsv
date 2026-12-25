@@ -54,6 +54,10 @@ teléfono	C5: un hola con la versión propia quita la repetición	1	un hola con 
 teléfono	C5: una lectura de vuelta quita la repetición	1	tampoco la quita una lectura de vuelta que falla
 teléfono	C5: tras un 429 se relanza sin esperar	1	si a la lectura de la pantalla le contestan que espere, el aviso que la esperaba no pide otra antes de tiempo
 teléfono	C5: las comandas del panel pierden su versión	1	las comandas dicen de qué versión de las mesas son, con cambios y sin ellos
+teléfono	una mesa a medias manda el ETag de antes	3	la mesa de quien pide, con 0 ms de atraso: nada se queda viejo
+teléfono	una mesa a medias se queda así aunque llegue entera	1	con una mesa de una versión y mi orden de otra a la vista, se pide entera: un 304 las dejaría así para siempre
+teléfono	un 304 tardío dice que se ve lo que se mandó	1	un 304 que llega tarde habla de lo que se mandó, no de lo que se pintó mientras volaba
+teléfono	el piso manda la versión de cuando llegó el aviso	1	es la versión que se ve al salir la petición, no la de cuando llegó el aviso: si el piso vuelve a como estaba, se repinta
 servidor	sin puerta: toda copia que no es la esperada va a la base	18	test_la_repeticion_trae_lo_anunciado_con_dos_relojes_distintos[iguales]
 servidor	la versión esperada no se mira	28	test_la_repeticion_trae_lo_anunciado_con_dos_relojes_distintos[iguales]
 servidor	puerta de 0.35 s, mayor que la espera del teléfono	11	test_el_telefono_espera_para_repetir_mas_que_la_puerta_del_servidor

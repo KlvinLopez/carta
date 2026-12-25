@@ -21,6 +21,8 @@ export interface Contestada {
   etag: string;
 }
 
+type Peticion = 'lectura' | 'linea' | 'accion';
+
 interface Copia {
   version: number;
   empezo: number;
@@ -30,10 +32,10 @@ interface Copia {
  * El servidor de la entrega con **dos workers** y todo lo que tarda (T-4.87): la base va por una `version` que sube con
  * cada cambio; cada worker guarda una copia, se entera de los cambios con su propio retraso (uno de los dos, el
  * `atrasado`, unos `atrasoMs` tarde) y reparte `cambio` a sus líneas; cada petición le toca a cualquiera de los dos y
- * tarda en ir y en volver. Sirve para probar el teléfono con órdenes de llegada que nadie escribiría a mano. Con
- * `leeDelAtrasado` no hay azar en el reparto: las lecturas le tocan al atrasado, y la línea y las acciones, al otro.
+ * tarda en ir y en volver. Sirve para probar el teléfono con órdenes de llegada que nadie escribiría a mano. `fijo`
+ * quita el azar del reparto a lo que nombra: a cuál le tocan las lecturas, la línea o las acciones.
  */
-export function crearDosWorkers({ azar, atrasoMs, leeDelAtrasado = false }: { azar: () => number; atrasoMs: number; leeDelAtrasado?: boolean }) {
+export function crearDosWorkers({ azar, atrasoMs, fijo = {} }: { azar: () => number; atrasoMs: number; fijo?: Partial<Record<Peticion, 'atrasado' | 'alDia'>> }) {
   const entre = (a: number, b: number) => a + azar() * (b - a);
   const esperar = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   const etagDe = (version: number) => `"v${version}"`;
@@ -113,8 +115,9 @@ export function crearDosWorkers({ azar, atrasoMs, leeDelAtrasado = false }: { az
     }
   }
 
-  const alguno = (que: 'lectura' | 'linea' | 'accion') => {
-    if (leeDelAtrasado) return workers[que === 'lectura' ? atrasado : 1 - atrasado]!;
+  const alguno = (que: Peticion) => {
+    const cual = fijo[que];
+    if (cual) return workers[cual === 'atrasado' ? atrasado : 1 - atrasado]!;
     return workers[azar() < 0.5 ? 0 : 1]!;
   };
   const deIda = () => entre(1, azar() < 0.1 ? 400 : 60);

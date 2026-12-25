@@ -2,12 +2,15 @@
  * El aviso llegó a un worker y las lecturas caen en el otro, que todavía no lo procesó (T-4.87). Antes, la pantalla se
  * quedaba con lo viejo hasta el latido (25 s) y, si caían en él sólo las comandas, hasta el siguiente cambio del piso.
  */
-import { act } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../compartido/http';
+import { crearServidorDeLineas } from '../mocks/lineaSimulada';
 import type { OpSimulado } from '../mocks/servicioOpSimulado';
 import { atrasarLecturas } from '../mocks/workerAtrasado';
+import type { ComandasOp, MesasOp, ServicioPiso } from './servicio';
+import { usePiso } from './usePiso';
 import { avanzar, montar, ocultar, screen } from './utilesPrueba';
 
 beforeEach(() => {
@@ -404,5 +407,48 @@ describe('al volver la red o la app', () => {
     expect([pedidas, lista()]).toEqual([1, 0]);
     await avanzar(2000);
     expect(lista()).toBe(1); // y lo que esperaba no se pierde
+  });
+});
+
+describe('lo que se manda en `If-None-Match`', () => {
+  // @ac AC-40.2
+  it('es la versión que se ve al salir la petición, no la de cuando llegó el aviso: si el piso vuelve a como estaba, se repinta', async () => {
+    let vigente = 'A';
+    const mandadas: (string | null)[] = [];
+    let puerta: Promise<void> = Promise.resolve();
+    const lineas = crearServidorDeLineas(() => `"${vigente}"`);
+    const servicio = {
+      async mesas(etag) {
+        mandadas.push(etag);
+        await puerta;
+        const v = vigente;
+        return etag === `"${v}"` ? { sinCambios: true, fecha: null } : { sinCambios: false, datos: { yo: { permisos: [] }, mesas: [], v } as unknown as MesasOp, etag: `"${v}"`, fecha: null };
+      },
+      async comandas() {
+        return { sinCambios: false, datos: { llamadas: [], comandas: [] } as unknown as ComandasOp, etag: `"${vigente}"`, fecha: null, version: `"${vigente}"` };
+      },
+      abrirLinea: () => lineas.abrir('/api/v1/op/eventos'),
+    } as Partial<ServicioPiso> as ServicioPiso;
+    const h = renderHook(() => usePiso({ servicio, alerta: { sonar: () => {}, soltar: () => {} }, alNoAutorizado: () => {}, alFin: () => {} }));
+    const seVe = () => (h.result.current.mesas as unknown as { v: string } | null)?.v;
+    await avanzar(50);
+    expect(seVe()).toBe('A');
+
+    let abrir!: () => void;
+    const cerrar = () => (puerta = new Promise((r) => (abrir = r)));
+    cerrar();
+    vigente = 'B';
+    act(() => void h.result.current.recargar()); // tras una acción propia
+    act(() => lineas.avisar('"C"')); // otro cambio: su lectura espera turno
+    const abrirLaPrimera = abrir;
+    cerrar();
+    await act(async () => abrirLaPrimera());
+    expect(seVe()).toBe('B');
+    vigente = 'A'; // se deshizo antes de que contesten a la segunda
+    act(() => lineas.avisar('"A"'));
+    await act(async () => abrir());
+    await avanzar(1000);
+    expect(seVe()).toBe('A');
+    expect(mandadas.slice(1, 3)).toEqual(['"A"', '"B"']);
   });
 });

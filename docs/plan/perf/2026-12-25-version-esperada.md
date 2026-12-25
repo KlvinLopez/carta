@@ -46,7 +46,7 @@ Los dos últimos son la misma regla, escrita una vez en `canal.ts`: una lectura 
 
 Con el arreglo, en verde. El segundo no se deja provocar en el navegador sin fabricarlo: hay que ordenar a mano cuatro respuestas y que el worker atrasado tenga justo la foto de en medio. Lo cubren las pruebas con los hooks de verdad y las corridas de abajo.
 
-**Corridas al azar** (`frontend/src/compartido/eventos/dos-workers.test.tsx`): `usePiso` y `useEntrada` de verdad contra dos workers simulados, uno atrasado, mientras entran cambios, la pantalla actúa, vuelve la red, se oculta y vuelve la app y se corta la línea. Los sucesos van apretados a propósito: **no es una frecuencia de la vida real**. Son 3,000 corridas por renglón, las mismas semillas para los tres códigos. «Atorada» es que 5 s después del último suceso la pantalla no enseña lo que hay.
+**Corridas al azar** (`frontend/src/compartido/eventos/dos-workers.test.tsx`): `usePiso` y `useEntrada` de verdad contra dos workers simulados, uno atrasado, mientras entran cambios, la pantalla actúa, vuelve la red, se oculta y vuelve la app y se corta la línea. Los sucesos van apretados a propósito: **no es una frecuencia de la vida real**. Son 3,000 corridas por renglón, las mismas semillas para los tres códigos; el último es el de ahora. «Atorada» es que 5 s después del último suceso la pantalla no enseña lo que hay.
 
 | Código | Pantalla | Atraso | Atoradas a los 5 s | Siguen tras el latido | Veces que algo visto se dejó de ver un momento | … porque la línea anunció una versión vieja | Avisos sonoros de más | Lecturas |
 |---|---|---|---|---|---|---|---|---|
@@ -60,12 +60,60 @@ Con el arreglo, en verde. El segundo no se deja provocar en el navegador sin fab
 | Lo que se revisó | la mesa | 700 ms | 6 | 0 | 160 | 90 | — | 10,828 |
 | Con la ronda de revisión | el piso | 270 ms | 0 | 0 | 27 | 19 | 6 | 22,567 |
 | Con la ronda de revisión | el piso | 700 ms | 0 | 0 | 109 | 74 | 24 | 23,108 |
-| Con la ronda de revisión | la mesa | 270 ms | 0 | 0 | 82 | 34 | — | 10,520 |
-| Con la ronda de revisión | la mesa | 700 ms | 0 | 0 | 146 | 92 | — | 10,724 |
+| Con la ronda de revisión | la mesa | 270 ms | 0 | 0 | 82 | 34 | — | 10,513 |
+| Con la ronda de revisión | la mesa | 700 ms | 0 | 0 | 146 | 94 | — | 10,711 |
 
-**Lo que queda:** 364 parpadeos en 12,000 corridas, y se arreglan solos. En 219 es la propia línea, abierta en el worker atrasado, la que anuncia una versión vieja: el teléfono la pide y se la dan, hasta que ese worker procesa el aviso siguiente. Los `ETag` no dicen cuál es más nuevo, así que el teléfono no lo puede saber.
+**Lo que queda:** 364 parpadeos en 12,000 corridas, y se arreglan solos. En 221 es la propia línea, abierta en el worker atrasado, la que anuncia una versión vieja: el teléfono la pide y se la dan, hasta que ese worker procesa el aviso siguiente. Los `ETag` no dicen cuál es más nuevo, así que el teléfono no lo puede saber.
 
 **Lo que no cambia:** el respaldo, el sondeo y la lectura de antes de recrear una línea siguen sin esperar ninguna versión, así que un corte masivo cuesta lo mismo (abajo, medido otra vez).
+
+## La segunda vuelta: lo que se manda en `If-None-Match`
+
+**La mesa del comensal se podía quedar vieja sin ningún worker atrasado, y lo introdujo esta tarea.** Está agregando un platillo cuando sale una lectura lenta; termina; «Yo pago la de Ana» relee y pinta todo al día, y el canal anota esa versión; llega la lectura lenta, que por haber salido antes de que terminara el platillo pinta la mesa de antes con la orden de ahora (T-4.69) y se pide otra. Esa otra decía «ya tengo la de ahora», el servidor contestaba 304 y la pantalla se quedaba con la mesa vieja: ningún latido la corregía. **Lo que se manda es ahora la versión de lo que se ve, y si lo que se ve es de dos versiones, ninguna.**
+
+Con la misma regla había dos casos más, los dos con un cambio que se deshace: un 304 que llega después de que la pantalla pintó otra cosa, en el comensal; y una lectura del piso que esperaba su turno con la versión de antes de esperar.
+
+Corridas al azar como las de arriba, 3,000 por renglón, con quien además agrega platillos y relee. «Atorada» es que la mesa **o** la orden propia no son las de ahora:
+
+| Código | Atraso | Atoradas a los 5 s | Siguen tras el latido | Lecturas |
+|---|---|---|---|---|
+| `master`, `0bdb8b5` | 0 ms | 0 | 0 | 15,115 |
+| `master`, `0bdb8b5` | 700 ms | 31 | 4 | 15,030 |
+| Lo que se revisó, `56e2f12` | 0 ms | 47 | 47 | 13,916 |
+| Lo que se revisó, `56e2f12` | 700 ms | 39 | 34 | 13,786 |
+| Con la ronda de revisión, `63ab654` | 0 ms | 44 | 44 | 13,663 |
+| Con la ronda de revisión, `63ab654` | 700 ms | 36 | 36 | 13,593 |
+| Ahora | 0 ms | 0 | 0 | 13,683 |
+| Ahora | 700 ms | 0 | 0 | 13,589 |
+
+Cuesta lo mismo: 13,683 lecturas frente a 13,663 sin atraso, y 13,589 frente a 13,593 con 700 ms.
+
+## Lo que queda sin arreglar: la comanda que se ve, desaparece y vuelve a sonar
+
+Con la línea abierta en el worker atrasado, volver la red o una acción propia trae la comanda del worker que va al día, y suena. Después la repetición pide lo último que anunció la línea, que es lo de **antes**; el atrasado lo tiene, la comanda desaparece un momento y, cuando ese worker se entera, vuelve a sonar.
+
+Medido por la maestra B el 25 de diciembre de 2026 en Chromium sobre `63ab654`, con dos API, atraso de 700 ms y las lecturas dirigidas: 3 de 3. Se ve a los 66 ms, desaparece a los 558 y se ve otra vez a los 809, con dos avisos sonoros. Aquí se repitió con los hooks de verdad y los dos workers simulados (`dos-workers.test.tsx`), la línea siempre en el atrasado y 3,000 corridas por renglón:
+
+| Código | Qué hace releer | Atraso | Desaparece y vuelve a sonar | No se ve ni suena en 2.5 s |
+|---|---|---|---|---|
+| `master`, `0bdb8b5` | vuelve la red | 400 ms | 0 | 628 |
+| `master`, `0bdb8b5` | vuelve la red | 700 ms | 0 | 752 |
+| `master`, `0bdb8b5` | una acción propia | 400 ms | 0 | 35 |
+| `master`, `0bdb8b5` | una acción propia | 700 ms | 0 | 9 |
+| Lo que se revisó, `56e2f12` | vuelve la red | 400 ms | 0 | 0 |
+| Lo que se revisó, `56e2f12` | vuelve la red | 700 ms | 0 | 0 |
+| Lo que se revisó, `56e2f12` | una acción propia | 400 ms | 0 | 0 |
+| Lo que se revisó, `56e2f12` | una acción propia | 700 ms | 101 | 0 |
+| Con la ronda de revisión, `63ab654` | vuelve la red | 400 ms | 0 | 0 |
+| Con la ronda de revisión, `63ab654` | vuelve la red | 700 ms | 110 | 0 |
+| Con la ronda de revisión, `63ab654` | una acción propia | 400 ms | 0 | 0 |
+| Con la ronda de revisión, `63ab654` | una acción propia | 700 ms | 110 | 0 |
+| Ahora | vuelve la red | 400 ms | 0 | 0 |
+| Ahora | vuelve la red | 700 ms | 110 | 0 |
+| Ahora | una acción propia | 400 ms | 0 | 0 |
+| Ahora | una acción propia | 700 ms | 110 | 0 |
+
+Por una acción propia ya pasaba con lo que se revisó; al volver la red lo estrena la ronda de revisión. `master` no lo tiene, pero al volver la red hace algo peor: con 700 ms de atraso, en 752 de 3,000 la comanda no se ve ni suena en 2.5 s. **Va en otra tarea:** arreglarlo cambia cuándo se repite, que es parte del texto que aprueba Calvin.
 
 ## El mismo hueco le escondía su orden al comensal
 
@@ -192,7 +240,7 @@ Inventar versiones no da una lectura de la base por petición: una foto que empe
 
 ## Mutación → prueba que cae
 
-Cada una cambia una línea del código, corre las pruebas de alrededor y la restaura. 88 en total, y todas caen; se nombra una de las que caen.
+Cada una cambia una línea del código, corre las pruebas de alrededor y la restaura. 92 en total, y todas caen; se nombra una de las que caen.
 
 | Lado | Mutación | Caen | Una de ellas |
 |---|---|---|---|
@@ -252,6 +300,10 @@ Cada una cambia una línea del código, corre las pruebas de alrededor y la rest
 | teléfono | C5: una lectura de vuelta quita la repetición | 1 | tampoco la quita una lectura de vuelta que falla |
 | teléfono | C5: tras un 429 se relanza sin esperar | 1 | si a la lectura de la pantalla le contestan que espere, el aviso que la esperaba no pide otra antes de tiempo |
 | teléfono | C5: las comandas del panel pierden su versión | 1 | las comandas dicen de qué versión de las mesas son, con cambios y sin ellos |
+| teléfono | una mesa a medias manda el ETag de antes | 3 | la mesa de quien pide, con 0 ms de atraso: nada se queda viejo |
+| teléfono | una mesa a medias se queda así aunque llegue entera | 1 | con una mesa de una versión y mi orden de otra a la vista, se pide entera: un 304 las dejaría así para siempre |
+| teléfono | un 304 tardío dice que se ve lo que se mandó | 1 | un 304 que llega tarde habla de lo que se mandó, no de lo que se pintó mientras volaba |
+| teléfono | el piso manda la versión de cuando llegó el aviso | 1 | es la versión que se ve al salir la petición, no la de cuando llegó el aviso: si el piso vuelve a como estaba, se repinta |
 | servidor | sin puerta: toda copia que no es la esperada va a la base | 18 | test_la_repeticion_trae_lo_anunciado_con_dos_relojes_distintos[iguales] |
 | servidor | la versión esperada no se mira | 28 | test_la_repeticion_trae_lo_anunciado_con_dos_relojes_distintos[iguales] |
 | servidor | puerta de 0.35 s, mayor que la espera del teléfono | 11 | test_el_telefono_espera_para_repetir_mas_que_la_puerta_del_servidor |
