@@ -75,7 +75,7 @@ SIN_CANDADO = {
     "solicitud_entrada": "purga propia a las 24 h de vencer (03 §7)",
     "codigo_aparato": "purga propia un día después de vencer (03 §7)",
     "pase_aparato": "purga propia un día después de vencer (03 §7)",
-    "importacion_menu": "caduca a los 90 días de confirmar (03 §7)",
+    "importacion_menu": "caduca a los 90 días de confirmarla o a los 30 de subirla (03 §7)",
     "visita_analitica": "purga propia a los 24 meses (03 §7)",
     "conteo_platillo_dia": "purga propia a los 24 meses (03 §7)",
     "lote_analitica": "purga propia a las 24 h (03 §7)",

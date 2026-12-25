@@ -15,8 +15,8 @@ con el semáforo de las fotos (`assets`: el presupuesto de memoria es por proces
 guarda en el bucket privado (`importaciones/<restaurante>/<id>.<ext>`) es exactamente lo que
 leerá el modelo; `archivo_url` lleva esa **clave**, no una URL. Primero el almacén y después
 la fila: al revés, el procesador encontraría una importación sin archivo. Si la fila no llega a
-escribirse, el archivo se borra ahí mismo: sin fila, la purga de los 90 días no lo ve y la carta se
-quedaría guardada para siempre (T-4.72).
+escribirse, el archivo se borra ahí mismo: sin fila, la purga (`purga_importaciones`) no lo ve y la
+carta se quedaría guardada para siempre (T-4.72).
 
 **Cupo**: a lo sumo `MAX_EN_CURSO` importaciones `pendiente`/`procesando` por restaurante
 (409 `IMPORTACION_EN_CURSO`), comprobado antes de leer el cuerpo y otra vez con la fila del
@@ -33,7 +33,8 @@ antes de subir (antes de leer el cuerpo y otra vez bajo candado) y al reintentar
 
 **Confirmar** (AC-25.3, INV-9): en una transacción, con la fila de la importación bloqueada
 (`FOR UPDATE`: dos confirmaciones a la vez no crean dos menús; la segunda ve `confirmado` y
-recibe 409). Sólo se confirma una importación `listo`. El cuerpo es el borrador revisado:
+recibe 409). Sólo se confirma una importación `listo`: a los 30 días de subida la purga se la lleva, y
+quien tenía la revisión abierta recibe `MENSAJE_YA_NO_ESTA` (T-4.80). El cuerpo es el borrador revisado:
 precios como en el alta de platillos (T-1.3), todos con precio, nombres de categoría sin
 repetir en la importación y nombres de platillo sin repetir dentro de su categoría (422 con
 el campo), a lo sumo `MAX_PLATILLOS_POR_CONFIRMACION` platillos. Cada categoría se crea al
@@ -118,6 +119,12 @@ MENSAJE_PIXELES = "La imagen tiene demasiados píxeles; sube una foto de hasta 5
 MENSAJE_ALMACEN = "No pudimos guardar tu carta en este momento. Inténtalo de nuevo."
 MENSAJE_YA_CONFIRMADA = "Esta carta ya se confirmó; sus platillos ya están en tu menú."
 MENSAJE_NO_LISTA = "Esta carta todavía no está lista para confirmar."
+# Lo mismo si se borró (`purga_importaciones.PLAZO_SIN_CONFIRMAR_DIAS`), si es ajena o si nunca existió.
+MENSAJE_YA_NO_ESTA = (
+    "Ya no tenemos esta carta: las que nadie confirma se borran a los 30 días de subirlas. "
+    "Sube tu archivo otra vez."
+)
+MOTIVO_YA_NO_ESTA = "carta_borrada"  # lo busca `PasoConfirmar.tsx`
 MENSAJE_MENU_CAMBIANDO = (
     "Tu menú está cambiando en este momento y no agregamos nada. Intenta confirmar otra vez."
 )
@@ -273,6 +280,14 @@ def _no_encontrada() -> ErrorCarta:
     return ErrorCarta("RECURSO_NO_ENCONTRADO", mensaje_por_http(404), 404)
 
 
+def _ya_no_esta() -> ErrorCarta:
+    """El mismo 404, con lo que la pantalla necesita para dar por perdido lo que la persona editó:
+    ningún otro 404 lleva este motivo. Es igual para la borrada, la ajena y la que nunca existió."""
+    return ErrorCarta(
+        "RECURSO_NO_ENCONTRADO", MENSAJE_YA_NO_ESTA, 404, {"motivo": MOTIVO_YA_NO_ESTA}
+    )
+
+
 def _en_curso_error() -> ErrorCarta:
     return ErrorCarta("IMPORTACION_EN_CURSO", MENSAJE_EN_CURSO, 409, {"max_en_curso": MAX_EN_CURSO})
 
@@ -296,8 +311,10 @@ def _corridas_en_la_ventana() -> Any:
     la ventana (creadas o tomadas por el procesador en ella) con sus `intentos` (cada corrida
     que llegó a la API; las que fallaron sin culpa del archivo, `api_no_disponible` incluida, se
     devuelven: `procesador.CAUSAS_QUE_NO_CUENTAN`) más una por cada `pendiente`, que va a
-    correr (una subida nueva o un `reintentar`). Una importación vieja reintentada hoy cuenta
-    también sus corridas de antes: el error es hacia el lado seguro."""
+    correr (una subida nueva o un `reintentar`). El error es casi siempre hacia el lado seguro: una
+    importación vieja reintentada hoy cuenta también sus corridas de antes. La excepción es una que la
+    purga aparta (T-4.80): sale de la ventana con las corridas que haya gastado hoy. Se acepta: son tres
+    por carta como mucho, y cada carta tuvo que subirse 30 días antes, dentro de su propia cuota."""
     return func.coalesce(
         func.sum(
             ImportacionMenu.intentos
@@ -517,7 +534,7 @@ async def crear_importacion(
 async def obtener(
     sesion: AsyncSession, restaurante_id: UUID, importacion_id: UUID, *, bloquear: bool = False
 ) -> ImportacionMenu:
-    """La importación si es de ese restaurante; 404 idéntico si no existe o es ajena."""
+    """La importación si es de ese restaurante; 404 idéntico si no existe, es ajena o ya se borró."""
     consulta = select(ImportacionMenu).where(
         ImportacionMenu.id == importacion_id, ImportacionMenu.restaurante_id == restaurante_id
     )
@@ -525,7 +542,7 @@ async def obtener(
         consulta = consulta.with_for_update().execution_options(populate_existing=True)
     importacion = await sesion.scalar(consulta)
     if importacion is None:
-        raise _no_encontrada()
+        raise _ya_no_esta()
     return importacion
 
 
@@ -806,8 +823,10 @@ async def confirmar(
         raise ErrorCarta("IMPORTACION_YA_CONFIRMADA", MENSAJE_YA_CONFIRMADA, 409)
     if importacion.estado is not EstadoImportacion.listo:
         estado = importacion.estado.value  # antes del `rollback()`, que lo expira
+        # Una `listo` sólo pasa a `fallido` si la purga la apartó (T-4.80): su mensaje dice qué hacer.
+        mensaje = importacion.error_mensaje or MENSAJE_NO_LISTA
         await sesion.rollback()
-        raise ErrorCarta("IMPORTACION_NO_LISTA", MENSAJE_NO_LISTA, 409, {"estado": estado})
+        raise ErrorCarta("IMPORTACION_NO_LISTA", mensaje, 409, {"estado": estado})
     try:
         validar_revisado(revisado)
         respuestas = casar_respuestas(revisado, no_lo_lleva)
