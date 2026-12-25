@@ -148,16 +148,19 @@ async def test_ready_con_la_base_caida_devuelve_503_sin_el_motivo(
     aplicacion = _app_con_sesion(falla)
     with caplog.at_level("ERROR", logger="carta.salud"):
         async with _cliente_de(aplicacion) as cliente:
-            respuesta = await cliente.get("/ready")
+            # El `request_id` es hexadecimal al azar y un día traía «5432» (T-4.74): aquí lo trae
+            # siempre, y no es una fuga.
+            respuesta = await cliente.get("/ready", headers={"X-Request-ID": "0b5432f1"})
 
     assert respuesta.status_code == 503
     error = _error(respuesta.json())
     assert error["codigo"] == "BASE_NO_DISPONIBLE"
     assert error["mensaje"] == "La base de datos no responde."
     assert error["detalles"] == {}
-    assert error["request_id"] == respuesta.headers["X-Request-ID"]
+    assert error["request_id"] == respuesta.headers["X-Request-ID"] == "0b5432f1"
+    sin_id = respuesta.text.replace(error["request_id"], "")
     for fuga in ("5432", "password", "OSError", "127.0.0.1"):
-        assert fuga not in respuesta.text
+        assert fuga not in sin_id
     registros = [r for r in caplog.records if r.name == "carta.salud"]
     assert len(registros) == 1
     assert registros[0].getMessage() == "la base de datos no responde: OSError"
