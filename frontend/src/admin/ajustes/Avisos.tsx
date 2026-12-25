@@ -61,6 +61,8 @@ export function AvisosDeAjustes({ servicio, restaurante, correo, esDueno, cuenta
         Avisos
       </h2>
       {conLlave && <p className={c.ayuda}>{COMO_AVISAMOS}</p>}
+      {/* Apagados (sin llave): los teléfonos siguen en la lista, y «Conectado» a secas diría que van a sonar. */}
+      {datos && !conLlave && <p role="status">Por ahora los avisos están apagados: estos teléfonos no van a sonar.</p>}
       {!datos && (
         <>
           <p className={c.error} role="alert">

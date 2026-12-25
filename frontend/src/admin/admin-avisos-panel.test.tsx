@@ -26,7 +26,7 @@ interface Montaje extends Opciones {
   cuenta?: string;
   correo?: Partial<Correo>;
   telefonos?: ReturnType<typeof telefono>[];
-  llave?: string;
+  llave?: string | null;
   mio?: boolean;
   avisosCaidos?: boolean;
 }
@@ -237,7 +237,7 @@ describe('el aviso fijo de Pedidos', () => {
     ['con el correo sin comprobar', { correo: { estado: 'falta' } }],
     ['con el correo apagado, aunque esté comprobado', { correo: { puede_mandar: false } }],
     ['con un teléfono que todavía no confirma', { correo: sinCorreo, telefonos: [telefono({ estado: 'espera_confirmacion' })] }],
-    ['sin llave, aunque haya teléfono', { correo: sinCorreo, llave: '', telefonos: [telefono()] }],
+    ['sin llave, aunque haya teléfono', { correo: sinCorreo, llave: null, telefonos: [telefono()] }],
   ])('lo dice %s', async (_c, opciones) => {
     await pedidos(opciones);
     expect(await screen.findByText(NADIE_VA_A_RECIBIR)).toBeInTheDocument();

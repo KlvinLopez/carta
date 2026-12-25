@@ -5,7 +5,6 @@ import { Link } from 'react-router-dom';
 
 import type { ServicioAvisos } from '../../avisos/servicio';
 import { clasesBoton } from '../../compartido/componentes/Boton';
-import { ErrorApi } from '../../compartido/http';
 import type { ServicioAjustes } from '../ajustes/servicio';
 import { conPlazo } from '../gestion/plazo';
 import estilos from './Pedidos.module.css';
@@ -24,11 +23,8 @@ async function nadie({ rid, ajustes, avisos }: Props, signal: AbortSignal): Prom
     const correo = await conPlazo((s) => ajustes.correo(rid, s), signal);
     if (!correo.puede_cambiarlo) return false;
     if (correo.puede_mandar && (correo.estado === 'comprobado' || correo.estado === 'de_la_cuenta')) return false;
-    const mios = await conPlazo((s) => avisos.misTelefonos(s), signal).catch((fallo: unknown) => {
-      // Sin llave no hay teléfono que reciba.
-      if (fallo instanceof ErrorApi && fallo.codigo === 'AVISOS_NO_DISPONIBLES') return { llave_publica: '', telefonos: [] };
-      throw fallo;
-    });
+    const mios = await conPlazo((s) => avisos.misTelefonos(s), signal);
+    // Sin llave no hay teléfono que reciba, aunque siga en la lista como conectado.
     return !mios.llave_publica || !mios.telefonos.some((t) => t.estado === 'conectado');
   } catch {
     return null;

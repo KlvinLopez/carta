@@ -6,7 +6,7 @@ import { conPlazo } from '../gestion/plazo';
 
 export interface ListaDeTelefonos {
   datos: MisTelefonos | null;
-  /** El servidor no tiene avisos (una versión de antes, o apagados): no se pinta nada. */
+  /** El servidor no tiene avisos (una versión de antes): no se pinta nada. */
   oculta: boolean;
   /** La última lectura falló; `datos` es lo último que se supo. */
   sinLeer: boolean;
@@ -33,7 +33,7 @@ export function useTelefonos(servicio: ServicioAvisos): ListaDeTelefonos {
       return nuevos;
     } catch (fallo) {
       if (!vigente()) return null;
-      if (fallo instanceof ErrorApi && (fallo.estado === 404 || fallo.codigo === 'AVISOS_NO_DISPONIBLES')) setOculta(true);
+      if (fallo instanceof ErrorApi && fallo.estado === 404) setOculta(true);
       else setSinLeer(true);
       return null;
     }

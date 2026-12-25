@@ -65,6 +65,7 @@ describe('el servicio simulado', () => {
     const { servicio } = servicioAvisosSimulado({ telefonos: [telefono()] });
     const comprobar = (nombre: string, valor: unknown) => expect(validador(nombre)(valor), nombre).toMatchObject({ valido: true });
     comprobar('AvisosRespuesta', await servicio.misTelefonos());
+    comprobar('AvisosRespuesta', await servicioAvisosSimulado({ llave_publica: null }).servicio.misTelefonos());
     comprobar('PruebaRespuesta', await servicio.conCodigo('r', 'K7QM-4TXR'));
     comprobar('TelefonoRespuesta', await servicio.numero('r', iphoneEsperando.id, '47'));
     comprobar('EsteTelefono', await servicio.este('x'));
@@ -73,7 +74,7 @@ describe('el servicio simulado', () => {
 
 describe('cuándo se ve', () => {
   it.each([
-    ['sin llave y sin teléfonos', { lista: { llave_publica: '' } }],
+    ['sin llave y sin teléfonos', { lista: { llave_publica: null } }],
     ['a quien no es el dueño y no tiene ninguno', { esDueno: false }],
   ])('%s no aparece', async (_c, opciones) => {
     const { sim } = montar(opciones as Montaje);
@@ -83,17 +84,18 @@ describe('cuándo se ve', () => {
   });
 
   it('sin llave y con teléfonos se ve la lista con «Quitar» y no se ofrece activar', async () => {
-    montar({ lista: { llave_publica: '', telefonos: [telefono()] } });
+    montar({ lista: { llave_publica: null, telefonos: [telefono()] } });
     expect(await screen.findByRole('button', { name: 'Quitar' })).toBeInTheDocument();
+    expect(screen.getByText('Por ahora los avisos están apagados: estos teléfonos no van a sonar.')).toBeInTheDocument();
     for (const nombre of ['Activar en este teléfono', 'Conectar un iPhone', 'Mandar una de prueba']) {
       expect(screen.queryByRole('button', { name: nombre })).not.toBeInTheDocument();
     }
   });
 
-  it('con los avisos apagados del todo no aparece', async () => {
+  it('con un servidor que no tiene avisos no aparece', async () => {
     navegador = navegadorDeAvisos();
     const sim = servicioAvisosSimulado();
-    sim.servicio.misTelefonos.mockRejectedValue(new ErrorApi(503, 'AVISOS_NO_DISPONIBLES', 'no'));
+    sim.servicio.misTelefonos.mockRejectedValue(new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'no'));
     render(
       <MemoryRouter>
         <AvisosDeAjustes servicio={sim.servicio} restaurante={RESTAURANTE} correo={CORREO} esDueno cuenta="x" />
