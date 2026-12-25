@@ -269,9 +269,12 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     tRepetir = undefined;
   }
 
-  /** Lo pintado no es la versión anunciada (AC-40.2): otro worker aún no procesó el aviso. Una vez más por versión. */
+  /**
+   * Lo pintado no es la versión anunciada (AC-40.2): otro worker aún no procesó el aviso. Una vez más por versión. Oculta
+   * o detenida no hay nada anunciado: `cerrarLinea` lo olvidó.
+   */
   function repetirSiFalta(anunciado: string | null) {
-    if (anunciado === null || anunciado === yaRepetida || mismaVersion(etag, anunciado) || parado || oculto()) return;
+    if (anunciado === null || anunciado === yaRepetida || mismaVersion(etag, anunciado)) return;
     olvidarRepeticion();
     // Los ETag no se ordenan: si trajo una más nueva, la repetición sobra, pero es una y no se pierde nada.
     tRepetir = setTimeout(() => {

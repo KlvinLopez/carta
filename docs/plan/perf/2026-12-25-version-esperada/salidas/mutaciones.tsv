@@ -1,53 +1,88 @@
-teléfono	sin tope: repite mientras no coincida	2	si la lectura no trae la versión anunciada (cayó en otro worker), repite una vez y no más
+teléfono	sin tope: repite mientras no coincida	11	con un servidor de antes, que no dice de qué versión son las comandas, repite una vez por aviso y ni una más
 teléfono	sin azar	2	con azar 0.5 repite a los 375 ms: ni antes de 300 ni todos a la vez
 teléfono	«otra vez» gasta la repetición	1	«otra vez» no gasta la repetición: la lectura de verdad todavía puede repetirse
 teléfono	«otra vez» pierde la versión	1	«otra vez» no gasta la repetición: la lectura de verdad todavía puede repetirse
 teléfono	un cambio más nuevo no quita la repetición	2	si es lo último que se anunció, o el aviso de esa versión llega enseguida, no se lee de más
 teléfono	la repetición vieja ocupa el sitio de la nueva	1	la repetición de la versión vieja no ocupa el sitio de la nueva que trajo un latido con una lectura en vuelo
-teléfono	con lectura en vuelo se queda la versión vieja	1	la repetición de la versión vieja no ocupa el sitio de la nueva que espera a la lectura en vuelo
-teléfono	la lectura no dice qué espera	15	si caen en él las dos lecturas, la comanda se ve y suena en menos de medio segundo
+teléfono	con lectura en vuelo se queda la versión vieja	2	la repetición de la versión vieja no ocupa el sitio de la nueva que trajo un cambio con una lectura en vuelo
+teléfono	la lectura no dice qué espera	38	si caen en él las dos lecturas, la comanda se ve y suena en menos de medio segundo
 teléfono	tras un fallo se pierde la versión	1	si la lectura falla, la que la reintenta sigue esperando la misma versión
-teléfono	pintada no avisa al canal	5	si trajo algo de antes de lo último que anunció la línea, el canal la repite sola
-teléfono	pintada no repite	4	si trajo algo de antes de lo último que anunció la línea, el canal la repite sola
-teléfono	pintada con la página oculta deja un temporizador	1	con la página oculta no deja nada programado: al volver se lee de todos modos
-teléfono	comandas sin versión esperada	6	si caen en él sólo las comandas, la comanda se ve y suena en menos de medio segundo
+teléfono	pintada no avisa al canal	7	si trajo algo de antes de lo último que anunció la línea, el canal la repite sola
+teléfono	pintada no repite	5	si trajo algo de antes de lo último que anunció la línea, el canal la repite sola
+teléfono	comandas sin versión esperada	8	si caen en él sólo las comandas, la comanda se ve y suena en menos de medio segundo
 teléfono	comandas esperan la anunciada y no la de mesas	1	las comandas esperan la versión que trajeron las mesas, no la que anunció la línea
-teléfono	no se comprueba que cuadren	4	si su copia es de hace un instante, la repetición ya trae la comanda
-teléfono	un servidor de antes cuenta como que no cuadra	1	con un servidor de antes, que no dice de qué versión son, no se lee de más
+teléfono	no se comprueba que cuadren	9	con un servidor de antes, que no dice de qué versión son las comandas, repite una vez por aviso y ni una más
 teléfono	cuadran con W/ en crudo	1	el borde debilita el ETag de las mesas y no la versión de las comandas: siguen siendo la misma
 teléfono	se comparte la lectura que no traía la versión	1	un aviso que llega con esa lectura en vuelo hace la suya: no gasta la repetición en una que no lo esperaba
 teléfono	recargar no dice qué espera	2	no pinta algo más viejo que lo que ya se ve, aunque lo conteste el worker atrasado
 teléfono	recargar no avisa al canal	2	si aun así las comandas las contestó una copia de hace un instante, se repite sola
 teléfono	releer no dice qué espera	1	dice con qué versión se quedó la pantalla: un worker atrasado no contesta con una más vieja
 teléfono	releer no avisa al canal	1	si trajo algo de antes de lo último que anunció la línea, el canal la repite sola
-teléfono	el comensal no manda la esperada	2	si la lectura no trae la versión anunciada (cayó en otro worker), repite una vez y no más
+teléfono	el comensal no manda la esperada	6	quien se sienta se ve aunque conteste el otro worker, atrasado, con una copia que leyó hace rato
 teléfono	http no manda la cabecera	4	si caen en él las dos lecturas, la comanda se ve y suena en menos de medio segundo
 teléfono	el panel no pasa la esperada	3	si caen en él las dos lecturas, la comanda se ve y suena en menos de medio segundo
 teléfono	la espera mínima no pasa de la puerta	1	tests/unit/test_version_esperada.py::test_el_telefono_espera_para_repetir_mas_que_la_puerta_del_servidor
 teléfono	al apagar no se quita la repetición	3	con la página oculta no repite
 teléfono	se lee con la página oculta o tras detener	1	el retroceso entre intentos y la espera del corte masivo no abren nada con la página oculta (c)
-servidor	sin puerta: toda copia que no es la esperada va a la base	13	test_la_puerta_cuenta_desde_que_empezo_a_leerse_la_copia
-servidor	la versión esperada no se mira	23	test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base
-servidor	puerta de 0.35 s, mayor que la espera del teléfono	6	test_el_telefono_espera_para_repetir_mas_que_la_puerta_del_servidor
+teléfono	no pinta ni suena si las mesas y las comandas no cuadran	4	en una sala que cambia entre lectura y lectura pinta lo que llega, repite una vez y lo deja al latido
+teléfono	el latido con otra versión no lee	8	la lectura de un aviso dice qué versión espera, y su repetición también; la de volver, la que se ve; las demás, ninguna
+teléfono	A1: la versión de la última respuesta, no de la suya	1	la hora y la versión son las de su propia respuesta, aunque otra petición conteste mientras baja el cuerpo
+teléfono	A1: la hora de la última respuesta, no de la suya	1	la hora y la versión son las de su propia respuesta, aunque otra petición conteste mientras baja el cuerpo
+teléfono	A2: se compara con lo que se anunció al pedirla	9	si la lectura del canal contesta después con algo más viejo, lo último que anunció la línea se vuelve a pedir
+teléfono	A2: sólo con lo último que dijo la línea	1	si la línea se corta con la lectura en vuelo, cuenta lo que se anunció al pedirla
+teléfono	A2: la repetición de una versión gasta la de la siguiente	2	un hola con la versión propia no la quita: puede ser de un worker atrasado
+teléfono	lo que dijo una línea cerrada sigue contando	3	con la página oculta no deja nada programado: al volver se lee de todos modos
+teléfono	lo de antes del cierre programado sigue contando	1	tampoco lo de la línea de antes del cierre programado, mientras el navegador reconecta
+teléfono	A3: la de volver no dice qué versión se ve	13	la lectura de un aviso dice qué versión espera, y su repetición también; la de volver, la que se ve; las demás, ninguna
+teléfono	la de volver en cola pierde que es de vuelta	1	aunque tenga que esperar a la que ya volaba
+teléfono	la de volver que falla pierde que es de vuelta	1	aunque falle y se reintente
+teléfono	«otra vez» pierde que es de vuelta	1	aunque haya que pedirla otra vez
+teléfono	tras `reemplazada`, la de volver no dice qué se ve	1	y también con la línea reemplazada por otra pestaña
+teléfono	A4: sin versión cuenta como que cuadra	3	con un servidor de antes, que no dice de qué versión son las comandas, repite una vez por aviso y ni una más
+teléfono	una versión que vuelve no estrena su repetición	1	una versión que vuelve (algo que se puso y se quitó) estrena su repetición con el aviso
+teléfono	un hola nuevo no estrena la repetición	1	una versión que ya gastó su repetición la estrena con una línea nueva que dice la misma
+teléfono	volver no estrena la repetición	1	una versión que ya gastó su repetición la estrena con volver a la red
+teléfono	lo que pinta la pantalla no estrena la repetición	1	lo que la pantalla leyó por su cuenta, si es más viejo que lo anunciado, se repite una vez
+teléfono	el hola tras un fallo no cuenta como anuncio	1	el hola que llega con una lectura fallida pendiente también es lo último que dijo la línea
+teléfono	B1: la que esperaba su turno sale con la página oculta	1	si se oculta con una lectura de la pantalla en vuelo y un aviso esperando su turno, no sale ninguna más
+teléfono	la vuelta no comparte la que ya volaba	1	si la pantalla ya estaba releyendo por su cuenta, la vuelta de la red comparte esa lectura
+teléfono	B4: el PIN en la marca	1	un PIN equivocado da un mensaje uniforme y se borra; el correcto lleva a las mesas, sin guardar el PIN
+teléfono	B4: el PIN en otra clave de localStorage	1	un PIN equivocado da un mensaje uniforme y se borra; el correcto lleva a las mesas, sin guardar el PIN
+teléfono	B4: el PIN en sessionStorage	1	un PIN equivocado da un mensaje uniforme y se borra; el correcto lleva a las mesas, sin guardar el PIN
+teléfono	B4: el PIN como si fuera la hora	63	una llamada que llega entre la lectura de las comandas y la de las mesas sale con el cambio de su versión
+teléfono	C5: un hola con la versión propia quita la repetición	1	un hola con la versión propia no la quita: puede ser de un worker atrasado
+teléfono	C5: una lectura de vuelta quita la repetición	1	tampoco la quita una lectura de vuelta que falla
+teléfono	C5: tras un 429 se relanza sin esperar	1	si a la lectura de la pantalla le contestan que espere, el aviso que la esperaba no pide otra antes de tiempo
+teléfono	C5: las comandas del panel pierden su versión	1	las comandas dicen de qué versión de las mesas son, con cambios y sin ellos
+servidor	sin puerta: toda copia que no es la esperada va a la base	18	test_la_repeticion_trae_lo_anunciado_con_dos_relojes_distintos[iguales]
+servidor	la versión esperada no se mira	28	test_la_repeticion_trae_lo_anunciado_con_dos_relojes_distintos[iguales]
+servidor	puerta de 0.35 s, mayor que la espera del teléfono	11	test_el_telefono_espera_para_repetir_mas_que_la_puerta_del_servidor
 servidor	puerta por la hora de guardar y no de empezar	1	test_una_lectura_en_curso_demasiado_vieja_se_espera_y_despues_se_hace_una_sola
 servidor	la espera ajena no mira la versión	1	test_una_lectura_en_curso_demasiado_vieja_se_espera_y_despues_se_hace_una_sola
 servidor	leer por la versión invalida la memoria	3	test_todos_los_que_esperan_la_misma_version_comparten_una_lectura
-servidor	se anuncia antes de tener conexión	2	test_quien_espera_el_pool_no_se_anuncia_y_no_hace_esperar_a_quien_ya_tiene_conexion
-servidor	rechaza con la copia de la memoria	8	test_un_aparato_recien_autorizado_entra_tambien_diciendo_que_espera
-servidor	una copia que rechaza cuenta como al día	1	test_sus_comandas_dicen_de_que_version_son_aunque_la_copia_de_este_worker_no_lo_tenga
-servidor	comandas no miran la esperada	8	test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base
-servidor	comandas no dicen su versión	14	test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base
-servidor	comandas repiten la esperada en vez de la suya	8	test_la_puerta_cuenta_desde_que_empezo_a_leerse_la_copia
-servidor	comparar con W/	4	test_la_copia_que_ya_es_la_esperada_no_se_vuelve_a_leer
-servidor	cabecera sin comprobar la forma	17	test_lo_que_no_tiene_forma_de_version_cuenta_como_si_no_viniera
-servidor	cabecera con match en vez de fullmatch	2	test_lo_que_no_tiene_forma_de_version_cuenta_como_si_no_viniera
-servidor	el piso no pasa la esperada	4	test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base
-servidor	el comensal no mira la esperada	4	test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base
 servidor	una foto vieja pisa a la más nueva	1	test_la_lectura_que_empezo_antes_y_termina_al_final_no_pisa_a_la_mas_nueva
+servidor	se anuncia antes de tener conexión	2	test_quien_espera_el_pool_no_se_anuncia_y_no_hace_esperar_a_quien_ya_tiene_conexion
+servidor	rechaza con la copia de la memoria	9	test_sus_comandas_dicen_de_que_version_son_aunque_la_copia_de_este_worker_no_lo_tenga
+servidor	una copia que rechaza cuenta como al día	1	test_sus_comandas_dicen_de_que_version_son_aunque_la_copia_de_este_worker_no_lo_tenga
+servidor	comandas no miran la esperada	9	test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base[/api/v1/op/comandas]
+servidor	comandas no dicen su versión	17	test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base[/api/v1/op/comandas]
+servidor	comandas repiten la esperada en vez de la suya	9	test_la_puerta_cuenta_desde_que_empezo_a_leerse_la_copia[/api/v1/op/comandas]
+servidor	comparar con W/	4	test_la_copia_que_ya_es_la_esperada_no_se_vuelve_a_leer[W/-/api/v1/op/mesas]
+servidor	cabecera sin comprobar la forma	17	test_lo_que_no_tiene_forma_de_version_cuenta_como_si_no_viniera[]
+servidor	cabecera con match en vez de fullmatch	2	test_lo_que_no_tiene_forma_de_version_cuenta_como_si_no_viniera["abc",
+servidor	el piso no pasa la esperada	4	test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base[/api/v1/op/mesas]
+servidor	el comensal no mira la esperada	4	test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base[/api/v1/p/sesion]
 servidor	no reintenta la lectura del reparto que falló	6	test_si_la_lectura_del_aviso_falla_una_vez_el_cambio_sale_igual
 servidor	la reintenta sin fin	2	test_si_la_lectura_del_aviso_falla_siempre_hay_un_solo_reintento
 servidor	el aviso que llega durante la lectura fallida no estrena su reintento	1	test_el_aviso_que_llega_durante_otra_lectura_estrena_su_reintento[la-primera]
 servidor	el aviso que llega durante un reintento fallido se pierde	1	test_el_aviso_que_llega_durante_otra_lectura_estrena_su_reintento[el-reintento-fallido]
 servidor	una lectura buena no olvida el fallo anterior	1	test_el_aviso_que_llega_durante_otra_lectura_estrena_su_reintento[el-reintento-bueno]
-teléfono	no pinta ni suena si las mesas y las comandas no cuadran	3	unas comandas más nuevas que las mesas se ven y suenan a la primera, y una sola vez
-teléfono	el latido con otra versión no lee	6	si la repetición tampoco la trae, el siguiente latido con esa versión vuelve a leer
+servidor	C1: la copia de la mesa lleva la hora de guardarla	2	test_la_copia_de_la_mesa_lleva_la_hora_en_que_empezo_a_leerse
+servidor	C3: unas comandas que no conocen a quien pide dan 500	2	test_unas_comandas_de_una_copia_que_no_lo_conoce_no_dicen_version
+servidor	C3: y dicen la versión que les pidieron	2	test_unas_comandas_sin_foto_no_dicen_la_version_de_nadie
+servidor	C5: una versión de 64 caracteres no cabe	1	test_una_version_con_forma_de_etag_se_usa
+servidor	C5: una versión con guion o guion bajo no vale	1	test_una_version_con_forma_de_etag_se_usa
+servidor	C5: una versión con mayúsculas no vale	1	test_una_version_con_forma_de_etag_se_usa
+servidor	C6: el servidor simulado, con otra puerta	1	test_los_servidores_simulados_del_telefono_tienen_la_misma_puerta
+servidor	C6: el servidor simulado reparte a otro ritmo	1	test_los_servidores_simulados_del_telefono_tienen_la_misma_puerta
+servidor	B3: la foto de otra clave sirve a quien esperaba	2	test_una_lectura_ajena_que_trae_la_foto_de_otro_no_sirve

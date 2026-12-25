@@ -32,8 +32,8 @@ const avanzar = (ms: number) =>
     await vi.advanceTimersByTimeAsync(ms);
   });
 
-function montar(preparar: (op: OpSimulado) => void = () => {}, opciones: Partial<OpcionesPedidosSimulado> & { ruta?: string } = {}) {
-  const op = crearServicioOpSimulado({ rol: 'capitan', linea: { modo: 'normal' } });
+function montar(preparar: (op: OpSimulado) => void = () => {}, opciones: Partial<OpcionesPedidosSimulado> & { ruta?: string; comandasSinVersion?: boolean } = {}) {
+  const op = crearServicioOpSimulado({ rol: 'capitan', linea: { modo: 'normal' }, comandasSinVersion: opciones.comandasSinVersion });
   preparar(op);
   const fetchSimulado = crearFetchPedidos(op, { rid: RID, ...opciones });
   const api = crearCliente({ token: () => 'token-de-lupe', fetch: fetchSimulado.buscar });
@@ -126,6 +126,19 @@ describe('el panel con el otro worker atrasado (T-4.87)', () => {
     await avanzar(500);
     expect(screen.getAllByText(/^Comanda lista/)).toHaveLength(1);
     expect(alerta.sonar).toHaveBeenCalledTimes(1);
+  });
+
+  // @ac AC-40.2
+  it('con un servidor de antes, que no dice de qué versión son las comandas, repite una vez por aviso y ni una más', async () => {
+    const { op, peticiones } = montar(() => {}, { comandasSinVersion: true });
+    const lecturas = () => peticiones.filter((p) => p.ruta === `${BASE}/mesas-vivo`).length;
+    await screen.findByRole('heading', { name: 'Mesas' });
+    await avanzar(1000);
+    const n = lecturas();
+    op.crearComanda(2);
+    await avanzar(5000);
+    expect(screen.getAllByText(/^Comanda lista/)).toHaveLength(1);
+    expect(lecturas()).toBe(n + 2);
   });
 });
 
@@ -644,6 +657,16 @@ describe('quien no es el dueño (decisión pendiente de Calvin: sólo el propiet
 });
 
 describe('el servicio del panel', () => {
+  // @ac AC-40.2
+  it('las comandas dicen de qué versión de las mesas son, con cambios y sin ellos', async () => {
+    const op = crearServicioOpSimulado({ rol: 'capitan' });
+    const s = crearServicioPedidos(crearCliente({ token: () => 'token-de-lupe', fetch: crearFetchPedidos(op, { rid: RID }).buscar }), RID);
+    const con = await s.comandas(null);
+    if (con.sinCambios) throw new Error('la primera trae los datos');
+    expect(con.version).toBe(op.etagMesas());
+    expect(await s.comandas(con.etag)).toMatchObject({ sinCambios: true, version: op.etagMesas() });
+  });
+
   // @ac AC-36.6
   it('cada acción va a `/admin/restaurantes/{rid}/pedidos` con el mismo cuerpo que en `/op`', async () => {
     const llamadas: [string, string, unknown][] = [];

@@ -14,6 +14,7 @@ import pytest
 from starlette.requests import Request
 
 from app.api.linea import CABECERA_VERSION, version_esperada
+from app.services import avisos
 from app.services.sesion import PUERTA_VERSION_S, CacheEstados, Vuelo
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -113,6 +114,15 @@ async def test_una_lectura_ajena_que_trae_la_foto_de_otro_no_sirve(con_version: 
     await primera
 
 
+def test_los_servidores_simulados_del_telefono_tienen_la_misma_puerta() -> None:
+    """Con otra cifra, las pruebas del teléfono repetirían contra un servidor que no existe."""
+    mocks = RAIZ / "frontend/src/mocks"
+    puerta = _constante(mocks / "workerAtrasado.ts", "PUERTA_VERSION_MS")
+    assert puerta == PUERTA_VERSION_S * 1000
+    reparto = _constante(mocks / "dosWorkers.ts", "INTERVALO_REPARTO_MS")
+    assert reparto == avisos.INTERVALO_LECTURA_RESTAURANTE_S * 1000
+
+
 def test_los_robots_de_carga_esperan_lo_mismo_que_el_telefono() -> None:
     robots = RAIZ / "pruebas/carga/lib/canal.mjs"
     for nombre in ("REPETIR_LECTURA_MS", "REPETIR_LECTURA_AZAR_MS"):
@@ -124,7 +134,14 @@ def _pide(valor: str | None) -> Request:
     return Request({"type": "http", "headers": cabeceras})
 
 
-@pytest.mark.parametrize("valor", ['"0123456789abcdef0123456789abcdef"', 'W/"0123abcd"'])
+@pytest.mark.parametrize(
+    "valor",
+    [
+        '"0123456789abcdef0123456789abcdef"',
+        'W/"0123abcd"',
+        '"' + "aZ09-_xY" * 8 + '"',  # 64, lo más largo que cabe, con todo lo que admite
+    ],
+)
 def test_una_version_con_forma_de_etag_se_usa(valor: str) -> None:
     assert version_esperada(_pide(valor)) == valor
 

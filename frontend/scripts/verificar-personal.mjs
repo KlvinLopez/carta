@@ -49,8 +49,8 @@
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
 import {
-  abrirNavegador, arrancarAtrasada, ATRASO_DEL_AVISO_MS, ComensalHttp, desviarLecturas, esperar as espera, esperarA, limpio, pedir, PersonalDeGuion,
-  PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, secreto, SLUG, unirseEnPantalla, WEBKIT,
+  abrirNavegador, arrancarAtrasada, ATRASO_DEL_AVISO_MS, ComensalHttp, desviarLecturas, enSuMemoria, esperar as espera, esperarA, limpio, pedir,
+  PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, secreto, sinEnterarse, SLUG, unirseEnPantalla, WEBKIT,
 } from './comun.mjs';
 
 const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
@@ -432,8 +432,8 @@ async function main() {
     const sigue = await pagina.getByRole('heading', { name: 'Mesas' }).waitFor({ timeout: 8000 }).then(() => true, () => false);
     anotar('D. la baja del aparato con la persona dentro la devuelve al aviso; la otra tablet sigue en las mesas', baja.estado < 300 && vuelve && sinPin && sigue, `baja ${baja.estado}, aviso ${vuelve}, sin PIN ${sinPin}, otra tablet ${sigue}`);
 
-    // L. El otro worker todavía no se enteró. Con la foto del piso ya en su memoria (la lee una vez antes): si no, leería la
-    // base y saldría bien sin probar nada.
+    // L. El otro worker todavía no se enteró. Con la foto del piso ya en su memoria (se le lee una vez antes): si no, leería
+    // la base. Y si no iba atrasado, o no le tocó ninguna lectura que dijera qué versión espera, el paso no probó nada: rojo.
     const atrasada = await arrancarAtrasada(servidor);
     await pagina.mouse.click(5, 5); // D recargó la página: sin un toque, el navegador no la deja sonar
     const tardanzas = [];
@@ -444,11 +444,10 @@ async function main() {
       await pide.agregar(platillo);
       const dejar = await desviarLecturas(servidor, pagina, atrasada, rutas);
       await espera(2000);
-      const enMemoria = await pagina.evaluate((ruta) => fetch(ruta).then((r) => r.status), rutas.at(-1));
+      await enSuMemoria(pagina, atrasada, rutas.at(-1));
       await espera(400);
       const sonaba = await pagina.evaluate(() => window.__tonos);
-      await pide.confirmar();
-      const t0 = Date.now();
+      const { atrasada: ibaAtrasada, en: t0 } = await sinEnterarse({ pagina, otra: atrasada, ruta: rutas.at(-1), dejar, escribir: () => pide.confirmar() });
       const tardo = { ver: null, sonar: null };
       await esperarA(
         async () => {
@@ -458,7 +457,7 @@ async function main() {
         },
         { plazo: 30_000, paso: 50 },
       );
-      tardanzas.push({ enMemoria, ...tardo });
+      tardanzas.push({ ibaAtrasada, leTocaron: dejar.cuantas(), ...tardo });
       await dejar();
     }
 
@@ -472,16 +471,14 @@ async function main() {
     const servidaM = await listaM.waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
     await pideM.agregar(platillo);
     const alAtrasado = ['/api/v1/op/mesas', '/api/v1/op/comandas'];
-    let dejarM = await desviarLecturas(servidor, pagina, atrasada, alAtrasado);
     await espera(2000);
-    const enMemoriaM = await pagina.evaluate((rutas) => Promise.all(rutas.map((ruta) => fetch(ruta).then((r) => r.status))), alAtrasado);
-    await dejarM(); // la comanda la lee del que va al día
+    for (const ruta of alAtrasado) await enSuMemoria(pagina, atrasada, ruta);
     await espera(400);
     const sonabaM = await pagina.evaluate(() => window.__tonos);
-    await pideM.confirmar();
-    const confirmadaM = Date.now();
+    // La comanda la lee del que va al día: todavía no se desvía nada.
+    const { atrasada: ibaAtrasadaM, en: confirmadaM } = await sinEnterarse({ pagina, otra: atrasada, ruta: '/api/v1/op/comandas', escribir: () => pideM.confirmar() });
     const seVioM = await esperarA(() => listaM.isVisible(), { plazo: 5000, paso: 10 }).then(() => Date.now() - confirmadaM, () => null);
-    dejarM = await desviarLecturas(servidor, pagina, atrasada, alAtrasado);
+    const dejarM = await desviarLecturas(servidor, pagina, atrasada, alAtrasado);
     await pagina.evaluate(() => window.dispatchEvent(new Event('online')));
     const volvioM = Date.now() - confirmadaM;
     let sinVerseM = 0;
@@ -491,12 +488,14 @@ async function main() {
     }
     const sonoM = (await pagina.evaluate(() => window.__tonos)) - sonabaM;
     await dejarM();
-    // Si la red «volvió» cuando el atrasado ya se había enterado, el paso no probó nada: tampoco vale.
-    const probadoM = servidaM && enMemoriaM.every((e) => e === 200) && seVioM !== null && volvioM < ATRASO_DEL_AVISO_MS - 100;
-    anotar('M. al volver la red con el otro worker atrasado, la comanda que ya se veía no desaparece ni suena otra vez', probadoM && sinVerseM === 0 && sonoM === 2, `se vio a los ${seVioM} ms, la red volvió a los ${volvioM} ms, ${sinVerseM} miradas sin verla, ${sonoM} tonos`);
+    // Si la red «volvió» cuando el atrasado ya se había enterado, el paso tampoco probó nada.
+    const ejercidoM = ibaAtrasadaM && dejarM.cuantas() > 0 && volvioM < ATRASO_DEL_AVISO_MS - 100;
+    const probadoM = servidaM && seVioM !== null && ejercidoM;
+    anotar('M. al volver la red con el otro worker atrasado, la comanda que ya se veía no desaparece ni suena otra vez', probadoM && sinVerseM === 0 && sonoM === 2, `${ejercidoM ? '' : 'no se ejerció el atraso: '}se vio a los ${seVioM} ms, la red volvió a los ${volvioM} ms, ${sinVerseM} miradas sin verla, ${sonoM} tonos`);
     await atrasada.detener();
-    const aTiempo = (t) => t.enMemoria === 200 && t.ver !== null && t.ver < 5000 && t.sonar !== null && t.sonar < 5000;
-    anotar('L. con el otro worker atrasado, una comanda nueva se ve y suena en menos de 5 s', tardanzas.every(aTiempo), `[las dos lecturas | sólo comandas] ${JSON.stringify(tardanzas)}`);
+    const ejercidoL = tardanzas.every((t) => t.ibaAtrasada && t.leTocaron > 0);
+    const aTiempo = (t) => t.ver !== null && t.ver < 5000 && t.sonar !== null && t.sonar < 5000;
+    anotar('L. con el otro worker atrasado, una comanda nueva se ve y suena en menos de 5 s', ejercidoL && tardanzas.every(aTiempo), `${ejercidoL ? '' : 'no se ejerció el atraso: '}[las dos lecturas | sólo comandas] ${JSON.stringify(tardanzas)}`);
 
     // I. «Usar este teléfono»: el dueño, desde su panel, en el teléfono que tiene en la mano.
     const rid = servidor.sql(`select id from restaurante where slug = '${SLUG}'`);

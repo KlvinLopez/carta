@@ -153,12 +153,12 @@ export class Personal extends Pantalla {
       this.etagComandas = c.cabeceras.etag ?? null;
     }
     this.pendientes.alLeer(r.inicio, performance.now());
-    // Un servidor de antes no lo dice (`undefined`): cuadran. Se cuenta también con el teléfono de
-    // antes, que no lo mira: ésas son las que él habría dado por buenas.
+    // Un servidor de antes no lo dice (`undefined`): no cuadran, y no se cuenta. Sí se cuenta con el
+    // teléfono de antes, que no lo mira: ésas son las que él habría dado por buenas.
     const deQueVersion = c.cabeceras["x-carta-version"];
-    const mismoPiso = deQueVersion === undefined || mismaVersion(deQueVersion, delPiso);
+    const mismoPiso = deQueVersion !== undefined && mismaVersion(deQueVersion, delPiso);
     if (deQueVersion !== undefined) this.med.contar("piso_leido");
-    if (!mismoPiso) this.med.contar(`piso_sin_cuadrar_${cualEsMasVieja(r, c)}`);
+    if (deQueVersion !== undefined && !mismoPiso) this.med.contar(`piso_sin_cuadrar_${cualEsMasVieja(r, c)}`);
     const cuadran = TELEFONO_DE_ANTES || mismoPiso;
     return { tipo: "ok", etag: cuadran ? delPiso : null };
   }

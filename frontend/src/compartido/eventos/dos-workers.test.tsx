@@ -105,13 +105,17 @@ async function corrida(semilla: number, atrasoMs: number, montar: (m: Mundo) => 
   const p = montar(mundo);
   await avanzar(2000);
   let retrocesos = 0;
+  let porAvisoViejo = 0;
   let visto = p.seVe();
   /** Avanza mirando cada poco si algo que ya se veía dejó de verse. */
   const pasar = async (ms: number) => {
     for (let t = 0; t < ms; t += 25) {
       await avanzar(Math.min(25, ms - t));
       const ahora = p.seVe();
-      if (ahora.some((v, i) => (v ?? 0) < (visto[i] ?? 0))) retrocesos += 1;
+      if (ahora.some((v, i) => (v ?? 0) < (visto[i] ?? 0))) {
+        retrocesos += 1;
+        if (mundo.avisoViejo()) porAvisoViejo += 1;
+      }
       visto = ahora;
     }
   };
@@ -135,7 +139,7 @@ async function corrida(semilla: number, atrasoMs: number, montar: (m: Mundo) => 
   const falta = () => p.seVe().some((v) => v !== mundo.version());
   const atorada = falta();
   await avanzar(27_000);
-  const r = { semilla, atrasoMs, atorada, trasElLatido: falta(), retrocesos, sonidosDeMas: Math.max(0, p.sonidos() - (mundo.version() - 1)), ...mundo.cuentas() };
+  const r = { semilla, atrasoMs, atorada, trasElLatido: falta(), retrocesos, porAvisoViejo, sonidosDeMas: Math.max(0, p.sonidos() - (mundo.version() - 1)), ...mundo.cuentas() };
   p.desmontar();
   suyo.mockRestore();
   return r;
@@ -154,7 +158,7 @@ describe('dos workers, uno atrasado, y todo lo que puede pasar a la vez', () => 
     for (let s = 1; s <= CORRIDAS; s++) todas.push(await corrida(s, atrasoMs, montar));
     const suma = (f: (r: (typeof todas)[number]) => number) => todas.reduce((a, r) => a + f(r), 0);
     if (SALIDA) {
-      const linea = { pantalla: nombre, atrasoMs, corridas: CORRIDAS, atoradas: suma((r) => +r.atorada), trasElLatido: suma((r) => +r.trasElLatido), retrocesos: suma((r) => r.retrocesos), sonidosDeMas: suma((r) => r.sonidosDeMas), peticiones: suma((r) => r.peticiones), deLaBase: suma((r) => r.deLaBase) };
+      const linea = { pantalla: nombre, atrasoMs, corridas: CORRIDAS, atoradas: suma((r) => +r.atorada), trasElLatido: suma((r) => +r.trasElLatido), retrocesos: suma((r) => r.retrocesos), porAvisoViejo: suma((r) => r.porAvisoViejo), sonidosDeMas: suma((r) => r.sonidosDeMas), peticiones: suma((r) => r.peticiones), deLaBase: suma((r) => r.deLaBase) };
       appendFileSync(SALIDA, `${JSON.stringify(linea)}\n`);
       return;
     }

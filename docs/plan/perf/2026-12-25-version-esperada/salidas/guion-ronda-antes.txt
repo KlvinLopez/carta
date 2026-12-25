@@ -1,0 +1,1 @@
+En la sesión, Chromium: M. al volver la red con el otro worker atrasado, la comanda que ya se veía no desaparece ni suena otra vez (se vio a los 57 ms, la red volvió a los 62 ms, 133 miradas sin verla, 2 tonos)

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { validador } from '../../admin/gestion/utilesContrato';
 import api from '../../mocks/openapi.json';
 import { CODIGO_SEMILLA, crearServicioEntradaSimulado, errorSimulado, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
+import { PUERTA_VERSION_MS } from '../../mocks/workerAtrasado';
 import type { FaseMesa } from '../canal/fase';
 import { crearServicioEntrada, RUTA_EVENTOS_COMENSAL } from './servicio';
 import { PantallaEntrada } from './PantallaEntrada';
@@ -74,6 +75,29 @@ describe('la mesa por el canal de avisos', () => {
     expect(lecturas(sim)).toBe(n + 2);
     // Y las dos dijeron qué versión esperan (T-4.87): la del worker atrasado sale de la base.
     expect(esperadas.slice(-2)).toEqual(['"version-de-otro-worker"', '"version-de-otro-worker"']);
+  });
+
+  // @ac AC-02.3
+  // @ac AC-40.2
+  it.each([
+    ['hace rato', 1000, 50],
+    ['hace un instante', 0, 500],
+  ])('quien se sienta se ve aunque conteste el otro worker, atrasado, con una copia que leyó %s', async (_nombre, edadMs, enMs) => {
+    const { sim } = await montar({ linea: { modo: 'normal' } });
+    await waitFor(() => expect(screen.getByText('Comensal 1')).toBeInTheDocument());
+    const { estado } = sim.servicio;
+    const leer = async () => ({ empezo: Date.now(), r: await estado(null, new AbortController().signal) });
+    let copia = await leer();
+    // Lo que hace el servidor (`sesion.Vuelo`): su copia, salvo que le digan otra versión y ya no sea de ahora mismo.
+    sim.servicio.estado = async (_etag, _signal, esperada) => {
+      const esEsa = !copia.r.sinCambios && copia.r.etag === esperada;
+      if (esperada && !esEsa && Date.now() - copia.empezo >= PUERTA_VERSION_MS) copia = await leer();
+      return copia.r;
+    };
+    await avanzar(edadMs);
+    sim.sentarOtro();
+    await avanzar(enMs);
+    expect(screen.getByText('2 personas en la mesa')).toBeInTheDocument();
   });
 
   // @ac AC-40.5

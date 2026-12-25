@@ -13,7 +13,7 @@ const n = (x) => (x === null || x === undefined ? "—" : x.toLocaleString("en-U
 const tabla = (cabeza, filas) => [`| ${cabeza.join(" | ")} |`, `|${cabeza.map(() => "---").join("|")}|`, ...filas.map((f) => `| ${f.join(" | ")} |`)].join("\n");
 const suma = (contadores, casa) => Object.entries(contadores).reduce((t, [k, v]) => (casa(k) ? t + v : t), 0);
 
-const QUIEN = { antes: "Antes", despues: "Después", "telefono-de-antes": "Servidor nuevo, teléfono de antes", "un-worker": "Después, con un solo worker" };
+const QUIEN = { antes: "Antes", despues: "Después", "telefono-de-antes": "Servidor nuevo, teléfono de antes", "un-worker": "Después, con un solo worker", ronda: "Con la ronda de revisión" };
 const corridas = (escenario) =>
   fs.readdirSync(path.join(AQUI, "salidas")).filter((f) => f.startsWith(`${escenario}-`) && f.endsWith(".json")).sort()
     .map((f) => ({ quien: QUIEN[f.slice(escenario.length + 1).replace(/(-\d+)?\.json$/, "")], d: json(f) }));
@@ -48,6 +48,7 @@ const [reutilizadas, nuevas] = ["conexiones-reutilizadas.txt", "conexiones-nueva
 const pares = corridas("pares");
 const P = salas[0].d.params;
 const despues = salas.filter((s) => s.quien === QUIEN.despues);
+const conRonda = salas.filter((s) => s.quien === QUIEN.ronda);
 const total = (lista, campo) => lista.reduce((t, s) => t + s[campo], 0);
 const pct = (a, b) => `${n(a)} de ${n(b)} (${n((100 * a) / b)} %)`;
 
@@ -74,9 +75,42 @@ Con las mesas viejas, lo que llega se pinta y suena a la primera, el teléfono n
 
 `;
 
+const azares = [["Antes", "antes"], ["Lo que se revisó", "revisado"], [QUIEN.ronda, "ronda"]].flatMap(([quien, f]) => lineas(`azar-${f}.jsonl`).map((d) => ({ quien, ...d })));
+const deLaRonda = azares.filter((a) => a.quien === QUIEN.ronda);
+const deTodas = (lista, campo) => lista.reduce((t, a) => t + a[campo], 0);
+
+const seccionRonda = `## Lo que encontró la revisión: tres huecos en el teléfono
+
+La garantía del servidor aguantó. En el teléfono había tres maneras de quedarse con lo viejo que ni las pruebas ni los pasos del navegador ejercitaban, porque dependen del orden en que llegan las respuestas:
+
+1. **Otra respuesta borraba la versión.** La hora del servidor y \`X-Carta-Version\` de una lectura se guardaban en una variable común a todo el servicio del personal. Si la respuesta de otra petición («Atender») llegaba mientras bajaba el cuerpo de las comandas, la versión desaparecía y las dos lecturas se daban por cuadradas sin serlo. Ahora salen de su propia respuesta, y unas comandas que no dicen de qué versión son no cuadran: cuestan una repetición por aviso y una lectura por latido.
+2. **Un aviso que no pedía nada se olvidaba.** Al terminar, la lectura se comparaba con lo que se anunció al pedirla. Si mientras volaba llegó otro aviso, y la pantalla ya tenía esa versión por su cuenta, nadie leía por él; después la lectura que volaba pintaba algo más viejo.
+3. **Al volver la red o la app, la lectura no decía nada.** Si le contestaba el worker atrasado, la comanda que ya se veía desaparecía hasta el latido.
+
+Los dos últimos son la misma regla, escrita una vez en \`canal.ts\`: una lectura que termina se compara con lo último que dijo la línea viva y, si no lo trae, se repite una vez. La de volver, además, dice qué versión se ve.
+
+**El tercero, en el navegador** (paso M de \`verificar-personal.mjs\`, el otro worker atrasado 700 ms y el evento \`online\`), con el código que se revisó:
+
+${salida("guion-ronda-antes.txt").trim().split("\n").map((l) => `- ${l}`).join("\n")}
+
+Con el arreglo, en verde. El segundo no se deja provocar en el navegador sin fabricarlo: hay que ordenar a mano cuatro respuestas y que el worker atrasado tenga justo la foto de en medio. Lo cubren las pruebas con los hooks de verdad y las corridas de abajo.
+
+**Corridas al azar** (\`frontend/src/compartido/eventos/dos-workers.test.tsx\`): \`usePiso\` y \`useEntrada\` de verdad contra dos workers simulados, uno atrasado, mientras entran cambios, la pantalla actúa, vuelve la red, se oculta y vuelve la app y se corta la línea. Los sucesos van apretados a propósito: **no es una frecuencia de la vida real**. Son ${n(azares[0].corridas)} corridas por renglón, las mismas semillas para los tres códigos. «Atorada» es que 5 s después del último suceso la pantalla no enseña lo que hay.
+
+${tabla(
+  ["Código", "Pantalla", "Atraso", "Atoradas a los 5 s", "Siguen tras el latido", "Veces que algo visto se dejó de ver un momento", "… porque la línea anunció una versión vieja", "Avisos sonoros de más", "Lecturas"],
+  azares.map((a) => [a.quien, a.pantalla, `${a.atrasoMs} ms`, n(a.atoradas), n(a.trasElLatido), n(a.retrocesos), a.quien === "Antes" ? "—" : n(a.porAvisoViejo), a.pantalla === "el piso" ? n(a.sonidosDeMas) : "—", n(a.peticiones)]),
+)}
+
+**Lo que queda:** ${n(deTodas(deLaRonda, "retrocesos"))} parpadeos en ${n(deTodas(deLaRonda, "corridas"))} corridas, y se arreglan solos. En ${n(deTodas(deLaRonda, "porAvisoViejo"))} es la propia línea, abierta en el worker atrasado, la que anuncia una versión vieja: el teléfono la pide y se la dan, hasta que ese worker procesa el aviso siguiente. Los \`ETag\` no dicen cuál es más nuevo, así que el teléfono no lo puede saber.
+
+**Lo que no cambia:** el respaldo, el sondeo y la lectura de antes de recrear una línea siguen sin esperar ninguna versión, así que un corte masivo cuesta lo mismo (abajo, medido otra vez).
+
+`;
+
 const texto = `# La lectura dice qué versión espera (T-4.87)
 
-Escrito por [\`2026-12-25-version-esperada/informe.mjs\`](2026-12-25-version-esperada/informe.mjs) con las corridas de [\`salidas/\`](2026-12-25-version-esperada/salidas/). El «antes» es \`master\` en \`0bdb8b5\` y el «después», la rama de la tarea. Todo se midió el 25 de diciembre de 2026 en el contenedor de la sesión: dos workers de uvicorn en los núcleos 0 y 1, los robots en el 2 y PostgreSQL 16 sin fijar. **No es Railway:** sirve para comparar el antes y el después.
+Escrito por [\`2026-12-25-version-esperada/informe.mjs\`](2026-12-25-version-esperada/informe.mjs) con las corridas de [\`salidas/\`](2026-12-25-version-esperada/salidas/). El «antes» es \`master\` en \`0bdb8b5\` y el «después», la rama de la tarea en \`552c577\`, antes de la ronda de revisión; lo medido después de ella lo dice. Todo se midió el 25 de diciembre de 2026 en el contenedor de la sesión: dos workers de uvicorn en los núcleos 0 y 1, los robots en el 2 y PostgreSQL 16 sin fijar. **No es Railway:** sirve para comparar el antes y el después.
 
 ## Con un worker atrasado 700 ms, en el navegador
 
@@ -84,9 +118,15 @@ Los pasos nuevos de \`verificar-eventos.mjs\` y \`verificar-personal.mjs\`, tal 
 
 ${salida("guiones-antes.txt").trim().split("\n").map((l) => `- ${l}`).join("\n")}
 
-El plazo es de 5 s (AC-40.2 y AC-13.4). \`null\` es que no pasó en los 30 s que espera el guion. Con el código nuevo los tres pasos salen en verde en los dos motores.
+El plazo es de 5 s (AC-40.2 y AC-13.4). \`null\` es que no pasó en los 30 s que espera el guion. Con el código nuevo, en verde en los dos motores:
 
-## Una sala llena
+${salida("guiones-despues.txt").trim().split("\n").map((l) => `- ${l}`).join("\n")}
+
+**Un verde que no prueba nada también es rojo.** Los pasos comprueban que el otro worker seguía contestando lo de antes 100 ms después de la escritura, y que le tocó alguna lectura que decía qué versión espera. Con un servidor que no mira la versión, lo que sale es distinto según haya atraso o no:
+
+${salida("guiones-control.txt").trim().split("\n").map((l) => `- ${l}`).join("\n")}
+
+${seccionRonda}## Una sala llena
 
 Escenario \`sabado\`: ${P.restaurantes} restaurante, ${P.mesas} mesas, ${P.por_mesa} por mesa, ${P.pantallas} pantallas del personal, ${salas[0].d.duracion_s} s de medida tras ${salas[0].d.calentar_s} s de calentar. «A la base por no traer la versión» son las lecturas que este cambio añade: la copia del worker era vigente y no era la esperada.
 
@@ -95,7 +135,7 @@ ${tabla(
   salas.map((s) => [s.quien, n(s.d.peticiones), s.errores, `${n(s.d.cpu.api_pct_de_2_nucleos)} %`, `${n(s.d.cpu.api_pct_pico_5s)} %`, `${n(s.d.cpu.pg_pct_de_1_nucleo)} %`, n(s.piso), n(s.pisoForzadas), n(s.mesa), n(s.mesaForzadas), n(s.sql)]),
 )}
 
-En las corridas de «Después», las lecturas que fueron a la base por esto son ${pct(total(despues, "pisoForzadas"), total(despues, "piso"))} del piso y ${pct(total(despues, "mesaForzadas"), total(despues, "mesa"))} de la mesa.
+En las corridas de «Después», las lecturas que fueron a la base por esto son ${pct(total(despues, "pisoForzadas"), total(despues, "piso"))} del piso y ${pct(total(despues, "mesaForzadas"), total(despues, "mesa"))} de la mesa; con la ronda de revisión, ${pct(total(conRonda, "pisoForzadas"), total(conRonda, "piso"))} y ${pct(total(conRonda, "mesaForzadas"), total(conRonda, "mesa"))}.
 
 ${salas.some((s) => s.errores !== "0") ? `Un «→ 0» es una petición sin respuesta; de ésa no quedó el código. Lo más probable es el fallo del robot que sí se comprobó con \`corte.mjs\`: reutilizar una conexión justo cuando uvicorn la cierra por llevar 5 s quieta. Reutilizándolas, ${reutilizadas.fallos.length} fallos en ${reutilizadas.rafagas} ráfagas, ${reutilizadas.fallos.every((l) => l === "ERROR ECONNRESET reusada true") ? "todos \`ECONNRESET\` en una conexión reutilizada" : "DE VARIAS CLASES"}; con conexiones nuevas, ${nuevas.fallos.length} en ${nuevas.rafagas}.\n\n` : ""}**Cuánto tarda otro comensal en ver lo que alguien agregó**, mirando si ya lo tiene en su pantalla y no sólo si leyó:
 

@@ -379,4 +379,30 @@ describe('al volver la red o la app', () => {
     await avanzar(5000);
     expect(pedidas).toBe(1);
   });
+
+  // @ac AC-40.5
+  it('si a la lectura de la pantalla le contestan que espere, el aviso que la esperaba no pide otra antes de tiempo', async () => {
+    const { op, u } = await montar({ sembrar: { llamadas: [2] } });
+    await avanzar(1000);
+    const { mesas } = op.servicio;
+    let soltar = () => {};
+    const compuerta = new Promise<void>((r) => (soltar = r));
+    let pedidas = 0;
+    op.servicio.mesas = async (...a) => {
+      pedidas += 1;
+      if (pedidas > 1) return mesas(...a);
+      await compuerta;
+      throw new ErrorApi(429, 'DEMASIADAS_PETICIONES', 'x', {}, null, 20);
+    };
+    op.fallarSiguiente('atenderLlamada', new ErrorApi(409, 'LLAMADA_YA_ATENDIDA', 'x'));
+    await u.click(screen.getByRole('button', { name: 'Atender la llamada de la mesa 2' }));
+    await avanzar(50);
+    op.crearComanda(3);
+    await avanzar(50);
+    soltar();
+    await avanzar(19_000);
+    expect([pedidas, lista()]).toEqual([1, 0]);
+    await avanzar(2000);
+    expect(lista()).toBe(1); // y lo que esperaba no se pierde
+  });
 });

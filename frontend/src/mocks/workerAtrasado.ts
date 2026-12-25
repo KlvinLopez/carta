@@ -2,7 +2,7 @@ import type { ComandasOp, Leida, MesasOp } from '../personal/servicio';
 import type { OpSimulado } from './servicioOpSimulado';
 
 /** Lo que el servidor da por buena una copia que no es la versión esperada (`PUERTA_VERSION_S`, `app/services/sesion.py`). */
-const PUERTA_VERSION_MS = 250;
+export const PUERTA_VERSION_MS = 250;
 
 export interface WorkerAtrasado {
   /** Cuántas veces leyó la base porque no tenía la versión que le pidieron. */

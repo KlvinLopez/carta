@@ -1,7 +1,6 @@
 import { FuenteSimulada } from './lineaSimulada';
+import { PUERTA_VERSION_MS } from './workerAtrasado';
 
-/** Lo que el servidor da por buena una copia que no es la versión esperada (`PUERTA_VERSION_S`, `app/services/sesion.py`). */
-const PUERTA_VERSION_MS = 250;
 /** Entre dos repartos de avisos de un restaurante (`INTERVALO_LECTURA_RESTAURANTE_S`, `app/services/avisos.py`). */
 const INTERVALO_REPARTO_MS = 500;
 const LATIDO_MS = 25_000;
@@ -40,6 +39,7 @@ export function crearDosWorkers({ azar, atrasoMs }: { azar: () => number; atraso
   let version = 1;
   let peticiones = 0;
   let deLaBase = 0;
+  let avisoViejo = false;
 
   const atrasado = azar() < 0.5 ? 0 : 1;
   const workers = [0, 1].map((i) => ({
@@ -118,6 +118,8 @@ export function crearDosWorkers({ azar, atrasoMs }: { azar: () => number; atraso
   return {
     version: () => version,
     etag: () => etagDe(version),
+    /** La última respuesta traía justo la versión que se pidió, y ésa ya era vieja: la anunció la línea del atrasado. */
+    avisoViejo: () => avisoViejo,
     cuentas: () => ({ peticiones, deLaBase }),
     escribir: () => escribir(),
     /** Una acción de esta pantalla: la atiende cualquier worker. */
@@ -135,6 +137,7 @@ export function crearDosWorkers({ azar, atrasoMs }: { azar: () => number; atraso
         await ida;
         const c = await foto(alguno(), esperada ?? null);
         await esperar(deIda());
+        avisoViejo = c.version < version && esperada === etagDe(c.version);
         return { version: c.version, etag: etagDe(c.version) };
       };
       return Promise.race([contestar(), abortada]);

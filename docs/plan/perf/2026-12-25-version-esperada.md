@@ -1,18 +1,69 @@
 # La lectura dice qué versión espera (T-4.87)
 
-Escrito por [`2026-12-25-version-esperada/informe.mjs`](2026-12-25-version-esperada/informe.mjs) con las corridas de [`salidas/`](2026-12-25-version-esperada/salidas/). El «antes» es `master` en `0bdb8b5` y el «después», la rama de la tarea. Todo se midió el 25 de diciembre de 2026 en el contenedor de la sesión: dos workers de uvicorn en los núcleos 0 y 1, los robots en el 2 y PostgreSQL 16 sin fijar. **No es Railway:** sirve para comparar el antes y el después.
+Escrito por [`2026-12-25-version-esperada/informe.mjs`](2026-12-25-version-esperada/informe.mjs) con las corridas de [`salidas/`](2026-12-25-version-esperada/salidas/). El «antes» es `master` en `0bdb8b5` y el «después», la rama de la tarea en `552c577`, antes de la ronda de revisión; lo medido después de ella lo dice. Todo se midió el 25 de diciembre de 2026 en el contenedor de la sesión: dos workers de uvicorn en los núcleos 0 y 1, los robots en el 2 y PostgreSQL 16 sin fijar. **No es Railway:** sirve para comparar el antes y el después.
 
 ## Con un worker atrasado 700 ms, en el navegador
 
 Los pasos nuevos de `verificar-eventos.mjs` y `verificar-personal.mjs`, tal como salieron con el código de antes. El paso L se repitió en la sesión con el guion corregido: en la CI le faltaba un toque en la pantalla y sin él ningún navegador deja sonar, así que su «sonar» no decía nada.
 
-- CI, Chromium: un cambio se ve en menos de 5 s aunque el otro worker, atrasado, conteste todas las lecturas (en su memoria 200, visto true a los 25064 ms, lecturas a los 10, 316, 25010 ms)
-- CI, Chromium: un cambio que pasó con la app oculta se ve en menos de 5 s al volver, aunque conteste el otro worker, atrasado (en su memoria 200, visto true a los 25045 ms, lecturas a los 3, 21, 332, 25020 ms)
-- CI, WebKit: un cambio se ve en menos de 5 s aunque el otro worker, atrasado, conteste todas las lecturas (en su memoria 200, visto true a los 25069 ms, lecturas a los 9, 313, 25009 ms)
-- CI, WebKit: un cambio que pasó con la app oculta se ve en menos de 5 s al volver, aunque conteste el otro worker, atrasado (en su memoria 200, visto true a los 25033 ms, lecturas a los 3, 15, 320, 25016 ms)
+- CI, Chromium, trabajo 160026418070 (`d457707`): un cambio se ve en menos de 5 s aunque el otro worker, atrasado, conteste todas las lecturas (en su memoria 200, visto true a los 25064 ms, lecturas a los 10, 316, 25010 ms)
+- CI, Chromium, trabajo 160026418070 (`d457707`): un cambio que pasó con la app oculta se ve en menos de 5 s al volver, aunque conteste el otro worker, atrasado (en su memoria 200, visto true a los 25045 ms, lecturas a los 3, 21, 332, 25020 ms)
+- CI, WebKit, trabajo 160026418211 (`d457707`): un cambio se ve en menos de 5 s aunque el otro worker, atrasado, conteste todas las lecturas (en su memoria 200, visto true a los 25069 ms, lecturas a los 9, 313, 25009 ms)
+- CI, WebKit, trabajo 160026418211 (`d457707`): un cambio que pasó con la app oculta se ve en menos de 5 s al volver, aunque conteste el otro worker, atrasado (en su memoria 200, visto true a los 25033 ms, lecturas a los 3, 15, 320, 25016 ms)
 - En la sesión, Chromium: L. con el otro worker atrasado, una comanda nueva se ve y suena en menos de 5 s ([las dos lecturas | sólo comandas] [{"enMemoria":200,"ver":25169,"sonar":25171},{"enMemoria":200,"ver":null,"sonar":null}])
 
-El plazo es de 5 s (AC-40.2 y AC-13.4). `null` es que no pasó en los 30 s que espera el guion. Con el código nuevo los tres pasos salen en verde en los dos motores.
+El plazo es de 5 s (AC-40.2 y AC-13.4). `null` es que no pasó en los 30 s que espera el guion. Con el código nuevo, en verde en los dos motores:
+
+- CI, Chromium, trabajo 160074746718 (`552c577`, antes de la ronda de revisión): verificar-eventos, 18 pasos, 0 saltados; verificar-personal, 12 pasos, 0 saltados
+- CI, WebKit, trabajo 160074746829 (`552c577`, antes de la ronda de revisión): verificar-eventos, 18 pasos, 0 saltados; verificar-personal, 12 pasos, 0 saltados
+
+**Un verde que no prueba nada también es rojo.** Los pasos comprueban que el otro worker seguía contestando lo de antes 100 ms después de la escritura, y que le tocó alguna lectura que decía qué versión espera. Con un servidor que no mira la versión, lo que sale es distinto según haya atraso o no:
+
+- El otro worker, sin ningún atraso: un cambio se ve en menos de 5 s aunque el otro worker, atrasado, conteste todas las lecturas (no se ejerció el atraso: el otro iba atrasado false, le tocaron 1, visto true a los 193 ms, lecturas a los 18 ms)
+- El otro worker, sin ningún atraso: un cambio que pasó con la app oculta se ve en menos de 5 s al volver, aunque conteste el otro worker, atrasado (no se ejerció el atraso: el otro iba atrasado false, le tocaron 1, visto true a los 189 ms, lecturas a los 132 ms)
+- El otro worker, sin ningún atraso: M. al volver la red con el otro worker atrasado, la comanda que ya se veía no desaparece ni suena otra vez (no se ejerció el atraso: se vio a los 137 ms, la red volvió a los 142 ms, 0 miradas sin verla, 2 tonos)
+- El otro worker, sin ningún atraso: L. con el otro worker atrasado, una comanda nueva se ve y suena en menos de 5 s (no se ejerció el atraso: [las dos lecturas | sólo comandas] [{"ibaAtrasada":false,"leTocaron":4,"ver":202,"sonar":204},{"ibaAtrasada":false,"leTocaron":2,"ver":195,"sonar":196}])
+- El otro worker, atrasado: un cambio se ve en menos de 5 s aunque el otro worker, atrasado, conteste todas las lecturas (el otro iba atrasado true, le tocaron 3, visto true a los 25089 ms, lecturas a los 22, 449, 25021 ms)
+- El otro worker, atrasado: un cambio que pasó con la app oculta se ve en menos de 5 s al volver, aunque conteste el otro worker, atrasado (el otro iba atrasado true, le tocaron 4, visto true a los 25193 ms, lecturas a los 111, 135, 555, 25135 ms)
+- El otro worker, atrasado: M. al volver la red con el otro worker atrasado, la comanda que ya se veía no desaparece ni suena otra vez (se vio a los 115 ms, la red volvió a los 120 ms, 135 miradas sin verla, 2 tonos)
+- El otro worker, atrasado: L. con el otro worker atrasado, una comanda nueva se ve y suena en menos de 5 s ([las dos lecturas | sólo comandas] [{"ibaAtrasada":true,"leTocaron":10,"ver":25113,"sonar":25114},{"ibaAtrasada":true,"leTocaron":6,"ver":25101,"sonar":25102}])
+
+## Lo que encontró la revisión: tres huecos en el teléfono
+
+La garantía del servidor aguantó. En el teléfono había tres maneras de quedarse con lo viejo que ni las pruebas ni los pasos del navegador ejercitaban, porque dependen del orden en que llegan las respuestas:
+
+1. **Otra respuesta borraba la versión.** La hora del servidor y `X-Carta-Version` de una lectura se guardaban en una variable común a todo el servicio del personal. Si la respuesta de otra petición («Atender») llegaba mientras bajaba el cuerpo de las comandas, la versión desaparecía y las dos lecturas se daban por cuadradas sin serlo. Ahora salen de su propia respuesta, y unas comandas que no dicen de qué versión son no cuadran: cuestan una repetición por aviso y una lectura por latido.
+2. **Un aviso que no pedía nada se olvidaba.** Al terminar, la lectura se comparaba con lo que se anunció al pedirla. Si mientras volaba llegó otro aviso, y la pantalla ya tenía esa versión por su cuenta, nadie leía por él; después la lectura que volaba pintaba algo más viejo.
+3. **Al volver la red o la app, la lectura no decía nada.** Si le contestaba el worker atrasado, la comanda que ya se veía desaparecía hasta el latido.
+
+Los dos últimos son la misma regla, escrita una vez en `canal.ts`: una lectura que termina se compara con lo último que dijo la línea viva y, si no lo trae, se repite una vez. La de volver, además, dice qué versión se ve.
+
+**El tercero, en el navegador** (paso M de `verificar-personal.mjs`, el otro worker atrasado 700 ms y el evento `online`), con el código que se revisó:
+
+- En la sesión, Chromium: M. al volver la red con el otro worker atrasado, la comanda que ya se veía no desaparece ni suena otra vez (se vio a los 57 ms, la red volvió a los 62 ms, 133 miradas sin verla, 2 tonos)
+
+Con el arreglo, en verde. El segundo no se deja provocar en el navegador sin fabricarlo: hay que ordenar a mano cuatro respuestas y que el worker atrasado tenga justo la foto de en medio. Lo cubren las pruebas con los hooks de verdad y las corridas de abajo.
+
+**Corridas al azar** (`frontend/src/compartido/eventos/dos-workers.test.tsx`): `usePiso` y `useEntrada` de verdad contra dos workers simulados, uno atrasado, mientras entran cambios, la pantalla actúa, vuelve la red, se oculta y vuelve la app y se corta la línea. Los sucesos van apretados a propósito: **no es una frecuencia de la vida real**. Son 3,000 corridas por renglón, las mismas semillas para los tres códigos. «Atorada» es que 5 s después del último suceso la pantalla no enseña lo que hay.
+
+| Código | Pantalla | Atraso | Atoradas a los 5 s | Siguen tras el latido | Veces que algo visto se dejó de ver un momento | … porque la línea anunció una versión vieja | Avisos sonoros de más | Lecturas |
+|---|---|---|---|---|---|---|---|---|
+| Antes | el piso | 270 ms | 72 | 69 | 144 | — | 18 | 24,238 |
+| Antes | el piso | 700 ms | 240 | 177 | 528 | — | 58 | 24,576 |
+| Antes | la mesa | 270 ms | 6 | 5 | 98 | — | — | 11,527 |
+| Antes | la mesa | 700 ms | 38 | 8 | 232 | — | — | 11,693 |
+| Lo que se revisó | el piso | 270 ms | 2 | 0 | 33 | 18 | 6 | 22,954 |
+| Lo que se revisó | el piso | 700 ms | 8 | 0 | 108 | 70 | 21 | 23,132 |
+| Lo que se revisó | la mesa | 270 ms | 2 | 0 | 85 | 31 | — | 10,624 |
+| Lo que se revisó | la mesa | 700 ms | 6 | 0 | 160 | 90 | — | 10,828 |
+| Con la ronda de revisión | el piso | 270 ms | 0 | 0 | 27 | 19 | 6 | 22,567 |
+| Con la ronda de revisión | el piso | 700 ms | 0 | 0 | 109 | 74 | 24 | 23,108 |
+| Con la ronda de revisión | la mesa | 270 ms | 0 | 0 | 82 | 34 | — | 10,520 |
+| Con la ronda de revisión | la mesa | 700 ms | 0 | 0 | 146 | 92 | — | 10,724 |
+
+**Lo que queda:** 364 parpadeos en 12,000 corridas, y se arreglan solos. En 219 es la propia línea, abierta en el worker atrasado, la que anuncia una versión vieja: el teléfono la pide y se la dan, hasta que ese worker procesa el aviso siguiente. Los `ETag` no dicen cuál es más nuevo, así que el teléfono no lo puede saber.
+
+**Lo que no cambia:** el respaldo, el sondeo y la lectura de antes de recrear una línea siguen sin esperar ninguna versión, así que un corte masivo cuesta lo mismo (abajo, medido otra vez).
 
 ## Una sala llena
 
@@ -24,9 +75,11 @@ Escenario `sabado`: 1 restaurante, 40 mesas, 3 por mesa, 6 pantallas del persona
 | Antes | 3,181 | 0 | 29.2 % | 38.3 % | 11.9 % | 1,448 | 0 | 820 | 0 | 18,164 |
 | Después | 3,338 | 1: POST p_ver → 0 | 31.3 % | 41.9 % | 13 % | 1,492 | 6 | 920 | 0 | 19,222 |
 | Después | 3,405 | 0 | 29.5 % | 42.1 % | 12.3 % | 1,564 | 4 | 908 | 0 | 19,105 |
+| Con la ronda de revisión | 3,151 | 0 | 27.6 % | 37.7 % | 11.2 % | 1,430 | 7 | 788 | 0 | 17,392 |
+| Con la ronda de revisión | 3,239 | 0 | 27.9 % | 42.8 % | 10.9 % | 1,441 | 13 | 852 | 0 | 18,329 |
 | Servidor nuevo, teléfono de antes | 3,385 | 0 | 31.8 % | 43.5 % | 13.1 % | 1,468 | 0 | 918 | 0 | 20,085 |
 
-En las corridas de «Después», las lecturas que fueron a la base por esto son 10 de 3,056 (0.3 %) del piso y 0 de 1,828 (0 %) de la mesa.
+En las corridas de «Después», las lecturas que fueron a la base por esto son 10 de 3,056 (0.3 %) del piso y 0 de 1,828 (0 %) de la mesa; con la ronda de revisión, 20 de 2,871 (0.7 %) y 0 de 1,640 (0 %).
 
 Un «→ 0» es una petición sin respuesta; de ésa no quedó el código. Lo más probable es el fallo del robot que sí se comprobó con `corte.mjs`: reutilizar una conexión justo cuando uvicorn la cierra por llevar 5 s quieta. Reutilizándolas, 44 fallos en 24 ráfagas, todos `ECONNRESET` en una conexión reutilizada; con conexiones nuevas, 0 en 24.
 
@@ -38,6 +91,8 @@ Un «→ 0» es una petición sin respuesta; de ésa no quedó el código. Lo m�
 | Antes | 440 | 44.6 ms | 248 ms | 375.1 ms | 459.5 ms | 0 |
 | Después | 516 | 43.5 ms | 253.4 ms | 278.8 ms | 404.9 ms | 0 |
 | Después | 518 | 42.8 ms | 255.4 ms | 299.9 ms | 341.2 ms | 0 |
+| Con la ronda de revisión | 426 | 31.5 ms | 249.5 ms | 289.9 ms | 384.3 ms | 0 |
+| Con la ronda de revisión | 474 | 38.2 ms | 242.4 ms | 283.1 ms | 417.8 ms | 0 |
 | Servidor nuevo, teléfono de antes | 518 | 43.8 ms | 256.6 ms | 272.7 ms | 325.1 ms | 0 |
 
 ## Las mesas y las comandas, de versiones distintas
@@ -61,6 +116,7 @@ Escenario `lineas`: un `SIGHUP` al maestro de uvicorn reemplaza los dos workers,
 |---|---|---|---|---|---|---|---|
 | Antes | 242 | 21 s | 0 | 517 | 928 ms | 20 | 56.4 % |
 | Después | 242 | 21 s | 0 | 487 | 942.1 ms | 20 | 55.2 % |
+| Con la ronda de revisión | 242 | 21 s | 0 | 548 | 755.8 ms | 20 | 59.7 % |
 
 El pool de cada worker admite 20 conexiones (`DB_POOL_SIZE` más `DB_MAX_OVERFLOW`, `app/core/config.py`) y se llena igual antes que después; lo que no pasa es que alguien se quede sin la suya: eso daría 503 a los 5 s (`POOL_TIMEOUT_SEGUNDOS`) y contaría como error.
 
@@ -117,63 +173,98 @@ Inventar versiones no da una lectura de la base por petición: una foto que empe
 
 ## Mutación → prueba que cae
 
-Cada una cambia una línea del código, corre las pruebas de alrededor y la restaura. 53 en total, y todas caen; se nombra una de las que caen.
+Cada una cambia una línea del código, corre las pruebas de alrededor y la restaura. 88 en total, y todas caen; se nombra una de las que caen.
 
 | Lado | Mutación | Caen | Una de ellas |
 |---|---|---|---|
-| teléfono | sin tope: repite mientras no coincida | 2 | si la lectura no trae la versión anunciada (cayó en otro worker), repite una vez y no más |
+| teléfono | sin tope: repite mientras no coincida | 11 | con un servidor de antes, que no dice de qué versión son las comandas, repite una vez por aviso y ni una más |
 | teléfono | sin azar | 2 | con azar 0.5 repite a los 375 ms: ni antes de 300 ni todos a la vez |
 | teléfono | «otra vez» gasta la repetición | 1 | «otra vez» no gasta la repetición: la lectura de verdad todavía puede repetirse |
 | teléfono | «otra vez» pierde la versión | 1 | «otra vez» no gasta la repetición: la lectura de verdad todavía puede repetirse |
 | teléfono | un cambio más nuevo no quita la repetición | 2 | si es lo último que se anunció, o el aviso de esa versión llega enseguida, no se lee de más |
 | teléfono | la repetición vieja ocupa el sitio de la nueva | 1 | la repetición de la versión vieja no ocupa el sitio de la nueva que trajo un latido con una lectura en vuelo |
-| teléfono | con lectura en vuelo se queda la versión vieja | 1 | la repetición de la versión vieja no ocupa el sitio de la nueva que espera a la lectura en vuelo |
-| teléfono | la lectura no dice qué espera | 15 | si caen en él las dos lecturas, la comanda se ve y suena en menos de medio segundo |
+| teléfono | con lectura en vuelo se queda la versión vieja | 2 | la repetición de la versión vieja no ocupa el sitio de la nueva que trajo un cambio con una lectura en vuelo |
+| teléfono | la lectura no dice qué espera | 38 | si caen en él las dos lecturas, la comanda se ve y suena en menos de medio segundo |
 | teléfono | tras un fallo se pierde la versión | 1 | si la lectura falla, la que la reintenta sigue esperando la misma versión |
-| teléfono | pintada no avisa al canal | 5 | si trajo algo de antes de lo último que anunció la línea, el canal la repite sola |
-| teléfono | pintada no repite | 4 | si trajo algo de antes de lo último que anunció la línea, el canal la repite sola |
-| teléfono | pintada con la página oculta deja un temporizador | 1 | con la página oculta no deja nada programado: al volver se lee de todos modos |
-| teléfono | comandas sin versión esperada | 6 | si caen en él sólo las comandas, la comanda se ve y suena en menos de medio segundo |
+| teléfono | pintada no avisa al canal | 7 | si trajo algo de antes de lo último que anunció la línea, el canal la repite sola |
+| teléfono | pintada no repite | 5 | si trajo algo de antes de lo último que anunció la línea, el canal la repite sola |
+| teléfono | comandas sin versión esperada | 8 | si caen en él sólo las comandas, la comanda se ve y suena en menos de medio segundo |
 | teléfono | comandas esperan la anunciada y no la de mesas | 1 | las comandas esperan la versión que trajeron las mesas, no la que anunció la línea |
-| teléfono | no se comprueba que cuadren | 4 | si su copia es de hace un instante, la repetición ya trae la comanda |
-| teléfono | un servidor de antes cuenta como que no cuadra | 1 | con un servidor de antes, que no dice de qué versión son, no se lee de más |
+| teléfono | no se comprueba que cuadren | 9 | con un servidor de antes, que no dice de qué versión son las comandas, repite una vez por aviso y ni una más |
 | teléfono | cuadran con W/ en crudo | 1 | el borde debilita el ETag de las mesas y no la versión de las comandas: siguen siendo la misma |
 | teléfono | se comparte la lectura que no traía la versión | 1 | un aviso que llega con esa lectura en vuelo hace la suya: no gasta la repetición en una que no lo esperaba |
 | teléfono | recargar no dice qué espera | 2 | no pinta algo más viejo que lo que ya se ve, aunque lo conteste el worker atrasado |
 | teléfono | recargar no avisa al canal | 2 | si aun así las comandas las contestó una copia de hace un instante, se repite sola |
 | teléfono | releer no dice qué espera | 1 | dice con qué versión se quedó la pantalla: un worker atrasado no contesta con una más vieja |
 | teléfono | releer no avisa al canal | 1 | si trajo algo de antes de lo último que anunció la línea, el canal la repite sola |
-| teléfono | el comensal no manda la esperada | 2 | si la lectura no trae la versión anunciada (cayó en otro worker), repite una vez y no más |
+| teléfono | el comensal no manda la esperada | 6 | quien se sienta se ve aunque conteste el otro worker, atrasado, con una copia que leyó hace rato |
 | teléfono | http no manda la cabecera | 4 | si caen en él las dos lecturas, la comanda se ve y suena en menos de medio segundo |
 | teléfono | el panel no pasa la esperada | 3 | si caen en él las dos lecturas, la comanda se ve y suena en menos de medio segundo |
 | teléfono | la espera mínima no pasa de la puerta | 1 | tests/unit/test_version_esperada.py::test_el_telefono_espera_para_repetir_mas_que_la_puerta_del_servidor |
 | teléfono | al apagar no se quita la repetición | 3 | con la página oculta no repite |
 | teléfono | se lee con la página oculta o tras detener | 1 | el retroceso entre intentos y la espera del corte masivo no abren nada con la página oculta (c) |
-| servidor | sin puerta: toda copia que no es la esperada va a la base | 13 | test_la_puerta_cuenta_desde_que_empezo_a_leerse_la_copia |
-| servidor | la versión esperada no se mira | 23 | test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base |
-| servidor | puerta de 0.35 s, mayor que la espera del teléfono | 6 | test_el_telefono_espera_para_repetir_mas_que_la_puerta_del_servidor |
+| teléfono | no pinta ni suena si las mesas y las comandas no cuadran | 4 | en una sala que cambia entre lectura y lectura pinta lo que llega, repite una vez y lo deja al latido |
+| teléfono | el latido con otra versión no lee | 8 | la lectura de un aviso dice qué versión espera, y su repetición también; la de volver, la que se ve; las demás, ninguna |
+| teléfono | A1: la versión de la última respuesta, no de la suya | 1 | la hora y la versión son las de su propia respuesta, aunque otra petición conteste mientras baja el cuerpo |
+| teléfono | A1: la hora de la última respuesta, no de la suya | 1 | la hora y la versión son las de su propia respuesta, aunque otra petición conteste mientras baja el cuerpo |
+| teléfono | A2: se compara con lo que se anunció al pedirla | 9 | si la lectura del canal contesta después con algo más viejo, lo último que anunció la línea se vuelve a pedir |
+| teléfono | A2: sólo con lo último que dijo la línea | 1 | si la línea se corta con la lectura en vuelo, cuenta lo que se anunció al pedirla |
+| teléfono | A2: la repetición de una versión gasta la de la siguiente | 2 | un hola con la versión propia no la quita: puede ser de un worker atrasado |
+| teléfono | lo que dijo una línea cerrada sigue contando | 3 | con la página oculta no deja nada programado: al volver se lee de todos modos |
+| teléfono | lo de antes del cierre programado sigue contando | 1 | tampoco lo de la línea de antes del cierre programado, mientras el navegador reconecta |
+| teléfono | A3: la de volver no dice qué versión se ve | 13 | la lectura de un aviso dice qué versión espera, y su repetición también; la de volver, la que se ve; las demás, ninguna |
+| teléfono | la de volver en cola pierde que es de vuelta | 1 | aunque tenga que esperar a la que ya volaba |
+| teléfono | la de volver que falla pierde que es de vuelta | 1 | aunque falle y se reintente |
+| teléfono | «otra vez» pierde que es de vuelta | 1 | aunque haya que pedirla otra vez |
+| teléfono | tras `reemplazada`, la de volver no dice qué se ve | 1 | y también con la línea reemplazada por otra pestaña |
+| teléfono | A4: sin versión cuenta como que cuadra | 3 | con un servidor de antes, que no dice de qué versión son las comandas, repite una vez por aviso y ni una más |
+| teléfono | una versión que vuelve no estrena su repetición | 1 | una versión que vuelve (algo que se puso y se quitó) estrena su repetición con el aviso |
+| teléfono | un hola nuevo no estrena la repetición | 1 | una versión que ya gastó su repetición la estrena con una línea nueva que dice la misma |
+| teléfono | volver no estrena la repetición | 1 | una versión que ya gastó su repetición la estrena con volver a la red |
+| teléfono | lo que pinta la pantalla no estrena la repetición | 1 | lo que la pantalla leyó por su cuenta, si es más viejo que lo anunciado, se repite una vez |
+| teléfono | el hola tras un fallo no cuenta como anuncio | 1 | el hola que llega con una lectura fallida pendiente también es lo último que dijo la línea |
+| teléfono | B1: la que esperaba su turno sale con la página oculta | 1 | si se oculta con una lectura de la pantalla en vuelo y un aviso esperando su turno, no sale ninguna más |
+| teléfono | la vuelta no comparte la que ya volaba | 1 | si la pantalla ya estaba releyendo por su cuenta, la vuelta de la red comparte esa lectura |
+| teléfono | B4: el PIN en la marca | 1 | un PIN equivocado da un mensaje uniforme y se borra; el correcto lleva a las mesas, sin guardar el PIN |
+| teléfono | B4: el PIN en otra clave de localStorage | 1 | un PIN equivocado da un mensaje uniforme y se borra; el correcto lleva a las mesas, sin guardar el PIN |
+| teléfono | B4: el PIN en sessionStorage | 1 | un PIN equivocado da un mensaje uniforme y se borra; el correcto lleva a las mesas, sin guardar el PIN |
+| teléfono | B4: el PIN como si fuera la hora | 63 | una llamada que llega entre la lectura de las comandas y la de las mesas sale con el cambio de su versión |
+| teléfono | C5: un hola con la versión propia quita la repetición | 1 | un hola con la versión propia no la quita: puede ser de un worker atrasado |
+| teléfono | C5: una lectura de vuelta quita la repetición | 1 | tampoco la quita una lectura de vuelta que falla |
+| teléfono | C5: tras un 429 se relanza sin esperar | 1 | si a la lectura de la pantalla le contestan que espere, el aviso que la esperaba no pide otra antes de tiempo |
+| teléfono | C5: las comandas del panel pierden su versión | 1 | las comandas dicen de qué versión de las mesas son, con cambios y sin ellos |
+| servidor | sin puerta: toda copia que no es la esperada va a la base | 18 | test_la_repeticion_trae_lo_anunciado_con_dos_relojes_distintos[iguales] |
+| servidor | la versión esperada no se mira | 28 | test_la_repeticion_trae_lo_anunciado_con_dos_relojes_distintos[iguales] |
+| servidor | puerta de 0.35 s, mayor que la espera del teléfono | 11 | test_el_telefono_espera_para_repetir_mas_que_la_puerta_del_servidor |
 | servidor | puerta por la hora de guardar y no de empezar | 1 | test_una_lectura_en_curso_demasiado_vieja_se_espera_y_despues_se_hace_una_sola |
 | servidor | la espera ajena no mira la versión | 1 | test_una_lectura_en_curso_demasiado_vieja_se_espera_y_despues_se_hace_una_sola |
 | servidor | leer por la versión invalida la memoria | 3 | test_todos_los_que_esperan_la_misma_version_comparten_una_lectura |
-| servidor | se anuncia antes de tener conexión | 2 | test_quien_espera_el_pool_no_se_anuncia_y_no_hace_esperar_a_quien_ya_tiene_conexion |
-| servidor | rechaza con la copia de la memoria | 8 | test_un_aparato_recien_autorizado_entra_tambien_diciendo_que_espera |
-| servidor | una copia que rechaza cuenta como al día | 1 | test_sus_comandas_dicen_de_que_version_son_aunque_la_copia_de_este_worker_no_lo_tenga |
-| servidor | comandas no miran la esperada | 8 | test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base |
-| servidor | comandas no dicen su versión | 14 | test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base |
-| servidor | comandas repiten la esperada en vez de la suya | 8 | test_la_puerta_cuenta_desde_que_empezo_a_leerse_la_copia |
-| servidor | comparar con W/ | 4 | test_la_copia_que_ya_es_la_esperada_no_se_vuelve_a_leer |
-| servidor | cabecera sin comprobar la forma | 17 | test_lo_que_no_tiene_forma_de_version_cuenta_como_si_no_viniera |
-| servidor | cabecera con match en vez de fullmatch | 2 | test_lo_que_no_tiene_forma_de_version_cuenta_como_si_no_viniera |
-| servidor | el piso no pasa la esperada | 4 | test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base |
-| servidor | el comensal no mira la esperada | 4 | test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base |
 | servidor | una foto vieja pisa a la más nueva | 1 | test_la_lectura_que_empezo_antes_y_termina_al_final_no_pisa_a_la_mas_nueva |
+| servidor | se anuncia antes de tener conexión | 2 | test_quien_espera_el_pool_no_se_anuncia_y_no_hace_esperar_a_quien_ya_tiene_conexion |
+| servidor | rechaza con la copia de la memoria | 9 | test_sus_comandas_dicen_de_que_version_son_aunque_la_copia_de_este_worker_no_lo_tenga |
+| servidor | una copia que rechaza cuenta como al día | 1 | test_sus_comandas_dicen_de_que_version_son_aunque_la_copia_de_este_worker_no_lo_tenga |
+| servidor | comandas no miran la esperada | 9 | test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base[/api/v1/op/comandas] |
+| servidor | comandas no dicen su versión | 17 | test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base[/api/v1/op/comandas] |
+| servidor | comandas repiten la esperada en vez de la suya | 9 | test_la_puerta_cuenta_desde_que_empezo_a_leerse_la_copia[/api/v1/op/comandas] |
+| servidor | comparar con W/ | 4 | test_la_copia_que_ya_es_la_esperada_no_se_vuelve_a_leer[W/-/api/v1/op/mesas] |
+| servidor | cabecera sin comprobar la forma | 17 | test_lo_que_no_tiene_forma_de_version_cuenta_como_si_no_viniera[] |
+| servidor | cabecera con match en vez de fullmatch | 2 | test_lo_que_no_tiene_forma_de_version_cuenta_como_si_no_viniera["abc", |
+| servidor | el piso no pasa la esperada | 4 | test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base[/api/v1/op/mesas] |
+| servidor | el comensal no mira la esperada | 4 | test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base[/api/v1/p/sesion] |
 | servidor | no reintenta la lectura del reparto que falló | 6 | test_si_la_lectura_del_aviso_falla_una_vez_el_cambio_sale_igual |
 | servidor | la reintenta sin fin | 2 | test_si_la_lectura_del_aviso_falla_siempre_hay_un_solo_reintento |
 | servidor | el aviso que llega durante la lectura fallida no estrena su reintento | 1 | test_el_aviso_que_llega_durante_otra_lectura_estrena_su_reintento[la-primera] |
 | servidor | el aviso que llega durante un reintento fallido se pierde | 1 | test_el_aviso_que_llega_durante_otra_lectura_estrena_su_reintento[el-reintento-fallido] |
 | servidor | una lectura buena no olvida el fallo anterior | 1 | test_el_aviso_que_llega_durante_otra_lectura_estrena_su_reintento[el-reintento-bueno] |
-| teléfono | no pinta ni suena si las mesas y las comandas no cuadran | 3 | unas comandas más nuevas que las mesas se ven y suenan a la primera, y una sola vez |
-| teléfono | el latido con otra versión no lee | 6 | si la repetición tampoco la trae, el siguiente latido con esa versión vuelve a leer |
+| servidor | C1: la copia de la mesa lleva la hora de guardarla | 2 | test_la_copia_de_la_mesa_lleva_la_hora_en_que_empezo_a_leerse |
+| servidor | C3: unas comandas que no conocen a quien pide dan 500 | 2 | test_unas_comandas_de_una_copia_que_no_lo_conoce_no_dicen_version |
+| servidor | C3: y dicen la versión que les pidieron | 2 | test_unas_comandas_sin_foto_no_dicen_la_version_de_nadie |
+| servidor | C5: una versión de 64 caracteres no cabe | 1 | test_una_version_con_forma_de_etag_se_usa |
+| servidor | C5: una versión con guion o guion bajo no vale | 1 | test_una_version_con_forma_de_etag_se_usa |
+| servidor | C5: una versión con mayúsculas no vale | 1 | test_una_version_con_forma_de_etag_se_usa |
+| servidor | C6: el servidor simulado, con otra puerta | 1 | test_los_servidores_simulados_del_telefono_tienen_la_misma_puerta |
+| servidor | C6: el servidor simulado reparte a otro ritmo | 1 | test_los_servidores_simulados_del_telefono_tienen_la_misma_puerta |
+| servidor | B3: la foto de otra clave sirve a quien esperaba | 2 | test_una_lectura_ajena_que_trae_la_foto_de_otro_no_sirve |
 
 ## Cómo se repite
 

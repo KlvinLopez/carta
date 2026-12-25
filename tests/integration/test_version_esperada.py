@@ -293,6 +293,30 @@ async def test_las_comandas_dicen_de_que_version_de_las_mesas_son(
     assert atrasadas.headers[CABECERA_VERSION] == del_piso.headers["etag"] != nueva
 
 
+@pytest.mark.ac("AC-40.2")
+@pytest.mark.parametrize("de_la_base", [False, True], ids=["al leer", "al repartir un aviso"])
+async def test_la_copia_de_la_mesa_lleva_la_hora_en_que_empezo_a_leerse(
+    local: Local, reloj: list[float], monkeypatch: pytest.MonkeyPatch, de_la_base: bool
+) -> None:
+    """Con la hora de guardarla, una lectura lenta que empezó antes del cambio contaría como
+    recién hecha, y la repetición del teléfono recibiría lo viejo."""
+    await local.leer(ESTADO)
+    (mesa,) = local.lecturas
+    servicio_sesion.cache_estados.vaciar()
+    leer = servicio_sesion.leer_estado
+
+    async def lenta(s: AsyncSession, sesion_id: UUID) -> servicio_sesion.FotoEstado:
+        foto = await leer(s, sesion_id)
+        reloj[0] += 1.0
+        return foto
+
+    monkeypatch.setattr(servicio_sesion, "leer_estado", lenta)
+    empezo = reloj[0]
+    await servicio_sesion.foto_de_sesion(local.sesion, mesa, de_la_base=de_la_base)
+    guardada = servicio_sesion.cache_estados.obtener_con_hora(mesa)
+    assert guardada is not None and guardada[1] == empezo == reloj[0] - 1.0
+
+
 async def test_las_comandas_por_estado_no_salen_de_la_foto_y_no_dicen_version(
     local: Local,
 ) -> None:
@@ -337,6 +361,28 @@ async def test_sus_comandas_dicen_de_que_version_son_aunque_la_copia_de_este_wor
     reloj[0] += 10.0
     respuesta = await local.cliente.get(COMANDAS, headers={**suya, CABECERA_VERSION: version})
     assert respuesta.headers[CABECERA_VERSION] == version
+
+
+@pytest.mark.parametrize(
+    "extra", [{}, {CABECERA_VERSION: INVENTADA}], ids=["un teléfono de antes", "uno de ahora"]
+)
+async def test_unas_comandas_de_una_copia_que_no_lo_conoce_no_dicen_version(
+    local: Local, reloj: list[float], fabrica_personal: Fabrica, extra: dict[str, str]
+) -> None:
+    """La copia es de antes de autorizarlo y sirve: sin la cabecera, siempre; con ella, porque es
+    de ahora mismo. Las comandas son las de todos y se dan; la versión, que depende de quién
+    pregunta, no se puede decir. Nunca un 500, ni la de otra persona."""
+    de_otro = version_en(COMANDAS, await local.leer(COMANDAS))
+    nuevo, valor = await autorizar(local.sesion, local.restaurante.id, "Tablet nueva")
+    persona = await fabrica_personal(local.restaurante, nombre="Ernesto")
+    token = await token_de(local.sesion, persona, aparato_id=nuevo.id)
+    local.lecturas.clear()
+    respuesta = await local.cliente.get(
+        COMANDAS, headers={"Cookie": f"{COOKIE_PERSONAL}={token}; {COOKIE_APARATO}={valor}"} | extra
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.headers[CABECERA_VERSION] == servicio_comanda.SIN_VERSION != de_otro
+    assert local.lecturas == []  # salió de la copia: es lo que se quería probar
 
 
 @pytest.mark.parametrize("edad", [0.0, 10.0])

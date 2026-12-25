@@ -41,8 +41,8 @@
  * 404 del contrato salen como `pendiente` y el guion termina con código 2 (no es éxito). Cualquier fallo: código 1.
  */
 import {
-  abrirNavegador, arrancarAtrasada, ComensalHttp, decir, desviarLecturas, esperar as espera, esperarA, irALaMesa, pedir, PersonalDeGuion,
-  prepararServidor, resumirMotor, unirseEnPantalla, WEBKIT,
+  abrirNavegador, arrancarAtrasada, ComensalHttp, decir, desviarLecturas, enSuMemoria, esperar as espera, esperarA, irALaMesa, pedir, PersonalDeGuion,
+  prepararServidor, resumirMotor, sinEnterarse, unirseEnPantalla, WEBKIT,
 } from './comun.mjs';
 
 const RUTA_LINEA = '/api/v1/p/sesion/eventos';
@@ -337,7 +337,8 @@ async function cambioDeMesa(navegador) {
 /**
  * El aviso que llega tarde al otro worker (AC-40.2, T-4.87). La línea está en el worker al día, que anuncia la versión nueva
  * enseguida; las lecturas caen en el atrasado, que hasta 700 ms después sirve de su memoria la anterior. **Sólo pasa si ya
- * la tenía en memoria**: por eso la página lee una vez antes del cambio, y sin esa lectura el paso saldría bien sin probar nada.
+ * la tenía en memoria**: por eso se le lee una vez antes del cambio. Y si no iba atrasado, o no le tocó ninguna lectura que
+ * dijera qué versión espera, el paso no probó nada y sale en rojo.
  */
 async function avisoAtrasado(navegador, mesaDelCambio, mesaDeLaVuelta, sentarEn) {
   const atrasada = await arrancarAtrasada(servidor);
@@ -353,17 +354,22 @@ async function avisoAtrasado(navegador, mesaDelCambio, mesaDeLaVuelta, sentarEn)
     const habia = parseInt(await m.pagina.getByText(/^\d+ personas en la mesa$/).innerText(), 10);
     const dejar = await desviarLecturas(servidor, m.pagina, atrasada, [RUTA_ESTADO]);
     await espera(2000);
-    const enMemoria = await m.pagina.evaluate((ruta) => fetch(ruta).then((r) => r.status), RUTA_ESTADO);
+    await enSuMemoria(m.pagina, atrasada, RUTA_ESTADO);
     await espera(400);
     if (oculta) await m.pagina.evaluate(() => window.__ocultar(true));
-    await sentarEn(mesa);
-    const t0 = Date.now();
+    const control = await sinEnterarse({ pagina: m.pagina, otra: atrasada, ruta: RUTA_ESTADO, dejar, escribir: () => sentarEn(mesa) });
+    const t0 = control.en;
     if (oculta) await m.pagina.evaluate(() => window.__ocultar(false));
     const visto = await esperarA(() => personas(m.pagina, habia + 1), { plazo: 30_000, paso: 50 });
     const tardo = Date.now() - t0;
     await espera(1500);
     const lecturas = m.lecturas(t0 - 200).map((l) => l.t - t0);
-    comprobar(nombre, enMemoria === 200 && visto && tardo < VISTO_EN_MS && lecturas.length <= maximo, `en su memoria ${enMemoria}, visto ${visto} a los ${tardo} ms, lecturas a los ${lecturas.join(', ')} ms`);
+    const ejercido = control.atrasada && dejar.cuantas() > 0;
+    comprobar(
+      nombre,
+      ejercido && visto && tardo < VISTO_EN_MS && lecturas.length <= maximo,
+      `${ejercido ? '' : 'no se ejerció el atraso: '}el otro iba atrasado ${control.atrasada}, le tocaron ${dejar.cuantas()}, visto ${visto} a los ${tardo} ms, lecturas a los ${lecturas.join(', ')} ms`,
+    );
     await dejar();
     await m.contexto.close();
   }
