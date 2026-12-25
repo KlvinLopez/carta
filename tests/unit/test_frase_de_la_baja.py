@@ -1,8 +1,8 @@
 """T-4.80: la baja dice lo mismo en sus tres sitios, y el único plazo que promete es el que se cumple.
 
 La hoja de confirmar, la pantalla de después y el correo al dueño están en dos lenguajes: aquí se atan,
-y a los plazos de la purga. También el texto con que el servidor simulado del panel dice que una carta
-ya no está.
+y a los plazos de la purga. También lo que las pantallas y el servidor simulado del panel saben de una
+carta que ya no está o que ya no se puede leer otra vez.
 """
 
 from __future__ import annotations
@@ -15,7 +15,12 @@ import pytest
 
 from app.services import aviso_de_baja
 from app.services.bajas import DatosDelAviso
-from app.services.importaciones import MENSAJE_YA_NO_ESTA
+from app.services.importaciones import (
+    MAX_CORRIDAS,
+    MENSAJE_SIN_CORRIDAS,
+    MENSAJE_YA_NO_ESTA,
+    MOTIVO_YA_NO_ESTA,
+)
 from app.services.purga_importaciones import PLAZO_DIAS, PLAZO_SIN_CONFIRMAR_DIAS
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend" / "src"
@@ -50,4 +55,12 @@ def test_noventa_dias_como_mucho_vale_para_la_confirmada_y_para_la_que_no() -> N
 
 def test_el_panel_simulado_dice_lo_que_dice_el_servidor() -> None:
     simulado = (FRONTEND / "mocks/servicioSimulado.ts").read_text(encoding="utf-8")
-    assert f"'{MENSAJE_YA_NO_ESTA}'" in simulado
+    pantallas = {
+        paso: (FRONTEND / f"admin/alta/{paso}.tsx").read_text(encoding="utf-8")
+        for paso in ("PasoConfirmar", "PasoCarta")
+    }
+    assert f"'{MENSAJE_YA_NO_ESTA}'" in simulado and f"'{MENSAJE_SIN_CORRIDAS}'" in simulado
+    assert f"{{ motivo: '{MOTIVO_YA_NO_ESTA}' }}" in simulado
+    assert f"e.detalles.motivo === '{MOTIVO_YA_NO_ESTA}'" in pantallas["PasoConfirmar"]
+    for quien in (simulado, pantallas["PasoCarta"]):
+        assert f"const MAX_CORRIDAS = {MAX_CORRIDAS};" in quien

@@ -119,6 +119,7 @@ MENSAJE_YA_NO_ESTA = (
     "Ya no tenemos esta carta: las que nadie confirma se borran a los 30 días de subirlas. "
     "Sube tu archivo otra vez."
 )
+MOTIVO_YA_NO_ESTA = "carta_borrada"  # lo busca `PasoConfirmar.tsx`
 MENSAJE_MENU_CAMBIANDO = (
     "Tu menú está cambiando en este momento y no agregamos nada. Intenta confirmar otra vez."
 )
@@ -269,8 +270,16 @@ async def _preparar_en_cola(datos: bytes) -> ArchivoPreparado:
 # ---------------------------------------------------------------------------
 
 
-def _no_encontrada(mensaje: str | None = None) -> ErrorCarta:
-    return ErrorCarta("RECURSO_NO_ENCONTRADO", mensaje or mensaje_por_http(404), 404)
+def _no_encontrada() -> ErrorCarta:
+    return ErrorCarta("RECURSO_NO_ENCONTRADO", mensaje_por_http(404), 404)
+
+
+def _ya_no_esta() -> ErrorCarta:
+    """El mismo 404, con lo que la pantalla necesita para dar por perdido lo que la persona editó:
+    ningún otro 404 lleva este motivo. Es igual para la borrada, la ajena y la que nunca existió."""
+    return ErrorCarta(
+        "RECURSO_NO_ENCONTRADO", MENSAJE_YA_NO_ESTA, 404, {"motivo": MOTIVO_YA_NO_ESTA}
+    )
 
 
 def _en_curso_error() -> ErrorCarta:
@@ -296,8 +305,10 @@ def _corridas_en_la_ventana() -> Any:
     la ventana (creadas o tomadas por el procesador en ella) con sus `intentos` (cada corrida
     que llegó a la API; las que fallaron sin culpa del archivo, `api_no_disponible` incluida, se
     devuelven: `procesador.CAUSAS_QUE_NO_CUENTAN`) más una por cada `pendiente`, que va a
-    correr (una subida nueva o un `reintentar`). Una importación vieja reintentada hoy cuenta
-    también sus corridas de antes: el error es hacia el lado seguro."""
+    correr (una subida nueva o un `reintentar`). El error es casi siempre hacia el lado seguro: una
+    importación vieja reintentada hoy cuenta también sus corridas de antes. La excepción es una que la
+    purga aparta (T-4.80): sale de la ventana con las corridas que haya gastado hoy. Se acepta: son tres
+    por carta como mucho, y cada carta tuvo que subirse 30 días antes, dentro de su propia cuota."""
     return func.coalesce(
         func.sum(
             ImportacionMenu.intentos
@@ -525,7 +536,7 @@ async def obtener(
         consulta = consulta.with_for_update().execution_options(populate_existing=True)
     importacion = await sesion.scalar(consulta)
     if importacion is None:
-        raise _no_encontrada(MENSAJE_YA_NO_ESTA)
+        raise _ya_no_esta()
     return importacion
 
 

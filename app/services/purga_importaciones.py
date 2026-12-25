@@ -244,16 +244,23 @@ async def purgar(
     fabrica: async_sessionmaker[AsyncSession], almacen: Almacen, *, ahora: datetime
 ) -> Vueltas:
     """Una vuelta de las dos: hasta `MAX_POR_VUELTA` importaciones de cada una, de a una. Lanza el primer
-    fallo que no sea de una fila, cuando ya corrieron las dos."""
+    fallo que no sea de una fila, cuando ya corrieron las dos; la clase de cada uno queda en el registro."""
     vueltas: list[Vuelta] = []
-    fallos: list[Exception] = []
+    fallos: list[tuple[_Purga, Exception]] = []
     for purga in (_CONFIRMADAS, _SIN_CONFIRMAR):
         try:
             vueltas.append(await _purgar(fabrica, almacen, purga, ahora))
         except Exception as error:
-            fallos.append(error)
+            fallos.append((purga, error))
+    for purga, fallo in fallos:
+        log.warning(
+            "%s de hace más de %d días: no terminó la vuelta: %s",
+            purga.nombre,
+            purga.dias,
+            type(fallo).__name__,
+        )
     if fallos:
-        raise fallos[0]
+        raise fallos[0][1]
     return Vueltas(*vueltas)
 
 

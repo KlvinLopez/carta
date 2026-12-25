@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import { ErrorApi } from '../../compartido/http';
@@ -7,7 +7,34 @@ import { aResultado, categoriasConPlatillos, contarPlatillos, preciosPorRevisar,
 import type { ServicioAlta } from './servicio';
 import type { Importacion, Restaurante } from './tipos';
 
-const noEncontrada = (e: unknown) => (e instanceof ErrorApi && e.estado === 404 ? e.message : null);
+/** Sólo este motivo dice que la carta se borró (T-4.80). Cualquier otro 404 puede pasarse, y dar por
+ *  perdida la carta tira lo que la persona ya corrigió. */
+const seBorro = (e: unknown) =>
+  e instanceof ErrorApi && e.estado === 404 && e.detalles.motivo === 'carta_borrada' ? e.message : null;
+
+/** Aparte, para que el aviso y su botón sean nuevos: ni el aviso anterior cambia de texto sin leerse, ni
+ *  un doble toque en «Confirmar» cae en «Subir mi carta otra vez». */
+function YaNoEsta({ mensaje, alSubirOtraVez }: { mensaje: string; alSubirOtraVez: () => void }) {
+  const titulo = useRef<HTMLHeadingElement>(null);
+  useEffect(() => titulo.current?.focus(), []);
+  return (
+    <section className={c.paso} aria-labelledby="titulo-confirmar">
+      <header className={c.encabezadoPaso}>
+        <h2 id="titulo-confirmar" ref={titulo} tabIndex={-1} className={c.tituloPaso}>
+          No pudimos crear tu menú
+        </h2>
+        <p className={c.mensajeError} role="alert">
+          {mensaje}
+        </p>
+      </header>
+      <div className={c.acciones}>
+        <Boton ancho onClick={alSubirOtraVez}>
+          Subir mi carta otra vez
+        </Boton>
+      </div>
+    </section>
+  );
+}
 
 /** Paso 4 · Confirmar: aquí, y sólo aquí, el borrador pasa a ser el menú (INV-9). */
 export default function PasoConfirmar({
@@ -44,7 +71,7 @@ export default function PasoConfirmar({
       alConfirmar(false);
     } catch (e) {
       // Nadie la confirmó en 30 días y se borró (T-4.80): el mensaje lo dice el servidor.
-      let perdida = noEncontrada(e);
+      let perdida = seBorro(e);
       if (e instanceof ErrorApi && e.estado === 409) {
         // Un toque doble o una respuesta perdida: si ya quedó confirmada, seguimos.
         try {
@@ -54,9 +81,9 @@ export default function PasoConfirmar({
             return;
           }
           // Se estaba borrando justo ahora: una lista ya no vuelve a fallar por otra cosa.
-          if (actual.estado === 'fallido') perdida = e.message;
+          if (actual.estado === 'fallido') perdida = actual.error_mensaje ?? e.message;
         } catch (alConsultar) {
-          perdida = noEncontrada(alConsultar); // si es otro fallo, se cae al mensaje del 409
+          perdida = seBorro(alConsultar); // si es otro fallo, se cae al mensaje del 409
         }
       }
       if (perdida) {
@@ -68,25 +95,7 @@ export default function PasoConfirmar({
     }
   }
 
-  if (yaNoEsta) {
-    return (
-      <section className={c.paso} aria-labelledby="titulo-confirmar">
-        <header className={c.encabezadoPaso}>
-          <h2 id="titulo-confirmar" className={c.tituloPaso}>
-            No pudimos crear tu menú
-          </h2>
-          <p className={c.mensajeError} role="alert">
-            {yaNoEsta}
-          </p>
-        </header>
-        <div className={c.acciones}>
-          <Boton ancho onClick={alSubirOtraVez}>
-            Subir mi carta otra vez
-          </Boton>
-        </div>
-      </section>
-    );
-  }
+  if (yaNoEsta) return <YaNoEsta mensaje={yaNoEsta} alSubirOtraVez={alSubirOtraVez} />;
 
   return (
     <section className={c.paso} aria-labelledby="titulo-confirmar">

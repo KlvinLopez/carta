@@ -555,7 +555,8 @@ async def test_lo_que_ya_se_borro_se_dice_aunque_la_vuelta_se_corte(
     with pytest.raises(OperationalError):  # la guarda del trabajo la registra
         await local.vuelta()
     assert _lineas(caplog) == [
-        "importaciones de hace más de 90 días: 1 borradas, no se sabe cuántas para otra vuelta"
+        "importaciones de hace más de 90 días: 1 borradas, no se sabe cuántas para otra vuelta",
+        "importaciones de hace más de 90 días: no terminó la vuelta: OperationalError",
     ]
 
 
@@ -693,8 +694,12 @@ async def test_va_al_final_y_su_fallo_no_detiene_nada(
     assert "falló la purga de importaciones" in caplog.text
 
 
-async def test_apagar_con_r2_colgado_corta_la_vuelta_y_deja_la_fila(local: Local) -> None:
-    """Un despliegue no espera a R2, y la que estaba a medias se queda entera para la próxima."""
+async def test_apagar_con_r2_colgado_corta_la_vuelta_y_deja_la_fila(
+    local: Local, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Un despliegue no espera a R2, y la que estaba a medias se queda entera para la próxima. Tampoco
+    lanza otra consulta: lo que queda no se cuenta al apagar."""
+    caplog.set_level(logging.INFO)
     filas = [await local.importar() for _ in range(3)]
     llego = asyncio.Event()
 
@@ -712,6 +717,7 @@ async def test_apagar_con_r2_colgado_corta_la_vuelta_y_deja_la_fila(local: Local
     assert asyncio.get_running_loop().time() - antes < ESPERA / 4
     assert len(colgado.pedidas) == 1
     assert await local.filas() == {f.id for f in filas} and all(local.hay(*filas))
+    assert "que quedan" not in caplog.text and trabajo._importaciones_contadas_el is None
 
 
 async def test_el_trabajo_usa_el_almacen_de_la_aplicacion_y_su_reloj(
@@ -740,6 +746,17 @@ def _lineas(caplog: pytest.LogCaptureFixture) -> list[str]:
 
 def _niveles(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [r.levelname for r in caplog.records if r.name == "carta.importaciones"]
+
+
+def _fallos(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """Con qué falló la purga cada vez, según el trabajo: es lo que llega a Sentry."""
+    return [
+        r.exc_info[0].__name__
+        for r in caplog.records
+        if r.getMessage() == "trabajo periódico: falló la purga de importaciones"
+        and r.exc_info
+        and r.exc_info[0]
+    ]
 
 
 async def test_el_registro_dice_cuantas_y_nunca_de_quien(
@@ -790,6 +807,56 @@ async def test_una_linea_al_dia_dice_cuantas_quedan_sin_confirmar_y_desde_cuando
         f"listo 3 (desde {dia(atorada.creado_en)}), fallido 1 (desde {dia(filas[2].creado_en)})",
     ]
     assert "nadie borra" not in caplog.text
+
+
+async def test_se_cuenta_despues_de_purgar(local: Local, caplog: pytest.LogCaptureFixture) -> None:
+    """Al revés, la línea del día diría cada mañana que hay cartas vencidas sin borrar."""
+    caplog.set_level(logging.INFO)
+    await local.subir()
+    await TrabajoPeriodico(local.fabrica, almacen=local.almacen).ciclo()
+    assert _lineas(caplog) == [
+        "importaciones sin confirmar de hace más de 30 días: 1 borradas, 0 para otra vuelta",
+        "importaciones sin confirmar que quedan: ninguna",
+    ]
+
+
+def _lanza(error: Exception) -> Callable[..., Awaitable[None]]:
+    async def cae(*_: Any, **__: Any) -> None:
+        raise error
+
+    return cae
+
+
+async def test_si_purgar_falla_la_cuenta_del_dia_sale_igual_y_una_sola_vez(
+    local: Local, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    fila = await local.subir()
+    trabajo = TrabajoPeriodico(local.fabrica, almacen=local.almacen)
+    monkeypatch.setattr(purga_importaciones, "purgar", _lanza(RuntimeError("la purga se fue")))
+    await trabajo.ciclo()
+    await trabajo.ciclo()
+    assert _lineas(caplog) == [
+        f"importaciones sin confirmar que quedan: listo 1 (desde {fila.creado_en:%Y-%m-%d})"
+    ]
+    assert _fallos(caplog) == ["RuntimeError"] * 2
+
+
+async def test_si_fallan_la_purga_y_la_cuenta_constan_las_dos(
+    local: Local, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """La cuenta no tapa a la purga, que es la que hay que arreglar. Y no se da por contada."""
+    caplog.set_level(logging.INFO)
+    trabajo = TrabajoPeriodico(local.fabrica, almacen=local.almacen)
+    monkeypatch.setattr(purga_importaciones, "purgar", _lanza(RuntimeError("la purga se fue")))
+    with monkeypatch.context() as m:
+        m.setattr(purga_importaciones, "contar_sin_confirmar", _lanza(LookupError("ni contar")))
+        await trabajo.ciclo()
+    assert _fallos(caplog) == ["RuntimeError"] and _lineas(caplog) == []
+    assert "tampoco se contaron las importaciones: LookupError" in caplog.text
+    assert "ni contar" not in caplog.text
+    await trabajo.ciclo()
+    assert _lineas(caplog) == ["importaciones sin confirmar que quedan: ninguna"]
 
 
 async def test_si_contar_falla_la_linea_del_dia_sale_en_la_vuelta_siguiente(
@@ -1068,9 +1135,10 @@ async def test_una_tanda_llena_de_una_no_ocupa_el_lugar_de_la_otra(local: Local)
 async def test_con_los_archivos_de_una_colgados_la_otra_sale(
     local: Local, monkeypatch: pytest.MonkeyPatch, cuelgan: str
 ) -> None:
-    """Cada una con su plazo: la que se cuelga gasta sólo el suyo."""
-    monkeypatch.setattr(purga_importaciones, "PLAZO_ARCHIVO_S", 0.2)
-    monkeypatch.setattr(purga_importaciones, "PLAZO_VUELTA_S", 0.3)
+    """Cada una con su plazo: la que se cuelga gasta sólo el suyo. Cuatro archivos colgados son 2 s: con
+    un plazo común, a la otra no le quedaría nada."""
+    monkeypatch.setattr(purga_importaciones, "PLAZO_ARCHIVO_S", 0.5)
+    monkeypatch.setattr(purga_importaciones, "PLAZO_VUELTA_S", 1.5)
     confirmadas = [await local.importar() for _ in range(4)]
     sin_confirmar = [await local.subir() for _ in range(4)]
     colgadas = {f.archivo_url for f in (confirmadas if cuelgan == "confirmadas" else sin_confirmar)}
@@ -1102,6 +1170,29 @@ async def test_si_una_revienta_la_otra_corre_y_el_fallo_no_se_calla(
         await purgar(local.fabrica, local.almacen, ahora=datetime.now(UTC))
     queda = confirmada if cae == "confirmadas" else sin_confirmar
     assert await local.filas() == {queda.id}
+
+
+async def test_si_revientan_las_dos_queda_la_clase_de_cada_una(
+    local: Local, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Sólo se puede lanzar una: sin esto, la segunda no la sabría nadie."""
+    caplog.set_level(logging.INFO)
+
+    async def lista(_: Fabrica, purga: Any, __: datetime) -> Any:
+        raise (
+            RuntimeError("importaciones/una-clave")
+            if purga is purga_importaciones._CONFIRMADAS
+            else LookupError("importaciones/otra-clave")
+        )
+
+    monkeypatch.setattr(purga_importaciones, "_vencidas", lista)
+    with pytest.raises(RuntimeError):
+        await purgar(local.fabrica, local.almacen, ahora=datetime.now(UTC))
+    assert _lineas(caplog) == [
+        "importaciones de hace más de 90 días: no terminó la vuelta: RuntimeError",
+        "importaciones sin confirmar de hace más de 30 días: no terminó la vuelta: LookupError",
+    ]
+    assert _niveles(caplog) == ["WARNING"] * 2
 
 
 async def test_el_registro_dice_cual_de_las_dos_es(
@@ -1192,6 +1283,8 @@ async def test_con_su_archivo_borrandose_ya_nadie_la_cambia(
             with pytest.raises(ErrorCarta) as error:
                 await que(s)
         dijeron.append((error.value.http, error.value.mensaje))
+        # El motivo con que la pantalla da por perdido lo editado: sólo cuando ya no está.
+        assert ("motivo" in error.value.detalles) == (error.value.http == 404)
 
     def reintentando(s: AsyncSession) -> Any:
         return importaciones.reintentar(s, local.rid, fila.id)
@@ -1301,13 +1394,39 @@ async def test_reintentar_entre_elegirla_y_apartarla_no_le_alarga_el_plazo(
     assert await Procesador(local.fabrica, local.almacen).tomar() is None
 
 
+async def test_reintentar_mientras_se_aparta_espera_y_no_la_revive(
+    local: Local, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fila = await local.subir(estado=EstadoImportacion.fallido)
+
+    def reintentando(s: AsyncSession) -> Any:
+        return importaciones.reintentar(s, local.rid, fila.id)
+
+    async with (
+        sin_confirmar(local, monkeypatch, local.purgando()) as purga,
+        corre(local, reintentando) as otra,
+    ):
+        await espera_a(local, otra.c, purga.c)
+        purga.seguir.set()
+        vueltas, hecha = await terminan(purga, otra)
+    # Al soltarla, la purga puede quitar la fila antes de que quien reintenta la lea, o no.
+    assert isinstance(hecha, ErrorCarta)
+    assert (hecha.http, hecha.mensaje) in {
+        (409, importaciones.MENSAJE_SIN_CORRIDAS),
+        (404, MENSAJE_YA_NO_ESTA),
+    }
+    assert not vueltas.sin_confirmar.fallos and local.hay(fila) == [False]
+    assert await Procesador(local.fabrica, local.almacen).tomar() is None
+    await local.vuelta_30()
+    assert await local.filas() == set()
+
+
 def _dando_de_baja(local: Local) -> Que:
     return lambda s: bajas.dar_de_baja(
         s, local.dueno, local.rid, nombre="Purgas", entro_en=datetime.now(UTC)
     )
 
 
-@pytest.mark.ac("AC-44.6")
 @pytest.mark.parametrize("primero", ["la baja", "la purga"])
 async def test_la_baja_y_la_purga_a_la_vez_terminan_las_dos(
     local: Local, monkeypatch: pytest.MonkeyPatch, primero: str
