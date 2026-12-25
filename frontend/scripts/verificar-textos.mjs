@@ -18,6 +18,7 @@
  * También **mide** que lo que hay que preguntar («Dice "sin queso": pregunta», T-4.91) se vea con cinco alérgenos filtrados,
  * en la tarjeta y al abrir el platillo, en teléfonos altos, bajos y de lado y con la letra al 100 % y al 200 %; que el pie donde
  * va, también con el aviso de que no se pudo agregar, no saque ningún botón ni tape el platillo; y que se llegue con el teclado.
+ * Y que un menú atrasado no quite de un platillo abierto nada de lo que el servidor ya dijo.
  *
  * Control: con la nota pintada como marcado (`dangerouslySetInnerHTML`), estas mismas comprobaciones la ven.
  */
@@ -33,7 +34,7 @@ import { DE_GOOGLE_CODIGO } from './google.mjs';
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 86;
+const PASOS = 89;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -486,7 +487,8 @@ async function main() {
     };
 
     // Con sus filtros puestos, lo que hay que preguntar (T-4.91). Son de otro teléfono: a éste no se le queda ninguno.
-    const conFiltros = await contexto();
+    // Sin worker: se le corta la red y se le atrasa el menú con `route`, que no ve lo que pide un worker.
+    const conFiltros = await contexto({ serviceWorkers: 'block' });
     await conFiltros.addInitScript((alergenos) => localStorage.setItem('carta:filtros:v1', JSON.stringify({ alergenos, etiquetas: [] })), SUS_FILTROS);
     const alergico = await conFiltros.newPage();
     await alergico.goto(`${origen}/m/${mesa.codigo}`);
@@ -534,6 +536,52 @@ async function main() {
     for (let i = 0; alcanzada && i < 4; i += 1) await alergico.keyboard.press('ArrowDown');
     // @ac AC-47.3
     comprobar('con el teclado se llega a los avisos del pie y se recorren', alcanzada && (await esperarA(() => cajaDelPie.evaluate((el) => el.scrollTop > 0), { plazo: 3000 })), alcanzada ? 'las flechas no la mueven' : 'el tabulador no llega');
+    // Enlace directo con el menú caído: contesta el detalle. Al volver la red llega un menú atrasado, sin lo que el detalle ya
+    // dijo, y el servidor tarda en contestar otra vez (T-4.91).
+    let caido = true;
+    let contesta;
+    const enCamino = new Promise((listo) => (contesta = listo));
+    await alergico.route('**/api/v1/p/menu/*', (ruta) => (caido ? ruta.abort() : ruta.continue()));
+    await alergico.route(`**/api/v1/p/platillos/${conCinco.id}`, async (ruta) => {
+      if (!caido) return enCamino.then(() => ruta.continue());
+      const response = await ruta.fetch();
+      return ruta.fulfill({ response, json: { ...(await response.json()), descripcion: 'Con pan', alergenos: ['huevo'] } });
+    });
+    await acomodar(alergico, 390, 844, 100);
+    await alergico.goto(`${origen}/m/${otraMesa.codigo}/platillo/${conCinco.id}`);
+    await alergico.getByText(/^Contiene: Huevo/).waitFor();
+    const mas = alergico.getByRole('button', { name: 'Agregar uno' });
+    await mas.click();
+    await mas.focus();
+    await alergico.evaluate(() => {
+      const capa = document.getElementById('titulo-platillo').closest('main').parentElement;
+      window.calladas = [];
+      const mirar = () => {
+        const texto = capa.textContent;
+        for (const dicho of ['Contiene: Huevo', 'Dice "pan": pregunta']) if (!texto.includes(dicho)) window.calladas.push(`se quitó «${dicho}»`);
+        if (/no declaró/.test(texto)) window.calladas.push('se leyó «no declaró»');
+      };
+      new MutationObserver(mirar).observe(capa, { subtree: true, childList: true, characterData: true });
+      window.elMismoTitulo = document.getElementById('titulo-platillo');
+    });
+    caido = false;
+    await alergico.evaluate(() => window.dispatchEvent(new Event('online')));
+    await alergico.locator('article').filter({ has: alergico.locator('#titulo-platillo') }).getByText(CINCO.descripcion).waitFor(); // ya llegó
+    const calladas = [...new Set(await alergico.evaluate(() => window.calladas))];
+    // @ac AC-47.3
+    comprobar('con el platillo abierto llega un menú atrasado: nada de lo que ya se dijo se quita mientras el servidor no contesta', calladas.length === 0, calladas.join('; '));
+    const laMisma = await alergico.evaluate(() =>
+      [
+        window.elMismoTitulo !== document.getElementById('titulo-platillo') && 'se volvió a montar',
+        document.activeElement?.getAttribute('aria-label') !== 'Agregar uno' && 'perdió el foco',
+        document.querySelector('[role="group"][aria-label="Cantidad"]')?.textContent.replace(/\D/g, '') !== '2' && 'perdió la cantidad',
+      ].filter(Boolean),
+    );
+    // @ac AC-47.3
+    comprobar('y sigue siendo la misma pantalla, con su foco y su cantidad', laMisma.length === 0, laMisma.join('; '));
+    contesta();
+    // @ac AC-47.3
+    comprobar('cuando el servidor contesta, lo que ya no lleva se quita', await esperarA(() => alergico.evaluate(() => /no declaró/.test(document.getElementById('titulo-platillo').closest('article').textContent)), { plazo: 10_000 }));
     await conFiltros.close();
     await sala.liberar(otraMesa.numero);
 

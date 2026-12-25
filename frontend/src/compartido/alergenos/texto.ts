@@ -4,7 +4,7 @@
 // Aquí está la respuesta; cómo se corta el texto, en `palabras.ts`, y qué niega («sin queso»), en `negacion.ts`.
 import { negaciones, seOfrece } from './negacion';
 import { conPlural, opcionesDe, palabrasDe } from './opciones';
-import { anotar, esUnaDeDos, frasesEn, NO_MARCAN, NOMBRAN, seguida, separar, type Indice, type Leido, type Palabra } from './palabras';
+import { anotar, esUnaDeDos, frasesEn, NO_MARCAN, NOMBRAN, pegada, seguida, separar, type Indice, type Leido, type Palabra } from './palabras';
 
 export interface PalabraEscrita {
   /** Como la escribió el restaurante. */
@@ -66,15 +66,40 @@ function excepcionesDe(leido: Leido): (i: number) => Map<string, number> {
 const deOtraCosa = (t: Palabra[], i: number): Map<string, number> =>
   /^(?:leche|harina)s?$/.test(t[i]!.llana) ? frasesEn(NO_MARCAN, t, i) : new Map<string, number>();
 
-/** Si en la frase de esa leche o esa harina la carta ofrece además otra que sí puede llevarlo: «o entera», «o la de siempre». */
-function ofreceOtraDe(t: Palabra[]): (i: number) => boolean {
-  const conLeche = conOtraLeche(t);
-  const conHarina = frasesCon(t, (p) => OTRA_HARINA.includes(p.llana));
-  const conLaOtra = frasesCon(t, (p, i) => {
-    const antes = t[i - 1]?.llana === 'de' ? i - 1 : i;
-    return /^(?:las?|una|otras?|siempre)$/.test(p.llana) && (/^[ou]$/.test(t[antes - 1]?.llana ?? '') || t[antes]!.entre.includes('/'));
+/** Las otras leches (sin la de tigre, que no es una) y las otras harinas del anexo: «coco», «almendra», «maíz». */
+const otrasDelAnexo = (palabra: string): string[] => NO_MARCAN.get(palabra)!.flatMap(({ formas }) => formas.at(-1)!).filter((p) => !/^tigres?$/.test(p));
+const LECHE = { suya: /^leches?$/, adjetivos: OTRA_LECHE, otras: otrasDelAnexo('leche') };
+const HARINA = { suya: /^harinas?$/, adjetivos: OTRA_HARINA, otras: otrasDelAnexo('harina') };
+
+/**
+ * Si en la frase de esa leche o esa harina algo sugiere además otra que sí puede llevarlo: «o entera», «/ vaca», «o Lala».
+ * Ante la duda, sí: la palabra sola avisa igual, y «Dice "leche de coco"» tranquiliza a quien lee (regla 10).
+ */
+function ofreceOtraDe({ texto, palabras: t }: Leido): (i: number) => boolean {
+  // Pegado a la frase, el adjetivo es de esa misma: «harina de maíz blanca», «leche de coco condensada». Sólo uno: «leche de
+  // coco entera light» puede ser una lista sin comas.
+  const propios = new Set<number>();
+  t.forEach((_, i) => {
+    for (const largo of deOtraCosa(t, i).values()) if (pegada(t, i + largo)) propios.add(i + largo);
   });
-  return (i) => conLaOtra.has(t[i]!.frase) || (t[i]!.llana.startsWith('leche') ? conLeche : conHarina).has(t[i]!.frase);
+  const sugieren = ({ suya, adjetivos, otras }: typeof LECHE) => {
+    /** Lo que sigue a un «o» es otra de las del anexo: «o de almendra», «o leche de coco». */
+    const esOtra = (k: number): boolean =>
+      otras.includes(t[k]?.llana ?? '') || ((suya.test(t[k]?.llana ?? '') || t[k]?.llana === 'de') && pegada(t, k + 1) && esOtra(k + 1));
+    return {
+      otra: frasesCon(t, (p, k) => (adjetivos.includes(p.llana) && !propios.has(k)) || (suya === LECHE.suya && /^vacas?$/.test(p.llana))),
+      opcion: frasesCon(t, (p, k) => {
+        const sigue = texto.slice(p.fin, t[k + 1]?.inicio);
+        return (/^[ou]$/.test(p.llana) && !(pegada(t, k + 1) && esOtra(k + 1))) || (sigue.includes('/') && !(sigue.trim() === '/' && esOtra(k + 1)));
+      }),
+    };
+  };
+  const [deLeche, deHarina] = [sugieren(LECHE), sugieren(HARINA)];
+  return (i) => {
+    const { otra, opcion } = LECHE.suya.test(t[i]!.llana) ? deLeche : deHarina;
+    // «Leche de tigre o aguachile»: dos platos, no dos leches.
+    return otra.has(t[i]!.frase) || (opcion.has(t[i]!.frase) && !/^tigres?$/.test(t[i + 2]!.llana));
+  };
 }
 
 /** El nombre que puso el restaurante puede venir en plural («hongos», «raíces») y el texto en singular. */
@@ -98,7 +123,7 @@ export function lectorDe(propias: string[]): (textos: (string | null | undefined
     const leido = separar(texto);
     const { palabras: t, trozos } = leido;
     const excepcionesEn = excepcionesDe(leido);
-    const ofreceOtra = ofreceOtraDe(t);
+    const ofreceOtra = ofreceOtraDe(leido);
     const { negadas, sinGluten } = negaciones(leido, nombran, excepcionesEn);
 
     // «Leche de coco» no es leche, pero sí coco: la excepción es de un alérgeno.

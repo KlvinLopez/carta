@@ -18,12 +18,14 @@ import { usePlatillo, type AvisoDetalle, type OpcionesPlatillo } from './usePlat
 
 type PlatilloVisto = NonNullable<OpcionesPlatillo['enMemoria']>;
 
-export interface PropsPlatilloVista {
+export interface PropsPlatilloVista extends Pick<OpcionesPlatillo, 'alLeerElMenu'> {
   /** El `:id` de la ruta. */
   id: string;
   servicio: ServicioPlatillo;
   /** Lo que el menú ya trae de este platillo (si se abrió desde ahí): se pinta al instante. */
   enMemoria?: PlatilloVisto | null;
+  /** Avisa cuando ya se ve el platillo (no el esqueleto ni un fallo). */
+  alPintar?: () => void;
   analitica?: Analitica;
   /** Agrega a mi orden (T-3.5): `true` si el servidor la aceptó. Sin ella el botón se ve y no hace nada. */
   onAgregar?: (platilloId: string, cantidad: number) => Promise<boolean>;
@@ -33,7 +35,7 @@ export interface PropsPlatilloVista {
   avisoOrden?: string | null;
   /** Mi cuenta está cerrada: en el pie no hay con qué pedir, se dice por qué (AC-29.6). */
   cuentaCerrada?: boolean;
-  /** Por qué palabras hay que preguntar con los filtros puestos (AC-47.3): se lee sobre el texto que se ve aquí. */
+  /** Por qué palabras hay que preguntar con los filtros puestos (AC-47.3): se lee sobre lo que se dice aquí del platillo. */
   porPreguntar?: (platillo: PlatilloLeido) => string[];
   /** «Volver al menú»: el botón de la pantalla. */
   onVolver: () => void;
@@ -44,8 +46,8 @@ export interface PropsPlatilloVista {
  * con la `key` de la navegación): un `dish_view` por instancia, sólo cuando se sabe que el platillo
  * existe, y nunca por render ni por el doble efecto de StrictMode.
  */
-export function PlatilloVista({ id, servicio, enMemoria = null, analitica, onAgregar, onVerOrden, avisoOrden, cuentaCerrada, porPreguntar, onVolver }: PropsPlatilloVista) {
-  const { estado, reintentar } = usePlatillo({ id, servicio, enMemoria });
+export function PlatilloVista({ id, servicio, enMemoria = null, alLeerElMenu, alPintar, analitica, onAgregar, onVerOrden, avisoOrden, cuentaCerrada, porPreguntar, onVolver }: PropsPlatilloVista) {
+  const { estado, reintentar } = usePlatillo({ id, servicio, enMemoria, alLeerElMenu });
   const cola = useMemo(() => analitica ?? analiticaDelComensal(), [analitica]);
   const registrado = useRef(false);
   const existe = estado.fase === 'listo' && estado.confirmado;
@@ -54,6 +56,11 @@ export function PlatilloVista({ id, servicio, enMemoria = null, analitica, onAgr
     registrado.current = true;
     cola.registrar('dish_view', id);
   }, [existe, cola, id]);
+
+  const seVe = estado.fase === 'listo';
+  useEffect(() => {
+    if (seVe) alPintar?.();
+  }, [seVe, alPintar]);
 
   if (estado.fase === 'cargando') return <EsqueletoPlatillo onVolver={onVolver} />;
   if (estado.fase === 'no_existe') return <PlatilloNoExiste onVolver={onVolver} />;
@@ -66,7 +73,8 @@ export function PlatilloVista({ id, servicio, enMemoria = null, analitica, onAgr
       </PantallaError>
     );
   }
-  return <DetalleListo platillo={estado.platillo} porPreguntar={porPreguntar?.(estado.platillo)} aviso={estado.aviso} onReintentar={reintentar} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} onVolver={onVolver} />;
+  const frases = porPreguntar && [...new Set(estado.dicho.flatMap((d) => porPreguntar(d)))];
+  return <DetalleListo platillo={estado.platillo} porPreguntar={frases} aviso={estado.aviso} onReintentar={reintentar} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} onVolver={onVolver} />;
 }
 
 /** La capa sobre el menú: pantalla completa, con su propio desplazamiento (el del menú no se toca). */

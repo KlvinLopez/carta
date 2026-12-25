@@ -8,11 +8,17 @@ import { ID_PLATILLO, type PlatilloDetalle, type ServicioPlatillo } from './serv
 export type EstadoPlatillo =
   /** Sin nada que pintar todavía (enlace directo o recarga). */
   | { fase: 'cargando' }
-  /** El platillo, del servidor (`detalle`) o, mientras llega o si falla la red, el que el menú ya tenía. */
-  | { fase: 'listo'; platillo: PlatilloPublico & { categoria_nombre?: string | null }; confirmado: boolean; aviso: AvisoDetalle | null }
+  /**
+   * El platillo, del servidor (`detalle`) o, mientras llega o si falla la red, el que el menú ya tenía. `dicho` es todo lo
+   * que se ha dicho de él desde la última respuesta del servidor, cada vez con las marcas que ya había: se pregunta por
+   * todos esos textos, no sólo por el que se ve.
+   */
+  | { fase: 'listo'; platillo: Visto; dicho: Visto[]; confirmado: boolean; aviso: AvisoDetalle | null }
   /** 404: no existe, está de baja o es de otro restaurante. */
   | { fase: 'no_existe' }
   | { fase: 'error'; clase: ClaseError; reintentarEn: number | null };
+
+type Visto = PlatilloPublico & { categoria_nombre?: string | null };
 
 export interface AvisoDetalle {
   clase: ClaseError;
@@ -23,11 +29,13 @@ export interface OpcionesPlatillo {
   id: string;
   servicio: ServicioPlatillo;
   /** Lo que el menú ya trae de este platillo: se pinta al instante mientras llega el detalle. */
-  enMemoria?: (PlatilloPublico & { categoria_nombre?: string | null }) | null;
+  enMemoria?: Visto | null;
+  /** Avisa de cada lectura del menú, también de la que viene igual. Devuelve cómo dejar de escuchar. */
+  alLeerElMenu?: (oyente: () => void) => () => void;
 }
 
 /** Lo que dice un platillo, para comparar el del menú con el del detalle. Sin `disponible`: ése siempre sale del menú. */
-function loQueDice({ disponible: _, ...platillo }: NonNullable<OpcionesPlatillo['enMemoria']>): string {
+function loQueDice({ disponible: _, ...platillo }: Visto): string {
   return JSON.stringify(Object.entries(platillo).sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
@@ -38,25 +46,31 @@ function loQueDice({ disponible: _, ...platillo }: NonNullable<OpcionesPlatillo[
  * petición se repite sola al volver la red o la pestaña.
  *
  * Con el platillo abierto el menú se vuelve a leer (AC-04.4). Si trae de este platillo algo que el detalle no decía, se
- * pinta lo del menú y se le pregunta otra vez al servidor, que manda: una copia del menú puede llegar con retraso (T-4.91).
+ * pinta y se le pregunta otra vez al servidor. **Mientras no conteste, lo que trae el menú suma y no quita**: cada worker
+ * guarda el menú hasta 30 s, así que después de uno nuevo puede llegar uno viejo, y quitaría de la pantalla un alérgeno
+ * que ya se había dicho (T-4.91). Sólo la respuesta del servidor quita algo.
  */
-export function usePlatillo({ id, servicio, enMemoria = null }: OpcionesPlatillo): { estado: EstadoPlatillo; reintentar: () => void } {
+export function usePlatillo({ id, servicio, enMemoria = null, alLeerElMenu }: OpcionesPlatillo): { estado: EstadoPlatillo; reintentar: () => void } {
   const idValido = ID_PLATILLO.test(id);
   const [intento, setIntento] = useState(0);
-  const [respuesta, setRespuesta] = useState<
-    { tipo: 'detalle'; detalle: PlatilloDetalle } | { tipo: 'no_existe' } | { tipo: 'fallo'; clase: ClaseError; reintentarEn: number | null } | null
-  >(null);
+  /** Lo que contestó el servidor a la última pregunta; `null` mientras se espera. */
+  const [respuesta, setRespuesta] = useState<{ tipo: 'detalle'; detalle: PlatilloDetalle } | { tipo: 'no_existe' } | { tipo: 'fallo' } | null>(null);
+  /** Por qué falló. Se queda mientras se vuelve a preguntar solo: si no, parpadearía con cada lectura del menú. */
+  const [aviso, setAviso] = useState<AvisoDetalle | null>(null);
+  const [dicho, setDicho] = useState<Visto[]>(enMemoria ? [enMemoria] : []);
+  const [huboDetalle, setHuboDetalle] = useState(false);
 
-  // Se decide al pintar y no en un efecto: ni un cuadro con el texto o las marcas de antes.
+  // Se decide al pintar y no en un efecto: ni un cuadro sin lo que trae el menú.
   const delMenu = enMemoria && loQueDice(enMemoria);
   const [vista, setVista] = useState(delMenu);
-  const [huboDetalle, setHuboDetalle] = useState(false);
   if (delMenu !== vista) {
     setVista(delMenu);
     const yaLoDecia = respuesta?.tipo === 'detalle' && (delMenu === null || delMenu === loQueDice(respuesta.detalle));
     if (respuesta?.tipo !== 'no_existe' && !yaLoDecia) {
-      setHuboDetalle(huboDetalle || respuesta?.tipo === 'detalle');
+      const suma = enMemoria && { ...enMemoria, alergenos: [...new Set([...(dicho.at(-1)?.alergenos ?? []), ...enMemoria.alergenos])] };
+      if (suma && !dicho.some((d) => loQueDice(d) === loQueDice(suma))) setDicho([...dicho, suma]);
       setRespuesta(null);
+      setAviso(null);
       setIntento((n) => n + 1);
     }
   }
@@ -69,20 +83,31 @@ export function usePlatillo({ id, servicio, enMemoria = null }: OpcionesPlatillo
       (detalle) => {
         if (control.signal.aborted) return;
         setRespuesta({ tipo: 'detalle', detalle });
+        setDicho([detalle]);
+        setHuboDetalle(true);
+        setAviso(null);
       },
       (error: unknown) => {
         if (control.signal.aborted) return;
-        if (error instanceof ErrorApi && error.estado === 404) setRespuesta({ tipo: 'no_existe' });
-        else setRespuesta({ tipo: 'fallo', clase: claseDeError(error), reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null });
+        if (error instanceof ErrorApi && error.estado === 404) return setRespuesta({ tipo: 'no_existe' });
+        setRespuesta({ tipo: 'fallo' });
+        setAviso({ clase: claseDeError(error), reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null });
       },
     );
     return () => control.abort();
   }, [id, idValido, servicio, intento]);
 
-  const reintentar = useCallback(() => setIntento((n) => n + 1), []);
+  const reintentar = useCallback(() => {
+    setAviso(null);
+    setIntento((n) => n + 1);
+  }, []);
+
+  // Si falló, se vuelve a preguntar con cada lectura del menú, aunque venga igual, hasta que conteste.
+  const fallo = respuesta?.tipo === 'fallo';
+  useEffect(() => (fallo ? alLeerElMenu?.(() => setIntento((n) => n + 1)) : undefined), [fallo, alLeerElMenu]);
 
   // «Lo intentamos de nuevo en cuanto vuelva» tiene que ser cierto.
-  const sinRed = respuesta?.tipo === 'fallo' && respuesta.clase === 'sin_conexion';
+  const sinRed = aviso?.clase === 'sin_conexion';
   useEffect(() => {
     if (!sinRed) return;
     const alVolverLaRed = () => reintentar();
@@ -103,17 +128,18 @@ export function usePlatillo({ id, servicio, enMemoria = null }: OpcionesPlatillo
   // El menú se vuelve a leer mientras se ve (AC-04.4): su `disponible` es más reciente que el del detalle ya pedido.
   else if (respuesta?.tipo === 'detalle') {
     const platillo = enMemoria ? { ...respuesta.detalle, disponible: enMemoria.disponible } : respuesta.detalle;
-    estado = { fase: 'listo', platillo, confirmado: true, aviso: null };
+    estado = { fase: 'listo', platillo, dicho, confirmado: true, aviso: null };
   }
   else if (enMemoria) {
     estado = {
       fase: 'listo',
-      platillo: enMemoria,
+      platillo: { ...enMemoria, alergenos: dicho.at(-1)?.alergenos ?? [] },
+      dicho,
       confirmado: respuesta?.tipo === 'fallo',
-      // Si falla al releer no hay nada viejo que avisar: lo que se ve acaba de llegar con el menú.
-      aviso: respuesta?.tipo === 'fallo' && !huboDetalle ? { clase: respuesta.clase, reintentarEn: respuesta.reintentarEn } : null,
+      // Si falla al releer no se avisa: nada de lo que se había dicho se quitó, y se pregunta otra vez con el siguiente menú.
+      aviso: huboDetalle ? null : aviso,
     };
-  } else if (respuesta?.tipo === 'fallo') estado = { fase: 'error', clase: respuesta.clase, reintentarEn: respuesta.reintentarEn };
+  } else if (aviso) estado = { fase: 'error', ...aviso };
   else estado = { fase: 'cargando' };
   return { estado, reintentar };
 }
