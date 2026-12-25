@@ -71,11 +71,13 @@ Fuentes y fecha de consulta: sección «Fuentes» al final.
 
 ### 2.2 Del personal del restaurante (mesero y capitán)
 
-Nombre (el que escriba el dueño del restaurante), rol, PIN **guardado únicamente como hash Argon2id** (nunca en claro), número de intentos fallidos y bloqueo, fecha del último acceso, nombre del aparato autorizado y última persona que lo usó, y registro de las acciones que realiza en la mesa (qué comanda atendió o sirvió, qué cuenta cerró o validó, y la propina que se le anota por validar un pago). **[Pregunta 3.]**
+Nombre (el que escriba el dueño del restaurante), rol, PIN **guardado únicamente como hash Argon2id** (nunca en claro), número de intentos fallidos y bloqueo, fecha del último acceso, nombre del aparato autorizado y última persona que lo usó; si alguien activa los avisos en ese aparato, la dirección que su navegador le da a Carta para mandárselos; y registro de las acciones que realiza en la mesa (qué comanda atendió o sirvió, qué cuenta cerró o validó, y la propina que se le anota por validar un pago). **[Pregunta 3.]**
 
 ### 2.3 Del operador (dueño o gerente)
 
 Identificador de Firebase, proveedor de acceso (Google o enlace por correo), nombre para mostrar, fechas de alta y último acceso, y su relación con el restaurante. El correo y las credenciales los guarda Firebase (Google); **no se copian a la base de Carta** [por confirmar, hueco H5].
+
+Si conectas un teléfono para recibir avisos, también la dirección que tu navegador le da a Carta para mandártelos, si es iPhone o Android, cuándo lo conectaste y cuándo enseñó el último. Se borra cuando lo quitas. A qué hora se te avisó de cada comanda se guarda 48 horas.
 
 ### 2.4 Del restaurante
 
@@ -92,6 +94,7 @@ Si un restaurante escribe tu dirección, te llega un correo que pregunta si quie
 | Que el comensal arme su orden con su mesa y el personal la reciba | Es **necesaria** para el servicio (art. 9, fr. IV: relación jurídica entre titular y responsable) | **[Pregunta: confirmar que el art. 9 fr. IV aplica a un comensal anónimo]** |
 | Llevar la cuenta de la mesa y anotar la propina declarada | Necesaria | Carta no cobra |
 | Autenticar y controlar al personal y a los operadores | Necesaria | |
+| Avisar al personal en turno y al dueño, en los aparatos y teléfonos donde lo activaron, de una comanda sin atender | **[Por revisar en P7, con la del correo: aquí cada quien lo activa en su aparato y lo quita ahí mismo]** | Desde T-4.61. El aviso lleva restaurante, mesa, hora y cuántas hay, **nada del comensal** |
 | Avisar al restaurante, en el correo comprobado de Ajustes, de sus comandas con más de 10 minutos sin atender | **[Por revisar en P7: ¿necesaria para el servicio (art. 9, fr. IV) o secundaria?]** | Finalidad nueva (22 de diciembre de 2026). El correo lleva restaurante, mesa, ronda y minutos, **nada del comensal**; dice por qué llega y cómo dejar de recibirlo. |
 | Comprobar que la dirección que escribió un restaurante es de quien la recibe, y recordar un «No es para mí» | **[Por revisar en P7: ¿interés legítimo frente a un tercero que no es cliente?]** | Desde el 24 de diciembre de 2026 (T-4.58). Un solo correo por petición del dueño, con topes por restaurante, cuenta y dirección; la huella se borra a los 90 días, o al dejar de usarse si aceptó |
 | Seguridad y prevención de abuso (límites de uso, bloqueo de PIN) | Necesaria | Usa el código de IP con sal diaria |
@@ -129,6 +132,7 @@ La ley define **transferencia** como la comunicación de datos a una persona dis
 | Anthropic (API de Claude) | **PDF de la carta del restaurante** | Convertirlo en borrador de menú, que el operador revisa; **no se envían datos del comensal** | EE. UU. [por confirmar] |
 | Sentry (reporte de errores) | Cuando la aplicación falla: el tipo y el mensaje del error, en qué parte del programa ocurrió, la ruta de la pantalla (sin el código de tu mesa) y un identificador interno de la petición y del restaurante. **No** recibe tu IP, tu apodo, tu orden, tus notas, tus cookies ni lo que escribes | Encontrar y corregir fallas | **[por confirmar]** |
 | HetrixTools y el monitor de caídas de Sentry (aviso si el servicio se cae) | Nada tuyo: sólo preguntan cada minuto si el servicio responde | Enterarnos de una caída | **[por confirmar]** |
+| Google, Apple o Mozilla (entrega de notificaciones, según el navegador de cada quien) | Sólo si activas los avisos en tu aparato: a qué aparato van, cuándo y cuánto pesan. **No ven el texto**, que va cifrado hasta tu aparato. **Ningún dato del comensal** | Que el aviso de una comanda sin atender llegue con la pantalla apagada | **[por confirmar]** |
 | Resend (envío de correos de aviso) **[apagado desde el 25 de diciembre de 2026, B31: esta fila se quita de lo que se publique mientras siga así]** | El correo que el restaurante puso en Ajustes, con el mensaje para comprobarlo o el texto de su aviso (nombre del restaurante y su identificador en Carta, número de mesa, ronda y minutos de espera de una comanda). Si se da de baja, el nombre del restaurante y cómo volver a abrirlo, a ese correo y al de la cuenta del dueño. Y, para Carta, un resumen con cuántos restaurantes y comandas, sin nombres. **Ningún dato del comensal** | Comprobar que ese correo es suyo, avisar al restaurante de una comanda sin atender o de su baja, y a Carta si parece una falla general | **[por confirmar]** |
 | Cloudflare (reenvío de correo) y el proveedor de correo de quien opera Carta | Sólo si nos escribes a `hola@carta.cooking` o contestas a un aviso: tu dirección, tu nombre si lo pones, lo que cuentes y los documentos que adjuntes. **[por decidir]** cuánto tiempo los guardamos (hueco H11 del inventario) | Leer y contestar tu mensaje | **[por confirmar]** |
 | Las demás personas de tu mesa | Tu apodo, lo que pides y tus notas para la cocina | Que armen la orden juntos | México |
