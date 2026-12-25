@@ -49,6 +49,7 @@ from app.services.alertas import (
 )
 from app.services.correo_comprobado import huellas
 from tests import fabricas
+from tests.candado_pruebas import soltar_y_esperar
 from tests.ciclo_pruebas import mesa_con_ronda
 from tests.conftest import URL_PRUEBAS
 from tests.correo_pruebas import comprobado
@@ -131,8 +132,7 @@ def _vigilante(fabrica: async_sessionmaker[AsyncSession], enviador: Any, **kw: A
 async def vigilantes() -> Any:
     abiertos: list[Vigilante] = []
     yield abiertos
-    for v in abiertos:
-        await v.soltar()
+    await soltar_y_esperar(*abiertos)
 
 
 async def test_la_consulta_trae_las_abiertas_con_mas_de_10_minutos_y_nada_del_comensal(
@@ -265,8 +265,7 @@ async def test_con_dos_workers_sólo_uno_revisa_y_otro_toma_el_relevo(
     assert await a.revisar() == [] and await b.revisar() == []
     assert (len(correo_a.enviados), len(correo_b.enviados)) == (1, 0)
     # A deja de existir (apagado o caída): B toma el candado y sigue donde iba, sin repetir (T-4.61).
-    await a.soltar()
-    await _esperar_candado_libre()
+    await soltar_y_esperar(a)
     assert await b.revisar() == [] and b.es_lider
     await _otra_comanda(sesion, mesa.restaurante_id)
     assert len(await b.revisar()) == 1
@@ -395,21 +394,6 @@ def test_el_correo_dice_cuantas_y_corta_la_lista() -> None:
 
 # ---------------------------------------------------------------------------------------------
 # Ronda 1 de revisión (T-4.2)
-
-
-async def _esperar_candado_libre() -> None:
-    """El servidor libera el candado cuando ve caer la conexión del líder (`terminate()`, sin
-    esperar): se mira desde otra conexión hasta que se pueda tomar (y se suelta al instante)."""
-    otra = await asyncpg.connect(URL_PRUEBAS.replace("postgresql+asyncpg://", "postgresql://"))
-    try:
-        for _ in range(150):
-            if await otra.fetchval("SELECT pg_try_advisory_lock($1)", CANDADO_G1):
-                await otra.execute("SELECT pg_advisory_unlock($1)", CANDADO_G1)
-                return
-            await asyncio.sleep(0.02)
-    finally:
-        await otra.close()
-    raise AssertionError("el candado de G1 no se liberó")
 
 
 async def _terminar_backend(v: Vigilante) -> None:
@@ -1929,8 +1913,7 @@ async def test_la_cuenta_de_los_topes_es_del_proceso(
     await _otra_comanda(sesion, a.id)
     await uno.revisar()
     assert uno.es_lider and len(correo_1.enviados) == 1
-    await uno.soltar()
-    await _esperar_candado_libre()
+    await soltar_y_esperar(uno)
     for _ in range(3):
         await dos.revisar()
         await _otra_comanda(sesion, a.id)

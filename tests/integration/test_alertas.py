@@ -49,6 +49,7 @@ from tests.aparato_pruebas import SIN_APARATO, autorizar, galleta
 from tests.auth_pruebas import cabecera_de
 from tests.avisos_pruebas import MesaConfirmada
 from tests.bd_pruebas import url_de_pruebas
+from tests.candado_pruebas import soltar_y_esperar
 from tests.correo_pruebas import comprobado
 from tests.push_pruebas import (
     Navegador,
@@ -214,13 +215,8 @@ class Sala:
 
     async def relevo(self, **kw: Any) -> Vigilante:
         """El proceso que revisaba se acaba y otro, sin su memoria, toma el candado."""
-        await self.vigilantes[-1].soltar()
-        nuevo = self.vigilante(**kw)
-        for _ in range(100):
-            if await nuevo._ser_lider():
-                return nuevo
-            await asyncio.sleep(0.02)
-        raise AssertionError("nadie tomó el candado")
+        await soltar_y_esperar(self.vigilantes[-1])
+        return self.vigilante(**kw)
 
     async def pasan(self, minutos: float) -> None:
         antes = {"m": timedelta(minutes=minutos)}
@@ -288,8 +284,7 @@ async def sala(
         yield una
     finally:
         app.dependency_overrides.pop(obtener_mensajero, None)
-        for v in una.vigilantes:
-            await v.soltar()
+        await soltar_y_esperar(*una.vigilantes)
 
 
 def _eventos(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -1571,7 +1566,7 @@ async def test_un_servicio_que_no_contesta_no_detiene_a_los_demas_restaurantes(
     finally:
         ya.set()
         await revision
-        await v.soltar()
+        await soltar_y_esperar(v)
 
 
 @pytest.mark.ac("AC-45.12")
@@ -1614,7 +1609,7 @@ async def test_apple_colgado_no_deja_sin_sonar_a_los_duenos_con_android(
         assert "48 de 48 envíos (apple: no contesta)" in evento
         assert alertas.PLAZOS_VENCIDOS_SEGUIDOS == 8
     finally:
-        await v.soltar()
+        await soltar_y_esperar(v)
 
 
 async def test_una_comanda_que_alguien_atiende_no_detiene_la_revision(
@@ -1729,4 +1724,4 @@ async def test_una_consulta_atorada_se_rinde_sola(
         await v.revisar()
         assert len(push.a(navegador)) == 1
     finally:
-        await v.soltar()
+        await soltar_y_esperar(v)
