@@ -218,6 +218,14 @@ describe('registro del service worker', () => {
     expect(unregister).toHaveBeenCalledTimes(1);
     expect(borrar.mock.calls).toEqual([['a'], ['b']]);
   });
+  // @ac AC-45.21
+  it('liberar deja el worker de avisos, con su suscripción, y quita los demás', async () => {
+    const registro = (ruta: string) => ({ scope: `https://panel.carta.test${ruta}`, unregister: vi.fn(async () => true) });
+    const [carta, viejo, deAvisos, delPersonal, parecido] = [registro('/'), registro('/admin/'), registro('/admin/avisos/'), registro('/staff/avisos/'), registro('/x/admin/avisos/')];
+    const getRegistrations = async () => [carta, viejo, deAvisos, delPersonal, parecido] as unknown as ServiceWorkerRegistration[];
+    await liberarServiceWorker({ serviceWorker: { getRegistrations } }, undefined);
+    expect([carta, viejo, deAvisos, delPersonal, parecido].map((r) => r.unregister.mock.calls.length)).toEqual([1, 1, 0, 0, 1]);
+  });
   it('liberar nunca lanza', async () => {
     await expect(liberarServiceWorker({ serviceWorker: { getRegistrations: async () => Promise.reject(new Error('x')) } }, undefined)).resolves.toBeUndefined();
   });

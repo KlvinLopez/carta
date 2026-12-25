@@ -90,7 +90,7 @@ Quién entró a cada mesa (consta en la mesa misma), cuántas veces cada comensa
 7.3. **Qué pasa con los datos.**
 - Se da de baja el restaurante: **la baja es lógica** (`activo = false`; regla dura 9 de CLAUDE.md) y los datos con historial **no se borran físicamente** salvo que se construya y se apruebe un mecanismo de borrado.
 - **[08 §6, punto 5](../mvp/08_Security_Compliance.md) decía que los datos se exportan y se eliminan en 30 días. Eso no se puede cumplir** (contradice la regla dura 9, no existe el código y los respaldos conservan 30 días más), y desde T-4.47 ya no lo dice. Este acuerdo **no promete** el borrado en ningún plazo; la redacción final depende de la pregunta 4 y de la tarjeta E2.]
-- Los respaldos cifrados se conservan 30 días y se eliminan solos por el ciclo de vida del bucket ([03 §7](../plan/03_Datos_v1.md)).
+- Los respaldos cifrados se conservan 30 días: el propio respaldo borra los que pasan de ese plazo ([03 §7](../plan/03_Datos_v1.md)).
 - El historial de órdenes y comandas se conserva 24 meses y luego se purga (**la purga todavía no existe**, ver [inventario §7](../legal/inventario-de-datos.md)).
 - El resumen o las métricas agregadas pueden conservarse sin identificar.
 

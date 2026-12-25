@@ -7,6 +7,7 @@ import { Cargando } from '../../compartido/pantalla/Cargando';
 import { guardarCorreoPendiente, leerCorreoPendiente, yaEntroAqui } from '../almacen';
 import { GOOGLE_TARDA, mensajeDeAcceso } from './proveedor';
 import { useSesion } from './Sesion';
+import { SIN_QUITAR_AL_SALIR } from '../../avisos/textos';
 import estilos from './PantallaAcceso.module.css';
 
 type Paso = 'inicio' | 'enviando' | 'enviado' | 'confirmar-correo' | 'terminando';
@@ -32,7 +33,10 @@ export default function PantallaAcceso({ destino: fijo }: { destino?: string } =
     entrarConGoogle,
     enviarEnlace,
     completarEnlace,
+    avisosSinQuitar,
+    reintentarQuitarAvisos,
   } = useSesion();
+  const [reintentando, setReintentando] = useState(false);
   const ubicacion = useLocation();
   const navigate = useNavigate();
   const [paso, setPaso] = useState<Paso>('inicio');
@@ -153,6 +157,26 @@ export default function PantallaAcceso({ destino: fijo }: { destino?: string } =
 
       {/* Aviso de una versión (AC-43.13): ver `yaEntroAqui` en `almacen.ts` para cuándo se quita. */}
       {estrena && !expirada && <p className={estilos.aviso}>Tu panel estrena dirección. Guárdala en tus favoritos y entra una vez más.</p>}
+
+      {avisosSinQuitar && (
+        <>
+          <p className={`${estilos.aviso} ${estilos.error}`} role="alert">
+            {SIN_QUITAR_AL_SALIR}
+          </p>
+          <Boton
+            variante="secundario"
+            ancho
+            conservarFoco
+            cargando={reintentando}
+            onClick={() => {
+              setReintentando(true);
+              void reintentarQuitarAvisos().finally(() => setReintentando(false));
+            }}
+          >
+            Reintentar
+          </Boton>
+        </>
+      )}
 
       {expirada && (
         <p className={estilos.aviso} role="status">
