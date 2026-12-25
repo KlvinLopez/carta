@@ -440,6 +440,9 @@ async def test_le_suena_a_quien_tiene_su_sesion_abierta_y_a_nadie_mas(escena: Es
     await beto.sale()
     assert await escena.le_suena(marisol, beto) == [True, False]
     assert await escena.abierta(beto) == (escena.beto.id, None)
+    # Su cookie, si otra pestaña la conserva, vale hasta 12 h: la pantalla no puede decir que le va a sonar.
+    assert await beto.recibe() is False
+    assert _codigo(await beto.pide("/avisos/prueba")) == (409, "AVISOS_SIN_ACTIVAR")
     # Vuelve a entrar: suena otra vez, sin activar nada.
     await beto.entra(escena.beto)
     assert await beto.recibe() is True
@@ -668,7 +671,11 @@ async def test_el_acuse_vale_con_la_sesion_terminada_y_contesta_siempre_lo_mismo
     vencido = telefonos_personal.firmar_acuse(fila.id, ahora - timedelta(minutes=11))
     ajeno = jwt.encode({"sus": str(fila.id), "rev": ahora.isoformat()}, "x" * 40, "HS256")
     de_nadie = telefonos_personal.firmar_acuse(uuid4(), ahora)
-    for texto in (viejo, vencido, ajeno, de_nadie, "x"):
+    # Con la firma del acuse del dueño, aunque diga lo mismo que uno de aquí.
+    luego = ahora + timedelta(minutes=5)
+    dicho = {"sus": str(fila.id), "rev": luego.isoformat(), "exp": luego + timedelta(minutes=5)}
+    del_dueno = jwt.encode(dicho, telefonos_dueno._hmac("acuse"), "HS256")
+    for texto in (viejo, vencido, ajeno, de_nadie, del_dueno, "x"):
         r = await escena.cliente.post(f"{AVISOS}/acuse", json={"acuse": texto})
         assert (r.status_code, r.content) == (204, b"")
         [fila] = await escena.filas()
