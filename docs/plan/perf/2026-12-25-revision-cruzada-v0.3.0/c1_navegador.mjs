@@ -200,7 +200,7 @@ const PARTES = {
     await leer(ana, 'y vuelve al menú');
     const detalle = await op('GET', `/mesas/${enPiso.id}`);
     for (const m of detalle.miembros ?? detalle.sesion?.miembros ?? []) {
-      await op('POST', `/miembros/${m.id}/pago/validar`, { sesion_id, total_visto_centavos: m.cuenta?.total_centavos });
+      await op('POST', `/miembros/${m.id}/pago/validar`, { sesion_id, total_visto_centavos: m.cuenta?.total_a_cobrar_centavos });
     }
     enLaBase(mesa);
     await op('POST', `/mesas/${enPiso.id}/limpia`, { sesion_id });
