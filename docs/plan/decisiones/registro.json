@@ -612,33 +612,6 @@
       ]
     },
     {
-      "id": "B32", "seccion": "por_hacer",
-      "titulo": "Una carta subida que nadie confirmó se borra a los 30 días",
-      "corto": "Una carta subida y sin confirmar",
-      "tu_respuesta": "A los 30 días de subirla.",
-      "decision": "El PDF y su borrador se borran solos 30 días después de subirlos si nadie los confirmó. La carta confirmada sigue igual: su PDF se borra a los 90 días y el menú se queda.",
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Qué pasa con el PDF que se subió",
-          "columnas": ["Confirmada", "Sin confirmar"],
-          "filas": [
-            ["Cuándo se borra", "A los 90 días de confirmarla", "A los 30 días de subirla"],
-            ["Qué se pierde", "El PDF; el menú se queda", "El PDF y el borrador sin terminar"]
-          ]
-        }
-      ],
-      "problema": [
-        "También cambia lo que se lee al dar de baja un restaurante: «Tus datos quedan guardados, sin usarse. El PDF de tu carta se borra solo, a los 90 días como mucho; de lo demás te avisaremos antes de borrarlo.»",
-        "Si alguien vuelve a una carta que ya se borró, lee que se borró y que suba su archivo otra vez."
-      ],
-      "quien": "T-4.80: construida y revisada; entra a staging con el siguiente PR.",
-      "tu_parte": "Nada.",
-      "cuando": "Antes del piloto",
-      "relacion": ["E2"],
-      "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.80); docs/plan/03_Datos_v1.md §7; docs/legal/inventario-de-datos.md (hueco H12)"
-    },
-    {
       "id": "B31", "seccion": "por_hacer",
       "titulo": "Una comanda olvidada le suena primero al personal y después al dueño, sin correo",
       "tu_respuesta": "Lo veo más que nada como un push a los meseros y al capitán, y si es algo más grave o crítico, al dueño, pero no un correo. Haz el push. Resend fuera.",
@@ -667,6 +640,33 @@
       "tu_parte": "Todavía nada. Cuando esté construido te toca poner una llave en Railway y probarlo con tus teléfonos en staging. Yo te aviso.",
       "relacion": ["B21", "B17"],
       "fuente": "docs/specs/007-avisos-al-dueno/spec.md §15; docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §10; docs/plan/04_Fases_y_Tareas.md §8 (T-4.59 a T-4.61, T-4.70 y T-4.71); prototipo/js/admin-ops.jsx (P13 · Configuración, «Demoras en cocina»)"
+    },
+    {
+      "id": "B32", "seccion": "hecho",
+      "titulo": "Una carta subida que nadie confirmó se borra a los 30 días",
+      "corto": "Una carta subida y sin confirmar",
+      "tu_respuesta": "A los 30 días de subirla.",
+      "decision": "El PDF y su borrador se borran solos 30 días después de subirlos si nadie los confirmó. La carta confirmada sigue igual: su PDF se borra a los 90 días y el menú se queda.",
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué pasa con el PDF que se subió",
+          "columnas": ["Confirmada", "Sin confirmar"],
+          "filas": [
+            ["Cuándo se borra", "A los 90 días de confirmarla", "A los 30 días de subirla"],
+            ["Qué se pierde", "El PDF; el menú se queda", "El PDF y el borrador sin terminar"]
+          ]
+        }
+      ],
+      "problema": [
+        "También cambia lo que se lee al dar de baja un restaurante: «Tus datos quedan guardados, sin usarse. El PDF de tu carta se borra solo, a los 90 días como mucho; de lo demás te avisaremos antes de borrarlo.»",
+        "Si alguien vuelve a una carta que ya se borró, lee que se borró y que suba su archivo otra vez."
+      ],
+      "quien": "La maestra, con T-4.80. En producción sale con la próxima versión.",
+      "relacion": ["E2"],
+      "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.80); docs/plan/03_Datos_v1.md §7; docs/legal/inventario-de-datos.md (hueco H12)",
+      "pr": "https://github.com/KlvinLopez/carta/pull/215",
+      "fecha": "2026-12-25"
     },
     {
       "id": "B22", "seccion": "hecho",
