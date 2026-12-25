@@ -48,7 +48,7 @@ export function textoDeAviso(a: AvisoOrden): string {
     case "no_disponible":
       return "Ese platillo ya no está disponible hoy.";
     case "fuera_del_menu":
-      return textoFueraDelMenu(a.nombres);
+      return textoFueraDelMenu([...new Set(a.renglones.map((r) => r.nombre))]);
     case "credencial":
       return "Tu lugar en la mesa venció. Vuelve a escanear el código de la mesa.";
     case "tope_de_piezas":

@@ -5,6 +5,7 @@ import { claseDeError, esTransitorio } from "../entrada/errores";
 import type { SesionEstado } from "../entrada/servicio";
 import { almacenOrdenLocal, type AlmacenOrden } from "./almacenOrden";
 import { claveDeLlamada, ESPERA_LLAMADA_MS, useCuentaAtras, type ClaveDeLlamada } from "./espera";
+import type { Escrituras } from "./escrituras";
 import type {
   CambiosItem,
   ItemDeOrden,
@@ -19,7 +20,7 @@ export type AvisoOrden =
   | { tipo: "cuenta_cerrada" }
   | { tipo: "no_disponible" }
   /** Confirmar con un platillo recién agotado o dado de baja: cuáles, según la orden de este teléfono (T-4.69). */
-  | { tipo: "fuera_del_menu"; nombres: string[] }
+  | { tipo: "fuera_del_menu"; renglones: { id: string; nombre: string }[] }
   | { tipo: "credencial" }
   | { tipo: "vacia" }
   /** AC-42.22: más piezas de las que una persona puede tener en su orden (409 `TOPE_DE_PIEZAS`). */
@@ -49,6 +50,8 @@ export interface PropsUseOrden {
   alSalirDeLaMesa?: () => void;
   /** La mesa ya no vale (cerrada o inexistente, por el canal o por una acción): se borra la copia local. */
   mesaCerrada?: boolean;
+  /** Las escrituras de la orden, que `useEntrada` mira para no pintar una lectura vieja. Sin mesa, no hace falta. */
+  escrituras?: Escrituras;
 }
 
 /** Si lo que el servidor enseña de mi orden trae el cambio que se intentó (T-4.69). `null`: no tengo orden. */
@@ -111,6 +114,7 @@ export function useOrden({
   alCerrarse,
   alSalirDeLaMesa,
   mesaCerrada = false,
+  escrituras,
 }: PropsUseOrden) {
   const [orden, setOrden] = useState<MiOrden | null>(() =>
     sesionId ? almacen.leer(sesionId) : null,
@@ -234,8 +238,7 @@ export function useOrden({
 
   // Lo que dice el canal. Con una acción en vuelo se espera su respuesta, que es más nueva.
   // `mi_orden` ausente (`undefined`: el servidor aún no la llena) no toca nada; `null` es «no tengo orden» y sí la borra.
-  // C4: una lectura del canal que empezó antes de una escritura propia y llega después puede pintar un instante datos
-  // viejos; la respuesta de la escritura (o el siguiente aviso) lo corrige, y por eso no se descarta aquí.
+  // Una lectura que salió antes de que terminara una escritura propia ya no llega aquí: `useEntrada` la tira (`escrituras`).
   const deLaMesa = estado?.mi_orden ?? null;
   const huellaMesa = estado && estado.mi_orden !== undefined ? JSON.stringify(estado.mi_orden) : null;
   /** Lo último que dijo el canal mientras había una acción en vuelo: se aplica cuando la última termina. */
@@ -307,8 +310,8 @@ export function useOrden({
       // Sólo confirmar trae cuáles son (`detalles.item_ids`); el nombre sale de la orden que tiene el teléfono.
       const fuera = codigo === "PLATILLO_NO_DISPONIBLE" && error instanceof ErrorApi ? error.detalles.item_ids : undefined;
       if (Array.isArray(fuera)) {
-        const nombres = (servidorRef.current?.items ?? []).filter((i) => fuera.includes(i.id)).map((i) => i.nombre);
-        setAviso({ tipo: "fuera_del_menu", nombres: [...new Set(nombres)] });
+        const renglones = (servidorRef.current?.items ?? []).filter((i) => fuera.includes(i.id)).map((i) => ({ id: i.id, nombre: i.nombre }));
+        setAviso({ tipo: "fuera_del_menu", renglones });
       } else if (clase === "sin_conexion") setAviso({ tipo: "sin_conexion" });
       else if (clase === "limite") setAviso({ tipo: "limite" });
       else if (clase === "credencial") setAviso({ tipo: "credencial" });
@@ -337,14 +340,18 @@ export function useOrden({
    */
   const accion = useCallback(
     (llamar: () => Promise<MiOrden>, optimista?: MiOrden, { reinicia = true, alFallar, sobrePlatillo = false, confirmando = false, quedo }: { reinicia?: boolean; alFallar?: (error: unknown) => void; sobrePlatillo?: boolean; confirmando?: boolean; quedo?: (antes: MiOrden | null) => YaQuedo } = {}): Promise<boolean> => {
+      // Con otra en cola, lo que enseñe una lectura puede ser de la otra: no prueba que ésta quedara (T-4.69).
+      const sola = enVuelo.current === 0;
       enVuelo.current += 1;
+      const terminar = escrituras?.empezar();
       setOcupado(true);
       porComprobar.current = null;
       // Los agotados que nombró confirmar siguen a la vista mientras se quitan uno por uno (T-4.69).
-      setAviso((a) => (a?.tipo === "fuera_del_menu" && !confirmando ? a : null));
+      setAviso((a) => (a?.tipo === "fuera_del_menu" && a.renglones.length > 0 && !confirmando ? a : null));
       if (optimista) setOrden(optimista);
       const turno = cola.current.then(async () => {
         const comprobar = quedo?.(servidorRef.current);
+        let salio = false;
         try {
           if (terminada.current) return false; // ya no es de esta persona: nada sale al servidor
           const nueva = await llamar();
@@ -361,6 +368,7 @@ export function useOrden({
             poner(nueva);
             if (cambios.length > 0) setAviso({ tipo: 'precio', cambios, confirmada: confirmando });
           }
+          salio = true;
           return true;
         } catch (error) {
           if (terminada.current) return false;
@@ -368,7 +376,7 @@ export function useOrden({
           if (enVuelo.current === 1) setOrden(servidorRef.current);
           fallar(error, sobrePlatillo);
           const clase = claseDeError(error);
-          if (clase === "sin_conexion" || clase === "generico") porComprobar.current = comprobar ?? null;
+          if (sola && enVuelo.current === 1 && (clase === "sin_conexion" || clase === "generico")) porComprobar.current = comprobar ?? null;
           return false;
         } finally {
           enVuelo.current -= 1;
@@ -376,14 +384,16 @@ export function useOrden({
             setOcupado(false);
             const pendiente = canalPendiente.current;
             canalPendiente.current = null;
-            if (pendiente) aplicarCanal(pendiente.orden);
+            // Con `escrituras` sólo llega aquí una lectura de antes que la pantalla aplicó tarde: la respuesta es más nueva.
+            if (pendiente && !(escrituras && salio)) aplicarCanal(pendiente.orden);
           }
+          terminar?.();
         }
       });
       cola.current = turno;
       return turno;
     },
-    [poner, fallar, aplicarCanal, anotarPorPedir],
+    [poner, fallar, aplicarCanal, anotarPorPedir, escrituras],
   );
 
   const agregar = useCallback(
@@ -545,10 +555,10 @@ export function useOrden({
   // De los agotados que se nombraron quedan los que siguen en la orden; sin ninguno, el aviso sobra (T-4.69).
   useEffect(() => {
     setAviso((a) => {
-      if (a?.tipo !== "fuera_del_menu" || a.nombres.length === 0) return a;
-      const nombres = a.nombres.filter((n) => orden?.items.some((i) => i.nombre === n));
-      if (nombres.length === a.nombres.length) return a;
-      return nombres.length > 0 ? { ...a, nombres } : null;
+      if (a?.tipo !== "fuera_del_menu" || a.renglones.length === 0) return a;
+      const siguen = a.renglones.filter((r) => orden?.items.some((i) => i.id === r.id));
+      if (siguen.length === a.renglones.length) return a;
+      return siguen.length > 0 ? { ...a, renglones: siguen } : null;
     });
   }, [orden]);
 

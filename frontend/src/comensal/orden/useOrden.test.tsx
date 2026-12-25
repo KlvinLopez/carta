@@ -5,6 +5,7 @@ import { ErrorApi } from '../../compartido/http';
 import type { SesionEstado } from '../entrada/servicio';
 import { crearAlmacenOrden } from './almacenOrden';
 import type { CambiosItem, ItemDeOrden, MiOrden, ServicioOrden } from './servicioOrden';
+import { crearEscrituras } from './escrituras';
 import { diferido } from './utilesPrueba';
 import { useOrden } from './useOrden';
 
@@ -305,6 +306,35 @@ describe('el canal con una acción en vuelo', () => {
   });
 });
 
+describe('una lectura de antes que la pantalla aplica ya con la escritura en vuelo (T-4.69)', () => {
+  // @ac AC-11.4
+  it.each([
+    ['si la escritura sale bien, no la pisa', true, 2],
+    ['si la escritura falla, es lo último que se sabe y se aplica', false, 3],
+  ])('%s', async (_n, sale, piezas) => {
+    const m = servicioManual();
+    const almacen = crearAlmacenOrden();
+    const escrituras = crearEscrituras();
+    const { result, rerender } = renderHook((p: { estado: SesionEstado }) => useOrden({ sesionId: 'S', estado: p.estado, servicio: m.servicio, almacen, escrituras }), {
+      initialProps: { estado: estadoCon(orden(1)) },
+    });
+    await asentar();
+    let accion!: Promise<boolean>;
+    await act(async () => {
+      accion = result.current.agregar(P, 1, null);
+    });
+    rerender({ estado: estadoCon(orden(3)) });
+    await asentar();
+    await act(async () => {
+      const d = m.de('agregar')[0]!.d;
+      if (sale) d.resolver(orden(2));
+      else d.rechazar(SIN_RED);
+      await accion;
+    });
+    expect(result.current.orden?.items[0]?.cantidad).toBe(piezas);
+  });
+});
+
 describe('«inténtalo de nuevo» cuando la orden sí quedó (T-4.69)', () => {
   type Controlador = ReturnType<typeof montar>['result']['current'];
   const nada: MiOrden = { id: 'o1', estado: 'armando', items: [], subtotal: 0 };
@@ -368,6 +398,43 @@ describe('«inténtalo de nuevo» cuando la orden sí quedó (T-4.69)', () => {
     });
     expect(result.current.aviso).toBeNull();
     expect(result.current.orden?.estado).toBe('confirmada');
+  });
+
+  // @ac AC-11.4
+  it.each([
+    ['dos platillos distintos', '00000000-0000-4000-8000-000000001002'],
+    ['dos veces el mismo platillo', P],
+  ])('con dos «Agregar» en cola (%s) ninguna lectura borra el aviso: no se sabe cuál de las dos enseña', async (_n, segundo) => {
+    const m = servicioManual();
+    const { result, rerender } = montar(m.servicio, estadoCon(orden(1)));
+    await asentar();
+    let acciones!: Promise<boolean>[];
+    await act(async () => {
+      acciones = [result.current.agregar(P, 1, null), result.current.agregar(segundo, 1, null)];
+    });
+    await act(async () => {
+      m.de('agregar')[0]!.d.rechazar(SIN_RED);
+      await acciones[0];
+    });
+    await asentar();
+    await act(async () => {
+      m.de('agregar')[1]!.d.rechazar(SIN_RED);
+      await acciones[1];
+    });
+    // Sólo entró una: la lectura trae una pieza más, del platillo que pidió la segunda.
+    const conUnaMas: MiOrden = segundo === P ? orden(2) : { ...orden(1), items: [item(1), { ...item(1, 'i2'), platillo_id: segundo, nombre: 'Pozole' }], subtotal: 290 };
+    rerender({ estado: estadoCon(conUnaMas), sesionId: 'S' });
+    await asentar();
+    expect(result.current.aviso?.tipo).toBe('sin_conexion');
+  });
+
+  // @ac AC-11.4
+  it('con un «Agregar» que no llegó, una lectura que sólo cambia otra cosa deja el aviso: cuentan las piezas que ya había', async () => {
+    const { result, rerender } = await fallar('agregar', orden(1), (c) => c.agregar(P, 1, null));
+    rerender({ estado: estadoCon(conNota('sin chile')), sesionId: 'S' });
+    await asentar();
+    expect(result.current.orden?.items[0]?.notas).toBe('sin chile');
+    expect(result.current.aviso?.tipo).toBe('sin_conexion');
   });
 
   // @ac AC-11.4

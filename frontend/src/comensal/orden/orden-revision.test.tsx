@@ -223,6 +223,24 @@ describe('confirmar con un platillo recién agotado (T-4.69)', () => {
     expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(
       'Un platillo de tu orden ya no está disponible. Quítalo o cámbialo por otro y confirma de nuevo.',
     );
+    // Sin nombres no hay cómo saber cuándo se resolvió: se va con la siguiente acción.
+    await u.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Quitar' }));
+    await waitFor(() => expect(within(screen.getByRole('dialog')).queryByRole('alert')).toBeNull());
+  });
+
+  // @ac AC-04.4
+  it('con el mismo platillo en dos renglones, quitar el agotado quita el aviso y el otro se queda', async () => {
+    const { u, orden } = await conOrden();
+    await orden.servicio.agregar(PLATILLO_A, 1, 'sin chile');
+    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    const hoja = screen.getByRole('dialog');
+    await waitFor(() => expect(within(hoja).getAllByRole('button', { name: 'Quitar' })).toHaveLength(2));
+    orden.fallarUnaVez('confirmar', fueraDelMenu([orden.orden()!.items[0]!.id]));
+    await u.click(within(hoja).getByRole('button', { name: 'Confirmar mi orden' }));
+    await within(hoja).findByRole('alert');
+    await u.click(within(hoja).getAllByRole('button', { name: 'Quitar' })[0]!);
+    await waitFor(() => expect(within(hoja).queryByRole('alert')).toBeNull());
+    expect(orden.orden()!.items.map((i) => i.notas)).toEqual(['sin chile']);
   });
 });
 
