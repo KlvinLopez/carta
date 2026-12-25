@@ -154,6 +154,9 @@ Qué frena hoy cada ataque básico y qué tarea cierra cada hueco: [`seguridad/2
 - [ ] Ningún dato sensible del comensal en servidor (verificado en el esquema)
 - [ ] Acuerdo de piloto firmado
 
+**La noche de La Ceiba, antes de cada versión (T-4.67)**
+- [ ] `node frontend/scripts/noche.mjs` en verde sobre lo que se va a publicar, y su resultado (semilla, huella, duración) en la descripción del PR de `VERSION`: dieciséis teléfonos a la vez contra una copia local, con ocho tropiezos; comprueba la cuenta contra la base, los errores de consola y red, la accesibilidad grave y que no guarde secretos. Cómo se corre: `/orquestar`; qué hace: skill `/pruebas`.
+
 **Operación**
 - [ ] HetrixTools y Sentry (errores y monitor de caídas) recibiendo datos
 - [ ] Una restauración de respaldo hecha y registrada
