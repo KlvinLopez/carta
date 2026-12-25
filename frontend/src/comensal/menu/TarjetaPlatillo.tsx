@@ -46,7 +46,7 @@ export const TarjetaPlatillo = memo(function TarjetaPlatillo({ platillo, variant
     </div>
   );
   return (
-    <Tarjeta ajustada onClick={abrir} className={estilos.tarjetaPlatillo} data-platillo={platillo.id} aria-label={abrir ? `Ver ${platillo.nombre}` : undefined}>
+    <Tarjeta ajustada accion={abrir && { nombre: `Ver ${platillo.nombre}`, alTocar: abrir }} className={estilos.tarjetaPlatillo} data-platillo={platillo.id}>
       {cuerpo}
     </Tarjeta>
   );

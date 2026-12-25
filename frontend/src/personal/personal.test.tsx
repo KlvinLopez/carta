@@ -14,7 +14,9 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-const tarjeta = (numero: number) => screen.getByRole('button', { name: new RegExp(`^Mesa ${numero},`) });
+/** El botón «Mesa N, fase» de una tarjeta, y la tarjeta entera (con lo que acompaña a la fase). */
+const botonDeMesa = (numero: number) => screen.getByRole('button', { name: new RegExp(`^Mesa ${numero},`) });
+const tarjeta = (numero: number) => botonDeMesa(numero).closest<HTMLElement>('[data-estado]')!;
 
 describe('entrada con PIN', () => {
   // @ac AC-26.1
@@ -51,7 +53,7 @@ describe('entrada con PIN', () => {
   it('un toque justo después de Atender no marca la comanda Servida; uno pasado el enfriamiento sí; el cambio se anuncia', async () => {
     const { op, u } = await montar();
     op.crearComanda(3, [{ nombre: 'Cochinita pibil', cantidad: 2 }]);
-    await u.click(await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' }));
+    await u.click(await screen.findByRole('button', { name: /^Mesa 3, Comanda lista(\s·\s\d+\smin)?$/ }));
     await screen.findByRole('heading', { name: 'Mesa 3' });
     // Mientras el servidor contesta el botón no se deshabilita: sigue siendo el elemento con el foco.
     const soltar = op.retener('atenderComanda');
@@ -149,7 +151,7 @@ describe('entrada con PIN', () => {
   it('un 401 SESION_REVOCADA en una acción del detalle pinta el texto nuevo y vuelve a pedir el PIN', async () => {
     const { op, u } = await montar();
     op.crearComanda(3);
-    await u.click(await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' }));
+    await u.click(await screen.findByRole('button', { name: /^Mesa 3, Comanda lista(\s·\s\d+\smin)?$/ }));
     await screen.findByRole('heading', { name: 'Mesa 3' });
     op.fallarSiguiente('atenderComanda', new ErrorApi(401, 'SESION_REVOCADA', 'x'));
     await u.click(screen.getByRole('button', { name: 'Atender' }));
@@ -175,14 +177,14 @@ describe('lista de mesas', () => {
     expect(tarjeta(2)).toHaveAttribute('data-estado', 'armando');
     expect(tarjeta(2)).toHaveTextContent('Ordenando · 1 de 2 listos');
     op.crearComanda(3, undefined, 4);
-    const lista = await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' });
+    const lista = (await screen.findByRole('button', { name: /^Mesa 3, Comanda lista(\s·\s\d+\smin)?$/ })).closest<HTMLElement>('[data-estado]')!;
     expect(lista).toHaveAttribute('data-estado', 'lista');
     await avanzar(30_000);
     expect(lista).toHaveTextContent('Comanda lista · 4 min');
     await avanzar(60_000);
     expect(tarjeta(3)).toHaveTextContent('Comanda lista · 5 min');
     await op.servicio.atenderComanda(op.comandas[0]!.id);
-    expect(await screen.findByRole('button', { name: 'Mesa 3, En cocina' })).toHaveAttribute('data-estado', 'en_cocina');
+    expect((await screen.findByRole('button', { name: /^Mesa 3, En cocina(\s·\s\d+\smin)?$/ })).closest('[data-estado]')).toHaveAttribute('data-estado', 'en_cocina');
   });
 
   // @ac AC-12.2
@@ -191,7 +193,7 @@ describe('lista de mesas', () => {
     const { op, alerta } = await montar();
     expect(alerta.sonar).not.toHaveBeenCalled();
     op.crearComanda(2);
-    const t = await screen.findByRole('button', { name: 'Mesa 2, Comanda lista' });
+    const t = (await screen.findByRole('button', { name: /^Mesa 2, Comanda lista(\s·\s\d+\smin)?$/ })).closest<HTMLElement>('[data-estado]')!;
     expect(alerta.sonar).toHaveBeenCalledTimes(1);
     expect(t).toHaveAttribute('data-resaltada', 'true');
     await avanzar(9_000);
@@ -270,7 +272,7 @@ describe('cambios por aviso, sin sondeo (ADR-018)', () => {
   it('sin red muestra «sin conexión» conservando lo pintado, reintenta solo y la comanda pendiente sigue ahí', async () => {
     const { op } = await montar();
     op.crearComanda(2);
-    await screen.findByRole('button', { name: 'Mesa 2, Comanda lista' });
+    await screen.findByRole('button', { name: /^Mesa 2, Comanda lista(\s·\s\d+\smin)?$/ });
     op.fallarSiguiente('mesas', new ErrorApi(ESTADO_SIN_RED, 'SIN_RED', 'x'));
     op.crearLlamada(3);
     expect(await screen.findByText(/Sin conexión\. Reintentando/)).toBeInTheDocument();
@@ -296,7 +298,7 @@ describe('detalle de mesa', () => {
   it('la comanda va por comensal con Atender y luego Servida', async () => {
     const { op, u } = await montar();
     op.crearComanda(3, [{ nombre: 'Cochinita pibil', cantidad: 2, notas: 'sin chile' }]);
-    await u.click(await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' }));
+    await u.click(await screen.findByRole('button', { name: /^Mesa 3, Comanda lista(\s·\s\d+\smin)?$/ }));
     expect(await screen.findByRole('heading', { name: 'Mesa 3' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Ana/ })).toBeInTheDocument();
     expect(screen.getByText(/2 × Cochinita pibil/)).toBeInTheDocument();
@@ -311,13 +313,13 @@ describe('detalle de mesa', () => {
     await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Servida' })).not.toBeInTheDocument());
     expect(op.comandas[0]!.estado).toBe('servida');
     await u.click(screen.getByRole('button', { name: '← Mesas' }));
-    expect(await screen.findByRole('button', { name: 'Mesa 3, Atendida' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Mesa 3, Atendida(\s·\s\d+\smin)?$/ })).toBeInTheDocument();
   });
 
   it('un 409 al atender recarga la mesa y avisa, sin perder la comanda', async () => {
     const { op, u } = await montar();
     op.crearComanda(3);
-    await u.click(await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' }));
+    await u.click(await screen.findByRole('button', { name: /^Mesa 3, Comanda lista(\s·\s\d+\smin)?$/ }));
     await screen.findByRole('heading', { name: 'Mesa 3' });
     // Otro mesero la atendió un instante antes de que llegara su aviso: el servidor responde 409.
     op.fallarSiguiente('atenderComanda', new ErrorApi(409, 'COMANDA_YA_ATENDIDA', 'x'));
@@ -330,7 +332,7 @@ describe('detalle de mesa', () => {
   it('el detalle se actualiza solo cuando llega otra comanda de la misma mesa', async () => {
     const { op, u } = await montar();
     op.crearComanda(3);
-    await u.click(await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' }));
+    await u.click(await screen.findByRole('button', { name: /^Mesa 3, Comanda lista(\s·\s\d+\smin)?$/ }));
     await screen.findByRole('heading', { name: 'Mesa 3' });
     op.crearComanda(3, [{ nombre: 'Flan de cajeta', cantidad: 1 }]);
     expect(await screen.findByText(/1 × Flan de cajeta/)).toBeInTheDocument();
@@ -384,7 +386,7 @@ describe('capitán', () => {
   // @ac AC-39.3
   it('el capitán ve la pestaña Turno y las mismas mesas; el mesero no la ve', async () => {
     const mesero = await montar({ rol: 'mesero' });
-    expect(screen.getByRole('button', { name: 'Mesa 1, Libre' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Mesa 1, Libre(\s·\s\d+\smin)?$/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Turno' })).not.toBeInTheDocument();
     expect(screen.queryByText('Capitán')).not.toBeInTheDocument();
     expect(mesero.op.cuantas('resumen')).toBe(0);
@@ -394,7 +396,7 @@ describe('capitán', () => {
   // @ac AC-39.3
   it('Turno muestra el resumen del turno y lo vuelve a pedir con cada cambio', async () => {
     const { op, u } = await montar({ rol: 'capitan' });
-    expect(screen.getByRole('button', { name: 'Mesa 1, Libre' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Mesa 1, Libre(\s·\s\d+\smin)?$/ })).toBeInTheDocument();
     expect(screen.getByText('Capitán')).toBeInTheDocument();
     await u.click(screen.getByRole('button', { name: 'Turno' }));
     expect(await screen.findByRole('heading', { name: 'Turno de hoy' })).toBeInTheDocument();
@@ -403,7 +405,7 @@ describe('capitán', () => {
     op.crearComanda(2);
     await vi.waitFor(() => expect(op.cuantas('resumen')).toBeGreaterThan(antes));
     await u.click(screen.getByRole('button', { name: 'Mesas' }));
-    expect(await screen.findByRole('button', { name: 'Mesa 1, Libre' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Mesa 1, Libre(\s·\s\d+\smin)?$/ })).toBeInTheDocument();
   });
 });
 
@@ -417,7 +419,7 @@ describe('ronda de revisión de la maestra', () => {
     expect(alerta.sonar).not.toHaveBeenCalled();
     expect(tarjeta(3)).not.toHaveAttribute('data-resaltada');
     op.crearComanda(4);
-    await screen.findByRole('button', { name: 'Mesa 4, Comanda lista' });
+    await screen.findByRole('button', { name: /^Mesa 4, Comanda lista(\s·\s\d+\smin)?$/ });
     expect(alerta.sonar).toHaveBeenCalledTimes(1);
     op.crearLlamada(1);
     await screen.findByText('Mesa 1 llama');
@@ -451,7 +453,7 @@ describe('ronda de revisión de la maestra', () => {
     const { op, u } = await montar();
     const a = op.crearComanda(3);
     op.crearComanda(3, [{ nombre: 'Flan de cajeta', cantidad: 1 }]);
-    await u.click(await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' }));
+    await u.click(await screen.findByRole('button', { name: /^Mesa 3, Comanda lista(\s·\s\d+\smin)?$/ }));
     await screen.findByRole('heading', { name: 'Mesa 3' });
     expect(screen.queryByText('En cocina')).not.toBeInTheDocument();
     await op.servicio.atenderComanda(a.id);
@@ -466,7 +468,7 @@ describe('ronda de revisión de la maestra', () => {
   it('C3: una acción deja una sola lectura del detalle, de mesas y de comandas', async () => {
     const { op, u } = await montar();
     op.crearComanda(3);
-    await u.click(await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' }));
+    await u.click(await screen.findByRole('button', { name: /^Mesa 3, Comanda lista(\s·\s\d+\smin)?$/ }));
     await screen.findByRole('heading', { name: 'Mesa 3' });
     await avanzar(1_500);
     const antes = { mesa: op.cuantas('mesa'), mesas: op.cuantas('mesas'), comandas: op.cuantas('comandas') };
@@ -497,14 +499,14 @@ describe('ronda de revisión de la maestra', () => {
     await avanzar(100);
     const etag = op.etagMesas();
     op.crearComanda(3);
-    await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' });
+    await screen.findByRole('button', { name: /^Mesa 3, Comanda lista(\s·\s\d+\smin)?$/ });
     const ultimas = (m: 'mesas' | 'comandas') => op.llamadas.filter((l) => l.metodo === m).map((l) => l.argumentos[0]);
     // La lectura que siguió al aviso mandó el ETag viejo, nunca el que anunció la línea.
     expect(ultimas('mesas').at(-1)).toBe(etag);
     expect(ultimas('mesas').at(-1)).not.toBe(op.etagMesas());
     expect(String(ultimas('comandas').at(-1))).toMatch(/^"c:/);
     expect(ultimas('comandas').at(-1)).not.toBe(`"c:${op.etagMesas().slice(4)}`);
-    await u.click(screen.getByRole('button', { name: 'Mesa 3, Comanda lista' }));
+    await u.click(screen.getByRole('button', { name: /^Mesa 3, Comanda lista(\s·\s\d+\smin)?$/ }));
     await screen.findByRole('heading', { name: 'Mesa 3' });
     await avanzar(500);
     const detalle = op.cuantas('mesa');
@@ -549,7 +551,7 @@ describe('ronda de revisión de la maestra', () => {
     const { op } = await montar();
     op.mesas.reverse();
     op.crearComanda(2);
-    await screen.findByRole('button', { name: 'Mesa 2, Comanda lista' });
+    await screen.findByRole('button', { name: /^Mesa 2, Comanda lista(\s·\s\d+\smin)?$/ });
     const numeros = screen.getAllByRole('button', { name: /^Mesa \d,/ }).map((b) => Number(/^Mesa (\d),/.exec(b.getAttribute('aria-label')!)![1]));
     expect(numeros).toEqual([1, 2, 3, 4]);
   });
@@ -563,7 +565,7 @@ describe('ronda de revisión de la maestra', () => {
       return r;
     };
     op.crearComanda(2);
-    await screen.findByRole('button', { name: 'Mesa 2, Comanda lista' });
+    await screen.findByRole('button', { name: /^Mesa 2, Comanda lista(\s·\s\d+\smin)?$/ });
     expect(screen.queryByText('Mesa 4 llama')).not.toBeInTheDocument();
     expect(alerta.sonar).toHaveBeenCalledTimes(1);
   });
@@ -593,7 +595,7 @@ describe('segunda ronda de la maestra', () => {
     const segunda = op.crearComanda(3, [{ nombre: 'Flan de cajeta', cantidad: 1 }]);
     await op.servicio.atenderComanda(segunda.id);
     await op.servicio.servirComanda(segunda.id);
-    const t = await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' });
+    const t = (await screen.findByRole('button', { name: /^Mesa 3, Comanda lista(\s·\s\d+\smin)?$/ })).closest<HTMLElement>('[data-estado]')!;
     expect(t).toHaveAttribute('data-estado', 'lista');
     await avanzar(30_000);
     expect(t).toHaveTextContent('Comanda lista · 7 min');
@@ -616,7 +618,7 @@ describe('segunda ronda de la maestra', () => {
     const segunda = op.crearComanda(3, [{ nombre: 'Flan de cajeta', cantidad: 1 }]);
     await op.servicio.atenderComanda(segunda.id);
     await op.servicio.servirComanda(segunda.id);
-    await u.click(await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' }));
+    await u.click(await screen.findByRole('button', { name: /^Mesa 3, Comanda lista(\s·\s\d+\smin)?$/ }));
     await screen.findByRole('heading', { name: 'Mesa 3' });
     expect(screen.getByText(/^Comanda lista · \d+ min$/)).toBeInTheDocument();
   });

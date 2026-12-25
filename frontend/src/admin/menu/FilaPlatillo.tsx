@@ -66,7 +66,9 @@ export const FilaPlatillo = memo(function FilaPlatillo({
           </button>
         )}
         <Miniatura platillo={platillo} />
-        <button type="button" className={c.cuerpo} aria-label={`Editar ${nombre}`} title={nombre} onClick={() => acciones.alEditar(id)}>
+        <div className={c.cuerpo}>
+          {/* Cubre el nombre, el precio y las etiquetas sin tenerlos dentro: su nombre es «Editar <platillo>» (T-4.69). */}
+          <button type="button" className={c.editar} aria-label={`Editar ${nombre}`} title={nombre} onClick={() => acciones.alEditar(id)} />
           <span className={c.nombre}>{nombre}</span>
           <span className={c.precio}>{formatearPrecio(platillo.precio)}</span>
           {(alergenos.length > 0 || !platillo.disponible) && (
@@ -78,7 +80,7 @@ export const FilaPlatillo = memo(function FilaPlatillo({
               {restantes > 0 && <Chip>+{restantes}</Chip>}
             </span>
           )}
-        </button>
+        </div>
       </div>
       <div className={c.controles}>
         <Interruptor

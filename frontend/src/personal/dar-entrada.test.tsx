@@ -24,7 +24,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const tarjeta = (numero: number) => screen.getByRole('button', { name: new RegExp(`^Mesa ${numero},`) });
+/** El botón «Mesa N, fase» de una tarjeta, y la tarjeta entera (con lo que acompaña a la fase). */
+const botonDeMesa = (numero: number) => screen.getByRole('button', { name: new RegExp(`^Mesa ${numero},`) });
+const tarjeta = (numero: number) => botonDeMesa(numero).closest<HTMLElement>('[data-estado]')!;
 const llamadasA = (op: OpSimulado, metodo: string) => op.llamadas.filter((l) => l.metodo === metodo);
 const DOS = [{ alias: 'Ana' }, { alias: 'Luis' }];
 /** El `performance` que el `Scheduler` de React se guardó al cargar: los relojes falsos lo sustituyen en `globalThis`. */
@@ -398,7 +400,7 @@ describe('«No lo conozco» llega al personal (AC-42.16)', () => {
       },
     });
     expect(within(tarjeta(2)).getByText('«No lo conozco»')).toBeInTheDocument();
-    await u.click(tarjeta(2));
+    await u.click(botonDeMesa(2));
     const aviso = await screen.findByLabelText('Dudas de la mesa');
     expect(aviso).toHaveTextContent('Dijeron «No lo conozco» de un comensal');
     expect(within(screen.getByLabelText('Comensal Beto')).getByText('2 dicen que no lo conocen')).toBeInTheDocument();

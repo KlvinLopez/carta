@@ -97,7 +97,7 @@ export function Entrada({ servicio, slug, motivo = null, onEntrar }: Props) {
       ) : (
         <div className={e.lista}>
           {lista.datos.personas.map((p) => (
-            <Tarjeta key={p.id} onClick={() => setPersona(p)} aria-label={`Entrar como ${p.nombre}`}>
+            <Tarjeta key={p.id} accion={{ nombre: `Entrar como ${p.nombre}`, alTocar: () => setPersona(p) }}>
               <div className={e.fila}>
                 <Avatar nombre={p.nombre} />
                 <h3>{p.nombre}</h3>

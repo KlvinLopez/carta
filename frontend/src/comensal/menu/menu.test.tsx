@@ -266,8 +266,7 @@ describe('menú: platillo agotado', () => {
     // Control positivo: el mismo clic sobre uno disponible sí abre.
     const disponible = tarjeta('Cochinita pibil').querySelector('[data-agotado]')!;
     expect(disponible).toHaveAttribute('data-agotado', 'no');
-    expect(screen.getAllByRole('button', { name: 'Ver Cochinita pibil' }).length).toBeGreaterThan(0);
-    await u.click(disponible);
+    await u.click(screen.getAllByRole('button', { name: 'Ver Cochinita pibil' })[0]!);
     expect(abrir).toHaveBeenCalledTimes(1);
   });
 

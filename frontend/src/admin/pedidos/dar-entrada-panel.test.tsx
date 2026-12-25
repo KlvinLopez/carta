@@ -104,7 +104,7 @@ describe('la mesa marcada «No había nadie» y su regreso (AC-42.20)', () => {
   it('la marca de otra persona también se ve en la lista de mesas', async () => {
     const { op } = montar((o) => o.marcar(3, 'personal', 'Marisol'), 1);
     await screen.findByRole('heading', { name: 'Mesa 1' });
-    expect(await screen.findByRole('button', { name: /^Mesa 3,/ })).toHaveTextContent('Marcada: no había nadie');
+    expect(await screen.findByRole('button', { name: /^Mesa 3,/ })).toHaveAccessibleDescription(/Marcada: no había nadie/);
     expect(op.mesas[2]!.marcada).not.toBeNull();
     await act(async () => {});
   });
