@@ -71,7 +71,7 @@ flowchart LR
 | Borde | Cloudflare plan gratuito (proxy naranja) | DNS, TLS, caché del menú y estáticos, límites de tasa, protección DDoS |
 | Autenticación | Comensal: JWT de invitado en cookie (ADR-003) · Personal: PIN → cookie de 12 h (ADR-013) · Operador: Firebase Auth (Google y enlace por correo) | Tres audiencias, tres mecanismos, ninguno comparte credenciales |
 | IA | API de Claude: `claude-opus-5-5` con documento PDF y salida estructurada | Ver §7 |
-| Correo | Resend (3,000 correos/mes y 100 al día gratis, [cuotas](https://resend.com/docs/knowledge-base/account-quotas-and-limits), leído el 22 de diciembre de 2026) | Avisos de comandas sin atender (G1), comprobar el correo de un restaurante (T-4.58) y avisar de una baja (T-4.47) |
+| Correo | Resend (3,000 correos/mes y 100 al día gratis, [cuotas](https://resend.com/docs/knowledge-base/account-quotas-and-limits), leído el 22 de diciembre de 2026) | **Apagado** (B31, 25 de diciembre de 2026): sin su llave no sale nada. Encendido, avisos de comandas sin atender (G1), comprobar el correo de un restaurante (T-4.58) y avisar de una baja (T-4.47) |
 | Monitoreo | Sentry (gratis, con su monitor de caídas) · HetrixTools (gratis, cada minuto; decisión B18) · logs JSON con `request_id` | Ver 05 |
 | CI/CD | GitHub Actions → imagen en GHCR → `ssh` a la VM → `docker compose pull && up` | Sin agentes ni runners propios |
 | Infraestructura como código | `deploy/` con `docker-compose.prod.yml`, `Caddyfile`, `cloud-init.yml` para crear la VM | Terraform de GCP se archiva en `deploy/etapa2-gcp/` para la Etapa 2 |
@@ -212,7 +212,7 @@ sequenceDiagram
 | Reconexión | Cada 10 min ± 20 %, con `retry: 3000` | Railway corta toda petición a los 15 min [fuente externa]. El `hola` con versión la abarata |
 | Relojes del ciclo | En el teléfono, con la hora de la última acción | Estatus verde/amarillo/rojo, recordatorio y minutos (AC-30.6, 30.7, AC-40.9) |
 
-5. **Segundo plano.** Con la página oculta o el teléfono bloqueado no hay línea ni preguntas; al volver, reconecta y se pone al día (AC-40.6). El push sólo avisa al dueño de comandas sin atender (ADR-025, T-4.58 a T-4.61).
+5. **Segundo plano.** Con la página oculta o el teléfono bloqueado no hay línea ni preguntas; al volver, reconecta y se pone al día (AC-40.6). El push sólo avisa de comandas sin atender: al personal en turno a los 10 minutos y al dueño a los 25 (ADR-025 §10, T-4.59 a T-4.61, T-4.70 y T-4.71).
 6. **Modo degradado** (AC-40.5): si la línea no conecta en 3 intentos o el navegador la cierra, el teléfono pregunta según la fase de la mesa y reintenta la línea cada 60 s:
 
 | Pantalla | Fase | Intervalo |
@@ -295,7 +295,7 @@ Los 44 temas del mazo "System Design Basics", con la decisión de la v1 y qué l
 | Diseño de API | REST, `/api/v1`, envoltura de error única, `Idempotency-Key` en escrituras visibles para el personal | — |
 | Replicación y sharding | Ninguno. Respaldo cifrado en R2 cada hora (05 §4) | SLA contractual → réplica administrada |
 | Límites de tasa | Cloudflare (por IP, en el borde: 300 por 10 s) + en proceso, ventana móvil en la memoria de cada worker (`app/api/publico/limites.py`, T-2.3; con N workers hasta N × el nominal): comensal por miembro o por IP; `/op` y `/admin` con la misma `VentanaMovil` en T-3.4 y T-4.1 | > 3 instancias de API → Redis |
-| Tiempo real | Avisos por SSE con `LISTEN/NOTIFY` y sondeo de respaldo (§6, ADR-018) | > ≈ 10,000 líneas abiertas por servicio → réplicas (tope de Railway [fuente externa, informe §6]); push para el mesero con la pantalla bloqueada → spec aparte |
+| Tiempo real | Avisos por SSE con `LISTEN/NOTIFY` y sondeo de respaldo (§6, ADR-018) | > ≈ 10,000 líneas abiertas por servicio → réplicas (tope de Railway [fuente externa, informe §6]); otros avisos con la pantalla bloqueada → spec aparte |
 | CDN y borde | Cloudflare gratis para estáticos, menú y fotos (R2) | — |
 | Búsqueda | En el cliente (menú ≤ 300 platillos, sin acentos); en el servidor `ILIKE` con `unaccent` para el personal | — |
 | Microservicios vs monolito | Monolito modular (ADR-001) | — |
@@ -307,7 +307,7 @@ Los 44 temas del mazo "System Design Basics", con la decisión de la v1 y qué l
 | Generación de IDs | UUID v4 en la base; `codigo_publico` de mesa con 128 bits (`secrets.token_urlsafe(16)`) | — |
 | Feed / timeline | No aplica | — |
 | Búsqueda geoespacial | No aplica en v1 | Directorio de restaurantes (v3) |
-| Notificaciones | Al dueño, push y correo por las comandas sin atender (ADR-025; el push llega con T-4.61). Al comensal y al personal, sólo la línea de avisos, con la app en primer plano; sonido en el navegador del personal; con el teléfono bloqueado no llega nada y al volver se pone al día (ADR-018) | Push web para el personal (spec futura) |
+| Notificaciones | Por las comandas sin atender, push al personal en turno y después al dueño (ADR-025 §10; llega con T-4.61); el correo está construido y apagado (B31). Para todo lo demás, y al comensal siempre, sólo la línea de avisos, con la app en primer plano; sonido en el navegador del personal; con el teléfono bloqueado no llega nada y al volver se pone al día (ADR-018) | Más motivos de push (spec futura) |
 | Almacenamiento de objetos | R2 público (variantes, nombres por hash) y privado (originales, PDFs, respaldos) con URLs firmadas 15 min | — |
 | Procesamiento de flujos | No aplica; analítica por consultas SQL diarias | > 10 M eventos → BigQuery/ClickHouse |
 | Consenso distribuido | No aplica (una base) | — |

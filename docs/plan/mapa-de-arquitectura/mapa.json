@@ -34,7 +34,7 @@
         "fuente": "app/main.py (lifespan); app/services/sesion.py (`TrabajoPeriodico`); app/services/alertas.py (docstring)"
       },
       {
-        "t": "De fuera hay además Sentry (errores), HetrixTools (vigía de caídas) y Resend (el correo de las comandas sin atender). Lo que necesita código ya está en `master`, pero nada de esto se enciende hasta que Calvin cree las cuentas (registro P8).",
+        "t": "De fuera hay además Sentry (errores y un segundo vigía de caídas) y HetrixTools (vigía de caídas). Los correos por Resend están construidos y apagados por decisión de Calvin (registro B31).",
         "fuente": "deploy/railway/README.md §L; docs/plan/decisiones/registro.json (P8, B18)"
       }
     ]
@@ -2582,7 +2582,7 @@
           "supuesto": "DC-31"
         },
         {
-          "t": "El plan gratis de Resend deja 100 correos al día y 3,000 al mes; staging y producción comparten la cuota si usan la misma cuenta. Cuando estén T-4.59 a T-4.61, el aviso va primero por notificación y el correo queda de respaldo (ADR-025, registro B21); cada buzón se comprueba con un botón antes de recibir avisos (T-4.58, registro B22).",
+          "t": "El plan gratis de Resend deja 100 correos al día y 3,000 al mes; staging y producción comparten la cuota si usan la misma cuenta. Está apagado (registro B31). Con T-4.61, una comanda olvidada le suena a los 10 minutos al personal en turno y a los 25 al dueño (ADR-025 §10); si un día se enciende el correo, queda de respaldo del dueño y cada buzón se comprueba con un botón antes de recibir avisos (T-4.58, registro B22).",
           "fuente": "ext:resend-cuotas; docs/plan/decisiones/registro.json (B21, B22)"
         }
       ],
@@ -3225,7 +3225,7 @@
             "fuente": "app/core/peticion.py"
           },
           {
-            "t": "Están construidos (T-4.2) Sentry, `GET /metrics`, G1 y el `HEAD` del menú. El `HEAD` ya responde; Sentry está apagado sin `SENTRY_DSN`, `/metrics` no existe sin `METRICAS_TOKEN` y G1, sin Resend, sólo escribe en el log. Las cuentas las crea Calvin (registro P8).",
+            "t": "Están construidos (T-4.2) Sentry, `GET /metrics`, G1 y el `HEAD` del menú. El `HEAD` ya responde; Sentry está apagado sin `SENTRY_DSN`, `/metrics` no existe sin `METRICAS_TOKEN` y G1, sin Resend, sólo escribe en el log. La cuenta de Sentry ya existe (25 de diciembre de 2026); falta poner sus dos variables (registro P8).",
             "fuente": "app/api/publico/menu.py; deploy/railway/README.md §L; docs/plan/decisiones/registro.json (P8)"
           },
           {
@@ -3317,7 +3317,7 @@
       "crecer": [
         {
           "t": "Encender lo construido (cuentas de Calvin) y hacer la prueba final de staging.",
-          "costo": "Planes gratis de Sentry, HetrixTools y Resend.",
+          "costo": "Planes gratis de Sentry y HetrixTools. Resend, apagado (registro B31).",
           "fuente": "deploy/railway/README.md §L; docs/plan/decisiones/registro.json (P8)"
         },
         {
@@ -3499,7 +3499,7 @@
     {
       "t": "El correo de las comandas sin atender",
       "cuando": "Cuando se encienda Resend: el plan gratis deja 100 correos al día, y los topes de Carta sólo dejan sin recortes a 3 restaurantes que tengan un mal día a la vez.",
-      "remedio": "Avisar por notificación push y dejar el correo de respaldo (T-4.59 a T-4.61, ADR-025, registro B21); si no basta, pagar Resend o ajustar los topes.",
+      "remedio": "Hoy no aplica: el correo está apagado y se avisa por notificación push (T-4.59 a T-4.61, T-4.70 y T-4.71; ADR-025 §10, registro B31). Si se enciende y no basta, pagar Resend o ajustar los topes.",
       "medir": "Correos al día por restaurante en Resend → **Emails**.",
       "fuente": "docs/plan/decisiones/registro.json (B21); app/services/alertas.py",
       "supuesto": "DC-31"

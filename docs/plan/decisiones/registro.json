@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-25",
-  "actualizado_texto": "25 de diciembre de 2026: hay una pregunta abierta, a quién y por dónde se avisa de una comanda olvidada (B31). Entrar con Google no funciona hasta que agregues un sitio a la llave de Firebase: los pasos te los di en el chat. Terminaste la prueba en Windows, el buzón hola@carta.cooking y HetrixTools. Ya puedes hacer las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15). Sentry (P8) espera un código nuevo; Resend (P17) espera a B31.",
+  "actualizado_texto": "25 de diciembre de 2026: no hay preguntas abiertas. Entrar con Google ya funciona en staging y en producción. Una comanda olvidada le va a sonar primero al personal y después al dueño, sin correo (B31): se empieza a construir el lunes 28. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12), la baja de un restaurante (P15) y pegar dos valores de Sentry en Railway (P8).",
   "edicion": "2026-12-25-1",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -327,76 +327,34 @@
   ],
   "tarjetas": [
     {
-      "id": "B31", "seccion": "decidir", "grupo": "mesa",
-      "corto": "Comanda olvidada: ¿a quién y por dónde?",
-      "titulo": "Una comanda olvidada: ¿push al personal primero, y sin correo?",
-      "cuando": "Antes de encender los avisos: detiene P17, P18 y P19",
-      "escena": {
-        "titulo": "Viernes, 21:00. La mesa 7 pidió y nadie la ha atendido",
-        "pasos": [
-          {
-            "a": "mesero",
-            "como": "Los meseros",
-            "t": "21:00. La app suena una vez al llegar la comanda. Si nadie la oyó, hoy no vuelve a sonar."
-          },
-          {
-            "a": "mesero",
-            "como": "Meseros y capitán",
-            "t": "21:10. Les llega una notificación al teléfono, aunque tengan la app cerrada: «Mesa 7, sin atender desde las 21:00».",
-            "tipo": "alerta"
-          },
-          {
-            "a": "dueno",
-            "como": "Doña Lupe, la dueña",
-            "t": "21:25. Sigue sin atender. Ahora también le llega a ella.",
-            "tipo": "alerta"
-          },
-          {"a": "mesero", "como": "Un mesero", "t": "Toca Atender y a todos les deja de avisar.", "tipo": "ok"}
-        ]
-      },
+      "id": "B31", "seccion": "por_hacer",
+      "titulo": "Una comanda olvidada le suena primero al personal y después al dueño, sin correo",
+      "tu_respuesta": "Lo veo más que nada como un push a los meseros y al capitán, y si es algo más grave o crítico, al dueño, pero no un correo. Haz el push. Resend fuera.",
+      "decision": "A los 10 minutos sin atender le suena a los meseros y al capitán que tengan su sesión abierta, aunque la app esté cerrada. A los 25, también al dueño. Los correos se quedan construidos y apagados: no abres cuenta en Resend.",
       "visual": [
         {
           "tipo": "comparar",
-          "titulo": "Lo aprobado y lo que propongo",
-          "columnas": ["Lo que aprobaste el 23", "Lo que propongo"],
+          "titulo": "Quién se entera y cuándo",
+          "columnas": ["Antes de tu respuesta", "Como queda"],
           "filas": [
-            ["A los 10 minutos", "Notificación al dueño", "Notificación a meseros y capitán con su sesión abierta"],
+            ["A los 10 minutos", "Notificación al dueño", "Notificación a meseros y capitán en turno"],
             ["A los 25 minutos", "Nada nuevo", "También al dueño"],
-            ["Si nadie lo recibe", "Correo al dueño", "Sigue insistiendo en los teléfonos; no hay correo"],
+            ["Si nadie lo recibe", "Correo al dueño", "Insiste en los teléfonos cada 5 minutos, hasta 6 horas"],
             ["Herramientas", "HetrixTools, Sentry y Resend", "HetrixTools y Sentry"]
           ]
         }
       ],
       "problema": [
-        "Los 25 minutos salen del prototipo: «Demoras en cocina» en la pantalla de Configuración del dueño. Los 10 ya estaban.",
-        "Quién está de turno: quien entró con su PIN en ese teléfono. La sesión dura 12 horas y se apaga al salir, así que a nadie le suena en su día libre.",
-        "En iPhone cada quien tiene que poner Carta en su pantalla de inicio, una vez. Hoy ese ícono abre la página del comensal y no la del personal: se corrige en la misma tarea.",
-        "Ni Apple ni Google garantizan que una notificación llegue.",
-        "Sin Resend, el dueño sólo puede usar el correo con el que entra, y al dar de baja un restaurante no sale el correo que lo avisa. Lo demás sigue igual, y se puede encender después sin construir nada.",
-        "Los avisos que hoy irían por correo a Carta (varios restaurantes fallando a la vez) pasarían a Sentry."
+        "Carta revisa cada 5 minutos: suena entre los 10 y los 15, y al dueño entre los 25 y los 30.",
+        "Lo añadió la maestra: si nadie del personal tiene un aparato que pueda sonar, al dueño le llega a los 10 minutos y no a los 25. Sin eso, un dueño que atiende solo se enteraría muy tarde.",
+        "En iPhone cada quien pone la app del personal en su pantalla de inicio y autoriza ese ícono una vez. Falta verlo en un iPhone de verdad.",
+        "Sin Resend, el dueño sólo puede usar el correo con el que entra, y al dar de baja un restaurante no sale el correo que lo avisa. Si un día lo quieres, se enciende sin construir nada."
       ],
-      "relacion": [],
-      "fuente": "docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md («La extensión»); docs/specs/007-avisos-al-dueno/spec.md §14; prototipo/js/admin-ops.jsx (P13 · Configuración, «Demoras en cocina»), mesero.jsx y capitan.jsx (el aviso «Mesa N, N min»); frontend/src/personal/usePiso.ts; app/core/seguridad.py (sesión de 12 h)",
-      "opciones": [
-        {
-          "t": "Push al personal a los 10 min y al dueño a los 25, sin Resend",
-          "rec": true,
-          "efectos": [
-            "Se entera primero quien puede resolverlo.",
-            "Cambia la Spec 007 y el ADR-025, y añade trabajo antes del piloto. La pieza que manda los avisos sirve igual.",
-            "P17 y P19 salen de tus pasos."
-          ]
-        },
-        {
-          "t": "Lo mismo, y además el correo de respaldo al dueño",
-          "efectos": ["Si su teléfono está apagado, le queda el correo.", "Abres y mantienes la cuenta de Resend (P17 y P19)."]
-        },
-        {
-          "t": "Como estaba: sólo al dueño, a los 10 minutos",
-          "efectos": ["Menos trabajo antes del piloto.", "Al personal sólo le suena su pantalla con la app abierta."]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
+      "quien": "La maestra, a partir del lunes 28 de diciembre: T-4.59 y T-4.60 (ya previstas), T-4.70 y T-4.71 (nuevas, las del personal) y T-4.61 (la que los hace sonar).",
+      "cuando": "Antes del piloto",
+      "tu_parte": "Todavía nada. Cuando esté construido te toca poner una llave en Railway y probarlo con tus teléfonos en staging. Yo te aviso.",
+      "relacion": ["B21", "B17"],
+      "fuente": "docs/specs/007-avisos-al-dueno/spec.md §15; docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §10; docs/plan/04_Fases_y_Tareas.md §8 (T-4.59 a T-4.61, T-4.70 y T-4.71); prototipo/js/admin-ops.jsx (P13 · Configuración, «Demoras en cocina»)"
     },
     {
       "id": "B22", "seccion": "hecho",
@@ -408,7 +366,7 @@
       "problema": [
         "Los restaurantes que ya existen no reciben correos hasta que su dueño abra el panel o toque el botón.",
         "Quien recibe el correo por error toca «No es para mí» y no se le vuelve a preguntar por ese restaurante en 90 días [supuesto].",
-        "Falta probarlo con un correo de verdad: es parte de P17, con la llave de Resend en staging."
+        "Está apagado junto con Resend (B31). Si un día se enciende, antes se prueba con un correo de verdad en staging."
       ],
       "relacion": [],
       "pr": "https://github.com/KlvinLopez/carta/pull/195",
@@ -534,7 +492,7 @@
       "id": "B21", "seccion": "por_hacer",
       "titulo": "Avisarle al dueño con una notificación en su teléfono, no con un correo",
       "tu_respuesta": "No debería ser un correo al cual le llega el dueño en tiempo real, sino una notificación push. ¿Se puede hacer? ¿Esto afectaría mucho nuestros números? Y cuando te enseñé el diseño: todo, antes del piloto.",
-      "decision": "Se construye completo, antes del piloto. La notificación va primero: si un teléfono confirma que la enseñó, ahí acaba. Si ninguno confirma, a los 5 minutos sale el correo y la notificación insiste. No pide más servidor ni disco: 0.13 dólares al mes con 28 restaurantes, en el peor caso.",
+      "decision": "Se construye completo, antes del piloto. Desde el 25 de diciembre (B31) le suena primero al personal en turno, a los 10 minutos, y al dueño a los 25; el correo de respaldo queda apagado. No pide más servidor ni disco: con el personal incluido, unos 46 centavos de dólar al mes con 28 restaurantes, en el peor caso [supuesto: 5 aparatos del personal y 2 teléfonos del dueño por restaurante].",
       "contradiccion": "Los documentos decían «sin push» y que el panel no tendría la pieza del navegador que recibe notificaciones. Ya están enmendados, y sólo para esto.",
       "visual": [
         {
@@ -567,11 +525,11 @@
         }
       ],
       "problema": [
-        "Falta verlo en teléfonos de verdad: es un paso tuyo, antes de la última tarea. Si el iPhone no recibe, ahí sigue por correo.",
-        "Le avisa sólo al dueño, y sólo en teléfonos.",
+        "Falta verlo en teléfonos de verdad: es un paso tuyo, antes de la última tarea.",
+        "Al dueño le avisa sólo en teléfonos, no en computadoras.",
         "En silencio también confirma: Carta no puede saber si alguien lo vio."
       ],
-      "quien": "La maestra. El correo con botón (T-4.58, B22) ya está. Siguen T-4.59 (el servidor de avisos), T-4.60 (activar y conectar teléfonos) y T-4.61 (las comandas sin atender).",
+      "quien": "La maestra. Siguen T-4.59 (el servidor de avisos), T-4.60 (activar y conectar los teléfonos del dueño), T-4.70 y T-4.71 (los del personal) y T-4.61 (las comandas sin atender).",
       "cuando": "Antes del piloto",
       "fuente": "docs/specs/007-avisos-al-dueno/spec.md (aprobada el 23 de diciembre de 2026) y docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §9 (el costo: 288 avisos al día por restaurante y 2 teléfonos [supuesto]); docs/plan/04_Fases_y_Tareas.md §8 (T-4.58 a T-4.61)",
       "tu_parte": "Todavía nada. Cuando esté construido te toca una llave en Railway y seis pruebas con tus teléfonos en staging, paso a paso (spec, §6). Yo te aviso.",
@@ -618,7 +576,7 @@
       "titulo": "El correo de las comandas sin atender le llega a cada restaurante; a Carta, sólo un fallo de todos",
       "tu_respuesta": "Otra: el correo de las comandas sin atender le debe llegar al dueño y no a mí. Yo estoy creando la plataforma, pero si hay algún fallo, no voy a estar llamando a todos los restaurantes que tengan Carta. A menos de que sea un fallo global de todos los restaurantes. Pensemos como plataforma.",
       "decision": "Cada restaurante recibe sus propias comandas sin atender en el correo que el dueño pone en Ajustes, una vez comprobado (B22). A tu dirección sólo llega un resumen cuando les pasa a la vez a 2 o más restaurantes y a la mitad de los que están atendiendo. Como mucho salen 24 correos por restaurante, 24 entre los de una misma cuenta y 80 entre todos en 24 horas, por cada proceso de la API que revise.",
-      "quien": "La construyó T-4.29: servidor, Ajustes, el alta y los borradores legales. No manda nada hasta que pongas la llave de Resend (P17 en staging, P19 en producción).",
+      "quien": "La construyó T-4.29: servidor, Ajustes, el alta y los borradores legales. Está apagada: el 25 de diciembre dejaste Resend fuera (B31) y en su lugar suena el teléfono.",
       "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.29) y §11 (22 de diciembre de 2026); app/services/alertas.py; deploy/railway/README.md, sección L",
       "pr": "https://github.com/KlvinLopez/carta/pull/164",
       "fecha": "2026-12-22"
@@ -1657,7 +1615,7 @@
     {
       "id": "B18", "seccion": "por_hacer",
       "titulo": "El aviso de caída: HetrixTools cada minuto y el monitor de Sentry de respaldo, gratis los dos",
-      "cuando": "P8; la caída se prueba en P18",
+      "cuando": "La caída se prueba en P18",
       "problema": [
         "El «Verificar» de T-4.2 pide recibir el aviso en 3 minutos o menos tras apagar la API (04 §8). Lo que dijiste: menos de 1 minuto sería lo ideal, 3 es aceptable y 5 ya no.",
         "El plan gratis de UptimeRobot revisa cada 5 minutos. HetrixTools gratis revisa cada minuto «en todos los planes» y el monitor de Sentry, también cada minuto; menos de un minuto sólo está en planes de pago (Checkly Team, 64 USD al mes).",
@@ -1668,8 +1626,8 @@
       "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.2, «Verificar»); deploy/railway/README.md §L, punto 2; hetrixtools.com/pricing/uptime-monitor y docs.hetrixtools.com (alta de un monitor, listas de contactos, Telegram), docs.sentry.io/product/monitors-and-alerts/monitors/uptime-monitoring y sentry.io/pricing, leídos el 20 de diciembre de 2026; hetrixtools.com/terms-of-service (cláusulas 3.1 y 3.3), leídos el 24 de diciembre de 2026; docs.hetrixtools.com/location-fails-warning, leído el 25 de diciembre de 2026 (la regla de fábrica: la mitad más una)",
       "tu_respuesta": "HetrixTools gratis como vigía principal y el monitor gratis de Sentry de respaldo",
       "decision": "Dos vigías gratis sobre la dirección de salud de Carta. HetrixTools pregunta cada minuto desde 4 ciudades por staging y por producción y te avisa al teléfono por Telegram y por correo cuando falla más de la mitad de las ciudades: 3 de 4. El monitor de Sentry (el plan gratis trae uno) vigila producción cada minuto y avisa por correo tras 2 fallos seguidos (el valor por defecto es 3). El criterio de T-4.2, el aviso en ≤ 3 minutos, se queda; cuánto tarda de verdad lo mides tú en la prueba de la caída (P18).",
-      "quien": "HetrixTools ya está encendido (Calvin, 25 de diciembre de 2026). Falta el monitor de Sentry (P8).",
-      "tu_parte": "P8 y P18. Los términos de HetrixTools ya están leídos (24 de diciembre de 2026): no prohíben un negocio y piden una sola cuenta gratis por persona u organización. Queda entrar a su panel al menos una vez cada 90 días."
+      "quien": "Los dos están encendidos desde el 25 de diciembre de 2026: HetrixTools lo encendió Calvin y el monitor de Sentry, la maestra, con el acceso que él aprobó.",
+      "tu_parte": "P18. Los términos de HetrixTools ya están leídos (24 de diciembre de 2026): no prohíben un negocio y piden una sola cuenta gratis por persona u organización. Queda entrar a su panel al menos una vez cada 90 días."
     },
     {
       "id": "B28", "seccion": "hecho",
@@ -1756,87 +1714,34 @@
       "id": "P8",
       "tanda": "cuentas",
       "corto": "los errores (Sentry)",
-      "titulo": "Sentry: enterarte de los errores antes que un restaurante",
-      "tiempo": "25 min",
+      "titulo": "Sentry: pegar dos valores en Railway",
+      "tiempo": "8 min",
       "con": "Navegador",
-      "por_que": "Cuando algo falla en el servidor o en un teléfono, Sentry te manda un correo con el detalle, sin datos del comensal. Además vigila producción por su cuenta, como segundo aviso de caída. Es gratis.",
+      "por_que": "Cuando algo falla en el servidor o en un teléfono, Sentry te manda un correo con el detalle, sin datos del comensal. La cuenta ya está lista por dentro: falta conectarla con staging.",
       "sirve": "Va antes de {P18}. En producción lo enciendes el día de {P5}.",
       "pasos": [
-        {"parte": "A · La cuenta y los dos proyectos"},
-        "Tu cuenta ya existe, con los datos en Estados Unidos. Lo más corto: en Sentry, copia otra vez el texto que te ofrece para un agente y pégamelo en el chat. El código que trae dura 15 minutos, así que hazlo cuando puedas quedarte un rato, por si te pide aprobar. Si prefieres hacerlo a mano, sigue con lo de abajo.",
-        "**Create Project** → plataforma **Python** → nombre carta-api → crear. Si te enseña código para pegar, ignóralo: Carta ya lo trae.",
-        "Otra vez **Create Project** → plataforma **Browser JavaScript** → nombre carta-pwa → crear.",
-        "**Settings** → **Projects** → **carta-api** → **Security & Privacy** → activa **Prevent Storing of IP Addresses**. Haz lo mismo en **carta-pwa**.",
+        "Los dos proyectos, la privacidad, los correos de aviso y el vigía de producción ya los dejé hechos. No tienes que tocar nada en Sentry.",
         {
-          "t": "Sólo en **carta-pwa**, en esa misma pantalla, busca **Allowed Domains**, deja estas cuatro líneas y guarda.",
-          "copia": "carta.cooking\npanel.carta.cooking\nstaging.carta.cooking\npanel-staging.carta.cooking"
-        },
-        "En cada proyecto: **Alerts** → **Create Alert** → **Issues**. Una regla que te mande un correo cuando aparezca un error nuevo (la que Sentry propone sirve), y otra cuando haya más de 10 eventos en un minuto.",
-        {"parte": "B · Conectarlo con staging"},
-        "En Sentry: **Settings** → **Projects** → **carta-api** → **Client Keys (DSN)** → copia el campo **DSN**.",
-        {
-          "t": "[railway.com](https://railway.com) → proyecto **carta** → selector en **staging** → tarjeta **api** → **Variables** → **New Variable**. Con este nombre, pega el DSN de carta-api y pulsa **Add**.",
+          "t": "[railway.com](https://railway.com) → proyecto **carta** → selector en **staging** → tarjeta **api** → **Variables** → **New Variable**. Con este nombre, pega el primer valor que te di en el chat y pulsa **Add**.",
           "copia": "SENTRY_DSN"
         },
-        {"t": "Copia ahora el DSN de **carta-pwa** y crea otra variable con este nombre.", "copia": "VITE_SENTRY_DSN"},
+        {"t": "Otra variable con este nombre y el segundo valor.", "copia": "VITE_SENTRY_DSN"},
         "Pulsa **Deploy** en la franja de cambios pendientes y espera a que **api** diga **Active**: tarda de 3 a 6 minutos.",
-        {"parte": "C · El segundo aviso de caída, sobre producción"},
-        {
-          "t": "Abre [sentry.io/monitors/new](https://sentry.io/monitors/new/) → **Uptime**. Pega esta dirección en **URL**. **Method**: GET. **Interval**: 1 minute. **Failure Tolerance**: 2. Proyecto: carta-api. Guarda.",
-          "copia": "https://carta.cooking/health"
-        },
-        "**Alerts** → **Create Alert** → la de uptime → ese monitor → que te mande un correo.",
-        "Escribe «Sentry listo»."
+        "Si perdiste los valores, están en [sentry.io](https://sentry.io) → **Settings** → **Projects** → **carta-api** o **carta-pwa** → **Client Keys (DSN)**. No son secretos.",
+        "Escribe «Sentry listo» y compruebo que lleguen los errores."
       ],
       "estado": "En curso"
-    },
-    {
-      "id": "P17",
-      "tanda": "cuentas",
-      "corto": "los correos de Carta (Resend)",
-      "titulo": "Resend: los correos que manda Carta",
-      "tiempo": "25 min",
-      "con": "Navegador y dos correos tuyos",
-      "por_que": "Con esto Carta le avisa a un restaurante cuando lleva más de 10 minutos con una comanda sin atender, y comprueba su correo con un botón. A ti sólo te llega un resumen si les pasa a varios a la vez. Es gratis hasta 100 correos al día. Por ahora sólo en staging.",
-      "sirve": "Va antes de {P18}. En producción se enciende después de publicar, en {P19}.",
-      "pasos": [
-        "Espera: no lo empieces hasta contestar B31. Si dejamos los correos fuera, este paso desaparece.",
-        {"parte": "A · La cuenta y el dominio"},
-        "Entra a [resend.com](https://resend.com) → **Sign up** → confirma tu correo.",
-        "**Domains** → **Add Domain** → escribe carta.cooking → **Add**. Te enseña una tabla de registros. No enciendas **Receiving**, ni el seguimiento de clics o de aperturas.",
-        "En otra pestaña: [dash.cloudflare.com](https://dash.cloudflare.com) → **carta.cooking** → **DNS** → **Records** → **Add record**, uno por cada fila de la tabla. Copia **Type**, **Name** y **Content** tal cual; si es MX, también **Priority**. En **Proxy status** deja **DNS only**, la nube gris.",
-        "De vuelta en Resend, en el dominio: **Verify DNS Records**. Puede tardar unos minutos: termina cuando dice **Verified** en verde.",
-        {"parte": "B · Conectarlo con staging"},
-        "En Resend: **API Keys** → **Create API Key**. **Name**: carta-staging. **Permission**: **Sending access**. **Domain**: carta.cooking. Pulsa **Add**. La llave se ve una sola vez: déjala en pantalla para el siguiente paso y no la pegues en el chat.",
-        {
-          "t": "[railway.com](https://railway.com) → proyecto **carta** → selector en **staging** → tarjeta **api** → **Variables** → **New Variable**. Con este nombre, pega la llave y pulsa **Add**. Después, a la derecha de la variable: **⋮** → **Seal**.",
-          "copia": "RESEND_API_KEY"
-        },
-        {
-          "t": "Crea otra variable: el nombre y el valor son éstos.",
-          "copia": ["ALERTAS_CORREO_DE", "alertas@carta.cooking"]
-        },
-        {
-          "t": "Y una más, con este nombre y tu correo como valor: ahí te llega el resumen.",
-          "copia": "ALERTAS_CORREO_PARA"
-        },
-        "Pulsa **Deploy** en la franja y espera a que **api** diga **Active**.",
-        {"parte": "C · Probar el correo con botón"},
-        "Entra a [staging.carta.cooking/admin/ajustes](https://staging.carta.cooking/admin/ajustes). En **Correo** escribe una dirección tuya distinta de la que usas para entrar y pulsa **Guardar cambios**. Debajo debe decir «Falta comprobarlo» o «Te mandamos un correo». Si sale el botón **Mandar el correo**, tócalo.",
-        "Abre ese correo y toca **Sí, avísenme aquí**. Recarga Ajustes: debe decir «Comprobado.». Deja esa dirección puesta.",
-        "Escribe «Resend listo»."
-      ]
     },
     {
       "id": "P18",
       "tanda": "cuentas",
       "corto": "la prueba de los avisos",
       "titulo": "La prueba final de los avisos, en staging",
-      "tiempo": "40 min, contando una espera de 15",
+      "tiempo": "25 min",
       "con": "Computadora con PowerShell y tu teléfono",
-      "antes": ["P11", "P8", "P17"],
-      "por_que": "Compruebas con tus ojos que un error, una comanda olvidada y una caída sí te avisan.",
-      "sirve": "Cierra los avisos de staging. En producción se encienden en {P5} y {P19}.",
+      "antes": ["P11", "P8"],
+      "por_que": "Compruebas con tus ojos que un error y una caída sí te avisan.",
+      "sirve": "Cierra los avisos de staging. En producción se encienden en {P5}.",
       "pasos": [
         {"parte": "A · Una contraseña para las métricas"},
         {
@@ -1866,10 +1771,7 @@
           "t": "De vuelta en PowerShell, las métricas: debe salir una lista larga con números. Dime sólo si salió.",
           "copia": "Invoke-RestMethod -Uri https://staging.carta.cooking/metrics -Headers @{ Authorization = \"Bearer $token\" } | ConvertTo-Json -Depth 6"
         },
-        {"parte": "C · Una comanda olvidada le avisa al restaurante"},
-        "En una mesa de prueba de staging, pide algo, confirma y no la atiendas. Entre 10 y 15 minutos después debe llegar un correo a la dirección que dejaste en Ajustes: empieza con «Aviso automático de Carta» y dice la mesa y los minutos. Llega uno solo.",
-        "Al correo del resumen (ALERTAS_CORREO_PARA) no debe llegar nada: es para cuando les pasa a varios restaurantes. Atiende la comanda y libera la mesa.",
-        {"parte": "D · Una caída te avisa"},
+        {"parte": "C · Una caída te avisa"},
         "Escríbeme «voy a apagar staging» y espera mi «adelante».",
         "[railway.com](https://railway.com) → **staging** → **api** → **Deployments** → el que está activo → **⋮** → **Remove**. Fíjate bien en que diga staging. Mira la hora.",
         "Espera el mensaje de Telegram: debe llegar en 3 minutos o menos. Apunta cuántos tardó.",
@@ -1887,7 +1789,6 @@
       "por_que": "Los borradores ya están escritos, pero no valen hasta que los revise un abogado de datos personales en México. Es corto para ti y largo para él: por eso conviene empezar antes de necesitarlo.",
       "sirve": "Hace falta antes del primer restaurante real.",
       "pasos": [
-        "En [railway.com](https://railway.com), en la configuración de tu cuenta, busca el nombre de tu plan y dime si es Free, Hobby o Pro: con eso termino de llenar cuántos días se guardan los registros.",
         "Busca uno que trabaje con protección de datos personales en México. Si no conoces a nadie, dímelo y te armo una lista de dónde buscar y qué preguntarles antes de contratar.",
         "Cuando lo tengas, escribe «ya tengo abogado». Te preparo un solo paquete con los borradores y las preguntas, ya redactadas, para que nada más se lo reenvíes.",
         "Cuando conteste, pégame sus respuestas y yo corrijo los documentos."
@@ -2160,35 +2061,6 @@
         "Escríbeme «publicada».",
         {"parte": "D · Una semana después (5 min)"},
         "En Firebase → **Authorized domains**, quita carta.cooking en **carta-produccion** y staging.carta.cooking en **carta-staging**. Sal del panel y vuelve a entrar, para confirmar que todo sigue bien."
-      ]
-    },
-    {
-      "id": "P19",
-      "tanda": "final",
-      "antes": ["P17", "P5"],
-      "corto": "los correos en producción",
-      "titulo": "Encender los correos en producción",
-      "tiempo": "15 min",
-      "con": "Navegador",
-      "por_que": "Va después de publicar y no antes: la versión de hoy le escribiría a direcciones que nadie ha comprobado.",
-      "sirve": "Desde ese día a un restaurante sí le llega el aviso de una comanda olvidada.",
-      "pasos": [
-        "Espera: no lo empieces hasta contestar B31. Si dejamos los correos fuera, este paso desaparece.",
-        {
-          "t": "[railway.com](https://railway.com) → **carta** → selector en **produccion**. En **api** → **Variables** mira qué tarjeta nombra DATABASE_URL; abre esa tarjeta → **Data** → **Query**, pega esto y pulsa **Run**. Sólo cuenta, no cambia nada.",
-          "copia": "SELECT count(*) AS con_correo,\n       count(*) FILTER (WHERE correo_comprobado_huella IS NULL) AS sin_comprobar\n  FROM restaurante\n WHERE activo AND btrim(coalesce(email, '')) <> '';"
-        },
-        "Si sin_comprobar no es 0, pídele a cada dueño que abra su panel: el correo con el que entra se comprueba solo. A quien use otro, se lo pide su Ajustes.",
-        "En [resend.com](https://resend.com) → **API Keys** → **Create API Key**. **Name**: carta-produccion. **Permission**: **Sending access**. **Domain**: carta.cooking. No la pegues en el chat.",
-        {
-          "t": "En **produccion** → **api** → **Variables**, crea esta variable con la llave como valor y séllala con **⋮** → **Seal**.",
-          "copia": "RESEND_API_KEY"
-        },
-        {"t": "Crea esta otra, con el nombre y el valor.", "copia": ["ALERTAS_CORREO_DE", "alertas@carta.cooking"]},
-        {"t": "Y ésta, con tu correo como valor.", "copia": "ALERTAS_CORREO_PARA"},
-        "Pulsa **Deploy** y espera **Active**. Abre un panel de producción → **Ajustes**: debajo de Correo debe decir «Comprobado.».",
-        "Durante el piloto, una vez por semana: Resend → **Emails**. Si alguno rebotó, pídele a ese restaurante que corrija su correo.",
-        "Si algún día hay que volver a v0.2.0, quita antes RESEND_API_KEY. Escribe «correos encendidos»."
       ]
     }
   ]
