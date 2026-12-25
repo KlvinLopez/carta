@@ -434,6 +434,7 @@ async function main() {
     // L. El otro worker todavía no se enteró. Con la foto del piso ya en su memoria (la lee una vez antes): si no, leería la
     // base y saldría bien sin probar nada.
     const atrasada = await arrancarAtrasada(servidor);
+    await pagina.mouse.click(5, 5); // D recargó la página: sin un toque, el navegador no la deja sonar
     const tardanzas = [];
     for (const [mesaL, rutas] of [[servidor.mesas()[6], ['/api/v1/op/mesas', '/api/v1/op/comandas']], [servidor.mesas()[7], ['/api/v1/op/comandas']]]) {
       const pide = await sentar(mesaL);

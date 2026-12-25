@@ -321,6 +321,24 @@ async def test_unas_comandas_sin_foto_no_dicen_la_version_de_nadie(
 # ---------------------------------------------------------------------------
 
 
+async def test_sus_comandas_dicen_de_que_version_son_aunque_la_copia_de_este_worker_no_lo_tenga(
+    local: Local, reloj: list[float], fabrica_personal: Fabrica
+) -> None:
+    """Sus mesas las leyó otro worker; aquí la copia es de antes de autorizarlo. Contestar «no lo
+    puedo decir» le costaría repetir la lectura del piso, y otra en cada latido."""
+    await local.leer(MESAS)
+    antes = dict(avisos.memoria_piso._fotos)
+    nuevo, valor = await autorizar(local.sesion, local.restaurante.id, "Tablet nueva")
+    persona = await fabrica_personal(local.restaurante, nombre="Ernesto")
+    token = await token_de(local.sesion, persona, aparato_id=nuevo.id)
+    suya = {"Cookie": f"{COOKIE_PERSONAL}={token}; {COOKIE_APARATO}={valor}"}
+    version = (await local.cliente.get(MESAS, headers=suya)).headers["ETag"]
+    avisos.memoria_piso._fotos.update(antes)
+    reloj[0] += 10.0
+    respuesta = await local.cliente.get(COMANDAS, headers={**suya, CABECERA_VERSION: version})
+    assert respuesta.headers[CABECERA_VERSION] == version
+
+
 @pytest.mark.parametrize("edad", [0.0, 10.0])
 async def test_un_aparato_recien_autorizado_entra_tambien_diciendo_que_espera(
     local: Local, reloj: list[float], fabrica_personal: Fabrica, edad: float

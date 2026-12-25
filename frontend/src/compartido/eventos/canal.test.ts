@@ -264,7 +264,16 @@ describe('la versión que se espera', () => {
   });
 
   // @ac AC-40.2
-  it('la repetición de la versión vieja no ocupa el sitio de la nueva que espera a la lectura en vuelo', async () => {
+  it.each([
+    ['un cambio', (b: ReturnType<typeof montar>) => b.escribir()],
+    [
+      'un latido',
+      (b: ReturnType<typeof montar>) => {
+        b.subirVersionSinAviso();
+        b.lineas.latir('"v3"');
+      },
+    ],
+  ])('la repetición de la versión vieja no ocupa el sitio de la nueva que trajo %s con una lectura en vuelo', async (_nombre, anunciar) => {
     const b = montar({ azar: 0 });
     await avanzar(10);
     let soltar = (_r: Lectura) => {};
@@ -273,7 +282,7 @@ describe('la versión que se espera', () => {
     await avanzar(100);
     window.dispatchEvent(new Event('online')); // una lectura lenta, en vuelo
     await avanzar(100);
-    b.escribir(); // "v3" se queda esperando a esa lectura
+    anunciar(b); // "v3" se queda esperando a esa lectura
     await avanzar(1000); // y la repetición de "v2" ya habría saltado
     soltar(vieja);
     await avanzar(10);
@@ -314,6 +323,7 @@ describe('la versión que se espera', () => {
     b.escribir();
     await avanzar(100);
     apagar(b);
+    expect(vi.getTimerCount()).toBe(0);
     await avanzar(5000);
     expect(b.lecturas).toHaveLength(2);
   });
@@ -355,8 +365,9 @@ describe('la versión que se espera', () => {
     await avanzar(10);
     ocultar(true);
     b.canal.pintada(null);
+    expect(vi.getTimerCount()).toBe(0);
     await avanzar(5000);
-    expect([b.lecturas.length, vi.getTimerCount()]).toEqual([1, 0]);
+    expect(b.lecturas).toHaveLength(1);
   });
 });
 

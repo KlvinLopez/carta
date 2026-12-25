@@ -88,6 +88,23 @@ describe('el piso con el otro worker atrasado', () => {
   });
 
   // @ac AC-40.2
+  it('el borde debilita el ETag de las mesas y no la versión de las comandas: siguen siendo la misma', async () => {
+    const { op } = await montar();
+    const { mesas } = op.servicio;
+    op.servicio.mesas = async (etag, signal, esperada) => {
+      const r = await mesas(etag?.replace(/^W\//, '') ?? null, signal, esperada);
+      return r.sinCambios ? r : { ...r, etag: `W/${r.etag}` };
+    };
+    await avanzar(1000);
+    const n = lecturas(op);
+    op.crearComanda(2);
+    await avanzar(1000);
+    op.linea.latir(op.etagMesas());
+    await avanzar(50);
+    expect([lista(), lecturas(op)]).toEqual([1, n + 1]);
+  });
+
+  // @ac AC-40.2
   it('con un servidor de antes, que no dice de qué versión son, no se lee de más', async () => {
     const { op } = await montar({ comandasSinVersion: true });
     await avanzar(1000);
