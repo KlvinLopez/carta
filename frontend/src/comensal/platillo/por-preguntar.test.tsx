@@ -4,6 +4,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { ErrorApi } from '../../compartido/http';
 import { errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { crearMenuSemilla } from '../../mocks/servicioMenuComensalSimulado';
 import { PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
@@ -25,6 +26,7 @@ beforeEach(() => {
 afterEach(() => {
   desplazamiento.restaurar();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const NOMBRE = 'Cochinita pibil';
@@ -353,7 +355,7 @@ describe('AC-47.3 · el restaurante lo cambia mientras el platillo está abierto
   it.each([
     ['sin red', errorSimulado(0, 'SIN_RED')],
     ['con el servidor caído', errorSimulado(500, 'ERROR_INTERNO')],
-  ])('si esa petición falla %s, se queda lo del menú, que es lo nuevo', async (_, error) => {
+  ])('si esa petición falla %s, se ve lo que añadió el menú y no se avisa', async (_, error) => {
     const { detalle, cambia, relee } = await abierto({ descripcion: 'Con sal' });
     cambia({ descripcion: 'Con sal y queso' });
     detalle.fallarUnaVez(error);
@@ -361,7 +363,7 @@ describe('AC-47.3 · el restaurante lo cambia mientras el platillo está abierto
     expect(detalle.llamadas).toHaveLength(2);
     expect(within(capa()).getByText('Con sal y queso')).toBeInTheDocument();
     expect(losDice()).toEqual(['Dice "queso": pregunta']);
-    // Lo que se ve está al día: ni un aviso que diga otra cosa ni un salto de la página.
+    // Nada de lo dicho se quitó y se vuelve a preguntar solo: ni un aviso ni un salto de la página.
     expect(within(capa()).queryByRole('button', { name: /^Reintentar/ })).toBeNull();
   });
 
@@ -378,6 +380,426 @@ describe('AC-47.3 · el restaurante lo cambia mientras el platillo está abierto
     await act(async () => contestan[0]!({ ...filaDe(antes) }));
     expect(contestan).toHaveLength(2);
     expect(losDice()).toEqual(['Dice "queso": pregunta']);
+  });
+
+  // Cada worker guarda el menú hasta 30 s: después de uno nuevo puede llegar uno viejo. Mientras el servidor no conteste la
+  // última pregunta, lo que trae el menú suma y no quita. Se mira antes de que conteste, no sólo al final.
+  describe('mientras el servidor no contesta, nada de lo ya dicho se quita', () => {
+    const contiene = () => within(capa()).getByText(/declaró alérgenos|^Contiene/).textContent!.split('. ')[0];
+    const NO_CONTESTA: [string, ErrorApi | null][] = [
+      ['tarda', null],
+      ['contesta 500', errorSimulado(500, 'ERROR_INTERNO')],
+      ['contesta 429', errorSimulado(429, 'DEMASIADAS_PETICIONES')],
+      ['no se alcanza', errorSimulado(0, 'SIN_RED')],
+    ];
+
+    /** Llega el menú y se mira con la petición en camino y, si falla, también después. */
+    async function sinRespuesta({ detalle, relee }: Awaited<ReturnType<typeof abierto>>, error: ErrorApi | null, mirar: () => void) {
+      if (error) detalle.fallarUnaVez(error);
+      const soltar = detalle.retener();
+      await relee();
+      expect(detalle.llamadas).toHaveLength(2);
+      mirar();
+      if (!error) return;
+      soltar();
+      await asentar();
+      mirar();
+    }
+
+    // @ac AC-47.3
+    it.each(NO_CONTESTA)('una marca (%s)', async (_, error) => {
+      const m = await abierto({ alergenos: ['lacteos'] });
+      expect(contiene()).toBe('Contiene: Lácteos');
+      m.cambia({ alergenos: [] }, 'menu');
+      await sinRespuesta(m, error, () => expect(contiene()).toBe('Contiene: Lácteos'));
+    });
+
+    // @ac AC-47.3
+    it.each(NO_CONTESTA)('una palabra (%s)', async (_, error) => {
+      const m = await abierto({ descripcion: 'Con sal y queso' });
+      m.cambia({ descripcion: 'Con sal' }, 'menu');
+      await sinRespuesta(m, error, () => expect(losDice()).toEqual(['Dice "queso": pregunta']));
+    });
+
+    // @ac AC-47.3
+    it.each(NO_CONTESTA)('y lo que el menú añade sale de inmediato, junto a lo que quitó (%s)', async (_, error) => {
+      const m = await abierto({ descripcion: 'Con sal', alergenos: ['lacteos'] }, con('lacteos', 'huevo'));
+      m.cambia({ descripcion: 'Con sal y yema', alergenos: [] }, 'menu');
+      await sinRespuesta(m, error, () => {
+        expect(contiene()).toBe('Contiene: Lácteos');
+        expect(losDice()).toEqual(['Dice "yema": pregunta']);
+        expect(within(capa()).getByText('Con sal y yema')).toBeInTheDocument();
+      });
+    });
+
+    // @ac AC-47.3
+    it.each(NO_CONTESTA)('ni con otra palabra ni con otra marca en su lugar (%s)', async (_, error) => {
+      const m = await abierto({ descripcion: 'Con queso', alergenos: ['soya'] }, con('lacteos', 'huevo'));
+      m.cambia({ descripcion: 'Con crema y yema', alergenos: ['pescado'] }, 'menu');
+      await sinRespuesta(m, error, () => {
+        expect(contiene()).toBe('Contiene: Soya, Pescado');
+        expect(losDice()).toEqual(['Dice "queso": pregunta', 'Dice "crema": pregunta', 'Dice "yema": pregunta']);
+      });
+    });
+
+    // @ac AC-47.3
+    it.each(NO_CONTESTA)('si lo que añade es la marca de lo que se preguntaba, la pregunta espera (%s)', async (_, error) => {
+      const m = await abierto({ descripcion: 'Con sal y queso' });
+      m.cambia({ alergenos: ['lacteos'] }, 'menu');
+      await sinRespuesta(m, error, () => {
+        expect(contiene()).toBe('Contiene: Lácteos');
+        expect(losDice()).toEqual(['Dice "queso": pregunta']);
+      });
+    });
+
+    // @ac AC-47.3
+    it.each(NO_CONTESTA)('y no pregunta por lo que sigue marcado (%s)', async (_, error) => {
+      const m = await abierto({ descripcion: 'Con queso', alergenos: ['lacteos'] });
+      m.cambia({ descripcion: 'Con queso y crema', alergenos: [] }, 'menu');
+      await sinRespuesta(m, error, () => {
+        expect(contiene()).toBe('Contiene: Lácteos');
+        expect(losDice()).toEqual([]);
+      });
+    });
+
+    // @ac AC-47.3
+    it.each([
+      ['el de antes', 'Con sal'],
+      ['otro', 'Con sal y agua'],
+    ])('tampoco lo que dijo un menú que ya no es el último (llega %s)', async (_, descripcion) => {
+      const m = await abierto({ descripcion: 'Con sal' });
+      m.detalle.retener();
+      m.cambia({ descripcion: 'Con sal y queso', alergenos: ['huevo'] }, 'menu');
+      await m.relee();
+      m.cambia({ descripcion, alergenos: [] }, 'menu');
+      await m.relee();
+      expect(losDice()).toEqual(['Dice "queso": pregunta']);
+      expect(contiene()).toBe('Contiene: Huevo');
+    });
+
+    // Una marca que avisa se suma; una etiqueta que tranquiliza va al revés: sólo si la traen todas las versiones dichas.
+    describe('la etiqueta que tranquiliza', () => {
+      const etiquetas = () => ['Sin gluten', 'Vegano', 'Vegetariano', 'Sin lactosa', 'Picante', 'Temporada'].filter((t) => within(capa()).queryByText(t));
+
+      it.each(NO_CONTESTA)('la que el servidor ya había quitado no vuelve con un menú viejo; las otras dos salen del menú (%s)', async (_, error) => {
+        const m = await abierto({ etiquetas: ['temporada'] });
+        m.cambia({ etiquetas: ['sin_gluten', 'vegano', 'vegetariano', 'sin_lactosa', 'picante'] }, 'menu');
+        await sinRespuesta(m, error, () => expect(etiquetas()).toEqual(['Picante']));
+      });
+
+      it.each(NO_CONTESTA)('la que quita el menú se va de inmediato, y la que sigue en todos se queda (%s)', async (_, error) => {
+        const m = await abierto({ etiquetas: ['sin_gluten', 'vegano'] });
+        expect(etiquetas()).toEqual(['Sin gluten', 'Vegano']);
+        m.cambia({ etiquetas: ['vegano'] }, 'menu');
+        await sinRespuesta(m, error, () => expect(etiquetas()).toEqual(['Vegano']));
+      });
+
+      it('la que quitó un menú no vuelve con el siguiente, aunque el servidor la hubiera dicho antes', async () => {
+        const m = await abierto({ etiquetas: ['sin_gluten'] });
+        m.detalle.retener();
+        m.cambia({ etiquetas: [] }, 'menu');
+        await m.relee();
+        m.cambia({ descripcion: 'Con sal' }, 'menu'); // con «Sin gluten» otra vez
+        await m.relee();
+        expect(within(capa()).getByText('Con sal')).toBeInTheDocument();
+        expect(etiquetas()).toEqual([]);
+      });
+
+      it.each([
+        ['la confirma', ['sin_gluten'], ['Sin gluten']],
+        ['no la confirma', [], []],
+      ])('la añadida espera al servidor, y manda él: %s', async (_, delServidor, salen) => {
+        const m = await abierto({ etiquetas: [] });
+        m.cambia({ etiquetas: delServidor });
+        m.cambia({ etiquetas: ['sin_gluten'] }, 'menu');
+        const soltar = m.detalle.retener();
+        await m.relee();
+        expect(m.detalle.llamadas).toHaveLength(2);
+        expect(etiquetas()).toEqual([]);
+        soltar();
+        await asentar();
+        expect(etiquetas()).toEqual(salen);
+      });
+
+      it('antes de la primera respuesta se enseñan las del menú, que es todo lo dicho', async () => {
+        montarSesion(rutaPlatillo(ID), { ...lasDos(carta({ etiquetas: ['sin_gluten', 'temporada'] })), retener: ['detalle'] });
+        await titulo();
+        expect(etiquetas()).toEqual(['Sin gluten', 'Temporada']);
+      });
+    });
+
+    // Lo dijo el servidor, no una copia: con el platillo abierto, un menú que todavía lo trae no lo devuelve.
+    it('un 404 es definitivo: un cambio del menú ni vuelve a preguntar ni lo pinta', async () => {
+      const m = await abierto({ descripcion: 'Con sal' });
+      m.detalle.fallarUnaVez(errorSimulado(404, 'PLATILLO_NO_ENCONTRADO'));
+      m.cambia({ descripcion: 'Con queso' }, 'menu');
+      await m.relee();
+      const yaNoEsta = screen.getByRole('heading', { name: 'Este platillo ya no está en el menú' });
+      expect(m.detalle.llamadas).toHaveLength(2);
+      const soltar = m.detalle.retener();
+      m.cambia({ descripcion: 'Con crema' }, 'menu');
+      await m.relee();
+      expect(yaNoEsta).toBeInTheDocument();
+      expect(within(capa()).queryByText('Con crema')).toBeNull();
+      soltar();
+      await asentar();
+      expect(yaNoEsta).toBeInTheDocument();
+      expect(m.detalle.llamadas).toHaveLength(2);
+    });
+
+    // @ac AC-47.3
+    it('ni antes de que conteste la primera vez', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { menu, detalle, soltarDetalle } = montarSesion(rutaPlatillo(ID), {
+        menu: { menu: carta({ descripcion: 'Con queso', alergenos: ['soya'] }) },
+        platillo: { menu: carta({ descripcion: 'Con sal' }) },
+        filtros: con('lacteos'),
+        retener: ['detalle'],
+      });
+      await titulo();
+      menu.reemplazar(carta({ descripcion: 'Con sal' }));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(INTERVALO_MENU_MS)));
+      expect(detalle.llamadas).toHaveLength(2);
+      expect(contiene()).toBe('Contiene: Soya');
+      expect(losDice()).toEqual(['Dice "queso": pregunta']);
+      soltarDetalle();
+      await asentar();
+      expect(contiene()).toBe('El restaurante no declaró alérgenos en este platillo.');
+      expect(losDice()).toEqual([]);
+    });
+
+    // @ac AC-47.3
+    it('cuando contesta, manda: quita lo que ya no lleva', async () => {
+      const m = await abierto({ descripcion: 'Con sal y queso', alergenos: ['huevo'] });
+      m.cambia({ descripcion: 'Con sal', alergenos: [] });
+      const soltar = m.detalle.retener();
+      await m.relee();
+      expect(contiene()).toBe('Contiene: Huevo');
+      expect(losDice()).toEqual(['Dice "queso": pregunta']);
+      soltar();
+      await asentar();
+      expect(contiene()).toBe('El restaurante no declaró alérgenos en este platillo.');
+      expect(losDice()).toEqual([]);
+    });
+
+    // @ac AC-47.3
+    it.each(NO_CONTESTA.slice(1))('si falla (%s), pregunta otra vez con cada lectura del menú, aunque venga igual, hasta que conteste', async (_, error) => {
+      const m = await abierto({ alergenos: ['lacteos'] });
+      m.cambia({ alergenos: [] });
+      m.detalle.fallarUnaVez(error!);
+      m.detalle.fallarUnaVez(error!);
+      await m.relee();
+      expect(m.detalle.llamadas).toHaveLength(2);
+      await m.relee();
+      expect(m.detalle.llamadas).toHaveLength(3); // una por lectura
+      expect(contiene()).toBe('Contiene: Lácteos');
+      await m.relee();
+      expect(m.detalle.llamadas).toHaveLength(4);
+      expect(contiene()).toBe('El restaurante no declaró alérgenos en este platillo.');
+      await m.relee();
+      await act(async () => void window.dispatchEvent(new Event('online')));
+      await asentar();
+      expect(m.detalle.llamadas).toHaveLength(4); // ya contestó: ni otra lectura ni la red que vuelve preguntan más
+    });
+
+    // @ac AC-47.3
+    it('si tarda más que una lectura del menú, no la corta para preguntar otra vez', async () => {
+      const m = await abierto({ alergenos: ['lacteos'] });
+      m.cambia({ alergenos: [] });
+      const soltar = m.detalle.retener();
+      await m.relee();
+      await m.relee();
+      await m.relee();
+      expect(m.detalle.llamadas).toHaveLength(2);
+      soltar();
+      await asentar();
+      expect(contiene()).toBe('El restaurante no declaró alérgenos en este platillo.');
+    });
+
+    // @ac AC-47.3
+    it('si falló la primera vez, su aviso no parpadea mientras se insiste y se va cuando contesta', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const menu = carta({ alergenos: ['lacteos'] });
+      const m = montarSesion(rutaPlatillo(ID), { ...lasDos(menu), filtros: con('lacteos'), retener: ['detalle'] });
+      await titulo();
+      for (const _ of [1, 2]) m.detalle.fallarUnaVez(errorSimulado(500, 'ERROR_INTERNO'));
+      m.soltarDetalle();
+      const aviso = await within(capa()).findByText(/^No pudimos actualizar el platillo/);
+      const soltar = m.detalle.retener();
+      const relee = () => act(async () => void (await vi.advanceTimersByTimeAsync(INTERVALO_MENU_MS)));
+      await relee();
+      expect(m.detalle.llamadas).toHaveLength(2);
+      expect(aviso).toBeInTheDocument();
+      soltar();
+      await asentar();
+      expect(aviso).toBeInTheDocument();
+      await relee();
+      await asentar();
+      expect(m.detalle.llamadas).toHaveLength(3);
+      expect(aviso).not.toBeInTheDocument();
+    });
+
+    // @ac AC-47.3
+    it.each(NO_CONTESTA)('si el detalle contestó antes que un menú atrasado (%s)', async (_, error) => {
+      const sim = crearServicioPlatilloSimulado({ menu: carta({ alergenos: ['huevo'] }) });
+      const vista = (enMemoria: PlatilloPublico | null) => <PlatilloVista id={ID} servicio={sim.servicio} enMemoria={enMemoria} analitica={analiticaFalsa().analitica} onVolver={() => undefined} />;
+      const { rerender } = render(vista(null));
+      expect(await screen.findByText(/^Contiene: Huevo/)).toBeInTheDocument();
+      if (error) sim.fallarUnaVez(error);
+      const soltar = sim.retener();
+      rerender(vista(filaDe(carta({}))));
+      expect(screen.getByText(/^Contiene: Huevo/)).toBeInTheDocument();
+      if (error) soltar();
+      await asentar();
+      expect(sim.llamadas).toHaveLength(2);
+      expect(screen.getByText(/^Contiene: Huevo/)).toBeInTheDocument();
+    });
+
+    // @ac AC-47.3
+    it('y si no contesta y el menú cambia cada vez, tampoco pregunta más de una vez por lectura', async () => {
+      const m = await abierto({ alergenos: ['lacteos'] });
+      for (const n of [2, 3, 4]) {
+        m.cambia({ alergenos: n % 2 === 0 ? [] : ['huevo'] }, 'menu');
+        m.detalle.fallarUnaVez(errorSimulado(500, 'ERROR_INTERNO'));
+        await m.relee();
+        expect(m.detalle.llamadas).toHaveLength(n);
+      }
+      expect(contiene()).toBe('Contiene: Lácteos, Huevo');
+    });
+  });
+
+  // Enlace directo con el menú caído: el detalle contesta solo, y al volver la red el menú se carga otra vez.
+  describe('el menú caído vuelve con el platillo abierto', () => {
+    const contiene = () => within(capa()).getByText(/declaró alérgenos|^Contiene/).textContent!.split('. ')[0];
+    const vuelveLaRed = () => act(async () => void window.dispatchEvent(new Event('online')));
+    const esqueleto = () => within(capa()).queryByText('Preparando el platillo…');
+
+    async function conElMenuCaido(opciones: Parameters<typeof montarSesion>[1] = {}, menu = carta({ descripcion: 'Con sal' })) {
+      const m = montarSesion(rutaPlatillo(ID), {
+        menu: { menu },
+        platillo: { menu: carta({ descripcion: 'Con queso', alergenos: ['huevo'] }) },
+        filtros: con('lacteos'),
+        ...opciones,
+        retener: ['menu', ...(opciones.retener ?? [])],
+      });
+      m.menu.fallarUnaVez(errorSimulado(0, 'SIN_RED'));
+      await waitFor(() => expect(m.menu.llamadas).toHaveLength(1));
+      m.soltarMenu();
+      await waitFor(() => expect(m.detalle.llamadas).toHaveLength(1));
+      await asentar();
+      return m;
+    }
+
+    // @ac AC-47.3
+    it.each([
+      ['tarda', null],
+      ['contesta 500', errorSimulado(500, 'ERROR_INTERNO')],
+      ['contesta 429', errorSimulado(429, 'DEMASIADAS_PETICIONES')],
+      ['no se alcanza', errorSimulado(0, 'SIN_RED')],
+    ])('con una copia atrasada: en ningún momento deja de decir lo que decía (%s)', async (_, error) => {
+      const m = await conElMenuCaido();
+      const dice = () => [contiene(), ...losDice()];
+      const lodicho = ['Contiene: Huevo', 'Dice "queso": pregunta'];
+      expect(dice()).toEqual(lodicho);
+      const seLeyo: string[] = [];
+      const ojo = new MutationObserver(() => seLeyo.push(capa().textContent!));
+      ojo.observe(document.body, { subtree: true, childList: true, characterData: true });
+      if (error) m.detalle.fallarUnaVez(error);
+      const soltar = m.detalle.retener();
+      const soltarMenu = m.menu.retener();
+      await vuelveLaRed();
+      expect(m.menu.llamadas).toHaveLength(2);
+      expect(dice()).toEqual(lodicho); // el menú viene en camino
+      soltarMenu();
+      await within(capa()).findByText('Con sal');
+      expect(dice()).toEqual(lodicho); // llegó atrasado, y el detalle no contesta
+      if (error) soltar();
+      await asentar();
+      expect(dice()).toEqual(lodicho);
+      expect(m.detalle.llamadas).toHaveLength(2);
+      ojo.disconnect();
+      expect(seLeyo.length).toBeGreaterThan(0);
+      for (const texto of seLeyo) {
+        expect(texto).toContain('Contiene: Huevo');
+        expect(texto).toContain('Dice "queso": pregunta');
+      }
+    });
+
+    // @ac AC-47.3
+    it('no se vuelve a montar: cantidad, foco, desplazamiento y una sola vista', async () => {
+      // Como en un navegador: el menú, `inert` bajo el platillo, no puede llevarse el foco a su título. jsdom no lo sabe.
+      const enfocar = HTMLElement.prototype.focus;
+      vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, opciones) {
+        if (!this.closest('[inert]')) enfocar.call(this, opciones);
+      });
+      const m = await conElMenuCaido();
+      const h1 = await titulo();
+      await m.u.click(within(capa()).getByRole('button', { name: 'Agregar uno' }));
+      const conFoco = document.activeElement;
+      capa().scrollTop = 120;
+      const soltarMenu = m.menu.retener();
+      await vuelveLaRed();
+      soltarMenu();
+      await asentar();
+      expect(m.menu.llamadas).toHaveLength(2);
+      expect(within(capa()).getByRole('heading', { level: 1 })).toBe(h1);
+      expect(within(capa()).getByRole('group', { name: 'Cantidad' })).toHaveTextContent('2');
+      expect(conFoco).toHaveFocus();
+      expect(capa().scrollTop).toBe(120);
+      expect(vistas(m.cola.registrar, 'dish_view')).toHaveLength(1);
+    });
+
+    // @ac AC-47.3
+    it('otro platillo que se abre mientras el menú carga enseña su esqueleto y no hereda nada', async () => {
+      const m = await conElMenuCaido();
+      const soltarMenu = m.menu.retener();
+      await vuelveLaRed();
+      await m.u.click(screen.getByRole('button', { name: 'ir a otro platillo' }));
+      await asentar();
+      expect(esqueleto()).toBeInTheDocument();
+      expect(within(capa()).queryByRole('heading', { level: 1 })).toBeNull();
+      expect(m.detalle.llamadas.map((l) => l.id)).toEqual([ID]);
+      const soltar = m.detalle.retener();
+      soltarMenu();
+      await titulo('Mole poblano');
+      expect(contiene()).toBe('Contiene: Ajonjolí, Nueces y frutos secos, Cacahuate');
+      expect(losDice()).toEqual([]);
+      soltar();
+    });
+
+    // @ac AC-47.3
+    it.each([
+      ['falló', async (m: Awaited<ReturnType<typeof conElMenuCaido>>) => {
+        m.detalle.fallarUnaVez(errorSimulado(500, 'ERROR_INTERNO'));
+        m.soltarDetalle();
+        await screen.findByRole('heading', { name: 'Algo salió mal' });
+      }],
+      ['sigue en camino', async () => undefined],
+    ])('si el detalle %s, todavía no se vio ningún platillo: el esqueleto, como siempre', async (_, detalle) => {
+      const m = await conElMenuCaido({ retener: ['detalle'] });
+      await detalle(m);
+      const soltarMenu = m.menu.retener();
+      await vuelveLaRed();
+      expect(esqueleto()).toBeInTheDocument();
+      expect(m.detalle.senales[0]!.aborted).toBe(true); // la vista de antes ya no está
+      expect(m.detalle.llamadas).toHaveLength(1);
+      m.soltarDetalle();
+      soltarMenu();
+      await titulo();
+      expect(m.detalle.llamadas).toHaveLength(2);
+    });
+
+    // @ac AC-47.3
+    it('si el menú llega sin ese platillo, ya no está en el menú, aunque estuviera abierto', async () => {
+      const sinEl = crearMenuSemilla();
+      for (const c of sinEl.categorias) c.platillos = c.platillos.filter((p) => p.id !== ID);
+      const m = await conElMenuCaido({}, sinEl);
+      await titulo();
+      await vuelveLaRed();
+      expect(await screen.findByRole('heading', { name: 'Este platillo ya no está en el menú' })).toBeInTheDocument();
+      expect(within(capa()).queryByText(/^Contiene/)).toBeNull();
+      expect(m.detalle.llamadas).toHaveLength(1);
+    });
   });
 });
 
@@ -580,6 +1002,7 @@ describe('AC-47.3 · en la mesa', () => {
     menu.reemplazar(agotado);
     await act(async () => void (await vi.advanceTimersByTimeAsync(INTERVALO_MENU_MS)));
     expect(within(capa()).getByText('Hoy no se puede pedir este platillo.')).toBeInTheDocument();
+    expect(within(capa()).queryByText(/^Tu cuenta está cerrada/)).toBeNull(); // un solo motivo: hoy no hay
     expect(within(capa()).getByText('Dice "sin mayonesa ni queso": pregunta')).toBeInTheDocument();
     expect(within(capa()).queryByRole('button', { name: /^Agregar/ })).toBeNull();
   });

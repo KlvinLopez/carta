@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { Celebracion } from '../compartido/componentes';
@@ -590,6 +590,7 @@ function MenuConCapa({ codigo: base, controlador, ...resto }: Omit<PropsMenuVist
  * comparten estado. «Volver» regresa en el historial si se llegó desde el menú; con un enlace directo
  * sustituye el detalle por el menú. Con el menú ya cargado, un id que no está en él (de otro restaurante,
  * dado de baja, mal escrito) es «ya no está en el menú»: no se pide el detalle ni se cuenta una vista.
+ * Si el menú se vuelve a cargar con un platillo ya a la vista, ése no se desmonta: olvidaría los alérgenos que ya dijo.
  */
 function RutaPlatillo({ servicio, controlador, analitica, onAgregar, onVerOrden, avisoOrden, cuentaCerrada, onVolver }: { servicio: ServicioPlatillo; controlador: ControladorMenu; analitica?: Analitica; onAgregar: (id: string, cantidad: number) => Promise<boolean>; onVerOrden: () => void; avisoOrden: string | null; cuentaCerrada: boolean; onVolver: () => void }) {
   const { id: crudo = '' } = useParams<{ id: string }>();
@@ -607,7 +608,10 @@ function RutaPlatillo({ servicio, controlador, analitica, onAgregar, onVerOrden,
     }
     return null;
   }, [estadoMenu, id]);
-  if (estadoMenu.fase === 'cargando') return <EsqueletoPlatillo onVolver={volver} />;
+  // De esta apertura, no de la ruta: el siguiente platillo sí espera al menú.
+  const [pintada, setPintada] = useState<string | null>(null);
+  const alPintar = useCallback(() => setPintada(ubicacion.key), [ubicacion.key]);
+  if (estadoMenu.fase === 'cargando' && pintada !== ubicacion.key) return <EsqueletoPlatillo onVolver={volver} />;
   if (estadoMenu.fase === 'listo' && !enMemoria) return <PlatilloNoExiste onVolver={volver} />;
-  return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} analitica={analitica} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} porPreguntar={controlador.porPreguntar} onVolver={volver} />;
+  return <PlatilloVista key={ubicacion.key} id={id} servicio={servicio} enMemoria={enMemoria} alLeerElMenu={controlador.alLeer} alPintar={alPintar} analitica={analitica} onAgregar={onAgregar} onVerOrden={onVerOrden} avisoOrden={avisoOrden} cuentaCerrada={cuentaCerrada} porPreguntar={controlador.porPreguntar} onVolver={volver} />;
 }

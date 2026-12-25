@@ -73,6 +73,12 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
   const faltaCopia = useRef(false);
   // Una carga lograda deja una vista pendiente; se cuenta en cuanto el menú está a la vista (ver `aLaVista`).
   const [vistaPendiente, setVistaPendiente] = useState(false);
+  // Quien espera la siguiente lectura aunque venga igual (el platillo abierto): una que no cambia nada no repinta el menú.
+  const oyentes = useRef(new Set<() => void>());
+  const alLeer = useCallback((oyente: () => void) => {
+    oyentes.current.add(oyente);
+    return () => void oyentes.current.delete(oyente);
+  }, []);
 
   useEffect(() => {
     if (slug === null) return;
@@ -137,6 +143,7 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
           if (menu.deCopia && !previo.menu.deCopia) return previo;
           return mismoMenu(previo.menu, menu) ? previo : { fase: 'listo', menu };
         });
+        oyentes.current.forEach((avisar) => avisar());
       } catch {
         // Se conserva el menú que ya se ve; el siguiente turno lo intenta de nuevo.
       }
@@ -266,7 +273,7 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
     setCierres((n) => n + 1);
   }, []);
 
-  return { estado, reintentar, recordarTarjeta, devolverFoco, escrito, setEscrito, consulta, filtros, aplicarFiltros, limpiarTodo, alergenosOpciones, descartados, porPreguntar, cierres, quitarLoDeEncima };
+  return { estado, reintentar, alLeer, recordarTarjeta, devolverFoco, escrito, setEscrito, consulta, filtros, aplicarFiltros, limpiarTodo, alergenosOpciones, descartados, porPreguntar, cierres, quitarLoDeEncima };
 }
 
 export type ControladorMenu = ReturnType<typeof useControladorMenu>;

@@ -81,7 +81,7 @@ describe('T-4.91 · regla 10: otra leche y otra harina salen enteras', () => {
     expect(dice(`Con ${frase}, sal`, alergeno)).toBe(frase);
     expect(dice(`Con ${frase} +$10`, alergeno)).toBe(frase);
     expect(dice(`Disponible con ${frase}`, alergeno)).toBe(frase);
-    expect(dice(`Con ${frase} o fruta`, alergeno)).toBe(frase);
+    expect(dice(`Con fruta y ${frase}`, alergeno)).toBe(frase);
   });
 
   // @ac AC-47.3
@@ -116,6 +116,36 @@ describe('T-4.91 · regla 10: otra leche y otra harina salen enteras', () => {
     ['Leche de soya u otra', 'lacteos', 'Leche'],
     ['Harina de maíz o la de siempre', 'gluten', 'Harina'],
     ['Harina de coco, integral', 'gluten', 'Harina'],
+    // De vaca, esté donde esté
+    ['Leche de soya / vaca', 'lacteos', 'Leche'],
+    ['Leche de almendra, coco, vaca', 'lacteos', 'Leche'],
+    ['Leche de coco, vaca o soya', 'lacteos', 'Leche'],
+    ['Leche de coco (vaca +$0)', 'lacteos', 'Leche'],
+    ['Leche de almendra, de coco, de vacas de rancho', 'lacteos', 'Leche'],
+    // «O» seguido de lo que sea, si no es otra del anexo
+    ['Leche de coco o desnatada', 'lacteos', 'Leche'],
+    ['Leche de coco o semi', 'lacteos', 'Leche'],
+    ['Leche de almendra o fresca', 'lacteos', 'Leche'],
+    ['Leche de almendra o Lala', 'lacteos', 'Leche'],
+    ['Leche de soya o 2%', 'lacteos', 'Leche'],
+    ['Leche de soya/2%', 'lacteos', 'Leche'],
+    ['Leche de soya / 2%. Con canela', 'lacteos', 'Leche'],
+    ['Leche de coco o 2%, almendra', 'lacteos', 'Leche'],
+    ['Leche de coco / 2%, almendra', 'lacteos', 'Leche'],
+    ['Leche de coco, de almendra o semi', 'lacteos', 'Leche'],
+    ['Leche de coco o de tigre', 'lacteos', 'Leche'],
+    ['Leche de tigre o de vaca', 'lacteos', 'Leche'],
+    ['Harina de arroz o común', 'gluten', 'Harina'],
+    ['Harina de maíz o de flor', 'gluten', 'Harina'],
+    ['Harina de arroz/común', 'gluten', 'Harina'],
+    ['Harina de arroz o leche de coco', 'gluten', 'Harina'],
+    // De más, y se queda así: avisa igual
+    ['Café con leche de almendra o té', 'lacteos', 'leche'],
+    // El adjetivo pegado es suyo; tras una coma o una «y», de otra
+    ['Leche de coco condensada o evaporada', 'lacteos', 'Leche'],
+    ['Leche de coco y entera', 'lacteos', 'Leche'],
+    ['Leche de coco entera deslactosada light', 'lacteos', 'Leche'],
+    ['Harina de arroz (integral)', 'gluten', 'Harina'],
     // La primera palabra que avisa, si hay varias
     ['Crema, leche de coco o entera', 'lacteos', 'Crema'],
     ['Sin queso, leche de coco o entera', 'lacteos', 'leche'],
@@ -129,7 +159,21 @@ describe('T-4.91 · regla 10: otra leche y otra harina salen enteras', () => {
     ['Leche de coco +$10', 'lacteos', 'Leche de coco'],
     ['Leche de tigre o aguachile', 'lacteos', 'Leche de tigre'],
     ['Leche de coco o de almendra', 'lacteos', 'Leche de coco'],
+    ['Leche de coco o leche de almendra', 'lacteos', 'Leche de coco'],
+    ['Leche de coco/almendra', 'lacteos', 'Leche de coco'],
+    ['Leche de coco / de almendra / soya', 'lacteos', 'Leche de coco'],
+    ['Leche de almendra +$10 o de coco +$15', 'lacteos', 'Leche de almendra'],
+    ['Leche de soya, almendra u avena', 'lacteos', 'Leche de soya'],
     ['Harina de arroz o maíz', 'gluten', 'Harina de arroz'],
+    ['Harina de arroz o harina de almendra', 'gluten', 'Harina de arroz'],
+    // El adjetivo pegado es de esa misma
+    ['Leche de coco condensada', 'lacteos', 'Leche de coco'],
+    ['Leche de almendra light', 'lacteos', 'Leche de almendra'],
+    ['Harina de maíz blanca', 'gluten', 'Harina de maíz'],
+    ['Harina de arroz integral', 'gluten', 'Harina de arroz'],
+    ['Harina de arroz integral, harina de maíz blanca', 'gluten', 'Harina de arroz'],
+    // Carne de vaca no es otra harina
+    ['Tortilla de harina de maíz con carne de vaca', 'gluten', 'harina de maíz'],
     // Lo ofrece otra frase
     ['Café regular. Leche de coco', 'lacteos', 'Leche de coco'],
     ['Pan integral. Harina de arroz', 'gluten', 'Pan'],
