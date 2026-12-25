@@ -11,7 +11,7 @@ import { conPlazo } from '../gestion/plazo';
 import estilos from './Pedidos.module.css';
 
 export const NADIE_VA_A_RECIBIR = 'Nadie va a recibir avisos de este restaurante.';
-export const SOLO_EL_PERSONAL = 'No activaste los avisos como dueño: una comanda olvidada sólo le llega al personal en turno.';
+export const SOLO_EL_PERSONAL = 'No activaste los avisos como dueño: de una comanda olvidada sólo se avisa al personal en turno.';
 
 interface Props {
   rid: string;
