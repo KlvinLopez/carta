@@ -1,5 +1,6 @@
 """T-0.1: la configuración normaliza el driver y rechaza secretos débiles fuera de desarrollo."""
 
+import base64
 import secrets
 
 import pytest
@@ -7,6 +8,7 @@ from pydantic import ValidationError
 
 from app.core.config import SECRET_KEY_DISTINTOS_MINIMOS, SECRET_KEY_LONGITUD_MINIMA, Settings
 from tests.borde import SECRETO as SECRETO_DE_PRUEBAS_DEL_BORDE
+from tests.push_pruebas import valor_de_llave
 
 # Al azar en cada corrida (como `openssl rand -base64 32`): ninguna cadena con forma de llave
 # en el repositorio (T-4.10) y con caracteres distintos de sobra (T-4.1).
@@ -145,6 +147,41 @@ def test_la_llave_secreta_de_r2_no_sale_en_repr() -> None:
     assert "secreta" not in repr(s)
     assert s.R2_SECRET_ACCESS_KEY is not None
     assert s.R2_SECRET_ACCESS_KEY.get_secret_value() == "secreta"
+
+
+def test_la_llave_de_avisos_es_opcional_y_no_sale_en_repr() -> None:
+    """T-4.59, ADR-025 §6: sin ella los avisos al teléfono están apagados."""
+    assert crear(AVISOS_LLAVE="").AVISOS_LLAVE is None
+    valor = valor_de_llave()
+    s = crear(AVISOS_LLAVE=f" {valor}\n")
+    assert s.AVISOS_LLAVE is not None and s.AVISOS_LLAVE.get_secret_value() == valor
+    assert valor not in repr(s)
+
+
+@pytest.mark.parametrize("entorno", ["desarrollo", "produccion"])
+def test_con_una_llave_de_avisos_que_no_sirve_no_arranca_y_dice_por_que(entorno: str) -> None:
+    """La mitad de la llave es la errata más probable al pegarla (Spec 007 §6, paso B.5)."""
+    base = {"ENTORNO": entorno, "SECRET_KEY": SECRETO_FUERTE}
+    if entorno == "produccion":
+        base |= R2_COMPLETO
+    valor = valor_de_llave()
+    for malo, motivo in (
+        (valor[:-3], "no es base64"),
+        (valor[:32], "mide 24 bytes"),
+        (base64.b64encode(b"a" * 32).decode(), "no es al azar"),
+    ):
+        with pytest.raises(ValidationError) as error:
+            crear(**{**base, "AVISOS_LLAVE": malo})
+        dicho = str(error.value) + repr(error.value)
+        assert "AVISOS_LLAVE" in dicho and motivo in dicho and "44 caracteres" in dicho
+        assert malo not in dicho and malo[:12] not in dicho
+
+
+def test_la_llave_de_avisos_no_es_la_de_firma() -> None:
+    valor = valor_de_llave()
+    with pytest.raises(ValidationError, match="la misma que SECRET_KEY") as error:
+        crear(SECRET_KEY=valor, AVISOS_LLAVE=valor)
+    assert valor not in str(error.value)
 
 
 def test_un_error_de_arranque_no_vuelca_secretos() -> None:

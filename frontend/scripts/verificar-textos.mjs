@@ -28,7 +28,7 @@ import { DE_GOOGLE_CODIGO } from './google.mjs';
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 52;
+const PASOS = 56;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -71,13 +71,24 @@ const TEXTOS = {
 const R = '/api/v1/admin/restaurantes';
 const DEL_RESTAURANTE = { nombre: 'restaurante', direccion: 'direccion', telefono: 'telefono', email: 'correo' };
 /** Los que no se guardan ni se pintan: qué son. La API los compara con lo que ya tiene; `rechazos` lo comprueba. */
-const NO_SE_GUARDA = { precio: 'un precio', pase: 'el pase de un correo', enlace: 'el secreto del enlace de un teléfono', codigo: 'el código de un aparato', slug: 'la dirección de un restaurante', mesa: 'el código de una mesa', cifras: 'las cifras de una llave', llave: 'el secreto de una llave', zona: 'una zona horaria de la lista IANA', repetir: 'el nombre, repetido para confirmar' };
+const NO_SE_GUARDA = { precio: 'un precio', pase: 'el pase de un correo', enlace: 'el secreto del enlace de un teléfono', codigo: 'el código de un aparato', slug: 'la dirección de un restaurante', mesa: 'el código de una mesa', cifras: 'las cifras de una llave', llave: 'el secreto de una llave', zona: 'una zona horaria de la lista IANA', repetir: 'el nombre, repetido para confirmar', suscripcion: 'la suscripción de un navegador a los avisos', acuse: 'el acuse de un aviso', codigoDeAvisos: 'el código de un iPhone', numero: 'el número que llega a un iPhone' };
+/** Lo que se contesta igual valga o no, a propósito: el acuse de un teléfono, que no tiene cuenta (ADR-025 §5). */
+const CONTESTA_IGUAL = { acuse: 204 };
 const no = (que) => ({ no: que });
+const SUSCRIPCION = { destino: no('suscripcion'), p256dh: no('suscripcion'), auth: no('suscripcion') };
 const PRECIO = no('precio');
 const PLATILLO = { nombre: 'platillo', descripcion: 'descripcion', 'alergenos[]': 'alergeno', 'etiquetas[]': 'etiqueta', precio: PRECIO };
 
 /** Cada campo de texto libre que la API recibe: el texto que lo prueba, o por qué no hay nada que pintar. */
 const CAMPOS = {
+  'POST /api/v1/admin/avisos/acuse': { acuse: no('acuse') },
+  'POST /api/v1/admin/avisos/codigo': SUSCRIPCION,
+  'POST /api/v1/admin/avisos/este': { destino: no('suscripcion') },
+  'POST /api/v1/admin/avisos/salir': { destino: no('suscripcion') },
+  'POST /api/v1/admin/avisos/sigo': { destino: no('suscripcion') },
+  'POST /api/v1/admin/avisos/{rid}/telefonos': SUSCRIPCION,
+  'POST /api/v1/admin/avisos/{rid}/telefonos/codigo': { codigo: no('codigoDeAvisos') },
+  'POST /api/v1/admin/avisos/{rid}/telefonos/{telefono_id}/numero': { numero: no('numero') },
   'PATCH /api/v1/admin/categorias/{categoria_id}': { nombre: 'categoria' },
   'POST /api/v1/admin/correo/aceptar': { pase: no('pase') },
   'POST /api/v1/admin/correo/rechazar': { pase: no('pase') },
@@ -543,10 +554,15 @@ async function main() {
       llave: () => vecino.http.pedir('POST', '/sesion/entrar', { llave: codigoMalo }),
       zona: () => servidor.admin('PATCH', `/restaurantes/${rid}`, { horario: { zona_horaria: codigoMalo } }),
       repetir: () => conElToken(`/restaurantes/${rid}/baja`, { nombre: codigoMalo }),
+      suscripcion: () => conElToken(`/avisos/${rid}/telefonos`, { destino: codigoMalo, p256dh: codigoMalo, auth: codigoMalo }),
+      acuse: () => conElToken('/avisos/acuse', { acuse: codigoMalo }),
+      codigoDeAvisos: () => conElToken(`/avisos/${rid}/telefonos/codigo`, { codigo: codigoMalo }),
+      numero: () => conElToken(`/avisos/${rid}/telefonos/${rid}/numero`, { numero: codigoMalo }),
     };
     for (const [clave, que] of Object.entries(NO_SE_GUARDA)) {
       const { estado } = await rechazos[clave]();
-      comprobar(`${que}: la API no lo acepta (${estado})`, estado >= 400 && estado < 500);
+      const igual = CONTESTA_IGUAL[clave];
+      comprobar(`${que}: ${igual ? 'la API contesta lo de siempre' : 'la API no lo acepta'} (${estado})`, igual ? estado === igual : estado >= 400 && estado < 500);
     }
     comprobar('un logo con otro esquema que https tampoco', (await servidor.admin('PATCH', `/restaurantes/${rid}`, { logo_url: 'javascript:z()' })).estado === 422);
 
