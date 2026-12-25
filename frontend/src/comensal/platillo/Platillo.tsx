@@ -220,7 +220,14 @@ function DetalleListo({ platillo, aviso, onReintentar, onAgregar, onVerOrden, av
           )}
 
           <section className={estilos.alergenos} aria-label="Alérgenos">
-            <p className={estilos.contiene}>{alergenos.length > 0 ? `Contiene: ${alergenos.join(', ')}` : 'El restaurante no declaró alérgenos en este platillo.'}</p>
+            {alergenos.length > 0 ? (
+              <p className={estilos.contiene}>
+                {`Contiene: ${alergenos.join(', ')}`}
+                <span>. De los demás alérgenos el restaurante no dijo nada: pregunta.</span>
+              </p>
+            ) : (
+              <p className={estilos.contiene}>El restaurante no declaró alérgenos en este platillo.</p>
+            )}
             {/* AC-05.3: siempre a la vista, sin forma de cerrarlo. */}
             <p className={estilos.aviso}>{AVISO_ALERGENOS}</p>
           </section>

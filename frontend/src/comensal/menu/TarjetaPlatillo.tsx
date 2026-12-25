@@ -18,16 +18,19 @@ export interface PropsTarjetaPlatillo {
   onAbrir?: (id: string) => void;
   /** Cae en la primera pantalla: su foto va `eager` y con `fetchpriority="high"`. */
   prioridad?: boolean;
+  /** Con un filtro de alérgeno puesto, las palabras del texto que lo nombran sin que esté marcado (AC-47.3). */
+  porPreguntar?: string[];
 }
 
 /** Un platillo: foto o ilustración, nombre, descripción, precio (DM Sans SemiBold) y etiquetas. */
-export const TarjetaPlatillo = memo(function TarjetaPlatillo({ platillo, variante = 'fila', onAbrir, prioridad = false }: PropsTarjetaPlatillo) {
+export const TarjetaPlatillo = memo(function TarjetaPlatillo({ platillo, variante = 'fila', onAbrir, prioridad = false, porPreguntar = [] }: PropsTarjetaPlatillo) {
   const agotado = !platillo.disponible;
   const abrir = !agotado && onAbrir ? () => onAbrir(platillo.id) : undefined;
   const id = useId();
   const conAlergenos = platillo.alergenos.length > 0 && variante === 'fila';
-  // Lo que se oye al llegar al botón «Ver <platillo>»: la descripción, el precio con sus etiquetas y los alérgenos.
-  const descripcion = [platillo.descripcion && `${id}d`, `${id}p`, conAlergenos && `${id}a`].filter(Boolean).join(' ');
+  // Lo que se oye al llegar al botón «Ver <platillo>»: la descripción, el precio con sus etiquetas, los alérgenos y por
+  // qué palabra hay que preguntar.
+  const descripcion = [platillo.descripcion && `${id}d`, `${id}p`, conAlergenos && `${id}a`, porPreguntar.length > 0 && `${id}q`].filter(Boolean).join(' ');
   const cuerpo = (
     <div className={`${estilos.platillo} ${variante === 'destacado' ? estilos.platilloDestacado : ''}`} data-agotado={agotado ? 'si' : 'no'}>
       <ImagenPlatillo platillo={platillo} proporcion={variante === 'destacado' ? 'ancha' : 'cuadrada'} prioridad={prioridad} />
@@ -48,7 +51,17 @@ export const TarjetaPlatillo = memo(function TarjetaPlatillo({ platillo, variant
           ))}
         </div>
         {conAlergenos && (
-          <p id={`${id}a`} className={estilos.alergenosDelPlatillo}>Contiene: {platillo.alergenos.map(nombreDeClave).join(', ')}</p>
+          <p id={`${id}a`} className={estilos.alergenosDelPlatillo}>
+            {`Contiene: ${platillo.alergenos.map(nombreDeClave).join(', ')}`}
+            <span>. De los demás, pregunta.</span>
+          </p>
+        )}
+        {porPreguntar.length > 0 && (
+          <div id={`${id}q`} className={estilos.porPreguntar}>
+            {porPreguntar.map((palabra) => (
+              <p key={palabra}>{`Dice "${palabra}": pregunta`}</p>
+            ))}
+          </div>
         )}
       </div>
     </div>
