@@ -428,7 +428,7 @@
         "En iPhone cada quien pone la app del personal en su pantalla de inicio y autoriza ese ícono una vez. Falta verlo en un iPhone de verdad.",
         "Sin Resend, el dueño sólo puede usar el correo con el que entra, y al dar de baja un restaurante no sale el correo que lo avisa. Si un día lo quieres, se enciende sin construir nada."
       ],
-      "quien": "La maestra. El servidor del dueño (T-4.59) ya está en staging, apagado. T-4.60 (las pantallas del panel) y T-4.70 (el servidor del personal) están hechas y en revisión; T-4.61 (la que los hace sonar) está en marcha, y después va T-4.71 (la app del personal).",
+      "quien": "La maestra. El servidor del dueño (T-4.59) ya está en staging, apagado. T-4.60 (las pantallas del panel) y T-4.70 (el servidor del personal) están hechas y en revisión; T-4.61 (la que los hace sonar) está en marcha, y también T-4.71 (la app del personal).",
       "cuando": "Antes del piloto",
       "tu_parte": "Todavía nada. Cuando esté construido te toca poner una llave en Railway y probarlo con tus teléfonos en staging. Yo te aviso.",
       "relacion": ["B21", "B17"],
@@ -2097,7 +2097,7 @@
         },
         "Pulsa **Deploy** y espera a que diga **Active**.",
         "En GitHub, en el PR que leíste: **Merge pull request**. Tarda hasta 20 minutos en preparar la versión.",
-        "GitHub te avisa. **Actions** → **Despliegue a producción** → la corrida nueva → **Review deployments** → marca **produccion** → **Approve and deploy**. Apruébala entre el minuto 10 y el 45 de la hora: en punto corre el respaldo.",
+        "GitHub te avisa. **Actions** → **Despliegue a producción** → la corrida nueva → **Review deployments** → marca **produccion** → **Approve and deploy**. Apruébala cuando hayan pasado 3 horas y 10 minutos desde que se fue la última mesa, entre el minuto 10 y el 45 de la hora (en punto corre el respaldo). La versión de hoy cierra sola las mesas a las 3 horas; la nueva ya no, y una mesa que quede abierta amanecería ocupada.",
         "Espera a que todos los trabajos queden en verde. Si uno sale en rojo, abre la carta de una mesa y tu panel. Si los dos abren, no toques nada y mándame lo que dice el rojo.",
         "Si alguno no abre, escríbeme «no abre» y no pulses Rollback por tu cuenta: volver atrás apaga la app del personal y lleva un orden. Si no te contesto, está en [volver a v0.2.0, paso a paso](https://github.com/KlvinLopez/carta/blob/master/deploy/README.md#rollback-a-v020-avisar-antes-y-un-paso-después-t-462).",
         "En tu teléfono abre [carta.cooking/admin](https://carta.cooking/admin): debes acabar en panel.carta.cooking, entrar y ver tu menú.",
