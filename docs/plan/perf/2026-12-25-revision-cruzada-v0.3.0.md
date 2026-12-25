@@ -141,7 +141,7 @@ Los PIN de `v0.2.0` sirven. Los restaurantes quedan en la variante segura, sin n
 | 209 | 343 KB | 304, sin cuerpo | 343 KB |
 | 834 | 1,374 KB | 304, sin cuerpo | 1,374 KB |
 
-Medido con `c2_migraciones.py pendientes`, que lee como la pantalla: la primera carga sin `If-None-Match` y las demás con él. Son bytes sin comprimir. También bajan enteras al llamar al mesero y al salir una ronda, y dan 304 al sentarse alguien y al agregar un platillo (`salidas/c2_pendientes.txt`).
+Medido con `c2_migraciones.py pendientes`, que lee como la pantalla: la primera carga sin `If-None-Match` y las demás con él. Son bytes sin comprimir. Cuántas rondas quedan lo sortea el guion en cada corrida; cada una pesa unos 1.6 KB. También bajan enteras al llamar al mesero y al salir una ronda, y dan 304 al sentarse alguien y al agregar un platillo (`salidas/c2_pendientes.txt`).
 
 - **No se arregla solo, y sigue creciendo:** en `v0.3.0`, liberar «con cargos» una mesa con una ronda sin servir también deja esa ronda `abierta` (reproducido en `c2_despues.py`: con las cuatro mesas cerradas quedan dos pendientes, la de la mesa que se liberó así y la de la que cerró el reloj de `v0.2.0`).
 - **No se pierde ni se cobra nada mal.** Es peso y batería en los teléfonos del personal.
