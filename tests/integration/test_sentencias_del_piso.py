@@ -404,8 +404,8 @@ async def _marcada_dueno(p: Piso, m: Mesa) -> None:
 
 
 async def _cerrada_con_pendiente(p: Piso, m: Mesa) -> None:
-    """La comanda pendiente de una mesa ya cerrada: ninguna se pierde. Y la llave de esa sesión
-    terminada, que ya no sale."""
+    """La comanda pendiente de una mesa ya cerrada: sigue en la base, pero ya no es pendiente del
+    piso ni entra en su versión (T-4.78). Y la llave de esa sesión terminada, que ya no sale."""
     s = await p.abrir(m)
     a = await p.comensal(s, "Quique", 7000)
     o1 = await p.orden(s, a, "cerrada", items=((1, 2, None, False),))

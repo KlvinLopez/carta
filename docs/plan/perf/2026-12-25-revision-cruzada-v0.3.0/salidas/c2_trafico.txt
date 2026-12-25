@@ -1,0 +1,30 @@
+vuelta 1: predespliegue.py con gente pidiendo: código 0, 5.6 s (todo el proceso)
+  antes:
+    GET menu        {'200': 43}  la más lenta 0.38 s
+    GET platillos   {'200': 26}  la más lenta 0.14 s
+    GET sesion      {'200': 43}  la más lenta 0.40 s
+    PATCH platillo  {'200': 26}  la más lenta 0.31 s
+    POST confirmar  {'200': 42, '409 PLATILLO_NO_DISPONIBLE': 1}  la más lenta 0.37 s
+    POST deshacer   {'200': 8, '409 SESION_YA_ENVIADA': 34}  la más lenta 0.21 s
+    POST eventos    {'202': 42}  la más lenta 0.20 s
+    POST item       {'201': 43}  la más lenta 0.30 s
+  durante:
+    GET menu        {'200': 37}  la más lenta 0.10 s
+    GET platillos   {'200': 5}  la más lenta 0.06 s
+    GET sesion      {'200': 37}  la más lenta 2.23 s
+    PATCH platillo  {'200': 6}  la más lenta 4.06 s
+    POST confirmar  {'409 PLATILLO_NO_DISPONIBLE': 4, '200': 32}  la más lenta 0.27 s
+    POST deshacer   {'200': 4, '409 SESION_YA_ENVIADA': 15}  la más lenta 0.11 s
+    POST eventos    {'202': 21}  la más lenta 0.12 s
+    POST item       {'201': 37}  la más lenta 0.30 s
+  después, el mismo servidor:
+    GET menu        {'200': 39}  la más lenta 0.03 s
+    GET platillos   {'200': 28}  la más lenta 0.06 s
+    GET sesion      {'200': 39}  la más lenta 0.03 s
+    PATCH platillo  {'200': 28}  la más lenta 0.17 s
+    POST confirmar  {'200': 56}  la más lenta 0.27 s
+    POST deshacer   {'409 SESION_YA_ENVIADA': 59}  la más lenta 0.12 s
+    POST eventos    {'202': 58}  la más lenta 0.16 s
+    POST item       {'201': 41}  la más lenta 0.30 s
+  trazas en el registro: 0 (/tmp/claude-0/s/977141685917/scratchpad/api_v020_46909.log)
+rc=0
