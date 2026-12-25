@@ -244,7 +244,8 @@ describe('enlaces públicos', () => {
     await u.click(await screen.findByRole('button', { name: 'Copiar entrada del personal' }));
     expect(escribir).toHaveBeenCalledWith('https://carta.cooking/staff/taqueria-el-paso');
     expect(escribir.mock.calls[0]![0]).not.toContain(window.location.host);
-    expect(screen.getByRole('button', { name: 'Copiar entrada del personal' })).toHaveTextContent('Copiado');
+    // El nombre dice lo mismo que se ve (WCAG 2.5.3, T-4.69).
+    expect(screen.getByRole('button', { name: 'Copiado entrada del personal' })).toHaveTextContent('Copiado');
   });
 
   it('si el navegador no deja copiar lo dice y el enlace sigue a la vista', async () => {
@@ -267,9 +268,9 @@ describe('CopiarEnlace', () => {
         </ul>,
       );
       await act(async () => screen.getByRole('button', { name: 'Copiar entrada' }).click());
-      expect(screen.getByRole('button', { name: 'Copiar entrada' })).toHaveTextContent('Copiado');
+      expect(screen.getByRole('button', { name: 'Copiado entrada' })).toHaveTextContent('Copiado');
       await act(async () => vi.advanceTimersByTime(2400));
-      expect(screen.getByRole('button', { name: 'Copiar entrada' })).toHaveTextContent('Copiado');
+      expect(screen.getByRole('button', { name: 'Copiado entrada' })).toHaveTextContent('Copiado');
       await act(async () => vi.advanceTimersByTime(200));
       expect(screen.getByRole('button', { name: 'Copiar entrada' })).toHaveTextContent('Copiar');
       expect(screen.getByRole('button', { name: 'Copiar entrada' })).not.toHaveTextContent('Copiado');

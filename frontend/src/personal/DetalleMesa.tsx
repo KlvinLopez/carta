@@ -454,7 +454,9 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   const darEntrada = (sesionVista: string | null, cupo?: number) =>
     void ejecutar('dar_entrada', async () => {
       const dada = await servicio.darEntrada(mesa.id, sesionVista, cupo);
-      setLlave({ sesionId: sesionVista, datos: dada, venceEn: dada.vence_en, cupo: dada.cupo, mesaNumero: dada.mesa_numero });
+      const nueva: LlaveEnPantalla = { sesionId: sesionVista, datos: dada, venceEn: dada.vence_en, cupo: dada.cupo, mesaNumero: dada.mesa_numero };
+      // La respuesta llega tarde: con la hoja cerrada («Listo») no se reabre, y la llave de una mesa no sale sobre otra (T-4.69).
+      if (mesaAbierta.current === mesa.id) setLlave((l) => (llave !== null && l === null ? null : nueva));
       return dada;
     }, undefined, (error) => {
       // La mesa cambió entre ver y tocar (B2): se abre «Cerrar primero» con la sesión que se vio, tras releer la mesa.

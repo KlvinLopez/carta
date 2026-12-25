@@ -362,7 +362,7 @@ export function SesionGrupal({ estado, onAbrirPlatillo }: { estado: SesionEstado
                   <li key={`${i.platillo_id}-${n}`}>
                     {/* Abrir el detalle no edita nada: es sólo ver el platillo (AC-09.1, AC-09.2). */}
                     {onAbrirPlatillo ? (
-                      <button type="button" className={estilos.consultaPlatillo} aria-label={`Ver el platillo ${i.nombre}`} onClick={() => onAbrirPlatillo(i.platillo_id)}>
+                      <button type="button" className={estilos.consultaPlatillo} aria-label={`${i.cantidad} × ${i.nombre}: ver el platillo`} onClick={() => onAbrirPlatillo(i.platillo_id)}>
                         {i.cantidad} × {i.nombre}
                       </button>
                     ) : (

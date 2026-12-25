@@ -448,6 +448,24 @@ describe('la ronda 1 de revisión de T-4.25', () => {
   });
 
   // @ac AC-42.4
+  it('T-4.69: «Dar otra llave» y «Listo» antes de que conteste: la hoja no se reabre sola', async () => {
+    const { op, u } = await montarMesa(1, () => {});
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await screen.findByRole('img', { name: 'Código QR de la llave de la mesa' });
+    await avanzar(181_000);
+    const soltar = op.retener('darEntrada');
+    await u.click(await screen.findByRole('button', { name: 'Dar otra llave' }));
+    await u.click(screen.getByRole('button', { name: 'Listo' }));
+    await act(async () => soltar());
+    await avanzar(1_000);
+    expect(llamadasA(op, 'darEntrada')).toHaveLength(2);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // Control: un toque nuevo en «Dar entrada» sí la enseña.
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    expect(await screen.findByRole('dialog', { name: 'Mesa 1: dar entrada' })).toBeInTheDocument();
+  });
+
+  // @ac AC-42.4
   it('T-4.69: «Listo» tocado justo cuando la mesa libre abre su sesión cierra la hoja y no vuelve a abrirse', async () => {
     const { op, u } = await montarMesa(1, () => {});
     await u.click(screen.getByRole('button', { name: 'Dar entrada' }));

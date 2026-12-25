@@ -136,7 +136,7 @@ export function Mesas({ servicio, piso, pagos, ahora, alNoAutorizado }: Props) {
               return (
                 // Dos botones hermanos: dentro de uno, VoiceOver no dejaría llegar a «Todo bien».
                 <Tarjeta key={mesa.id} className={estilos.quieta}>
-                  <button type="button" className={estilos.abrirMesa} onClick={abrir} aria-label={`${avisoSinMoverse(mesa.numero, minutos)}${conDudas ? ', alguien dijo «No lo conozco»' : ''}`}>
+                  <button type="button" className={estilos.abrirMesa} onClick={abrir} aria-label={conDudas ? `Mesa ${mesa.numero} · ${minutos} min, dijeron «No lo conozco», sin moverse` : avisoSinMoverse(mesa.numero, minutos)}>
                     <span>{`Mesa ${mesa.numero} · ${minutos} min`}</span>
                     {conDudas && <span className={estilos.mesaDatos}>Dijeron «No lo conozco»</span>}
                   </button>

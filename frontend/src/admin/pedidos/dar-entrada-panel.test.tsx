@@ -64,6 +64,21 @@ describe('Doña Lupe da la entrada desde su panel (AC-42.10)', () => {
     expect(posts(peticiones, '/dar-entrada')[0]!.cuerpo).toEqual({ sesion_id: op.mesas[1]!.sesion_id });
   });
 
+  // @ac AC-42.10
+  it('T-4.69: la respuesta que llega al pasar de la mesa 1 a la 2 no abre la llave de la 1 sobre la 2', async () => {
+    const { op, u } = montar(() => {}, 1);
+    await screen.findByRole('heading', { name: 'Mesa 1' });
+    const soltar = op.retener('darEntrada');
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await u.click(screen.getByRole('button', { name: /^Mesa 2, / }));
+    await screen.findByRole('heading', { name: 'Mesa 2' });
+    await act(async () => soltar());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    expect(op.llamadas.filter((l) => l.metodo === 'darEntrada')).toHaveLength(1);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Mesa 2' })).toBeInTheDocument();
+  });
+
   // @ac AC-42.18
   it('con la mesa pagada, «Mesa limpia» antes de dar la entrada', async () => {
     const { u, peticiones } = montar((o) => o.abrirMesa(2, [{ alias: 'Ana', cuenta: 'pagada', consumo: 14500 }]), 2);
