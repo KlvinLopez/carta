@@ -2088,12 +2088,13 @@ Y dos rojos que no eran de Carta: el trabajo de WebKit murió en el paso que ins
 **Depende de:** el PR de la maestra A que trae `deploy/README.md` §3.8 (T-4.72) y la revisión cruzada (T-4.73) · **Carril:** documentos (`deploy/README.md` §3 y §4) · **Modelo:** la escribe la maestra B; después la recorre alguien que no la escribió (Sonnet `high`) · **Cuándo:** antes de v0.3.0
 **Criterios:** ninguno (sólo documentos)
 
-**Problema.** La revisión cruzada (`docs/plan/perf/2026-12-25-revision-cruzada-v0.3.0.md`, hallazgos 1 y 3 y cruce 3) encontró tres cosas que Calvin necesita ese día y la guía no dice.
+**Problema.** La revisión cruzada (`docs/plan/perf/2026-12-25-revision-cruzada-v0.3.0.md`, hallazgos 1 y 3 y cruce 3) encontró cosas que Calvin necesita ese día y la guía no dice.
 
 **Entregable:**
 1. **Cuánto esperar antes de aprobar.** §3.8 ya lo dice con su consulta. Se comprueba contra el código de `v0.2.0` desde cuándo cuenta el reloj que cierra una mesa (el último movimiento o la última mesa) y cada cuánto corre, y se corrige sólo si la cuenta no cuadra.
-2. **Qué decir a los restaurantes, en llano:** si a alguien le sale «Algo salió mal» al escanear, que cierre la pestaña y escanee otra vez. Le pasa a quien ya usó la versión anterior en ese teléfono y tiene la red lenta; también después de una vuelta a `v0.2.0` y de regreso.
+2. **Qué decir a los restaurantes, en llano:** si a alguien le sale «Algo salió mal» al escanear, que cierre la pestaña y escanee otra vez. Le pasa a quien ya usó la versión anterior en ese teléfono y tiene la red lenta; también después de una vuelta a `v0.2.0` y de regreso. Con la llave de un compañero el mensaje es otro: «No encontramos esta mesa».
 3. **Durante una vuelta a `v0.2.0` nadie vigila los respaldos ni las comandas sin atender:** esos avisos nacieron después. La guía dice qué mirar a mano y cada cuánto.
+4. **El primer reporte semanal empieza el día de v0.3.0:** con `v0.2.0` nadie podía atender una comanda en Carta, y el reporte contaría todas esas como «sin atender» (`metricas.consulta_g1`).
 
 **Fuera de alcance:** el registro de decisiones y su paso P5 (los toca la maestra A), y `deploy/README.md` §8 (T-4.37).
 **Verificar:** `uv run pytest tests/unit/test_guia_recuperacion.py tests/unit/test_despliegue.py`; cada texto de pantalla que se cite existe en `frontend/src/`; un revisor aparte recorre los pasos con un caso concreto y busca dónde tocaría producción sin querer.
@@ -2103,7 +2104,7 @@ Y dos rojos que no eran de Carta: el trabajo de WebKit murió en el paso que ins
 **Depende de:** nada · **Carril:** servidor (`app/services/comanda.py` y sus pruebas) · **Modelo:** Sonnet `high`; una lente adversarial en Opus `xhigh`, porque toca la lectura que comparten todas las pantallas del personal · **Cuándo:** antes de v0.3.0. Sale de `master`; T-4.61 también toca este archivo y se acomoda después
 **Criterios:** AC-13.1
 
-**Problema.** `GET /op/comandas` y su gemela del panel devuelven todas las comandas `abierta` y `atendida` del restaurante, también las de mesas que ya se cerraron. Ninguna pantalla las enseña (`frontend/src/personal/estado.ts`, `pendientesDe`) y viajan enteras en cada cambio del piso. Toda ronda que mandó `v0.2.0` está así, porque esa versión no tenía app del personal, y en `v0.3.0` liberar una mesa con una ronda sin servir deja otra. Medido en T-4.73: 1,002 rondas son 1,651 KB por lectura, sin comprimir.
+**Problema.** `GET /op/comandas` y su gemela del panel devuelven todas las comandas `abierta` y `atendida` del restaurante, también las de mesas que ya se cerraron. Ninguna pantalla las enseña (`frontend/src/personal/estado.ts`, `pendientesDe`) y viajan enteras en la primera carga y cada vez que cambia la lista: al salir, atenderse o servirse una ronda y con cada llamada (lo demás responde 304). Toda ronda que mandó `v0.2.0` está así, porque esa versión no tenía app del personal, y en `v0.3.0` liberar una mesa con una ronda sin servir deja otra. Medido en T-4.73: 1,002 rondas son 1,651 KB por lectura, sin comprimir.
 
 **Entregable:**
 1. **Las pendientes son las de una sesión viva** (`ESTADOS_VIVOS`), por los dos caminos que las leen: la foto del piso (`_SQL_PENDIENTES`) y `comandas_pendientes`. Con `?estado=abierta` y `?estado=atendida`, igual. `?estado=servida` y `?estado=cancelada` son historial y no cambian.
