@@ -227,8 +227,8 @@ A los 10 minutos se avisa al personal en turno y a los 25 al dueño (Spec 007 §
 
 | Tema | Decisión |
 |---|---|
-| **De quién es la suscripción** | Del **aparato autorizado** (ADR-019) y se va con él. Guarda además qué persona tiene la sesión abierta ahí y hasta cuándo: lo escribe la entrada con PIN y lo borra «Salir» |
-| **A quién se envía** | Se comprueba en cada envío, como la credencial de `/op`: aparato vigente, persona activa, su sello posterior a `sesiones_desde` y sesión sin vencer. Nada que limpiar cuando alguien pierde el acceso |
+| **De quién es la suscripción** | Del **aparato autorizado** (ADR-019) y se va con él. No dice de quién: **la sesión abierta es del aparato** (`aparato_personal`: quién y la hora de emisión de su cookie). La escribe la entrada con PIN en la sentencia que ya hacía, tenga o no avisos, y la vacía «Salir». Activar exige que la sesión abierta sea la de quien pide: si no, pide el PIN otra vez |
+| **A quién se envía** | Se comprueba en cada envío, como la credencial de `/op`: aparato vigente, persona activa, su sello posterior a `sesiones_desde`, sesión sin vencer y restaurante abierto. Nada que limpiar cuando alguien pierde el acceso. «¿Este aparato recibe?» es la misma consulta |
 | **Dónde vive el worker** | En su propia carpeta, `/staff/avisos/`, con el mismo archivo que el del panel. No manda en `/staff/<slug>`, así que `/sw.js` sigue como está (ADR-016) |
 | **El permiso** | Es de `carta.cooking` entera, también de las páginas del comensal. Sólo lo pide la app del personal, y una prueba vigila que nada de `comensal/` lo haga |
 | **El acuse** | Cada suscripción guarda hasta qué revisión confirmó. Calla sólo a ese aparato. No se añade una fila por comanda y aparato |
