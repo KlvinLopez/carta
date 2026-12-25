@@ -122,7 +122,7 @@ Los PIN de `v0.2.0` sirven. Los restaurantes quedan en la variante segura, sin n
 - quien escanea ve el menú, y al tocar la mesa el teléfono del mesero ofrece «Cerrar primero» (más de 120 min sin acción; esto lo decide la pantalla, T-4.25, y aquí se habló directo con la API);
 - si hubo consumo, «Liberar» le responde «La mesa tiene consumo sin pagar; sólo quien tiene permiso la libera así». Sólo la dueña puede, y queda en su lista de mesas liberadas sin cobrar, aunque aquella noche se haya cobrado en papel.
 
-`deploy/README.md` §3 punto 8 pide aprobar con los restaurantes cerrados, pero no dice cuánto esperar. **Basta con esperar 3 h y 5 min desde el último movimiento:** ninguna mesa llega viva. Se puede comprobar antes de aprobar: `SELECT count(*) FROM sesion_grupal WHERE estado <> 'cerrada';` debe dar 0. Tarea propuesta A.
+`deploy/README.md` §3 punto 8 pide aprobar con los restaurantes cerrados, pero no dice cuánto esperar. **Basta con esperar 3 h y 5 min desde el último movimiento:** ninguna mesa llega viva. Se puede comprobar antes de aprobar: `SELECT count(*) FROM sesion_grupal WHERE estado NOT IN ('cerrada', 'cancelada');` debe dar 0. Tarea propuesta A.
 
 ### Qué no se pudo comprobar
 
@@ -157,6 +157,77 @@ uv run python c3_volver.py
 
 - El botón Rollback de Railway y lo que hace con las variables: lo describe la guía y no se toca desde aquí.
 - Volver con filas de las migraciones `0021` en adelante: no están en `a4648ab`.
+
+## Cruce 4. Candados que toman tareas distintas sobre las mismas filas
+
+```bash
+uv run python c4_candados.py grabar    # la suite de integración anotando su SQL (unos 8 min)
+uv run python c4_candados.py tabla     # ruta → candados en orden, y las parejas en orden contrario
+uv run python c4_parejas.py 25 1       # y 25 2: catorce parejas, por dos conexiones
+uv run python c4_logo.py 5             # dos parejas con el momento fijado
+uv run python c4_carga.py 60 3         # todo a la vez: segundos y semilla
+sh c4_control.sh carga                 # y parejas: lo mismo con un candado que se sabe malo
+```
+
+### La tabla
+
+Sale del SQL que mandó cada ruta al correr la suite de integración entera (4,730 pruebas en verde), no de leer el código: 98 rutas que bloquean filas y 270 órdenes distintos, con lo que bloquean las llaves foráneas y los disparadores. Está completa en [`salidas/c4_tabla.txt`](2026-12-25-revision-cruzada-v0.3.0/salidas/c4_tabla.txt). Entre las cinco filas del encargo se ve esto (`ks` llave foránea, `nku` `FOR NO KEY UPDATE`, `U` `FOR UPDATE`):
+
+| Orden | Quién |
+|---|---|
+| `sesion_grupal` U o nku → `mesa` ks o nku → `restaurante` ks, o `restaurante` antes que `mesa` | Todo lo que cambia una mesa ocupada: pedir, confirmar, cuentas, cancelar, liberar, «Dar entrada», llamar |
+| `mesa` U → `restaurante` ks, sin sesión | «Dar entrada» a una mesa que se ve libre, y sentarse en ella |
+| `restaurante` nku → `ajuste_restaurante` nku → `foto_por_borrar` | `PATCH /admin/restaurantes/{rid}`; con la dirección, `restaurante` pasa a U |
+| `restaurante` U → `baja_restaurante` → importaciones | Dar de baja y reabrir: el único `FOR UPDATE` completo a propósito (T-4.47) |
+| `platillo` nku → `foto_por_borrar` → `restaurante` ks | Subir y quitar la foto de un platillo |
+
+**El protocolo de `app/services/orden.py` se cumple:** la sesión va primero en todo lo que pasa en una mesa ocupada. 37 parejas de candados aparecen en orden contrario entre dos rutas, pero las dos toman antes una misma fila que choca (casi siempre la sesión), así que una espera a la otra. Sólo dos no la tienen, y son la misma: «Dar entrada» a una mesa que se ve libre (`mesa` → `llave_mesa`) contra usar o renovar una llave (`llave_mesa` → `mesa`). Por lectura no se cierran, porque «Dar entrada» relee la sesión antes de tocar la llave, y por prueba tampoco (las dos primeras filas de abajo).
+
+### Cada pareja, con dos conexiones
+
+25 veces cada una, con dos workers, una pausa al azar entre sentencias y la segunda petición saliendo hasta 60 ms después:
+
+| Pareja | Tareas | Qué contestan | Abrazos |
+|---|---|---|---|
+| Sentarse con la llave × «Dar entrada» a la misma mesa libre | T-4.22 × T-4.23 | Gana una: 200 y 409 `SESION_NO_VIGENTE`, o llave nueva y 409 a la vieja | 0 |
+| «Agregar a alguien» × «Dar entrada» de quien la vio libre | T-4.22 × T-4.23 | 201 y 409 `SESION_NO_VIGENTE` | 0 |
+| Dos personas se cruzan de mesa | T-4.45 | 200 y 200 | 0 |
+| Cambiarse a una mesa × «No había nadie» en ella | T-4.45 × T-4.23 | Libera siempre; quien se cambia entra (200) o recibe 409 | 0 |
+| Editar al equipo × «Dar entrada» | T-1.6 × T-4.23 | 200 y 201 | 0 |
+| Editar al equipo × cancelar un platillo | T-1.6 × T-3.11 | 200 y 200 | 0 |
+| Ajustes (dirección y tiempos) × «Dar entrada» | T-4.55 × T-4.23 | 200 y 201 | 0 |
+| Confirmar una importación × subir una foto | T-1.9 × T-4.44 | 200 y 200 | 0 |
+| Reordenar platillos × subir una foto | T-1.3 × T-4.44 | 200 y 200 | 0 |
+| Cancelar un platillo × atender su ronda | T-3.11 × T-4.19 | Gana una; la otra, 409 | 0 |
+| Un comensal paga la cuenta de otra persona × el personal la pasa a alguien más | T-4.52 × T-3.11 | Gana una; la otra, 409 `CUENTA_YA_TOMADA` | 0 |
+| «Agotado» × agregar ese platillo | T-3.13 × T-3.1 | 201 o 409 `PLATILLO_NO_DISPONIBLE` | 0 |
+| Quitar el logo, con y sin cambio de dirección × quitar esa misma foto del platillo | T-4.44 × T-1.4 | 200 y 200 (`c4_logo.py`, con el momento fijado) | 0 |
+| **Dos restaurantes con el logo copiado del otro cambian logo y dirección a la vez** | T-4.44 × T-1.1 | **Uno recibe 500** (`c4_logo.py`) | **5 de 5** |
+
+### Todo a la vez
+
+74 operaciones distintas de las tres audiencias sobre 4 mesas, 12 comensales, 4 aparatos y 4 pestañas del dueño, con los trabajos de fondo cada 2 s:
+
+| Código | Peticiones | Abrazos | 5xx |
+|---|---|---|---|
+| `a4648ab`, tres corridas de 60 s | 5,848, 5,287 y 6,025 | 0, 0 y 0 | ninguno |
+| Control: el mismo, con el candado de `restaurante` como estaba antes de T-4.49, 40 s | 3,627 | 7 | 7 de 500 y uno de 503 |
+
+Al final de la tercera corrida, el reparto de cada platillo suma 100 %, ninguna mesa tiene dos sesiones vivas y ningún número de comanda se repite. **El control importa:** la primera versión de esta carga daba 0 también con el candado malo, o sea que no probaba nada; hubo que añadir quién edita al equipo en turno y las pausas. En las parejas, el mismo control se abraza en «editar al equipo × cancelar un platillo» y el código real no.
+
+### Hallazgo 4. Dos restaurantes con el logo del otro pueden estorbarse
+
+El logo es una dirección que se copia y se pega, así que puede ser la foto de otro restaurante. Al quitarlo se anota ese archivo a nombre de su dueño, y la llave foránea pide la fila del otro `restaurante`. Si en la misma petición cambia la dirección (`slug`, que es única), la fila propia ya está tomada completa. Dos restaurantes cruzados que lo hacen en el mismo instante se esperan entre sí.
+
+- **Reproducido 5 de 5** con una tercera conexión que los hace coincidir (`salidas/c4_logo.txt`). Uno guarda y el otro recibe 500; no queda nada a medias y repetir funciona.
+- **Muy improbable:** el panel no deja cambiar la dirección en Ajustes, así que hoy sólo se llega por la API, y hace falta que coincidan en milisegundos. Sin cambio de dirección no pasa (0 de 5).
+- Tarea propuesta C.
+
+### Qué no se pudo comprobar
+
+- La tabla compara tablas, no filas: dos rutas que toman filas distintas de la misma tabla en orden contrario no salen en ella. Por eso «dos personas se cruzan de mesa», «reordenar» y el hallazgo 4 se probaron aparte. Puede haber otra pareja así que no se me haya ocurrido.
+- La tabla sólo conoce los caminos que recorre la suite.
+- Dar de baja un restaurante no entra en la carga; sus carreras las prueban `test_bajas_carreras.py` y el cruce 5.
 
 ## Cruce 5. Dar de baja un restaurante con todo abierto
 
@@ -222,4 +293,22 @@ uv run python c6_permisos.py
 
 - Firebase de verdad: en esta máquina el token del dueño lo da el guion (`arranque.py`). Lo prueba `test_auth_admin.py` con llaves propias.
 - El límite por minuto: aquí va apagado a propósito para poder recorrer la matriz.
+
+## Tareas propuestas
+
+Sin número: lo pone la maestra. El tamaño es un supuesto.
+
+| Tarea | Qué y dónde | Tamaño | Cuándo |
+|---|---|---|---|
+| **A. La guía del día de v0.3.0 dice lo que falta** | `deploy/README.md` §3 y §4. (1) Antes de aprobar, esperar 3 h y 5 min desde el último movimiento y comprobar que ninguna mesa queda viva con la consulta del hallazgo 3. (2) Qué decir a los restaurantes: si a alguien le sale «Algo salió mal», que cierre la pestaña y escanee otra vez; vale también al volver a avanzar después de un Rollback. (3) Durante un Rollback a `v0.2.0` nadie vigila los respaldos ni las comandas sin atender: mirar los respaldos a mano | Chica, sólo documentos | **Antes** |
+| **B. Las comandas de mesas ya cerradas dejan de viajar a cada teléfono** | `app/services/comanda.py` (la lectura de pendientes de `GET /op/comandas` y su gemela del panel) y la regla de qué le pasa a una ronda sin servir cuando se libera la mesa (`app/services/ciclo.py`, regla dura 8: hay que decidir su estado terminal). Las que ya existen necesitan el mismo trato | Chica o mediana, de servidor y con una decisión de producto | Antes si la cuenta de producción (hallazgo 2) pasa de unas 250 en algún restaurante [supuesto: 414 KB por lectura]; si no, **después** |
+| **C. Cambiar logo y dirección no se cruza con otro restaurante** | `app/services/operadores.py`, `actualizar_restaurante`: si el logo que se deja es de otro restaurante, tomar las dos filas de `restaurante` por id antes de escribir | Chica, de servidor | **Después** |
+
+## Sospechas sin comprobar
+
+| Sospecha | Qué haría falta para salir de dudas |
+|---|---|
+| En Safari de iPhone el hallazgo 1 puede durar más o menos que en Chromium, porque su *service worker* cambia de versión con otras reglas | Un iPhone que haya abierto una carta con `v0.2.0`, con la red limitada, el día del ensayo |
+| Los tiempos de la migración en Railway, con PostgreSQL 18 y su disco, pueden ser otros | El registro del despliegue de staging, o contar las filas de `evento_analitica` y `sesion_grupal` de producción y compararlas con la tabla del cruce 2 |
+| Una foto cambiada durante un Rollback deja archivos en R2 que nadie borra. Que quedan está reproducido; cuánto suman, no | `scripts/fotos_sin_dueno.py` después de volver a avanzar |
 

@@ -1,0 +1,13 @@
+15 vueltas por pareja
+
+| Pareja | Tareas | La primera | La segunda | Abrazos |
+|---|---|---|---|---|
+| sentarse con la llave × «Dar entrada» a la misma mesa libre | T-4.22 × T-4.23 | 409 CODIGO_INCORRECTO ×8 · 409 LLAVE_VENCIDA ×5 · 200 ×2 | 201 ×13 · 409 SESION_NO_VIGENTE ×2 | 0 |
+| «Agregar a alguien» × «Dar entrada» de quien la vio libre | T-4.22 × T-4.23 | 201 ×15 | 409 SESION_NO_VIGENTE ×15 | 0 |
+| dos personas se cruzan de mesa | T-4.45 | 200 ×15 | 200 ×15 | 0 |
+| cambiarse a una mesa × «No había nadie» en esa mesa | T-4.45 × T-4.23 | 409 CODIGO_INCORRECTO ×14 · 200 ×1 | 200 ×15 | 0 |
+| editar al equipo × «Dar entrada» | T-1.6 × T-4.23 | 200 ×15 | 201 ×15 | 0 |
+| editar al equipo × cancelar un platillo | T-1.6 × T-3.11 | 200 ×14 · 500 ERROR_INTERNO ×1 | 200 ×15 | 1 |
+
+trazas: 3 /tmp/claude-0/s/977141685917/scratchpad/api_mutado_44157.log
+rc=0

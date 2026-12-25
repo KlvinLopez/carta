@@ -1,0 +1,82 @@
+5,287 peticiones en 60 s; 74 operaciones distintas; hilos que no volvieron: 0
+abrazos mortales que contó PostgreSQL: 0
+trazas: 0 · 40P01 en el registro: 0 · /tmp/claude-0/s/977141685917/scratchpad/api_carta_49589.log
+5xx o sin respuesta: ninguna
+
+| Operación | Respuestas | La más lenta |
+|---|---|---|
+| dueño atender | 200 ×6 | 0.34 s |
+| dueño bien | 200 ×6 | 1.18 s |
+| dueño cancelar | 409 CUENTA_CERRADA ×7, 409 COCINA_YA_EMPEZO ×3, 409 PAGO_YA_VALIDADO ×3, 200 ×1 | 0.71 s |
+| dueño cerrar | 200 ×5 | 0.74 s |
+| dueño cerrar1 | 200 ×14, 409 COMENSAL_FUERA_DE_LA_MESA ×4 | 0.95 s |
+| dueño entrada | 200 ×2 | 0.57 s |
+| dueño flotante | 409 PAGO_YA_VALIDADO ×5, 409 CUENTA_CERRADA ×4, 409 COMENSAL_FUERA_DE_LA_MESA ×2 | 0.26 s |
+| dueño liberar | 200 ×4 | 0.45 s |
+| dueño limpia | 409 MESA_CON_PENDIENTES ×9, 200 ×1 | 0.37 s |
+| dueño llamada | 200 ×1 | 0.37 s |
+| dueño pasar | 409 COMENSAL_FUERA_DE_LA_MESA ×5, 409 DESTINO_NO_DISPONIBLE ×4, 409 PAGO_YA_VALIDADO ×3, 200 ×2, 409 CUENTA_YA_TOMADA ×1 | 0.82 s |
+| dueño quitar | 409 PAGO_YA_VALIDADO ×6, 200 ×5, 409 CUENTA_CERRADA ×2, 409 CARGOS_VALIDADOS ×1, 409 COMENSAL_FUERA_DE_LA_MESA ×1 | 0.93 s |
+| dueño reabrir | 200 ×5 | 0.54 s |
+| dueño reabrir1 | 409 COMENSAL_FUERA_DE_LA_MESA ×7, 409 PAGO_YA_VALIDADO ×3, 200 ×1 | 0.51 s |
+| dueño ronda | 409 SIN_ORDENES_CONFIRMADAS ×12, 200 ×1, 409 SESION_NO_VIGENTE ×1 | 1.00 s |
+| dueño servir | 200 ×15 | 0.44 s |
+| dueño validar | 409 COMENSAL_FUERA_DE_LA_MESA ×6, 200 ×6, 409 PAGO_YA_VALIDADO ×3, 409 CUENTA_ABIERTA ×2 | 0.51 s |
+| op atender | 200 ×47 | 0.64 s |
+| op bien | 200 ×20 | 0.91 s |
+| op cancelar | 409 CUENTA_CERRADA ×32, 409 PAGO_YA_VALIDADO ×22, 409 COCINA_YA_EMPEZO ×10, 200 ×5 | 1.09 s |
+| op cerrar | 200 ×25, 409 MESA_CON_PENDIENTES ×2 | 0.88 s |
+| op cerrar1 | 200 ×27, 409 COMENSAL_FUERA_DE_LA_MESA ×23, 409 SESION_NO_VIGENTE ×1 | 0.81 s |
+| op dar-entrada | 409 CERRAR_PRIMERO ×565, 201 ×260, 409 SESION_NO_VIGENTE ×6 | 0.87 s |
+| op disponible | 200 ×50 | 0.33 s |
+| op entrada | 404 RECURSO_NO_ENCONTRADO ×13, 200 ×11, 409 SESION_NO_VIGENTE ×1 | 0.73 s |
+| op flotante | 409 COMENSAL_FUERA_DE_LA_MESA ×20, 409 PAGO_YA_VALIDADO ×16, 409 CUENTA_CERRADA ×13, 409 SIN_CARGOS ×3, 200 ×2, 409 SESION_NO_VIGENTE ×1 | 0.64 s |
+| op leer | 200 ×48 | 0.41 s |
+| op liberar | 409 CARGOS_SIN_PAGAR ×27, 200 ×4, 409 MESA_PAGADA ×1 | 0.65 s |
+| op limpia | 409 MESA_CON_PENDIENTES ×44, 200 ×3, 409 SESION_NO_VIGENTE ×1 | 0.49 s |
+| op llamada | 200 ×6 | 0.52 s |
+| op pasar | 409 DESTINO_NO_DISPONIBLE ×16, 409 COMENSAL_FUERA_DE_LA_MESA ×15, 409 PAGO_YA_VALIDADO ×10, 200 ×4 | 0.76 s |
+| op quitar | 200 ×21, 409 CUENTA_CERRADA ×16, 409 PAGO_YA_VALIDADO ×15, 409 CARGOS_VALIDADOS ×3, 409 SESION_NO_VIGENTE ×2, 409 COMENSAL_FUERA_DE_LA_MESA ×1 | 0.86 s |
+| op reabrir | 200 ×17, 409 MESA_PAGADA ×1 | 1.01 s |
+| op reabrir1 | 200 ×17, 409 COMENSAL_FUERA_DE_LA_MESA ×15, 409 PAGO_YA_VALIDADO ×11, 409 MESA_PAGADA ×3 | 0.64 s |
+| op ronda | 409 SIN_ORDENES_CONFIRMADAS ×42, 200 ×4, 409 SESION_NO_VIGENTE ×2 | 0.67 s |
+| op servir | 200 ×41 | 0.65 s |
+| op validar | 409 COMENSAL_FUERA_DE_LA_MESA ×28, 200 ×25, 409 PAGO_YA_VALIDADO ×20, 409 CUENTA_ABIERTA ×12, 409 SESION_NO_VIGENTE ×1 | 1.10 s |
+| p GET sesión | 200 ×91 | 0.61 s |
+| p agregar | 201 ×190, 409 CUENTA_CERRADA ×61, 403 ORDEN_BLOQUEADA ×8, 409 PLATILLO_NO_DISPONIBLE ×7, 403 FUERA_DE_LA_MESA ×5, 410 SESION_CERRADA ×4 | 1.00 s |
+| p alias | 200 ×31 | 0.39 s |
+| p cambiarme | 200 ×30, 409 CARGOS_SIN_PAGAR ×9, 409 SESION_LLENA ×5, 404 MESA_NO_ENCONTRADA ×3, 409 MESA_CERRANDO_CUENTA ×2, 409 CODIGO_INCORRECTO ×1 | 0.95 s |
+| p cerrar cuenta | 200 ×52, 409 CUENTA_EN_LA_MESA ×14, 410 SESION_CERRADA ×2 | 0.68 s |
+| p confirmar | 200 ×98, 409 CUENTA_CERRADA ×56, 409 ORDEN_VACIA ×53, 409 SESION_YA_ENVIADA ×40, 403 FUERA_DE_LA_MESA ×7 | 1.11 s |
+| p deshacer | 200 ×36, 409 CUENTA_CERRADA ×22, 409 SESION_YA_ENVIADA ×18, 409 ORDEN_VACIA ×10, 410 SESION_CERRADA ×2 | 0.78 s |
+| p entrar | 409 SESION_LLENA ×102, 200 ×90, 404 MESA_NO_ENCONTRADA ×10, 409 MESA_CERRANDO_CUENTA ×5, 409 CODIGO_INCORRECTO ×3 | 0.88 s |
+| p eventos | 202 ×71 | 0.39 s |
+| p llamar | 429 LLAMADA_RECIENTE ×50, 201 ×6, 403 FUERA_DE_LA_MESA ×3, 410 SESION_CERRADA ×1 | 0.67 s |
+| p nada | 409 RONDA_YA_ENVIADA ×30, 409 CUENTA_CERRADA ×3, 200 ×2, 409 ORDEN_CON_PLATILLOS ×1 | 0.65 s |
+| p no lo conozco | 409 ENTRO_ANTES_QUE_TU ×14, 404 MIEMBRO_NO_ENCONTRADO ×10, 409 SOBRE_TI_MISMO ×5, 200 ×4, 403 FUERA_DE_LA_MESA ×2, 410 SESION_CERRADA ×1 | 0.40 s |
+| p patch ítem | 404 RECURSO_NO_ENCONTRADO ×51, 409 CUENTA_CERRADA ×14, 200 ×8, 410 SESION_CERRADA ×1 | 0.86 s |
+| p propina | 409 CUENTA_ABIERTA ×23, 200 ×8, 403 FUERA_DE_LA_MESA ×1 | 0.42 s |
+| p quitar ítem | 404 RECURSO_NO_ENCONTRADO ×55, 200 ×14, 409 CUENTA_CERRADA ×10, 403 FUERA_DE_LA_MESA ×1 | 0.74 s |
+| p salir | 204 ×16, 409 CARGOS_SIN_PAGAR ×13 | 0.61 s |
+| p tomar cuenta | 404 MIEMBRO_NO_ENCONTRADO ×55, 403 FUERA_DE_LA_MESA ×3, 410 SESION_CERRADA ×1 | 0.51 s |
+| p ya pagué | 409 CUENTA_ABIERTA ×25, 200 ×8, 410 SESION_CERRADA ×1, 403 FUERA_DE_LA_MESA ×1 | 0.43 s |
+| panel alta persona | 201 ×4 | 0.34 s |
+| panel capitán libera | 200 ×126 | 0.15 s |
+| panel confirmar importación | 200 ×41 | 0.33 s |
+| panel crear mesas | 201 ×18 | 0.14 s |
+| panel editar categoría | 200 ×106, 409 CONFLICTO ×11 | 0.51 s |
+| panel editar persona | 200 ×99 | 0.31 s |
+| panel editar platillo | 200 ×117 | 0.34 s |
+| panel foto | 200 ×102 | 0.83 s |
+| panel logo | 200 ×113 | 0.44 s |
+| panel nombre | 200 ×102 | 0.65 s |
+| panel quitar foto | 200 ×114 | 0.50 s |
+| panel regenerar | 200 ×129 | 0.43 s |
+| panel regresar mesa | 200 ×132 | 0.63 s |
+| panel renombrar a quien atiende | 200 ×103 | 0.20 s |
+| panel renombrar aparato | 200 ×120 | 0.38 s |
+| panel reordenar categorías | 200 ×104 | 0.53 s |
+| panel reordenar platillos | 200 ×98, 422 PAYLOAD_INVALIDO ×3, 409 CONFLICTO ×1 | 0.43 s |
+| panel slug | 200 ×110 | 0.31 s |
+| panel tiempos | 200 ×134 | 0.58 s |
+rc=0

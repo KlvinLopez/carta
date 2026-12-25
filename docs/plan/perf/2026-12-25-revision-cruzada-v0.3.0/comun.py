@@ -76,7 +76,7 @@ def ejecutar(url: str, sql: str, *p: Any) -> None:
 def base_nueva(sufijo: str, plantilla: str = "template0") -> str:
     """Una base vacía (o copia de otra que nadie está usando). Regresa su URL de asyncpg."""
     raiz = urlsplit(_url_local())
-    nombre = f"carta_test_cruce_{sufijo}_{int(time.time())}_{next(_serie)}"
+    nombre = f"carta_test_cruce_{sufijo}_{int(time.time())}_{next(_serie)}_{os.getpid()}"
     if plantilla != "template0":
         plantilla = urlsplit(plantilla).path.strip("/")
     ejecutar(_url_local(), f'CREATE DATABASE "{nombre}" TEMPLATE "{plantilla}"')

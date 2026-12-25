@@ -5,6 +5,7 @@ La carga `c4_candados.py grabar`. No cambia nada de lo que corre: escucha a SQLA
 
 import json
 import os
+import re
 from contextvars import ContextVar
 from itertools import count
 
@@ -17,6 +18,7 @@ _ruta: ContextVar[tuple[int, str] | None] = ContextVar("cruce_ruta", default=Non
 _serie = count(1)
 _salida = open(f"{os.environ['CRUCE_TRAZA']}.{os.getpid()}", "a", encoding="utf-8")  # noqa: SIM115
 _original = APIRoute.handle
+_INSERTA = re.compile(r"INSERT INTO (\w+) \(([^)]*)\) VALUES \((.*?)\)(?: RETURNING| ON CONFLICT|$)")
 
 
 async def _handle(self, scope, receive, send):
@@ -39,6 +41,14 @@ def _anota(que: str) -> None:
 @event.listens_for(Engine, "before_cursor_execute")
 def _sql(conn, cursor, statement, parameters, context, executemany):
     junto = " ".join(statement.split())
+    # Una llave foránea vacía no bloquea nada: se anota qué columnas iban en nulo.
+    if (m := _INSERTA.match(junto)) and isinstance(parameters, tuple):
+        nulas = [
+            col.strip()
+            for col, v in zip(m[2].split(","), m[3].split(","), strict=False)
+            if (n := re.match(r" ?\$(\d+)", v)) and int(n[1]) <= len(parameters) and parameters[int(n[1]) - 1] is None
+        ]
+        junto += f" /*nulas: {' '.join(nulas)}*/"
     mayus = junto.upper()
     if any(x in mayus for x in (" FOR UPDATE", " FOR NO KEY UPDATE", " FOR SHARE", " FOR KEY SHARE", "PG_ADVISORY_XACT_LOCK")) or mayus.startswith(("UPDATE", "INSERT", "DELETE", "WITH")):
         _anota(junto)
@@ -46,9 +56,11 @@ def _sql(conn, cursor, statement, parameters, context, executemany):
 
 @event.listens_for(Session, "after_commit")
 def _commit(sesion):
-    _anota("COMMIT")
+    if sesion.get_nested_transaction() is None:  # soltar un punto de guardado no suelta ningún candado
+        _anota("COMMIT")
 
 
 @event.listens_for(Session, "after_rollback")
 def _rollback(sesion):
-    _anota("ROLLBACK")
+    if sesion.get_nested_transaction() is None:
+        _anota("ROLLBACK")
