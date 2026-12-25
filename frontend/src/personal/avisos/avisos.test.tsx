@@ -1,6 +1,6 @@
 // La tarjeta «Activar avisos» y lo que la rodea (T-4.71): el permiso sólo al tocar, qué dice de cada aparato, el toque
 // de un aviso y el manifiesto. El servidor de avisos es falso y el navegador, `mocks/navegadorDeAvisos`.
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -166,6 +166,47 @@ describe('«Activar avisos» (AC-45.35)', () => {
     expect(n.estado.suscripcion).not.toBeNull();
   });
 
+  it('con la llave cambiada la renueva también cuando Carta cree que le manda: con la de antes no llegaría', async () => {
+    const avisos = avisosFalsos();
+    avisos.ponerActivado(DESTINO);
+    const { navegador: n } = await montar({ avisos, navegadorCon: DE_ANTES });
+    await waitFor(() => expect(avisos.servicio.activar).toHaveBeenCalledTimes(1));
+    expect(sinRegistrar(n.hechos)).toEqual([`baja:${DESTINO}`, 'suscribir']);
+  });
+
+  it('una llave nueva que se quedó sin red se vuelve a intentar al volver la red', async () => {
+    const avisos = avisosFalsos();
+    avisos.servicio.activar.mockRejectedValueOnce(error(ESTADO_SIN_RED, 'SIN_RED'));
+    await montar({ avisos, navegadorCon: DE_ANTES });
+    await activar();
+    await act(async () => void window.dispatchEvent(new Event('online')));
+    expect(await screen.findByText('Este aparato te avisa')).toBeInTheDocument();
+    expect(avisos.servicio.activar).toHaveBeenCalledTimes(2);
+  });
+
+  it('si esa activación sí había llegado, no se repite', async () => {
+    const avisos = avisosFalsos();
+    avisos.servicio.activar.mockImplementationOnce(async (s) => {
+      avisos.ponerActivado(s.destino);
+      throw error(ESTADO_SIN_RED, 'SIN_RED');
+    });
+    await montar({ avisos, navegadorCon: DE_ANTES });
+    await activar();
+    await act(async () => void window.dispatchEvent(new Event('online')));
+    expect(await screen.findByText('Este aparato te avisa')).toBeInTheDocument();
+    expect(avisos.servicio.activar).toHaveBeenCalledTimes(1);
+  });
+
+  it('una llave nueva que pide el PIN se guarda sola después de escribirlo', async () => {
+    const avisos = avisosFalsos();
+    avisos.servicio.activar.mockRejectedValueOnce(error(409, 'AVISOS_PIDEN_TU_PIN'));
+    const { u } = await montar({ avisos, navegadorCon: DE_ANTES });
+    await u.click(within(await tarjeta()).getByRole('button', { name: 'Escribir mi PIN' }));
+    await entrarConPin(u, 'Valeria Ruiz', PIN_SIMULADO);
+    expect(await screen.findByText('Este aparato te avisa')).toBeInTheDocument();
+    expect(avisos.servicio.activar).toHaveBeenCalledTimes(2);
+  });
+
   it('con la sesión de antes, la llave nueva se guarda después del PIN (409)', async () => {
     const avisos = avisosFalsos();
     avisos.servicio.activar.mockRejectedValueOnce(new ErrorApi(409, 'AVISOS_PIDEN_TU_PIN', 'x'));
@@ -200,11 +241,13 @@ describe('«Activar avisos» (AC-45.35)', () => {
   });
 
   // @ac AC-45.35
-  it('un navegador que no puede lo dice y no pregunta nada', async () => {
-    const { avisos } = await montar({ navegadorCon: { sinPush: true } });
+  it('un navegador que no puede lo dice, sin pedir el permiso ni registrar nada', async () => {
+    const { avisos, navegador: n } = await montar({ navegadorCon: { sinPush: true } });
     expect(await screen.findByText(/Este navegador no puede avisarte/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Activar avisos' })).not.toBeInTheDocument();
-    expect(avisos.servicio.este).not.toHaveBeenCalled();
+    expect(avisos.servicio.este).toHaveBeenCalledWith(null);
+    expect(n.hechos).toEqual([]);
+    expect(n.serviceWorker.getRegistration).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -214,14 +257,37 @@ describe('«Activar avisos» (AC-45.35)', () => {
   ])('%s fuera de la pantalla de inicio enseña cómo ponerla', async (_cual, agente, dedos) => {
     Object.defineProperty(window.navigator, 'maxTouchPoints', { configurable: true, value: dedos });
     try {
-      const { avisos } = await montar({ navegadorCon: { agente, sinPush: true } });
+      const { navegador: n } = await montar({ navegadorCon: { agente, sinPush: true } });
       expect(await screen.findByText(/sólo llegan si Carta está en la pantalla de inicio/)).toBeInTheDocument();
       expect(screen.getByText('Toca «Agregar a Inicio».')).toBeInTheDocument();
+      // El ícono de antes abre la carta: hay que decir cuál es el nuevo.
+      expect(screen.getByText(/Abre el ícono nuevo, «Personal».*ícono de antes/)).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Activar avisos' })).not.toBeInTheDocument();
-      expect(avisos.servicio.este).not.toHaveBeenCalled();
+      expect(n.hechos).toEqual([]);
     } finally {
       Reflect.deleteProperty(window.navigator, 'maxTouchPoints');
     }
+  });
+
+  it.each([
+    ['un iPhone sin el ícono', { agente: UA.iphone, sinPush: true }],
+    ['un navegador que no puede', { sinPush: true }],
+  ])('%s con los avisos apagados en Carta (503) no ve ninguna explicación', async (_cual, navegadorCon) => {
+    const avisos = avisosFalsos();
+    avisos.servicio.este.mockRejectedValue(error(503, 'AVISOS_NO_DISPONIBLES'));
+    await montar({ avisos, navegadorCon });
+    await waitFor(() => expect(avisos.servicio.este).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByRole('region', { name: 'Avisos en este aparato' })).not.toBeInTheDocument();
+  });
+
+  it('con `llave_publica` nula, al que no puede tampoco se le explica nada', async () => {
+    const avisos = avisosFalsos();
+    avisos.servicio.este.mockResolvedValue({ recibe: false, llave_publica: null });
+    await montar({ avisos, navegadorCon: { sinPush: true } });
+    await waitFor(() => expect(avisos.servicio.este).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByRole('region', { name: 'Avisos en este aparato' })).not.toBeInTheDocument();
   });
 
   it('el iPhone con la app en la pantalla de inicio sí ofrece activar', async () => {
@@ -286,7 +352,10 @@ describe('«Activar avisos» (AC-45.35)', () => {
     avisos.servicio.quitar.mockResolvedValue({ recibe: false, llave_publica: null });
     const { u, navegador: n } = await montar({ avisos, navegadorCon: { suscrito: true, permiso: 'granted' } });
     await u.click(within(await tarjeta()).getByRole('button', { name: 'Quitar' }));
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Avisos en este aparato' })).not.toBeInTheDocument());
+    // Queda dicho, con el foco ahí: el botón que se tocó ya no está.
+    const dicho = await screen.findByText(textos.QUITADOS);
+    await waitFor(() => expect(dicho).toHaveFocus());
+    expect(screen.queryByRole('button', { name: 'Quitar' })).not.toBeInTheDocument();
     expect(avisos.servicio.quitar).toHaveBeenCalled();
     expect(n.hechos).toContain(`baja:${DESTINO}`);
   });
@@ -340,7 +409,7 @@ describe('un aparato que ya recibe', () => {
     const { u, navegador: n } = await montar({ avisos, navegadorCon });
     await u.click(await screen.findByRole('button', { name: 'Quitar' }));
     expect(await activar()).toBeInTheDocument();
-    expect(screen.getByText(textos.QUITADOS)).toBeInTheDocument();
+    expect(screen.getByText(textos.QUITADOS)).toHaveFocus();
     expect(avisos.servicio.quitar).toHaveBeenCalledTimes(1);
     expect(n.hechos).toContain(`baja:${DESTINO}`);
   });
@@ -353,6 +422,37 @@ describe('un aparato que ya recibe', () => {
     n.registro.pushManager.getSubscription.mockRejectedValueOnce(new Error('x'));
     await u.click(screen.getByRole('button', { name: 'Quitar' }));
     expect(await screen.findByText(textos.NO_SE_SABE_SI_SE_QUITARON)).toBeInTheDocument();
+  });
+
+  it('«Quitar» sin red, con la mitad del navegador hecha, deja de decir que este aparato avisa', async () => {
+    const { avisos, navegadorCon } = recibiendo();
+    const { u, navegador: n } = await montar({ avisos, navegadorCon });
+    await screen.findByText('Este aparato te avisa');
+    avisos.servicio.quitar.mockRejectedValue(error(ESTADO_SIN_RED, 'SIN_RED'));
+    avisos.servicio.este.mockRejectedValue(error(ESTADO_SIN_RED, 'SIN_RED'));
+    await u.click(screen.getByRole('button', { name: 'Quitar' }));
+    expect(await screen.findByText(textos.QUITADOS)).toBeInTheDocument();
+    expect(screen.queryByText('Este aparato te avisa')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Activar avisos' })).toBeInTheDocument();
+    expect(n.estado.suscripcion).toBeNull();
+  });
+
+  it('con el permiso otra vez en «preguntar» no dice que avisa, aunque Carta le mande', async () => {
+    const { avisos } = recibiendo();
+    await montar({ avisos, navegadorCon: { suscrito: true, permiso: 'default' } });
+    expect(await activar()).toBeInTheDocument();
+    expect(screen.queryByText('Este aparato te avisa')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['sin red', () => error(ESTADO_SIN_RED, 'SIN_RED')],
+    ['un 503', () => error(503, 'SERVICIO_OCUPADO')],
+  ])('la de prueba con %s dice que no se sabe si salió', async (_cual, fallo) => {
+    const { avisos, navegadorCon } = recibiendo();
+    avisos.servicio.prueba.mockRejectedValueOnce(fallo());
+    const { u } = await montar({ avisos, navegadorCon });
+    await u.click(await screen.findByRole('button', { name: 'Mandar una de prueba' }));
+    expect(await screen.findByText(textos.COMO_SALIO.quiza)).toBeInTheDocument();
   });
 
   // @ac AC-45.35

@@ -1,6 +1,6 @@
 // Lo que la tarjeta «Activar avisos» sabe de este aparato y lo que hace con él (T-4.71, AC-45.35). Vive por encima de las
 // rutas del personal: si viviera en la tarjeta, volver de una mesa la preguntaría otra vez y movería la rejilla.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 
 import { datosDe, pedirPermiso, puedeAvisar } from '../../avisos/navegador';
 import { ErrorApi } from '../../compartido/http';
@@ -10,8 +10,9 @@ import { conOtraLlave, faltaInstalar, suscribirAlPersonal, suscripcionDelPersona
 import type { AvisosDelAparato, PruebaDelAparato, ServicioAvisosPersonal } from './servicio';
 
 export type EstadoAvisos =
-  /** `oculta`: Carta no manda avisos ahora, o no se pudo preguntar. No se pinta nada. */
-  | { a: 'cargando' | 'oculta' | 'instalar' | 'sin_soporte' | 'bloqueada' | 'pide_pin' | 'recibe' }
+  /** `oculta`: Carta no manda avisos ahora, o no se pudo preguntar. No se pinta nada.
+   *  `quitados`: se acaban de quitar y no hay nada que ofrecer; queda dicho. */
+  | { a: 'cargando' | 'oculta' | 'instalar' | 'sin_soporte' | 'bloqueada' | 'pide_pin' | 'recibe' | 'quitados' }
   | { a: 'apagada'; llave: string }
   /** Carta no manda avisos ahora, pero este navegador tiene una suscripción: se puede quitar. */
   | { a: 'suspendidos' };
@@ -38,7 +39,8 @@ const codigoDe = (error: unknown): string | null => (error instanceof ErrorApi ?
 
 function segun(respuesta: AvisosDelAparato): EstadoAvisos {
   if (Notification.permission === 'denied') return { a: 'bloqueada' };
-  if (respuesta.recibe) return { a: 'recibe' };
+  // Con el permiso otra vez en «preguntar» no enseña nada, aunque Carta le mande.
+  if (respuesta.recibe && Notification.permission === 'granted') return { a: 'recibe' };
   return respuesta.llave_publica ? { a: 'apagada', llave: respuesta.llave_publica } : { a: 'oculta' };
 }
 
@@ -46,14 +48,17 @@ interface Opciones {
   servicio: ServicioAvisosPersonal;
   alNoAutorizado: (error?: unknown) => void;
   onSinAparato: () => void;
+  /** Una llave nueva que no se llegó a guardar. Vive por encima del panel: la puerta del PIN lo vuelve a montar. */
+  porRenovar: MutableRefObject<boolean>;
 }
 
-export function useAvisosDelAparato({ servicio, alNoAutorizado, onSinAparato }: Opciones) {
+export function useAvisosDelAparato({ servicio, alNoAutorizado, onSinAparato, porRenovar }: Opciones) {
   const [estado, setEstado] = useState<EstadoAvisos>({ a: 'cargando' });
   const [haciendo, setHaciendo] = useState<Haciendo>(null);
   const [nota, setNota] = useState<string | null>(null);
   const turno = useRef(0);
   const ocupado = useRef(false);
+  const llaveConocida = useRef<string | null>(null);
   const vivo = useRef(true);
 
   /** Los rechazos que no son de los avisos: el aparato o la sesión dejaron de valer. */
@@ -83,33 +88,41 @@ export function useAvisosDelAparato({ servicio, alNoAutorizado, onSinAparato }: 
   }, []);
 
   /**
-   * Carta cambió de llave (T-4.71, punto 6 del encargo): con el permiso ya dado se estrena suscripción y se guarda, sin
-   * preguntar nada. Donde el navegador exige un toque (iPhone) queda el botón.
+   * Carta cambió de llave (T-4.71): con el permiso ya dado se estrena suscripción y se guarda, sin preguntar nada. Donde
+   * el navegador exige un toque (iPhone) queda el botón. Sin respuesta, o si pide el PIN, se intenta en la siguiente
+   * revisión; cerrada la app, queda el botón.
    */
   const renovar = useCallback(
     (llave: string) =>
       hacer('activar', async () => {
         try {
-          setEstado(segun(await servicio.activar(datosDe(await suscribirAlPersonal(llave)))));
+          const respuesta = await servicio.activar(datosDe(await suscribirAlPersonal(llave)));
+          porRenovar.current = false;
+          setEstado(segun(respuesta));
         } catch (error) {
+          porRenovar.current = sinRespuesta(error) || codigoDe(error) === 'AVISOS_PIDEN_TU_PIN';
           if (deLaApp(error)) return;
           setEstado(codigoDe(error) === 'AVISOS_PIDEN_TU_PIN' ? { a: 'pide_pin' } : { a: 'apagada', llave });
         }
       }),
-    [servicio, deLaApp, hacer],
+    [servicio, deLaApp, hacer, porRenovar],
   );
 
   const revisar = useCallback(async () => {
-    if (faltaInstalar()) return setEstado({ a: 'instalar' });
-    if (!puedeAvisar()) return setEstado({ a: 'sin_soporte' });
+    // Lo que le falta al navegador sólo se explica si Carta manda avisos ahora: primero se le pregunta.
+    const leFalta = faltaInstalar() ? 'instalar' : puedeAvisar() ? null : 'sin_soporte';
     const mio = ++turno.current;
     const vigente = () => vivo.current && mio === turno.current;
-    const suscripcion = await suscripcionDelPersonal().catch(() => null);
+    const suscripcion = leFalta ? null : await suscripcionDelPersonal().catch(() => null);
     try {
       const respuesta = await servicio.este(suscripcion?.endpoint ?? null);
       if (!vigente()) return;
       const llave = respuesta.llave_publica;
-      if (llave && suscripcion && !ocupado.current && Notification.permission === 'granted' && conOtraLlave(suscripcion, llave)) return void renovar(llave);
+      llaveConocida.current = llave;
+      if (leFalta) return setEstado(llave ? { a: leFalta } : { a: 'oculta' });
+      // Si la activación que quedó a medias sí llegó, no hay nada que repetir.
+      if (respuesta.recibe) porRenovar.current = false;
+      if (llave && suscripcion && !ocupado.current && Notification.permission === 'granted' && (porRenovar.current || conOtraLlave(suscripcion, llave))) return void renovar(llave);
       // Quien tiene que escribir su PIN lo sigue teniendo que hacer: preguntar no cambia eso.
       setEstado((antes) => (antes.a === 'pide_pin' && !respuesta.recibe ? antes : segun(respuesta)));
     } catch (error) {
@@ -118,7 +131,7 @@ export function useAvisosDelAparato({ servicio, alNoAutorizado, onSinAparato }: 
       // Sin respuesta se deja lo que hubiera: al volver a la pestaña o a la red se pregunta otra vez.
       setEstado((antes) => (antes.a === 'cargando' ? { a: 'oculta' } : antes));
     }
-  }, [servicio, deLaApp, renovar]);
+  }, [servicio, deLaApp, renovar, porRenovar]);
 
   useEffect(() => {
     vivo.current = true;
@@ -148,6 +161,7 @@ export function useAvisosDelAparato({ servicio, alNoAutorizado, onSinAparato }: 
           return;
         }
         const respuesta = await servicio.activar(datosDe(await suscribirAlPersonal(llave)));
+        porRenovar.current = false;
         setEstado(segun(respuesta));
         if (!respuesta.recibe) setNota(NO_QUEDO);
       } catch (error) {
@@ -179,6 +193,8 @@ export function useAvisosDelAparato({ servicio, alNoAutorizado, onSinAparato }: 
           await revisar();
         } else if (error instanceof ErrorApi && error.estado === 429) setNota(DEMASIADAS_PRUEBAS);
         else if (codigoDe(error) === 'AVISOS_NO_DISPONIBLES') await revisar();
+        // Sin respuesta, o con un 5xx, pudo haber salido.
+        else if (sinRespuesta(error)) setNota(COMO_SALIO.quiza);
         else setNota(textoDeFallo(error));
       }
     });
@@ -193,8 +209,11 @@ export function useAvisosDelAparato({ servicio, alNoAutorizado, onSinAparato }: 
       ]);
       if (enCarta.status === 'rejected' && deLaApp(enCarta.reason)) return;
       if (enCarta.status === 'fulfilled' || (enElNavegador.status === 'fulfilled' && enElNavegador.value)) {
+        porRenovar.current = false;
+        // Deja de decir que recibe ya, sin volver a preguntar: sin red no habría respuesta.
+        const llave = enCarta.status === 'fulfilled' ? enCarta.value.llave_publica : llaveConocida.current;
+        setEstado(llave ? { a: 'apagada', llave } : { a: 'quitados' });
         setNota(QUITADOS);
-        await revisar();
       } else setNota(NO_SE_SABE_SI_SE_QUITARON);
     });
   }

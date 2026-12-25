@@ -1,9 +1,11 @@
 // La tarjeta «Activar avisos» de Mesas (T-4.71). Va donde el prototipo pone la alerta del mesero: después de lo urgente y
 // antes de la rejilla de mesas (`prototipo/js/mesero.jsx`, `MisMesas`; `capitan.jsx`, `CapInicio`).
+import { useEffect, useRef } from 'react';
+
 import { CAMBIALO_EN_LOS_AJUSTES } from '../../avisos/textos';
 import { Boton, Tarjeta } from '../../compartido/componentes';
 import estilos from './TarjetaAvisos.module.css';
-import type { AvisosDelPersonal } from './useAvisosDelAparato';
+import { QUITADOS, type AvisosDelPersonal } from './useAvisosDelAparato';
 
 export const QUE_VA_A_PASAR =
   'Si una comanda lleva 10 minutos sin que nadie la atienda, Carta le manda un aviso a este aparato, aunque tengas la app cerrada. Al tocar «Salir» deja de avisar hasta que alguien entre con su PIN.';
@@ -16,6 +18,13 @@ interface Props {
 
 export function TarjetaAvisos({ avisos, onPedirPin }: Props) {
   const { estado, haciendo, nota, activar, probar, quitar } = avisos;
+  // El botón «Quitar» desaparece al quitar: el foco va a lo que dice que quedó, no al principio de la página.
+  const dicho = useRef<HTMLParagraphElement>(null);
+  const notaDeAntes = useRef(nota);
+  useEffect(() => {
+    if (nota === QUITADOS && notaDeAntes.current !== nota) dicho.current?.focus();
+    notaDeAntes.current = nota;
+  }, [nota]);
   if (estado.a === 'cargando' || estado.a === 'oculta') return null;
   return (
     <Tarjeta tono="crema-baja" className={estilos.tarjeta} aria-label="Avisos en este aparato">
@@ -58,7 +67,7 @@ export function TarjetaAvisos({ avisos, onPedirPin }: Props) {
               <li>Toca «Compartir».</li>
               <li>Toca «Agregar a Inicio».</li>
               <li>Toca «Agregar».</li>
-              <li>Abre Carta desde ese ícono. El dueño autoriza el aparato otra vez, y ahí activas los avisos.</li>
+              <li>Abre el ícono nuevo, «Personal». El dueño autoriza este aparato otra vez, y ahí activas los avisos. Si tenías un ícono de antes, lo puedes quitar.</li>
             </ol>
           </details>
         </>
@@ -83,7 +92,7 @@ export function TarjetaAvisos({ avisos, onPedirPin }: Props) {
           </div>
         </>
       )}
-      <p className={estilos.nota} role="status">
+      <p ref={dicho} tabIndex={-1} className={estilos.nota} role="status">
         {nota}
       </p>
     </Tarjeta>
