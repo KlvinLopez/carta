@@ -17,11 +17,19 @@ const MXN = new Intl.NumberFormat("es-MX", {
 });
 export const pesos = (n: number): string => MXN.format(n);
 
-/** «A» y «B»; sin nombres (el teléfono no tiene esos renglones) se dice sin nombrarlos. */
-function textoFueraDelMenu(nombres: string[]): string {
+/** «A», «B» y «C». Un navegador sin `Intl.ListFormat` los separa con comas: el aviso sale igual. */
+function enLista(partes: string[]): string {
+  try {
+    return new Intl.ListFormat("es-MX", { type: "conjunction" }).format(partes);
+  } catch {
+    return partes.join(", ");
+  }
+}
+
+/** Sin nombres (el teléfono no tiene esos renglones) se dice sin nombrarlos. */
+export function textoFueraDelMenu(nombres: string[]): string {
   if (nombres.length === 0) return "Un platillo de tu orden ya no está disponible. Quítalo o cámbialo por otro y confirma de nuevo.";
-  // Se crea aquí y no al cargar: un navegador sin `Intl.ListFormat` perdería este texto, no la mesa entera.
-  const cuales = new Intl.ListFormat("es-MX", { type: "conjunction" }).format(nombres.map((n) => `«${n}»`));
+  const cuales = enLista(nombres.map((n) => `«${n}»`));
   return nombres.length === 1
     ? `${cuales} ya no está disponible. Quítalo de tu orden o cámbialo por otro y confirma de nuevo.`
     : `${cuales} ya no están disponibles. Quítalos de tu orden o cámbialos por otros y confirma de nuevo.`;

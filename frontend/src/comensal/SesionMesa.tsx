@@ -540,6 +540,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
           sinPedir={cierre.sinPedir}
           llamarMesero={<LlamarMesero controlador={orden} conFallo />}
           tomar={tomar}
+          nombresDeLaOrden={(ids) => [...new Set((orden.orden?.items ?? []).filter((i) => ids.includes(i.id)).map((i) => i.nombre))]}
           onAjustes={() => {
             cerrarHojaCuenta();
             setAjustesAbiertos(true);

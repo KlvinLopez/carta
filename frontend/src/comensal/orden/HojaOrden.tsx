@@ -86,6 +86,12 @@ export function HojaOrden({
     const eraElBoton = foco instanceof HTMLElement && foco.dataset.alterna === "confirmar";
     if (cambio && abierta && (!foco || foco === document.body || !foco.isConnected || eraElBoton)) refOrden.current?.focus();
   }, [orden?.estado, abierta]);
+  // El aviso se pinta arriba y los botones quedan abajo: al aparecer se trae a la vista (T-4.69). Va después del efecto
+  // del foco, que también desplaza la hoja.
+  const refAviso = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (abierta) refAviso.current?.scrollIntoView?.({ block: "nearest" });
+  }, [aviso?.tipo, controlador.enCierre, abierta]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <HojaInferior
       abierta={abierta}
@@ -95,7 +101,7 @@ export function HojaOrden({
     >
       <div className={estilos.hoja}>
         {aviso && (
-          <p className={estilos.aviso} role="alert" data-tipo={aviso.tipo}>
+          <p ref={refAviso} className={estilos.aviso} role="alert" data-tipo={aviso.tipo}>
             {textoDeAviso(aviso)}
           </p>
         )}

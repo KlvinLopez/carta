@@ -5,6 +5,7 @@ import { ErrorApi } from '../../compartido/http';
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
 import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
+import { textoFueraDelMenu } from './textos';
 
 const RUTA_A = `/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`;
 const RUTA_MENU = `/m/${CODIGO_SEMILLA}/menu`;
@@ -146,6 +147,55 @@ describe('confirmar con un platillo recién agotado (T-4.69)', () => {
     );
     await u.click(within(hoja).getByRole('button', { name: 'Quitar' }));
     await waitFor(() => expect(within(hoja).queryByRole('alert')).toBeNull());
+  });
+
+  // @ac AC-04.4
+  it('el aviso se trae a la vista: se pinta arriba y el botón que se tocó está abajo', async () => {
+    const { u, orden } = await conOrden();
+    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await screen.findByTestId('subtotal');
+    const traidos: [Element, unknown][] = [];
+    Element.prototype.scrollIntoView = function (this: Element, opciones?: unknown) {
+      traidos.push([this, opciones]);
+    };
+    try {
+      orden.fallarUnaVez('confirmar', fueraDelMenu([orden.orden()!.items[0]!.id]));
+      await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
+      const alerta = await within(screen.getByRole('dialog')).findByRole('alert');
+      expect(traidos).toContainEqual([alerta, { block: 'nearest' }]);
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
+  // @ac AC-04.4
+  it('con varios agotados, quitar uno deja el aviso con los que siguen', async () => {
+    const { u, orden } = await conOrden();
+    await orden.servicio.agregar(PLATILLO_B, 1, null);
+    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    const hoja = screen.getByRole('dialog');
+    await within(hoja).findByRole('button', { name: 'Agregar uno de Tostadas de atún' });
+    orden.fallarUnaVez('confirmar', fueraDelMenu(orden.orden()!.items.map((i) => i.id)));
+    await u.click(within(hoja).getByRole('button', { name: 'Confirmar mi orden' }));
+    await within(hoja).findByRole('alert');
+    await u.click(within(hoja).getAllByRole('button', { name: 'Quitar' })[0]!);
+    await waitFor(() =>
+      expect(within(hoja).getByRole('alert')).toHaveTextContent(
+        '«Tostadas de atún» ya no está disponible. Quítalo de tu orden o cámbialo por otro y confirma de nuevo.',
+      ),
+    );
+    await u.click(within(hoja).getByRole('button', { name: 'Quitar' }));
+    await waitFor(() => expect(within(hoja).queryByRole('alert')).toBeNull());
+  });
+
+  it('en un navegador sin `Intl.ListFormat` el aviso sale igual, con comas', () => {
+    const original = Intl.ListFormat;
+    Object.defineProperty(Intl, 'ListFormat', { configurable: true, value: undefined });
+    try {
+      expect(textoFueraDelMenu(['A', 'B'])).toBe('«A», «B» ya no están disponibles. Quítalos de tu orden o cámbialos por otros y confirma de nuevo.');
+    } finally {
+      Object.defineProperty(Intl, 'ListFormat', { configurable: true, value: original });
+    }
   });
 
   // @ac AC-04.4

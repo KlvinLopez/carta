@@ -51,6 +51,14 @@ export interface PropsUseOrden {
   mesaCerrada?: boolean;
 }
 
+/** Si lo que el servidor enseña de mi orden trae el cambio que se intentó (T-4.69). `null`: no tengo orden. */
+type YaQuedo = (ahora: MiOrden | null) => boolean;
+
+const piezasDe = (o: MiOrden | null, platilloId: string): number =>
+  (o?.items ?? []).reduce((t, i) => (i.platillo_id === platilloId ? t + i.cantidad : t), 0);
+const mismaNota = (a: string | null | undefined, b: string | null | undefined): boolean =>
+  (a ?? "").replace(/\s+/g, " ").trim() === (b ?? "").replace(/\s+/g, " ").trim();
+
 const centavos = (pesos: number) => Math.round(pesos * 100);
 
 /** Recalcula en el teléfono para que el subtotal se mueva al instante (AC-10.2); el servidor tiene la última palabra. */
@@ -156,6 +164,8 @@ export function useOrden({
   const enVuelo = useRef(0);
   const ordenRef = useRef(orden);
   ordenRef.current = orden;
+  /** Puesto sólo mientras se ve un «inténtalo de nuevo» por una acción que quizá sí llegó (T-4.69). */
+  const porComprobar = useRef<YaQuedo | null>(null);
   /** Lo último que confirmó el servidor: a eso se vuelve si una acción falla (nunca al optimista de otra). */
   const servidorRef = useRef<MiOrden | null>(orden);
   /** Las acciones sobre la orden salen una tras otra: la respuesta más lenta no pisa a la más nueva. */
@@ -235,6 +245,11 @@ export function useOrden({
       if (terminada.current) return;
       const cambios = nueva ? preciosCambiados(ordenRef.current, nueva) : [];
       poner(nueva);
+      // El servidor enseña que lo que se dio por fallido sí quedó: el aviso ya no es verdad (T-4.69).
+      if (porComprobar.current?.(nueva)) {
+        porComprobar.current = null;
+        setAviso((a) => (a?.tipo === "sin_conexion" || a?.tipo === "generico" ? null : a));
+      }
       if (cambios.length > 0) setAviso({ tipo: "precio", cambios });
     },
     [poner],
@@ -255,6 +270,7 @@ export function useOrden({
   const fallar = useCallback(
     (error: unknown, sobrePlatillo = false) => {
       const clase = claseDeError(error);
+      porComprobar.current = null; // el aviso que venga es de este fallo, no de uno anterior
       if ((clase === "cerrada" || clase === "fuera_de_la_mesa") && terminada.current) return;
       if (clase === "cerrada") {
         terminada.current = true;
@@ -320,12 +336,15 @@ export function useOrden({
    * (cualquier cambio de la orden la vuelve otra confirmación).
    */
   const accion = useCallback(
-    (llamar: () => Promise<MiOrden>, optimista?: MiOrden, { reinicia = true, alFallar, sobrePlatillo = false, confirmando = false }: { reinicia?: boolean; alFallar?: (error: unknown) => void; sobrePlatillo?: boolean; confirmando?: boolean } = {}): Promise<boolean> => {
+    (llamar: () => Promise<MiOrden>, optimista?: MiOrden, { reinicia = true, alFallar, sobrePlatillo = false, confirmando = false, quedo }: { reinicia?: boolean; alFallar?: (error: unknown) => void; sobrePlatillo?: boolean; confirmando?: boolean; quedo?: (antes: MiOrden | null) => YaQuedo } = {}): Promise<boolean> => {
       enVuelo.current += 1;
       setOcupado(true);
-      setAviso(null);
+      porComprobar.current = null;
+      // Los agotados que nombró confirmar siguen a la vista mientras se quitan uno por uno (T-4.69).
+      setAviso((a) => (a?.tipo === "fuera_del_menu" && !confirmando ? a : null));
       if (optimista) setOrden(optimista);
       const turno = cola.current.then(async () => {
+        const comprobar = quedo?.(servidorRef.current);
         try {
           if (terminada.current) return false; // ya no es de esta persona: nada sale al servidor
           const nueva = await llamar();
@@ -348,6 +367,8 @@ export function useOrden({
           alFallar?.(error);
           if (enVuelo.current === 1) setOrden(servidorRef.current);
           fallar(error, sobrePlatillo);
+          const clase = claseDeError(error);
+          if (clase === "sin_conexion" || clase === "generico") porComprobar.current = comprobar ?? null;
           return false;
         } finally {
           enVuelo.current -= 1;
@@ -372,6 +393,7 @@ export function useOrden({
         alFallar: (error) => {
           if (error instanceof ErrorApi && error.codigo === 'CUENTA_CERRADA') setPerdidos((n) => n + 1);
         },
+        quedo: (antes) => (ahora) => piezasDe(ahora, platilloId) >= piezasDe(antes, platilloId) + cantidad,
       }),
     [accion, servicio],
   );
@@ -397,7 +419,17 @@ export function useOrden({
             ),
           )
         : undefined;
-      return accion(() => servicio.cambiar(itemId, cambios), optimista, { sobrePlatillo: true });
+      return accion(() => servicio.cambiar(itemId, cambios), optimista, {
+        sobrePlatillo: true,
+        quedo: () => (ahora) => {
+          const suyo = ahora?.items.find((i) => i.id === itemId);
+          return (
+            suyo !== undefined &&
+            (cambios.cantidad === undefined || suyo.cantidad === cambios.cantidad) &&
+            (cambios.notas === undefined || mismaNota(suyo.notas, cambios.notas))
+          );
+        },
+      });
     },
     [accion, servicio],
   );
@@ -411,7 +443,11 @@ export function useOrden({
             previa.items.filter((i) => i.id !== itemId),
           )
         : undefined;
-      return accion(() => servicio.quitar(itemId), optimista, { sobrePlatillo: true });
+      return accion(() => servicio.quitar(itemId), optimista, {
+        sobrePlatillo: true,
+        // Sin orden viva tampoco está: quitar lo último puede hacer salir la ronda de los demás.
+        quedo: () => (ahora) => !ahora?.items.some((i) => i.id === itemId),
+      });
     },
     [accion, servicio],
   );
@@ -429,6 +465,8 @@ export function useOrden({
     const ok = await accion(() => servicio.confirmar(clave), undefined, {
       reinicia: false,
       confirmando: true,
+      // Confirmada, o ya sin orden porque la ronda salió.
+      quedo: () => (ahora) => ahora === null || ahora.estado === "confirmada",
       // Sólo un fallo transitorio conserva la clave: un 4xx definitivo es otra confirmación en el siguiente intento.
       alFallar: (error) => {
         if (!esTransitorio(error)) claveConfirmar.current = null;
@@ -446,6 +484,7 @@ export function useOrden({
     setEnCierre((n) => n + 1);
     const ok = await accion(() => servicio.noVoyAPedir(clave), undefined, {
       reinicia: false,
+      quedo: () => (ahora) => ahora === null || (ahora.estado === "confirmada" && ahora.items.length === 0),
       // Sólo un fallo transitorio conserva la clave: un 4xx definitivo es otro intento en el siguiente toque.
       alFallar: (error) => {
         if (!esTransitorio(error)) claveNoVoy.current = null;
@@ -459,7 +498,7 @@ export function useOrden({
   const deshacer = useCallback(async () => {
     setEnCierre((n) => n + 1);
     try {
-      return await accion(() => servicio.deshacer());
+      return await accion(() => servicio.deshacer(), undefined, { quedo: () => (ahora) => ahora?.estado === "armando" });
     } finally {
       setEnCierre((n) => n - 1);
     }
@@ -502,6 +541,16 @@ export function useOrden({
       return false;
     }
   }, [servicio, fallar, setLlamadaHasta]);
+
+  // De los agotados que se nombraron quedan los que siguen en la orden; sin ninguno, el aviso sobra (T-4.69).
+  useEffect(() => {
+    setAviso((a) => {
+      if (a?.tipo !== "fuera_del_menu" || a.nombres.length === 0) return a;
+      const nombres = a.nombres.filter((n) => orden?.items.some((i) => i.nombre === n));
+      if (nombres.length === a.nombres.length) return a;
+      return nombres.length > 0 ? { ...a, nombres } : null;
+    });
+  }, [orden]);
 
   const cantidad = useMemo(
     () =>
