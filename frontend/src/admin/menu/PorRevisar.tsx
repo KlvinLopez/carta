@@ -9,6 +9,14 @@ import { loQuePasa, preguntasDe, type Pregunta } from './loEscrito';
 import type { Platillo } from './tipos';
 import { useToquePegado } from './useToquePegado';
 
+/** Una vez por platillo: marcar uno agotado no vuelve a leer los textos de toda la carta. */
+const LEIDOS = new WeakMap<Platillo, Pregunta[]>();
+function loQueFalta(p: Platillo): Pregunta[] {
+  const leido = LEIDOS.get(p) ?? preguntasDe(p);
+  LEIDOS.set(p, leido);
+  return leido;
+}
+
 /** Cuántos platillos se enseñan de entrada: con una carta larga, la lista no debe dejar el menú varias pantallas abajo. */
 export const PLATILLOS_A_LA_VISTA = 5;
 
@@ -31,7 +39,7 @@ export function PorRevisar({
   const pendientes = useMemo(
     () =>
       platillos
-        .map((p) => ({ id: p.id, nombre: p.nombre, llenos: p.alergenos.length >= TOPES.sugeridos, preguntas: preguntasDe(p) }))
+        .map((p) => ({ id: p.id, nombre: p.nombre, llenos: p.alergenos.length >= TOPES.sugeridos, preguntas: loQueFalta(p) }))
         .filter((p) => p.preguntas.length > 0),
     [platillos],
   );

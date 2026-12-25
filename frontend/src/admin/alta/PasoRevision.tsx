@@ -89,7 +89,7 @@ interface PropsFila extends Respuestas {
   etiquetaEscrita: Pendiente;
   onEscribir: (clave: string, campo: CampoChips, pendiente: Pendiente) => void;
   onCambiar: (clave: string, cambios: Partial<PlatilloBorrador>) => void;
-  onAlergenos: (clave: string, alergenos: string[]) => void;
+  onAlergenos: (clave: string, alergenos: string[], escritas?: string[]) => void;
   onSalirDeUnCampo: (clave: string) => void;
   /** Los avisos de esta fila cambiaron: dice si quedaron a la vista. */
   onAvisos: (platillo: PlatilloBorrador, aLaVista: boolean) => void;
@@ -228,7 +228,7 @@ const FilaPlatillo = memo(function FilaPlatillo({
           tono="alergeno"
           valores={platillo.alergenos}
           sugerencias={ALERGENOS_COMUNES}
-          alCambiar={(alergenos) => onAlergenos(clave, alergenos)}
+          alCambiar={(alergenos, escritas) => onAlergenos(clave, alergenos, escritas)}
           pendiente={alergenoEscrito}
           alEscribir={(p) => onEscribir(clave, 'alergenos', p)}
           idCampo={`${idBase}-${llaveChips(clave, 'alergenos')}`}
@@ -244,6 +244,11 @@ const FilaPlatillo = memo(function FilaPlatillo({
           idCampo={`${idBase}-${llaveChips(clave, 'etiquetas')}`}
         />
       </div>
+      {errorDe('alergenos') && (
+        <p className={c.mensajeError} role="alert">
+          {errorDe('alergenos')}
+        </p>
+      )}
       <AvisosDeAlergenos
         puestas={platillo.puestas}
         choques={contradicciones(platillo.alergenos, platillo.etiquetas)}
@@ -386,7 +391,8 @@ export default function PasoRevision({
   );
   const onQuitar = useCallback((clave: string) => alCambiar((b) => operaciones.quitarPlatillo(b, clave)), [alCambiar]);
   const onAlergenos = useCallback(
-    (clave: string, alergenos: string[]) => alCambiar((b) => operaciones.cambiarAlergenos(b, clave, alergenos)),
+    (clave: string, alergenos: string[], escritas?: string[]) =>
+      alCambiar((b) => operaciones.cambiarAlergenos(b, clave, alergenos, escritas)),
     [alCambiar],
   );
   const onSalirDeUnCampo = useCallback(
@@ -431,10 +437,10 @@ export default function PasoRevision({
           const escrito = escritos.get(llave);
           if (!escrito?.texto) continue;
           const r = confirmarPendiente(p[campo], escrito);
-          if (r.valores !== p[campo]) {
+          if (r.escritas.length > 0) {
             siguiente =
               campo === 'alergenos'
-                ? operaciones.cambiarAlergenos(siguiente, p.clave, r.valores)
+                ? operaciones.cambiarAlergenos(siguiente, p.clave, r.valores, r.escritas)
                 : operaciones.editarPlatillo(siguiente, p.clave, { etiquetas: r.valores });
           }
           siguientes.set(llave, r.pendiente);
@@ -455,6 +461,7 @@ export default function PasoRevision({
     const conTeclado = !tocados();
     const yaVistas = conTeclado ? vistas.current : vistasAlTocar.current;
     const { siguiente, rechazadas, primero } = agregarLoEscrito();
+    const porCorregir = siguiente === borrador ? problemas : validar(siguiente);
     const platillos = siguiente.categorias.flatMap((categoria) => categoria.platillos);
     const sinVer = platillos.filter((p) => marcasPorVer(p).some((m) => !yaVistas.get(p.clave)?.includes(m)));
     const seContradice = platillos.some((p) => contradicciones(p.alergenos, p.etiquetas).length > 0);
@@ -468,8 +475,8 @@ export default function PasoRevision({
       setCerradas((actual) => new Set([...actual].filter((clave) => !rechazadas.has(clave))));
       setPorEnfocar({ id: primero });
     }
-    if (problemas.length > 0) setIntentoAvanzar(true);
-    if (problemas.length > 0 || primero || detener) return;
+    if (porCorregir.length > 0) setIntentoAvanzar(true);
+    if (porCorregir.length > 0 || primero || detener) return;
     alContinuar();
   }
 

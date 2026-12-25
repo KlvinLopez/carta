@@ -19,13 +19,17 @@ export interface Pendiente {
 
 export const SIN_PENDIENTE: Pendiente = { texto: '', aviso: null, rechazado: false };
 
-/** Parte lo escrito y lo suma a `valores`. Nada se recorta: lo que no cabe sale en `fuera`, con su aviso. */
+/**
+ * Parte lo escrito y lo suma a `valores`. Nada se recorta: lo que no cabe sale en `fuera`, con su aviso. `escritas` son las que
+ * tecleó y quedaron, también las que ya estaban: la persona dijo que van.
+ */
 function incorporar(valores: string[], crudo: string) {
   // «Lácteos, huevo» pegado de una vez se parte en dos chips.
   const partes = crudo.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
   const nuevos = [...valores];
   const avisos: string[] = [];
   const fuera: string[] = [];
+  const escritas: string[] = [];
   for (const parte of partes) {
     const clave = normalizarClave(parte);
     if (!clave) {
@@ -36,16 +40,18 @@ function incorporar(valores: string[], crudo: string) {
       avisos.push(`«${parte.slice(0, 20)}…» es muy largo (máximo ${TOPES.claveLargo} letras): acórtalo o sepáralo con comas.`);
       fuera.push(parte);
     } else if (nuevos.includes(clave)) {
-      // repetida: se ignora en silencio
+      escritas.push(clave);
     } else if (nuevos.length >= TOPES.sugeridos) {
       avisos.push(`Máximo ${TOPES.sugeridos} por platillo: «${parte}» no se agregó.`);
       fuera.push(parte);
     } else {
       nuevos.push(clave);
+      escritas.push(clave);
     }
   }
   return {
     valores: nuevos.length === valores.length ? valores : nuevos,
+    escritas,
     fuera,
     aviso: avisos.join(' ') || null,
   };
@@ -65,10 +71,14 @@ function sinElComienzoDe(texto: string, clave: string): string | null {
  * Al guardar o pasar de paso: lo que se puede usar se vuelve chip; lo demás se queda escrito, con su aviso, y quien
  * guarda no debe seguir (`pendiente.rechazado`).
  */
-export function confirmarPendiente(valores: string[], pendiente: Pendiente): { valores: string[]; pendiente: Pendiente } {
+export function confirmarPendiente(
+  valores: string[],
+  pendiente: Pendiente,
+): { valores: string[]; escritas: string[]; pendiente: Pendiente } {
   const r = incorporar(valores, pendiente.texto);
   return {
     valores: r.valores,
+    escritas: r.escritas,
     pendiente: r.fuera.length === 0 ? SIN_PENDIENTE : { texto: r.fuera.join(', '), aviso: r.aviso, rechazado: true },
   };
 }
@@ -87,7 +97,8 @@ export function EditorChips({
   etiqueta: string;
   valores: string[];
   sugerencias: string[];
-  alCambiar: (valores: string[]) => void;
+  /** `escritas`: las que se acaban de teclear, también si ya estaban. */
+  alCambiar: (valores: string[], escritas?: string[]) => void;
   pendiente: Pendiente;
   alEscribir: (pendiente: Pendiente) => void;
   tono: 'alergeno' | 'etiqueta';
@@ -106,7 +117,7 @@ export function EditorChips({
   // Enter, coma y «Agregar» hacen lo que al guardar: lo que cabe se vuelve chip y lo demás se queda escrito.
   function agregar(coma = '') {
     const r = incorporar(valores, texto);
-    if (r.valores !== valores) alCambiar(r.valores);
+    if (r.escritas.length > 0) alCambiar(r.valores, r.escritas);
     // La coma tecleada se conserva: sin ella, lo siguiente se pegaría a lo que no entró.
     alEscribir({ texto: r.fuera.length > 0 ? r.fuera.join(', ') + coma : '', aviso: r.aviso, rechazado: false });
   }

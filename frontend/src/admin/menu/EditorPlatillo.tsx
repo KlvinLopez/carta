@@ -4,7 +4,6 @@ import { Boton } from '../../compartido/componentes';
 import { HojaInferior } from '../../compartido/componentes/HojaInferior';
 import { ErrorApi } from '../../compartido/http';
 import { leerPrecio } from '../alta/borrador';
-import { TOPES } from '../alta/tipos';
 import { AreaTexto, Campo } from '../alta/Campo';
 import { confirmarPendiente, EditorChips, SIN_PENDIENTE } from '../alta/EditorChips';
 import { AvisosDeAlergenos } from './AvisosDeAlergenos';
@@ -12,17 +11,17 @@ import {
   cambiarAlergenos,
   contradicciones,
   esDelDueno,
+  loQueCambio,
   mismasRespuestas,
   quedaElAlergeno,
   quedaLaEtiqueta,
   respuestasPorGuardar,
   revisar,
-  sinResolver,
+  sinLugar,
   type Marcas,
 } from './loEscrito';
 import c from './Menu.module.css';
 import alta from '../alta/Alta.module.css';
-import { nombreDeClave } from '../../comensal/menu/filtros';
 import { Miniatura } from './Miniatura';
 import { TOPES_MENU, type CambiosPlatillo, type Categoria, type Platillo, type PlatilloNuevo } from './tipos';
 import { useBotonesFijos } from './useBotonesFijos';
@@ -166,9 +165,8 @@ export function EditorPlatillo({
     if (guardando) return;
     const conAlergenos = confirmarPendiente(marcas.alergenos, alergenoEscrito);
     const conEtiquetas = confirmarPendiente(etiquetas, etiquetaEscrita);
-    const revisadas = revisar(cambiarAlergenos(marcas, conAlergenos.valores, textos), textos);
+    const revisadas = revisar(cambiarAlergenos(marcas, conAlergenos.valores, textos, conAlergenos.escritas), textos);
     const estabaALaVista = revisadas.puestas.every((p) => vistas.current.has(p.alergeno));
-    vistas.current = new Set(revisadas.puestas.map((p) => p.alergeno));
     const conTeclado = !tocados();
     if (!conTeclado) fijar();
     setMarcas(revisadas);
@@ -188,15 +186,15 @@ export function EditorPlatillo({
     if (Object.keys(problemas).length > 0 || valor === null) return;
     if (porCorregir) return;
     const seContradice = contradicciones(revisadas.alergenos, conEtiquetas.valores).length > 0;
-    if (pegado() || seContradice || !estabaALaVista) return setDetenido({ conTeclado });
-    const [sinLugar] = sinResolver(textos, revisadas.alergenos, revisadas.noLoLleva);
-    if (sinLugar) {
-      const cual = nombreDeClave(sinLugar.alergeno);
-      return setErrores({ general: `Ya hay ${TOPES.sugeridos} alérgenos y falta marcar ${cual}: quita uno que no lleve.` });
+    if (pegado() || seContradice || !estabaALaVista) {
+      // Sólo aquí se dan por vistas: es lo que lleva los avisos a la pantalla. Con otro error, el foco va a otra parte.
+      vistas.current = new Set(revisadas.puestas.map((p) => p.alergeno));
+      return setDetenido({ conTeclado });
     }
+    const falta = sinLugar(revisadas, textos);
+    if (falta) return setErrores({ general: falta });
     setDetenido(null);
 
-    const respuestas = respuestasPorGuardar(revisadas);
     const completo = {
       nombre: limpio,
       descripcion: descripcion.trim() || null,
@@ -204,25 +202,10 @@ export function EditorPlatillo({
       categoria_id: categoria || null,
       alergenos: revisadas.alergenos,
       etiquetas: conEtiquetas.valores,
+      no_lo_lleva: respuestasPorGuardar(revisadas),
     };
-    let datos: PlatilloNuevo | CambiosPlatillo = respuestas.length > 0 ? { ...completo, no_lo_lleva: respuestas } : completo;
-    if (abierto) {
-      // Sólo viajan los campos que cambiaron: un PATCH nunca pisa lo que otro editó mientras tanto.
-      const cambios: CambiosPlatillo = {};
-      if (completo.nombre !== abierto.nombre) cambios.nombre = completo.nombre;
-      if (completo.descripcion !== (abierto.descripcion ?? null)) cambios.descripcion = completo.descripcion;
-      if (completo.precio !== Number(abierto.precio)) cambios.precio = completo.precio;
-      if (completo.categoria_id !== (abierto.categoria_id ?? null)) cambios.categoria_id = completo.categoria_id;
-      if (!mismos(completo.alergenos, abierto.alergenos)) cambios.alergenos = completo.alergenos;
-      if (!mismos(completo.etiquetas, abierto.etiquetas)) cambios.etiquetas = completo.etiquetas;
-      // Un servidor que no las manda tampoco las acepta (la versión anterior, tras una marcha atrás).
-      if (abierto.no_lo_lleva && !mismasRespuestas(respuestas, abierto.no_lo_lleva)) cambios.no_lo_lleva = respuestas;
-      if (Object.keys(cambios).length === 0) {
-        alCerrar();
-        return;
-      }
-      datos = cambios;
-    }
+    const datos: PlatilloNuevo | CambiosPlatillo = abierto ? loQueCambio(completo, abierto) : completo;
+    if (abierto && Object.keys(datos).length === 0) return alCerrar();
     setGuardando(true);
     try {
       await alGuardar(datos, abierto);
@@ -343,7 +326,7 @@ export function EditorPlatillo({
             etiqueta="Alérgenos"
             valores={marcas.alergenos}
             sugerencias={ALERGENOS_COMUNES}
-            alCambiar={(valores) => setMarcas(cambiarAlergenos(marcas, valores, textos))}
+            alCambiar={(valores, escritas) => setMarcas(cambiarAlergenos(marcas, valores, textos, escritas))}
             pendiente={alergenoEscrito}
             alEscribir={setAlergenoEscrito}
             tono="alergeno"
@@ -353,7 +336,7 @@ export function EditorPlatillo({
             etiqueta="Etiquetas"
             valores={etiquetas}
             sugerencias={ETIQUETAS_COMUNES}
-            alCambiar={setEtiquetas}
+            alCambiar={(valores) => setEtiquetas(valores)}
             pendiente={etiquetaEscrita}
             alEscribir={setEtiquetaEscrita}
             tono="etiqueta"

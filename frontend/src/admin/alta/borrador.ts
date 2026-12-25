@@ -5,6 +5,7 @@ import {
   quedaLaEtiqueta,
   respuestasPorGuardar,
   revisar,
+  sinLugar,
   type Contradiccion,
   type Marcas,
   type Textos,
@@ -181,11 +182,11 @@ export function leerPrecio(texto: string): number | null {
 export interface Problema {
   /** `clave` de la categoría o del platillo con el problema; `''` si es del borrador entero. */
   clave: string;
-  campo: 'nombre' | 'precio' | 'descripcion' | 'categoria' | 'variante';
+  campo: 'nombre' | 'precio' | 'descripcion' | 'categoria' | 'variante' | 'alergenos';
   mensaje: string;
 }
 
-/** Lo que impide confirmar: el servidor rechazaría estos casos con 422. */
+/** Lo que impide confirmar: el servidor rechazaría estos casos con 422, o se publicaría un alérgeno sin decirlo. */
 export function validar(borrador: Borrador): Problema[] {
   const problemas: Problema[] = [];
   // Una categoría sin nombre y sin platillos se descarta al confirmar: no estorba.
@@ -244,6 +245,8 @@ export function validar(borrador: Borrador): Problema[] {
           break;
         }
       }
+      const falta = sinLugar(p, textosDe(p));
+      if (falta) problemas.push({ clave: p.clave, campo: 'alergenos', mensaje: falta });
     }
   }
   if (platillos === 0 && efectivas.length > 0) {
@@ -363,8 +366,8 @@ export const operaciones = {
     return cambiarUno(b, clave, (p) => ({ ...p, ...cambios }));
   },
   /** El dueño cambió los chips: quitar uno que el texto nombra vale como «No lo lleva» (regla 7). */
-  cambiarAlergenos(b: Borrador, clave: string, alergenos: string[]): Borrador {
-    return cambiarUno(b, clave, (p) => ({ ...p, ...cambiarAlergenos(p, alergenos, textosDe(p)) }));
+  cambiarAlergenos(b: Borrador, clave: string, alergenos: string[], escritas?: string[]): Borrador {
+    return cambiarUno(b, clave, (p) => ({ ...p, ...cambiarAlergenos(p, alergenos, textosDe(p), escritas) }));
   },
   /** «Lleva huevo» o «Es vegano» (AC-47.11). */
   escoger(b: Borrador, clave: string, x: Contradiccion, lleva: boolean): Borrador {

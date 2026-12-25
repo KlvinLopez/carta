@@ -12,7 +12,8 @@
  *
  * Comprueba lo que jsdom no puede: que la lista de lo publicado trae **exactamente** los cinco platillos de la semilla; que
  * al tocar «Guardar» con una marca que no se había visto no se guarda, el botón sigue debajo del dedo y un doble toque
- * tampoco guarda ni contesta por el dueño; lo mismo en la revisión del PDF, donde «Continuar» queda muy abajo del platillo;
+ * tampoco guarda ni contesta por el dueño, ni Enter guarda una que quedaba fuera de la vista; que lo que marcó otra pantalla
+ * con el editor abierto no se borra; lo mismo del botón en la revisión del PDF, donde «Continuar» queda muy abajo del platillo;
  * que un «No lo lleva» dado ahí sigue contestado tras confirmar; que marcar agotado no espera a nada; que lo contestado no
  * sale en la carta; y que todo cabe a 320 y 390 px con el texto al 100 y al 200 %.
  */
@@ -29,7 +30,7 @@ if (capturas) mkdirSync(capturas, { recursive: true });
 const fallos = [];
 let comprobaciones = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 43;
+const PASOS = 47;
 function comprobar(nombre, condicion, detalle = '') {
   comprobaciones += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -284,6 +285,54 @@ async function main() {
     comprobar('al escoger, se guarda lo escogido', JSON.stringify([nuevo?.alergenos, nuevo?.etiquetas, nuevo?.no.map((x) => x.alergeno)]) === '[["huevo"],[],["lacteos"]]', JSON.stringify(nuevo));
     // @ac AC-47.9
     comprobar('y la lista no vuelve a preguntar por lo contestado', (await lista.count()) === 0);
+
+    await pagina.getByRole('button', { name: 'Agregar platillo' }).first().tap();
+    await ve(hoja);
+    const chip = async (texto) => {
+      await hoja.getByRole('textbox', { name: 'Alérgenos' }).fill(texto);
+      await hoja.getByRole('textbox', { name: 'Alérgenos' }).press('Enter');
+    };
+    const precio = hoja.getByRole('textbox', { name: 'Precio' });
+    await hoja.getByRole('textbox', { name: 'Nombre' }).fill('Hot cakes');
+    // Antes que el texto: con ese chip puesto, los lácteos cuentan como marcados y no se marcan aparte.
+    await chip('crema de cacahuate');
+    await chip('cacahuate');
+    await descripcion.fill('Con mantequilla y crema de cacahuate');
+    await hoja.getByRole('button', { name: /Quitar Crema de cacahuate/ }).tap();
+    await precio.fill('ochenta');
+    await precio.press('Tab');
+    // @ac AC-47.6
+    comprobar('quitar «Crema de cacahuate» no contesta por la mantequilla: Lácteos se marca y dice por qué', /Marcamos Lácteos porque escribiste "mantequilla"/.test(await avisos.innerText()), await avisos.innerText());
+    await esperar(RATO_MS);
+    escrituras.length = 0;
+    await precio.press('Enter');
+    await ve(hoja.getByText(/Escribe un precio válido/));
+    await precio.fill('80');
+    await esperar(RATO_MS);
+    await precio.press('Enter');
+    await esperar(300);
+    const cajaAviso = await avisos.getByRole('listitem').first().boundingBox();
+    // @ac AC-47.20
+    comprobar('con Enter no se guarda una marca que quedaba fuera de la vista: la enseña', escrituras.length === 0 && cajaAviso.y >= 0 && cajaAviso.y + cajaAviso.height <= 844, `${escrituras.length} escrituras; ${JSON.stringify(cajaAviso)}`);
+    await esperar(RATO_MS);
+    await guardar.tap();
+    await hoja.waitFor({ state: 'detached' });
+    const cakes = guardado('Hot cakes');
+    // @ac AC-47.6
+    comprobar('y se guarda sin un «No lo lleva» que nadie dio', JSON.stringify([cakes?.alergenos, cakes?.no]) === '[["cacahuate","lacteos"],[]]', JSON.stringify(cakes));
+
+    // Con el editor abierto, otra pantalla lo pasa a otra categoría y le marca Cacahuate.
+    const mole = 'Mole negro de Oaxaca';
+    await pagina.getByRole('button', { name: `Editar ${mole}` }).tap();
+    await ve(hoja);
+    servidor.sql(`update platillo p set alergenos = alergenos || '["cacahuate"]'::jsonb, categoria_id = (select c.id from categoria_menu c where c.restaurante_id = p.restaurante_id and c.id <> p.categoria_id order by c.orden limit 1) where nombre = '${mole}'`);
+    await chip('ajonjolí');
+    await esperar(RATO_MS);
+    await hoja.getByRole('button', { name: 'Guardar cambios' }).tap();
+    await hoja.waitFor({ state: 'detached' }).catch(() => {});
+    const conLosDos = guardado(mole).alergenos;
+    // @ac AC-47.5
+    comprobar('lo que marcó otra pantalla no se borra, aunque lo haya cambiado de categoría', ['cacahuate', 'ajonjoli'].every((a) => conLosDos.includes(a)), JSON.stringify(conLosDos));
 
     console.log('5. La revisión del PDF');
     // El borrador es el de la semilla (el PDF de prueba, leído) más una torta con sus rellenos.

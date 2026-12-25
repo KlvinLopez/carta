@@ -14,6 +14,7 @@ import json
 import logging
 import time
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -1711,3 +1712,39 @@ async def test_una_respuesta_no_rehace_el_menu_publico(
         await cache_menu.esperar_purgas()
         assert (cache_menu.obtener(restaurante.slug) is None) is se_olvida, cambios
         assert (len(cloudflare.peticiones) > antes) is se_olvida, cambios
+
+
+@pytest.mark.ac("AC-47.7")
+async def test_una_respuesta_no_mueve_ni_la_hora_ni_la_version_del_menu_publico(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    platillo: Platillo,
+    cabecera_operador: dict[str, str],
+    cloudflare: CloudflareFalso,
+) -> None:
+    """Con la copia ya vencida: si `actualizado_en` cambiara, cualquiera sabría que se contestó algo."""
+    ruta = f"{A}/platillos/{platillo.id}"
+    menu, detalle = f"/api/v1/p/menu/{restaurante.slug}", f"/api/v1/p/platillos/{platillo.id}"
+    # Horas de antes: la prueba es una sola transacción y en ella `now()` no se mueve. La del menú es
+    # la más reciente de las del restaurante y sus platillos.
+    for fila in (restaurante, platillo):
+        fila.actualizado_en = datetime(2026, 1, 1, tzinfo=UTC)
+    await sesion.commit()
+    cache_menu.vaciar()
+    version = (await cliente.get(menu)).headers["etag"]
+    antes = (await cliente.get(detalle)).json()
+    for respuestas in ([HUEVO], []):
+        respuesta = await cliente.patch(
+            ruta, json={"no_lo_lleva": respuestas}, headers=cabecera_operador
+        )
+        assert respuesta.json()["no_lo_lleva"] == respuestas, respuesta.text
+        cache_menu.vaciar()
+        otra = await cliente.get(menu, headers={"If-None-Match": version})
+        assert otra.status_code == 304, otra.text
+        assert (await cliente.get(detalle)).json() == antes
+    # Lo que sí se publica, sí la mueve.
+    await cliente.patch(ruta, json={"alergenos": ["huevo"]}, headers=cabecera_operador)
+    cache_menu.vaciar()
+    publico = await cliente.get(menu, headers={"If-None-Match": version})
+    assert publico.status_code == 200

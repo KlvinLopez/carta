@@ -2,7 +2,7 @@
 // con algo que se contradice (Spec 009, AC-47.8, .11 y .20). Las reglas, en `admin/menu/loEscrito.test.ts`.
 import { readFileSync } from 'node:fs';
 
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -155,6 +155,69 @@ describe('T-4.84 · al editar en la revisión', () => {
   });
 });
 
+describe('T-4.84 · una marca que el dueño escribe a mano ya es suya', () => {
+  // @ac AC-47.5 AC-47.8
+  it('también la que se marcó al leer la carta: no se va al cambiar el texto', async () => {
+    const { u } = montar(carta({ descripcion: 'Con mayonesa' }, { descripcion: 'Con mayonesa' }));
+    const chip = within(fila('Taco 1')).getByRole('textbox', { name: 'Alérgenos' });
+    await u.type(chip, 'huevo{Enter}');
+    for (const taco of ['Taco 1', 'Taco 2']) {
+      await u.clear(descripcion(taco));
+      await u.type(descripcion(taco), 'Con aderezo de la casa');
+      await u.tab();
+    }
+    expect(alergenos('Taco 1')).toEqual(['Huevo']);
+    expect(alergenos('Taco 2')).toEqual([]);
+  });
+
+  // @ac AC-47.5
+  it('y si quedó escrita sin «Agregar» al seguir', async () => {
+    const { u, estado, volver } = montar(carta({ descripcion: 'Con mayonesa' }));
+    await u.type(within(fila('Taco 1')).getByRole('textbox', { name: 'Alérgenos' }), 'huevo');
+    await u.click(continuar());
+    expect(estado.continuar).toHaveBeenCalledTimes(1);
+    volver();
+    await u.clear(descripcion('Taco 1'));
+    await u.tab();
+    expect(alergenos('Taco 1')).toEqual(['Huevo']);
+  });
+});
+
+describe('T-4.84 · sin lugar para otra marca', () => {
+  const FALTA = 'Ya hay 30 alérgenos y falta marcar Huevo: quita uno que no lleve.';
+  const llenos = (n: number) => Array.from({ length: n }, (_, i) => `cosa_${i}`);
+
+  // @ac AC-47.8 AC-47.20
+  it('no se sigue: lo dice en su fila, como el editor; al quitar uno, la marca se enseña y se sigue', async () => {
+    const { u, estado } = montar(carta({ descripcion: 'Con mayonesa', alergenos_sugeridos: llenos(30) }));
+    expect(within(fila('Taco 1')).getByRole('alert')).toHaveTextContent(FALTA);
+    await u.click(continuar());
+    expect(estado.continuar).not.toHaveBeenCalled();
+    expect(screen.getByText(/Antes de seguir, corrige 1 detalle/)).toBeVisible();
+    await u.click(within(fila('Taco 1')).getByRole('button', { name: /Quitar Cosa 7 / }));
+    expect(within(fila('Taco 1')).queryByRole('alert')).not.toBeInTheDocument();
+    pasaUnRato();
+    await u.click(continuar());
+    expect(antes()).toHaveTextContent('Marcamos Huevo');
+    pasaUnRato();
+    await u.click(continuar());
+    expect(estado.continuar).toHaveBeenCalledTimes(1);
+    expect(alergenos('Taco 1')).toHaveLength(30);
+    expect(alergenos('Taco 1')).toContain('Huevo');
+  });
+
+  // @ac AC-47.20
+  it('ni aunque lo último que cupo se escribiera sin «Agregar»', async () => {
+    const { u, estado } = montar(carta({ alergenos_sugeridos: llenos(29) }));
+    await u.type(within(fila('Taco 1')).getByRole('textbox', { name: 'Alérgenos' }), 'soya');
+    // Con el cursor todavía en el campo no se ha revisado nada.
+    fireEvent.change(descripcion('Taco 1'), { target: { value: 'Con mayonesa' } });
+    fireEvent.click(continuar());
+    expect(estado.continuar).not.toHaveBeenCalled();
+    expect(within(fila('Taco 1')).getByRole('alert')).toHaveTextContent(FALTA);
+  });
+});
+
 describe('T-4.84 · «Continuar»', () => {
   // @ac AC-47.20
   it('con una marca que aparece con ese toque no avanza: la enseña junto al botón; uno pegado no cuenta y el siguiente sí', async () => {
@@ -289,8 +352,8 @@ describe('T-4.84 · «Continuar»', () => {
 });
 
 describe('T-4.84 · al confirmar', () => {
-  // @ac AC-47.6 AC-47.8
-  it('viajan los «No lo lleva», y un fallo que no es el de la carta borrada no los pierde', async () => {
+  /** Hasta «Confirmar», con Lácteos quitado del primer platillo y «Taco 2» con otro nombre. */
+  async function hastaConfirmar() {
     const sim = crearServicioSimulado({ consultasAntesDeTerminar: 0, resultado: carta({ descripcion: 'Con queso' }, { descripcion: 'Con sal' }) as never });
     const u = userEvent.setup();
     render(
@@ -305,15 +368,51 @@ describe('T-4.84 · al confirmar', () => {
     await u.click(await screen.findByRole('button', { name: 'Revisar mi carta' }, { timeout: 10_000 }));
     await screen.findByRole('heading', { name: 'Revisa tu carta' });
     await u.click(within(fila('Taco 1')).getByRole('button', { name: /Lácteos/ }));
+    await u.type(within(fila('Taco 2')).getByLabelText('Platillo'), ' corregido');
     await u.click(continuar());
-    sim.fallarUnaVez('confirmarImportacion', new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos lo que buscas.'));
     const confirmar = await screen.findByRole('button', { name: 'Confirmar y crear mi menú' });
+    const enviadas = () =>
+      sim.llamadas.filter((l) => l.metodo === 'confirmarImportacion').map((l) => l.argumentos.at(-1) as ReturnType<typeof aResultado>);
+    return { sim, u, confirmar, enviadas };
+  }
+  const LA_MIA = [{ alergeno: 'lacteos', trozo: 'Con queso', categoria: 0, platillo: 0 }];
+
+  // @ac AC-47.6 AC-47.8
+  it('viajan los «No lo lleva», y un fallo que no es el de la carta borrada no los pierde', async () => {
+    const { sim, u, confirmar, enviadas } = await hastaConfirmar();
+    sim.fallarUnaVez('confirmarImportacion', new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos lo que buscas.'));
     await u.click(confirmar);
     await screen.findByText('No encontramos lo que buscas.');
     await u.click(confirmar);
     await screen.findByRole('heading', { name: '¿Cuántas mesas tienes?' });
-    const [, cuerpo] = sim.ultima('confirmarImportacion')!.argumentos as [string, ReturnType<typeof aResultado>];
-    expect(cuerpo.no_lo_lleva).toEqual([{ alergeno: 'lacteos', trozo: 'Con queso', categoria: 0, platillo: 0 }]);
+    expect(enviadas().at(-1)!.no_lo_lleva).toEqual(LA_MIA);
+  }, 20_000);
+
+  // @ac AC-47.6
+  it('tras una marcha atrás el servidor no conoce la clave: la carta corregida se crea sin ella', async () => {
+    const { sim, u, confirmar, enviadas } = await hastaConfirmar();
+    const errores = [{ campo: 'body.no_lo_lleva', mensaje: 'Extra inputs are not permitted', tipo: 'extra_forbidden' }];
+    sim.fallarUnaVez('confirmarImportacion', new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Revisa los datos.', { errores }));
+    await u.click(confirmar);
+    await screen.findByRole('heading', { name: '¿Cuántas mesas tienes?' });
+    const [primera, segunda, ...mas] = enviadas();
+    expect(mas).toEqual([]);
+    expect(primera!.no_lo_lleva).toEqual(LA_MIA);
+    expect(segunda).toEqual({ ...primera, no_lo_lleva: undefined });
+    expect(segunda!.categorias[0]!.platillos.map((p) => [p.nombre, p.alergenos_sugeridos])).toEqual([['Taco 1', []], ['Taco 2 corregido', []]]);
+  }, 20_000);
+
+  // @ac AC-47.6
+  it('otro 422 se dice, y al volver sigue todo lo corregido', async () => {
+    const { sim, u, confirmar, enviadas } = await hastaConfirmar();
+    const errores = [{ campo: 'body.categorias.0.nombre', mensaje: 'x', tipo: 'string_too_long' }];
+    sim.fallarUnaVez('confirmarImportacion', new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Revisa los datos.', { errores }));
+    await u.click(confirmar);
+    await screen.findByText('Revisa los datos.');
+    expect(enviadas()).toHaveLength(1);
+    await u.click(screen.getByRole('button', { name: 'Seguir editando' }));
+    expect(alergenos('Taco 1')).toEqual([]);
+    expect(fila('Taco 2 corregido')).toBeVisible();
   }, 20_000);
 });
 

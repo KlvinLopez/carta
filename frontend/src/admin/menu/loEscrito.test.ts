@@ -1,7 +1,8 @@
 // T-4.84: qué marca, qué pregunta y qué recuerda el panel (Spec 009, reglas 5 a 9). Qué palabras nombran un alérgeno se prueba
 // en `compartido/alergenos/texto.test.ts`; aquí sólo se usan las que no admiten duda.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { EXCEPCIONES, PALABRAS } from '../../compartido/alergenos/lista';
 import openapi from '../../mocks/openapi.json';
 import {
   cambiarAlergenos,
@@ -19,7 +20,9 @@ import {
   quedaLaEtiqueta,
   respuestasPorGuardar,
   revisar,
+  seMezcla,
   siLoLleva,
+  sinLugar,
   sinResolver,
   sobreLoDeHoy,
   type Marcas,
@@ -83,6 +86,17 @@ describe('T-4.84 · revisar: marcar lo que el texto nombra y quitar lo que ya no
     const m = revisar(marcas({ alergenos: llenas }), ['queso, huevo']);
     expect(m.alergenos).toEqual([...llenas, 'lacteos']);
     expect(sinResolver(['queso, huevo'], m.alergenos, []).map((x) => x.alergeno)).toEqual(['huevo']);
+    expect(sinLugar(m, ['queso, huevo'])).toBe('Ya hay 30 alérgenos y falta marcar Huevo: quita uno que no lleve.');
+    // Con lugar no falta nada: se marca al salir del campo.
+    expect(sinLugar(marcas({ alergenos: llenas }), ['queso, huevo'])).toBeNull();
+  });
+
+  // @ac AC-47.5
+  it('una marca del panel que el dueño vuelve a escribir ya es suya, y las demás del panel no', () => {
+    const puesta = revisar(marcas(), ['con queso, mayonesa']);
+    const con = cambiarAlergenos(puesta, puesta.alergenos, ['con queso, mayonesa'], ['huevo']);
+    expect(con.puestas.map((p) => p.alergeno)).toEqual(['lacteos']);
+    expect(revisar(con, ['con salsa']).alergenos).toEqual(['huevo']);
   });
 });
 
@@ -106,6 +120,13 @@ describe('T-4.84 · «No lo lleva» vale por el trozo', () => {
     ['el trozo crece', 'Elote, mayonesa de chile pasilla con ajo'],
     ['aparece otro', 'Elote, mayonesa de chile pasilla, mayonesa'],
   ])('vuelve a preguntar si %s', (_, texto) => expect(pregunta(texto, vegana)).toEqual(['huevo']));
+
+  // @ac AC-47.6
+  it('a propósito: el mismo trozo repetido en otro sitio no se vuelve a preguntar; es la misma palabra y ya la contestó', () => {
+    const contestada = no('huevo', 'Con mayonesa, papas');
+    expect(pregunta('Con mayonesa, papas, con mayonesa', contestada)).toEqual([]);
+    expect(sinResolver(['Con mayonesa', 'Papas. Con mayonesa'], [], contestada)).toEqual([]);
+  });
 
   // @ac AC-47.6
   it('sólo enseña las palabras del trozo nuevo, y vale para ese alérgeno', () => {
@@ -171,6 +192,31 @@ describe('T-4.84 · «No lo lleva» vale por el trozo', () => {
   });
 
   // @ac AC-47.6
+  it.each([
+    ['crema_de_cacahuate', ['cacahuate']],
+    ['leche_de_almendra', ['frutos_secos']],
+    ['harina_de_maiz', []],
+    ['huevo_y_kiwi', ['huevo']],
+    ['queso_fresco', ['lacteos']],
+    ['kiwi', []],
+  ])('quitar «%s» contesta sólo por lo que dice', (marca, contesta) => {
+    const textos = ['Con mantequilla, crema de cacahuate, pan, nuez, mayonesa'];
+    const { noLoLleva } = cambiarAlergenos(marcas({ alergenos: [marca] }), [], textos);
+    expect([...new Set(noLoLleva.map((r) => r.alergeno))]).toEqual(contesta);
+  });
+
+  // @ac AC-47.6
+  it('quitar la marca de cualquier opción de la lista sí contesta por ella', () => {
+    for (const [opcion, lista] of Object.entries(PALABRAS)) {
+      const palabra = lista.split(', ').find((x) => !x.includes(' '))!;
+      expect(cambiarAlergenos(marcas({ alergenos: [opcion] }), [], [palabra]).noLoLleva, opcion).toEqual(
+        expect.arrayContaining([{ alergeno: opcion, trozo: palabra }]),
+      );
+    }
+    expect(Object.keys(EXCEPCIONES).every((opcion) => opcion in PALABRAS)).toBe(true);
+  });
+
+  // @ac AC-47.6
   it('no se guarda la respuesta de algo que quedó marcado, ni más de las que caben', () => {
     expect(respuestasPorGuardar({ alergenos: ['mayonesa_casera'], noLoLleva: vegana })).toEqual([]);
     expect(respuestasPorGuardar({ alergenos: ['soya'], noLoLleva: vegana })).toEqual(vegana);
@@ -179,6 +225,24 @@ describe('T-4.84 · «No lo lleva» vale por el trozo', () => {
     const { PlatilloCambios, PlatilloCrear } = openapi.components.schemas;
     expect(PlatilloCrear.properties.no_lo_lleva.maxItems).toBe(MAXIMO_DE_RESPUESTAS);
     expect(PlatilloCambios.properties.no_lo_lleva.anyOf[0]!.maxItems).toBe(MAXIMO_DE_RESPUESTAS);
+  });
+});
+
+describe('T-4.84 · una carta larga no congela el panel', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('un trozo de mil letras se compara una vez, no una por palabra', () => {
+    const largo = `${'queso y mayonesa y '.repeat(50)} de la casa`;
+    const normalizados: number[] = [];
+    const real = String.prototype.normalize;
+    vi.spyOn(String.prototype, 'normalize').mockImplementation(function (this: string, forma?: string) {
+      if (this.length > 500) normalizados.push(this.length);
+      return real.call(this, forma);
+    });
+    const p = publicado({ descripcion: largo, no_lo_lleva: [{ alergeno: 'huevo', trozo: 'otro' }] });
+    expect(preguntasDe(p)).toHaveLength(2);
+    expect(revisar(marcas(), [largo]).alergenos).toEqual(['lacteos', 'huevo']);
+    expect(normalizados).toHaveLength(1);
   });
 });
 
@@ -303,11 +367,9 @@ describe('T-4.84 · lo que otra pantalla cambió mientras ésta estaba abierta',
   // @ac AC-47.5
   it('uno que otra persona quitó no vuelve; sin cambios de otra persona viaja lo mío tal cual', () => {
     const hoy = publicado({ ...abierto, alergenos: ['gluten'] });
-    expect(sobreLoDeHoy({ alergenos: ['gluten', 'soya', 'lacteos'] }, abierto, hoy).alergenos).toEqual(['gluten', 'lacteos']);
-    expect(sobreLoDeHoy({ alergenos: ['lacteos', 'gluten'], precio: 5 }, abierto, abierto)).toEqual({
-      alergenos: ['gluten', 'lacteos'],
-      precio: 5,
-    });
+    expect(sobreLoDeHoy({ alergenos: ['gluten', 'soya', 'lacteos'] }, abierto, hoy)).toEqual({ alergenos: ['gluten', 'lacteos'] });
+    const mios = { alergenos: ['lacteos', 'gluten'], precio: 5 };
+    expect(sobreLoDeHoy(mios, abierto, abierto)).toBe(mios);
   });
 
   // @ac AC-47.6
@@ -318,6 +380,33 @@ describe('T-4.84 · lo que otra pantalla cambió mientras ésta estaba abierta',
     expect(sobreLoDeHoy({ no_lo_lleva: [...abierto.no_lo_lleva!, mia] }, abierto, hoy)).toEqual({
       no_lo_lleva: [...abierto.no_lo_lleva!, deOtra, mia],
     });
-    expect(sobreLoDeHoy({ no_lo_lleva: [] }, abierto, hoy)).toEqual({ no_lo_lleva: [deOtra] });
+    const loMarque = { alergenos: [...abierto.alergenos, 'huevo'], no_lo_lleva: [] };
+    expect(sobreLoDeHoy(loMarque, abierto, hoy)).toEqual({ ...loMarque, no_lo_lleva: [deOtra] });
   });
+
+  // @ac AC-47.5 AC-47.6
+  it.each<[string, Parameters<typeof sobreLoDeHoy>[0], Partial<typeof abierto>]>([
+    ['mi «No lo lleva» era por otro texto', { alergenos: ['gluten'] }, { descripcion: 'Con mayonesa y crema' }],
+    ['mi texto nombra lo que la otra quitó', { descripcion: 'Con soya' }, { alergenos: ['gluten'] }],
+    ['borro la descripción y el nombre de la otra nombra algo', { descripcion: null }, { nombre: 'Esquites con queso' }],
+    ['mi etiqueta choca con lo que la otra marcó', { etiquetas: ['picante', 'vegano'] }, { alergenos: ['gluten', 'soya', 'camaron'] }],
+  ])('no se escribe si quedaría publicado algo que nadie vio: %s', (_, mios, deLaOtra) => {
+    expect(sobreLoDeHoy(mios, abierto, publicado({ ...abierto, ...deLaOtra }))).toBeNull();
+  });
+
+  // @ac AC-47.6
+  it('un servidor que ya no manda las respuestas no hace dudar de las que se vieron', () => {
+    const hoy = publicado({ ...abierto, no_lo_lleva: undefined, etiquetas: [] });
+    expect(sobreLoDeHoy({ nombre: 'Esquites grandes' }, abierto, hoy)).toEqual({ nombre: 'Esquites grandes' });
+  });
+
+  // @ac AC-47.5
+  it.each<[Parameters<typeof seMezcla>[0], boolean]>([
+    [{ precio: 1, categoria_id: null, disponible: false }, false],
+    [{ nombre: 'x' }, true],
+    [{ descripcion: null }, true],
+    [{ alergenos: [] }, true],
+    [{ etiquetas: [] }, true],
+    [{ no_lo_lleva: [] }, true],
+  ])('%j: ¿espera a saber cómo está hoy? %s', (c, espera) => expect(seMezcla(c)).toBe(espera));
 });

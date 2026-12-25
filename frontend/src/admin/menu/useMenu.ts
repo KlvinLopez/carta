@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ErrorApi } from '../../compartido/http';
-import { cambiosPorRespuesta, contradicciones, preguntasDe, sobreLoDeHoy, type Pregunta } from './loEscrito';
+import { cambiosPorRespuesta, preguntasDe, seMezcla, sobreLoDeHoy, type Pregunta } from './loEscrito';
+import { mandarConRespuestas } from './marchaAtras';
 import { cargarPlatillos, type ServicioMenu } from './servicio';
 import type { CambiosPlatillo, Categoria, Platillo, PlatilloNuevo } from './tipos';
 
@@ -22,7 +23,7 @@ interface ColaReordenado {
 export const MENSAJE_GENERICO = 'No pudimos completar la acción. Inténtalo de nuevo.';
 
 const CAMBIO_EN_OTRA_PANTALLA =
-  'No se guardó: alguien cambió los alérgenos o las etiquetas de este platillo en otra pantalla. Vuelve a cargar esta página.';
+  'No se guardó: alguien cambió este platillo en otra pantalla. Vuelve a cargar esta página para verlo.';
 
 export function mensajeDe(error: unknown): string {
   return error instanceof ErrorApi ? error.message : MENSAJE_GENERICO;
@@ -99,13 +100,15 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
     setPlatillos((ps) => ps.map((p) => (p.id === nuevo.id ? normalizar(nuevo) : p)));
   }, []);
 
-  /** Cómo está hoy en el servidor. `undefined` si ya no está donde lo teníamos (cambió de categoría o se dio de baja). */
+  /** Cómo está hoy en el servidor, aunque otra pantalla lo haya cambiado de categoría. `undefined` si no aparece: **no se escribe**. */
   const releer = useCallback(
     async (id: string): Promise<Platillo | undefined> => {
       const p = refPlatillos.current.find((x) => x.id === id);
       if (!p) return undefined;
-      const { lista } = await cargarPlatillos(servicio, rid, p.activo, undefined, p.categoria_id ?? undefined);
-      const hoy = lista.find((x) => x.id === id);
+      const buscar = async (activo: boolean, categoria?: string) =>
+        (await cargarPlatillos(servicio, rid, activo, undefined, categoria)).lista.find((x) => x.id === id);
+      const hoy =
+        (p.categoria_id ? await buscar(p.activo, p.categoria_id) : undefined) ?? (await buscar(p.activo)) ?? (await buscar(!p.activo));
       return hoy && normalizar(hoy);
     },
     [rid, servicio],
@@ -160,9 +163,13 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
    * como estaba al empezar a editarlo.
    */
   const guardar = useCallback(
-    async (id: string | null, datos: PlatilloNuevo | CambiosPlatillo, abierto: Platillo | null = null): Promise<Platillo> => {
+    async (id: string | null, datos: PlatilloNuevo | CambiosPlatillo, abierto: Platillo | null): Promise<Platillo> => {
       if (id === null) {
-        const creado = normalizar(await servicio.crearPlatillo(rid, datos as PlatilloNuevo));
+        const { no_lo_lleva: respuestas, ...resto } = datos as PlatilloNuevo;
+        // Si la carta que cargó no las trae, el servidor no las conoce (la versión anterior, tras una marcha atrás).
+        const viajan = !!respuestas?.length && refPlatillos.current.every((p) => p.no_lo_lleva !== undefined);
+        const nuevo: PlatilloNuevo = viajan ? { ...resto, no_lo_lleva: respuestas } : resto;
+        const creado = normalizar(await mandarConRespuestas(nuevo, (d) => servicio.crearPlatillo(rid, d)));
         setPlatillos((ps) => [...ps, creado]);
         return creado;
       }
@@ -172,17 +179,13 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
       marcar(id, true);
       try {
         let cambios = datos as CambiosPlatillo;
-        if (abierto && (cambios.alergenos || cambios.etiquetas || cambios.no_lo_lleva)) {
+        if (seMezcla(cambios)) {
           const hoy = await releer(id);
-          if (hoy) {
-            cambios = sobreLoDeHoy(cambios, abierto, hoy);
-            // Lo que otra pantalla marcó puede contradecir lo de ésta, que ya había escogido (AC-47.11).
-            if (contradicciones(cambios.alergenos ?? hoy.alergenos, cambios.etiquetas ?? hoy.etiquetas).length > 0) {
-              throw new ErrorApi(0, 'CAMBIO_EN_OTRA_PANTALLA', CAMBIO_EN_OTRA_PANTALLA);
-            }
-          }
+          const juntos = abierto && hoy && sobreLoDeHoy(cambios, abierto, hoy);
+          if (!juntos) throw new ErrorApi(0, 'CAMBIO_EN_OTRA_PANTALLA', CAMBIO_EN_OTRA_PANTALLA);
+          cambios = juntos;
         }
-        const editado = await servicio.cambiarPlatillo(id, cambios);
+        const editado = await mandarConRespuestas(cambios, (d) => servicio.cambiarPlatillo(id, d));
         reemplazar(editado);
         return editado;
       } finally {

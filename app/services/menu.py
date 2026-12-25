@@ -37,6 +37,7 @@ from uuid import UUID
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.errores import ErrorCarta, mensaje_por_http
 from app.db.models import CategoriaMenu, Platillo, Restaurante
@@ -333,6 +334,8 @@ async def cambiar_platillo(
     for campo, valor in cambios.items():
         setattr(platillo, campo, valor)
     if solo_respuestas:
+        # Conserva la hora: sale en el menú público y diría que se contestó algo (AC-47.7).
+        flag_modified(platillo, "actualizado_en")
         await sesion.commit()
     else:
         await confirmar(sesion, platillo.restaurante_id, cache)

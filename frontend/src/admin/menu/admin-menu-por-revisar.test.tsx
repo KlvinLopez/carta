@@ -159,6 +159,21 @@ describe('T-4.84 · marcar agotado no se detiene por nada de esto', () => {
   });
 
   // @ac AC-47.21
+  it('marcar uno no vuelve a leer los textos de los demás', async () => {
+    const m = await montar(ESQUITES, { nombre: 'Tetelas', descripcion: 'Con quesillo' });
+    let leidas = 0;
+    const real = String.prototype.normalize;
+    vi.spyOn(String.prototype, 'normalize').mockImplementation(function (this: string, forma?: string) {
+      if (String(this) === 'quesillo') leidas += 1;
+      return real.call(this, forma);
+    });
+    await m.u.click(screen.getByRole('switch', { name: /Disponible.*Esquites|Esquites.*Disponible/ }));
+    await waitFor(() => expect(cambios(m)).toHaveLength(1));
+    expect(leidas).toBe(0);
+    expect(nombres()).toEqual(['Esquites', 'Tetelas']);
+  });
+
+  // @ac AC-47.21
   it('con una respuesta en camino también, y ninguna de las dos pisa a la otra', async () => {
     const m = await montar(ESQUITES);
     const real = m.sim.servicio.cambiarPlatillo;

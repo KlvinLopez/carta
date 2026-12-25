@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import { ErrorApi } from '../../compartido/http';
+import { mandarConRespuestas } from '../menu/marchaAtras';
 import c from './Alta.module.css';
 import { aResultado, categoriasConPlatillos, contarPlatillos, preciosPorRevisar, validar, type Borrador } from './borrador';
 import type { ServicioAlta } from './servicio';
@@ -67,7 +68,9 @@ export default function PasoConfirmar({
     setEnviando(true);
     setError(null);
     try {
-      await servicio.confirmarImportacion(restaurante.id, importacion.id, aResultado(borrador));
+      await mandarConRespuestas(aResultado(borrador), (carta) =>
+        servicio.confirmarImportacion(restaurante.id, importacion.id, carta),
+      );
       alConfirmar(false);
     } catch (e) {
       // Nadie la confirmó en 30 días y se borró (T-4.80): el mensaje lo dice el servidor.
