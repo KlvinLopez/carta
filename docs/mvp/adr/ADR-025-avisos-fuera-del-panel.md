@@ -142,7 +142,7 @@ La revisión es la de T-4.29: un solo proceso, cada 5 minutos más lo que tarde 
 | 429 | Espera lo que diga `Retry-After`, una hora como mucho. Mientras, correo |
 | 5xx o sin respuesta | Quizá salió. Sigue la revisión siguiente, como si no confirmara |
 
-Cada teléfono responde sólo por sí mismo, y **cada servicio también**: los tres tienen su propio turno de 8 envíos a la vez, y al que deja vencer 8 plazos seguidos [supuesto] no se le llama más en esa revisión. Un restaurante a cuyo dueño, o a nadie, se le llamó por eso o por falta de tiempo va en la siguiente antes que los que sí tuvieron su turno completo, y después de los que no se alcanzaron.
+Cada teléfono responde sólo por sí mismo, y **cada servicio también**: los tres tienen su propio turno de 8 envíos a la vez, y al que deja vencer 8 plazos seguidos [supuesto] no se le llama más en esa revisión. El restaurante al que por eso, o por falta de tiempo, no se le llamó a nadie conserva su lugar en la fila, igual que los que no se alcanzaron; si sólo faltó llamarle al dueño, va en la siguiente después de ésos y antes que los que en ésta tuvieron su turno completo. **Límite aceptado:** eso reparte los turnos, no el tiempo; con varios restaurantes grandes y un servicio lento, el personal puede gastar los 30 s y a sus dueños no les suena mientras siga así (medido, y cómo se cerraría, en 04 §11, T-4.61).
 
 Lo que no sea un 404 ni un 410 da un evento de Sentry al cerrar los envíos de la revisión: uno por servicio y qué contestó, una vez por hora, con cuántos fueron («12 de 14 envíos») y sin decir de quién. Un servicio que no contesta es uno solo, aparte del de un plazo suelto. Si la ronda se queda sin tiempo antes del turno de un restaurante, el correo sale igual en la siguiente.
 
