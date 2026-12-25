@@ -216,7 +216,7 @@ La parte 1 marca sola los alérgenos que el texto del platillo ya nombra y hace 
 **[ACLARAR-4] ¿Que el PDF llene el renglón «¿Qué lleva?»?**
 Es el renglón opcional nuevo de cada platillo. Lo pregunto porque tu respuesta del 12 de noviembre se anotó diciendo que esto «cambia […] la importación» (04 §11).
 *Escenario.* Doña Lupe sube su carta. En ella el guacamole dice «Aguacate, chile serrano, totopos de maíz azul», y el mole, «Pierna de pato confitada, arroz blanco, plátano macho».
-- **(a) No lo llena.** El guacamole ya dice qué lleva en su descripción, que la importación copia tal cual. El del mole queda vacío hasta que ella lo escriba.
+- **(a) No lo llena.** El guacamole ya dice qué lleva en su descripción, que la importación copia tal cual. El renglón del mole queda vacío hasta que ella lo escriba.
 - **(b) Copia lo que la carta diga.** El guacamole diría lo mismo dos veces. El mole diría «pato, arroz, plátano», que no es lo que hace falta saber.
 - **(c) Lo propone el modelo.** Pondría cacahuate y almendra en el mole porque los moles suelen llevarlos, no porque éste los lleve.
 
