@@ -819,12 +819,15 @@ jobs:
           echo "NODE_PATH=$RUNNER_TEMP/playwright/node_modules" >> "$GITHUB_ENV"
 
           guardados="$RUNNER_TEMP/paquetes-webkit"
-          # Con los .deb en la mano apt no sale a la red (sin `--no-download`: apt 2.8 no lo admite
-          # con archivos locales). El plazo es por si faltara alguno y lo fuera a buscar.
-          if compgen -G "$guardados/*.deb" > /dev/null &&
-            sudo timeout --kill-after=10 3m apt-get install -y --no-install-recommends "$guardados"/*.deb; then
-            echo "Bibliotecas instaladas de lo guardado."
-            exit 0
+          # Lo guardado se instala con dpkg, que no sale a la red. Con apt no vale: un .deb igual al
+          # del espejo lo vuelve a bajar del espejo. Si no basta, apt termina lo que quede a medias.
+          if compgen -G "$guardados/*.deb" > /dev/null; then
+            if sudo timeout --kill-after=10 3m dpkg -i "$guardados"/*.deb; then
+              echo "Bibliotecas instaladas de lo guardado."
+              exit 0
+            fi
+            echo "::warning title=Paquetes de apt::Lo guardado no bastó; se instala del espejo."
+            sudo timeout --kill-after=10 3m apt-get install -f -y --no-install-recommends || true
           fi
           echo 'APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99-guardar > /dev/null
           instalar() { sudo timeout --kill-after=10 "$1" "$(command -v node)" "$playwright" install-deps webkit; }
