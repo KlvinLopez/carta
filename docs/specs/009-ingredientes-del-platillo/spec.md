@@ -1,6 +1,6 @@
 # Spec 009 — Los ingredientes del platillo
 
-**Fecha:** 2026-12-25 · **Estado:** aprobada (Calvin, 25 de diciembre de 2026: tarjeta E1, con B33, B34, B35 y B36) · **Pedida por:** Calvin (tarjeta E1, aceptada el 12 de noviembre de 2026 «como alcance por especificar») · **Historia:** US-47 (nueva) · **ADR:** no pide ninguno
+**Fecha:** 2026-12-25 · **Estado:** aprobada (Calvin, 25 de diciembre de 2026: tarjeta E1, con B33, B34, B35 y B36; enmendada ese día con B37 a B40) · **Pedida por:** Calvin (tarjeta E1, aceptada el 12 de noviembre de 2026 «como alcance por especificar») · **Historia:** US-47 (nueva) · **ADR:** no pide ninguno
 
 ---
 
@@ -74,11 +74,11 @@ Son cuatro cosas distintas, y E1 pide sólo la primera.
 
 - **AC-47.1** — CUANDO un platillo tenga algún alérgeno marcado, EL sistema DEBERÁ decirle al comensal, en la tarjeta y en el detalle y junto a lo que contiene, que de los demás alérgenos hay que preguntar.
 - **AC-47.2** — MIENTRAS haya un filtro de alérgeno puesto y quede algún platillo, EL sistema DEBERÁ decir junto al número que por esos alérgenos sólo quitó los que el restaurante marcó.
-- **AC-47.3** — MIENTRAS haya un filtro de alérgeno puesto, SI un platillo a la vista nombra ese alérgeno (reglas 1 a 4) sin tenerlo marcado, ENTONCES EL sistema DEBERÁ enseñar en su tarjeta la palabra que lo nombra.
+- **AC-47.3** — MIENTRAS haya un filtro de alérgeno puesto, SI un platillo nombra ese alérgeno (reglas 1 a 4) sin tenerlo marcado, o su texto dice que no lo lleva o que es otra leche u otra harina (regla 10), ENTONCES EL sistema DEBERÁ enseñar, en su tarjeta y al abrirlo, la palabra o la frase que lo dice, como la escribió el restaurante, y pedir que se pregunte.
 - **AC-47.4** — Retirado antes de aprobarse: lo cubre T-4.76. El número no se reutiliza.
 - **AC-47.5** — CUANDO el dueño salga de un campo o toque Guardar y el texto del platillo nombre un alérgeno sin marcar ni contestar, EL sistema DEBERÁ marcarlo a la vista, decir por qué palabra y ofrecer «No lo lleva».
 - **AC-47.6** — CUANDO el dueño conteste «No lo lleva», EL sistema NO DEBERÁ volver a marcar ni a preguntar por ese alérgeno en ese platillo mientras no cambie el trozo de texto que lo nombra (regla 8).
-- **AC-47.7** — EL sistema NO DEBERÁ enseñarle al comensal la respuesta «No lo lleva», ni como «sin lácteos» ni de otra forma.
+- **AC-47.7** — EL sistema NO DEBERÁ enseñarle al comensal la respuesta «No lo lleva», ni como «sin lácteos» ni de otra forma. La frase «sin queso» que enseña AC-47.3 es de la carta, sale haya o no respuesta, y siempre con «pregunta».
 - **AC-47.8** — CUANDO el dueño revise el borrador de su PDF, EL sistema DEBERÁ traer ya marcados los alérgenos que la carta nombra, también en las variantes, y decir arriba, una sola vez, en cuántos platillos lo hizo.
 - **AC-47.9** — MIENTRAS haya platillos publicados que nombran un alérgeno sin marcar ni contestar, o con una contradicción (regla 9), EL sistema DEBERÁ enseñarle al dueño cuáles son y por qué, con una sola pregunta por alérgeno y platillo, sin cambiar nada publicado hasta que el dueño lo toque.
 - **AC-47.10** — CUANDO el dueño conteste el último de esos platillos, EL sistema DEBERÁ decir en su lugar, hasta que salga de esa pantalla, que sólo revisó lo que está escrito y que falta preguntar en la cocina por lo que la carta no dice.
@@ -86,11 +86,13 @@ Son cuatro cosas distintas, y E1 pide sólo la primera.
 - **AC-47.20** — SI al tocar Guardar o Continuar aparece una marca que el dueño no había visto, ENTONCES EL sistema DEBERÁ enseñársela y no guardar ni avanzar con ese toque.
 - **AC-47.21** — EL sistema NO DEBERÁ detener por nada de esto que un platillo se marque como agotado o disponible.
 
+- **AC-47.27** — EL sistema NO DEBERÁ decir, en el nombre del filtro de alérgenos ni en lo que lo acompaña, que los platillos que quedan no los llevan.
+
 *(Los números no van en orden: AC-47.20 en adelante se añadieron después.)*
 
 ### Reglas de la lista
 
-Dicen cuándo un texto «nombra» un alérgeno. Las usan igual el panel y el teléfono. Las palabras y las excepciones están en el anexo.
+Dicen cuándo un texto «nombra» un alérgeno. Las usan igual el panel y el teléfono, salvo la 10, que es sólo del teléfono. Las palabras y las excepciones están en el anexo.
 
 | # | Regla | Ejemplo |
 |---|---|---|
@@ -103,6 +105,7 @@ Dicen cuándo un texto «nombra» un alérgeno. Las usan igual el panel y el tel
 | 7 | Quitar con la × un alérgeno que el texto nombra vale como «No lo lleva». Si lo nombraba «¿Qué lleva?», esa cosa sale también del renglón, salvo que nombre otro alérgeno que sí lleva | Dice que no lleva soya: «soya» se borra de «almendra, soya». «Mazapán» sin cacahuate se queda, con Nueces marcado |
 | 8 | «No lo lleva» vale para los trozos que lo nombran. Un trozo va entre comas, puntos, «·» o renglones, y sus cifras y el «$» no cuentan. Si un trozo cambia o aparece otro, se pregunta de nuevo. Si desaparece, su respuesta se olvida: al volver, se pregunta | Contestó por «Crema de elote»; si añade «con un toque de crema ácida», se le pregunta. Si sólo cambia un precio, no |
 | 9 | Se contradicen: «Sin gluten» con Gluten; «Vegano» con Huevo, Lácteos, Pescado o Mariscos; «Vegetariano» con Pescado o Mariscos. Quedarse con la etiqueta vale como «No lo lleva» | Esquites «Vegano» con «mayonesa»: el dueño escoge «Lleva huevo» o «Es vegano» |
+| 10 | Lo que no marca por la regla 3, o por ser otra leche u otra harina, se le enseña a quien filtra ese alérgeno. Sale la frase desde «sin» o «libre de» hasta la palabra que lo nombra, o la frase del anexo. Son las cinco leches (coco, almendra, soya, avena y arroz) y las cinco harinas (arroz, maíz, almendra, coco y garbanzo); las demás excepciones, no. Si en el platillo otra palabra sí lo nombra, sale sólo esa palabra. En el panel no cambia nada: no marca ni pregunta | Con Lácteos: «Dice "sin queso": pregunta», «Dice "leche de coco": pregunta». Con Gluten, el pan sin gluten: «Dice "sin gluten": pregunta». Con Huevo, «cerveza clara», nada |
 
 **Parte 2 · «¿Qué lleva?»**
 
@@ -137,7 +140,17 @@ Dicen cuándo un texto «nombra» un alérgeno. Las usan igual el panel y el tel
   | Lácteos, y busca «queso» | «1 platillo. Por Lácteos sólo quitamos…» y lo mismo. El que queda es la sopa de tortilla |
   | No queda ninguno, o no hay filtro de alérgeno | Lo mismo que hoy |
 
-- **AC-47.3** · Dada la «Sopa de tortilla» («queso panela, crema») sin lácteos marcados · Cuando Beto filtra Lácteos · Entonces la sopa sigue en la lista y su tarjeta dice «Dice "queso": pregunta». De las tres palabras sale la primera; con dos filtros puestos, una por cada uno.
+- **AC-47.3** · Dada la «Sopa de tortilla» («queso panela, crema») sin lácteos marcados · Cuando Beto filtra Lácteos · Entonces la sopa sigue en la lista y su tarjeta dice «Dice "queso": pregunta». De las tres palabras sale la primera; con dos filtros puestos, una por cada uno. Al abrir la sopa lee lo mismo, a la vista junto con el botón de agregar y sin bajar la pantalla. Sin filtro puesto no lo lee en ningún lado. Y con la regla 10:
+
+  | El platillo dice | Filtro | Se lee |
+  |---|---|---|
+  | «Risotto de hongos, sin mantequilla» | Lácteos | «Dice "sin mantequilla": pregunta» |
+  | «Latte. Leche de almendra +$10» | Lácteos | «Dice "Leche de almendra": pregunta» |
+  | «Pan sin gluten» | Gluten | «Dice "sin gluten": pregunta» |
+  | «Sin queso, con crema» | Lácteos | «Dice "crema": pregunta», y nada de «sin queso» |
+  | «Cerveza clara» | Huevo | Nada |
+  | «Leche de coco», con Lácteos ya marcado | Lácteos | No sale en la lista: el filtro lo quita |
+
 - **AC-47.5** · Dado que Doña Lupe edita los esquites · Cuando escribe «mayonesa de chile pasilla» y sale del campo · Entonces aparece Huevo marcado y «Marcamos Huevo porque escribiste "mayonesa"», con «No lo lleva» al lado. Mientras escribe no aparece nada.
 - **AC-47.6** · Dado que contestó «No lo lleva» por la mayonesa de los esquites (es vegana) · Cuando otro día les cambia el precio · Entonces nadie le pregunta; si cambia «mayonesa de chile pasilla» por «mayonesa de la casa», sí.
 - **AC-47.7** · Dada esa misma respuesta · Cuando Ana abre los esquites · Entonces no lee «sin huevo» en ninguna parte.
@@ -146,6 +159,7 @@ Dicen cuándo un texto «nombra» un alérgeno. Las usan igual el panel y el tel
 - **AC-47.10** · Dado que contestó cuatro de los cinco · Cuando contesta el último · Entonces lee «Ya no quedan palabras por revisar. Tu carta no dice todo: pregunta en la cocina por los moles, las salsas y los empanizados.» Al volver a Menú ya no está. Quien nunca tuvo pendientes no lo ve.
 - **AC-47.11** · Dados unos esquites con la etiqueta «Vegano» · Cuando el dueño escribe «mayonesa» y toca Guardar, toca Continuar en la revisión o toca «Marcar» en la lista · Entonces no se guarda y se le pide escoger «Lleva huevo» (se va la etiqueta) o «Es vegano» (se va la marca, como «No lo lleva»).
 - **AC-47.20** · Dado que Doña Lupe escribe «mayonesa» y toca Guardar sin salir antes del campo · Cuando aparece Huevo con ese mismo toque · Entonces no se guarda; el segundo toque sí guarda, con Huevo. Un segundo toque pegado al primero no cuenta (600 ms, el mismo supuesto que al validar un pago, T-4.31).
+- **AC-47.27** · Dado el menú de La Ceiba · Cuando Ana abre los filtros · Entonces los alérgenos están bajo «Alérgenos que evitas», y en ningún lado lee «Sin estos alérgenos» ni «sin lácteos».
 - **AC-47.21** · Dados esos esquites con una contradicción sin resolver, un sábado a las 21:00 · Cuando Marisol o Doña Lupe los marcan como agotados · Entonces quedan agotados sin ninguna pregunta.
 - **AC-47.12** · Dado el mole con «almendra, cacahuate, ajonjolí, chocolate» · Cuando Ana abre su detalle · Entonces lee esas cuatro cosas, en ese orden, arriba de «Contiene».
 - **AC-47.13** · Dado el mismo mole · Cuando lee ese renglón completo · Entonces termina en «No es todo.»
@@ -180,6 +194,7 @@ Dicen cuándo un texto «nombra» un alérgeno. Las usan igual el panel y el tel
 | Ya estaba publicado así | El dueño, en su lista | Con el filtro puesto, la palabra en la tarjeta |
 | Ya estaba publicado «Vegano» y con Huevo | El dueño, en su lista | Las dos cosas, como hoy |
 | Dijo «No lo lleva» y sí lo llevaba | Nadie en Carta | Con el filtro puesto, la palabra en la tarjeta |
+| Escribió «sin queso» y sí llevaba, o Carta entendió mal la frase | Nadie en Carta | Con el filtro puesto, la frase en la tarjeta y al abrirlo |
 | Se le propuso «cacahuate» en el mole y no lo tocó | Nadie: no tocar no es contestar que no | Lo mismo que en la última fila |
 | Marcó Lácteos y no lo escribió | Nadie: no hace falta | «Contiene: Lácteos» |
 | Lo lleva, y no está escrito ni marcado | **Nadie** | «De los demás alérgenos el restaurante no dijo nada: pregunta»; si no hay ninguno marcado, lo de hoy: «El restaurante no declaró alérgenos en este platillo.» |
@@ -196,6 +211,7 @@ La última fila es el riesgo que queda. La única defensa es que la pantalla no 
 6. **«No lo lleva» nunca se publica.** Sería una promesa («sin lácteos») que Carta no puede sostener.
 7. **Las propuestas son preguntas, no un texto que se acepta.** Con un botón que aceptaba la lista entera, la dueña simulada pasó por alto que al mole le faltaba el cacahuate. Una ficha por cosa cuesta un toque y se lee.
 8. **Sólo se pregunta con palabras de nuestra lista, conteste lo que conteste el modelo.** Lo que propone se lee con las reglas 1 a 4 y la pantalla pinta la palabra del anexo, nunca la suya: así un PDF preparado no puede poner una frase en el menú. De paso, pregunta por lo que puede dar alergia y no por el limón de la limonada. El chocolate del mole lo escribe el dueño.
+9. **«Sin queso» se enseña, no se interpreta** (B38). La revisión de T-4.81 probó 403 textos inventados: en 19 el platillo llevaba el alérgeno y Carta callaba, y en tres revisiones salieron otros cada vez. Corregirlos no basta: siempre queda uno. Enseñar la frase es verdad aunque Carta la entienda mal. Cuesta un aviso de más en «pan sin gluten»; en los 59 platillos de las cartas de prueba no saldría ninguno, y en una carta real no está medido.
 
 ## Qué cambió al atacarlo
 
@@ -251,7 +267,7 @@ Cuatro agentes recorrieron el diseño a partir de un texto neutro, sin saber qu�
 
 ## Preguntas abiertas
 
-Ninguna. Calvin contestó las cuatro el 25 de diciembre de 2026, en la página de decisiones. Están en la tarjeta E1. Quedan por confirmar las lecturas 14 a 16.
+Ninguna. Calvin contestó las cuatro el 25 de diciembre de 2026, en la página de decisiones. Están en la tarjeta E1. Ese mismo día contestó otras cuatro, que salieron al construir la primera parte.
 
 | Pregunta | Su respuesta | Dónde queda |
 |---|---|---|
@@ -259,6 +275,10 @@ Ninguna. Calvin contestó las cuatro el 25 de diciembre de 2026, en la página d
 | ¿Qué ve quien filtra un alérgeno que el platillo nombra y no tiene marcado? (B34) | «Sale, con la palabra a la vista: «Dice "queso": pregunta»» | AC-47.3 |
 | ¿Lo ve también el mesero? (B35) | «Sí, donde hoy marca «Agotado»» | AC-47.19 |
 | ¿Que el PDF llene «¿Qué lleva?»? (B36) | «Lo propone el modelo y el dueño lo revisa» | AC-47.16 y AC-47.22 a AC-47.26 |
+| ¿Se acepta cosa por cosa, sólo lo que puede dar alergia y sólo al subir la carta? (B37) | «Sí a las tres reglas» | Lecturas 14 a 16 |
+| Si dice «sin queso» o «leche de coco», ¿se enseña? (B38) | «Sí, con las palabras de la carta: «Dice "sin queso": pregunta», «Dice "leche de coco": pregunta»» | Regla 10 y AC-47.3 |
+| ¿El aviso también al abrir el platillo? (B39) | «Sí, también ahí» | AC-47.3 |
+| ¿Cómo se llama el filtro? (B40) | «Alérgenos que evitas» | AC-47.27 |
 
 ## Datos por conseguir
 
@@ -315,15 +335,16 @@ Todo el 25 de diciembre de 2026, en la máquina de la sesión: sobre `2b23e37`, 
 
 ### Las tareas
 
-Están en `docs/plan/04_Fases_y_Tareas.md` §8, en este orden y una detrás de otra. Ninguna de las dos partes cabe en una sesión, así que cada una son dos:
+Están en `docs/plan/04_Fases_y_Tareas.md` §8, en este orden y una detrás de otra. Ninguna de las dos partes cabe en una sesión. La 1 son tres, porque T-4.91 salió de lo que contestó Calvin después:
 
 | Orden | Tarea | Qué trae | Criterios |
 |---|---|---|---|
 | 1 | T-4.81 | Parte 1: la lista de palabras y lo que ve el comensal | AC-47.1 a AC-47.3 |
 | 2 | T-4.84 | Parte 1: el panel del dueño | AC-47.5 a AC-47.11, AC-47.20 y AC-47.21 |
-| 3 | T-4.82 | Parte 2: el renglón «¿Qué lleva?» | AC-47.12 a AC-47.15, AC-47.17 y AC-47.18 |
-| 4 | T-4.85 | Parte 2: lo que propone el modelo al subir la carta | AC-47.16 y AC-47.22 a AC-47.26 |
-| 5 | T-4.83 | Parte 3: el mesero | AC-47.19 |
+| 3 | T-4.91 | Parte 1: «sin queso» y «leche de coco» también se enseñan, el aviso al abrir el platillo y el nombre del filtro | AC-47.3, AC-47.7 y AC-47.27 |
+| 4 | T-4.82 | Parte 2: el renglón «¿Qué lleva?» | AC-47.12 a AC-47.15, AC-47.17 y AC-47.18 |
+| 5 | T-4.85 | Parte 2: lo que propone el modelo al subir la carta | AC-47.16 y AC-47.22 a AC-47.26 |
+| 6 | T-4.83 | Parte 3: el mesero | AC-47.19 |
 
 La parte 1 no se da por terminada hasta que alguien de cocina lea el anexo (paso P21 de Calvin). Se puede construir antes.
 
@@ -346,7 +367,7 @@ La parte 1 no se da por terminada hasta que alguien de cocina lea el anexo (paso
 
 13. Una propuesta que nadie tocó no se publica, no marca alérgenos y se borra al confirmar. No hay un botón para aceptarlas todas.
 
-**Por confirmar contigo.** Salen de tu respuesta B36 y no las has visto. Si alguna no es lo que querías, dilo antes de que empiece T-4.85.
+**Confirmadas con tu respuesta a B37** («Sí a las tres reglas»).
 
 14. Se toca cosa por cosa («almendra», «cacahuate»), no la lista entera.
 15. Sólo se te pregunta por cosas que pueden dar alergia, de la lista del anexo. El chocolate del mole lo escribe el dueño.

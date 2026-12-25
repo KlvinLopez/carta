@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-25",
-  "actualizado_texto": "25 de diciembre de 2026: aprobaste el arreglo de las comandas que podían quedarse sin sonar (B41) y el del teléfono que se queda sin conexión y no lo sabe (B42). Quedan cuatro preguntas, todas de alérgenos y sin prisa (B37 a B40). De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
+  "actualizado_texto": "25 de diciembre de 2026: no te queda ninguna pregunta por contestar. Las cuatro de alérgenos (B37 a B40) ya tienen tu respuesta y su tarea. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
   "edicion": "2026-12-25-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -339,224 +339,6 @@
   ],
   "tarjetas": [
     {
-      "id": "B37", "seccion": "decidir", "grupo": "mesa",
-      "corto": "Lo que propone el modelo: ¿así se acepta?",
-      "titulo": "Cuando el modelo propone qué lleva un platillo, ¿lo acepta el dueño cosa por cosa?",
-      "cuando": "Antes de construir la propuesta (T-4.85)",
-      "escena": {
-        "titulo": "Doña Lupe acaba de subir su carta",
-        "pasos": [
-          {"a": "dueno", "como": "Doña Lupe, dueña", "t": "Revisa el mole. Su carta no dice con qué está hecho."},
-          {"a": "carta", "como": "Carta", "t": "Propone «almendra» y «cacahuate», porque los moles suelen llevarlos."},
-          {
-            "a": "dueno",
-            "como": "Doña Lupe, dueña",
-            "t": "Tiene prisa: si hubiera un botón para aceptar todo, lo tocaría sin leer.",
-            "tipo": "alerta"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "telefonos",
-          "titulo": "El mole en la revisión de la carta",
-          "items": [
-            {
-              "quien": "dueno",
-              "titulo": "Lo que propongo",
-              "nota": "Toca cada una, o ninguna",
-              "tarjetas": [
-                {"t": "¿Lleva algo de esto?", "d": "Lo que no toques no se guarda"},
-                {"t": "almendra"},
-                {"t": "cacahuate"}
-              ]
-            },
-            {
-              "quien": "dueno",
-              "titulo": "Con un botón para todo",
-              "nota": "Un toque acepta lo cierto y lo falso",
-              "tarjetas": [{"t": "Lleva: almendra, cacahuate", "d": "Usar todo"}]
-            }
-          ]
-        }
-      ],
-      "problema": [
-        "Van dos reglas más con ésta. Sólo propone lo que puede dar alergia: el chocolate del mole lo escribe el dueño.",
-        "Y sólo propone al subir una carta. Si falla, la revisión sale sin propuestas y no lo dice."
-      ],
-      "relacion": ["E1"],
-      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md, «Lecturas aprobadas con la tarjeta E1», 14 a 16",
-      "opciones": [
-        {
-          "t": "Sí a las tres reglas",
-          "rec": true,
-          "efectos": ["Nada que el dueño no tocó llega al menú.", "Son unos toques más por platillo."]
-        },
-        {
-          "t": "Sí, pero con un botón para aceptar todo",
-          "efectos": ["Más rápido al subir la carta.", "Una almendra que nadie leyó puede salir en el menú."]
-        },
-        {
-          "t": "Que proponga todos los ingredientes, no sólo los que dan alergia",
-          "efectos": ["El renglón sale más completo.", "Hay más cosas que revisar, y más que pueden estar mal."]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
-    },
-    {
-      "id": "B38", "seccion": "decidir", "grupo": "mesa",
-      "corto": "Si dice «sin queso» o «leche de coco», ¿se enseña?",
-      "titulo": "Un platillo dice «sin queso» o «leche de almendra» y alguien filtra Lácteos: ¿se lo enseñamos?",
-      "cuando": "Sin prisa: entra después de v0.3.0",
-      "escena": {
-        "titulo": "Ana es alérgica a la leche",
-        "pasos": [
-          {"a": "comensal", "como": "Ana", "t": "Pone el filtro de Lácteos."},
-          {
-            "a": "carta",
-            "como": "Carta",
-            "t": "El latte dice «Leche de almendra +$10». El normal lleva leche de vaca, y la carta no lo aclara."
-          },
-          {
-            "a": "comensal",
-            "como": "Ana",
-            "t": "Si Carta entiende mal la frase y calla, no se entera.",
-            "tipo": "alerta"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "telefonos",
-          "titulo": "Dos platillos, con el filtro de Lácteos puesto",
-          "items": [
-            {
-              "quien": "comensal",
-              "titulo": "Lo aprobado",
-              "nota": "Carta decide que esas frases quieren decir «no lleva»",
-              "tarjetas": [{"t": "Latte", "d": "$55.00"}, {"t": "Risotto de hongos", "d": "$165.00"}]
-            },
-            {
-              "quien": "comensal",
-              "titulo": "Lo que propongo",
-              "nota": "Ana lee la frase y decide ella",
-              "tarjetas": [
-                {"t": "Latte", "d": "Dice \"leche de almendra\": pregunta", "color": "amarillo"},
-                {"t": "Risotto de hongos", "d": "Dice \"sin mantequilla\": pregunta", "color": "amarillo"}
-              ]
-            }
-          ]
-        }
-      ],
-      "problema": [
-        "La última revisión probó 403 textos inventados. En 19, el platillo llevaba el alérgeno y Carta callaba: diez decían «sin…» y nueve, algo como «leche de almendra». Ya está corregido en el código que entra después de la v0.3.0, contestes lo que contestes: ahí no calla en ninguno. Pero en tres revisiones, cada vez salieron otros.",
-        "El costo es un aviso de más: «Pan sin gluten» diría «Dice \"sin gluten\": pregunta». En los 59 platillos de nuestras cartas de prueba no saldría ninguno; en la carta de un restaurante real no está medido.",
-        "De las cosas con nombre parecido, sólo se enseñarían las leches y las harinas («leche de coco», «harina de arroz»), porque el platillo puede llevar además otra. «Cerveza clara» con el filtro de Huevo seguiría sin aviso: si avisáramos de todo, dejarían de creernos.",
-        "En tu panel no cambia nada: «sin queso» no marca Lácteos."
-      ],
-      "relacion": ["E1"],
-      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md, reglas 3 y 4 y AC-47.3; revisión de T-4.81 y sus 403 textos, que entran con esa tarea (25 de diciembre de 2026); con la versión final (226b7d2f), 0 callan. Medido por T-4.81: en esos 403 textos, escritos para probar el «sin», 86 platillos ganarían un aviso y 28 no tenían ninguno; en los 22 de la semilla y los 37 de dos PDF de prueba, ninguno",
-      "opciones": [
-        {
-          "t": "Sí, con las palabras de la carta: «Dice \"sin queso\": pregunta», «Dice \"leche de coco\": pregunta»",
-          "rec": true,
-          "efectos": ["Es verdad siempre, y un error nuestro al leer deja de ser peligroso."]
-        },
-        {
-          "t": "No: si Carta entiende que no lleva, sale sin aviso",
-          "efectos": ["La lista se ve más limpia.", "Si Carta lee mal la frase, quien tiene la alergia no ve nada."]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
-    },
-    {
-      "id": "B39", "seccion": "decidir", "grupo": "mesa",
-      "corto": "¿El aviso también al abrir el platillo?",
-      "titulo": "«Dice \"queso\": pregunta» sale en la lista. ¿También al abrir el platillo?",
-      "cuando": "Sin prisa: entra después de v0.3.0",
-      "escena": {
-        "titulo": "Beto filtra Lácteos y abre la sopa",
-        "pasos": [
-          {"a": "comensal", "como": "Beto", "t": "En la lista lee «Dice \"queso\": pregunta»."},
-          {"a": "comensal", "como": "Beto", "t": "Abre la sopa para ver la foto."},
-          {
-            "a": "carta",
-            "como": "Carta",
-            "t": "Ahí sólo dice que el restaurante no declaró alérgenos en este platillo.",
-            "tipo": "alerta"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "telefonos",
-          "titulo": "La sopa, ya abierta",
-          "items": [
-            {
-              "quien": "comensal",
-              "titulo": "Lo aprobado",
-              "nota": "El aviso se quedó en la lista",
-              "tarjetas": [{"t": "Sopa de tortilla", "d": "El restaurante no declaró alérgenos en este platillo"}, {"t": "Agregar"}]
-            },
-            {
-              "quien": "comensal",
-              "titulo": "Lo que propongo",
-              "nota": "El aviso, junto al botón de agregar",
-              "tarjetas": [{"t": "Sopa de tortilla", "d": "Dice \"queso\": pregunta", "color": "amarillo"}, {"t": "Agregar"}]
-            }
-          ]
-        }
-      ],
-      "problema": ["Es la pantalla donde se agrega a la orden. Quien llega ahí ya no ve la lista."],
-      "relacion": ["E1"],
-      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md, AC-47.3; frontend/src/comensal/platillo/Platillo.tsx",
-      "opciones": [
-        {"t": "Sí, también ahí", "rec": true, "efectos": ["Lo lee justo antes de agregar."]},
-        {"t": "No, sólo en la lista", "efectos": ["Las dos pantallas parecen decir cosas distintas."]},
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
-    },
-    {
-      "id": "B40", "seccion": "decidir", "grupo": "mesa",
-      "corto": "El título del filtro de alérgenos",
-      "titulo": "El filtro se llama «Sin estos alérgenos». ¿Lo cambiamos?",
-      "cuando": "Sin prisa: entra después de v0.3.0",
-      "escena": {
-        "titulo": "Ana abre los filtros",
-        "pasos": [
-          {"a": "comensal", "como": "Ana", "t": "Lee «Sin estos alérgenos» y marca Lácteos."},
-          {"a": "carta", "como": "Carta", "t": "Quita los platillos que el restaurante marcó con lácteos."},
-          {
-            "a": "comensal",
-            "como": "Ana",
-            "t": "Cree que todo lo que queda está libre de lácteos, y nadie lo puede asegurar.",
-            "tipo": "alerta"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Lo que promete cada título",
-          "columnas": ["Lo que Ana entiende", "¿Es verdad?"],
-          "filas": [
-            ["«Sin estos alérgenos»", "Lo que queda no los lleva", "No siempre: sólo se quita lo que alguien marcó"],
-            ["«Alérgenos que evitas»", "Aquí digo qué evito", "Sí"]
-          ]
-        }
-      ],
-      "problema": [
-        "Lo señalaron dos revisiones por separado. El aviso de abajo ya dice que hay que preguntar; el título dice lo contrario."
-      ],
-      "relacion": ["E1"],
-      "fuente": "frontend/src/comensal/menu/HojaFiltros.tsx; revisión de T-4.81 (25 de diciembre de 2026)",
-      "opciones": [
-        {"t": "«Alérgenos que evitas»", "rec": true, "efectos": ["No promete nada que Carta no sepa."]},
-        {"t": "Dejarlo como está", "efectos": ["Es más corto de entender, y promete de más."]},
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
-    },
-    {
       "id": "B41", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "Que ninguna comanda se quede sin sonar",
       "titulo": "Al leer un cambio, el teléfono dice qué versión espera",
@@ -665,6 +447,199 @@
       "tu_respuesta": "Dale (a la pregunta «¿Apruebas B41 y B42 como te las recomiendo?»).",
       "decision": "A los 40 segundos sin ninguna señal, el teléfono deja de fiarse de esa conexión, vuelve a preguntar y, si no puede, lo dice. Vale para el comensal, el personal y el dueño. Va antes del piloto y no detiene la v0.3.0.",
       "quien": "La segunda maestra, con T-4.89. Empieza cuando T-4.87 (B41) esté en master, porque cambian el mismo archivo.",
+      "tu_parte": "Nada."
+    },
+    {
+      "id": "B37", "seccion": "por_hacer", "grupo": "mesa",
+      "corto": "Lo que propone el modelo, cosa por cosa",
+      "titulo": "Lo que propone el modelo lo aceptas cosa por cosa",
+      "cuando": "Antes del piloto",
+      "escena": {
+        "titulo": "Doña Lupe acaba de subir su carta",
+        "pasos": [
+          {"a": "dueno", "como": "Doña Lupe, dueña", "t": "Revisa el mole. Su carta no dice con qué está hecho."},
+          {"a": "carta", "como": "Carta", "t": "Propone «almendra» y «cacahuate», porque los moles suelen llevarlos."},
+          {
+            "a": "dueno",
+            "como": "Doña Lupe, dueña",
+            "t": "Tiene prisa: si hubiera un botón para aceptar todo, lo tocaría sin leer.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "El mole en la revisión de la carta",
+          "items": [
+            {
+              "quien": "dueno",
+              "titulo": "Lo que aprobaste",
+              "nota": "Toca cada una, o ninguna",
+              "tarjetas": [
+                {"t": "¿Lleva algo de esto?", "d": "Lo que no toques no se guarda"},
+                {"t": "almendra"},
+                {"t": "cacahuate"}
+              ]
+            },
+            {
+              "quien": "dueno",
+              "titulo": "Con un botón para todo",
+              "nota": "Un toque acepta lo cierto y lo falso",
+              "tarjetas": [{"t": "Lleva: almendra, cacahuate", "d": "Usar todo"}]
+            }
+          ]
+        }
+      ],
+      "problema": ["El chocolate del mole no se propone, porque no está en la lista de alérgenos: lo escribe el dueño."],
+      "relacion": ["E1"],
+      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md, «Lecturas aprobadas con la tarjeta E1», 14 a 16",
+      "tu_respuesta": "Sí a las tres reglas.",
+      "decision": "Se toca cada cosa por separado y no hay un botón para aceptar todo. Sólo propone lo que puede dar alergia. Y sólo propone al subir una carta: si falla, la revisión sale sin propuestas y no lo dice.",
+      "quien": "La segunda maestra, con T-4.85, después de T-4.82.",
+      "tu_parte": "Nada."
+    },
+    {
+      "id": "B38", "seccion": "por_hacer", "grupo": "mesa",
+      "corto": "«Sin queso» también se enseña",
+      "titulo": "«Sin queso» y «leche de coco» también se enseñan a quien filtra",
+      "cuando": "Después de la v0.3.0, antes del piloto",
+      "escena": {
+        "titulo": "Ana es alérgica a la leche",
+        "pasos": [
+          {"a": "comensal", "como": "Ana", "t": "Pone el filtro de Lácteos."},
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "El latte dice «Leche de almendra +$10». El normal lleva leche de vaca, y la carta no lo aclara."
+          },
+          {
+            "a": "comensal",
+            "como": "Ana",
+            "t": "Si Carta entiende mal la frase y calla, no se entera.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "Dos platillos, con el filtro de Lácteos puesto",
+          "items": [
+            {
+              "quien": "comensal",
+              "titulo": "Como estaba",
+              "nota": "Carta decide que esas frases quieren decir «no lleva»",
+              "tarjetas": [{"t": "Latte", "d": "$55.00"}, {"t": "Risotto de hongos", "d": "$165.00"}]
+            },
+            {
+              "quien": "comensal",
+              "titulo": "Lo que aprobaste",
+              "nota": "Ana lee la frase y decide ella",
+              "tarjetas": [
+                {"t": "Latte", "d": "Dice \"leche de almendra\": pregunta", "color": "amarillo"},
+                {"t": "Risotto de hongos", "d": "Dice \"sin mantequilla\": pregunta", "color": "amarillo"}
+              ]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "La última revisión probó 403 textos inventados. En 19, el platillo llevaba el alérgeno y Carta callaba: diez decían «sin…» y nueve, algo como «leche de almendra». Ya está corregido en el código que entra después de la v0.3.0: ahí no calla en ninguno. Pero en tres revisiones, cada vez salieron otros.",
+        "El costo es un aviso de más: «Pan sin gluten» dirá «Dice \"sin gluten\": pregunta». En los 59 platillos de nuestras cartas de prueba no sale ninguno; en la carta de un restaurante real no está medido.",
+        "De las cosas con nombre parecido, sólo se enseñan las leches y las harinas («leche de coco», «harina de arroz»), porque el platillo puede llevar además otra. «Cerveza clara» con el filtro de Huevo sigue sin aviso: si avisáramos de todo, dejarían de creernos.",
+        "En tu panel no cambia nada: «sin queso» no marca Lácteos."
+      ],
+      "relacion": ["E1"],
+      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md, reglas 3 y 4 y AC-47.3; revisión de T-4.81 y sus 403 textos, que entran con esa tarea (25 de diciembre de 2026); con la versión final (226b7d2f), 0 callan. Medido por T-4.81: en esos 403 textos, escritos para probar el «sin», 86 platillos ganarían un aviso y 28 no tenían ninguno; en los 22 de la semilla y los 37 de dos PDF de prueba, ninguno",
+      "tu_respuesta": "Sí, con las palabras de la carta: «Dice \"sin queso\": pregunta», «Dice \"leche de coco\": pregunta».",
+      "decision": "Con el filtro puesto, Carta no decide que esas frases quieren decir «no lleva»: enseña la frase y pide preguntar. De las cosas con nombre parecido, sólo las leches y las harinas.",
+      "quien": "La segunda maestra, con T-4.91, encima de lo que ya está escrito de los alérgenos (T-4.81 y T-4.84).",
+      "tu_parte": "Nada."
+    },
+    {
+      "id": "B39", "seccion": "por_hacer", "grupo": "mesa",
+      "corto": "El aviso, también al abrir el platillo",
+      "titulo": "El aviso sale también al abrir el platillo",
+      "cuando": "Después de la v0.3.0, antes del piloto",
+      "escena": {
+        "titulo": "Beto filtra Lácteos y abre la sopa",
+        "pasos": [
+          {"a": "comensal", "como": "Beto", "t": "En la lista lee «Dice \"queso\": pregunta»."},
+          {"a": "comensal", "como": "Beto", "t": "Abre la sopa para ver la foto."},
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "Ahí sólo dice que el restaurante no declaró alérgenos en este platillo.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "La sopa, ya abierta",
+          "items": [
+            {
+              "quien": "comensal",
+              "titulo": "Como estaba",
+              "nota": "El aviso se quedó en la lista",
+              "tarjetas": [{"t": "Sopa de tortilla", "d": "El restaurante no declaró alérgenos en este platillo"}, {"t": "Agregar"}]
+            },
+            {
+              "quien": "comensal",
+              "titulo": "Lo que aprobaste",
+              "nota": "El aviso, junto al botón de agregar",
+              "tarjetas": [{"t": "Sopa de tortilla", "d": "Dice \"queso\": pregunta", "color": "amarillo"}, {"t": "Agregar"}]
+            }
+          ]
+        }
+      ],
+      "problema": ["Es la pantalla donde se agrega a la orden. Quien llega ahí ya no ve la lista."],
+      "relacion": ["E1"],
+      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md, AC-47.3; frontend/src/comensal/platillo/Platillo.tsx",
+      "tu_respuesta": "Sí, también ahí.",
+      "decision": "«Dice \"queso\": pregunta» se lee en la lista y en la pantalla donde se agrega a la orden.",
+      "quien": "La segunda maestra, con T-4.91, encima de lo que ya está escrito de los alérgenos (T-4.81 y T-4.84).",
+      "tu_parte": "Nada."
+    },
+    {
+      "id": "B40", "seccion": "por_hacer", "grupo": "mesa",
+      "corto": "«Alérgenos que evitas»",
+      "titulo": "El filtro se llama «Alérgenos que evitas»",
+      "cuando": "Después de la v0.3.0, antes del piloto",
+      "escena": {
+        "titulo": "Ana abre los filtros",
+        "pasos": [
+          {"a": "comensal", "como": "Ana", "t": "Lee «Sin estos alérgenos» y marca Lácteos."},
+          {"a": "carta", "como": "Carta", "t": "Quita los platillos que el restaurante marcó con lácteos."},
+          {
+            "a": "comensal",
+            "como": "Ana",
+            "t": "Cree que todo lo que queda está libre de lácteos, y nadie lo puede asegurar.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Lo que promete cada título",
+          "columnas": ["Lo que Ana entiende", "¿Es verdad?"],
+          "filas": [
+            ["«Sin estos alérgenos»", "Lo que queda no los lleva", "No siempre: sólo se quita lo que alguien marcó"],
+            ["«Alérgenos que evitas»", "Aquí digo qué evito", "Sí"]
+          ]
+        }
+      ],
+      "problema": [
+        "Lo señalaron dos revisiones por separado. El aviso de abajo ya dice que hay que preguntar; el título dice lo contrario."
+      ],
+      "relacion": ["E1"],
+      "fuente": "frontend/src/comensal/menu/HojaFiltros.tsx; revisión de T-4.81 (25 de diciembre de 2026)",
+      "tu_respuesta": "«Alérgenos que evitas».",
+      "decision": "El título deja de decir «Sin estos alérgenos», que prometía algo que Carta no sabe.",
+      "quien": "La segunda maestra, con T-4.91, encima de lo que ya está escrito de los alérgenos (T-4.81 y T-4.84).",
       "tu_parte": "Nada."
     },
     {
@@ -1816,10 +1791,10 @@
         }
       ],
       "problema": [
-        "Leo «el dueño lo revisa» así: una propuesta que nadie tocó no se publica, y no hay un botón para aceptarlas todas. El modelo puede equivocarse, y una almendra que nadie revisó es justo lo que no debe salir en el menú. Lo confirmas en B37.",
+        "Leo «el dueño lo revisa» así: una propuesta que nadie tocó no se publica, y no hay un botón para aceptarlas todas. El modelo puede equivocarse, y una almendra que nadie revisó es justo lo que no debe salir en el menú. Lo confirmaste en B37.",
         "Una sola lista dice qué palabra es qué alérgeno («queso» es lácteo). Hoy la escribimos nosotros: antes del piloto la tiene que leer alguien de cocina."
       ],
-      "quien": "La segunda maestra lanza sus cinco tareas, una detrás de otra (T-4.81, T-4.84, T-4.82, T-4.85 y T-4.83).",
+      "quien": "La segunda maestra. T-4.81 y T-4.84 están terminadas y entran después de la v0.3.0. Siguen T-4.91 (B38, B39 y B40), T-4.82, T-4.85 y T-4.83.",
       "tu_parte": "P21: pasarle la lista de palabras a alguien de cocina.",
       "cuando": "Antes del piloto",
       "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md; 04 §11, fila de las respuestas de la Fase 2 (12 de noviembre, pregunta 11) y fila del 25 de diciembre"
