@@ -1,0 +1,51 @@
+## 1. La matriz: 127 rutas × 13 credenciales
+
+- nadie: 401 SIN_CREDENCIAL ×88, 403 APARATO_NO_AUTORIZADO ×28, (suya o pública) ×11
+- comensal: 401 SIN_CREDENCIAL ×69, (suya o pública) ×30, 403 APARATO_NO_AUTORIZADO ×28
+- persona sin su aparato: 401 SIN_CREDENCIAL ×88, 403 APARATO_NO_AUTORIZADO ×28, (suya o pública) ×11
+- aparato sin persona: 401 SIN_CREDENCIAL ×113, (suya o pública) ×14
+- quien espera su código: 401 SIN_CREDENCIAL ×88, 403 APARATO_NO_AUTORIZADO ×28, (suya o pública) ×11
+- persona con otro aparato del mismo restaurante: 401 SIN_CREDENCIAL ×88, 401 SESION_REVOCADA ×25, (suya o pública) ×14
+- persona con el aparato de otro restaurante: 401 SIN_CREDENCIAL ×88, 403 APARATO_NO_AUTORIZADO ×26, (suya o pública) ×13
+- pase de la línea del panel: 401 SIN_CREDENCIAL ×87, 403 APARATO_NO_AUTORIZADO ×28, (suya o pública) ×12
+- cada valor en las cookies de los demás: 401 SIN_CREDENCIAL ×68, 403 APARATO_NO_AUTORIZADO ×28, 401 TOKEN_INVALIDO ×20, (suya o pública) ×11
+- el pase del comensal como token del dueño: 401 SIN_CREDENCIAL ×88, 403 APARATO_NO_AUTORIZADO ×28, (suya o pública) ×11
+- la persona como token del dueño: 401 SIN_CREDENCIAL ×113, (suya o pública) ×14
+- el dueño en la carta: (suya o pública) ×80, 403 APARATO_NO_AUTORIZADO ×28, 401 SIN_CREDENCIAL ×19
+- otro dueño: 404 RECURSO_NO_ENCONTRADO ×65, 403 APARATO_NO_AUTORIZADO ×28, 401 SIN_CREDENCIAL ×20, (suya o pública) ×14
+
+contestaron algo que no es un rechazo: ninguna
+tablas que cambiaron: ninguna
+
+## 2. La buena, sola y con todas las ajenas encima
+
+33 lecturas contestan lo mismo ({'200': 30, '404 RECURSO_NO_ENCONTRADO': 2, '410 CODIGO_VENCIDO': 1}); distintas: ninguna
+
+## 3. Combinaciones
+
+- el gerente lee el restaurante: 200
+- el gerente ve los aparatos: 404 RECURSO_NO_ENCONTRADO
+- el gerente pide un enlace para su teléfono: 404 RECURSO_NO_ENCONTRADO
+- el gerente ve los pedidos: 404 RECURSO_NO_ENCONTRADO
+- el gerente pide el pase de la línea: 404 RECURSO_NO_ENCONTRADO
+- el gerente da de baja: 404 RECURSO_NO_ENCONTRADO
+- el gerente cambia lo del capitán: 404 RECURSO_NO_ENCONTRADO
+- el gerente ve lo liberado sin pago: 404 RECURSO_NO_ENCONTRADO
+- el pase de la línea de Ana en la línea de Beto: 401 SIN_CREDENCIAL
+- el enlace de La Ceiba con el slug de la fonda: 410 ENLACE_NO_VALIDO
+- mirarlo desde un teléfono de la fonda: 200
+-     y sigue siendo de la fonda: 200
+- ocho teléfonos canjean el mismo enlace a la vez: {'200': 1, '410 ENLACE_NO_VALIDO': 7}
+- el que ganó, sin PIN, lee las mesas: 401 SIN_CREDENCIAL
+- con el PIN cambiado, el mismo teléfono: 401 SESION_REVOCADA
+-     con el nuevo: 200
+-     y una copia de la sesión de antes del cambio: 401 SESION_REVOCADA
+- dado de baja el aparato, entrar con el PIN bueno: 403 APARATO_NO_AUTORIZADO
+- un navegador que es capitán en La Ceiba y comensal en la fonda: su piso: 200
+-     y su mesa es de: 200 fonda-beto
+- Ana deja de ser dueña: su panel: 404 RECURSO_NO_ENCONTRADO
+-     la línea con el pase que ya tenía: 401 event: fin
+-     y su personal sigue: 200
+
+trazas: 0 /tmp/claude-0/s/977141685917/scratchpad/api_carta_50829.log
+rc=0
