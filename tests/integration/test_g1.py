@@ -21,11 +21,12 @@ from uuid import UUID, uuid4
 import asyncpg
 import httpx
 import pytest
-from sqlalchemy import event, text, update
+from sqlalchemy import event, func, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.db.models import (
+    Comanda,
     ComprobacionCorreo,
     Mesa,
     OperadorRestaurante,
@@ -875,8 +876,10 @@ async def test_con_mas_comandas_de_las_que_caben_el_correo_dice_cuantas_y_van_pr
 
 
 async def test_a_los_diez_minutos_exactos_todavia_no_es_alerta(
-    sesion: AsyncSession, con_alerta: Any
+    sesion: AsyncSession, con_alerta: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # Con el reloj parado: `now()` no avanza en toda la prueba y la hora de la sentencia sí.
+    monkeypatch.setattr(alertas, "_LLEVA", func.now() - Comanda.creada_en)
     await con_alerta()
     for segundos, cuantas in ((600, 0), (600.000001, 1)):
         await sesion.execute(

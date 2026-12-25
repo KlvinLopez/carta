@@ -26,7 +26,8 @@ acuse de un aparato del personal sólo calla a ese aparato.
 **La hora es siempre la de la base** y lo decidido vive en la tabla. Si el proceso muere a media revisión o
 cambia de líder, el siguiente sigue donde iba: lo anotado y no confirmado vuelve a sonar (sustituye al aviso
 anterior, no se suma) y el correo que ya salió no se repite. Entre que Resend acepta y se anota `correo_en`
-hay un instante: si el proceso muere ahí, ese correo sale dos veces. Mejor dos que ninguno.
+hay un instante: si el proceso muere ahí, ese correo sale dos veces. Mejor dos que ninguno. Dos procesos que
+revisaran a la vez es un límite aceptado: qué vería la gente está en 04 §11, fila T-4.61.
 
 **Las notificaciones y los correos no se detienen entre sí.** Cada parte tiene su plazo
 (`PLAZO_DE_LAS_NOTIFICACIONES_S`), y la pausa o el corte de Resend sólo termina los correos. Quién es dueño,
@@ -438,17 +439,22 @@ def una_direccion(texto: str | None) -> str | None:
     return limpio
 
 
+# La hora de la sentencia y no `now()`, que es la de cuando empezó la transacción: `_las_de` dice con ella
+# hasta cuándo vale el acuse, y una comanda que cumpliera su plazo entre las dos quedaría callada sin salir en
+# ningún aviso.
+_LLEVA = func.statement_timestamp() - Comanda.creada_en
+
+
 def _es_sin_atender(umbral_minutos: int) -> tuple[ColumnElement[bool], ...]:
     """Qué es una alerta: la consulta de los correos, la relectura antes de enviar y el conteo del
     resumen usan lo mismo. Pide las tablas de `_con_su_mesa_viva`."""
-    transcurrido = func.now() - Comanda.creada_en
     return (
         Comanda.estado == EstadoComanda.abierta,
         Comanda.atendida_en.is_(None),
         SesionGrupal.fin.is_(None),
         Restaurante.activo.is_(True),
-        transcurrido > timedelta(minutes=umbral_minutos),
-        transcurrido <= timedelta(hours=VENTANA_MAXIMA_HORAS),
+        _LLEVA > timedelta(minutes=umbral_minutos),
+        _LLEVA <= timedelta(hours=VENTANA_MAXIMA_HORAS),
     )
 
 
@@ -492,7 +498,6 @@ async def comandas_sin_atender(
     restaurante, y las más viejas primero. La tabla no tiene un índice para esto (la consulta recorre
     `comanda` cada 5 min; con el volumen del piloto es poco, y un índice parcial sería una migración
     de otra tarea: 04 §11)."""
-    transcurrido = func.now() - Comanda.creada_en
     consulta = _con_su_aviso(
         _con_su_mesa_viva(
             select(
@@ -502,7 +507,7 @@ async def comandas_sin_atender(
                 Mesa.numero.label("mesa"),
                 Comanda.secuencia.label("ronda"),
                 Comanda.creada_en.label("creada_en"),
-                func.floor(func.extract("epoch", transcurrido) / 60).label("minutos"),
+                func.floor(func.extract("epoch", _LLEVA) / 60).label("minutos"),
                 func.row_number()
                 .over(partition_by=Comanda.restaurante_id, order_by=(Comanda.creada_en, Comanda.id))
                 .label("posicion"),
@@ -559,7 +564,8 @@ async def _las_de(
     sesion: AsyncSession, restaurante_id: UUID, umbral_minutos: int, *donde: ColumnElement[bool]
 ) -> tuple[list[_Olvidada], datetime | None]:
     """Todas las de un restaurante, de la más vieja a la más nueva, y a qué hora se miró: hasta ahí vale el
-    acuse. Las dos cosas en una sentencia: lo que se anote después no estaba en el aviso."""
+    acuse. Las dos cosas en una sentencia y con la misma hora (`_LLEVA`): lo que se anote o cumpla su plazo
+    después no estaba en el aviso."""
     filas = (
         await sesion.execute(
             _con_su_aviso(
@@ -614,7 +620,7 @@ async def anotar_vistas(
     elif llave is not None:
         donde.append(
             or_(
-                func.now() - Comanda.creada_en > timedelta(minutes=UMBRAL_DEL_DUENO_MINUTOS),
+                _LLEVA > timedelta(minutes=UMBRAL_DEL_DUENO_MINUTOS),
                 ~telefonos_personal.alguien_recibe(llave, Comanda.restaurante_id),
             )
         )

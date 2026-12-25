@@ -383,6 +383,25 @@ async def test_uno_que_confirma_no_calla_a_los_demas_ni_al_dueno(sala: Sala) -> 
     assert otra not in await sala.avisos()
 
 
+@pytest.mark.ac("AC-45.31")
+async def test_el_acuse_no_calla_una_que_su_aviso_no_contaba(sala: Sala) -> None:
+    """Una comanda cumple sus 10 minutos justo mientras se mira: qué cuenta el aviso y hasta cuándo vale su
+    acuse salen del mismo instante. Con dos horas distintas, el acuse la callaba sin que nadie la viera."""
+    ceiba = await sala.restaurante()
+    marisol = await sala.en_turno(ceiba)
+    await sala.comanda(ceiba, minutos=12)
+    justa = await sala.comanda(ceiba)
+    hace_diez = func.clock_timestamp() - timedelta(minutes=10)  # `now()` se quedó antes
+    await sala.cambia(Comanda, Comanda.id == justa, creada_en=hace_diez)
+    await sala.revisa()
+    assert sala.sonaron(marisol) == [True]
+    await sala.acusa(marisol, ruta=ACUSE_DEL_PERSONAL)
+    await sala.pasan(5)
+    await sala.revisa()
+    sono_otra_vez = sala.sonaron(marisol) == [True]
+    assert ("2 comandas" in sala.push.a(marisol)[0]["title"]) or sono_otra_vez
+
+
 @pytest.mark.ac("AC-45.13")
 async def test_el_aviso_cuenta_las_que_siguen_sin_atender_y_nombra_la_mas_antigua(
     sala: Sala,
