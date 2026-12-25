@@ -1,6 +1,6 @@
 """Cruce 4, pareja por pareja: dos peticiones de tareas distintas sobre las mismas filas, a la vez.
 
-    uv run python c4_parejas.py [vueltas] [1|2]    # sin mitad, las catorce parejas; con ella, para correr dos a la vez
+    uv run python c4_parejas.py [vueltas] [1|2|3]    # sin parte, las catorce parejas; con ella, para correrlas a la vez
 
 Cada pareja sale por dos conexiones reales, con pausas al azar entre sentencias, en mesas nuevas cada vuelta. Dice qué
 contestó cada una y si PostgreSQL contó algún abrazo mortal en esa pareja.
@@ -22,7 +22,7 @@ from comun import HOY, Comensal, Dueno, api, base_nueva, codigo, ejecutar, entra
 from recorrido_v020 import FOTO, RESULTADO
 
 VUELTAS = int(sys.argv[1]) if len(sys.argv) > 1 else 25
-MITAD = {"1": slice(None, 6), "2": slice(6, None), "logo": slice(7, 9)}.get(sys.argv[2] if len(sys.argv) > 2 else "", slice(None))
+PARTE = {"1": slice(None, 6), "2": slice(6, 10), "3": slice(10, None)}.get(sys.argv[2] if len(sys.argv) > 2 else "", slice(None))
 
 
 def main() -> None:
@@ -160,7 +160,7 @@ def main() -> None:
         ]
         cuenta = lambda: valor(url, "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()")  # noqa: E731
         print(f"{VUELTAS} vueltas por pareja\n\n| Pareja | Tareas | La primera | La segunda | Abrazos |\n|---|---|---|---|---|")
-        for que, tareas, preparar in parejas[MITAD]:
+        for que, tareas, preparar in parejas[PARTE]:
             antes, dicen = cuenta(), (collections.Counter(), collections.Counter())
             for _ in range(VUELTAS):
                 f, h = preparar()

@@ -163,7 +163,7 @@ uv run python c3_volver.py
 ```bash
 uv run python c4_candados.py grabar    # la suite de integración anotando su SQL (unos 8 min)
 uv run python c4_candados.py tabla     # ruta → candados en orden, y las parejas en orden contrario
-uv run python c4_parejas.py 25 1       # y 25 2: catorce parejas, por dos conexiones
+uv run python c4_parejas.py 25 1       # y 25 2, 25 3: catorce parejas, por dos conexiones
 uv run python c4_logo.py 5             # dos parejas con el momento fijado
 uv run python c4_carga.py 60 3         # todo a la vez: segundos y semilla
 sh c4_control.sh carga                 # y parejas: lo mismo con un candado que se sabe malo
