@@ -2123,7 +2123,12 @@
         },
         "Pulsa **Deploy** y espera a que diga **Active**.",
         "En GitHub, en el PR que leíste: **Merge pull request**. Tarda hasta 20 minutos en preparar la versión.",
-        "GitHub te avisa. **Actions** → **Despliegue a producción** → la corrida nueva → **Review deployments** → marca **produccion** → **Approve and deploy**. Apruébala cuando hayan pasado 3 horas y 10 minutos desde que se fue la última mesa, entre el minuto 10 y el 45 de la hora (en punto corre el respaldo). La versión de hoy cierra sola las mesas a las 3 horas; la nueva ya no, y una mesa que quede abierta amanecería ocupada.",
+        {
+          "t": "Antes de aprobar, pregunta a la base si quedó alguna mesa abierta. Railway → **produccion** → **api** → **Variables**: mira qué tarjeta nombra DATABASE_URL. Abre esa tarjeta → **Data** → **Query**, pega esto y pulsa **Run**. Sólo lee.",
+          "copia": "SELECT count(*) AS mesas_abiertas, to_char((max(ultima_actividad_en) + interval '3 hours 10 minutes') AT TIME ZONE 'America/Mexico_City', '\"día\" DD \"a las\" HH24:MI') AS espera_hasta FROM sesion_grupal WHERE estado NOT IN ('cerrada', 'cancelada');"
+        },
+        "Si mesas_abiertas dice 0, sigue. Si dice otro número, espera_hasta te da el día y la hora en que puedes volver a preguntar. La versión de hoy cierra sola las mesas a las 3 horas; la nueva ya no, y una que quede abierta amanecería ocupada. ¿No sale **Query**? Actívalo en **Account Settings** → **Feature Flags** → **Raw SQL Query Tab**. ¿Da un error? No apruebes y mándamelo.",
+        "GitHub te avisa. **Actions** → **Despliegue a producción** → la corrida nueva → **Review deployments** → marca **produccion** → **Approve and deploy**. Apruébala con los restaurantes cerrados y entre el minuto 10 y el 45 de la hora: en punto corre el respaldo.",
         "Espera a que todos los trabajos queden en verde. Si uno sale en rojo, abre la carta de una mesa y tu panel. Si los dos abren, no toques nada y mándame lo que dice el rojo.",
         "Si alguno no abre, escríbeme «no abre» y no pulses Rollback por tu cuenta: volver atrás apaga la app del personal y lleva un orden. Si no te contesto, está en [volver a v0.2.0, paso a paso](https://github.com/KlvinLopez/carta/blob/master/deploy/README.md#rollback-a-v020-avisar-antes-y-un-paso-después-t-462).",
         "En tu teléfono abre [carta.cooking/admin](https://carta.cooking/admin): debes acabar en panel.carta.cooking, entrar y ver tu menú.",
@@ -2131,6 +2136,10 @@
         {
           "t": "Avisa a cada dueño, desde el número que ya conoce.",
           "copia": "Tu panel de Carta estrena dirección: panel.carta.cooking. Cierra las pestañas del panel que tengas abiertas y entra ahí. Si abres la de siempre, te lleva sola. Te va a pedir entrar una vez más. Además, cada teléfono o tableta de tu personal necesita que lo autorices una vez, en Personal, Aparatos autorizados. Carta nunca te va a pedir una contraseña ni que nos mandes o pegues un enlace."
+        },
+        {
+          "t": "Y a cada restaurante, para quien atiende las mesas. Le puede pasar, con la red lenta, a quien ya había abierto una carta antes de hoy.",
+          "copia": "Hoy cambió Carta. Si a alguien le sale «Algo salió mal» al escanear el QR, o «No encontramos esta mesa» al escanear la llave de un compañero, que cierre esa pestaña y, un momento después, escanee otra vez."
         },
         "Escríbeme «publicada».",
         {"parte": "D · Una semana después (5 min)"},
