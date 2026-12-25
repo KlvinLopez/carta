@@ -1,7 +1,7 @@
-"""El usuario de sólo lectura no ve huellas de secretos (03 §6, `scripts/usuarios_bd.sql`).
+"""El usuario de sólo lectura no ve secretos ni sus huellas (03 §6, `scripts/usuarios_bd.sql`).
 
-El `SELECT` general le da toda tabla nueva entera: una con una columna de huella necesita su bloque, y olvidarlo
-no falla en ningún otro sitio (pasó con `pase_aparato`, T-4.64).
+El `SELECT` general le da toda tabla nueva entera: una con un secreto o una huella necesita su bloque, y olvidarlo
+no falla en ningún otro sitio (pasó con `pase_aparato`, T-4.64, y con `suscripcion_aviso`, T-4.59).
 """
 
 import re
@@ -14,11 +14,24 @@ from app.db.models import Base
 GUION = (Path(__file__).resolve().parents[2] / "scripts" / "usuarios_bd.sql").read_text(
     encoding="utf-8"
 )
-# Lo que nunca se lee: la huella de un secreto, un código, una IP o una red.
+# Lo que nunca se lee: la huella de un secreto, un código, una IP o una red, y lo que un navegador da para que
+# se le escriba (T-4.59), que se guarda en claro porque sin eso no se le puede escribir.
+_SECRETA = re.compile(r".*_hash|(.*_)?huella(_.*)?|destino|p256dh|auth")
+# Las que sí se leen, con su porqué.
+SE_LEEN = {
+    # Va con la llave de Carta, y la dirección de la que sale está al lado, en `restaurante.email`.
+    ("restaurante", "correo_comprobado_huella"),
+}
 CON_HUELLA = {
-    nombre: {c.name for c in tabla.columns if c.name.endswith("_hash")}
+    nombre: secretas
     for nombre, tabla in Base.metadata.tables.items()
-    if any(c.name.endswith("_hash") for c in tabla.columns)
+    if (
+        secretas := {
+            c.name
+            for c in tabla.columns
+            if _SECRETA.fullmatch(c.name) and (nombre, c.name) not in SE_LEEN
+        }
+    )
 }
 
 
@@ -36,6 +49,13 @@ def _columnas_que_lee(tabla: str) -> set[str]:
 
 def test_se_reconocen_las_tablas_con_huella() -> None:
     assert {"personal_restaurante", "aparato_personal", "llave_mesa"} <= CON_HUELLA.keys()
+    assert CON_HUELLA["comprobacion_correo"] == {"huella", "huella_buzon"}
+    assert {"destino", "p256dh", "auth", "destino_huella"} <= CON_HUELLA["suscripcion_aviso"]
+
+
+def test_las_que_si_se_leen_todavia_existen() -> None:
+    for tabla, columna in SE_LEEN:
+        assert columna in Base.metadata.tables[tabla].columns
 
 
 @pytest.mark.parametrize("tabla", sorted(CON_HUELLA))
