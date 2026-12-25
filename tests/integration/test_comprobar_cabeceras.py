@@ -283,7 +283,7 @@ def test_con_lo_publicado_bien_sale_en_verde_con_todas_las_filas(borde: Borde) -
 @pytest.mark.ac("AC-43.18")
 def test_sólo_lee_sin_credenciales_con_su_nombre_y_pocas_veces(borde: Borde) -> None:
     assert borde.correr()[0] == 0
-    assert len(borde.pedidas) < 30
+    assert len(borde.pedidas) == len(guion.filas(local=False))
     assert {metodo for metodo, _, _ in borde.pedidas} == {"GET"}
     assert {nombre for _, nombre, _ in borde.pedidas} == {CARTA, PANEL}
     for cabeceras in borde.cabeceras_recibidas:

@@ -441,7 +441,7 @@ Los 10 minutos ya estaban; los 25 salen del prototipo («Demoras en cocina», `a
 ### Criterios
 
 - **AC-45.30** — CUANDO una comanda pase de 10 minutos sin atender, EL sistema DEBERÁ notificar, en la revisión siguiente, a cada aparato autorizado de ese restaurante que tenga los avisos activados y a una persona del personal con su sesión abierta, y a ninguno más.
-- **AC-45.31** — MIENTRAS la comanda siga sin atender, EL sistema DEBERÁ repetirla en cada revisión en los aparatos del personal que no la hayan confirmado, hasta 6 horas. Uno que confirma NO DEBERÁ callar a los demás ni al dueño.
+- **AC-45.31** — MIENTRAS la comanda siga sin atender, EL sistema DEBERÁ repetirla en cada revisión en los aparatos del personal que no la hayan confirmado, hasta 6 horas. Uno que confirma NO DEBERÁ callar a los demás ni al dueño. Lo que confirmó calla a ese aparato mientras siga ahí la misma sesión: a quien entre después en él sí le suena.
 - **AC-45.32** — CUANDO la persona salga, venza su sesión, le cambien el PIN o la den de baja, o el aparato se dé de baja o venza, ESE aparato DEBERÁ dejar de recibir. CUANDO alguien entre con su PIN en un aparato que ya tenía los avisos activados, DEBERÁ volver a recibir sin activarlos otra vez.
 - **AC-45.33** — SI ningún aparato del personal puede recibir en ese momento, ENTONCES el aviso al dueño DEBERÁ salir a los 10 minutos y no a los 25.
 - **AC-45.34** — CUANDO se toque la notificación, DEBERÁ abrirse en la app del personal la mesa de la comanda más antigua; SI la sesión ya terminó, la entrada con PIN.

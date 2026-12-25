@@ -1,8 +1,8 @@
 """El aparato sin autorizar pide su código y pregunta si ya lo aprobaron (T-3.27, AC-41.1,
 AC-41.2, AC-41.7, AC-41.8; ADR-019 punto 2).
 
-Con las del enlace de «Usar este teléfono» son las **únicas** rutas de `/op` que no exigen un
-aparato autorizado (es lo que vienen a conseguir). No entregan nada del personal: ni nombres, ni
+Con las del enlace de «Usar este teléfono» y el acuse de un aviso (`avisos.py`) son las **únicas** rutas
+de `/op` que no exigen un aparato autorizado (es lo que vienen a conseguir). No entregan nada del personal: ni nombres, ni
 mesas, ni aceptan un PIN. Cuentan en los límites de `/op` y comprueban el origen como todas
 (`RutaOp`).
 
@@ -99,7 +99,9 @@ async def consultar_codigo(
     `autorizado`, con la cookie `carta_aparato` y sin la de espera (AC-41.2); se repite igual
     durante 10 min tras la aprobación, por si la respuesta se perdió. Vencido, ya
     entregado, sin cookie de espera o con el aparato ya dado de baja: 410 `CODIGO_VENCIDO`."""
-    estado = await aparatos.consultar_codigo(sesion, credencial_codigo_de_peticion(request))
+    estado = await aparatos.consultar_codigo(
+        sesion, credencial_codigo_de_peticion(request), credencial_aparato_de_peticion(request)
+    )
     response.headers["Cache-Control"] = SIN_CACHE
     if estado.estado == "pendiente":
         return EstadoCodigoAparato(estado="pendiente", vence_en=estado.vence_en)

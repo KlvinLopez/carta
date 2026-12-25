@@ -6,6 +6,7 @@ import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
 import { crearServicioOpSimulado, SLUG_SIMULADO } from '../mocks/servicioOpSimulado';
 import { ENLACE_SIN_USO } from './AparatoNoAutorizado';
 import { leerEnlaceDeEsteTelefono, soltarEnlaceDeEsteTelefono } from './enlace';
+import { hayEntradaVigente } from './entradaEnEsteTelefono';
 import { crearServicioOp } from './servicio';
 import { ESPERA_ANTES_DE_USARLO_MS } from './UsarEsteTelefono';
 import { avanzar, entrarConPin, montar, ocultar, screen } from './utilesPrueba';
@@ -428,5 +429,16 @@ describe('el servicio contra el contrato', () => {
     expect(validador('PaseCanjeadoRespuesta')(await op.servicio.canjearPase(SECRETO, SLUG_SIMULADO)).valido).toBe(true);
     // Una sola vez.
     await expect(op.servicio.canjearPase(SECRETO, SLUG_SIMULADO)).rejects.toMatchObject({ estado: 410 });
+  });
+});
+
+describe('lo que se recordaba de antes (T-4.69)', () => {
+  // @ac AC-41.13
+  it('autorizar con el enlace olvida la entrada anterior: se pide el PIN, también al recargar', async () => {
+    const { u } = await llegar();
+    expect(hayEntradaVigente(SLUG_SIMULADO)).toBe(true); // control: alguien había entrado en este teléfono
+    await decirQueSi(u);
+    await nombres();
+    expect(hayEntradaVigente(SLUG_SIMULADO)).toBe(false);
   });
 });

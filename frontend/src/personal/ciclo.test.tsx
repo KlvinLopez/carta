@@ -13,7 +13,9 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-const tarjeta = (numero: number) => screen.getByRole('button', { name: new RegExp(`^Mesa ${numero},`) });
+/** El botón «Mesa N, fase» de una tarjeta, y la tarjeta entera (con lo que acompaña a la fase). */
+const botonDeMesa = (numero: number) => screen.getByRole('button', { name: new RegExp(`^Mesa ${numero},`) });
+const tarjeta = (numero: number) => botonDeMesa(numero).closest<HTMLElement>('[data-estado]')!;
 const CUATRO = [
   { alias: 'Ana', orden: 'lista' as const },
   { alias: 'Luis', orden: 'armando' as const },
@@ -79,11 +81,11 @@ describe('estados y etiquetas por comensal', () => {
     expect(tarjeta(2)).toHaveTextContent('2 de 3 listos');
     expect(tarjeta(3)).toHaveAttribute('data-estado', 'cuenta_cerrada');
     op.crearComanda(3, undefined, 0);
-    expect(await screen.findByRole('button', { name: 'Mesa 3, Comanda lista' })).toHaveAttribute('data-estado', 'lista');
+    expect((await screen.findByRole('button', { name: /^Mesa 3, Comanda lista(\s·\s\d+\smin)?$/ })).closest('[data-estado]')).toHaveAttribute('data-estado', 'lista');
     await op.servicio.atenderComanda(op.comandas[0]!.id);
-    expect(await screen.findByRole('button', { name: 'Mesa 3, En cocina' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Mesa 3, En cocina(\s·\s\d+\smin)?$/ })).toBeInTheDocument();
     await op.servicio.servirComanda(op.comandas[0]!.id);
-    expect(await screen.findByRole('button', { name: 'Mesa 3, Pagando' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Mesa 3, Pagando(\s·\s\d+\smin)?$/ })).toBeInTheDocument();
   });
 
   // @ac AC-31.9
@@ -263,7 +265,7 @@ describe('cambiar de persona en una tablet compartida', () => {
     await u.click(screen.getByRole('button', { name: 'Cambiar de persona' }));
     await entrarConPin(u, 'Valeria Ruiz');
     await screen.findByRole('heading', { name: 'Mesas' });
-    await u.click(tarjeta(2));
+    await u.click(botonDeMesa(2));
     await screen.findByRole('heading', { name: 'Mesa 2' });
     await u.click(screen.getByRole('button', { name: 'Validar el pago de Ana' }));
     await u.click(await screen.findByRole('button', { name: 'Sí, cobré $480.00' }));
@@ -526,7 +528,7 @@ describe('nada que llegue de fuera de la mesa le llega al personal (Spec 004, A1
     const leida = await op.servicio.mesas(null);
     expect(leida.sinCambios ? [] : leida.datos.yo.permisos).toContain('resolver_solicitud');
     expect(tarjeta(2)).not.toHaveTextContent(/solicitud/);
-    await u.click(tarjeta(2));
+    await u.click(botonDeMesa(2));
     await screen.findByRole('heading', { name: 'Mesa 2' });
     expect(screen.getByText('La entrada está cerrada: sólo entra quien reciba la llave del personal.')).toBeInTheDocument();
     expect(screen.queryByLabelText('Solicitudes de entrada')).not.toBeInTheDocument();

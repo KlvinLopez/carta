@@ -13,7 +13,7 @@ import { leerMarca, quitarEsteTelefono, recordarPorQuitar } from '../../avisos/e
 import { puedeAvisar } from '../../avisos/navegador';
 import { crearServicioAvisos } from '../../avisos/servicio';
 import { crearCliente, type ClienteHttp } from '../../compartido/http';
-import { borrarAlmacenDelPanel, marcarEntrada } from '../almacen';
+import { borrarAlmacenDelPanel, marcarEntrada, olvidarAltaAMedias } from '../almacen';
 import { olvidarLoQueEstaEnDuda } from '../gestion/memoriaDeAjustes';
 import {
   crearProveedorFirebase,
@@ -147,7 +147,10 @@ export function SesionProvider({
             quien.current = usuario?.correo ?? null;
             setFallaCarga(false);
             if (usuario) {
-              if (ultimaCuenta.current !== null && usuario.correo !== ultimaCuenta.current) olvidarLoQueEstaEnDuda();
+              if (ultimaCuenta.current !== null && usuario.correo !== ultimaCuenta.current) {
+                olvidarLoQueEstaEnDuda();
+                olvidarAltaAMedias();
+              }
               ultimaCuenta.current = usuario.correo;
               marcarEntrada();
               // Entrar limpia los avisos viejos («Tu sesión terminó», «Cancelaste el acceso»).

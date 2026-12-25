@@ -175,6 +175,8 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   }, [hoja]);
   /** La llave que se está enseñando (AC-42.4): sólo en el estado de esta pantalla, nunca en el navegador ni en un registro (AC-42.11). */
   const [llave, setLlave] = useState<LlaveEnPantalla | null>(null);
+  /** La llave que la persona cerró: un efecto que la capturó antes ya no tiene nada que avisar de ella. */
+  const llaveCerrada = useRef<LlaveEnPantalla | null>(null);
   const pedida = useRef(0);
   /** Lecturas del detalle que siguen en vuelo (las invalidadas también, hasta que terminan). */
   const leyendo = useRef(0);
@@ -399,13 +401,14 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   // piso es de otro, o la sesión ya no es la que se vio, la hoja se cierra y las cifras se borran.
   const mesaVigente = detalleVigente?.mesa;
   useEffect(() => {
-    if (llave === null || mesaVigente === undefined) return;
+    if (llave === null || llave === llaveCerrada.current || mesaVigente === undefined) return;
     const sesionNueva = mesaVigente.sesion_id;
     if (llave.sesionId === null) {
       if (!sesionNueva) return;
       const enCurso = mesaVigente.llave_en_curso;
       // Sin llave en el piso (gastada o vencida) tampoco hay otra: la sesión nueva es la que abrió la nuestra.
-      if (enCurso == null || mismaLlave(enCurso.vence_en, llave.venceEn)) setLlave({ ...llave, sesionId: sesionNueva });
+      // Sólo si la llave que capturó el efecto sigue en pantalla: entre el pintado y el efecto pudo caer «Listo» (T-4.69).
+      if (enCurso == null || mismaLlave(enCurso.vence_en, llave.venceEn)) setLlave((l) => (l === llave ? { ...llave, sesionId: sesionNueva } : l));
       else {
         setLlave(null);
         setAviso('Esta mesa cambió mientras la veías. Ya la actualizamos.');
@@ -453,7 +456,9 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   const darEntrada = (sesionVista: string | null, cupo?: number) =>
     void ejecutar('dar_entrada', async () => {
       const dada = await servicio.darEntrada(mesa.id, sesionVista, cupo);
-      setLlave({ sesionId: sesionVista, datos: dada, venceEn: dada.vence_en, cupo: dada.cupo, mesaNumero: dada.mesa_numero });
+      const nueva: LlaveEnPantalla = { sesionId: sesionVista, datos: dada, venceEn: dada.vence_en, cupo: dada.cupo, mesaNumero: dada.mesa_numero };
+      // La respuesta llega tarde: con la hoja cerrada («Listo») no se reabre, y la llave de una mesa no sale sobre otra (T-4.69).
+      if (mesaAbierta.current === mesa.id) setLlave((l) => (llave !== null && l === null ? null : nueva));
       return dada;
     }, undefined, (error) => {
       // La mesa cambió entre ver y tocar (B2): se abre «Cerrar primero» con la sesión que se vio, tras releer la mesa.
@@ -750,7 +755,10 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
           fallo={fallo}
           alDarOtra={(cupo) => darEntrada(llave.sesionId, cupo)}
           alVencer={() => setLlave((l) => (l ? { ...l, datos: null } : l))}
-          alCerrar={() => setLlave(null)}
+          alCerrar={() => {
+            llaveCerrada.current = llave;
+            setLlave(null);
+          }}
         />
       )}
     </section>

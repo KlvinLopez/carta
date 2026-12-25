@@ -74,6 +74,8 @@ Todas las pone `app/core/seguridad.py` con `Secure` y `HttpOnly`, y son del prop
 
 (Valores de `RUTA_COOKIE_*`, `VIDA_COOKIE_*`, `VIGENCIA_PERSONAL`, `VIDA_PASE_LINEA` y `samesite=` del archivo, leídos el 18 de diciembre de 2026.) `carta_renovar_invitado` que aparece en el código **no es una cookie**: es una marca interna de la petición (`app/core/seguridad.py`, `_RENOVAR`).
 
+En el teléfono del personal, además de sus cookies, queda `carta:personal:v1` (`localStorage`): el `slug` del restaurante y la hora en que se entró con PIN en ese aparato, para abrir el piso sin preguntar de más; nunca quién ni el PIN, y no autoriza nada. Deja de usarse a las 12 h y se borra al salir o cuando el servidor la contradice (`frontend/src/personal/entradaEnEsteTelefono.ts`, T-4.69).
+
 ### 3.4 Lo que se guarda **sólo en el teléfono** del comensal
 
 | Dato | Clave | Contenido | Fuente |
@@ -110,7 +112,8 @@ Nombre real obligatorio, correo, teléfono, cuenta, perfil, historial entre visi
 | **Último acceso** | `ultimo_acceso_en` | Control del dueño | Igual | `app/db/models.py` |
 | **Marcas de su actividad** (qué comanda atendió o sirvió, qué cuenta cerró o validó, qué propina anotó) | `comanda.atendida_por_personal_id`, `marca_ciclo.autor_personal_id`, `miembro_sesion.*_por_personal_id` | Saber qué pasó en la mesa; anotar la propina a quien valida | Igual que el historial de sesiones (24 meses) | `app/db/models.py`; US-37 |
 | **Cookie de persona** (`carta_personal`) y **cookie de aparato** (`carta_aparato`, opaca; la base guarda sólo su SHA-256); ver §3.3 | navegador / `aparato_personal.secreto_hash` | Autenticación | 12 h la persona; el aparato vence a los 3 días sin uso | ADR-019; `app/core/seguridad.py` |
-| **Aparato autorizado**: nombre que le pone el dueño, hora de autorización, último uso, última persona que lo usó | `aparato_personal` | Que el dueño sepa qué aparatos operan su piso | Sin purga: la baja conserva el registro (regla dura 9; [03 §7](../plan/03_Datos_v1.md)) | `app/db/models.py`; ADR-019 |
+| **Aparato autorizado**: nombre que le pone el dueño, hora de autorización, último uso, última persona que lo usó y a qué hora entró si su sesión sigue abierta (T-4.70) | `aparato_personal` | Que el dueño sepa qué aparatos operan su piso | Sin purga: la baja conserva el registro (regla dura 9; [03 §7](../plan/03_Datos_v1.md)) | `app/db/models.py`; ADR-019 |
+| **Los avisos de un aparato** (T-4.70, si alguien los activa ahí): la dirección que su navegador le da a Carta para escribirle y sus dos llaves, cuándo se activó y cuándo enseñó el último aviso. No dice de quién es: suena a quien tenga su sesión abierta en ese aparato | `suscripcion_personal` | Avisar al personal en turno de una comanda sin atender | Hasta que se quite, se dé de baja o venza el aparato, o su navegador deje de recibir | `app/services/telefonos_personal.py`; [03 §2.12](../plan/03_Datos_v1.md). La dirección no sale en el registro, en Sentry ni en una respuesta (`tests/integration/test_avisos_personal_registro.py`) |
 | **Código de aparato** (hash del código, hash de la IP con sal diaria) | `codigo_aparato` | Autorizar un aparato nuevo | 1 día tras vencer su plazo de 10 min [supuesto de [03 §7](../plan/03_Datos_v1.md)] | `app/services/aparatos.py` |
 | **Enlace de «Usar este teléfono»** (hash de su secreto, qué dueño lo pidió, y cuándo se creó, vence y se usó) | `pase_aparato` | Autorizar el teléfono del dueño sin escribir un código; sirve una vez y dos minutos | 1 día tras vencer, usado o no [supuesto de [03 §7](../plan/03_Datos_v1.md)] | `app/services/aparatos.py`; T-4.64 |
 

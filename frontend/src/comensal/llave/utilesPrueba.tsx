@@ -2,6 +2,7 @@ import { screen } from '@testing-library/react';
 
 import { CODIGO_SEMILLA, type OpcionesEntradaSimulado } from '../../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
+import type { Analitica } from '../analitica/cola';
 import { crearAlmacenArmado, type AlmacenArmado } from '../armado/almacenArmado';
 import { almacenamientoEnMemoria, montarMesa } from '../orden/utilesPrueba';
 
@@ -28,10 +29,11 @@ export function armarDosGuacamoles(almacen: AlmacenArmado) {
 }
 
 /** El teléfono de quien escaneó el QR y todavía no es comensal: el servidor de la Spec 004 (`modo: 'llave'`). */
-export function montarVisita(opciones: { entrada?: OpcionesEntradaSimulado; almacenArmado?: AlmacenArmado; ruta?: string } = {}) {
+export function montarVisita(opciones: { entrada?: OpcionesEntradaSimulado; almacenArmado?: AlmacenArmado; ruta?: string; analitica?: Analitica } = {}) {
   return montarMesa(opciones.ruta ?? `/m/${CODIGO_SEMILLA}/menu`, {
     esperarMesa: false,
     almacenArmado: opciones.almacenArmado,
+    analitica: opciones.analitica,
     entrada: { modo: 'llave', ...opciones.entrada },
   });
 }

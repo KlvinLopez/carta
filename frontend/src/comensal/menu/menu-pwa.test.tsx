@@ -140,7 +140,7 @@ describe('AC-04.4: el menú se vuelve a pedir mientras se ve', () => {
     await asentar();
     const platillo = menu.menu.categorias[0]!.platillos[0]!;
     const nombre = platillo.nombre;
-    fireEvent.click(screen.getAllByText(nombre)[0]!.closest('a,button,[role="button"],article,li')!);
+    fireEvent.click(screen.getAllByRole('button', { name: `Ver ${nombre}` })[0]!);
     await asentar();
     menu.reemplazar(conPlatillo(menu.menu, nombre, { quitar: true }));
     await avanzar(25_000);
@@ -152,7 +152,7 @@ describe('AC-04.4: el menú se vuelve a pedir mientras se ve', () => {
     const { menu } = montar(RUTA_MENU);
     await asentar();
     const platillo = menu.menu.categorias.flatMap((c) => c.platillos).find((p) => p.disponible)!;
-    fireEvent.click(screen.getAllByText(platillo.nombre)[0]!.closest('a,button,[role="button"],article,li')!);
+    fireEvent.click(screen.getAllByRole('button', { name: `Ver ${platillo.nombre}` })[0]!);
     await asentar();
     expect(screen.queryByText('Hoy no se puede pedir este platillo.')).not.toBeInTheDocument();
     menu.reemplazar(conPlatillo(menu.menu, platillo.nombre, { disponible: false }));
@@ -167,7 +167,7 @@ describe('AC-04.4: el menú se vuelve a pedir mientras se ve', () => {
     montar(RUTA_MENU, { menu, platillo });
     await asentar();
     const elegido = menu.menu.categorias.flatMap((c) => c.platillos).find((p) => p.disponible)!;
-    fireEvent.click(screen.getAllByText(elegido.nombre)[0]!.closest('a,button,[role="button"],article,li')!);
+    fireEvent.click(screen.getAllByRole('button', { name: `Ver ${elegido.nombre}` })[0]!);
     await asentar();
     expect(platillo.llamadas.length).toBeGreaterThan(0); // el detalle sí llegó del servidor
     expect(screen.queryByText('Hoy no se puede pedir este platillo.')).not.toBeInTheDocument();
@@ -180,7 +180,7 @@ describe('AC-04.4: el menú se vuelve a pedir mientras se ve', () => {
     const { menu } = montar(RUTA_MENU);
     await asentar();
     expect(document.querySelector('.capa')).toBeNull();
-    fireEvent.click(screen.getAllByText(menu.menu.categorias[0]!.platillos[0]!.nombre)[0]!.closest('a,button,[role="button"],article,li')!);
+    fireEvent.click(screen.getAllByRole('button', { name: `Ver ${menu.menu.categorias[0]!.platillos[0]!.nombre}` })[0]!);
     await asentar();
     expect(document.querySelector('.capa')).not.toBeNull();
   });

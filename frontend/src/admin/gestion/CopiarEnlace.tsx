@@ -40,7 +40,7 @@ export function CopiarEnlace({ etiqueta, url }: { etiqueta: string; url: string 
       ) : (
         <span className={c.url}>{url}</span>
       )}
-      <Boton variante="secundario" compacto onClick={() => void copiar()} aria-label={`Copiar ${etiqueta.toLowerCase()}`}>
+      <Boton variante="secundario" compacto onClick={() => void copiar()} aria-label={`${estado === 'copiado' ? 'Copiado' : 'Copiar'} ${etiqueta.toLowerCase()}`}>
         {estado === 'copiado' ? 'Copiado' : 'Copiar'}
       </Boton>
       {estado === 'fallo' && (
