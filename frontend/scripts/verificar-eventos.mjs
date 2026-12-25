@@ -34,12 +34,15 @@
  *      recoge la misma entrada, sin gastar otro lugar de la llave;
  *  16. tres minutos sin respuesta (el reloj de la página, adelantado): deja de repetir, tampoco con `online`, y «Ver mi
  *      mesa» lleva a la de antes si el cambio no se hizo y a la nueva si sí.
+ *  17. (T-4.87, AC-40.2) con el otro worker 700 ms atrasado y contestando todas las lecturas, un cambio se ve en menos de
+ *      5 s y con dos lecturas como mucho. Antes, la lectura y su repetición caían en él y se veía a los 25 s;
+ *  18. lo mismo al volver a la app: el cambio pasó con la página oculta y es el `hola` de la línea nueva quien lo dice.
  * Las comprobaciones 1–3 necesitan la ruta real (`GET /p/sesion/eventos`, T-3.20). Si la ruta aún responde el
  * 404 del contrato salen como `pendiente` y el guion termina con código 2 (no es éxito). Cualquier fallo: código 1.
  */
 import {
-  abrirNavegador, ComensalHttp, decir, esperar as espera, esperarA, irALaMesa, pedir, PersonalDeGuion, prepararServidor, resumirMotor,
-  unirseEnPantalla, WEBKIT,
+  abrirNavegador, arrancarAtrasada, ComensalHttp, decir, desviarLecturas, esperar as espera, esperarA, irALaMesa, pedir, PersonalDeGuion,
+  prepararServidor, resumirMotor, unirseEnPantalla, WEBKIT,
 } from './comun.mjs';
 
 const RUTA_LINEA = '/api/v1/p/sesion/eventos';
@@ -55,7 +58,7 @@ function anotar(nombre, estado, detalle = '') {
   decir(`${marca} — ${nombre}${detalle ? ` (${detalle})` : ''}`);
 }
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 16;
+const PASOS = 18;
 const comprobar = (nombre, condicion, detalle = '') => anotar(nombre, condicion ? 'ok' : 'fallo', condicion ? '' : detalle);
 
 /**
@@ -331,6 +334,42 @@ async function cambioDeMesa(navegador) {
   for (const m of [ana, beto, caro]) await m.contexto.close();
 }
 
+/**
+ * El aviso que llega tarde al otro worker (AC-40.2, T-4.87). La línea está en el worker al día, que anuncia la versión nueva
+ * enseguida; las lecturas caen en el atrasado, que hasta 700 ms después sirve de su memoria la anterior. **Sólo pasa si ya
+ * la tenía en memoria**: por eso la página lee una vez antes del cambio, y sin esa lectura el paso saldría bien sin probar nada.
+ */
+async function avisoAtrasado(navegador, mesaDelCambio, mesaDeLaVuelta, sentarEn) {
+  const atrasada = await arrancarAtrasada(servidor);
+  const VISTO_EN_MS = 5000;
+  const casos = [
+    ['un cambio se ve en menos de 5 s aunque el otro worker, atrasado, conteste todas las lecturas', mesaDelCambio, false, 2],
+    ['un cambio que pasó con la app oculta se ve en menos de 5 s al volver, aunque conteste el otro worker, atrasado', mesaDeLaVuelta, true, 3],
+  ];
+  for (const [nombre, mesa, oculta, maximo] of casos) {
+    await sentarEn(mesa); // alguien más, para que la pantalla diga cuántas personas hay
+    const m = await abrirMesa(navegador, mesa, { sinWorker: true });
+    await esperarA(m.lineaAbierta, { plazo: 8000 });
+    const habia = parseInt(await m.pagina.getByText(/^\d+ personas en la mesa$/).innerText(), 10);
+    const dejar = await desviarLecturas(servidor, m.pagina, atrasada, [RUTA_ESTADO]);
+    await espera(2000);
+    const enMemoria = await m.pagina.evaluate((ruta) => fetch(ruta).then((r) => r.status), RUTA_ESTADO);
+    await espera(400);
+    if (oculta) await m.pagina.evaluate(() => window.__ocultar(true));
+    await sentarEn(mesa);
+    const t0 = Date.now();
+    if (oculta) await m.pagina.evaluate(() => window.__ocultar(false));
+    const visto = await esperarA(() => personas(m.pagina, habia + 1), { plazo: 30_000, paso: 50 });
+    const tardo = Date.now() - t0;
+    await espera(1500);
+    const lecturas = m.lecturas(t0 - 200).map((l) => l.t - t0);
+    comprobar(nombre, enMemoria === 200 && visto && tardo < VISTO_EN_MS && lecturas.length <= maximo, `en su memoria ${enMemoria}, visto ${visto} a los ${tardo} ms, lecturas a los ${lecturas.join(', ')} ms`);
+    await dejar();
+    await m.contexto.close();
+  }
+  await atrasada.detener();
+}
+
 async function main() {
   servidor = await prepararServidor();
   ORIGEN = servidor.origen;
@@ -556,6 +595,7 @@ async function main() {
     }
 
     await cambioDeMesa(navegador); // 12–16
+    await avisoAtrasado(navegador, mesa(0), mesa(3), (m) => ComensalHttp.sentar(servidor, personal, m)); // 17–18
   } finally {
     await navegador.close();
   }

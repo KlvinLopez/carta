@@ -17,6 +17,10 @@ escrito y su «bloqueado» no dice nada.
 Con `CARTA_GUION_APAGADO_SIN_ARREGLO=1` el panel sirve el *service worker* de apagado **sin** la línea que no recarga un
 enlace de acceso: es el control de esa comprobación, que con él tiene que ver el código canjeado dos veces.
 
+Con `CARTA_GUION_AVISO_ATRASADO_MS=700` los workers de **esta** API procesan cada aviso de la base 700 ms después de que
+llega (T-4.87): es «el otro worker», que todavía no se enteró, y a él mandan sus lecturas `verificar-eventos.mjs` y
+`verificar-personal.mjs` (`desviarLecturas`). La línea de esas páginas sigue en la API de siempre, sin atraso.
+
 Se niega a cargar fuera de desarrollo, contra una base que no esté en esta máquina (ni con parámetros en la URL ni
 con las variables de libpq que cambian el destino) o sin un token largo. No viaja en la imagen (el `Dockerfile` sólo
 copia `frontend/dist` de `frontend/`).
@@ -24,6 +28,7 @@ copia `frontend/dist` de `frontend/`).
 Si el guion que lo lanzó muere sin apagarlo (`kill -9`), apaga él mismo todo su grupo de procesos (Linux).
 """
 
+import asyncio
 import base64
 import hashlib
 import importlib.util
@@ -167,6 +172,20 @@ if importlib.util.find_spec("app.services.telefonos_dueno") is not None:
     _llave = base64.b64encode(hashlib.sha256(_TOKEN.encode()).digest()).decode()
     _mensajero = _MensajeroDeGuion(leer_llave(_llave), f"https://{settings.DOMINIO_PANEL}")
     carta.dependency_overrides[obtener_mensajero] = lambda: _mensajero
+
+
+_ATRASO_S = int(os.environ.get("CARTA_GUION_AVISO_ATRASADO_MS") or 0) / 1000
+if _ATRASO_S:
+    from app.services.avisos import Escucha
+
+    _al_recibir = Escucha._al_recibir
+
+    def _tarde(self: Escucha, _conexion: object, _pid: int, canal: str, carga: str) -> None:
+        asyncio.get_running_loop().call_later(
+            _ATRASO_S, _al_recibir, self, _conexion, _pid, canal, carga
+        )
+
+    Escucha._al_recibir = _tarde  # type: ignore[method-assign]
 
 
 class _PanelEnLaCarta:

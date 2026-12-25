@@ -95,7 +95,7 @@ function pasarA(destino, peticion, salida, abiertas, alResponder = () => undefin
  * las de Carta lo son, así que delante de uvicorn va un HTTPS con un certificado desechable para `localhost` y
  * `panel.localhost`, que el navegador acepta con `ignoreHTTPSErrors`. `destino` es el puerto de uvicorn; `cortado`
  * corta la red, y si `interceptar(peticion, salida, seguir)` devuelve `true`, contesta él en vez de la API (o la pasa
- * más tarde con `seguir`).
+ * más tarde con `seguir`, o a otra API con `seguir(puerto)`).
  */
 export async function abrirFrenteLocal() {
   const carpeta = mkdtempSync(join(tmpdir(), 'carta-frente-'));
@@ -106,7 +106,7 @@ export async function abrirFrenteLocal() {
   const abiertas = new Set();
   const servidor = createServer({ key, cert }, (peticion, salida) => {
     if (estado.cortado) return peticion.socket.destroy();
-    const seguir = () => pasarA(estado.destino, peticion, salida, abiertas);
+    const seguir = (destino = estado.destino) => pasarA(destino, peticion, salida, abiertas);
     return estado.interceptar?.(peticion, salida, seguir) ? undefined : seguir();
   });
   await new Promise((listo) => servidor.listen(0, '127.0.0.1', listo));

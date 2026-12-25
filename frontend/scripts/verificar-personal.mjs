@@ -42,19 +42,21 @@
  *   J. la tarjeta de una mesa se toca entera: su esquina de abajo, fuera del botón con el nombre, también la abre (T-4.69);
  *   K. con cuatro platillos en la orden y uno recién agotado, «Confirmar mi orden» deja el aviso dentro de la ventana y
  *      sin nada encima, en un teléfono de 390×844 (T-4.69, AC-04.4).
+ *   L. con el otro worker 700 ms atrasado (T-4.87, AC-13.4 y AC-40.2), una comanda nueva se ve y suena en menos de 5 s: si
+ *      caen en él las dos lecturas (antes, 25 s) y si cae sólo la de las comandas (antes, hasta el siguiente cambio).
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
 import {
-  abrirNavegador, ComensalHttp, esperar as espera, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor,
-  secreto, SLUG, unirseEnPantalla, WEBKIT,
+  abrirNavegador, arrancarAtrasada, ComensalHttp, desviarLecturas, esperar as espera, esperarA, limpio, pedir, PersonalDeGuion,
+  PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, secreto, SLUG, unirseEnPantalla, WEBKIT,
 } from './comun.mjs';
 
 const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 11;
+const PASOS = 12;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -428,6 +430,36 @@ async function main() {
     await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
     const sigue = await pagina.getByRole('heading', { name: 'Mesas' }).waitFor({ timeout: 8000 }).then(() => true, () => false);
     anotar('D. la baja del aparato con la persona dentro la devuelve al aviso; la otra tablet sigue en las mesas', baja.estado < 300 && vuelve && sinPin && sigue, `baja ${baja.estado}, aviso ${vuelve}, sin PIN ${sinPin}, otra tablet ${sigue}`);
+
+    // L. El otro worker todavía no se enteró. Con la foto del piso ya en su memoria (la lee una vez antes): si no, leería la
+    // base y saldría bien sin probar nada.
+    const atrasada = await arrancarAtrasada(servidor);
+    const tardanzas = [];
+    for (const [mesaL, rutas] of [[servidor.mesas()[6], ['/api/v1/op/mesas', '/api/v1/op/comandas']], [servidor.mesas()[7], ['/api/v1/op/comandas']]]) {
+      const pide = await sentar(mesaL);
+      await pide.agregar(platillo);
+      const dejar = await desviarLecturas(servidor, pagina, atrasada, rutas);
+      await espera(2000);
+      const enMemoria = await pagina.evaluate((ruta) => fetch(ruta).then((r) => r.status), rutas.at(-1));
+      await espera(400);
+      const sonaba = await pagina.evaluate(() => window.__tonos);
+      await pide.confirmar();
+      const t0 = Date.now();
+      const tardo = { ver: null, sonar: null };
+      await esperarA(
+        async () => {
+          if (tardo.ver === null && (await tarjeta(mesaL.numero).getByText(/^Comanda lista/).first().isVisible())) tardo.ver = Date.now() - t0;
+          if (tardo.sonar === null && (await pagina.evaluate(() => window.__tonos)) > sonaba) tardo.sonar = Date.now() - t0;
+          return tardo.ver !== null && tardo.sonar !== null;
+        },
+        { plazo: 30_000, paso: 50 },
+      );
+      tardanzas.push({ enMemoria, ...tardo });
+      await dejar();
+    }
+    await atrasada.detener();
+    const aTiempo = (t) => t.enMemoria === 200 && t.ver !== null && t.ver < 5000 && t.sonar !== null && t.sonar < 5000;
+    anotar('L. con el otro worker atrasado, una comanda nueva se ve y suena en menos de 5 s', tardanzas.every(aTiempo), `[las dos lecturas | sólo comandas] ${JSON.stringify(tardanzas)}`);
 
     // I. «Usar este teléfono»: el dueño, desde su panel, en el teléfono que tiene en la mano.
     const rid = servidor.sql(`select id from restaurante where slug = '${SLUG}'`);
