@@ -51,7 +51,7 @@ El capitán **no tiene pantallas propias** (C01–C08 del prototipo): es la mism
 ### 3.2 Comensal
 - Entrada por `/m/<codigo>`: nombre del restaurante, número de mesa, alias editable.
 - Menú por categorías con foto o ilustración, búsqueda sin acentos, filtros por alérgeno y etiqueta (guardados sólo en el teléfono), aviso permanente de alérgenos, "Top 3 del chef".
-- Detalle del platillo: foto grande, descripción, ingredientes, alérgenos, precio.
+- Detalle del platillo: foto grande, descripción, qué lleva (si el restaurante lo escribió, US-47), alérgenos, precio.
 - Mi orden: cantidad, nota de 140 caracteres, subtotal; confirmar y deshacer.
 - Sesión grupal: avatares, "3 de 4 listos", ver (no editar) la orden de otro.
 - Estado tras confirmar: *enviada al mesero* → *en preparación* → *servida*.
@@ -203,6 +203,10 @@ El texto EARS vigente, con sus escenarios, está en [`docs/specs/007-avisos-al-d
 #### US-46 — Usuarios simulados (Spec 008)
 
 El texto EARS vigente, con sus escenarios, está en [`docs/specs/008-usuarios-simulados/spec.md`](../specs/008-usuarios-simulados/spec.md) (aprobada por Calvin el 24 de diciembre de 2026: B30). Criterios de la v1: AC-46.1, AC-46.2, AC-46.3, AC-46.4, AC-46.5, AC-46.6, AC-46.7, AC-46.8, AC-46.9, AC-46.10. Una noche entera con dieciséis navegadores a la vez y cinco visitantes sin guion, contra una copia local de Carta; no añade nada a la aplicación. Lo construyen T-4.67 y T-4.68, antes del piloto.
+
+#### US-47 — Los ingredientes del platillo (Spec 009)
+
+El texto EARS vigente, con sus escenarios, está en [`docs/specs/009-ingredientes-del-platillo/spec.md`](../specs/009-ingredientes-del-platillo/spec.md) (aprobada por Calvin el 25 de diciembre de 2026: E1, con B33 a B36). Criterios de la v1: AC-47.1, AC-47.2, AC-47.3, AC-47.5, AC-47.6, AC-47.7, AC-47.8, AC-47.9, AC-47.10, AC-47.11, AC-47.12, AC-47.13, AC-47.14, AC-47.15, AC-47.16, AC-47.17, AC-47.18, AC-47.19, AC-47.20, AC-47.21, AC-47.22, AC-47.23, AC-47.24, AC-47.25, AC-47.26. Lo que el platillo dice y lo que tiene marcado como alérgeno coinciden: «queso» marca Lácteos y el dueño lo confirma. Después, un renglón opcional, «¿Qué lleva?», que al subir el PDF trae sugerencias del modelo y donde sólo entra lo que el dueño toca o escribe. El mesero ve lo mismo donde hoy marca «Agotado». Los filtros siguen usando sólo lo marcado y no salen del teléfono. Lo construyen T-4.81 a T-4.85, antes del piloto.
 
 #### US-40 — Los cambios llegan solos (ADR-018)
 > Como comensal y como mesero, quiero ver al instante lo que cambia en la mesa sin recargar, y que la app no gaste batería ni datos preguntando cuando nada cambia.
