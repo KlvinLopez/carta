@@ -304,6 +304,20 @@ describe('un aparato que ya recibe', () => {
   });
 });
 
+describe('«Salir» sin red (AC-45.32)', () => {
+  // @ac AC-45.35
+  it('Carta no lo supo: se suelta la suscripción, para que no le siga sonando', async () => {
+    const avisos = avisosFalsos();
+    avisos.ponerActivado(DESTINO);
+    const { u, op, navegador: n } = await montar({ avisos, navegadorCon: { suscrito: true, permiso: 'granted' } });
+    await screen.findByText('Este aparato te avisa');
+    vi.spyOn(op.servicio, 'salir').mockRejectedValueOnce(error(ESTADO_SIN_RED, 'SIN_RED'));
+    await u.click(screen.getByRole('button', { name: 'Salir' }));
+    await screen.findByRole('heading', { name: '¿Quién eres?' });
+    await waitFor(() => expect(n.hechos).toContain(`baja:${DESTINO}`));
+  });
+});
+
 describe('cuando la app deja de valer', () => {
   it('un 401 al preguntar lleva a la entrada', async () => {
     const avisos = avisosFalsos();

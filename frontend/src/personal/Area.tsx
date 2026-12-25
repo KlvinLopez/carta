@@ -10,6 +10,7 @@ import { AparatoNoAutorizado } from './AparatoNoAutorizado';
 import { conAparato, MOTIVO_FIN_APARATO } from './aparato';
 import { crearAlerta, type Alerta } from './alerta';
 import { enlazarManifiesto } from './avisos/manifiesto';
+import { soltarSuscripcion } from './avisos/navegador';
 import { crearServicioAvisosPersonal, type ServicioAvisosPersonal } from './avisos/servicio';
 import { TarjetaAvisos } from './avisos/TarjetaAvisos';
 import { useToqueDelAviso } from './avisos/toque';
@@ -21,7 +22,7 @@ import { Mesas } from './Mesas';
 import { usePagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
 import { crearServicioOp, type ServicioOp } from './servicio';
-import { MOTIVO_FIN } from './textos';
+import { MOTIVO_FIN, sinRespuesta } from './textos';
 import { Turno } from './Turno';
 import { useSonidoSinMovimiento } from './sinMovimiento';
 import { UsarEsteTelefono } from './UsarEsteTelefono';
@@ -193,8 +194,10 @@ function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinA
   async function cerrarSesion() {
     try {
       await servicio.salir();
-    } catch {
+    } catch (error) {
       // Sin red la cookie sigue viva: aun así se vuelve a la entrada; vence sola a las 12 h.
+      // Carta no supo que salió y le seguiría avisando hasta entonces: se suelta la suscripción (AC-45.32).
+      if (sinRespuesta(error)) void soltarSuscripcion();
     }
     onSalir(null);
   }
