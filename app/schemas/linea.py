@@ -10,7 +10,9 @@ su lectura de siempre (`GET /p/sesion`, `GET /op/mesas`) y su `If-None-Match`.
   reconexión que fija el servidor (ADR-018 punto 8).
 - `cambio`: con cada aviso de la base, con el ETag nuevo de quien escucha.
 - `latido`: sólo tras 25 s sin ningún otro mensaje; lleva el ETag si T-3.20 lo adopta
-  (decisión 4.2 del ADR-018), si no, `null`.
+  (decisión 4.2 del ADR-018), si no, `null`. Esos segundos se publican en el contrato
+  (`x-tras-silencio-s`): con ellos cuenta el teléfono para saber que una línea que nadie cerró
+  está caída (AC-40.13, `PLAZO_SILENCIO_MS` en `frontend/src/compartido/eventos/canal.ts`).
 - `fin`: quien escucha ya no vale (o una línea más nueva la reemplazó) y la línea se cierra.
   Al cumplir su vida (10 min ± 20 %) la línea se cierra sin `fin`, con `retry: 3000`.
 """
@@ -19,7 +21,9 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, RootModel
+from pydantic import BaseModel, ConfigDict, Field, RootModel
+
+from app.core.config import LATIDO_ADR_S
 
 Etag = Annotated[str, Field(min_length=1, max_length=200, examples=['"5f2b9c0e1a"'])]
 
@@ -53,6 +57,9 @@ class Cambio(BaseModel):
 
 
 class Latido(BaseModel):
+    # El del ADR, no el de `Settings`: fuera de las pruebas son el mismo, y en ellas se acorta.
+    model_config = ConfigDict(json_schema_extra={"x-tras-silencio-s": int(LATIDO_ADR_S)})
+
     evento: Literal["latido"]
     etag: Etag | None = Field(
         default=None, description="Versión vigente si T-3.20 adopta el latido con versión."

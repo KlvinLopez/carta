@@ -1,0 +1,31 @@
+Las pruebas de T-4.89 con el canal.ts de master (76ac03b) y el servidor simulado que late solo. 25 de diciembre de 2026.
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > el plazo es el silencio más largo de una línea sana, el que publica el contrato, más 15 s de margen
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > calla después de un latido: a los 40 s lee, y ve lo que cambió, y abre otra
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > un `hola` reinicia el plazo, y sólo hasta 40 s después
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > un `cambio` reinicia el plazo, y sólo hasta 40 s después
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > un latido con versión reinicia el plazo, y sólo hasta 40 s después
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > un latido sin versión reinicia el plazo, y sólo hasta 40 s después
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la que el navegador reconecta tras el cierre programado y no manda `hola` se da por caída
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > siempre espera al azar dentro de la ventana del servidor antes de leer
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la que saluda y calla tres veces pasa a preguntar, y ya no deja de preguntar mientras la línea no diga algo más
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > el primer mensaje que no es `hola` la da por buena: la cuenta de tres empieza otra vez
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > oculta no cuenta nada; al volver, una lectura, una línea y el plazo desde cero
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > oculta mientras espera al azar: no lee, y al volver una lectura y una línea
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > vuelve la red mientras espera al azar: lee y abre en el acto, y nada más
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > el reloj del teléfono > detenido: la línea callada cae a los 40 s, con una lectura y una línea
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > el reloj del teléfono > adelantado una hora: la línea callada cae a los 40 s, con una lectura y una línea
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > el reloj del teléfono > atrasado una hora: la línea callada cae a los 40 s, con una lectura y una línea
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > el reloj del teléfono > despierta tras una hora y vuelve la red: una lectura y una línea nueva, sin esperar otros 40 s
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > el reloj del teléfono > si el reloj retrocede con la app oculta, al volver se lee y se abre la línea igual
+ × src/compartido/eventos/muchos-telefonos.test.ts > mil líneas que se callan a la vez > cada teléfono hace una lectura y abre una línea, repartidos en la ventana del servidor
+ × src/compartido/eventos/muchos-telefonos.test.ts > mil líneas que se callan a la vez > si las líneas nuevas saludan y también se callan, a la tercera todos preguntan y ninguno insiste con la línea más de una vez por minuto
+⎯⎯⎯⎯⎯⎯ Failed Tests 20 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  20 failed | 84 passed (104)
+
+Las del panel del dueño, con el canal.ts nuevo y el servicio de master (sin plazo en sus lecturas):
+ × src/admin/pedidos/admin-pedidos.test.tsx > la línea del panel: el pase de línea antes de abrir (ADR-018 punto 9) > la línea se calla y las lecturas se quedan sin respuesta: el panel lo dice y, al volver la red, ve la comanda
+ × src/admin/pedidos/admin-pedidos.test.tsx > el servicio del panel > leer las mesas se rinde a los 15 s, y antes si quien la pidió la corta
+ × src/admin/pedidos/admin-pedidos.test.tsx > el servicio del panel > leer las comandas se rinde a los 15 s, y antes si quien la pidió la corta
+ × src/admin/pedidos/admin-pedidos.test.tsx > el servicio del panel > leer una mesa se rinde a los 15 s, y antes si quien la pidió la corta
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  4 failed | 45 passed (49)

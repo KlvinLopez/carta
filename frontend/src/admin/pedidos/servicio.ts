@@ -1,6 +1,7 @@
 import type { ClienteHttp, LecturaConVersion } from '../../compartido/http';
 import { ErrorApi } from '../../compartido/http';
 import { FUENTE_CERRADA, FUENTE_CONECTANDO, type FuenteEventos } from '../../compartido/eventos/canal';
+import { conPlazo } from '../gestion/plazo';
 import {
   esComanda,
   esComandasOp,
@@ -141,7 +142,9 @@ export function crearServicioPedidos(api: ClienteHttp, rid: string, opciones: Op
   let paseEn: number | null = null;
 
   async function leida<T>(ruta: string, valido: (v: unknown) => v is T, etag: string | null, signal?: AbortSignal, esperada?: string | null): Promise<Leida<T>> {
-    const r: LecturaConVersion<unknown> = await api.leerConVersion(ruta, { etag, signal, esperada });
+    // Como las del comensal y del personal. Sin plazo, una que nadie contesta deja al canal esperándola: ni otra lectura
+    // ni otra línea hasta que la persona vuelva a abrir la página (T-4.89).
+    const r: LecturaConVersion<unknown> = await conPlazo((corte) => api.leerConVersion(ruta, { etag, signal: corte, esperada }), signal);
     if (r.sinCambios) return r;
     if (!valido(r.datos)) throw invalida();
     return { ...r, datos: r.datos };
@@ -164,7 +167,7 @@ export function crearServicioPedidos(api: ClienteHttp, rid: string, opciones: Op
   return {
     mesas: (etag, signal, esperada) => leida(`${base}/mesas-vivo`, esMesasOp, etag, signal, esperada),
     comandas: (etag, signal, esperada) => leida(`${base}/comandas`, esComandasOp, etag, signal, esperada),
-    mesa: (mesaId, signal) => dato('GET', `${base}/mesas-vivo/${id(mesaId)}`, esMesaDetalleOp, undefined, signal),
+    mesa: (mesaId, signal) => conPlazo((corte) => dato('GET', `${base}/mesas-vivo/${id(mesaId)}`, esMesaDetalleOp, undefined, corte), signal),
     atenderComanda: (comandaId, signal) => dato('POST', `${base}/pedidos/comandas/${id(comandaId)}/atender`, esComanda, undefined, signal),
     servirComanda: (comandaId, signal) => dato('POST', `${base}/pedidos/comandas/${id(comandaId)}/servir`, esComanda, undefined, signal),
     atenderLlamada: (llamadaId, signal) => dato('POST', `${base}/pedidos/llamadas/${id(llamadaId)}/atender`, esLlamada, undefined, signal),
