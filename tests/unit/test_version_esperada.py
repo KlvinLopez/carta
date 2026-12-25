@@ -6,14 +6,14 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
 from starlette.requests import Request
 
 from app.api.linea import CABECERA_VERSION, version_esperada
-from app.services.sesion import PUERTA_VERSION_S, CacheEstados
+from app.services.sesion import PUERTA_VERSION_S, CacheEstados, Vuelo
 
 RAIZ = Path(__file__).resolve().parents[2]
 CANAL = RAIZ / "frontend/src/compartido/eventos/canal.ts"
@@ -32,6 +32,47 @@ def test_el_telefono_espera_para_repetir_mas_que_la_puerta_del_servidor() -> Non
     primera cifra no es mayor, esa foto puede ser anterior a lo anunciado y nadie vuelve a
     preguntar hasta el latido, 25 s después."""
     assert _constante(CANAL, "REPETIR_LECTURA_MS") / 1000 > PUERTA_VERSION_S
+
+
+@pytest.mark.ac("AC-40.2")
+@pytest.mark.parametrize(
+    ("ritmo_telefono", "ritmo_worker", "desfase"),
+    [(1.0, 1.0, 0.0), (1.0, 1.0, 1e6), (1.0, 1.0, -9.5), (1.05, 0.95, 40.0)],
+    ids=["iguales", "adelantado", "atrasado", "a-otro-ritmo"],
+)
+async def test_la_repeticion_trae_lo_anunciado_con_dos_relojes_distintos(
+    ritmo_telefono: float, ritmo_worker: float, desfase: float
+) -> None:
+    """Los 300 ms los cuenta el teléfono y los 0.25 s el worker, sobre su copia: ninguno sabe la
+    hora del otro, y la cuenta sólo compara duraciones. El peor caso: la copia empezó a leerse
+    justo antes del cambio y el aviso a este worker no llega nunca. Aguanta que los relojes se
+    separen hasta 300 / 250; los de verdad se separan millonésimas."""
+    ahora = 0.0  # el tiempo de verdad, que no ve ninguno de los dos
+    memoria: CacheEstados[Any] = CacheEstados(
+        vida=60.0, reloj=lambda: desfase + ritmo_worker * ahora
+    )
+    vuelo: Vuelo[Any] = Vuelo()
+    clave = uuid4()
+    en_la_base = "v1"
+
+    async def leer(_sesion: Any, _clave: Any) -> Any:
+        return SimpleNamespace(sesion_id=clave, version=en_la_base)
+
+    class Sesion:
+        async def connection(self) -> None: ...
+
+    async def pedir(esperada: str | None) -> str:
+        al_dia = None if esperada is None else (lambda foto: foto.version == esperada)
+        foto, _ = await vuelo.foto(cast(Any, Sesion()), memoria, clave, leer, al_dia=al_dia)
+        return str(foto.version)
+
+    assert await pedir(None) == "v1"
+    ahora += 0.001
+    en_la_base = "v2"  # otro worker lo confirma y su línea anuncia "v2"
+    ahora += 0.001
+    assert await pedir("v2") == "v1"  # la copia tiene 2 ms: por eso el teléfono repite
+    ahora += _constante(CANAL, "REPETIR_LECTURA_MS") / 1000 / ritmo_telefono
+    assert await pedir("v2") == "v2"
 
 
 def test_los_robots_de_carga_esperan_lo_mismo_que_el_telefono() -> None:

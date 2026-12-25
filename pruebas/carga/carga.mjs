@@ -646,6 +646,7 @@ async function main() {
   const inicio = new Date().toISOString();
   const r = await ESCENARIOS[ESC]();
   cpu.detener();
+  const delRobot = med.salida();
   const salida = {
     escenario: ESC,
     etiqueta: a.etiqueta ?? null,
@@ -654,12 +655,13 @@ async function main() {
     params: r.params,
     calentar_s: CALENTAR,
     ...(red_ida_y_vuelta_ms ? { red_ida_y_vuelta_ms } : {}),
-    ...med.salida(),
+    ...delRobot,
     cpu: cpu.utilizacion(r.t0, r.t1),
     rafagas_10s_por_ip: med.rafagasPorIp(10_000, r.t0, r.t1),
     grupos_ip: med.porIp.size,
     extra: r.extra ?? {},
-    ...(contadoresVentana ? { contadores: contadoresVentana } : {}),
+    // Los de los workers se suman a los de los robots: hasta T-4.87 los tapaban.
+    ...(contadoresVentana ? { contadores: { ...delRobot.contadores, ...contadoresVentana } } : {}),
   };
   if (r.extra?.redespliegue_t) {
     const t = r.extra.redespliegue_t;

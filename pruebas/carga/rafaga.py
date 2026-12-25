@@ -16,6 +16,9 @@ otro aviso al empezar cada vuelta; pero entonces el canal lee al empezar y el av
 llega dentro de su intervalo, así que su lectura sale cuando la ráfaga ya terminó y no se cruza con
 ella (así no se reproduce lo de abajo).
 
+Con `--version-inventada` (T-4.87), cada lectura dice que espera una versión que nadie tiene
+(`X-Carta-Version`): ninguna copia de más de 0.25 s le sirve y todas van a la base a la vez.
+
 Con la primera versión de T-4.30, quien iba a leer se anunciaba antes de tener conexión: el canal
 quedaba de líder en la cola del pool y las peticiones que ya tenían la suya lo esperaban sin
 soltarla, hasta el plazo del pool (5 s) y con 503 también en el restaurante de al lado. Imprime una
@@ -29,6 +32,7 @@ import argparse
 import asyncio
 import json
 import os
+import secrets
 import statistics
 import sys
 import time
@@ -99,11 +103,14 @@ async def linea(
 
 
 async def una_lectura(
-    http: httpx.AsyncClient, p: Personal, secreto: str | None, plazo: float
+    http: httpx.AsyncClient, p: Personal, secreto: str | None, plazo: float, inventada: bool
 ) -> tuple[int, float]:
+    h = p.cabeceras(secreto)
+    if inventada:
+        h["x-carta-version"] = f'"{secrets.token_hex(16)}"'
     t = time.perf_counter()
     try:
-        r = await http.get(RUTA_MESAS, headers=p.cabeceras(secreto), timeout=plazo)
+        r = await http.get(RUTA_MESAS, headers=h, timeout=plazo)
         estado = r.status_code
     except httpx.TimeoutException:
         estado = 0  # sin respuesta dentro del plazo
@@ -152,12 +159,24 @@ async def principal(a: argparse.Namespace) -> None:
                     await base.execute("SELECT pg_notify('carta_restaurante', $1)", vecino["id"])
                 tareas = [
                     asyncio.create_task(
-                        una_lectura(http, del_objetivo[i % len(del_objetivo)], secreto, a.plazo_s)
+                        una_lectura(
+                            http,
+                            del_objetivo[i % len(del_objetivo)],
+                            secreto,
+                            a.plazo_s,
+                            a.version_inventada,
+                        )
                     )
                     for i in range(a.simultaneas)
                 ] + [
                     asyncio.create_task(
-                        una_lectura(http, del_vecino[i % len(del_vecino)], secreto, a.plazo_s)
+                        una_lectura(
+                            http,
+                            del_vecino[i % len(del_vecino)],
+                            secreto,
+                            a.plazo_s,
+                            a.version_inventada,
+                        )
                     )
                     for i in range(a.vecinas)
                 ]
@@ -187,6 +206,7 @@ async def principal(a: argparse.Namespace) -> None:
                 "lineas": a.lineas,
                 "aviso_ms": a.aviso_ms,
                 "enfriar": a.enfriar,
+                "version_inventada": a.version_inventada,
                 "pausa_s": a.pausa_s,
                 "plazo_s": a.plazo_s,
                 "duracion_s": round(duracion, 1),
@@ -213,6 +233,9 @@ def main() -> None:
     p.add_argument("--aviso-ms", type=float, default=15.0)
     p.add_argument("--pausa-s", type=float, default=2.0)
     p.add_argument("--enfriar", action="store_true", help="un aviso al empezar cada vuelta")
+    p.add_argument(
+        "--version-inventada", action="store_true", help="cada lectura espera una que no existe"
+    )
     p.add_argument("--plazo-s", type=float, default=15.0)
     p.add_argument("--fase", required=True)
     p.add_argument("--commit", required=True)

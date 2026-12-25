@@ -37,6 +37,12 @@ const condiciones = (etag, esperada) => ({
   ...(esperada && !TELEFONO_DE_ANTES ? { "x-carta-version": esperada } : {}),
 });
 
+/** Si no cuadran, cuál de las dos salió de la foto más vieja (`X-Carga-Foto`, `instrumentada.py`). */
+function cualEsMasVieja(mesas, comandas) {
+  const [m, c] = [mesas, comandas].map((r) => Number(r.cabeceras["x-carga-foto"] ?? 0));
+  return !m || !c || m === c ? "sin_saber" : c < m ? "comandas_viejas" : "mesas_viejas";
+}
+
 let siguienteClave = 1;
 const clave = () => `carga-${process.pid}-${Date.now().toString(36)}-${(siguienteClave++).toString(36)}`;
 
@@ -147,9 +153,13 @@ export class Personal extends Pantalla {
       this.etagComandas = c.cabeceras.etag ?? null;
     }
     this.pendientes.alLeer(r.inicio, performance.now());
-    const deQueVersion = TELEFONO_DE_ANTES ? undefined : c.cabeceras["x-carta-version"];
-    const cuadran = deQueVersion === undefined || mismaVersion(deQueVersion, delPiso);
-    if (!cuadran) this.med.contar("piso_sin_cuadrar");
+    // Un servidor de antes no lo dice (`undefined`): cuadran. Se cuenta también con el teléfono de
+    // antes, que no lo mira: ésas son las que él habría dado por buenas.
+    const deQueVersion = c.cabeceras["x-carta-version"];
+    const mismoPiso = deQueVersion === undefined || mismaVersion(deQueVersion, delPiso);
+    if (deQueVersion !== undefined) this.med.contar("piso_leido");
+    if (!mismoPiso) this.med.contar(`piso_sin_cuadrar_${cualEsMasVieja(r, c)}`);
+    const cuadran = TELEFONO_DE_ANTES || mismoPiso;
     return { tipo: "ok", etag: cuadran ? delPiso : null };
   }
 

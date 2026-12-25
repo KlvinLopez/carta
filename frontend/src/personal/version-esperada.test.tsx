@@ -72,6 +72,49 @@ describe('el piso con el otro worker atrasado', () => {
   });
 
   // @ac AC-40.2
+  // @ac AC-13.4
+  it('unas comandas más nuevas que las mesas se ven y suenan a la primera, y una sola vez', async () => {
+    const { op, alerta } = await montar();
+    await avanzar(1000);
+    const worker = await atrasarLecturas(op, ['mesas']); // su copia es de hace un instante: la contesta igual
+    op.crearComanda(2);
+    await avanzar(50);
+    expect([lista(), worker.forzadas, worker.pedidas.length]).toEqual([1, 0, 1]);
+    expect(alerta.sonar).toHaveBeenCalledTimes(1);
+    await avanzar(500); // no era el mismo piso: la repetición trae las mesas
+    expect([worker.forzadas, worker.pedidas.length]).toEqual([1, 2]);
+    await avanzar(2000);
+    expect(alerta.sonar).toHaveBeenCalledTimes(1);
+  });
+
+  // @ac AC-40.2
+  // @ac AC-13.4
+  it('en una sala que cambia entre lectura y lectura pinta lo que llega, repite una vez y lo deja al latido', async () => {
+    const { op, alerta } = await montar();
+    const { comandas } = op.servicio;
+    await avanzar(1000);
+    const n = lecturas(op);
+    let mesa = 2;
+    op.servicio.comandas = (...a) => {
+      op.crearComanda((mesa += 1), undefined, 0, false); // otra mesa manda la suya justo entre las dos lecturas
+      return comandas(...a);
+    };
+    op.crearComanda(2);
+    await avanzar(50);
+    expect([lista(), lecturas(op)]).toEqual([2, n + 1]);
+    await avanzar(10_000);
+    expect([lista(), lecturas(op)]).toEqual([3, n + 2]); // la repetición tampoco cuadró, y no hay otra
+    expect(alerta.sonar).toHaveBeenCalledTimes(2);
+    op.servicio.comandas = comandas;
+    op.linea.latir(op.etagMesas());
+    await avanzar(50);
+    expect([lista(), lecturas(op)]).toEqual([3, n + 3]);
+    op.linea.latir(op.etagMesas());
+    await avanzar(1000);
+    expect(lecturas(op)).toBe(n + 3); // ésa sí cuadró
+  });
+
+  // @ac AC-40.2
   it('si las comandas siguen sin cuadrar, el latido vuelve a leer aunque las mesas ya sean las suyas', async () => {
     const { op } = await montar();
     await avanzar(1000);

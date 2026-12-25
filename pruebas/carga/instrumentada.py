@@ -16,6 +16,9 @@ Envuelve `app.main:app` **sin cambiar su comportamiento** y cuenta, en la memori
   invalidada por una escritura atendida en este worker, vencida, vaciada o nunca guardada; con
   el código de T-4.30, `sin_foto_en_vuelo` si había una lectura de la foto en curso al llegar
   (`comanda._vuelo`: la espera sin sentencias propias si su generación es la vigente);
+- en la cabecera `X-Carga-Foto` de `GET /op/mesas` y `GET /op/comandas`, a qué hora empezó a leerse
+  la foto con que se contestó (microsegundos del reloj de la máquina, el mismo para todos los
+  workers): los `ETag` no dicen cuál de dos versiones es la más vieja, y esto sí (T-4.87);
 - con el código de T-4.30, cada `comanda._foto_del_piso` por ruta con el mismo estado y su origen
   (`memoria` si no corrió ninguna sentencia: de la memoria o de una lectura en curso).
 
@@ -59,6 +62,9 @@ _RUTA: contextvars.ContextVar[str] = contextvars.ContextVar("carga_ruta", defaul
 _CAJAS: contextvars.ContextVar[tuple[list[int], ...]] = contextvars.ContextVar(
     "carga_cajas", default=()
 )
+# La hora de la foto del piso con que se contesta la petición en curso (la última que se usó).
+_FOTO: contextvars.ContextVar[list[int] | None] = contextvars.ContextVar("carga_foto", default=None)
+_CON_FOTO = {"GET /op/mesas", "GET /op/comandas"}
 _ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|carga-\d+")
 _CABEZAS = {"SELECT", "WITH", "UPDATE", "INSERT", "DELETE"}
 
@@ -178,7 +184,11 @@ def _envolver_vuelo() -> None:
         caja = [0]
         ficha = _CAJAS.set((*_CAJAS.get(), caja))
         try:
-            return await leer(sesion, restaurante_id, de_la_base=de_la_base, **resto)
+            leida = await leer(sesion, restaurante_id, de_la_base=de_la_base, **resto)
+            hora = _FOTO.get()
+            if hora is not None:
+                hora[:] = [leida[0].extras.get("carga_empezo", 0)]
+            return leida
         finally:
             _CAJAS.reset(ficha)
             origen = "base" if caja[0] else "memoria"
@@ -192,7 +202,10 @@ def _envolver_foto() -> None:
 
     async def leer_foto(sesion: Any, restaurante_id: UUID) -> Any:
         CONTADORES[f"foto {_RUTA.get()}"] += 1
-        return await original(sesion, restaurante_id)
+        empezo = time.monotonic_ns() // 1000
+        foto = await original(sesion, restaurante_id)
+        foto.extras["carga_empezo"] = empezo
+        return foto
 
     comanda.leer_foto = leer_foto  # type: ignore[assignment]
 
@@ -237,9 +250,19 @@ async def app(scope: dict[str, Any], receive: Any, send: Any) -> None:
     ruta = _plantilla(scope["method"], scope["path"], scope.get("query_string", b""))
     CONTADORES[f"peticion {ruta}"] += 1
     ficha = _RUTA.set(ruta)
+    hora: list[int] = []
+    ficha_foto = _FOTO.set(hora if ruta in _CON_FOTO else None)
+
+    async def enviar(mensaje: Any) -> None:
+        if mensaje["type"] == "http.response.start" and hora:
+            propia = (b"x-carga-foto", str(hora[0]).encode())
+            mensaje = {**mensaje, "headers": [*mensaje.get("headers", []), propia]}
+        await send(mensaje)
+
     try:
-        await aplicacion(scope, receive, send)
+        await aplicacion(scope, receive, enviar if ruta in _CON_FOTO else send)
     finally:
+        _FOTO.reset(ficha_foto)
         _RUTA.reset(ficha)
 
 

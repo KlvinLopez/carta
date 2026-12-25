@@ -228,6 +228,22 @@ describe('la versión que se espera', () => {
   });
 
   // @ac AC-40.2
+  it('si la repetición tampoco la trae, el siguiente latido con esa versión vuelve a leer', async () => {
+    const b = montar({ azar: 0, latidoConVersion: true });
+    await avanzar(10);
+    b.forzar(vieja, vieja);
+    b.escribir();
+    await avanzar(24_000);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v2"']); // ni una más por su cuenta
+    b.lineas.latir();
+    await avanzar(10);
+    expect(b.esperadas).toEqual(['"v1"', '"v2"', '"v2"', '"v2"']);
+    b.lineas.latir();
+    await avanzar(1000);
+    expect(b.esperadas).toHaveLength(4);
+  });
+
+  // @ac AC-40.2
   it('un aviso más nuevo sustituye a la repetición pendiente: se pide el nuevo, una vez', async () => {
     const b = montar({ azar: 0 });
     await avanzar(10);
