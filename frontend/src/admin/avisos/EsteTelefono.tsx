@@ -15,6 +15,8 @@ export interface ContextoEsteTelefono {
 const Contexto = createContext<ContextoEsteTelefono>({ como: null, revisar: () => Promise.resolve() });
 
 export const useEsteTelefono = () => useContext(Contexto);
+/** Para las pruebas de las pantallas que leen cómo está este teléfono. */
+export const ContextoEsteTelefonoParaPruebas = Contexto;
 
 export function EsteTelefonoProvider({ children }: { children: ReactNode }) {
   const { estado, api } = useSesion();
