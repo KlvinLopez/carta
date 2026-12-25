@@ -227,8 +227,13 @@ describe('el aviso fijo de Pedidos', () => {
   }
 
   // @ac AC-45.18
+  it('sin teléfono ni correo comprobado lo dice bajo el título, con el botón a Ajustes', async () => {
+    await pedidos({ correo: sinCorreo });
+    expect(await screen.findByText(NADIE_VA_A_RECIBIR)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ir a Ajustes' })).toHaveAttribute('href', '/admin/ajustes#avisos');
+  });
+
   it.each<[string, Montaje]>([
-    ['sin correo y sin teléfonos', { correo: sinCorreo }],
     ['con el correo sin comprobar', { correo: { estado: 'falta' } }],
     ['con el correo apagado, aunque esté comprobado', { correo: { puede_mandar: false } }],
     ['con un teléfono que todavía no confirma', { correo: sinCorreo, telefonos: [telefono({ estado: 'espera_confirmacion' })] }],
@@ -239,7 +244,6 @@ describe('el aviso fijo de Pedidos', () => {
     expect(screen.getByRole('link', { name: 'Ir a Ajustes' })).toHaveAttribute('href', '/admin/ajustes#avisos');
   });
 
-  // @ac AC-45.18
   it.each<[string, Montaje]>([
     ['con el correo comprobado', {}],
     ['con un teléfono conectado', { correo: sinCorreo, telefonos: [telefono()] }],
