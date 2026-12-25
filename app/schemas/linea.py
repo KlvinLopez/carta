@@ -62,7 +62,8 @@ class Latido(BaseModel):
 
     evento: Literal["latido"]
     etag: Etag | None = Field(
-        default=None, description="Versión vigente si T-3.20 adopta el latido con versión."
+        default=None,
+        description="Versión vigente; `null` si el estado no se pudo leer a tiempo (T-4.89).",
     )
 
 

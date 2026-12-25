@@ -9,9 +9,9 @@ ok — C. aparato sin autorizar: aviso con código y QR sin nombres; al aprobarl
 ok — D. la baja del aparato con la persona dentro la devuelve al aviso; la otra tablet sigue en las mesas
 ok — M. al volver la red con el otro worker atrasado, la comanda que ya se veía no desaparece ni suena otra vez
 ok — L. con el otro worker atrasado, una comanda nueva se ve y suena en menos de 5 s
-  callada {"ver":34308,"sonar":34310,"mesas":1,"comandas":1,"eventos":1}, sana {"ver":60,"sonar":61,"mesas":1,"comandas":1,"eventos":0}, el control la vio: false
+  callada {"ver":36908,"sonar":36909,"mesas":1,"comandas":1,"eventos":1}, sana {"ver":57,"sonar":60,"mesas":1,"comandas":1,"eventos":0}, el control la vio: false
 ok — O. con la línea callada después de un latido, una comanda nueva se ve y suena en menos de 60 s, con una lectura y otra línea
-ok — P. con la línea sana, en ese mismo rato, se ve y suena enseguida, con una lectura y ninguna línea más
+ok — P. con la línea sana, en ese mismo rato, se ve y suena enseguida, sólo con lo que pide un cambio y ninguna línea más
 ok — I. «Usar este teléfono»: abrir el enlace sólo pregunta, «Sí» autoriza sin código, sirve una vez y el secreto no queda en ningún lado
 ok — K. con cuatro platillos y uno agotado, el aviso de confirmar queda dentro de la ventana y sin nada encima
 ok — N. un clic en «Mi orden» que coincide con un cambio de su número abre la hoja igual

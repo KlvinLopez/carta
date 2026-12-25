@@ -1,0 +1,18 @@
+{
+ "codigo": "antes",
+ "base": "con-historial",
+ "dudas_ms": 0.085,
+ "base_parada_s": 0,
+ "quien": "lineas",
+ "workers": 2,
+ "lineas": 300,
+ "plazo_s": 40,
+ "mirando_s": 90,
+ "mensajes": {
+  "latido": 900
+ },
+ "mayor_silencio_ms": 25046,
+ "mediana_del_mayor_silencio_ms": 25003,
+ "callan_mas_del_plazo": 0,
+ "transacciones": 298
+}

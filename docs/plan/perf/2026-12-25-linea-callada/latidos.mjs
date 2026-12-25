@@ -3,18 +3,23 @@
 // workers, trescientos comensales en veinticinco mesas. El teléfono da la línea por caída a los 40 s; el servidor promete
 // hablar cada 25.
 //
-//   node docs/plan/perf/2026-12-25-linea-callada/latidos.mjs <antes|ahora> <segundos de base parada> <lineas|telefonos>
+//   node docs/plan/perf/2026-12-25-linea-callada/latidos.mjs <antes|ahora|soltando> <segundos de base parada> <lineas|telefonos> [estrenada]
 //
-// - `antes` arranca la API de `master` sin T-4.89 (la etiqueta `ANTES`, sacada con `git archive`) sobre la misma base.
+// - `antes` arranca la API de `master` sin T-4.89 (la etiqueta `ANTES`, sacada con `git archive`) sobre la misma base. `soltando` es la
+//   variante que se descartó: el latido siguiente suelta la lectura colgada y pide otra.
 // - `lineas`: quien escucha nunca cuelga; se mide cuánto calla cada línea. `telefonos`: trescientos `canal.ts` de verdad, los
 //   de esta rama, que cierran, leen y vuelven a abrir; se cuenta lo que piden y cuándo ven un cambio que pasó con la base
 //   parada.
 // - Base parada: entre la API y PostgreSQL hay un intermediario que retiene los bytes de los dos lados sin cerrar nada, y los
 //   entrega al volver. También los de una conexión que la API ya soltó: PostgreSQL se la encuentra igual.
+//   Con 0 s no hay intermediario: lo que tarda cada lectura es lo que tarda el servidor.
+// - `estrenada`: la base se queda como nace, con todos sus comensales en el mismo estado. Sin decirlo, PostgreSQL sabe que hay
+//   cuatro, como en una base con historial. Importa: sin eso, la consulta de las dudas de la mesa (`sesion.dudas_pendientes`)
+//   cruza a todos con todos, y lo que se mide es esa consulta. Se anota lo que tarda sola (`dudas_ms`).
 //
 // Escribe un JSON en `salidas/`. Tarda 90 s más lo que la base esté parada. Pide lo mismo que un guion de navegador.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -23,10 +28,10 @@ import { ComensalHttp, esperar, PersonalDeGuion, prepararServidor } from "../../
 import { iniciarCanal, PLAZO_SILENCIO_MS } from "../../../../frontend/src/compartido/eventos/canal.ts";
 
 const ANTES = "76ac03b7";
-const [CODIGO, PARADA, QUIEN] = process.argv.slice(2);
+const [CODIGO, PARADA, QUIEN, BASE = "con-historial"] = process.argv.slice(2);
 const PARADA_S = Number(PARADA);
-if (!["antes", "ahora"].includes(CODIGO) || !Number.isFinite(PARADA_S) || !["lineas", "telefonos"].includes(QUIEN)) {
-  console.error("Uso: latidos.mjs <antes|ahora> <segundos de base parada> <lineas|telefonos>");
+if (!["antes", "ahora", "soltando"].includes(CODIGO) || !Number.isFinite(PARADA_S) || !["lineas", "telefonos"].includes(QUIEN) || !["con-historial", "estrenada"].includes(BASE)) {
+  console.error("Uso: latidos.mjs <antes|ahora|soltando> <segundos de base parada> <lineas|telefonos> [estrenada]");
   process.exit(2);
 }
 const MESAS = 25;
@@ -57,7 +62,10 @@ const intermediario = createServer((deLaApi) => {
   aLaBase.on("data", (t) => void ((tubo.espera = parada), pasar(deLaApi, t)));
   deLaApi.on("close", () => void ((tubo.api = false), parada || aLaBase.end()));
   aLaBase.on("close", () => void (tubos.delete(tubo), deLaApi.destroy()));
-  for (const s of [deLaApi, aLaBase]) s.on("error", () => undefined);
+  for (const s of [deLaApi, aLaBase]) {
+    s.setNoDelay(true); // si no, cada ida y vuelta a la base tarda 40 ms más y lo que se mide es el intermediario
+    s.on("error", () => undefined);
+  }
   tubos.add(tubo);
 });
 await new Promise((listo) => intermediario.listen(0, "127.0.0.1", listo));
@@ -133,13 +141,24 @@ if (CODIGO === "antes") {
   execFileSync("git", ["archive", "-o", `${arbol}.tar`, ANTES, "app"], { cwd: RAIZ });
   execFileSync("tar", ["-x", "-f", `${arbol}.tar`, "-C", arbol]);
 }
+if (CODIGO === "soltando") {
+  arbol = join(carpeta, "soltando");
+  cpSync(join(RAIZ, "app"), join(arbol, "app"), { recursive: true, filter: (de) => !de.endsWith("__pycache__") });
+  const avisos = join(arbol, "app/services/avisos.py");
+  const espera = "not self._lectura.done():\n            return self._lectura\n";
+  const texto = readFileSync(avisos, "utf8");
+  if (texto.split(espera).length !== 2) throw new Error("`Linea.leer_version` cambió: ya no se sabe armar la variante.");
+  writeFileSync(avisos, texto.replace(espera, "not self._lectura.done():\n            self._lectura.cancel()\n"));
+}
 
 const servidor = await prepararServidor();
 let salida;
 try {
   const porElIntermediario = new URL(process.env.DATABASE_URL_SYNC);
-  porElIntermediario.hostname = "127.0.0.1";
-  porElIntermediario.port = String(intermediario.address().port);
+  if (PARADA_S > 0) {
+    porElIntermediario.hostname = "127.0.0.1";
+    porElIntermediario.port = String(intermediario.address().port);
+  }
   porElIntermediario.pathname = `/${servidor.sql("select current_database()")}`;
   const { puerto } = await servidor.arrancarOtra({
     arbol,
@@ -163,6 +182,20 @@ try {
       comensales.push([...c.http.cookies].map(([k, v]) => `${k}=${v}`).join("; "));
     }
   }
+  if (BASE !== "estrenada") servidor.sql("alter table miembro_sesion alter column estado set (n_distinct = 4)");
+  servidor.sql("analyze miembro_sesion");
+  /** Lo que tarda la consulta de las dudas con el plan que usa la API: el que PostgreSQL guarda sin mirar los valores. */
+  const dudasMs = () =>
+    Number(
+      /Execution Time: ([\d.]+)/.exec(
+        servidor.sql(`set plan_cache_mode = force_generic_plan;
+          prepare dudas(uuid, varchar, varchar, varchar, varchar) as
+            select d.id from duda_mesa d join miembro_sesion sobre on sobre.id = d.sobre_miembro_id join miembro_sesion por on por.id = d.por_miembro_id
+            where d.sesion_id in ($1) and d.resuelta_en is null and sobre.estado not in ($2, $3) and por.estado not in ($4, $5)
+              and por.unido_en < sobre.unido_en order by d.creada_en, d.id;
+          explain analyze execute dudas('${servidor.sql("select sesion_id from miembro_sesion limit 1")}', 'retirado', 'flotante', 'retirado', 'flotante')`),
+      )[1],
+    );
   /** Cambia algo que ve cada mesa, directo en PostgreSQL: el aviso se queda del otro lado del intermediario. */
   const cambiar = () =>
     servidor.sql(
@@ -254,6 +287,8 @@ try {
   const deDespues = (xs) => xs.filter((h) => h >= vuelveEn);
   salida = {
     codigo: CODIGO,
+    base: BASE,
+    dudas_ms: dudasMs(),
     base_parada_s: PARADA_S,
     quien: QUIEN,
     workers: 2,
@@ -275,7 +310,7 @@ try {
             tardan_ms: { mediana: enElLugar(vieronEn.filter(Boolean).map((h) => h - vuelveEn), 0.5), p95: enElLugar(vieronEn.filter(Boolean).map((h) => h - vuelveEn), 0.95), ultimo: enElLugar(vieronEn.filter(Boolean).map((h) => h - vuelveEn), 1) },
           }),
         }),
-    conexiones: { con_la_base_parada: conLaBaseParada, despues: { ...pico } },
+    ...(PARADA_S > 0 && { conexiones: { con_la_base_parada: conLaBaseParada, despues: { ...pico } } }),
     transacciones: hechas,
   };
   canales.forEach((c) => c.detener());
@@ -284,7 +319,7 @@ try {
   await servidor.detener();
   intermediario.close();
 }
-const archivo = join(import.meta.dirname, "salidas", `latidos-${CODIGO}-${PARADA_S}-${QUIEN}.json`);
+const archivo = join(import.meta.dirname, "salidas", `latidos-${CODIGO}-${PARADA_S}-${QUIEN}${BASE === "estrenada" ? "-estrenada" : ""}.json`);
 writeFileSync(archivo, `${JSON.stringify(salida, null, 1)}\n`);
 console.log(JSON.stringify(salida));
 process.exit(0);

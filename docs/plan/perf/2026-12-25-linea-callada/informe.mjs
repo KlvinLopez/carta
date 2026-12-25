@@ -23,17 +23,33 @@ const constante = (archivo, patron) => {
 };
 const PLAZO = constante("frontend/src/compartido/eventos/canal.ts", /PLAZO_SILENCIO_MS = ([\d_]+)/) / 1000;
 const LATIDO = constante("app/core/config.py", /LATIDO_ADR_S\b[^=]*= ([\d.]+)/);
+const PLAZO_LATIDO = constante("app/services/avisos.py", /PLAZO_LECTURA_LATIDO_S = ([\d.]+)/);
 const PLAZO_LECTURA = constante("frontend/src/compartido/plazo.ts", /PLAZO_MS = ([\d_]+)/) / 1000;
 
 const muchos = salida("muchos.jsonl").trim().split("\n").map((l) => JSON.parse(l));
 const caso = (telefonos, enFase = true) => muchos.find((m) => m.telefonos === telefonos && m.enFase === enFase);
 exigir(muchos.every((m) => m.lecturas === m.telefonos && m.aperturas === m.telefonos), "Un teléfono leyó o abrió de más.");
 
-const [sana, parada] = ["sana", "parada"].map((c) => JSON.parse(salida(`latidos-${c}.json`)));
-exigir(sana.lineas_que_callan_mas_del_plazo === 0, "Con el servidor sano hubo líneas que callaron más del plazo.");
+/** Lo que midió `latidos.mjs`: `antes` (la API de `master`) o `ahora`, con la base parada 0, 30 o 120 s. */
+const latidos = (codigo, parada, quien, base = "") => JSON.parse(salida(`latidos-${codigo}-${parada}-${quien}${base}.json`));
+const PARADAS = [30, 120];
+const sana = latidos("ahora", 0, "lineas");
+const sanaAntes = latidos("antes", 0, "lineas");
+const tranquilos = latidos("ahora", 0, "telefonos");
+const soltando = latidos("soltando", 120, "telefonos");
+const [estrenada, estrenadaAntes] = ["ahora", "antes"].map((c) => latidos(c, 0, "lineas", "-estrenada"));
+exigir([sana, sanaAntes, ...PARADAS.map((p) => latidos("ahora", p, "lineas"))].every((m) => m.callan_mas_del_plazo === 0), "Hubo líneas que callaron más del plazo.");
+exigir(!sana.mensajes.latido_sin_version, "Con la base sana salió un latido sin versión.");
+exigir(tranquilos.lecturas === 0 && tranquilos.aperturas === 0, "Con la base sana y nada que ver, un teléfono pidió algo.");
+exigir(PARADAS.every((p) => latidos("ahora", p, "telefonos").ven_el_cambio === sana.lineas), "Un teléfono no se puso al día.");
+const [corta, larga] = PARADAS.map((p) => ({ antes: latidos("antes", p, "telefonos"), ahora: latidos("ahora", p, "telefonos"), calla: latidos("antes", p, "lineas"), habla: latidos("ahora", p, "lineas") }));
 
-const [, ...mutaciones] = salida("mutaciones.tsv").trim().split("\n").map((l) => l.split("\t"));
-exigir(mutaciones.every(([, rojas]) => Number(rojas) > 0), "Hay una mutación que ninguna prueba atrapa.");
+const deTabla = (archivo) => {
+  const [, ...filas] = salida(archivo).trim().split("\n").map((l) => l.split("\t"));
+  exigir(filas.every(([, rojas]) => Number(rojas) > 0), `Hay una mutación que ninguna prueba atrapa (${archivo}).`);
+  return filas;
+};
+const mutaciones = [...deTabla("mutaciones.tsv").map((m) => ["Teléfono", ...m]), ...deTabla("mutaciones-latido.tsv").map((m) => ["Servidor", ...m])];
 
 /** Lo que imprime cada guion con VERBOSO=1: la pantalla callada, la sana y si la de control se enteró. */
 const PATRON = /callad[oa] (\{.*?\}|\S+ ms \{.*?\}), san[oa] (\{.*?\}|\S+ ms \{.*?\}), el control l[oa] vio: (true|false)/;
@@ -61,7 +77,7 @@ const filaNav = (quien, que, version) => {
   const p = nav[quien][version][que];
   return [quien === "comensal" ? "Comensal" : "Personal", que === "callada" ? "callada tras un latido" : "sana", version === "antes" ? "`master`" : "T-4.89", visto(p.ver), pide(p)];
 };
-const rojas = salida("pruebas-en-rojo.txt").split("\n").filter((l) => /^\s*×/.test(l)).length;
+const rojas = salida("pruebas-en-rojo.txt").split("\n").filter((l) => /^\s*(×|FAILED )/.test(l)).length;
 
 const texto = `# La línea que se queda callada (T-4.89, AC-40.13)
 
@@ -72,7 +88,7 @@ const texto = `# La línea que se queda callada (T-4.89, AC-40.13)
 - Una línea que deja de traer datos sin cerrarse ya no deja la pantalla vieja: a los ${PLAZO} s sin ningún mensaje, el teléfono la cierra, lee y abre otra.
 - Hasta ${caso(250).telefonos} líneas por worker, el peor caso para ver un cambio es de unos ${n(PLAZO + caso(250).ventana_s)} s. **Con más líneas crece, porque la espera al azar crece:** ${n(PLAZO + caso(1000).ventana_s)} s con ${n(1000)} y ${n(PLAZO + caso(2000).ventana_s)} s con ${n(2000)}.
 - Con el servidor sano, el silencio más largo que vio una línea fue de ${s(sana.mayor_silencio_ms)}: quedan ${s(PLAZO * 1000 - sana.mayor_silencio_ms)} de margen.
-- **Lo que queda sin arreglar:** si la base deja de contestar más de unos ${PLAZO - LATIDO} s, el latido también se retrasa y todos los teléfonos dan por caídas líneas que viven. Se arregla en el servidor (ver «Si la base no contesta»).
+- **El servidor también cambió:** el latido leía el estado antes de salir, sin plazo. Con la base ${corta.calla.base_parada_s} s sin contestar, ${corta.calla.callan_mas_del_plazo} de ${corta.calla.lineas} líneas callaban más de ${PLAZO} s, y con ${larga.calla.base_parada_s} s, ${larga.calla.callan_mas_del_plazo}: los teléfonos volvían a abrir y a leer a la vez. Ahora espera ${PLAZO_LATIDO} s y sale sin versión: ninguna pasa del plazo.
 
 ## En el navegador
 
@@ -97,19 +113,52 @@ Si las líneas nuevas también saludan y se callan, a la tercera el teléfono pa
 
 ## Cuánto calla un servidor de verdad
 
-${sana.lineas} líneas de comensales contra uvicorn con ${sana.workers} workers, sin que nadie escriba nada, durante ${sana.mirando_s} s (\`latidos.mjs\`).
+${sana.lineas} líneas de comensales contra uvicorn con ${sana.workers} workers (\`latidos.mjs\`). «Antes» es la API de \`master\`. La base se para reteniendo los bytes entre ella y la API, sin cerrar nada. Quien escucha aquí nunca cuelga, para poder medir el silencio entero.
 
 ${tabla(
-  ["Caso", "Mensajes", "Silencio más largo", "Mediana del más largo de cada línea", `Líneas que callan más de ${PLAZO} s`],
+  ["La base", "Código", "Silencio más largo", "Mediana del más largo de cada línea", `Líneas que callan más de ${PLAZO} s`, "Latidos sin versión"],
+  [0, ...PARADAS].flatMap((p) =>
+    ["antes", "ahora"].map((c) => {
+      const m = latidos(c, p, "lineas");
+      return [p ? `no contesta en ${p} s` : "sana", c === "antes" ? "`master`" : "T-4.89", s(m.mayor_silencio_ms), s(m.mediana_del_mayor_silencio_ms), `${m.callan_mas_del_plazo} de ${m.lineas}`, n(m.mensajes.latido_sin_version ?? 0)];
+    }),
+  ),
+)}
+
+Con la base sana no cambia nada: todos los latidos llevan versión y la base atendió ${n(sana.transacciones)} transacciones en ${sana.mirando_s} s, frente a ${n(sanaAntes.transacciones)} de \`master\` (cuentan también las de los trabajos de fondo). ${n(tranquilos.lineas)} teléfonos mirando en ese rato no pidieron nada.
+
+### Qué hacen los teléfonos si la base no contesta
+
+Los mismos ${sana.lineas}, ahora cada uno con el \`canal.ts\` de esta rama: cierran, leen y vuelven a abrir. Cinco segundos antes de que la base vuelva cambia algo en cada mesa.
+
+${tabla(
+  ["La base no contesta", "Servidor", "Dan la línea por caída", "Vuelven a abrir", "Lecturas", "En el peor segundo", "Conexiones esperando a la base", "Ven el cambio al volver la base (mediana · la última)"],
+  [corta, larga].flatMap((par) =>
+    ["antes", "ahora"].map((c) => {
+      const m = par[c];
+      return [`${m.base_parada_s} s`, c === "antes" ? "`master`" : "T-4.89", `${m.lineas_dadas_por_caidas} veces`, n(m.aperturas), n(m.lecturas), n(m.lecturas_en_el_peor_segundo), n(m.conexiones.con_la_base_parada.esperando), `${s(m.tardan_ms.mediana)} · ${s(m.tardan_ms.ultimo)}`];
+    }),
+  ),
+)}
+
+- **El teléfono nuevo con el servidor de antes** es lo que habría salido sin este cambio: cada tropiezo de la base se volvía una ola de lecturas y de aperturas.
+- **Conexiones.** Cada worker puede abrir 20 y además una para escuchar los avisos. El latido usa como mucho cuatro a la vez, las mismas que antes; vencer su plazo no abre otra. Mientras una no conteste, el latido siguiente de esa línea espera la misma, y se suelta al cerrarse la línea. La primera versión la soltaba en cada latido para pedir otra: con ${soltando.base_parada_s} s parada, PostgreSQL llegaba a tener ${n(soltando.conexiones.con_la_base_parada.en_la_base)} conexiones abiertas, frente a ${n(larga.antes.conexiones.con_la_base_parada.en_la_base)} de \`master\` y ${n(larga.ahora.conexiones.con_la_base_parada.en_la_base)} de ahora (las que la API suelta sin que la base conteste siguen contando de su lado).
+- **Con la base mucho rato parada, el pool se llena igual:** los teléfonos leen por su cuenta cada 60 s si no saben nada (\`GET /p/sesion\`), y esas lecturas no tienen plazo en el servidor. Con ${larga.ahora.base_parada_s} s parada llegan a ${larga.ahora.conexiones.con_la_base_parada.esperando} conexiones esperando, las mismas que antes. No es del latido y queda anotado.
+- **Al volver la base**, el teléfono se pone al día solo. El latido sin versión no se lo dice: se lo dice el aviso que el servidor reparte al recuperar su escucha, a lo largo de 30 s como mucho (ADR-018, punto 8). **Tras una parada corta tarda más que antes** (mediana de ${s(corta.ahora.tardan_ms.mediana)}, y antes ${s(corta.antes.tardan_ms.mediana)}): antes se enteraban pronto porque todos acababan de colgar y releían a la vez. Tras una larga tarda menos (${s(larga.ahora.tardan_ms.mediana)}, y antes ${s(larga.antes.tardan_ms.mediana)}).
+
+### Un fallo que ya estaba y no es de esta tarea
+
+La primera medida con la base sana daba latidos de casi 30 s, también en \`master\`. No era el latido: era la consulta de los «No lo conozco» (\`sesion.dudas_pendientes\`), que va en cada lectura del estado de una mesa y del piso. Los estados que excluye van como parámetros. Si PostgreSQL sólo ha visto un estado en \`miembro_sesion\`, calcula que ese filtro no deja pasar a nadie y cruza a todos los comensales con todos.
+
+${tabla(
+  ["Base", "La consulta sola", "Silencio más largo, `master`", "Silencio más largo, T-4.89"],
   [
-    ["Servidor sano", n(sana.huecos), s(sana.mayor_silencio_ms), s(sana.mediana_del_mayor_silencio_ms), `${sana.lineas_que_callan_mas_del_plazo} de ${sana.lineas}`],
-    [`La base no contesta durante ${parada.base_parada_s} s`, n(parada.huecos), s(parada.mayor_silencio_ms), s(parada.mediana_del_mayor_silencio_ms), `${parada.lineas_que_callan_mas_del_plazo} de ${parada.lineas}`],
+    ["con historial (cuatro estados)", `${sana.dudas_ms} ms`, s(sanaAntes.mayor_silencio_ms), s(sana.mayor_silencio_ms)],
+    ["recién estrenada (todos «activo»)", `${estrenada.dudas_ms} ms`, s(estrenadaAntes.mayor_silencio_ms), s(estrenada.mayor_silencio_ms)],
   ],
 )}
 
-### Si la base no contesta
-
-El latido revisa que quien escucha siga valiendo, y para eso lee el estado antes de salir. Esa lectura no tiene plazo propio: mientras la base no conteste, el latido espera. Pasado el margen, los teléfonos cierran una línea que vive y vuelven a leer y a abrir, repartidos al azar, cuando a la base le cuesta contestar. No se pierde ningún cambio, porque tampoco lo habrían visto antes, pero es carga que no ayuda. **Propuesta, fuera de esta tarea** (\`app/services/avisos.py\`): si la lectura tarda más de unos 5 s [supuesto], que el latido salga sin versión, como ya sale cuando la lectura falla.
+Con ${n(sana.lineas)} comensales. El plan recorre todos los comensales de la base por cada comensal, así que crece con el cuadrado. En una base con historial no pasa: le puede tocar a una recién estrenada, a la noche simulada y a las pruebas de carga. En staging y en producción no se ha mirado. Vive en \`app/services/sesion.py\`, fuera del carril: queda como propuesta de tarea. Las demás medidas de este informe van con la base con historial.
 
 ## Las lecturas del panel del dueño
 
@@ -118,9 +167,9 @@ Las tres lecturas de los pedidos en vivo (mesas, comandas y el detalle de una me
 ## Las pruebas
 
 - **En rojo con el código de antes:** ${rojas} pruebas (\`salidas/pruebas-en-rojo.txt\`).
-- **${mutaciones.length} mutaciones** (\`mutaciones.mjs\`), todas en rojo:
+- **${mutaciones.length} mutaciones** (\`mutaciones.mjs\` y \`mutaciones_latido.py\`), todas en rojo:
 
-${tabla(["Mutación", "Pruebas en rojo"], mutaciones.map(([nombre, cuantas]) => [nombre, cuantas]))}
+${tabla(["Dónde", "Mutación", "Pruebas en rojo"], mutaciones.map(([donde, nombre, cuantas]) => [donde, nombre, cuantas]))}
 
 ## Datos por conseguir
 
@@ -133,8 +182,9 @@ ${tabla(["Mutación", "Pruebas en rojo"], mutaciones.map(([nombre, cuantas]) => 
 npm --prefix frontend run build
 VERBOSO=1 node frontend/scripts/verificar-eventos.mjs      # y verificar-personal.mjs
 cd frontend && SALIDA=<archivo.jsonl> npx vitest run src/compartido/eventos/muchos-telefonos.test.ts
-node docs/plan/perf/2026-12-25-linea-callada/latidos.mjs sana   # y parada
+node docs/plan/perf/2026-12-25-linea-callada/latidos.mjs ahora 30 telefonos   # antes|ahora, 0|30|120, lineas|telefonos, [estrenada]
 node docs/plan/perf/2026-12-25-linea-callada/mutaciones.mjs
+uv run python docs/plan/perf/2026-12-25-linea-callada/mutaciones_latido.py
 node docs/plan/perf/2026-12-25-linea-callada/informe.mjs
 \`\`\`
 `;

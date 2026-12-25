@@ -211,8 +211,8 @@ sequenceDiagram
 
 | Qué | Cuándo | Por qué |
 |---|---|---|
-| Latido | Sólo tras 25 s sin ningún mensaje por la línea; cualquier mensaje reinicia la cuenta | Cloudflare corta a los 125 s sin datos (524) y Railway a los 5 min [fuente externa, informe §6]. No comprueba que la persona siga ahí |
-| Línea callada | 40 s sin ningún mensaje [supuesto: el latido más 15 s] | El teléfono la da por caída, espera al azar dentro de la ventana del `hola`, lee y abre otra (AC-40.13, T-4.89). El contrato publica los 25 s del latido y dos pruebas atan los dos números. El peor caso para ver un cambio es 40 s más la ventana: ≈ 45 s hasta 250 líneas por worker y ≈ 60 s con 1,000 ([medido en local](perf/2026-12-25-linea-callada.md)) |
+| Latido | Sólo tras 25 s sin ningún mensaje por la línea; cualquier mensaje reinicia la cuenta. Si su lectura del estado no contesta en 5 s [supuesto], sale sin versión (T-4.89) | Cloudflare corta a los 125 s sin datos (524) y Railway a los 5 min [fuente externa, informe §6]. No comprueba que la persona siga ahí |
+| Línea callada | 40 s sin ningún mensaje [supuesto: el latido más 15 s] | El teléfono la da por caída, espera al azar dentro de la ventana del `hola`, lee y abre otra (AC-40.13, T-4.89). Las pruebas atan los números: 25 s del latido, 5 de su lectura y 10 para que llegue. El peor caso para ver un cambio es 40 s más la ventana: ≈ 45 s hasta 250 líneas por worker y ≈ 60 s con 1,000 ([medido en local](perf/2026-12-25-linea-callada.md)) |
 | Versión en el latido | Si la medición de T-3.20/T-3.21 lo confirma (regla del ADR-018, decisión 4.2) | El teléfono detecta que se quedó atrás sin preguntar; entonces el respaldo fijo desaparece mientras la línea vive |
 | Respaldo | Una pregunta al reconectar, al volver a primer plano o a la red; mientras la línea vive, como mucho una cada 60 s sin aviso (o ninguna con 4.2) | Por si un aviso se perdió (escucha caída, teléfono desconectado) |
 | Reconexión | Cada 10 min ± 20 %, con `retry: 3000` | Railway corta toda petición a los 15 min [fuente externa]. El `hola` con versión la abarata |
