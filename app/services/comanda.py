@@ -53,7 +53,6 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
 from uuid import UUID
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import Select, and_, any_, bindparam, case, exists, func, or_, select, true, update
 from sqlalchemy.dialects.postgresql import ARRAY
@@ -97,6 +96,7 @@ from app.schemas.restaurante import LARGO_MAXIMO_SLUG, PATRON_SLUG
 from app.services import aparatos, avisos, ciclo, entrada, menu, personal, sin_movimiento
 from app.services import permisos as permisos_rol
 from app.services import sesion as servicio_sesion
+from app.services.analitica import zona_de
 
 _SLUG = re.compile(PATRON_SLUG)
 log = logging.getLogger("carta.comanda")
@@ -2126,11 +2126,7 @@ async def cambiar_disponible(
 
 def inicio_del_dia(ahora: datetime, zona: str) -> datetime:
     """Medianoche de hoy en la zona del restaurante [supuesto: el turno es el día]."""
-    try:
-        tz = ZoneInfo(zona)
-    except (ZoneInfoNotFoundError, ValueError):
-        tz = ZoneInfo("America/Mexico_City")
-    local = ahora.astimezone(tz)
+    local = ahora.astimezone(zona_de(zona))
     return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
 
 

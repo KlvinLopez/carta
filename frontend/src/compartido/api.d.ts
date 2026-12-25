@@ -761,7 +761,8 @@ export interface paths {
          * Salir
          * @description Borra la cookie de este aparato, que deja de recibir los avisos del personal (AC-45.32). Para revocar todas las de una persona, el operador la
          *     da de baja o le reasigna el PIN (AC-26.3). Desde un aparato autorizado para el restaurante
-         *     de la cookie (T-3.27): si no, el 403 del aparato, como toda ruta de `/op`.
+         *     de la cookie (T-3.27): si no, el 403 del aparato, como toda ruta de `/op`. Sin cookie es 401, y el aparato
+         *     deja de recibir igual: la respuesta de «Entrar» pudo perderse con la sesión ya anotada.
          */
         post: operations["salir_api_v1_op_salir_post"];
         delete?: never;

@@ -282,7 +282,9 @@ def acotar_hora(ocurrido_en: datetime | None, ahora: datetime) -> datetime:
     return max(min(ocurrido_en, ahora), ahora - ANTIGUEDAD_MAXIMA)
 
 
-def _zona(nombre: str | None) -> ZoneInfo:
+def zona_de(nombre: str | None) -> ZoneInfo:
+    """La zona de un restaurante, o la de por omisión si falta o Python no la conoce: un dato roto no deja a
+    nadie sin su día ni sin sus avisos."""
     try:
         return ZoneInfo(nombre or ZONA_POR_OMISION)
     except (ZoneInfoNotFoundError, ValueError):
@@ -293,7 +295,7 @@ def dia_del_restaurante(momento: datetime, zona: str | None) -> date:
     """El día de `momento` en la zona del restaurante (ADR-022 punto 1)."""
     if momento.tzinfo is None:
         momento = momento.replace(tzinfo=UTC)
-    return momento.astimezone(_zona(zona)).date()
+    return momento.astimezone(zona_de(zona)).date()
 
 
 def hace_meses(dia: date, meses: int) -> date:

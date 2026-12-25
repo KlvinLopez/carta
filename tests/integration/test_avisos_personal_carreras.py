@@ -13,16 +13,19 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.errores import ErrorCarta
-from app.core.seguridad import CredencialPersonal
+from app.core.seguridad import CredencialAparato, CredencialPersonal
 from app.core.webpush import LlaveDeCarta
 from app.db.models import AparatoPersonal, PersonalRestaurante, Restaurante, SuscripcionPersonal
 from app.services import aparatos, comanda, telefonos_personal
 from app.services.telefonos_dueno import DatosDelNavegador
-from tests import carreras_pruebas  # `testigo` suelto lo tomaría pytest por una prueba
+from tests import (
+    carreras_pruebas,  # `testigo` suelto lo tomaría pytest por una prueba
+    fabricas,
+)
 from tests.aparato_pruebas import autorizar
 from tests.carreras_pruebas import corre, detenida, espera_a, sin_confirmar, terminan
 from tests.comanda_pruebas import MesaReal, mesa_confirmada
@@ -72,6 +75,11 @@ class Escena:
         datos = DatosDelNavegador(**(n or Navegador.nuevo()).datos)
         return lambda s: telefonos_personal.activar(
             s, self.llave, credencial=credencial, datos=datos
+        )
+
+    async def quitar(self, s: AsyncSession) -> None:
+        await telefonos_personal.quitar(
+            s, restaurante_id=self.mesa.restaurante_id, aparato_id=self.aparato
         )
 
     async def le_suena(self) -> bool:
@@ -216,7 +224,81 @@ async def test_la_misma_direccion_en_dos_aparatos_a_la_vez(
     assert (await e.cuantas(), await otro.cuantas()) == (1, 0)
 
 
-async def test_un_aparato_ocupado_no_deja_esperando_a_activar(
+@pytest.mark.ac("AC-45.35")
+async def test_quitar_que_llega_mientras_se_activa(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dos pestañas de la misma tablet. Sin esperar, «Quitar» no ve la que se está activando y dice que ya no
+    recibe."""
+    e = escena
+    de_marisol = await e.haz(e.entrar(e.marisol))
+    await _en_orden(e, monkeypatch, e.activar(de_marisol), e.quitar)
+    assert await e.cuantas() == 0
+    await e.haz(e.activar(de_marisol))
+    await _en_orden(e, monkeypatch, e.quitar, e.activar(de_marisol))
+    assert await e.cuantas() == 1 and await e.le_suena()
+
+
+@pytest.mark.ac("AC-45.35")
+async def test_dos_aparatos_que_se_cambian_la_direccion_a_la_vez(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cada uno borra la suya y pide la del otro: sin tomarlas en orden, 34 de 36 cruces acababan en un abrazo
+    mortal (medido el 25 de diciembre de 2026)."""
+    e = escena
+    async with e.mesa.fabrica() as s:
+        fila, _ = await autorizar(s, e.mesa.restaurante_id)
+    otro = dataclasses.replace(e, aparato=fila.id)
+    aqui, alla = await e.haz(e.entrar(e.marisol)), await e.haz(otro.entrar(e.beto))
+    x, y = Navegador.nuevo(), Navegador.nuevo()
+    await e.haz(e.activar(aqui, x))
+    await e.haz(otro.activar(alla, y))
+    toma = telefonos_personal._tomar_las_que_toca
+    async with (
+        detenida(
+            e,
+            monkeypatch,
+            telefonos_personal,
+            toma.__name__,
+            e.activar(aqui, y),
+            antes=toma,
+        ) as uno,
+        corre(e, otro.activar(alla, x)) as dos,
+    ):
+        await espera_a(e, dos.c, uno.c)
+        uno.seguir.set()
+        respuestas = await terminan(uno, dos)
+    assert [_codigo(r) for r in respuestas] == ["SUSCRIPCION_NO_VALIDA"] * 2
+    assert (await e.cuantas(), await otro.cuantas()) == (1, 1)
+
+
+@pytest.mark.ac("AC-41.12")
+async def test_autorizarse_en_otro_restaurante_no_espera_a_la_baja_del_primero(
+    escena: Escena, motor_pruebas: AsyncEngine
+) -> None:
+    """Retira un aparato del primero sin tomar su fila de `restaurante`: la baja la tiene completa mientras
+    decide, y no toca aparatos."""
+    e = escena
+    async with e.mesa.fabrica() as s:
+        fila, valor = await autorizar(s, e.mesa.restaurante_id)
+    actual = CredencialAparato(fila.id, valor.partition(".")[2])
+    async with mesa_confirmada(motor_pruebas) as otra:
+        async with otra.fabrica() as s:
+            restaurante = await s.get_one(Restaurante, otra.restaurante_id)
+            dueno = (await fabricas.crear_operador(s, restaurante)).usuario_id
+            pase = await aparatos.pedir_pase(s, otra.restaurante_id, dueno)
+        toma = "SELECT 1 FROM restaurante WHERE id = :r FOR UPDATE"
+        async with (
+            carreras_pruebas.testigo(e, toma, r=e.mesa.restaurante_id),
+            otra.fabrica() as s,
+        ):
+            await s.execute(text("SET lock_timeout = '500ms'"))
+            await aparatos.canjear_pase(s, pase.secreto, pase.slug, actual)
+        async with e.mesa.fabrica() as s:
+            assert not (await s.get_one(AparatoPersonal, fila.id)).activo
+
+
+async def test_un_aparato_ocupado_no_deja_esperando(
     escena: Escena, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     e = escena
@@ -224,6 +306,7 @@ async def test_un_aparato_ocupado_no_deja_esperando_a_activar(
     de_marisol = await e.haz(e.entrar(e.marisol))
     toma = "SELECT 1 FROM aparato_personal WHERE id = :a FOR UPDATE"
     async with carreras_pruebas.testigo(e, toma, a=e.aparato):
-        with pytest.raises(Exception, match="lock timeout"):
-            await e.haz(e.activar(de_marisol))
+        for que in (e.activar(de_marisol), e.quitar):
+            with pytest.raises(Exception, match="lock timeout"):
+                await e.haz(que)
     assert await e.cuantas() == 0
