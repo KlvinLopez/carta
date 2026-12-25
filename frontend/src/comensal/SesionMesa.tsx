@@ -3,7 +3,7 @@ import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } 
 
 import { Celebracion } from '../compartido/componentes';
 import { iniciarSondeo } from '../compartido/eventos/sondeo';
-import type { Analitica } from './analitica/cola';
+import { analiticaDelComensal, type Analitica } from './analitica/cola';
 import { almacenArmadoLocal, type AlmacenArmado } from './armado/almacenArmado';
 import { crearServicioArmado, ordenParaSubir } from './armado/servicioArmado';
 import { avisoUnico, useSinRed } from './entrada/AvisoConexion';
@@ -187,8 +187,14 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   }, [hayCopia, reintentar]);
   // Sin mesa pero con menú a la vista: la mesa que se escaneó (AC-42.1) o un rechazo que deja verlo (cerrando su cuenta, llena).
   const slugSinMesa = slugDeConsulta(entrada) ?? slugCopia;
+  const slugDelMenu = vista.fase === 'lista' ? vista.sesion.restaurante.slug : slugSinMesa;
+  // Sólo quien ya es comensal manda su analítica; lo de quien mira espera a que se una (T-4.69).
+  const enLaMesa = vista.fase === 'lista';
+  useEffect(() => {
+    (analitica ?? analiticaDelComensal()).situar(slugDelMenu, enLaMesa);
+  }, [analitica, slugDelMenu, enLaMesa]);
   const menu = useControladorMenu({
-    slug: vista.fase === 'lista' ? vista.sesion.restaurante.slug : slugSinMesa,
+    slug: slugDelMenu,
     servicio: servicioMenu,
     analitica,
     almacen: almacenFiltros,

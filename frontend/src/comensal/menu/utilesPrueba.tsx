@@ -9,7 +9,7 @@ import { Menu, type PropsMenu } from './Menu';
 
 export function analiticaFalsa(): { analitica: Analitica; registrar: Mock<(tipo: TipoEvento, platilloId?: string) => void> } {
   const registrar = vi.fn<(tipo: TipoEvento, platilloId?: string) => void>();
-  const analitica: Analitica = { registrar, vaciar: vi.fn(), detener: vi.fn() };
+  const analitica: Analitica = { registrar, situar: vi.fn(), vaciar: vi.fn(), detener: vi.fn() };
   return { analitica, registrar };
 }
 
