@@ -289,7 +289,7 @@
     {
       "tarjeta": "E2",
       "archivo": "docs/specs/006-baja-de-un-restaurante/spec.md",
-      "contiene": "No lee ninguna fecha, ni un correo a dónde escribir."
+      "contiene": "«Tus datos quedan guardados, sin usarse. El PDF de tu carta se borra solo, a los 90 días como mucho; de lo demás te avisaremos antes de borrarlo.»"
     },
     {"tarjeta": "B28", "archivo": "docs/legal/aviso-de-privacidad.md", "contiene": "hola@carta.cooking"},
     {
@@ -327,14 +327,15 @@
     {
       "tarjeta": "B32",
       "archivo": "frontend/src/admin/ajustes/HojaBaja.tsx",
-      "contiene": "Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos."
+      "contiene": "Tus datos quedan guardados, sin usarse. El PDF de tu carta se borra solo, a los 90 días como mucho; de lo demás te avisaremos antes de borrarlo."
     },
     {"tarjeta": "B40", "archivo": "frontend/src/comensal/menu/HojaFiltros.tsx", "contiene": "Sin estos alérgenos"},
     {
       "tarjeta": "B39",
       "archivo": "frontend/src/comensal/platillo/Platillo.tsx",
       "contiene": "El restaurante no declaró alérgenos en este platillo"
-    }
+    },
+    {"tarjeta": "B32", "archivo": "app/services/purga_importaciones.py", "contiene": "PLAZO_SIN_CONFIRMAR_DIAS = 30"}
   ],
   "tarjetas": [
     {
@@ -628,9 +629,10 @@
         }
       ],
       "problema": [
-        "También cambia lo que se lee al dar de baja un restaurante. Quedaría: «Tus datos quedan guardados, sin usarse. El PDF de tu carta se borra solo, a los 90 días como mucho; de lo demás te avisaremos antes de borrarlo.»"
+        "También cambia lo que se lee al dar de baja un restaurante: «Tus datos quedan guardados, sin usarse. El PDF de tu carta se borra solo, a los 90 días como mucho; de lo demás te avisaremos antes de borrarlo.»",
+        "Si alguien vuelve a una carta que ya se borró, lee que se borró y que suba su archivo otra vez."
       ],
-      "quien": "T-4.80, una hija, en marcha desde el 25 de diciembre.",
+      "quien": "T-4.80: construida y revisada; entra a staging con el siguiente PR.",
       "tu_parte": "Nada.",
       "cuando": "Antes del piloto",
       "relacion": ["E2"],

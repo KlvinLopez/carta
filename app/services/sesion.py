@@ -1115,16 +1115,29 @@ class TrabajoPeriodico:
         )
 
     async def _purgar_importaciones(self) -> None:
-        # La carta importada y su archivo, 90 días después de confirmarla (T-4.72, 03 §7).
+        # La carta importada y su archivo: 90 días después de confirmarla, o 30 después de subirla si
+        # nadie la confirmó (T-4.72, T-4.80, 03 §7).
         from app.services import assets, purga_importaciones
 
         ahora = self.reloj()
-        await purga_importaciones.purgar(
-            self.fabrica, self.almacen or assets.obtener_almacen(), ahora=ahora
-        )
+        fallo: Exception | None = None
+        try:
+            await purga_importaciones.purgar(
+                self.fabrica, self.almacen or assets.obtener_almacen(), ahora=ahora
+            )
+        except Exception as error:  # una cancelación no entra aquí: al apagar no se cuenta
+            fallo = error
+        # Con la purga fallando es cuando más hace falta saber cuántas quedan.
         if self._importaciones_contadas_el != ahora.date():
-            await purga_importaciones.contar_sin_confirmar(self.fabrica)
-            self._importaciones_contadas_el = ahora.date()
+            try:
+                await purga_importaciones.contar_sin_confirmar(self.fabrica)
+                self._importaciones_contadas_el = ahora.date()
+            except Exception as error:
+                if fallo is None:
+                    raise
+                log.warning("tampoco se contaron las importaciones: %s", type(error).__name__)
+        if fallo is not None:
+            raise fallo
 
     async def _purgar_solicitudes(self) -> None:
         # Solicitudes de entrada de antes de T-4.22: vencidas y su purga a las 24 h (03 §7).
