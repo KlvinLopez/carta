@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-25",
-  "actualizado_texto": "25 de diciembre de 2026: hay cinco preguntas. La primera decide si la v0.3.0 espera al arreglo de las comandas sin sonar (B41). Las otras cuatro son de alérgenos y no tienen prisa (B37 a B40). Cambió lo que explica B41, no sus opciones: el mismo arreglo evita que un comensal vea vacía su orden al recargar. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
+  "actualizado_texto": "25 de diciembre de 2026: hay cinco preguntas. La primera decide si la v0.3.0 espera al arreglo de las comandas sin sonar (B41). Las otras cuatro son de alérgenos y no tienen prisa (B37 a B40). Cambió lo que explican dos, no sus opciones: el arreglo de B41 también evita que un comensal vea vacía su orden al recargar, y B38 ya dice cuántos avisos saldrían. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
   "edicion": "2026-12-25-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -519,12 +519,13 @@
         }
       ],
       "problema": [
-        "La última revisión probó 403 textos inventados. En 19, el platillo llevaba el alérgeno y Carta callaba: diez decían «sin…» y nueve, algo como «leche de almendra». Ésos se corrigen, contestes lo que contestes; pero en tres revisiones, cada vez salieron otros.",
-        "El costo es un aviso de más: «Pan sin gluten» diría «Dice \"sin gluten\": pregunta».",
+        "La última revisión probó 403 textos inventados. En 19, el platillo llevaba el alérgeno y Carta callaba: diez decían «sin…» y nueve, algo como «leche de almendra». Ya está corregido en el código que entra después de la v0.3.0, contestes lo que contestes: ahí no calla en ninguno. Pero en tres revisiones, cada vez salieron otros.",
+        "El costo es un aviso de más: «Pan sin gluten» diría «Dice \"sin gluten\": pregunta». En los 59 platillos de nuestras cartas de prueba no saldría ninguno; en la carta de un restaurante real no está medido.",
+        "De las cosas con nombre parecido, sólo se enseñarían las leches y las harinas («leche de coco», «harina de arroz»), porque el platillo puede llevar además otra. «Cerveza clara» con el filtro de Huevo seguiría sin aviso: si avisáramos de todo, dejarían de creernos.",
         "En tu panel no cambia nada: «sin queso» no marca Lácteos."
       ],
       "relacion": ["E1"],
-      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md, reglas 3 y 4 y AC-47.3; revisión de T-4.81 y sus 403 textos, que entran con esa tarea (25 de diciembre de 2026)",
+      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md, reglas 3 y 4 y AC-47.3; revisión de T-4.81 y sus 403 textos, que entran con esa tarea (25 de diciembre de 2026); con la versión final (226b7d2f), 0 callan. Medido por T-4.81: en esos 403 textos, escritos para probar el «sin», 86 platillos ganarían un aviso y 28 no tenían ninguno; en los 22 de la semilla y los 37 de dos PDF de prueba, ninguno",
       "opciones": [
         {
           "t": "Sí, con las palabras de la carta: «Dice \"sin queso\": pregunta», «Dice \"leche de coco\": pregunta»",
