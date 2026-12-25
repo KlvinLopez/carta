@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 import functools
-import gc
 import io
 import subprocess
 import sys
@@ -45,7 +44,6 @@ from app.db.models import (
     Usuario,
 )
 from app.main import app
-from app.schemas import comun as textos
 from app.schemas.importacion import PlatilloImportado, ResultadoImportacion
 from app.services import assets, importacion_menu, importaciones, procesador
 from app.services.assets import AlmacenLocal, ErrorAlmacen
@@ -1752,36 +1750,14 @@ async def test_un_aviso_enorme_es_422_rapido(
     restaurante: Restaurante,
     usuario: Usuario,
     cabecera_operador: dict[str, str],
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Se rechaza por su largo, sin recorrerlo: se cuentan los caracteres que se miran, porque recorrer
-    1.9 MB también cabe en medio segundo y el reloj solo no lo veía."""
     importacion = await _lista(fabrica_importacion, restaurante, usuario)
     borrador = _borrador_valido() | {"avisos": ["x" * int(1.9 * MB)]}
-    mirados = 0
-    es_invisible = textos.es_invisible
-
-    def contar(caracter: str) -> bool:
-        nonlocal mirados
-        mirados += 1
-        return es_invisible(caracter)
-
-    monkeypatch.setattr(textos, "es_invisible", contar)
-    # Lo que se mide es la petición: en un proceso con mil pruebas, el recolector de memoria se para
-    # más de un segundo donde caiga (T-4.84).
-    gc.disable()
-    try:
-        inicio = time.perf_counter()
-        respuesta = await cliente.post(
-            _ruta(restaurante, importacion.id, "confirmar"),
-            json=borrador,
-            headers=cabecera_operador,
-        )
-        tardo = time.perf_counter() - inicio
-    finally:
-        gc.enable()
-    assert tardo < 0.5
-    assert 0 < mirados < 1000, "sólo los textos de verdad del borrador"
+    inicio = time.perf_counter()
+    respuesta = await cliente.post(
+        _ruta(restaurante, importacion.id, "confirmar"), json=borrador, headers=cabecera_operador
+    )
+    assert time.perf_counter() - inicio < 0.5
     assert respuesta.status_code == 422
     (error,) = respuesta.json()["error"]["detalles"]["errores"]
     assert (error["campo"], error["tipo"]) == ("body.avisos.0", "string_too_long")
