@@ -86,6 +86,7 @@ SIN_CANDADO = {
     "suscripcion_aviso": "de un teléfono: se va al quitarlo o cuando su servicio dice que ya no existe",
     "intento_aviso": "purga propia al día (03 §7)",
     "suscripcion_personal": "de un aparato: se va al quitarla o cuando él deja de estar autorizado (03 §7)",
+    "aviso_comanda": "qué se avisó de una comanda sin atender; purga propia a las 48 h (03 §7)",
     "foto_por_borrar": "lista de trabajo: su fila se va cuando el archivo ya no está (03 §7)",
 }
 CON_CANDADO = SE_DAN_DE_BAJA | SON_HISTORIAL

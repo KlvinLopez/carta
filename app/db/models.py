@@ -1110,6 +1110,8 @@ class Comanda(Base):
         UniqueConstraint("sesion_id", "secuencia"),
         # 0004: destino de `marca_ciclo (comanda_id, sesion_id)` (INV-10).
         _unico_con("sesion_id"),
+        # 0023: destino de `aviso_comanda (comanda_id, restaurante_id)` (INV-10).
+        _unico_con(),
         # INV-6: el estado terminal exige su marca de tiempo.
         CheckConstraint(
             "(estado = 'abierta' AND atendida_en IS NULL AND servida_en IS NULL) OR "
@@ -1864,6 +1866,28 @@ class SuscripcionPersonal(Base):
             "llave_huella ~ '^[0-9a-f]{64}$'", name="ck_suscripcion_personal_llave_huella"
         ),
         Index("idx_suscripcion_personal_restaurante", "restaurante_id"),
+    )
+
+
+class AvisoComanda(Base):
+    """Una comanda sin atender que **ya le toca a su dueño** y qué se ha hecho por ella (T-4.61, `0023`,
+    ADR-025 §5, 03 §2.13). `correo_en` y `confirmada_en` son independientes: una acaba el correo, la otra lo
+    acaba todo. Sólo la escribe `app.services.alertas`. Se purga a las 48 h (03 §7)."""
+
+    __tablename__ = "aviso_comanda"
+
+    comanda_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    restaurante_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    # La hora de la base en que una revisión la vio y le tocaba al dueño, antes de enviarle nada.
+    vista_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    correo_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)  # Resend lo aceptó
+    confirmada_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)  # un teléfono la enseñó
+    # Cuándo se le dijo a Carta que su restaurante no tenía por dónde enterarse (AC-45.18).
+    sin_via_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)
+
+    __table_args__ = (
+        _fk_compuesta("comanda_id", "comanda", ondelete="CASCADE"),
+        Index("idx_aviso_comanda_restaurante", "restaurante_id", "vista_en"),
     )
 
 

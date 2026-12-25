@@ -28,6 +28,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import ColumnElement, and_, delete, func, or_, select, text, update
@@ -36,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enlaces import url_del_personal
 from app.core.errores import ErrorCarta
+from app.core.metricas import metricas
 from app.core.seguridad import VIGENCIA_PERSONAL, CredencialPersonal
 from app.core.webpush import (
     ErrorSuscripcion,
@@ -144,6 +146,17 @@ async def a_quien(
         )
         for f in filas
     ]
+
+
+def alguien_recibe(llave: LlaveDeCarta, restaurante_id: Any) -> ColumnElement[bool]:
+    """¿`a_quien` daría alguno en ese restaurante? Como condición, para preguntarlo de muchos a la vez:
+    `restaurante_id` es un id o la columna de fuera."""
+    return (
+        select(SuscripcionPersonal.id)
+        .where(*_reciben(llave, SuscripcionPersonal.restaurante_id == restaurante_id))
+        .correlate_except(SuscripcionPersonal, AparatoPersonal, PersonalRestaurante, Restaurante)
+        .exists()
+    )
 
 
 async def recibe(
@@ -302,6 +315,8 @@ async def confirmar(sesion: AsyncSession, texto: str) -> UUID | None:
         .execution_options(synchronize_session=False)
     )
     await sesion.commit()
+    if restaurante_id is not None:
+        metricas.contar_avisos("personal", "confirmadas")
     return restaurante_id
 
 

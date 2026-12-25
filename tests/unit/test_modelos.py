@@ -84,6 +84,8 @@ TABLAS_V1 = {
     "intento_aviso",
     # 0022 (T-4.70): los aparatos que reciben avisos del personal (ADR-025 §10, 03 §2.12)
     "suscripcion_personal",
+    # 0023 (T-4.61): las comandas que ya le tocan al dueño (ADR-025 §5, 03 §2.13)
+    "aviso_comanda",
 }
 TABLAS_RETIRADAS = {"escaneo", "vista_platillo", "ad_restaurante", "modelo_3d", "trabajo_modelo_3d"}
 
@@ -439,6 +441,8 @@ _FK_INQUILINO_0004 = [
     ("conteo_platillo_dia", "platillo_id", "platillo", R, "CASCADE"),
     # 0022 (T-4.70)
     ("suscripcion_personal", "aparato_id", "aparato_personal", R, "CASCADE"),
+    # 0023 (T-4.61)
+    ("aviso_comanda", "comanda_id", "comanda", R, "CASCADE"),
 ]
 # nombre → (padre, columna, clave, ON DELETE simple)
 FK_INQUILINO_0002 = {
@@ -462,6 +466,7 @@ PADRES_INQUILINO = (
     ("platillo", R),
     ("miembro_sesion", S),
     ("comanda", S),  # 0004
+    ("comanda", R),  # 0023
     ("aparato_personal", R),  # 0007
     ("sesion_grupal", "mesa_id"),  # 0012 (S4 de la ronda 1)
 )
