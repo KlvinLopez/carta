@@ -7,6 +7,7 @@
 from fastapi import APIRouter
 
 from app.api.admin import router as router_admin
+from app.api.admin.avisos import router_sin_sesion as router_de_avisos_sin_sesion
 from app.api.admin.correo import router_del_enlace as router_del_enlace_del_correo
 from app.api.admin.pedidos import router_linea as router_linea_admin
 from app.api.operacion import router as router_operacion
@@ -20,5 +21,7 @@ router.include_router(router_admin, prefix="/admin")
 router.include_router(router_linea_admin, prefix="/admin")
 # La página del enlace de un correo: su credencial es el pase del enlace (ADR-025 §7, T-4.58).
 router.include_router(router_del_enlace_del_correo, prefix="/admin")
+# La página de avisos del iPhone y su worker: sin cuenta (ADR-025 §4, T-4.59).
+router.include_router(router_de_avisos_sin_sesion, prefix="/admin")
 
 __all__ = ["router"]

@@ -80,7 +80,12 @@ def _rutas_admin() -> list[tuple[str, str]]:
 # Las tres del enlace del correo (T-4.58): las abre quien recibe el correo, que no tiene cuenta. Su
 # credencial es el pase, en el cuerpo, y sin él no dicen nada (`test_correo_comprobado.py`).
 DEL_ENLACE = {("POST", f"{A}/correo/{que}") for que in ("ver", "aceptar", "rechazar")}
-RUTAS_ADMIN = [clave for clave in _rutas_admin() if clave not in DEL_ENLACE]
+# Las de la página de avisos del iPhone y su worker (T-4.59): la app instalada no tiene sesión. Con qué
+# contestan a quien no trae nada suyo lo miran `test_avisos_dueno.py` y `test_aislamiento.py`.
+DE_LOS_AVISOS = {("GET", f"{A}/avisos/llave")} | {
+    ("POST", f"{A}/avisos/{que}") for que in ("codigo", "sigo", "acuse")
+}
+RUTAS_ADMIN = [clave for clave in _rutas_admin() if clave not in DEL_ENLACE | DE_LOS_AVISOS]
 
 
 def _error(respuesta: Response) -> dict[str, Any]:

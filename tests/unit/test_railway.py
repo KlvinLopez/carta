@@ -474,6 +474,7 @@ def test_las_listas_de_variables_son_explicitas() -> None:
         "ANTHROPIC_API_KEY",
         "SECRETO_DEL_BORDE",
         "SECRETO_DEL_BORDE_NUEVO",
+        "AVISOS_LLAVE",
     }
     assert not railway.DEBEN_ESTAR_SELLADAS & railway.VARIABLES_NO_SECRETAS
     assert railway.SERVICIOS_OPERABLES == ("api", "respaldo")
