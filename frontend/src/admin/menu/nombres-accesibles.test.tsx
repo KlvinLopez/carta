@@ -26,7 +26,6 @@ describe('T-4.69: las filas del menú del panel', () => {
     expect(boton).toHaveAccessibleDescription(/Agotado/);
   });
 
-  // @ac AC-39.1
   it('un platillo agotado se apaga por la foto y el color, no bajando la opacidad de su texto', () => {
     const css = readFileSync(join(__dirname, 'Menu.module.css'), 'utf8');
     const apagadas = [...css.matchAll(/([^{}]*\.apagada[^{}]*)\{([^}]*)\}/g)];

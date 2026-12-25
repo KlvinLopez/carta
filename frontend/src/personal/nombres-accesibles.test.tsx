@@ -19,7 +19,6 @@ function empiezaPorLoQueSeVe(control: HTMLElement) {
 }
 
 describe('T-4.69: el nombre accesible empieza por el texto que se ve', () => {
-  // @ac AC-39.1
   it('la tarjeta de una mesa: «Mesa N» y su fase a la vista; lo demás, fuera del botón y como descripción', async () => {
     await montar({
       preparar: (op) => {
@@ -36,7 +35,6 @@ describe('T-4.69: el nombre accesible empieza por el texto que se ve', () => {
     expect(within(ocupada).queryByText(/sin acciones/)).not.toBeInTheDocument();
   });
 
-  // @ac AC-39.1
   it('las acciones sobre la cuenta de un comensal', async () => {
     const { u } = await montarMesa(2, (op) => {
       op.abrirMesa(2, [{ alias: 'Ana', orden: 'enviada', consumo: 14500 }]);
