@@ -10,6 +10,7 @@ import { CAMBIALO_EN_LOS_AJUSTES } from '../../avisos/textos';
 import { ErrorApi, ESTADO_SIN_RED } from '../../compartido/http';
 import { DESTINO, navegadorDeAvisos, UA, type NavegadorFalso, type Opciones } from '../../mocks/navegadorDeAvisos';
 import { crearServicioOpSimulado, idMesa, PIN_SIMULADO, SLUG_SIMULADO, type OpcionesOpSimulado, type OpSimulado } from '../../mocks/servicioOpSimulado';
+import { anotarEntrada } from '../entradaEnEsteTelefono';
 import { alertaFalsa, entrarConPin } from '../utilesPrueba';
 import { AppPersonal, MOTIVO_PIN_PARA_AVISOS } from '../Area';
 import { enlazarManifiesto } from './manifiesto';
@@ -65,6 +66,8 @@ async function montar({ navegadorCon, avisos = avisosFalsos(), ruta: inicial, pr
   navegador = navegadorDeAvisos({ ambito: AMBITO_DEL_PERSONAL, ...navegadorCon });
   const op = crearServicioOpSimulado({ linea: { modo: 'normal' }, ...opciones });
   preparar?.(op);
+  // Alguien ya entró con su PIN en este teléfono (T-4.69): así se abre el piso.
+  anotarEntrada(SLUG_SIMULADO);
   const u = userEvent.setup();
   render(
     <MemoryRouter initialEntries={[inicial ?? `/staff/${SLUG_SIMULADO}`]}>

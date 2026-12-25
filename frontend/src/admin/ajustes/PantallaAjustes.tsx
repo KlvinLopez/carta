@@ -258,12 +258,12 @@ export function PantallaAjustesConServicio({
 
 /** «Tu cuenta»: con qué correo entraste y cómo salir (T-1.10). */
 function Cuenta() {
-  const { estado, salir } = useSesion();
+  const { estado, salir, saliendo } = useSesion();
   const correo = estado.tipo === 'con-sesion' ? estado.usuario.correo : null;
   return (
     <section className={c.seccion} aria-label="Tu cuenta">
       {correo && <p className={e.texto}>Entraste como {correo}.</p>}
-      <Boton variante="secundario" ancho onClick={() => void salir()}>
+      <Boton variante="secundario" ancho conservarFoco cargando={saliendo} onClick={() => void salir()}>
         Salir
       </Boton>
     </section>

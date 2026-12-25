@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useState } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import { HojaInferior } from '../../compartido/componentes/HojaInferior';
@@ -15,7 +15,7 @@ import {
   type Problema,
 } from './borrador';
 import { AreaTexto, Campo } from './Campo';
-import { EditorChips } from './EditorChips';
+import { confirmarPendiente, EditorChips, SIN_PENDIENTE, type Pendiente } from './EditorChips';
 import { TOPES } from './tipos';
 
 const ALERGENOS_COMUNES = ['gluten', 'lacteos', 'huevo', 'cacahuate', 'frutos_secos', 'soya', 'pescado', 'mariscos'];
@@ -23,6 +23,9 @@ const ETIQUETAS_COMUNES = ['vegetariano', 'vegano', 'picante', 'sin_gluten'];
 /** Con más platillos que esto sólo la primera categoría arranca abierta: montar cientos de filas a la vez pesa. */
 const PLATILLOS_PARA_COLAPSAR = 40;
 const SIN_PROBLEMAS: Problema[] = [];
+const CAMPOS_CHIPS = ['alergenos', 'etiquetas'] as const;
+type CampoChips = (typeof CAMPOS_CHIPS)[number];
+const llaveChips = (clave: string, campo: CampoChips) => `${clave}:${campo}`;
 
 /** Cuántas veces se ha renderizado una fila: la prueba comprueba que teclear no repinta la tabla entera. */
 export const instrumentacion = { filas: 0 };
@@ -62,6 +65,10 @@ interface PropsFila {
   indice: number;
   total: number;
   problemas: Problema[];
+  idBase: string;
+  alergenoEscrito: Pendiente;
+  etiquetaEscrita: Pendiente;
+  onEscribir: (clave: string, campo: CampoChips, pendiente: Pendiente) => void;
   onCambiar: (clave: string, cambios: Partial<PlatilloBorrador>) => void;
   onMover: (clave: string, delta: -1 | 1) => void;
   onQuitar: (clave: string) => void;
@@ -71,7 +78,19 @@ function mismosProblemas(a: Problema[], b: Problema[]): boolean {
   return a === b || (a.length === b.length && a.every((p, i) => p.campo === b[i]!.campo && p.mensaje === b[i]!.mensaje));
 }
 
-const FilaPlatillo = memo(function FilaPlatillo({ platillo, indice, total, problemas, onCambiar, onMover, onQuitar }: PropsFila) {
+const FilaPlatillo = memo(function FilaPlatillo({
+  platillo,
+  indice,
+  total,
+  problemas,
+  idBase,
+  alergenoEscrito,
+  etiquetaEscrita,
+  onEscribir,
+  onCambiar,
+  onMover,
+  onQuitar,
+}: PropsFila) {
   instrumentacion.filas += 1;
   const nombreVisible = platillo.nombre.trim() || `platillo ${indice + 1}`;
   const errorDe = (campo: Problema['campo']) => problemas.find((p) => p.campo === campo)?.mensaje ?? null;
@@ -113,7 +132,7 @@ const FilaPlatillo = memo(function FilaPlatillo({ platillo, indice, total, probl
               type="button"
               className={c.botonSecundarioChico}
               onClick={() => onCambiar(clave, { precioRevisado: true })}
-              aria-label={`Marcar el precio de ${nombreVisible} como correcto`}
+              aria-label={`Está bien el precio de ${nombreVisible}`}
             >
               Está bien
             </button>
@@ -168,6 +187,9 @@ const FilaPlatillo = memo(function FilaPlatillo({ platillo, indice, total, probl
           valores={platillo.alergenos}
           sugerencias={ALERGENOS_COMUNES}
           alCambiar={(alergenos) => onCambiar(clave, { alergenos })}
+          pendiente={alergenoEscrito}
+          alEscribir={(p) => onEscribir(clave, 'alergenos', p)}
+          idCampo={`${idBase}-${llaveChips(clave, 'alergenos')}`}
         />
         <EditorChips
           etiqueta="Etiquetas"
@@ -175,6 +197,9 @@ const FilaPlatillo = memo(function FilaPlatillo({ platillo, indice, total, probl
           valores={platillo.etiquetas}
           sugerencias={ETIQUETAS_COMUNES}
           alCambiar={(etiquetas) => onCambiar(clave, { etiquetas })}
+          pendiente={etiquetaEscrita}
+          alEscribir={(p) => onEscribir(clave, 'etiquetas', p)}
+          idCampo={`${idBase}-${llaveChips(clave, 'etiquetas')}`}
         />
       </div>
       <BotonesFila
@@ -192,6 +217,10 @@ const FilaPlatillo = memo(function FilaPlatillo({ platillo, indice, total, probl
   a.indice === b.indice &&
   a.total === b.total &&
   mismosProblemas(a.problemas, b.problemas) &&
+  a.idBase === b.idBase &&
+  a.alergenoEscrito === b.alergenoEscrito &&
+  a.etiquetaEscrita === b.etiquetaEscrita &&
+  a.onEscribir === b.onEscribir &&
   a.onCambiar === b.onCambiar &&
   a.onMover === b.onMover &&
   a.onQuitar === b.onQuitar,
@@ -210,6 +239,22 @@ export default function PasoRevision({
 }) {
   const [quitando, setQuitando] = useState<CategoriaBorrador | null>(null);
   const [intentoAvanzar, setIntentoAvanzar] = useState(false);
+  // Lo escrito sin «Agregar» vive aquí, por encima de las filas: ocultar una categoría las desmonta.
+  const [escritos, setEscritos] = useState<ReadonlyMap<string, Pendiente>>(() => new Map());
+  const onEscribir = useCallback(
+    (clave: string, campo: CampoChips, pendiente: Pendiente) =>
+      setEscritos((actual) => new Map(actual).set(llaveChips(clave, campo), pendiente)),
+    [],
+  );
+  const conRechazo = (platillos: PlatilloBorrador[]) =>
+    platillos.some((p) => CAMPOS_CHIPS.some((campo) => escritos.get(llaveChips(p.clave, campo))?.rechazado));
+  const idBase = useId();
+  // Un objeto nuevo en cada intento: se vuelve a llevar el foco aunque el campo sea el mismo.
+  const [porEnfocar, setPorEnfocar] = useState<{ id: string } | null>(null);
+  // En un efecto: la fila puede estar en una categoría que se acaba de abrir.
+  useEffect(() => {
+    if (porEnfocar) document.getElementById(porEnfocar.id)?.focus();
+  }, [porEnfocar]);
   const [cerradas, setCerradas] = useState<Set<string>>(() =>
     contarPlatillos(borrador) > PLATILLOS_PARA_COLAPSAR ? new Set(borrador.categorias.slice(1).map((c) => c.clave)) : new Set(),
   );
@@ -247,13 +292,51 @@ export default function PasoRevision({
     });
   }, [intentoAvanzar, borrador.categorias, porClave]);
 
-  function continuar() {
-    if (problemas.length > 0) {
-      setIntentoAvanzar(true);
-      return;
+  /** Vuelve chips lo que quedó escrito; dice en qué categorías algo no se pudo agregar y cuál es el primer campo. */
+  function agregarLoEscrito(): { rechazadas: Set<string>; primero: string | null } {
+    const siguientes = new Map(escritos);
+    const rechazadas = new Set<string>();
+    let primero: string | null = null;
+    for (const categoria of borrador.categorias) {
+      for (const p of categoria.platillos) {
+        for (const campo of CAMPOS_CHIPS) {
+          const llave = llaveChips(p.clave, campo);
+          const escrito = escritos.get(llave);
+          if (!escrito?.texto) continue;
+          const r = confirmarPendiente(p[campo], escrito);
+          if (r.valores !== p[campo]) onCambiar(p.clave, { [campo]: r.valores });
+          siguientes.set(llave, r.pendiente);
+          if (r.pendiente.rechazado) {
+            rechazadas.add(categoria.clave);
+            primero ??= `${idBase}-${llave}`;
+          }
+        }
+      }
     }
+    setEscritos(siguientes);
+    return { rechazadas, primero };
+  }
+
+  function continuar() {
+    const { rechazadas, primero } = agregarLoEscrito();
+    if (primero) {
+      setCerradas((actual) => new Set([...actual].filter((clave) => !rechazadas.has(clave))));
+      setPorEnfocar({ id: primero });
+    }
+    if (problemas.length > 0) setIntentoAvanzar(true);
+    if (problemas.length > 0 || primero) return;
     alContinuar();
   }
+
+  /** Cómo se llama cada platillo con algo que no entró, en el orden de la carta. */
+  const sinAgregar = borrador.categorias.flatMap((categoria, i) =>
+    categoria.platillos.flatMap((p, j) => {
+      if (!conRechazo([p])) return [];
+      const nombre = p.nombre.trim();
+      return [nombre ? `«${nombre}»` : `el platillo ${j + 1} de ${categoria.nombre.trim() || `la categoría ${i + 1}`}`];
+    }),
+  );
+  const otros = sinAgregar.length - 1;
 
   return (
     <section className={c.paso} aria-labelledby="titulo-revision">
@@ -321,7 +404,7 @@ export default function PasoRevision({
                   : `Ocultar los platillos de ${nombre}`}
               </Boton>
             )}
-            {cerrada && categoria.platillos.some((p) => porClave.has(p.clave)) && (
+            {cerrada && (categoria.platillos.some((p) => porClave.has(p.clave)) || conRechazo(categoria.platillos)) && (
               <p className={c.problemasCategoria}>Hay platillos por corregir en esta categoría.</p>
             )}
             {categoria.platillos.length === 0 ? (
@@ -336,6 +419,10 @@ export default function PasoRevision({
                       indice={j}
                       total={categoria.platillos.length}
                       problemas={porClave.get(p.clave) ?? SIN_PROBLEMAS}
+                      idBase={idBase}
+                      alergenoEscrito={escritos.get(llaveChips(p.clave, 'alergenos')) ?? SIN_PENDIENTE}
+                      etiquetaEscrita={escritos.get(llaveChips(p.clave, 'etiquetas')) ?? SIN_PENDIENTE}
+                      onEscribir={onEscribir}
                       onCambiar={onCambiar}
                       onMover={onMover}
                       onQuitar={onQuitar}
@@ -380,6 +467,14 @@ export default function PasoRevision({
           {generales.map((g) => (
             <p key={g.mensaje}>{g.mensaje}</p>
           ))}
+        </div>
+      )}
+      {sinAgregar.length > 0 && (
+        <div className={c.mensajeError} role="alert">
+          <p>
+            {`En ${sinAgregar[0]} hay algo escrito en alérgenos o etiquetas que no se agregó: corrígelo o bórralo.`}
+            {otros > 0 ? ` Pasa lo mismo en ${otros} ${otros === 1 ? 'platillo' : 'platillos'} más.` : ''}
+          </p>
         </div>
       )}
       <div className={c.acciones}>

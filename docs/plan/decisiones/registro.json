@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-25",
-  "actualizado_texto": "25 de diciembre de 2026: no hay preguntas abiertas. Sentry ya recibe los errores de staging, sin dirección IP ni lugar, y la maestra puede ajustar HetrixTools con tu llave: el vigía de producción ya te avisa también por Telegram. Una comanda olvidada le va a sonar primero al personal y después al dueño, sin correo (B31): ya se está construyendo. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15).",
-  "edicion": "2026-12-25-1",
+  "actualizado_texto": "25 de diciembre de 2026: no te falta decidir nada. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15). Dos pasos son nuevos: la lista de alérgenos para alguien de cocina (P21) y los avisos en tus teléfonos (P22)",
+  "edicion": "2026-12-25-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -323,9 +323,40 @@
       "archivo": "prototipo/js/admin-ops.jsx",
       "contiene": "Alerta inmediata si una mesa pasa de 25 min"
     },
-    {"tarjeta": "B31", "archivo": "frontend/public/manifest.webmanifest", "contiene": "\"start_url\": \"/\""}
+    {"tarjeta": "B31", "archivo": "frontend/public/manifest.webmanifest", "contiene": "\"start_url\": \"/\""},
+    {
+      "tarjeta": "B32",
+      "archivo": "frontend/src/admin/ajustes/HojaBaja.tsx",
+      "contiene": "Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos."
+    }
   ],
   "tarjetas": [
+    {
+      "id": "B32", "seccion": "por_hacer",
+      "titulo": "Una carta subida que nadie confirmó se borra a los 30 días",
+      "corto": "Una carta subida y sin confirmar",
+      "tu_respuesta": "A los 30 días de subirla.",
+      "decision": "El PDF y su borrador se borran solos 30 días después de subirlos si nadie los confirmó. La carta confirmada sigue igual: su PDF se borra a los 90 días y el menú se queda.",
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué pasa con el PDF que se subió",
+          "columnas": ["Confirmada", "Sin confirmar"],
+          "filas": [
+            ["Cuándo se borra", "A los 90 días de confirmarla", "A los 30 días de subirla"],
+            ["Qué se pierde", "El PDF; el menú se queda", "El PDF y el borrador sin terminar"]
+          ]
+        }
+      ],
+      "problema": [
+        "También cambia lo que se lee al dar de baja un restaurante. Quedaría: «Tus datos quedan guardados, sin usarse. El PDF de tu carta se borra solo, a los 90 días como mucho; de lo demás te avisaremos antes de borrarlo.»"
+      ],
+      "quien": "T-4.80, una hija.",
+      "tu_parte": "Nada.",
+      "cuando": "Antes del piloto",
+      "relacion": ["E2"],
+      "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.80); docs/plan/03_Datos_v1.md §7; docs/legal/inventario-de-datos.md (hueco H12)"
+    },
     {
       "id": "B31", "seccion": "por_hacer",
       "titulo": "Una comanda olvidada le suena primero al personal y después al dueño, sin correo",
@@ -350,7 +381,7 @@
         "En iPhone cada quien pone la app del personal en su pantalla de inicio y autoriza ese ícono una vez. Falta verlo en un iPhone de verdad.",
         "Sin Resend, el dueño sólo puede usar el correo con el que entra, y al dar de baja un restaurante no sale el correo que lo avisa. Si un día lo quieres, se enciende sin construir nada."
       ],
-      "quien": "La maestra, desde el 25 de diciembre: T-4.59 (el servidor, en su revisión), T-4.60 (las pantallas del panel) y T-4.70 (el servidor del personal); después T-4.71 (la app del personal) y T-4.61 (la que los hace sonar).",
+      "quien": "La maestra. El servidor del dueño (T-4.59) ya está en staging, apagado. T-4.60 (las pantallas del panel) y T-4.70 (el servidor del personal) están hechas y en revisión; T-4.61 (la que los hace sonar) está en marcha, y también T-4.71 (la app del personal).",
       "cuando": "Antes del piloto",
       "tu_parte": "Todavía nada. Cuando esté construido te toca poner una llave en Railway y probarlo con tus teléfonos en staging. Yo te aviso.",
       "relacion": ["B21", "B17"],
@@ -529,10 +560,10 @@
         "Al dueño le avisa sólo en teléfonos, no en computadoras.",
         "En silencio también confirma: Carta no puede saber si alguien lo vio."
       ],
-      "quien": "La maestra. Siguen T-4.59 (el servidor de avisos), T-4.60 (activar y conectar los teléfonos del dueño), T-4.70 y T-4.71 (los del personal) y T-4.61 (las comandas sin atender).",
+      "quien": "La maestra. T-4.59 (el servidor de avisos) y T-4.60 (activar y conectar los teléfonos del dueño) están hechas, apagadas hasta que pongas la llave. T-4.70 (el servidor de los del personal) está hecha y revisada; T-4.71 (sus pantallas) y T-4.61 (las comandas sin atender), en marcha.",
       "cuando": "Antes del piloto",
       "fuente": "docs/specs/007-avisos-al-dueno/spec.md (aprobada el 23 de diciembre de 2026) y docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §9 (el costo: 288 avisos al día por restaurante y 2 teléfonos [supuesto]); docs/plan/04_Fases_y_Tareas.md §8 (T-4.58 a T-4.61)",
-      "tu_parte": "Todavía nada. Cuando esté construido te toca una llave en Railway y seis pruebas con tus teléfonos en staging, paso a paso (spec, §6). Yo te aviso.",
+      "tu_parte": "P22: la llave en Railway y la prueba con tus teléfonos, en staging.",
       "tambien": ["B25"]
     },
     {
@@ -1427,12 +1458,34 @@
     },
     {
       "id": "E1", "seccion": "por_hacer",
-      "titulo": "Los ingredientes del platillo",
-      "tu_respuesta": "Aceptado como alcance por especificar (12 de noviembre, pregunta 11).",
-      "decision": "Mostrar los ingredientes en el detalle del platillo. El contrato todavía no los tiene.",
-      "quien": "La maestra, con /especificar; después una hija.",
-      "cuando": "Por fechar",
-      "fuente": "04 §11, fila de las respuestas de la Fase 2 (12 de noviembre, pregunta 11)"
+      "titulo": "Lo que lleva cada platillo",
+      "corto": "Lo que lleva cada platillo",
+      "tambien": ["B33", "B34", "B35", "B36"],
+      "tu_respuesta": "Las dos partes antes del piloto, primero la 1. Quien filtra lo ve con la palabra a la vista: «Dice \"queso\": pregunta». El mesero también lo ve, donde hoy marca «Agotado». Y al subir el PDF, lo propone el modelo y el dueño lo revisa.",
+      "decision": "Con esas respuestas queda aprobada la spec. Primero, lo escrito y lo marcado coinciden: «queso» marca Lácteos. Después, el renglón «¿Qué lleva?», que el modelo propone al subir la carta. Y el mesero ve lo mismo que el comensal.",
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué pasa con lo que propone el modelo, en el mole",
+          "columnas": ["Doña Lupe lo acepta o lo corrige", "No lo toca"],
+          "filas": [
+            ["En su menú", "«Algo de lo que lleva: almendra, cacahuate. No es todo.»", "Nada: el renglón sigue vacío"],
+            [
+              "Los alérgenos",
+              "Se marcan Nueces y Cacahuate, y ella puede quitarlos",
+              "No se marca nada por la propuesta"
+            ]
+          ]
+        }
+      ],
+      "problema": [
+        "Leo «el dueño lo revisa» así: una propuesta que nadie tocó no se publica, y no hay un botón para aceptarlas todas. El modelo puede equivocarse, y una almendra que nadie revisó es justo lo que no debe salir en el menú. Si lo querías de otra forma, dímelo.",
+        "Una sola lista dice qué palabra es qué alérgeno («queso» es lácteo). Hoy la escribimos nosotros: antes del piloto la tiene que leer alguien de cocina."
+      ],
+      "quien": "La segunda maestra pone la spec al día y lanza sus tareas, en ese orden.",
+      "tu_parte": "P21: pasarle la lista de palabras a alguien de cocina.",
+      "cuando": "Antes del piloto",
+      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md (PR 210); 04 §11, fila de las respuestas de la Fase 2 (12 de noviembre, pregunta 11) y fila del 25 de diciembre"
     },
     {
       "id": "E2", "seccion": "por_hacer",
@@ -1753,6 +1806,23 @@
       ]
     },
     {
+      "id": "P21",
+      "tanda": "legal",
+      "corto": "la lista de cocina",
+      "titulo": "Que alguien de cocina lea la lista de alérgenos",
+      "tiempo": "2 min tuyos; quien la lea, unos 10",
+      "con": "WhatsApp o correo",
+      "por_que": "Carta avisa de lácteos cuando el menú dice «queso». Qué palabra es qué alérgeno lo escribimos nosotros, y un error ahí le puede hacer daño a alguien. Sirve quien cocine en un restaurante: chef, cocinero o cocinera.",
+      "sirve": "Hace falta antes del primer restaurante real. Mientras contestan, yo sigo construyendo con esta lista y luego la corrijo.",
+      "pasos": [
+        {
+          "t": "Mándale este mensaje, tal cual.",
+          "copia": "Hola. Te pido unos minutos y tu experiencia en la cocina.\n\nCarta es un menú que se abre en el teléfono. Quien tiene una alergia puede pedirle que quite los platillos que llevan, por ejemplo, lácteos. Para ayudar, reconoce palabras: si el menú dice «queso», avisa de lácteos. Esta lista la escribimos nosotros y no la ha visto nadie de cocina. ¿Qué falta y qué sobra?\n\nDos reglas: sólo cuentan palabras de alimentos, no nombres de platillos («mole» o «milanesa» no avisan de nada). Y si hay duda, preferimos avisar de más.\n\nLA LISTA\n\nLÁCTEOS: leche, queso, quesillo, panela, requesón, asadero, manchego, cotija, parmesano, mozzarella, cheddar, gouda, provolone, ricotta, mascarpone, burrata, feta, brie, roquefort, gorgonzola, crema, chantilly, mantequilla, ghee, nata, yogur, jocoque, kéfir, cuajada, helado, cajeta, suero, caseína.\n\nHUEVO: huevo, blanquillo, yema, clara, albúmina, mayonesa, alioli, merengue.\n\nGLUTEN: trigo, harina, pan, pasta, galleta, fideo, hojaldre, empanizado, panko, sémola, cuscús, bulgur, cebada, centeno, avena, espelta, malta, salvado, seitán, cereal, cerveza.\n\nCACAHUATE: cacahuate, maní, mazapán.\n\nNUECES Y FRUTOS SECOS: nuez, almendra, pistache, avellana, macadamia, pecana, piñón, nuez de la India (anacardo, marañón), castaña, praliné, mazapán.\n\nMARISCOS: camarón, langostino, gamba, langosta, jaiba, cangrejo, acocil, krill, pulpo, calamar, sepia, chipirón, ostión, almeja, mejillón, callo de hacha, percebe, erizo, abulón, caracol, surimi.\n\nPESCADO: pescado, atún, salmón, robalo, huachinango, bacalao, sardina, anchoa, boquerón, trucha, mojarra, tilapia, marlin, lenguado, pargo, merluza, cazón, bagre, charal, corvina, jurel, anguila, arenque, macarela, mantarraya, mahi mahi, hueva, caviar, surimi.\n\nSOYA: soya, tofu, edamame, miso, tempeh, tamari, teriyaki, ponzu, natto.\n\nAJONJOLÍ: ajonjolí, sésamo, tahini.\n\nMostaza, apio, coco, lupino y sulfitos (incluido el vino) también se reconocen, cada uno por su lado.\n\nLO QUE NO AVISA, AUNQUE LLEVE LA PALABRA\n\nDe lácteos: leche de coco, de almendra, de soya, de avena, de arroz o de tigre; crema de cacahuate, de coco o de almendra; mantequilla de cacahuate o de almendra; queso de puerco; té helado; café helado.\n\nDe gluten: harina de maíz, de arroz, de almendra, de coco o de garbanzo; pasta de chile, de achiote, de tamarindo, de jitomate, de ajonjolí o de almendra.\n\nDe nueces: nuez moscada.\n\nSi la frase nombra otro alérgeno, ése sí avisa: «crema de cacahuate» avisa de cacahuate.\n\nTRES PREGUNTAS\n\n1. Salsa de soya, teriyaki y ponzu avisan sólo de soya. En las cocinas que conoces, ¿llevan trigo casi siempre? Si es así, avisarían también de gluten.\n\n2. Capeado, rebozado y tempura no avisan de nada. ¿Deben avisar de huevo y de gluten, los dos?\n\n3. Leche de tigre y salsa inglesa no avisan de pescado. ¿Deben hacerlo? ¿Qué otra salsa o caldo lleva pescado o mariscos sin que el menú lo diga?\n\nY si alguna palabra te parece equivocada, o falta una que uses a diario, dime cuál y por qué. Gracias."
+        },
+        "Cuando conteste, pégame su respuesta como venga."
+      ]
+    },
+    {
       "id": "P7",
       "tanda": "legal",
       "corto": "el abogado",
@@ -1765,6 +1835,40 @@
         "Busca uno que trabaje con protección de datos personales en México. Si no conoces a nadie, dímelo y te armo una lista de dónde buscar y qué preguntarles antes de contratar.",
         "Cuando lo tengas, escribe «ya tengo abogado». Te preparo un solo paquete con los borradores y las preguntas, ya redactadas, para que nada más se lo reenvíes.",
         "Cuando conteste, pégame sus respuestas y yo corrijo los documentos."
+      ]
+    },
+    {
+      "id": "P22",
+      "tanda": "laptop",
+      "antes": ["P11"],
+      "corto": "los avisos en tus teléfonos",
+      "titulo": "Que tu teléfono suene con la app cerrada, en staging",
+      "tiempo": "30 min, y media hora con el Android quieto",
+      "con": "Computadora con PowerShell, tu iPhone y un Android",
+      "por_que": "El servidor y las pantallas de los avisos ya están en staging, apagados. Falta lo que sólo se ve en un teléfono de verdad: que suene bloqueado y con todo cerrado.",
+      "sirve": "Con esto enciendo lo que sigue: que una comanda olvidada le suene al personal y después al dueño.",
+      "pasos": [
+        {"parte": "A · La llave de los avisos (10 min)"},
+        {
+          "t": "Abre PowerShell (tecla Windows → escribe PowerShell → Enter) y pega esta línea. Sale una línea de 44 caracteres que termina en =. Ésa es la llave: cópiala entera, con el =, y guárdala en tu gestor de contraseñas como «Carta AVISOS_LLAVE staging». No me la mandes.",
+          "copia": "$b = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)"
+        },
+        {
+          "t": "[railway.com](https://railway.com) → **carta** → arriba, **staging** → **api** → **Variables** → **New Variable**. Con este nombre, pega la llave → **Add** → **⋮** → **Seal**. La franja de arriba debe hablar sólo de api. **Deploy**.",
+          "copia": "AVISOS_LLAVE"
+        },
+        "En **Deployments**, espera a que el de más arriba diga **Active**. Si sale en rojo, sigue corriendo lo de antes y lo más probable es que la llave quedara incompleta: **⋮** → **Edit**, pégala otra vez y **Deploy**. Si vuelve a salir en rojo, escríbeme «llave en rojo».",
+        {"parte": "B · El iPhone (15 min)"},
+        "Quita el modo silencio y «No molestar». En la computadora abre [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) → **Ajustes** → **Avisos** y toca **Conectar un iPhone**: sale un QR.",
+        "Léelo con la cámara del iPhone y ábrelo en Safari → **Compartir** → **Agregar a Inicio** → **Agregar**. Si ves **Abrir como app web**, déjalo encendido. Debe quedar el ícono «Carta Avisos».",
+        "Ábrelo desde el ícono → **Activar** → **Permitir**. Sale un código de 8: escríbelo en la computadora. En unos segundos le llega al iPhone una notificación con un número de 2 cifras: escríbelo también. La computadora debe decir «Activado».",
+        "Bloquea el iPhone. En la computadora toca **Mandar una de prueba**: debe sonar en menos de un minuto. Apunta si se lee con el teléfono bloqueado o sólo cuando reconoce tu cara.",
+        "Toca la notificación y ahí **Abrir mi panel**. Apunta si se abre ya con tu cuenta o te pide entrar.",
+        {"parte": "C · El Android (5 min, y 30 esperando)"},
+        "Abre el panel de staging en Chrome y entra con tu cuenta → **Ajustes** → **Avisos** → **Activar en este teléfono** → **Permitir**.",
+        "Cierra Chrome (deslízalo fuera de las apps recientes), bloquea el teléfono y déjalo quieto 30 minutos. En la computadora, **Mandar una de prueba**: debe sonar en menos de 4 minutos. Pasados los 4, ya no llega.",
+        "En el Android, toca **Salir** en el panel. En la computadora, recarga: ese teléfono ya no debe estar en la lista.",
+        "Escríbeme «teléfonos listos», lo que apuntaste y lo que haya sido distinto. Si no tienes un Android a la mano, haz lo demás y dímelo."
       ]
     },
     {
@@ -2019,7 +2123,7 @@
         },
         "Pulsa **Deploy** y espera a que diga **Active**.",
         "En GitHub, en el PR que leíste: **Merge pull request**. Tarda hasta 20 minutos en preparar la versión.",
-        "GitHub te avisa. **Actions** → **Despliegue a producción** → la corrida nueva → **Review deployments** → marca **produccion** → **Approve and deploy**. Apruébala entre el minuto 10 y el 45 de la hora: en punto corre el respaldo.",
+        "GitHub te avisa. **Actions** → **Despliegue a producción** → la corrida nueva → **Review deployments** → marca **produccion** → **Approve and deploy**. Apruébala cuando hayan pasado 3 horas y 10 minutos desde que se fue la última mesa, entre el minuto 10 y el 45 de la hora (en punto corre el respaldo). La versión de hoy cierra sola las mesas a las 3 horas; la nueva ya no, y una mesa que quede abierta amanecería ocupada.",
         "Espera a que todos los trabajos queden en verde. Si uno sale en rojo, abre la carta de una mesa y tu panel. Si los dos abren, no toques nada y mándame lo que dice el rojo.",
         "Si alguno no abre, escríbeme «no abre» y no pulses Rollback por tu cuenta: volver atrás apaga la app del personal y lleva un orden. Si no te contesto, está en [volver a v0.2.0, paso a paso](https://github.com/KlvinLopez/carta/blob/master/deploy/README.md#rollback-a-v020-avisar-antes-y-un-paso-después-t-462).",
         "En tu teléfono abre [carta.cooking/admin](https://carta.cooking/admin): debes acabar en panel.carta.cooking, entrar y ver tu menú.",

@@ -53,7 +53,7 @@ const CORREO = 'duena@ejemplo.com';
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 102;
+const PASOS = 104;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -466,7 +466,7 @@ async function main() {
       const menu = (await pedir(`${servidor.origen}/api/v1/p/menu/${SLUG}`, { puerto: servidor.puerto })).datos;
       await comensal.agregar(menu.categorias.flatMap((c) => c.platillos).find((p) => p.disponible).id);
       await comensal.confirmar();
-      const lista = correo.locator('[aria-label="Mesa 1, Comanda lista"]');
+      const lista = correo.locator('[aria-label^="Mesa 1, Comanda lista"]'); // el nombre lleva también su reloj (T-4.69)
       await lista.waitFor({ timeout: 10_000 }).catch(() => {});
       const etiqueta = await correo.locator('[aria-label^="Mesa 1,"]').first().getAttribute('aria-label');
       // @ac AC-43.8
@@ -1012,7 +1012,9 @@ async function main() {
       await panel.getByRole('listitem', { name: 'iPhone' }).getByRole('button', { name: 'Quitar' }).click();
       await panel.getByRole('button', { name: 'Sí, quitarlo' }).click();
       await panel.getByText('Teléfono quitado.').waitFor();
-      comprobar('avisos: quitar el iPhone lo saca de la lista', (await panel.getByRole('listitem', { name: 'iPhone' }).count()) === 0);
+      // «Teléfono quitado.» sale con la respuesta; la lista se lee después.
+      comprobar('avisos: quitar el iPhone lo saca de la lista', await esperarA(async () => (await panel.getByRole('listitem', { name: 'iPhone' }).count()) === 0, { plazo: 5000 }));
+      comprobar('avisos: y no da de baja al Android con el que se quitó', await panel.evaluate(estaSuscrito));
       await pagina.reload();
       await pagina.getByText('Este teléfono ya no recibe avisos.').waitFor();
       comprobar('avisos: y su página lo dice y ofrece activar otra vez', (await pagina.getByRole('button', { name: 'Activar' }).count()) === 1);
@@ -1041,6 +1043,15 @@ async function main() {
       await aAjustes(panel);
       await panel.getByText('Este teléfono te avisa.').waitFor();
       comprobar('avisos: al avanzar otra vez, el teléfono sigue conectado', true);
+
+      // Una versión de antes cuyo panel quita todos los workers al arrancar: al avanzar, el teléfono lo dice (AC-45.29).
+      await panel.evaluate(async () => (await navigator.serviceWorker.getRegistration('/admin/avisos/'))?.unregister());
+      await aAjustes(panel);
+      await panel.getByText('Este teléfono ya no recibe avisos.').waitFor();
+      comprobar('avisos: sin su worker, el panel dice que ya no recibe y ofrece activar', (await activar.count()) === 1);
+      await activar.click();
+      await entregarAndroid(await envioA(delAndroid));
+      await panel.getByText('Activado. Este teléfono ya recibe tus avisos.').waitFor();
 
       // ── «Salir» ──
       await panel.getByRole('button', { name: 'Salir' }).click();

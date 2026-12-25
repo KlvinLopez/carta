@@ -1,8 +1,8 @@
 // «Conectar un iPhone» (AC-45.10): la dirección de la página de avisos, el código que sale allá y el número que le llega.
 // Ni el código ni el número se guardan ni van en ninguna dirección.
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
-import type { ServicioAvisos } from '../../avisos/servicio';
+import type { Prueba, ServicioAvisos } from '../../avisos/servicio';
 import { Boton, HojaInferior } from '../../compartido/componentes';
 import { estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import { Campo } from '../alta/Campo';
@@ -17,7 +17,11 @@ import type { ListaDeTelefonos } from './useTelefonos';
 /** Cuánto se espera el número antes de ofrecer mandar otro (Spec 007 §2). */
 export const PARA_MANDAR_OTRA_MS = 30_000;
 
-export type PasoIphone = { paso: 'codigo' } | { paso: 'numero'; telefonoId: string } | { paso: 'listo' };
+export type PasoIphone =
+  | { paso: 'codigo' }
+  /** `salio`: lo que contestó el servidor del aviso con el número, si se sabe. */
+  | { paso: 'numero'; telefonoId: string; salio?: Prueba['salio'] }
+  | { paso: 'listo' };
 
 interface Props {
   servicio: ServicioAvisos;
@@ -34,7 +38,7 @@ export function HojaIphone({ servicio, lista, restaurante, paso, cambiar, direcc
   return (
     <HojaInferior abierta={paso !== null} onCerrar={() => cambiar(null)} titulo="Conectar un iPhone">
       {paso?.paso === 'codigo' && <ConCodigo servicio={servicio} lista={lista} restaurante={restaurante} cambiar={cambiar} direccion={direccion} />}
-      {paso?.paso === 'numero' && <ConNumero key={paso.telefonoId} servicio={servicio} lista={lista} restaurante={restaurante} cambiar={cambiar} telefonoId={paso.telefonoId} />}
+      {paso?.paso === 'numero' && <ConNumero key={paso.telefonoId} servicio={servicio} lista={lista} restaurante={restaurante} cambiar={cambiar} telefonoId={paso.telefonoId} salio={paso.salio} />}
       {paso?.paso === 'listo' && (
         <>
           <p className={c.exito} role="status">
@@ -51,10 +55,27 @@ export function HojaIphone({ servicio, lista, restaurante, paso, cambiar, direcc
 
 type Comunes = Pick<Props, 'servicio' | 'lista' | 'restaurante' | 'cambiar'>;
 
+/** Si la hoja se cerró mientras llegaba una respuesta, esa respuesta ya no la vuelve a abrir. */
+function useSigueAbierta() {
+  const abierta = useRef(true);
+  useEffect(() => {
+    abierta.current = true;
+    return () => void (abierta.current = false);
+  }, []);
+  return abierta;
+}
+
+const TEXTO_DEL_NUMERO = {
+  si: 'A tu iPhone le llegó un aviso «Prueba» con un número de dos cifras.',
+  no: 'El aviso con el número no salió. Toca «Mandar otra».',
+  duda: 'Mira tu iPhone: debe llegarle un aviso «Prueba» con un número de dos cifras.',
+};
+
 function ConCodigo({ servicio, lista, restaurante, cambiar, direccion }: Comunes & { direccion: string }) {
   const [codigo, setCodigo] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const abierta = useSigueAbierta();
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
@@ -66,13 +87,15 @@ function ConCodigo({ servicio, lista, restaurante, cambiar, direccion }: Comunes
     try {
       const prueba = await conPlazo((signal) => servicio.conCodigo(restaurante.id, codigo.trim(), signal));
       void lista.releer();
-      if (prueba.telefono) return cambiar({ paso: 'numero', telefonoId: prueba.telefono.id });
+      if (!abierta.current) return;
+      if (prueba.telefono) return cambiar({ paso: 'numero', telefonoId: prueba.telefono.id, salio: prueba.salio });
       setError('Ese iPhone ya no está esperando. Pide otro código en él.');
     } catch (fallo) {
       if (esRechazo(fallo)) {
         setError(mensajeDe(fallo, 'Ese código no sirve.'));
       } else {
         const ahora = await lista.releer();
+        if (!abierta.current) return;
         const nuevo = ahora?.telefonos.find((t) => t.estado === 'espera_numero' && !antes.has(t.id));
         if (nuevo) return cambiar({ paso: 'numero', telefonoId: nuevo.id });
         setError('No sabemos si el código se usó. Si al iPhone le llegó un número, cierra y búscalo en la lista; si no, pide otro código en él.');
@@ -110,12 +133,14 @@ function ConCodigo({ servicio, lista, restaurante, cambiar, direccion }: Comunes
   );
 }
 
-function ConNumero({ servicio, lista, restaurante, cambiar, telefonoId }: Comunes & { telefonoId: string }) {
+function ConNumero({ servicio, lista, restaurante, cambiar, telefonoId, salio }: Comunes & { telefonoId: string; salio?: Prueba['salio'] }) {
   const [numero, setNumero] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [otra, setOtra] = useState(false);
+  const [como, setComo] = useState<keyof typeof TEXTO_DEL_NUMERO>(salio === 'si' || salio === 'no' ? salio : 'duda');
+  const abierta = useSigueAbierta();
   const [mandando, setMandando] = useState(false);
   const [ronda, setRonda] = useState(0);
 
@@ -134,7 +159,8 @@ function ConNumero({ servicio, lista, restaurante, cambiar, telefonoId }: Comune
     try {
       await conPlazo((signal) => servicio.numero(restaurante.id, telefonoId, numero, signal));
       void lista.releer();
-      return cambiar({ paso: 'listo' });
+      if (abierta.current) cambiar({ paso: 'listo' });
+      return;
     } catch (fallo) {
       if (esRechazo(fallo)) {
         const quedan = fallo.detalles['quedan'];
@@ -148,6 +174,7 @@ function ConNumero({ servicio, lista, restaurante, cambiar, telefonoId }: Comune
         setNumero('');
       } else {
         const ahora = await lista.releer();
+        if (!abierta.current) return;
         if (ahora?.telefonos.some((t) => t.id === telefonoId && t.estado === 'conectado')) return cambiar({ paso: 'listo' });
         setAviso('No sabemos si quedó. Toca «Confirmar» otra vez.');
       }
@@ -163,7 +190,10 @@ function ConNumero({ servicio, lista, restaurante, cambiar, telefonoId }: Comune
     try {
       const prueba = await conPlazo((signal) => servicio.probar(restaurante.id, telefonoId, signal));
       if (prueba.salio === 'ya_no_existe') setError('Ese iPhone ya no está esperando. Pide otro código en él.');
-      else setAviso(prueba.salio === 'no' ? 'No salió. Inténtalo en un momento.' : 'Mandamos otra. Mira ese iPhone.');
+      else {
+        setAviso(prueba.salio === 'no' ? 'No salió. Inténtalo en un momento.' : 'Mandamos otra. Mira ese iPhone.');
+        if (prueba.salio !== 'no') setComo('duda');
+      }
     } catch (fallo) {
       if (esRechazo(fallo)) setError(mensajeDe(fallo, 'No pudimos mandar otra.'));
       else setAviso('No sabemos si salió. Mira tu iPhone.');
@@ -176,7 +206,7 @@ function ConNumero({ servicio, lista, restaurante, cambiar, telefonoId }: Comune
 
   return (
     <form onSubmit={confirmar} noValidate className={estilos.pasos}>
-      <p className={e.texto}>A tu iPhone le llegó un aviso «Prueba» con un número de dos cifras.</p>
+      <p className={e.texto}>{TEXTO_DEL_NUMERO[como]}</p>
       <Campo
         etiqueta="Número que llegó al iPhone"
         value={numero}
@@ -194,7 +224,7 @@ function ConNumero({ servicio, lista, restaurante, cambiar, telefonoId }: Comune
       <Boton type="submit" ancho conservarFoco cargando={enviando} disabled={numero.length !== 2 && !enviando}>
         Confirmar
       </Boton>
-      {otra && (
+      {(otra || como === 'no') && (
         <Boton variante="fantasma" ancho conservarFoco cargando={mandando} onClick={() => void mandarOtra()}>
           ¿No llegó? Mandar otra
         </Boton>

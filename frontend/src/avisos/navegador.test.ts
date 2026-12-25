@@ -60,6 +60,23 @@ describe('la suscripción', () => {
     expect(datosDe(nueva).destino).not.toBe(DESTINO);
   });
 
+  // @ac AC-45.8
+  it('no se suscribe hasta que el worker haya arrancado', async () => {
+    navegador = navegadorDeAvisos();
+    let avisar = () => {};
+    const worker = { state: 'installing', addEventListener: (_t: string, f: () => void) => void (avisar = f), removeEventListener: () => {} };
+    navegador.serviceWorker.register.mockResolvedValue({ ...navegador.registro, active: null, installing: worker });
+
+    const trabajo = suscribirDeNuevo('BAAA');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(navegador.registro.pushManager.subscribe).not.toHaveBeenCalled();
+
+    worker.state = 'activated';
+    avisar();
+    await trabajo;
+    expect(navegador.registro.pushManager.subscribe).toHaveBeenCalled();
+  });
+
   it('el registro de la carta, de alcance más ancho, no cuenta como el de avisos', async () => {
     navegador = navegadorDeAvisos({ suscrito: true });
     navegador.registro.scope = 'http://localhost:3000/';

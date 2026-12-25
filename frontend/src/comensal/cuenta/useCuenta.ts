@@ -12,6 +12,8 @@ export type ResultadoCuenta =
   | { ok: true; cuenta: CuentaComensal }
   /** Quedan platillos sin confirmar: se pregunta qué hacer con ellos (409 `PENDIENTES_SIN_CONFIRMAR`). */
   | { ok: false; motivo: 'pendientes' }
+  /** Al confirmar lo pendiente, algo se había agotado (409 `PLATILLO_NO_DISPONIBLE`): cuáles renglones de la orden. */
+  | { ok: false; motivo: 'fuera_del_menu'; itemIds: string[] }
   /** El total pasa del máximo (422 `TOTAL_FUERA_DE_RANGO`). */
   | { ok: false; motivo: 'rango' }
   /** El personal ya validó el pago: la propina quedó como estaba (409 `PAGO_YA_VALIDADO`, AC-37.8). */
@@ -240,6 +242,10 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
         (error) => {
           const codigo = codigoDe(error);
           if (codigo === 'PENDIENTES_SIN_CONFIRMAR') return { ok: false, motivo: 'pendientes' };
+          if (codigo === 'PLATILLO_NO_DISPONIBLE') {
+            const ids = (error as ErrorApi).detalles.item_ids;
+            return { ok: false, motivo: 'fuera_del_menu', itemIds: Array.isArray(ids) ? ids.map(String) : [] };
+          }
           if (codigo === 'CUENTA_EN_LA_MESA') return { ok: false, motivo: 'cuenta_en_la_mesa' };
           if (codigo === 'TOTAL_FUERA_DE_RANGO') return { ok: false, motivo: 'rango' };
           return null;

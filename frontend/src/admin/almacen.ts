@@ -90,6 +90,15 @@ export function olvidarRestauranteElegido(): void {
   }
 }
 
+/** El asistente de alta a medias es de quien lo empezó. */
+export function olvidarAltaAMedias(): void {
+  try {
+    window.sessionStorage.removeItem(CLAVE_ALTA);
+  } catch {
+    // sin almacenamiento no había nada guardado
+  }
+}
+
 /** Cierre de sesión: no sobrevive nada de la cuenta anterior. */
 export function borrarAlmacenDelPanel(): void {
   try {

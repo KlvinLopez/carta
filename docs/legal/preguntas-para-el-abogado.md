@@ -165,7 +165,7 @@ Cada pregunta termina con **«Lo que necesitamos del abogado»**: una decisión 
 
 ## 13. Historial de 24 meses
 
-**Contexto.** [03 §7](../plan/03_Datos_v1.md) y [ADR-020](../mvp/adr/ADR-020-historial-del-plan-gratuito.md): sesiones, órdenes y comandas se conservan **24 meses** (contados desde el fin de la sesión o su última acción). El plan gratuito, **cuando exista**, guardará 30 días; la v1 no tiene planes. El motivo es operativo y de capacidad de disco, no legal. **No hay código de purga hoy**: los datos no se borran a los 24 meses.
+**Contexto.** [03 §7](../plan/03_Datos_v1.md) y [ADR-020](../mvp/adr/ADR-020-historial-del-plan-gratuito.md): sesiones, órdenes y comandas se conservan **24 meses** (contados desde el fin de la sesión o su última acción). El plan gratuito, **cuando exista**, guardará 30 días; la v1 no tiene planes. El motivo es operativo y de capacidad de disco, no legal. **No hay código de purga de ese historial hoy**: los datos no se borran a los 24 meses. (Sí se borran solos la analítica, a los 24 meses, y el PDF de la carta con su importación, a los 90 días de confirmarla.)
 
 **La ley.** Principio de proporcionalidad: tratar los datos «necesario, adecuado y relevante» para las finalidades (art. 12). Los datos que dejan de ser necesarios se suprimen previo bloqueo (art. 10).
 

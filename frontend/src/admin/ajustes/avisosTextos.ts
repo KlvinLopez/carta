@@ -27,11 +27,12 @@ export function comoEsta(t: Telefono): string {
   }
 }
 
-/** Por dónde le llega lo que este teléfono no le va a decir (AC-45.11). */
-export function porDondeTeAvisamos(correo: Correo | null): string {
-  if (!correo) return '';
-  const hayCorreo = correo.puede_mandar && (correo.estado === 'comprobado' || correo.estado === 'de_la_cuenta') && correo.correo;
-  return hayCorreo ? `Te escribiremos a ${correo.correo}.` : 'Por ahora no tienes otra forma de recibirlos aquí: conecta otro teléfono.';
+/** Por dónde le llega lo que este teléfono no le va a decir (AC-45.11). `conOtro`: tiene otro teléfono conectado. */
+export function porDondeTeAvisamos(correo: Correo | null, conOtro = false): string {
+  const hayCorreo = correo?.puede_mandar && (correo.estado === 'comprobado' || correo.estado === 'de_la_cuenta') && correo.correo;
+  if (hayCorreo) return `Te escribiremos a ${correo.correo}.`;
+  if (conOtro) return 'Tu otro teléfono conectado sí te avisa.';
+  return correo ? 'Por ahora no tienes otra forma de recibirlos aquí: conecta otro teléfono.' : '';
 }
 
 /**

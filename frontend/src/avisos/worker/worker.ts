@@ -142,16 +142,30 @@ export function destinoDelToque(alcance: string, abre: string | null): Destino {
   return { a: 'panel', pantalla: null };
 }
 
+/** Lo más que la ventana o el acuse esperan a que se guarde un aviso [supuesto]. */
+const PLAZO_PARA_GUARDAR_MS = 1_000;
+const conTope = (trabajo: Promise<unknown>) =>
+  Promise.race([trabajo.catch(() => undefined), new Promise((resolver) => setTimeout(resolver, PLAZO_PARA_GUARDAR_MS))]);
+
+/**
+ * Las ventanas del panel a las que sí se les puede pedir que abran algo. Las del enlace de un correo no tienen quién
+ * escuche, y la del alta no tiene a dónde ir sin dejar su trabajo a medias: para ésas se abre otra.
+ */
+const SIN_ATENDER = ['/admin/correo', '/admin/alta'];
+
 async function abrir(ambito: Ambito, destino: Destino, restauranteId: string | null): Promise<void> {
   const ventanas = await ambito.clients.matchAll({ type: 'window', includeUncontrolled: true });
   if (destino.a === 'personal') return abrirEnElPersonal(ambito, ventanas, destino.ruta);
   const pagina = destino.a === 'pagina';
   const paginaDeAvisos = new URL(ambito.registration.scope).pathname;
-  const abierta = ventanas.find((v) => {
+  const sirven = ventanas.filter((v) => {
     const ruta = rutaDe(v.url);
     if (pagina) return ruta.startsWith(paginaDeAvisos);
+    if (SIN_ATENDER.some((otra) => ruta === otra || ruta.startsWith(`${otra}/`))) return false;
     return (ruta === '/admin' || ruta.startsWith('/admin/')) && !ruta.startsWith(paginaDeAvisos);
   });
+  // Antes una con sesión que la del acceso, que sólo puede guardar el pedido.
+  const abierta = sirven.find((v) => rutaDe(v.url) !== '/admin/acceso') ?? sirven[0];
   if (abierta) {
     const mensaje: AbrirEnElPanel | { tipo: typeof HAY_AVISO } = destino.a === 'pagina' ? { tipo: HAY_AVISO } : { tipo: 'carta-abrir', pantalla: destino.pantalla, restauranteId };
     abierta.postMessage(mensaje);
@@ -186,15 +200,17 @@ export function instalarWorker(ambito: Ambito, almacen: AlmacenDeAvisos = almace
           icon: '/icono-192.png',
           data: datos,
         });
-        if (aviso.tipo === 'comandas') {
-          await almacen.guardar('ultimo', { titulo: aviso.titulo, cuerpo: aviso.cuerpo, restauranteId: aviso.restauranteId, llego }).catch(() => undefined);
-        }
-        // El acuse, ya enseñada: es lo que dice que este teléfono sí la mostró.
-        if (aviso.acuse) {
-          await ambito
-            .fetch(esDelPersonal(ambito.registration.scope) ? ACUSE_DEL_PERSONAL : ACUSE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acuse: aviso.acuse }), credentials: 'omit' })
-            .catch(() => undefined);
-        }
+        // A la vez, ya enseñada: el acuse dice que este teléfono sí la mostró y no tiene plazo, así que ninguno espera al otro.
+        await Promise.all([
+          aviso.acuse &&
+            ambito
+              .fetch(esDelPersonal(ambito.registration.scope) ? ACUSE_DEL_PERSONAL : ACUSE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acuse: aviso.acuse }), credentials: 'omit' })
+              .catch(() => undefined),
+          // Sólo lo que la página de avisos va a enseñar: en un Android no hay página, y lo guardado se vería sin sesión.
+          aviso.tipo === 'comandas' &&
+            destinoDelToque(ambito.registration.scope, aviso.abre).a === 'pagina' &&
+            conTope(almacen.guardar('ultimo', { titulo: aviso.titulo, cuerpo: aviso.cuerpo, restauranteId: aviso.restauranteId, llego })),
+        ]);
       })(),
     );
   });
@@ -206,9 +222,9 @@ export function instalarWorker(ambito: Ambito, almacen: AlmacenDeAvisos = almace
     const destino = destinoDelToque(ambito.registration.scope, texto(datos.abre));
     evento.waitUntil(
       (async () => {
-        if (datos.tipo === 'comandas' && texto(datos.titulo)) {
-          const tocado = { titulo: String(datos.titulo), cuerpo: texto(datos.cuerpo) ?? '', restauranteId, llego: Number(datos.llego) || ahora() };
-          await almacen.guardar('tocado', tocado).catch(() => undefined);
+        if (destino.a === 'pagina' && datos.tipo === 'comandas' && texto(datos.titulo)) {
+          const tocado = { titulo: String(datos.titulo), cuerpo: texto(datos.cuerpo) ?? '', restauranteId, llego: Number(datos.llego) || ahora(), tocadoEn: ahora() };
+          await conTope(almacen.guardar('tocado', tocado));
         }
         await abrir(ambito, destino, restauranteId);
       })(),

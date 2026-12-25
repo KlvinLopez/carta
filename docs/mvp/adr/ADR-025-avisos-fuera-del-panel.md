@@ -193,7 +193,7 @@ Cada teléfono responde sólo por sí mismo. Un fallo que no sea 404 ni 410 da u
 - **Lo que no gasta de la base lo frena la memoria de cada proceso** [supuestos]: 3 direcciones que Resend no acepta por cuenta en 24 horas, 3 repeticiones de un envío que no se sabe si salió y 6 llamadas por minuto entre todos.
 - **No garantizan caber en los 100 diarios de Resend:** 80 de alertas, 24 del resumen a Carta, 15 de éstos y 15 de bajas (ADR-024 §5) son **134** aunque revise un solo proceso. La cuenta es una y vive en la cabecera de `alertas.py`. Éstos se cuentan en la base; los demás, por proceso, así que con dos pueden ser más. Las notificaciones no dependen de esa cuota.
 
-**Si el correo cambia o lo rechazan**, a los teléfonos les llega una notificación.
+**Si el correo cambia, o lo rechazan la primera vez y sigue siendo el de ahora**, a los teléfonos les llega una notificación.
 
 ### 8. Encender y volver atrás
 
@@ -227,12 +227,12 @@ A los 10 minutos se avisa al personal en turno y a los 25 al dueño (Spec 007 §
 
 | Tema | Decisión |
 |---|---|
-| **De quién es la suscripción** | Del **aparato autorizado** (ADR-019) y se va con él. No dice de quién: **la sesión abierta es del aparato** (`aparato_personal`: quién y la hora de emisión de su cookie). La escribe la entrada con PIN en la sentencia que ya hacía, tenga o no avisos, y la vacía «Salir». Activar exige que la sesión abierta sea la de quien pide: si no, pide el PIN otra vez |
+| **De quién es la suscripción** | Del **aparato autorizado** (ADR-019) y se va con él. No dice de quién: **la sesión abierta es del aparato** (`aparato_personal`: quién y la hora de emisión de su cookie). La escribe la entrada con PIN en la sentencia que ya hacía, tenga o no avisos, y la vacía «Salir», también si se perdió la respuesta de «Entrar» y no hay cookie. Activar exige que la sesión abierta sea la de quien pide: si no, pide el PIN otra vez |
 | **A quién se envía** | Se comprueba en cada envío, como la credencial de `/op`: aparato vigente, persona activa, su sello posterior a `sesiones_desde`, sesión sin vencer y restaurante abierto. Nada que limpiar cuando alguien pierde el acceso. «¿Este aparato recibe?» es la misma consulta |
 | **Dónde vive el worker** | En su propia carpeta, `/staff/_avisos/`, con el mismo archivo que el del panel. El guion bajo es a propósito: ningún `slug` lo lleva (`PATRON_SLUG`), así que no choca con un restaurante que se llame «Avisos». No manda en `/staff/<slug>`, así que `/sw.js` sigue como está (ADR-016). Lo registra la política `carta` de Trusted Types, que admite ese archivo y `/sw.js` (T-4.71) |
 | **«Salir» sin red** | Carta no se entera y la sesión seguiría abierta: el teléfono apunta que falta salir (caduca a las 12 h), lo dice en la entrada y lo repite al volver la red, la pestaña y al cargar, hasta que el servidor conteste (un 401 o un 403 del aparato cuentan). Se olvida en cuanto entra alguien, también la misma persona, y «Entrar» espera al que vaya en camino. La suscripción se queda (T-4.71). Mientras no llegue, ese aparato sigue recibiendo |
 | **El permiso** | Es de `carta.cooking` entera, también de las páginas del comensal. Sólo lo pide la app del personal, y una prueba vigila que nada de `comensal/` lo haga |
-| **El acuse** | Cada suscripción guarda hasta qué revisión confirmó. Calla sólo a ese aparato. No se añade una fila por comanda y aparato |
+| **El acuse** | Cada suscripción guarda hasta qué revisión confirmó. Calla sólo a ese aparato, y sólo para quien lo tenía cuando la enseñó: a quien entre después le suena. No se añade una fila por comanda y aparato |
 | **Cuándo** | En la revisión de T-4.29, cada 5 minutos: suena entre los 10 y los 15. No nace del aviso de la base: la app abierta ya suena al llegar la comanda, y esto es para la que se olvidó |
 | **El ícono** | Un manifiesto por restaurante, que sirve la API, con `start_url` en `/staff/<slug>` y su propio `id`. El de `public/` abre `/`, que es la carta. Su `scope` va por prefijo, así que el de `/staff/ceiba` abarca `/staff/ceiba-norte`: sólo decide en qué ventana se abre una dirección, no quién entra, y el `id` distingue las dos apps |
 | **El correo** | Construido y apagado: sin `RESEND_API_KEY` no sale. Encenderlo no pide código. Entonces es el respaldo del aviso al dueño, y se cuenta desde sus 25 minutos |

@@ -56,7 +56,7 @@ history.replaceState(null, '', '/m/' + CODIGO_SEMILLA + '/menu');
 const entrada = crearServicioEntradaSimulado().servicio;
 const menuSim = crearServicioMenuSimulado({ menu }).servicio;
 const platillo = crearServicioPlatilloSimulado({ menu }).servicio;
-const analitica = { registrar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
 let filtros = { alergenos: [], etiquetas: [] };
 const almacen = { leer: () => filtros, guardar: (f) => { filtros = f; } };
 createRoot(document.getElementById('app')!).render(
@@ -117,7 +117,7 @@ createRoot(document.getElementById('app')!).render(
         const total = await tarjetas().count();
         const i = como === 'busqueda' ? Math.min(indice, Math.floor(total / 3)) : indice;
         const antes = await llevarTarjetaA400(i);
-        nombre = await tarjetas().nth(i).getAttribute('aria-label');
+        nombre = await tarjetas().nth(i).getByRole('button').getAttribute('aria-label');
         await tarjetas().nth(i).tap();
         await pagina.getByRole('heading', { level: 1, name: nombre.replace(/^Ver /, '') }).waitFor();
         await pagina.waitForTimeout(300);

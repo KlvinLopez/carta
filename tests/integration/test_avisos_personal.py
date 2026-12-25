@@ -1,5 +1,8 @@
 """T-4.70 · los avisos al personal en turno: activar un aparato, a quién le suena y quién deja de recibir
-(US-45, ADR-025 §10). Se entra con el PIN de verdad: la sesión abierta la escribe `POST /op/entrar`."""
+(US-45, ADR-025 §10). Se entra con el PIN de verdad: la sesión abierta la escribe `POST /op/entrar`.
+
+AC-45.30, .31, .33 y .34 no se marcan aquí: los minutos, las 6 horas, el aviso al dueño y la pantalla son de T-4.61
+y T-4.71."""
 
 from __future__ import annotations
 
@@ -16,13 +19,19 @@ from httpx import AsyncClient, Response
 from sqlalchemy import event, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.seguridad import COOKIE_PERSONAL, VIGENCIA_PERSONAL
+from app.core.seguridad import (
+    COOKIE_APARATO,
+    COOKIE_CODIGO_APARATO,
+    COOKIE_PERSONAL,
+    VIGENCIA_PERSONAL,
+)
 from app.core.webpush import Mensajero
 from app.db import get_db_session
 from app.db.models import (
     AparatoPersonal,
     PersonalRestaurante,
     Restaurante,
+    RolPersonal,
     SuscripcionAviso,
     SuscripcionPersonal,
 )
@@ -30,6 +39,7 @@ from app.main import app
 from app.services import (
     analitica,
     aparatos,
+    bajas,
     telefonos_comun,
     telefonos_dueno,
     telefonos_personal,
@@ -65,6 +75,13 @@ class Aparato:
     valor: str = field(repr=False)
     navegador: Navegador = field(repr=False)
     token: str | None = field(default=None, repr=False)
+
+    def con_la_cookie(self, r: Response, de: Restaurante) -> Aparato:
+        """El mismo navegador, con la autorización que acaba de recibir para `de`."""
+        assert r.status_code == 200, r.text
+        valor = r.cookies[COOKIE_APARATO]
+        self.e.cliente.cookies.clear()
+        return Aparato(self.e, UUID(valor.partition(".")[0]), de.id, de.slug, valor, self.navegador)
 
     async def pide(self, ruta: str, **cuerpo: Any) -> Response:
         cookies = galleta(self.valor)
@@ -104,6 +121,34 @@ class Escena:
     @property
     def rid(self) -> UUID:
         return self.restaurante.id
+
+    async def dueno(self, de: Restaurante) -> UUID:
+        return (await fabricas.crear_operador(self.s, de)).usuario_id
+
+    async def canjea(self, de: Restaurante, dueno: UUID, *cookies: str) -> Response:
+        """«Usar este teléfono», desde el navegador que trae esas cookies."""
+        pase = await aparatos.pedir_pase(self.s, de.id, dueno)
+        return await self.cliente.post(
+            f"{OP}/aparatos/pase/canjear",
+            json={"pase": pase.secreto, "slug": de.slug},
+            headers={"Cookie": "; ".join(cookies)},
+        )
+
+    async def pide_codigo(self, de: Restaurante, dueno: UUID, *cookies: str) -> str:
+        """Pide el código, el dueño lo aprueba, y queda sin recoger. La cookie con la que espera."""
+        r = await self.cliente.post(
+            f"{OP}/aparatos/codigo", json={"slug": de.slug}, headers={"Cookie": "; ".join(cookies)}
+        )
+        assert r.status_code == 201, r.text
+        espera = f"{COOKIE_CODIGO_APARATO}={r.cookies[COOKIE_CODIGO_APARATO]}"
+        self.cliente.cookies.clear()
+        await aparatos.aprobar(self.s, de.id, dueno, r.json()["codigo"], "Tablet")
+        return espera
+
+    async def recoge(self, *cookies: str) -> Response:
+        return await self.cliente.get(
+            f"{OP}/aparatos/codigo", headers={"Cookie": "; ".join(cookies)}
+        )
 
     async def aparato(self, de: Restaurante | None = None, clase: str = "android") -> Aparato:
         de = de or self.restaurante
@@ -318,6 +363,31 @@ async def test_una_suscripcion_que_no_sirve_no_quita_la_que_habia(
     assert "otro.example" not in r.text and await a.recibe() is True
 
 
+@pytest.mark.ac("AC-45.35")
+async def test_la_direccion_de_un_aparato_de_otro_restaurante_tampoco_se_quita(
+    escena: Escena,
+) -> None:
+    otro = await fabricas.crear_restaurante(escena.s, nombre="El Mirador")
+    ana = await fabricas.crear_personal(escena.s, otro, nombre="Ana")
+    suyo, a = await escena.con_avisos(ana), await escena.aparato()
+    await a.entra(escena.marisol)
+    assert _codigo(await a.activa(suyo.navegador)) == (409, "SUSCRIPCION_NO_VALIDA")
+    assert await suyo.recibe() is True
+    assert [f.aparato_id for f in await escena.filas()] == [suyo.id]
+
+
+@pytest.mark.ac("AC-45.35")
+async def test_la_direccion_guardada_con_la_llave_anterior_se_sustituye(escena: Escena) -> None:
+    """Ya no le suena a nadie: no puede impedir que ese navegador active los avisos con la llave de hoy."""
+    a, b = await escena.con_avisos(escena.marisol), await escena.aparato()
+    await b.entra(escena.beto)
+    escena.usar(escena.push.mensajero(llave_nueva()))
+    b.navegador = a.navegador
+    r = await b.activa()
+    assert r.status_code == 200 and r.json()["recibe"] is True, r.text
+    assert [f.aparato_id for f in await escena.filas()] == [b.id]
+
+
 async def test_los_telefonos_del_dueno_y_los_aparatos_del_personal_no_se_mezclan(
     escena: Escena,
 ) -> None:
@@ -449,7 +519,6 @@ async def test_el_aparato_solo_no_basta_ni_la_persona_sola(escena: Escena, ruta:
 # ---------------------------------------------------------------------------------------------
 
 
-@pytest.mark.ac("AC-45.30")
 @pytest.mark.ac("AC-45.32")
 async def test_le_suena_a_quien_tiene_su_sesion_abierta_y_a_nadie_mas(escena: Escena) -> None:
     marisol, beto = await escena.con_avisos(escena.marisol), await escena.con_avisos(escena.beto)
@@ -464,6 +533,91 @@ async def test_le_suena_a_quien_tiene_su_sesion_abierta_y_a_nadie_mas(escena: Es
     await beto.entra(escena.beto)
     assert await beto.recibe() is True
     assert await escena.le_suena(marisol, beto) == [True, True]
+
+
+@pytest.mark.ac("AC-45.32")
+async def test_a_un_capitan_tambien_le_suena(escena: Escena) -> None:
+    capitan = await fabricas.crear_personal(
+        escena.s, escena.restaurante, nombre="Rosa", rol=RolPersonal.capitan
+    )
+    a = await escena.con_avisos(capitan)
+    assert await escena.le_suena(a) == [True]
+
+
+@pytest.mark.ac("AC-41.12")
+@pytest.mark.parametrize("como", ["con el enlace", "con un código"])
+async def test_la_tablet_que_paso_a_otro_restaurante_no_recibe_del_que_vuelve_a_abrir(
+    escena: Escena, como: str
+) -> None:
+    """La Ceiba estaba de baja cuando la tablet pasó a El Mirador: al volver a abrir, las mesas de La Ceiba no le
+    llegan a Ana."""
+    e, otro = escena, await fabricas.crear_restaurante(escena.s, nombre="El Mirador")
+    ana = await fabricas.crear_personal(e.s, otro, nombre="Ana")
+    aqui, alla = await e.dueno(e.restaurante), await e.dueno(otro)
+    a = await e.con_avisos(e.marisol)
+    baja, _ = await bajas.dar_de_baja(
+        e.s, aqui, e.rid, nombre="La Ceiba", entro_en=datetime.now(UTC)
+    )
+    if como == "con el enlace":
+        r = await e.canjea(otro, alla, galleta(a.valor))
+    else:
+        r = await e.recoge(await e.pide_codigo(otro, alla, galleta(a.valor)), galleta(a.valor))
+    b = a.con_la_cookie(r, otro)
+    await b.entra(ana)
+    await bajas.reabrir(e.s, aqui, baja.id)
+    assert await e.le_suena(a) == [False]
+    r = await b.activa()
+    assert r.status_code == 200 and r.json()["recibe"] is True, r.text
+    assert await e.le_suena(b) == [False] and await e.le_suena(b, rid=otro.id) == [True]
+    fila = await e.s.get(AparatoPersonal, a.id, populate_existing=True)
+    assert fila is not None and (fila.activo, fila.motivo_baja) == (False, "otro_restaurante")
+
+
+@pytest.mark.ac("AC-41.12")
+@pytest.mark.parametrize("ya_entregado", [False, True], ids=["sin recoger", "respuesta perdida"])
+async def test_la_autorizacion_que_consiguio_mientras_esperaba_el_codigo_tambien_se_va(
+    escena: Escena, ya_entregado: bool
+) -> None:
+    """Pidió el código de El Mirador sin estar en ningún lado; antes de tener su credencial la autorizaron en La
+    Ceiba. Quien recoge es el navegador que trae esa cookie, y la pierde."""
+    e, otro = escena, await fabricas.crear_restaurante(escena.s, nombre="El Mirador")
+    ana = await fabricas.crear_personal(e.s, otro, nombre="Ana")
+    aqui, alla = await e.dueno(e.restaurante), await e.dueno(otro)
+    espera = await e.pide_codigo(otro, alla)
+    if ya_entregado:
+        assert (await e.recoge(espera)).status_code == 200
+        e.cliente.cookies.clear()
+    a = (await e.aparato()).con_la_cookie(
+        await e.canjea(e.restaurante, aqui, espera), e.restaurante
+    )
+    await a.entra(e.marisol)
+    assert (await a.activa()).json()["recibe"] is True
+    b = a.con_la_cookie(await e.recoge(espera, galleta(a.valor)), otro)
+    assert await e.le_suena(a) == [False]
+    await b.entra(ana)
+    r = await b.activa()
+    assert r.status_code == 200 and r.json()["recibe"] is True, r.text
+
+
+@pytest.mark.ac("AC-45.32")
+async def test_recoger_un_codigo_de_aqui_retira_la_que_dio_el_enlace(escena: Escena) -> None:
+    """Las dos son de La Ceiba: el navegador se queda sólo con la del código, y la otra seguía sonando."""
+    e = escena
+    dueno = await e.dueno(e.restaurante)
+    espera = await e.pide_codigo(e.restaurante, dueno)
+    r = await e.canjea(e.restaurante, dueno, espera)
+    a = (await e.aparato()).con_la_cookie(r, e.restaurante)
+    await a.entra(e.marisol)
+    assert (await a.activa()).status_code == 200
+    b = a.con_la_cookie(await e.recoge(espera, galleta(a.valor)), e.restaurante)
+    await b.entra(e.beto)
+    assert (await b.activa()).status_code == 200
+    await b.sale()
+    assert await e.le_suena(b) == [False]
+    # Repetir la entrega con la cookie buena no se retira a sí misma.
+    b = b.con_la_cookie(await e.recoge(espera, galleta(b.valor)), e.restaurante)
+    await b.entra(e.beto)
+    assert await e.le_suena(b) == [True]
 
 
 @pytest.mark.ac("AC-45.32")
@@ -558,7 +712,6 @@ async def test_recibir_un_aviso_no_es_usar_el_aparato(escena: Escena) -> None:
     )
 
 
-@pytest.mark.ac("AC-45.30")
 async def test_a_otro_restaurante_no_le_suena(escena: Escena) -> None:
     otro = await fabricas.crear_restaurante(escena.s, nombre="El Mirador")
     ana = await fabricas.crear_personal(escena.s, otro, nombre="Ana")
@@ -611,6 +764,34 @@ async def test_salir_con_una_cookie_que_no_se_puede_leer_tambien_calla(escena: E
 
 
 @pytest.mark.ac("AC-45.32")
+async def test_salir_cuando_la_respuesta_de_entrar_se_perdio(escena: Escena) -> None:
+    """El servidor anotó la sesión y el navegador no recibió la cookie: «Salir» es lo único que puede tocar."""
+    a = await escena.con_avisos(escena.marisol)
+    de_antes, a.token = a.token, None
+    assert _codigo(await a.pide("/salir")) == (401, "SIN_CREDENCIAL")
+    assert await escena.abierta(a) == (escena.marisol.id, None)
+    assert await escena.le_suena(a) == [False]
+    # Si entró dos veces, le queda la cookie de la primera.
+    await a.entra(escena.marisol)
+    assert await escena.le_suena(a) == [True]
+    a.token = de_antes
+    await a.sale()
+    assert await escena.le_suena(a) == [False]
+
+
+@pytest.mark.ac("AC-45.32")
+async def test_salir_cierra_el_aparato_de_su_cookie_y_no_el_que_pide(escena: Escena) -> None:
+    """El navegador se autorizó otra vez y todavía trae la sesión de la autorización anterior."""
+    antes, ahora = (
+        await escena.con_avisos(escena.marisol),
+        await escena.con_avisos(escena.marisol),
+    )
+    ahora.token = antes.token
+    await ahora.sale()
+    assert await escena.le_suena(antes, ahora) == [False, True]
+
+
+@pytest.mark.ac("AC-45.32")
 async def test_volver_a_la_version_anterior_y_otra_vez_adelante(escena: Escena) -> None:
     """La versión de antes escribe quién entró y no toca la hora: queda Beto con la de Marisol, y si Beto sale
     allá, nadie la vacía. Le puede sonar, pero sólo hasta 12 horas después de la última entrada con esta
@@ -634,8 +815,6 @@ async def test_volver_a_la_version_anterior_y_otra_vez_adelante(escena: Escena) 
 # ---------------------------------------------------------------------------------------------
 
 
-@pytest.mark.ac("AC-45.30")
-@pytest.mark.ac("AC-45.34")
 async def test_lo_que_dice_y_lo_que_abre(escena: Escena) -> None:
     a = await escena.con_avisos(escena.marisol)
     await escena.comandas()
@@ -656,7 +835,38 @@ async def test_lo_que_dice_y_lo_que_abre(escena: Escena) -> None:
     assert {r.cabeceras["ttl"] for r in escena.push.llegaron} == {"240"}
 
 
-@pytest.mark.ac("AC-45.31")
+async def test_una_zona_que_python_no_conoce_no_deja_sin_avisos(escena: Escena) -> None:
+    a = await escena.con_avisos(escena.marisol)
+    await escena.cambia(Restaurante, Restaurante.id == escena.rid, zona_horaria="Mars/Base")
+    assert await escena.le_suena(a) == [True]
+    assert escena.push.a(a.navegador)[-1]["body"].endswith("desde las 21:04.")  # la de México
+
+
+async def test_lo_que_enseno_a_quien_ya_salio_no_calla_a_quien_entra(escena: Escena) -> None:
+    """Beto la vio y salió; la comanda sigue sin atender y ahora la tablet es de Marisol."""
+    tablet = await escena.con_avisos(escena.beto)
+    olvidada = datetime.now(UTC) - timedelta(minutes=2)
+
+    async def suena() -> bool:
+        [si] = await escena.le_suena(tablet, olvidada_la_ultima_en=olvidada)
+        return si
+
+    assert await suena() is True
+    assert (await escena.acusa(tablet)).status_code == 204
+    assert await suena() is False
+    await tablet.sale()
+    await tablet.entra(escena.marisol)
+    assert await suena() is True
+    # Uno que se mandó antes del cambio y se confirma después tampoco cuenta.
+    await tablet.entra(escena.beto)
+    assert (await escena.acusa(tablet)).status_code == 204
+    assert await suena() is True
+    assert (await escena.acusa(tablet)).status_code == 204
+    assert await suena() is False
+    # Y callada no quiere decir que no pueda recibir.
+    assert (await escena.comandas(olvidada_la_ultima_en=olvidada)).pueden_recibir == 1
+
+
 async def test_el_que_la_enseno_se_calla_y_los_demas_no(escena: Escena) -> None:
     tablet, marisol = await escena.con_avisos(escena.beto), await escena.con_avisos(escena.marisol)
     ahora = datetime.now(UTC)
@@ -672,7 +882,6 @@ async def test_el_que_la_enseno_se_calla_y_los_demas_no(escena: Escena) -> None:
     assert await escena.le_suena(tablet, marisol, **k) == [True, True]
 
 
-@pytest.mark.ac("AC-45.31")
 async def test_el_acuse_vale_con_la_sesion_terminada_y_contesta_siempre_lo_mismo(
     escena: Escena,
 ) -> None:
@@ -704,7 +913,6 @@ async def test_el_acuse_vale_con_la_sesion_terminada_y_contesta_siempre_lo_mismo
     assert fila.confirmada_hasta is None
 
 
-@pytest.mark.ac("AC-45.33")
 async def test_dice_cuantos_pueden_recibir(escena: Escena) -> None:
     assert (await escena.comandas()).pueden_recibir == 0
     a, b = await escena.con_avisos(escena.marisol), await escena.con_avisos(escena.beto)
@@ -789,7 +997,6 @@ async def test_el_trabajo_periodico_la_corre_y_si_falla_sigue_con_los_demas(
     assert await escena.filas() == []
 
 
-@pytest.mark.ac("AC-45.30")
 async def test_mientras_se_envia_no_hay_ninguna_transaccion_abierta(
     escena: Escena, monkeypatch: pytest.MonkeyPatch
 ) -> None:

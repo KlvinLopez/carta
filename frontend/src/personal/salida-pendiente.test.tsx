@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../compartido/http';
 import { crearServicioOpSimulado, PIN_SIMULADO, SLUG_SIMULADO, type OpSimulado } from '../mocks/servicioOpSimulado';
+import { anotarEntrada } from './entradaEnEsteTelefono';
 import { AppPersonal } from './Area';
 import { FALTA_AVISAR_QUE_SALISTE, VIDA_DE_UNA_SESION_MS } from './salidaPendiente';
 import { alertaFalsa, ocultar } from './utilesPrueba';
@@ -23,7 +24,9 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function montar(op: OpSimulado) {
+/** `entrado`: alguien ya entró con su PIN en este teléfono (T-4.69). Al recargar se deja lo que haya dejado «Salir». */
+function montar(op: OpSimulado, { entrado = true } = {}) {
+  if (entrado) anotarEntrada(SLUG_SIMULADO);
   const u = userEvent.setup();
   render(
     <MemoryRouter initialEntries={[`/staff/${SLUG_SIMULADO}`]}>
@@ -116,9 +119,10 @@ describe('«Salir» sin red (AC-45.32)', () => {
 
   // @ac AC-45.32
   it('al cargar con uno pendiente empieza en la entrada, aunque la cookie siga viva, y lo manda', async () => {
-    localStorage.setItem(CLAVE, String(Date.now() + 1000));
+    await salirSin(nuevo(), sinRed());
+    cleanup();
     const op = nuevo();
-    montar(op);
+    montar(op, { entrado: false });
     await screen.findByRole('heading', { name: '¿Quién eres?' });
     await waitFor(() => expect(salidas(op)).toBe(1));
     expect(op.llamadas.some((l) => l.metodo === 'mesas')).toBe(false);

@@ -50,7 +50,7 @@ import time
 import unicodedata
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -1002,6 +1002,7 @@ class TrabajoPeriodico:
         self.intervalo = intervalo
         self.lote = lote
         self.reloj = reloj
+        self._importaciones_contadas_el: date | None = None  # T-4.72: una línea al día
         self._apagando = False
         self._tarea: asyncio.Task[None] | None = None
 
@@ -1033,9 +1034,9 @@ class TrabajoPeriodico:
     async def ciclo(self) -> int:
         """Corre los doce pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,
         comprobaciones de correo, teléfonos del dueño, avisos de aparatos que ya no valen,
-        avisos de comandas y las tres purgas de la analítica), G1, la revisión de los respaldos y el
-        borrado de las fotos sin uso; el fallo de uno se registra y no detiene a los demás. Regresa
-        cuántas huérfanas cerró."""
+        avisos de comandas y las tres purgas de la analítica), G1, la revisión de los respaldos, el borrado
+        de las fotos sin uso y la purga de las importaciones; el fallo de uno se registra y no detiene a los
+        demás. Regresa cuántas huérfanas cerró."""
         total = 0
         try:
             total = await self._cerrar_huerfanas()
@@ -1083,12 +1084,19 @@ class TrabajoPeriodico:
             except Exception:
                 log.exception("trabajo periódico: falló la revisión de los respaldos")
         try:
-            # El último: tampoco pasa de su plazo, y nada urge que salga antes.
+            # Casi el último: tampoco pasa de su plazo, y nada urge que salga antes.
             await self._borrar_fotos_sin_uso()
         except asyncio.CancelledError:
             raise
         except Exception:
             log.exception("trabajo periódico: falló el borrado de fotos sin uso")
+        try:
+            # T-4.72: también espera a R2, con su propio plazo.
+            await self._purgar_importaciones()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("trabajo periódico: falló la purga de importaciones")
         return total
 
     async def _cerrar_huerfanas(self) -> int:
@@ -1107,6 +1115,18 @@ class TrabajoPeriodico:
         await fotos_sin_uso.borrar_pendientes(
             self.fabrica, self.almacen or assets.obtener_almacen(), ahora=self.reloj()
         )
+
+    async def _purgar_importaciones(self) -> None:
+        # La carta importada y su archivo, 90 días después de confirmarla (T-4.72, 03 §7).
+        from app.services import assets, purga_importaciones
+
+        ahora = self.reloj()
+        await purga_importaciones.purgar(
+            self.fabrica, self.almacen or assets.obtener_almacen(), ahora=ahora
+        )
+        if self._importaciones_contadas_el != ahora.date():
+            await purga_importaciones.contar_sin_confirmar(self.fabrica)
+            self._importaciones_contadas_el = ahora.date()
 
     async def _purgar_solicitudes(self) -> None:
         # Solicitudes de entrada de antes de T-4.22: vencidas y su purga a las 24 h (03 §7).

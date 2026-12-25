@@ -140,15 +140,16 @@ async def salir(
     aparato: AparatoVigente = Depends(aparato_autorizado),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> Response:
-    """Borra la cookie de este aparato, que deja de recibir los avisos del personal (AC-45.32). Para revocar todas las de una persona, el operador la
-    da de baja o le reasigna el PIN (AC-26.3). Desde un aparato autorizado para el restaurante
-    de la cookie (T-3.27): si no, el 403 del aparato, como toda ruta de `/op`."""
-    if token_personal_de_peticion(request) is None:
-        raise ErrorCarta("SIN_CREDENCIAL", "Entra con tu nombre y tu PIN.", 401)
+    """Borra la cookie de este aparato, que deja de recibir los avisos del personal (AC-45.32). Para revocar todas
+    las de una persona, el operador la da de baja o le reasigna el PIN (AC-26.3). Desde un aparato autorizado
+    para el restaurante de la cookie (T-3.27): si no, el 403 del aparato, como toda ruta de `/op`. Sin cookie es
+    401, y el aparato deja de recibir igual: la respuesta de «Entrar» pudo perderse con la sesión ya anotada."""
     credencial = credencial_personal_opcional(request)
     if credencial is not None and credencial.restaurante_id != aparato.restaurante_id:
         raise aparatos.rechazo()
     await aparatos.anotar_salida(sesion, aparato.id, credencial)
+    if token_personal_de_peticion(request) is None:
+        raise ErrorCarta("SIN_CREDENCIAL", "Entra con tu nombre y tu PIN.", 401)
     respuesta = Response(status_code=204, headers={"Cache-Control": SIN_CACHE})
     borrar_cookie_personal(respuesta)
     return respuesta

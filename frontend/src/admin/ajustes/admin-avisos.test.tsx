@@ -1,9 +1,9 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { leerMarca } from '../../avisos/esteTelefono';
+import { leerMarca, PLAZO_PARA_QUITAR_MS, ponerMarca } from '../../avisos/esteTelefono';
 import type { ComoEsta } from '../../avisos/esteTelefono';
 import { ErrorApi } from '../../compartido/http';
 import { DESTINO, navegadorDeAvisos, UA, type Opciones } from '../../mocks/navegadorDeAvisos';
@@ -35,11 +35,15 @@ interface Montaje extends Opciones {
 function montar({ como = { estado: 'nada' }, esDueno = true, correo = CORREO, lista, ...opciones }: Montaje = {}) {
   navegador = navegadorDeAvisos(opciones);
   const sim = servicioAvisosSimulado(lista);
-  const revisar = vi.fn(async () => undefined);
+  // Lo que contestará la siguiente revisión del teléfono; sin decirlo, la revisión no cambia nada.
+  const siguiente: { como?: ComoEsta } = {};
+  let poner: (c: ComoEsta) => void = () => undefined;
+  const revisar = vi.fn(async () => void (siguiente.como && poner({ ...siguiente.como })));
   function Con() {
-    const [estado] = useState(como);
+    const [estado, setEstado] = useState(como);
+    poner = setEstado;
     return (
-      <ContextoEsteTelefonoParaPruebas.Provider value={{ como: estado, revisar }}>
+      <ContextoEsteTelefonoParaPruebas.Provider value={{ como: estado, revisar, toque: null, olvidarToque: vi.fn() }}>
         <AvisosDeAjustes servicio={sim.servicio} restaurante={RESTAURANTE} correo={correo} esDueno={esDueno} cuenta="lupe@ejemplo.test" />
       </ContextoEsteTelefonoParaPruebas.Provider>
     );
@@ -51,13 +55,21 @@ function montar({ como = { estado: 'nada' }, esDueno = true, correo = CORREO, li
       </div>
     </MemoryRouter>,
   );
-  return { ...vista, sim, revisar };
+  return { ...vista, sim, revisar, siguiente };
 }
 
 const activar = () => screen.findByRole('button', { name: 'Activar en este teléfono' });
 const reloj = () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+};
+/**
+ * Toca «Activar» y espera a que la activación salga. La huella de la cuenta se calcula de verdad, fuera del reloj de la
+ * prueba: adelantarlo antes de eso no adelanta nada, y con la máquina cargada la prueba salía en rojo.
+ */
+const tocarActivar = async (u: ReturnType<typeof reloj>, sim: ReturnType<typeof montar>['sim']) => {
+  await u.click(await activar());
+  await vi.waitFor(() => expect(sim.servicio.activar).toHaveBeenCalled(), { timeout: 5000 });
 };
 
 describe('el servicio simulado', () => {
@@ -133,7 +145,7 @@ describe('activar en este Android', () => {
     const { sim } = montar();
     sim.servicio.este.mockResolvedValue({ conectado: false, telefono_id: null });
 
-    await u.click(await activar());
+    await tocarActivar(u, sim);
     await screen.findByText('Esperando a que tu teléfono confirme…');
     await act(() => vi.advanceTimersByTimeAsync(CADA_CUANTO_MIRA_MS * 2));
     expect(screen.queryByText(/Activado/)).not.toBeInTheDocument();
@@ -153,7 +165,7 @@ describe('activar en este Android', () => {
     const { sim } = montar();
     sim.servicio.este.mockResolvedValue({ conectado: false, telefono_id: null });
 
-    await u.click(await activar());
+    await tocarActivar(u, sim);
     await screen.findByText('Esperando a que tu teléfono confirme…');
     await act(() => vi.advanceTimersByTimeAsync(PARA_CONFIRMAR_MS + CADA_CUANTO_MIRA_MS));
 
@@ -167,7 +179,7 @@ describe('activar en este Android', () => {
     sim.servicio.activar.mockRejectedValue(sinRed());
     sim.servicio.este.mockResolvedValue({ conectado: true, telefono_id: telefono().id });
 
-    await u.click(await activar());
+    await tocarActivar(u, sim);
     await act(() => vi.advanceTimersByTimeAsync(CADA_CUANTO_MIRA_MS));
 
     expect(await screen.findByText(/Activado\./)).toBeInTheDocument();
@@ -371,5 +383,205 @@ describe('la lista', () => {
     sim.servicio.quitar.mockRejectedValue(new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No existe'));
     await quitar(u);
     expect(await screen.findByText('Teléfono quitado.')).toBeInTheDocument();
+  });
+});
+
+describe('lo que no se sabe no se dice como hecho', () => {
+  // @ac AC-45.8
+  it('si preguntar por la confirmación falla, no dice «Activado»', async () => {
+    const u = reloj();
+    const { sim } = montar();
+    sim.servicio.este.mockRejectedValue(sinRed());
+
+    await tocarActivar(u, sim);
+    await screen.findByText('Esperando a que tu teléfono confirme…');
+    await act(() => vi.advanceTimersByTimeAsync(PARA_CONFIRMAR_MS));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('No nos llegó la confirmación.');
+    expect(screen.queryByText(/Activado/)).not.toBeInTheDocument();
+  });
+
+  // @ac AC-45.8
+  it('los 30 segundos son de reloj, aunque la pregunta no conteste nunca', async () => {
+    const u = reloj();
+    const { sim } = montar();
+    sim.servicio.este.mockImplementation(() => new Promise(() => undefined));
+
+    await tocarActivar(u, sim);
+    await screen.findByText('Esperando a que tu teléfono confirme…');
+    await act(() => vi.advanceTimersByTimeAsync(28_000));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('No nos llegó la confirmación.');
+    expect(PARA_CONFIRMAR_MS).toBe(30_000);
+  });
+
+  // @ac AC-45.8
+  it('un 5xx al activar es duda: pregunta y no desconecta', async () => {
+    const u = reloj();
+    const { sim } = montar();
+    sim.servicio.activar.mockRejectedValue(new ErrorApi(503, 'SERVICIO_OCUPADO', 'ocupado'));
+    sim.servicio.este.mockResolvedValue({ conectado: true, telefono_id: telefono().id });
+
+    await tocarActivar(u, sim);
+    await act(() => vi.advanceTimersByTimeAsync(CADA_CUANTO_MIRA_MS));
+
+    expect(await screen.findByText(/Activado\./)).toBeInTheDocument();
+    expect(navegador.hechos.filter((h) => h.startsWith('baja'))).toEqual([]);
+  });
+
+  // @ac AC-45.8
+  it('el permiso se pide en el mismo toque, antes de esperar nada', async () => {
+    montar();
+
+    fireEvent.click(await activar());
+
+    expect(navegador.pedirPermiso).toHaveBeenCalledTimes(1);
+  });
+
+  it('dos toques seguidos activan una sola vez', async () => {
+    const { sim } = montar();
+    sim.servicio.activar.mockImplementation(() => new Promise(() => undefined));
+    const boton = await activar();
+
+    fireEvent.click(boton);
+    expect(boton).toHaveAttribute('aria-busy', 'true');
+    fireEvent.click(boton);
+
+    await waitFor(() => expect(sim.servicio.activar).toHaveBeenCalled());
+    await act(async () => undefined);
+    expect(sim.servicio.activar).toHaveBeenCalledTimes(1);
+    expect(navegador.pedirPermiso).toHaveBeenCalledTimes(1);
+  });
+
+  // @ac AC-45.10
+  it('el número sin respuesta no pasa a «Activado»', async () => {
+    const u = userEvent.setup();
+    const { sim } = montar({ agente: UA.computadora, lista: { telefonos: [{ ...iphoneEsperando }] } });
+    sim.servicio.numero.mockRejectedValue(sinRed());
+    await u.click(await screen.findByRole('button', { name: 'Escribir el número' }));
+    await u.type(screen.getByLabelText('Número que llegó al iPhone'), '47');
+    await u.click(screen.getByRole('button', { name: 'Confirmar' }));
+
+    expect(await screen.findByText('No sabemos si quedó. Toca «Confirmar» otra vez.')).toBeInTheDocument();
+    expect(screen.queryByText(/Activado/)).not.toBeInTheDocument();
+  });
+
+  // @ac AC-45.24
+  it('el «Activado» se va cuando el teléfono se quita', async () => {
+    const u = reloj();
+    const { sim, siguiente } = montar();
+    siguiente.como = { estado: 'te-avisa', telefonoId: telefono().id };
+    await tocarActivar(u, sim);
+    await act(() => vi.advanceTimersByTimeAsync(CADA_CUANTO_MIRA_MS));
+    await screen.findByText(/Activado\./);
+
+    siguiente.como = { estado: 'nada' };
+    await u.click(await screen.findByRole('button', { name: 'Quitar' }));
+    await u.click(screen.getByRole('button', { name: 'Sí, quitarlo' }));
+
+    await waitFor(() => expect(screen.queryByText(/Activado\./)).not.toBeInTheDocument());
+    expect(await activar()).toBeInTheDocument();
+  });
+
+  // @ac AC-45.21
+  it('quitar otro teléfono no da de baja éste', async () => {
+    const u = userEvent.setup();
+    const otro = telefono({ id: '9f1f5b0a-1111-4222-8333-944455556666', clase: 'iphone' });
+    const { sim } = montar({ como: { estado: 'te-avisa', telefonoId: telefono().id }, suscrito: true, permiso: 'granted', lista: { telefonos: [telefono(), otro] } });
+
+    await u.click(within(await screen.findByRole('listitem', { name: 'iPhone' })).getByRole('button', { name: 'Quitar' }));
+    await u.click(screen.getByRole('button', { name: 'Sí, quitarlo' }));
+
+    expect(await screen.findByText('Teléfono quitado.')).toBeInTheDocument();
+    expect(sim.servicio.salir).not.toHaveBeenCalled();
+    expect(navegador.hechos.filter((h) => h.startsWith('baja'))).toEqual([]);
+  });
+
+  // @ac AC-45.21
+  it('sin respuesta al quitar, una lectura que falla no deja de comprobar', async () => {
+    const u = reloj();
+    const { sim } = montar({ agente: UA.computadora, lista: { telefonos: [telefono()] } });
+    sim.servicio.quitar.mockRejectedValue(sinRed());
+    await u.click(await screen.findByRole('button', { name: 'Quitar' }));
+    await u.click(screen.getByRole('button', { name: 'Sí, quitarlo' }));
+    await screen.findByText('No sabemos si se quitó. Lo estamos comprobando.');
+
+    sim.servicio.misTelefonos.mockRejectedValueOnce(sinRed());
+    await act(() => vi.advanceTimersByTimeAsync(VIGILAR_QUITADO_MS));
+    sim.datos.telefonos = [];
+    await act(() => vi.advanceTimersByTimeAsync(VIGILAR_QUITADO_MS));
+
+    expect(await screen.findByText('Teléfono quitado.')).toBeInTheDocument();
+  });
+
+  // @ac AC-45.11
+  it('con el correo sin comprobar no promete escribir', async () => {
+    montar({ permiso: 'denied', correo: { ...CORREO, estado: 'falta' } });
+    expect(await screen.findByText(/Este teléfono no te va a avisar/)).not.toHaveTextContent('Te escribiremos');
+  });
+
+  // @ac AC-45.11
+  it('con un iPhone conectado no dice que no hay otra forma', async () => {
+    montar({ permiso: 'denied', correo: { ...CORREO, puede_mandar: false }, lista: { telefonos: [telefono({ clase: 'iphone' })] } });
+    expect(await screen.findByText(/Tu otro teléfono conectado sí te avisa\./)).not.toHaveTextContent('no tienes otra forma');
+  });
+
+  // @ac AC-45.21
+  it('quitar éste desde la lista olvida la marca aunque la baja del navegador no conteste', async () => {
+    const u = userEvent.setup();
+    ponerMarca({ cuenta: 'huella', activado: true });
+    const { sim } = montar({ como: { estado: 'te-avisa', telefonoId: telefono().id }, suscrito: true, permiso: 'granted', lista: { telefonos: [telefono()] } });
+    sim.servicio.salir.mockImplementation(() => new Promise<never>(() => undefined));
+    Object.assign(navegador.estado.suscripcion!, { unsubscribe: vi.fn(() => new Promise<boolean>(() => undefined)) });
+
+    await u.click(await screen.findByRole('button', { name: 'Quitar' }));
+    await u.click(screen.getByRole('button', { name: 'Sí, quitarlo' }));
+
+    await screen.findByText('Teléfono quitado.', undefined, { timeout: PLAZO_PARA_QUITAR_MS + 1500 });
+    expect(leerMarca()).toBeNull();
+  }, 10_000);
+
+  // @ac AC-45.21
+  it('quitar el último con los avisos apagados dice que se quitó', async () => {
+    const u = userEvent.setup();
+    const { sim } = montar({ como: { estado: 'sin-saber' }, suscrito: true, permiso: 'granted', lista: { llave_publica: null, telefonos: [telefono()] } });
+
+    await u.click(await screen.findByRole('button', { name: 'Quitar' }));
+    await u.click(screen.getByRole('button', { name: 'Sí, quitarlo' }));
+    await waitFor(() => expect(sim.datos.telefonos).toEqual([]));
+    await act(async () => undefined);
+
+    expect(screen.getByText('Teléfono quitado.')).toBeInTheDocument();
+  });
+
+  it('cerrar la hoja con el código en camino no la vuelve a abrir', async () => {
+    const u = userEvent.setup();
+    const { sim } = montar({ agente: UA.computadora });
+    let contestar = () => {};
+    sim.servicio.conCodigo.mockImplementation(() => new Promise((r) => (contestar = () => r({ salio: 'si', telefono: { ...iphoneEsperando } }))));
+    await u.click(await screen.findByRole('button', { name: 'Conectar un iPhone' }));
+    await u.type(screen.getByLabelText('Código del iPhone'), 'K7QM-4TXR');
+    await u.click(screen.getByRole('button', { name: 'Conectar' }));
+    await u.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await act(async () => contestar());
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('si el aviso con el número no salió, no dice que llegó y deja mandar otra ya', async () => {
+    const u = userEvent.setup();
+    const { sim } = montar({ agente: UA.computadora });
+    sim.servicio.conCodigo.mockResolvedValue({ salio: 'no', telefono: { ...iphoneEsperando } });
+    await u.click(await screen.findByRole('button', { name: 'Conectar un iPhone' }));
+    await u.type(screen.getByLabelText('Código del iPhone'), 'K7QM-4TXR');
+    await u.click(screen.getByRole('button', { name: 'Conectar' }));
+
+    expect(await screen.findByText('El aviso con el número no salió. Toca «Mandar otra».')).toBeInTheDocument();
+    expect(screen.queryByText(/A tu iPhone le llegó/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '¿No llegó? Mandar otra' })).toBeInTheDocument();
   });
 });

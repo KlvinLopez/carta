@@ -624,7 +624,7 @@
       "id": "pwa",
       "nombre": "La PWA y su service worker",
       "grupo": "borde",
-      "resuelve": "Que el comensal vea el menú en segundos en un teléfono cualquiera, que lo siga viendo si se cae la señal, y que las tres áreas salgan de un solo build sin cargar lo que no usan: comensal y personal en la página de la carta, el dueño en la suya, sin worker (ADR-023).",
+      "resuelve": "Que el comensal vea el menú en segundos en un teléfono cualquiera, que lo siga viendo si se cae la señal, y que las tres áreas salgan de un solo build sin cargar lo que no usan: comensal y personal en la página de la carta, el dueño en la suya, sin worker que guarde páginas (ADR-023).",
       "como": [
         {
           "ruta": "frontend/src/sw.ts",
@@ -633,6 +633,10 @@
         {
           "ruta": "frontend/src/pwa/rutas.ts",
           "d": "Las reglas del worker: qué se guarda (sólo `GET /p/menu/{slug}` de la API), cuánto tiempo y con qué plazo de red."
+        },
+        {
+          "ruta": "frontend/src/avisos/worker/worker.ts",
+          "d": "Otro worker, sólo para las notificaciones (ADR-025): no escucha `fetch`, así que no guarda ni sirve ninguna página. En el panel su alcance es `/admin/avisos/`."
         },
         {
           "ruta": "frontend/src/compartido/eventos/canal.ts",
@@ -691,6 +695,10 @@
           {
             "t": "En la app del personal, cada mesa dice en qué fase va y desde hace cuánto (T-4.32): «Ordenando · 3 de 4 listos», «En cocina · 12 min», «Pagando · 6 min». Las tres horas llegan en `GET /op/mesas` y los minutos se cuentan en el teléfono, sin peticiones.",
             "fuente": "frontend/src/personal/estado.ts; app/schemas/personal_op.py; docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.10 a AC-30.12)"
+          },
+          {
+            "t": "«Carta Avisos» (T-4.60): una tercera página del mismo build, `/admin/avisos/`, que en el iPhone se pone como ícono y recibe las notificaciones del dueño. No tiene sesión ni abre el panel por dentro. Apagada hasta que exista `AVISOS_LLAVE`.",
+            "fuente": "frontend/src/avisos/pagina/PaginaAvisos.tsx; docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §2"
           }
         ],
         "viene": "No aplica: no hay un cambio de la PWA decidido y por hacer.",
@@ -1031,7 +1039,7 @@
       "estado": {
         "hay": [
           {
-            "t": "Veinte migraciones (`0001` a `0020`), todas en el repositorio; nunca `create_all` (regla dura 3).",
+            "t": "Veintiuna migraciones (`0001` a `0021`), todas en el repositorio; nunca `create_all` (regla dura 3).",
             "fuente": "migrations/versions/"
           },
           {
@@ -1175,7 +1183,7 @@
           "supuesto": "DC-03"
         },
         {
-          "t": "No se borra historial (regla dura 9): lo que se achica es lo que ya tiene purga (idempotencia 24 h, códigos de aparato 1 día, analítica 24 meses).",
+          "t": "No se borra historial (regla dura 9): lo que se achica es lo que ya tiene purga (idempotencia 24 h, códigos de aparato 1 día, importaciones 90 días, analítica 24 meses).",
           "senal": "Que el volumen crezca más rápido que lo previsto en el disco por registro.",
           "fuente": "docs/plan/03_Datos_v1.md §7; app/services/sesion.py (`TrabajoPeriodico`)"
         }
@@ -2219,15 +2227,14 @@
           {
             "t": "Un `log.error` `CORRIDAS_DEL_SERVIDOR_ALTAS` pasadas 200 corridas en 24 h en todo el servidor, sin cortar nada; el techo duro del gasto es el tope mensual de la consola de Claude.",
             "fuente": "app/core/config.py (`UMBRAL_CORRIDAS_DIA`)"
+          },
+          {
+            "t": "La importación confirmada y su archivo se borran solos a los 90 días (T-4.72); las que nadie confirmó todavía no se borran y el log dice cada día cuántas son: se irán a los 30 días de subirlas (T-4.80, registro B32).",
+            "fuente": "app/services/purga_importaciones.py (`PLAZO_DIAS`, `contar_sin_confirmar`)"
           }
         ],
         "viene": "No aplica: no hay un cambio decidido y por hacer en la importación.",
         "doc": [
-          {
-            "t": "La purga de las importaciones y su PDF a los 90 días tras confirmar (03 §7) no tiene código.",
-            "fuente": "docs/plan/03_Datos_v1.md §7",
-            "estado": "doc"
-          },
           {
             "t": "02 §7 cita el límite de la API como 32 MB y 600 páginas; la página oficial dice hoy 128 MB (DF-07).",
             "estado": "doc",
@@ -2506,11 +2513,11 @@
       "id": "trabajos",
       "nombre": "Trabajos periódicos",
       "grupo": "fondo",
-      "resuelve": "Que lo que se limpia solo (sesiones huérfanas, aparatos sin recoger, códigos viejos, analítica vencida, fotos que nadie usa) se limpie sin un cron externo y sin que dos workers pisen las mismas filas, y que alguien se entere de una comanda que nadie atiende.",
+      "resuelve": "Que lo que se limpia solo (sesiones huérfanas, aparatos sin recoger, códigos viejos, analítica vencida, fotos que nadie usa, cartas importadas hace más de 90 días) se limpie sin un cron externo y sin que dos workers pisen las mismas filas, y que alguien se entere de una comanda que nadie atiende.",
       "como": [
         {
           "ruta": "app/services/sesion.py",
-          "d": "`TrabajoPeriodico`: al arrancar y cada 5 min corre las limpiezas, cada una con su guarda, después la revisión de G1 y al final el borrado de fotos sin uso; si la tarea muere, se relanza a los 5 s."
+          "d": "`TrabajoPeriodico`: al arrancar y cada 5 min corre las limpiezas, cada una con su guarda, después la revisión de G1 y la de los respaldos, y al final las dos limpiezas que esperan a R2: las fotos sin uso y las importaciones vencidas; si la tarea muere, se relanza a los 5 s."
         },
         {
           "ruta": "app/services/aparatos.py",
@@ -2527,6 +2534,10 @@
         {
           "ruta": "app/services/fotos_sin_uso.py",
           "d": "`borrar_pendientes`: los archivos de R2 que nadie usa desde hace 35 días, de a uno y sin conexión a la base mientras R2 contesta."
+        },
+        {
+          "ruta": "app/services/purga_importaciones.py",
+          "d": "`purgar`: el archivo y después la fila de cada importación confirmada hace más de 90 días, hasta 20 y 30 s por vuelta; si R2 falla, la fila se queda y se reintenta; con la base caída, la vuelta se deja al segundo fallo seguido."
         },
         {
           "ruta": "app/services/alertas.py",
@@ -2554,8 +2565,8 @@
       "estado": {
         "hay": [
           {
-            "t": "Doce pasos cada 5 min: huérfanas, solicitudes viejas, aparatos sin recoger, códigos y pases de aparato, comprobaciones de correo de más de 90 días, teléfonos del dueño y avisos de aparatos que ya no valen, avisos de comandas a las 48 h, y las tres de la analítica (visitas y conteos a 24 meses, lotes a 24 h). Ningún reloj cierra una mesa (T-3.18).",
-            "fuente": "app/services/sesion.py (`INTERVALO_CIERRE_SEGUNDOS`); app/services/analitica.py (`MESES_DE_HISTORIA`, `VIGENCIA_LOTE`); app/services/correo_comprobado.py (`purgar`); app/services/alertas.py (`SE_PURGA_A_LAS_HORAS`)"
+            "t": "Catorce limpiezas cada 5 min: huérfanas, solicitudes viejas, aparatos sin recoger, códigos y pases de aparato, comprobaciones de correo de más de 90 días, teléfonos del dueño sin conectar, avisos de aparatos del personal que ya no valen, avisos de comandas a las 48 h, las tres de la analítica (visitas y conteos a 24 meses, lotes a 24 h) y, al final, las dos que esperan a R2: las fotos sin uso a los 35 días y las importaciones a los 90 de confirmarlas. Ningún reloj cierra una mesa (T-3.18).",
+            "fuente": "app/services/sesion.py (`INTERVALO_CIERRE_SEGUNDOS`); app/services/analitica.py (`MESES_DE_HISTORIA`, `VIGENCIA_LOTE`); app/services/correo_comprobado.py (`purgar`); app/services/fotos_sin_uso.py (`PLAZO_DIAS`); app/services/purga_importaciones.py (`PLAZO_DIAS`); app/services/alertas.py (`SE_PURGA_A_LAS_HORAS`)"
           },
           {
             "t": "G1 (T-4.2, T-4.29 y T-4.61): sólo revisa el worker que gana un candado de la base. Una comanda sin atender le suena a los 10 min al personal en turno y a los 25 al dueño, o a los 10 si nadie del personal puede recibirla; se repite en cada revisión hasta que un teléfono la enseña, alguien la atiende o pasan 6 h. El correo sale a los 4 min de sonarle al dueño si nadie la confirmó, sólo a un buzón comprobado (T-4.58) y con Resend encendido (hoy no, B31). Sin `AVISOS_LLAVE` no suena ningún teléfono.",
@@ -2565,7 +2576,7 @@
         "viene": "No aplica: no hay un trabajo de fondo decidido y por escribir.",
         "doc": [
           {
-            "t": "Las purgas de 03 §7 de importaciones e historial no existen; las de la analítica (T-4.28) y de las fotos (T-4.44) sí.",
+            "t": "La purga del historial de 03 §7 no existe; las de la analítica (T-4.28), las fotos (T-4.44) y las importaciones (T-4.72) sí.",
             "fuente": "docs/plan/03_Datos_v1.md §7",
             "estado": "doc"
           }
@@ -3846,13 +3857,6 @@
       "encontre": "El trabajo `humo` de `.github/workflows/deploy.yml` prueba `/health`, `/ready`, que la PWA responde, la CSP y HSTS y, desde T-4.43, las cabeceras de las dos direcciones; no abre ninguna mesa."
     },
     {
-      "id": "DF-13",
-      "archivo": "docs/plan/03_Datos_v1.md",
-      "seccion": "§7, fila «respaldos»; también 05 §4",
-      "dice": "Respaldos: 30 días, por el ciclo de vida del bucket.",
-      "encontre": "Los 30 días los poda `deploy/respaldo/respaldar.sh` (`RESPALDO_DIAS`); el ciclo de vida del bucket es la regla `respaldos-90-dias` (`deploy/railway/README.md`, «Valores reales»), una red de seguridad."
-    },
-    {
       "id": "DF-16",
       "archivo": "docs/plan/05_Operacion.md",
       "seccion": "§8, fila «La API de Claude falla»",
@@ -4006,7 +4010,7 @@
     {
       "id": "DC-14",
       "que": "Tokens, segundos y dólares reales de una importación, y la calidad con Haiku frente a Opus.",
-      "como": "La fila de `importacion_menu` guarda modelo, tokens y páginas: promedio en staging tras el piloto; repetir las 5 cartas de prueba con Haiku.",
+      "como": "La fila de `importacion_menu` guarda modelo, tokens y páginas hasta 90 días después de confirmarla (T-4.72 la borra): promedio en staging antes de que venzan; repetir las 5 cartas de prueba con Haiku.",
       "donde": "T-4.7"
     },
     {
@@ -4852,11 +4856,6 @@
     },
     {"ref": "DF-11", "archivo": ".github/workflows/deploy.yml", "contiene": "grep -q '<div id=\"app\"'"},
     {
-      "ref": "DF-13",
-      "archivo": "docs/plan/03_Datos_v1.md",
-      "contiene": "| respaldos | 30 días | ciclo de vida del bucket |"
-    },
-    {
       "ref": "DF-16",
       "archivo": "app/services/procesador.py",
       "contiene": "cuenta = error.causa not in CAUSAS_QUE_NO_CUENTAN"
@@ -5022,6 +5021,9 @@
       "archivo": "app/services/sesion.py",
       "contiene": "Corre los doce pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,"
     },
+    {"ref": "importacion", "archivo": "app/services/purga_importaciones.py", "contiene": "PLAZO_DIAS = 90"},
+    {"ref": "trabajos", "archivo": "app/services/purga_importaciones.py", "contiene": "MAX_POR_VUELTA = 20"},
+    {"ref": "trabajos", "archivo": "app/services/purga_importaciones.py", "contiene": "PLAZO_VUELTA_S = 30.0"},
     {"ref": "trabajos", "archivo": "app/services/alertas.py", "contiene": "MAX_CORREOS_POR_RESTAURANTE = 24"},
     {"ref": "trabajos", "archivo": "app/services/alertas.py", "contiene": "MAX_CORREOS_DEL_PROCESO = 80"},
     {"ref": "trabajos", "archivo": "app/services/alertas.py", "contiene": "UMBRAL_DEL_DUENO_MINUTOS = 25"},

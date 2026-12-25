@@ -12,7 +12,16 @@ La maestra **coordina, no implementa**. Si te descubres editando `app/` o `front
 
 1. `git fetch origin && git log --oneline origin/master -15` y `docs/plan/README.md` §Estado: qué tareas ya están integradas (`git log --oneline | grep -o "T-[0-9]\.[0-9]*" | sort -u`).
 2. Lee `docs/plan/04_Fases_y_Tareas.md` §2 (carriles) y §3 (olas). Elige la ola: las tareas cuyas dependencias ya están integradas, **una por carril**. Dos en el mismo carril sólo si sus archivos no se cruzan, y el encargo de cada una dice cuáles son de la otra. **El tope no es un número: es el 95 % del límite semanal de uso** (Calvin, 24 de diciembre de 2026; se lee en los `rate_limit_event` de cualquier hija). Por debajo se lanza lo que se pueda hacer a la vez; desde 95 % no se lanza nada más, y cada encargo pide commit y push por bloques.
-3. Confirma con el usuario la ola y el presupuesto (cada hija consume cuota; una tarea mediana son 2–4 h de agente). **No abras PRs sin permiso explícito** en esta misma conversación.
+3. Di qué ola lanzas y por qué. Calvin ya dio permiso para lanzar las tareas pendientes sin preguntar mientras no haga falta una decisión suya, y para abrir y fusionar los PRs a `master` con sus pruebas en verde (22 y 24 de diciembre de 2026). El de `VERSION` sigue siendo suyo.
+
+### Dos maestras a la vez
+
+Sólo si Calvin lo pide (la primera vez, el 25 de diciembre de 2026: «hacer otra sesión orquestadora que pueda paralizar otras 4 hijas»). Más hijas no aceleran lo que depende de otra tarea ni la espera de `master`, así que la segunda lleva **trabajo que no se cruza** con el de la primera.
+
+- **Una sola fusiona a `master`: la primera (A).** La segunda (B) revisa a sus hijas, las integra en su propia rama y abre un PR; con sus trabajos en verde le manda a A el número y el SHA, y A lo fusiona en su turno. Dos fusiones seguidas se pisan la CI y el despliegue de staging.
+- **Sólo A toca lo compartido:** `docs/plan/decisiones/registro.json`, `docs/plan/README.md`, el mapa de arquitectura, las páginas publicadas, staging y las cuentas de fuera. B le manda el texto. En 04, B sólo añade briefs al final de §8 y filas al final de §11.
+- **Los números se reparten al crearla:** tareas, historias, specs, migraciones, tarjetas y lecciones. Dos sesiones que toman «el siguiente libre» toman el mismo.
+- **El encargo de B nombra los archivos de las hijas de A**, y B pregunta antes de tocarlos.
 
 ## 1. Lanzar una hija por tarea
 
@@ -68,9 +77,20 @@ Para cada rama terminada, en la maestra:
 3. Reporte al usuario: tabla tarea · rama · estado · PR · tiempo · bloqueos, y la propuesta de la siguiente ola.
 4. Si la ola cierra una fase o la sesión termina: pasa la **salida limpia** de `docs/plan/07_Spec_Driven.md` §8.1 (ramas `agente/*` fusionadas **conservadas** como registro, por decisión de Calvin del 11 de noviembre; PRs de la fase y de bots resueltos, check-ins y suscripciones cancelados, hijas archivadas, worktrees quitados, documentos y decisiones al día, staging y producción respondiendo) y entrega el mensaje de arranque literal de la siguiente sesión. Lo que no cierre, a 04 §11 con dueño y fecha.
 
+## Antes del PR de `VERSION`: la noche de La Ceiba (T-4.67)
+
+Con lo que se va a publicar ya en `master` y **antes de abrir el PR de `VERSION`**, la maestra corre la noche entera en una máquina sin nada más pesado a la vez (ni suite, ni hijas en la misma máquina):
+
+```bash
+npm --prefix frontend ci && npm --prefix frontend run build
+NODE_PATH=$(npm root -g) node frontend/scripts/noche.mjs --semilla <n> --salida <carpeta fuera del repositorio>
+```
+
+Dura menos de dos minutos (medido: 76–85 s, 24 de diciembre de 2026, 4 procesadores y 15 GB). La descripción del PR de `VERSION` lleva el resultado: verde o rojo, la semilla, la huella, la duración y la lista de problemas de accesibilidad conocidos que salió. **En rojo no se abre el PR**: el rojo dice paso, quién y captura; se repite con la misma semilla y, si es de Carta, va como tarea; si es de la noche, se arregla la noche. Nunca se quita una comprobación para pasar.
+
 ## Límites
 
-- Nunca dos hijas en el mismo carril.
+- Dos hijas en el mismo carril, sólo si sus archivos no se cruzan y el encargo de cada una lo dice.
 - Nunca `git push --force` ni push directo a `master`: todo entra por PR. Los PR a `master` (staging) los fusiona la maestra con la CI en verde; el de `VERSION` (producción), sólo Calvin.
 - Si el usuario lleva más de 4 h sin escribir, no abras olas nuevas: termina la actual y reporta.
 
@@ -271,3 +291,5 @@ Las hijas nacieron a las 05:42 UTC y la última fusión fue a las 06:31 UTC: las
 130. **Una comprobación paralela a la única se queda atrás** (T-4.19). La regla de T-3.25 dice que `entrada.autor_activo` comprueba a quien actúa después del candado, pero `comanda` tenía su propio `_aparato_tras_candado`, que sólo miraba el aparato: una persona dada de baja mientras su petición esperaba todavía atendía o servía. Lo vio la lente adversarial; la ronda hizo que llame a `autor_activo`. Al tocar un módulo, la hija busca con `grep` si repite a mano una comprobación que ya tiene función única.
 131. **Dos hijas en verde pueden dar rojo juntas** (T-4.45 y T-4.46). Una prueba de cruces liberaba una mesa con consumo como mesera; la otra tarea hizo que «Liberar» exija ese permiso dentro del servicio, y cinco casos cayeron sólo en la mezcla. La suite completa se corre siempre sobre la mezcla, aunque las dos la traigan en verde. Y **tras el fast-forward de `master` no se empuja la rama hasta que tenga su siguiente commit**: es el mismo SHA, y el segundo empujón canceló la corrida del primero y dejó seis comprobaciones «canceladas» en el commit de `master` (Railway desplegó igual, por la corrida propia de `master`). Si el hook de cierre pide empujarla, un solo empujón, y el siguiente espera a que termine esa corrida.
 132. **Una llave de ejemplo en la rama de una hija pone en rojo todas las ramas, también `master`** (T-4.58, 24 de diciembre). El escaneo de `historial` lee los commits de todas las ramas, y la excepción sólo existía en la rama de la hija: su CI salió en verde y la de `master` y la del PR 193 en rojo, y Railway no desplegó. Si una hija añade una entrada a `EXCEPCIONES_POR_VALOR`, esa entrada entra a `master` en el siguiente PR de la maestra, sin esperar a la tarea, después de comprobar que el valor es inventado. Antes de fusionar, mira también si hay ramas nuevas empujadas desde la última corrida: el verde del PR no las cuenta.
+133. **Cerrar un acceso se comprueba por los dos lados:** que el ajeno no pase y que el dueño sí, haciendo el recorrido entero en el ambiente donde se cerró. Al restringir la llave de Google por dirección (24 de diciembre) se probó que otro sitio no pudiera usarla y no que Calvin pudiera entrar: lo descubrió él con «invalid request».
+134. **Con varias tareas por revisar a la vez, cada revisión va en su propia sesión de nube** (25 de diciembre). Modelo y esfuerzo de la maestra, sólo lectura, con el diff por SHA, lo ya decidido, los cambios malos que hay que probar y «un solo informe a `@parent`»; ella lanza las lentes, reproduce y descarta. La maestra manda la ronda única a la hija y conserva la sesión para la vuelta corta. El `source_revision` va con el SHA completo: con uno abreviado la sesión nace muerta y nadie avisa; se mira `get_session` al minuto.

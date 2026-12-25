@@ -11,13 +11,16 @@ import json
 import re
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
+from sqlalchemy import Engine, event, text
 
 from app.core import estaticos
 from app.core.config import settings
+from app.db import async_session
 from app.main import create_app
 from app.schemas.restaurante import LARGO_MAXIMO_SLUG, PATRON_SLUG
 from app.services.operadores import slug_desde
@@ -38,7 +41,6 @@ def aplicacion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FastAPI:
 
 @pytest.fixture
 async def http(aplicacion: FastAPI) -> AsyncIterator[AsyncClient]:
-    """Sin base de datos: si el manifiesto la mirara, aquí se vería."""
     transporte = ASGITransport(app=aplicacion, raise_app_exceptions=False)
     async with AsyncClient(transport=transporte, base_url=f"http://{SITIO_CARTA}") as cliente:
         yield cliente
@@ -78,6 +80,24 @@ async def test_contesta_lo_mismo_exista_o_no_el_restaurante(http: AsyncClient) -
     assert {k: v for k, v in uno.headers.items() if k not in propias} == {
         k: v for k, v in otro.headers.items() if k not in propias
     }
+
+
+async def test_no_le_pregunta_nada_a_la_base(http: AsyncClient, esquema_migrado: str) -> None:
+    vistas: list[str] = []
+
+    def anota(_c: Any, _cur: Any, sql: str, *_: Any) -> None:
+        vistas.append(sql)
+
+    event.listen(Engine, "before_cursor_execute", anota)
+    try:
+        assert (await _manifiesto(http, "la-ceiba")).status_code == 200
+        assert (await _manifiesto(http, "la_ceiba")).status_code == 404
+        assert vistas == []
+        async with async_session() as s:  # el control: lo que pasa por la base de la API sí se ve
+            await s.execute(text("SELECT 1"))
+        assert vistas == ["SELECT 1"]
+    finally:
+        event.remove(Engine, "before_cursor_execute", anota)
 
 
 @pytest.mark.parametrize(

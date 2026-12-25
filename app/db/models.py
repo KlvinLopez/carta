@@ -153,7 +153,7 @@ VIAS_ENTRADA = ("cifras", "qr", "ventana")  # `ventana`: «Unirme» en la varian
 DADORES_LLAVE = ("personal", "operador", "comensal")
 CUPO_MAXIMO_LLAVE = 12  # como `ck_ajuste_max_comensales`
 # Los correos que gastan de los topes del ADR-025 §7 (`0019`): el del botón (T-4.58) y el de «Se conectó
-# otro teléfono», que todavía no manda nadie (T-4.60).
+# otro teléfono» (T-4.59).
 MOTIVOS_COMPROBACION = ("comprobacion", "otro_telefono")
 CLASES_DE_TELEFONO = ("android", "iphone")
 MOTIVOS_INTENTO_AVISO = ("codigo", "prueba", "correo")

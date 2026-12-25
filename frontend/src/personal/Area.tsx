@@ -17,10 +17,11 @@ import { useAvisosDelAparato } from './avisos/useAvisosDelAparato';
 import { DetalleMesa } from './DetalleMesa';
 import { leerEnlaceDeEsteTelefono, soltarEnlaceDeEsteTelefono } from './enlace';
 import { Entrada } from './Entrada';
+import { anotarEntrada, hayEntradaVigente, olvidarEntrada } from './entradaEnEsteTelefono';
 import { Mesas } from './Mesas';
 import { usePagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
-import { FALTA_AVISAR_QUE_SALISTE, faltaPorAvisar, hayPendiente, useSalidaPendiente } from './salidaPendiente';
+import { FALTA_AVISAR_QUE_SALISTE, faltaPorAvisar, useSalidaPendiente } from './salidaPendiente';
 import { crearServicioOp, type ServicioOp } from './servicio';
 import { MOTIVO_FIN } from './textos';
 import { Turno } from './Turno';
@@ -58,10 +59,11 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada, aviso
   }, [slug]);
   const alerta = useMemo(() => alertaDada ?? crearAlerta(), [alertaDada]);
   useEffect(() => () => alerta.soltar(), [alerta]);
-  // Se intenta el panel primero: la cookie de 12 h puede seguir vigente. Un 401 manda a la entrada; un 403
-  // `APARATO_NO_AUTORIZADO` (de cualquier ruta, o el `fin` de la línea) manda al aviso del aparato, que no es lo mismo.
-  // Con un «Salir» que Carta no oyó la cookie sigue viva: aun así se empieza en la entrada.
-  const [dentro, setDentro] = useState(() => !hayPendiente());
+  // El panel se intenta primero sólo si alguien entró aquí hace menos de lo que dura su cookie; si no, pedir el piso y
+  // la línea sería un 401 seguro (T-4.69). Un 401 manda a la entrada; un 403 `APARATO_NO_AUTORIZADO` (de cualquier ruta,
+  // o el `fin` de la línea) manda al aviso del aparato, que no es lo mismo.
+  // «Salir» olvida esa marca también sin red, así que la cookie que sigue viva no abre el piso (T-4.71).
+  const [dentro, setDentro] = useState(() => hayEntradaVigente(slug));
   const salida = useSalidaPendiente(servicioCrudo);
   const [sinAparato, setSinAparato] = useState(false);
   const [motivo, setMotivo] = useState<string | null>(null);
@@ -111,16 +113,22 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada, aviso
 
   const { alEntrar } = salida;
   const servicioDeEntrada = useMemo<ServicioOp>(() => ({ ...servicio, entrar: (...de) => alEntrar(() => servicio.entrar(...de)) }), [servicio, alEntrar]);
+  // Sin aparato, la entrada anterior ya no vale: una autorización nueva pide el PIN (AC-41.13).
+  useEffect(() => {
+    if (sinAparato) olvidarEntrada(slug);
+  }, [sinAparato, slug]);
 
   const salir = useCallback((texto: string | null) => {
+    olvidarEntrada(slug);
     setMotivo(texto);
     setDentro(false);
-  }, []);
+  }, [slug]);
   const alSinAparato = useCallback(() => setSinAparato(true), []);
 
   // El aparato quedó autorizado (AC-41.2, AC-41.15): sin volver a escanear nada, a la lista de nombres y el teclado de PIN.
   const alAutorizar = () => {
     generacion.current += 1;
+    olvidarEntrada(slug);
     soltarEnlace(false);
     setSinAparato(false);
     setMotivo(null);
@@ -150,6 +158,7 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada, aviso
         motivo={motivo}
         pendiente={salida.pendiente ? FALTA_AVISAR_QUE_SALISTE : null}
         onEntrar={() => {
+          anotarEntrada(slug);
           setMotivo(null);
           setCiclo((c) => c + 1);
           setDentro(true);

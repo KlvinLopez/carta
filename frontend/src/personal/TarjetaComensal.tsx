@@ -74,17 +74,17 @@ export function TarjetaComensal({ miembro: m, puede, acciones, haciendo }: Props
       <div className={estilos.barra}>
         {c.estado === 'pidiendo' && puede('cerrar_cuenta_comensal') && (
           <Boton compacto variante="secundario" cargando={ocupado} aria-label={`Cerrar la cuenta de ${nombreDe(m)}`} onClick={() => acciones.cerrar(m)}>
-            Cerrar su cuenta
+            Cerrar la cuenta
           </Boton>
         )}
         {c.estado === 'cuenta_cerrada' && puede('validar_pago') && (
           <Boton compacto cargando={ocupado} aria-label={`Validar el pago de ${nombreDe(m)}`} onClick={() => acciones.validar(m)}>
-            Validar pago
+            Validar el pago
           </Boton>
         )}
         {c.estado === 'cuenta_cerrada' && puede('reabrir') && (
           <Boton compacto variante="fantasma" cargando={ocupado} aria-label={`Reabrir la cuenta de ${nombreDe(m)}`} onClick={() => acciones.reabrir(m)}>
-            Reabrir cuenta
+            Reabrir la cuenta
           </Boton>
         )}
         {c.estado !== 'retirado' && c.estado !== 'pagada' && (puede('quitar_comensal') || puede('pasar_cuenta')) && (

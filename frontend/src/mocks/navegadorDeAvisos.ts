@@ -32,6 +32,8 @@ export interface NavegadorFalso {
   registro: { scope: string; pushManager: { getSubscription: Mock; subscribe: Mock } };
   serviceWorker: { register: Mock; getRegistration: Mock };
   pedirPermiso: Mock;
+  /** Las notificaciones puestas en la bandeja. */
+  puestas: { close: Mock }[];
   /** Un mensaje del worker a la página. */
   mensaje(data: unknown): void;
   quitar(): void;
@@ -41,6 +43,7 @@ export function navegadorDeAvisos({ agente = UA.android, instalada = false, perm
   const hechos: string[] = [];
   const estado = { permiso, suscripcion: null as null | { endpoint: string }, registrado: suscrito };
   const oyentes = new Set<(e: MessageEvent) => void>();
+  const puestas: { close: Mock }[] = [];
   let numero = 0;
 
   function nuevaSuscripcion(endpoint = numero++ === 0 ? DESTINO : `${DESTINO}-${numero}`) {
@@ -60,6 +63,7 @@ export function navegadorDeAvisos({ agente = UA.android, instalada = false, perm
   const registro = {
     scope: `http://localhost:3000${ambito}`,
     active: {},
+    getNotifications: vi.fn(async () => puestas),
     pushManager: {
       getSubscription: vi.fn(async () => estado.suscripcion),
       subscribe: vi.fn(async () => {
@@ -106,6 +110,7 @@ export function navegadorDeAvisos({ agente = UA.android, instalada = false, perm
     registro,
     serviceWorker,
     pedirPermiso,
+    puestas,
     mensaje: (data: unknown) => oyentes.forEach((f) => f({ data } as MessageEvent)),
     quitar() {
       Reflect.deleteProperty(window.navigator, 'serviceWorker');
