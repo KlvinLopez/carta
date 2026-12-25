@@ -539,6 +539,8 @@ describe('lo que un toque deja atrás (AC-45.34)', () => {
     await abrirOtraMesa(n);
     expect(await screen.findByRole('heading', { name: 'Mesa 3' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // Tampoco lo que quedaría dicho de la otra mesa.
+    expect(screen.queryByText(/Esta mesa cambió mientras la veías/)).not.toBeInTheDocument();
   });
 
   // @ac AC-45.34
