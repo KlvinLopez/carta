@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-25",
-  "actualizado_texto": "25 de diciembre de 2026: hay una pregunta nueva, sin prisa: cuánto se guarda una carta que se subió y nadie confirmó (B32). El servidor que avisa al teléfono del dueño ya está en staging, apagado; las pantallas para conectarlo y los avisos del personal están en revisión. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
-  "edicion": "2026-12-25-2",
+  "actualizado_texto": "25 de diciembre de 2026: hay cinco preguntas. Cuatro son nuevas y van juntas: qué lleva cada platillo y cómo se dice (B33 a B36). La otra, cuánto se guarda una carta que se subió y nadie confirmó (B32), no tiene prisa. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
+  "edicion": "2026-12-25-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -328,6 +328,17 @@
       "tarjeta": "B32",
       "archivo": "frontend/src/admin/ajustes/HojaBaja.tsx",
       "contiene": "Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos."
+    },
+    {
+      "tarjeta": "B33",
+      "archivo": "scripts/seed.py",
+      "contiene": "\"Caldo de jitomate asado, queso panela, crema, chicharrón\",\n        110,\n        (),"
+    },
+    {"tarjeta": "B36", "archivo": "scripts/seed.py", "contiene": "Aguacate, chile serrano, totopos de maíz azul"},
+    {
+      "tarjeta": "B36",
+      "archivo": "scripts/seed.py",
+      "contiene": "Pierna de pato confitada, arroz blanco, plátano macho"
     }
   ],
   "tarjetas": [
@@ -400,6 +411,267 @@
             "Nadie pierde un borrador.",
             "Se acumulan PDF de restaurantes que nunca usaron Carta, y el aviso de privacidad tiene que decir que no hay plazo."
           ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
+      "id": "B33", "seccion": "decidir", "grupo": "mesa",
+      "corto": "Ingredientes: ¿las dos partes antes del piloto?",
+      "titulo": "Lo que lleva cada platillo: ¿qué entra y cuándo?",
+      "cuando": "Antes del piloto; no detiene nada de lo que está en marcha",
+      "escena": {
+        "titulo": "Un martes y un sábado en La Ceiba",
+        "pasos": [
+          {
+            "a": "dueno",
+            "como": "Doña Lupe, dueña · martes",
+            "t": "Sube el PDF de su carta, la revisa y la confirma. Es el día que más atención le pone."
+          },
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "La sopa de tortilla dice «queso panela, crema» y nadie marcó «Lácteos».",
+            "tipo": "alerta"
+          },
+          {
+            "a": "comensal",
+            "como": "Ana · sábado, 21:00",
+            "t": "Filtra lácteos. La sopa le sigue saliendo.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "comensal",
+            "como": "Ana",
+            "t": "Abre el mole. Su texto no dice que lleva almendra, y nada se lo avisa."
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Las dos partes",
+          "columnas": ["Para quien come", "Para el dueño"],
+          "filas": [
+            [
+              "1. Lo escrito y lo marcado coinciden",
+              "La sopa que dice «queso» ya sale como lácteo; «Contiene: Huevo» deja de parecer la lista completa",
+              "Escribe «queso» y el panel marca Lácteos y se lo dice. También le enseña lo que ya publicó así"
+            ],
+            [
+              "2. Un renglón nuevo: «¿Qué lleva?»",
+              "«Algo de lo que lleva: almendra, cacahuate, ajonjolí, chocolate. No es todo.»",
+              "Un renglón opcional en cada platillo"
+            ]
+          ]
+        }
+      ],
+      "problema": [
+        "Una lista corta se lee como si fuera completa: por eso la parte 2 nunca entra sin la 1.",
+        "En la carta de prueba, 5 de 22 platillos nombran algo que puede dar alergia sin tenerlo marcado (medido el 25 de diciembre).",
+        "El 12 de noviembre dijiste que los ingredientes son opcionales y muy recomendados al restaurante. La tercera opción se aparta de eso.",
+        "La lista de palabras («queso» es lácteo) la tiene que leer alguien de cocina antes de construirla.",
+        "Con tus cuatro respuestas (B33 a B36) queda aprobada la spec entera y lanzo sus tareas."
+      ],
+      "relacion": ["E1"],
+      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md (PR 210, sin fusionar hasta que contestes), «Preguntas abiertas»; scripts/seed.py",
+      "opciones": [
+        {
+          "t": "Las dos partes antes del piloto, primero la 1",
+          "rec": true,
+          "efectos": [
+            "El sábado la sopa ya sale marcada.",
+            "El martes, Doña Lupe puede escribir la almendra del mole mientras revisa su carta.",
+            "En contra: en la prueba con un dueño simulado, dijo que llenaría de 6 a 10 platillos de 50."
+          ]
+        },
+        {
+          "t": "La 1 antes del piloto; el renglón, cuando un restaurante lo pida",
+          "efectos": [
+            "La sopa queda bien; la almendra del mole no sale en ninguna parte.",
+            "Si el renglón llega después, Doña Lupe vuelve platillo por platillo."
+          ]
+        },
+        {
+          "t": "Sólo la 1, y se cierra sin ingredientes",
+          "efectos": ["Lo mismo que la anterior, y ya no se vuelve a ver."]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
+      "id": "B34", "seccion": "decidir", "grupo": "mesa",
+      "corto": "Dice «queso» y nadie lo marcó: ¿qué ve quien filtra?",
+      "titulo": "Un platillo nombra un alérgeno y nadie lo marcó: ¿qué ve quien filtra?",
+      "cuando": "Con B33",
+      "escena": {
+        "titulo": "Sábado, 21:00. Doña Lupe todavía no abre su lista de pendientes",
+        "pasos": [
+          {"a": "comensal", "como": "Beto", "t": "No puede tomar leche. Pone el filtro de Lácteos."},
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "La sopa de tortilla dice «queso panela, crema», y nadie la marcó.",
+            "tipo": "alerta"
+          },
+          {"a": "comensal", "como": "Beto", "t": "Escoge por la foto. Si nada se lo dice, no se entera."}
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "La sopa, con el filtro de Lácteos puesto",
+          "items": [
+            {
+              "quien": "comensal",
+              "titulo": "Como hoy",
+              "nota": "Sale igual que las demás",
+              "tarjetas": [{"t": "Sopa de tortilla", "d": "$110.00"}]
+            },
+            {
+              "quien": "comensal",
+              "titulo": "Lo que propongo",
+              "nota": "Sale con la palabra a la vista",
+              "tarjetas": [{"t": "Sopa de tortilla", "d": "Dice \"queso\": pregunta", "color": "amarillo"}]
+            },
+            {
+              "quien": "comensal",
+              "titulo": "Que no salga",
+              "nota": "Beto cree que el filtro lo revisó todo",
+              "tarjetas": [{"t": "(la sopa no aparece)"}]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "Carta sólo ve lo que está escrito. Un platillo con crema cuyo texto no la nombra sale siempre, en las tres opciones.",
+        "Con la que recomiendo, la frase sale también si el dueño ya contestó que no lo lleva: con mayonesa vegana, quien filtra huevo lee «Dice \"mayonesa\": pregunta»."
+      ],
+      "relacion": ["B33"],
+      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md (PR 210, sin fusionar hasta que contestes), «Preguntas abiertas»; scripts/seed.py",
+      "opciones": [
+        {
+          "t": "Sale, con la palabra a la vista: «Dice \"queso\": pregunta»",
+          "rec": true,
+          "efectos": ["Le enseña justo lo que sabemos, sin prometer más."]
+        },
+        {"t": "Como hoy: sale igual que las demás", "efectos": ["Nadie se entera hasta que el dueño abre su lista."]},
+        {"t": "No sale, como si estuviera marcada", "efectos": ["La lista se ve más segura de lo que es."]},
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
+      "id": "B35", "seccion": "decidir", "grupo": "mesa",
+      "corto": "¿El mesero también ve qué lleva el platillo?",
+      "titulo": "Ana le pregunta al mesero si el mole lleva nueces: ¿lo ve en su app?",
+      "cuando": "Con B33",
+      "escena": {
+        "titulo": "Ana llama a Marisol",
+        "pasos": [
+          {"a": "comensal", "como": "Ana", "t": "Pregunta si el mole lleva nueces."},
+          {
+            "a": "mesero",
+            "como": "Marisol",
+            "t": "Su app sólo tiene los nombres de los platillos. Va a la cocina o contesta de memoria.",
+            "tipo": "alerta"
+          },
+          {"a": "comensal", "como": "Ana", "t": "Si le enseña su teléfono, Marisol sabe menos que ella."}
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "Marisol busca «mole» donde hoy marca «Agotado»",
+          "items": [
+            {
+              "quien": "mesero",
+              "titulo": "Mole negro de Oaxaca",
+              "nota": "Lo mismo que ve Ana, y a la cocina",
+              "tarjetas": [
+                {"t": "Algo de lo que lleva: almendra, cacahuate, ajonjolí, chocolate. No es todo."},
+                {"t": "Si es por una alergia, pregunta en la cocina antes de contestar.", "color": "amarillo"}
+              ]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "Todas las frases nuevas mandan a preguntarle al mesero.",
+        "En contra: Marisol puede leer esa lista corta y contestar «pues eso es lo que lleva». Por eso la frase manda a la cocina."
+      ],
+      "relacion": ["B33"],
+      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md (PR 210, sin fusionar hasta que contestes), «Preguntas abiertas»; scripts/seed.py; guía de la FSA del Reino Unido, párrafo 75 (enlace en la spec, leída el 25 de diciembre de 2026)",
+      "opciones": [
+        {
+          "t": "Sí, donde hoy marca «Agotado»",
+          "rec": true,
+          "efectos": ["Marisol ve lo mismo que Ana.", "Es una tarea más, chica."]
+        },
+        {"t": "No", "efectos": ["Una tarea menos.", "El mesero sigue contestando de memoria o yendo a la cocina."]},
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
+    {
+      "id": "B36", "seccion": "decidir", "grupo": "mesa",
+      "corto": "¿Que el PDF llene «¿Qué lleva?»?",
+      "titulo": "Al subir la carta, ¿que Carta llene sola el renglón «¿Qué lleva?»?",
+      "cuando": "Con B33",
+      "escena": {
+        "titulo": "Doña Lupe sube su PDF",
+        "pasos": [
+          {
+            "a": "dueno",
+            "como": "Doña Lupe, dueña",
+            "t": "Su carta dice del guacamole «Aguacate, chile serrano, totopos de maíz azul»."
+          },
+          {
+            "a": "dueno",
+            "como": "Doña Lupe, dueña",
+            "t": "Y del mole, «Pierna de pato confitada, arroz blanco, plátano macho»."
+          },
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "Lo que importa del mole, el cacahuate y la almendra, no está escrito en la carta.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué quedaría en el renglón",
+          "columnas": ["Guacamole", "Mole"],
+          "filas": [
+            ["No lo llena", "Vacío: su descripción ya lo dice", "Vacío, hasta que ella lo escriba"],
+            [
+              "Copia lo que diga la carta",
+              "Lo mismo dos veces",
+              "«pato, arroz, plátano»: no es lo que hace falta saber"
+            ],
+            [
+              "Lo propone el modelo",
+              "Lo mismo dos veces",
+              "Cacahuate y almendra, porque los moles suelen llevarlos, no porque éste los lleve"
+            ]
+          ]
+        }
+      ],
+      "problema": [
+        "El 12 de noviembre anotamos que la importación también cambiaría. Con lo que recomiendo, es lo único de esa lista que no cambia."
+      ],
+      "relacion": ["B33"],
+      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md (PR 210, sin fusionar hasta que contestes), «Preguntas abiertas»; scripts/seed.py",
+      "opciones": [
+        {
+          "t": "No lo llena: lo escribe el dueño",
+          "rec": true,
+          "efectos": ["Nada inventado ni repetido.", "El renglón empieza vacío."]
+        },
+        {"t": "Copia lo que diga la carta", "efectos": ["Repite la descripción en casi todos."]},
+        {
+          "t": "Lo propone el modelo y el dueño lo revisa",
+          "efectos": ["Más renglones llenos.", "Puede proponer algo que el platillo no lleva, y al dueño se le puede pasar."]
         },
         {"t": "Otra (escríbela)", "otra": true}
       ]
@@ -1507,10 +1779,11 @@
       "id": "E1", "seccion": "por_hacer",
       "titulo": "Los ingredientes del platillo",
       "tu_respuesta": "Aceptado como alcance por especificar (12 de noviembre, pregunta 11).",
-      "decision": "Mostrar los ingredientes en el detalle del platillo. El contrato todavía no los tiene.",
-      "quien": "La maestra, con /especificar; después una hija.",
-      "cuando": "Por fechar",
-      "fuente": "04 §11, fila de las respuestas de la Fase 2 (12 de noviembre, pregunta 11)"
+      "decision": "Mostrar lo que lleva el platillo en su detalle, sin que una lista corta parezca completa. La spec está escrita y espera tus respuestas a B33, B34, B35 y B36.",
+      "quien": "Tú, con esas cuatro; después, una hija por tarea.",
+      "cuando": "Antes del piloto, si contestas B33 así",
+      "fuente": "04 §11, fila de las respuestas de la Fase 2 (12 de noviembre, pregunta 11); docs/specs/009-ingredientes-del-platillo/spec.md (PR 210)",
+      "corto": "Los ingredientes del platillo"
     },
     {
       "id": "E2", "seccion": "por_hacer",
