@@ -624,7 +624,7 @@
       "id": "pwa",
       "nombre": "La PWA y su service worker",
       "grupo": "borde",
-      "resuelve": "Que el comensal vea el menú en segundos en un teléfono cualquiera, que lo siga viendo si se cae la señal, y que las tres áreas salgan de un solo build sin cargar lo que no usan: comensal y personal en la página de la carta, el dueño en la suya, sin worker (ADR-023).",
+      "resuelve": "Que el comensal vea el menú en segundos en un teléfono cualquiera, que lo siga viendo si se cae la señal, y que las tres áreas salgan de un solo build sin cargar lo que no usan: comensal y personal en la página de la carta, el dueño en la suya, sin worker que guarde páginas (ADR-023).",
       "como": [
         {
           "ruta": "frontend/src/sw.ts",
@@ -633,6 +633,10 @@
         {
           "ruta": "frontend/src/pwa/rutas.ts",
           "d": "Las reglas del worker: qué se guarda (sólo `GET /p/menu/{slug}` de la API), cuánto tiempo y con qué plazo de red."
+        },
+        {
+          "ruta": "frontend/src/avisos/worker/worker.ts",
+          "d": "Otro worker, sólo para las notificaciones (ADR-025): no escucha `fetch`, así que no guarda ni sirve ninguna página. En el panel su alcance es `/admin/avisos/`."
         },
         {
           "ruta": "frontend/src/compartido/eventos/canal.ts",
@@ -691,6 +695,10 @@
           {
             "t": "En la app del personal, cada mesa dice en qué fase va y desde hace cuánto (T-4.32): «Ordenando · 3 de 4 listos», «En cocina · 12 min», «Pagando · 6 min». Las tres horas llegan en `GET /op/mesas` y los minutos se cuentan en el teléfono, sin peticiones.",
             "fuente": "frontend/src/personal/estado.ts; app/schemas/personal_op.py; docs/specs/001-ciclo-de-la-mesa/spec.md (AC-30.10 a AC-30.12)"
+          },
+          {
+            "t": "«Carta Avisos» (T-4.60): una tercera página del mismo build, `/admin/avisos/`, que en el iPhone se pone como ícono y recibe las notificaciones del dueño. No tiene sesión ni abre el panel por dentro. Apagada hasta que exista `AVISOS_LLAVE`.",
+            "fuente": "frontend/src/avisos/pagina/PaginaAvisos.tsx; docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §2"
           }
         ],
         "viene": "No aplica: no hay un cambio de la PWA decidido y por hacer.",
@@ -2221,7 +2229,7 @@
             "fuente": "app/core/config.py (`UMBRAL_CORRIDAS_DIA`)"
           },
           {
-            "t": "La importación confirmada y su archivo se borran solos a los 90 días (T-4.72); las que nadie confirmó no tienen plazo y el log dice cada día cuántas son.",
+            "t": "La importación confirmada y su archivo se borran solos a los 90 días (T-4.72); las que nadie confirmó todavía no se borran y el log dice cada día cuántas son: se irán a los 30 días de subirlas (T-4.80, registro B32).",
             "fuente": "app/services/purga_importaciones.py (`PLAZO_DIAS`, `contar_sin_confirmar`)"
           }
         ],
