@@ -4,6 +4,7 @@ import { ErrorApi } from '../compartido/http';
 import { DESTINO, navegadorDeAvisos, UA } from '../mocks/navegadorDeAvisos';
 import type { AlmacenDeAvisos } from './almacen';
 import { huellaDeCuenta, leerMarca, PLAZO_PARA_QUITAR_MS, ponerMarca, quitarEsteTelefono, recordarPorQuitar, revisarEsteTelefono } from './esteTelefono';
+import { suscribirDeNuevo } from './navegador';
 import type { ServicioAvisos } from './servicio';
 
 let navegador: ReturnType<typeof navegadorDeAvisos>;
@@ -232,6 +233,44 @@ describe('quitar, con plazo y sin dejar rastro', () => {
 
     expect(puesta.close).toHaveBeenCalled();
     expect(almacen.borrar).toHaveBeenCalled();
+  });
+
+  /** La segunda mirada a la bandeja, 2 s después [supuesto]. */
+  const quitarYDejarLlegarOtro = async () => {
+    navegador = navegadorDeAvisos({ suscrito: true, permiso: 'granted' });
+    const almacen = sinRastro();
+    const { servicio } = servidor();
+    vi.useFakeTimers();
+    // Sin adelantar el reloj: «Salir» no espera a la segunda mirada.
+    expect(await quitarEsteTelefono(servicio, almacen)).toBe(true);
+    // El que venía en camino: el worker lo enseña, y lo guarda, después de la primera.
+    const tardia = { close: vi.fn() };
+    navegador.puestas.push(tardia);
+    return { almacen, tardia };
+  };
+
+  // @ac AC-45.21
+  it('el aviso que aparece justo después se quita en una segunda pasada', async () => {
+    const { almacen, tardia } = await quitarYDejarLlegarOtro();
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(tardia.close).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(tardia.close).toHaveBeenCalledTimes(1);
+    expect(almacen.borrar).toHaveBeenCalledTimes(2);
+  });
+
+  it('si la segunda pasada falla (la página se va), no hace ruido', async () => {
+    const { almacen } = await quitarYDejarLlegarOtro();
+    navegador.registro.getNotifications.mockRejectedValue(new DOMException('cerrada', 'InvalidStateError'));
+    vi.mocked(almacen.borrar).mockRejectedValue(new DOMException('cerrada', 'InvalidStateError'));
+    await vi.advanceTimersByTimeAsync(2_000);
+  });
+
+  it('si se vuelve a activar antes, lo que llegue ya es nuevo y se queda', async () => {
+    const { tardia } = await quitarYDejarLlegarOtro();
+    await suscribirDeNuevo('AAAA');
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(tardia.close).not.toHaveBeenCalled();
   });
 
   it('funciona en un navegador sin `AbortSignal.timeout`', async () => {

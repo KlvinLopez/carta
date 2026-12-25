@@ -4,7 +4,7 @@
 // lo que hace que la siguiente cuenta que entre la quite, y que la pantalla de acceso lo diga.
 import { conPlazo } from '../compartido/plazo';
 import { almacenDeAvisos, type AlmacenDeAvisos } from './almacen';
-import { aparato, cerrarNotificaciones, permisoDado, puedeAvisar, suscripcionActual } from './navegador';
+import { aparato, cerrarNotificaciones, enDosPasadas, permisoDado, puedeAvisar, suscripcionActual } from './navegador';
 import type { ServicioAvisos, ServicioSinSesion } from './servicio';
 
 const CLAVE = 'carta.avisos.cuenta';
@@ -72,7 +72,7 @@ const conTope = (trabajo: Promise<boolean>, ms: number) =>
 
 /** El último aviso guardado y los que sigan puestos: dicen restaurante, mesa y hora, y ya no hay sesión que los cuide. */
 async function borrarLoQueQuedo(almacen: AlmacenDeAvisos): Promise<void> {
-  await Promise.all([cerrarNotificaciones().catch(() => undefined), almacen.borrar().catch(() => undefined)]);
+  await enDosPasadas(() => Promise.all([cerrarNotificaciones().catch(() => undefined), almacen.borrar().catch(() => undefined)]));
 }
 
 /**

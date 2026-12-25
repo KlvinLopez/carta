@@ -2,11 +2,11 @@
 // rutas del personal: si viviera en la tarjeta, volver de una mesa la preguntaría otra vez y movería la rejilla.
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 
-import { datosDe, pedirPermiso, puedeAvisar } from '../../avisos/navegador';
+import { datosDe, enDosPasadas, pedirPermiso, puedeAvisar } from '../../avisos/navegador';
 import { ErrorApi } from '../../compartido/http';
 import { esRechazoDeAparato } from '../aparato';
 import { sinRespuesta, textoDeFallo } from '../textos';
-import { conOtraLlave, faltaInstalar, suscribirAlPersonal, suscripcionDelPersonal } from './navegador';
+import { cerrarNotificacionesDelPersonal, conOtraLlave, faltaInstalar, suscribirAlPersonal, suscripcionDelPersonal } from './navegador';
 import type { AvisosDelAparato, PruebaDelAparato, ServicioAvisosPersonal } from './servicio';
 
 export type EstadoAvisos =
@@ -210,6 +210,9 @@ export function useAvisosDelAparato({ servicio, alNoAutorizado, onSinAparato, po
       if (enCarta.status === 'rejected' && deLaApp(enCarta.reason)) return;
       if (enCarta.status === 'fulfilled' || (enElNavegador.status === 'fulfilled' && enElNavegador.value)) {
         porRenovar.current = false;
+        // Lo que seguía en la bandeja se va con los avisos, sin hacer esperar a «Quitar». «Salir» no la toca: tocar una
+        // comanda olvidada lleva al PIN y a su mesa (AC-45.34).
+        void enDosPasadas(cerrarNotificacionesDelPersonal).catch(() => undefined);
         // Deja de decir que recibe ya, sin volver a preguntar: sin red no habría respuesta.
         const llave = enCarta.status === 'fulfilled' ? enCarta.value.llave_publica : llaveConocida.current;
         setEstado(llave ? { a: 'apagada', llave } : { a: 'quitados' });

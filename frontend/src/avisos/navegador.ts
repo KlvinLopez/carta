@@ -104,6 +104,25 @@ export async function cerrarNotificaciones(): Promise<void> {
   for (const puesta of (await (await registroDeAvisos())?.getNotifications()) ?? []) puesta.close();
 }
 
+/** Cuánto después se vuelve a limpiar [supuesto]. */
+export const SEGUNDA_PASADA_MS = 2000;
+let segunda: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Limpia ya y lo repite poco después: un aviso que llegaba justo entonces todavía no estaba en la bandeja. Nadie espera la
+ * repetición, y con la página cerrada no ocurre.
+ */
+export function enDosPasadas(limpiar: () => Promise<unknown>): Promise<unknown> {
+  clearTimeout(segunda);
+  segunda = setTimeout(() => void limpiar().catch(() => undefined), SEGUNDA_PASADA_MS);
+  return limpiar();
+}
+
+/** Al volver a activar: lo que llegue desde ahora es nuevo y se queda. */
+export function olvidarSegundaPasada(): void {
+  clearTimeout(segunda);
+}
+
 /** La llave del servidor como la pide `subscribe` (base64url → bytes). */
 export function aBytes(llave: string): Uint8Array<ArrayBuffer> {
   const base = atob(llave.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(llave.length / 4) * 4, '='));
@@ -112,6 +131,7 @@ export function aBytes(llave: string): Uint8Array<ArrayBuffer> {
 
 /** Activar siempre estrena suscripción: la de antes pudo dejar de recibir sin que nadie lo dijera. */
 export async function suscribirDeNuevo(llave: string): Promise<PushSubscription> {
+  olvidarSegundaPasada();
   const registro = await registrarWorkerDeAvisos();
   await (await registro.pushManager.getSubscription())?.unsubscribe();
   return registro.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: aBytes(llave) });

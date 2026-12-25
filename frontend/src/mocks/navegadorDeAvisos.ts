@@ -31,7 +31,7 @@ export interface NavegadorFalso {
   /** En orden: lo que se le pidió al navegador. */
   hechos: string[];
   estado: { permiso: NotificationPermission; suscripcion: null | { endpoint: string }; registrado: boolean };
-  registro: { scope: string; pushManager: { getSubscription: Mock; subscribe: Mock } };
+  registro: { scope: string; getNotifications: Mock; pushManager: { getSubscription: Mock; subscribe: Mock } };
   serviceWorker: { register: Mock; getRegistration: Mock };
   pedirPermiso: Mock;
   /** Las notificaciones puestas en la bandeja. */

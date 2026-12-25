@@ -455,6 +455,71 @@ describe('un aparato que ya recibe', () => {
     expect(await screen.findByText(textos.COMO_SALIO.quiza)).toBeInTheDocument();
   });
 
+  /** Con el reloj en la mano: la segunda mirada a la bandeja es 2 s después [supuesto]. */
+  const quitarYDejarLlegarOtro = async () => {
+    const { avisos, navegadorCon } = recibiendo();
+    const { navegador: n } = await montar({ avisos, navegadorCon });
+    await screen.findByText('Este aparato te avisa');
+    const puesta = { close: vi.fn() };
+    n.puestas.push(puesta);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar' }));
+    expect(await screen.findByText(textos.QUITADOS)).toBeInTheDocument();
+    expect(puesta.close).toHaveBeenCalled();
+    const tardia = { close: vi.fn() };
+    n.puestas.push(tardia);
+    return { tardia };
+  };
+  const pasar = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  it('«Quitar» quita los avisos que seguían puestos, y el que aparece justo después', async () => {
+    const { tardia } = await quitarYDejarLlegarOtro();
+    await pasar(2_000);
+    expect(tardia.close).toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it('si se vuelve a activar antes de la segunda pasada, lo que llegue se queda', async () => {
+    const { tardia } = await quitarYDejarLlegarOtro();
+    fireEvent.click(screen.getByRole('button', { name: 'Activar avisos' }));
+    await screen.findByText('Este aparato te avisa');
+    await pasar(2_000);
+    expect(tardia.close).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it('si la segunda pasada falla (la página se va), no hace ruido', async () => {
+    await quitarYDejarLlegarOtro();
+    navegador!.registro.getNotifications.mockRejectedValue(new DOMException('cerrada', 'InvalidStateError'));
+    await pasar(2_000);
+    vi.useRealTimers();
+  });
+
+  it('si no se supo si se quitaron, no se toca la bandeja', async () => {
+    const { avisos, navegadorCon } = recibiendo();
+    avisos.servicio.quitar.mockRejectedValueOnce(error(ESTADO_SIN_RED, 'SIN_RED'));
+    const { u, navegador: n } = await montar({ avisos, navegadorCon });
+    await screen.findByText('Este aparato te avisa');
+    const puesta = { close: vi.fn() };
+    n.puestas.push(puesta);
+    n.registro.pushManager.getSubscription.mockRejectedValueOnce(new Error('x'));
+    await u.click(screen.getByRole('button', { name: 'Quitar' }));
+    expect(await screen.findByText(textos.NO_SE_SABE_SI_SE_QUITARON)).toBeInTheDocument();
+    expect(puesta.close).not.toHaveBeenCalled();
+  });
+
+  // Tocarla lleva al PIN y, después, a su mesa (AC-45.34): quien entre la necesita.
+  it('«Salir» deja puesta la comanda sin atender', async () => {
+    const { avisos, navegadorCon } = recibiendo();
+    const { u, navegador: n } = await montar({ avisos, navegadorCon });
+    await screen.findByText('Este aparato te avisa');
+    const puesta = { close: vi.fn() };
+    n.puestas.push(puesta);
+    await u.click(screen.getByRole('button', { name: 'Salir' }));
+    await screen.findByRole('heading', { name: '¿Quién eres?' });
+    expect(puesta.close).not.toHaveBeenCalled();
+  });
+
   // @ac AC-45.32
   it('«Salir» no quita la suscripción: quien entra después recibe sin activarlos otra vez', async () => {
     const { avisos, navegadorCon } = recibiendo();
