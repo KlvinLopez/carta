@@ -21,7 +21,7 @@ import { anotarEntrada, hayEntradaVigente, olvidarEntrada } from './entradaEnEst
 import { Mesas } from './Mesas';
 import { usePagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
-import { FALTA_AVISAR_QUE_SALISTE, faltaPorAvisar, useSalidaPendiente } from './salidaPendiente';
+import { FALTA_AVISAR_QUE_SALISTE, useSalidaPendiente } from './salidaPendiente';
 import { crearServicioOp, type ServicioOp } from './servicio';
 import { MOTIVO_FIN } from './textos';
 import { Turno } from './Turno';
@@ -64,7 +64,6 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada, aviso
   // o el `fin` de la línea) manda al aviso del aparato, que no es lo mismo.
   // «Salir» olvida esa marca también sin red, así que la cookie que sigue viva no abre el piso (T-4.71).
   const [dentro, setDentro] = useState(() => hayEntradaVigente(slug));
-  const salida = useSalidaPendiente(servicioCrudo);
   const [sinAparato, setSinAparato] = useState(false);
   const [motivo, setMotivo] = useState<string | null>(null);
   const [ciclo, setCiclo] = useState(0);
@@ -111,6 +110,7 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada, aviso
     [servicioCrudo],
   );
 
+  const salida = useSalidaPendiente(servicio);
   const { alEntrar } = salida;
   const servicioDeEntrada = useMemo<ServicioOp>(() => ({ ...servicio, entrar: (...de) => alEntrar(() => servicio.entrar(...de)) }), [servicio, alEntrar]);
   // Sin aparato, la entrada anterior ya no vale: una autorización nueva pide el PIN (AC-41.13).
@@ -124,6 +124,11 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada, aviso
     setDentro(false);
   }, [slug]);
   const alSinAparato = useCallback(() => setSinAparato(true), []);
+  // En el mismo toque: se apunta, se manda y se vuelve a la entrada. Nada de aquí espera a la red (AC-45.32).
+  const cerrarSesion = () => {
+    salida.salir();
+    salir(null);
+  };
 
   // El aparato quedó autorizado (AC-41.2, AC-41.15): sin volver a escanear nada, a la lista de nombres y el teclado de PIN.
   const alAutorizar = () => {
@@ -156,7 +161,7 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada, aviso
         servicio={servicioDeEntrada}
         slug={slug}
         motivo={motivo}
-        pendiente={salida.pendiente ? FALTA_AVISAR_QUE_SALISTE : null}
+        pendiente={salida.fallo ? FALTA_AVISAR_QUE_SALISTE : null}
         onEntrar={() => {
           anotarEntrada(slug);
           setMotivo(null);
@@ -166,7 +171,7 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada, aviso
       />
     );
   }
-  return <Panel key={ciclo} slug={slug} servicio={servicio} avisos={avisos} alerta={alerta} onSalir={salir} onSinAparato={alSinAparato} onSalidaSinAvisar={salida.anotar} />;
+  return <Panel key={ciclo} slug={slug} servicio={servicio} avisos={avisos} alerta={alerta} onSalir={salir} onSinAparato={alSinAparato} onCerrarSesion={cerrarSesion} />;
 }
 
 type Pestana = 'mesas' | 'turno';
@@ -178,10 +183,10 @@ interface PropsPanel {
   alerta: Alerta;
   onSalir: (motivo: string | null) => void;
   onSinAparato: () => void;
-  onSalidaSinAvisar: () => void;
+  onCerrarSesion: () => void;
 }
 
-function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinAparato, onSalidaSinAvisar }: PropsPanel) {
+function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinAparato, onCerrarSesion }: PropsPanel) {
   const [pestana, setPestana] = useState<Pestana>('mesas');
   const [agotado, setAgotado] = useState(false);
   const alFin = useCallback((m: string) => (m === MOTIVO_FIN_APARATO ? onSinAparato() : onSalir(MOTIVO_FIN[m] ?? null)), [onSalir, onSinAparato]);
@@ -206,16 +211,6 @@ function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinA
     if (otroRestaurante) onSalir(null);
   }, [otroRestaurante, onSalir]);
   if (otroRestaurante) return <Cargando texto="Cargando…" />;
-
-  async function cerrarSesion() {
-    try {
-      await servicio.salir();
-    } catch (error) {
-      // Aun así se vuelve a la entrada. Si Carta no contestó, se repite solo (`salidaPendiente.ts`).
-      if (faltaPorAvisar(error)) onSalidaSinAvisar();
-    }
-    onSalir(null);
-  }
 
   if (!piso.mesas) {
     if (piso.aviso) {
@@ -259,7 +254,7 @@ function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinA
           <Boton compacto variante="fantasma" onClick={() => onSalir(null)}>
             Cambiar de persona
           </Boton>
-          <Boton compacto variante="fantasma" onClick={() => void cerrarSesion()}>
+          <Boton compacto variante="fantasma" onClick={onCerrarSesion}>
             Salir
           </Boton>
         </div>
