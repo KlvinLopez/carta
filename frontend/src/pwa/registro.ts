@@ -54,9 +54,22 @@ export function registrarServiceWorker(
 }
 
 /**
- * Deja la app sin worker ni copias: la salida cuando una pestaña vieja pide un trozo que el servidor ya
- * no tiene (ver `recarga.ts`), la marcha atrás si un worker se portara mal y lo que hace el panel al
- * arrancar (`panel.tsx`).
+ * Los workers de avisos (el del dueño y, con T-4.71, el del personal). Sólo atienden `push` y el toque, así que no
+ * sirven nada viejo, y quitarlos se llevaría la suscripción del teléfono: se quedan (ADR-025 §2).
+ */
+const AMBITOS_DE_AVISOS = ['/admin/avisos/', '/staff/avisos/'];
+
+function esDeAvisos(registro: { scope?: string }): boolean {
+  try {
+    return AMBITOS_DE_AVISOS.includes(new URL(registro.scope ?? '').pathname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Deja la app sin worker ni copias, salvo el de avisos: la salida cuando una pestaña vieja pide un trozo que el servidor ya
+ * no tiene (ver `recarga.ts`), la marcha atrás si un worker se portara mal y lo que hace el panel al arrancar (`panel.tsx`).
  */
 export async function liberarServiceWorker(
   navegador: { serviceWorker?: Pick<ServiceWorkerContainer, 'getRegistrations'> } = navigator,
@@ -64,7 +77,7 @@ export async function liberarServiceWorker(
 ): Promise<void> {
   try {
     const registros = (await navegador.serviceWorker?.getRegistrations()) ?? [];
-    await Promise.all(registros.map((r) => r.unregister()));
+    await Promise.all(registros.filter((r) => !esDeAvisos(r)).map((r) => r.unregister()));
     if (almacenes) await Promise.all((await almacenes.keys()).map((k) => almacenes.delete(k)));
   } catch {
     // Mejor recargar con lo que haya que quedarse en blanco.

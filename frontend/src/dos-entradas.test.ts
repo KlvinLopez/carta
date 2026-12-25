@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { ProxyOptions, UserConfig } from 'vite';
 
 import { destinoEnElPanel } from '../scripts/panel-en-desarrollo.mjs';
+import { avisosSinPanel } from '../scripts/sin-panel.mjs';
 
 // `vite.config.ts` es del otro proyecto de TypeScript (tsconfig.node.json): se carga por su ruta, sin que `tsc` lo siga.
 const RUTA = resolve(__dirname, '..', 'vite.config.ts');
@@ -45,6 +46,40 @@ describe('vite.config.ts', () => {
     expect(typeof config.builder?.buildApp).toBe('function');
   });
 
+  // @ac AC-45.28
+  it('la página de avisos y su worker se construyen aparte, sin el panel y con el worker en un solo archivo', () => {
+    expect(config.environments?.avisos?.build).toMatchObject({ emptyOutDir: false, assetsDir: 'panel-assets', rollupOptions: { input: 'avisos.html' } });
+    expect(config.environments?.workerAvisos?.build).toMatchObject({
+      emptyOutDir: false,
+      rollupOptions: { input: 'src/avisos/worker/entrada.ts', output: { format: 'iife', entryFileNames: 'admin/avisos/sw.js' } },
+    });
+  });
+
+  it.each([
+    ['avisos', '/repo/frontend/src/admin/acceso/proveedor.ts', true],
+    ['avisos', '/repo/frontend/src/observabilidad/index.ts', true],
+    ['avisos', '/repo/frontend/node_modules/@firebase/auth/dist/index.js', true],
+    ['workerAvisos', '/repo/frontend/node_modules/@sentry/browser/index.js', true],
+    ['avisos', '/repo/frontend/src/avisos/pagina/PaginaAvisos.tsx', false],
+    ['workerAvisos', '/repo/frontend/src/avisos/worker/worker.ts', false],
+  ])('la guarda de %s con %s', (entorno, modulo, rechaza) => {
+    const guarda = avisosSinPanel() as unknown as {
+      applyToEnvironment: (e: { name: string }) => boolean;
+      generateBundle: (this: { getModuleIds: () => string[]; error: (m: string) => never }) => void;
+    };
+    expect(guarda.applyToEnvironment({ name: entorno })).toBe(true);
+    expect(guarda.applyToEnvironment({ name: 'panel' })).toBe(false);
+    const construir = () =>
+      guarda.generateBundle.call({
+        getModuleIds: () => [modulo],
+        error: (m: string) => {
+          throw new Error(m);
+        },
+      });
+    if (rechaza) expect(construir).toThrow(modulo);
+    else expect(construir).not.toThrow();
+  });
+
   it('la carta se construye con la guarda que rechaza cualquier módulo del panel', () => {
     const nombres = (config.plugins as unknown[]).flat(2).map((p) => (p as { name?: string }).name);
     expect(nombres).toContain('carta-sin-panel-en-la-carta');
@@ -52,12 +87,12 @@ describe('vite.config.ts', () => {
 
   it('construye la carta primero (vacía dist/) y después el panel', async () => {
     const orden: string[] = [];
-    const environments = { client: { name: 'client' }, panel: { name: 'panel' } };
+    const environments = { client: { name: 'client' }, panel: { name: 'panel' }, avisos: { name: 'avisos' }, workerAvisos: { name: 'workerAvisos' } };
     await config.builder!.buildApp!({
       environments,
       build: async (e: { name: string }) => void orden.push(e.name),
     } as never);
-    expect(orden).toEqual(['client', 'panel']);
+    expect(orden).toEqual(['client', 'panel', 'avisos', 'workerAvisos']);
   });
 });
 
@@ -68,6 +103,9 @@ describe('panel-en-desarrollo.mjs', () => {
     ['/admin', { reescribir: '/panel.html' }],
     ['/admin/menu', { reescribir: '/panel.html' }],
     ['/admin/acceso?oobCode=abc', { reescribir: '/panel.html' }],
+    ['/admin/avisos', { redirigir: '/admin/avisos/' }],
+    ['/admin/avisos/', { reescribir: '/avisos.html' }],
+    ['/admin/avisos/app.webmanifest', null],
     ['/api/v1/admin/restaurantes', null],
     ['/src/admin/Area.tsx', null],
     ['/administrador', null],
