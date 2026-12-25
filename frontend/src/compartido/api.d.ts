@@ -4720,7 +4720,7 @@ export interface components {
             mesas: components["schemas"]["MesaOp"][];
             /**
              * Personal Recibe
-             * @description Si a algún aparato del personal le sonaría ahora una comanda sin atender (AC-45.30): autorizado, con los avisos activados y con alguien en turno. Sin decir cuál ni de quién. Con esto y sus propios teléfonos, Pedidos sabe si nadie va a recibir avisos.
+             * @description Si Carta le mandaría ahora a algún aparato del personal el aviso de una comanda sin atender (AC-45.30): autorizado, con los avisos activados y con alguien en turno. Sin decir cuál ni de quién. Con esto y sus propios teléfonos, Pedidos sabe si nadie va a recibir avisos. Que el servicio de avisos se lo rechace (un 403) no se ve aquí.
              */
             personal_recibe: boolean;
         };
