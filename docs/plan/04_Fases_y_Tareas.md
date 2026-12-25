@@ -2275,6 +2275,35 @@ Y dos rojos que no eran de Carta: el trabajo de WebKit murió en el paso que ins
 **Verificar:** `uv run pytest tests/integration/test_op_agotado.py tests/integration/test_aislamiento.py`; vitest de `personal/`; `node frontend/scripts/verificar-personal.mjs` con el paso nuevo; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.83 --estricto`; puerta de calidad. Mutaciones: quitar la frase de la cocina; que tocar el nombre marque agotado; decir «Contiene» sin alérgenos marcados.
 **Marcha atrás:** volver a la versión anterior; no toca la base.
 
+### T-4.89 — El teléfono nota cuando su línea se quedó callada
+**Depende de:** T-4.87 en `master` (el mismo archivo, `canal.ts`) y el sí de Calvin a B42 · **Carriles:** E (`frontend/src/compartido/eventos/`) y H (`frontend/src/admin/pedidos/servicio.ts`, sólo el plazo de sus lecturas); de D, el dato que se publica en `app/schemas/linea.py` · **Modelo:** Opus `xhigh` (concurrencia en el canal de las tres pantallas) · **Cuándo:** antes del piloto; no detiene la v0.3.0
+**Criterios:** AC-40.13 (nuevo; entra a `01_Alcance_v1.md` con el sí a B42)
+
+**Problema.** El servidor manda un latido tras 25 s sin otro mensaje (AC-40.3), pero el teléfono no mira que falte. Si la línea deja de traer datos sin dar un error, la da por sana: no lee, no pasa al modo degradado y no lo dice en la pantalla. Hay un respaldo de 60 s, pero se apaga en cuanto llega el primer latido con versión (`armarRespaldo`, decisión 4.2 del ADR-018). Está igual en `v0.2.0`.
+
+**Medido por la maestra B el 25 de diciembre de 2026** en Chromium, la app del personal contra la API de verdad en local; entra una comanda con la línea ya congelada, una corrida por caso:
+
+| La línea | Antes del primer latido | Después de un latido con versión (lo normal en calma) |
+|---|---|---|
+| Un intermediario deja de pasar datos y no cierra | se ve a los 56.5 s, por el respaldo | no se ve en 6 min; 0 lecturas y ningún aviso |
+| La red pierde todos los paquetes de esa conexión | se ve a los 56.4 s, por el respaldo | se ve a los 7 min 25 s, cuando Chromium cierra la conexión |
+
+Con la línea sana, de 0.2 a 0.3 s. En simulado, una línea que el navegador reconecta solo y nunca manda `hola` se queda igual: `armarPlazoHola` exige `holaEn === null` y nadie lo borra al reconectar. **Datos por conseguir:** cada cuánto pasa en un teléfono de verdad y cuánto tardan Safari y una línea que va por Cloudflare. Se obtienen en staging, dejando sin internet el router con el teléfono en el wifi.
+
+**Entregable**
+1. **Un plazo de silencio en `canal.ts`, 40 s** [supuesto: los 25 s del latido más 15 de margen]. Lo reinicia cualquier mensaje de la línea, y cuenta también desde que se abre o el navegador la reconecta. Al vencer, la línea se da por caída y se recrea por el camino que ya existe (`alFallarLinea`, `recrearTrasLeer`): cerrar, leer y abrir.
+2. **Muchos teléfonos a la vez.** El teléfono no puede saber si se calló su línea o el servidor entero, así que siempre espera al azar dentro de la ventana del `hola`, como tras un corte masivo (ADR-018, punto 8). El informe dice cuántas lecturas y aperturas por segundo da un servidor que se calla de golpe y cuánto suma esa espera al peor caso.
+3. **Una línea que saluda y siempre vuelve a callarse acaba en el modo degradado.** Hoy una línea que vivió más de 30 s cuenta como sana y pone los fallos en cero; una que muere por silencio no: tres seguidas y se pasa a preguntar (AC-40.5). El primer mensaje que no sea `hola` la vuelve a dar por buena.
+4. **Con la página oculta no cuenta nada, y al volver empieza de cero.** Un teléfono que despierta tras un rato dormido hace una lectura y abre una línea, no varias. El plazo se mira con el reloj detenido, adelantado y hacia atrás.
+5. **Los dos números van atados.** El plazo lo impone el servidor (su latido) y lo cuenta el teléfono: se publica en el contrato y una prueba falla si dejan de cuadrar (regla de T-4.33).
+6. **Las lecturas del piso en el panel del dueño llevan plazo.** Las del comensal y del personal vencen a los 15 s; las del panel, nunca: una colgada lo deja tan mudo como la línea.
+7. ADR-018 (puntos 5 y 6) y `02_Arquitectura_v1.md`, al día.
+
+**Fuera de alcance:** cambiar el latido de 25 s y volver al respaldo fijo de 60 s. Tampoco **el doble sonido con un worker atrasado** (una comanda se ve, desaparece un momento y vuelve a sonar; medido en el informe de T-4.87): va en su propia tarea después de ésta, porque cambia cuándo se repite una lectura (AC-40.2). Que las lecturas de `recargar` y `releer` no se corten al ocultar la página se anota, no se corrige.
+**Pruebas primero:** la línea que calla tras un latido y la que reconecta sin `hola`, en rojo con el código de hoy; la que saluda y calla tres veces; mil teléfonos simulados que callan a la vez; oculta y de vuelta. Mutaciones: que el plazo no lo reinicie cada uno de los mensajes, uno por uno; que cuente oculta; sin azar; que el silencio cuente como línea sana.
+**Verificar:** `npm --prefix frontend test`; un paso nuevo en `verificar-eventos.mjs` y otro en `verificar-personal.mjs`, en Chromium y en WebKit, con un intermediario que congela la línea **después de un latido** y comprueba que la congeló: el cambio se ve en menos de 60 s, y sin el arreglo no se ve; con la línea sana, las mismas lecturas que `master`; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.89 --estricto`
+**Marcha atrás:** volver a la versión anterior; no toca la base. Un teléfono con el código de antes ignora el dato nuevo del contrato.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
