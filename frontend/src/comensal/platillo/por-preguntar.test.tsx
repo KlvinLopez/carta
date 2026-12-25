@@ -477,6 +477,76 @@ describe('AC-47.3 · el restaurante lo cambia mientras el platillo está abierto
       expect(contiene()).toBe('Contiene: Huevo');
     });
 
+    // Una marca que avisa se suma; una etiqueta que tranquiliza va al revés: sólo si la traen todas las versiones dichas.
+    describe('la etiqueta que tranquiliza', () => {
+      const etiquetas = () => ['Sin gluten', 'Vegano', 'Vegetariano', 'Sin lactosa', 'Picante', 'Temporada'].filter((t) => within(capa()).queryByText(t));
+
+      it.each(NO_CONTESTA)('la que el servidor ya había quitado no vuelve con un menú viejo; las otras dos salen del menú (%s)', async (_, error) => {
+        const m = await abierto({ etiquetas: ['temporada'] });
+        m.cambia({ etiquetas: ['sin_gluten', 'vegano', 'vegetariano', 'sin_lactosa', 'picante'] }, 'menu');
+        await sinRespuesta(m, error, () => expect(etiquetas()).toEqual(['Picante']));
+      });
+
+      it.each(NO_CONTESTA)('la que quita el menú se va de inmediato, y la que sigue en todos se queda (%s)', async (_, error) => {
+        const m = await abierto({ etiquetas: ['sin_gluten', 'vegano'] });
+        expect(etiquetas()).toEqual(['Sin gluten', 'Vegano']);
+        m.cambia({ etiquetas: ['vegano'] }, 'menu');
+        await sinRespuesta(m, error, () => expect(etiquetas()).toEqual(['Vegano']));
+      });
+
+      it('la que quitó un menú no vuelve con el siguiente, aunque el servidor la hubiera dicho antes', async () => {
+        const m = await abierto({ etiquetas: ['sin_gluten'] });
+        m.detalle.retener();
+        m.cambia({ etiquetas: [] }, 'menu');
+        await m.relee();
+        m.cambia({ descripcion: 'Con sal' }, 'menu'); // con «Sin gluten» otra vez
+        await m.relee();
+        expect(within(capa()).getByText('Con sal')).toBeInTheDocument();
+        expect(etiquetas()).toEqual([]);
+      });
+
+      it.each([
+        ['la confirma', ['sin_gluten'], ['Sin gluten']],
+        ['no la confirma', [], []],
+      ])('la añadida espera al servidor, y manda él: %s', async (_, delServidor, salen) => {
+        const m = await abierto({ etiquetas: [] });
+        m.cambia({ etiquetas: delServidor });
+        m.cambia({ etiquetas: ['sin_gluten'] }, 'menu');
+        const soltar = m.detalle.retener();
+        await m.relee();
+        expect(m.detalle.llamadas).toHaveLength(2);
+        expect(etiquetas()).toEqual([]);
+        soltar();
+        await asentar();
+        expect(etiquetas()).toEqual(salen);
+      });
+
+      it('antes de la primera respuesta se enseñan las del menú, que es todo lo dicho', async () => {
+        montarSesion(rutaPlatillo(ID), { ...lasDos(carta({ etiquetas: ['sin_gluten', 'temporada'] })), retener: ['detalle'] });
+        await titulo();
+        expect(etiquetas()).toEqual(['Sin gluten', 'Temporada']);
+      });
+    });
+
+    // Lo dijo el servidor, no una copia: con el platillo abierto, un menú que todavía lo trae no lo devuelve.
+    it('un 404 es definitivo: un cambio del menú ni vuelve a preguntar ni lo pinta', async () => {
+      const m = await abierto({ descripcion: 'Con sal' });
+      m.detalle.fallarUnaVez(errorSimulado(404, 'PLATILLO_NO_ENCONTRADO'));
+      m.cambia({ descripcion: 'Con queso' }, 'menu');
+      await m.relee();
+      const yaNoEsta = screen.getByRole('heading', { name: 'Este platillo ya no está en el menú' });
+      expect(m.detalle.llamadas).toHaveLength(2);
+      const soltar = m.detalle.retener();
+      m.cambia({ descripcion: 'Con crema' }, 'menu');
+      await m.relee();
+      expect(yaNoEsta).toBeInTheDocument();
+      expect(within(capa()).queryByText('Con crema')).toBeNull();
+      soltar();
+      await asentar();
+      expect(yaNoEsta).toBeInTheDocument();
+      expect(m.detalle.llamadas).toHaveLength(2);
+    });
+
     // @ac AC-47.3
     it('ni antes de que conteste la primera vez', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });

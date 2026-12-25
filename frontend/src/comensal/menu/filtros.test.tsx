@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { act, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { cumpleFiltros, CLAVE_FILTROS, almacenFiltrosLocal, leerFiltros, mismosFiltros, nombreDeClave } from './filtros';
+import contrato from '../../mocks/openapi.json';
+import { cumpleFiltros, CLAVE_FILTROS, ETIQUETAS_COMUNES, almacenFiltrosLocal, leerFiltros, mismosFiltros, nombreDeClave, tranquiliza } from './filtros';
 import { crearMenuSemilla } from '../../mocks/servicioMenuComensalSimulado';
 import { montarMenu, nombresEnLista } from './utilesPrueba';
 
@@ -46,6 +50,24 @@ describe('filtros: lógica', () => {
     expect(nombreDeClave('sin_gluten')).toBe('Sin gluten');
     expect(nombreDeClave('hoja_santa')).toBe('Hoja santa');
     expect(typeof nombreDeClave('__proto__')).toBe('string');
+  });
+
+  // Una etiqueta nueva de Carta entra aquí a propósito: quien la añada dice si le asegura algo a quien la lee (T-4.91).
+  it('cada etiqueta que Carta propone está clasificada, y la que escriba el restaurante tranquiliza', () => {
+    const lector = readFileSync(resolve(process.cwd(), '../app/services/importacion_menu.py'), 'utf8').replace(/\\\r?\n/g, '');
+    const delLector = /; etiquetas: ([^)]+)\)/.exec(lector)![1]!.split(',').map((x) => x.trim());
+    const { PlatilloPublico, PlatilloDetalle, PlatilloCrear } = contrato.components.schemas;
+    // Hoy el contrato admite cualquier texto. Si pasa a una lista cerrada, sus valores entran en la cuenta.
+    const delContrato = [PlatilloPublico, PlatilloDetalle, PlatilloCrear].flatMap((s) => (s.properties.etiquetas.items as { enum?: string[] }).enum ?? []);
+    const todas = [...ETIQUETAS_COMUNES, ...delLector, ...delContrato];
+    expect(Object.fromEntries(todas.map((etiqueta) => [etiqueta, tranquiliza(etiqueta)]))).toEqual({
+      sin_gluten: true,
+      vegetariano: true,
+      vegano: true,
+      picante: false,
+      temporada: false,
+    });
+    expect(['sin_lactosa', 'Apto para celíacos', 'Sin gluten', 'Picante'].map(tranquiliza)).toEqual([true, true, true, false]);
   });
 });
 

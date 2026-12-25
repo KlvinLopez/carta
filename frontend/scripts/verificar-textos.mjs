@@ -537,11 +537,17 @@ async function main() {
     // @ac AC-47.3
     comprobar('con el teclado se llega a los avisos del pie y se recorren', alcanzada && (await esperarA(() => cajaDelPie.evaluate((el) => el.scrollTop > 0), { plazo: 3000 })), alcanzada ? 'las flechas no la mueven' : 'el tabulador no llega');
     // Enlace directo con el menú caído: contesta el detalle. Al volver la red llega un menú atrasado, sin lo que el detalle ya
-    // dijo, y el servidor tarda en contestar otra vez (T-4.91).
+    // dijo y con un «Sin gluten» que el detalle ya no traía, y el servidor tarda en contestar otra vez (T-4.91).
     let caido = true;
     let contesta;
     const enCamino = new Promise((listo) => (contesta = listo));
-    await alergico.route('**/api/v1/p/menu/*', (ruta) => (caido ? ruta.abort() : ruta.continue()));
+    await alergico.route('**/api/v1/p/menu/*', async (ruta) => {
+      if (caido) return ruta.abort();
+      const response = await ruta.fetch();
+      const json = await response.json();
+      json.categorias.flatMap((c) => c.platillos).find((p) => p.id === conCinco.id).etiquetas = ['sin_gluten'];
+      return ruta.fulfill({ response, json });
+    });
     await alergico.route(`**/api/v1/p/platillos/${conCinco.id}`, async (ruta) => {
       if (!caido) return enCamino.then(() => ruta.continue());
       const response = await ruta.fetch();
@@ -560,6 +566,7 @@ async function main() {
         const texto = capa.textContent;
         for (const dicho of ['Contiene: Huevo', 'Dice "pan": pregunta']) if (!texto.includes(dicho)) window.calladas.push(`se quitó «${dicho}»`);
         if (/no declaró/.test(texto)) window.calladas.push('se leyó «no declaró»');
+        if (texto.includes('Sin gluten')) window.calladas.push('volvió «Sin gluten»');
       };
       new MutationObserver(mirar).observe(capa, { subtree: true, childList: true, characterData: true });
       window.elMismoTitulo = document.getElementById('titulo-platillo');
@@ -569,7 +576,7 @@ async function main() {
     await alergico.locator('article').filter({ has: alergico.locator('#titulo-platillo') }).getByText(CINCO.descripcion).waitFor(); // ya llegó
     const calladas = [...new Set(await alergico.evaluate(() => window.calladas))];
     // @ac AC-47.3
-    comprobar('con el platillo abierto llega un menú atrasado: nada de lo que ya se dijo se quita mientras el servidor no contesta', calladas.length === 0, calladas.join('; '));
+    comprobar('con el platillo abierto llega un menú atrasado: nada de lo que ya se dijo se quita ni vuelve «Sin gluten» mientras el servidor no contesta', calladas.length === 0, calladas.join('; '));
     const laMisma = await alergico.evaluate(() =>
       [
         window.elMismoTitulo !== document.getElementById('titulo-platillo') && 'se volvió a montar',

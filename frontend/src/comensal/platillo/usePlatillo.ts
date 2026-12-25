@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { ErrorApi } from '../../compartido/http';
 import { claseDeError, type ClaseError } from '../entrada/errores';
+import { tranquiliza } from '../menu/filtros';
 import type { PlatilloPublico } from '../menu/servicioMenu';
 import { ID_PLATILLO, type PlatilloDetalle, type ServicioPlatillo } from './servicioPlatillo';
 
@@ -48,7 +49,8 @@ function loQueDice({ disponible: _, ...platillo }: Visto): string {
  * Con el platillo abierto el menú se vuelve a leer (AC-04.4). Si trae de este platillo algo que el detalle no decía, se
  * pinta y se le pregunta otra vez al servidor. **Mientras no conteste, lo que trae el menú suma y no quita**: cada worker
  * guarda el menú hasta 30 s, así que después de uno nuevo puede llegar uno viejo, y quitaría de la pantalla un alérgeno
- * que ya se había dicho (T-4.91). Sólo la respuesta del servidor quita algo.
+ * que ya se había dicho (T-4.91). Sólo la respuesta del servidor quita algo. Una etiqueta que tranquiliza («Sin gluten») va
+ * al revés: sale sólo si la traen todas las versiones dichas, y la que se añade espera a que el servidor la confirme.
  */
 export function usePlatillo({ id, servicio, enMemoria = null, alLeerElMenu }: OpcionesPlatillo): { estado: EstadoPlatillo; reintentar: () => void } {
   const idValido = ID_PLATILLO.test(id);
@@ -133,7 +135,11 @@ export function usePlatillo({ id, servicio, enMemoria = null, alLeerElMenu }: Op
   else if (enMemoria) {
     estado = {
       fase: 'listo',
-      platillo: { ...enMemoria, alergenos: dicho.at(-1)?.alergenos ?? [] },
+      platillo: {
+        ...enMemoria,
+        alergenos: dicho.at(-1)?.alergenos ?? [],
+        etiquetas: enMemoria.etiquetas.filter((etiqueta) => !tranquiliza(etiqueta) || dicho.every((d) => d.etiquetas.includes(etiqueta))),
+      },
       dicho,
       confirmado: respuesta?.tipo === 'fallo',
       // Si falla al releer no se avisa: nada de lo que se había dicho se quitó, y se pregunta otra vez con el siguiente menú.

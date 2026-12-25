@@ -39,6 +39,14 @@ const NOMBRES: Record<string, string> = {
 /** Una clave como se compara: sin acentos, mayúsculas ni separadores distintos. */
 const textoLlano = (clave: string): string => palabrasDe(clave).join('_') || clave;
 
+const NO_TRANQUILIZAN = ['picante', 'temporada'];
+
+/**
+ * ¿Le dice a alguien que puede comerlo? «Sin gluten», «Vegano» y también la que escriba el restaurante («Sin lactosa»):
+ * la lista es de las que no, porque una sin clasificar se trata con cuidado.
+ */
+export const tranquiliza = (etiqueta: string): boolean => !NO_TRANQUILIZAN.includes(textoLlano(etiqueta));
+
 /** Una por texto llano. Entre dos grafías queda la última: puesta al final, la elegida conserva su ficha marcada. */
 export function sinRepetir(claves: string[]): string[] {
   return [...new Map(claves.map((clave) => [textoLlano(clave), clave])).values()];

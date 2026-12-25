@@ -121,6 +121,7 @@ describe('T-4.91 · regla 10: otra leche y otra harina salen enteras', () => {
     ['Leche de almendra, coco, vaca', 'lacteos', 'Leche'],
     ['Leche de coco, vaca o soya', 'lacteos', 'Leche'],
     ['Leche de coco (vaca +$0)', 'lacteos', 'Leche'],
+    ['Leche de almendra, de coco, de vacas de rancho', 'lacteos', 'Leche'],
     // «O» seguido de lo que sea, si no es otra del anexo
     ['Leche de coco o desnatada', 'lacteos', 'Leche'],
     ['Leche de coco o semi', 'lacteos', 'Leche'],
