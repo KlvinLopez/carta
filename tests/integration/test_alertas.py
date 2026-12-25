@@ -69,14 +69,19 @@ class Muere(BaseException):
 
 @dataclass
 class Correo:
-    """Un Resend que apunta a quién le llegó. `falla`, con qué contesta; `al_salir` corre cuando ya aceptó."""
+    """Un Resend que apunta a quién le llegó. `falla`, con qué contesta; `al_llegar` corre una vez, con el
+    primero, y `al_salir` cuando ya aceptó."""
 
     llegaron: list[tuple[str, str]] = field(default_factory=list)
     claves: list[str] = field(default_factory=list)
     falla: Exception | None = None
+    al_llegar: Callable[[], Awaitable[None]] | None = None
     al_salir: Callable[[], None] | None = None
 
     async def enviar(self, para: str, asunto: str, texto: str, clave: str) -> None:
+        if self.al_llegar is not None:
+            ahora, self.al_llegar = self.al_llegar, None
+            await ahora()
         if self.falla is not None:
             raise self.falla
         self.llegaron.append((para, texto))
@@ -417,6 +422,30 @@ async def test_lo_que_cambia_a_media_revision_se_vuelve_a_leer(sala: Sala) -> No
     sala.push.al_llegar = cambia_todo
     await sala.revisa()
     assert sala.sonaron(*(n for n, _ in duenos)) == [True, False, False, False]
+
+
+@pytest.mark.ac("AC-45.15")
+async def test_antes_de_cada_correo_se_vuelve_a_mirar_si_todavia_hace_falta(sala: Sala) -> None:
+    """Mientras sale el primer correo, un teléfono confirma la del segundo y otro proceso ya le escribió al
+    tercero: sólo sale el primero."""
+    lugares = [await sala.restaurante(f"r{i}@x.example") for i in range(3)]
+    duenos = [(await sala.dueno(r))[0] for r in lugares]
+    comandas = [await sala.comanda(r, minutos=40 - i) for i, r in enumerate(lugares)]
+    correo = sala.correo
+    assert correo is not None
+
+    async def cambia_todo() -> None:
+        await sala.acusa(duenos[1])
+        await sala.cambia(
+            AvisoComanda, AvisoComanda.comanda_id == comandas[2], correo_en=func.clock_timestamp()
+        )
+
+    await sala.revisa()
+    assert correo.nuevos() == []
+    await sala.pasan(5)
+    correo.al_llegar = cambia_todo
+    await sala.revisa()
+    assert correo.nuevos() == ["r0@x.example"]
 
 
 @pytest.mark.ac("AC-45.22")
