@@ -28,7 +28,7 @@ import { DE_GOOGLE_CODIGO } from './google.mjs';
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 56;
+const PASOS = 57;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -490,6 +490,9 @@ async function main() {
     await mirar('los pedidos: una mesa', duena, ['persona', ...loDeLaMesa]);
     await duena.goto(`${origenPanel}/admin/ajustes`);
     await mirar('los ajustes', duena, ['restaurante', 'direccion', 'telefono', 'correo', 'logo']);
+    await duena.getByRole('button', { name: 'Conectar un iPhone' }).click();
+    await mirar('la hoja para conectar un iPhone', duena, ['restaurante']);
+    await duena.keyboard.press('Escape');
     await duena.getByRole('button', { name: /^Dar de baja / }).click();
     await mirar('la hoja de la baja', duena, ['restaurante']);
 

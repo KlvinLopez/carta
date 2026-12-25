@@ -19,7 +19,7 @@ import { useRestauranteActivo } from './RestauranteActivo';
  * cómo volver a abrir y su carta. Ningún texto promete una fecha ni habla de pedir el borrado (AC-44.6).
  */
 export function RestauranteCerrado({ baja }: { baja: Baja }) {
-  const { api, salir } = useSesion();
+  const { api, salir, saliendo } = useSesion();
   const { recargar } = useRestauranteActivo();
   const servicio = useMemo(() => crearServicioBaja(api), [api]);
   const [abriendo, setAbriendo] = useState(false);
@@ -101,7 +101,7 @@ export function RestauranteCerrado({ baja }: { baja: Baja }) {
         >
           Crear otro restaurante
         </Link>
-        <Boton variante="fantasma" compacto onClick={() => void salir()}>
+        <Boton variante="fantasma" compacto conservarFoco cargando={saliendo} onClick={() => void salir()}>
           Salir
         </Boton>
       </div>

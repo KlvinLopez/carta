@@ -6,13 +6,15 @@ import { defineConfig } from 'vitest/config';
 import { entradasDelArmazon } from './scripts/armazon.mjs';
 import { hostParaLaApi, panelEnDesarrollo } from './scripts/panel-en-desarrollo.mjs';
 import { sinMocksEnProduccion } from './scripts/sin-mocks.mjs';
-import { sinPanelEnLaCarta } from './scripts/sin-panel.mjs';
+import { avisosSinPanel, sinPanelEnLaCarta } from './scripts/sin-panel.mjs';
 
 // Dos páginas en el mismo build, cada una para su dirección (ADR-023 §4):
 //  - `index.html`, la carta (`/m` y `/staff`). El personal entra con React.lazy (su propio trozo); el área del
 //    comensal va en la entrada (T-2.5, AC-01.1): como React.lazy costaba un salto de red más en la carga en frío del
 //    90 % del tráfico.
 //  - `panel.html`, el panel (`/admin`), sin manifiesto ni service worker.
+//  - `avisos.html`, «Carta Avisos» (`/admin/avisos/`, ADR-025 §2), con su manifiesto (`public/admin/avisos/`) y su worker,
+//    que se construye solo en `admin/avisos/sw.js`: un archivo sin imports, que no escucha `fetch` ni guarda nada.
 // Cada página se construye en su propio pase (`environments`): en uno solo, lo que comparten (React, el router, los
 // componentes) saldría en trozos aparte y la carta pasaría de 3 archivos iniciales a 4 o más. No comparten caché del
 // navegador (son dos orígenes), así que repetirlo no le cuesta nada a nadie.
@@ -51,6 +53,7 @@ export default defineConfig({
     react(),
     sinMocksEnProduccion(),
     sinPanelEnLaCarta(),
+    avisosSinPanel(),
     panelEnDesarrollo(),
     // Service worker (T-2.7): `src/sw.ts` con Workbox; el plugin sólo lo compila e inyecta la lista de
     // precarga. Sin registro automático (la CSP no admite scripts en línea; registra `src/pwa/registro.ts`),
@@ -82,12 +85,34 @@ export default defineConfig({
         rollupOptions: { input: 'panel.html', output: { chunkFileNames: nombreDeTrozo(CARPETA_DEL_PANEL) } },
       },
     },
+    // La página de avisos es del panel (misma dirección y misma carpeta de trozos), pero se construye aparte: no debe
+    // compartir trozos con él, o bajaría con ella lo del panel.
+    avisos: {
+      consumer: 'client',
+      build: {
+        emptyOutDir: false,
+        copyPublicDir: false,
+        assetsDir: CARPETA_DEL_PANEL,
+        rollupOptions: { input: 'avisos.html', output: { chunkFileNames: nombreDeTrozo(CARPETA_DEL_PANEL) } },
+      },
+    },
+    workerAvisos: {
+      consumer: 'client',
+      build: {
+        emptyOutDir: false,
+        copyPublicDir: false,
+        modulePreload: false,
+        rollupOptions: { input: 'src/avisos/worker/entrada.ts', output: { format: 'iife', entryFileNames: 'admin/avisos/sw.js' } },
+      },
+    },
   },
   builder: {
     // La carta primero: vacía `dist/` y deja el worker hecho antes de que exista nada del panel.
     async buildApp(constructor) {
       await constructor.build(constructor.environments.client!);
       await constructor.build(constructor.environments.panel!);
+      await constructor.build(constructor.environments.avisos!);
+      await constructor.build(constructor.environments.workerAvisos!);
     },
   },
   build: {

@@ -27,3 +27,21 @@ export function sinPanelEnLaCarta() {
     },
   };
 }
+
+// «Carta Avisos» no tiene sesión: ni Firebase, ni Sentry, ni nada del panel (ADR-025 §2). Lo mismo su worker.
+const NO_EN_AVISOS = /[\\/]src[\\/](?:admin|observabilidad)[\\/]|[\\/]node_modules[\\/](?:@firebase|firebase|@sentry)[\\/]/;
+
+/** Plugin de Vite: rechaza el build de la página de avisos o de su worker si traen algo de eso. */
+export function avisosSinPanel() {
+  return {
+    name: 'carta-avisos-sin-panel',
+    apply: 'build',
+    applyToEnvironment: (entorno) => entorno.name === 'avisos' || entorno.name === 'workerAvisos',
+    generateBundle() {
+      const culpables = [...this.getModuleIds()].filter((id) => NO_EN_AVISOS.test(id));
+      if (culpables.length > 0) {
+        this.error(`La página de avisos trae lo que no debe (ADR-025 §2): ${culpables.slice(0, 10).join('; ')}`);
+      }
+    },
+  };
+}
