@@ -494,10 +494,10 @@ async function noche() {
       persona.pagina.on('response', (r) => {
         if (r.request().method() !== 'GET' || r.status() !== 200 || new URL(r.url()).pathname !== '/api/v1/p/sesion') return;
         lecturas.push(
-          r
-            .json()
+          // Con plazo: el cuerpo de una respuesta que se corta a la mitad puede no llegar ni fallar nunca.
+          conPlazoDeNoche(r.json(), `el cuerpo de una lectura de ${quien}`)
             .then((m) => ({ quien, sesion: m.id, mesa: m.mesa.numero, yo: m.yo, miembros: m.miembros.map((x) => x.id), comandas: (m.comandas ?? []).map((x) => x.id) }))
-            .catch(() => null), // la página se fue antes de entregar el cuerpo
+            .catch(() => null), // la página se fue, o la señal se cortó, antes de entregar el cuerpo
         );
       });
       // El aviso «Entró X» tapa la parte de arriba: la persona toca «Está bien», como haría cualquiera. Con una hoja abierta
@@ -1176,7 +1176,7 @@ async function noche() {
       telefonos: new Map(comensales.map((c) => [c.quien, { numero: c.numero, propios: c.lugares ?? [], companeros: deLaMesa(c.mesa).map((x) => x.miembro) }])),
     });
     comprobar(
-      `cada teléfono recibió sólo lo de su mesa (${recibidas.length} respuestas de GET /p/sesion)`,
+      `cada teléfono recibió sólo lo de su mesa (${recibidas.length} respuestas de GET /p/sesion; ${lecturas.length - recibidas.length} sin cuerpo)`,
       vistas.bien,
       [
         ...vistas.ajenas.map((a) => `${a.quien}: ${a.fallos.join(', ')}${a.veces > 1 ? ` ×${a.veces}` : ''} · captura ${vigia.capturar(comensales.find((c) => c.quien === a.quien).pagina, `mesa-ajena-${a.quien}`)}`),
