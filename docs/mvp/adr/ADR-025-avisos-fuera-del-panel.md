@@ -193,7 +193,7 @@ Cada teléfono responde sólo por sí mismo. Un fallo que no sea 404 ni 410 da u
 - **Lo que no gasta de la base lo frena la memoria de cada proceso** [supuestos]: 3 direcciones que Resend no acepta por cuenta en 24 horas, 3 repeticiones de un envío que no se sabe si salió y 6 llamadas por minuto entre todos.
 - **No garantizan caber en los 100 diarios de Resend:** 80 de alertas, 24 del resumen a Carta, 15 de éstos y 15 de bajas (ADR-024 §5) son **134** aunque revise un solo proceso. La cuenta es una y vive en la cabecera de `alertas.py`. Éstos se cuentan en la base; los demás, por proceso, así que con dos pueden ser más. Las notificaciones no dependen de esa cuota.
 
-**Si el correo cambia o lo rechazan**, a los teléfonos les llega una notificación.
+**Si el correo cambia, o lo rechazan la primera vez y sigue siendo el de ahora**, a los teléfonos les llega una notificación.
 
 ### 8. Encender y volver atrás
 
