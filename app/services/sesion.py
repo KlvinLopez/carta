@@ -83,7 +83,7 @@ from app.db.models import (
 )
 from app.services import analitica
 from app.services.alertas import Vigilante
-from app.services.listas_fijas import no_en_fijos
+from app.services.listas_fijas import en_fijos, no_en_fijos
 
 if TYPE_CHECKING:
     from app.services.assets import Almacen
@@ -1168,7 +1168,7 @@ async def cerrar_huerfanas(sesion: AsyncSession, *, lote: int = LOTE_CIERRE) -> 
     candidatas = (
         select(SesionGrupal.id)
         .where(
-            SesionGrupal.estado.in_(ESTADOS_VIVOS),
+            en_fijos(SesionGrupal.estado, ESTADOS_VIVOS),
             or_(
                 SesionGrupal.mesa_id.in_(select(Mesa.id).where(Mesa.activa.is_(False))),
                 SesionGrupal.restaurante_id.in_(

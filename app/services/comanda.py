@@ -103,7 +103,7 @@ from app.services import aparatos, avisos, ciclo, entrada, menu, personal, sin_m
 from app.services import permisos as permisos_rol
 from app.services import sesion as servicio_sesion
 from app.services.analitica import zona_de
-from app.services.listas_fijas import en_fijos
+from app.services.listas_fijas import en_fijos, no_en_fijos
 
 _SLUG = re.compile(PATRON_SLUG)
 log = logging.getLogger("carta.comanda")
@@ -687,7 +687,7 @@ _SQL_LLAVES = select(
 ).where(
     LlaveMesa.restaurante_id == bindparam("rid"),
     _en_lista(LlaveMesa.mesa_id, "mesas"),
-    LlaveMesa.dada_por != "comensal",
+    no_en_fijos(LlaveMesa.dada_por, ("comensal",)),
     LlaveMesa.sustituida_en.is_(None),
     LlaveMesa.vence_en > func.clock_timestamp(),
 )
@@ -1536,8 +1536,8 @@ async def _telefonos_en_la_mesa(sesion: AsyncSession, sesion_ids: set[UUID]) -> 
         .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
         .where(
             MiembroSesion.sesion_id.in_(sesion_ids),
-            SesionGrupal.estado.in_(ESTADOS_VIVOS),
-            MiembroSesion.estado.not_in(ESTADOS_SIN_LUGAR),
+            en_fijos(SesionGrupal.estado, ESTADOS_VIVOS),
+            no_en_fijos(MiembroSesion.estado, ESTADOS_SIN_LUGAR),
         )
         .group_by(MiembroSesion.sesion_id)
     )
@@ -1545,7 +1545,7 @@ async def _telefonos_en_la_mesa(sesion: AsyncSession, sesion_ids: set[UUID]) -> 
     vivas = (
         await sesion.scalars(
             select(SesionGrupal.id).where(
-                SesionGrupal.id.in_(sesion_ids), SesionGrupal.estado.in_(ESTADOS_VIVOS)
+                SesionGrupal.id.in_(sesion_ids), en_fijos(SesionGrupal.estado, ESTADOS_VIVOS)
             )
         )
     ).all()
@@ -1592,8 +1592,11 @@ async def comandas_pendientes(
         ).all()
         comandas = sorted(recientes, key=lambda c: (c.creada_en, str(c.id)))
     else:
-        pedidos = ESTADOS_PENDIENTES if estado is None else (EstadoComanda(estado),)
-        consulta = consulta.where(Comanda.estado.in_(pedidos))
+        consulta = consulta.where(
+            en_fijos(Comanda.estado, ESTADOS_PENDIENTES)
+            if estado is None
+            else Comanda.estado.in_((EstadoComanda(estado),))  # llega en la petición: un parámetro
+        )
         if estado != EstadoComanda.cancelada.value:
             consulta = consulta.join(SesionGrupal, SesionGrupal.id == Comanda.sesion_id).where(
                 SesionGrupal.restaurante_id == restaurante_id,
