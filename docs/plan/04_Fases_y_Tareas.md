@@ -1981,6 +1981,28 @@ El 500 no se puede provocar en un sitio publicado: lo cubre la prueba de T-4.39.
 **Verificar:** `npm --prefix frontend test`, `node frontend/scripts/noche.mjs` en verde y sin conocidos, y el caso del punto 1 con el procesador frenado.
 **Marcha atrás:** revertir el commit; no toca el servidor ni datos.
 
+### T-4.76 — Un alérgeno, un nombre, y nada escrito se pierde al guardar
+**Depende de:** nada · **Carril:** frontend (`frontend/src/comensal/menu/{filtros.ts,Menu.tsx}` y sus pruebas, `frontend/src/admin/alta/{EditorChips,PasoRevision,Asistente}.tsx`, `frontend/src/admin/menu/EditorPlatillo.tsx`) · **Modelo:** Sonnet `high`; una lente adversarial en Opus `xhigh`, porque el daño es a la salud de alguien · **Cuándo:** antes de v0.3.0, delante de lo demás
+**Criterios:** AC-05.2, AC-16.1, AC-25.3
+
+**Problema.** Dos fallos que ya están en `v0.2.0`, encontrados al escribir la Spec 009 y reproducidos el 25 de diciembre:
+1. **El filtro de nueces no quita las nueces.** El lector del PDF sugiere la clave `nueces` (`app/services/importacion_menu.py`) y el filtro del comensal ofrece `frutos_secos`. `cumpleFiltros` compara claves exactas: con «Nueces y frutos secos» puesto, el flan de cajeta marcado `nueces` sigue a la vista. En una carta importada salen dos opciones que dicen casi lo mismo y cada una quita la mitad.
+2. **Un alérgeno a medio escribir se pierde.** El texto vive sólo dentro de `EditorChips`. Quien escribe «cacahuate» y toca Guardar sin «Agregar» guarda el platillo sin él, la hoja se cierra y nadie lo dice.
+
+**Entregable:**
+1. **Una tabla cerrada en el teléfono** que dice qué claves caen en cada opción del filtro. Además de `nueces` = `frutos_secos`, singulares, plurales y lo que un dueño escribe a mano: `nuez`, `almendra`, `pistache`, `avellana` en frutos secos; `leche`, `queso`, `crema` en lácteos; `trigo` en gluten; `camaron`, `pulpo` en mariscos; `huevos`, `cacahuates`, `soja`, `sesamo` (con `ajonjoli`). Entra lo que es ese alérgeno o lo lleva siempre, no nombres de platillos («mole», «milanesa»).
+2. **Ante la duda se oculta de más, nunca de menos.** Una clave de varias palabras cae en la opción de cualquiera de sus palabras (`queso_fresco` en lácteos; `crema_de_cacahuate` en las dos). Se compara sin acentos, mayúsculas ni espacios. Lo que no está en la tabla sigue saliendo como su propia opción, como hoy. Ajonjolí y cacahuate no se juntan con los frutos secos: son alergias distintas.
+3. **El grupo es sólo del filtro.** La tarjeta y el detalle enseñan lo que declaró el restaurante («Nueces», «Almendra»), no el nombre del grupo.
+4. **Un filtro ya guardado en el teléfono sigue valiendo:** quien tenía `nueces` queda con «Nueces y frutos secos» puesto, contado una sola vez. No cambia la clave de almacenamiento ni sale nada del teléfono (regla dura 10).
+5. **Lo escrito sin «Agregar» cuenta,** para alérgenos y etiquetas, en el editor y en la revisión del PDF. Si no se puede usar («🥜») o no cabe, no se guarda en silencio: lo dice junto al campo y la hoja o el paso se quedan. Vale en todas las salidas: guardar; cerrar la hoja (Escape, el fondo, «Cancelar»: cuenta como cambio sin guardar); ir a la foto o a «¿Descartar los cambios?» y volver; pasar de paso; y ocultar los platillos de una categoría en la revisión, que hoy desmonta el campo.
+6. **La red para que no vuelva.** Una prueba lee del texto que se le manda al modelo la lista de alérgenos que puede sugerir, y falla si alguno no cae en una opción del filtro o si dos opciones quieren decir lo mismo. Ese texto no cambia en esta tarea.
+7. **Qué ve quien filtra «Gluten»** en un platillo con el alérgeno `gluten` y la etiqueta `sin_gluten`, y quien pide la etiqueta «Sin gluten». Sólo se dice en la fila de 04 §11: si es un fallo, no se arregla aquí.
+
+**Fuera de alcance:** la Spec 009 (avisar de lo escrito y no marcado, cambiar los textos del detalle), `app/`, `migrations/`, el contrato y los datos ya guardados.
+**Pruebas primero,** marcadas con su criterio (`// @ac`), y cada una vista en rojo con el código de hoy. Mutaciones: quitar una clave de la tabla; volver a comparar claves exactas; perder el texto pendiente en cada una de las salidas del punto 5, una por una.
+**Verificar:** `npm --prefix frontend test && npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.76 --estricto`; `node frontend/scripts/verificar-textos.mjs`.
+**Marcha atrás:** volver a la versión anterior; no toca la base ni lo guardado en el teléfono.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
