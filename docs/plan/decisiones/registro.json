@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-25",
-  "actualizado_texto": "25 de diciembre de 2026: no hay preguntas abiertas. Sentry ya recibe los errores de staging, sin dirección IP ni lugar, y la maestra puede ajustar HetrixTools con tu llave: el vigía de producción ya te avisa también por Telegram. Una comanda olvidada le va a sonar primero al personal y después al dueño, sin correo (B31): ya se está construyendo. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15).",
-  "edicion": "2026-12-25-1",
+  "actualizado_texto": "25 de diciembre de 2026: hay una pregunta nueva, sin prisa: cuánto se guarda una carta que se subió y nadie confirmó (B32). El servidor que avisa al teléfono del dueño ya está en staging, apagado; las pantallas para conectarlo y los avisos del personal están en revisión. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
+  "edicion": "2026-12-25-2",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -323,9 +323,87 @@
       "archivo": "prototipo/js/admin-ops.jsx",
       "contiene": "Alerta inmediata si una mesa pasa de 25 min"
     },
-    {"tarjeta": "B31", "archivo": "frontend/public/manifest.webmanifest", "contiene": "\"start_url\": \"/\""}
+    {"tarjeta": "B31", "archivo": "frontend/public/manifest.webmanifest", "contiene": "\"start_url\": \"/\""},
+    {
+      "tarjeta": "B32",
+      "archivo": "frontend/src/admin/ajustes/HojaBaja.tsx",
+      "contiene": "Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos."
+    }
   ],
   "tarjetas": [
+    {
+      "id": "B32", "seccion": "decidir", "grupo": "datos",
+      "corto": "Una carta subida y sin confirmar: ¿cuánto se guarda?",
+      "titulo": "Un dueño sube su carta y nunca la confirma: ¿cuándo se borra ese PDF?",
+      "cuando": "Antes del piloto; no detiene nada",
+      "escena": {
+        "titulo": "Marzo. Un dueño prueba Carta y no termina",
+        "pasos": [
+          {
+            "a": "dueno",
+            "como": "Don Beto, dueño",
+            "t": "Sube el PDF de su carta para probar. Ve el borrador y cierra la página sin confirmar."
+          },
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "El PDF y el borrador se quedan guardados. Hoy nada los borra nunca.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "dueno",
+            "como": "Doña Lupe, dueña",
+            "t": "Sí confirmó la suya. A los 90 días, el PDF que subió se borra solo; su menú sigue igual.",
+            "tipo": "ok"
+          },
+          {
+            "a": "dueno",
+            "como": "Don Beto, en junio",
+            "t": "Vuelve. Si su borrador ya se borró, sube el PDF otra vez y lo revisa en minutos."
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué pasa con el PDF que se subió",
+          "columnas": ["Confirmada", "Sin confirmar, hoy", "Sin confirmar, lo que propongo"],
+          "filas": [
+            ["Cuándo se borra", "A los 90 días de confirmarla", "Nunca", "A los 90 días de subirla"],
+            ["Qué se pierde", "El PDF; el menú se queda", "Nada", "El PDF y el borrador sin terminar"]
+          ]
+        }
+      ],
+      "problema": [
+        "El aviso de privacidad tiene que decir cuánto se guarda cada cosa. Ésta es la única de la importación que no tiene plazo.",
+        "Todavía no sé cuántas hay sin confirmar: el servidor lo dirá en su registro cada día desde que entre T-4.72.",
+        "Contestes lo que contestes, corrijo una frase. Al dar de baja un restaurante se lee «Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos», y el PDF se borra a los 90 días sin avisar. Quedaría: «Tus datos quedan guardados, sin usarse. El PDF de tu carta se borra solo a los 90 días; de lo demás te avisaremos antes de borrarlo.»"
+      ],
+      "relacion": ["E2"],
+      "fuente": "docs/plan/03_Datos_v1.md §7; docs/legal/inventario-de-datos.md (hueco H12); app/services/purga_importaciones.py; frontend/src/admin/ajustes/HojaBaja.tsx",
+      "opciones": [
+        {
+          "t": "A los 90 días de subirla, igual que las confirmadas",
+          "rec": true,
+          "efectos": [
+            "Una sola regla para decirla en el aviso de privacidad.",
+            "Quien vuelva después de 90 días sube su PDF otra vez."
+          ]
+        },
+        {
+          "t": "A los 30 días de subirla",
+          "efectos": ["Se guarda menos de quien ni siquiera empezó.", "Quien tarde un mes en decidirse pierde su borrador."]
+        },
+        {
+          "t": "Se queda hasta que la confirme o la descarte",
+          "efectos": [
+            "Nadie pierde un borrador.",
+            "Se acumulan PDF de restaurantes que nunca usaron Carta, y el aviso de privacidad tiene que decir que no hay plazo."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
     {
       "id": "B31", "seccion": "por_hacer",
       "titulo": "Una comanda olvidada le suena primero al personal y después al dueño, sin correo",
@@ -350,7 +428,7 @@
         "En iPhone cada quien pone la app del personal en su pantalla de inicio y autoriza ese ícono una vez. Falta verlo en un iPhone de verdad.",
         "Sin Resend, el dueño sólo puede usar el correo con el que entra, y al dar de baja un restaurante no sale el correo que lo avisa. Si un día lo quieres, se enciende sin construir nada."
       ],
-      "quien": "La maestra, desde el 25 de diciembre: T-4.59 (el servidor, en su revisión), T-4.60 (las pantallas del panel) y T-4.70 (el servidor del personal); después T-4.71 (la app del personal) y T-4.61 (la que los hace sonar).",
+      "quien": "La maestra. El servidor del dueño (T-4.59) ya está en staging, apagado. T-4.60 (las pantallas del panel) y T-4.70 (el servidor del personal) están hechas y en revisión; T-4.61 (la que los hace sonar) está en marcha, y después va T-4.71 (la app del personal).",
       "cuando": "Antes del piloto",
       "tu_parte": "Todavía nada. Cuando esté construido te toca poner una llave en Railway y probarlo con tus teléfonos en staging. Yo te aviso.",
       "relacion": ["B21", "B17"],
@@ -529,7 +607,7 @@
         "Al dueño le avisa sólo en teléfonos, no en computadoras.",
         "En silencio también confirma: Carta no puede saber si alguien lo vio."
       ],
-      "quien": "La maestra. Siguen T-4.59 (el servidor de avisos), T-4.60 (activar y conectar los teléfonos del dueño), T-4.70 y T-4.71 (los del personal) y T-4.61 (las comandas sin atender).",
+      "quien": "La maestra. T-4.59 (el servidor de avisos) ya está en staging, apagado. T-4.60 (activar y conectar los teléfonos del dueño) está hecha y en revisión, y T-4.61 (las comandas sin atender) en marcha. Los del personal son T-4.70 y T-4.71.",
       "cuando": "Antes del piloto",
       "fuente": "docs/specs/007-avisos-al-dueno/spec.md (aprobada el 23 de diciembre de 2026) y docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §9 (el costo: 288 avisos al día por restaurante y 2 teléfonos [supuesto]); docs/plan/04_Fases_y_Tareas.md §8 (T-4.58 a T-4.61)",
       "tu_parte": "Todavía nada. Cuando esté construido te toca una llave en Railway y seis pruebas con tus teléfonos en staging, paso a paso (spec, §6). Yo te aviso.",
