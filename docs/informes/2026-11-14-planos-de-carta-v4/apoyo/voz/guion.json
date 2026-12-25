@@ -25,7 +25,7 @@
   "id": "b1-01",
   "toma": "b1",
   "quien": "narrador",
-  "texto": "[mischievously] Primero, lo de siempre.",
+  "texto": "[mischievously] Primero, lo de siempre: ponerse de acuerdo.",
   "inicio": 0.2
  },
  {
@@ -33,7 +33,7 @@
   "toma": "b1",
   "quien": "ana",
   "texto": "¿Pedimos algo para compartir?",
-  "inicio": 3.4,
+  "inicio": 3.9,
   "tras": 0.3
  },
  {
@@ -41,7 +41,7 @@
   "toma": "b1",
   "quien": "diego",
   "texto": "¿La parrillada alcanza para cuatro?",
-  "inicio": 5.3,
+  "inicio": 5.8,
   "tras": 0.2
  },
  {
@@ -49,7 +49,7 @@
   "toma": "b1",
   "quien": "carlos",
   "texto": "[sighs] Es el mismo menú, pero en PDF.",
-  "inicio": 7.5,
+  "inicio": 8,
   "tras": 0.2
  },
  {
@@ -57,45 +57,45 @@
   "toma": "b1",
   "quien": "sofia",
   "texto": "[jumping in] ¿Y eso qué trae?",
-  "inicio": 10,
+  "inicio": 10.5,
   "encima": 0.2
  },
  {
   "id": "b2-01",
   "toma": "b2",
-  "quien": "ana",
-  "texto": "Los tacos de pescado, por favor.",
-  "inicio": 1.5
+  "quien": "narrador",
+  "texto": "Luego, un menú que no sabe nada de ellos.",
+  "inicio": 0.2
  },
  {
   "id": "b2-02",
   "toma": "b2",
-  "quien": "mesero",
-  "texto": "Se nos terminaron. Una disculpa.",
-  "inicio": 3.5,
-  "tras": 0.2
+  "quien": "ana",
+  "texto": "Los tacos de pescado, por favor.",
+  "inicio": 3.8,
+  "tras": 0.3
  },
  {
   "id": "b2-03",
   "toma": "b2",
-  "quien": "ana",
-  "texto": "¿Y el mole?",
-  "inicio": 5.5,
+  "quien": "mesero",
+  "texto": "Se nos terminaron. Una disculpa.",
+  "inicio": 5.8,
   "tras": 0.2
  },
  {
   "id": "b2-04",
   "toma": "b2",
-  "quien": "mesero",
-  "texto": "¿Es alérgica a algo? Lleva cacahuate.",
-  "inicio": 6.9,
+  "quien": "ana",
+  "texto": "¿Y el mole?",
+  "inicio": 7.8,
   "tras": 0.2
  },
  {
   "id": "b2-05",
   "toma": "b2",
-  "quien": "ana",
-  "texto": "Sí… ¿y las enchiladas?",
+  "quien": "mesero",
+  "texto": "¿Es alérgica a algo? Lleva cacahuate.",
   "inicio": 9.2,
   "tras": 0.2
  },
@@ -103,31 +103,47 @@
   "id": "b2-06",
   "toma": "b2",
   "quien": "ana",
-  "texto": "[jumping in] Espere… ¿llevan cacahuate?",
-  "inicio": 11.1,
-  "encima": 0.2
+  "texto": "Sí… ¿y las enchiladas?",
+  "inicio": 11.5,
+  "tras": 0.2
  },
  {
   "id": "b2-07",
   "toma": "b2",
-  "quien": "mesero",
-  "texto": "Déjeme pregunto en cocina.",
-  "inicio": 13,
-  "tras": 0.2
+  "quien": "ana",
+  "texto": "[jumping in] Espere… ¿llevan cacahuate?",
+  "inicio": 13.4,
+  "encima": 0.2
  },
  {
   "id": "b2-08",
   "toma": "b2",
   "quien": "mesero",
-  "texto": "Sí llevan cacahuate.",
-  "inicio": 16.7,
+  "texto": "Déjeme pregunto en cocina.",
+  "inicio": 15.3,
   "tras": 0.2
+ },
+ {
+  "id": "b2-09",
+  "toma": "b2",
+  "quien": "narrador",
+  "texto": "Y a esperar.",
+  "inicio": 17.4,
+  "tras": 0.3
+ },
+ {
+  "id": "b2-10",
+  "toma": "b2",
+  "quien": "mesero",
+  "texto": "Sí llevan cacahuate.",
+  "inicio": 19.1,
+  "tras": 0.3
  },
  {
   "id": "b3-01",
   "toma": "b3",
   "quien": "narrador",
-  "texto": "Cuatro antojos, una libreta…",
+  "texto": "Cuatro antojos, una libreta… y mucha fe.",
   "inicio": 0.2
  },
  {
@@ -172,32 +188,40 @@
  {
   "id": "espera-01",
   "toma": "espera",
-  "quien": "carlos",
-  "texto": "Ya tardó, ¿no?",
-  "inicio": 1.5
+  "quien": "narrador",
+  "texto": "Por fin, la orden salió.",
+  "inicio": 0.9
  },
  {
   "id": "espera-02",
   "toma": "espera",
-  "quien": "diego",
-  "texto": "Yo ya tengo hambre.",
-  "inicio": 3.2,
-  "encima": 0.2
+  "quien": "carlos",
+  "texto": "Ya tardó, ¿no?",
+  "inicio": 2.9,
+  "tras": 0.3
  },
  {
   "id": "espera-03",
   "toma": "espera",
-  "quien": "narrador",
-  "texto": "Llegó la comida, llegaron las risas… [mischievously] y llegó ese momento.",
-  "inicio": 5.1,
-  "tras": 0.3
+  "quien": "diego",
+  "texto": "Yo ya tengo hambre.",
+  "inicio": 4.4,
+  "encima": 0.2
  },
  {
   "id": "espera-04",
   "toma": "espera",
+  "quien": "narrador",
+  "texto": "Llegó la comida, llegaron las risas… [mischievously] y llegó ese momento.",
+  "inicio": 6.3,
+  "tras": 0.3
+ },
+ {
+  "id": "espera-05",
+  "toma": "espera",
   "quien": "ana",
   "texto": "¿Nos trae la cuenta, por favor?",
-  "inicio": 9.3,
+  "inicio": 10.5,
   "tras": 0.3
  },
  {
@@ -205,7 +229,15 @@
   "toma": "ticket",
   "quien": "mesero",
   "texto": "Muchas gracias por venir.",
-  "inicio": 0.9
+  "inicio": 0.6
+ },
+ {
+  "id": "ticket-02",
+  "toma": "ticket",
+  "quien": "narrador",
+  "texto": "La cuenta. Un solo papel para los cuatro.",
+  "inicio": 2.9,
+  "tras": 0.3
  },
  {
   "id": "b4-01",
@@ -242,7 +274,7 @@
   "id": "pivote-01",
   "toma": "pivote",
   "quien": "narrador",
-  "texto": "[mischievously] ¿Y si lo reimaginamos? [pause] Misma mesa. Mismos amigos.",
+  "texto": "[mischievously] ¿Y si lo reimaginamos? [pause] Misma mesa. Mismos amigos. Desde el principio.",
   "inicio": 0.6
  },
  {
@@ -264,8 +296,8 @@
   "id": "escanea-01",
   "toma": "escanea",
   "quien": "narrador",
-  "texto": "…y ya está adentro. Sin descargar nada.",
-  "inicio": 1
+  "texto": "Ana escanea el código… [gasps] y ya está adentro. Sin descargar nada.",
+  "inicio": 0.6
  },
  {
   "id": "filtra-01",
@@ -283,10 +315,25 @@
   "tras": 0.3
  },
  {
+  "id": "filtra-03",
+  "toma": "filtra",
+  "quien": "narrador",
+  "texto": "Al mesero se lo dijo también. Por si acaso.",
+  "inicio": 7.3,
+  "tras": 0.3
+ },
+ {
   "id": "top3-01",
   "toma": "top3",
   "quien": "narrador",
   "texto": "[warmly] Y como ya la conoce, le tenía tres ideas: por los restaurantes que ha visitado [giggles] y por lo que le dio me gusta.",
+  "inicio": 0.4
+ },
+ {
+  "id": "plato-01",
+  "toma": "plato",
+  "quien": "narrador",
+  "texto": "Cada platillo le cuenta lo que lleva.",
   "inicio": 0.4
  },
  {
@@ -320,6 +367,13 @@
   "tras": 0.2
  },
  {
+  "id": "recomienda-01",
+  "toma": "recomienda",
+  "quien": "narrador",
+  "texto": "A Ana se le antojó la arrachera… para Carlos. [giggles] Se la pasó.",
+  "inicio": 0.4
+ },
+ {
   "id": "confirma-01",
   "toma": "confirma",
   "quien": "narrador",
@@ -330,7 +384,7 @@
   "id": "avisa-01",
   "toma": "avisa",
   "quien": "narrador",
-  "texto": "A Javier le llegó una sola comanda.",
+  "texto": "A Javier le llegó una sola comanda. Clara. Completa.",
   "inicio": 0.4
  },
  {
@@ -462,7 +516,7 @@
   "id": "abierta-11",
   "toma": "abierta",
   "quien": "narrador",
-  "texto": "[mischievously] A Diego se le antojó algo más.",
+  "texto": "[mischievously] A Diego se le antojó algo más. ¡Lo pidió desde su teléfono!",
   "inicio": 14,
   "tras": 0.3
  },
@@ -471,7 +525,7 @@
   "toma": "abierta",
   "quien": "mesero",
   "texto": "Sí se puede. Ahorita se lo traigo.",
-  "inicio": 19.8,
+  "inicio": 20.3,
   "tras": 0.3
  },
  {
@@ -479,7 +533,7 @@
   "toma": "abierta",
   "quien": "ana",
   "texto": "Mejor quiero los camarones.",
-  "inicio": 23.1,
+  "inicio": 23.6,
   "tras": 0.2
  },
  {
@@ -487,7 +541,7 @@
   "toma": "abierta",
   "quien": "mesero",
   "texto": "Ya no es posible: su pescado ya se está preparando.",
-  "inicio": 29,
+  "inicio": 29.4,
   "tras": 0.2
  },
  {
@@ -495,15 +549,15 @@
   "toma": "abierta",
   "quien": "ana",
   "texto": "No hay problema, muchas gracias.",
-  "inicio": 30.9,
+  "inicio": 31.3,
   "encima": 0.2
  },
  {
   "id": "abierta-16",
   "toma": "abierta",
   "quien": "narrador",
-  "texto": "Ana quiso cambiar de opinión… demasiado tarde.",
-  "inicio": 33.8,
+  "texto": "[giggles] Ana quiso cambiar de opinión… demasiado tarde.",
+  "inicio": 34.2,
   "tras": 0.3
  },
  {
@@ -511,7 +565,7 @@
   "toma": "abierta",
   "quien": "carlos",
   "texto": "Mejor sin el agua de jamaica.",
-  "inicio": 37.3,
+  "inicio": 37.7,
   "tras": 0.3
  },
  {
@@ -519,47 +573,55 @@
   "toma": "abierta",
   "quien": "mesero",
   "texto": "Ése sí: cocina todavía no lo prepara.",
-  "inicio": 42.6,
+  "inicio": 43.5,
   "tras": 0.2
  },
  {
   "id": "abierta-19",
   "toma": "abierta",
   "quien": "narrador",
-  "texto": "[gasps] ¡Y llegó la comida!",
-  "inicio": 47,
+  "texto": "Carlos sí llegó a tiempo.",
+  "inicio": 46.8,
   "tras": 0.3
  },
  {
   "id": "abierta-20",
   "toma": "abierta",
-  "quien": "mesero",
-  "texto": "Provecho.",
-  "inicio": 48.9,
+  "quien": "narrador",
+  "texto": "[gasps] ¡Y llegó la comida!",
+  "inicio": 48.7,
   "tras": 0.3
  },
  {
   "id": "abierta-21",
   "toma": "abierta",
-  "quien": "ana",
-  "texto": "Prueba el pescado, está increíble.",
-  "inicio": 51.2,
-  "tras": 0.2
+  "quien": "mesero",
+  "texto": "Provecho.",
+  "inicio": 50.6,
+  "tras": 0.3
  },
  {
   "id": "abierta-22",
   "toma": "abierta",
-  "quien": "carlos",
-  "texto": "[jumping in] Y la arrachera. Hay que volver.",
+  "quien": "ana",
+  "texto": "Prueba el pescado, está increíble.",
   "inicio": 53.1,
-  "encima": 0.2
+  "tras": 0.2
  },
  {
   "id": "abierta-23",
   "toma": "abierta",
+  "quien": "carlos",
+  "texto": "[jumping in] Y la arrachera. Hay que volver.",
+  "inicio": 55,
+  "encima": 0.2
+ },
+ {
+  "id": "abierta-24",
+  "toma": "abierta",
   "quien": "sofia",
   "texto": "¡Qué rico estuvo!",
-  "inicio": 55.1,
+  "inicio": 57,
   "encima": 0.3
  },
  {
@@ -669,7 +731,7 @@
   "id": "cuenta-01",
   "toma": "cuenta",
   "quien": "narrador",
-  "texto": "[warmly] Cada quien vio su propia cuenta, con su propina.",
+  "texto": "Y aquí viene mi parte favorita. [warmly] Cada quien vio su propia cuenta, con su propina.",
   "inicio": 0.3
  },
  {
@@ -677,7 +739,7 @@
   "toma": "cuenta",
   "quien": "ana",
   "texto": "[excited] Sofi, nosotros te invitamos, es tu cumpleaños.",
-  "inicio": 4.6,
+  "inicio": 6.8,
   "tras": 0.3
  },
  {
@@ -685,7 +747,7 @@
   "toma": "cuenta",
   "quien": "narrador",
   "texto": "Entre uno.",
-  "inicio": 9.4,
+  "inicio": 11.6,
   "tras": 0.3
  },
  {
@@ -693,7 +755,7 @@
   "toma": "cuenta",
   "quien": "diego",
   "texto": "[jumping in] Sí, nosotros te invitamos.",
-  "inicio": 11.6,
+  "inicio": 13.3,
   "encima": 0.3
  },
  {
@@ -701,7 +763,7 @@
   "toma": "cuenta",
   "quien": "narrador",
   "texto": "Entre dos.",
-  "inicio": 14,
+  "inicio": 15.6,
   "tras": 0.3
  },
  {
@@ -709,7 +771,7 @@
   "toma": "cuenta",
   "quien": "carlos",
   "texto": "[overlapping] Sí, nosotros te invitamos.",
-  "inicio": 15.9,
+  "inicio": 17.3,
   "encima": 0.3
  },
  {
@@ -717,7 +779,7 @@
   "toma": "cuenta",
   "quien": "narrador",
   "texto": "[giggles] Entre tres. La cuenta de Sofía se repartió sola.",
-  "inicio": 18.3,
+  "inicio": 19.7,
   "tras": 0.3
  },
  {
@@ -725,15 +787,15 @@
   "toma": "cuenta",
   "quien": "sofia",
   "texto": "[overlapping] [warmly] ¡Ay, muchas gracias, amigos!",
-  "inicio": 22,
+  "inicio": 23.4,
   "encima": 0.4
  },
  {
   "id": "cuenta-09",
   "toma": "cuenta",
   "quien": "narrador",
-  "texto": "Revisaron su total…",
-  "inicio": 24.7,
+  "texto": "Revisaron su total… y llamaron a Javier.",
+  "inicio": 26.1,
   "tras": 0.3
  },
  {
@@ -764,7 +826,7 @@
   "toma": "pagada",
   "quien": "narrador",
   "texto": "[softly] Carta le puso en pantalla los datos del restaurante.",
-  "inicio": 9,
+  "inicio": 8.9,
   "tras": 0.3
  },
  {
@@ -772,14 +834,14 @@
   "toma": "pagada",
   "quien": "carlos",
   "texto": "Yo pago en efectivo.",
-  "inicio": 13.7,
+  "inicio": 13.6,
   "tras": 0.3
  },
  {
   "id": "pagada-06",
   "toma": "pagada",
   "quien": "mesero",
-  "texto": "Está completo. Validado.",
+  "texto": "Cuatrocientos treinta y uno… completo. Validado.",
   "inicio": 16.3,
   "tras": 0.2
  },
@@ -810,7 +872,7 @@
   "id": "factura-03",
   "toma": "factura",
   "quien": "narrador",
-  "texto": "Le llega al restaurante, que es quien la emite.",
+  "texto": "[mischievously] ¿Factura? También desde el teléfono. Le llega al restaurante, que es quien la emite.",
   "inicio": 4.9,
   "tras": 0.3
  },
@@ -829,6 +891,20 @@
   "texto": "[warmly] Fue una gran noche para nuestros invitados.",
   "inicio": 2.3,
   "tras": 0.3
+ },
+ {
+  "id": "prepara-01",
+  "toma": "prepara",
+  "quien": "narrador",
+  "texto": "Preparemos la mesa para los siguientes.",
+  "inicio": 0.3
+ },
+ {
+  "id": "limpia-01",
+  "toma": "limpia",
+  "quien": "narrador",
+  "texto": "Javier la marcó limpia… [mischievously] y la mesa volvió a esperar.",
+  "inicio": 0.9
  },
  {
   "id": "fin-01",

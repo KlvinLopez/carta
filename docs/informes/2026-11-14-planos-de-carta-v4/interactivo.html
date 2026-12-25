@@ -8822,13 +8822,13 @@ return {VERSION,valores,interp,phi,configR15,configInicial,configTresPlanes25Mes
   },
   "con_agregada_por_dia": {
    "clave": "restaurantes_que_caben",
-   "nombre": "Restaurantes registrados que caben, con la mezcla de gratuitos y de paga, con la política vigente de historial (03 §7: el gratuito guarda 24 meses de sesiones y 13 de analítica)",
+   "nombre": "Restaurantes registrados que caben con dos propuestas a la vez: el historial del gratuito a 30 días y la analítica contada por día (no es la política vigente de 03 §7)",
    "unidad": "restaurantes",
    "recomendado": 219,
    "peor": 179,
    "mejor": 2063,
    "piso_de_verdad": 179,
-   "nota": "política vigente (03 §7); recomendado = Hobby con avisos; peor = Hobby con sondeo; mejor = Pro de 8 procesos; cada uno es el menor de los recursos con la carga por topes (la misma cuenta de `recursos`)"
+   "nota": "parte de la propuesta de 30 días, no de 03 §7; recomendado = Hobby con avisos; peor = Hobby con sondeo; mejor = Pro de 8 procesos"
   }
  }
 }; const BAND = {"banderas": [{"id": "procesador", "nombre": "Procesador (p95 de la hora pico)", "que_se_mide": "p95 de CPU del servicio `api` en la hora pico (panel de Railway; hoy sin alerta)", "umbral_aviso": 50, "umbral_accion": 70, "que_hacer": "más procesos o escalón mayor", "estado_de_la_medicion": "no medido en Railway: el 98 % del modelo es simulador (±2×)"}, {"id": "disco", "nombre": "Disco del volumen", "que_se_mide": "uso del volumen de PostgreSQL (`pg_database_size` + panel de Railway)", "umbral_aviso": 60, "umbral_accion": 80, "que_hacer": "archivar lo antiguo o pasar a Pro (50 GB)", "estado_de_la_medicion": "no medido; 7.1–8.5 KB por visita salen de una medición local"}, {"id": "conexiones", "nombre": "Conexiones abiertas (eventos)", "que_se_mide": "conexiones SSE abiertas por worker (log de `/op/eventos` y `/p/sesion/eventos`; **aún no se cuentan**)", "umbral_aviso": 60, "umbral_accion": 80, "que_hacer": "la pila de 8 procesos llega a 10,000: repetir la pila o cambiar de nube", "estado_de_la_medicion": "no medido; las 10,000 son un tope documentado, no una prueba"}, {"id": "memoria", "nombre": "Memoria", "que_se_mide": "RSS por proceso (panel de Railway)", "umbral_aviso": 70, "umbral_accion": 85, "que_hacer": "más memoria por proceso o menos procesos por servicio", "estado_de_la_medicion": "no medido"}, {"id": "costo_por_restaurante", "nombre": "Costo por restaurante (pesos al mes)", "que_se_mide": "factura de Railway ÷ restaurantes activos del mes", "umbral_aviso": 8, "umbral_accion": 15, "que_hacer": "revisar escalón, soporte y fotos", "estado_de_la_medicion": "se puede medir desde el primer mes con restaurantes"}, {"id": "costos_sobre_ingresos", "nombre": "Costos sobre ingresos (%)", "que_se_mide": "factura + soporte ÷ ingresos del mes", "umbral_aviso": 70, "umbral_accion": 90, "que_hacer": "subir el precio, acotar el soporte o empezar los anuncios", "estado_de_la_medicion": "se puede medir desde el primer mes con ingresos"}], "escalones": [{"id": "hobby_sondeo", "nombre": "Hoy: sondeo, 2 procesos, Hobby", "capacidad_restaurantes_tipicos": 148, "restaurantes_registrados_que_caben": 179, "volumen_gb": 5, "costo_usd_base": 8.1, "costo_usd_tope": 20, "mes_en_que_entra_recomendado": null, "sube_costo_usd_vs_anterior": 0}, {"id": "hobby_eventos", "nombre": "Con eventos, 2 procesos, Hobby", "capacidad_restaurantes_tipicos": 1064, "restaurantes_registrados_que_caben": 179, "volumen_gb": 5, "costo_usd_base": 8.1, "costo_usd_tope": 12, "mes_en_que_entra_recomendado": 1, "sube_costo_usd_vs_anterior": 0}, {"id": "pro_2", "nombre": "Con eventos, 2 procesos, Pro", "capacidad_restaurantes_tipicos": 1064, "restaurantes_registrados_que_caben": 1086, "volumen_gb": 50, "costo_usd_base": 20, "costo_usd_tope": 30, "mes_en_que_entra_recomendado": 4, "sube_costo_usd_vs_anterior": 11.9}, {"id": "pro_4", "nombre": "Con eventos, 4 procesos, Pro", "capacidad_restaurantes_tipicos": 1896, "restaurantes_registrados_que_caben": 1800, "volumen_gb": 50, "costo_usd_base": 23, "costo_usd_tope": 44, "mes_en_que_entra_recomendado": null, "sube_costo_usd_vs_anterior": 3}, {"id": "pro_8", "nombre": "Con eventos, 8 procesos, Pro", "capacidad_restaurantes_tipicos": 2116, "restaurantes_registrados_que_caben": 1800, "volumen_gb": 50, "costo_usd_base": 30, "costo_usd_tope": 54, "mes_en_que_entra_recomendado": 12, "sube_costo_usd_vs_anterior": 7}]};</script>
@@ -10112,36 +10112,38 @@ const ACTOS = [[1, "El gancho"], [2, "El problema"], [3, "Tu carta"], [4, "La me
 const VOZ = {
   mesa: [[0.4, "narrador", "[whispers] Viernes en la noche. [pause] [mischievously] Imaginemos una mesa. Mantel blanco, una vela… y cuatro sillas que todavía no saben la noche que les espera."]],
   cumple: [[0.3, "narrador", "[gasps] ¡Es el cumpleaños de Sofía! [warmly] Ana, Diego y Carlos llegaron temprano. [giggles] Bueno… casi."], [9.7, "mesero", "Buenas noches. Aquí está la carta.", {g: 1}]],
-  b1: [[0.2, "narrador", "[mischievously] Primero, lo de siempre."], [4.4, "ana", "¿Pedimos algo para compartir?", {g: 10}], [6.3, "diego", "¿La parrillada alcanza para cuatro?", {g: 11}],
+  b1: [[0.2, "narrador", "[mischievously] Primero, lo de siempre: ponerse de acuerdo."], [4.4, "ana", "¿Pedimos algo para compartir?", {g: 10}], [6.3, "diego", "¿La parrillada alcanza para cuatro?", {g: 11}],
     [8.5, "carlos", "[sighs] Es el mismo menú, pero en PDF.", {g: 12}], [11.0, "sofia", "[jumping in] ¿Y eso qué trae?", {g: 13, encima: 0.2}]],
-  b2: [[4.0, "ana", "Los tacos de pescado, por favor.", {g: 14}], [6.0, "mesero", "Se nos terminaron. Una disculpa.", {g: 15}], [8.0, "ana", "¿Y el mole?", {g: 16}],
+  b2: [[0.2, "narrador", "Luego, un menú que no sabe nada de ellos."], [4.0, "ana", "Los tacos de pescado, por favor.", {g: 14}], [6.0, "mesero", "Se nos terminaron. Una disculpa.", {g: 15}], [8.0, "ana", "¿Y el mole?", {g: 16}],
     [9.4, "mesero", "¿Es alérgica a algo? Lleva cacahuate.", {g: 17}], [11.7, "ana", "Sí… ¿y las enchiladas?", {g: 18}], [13.6, "ana", "[jumping in] Espere… ¿llevan cacahuate?", {g: 26, encima: 0.2}], [15.5, "mesero", "Déjeme pregunto en cocina.", {g: 27}],
-    [19.7, "mesero", "Sí llevan cacahuate.", {g: 36}]],
-  b3: [[0.2, "narrador", "Cuatro antojos, una libreta…"], [3.9, "mesero", "¿Eran dos aguachiles… o tres?", {g: 19}], [5.8, "carlos", "[jumping in] El mío sin cebolla.", {g: 20, encima: 0.2}], [7.8, "ana", "[chuckles] Yo cambié de opinión.", {g: 21}]],
+    [17.9, "narrador", "Y a esperar.", {tras: 0.3}], [19.7, "mesero", "Sí llevan cacahuate.", {g: 36}]],
+  b3: [[0.2, "narrador", "Cuatro antojos, una libreta… y mucha fe."], [3.9, "mesero", "¿Eran dos aguachiles… o tres?", {g: 19}], [5.8, "carlos", "[jumping in] El mío sin cebolla.", {g: 20, encima: 0.2}], [7.8, "ana", "[chuckles] Yo cambié de opinión.", {g: 21}]],
   b3t: [[0.2, "narrador", "[chuckles] ¿Y con tableta? Lo mismo, pero con pantalla."], [3.5, "mesero", "Un momento… está cargando.", {g: 28}]],
-  espera: [[3.0, "carlos", "Ya tardó, ¿no?", {g: 37}], [4.7, "diego", "Yo ya tengo hambre.", {g: 38, encima: 0.2}],
+  espera: [[0.9, "narrador", "Por fin, la orden salió."], [3.0, "carlos", "Ya tardó, ¿no?", {g: 37}], [4.7, "diego", "Yo ya tengo hambre.", {g: 38, encima: 0.2}],
     [6.6, "narrador", "Llegó la comida, llegaron las risas… [mischievously] y llegó ese momento."], [10.8, "ana", "¿Nos trae la cuenta, por favor?", {g: 39}]],
-  ticket: [[0.9, "mesero", "Muchas gracias por venir.", {g: 31}]],
+  ticket: [[0.9, "mesero", "Muchas gracias por venir.", {g: 31}], [3.3, "narrador", "La cuenta. Un solo papel para los cuatro.", {tras: 0.3}]],
   b4: [[0.2, "narrador", "[giggles] Y cuatro calculadoras."], [2.8, "diego", "¿Quién pidió las limonadas?", {g: 22}], [4.8, "ana", "[jumping in] A Sofi la invitamos: ¿entre tres?", {g: 23, encima: 0.2}], [7.2, "carlos", "[sighs] ¿Y la propina?", {g: 24, encima: 0.3}]],
-  pivote: [[0.6, "narrador", "[mischievously] ¿Y si lo reimaginamos? [pause] Misma mesa. Mismos amigos."]],
+  pivote: [[0.6, "narrador", "[mischievously] ¿Y si lo reimaginamos? [pause] Misma mesa. Mismos amigos. Desde el principio."]],
   ofrece: [[1.2, "mesero", "Aquí usamos Carta: con el QR ven el menú y piden desde su teléfono.", {g: 40}], [5.8, "ana", "[excited] ¡Espléndido! Yo ya tengo mi perfil hecho y todo.", {g: 75, tras: 0.2}]],
-  escanea: [[1.0, "narrador", "…y ya está adentro. Sin descargar nada."]],
-  filtra: [[0.4, "narrador", "Ana no come cacahuate."], [2.2, "narrador", "Carta guarda sus restricciones y quita lo que no puede comer.", {tras: 0.3}]],
+  escanea: [[1.0, "narrador", "Ana escanea el código… [gasps] y ya está adentro. Sin descargar nada."]],
+  filtra: [[0.4, "narrador", "Ana no come cacahuate."], [2.2, "narrador", "Carta guarda sus restricciones y quita lo que no puede comer.", {tras: 0.3}], [8.6, "narrador", "Al mesero se lo dijo también. Por si acaso.", {tras: 0.3}]],
   top3: [[0.4, "narrador", "[warmly] Y como ya la conoce, le tenía tres ideas: por los restaurantes que ha visitado [giggles] y por lo que le dio me gusta."]],
+  plato: [[0.4, "narrador", "Cada platillo le cuenta lo que lleva."]],
   agrega: [[0.3, "narrador", "Un toque… [giggles] y a la mesa."]],
   juntos: [[0.2, "narrador", "[mischievously] Esta vez nadie pidió al tanteo: cada quien veía lo que pedían los demás."], [6.3, "ana", "Ya pedí. ¿Tú qué vas a pedir?", {g: 3}], [8.4, "carlos", "Estoy viendo, todavía no sé.", {g: 4}]],
+  recomienda: [[0.4, "narrador", "A Ana se le antojó la arrachera… para Carlos. [giggles] Se la pasó."]],
   confirma: [[0.3, "narrador", "[warmly] Y cuando los cuatro estuvieron listos, Carta llamó al mesero automáticamente."]],
-  avisa: [[0.4, "narrador", "A Javier le llegó una sola comanda."]],
+  avisa: [[0.4, "narrador", "A Javier le llegó una sola comanda. Clara. Completa."]],
   llega: [[0.5, "mesero", "Para Ana, pescado a la talla.", {g: 5}], [2.2, "mesero", "Para Sofía, ensalada. Para Diego, aguachile.", {g: 29}], [4.5, "mesero", "Y para Carlos, arrachera.", {g: 30}], [6.3, "ana", "Sí, todo bien.", {g: 6, encima: 0.2}],
     [8.0, "narrador", "[warmly] Él la confirmó en voz alta. Nada se perdió en el camino."]],
   cocina: [[0.5, "narrador", "[softly] Y mientras la cocina trabajaba, cada quien veía cómo iba lo suyo."]],
   abierta: [[0.3, "narrador", "[warmly] La mesa siguió abierta. Como la plática."], [3.3, "sofia", "¿Han visto a Luis?", {g: 41}], [5.1, "diego", "Fuimos a Cancún, estuvo muy bonito.", {g: 42}],
     [7.4, "ana", "[jumping in] ¡No te creo!", {g: 71, encima: 0.2}], [7.9, "carlos", "[overlapping] Ahí va otra vez con Cancún.", {g: 72, encima: 0.3}], [9.6, "sofia", "[overlapping] [laughs] ¡Ay, Diego!", {g: 73, encima: 0.4}],
     [9.9, "ana", "[laughs]", {g: 43, encima: 0.6}], [10.2, "carlos", "[laughs]", {g: 44, con: 0.35}], [10.5, "diego", "[laughs]", {g: 74, con: 0.25}],
-    [11.7, "diego", "Se me antojó un guacamole.", {g: 60, encima: 1.5}], [14.0, "narrador", "[mischievously] A Diego se le antojó algo más."], [20.6, "mesero", "Sí se puede. Ahorita se lo traigo.", {g: 63}],
+    [11.7, "diego", "Se me antojó un guacamole.", {g: 60, encima: 1.5}], [14.0, "narrador", "[mischievously] A Diego se le antojó algo más. ¡Lo pidió desde su teléfono!"], [20.6, "mesero", "Sí se puede. Ahorita se lo traigo.", {g: 63}],
     [23.9, "ana", "Mejor quiero los camarones.", {g: 61, fin: 25.6}], [32.8, "mesero", "Ya no es posible: su pescado ya se está preparando.", {g: 64}], [34.7, "ana", "No hay problema, muchas gracias.", {g: 66, encima: 0.2}],
-    [37.6, "narrador", "Ana quiso cambiar de opinión… demasiado tarde."], [41.1, "carlos", "Mejor sin el agua de jamaica.", {g: 62, fin: 42.8}], [50.0, "mesero", "Ése sí: cocina todavía no lo prepara.", {g: 65}],
-    [55.6, "narrador", "[gasps] ¡Y llegó la comida!"], [57.5, "mesero", "Provecho.", {g: 70}],
+    [37.6, "narrador", "[giggles] Ana quiso cambiar de opinión… demasiado tarde."], [41.1, "carlos", "Mejor sin el agua de jamaica.", {g: 62, fin: 42.8}], [50.0, "mesero", "Ése sí: cocina todavía no lo prepara.", {g: 65}],
+    [53.3, "narrador", "Carlos sí llegó a tiempo.", {tras: 0.3}], [55.6, "narrador", "[gasps] ¡Y llegó la comida!"], [57.5, "mesero", "Provecho.", {g: 70}],
     [61.9, "ana", "Prueba el pescado, está increíble.", {g: 8}], [63.8, "carlos", "[jumping in] Y la arrachera. Hay que volver.", {g: 9, encima: 0.2}], [65.8, "sofia", "¡Qué rico estuvo!", {g: 45, encima: 0.3}]],
   cierres: [[0.5, "ana", "Yo ya quedé. Me gustó mucho.", {g: 46, fin: 2.4}], [3.0, "narrador", "[softly] Ana fue la primera en decir: ya quedé. Cerró su cuenta desde su lugar."], [8.1, "diego", "Deja veo si pido un postre.", {g: 47}],
     [10.7, "carlos", "[jumping in] Yo sí quiero un flan.", {g: 48, encima: 0.2}], [16.3, "diego", "Y un pastel para la cumpleañera.", {g: 49}],
@@ -10149,22 +10151,24 @@ const VOZ = {
     [21.0, "sofia", "[touched] ¡Ay, amigos… muchas gracias! [giggles]", {g: 50, encima: 0.5}],
     [25.0, "narrador", "[mischievously] Los demás, a su ritmo."], [32.0, "carlos", "¿Ya nadie va a pedir nada más?", {g: 32}], [34.0, "ana", "[jumping in] No, todo bien.", {g: 33, encima: 0.2}],
     [35.7, "narrador", "[warmly] Y cuando cerró el último, la mesa entera quedó en cuenta cerrada.", {tras: 0.3}]],
-  cuenta: [[0.3, "narrador", "[warmly] Cada quien vio su propia cuenta, con su propina."], [7.0, "ana", "[excited] Sofi, nosotros te invitamos, es tu cumpleaños.", {g: "q0"}], [11.8, "narrador", "Entre uno."],
+  cuenta: [[0.3, "narrador", "Y aquí viene mi parte favorita. [warmly] Cada quien vio su propia cuenta, con su propina."], [7.0, "ana", "[excited] Sofi, nosotros te invitamos, es tu cumpleaños.", {g: "q0"}], [11.8, "narrador", "Entre uno."],
     [14.4, "diego", "[jumping in] Sí, nosotros te invitamos.", {g: "q2", encima: 0.3}], [16.8, "narrador", "Entre dos."], [19.4, "carlos", "[overlapping] Sí, nosotros te invitamos.", {g: "q3", encima: 0.3}],
-    [21.8, "narrador", "[giggles] Entre tres. La cuenta de Sofía se repartió sola."], [25.5, "sofia", "[overlapping] [warmly] ¡Ay, muchas gracias, amigos!", {g: "q1", encima: 0.4}], [28.2, "narrador", "Revisaron su total…"]],
+    [21.8, "narrador", "[giggles] Entre tres. La cuenta de Sofía se repartió sola."], [25.5, "sofia", "[overlapping] [warmly] ¡Ay, muchas gracias, amigos!", {g: "q1", encima: 0.4}], [28.2, "narrador", "Revisaron su total… y llamaron a Javier."]],
   pagada: [[0.5, "narrador", "[warmly] Y cada quien pagó a su manera."], [3.6, "mesero", "Con la terminal, cuando gusten.", {g: 25, tras: 0.3}], [7.5, "diego", "Yo, por transferencia.", {g: 79}],
-    [9.8, "narrador", "[softly] Carta le puso en pantalla los datos del restaurante.", {tras: 0.3}], [14.5, "carlos", "Yo pago en efectivo.", {g: 80}], [18.0, "mesero", "Está completo. Validado.", {g: 81}],
+    [9.8, "narrador", "[softly] Carta le puso en pantalla los datos del restaurante.", {tras: 0.3}], [14.5, "carlos", "Yo pago en efectivo.", {g: 80}], [18.0, "mesero", "Cuatrocientos treinta y uno… completo. Validado.", {g: 81}],
     [21.5, "mesero", "Todo pagado. ¡Muchas gracias!", {g: 7, tras: 0.3}]],
-  factura: [[0.4, "ana", "¿Facturan?", {g: 51}], [2.1, "mesero", "Sí, se pide desde la aplicación.", {g: 52, encima: 0.2}], [4.9, "narrador", "Le llega al restaurante, que es quien la emite."]],
+  factura: [[0.4, "ana", "¿Facturan?", {g: 51}], [2.1, "mesero", "Sí, se pide desde la aplicación.", {g: 52, encima: 0.2}], [4.9, "narrador", "[mischievously] ¿Factura? También desde el teléfono. Le llega al restaurante, que es quien la emite."]],
   sucia: [[0.1, "ana", "¡Gracias, buenas noches!", {g: 53, encima: 0.2}], [2.3, "narrador", "[warmly] Fue una gran noche para nuestros invitados."]],
+  prepara: [[0.3, "narrador", "Preparemos la mesa para los siguientes."]],
+  limpia: [[2.0, "narrador", "Javier la marcó limpia… [mischievously] y la mesa volvió a esperar."]],
   fin: [[1.2, "narrador", "[warmly] Carta. Tu menú, tu Carta."]],
 };
 /* Las tomas que ya tienen audio y cuánto dura cada uno, en segundos: {b1: 9.8, …}. Vacío = película en silencio.
    Una toma se alarga sola a lo que dure su audio más el margen. */
-const VOZ_AUDIO = {"mesa":11.12,"cumple":11.72,"b1":11.69,"b2":18.01,"b3":9.76,"b3t":5.99,"espera":9.9,"ticket":2.25,"b4":8.43,"pivote":5.13,"ofrece":9.44,"escanea":3.69,"filtra":6.21,"top3":8.05,"agrega":3.28,"juntos":10.93,"confirma":5.23,"avisa":2.9,"llega":12.91,"cocina":4.61,"abierta":57.14,"cierres":34.01,"cuenta":27.23,"pagada":21.8,"factura":6.86,"sucia":4.5,"fin":3.42};
+const VOZ_AUDIO = {"mesa":11.12,"cumple":11.72,"b1":11.96,"b2":20.01,"b3":10.12,"b3t":5.99,"espera":11.53,"ticket":5.1,"b4":8.43,"pivote":7.32,"ofrece":9.44,"escanea":6.07,"filtra":10.17,"top3":8.05,"plato":2.52,"agrega":3.28,"juntos":10.93,"recomienda":5.67,"confirma":5.23,"avisa":4.75,"llega":12.91,"cocina":4.61,"abierta":59.04,"cierres":34.01,"cuenta":30.65,"pagada":22.1,"factura":9.9,"sucia":4.5,"prepara":2.52,"limpia":5.32,"fin":3.42};
 /* Los tiempos medidos del audio, por toma: {b1: [[inicio, fin], …]}, uno por línea de VOZ en su orden (null si no se midió). Vacío = se usan los segundos de VOZ.
    Con tiempos aquí, los globos de esa toma entran y salen con ellos; puede haber dos globos a la vez. */
-const VOZ_TIEMPOS = {"mesa":[[0.4,10.96]],"cumple":[[0.3,7.48],[9.4,11.55]],"b1":[[0.2,1.87],[3.4,4.98],[5.18,7.08],[7.28,10.56],[10.36,11.51]],"b2":[[1.5,3.34],[3.54,5.65],[5.85,6.49],[6.69,9.22],[9.42,11.85],[11.65,13.51],[13.71,15.16],[16.7,17.84]],"b3":[[0.2,2.7],[3.9,6.48],[6.28,7.4],[7.6,9.58]],"b3t":[[0.2,3.87],[4.17,5.82]],"espera":[[1.5,2.45],[2.25,3.41],[3.71,7.95],[8.25,9.72]],"ticket":[[0.9,2.08]],"b4":[[0.2,2.54],[2.84,4.17],[3.97,7.15],[6.85,8.25]],"pivote":[[0.6,4.95]],"ofrece":[[1.2,5.56],[5.76,9.28]],"escanea":[[1.0,3.52]],"filtra":[[0.4,2.1],[2.4,6.05]],"top3":[[0.4,7.87]],"agrega":[[0.3,3.1]],"juntos":[[0.2,4.94],[6.3,8.51],[8.71,10.75]],"confirma":[[0.3,5.05]],"avisa":[[0.4,2.73]],"llega":[[0.5,2.26],[2.46,5.54],[5.74,7.41],[7.21,8.91],[9.21,12.74]],"cocina":[[0.5,4.45]],"abierta":[[0.3,2.9],[3.2,4.29],[4.49,6.95],[6.75,8.43],[8.13,9.99],[9.59,12.02],[11.42,16.06],[11.77,14.82],[12.02,14.52],[14.56,16.06],[16.36,18.32],[19.8,21.83],[23.1,25.37],[29.0,32.07],[31.87,33.74],[34.04,37.18],[37.48,39.02],[42.6,45.49],[47.0,48.86],[49.16,49.74],[51.2,53.88],[53.68,55.66],[55.36,56.96]],"cierres":[[0.5,2.75],[3.05,7.53],[7.83,9.46],[9.26,10.4],[13.4,15.06],[14.86,16.61],[15.16,17.86],[15.46,18.44],[17.94,21.47],[22.1,24.39],[27.4,28.9],[28.7,29.72],[30.02,33.85]],"cuenta":[[0.3,3.14],[4.6,7.88],[9.4,10.07],[11.6,13.33],[13.63,14.37],[15.9,17.57],[17.87,21.7],[22.0,25.47],[25.77,27.06]],"pagada":[[0.5,2.56],[3.6,5.17],[6.7,8.26],[8.56,11.25],[13.7,15.03],[16.3,18.18],[19.8,21.65]],"factura":[[0.4,0.95],[2.1,3.96],[4.26,6.7]],"sucia":[[0.1,1.59],[1.89,4.34]],"fin":[[1.2,3.24]]};
+const VOZ_TIEMPOS = {"mesa":[[0.4,10.96]],"cumple":[[0.3,7.48],[9.4,11.55]],"b1":[[0.2,3.39],[3.69,5.27],[5.47,7.37],[7.57,10.85],[10.65,11.8]],"b2":[[0.2,3.2],[3.5,5.34],[5.54,7.65],[7.85,8.49],[8.69,11.22],[11.42,13.85],[13.65,15.51],[15.71,17.16],[17.46,18.4],[18.7,19.84]],"b3":[[0.2,3.97],[4.27,6.85],[6.65,7.77],[7.97,9.95]],"b3t":[[0.2,3.87],[4.17,5.82]],"espera":[[0.9,2.84],[3.14,4.09],[3.89,5.05],[5.35,9.59],[9.89,11.36]],"ticket":[[0.6,1.78],[2.08,4.94]],"b4":[[0.2,2.54],[2.84,4.17],[3.97,7.15],[6.85,8.25]],"pivote":[[0.6,7.16]],"ofrece":[[1.2,5.56],[5.76,9.28]],"escanea":[[0.6,5.91]],"filtra":[[0.4,2.1],[2.4,6.05],[7.3,10.01]],"top3":[[0.4,7.87]],"plato":[[0.4,2.36]],"agrega":[[0.3,3.1]],"juntos":[[0.2,4.94],[6.3,8.51],[8.71,10.75]],"recomienda":[[0.4,5.5]],"confirma":[[0.3,5.05]],"avisa":[[0.4,4.57]],"llega":[[0.5,2.26],[2.46,5.54],[5.74,7.41],[7.21,8.91],[9.21,12.74]],"cocina":[[0.5,4.45]],"abierta":[[0.3,2.9],[3.2,4.29],[4.49,6.95],[6.75,8.43],[8.13,9.99],[9.59,12.02],[11.42,16.06],[11.77,14.82],[12.02,14.52],[14.56,16.06],[16.36,20.69],[20.99,23.02],[23.6,25.87],[29.4,32.47],[32.27,34.14],[34.44,39.11],[39.41,40.94],[43.5,46.39],[46.69,48.35],[48.65,50.52],[50.82,51.39],[53.1,55.78],[55.58,57.56],[57.26,58.86]],"cierres":[[0.5,2.75],[3.05,7.53],[7.83,9.46],[9.26,10.4],[13.4,15.06],[14.86,16.61],[15.16,17.86],[15.46,18.44],[17.94,21.47],[22.1,24.39],[27.4,28.9],[28.7,29.72],[30.02,33.85]],"cuenta":[[0.3,5.78],[6.8,10.08],[11.6,12.27],[13.3,15.03],[15.33,16.07],[17.3,18.97],[19.27,23.1],[23.4,26.87],[27.17,30.47]],"pagada":[[0.5,2.56],[3.6,5.17],[6.7,8.26],[8.56,11.25],[13.6,14.93],[16.3,19.78],[20.08,21.93]],"factura":[[0.4,0.95],[2.1,3.96],[4.26,9.72]],"sucia":[[0.1,1.59],[1.89,4.34]],"prepara":[[0.3,2.34]],"limpia":[[0.9,5.15]],"fin":[[1.2,3.24]]};
 /* EL RITMO (versión 20). Hay tres relojes:
    · segundos de COREOGRAFÍA: como se escribió cada toma (las duraciones de TOMAS, los `t + x` de filmLinea y los inicios de VOZ);
    · segundos de GUION: la coreografía con sus CORTES ya aplicados. En ellos van TOMAS[i][2], T0, TOT, tI, VOZ_AUDIO, VOZ_TIEMPOS y los mezcladores;
@@ -10176,35 +10180,34 @@ const RITMO = 1.13;
 const CORTES = {
   mesa: [[11.06, 11.8, 0.25]],
   cumple: [[7.68, 9.5, 1.5], [11.95, 12.7, 0.25]],
-  b1: [[2.07, 4.2, 1.1], [12.61, 13.3, 0.25]],
-  b2: [[0.2, 3.8, 1.1], [17.86, 19.5, 1.1], [20.94, 21.7, 0.25]],
-  b3: [[9.68, 11.5, 0.25]],
+  b1: [[3.4, 4.2, 0.3], [12.4, 13.3, 0.4]],
+  b2: [[3.2, 3.7, 0.25], [17.4, 18, 0.25], [20.5, 21.7, 0.5]],
+  b3: [[10, 11.5, 0.6]],
   b3t: [[5.92, 8.2, 0.25]],
-  espera: [[0.2, 2.8, 1.1], [11.32, 12.9, 0.25]],
-  ticket: [[2.18, 8.5, 2.4]],
+  espera: [[2.9, 3.5, 0.25], [11.7, 12.9, 0.5]],
+  ticket: [[0.2, 0.9, 0.35], [5.3, 8.5, 1.4]],
   b4: [[8.35, 10.3, 0.25]],
-  pivote: [[5.05, 6.6, 0.25]],
   ofrece: [[9.38, 10.1, 0.25]],
-  escanea: [[3.62, 7.5, 2.3]],
-  filtra: [[6.15, 12.5, 2.5]],
+  escanea: [[0.3, 0.9, 0.25], [6.3, 7.5, 0.5]],
+  filtra: [[6.1, 8.6, 1.2], [11.3, 12.5, 0.5]],
   top3: [[7.97, 8.7, 0.25]],
-  plato: [[0.2, 6.5, 2.8]],
+  plato: [[2.4, 6.5, 1.5]],
   agrega: [[3.2, 4, 0.25]],
   juntos: [[10.85, 11.6, 0.25]],
-  recomienda: [[0.2, 6.5, 3.8]],
+  recomienda: [[5.5, 6.5, 0.45]],
   confirma: [[5.15, 5.9, 0.25]],
   esperan: [[0.2, 3.2, 2.8]],
-  avisa: [[2.83, 6, 1.6]],
+  avisa: [[4.6, 6, 0.65]],
   llega: [[12.84, 13.6, 0.25]],
   cocina: [[4.55, 5.6, 0.25]],
-  abierta: [[18.52, 20.4, 1.1], [26.37, 32.6, 3.2], [43.02, 49.8, 3.2], [53.09, 55.4, 1.1], [58.54, 61.7, 1.1], [67.76, 68.5, 0.25]],
+  abierta: [[16.1, 16.7, 0.25], [26.37, 32.6, 3.2], [44.5, 50, 2.35], [54.9, 55.5, 0.25], [58.5, 61.9, 1.5], [67.8, 68.5, 0.35]],
   cierres: [[10.6, 16.1, 2.6], [27.49, 31.8, 2.6], [38.55, 41.8, 3.1]],
-  cuenta: [[3.34, 6.8, 1.1], [12.67, 14.2, 1.1], [17.37, 19.2, 1.1], [30.66, 32.9, 1.3]],
-  pagada: [[5.37, 7.3, 1.1], [16.03, 17.8, 0.9], [23.45, 24.2, 0.25]],
-  factura: [[6.8, 10.6, 1.5]],
+  cuenta: [[5.8, 6.8, 0.75], [12.8, 14.5, 0.75], [17.4, 19.2, 0.9]],
+  pagada: [[5.8, 7.6, 0.9], [16.2, 17.6, 0.65], [23.6, 24.2, 0.25]],
+  factura: [[9.8, 10.6, 0.35]],
   sucia: [[4.44, 5.2, 0.25]],
-  prepara: [[0.2, 4.2, 2.8]],
-  limpia: [[0.2, 8.3, 2.8]]
+  prepara: [[2.4, 4.2, 0.8]],
+  limpia: [[0.2, 2, 0.65], [6.4, 8.3, 0.8]]
 };
 const DUR_COREO = TOMAS.map(t => t[2]), T0C = DUR_COREO.reduce((a, d) => (a.push(a[a.length - 1] + d), a), [0]);
 const cortesDe = i => (CORTES[TOMAS[i][0]] || []).slice().sort((x, y) => x[0] - y[0]);
@@ -11113,7 +11116,7 @@ ${globo(22, "b", 1080, 360, "¿Quién pidió las limonadas?")}${globo(23, "i", 5
 ${globo(3, "i", 506, 548, "Ya pedí. ¿Tú qué vas a pedir?", 240)}${globo(4, "d", 1414, 548, "Estoy viendo, todavía no sé.", 240)}
 ${globo(5, "i", 1298, 278, "Para Ana, pescado a la talla.")}${globo(29, "i", 1298, 278, "Para Sofía, ensalada. Para Diego, aguachile.")}${globo(30, "i", 1298, 278, "Y para Carlos, arrachera.")}${globo(6, "i", 506, 548, "Sí, todo bien.", 240)}
 ${globo(25, "d", 1077, 390, "Con la terminal, cuando gusten.", 380)}${globo(7, "d", 1077, 390, "Todo pagado. ¡Muchas gracias!", 380)}
-${SOLIC.map((x, i) => globo(60 + i, ["b", "c", "b"][i], [929, 404, 1250][i], [462, 500, 500][i], x.dice, 330) + globo(63 + i, "d", 1077, 390, x.mesero, 380)).join("") + globo(66, "c", 404, 500, SOLIC[1].responde, 330) + globo(70, "d", 1077, 390, "Provecho.") + globo(46, "c", 404, 500, "Yo ya quedé. Me gustó mucho.", 330) + globo(47, "b", 929, 462, "Deja veo si pido un postre.", 330) + globo(48, "b", 1250, 500, "Yo sí quiero un flan.") + globo(49, "b", 929, 462, "Y un pastel para la cumpleañera.", 330) + globo(50, "a", 688, 318, "¡Ay, amigos… muchas gracias!", 330) + globo(76, "c", 390, 500, "¡Feliz cumpleaños, Sofi!", 280) + globo(77, "b", 1262, 500, "¡Felicidades, Sofi! ¡Eeeh!", 270) + globo(78, "b", 929, 440, "¡Feliz cumpleaños a ti…!", 250) + globo(79, "b", 929, 462, "Yo, por transferencia.") + globo(80, "b", 1250, 500, "Yo pago en efectivo.") + globo(81, "d", 1077, 390, "Está completo. Validado.", 380) + globo(51, "c", 404, 500, "¿Facturan?") + globo(52, "d", 1077, 390, "Sí, se pide desde la aplicación.", 380) + globo(53, "c", 404, 500, "¡Gracias, buenas noches!") + globo(32, "b", 1250, 500, "¿Ya nadie va a pedir nada más?", 330)}${globo(33, "c", 404, 500, "No, todo bien.")}
+${SOLIC.map((x, i) => globo(60 + i, ["b", "c", "b"][i], [929, 404, 1250][i], [462, 500, 500][i], x.dice, 330) + globo(63 + i, "d", 1077, 390, x.mesero, 380)).join("") + globo(66, "c", 404, 500, SOLIC[1].responde, 330) + globo(70, "d", 1077, 390, "Provecho.") + globo(46, "c", 404, 500, "Yo ya quedé. Me gustó mucho.", 330) + globo(47, "b", 929, 462, "Deja veo si pido un postre.", 330) + globo(48, "b", 1250, 500, "Yo sí quiero un flan.") + globo(49, "b", 929, 462, "Y un pastel para la cumpleañera.", 330) + globo(50, "a", 688, 318, "¡Ay, amigos… muchas gracias!", 330) + globo(76, "c", 390, 500, "¡Feliz cumpleaños, Sofi!", 280) + globo(77, "b", 1262, 500, "¡Felicidades, Sofi! ¡Eeeh!", 270) + globo(78, "b", 929, 440, "¡Feliz cumpleaños a ti…!", 250) + globo(79, "b", 929, 462, "Yo, por transferencia.") + globo(80, "b", 1250, 500, "Yo pago en efectivo.") + globo(81, "d", 1077, 390, "Cuatrocientos treinta y uno… completo. Validado.", 380) + globo(51, "c", 404, 500, "¿Facturan?") + globo(52, "d", 1077, 390, "Sí, se pide desde la aplicación.", 380) + globo(53, "c", 404, 500, "¡Gracias, buenas noches!") + globo(32, "b", 1250, 500, "¿Ya nadie va a pedir nada más?", 330)}${globo(33, "c", 404, 500, "No, todo bien.")}
 ${globo(71, "c", 404, 500, "¡No te creo!") + globo(72, "b", 1250, 500, "Ahí va otra vez con Cancún.", 330) + globo(73, "a", 688, 462, "¡Ay, Diego!") + globo(74, "b", 929, 462, "¡Ja, ja!") + globo(41, "a", 688, 462, "¿Han visto a Luis?") + globo(42, "b", 929, 462, "Fuimos a Cancún, estuvo muy bonito.", 330) + globo(43, "c", 404, 500, "¡Ja, ja, ja!") + globo(44, "b", 1250, 500, "¡Ja, ja!") + globo(45, "a", 688, 462, "¡Qué rico estuvo!") + globo(8, "c", 404, 500, "Prueba el pescado, está increíble.", 330)}${globo(9, "b", 1250, 500, "Y la arrachera. Hay que volver.", 330)}
 
 ${rot}

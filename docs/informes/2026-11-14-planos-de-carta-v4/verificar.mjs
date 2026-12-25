@@ -495,20 +495,19 @@ ok(await p.isVisible('#intro'), 'la presentación abre la primera vez');
     const { execFileSync } = require('node:child_process'); const malos = [];
     for (const [toma, d] of Object.entries(medido.VOZ_AUDIO)) { const real = parseFloat(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', resolve(aqui, `apoyo/voz/${toma}.mp3`)], { encoding: 'utf8' })); if (Math.abs(real * rp - d) > 0.03) malos.push(`${toma}: ${real.toFixed(2)} s × ${rp} ≠ ${d}`); }
     ok(malos.length === 0, `ritmo: cada pista de voz dura sus segundos de guion entre el ritmo, ± 0.03 s (${Object.keys(medido.VOZ_AUDIO).length} pistas) ` + malos.join('; '));
-    /* la meta de la versión 20: 5:15 de reloj o menos, sin aire muerto */
+    /* 5:37 de reloj o menos, sin aire muerto (la versión 20 pedía 5:15; con las frases de T-4.75 ya no cabe: sólo la voz pasa de 5:15 a RITMO 1.13) */
     const ag = await p.evaluate(() => { const hs = []; let mayor = 0;
       TOMAS.forEach(([toma], i) => { const fr = (VOZ_TIEMPOS[toma] || []).slice().sort((x, y) => x[0] - y[0]), un = []; for (const [a, b] of fr) { if (un.length && a <= un[un.length - 1][1] + 0.01) un[un.length - 1][1] = Math.max(un[un.length - 1][1], b); else un.push([a, b]); }
         let ant = 0; for (const [a, b] of un) { if (a - ant > 1.85) hs.push([toma, +(a - ant).toFixed(2)]); mayor = Math.max(mayor, a - ant); ant = b; }
         const cola = TOMAS[i][2] - ant; if (cola > 1.85) hs.push([toma, +cola.toFixed(2)]); mayor = Math.max(mayor, cola); });
       return { reloj: TOT / RITMO, guion: TOT, hs, mayor, sinVoz: TOMAS.filter((x) => !VOZ_AUDIO[x[0]]).map((x) => [x[0], x[2]]) }; });
-    ok(ag.reloj <= 315, `ritmo: la película dura ${ag.reloj.toFixed(1)} s de reloj (${ag.guion.toFixed(1)} s de guion): 5:15 o menos`);
+    ok(ag.reloj <= 337, `ritmo: la película dura ${ag.reloj.toFixed(1)} s de reloj (${ag.guion.toFixed(1)} s de guion): 5:37 o menos`);
     /* Toda la película de corrido (también de una toma a la siguiente): ningún hueco sin voz pasa de 1.8 s de guion, salvo los de esta lista,
        uno por uno: [toma donde empieza, toma donde acaba, tope en segundos de guion, por qué]. Un hueco nuevo, o uno que crezca, falla. */
-    const HUECOS = [['cumple', 'cumple', 2.0, 'Carlos llega y se sienta'], ['b1', 'b2', 2.2, 'cambio de toma'], ['b3t', 'espera', 2.2, 'cambio de toma'], ['ticket', 'b4', 2.8, 'el ticket y su rótulo'],
-      ['escanea', 'filtra', 2.9, '«Hola de nuevo, Ana» y el menú'], ['filtra', 'top3', 3.1, 'la nota «También se lo dijo al mesero»'], ['top3', 'agrega', 3.9, '`plato`, sin voz (3 s)'], ['juntos', 'confirma', 4.9, '`recomienda`, sin voz (4 s)'],
-      ['confirma', 'avisa', 4.0, '`esperan`, sin voz (3 s)'], ['avisa', 'llega', 2.3, '«Ya voy»'], ['abierta', 'abierta', 3.7, 'la solicitud de Ana en su teléfono'], ['abierta', 'abierta', 3.7, 'la solicitud de Carlos en su teléfono'],
+    const HUECOS = [['cumple', 'cumple', 2.0, 'Carlos llega y se sienta'], ['confirma', 'avisa', 4.0, '`esperan`, sin voz (3 s)'],
+      ['abierta', 'abierta', 3.6, 'la solicitud de Ana en su teléfono'], ['abierta', 'abierta', 2.7, 'la solicitud de Carlos en su teléfono'],
       ['cierres', 'cierres', 3.1, 'Carlos pide el flan'], ['cierres', 'cierres', 3.1, 'Sofía y Diego cierran'], ['cierres', 'cuenta', 3.6, 'el rótulo «Cuenta cerrada», que entra cuando se va el teléfono de Carlos'], ['pagada', 'pagada', 2.5, 'Javier valida la transferencia'],
-      ['sucia', 'fin', 7.8, '`prepara` y `limpia`, sin voz (3 s cada una), y la entrada de la tarjeta final']];
+      ['limpia', 'fin', 2.2, 'entran los siguientes y la tarjeta final']];
     const hg = await p.evaluate(() => { const iv = []; TOMAS.forEach(([toma], i) => (VOZ_TIEMPOS[toma] || []).forEach(([a, b]) => iv.push([T0[i] + a, T0[i] + b]))); iv.sort((x, y) => x[0] - y[0]);
       const un = []; for (const [a, b] of iv) { if (un.length && a <= un[un.length - 1][1] + 0.01) un[un.length - 1][1] = Math.max(un[un.length - 1][1], b); else un.push([a, b]); }
       const en = (s) => { let i = 0; while (i < TOMAS.length - 1 && s >= T0[i + 1]) i++; return TOMAS[i][0]; }, hs = []; let ant = 0;
@@ -521,8 +520,8 @@ ok(await p.isVisible('#intro'), 'la presentación abre la primera vez');
     const ce = await p.evaluate(() => { const mal = []; let n = 0; TOMAS.forEach(([toma], i) => (CORTES[toma] || []).forEach(([a, b, k]) => { n++; const g0 = corta(i, a), g1 = g0 + k;
       (VOZ_TIEMPOS[toma] || []).forEach(([x, y], j) => { if (x < g1 - 0.02 && y > g0 + 0.02) mal.push(`${toma} [${a}, ${b}, ${k}] (guion ${g0.toFixed(2)}–${g1.toFixed(2)}) con la frase ${j + 1} (${x}–${y})`); }); })); return { n, mal }; });
     ok(ce.n >= 30 && ce.mal.length === 0, `ritmo: ninguno de los ${ce.n} tramos de CORTES se encima con una frase de VOZ_TIEMPOS ` + ce.mal.join('; '));
-    const sv = ag.sinVoz.filter(([t, d]) => d > (t === 'recomienda' ? 4 : 3) + 0.01);
-    ok(ag.sinVoz.length >= 5 && sv.length === 0, 'ritmo: las tomas sin voz duran 3 s de guion o menos (recomienda, 4): ' + ag.sinVoz.map((x) => x.join(' ')).join(', ')); }
+    const sv = ag.sinVoz.filter(([, d]) => d > 3 + 0.01);
+    ok(sv.length === 0, 'ritmo: las tomas sin voz duran 3 s de guion o menos: ' + ag.sinVoz.map((x) => x.join(' ')).join(', ')); }
   /* versión 19: la línea de tiempo que usa la mezcla de la música es la que calcula la película */
   const lt = JSON.parse(fs.readFileSync(resolve(aqui, 'voz/linea_de_tiempo.json'), 'utf8'));
   const peli = await p.evaluate(() => ({ ritmo: RITMO, total: Math.round(TOT * 10) / 10, tomas: TOMAS.map((x, i) => ({ toma: x[0], inicio: Math.round(T0[i] * 10) / 10, duracion: Math.round(x[2] * 10) / 10 })) }));

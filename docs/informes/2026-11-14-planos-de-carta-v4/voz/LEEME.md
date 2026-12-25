@@ -6,9 +6,9 @@ partir de una grabación por frase; la música, a partir de una pieza y de los t
 
 | Qué | Dónde | Viaja con la página |
 |---|---|---|
-| Un mp3 por toma, ya mezclado (27) | `apoyo/voz/<toma>.mp3` | Sí |
-| El guion que se graba (108 frases) | `apoyo/voz/guion.json`, generado desde `VOZ` con `node apoyo/cine/guion.mjs` | No hace falta |
-| Una grabación por frase (108) | `voz/lineas/<id>.mp3` | No |
+| Un mp3 por toma, ya mezclado (31) | `apoyo/voz/<toma>.mp3` | Sí |
+| El guion que se graba (118 frases) | `apoyo/voz/guion.json`, generado desde `VOZ` con `node apoyo/cine/guion.mjs` | No hace falta |
+| Una grabación por frase (118) | `voz/lineas/<id>.mp3` | No |
 | El mezclador | `voz/mezcla_tomas.py` | No |
 | Los tiempos medidos de la mezcla | `voz/tiempos.json` (`RITMO`, `VOZ_AUDIO` y `VOZ_TIEMPOS`) | No: son las tablas de `js/e2_film.js` |
 | El cortador de bloques | `voz/corta_lotes.py` | No |
@@ -25,7 +25,7 @@ Voces de la biblioteca de ElevenLabs, elegidas por Calvin el 21 de noviembre de 
 
 | Quién | Voz | `voice_id` | Frases |
 |---|---|---|---|
-| Narradora | Jade, en tono «cómplice» | `lP1VZ61RLnDtOoz41b3D` | 35 |
+| Narradora | Jade, en tono «cómplice» | `lP1VZ61RLnDtOoz41b3D` | 45 |
 | Mesero (Javier) | Martín Álvarez | `Wl3O9lmFSMgGFTTwuS6f` | 20 |
 | Ana | Marlene | `JYyJjNPfmNJdaby8LdZs` | 22 |
 | Sofía | Andromeda Thunders | `Gyqu9jCJup6lkiLgiu0l` | 6 |
@@ -33,7 +33,8 @@ Voces de la biblioteca de ElevenLabs, elegidas por Calvin el 21 de noviembre de 
 | Carlos | Silverio | `lLu7VwiNjffLb7HZ3LFW` | 14 |
 
 Modelo `eleven_v4`, que entiende las marcas entre corchetes del guion (`[whispers]`, `[laughs]`,
-`[pause]`…). Una sola toma por frase.
+`[pause]`…). Se pide una sola toma por frase (`generations_count: 1`); si no pasa la medición de abajo,
+se pide otra.
 
 La voz de referencia que dio Calvin (una locutora real) **no se subió a ElevenLabs ni se clonó**:
 sólo sirvió para elegir entre voces de la biblioteca.
@@ -51,65 +52,37 @@ integra con sus voces y las grabaciones se quedan en las ramas de trabajo. **Ant
 comercial se vuelven a grabar con un plan de pago**; los términos no dicen que pasar a un plan de pago
 cubra lo ya generado.
 
-Gasto: la cuenta marca 9,992 de los 10,000 créditos del mes (leído de la cuenta el 22 de noviembre de
-2026) y no todo es de esta película: la cuenta tuvo otros usos esos días. La voz queda cerrada hasta
-que el mes se renueve, hacia el 21 de diciembre de 2026 según la propia cuenta. El guion vigente
-son 4,151 caracteres con marcas (lo cuenta `apoyo/cine/guion.mjs`), a un crédito por carácter.
+Gasto: el 25 de diciembre de 2026 la cuenta marca 1,450 de los 10,000 créditos del mes (leído de la
+cuenta), todos de ese día: 21 frases y las repeticiones de `ticket-02`, `b3-01` y `abierta-11`. El guion
+entero son 4,815 caracteres con marcas (lo cuenta `apoyo/cine/guion.mjs`), a un crédito por carácter.
 
-## Susurros: qué se quitó y qué falta regrabar
+## Susurros
 
-Calvin no quiere susurros salvo en el arranque (la toma `mesa` y el «Bueno… casi» de `cumple`) y pidió
-conservar esas frases en voz normal. Sin créditos para regrabar, **decidió el 22 de noviembre de 2026
-quitarlas por ahora**. Las marcas `[softly]` y `[sighs]` hacen susurrar a esta voz, igual que `[whispers]`.
+Calvin no quiere susurros salvo en el arranque (la toma `mesa` y el «Bueno… casi» de `cumple`). Las
+marcas `[softly]` y `[sighs]` hacen susurrar a la voz de la narradora, igual que `[whispers]`.
 
-Cómo se midió (23 de noviembre de 2026): un susurro es sonido sin tono, porque no vibran las cuerdas
-vocales. `voz/mide_susurros.py` marca, cada 10 ms, si hay sonido y si hay tono (`librosa.pyin`), y
-busca en cada frase de la narradora la racha más larga de cuadros con sonido y sin tono; desde 0.40 s
-la cuenta como susurro y sale con código 1. Un transcriptor (`faster-whisper`) dio el segundo de cada
-palabra para cortar sólo en un final de frase o en una pausa, y volvió a leer cada frase ya cortada.
+Cómo se mide: un susurro es sonido sin tono, porque no vibran las cuerdas vocales.
+`voz/mide_susurros.py` marca, cada 10 ms, si hay sonido y si hay tono (`librosa.pyin`), y busca en cada
+frase de la narradora la racha más larga de cuadros con sonido y sin tono; desde 0.40 s la cuenta como
+susurro y sale con código 1.
 
 ```bash
-uv run --no-project --with librosa --with numpy python mide_susurros.py
+uv run --no-project --python 3.12 --with librosa --with numpy python mide_susurros.py
 ```
 
-Quitadas enteras (7), por regrabar en la voz normal de Jade:
+El texto de cada grabación lo comprueba un transcriptor (`faster-whisper`, modelo `small`). Se corre con
+`--with faster-whisper --with 'av>=12,<15' --no-build-package av`: con la `av` más nueva se detiene.
 
-- `b2`: «Luego, un menú que no sabe nada de ellos.» y «Y a esperar.»
-- `espera`: «Por fin, la orden salió.»
-- `plato`: «Cada platillo le cuenta lo que lleva.» (la toma queda sin voz)
-- `abierta`: «Carlos sí llegó a tiempo.»
-- `prepara`: «Preparemos la mesa para los siguientes.» (la toma queda sin voz)
-- `limpia`: «Y la mesa volvió a esperar.» (la toma queda sin voz)
-
-Recortadas (7): se conserva el tramo en voz normal y falta regrabar la frase completa.
-
-| Frase | Lo que suena hoy | Lo que se cortó |
-|---|---|---|
-| `b1-01` | «Primero, lo de siempre.» | «…ponerse de acuerdo.» |
-| `escanea-01` | «…y ya está adentro. Sin descargar nada.» | «Ana escanea el código…» |
-| `filtra-02` | «Carta guarda sus restricciones y quita lo que no puede comer.» | «No tuvo que decir nada:» (no era susurro: contradecía el «También se lo dijo al mesero» de la pantalla) |
-| `abierta-11` | «A Diego se le antojó algo más.» | «Lo pidió desde su teléfono.» |
-| `abierta-16` | «Ana quiso cambiar de opinión… demasiado tarde.» | la risita del principio y la respiración del final |
-| `cuenta-09` | «Revisaron su total…» | «…y llamaron a Javier.» |
-| `factura-03` | «Le llega al restaurante, que es quien la emite.» | «¿Factura? También desde el teléfono.» |
-
-A `espera-03` sólo se le quitó la respiración del final.
-
-Lo que queda, según esa medición sobre las 35 frases de la narradora: fuera de `mesa-01` y `cumple-01`,
+Medido el 25 de diciembre de 2026 sobre las 45 frases de la narradora: fuera de `mesa-01` y `cumple-01`,
 que van exentas por decisión de Calvin, ninguna llega al umbral. Las rachas sin tono más largas son
-0.37 s en `pagada-04` (el final de «restaurante»; la frase además empieza con aire en «Car-»), 0.30 s
-en `sucia-02` («-dos») y 0.29 s en `top3-01`; las demás miden 0.27 s o menos, contando las risitas y
-los jadeos escritos en el guion. `pagada-04` («Carta le puso en pantalla los datos del restaurante.»)
-queda a 0.03 s del umbral y un corte la dejaba irreconocible: es la primera que conviene regrabar, y
-`juntos-01` (el «-teo» de «tanteo», 0.26 s) la segunda. La cifra depende de la regla: la lente de
-pruebas, con umbrales propios, contó 1.07 s sin tono en `pagada-04` sumando sus dos extremos. La regla
-que se vigila es la del guion, y el oído es de Calvin.
+0.39 s en `b3-01` («…y mucha fe», que además termina con aire: **es la primera que conviene oír**),
+0.37 s en `pagada-04` (el final de «restaurante»), 0.36 s en `avisa-01` y 0.30 s en `sucia-02`; las demás
+miden 0.29 s o menos. La regla que se vigila es la del guion, y el oído es de Calvin.
 
-De la ronda anterior siguen pendientes, en voz normal: `b3-01` «…y mucha fe.», `ticket` «La cuenta. Un
-solo papel para los cuatro.», `pivote-01` «Desde el principio.», `filtra` «Al mesero se lo dijo también.
-Por si acaso.», `recomienda` «A Ana se le antojó la arrachera… para Carlos. Se la pasó.», `avisa-01`
-«Clara. Completa.», `cuenta-01` «Y aquí viene mi parte favorita.», `limpia-01` «Javier la marcó limpia…»
-y `pagada-06` con el monto («Cuatrocientos treinta y uno… completo. Validado.»).
+Dos grabaciones llevan un retoque de `ffmpeg` sobre el archivo que entregó ElevenLabs: `b3-01` se apaga
+desde el segundo 3.76 (`afade`, quita una exhalación final) y `abierta-11` tiene en silencio de 2.10 a
+2.50 s (`volume=0`, una respiración en la pausa). Las vocales cortas y con aire cuentan como «sin tono»
+aunque se vean armónicos en el espectrograma: antes de repetir una frase, mira dónde cae la racha.
 
 ## Volver a mezclar
 
@@ -119,7 +92,7 @@ Necesita `ffmpeg` y `ffprobe`. Desde esta carpeta:
 python3 mezcla_tomas.py
 ```
 
-Lee `apoyo/voz/guion.json` y `voz/lineas/`, escribe los 27 `apoyo/voz/<toma>.mp3` y `voz/tiempos.json`.
+Lee `apoyo/voz/guion.json` y `voz/lineas/`, escribe los 31 `apoyo/voz/<toma>.mp3` y `voz/tiempos.json`.
 Después se copian `VOZ_AUDIO` y `VOZ_TIEMPOS` de `tiempos.json` a `js/e2_film.js` y se regenera la
 página. Las reglas de entrada de cada frase (pegada, encimada, la narradora nunca encima de un
 personaje) están en la cabecera del mezclador. La misma entrada da los mismos archivos. Si el guion
@@ -192,26 +165,32 @@ a otro ritmo, se detiene con un error en vez de hornear una pista mala.
 
 ## Cambiar o añadir una frase
 
-1. Cambia la frase en `VOZ` (`js/e2_film.js`) y regenera `apoyo/voz/guion.json`.
-2. Graba esa frase con la voz de su personaje y guárdala como `voz/lineas/<id>.mp3` (el `id` es
-   el de `guion.json`: toma y número, `abierta-07`).
-3. Mezcla y copia las dos tablas.
+1. Cambia la frase en `VOZ` (`js/e2_film.js`) y corre `node apoyo/cine/guion.mjs`. El `id` es la toma y
+   el número de orden (`abierta-07`): **al meter una frase en medio se recorren los números** de las que
+   siguen, y sus archivos de `voz/lineas/` se renombran en el mismo orden, del último al primero.
+2. Graba esa frase con la voz de su personaje y guárdala como `voz/lineas/<id>.mp3`.
+3. Mezcla (`mezcla_tomas.py`), copia las dos tablas, y repite `guion.mjs` y la mezcla hasta que
+   `tiempos.json` ya no cambie.
+4. Revisa `CORTES`: un tramo acelerado cae sólo en silencio y no contiene el segundo de coreografía de
+   ninguna frase. Si la voz ya no cabe, la toma se alarga acelerando menos; `RITMO` no se toca.
+5. `python3 mezcla_musica.py`, `python3 ../interactivo.py` y, en la carpeta del informe,
+   `node verificar.mjs` y `python3 comprobar_recursos.py`.
 
 Para grabar muchas frases de una voz en una sola generación, únelas con ` [pause] ` y sepáralas
 con `corta_lotes.py`.
+
+La película dura 5:36 (380.1 s de guion a `RITMO = 1.13`, en `voz/linea_de_tiempo.json`) y
+`verificar.mjs` falla si pasa de 5:37.
 
 ## Lo que conviene saber
 
 - Una frase que sólo tiene una marca (`[laughs]`) falla al generarse. Las tres risas sueltas de
   «Abierta» (`abierta-07`, `-08`, `-09`) se grabaron con texto y cada una en un estilo distinto: una
   explosiva y rápida, una espaciada y fuerte, una risita. En `VOZ` siguen escritas como `[laughs]`.
-- 72 frases salieron de 15 bloques por personaje cortados con `corta_lotes.py`; las demás se
-  grabaron sueltas.
-- Varias frases son un tramo de una grabación más larga: `sucia-02`, `filtra-01`, `b3-01`,
-  `pivote-01`, `avisa-01`, `b1-01`, `abierta-11` y `cuenta-09` conservan el principio; `cuenta-01`,
-  `escanea-01`, `filtra-02` y `factura-03`, el final.
-- `pagada-06` dice «Está completo. Validado.»: la frase que además decía el monto no cupo en los
-  créditos que quedaban.
+- Parte de la primera grabación salió de bloques por personaje cortados con `corta_lotes.py`; las demás
+  frases se grabaron sueltas.
+- Tres frases son un tramo de una grabación más larga: `sucia-02` y `filtra-01` conservan el principio, y
+  `filtra-02`, el final (lo que se le quitó, «No tuvo que decir nada», contradice lo que sale en pantalla).
 - En el canto de cumpleaños (`cierres-06` a `-08`) y en las risas, las frases llevan `con`: empiezan
   casi a la vez.
 - Tres cortes se parecen menos de 0.8 a su texto según el transcriptor (`cuenta-03`, `abierta-10`
