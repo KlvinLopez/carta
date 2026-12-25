@@ -313,6 +313,7 @@ def test_la_tabla_cubre_cada_tipo_de_respuesta_en_las_dos_direcciones_con_pocas_
         ("carta", "/api/v1/p/menu/comprobacion-de-cabeceras"),
         ("carta", "/api/v1/op/mesas"),
         ("carta", "/staff/comprobacion-de-cabeceras/app.webmanifest"),
+        ("carta", "/staff/_avisos/sw.js"),
         ("carta", "/admin/personal"),
         ("panel", "/health"),
         ("panel", "/"),

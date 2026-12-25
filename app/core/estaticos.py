@@ -10,6 +10,8 @@ Qué se sirve y con qué caché:
   llegan las de la otra, ni `/panel.html` por su nombre.
 - Los archivos sueltos de la raíz del dist (`manifest.webmanifest`, íconos): `no-cache`.
 - Lo que se revalida sale con `ETag` y **sin `Last-Modified`** (`_sin_fecha`).
+- `/staff/_avisos/sw.js`: el worker de avisos del personal (T-4.71), que es el mismo archivo que
+  el del dueño. `no-cache`; en `/staff/_avisos` no existe nada más.
 - `/staff/<slug>/app.webmanifest`: el manifiesto del ícono del personal (T-4.70, AC-45.36), que
   arma `manifiesto_del_personal`. `no-cache`, y tampoco sale del build.
 - `/sw.js`: en la carta, el del build. En el panel, que no lleva *service worker*,
@@ -87,6 +89,11 @@ ARCHIVOS_DE_AVISOS = {
     f"{PAGINA_AVISOS.ruta}/sw.js": "admin/avisos/sw.js",
     f"{PAGINA_AVISOS.ruta}/app.webmanifest": "admin/avisos/app.webmanifest",
 }
+# El worker de avisos del personal (ADR-025 §10): el mismo archivo que el del dueño, bajo un nombre
+# que ningún restaurante puede tomar (un `slug` no lleva guion bajo). Ahí no existe nada más: ni la
+# app del personal en su lugar.
+AVISOS_DEL_PERSONAL = f"{PAGINAS_PERSONAL.ruta}/_avisos"
+WORKER_DEL_PERSONAL = f"{AVISOS_DEL_PERSONAL}/sw.js"
 # El `/sw.js` del panel (AC-43.14). Una versión anterior a T-4.39 instala el suyo en las dos
 # direcciones: tras una marcha atrás se queda en la del panel, y con la red a más de 3 s contesta con
 # su `index.html` en lugar de `panel.html`, cuyo código es el que lo quitaría. El navegador busca
@@ -205,6 +212,12 @@ class RespaldoSpa:
             return
         if PAGINA_AVISOS.cubre(ruta):
             await self._de_avisos(ruta, scope)(scope, receive, _sin_fecha(send))
+            return
+        if ruta == AVISOS_DEL_PERSONAL or ruta.startswith(f"{AVISOS_DEL_PERSONAL}/"):
+            worker = self.dist / ARCHIVOS_DE_AVISOS[f"{PAGINA_AVISOS.ruta}/sw.js"]
+            if ruta != WORKER_DEL_PERSONAL or not worker.is_file():
+                raise HTTPException(status_code=404)
+            await _respuesta_revalidable(worker, scope)(scope, receive, _sin_fecha(send))
             return
         slug = _slug_del_manifiesto(ruta)
         if slug is not None:

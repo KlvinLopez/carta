@@ -412,6 +412,14 @@ def filas(local: bool) -> list[Fila]:
         estatico(CARTA, "{carta_js}", js, archivo()),
         estatico(CARTA, "{fuente}", "font/woff2", archivo(b"wOF2")),
         Fila(CARTA, "/sw.js", tipo=js, cache=REVALIDAR, cuerpo=con_texto("self.")),
+        # El worker de avisos del personal (ADR-025 §10): el mismo archivo que el del dueño.
+        Fila(
+            CARTA,
+            "/staff/_avisos/sw.js",
+            tipo=js,
+            cache=REVALIDAR,
+            cuerpo=con_texto("notificationclick"),
+        ),
         # El ícono del personal: contesta igual exista o no el restaurante.
         Fila(
             CARTA,
