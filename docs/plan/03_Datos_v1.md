@@ -217,7 +217,7 @@ CREATE TABLE aparato_personal (            -- un navegador autorizado para UN re
     ultima_persona_id UUID,                             -- quién entró por última vez (AC-41.6)
     activo            BOOLEAN NOT NULL DEFAULT true,
     baja_en           TIMESTAMPTZ,
-    motivo_baja       VARCHAR(20),                      -- dueno · otro_restaurante (AC-41.12) · sin_recoger
+    motivo_baja       VARCHAR(20),                      -- dueno · otro_restaurante (AC-41.12; también la que sustituye otra de aquí) · sin_recoger
     sesion_emitida_en TIMESTAMPTZ,                      -- 0022: la sesión abierta en él, o nula tras «Salir» (§2.12)
     UNIQUE (id, restaurante_id),
     FOREIGN KEY (ultima_persona_id, restaurante_id)
