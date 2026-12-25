@@ -29,7 +29,7 @@ if (capturas) mkdirSync(capturas, { recursive: true });
 const fallos = [];
 let comprobaciones = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 42;
+const PASOS = 43;
 function comprobar(nombre, condicion, detalle = '') {
   comprobaciones += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -304,8 +304,10 @@ async function main() {
     await enTodosLosTamanos('la revisión', 'main', 'revision', arriba);
     await filaTorta.getByRole('button', { name: /Mariscos/ }).tap();
     const filaGuacamole = await filaDe('Guacamole de la casa');
+    // El único precio que el lector no pudo leer: sin él no se avanza por otra cosa.
+    await (await filaDe('Pescado zarandeado')).getByRole('textbox', { name: 'Precio', exact: true }).fill('230');
     await filaGuacamole.getByLabel('Descripción').focus();
-    await pagina.keyboard.press('End');
+    await pagina.keyboard.press('Control+End');
     await pagina.keyboard.type(', mayonesa');
     const continuar = pagina.getByRole('button', { name: 'Continuar' });
     const antesDeSeguir = pagina.getByRole('group', { name: 'Antes de seguir' });

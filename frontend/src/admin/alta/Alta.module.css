@@ -63,8 +63,14 @@
 }
 
 /* La revisión compensa sola lo que entra encima de «Continuar» (`useBotonesFijos`). */
-.sinAnclaje {
+.revision {
   overflow-anchor: none;
+}
+
+/* «Ocultar los platillos de Para empezar» no cabe en una línea a 320 px, ni a 390 con el texto grande. */
+.revision button {
+  max-width: 100%;
+  white-space: normal;
 }
 
 .encabezadoPaso {

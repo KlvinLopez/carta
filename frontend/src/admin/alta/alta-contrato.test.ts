@@ -97,6 +97,7 @@ describe('validar: lo que el servidor rechazaría', () => {
       moneda: 'MXN',
       avisos: [],
       notas: [],
+      marcados: 0,
       categorias: Array.from({ length: n }, (_, i) => {
         const c = categoriaVacia(nombre(i));
         c.platillos = [{ ...platilloVacio(), nombre: `P${i}`, precio: '10' }];

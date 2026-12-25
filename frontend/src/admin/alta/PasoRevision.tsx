@@ -482,7 +482,7 @@ export default function PasoRevision({
   const otros = sinAgregar.length - 1;
 
   return (
-    <section className={`${c.paso} ${c.sinAnclaje}`} aria-labelledby="titulo-revision">
+    <section className={`${c.paso} ${c.revision}`} aria-labelledby="titulo-revision">
       <header className={c.encabezadoPaso}>
         <h2 id="titulo-revision" className={c.tituloPaso}>
           Revisa tu carta
