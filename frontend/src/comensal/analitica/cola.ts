@@ -139,12 +139,14 @@ export function crearColaAnalitica({
         }
         restaurante = slug;
       }
-      const acabaDeEntrar = dentro && !enLaMesa;
+      const antes = enLaMesa;
       enLaMesa = dentro;
-      if (acabaDeEntrar) mandar(false);
+      if (dentro && !antes) mandar(false);
       else if (!dentro) {
         clearTimeout(temporizador);
         temporizador = undefined;
+        // Al salir de una mesa, lo de sus últimos segundos no sale después con el pase de la siguiente.
+        if (antes) cola = [];
       }
     },
     vaciar: () => mandar(true),

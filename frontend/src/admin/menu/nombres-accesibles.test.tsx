@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest';
 import { montarMenu } from './utilesPrueba';
 
 describe('T-4.69: las filas del menú del panel', () => {
-  // @ac AC-04.4
   it('«Editar <platillo>» cubre el nombre y el precio sin meterlos en su nombre, y abre el editor', async () => {
     const { u } = montarMenu();
     const botones = await screen.findAllByRole('button', { name: /^Editar (?!categoría)/ });
@@ -19,7 +18,6 @@ describe('T-4.69: las filas del menú del panel', () => {
     expect(within(await screen.findByRole('dialog')).getByDisplayValue(nombre)).toBeInTheDocument();
   });
 
-  // @ac AC-04.4
   it('«agotado» llega también a quien usa lector de pantalla', async () => {
     const { u } = montarMenu();
     const boton = await screen.findByRole('button', { name: 'Editar Pastor' });

@@ -63,7 +63,6 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('T-4.69: en la misma pestaña entra otra cuenta', () => {
-  // @ac AC-43.13
   it('no quedan los restaurantes de la anterior: se piden los de la nueva', async () => {
     const { entra, pedir } = montar();
     await screen.findByRole('button', { name: `Dar de baja ${LA_CEIBA.nombre}` }, { timeout: 5000 });

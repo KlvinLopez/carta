@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { montarMenu } from './utilesPrueba';
 
 describe('T-4.69: la tarjeta de un platillo', () => {
-  // @ac AC-04.4
   it('«Ver <platillo>» no mete dentro de sí la descripción ni el precio, que se leen como texto de la tarjeta', async () => {
     const onAbrir = vi.fn();
     const { u } = montarMenu({ props: { onAbrir } });

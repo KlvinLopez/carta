@@ -175,6 +175,8 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   }, [hoja]);
   /** La llave que se está enseñando (AC-42.4): sólo en el estado de esta pantalla, nunca en el navegador ni en un registro (AC-42.11). */
   const [llave, setLlave] = useState<LlaveEnPantalla | null>(null);
+  /** La llave que la persona cerró: un efecto que la capturó antes ya no tiene nada que avisar de ella. */
+  const llaveCerrada = useRef<LlaveEnPantalla | null>(null);
   const pedida = useRef(0);
   /** Lecturas del detalle que siguen en vuelo (las invalidadas también, hasta que terminan). */
   const leyendo = useRef(0);
@@ -399,7 +401,7 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   // piso es de otro, o la sesión ya no es la que se vio, la hoja se cierra y las cifras se borran.
   const mesaVigente = detalleVigente?.mesa;
   useEffect(() => {
-    if (llave === null || mesaVigente === undefined) return;
+    if (llave === null || llave === llaveCerrada.current || mesaVigente === undefined) return;
     const sesionNueva = mesaVigente.sesion_id;
     if (llave.sesionId === null) {
       if (!sesionNueva) return;
@@ -753,7 +755,10 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
           fallo={fallo}
           alDarOtra={(cupo) => darEntrada(llave.sesionId, cupo)}
           alVencer={() => setLlave((l) => (l ? { ...l, datos: null } : l))}
-          alCerrar={() => setLlave(null)}
+          alCerrar={() => {
+            llaveCerrada.current = llave;
+            setLlave(null);
+          }}
         />
       )}
     </section>

@@ -28,6 +28,18 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('T-4.69: la cola fuera de la mesa', () => {
+  it('al salir de la mesa lo que quedaba sin mandar se tira: no sale con la mesa siguiente', async () => {
+    const { cola, enviar, tipos, ocultarPagina } = colaDeFuera();
+    cola.situar('la-ceiba', true);
+    cola.registrar('search');
+    cola.situar('la-ceiba', false); // salió antes de los 5 s
+    ocultarPagina();
+    expect(enviar).not.toHaveBeenCalled();
+    cola.registrar('menu_view'); // lo que mira ya fuera sí espera a la siguiente
+    cola.situar('la-ceiba', true);
+    expect(tipos()).toEqual(['menu_view']);
+  });
+
   it('guarda sin mandar, ni con el reloj ni al ocultarse la página, y manda todo junto al unirse', async () => {
     const { cola, enviar, tipos, ocultarPagina } = colaDeFuera();
     cola.situar('la-ceiba', false);
