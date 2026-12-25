@@ -68,11 +68,19 @@ export const FilaPlatillo = memo(function FilaPlatillo({
         <Miniatura platillo={platillo} />
         <div className={c.cuerpo}>
           {/* Cubre el nombre, el precio y las etiquetas sin tenerlos dentro: su nombre es «Editar <platillo>» (T-4.69). */}
-          <button type="button" className={c.editar} aria-label={`Editar ${nombre}`} title={nombre} onClick={() => acciones.alEditar(id)} />
+          <button
+            type="button"
+            className={c.editar}
+            data-cubre=""
+            aria-label={`Editar ${nombre}`}
+            aria-describedby={`precio-${id} etiquetas-${id}`}
+            title={nombre}
+            onClick={() => acciones.alEditar(id)}
+          />
           <span className={c.nombre}>{nombre}</span>
-          <span className={c.precio}>{formatearPrecio(platillo.precio)}</span>
+          <span id={`precio-${id}`} className={c.precio}>{formatearPrecio(platillo.precio)}</span>
           {(alergenos.length > 0 || !platillo.disponible) && (
-            <span className={c.etiquetas}>
+            <span id={`etiquetas-${id}`} className={c.etiquetas}>
               {!platillo.disponible && <Chip tono="error">Agotado</Chip>}
               {alergenos.map((a) => (
                 <Chip key={a}>{etiquetaLegible(a)}</Chip>

@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useId } from 'react';
 
 import { Chip, Tarjeta } from '../../compartido/componentes';
 import { nombreDeClave } from './filtros';
@@ -24,13 +24,21 @@ export interface PropsTarjetaPlatillo {
 export const TarjetaPlatillo = memo(function TarjetaPlatillo({ platillo, variante = 'fila', onAbrir, prioridad = false }: PropsTarjetaPlatillo) {
   const agotado = !platillo.disponible;
   const abrir = !agotado && onAbrir ? () => onAbrir(platillo.id) : undefined;
+  const id = useId();
+  const conAlergenos = platillo.alergenos.length > 0 && variante === 'fila';
+  // Lo que se oye al llegar al botón «Ver <platillo>»: la descripción, el precio con sus etiquetas y los alérgenos.
+  const descripcion = [platillo.descripcion && `${id}d`, `${id}p`, conAlergenos && `${id}a`].filter(Boolean).join(' ');
   const cuerpo = (
     <div className={`${estilos.platillo} ${variante === 'destacado' ? estilos.platilloDestacado : ''}`} data-agotado={agotado ? 'si' : 'no'}>
       <ImagenPlatillo platillo={platillo} proporcion={variante === 'destacado' ? 'ancha' : 'cuadrada'} prioridad={prioridad} />
       <div className={estilos.platilloTexto}>
         <h3 className={estilos.platilloNombre}>{platillo.nombre}</h3>
-        {platillo.descripcion && <p className={estilos.platilloDescripcion}>{platillo.descripcion}</p>}
-        <div className={estilos.platilloPie}>
+        {platillo.descripcion && (
+          <p id={`${id}d`} className={estilos.platilloDescripcion}>
+            {platillo.descripcion}
+          </p>
+        )}
+        <div id={`${id}p`} className={estilos.platilloPie}>
           <span className={estilos.precio}>{formatearPrecio(platillo.precio)}</span>
           {agotado && <Chip>Agotado hoy</Chip>}
           {platillo.etiquetas.slice(0, 3).map((e) => (
@@ -39,14 +47,14 @@ export const TarjetaPlatillo = memo(function TarjetaPlatillo({ platillo, variant
             </Chip>
           ))}
         </div>
-        {platillo.alergenos.length > 0 && variante === 'fila' && (
-          <p className={estilos.alergenosDelPlatillo}>Contiene: {platillo.alergenos.map(nombreDeClave).join(', ')}</p>
+        {conAlergenos && (
+          <p id={`${id}a`} className={estilos.alergenosDelPlatillo}>Contiene: {platillo.alergenos.map(nombreDeClave).join(', ')}</p>
         )}
       </div>
     </div>
   );
   return (
-    <Tarjeta ajustada accion={abrir && { nombre: `Ver ${platillo.nombre}`, alTocar: abrir }} className={estilos.tarjetaPlatillo} data-platillo={platillo.id}>
+    <Tarjeta ajustada accion={abrir && { nombre: `Ver ${platillo.nombre}`, alTocar: abrir, descripcion }} className={estilos.tarjetaPlatillo} data-platillo={platillo.id}>
       {cuerpo}
     </Tarjeta>
   );

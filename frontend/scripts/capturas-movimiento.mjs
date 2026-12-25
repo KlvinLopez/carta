@@ -79,7 +79,7 @@ import { crearServicioCuentaSimulado } from './mocks/servicioCuentaSimulado';
 import { crearServicioOpSimulado } from './mocks/servicioOpSimulado';
 
 const p = new URLSearchParams(location.search).get('p');
-const analitica = { registrar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
 const sinSonido = { sonar: () => undefined, soltar: () => undefined };
 
 // Tareas largas (> 50 ms) con su instante: el guion las compara con las animaciones que corren.

@@ -10,10 +10,22 @@ describe('T-4.69: las filas del menú del panel', () => {
   it('«Editar <platillo>» cubre el nombre y el precio sin meterlos en su nombre, y abre el editor', async () => {
     const { u } = montarMenu();
     const botones = await screen.findAllByRole('button', { name: /^Editar (?!categoría)/ });
-    for (const b of botones) expect(b).toBeEmptyDOMElement();
+    for (const b of botones) {
+      expect(b).toBeEmptyDOMElement();
+      expect(b).toHaveAccessibleDescription(/\$\d+\.\d{2}/);
+    }
     await u.click(botones[0]!);
     const nombre = botones[0]!.getAttribute('aria-label')!.replace(/^Editar /, '');
     expect(within(await screen.findByRole('dialog')).getByDisplayValue(nombre)).toBeInTheDocument();
+  });
+
+  // @ac AC-04.4
+  it('«agotado» llega también a quien usa lector de pantalla', async () => {
+    const { u } = montarMenu();
+    const boton = await screen.findByRole('button', { name: 'Editar Pastor' });
+    expect(boton).not.toHaveAccessibleDescription(/Agotado/);
+    await u.click(screen.getByRole('switch', { name: /Disponible.*Pastor/ }));
+    expect(boton).toHaveAccessibleDescription(/Agotado/);
   });
 
   // @ac AC-39.1

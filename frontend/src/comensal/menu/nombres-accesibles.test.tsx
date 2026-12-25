@@ -14,7 +14,10 @@ describe('T-4.69: la tarjeta de un platillo', () => {
       expect(b).toBeEmptyDOMElement();
       const tarjeta = b.closest<HTMLElement>('[data-platillo]')!;
       expect(tarjeta).toHaveTextContent(b.getAttribute('aria-label')!.replace(/^Ver /, ''));
-      expect(tarjeta).toHaveTextContent('$');
+      // Y quien usa lector de pantalla oye el precio y la descripción al llegar al botón.
+      expect(b).toHaveAccessibleDescription(/\$\d+\.\d{2}/);
+      const descripcion = tarjeta.querySelector('p')?.textContent;
+      if (descripcion) expect(b.getAttribute('aria-describedby')!.split(' ').map((id) => document.getElementById(id)!.textContent)).toContain(descripcion);
     }
     await u.click(botones[0]!);
     expect(onAbrir).toHaveBeenCalledWith(botones[0]!.closest<HTMLElement>('[data-platillo]')!.dataset.platillo);

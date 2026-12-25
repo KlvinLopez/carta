@@ -56,7 +56,7 @@ history.replaceState(null, '', '/m/' + CODIGO_SEMILLA + '/menu');
 const entrada = crearServicioEntradaSimulado().servicio;
 const menuSim = crearServicioMenuSimulado({ menu }).servicio;
 const platillo = crearServicioPlatilloSimulado({ menu }).servicio;
-const analitica = { registrar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
 let filtros = { alergenos: [], etiquetas: [] };
 const almacen = { leer: () => filtros, guardar: (f) => { filtros = f; } };
 createRoot(document.getElementById('app')!).render(

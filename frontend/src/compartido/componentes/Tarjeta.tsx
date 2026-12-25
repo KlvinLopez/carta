@@ -13,10 +13,11 @@ export interface PropsTarjeta extends Omit<HTMLAttributes<HTMLElement>, 'onClick
   onClick?: () => void;
   /**
    * La tarjeta entera se toca con un botón que la cubre y no lleva nada dentro (T-4.69): su nombre es `nombre`, que
-   * debe contener lo que la persona lee como rótulo, y el resto de la tarjeta se lee como texto, no como nombre.
-   * Es lo que se usa cuando la tarjeta enseña más que su rótulo (precio, descripción, iniciales).
+   * debe contener lo que la persona lee como rótulo. Es lo que se usa cuando la tarjeta enseña más que su rótulo
+   * (precio, descripción, iniciales): lo que también debe oírse al llegar al botón va en `descripcion`, que son los
+   * ids de esos textos (`aria-describedby`).
    */
-  accion?: { nombre: string; alTocar: () => void };
+  accion?: { nombre: string; alTocar: () => void; descripcion?: string };
   children: ReactNode;
 }
 
@@ -61,7 +62,9 @@ export function Tarjeta({
         <button
           type="button"
           className={estilos.boton}
+          data-cubre=""
           aria-label={accion.nombre}
+          aria-describedby={accion.descripcion}
           onClick={(evento) => {
             // Safari no enfoca un botón al tocarlo, y quien abre una capa devuelve el foco a lo que se tocó.
             evento.currentTarget.focus({ preventScroll: true });

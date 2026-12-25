@@ -163,7 +163,8 @@ const losQueFaltan = (pagina, textos) =>
       // Un texto partido en renglones tiene un rectángulo por cada uno, y el primero puede quedar en nada.
       return [...el.getClientRects()].some((caja) => {
         if (caja.width <= 1 || caja.height <= 1) return false;
-        const encima = document.elementFromPoint(caja.x + caja.width / 2, caja.y + caja.height / 2);
+        // El botón que cubre una tarjeta para tocarla es transparente (T-4.69): no tapa lo que se lee.
+        const encima = document.elementsFromPoint(caja.x + caja.width / 2, caja.y + caja.height / 2).find((n) => !n.matches('[data-cubre]')) ?? null;
         return encima !== null && (el.contains(encima) || (encima !== document.body && encima !== document.documentElement && encima.contains(el)));
       });
     };
