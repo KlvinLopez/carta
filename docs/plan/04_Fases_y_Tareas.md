@@ -2270,7 +2270,7 @@ Y dos rojos que no eran de Carta: el trabajo de WebKit murió en el paso que ins
 **Lo que se sabe y lo que no** (T-4.74, 25 de diciembre de 2026):
 - Con traza, atrasando 700 ms el `NOTIFY` en un worker, `verificar-personal.mjs` falló en 3 de 7 corridas (paso H): la línea anuncia la versión nueva; la lectura y su repetición caen en el mismo worker, el atrasado, por la conexión que se reutiliza, y las dos salen 304.
 - Con carga natural se midieron hasta 270 ms entre los dos workers. 25 corridas sin atraso salieron en verde.
-- Los rojos de la CI en los pasos F y G (trabajos 159978589857 y 159978600974) son lo que hizo buscarlo. Que salieran por este camino es lo más probable y **no está comprobado**.
+- Los rojos de la CI en los pasos F y G (trabajos 159978589857 y 159978600974) son lo que hizo buscarlo. El síntoma es el mismo; que salieran por este camino **no está comprobado**.
 
 **Entregable:**
 1. **Primero se elige dónde.** Dos variantes, comparadas con números antes de escribir el cambio: (a) el teléfono repite con espera creciente, con azar y con tope, mientras no llegue la versión anunciada; (b) la lectura lleva la versión que espera y el worker que no la tiene lee la base en vez de contestar de su memoria. La que quede tiene que servir a las tres líneas (comensal, personal y panel) y convivir con la mitad vieja: un teléfono de `v0.2.0` contra el servidor nuevo y al revés.
