@@ -90,7 +90,11 @@ def test_el_correo_dice_por_que_llega(motivo: str | None) -> None:
         (RuntimeError(SUSCRIPCION.destino), Que.QUIZA, "google: RuntimeError"),
         (Resultado(Que.QUIZA, webpush.Servicio.GOOGLE, "503"), Que.QUIZA, "google: 503"),
         (Resultado(Que.RECHAZADO, webpush.Servicio.GOOGLE, "403"), Que.RECHAZADO, "google: 403"),
-        (Resultado(Que.QUIZA, webpush.Servicio.GOOGLE, "ReadTimeout"), Que.QUIZA, "no contesta"),
+        (
+            Resultado(Que.QUIZA, webpush.Servicio.GOOGLE, "ReadTimeout"),
+            Que.QUIZA,
+            "google: sin respuesta",
+        ),
     ],
 )
 async def test_un_fallo_es_un_resultado_y_un_evento_por_hora_sin_la_direccion(
@@ -189,8 +193,9 @@ async def test_como_mucho_ocho_notificaciones_a_la_vez_por_servicio(
 async def test_solo_ocho_plazos_vencidos_seguidos_apagan_un_servicio_y_por_una_revision(
     vigilante: Vigilante, reloj: dict[str, float]
 ) -> None:
-    """Uno que contesta de vez en cuando se sigue llamando, y lo que no es un plazo vencido no cuenta."""
-    vence = Resultado(Que.QUIZA, webpush.Servicio.GOOGLE, "TimeoutError")
+    """Uno que contesta de vez en cuando se sigue llamando, y lo que no es un plazo vencido no cuenta. Con
+    `ConnectTimeout`: también vale el de una conexión que no abre."""
+    vence = Resultado(Que.QUIZA, webpush.Servicio.GOOGLE, "ConnectTimeout")
     bien = Resultado(Que.SALIO, webpush.Servicio.GOOGLE, "201")
     servicio = Servicio()
     conducto = _Conducto(servicio, vigilante, reloj["t"] + 30)
@@ -208,6 +213,21 @@ async def test_solo_ocho_plazos_vencidos_seguidos_apagan_un_servicio_y_por_una_r
     assert await manda(bien, 1, "iphone") == {Que.SALIO}
     conducto = _Conducto(servicio, vigilante, reloj["t"] + 30)
     assert await manda(bien, 1) == {Que.SALIO}
+
+
+async def test_un_plazo_suelto_no_calla_el_evento_de_un_servicio_que_se_cae(
+    vigilante: Vigilante, reloj: dict[str, float], caplog: pytest.LogCaptureFixture
+) -> None:
+    servicio = Servicio(Resultado(Que.QUIZA, webpush.Servicio.GOOGLE, "TimeoutError"))
+    for veces in (1, 10, 10):
+        conducto = _Conducto(servicio, vigilante, reloj["t"] + 30)
+        for _ in range(veces):
+            await conducto.enviar(SUSCRIPCION, MENSAJE)
+        vigilante._decir_que_fallo(conducto)
+    assert [r.getMessage().split("aceptó ")[1] for r in caplog.records] == [
+        "1 de 1 envíos (google: sin respuesta)",
+        "10 de 10 envíos (google: no contesta)",
+    ]
 
 
 def test_la_revision_solo_llega_a_la_base_por_su_puerta() -> None:

@@ -10,8 +10,8 @@ no: B31).
 1. **Anotar.** Una fila en `aviso_comanda` quiere decir «ésta ya le toca al dueño»: a los
    `UMBRAL_DEL_DUENO_MINUTOS`, o a los `Settings.G1_UMBRAL_MINUTOS` si ningún aparato del personal puede
    recibir (AC-45.29, AC-45.33). Se anotan todas **antes** de enviar nada.
-2. **Al personal en turno**, desde `G1_UMBRAL_MINUTOS` (`telefonos_personal.avisar_comandas`). Si a nadie le
-   va a llegar en esta revisión, o el envío falla y no se sabe, las suyas le suenan ya al dueño.
+2. **Al personal en turno**, desde `G1_UMBRAL_MINUTOS` (`telefonos_personal.avisar_comandas`). Si no consta que
+   a alguno le haya salido, las suyas le suenan ya al dueño.
 3. **A los teléfonos del dueño** (`telefonos_dueno.avisar_comandas`), en cada revisión, mientras quede alguna
    que ningún teléfono suyo confirmó.
 4. **El correo**, `ESPERA_DEL_CORREO` después de anotarla, si nadie la confirmó. No espera si no hay teléfono
@@ -99,12 +99,13 @@ pierde, otro lo toma en el siguiente ciclo. En su memoria sólo quedan los topes
 dados, el correo que quizá salió y el resumen a Carta, que con un líder nuevo puede salir otra vez.
 
 **Un servicio de notificaciones que falla** no detiene a los demás: cada uno tiene su turno, y al que deja
-vencer `PLAZOS_VENCIDOS_SEGUIDOS` plazos no se le llama más en esa revisión. A quien no se le llamó por eso, o
-por falta de tiempo, **no cuenta como que puede recibir**: si era todo el personal, le suena al dueño, y su
-restaurante va primero en la siguiente. Es un evento por servicio y qué contestó, una vez por hora, al cerrar
-los envíos, con cuántos fueron y sin decir de quién. Un 401 o un 403 no borra ningún teléfono (sólo un 404 o
-un 410, en `telefonos_comun.repartir`). A quien contesta `Retry-After` no se le vuelve a llamar hasta
-entonces, como mucho `PAUSA_MAXIMA_S`.
+vencer `PLAZOS_VENCIDOS_SEGUIDOS` plazos seguidos no se le llama más en esa revisión. El restaurante al que por
+eso, o por falta de tiempo, no se le llamó a nadie va primero en la siguiente. Del personal sólo **cuenta como
+que puede recibir** aquel cuyo servicio aceptó el aviso, o que ya lo enseñó: si no hay ninguno, le suena ya al
+dueño. Es un evento por servicio y qué contestó, una vez por hora, al cerrar los envíos, con cuántos fueron y
+sin decir de quién; el de un servicio que dejó de contestar va aparte del de un plazo suelto. Un 401 o un 403
+no borra ningún teléfono (sólo un 404 o un 410, en `telefonos_comun.repartir`). A quien contesta `Retry-After`
+no se le vuelve a llamar hasta entonces, como mucho `PAUSA_MAXIMA_S`.
 
 **Un fallo de Resend no arrastra a los demás.** Qué pasa depende de quién falló (`Culpa`, con los códigos de la
 documentación de errores de Resend, leída el 22 de diciembre de 2026):
@@ -268,7 +269,8 @@ A_LA_VEZ = 8
 # esa revisión. Con `A_LA_VEZ` en vuelo son 15 envíos y 10 s como mucho, de los
 # `PLAZO_DE_LAS_NOTIFICACIONES_S`. Mismo dato por conseguir.
 PLAZOS_VENCIDOS_SEGUIDOS = 8
-NO_CONTESTA = "no contesta"
+NO_CONTESTA = "no contesta"  # el servicio, en esa revisión
+SIN_RESPUESTA = "sin respuesta"  # un plazo suelto
 # [supuesto] Lo más que se obedece un `Retry-After`: una cabecera absurda no apaga G1 todo el día.
 PAUSA_MAXIMA_S = 3600.0
 # [supuesto] Un mismo fallo de la cuenta de Resend, o de un servicio de notificaciones, es un evento de
@@ -442,7 +444,7 @@ class _Ronda:
     con_evento: bool = False  # el primer fallo del camino ya fue a Sentry
     # Restaurantes con algún aparato del personal al que se le puede escribir, o no se sabe.
     con_personal: set[UUID] = field(default_factory=set)
-    # A nadie de su personal le va a llegar en esta revisión, o no se sabe: lo suyo le toca ya al dueño.
+    # No consta que a alguien de su personal le haya salido el aviso: lo suyo le toca ya al dueño.
     al_dueno_ya: set[UUID] = field(default_factory=set)
     # Sólo los que tuvieron turno y algo sin confirmar.
     telefonos: dict[UUID, Telefonos] = field(default_factory=dict)
@@ -979,6 +981,7 @@ class _Conducto(Mensajero):
         self._corte = corte
         self._turno = {servicio: asyncio.Semaphore(A_LA_VEZ) for servicio in Servicio}
         self._vencidos = dict.fromkeys(Servicio, 0)  # seguidos
+        self._mudos: set[Servicio | None] = set()  # los que llegaron a `PLAZOS_VENCIDOS_SEGUIDOS`
         self._envios: Counter[Servicio | None] = Counter()
         self._fallos: Counter[tuple[Servicio | None, str]] = Counter()
 
@@ -1013,6 +1016,8 @@ class _Conducto(Mensajero):
             resultado = Resultado(Que.QUIZA, servicio, type(error).__name__)
         seguidos = self._vencidos[servicio] + 1
         self._vencidos[servicio] = seguidos if _vencio_el_plazo(resultado) else 0
+        if self._vencidos[servicio] >= PLAZOS_VENCIDOS_SEGUIDOS:
+            self._mudos.add(servicio)
         return resultado
 
     def _contar(self, servicio: Servicio | None, resultado: Resultado) -> None:
@@ -1022,10 +1027,16 @@ class _Conducto(Mensajero):
             que = NO_CONTESTA if _vencio_el_plazo(resultado) else resultado.detalle
             self._fallos[servicio, que] += 1
 
+    def _dicho(self, servicio: Servicio | None, que: str) -> str:
+        """Un plazo suelto lleva otro nombre: con el mismo, gastaría el evento de la hora y callaría el de un
+        servicio que se cae después."""
+        suelto = que == NO_CONTESTA and servicio not in self._mudos
+        return f"{servicio or 'ningún servicio'}: {SIN_RESPUESTA if suelto else que}"
+
     def fallos(self) -> list[tuple[str, int, int]]:
         """Por servicio y qué contestó: cuántos envíos y de cuántos a ese servicio. Sin decir de quién."""
         return [
-            (f"{servicio or 'ningún servicio'}: {que}", cuantos, self._envios[servicio])
+            (self._dicho(servicio, que), cuantos, self._envios[servicio])
             for (servicio, que), cuantos in self._fallos.items()
         ]
 
@@ -1226,7 +1237,7 @@ class Vigilante:
         self, restaurante_id: UUID, conducto: _Conducto, ronda: _Ronda
     ) -> set[Que]:
         """A los aparatos en turno que no la hayan enseñado (AC-45.30, AC-45.31): todas las que siguen sin
-        atender, también las que el dueño ya confirmó. Si nadie puede recibirla, le toca al dueño ahora mismo
+        atender, también las que el dueño ya confirmó. Si a ninguno le salió, le toca al dueño ahora mismo
         (AC-45.33). Regresa qué contestaron."""
         from app.services import telefonos_personal  # importa a este módulo
 
@@ -1254,7 +1265,7 @@ class Vigilante:
         contestaron = {e.resultado.que for e in avisados.envios}
         if avisados.pueden_recibir == 0:
             ronda.al_dueno_ya.add(restaurante_id)
-            # Uno que el servicio rechaza, o al que no se llegó a llamar, sigue siendo una vía (AC-45.18).
+            # Aquel a quien esta vez no le salió sigue siendo una vía (AC-45.18), salvo que ya no exista.
             if contestaron <= {Que.YA_NO_EXISTE}:
                 ronda.con_personal.discard(restaurante_id)
         return contestaron

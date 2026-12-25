@@ -454,7 +454,7 @@ Los 10 minutos ya estaban; los 25 salen del prototipo («Demoras en cocina», `a
 - **AC-45.30** · Dado Marisol con su sesión abierta y Beto, que salió a las 18:00 · Cuando la revisión de las 21:12 ve la mesa 7 · Entonces suena el teléfono de Marisol y el de Beto no.
 - **AC-45.31** · Dado que la tablet de la barra la enseñó y el teléfono de Marisol estaba sin red · Cuando llega la revisión siguiente · Entonces suena el de Marisol, y la tablet ya no.
 - **AC-45.32** · Dado que el dueño da de baja a Beto con su sesión abierta · Cuando se olvida otra comanda · Entonces su teléfono no suena. Si Marisol entra con su PIN en esa tablet, a ella sí le suena.
-- **AC-45.33** · Dado un restaurante donde el dueño es el único mesero y nadie más entró · Cuando la mesa 7 pasa de 10 minutos · Entonces le suena a él en esa revisión.
+- **AC-45.33** · Dado un restaurante donde el dueño es el único mesero y nadie más entró · Cuando la mesa 7 pasa de 10 minutos · Entonces le suena a él en esa revisión. Igual si Marisol está en turno y el servicio de avisos de su aparato lo rechaza o no contesta a tiempo. Si a Beto, también en turno, sí le sale, el dueño espera a los 25.
 - **AC-45.34** · Dado el aviso de la mesa 7 · Cuando Marisol lo toca · Entonces ve la mesa 7. Si ya habían pasado sus 12 horas, ve dónde escribir su PIN.
 - **AC-45.35** · Dado un comensal que recorre toda la carta y paga · Cuando se cuentan las veces que el navegador pidió permiso · Entonces son cero.
 - **AC-45.36** · Dado el ícono puesto desde `/staff/la-ceiba` · Cuando se abre · Entonces sale la entrada del personal de La Ceiba; el puesto desde la carta abre la carta.

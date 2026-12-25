@@ -926,12 +926,13 @@ async def test_dice_cuantos_pueden_recibir(escena: Escena) -> None:
         olvidada_la_ultima_en=datetime.now(UTC) - timedelta(minutes=3),
     )
     assert (luego.pueden_recibir, luego.envios) == (2, [])
-    # A quien el servicio ya no conoce, o le rechaza el envío, no se le puede avisar; no saberlo no cuenta en
-    # su contra.
+    # Sólo cuenta aquel a quien le salió: ni rechazado, ni sin respuesta, ni uno que ya no existe.
     otra = {"olvidada_la_ultima_en": datetime.now(UTC) + timedelta(minutes=1)}
     escena.push.contesta[a.navegador.destino] = con_estado(403)
-    escena.push.contesta[b.navegador.destino] = sin_respuesta
     assert (await escena.comandas(**otra)).pueden_recibir == 1
+    escena.push.contesta[b.navegador.destino] = sin_respuesta
+    assert (await escena.comandas(**otra)).pueden_recibir == 0
+    assert len(await escena.filas()) == 2  # y no se quitan
     escena.push.contesta[b.navegador.destino] = con_estado(410)
     assert (await escena.comandas(**otra)).pueden_recibir == 0
     assert [f.aparato_id for f in await escena.filas()] == [a.id]

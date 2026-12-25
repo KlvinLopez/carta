@@ -69,10 +69,6 @@ from app.services.telefonos_comun import (
     texto_de_comandas,
 )
 
-# Lo que no deja esperar que le llegue: ese aparato no cuenta como alguien que puede recibir (AC-45.33). El
-# que se intentó y no se sabe si salió (`Que.QUIZA`) sí cuenta.
-NO_LE_LLEGAN = frozenset({Que.YA_NO_EXISTE, Que.RECHAZADO, Que.NO_SE_LLAMO})
-
 
 def _pide_el_pin() -> ErrorCarta:
     return ErrorCarta(
@@ -459,15 +455,19 @@ class SinAtender:
 
 @dataclass(frozen=True, slots=True)
 class Avisados:
-    # Cuántos aparatos pueden recibir ahora, también los que ya la enseñaron. En 0, el aviso le toca al
-    # dueño en esta misma revisión (AC-45.33).
+    # Cuántos aparatos pueden recibir ahora: los que ya la enseñaron y aquellos a los que les salió. En 0, el
+    # aviso le toca al dueño en esta misma revisión (AC-45.33).
     pueden_recibir: int
     envios: list[Envio]
 
 
 async def avisar_comandas(sesion: AsyncSession, mensajero: Mensajero, que: SinAtender) -> Avisados:
     """A los aparatos del personal en turno que no la hayan enseñado (AC-45.30, AC-45.31). **La llama T-4.61**,
-    sin transacción abierta. Que el servicio conteste que salió no dice que alguien lo vio."""
+    sin transacción abierta. Que el servicio conteste que salió no dice que alguien lo vio.
+
+    Si no lo aceptó, o no contestó a tiempo, ese aparato **no cuenta como que puede recibir**, aunque quizá lo
+    recibió: ante la duda, al dueño (AC-45.33). La suscripción se queda y en la revisión siguiente se le vuelve
+    a intentar; sólo la quita un 404 o un 410."""
     restaurante = (
         await sesion.execute(
             select(Restaurante.nombre, Restaurante.slug, Restaurante.zona_horaria).where(
@@ -504,8 +504,8 @@ async def avisar_comandas(sesion: AsyncSession, mensajero: Mensajero, que: SinAt
         ),
         faltan,
     )
-    perdidos = sum(e.resultado.que in NO_LE_LLEGAN for e in envios)
-    return Avisados(len(todos) - perdidos, envios)
+    sin_salir = sum(e.resultado.que is not Que.SALIO for e in envios)
+    return Avisados(len(todos) - sin_salir, envios)
 
 
 # ---------------------------------------------------------------------------
