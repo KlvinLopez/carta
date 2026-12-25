@@ -409,11 +409,14 @@ async def test_a_quien_ya_no_se_llego_a_llamar_no_cuenta_como_que_puede_recibir(
     # Un evento, no uno por teléfono, y nadie está «sin ninguna vía»: el aparato existe.
     [evento] = [e for e in _eventos(caplog) if "resumen a Carta" not in e]
     assert "12 de 12 envíos (apple: no contesta)" in evento
-    # En la siguiente se vuelve a intentar, y primero con quien se quedó sin que se llamara a nadie.
+    # En la siguiente se vuelve a intentar, y primero con aquellos a cuyo personal no se le llamó, aunque a su
+    # dueño sí le haya sonado.
     sala.push.contesta.clear()
     await sala.pasan(5)
     await sala.revisa()
-    assert sala.push.llegaron[sala.vistos].destino == callado.destino
+    iphones = {n.destino for n in (*suyos, uno, otro, callado)}
+    orden = [r.destino for r in sala.push.llegaron[sala.vistos :] if r.destino in iphones]
+    assert orden[:2] == [uno.destino, callado.destino]
     assert sala.sonaron(*suyos, uno, otro, callado, tablet, *duenos) == [
         *([True] * 13),
         *(True, True, False),
@@ -490,6 +493,33 @@ async def test_uno_que_gasta_todo_el_tiempo_no_deja_fuera_a_los_demas(sala: Sala
         veces.append((any(uno), any(otro)))
         await sala.pasan(5)
     assert sorted(veces[:2]) == sorted(veces[2:]) == [(False, True), (True, False)]
+
+
+@pytest.mark.ac("AC-45.33")
+async def test_si_su_personal_no_alcanza_turno_al_dueno_le_suena_en_esa_revision(
+    sala: Sala,
+) -> None:
+    """El personal de otro restaurante gasta los 20 s que hay para todos: ni a su quinto aparato ni al de La
+    Ceiba se les llama ya. Al dueño de La Ceiba le suena ahí mismo, a los 12 minutos, y en la siguiente su
+    personal va primero."""
+    otro, ceiba = await sala.restaurante(), await sala.restaurante()
+    muchos = [await sala.en_turno(otro) for _ in range(5)]
+    marisol, (lupe, _) = await sala.en_turno(ceiba), await sala.dueno(ceiba)
+    ajena, _ = await sala.dueno(otro)
+    await sala.comanda(otro, minutos=13)
+    comanda = await sala.comanda(ceiba, minutos=12)
+
+    async def tarda(_p: httpx.Request) -> None:
+        sala.reloj["t"] += 5
+
+    sala.push.al_llegar = tarda
+    await sala.revisa()
+    sonaron = sala.sonaron(*muchos, ajena, marisol, lupe)
+    assert sonaron == [*[True] * 4, *[False] * 3, True]
+    assert await sala.avisos() == {comanda: SOLO_VISTA}
+    await sala.pasan(5)
+    await sala.revisa()
+    assert sala.push.llegaron[sala.vistos].destino == marisol.destino
 
 
 @pytest.mark.ac("AC-45.33")

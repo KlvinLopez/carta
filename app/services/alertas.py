@@ -100,10 +100,15 @@ dados, el correo que quizá salió y el resumen a Carta, que con un líder nuevo
 
 **Un servicio de notificaciones que falla** no detiene a los demás: cada uno tiene su turno, y al que deja
 vencer `PLAZOS_VENCIDOS_SEGUIDOS` plazos seguidos no se le llama más en esa revisión. El restaurante al que por
-eso, o por falta de tiempo, no se le llamó a nadie conserva su lugar en la fila, como si no se le hubiera
-alcanzado; si sólo faltó llamarle al dueño, va en la siguiente detrás de ésos y delante de los que en ésta
-tuvieron su turno completo. **Eso reparte los turnos, no el tiempo:** con un servicio lento y muchos aparatos,
-el personal puede gastar los 30 s y a ningún dueño se le llama (medido en 04 §11, T-4.61).
+eso, o por falta de tiempo, no se le llamó a nadie de su personal conserva su lugar en la fila, como si no se le
+hubiera alcanzado; si sólo faltó llamarle al dueño, va en la siguiente detrás de ésos y delante de los que en
+ésta tuvieron su turno completo.
+
+**Uno que tarda.** El aviso del dueño va después del de su personal, que con un servicio lento gastaba solo el
+`PLAZO_DE_LAS_NOTIFICACIONES_S`. Por eso los últimos `RESERVA_DE_LOS_DUENOS_S` son de los dueños: al personal ya
+no se le empieza a llamar, y el envío que siga en curso no ocupa el turno de ningún dueño. Al de un restaurante
+cuyo personal no alcanzó turno le suena en esa revisión, salvo que alguno del personal ya la haya enseñado.
+Medido, y desde cuándo no alcanza, en 04 §11 (T-4.61).
 
 Del personal sólo **cuenta como que puede recibir** aquel cuyo servicio aceptó el aviso, o que ya lo enseñó: si
 no hay ninguno, le suena ya al dueño. Es un evento por servicio y qué contestó, una vez por hora, al cerrar los
@@ -161,6 +166,7 @@ import re
 import time
 from collections import Counter, deque
 from collections.abc import Awaitable, Callable, Collection, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Protocol
@@ -265,13 +271,19 @@ PLAZO_CORREO_S = 10.0
 PLAZO_DE_LA_RONDA_S = 60.0
 # De la ronda, lo que pueden gastar las notificaciones: van primero, y el resto queda para el correo.
 PLAZO_DE_LAS_NOTIFICACIONES_S = PLAZO_DE_LA_RONDA_S / 2
+# [supuesto] De eso, el final es sólo de los dueños: su aviso va después del de su personal, y con un servicio
+# lento el personal de unos pocos restaurantes grandes gastaba los 30 s y no sonaba ningún dueño. Mismo dato.
+RESERVA_DE_LOS_DUENOS_S = 10.0
+# Hasta aquí se empieza a llamar al personal. El envío que ya empezó termina (`webpush.PLAZO_S`).
+PLAZO_DEL_PERSONAL_S = PLAZO_DE_LAS_NOTIFICACIONES_S - RESERVA_DE_LOS_DUENOS_S
 # [supuesto] Restaurantes atendidos a la vez, y notificaciones a la vez **por servicio**, entre todos los
-# restaurantes: con un turno para los tres, uno que no contesta dejaba sin sonar a quien usa otro. Dato por
-# conseguir: cuánto tarda un envío real (T-4.7).
+# restaurantes: con un turno para los tres, uno que no contesta dejaba sin sonar a quien usa otro. En la
+# reserva los dueños tienen el suyo, así que mientras acaban los últimos del personal son hasta el doble, y
+# caben en `webpush.CONEXIONES`. Dato por conseguir: cuánto tarda un envío real (T-4.7).
 A_LA_VEZ = 8
 # [supuesto] Plazos vencidos seguidos de un servicio (`webpush.PLAZO_S`, 5 s cada uno) para no llamarlo más en
-# esa revisión. Con `A_LA_VEZ` en vuelo son 15 envíos y 10 s como mucho, de los
-# `PLAZO_DE_LAS_NOTIFICACIONES_S`. Mismo dato por conseguir.
+# esa revisión. Con `A_LA_VEZ` en vuelo son 15 envíos y 10 s como mucho, de los `PLAZO_DEL_PERSONAL_S`. Mismo
+# dato por conseguir.
 PLAZOS_VENCIDOS_SEGUIDOS = 8
 NO_CONTESTA = "no contesta"  # el servicio, en esa revisión
 SIN_RESPUESTA = "sin respuesta"  # un plazo suelto
@@ -976,37 +988,66 @@ class _Conducto(Mensajero):
     """El `Mensajero` de una revisión: `A_LA_VEZ` envíos como mucho **por servicio** entre todos los
     restaurantes, ninguno pasado el `corte`, ninguno a quien pidió esperar mientras dure su espera, y ninguno
     más a un servicio con `PLAZOS_VENCIDOS_SEGUIDOS`. Lo que no llega a llamar por el corte o por eso es
-    `Que.NO_SE_LLAMO`. Lleva la cuenta de lo que falló (`fallos`). No lanza."""
+    `Que.NO_SE_LLAMO`. Lleva la cuenta de lo que falló (`fallos`). No lanza.
 
-    def __init__(self, de: Mensajero, vigilante: Vigilante, corte: float) -> None:
+    Éste es el de los dueños. El del personal es `del_personal`: el mismo turno y las mismas cuentas, pero
+    acaba en `reserva_desde`. Desde ahí los dueños tienen su propio turno, así que un envío al personal que
+    siga en curso no les quita sitio."""
+
+    def __init__(self, de: Mensajero, vigilante: Vigilante, empezo: float) -> None:
         self.llave = de.llave  # sin `super()`: los clientes HTTP son los de `de`
+        self.del_personal = _DelPersonal(self)
         self._de = de
         self._vigilante = vigilante
-        self._corte = corte
+        self._reserva_desde = empezo + PLAZO_DEL_PERSONAL_S
+        self._corte = empezo + PLAZO_DE_LAS_NOTIFICACIONES_S
         self._turno = {servicio: asyncio.Semaphore(A_LA_VEZ) for servicio in Servicio}
+        self._turno_en_la_reserva = {servicio: asyncio.Semaphore(A_LA_VEZ) for servicio in Servicio}
         self._vencidos = dict.fromkeys(Servicio, 0)  # seguidos
         self._mudos: set[Servicio | None] = set()  # los que llegaron a `PLAZOS_VENCIDOS_SEGUIDOS`
         self._envios: Counter[Servicio | None] = Counter()
         self._fallos: Counter[tuple[Servicio | None, str]] = Counter()
 
     async def enviar(self, suscripcion: Suscripcion, mensaje: Mensaje) -> Resultado:
+        return await self.enviar_a(suscripcion, mensaje, al_personal=False)
+
+    async def enviar_a(
+        self, suscripcion: Suscripcion, mensaje: Mensaje, *, al_personal: bool
+    ) -> Resultado:
         try:
             servicio = leer_destino_push(suscripcion.destino).servicio
         except ErrorSuscripcion:
             fuera = Resultado(Que.RECHAZADO, None, "fuera de la lista")
             self._contar(None, fuera)
             return fuera
-        async with self._turno[servicio]:
-            freno = self._vigilante.freno_de(suscripcion, self._corte)
+        turno = await self._tomar_turno(servicio, al_personal)
+        if turno is None:
+            return Resultado(Que.NO_SE_LLAMO, None, "sin tiempo")
+        try:
+            freno = self._vigilante.freno_de(suscripcion)
             if freno is not None:
                 return freno
             if self._vencidos[servicio] >= PLAZOS_VENCIDOS_SEGUIDOS:
                 resultado = Resultado(Que.NO_SE_LLAMO, servicio, NO_CONTESTA)
             else:
                 resultado = await self._llamar(servicio, suscripcion, mensaje)
+        finally:
+            turno.release()
         self._vigilante.anotar_espera(suscripcion, resultado)
         self._contar(servicio, resultado)
         return resultado
+
+    async def _tomar_turno(self, servicio: Servicio, al_personal: bool) -> asyncio.Semaphore | None:
+        """Ya tomado; `None` si se acabó el tiempo. Quien espera el de todos lo deja al empezar la reserva: el
+        personal se va y el dueño pasa al suyo."""
+        turnos = [(self._turno[servicio], self._reserva_desde)]
+        if not al_personal:
+            turnos.append((self._turno_en_la_reserva[servicio], self._corte))
+        for turno, hasta in turnos:
+            with suppress(TimeoutError):  # pasada su hora, ni lo intenta
+                await asyncio.wait_for(turno.acquire(), hasta - self._vigilante._reloj())
+                return turno
+        return None
 
     async def _llamar(
         self, servicio: Servicio, suscripcion: Suscripcion, mensaje: Mensaje
@@ -1043,6 +1084,17 @@ class _Conducto(Mensajero):
             (self._dicho(servicio, que), cuantos, self._envios[servicio])
             for (servicio, que), cuantos in self._fallos.items()
         ]
+
+
+class _DelPersonal(Mensajero):
+    """La entrada del personal al `_Conducto`."""
+
+    def __init__(self, conducto: _Conducto) -> None:
+        self.llave = conducto.llave
+        self._conducto = conducto
+
+    async def enviar(self, suscripcion: Suscripcion, mensaje: Mensaje) -> Resultado:
+        return await self._conducto.enviar_a(suscripcion, mensaje, al_personal=True)
 
 
 def _con_plazo(_sesion: Session, _transaccion: SessionTransaction, conexion: Connection) -> None:
@@ -1194,15 +1246,16 @@ class Vigilante:
     # --- Las notificaciones ---------------------------------------------------------------------
 
     async def _notificar(self, restaurantes: Sequence[UUID], ronda: _Ronda) -> None:
-        """El turno de cada restaurante, `A_LA_VEZ` a la vez y primero quien hace más que no lo tiene. Al
-        `PLAZO_DE_LAS_NOTIFICACIONES_S` ya no empieza ninguno: los que faltan van en la siguiente revisión, y
-        en ella su correo no espera más (AC-45.15)."""
+        """El turno de cada restaurante, `A_LA_VEZ` a la vez y primero quien hace más que no lo tiene. Desde
+        `PLAZO_DEL_PERSONAL_S` ya sólo se llama a los dueños, y al `PLAZO_DE_LAS_NOTIFICACIONES_S` ya no
+        empieza ninguno: los que faltan van en la siguiente revisión, y en ella su correo no espera más
+        (AC-45.15)."""
         if self.mensajero is None:
             ronda.telefonos = dict.fromkeys(restaurantes, Telefonos.NINGUNO)
             return
         empezo = self._reloj()
         corte = empezo + PLAZO_DE_LAS_NOTIFICACIONES_S
-        conducto = _Conducto(self.mensajero, self, corte)
+        conducto = _Conducto(self.mensajero, self, empezo)
         en_orden = sorted(
             restaurantes, key=lambda r: self._con_turno.get(r, (float("-inf"), False))
         )
@@ -1216,8 +1269,8 @@ class Vigilante:
                 completo = await self._su_turno(restaurante_id, conducto, ronda)
                 # A medias, con `empezo`: en la siguiente va delante de los que sí lo tuvieron en ésta y detrás
                 # de los que no se alcanzaron. Sin anotarlo iría siempre primero, y uno que gasta todo el
-                # tiempo dejaría fuera a los demás. Al que no se le llamó a nadie no se le anota: conserva su
-                # hora de antes, o empataría con los que se quedaron a medias a la vez que él.
+                # tiempo dejaría fuera a los demás. Al que no se alcanzó a llamar a su personal no se le anota:
+                # conserva su hora de antes, o empataría con los que se quedaron a medias a la vez que él.
                 if completo is not None:
                     self._con_turno[restaurante_id] = (
                         self._reloj() if completo else empezo,
@@ -1238,8 +1291,8 @@ class Vigilante:
         self, restaurante_id: UUID, conducto: _Conducto, ronda: _Ronda
     ) -> bool | None:
         """Regresa si lo tuvo completo. `None` si, por falta de tiempo o porque su servicio no contesta, no se
-        le llamó a nadie: es como no tenerlo. `False`, a medias, si sólo faltó llamarle al dueño: el personal
-        va antes y puede gastar el tiempo de los dos."""
+        le llamó a nadie de su personal, aunque a su dueño sí, o a nadie de los dos: es como no tenerlo.
+        `False`, a medias, si sólo faltó llamarle al dueño."""
         contestaron: list[set[Que]] = []
         for quien, avisar in (("al personal", self._al_personal), ("al dueño", self._al_dueno)):
             suyos: set[Que] = set()
@@ -1252,7 +1305,7 @@ class Vigilante:
                 self._fallo_del_camino(ronda, que, error, restaurante_id)
             contestaron.append(suyos)
         personal, dueno = contestaron
-        if personal | dueno == {Que.NO_SE_LLAMO}:
+        if {Que.NO_SE_LLAMO} in (personal, personal | dueno):
             return None
         return dueno != {Que.NO_SE_LLAMO}
 
@@ -1272,7 +1325,7 @@ class Vigilante:
                 return set()
             avisados = await telefonos_personal.avisar_comandas(
                 sesion,
-                conducto,
+                conducto.del_personal,
                 telefonos_personal.SinAtender(
                     restaurante_id=restaurante_id,
                     cuantas=len(suyas),
@@ -1331,11 +1384,9 @@ class Vigilante:
             ronda.telefonos[restaurante_id] = Telefonos.SIN_CONFIRMAR
         return contestaron
 
-    def freno_de(self, suscripcion: Suscripcion, corte: float) -> Resultado | None:
-        """Lo que se contesta en lugar de llamar al servicio: ya no hay tiempo, o pidió esperar (AC-45.16)."""
+    def freno_de(self, suscripcion: Suscripcion) -> Resultado | None:
+        """Lo que se contesta en lugar de llamar al servicio a quien pidió esperar (AC-45.16)."""
         ahora = self._reloj()
-        if ahora >= corte:
-            return Resultado(Que.NO_SE_LLAMO, None, "sin tiempo")
         hasta = self._esperan.get(_huella(suscripcion), ahora)
         return Resultado(Que.ESPERAR, None, "en espera") if ahora < hasta else None
 
