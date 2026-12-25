@@ -3,7 +3,7 @@
     uv run python c2_migraciones.py tiempos      # cuánto tarda, y cuánto bloquea cada tabla
     uv run python c2_migraciones.py datos        # los datos de antes, ¿siguen igual?
     uv run python c2_migraciones.py trafico      # con la base grande y gente pidiendo
-    uv run python c2_migraciones.py pendientes   # lo que pesan las rondas que v0.2.0 dejó sin atender
+    uv run python c2_migraciones.py pendientes   # lo que pesan las rondas que v0.2.0 dejó sin atender, y qué dicen las métricas
 
 La base la pone el servidor real de v0.2.0: dos restaurantes con todo lo que hace su aplicación
 (`recorrido_v020`) y uno apagado. `llenar` añade historia por SQL con las formas que escribe v0.2.0:
@@ -23,7 +23,7 @@ from typing import Any
 
 import c1_servidor_viejo
 from comun import (
-    ANTES, HOY, Dueno, api, base_de_antes, base_nueva, ejecutar, entorno, entrar_al_piso, filas, predespliegue, valor,
+    ANTES, HOY, Comensal, Dueno, api, base_de_antes, base_nueva, ejecutar, entorno, entrar_al_piso, filas, predespliegue, valor,
 )  # fmt: skip
 from recorrido_v020 import recorrer
 
@@ -269,9 +269,11 @@ def trafico() -> None:
 
 
 def pendientes() -> None:
-    """Cuánto pesa `GET /op/comandas` de la versión nueva según las rondas viejas sin atender."""
+    """Qué baja un teléfono del personal con las rondas viejas sin atender, leyendo como `usePiso` (con `If-None-Match`):
+    la primera vez, tras un cambio que no toca la lista y tras uno que sí. Y lo que dicen de esos días las métricas."""
     raiz = sembrada()
-    print("| Rondas de v0.2.0 sin atender | `GET /op/comandas` | Tras un cambio: `mesas` | `comandas` |\n|---|---|---|---|")
+    print("| Rondas de v0.2.0 sin atender | Primera carga | Marcar algo agotado | Atender o servir una | G1 de esos días |\n|---|---|---|---|---|")
+    detalle = "\n`GET /op/comandas` tras otros cambios del piso:\n"
     for por_local in (0, 100, 250, 1000):
         url = base_nueva("c2n", raiz)
         if por_local:
@@ -285,16 +287,51 @@ def pendientes() -> None:
             mesero = entrar_al_piso(dueno, {"id": f["id"], "slug": f["slug"], "personal": gente}, 1)
             plat = mesero.bien("GET", "/platillos")
             plat = (plat["platillos"] if isinstance(plat, dict) else plat)[0]["id"]
-            tiempos_: dict[str, list[float]] = {"/mesas": [], "/comandas": []}
-            for i in range(9):
+            etag = ""
+
+            def leer() -> tuple[int, int, float]:
+                """Primero las mesas y después las comandas, como la pantalla."""
+                nonlocal etag
+                mesero.bien("GET", "/mesas")
+                t = time.monotonic()
+                r = mesero.pedir("GET", "/comandas", cabeceras={"If-None-Match": etag} if etag else {})
+                etag = r.headers["etag"]
+                return r.status_code, len(r.content), (time.monotonic() - t) * 1000
+
+            def di(lecturas: list[tuple[int, int, float]]) -> str:
+                codigos = "/".join(sorted({str(x[0]) for x in lecturas}))
+                medio = sorted(lecturas, key=lambda x: x[2])[len(lecturas) // 2]
+                return f"{codigos}, {max(x[1] for x in lecturas) / 1024:,.0f} KB, {medio[2]:.0f} ms"
+
+            primera = mesero.bien("GET", "/comandas")["comandas"]
+            n = valor(url, "SELECT count(*) FROM comanda WHERE restaurante_id = $1::uuid", f["id"])
+            desde = valor(url, "SELECT (min(creada_en) - interval '1 day')::date::text FROM comanda WHERE restaurante_id = $1::uuid", f["id"])
+            m = dueno.bien("GET", f"/restaurantes/{f['id']}/resumen?desde={desde}&hasta={valor(url, 'SELECT now()::date::text')}")["metricas"]
+            carga = leer()
+            no_toca, si_toca = [], []
+            for i in range(5):
                 mesero.bien("POST", f"/platillos/{plat}/disponible", {"disponible": bool(i % 2)})
-                for ruta in tiempos_:
-                    t = time.monotonic()
-                    r = mesero.pedir("GET", ruta)
-                    tiempos_[ruta].append(time.monotonic() - t)
-            n = len(r.json()["comandas"])
-            medio = {k: sorted(v)[4] * 1000 for k, v in tiempos_.items()}
-            print(f"| {n:,} | {len(r.content) / 1024:,.0f} KB | {medio['/mesas']:.0f} ms | {medio['/comandas']:.0f} ms |")
+                no_toca.append(leer())
+            for c in primera[:2]:
+                for accion in ("atender", "servir"):
+                    mesero.bien("POST", f"/comandas/{c['id']}/{accion}")
+                    si_toca.append(leer())
+            mesa = filas(url, "SELECT id::text, codigo_publico FROM mesa m WHERE restaurante_id = $1::uuid AND activa AND NOT EXISTS (SELECT 1 FROM sesion_grupal g WHERE g.mesa_id = m.id AND g.estado <> 'cerrada') ORDER BY numero LIMIT 1", f["id"])[0]
+            ana, otros = Comensal(nuevo), []
+            cifras = mesero.bien("POST", f"/mesas/{mesa['id']}/dar-entrada", {"sesion_id": None})["cifras"]
+            leer()
+            for que, hacer in (
+                ("alguien se sienta", lambda: ana.bien("POST", "/sesion/entrar", {"codigo_mesa": mesa["codigo_publico"], "cifras": cifras})),
+                ("agrega un platillo", lambda: ana.bien("POST", "/orden/items", {"platillo_id": filas(url, "SELECT id::text FROM platillo WHERE restaurante_id = $1::uuid AND activo AND disponible LIMIT 1", f["id"])[0]["id"]})),
+                ("llama al mesero", lambda: ana.bien("POST", "/llamar-mesero")),
+                ("sale su ronda", lambda: ana.bien("POST", "/orden/confirmar", cabeceras={"Idempotency-Key": "c2-pendientes-1"})),
+            ):
+                hacer()
+                time.sleep(0.3)
+                otros.append(f"{que}: {di([leer()])}")
+            detalle += f"\n- Con {len(primera):,}: " + " · ".join(otros)
+            print(f"| {len(primera):,} de {n:,} | {di([carga])} | {di(no_toca)} | {di(si_toca)} | {m['g1_comandas_sin_atender']} de {m['comandas']} |")
+    print(detalle)
 
 
 if __name__ == "__main__":

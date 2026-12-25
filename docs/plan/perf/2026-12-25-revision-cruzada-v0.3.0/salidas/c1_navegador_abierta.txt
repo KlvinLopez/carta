@@ -12,11 +12,12 @@
 ▸ Y la marca servida: h1 «La Ceiba» · avisos «¦ Mi orden × 0 de 2 listos C1 C2 Tu ronda ya salió. ¿Quieres algo más? Pedir otra vez Ronda 1: Servida Llamar al mesero ¦ 0 de 2 listos ¦ Ronda 1: Servida» · «L MESA 3 Mi mesa La Ceiba Filtros La información de alérgenos la declara el restaurante y no sustituye preguntar al personal. Top 3 del chef Guacamole de la casa Aguacate, chile serrano, totopos de ma»
   pidió: GET /p/sesion 200 ×6, POST /p/eventos 202
 ▸ El mesero cierra las cuentas de la mesa: h1 «La Ceiba» · avisos «¦ Mi orden × 0 de 2 listos C1 C2 Tu ronda ya salió. ¿Quieres algo más? Pedir otra vez Ronda 1: Servida Llamar al mesero ¦ 0 de 2 listos ¦ Ronda 1: Servida» · «L MESA 3 Mi mesa La Ceiba Filtros La información de alérgenos la declara el restaurante y no sustituye preguntar al personal. Top 3 del chef Guacamole de la casa Aguacate, chile serrano, totopos de ma»
-▸ Ana intenta pedir algo más: h1 «La Ceiba» · avisos «» · «L MESA 3 Mi mesa La Ceiba Filtros La información de alérgenos la declara el restaurante y no sustituye preguntar al personal. Top 3 del chef Guacamole de la casa Aguacate, chile serrano, totopos de ma»
+▸ Ana intenta pedir algo más: h1 «La Ceiba» · avisos «¦ La cuenta de la mesa ya se cerró: no se pueden pedir más platillos.» · «L MESA 3 Mi mesa La Ceiba Filtros La información de alérgenos la declara el restaurante y no sustituye preguntar al personal. Top 3 del chef Guacamole de la casa Aguacate, chile serrano, totopos de ma»
+▸ y vuelve al menú: h1 «La Ceiba» · avisos «» · «L MESA 3 Mi mesa La Ceiba Filtros La información de alérgenos la declara el restaurante y no sustituye preguntar al personal. Top 3 del chef Guacamole de la casa Aguacate, chile serrano, totopos de ma»
   en la base: pagada, pagada+pagada, comandas servida
   en la base: cerrada, pagada+pagada, comandas servida
 ▸ La mesa queda pagada y limpia: h1 «La mesa se cerró» · avisos «✓ La mesa se cerró Gracias por visitar La Ceiba. Si sigues en la mesa, ábrela de nuevo y empieza otra ronda. Abrir la mesa de nuevo» · «✓ La mesa se cerró Gracias por visitar La Ceiba. Si sigues en la mesa, ábrela de nuevo y empieza otra ronda. Abrir la mesa de nuevo»
-  pidió: GET /p/platillos/{id} 200, POST /p/orden/items 409, GET /p/sesion 200 ×2
+  pidió: GET /p/platillos/{id} 200, POST /p/orden/items 409, GET /p/sesion 200 ×4
 ▸ Ana toca «Abrir la mesa de nuevo» en su pestaña vieja: h1 «Algo salió mal» · avisos «! Algo salió mal Fue de nuestro lado, no tuyo. Inténtalo de nuevo en un momento. Reintentar» · «! Algo salió mal Fue de nuestro lado, no tuyo. Inténtalo de nuevo en un momento. Reintentar»
   pidió: POST /p/sesion/entrar 409
 ▸ y «Reintentar»: h1 «Algo salió mal» · avisos «! Algo salió mal Fue de nuestro lado, no tuyo. Inténtalo de nuevo en un momento. Reintentar» · «! Algo salió mal Fue de nuestro lado, no tuyo. Inténtalo de nuevo en un momento. Reintentar»

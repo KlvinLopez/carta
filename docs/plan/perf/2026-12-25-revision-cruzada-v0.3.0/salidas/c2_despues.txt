@@ -3,9 +3,9 @@ predespliegue.py: código 0
 La dueña abre su panel:
 - sus restaurantes: 200
 - el resumen: 200
-   resumen: {'zona_horaria': 'America/Mexico_City', 'hoy': {'desde': '2026-12-24', 'hasta': '2026-12-24', 'mesas': 3, 'comensales': 3, 'comandas': 2}, 'semana': {'desde': '2026-12-21', 'hasta': '2026-12-24', 'mesas': 3, 'comensales': 3, 'comandas': 2}, 'metricas': None}
+   resumen: {'zona_horaria': 'America/Mexico_City', 'hoy': {'desde': '2026-12-25', 'hasta': '2026-12-25', 'mesas': 0, 'comensales': 0, 'comandas': 0}, 'semana': {'desde': '2026-12-21', 'hasta': '2026-12-25', 'mesas': 4, 'comensales': 4, 'comandas': 3}, 'metricas': None}
 - las liberadas sin cobrar: 200
-    {'hoy': '2026-12-24', 'desde': '2026-11-25', 'mesas': [], 'hay_mas': False}
+    {'hoy': '2026-12-25', 'desde': '2026-11-26', 'mesas': [], 'hay_mas': False}
 - su correo: 200
     {'correo': 'duena@example.com', 'estado': 'falta', 'puede_cambiarlo': True, 'puede_mandar': False, 'reintentar_en_s': 0, 'puede_desde': None}
 - los aparatos: 200
@@ -13,11 +13,12 @@ La dueña abre su panel:
 
 El personal, con el PIN que tenía en v0.2.0:
 - GET /op/mesas: 200
-   mesa 1 {'sesion_id': 'c58a0236-6a25-44b8-a1b5-180ee2fb4556', 'ultima_accion_en': '2026-12-25T01:02:45.819431Z'}
-   mesa 2 {'sesion_id': '0b7883d0-d739-4300-b111-653dc4e3fb20', 'ultima_accion_en': '2026-12-25T01:02:45.819431Z'}
+   mesa 1 {'sesion_id': 'a55bdc95-bd34-486d-8ae1-984d86343892', 'ultima_accion_en': '2026-12-25T05:41:37.536931Z'}
+   mesa 2 {'sesion_id': 'df369a31-2450-4760-876c-c1872f1ca547', 'ultima_accion_en': '2026-12-25T05:41:37.536931Z'}
    mesa 3 {'sesion_id': None, 'ultima_accion_en': None}
+   mesa 4 {'sesion_id': '10761094-e54f-47ed-abda-83a228c25262', 'ultima_accion_en': '2026-12-25T05:41:37.536931Z'}
 - GET /op/comandas: 200
-   comandas por atender: 2
+   comandas por atender: 3
 
 La mesa 1, con la ronda sin atender, al llegar gente nueva:
 - escanea alguien nuevo: 200
@@ -39,7 +40,17 @@ La mesa 2, con el pedido a medias, al llegar gente nueva:
 - el capitán: 404 RECURSO_NO_ENCONTRADO «No encontramos lo que buscas.»
 - la dueña, con cargos: 409 SESION_NO_VIGENTE «Esta mesa ya cambió; vuelve a abrirla para ver la actual.»
 
-Comandas pendientes con las tres mesas ya cerradas: [(3, 'abierta'), (1, 'abierta')]
+La mesa 4, con la ronda sin atender, y el mesero por el camino normal:
+- «Liberar»: 409 CARGOS_SIN_PAGAR «La mesa tiene consumo sin pagar; sólo quien tiene permiso la libera así.»
+- cierra las cuentas: 200
+- valida el pago de 50.00: 200
+- «Mesa limpia»: 409 MESA_CON_PENDIENTES «Falta servir la ronda 1.»
+- atiende la ronda: 200
+- la sirve: 200
+- «Mesa limpia», otra vez: 200
+  liberadas sin cobrar: [1]
+
+Comandas pendientes con las cuatro mesas ya cerradas: [(3, 'abierta'), (1, 'abierta')]
 - el mesero la atiende (ninguna pantalla se la enseña): 200
 - y la sirve: 200
 quedan 1
@@ -51,7 +62,13 @@ La cookie de anoche:
 -    y vuelve a escanear: 409 LLAVE_NECESARIA «Para pedir desde tu teléfono, tu mesero te da la entrada a tu mesa.»
 - el comensal de la mesa 3 abre su teléfono: 410 SESION_CERRADA «La mesa se cerró. Escanea el QR otra vez para empezar.»
 -    y vuelve a escanear: 409 LLAVE_NECESARIA «Para pedir desde tu teléfono, tu mesero te da la entrada a tu mesa.»
+- el comensal de la mesa 4 abre su teléfono: 410 SESION_CERRADA «La mesa se cerró. Escanea el QR otra vez para empezar.»
+-    y vuelve a escanear: 409 LLAVE_NECESARIA «Para pedir desde tu teléfono, tu mesero te da la entrada a tu mesa.»
 
-Liberadas sin cobrar, ahora: {'hoy': '2026-12-24', 'desde': '2026-11-25', 'mesas': [{'mesa': 1, 'dia': '2026-12-24', 'hora': '21:22', 'quien': None, 'fuiste_tu': True, 'sin_pagar_centavos': 3500}], 'hay_mas': False}
+Liberadas sin cobrar, ahora: {'hoy': '2026-12-25', 'desde': '2026-11-26', 'mesas': [{'mesa': 1, 'dia': '2026-12-25', 'hora': '02:01', 'quien': None, 'fuiste_tu': True, 'sin_pagar_centavos': 3500}], 'hay_mas': False}
+
+Las métricas de esos días, con lo de v0.2.0 dentro: {'comandas': 3, 'g1_comandas_sin_atender': 3}
+La tarjeta del panel, sin rango: {'metricas': None}
+El reporte semanal: - **G1 · Comandas sin atender:** 3 de 3. Las que pasaron más de 10 minutos sin que nadie las atendiera, aunque se atendieran después. La meta es 0.
 trazas en el registro: 0
 rc=0

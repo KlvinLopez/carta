@@ -6,6 +6,7 @@
  *   node c1_navegador.mjs abierta      # la pestaña de v0.2.0 abierta en la mesa cuando llega v0.3.0
  *   node c1_navegador.mjs lenta        # el service worker de v0.2.0 con el HTML lento, ya con v0.3.0
  *   node c1_navegador.mjs lentisima    # lo mismo con toda la red lenta
+ *   node c1_navegador.mjs llave        # el QR de un compañero, con ese mismo worker: red rápida y HTML lento
  *   node c1_navegador.mjs atras        # el JS de hoy contra el servidor de v0.2.0 (el Rollback)
  *   node c1_navegador.mjs panel        # el panel de hoy, abierto, contra el servidor de v0.2.0 (el Rollback)
  *
@@ -69,11 +70,12 @@ function peticiones() {
   decir(`  pidió: ${[...cuenta].map(([r, n]) => `${r}${n > 1 ? ` ×${n}` : ''}`).join(', ') || 'nada'}`);
 }
 const boton = (pagina, nombre) => pagina.getByRole('button', { name: nombre }).first();
-/** Toca un platillo del menú y lo agrega; deja la pantalla otra vez en el menú. */
-async function agregarPlatillo(pagina, n = 0) {
+/** Toca un platillo del menú y lo agrega; deja la pantalla otra vez en el menú. `alTocar` lee lo que salió antes de volver. */
+async function agregarPlatillo(pagina, n = 0, alTocar = async () => {}) {
   await pagina.locator('[data-platillo][aria-label^="Ver "]').nth(n).click();
   await boton(pagina, /^Agregar a mi orden/).click();
   await esperar(800);
+  await alTocar();
   if (/\/platillo\//.test(pagina.url())) await pagina.goBack();
   await esperar(300);
 }
@@ -95,9 +97,8 @@ const enLaBase = (mesa) =>
     `  en la base: ${servidor.sql(`select s.estado || ', ' || (select string_agg(m.estado::text, '+' order by m.unido_en) from miembro_sesion m where m.sesion_id = s.id) || ', comandas ' || coalesce((select string_agg(c.estado::text, '+' order by c.secuencia) from comanda c where c.sesion_id = s.id), 'ninguna') from sesion_grupal s join mesa x on x.id = s.mesa_id where x.numero = ${mesa.numero} order by s.inicio desc limit 1`)}`,
   );
 
-async function conRedLenta(nombre, poner) {
-  publicar('antes');
-  const mesa = mesas[3];
+/** Un teléfono que ayer cenó en esa mesa con v0.2.0: le queda su service worker. El reloj cerró la mesa y su cookie de 6 h venció. */
+async function telefonoDeAyer(mesa) {
   const c = await contexto();
   const ayer = await c.newPage();
   await ayer.goto(direccion(mesa));
@@ -105,9 +106,15 @@ async function conRedLenta(nombre, poner) {
   await ayer.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   await esperar(1500);
   await ayer.close();
-  // Ayer cenó aquí: el reloj de v0.2.0 ya cerró su mesa y su cookie de 6 h venció.
   servidor.sql(`update sesion_grupal set estado = 'cerrada', fin = now() where mesa_id = (select id from mesa where codigo_publico = '${mesa.codigo}') and estado in ('activa', 'lista_para_enviar')`);
   await c.clearCookies();
+  return c;
+}
+
+async function conRedLenta(nombre, poner) {
+  publicar('antes');
+  const mesa = mesas[3];
+  const c = await telefonoDeAyer(mesa);
   publicar('hoy');
   poner();
   frente.peticiones.length = 0;
@@ -189,8 +196,8 @@ const PARTES = {
     await leer(ana, 'El mesero cierra las cuentas de la mesa');
     await ana.keyboard.press('Escape');
     await esperar(500);
-    await intentar('agregar un platillo con la cuenta cerrada', () => agregarPlatillo(ana, 3));
-    await leer(ana, 'Ana intenta pedir algo más');
+    await intentar('agregar un platillo con la cuenta cerrada', () => agregarPlatillo(ana, 3, () => leer(ana, 'Ana intenta pedir algo más')));
+    await leer(ana, 'y vuelve al menú');
     const detalle = await op('GET', `/mesas/${enPiso.id}`);
     for (const m of detalle.miembros ?? detalle.sesion?.miembros ?? []) {
       await op('POST', `/miembros/${m.id}/pago/validar`, { sesion_id, total_visto_centavos: m.cuenta?.total_centavos });
@@ -218,6 +225,45 @@ const PARTES = {
 
   lenta: () => conRedLenta('el HTML a 4.5 s', () => (frente.estado.retrasoDeDocumentos = 4500)),
   lentisima: () => conRedLenta('toda la red a 4.5 s', () => (frente.estado.retraso = 4500)),
+
+  async llave() {
+    publicar('antes');
+    const telefonos = { 'la red rápida': await telefonoDeAyer(mesas[3]), 'el HTML a 4.5 s': await telefonoDeAyer(mesas[4]) };
+    publicar('hoy');
+    const marisol = await PersonalDeGuion.entrar(servidor);
+    const ana = await (await contexto()).newPage();
+    await ana.goto(direccion(mesas[5]));
+    await unirseEnPantalla(ana, (await marisol.darEntrada(mesas[5].numero)).cifras);
+    // Lo que enseña el teléfono de Ana al tocar «Agregar a alguien»: el QR es este enlace, y vale mientras nadie se una.
+    const r = await ana.evaluate(async () => {
+      const d = await fetch('/api/v1/p/mesa/agregar', { method: 'POST' });
+      return { estado: d.status, fecha: d.headers.get('date'), ...(await d.json()) };
+    });
+    decir(`— Ana enseña el QR de su mesa: ${r.estado}, vence en ${Math.round((new Date(r.vence_en) - new Date(r.fecha)) / 1000)} s`);
+    for (const [red, c] of Object.entries(telefonos)) {
+      const p = await c.newPage();
+      frente.peticiones.length = 0;
+      frente.estado.retrasoDeDocumentos = red === 'la red rápida' ? 0 : 4500;
+      await p.goto(`${frente.carta}/m/llave${new URL(r.enlace).hash}`);
+      await esperar(4000);
+      await leer(p, `Beto lo abre con ${red}`);
+      peticiones();
+      const cdp = await c.newCDPSession(p);
+      const { entries } = await cdp.send('Page.getNavigationHistory');
+      decir(`  el secreto: ${new URL(p.url()).hash ? 'sigue' : 'ya no está'} en la barra, y en ${entries.filter((e) => /#./.test(e.url)).length} de ${entries.length} entradas del historial de la pestaña`);
+      if (red !== 'la red rápida') {
+        await p.close();
+        await esperar(12_000);
+        const otra = await c.newPage();
+        await otra.goto(`${frente.carta}/m/llave${new URL(r.enlace).hash}`);
+        await esperar(4000);
+        await leer(otra, 'Cierra la pestaña y lo escanea otra vez, con la red igual de lenta');
+        peticiones();
+        decir(`  el secreto: ${new URL(otra.url()).hash ? 'sigue' : 'ya no está'} en la barra`);
+      }
+      frente.estado.retrasoDeDocumentos = 0;
+    }
+  },
 
   async atras() {
     publicar('hoy');
@@ -314,7 +360,7 @@ const PARTES = {
 };
 
 try {
-  if (!PARTES[parte]) throw new Error('di qué parte: abierta, lenta, lentisima, atras o panel');
+  if (!PARTES[parte]) throw new Error('di qué parte: abierta, lenta, lentisima, llave, atras o panel');
   await PARTES[parte]();
 } catch (error) {
   decir(`✗ ${error.stack ?? error}`);

@@ -80,6 +80,7 @@ def main() -> None:
         ejecutar(url, f"""INSERT INTO solicitud_entrada (restaurante_id, mesa_id, alias, motivo, estado, creada_en, vence_en, resuelta_en)
             SELECT '{local['id']}', '{local['mesas'][1]['id']}', 'Vieja', 'muchas_entradas', 'vencida', now() - interval '3 days', now() - interval '2 days', now() - interval '2 days'""")  # fmt: skip
         visitas = valor(url, "SELECT coalesce(sum(veces_menu), 0) FROM visita_analitica")
+        print("trazas:", nuevo.texto().count("Traceback"))
 
     print("\n## 2. Rollback: v0.2.0 sobre la misma base")
     r = subprocess.run([python_de(ANTES), "scripts/predespliegue.py"], cwd=ANTES, env=entorno(ANTES, url, **mas), capture_output=True, text=True)

@@ -2,16 +2,20 @@
 
     uv run python c2_despues.py
 
-En v0.2.0 se quedan tres mesas: una con la ronda mandada hace 2 h (v0.2.0 no tiene app del personal:
+En v0.2.0 se quedan cuatro mesas: dos con la ronda mandada hace 2 h (v0.2.0 no tiene app del personal:
 nadie la atendió), una con un pedido a medias y otra que cerró su reloj de 3 h con consumo. Se migra,
-arranca v0.3.0 y cada quien hace lo que haría a la mañana siguiente.
+arranca v0.3.0 y cada quien hace lo que haría a la mañana siguiente: la 1 y la 2 por el atajo «Liberar», y la 4 el
+mesero solo, por el camino normal.
 """
 
 from __future__ import annotations
 
+import datetime
+import subprocess
+import sys
 from uuid import uuid4
 
-from comun import ANTES, HOY, Comensal, Dueno, api, base_de_antes, codigo, ejecutar, entrar_al_piso, filas, predespliegue, restaurante
+from comun import ANTES, HOY, Comensal, Dueno, api, base_de_antes, codigo, ejecutar, entorno, entrar_al_piso, filas, predespliegue, restaurante
 
 
 def dice(que: str, r) -> dict:
@@ -29,7 +33,7 @@ def main() -> None:
         local = restaurante(dueno, "La Ceiba vieja")
         dueno.bien("PATCH", f"/restaurantes/{local['id']}", {"email": "duena@example.com"})
         gente = []
-        for i, mesa in enumerate(local["mesas"][:3]):
+        for i, mesa in enumerate(local["mesas"][:4]):
             c = Comensal(viejo)
             c.bien("POST", "/sesion/entrar", {"codigo_mesa": mesa["codigo_publico"]})
             c.bien("POST", "/orden/items", {"platillo_id": local["platillos"][i]})
@@ -54,7 +58,7 @@ def main() -> None:
         print("\nEl personal, con el PIN que tenía en v0.2.0:")
         mesero, capitan = entrar_al_piso(dueno, local, 0), entrar_al_piso(dueno, local, 1)
         piso = dice("GET /op/mesas", mesero.pedir("GET", "/mesas"))["mesas"]
-        for m in piso[:3]:
+        for m in piso[:4]:
             print("   mesa", m["numero"], {k: m[k] for k in ("sesion_id", "estado_sesion", "total_miembros", "ultima_accion_en") if k in m} or list(m))
         print("   comandas por atender:", len(dice("GET /op/comandas", mesero.pedir("GET", "/comandas"))["comandas"]))
         for i, quien in enumerate(("con la ronda sin atender", "con el pedido a medias")):
@@ -69,8 +73,22 @@ def main() -> None:
             dice("el mesero toca «Liberar»", mesero.pedir("POST", f"/mesas/{mesa}/liberar", {"sesion_id": sid}))
             dice("el capitán", capitan.pedir("POST", f"/mesas/{mesa}/liberar", {"sesion_id": sid, "con_cargos": True}))
             dice("la dueña, con cargos", dueno.pedir("POST", f"{base}/pedidos/mesas/{mesa}/liberar", {"sesion_id": sid, "con_cargos": True}))
+        mesa = local["mesas"][3]["id"]
+        sid = next(m["sesion_id"] for m in piso if m["numero"] == 4)
+        print("\nLa mesa 4, con la ronda sin atender, y el mesero por el camino normal:")
+        dice("«Liberar»", mesero.pedir("POST", f"/mesas/{mesa}/liberar", {"sesion_id": sid}))
+        d = dice("cierra las cuentas", mesero.pedir("POST", f"/mesas/{mesa}/cuentas/cerrar", {"sesion_id": sid}))
+        for m in d["miembros"]:
+            dice(f"valida el pago de {m['cuenta']['total_a_cobrar_centavos'] / 100:.2f}", mesero.pedir("POST", f"/miembros/{m['id']}/pago/validar", {"sesion_id": sid, "total_visto_centavos": m["cuenta"]["total_a_cobrar_centavos"]}))
+        dice("«Mesa limpia»", mesero.pedir("POST", f"/mesas/{mesa}/limpia", {"sesion_id": sid}))
+        for c in mesero.bien("GET", "/comandas")["comandas"]:
+            if c["mesa_numero"] == 4:
+                dice("atiende la ronda", mesero.pedir("POST", f"/comandas/{c['id']}/atender"))
+                dice("la sirve", mesero.pedir("POST", f"/comandas/{c['id']}/servir"))
+        dice("«Mesa limpia», otra vez", mesero.pedir("POST", f"/mesas/{mesa}/limpia", {"sesion_id": sid}))
+        print("  liberadas sin cobrar:", [m["mesa"] for m in dueno.bien("GET", f"{base}/liberadas-sin-pago")["mesas"]])
         quedan = mesero.bien("GET", "/comandas")["comandas"]
-        print("\nComandas pendientes con las tres mesas ya cerradas:", [(c["mesa_numero"], c["estado"]) for c in quedan])
+        print("\nComandas pendientes con las cuatro mesas ya cerradas:", [(c["mesa_numero"], c["estado"]) for c in quedan])
         for c in quedan[:1]:
             dice("el mesero la atiende (ninguna pantalla se la enseña)", mesero.pedir("POST", f"/comandas/{c['id']}/atender"))
             dice("y la sirve", mesero.pedir("POST", f"/comandas/{c['id']}/servir"))
@@ -81,6 +99,14 @@ def main() -> None:
             dice(f"el comensal de la mesa {i + 1} abre su teléfono", c.pedir("GET", "/sesion"))
             dice("   y vuelve a escanear", c.pedir("POST", "/sesion/entrar", {"codigo_mesa": local["mesas"][i]["codigo_publico"]}))
         print("\nLiberadas sin cobrar, ahora:", dueno.bien("GET", f"{base}/liberadas-sin-pago"))
+        hoy = dueno.bien("GET", f"{base}/resumen")
+        dias = f"desde={hoy['semana']['desde']}&hasta={hoy['hoy']['hasta']}"
+        r = dueno.bien("GET", f"{base}/resumen?{dias}")
+        print("\nLas métricas de esos días, con lo de v0.2.0 dentro:", {k: r["metricas"][k] for k in ("comandas", "g1_comandas_sin_atender")})
+        print("La tarjeta del panel, sin rango:", {"metricas": hoy["metricas"]})
+        semana = "{0}-W{1:02}".format(*datetime.date.fromisoformat(hoy["semana"]["desde"]).isocalendar())
+        informe = subprocess.run([sys.executable, str(HOY / "scripts/reporte_semanal.py"), "--restaurante", local["slug"], "--semana", semana], env=entorno(HOY, url), capture_output=True, text=True, check=True).stdout
+        print("El reporte semanal:", next(x for x in informe.splitlines() if "G1" in x))
         print("trazas en el registro:", nuevo.texto().count("Traceback"))
 
 

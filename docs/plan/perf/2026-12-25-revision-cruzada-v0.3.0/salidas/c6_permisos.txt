@@ -17,7 +17,7 @@
 contestaron algo que no es un rechazo: ninguna
 tablas que cambiaron: ninguna
 
-## 2. La buena, sola y con todas las ajenas encima
+## 2. La buena, sola y con las de las otras audiencias
 
 33 lecturas contestan lo mismo ({'200': 30, '404 RECURSO_NO_ENCONTRADO': 2, '410 CODIGO_VENCIDO': 1}); distintas: ninguna
 
@@ -47,5 +47,5 @@ tablas que cambiaron: ninguna
 -     la línea con el pase que ya tenía: 401 event: fin
 -     y su personal sigue: 200
 
-trazas: 0 /tmp/claude-0/s/977141685917/scratchpad/api_carta_50829.log
+trazas: 0 /tmp/claude-0/s/977141685917/scratchpad/api_carta_38501.log
 rc=0

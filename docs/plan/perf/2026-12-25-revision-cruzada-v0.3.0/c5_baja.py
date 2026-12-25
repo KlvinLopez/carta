@@ -76,6 +76,9 @@ def main() -> None:
         print("con la mesa 1 abierta, la baja:", codigo(ana.pedir("POST", f"{base}/baja", {"nombre": "La Ceiba"})))
         ana.bien("POST", f"{base}/pedidos/mesas/{ceiba['mesas'][0]['id']}/liberar", {"sesion_id": viva, "con_cargos": True})
         vecino = sentar(otro, fresno, 0)
+        de_beto = entrar_al_piso(beto, fonda)
+        cliente = sentar(de_beto, fonda, 0)
+        cliente.bien("POST", "/orden/items", {"platillo_id": fonda["platillos"][0], "cantidad": 1})
         llave = mesero.bien("POST", f"/mesas/{ceiba['mesas'][1]['id']}/dar-entrada", {"sesion_id": None})
         nuevo = Personal(s)
         cod = nuevo.bien("POST", "/aparatos/codigo", {"slug": ceiba["slug"]})["codigo"]
@@ -94,7 +97,7 @@ def main() -> None:
         correo = codigo(ana.pedir("POST", f"{base}/correo/comprobacion"))
         ana.bien("POST", f"{base}/linea")
         suscrito = ana.cookies.copy()
-        lineas = {"personal de La Ceiba": Linea(mesero, "/eventos"), "panel de La Ceiba": Linea(ana, f"/eventos/{rid}"), "personal de El Fresno": Linea(otro, "/eventos"), "comensal de El Fresno": Linea(vecino, "/sesion/eventos")}
+        lineas = {"personal de La Ceiba": Linea(mesero, "/eventos"), "panel de La Ceiba": Linea(ana, f"/eventos/{rid}"), "personal de El Fresno": Linea(otro, "/eventos"), "comensal de El Fresno": Linea(vecino, "/sesion/eventos"), "personal de Fonda Beto": Linea(de_beto, "/eventos"), "comensal de Fonda Beto": Linea(cliente, "/sesion/eventos")}
         time.sleep(1)
         print("líneas abiertas:", {k: [q for _, q in v.dijo] for k, v in lineas.items()}, "· correo de comprobación:", correo)
 
@@ -107,13 +110,14 @@ def main() -> None:
             ("el mesero lee las mesas", lambda: mesero.pedir("GET", "/mesas")),
             ("el capitán lee el resumen", lambda: capitan.pedir("GET", "/resumen")),
             ("el mesero da entrada a la mesa 3", lambda: mesero.pedir("POST", f"/mesas/{ceiba['mesas'][2]['id']}/dar-entrada", {"sesion_id": None})),
+            ("el mesero abre su línea", lambda: abre(mesero, mesero.cookies, "/eventos")),
             ("nombres para el PIN", lambda: mesero.pedir("GET", f"/personal/{ceiba['slug']}")),
             ("el aparato nuevo pregunta por su código", lambda: nuevo.pedir("GET", "/aparatos/codigo")),
             ("el dueño aprueba ese código", lambda: ana.pedir("POST", f"{base}/aparatos", {"codigo": cod, "nombre": "Nuevo"})),
             ("mirar el enlace «Usar este teléfono»", lambda: Personal(s).pedir("POST", "/aparatos/pase/mirar", {"pase": pase["enlace"].split("pase=")[1], "slug": ceiba["slug"]})),
             ("el panel lee el restaurante", lambda: ana.pedir("GET", base)),
             ("    sus pedidos", lambda: ana.pedir("GET", f"{base}/mesas-vivo")),
-            ("    abre la línea con el pase de antes", lambda: abre(ana, suscrito)),
+            ("    abre la línea con el pase de antes", lambda: abre(ana, suscrito, f"/eventos/{rid}")),
             ("    pide otro pase de línea", lambda: ana.pedir("POST", f"{base}/linea")),
             ("    cambia el precio de un platillo", lambda: ana.pedir("PATCH", f"/platillos/{ceiba['platillos'][2]}", {"precio": "77.00"})),
             ("    sube una foto", lambda: ana.pedir("POST", f"/platillos/{ceiba['platillos'][2]}/foto", files={"archivo": ("f.jpg", FOTO.read_bytes(), "image/jpeg")})),
@@ -123,13 +127,16 @@ def main() -> None:
             ("el otro restaurante: su piso", lambda: otro.pedir("GET", "/mesas")),
             ("    su comensal", lambda: vecino.pedir("GET", "/sesion")),
             ("el de Beto: su panel", lambda: beto.pedir("GET", f"/restaurantes/{fonda['id']}")),
+            ("    su piso", lambda: de_beto.pedir("GET", "/mesas")),
+            ("    su comensal", lambda: cliente.pedir("GET", "/sesion")),
         ]
 
-        def abre(quien, cookies) -> httpx.Response:
-            ruta = f"{quien.prefijo}/eventos/{rid}"
+        def abre(quien, cookies, linea: str) -> httpx.Response:
+            ruta = quien.prefijo + linea
             with httpx.stream("GET", s.raiz + ruta, headers={"Host": host_de(ruta), "Cookie": "; ".join(f"{k}={v}" for k, v in cookies.items()), "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors"}, timeout=10, trust_env=False) as r:
-                texto = next((x for x in r.iter_lines() if x.startswith("event:")), "") if r.status_code == 200 else r.read().decode()
-                return httpx.Response(r.status_code, json={"error": {"codigo": texto}}) if r.status_code != 200 else httpx.Response(299, text=texto)
+                if r.status_code != 200:
+                    return httpx.Response(r.status_code, content=r.read())
+                return httpx.Response(299, text=next((x for x in r.iter_lines() if x.startswith("event:")), ""))
 
         def preguntar() -> list[str]:
             d = []
@@ -138,6 +145,8 @@ def main() -> None:
                 d.append(" / ".join(dict.fromkeys(codigo(r) + (f" {r.text}" if r.status_code == 299 else "") for r in rs)))
             return d
 
+        for _ in range(12):  # para que los dos workers lo tengan guardado
+            Comensal(s).bien("GET", f"/menu/{ceiba['slug']}")
         antes = {"menú": codigo(Comensal(s).pedir("GET", f"/menu/{ceiba['slug']}")), "piso": codigo(mesero.pedir("GET", "/mesas"))}
         fotos = lambda: filas(url, "SELECT clave, desde FROM foto_por_borrar WHERE restaurante_id = $1::uuid ORDER BY clave", rid)  # noqa: E731
         esperan = fotos()
@@ -162,8 +171,10 @@ def main() -> None:
         print("Ana ve:", [x["nombre"] for x in ana.bien("GET", "/restaurantes")], "· sus bajas:", [x["nombre"] for x in ana.bien("GET", "/bajas")["bajas"]])
         baja = ana.bien("GET", "/bajas")["bajas"][0]["id"]
         print("Beto quiere reabrir la de Ana:", codigo(beto.pedir("POST", f"/bajas/{baja}/reabrir")))
-        print("fotos por borrar, igual que antes:", fotos() == esperan, len(esperan))
+        print("fotos por borrar, igual que antes de la baja:", fotos() == esperan, len(esperan))
         print("reabrir:", codigo(ana.pedir("POST", f"/bajas/{baja}/reabrir")))
+        time.sleep(3)  # los trabajos de fondo pasan cada 2 s
+        print("fotos por borrar, ya abierto:", "igual" if fotos() == esperan else "distinto", len(fotos()))
         time.sleep(0.5)
         despues = preguntar()
         print("\n| Qué se pide | Con la baja dada | Vuelto a abrir |\n|---|---|---|")

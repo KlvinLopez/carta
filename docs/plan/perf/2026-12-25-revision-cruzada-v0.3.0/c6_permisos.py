@@ -5,7 +5,8 @@
 v0.3.0 con dos workers y dos restaurantes con todas las credenciales que existen: el pase del comensal, la
 persona con su aparato, el aparato solo, la cookie del código, el pase de la línea del panel, el dueño, un gerente y
 el enlace de un solo uso. Tres partes: (1) la matriz, que no puede abrir nada ni cambiar una fila; (2) la credencial
-buena acompañada de todas las ajenas, que tiene que contestar lo mismo que sola; (3) las combinaciones con nombre.
+buena acompañada de las de las otras audiencias, que son de otro restaurante, y que tiene que contestar lo mismo que
+sola; (3) las combinaciones con nombre.
 """
 
 from __future__ import annotations
@@ -125,16 +126,18 @@ def main() -> None:
         ahora = huella(url)
         print("tablas que cambiaron:", [t for t in antes if antes[t] != ahora[t]] or "ninguna")
 
-        print("\n## 2. La buena, sola y con todas las ajenas encima\n")
-        todas = {**ck(B["comensal"]), **ck(B["capitan"]), **ck(B["pide"]), **ck(beto)}
+        print("\n## 2. La buena, sola y con las de las otras audiencias\n")
+        otras = {"p": ck(B["comensal"]), "op": {**ck(B["capitan"]), **ck(B["pide"])}, "admin": ck(beto)}
         buenas = {"p": (inv, {}), "op": (ck(A["capitan"]), {}), "admin": (lin, portador)}
         distintas, iguales, cuantas = [], 0, collections.Counter()
         for metodo, ruta in RUTAS:
             if metodo != "GET":
                 continue
-            ck_, cab = buenas[ruta.split("/")[3]]
+            suya = ruta.split("/")[3]
+            ck_, cab = buenas[suya]
+            ajenas = {k: x for audiencia, d in otras.items() if audiencia != suya for k, x in d.items()}
             sola = llama(metodo, ruta, ck_, cab)
-            junto = llama(metodo, ruta, {**todas, **ck_}, {**({"Authorization": "Bearer dueno:beto"} if not cab else {}), **cab})
+            junto = llama(metodo, ruta, {**ajenas, **ck_}, {**({"Authorization": "Bearer dueno:beto"} if not cab else {}), **cab})
             cuantas[codigo(sola)] += 1
             if (sola.status_code, limpio(sola)) == (junto.status_code, limpio(junto)):
                 iguales += 1

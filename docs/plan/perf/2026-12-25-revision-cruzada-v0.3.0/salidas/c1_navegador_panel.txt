@@ -1,5 +1,5 @@
 — desde aquí contesta v0.3.0
-▸ El panel de v0.3.0, con la dueña dentro: h1 «Menú» · avisos «¦ ¦ ¦» · «Menú Mesas Personal Pedidos Ajustes Carta La Ceiba LA CEIBA Menú Mesas Comensales que entraron Comandas Hoy 24 dic 0 0 0 Esta semana 0 0 0 Buscar platillo Agregar platillo Activos (22) Dados de baja (»
+▸ El panel de v0.3.0, con la dueña dentro: h1 «Menú» · avisos «¦ ¦ ¦» · «Menú Mesas Personal Pedidos Ajustes Carta La Ceiba LA CEIBA Menú Mesas Comensales que entraron Comandas Hoy 25 dic 0 0 0 Esta semana 0 0 0 Buscar platillo Agregar platillo Activos (22) Dados de baja (»
 — desde aquí contesta v0.2.0
 ▸ Rollback: Mesas, sin recargar: h1 «Mesas» · avisos «» · «Menú Mesas Personal Pedidos Ajustes Carta La Ceiba LA CEIBA Mesas 8 mesas activas Agregar mesas Descargar QR (PDF) Mesa 1 4 lugares Activa Regenerar código Mesa 2 4 lugares Activa Regenerar código Mes»
   pidió: GET /admin/restaurantes/{id}/mesas 200 ×2

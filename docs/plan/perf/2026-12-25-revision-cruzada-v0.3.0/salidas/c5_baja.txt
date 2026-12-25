@@ -1,19 +1,22 @@
 con la mesa 1 abierta, la baja: 409 MESAS_ABIERTAS
-líneas abiertas: {'personal de La Ceiba': ['200', 'hola'], 'panel de La Ceiba': ['200', 'hola'], 'personal de El Fresno': ['200', 'hola'], 'comensal de El Fresno': ['200', 'hola']} · correo de comprobación: 503 SIN_CORREO
+líneas abiertas: {'personal de La Ceiba': ['200', 'hola'], 'panel de La Ceiba': ['200', 'hola'], 'personal de El Fresno': ['200', 'hola'], 'comensal de El Fresno': ['200', 'hola'], 'personal de Fonda Beto': ['200', 'hola'], 'comensal de Fonda Beto': ['200', 'hola']} · correo de comprobación: 503 SIN_CORREO
 
-baja: 200 en 0.09 s; antes: {'menú': '200', 'piso': '200'}
+baja: 200 en 0.07 s; antes: {'menú': '200', 'piso': '200'}
 líneas tras la baja:
-  personal de La Ceiba: fin {"evento":"fin","motivo":"restaurante_inactivo"} a los 0.10 s, cerrada a los 0.10 s
-  panel de La Ceiba: fin {"evento":"fin","motivo":"restaurante_inactivo"} a los 0.09 s, cerrada a los 0.09 s
-  personal de El Fresno: latido a los 24.05 s
-  comensal de El Fresno: latido a los 24.01 s
-el menú se sirvió por última vez: a los 29.6 s (otro worker lo guarda hasta 30 s)
+  personal de La Ceiba: fin {"evento":"fin","motivo":"restaurante_inactivo"} a los 0.08 s, cerrada a los 0.08 s
+  panel de La Ceiba: fin {"evento":"fin","motivo":"restaurante_inactivo"} a los 0.08 s, cerrada a los 0.08 s
+  personal de El Fresno: latido a los 23.91 s
+  comensal de El Fresno: latido a los 23.84 s
+  personal de Fonda Beto: latido a los 23.91 s
+  comensal de Fonda Beto: latido a los 23.81 s
+el menú se sirvió por última vez: a los 29.8 s (otro worker lo guarda hasta 30 s)
 importaciones: ['fallido', 'listo']
 quien se fue de La Ceiba se sienta en El Fresno: 200
 Ana ve: ['El Fresno'] · sus bajas: ['La Ceiba']
 Beto quiere reabrir la de Ana: 404 RECURSO_NO_ENCONTRADO
-fotos por borrar, igual que antes: True 1
+fotos por borrar, igual que antes de la baja: True 1
 reabrir: 200
+fotos por borrar, ya abierto: igual 1
 
 | Qué se pide | Con la baja dada | Vuelto a abrir |
 |---|---|---|
@@ -25,6 +28,7 @@ reabrir: 200
 | el mesero lee las mesas | 403 APARATO_NO_AUTORIZADO | 200 |
 | el capitán lee el resumen | 403 APARATO_NO_AUTORIZADO | 200 |
 | el mesero da entrada a la mesa 3 | 403 APARATO_NO_AUTORIZADO | 201 |
+| el mesero abre su línea | 403 APARATO_NO_AUTORIZADO | 299 event: hola |
 | nombres para el PIN | 403 APARATO_NO_AUTORIZADO | 200 |
 | el aparato nuevo pregunta por su código | 410 CODIGO_VENCIDO | 200 |
 | el dueño aprueba ese código | 404 RECURSO_NO_ENCONTRADO | 201 / 409 CODIGO_NO_VALIDO |
@@ -41,11 +45,13 @@ reabrir: 200
 | el otro restaurante: su piso | 200 | 200 |
 | su comensal | 200 | 200 |
 | el de Beto: su panel | 200 | 200 |
+| su piso | 200 | 200 |
+| su comensal | 200 | 200 |
 
 la llave de antes de la baja, ya abierto: 200
 el aparato aprobado que nadie recogió: 200
 la importación lista se confirma: 200
 otra baja enseguida: 409 REABIERTO_HACE_POCO
 comandas que el personal todavía recibe de la mesa liberada: 1
-trazas: 0 /tmp/claude-0/s/977141685917/scratchpad/api_carta_32873.log
+trazas: 0 /tmp/claude-0/s/977141685917/scratchpad/api_carta_35665.log
 rc=0

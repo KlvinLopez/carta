@@ -6,6 +6,7 @@ fotos: la primera quedó por borrar: 3 filas; 6 archivos
 - la dueña da de baja otro restaurante: 200
 - Beto da de baja el único que tiene: 200
 - un comensal ve el menú (lote con `lote_id`): 202
+trazas: 0
 
 ## 2. Rollback: v0.2.0 sobre la misma base
 predespliegue de v0.2.0: código 0 | +00:00", "nivel": "WARNING", "logger": "carta.predespliegue", "mensaje": "la base va por delante del código (rollback); no se migra: revisión 0020_pase_del_aparato, el código llega hasta 0004_ciclo_de_la_mesa", "request_id": null}
