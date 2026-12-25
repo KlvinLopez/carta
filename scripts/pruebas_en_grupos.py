@@ -729,6 +729,9 @@ def main(
         analizador.error("--reunir sólo junta informes: ni rutas ni --parte")
     if opciones.parte and opciones.rutas:
         analizador.error("--parte reparte la suite entera: sin rutas")
+    if opciones.parte and opciones.guardar_tiempos:
+        # Una parte sólo sabe lo que tardó la mitad: reescribiría la tabla sin la otra.
+        analizador.error("--guardar-tiempos necesita la suite entera: sin --parte")
     if opciones.grupos < 1:
         analizador.error("--grupos debe ser 1 o más")
     if opciones.plazo is not None and opciones.plazo <= 0:

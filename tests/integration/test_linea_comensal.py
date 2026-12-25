@@ -125,7 +125,7 @@ async def test_cada_aviso_llega_como_cambio_con_la_version_nueva(
         await linea_ana.siguiente()
         await linea_otra.siguiente()
         await _alias(http, beto, "Beto")  # escribe otro miembro de la mesa
-        cambio = await linea_ana.siguiente()
+        cambio = await linea_ana.siguiente(3)  # AC-02.3: el cambio se ve en 3 s o menos
         assert cambio.evento == "cambio"
         assert set(cambio.datos) == {"evento", "etag"}  # sin datos del negocio
         assert cambio.datos["etag"] == await etag_actual(http, ana)

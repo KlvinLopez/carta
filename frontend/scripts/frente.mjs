@@ -61,7 +61,7 @@ function certificado(carpeta, nombres = [HOST_CARTA, HOST_PANEL, ...DE_GOOGLE]) 
     'openssl',
     ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-keyout', llave, '-out', cert, '-subj', `/CN=${nombres[0]}`,
       '-addext', `subjectAltName=${nombres.map((n) => `DNS:${n}`).join(',')}`],
-    { stdio: 'ignore' },
+    { stdio: 'ignore', timeout: 60_000, killSignal: 'SIGKILL' },
   );
   const pem = readFileSync(cert);
   const huella = createHash('sha256').update(new X509Certificate(pem).publicKey.export({ type: 'spki', format: 'der' })).digest('base64');

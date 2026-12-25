@@ -27,11 +27,12 @@ from httpx import AsyncClient
 from PIL import Image
 from pydantic import SecretStr, ValidationError
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import DBAPIError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.api.admin import importaciones as rutas_importaciones
 from app.core.config import settings
-from app.core.errores import ErrorCarta
+from app.core.errores import ErrorCarta, mensaje_por_http
 from app.db.models import (
     CategoriaMenu,
     EstadoImportacion,
@@ -630,7 +631,11 @@ async def test_solo_se_confirma_una_importacion_lista(
         headers=cabecera_operador,
     )
     assert respuesta.status_code == 409
-    assert respuesta.json()["error"]["codigo"] == "IMPORTACION_NO_LISTA"
+    error = respuesta.json()["error"]
+    assert error["codigo"] == "IMPORTACION_NO_LISTA"
+    assert error["detalles"] == {"estado": estado.value}
+    if estado is not EstadoImportacion.fallido:  # la fallida lleva el suyo (T-4.80)
+        assert error["mensaje"] == importaciones.MENSAJE_NO_LISTA
     assert await _platillos(sesion, restaurante) == []
 
 
@@ -920,7 +925,25 @@ async def test_una_importacion_ajena_es_404_igual_que_una_inexistente(
         ),
     ]
     assert [r.status_code for r in respuestas] == [404, 404, 404]
-    assert len({_error_de(r) for r in respuestas}) == 1
+    mia, por_la_del_otro, inexistente = (
+        {k: v for k, v in r.json()["error"].items() if k != "request_id"} for r in respuestas
+    )
+    # Lo que se lee sirve a quien perdió la suya a los 30 días (T-4.80), y no dice de cuál se trata.
+    assert (
+        mia
+        == inexistente
+        == {
+            "codigo": "RECURSO_NO_ENCONTRADO",
+            "mensaje": importaciones.MENSAJE_YA_NO_ESTA,
+            "detalles": {"motivo": "carta_borrada"},
+        }
+    )
+    # Ahí lo que no se encuentra es el restaurante, como con uno inventado.
+    assert por_la_del_otro == {
+        "codigo": "RECURSO_NO_ENCONTRADO",
+        "mensaje": mensaje_por_http(404),
+        "detalles": {},
+    }
     await sesion.refresh(ajena)
     assert ajena.estado is EstadoImportacion.listo
 
@@ -1569,6 +1592,111 @@ async def test_dos_subidas_a_la_vez_con_dos_en_curso_una_entra_y_otra_409(
     errores = [r for r in resultados if isinstance(r, ErrorCarta)]
     assert len(creadas) == 1 and len(errores) == 1, resultados
     assert (errores[0].http, errores[0].codigo) == (409, "IMPORTACION_EN_CURSO")
+
+
+# --- T-4.72 · Ningún archivo se queda sin la fila que lo nombra ----------------------------
+
+
+@pytest.fixture
+def almacen_de(tmp_path: Path) -> AlmacenLocal:
+    return AlmacenLocal(tmp_path / "subidas")
+
+
+async def _subir_y_fallar(
+    real: dict[str, Any], almacen: AlmacenLocal, s: AsyncSession, usuario_id: UUID | None = None
+) -> tuple[Exception, list[str]]:
+    """El error, y los archivos que quedaron. Exige que sí se haya guardado: si no, no prueba nada."""
+    guardadas: list[str] = []
+    guardar = almacen.guardar_privado
+
+    async def anota(clave: str, datos: bytes, tipo_mime: str) -> None:
+        await guardar(clave, datos, tipo_mime)
+        assert almacen.ruta("privado", clave).is_file()
+        guardadas.append(clave)
+
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(almacen, "guardar_privado", anota)
+        with pytest.raises(Exception) as error:
+            await importaciones.crear_importacion(
+                s, usuario_id or real["usuario"].id, real["restaurante"].id, PDF_LA_CEIBA, almacen
+            )
+    assert len(guardadas) == 1
+    return error.value, [clave for clave in guardadas if almacen.ruta("privado", clave).is_file()]
+
+
+@pytest.mark.ac("AC-25.1")
+async def test_con_el_restaurante_ocupado_el_archivo_no_se_queda(
+    real: dict[str, Any], almacen_de: AlmacenLocal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(importaciones, "PLAZO_CANDADO_CUOTA", "200ms")
+    async with real["fabrica"]() as otra, real["fabrica"]() as s:
+        await otra.execute(
+            select(Restaurante.id).where(Restaurante.id == real["restaurante"].id).with_for_update()
+        )
+        error, quedan = await _subir_y_fallar(real, almacen_de, s)
+    assert isinstance(error, ErrorCarta)
+    assert (error.http, error.codigo, quedan) == (503, "SERVICIO_OCUPADO", [])
+
+
+@pytest.mark.ac("AC-25.1")
+async def test_si_el_restaurante_dejo_de_ser_suyo_el_archivo_no_se_queda(
+    real: dict[str, Any], almacen_de: AlmacenLocal
+) -> None:
+    async with real["fabrica"]() as s:
+        error, quedan = await _subir_y_fallar(real, almacen_de, s, usuario_id=uuid4())
+    assert isinstance(error, ErrorCarta)
+    assert (error.http, error.codigo, quedan) == (404, "RECURSO_NO_ENCONTRADO", [])
+
+
+@pytest.mark.ac("AC-25.1")
+async def test_si_la_base_se_cae_despues_de_guardarlo_el_archivo_no_se_queda(
+    real: dict[str, Any], almacen_de: AlmacenLocal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La conexión se corta de verdad, a mitad de la petición."""
+    contar = importaciones.exigir_cupo
+
+    async def se_cae(s: AsyncSession, rid: UUID) -> None:
+        pid = await s.scalar(select(func.pg_backend_pid()))
+        async with real["fabrica"]() as otra:
+            await otra.execute(select(func.pg_terminate_backend(pid)))
+        await contar(s, rid)
+
+    monkeypatch.setattr(importaciones, "exigir_cupo", se_cae)
+    async with real["fabrica"]() as s:
+        error, quedan = await _subir_y_fallar(real, almacen_de, s)
+    assert isinstance(error, DBAPIError) and quedan == []
+
+
+@pytest.mark.ac("AC-25.1")
+async def test_si_la_base_no_acepta_la_fila_el_archivo_no_se_queda(
+    real: dict[str, Any], almacen_de: AlmacenLocal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def con_paginas_de_mas(datos: bytes) -> importaciones.ArchivoPreparado:
+        return importaciones.ArchivoPreparado(datos, "application/pdf", 40_000)  # no cabe
+
+    monkeypatch.setattr(importaciones, "_preparar_en_cola", con_paginas_de_mas)
+    async with real["fabrica"]() as s:
+        error, quedan = await _subir_y_fallar(real, almacen_de, s)
+    assert isinstance(error, DBAPIError) and quedan == []
+
+
+@pytest.mark.ac("AC-25.1")
+async def test_si_no_se_sabe_si_confirmo_el_archivo_se_queda(
+    real: dict[str, Any], almacen_de: AlmacenLocal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La base confirmó y la respuesta no llegó: borrarlo dejaría una fila que nombra lo que no hay."""
+    async with real["fabrica"]() as s:
+        confirmar = s.commit
+
+        async def se_pierde_la_respuesta() -> None:
+            await confirmar()
+            raise OperationalError("COMMIT", {}, Exception("connection was closed"))
+
+        monkeypatch.setattr(s, "commit", se_pierde_la_respuesta)
+        error, quedan = await _subir_y_fallar(real, almacen_de, s)
+    assert isinstance(error, OperationalError) and len(quedan) == 1
+    async with real["fabrica"]() as s:
+        assert quedan[0] in set(await s.scalars(select(ImportacionMenu.archivo_url)))
 
 
 # --- A2 · Cuerpo de confirmar -------------------------------------------------------------

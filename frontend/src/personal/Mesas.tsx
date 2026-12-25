@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { ErrorApi } from '../compartido/http';
 import { Boton, Chip, Tarjeta, useEnfriamientoTrasCambio, type TonoChip } from '../compartido/componentes';
-import { ETIQUETA_ESTADO, estatusDe, faseDe, minutosDesde, rotulosDeFase, textoMinutos, type EstadoVisual } from './estado';
+import { estatusDe, faseDe, minutosDesde, rotulosDeFase, textoMinutos, type EstadoVisual } from './estado';
 import { lineaDePagosPorRevisar, type PagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
 import { useRutasPiso } from './rutasPiso';
@@ -136,7 +136,7 @@ export function Mesas({ servicio, piso, pagos, ahora, alNoAutorizado }: Props) {
               return (
                 // Dos botones hermanos: dentro de uno, VoiceOver no dejaría llegar a «Todo bien».
                 <Tarjeta key={mesa.id} className={estilos.quieta}>
-                  <button type="button" className={estilos.abrirMesa} onClick={abrir} aria-label={`${avisoSinMoverse(mesa.numero, minutos)}${conDudas ? ', alguien dijo «No lo conozco»' : ''}`}>
+                  <button type="button" className={estilos.abrirMesa} onClick={abrir} aria-label={conDudas ? `Mesa ${mesa.numero} · ${minutos} min, dijeron «No lo conozco», sin moverse` : avisoSinMoverse(mesa.numero, minutos)}>
                     <span>{`Mesa ${mesa.numero} · ${minutos} min`}</span>
                     {conDudas && <span className={estilos.mesaDatos}>Dijeron «No lo conozco»</span>}
                   </button>
@@ -176,36 +176,52 @@ export function Mesas({ servicio, piso, pagos, ahora, alNoAutorizado }: Props) {
                 const { chip, aparte } = rotulosDeFase(fase, m);
                 const resaltada = piso.resaltadas.has(m.id);
                 const estatus = estatusDe(m, ajustes, ahora);
+                // Lo que acompaña a la fase va fuera del botón, como su descripción: el nombre del botón es lo que se ve en
+                // él («Mesa 3, En cocina · 5 min»), y toda la tarjeta se sigue tocando (su `::after`) (T-4.69).
+                const datos = [
+                  aparte,
+                  estado !== 'armando' && m.comensales > 0 ? `${m.comensales} ${m.comensales === 1 ? 'comensal' : 'comensales'}` : null,
+                  m.avisos_pagado > 0 ? 'Avisó que pagó' : null,
+                  m.llave_en_curso && Date.parse(m.llave_en_curso.vence_en) > ahora ? `Entraron ${m.llave_en_curso.entradas} de ${m.llave_en_curso.cupo}` : null,
+                  m.marcada ? 'Marcada: no había nadie' : null,
+                  (m.dudas ?? 0) > 0 ? '«No lo conozco»' : null,
+                ].filter((d): d is string => d !== null);
+                const idDatos = datos.length > 0 || estatus ? `datos-mesa-${m.id}` : undefined;
                 return (
                   <Tarjeta
                     key={m.id}
                     className={`${estilos.mesa} ${resaltada ? estilos.resaltada : ''}`}
                     data-estado={estado}
                     data-resaltada={resaltada || undefined}
-                    onClick={() => navegar(rutas.mesa(m.id))}
-                    aria-label={`Mesa ${m.numero}, ${ETIQUETA_ESTADO[estado]}`}
                   >
                     {resaltada && <span className={estilos.alerta} aria-hidden="true" />}
-                    <span className={estilos.mesaNumero}>{m.numero}</span>
-                    <Chip tono={TONO[estado]} className={estilos.fase}>
-                      {chip}
-                    </Chip>
-                    {aparte && <span className={estilos.mesaDatos}>{aparte}</span>}
-                    {estado !== 'armando' && m.comensales > 0 && (
-                      <span className={estilos.mesaDatos}>{`${m.comensales} ${m.comensales === 1 ? 'comensal' : 'comensales'}`}</span>
-                    )}
-                    {m.avisos_pagado > 0 && <span className={estilos.mesaDatos}>Avisó que pagó</span>}
-                    {m.llave_en_curso && Date.parse(m.llave_en_curso.vence_en) > ahora && (
-                      <span className={estilos.mesaDatos}>
-                        Entraron {m.llave_en_curso.entradas} de {m.llave_en_curso.cupo}
-                      </span>
-                    )}
-                    {m.marcada && <span className={estilos.mesaDatos}>Marcada: no había nadie</span>}
-                    {(m.dudas ?? 0) > 0 && <span className={estilos.mesaDatos}>«No lo conozco»</span>}
-                    {estatus && (
-                      <span className={estilos.estatus} data-estatus={estatus.color}>
-                        {estatus.minutos} min sin acciones
-                      </span>
+                    <button
+                      type="button"
+                      className={estilos.abrirTarjeta}
+                      onClick={() => navegar(rutas.mesa(m.id))}
+                      aria-label={`Mesa ${m.numero}, ${chip}`}
+                      aria-describedby={idDatos}
+                    >
+                      <span className={estilos.mesaTitulo}>
+                        <span className={estilos.mesaDatos}>Mesa</span> <span className={estilos.mesaNumero}>{m.numero}</span>
+                      </span>{' '}
+                      <Chip tono={TONO[estado]} className={estilos.fase}>
+                        {chip}
+                      </Chip>
+                    </button>
+                    {idDatos && (
+                      <div id={idDatos} className={estilos.mesaExtras}>
+                        {datos.map((d) => (
+                          <span key={d} className={estilos.mesaDatos}>
+                            {d}
+                          </span>
+                        ))}
+                        {estatus && (
+                          <span className={estilos.estatus} data-estatus={estatus.color}>
+                            {estatus.minutos} min sin acciones
+                          </span>
+                        )}
+                      </div>
                     )}
                   </Tarjeta>
                 );

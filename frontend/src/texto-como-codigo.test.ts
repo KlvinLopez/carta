@@ -33,10 +33,12 @@ const ESCRITURAS = new Set(['write', 'writeln']);
 const RELOJES = new Set(['setTimeout', 'setInterval']);
 // Elementos que ejecutan o cargan un documento.
 const ETIQUETAS = new Set(['script', 'iframe', 'object', 'embed', 'base']);
-/** La única excepción, por su archivo. */
+/** Las dos excepciones, por su archivo. */
 const PERMITIDO: Record<string, readonly string[]> = {
   // La política `carta`, que sólo acepta `/sw.js`, y el registro del worker con lo que ella aprueba.
   'pwa/registro.ts': ['createPolicy', 'register'],
+  // La política `carta-avisos`, que sólo acepta `/admin/avisos/sw.js` (lo prueba `avisos/navegador.test.ts`).
+  'avisos/navegador.ts': ['createPolicy', 'register'],
 };
 
 function fuentes(dir: string): string[] {

@@ -44,16 +44,16 @@ env:
   ENTORNO: pruebas
 
 jobs:
-  webkit-roto:
+  guiones-webkit:
     # Los `verificar-*` que el motor de Safari puede correr (T-4.51, tarjeta D14), con tamaño de iPhone y HTTPS
     # local: canal de avisos, PWA, personal, correo y baja. La cámara y las dos direcciones se quedan en Chromium, y
     # la salida dice por qué. Es WebKit de Playwright: ni iOS ni Safari.
     # No está entre los checks exigidos de `.github/rulesets`: se lee en cada PR.
-    name: SABOTAJE 6b, WebKit que no arranca (debe salir rojo)
+    name: Guiones de WebKit (verificar-*)
     runs-on: ubuntu-latest
-    # Lo normal son unos 6 min. El margen es para el día sin paquetes guardados con el espejo lento:
-    # hasta 9 min de apt (dos intentos) antes de los guiones.
-    timeout-minutes: 20
+    # Lo normal son unos 6 min. El margen es para el peor día de apt (lo guardado no sirve y el
+    # espejo va lento): hasta 12 min antes de los guiones.
+    timeout-minutes: 25
 
     services:
       postgres:
@@ -119,23 +119,31 @@ jobs:
           key: webkit-playwright-1.63.0-${{ steps.imagen.outputs.os }}-${{ runner.arch }}
 
       # Las bibliotecas que WebKit pide son unos 140 MB de apt. Se guardan por versión de la imagen
-      # del runner: con lo guardado no se le pide nada al espejo (T-4.74).
-      - name: Caché de los paquetes de apt que pide WebKit
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      # del runner: con lo guardado no se le pide nada al espejo (T-4.74). Se restaura lo más nuevo
+      # de esa versión y se guarda con la corrida en la clave: una caché mala se sustituye.
+      - name: Traer los paquetes de apt que pide WebKit
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ${{ runner.temp }}/paquetes-webkit
-          key: webkit-apt-roto2-${{ steps.imagen.outputs.os }}-${{ steps.imagen.outputs.version }}-${{ runner.arch }}
+          key: webkit-apt-1.63.0-${{ steps.imagen.outputs.os }}-${{ steps.imagen.outputs.version }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: webkit-apt-1.63.0-${{ steps.imagen.outputs.os }}-${{ steps.imagen.outputs.version }}-${{ runner.arch }}
 
-      - name: SABOTAJE, los espejos de apt no contestan
+      - name: SABOTAJE 8 (lo guardado viene roto e incompleto)
         run: |
-          sudo sed -i -E 's#(azure\.archive|archive|security)\.ubuntu\.com#192.0.2.1#g' /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null || true
-          grep -r 'ubuntu.com\|192.0.2.1' /etc/apt/apt-mirrors.txt /etc/apt/sources.list.d/ | head
+          d="$RUNNER_TEMP/paquetes-webkit"
+          mkdir -p "$d"
+          echo "guardados antes: $(ls "$d" | wc -l)"
+          rm -f "$d"/libevent-2.1-7t64_*.deb "$d"/libgtk-4-1_*.deb
+          echo basura > "$d/cortado.deb"
+          echo "guardados después: $(ls "$d" | wc -l)"
 
       - name: Playwright (versión fijada), su WebKit y las bibliotecas que pide
+        id: webkit
         # La misma versión que el trabajo de Chromium. Las bibliotecas sí hacen falta: sin ellas
         # WebKit no arranca en el runner. Si el espejo de apt no alcanza, lo ya bajado se queda y
-        # se sigue con el otro; si ninguno alcanza, o WebKit no arranca, el trabajo es rojo.
-        timeout-minutes: 12
+        # se sigue con el otro; si ninguno alcanza, o WebKit no arranca, el trabajo es rojo. Los
+        # plazos de dentro (2 + 1 + 4 + 5 min) caben en el del paso.
+        timeout-minutes: 15
         run: |
           npm install --prefix "$RUNNER_TEMP/playwright" --no-save --no-audit --no-fund playwright@1.63.0
           playwright="$RUNNER_TEMP/playwright/node_modules/.bin/playwright"
@@ -143,17 +151,17 @@ jobs:
           echo "NODE_PATH=$RUNNER_TEMP/playwright/node_modules" >> "$GITHUB_ENV"
 
           guardados="$RUNNER_TEMP/paquetes-webkit"
+          echo 'APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99-guardar > /dev/null
           # Lo guardado se instala con dpkg, que no sale a la red. Con apt no vale: un .deb igual al
           # del espejo lo vuelve a bajar del espejo. Si no basta, apt termina lo que quede a medias.
           if compgen -G "$guardados/*.deb" > /dev/null; then
-            if sudo timeout --kill-after=10 3m dpkg -i "$guardados"/*.deb; then
+            if sudo timeout --kill-after=10 2m dpkg -i "$guardados"/*.deb; then
               echo "Bibliotecas instaladas de lo guardado."
               exit 0
             fi
-            echo "::warning title=Paquetes de apt::Lo guardado no bastó; se instala del espejo."
-            sudo timeout --kill-after=10 3m apt-get install -f -y --no-install-recommends || true
+            echo "::warning title=Paquetes de apt::Lo guardado no bastó; se instala del espejo y se guarda otra vez."
+            sudo timeout --kill-after=10 1m apt-get install -f -y --no-install-recommends || true
           fi
-          echo 'APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99-guardar > /dev/null
           instalar() { sudo timeout --kill-after=10 "$1" "$(command -v node)" "$playwright" install-deps webkit; }
           if ! instalar 4m; then
             echo "::warning title=Espejo de apt::Falló o pasó de 4 min; se sigue con archive.ubuntu.com."
@@ -164,12 +172,28 @@ jobs:
             fi
             instalar 5m
           fi
+          # Se guarda el juego entero: de lo que había, sólo lo que quedó instalado con esa misma
+          # versión (fuera lo roto y lo viejo), y lo que apt acaba de bajar.
           mkdir -p "$guardados"
+          for deb in "$guardados"/*.deb; do
+            [ -e "$deb" ] || continue
+            paquete="$(dpkg-deb -f "$deb" Package):$(dpkg-deb -f "$deb" Architecture)" || paquete=
+            instalada="$(dpkg-query -W -f '${db:Status-Status} ${Version}' "$paquete" 2>/dev/null)" || instalada=
+            [ "$instalada" = "installed $(dpkg-deb -f "$deb" Version)" ] || rm -f "$deb"
+          done
           cp /var/cache/apt/archives/*.deb "$guardados"/ ||
-            echo "::warning title=Paquetes de apt::No quedó ningún paquete que guardar."
+            echo "::warning title=Paquetes de apt::No quedó ningún paquete nuevo que guardar."
+          if compgen -G "$guardados/*.deb" > /dev/null; then
+            echo "guardar=si" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: SABOTAJE, WebKit sin una biblioteca que necesita
-        run: sudo dpkg --remove --force-depends libgtk-4-1 libevent-2.1-7t64 libwoff1
+      # Sólo cuando hubo que ir al espejo, y antes de los guiones: un guion en rojo no la pierde.
+      - name: Guardar los paquetes de apt que pide WebKit
+        if: steps.webkit.outputs.guardar == 'si'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/paquetes-webkit
+          key: webkit-apt-1.63.0-${{ steps.imagen.outputs.os }}-${{ steps.imagen.outputs.version }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Los guiones que WebKit puede correr, a la vez
         env:

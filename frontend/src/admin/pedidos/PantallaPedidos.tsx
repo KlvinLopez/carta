@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Route, Routes, useMatch } from 'react-router-dom';
 
+import { crearServicioAvisos } from '../../avisos/servicio';
 import type { MotivoFin } from '../../compartido/eventos/canal';
 import { estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import { Cargando } from '../../compartido/pantalla/Cargando';
@@ -16,7 +17,9 @@ import { useSonidoSinMovimiento } from '../../personal/sinMovimiento';
 import { useAhora } from '../../personal/useAhora';
 import { usePiso } from '../../personal/usePiso';
 import { useSesion } from '../acceso/Sesion';
+import { crearServicioAjustes } from '../ajustes/servicio';
 import { useRestauranteActivo } from '../armazon/RestauranteActivo';
+import { NadieVaARecibir } from './NadieVaARecibir';
 import estilos from './Pedidos.module.css';
 import { crearServicioPedidos } from './servicio';
 
@@ -27,14 +30,25 @@ export default function PantallaPedidos() {
   const { api } = useSesion();
   const { activo } = useRestauranteActivo();
   const servicio = useMemo(() => (activo ? crearServicioPedidos(api, activo.id) : null), [api, activo]);
+  const ajustes = useMemo(() => crearServicioAjustes(api), [api]);
+  const avisos = useMemo(() => crearServicioAvisos(api), [api]);
   if (!activo || !servicio) return null;
   // Otro restaurante, otra vista: nada de lo leído del anterior se queda.
-  return <VistaPedidos key={activo.id} servicio={servicio} nombre={activo.nombre} />;
+  const nadie = <NadieVaARecibir rid={activo.id} ajustes={ajustes} avisos={avisos} />;
+  return <VistaPedidos key={activo.id} servicio={servicio} nombre={activo.nombre} arriba={nadie} />;
 }
 
 type Acceso = 'si' | 'no' | { fin: string };
 
-export function VistaPedidos({ servicio, nombre, alerta: alertaDada }: { servicio: ServicioPiso; nombre: string; alerta?: Alerta }) {
+interface PropsVista {
+  servicio: ServicioPiso;
+  nombre: string;
+  alerta?: Alerta;
+  /** Lo que va siempre bajo el título (AC-45.18). */
+  arriba?: ReactNode;
+}
+
+export function VistaPedidos({ servicio, nombre, alerta: alertaDada, arriba }: PropsVista) {
   const alerta = useMemo(() => alertaDada ?? crearAlerta(), [alertaDada]);
   useEffect(() => () => alerta.soltar(), [alerta]);
   const [acceso, setAcceso] = useState<Acceso>('si');
@@ -54,10 +68,13 @@ export function VistaPedidos({ servicio, nombre, alerta: alertaDada }: { servici
     return <NoEncontrada texto="Esta sección no existe en tu panel. Vuelve al menú para seguir." destino="/admin/menu" enlace="Ir a mi panel" />;
   }
   const encabezado = (
-    <header className={e.encabezado}>
-      <p className={e.sobretitulo}>{nombre}</p>
-      <h1 className={e.titulo}>Pedidos</h1>
-    </header>
+    <>
+      <header className={e.encabezado}>
+        <p className={e.sobretitulo}>{nombre}</p>
+        <h1 className={e.titulo}>Pedidos</h1>
+      </header>
+      {arriba}
+    </>
   );
   if (typeof acceso === 'object') {
     return (

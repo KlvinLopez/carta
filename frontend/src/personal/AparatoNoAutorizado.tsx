@@ -6,7 +6,7 @@ import { iniciarSondeo } from '../compartido/eventos/sondeo';
 import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
 import { Pantalla, estilosPantalla as e } from '../compartido/pantalla/Pantalla';
 import { consultaCadaMs } from './aparato';
-import { CodigoQr } from './CodigoQr';
+import { CodigoQr } from '../compartido/qr/CodigoQr';
 import estilos from './Personal.module.css';
 import type { ServicioOp } from './servicio';
 
@@ -196,7 +196,7 @@ export function AparatoNoAutorizado({ servicio, slug, onAutorizado, enlaceSinUso
         <p className={estilos.codigoAparato} aria-label={`Código ${vista.codigo.split('').join(' ')}`}>
           {vista.codigo}
         </p>
-        <CodigoQr codigo={vista.codigo} />
+        <CodigoQr texto={vista.codigo} modo="Alphanumeric" etiqueta={`Código QR de ${vista.codigo}`} className={estilos.qr} />
         <p className={e.texto} role="status">
           El código vence a las {horaDe(vista.venceEn)} y esta pantalla avanza sola en cuanto lo autorice.
         </p>

@@ -1,0 +1,14 @@
+| Rondas de v0.2.0 sin atender | Primera carga | Marcar algo agotado | Atender o servir una | G1 de esos días |
+|---|---|---|---|---|
+| 2 de 2 | 200, 2 KB, 10 ms | 304, 0 KB, 6 ms | 200, 2 KB, 6 ms | 0 de 2 |
+| 84 de 84 | 200, 137 KB, 6 ms | 304, 0 KB, 14 ms | 200, 137 KB, 16 ms | 82 de 84 |
+| 209 de 209 | 200, 343 KB, 8 ms | 304, 0 KB, 29 ms | 200, 343 KB, 30 ms | 207 de 209 |
+| 834 de 834 | 200, 1,374 KB, 15 ms | 304, 0 KB, 254 ms | 200, 1,374 KB, 263 ms | 832 de 834 |
+
+`GET /op/comandas` tras otros cambios del piso:
+
+- Con 2: alguien se sienta: 304, 0 KB, 5 ms · agrega un platillo: 304, 0 KB, 7 ms · llama al mesero: 200, 0 KB, 6 ms · sale su ronda: 200, 1 KB, 6 ms
+- Con 84: alguien se sienta: 304, 0 KB, 16 ms · agrega un platillo: 304, 0 KB, 15 ms · llama al mesero: 200, 134 KB, 20 ms · sale su ronda: 200, 134 KB, 15 ms
+- Con 209: alguien se sienta: 304, 0 KB, 200 ms · agrega un platillo: 304, 0 KB, 30 ms · llama al mesero: 200, 340 KB, 31 ms · sale su ronda: 200, 340 KB, 27 ms
+- Con 834: alguien se sienta: 304, 0 KB, 98 ms · agrega un platillo: 304, 0 KB, 96 ms · llama al mesero: 200, 1,371 KB, 104 ms · sale su ronda: 200, 1,372 KB, 264 ms
+rc=0

@@ -79,6 +79,11 @@ TABLAS_V1 = {
     "comprobacion_correo",
     # 0020 (T-4.64): los enlaces de «Usar este teléfono» (Spec 003, 03 §2.5)
     "pase_aparato",
+    # 0021 (T-4.59): los teléfonos que reciben avisos del dueño (ADR-025 §4, 03 §2.11)
+    "suscripcion_aviso",
+    "intento_aviso",
+    # 0022 (T-4.70): los aparatos que reciben avisos del personal (ADR-025 §10, 03 §2.12)
+    "suscripcion_personal",
 }
 TABLAS_RETIRADAS = {"escaneo", "vista_platillo", "ad_restaurante", "modelo_3d", "trabajo_modelo_3d"}
 
@@ -90,6 +95,7 @@ PREDICADOS = {
     "idx_operador_usuario": "activo",
     "idx_platillo_activo": "activo",
     "idx_restaurante_activo": "activo",
+    "idx_suscripcion_aviso_purga": "(vence_en IS NOT NULL)",
     "uq_categoria_activa_por_nombre": "activa",
     "uq_mesa_activa_por_numero": "activa",
     "uq_orden_viva_por_miembro": (
@@ -188,6 +194,11 @@ TRIGGERS = {
     "tr_pase_aparato_restaurante_inmutable": (  # T-4.64 (0020)
         "CREATE TRIGGER tr_pase_aparato_restaurante_inmutable BEFORE UPDATE OF "
         "restaurante_id ON public.pase_aparato FOR EACH ROW "
+        "EXECUTE FUNCTION fn_restaurante_id_inmutable()"
+    ),
+    "tr_suscripcion_personal_restaurante_inmutable": (  # T-4.70 (0022)
+        "CREATE TRIGGER tr_suscripcion_personal_restaurante_inmutable BEFORE UPDATE OF "
+        "restaurante_id ON public.suscripcion_personal FOR EACH ROW "
         "EXECUTE FUNCTION fn_restaurante_id_inmutable()"
     ),
     # T-3.27 (0007): la baja de un aparato corta su línea (AC-41.5); el uso no avisa.
@@ -426,6 +437,8 @@ _FK_INQUILINO_0004 = [
     ("duda_mesa", "por_miembro_id", "miembro_sesion", S, "CASCADE"),
     # 0014 (T-4.28)
     ("conteo_platillo_dia", "platillo_id", "platillo", R, "CASCADE"),
+    # 0022 (T-4.70)
+    ("suscripcion_personal", "aparato_id", "aparato_personal", R, "CASCADE"),
 ]
 # nombre → (padre, columna, clave, ON DELETE simple)
 FK_INQUILINO_0002 = {
@@ -471,6 +484,7 @@ TRIGGERS_0013 = {"tr_duda_mesa_sesion_inmutable", "tr_aviso_duda_mesa", "tr_avis
 TRIGGERS_0014 = {"tr_evento_analitica_sin_ip"}
 TRIGGERS_0018 = {"tr_borrado_baja_restaurante", "tr_vaciado_baja_restaurante"}
 TRIGGERS_0020 = {"tr_pase_aparato_restaurante_inmutable"}
+TRIGGERS_0022 = {"tr_suscripcion_personal_restaurante_inmutable"}
 TRIGGERS_0015 = (
     {f"tr_borrado_{t}" for t in CON_CANDADO} | {f"tr_vaciado_{t}" for t in SIN_VACIADO}
 ) - TRIGGERS_0018
@@ -682,6 +696,7 @@ async def test_0002_baja_a_0001_y_vuelve_a_subir(url_bd: str) -> None:
                     - TRIGGERS_0015
                     - TRIGGERS_0018
                     - TRIGGERS_0020
+                    - TRIGGERS_0022
                     == triggers
                 )
                 funciones = await _funciones(conexion)
@@ -1204,6 +1219,83 @@ CASOS_CHECK = {
     "comprobacion_correo.motivo fuera de la lista": (
         "INSERT INTO comprobacion_correo (restaurante_id, motivo, huella, huella_buzon) "
         "VALUES (:restaurante, 'saludo', 'a', 'b')"
+    ),
+    "teléfono conectado y sin persona": (  # 0021
+        "INSERT INTO suscripcion_aviso (clase, destino, destino_huella, p256dh, auth, llave_huella, "
+        "codigo_huella, conectada_en) VALUES ('iphone', 'd', repeat('a', 64), 'p', 'a', "
+        "repeat('b', 64), repeat('c', 64), now())"
+    ),
+    "teléfono sin persona y sin código": (
+        "INSERT INTO suscripcion_aviso (clase, destino, destino_huella, p256dh, auth, llave_huella, "
+        "vence_en) VALUES ('iphone', 'd', repeat('a', 64), 'p', 'a', repeat('b', 64), now())"
+    ),
+    "teléfono con persona que conserva su código": (
+        "INSERT INTO suscripcion_aviso (usuario_id, clase, destino, destino_huella, p256dh, auth, "
+        "llave_huella, codigo_huella, vence_en) VALUES (:usuario, 'iphone', 'd', repeat('a', 64), "
+        "'p', 'a', repeat('b', 64), repeat('c', 64), now())"
+    ),
+    "teléfono sin conectar y sin vencimiento": (
+        "INSERT INTO suscripcion_aviso (usuario_id, clase, destino, destino_huella, p256dh, auth, "
+        "llave_huella) VALUES (:usuario, 'android', 'd', repeat('a', 64), 'p', 'a', repeat('b', 64))"
+    ),
+    "teléfono conectado que conserva su número": (
+        "INSERT INTO suscripcion_aviso (usuario_id, clase, destino, destino_huella, p256dh, auth, "
+        "llave_huella, numero_huella, conectada_en) VALUES (:usuario, 'iphone', 'd', "
+        "repeat('a', 64), 'p', 'a', repeat('b', 64), repeat('c', 64), now())"
+    ),
+    "teléfono de una computadora": (
+        "INSERT INTO suscripcion_aviso (usuario_id, clase, destino, destino_huella, p256dh, auth, "
+        "llave_huella, vence_en) VALUES (:usuario, 'mac', 'd', repeat('a', 64), 'p', 'a', "
+        "repeat('b', 64), now())"
+    ),
+    "teléfono con la dirección en lugar de su huella": (
+        "INSERT INTO suscripcion_aviso (usuario_id, clase, destino, destino_huella, p256dh, auth, "
+        "llave_huella, vence_en) VALUES (:usuario, 'android', 'd', 'https://x', 'p', 'a', "
+        "repeat('b', 64), now())"
+    ),
+    "cuarto intento del número": (
+        "INSERT INTO suscripcion_aviso (usuario_id, clase, destino, destino_huella, p256dh, auth, "
+        "llave_huella, numero_intentos, vence_en) VALUES (:usuario, 'iphone', 'd', repeat('a', 64), "
+        "'p', 'a', repeat('b', 64), 4, now())"
+    ),
+    "intentos del número en menos uno": (
+        "INSERT INTO suscripcion_aviso (usuario_id, clase, destino, destino_huella, p256dh, auth, "
+        "llave_huella, numero_intentos, vence_en) VALUES (:usuario, 'iphone', 'd', repeat('a', 64), "
+        "'p', 'a', repeat('b', 64), -1, now())"
+    ),
+    "número de un teléfono sin persona": (
+        "INSERT INTO suscripcion_aviso (clase, destino, destino_huella, p256dh, auth, llave_huella, "
+        "codigo_huella, numero_huella, vence_en) VALUES ('iphone', 'd', repeat('a', 64), 'p', 'a', "
+        "repeat('b', 64), repeat('c', 64), repeat('d', 64), now())"
+    ),
+    "teléfono con su red en lugar de la huella": (
+        "INSERT INTO suscripcion_aviso (clase, destino, destino_huella, p256dh, auth, llave_huella, "
+        "codigo_huella, bloque_huella, vence_en) VALUES ('iphone', 'd', repeat('a', 64), 'p', 'a', "
+        "repeat('b', 64), repeat('c', 64), '2001:db8:1::/48', now())"
+    ),
+    "aparato con la dirección en lugar de su huella": (  # 0022
+        "WITH a AS (INSERT INTO aparato_personal (restaurante_id, nombre, secreto_hash) "
+        "VALUES (:restaurante, 'Tablet', repeat('c', 64)) RETURNING id) "
+        "INSERT INTO suscripcion_personal (restaurante_id, aparato_id, destino, destino_huella, "
+        "p256dh, auth, llave_huella) SELECT :restaurante, a.id, 'd', 'https://x', 'p', 'a', "
+        "repeat('b', 64) FROM a"
+    ),
+    "aparato con una huella de llave que no lo es": (
+        "WITH a AS (INSERT INTO aparato_personal (restaurante_id, nombre, secreto_hash) "
+        "VALUES (:restaurante, 'Tablet', repeat('c', 64)) RETURNING id) "
+        "INSERT INTO suscripcion_personal (restaurante_id, aparato_id, destino, destino_huella, "
+        "p256dh, auth, llave_huella) SELECT :restaurante, a.id, 'd', repeat('a', 64), 'p', 'a', "
+        "'B' FROM a"
+    ),
+    "intento_aviso.motivo fuera de la lista": (
+        "INSERT INTO intento_aviso (usuario_id, motivo) VALUES (:usuario, 'numero')"
+    ),
+    "cambio de correo sin decir de qué restaurante": (
+        "INSERT INTO intento_aviso (usuario_id, motivo) VALUES (:usuario, 'correo')"
+    ),
+    "prueba de un restaurante": (
+        "INSERT INTO intento_aviso (usuario_id, motivo, restaurante_id) "
+        "VALUES (:usuario, 'prueba', :restaurante)"
     ),
     "permiso fuera de la lista": (
         "INSERT INTO permiso_rol (restaurante_id, rol, permiso, permitido) "
@@ -1735,6 +1827,7 @@ async def test_0006_baja_a_0005_y_vuelve_a_subir(url_bd: str) -> None:
                     - TRIGGERS_0015
                     - TRIGGERS_0018
                     - TRIGGERS_0020
+                    - TRIGGERS_0022
                 )
                 assert "fn_sesion_ultima_accion" not in await _funciones(conexion)
                 columna = await conexion.scalar(
@@ -1771,6 +1864,7 @@ async def test_0008_baja_a_0007_y_vuelve_a_subir(url_bd: str) -> None:
                     - TRIGGERS_0015
                     - TRIGGERS_0018
                     - TRIGGERS_0020
+                    - TRIGGERS_0022
                 )
                 definicion = await conexion.scalar(
                     text("SELECT pg_get_functiondef('fn_avisar_cambio()'::regprocedure)")
@@ -1932,6 +2026,7 @@ async def test_0011_baja_a_0010_y_vuelve_a_subir(url_bd: str) -> None:
                     - TRIGGERS_0015
                     - TRIGGERS_0018
                     - TRIGGERS_0020
+                    - TRIGGERS_0022
                 )
                 compuestas = await _fk_compuestas(conexion)
                 assert "fk_comanda_servida_por_personal_id" not in compuestas
@@ -1981,6 +2076,7 @@ async def test_0012_baja_a_0011_y_vuelve_a_subir(url_bd: str) -> None:
                     - TRIGGERS_0015
                     - TRIGGERS_0018
                     - TRIGGERS_0020
+                    - TRIGGERS_0022
                 )
             alembic("upgrade", "head", url=url)
             async with motor.connect() as conexion:
@@ -2012,6 +2108,7 @@ async def test_0013_baja_a_0012_y_vuelve_a_subir(url_bd: str) -> None:
                     - TRIGGERS_0015
                     - TRIGGERS_0018
                     - TRIGGERS_0020
+                    - TRIGGERS_0022
                 )
                 definicion = await conexion.scalar(
                     text("SELECT pg_get_functiondef('fn_avisar_cambio()'::regprocedure)")
@@ -2048,7 +2145,12 @@ async def test_0014_baja_a_0013_y_vuelve_a_subir(url_bd: str) -> None:
                 assert not tablas & await _tablas(conexion)
                 assert (
                     await _triggers(conexion)
-                    == set(TRIGGERS) - TRIGGERS_0014 - TRIGGERS_0015 - TRIGGERS_0018 - TRIGGERS_0020
+                    == set(TRIGGERS)
+                    - TRIGGERS_0014
+                    - TRIGGERS_0015
+                    - TRIGGERS_0018
+                    - TRIGGERS_0020
+                    - TRIGGERS_0022
                 )
                 assert "fn_evento_analitica_sin_ip" not in await _funciones(conexion)
                 # Lo que escribía el código anterior: una huella por evento.
@@ -2131,12 +2233,15 @@ async def test_0015_baja_a_0014_y_vuelve_a_subir(url_bd: str) -> None:
                 antes = await _definiciones(conexion)
                 assert (
                     await _triggers(conexion)
-                    == set(TRIGGERS) - TRIGGERS_0015 - TRIGGERS_0018 - TRIGGERS_0020
+                    == set(TRIGGERS) - TRIGGERS_0015 - TRIGGERS_0018 - TRIGGERS_0020 - TRIGGERS_0022
                 )
             alembic("upgrade", "0015_sin_borrado_fisico", url=url)
             async with motor.connect() as conexion:
                 con = await _definiciones(conexion)
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0018 - TRIGGERS_0020
+                assert (
+                    await _triggers(conexion)
+                    == set(TRIGGERS) - TRIGGERS_0018 - TRIGGERS_0020 - TRIGGERS_0022
+                )
             assert {nombre for nombre in con if con[nombre] != antes.get(nombre)} == {
                 "fn_sin_borrado_fisico",
                 "fn_puerta_de_borrado",
@@ -2148,12 +2253,15 @@ async def test_0015_baja_a_0014_y_vuelve_a_subir(url_bd: str) -> None:
                 assert await _definiciones(conexion) == antes
                 assert (
                     await _triggers(conexion)
-                    == set(TRIGGERS) - TRIGGERS_0015 - TRIGGERS_0018 - TRIGGERS_0020
+                    == set(TRIGGERS) - TRIGGERS_0015 - TRIGGERS_0018 - TRIGGERS_0020 - TRIGGERS_0022
                 )
             alembic("upgrade", "0015_sin_borrado_fisico", url=url)
             async with motor.connect() as conexion:
                 assert await _definiciones(conexion) == con
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0018 - TRIGGERS_0020
+                assert (
+                    await _triggers(conexion)
+                    == set(TRIGGERS) - TRIGGERS_0018 - TRIGGERS_0020 - TRIGGERS_0022
+                )
         finally:
             await motor.dispose()
 
@@ -2192,12 +2300,15 @@ async def test_0018_baja_a_0017_y_vuelve_a_subir(url_bd: str) -> None:
             alembic("upgrade", "0017_tiempos_sin_movimiento", url=url)
             async with motor.connect() as conexion:
                 antes = await _tablas(conexion), await _definiciones(conexion)
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0018 - TRIGGERS_0020
+                assert (
+                    await _triggers(conexion)
+                    == set(TRIGGERS) - TRIGGERS_0018 - TRIGGERS_0020 - TRIGGERS_0022
+                )
             alembic("upgrade", "0018_baja_de_un_restaurante", url=url)
             async with motor.begin() as conexion:
                 assert await _tablas(conexion) - antes[0] == {"baja_restaurante"}
                 assert await _definiciones(conexion) == antes[1]
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0020
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0020 - TRIGGERS_0022
                 apagado = await _uno(
                     conexion,
                     "INSERT INTO restaurante (nombre, slug, activo) VALUES ('R', 'r', false) "
@@ -2210,14 +2321,17 @@ async def test_0018_baja_a_0017_y_vuelve_a_subir(url_bd: str) -> None:
             alembic("downgrade", "0017_tiempos_sin_movimiento", url=url)
             async with motor.connect() as conexion:
                 assert (await _tablas(conexion), await _definiciones(conexion)) == antes
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0018 - TRIGGERS_0020
+                assert (
+                    await _triggers(conexion)
+                    == set(TRIGGERS) - TRIGGERS_0018 - TRIGGERS_0020 - TRIGGERS_0022
+                )
                 activo = await conexion.scalar(
                     text("SELECT activo FROM restaurante WHERE id = :r"), {"r": apagado}
                 )
                 assert activo is False
             alembic("upgrade", "0018_baja_de_un_restaurante", url=url)
             async with motor.connect() as conexion:
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0020
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0020 - TRIGGERS_0022
         finally:
             await motor.dispose()
 
@@ -2288,12 +2402,12 @@ async def test_0020_baja_a_0019_y_vuelve_a_subir(url_bd: str) -> None:
             alembic("upgrade", "0019_correo_comprobado", url=url)
             async with motor.connect() as conexion:
                 antes = await _tablas(conexion), await _definiciones(conexion)
-                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0020
+                assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0020 - TRIGGERS_0022
             for vuelta in (1, 2):  # sube, baja y vuelve a subir
                 alembic("upgrade", "0020_pase_del_aparato", url=url)
                 async with motor.begin() as conexion:
                     assert await _tablas(conexion) - antes[0] == {"pase_aparato"}
-                    assert await _triggers(conexion) == set(TRIGGERS)
+                    assert await _triggers(conexion) == set(TRIGGERS) - TRIGGERS_0022
                     r = await _uno(
                         conexion,
                         "INSERT INTO restaurante (nombre, slug) "
@@ -2324,6 +2438,152 @@ async def test_0020_baja_a_0019_y_vuelve_a_subir(url_bd: str) -> None:
                     assert quedan == vuelta
         finally:
             await motor.dispose()
+
+
+async def test_0021_baja_a_la_anterior_y_vuelve_a_subir(url_bd: str) -> None:
+    """`downgrade` real de `0021_telefonos_del_dueno` (T-4.59): quita sus dos tablas con lo que tengan y
+    nada más."""
+    async with base_desechable(url_bd, "telefonos") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", "0021_telefonos_del_dueno", url=url)
+            alembic("downgrade", "-1", url=url)
+            async with motor.connect() as conexion:
+                antes = (
+                    await _tablas(conexion),
+                    await _definiciones(conexion),
+                    await _triggers(conexion),
+                )
+            for _ in range(2):  # sube, baja y vuelve a subir
+                alembic("upgrade", "0021_telefonos_del_dueno", url=url)
+                async with motor.begin() as conexion:
+                    assert await _tablas(conexion) - antes[0] == {
+                        "suscripcion_aviso",
+                        "intento_aviso",
+                    }
+                    assert await _triggers(conexion) == antes[2]
+                    u = await _uno(
+                        conexion,
+                        "INSERT INTO usuario (firebase_uid, provider) "
+                        "VALUES (gen_random_uuid()::text, 'google') RETURNING id",
+                    )
+                    await conexion.execute(
+                        text(
+                            "INSERT INTO suscripcion_aviso (usuario_id, clase, destino, "
+                            "destino_huella, p256dh, auth, llave_huella, conectada_en) VALUES "
+                            "(:u, 'android', 'd', repeat('a', 64), 'p', 'a', repeat('b', 64), now())"
+                        ),
+                        {"u": u},
+                    )
+                    await conexion.execute(
+                        text(
+                            "INSERT INTO intento_aviso (usuario_id, motivo) VALUES (:u, 'prueba')"
+                        ),
+                        {"u": u},
+                    )
+                alembic("downgrade", "-1", url=url)
+                async with motor.connect() as conexion:
+                    assert (
+                        await _tablas(conexion),
+                        await _definiciones(conexion),
+                        await _triggers(conexion),
+                    ) == antes
+        finally:
+            await motor.dispose()
+
+
+async def test_0022_baja_a_la_anterior_y_vuelve_a_subir(url_bd: str) -> None:
+    """`downgrade` real de `0022_avisos_del_personal` (T-4.70): quita su tabla, su disparador y la columna
+    del aparato, y deja los aparatos autorizados con quién entró en ellos."""
+    async with base_desechable(url_bd, "avisos_personal") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", "0021_telefonos_del_dueno", url=url)
+            async with motor.connect() as conexion:
+                antes = (
+                    await _tablas(conexion),
+                    await _definiciones(conexion),
+                    await _triggers(conexion),
+                )
+            for vuelta in (1, 2):  # sube, baja y vuelve a subir
+                alembic("upgrade", "0022_avisos_del_personal", url=url)
+                async with motor.begin() as conexion:
+                    assert await _tablas(conexion) - antes[0] == {"suscripcion_personal"}
+                    assert await _triggers(conexion) - antes[2] == TRIGGERS_0022
+                    r = await _uno(
+                        conexion,
+                        "INSERT INTO restaurante (nombre, slug) "
+                        "VALUES ('R', gen_random_uuid()::text) RETURNING id",
+                    )
+                    await conexion.execute(
+                        text(
+                            "WITH p AS (INSERT INTO personal_restaurante (restaurante_id, nombre, "
+                            "pin_hash) VALUES (:r, 'Beto', '$argon2id$x') RETURNING id) "
+                            "INSERT INTO aparato_personal (restaurante_id, nombre, secreto_hash, "
+                            "ultima_persona_id, sesion_emitida_en) "
+                            "SELECT :r, 'Tablet', repeat('b', 64), p.id, now() FROM p"
+                        ),
+                        {"r": r},
+                    )
+                    await conexion.execute(
+                        text(
+                            "INSERT INTO suscripcion_personal (restaurante_id, aparato_id, destino, "
+                            "destino_huella, p256dh, auth, llave_huella) SELECT :r, id, 'd', "
+                            "encode(sha256(id::text::bytea), 'hex'), 'p', 'a', repeat('b', 64) "
+                            "FROM aparato_personal WHERE restaurante_id = :r"
+                        ),
+                        {"r": r},
+                    )
+                alembic("downgrade", "0021_telefonos_del_dueno", url=url)
+                async with motor.connect() as conexion:
+                    assert (
+                        await _tablas(conexion),
+                        await _definiciones(conexion),
+                        await _triggers(conexion),
+                    ) == antes
+                    quedan = await conexion.scalar(
+                        text(
+                            "SELECT count(*) FROM aparato_personal WHERE ultima_persona_id IS NOT NULL"
+                        )
+                    )
+                    assert quedan == vuelta
+                    columna = await conexion.scalar(
+                        text(
+                            "SELECT count(*) FROM information_schema.columns "
+                            "WHERE column_name = 'sesion_emitida_en'"
+                        )
+                    )
+                    assert columna == 0
+        finally:
+            await motor.dispose()
+
+
+@pytest.mark.ac("AC-45.32")
+async def test_un_aparato_recibe_por_una_sola_direccion_y_se_va_con_el(
+    conexion: AsyncConnection, escenario: Escenario
+) -> None:
+    """Una suscripción por aparato y una dirección en un solo aparato, de su mismo restaurante (INV-10)."""
+    aparato = (
+        "INSERT INTO aparato_personal (restaurante_id, nombre, secreto_hash) "
+        "VALUES (:r, 'Tablet', repeat('c', 64)) RETURNING id"
+    )
+    guardar = (
+        "INSERT INTO suscripcion_personal (restaurante_id, aparato_id, destino, destino_huella, "
+        "p256dh, auth, llave_huella) "
+        "VALUES (:r, :a, 'd', repeat(:h, 64), 'p', 'a', repeat('b', 64))"
+    )
+    r = escenario.restaurante
+    uno, otro = [await _uno(conexion, aparato, r=r) for _ in range(2)]
+    ajeno = await _uno(
+        conexion, "INSERT INTO restaurante (nombre, slug) VALUES ('S', 's') RETURNING id"
+    )
+    await conexion.execute(text(guardar), {"r": r, "a": uno, "h": "a"})
+    await _debe_fallar(conexion, guardar, r=r, a=uno, h="e")  # otra del mismo aparato
+    await _debe_fallar(conexion, guardar, r=r, a=otro, h="a")  # la misma en otro aparato
+    await _debe_fallar(conexion, guardar, r=ajeno, a=otro, h="e")  # de otro restaurante
+    async with borrado_fisico(conexion):
+        await conexion.execute(text("DELETE FROM aparato_personal WHERE id = :a"), {"a": uno})
+    assert await conexion.scalar(text("SELECT count(*) FROM suscripcion_personal")) == 0
 
 
 async def test_la_cuenta_que_comprobo_un_correo_no_se_borra_dejandolo_comprobado(

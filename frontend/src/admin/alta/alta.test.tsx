@@ -229,6 +229,21 @@ describe('paso 2 · tu carta', () => {
     expect(await screen.findByRole('heading', { name: 'Estamos leyendo tu carta' })).toBeInTheDocument();
   });
 
+  it('AC-25.4: a la tercera lectura fallida ya no se ofrece reintentar', async () => {
+    const { sim, u } = montar({ final: 'fallido', consultasAntesDeTerminar: 0 });
+    await paso1(u);
+    await subir(u);
+    for (const fallidas of [1, 2, 3]) {
+      await avanzar(INTERVALO_MS);
+      expect(await screen.findByRole('heading', { name: 'No pudimos leer tu carta' })).toBeInTheDocument();
+      const reintentar = screen.queryByRole('button', { name: 'Reintentar' });
+      if (fallidas === 3) expect(reintentar).toBeNull();
+      else await u.click(reintentar!);
+    }
+    expect(sim.veces('reintentarImportacion')).toBe(2);
+    expect(screen.getByRole('button', { name: 'Subir otro archivo' })).toBeInTheDocument();
+  });
+
   it('AC-25.4: «capturar a mano» sigue con las mesas y el final lo dice', async () => {
     const { u } = montar({ final: 'fallido', consultasAntesDeTerminar: 0 });
     await paso1(u);
@@ -263,10 +278,13 @@ describe('paso 3 · revisa', () => {
     const cecina = filaPlatillo('Cecina enchilada');
     expect(within(cecina).getByRole('note')).toHaveTextContent('No pudimos leer este precio');
     // Sin precio no se ofrece «Está bien»: hay que escribirlo.
-    expect(within(cecina).queryByRole('button', { name: /como correcto/ })).not.toBeInTheDocument();
+    expect(within(cecina).queryByRole('button', { name: /^Está bien/ })).not.toBeInTheDocument();
     expect(within(filaPlatillo('Pastor')).queryByRole('note')).not.toBeInTheDocument();
 
-    await u.click(within(suadero).getByRole('button', { name: 'Marcar el precio de Suadero como correcto' }));
+    // El nombre empieza por lo que se ve, para quien lo dice en voz alta (WCAG 2.5.3, T-4.69).
+    const estaBien = within(suadero).getByRole('button', { name: 'Está bien el precio de Suadero' });
+    expect(estaBien).toHaveTextContent('Está bien');
+    await u.click(estaBien);
     expect(within(filaPlatillo('Suadero')).queryByRole('note')).not.toBeInTheDocument();
     await ponerPrecioCecina(u);
     expect(within(filaPlatillo('Cecina enchilada')).queryByRole('note')).not.toBeInTheDocument();

@@ -403,6 +403,7 @@ def filas(local: bool) -> list[Fila]:
         return Fila(PANEL, ruta, 403, borde=True)
 
     menu = "/api/v1/p/menu/comprobacion-de-cabeceras"
+    personal = "/staff/comprobacion-de-cabeceras"
     return [
         salud(CARTA),
         documento(CARTA, "/", carta, hallar=de_la_carta),
@@ -411,6 +412,14 @@ def filas(local: bool) -> list[Fila]:
         estatico(CARTA, "{carta_js}", js, archivo()),
         estatico(CARTA, "{fuente}", "font/woff2", archivo(b"wOF2")),
         Fila(CARTA, "/sw.js", tipo=js, cache=REVALIDAR, cuerpo=con_texto("self.")),
+        # El ícono del personal: contesta igual exista o no el restaurante.
+        Fila(
+            CARTA,
+            f"{personal}/app.webmanifest",
+            tipo="application/manifest+json",
+            cache=REVALIDAR,
+            cuerpo=con_texto(f'"start_url": "{personal}"'),
+        ),
         error(CARTA, "/assets/comprobacion-de-cabeceras.js", 404, "RECURSO_NO_ENCONTRADO"),
         error(CARTA, "/panel.html", 404, "RECURSO_NO_ENCONTRADO"),
         # Control del reparto: la API del comensal sí existe aquí (y la base contesta).
@@ -437,6 +446,15 @@ def filas(local: bool) -> list[Fila]:
         ),
         error(PANEL, "/api/v1/admin/restaurantes", 401, "SIN_CREDENCIAL"),
         error(PANEL, "/panel.html", 404, "RECURSO_NO_ENCONTRADO"),
+        # «Carta Avisos» (ADR-025 §2): su documento, sin la cámara del panel, y su worker.
+        documento(PANEL, "/admin/avisos/", con_texto("<title>Carta Avisos</title>", 'id="app"')),
+        Fila(
+            PANEL,
+            "/admin/avisos/sw.js",
+            tipo=js,
+            cache=REVALIDAR,
+            cuerpo=con_texto("notificationclick"),
+        ),
         de_la_carta_en_el_panel("/m/comprobacion-de-cabeceras"),
         de_la_carta_en_el_panel("/staff/comprobacion-de-cabeceras"),
         de_la_carta_en_el_panel(menu),

@@ -75,7 +75,7 @@ SIN_CANDADO = {
     "solicitud_entrada": "purga propia a las 24 h de vencer (03 §7)",
     "codigo_aparato": "purga propia un día después de vencer (03 §7)",
     "pase_aparato": "purga propia un día después de vencer (03 §7)",
-    "importacion_menu": "caduca a los 90 días de confirmar (03 §7)",
+    "importacion_menu": "caduca a los 90 días de confirmarla o a los 30 de subirla (03 §7)",
     "visita_analitica": "purga propia a los 24 meses (03 §7)",
     "conteo_platillo_dia": "purga propia a los 24 meses (03 §7)",
     "lote_analitica": "purga propia a las 24 h (03 §7)",
@@ -83,6 +83,9 @@ SIN_CANDADO = {
     "llave_mesa": "credencial de unos minutos; su purga se decide con el piloto (03 §7)",
     "entrada_por_red": "un conteo por día, sin personas (03 §7)",
     "comprobacion_correo": "purga propia a los 90 días (03 §7)",
+    "suscripcion_aviso": "de un teléfono: se va al quitarlo o cuando su servicio dice que ya no existe",
+    "intento_aviso": "purga propia al día (03 §7)",
+    "suscripcion_personal": "de un aparato: se va al quitarla o cuando él deja de estar autorizado (03 §7)",
     "foto_por_borrar": "lista de trabajo: su fila se va cuando el archivo ya no está (03 §7)",
 }
 CON_CANDADO = SE_DAN_DE_BAJA | SON_HISTORIAL

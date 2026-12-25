@@ -23,6 +23,8 @@ function dist(js: string, trozosExtra: string[] = TROZOS_DE_PANTALLA): string {
   );
   writeFileSync(join(raiz, 'assets', 'index-a.js'), js);
   escribirPanel(raiz);
+  writeFileSync(join(raiz, 'avisos.html'), AVISOS_HTML);
+  writeFileSync(join(raiz, 'panel-assets', 'avisos-a.js'), '//');
   writeFileSync(join(raiz, 'panel-assets', 'panel-a.js'), 'const api = "/api/v1/admin";');
   for (const n of ['Area-comensal-1.js', 'Area-personal-1.js']) writeFileSync(join(raiz, 'assets', n), '//');
   for (const n of ['AreaConSesion-1.js', ...trozosExtra]) writeFileSync(join(raiz, 'panel-assets', n), '//');
@@ -31,6 +33,7 @@ function dist(js: string, trozosExtra: string[] = TROZOS_DE_PANTALLA): string {
 
 const SDK_DE_GOOGLE = 'fetch("https://identitytoolkit.googleapis.com/v1");';
 const PANEL_HTML = '<!doctype html><html><head><script type="module" src="/panel-assets/panel-a.js"></script></head><body></body></html>';
+const AVISOS_HTML = '<!doctype html><html><head><link rel="manifest" href="/admin/avisos/app.webmanifest"><script type="module" src="/panel-assets/avisos-a.js"></script></head><body></body></html>';
 function escribirPanel(raiz: string, cabeza = '') {
   writeFileSync(join(raiz, 'panel.html'), PANEL_HTML.replace('<head>', `<head>${cabeza}`));
 }
@@ -347,5 +350,49 @@ describe('presupuesto.mjs: nada del panel en la carta y el panel sin lo de la ca
     const { codigo, salida } = correr(raiz);
     expect(codigo).toBe(1);
     expect(salida).toContain('Presupuesto excedido en el panel');
+  });
+});
+
+describe('presupuesto.mjs: «Carta Avisos», sin sesión (T-4.60, ADR-025 §2)', () => {
+  // @ac AC-45.28
+  it('mide la tercera página', () => {
+    const { codigo, salida } = correr(dist('console.log("hola");'));
+    expect(salida).toContain('Bundle inicial de «Carta Avisos»');
+    expect(codigo).toBe(0);
+  });
+
+  it('sin avisos.html falla: el build no la sacó', () => {
+    const raiz = dist('console.log("hola");');
+    rmSync(join(raiz, 'avisos.html'));
+    const { codigo, salida } = correr(raiz);
+    expect(codigo).toBe(2);
+    expect(salida).toContain('avisos.html');
+  });
+
+  it.each([
+    ['Firebase', SDK_DE_GOOGLE],
+    ['Sentry', 'const sdk = "sentry.javascript.browser";'],
+  ])('falla si lleva el SDK de %s', (_sdk, js) => {
+    const raiz = dist('console.log("hola");');
+    writeFileSync(join(raiz, 'panel-assets', 'avisos-a.js'), js);
+    const { codigo, salida } = correr(raiz);
+    expect(codigo).toBe(1);
+    expect(salida).toContain('La página de avisos lleva el SDK');
+  });
+
+  it('falla si la carga inicial pasa de 250 KB', () => {
+    const raiz = dist('console.log("hola");');
+    writeFileSync(join(raiz, 'panel-assets', 'avisos-a.js'), `const x="${randomBytes(300 * 1024).toString('base64')}";`);
+    const { codigo, salida } = correr(raiz);
+    expect(codigo).toBe(1);
+    expect(salida).toContain('Presupuesto excedido en la página de avisos');
+  });
+
+  it('falla si pide algo de /assets/', () => {
+    const raiz = dist('console.log("hola");');
+    writeFileSync(join(raiz, 'panel-assets', 'avisos-a.js'), 'import("/assets/comun-1.js")');
+    const { codigo, salida } = correr(raiz);
+    expect(codigo).toBe(1);
+    expect(salida).toContain('El panel pide archivos de /assets/');
   });
 });

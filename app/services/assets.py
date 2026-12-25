@@ -51,7 +51,7 @@ procesos y 2 workers serían ~1,76 GB (> 1,5 GB), así que `PROCESOS_SIMULTANEOS
 leer el cuerpo y `poner_foto` sólo toma una dos veces y por un instante: antes de guardar, para
 anotar los archivos, y al final, para escribir el platillo. Las subidas a R2 van en
 hilos propios (`_hilos_almacen`, para no ocupar el *executor* de Pillow), con conexión 3 s,
-lectura 10 s, dos intentos y un plazo total de `PLAZO_ALMACEN_SEGUNDOS` → 503
+lectura 10 s, tres intentos y un plazo total de `PLAZO_ALMACEN_SEGUNDOS` → 503
 `ALMACEN_NO_DISPONIBLE`. `/ready` reutiliza su sonda `VIGENCIA_SONDA_SEGUNDOS`.
 
 **Los archivos que nadie usa** (T-4.44, `app.services.fotos_sin_uso`). Cada foto nueva deja sin uso
@@ -607,8 +607,10 @@ class AlmacenS3(Almacen):
             "aws_secret_access_key": llave_secreta,
         }
         sesion = boto3.session.Session()
-        # Conexión 3 s, lectura 10 s, dos intentos: con R2 colgado una subida falla en ≤ 25 s
-        # (`PLAZO_ALMACEN_SEGUNDOS`), no en los 45–115 s de la primera entrega (revisión A3).
+        # Conexión 3 s, lectura 10 s y tres intentos (`intentos` son los que siguen al primero): con R2
+        # colgado el cliente tarda unos 31 s en rendirse (medido el 25 de diciembre de 2026). Quien
+        # espera se corta antes, a los 25 s (`PLAZO_ALMACEN_SEGUNDOS`) o en su propio plazo; el hilo
+        # sigue ocupado hasta el final.
         configuracion = _config_s3(plazo_conexion, plazo_lectura, intentos)
         self._cliente = sesion.client("s3", config=configuracion, **credenciales)
         # La sonda no reintenta: `/ready` necesita la respuesta en `plazo_sonda`.
