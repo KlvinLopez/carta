@@ -10,6 +10,8 @@ Qué se sirve y con qué caché:
   llegan las de la otra, ni `/panel.html` por su nombre.
 - Los archivos sueltos de la raíz del dist (`manifest.webmanifest`, íconos): `no-cache`.
 - Lo que se revalida sale con `ETag` y **sin `Last-Modified`** (`_sin_fecha`).
+- `/staff/<slug>/app.webmanifest`: el manifiesto del ícono del personal (T-4.70, AC-45.36), que
+  arma `manifiesto_del_personal`. `no-cache`, y tampoco sale del build.
 - `/sw.js`: en la carta, el del build. En el panel, que no lleva *service worker*,
   `WORKER_DE_APAGADO`, que no sale del build y se sirve aunque no lo haya.
 - Nada oculto: ningún segmento que empiece por `.` se sirve (`.vite/`, `.env`).
@@ -36,9 +38,11 @@ envoltura y el código `FRONTEND_NO_CONSTRUIDO`; `/assets/*` 404 (`check_dir=Fal
 
 from __future__ import annotations
 
+import json
 import logging
 import mimetypes
 import os
+import re
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
@@ -90,6 +94,20 @@ ARCHIVOS_DE_AVISOS = {
 # baja, borra sus cachés y vuelve a cargar las páginas que aquél controlaba, ya sin nadie en medio.
 # No se espera a `navigate`: el relevo no depende de que la red conteste.
 WORKER_DE_APAGADO = Path(__file__).with_name("worker_de_apagado.js").read_text(encoding="utf-8")
+# El manifiesto de la app del personal (ADR-025 §10): el ícono puesto desde `/staff/<slug>` abre esa
+# entrada, y con su propio `id` el navegador no lo confunde con el de la carta. Los colores y los
+# íconos son los de `frontend/public/manifest.webmanifest`, y la forma del `slug`, la de
+# `app.schemas.restaurante`: los dos los ata `tests/integration/test_manifiesto_personal.py`.
+MANIFIESTO_PERSONAL = "app.webmanifest"
+FORMA_SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+LARGO_MAXIMO_SLUG = 60
+_ICONOS_DEL_MANIFIESTO = (
+    ("/icono.svg", "any", "image/svg+xml", "any"),
+    ("/icono-192.png", "192x192", "image/png", "any"),
+    ("/icono-512.png", "512x512", "image/png", "any"),
+    ("/icono-maskable.svg", "any", "image/svg+xml", "maskable"),
+    ("/icono-maskable-512.png", "512x512", "image/png", "maskable"),
+)
 MENSAJE_SIN_FRONTEND = (
     "Frontend no construido: falta {} en FRONTEND_DIST "
     "(`npm --prefix frontend run build`, o usa la imagen de Docker)."
@@ -103,6 +121,40 @@ def documento_de(ruta: str) -> str | None:
     if ruta == "/" or PAGINAS_COMENSAL.cubre(ruta) or PAGINAS_PERSONAL.cubre(ruta):
         return DOCUMENTO_CARTA
     return None
+
+
+def _slug_del_manifiesto(ruta: str) -> str | None:
+    """Lo que va entre `/staff/` y `/app.webmanifest`, o `None` si no es esa ruta."""
+    inicio, final = f"{PAGINAS_PERSONAL.ruta}/", f"/{MANIFIESTO_PERSONAL}"
+    if len(ruta) < len(inicio) + len(final) or not ruta.startswith(inicio):
+        return None
+    return ruta[len(inicio) : -len(final)] if ruta.endswith(final) else None
+
+
+def manifiesto_del_personal(slug: str) -> str:
+    """El manifiesto de la app del personal de `slug`, ya con su forma comprobada. **No mira la base**:
+    contesta lo mismo exista o no el restaurante, y por eso no lleva su nombre."""
+    entrada = f"{PAGINAS_PERSONAL.ruta}/{slug}"
+    return json.dumps(
+        {
+            "id": entrada,
+            "name": "Carta · Personal",
+            "short_name": "Personal",
+            "description": "Las mesas y las comandas de tu restaurante.",
+            "lang": "es",
+            "dir": "ltr",
+            "start_url": entrada,
+            "scope": entrada,
+            "display": "standalone",
+            "background_color": "#FEF9F1",
+            "theme_color": "#4F1728",
+            "icons": [
+                {"src": archivo, "sizes": medidas, "type": tipo, "purpose": uso}
+                for archivo, medidas, tipo, uso in _ICONOS_DEL_MANIFIESTO
+            ],
+        },
+        ensure_ascii=False,
+    )
 
 
 class EstaticosInmutables(StaticFiles):
@@ -153,6 +205,17 @@ class RespaldoSpa:
             return
         if PAGINA_AVISOS.cubre(ruta):
             await self._de_avisos(ruta, scope)(scope, receive, _sin_fecha(send))
+            return
+        slug = _slug_del_manifiesto(ruta)
+        if slug is not None:
+            if len(slug) > LARGO_MAXIMO_SLUG or FORMA_SLUG.fullmatch(slug) is None:
+                raise HTTPException(status_code=404)
+            manifiesto = Response(
+                manifiesto_del_personal(slug),
+                media_type="application/manifest+json",
+                headers={"Cache-Control": CACHE_REVALIDAR},
+            )
+            await manifiesto(scope, receive, send)
             return
         documento = documento_de(ruta)
         if documento is not None:

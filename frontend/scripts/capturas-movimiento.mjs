@@ -70,6 +70,7 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { SesionMesa } from './comensal/SesionMesa';
 import { AppPersonal } from './personal/Area';
+import { anotarEntrada } from './personal/entradaEnEsteTelefono';
 import { CODIGO_SEMILLA, crearServicioEntradaSimulado } from './mocks/servicioEntradaSimulado';
 import { crearServicioMenuSimulado } from './mocks/servicioMenuComensalSimulado';
 import { crearServicioPlatilloSimulado } from './mocks/servicioPlatilloSimulado';
@@ -78,7 +79,7 @@ import { crearServicioCuentaSimulado } from './mocks/servicioCuentaSimulado';
 import { crearServicioOpSimulado } from './mocks/servicioOpSimulado';
 
 const p = new URLSearchParams(location.search).get('p');
-const analitica = { registrar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
 const sinSonido = { sonar: () => undefined, soltar: () => undefined };
 
 // Tareas largas (> 50 ms) con su instante: el guion las compara con las animaciones que corren.
@@ -101,6 +102,8 @@ setInterval(mirar, 16);
 if (p === 'personal' || p === 'personal-pin') {
   const op = crearServicioOpSimulado({ linea: { modo: 'normal' }, autenticado: p === 'personal' });
   window.__op = op;
+  // Con sesión, el piso se abre sin pasar por los nombres (T-4.69).
+  if (p === 'personal') anotarEntrada('la-ceiba');
   createRoot(document.getElementById('app')!).render(
     <MemoryRouter initialEntries={['/staff/la-ceiba']}>
       <Routes>
@@ -216,7 +219,7 @@ if (p === 'personal' || p === 'personal-pin') {
     await pagina.waitForTimeout(500);
 
     // 2. Aviso «Agregado a tu orden» (entra con resorte, sale en 150 ms) y número que rebota en la barra.
-    await pagina.getByRole('heading', { name: 'Guacamole de la casa' }).first().click();
+    await pagina.getByRole('button', { name: 'Ver Guacamole de la casa' }).first().click();
     await pagina.getByRole('button', { name: /^Agregar a mi orden/ }).waitFor();
     revisar('aviso-agregado', await correr(pagina, 'aviso-agregado', () => pagina.getByRole('button', { name: /^Agregar a mi orden/ }).click(), { animacion: /agregado-entra/ }));
     await pagina.waitForFunction(() => [...window.__animaciones.keys()].some((k) => /agregado-sale/.test(k)), null, { timeout: 4000 }).then(() => bien('aviso-agregado: sale en 150 ms (agregado-sale)'), () => falla('aviso-agregado: no salió solo'));
@@ -224,7 +227,7 @@ if (p === 'personal' || p === 'personal-pin') {
     await pagina.getByRole('button', { name: /^Mi orden/ }).waitFor();
     await pagina.evaluate(() => window.__animaciones.clear());
     revisar('numero-rebota', await correr(pagina, 'numero-rebota', async () => {
-      await pagina.getByRole('heading', { name: 'Guacamole de la casa' }).first().click();
+      await pagina.getByRole('button', { name: 'Ver Guacamole de la casa' }).first().click();
       await pagina.getByRole('button', { name: /^Agregar a mi orden/ }).click();
       await pagina.getByRole('button', { name: 'Volver' }).first().click();
     }, { animacion: /rebota/, cuadros: 6 }));

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, afterEach, describe, expect, it } from 'vitest';
 
 import { aparatosYPinesEnClaro, compararCobros, compararComanda, compararConsumo, compararPlatillos, compararPropinas, compararVistas, leerComanda, propinaDelPlan } from '../scripts/noche-cuenta.mjs';
 import { huella, leerArgumentos, planear, type Plan } from '../scripts/noche-plan.mjs';
@@ -382,7 +382,12 @@ function revisorCon() {
 }
 
 describe('la accesibilidad de cada pantalla', () => {
-  const conocido = CONOCIDOS.find((c) => c.regla === 'color-contrast' && c.pantalla === 'panel: menú')!;
+  // La lista real está vacía desde T-4.69: la regla se prueba con dos líneas de muestra que se quitan al terminar.
+  const conocido = { regla: 'color-contrast', pantalla: 'panel: menú', hasta: 4, motivo: 'una muestra' };
+  const otro = { regla: 'label-content-name-mismatch', pantalla: 'panel: menú', hasta: 2, motivo: 'otra muestra' };
+  const lista: (typeof conocido)[] = CONOCIDOS;
+  beforeEach(() => void lista.push(conocido, otro));
+  afterEach(() => void lista.splice(lista.indexOf(conocido), 2));
 
   // @ac AC-46.4
   it('lo grave es serious y critical; lo demás no cuenta', async () => {

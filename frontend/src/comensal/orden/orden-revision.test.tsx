@@ -1,9 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ErrorApi } from '../../compartido/http';
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
-import { PLATILLO_A } from '../../mocks/servicioOrdenSimulado';
+import { PLATILLO_A, PLATILLO_B } from '../../mocks/servicioOrdenSimulado';
 import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
+import { textoFueraDelMenu } from './textos';
 
 const RUTA_A = `/m/${CODIGO_SEMILLA}/platillo/${PLATILLO_A}`;
 const RUTA_MENU = `/m/${CODIGO_SEMILLA}/menu`;
@@ -126,6 +128,119 @@ describe('aviso de precio al confirmar', () => {
     orden.cambiarPrecio(PLATILLO_A, 160);
     await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
     expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('Tu orden se confirmó con el precio nuevo');
+  });
+});
+
+const fueraDelMenu = (ids: string[]) => new ErrorApi(409, 'PLATILLO_NO_DISPONIBLE', 'Algún platillo de tu orden ya no está disponible.', { item_ids: ids }, 'req-simulado');
+
+describe('confirmar con un platillo recién agotado (T-4.69)', () => {
+  // @ac AC-04.4
+  it('dice cuál y qué hacer, y la orden sigue para quitarlo', async () => {
+    const { u, orden } = await conOrden();
+    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await screen.findByTestId('subtotal');
+    orden.fallarUnaVez('confirmar', fueraDelMenu([orden.orden()!.items[0]!.id]));
+    await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
+    const hoja = screen.getByRole('dialog');
+    expect(await within(hoja).findByRole('alert')).toHaveTextContent(
+      '«Guacamole de la casa» ya no está disponible. Quítalo de tu orden o cámbialo por otro y confirma de nuevo.',
+    );
+    await u.click(within(hoja).getByRole('button', { name: 'Quitar' }));
+    await waitFor(() => expect(within(hoja).queryByRole('alert')).toBeNull());
+  });
+
+  // @ac AC-04.4
+  it('el aviso se trae a la vista: se pinta arriba y el botón que se tocó está abajo', async () => {
+    const { u, orden } = await conOrden();
+    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await screen.findByTestId('subtotal');
+    const traidos: [Element, unknown][] = [];
+    Element.prototype.scrollIntoView = function (this: Element, opciones?: unknown) {
+      traidos.push([this, opciones]);
+    };
+    try {
+      orden.fallarUnaVez('confirmar', fueraDelMenu([orden.orden()!.items[0]!.id]));
+      await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
+      const alerta = await within(screen.getByRole('dialog')).findByRole('alert');
+      expect(traidos).toContainEqual([alerta, { block: 'nearest' }]);
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
+  // @ac AC-04.4
+  it('con varios agotados, quitar uno deja el aviso con los que siguen', async () => {
+    const { u, orden } = await conOrden();
+    await orden.servicio.agregar(PLATILLO_B, 1, null);
+    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    const hoja = screen.getByRole('dialog');
+    await within(hoja).findByRole('button', { name: 'Agregar uno de Tostadas de atún' });
+    orden.fallarUnaVez('confirmar', fueraDelMenu(orden.orden()!.items.map((i) => i.id)));
+    await u.click(within(hoja).getByRole('button', { name: 'Confirmar mi orden' }));
+    await within(hoja).findByRole('alert');
+    await u.click(within(hoja).getAllByRole('button', { name: 'Quitar' })[0]!);
+    await waitFor(() =>
+      expect(within(hoja).getByRole('alert')).toHaveTextContent(
+        '«Tostadas de atún» ya no está disponible. Quítalo de tu orden o cámbialo por otro y confirma de nuevo.',
+      ),
+    );
+    await u.click(within(hoja).getByRole('button', { name: 'Quitar' }));
+    await waitFor(() => expect(within(hoja).queryByRole('alert')).toBeNull());
+  });
+
+  it('en un navegador sin `Intl.ListFormat` el aviso sale igual, con comas', () => {
+    const original = Intl.ListFormat;
+    Object.defineProperty(Intl, 'ListFormat', { configurable: true, value: undefined });
+    try {
+      expect(textoFueraDelMenu(['A', 'B'])).toBe('«A», «B» ya no están disponibles. Quítalos de tu orden o cámbialos por otros y confirma de nuevo.');
+    } finally {
+      Object.defineProperty(Intl, 'ListFormat', { configurable: true, value: original });
+    }
+  });
+
+  // @ac AC-04.4
+  it('con dos platillos los nombra a los dos, y el mismo platillo en dos renglones una sola vez', async () => {
+    const { u, orden } = await conOrden();
+    await orden.servicio.agregar(PLATILLO_B, 1, null);
+    await orden.servicio.agregar(PLATILLO_A, 1, 'sin chile');
+    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    const hoja = screen.getByRole('dialog');
+    await within(hoja).findByRole('button', { name: 'Agregar uno de Tostadas de atún' });
+    orden.fallarUnaVez('confirmar', fueraDelMenu(orden.orden()!.items.map((i) => i.id)));
+    await u.click(within(hoja).getByRole('button', { name: 'Confirmar mi orden' }));
+    expect(await within(hoja).findByRole('alert')).toHaveTextContent(
+      '«Guacamole de la casa» y «Tostadas de atún» ya no están disponibles. Quítalos de tu orden o cámbialos por otros y confirma de nuevo.',
+    );
+  });
+
+  // @ac AC-04.4
+  it('si el teléfono no tiene ese renglón lo dice sin nombre, no «No pudimos completar la acción»', async () => {
+    const { u, orden } = await conOrden();
+    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    await screen.findByTestId('subtotal');
+    orden.fallarUnaVez('confirmar', fueraDelMenu(['00000000-0000-4000-8000-0000000fffff']));
+    await u.click(screen.getByRole('button', { name: 'Confirmar mi orden' }));
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(
+      'Un platillo de tu orden ya no está disponible. Quítalo o cámbialo por otro y confirma de nuevo.',
+    );
+    // Sin nombres no hay cómo saber cuándo se resolvió: se va con la siguiente acción.
+    await u.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Quitar' }));
+    await waitFor(() => expect(within(screen.getByRole('dialog')).queryByRole('alert')).toBeNull());
+  });
+
+  // @ac AC-04.4
+  it('con el mismo platillo en dos renglones, quitar el agotado quita el aviso y el otro se queda', async () => {
+    const { u, orden } = await conOrden();
+    await orden.servicio.agregar(PLATILLO_A, 1, 'sin chile');
+    await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
+    const hoja = screen.getByRole('dialog');
+    await waitFor(() => expect(within(hoja).getAllByRole('button', { name: 'Quitar' })).toHaveLength(2));
+    orden.fallarUnaVez('confirmar', fueraDelMenu([orden.orden()!.items[0]!.id]));
+    await u.click(within(hoja).getByRole('button', { name: 'Confirmar mi orden' }));
+    await within(hoja).findByRole('alert');
+    await u.click(within(hoja).getAllByRole('button', { name: 'Quitar' })[0]!);
+    await waitFor(() => expect(within(hoja).queryByRole('alert')).toBeNull());
+    expect(orden.orden()!.items.map((i) => i.notas)).toEqual(['sin chile']);
   });
 });
 

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ErrorApi } from '../../compartido/http';
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import { act, renderHook } from '@testing-library/react';
 import { crearServicioCuentaSimulado, MIEMBRO_CUENTA } from '../../mocks/servicioCuentaSimulado';
@@ -83,6 +84,23 @@ describe('cerrar mi cuenta y el desglose', () => {
     await u.click(within(hoja).getByRole('button', { name: 'Descartarlos y cerrar mi cuenta' }));
     await screen.findByRole('heading', { name: 'Cerraste tu cuenta.' });
     expect(cuenta.llamadas.filter((l) => l.metodo === 'cerrar').map((l) => l.argumentos[1])).toEqual([null, 'descartar']);
+  });
+
+  // @ac AC-04.4
+  it('«Confirmarlos y cerrar» con un platillo recién agotado dice cuál, no «No pudimos completar la acción»', async () => {
+    const m = await montarMesa(RUTA, { cuenta: { pendientesSinConfirmar: 1 } });
+    await act(async () => void (await m.orden.servicio.agregar('00000000-0000-4000-8000-000000001001', 1, null)));
+    const hoja = await abrirCuenta(m.u);
+    await m.u.click(within(hoja).getByRole('button', { name: 'Cerrar mi cuenta' }));
+    const confirmarlos = await within(hoja).findByRole('button', { name: 'Confirmarlos y cerrar mi cuenta' });
+    m.cuenta.fallarUnaVez('cerrar', new ErrorApi(409, 'PLATILLO_NO_DISPONIBLE', 'Algo se agotó.', { item_ids: [m.orden.orden()!.items[0]!.id] }, 'req-simulado'));
+    await m.u.click(confirmarlos);
+    const aviso = await within(hoja).findByText(/ya no está disponible/);
+    expect(aviso).toHaveTextContent('«Guacamole de la casa» ya no está disponible. Quítalo de tu orden o cámbialo por otro y confirma de nuevo.');
+    expect(within(hoja).queryByText(/No pudimos completar/)).toBeNull();
+    expect(m.cuenta.cuenta().estado).toBe('pidiendo');
+    // La salida que no depende de ese platillo sigue ahí.
+    expect(within(hoja).getByRole('button', { name: 'Descartarlos y cerrar mi cuenta' })).toBeEnabled();
   });
 
   it('«Volver» tras la pregunta no cierra nada', async () => {

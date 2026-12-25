@@ -192,8 +192,14 @@
     transform var(--duracion) var(--resorte);
 }
 
-.apagada .cuerpo {
-  opacity: 0.62;
+/* Agotado o inactivo: la foto se apaga y el texto pasa a carbón suave, sin opacidad (el precio se lee). */
+.apagada .miniatura {
+  opacity: 0.55;
+  filter: grayscale(0.85);
+}
+.apagada .nombre,
+.apagada .precio {
+  color: var(--carbon-suave);
 }
 
 .arrastrando {
@@ -243,6 +249,7 @@
 }
 
 .cuerpo {
+  position: relative;
   flex: 1;
   display: flex;
   flex-wrap: wrap;
@@ -251,15 +258,21 @@
   min-width: 0;
   min-height: var(--tactil);
   padding: var(--esp-1) 0;
-  border: 0;
-  background: transparent;
   color: var(--carbon);
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
 }
 
-.cuerpo:focus-visible {
+.editar {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.editar:focus-visible {
   outline: 3px solid var(--vino-claro);
   outline-offset: 2px;
   border-radius: var(--radio);

@@ -2561,7 +2561,7 @@
       "estado": {
         "hay": [
           {
-            "t": "Doce limpiezas cada 5 min: huérfanas, solicitudes viejas, aparatos sin recoger, códigos y pases de aparato, comprobaciones de correo de más de 90 días, teléfonos del dueño sin conectar, las tres de la analítica (visitas y conteos a 24 meses, lotes a 24 h) y, al final, las dos que esperan a R2: las fotos sin uso a los 35 días y las importaciones a los 90 de confirmarlas. Ningún reloj cierra una mesa (T-3.18).",
+            "t": "Trece limpiezas cada 5 min: huérfanas, solicitudes viejas, aparatos sin recoger, códigos y pases de aparato, comprobaciones de correo de más de 90 días, teléfonos del dueño sin conectar, avisos de aparatos del personal que ya no valen, las tres de la analítica (visitas y conteos a 24 meses, lotes a 24 h) y, al final, las dos que esperan a R2: las fotos sin uso a los 35 días y las importaciones a los 90 de confirmarlas. Ningún reloj cierra una mesa (T-3.18).",
             "fuente": "app/services/sesion.py (`INTERVALO_CIERRE_SEGUNDOS`); app/services/analitica.py (`MESES_DE_HISTORIA`, `VIGENCIA_LOTE`); app/services/correo_comprobado.py (`purgar`); app/services/fotos_sin_uso.py (`PLAZO_DIAS`); app/services/purga_importaciones.py (`PLAZO_DIAS`)"
           },
           {
@@ -5005,7 +5005,7 @@
     {
       "ref": "trabajos",
       "archivo": "app/services/sesion.py",
-      "contiene": "Corre los diez pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,"
+      "contiene": "Corre los once pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,"
     },
     {"ref": "importacion", "archivo": "app/services/purga_importaciones.py", "contiene": "PLAZO_DIAS = 90"},
     {"ref": "trabajos", "archivo": "app/services/purga_importaciones.py", "contiene": "MAX_POR_VUELTA = 20"},

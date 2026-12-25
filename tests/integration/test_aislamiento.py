@@ -97,6 +97,13 @@ SIN_ID: dict[tuple[str, str], tuple[str, str]] = {
     ("GET", f"{API}/op/eventos"): ("propia", "la línea de la credencial (test_linea_personal)"),
     ("POST", f"{API}/op/salir"): ("propia", "borra la cookie propia"),
     ("GET", f"{API}/op/aparatos/codigo"): ("propia", "el código de la cookie de este aparato"),
+    # Los avisos del personal (T-4.70) son del aparato de la cookie; nadie pide el de otro. Uno de otro
+    # restaurante, y un acuse ajeno o inventado: `test_avisos_personal.py`.
+    ("POST", f"{API}/op/avisos/este"): ("propia", "el aparato de la credencial"),
+    ("POST", f"{API}/op/avisos/activar"): ("propia", "el aparato de la credencial"),
+    ("POST", f"{API}/op/avisos/prueba"): ("propia", "el aparato de la credencial"),
+    ("POST", f"{API}/op/avisos/quitar"): ("propia", "el aparato de la credencial"),
+    ("POST", f"{API}/op/avisos/acuse"): ("propia", "el aparato del acuse, que va firmado"),
     ("GET", f"{API}/admin/restaurantes"): (LISTADO, "los restaurantes del token"),
     ("GET", f"{API}/admin/bajas"): (LISTADO, "las bajas de los restaurantes del token (T-4.47)"),
     ("POST", f"{API}/admin/restaurantes"): ("propia", "crea uno nuevo del token"),
@@ -613,6 +620,7 @@ CON_OTRA_RESPUESTA: dict[tuple[str, str], tuple[int, str | None]] = {
     ("POST", f"{API}/admin/avisos/codigo"): (409, "SUSCRIPCION_NO_VALIDA"),
     ("POST", f"{API}/admin/avisos/sigo"): (200, None),
     ("POST", f"{API}/admin/avisos/acuse"): (204, None),
+    ("POST", f"{API}/op/avisos/acuse"): (204, None),
     ("POST", f"{API}/op/aparatos/codigo"): (404, "RECURSO_NO_ENCONTRADO"),
     ("GET", f"{API}/op/aparatos/codigo"): (410, "CODIGO_VENCIDO"),
     # Con un enlace de verdad, pedido antes de apagarlo: `test_aparatos_personal.py`.

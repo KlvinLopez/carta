@@ -6,6 +6,9 @@
  * Es un envío de mejor esfuerzo: cualquier fallo (red, 401, 429, 5xx) se descarta en silencio, no se
  * reintenta (el servidor descarta lo que pase de 120 por minuto) y nunca toca la pantalla.
  *
+ * Fuera de la mesa no hay pase y el servidor contestaría 401: lo de quien sólo mira se guarda (con el mismo tope) y
+ * sale al unirse; si nunca se une, no sale nada (T-4.69). Lo de un restaurante nunca se manda con el pase de otro.
+ *
  * Cada lote lleva su `lote_id` (T-4.28, ADR-022 punto 5): si el mismo lote le llega dos veces al
  * servidor en 24 h (lo repite la red o el navegador), cuenta una vez. Es un id al azar, nuevo en
  * cada lote: no dice nada del comensal ni del teléfono.
@@ -20,6 +23,8 @@ export interface EventoAnalitica {
 
 export interface Analitica {
   registrar(tipo: TipoEvento, platilloId?: string): void;
+  /** Qué menú se ve (`slug`, o `null` si ninguno) y si ya se es comensal de la mesa: sólo entonces sale algo. */
+  situar(restaurante: string | null, enLaMesa: boolean): void;
   /** Envía ya lo que haya (al ocultarse la página). */
   vaciar(): void;
   detener(): void;
@@ -62,6 +67,8 @@ export function idDeLote(cripto: FuenteAzar = crypto): string {
 
 export interface OpcionesCola {
   enviar: EnviarLote;
+  /** Si nace pudiendo mandar. La de la pestaña nace sin poder, hasta que `situar` diga que ya se está en la mesa. */
+  enLaMesa?: boolean;
   intervaloMs?: number;
   ahora?: () => Date;
   /** De dónde sale el `lote_id` de cada lote (las pruebas lo fijan). */
@@ -73,6 +80,7 @@ export interface OpcionesCola {
 
 export function crearColaAnalitica({
   enviar,
+  enLaMesa: deEntrada = true,
   intervaloMs = INTERVALO_ENVIO_MS,
   ahora = () => new Date(),
   nuevoLoteId = idDeLote,
@@ -81,11 +89,14 @@ export function crearColaAnalitica({
 }: OpcionesCola): Analitica {
   let cola: EventoAnalitica[] = [];
   let temporizador: ReturnType<typeof setTimeout> | undefined;
+  let enLaMesa = deEntrada;
+  let restaurante: string | null = null; // de quién es lo que hay en la cola
   const vistos = new Map<string, number>(); // platillo → cuándo se contó su último dish_view
 
   function mandar(keepalive: boolean) {
     clearTimeout(temporizador);
     temporizador = undefined;
+    if (!enLaMesa) return;
     while (cola.length > 0) {
       const lote = cola.slice(0, MAXIMO_POR_LOTE);
       cola = cola.slice(MAXIMO_POR_LOTE);
@@ -118,7 +129,25 @@ export function crearColaAnalitica({
       const evento: EventoAnalitica = { tipo, ocurrido_en: ahora().toISOString() };
       if (tipo === 'dish_view' && platilloId) evento.platillo_id = platilloId;
       cola.push(evento);
-      temporizador ??= setTimeout(() => mandar(false), intervaloMs);
+      if (enLaMesa) temporizador ??= setTimeout(() => mandar(false), intervaloMs);
+    },
+    situar(slug, dentro) {
+      if (slug !== null) {
+        if (restaurante !== null && restaurante !== slug) {
+          cola = [];
+          vistos.clear();
+        }
+        restaurante = slug;
+      }
+      const antes = enLaMesa;
+      enLaMesa = dentro;
+      if (dentro && !antes) mandar(false);
+      else if (!dentro) {
+        clearTimeout(temporizador);
+        temporizador = undefined;
+        // Al salir de una mesa, lo de sus últimos segundos no sale después con el pase de la siguiente.
+        if (antes) cola = [];
+      }
     },
     vaciar: () => mandar(true),
     detener() {
@@ -146,6 +175,6 @@ let compartida: Analitica | null = null;
 
 /** Una sola cola por pestaña (T-2.6 le suma `dish_view`). Se crea al primer uso, no al importar. */
 export function analiticaDelComensal(): Analitica {
-  compartida ??= crearColaAnalitica({ enviar: enviarLoteReal });
+  compartida ??= crearColaAnalitica({ enviar: enviarLoteReal, enLaMesa: false });
   return compartida;
 }

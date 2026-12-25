@@ -175,21 +175,9 @@ export function erroresDelRegistro(texto) {
  * pantalla, con su motivo y con cuántos elementos tenía: **uno más, o uno menos, la pone en rojo**. No son un filtro:
  * cada corrida los dice. Quien corrija uno baja su tope o borra su línea; la lista está en manos de la maestra (fila de
  * T-4.67 en 04 §11).
+ * Vacía desde T-4.69. Cada línea nueva es `{ regla, pantalla, hasta, motivo }`.
  */
-const NOMBRE_SIN_EL_TEXTO = 'el nombre accesible no contiene el texto que se ve (WCAG 2.5.3): quien dicta lo que lee puede no activarlo';
-const conocido = (regla, pantalla, hasta, motivo) => ({ regla, pantalla, hasta, motivo });
-export const CONOCIDOS = [
-  conocido('color-contrast', 'panel: menú', 4, 'un platillo agotado se atenúa al 62 % y su precio no llega a 4.5:1, y la fila se puede tocar'),
-  conocido('label-content-name-mismatch', 'panel: menú', 22, `«Editar <platillo>» sobre nombre y precio: ${NOMBRE_SIN_EL_TEXTO}`),
-  conocido('label-content-name-mismatch', 'panel: personal', 3, `«Cambiar el PIN de <nombre>»: ${NOMBRE_SIN_EL_TEXTO}`),
-  conocido('label-content-name-mismatch', 'panel: pedidos', 8, `«Mesa N, Libre» sobre «N Libre»: ${NOMBRE_SIN_EL_TEXTO}`),
-  conocido('label-content-name-mismatch', 'panel: mesa', 3, `«Cerrar la cuenta de <nombre>» sobre «Cerrar su cuenta»: ${NOMBRE_SIN_EL_TEXTO}`),
-  conocido('label-content-name-mismatch', 'personal: quién eres', 3, `«Entrar como <nombre>»: ${NOMBRE_SIN_EL_TEXTO}`),
-  conocido('label-content-name-mismatch', 'personal: mesas', 8, `«Mesa N, Libre» sobre «N Libre»: ${NOMBRE_SIN_EL_TEXTO}`),
-  conocido('label-content-name-mismatch', 'personal: mesa', 3, `«Cerrar la cuenta de <nombre>» sobre «Cerrar su cuenta»: ${NOMBRE_SIN_EL_TEXTO}`),
-  conocido('label-content-name-mismatch', 'personal: mesa con cuentas cerradas', 6, `«Validar el pago de <nombre>» sobre «Validar pago» y «Reabrir la cuenta de <nombre>» sobre «Reabrir cuenta»: ${NOMBRE_SIN_EL_TEXTO}`),
-  conocido('label-content-name-mismatch', 'comensal: menú', 23, `«Ver <platillo>» sobre nombre, descripción y precio: ${NOMBRE_SIN_EL_TEXTO}`),
-];
+export const CONOCIDOS = [];
 
 /** Lo que tarda una revisión de axe en una pantalla grande de una máquina llena es de segundos; más, es que no contesta. */
 const PLAZO_AXE_MS = 60_000;

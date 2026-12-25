@@ -111,7 +111,7 @@ try {
   if (p && (p.startsWith('t315-') || p.startsWith('t453-'))) {
     // T-3.15: cuenta, propina, rechazos al entrar y «ya no estás en la mesa».
     const modo = p.slice(5);
-    const analitica = { registrar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+    const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
     const detalles = { mesa_numero: 7, restaurante: { nombre: 'La Ceiba', slug: 'la-ceiba' } };
     const rechazo = {
       // T-4.16 (AC-34.1): con y sin puede_cambiarse; el código de la mesa 7 sólo es para «Seguir en la mesa 7».
@@ -145,7 +145,7 @@ try {
   } else if (p && p.startsWith('t424-')) {
     // T-4.24: la llave de la mesa. El servidor simulado va en modo llave: escanear sólo ve la mesa y a la mesa se une con la llave.
     const modo = p.slice(5);
-    const analitica = { registrar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+    const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
     const entrada = crearServicioEntradaSimulado({ modo: 'llave', linea: { modo: 'normal' }, abierto: modo !== 'viendo-cerrado' });
     entrada.darLlave({ cifras: '482913', secreto: 'secreto-de-prueba-aaaaaaaa', cupo: 12 });
     window.__sim = entrada;
@@ -180,7 +180,7 @@ try {
   } else if (p && p.startsWith('t445-')) {
     // T-4.45: el pase del teléfono es de la mesa 7 y escanea la 8 (o abre el QR de su llave).
     const modo = p.slice(5);
-    const analitica = { registrar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+    const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
     const entrada = crearServicioEntradaSimulado({ modo: 'llave', numeroMesa: 8, otraMesa: { numero: 7 }, ocupados: modo === 'llena' ? 12 : 2, linea: { modo: 'normal' } });
     entrada.darLlave({ cifras: '482913', secreto: 'secreto-de-prueba-aaaaaaaa', cupo: 4 });
     window.__sim = entrada;
@@ -215,7 +215,7 @@ try {
       entrada.fijarComandas([{ id: '00000000-0000-4000-8000-0000000c0001', secuencia: 1, estado: 'atendida', creada_en: '2026-11-30T20:15:00Z' }]);
     }
     const ruta = p === 'orden-detalle' ? '/m/' + CODIGO_SEMILLA + '/platillo/' + PLATILLO_A : '/m/' + CODIGO_SEMILLA + '/menu';
-    const analitica = { registrar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+    const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
     createRoot(document.getElementById('app')!).render(
       <MemoryRouter initialEntries={[ruta]}>
         <Routes>
@@ -229,7 +229,7 @@ try {
     const nombre = { 'platillo-foto': 'Chiles rellenos de queso', 'platillo-ilustracion': 'Churros con chocolate', 'platillo-agotado': 'Pescado a la veracruzana', 'platillo-no-encontrado': 'Mole poblano', 'platillo-cargando': 'Mole poblano' }[p];
     const sim = crearServicioPlatilloSimulado({ ajustes: { [chiles]: { calorias: 420 } }, noExisten: p === 'platillo-no-encontrado' ? [idDe('Mole poblano')] : [] });
     if (p === 'platillo-cargando') sim.retener();
-    const analitica = { registrar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+    const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
     createRoot(document.getElementById('app')!).render(
       <PlatilloVista id={idDe(nombre)} servicio={sim.servicio} analitica={analitica} onVolver={() => undefined} />,
     );
@@ -240,7 +240,7 @@ try {
     if (p === 'menu-cargando') menuSim.retener();
     let filtros = { alergenos: [], etiquetas: [] };
     const almacen = { leer: () => filtros, guardar: (f) => { filtros = f; } };
-    const analitica = { registrar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+    const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
     createRoot(document.getElementById('app')!).render(
       <Menu slug="la-ceiba" mesa={p === 'menu-copia' ? null : 7} aviso={{ 'menu-copia': 'copia', 'menu-sin-red': 'sin_conexion' }[p] ?? null} servicio={menuSim.servicio} analitica={analitica} almacen={almacen} onVolver={() => undefined} onAbrir={() => undefined} />,
     );
