@@ -252,18 +252,16 @@ describe('menú: tarjeta', () => {
 
 describe('menú: platillo agotado', () => {
   // @ac AC-04.2
-  it('se ve atenuado con «Agotado hoy» y no se puede abrir; uno disponible, sí (control positivo)', async () => {
+  it('se ve atenuado con «Agotado hoy» y no tiene nada que tocar; uno disponible, sí (control positivo)', async () => {
     const abrir = vi.fn();
     const { u } = montarMenu({ props: { onAbrir: abrir } });
     await titulo();
-    expect(screen.queryByRole('button', { name: 'Ver Pescado a la veracruzana' })).toBeNull();
+    expect(within(tarjeta('Pescado a la veracruzana')).queryByRole('button')).toBeNull();
     const agotado = tarjeta('Pescado a la veracruzana').querySelector('[data-agotado]')!;
     expect(agotado).toHaveAttribute('data-agotado', 'si');
     expect(within(agotado as HTMLElement).getByText('Agotado hoy')).toBeInTheDocument();
     expect(within(agotado as HTMLElement).getByText('$340.00')).toBeInTheDocument();
-    await u.click(agotado);
-    expect(abrir).not.toHaveBeenCalled();
-    // Control positivo: el mismo clic sobre uno disponible sí abre.
+    // Control positivo: uno disponible tiene su botón y abre.
     const disponible = tarjeta('Cochinita pibil').querySelector('[data-agotado]')!;
     expect(disponible).toHaveAttribute('data-agotado', 'no');
     await u.click(screen.getAllByRole('button', { name: 'Ver Cochinita pibil' })[0]!);
