@@ -91,6 +91,27 @@ describe('cliente de /api/v1/op', () => {
     expect((buscar.mock.calls[0] as unknown as [string, RequestInit])[1].headers).toMatchObject({ 'If-None-Match': '"m1"' });
   });
 
+  // @ac AC-40.2
+  // @ac AC-13.4
+  it('la hora y la versión son las de su propia respuesta, aunque otra petición conteste mientras baja el cuerpo', async () => {
+    const simulado = crearServicioOpSimulado();
+    const comanda = simulado.crearComanda(2);
+    let soltar = () => {};
+    const lento = new Promise<void>((r) => (soltar = r));
+    const buscar = async (url: string) => {
+      if (url.endsWith('/atender')) return json(comanda, 200, { Date: 'Fri, 25 Dec 2026 12:00:09 GMT' });
+      const r = json({ comandas: [comanda], llamadas: [] }, 200, { ETag: '"c2"', 'X-Carta-Version': '"m2"', Date: 'Fri, 25 Dec 2026 12:00:00 GMT' });
+      const cuerpo = r.json.bind(r);
+      r.json = async () => (await lento, cuerpo());
+      return r;
+    };
+    const servicio = crearServicioOp(buscar as unknown as typeof fetch);
+    const leyendo = servicio.comandas(null, undefined, '"m2"');
+    await servicio.atenderComanda(comanda.id);
+    soltar();
+    expect(await leyendo).toMatchObject({ sinCambios: false, version: '"m2"', fecha: Date.parse('Fri, 25 Dec 2026 12:00:00 GMT') });
+  });
+
   it('un 304 es «sin cambios» y un 401 es un error del dominio', async () => {
     const servicio = (r: Response) => crearServicioOp((async () => r) as unknown as typeof fetch);
     expect(await servicio(new Response(null, { status: 304 })).mesas('"m1"')).toEqual({ sinCambios: true, fecha: null });

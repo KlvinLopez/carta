@@ -43,12 +43,13 @@
  *   K. con cuatro platillos en la orden y uno recién agotado, «Confirmar mi orden» deja el aviso dentro de la ventana y
  *      sin nada encima, en un teléfono de 390×844 (T-4.69, AC-04.4).
  *   L. con el otro worker 700 ms atrasado (T-4.87, AC-13.4 y AC-40.2), una comanda nueva se ve y suena en menos de 5 s: si
- *      caen en él las dos lecturas (antes, 25 s) y si cae sólo la de las comandas (antes, hasta el siguiente cambio).
+ *      caen en él las dos lecturas (antes, 25 s) y si cae sólo la de las comandas (antes, hasta el siguiente cambio);
+ *   M. y al volver la red con ese worker atrasado, la comanda que ya se veía ni desaparece (antes, 25 s) ni suena otra vez.
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
 import {
-  abrirNavegador, arrancarAtrasada, ComensalHttp, desviarLecturas, esperar as espera, esperarA, limpio, pedir, PersonalDeGuion,
+  abrirNavegador, arrancarAtrasada, ATRASO_DEL_AVISO_MS, ComensalHttp, desviarLecturas, esperar as espera, esperarA, limpio, pedir, PersonalDeGuion,
   PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, secreto, SLUG, unirseEnPantalla, WEBKIT,
 } from './comun.mjs';
 
@@ -56,7 +57,7 @@ const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 12;
+const PASOS = 13;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -436,8 +437,10 @@ async function main() {
     const atrasada = await arrancarAtrasada(servidor);
     await pagina.mouse.click(5, 5); // D recargó la página: sin un toque, el navegador no la deja sonar
     const tardanzas = [];
+    let ultimoEnPedir;
     for (const [mesaL, rutas] of [[servidor.mesas()[6], ['/api/v1/op/mesas', '/api/v1/op/comandas']], [servidor.mesas()[7], ['/api/v1/op/comandas']]]) {
       const pide = await sentar(mesaL);
+      ultimoEnPedir = { mesa: mesaL, pide };
       await pide.agregar(platillo);
       const dejar = await desviarLecturas(servidor, pagina, atrasada, rutas);
       await espera(2000);
@@ -458,6 +461,39 @@ async function main() {
       tardanzas.push({ enMemoria, ...tardo });
       await dejar();
     }
+
+    // M. Vuelve la red con la comanda ya en pantalla y las lecturas cayendo en el atrasado, que contesta con lo de antes.
+    // Es la segunda ronda de la última mesa de L, con la primera ya servida.
+    const { mesa: mesaM, pide: pideM } = ultimoEnPedir;
+    const listaM = tarjeta(mesaM.numero).getByText(/^Comanda lista/).first();
+    const idM = (await salon.mesa(mesaM.numero)).id;
+    const primera = (await salon.http.pedir('GET', '/comandas')).datos.comandas.find((c) => c.mesa_id === idM);
+    for (const paso of ['atender', 'servir']) await salon.http.pedir('POST', `/comandas/${primera.id}/${paso}`);
+    const servidaM = await listaM.waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
+    await pideM.agregar(platillo);
+    const alAtrasado = ['/api/v1/op/mesas', '/api/v1/op/comandas'];
+    let dejarM = await desviarLecturas(servidor, pagina, atrasada, alAtrasado);
+    await espera(2000);
+    const enMemoriaM = await pagina.evaluate((rutas) => Promise.all(rutas.map((ruta) => fetch(ruta).then((r) => r.status))), alAtrasado);
+    await dejarM(); // la comanda la lee del que va al día
+    await espera(400);
+    const sonabaM = await pagina.evaluate(() => window.__tonos);
+    await pideM.confirmar();
+    const confirmadaM = Date.now();
+    const seVioM = await esperarA(() => listaM.isVisible(), { plazo: 5000, paso: 10 }).then(() => Date.now() - confirmadaM, () => null);
+    dejarM = await desviarLecturas(servidor, pagina, atrasada, alAtrasado);
+    await pagina.evaluate(() => window.dispatchEvent(new Event('online')));
+    const volvioM = Date.now() - confirmadaM;
+    let sinVerseM = 0;
+    while (Date.now() - confirmadaM < 4000) {
+      if (!(await listaM.isVisible())) sinVerseM += 1;
+      await espera(25);
+    }
+    const sonoM = (await pagina.evaluate(() => window.__tonos)) - sonabaM;
+    await dejarM();
+    // Si la red «volvió» cuando el atrasado ya se había enterado, el paso no probó nada: tampoco vale.
+    const probadoM = servidaM && enMemoriaM.every((e) => e === 200) && seVioM !== null && volvioM < ATRASO_DEL_AVISO_MS - 100;
+    anotar('M. al volver la red con el otro worker atrasado, la comanda que ya se veía no desaparece ni suena otra vez', probadoM && sinVerseM === 0 && sonoM === 2, `se vio a los ${seVioM} ms, la red volvió a los ${volvioM} ms, ${sinVerseM} miradas sin verla, ${sonoM} tonos`);
     await atrasada.detener();
     const aTiempo = (t) => t.enMemoria === 200 && t.ver !== null && t.ver < 5000 && t.sonar !== null && t.sonar < 5000;
     anotar('L. con el otro worker atrasado, una comanda nueva se ve y suena en menos de 5 s', tardanzas.every(aTiempo), `[las dos lecturas | sólo comandas] ${JSON.stringify(tardanzas)}`);

@@ -91,7 +91,7 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
         const m = await s.mesas(enviado, signal, esperada);
         if (signal.aborted || !vivo.current) return { tipo: 'fallo', reintentarEnS: null };
         // Cada una la contesta el worker que toque, y uno puede ir atrasado: las comandas esperan la versión de estas mesas
-        // y dicen de cuál son (T-4.87). Un servidor de antes no lo dice: entonces, como antes.
+        // y dicen de cuál son (T-4.87).
         const delPiso = m.sinCambios ? enviado : m.etag;
         const c = await s.comandas(etagComandas.current, signal, delPiso);
         if (signal.aborted || !vivo.current) return { tipo: 'fallo', reintentarEnS: null };
@@ -126,8 +126,8 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
         if (hayNovedad) setVersion((v) => v + 1);
         // Si no son del mismo piso se pinta lo que hay, pero el canal no lo da por leído: con la versión nueva guardada, ni
         // la repetición ni el latido volverían a leer, y una comanda nueva no se vería hasta el siguiente cambio.
-        const cuadran = c.version === undefined || mismaVersion(c.version, delPiso);
-        return { tipo: 'ok', etag: cuadran ? delPiso : null };
+        // Tampoco si no dicen de cuál son (un servidor de antes): cuesta una repetición por aviso y una lectura por latido.
+        return { tipo: 'ok', etag: c.version !== undefined && mismaVersion(c.version, delPiso) ? delPiso : null };
       } catch (error) {
         if (signal.aborted || !vivo.current) return { tipo: 'fallo', reintentarEnS: null };
         if (error instanceof ErrorApi && (error.estado === 401 || error.estado === 404)) {
@@ -159,8 +159,11 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
         const r = await enVuelo.current;
         // La que volaba pudo salir antes del aviso, sin decir qué versión se espera: si no la trae, se pide ahora. Si no,
         // la única repetición del canal se podría gastar en una respuesta que nadie pidió por esa versión (T-4.87).
-        if (esperada === null || r.tipo !== 'ok' || mismaVersion(r.etag, esperada)) return r;
+        // La de volver a la app o a la red sólo pide que no sea más vieja que lo que se ve, como la que volaba: se comparte.
+        if (esperada === null || mismaVersion(esperada, etag) || r.tipo !== 'ok' || mismaVersion(r.etag, esperada)) return r;
       }
+      // Se ocultó, o se fue, mientras esperaba su turno: con la página oculta no sale nada (AC-40.6).
+      if (signal.aborted) return { tipo: 'fallo', reintentarEnS: null };
       return lanzar(etag, signal, esperada);
     },
     [lanzar],

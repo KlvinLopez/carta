@@ -672,7 +672,10 @@ class Vuelo[F]:
     quien contesta sólo le sirve una foto que empezó a leerse en los últimos 250 ms. 300 > 250:
     esa lectura empezó después del anuncio, así que trae lo anunciado o algo más nuevo, por muy
     atrasado que vaya el aviso en este worker. La primera lectura, pegada al `cambio`, casi siempre
-    acierta ya; sólo falla si la foto de este worker empezó justo antes del cambio."""
+    acierta ya; sólo falla si la foto de este worker empezó justo antes del cambio.
+
+    Cada petición con una versión que nadie tiene toma su conexión del pool **antes** de volver a
+    mirar si otra ya lee: la lectura se comparte, la conexión no."""
 
     def __init__(self) -> None:
         self.en_curso: dict[UUID, LecturaEnCurso[F]] = {}
@@ -1074,7 +1077,9 @@ async def estado(
     no está en la foto de memoria se relee la base una vez y se decide con esa.
 
     `esperada` es la versión que la línea le anunció (T-4.87): una foto guardada que no la trae
-    sólo vale si es de ahora mismo; si no, se lee la base (`Vuelo`)."""
+    sólo vale si es de ahora mismo; si no, se lee la base (`Vuelo`). Quien acaba de ser retirado
+    puede recibir todavía un 200, si comparte la lectura que otro empezó antes de su retiro y el
+    aviso aún no llega a este worker: dura lo que la foto en memoria ya permitía."""
 
     def es_suya(foto: FotoEstado) -> bool:
         return (

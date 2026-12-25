@@ -2,17 +2,19 @@
  * El aviso llegó a un worker y las lecturas caen en el otro, que todavía no lo procesó (T-4.87). Antes, la pantalla se
  * quedaba con lo viejo hasta el latido (25 s) y, si caían en él sólo las comandas, hasta el siguiente cambio del piso.
  */
+import { act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../compartido/http';
 import type { OpSimulado } from '../mocks/servicioOpSimulado';
 import { atrasarLecturas } from '../mocks/workerAtrasado';
-import { avanzar, montar, screen } from './utilesPrueba';
+import { avanzar, montar, ocultar, screen } from './utilesPrueba';
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
 });
 afterEach(() => {
+  ocultar(false);
   vi.useRealTimers();
 });
 
@@ -148,16 +150,32 @@ describe('el piso con el otro worker atrasado', () => {
   });
 
   // @ac AC-40.2
-  it('con un servidor de antes, que no dice de qué versión son, no se lee de más', async () => {
+  it('con un servidor de antes, que no dice de qué versión son, repite una vez por aviso y lee una vez por latido', async () => {
     const { op } = await montar({ comandasSinVersion: true });
     await avanzar(1000);
     const n = lecturas(op);
     op.crearComanda(2);
+    await avanzar(5000);
+    expect([lista(), lecturas(op)]).toEqual([1, n + 2]);
+    for (const latidos of [1, 2]) {
+      op.linea.latir(op.etagMesas());
+      await avanzar(5000);
+      expect(lecturas(op)).toBe(n + 2 + latidos);
+    }
+  });
+
+  // @ac AC-40.2
+  // @ac AC-13.4
+  it('unas comandas viejas que no dicen de qué versión son no se dan por buenas: se ven a la repetición', async () => {
+    const { op, alerta } = await montar({ comandasSinVersion: true });
     await avanzar(1000);
-    expect(lista()).toBe(1);
-    op.linea.latir(op.etagMesas());
+    await atrasarLecturas(op, ['comandas']); // hace un instante: contesta su copia
+    op.crearComanda(2);
     await avanzar(50);
-    expect(lecturas(op)).toBe(n + 1);
+    expect(lista()).toBe(0);
+    await avanzar(500);
+    expect(lista()).toBe(1);
+    expect(alerta.sonar).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -235,6 +253,33 @@ describe('lo que la pantalla relee tras una acción', () => {
   });
 
   // @ac AC-40.2
+  it('si después pinta algo más viejo la lectura de un aviso anterior, lo último que anunció la línea se vuelve a pedir', async () => {
+    const { op, u } = await montar({ sembrar: { llamadas: [2] } });
+    await avanzar(1000);
+    const { mesas, comandas } = op.servicio;
+    op.crearComanda(3, undefined, 0, false);
+    const anunciada = op.etagMesas();
+    const atrasado = await atrasarLecturas(op, ['mesas', 'comandas']); // va por la primera de las dos
+    const delOtro = { mesas: op.servicio.mesas, comandas: op.servicio.comandas };
+    Object.assign(op.servicio, { mesas, comandas });
+    op.crearComanda(4, undefined, 0, false);
+    await tocarUnaYaAtendida(op, u); // la pantalla relee por su cuenta y ya ve las dos
+    expect(lista()).toBe(2);
+    let soltar = () => {};
+    const compuerta = new Promise<void>((r) => (soltar = r));
+    Object.assign(op.servicio, delOtro, { mesas: async (...a: Parameters<typeof mesas>) => (await compuerta, delOtro.mesas(...a)) });
+    op.linea.avisar(anunciada); // el aviso de la primera llega ahora
+    await avanzar(20);
+    op.linea.avisar(); // y el de la segunda, con esa lectura en vuelo: ya se tiene
+    soltar();
+    await avanzar(50);
+    expect(lista()).toBe(1);
+    await avanzar(500); // sin latido ni otro aviso
+    expect(lista()).toBe(2);
+    expect(atrasado.pedidas.at(-1)?.esperada).toBe(op.etagMesas());
+  });
+
+  // @ac AC-40.2
   it('una acción que sale bien no lee de más: su propio aviso dice que ya se tiene', async () => {
     const { op, u } = await montar({ sembrar: { llamadas: [2] } });
     await avanzar(1000);
@@ -242,5 +287,96 @@ describe('lo que la pantalla relee tras una acción', () => {
     await u.click(screen.getByRole('button', { name: 'Atender la llamada de la mesa 2' }));
     await avanzar(2000);
     expect(lecturas(op) - n).toBe(1);
+  });
+});
+
+describe('al volver la red o la app', () => {
+  const vueltas = [
+    ['la red', () => window.dispatchEvent(new Event('online'))],
+    ['la app', () => (ocultar(true), ocultar(false))],
+  ] as const;
+
+  // @ac AC-40.2
+  // @ac AC-40.6
+  it.each(vueltas)('cuando vuelve %s, la comanda que ya se veía no desaparece aunque conteste el worker atrasado', async (_que, volver) => {
+    const { op, alerta } = await montar();
+    const { mesas, comandas } = op.servicio;
+    await atrasarLecturas(op, ['mesas', 'comandas']);
+    const atrasado = { mesas: op.servicio.mesas, comandas: op.servicio.comandas };
+    Object.assign(op.servicio, { mesas, comandas });
+    await avanzar(1000);
+    op.crearComanda(3); // la leyó del worker al día
+    await avanzar(50);
+    expect(lista()).toBe(1);
+    Object.assign(op.servicio, atrasado);
+    volver();
+    for (let i = 0; i < 20; i++) {
+      await avanzar(100);
+      expect(lista()).toBe(1);
+    }
+    expect(alerta.sonar).toHaveBeenCalledTimes(1);
+  });
+
+  // @ac AC-40.2
+  // @ac AC-40.6
+  it('si la copia que contesta es de hace un instante, lo que faltó vuelve con la repetición y no con el latido', async () => {
+    const { op } = await montar();
+    await avanzar(1000);
+    const { mesas, comandas } = op.servicio;
+    const antes = { mesas: await mesas(null), comandas: await comandas(null) };
+    op.crearComanda(3);
+    await avanzar(50);
+    expect(lista()).toBe(1);
+    Object.assign(op.servicio, { mesas: () => Promise.resolve(antes.mesas), comandas: () => Promise.resolve(antes.comandas) });
+    act(() => void window.dispatchEvent(new Event('online')));
+    await avanzar(50);
+    expect(lista()).toBe(0);
+    Object.assign(op.servicio, { mesas, comandas });
+    await avanzar(500); // sin latido ni otro aviso
+    expect(lista()).toBe(1);
+  });
+
+  // @ac AC-40.6
+  it('si la pantalla ya estaba releyendo por su cuenta, la vuelta de la red comparte esa lectura', async () => {
+    const { op, u } = await montar({ sembrar: { llamadas: [2] } });
+    await avanzar(1000);
+    const { mesas } = op.servicio;
+    let soltar = () => {};
+    const compuerta = new Promise<void>((r) => (soltar = r));
+    const n = lecturas(op);
+    op.servicio.mesas = async (...a) => (await compuerta, mesas(...a));
+    op.fallarSiguiente('atenderLlamada', new ErrorApi(409, 'LLAMADA_YA_ATENDIDA', 'x'));
+    await u.click(screen.getByRole('button', { name: 'Atender la llamada de la mesa 2' }));
+    await avanzar(50);
+    op.crearComanda(3, undefined, 0, false); // trae algo más nuevo que lo que se veía al pedirla
+    act(() => void window.dispatchEvent(new Event('online')));
+    soltar();
+    await avanzar(50);
+    expect([lista(), lecturas(op)]).toEqual([1, n + 1]);
+  });
+
+  // @ac AC-40.6
+  it('si se oculta con una lectura de la pantalla en vuelo y un aviso esperando su turno, no sale ninguna más', async () => {
+    const { op, u } = await montar({ sembrar: { llamadas: [2] } });
+    await avanzar(1000);
+    const { mesas } = op.servicio;
+    let soltar = () => {};
+    const compuerta = new Promise<void>((r) => (soltar = r));
+    let pedidas = 0;
+    op.servicio.mesas = async (...a) => {
+      pedidas += 1;
+      const r = await mesas(...a);
+      if (pedidas === 1) await compuerta;
+      return r;
+    };
+    op.fallarSiguiente('atenderLlamada', new ErrorApi(409, 'LLAMADA_YA_ATENDIDA', 'x'));
+    await u.click(screen.getByRole('button', { name: 'Atender la llamada de la mesa 2' }));
+    await avanzar(50);
+    op.crearComanda(3);
+    await avanzar(50);
+    ocultar(true);
+    soltar();
+    await avanzar(5000);
+    expect(pedidas).toBe(1);
   });
 });

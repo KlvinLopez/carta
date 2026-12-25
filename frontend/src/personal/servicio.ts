@@ -238,24 +238,25 @@ const BASE_OP = '/api/v1/op/';
  * envoltura, `Retry-After`, sin `Authorization`) cambiando sólo el prefijo: la cookie `carta_personal` es `HttpOnly`.
  */
 export function crearServicioOp(buscar: typeof fetch = (...args) => fetch(...args)): ServicioOp {
-  // La hora del servidor (cabecera `Date` de la última respuesta): con ella el teléfono corrige su reloj sin pedir nada más.
-  let fechaDelServidor: number | null = null;
-  let versionDelPiso: string | undefined;
-  const haciaOp: typeof fetch = async (entrada, init) => {
+  const haciaOp: typeof fetch = (entrada, init) => {
     const url = String(entrada);
-    const respuesta = await buscar(url.startsWith(BASE_P) ? BASE_OP + url.slice(BASE_P.length) : url, init);
-    const t = Date.parse(respuesta.headers.get('Date') ?? '');
-    fechaDelServidor = Number.isFinite(t) ? t : null;
-    versionDelPiso = respuesta.headers.get(CABECERA_VERSION) ?? undefined;
-    return respuesta;
+    return buscar(url.startsWith(BASE_P) ? BASE_OP + url.slice(BASE_P.length) : url, init);
   };
   const pedir = crearPeticion(haciaOp);
   const id = encodeURIComponent;
   async function leida<T>(ruta: string, valido: (v: unknown) => v is T, etag: string | null, signal?: AbortSignal, esperada?: string | null): Promise<Leida<T>> {
-    fechaDelServidor = null;
-    versionDelPiso = undefined;
-    const r = await pedir('GET', ruta, valido, { etag, signal, cabeceras: esperada ? { [CABECERA_VERSION]: esperada } : undefined });
-    const [fecha, version] = [fechaDelServidor, versionDelPiso];
+    // La hora del servidor (con ella el teléfono corrige su reloj sin pedir nada más) y la versión salen de **su propia
+    // respuesta**: otra petición puede contestar mientras baja este cuerpo, y con la suya la comanda no se vería (T-4.87).
+    let propias: Headers | undefined;
+    const pedirEsta = crearPeticion(async (...a) => {
+      const respuesta = await haciaOp(...a);
+      propias = respuesta.headers;
+      return respuesta;
+    });
+    const r = await pedirEsta('GET', ruta, valido, { etag, signal, cabeceras: esperada ? { [CABECERA_VERSION]: esperada } : undefined });
+    const t = Date.parse(propias?.get('Date') ?? '');
+    const fecha = Number.isFinite(t) ? t : null;
+    const version = propias?.get(CABECERA_VERSION) ?? undefined;
     return r === null ? { sinCambios: true, fecha, version } : { sinCambios: false, datos: r.datos, etag: r.etag, fecha, version };
   }
   const dato = async <T>(metodo: string, ruta: string, valido: (v: unknown) => v is T, cuerpo?: unknown, signal?: AbortSignal) =>

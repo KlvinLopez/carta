@@ -3,11 +3,12 @@ a la otra, la forma de la cabecera y qué foto se queda en la memoria."""
 
 from __future__ import annotations
 
+import asyncio
 import re
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from starlette.requests import Request
@@ -73,6 +74,43 @@ async def test_la_repeticion_trae_lo_anunciado_con_dos_relojes_distintos(
     assert await pedir("v2") == "v1"  # la copia tiene 2 ms: por eso el teléfono repite
     ahora += _constante(CANAL, "REPETIR_LECTURA_MS") / 1000 / ritmo_telefono
     assert await pedir("v2") == "v2"
+
+
+@pytest.mark.parametrize("con_version", [False, True], ids=["el piso", "la mesa"])
+async def test_una_lectura_ajena_que_trae_la_foto_de_otro_no_sirve(con_version: bool) -> None:
+    """`Vuelo` contesta a dos audiencias con la foto que leyó otra petición. Hoy ninguna lectura
+    trae una de otra clave; si un día la trajera, quien esperaba lee la suya: nunca enseña la mesa
+    o el restaurante de otros."""
+    memoria, _ = _memoria()
+    vuelo: Vuelo[Any] = Vuelo()
+    clave, otra = uuid4(), uuid4()
+    empezo, soltar = asyncio.Event(), asyncio.Event()
+    lecturas: list[UUID] = []
+
+    async def leer(_sesion: Any, pedida: UUID) -> Any:
+        lecturas.append(pedida)
+        if len(lecturas) == 1:
+            empezo.set()
+            await soltar.wait()
+            return SimpleNamespace(sesion_id=otra)
+        return SimpleNamespace(sesion_id=pedida)
+
+    class Sesion:
+        async def connection(self) -> None: ...
+
+    async def pedir() -> Any:
+        al_dia = (lambda _foto: True) if con_version else None
+        foto, _ = await vuelo.foto(cast(Any, Sesion()), memoria, clave, leer, al_dia=al_dia)
+        return foto
+
+    primera = asyncio.create_task(pedir())
+    await empezo.wait()
+    segunda = asyncio.create_task(pedir())
+    await asyncio.sleep(0)
+    assert lecturas == [clave]  # la segunda espera a la primera
+    soltar.set()
+    assert (await segunda).sesion_id == clave
+    await primera
 
 
 def test_los_robots_de_carga_esperan_lo_mismo_que_el_telefono() -> None:

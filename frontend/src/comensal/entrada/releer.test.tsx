@@ -27,22 +27,23 @@ const estadoCon = (alias: string, id = SESION.id): SesionEstado => ({ id, estado
 
 /** Cada lectura de la mesa queda pendiente hasta que la prueba la contesta. La primera es la del canal. */
 function guion(modo: 'no_existe' | 'normal' = 'no_existe', anunciada = () => '"x"') {
-  const lecturas: { esperada?: string | null; traer: (e: SesionEstado) => void; fallar: (error: unknown) => void }[] = [];
+  const lineas = crearServidorDeLineas(anunciada, { modo });
+  const lecturas: { esperada?: string | null; traer: (e: SesionEstado, etag?: string) => void; fallar: (error: unknown) => void }[] = [];
   const servicio: ServicioEntrada = {
     ...sinLlaves,
     async entrar() {
       return { sesion: SESION, miembro: YO };
     },
     estado(_etag, _signal, esperada) {
-      return new Promise<RespuestaEstado>((resolver, rechazar) => lecturas.push({ esperada, traer: (e) => resolver({ sinCambios: false, estado: e, etag: `"${lecturas.length}"` }), fallar: rechazar }));
+      return new Promise<RespuestaEstado>((resolver, rechazar) => lecturas.push({ esperada, traer: (e, etag = `"${lecturas.length}"`) => resolver({ sinCambios: false, estado: e, etag }), fallar: rechazar }));
     },
     async cambiarAlias(alias) {
       return { ...YO, alias };
     },
     salir: () => Promise.reject(new Error('no se usa')),
-    abrirLinea: () => crearServidorDeLineas(anunciada, { modo }).abrir('/api/v1/p/sesion/eventos'),
+    abrirLinea: () => lineas.abrir('/api/v1/p/sesion/eventos'),
   };
-  return { servicio, lecturas };
+  return { servicio, lecturas, lineas };
 }
 
 /** La mesa a la vista, con la lectura del canal todavía pendiente (`lecturas[0]`). */
@@ -97,6 +98,25 @@ describe('useEntrada.releer', () => {
     await act(async () => void (await vi.advanceTimersByTimeAsync(500)));
     expect(lecturas).toHaveLength(3);
     expect(lecturas[2]!.esperada).toBe('"1"');
+  });
+
+  // @ac AC-40.2
+  it('si la lectura del canal contesta después con algo más viejo, lo último que anunció la línea se vuelve a pedir', async () => {
+    const { h, lecturas, lineas } = await enLaMesa('normal', () => '"1"');
+    await act(async () => lecturas[0]!.traer(estadoCon('Primero'), '"1"'));
+    act(() => lineas.avisar('"2"')); // la del canal, que tarda
+    expect(lecturas).toHaveLength(2);
+    const releida = pedir(h);
+    await act(async () => lecturas[2]!.traer(estadoCon('Lo último'), '"3"'));
+    await releida;
+    act(() => lineas.avisar('"3"')); // ya se tiene: no pide nada
+    await act(async () => lecturas[1]!.traer(estadoCon('De antes'), '"2"'));
+    expect(aliasPintado(h)).toBe('De antes');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(500)));
+    expect(lecturas).toHaveLength(4);
+    expect(lecturas[3]!.esperada).toBe('"3"');
+    await act(async () => lecturas[3]!.traer(estadoCon('Lo último'), '"3"'));
+    expect(aliasPintado(h)).toBe('Lo último');
   });
 
   // @ac AC-31.14
