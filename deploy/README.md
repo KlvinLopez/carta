@@ -849,7 +849,7 @@ Documentación oficial leída el **22 de diciembre de 2026**. Encender algo de e
 | **Al restaurar, ¿la base de antes queda igual?** | Sí: siempre a una base vacía | Sí con **Restore into new service**. Con **Restore** a secas, no | Sí: siempre crea un servicio nuevo |
 | **Sobrevive a que se borre el disco, el servicio o el proyecto** | **Sí** | No | Sin aclarar |
 | **Hace falta** | Computadora con Docker, llave de `age` | Sólo el panel | Sólo el panel |
-| **Plan** | Cualquiera | Nacen encendidas en Pro; en Hobby, sin aclarar si se pueden encender | Sin aclarar |
+| **Plan** | Cualquiera | Nacen encendidas en Pro; en los demás planes no nacen encendidas, y no aclara si se pueden encender (releído el 25 de diciembre de 2026; ese día el panel de Calvin no enseñaba horarios) | Sin aclarar |
 | **Costo** | 0 en R2 hoy: 77 archivos de 0.2 MB (staging, 19 de diciembre) caben en los [10 GB gratuitos](../docs/plan/02_Arquitectura_v1.md); con la base grande, [`restauraciones.md` §5](../docs/plan/perf/restauraciones.md) | Como el disco: [0.15 USD por GB al mes](https://docs.railway.com/pricing/plans), y sólo se guarda lo que cambia | El almacenamiento, a [0.015 USD por GB al mes](https://docs.railway.com/storage-buckets/billing), y la salida de red de la base hacia él, a 0.05 USD por GB. Una base sin movimiento, «casi gratis» |
 
 **Se complementan:** A y B vuelven sin terminal; R2 es el único que no vive dentro de Railway.

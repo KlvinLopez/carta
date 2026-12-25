@@ -153,7 +153,7 @@ Nombre, `slug`, dirección, teléfono, correo del negocio, logo, tema, horario y
 
 | Tercero | Qué trata | País / región | Qué cubre el repositorio | Fuente |
 |---|---|---|---|---|
-| **Railway** (hospedaje de la API, de PostgreSQL y del servicio de respaldo) | Toda la base: órdenes, alias, notas, personal (hash de PIN), operadores | **[supuesto]** región de los servidores: no está en el repositorio. ADR-015 dice «sin región en México» | ADR-015; [02 §11](../plan/02_Arquitectura_v1.md); `deploy/railway/README.md` | ADR-015 |
+| **Railway** (hospedaje de la API, de PostgreSQL y del servicio de respaldo) | Toda la base: órdenes, alias, notas, personal (hash de PIN), operadores | **California, Estados Unidos** («US West», leído por Calvin en el panel de Railway el 25 de diciembre de 2026). ADR-015 dice «sin región en México» | ADR-015; [02 §11](../plan/02_Arquitectura_v1.md); `deploy/railway/README.md` | ADR-015 |
 | **Cloudflare** (DNS, TLS, caché del menú, límites de tasa, protección) | Todo el tráfico HTTP: **ve la IP del cliente y las rutas** | Global | ADR-012 punto 2; 02 §12 («Cloudflare y Caddy guardan IPs 30 días para investigar abusos») | ADR-012; [02 §12](../plan/02_Arquitectura_v1.md) |
 | **Cloudflare R2** (almacenamiento S3 compatible) | Fotos de platillos (públicas), PDF de la carta (bucket privado), **respaldos de la base cifrados con `age`** | Oeste de Norteamérica (`WNAM`), sin jurisdicción fijada; leído por la API de Cloudflare el 24 de diciembre de 2026 en los cuatro buckets. R2 no garantiza el país exacto | ADR-012, ADR-007; [05 §4](../plan/05_Operacion.md) | `app/core/config.py` (`R2_*`) |
 | **Firebase Authentication (Google)** | Correo, nombre y credenciales del operador; el inicio de sesión ocurre en el navegador del operador | EE. UU. y global [supuesto] | `app/core/firebase.py`; CLAUDE.md (T-1.2, T-1.10) | `app/core/config.py` (`FIREBASE_PROJECT_ID`) |
@@ -210,9 +210,9 @@ Nombre, `slug`, dirección, teléfono, correo del negocio, logo, tema, horario y
 
 | # | Hueco | Cómo se obtiene |
 |---|---|---|
-| H1 | Región y país de los servidores de Railway (el de R2 ya está arriba: `WNAM`) | Panel de Railway (Calvin, paso P7) |
-| H2 | Retención real de los registros de Railway y de los registros con IP de Cloudflare (¿30 días?) | Documentación del plan contratado y el panel; anotar plan y fecha. Cloudflare es el plan *Free* (leído por su API el 24 de diciembre de 2026); el de Railway lo dice Calvin (paso P7) |
-| H3 | Sentry: **contestado por Calvin el 19 de diciembre de 2026: se enciende**, en la API y en la PWA, con T-4.2. **Escrito el 19 de diciembre de 2026** (§5, fila de Sentry, y aviso §5). **Queda por confirmar la región** que Calvin elija al crear la organización, y que el proyecto tenga activada la opción de no guardar IP (paso P8 del registro de decisiones) | Código de T-4.2 y `deploy/railway/README.md` |
+| H1 | **Contestado el 25 de diciembre de 2026:** los servidores de Railway están en California, Estados Unidos (el de R2 ya está arriba: `WNAM`) | Panel de Railway (Calvin) |
+| H2 | Retención real de los registros de Railway y de los registros con IP de Cloudflare (¿30 días?) | Documentación del plan contratado y el panel; anotar plan y fecha. Cloudflare es el plan *Free* (leído por su API el 24 de diciembre de 2026); el de Railway lo dice Calvin (paso P7). Los registros de Railway duran 3 días en Free, 7 en Hobby y 30 en Pro ([railway.com/pricing](https://railway.com/pricing), «Log history», leído el 25 de diciembre de 2026) |
+| H3 | Sentry: **contestado por Calvin el 19 de diciembre de 2026: se enciende**, en la API y en la PWA, con T-4.2. **Escrito el 19 de diciembre de 2026** (§5, fila de Sentry, y aviso §5). **Región: Estados Unidos** (Calvin, 25 de diciembre de 2026). Queda por confirmar que el proyecto tenga activada la opción de no guardar IP (paso P8 del registro de decisiones) | Código de T-4.2 y `deploy/railway/README.md` |
 | H4 | Si Anthropic retiene el PDF y por cuánto tiempo, según el contrato de API vigente | Términos de la API y del acuerdo de datos de Anthropic (fuente primaria y fecha) |
 | H5 | ~~Si el correo del operador se copia fuera de Firebase~~ **Cerrado:** el servidor no lo guarda (§4.3); sigue pasando por el navegador (§4.3 bis) | — |
 | H6 | Retención de `llamada_mesero` y de `marca_ciclo` | Decisión de Calvin; hoy 03 §7 no las lista |
