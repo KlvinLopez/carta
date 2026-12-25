@@ -534,8 +534,21 @@ def test_en_rojo_no_se_guardan_tiempos(proyecto: Callable[..., Path], tmp_path: 
         (["tests/test_a.py::test_uno"], "uv run pytest ruta::prueba"),
         (["--plazo", "0"], "--plazo debe ser mayor que 0"),
         (["--grupos", "0"], "--grupos debe ser 1 o más"),
+        (["--parte", "3/2"], "se esperaba K/N"),
+        (["--parte", "0/2"], "se esperaba K/N"),
+        (["--parte", "1/2", "tests"], "--parte reparte la suite entera"),
+        (["--reunir", "partes", "--parte", "1/2"], "--reunir sólo junta informes"),
     ],
-    ids=["destino_no_json", "prueba_suelta", "plazo_cero", "cero_grupos"],
+    ids=[
+        "destino_no_json",
+        "prueba_suelta",
+        "plazo_cero",
+        "cero_grupos",
+        "parte_de_mas",
+        "parte_cero",
+        "parte_con_rutas",
+        "reunir_con_parte",
+    ],
 )
 def test_el_uso_incorrecto_sale_con_2_sin_tocar_nada(
     proyecto: Callable[..., Path],
@@ -792,23 +805,170 @@ def test_la_cobertura_de_la_suite_cuenta_tambien_tras_saltar_de_greenlet() -> No
 
 
 # ---------------------------------------------------------------------------
+# Las partes: una máquina cada una, y quien las junta (T-4.74)
+# ---------------------------------------------------------------------------
+
+
+def en_partes(raiz: Path, tmp_path: Path, de: int, *argumentos: str) -> list[int]:
+    """Corre las `de` partes, cada una en su carpeta bajo `partes/`."""
+    return [
+        correr(raiz, tmp_path / "partes" / str(n), "--parte", f"{n}/{de}", *argumentos)
+        for n in range(1, de + 1)
+    ]
+
+
+def reunir(raiz: Path, tmp_path: Path) -> int:
+    partes = str(tmp_path / "partes")
+    return correr(raiz, tmp_path / "junta", "--reunir", partes)
+
+
+def informe(tmp_path: Path, parte: int) -> dict[str, Any]:
+    ruta = tmp_path / "partes" / str(parte) / guion.INFORME_DE_PARTE
+    return json.loads(ruta.read_text(encoding="utf-8"))
+
+
+def rehacer(tmp_path: Path, parte: int, **cambios: object) -> None:
+    ruta = tmp_path / "partes" / str(parte) / guion.INFORME_DE_PARTE
+    ruta.write_text(json.dumps({**informe(tmp_path, parte), **cambios}), encoding="utf-8")
+
+
+def test_las_partes_se_reparten_la_suite_entera_y_la_junta_cuadra_por_id(
+    proyecto: Callable[..., Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raiz = proyecto({f"tests/test_{letra}.py": VERDE for letra in "abcde"})
+
+    assert en_partes(raiz, tmp_path, 2) == [0, 0]
+    assert reunir(raiz, tmp_path) == 0
+
+    uno, dos = informe(tmp_path, 1), informe(tmp_path, 2)
+    assert uno["recogidas"] == dos["recogidas"] and len(uno["recogidas"]) == 10
+    assert uno["corridas"] and dos["corridas"]
+    assert sorted(uno["corridas"] + dos["corridas"]) == sorted(uno["recogidas"])
+    assert "recogidas 10 · corridas 10" in capsys.readouterr().out
+
+
+def test_lo_que_corre_solo_va_en_una_sola_parte(
+    proyecto: Callable[..., Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(guion, "EN_SOLITARIO", {"tests/test_c.py": "plazos"})
+    raiz = proyecto({f"tests/test_{letra}.py": VERDE for letra in "abc"})
+
+    assert en_partes(raiz, tmp_path, 2) == [0, 0]
+    assert reunir(raiz, tmp_path) == 0
+
+
+def test_una_parte_con_una_prueba_rota_pone_en_rojo_la_parte_y_la_junta(
+    proyecto: Callable[..., Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raiz = proyecto({"tests/test_a.py": VERDE, "tests/test_rota.py": ROTA})
+
+    assert sorted(en_partes(raiz, tmp_path, 2)) == [0, 1]
+    capsys.readouterr()
+
+    assert reunir(raiz, tmp_path) == 1
+    assert "terminó en rojo" in capsys.readouterr().out
+
+
+def test_sin_una_de_las_partes_la_junta_es_roja(
+    proyecto: Callable[..., Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raiz = proyecto({"tests/test_a.py": VERDE, "tests/test_b.py": VERDE})
+    assert correr(raiz, tmp_path / "partes" / "1", "--parte", "1/2") == 0
+    capsys.readouterr()
+
+    assert reunir(raiz, tmp_path) == 1
+
+    salida = capsys.readouterr().out
+    assert "llegaron 1/2" in salida
+    assert "faltan 2 prueba(s) que se recogieron" in salida
+
+
+def test_sin_ningun_informe_la_junta_es_roja(
+    proyecto: Callable[..., Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raiz = proyecto({"tests/test_a.py": VERDE})
+    (tmp_path / "partes").mkdir()
+
+    assert reunir(raiz, tmp_path) == 1
+    assert "no hay ningún parte.json" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("campo", "mensaje"),
+    [
+        ("corridas", "faltan 1 prueba(s) que se recogieron"),
+        ("recogidas", "las partes no recogieron las mismas pruebas"),
+    ],
+)
+def test_una_prueba_que_ninguna_parte_corrio_o_recogio_es_rojo(
+    proyecto: Callable[..., Path],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    campo: str,
+    mensaje: str,
+) -> None:
+    raiz = proyecto({f"tests/test_{letra}.py": VERDE for letra in "abcd"})
+    assert en_partes(raiz, tmp_path, 2) == [0, 0]
+    rehacer(tmp_path, 2, **{campo: informe(tmp_path, 2)[campo][:-1]})
+    capsys.readouterr()
+
+    assert reunir(raiz, tmp_path) == 1
+    assert mensaje in capsys.readouterr().out
+
+
+def test_la_cobertura_de_las_partes_se_suma(
+    proyecto: Callable[..., Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raiz = proyecto(
+        {
+            "app/__init__.py": "",
+            "app/modulo.py": "def uno():\n    return 1\n\n\ndef dos():\n    return 2\n",
+            "tests/test_a.py": "from app.modulo import uno\n\n\ndef test_uno():\n    assert uno()\n",
+            "tests/test_b.py": "from app.modulo import dos\n\n\ndef test_dos():\n    assert dos()\n",
+        }
+    )
+    assert en_partes(raiz, tmp_path, 2, "--cobertura") == [0, 0]
+    capsys.readouterr()
+
+    assert reunir(raiz, tmp_path) == 0
+    tabla = capsys.readouterr().out.split("===== Cobertura combinada =====")[1]
+    total = next(linea for linea in tabla.splitlines() if linea.startswith("TOTAL"))
+    assert total.split()[1:] == ["4", "0", "100%"]
+
+    (tmp_path / "partes" / "2" / "cobertura_total").unlink()
+    assert reunir(raiz, tmp_path) == 1
+    assert "alguna parte no dejó su cobertura" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
 # La CI usa el guion y la regla de `master` sigue encontrando sus trabajos
 # ---------------------------------------------------------------------------
 
 
 # Trabajos que ya existen en la CI y que la regla de `master` todavía no exige: los añade Calvin en el panel (T-4.34).
 SIN_EXIGIR_TODAVIA = {"Guiones de Chromium (verificar-*)", "Guiones de WebKit (verificar-*)"}
+# Las partes de un trabajo exigido: no se exigen una a una porque el que lleva el nombre las mira.
+PARTES_DE_UN_EXIGIDO = {"Pruebas, parte ${{ matrix.parte }} de 2"}
+NOMBRE_DE_LA_PUERTA = "Lint, tipos, pruebas y auditoría"
+
+
+def _ci() -> dict[str, Any]:
+    return yaml.safe_load((RAIZ / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
 
 
 def test_la_ci_corre_el_guion_con_cobertura_y_no_cambia_ningun_nombre_de_trabajo() -> None:
-    ci = yaml.safe_load((RAIZ / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
-    pasos = ci["jobs"]["calidad"]["steps"]
-    ordenes = [p["run"] for p in pasos if "pruebas_en_grupos.py" in p.get("run", "")]
-    assert ordenes == ["uv run python scripts/pruebas_en_grupos.py --cobertura"]
+    ci = _ci()
+    partes = ci["jobs"]["pruebas"]
+    ordenes = [p["run"] for p in partes["steps"] if "pruebas_en_grupos.py" in p.get("run", "")]
+    assert len(ordenes) == 1
+    assert ordenes[0].startswith("uv run python scripts/pruebas_en_grupos.py --cobertura ")
+    assert "--parte ${{ matrix.parte }}/2" in ordenes[0]
+    assert partes["strategy"]["matrix"]["parte"] == [1, 2]
+    assert partes["strategy"]["fail-fast"] is False
     assert ci["env"]["ENTORNO"] == "pruebas"
     # Un grupo colgado y el solitario detrás se cortan antes de que GitHub corte el trabajo, con
     # 120 s para todo lo demás.
-    limite = ci["jobs"]["calidad"]["timeout-minutes"] * 60
+    limite = partes["timeout-minutes"] * 60
     assert guion.PLAZO_GRUPO_S + guion.PLAZO_SOLITARIO_S + 120 <= limite
 
     regla = json.loads(
@@ -821,9 +981,48 @@ def test_la_ci_corre_el_guion_con_cobertura_y_no_cambia_ningun_nombre_de_trabajo
         for c in r["parameters"]["required_status_checks"]
     }
     nombres = {trabajo["name"] for trabajo in ci["jobs"].values()}
-    assert nombres == exigidos | SIN_EXIGIR_TODAVIA
+    assert nombres == exigidos | SIN_EXIGIR_TODAVIA | PARTES_DE_UN_EXIGIDO
     # La excepción se borra el día que la regla lo exija.
     assert not (exigidos & SIN_EXIGIR_TODAVIA)
+
+
+def test_el_trabajo_exigido_corre_siempre_y_es_rojo_si_alguna_parte_no_quedo_bien() -> None:
+    """Para la regla de `master`, un trabajo saltado por `needs` cuenta como pasado: el que lleva
+    el nombre exigido corre siempre y es él quien mira a sus partes (T-4.74)."""
+    ci = _ci()
+    puerta = ci["jobs"]["calidad"]
+    assert puerta["name"] == NOMBRE_DE_LA_PUERTA
+    assert puerta["needs"] == ["pruebas"]
+    assert puerta["if"] == "${{ always() }}"
+    primero = puerta["steps"][0]
+    assert primero["env"]["RESULTADO"] == "${{ needs.pruebas.result }}"
+    assert 'test "$RESULTADO" = "success"' in primero["run"]
+    # Y junta lo que corrió cada parte.
+    ordenes = [p["run"] for p in puerta["steps"] if "pruebas_en_grupos.py" in p.get("run", "")]
+    assert len(ordenes) == 1 and "--reunir " in ordenes[0]
+    for trabajo in (puerta, ci["jobs"]["pruebas"]):
+        assert "continue-on-error" not in trabajo
+        assert not any("continue-on-error" in p for p in trabajo["steps"])
+    assert not any("if" in p for p in puerta["steps"])
+
+
+@pytest.mark.parametrize(
+    "resultado",
+    ["failure", "cancelled", "skipped", ""],
+    ids=["fallo", "cancelada", "saltada", "sin"],
+)
+def test_la_puerta_de_la_ci_falla_con_cualquier_resultado_que_no_sea_exito(resultado: str) -> None:
+    guion_de_shell = _ci()["jobs"]["calidad"]["steps"][0]["run"]
+
+    def salida(valor: str) -> int:
+        return subprocess.run(
+            ["bash", "-eo", "pipefail", "-c", guion_de_shell],
+            env={**os.environ, "RESULTADO": valor},
+            capture_output=True,
+        ).returncode
+
+    assert salida(resultado) != 0
+    assert salida("success") == 0
 
 
 def test_el_trabajo_de_webkit_corre_los_guiones_en_webkit_y_nada_lo_anula() -> None:

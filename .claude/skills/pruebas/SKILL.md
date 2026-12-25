@@ -214,9 +214,11 @@ uv run python scripts/verificar_trazabilidad.py --tarea T-x.y --estricto
 
 ```bash
 uv run python scripts/pruebas_en_grupos.py               # la suite entera
-uv run python scripts/pruebas_en_grupos.py --cobertura   # como la CI
+uv run python scripts/pruebas_en_grupos.py --cobertura   # con cobertura
 uv run python scripts/pruebas_en_grupos.py tests/unit    # acotada a archivos o carpetas
 ```
+
+**En la CI va en dos máquinas** (T-4.74): los trabajos «Pruebas, parte 1 de 2» y «parte 2 de 2» corren `--parte K/2` (cada uno recoge la suite entera y corre la mitad por peso), y «Lint, tipos, pruebas y auditoría», el que exige la regla de `master`, las junta con `--reunir`: corre siempre y es rojo si una parte falló, se canceló o se saltó, o si la unión de lo corrido no es, por id, lo recogido. El porqué de un rojo está en el trabajo de la parte. Lint, tipos y la vigilancia de `app/services/` corren en la parte 1. En local no hacen falta las partes.
 
 Lanzada con `&` desde `sh` (o `nohup sh -c '…' &`), la suite hereda SIGINT ignorado y las dos pruebas `[atiende_sigint]` de `test_pruebas_en_grupos.py` fallan sin que nada esté roto: compruébalas en primer plano (T-4.6).
 
@@ -225,8 +227,9 @@ Lanzada con `&` desde `sh` (o `nohup sh -c '…' &`), la suite hereda SIGINT ign
 - **La suma se cuadra por id:** un `parametrize` con valores al azar o con la hora (un token, un `uuid4()`) necesita `ids=` fijos; sin ellos el paso sale en rojo y lo dice.
 - **Los otros grupos usan el mismo servidor de PostgreSQL:** una prueba que mire `pg_locks` o `pg_stat_activity` filtra por `datname = current_database()` o por `pid` (la columna `database` de `pg_locks` viene vacía en las esperas de `transactionid`: une por `pid`).
 - **Dos servidores en una prueba piden sus puertos a la vez** (`_puertos_libres(2)` de `test_avisos_dos_workers.py`, 23 de diciembre): pedidos de uno en uno el sistema puede repetirlo, el segundo muere y el primero contesta por los dos. Comprueba además que cada dirección la contesta su propio proceso.
+- **Una prueba de «no sale nada hasta tal plazo» lleva su propio reloj, no `sleep` y márgenes** (T-4.74): `avisos.flujo` admite `reloj`, y `_RelojDeLaLinea` de `test_linea_comensal.py` lo pone en la mano de la prueba. Para reproducir una prueba que sólo falla en la CI, no basta con ocupar los núcleos (un proceso que duerme y despierta se cuela): limita la CPU del proceso de pytest con un *cgroup* (`cpu.cfs_quota_us` al 2.5 % reprodujo en 4 intentos lo que 40 corridas con la máquina llena no).
 - **Lo que no aguanta compañía corre solo y al final:** `EN_SOLITARIO`, cada archivo con su motivo (hoy `test_avisos_dos_workers.py`: arranca uvicorn con un plazo de 30 s). Un archivo que falle sólo acompañado entra ahí; nunca se le afloja el plazo ni se salta.
-- **Cada grupo tiene un plazo** (15 min; el solitario, 4; con menos grupos crece en proporción): el que lo pasa se detiene, su salida se imprime entera con la última prueba anotada y el paso sale en rojo. En una máquina lenta, `--plazo <segundos>`.
+- **Cada grupo tiene un plazo** (20 min; el solitario, 4; con menos grupos crece en proporción): el que lo pasa se detiene, su salida se imprime entera con la última prueba anotada y el paso sale en rojo. En una máquina lenta, `--plazo <segundos>`.
 - Un archivo suelto o una mutación se siguen corriendo con `uv run pytest <archivo>`.
 - **La cobertura mide con `core = "sysmon"` y `concurrency = ["thread"]`** (`pyproject.toml`): casi no cuesta tiempo y no pierde líneas tras un `await` de SQLAlchemy. Con el trazador de siempre la suite tarda cerca de un 65 % más y hace falta `["thread", "greenlet"]`: sin eso `correcciones.py` salía en 35 % y estaba en 99 % (T-4.35). Un `COVERAGE_RCFILE` propio trae esas dos líneas.
 - **El PostgreSQL local confía en `127.0.0.1`:** una contraseña mala conecta igual. Para probar un fallo de base usa un puerto cerrado o un rol que no exista.
@@ -463,7 +466,7 @@ async with async_session() as s:
 ## Una ruta nueva del panel y un restaurante apagado (trampas de T-4.47)
 
 - **Una ruta nueva de `/admin` entra en cuatro listas cerradas,** y las pruebas de tu tarea no las tocan: `RUTAS_T_x_y` en `tests/unit/test_contrato_ciclo.py`, `DEPENDENCIAS_DEL_OPERADOR` e `IDS_DE_RECURSO` en `tests/integration/test_auth_admin.py` (la dependencia que resuelve el id termina en `_del_operador`, `_del_propietario` o `_del_restaurante`) y los ids o `SIN_ID` de `tests/integration/test_aislamiento.py`. **La dirección no puede llevar `cobr`, `repart`, `report`, `liquid`, `pagar` ni `propinas`** (guarda de AC-37.9: `liberadas-sin-cobrar` quedó en `liberadas-sin-pago`; el `-k` de un brief no corre `tests/unit/` y sale hasta la suite completa). Si el módulo importa `ROLES_DUENO`, también las dos de `test_admin_pedidos.py`. Corre los cuatro archivos antes que la suite: `uv run pytest tests/unit/test_contrato_ciclo.py tests/integration/test_auth_admin.py tests/integration/test_aislamiento.py tests/integration/test_admin_pedidos.py`.
-- **Una ruta nueva pide `scripts/probar_contrato.py` antes de darla por hecha (T-4.64):** la suite no la sustituye (unos 7 min; la receta, al principio del guion). **Un segmento fijo va antes que su hermano `/{id}`** (`/aparatos/pase` antes que `/aparatos/{aparato_id}`): detrás, el 405 lo contesta la otra ruta y anuncia un `Allow` que no es el suyo.
+- **Una ruta nueva pide `scripts/probar_contrato.py` antes de darla por hecha (T-4.64):** la suite no la sustituye (la receta, al principio del guion; la pasada con cookie reparte sus peticiones entre 8 comensales para no frenarse en el límite de 120 por minuto, y sale en rojo ante un 401 o un 429 de la puerta, T-4.74). **Un segmento fijo va antes que su hermano `/{id}`** (`/aparatos/pase` antes que `/aparatos/{aparato_id}`): detrás, el 405 lo contesta la otra ruta y anuncia un `Allow` que no es el suyo.
 - **Al endurecer el filtro de una función que usan varios, busca la rama que venía detrás.** `aparatos.aprobar` miraba `activo` aparte y contestaba 409; con el filtro nuevo contestaba antes 404 y esa rama ya no corría nunca. La prueba vieja lo dijo: antes de cambiarle el código esperado, llama al servicio y mira quién contesta.
 - **«No cambió ni una fila de lo demás»** se prueba con `huella(sesion, sin={...})` de `tests/huella_pruebas.py`: cuenta y resume cada tabla de la base, así que una tabla nueva entra sola.
 - **Sentry cuenta una vez la misma excepción repetida.** Un doble que lanza siempre el mismo objeto esconde el segundo evento: crea uno por llamada.

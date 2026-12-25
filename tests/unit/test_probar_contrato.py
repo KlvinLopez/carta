@@ -98,3 +98,41 @@ def test_una_pasada_que_no_llego_a_la_api_no_vale(
     ]
     informe.write_text(json.dumps({"log": {"entries": entradas}}), encoding="utf-8")
     assert pc.llego_a_la_api(informe) is llego
+
+
+def test_las_cookies_se_turnan_en_cada_caso() -> None:
+    """T-4.74: un solo comensal cabe en 120 por minuto; ocho, por turnos, no frenan la pasada."""
+
+    class Caso:
+        def __init__(self, cabeceras: dict[str, str] | None) -> None:
+            self.headers = cabeceras
+
+    antes_de_llamar = pc.turno_de_cookies(["a=1", "a=2"])
+    casos = [Caso(None), Caso({"Idempotency-Key": "k"}), Caso({"Cookie": "inventada"})]
+    for caso in casos:
+        antes_de_llamar(None, caso, {})
+
+    assert [caso.headers for caso in casos] == [
+        {"Cookie": "a=1"},
+        {"Idempotency-Key": "k", "Cookie": "a=2"},
+        {"Cookie": "a=1"},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("estado", "codigo", "vale"),
+    [
+        (200, "", True),
+        (401, "SESION_INVALIDA", False),
+        (429, "DEMASIADAS_PETICIONES", False),
+        (429, "LLAMADA_RECIENTE", True),  # un 429 del dominio sí es una respuesta probada
+    ],
+)
+def test_una_pasada_con_cookie_que_la_puerta_rechazo_no_vale(
+    tmp_path: Path, estado: int, codigo: str, vale: bool
+) -> None:
+    informe = tmp_path / "pasada.har"
+    texto = json.dumps({"error": {"codigo": codigo}})
+    respuesta = {"status": estado, "content": {"text": texto}}
+    informe.write_text(json.dumps({"log": {"entries": [{"response": respuesta}]}}), "utf-8")
+    assert pc.sin_rechazos_de_la_puerta(informe) is vale
