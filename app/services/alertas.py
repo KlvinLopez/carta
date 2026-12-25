@@ -100,8 +100,9 @@ dados, el correo que quizá salió y el resumen a Carta, que con un líder nuevo
 
 **Un servicio de notificaciones que falla** no detiene a los demás: cada uno tiene su turno, y al que deja
 vencer `PLAZOS_VENCIDOS_SEGUIDOS` plazos seguidos no se le llama más en esa revisión. El restaurante al que por
-eso, o por falta de tiempo, no se le llamó a nadie va primero en la siguiente. Del personal sólo **cuenta como
-que puede recibir** aquel cuyo servicio aceptó el aviso, o que ya lo enseñó: si no hay ninguno, le suena ya al
+eso, o por falta de tiempo, no se le llamó a nadie, o no se le llamó al dueño, va en la siguiente delante de los
+que sí tuvieron su turno completo, y detrás de los que no se alcanzaron. Del personal sólo **cuenta como que
+puede recibir** aquel cuyo servicio aceptó el aviso, o que ya lo enseñó: si no hay ninguno, le suena ya al
 dueño. Es un evento por servicio y qué contestó, una vez por hora, al cerrar los envíos, con cuántos fueron y
 sin decir de quién; el de un servicio que dejó de contestar va aparte del de un plazo suelto. Un 401 o un 403
 no borra ningún teléfono (sólo un 404 o un 410, en `telefonos_comun.repartir`). A quien contesta `Retry-After`
@@ -1071,8 +1072,8 @@ class Vigilante:
         self._reloj = reloj
         # Todo lo que sigue es memoria del proceso, con el reloj monótono (ver la cabecera del módulo).
         self._en_el_log: dict[UUID, float] = {}  # comanda → cuándo quedó en el log
-        # Cuándo tuvo su último turno de notificaciones cada restaurante.
-        self._con_turno: dict[UUID, float] = {}
+        # El último turno de notificaciones de cada restaurante: cuándo, y si fue completo (`_notificar`).
+        self._con_turno: dict[UUID, tuple[float, bool]] = {}
         # Huella de la dirección de un teléfono → hasta cuándo pidió esperar su servicio.
         self._esperan: dict[str, float] = {}
         # Servicio y qué contestó → cuándo se dio su evento.
@@ -1196,9 +1197,12 @@ class Vigilante:
         if self.mensajero is None:
             ronda.telefonos = dict.fromkeys(restaurantes, Telefonos.NINGUNO)
             return
-        corte = self._reloj() + PLAZO_DE_LAS_NOTIFICACIONES_S
+        empezo = self._reloj()
+        corte = empezo + PLAZO_DE_LAS_NOTIFICACIONES_S
         conducto = _Conducto(self.mensajero, self, corte)
-        en_orden = sorted(restaurantes, key=lambda r: self._con_turno.get(r, float("-inf")))
+        en_orden = sorted(
+            restaurantes, key=lambda r: self._con_turno.get(r, (float("-inf"), False))
+        )
         cola = iter(en_orden)
 
         async def atender() -> None:
@@ -1206,8 +1210,11 @@ class Vigilante:
                 restaurante_id = next(cola, None)
                 if restaurante_id is None:
                     return
-                if await self._su_turno(restaurante_id, conducto, ronda):
-                    self._con_turno[restaurante_id] = self._reloj()
+                completo = await self._su_turno(restaurante_id, conducto, ronda)
+                # Con `empezo`, en la siguiente va delante de los que sí lo tuvieron en ésta y detrás de los
+                # que no se alcanzaron: sin anotarlo iría siempre primero, y uno que gasta todo el tiempo
+                # dejaría fuera a los demás.
+                self._con_turno[restaurante_id] = (self._reloj() if completo else empezo, completo)
 
         await asyncio.gather(*(atender() for _ in range(min(A_LA_VEZ, len(en_orden)))))
         self._decir_que_fallo(conducto)
@@ -1220,18 +1227,22 @@ class Vigilante:
             )
 
     async def _su_turno(self, restaurante_id: UUID, conducto: _Conducto, ronda: _Ronda) -> bool:
-        """Regresa si lo tuvo: al que no se le llamó a nadie, por falta de tiempo o porque su servicio no
-        contesta, le toca primero en la siguiente revisión."""
-        contestaron: set[Que] = set()
+        """Regresa si lo tuvo completo: no si, por falta de tiempo o porque su servicio no contesta, no se le
+        llamó a nadie **o no se le llamó al dueño**. El personal va antes y puede gastar el tiempo de los dos:
+        haberle llamado a él no basta."""
+        contestaron: list[set[Que]] = []
         for quien, avisar in (("al personal", self._al_personal), ("al dueño", self._al_dueno)):
+            suyos: set[Que] = set()
             try:
-                contestaron |= await avisar(restaurante_id, conducto, ronda)
+                suyos = await avisar(restaurante_id, conducto, ronda)
             except Exception as error:
                 # Si fue al personal, no se sabe si alguien la recibió: ante la duda, al dueño.
                 ronda.al_dueno_ya.add(restaurante_id)
                 que = f"falló la notificación {quien} del restaurante {restaurante_id}"
                 self._fallo_del_camino(ronda, que, error, restaurante_id)
-        return contestaron != {Que.NO_SE_LLAMO}
+            contestaron.append(suyos)
+        personal, dueno = contestaron
+        return {Que.NO_SE_LLAMO} not in (dueno, personal | dueno)
 
     async def _al_personal(
         self, restaurante_id: UUID, conducto: _Conducto, ronda: _Ronda
@@ -1439,7 +1450,7 @@ class Vigilante:
         ahora = self._reloj()
         limite = ahora - VENTANA_MAXIMA_HORAS * 3600
         self._en_el_log = {c: t for c, t in self._en_el_log.items() if t > limite}
-        self._con_turno = {r: t for r, t in self._con_turno.items() if t > limite}
+        self._con_turno = {r: t for r, t in self._con_turno.items() if t[0] > limite}
         self._esperan = {h: hasta for h, hasta in self._esperan.items() if hasta > ahora}
         limite = ahora - VENTANA_DEL_TOPE_S
         for correos in (*self._correos.values(), *self._por_cuenta.values()):

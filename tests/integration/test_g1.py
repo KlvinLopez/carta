@@ -585,9 +585,10 @@ async def test_la_memoria_de_g1_olvida_lo_que_pasa_de_la_ventana(
     vigilantes.append(v)
     vieja, reciente = uuid4(), uuid4()
     v._en_el_log = {vieja: 1000.0}
-    v._con_turno = {vieja: 1000.0}
+    v._con_turno = {vieja: (1000.0, True)}
     reloj["t"] += alertas.VENTANA_MAXIMA_HORAS * 3600 - 10
-    v._en_el_log[reciente] = v._con_turno[reciente] = reloj["t"]
+    v._en_el_log[reciente] = reloj["t"]
+    v._con_turno[reciente] = (reloj["t"], True)
     v._esperan = {"ya": reloj["t"] + 10, "todavía": reloj["t"] + 30}
     v._respuestas_con_evento = {"apple: 403": reloj["t"] - alertas.PAUSA_DEL_EVENTO_S}
     reloj["t"] += 20  # la vieja ya pasó de la ventana; la reciente no

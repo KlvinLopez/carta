@@ -445,6 +445,53 @@ async def test_quien_se_quedo_sin_tiempo_no_cuenta_como_que_puede_recibir(sala: 
     assert sala.sonaron(viejo, marisol, lupe)[2] is True
 
 
+@pytest.mark.ac("AC-45.12")
+async def test_un_servicio_lento_no_deja_siempre_al_mismo_dueno_sin_sonar(sala: Sala) -> None:
+    """Apple contesta, pero tarda 16 s: el tiempo alcanza para un dueño por revisión. Al que se quedó sin él le
+    toca primero en la siguiente, aunque a su personal sí se le haya llamado."""
+    lugares = [await sala.restaurante() for _ in range(2)]
+    iphones = [await sala.en_turno(r, "iphone") for r in lugares]
+    duenos = [(await sala.dueno(r))[0] for r in lugares]
+    for r in lugares:
+        await sala.comanda(r, minutos=30)
+
+    async def tarda(peticion: httpx.Request) -> None:
+        if str(peticion.url) in {n.destino for n in iphones}:
+            sala.reloj["t"] += 16
+
+    sala.push.al_llegar = tarda
+    veces = []
+    for _ in range(4):
+        await sala.revisa()
+        veces.append(tuple(sala.sonaron(*iphones, *duenos)[2:]))
+        await sala.pasan(5)
+    assert sorted(veces[:2]) == sorted(veces[2:]) == [(False, True), (True, False)]
+
+
+async def test_uno_que_gasta_todo_el_tiempo_no_deja_fuera_a_los_demas(sala: Sala) -> None:
+    """El personal de cada uno se lleva la revisión entera. A ningún dueño se le alcanza a llamar, pero los dos
+    restaurantes se turnan: no va siempre primero el que se quedó a medias."""
+    lugares = [await sala.restaurante() for _ in range(2)]
+    aparatos = [[await sala.en_turno(r, "iphone") for _ in range(2)] for r in lugares]
+    duenos = [(await sala.dueno(r))[0] for r in lugares]
+    for r in lugares:
+        await sala.comanda(r, minutos=30)
+
+    async def tarda(_peticion: httpx.Request) -> None:
+        sala.reloj["t"] += 16
+
+    sala.push.al_llegar = tarda
+    veces = []
+    for _ in range(4):
+        await sala.revisa()
+        uno, otro, *_ = zip(
+            *[iter(sala.sonaron(*aparatos[0], *aparatos[1], *duenos))] * 2, strict=True
+        )
+        veces.append((any(uno), any(otro)))
+        await sala.pasan(5)
+    assert sorted(veces[:2]) == sorted(veces[2:]) == [(False, True), (True, False)]
+
+
 @pytest.mark.ac("AC-45.33")
 async def test_si_falla_el_envio_al_personal_al_dueno_le_suena_ya(
     sala: Sala, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
