@@ -1,6 +1,7 @@
 /* Las cuentas de hoy y de la semana, arriba del menú. Mismo ancho que la lista (Menu.module.css). */
 .tarjeta {
   max-width: 760px;
+  container-type: inline-size;
 }
 
 .tabla {
@@ -40,6 +41,33 @@
   font-size: clamp(1.25rem, 6vw, 1.625rem);
   line-height: 1.2;
   color: var(--vino);
+}
+
+/* Tarjeta angosta o letra grande (el `rem` de aquí crece con ella): las cuatro columnas no caben. Hoy y la semana
+   quedan lado a lado y cada cuenta lleva su nombre encima. Con la letra normal, a 390 px sigue la tabla (T-4.88). */
+@container (max-width: 19.5rem) {
+  .tabla {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tabla thead,
+  .tabla tbody,
+  .tabla tr {
+    display: contents;
+  }
+  .tabla thead td {
+    display: none;
+  }
+  .tabla thead th { grid-column: 1 / -1; padding-top: var(--esp-3); }
+  .tabla thead th:nth-child(2) { grid-row: 2; }
+  .tabla thead th:nth-child(3) { grid-row: 4; }
+  .tabla thead th:nth-child(4) { grid-row: 6; }
+  .tabla tbody .periodo { grid-row: 1; text-align: center; }
+  .tabla tbody td:nth-child(2) { grid-row: 3; }
+  .tabla tbody td:nth-child(3) { grid-row: 5; }
+  .tabla tbody td:nth-child(4) { grid-row: 7; }
+  .tabla tbody tr:nth-child(1) > * { grid-column: 1; }
+  .tabla tbody tr:nth-child(2) > * { grid-column: 2; }
 }
 
 .fallo {
