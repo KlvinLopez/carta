@@ -1,0 +1,22 @@
+predespliegue.py: 0 
+23 tablas de v0.2.0 comparadas columna por columna; distintas: ['evento_analitica', 'permiso_rol']
+   evento_analitica.id: con valor después 20018
+   evento_analitica.restaurante_id: con valor después 20018
+   evento_analitica.mesa_id: con valor después 18
+   evento_analitica.sesion_id: con valor después 20018
+   evento_analitica.miembro_id: con valor después 20018
+   evento_analitica.platillo_id: con valor después 3
+   evento_analitica.tipo: con valor después 20018
+   evento_analitica.propiedades: con valor después 20018
+   evento_analitica.ip_hash: con valor después 0
+   evento_analitica.user_agent_fam: con valor después 20018
+   evento_analitica.ocurrido_en: con valor después 20018
+   permiso_rol.restaurante_id: con valor después 96
+   permiso_rol.rol: con valor después 96
+   permiso_rol.permiso: con valor después 96
+   permiso_rol.permitido: con valor después 96
+ultima_accion_en igual a ultima_actividad_en en todas: True
+ajuste_restaurante por restaurante: [('Fonda apagado', False, 'segura', '{"revisar_min": 80, "sonido_rojo": false, "actualizado_en": "2026-12-25T03:16:30.244617+00:00", "max_comensales": 12, "sonido_revisar": true, "sonido_amarillo": false, "estatus_rojo_min": 40, "recordatorio_min": 30, "cerrar_primero_min": 120, "rojo_aprobacion_min": 120, "estatus_amarillo_min": 20, "solicitudes_por_mesa": 5, "sonido_cerrar_primero": false, "vigencia_solicitud_min": 10, "solicitudes_por_restaurante": 20}'), ('Fonda dos', True, 'segura', '{"revisar_min": 80, "sonido_rojo": false, "actualizado_en": "2026-12-25T03:16:30.239703+00:00", "max_comensales": 12, "sonido_revisar": true, "sonido_amarillo": false, "estatus_rojo_min": 40, "recordatorio_min": 30, "cerrar_primero_min": 120, "rojo_aprobacion_min": 120, "estatus_amarillo_min": 20, "solicitudes_por_mesa": 5, "sonido_cerrar_primero": false, "vigencia_solicitud_min": 10, "solicitudes_por_restaurante": 20}'), ('Fonda uno', True, 'segura', '{"revisar_min": 80, "sonido_rojo": false, "actualizado_en": "2026-12-25T03:16:30.239498+00:00", "max_comensales": 12, "sonido_revisar": true, "sonido_amarillo": false, "estatus_rojo_min": 40, "recordatorio_min": 30, "cerrar_primero_min": 120, "rojo_aprobacion_min": 120, "estatus_amarillo_min": 20, "solicitudes_por_mesa": 5, "sonido_cerrar_primero": false, "vigencia_solicitud_min": 10, "solicitudes_por_restaurante": 20}')]
+permisos por restaurante: [('Fonda apagado', 32), ('Fonda dos', 32), ('Fonda uno', 32)]
+esquema igual al de una base nueva: True
+rc=0

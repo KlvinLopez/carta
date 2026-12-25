@@ -37,6 +37,7 @@ from app.services.alertas import Culpa, EnvioACarta, ErrorCorreo, Vigilante
 from app.services.assets import AlmacenLocal, AlmacenS3, ErrorAlmacen, ObjetoGuardado
 from app.services.respaldos import VigiaDeRespaldos, prefijo_de, ultimo_respaldo
 from tests import respaldo_pruebas
+from tests.candado_pruebas import soltar_y_esperar
 from tests.conftest import URL_PRUEBAS
 from tests.integration.test_g1 import _terminar_backend
 from tests.unit.test_cableado_observabilidad import _Tarea
@@ -175,8 +176,7 @@ async def crear(
         return creados[-1]
 
     yield _crear
-    for mundo in creados:
-        await mundo.vigilante.soltar()
+    await soltar_y_esperar(*(mundo.vigilante for mundo in creados))
 
 
 @pytest.fixture
@@ -356,7 +356,7 @@ async def test_tras_un_reinicio_repite_lo_que_sigue_atrasado(crear: Any) -> None
     antes: Mundo = crear()
     antes.r2.objetos = [guardado(AHORA - timedelta(hours=4))]
     await antes.ciclo()
-    await antes.vigilante.soltar()
+    await soltar_y_esperar(antes.vigilante)
     despues: Mundo = crear()
     await despues.tras(minutes=5)
     assert antes.correo.asuntos == [NO_SALEN, NO_SALEN]
@@ -742,7 +742,7 @@ async def test_quien_pierde_el_candado_no_cuenta_el_tiempo_que_no_miro(crear: An
     uno: Mundo = crear()
     uno.r2.error = ErrorAlmacen("ClientError")
     await uno.ciclo()
-    await uno.vigilante.soltar()
+    await soltar_y_esperar(uno.vigilante)
     uno.reloj.avanzar(hours=4)
     await uno.vigia.revisar()  # sin el candado: ni mira ni cuenta
     assert len(uno.r2.listas) == 1
@@ -752,7 +752,7 @@ async def test_quien_pierde_el_candado_no_cuenta_el_tiempo_que_no_miro(crear: An
 
 
 async def _cambiar_de_manos(de: Mundo, a: Mundo) -> None:
-    await de.vigilante.soltar()
+    await soltar_y_esperar(de.vigilante)
     await a.ciclo()
     await de.ciclo()  # ya no lo tiene, y se entera
     assert a.vigilante.es_lider and not de.vigilante.es_lider

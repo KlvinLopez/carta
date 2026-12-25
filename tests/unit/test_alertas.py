@@ -3,7 +3,9 @@ a cada notificación (ADR-025 §5). Con la base: `tests/integration/test_alertas
 
 from __future__ import annotations
 
+import ast
 import asyncio
+import inspect
 import logging
 from datetime import timedelta
 from typing import Any
@@ -84,10 +86,15 @@ def test_el_correo_dice_por_que_llega(motivo: str | None) -> None:
 @pytest.mark.parametrize(
     ("contesta", "que", "dice"),
     [
-        (ErrorSuscripcion(), Que.RECHAZADO, "fuera de la lista"),
-        (RuntimeError(SUSCRIPCION.destino), Que.QUIZA, "RuntimeError"),
-        (Resultado(Que.QUIZA, webpush.Servicio.MOZILLA, "503"), Que.QUIZA, "mozilla: 503"),
-        (Resultado(Que.RECHAZADO, webpush.Servicio.APPLE, "403"), Que.RECHAZADO, "apple: 403"),
+        (ErrorSuscripcion(), Que.RECHAZADO, "google: suscripción dañada"),
+        (RuntimeError(SUSCRIPCION.destino), Que.QUIZA, "google: RuntimeError"),
+        (Resultado(Que.QUIZA, webpush.Servicio.GOOGLE, "503"), Que.QUIZA, "google: 503"),
+        (Resultado(Que.RECHAZADO, webpush.Servicio.GOOGLE, "403"), Que.RECHAZADO, "google: 403"),
+        (
+            Resultado(Que.QUIZA, webpush.Servicio.GOOGLE, "ReadTimeout"),
+            Que.QUIZA,
+            "google: sin respuesta",
+        ),
     ],
 )
 async def test_un_fallo_es_un_resultado_y_un_evento_por_hora_sin_la_direccion(
@@ -102,15 +109,32 @@ async def test_un_fallo_es_un_resultado_y_un_evento_por_hora_sin_la_direccion(
     with caplog.at_level(logging.DEBUG):
         for _ in range(3):
             assert (await conducto.enviar(SUSCRIPCION, MENSAJE)).que is que
+        assert caplog.records == []  # al cerrar la revisión, y uno solo
+        vigilante._decir_que_fallo(conducto)
+        vigilante._decir_que_fallo(conducto)
     [evento] = caplog.records
-    assert evento.exc_info and dice in evento.getMessage()
+    assert evento.exc_info and dice in evento.getMessage() and "3 de 3" in evento.getMessage()
     salida = logging.Formatter("%(message)s").format(evento)
     assert SUSCRIPCION.destino not in salida and SUSCRIPCION.auth not in salida
     caplog.clear()
     reloj["t"] += alertas.PAUSA_DEL_EVENTO_S
     vigilante._olvidar_lo_viejo()
-    await _Conducto(Servicio(contesta), vigilante, reloj["t"] + 30).enviar(SUSCRIPCION, MENSAJE)
+    vigilante._decir_que_fallo(conducto)
     assert len(caplog.records) == 1
+
+
+async def test_a_una_direccion_que_no_es_de_la_lista_ni_se_le_llama(
+    vigilante: Vigilante, reloj: dict[str, float], caplog: pytest.LogCaptureFixture
+) -> None:
+    """Se comprueba al guardarla; si la lista cambia después, la de antes deja de valer."""
+    servicio = Servicio()
+    conducto = _Conducto(servicio, vigilante, reloj["t"] + 30)
+    otra = Suscripcion("https://push.example/abc", SUSCRIPCION.p256dh, SUSCRIPCION.auth)
+    assert (await conducto.enviar(otra, MENSAJE)).que is Que.RECHAZADO
+    vigilante._decir_que_fallo(conducto)
+    [evento] = caplog.records
+    assert "1 de 1 envíos (ningún servicio: fuera de la lista)" in evento.getMessage()
+    assert servicio.llamadas == 0
 
 
 @pytest.mark.parametrize("que", [Que.SALIO, Que.YA_NO_EXISTE])
@@ -118,7 +142,9 @@ async def test_lo_que_no_es_un_fallo_no_es_un_evento(
     vigilante: Vigilante, reloj: dict[str, float], caplog: pytest.LogCaptureFixture, que: Que
 ) -> None:
     servicio = Servicio(Resultado(que, webpush.Servicio.GOOGLE, "x"))
-    await _Conducto(servicio, vigilante, reloj["t"] + 30).enviar(SUSCRIPCION, MENSAJE)
+    conducto = _Conducto(servicio, vigilante, reloj["t"] + 30)
+    await conducto.enviar(SUSCRIPCION, MENSAJE)
+    vigilante._decir_que_fallo(conducto)
     assert caplog.records == []
 
 
@@ -140,17 +166,18 @@ async def test_a_quien_pidio_esperar_se_le_contesta_sin_llamarlo(
     assert (await conducto.enviar(SUSCRIPCION, MENSAJE)).que is Que.SALIO
 
 
-async def test_pasado_el_corte_no_se_llama_a_nadie_ni_se_da_por_rechazado(
+async def test_pasado_el_corte_no_se_llama_a_nadie_ni_es_un_fallo_del_servicio(
     vigilante: Vigilante, reloj: dict[str, float], caplog: pytest.LogCaptureFixture
 ) -> None:
     servicio = Servicio()
     conducto = _Conducto(servicio, vigilante, reloj["t"] + 30)
     reloj["t"] += 30
-    assert (await conducto.enviar(SUSCRIPCION, MENSAJE)).que is Que.QUIZA
+    assert (await conducto.enviar(SUSCRIPCION, MENSAJE)).que is Que.NO_SE_LLAMO
+    vigilante._decir_que_fallo(conducto)
     assert servicio.llamadas == 0 and caplog.records == []
 
 
-async def test_como_mucho_ocho_notificaciones_a_la_vez_entre_todos(
+async def test_como_mucho_ocho_notificaciones_a_la_vez_por_servicio(
     vigilante: Vigilante, reloj: dict[str, float]
 ) -> None:
     servicio = Servicio()
@@ -158,3 +185,64 @@ async def test_como_mucho_ocho_notificaciones_a_la_vez_entre_todos(
     varias = [Suscripcion(**Navegador.nuevo().datos) for _ in range(30)]
     await asyncio.gather(*(conducto.enviar(s, MENSAJE) for s in varias))
     assert (servicio.llamadas, servicio.maximo) == (30, alertas.A_LA_VEZ) == (30, 8)
+    varias = [Suscripcion(**Navegador.nuevo(c).datos) for c in ("iphone", "firefox") * 10]
+    await asyncio.gather(*(conducto.enviar(s, MENSAJE) for s in varias))
+    assert servicio.maximo == 16
+
+
+async def test_solo_ocho_plazos_vencidos_seguidos_apagan_un_servicio_y_por_una_revision(
+    vigilante: Vigilante, reloj: dict[str, float]
+) -> None:
+    """Uno que contesta de vez en cuando se sigue llamando, y lo que no es un plazo vencido no cuenta. Con
+    `ConnectTimeout`: también vale el de una conexión que no abre."""
+    vence = Resultado(Que.QUIZA, webpush.Servicio.GOOGLE, "ConnectTimeout")
+    bien = Resultado(Que.SALIO, webpush.Servicio.GOOGLE, "201")
+    servicio = Servicio()
+    conducto = _Conducto(servicio, vigilante, reloj["t"] + 30)
+
+    async def manda(contesta: Resultado, veces: int, clase: str = "android") -> set[Que]:
+        servicio.contesta = contesta
+        suyas = [Suscripcion(**Navegador.nuevo(clase).datos) for _ in range(veces)]
+        return {(await conducto.enviar(s, MENSAJE)).que for s in suyas}
+
+    for otro in (bien, Resultado(Que.QUIZA, webpush.Servicio.GOOGLE, "503")):
+        assert await manda(vence, 7) == {Que.QUIZA}
+        assert await manda(otro, 1) == {otro.que}
+    assert await manda(vence, 8) == {Que.QUIZA}
+    assert await manda(bien, 1) == {Que.NO_SE_LLAMO}
+    assert await manda(bien, 1, "iphone") == {Que.SALIO}
+    conducto = _Conducto(servicio, vigilante, reloj["t"] + 30)
+    assert await manda(bien, 1) == {Que.SALIO}
+
+
+async def test_un_plazo_suelto_no_calla_el_evento_de_un_servicio_que_se_cae(
+    vigilante: Vigilante, reloj: dict[str, float], caplog: pytest.LogCaptureFixture
+) -> None:
+    servicio = Servicio(Resultado(Que.QUIZA, webpush.Servicio.GOOGLE, "TimeoutError"))
+    for veces in (1, 10, 10):
+        conducto = _Conducto(servicio, vigilante, reloj["t"] + 30)
+        for _ in range(veces):
+            await conducto.enviar(SUSCRIPCION, MENSAJE)
+        vigilante._decir_que_fallo(conducto)
+    assert [r.getMessage().split("aceptó ")[1] for r in caplog.records] == [
+        "1 de 1 envíos (google: sin respuesta)",
+        "10 de 10 envíos (google: no contesta)",
+    ]
+
+
+def test_la_revision_solo_llega_a_la_base_por_su_puerta() -> None:
+    """`Vigilante._sesion` pone el plazo de las consultas: una sesión abierta sin pasar por ahí puede quedarse
+    esperando para siempre."""
+    [clase] = [
+        n
+        for n in ast.parse(inspect.getsource(alertas)).body
+        if isinstance(n, ast.ClassDef) and n.name == "Vigilante"
+    ]
+    usan = {
+        metodo.name
+        for metodo in clase.body
+        if isinstance(metodo, ast.FunctionDef | ast.AsyncFunctionDef)
+        for n in ast.walk(metodo)
+        if isinstance(n, ast.Attribute) and n.attr == "fabrica"
+    }
+    assert usan == {"__init__", "_sesion"}

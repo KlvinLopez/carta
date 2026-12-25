@@ -143,10 +143,10 @@ async def test_las_pendientes_salen_de_la_mas_antigua_a_la_mas_nueva(sesion: Asy
 
     orden = [numeros[c.mesa_id] for c in armadas[0].comandas]
 
-    assert orden[0] == 16  # hace 100 min
-    assert set(orden[1:3]) == {5, 19}  # hace 15 min
-    assert set(orden[3:5]) == {4, 6}  # hace 10 min
-    assert orden[5:] == [DE_BAJA]  # hace 8 min
+    # La de la mesa 16 (hace 100 min) es de una mesa ya cerrada: no es pendiente (T-4.78).
+    assert set(orden[:2]) == {5, 19}  # hace 15 min
+    assert set(orden[2:4]) == {4, 6}  # hace 10 min
+    assert orden[4:] == [DE_BAJA]  # hace 8 min
 
 
 async def test_lo_que_entra_en_la_version_de_la_linea(sesion: AsyncSession) -> None:
@@ -180,8 +180,19 @@ async def test_lo_que_entra_en_la_version_de_la_linea(sesion: AsyncSession) -> N
         ("Mia", "Lalo"),
         ("Saúl", "Rita"),
     ]
-    assert len(version["comandas"]) == 6
-    assert Counter(estado for _, estado in version["comandas"]) == {"abierta": 3, "atendida": 3}
+    # La atendida de la mesa 16, ya cerrada, no cuenta (T-4.78); su fila sigue en la base.
+    assert len(version["comandas"]) == 5
+    assert Counter(estado for _, estado in version["comandas"]) == {"abierta": 3, "atendida": 2}
+    assert (
+        await sesion.scalar(
+            text(
+                "SELECT c.estado::text FROM comanda c JOIN mesa m ON m.id = c.mesa_id "
+                "WHERE c.restaurante_id = :r AND m.numero = 16"
+            ),
+            {"r": rid},
+        )
+        == "atendida"
+    )
     assert Counter(
         (estado, cantidad, notas) for _, estado, cantidad, notas in version["items"]
     ) == Counter(
@@ -192,7 +203,6 @@ async def test_lo_que_entra_en_la_version_de_la_linea(sesion: AsyncSession) -> N
             ("vigente", 1, None),  # mesa 5
             ("vigente", 7, None),  # mesa 6
             ("vigente", 6, "para llevar"),  # mesa 6
-            ("vigente", 2, None),  # mesa 16
             ("vigente", 2, None),  # mesa 19
             ("vigente", 1, None),  # la de baja
         ]

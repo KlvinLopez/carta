@@ -49,6 +49,7 @@ from app.services.alertas import (
 )
 from app.services.correo_comprobado import huellas
 from tests import fabricas
+from tests.candado_pruebas import soltar_y_esperar
 from tests.ciclo_pruebas import mesa_con_ronda
 from tests.conftest import URL_PRUEBAS
 from tests.correo_pruebas import comprobado
@@ -120,6 +121,9 @@ async def _por_correo(sesion: AsyncSession) -> int:
     )
 
 
+RESUMEN_POR_SENTRY = "resumen a Carta (por este reporte)"
+
+
 def _vigilante(fabrica: async_sessionmaker[AsyncSession], enviador: Any, **kw: Any) -> Vigilante:
     return Vigilante(fabrica, URL_PRUEBAS, enviador, 10, **kw)
 
@@ -128,8 +132,7 @@ def _vigilante(fabrica: async_sessionmaker[AsyncSession], enviador: Any, **kw: A
 async def vigilantes() -> Any:
     abiertos: list[Vigilante] = []
     yield abiertos
-    for v in abiertos:
-        await v.soltar()
+    await soltar_y_esperar(*abiertos)
 
 
 async def test_la_consulta_trae_las_abiertas_con_mas_de_10_minutos_y_nada_del_comensal(
@@ -262,8 +265,7 @@ async def test_con_dos_workers_sólo_uno_revisa_y_otro_toma_el_relevo(
     assert await a.revisar() == [] and await b.revisar() == []
     assert (len(correo_a.enviados), len(correo_b.enviados)) == (1, 0)
     # A deja de existir (apagado o caída): B toma el candado y sigue donde iba, sin repetir (T-4.61).
-    await a.soltar()
-    await _esperar_candado_libre()
+    await soltar_y_esperar(a)
     assert await b.revisar() == [] and b.es_lider
     await _otra_comanda(sesion, mesa.restaurante_id)
     assert len(await b.revisar()) == 1
@@ -361,7 +363,7 @@ async def test_un_fallo_de_red_es_un_error_de_correo_sin_la_llave() -> None:
 
 
 def test_el_enviador_sólo_existe_con_la_llave_y_el_remitente() -> None:
-    """`ALERTAS_CORREO_PARA` no hace falta: sin ella los restaurantes reciben lo suyo y no hay
+    """`ALERTAS_CORREO_PARA` no hace falta: sin ella los restaurantes reciben lo suyo y no hay correo de
     resumen a Carta (T-4.29)."""
     completo = {
         "RESEND_API_KEY": LLAVE,
@@ -392,21 +394,6 @@ def test_el_correo_dice_cuantas_y_corta_la_lista() -> None:
 
 # ---------------------------------------------------------------------------------------------
 # Ronda 1 de revisión (T-4.2)
-
-
-async def _esperar_candado_libre() -> None:
-    """El servidor libera el candado cuando ve caer la conexión del líder (`terminate()`, sin
-    esperar): se mira desde otra conexión hasta que se pueda tomar (y se suelta al instante)."""
-    otra = await asyncpg.connect(URL_PRUEBAS.replace("postgresql+asyncpg://", "postgresql://"))
-    try:
-        for _ in range(150):
-            if await otra.fetchval("SELECT pg_try_advisory_lock($1)", CANDADO_G1):
-                await otra.execute("SELECT pg_advisory_unlock($1)", CANDADO_G1)
-                return
-            await asyncio.sleep(0.02)
-    finally:
-        await otra.close()
-    raise AssertionError("el candado de G1 no se liberó")
 
 
 async def _terminar_backend(v: Vigilante) -> None:
@@ -598,9 +585,10 @@ async def test_la_memoria_de_g1_olvida_lo_que_pasa_de_la_ventana(
     vigilantes.append(v)
     vieja, reciente = uuid4(), uuid4()
     v._en_el_log = {vieja: 1000.0}
-    v._con_turno = {vieja: 1000.0}
+    v._con_turno = {vieja: (1000.0, True)}
     reloj["t"] += alertas.VENTANA_MAXIMA_HORAS * 3600 - 10
-    v._en_el_log[reciente] = v._con_turno[reciente] = reloj["t"]
+    v._en_el_log[reciente] = reloj["t"]
+    v._con_turno[reciente] = (reloj["t"], True)
     v._esperan = {"ya": reloj["t"] + 10, "todavía": reloj["t"] + 30}
     v._respuestas_con_evento = {"apple: 403": reloj["t"] - alertas.PAUSA_DEL_EVENTO_S}
     reloj["t"] += 20  # la vieja ya pasó de la ventana; la reciente no
@@ -894,10 +882,16 @@ async def test_a_los_diez_minutos_exactos_todavia_no_es_alerta(
 
 
 def _eventos(caplog: pytest.LogCaptureFixture) -> list[str]:
-    """Lo que llegaría a Sentry: los registros con excepción (un `log.error` sin ella no llega)."""
+    """Lo que llegaría a Sentry: los registros con excepción (un `log.error` sin ella no llega). Menos el
+    resumen, que sin `ALERTAS_CORREO_PARA` sale por ahí y tiene sus pruebas."""
     vistos = [r.getMessage() for r in caplog.records if r.name == "carta.alertas" and r.exc_info]
     caplog.clear()
-    return vistos
+    return [v for v in vistos if RESUMEN_POR_SENTRY not in v]
+
+
+def _con_direccion_de_carta(v: Vigilante) -> None:
+    """La dirección no cambia con el proceso vivo: se olvida el resumen que ya salió por Sentry."""
+    v.correo_de_carta, v._ultimo_resumen, v._resumidas_hasta = CORREO_DE_CARTA, None, None
 
 
 def _en_pausa(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -1208,7 +1202,7 @@ async def test_un_fallo_de_la_cuenta_corta_la_ronda_con_un_solo_evento(
     [evento] = _eventos(caplog)
     assert "la ronda se corta" in evento and "x.example" not in evento
     # También si lo descubre el resumen a Carta, que va antes: es la misma cuenta.
-    v.correo_de_carta = CORREO_DE_CARTA
+    _con_direccion_de_carta(v)
     await v.revisar()
     assert resend.turnos() == [CORREO_DE_CARTA] and _eventos(caplog) == []
     # Nadie quedó avisado, contado ni rechazado: al arreglarse, salen todos.
@@ -1267,7 +1261,8 @@ async def test_tras_un_correo_que_sale_el_mismo_fallo_de_la_cuenta_es_otro_event
     assert resend.turnos() == ["b@x.example"] and _eventos(caplog) == []
     # Sale uno, y el que sigue en la misma ronda vuelve a fallar igual.
     resend.fallas.pop(sale, None)
-    v.correo_de_carta = CORREO_DE_CARTA if sale == CORREO_DE_CARTA else None
+    if sale == CORREO_DE_CARTA:
+        _con_direccion_de_carta(v)
     await v.revisar()
     assert resend.turnos()[0] == sale and len(_eventos(caplog)) == 1
 
@@ -1444,7 +1439,7 @@ async def test_con_retry_after_no_se_manda_nada_hasta_entonces_y_como_mucho_una_
     vigilantes.append(v)
     await v.revisar()
     assert resend.turnos() == ["a@x.example"]
-    v.correo_de_carta = CORREO_DE_CARTA  # tampoco el resumen
+    _con_direccion_de_carta(v)  # tampoco el resumen
     reloj["t"] += espera - 1
     assert await v.revisar() == [] and resend.turnos() == []
     resend.fallas.clear()
@@ -1919,8 +1914,7 @@ async def test_la_cuenta_de_los_topes_es_del_proceso(
     await _otra_comanda(sesion, a.id)
     await uno.revisar()
     assert uno.es_lider and len(correo_1.enviados) == 1
-    await uno.soltar()
-    await _esperar_candado_libre()
+    await soltar_y_esperar(uno)
     for _ in range(3):
         await dos.revisar()
         await _otra_comanda(sesion, a.id)
@@ -2194,8 +2188,11 @@ async def test_el_resumen_cuenta_todas_las_comandas_y_no_quita_los_correos_de_ca
     assert len(correo.de("a@x.example")) == len(correo.de("b@x.example")) == 1
 
 
-async def test_sin_la_direccion_de_carta_no_hay_resumen_y_los_restaurantes_reciben_lo_suyo(
-    fabrica_sesion: Any, con_alerta: Any, vigilantes: list[Vigilante]
+async def test_sin_la_direccion_de_carta_el_resumen_va_a_sentry_y_los_restaurantes_reciben_lo_suyo(
+    fabrica_sesion: Any,
+    con_alerta: Any,
+    vigilantes: list[Vigilante],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     await con_alerta(email="a@x.example")
     await con_alerta(email="b@x.example")
@@ -2204,6 +2201,8 @@ async def test_sin_la_direccion_de_carta_no_hay_resumen_y_los_restaurantes_recib
     vigilantes.append(v)
     await v.revisar()
     assert sorted(para for para, _, _ in correo.enviados) == ["a@x.example", "b@x.example"]
+    [evento] = [r for r in caplog.records if RESUMEN_POR_SENTRY in r.getMessage()]
+    assert evento.exc_info and "2 de 2 restaurantes" in evento.getMessage()
 
 
 async def test_el_resumen_no_se_repite_en_cada_revision(

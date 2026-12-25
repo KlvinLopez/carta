@@ -1183,7 +1183,7 @@
           "supuesto": "DC-03"
         },
         {
-          "t": "No se borra historial (regla dura 9): lo que se achica es lo que ya tiene purga (idempotencia 24 h, códigos de aparato 1 día, importaciones 90 días, analítica 24 meses).",
+          "t": "No se borra historial (regla dura 9): lo que se achica es lo que ya tiene purga (idempotencia 24 h, códigos de aparato 1 día, importaciones 30 días sin confirmar o 90 confirmadas, analítica 24 meses).",
           "senal": "Que el volumen crezca más rápido que lo previsto en el disco por registro.",
           "fuente": "docs/plan/03_Datos_v1.md §7; app/services/sesion.py (`TrabajoPeriodico`)"
         }
@@ -2229,8 +2229,8 @@
             "fuente": "app/core/config.py (`UMBRAL_CORRIDAS_DIA`)"
           },
           {
-            "t": "La importación confirmada y su archivo se borran solos a los 90 días (T-4.72); las que nadie confirmó todavía no se borran y el log dice cada día cuántas son: se irán a los 30 días de subirlas (T-4.80, registro B32).",
-            "fuente": "app/services/purga_importaciones.py (`PLAZO_DIAS`, `contar_sin_confirmar`)"
+            "t": "La importación confirmada y su archivo se borran solos a los 90 días (T-4.72); las que nadie confirmó, a los 30 días de subirlas (T-4.80, registro B32), y el log dice cada día cuántas quedan sin confirmar.",
+            "fuente": "app/services/purga_importaciones.py (`PLAZO_DIAS`, `PLAZO_SIN_CONFIRMAR_DIAS`, `contar_sin_confirmar`)"
           }
         ],
         "viene": "No aplica: no hay un cambio decidido y por hacer en la importación.",
@@ -2513,7 +2513,7 @@
       "id": "trabajos",
       "nombre": "Trabajos periódicos",
       "grupo": "fondo",
-      "resuelve": "Que lo que se limpia solo (sesiones huérfanas, aparatos sin recoger, códigos viejos, analítica vencida, fotos que nadie usa, cartas importadas hace más de 90 días) se limpie sin un cron externo y sin que dos workers pisen las mismas filas, y que alguien se entere de una comanda que nadie atiende.",
+      "resuelve": "Que lo que se limpia solo (sesiones huérfanas, aparatos sin recoger, códigos viejos, analítica vencida, fotos que nadie usa, cartas importadas que ya vencieron) se limpie sin un cron externo y sin que dos workers pisen las mismas filas, y que alguien se entere de una comanda que nadie atiende.",
       "como": [
         {
           "ruta": "app/services/sesion.py",
@@ -2537,7 +2537,7 @@
         },
         {
           "ruta": "app/services/purga_importaciones.py",
-          "d": "`purgar`: el archivo y después la fila de cada importación confirmada hace más de 90 días, hasta 20 y 30 s por vuelta; si R2 falla, la fila se queda y se reintenta; con la base caída, la vuelta se deja al segundo fallo seguido."
+          "d": "`purgar`: el archivo y después la fila de cada importación confirmada hace más de 90 días, y de las que nadie confirmó en 30 días desde que se subieron; hasta 20 y 30 s por vuelta de cada clase. A la que nadie confirmó la aparta antes de borrar su archivo, para que ya no se pueda confirmar. Si R2 falla, la fila se queda y se reintenta; con la base caída, la vuelta se deja al segundo fallo seguido."
         },
         {
           "ruta": "app/services/alertas.py",
@@ -2565,8 +2565,8 @@
       "estado": {
         "hay": [
           {
-            "t": "Catorce limpiezas cada 5 min: huérfanas, solicitudes viejas, aparatos sin recoger, códigos y pases de aparato, comprobaciones de correo de más de 90 días, teléfonos del dueño sin conectar, avisos de aparatos que ya no valen, avisos de comandas a las 48 h, las tres de la analítica (visitas y conteos a 24 meses, lotes a 24 h) y, al final, las dos que esperan a R2: las fotos sin uso a los 35 días y las importaciones a los 90 de confirmarlas. Ningún reloj cierra una mesa (T-3.18).",
-            "fuente": "app/services/sesion.py (`INTERVALO_CIERRE_SEGUNDOS`); app/services/analitica.py (`MESES_DE_HISTORIA`, `VIGENCIA_LOTE`); app/services/correo_comprobado.py (`purgar`); app/services/alertas.py (`SE_PURGA_A_LAS_HORAS`); app/services/fotos_sin_uso.py (`PLAZO_DIAS`); app/services/purga_importaciones.py (`PLAZO_DIAS`)"
+            "t": "Catorce limpiezas cada 5 min: huérfanas, solicitudes viejas, aparatos sin recoger, códigos y pases de aparato, comprobaciones de correo de más de 90 días, teléfonos del dueño sin conectar, avisos de aparatos del personal que ya no valen, avisos de comandas a las 48 h, las tres de la analítica (visitas y conteos a 24 meses, lotes a 24 h) y, al final, las dos que esperan a R2: las fotos sin uso a los 35 días y las importaciones, a los 90 de confirmarlas o a los 30 de subirlas si nadie las confirmó. Ningún reloj cierra una mesa (T-3.18).",
+            "fuente": "app/services/sesion.py (`INTERVALO_CIERRE_SEGUNDOS`); app/services/analitica.py (`MESES_DE_HISTORIA`, `VIGENCIA_LOTE`); app/services/correo_comprobado.py (`purgar`); app/services/alertas.py (`SE_PURGA_A_LAS_HORAS`); app/services/fotos_sin_uso.py (`PLAZO_DIAS`); app/services/purga_importaciones.py (`PLAZO_DIAS`, `PLAZO_SIN_CONFIRMAR_DIAS`)"
           },
           {
             "t": "G1 (T-4.2, T-4.29 y T-4.61): sólo revisa el worker que gana un candado de la base. Una comanda sin atender le suena a los 10 min al personal en turno y a los 25 al dueño, o a los 10 si nadie del personal puede recibirla; se repite en cada revisión hasta que un teléfono la enseña, alguien la atiende o pasan 6 h. El correo sale a los 4 min de sonarle al dueño si nadie la confirmó, sólo a un buzón comprobado (T-4.58) y con Resend encendido (hoy no, B31). Sin `AVISOS_LLAVE` no suena ningún teléfono.",
@@ -2576,7 +2576,7 @@
         "viene": "No aplica: no hay un trabajo de fondo decidido y por escribir.",
         "doc": [
           {
-            "t": "La purga del historial de 03 §7 no existe; las de la analítica (T-4.28), las fotos (T-4.44) y las importaciones (T-4.72) sí.",
+            "t": "La purga del historial de 03 §7 no existe; las de la analítica (T-4.28), las fotos (T-4.44) y las importaciones (T-4.72 y T-4.80) sí.",
             "fuente": "docs/plan/03_Datos_v1.md §7",
             "estado": "doc"
           }
@@ -2622,7 +2622,7 @@
         },
         {
           "tipo": "error",
-          "t": "En Sentry, `AvisoACarta`: `restaurante sin ninguna vía para sus avisos` (una vez cada 24 h por restaurante), `notificación no aceptada` (una por hora y tipo) y, con el correo apagado, `comandas sin atender en varios restaurantes a la vez` (una vez cada 24 h).",
+          "t": "En Sentry, `AvisoACarta`: `restaurante sin ninguna vía para sus avisos` (una vez cada 24 h por restaurante), `notificación no aceptada` (una por hora y tipo) y, con el correo apagado o sin `ALERTAS_CORREO_PARA`, `comandas sin atender en varios restaurantes a la vez` (una vez cada 24 h, y antes si son al menos el doble).",
           "fuente": "app/services/alertas.py (`PAUSA_DEL_EVENTO_S`)"
         },
         {
@@ -4010,7 +4010,7 @@
     {
       "id": "DC-14",
       "que": "Tokens, segundos y dólares reales de una importación, y la calidad con Haiku frente a Opus.",
-      "como": "La fila de `importacion_menu` guarda modelo, tokens y páginas hasta 90 días después de confirmarla (T-4.72 la borra): promedio en staging antes de que venzan; repetir las 5 cartas de prueba con Haiku.",
+      "como": "La fila de `importacion_menu` guarda modelo, tokens y páginas hasta 90 días después de confirmarla (T-4.72 la borra), o 30 después de subirla si nadie la confirma (T-4.80): promedio en staging antes de que venzan; repetir las 5 cartas de prueba con Haiku.",
       "donde": "T-4.7"
     },
     {
@@ -5022,6 +5022,7 @@
       "contiene": "Corre los doce pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,"
     },
     {"ref": "importacion", "archivo": "app/services/purga_importaciones.py", "contiene": "PLAZO_DIAS = 90"},
+    {"ref": "importacion", "archivo": "app/services/purga_importaciones.py", "contiene": "PLAZO_SIN_CONFIRMAR_DIAS = 30"},
     {"ref": "trabajos", "archivo": "app/services/purga_importaciones.py", "contiene": "MAX_POR_VUELTA = 20"},
     {"ref": "trabajos", "archivo": "app/services/purga_importaciones.py", "contiene": "PLAZO_VUELTA_S = 30.0"},
     {"ref": "trabajos", "archivo": "app/services/alertas.py", "contiene": "MAX_CORREOS_POR_RESTAURANTE = 24"},

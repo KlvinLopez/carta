@@ -95,7 +95,7 @@ Si un restaurante escribe tu dirección, te llega un correo que pregunta si quie
 | Llevar la cuenta de la mesa y anotar la propina declarada | Necesaria | Carta no cobra |
 | Autenticar y controlar al personal y a los operadores | Necesaria | |
 | Avisar al personal en turno y al dueño, en los aparatos y teléfonos donde lo activaron, de una comanda sin atender | **[Por revisar en P7, con la del correo: aquí cada quien lo activa en su aparato y lo quita ahí mismo]** | Desde T-4.61. El aviso lleva restaurante, mesa, hora y cuántas hay, **nada del comensal** |
-| Avisar al restaurante, en el correo comprobado de Ajustes, de sus comandas con más de 10 minutos sin atender | **[Por revisar en P7: ¿necesaria para el servicio (art. 9, fr. IV) o secundaria?]** | Finalidad nueva (22 de diciembre de 2026). El correo lleva restaurante, mesa, ronda y minutos, **nada del comensal**; dice por qué llega y cómo dejar de recibirlo. |
+| Avisar al restaurante, en el correo comprobado de Ajustes, de sus comandas sin atender que ningún teléfono suyo enseñó | **[Por revisar en P7: ¿necesaria para el servicio (art. 9, fr. IV) o secundaria?]** | Finalidad nueva (22 de diciembre de 2026). El correo lleva restaurante, mesa, ronda y minutos, **nada del comensal**; dice por qué llega y cómo dejar de recibirlo. |
 | Comprobar que la dirección que escribió un restaurante es de quien la recibe, y recordar un «No es para mí» | **[Por revisar en P7: ¿interés legítimo frente a un tercero que no es cliente?]** | Desde el 24 de diciembre de 2026 (T-4.58). Un solo correo por petición del dueño, con topes por restaurante, cuenta y dirección; la huella se borra a los 90 días, o al dejar de usarse si aceptó |
 | Seguridad y prevención de abuso (límites de uso, bloqueo de PIN) | Necesaria | Usa el código de IP con sal diaria |
 | Medir el uso y mejorar el servicio (analítica sin identificar) | **[Pregunta: ¿finalidad secundaria que exige consentimiento o dato disociado (art. 9, fr. III)?]** | Ver pregunta 6 |
@@ -113,7 +113,7 @@ Si un restaurante escribe tu dirección, te llega un correo que pregunta si quie
 | Llaves de idempotencia | 24 h (purga horaria, según 03 §7) | 03 §7 |
 | Solicitudes de entrada a la mesa | 24 h tras vencer (purga periódica, según 03 §7) | 03 §7 |
 | Respaldos de la base | 30 días (los borra la poda de cada respaldo; si dejara de correr, el bucket los borra a los 90) | 03 §7 |
-| PDF de la carta y su importación | 90 días tras confirmar (purga periódica desde T-4.72). Si nadie la confirmó, **[sin plazo: por decidir]** | 03 §7 |
+| PDF de la carta y su importación | 90 días tras confirmar (purga periódica desde T-4.72). Si nadie la confirmó, 30 días tras subirla (T-4.80) | 03 §7 |
 | Registros del borde con IP | Hasta 31 días en el panel; el plazo interno de Cloudflare no está publicado | Inventario, H2 |
 | Registros del personal y operadores | Mientras exista la cuenta; la baja es lógica | 03 §7; regla dura 9 |
 

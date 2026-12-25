@@ -130,7 +130,7 @@ describe('datos del restaurante (US-21)', () => {
   it('dice para qué es el correo y qué pasa sin él, y no guarda dos direcciones en el campo (T-4.29)', async () => {
     const { sim, u } = montar();
     expect(campo('Correo')).toHaveAccessibleDescription(
-      'Aquí te avisamos si una comanda lleva más de 10 minutos sin atender. Sin correo no hay respaldo si tu teléfono está apagado.',
+      'Aquí te avisamos si una comanda se queda sin atender. Sin correo no hay respaldo si tu teléfono está apagado.',
     );
     await u.clear(campo('Correo'));
     await u.type(campo('Correo'), 'hola@elpaso.mx, gerente@elpaso.mx');

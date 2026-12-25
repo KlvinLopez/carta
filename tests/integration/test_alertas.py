@@ -49,6 +49,7 @@ from tests.aparato_pruebas import SIN_APARATO, autorizar, galleta
 from tests.auth_pruebas import cabecera_de
 from tests.avisos_pruebas import MesaConfirmada
 from tests.bd_pruebas import url_de_pruebas
+from tests.candado_pruebas import soltar_y_esperar
 from tests.correo_pruebas import comprobado
 from tests.push_pruebas import (
     Navegador,
@@ -94,6 +95,32 @@ class Correo:
         """A quién le llegó desde la última vez que se preguntó."""
         vistos, self.llegaron = self.llegaron, []
         return [para for para, _ in vistos]
+
+
+async def en_turno(
+    s: AsyncSession, de: Restaurante, mensajero: Mensajero, clase: str = "android"
+) -> Navegador:
+    """Un aparato con los avisos activados y alguien del personal con su sesión abierta. Confirma."""
+    persona = await fabricas.crear_personal(s, de)
+    aparato, _ = await autorizar(s, de.id)
+    navegador = Navegador.nuevo(clase)
+    await s.execute(
+        update(AparatoPersonal)
+        .where(AparatoPersonal.id == aparato.id)
+        .values(ultima_persona_id=persona.id, sesion_emitida_en=func.clock_timestamp())
+        .execution_options(synchronize_session=False)
+    )
+    s.add(
+        SuscripcionPersonal(
+            restaurante_id=de.id,
+            aparato_id=aparato.id,
+            destino_huella=hashlib.sha256(navegador.destino.encode()).hexdigest(),
+            llave_huella=mensajero.llave.huella,
+            **navegador.datos,
+        )
+    )
+    await s.commit()
+    return navegador
 
 
 @dataclass
@@ -158,27 +185,7 @@ class Sala:
         return navegador, usuario_id
 
     async def en_turno(self, de: Restaurante, clase: str = "android") -> Navegador:
-        """Un aparato con los avisos activados y alguien del personal con su sesión abierta."""
-        persona = await fabricas.crear_personal(self.s, de)
-        aparato, _ = await autorizar(self.s, de.id)
-        navegador = Navegador.nuevo(clase)
-        await self.cambia(
-            AparatoPersonal,
-            AparatoPersonal.id == aparato.id,
-            ultima_persona_id=persona.id,
-            sesion_emitida_en=func.clock_timestamp(),
-        )
-        self.s.add(
-            SuscripcionPersonal(
-                restaurante_id=de.id,
-                aparato_id=aparato.id,
-                destino_huella=hashlib.sha256(navegador.destino.encode()).hexdigest(),
-                llave_huella=self.mensajero.llave.huella,
-                **navegador.datos,
-            )
-        )
-        await self.s.commit()
-        return navegador
+        return await en_turno(self.s, de, self.mensajero, clase)
 
     async def cambia(self, tabla: Any, *donde: Any, **valores: Any) -> None:
         await self.s.execute(
@@ -208,13 +215,8 @@ class Sala:
 
     async def relevo(self, **kw: Any) -> Vigilante:
         """El proceso que revisaba se acaba y otro, sin su memoria, toma el candado."""
-        await self.vigilantes[-1].soltar()
-        nuevo = self.vigilante(**kw)
-        for _ in range(100):
-            if await nuevo._ser_lider():
-                return nuevo
-            await asyncio.sleep(0.02)
-        raise AssertionError("nadie tomó el candado")
+        await soltar_y_esperar(self.vigilantes[-1])
+        return self.vigilante(**kw)
 
     async def pasan(self, minutos: float) -> None:
         antes = {"m": timedelta(minutes=minutos)}
@@ -282,8 +284,7 @@ async def sala(
         yield una
     finally:
         app.dependency_overrides.pop(obtener_mensajero, None)
-        for v in una.vigilantes:
-            await v.soltar()
+        await soltar_y_esperar(*una.vigilantes)
 
 
 def _eventos(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -350,15 +351,187 @@ async def test_sin_nadie_del_personal_le_suena_al_dueno_en_esa_misma_revision(
     assert await sala.avisos() == {comanda: SOLO_VISTA}
 
 
+@pytest.mark.ac("AC-45.33")
 @pytest.mark.parametrize("contesta", [con_estado(429), con_estado(503), sin_respuesta])
-async def test_un_aparato_que_quiza_reciba_todavia_cuenta(sala: Sala, contesta: Any) -> None:
-    """Un servicio que pide esperar o que no contestó no deja al personal sin aviso: el dueño, a los 25."""
+async def test_un_aparato_al_que_no_le_consta_no_cuenta_y_se_le_sigue_intentando(
+    sala: Sala, contesta: Any
+) -> None:
+    """Quizá la recibió: ante la duda, al dueño en esa revisión y no a los 25. Con otro en turno que sí la
+    recibe, el dueño espera."""
+    solo, con_otro = await sala.restaurante(), await sala.restaurante()
+    marisol, (lupe, _) = await sala.en_turno(solo), await sala.dueno(solo)
+    beto, ana = await sala.en_turno(con_otro), await sala.en_turno(con_otro)
+    otra, _ = await sala.dueno(con_otro)
+    for n in (marisol, beto):
+        sala.push.contesta[n.destino] = contesta
+    comanda = await sala.comanda(solo, minutos=12)
+    await sala.comanda(con_otro, minutos=12)
+    await sala.revisa()
+    assert sala.sonaron(marisol, lupe, beto, ana, otra) == [True, True, True, True, False]
+    assert await sala.avisos() == {comanda: SOLO_VISTA}
+    sala.push.contesta.clear()
+    await sala.acusa(lupe)
+    await sala.pasan(5)
+    await sala.revisa()
+    assert sala.sonaron(marisol, lupe, beto, ana, otra) == [True, False, True, True, False]
+
+
+@pytest.mark.ac("AC-45.33")
+async def test_a_quien_ya_no_se_llego_a_llamar_no_cuenta_como_que_puede_recibir(
+    sala: Sala, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Apple no contesta. Con ocho plazos vencidos seguidos no se le llama más en esa revisión: al dueño de
+    quien sólo tenía iPhone le suena ya, y no a los 25 minutos. Quien tiene otro aparato que sí recibe, sigue
+    esperando."""
+    solo_iphone, otro_solo_iphone, con_tablet, nada_mas = [
+        await sala.restaurante() for _ in range(4)
+    ]
+    suyos = [await sala.en_turno(solo_iphone, "iphone") for _ in range(9)]
+    uno = await sala.en_turno(otro_solo_iphone, "iphone")
+    otro, tablet = await sala.en_turno(con_tablet, "iphone"), await sala.en_turno(con_tablet)
+    callado = await sala.en_turno(nada_mas, "iphone")  # ni siquiera tiene dueño con teléfono
+    duenos = [(await sala.dueno(r))[0] for r in (solo_iphone, otro_solo_iphone, con_tablet)]
+    comandas = [
+        await sala.comanda(r, minutos=16 - i)
+        for i, r in enumerate((solo_iphone, otro_solo_iphone, con_tablet, nada_mas))
+    ]
+    for iphone in (*suyos, uno, otro, callado):
+        sala.push.contesta[iphone.destino] = sin_respuesta
+    sala.correo = None
+    await sala.revisa()
+    llamados = [r.destino for r in sala.push.llegaron]
+    assert sum(n.destino in llamados for n in suyos) == 8
+    assert sala.sonaron(*suyos, uno, otro, callado, tablet, *duenos)[9:] == [
+        *(False, False, False),  # a esos iPhone ya no se les llamó
+        *(True, True, True, False),
+    ]
+    assert set(await sala.avisos()) == {comandas[0], comandas[1], comandas[3]}
+    # Un evento, no uno por teléfono, y nadie está «sin ninguna vía»: el aparato existe.
+    [evento] = [e for e in _eventos(caplog) if "resumen a Carta" not in e]
+    assert "12 de 12 envíos (apple: no contesta)" in evento
+    # En la siguiente se vuelve a intentar, y primero con quien se quedó sin que se llamara a nadie.
+    sala.push.contesta.clear()
+    await sala.pasan(5)
+    await sala.revisa()
+    assert sala.push.llegaron[sala.vistos].destino == callado.destino
+    assert sala.sonaron(*suyos, uno, otro, callado, tablet, *duenos) == [
+        *([True] * 13),
+        *(True, True, False),
+    ]
+
+
+@pytest.mark.ac("AC-45.33")
+async def test_quien_se_quedo_sin_tiempo_no_cuenta_como_que_puede_recibir(sala: Sala) -> None:
+    """El primer aparato ya no existe y el servicio tardó en decirlo todo lo que había: al otro no se le llamó
+    y al dueño tampoco, así que le suena en la siguiente, a los 17 minutos y no a los 25."""
+    ceiba = await sala.restaurante()
+    viejo, marisol = await sala.en_turno(ceiba), await sala.en_turno(ceiba)
+    lupe, _ = await sala.dueno(ceiba)
+    comanda = await sala.comanda(ceiba, minutos=12)
+    for n in (viejo, marisol):
+        sala.push.contesta[n.destino] = con_estado(410)
+
+    async def tarda(_p: httpx.Request) -> None:
+        sala.reloj["t"] += alertas.PLAZO_DE_LAS_NOTIFICACIONES_S
+
+    sala.push.al_llegar = tarda
+    await sala.revisa()
+    assert sorted(sala.sonaron(viejo, marisol, lupe)) == [False, False, True]
+    assert await sala.avisos() == {comanda: SOLO_VISTA}
+    sala.push.al_llegar = None
+    sala.push.contesta.clear()
+    await sala.pasan(5)
+    await sala.revisa()
+    assert sala.sonaron(viejo, marisol, lupe)[2] is True
+
+
+@pytest.mark.ac("AC-45.12")
+async def test_un_servicio_lento_no_deja_siempre_al_mismo_dueno_sin_sonar(sala: Sala) -> None:
+    """Apple contesta, pero tarda 16 s: el tiempo alcanza para un dueño por revisión. Al que se quedó sin él le
+    toca primero en la siguiente, aunque a su personal sí se le haya llamado."""
+    lugares = [await sala.restaurante() for _ in range(2)]
+    iphones = [await sala.en_turno(r, "iphone") for r in lugares]
+    duenos = [(await sala.dueno(r))[0] for r in lugares]
+    for r in lugares:
+        await sala.comanda(r, minutos=30)
+
+    async def tarda(peticion: httpx.Request) -> None:
+        if str(peticion.url) in {n.destino for n in iphones}:
+            sala.reloj["t"] += 16
+
+    sala.push.al_llegar = tarda
+    veces = []
+    for _ in range(4):
+        await sala.revisa()
+        veces.append(tuple(sala.sonaron(*iphones, *duenos)[2:]))
+        await sala.pasan(5)
+    assert sorted(veces[:2]) == sorted(veces[2:]) == [(False, True), (True, False)]
+
+
+async def test_uno_que_gasta_todo_el_tiempo_no_deja_fuera_a_los_demas(sala: Sala) -> None:
+    """El personal de cada uno se lleva la revisión entera. A ningún dueño se le alcanza a llamar, pero los dos
+    restaurantes se turnan: no va siempre primero el que se quedó a medias."""
+    lugares = [await sala.restaurante() for _ in range(2)]
+    aparatos = [[await sala.en_turno(r, "iphone") for _ in range(2)] for r in lugares]
+    duenos = [(await sala.dueno(r))[0] for r in lugares]
+    for r in lugares:
+        await sala.comanda(r, minutos=30)
+
+    async def tarda(_peticion: httpx.Request) -> None:
+        sala.reloj["t"] += 16
+
+    sala.push.al_llegar = tarda
+    veces = []
+    for _ in range(4):
+        await sala.revisa()
+        uno, otro, *_ = zip(
+            *[iter(sala.sonaron(*aparatos[0], *aparatos[1], *duenos))] * 2, strict=True
+        )
+        veces.append((any(uno), any(otro)))
+        await sala.pasan(5)
+    assert sorted(veces[:2]) == sorted(veces[2:]) == [(False, True), (True, False)]
+
+
+@pytest.mark.ac("AC-45.33")
+async def test_si_falla_el_envio_al_personal_al_dueno_le_suena_ya(
+    sala: Sala, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """No se sabe si alguien la recibió: ante la duda, al dueño, en esa revisión y no a los 25 minutos."""
     ceiba = await sala.restaurante()
     marisol, (lupe, _) = await sala.en_turno(ceiba), await sala.dueno(ceiba)
-    sala.push.contesta[marisol.destino] = contesta
-    await sala.comanda(ceiba, minutos=20)
+    comanda = await sala.comanda(ceiba, minutos=12)
+
+    async def lanza(*_: Any) -> Any:
+        raise KeyError("Marte/Olimpo")
+
+    monkeypatch.setattr(telefonos_personal, "avisar_comandas", lanza)
     await sala.revisa()
-    assert sala.sonaron(marisol, lupe) == [True, False] and await sala.avisos() == {}
+    assert sala.sonaron(marisol, lupe) == [False, True]
+    assert await sala.avisos() == {comanda: SOLO_VISTA}
+    [evento] = _eventos(caplog)
+    assert "falló la notificación al personal" in evento
+
+
+@pytest.mark.ac("AC-45.18")
+async def test_si_falla_el_envio_al_personal_no_se_dice_que_no_hay_por_donde(
+    sala: Sala, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Sin correo y sin teléfono del dueño. Que el envío falle no quiere decir que no haya un aparato en turno:
+    a Carta le llega el fallo, y no que a ese restaurante no hay por dónde avisarle."""
+    ceiba = await sala.restaurante()
+    marisol = await sala.en_turno(ceiba)
+    comanda = await sala.comanda(ceiba, minutos=30)
+    sala.correo = None
+
+    async def lanza(*_: Any) -> Any:
+        raise KeyError("Marte/Olimpo")
+
+    monkeypatch.setattr(telefonos_personal, "avisar_comandas", lanza)
+    await sala.revisa()
+    assert sala.sonaron(marisol) == [False]
+    [evento] = _eventos(caplog)
+    assert "falló la notificación al personal" in evento
+    assert await sala.avisos() == {comanda: SOLO_VISTA}  # `sin_via_en`, vacía
 
 
 @pytest.mark.ac("AC-45.31")
@@ -382,6 +555,20 @@ async def test_uno_que_confirma_no_calla_a_los_demas_ni_al_dueno(sala: Sala) -> 
     await sala.revisa()
     assert sala.sonaron(tablet, marisol, lupe) == [True, True, True]
     assert otra not in await sala.avisos()
+
+
+@pytest.mark.ac("AC-45.31")
+async def test_que_el_dueno_la_ensene_no_calla_al_personal(sala: Sala) -> None:
+    ceiba = await sala.restaurante()
+    marisol, (lupe, _) = await sala.en_turno(ceiba), await sala.dueno(ceiba)
+    comanda = await sala.comanda(ceiba, minutos=30)
+    await sala.revisa()
+    assert sala.sonaron(marisol, lupe) == [True, True]
+    await sala.acusa(lupe)
+    assert await sala.avisos() == {comanda: CONFIRMADA}
+    await sala.pasan(5)
+    await sala.revisa()
+    assert sala.sonaron(marisol, lupe) == [True, False]
 
 
 @pytest.mark.ac("AC-45.31")
@@ -451,9 +638,10 @@ async def test_el_aviso_cuenta_las_que_siguen_sin_atender_y_nombra_la_mas_antigu
 ) -> None:
     ceiba = await sala.restaurante(nombre="La Ceiba", zona_horaria="America/Mexico_City")
     lupe, _ = await sala.dueno(ceiba)
+    # En desorden: la más antigua no es la primera que se anotó ni la de la mesa más baja.
+    await sala.comanda(ceiba, minutos=20, numero=5)
     primera = await sala.comanda(ceiba, minutos=30, numero=7)
-    await sala.comanda(ceiba, minutos=20, numero=9)
-    await sala.comanda(ceiba, minutos=3, numero=11)  # todavía no cuenta
+    await sala.comanda(ceiba, minutos=3, numero=6)  # todavía no cuenta
     await sala.revisa()
     [aviso] = sala.push.a(lupe)
     creada = await sala.s.scalar(select(Comanda.creada_en).where(Comanda.id == primera))
@@ -495,7 +683,7 @@ async def test_un_restaurante_que_falla_no_detiene_a_los_demas(
     sala: Sala, quien: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Lo que falle al avisar en uno (una zona horaria que no existe, por ejemplo) se queda ahí: suena lo
-    demás de ese restaurante, los que siguen y, a su hora, su correo."""
+    demás de ese restaurante, los que siguen y, a su hora, su correo. Carta se entera, además del resumen."""
     monkeypatch.setattr(alertas, "A_LA_VEZ", 1)  # en fila, y el que falla va primero
     roto, sano = await sala.restaurante("roto@x.example"), await sala.restaurante()
     suenan = [n for r in (roto, sano) for n in (await sala.en_turno(r), (await sala.dueno(r))[0])]
@@ -515,8 +703,8 @@ async def test_un_restaurante_que_falla_no_detiene_a_los_demas(
     await sala.revisa()
     assert turnos == [roto.id, sano.id]
     assert sala.sonaron(*suenan) == [quien != "personal", quien != "dueno", True, True]
-    [evento] = _eventos(caplog)
-    assert str(roto.id) in evento
+    evento, resumen = _eventos(caplog)
+    assert str(roto.id) in evento and "resumen a Carta" in resumen
     await sala.pasan(5)
     await sala.revisa()
     assert sala.correo is not None and sala.correo.nuevos() == ["roto@x.example"]
@@ -826,7 +1014,7 @@ async def test_un_403_no_borra_el_telefono_ni_detiene_a_los_demas(
     await sala.revisa()
     assert sala.sonaron(*duenos, segundo) == [True] * 4
     [evento] = [e for e in _eventos(caplog) if "servicio de notificaciones" in e]
-    assert "google" in evento and "403" in evento
+    assert "2 de 3 envíos (google: 403)" in evento
     assert not any(str(r.id) in evento for r in lugares)
     await sala.pasan(5)
     await sala.revisa()
@@ -1039,8 +1227,84 @@ async def test_sin_ninguna_via_carta_se_entera_una_vez_al_dia(
 
 
 @pytest.mark.ac("AC-45.18")
+async def test_en_26_horas_con_una_comanda_nueva_cada_dos_son_dos_eventos(
+    sala: Sala, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Las comandas de la primera ya no están: lo que cuenta el día es la fila, no la comanda viva."""
+    sala.correo = None
+    ceiba = await sala.restaurante()
+    cuando = []
+    for hora in range(0, 27, 2):
+        await sala.comanda(ceiba)
+        await sala.revisa()
+        cuando += [hora] * len(_eventos(caplog))
+        await sala.pasan(120)
+    assert cuando == [0, 24]
+
+
+@pytest.mark.ac("AC-45.18")
+async def test_un_aparato_que_ya_no_existe_no_es_una_via(
+    sala: Sala, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Era el único y su servicio dice en esa revisión que ya no está: Carta se entera ahí mismo."""
+    sala.correo = None
+    ceiba = await sala.restaurante()
+    viejo = await sala.en_turno(ceiba)
+    sala.push.contesta[viejo.destino] = con_estado(410)
+    await sala.comanda(ceiba, minutos=12)
+    await sala.revisa()
+    [evento] = _eventos(caplog)
+    assert str(ceiba.id) in evento and "por dónde avisarle" in evento
+
+
+@pytest.mark.ac("AC-45.18")
+async def test_el_sin_via_de_un_restaurante_no_calla_el_de_otro(
+    sala: Sala, caplog: pytest.LogCaptureFixture
+) -> None:
+    sala.correo = None
+    ceiba, otro = await sala.restaurante(), await sala.restaurante()
+    await sala.comanda(ceiba)
+    await sala.revisa()
+    assert [str(ceiba.id) in e for e in _eventos(caplog)] == [True]
+    await sala.pasan(5)
+    await sala.comanda(otro)
+    await sala.revisa()
+    [evento] = [e for e in _eventos(caplog) if "por dónde avisarle" in e]
+    assert str(otro.id) in evento
+
+
+async def test_en_una_caida_general_primero_el_resumen_y_los_sin_via_de_diez_en_diez(
+    sala: Sala, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Con uno por restaurante, los eventos por minuto se llenaban y se perdía justo el resumen."""
+    sala.correo = None
+    lugares = [await sala.restaurante() for _ in range(35)]
+    for r in lugares:
+        await sala.comanda(r)
+    dichos: list[str] = []
+    for esperados in (10, 10, 10, 5, 0):
+        await sala.revisa()
+        eventos = _eventos(caplog)
+        if not dichos:
+            assert "35 de 35 restaurantes" in eventos.pop(0)
+        assert len(eventos) == esperados <= alertas.MAX_SIN_VIA_POR_REVISION
+        dichos += eventos
+        await sala.pasan(5)
+    assert all(sum(str(r.id) in e for e in dichos) == 1 for r in lugares)
+
+
+@pytest.mark.ac("AC-45.18")
 @pytest.mark.parametrize(
-    "via", ["personal", "dueno", "correo", "correo_sin_comprobar", "ya_lo_supo"]
+    "via",
+    [
+        "personal",
+        "personal_403",
+        "dueno",
+        "dueno_403",
+        "correo",
+        "correo_sin_comprobar",
+        "ya_lo_supo",
+    ],
 )
 async def test_con_alguna_via_no_hay_nada_que_decirle_a_carta(
     sala: Sala, caplog: pytest.LogCaptureFixture, via: str
@@ -1048,17 +1312,21 @@ async def test_con_alguna_via_no_hay_nada_que_decirle_a_carta(
     ceiba = await sala.restaurante("lupe@x.example" if via in ("correo", "ya_lo_supo") else None)
     if via == "correo_sin_comprobar":
         await sala.cambia(Restaurante, Restaurante.id == ceiba.id, email="lupe@x.example")
-    if via == "personal":
-        await sala.en_turno(ceiba)
-    if via == "dueno":
-        await sala.dueno(ceiba)
+    # Uno conectado cuenta aunque su servicio lo rechace: eso ya es otro evento (ADR-025 §5).
+    if via.startswith("personal"):
+        navegador = await sala.en_turno(ceiba)
+    if via.startswith("dueno"):
+        navegador, _ = await sala.dueno(ceiba)
+    if via.endswith("403"):
+        sala.push.contesta[navegador.destino] = con_estado(403)
     await sala.comanda(ceiba, minutos=30)
     await sala.revisa()
     if via == "ya_lo_supo":  # salió por correo, y después quitó su dirección
         await sala.cambia(Restaurante, Restaurante.id == ceiba.id, email=None)
         await sala.pasan(5)
         await sala.revisa()
-    assert len(_eventos(caplog)) == (via == "correo_sin_comprobar")
+    dichos = [e for e in _eventos(caplog) if "por dónde avisarle" in e]
+    assert len(dichos) == (via == "correo_sin_comprobar")
 
 
 @pytest.mark.ac("AC-45.37")
@@ -1098,10 +1366,46 @@ async def test_con_el_correo_apagado_el_resumen_a_carta_sale_por_su_reporte_de_e
     await sala.pasan(65)
     await sala.comanda(lugares[2], minutos=30)
     assert await eventos() == []  # por correo sería uno por hora; por aquí, uno al día
-    await sala.pasan(23 * 60)
+    await sala.pasan(11 * 60)  # 12 h después
+    for r in lugares[:2]:
+        await sala.comanda(r, minutos=29)
+    assert await eventos() == []
+    await sala.pasan(12 * 60)
     for r in lugares[:2]:
         await sala.comanda(r, minutos=29)  # más nuevas que las que ya contó
     assert len(await eventos()) == 1
+
+
+@pytest.mark.ac("AC-45.37")
+@pytest.mark.parametrize("resend", [False, True])
+async def test_un_resumen_de_pocos_no_calla_uno_del_doble(
+    sala: Sala, caplog: pytest.LogCaptureFixture, resend: bool
+) -> None:
+    """Uno de dos restaurantes, y media hora después son tres, y luego cuatro. Las que se suman son más viejas
+    que las que ya contó: su personal las tenía. También con Resend encendido si no hay a dónde escribirle a
+    Carta."""
+    if not resend:
+        sala.correo = None
+    lugares = [await sala.restaurante() for _ in range(5)]
+    for r in lugares:
+        await sala.dueno(r)
+
+    async def resumen() -> list[str]:
+        await sala.revisa()
+        return [e.split(": ")[-1] for e in _eventos(caplog) if "resumen a Carta" in e]
+
+    for r in lugares[:2]:
+        await sala.comanda(r, minutos=12)
+    assert await resumen() == ["2 de 2 restaurantes, 2 comanda(s)"]
+    await sala.pasan(5)
+    await sala.comanda(lugares[2], minutos=40)
+    assert await resumen() == []
+    await sala.pasan(5)
+    await sala.comanda(lugares[3], minutos=40)
+    assert await resumen() == ["4 de 4 restaurantes, 4 comanda(s)"]
+    await sala.pasan(5)
+    await sala.comanda(lugares[4], minutos=12)
+    assert await resumen() == []  # ahora el doble son ocho
 
 
 @pytest.mark.ac("AC-45.29")
@@ -1124,7 +1428,7 @@ async def test_al_quitar_la_llave_todo_sale_por_correo_en_la_revision_siguiente(
     [(para, texto)] = sala.correo.llegaron
     assert para == "lupe@x.example" and "Por qué te llega: este correo está" in texto
     assert (await sala.avisos())[comanda] == POR_CORREO
-    [evento] = _eventos(caplog)
+    evento = _eventos(caplog)[-1]
     assert str(sin_correo.id) in evento
     # Con otra llave, las suscripciones de antes no reciben, y el correo sigue.
     sala.mensajero = sala.push.mensajero(llave_nueva())
@@ -1148,14 +1452,19 @@ async def test_las_cuentas_de_metrics_no_nombran_a_nadie(
     marisol, (lupe, _) = await sala.en_turno(ceiba), await sala.dueno(ceiba)
     apagado, _ = await sala.dueno(ceiba)
     sala.push.contesta[apagado.destino] = con_estado(503)
-    await sala.comanda(ceiba, minutos=30)
+    for minutos in (30, 31, 32):  # tres comandas, un correo
+        await sala.comanda(ceiba, minutos=minutos)
     await sala.revisa()
     await sala.acusa(marisol, ruta=ACUSE_DEL_PERSONAL)
     await sala.pasan(5)
     await sala.revisa()
     await sala.acusa(lupe)
-    r = await sala.cliente.post(ACUSE_DEL_DUENO, json={"acuse": "x" * 20})
-    assert r.status_code == 204
+    # Uno que no vale no cuenta: inventado, o del otro.
+    await sala.acusa(lupe, ruta=ACUSE_DEL_PERSONAL)
+    await sala.acusa(marisol, ruta=ACUSE_DEL_DUENO)
+    for ruta in (ACUSE_DEL_DUENO, ACUSE_DEL_PERSONAL):
+        r = await sala.cliente.post(ruta, json={"acuse": "x" * 20}, headers={SIN_APARATO: "1"})
+        assert r.status_code == 204
     assert cuentas.instantanea()["avisos"] == {
         "personal": {"enviadas": 1, "confirmadas": 1},
         "dueno": {"enviadas": 2, "confirmadas": 1, "por_correo": 1},
@@ -1326,7 +1635,50 @@ async def test_un_servicio_que_no_contesta_no_detiene_a_los_demas_restaurantes(
     finally:
         ya.set()
         await revision
-        await v.soltar()
+        await soltar_y_esperar(v)
+
+
+@pytest.mark.ac("AC-45.12")
+async def test_apple_colgado_no_deja_sin_sonar_a_los_duenos_con_android(
+    confirmados: Callable[[int], Awaitable[Confirmados]],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Ocho restaurantes con seis iPhone del personal y Apple que no contesta: con un turno para los tres
+    servicios, los 48 plazos se comían la revisión entera y no sonaba ningún dueño, ni en ésa ni en las
+    siguientes. Los plazos, a la décima parte de los de verdad."""
+    todos = await confirmados(8)
+    monkeypatch.setattr(alertas, "PLAZO_DE_LAS_NOTIFICACIONES_S", 3.0)
+    push = ServicioFalso()
+    mensajero = push.mensajero(plazo_s=0.5)
+    duenos, de_apple = [], set()
+    async with async_session() as s:
+        for lugar in todos.lugares:
+            restaurante = await s.get(Restaurante, lugar.restaurante)
+            assert restaurante is not None
+            for _ in range(6):
+                de_apple.add((await en_turno(s, restaurante, mensajero, "iphone")).destino)
+            operador = await fabricas.crear_operador(s, restaurante)
+            duenos.append((await conectado(s, operador.usuario_id, mensajero.llave))[0])
+
+    async def se_cuelga(peticion: httpx.Request) -> None:
+        if str(peticion.url) in de_apple:
+            await asyncio.sleep(60)
+
+    push.al_llegar = se_cuelga
+    v = Vigilante(async_session, url_de_pruebas(), None, 10, mensajero=mensajero)
+    try:
+        for vez in (1, 2):
+            await v.revisar()
+            assert [len(push.a(n)) for n in duenos] == [vez] * 8
+            llamados = sum(r.destino in de_apple for r in push.llegaron)
+            assert 8 * vez <= llamados < 2 * 8 * vez
+        # Y a Carta le llega uno por Apple, no uno por teléfono.
+        [evento] = [e for e in _eventos(caplog) if "apple" in e]
+        assert "48 de 48 envíos (apple: no contesta)" in evento
+        assert alertas.PLAZOS_VENCIDOS_SEGUIDOS == 8
+    finally:
+        await soltar_y_esperar(v)
 
 
 async def test_una_comanda_que_alguien_atiende_no_detiene_la_revision(
@@ -1342,6 +1694,29 @@ async def test_una_comanda_que_alguien_atiende_no_detiene_la_revision(
         await mesero.rollback()
         await alertas.anotar_vistas(revision, 10, None)
         assert set(await revision.scalars(select(AvisoComanda.comanda_id))) == set(todos.comandas)
+
+
+async def test_dos_procesos_que_anotan_la_misma_dejan_una_fila(
+    confirmados: Callable[[int], Awaitable[Confirmados]],
+) -> None:
+    """La segunda espera a la primera, no falla y no mueve la hora en que se vio."""
+    todos = await confirmados(1)
+    async with async_session() as una, async_session() as otra, async_session() as mira:
+        vista_en = datetime.now(UTC) - timedelta(minutes=3)
+        una.add(
+            AvisoComanda(
+                comanda_id=todos.comandas[0],
+                restaurante_id=todos.lugares[0].restaurante,
+                vista_en=vista_en,
+            )
+        )
+        await una.flush()
+        espera = asyncio.create_task(alertas.anotar_vistas(otra, 10, None))
+        await asyncio.sleep(0.2)
+        assert not espera.done()
+        await una.commit()
+        await asyncio.wait_for(espera, 5)
+        assert (await mira.scalars(select(AvisoComanda.vista_en))).all() == [vista_en]
 
 
 async def test_el_acuse_y_el_correo_a_la_vez_dejan_las_dos_marcas(
@@ -1418,4 +1793,4 @@ async def test_una_consulta_atorada_se_rinde_sola(
         await v.revisar()
         assert len(push.a(navegador)) == 1
     finally:
-        await v.soltar()
+        await soltar_y_esperar(v)

@@ -37,7 +37,7 @@ Si esto aplica a la baja de un restaurante, y por cuánto tiempo, lo contesta el
 
 ### 1. Apagar no es borrar
 
-La baja pone `activo = false` y **no borra nada**. Lo único más que cambia son las importaciones de PDF a medias, que quedan como fallidas. Con eso ya se apagan los comensales, el personal, las líneas de eventos, las alertas y el menú público (spec §10). Tres huecos se cierran con ella, porque hoy no miran esa columna:
+La baja pone `activo = false` y **no borra nada** (lo que caduca por antigüedad en todos los restaurantes, 03 §7, caduca igual). Lo único más que cambia son las importaciones de PDF a medias, que quedan como fallidas. Con eso ya se apagan los comensales, el personal, las líneas de eventos, las alertas y el menú público (spec §10). Tres huecos se cierran con ella, porque hoy no miran esa columna:
 - `aparatos.restaurante_del_propietario`: el dueño podía seguir dando de baja aparatos de un restaurante apagado.
 - `procesador.tomar`: una subida que se cruza con la baja quedaba pendiente y se mandaba a convertir, con su costo. Además, crear, reintentar y confirmar una importación vuelven a mirar `activo` después de su candado.
 - `aparatos.consultar_codigo`: una tableta aprobada justo antes de la baja recogía su autorización para el restaurante apagado **y perdía la que tenía en otro**. Ahora recibe 410 `CODIGO_VENCIDO` y conserva la suya.
@@ -120,8 +120,8 @@ El `slug` sigue ocupado mientras el restaurante esté apagado. Los QR no lo llev
 1. **La fila de la baja no tiene llave foránea** al restaurante: tiene que sobrevivir a su borrado.
 2. **Cada baja es una fila nueva** y volver a abrir la marca, no la borra. La etapa 2 añade columnas, no cambia éstas.
 3. **La baja no toca nada más que `activo`.** Ni `operador_restaurante` (ahí se busca al dueño), ni el `slug`, ni el logo, ni las fotos.
-4. **Ninguna pantalla promete una fecha ni un plazo.** «Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos.» Tampoco dice que se puede pedir el borrado: eso va en el aviso de privacidad (AC-44.6; Calvin, 24 de diciembre de 2026).
-5. **«Te avisaremos» obliga a la etapa 2:** quien se dio de baja antes recibe la espera completa desde su aviso. Como la etapa 1 no guarda su correo, se toma del token la próxima vez que abra su panel, o lo escribe operación.
+4. **Ninguna pantalla promete una fecha ni un plazo, salvo el del PDF de la carta.** «Tus datos quedan guardados, sin usarse. El PDF de tu carta se borra solo, a los 90 días como mucho; de lo demás te avisaremos antes de borrarlo.» *(Enmienda del 25 de diciembre de 2026, T-4.80.)* La frase de antes, «Te avisaremos antes de borrarlos», dejó de ser cierta con T-4.72: ese archivo se borra solo y sin avisar, también en un restaurante dado de baja. «Como mucho» vale para la carta confirmada (90 días) y para la que nadie confirmó (30, B32). Tampoco dice que se puede pedir el borrado: eso va en el aviso de privacidad (AC-44.6; Calvin, 24 de diciembre de 2026).
+5. **«De lo demás te avisaremos» obliga a la etapa 2:** quien se dio de baja antes recibe la espera completa desde su aviso. Como la etapa 1 no guarda su correo, se toma del token la próxima vez que abra su panel, o lo escribe operación.
 
 ## Etapa 2: diseño propuesto, sin aprobar
 
@@ -186,7 +186,7 @@ Así, encender el interruptor nunca borra de golpe lo que llevaba meses guardado
 | Sellos de los avisos y del registro | Qué falta por mandar o escribir. El trabajo de fondo lo reintenta |
 | `filas`, `archivos` | Cuánto se quitó |
 
-**Por qué guardar el correo de la cuenta.** Sin él no se puede cumplir «te avisaremos antes de borrarlos»: el correo del restaurante es opcional y nadie comprobó que sea del dueño (B22). Viene en el token, ya verificado por Firebase, y vive lo que dure la baja.
+**Por qué guardar el correo de la cuenta.** Sin él no se puede cumplir «de lo demás te avisaremos antes de borrarlo»: el correo del restaurante es opcional y nadie comprobó que sea del dueño (B22). Viene en el token, ya verificado por Firebase, y vive lo que dure la baja.
 
 ### 12. La cuenta
 

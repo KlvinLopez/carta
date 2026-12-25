@@ -126,7 +126,7 @@ En el alta, debajo del campo: «Si no es el correo con el que entras, te mandamo
 - **AC-45.15** — SI en la revisión siguiente ningún teléfono del dueño la confirmó y el correo está encendido, ENTONCES EL sistema DEBERÁ avisar al correo comprobado, una vez por comanda.
 - **AC-45.16** — SI no hay ningún teléfono del dueño, o el servicio los rechaza todos o pide esperar, y el correo está encendido, ENTONCES EL correo DEBERÁ salir en esa misma revisión.
 - **AC-45.17** — CUANDO un teléfono del dueño confirme una notificación, EL sistema NO DEBERÁ avisarle más a él, por ninguna vía, de las comandas que contaba, y sólo de ésas.
-- **AC-45.18** — MIENTRAS un restaurante no tenga un teléfono que reciba ni un correo comprobado al que se pueda escribir, Pedidos DEBERÁ decirlo; y CUANDO ahí se olvide una comanda, Carta DEBERÁ enterarse, una vez al día y sin datos del pedido.
+- **AC-45.18** — MIENTRAS un restaurante no tenga un teléfono que reciba (el que confirmó la notificación de prueba y se conectó con la llave vigente) ni un correo comprobado al que se pueda escribir, Pedidos DEBERÁ decirlo; y CUANDO ahí se olvide una comanda, Carta DEBERÁ enterarse, una vez al día y sin datos del pedido.
 - **AC-45.19** — CUANDO llegue una notificación del mismo restaurante, DEBERÁ sustituir a la anterior y volver a sonar; una de prueba NO DEBERÁ quitar una de verdad.
 - **AC-45.20** — CUANDO se toque la notificación, DEBERÁ abrirse Pedidos de ese restaurante en Android, y en iPhone la página con ese aviso, su hora y cómo seguir.
 
@@ -336,8 +336,8 @@ En este orden. **Los briefs vigentes son los de 04 §8**, que añaden a T-4.58 e
 1. Migración: `aviso_comanda` (la comanda y su restaurante con la llave compuesta de INV-10, cuándo se vio, cuándo salió el correo y cuándo se confirmó), en `SIN_CANDADO` y con purga a las 48 horas.
 2. `Vigilante`: la regla de ADR-025 §5, decidida con esa tabla. Del correo de T-4.29 quedan en memoria la repetición con la misma clave, los topes, el reparto y la pausa. **La pausa o el corte de Resend no termina la revisión:** sólo los correos.
 3. El acuse firmado marca las comandas de su restaurante vistas hasta la hora de su revisión, si el teléfono sigue conectado y su persona sigue siendo dueña. Que se vieron se anota, todas, antes de enviar.
-4. Quién es dueño, qué restaurante está activo y qué sigue sin atender se leen justo antes de cada envío. Ninguna transacción abierta durante un envío. Las notificaciones salen de 8 en 8 [supuesto], con la mitad del tiempo de la ronda.
-5. La clasificación de fallos, con un evento por hora y tipo (`PAUSA_DEL_EVENTO_S`), `Retry-After` con tope de `PAUSA_MAXIMA_S`, y el evento de «sin ninguna vía».
+4. Quién es dueño, qué restaurante está activo y qué sigue sin atender se leen justo antes de cada envío. Ninguna transacción abierta durante un envío. Las notificaciones salen de 8 en 8 por servicio [supuesto], con la mitad del tiempo de la ronda.
+5. La clasificación de fallos, con un evento por servicio y qué contestó, una vez por hora (`PAUSA_DEL_EVENTO_S`) y con cuántos envíos fueron, `Retry-After` con tope de `PAUSA_MAXIMA_S`, y el evento de «sin ninguna vía».
 6. El correo dice por qué llega: «Tu teléfono no confirmó la notificación» o «No tienes ningún teléfono conectado».
 7. `/metrics`: enviadas, confirmadas y pasadas a correo, sin nombrar a nadie.
 8. `deploy/railway/README.md` §L, 05 y `docs/legal/` (los tres servicios y lo que ven).
@@ -454,7 +454,7 @@ Los 10 minutos ya estaban; los 25 salen del prototipo («Demoras en cocina», `a
 - **AC-45.30** · Dado Marisol con su sesión abierta y Beto, que salió a las 18:00 · Cuando la revisión de las 21:12 ve la mesa 7 · Entonces suena el teléfono de Marisol y el de Beto no.
 - **AC-45.31** · Dado que la tablet de la barra la enseñó y el teléfono de Marisol estaba sin red · Cuando llega la revisión siguiente · Entonces suena el de Marisol, y la tablet ya no.
 - **AC-45.32** · Dado que el dueño da de baja a Beto con su sesión abierta · Cuando se olvida otra comanda · Entonces su teléfono no suena. Si Marisol entra con su PIN en esa tablet, a ella sí le suena.
-- **AC-45.33** · Dado un restaurante donde el dueño es el único mesero y nadie más entró · Cuando la mesa 7 pasa de 10 minutos · Entonces le suena a él en esa revisión.
+- **AC-45.33** · Dado un restaurante donde el dueño es el único mesero y nadie más entró · Cuando la mesa 7 pasa de 10 minutos · Entonces le suena a él en esa revisión. Igual si Marisol está en turno y el servicio de avisos de su aparato lo rechaza o no contesta a tiempo. Si a Beto, también en turno, sí le sale, el dueño espera a los 25.
 - **AC-45.34** · Dado el aviso de la mesa 7 · Cuando Marisol lo toca · Entonces ve la mesa 7. Si ya habían pasado sus 12 horas, ve dónde escribir su PIN.
 - **AC-45.35** · Dado un comensal que recorre toda la carta y paga · Cuando se cuentan las veces que el navegador pidió permiso · Entonces son cero.
 - **AC-45.36** · Dado el ícono puesto desde `/staff/la-ceiba` · Cuando se abre · Entonces sale la entrada del personal de La Ceiba; el puesto desde la carta abre la carta.

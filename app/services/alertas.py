@@ -10,8 +10,8 @@ no: B31).
 1. **Anotar.** Una fila en `aviso_comanda` quiere decir «ésta ya le toca al dueño»: a los
    `UMBRAL_DEL_DUENO_MINUTOS`, o a los `Settings.G1_UMBRAL_MINUTOS` si ningún aparato del personal puede
    recibir (AC-45.29, AC-45.33). Se anotan todas **antes** de enviar nada.
-2. **Al personal en turno**, desde `G1_UMBRAL_MINUTOS` (`telefonos_personal.avisar_comandas`). Si resulta que
-   nadie puede recibir, las suyas se anotan ahí mismo y le suenan al dueño en esa misma revisión.
+2. **Al personal en turno**, desde `G1_UMBRAL_MINUTOS` (`telefonos_personal.avisar_comandas`). Si no consta que
+   a alguno le haya salido, las suyas le suenan ya al dueño.
 3. **A los teléfonos del dueño** (`telefonos_dueno.avisar_comandas`), en cada revisión, mientras quede alguna
    que ningún teléfono suyo confirmó.
 4. **El correo**, `ESPERA_DEL_CORREO` después de anotarla, si nadie la confirmó. No espera si no hay teléfono
@@ -44,13 +44,14 @@ cada envío, y nunca hay una transacción abierta mientras se espera a un servic
   al menos `MIN_RESTAURANTES_RESUMEN` restaurantes **y** en la mitad o más de los que tienen mesas con
   movimiento en las últimas `VENTANA_MAXIMA_HORAS`, contado todo en una sola sentencia (`contar_panorama`).
   Dice cuántos restaurantes y cuántas comandas, sin mesas ni nombres, y sólo con alguna comanda más nueva que
-  las del anterior. Va a `ALERTAS_CORREO_PARA`, como mucho uno por `PAUSA_RESUMEN_S`; con el correo apagado, a
-  Sentry, uno cada 24 h (AC-45.37). **Riesgo aceptado:** los restaurantes con mesas abiertas suben el
+  las del anterior. Va a `ALERTAS_CORREO_PARA`, como mucho uno por `PAUSA_RESUMEN_S`; sin esa dirección o con
+  el correo apagado, a Sentry, uno cada 24 h (AC-45.37) y antes si los afectados son al menos el doble que en
+  el último. **Riesgo aceptado:** los restaurantes con mesas abiertas suben el
   denominador, así que una cuenta con varios restaurantes de mentira puede callar el resumen (no los avisos de
   cada quien).
 - **A Carta también, el restaurante al que no hay por dónde avisarle**: ni un aparato del personal, ni un
   teléfono del dueño, ni un correo que valga (AC-45.18). Un evento de Sentry por restaurante cada 24 h, con su
-  id. Vive en la tabla (`sin_via_en`): un despliegue no lo repite.
+  id, y `MAX_SIN_VIA_POR_REVISION` como mucho. Vive en la tabla (`sin_via_en`): un despliegue no lo repite.
 
 Lo que no puede salir por correo (sin `RESEND_API_KEY` y `ALERTAS_CORREO_DE`, sin dirección o con una sin
 comprobar, `CORREO_SIN_COMPROBAR`) deja una línea en el log por comanda, una vez, de las
@@ -97,10 +98,15 @@ la escucha de avisos: el candado vive tanto como esa conexión, así que no se f
 pierde, otro lo toma en el siguiente ciclo. En su memoria sólo quedan los topes, las esperas, los eventos ya
 dados, el correo que quizá salió y el resumen a Carta, que con un líder nuevo puede salir otra vez.
 
-**Un servicio de notificaciones que falla** es un evento por hora y tipo, sin decir de quién es el teléfono, y
-no detiene a los demás. Un 401 o un 403 no borra ningún teléfono (sólo un 404 o un 410, en
-`telefonos_comun.repartir`). A quien contesta `Retry-After` no se le vuelve a llamar hasta entonces, como
-mucho `PAUSA_MAXIMA_S`.
+**Un servicio de notificaciones que falla** no detiene a los demás: cada uno tiene su turno, y al que deja
+vencer `PLAZOS_VENCIDOS_SEGUIDOS` plazos seguidos no se le llama más en esa revisión. El restaurante al que por
+eso, o por falta de tiempo, no se le llamó a nadie, o no se le llamó al dueño, va en la siguiente delante de los
+que sí tuvieron su turno completo, y detrás de los que no se alcanzaron. Del personal sólo **cuenta como que
+puede recibir** aquel cuyo servicio aceptó el aviso, o que ya lo enseñó: si no hay ninguno, le suena ya al
+dueño. Es un evento por servicio y qué contestó, una vez por hora, al cerrar los envíos, con cuántos fueron y
+sin decir de quién; el de un servicio que dejó de contestar va aparte del de un plazo suelto. Un 401 o un 403
+no borra ningún teléfono (sólo un 404 o un 410, en `telefonos_comun.repartir`). A quien contesta `Retry-After`
+no se le vuelve a llamar hasta entonces, como mucho `PAUSA_MAXIMA_S`.
 
 **Un fallo de Resend no arrastra a los demás.** Qué pasa depende de quién falló (`Culpa`, con los códigos de la
 documentación de errores de Resend, leída el 22 de diciembre de 2026):
@@ -150,7 +156,7 @@ import hashlib
 import logging
 import re
 import time
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -183,8 +189,10 @@ from app.core.webpush import (
     Mensajero,
     Que,
     Resultado,
+    Servicio,
     Suscripcion,
 )
+from app.core.webpush import leer_destino as leer_destino_push
 from app.db.models import (
     AvisoComanda,
     Comanda,
@@ -239,6 +247,9 @@ MAX_ENVIOS_POR_AVISO = 3
 # [supuesto, tarjeta B17] El fallo parece de la plataforma con comandas sin atender en al menos estos
 # restaurantes **y** en la mitad o más de los que tienen mesas con movimiento. Mismo dato por conseguir.
 MIN_RESTAURANTES_RESUMEN = 2
+# [supuesto] «Sin ninguna vía» por revisión: en una caída general, uno por restaurante llenaría los eventos por
+# minuto (`observabilidad.MAX_EVENTOS_POR_MINUTO`) y taparía los errores de verdad. Los demás, en la siguiente.
+MAX_SIN_VIA_POR_REVISION = 10
 # [supuesto] Un resumen a Carta como mucho cada hora: un fallo de varias horas no manda doce correos
 # por hora, y uno que se va y vuelve tampoco. Mismo dato por conseguir.
 PAUSA_RESUMEN_S = 3600.0
@@ -251,9 +262,16 @@ PLAZO_CORREO_S = 10.0
 PLAZO_DE_LA_RONDA_S = 60.0
 # De la ronda, lo que pueden gastar las notificaciones: van primero, y el resto queda para el correo.
 PLAZO_DE_LAS_NOTIFICACIONES_S = PLAZO_DE_LA_RONDA_S / 2
-# [supuesto] Notificaciones a la vez, entre todos los restaurantes, y restaurantes atendidos a la vez: uno
-# cuyo servicio no contesta no detiene a los demás. Dato por conseguir: cuánto tarda un envío real (T-4.7).
+# [supuesto] Restaurantes atendidos a la vez, y notificaciones a la vez **por servicio**, entre todos los
+# restaurantes: con un turno para los tres, uno que no contesta dejaba sin sonar a quien usa otro. Dato por
+# conseguir: cuánto tarda un envío real (T-4.7).
 A_LA_VEZ = 8
+# [supuesto] Plazos vencidos seguidos de un servicio (`webpush.PLAZO_S`, 5 s cada uno) para no llamarlo más en
+# esa revisión. Con `A_LA_VEZ` en vuelo son 15 envíos y 10 s como mucho, de los
+# `PLAZO_DE_LAS_NOTIFICACIONES_S`. Mismo dato por conseguir.
+PLAZOS_VENCIDOS_SEGUIDOS = 8
+NO_CONTESTA = "no contesta"  # el servicio, en esa revisión
+SIN_RESPUESTA = "sin respuesta"  # un plazo suelto
 # [supuesto] Lo más que se obedece un `Retry-After`: una cabecera absurda no apaga G1 todo el día.
 PAUSA_MAXIMA_S = 3600.0
 # [supuesto] Un mismo fallo de la cuenta de Resend, o de un servicio de notificaciones, es un evento de
@@ -425,8 +443,10 @@ class _Olvidada:
 class _Ronda:
     corte: float
     con_evento: bool = False  # el primer fallo del camino ya fue a Sentry
-    # Restaurantes donde alguien del personal puede recibir, o no se sabe.
+    # Restaurantes con algún aparato del personal al que se le puede escribir, o no se sabe.
     con_personal: set[UUID] = field(default_factory=set)
+    # No consta que a alguien de su personal le haya salido el aviso: lo suyo le toca ya al dueño.
+    al_dueno_ya: set[UUID] = field(default_factory=set)
     # Sólo los que tuvieron turno y algo sin confirmar.
     telefonos: dict[UUID, Telefonos] = field(default_factory=dict)
 
@@ -495,9 +515,8 @@ async def comandas_sin_atender(
     sigue así para siempre: no es una alerta), con la hora de la base, que además cumplan `donde`: va **en
     la consulta** porque las que no cuentan ocuparían lugar en el tope y taparían a las que faltan. Como
     mucho `MAX_POR_RESTAURANTE` por restaurante (las más viejas), cada una con el `total` de su
-    restaurante, y las más viejas primero. La tabla no tiene un índice para esto (la consulta recorre
-    `comanda` cada 5 min; con el volumen del piloto es poco, y un índice parcial sería una migración
-    de otra tarea: 04 §11)."""
+    restaurante, y las más viejas primero. Recorre sólo las `abierta` y `atendida`, por
+    `idx_comanda_abierta`."""
     consulta = _con_su_aviso(
         _con_su_mesa_viva(
             select(
@@ -925,7 +944,7 @@ def _exigir_aceptado(respuesta: httpx.Response) -> None:
 
 def enviador_de(ajustes: Settings) -> Enviador | None:
     """El enviador de Resend si están la llave y el remitente; si no, `None` (sólo log).
-    `ALERTAS_CORREO_PARA` no hace falta: sin ella no hay resumen a Carta, y ya."""
+    `ALERTAS_CORREO_PARA` no hace falta: sin ella el resumen a Carta sale por Sentry."""
     if ajustes.RESEND_API_KEY and ajustes.ALERTAS_CORREO_DE:
         return EnviadorResend(ajustes.RESEND_API_KEY.get_secret_value(), ajustes.ALERTAS_CORREO_DE)
     return None
@@ -945,30 +964,82 @@ def _salieron(envios: Sequence[_ConResultado]) -> int:
     return sum(e.resultado.que is Que.SALIO for e in envios)
 
 
+def _vencio_el_plazo(resultado: Resultado) -> bool:
+    """`TimeoutError` (el plazo total) o uno de los de `httpx` (`ReadTimeout`, `ConnectTimeout`…)."""
+    return resultado.que is Que.QUIZA and "Timeout" in resultado.detalle
+
+
 class _Conducto(Mensajero):
-    """El `Mensajero` de una revisión: `A_LA_VEZ` envíos como mucho entre todos los restaurantes, ninguno
-    pasado el `corte`, y ninguno a quien pidió esperar mientras dure su espera. No lanza."""
+    """El `Mensajero` de una revisión: `A_LA_VEZ` envíos como mucho **por servicio** entre todos los
+    restaurantes, ninguno pasado el `corte`, ninguno a quien pidió esperar mientras dure su espera, y ninguno
+    más a un servicio con `PLAZOS_VENCIDOS_SEGUIDOS`. Lo que no llega a llamar por el corte o por eso es
+    `Que.NO_SE_LLAMO`. Lleva la cuenta de lo que falló (`fallos`). No lanza."""
 
     def __init__(self, de: Mensajero, vigilante: Vigilante, corte: float) -> None:
         self.llave = de.llave  # sin `super()`: los clientes HTTP son los de `de`
         self._de = de
         self._vigilante = vigilante
         self._corte = corte
-        self._turno = asyncio.Semaphore(A_LA_VEZ)
+        self._turno = {servicio: asyncio.Semaphore(A_LA_VEZ) for servicio in Servicio}
+        self._vencidos = dict.fromkeys(Servicio, 0)  # seguidos
+        self._mudos: set[Servicio | None] = set()  # los que llegaron a `PLAZOS_VENCIDOS_SEGUIDOS`
+        self._envios: Counter[Servicio | None] = Counter()
+        self._fallos: Counter[tuple[Servicio | None, str]] = Counter()
 
     async def enviar(self, suscripcion: Suscripcion, mensaje: Mensaje) -> Resultado:
-        async with self._turno:
+        try:
+            servicio = leer_destino_push(suscripcion.destino).servicio
+        except ErrorSuscripcion:
+            fuera = Resultado(Que.RECHAZADO, None, "fuera de la lista")
+            self._contar(None, fuera)
+            return fuera
+        async with self._turno[servicio]:
             freno = self._vigilante.freno_de(suscripcion, self._corte)
             if freno is not None:
                 return freno
-            try:
-                resultado = await self._de.enviar(suscripcion, mensaje)
-            except ErrorSuscripcion:
-                resultado = Resultado(Que.RECHAZADO, None, "fuera de la lista")
-            except Exception as error:  # su mensaje podría llevar la dirección: sólo sale su tipo
-                resultado = Resultado(Que.QUIZA, None, type(error).__name__)
-        self._vigilante.anotar_respuesta(suscripcion, resultado)
+            if self._vencidos[servicio] >= PLAZOS_VENCIDOS_SEGUIDOS:
+                resultado = Resultado(Que.NO_SE_LLAMO, servicio, NO_CONTESTA)
+            else:
+                resultado = await self._llamar(servicio, suscripcion, mensaje)
+        self._vigilante.anotar_espera(suscripcion, resultado)
+        self._contar(servicio, resultado)
         return resultado
+
+    async def _llamar(
+        self, servicio: Servicio, suscripcion: Suscripcion, mensaje: Mensaje
+    ) -> Resultado:
+        try:
+            resultado = await self._de.enviar(suscripcion, mensaje)
+        except ErrorSuscripcion:  # sus llaves no sirven: nunca le va a llegar
+            return Resultado(Que.RECHAZADO, servicio, "suscripción dañada")
+        except Exception as error:
+            # Su mensaje podría llevar la dirección: sólo sale su tipo.
+            resultado = Resultado(Que.QUIZA, servicio, type(error).__name__)
+        seguidos = self._vencidos[servicio] + 1
+        self._vencidos[servicio] = seguidos if _vencio_el_plazo(resultado) else 0
+        if self._vencidos[servicio] >= PLAZOS_VENCIDOS_SEGUIDOS:
+            self._mudos.add(servicio)
+        return resultado
+
+    def _contar(self, servicio: Servicio | None, resultado: Resultado) -> None:
+        """Un teléfono que ya no existe no es un fallo."""
+        self._envios[servicio] += 1
+        if resultado.que not in (Que.SALIO, Que.YA_NO_EXISTE):
+            que = NO_CONTESTA if _vencio_el_plazo(resultado) else resultado.detalle
+            self._fallos[servicio, que] += 1
+
+    def _dicho(self, servicio: Servicio | None, que: str) -> str:
+        """Un plazo suelto lleva otro nombre: con el mismo, gastaría el evento de la hora y callaría el de un
+        servicio que se cae después."""
+        suelto = que == NO_CONTESTA and servicio not in self._mudos
+        return f"{servicio or 'ningún servicio'}: {SIN_RESPUESTA if suelto else que}"
+
+    def fallos(self) -> list[tuple[str, int, int]]:
+        """Por servicio y qué contestó: cuántos envíos y de cuántos a ese servicio. Sin decir de quién."""
+        return [
+            (self._dicho(servicio, que), cuantos, self._envios[servicio])
+            for (servicio, que), cuantos in self._fallos.items()
+        ]
 
 
 def _con_plazo(_sesion: Session, _transaccion: SessionTransaction, conexion: Connection) -> None:
@@ -1001,8 +1072,8 @@ class Vigilante:
         self._reloj = reloj
         # Todo lo que sigue es memoria del proceso, con el reloj monótono (ver la cabecera del módulo).
         self._en_el_log: dict[UUID, float] = {}  # comanda → cuándo quedó en el log
-        # Cuándo tuvo su último turno de notificaciones cada restaurante.
-        self._con_turno: dict[UUID, float] = {}
+        # El último turno de notificaciones de cada restaurante: cuándo, y si fue completo (`_notificar`).
+        self._con_turno: dict[UUID, tuple[float, bool]] = {}
         # Huella de la dirección de un teléfono → hasta cuándo pidió esperar su servicio.
         self._esperan: dict[str, float] = {}
         # Servicio y qué contestó → cuándo se dio su evento.
@@ -1027,6 +1098,7 @@ class Vigilante:
         self._en_pausa_hasta = float("-inf")
         self._ultimo_resumen: float | None = None
         self._resumidas_hasta: datetime | None = None  # `creada_en` de la más nueva ya resumida
+        self._resumidos = 0  # cuántos restaurantes decía el último
 
     @classmethod
     def desde_settings(
@@ -1102,9 +1174,10 @@ class Vigilante:
             await anotar_vistas(sesion, self.umbral_minutos, llave)
             restaurantes = await restaurantes_con_alerta(sesion, self.umbral_minutos)
         await self._notificar(restaurantes, ronda)
-        await self._decir_quien_no_tiene_por_donde(ronda)
-        if self.enviador is None:
+        if self.enviador is None or self.correo_de_carta is None:
+            # Antes que lo de cada restaurante: en una caída general es lo que no puede faltar.
             await self._resumir_a_carta(ronda)
+        await self._decir_quien_no_tiene_por_donde(ronda)
         return await self._escribir(ronda)
 
     def _sesion(self) -> AsyncSession:
@@ -1124,9 +1197,12 @@ class Vigilante:
         if self.mensajero is None:
             ronda.telefonos = dict.fromkeys(restaurantes, Telefonos.NINGUNO)
             return
-        corte = self._reloj() + PLAZO_DE_LAS_NOTIFICACIONES_S
+        empezo = self._reloj()
+        corte = empezo + PLAZO_DE_LAS_NOTIFICACIONES_S
         conducto = _Conducto(self.mensajero, self, corte)
-        en_orden = sorted(restaurantes, key=lambda r: self._con_turno.get(r, float("-inf")))
+        en_orden = sorted(
+            restaurantes, key=lambda r: self._con_turno.get(r, (float("-inf"), False))
+        )
         cola = iter(en_orden)
 
         async def atender() -> None:
@@ -1134,10 +1210,14 @@ class Vigilante:
                 restaurante_id = next(cola, None)
                 if restaurante_id is None:
                     return
-                self._con_turno[restaurante_id] = self._reloj()
-                await self._su_turno(restaurante_id, conducto, ronda)
+                completo = await self._su_turno(restaurante_id, conducto, ronda)
+                # Con `empezo`, en la siguiente va delante de los que sí lo tuvieron en ésta y detrás de los
+                # que no se alcanzaron: sin anotarlo iría siempre primero, y uno que gasta todo el tiempo
+                # dejaría fuera a los demás.
+                self._con_turno[restaurante_id] = (self._reloj() if completo else empezo, completo)
 
         await asyncio.gather(*(atender() for _ in range(min(A_LA_VEZ, len(en_orden)))))
+        self._decir_que_fallo(conducto)
         faltan = sum(1 for _ in cola)
         if faltan:
             log.warning(
@@ -1146,18 +1226,30 @@ class Vigilante:
                 faltan,
             )
 
-    async def _su_turno(self, restaurante_id: UUID, conducto: _Conducto, ronda: _Ronda) -> None:
+    async def _su_turno(self, restaurante_id: UUID, conducto: _Conducto, ronda: _Ronda) -> bool:
+        """Regresa si lo tuvo completo: no si, por falta de tiempo o porque su servicio no contesta, no se le
+        llamó a nadie **o no se le llamó al dueño**. El personal va antes y puede gastar el tiempo de los dos:
+        haberle llamado a él no basta."""
+        contestaron: list[set[Que]] = []
         for quien, avisar in (("al personal", self._al_personal), ("al dueño", self._al_dueno)):
+            suyos: set[Que] = set()
             try:
-                await avisar(restaurante_id, conducto, ronda)
+                suyos = await avisar(restaurante_id, conducto, ronda)
             except Exception as error:
+                # Si fue al personal, no se sabe si alguien la recibió: ante la duda, al dueño.
+                ronda.al_dueno_ya.add(restaurante_id)
                 que = f"falló la notificación {quien} del restaurante {restaurante_id}"
                 self._fallo_del_camino(ronda, que, error, restaurante_id)
+            contestaron.append(suyos)
+        personal, dueno = contestaron
+        return {Que.NO_SE_LLAMO} not in (dueno, personal | dueno)
 
-    async def _al_personal(self, restaurante_id: UUID, conducto: _Conducto, ronda: _Ronda) -> None:
+    async def _al_personal(
+        self, restaurante_id: UUID, conducto: _Conducto, ronda: _Ronda
+    ) -> set[Que]:
         """A los aparatos en turno que no la hayan enseñado (AC-45.30, AC-45.31): todas las que siguen sin
-        atender, también las que el dueño ya confirmó. Si nadie puede recibirla, le toca al dueño ahora mismo
-        (AC-45.33)."""
+        atender, también las que el dueño ya confirmó. Si a ninguno le salió, le toca al dueño ahora mismo
+        (AC-45.33). Regresa qué contestaron."""
         from app.services import telefonos_personal  # importa a este módulo
 
         ronda.con_personal.add(restaurante_id)  # mientras no conste lo contrario
@@ -1165,7 +1257,7 @@ class Vigilante:
             suyas, mirada_en = await _las_de(sesion, restaurante_id, self.umbral_minutos)
             await sesion.commit()  # nadie espera a un servicio con una transacción abierta
             if mirada_en is None:
-                return
+                return set()
             avisados = await telefonos_personal.avisar_comandas(
                 sesion,
                 conducto,
@@ -1180,25 +1272,32 @@ class Vigilante:
                     revisada_en=mirada_en,
                 ),
             )
-            metricas.contar_avisos("personal", "enviadas", _salieron(avisados.envios))
-            if avisados.pueden_recibir == 0:
+        metricas.contar_avisos("personal", "enviadas", _salieron(avisados.envios))
+        contestaron = {e.resultado.que for e in avisados.envios}
+        if avisados.pueden_recibir == 0:
+            ronda.al_dueno_ya.add(restaurante_id)
+            # Aquel a quien esta vez no le salió sigue siendo una vía (AC-45.18), salvo que ya no exista.
+            if contestaron <= {Que.YA_NO_EXISTE}:
                 ronda.con_personal.discard(restaurante_id)
-                await anotar_vistas(
-                    sesion, self.umbral_minutos, conducto.llave, de_todas_las_de=restaurante_id
-                )
+        return contestaron
 
-    async def _al_dueno(self, restaurante_id: UUID, conducto: _Conducto, ronda: _Ronda) -> None:
+    async def _al_dueno(self, restaurante_id: UUID, conducto: _Conducto, ronda: _Ronda) -> set[Que]:
         """A los teléfonos del dueño, mientras quede alguna que ninguno haya enseñado (AC-45.12, AC-45.14). El
-        aviso cuenta también las ya confirmadas que siguen sin atender: sustituye al anterior."""
+        aviso cuenta también las ya confirmadas que siguen sin atender: sustituye al anterior. Regresa qué
+        contestaron."""
         from app.services import telefonos_dueno  # importa a este módulo
 
         async with self._sesion() as sesion:
+            if restaurante_id in ronda.al_dueno_ya:
+                await anotar_vistas(
+                    sesion, self.umbral_minutos, conducto.llave, de_todas_las_de=restaurante_id
+                )
             suyas, mirada_en = await _las_de(
                 sesion, restaurante_id, self.umbral_minutos, AvisoComanda.comanda_id.is_not(None)
             )
             await sesion.commit()
             if mirada_en is None or all(c.confirmada for c in suyas):
-                return
+                return set()
             envios = await telefonos_dueno.avisar_comandas(
                 sesion,
                 conducto,
@@ -1218,63 +1317,72 @@ class Vigilante:
             ronda.telefonos[restaurante_id] = Telefonos.RECHAZADOS
         else:
             ronda.telefonos[restaurante_id] = Telefonos.SIN_CONFIRMAR
+        return contestaron
 
     def freno_de(self, suscripcion: Suscripcion, corte: float) -> Resultado | None:
         """Lo que se contesta en lugar de llamar al servicio: ya no hay tiempo, o pidió esperar (AC-45.16)."""
         ahora = self._reloj()
         if ahora >= corte:
-            return Resultado(Que.QUIZA, None, "sin tiempo")
+            return Resultado(Que.NO_SE_LLAMO, None, "sin tiempo")
         hasta = self._esperan.get(_huella(suscripcion), ahora)
         return Resultado(Que.ESPERAR, None, "en espera") if ahora < hasta else None
 
-    def anotar_respuesta(self, suscripcion: Suscripcion, resultado: Resultado) -> None:
-        """Recuerda a quien pidió esperar, y da un evento por hora y tipo de fallo, sin decir de quién es
-        (ADR-025 §5). Un teléfono que ya no existe no es un fallo."""
-        if resultado.que in (Que.SALIO, Que.YA_NO_EXISTE):
-            return
-        ahora = self._reloj()
+    def anotar_espera(self, suscripcion: Suscripcion, resultado: Resultado) -> None:
+        """Recuerda a quien pidió esperar (AC-45.16)."""
         if resultado.que is Que.ESPERAR:
             espera = min(float(resultado.esperar_s), PAUSA_MAXIMA_S)
-            self._esperan[_huella(suscripcion)] = ahora + espera
-        tipo = f"{resultado.servicio or 'ningún servicio'}: {resultado.detalle}"
-        if tipo in self._respuestas_con_evento:
-            return
-        self._respuestas_con_evento[tipo] = ahora
-        log.error(
-            "G1: un servicio de notificaciones no aceptó un envío (%s)",
-            tipo,
-            exc_info=AvisoACarta(f"notificación no aceptada: {tipo}"),
-        )
+            self._esperan[_huella(suscripcion)] = self._reloj() + espera
+
+    def _decir_que_fallo(self, conducto: _Conducto) -> None:
+        """Al cerrar los envíos de una revisión, un evento por servicio y qué contestó, una vez por hora, con
+        cuántos fueron y sin decir de quién (ADR-025 §5). Un servicio que no contesta es uno solo, con los
+        que ya no se intentaron."""
+        for tipo, cuantos, de in conducto.fallos():
+            if tipo in self._respuestas_con_evento:
+                continue
+            self._respuestas_con_evento[tipo] = self._reloj()
+            log.error(
+                "G1: un servicio de notificaciones no aceptó %d de %d envíos (%s)",
+                cuantos,
+                de,
+                tipo,
+                exc_info=AvisoACarta(f"notificación no aceptada: {tipo}"),
+            )
 
     async def _decir_quien_no_tiene_por_donde(self, ronda: _Ronda) -> None:
         """A Carta, cada restaurante con comandas olvidadas al que no hay por dónde avisarle: ni un aparato
-        del personal, ni un teléfono del dueño, ni un correo al que se pueda escribir (AC-45.18)."""
+        del personal, ni un teléfono del dueño, ni un correo al que se pueda escribir (AC-45.18). Como mucho
+        `MAX_SIN_VIA_POR_REVISION`: los demás no se marcan y van en la siguiente."""
+        dichos = 0
         for restaurante_id, telefonos in ronda.telefonos.items():
+            if dichos >= MAX_SIN_VIA_POR_REVISION:
+                break
             if telefonos is not Telefonos.NINGUNO or restaurante_id in ronda.con_personal:
                 continue
             try:
                 async with self._sesion() as sesion:
-                    await self._decir_que_no_tiene_por_donde(sesion, restaurante_id)
+                    dichos += await self._decir_que_no_tiene_por_donde(sesion, restaurante_id)
             except Exception as error:
                 que = f"no se pudo revisar por dónde avisarle al restaurante {restaurante_id}"
                 self._fallo_del_camino(ronda, que, error, restaurante_id)
 
     async def _decir_que_no_tiene_por_donde(
         self, sesion: AsyncSession, restaurante_id: UUID
-    ) -> None:
+    ) -> bool:
+        """Regresa si dio su evento."""
         if self.enviador is not None:
             destino = await leer_destino(sesion, restaurante_id)
             if destino is None or destino.correo is not None:
-                return
+                return False
         faltan = (*_SIN_CONFIRMAR, AvisoComanda.correo_en.is_(None))
         pendientes, ahora = await _las_de(sesion, restaurante_id, self.umbral_minutos, *faltan)
         if ahora is None:  # lo que queda ya lo supo su dueño, cuando tenía por dónde
-            return
+            return False
         # En la base: un despliegue o un relevo no lo repiten.
         suyas = AvisoComanda.restaurante_id == restaurante_id
         ultima = await sesion.scalar(select(func.max(AvisoComanda.sin_via_en)).where(suyas))
         if ultima is not None and ahora - ultima < timedelta(seconds=VENTANA_DEL_TOPE_S):
-            return
+            return False
         # Se dice y después se anota: si muere en medio, mejor dos veces que ninguna. El id va en el
         # mensaje porque Sentry no recibe los `extra`.
         log.error(
@@ -1288,6 +1396,7 @@ class Vigilante:
             "sin_via_en",
             AvisoComanda.comanda_id.in_([c.comanda_id for c in pendientes]),
         )
+        return True
 
     # --- Los correos ----------------------------------------------------------------------------
 
@@ -1341,7 +1450,7 @@ class Vigilante:
         ahora = self._reloj()
         limite = ahora - VENTANA_MAXIMA_HORAS * 3600
         self._en_el_log = {c: t for c, t in self._en_el_log.items() if t > limite}
-        self._con_turno = {r: t for r, t in self._con_turno.items() if t > limite}
+        self._con_turno = {r: t for r, t in self._con_turno.items() if t[0] > limite}
         self._esperan = {h: hasta for h, hasta in self._esperan.items() if hasta > ahora}
         limite = ahora - VENTANA_DEL_TOPE_S
         for correos in (*self._correos.values(), *self._por_cuenta.values()):
@@ -1631,14 +1740,16 @@ class Vigilante:
     async def _resumir_a_carta(self, ronda: _Ronda) -> None:
         """El resumen a Carta, si el fallo parece de la plataforma, ya pasó la pausa y hay alguna comanda más
         nueva que las del anterior. Va antes que los correos de los restaurantes y gasta de su mismo plazo. Por
-        correo, uno cada `PAUSA_RESUMEN_S`; con el correo apagado, un evento de Sentry cada 24 h (AC-45.37).
-        Sólo deja pasar un fallo de la cuenta de Resend."""
+        correo, uno cada `PAUSA_RESUMEN_S`; con el correo apagado o sin `ALERTAS_CORREO_PARA`, un evento de
+        Sentry cada 24 h (AC-45.37), y antes si los afectados son al menos el doble que en el último: uno de
+        dos restaurantes no calla el de veinte. Sólo deja pasar un fallo de la cuenta de Resend."""
         para = self.correo_de_carta if self.enviador is not None else None
         if para is not None and self._rechazada(None, para):
             return
         ahora, salio = self._reloj(), True
         pausa = VENTANA_DEL_TOPE_S if para is None else PAUSA_RESUMEN_S
-        if self._ultimo_resumen is not None and ahora - self._ultimo_resumen < pausa:
+        en_pausa = self._ultimo_resumen is not None and ahora - self._ultimo_resumen < pausa
+        if en_pausa and para is not None:
             return
         try:
             async with self._sesion() as sesion:
@@ -1646,7 +1757,11 @@ class Vigilante:
             hasta = panorama.mas_nueva
             if hasta is None or not panorama.parece_de_la_plataforma:
                 return
-            if self._resumidas_hasta is not None and hasta <= self._resumidas_hasta:
+            # Sin mirar si hay una más nueva: las que se suman pueden ser más viejas (al dueño le tocan a los
+            # 10 o a los 25 minutos, según su personal).
+            crecio = para is None and panorama.con_alerta >= 2 * self._resumidos
+            ya_dicho = self._resumidas_hasta is not None and hasta <= self._resumidas_hasta
+            if (en_pausa or ya_dicho) and not crecio:
                 return
             if para is not None:
                 asunto, texto = redactar_resumen(panorama)
@@ -1666,6 +1781,7 @@ class Vigilante:
             return
         self._ultimo_resumen = ahora
         self._resumidas_hasta = hasta
+        self._resumidos = panorama.con_alerta
         if para is not None:
             self._cortaron.discard(None)
         log.log(
