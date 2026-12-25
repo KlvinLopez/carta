@@ -6,14 +6,14 @@
 
 ## 0. En una página
 
-Pediste que el detalle del platillo enseñe sus ingredientes. Se puede, y es barato. Lo delicado es otra cosa: **una lista corta se lee como si fuera completa.** Quien tiene alergia al trigo lee «almendra, cacahuate, chocolate», no ve trigo y pide el mole.
+Pediste que el detalle del platillo enseñe sus ingredientes. Se puede, y es barato. Lo delicado es otra cosa: **una lista corta se lee como si fuera completa.** Quien tiene alergia al trigo lee «almendra, cacahuate, ajonjolí, chocolate», no ve trigo y pide el mole.
 
 Al revisarlo salió algo que ya pasa hoy. En la carta de prueba de La Ceiba, **5 de 22 platillos nombran algo que puede dar alergia y no lo tienen marcado** (medido el 25 de diciembre, ver «Qué se comprobó»). La sopa de tortilla dice «queso panela, crema» y no tiene marcados lácteos: quien filtra lácteos la sigue viendo. Por eso la spec tiene dos partes.
 
 | Parte | Qué cambia para el comensal | Qué cambia para el dueño |
 |---|---|---|
-| **1. Lo escrito y lo marcado coinciden** | «Contiene: Huevo» deja de parecer la lista completa, y el filtro avisa que otros platillos pueden llevarlo | Si escribe «queso», el panel marca Lácteos solo y se lo dice. También le enseña los platillos que ya publicó así |
-| **2. «¿Qué lleva?»** | En el detalle: «Algo de lo que lleva: almendra, cacahuate, chocolate. No es todo.» | Un renglón opcional en cada platillo |
+| **1. Lo escrito y lo marcado coinciden** | «Contiene: Huevo» deja de parecer la lista completa, y el filtro dice que sólo quitó los que el restaurante marcó | Si escribe «queso», el panel marca Lácteos solo y se lo dice. También le enseña los platillos que ya publicó así |
+| **2. «¿Qué lleva?»** | En el detalle: «Algo de lo que lleva: almendra, cacahuate, ajonjolí, chocolate. No es todo.» | Un renglón opcional en cada platillo |
 
 **Así se vería el mole:**
 
@@ -25,13 +25,13 @@ Al revisarlo salió algo que ya pasa hoy. En la carta de prueba de La Ceiba, **5
 **Decidido aquí** (lo apruebas al final, en «Lecturas»):
 - La parte 2 nunca entra sin la parte 1.
 - Los filtros siguen usando sólo lo marcado como alérgeno, y siguen sin salir del teléfono.
-- Nada lo escribe un modelo. Lo escribe el dueño, y un platillo sin ese dato se ve como hoy.
+- Un platillo sin ese dato se ve como hoy.
 
 **Lo que decides tú:** cuándo entra cada parte (1), qué ve quien filtra cuando algo está escrito y sin marcar (2), si el mesero también lo ve (3) y si el PDF debe llenar el renglón (4). Van en «Preguntas abiertas», cada una con mi recomendación.
 
 **Lo que esto no arregla.** Si la carta no dice que el mole lleva cacahuate y el dueño no lo escribe, nadie se entera. Carta sólo ve lo que está escrito. Tampoco sabe si comparten freidora ni si ayer cambió la receta.
 
-**Tamaño:** dos tareas (tres con el mesero), dos columnas nuevas en la base y ninguna pantalla nueva. Esperan a T-4.76, que ya corrige aparte dos fallos de hoy.
+**Tamaño:** dos tareas (tres con el mesero), dos datos nuevos por platillo y ninguna pantalla nueva. Esperan a T-4.76, que corrige aparte dos fallos de hoy: el filtro de nueces no quitaba lo marcado como «nueces», y un alérgeno a medio escribir se perdía al guardar.
 
 ---
 
@@ -75,7 +75,7 @@ Son cuatro cosas distintas, y E1 pide sólo la primera.
 **Parte 1 · Lo escrito y lo marcado coinciden**
 
 - **AC-47.1** — CUANDO un platillo tenga algún alérgeno marcado, EL sistema DEBERÁ decirle al comensal, en la tarjeta y en el detalle y junto a lo que contiene, que de los demás alérgenos hay que preguntar.
-- **AC-47.2** — MIENTRAS haya un filtro de alérgeno puesto y quede algún platillo, EL sistema DEBERÁ decir junto al número que sólo quitó los que el restaurante marcó, y con qué alérgenos.
+- **AC-47.2** — MIENTRAS haya un filtro de alérgeno puesto y quede algún platillo, EL sistema DEBERÁ decir junto al número que por esos alérgenos sólo quitó los que el restaurante marcó.
 - **AC-47.3** — MIENTRAS haya un filtro de alérgeno puesto, SI un platillo a la vista nombra ese alérgeno (reglas 1 a 4) sin tenerlo marcado, ENTONCES EL sistema DEBERÁ enseñar en su tarjeta la palabra que lo nombra. *(Depende de `[ACLARAR-2]`.)*
 - **AC-47.4** — Retirado antes de aprobarse: lo cubre T-4.76. El número no se reutiliza.
 - **AC-47.5** — CUANDO el dueño salga de un campo o toque Guardar y el texto del platillo nombre un alérgeno sin marcar ni contestar, EL sistema DEBERÁ marcarlo a la vista, decir por qué palabra y ofrecer «No lo lleva».
@@ -111,7 +111,7 @@ Dicen cuándo un texto «nombra» un alérgeno. Las usan igual el panel y el tel
 - **AC-47.12** — DONDE el dueño haya escrito qué lleva un platillo, EL sistema DEBERÁ enseñarlo en su detalle con las palabras del dueño y separado de los alérgenos.
 - **AC-47.13** — EL sistema DEBERÁ decir, al final de ese mismo texto, que no es todo lo que lleva.
 - **AC-47.14** — SI el dueño no escribió qué lleva un platillo, ENTONCES EL sistema NO DEBERÁ enseñar en su lugar ningún título, hueco ni aviso.
-- **AC-47.15** — EL sistema DEBERÁ dejar que el dueño escriba, cambie y borre qué lleva cada platillo, y NO DEBERÁ pedirlo para guardar ni para publicar.
+- **AC-47.15** — EL sistema DEBERÁ dejar que el dueño escriba, cambie y borre qué lleva cada platillo, recomendárselo junto al renglón, y NO DEBERÁ pedirlo para guardar ni para publicar.
 - **AC-47.16** — CUANDO se importe una carta, EL sistema DEBERÁ dejar vacío qué lleva cada platillo. *(Depende de `[ACLARAR-4]`.)*
 - **AC-47.17** — MIENTRAS el teléfono no tenga red y conserve el menú, EL sistema DEBERÁ enseñar qué lleva un platillo igual que con red.
 - **AC-47.18** — CUANDO el propietario descargue su carta, EL sistema DEBERÁ incluir qué lleva cada platillo. *(Amplía AC-44.23.)*
@@ -127,11 +127,12 @@ Dicen cuándo un texto «nombra» un alérgeno. Las usan igual el panel y el tel
 
   | Filtro | Texto |
   |---|---|
-  | Lácteos | «18 platillos. Sólo quitamos los que el restaurante marcó con Lácteos. Si tienes una alergia, pregunta.» |
-  | Lácteos y Huevo | «17 platillos. Sólo quitamos los que el restaurante marcó con Lácteos o Huevo. Si tienes una alergia, pregunta.» |
-  | Lácteos y la etiqueta Vegetariano | «2 platillos. Sólo quitamos los que el restaurante marcó con Lácteos. Si tienes una alergia, pregunta.» |
-  | Queda uno | «1 platillo.» y la misma frase |
-  | No queda ninguno, o sólo hay etiquetas | Lo mismo que hoy |
+  | Lácteos | «18 platillos. Por Lácteos sólo quitamos los que el restaurante marcó. Si tienes una alergia, pregunta.» |
+  | Lácteos y Huevo | «17 platillos. Por Lácteos o Huevo sólo quitamos los que el restaurante marcó. Si tienes una alergia, pregunta.» |
+  | Lácteos y la etiqueta Vegetariano | «2 platillos. Por Lácteos sólo quitamos…» y lo mismo |
+  | Lácteos, y busca «chile» | «4 platillos. Por Lácteos sólo quitamos…» y lo mismo |
+  | Lácteos, y busca «queso» | «1 platillo. Por Lácteos sólo quitamos…» y lo mismo. El que queda es la sopa de tortilla |
+  | No queda ninguno, o no hay filtro de alérgeno | Lo mismo que hoy |
 
 - **AC-47.3** · Dada la «Sopa de tortilla» («queso panela, crema») sin lácteos marcados · Cuando Beto filtra Lácteos · Entonces la sopa sigue en la lista y su tarjeta dice «Dice "queso": pregunta».
 - **AC-47.5** · Dado que Doña Lupe edita los esquites · Cuando escribe «mayonesa de chile pasilla» y sale del campo · Entonces aparece Huevo marcado y «Marcamos Huevo porque escribiste "mayonesa"», con «No lo lleva» al lado. Mientras escribe no aparece nada.
@@ -146,7 +147,7 @@ Dicen cuándo un texto «nombra» un alérgeno. Las usan igual el panel y el tel
 - **AC-47.12** · Dado el mole con «almendra, cacahuate, ajonjolí, chocolate» · Cuando Ana abre su detalle · Entonces lee esas cuatro cosas, en ese orden, arriba de «Contiene».
 - **AC-47.13** · Dado el mismo mole · Cuando lee ese renglón completo · Entonces termina en «No es todo.»
 - **AC-47.14** · Dada la «Limonada», sin ese dato · Cuando alguien la abre · Entonces su detalle no menciona el dato que falta.
-- **AC-47.15** · Dado un platillo nuevo con nombre y precio · Cuando el dueño guarda sin escribir qué lleva · Entonces se guarda y se publica.
+- **AC-47.15** · Dado un platillo nuevo con nombre y precio · Cuando el dueño lee en el renglón «Opcional. Te lo recomendamos en moles, salsas y empanizados.» y guarda sin escribirlo · Entonces se guarda y se publica.
 - **AC-47.16** · Dado el PDF de prueba de La Ceiba · Cuando termina la importación y el dueño confirma · Entonces los 20 platillos quedan sin ese dato. La descripción es la de su carta; Agua del día y Limonada llevan además sus tamaños, como hoy («Chico $45 · Grande $65» y «Chico $55 · Grande $75»).
 - **AC-47.17** · Dado que Ana ya abrió el menú · Cuando se queda sin red y abre el mole · Entonces lee qué lleva.
 - **AC-47.18** · Dado el mole con ese dato · Cuando Doña Lupe descarga su carta · Entonces el archivo lo trae en su propia columna.
@@ -159,9 +160,9 @@ Dicen cuándo un texto «nombra» un alérgeno. Las usan igual el panel y el tel
 | Qué pasó | Quién se da cuenta | Qué ve el comensal mientras tanto |
 |---|---|---|
 | Escribió «queso» y no marcó Lácteos | El dueño, en ese momento. Si no hace nada, queda marcado | «Contiene: Lácteos» |
-| Ya estaba publicado así | El dueño, en su lista | Con el filtro puesto, la palabra en la tarjeta |
+| Ya estaba publicado así | El dueño, en su lista | Con el filtro puesto, la palabra en la tarjeta (si escoges (b) en la 2) |
 | Ya estaba publicado «Vegano» y con Huevo | El dueño, en su lista | Las dos cosas, como hoy |
-| Dijo «No lo lleva» y sí lo llevaba | Nadie en Carta | Con el filtro puesto, la palabra en la tarjeta |
+| Dijo «No lo lleva» y sí lo llevaba | Nadie en Carta | Con el filtro puesto, la palabra en la tarjeta (si escoges (b) en la 2) |
 | Marcó Lácteos y no lo escribió | Nadie: no hace falta | «Contiene: Lácteos» |
 | Lo lleva, y no está escrito ni marcado | **Nadie** | «De los demás alérgenos el restaurante no dijo nada: pregunta» |
 
@@ -172,7 +173,7 @@ La última fila es el riesgo que queda. La única defensa es que la pantalla no 
 1. **Marcar primero y preguntar después.** Si el panel sólo preguntara «¿lleva lácteos?», quien tiene prisa contestaría que no. Marcado de entrada, no hacer nada deja el lado seguro: a lo mucho, alguien deja de ver un platillo que sí podía comer.
 2. **Una lista fija de palabras, no un modelo.** Tiene palabras que nombran el alimento (queso, robalo, harina), nunca nombres de platillos (mole, milanesa). De «milanesa» se deduce el pan; de «queso» no se deduce nada, lo dice. Está completa en el anexo.
 3. **Una frase, no fichas.** Tres fichas sueltas parecen un resumen oficial del platillo. Una frase puede terminar en «No es todo».
-4. **«¿Qué lleva?», no «Ingredientes».** La palabra «Ingredientes» le pide al dueño la receta completa y le promete al comensal una lista completa. La ayuda dice: «Opcional. Lo que siempre lleva y tu descripción no dice, como la almendra del mole. Si no estás seguro de algo, no lo pongas.»
+4. **«¿Qué lleva?», no «Ingredientes».** La palabra «Ingredientes» le pide al dueño la receta completa y le promete al comensal una lista completa. La ayuda dice: «Opcional. Te lo recomendamos en moles, salsas y empanizados. Pon lo que siempre lleva y tu descripción no dice, como la almendra del mole. Si no estás seguro de algo, no lo pongas.» Así se cumple «opcionales y muy recomendados al restaurante»: se recomienda donde más falta hace y no se pide.
 5. **El dato viaja con el menú, no aparte.** Así se ve sin red (AC-47.17). Cuesta 352 bytes comprimidos en una carta de 50 platillos.
 6. **«No lo lleva» nunca se publica.** Sería una promesa («sin lácteos») que Carta no puede sostener.
 
@@ -203,7 +204,7 @@ Dos agentes recorrieron el diseño a partir de un texto neutro, sin saber qué e
 
 - **Un sábado a las 21:00, sin ataque.** Nadie edita la carta y nada nuevo suena. Lo que sí crece son las preguntas al mesero, porque la pantalla ahora invita a hacerlas; llamar sigue limitado a una vez cada 3 minutos por mesa (T-4.33). Por eso importa `[ACLARAR-3]`.
 - **El mismo sábado, con ataque.** Un comensal no puede escribir nada de esto. Quien tenga la cuenta del dueño ya puede hoy desmarcar un alérgeno; esta spec no lo empeora ni lo arregla.
-- **Un PDF preparado con mala intención** no puede llenar «¿Qué lleva?» (AC-47.16). Su descripción pasa por la revisión del dueño, como hoy.
+- **Un PDF preparado con mala intención** no puede llenar «¿Qué lleva?» (AC-47.16, si escoges (a) en la 4). Su descripción pasa por la revisión del dueño, como hoy.
 - **Texto que quiera ser código:** se pinta como texto, igual que la descripción (AC-43.15 a AC-43.17).
 
 ## Fuera de alcance
@@ -225,7 +226,7 @@ La parte 1 marca sola los alérgenos que el texto del platillo ya nombra y hace 
 *Escenario.* Un martes, Doña Lupe da de alta La Ceiba: sube el PDF, revisa y confirma. Ese día es cuando más atención le pone a su carta. El sábado, Ana filtra lácteos y le sale la sopa de tortilla, que lleva queso.
 - **(a) Las dos partes antes del piloto, primero la 1.** El sábado la sopa ya sale marcada. El martes, Doña Lupe encuentra el renglón y puede escribir la almendra del mole.
 - **(b) La parte 1 antes del piloto; el renglón, cuando un restaurante lo pida.** La sopa queda bien. La almendra del mole no sale en ninguna parte, y si el renglón llega después, Doña Lupe tendría que volver platillo por platillo.
-- **(c) Sólo la parte 1.** Lo mismo que (b), y E1 se cierra sin ingredientes. Quien quiera decir qué lleva algo lo pone en la descripción.
+- **(c) Sólo la parte 1.** Lo mismo que (b), y E1 se cierra sin ingredientes. Se aparta de tu respuesta del 12 de noviembre, anotada como «opcionales y muy recomendados al restaurante» (04 §11).
 
 *Recomiendo (a).* La parte 1 corrige algo que hoy puede enfermar a alguien. La 2 es chica una vez hecha la 1, y ya la habías aceptado. En contra: el dueño simulado dijo que llenaría de 6 a 10 platillos de 50 y que a él le sirve poco.
 
@@ -235,7 +236,7 @@ La parte 1 marca sola los alérgenos que el texto del platillo ya nombra y hace 
 - **(b) Sale, con la palabra a la vista:** «Dice "queso": pregunta». También sale si Doña Lupe ya contestó que no lo lleva: con mayonesa vegana, quien filtra huevo lee «Dice "mayonesa": pregunta».
 - **(c) No sale,** como si estuviera marcada. Beto cree que el filtro lo revisó todo.
 
-*Recomiendo (b).* Le enseña justo lo que sabemos. Con (c), la lista se ve más segura de lo que es: los esquites con queso que nadie escribió seguirían ahí.
+*Recomiendo (b).* Le enseña justo lo que sabemos. Con (c), la lista se ve más segura de lo que es: un platillo que lleva crema, y cuyo texto no la nombra, seguiría ahí.
 
 **[ACLARAR-3] ¿Lo ve también el mesero en su app?**
 *Escenario.* Ana llama a Marisol y le pregunta si el mole lleva nueces. La app de Marisol sólo tiene los nombres: va a la cocina o contesta de memoria. Si Ana le enseña su teléfono, Marisol sabe menos que ella.
@@ -245,13 +246,13 @@ La parte 1 marca sola los alérgenos que el texto del platillo ya nombra y hace 
 *Recomiendo (b).* Todas las frases nuevas mandan a preguntarle al mesero. La guía del Reino Unido recomienda que el personal consulte información escrita ([FSA, párrafo 75](https://www.gov.uk/government/publications/allergen-information-for-non-prepacked-foods-best-practice/allergen-information-for-non-prepacked-foods-best-practice), publicada el 24 de febrero de 2025, leída el 25 de diciembre de 2026). En contra: Marisol puede leer esa lista corta y contestar «pues eso es lo que lleva». Por eso la frase manda a la cocina.
 
 **[ACLARAR-4] ¿Que el PDF llene el renglón «¿Qué lleva?»?**
-Es el renglón opcional nuevo de cada platillo. Lo pregunto porque tu respuesta del 12 de noviembre se anotó diciendo que esto «cambia […] la importación» (04 §11).
+Es el renglón opcional nuevo de cada platillo. Lo pregunto porque tu respuesta del 12 de noviembre se anotó así: «opcionales y muy recomendados al restaurante; cambia el contrato, el editor, la importación y el detalle» (04 §11).
 *Escenario.* Doña Lupe sube su carta. En ella el guacamole dice «Aguacate, chile serrano, totopos de maíz azul», y el mole, «Pierna de pato confitada, arroz blanco, plátano macho».
 - **(a) No lo llena.** El guacamole ya dice qué lleva en su descripción, que la importación copia tal cual. El renglón del mole queda vacío hasta que ella lo escriba.
 - **(b) Copia lo que la carta diga.** El guacamole diría lo mismo dos veces. El mole diría «pato, arroz, plátano», que no es lo que hace falta saber.
 - **(c) Lo propone el modelo.** Pondría cacahuate y almendra en el mole porque los moles suelen llevarlos, no porque éste los lleve.
 
-*Recomiendo (a).* (b) repite y (c) inventa.
+*Recomiendo (a).* (b) repite y (c) inventa. Con (a), de esa lista sólo la importación no cambia.
 
 ## Datos por conseguir
 
@@ -267,9 +268,10 @@ Es el renglón opcional nuevo de cada platillo. Lo pregunto porque tu respuesta 
 
 Todo el 25 de diciembre de 2026, sobre `2b23e37`, en la máquina de la sesión. Los guiones no se guardaron en el repositorio.
 
-- **Escrito y sin marcar:** las reglas y el anexo (81 palabras y 26 excepciones), ejecutados sobre el nombre, la descripción y las variantes. En la semilla, 5 de 22 platillos: esquites (mayonesa), sopa de tortilla (queso, crema), pescado zarandeado (robalo), pastel de elote (helado) y churros (cajeta). En los dos PDF de prueba, 9 de 37. Ninguna carta trae contradicciones de etiqueta, y ninguna es de un restaurante real. También se ejecutaron los ejemplos de las reglas 1 a 5; las reglas 6 a 9 son de pantalla y no hay nada que ejecutar todavía.
+- **Escrito y sin marcar:** las reglas y el anexo (81 palabras y 26 excepciones), ejecutados sobre el nombre, la descripción y las variantes. En la semilla, 5 de 22 platillos: esquites (mayonesa), sopa de tortilla (queso, panela, crema), pescado zarandeado (robalo), pastel de elote (helado) y churros (cajeta). En los dos PDF de prueba, 9 de 37. Ninguna carta trae contradicciones de etiqueta, y ninguna es de un restaurante real. También se ejecutaron los ejemplos de las reglas 1 a 5; las reglas 6 a 9 son de pantalla y no hay nada que ejecutar todavía.
 - **Sin ningún alérgeno marcado:** 15 de los 22 platillos de la semilla.
 - **Descripciones que ya enumeran algo:** 14 de 22 (traen al menos una coma).
+- **Conteos del filtro (AC-47.2):** el buscador y los filtros de hoy, ejecutados sobre los 22 platillos de la semilla: 18, 17, 2, 4 y 1.
 - **Tamaño del menú,** con gzip: La Ceiba, 3,140 bytes. Con 50 platillos, 5,047 bytes sin el dato y 5,399 con él en todos (81 letras de promedio, inventadas). Sin comprimir crece 5 KB. Los 50 repiten los 22 de la semilla: una carta real comprime algo menos.
 - **Trabajo del dueño con 50 platillos:** obligatorio, ninguno. A la tasa de La Ceiba serían unos 11 por contestar (50 × 5 ÷ 22), un minuto o dos en total [supuesto del dueño simulado]. Escribir qué lleva, de uno a dos minutos cada uno [supuesto suyo]: los 6 a 10 que dijo que llenaría son de 6 a 20 minutos.
 
@@ -285,11 +287,11 @@ Todo el 25 de diciembre de 2026, sobre `2b23e37`, en la máquina de la sesión. 
 - **Contrato:** qué lleva, opcional en el menú público, el detalle y el platillo del panel. Las respuestas, sólo en el panel y al confirmar una importación. En la app del personal, si contestas que sí a 3, los alérgenos y qué lleva en la búsqueda de platillos.
 - **Pestañas abiertas:** un teléfono con la versión anterior ignora el dato. Un panel anterior no lo borra, porque sólo manda lo que cambió. Tras una marcha atrás, un panel nuevo que siga abierto no podría confirmar una importación con respuestas hasta recargar: la lista sólo se manda si trae alguna.
 - **Marcha atrás:** la versión anterior ignora las dos columnas y las filas siguen valiendo. **Trampa:** el borrador guardado de una importación (`importacion_menu.resultado`) rechaza claves que no conoce; si las respuestas entraran ahí, volver a la versión anterior daría un error al abrirla. Viajan al confirmar en una lista aparte, que va a la columna del platillo y no se guarda en el borrador ni entra en lo que se le pide al lector del PDF.
-- **Importación:** no cambian ni las instrucciones del lector ni su costo.
+- **Importación:** si escoges (a) en la 4, no cambian ni las instrucciones del lector ni su costo.
 - **Copia sin conexión:** el teléfono ya guarda el menú completo, así que el dato va incluido.
 - **Peso de la página:** son 107 textos cortos; `presupuesto.mjs` lo vigila.
-- **Textos legales:** `docs/legal/terminos.md` (líneas 41, 72 y 114) y `docs/piloto/acuerdo.md` (43 y 88) hablan de alérgenos. Habría que sumar qué lleva el platillo, con el abogado.
-- **Criterios que se tocan:** AC-44.23 se amplía con una columna. AC-05.2 y AC-05.3 no cambian: siguen el conteo y el aviso permanente. Las reglas las aplica el panel, no el servidor.
+- **Textos legales:** `docs/legal/terminos.md` (líneas 40, 41, 72 y 114) y `docs/piloto/acuerdo.md` (43, 88 y 105) hablan de alérgenos. Habría que sumar qué lleva el platillo, con el abogado. La que más importa es la 105: el restaurante responde de los alérgenos que confirmó, y ahora algunos los marcará el panel. Hay que preguntar quién responde de uno que el panel marcó de más o dejó sin marcar.
+- **Criterios que se tocan:** AC-44.23 se amplía con una columna. AC-05.2 y AC-05.3 no cambian: siguen el conteo y el aviso permanente. Las reglas las aplican el panel y el teléfono, no el servidor.
 
 ### Tareas propuestas (sin número)
 
@@ -321,11 +323,13 @@ T-4.76 (un alérgeno, un nombre, y nada se pierde al guardar) ya está en el pla
 3. La lista tiene palabras de alimentos, no nombres de platillos. «Milanesa» y «mole» no avisan.
 4. Se llama «¿Qué lleva?» en el panel y «Algo de lo que lleva» en el teléfono, no «Ingredientes». Es texto libre de hasta 300 letras [supuesto: en 81 cupieron unas seis cosas] y va sin emoji.
 5. Sale en el detalle, no en la tarjeta del menú.
-6. Un platillo sin ese dato no dice que le falta.
+6. Un platillo sin ese dato se ve como hoy: no dice que le falta.
 7. «No lo lleva» queda guardado para el dueño y nunca se le enseña al comensal.
 8. No se puede guardar un platillo que se contradice: «Sin gluten» con Gluten, «Vegano» con huevo, lácteos, pescado o mariscos, «Vegetariano» con pescado o mariscos.
 9. Si al guardar aparece una marca nueva, el primer toque la enseña y el segundo guarda.
 10. Ante la duda, se marca de más: «pan de elote» sale con Gluten hasta que el dueño diga que no.
+11. Los filtros siguen usando sólo lo marcado como alérgeno, y siguen sin salir del teléfono.
+12. «Muy recomendados al restaurante» (tu respuesta del 12 de noviembre) se cumple con la ayuda del renglón. No se pide para guardar ni publicar, y nadie se lo recuerda después.
 
 ---
 
