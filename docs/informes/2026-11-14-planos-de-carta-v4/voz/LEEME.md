@@ -168,7 +168,8 @@ a otro ritmo, se detiene con un error en vez de hornear una pista mala.
 1. Cambia la frase en `VOZ` (`js/e2_film.js`) y corre `node apoyo/cine/guion.mjs`. El `id` es la toma y
    el número de orden (`abierta-07`): **al meter una frase en medio se recorren los números** de las que
    siguen, y sus archivos de `voz/lineas/` se renombran en el mismo orden, del último al primero.
-2. Graba esa frase con la voz de su personaje y guárdala como `voz/lineas/<id>.mp3`.
+2. Graba esa frase con la voz de su personaje y guárdala como `voz/lineas/<id>.mp3`. Descárgala primero a
+   una carpeta aparte: un número nuevo puede ser todavía el de otra frase que no se ha renombrado.
 3. Mezcla (`mezcla_tomas.py`), copia las dos tablas, y repite `guion.mjs` y la mezcla hasta que
    `tiempos.json` ya no cambie.
 4. Revisa `CORTES`: un tramo acelerado cae sólo en silencio y no contiene el segundo de coreografía de
