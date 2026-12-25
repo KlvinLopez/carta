@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-25",
-  "actualizado_texto": "25 de diciembre de 2026: hay cuatro preguntas nuevas, todas de alérgenos (B37 a B40), y ninguna detiene la v0.3.0. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15). El mensaje para alguien de cocina (P21) creció: trae las palabras que todavía no avisan",
-  "edicion": "2026-12-25-4",
+  "actualizado_texto": "25 de diciembre de 2026: hay cinco preguntas. Una detiene la v0.3.0: que ninguna comanda se quede sin sonar (B41). Las otras cuatro son de alérgenos y no tienen prisa (B37 a B40). De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15). El mensaje para alguien de cocina (P21) creció: trae las palabras que todavía no avisan",
+  "edicion": "2026-12-25-5",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -337,6 +337,65 @@
     }
   ],
   "tarjetas": [
+    {
+      "id": "B41", "seccion": "decidir", "grupo": "mesa",
+      "corto": "Que ninguna comanda se quede sin sonar",
+      "titulo": "Al leer un cambio, ¿que el teléfono diga qué versión espera?",
+      "cuando": "Es lo único que la v0.3.0 espera de ti aquí",
+      "escena": {
+        "titulo": "Martes, noche tranquila en La Ceiba",
+        "pasos": [
+          {"a": "comensal", "como": "Ana, mesa 7", "t": "Manda su pedido. Es la única mesa ocupada."},
+          {"a": "carta", "como": "Carta", "t": "Avisa al teléfono del mesero: hay algo nuevo."},
+          {
+            "a": "mesero",
+            "como": "Luis, mesero",
+            "t": "Su teléfono lee, pero le contesta la mitad del servidor que todavía no se enteró. No ve la comanda ni le suena.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "mesero",
+            "como": "Luis, mesero",
+            "t": "No hay otro movimiento que lo despierte. En una prueba, 40 segundos después seguía sin verla.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué pasa cuando contesta la mitad atrasada",
+          "columnas": ["Regla de hoy", "Regla nueva"],
+          "filas": [
+            ["El teléfono", "Vuelve a leer una vez y se conforma", "Dice qué versión espera, y vuelve a leer una vez"],
+            ["El servidor", "Contesta lo que recuerda", "Si no tiene esa versión, la lee de la base antes de contestar"],
+            ["Mesas y comandas", "Cada una por su lado", "Sólo cuentan como leídas si son de la misma versión"],
+            ["Si algo falla", "Hasta 25 s atrasado, o hasta el siguiente cambio", "El latido lo corrige: unos 25 s"]
+          ]
+        }
+      ],
+      "problema": [
+        "Con la sala de 40 mesas llena, en 13 de cada 100 lecturas del personal las mesas y las comandas salieron de versiones distintas. No siempre faltaba una comanda, y con tanta gente el siguiente cambio lo arregla enseguida. El riesgo es la noche tranquila.",
+        "El costo es bajo: el servidor lee la base de más en 1 a 5 de cada 100 lecturas.",
+        "Producción no lo tiene: la app del personal se estrena con esta versión.",
+        "Cambia dos textos que aprobaste: la regla AC-40.2 y la decisión de los avisos en vivo (ADR-018). Los demás plazos siguen igual.",
+        "El texto nuevo de AC-40.2: «CUANDO un teléfono abra la línea, EL sistema DEBERÁ mandarle primero la versión vigente de su estado, y con cada aviso la versión nueva; el teléfono sólo DEBERÁ pedir el estado si esa versión no es la suya, y al pedirlo DEBERÁ decir cuál espera. SI quien contesta no la tiene y su copia empezó a leerse hace 0.25 s o más, ENTONCES DEBERÁ leer la base antes de responder; y SI aun así la respuesta no trae la versión esperada, el teléfono DEBERÁ repetir la lectura una vez. El personal y el dueño leen las mesas y las comandas, y sólo DEBERÁN darse por leídas cuando las dos son de la misma versión.»"
+      ],
+      "relacion": [],
+      "fuente": "docs/plan/01_Alcance_v1.md, AC-40.2; docs/mvp/adr/ADR-018-entrega-por-eventos.md, punto 3; medición de T-4.87 (25 de diciembre de 2026): 98 de 751 lecturas; lecturas de más, 15 de 1,121 y 23 de 485, con un prototipo",
+      "opciones": [
+        {
+          "t": "Sí, con la regla nueva",
+          "rec": true,
+          "efectos": ["La comanda se ve y suena aunque una mitad del servidor vaya atrasada."]
+        },
+        {
+          "t": "No: sólo que el teléfono repita más veces",
+          "efectos": ["Baja el atraso de 25 segundos.", "No arregla la comanda que no suena."]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
     {
       "id": "B37", "seccion": "decidir", "grupo": "mesa",
       "corto": "Lo que propone el modelo: ¿así se acepta?",
