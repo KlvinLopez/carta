@@ -10,7 +10,7 @@
  * A 320, 375 y 390 px, con la letra al 100 % y al 200 % (la del navegador, no el zoom), **comprueba** la barra de
  * secciones, la tabla de las cuentas y cada pantalla y hoja del panel: ningún texto encima de otro, partido, cortado,
  * fuera de su botón o celda ni de la pantalla (se comparan las cajas de los textos: el `scrollWidth` de la página no ve
- * dos rótulos encimados), y ningún control de menos de 44 px ni encimado con otro. En la barra, además, cada sección de
+ * dos rótulos encimados), ningún rótulo pegado al borde de su botón, y ningún control de menos de 44 px ni encimado con otro. En la barra, además, cada sección de
  * 44 px o más y sin tapar lo último. **Una pantalla u hoja nueva del panel entra en la lista de `main`.**
  *
  * Las cuentas de la tarjeta se contestan fijas y grandes: la medida no depende del día ni de la semilla.
@@ -33,7 +33,7 @@ const ALTO = 844;
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 303;
+const PASOS = 310;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -74,7 +74,8 @@ async function acomodar(pagina, ancho, letra) {
 /**
  * Lo que está mal dentro de `raiz`, en frases con sus px. **Los textos a la vista**, comparados entre sí y con sus cajas:
  * encimados (dos en el mismo sitio), partidos (una palabra en dos renglones; una dirección o un correo, que no caben, sí
- * pueden), fuera de su botón, enlace, celda o renglón, fuera de la pantalla, y cortados (recortados, con puntos
+ * pueden), fuera de su botón, enlace, celda o renglón, pegados al borde (un botón o enlace con 8 px de relleno o más a
+ * los lados deja 8 px o más a cada lado: en la curva de la píldora, menos se ve tocando), fuera de la pantalla, y cortados (recortados, con puntos
  * suspensivos, o la pista de un campo que no cabe en él). **Los controles**: de menos de 44 px (con lo que un `::after`
  * les extiende), encimados entre sí o fuera de la caja que los lleva. Lo que una caja con `overflow: hidden` esconde no
  * cuenta como encimado: sale como cortado.
@@ -136,6 +137,7 @@ const faltasEn = (pagina, raiz) =>
     }
     const salidos = new Map();
     const fuera = new Map();
+    const pegados = new Map();
     for (const t of trozos) {
       const control = t.el.closest('a, button, th, td, label, li');
       let renglon = t.el;
@@ -145,6 +147,16 @@ const faltasEn = (pagina, raiz) =>
         const caja = marco.getBoundingClientRect();
         const sobra = Math.max(caja.left - t.l, t.r - caja.right);
         if (sobra > 1) salidos.set(`«${t.texto}»`, Math.max(redondo(sobra), salidos.get(`«${t.texto}»`) ?? 0));
+      }
+      const mando = t.el.closest('a, button');
+      if (mando && base.contains(mando)) {
+        const relleno = getComputedStyle(mando);
+        const caja = mando.getBoundingClientRect();
+        const aire = Math.min(t.l - caja.left, caja.right - t.r);
+        // Sólo lo que promete aire: una sección de la barra lleva 4 px y sus nombres los separa su propio paso.
+        if (parseFloat(relleno.paddingLeft) >= 8 && parseFloat(relleno.paddingRight) >= 8 && aire < 7.5) {
+          pegados.set(`«${t.texto}»`, Math.min(redondo(aire), pegados.get(`«${t.texto}»`) ?? 8));
+        }
       }
       const lejos = Math.max(-t.l, t.r - ancho);
       if (lejos > 1) fuera.set(`«${t.texto}»`, redondo(lejos));
@@ -240,6 +252,7 @@ const faltasEn = (pagina, raiz) =>
       ...lista(encimados, 'encimados:'),
       ...suelta(partidos, 'partidos:'),
       ...lista(salidos, 'se salen de su caja:'),
+      ...lista(pegados, 'pegados al borde de su botón, con'),
       ...lista(fuera, 'fuera de la pantalla:'),
       ...suelta(cortados, 'cortados:'),
       ...suelta(chicos, 'menos de 44 px:'),
@@ -472,7 +485,7 @@ async function main() {
     /** Más que los 600 ms en que un botón que acaba de aparecer o de moverse no responde (T-4.84). */
     const RATO_MS = 700;
     const ir = async (ruta, lista) => {
-      await pagina.goto(`${origenPanel}${ruta}`);
+      await pagina.goto(new URL(ruta, origenPanel).href);
       await lista.waitFor();
     };
     const tocar = async (boton, lista = hoja) => {
@@ -489,7 +502,14 @@ async function main() {
       await pagina.locator('#correo-acceso').fill(CORREO_DE_LA_DUENA);
       await tocar(boton('Enviar enlace'), pagina.getByText('Te enviamos un enlace a'));
     });
-    await pagina.goto(`${google.enlaces.at(-1)}?apiKey=${PROVEEDOR_FALSO.VITE_FIREBASE_API_KEY}&oobCode=uno&mode=signIn&lang=es`);
+    // El enlace abierto donde no se guardó el correo (otro navegador): pide confirmarlo, y con él se entra.
+    const enlace = `${google.enlaces.at(-1)}?apiKey=${PROVEEDOR_FALSO.VITE_FIREBASE_API_KEY}&oobCode=uno&mode=signIn&lang=es`;
+    await pantalla('el acceso, confirmar el correo', async () => {
+      await pagina.evaluate(() => sessionStorage.clear());
+      await ir(enlace, boton('Terminar de entrar'));
+    });
+    await pagina.locator('#correo-confirmar').fill(CORREO_DE_LA_DUENA);
+    await boton('Terminar de entrar').click();
     await pagina.getByRole('heading', { name: 'Menú', exact: true }).waitFor();
 
     console.log('2. La barra y la tabla');
