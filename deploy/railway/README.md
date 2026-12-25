@@ -535,7 +535,9 @@ Para cada environment (primero `staging`, después `produccion`):
 
 ## L. Errores, caídas, métricas y alertas (T-4.2)
 
-**Para Calvin:** todo esto está paso a paso, sin tener que leer esta sección, en los pasos P8, P17, P18 y P19 de la página «Decisiones de Carta». Si aquí cambia algo, cambia también allá.
+**Para Calvin:** todo esto está paso a paso, sin tener que leer esta sección, en los pasos P8, P18 y P5 de la página «Decisiones de Carta». Si aquí cambia algo, cambia también allá.
+
+**Resend está apagado por decisión de Calvin (B31, 25 de diciembre de 2026):** no se crean `RESEND_API_KEY` ni `ALERTAS_CORREO_*`. Una comanda olvidada le suena al personal y al dueño en su teléfono (T-4.61). Lo de Resend en esta sección se conserva por si un día se enciende; no pide código.
 
 **Qué hace cada servicio.** *Sentry* recibe los errores de la API y de la PWA (sin IP, usuario, cookies, cabeceras ni cuerpos: qué lleva cada reporte está en `docs/legal/inventario-de-datos.md` §5). *HetrixTools* y el monitor de caídas de *Sentry* preguntan desde fuera, cada minuto, si `/health` responde, y te avisan (HetrixTools al teléfono por Telegram y por correo; Sentry por correo). *Resend* manda el correo de las comandas sin atender más de 10 minutos (G1), con dos destinos (decisión B17): **a cada restaurante, sólo las suyas**, en el correo de **Ajustes → Correo**, si está comprobado; y **a ti, un resumen** sin mesas ni nombres, sólo cuando le pasa a 2 restaurantes o más y a la mitad o más de los que tienen mesas abiertas. También manda el correo para comprobar una dirección y el de una baja. Todo está **apagado mientras falte su variable**: la API y la PWA arrancan igual sin ellas.
 
