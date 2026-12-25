@@ -660,7 +660,9 @@ describe('la lista no se mueve bajo el dedo (AC-30.14)', () => {
     });
     const aviso = sinMoverse()!;
     expect(aviso).toHaveTextContent('Dijeron «No lo conozco»');
-    expect(fila(/^Mesa 2: 85 min sin moverse, alguien dijo «No lo conozco»$/)).toBeInTheDocument();
+    const nombrada = fila(/^Mesa 2 · 85 min, dijeron «No lo conozco», sin moverse$/);
+    // Lo que se ve en el botón va dentro de su nombre (WCAG 2.5.3).
+    for (const visible of nombrada.querySelectorAll('span')) expect(nombrada.getAttribute('aria-label')!.toLowerCase()).toContain(visible.textContent!.toLowerCase());
     expect(within(aviso).queryByRole('button', { name: /Todo bien/ })).not.toBeInTheDocument();
     await u.click(within(aviso).getByRole('button', { name: 'Revisar la mesa 2' }));
     expect(await screen.findByRole('heading', { name: 'Mesa 2' })).toBeInTheDocument();

@@ -12,6 +12,7 @@ import { crearAlerta, type Alerta } from './alerta';
 import { DetalleMesa } from './DetalleMesa';
 import { leerEnlaceDeEsteTelefono, soltarEnlaceDeEsteTelefono } from './enlace';
 import { Entrada } from './Entrada';
+import { anotarEntrada, hayEntradaVigente, olvidarEntrada } from './entradaEnEsteTelefono';
 import { Mesas } from './Mesas';
 import { usePagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
@@ -42,9 +43,10 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada }: Pro
   const { slug = '' } = useParams<{ slug: string }>();
   const alerta = useMemo(() => alertaDada ?? crearAlerta(), [alertaDada]);
   useEffect(() => () => alerta.soltar(), [alerta]);
-  // Se intenta el panel primero: la cookie de 12 h puede seguir vigente. Un 401 manda a la entrada; un 403
-  // `APARATO_NO_AUTORIZADO` (de cualquier ruta, o el `fin` de la línea) manda al aviso del aparato, que no es lo mismo.
-  const [dentro, setDentro] = useState(true);
+  // El panel se intenta primero sólo si alguien entró aquí hace menos de lo que dura su cookie; si no, pedir el piso y
+  // la línea sería un 401 seguro (T-4.69). Un 401 manda a la entrada; un 403 `APARATO_NO_AUTORIZADO` (de cualquier ruta,
+  // o el `fin` de la línea) manda al aviso del aparato, que no es lo mismo.
+  const [dentro, setDentro] = useState(() => hayEntradaVigente(slug));
   const [sinAparato, setSinAparato] = useState(false);
   const [motivo, setMotivo] = useState<string | null>(null);
   const [ciclo, setCiclo] = useState(0);
@@ -91,15 +93,22 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada }: Pro
     [servicioCrudo],
   );
 
+  // Sin aparato, la entrada anterior ya no vale: una autorización nueva pide el PIN (AC-41.13).
+  useEffect(() => {
+    if (sinAparato) olvidarEntrada(slug);
+  }, [sinAparato, slug]);
+
   const salir = useCallback((texto: string | null) => {
+    olvidarEntrada(slug);
     setMotivo(texto);
     setDentro(false);
-  }, []);
+  }, [slug]);
   const alSinAparato = useCallback(() => setSinAparato(true), []);
 
   // El aparato quedó autorizado (AC-41.2, AC-41.15): sin volver a escanear nada, a la lista de nombres y el teclado de PIN.
   const alAutorizar = () => {
     generacion.current += 1;
+    olvidarEntrada(slug);
     soltarEnlace(false);
     setSinAparato(false);
     setMotivo(null);
@@ -128,6 +137,7 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada }: Pro
         slug={slug}
         motivo={motivo}
         onEntrar={() => {
+          anotarEntrada(slug);
           setMotivo(null);
           setCiclo((c) => c + 1);
           setDentro(true);

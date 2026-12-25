@@ -77,7 +77,20 @@ Producción se publica por versión y **siempre con un humano en medio**: el tra
    **Si el paso en rojo es «Cabeceras y reparto de las dos direcciones»**, la versión nueva ya está sirviendo y nada se deshace solo: cada línea de su registro dice la dirección, la ruta, la cabecera, lo que se esperaba y lo que llegó, y por si todavía contestaba la versión anterior, pulsa **Re-run failed jobs** una vez. Si se repite, pásale ese registro a la maestra antes de decidir un *Rollback*; si dice «falta la regla la-carta-no-en-el-panel», lo que falta es la regla de Cloudflare ([guía de Railway](railway/README.md), «Para la maestra: Cloudflare», punto 8), no la aplicación.
 6. Una publicación a la vez: `publicar.yml` y `deploy.yml` tienen cada uno su grupo de concurrencia; espera a que termine la anterior.
 7. Si la versión trae una migración, aprueba el despliegue **entre el minuto 10 y el 45 de cualquier hora** (el minuto es el mismo en Ciudad de México y en UTC). En punto corre el respaldo (`0 * * * *`), que vuelca en 0.1 a 20 s ([medido](../docs/plan/perf/restauraciones.md)); los márgenes cubren la construcción y que Railway [atrase el arranque unos minutos](https://docs.railway.com/cron-jobs) (23 de diciembre de 2026) **[supuesto]**. `pg_dump` sostiene candados de lectura sobre todas las tablas mientras vuelca, y la migración espera hasta su `lock_timeout` de 10 s (`migrations/env.py`). Mientras espera, se forman en cola detrás de ella las lecturas de `restaurante`, por donde pasan `entrar`, el estado de la mesa y el menú. Después falla limpia y la base se queda donde estaba, así que hay que lanzar el despliegue otra vez. Lo midió la lente adversarial de T-3.0 el 24 de noviembre de 2026, en una base local con una transacción abierta sobre `restaurante`: la migración falló a los 10.8 s y una lectura simple esperó 8.6 s. Sin esa espera, la `0004` tardó 3.1 s con 322,500 sesiones.
-8. **Si la versión trae varias migraciones, aprueba con los restaurantes cerrados.** La siguiente a `v0.2.0` es de ésas: sube de la `0004` a la más nueva en una sola transacción. Con escrituras a propósito adversas falló 8 de 8 veces en la medición de T-4.38 y 4 de 4 en la de su revisión, porque PostgreSQL corta a una de dos que se esperan entre sí. La base queda como estaba y la versión anterior sigue sirviendo, pero se pierden escrituras de quien estaba usando Carta. Sin nadie, entró en 2.9 s. ¿Falló? Lanza el despliegue otra vez.
+8. **Si la versión trae varias migraciones, aprueba con los restaurantes cerrados.** La siguiente a `v0.2.0` es de ésas: sube de la `0004` a la más nueva en una sola transacción. Con escrituras a propósito adversas falló 8 de 8 veces en la medición de T-4.38 y 4 de 4 en la de su revisión, porque PostgreSQL corta a una de dos que se esperan entre sí. La base queda como estaba y la versión anterior sigue sirviendo, pero se pierden escrituras de quien estaba usando Carta. Sin nadie, entró en 2.9 s. ¿Falló? Lanza el despliegue otra vez. **Y que no quede ninguna mesa abierta.** `v0.2.0` cierra sola la que lleva 3 horas sin que nadie entre, pida ni llame al mesero, y lo revisa cada 5 minutos (`INACTIVIDAD_MAXIMA`): basta esperar 3 h 10 min desde el último movimiento de la última mesa. Desde `v0.3.0` ningún reloj cierra una mesa. **Para saberlo sin contar horas**, y por si alguien escaneó un QR más tarde: Railway → **produccion** → mira en **api** → **Variables** qué tarjeta nombra `DATABASE_URL` → abre **esa** tarjeta → pestaña **Data** → **Query** → pega esto y pulsa **Run**. Sólo lee.
+
+   ```sql
+   SELECT count(*) AS mesas_abiertas,
+          to_char((max(ultima_actividad_en) + interval '3 hours 10 minutes')
+                  AT TIME ZONE 'America/Mexico_City', '"día" DD "a las" HH24:MI') AS espera_hasta
+   FROM sesion_grupal WHERE estado NOT IN ('cerrada', 'cancelada');
+   ```
+
+   - **`mesas_abiertas` en 0,** con los restaurantes cerrados: aprueba entre el minuto 10 y el 45, sin esperar más.
+   - **Otro número:** `espera_hasta` dice el día y la hora de Ciudad de México en que ya se habrán cerrado. Vuelve a preguntar entonces.
+   - **¿No sale Query?** Actívalo en **Account Settings → Feature Flags → Raw SQL Query Tab**. **¿Da un error?** No apruebes todavía: espera a la mañana, antes de que abran.
+   - **¿Se te pasó una?** Amanece ocupada, y no se pierde nada. La suelta el dueño desde **Pedidos**, o el personal si su aparato ya está autorizado. Si tuvo consumo: servir lo pendiente, cerrar sus cuentas, validar el pago y tocar «Mesa limpia». Saltarse eso, con «Liberar con cargos», es sólo del dueño (T-4.73).
+9. **Sólo con `v0.3.0`, y ya con «Railway (produccion)…» en verde, avisa a los restaurantes** (cópialo): «Hoy cambió Carta. Si a alguien le sale "Algo salió mal" al escanear el QR, o "No encontramos esta mesa" al escanear la llave de un compañero, que cierre esa pestaña y, un momento después, escanee otra vez». Le pasa, con la red lenta, a quien ya había abierto una carta en ese teléfono con `v0.2.0` (T-4.73). El primer reporte semanal también cambia de fecha: [05 §10](../docs/plan/05_Operacion.md).
 
 **Camino manual** (si GitHub Actions no está disponible): `git tag v0.0.2 origin/master && git push origin v0.0.2` desde una terminal con permiso de escritura, o GitHub → **Releases** → **Draft a new release** → **Choose a tag** → `v0.0.2` → *Target* `master` → **Publish release**. El `push` de la etiqueta dispara `deploy.yml` igual, y el despliegue espera la misma aprobación.
 
@@ -87,7 +100,7 @@ Producción se publica por versión y **siempre con un humano en medio**: el tra
 
 | Vuelves a | Archivo que pegas después | Sigue esta parte |
 |---|---|---|
-| **`v0.2.0`** | [`v0.2.0.sql`](rollback/v0.2.0.sql) | «Rollback a `v0.2.0`», abajo. **Léela antes de pulsar**: el restaurante se queda sin la app del personal. Los avisos de en medio, de «Solicitudes» a «La analítica», no son para esta versión: sáltalos |
+| **`v0.2.0`** | [`v0.2.0.sql`](rollback/v0.2.0.sql) | «Rollback a `v0.2.0`», abajo. **Léela antes de pulsar**: el restaurante se queda sin la app del personal. De los avisos de en medio sólo te toca uno, y va **antes de volver**: «El panel, si vuelves a una versión anterior a T-4.39» |
 | **`v0.1.0`** | [`v0.1.0.sql`](rollback/v0.1.0.sql) | «Rollback a `v0.1.0`», abajo |
 | `v0.3.0` o posterior | Ninguno | Sólo lo que sigue |
 
@@ -197,6 +210,9 @@ Las migraciones son compatibles hacia atrás (expandir → usar → contraer, 05
 6. **Pulsa Run otra vez.** Las dos primeras deben salir en **0**. Si no, para y avisa a la maestra. Las otras dos pueden repetirse.
 7. **Comprueba que atiende.** Pide a un restaurante **que esté dentro de su horario** que escanee el QR de una mesa **vacía**: debe darle la bienvenida.
 8. **Pide que recarguen.** Quien tenía la página abierta de antes puede ver «Este menú ya no está disponible» hasta que recargue o escanee otra vez. **¿Usaste la terminal?** Mira que esa tarjeta ya no tenga **Public Access** (**Settings** → **Networking**).
+9. **Mientras dure, vigila tú.** Con `v0.2.0` nadie te avisa de un respaldo que falta, y los pedidos no le llegan a nadie.
+   - **Los respaldos, una vez al día:** §7, «Producción: que el respaldo de la última hora existe».
+   - **Los pedidos, cada día al abrir:** recuérdale a cada restaurante que pase a cada mesa a preguntar.
 
 **Las mesas se cierran solas a las 3 horas sin actividad.** La versión nueva no lo hace; `v0.2.0` sí: revisa al encender y cada 5 minutos, y cierra toda mesa abierta sin movimiento, **también una que debe y nadie ha cobrado**. Las que reabre este paso entran en esa cuenta desde su última actividad, no desde ahora: si ya pasaron 3 horas, se cierran en minutos. Quien siga sentado escanea otra vez y empieza una mesa nueva. Lo que se debía sigue en la base, pero no sale en ninguna pantalla.
 
@@ -208,6 +224,7 @@ Las migraciones son compatibles hacia atrás (expandir → usar → contraer, 05
 > 1. Antes de preparar un pedido que no reconozcan, **pregunten en la mesa**. A quien no esté sentado ahí, quítenlo; si pidió, primero cancelen sus platillos.
 > 2. Marquen como servidos los pedidos que ya entregaron, y cierren y validen las cuentas que ya cobraron.
 > 3. Liberen las mesas donde ya no haya nadie. Las que tengan consumo sin cobrar las libera el dueño.
+> 4. Si a un cliente le sale «Algo salió mal» o, con la llave de un compañero, «No encontramos esta mesa», que cierre esa pestaña y, un momento después, escanee otra vez.
 
 **¿Venías de recuperar una copia (§8.7)?** Pide además a cada dueño que dé de baja otra vez los teléfonos que había quitado después de la hora de la copia.
 

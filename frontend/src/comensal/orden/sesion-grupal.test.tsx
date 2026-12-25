@@ -54,7 +54,9 @@ describe('sesión grupal', () => {
     const zona = (await within(hoja).findByRole('heading', { name: `La orden de ${otro.alias}` })).parentElement!;
     // Un solo botón por platillo y es para VER su detalle: ni pasos de cantidad, ni «Quitar», ni notas.
     const botones = within(zona).getAllByRole('button');
-    expect(botones.map((b) => b.getAttribute('aria-label'))).toEqual(['Ver el platillo Flan napolitano']);
+    expect(botones.map((b) => b.getAttribute('aria-label'))).toEqual(['2 × Flan napolitano: ver el platillo']);
+    // Lo que se ve va dentro del nombre (WCAG 2.5.3).
+    expect(botones[0]).toHaveTextContent('2 × Flan napolitano');
     expect(within(zona).queryByRole('button', { name: /quitar|agregar|más|menos/i })).toBeNull();
     expect(within(zona).queryAllByRole('textbox')).toHaveLength(0);
   });
@@ -79,7 +81,7 @@ describe('contrato final de T-3.2', () => {
     const otro = entrada.miembros()[0]!;
     entrada.fijarMiembro(otro.id, { estado: 'listo', items: [{ platillo_id: PLATILLO_B, nombre: 'Tostadas de atún', cantidad: 1, notas: null }] });
     await u.click(await within(hoja).findByRole('button', { name: `Ver la orden de ${otro.alias}` }));
-    await u.click(await within(hoja).findByRole('button', { name: 'Ver el platillo Tostadas de atún' }));
+    await u.click(await within(hoja).findByRole('button', { name: '1 × Tostadas de atún: ver el platillo' }));
     expect(await screen.findByRole('heading', { name: 'Tostadas de atún', level: 1 })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
   });

@@ -130,7 +130,7 @@ describe('datos del restaurante (US-21)', () => {
   it('dice para qué es el correo y qué pasa sin él, y no guarda dos direcciones en el campo (T-4.29)', async () => {
     const { sim, u } = montar();
     expect(campo('Correo')).toHaveAccessibleDescription(
-      'Aquí te avisamos si una comanda lleva más de 10 minutos sin atender. Si lo dejas vacío, no te llega ningún aviso.',
+      'Aquí te avisamos si una comanda lleva más de 10 minutos sin atender. Sin correo no hay respaldo si tu teléfono está apagado.',
     );
     await u.clear(campo('Correo'));
     await u.type(campo('Correo'), 'hola@elpaso.mx, gerente@elpaso.mx');
@@ -148,13 +148,13 @@ describe('datos del restaurante (US-21)', () => {
     const viejo = { ...restauranteSemilla, email: 'hola@elpaso.mx, gerente@elpaso.mx' };
     const { sim, u } = montar({ restaurante: viejo });
     expect(campo('Correo')).toHaveAttribute('aria-invalid', 'true');
-    expect(campo('Correo')).toHaveAccessibleDescription(/Con este correo no te llega ningún aviso/);
+    expect(campo('Correo')).toHaveAccessibleDescription(/Por este correo no llega ningún aviso/);
     await u.clear(campo('Teléfono'));
     await u.type(campo('Teléfono'), '55 9999 0000');
     await u.click(guardar());
     await screen.findByText('Cambios guardados.');
     expect(sim.ultima('cambiar')!.argumentos[0]).toStrictEqual({ telefono: '55 9999 0000' });
-    expect(campo('Correo')).toHaveAccessibleDescription(/Con este correo no te llega ningún aviso/);
+    expect(campo('Correo')).toHaveAccessibleDescription(/Por este correo no llega ningún aviso/);
     // En cuanto lo toca, vuelve la regla de siempre: otro mal escrito no se guarda y uno bueno sí.
     await u.clear(campo('Correo'));
     await u.type(campo('Correo'), 'hola@elpaso');
@@ -244,7 +244,8 @@ describe('enlaces públicos', () => {
     await u.click(await screen.findByRole('button', { name: 'Copiar entrada del personal' }));
     expect(escribir).toHaveBeenCalledWith('https://carta.cooking/staff/taqueria-el-paso');
     expect(escribir.mock.calls[0]![0]).not.toContain(window.location.host);
-    expect(screen.getByRole('button', { name: 'Copiar entrada del personal' })).toHaveTextContent('Copiado');
+    // El nombre dice lo mismo que se ve (WCAG 2.5.3, T-4.69).
+    expect(screen.getByRole('button', { name: 'Copiado entrada del personal' })).toHaveTextContent('Copiado');
   });
 
   it('si el navegador no deja copiar lo dice y el enlace sigue a la vista', async () => {
@@ -267,9 +268,9 @@ describe('CopiarEnlace', () => {
         </ul>,
       );
       await act(async () => screen.getByRole('button', { name: 'Copiar entrada' }).click());
-      expect(screen.getByRole('button', { name: 'Copiar entrada' })).toHaveTextContent('Copiado');
+      expect(screen.getByRole('button', { name: 'Copiado entrada' })).toHaveTextContent('Copiado');
       await act(async () => vi.advanceTimersByTime(2400));
-      expect(screen.getByRole('button', { name: 'Copiar entrada' })).toHaveTextContent('Copiado');
+      expect(screen.getByRole('button', { name: 'Copiado entrada' })).toHaveTextContent('Copiado');
       await act(async () => vi.advanceTimersByTime(200));
       expect(screen.getByRole('button', { name: 'Copiar entrada' })).toHaveTextContent('Copiar');
       expect(screen.getByRole('button', { name: 'Copiar entrada' })).not.toHaveTextContent('Copiado');

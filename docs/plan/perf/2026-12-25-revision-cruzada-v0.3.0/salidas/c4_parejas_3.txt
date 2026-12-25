@@ -1,0 +1,11 @@
+25 vueltas por pareja
+
+| Pareja | Tareas | La primera | La segunda | Abrazos |
+|---|---|---|---|---|
+| reordenar platillos × subir una foto | T-1.3 × T-4.44 | 200 ×25 | 200 ×25 | 0 |
+| cancelar un platillo × atender su ronda | T-3.11 × T-4.19 | 409 COCINA_YA_EMPEZO ×14 · 200 ×11 | 200 ×14 · 409 COMANDA_CANCELADA ×11 | 0 |
+| un comensal paga la de otra persona × el personal la pasa a alguien más | T-4.52 × T-3.11 | 200 ×21 · 409 CUENTA_YA_TOMADA ×4 | 409 CUENTA_YA_TOMADA ×21 · 200 ×4 | 0 |
+| «Agotado» × agregar ese platillo | T-3.13 × T-3.1 | 200 ×25 | 201 ×14 · 409 PLATILLO_NO_DISPONIBLE ×11 | 0 |
+
+trazas: 0 /tmp/claude-0/s/977141685917/scratchpad/api_carta_39777.log
+rc=0

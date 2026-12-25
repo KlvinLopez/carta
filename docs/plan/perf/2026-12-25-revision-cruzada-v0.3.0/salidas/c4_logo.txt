@@ -1,0 +1,8 @@
+- quitar el logo, llega primero logo: abrazos 0 de 5; {'200 · 200 · esperaban 2': 5}
+- quitar el logo, llega primero foto: abrazos 0 de 5; {'200 · 200 · esperaban 2': 5}
+- quitar el logo y cambiar la dirección, llega primero logo: abrazos 0 de 5; {'200 · 200 · esperaban 2': 5}
+- quitar el logo y cambiar la dirección, llega primero foto: abrazos 0 de 5; {'200 · 200 · esperaban 2': 5}
+- dos restaurantes, cada uno con el logo del otro: abrazos 0 de 5; {'200 · 200 · esperaban 2': 5}
+- dos restaurantes, cada uno con el logo del otro y cambio de dirección: abrazos 5 de 5; {'500 ERROR_INTERNO · 200 · esperaban 2': 1, '200 · 500 ERROR_INTERNO · esperaban 2': 4}
+trazas: 15 /tmp/claude-0/s/977141685917/scratchpad/api_carta_52239.log
+rc=0

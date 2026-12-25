@@ -263,10 +263,13 @@ describe('paso 3 · revisa', () => {
     const cecina = filaPlatillo('Cecina enchilada');
     expect(within(cecina).getByRole('note')).toHaveTextContent('No pudimos leer este precio');
     // Sin precio no se ofrece «Está bien»: hay que escribirlo.
-    expect(within(cecina).queryByRole('button', { name: /como correcto/ })).not.toBeInTheDocument();
+    expect(within(cecina).queryByRole('button', { name: /^Está bien/ })).not.toBeInTheDocument();
     expect(within(filaPlatillo('Pastor')).queryByRole('note')).not.toBeInTheDocument();
 
-    await u.click(within(suadero).getByRole('button', { name: 'Marcar el precio de Suadero como correcto' }));
+    // El nombre empieza por lo que se ve, para quien lo dice en voz alta (WCAG 2.5.3, T-4.69).
+    const estaBien = within(suadero).getByRole('button', { name: 'Está bien el precio de Suadero' });
+    expect(estaBien).toHaveTextContent('Está bien');
+    await u.click(estaBien);
     expect(within(filaPlatillo('Suadero')).queryByRole('note')).not.toBeInTheDocument();
     await ponerPrecioCecina(u);
     expect(within(filaPlatillo('Cecina enchilada')).queryByRole('note')).not.toBeInTheDocument();

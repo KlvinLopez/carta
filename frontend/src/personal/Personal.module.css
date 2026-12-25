@@ -74,10 +74,57 @@
   gap: var(--esp-3);
 }
 .mesa {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--esp-2);
   min-height: 120px;
+  cursor: pointer;
+}
+/* El botón dice «Mesa N» y su fase; su `::after` cubre la tarjeta entera: se toca igual que antes. */
+.abrirTarjeta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--esp-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.abrirTarjeta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radio-grande);
+}
+.abrirTarjeta:focus-visible {
+  outline: none;
+}
+.abrirTarjeta:focus-visible::after {
+  outline: 3px solid var(--dorado);
+  outline-offset: 3px;
+}
+.mesa:hover {
+  box-shadow: var(--sombra);
+}
+.mesa:has(.abrirTarjeta:active) {
+  transform: scale(0.98);
+}
+.mesaTitulo {
+  display: flex;
+  align-items: baseline;
+  gap: var(--esp-2);
+}
+.mesaExtras {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--esp-2);
 }
 .mesaNumero {
   font-family: var(--fuente-titulo);

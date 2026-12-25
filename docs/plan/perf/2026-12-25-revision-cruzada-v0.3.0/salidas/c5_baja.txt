@@ -1,0 +1,57 @@
+con la mesa 1 abierta, la baja: 409 MESAS_ABIERTAS
+líneas abiertas: {'personal de La Ceiba': ['200', 'hola'], 'panel de La Ceiba': ['200', 'hola'], 'personal de El Fresno': ['200', 'hola'], 'comensal de El Fresno': ['200', 'hola'], 'personal de Fonda Beto': ['200', 'hola'], 'comensal de Fonda Beto': ['200', 'hola']} · correo de comprobación: 503 SIN_CORREO
+
+baja: 200 en 0.07 s; antes: {'menú': '200', 'piso': '200'}
+líneas tras la baja:
+  personal de La Ceiba: fin {"evento":"fin","motivo":"restaurante_inactivo"} a los 0.08 s, cerrada a los 0.08 s
+  panel de La Ceiba: fin {"evento":"fin","motivo":"restaurante_inactivo"} a los 0.08 s, cerrada a los 0.08 s
+  personal de El Fresno: latido a los 23.91 s
+  comensal de El Fresno: latido a los 23.84 s
+  personal de Fonda Beto: latido a los 23.91 s
+  comensal de Fonda Beto: latido a los 23.81 s
+el menú se sirvió por última vez: a los 29.8 s (otro worker lo guarda hasta 30 s)
+importaciones: ['fallido', 'listo']
+quien se fue de La Ceiba se sienta en El Fresno: 200
+Ana ve: ['El Fresno'] · sus bajas: ['La Ceiba']
+Beto quiere reabrir la de Ana: 404 RECURSO_NO_ENCONTRADO
+fotos por borrar, igual que antes de la baja: True 1
+reabrir: 200
+fotos por borrar, ya abierto: igual 1
+
+| Qué se pide | Con la baja dada | Vuelto a abrir |
+|---|---|---|
+| menú público | 404 RECURSO_NO_ENCONTRADO / 200 | 200 |
+| platillo público | 404 RECURSO_NO_ENCONTRADO | 200 |
+| escanear la mesa 2 | 404 MESA_NO_ENCONTRADA | 200 |
+| el pase de quien ya se fue: su estado | 410 SESION_CERRADA | 410 SESION_CERRADA |
+| y las visitas que manda | 202 | 202 |
+| el mesero lee las mesas | 403 APARATO_NO_AUTORIZADO | 200 |
+| el capitán lee el resumen | 403 APARATO_NO_AUTORIZADO | 200 |
+| el mesero da entrada a la mesa 3 | 403 APARATO_NO_AUTORIZADO | 201 |
+| el mesero abre su línea | 403 APARATO_NO_AUTORIZADO | 299 event: hola |
+| nombres para el PIN | 403 APARATO_NO_AUTORIZADO | 200 |
+| el aparato nuevo pregunta por su código | 410 CODIGO_VENCIDO | 200 |
+| el dueño aprueba ese código | 404 RECURSO_NO_ENCONTRADO | 201 / 409 CODIGO_NO_VALIDO |
+| mirar el enlace «Usar este teléfono» | 410 ENLACE_NO_VALIDO | 200 |
+| el panel lee el restaurante | 404 RECURSO_NO_ENCONTRADO | 200 |
+| sus pedidos | 404 RECURSO_NO_ENCONTRADO | 200 |
+| abre la línea con el pase de antes | 299 event: fin | 299 event: hola |
+| pide otro pase de línea | 404 RECURSO_NO_ENCONTRADO | 204 |
+| cambia el precio de un platillo | 404 RECURSO_NO_ENCONTRADO | 200 |
+| sube una foto | 404 RECURSO_NO_ENCONTRADO | 200 |
+| regenera un QR | 404 RECURSO_NO_ENCONTRADO | 200 |
+| cambia un PIN | 404 RECURSO_NO_ENCONTRADO | 204 |
+| pide comprobar el correo | 404 RECURSO_NO_ENCONTRADO | 503 SIN_CORREO |
+| el otro restaurante: su piso | 200 | 200 |
+| su comensal | 200 | 200 |
+| el de Beto: su panel | 200 | 200 |
+| su piso | 200 | 200 |
+| su comensal | 200 | 200 |
+
+la llave de antes de la baja, ya abierto: 200
+el aparato aprobado que nadie recogió: 200
+la importación lista se confirma: 200
+otra baja enseguida: 409 REABIERTO_HACE_POCO
+comandas que el personal todavía recibe de la mesa liberada: 1
+trazas: 0 /tmp/claude-0/s/977141685917/scratchpad/api_carta_35665.log
+rc=0

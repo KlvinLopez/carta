@@ -7,6 +7,7 @@ import { NoEncontrada } from '../compartido/pantalla/NoEncontrada';
 import Acceso from './acceso/Acceso';
 import { SesionProvider, useSesion, type FabricaProveedor } from './acceso/Sesion';
 import Armazon from './armazon/Armazon';
+import { EsteTelefonoProvider } from './avisos/EsteTelefono';
 
 // El asistente de alta (T-1.11) es un trozo aparte: sólo se descarga al entrar en /admin/alta.
 const AsistenteAlta = lazy(() => import('./alta/Asistente'));
@@ -18,6 +19,12 @@ const PantallaPersonal = lazy(() => import('./personal/PantallaPersonal'));
 const PantallaAjustes = lazy(() => import('./ajustes/PantallaAjustes'));
 // Pedidos en vivo (T-3.7): la vista del personal (lista, detalle y su canal) en su propio trozo.
 const PantallaPedidos = lazy(() => import('./pedidos/PantallaPedidos'));
+
+/** Con otra cuenta empieza de cero: lo escrito por la anterior no sigue en pantalla (T-4.69). */
+function AsistenteDeLaCuenta() {
+  const { estado } = useSesion();
+  return <AsistenteAlta key={estado.tipo === 'con-sesion' ? (estado.usuario.correo ?? '') : ''} />;
+}
 
 /** Mientras baja el trozo de una sección. */
 function Preparando({ texto, children }: { texto: string; children: ReactNode }) {
@@ -55,72 +62,74 @@ function RutaProtegida() {
 export default function AreaConSesion({ fabrica }: { fabrica?: FabricaProveedor }) {
   return (
     <SesionProvider fabrica={fabrica}>
-      <Routes>
-        <Route path="acceso" element={<Acceso />} />
-        <Route element={<RutaProtegida />}>
+      <EsteTelefonoProvider>
+        <Routes>
+          <Route path="acceso" element={<Acceso />} />
+          <Route element={<RutaProtegida />}>
+            <Route
+              path="alta"
+              element={
+                <Suspense fallback={<Cargando texto="Preparando el asistente…" />}>
+                  <AsistenteDeLaCuenta />
+                </Suspense>
+              }
+            />
+            <Route element={<Armazon />}>
+              <Route index element={<Navigate to="menu" replace />} />
+              <Route
+                path="menu"
+                element={
+                  <Preparando texto="Preparando tu menú…">
+                    <PantallaMenu />
+                  </Preparando>
+                }
+              />
+              <Route
+                path="mesas"
+                element={
+                  <Preparando texto="Preparando tus mesas…">
+                    <PantallaMesas />
+                  </Preparando>
+                }
+              />
+              <Route
+                path="personal"
+                element={
+                  <Preparando texto="Preparando a tu equipo…">
+                    <PantallaPersonal />
+                  </Preparando>
+                }
+              />
+              <Route
+                path="pedidos/*"
+                element={
+                  <Preparando texto="Preparando tus pedidos…">
+                    <PantallaPedidos />
+                  </Preparando>
+                }
+              />
+              <Route
+                path="ajustes"
+                element={
+                  <Preparando texto="Preparando tus ajustes…">
+                    <PantallaAjustes />
+                  </Preparando>
+                }
+              />
+            </Route>
+          </Route>
           <Route
-            path="alta"
+            path="*"
             element={
-              <Suspense fallback={<Cargando texto="Preparando el asistente…" />}>
-                <AsistenteAlta />
-              </Suspense>
+              <NoEncontrada
+                texto="Esta sección no existe en tu panel. Vuelve al menú para seguir."
+                destino="/admin/menu"
+                enlace="Ir a mi panel"
+              />
             }
           />
-          <Route element={<Armazon />}>
-            <Route index element={<Navigate to="menu" replace />} />
-            <Route
-              path="menu"
-              element={
-                <Preparando texto="Preparando tu menú…">
-                  <PantallaMenu />
-                </Preparando>
-              }
-            />
-            <Route
-              path="mesas"
-              element={
-                <Preparando texto="Preparando tus mesas…">
-                  <PantallaMesas />
-                </Preparando>
-              }
-            />
-            <Route
-              path="personal"
-              element={
-                <Preparando texto="Preparando a tu equipo…">
-                  <PantallaPersonal />
-                </Preparando>
-              }
-            />
-            <Route
-              path="pedidos/*"
-              element={
-                <Preparando texto="Preparando tus pedidos…">
-                  <PantallaPedidos />
-                </Preparando>
-              }
-            />
-            <Route
-              path="ajustes"
-              element={
-                <Preparando texto="Preparando tus ajustes…">
-                  <PantallaAjustes />
-                </Preparando>
-              }
-            />
-          </Route>
-        </Route>
-        <Route
-          path="*"
-          element={
-            <NoEncontrada
-              texto="Esta sección no existe en tu panel. Vuelve al menú para seguir."
-              destino="/admin/menu"
-              enlace="Ir a mi panel"
-            />
-          }
-        />
-      </Routes>
+        </Routes>
+      </EsteTelefonoProvider>
     </SesionProvider>
   );
 }

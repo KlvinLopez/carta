@@ -78,6 +78,13 @@ def _build_de_mentira(dist: Path) -> None:
     (dist / "panel-assets" / "entrada-abc.js").write_text("console.log('panel')\n")
     (dist / "fonts" / "letra.woff2").write_bytes(b"wOF2" + bytes(32))
     (dist / "sw.js").write_text("self.addEventListener('fetch', () => {}); // precache\n")
+    (dist / "avisos.html").write_text(
+        pagina.format(titulo="Carta Avisos", carpeta="panel-assets"), encoding="utf-8"
+    )
+    (dist / "admin" / "avisos").mkdir(parents=True)
+    (dist / "admin" / "avisos" / "sw.js").write_text(
+        "self.addEventListener('notificationclick', () => {});\n"
+    )
 
 
 @pytest.fixture(scope="module")
@@ -276,7 +283,7 @@ def test_con_lo_publicado_bien_sale_en_verde_con_todas_las_filas(borde: Borde) -
 @pytest.mark.ac("AC-43.18")
 def test_sólo_lee_sin_credenciales_con_su_nombre_y_pocas_veces(borde: Borde) -> None:
     assert borde.correr()[0] == 0
-    assert len(borde.pedidas) < 25
+    assert len(borde.pedidas) == len(guion.filas(local=False))
     assert {metodo for metodo, _, _ in borde.pedidas} == {"GET"}
     assert {nombre for _, nombre, _ in borde.pedidas} == {CARTA, PANEL}
     for cabeceras in borde.cabeceras_recibidas:

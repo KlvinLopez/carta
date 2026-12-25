@@ -108,6 +108,7 @@ Dato por conseguir: la cuenta de staging y la de producción. Se anotan aquí co
 | Disco, memoria, CPU de la VM | Agente del proveedor o `node_exporter` + alerta por correo | disco > 80 % |
 | Comandas sin atender > 10 min (G1) | Consulta programada en la API, cada 5 min (`app/services/alertas.py`; un solo worker revisa y cada comanda avisa una vez) | **Hoy, sólo una línea en el log: el correo está apagado (B31) y las notificaciones llegan con T-4.61 (al personal en turno a los 10 minutos, al dueño a los 25).** Si se enciende: correo por Resend con dos destinos (decisión B17, T-4.29): **a cada restaurante, sólo las suyas**, en el correo de Ajustes (`restaurante.email`), sólo si está comprobado (T-4.58; sin eso no hay aviso; en 24 h corridas y por proceso que revise, 24 a cada uno, 24 entre los de una misma cuenta y 80 entre todos [supuestos], y siempre el primero de cada uno); **a Carta** (`ALERTAS_CORREO_PARA`), un resumen sin mesas ni nombres con comandas sin atender en ≥ 2 restaurantes y en la mitad o más de los que tienen mesas abiertas con movimiento en las últimas 6 h [supuesto]. Un fallo de la cuenta de Resend corta la revisión con un evento de Sentry (el mismo fallo, como mucho uno por hora) y deja en el log cada comanda que no pudo salir (`CORREO_EN_PAUSA`); el de una dirección no detiene a los demás. El plan gratis de Resend deja 100 correos al día: `deploy/railway/README.md` §L, punto 3 |
 | Importaciones fallidas | Sentry + consulta diaria | — |
+| Cartas importadas que no se dejan borrar a los 90 días (T-4.72) | El log de **api**: `importaciones de hace más de 90 días: N borradas, M para otra vuelta; K ya no estaban; <clase del error>: n` (`purga_importaciones.py`) | — (sólo el log). Si M no baja de un día a otro, el aviso de privacidad no se está cumpliendo. `ErrorAlmacen` es que R2 rechazó o no se alcanzó (la llave, el bucket, la red); `TimeoutError`, que R2 está lento o colgado; «… de la base», que el archivo ya se borró y la fila no, y otra vuelta la quita; `ClaveAjena`, una fila cambiada a mano que nombra un archivo que no es el suyo, y se revisa antes de tocar nada. **«Ya no estaban» en WARNING** (ninguna de dos o más) suele ser que se busca donde no es: **antes de cambiar `R2_BUCKET_PRIVADO` o `R2_ENDPOINT` se mueve `importaciones/` al sitio nuevo**; si ya se cambió, las cartas siguen en el de antes y hay que borrarlas ahí. También sale una vez después de una caída de la base o de restaurar un respaldo |
 | Respaldos que dejan de salir (T-4.66) | La API lista `respaldos/<entorno>/` en R2 cada hora (`app/services/respaldos.py`; sólo el worker que revisa G1; sólo en staging y producción). Cuando todo va bien, el log de **api** dice una vez por hora `respaldos: al día (el último llegó el …)` | **a Carta**: evento de Sentry y correo a `ALERTAS_CORREO_PARA` si el último tiene más de 3 horas [supuesto] o van 3 horas sin poder mirar; se repite cada 24 horas y avisa al volver. Qué hacer: `deploy/railway/README.md` §L, punto 12 |
 | Peticiones por ruta y latencias | `GET /metrics` (token `METRICAS_TOKEN`; por worker, ventana de 5 min, p50/p95/p99 por plantilla de ruta) | — |
 | Logs | JSON por línea con `request_id`, `restaurante_id`, plantilla de ruta, latencia; `docker logs` con rotación 7 días; Caddy access log 30 días | — |
@@ -152,6 +153,9 @@ Qué frena hoy cada ataque básico y qué tarea cierra cada hueco: [`seguridad/2
 - [ ] Aviso de privacidad y términos publicados; página "Acerca de"
 - [ ] Ningún dato sensible del comensal en servidor (verificado en el esquema)
 - [ ] Acuerdo de piloto firmado
+
+**La noche de La Ceiba, antes de cada versión (T-4.67)**
+- [ ] `node frontend/scripts/noche.mjs` en verde sobre lo que se va a publicar, y su resultado (semilla, huella, duración) en la descripción del PR de `VERSION`: dieciséis teléfonos a la vez contra una copia local, con ocho tropiezos; comprueba la cuenta contra la base, los errores de consola y red, la accesibilidad grave y que no guarde secretos. Cómo se corre: `/orquestar`; qué hace: skill `/pruebas`.
 
 **Operación**
 - [ ] HetrixTools y Sentry (errores y monitor de caídas) recibiendo datos
@@ -214,7 +218,7 @@ Todo incidente se registra en `docs/incidentes/AAAA-MM-DD-titulo.md`, aunque no 
 
 Antes de la primera vez:
 
-1. La versión de producción tiene que llevar T-4.6. Si no la lleva, el paso 5 dice que no encuentra el archivo.
+1. La versión de producción tiene que llevar T-4.6. Si no la lleva, el paso 5 dice que no encuentra el archivo. **El primer reporte es el de la primera semana, de lunes a domingo, que empezó ya con `v0.3.0`.** Con `v0.2.0` nadie podía atender una comanda en Carta, y G1 las cuenta todas como «sin atender» (`metricas.consulta_g1`, T-4.73). Si se publica un miércoles, esa semana no se manda. Lo mismo con una semana en que hubo que volver a `v0.2.0`.
 2. Instala el [CLI de Railway](https://docs.railway.com/cli) y corre `railway login`: abre el navegador para entrar con tu cuenta. El token de proyecto de GitHub no sirve para `ssh`. Después crea una llave sólo para esto y regístrala. El primer comando te pide una contraseña dos veces: ponla, no la dejes vacía.
    - **Windows (PowerShell):**
 

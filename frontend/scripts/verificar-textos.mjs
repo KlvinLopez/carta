@@ -28,7 +28,7 @@ import { DE_GOOGLE_CODIGO } from './google.mjs';
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 56;
+const PASOS = 57;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -117,6 +117,9 @@ const CAMPOS = {
   'POST /api/v1/op/aparatos/codigo': { slug: no('slug') },
   'POST /api/v1/op/aparatos/pase/canjear': { pase: no('enlace'), slug: no('slug') },
   'POST /api/v1/op/aparatos/pase/mirar': { pase: no('enlace'), slug: no('slug') },
+  'POST /api/v1/op/avisos/activar': { destino: no('suscripcion'), p256dh: no('suscripcion'), auth: no('suscripcion') },
+  'POST /api/v1/op/avisos/acuse': { acuse: no('acuse') },
+  'POST /api/v1/op/avisos/este': { destino: no('suscripcion') },
   'POST /api/v1/op/entrar': { slug: no('slug') },
   'POST /api/v1/p/mesa/ver': { codigo_mesa: no('mesa') },
   'PATCH /api/v1/p/miembro': { alias: 'alias' },
@@ -174,7 +177,8 @@ const losQueFaltan = (pagina, textos) =>
       // Un texto partido en renglones tiene un rectángulo por cada uno, y el primero puede quedar en nada.
       return [...el.getClientRects()].some((caja) => {
         if (caja.width <= 1 || caja.height <= 1) return false;
-        const encima = document.elementFromPoint(caja.x + caja.width / 2, caja.y + caja.height / 2);
+        // El botón que cubre una tarjeta para tocarla es transparente (T-4.69): no tapa lo que se lee.
+        const encima = document.elementsFromPoint(caja.x + caja.width / 2, caja.y + caja.height / 2).find((n) => !n.matches('[data-cubre]')) ?? null;
         return encima !== null && (el.contains(encima) || (encima !== document.body && encima !== document.documentElement && encima.contains(el)));
       });
     };
@@ -408,6 +412,8 @@ async function main() {
     // En WebKit las cookies `Secure` sólo viajan por el frente: contesta la otra API mientras dura el control.
     const suMesa = `${WEBKIT ? origen : `http://localhost:${conElFallo.puerto}`}/staff/${SLUG}/mesa/${mesaId}`;
     if (WEBKIT) servidor.frente.estado.destino = conElFallo.puerto;
+    // Otro puerto es otro origen: la marca de «alguien entró aquí» (T-4.69) va con la cookie, o saldrían los nombres.
+    if (!WEBKIT) guardada.origins.push(...guardada.origins.map((o) => ({ ...o, origin: `http://localhost:${conElFallo.puerto}` })));
     {
       const apuntes = { ejecuciones: [], avisos: [] };
       const pagina = await (await contexto({ storageState: guardada }, apuntes)).newPage();
@@ -490,6 +496,9 @@ async function main() {
     await mirar('los pedidos: una mesa', duena, ['persona', ...loDeLaMesa]);
     await duena.goto(`${origenPanel}/admin/ajustes`);
     await mirar('los ajustes', duena, ['restaurante', 'direccion', 'telefono', 'correo', 'logo']);
+    await duena.getByRole('button', { name: 'Conectar un iPhone' }).click();
+    await mirar('la hoja para conectar un iPhone', duena, ['restaurante']);
+    await duena.keyboard.press('Escape');
     await duena.getByRole('button', { name: /^Dar de baja / }).click();
     await mirar('la hoja de la baja', duena, ['restaurante']);
 

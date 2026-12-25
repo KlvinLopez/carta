@@ -49,6 +49,7 @@ import './compartido/base.css';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AppPersonal } from './personal/Area';
+import { anotarEntrada } from './personal/entradaEnEsteTelefono';
 import { ErrorApi } from './compartido/http';
 import { crearServicioOpSimulado, idMesa } from './mocks/servicioOpSimulado';
 
@@ -99,6 +100,8 @@ if (p === 'mesa-etiquetas') {
 }
 const mesa = p === 'quieta' ? 0 : p.startsWith('quieta') ? 2 : p.startsWith('fases') ? 0 : p === 'dar-entrada' ? 1 : p === 'cerrar-primero' ? 4 : p === 'mesa-etiquetas' ? 2 : p.startsWith('mesa-2') || p.startsWith('hoja-corr') || p.startsWith('hoja-pasar') ? 2 : p.startsWith('mesa-4') ? 4 : p.startsWith('mesa-3') || p.startsWith('hoja-validar') ? 3 : 0;
 const ruta = '/staff/la-ceiba' + (mesa ? '/mesa/' + idMesa(mesa) : '');
+// Alguien ya entró con su PIN en este teléfono: se abre el piso, sin pasar por los nombres (T-4.69).
+anotarEntrada('la-ceiba');
 createRoot(document.getElementById('app')!).render(
   <MemoryRouter initialEntries={[ruta]}>
     <Routes>
