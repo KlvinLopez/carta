@@ -858,9 +858,8 @@ class PaseMirado:
     restaurante_nombre: str
     restaurante_slug: str
     ya_autorizado: bool
-    dejara_de_servir_en: (
-        str | None
-    )  # el nombre del otro restaurante, también si está de baja (AC-41.17)
+    # El nombre del otro restaurante, también si está de baja (AC-41.17).
+    dejara_de_servir_en: str | None
 
 
 async def mirar_pase(
