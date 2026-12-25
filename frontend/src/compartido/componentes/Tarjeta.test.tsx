@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -55,5 +55,21 @@ describe('Tarjeta', () => {
     expect(alTocarTarjeta).not.toHaveBeenCalled();
     expect(avisos).not.toHaveBeenCalled(); // sin "validateDOMNesting" de React
     avisos.mockRestore();
+  });
+});
+
+describe('Tarjeta con `accion` (un botón que la cubre)', () => {
+  it('al tocarla el botón toma el foco, aunque el navegador no lo dé (Safari): quien abre una capa lo devuelve ahí', () => {
+    const alTocar = vi.fn();
+    render(
+      <Tarjeta accion={{ nombre: 'Ver Sopa', alTocar }}>
+        <span>Sopa</span>
+      </Tarjeta>,
+    );
+    const boton = screen.getByRole('button', { name: 'Ver Sopa' });
+    expect(boton).not.toHaveFocus();
+    fireEvent.click(boton); // `fireEvent` no enfoca, como Safari
+    expect(alTocar).toHaveBeenCalledOnce();
+    expect(boton).toHaveFocus();
   });
 });

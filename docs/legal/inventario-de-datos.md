@@ -74,6 +74,8 @@ Todas las pone `app/core/seguridad.py` con `Secure` y `HttpOnly`, y son del prop
 
 (Valores de `RUTA_COOKIE_*`, `VIDA_COOKIE_*`, `VIGENCIA_PERSONAL`, `VIDA_PASE_LINEA` y `samesite=` del archivo, leídos el 18 de diciembre de 2026.) `carta_renovar_invitado` que aparece en el código **no es una cookie**: es una marca interna de la petición (`app/core/seguridad.py`, `_RENOVAR`).
 
+En el teléfono del personal, además de sus cookies, queda `carta:personal:v1` (`localStorage`): el `slug` del restaurante y la hora en que se entró con PIN en ese aparato, para abrir el piso sin preguntar de más; nunca quién ni el PIN, y no autoriza nada. Deja de usarse a las 12 h y se borra al salir o cuando el servidor la contradice (`frontend/src/personal/entradaEnEsteTelefono.ts`, T-4.69).
+
 ### 3.4 Lo que se guarda **sólo en el teléfono** del comensal
 
 | Dato | Clave | Contenido | Fuente |

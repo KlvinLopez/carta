@@ -9,6 +9,7 @@ import { crearServicioPlatilloSimulado } from '../../mocks/servicioPlatilloSimul
 import { crearServicioCuentaSimulado, type OpcionesCuentaSimulado } from '../../mocks/servicioCuentaSimulado';
 import { crearServicioOrdenSimulado, type OpcionesOrdenSimulado } from '../../mocks/servicioOrdenSimulado';
 import { crearAlmacenPropina, type AlmacenPropina } from '../cuenta/propina';
+import type { Analitica } from '../analitica/cola';
 import { almacenEnMemoria, analiticaFalsa } from '../menu/utilesPrueba';
 import type { PaseInicial } from '../entrada/useEntrada';
 import { SesionMesa } from '../SesionMesa';
@@ -65,6 +66,7 @@ export async function montarMesa(
     /** Lo que se arma antes de unirse (AC-42.1); por omisión uno en memoria, para que ninguna prueba toque `localStorage`. */
     almacenArmado?: AlmacenArmado;
     /** Dónde guarda el teléfono que ya vio un cierre; por omisión, `localStorage`. */
+    analitica?: Analitica;
     almacenCierre?: AlmacenCierre;
     /** `/m/mesa` (A5): la mesa se lee con el pase, sin código de mesa. */
     pase?: PaseInicial;
@@ -97,7 +99,7 @@ export async function montarMesa(
   const almacenPropina = almacenPropinaEnMemoria(opciones.propinaPorDefecto ?? null);
   const menu = crearServicioMenuSimulado();
   const platillo = crearServicioPlatilloSimulado();
-  const cola = analiticaFalsa();
+  const cola = opciones.analitica ? { analitica: opciones.analitica } : analiticaFalsa();
   const almacenArmado = opciones.almacenArmado ?? crearAlmacenArmado(() => almacenamientoEnMemoria());
   const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   const vista = render(

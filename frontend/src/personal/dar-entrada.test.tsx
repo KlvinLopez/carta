@@ -24,9 +24,46 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const tarjeta = (numero: number) => screen.getByRole('button', { name: new RegExp(`^Mesa ${numero},`) });
+/** El botón «Mesa N, fase» de una tarjeta, y la tarjeta entera (con lo que acompaña a la fase). */
+const botonDeMesa = (numero: number) => screen.getByRole('button', { name: new RegExp(`^Mesa ${numero},`) });
+const tarjeta = (numero: number) => botonDeMesa(numero).closest<HTMLElement>('[data-estado]')!;
 const llamadasA = (op: OpSimulado, metodo: string) => op.llamadas.filter((l) => l.metodo === metodo);
 const DOS = [{ alias: 'Ana' }, { alias: 'Luis' }];
+/** El `performance` que el `Scheduler` de React se guardó al cargar: los relojes falsos lo sustituyen en `globalThis`. */
+const RELOJ_DEL_SCHEDULER = performance;
+
+/**
+ * Toca «Listo» entre el pintado que trae `texto` y el efecto que reacciona a él. `act` vacía los efectos al instante y
+ * esconde ese hueco: fuera de él, el observador corre en el microtask que sigue al pintado.
+ */
+async function tocarListoAlPintar(texto: string, cambiar: () => void) {
+  const entorno = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const antes = entorno.IS_REACT_ACT_ENVIRONMENT;
+  entorno.IS_REACT_ACT_ENVIRONMENT = false;
+  let tocado = false;
+  const observador = new MutationObserver(() => {
+    if (tocado || !document.body.textContent?.includes(texto)) return;
+    tocado = true;
+    screen.getByRole('button', { name: 'Listo' }).click();
+  });
+  observador.observe(document.body, { childList: true, subtree: true, characterData: true });
+  let reloj = RELOJ_DEL_SCHEDULER.now();
+  vi.spyOn(RELOJ_DEL_SCHEDULER, 'now').mockImplementation(() => (reloj += 10));
+  // jsdom deja `window.event` con el último clic; React lo lee para marcar síncrono lo que llega después. En un
+  // navegador, cuando llega la lectura no hay ningún evento en curso.
+  const eventoEnCurso = Object.getOwnPropertyDescriptor(window, 'event');
+  Object.defineProperty(window, 'event', { configurable: true, get: () => undefined });
+  try {
+    cambiar();
+    await vi.waitFor(() => expect(tocado).toBe(true));
+    await vi.advanceTimersByTimeAsync(1_000);
+  } finally {
+    observador.disconnect();
+    entorno.IS_REACT_ACT_ENVIRONMENT = antes;
+    if (eventoEnCurso) Object.defineProperty(window, 'event', eventoEnCurso);
+    else delete (window as { event?: unknown }).event;
+  }
+}
 
 describe('«Dar entrada» enseña la llave en pantalla (AC-42.4)', () => {
   // @ac AC-42.4
@@ -396,7 +433,7 @@ describe('«No lo conozco» llega al personal (AC-42.16)', () => {
       },
     });
     expect(within(tarjeta(2)).getByText('«No lo conozco»')).toBeInTheDocument();
-    await u.click(tarjeta(2));
+    await u.click(botonDeMesa(2));
     const aviso = await screen.findByLabelText('Dudas de la mesa');
     expect(aviso).toHaveTextContent('Dijeron «No lo conozco» de un comensal');
     expect(within(screen.getByLabelText('Comensal Beto')).getByText('2 dicen que no lo conocen')).toBeInTheDocument();
@@ -441,6 +478,50 @@ describe('la ronda 1 de revisión de T-4.25', () => {
     expect(await screen.findByText('Esta mesa cambió mientras la veías. Ya la actualizamos.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/482 9\d\d/);
+  });
+
+  // @ac AC-42.4
+  it('T-4.69: «Dar otra llave» y «Listo» antes de que conteste: la hoja no se reabre sola', async () => {
+    const { op, u } = await montarMesa(1, () => {});
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await screen.findByRole('img', { name: 'Código QR de la llave de la mesa' });
+    await avanzar(181_000);
+    const soltar = op.retener('darEntrada');
+    await u.click(await screen.findByRole('button', { name: 'Dar otra llave' }));
+    await u.click(screen.getByRole('button', { name: 'Listo' }));
+    await act(async () => soltar());
+    await avanzar(1_000);
+    expect(llamadasA(op, 'darEntrada')).toHaveLength(2);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // Control: un toque nuevo en «Dar entrada» sí la enseña.
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    expect(await screen.findByRole('dialog', { name: 'Mesa 1: dar entrada' })).toBeInTheDocument();
+  });
+
+  // @ac AC-42.4
+  it('T-4.69: «Listo» tocado justo cuando la mesa libre abre su sesión cierra la hoja y no vuelve a abrirse', async () => {
+    const { op, u } = await montarMesa(1, () => {});
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await screen.findByText('Entraron 0 de 4');
+    await tocarListoAlPintar('Comensales ·', () => {
+      op.abrirMesa(1, [{ alias: 'Ana' }]);
+      op.entraron(1, 1);
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/482 9\d\d/);
+  });
+
+  // @ac AC-42.4
+  it('T-4.69: con la hoja recién cerrada, un grupo nuevo en la mesa no avisa de «la mesa cambió»', async () => {
+    const { op, u } = await montarMesa(2, (o) => o.abrirMesa(2, [{ alias: 'Ana' }]));
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await screen.findByRole('dialog', { name: 'Mesa 2: dar entrada' });
+    await tocarListoAlPintar('Zoe', () => {
+      op.abrirMesa(2, [{ alias: 'Zoe' }], { sesion_id: '00000000-0000-4000-8000-0f0000000999' });
+      op.entraron(2, 1);
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('Esta mesa cambió mientras la veías. Ya la actualizamos.')).not.toBeInTheDocument();
   });
 
   // @ac AC-42.4

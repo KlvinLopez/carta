@@ -177,7 +177,8 @@ const losQueFaltan = (pagina, textos) =>
       // Un texto partido en renglones tiene un rectángulo por cada uno, y el primero puede quedar en nada.
       return [...el.getClientRects()].some((caja) => {
         if (caja.width <= 1 || caja.height <= 1) return false;
-        const encima = document.elementFromPoint(caja.x + caja.width / 2, caja.y + caja.height / 2);
+        // El botón que cubre una tarjeta para tocarla es transparente (T-4.69): no tapa lo que se lee.
+        const encima = document.elementsFromPoint(caja.x + caja.width / 2, caja.y + caja.height / 2).find((n) => !n.matches('[data-cubre]')) ?? null;
         return encima !== null && (el.contains(encima) || (encima !== document.body && encima !== document.documentElement && encima.contains(el)));
       });
     };
@@ -411,6 +412,8 @@ async function main() {
     // En WebKit las cookies `Secure` sólo viajan por el frente: contesta la otra API mientras dura el control.
     const suMesa = `${WEBKIT ? origen : `http://localhost:${conElFallo.puerto}`}/staff/${SLUG}/mesa/${mesaId}`;
     if (WEBKIT) servidor.frente.estado.destino = conElFallo.puerto;
+    // Otro puerto es otro origen: la marca de «alguien entró aquí» (T-4.69) va con la cookie, o saldrían los nombres.
+    if (!WEBKIT) guardada.origins.push(...guardada.origins.map((o) => ({ ...o, origin: `http://localhost:${conElFallo.puerto}` })));
     {
       const apuntes = { ejecuciones: [], avisos: [] };
       const pagina = await (await contexto({ storageState: guardada }, apuntes)).newPage();

@@ -559,7 +559,7 @@ async function main() {
       const menu = (await pedir(`${servidor.origen}/api/v1/p/menu/${SLUG}`, { puerto: servidor.puerto })).datos;
       await comensal.agregar(menu.categorias.flatMap((c) => c.platillos).find((p) => p.disponible).id);
       await comensal.confirmar();
-      const lista = correo.locator('[aria-label="Mesa 1, Comanda lista"]');
+      const lista = correo.locator('[aria-label^="Mesa 1, Comanda lista"]'); // el nombre lleva también su reloj (T-4.69)
       await lista.waitFor({ timeout: 10_000 }).catch(() => {});
       const etiqueta = await correo.locator('[aria-label^="Mesa 1,"]').first().getAttribute('aria-label');
       // @ac AC-43.8

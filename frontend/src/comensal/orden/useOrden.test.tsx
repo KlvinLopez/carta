@@ -5,6 +5,7 @@ import { ErrorApi } from '../../compartido/http';
 import type { SesionEstado } from '../entrada/servicio';
 import { crearAlmacenOrden } from './almacenOrden';
 import type { CambiosItem, ItemDeOrden, MiOrden, ServicioOrden } from './servicioOrden';
+import { crearEscrituras } from './escrituras';
 import { diferido } from './utilesPrueba';
 import { useOrden } from './useOrden';
 
@@ -302,5 +303,146 @@ describe('el canal con una acción en vuelo', () => {
       await c;
     });
     expect(result.current.orden).toBeNull();
+  });
+});
+
+describe('una lectura de antes que la pantalla aplica ya con la escritura en vuelo (T-4.69)', () => {
+  // @ac AC-11.4
+  it.each([
+    ['si la escritura sale bien, no la pisa', true, 2],
+    ['si la escritura falla, es lo último que se sabe y se aplica', false, 3],
+  ])('%s', async (_n, sale, piezas) => {
+    const m = servicioManual();
+    const almacen = crearAlmacenOrden();
+    const escrituras = crearEscrituras();
+    const { result, rerender } = renderHook((p: { estado: SesionEstado }) => useOrden({ sesionId: 'S', estado: p.estado, servicio: m.servicio, almacen, escrituras }), {
+      initialProps: { estado: estadoCon(orden(1)) },
+    });
+    await asentar();
+    let accion!: Promise<boolean>;
+    await act(async () => {
+      accion = result.current.agregar(P, 1, null);
+    });
+    rerender({ estado: estadoCon(orden(3)) });
+    await asentar();
+    await act(async () => {
+      const d = m.de('agregar')[0]!.d;
+      if (sale) d.resolver(orden(2));
+      else d.rechazar(SIN_RED);
+      await accion;
+    });
+    expect(result.current.orden?.items[0]?.cantidad).toBe(piezas);
+  });
+});
+
+describe('«inténtalo de nuevo» cuando la orden sí quedó (T-4.69)', () => {
+  type Controlador = ReturnType<typeof montar>['result']['current'];
+  const nada: MiOrden = { id: 'o1', estado: 'armando', items: [], subtotal: 0 };
+  const listo: MiOrden = { ...nada, estado: 'confirmada' };
+  const conNota = (nota: string): MiOrden => ({ ...orden(1), items: [{ ...item(1), notas: nota }] });
+  /** Cada acción: cómo está antes, qué se toca, qué enseña el servidor si quedó y qué si no. */
+  const casos: [string, string, MiOrden, (c: Controlador) => Promise<unknown>, MiOrden | null, MiOrden][] = [
+    ['confirmar', 'confirmar', orden(1), (c) => c.confirmar(), orden(1, 'confirmada'), orden(1)],
+    ['confirmar, con la ronda ya enviada', 'confirmar', orden(1), (c) => c.confirmar(), null, orden(1)],
+    ['deshacer', 'deshacer', orden(1, 'confirmada'), (c) => c.deshacer(), orden(1), orden(1, 'confirmada')],
+    ['«No voy a pedir»', 'noVoyAPedir', nada, (c) => c.noVoyAPedir(), listo, nada],
+    ['agregar', 'agregar', orden(1), (c) => c.agregar(P, 1, null), orden(2), orden(1)],
+    ['cambiar la cantidad', 'cambiar', orden(1), (c) => c.cambiar('i1', { cantidad: 2 }), orden(2), orden(1)],
+    ['cambiar la nota', 'cambiar', orden(1), (c) => c.cambiar('i1', { notas: 'sin chile' }), conNota('sin chile'), orden(1)],
+    ['quitar', 'quitar', orden(1), (c) => c.quitar('i1'), nada, orden(1)],
+    ['quitar, sin orden viva', 'quitar', orden(1), (c) => c.quitar('i1'), null, orden(1)],
+  ];
+
+  async function fallar(metodo: string, antes: MiOrden, tocar: (c: Controlador) => Promise<unknown>, fallo = SIN_RED) {
+    const m = servicioManual();
+    const u = montar(m.servicio, estadoCon(antes));
+    await asentar();
+    let accion!: Promise<unknown>;
+    await act(async () => {
+      accion = tocar(u.result.current);
+    });
+    await act(async () => {
+      m.de(metodo)[0]!.d.rechazar(fallo);
+      await accion;
+    });
+    return u;
+  }
+
+  // @ac AC-11.4
+  it.each(casos)('%s sin respuesta: el aviso se quita en cuanto el servidor enseña que sí quedó', async (_n, metodo, antes, tocar, quedo, noQuedo) => {
+    const { result, rerender } = await fallar(metodo, antes, tocar);
+    expect(result.current.aviso?.tipo).toBe('sin_conexion');
+    // Una lectura sin el cambio no lo quita: sigue siendo verdad.
+    rerender({ estado: estadoCon({ ...noQuedo }), sesionId: 'S' });
+    await asentar();
+    expect(result.current.aviso?.tipo).toBe('sin_conexion');
+    rerender({ estado: estadoCon(quedo), sesionId: 'S' });
+    await asentar();
+    expect(result.current.aviso).toBeNull();
+  });
+
+  // @ac AC-11.4
+  it('también el genérico (un 500 que sí guardó) y cuando el aviso del canal llegó antes que el fallo', async () => {
+    const m = servicioManual();
+    const { result, rerender } = montar(m.servicio, estadoCon(orden(1)));
+    await asentar();
+    let accion!: Promise<boolean>;
+    await act(async () => {
+      accion = result.current.confirmar();
+    });
+    rerender({ estado: estadoCon(orden(1, 'confirmada')), sesionId: 'S' });
+    await asentar();
+    await act(async () => {
+      m.de('confirmar')[0]!.d.rechazar(error(500, 'ERROR_INTERNO'));
+      await accion;
+    });
+    expect(result.current.aviso).toBeNull();
+    expect(result.current.orden?.estado).toBe('confirmada');
+  });
+
+  // @ac AC-11.4
+  it.each([
+    ['dos platillos distintos', '00000000-0000-4000-8000-000000001002'],
+    ['dos veces el mismo platillo', P],
+  ])('con dos «Agregar» en cola (%s) ninguna lectura borra el aviso: no se sabe cuál de las dos enseña', async (_n, segundo) => {
+    const m = servicioManual();
+    const { result, rerender } = montar(m.servicio, estadoCon(orden(1)));
+    await asentar();
+    let acciones!: Promise<boolean>[];
+    await act(async () => {
+      acciones = [result.current.agregar(P, 1, null), result.current.agregar(segundo, 1, null)];
+    });
+    await act(async () => {
+      m.de('agregar')[0]!.d.rechazar(SIN_RED);
+      await acciones[0];
+    });
+    await asentar();
+    await act(async () => {
+      m.de('agregar')[1]!.d.rechazar(SIN_RED);
+      await acciones[1];
+    });
+    // Sólo entró una: la lectura trae una pieza más, del platillo que pidió la segunda.
+    const conUnaMas: MiOrden = segundo === P ? orden(2) : { ...orden(1), items: [item(1), { ...item(1, 'i2'), platillo_id: segundo, nombre: 'Pozole' }], subtotal: 290 };
+    rerender({ estado: estadoCon(conUnaMas), sesionId: 'S' });
+    await asentar();
+    expect(result.current.aviso?.tipo).toBe('sin_conexion');
+  });
+
+  // @ac AC-11.4
+  it('con un «Agregar» que no llegó, una lectura que sólo cambia otra cosa deja el aviso: cuentan las piezas que ya había', async () => {
+    const { result, rerender } = await fallar('agregar', orden(1), (c) => c.agregar(P, 1, null));
+    rerender({ estado: estadoCon(conNota('sin chile')), sesionId: 'S' });
+    await asentar();
+    expect(result.current.orden?.items[0]?.notas).toBe('sin chile');
+    expect(result.current.aviso?.tipo).toBe('sin_conexion');
+  });
+
+  // @ac AC-11.4
+  it('un rechazo con su razón no se quita por lo que enseñe el canal', async () => {
+    const { result, rerender } = await fallar('confirmar', orden(1), (c) => c.confirmar(), error(429, 'DEMASIADAS_PETICIONES'));
+    expect(result.current.aviso?.tipo).toBe('limite');
+    rerender({ estado: estadoCon(orden(1, 'confirmada')), sesionId: 'S' });
+    await asentar();
+    expect(result.current.aviso?.tipo).toBe('limite');
   });
 });

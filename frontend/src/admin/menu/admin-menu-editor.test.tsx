@@ -116,7 +116,7 @@ describe('editor de platillo en hoja inferior (AC-16.1, AC-16.2)', () => {
     await u.click(within(h).getByRole('button', { name: 'Guardar cambios' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(sim.llamadasDe('cambiarPlatillo')[0]!.argumentos).toEqual([uuid(101), { precio: 24.5 }]);
-    expect(within(screen.getByRole('button', { name: 'Editar Pastor' })).getByText('$24.50')).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: 'Editar Pastor' }).closest('li')!).getByText('$24.50')).toBeInTheDocument();
   });
 
   it('cambia la categoría de un platillo y sin cambios no llama al servidor', async () => {
