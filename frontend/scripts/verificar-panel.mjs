@@ -1130,7 +1130,8 @@ async function main() {
       await panel.getByRole('listitem', { name: 'iPhone' }).getByRole('button', { name: 'Quitar' }).click();
       await panel.getByRole('button', { name: 'Sí, quitarlo' }).click();
       await panel.getByText('Teléfono quitado.').waitFor();
-      comprobar('avisos: quitar el iPhone lo saca de la lista', (await panel.getByRole('listitem', { name: 'iPhone' }).count()) === 0);
+      // «Teléfono quitado.» sale con la respuesta; la lista se lee después.
+      comprobar('avisos: quitar el iPhone lo saca de la lista', await esperarA(async () => (await panel.getByRole('listitem', { name: 'iPhone' }).count()) === 0, { plazo: 5000 }));
       comprobar('avisos: y no da de baja al Android con el que se quitó', await panel.evaluate(estaSuscrito));
       await pagina.reload();
       await pagina.getByText('Este teléfono ya no recibe avisos.').waitFor();
