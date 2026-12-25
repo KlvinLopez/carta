@@ -387,7 +387,7 @@ class _ConSuDNS(httpx.AsyncHTTPTransport):
 
 
 def _cliente(tls: ssl.SSLContext) -> httpx.AsyncClient:
-    # `trust_env=False`: ni `HTTPS_PROXY` ni `SSL_CERT_FILE` del entorno.
+    # Con un transporte propio `httpx` ya no mira el proxy del entorno; `trust_env=False` lo deja dicho.
     return httpx.AsyncClient(
         transport=_ConSuDNS(tls),
         trust_env=False,
@@ -397,7 +397,8 @@ def _cliente(tls: ssl.SSLContext) -> httpx.AsyncClient:
 
 
 def _clientes() -> dict[Servicio, httpx.AsyncClient]:
-    """Uno por servicio, con el certificado comprobado. Leer las autoridades cuesta: se hace una vez."""
+    """Uno por servicio, con el certificado comprobado contra las autoridades de `certifi`, nunca las de
+    `SSL_CERT_FILE`. Leerlas cuesta: se hace una vez."""
     tls = httpx.create_ssl_context(trust_env=False)
     return {servicio: _cliente(tls) for servicio in Servicio}
 

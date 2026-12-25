@@ -13,6 +13,7 @@ import threading
 import time
 from collections.abc import AsyncIterator
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -159,13 +160,16 @@ async def test_una_redireccion_no_se_sigue(estado: int) -> None:
 
 @pytest.mark.ac("AC-45.25")
 def test_el_cliente_de_verdad_no_usa_el_entorno_y_comprueba_el_certificado(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     for variable in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"):
         monkeypatch.setenv(variable, "http://10.0.0.1:3128")
-    clientes = Mensajero(llave_nueva(), CONTACTO)._http
     url = httpx.URL("https://fcm.googleapis.com/x")
     assert httpx.AsyncClient()._transport_for_url(url) is not httpx.AsyncClient()._transport
+    monkeypatch.setenv("SSL_CERT_FILE", str(tmp_path / "otras-autoridades.pem"))
+    with pytest.raises(FileNotFoundError):  # quien mira el entorno la lee, y no está
+        httpx.AsyncClient()
+    clientes = Mensajero(llave_nueva(), CONTACTO)._http
     assert set(clientes) == set(Servicio)
     for cliente in clientes.values():
         assert cliente._transport_for_url(url) is cliente._transport

@@ -471,16 +471,17 @@ CREATE TABLE suscripcion_aviso (           -- un navegador que aceptó recibir a
     creada_en       TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
     vence_en        TIMESTAMPTZ,                   -- sólo sin conectar: 10 minutos
     codigo_huella   VARCHAR(64) UNIQUE,            -- HMAC del código que enseña el iPhone
-    red_huella      VARCHAR(64),                   -- de qué red se pidió (como visita y aparatos)
+    red_huella      VARCHAR(64),                   -- de qué red se pidió; las dos, sólo mientras espera su código
+    bloque_huella   VARCHAR(64),                   -- y de qué /48, si es IPv6
     numero_huella   VARCHAR(64),                   -- HMAC del número que le llegó
     numero_intentos SMALLINT NOT NULL DEFAULT 0,   -- 3 como mucho
     conectada_en    TIMESTAMPTZ,                   -- desde aquí recibe avisos
     confirmada_en   TIMESTAMPTZ                    -- la última vez que enseñó uno
 );
-CREATE TABLE intento_aviso (               -- un código escrito o una prueba mandada
+CREATE TABLE intento_aviso (               -- un código escrito, una prueba mandada o un cambio de correo avisado
     id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     usuario_id UUID NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
-    motivo     VARCHAR(10) NOT NULL,               -- codigo | prueba
+    motivo     VARCHAR(10) NOT NULL,               -- codigo | prueba | correo
     en         TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
 ```
@@ -498,7 +499,9 @@ CREATE TABLE intento_aviso (               -- un código escrito o una prueba ma
 - **`destino`, `p256dh` y `auth` no salen de aquí** más que para enviar: ni en una respuesta, ni en el registro, ni en un error. **`app.services.telefonos_dueno` es el único módulo que los lee.**
 - **Cinco por persona,** contados con su fila de `usuario` tomada `FOR NO KEY UPDATE`. Cuentan los conectados con la llave vigente. **El orden de los candados:** el de los códigos pendientes (consultivo) va solo; `usuario` y después `suscripcion_aviso`. Nadie espera al servicio de avisos con uno en la mano.
 - **Por qué `intento_aviso`:** un código equivocado no corresponde a ninguna fila, y el tope de pruebas es de la persona aunque quite y ponga teléfonos.
-- **`llave_huella`:** al cambiar `AVISOS_LLAVE`, las de antes no se intentan y el panel ofrece activar otra vez. Se quitan cuando esa persona conecta uno nuevo.
+- **`llave_huella`:** al cambiar `AVISOS_LLAVE`, las de antes no se intentan, su acuse no cuenta y el panel ofrece activar otra vez. Cuándo se van: §7. **Sin `AVISOS_LLAVE`** no se conecta ni se envía nada, pero ver los suyos, quitar uno y salir siguen: con la misma llave de vuelta, los que queden suenan otra vez.
+- **Los códigos sin escribir** se cuentan por red, por bloque de redes (el `/48` de una IPv6, que es lo que recibe entero un cliente) y en total: 3, 20 y 1,000 [supuestos]. Llenos los 1,000, sigue entrando uno por bloque que no tenga ninguno, hasta otros 1,000 [supuesto].
+- **El número de un iPhone** sale de su `id` y de `SECRET_KEY`, así que es el mismo en todas sus pruebas; `numero_huella` dice que falta escribirlo.
 
 **Avisos:** excepción (§2.4).
 
@@ -765,7 +768,7 @@ Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el
 | un restaurante dado de baja (T-4.47, [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md)) | todo se queda, apagado y sin plazo: ningún texto promete una fecha. Las purgas por antigüedad de esta tabla lo alcanzan igual que a uno abierto | el borrado es la etapa 2, que espera al abogado |
 | `baja_restaurante` (T-4.47) | sin purga: una fila de ids y horas por baja | — |
 | `comprobacion_correo` (T-4.58) | 90 días desde el envío o desde el rechazo, lo último [supuesto, ADR-025 §7]: lo que dura un «No es para mí». La fila de la dirección comprobada se queda mientras lo esté, para que su enlace siga sirviendo para decir que no | purga en lotes de `TrabajoPeriodico` (`correo_comprobado.purgar`) |
-| `suscripcion_aviso` (T-4.59) | sin conectar: hasta que vence (10 minutos) y pasa la siguiente vuelta. Conectada: mientras la persona no la quite, el servicio no diga que ya no existe y la cuenta siga; se queda aunque deje de ser dueña o se dé de baja el restaurante, porque si vuelve recibe otra vez sin tocar nada (AC-45.22) | purga en lotes de `TrabajoPeriodico` (`telefonos_dueno.purgar`) sobre `idx_suscripcion_aviso_purga` |
+| `suscripcion_aviso` (T-4.59) | sin conectar: hasta que vence (10 minutos) y pasa la siguiente vuelta. Conectada: mientras la persona no la quite, el servicio no diga que ya no existe y la cuenta siga; se queda aunque deje de ser dueña o se dé de baja el restaurante, porque si vuelve recibe otra vez sin tocar nada (AC-45.22). **Al cambiar `AVISOS_LLAVE`,** las de antes se quedan, sin que Carta les escriba, hasta que esa persona conecte uno nuevo, las quite o salga desde ese teléfono; con la llave anterior de vuelta, reciben otra vez | purga en lotes de `TrabajoPeriodico` (`telefonos_dueno.purgar`) sobre `idx_suscripcion_aviso_purga` |
 | `intento_aviso` (T-4.59) | 1 día [supuesto: los topes miran una hora] | la misma |
 | el correo del aviso de una baja (T-4.47) | lo que dura el envío, en la memoria del proceso. No se guarda ni se registra | — |
 | respaldos | 30 días | ciclo de vida del bucket |
