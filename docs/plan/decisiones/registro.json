@@ -1482,10 +1482,10 @@
         "Leo «el dueño lo revisa» así: una propuesta que nadie tocó no se publica, y no hay un botón para aceptarlas todas. El modelo puede equivocarse, y una almendra que nadie revisó es justo lo que no debe salir en el menú. Si lo querías de otra forma, dímelo.",
         "Una sola lista dice qué palabra es qué alérgeno («queso» es lácteo). Hoy la escribimos nosotros: antes del piloto la tiene que leer alguien de cocina."
       ],
-      "quien": "La segunda maestra pone la spec al día y lanza sus tareas, en ese orden.",
+      "quien": "La segunda maestra lanza sus cinco tareas, una detrás de otra (T-4.81, T-4.84, T-4.82, T-4.85 y T-4.83).",
       "tu_parte": "P21: pasarle la lista de palabras a alguien de cocina.",
       "cuando": "Antes del piloto",
-      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md (PR 210); 04 §11, fila de las respuestas de la Fase 2 (12 de noviembre, pregunta 11) y fila del 25 de diciembre"
+      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md; 04 §11, fila de las respuestas de la Fase 2 (12 de noviembre, pregunta 11) y fila del 25 de diciembre"
     },
     {
       "id": "E2", "seccion": "por_hacer",
