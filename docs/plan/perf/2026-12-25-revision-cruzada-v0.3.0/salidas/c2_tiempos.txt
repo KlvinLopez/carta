@@ -1,0 +1,125 @@
+| Base | Tamaño | Filas: sesiones, ítems, eventos | `predespliegue.py`, 3 veces | Dentro de la transacción |
+|---|---|---|---|---|
+| como quedó | 10 MB | 3, 9, 18 | 1.1, 1.1, 1.2 s | 0.32 s |
+| chica | 20 MB | 503, 4,359, 20,018 | 1.4, 1.3, 1.3 s | 0.42 s |
+| mediana | 97 MB | 5,003, 43,509, 200,018 | 1.9, 1.7, 1.8 s | 0.88 s |
+| grande | 402 MB | 20,003, 174,009, 1,000,018 | 4.8, 5.0, 5.0 s | 3.55 s |
+
+### como quedó: por revisión
+
+- 0012_la_llave_de_la_mesa: 0.076 s; lo más lento 0.008 s: `CREATE TABLE llave_mesa ( id UUID DEFAULT gen_random_uuid() NOT NULL, restaurante_id UUID `
+
+Candados que chocan con escribir, en tablas que ya existían, hasta el COMMIT:
+
+- permiso_rol: AccessExclusiveLock desde 0005_permiso_resumen_turno (0.35 s)
+- sesion_grupal: AccessExclusiveLock desde 0006_ultima_accion (0.34 s)
+- personal_restaurante: ShareRowExclusiveLock desde 0007_aparatos_del_personal (0.33 s)
+- operador_restaurante: ShareRowExclusiveLock desde 0008_aviso_operador (0.29 s)
+- solicitud_entrada: AccessExclusiveLock desde 0009_solicitud_por_tope (0.29 s)
+- comanda: AccessExclusiveLock desde 0011_autores_de_la_comanda (0.28 s)
+- usuario: ShareRowExclusiveLock desde 0011_autores_de_la_comanda (0.28 s)
+- restaurante: AccessExclusiveLock desde 0012_la_llave_de_la_mesa (0.25 s); con uno menor desde 0.33 s antes del COMMIT
+- mesa: AccessExclusiveLock desde 0012_la_llave_de_la_mesa (0.25 s)
+- miembro_sesion: AccessExclusiveLock desde 0012_la_llave_de_la_mesa (0.25 s)
+- evento_analitica: AccessExclusiveLock desde 0014_analitica_en_dos_tablas (0.15 s)
+- platillo: ShareRowExclusiveLock desde 0014_analitica_en_dos_tablas (0.15 s)
+- reparto_cargo: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.12 s)
+- movimiento_cargo: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.12 s)
+- marca_ciclo: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.12 s)
+- comanda_orden: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.12 s)
+- categoria_menu: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.12 s)
+- item_orden: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.12 s)
+- orden_personal: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.12 s)
+- llamada_mesero: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.12 s)
+- ajuste_restaurante: AccessExclusiveLock desde 0017_tiempos_sin_movimiento (0.07 s)
+
+### chica: por revisión
+
+- 0012_la_llave_de_la_mesa: 0.076 s; lo más lento 0.008 s: `CREATE TABLE llave_mesa ( id UUID DEFAULT gen_random_uuid() NOT NULL, restaurante_id UUID `
+- 0014_analitica_en_dos_tablas: 0.106 s; lo más lento 0.080 s: `ALTER TABLE evento_analitica ALTER COLUMN ip_hash TYPE VARCHAR(64) USING NULL::varchar`
+
+Candados que chocan con escribir, en tablas que ya existían, hasta el COMMIT:
+
+- permiso_rol: AccessExclusiveLock desde 0005_permiso_resumen_turno (0.45 s)
+- sesion_grupal: AccessExclusiveLock desde 0006_ultima_accion (0.44 s)
+- personal_restaurante: ShareRowExclusiveLock desde 0007_aparatos_del_personal (0.42 s)
+- operador_restaurante: ShareRowExclusiveLock desde 0008_aviso_operador (0.38 s)
+- solicitud_entrada: AccessExclusiveLock desde 0009_solicitud_por_tope (0.37 s)
+- usuario: ShareRowExclusiveLock desde 0011_autores_de_la_comanda (0.37 s)
+- comanda: AccessExclusiveLock desde 0011_autores_de_la_comanda (0.37 s)
+- restaurante: AccessExclusiveLock desde 0012_la_llave_de_la_mesa (0.34 s); con uno menor desde 0.42 s antes del COMMIT
+- mesa: AccessExclusiveLock desde 0012_la_llave_de_la_mesa (0.34 s)
+- miembro_sesion: AccessExclusiveLock desde 0012_la_llave_de_la_mesa (0.34 s)
+- evento_analitica: AccessExclusiveLock desde 0014_analitica_en_dos_tablas (0.24 s)
+- platillo: ShareRowExclusiveLock desde 0014_analitica_en_dos_tablas (0.24 s)
+- reparto_cargo: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.13 s)
+- orden_personal: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.13 s)
+- marca_ciclo: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.13 s)
+- movimiento_cargo: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.13 s)
+- categoria_menu: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.13 s)
+- comanda_orden: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.13 s)
+- llamada_mesero: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.13 s)
+- item_orden: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.13 s)
+- ajuste_restaurante: AccessExclusiveLock desde 0017_tiempos_sin_movimiento (0.07 s)
+
+### mediana: por revisión
+
+- 0006_ultima_accion: 0.081 s; lo más lento 0.074 s: `UPDATE sesion_grupal SET ultima_accion_en = ultima_actividad_en`
+- 0012_la_llave_de_la_mesa: 0.070 s; lo más lento 0.007 s: `CREATE TABLE llave_mesa ( id UUID DEFAULT gen_random_uuid() NOT NULL, restaurante_id UUID `
+- 0014_analitica_en_dos_tablas: 0.544 s; lo más lento 0.521 s: `ALTER TABLE evento_analitica ALTER COLUMN ip_hash TYPE VARCHAR(64) USING NULL::varchar`
+
+Candados que chocan con escribir, en tablas que ya existían, hasta el COMMIT:
+
+- permiso_rol: AccessExclusiveLock desde 0005_permiso_resumen_turno (0.91 s)
+- sesion_grupal: AccessExclusiveLock desde 0006_ultima_accion (0.90 s)
+- personal_restaurante: ShareRowExclusiveLock desde 0007_aparatos_del_personal (0.81 s)
+- operador_restaurante: ShareRowExclusiveLock desde 0008_aviso_operador (0.77 s)
+- solicitud_entrada: AccessExclusiveLock desde 0009_solicitud_por_tope (0.77 s)
+- comanda: AccessExclusiveLock desde 0011_autores_de_la_comanda (0.76 s)
+- usuario: ShareRowExclusiveLock desde 0011_autores_de_la_comanda (0.76 s)
+- restaurante: AccessExclusiveLock desde 0012_la_llave_de_la_mesa (0.73 s); con uno menor desde 0.81 s antes del COMMIT
+- miembro_sesion: AccessExclusiveLock desde 0012_la_llave_de_la_mesa (0.73 s)
+- mesa: AccessExclusiveLock desde 0012_la_llave_de_la_mesa (0.73 s)
+- platillo: ShareRowExclusiveLock desde 0014_analitica_en_dos_tablas (0.64 s)
+- evento_analitica: AccessExclusiveLock desde 0014_analitica_en_dos_tablas (0.64 s)
+- reparto_cargo: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.09 s)
+- movimiento_cargo: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.09 s)
+- marca_ciclo: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.09 s)
+- comanda_orden: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.09 s)
+- item_orden: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.09 s)
+- categoria_menu: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.09 s)
+- orden_personal: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.09 s)
+- llamada_mesero: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.09 s)
+- ajuste_restaurante: AccessExclusiveLock desde 0017_tiempos_sin_movimiento (0.06 s)
+
+### grande: por revisión
+
+- 0006_ultima_accion: 0.312 s; lo más lento 0.306 s: `UPDATE sesion_grupal SET ultima_accion_en = ultima_actividad_en`
+- 0012_la_llave_de_la_mesa: 0.109 s; lo más lento 0.028 s: `ALTER TABLE sesion_grupal ADD CONSTRAINT uq_sesion_grupal_id_mesa_id UNIQUE (id, mesa_id)`
+- 0014_analitica_en_dos_tablas: 2.878 s; lo más lento 2.855 s: `ALTER TABLE evento_analitica ALTER COLUMN ip_hash TYPE VARCHAR(64) USING NULL::varchar`
+
+Candados que chocan con escribir, en tablas que ya existían, hasta el COMMIT:
+
+- permiso_rol: AccessExclusiveLock desde 0005_permiso_resumen_turno (3.64 s)
+- sesion_grupal: AccessExclusiveLock desde 0006_ultima_accion (3.62 s)
+- personal_restaurante: ShareRowExclusiveLock desde 0007_aparatos_del_personal (3.31 s)
+- operador_restaurante: ShareRowExclusiveLock desde 0008_aviso_operador (3.26 s)
+- solicitud_entrada: AccessExclusiveLock desde 0009_solicitud_por_tope (3.26 s)
+- comanda: AccessExclusiveLock desde 0011_autores_de_la_comanda (3.25 s)
+- usuario: ShareRowExclusiveLock desde 0011_autores_de_la_comanda (3.25 s)
+- restaurante: AccessExclusiveLock desde 0012_la_llave_de_la_mesa (3.20 s); con uno menor desde 3.31 s antes del COMMIT
+- mesa: AccessExclusiveLock desde 0012_la_llave_de_la_mesa (3.20 s)
+- miembro_sesion: AccessExclusiveLock desde 0012_la_llave_de_la_mesa (3.20 s)
+- platillo: ShareRowExclusiveLock desde 0014_analitica_en_dos_tablas (3.07 s)
+- evento_analitica: AccessExclusiveLock desde 0014_analitica_en_dos_tablas (3.07 s)
+- movimiento_cargo: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.19 s)
+- categoria_menu: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.19 s)
+- orden_personal: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.19 s)
+- llamada_mesero: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.19 s)
+- marca_ciclo: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.19 s)
+- reparto_cargo: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.19 s)
+- item_orden: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.19 s)
+- comanda_orden: ShareRowExclusiveLock desde 0015_sin_borrado_fisico (0.19 s)
+- ajuste_restaurante: AccessExclusiveLock desde 0017_tiempos_sin_movimiento (0.13 s)
+
+rc=0
