@@ -2377,6 +2377,42 @@ Con la línea sana, de 0.2 a 0.3 s. En simulado, una línea que el navegador rec
 **Verificar:** `npm --prefix frontend test`; un paso nuevo en `verificar-eventos.mjs` y otro en `verificar-personal.mjs`, en Chromium y en WebKit, con un intermediario que congela la línea **después de un latido** y comprueba que la congeló: el cambio se ve en menos de 60 s, y sin el arreglo no se ve; con la línea sana, las mismas lecturas que `master`; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.89 --estricto`
 **Marcha atrás:** volver a la versión anterior; no toca la base. Un teléfono con el código de antes ignora el dato nuevo del contrato.
 
+### T-4.93 — Leer una mesa no se hace lento con la base casi vacía
+**Depende de:** nada; sale de `master` · **Carril:** A y G (`app/services/{sesion,ciclo,comanda}.py` y, sólo donde la medida lo pida, `orden.py`, `entrada.py`, `llaves.py` y `llamadas.py`; sus pruebas) · **Modelo:** Opus `xhigh` (toca las consultas de cada lectura y las que toman candados) · **Cuándo:** antes del piloto; entra en la v0.3.0 si llega a tiempo y no la detiene
+**Criterios:** AC-02.3
+
+**Problema.** `sesion.dudas_pendientes` (los «No lo conozco» que siguen saliendo) va en cada lectura del estado de una mesa y del piso, y manda como parámetros los estados que excluye. Tras cinco ejecuciones en una misma conexión, PostgreSQL puede pasar al plan genérico, que no conoce esos valores. Si en `miembro_sesion` hay uno o dos estados distintos, calcula que el filtro no deja pasar a nadie y cruza a todos los comensales de la base con todos. Lo encontró la hija de T-4.89 al medir sus latidos.
+
+**Medido por la maestra B el 25 de diciembre de 2026** en local, en una base recién migrada y sin filas en `duda_mesa`; `PREPARE` y `EXPLAIN (ANALYZE) EXECUTE` con `plan_cache_mode = force_generic_plan`, una corrida por caso:
+
+| Comensales en la base | Estados como parámetros | Estados escritos en el SQL |
+|---|---|---|
+| 50, un estado | 1.48 ms | 0.04 ms |
+| 300, un estado | 56.9 ms | 0.04 ms |
+| 300, dos estados | 26.3 ms | 0.07 ms |
+| 1,000, un estado | 0.05 ms | 0.06 ms |
+| 3,000, un estado | 0.03 ms | 0.02 ms |
+
+Pasa con la base chica, que es la de un restaurante que empieza, y se quita sola al crecer. **Datos por conseguir:** cuánto pesa de punta a punta (punto 4) y en qué tamaño deja de pasar, entre 300 y 1,000.
+
+**Entregable**
+1. **Una sola forma de escribir una lista de estados fija.** Ya existe: `comanda._en` (`literal_execute=True`, T-4.30). Se muda a un sitio que `sesion.py`, `ciclo.py` y `comanda.py` puedan usar sin que `sesion` importe de `comanda`, con su comentario. Sólo admite constantes del código, nunca un valor que venga de una petición, y lo hace cumplir.
+2. **`dudas_pendientes`, corregida.**
+3. **Las demás, medidas una por una.** Los `in_`, `not_in` y `!=` con estados fijos en lo que corre en cada lectura o escritura de una mesa. Candidatas: `sesion.py` (361, 917, 918, 1011, 1170), `ciclo.py` (227, 371, 615, 1311, 1429), `comanda.py` (1544, 1545, 1553, 1619) y las de `orden.py`, `entrada.py`, `llaves.py` y `llamadas.py`. Se cambian sólo las que el plan genérico empeora o las que pierden un índice parcial (`uq_sesion_viva_por_mesa`, `idx_comanda_abierta`), cada una con su medida; las demás quedan en una lista con el motivo. Las listas de ids no se tocan: ésas sí son parámetros.
+4. **Cuánto pesa de verdad.** `GET /p/sesion` y `GET /op/mesas` contra uvicorn con dos workers, 300 comensales y varias lecturas a la vez, antes y después, **sin forzar el plan** y con la memoria de estados vencida, porque si no la lectura ni llega a la base. Mediana, p95 y cuántas lecturas pasaron al plan genérico.
+5. **Informe** en `docs/plan/perf/`, escrito por su generador, y una línea en `02_Arquitectura_v1.md` §10 con la regla.
+
+**Fuera de alcance:** migraciones, índices nuevos, cambiar `plan_cache_mode` o la caché de sentencias de asyncpg, y cualquier cambio de respuesta, versión o candado. Si una consulta necesita otra cosa, se anota.
+
+**Pruebas primero**
+- Con el plan genérico forzado y 300 comensales, la consulta de dudas no recorre `miembro_sesion` entera. En rojo con el código de hoy. **Mira el plan, no el tiempo:** un tiempo en la CI da rojos falsos. Y usa `PREPARE` con `EXPLAIN EXECUTE`: un `EXPLAIN` con parámetros enlazados planea siempre con los valores puestos, y así el fallo no se ve ni con el modo forzado (le pasó a la maestra).
+- Una regla que falle si en esas funciones entra una lista de estados nueva como parámetro, con su excepción escrita para las que se quedan. Mutación: devolver cada consulta cambiada a su forma de antes, una por una.
+- Lo que contesta cada consulta cambiada no varía: con todos los estados posibles, con dudas resueltas y sin resolver, y con otro restaurante al lado.
+- Las que toman candado siguen tomando el mismo: se compara el SQL compilado.
+
+**Verificar:** `uv run pytest tests/integration -q -k "dudas or piso or sentencias or sesion or ciclo"`; la prueba del plan, en rojo con el código de hoy; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.93 --estricto`; puerta de calidad; el informe, igual al que escribe su generador.
+**Marcha atrás:** volver a la versión anterior; no toca la base ni el contrato.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
