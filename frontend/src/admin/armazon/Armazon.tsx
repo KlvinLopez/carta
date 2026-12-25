@@ -210,8 +210,12 @@ function Marco() {
 
 /** Armazón del panel del operador: cabecera con selector, contenido y navegación de cinco secciones. */
 export default function Armazon() {
+  // Con la cuenta como llave: si en esta pestaña entra otra (por ejemplo, desde otra pestaña, sin pasar por «sin
+  // sesión»), nada de lo que se había leído de la anterior se queda en pantalla (T-4.69).
+  const { estado } = useSesion();
+  const cuenta = estado.tipo === 'con-sesion' ? estado.usuario.correo : null;
   return (
-    <RestauranteProvider>
+    <RestauranteProvider key={cuenta ?? ''}>
       <Marco />
     </RestauranteProvider>
   );
