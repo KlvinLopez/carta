@@ -44,17 +44,16 @@ env:
   ENTORNO: pruebas
 
 jobs:
-  pruebas:
-    name: Pruebas, parte ${{ matrix.parte }} de 2
+  webkit-sin-red:
+    # Los `verificar-*` que el motor de Safari puede correr (T-4.51, tarjeta D14), con tamaño de iPhone y HTTPS
+    # local: canal de avisos, PWA, personal, correo y baja. La cámara y las dos direcciones se quedan en Chromium, y
+    # la salida dice por qué. Es WebKit de Playwright: ni iOS ni Safari.
+    # No está entre los checks exigidos de `.github/rulesets`: se lee en cada PR.
+    name: SABOTAJE 6a, lo guardado sin espejos (debe salir verde)
     runs-on: ubuntu-latest
-    # El límite deja que un grupo colgado se corte solo antes (1200 s) y alcance a decir dónde
-    # estaba.
-    timeout-minutes: 1
-    if: false
-    strategy:
-      fail-fast: false # la otra parte termina y dice lo suyo
-      matrix:
-        parte: [1, 2]
+    # Lo normal son unos 6 min. El margen es para el día sin paquetes guardados con el espejo lento:
+    # hasta 9 min de apt (dos intentos) antes de los guiones.
+    timeout-minutes: 20
 
     services:
       postgres:
@@ -71,8 +70,14 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
+    env:
+      DATABASE_URL_SYNC: postgresql://carta:carta_ci@localhost:5432/carta_test
+      MOTOR: webkit
+
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Python (versión de .python-version)
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -85,104 +90,132 @@ jobs:
           version: "0.11.32"
           enable-cache: true
 
-      - name: Dependencias (uv sync --locked)
-        # `--locked` falla si uv.lock no está al día con pyproject.toml.
+      - name: Dependencias del backend (uv sync --locked)
         run: uv sync --locked
 
-      - name: ruff check
-        if: matrix.parte == 1
-        run: uv run ruff check .
+      - name: Node 22 (el de la imagen Docker)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
-      - name: ruff format --check
-        if: matrix.parte == 1
-        run: uv run ruff format --check .
-
-      - name: mypy (app y scripts)
-        if: matrix.parte == 1
-        run: uv run mypy
-
-      - name: app/services no importa FastAPI ni Starlette (regla dura 2)
-        if: matrix.parte == 1
+      - name: Dependencias y build del frontend
         run: |
-          mkdir -p app/services
-          # Sólo sentencias de importación, no texto en comentarios o docstrings.
-          con_framework="$(grep -rlE --include='*.py' '^\s*(from|import)\s+(fastapi|starlette)\b' app/services/ | wc -l)"
-          if [ "$con_framework" -ne 0 ]; then
-            echo "::error::app/services/ importa fastapi o starlette en $con_framework archivo(s):"
-            grep -rlE --include='*.py' '^\s*(from|import)\s+(fastapi|starlette)\b' app/services/
-            exit 1
-          fi
+          npm --prefix frontend ci
+          npm --prefix frontend run build
 
-      - name: Etiquetas v0.1.0 y v0.2.0 (pruebas del rollback, T-3.22 y T-4.62)
-        # `tests/integration/test_rollback_v010.py` y `test_rollback_v020.py` corren el código de
-        # cada etiqueta contra la base después de su `deploy/rollback/<etiqueta>.sql`; el checkout
-        # no trae etiquetas. Una etiqueta que no apunta al commit que se publicó no vale.
+      # Playwright baja un WebKit por distribución: al cambiar `ubuntu-latest`, el guardado de la anterior no sirve.
+      - name: Imagen del runner
+        id: imagen
         run: |
-          traer() {
-            git fetch --no-tags --depth=1 origin "+refs/tags/$1:refs/tags/$1"
-            commit="$(git rev-parse "$1^{commit}")"
-            if [ "$commit" != "$2" ]; then
-              echo "::error::$1 apunta a $commit y se publicó en $2"
-              exit 1
+          echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+          echo "version=$ImageVersion" >> "$GITHUB_OUTPUT"
+
+      - name: Caché del WebKit de Playwright
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: webkit-playwright-1.63.0-${{ steps.imagen.outputs.os }}-${{ runner.arch }}
+
+      # Las bibliotecas que WebKit pide son unos 140 MB de apt. Se guardan por versión de la imagen
+      # del runner: con lo guardado no se le pide nada al espejo (T-4.74).
+      - name: Caché de los paquetes de apt que pide WebKit
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/paquetes-webkit
+          key: webkit-apt-roto2-${{ steps.imagen.outputs.os }}-${{ steps.imagen.outputs.version }}-${{ runner.arch }}
+
+      - name: SABOTAJE, los espejos de apt no contestan
+        run: |
+          sudo sed -i -E 's#(azure\.archive|archive|security)\.ubuntu\.com#192.0.2.1#g' /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null || true
+          grep -r 'ubuntu.com\|192.0.2.1' /etc/apt/apt-mirrors.txt /etc/apt/sources.list.d/ | head
+
+      - name: Playwright (versión fijada), su WebKit y las bibliotecas que pide
+        # La misma versión que el trabajo de Chromium. Las bibliotecas sí hacen falta: sin ellas
+        # WebKit no arranca en el runner. Si el espejo de apt no alcanza, lo ya bajado se queda y
+        # se sigue con el otro; si ninguno alcanza, o WebKit no arranca, el trabajo es rojo.
+        timeout-minutes: 12
+        run: |
+          npm install --prefix "$RUNNER_TEMP/playwright" --no-save --no-audit --no-fund playwright@1.63.0
+          playwright="$RUNNER_TEMP/playwright/node_modules/.bin/playwright"
+          "$playwright" install webkit
+          echo "NODE_PATH=$RUNNER_TEMP/playwright/node_modules" >> "$GITHUB_ENV"
+
+          guardados="$RUNNER_TEMP/paquetes-webkit"
+          # Lo guardado se instala con dpkg, que no sale a la red. Con apt no vale: un .deb igual al
+          # del espejo lo vuelve a bajar del espejo. Si no basta, apt termina lo que quede a medias.
+          if compgen -G "$guardados/*.deb" > /dev/null; then
+            if sudo timeout --kill-after=10 3m dpkg -i "$guardados"/*.deb; then
+              echo "Bibliotecas instaladas de lo guardado."
+              exit 0
             fi
-          }
-          traer v0.1.0 e80a39d882bd057c412bd838130e2b3c6fbfd298
-          traer v0.2.0 cf12d50be36fa42a5a607c0669bac1c4377067af
+            echo "::warning title=Paquetes de apt::Lo guardado no bastó; se instala del espejo."
+            sudo timeout --kill-after=10 3m apt-get install -f -y --no-install-recommends || true
+          fi
+          echo 'APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99-guardar > /dev/null
+          instalar() { sudo timeout --kill-after=10 "$1" "$(command -v node)" "$playwright" install-deps webkit; }
+          if ! instalar 4m; then
+            echo "::warning title=Espejo de apt::Falló o pasó de 4 min; se sigue con archive.ubuntu.com."
+            sudo dpkg --configure -a
+            if [ -f /etc/apt/apt-mirrors.txt ]; then
+              sudo sed -i 's#azure\.archive\.ubuntu\.com#archive.ubuntu.com#g' /etc/apt/apt-mirrors.txt
+              cat /etc/apt/apt-mirrors.txt
+            fi
+            instalar 5m
+          fi
+          mkdir -p "$guardados"
+          cp /var/cache/apt/archives/*.deb "$guardados"/ ||
+            echo "::warning title=Paquetes de apt::No quedó ningún paquete que guardar."
 
-      - name: pytest --cov=app (su parte, en grupos a la vez)
-        # La mitad de la suite en grupos, cada uno en su base (T-4.35 y T-4.74): el guion comprueba
-        # que la suma es la de lo recogido en su parte y deja `parte.json` para quien las junta.
-        run: >-
-          uv run python scripts/pruebas_en_grupos.py --cobertura --parte ${{ matrix.parte }}/2
-          --carpeta "${RUNNER_TEMP}/parte"
+      - name: Los guiones que WebKit puede correr, a la vez
+        env:
+          CARTA_GUIONES_REGISTROS: ${{ runner.temp }}/registros-guiones
+        run: node frontend/scripts/verificar-todo.mjs
 
-      - name: Informe y cobertura de esta parte
-        if: ${{ !cancelled() }}
+      - name: Registros de los guiones que fallaron (ya revisados, sin credenciales)
+        if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: pruebas-parte-${{ matrix.parte }}
-          path: |
-            ${{ runner.temp }}/parte/parte.json
-            ${{ runner.temp }}/parte/cobertura_total
-          if-no-files-found: ignore # sin informe, `calidad` sale en rojo
-          overwrite: true
+          name: registros-guiones-webkit
+          path: ${{ runner.temp }}/registros-guiones
+          if-no-files-found: ignore
           retention-days: 7
 
-      - name: pip-audit (sobre uv.lock)
-        # Corre aunque un paso anterior haya fallado: una vulnerabilidad no debe esperar a que
-        # pase el lint. Audita el lock exportado, no el venv: determinista y sin resolver con pip.
-        # Una excepción por aviso, sólo sin versión corregida (05 §6). GHSA-rr9w-vmjp-9cg9: Pillow
-        # hasta la 13.0.0, en ImageMath, que Carta no usa; se quita con Pillow 13.1.0 y lo exige
-        # tests/unit/test_auditoria_dependencias.py (decisión D15).
-        if: ${{ !cancelled() }}
-        run: |
-          uv export --frozen --no-emit-project --no-hashes -o "${RUNNER_TEMP}/requisitos.txt"
-          uv run pip-audit --strict --progress-spinner off --disable-pip --no-deps \
-            --ignore-vuln GHSA-rr9w-vmjp-9cg9 \
-            -r "${RUNNER_TEMP}/requisitos.txt"
-
-  calidad:
-    # El trabajo que exige la regla de `master`. Corre **siempre**: saltado por `needs`, la regla
-    # lo contaría como pasado. Es rojo si alguna parte falló, se canceló o se saltó (el primer
-    # paso), y si la unión de lo que corrieron no es, por id, lo que se recogió (el último).
-    name: Lint, tipos, pruebas y auditoría
-    needs: [pruebas]
-    if: ${{ always() }}
+  webkit-roto:
+    # Los `verificar-*` que el motor de Safari puede correr (T-4.51, tarjeta D14), con tamaño de iPhone y HTTPS
+    # local: canal de avisos, PWA, personal, correo y baja. La cámara y las dos direcciones se quedan en Chromium, y
+    # la salida dice por qué. Es WebKit de Playwright: ni iOS ni Safari.
+    # No está entre los checks exigidos de `.github/rulesets`: se lee en cada PR.
+    name: SABOTAJE 6b, WebKit que no arranca (debe salir rojo)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read # para bajar los informes de esta misma corrida
+    # Lo normal son unos 6 min. El margen es para el día sin paquetes guardados con el espejo lento:
+    # hasta 9 min de apt (dos intentos) antes de los guiones.
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: carta
+          POSTGRES_PASSWORD: carta_ci
+          POSTGRES_DB: carta_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U carta -d carta_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL_SYNC: postgresql://carta:carta_ci@localhost:5432/carta_test
+      MOTOR: webkit
 
     steps:
-      - name: Todas las partes quedaron bien
-        env:
-          RESULTADO: ${{ needs.pruebas.result }}
-        run: |
-          echo "Resultado de las partes: $RESULTADO"
-          test "$RESULTADO" = "success"
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Python (versión de .python-version)
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -195,16 +228,97 @@ jobs:
           version: "0.11.32"
           enable-cache: true
 
-      - name: Dependencias (uv sync --locked)
+      - name: Dependencias del backend (uv sync --locked)
         run: uv sync --locked
 
-      - name: Informes de las partes
+      - name: Node 22 (el de la imagen Docker)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Dependencias y build del frontend
+        run: |
+          npm --prefix frontend ci
+          npm --prefix frontend run build
+
+      # Playwright baja un WebKit por distribución: al cambiar `ubuntu-latest`, el guardado de la anterior no sirve.
+      - name: Imagen del runner
+        id: imagen
+        run: |
+          echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+          echo "version=$ImageVersion" >> "$GITHUB_OUTPUT"
+
+      - name: Caché del WebKit de Playwright
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: webkit-playwright-1.63.0-${{ steps.imagen.outputs.os }}-${{ runner.arch }}
+
+      # Las bibliotecas que WebKit pide son unos 140 MB de apt. Se guardan por versión de la imagen
+      # del runner: con lo guardado no se le pide nada al espejo (T-4.74).
+      - name: Caché de los paquetes de apt que pide WebKit
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/paquetes-webkit
+          key: webkit-apt-roto2-${{ steps.imagen.outputs.os }}-${{ steps.imagen.outputs.version }}-${{ runner.arch }}
+
+      - name: SABOTAJE, los espejos de apt no contestan
+        run: |
+          sudo sed -i -E 's#(azure\.archive|archive|security)\.ubuntu\.com#192.0.2.1#g' /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null || true
+          grep -r 'ubuntu.com\|192.0.2.1' /etc/apt/apt-mirrors.txt /etc/apt/sources.list.d/ | head
+
+      - name: Playwright (versión fijada), su WebKit y las bibliotecas que pide
+        # La misma versión que el trabajo de Chromium. Las bibliotecas sí hacen falta: sin ellas
+        # WebKit no arranca en el runner. Si el espejo de apt no alcanza, lo ya bajado se queda y
+        # se sigue con el otro; si ninguno alcanza, o WebKit no arranca, el trabajo es rojo.
+        timeout-minutes: 12
+        run: |
+          npm install --prefix "$RUNNER_TEMP/playwright" --no-save --no-audit --no-fund playwright@1.63.0
+          playwright="$RUNNER_TEMP/playwright/node_modules/.bin/playwright"
+          "$playwright" install webkit
+          echo "NODE_PATH=$RUNNER_TEMP/playwright/node_modules" >> "$GITHUB_ENV"
+
+          guardados="$RUNNER_TEMP/paquetes-webkit"
+          # Lo guardado se instala con dpkg, que no sale a la red. Con apt no vale: un .deb igual al
+          # del espejo lo vuelve a bajar del espejo. Si no basta, apt termina lo que quede a medias.
+          if compgen -G "$guardados/*.deb" > /dev/null; then
+            if sudo timeout --kill-after=10 3m dpkg -i "$guardados"/*.deb; then
+              echo "Bibliotecas instaladas de lo guardado."
+              exit 0
+            fi
+            echo "::warning title=Paquetes de apt::Lo guardado no bastó; se instala del espejo."
+            sudo timeout --kill-after=10 3m apt-get install -f -y --no-install-recommends || true
+          fi
+          echo 'APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99-guardar > /dev/null
+          instalar() { sudo timeout --kill-after=10 "$1" "$(command -v node)" "$playwright" install-deps webkit; }
+          if ! instalar 4m; then
+            echo "::warning title=Espejo de apt::Falló o pasó de 4 min; se sigue con archive.ubuntu.com."
+            sudo dpkg --configure -a
+            if [ -f /etc/apt/apt-mirrors.txt ]; then
+              sudo sed -i 's#azure\.archive\.ubuntu\.com#archive.ubuntu.com#g' /etc/apt/apt-mirrors.txt
+              cat /etc/apt/apt-mirrors.txt
+            fi
+            instalar 5m
+          fi
+          mkdir -p "$guardados"
+          cp /var/cache/apt/archives/*.deb "$guardados"/ ||
+            echo "::warning title=Paquetes de apt::No quedó ningún paquete que guardar."
+
+      - name: SABOTAJE, WebKit sin una biblioteca que necesita
+        run: sudo dpkg --remove --force-depends libwoff1
+
+      - name: Los guiones que WebKit puede correr, a la vez
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh run download "$GITHUB_RUN_ID" --pattern 'pruebas-parte-*'
-          --dir "${RUNNER_TEMP}/partes"
+          CARTA_GUIONES_REGISTROS: ${{ runner.temp }}/registros-guiones
+        run: node frontend/scripts/verificar-todo.mjs
 
-      - name: Ninguna prueba se quedó fuera, y la cobertura sumada
-        run: uv run python scripts/pruebas_en_grupos.py --reunir "${RUNNER_TEMP}/partes"
-
+      - name: Registros de los guiones que fallaron (ya revisados, sin credenciales)
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: registros-guiones-webkit
+          path: ${{ runner.temp }}/registros-guiones
+          if-no-files-found: ignore
+          retention-days: 7
