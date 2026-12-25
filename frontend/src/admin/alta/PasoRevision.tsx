@@ -132,7 +132,7 @@ const FilaPlatillo = memo(function FilaPlatillo({
               type="button"
               className={c.botonSecundarioChico}
               onClick={() => onCambiar(clave, { precioRevisado: true })}
-              aria-label={`Marcar el precio de ${nombreVisible} como correcto`}
+              aria-label={`Está bien el precio de ${nombreVisible}`}
             >
               Está bien
             </button>
