@@ -17,11 +17,12 @@
   flex-wrap: wrap;
   gap: var(--esp-2);
 }
+/* Sin `display: flex`: quitaría el triángulo, que es lo que dice que se despliega. */
 .como summary {
-  display: flex;
-  align-items: center;
   min-height: 44px;
+  padding-block: 0.7rem;
   cursor: pointer;
+  color: var(--vino);
   font-weight: 600;
 }
 .pasos {
