@@ -125,7 +125,7 @@ Nombre real obligatorio, correo, teléfono, cuenta, perfil, historial entre visi
 | **Relación con el restaurante y rol** (`propietario`, etc.) | `operador_restaurante` | Permisos | Igual | `app/db/models.py`; `app/services/permisos.py` |
 | **Importaciones que solicitó** | `importacion_menu.solicitado_por` | Trazabilidad | 90 días tras confirmar ([03 §7](../plan/03_Datos_v1.md)) | `app/db/models.py` |
 | **Los teléfonos donde recibe avisos** (T-4.59, si el dueño los activa): la dirección que su navegador le da a Carta para escribirle y sus dos llaves, si es iPhone o Android, cuándo se conectó y cuándo enseñó el último aviso | `suscripcion_aviso` | Avisarle de sus comandas sin atender y de cambios en su cuenta | Hasta que lo quite, salga o el teléfono deje de recibir. Sin terminar de conectar, 10 minutos y la siguiente purga; mientras espera su código, también los códigos con sal diaria de la IP de quien lo pidió y del bloque de redes al que pertenece | `app/services/telefonos_dueno.py`; [03 §2.11](../plan/03_Datos_v1.md). La dirección no sale en el registro, en Sentry, en `/metrics` ni en una respuesta (`tests/integration/test_avisos_dueno_registro.py`) |
-| **Cuándo escribió un código, pidió una prueba o cambió el correo de los avisos** | `intento_aviso` | Topes contra el abuso | 1 día | `app/services/telefonos_dueno.py` |
+| **Cuándo escribió un código, pidió una prueba o cambió el correo de los avisos, y de qué restaurante era ese correo** | `intento_aviso` | Topes contra el abuso | 1 día | `app/services/telefonos_dueno.py` |
 | **Token de Firebase** | en memoria del navegador; no se guarda en servidor | Autenticar cada llamada a `/admin` | Vida del token de Firebase | CLAUDE.md (T-1.10) |
 
 ### 4.3 Dónde está el correo del operador

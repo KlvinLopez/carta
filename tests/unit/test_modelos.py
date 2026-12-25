@@ -1265,6 +1265,13 @@ CASOS_CHECK = {
     "intento_aviso.motivo fuera de la lista": (
         "INSERT INTO intento_aviso (usuario_id, motivo) VALUES (:usuario, 'numero')"
     ),
+    "cambio de correo sin decir de qué restaurante": (
+        "INSERT INTO intento_aviso (usuario_id, motivo) VALUES (:usuario, 'correo')"
+    ),
+    "prueba de un restaurante": (
+        "INSERT INTO intento_aviso (usuario_id, motivo, restaurante_id) "
+        "VALUES (:usuario, 'prueba', :restaurante)"
+    ),
     "permiso fuera de la lista": (
         "INSERT INTO permiso_rol (restaurante_id, rol, permiso, permitido) "
         "VALUES (:restaurante, 'mesero', 'cobrar_propina', true)"

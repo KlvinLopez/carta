@@ -55,7 +55,7 @@ _ATRIBUTOS_ESTANDAR = frozenset(vars(logging.LogRecord("", 0, "", 0, "", (), Non
 def _seguro(valor: object) -> str:
     """`default` de `json.dumps`: un valor que no se serializa jamás tira la línea."""
     try:
-        return str(valor)
+        return tachar_destinos(str(valor))
     except Exception:
         return repr(type(valor))
 
@@ -77,7 +77,8 @@ class FormateadorJson(logging.Formatter):
         }
         for clave, valor in vars(record).items():
             if clave in CAMPOS_EXTRA or (clave not in _ATRIBUTOS_ESTANDAR and clave not in datos):
-                datos[clave] = valor
+                # La dirección de un teléfono también puede venir aquí: `ruta` la escribe quien pide.
+                datos[clave] = tachar_destinos(valor) if isinstance(valor, str) else valor
         if record.exc_info:
             datos["excepcion"] = tachar_destinos(self.formatException(record.exc_info))
         try:

@@ -116,3 +116,22 @@ def test_la_direccion_de_un_telefono_no_sale_ni_en_una_traza(clase: str) -> None
     texto = FormateadorJson().format(registro)
     assert destino.rsplit("/", 1)[1] not in texto and "https://" not in texto
     assert "falló con <aviso> y siguió" in texto and "otra cosa" in texto
+
+
+@pytest.mark.ac("AC-45.27")
+def test_ni_en_lo_que_va_aparte_del_mensaje() -> None:
+    """La `ruta` la escribe quien pide, y salía en claro en la misma línea que el mensaje ya tachado."""
+    destino = Navegador.nuevo().destino
+    linea = FormateadorJson().format(
+        _registro(
+            f"GET /x/{destino}",
+            ruta=f"/x/{destino}",
+            otro=f"va a {destino}",
+            error=RuntimeError(destino),
+            estado=404,
+        )
+    )
+    dicho = json.loads(linea)
+    assert destino.rsplit("/", 1)[1] not in linea
+    assert (dicho["mensaje"], dicho["ruta"]) == ("GET <aviso>", "<aviso>")
+    assert (dicho["otro"], dicho["error"], dicho["estado"]) == ("va a <aviso>", "<aviso>", 404)
