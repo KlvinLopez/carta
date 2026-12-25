@@ -168,6 +168,7 @@ async function unirse(c, cifras) {
     const { miembro } = await (await respuesta).json();
     await dialogo(p).waitFor({ state: 'hidden' });
     (c.lugares ??= []).push(miembro.id);
+    c.porVer = new Set(); // un lugar nuevo empieza con la orden vacía
     return miembro.id;
   });
 }
@@ -206,6 +207,7 @@ async function agregar(c, platillo) {
     await revisar(p, 'comensal: platillo', c.quien);
     await boton(p, /^Agregar a mi orden/).click();
     await p.getByText('Agregado a tu orden').waitFor();
+    (c.porVer ??= new Set()).add(platillo);
     await boton(p, 'Volver al menú').first().click();
     await boton(p, /^Mi orden/).waitFor();
   });
@@ -226,6 +228,18 @@ async function leerOrden(hoja) {
   );
 }
 
+/**
+ * Lo que este teléfono va a confirmar, leído de su pantalla **cuando ya enseña todo lo que su dueño agregó**. «Agregado»
+ * sale con la respuesta del servidor, pero una lectura de la mesa que salió antes puede llegar después y pintar un
+ * instante la orden sin ese platillo; la siguiente lo corrige. Se lee la hoja entera: lo que sobre también cuenta.
+ */
+async function leerLoPedido(c, hoja) {
+  for (const nombre of c.porVer ?? []) await hoja.getByLabel(`Cantidad de ${nombre}`, { exact: true }).waitFor();
+  const orden = await leerOrden(hoja);
+  c.porVer?.clear();
+  return orden;
+}
+
 const yaConfirmada = (hoja) => boton(hoja, 'Deshacer confirmación').or(hoja.getByText('Tu ronda ya salió. ¿Quieres algo más?')).first();
 
 async function cerrarHoja(p, hoja, nombre) {
@@ -237,7 +251,7 @@ async function cerrarHoja(p, hoja, nombre) {
 async function confirmar(c, { antes, despues } = {}) {
   await de(c, 'confirmar mi orden', async (p) => {
     const hoja = await abrirOrden(p);
-    const orden = await leerOrden(hoja);
+    const orden = await leerLoPedido(c, hoja);
     await revisar(p, 'comensal: mi orden', c.quien);
     await antes?.(p, hoja);
     await boton(hoja, 'Confirmar mi orden').click();
@@ -345,12 +359,37 @@ async function servir(persona, numero, n, esperada) {
 
 const filas = (texto) => texto.split('\n').filter(Boolean).map((f) => f.split('|'));
 
+/** Lo que un teléfono lee de su mesa y de su cuenta, y la línea que le avisa de que hay algo nuevo que leer. */
+const LECTURAS = /\/api\/v1\/p\/(sesion|cuenta)(\/eventos)?(\?.*)?$/;
+
+/**
+ * Las lecturas que un teléfono tiene en camino. La línea de avisos no cuenta: dura minutos y no trae el estado.
+ */
+function seguirLecturas(pagina) {
+  const enCamino = new Set();
+  pagina.on('request', (r) => {
+    if (r.method() === 'GET' && LECTURAS.test(r.url()) && !r.url().includes('/eventos')) enCamino.add(r);
+  });
+  pagina.on('requestfinished', (r) => enCamino.delete(r));
+  pagina.on('requestfailed', (r) => enCamino.delete(r));
+  return enCamino;
+}
+
 /** Con forma de token de sesión, armado al correr: es el que la API de los guiones acepta como dueña. */
 function tokenDeGuion() {
   const parte = (objeto) => Buffer.from(JSON.stringify(objeto)).toString('base64url');
   const ahora = Math.floor(Date.now() / 1000);
   const datos = { sub: 'duena', user_id: 'duena', email: CORREO, iat: ahora, auth_time: ahora, exp: ahora + 3600, firebase: { sign_in_provider: 'password' } };
   return secreto([parte({ alg: 'RS256', typ: 'JWT' }), parte(datos), randomBytes(32).toString('base64url')].join('.'), 'token');
+}
+
+/** Espera una promesa propia del guion con el mismo tope que lo que se ve en pantalla. */
+function conPlazoDeNoche(promesa, que) {
+  let reloj;
+  const vence = new Promise((_, falla) => {
+    reloj = setTimeout(() => falla(new Error(`${que} no ocurrió en ${TOPE_MS / 1000} s.`)), TOPE_MS);
+  });
+  return Promise.race([promesa, vence]).finally(() => clearTimeout(reloj));
 }
 
 /** Los programas que la noche lanzó y aún corren: se matan si el guion sale. */
@@ -451,6 +490,7 @@ async function noche() {
       if (nombreRepetido.has(quien)) quien = `${quien} (segunda)`;
       nombreRepetido.add(quien);
       const persona = { ...c, ...(await telefono(quien)), numero, confirmado: [], miembro: null };
+      persona.enCamino = seguirLecturas(persona.pagina);
       persona.pagina.on('response', (r) => {
         if (r.request().method() !== 'GET' || r.status() !== 200 || new URL(r.url()).pathname !== '/api/v1/p/sesion') return;
         lecturas.push(
@@ -780,6 +820,7 @@ async function noche() {
             conAgotado.set(c.id, (await aviso.textContent()).trim());
             await boton(hoja.locator('li').filter({ hasText: agotado }), 'Quitar').click();
             await hoja.getByText(agotado).waitFor({ state: 'hidden' });
+            c.porVer.delete(agotado);
             await cerrarHoja(p, hoja, 'Cerrar mi orden');
           });
           await agregar(c, platillo(t.agotado.reemplazos[k]));
@@ -789,7 +830,7 @@ async function noche() {
           await de(c, 'tocar dos veces «Confirmar mi orden»', async (p) => {
             p.on('request', contar);
             const hoja = await abrirOrden(p);
-            const orden = await leerOrden(hoja);
+            const orden = await leerLoPedido(c, hoja);
             await boton(hoja, 'Confirmar mi orden').dblclick();
             await yaConfirmada(hoja).waitFor();
             // Lo que se comprueba es que algo **no** pasa (ni segunda petición ni deshacer): aquí sí se espera un rato fijo.
@@ -819,34 +860,40 @@ async function noche() {
       }
       let llego = 0;
       const sinSenal = (r) => r.abort('internetdisconnected');
-      const lecturas = /\/api\/v1\/p\/(sesion|cuenta)(\/eventos)?(\?.*)?$/;
       await de(c, 'confirmar y quedarse sin red antes de la respuesta', async (p) => {
         const hoja = await abrirOrden(p);
-        const orden = await leerOrden(hoja);
+        const orden = await leerLoPedido(c, hoja);
+        // Las lecturas se cortan antes de tocar, y se espera a las que ya salieron: ninguna puede traer una confirmación
+        // que todavía no se ha mandado. Cortarlas al llegar la confirmación dejaba pasar la que iba en camino, el teléfono
+        // se enteraba de que quedó y ya no había nada que reintentar.
+        await p.route(LECTURAS, sinSenal);
+        if (!(await esperarA(async () => c.enCamino.size === 0, { plazo: TOPE_MS }))) throw new Error('Una lectura de la mesa que ya había salido no terminó.');
+        let avisarCorte;
+        const cortada = new Promise((listo) => (avisarCorte = listo));
         await p.route(
           `**${ruta}`,
           async (peticion) => {
             // Lo que hace el teléfono llega entero al servidor; lo que se pierde es la respuesta.
             const cabeceras = await peticion.request().allHeaders();
             delete cabeceras['content-length'];
-            // Las lecturas se cortan **antes** de que el servidor confirme: su aviso de cambio haría leer la mesa al
-            // teléfono, que vería la orden ya confirmada y no tendría qué reintentar.
-            await p.route(lecturas, sinSenal);
             const r = await pedir(`${frente.carta}${ruta}`, { metodo: 'POST', puerto: servidor.puerto, cabeceras: { ...cabeceras, 'x-forwarded-proto': 'https' }, cuerpo: peticion.request().postData() ?? undefined });
             llego = r.estado;
             await c.contexto.setOffline(true);
             await peticion.abort('internetdisconnected');
+            avisarCorte();
           },
           { times: 1 },
         );
         await boton(hoja, 'Confirmar mi orden').click();
+        // El aviso «Sin conexión» puede salir antes, por una lectura cortada: primero, que la confirmación haya llegado.
+        await conPlazoDeNoche(cortada, 'La confirmación que se iba a perder');
         await hoja.getByRole('alert').filter({ hasText: 'Sin conexión' }).waitFor();
         await c.contexto.setOffline(false);
         // Todavía no ha podido leer cómo quedó: toca otra vez, con la misma clave.
         const repetida = respuestaDe(p, (url) => url.endsWith(ruta));
         await boton(hoja, 'Confirmar mi orden').click();
         await repetida;
-        await p.unroute(lecturas, sinSenal);
+        await p.unroute(LECTURAS, sinSenal);
         await yaConfirmada(hoja).waitFor();
         sinRedVisto = llego === 200;
         c.confirmado.push(orden);
