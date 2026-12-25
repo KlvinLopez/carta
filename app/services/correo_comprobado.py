@@ -1112,8 +1112,9 @@ class _OtroTelefono:
 async def _apartar_otro_telefono(
     sesion: AsyncSession, mandador: Mandador, usuario_id: UUID
 ) -> list[_OtroTelefono]:
-    """Los que caben, ya anotados, y confirma. No toma ningún restaurante, así que respeta el orden de los
-    candados."""
+    """Los que caben, ya anotados, y confirma. No espera a nadie que tenga un restaurante tomado: anotar sólo
+    toma sus filas `FOR KEY SHARE`, por la llave foránea, y aquí eso no choca más que con quien da de baja o
+    reabre uno, que no pide el candado de los correos."""
     filas = await sesion.execute(
         select(Restaurante.id, Restaurante.nombre, *columnas_del_correo())
         .join(OperadorRestaurante, OperadorRestaurante.restaurante_id == Restaurante.id)

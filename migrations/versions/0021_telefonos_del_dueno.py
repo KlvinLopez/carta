@@ -15,9 +15,11 @@
 - **`destino` es un secreto** (RFC 8030 §8.3): quien la tenga, y la llave de Carta, le escribe a ese
   teléfono. Se guarda sólo aquí. Para buscarla y compararla está `destino_huella`, su SHA-256.
 - **El código y el número van como HMAC**, nunca en claro, y `numero_intentos` cuenta los del número.
-- **`intento_aviso`** son los códigos que alguien escribió y las pruebas que mandó: una fila por vez, para
-  que los topes por persona valgan igual con varios procesos. Un código equivocado no tiene otra fila donde
-  contarse.
+- **`red_huella` y `bloque_huella`**, sólo mientras espera su código: de qué red se pidió y, si es IPv6, de
+  qué `/48`. Con ellas se cuentan los topes de códigos sin escribir.
+- **`intento_aviso`** son los códigos que alguien escribió, las pruebas que mandó y los cambios de correo que
+  se avisaron: una fila por vez, para que los topes por persona valgan igual con varios procesos. Un código
+  equivocado no tiene otra fila donde contarse.
 
 Ninguna línea las lee y no avisan. No son historial: se purgan (03 §7), y no llevan los disparadores de
 `0015`.
@@ -46,7 +48,14 @@ depends_on: Sequence[str] | None = None
 
 UUID = postgresql.UUID(as_uuid=True)
 MOMENTO = sa.DateTime(timezone=True)
-HUELLAS = ("destino_huella", "llave_huella", "codigo_huella", "numero_huella", "red_huella")
+HUELLAS = (
+    "destino_huella",
+    "llave_huella",
+    "codigo_huella",
+    "numero_huella",
+    "red_huella",
+    "bloque_huella",
+)
 
 
 def upgrade() -> None:
@@ -66,6 +75,7 @@ def upgrade() -> None:
         sa.Column("vence_en", MOMENTO, nullable=True),
         sa.Column("codigo_huella", sa.String(64), nullable=True),
         sa.Column("red_huella", sa.String(64), nullable=True),
+        sa.Column("bloque_huella", sa.String(64), nullable=True),
         sa.Column("numero_huella", sa.String(64), nullable=True),
         sa.Column("numero_intentos", sa.SmallInteger(), nullable=False, server_default="0"),
         sa.Column("conectada_en", MOMENTO, nullable=True),
@@ -118,7 +128,9 @@ def upgrade() -> None:
             name="fk_intento_aviso_usuario_id",
             ondelete="CASCADE",
         ),
-        sa.CheckConstraint("motivo IN ('codigo', 'prueba')", name="ck_intento_aviso_motivo"),
+        sa.CheckConstraint(
+            "motivo IN ('codigo', 'prueba', 'correo')", name="ck_intento_aviso_motivo"
+        ),
     )
     op.create_index("idx_intento_aviso_usuario", "intento_aviso", ["usuario_id", "en"])
 

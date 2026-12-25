@@ -84,7 +84,13 @@ class TelefonoRespuesta(Esquema):
 class AvisosRespuesta(Esquema):
     """`GET /admin/avisos`: los teléfonos de la persona que pregunta, no los del restaurante."""
 
-    llave_publica: str = Field(description="`applicationServerKey` para suscribirse.")
+    llave_publica: str | None = Field(
+        description=(
+            "`applicationServerKey` para suscribirse. Nula con los avisos apagados: no se puede activar ni "
+            "probar ninguno, y quitarlos sí. Entonces un `conectado` no recibe nada, pero suena otra vez en "
+            "cuanto se enciendan."
+        )
+    )
     maximo: int = Field(description="Cuántos teléfonos conectados puede tener.")
     telefonos: list[TelefonoRespuesta]
 
