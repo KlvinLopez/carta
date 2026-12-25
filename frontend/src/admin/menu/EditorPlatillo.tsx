@@ -5,7 +5,7 @@ import { HojaInferior } from '../../compartido/componentes/HojaInferior';
 import { ErrorApi } from '../../compartido/http';
 import { leerPrecio } from '../alta/borrador';
 import { AreaTexto, Campo } from '../alta/Campo';
-import { EditorChips } from '../alta/EditorChips';
+import { confirmarPendiente, EditorChips, SIN_PENDIENTE } from '../alta/EditorChips';
 import c from './Menu.module.css';
 import alta from '../alta/Alta.module.css';
 import { Miniatura } from './Miniatura';
@@ -69,6 +69,11 @@ export function EditorPlatillo({
   alCerrar: () => void;
 }) {
   const idCategoria = useId();
+  const idAlergenos = useId();
+  const idEtiquetas = useId();
+  // El platillo como se abrió. `platillo` cambia al subir o quitar la foto y trae lo que otra persona haya escrito:
+  // comparar contra él mandaría los valores viejos como si fueran un cambio de ésta.
+  const [abierto] = useState(platillo);
   const [vista, setVista] = useState<'datos' | 'foto' | 'descartar'>('datos');
   const [nombre, setNombre] = useState(platillo?.nombre ?? '');
   const [descripcion, setDescripcion] = useState(platillo?.descripcion ?? '');
@@ -76,27 +81,43 @@ export function EditorPlatillo({
   const [categoria, setCategoria] = useState(platillo ? (platillo.categoria_id ?? '') : (categoriaInicial ?? ''));
   const [alergenos, setAlergenos] = useState<string[]>(platillo?.alergenos ?? []);
   const [etiquetas, setEtiquetas] = useState<string[]>(platillo?.etiquetas ?? []);
+  // Lo escrito sin «Agregar» vive aquí, por encima de `vista`: ir a la foto o a «¿Descartar?» desmonta el formulario.
+  const [alergenoEscrito, setAlergenoEscrito] = useState(SIN_PENDIENTE);
+  const [etiquetaEscrita, setEtiquetaEscrita] = useState(SIN_PENDIENTE);
   const [errores, setErrores] = useState<Errores>({});
   const [guardando, setGuardando] = useState(false);
 
   const nuevo = platillo === null;
   // ¿Hay algo escrito que se perdería? Se compara con lo que se abrió (o con el formulario vacío).
   const sucio =
-    nombre !== (platillo?.nombre ?? '') ||
-    descripcion !== (platillo?.descripcion ?? '') ||
-    precio !== (platillo ? String(platillo.precio).replace('.', ',') : '') ||
-    categoria !== (platillo ? (platillo.categoria_id ?? '') : (categoriaInicial ?? '')) ||
-    !mismos(alergenos, platillo?.alergenos ?? []) ||
-    !mismos(etiquetas, platillo?.etiquetas ?? []);
+    nombre !== (abierto?.nombre ?? '') ||
+    descripcion !== (abierto?.descripcion ?? '') ||
+    precio !== (abierto ? String(abierto.precio).replace('.', ',') : '') ||
+    categoria !== (abierto ? (abierto.categoria_id ?? '') : (categoriaInicial ?? '')) ||
+    !mismos(alergenos, abierto?.alergenos ?? []) ||
+    !mismos(etiquetas, abierto?.etiquetas ?? []) ||
+    alergenoEscrito.texto.trim() !== '' ||
+    etiquetaEscrita.texto.trim() !== '';
   /** Escape, el fondo y «Cancelar»: con cambios sin guardar se pregunta antes de descartarlos. */
   function intentarCerrar() {
     if (sucio && vista !== 'descartar') setVista('descartar');
     else alCerrar();
   }
+  const sinAgregar = [alergenoEscrito.rechazado && 'alérgenos', etiquetaEscrita.rechazado && 'etiquetas']
+    .filter(Boolean)
+    .join(' y ');
   const activas = categorias.filter((x) => x.activa || x.id === platillo?.categoria_id);
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
+    const conAlergenos = confirmarPendiente(alergenos, alergenoEscrito);
+    const conEtiquetas = confirmarPendiente(etiquetas, etiquetaEscrita);
+    setAlergenos(conAlergenos.valores);
+    setAlergenoEscrito(conAlergenos.pendiente);
+    setEtiquetas(conEtiquetas.valores);
+    setEtiquetaEscrita(conEtiquetas.pendiente);
+    const porCorregir = conAlergenos.pendiente.rechazado ? idAlergenos : conEtiquetas.pendiente.rechazado ? idEtiquetas : null;
+    if (porCorregir) document.getElementById(porCorregir)?.focus();
     const problemas: Errores = {};
     const limpio = nombre.trim();
     if (!limpio) problemas.nombre = 'Escribe el nombre del platillo.';
@@ -106,25 +127,26 @@ export function EditorPlatillo({
     if ([...descripcion].length > TOPES_MENU.descripcion) problemas.descripcion = `Máximo ${TOPES_MENU.descripcion} letras.`;
     setErrores(problemas);
     if (Object.keys(problemas).length > 0 || valor === null) return;
+    if (porCorregir) return;
 
     const completo = {
       nombre: limpio,
       descripcion: descripcion.trim() || null,
       precio: valor,
       categoria_id: categoria || null,
-      alergenos,
-      etiquetas,
+      alergenos: conAlergenos.valores,
+      etiquetas: conEtiquetas.valores,
     };
     let datos: PlatilloNuevo | CambiosPlatillo = completo;
-    if (platillo) {
+    if (abierto) {
       // Sólo viajan los campos que cambiaron: un PATCH nunca pisa lo que otro editó mientras tanto.
       const cambios: CambiosPlatillo = {};
-      if (completo.nombre !== platillo.nombre) cambios.nombre = completo.nombre;
-      if (completo.descripcion !== (platillo.descripcion ?? null)) cambios.descripcion = completo.descripcion;
-      if (completo.precio !== Number(platillo.precio)) cambios.precio = completo.precio;
-      if (completo.categoria_id !== (platillo.categoria_id ?? null)) cambios.categoria_id = completo.categoria_id;
-      if (!mismos(alergenos, platillo.alergenos)) cambios.alergenos = alergenos;
-      if (!mismos(etiquetas, platillo.etiquetas)) cambios.etiquetas = etiquetas;
+      if (completo.nombre !== abierto.nombre) cambios.nombre = completo.nombre;
+      if (completo.descripcion !== (abierto.descripcion ?? null)) cambios.descripcion = completo.descripcion;
+      if (completo.precio !== Number(abierto.precio)) cambios.precio = completo.precio;
+      if (completo.categoria_id !== (abierto.categoria_id ?? null)) cambios.categoria_id = completo.categoria_id;
+      if (!mismos(completo.alergenos, abierto.alergenos)) cambios.alergenos = completo.alergenos;
+      if (!mismos(completo.etiquetas, abierto.etiquetas)) cambios.etiquetas = completo.etiquetas;
       if (Object.keys(cambios).length === 0) {
         alCerrar();
         return;
@@ -228,8 +250,26 @@ export function EditorPlatillo({
               </p>
             )}
           </div>
-          <EditorChips etiqueta="Alérgenos" valores={alergenos} sugerencias={ALERGENOS_COMUNES} alCambiar={setAlergenos} tono="alergeno" />
-          <EditorChips etiqueta="Etiquetas" valores={etiquetas} sugerencias={ETIQUETAS_COMUNES} alCambiar={setEtiquetas} tono="etiqueta" />
+          <EditorChips
+            etiqueta="Alérgenos"
+            valores={alergenos}
+            sugerencias={ALERGENOS_COMUNES}
+            alCambiar={setAlergenos}
+            pendiente={alergenoEscrito}
+            alEscribir={setAlergenoEscrito}
+            tono="alergeno"
+            idCampo={idAlergenos}
+          />
+          <EditorChips
+            etiqueta="Etiquetas"
+            valores={etiquetas}
+            sugerencias={ETIQUETAS_COMUNES}
+            alCambiar={setEtiquetas}
+            pendiente={etiquetaEscrita}
+            alEscribir={setEtiquetaEscrita}
+            tono="etiqueta"
+            idCampo={idEtiquetas}
+          />
 
           <div className={c.bloqueFoto}>
             {platillo ? (
@@ -254,6 +294,11 @@ export function EditorPlatillo({
           {errores.general && (
             <p className={alta.mensajeError} role="alert">
               {errores.general}
+            </p>
+          )}
+          {sinAgregar && (
+            <p className={alta.mensajeError} role="alert">
+              No se guardó: revisa lo que escribiste en {sinAgregar}.
             </p>
           )}
           <div className={c.accionesFormulario}>
