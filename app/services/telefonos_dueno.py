@@ -31,6 +31,9 @@ escribe después. La dirección de una fila nunca cambia, así que su id basta p
 usa su huella. El código y el número se guardan como HMAC. Quien trae una dirección que ya es de otra persona
 recibe lo mismo que con una mala.
 
+Lo que comparte con los avisos del personal (el reparto, las huellas, la firma del acuse, el texto de una comanda)
+vive en `telefonos_comun`.
+
 **El acuse** viaja cifrado dentro del aviso y firmado: dice qué teléfono, qué restaurante, si era de prueba y
 la hora de la revisión, y vence a los 10 minutos. Vale sólo si ese teléfono sigue y su persona sigue siendo
 dueña. `confirmar` devuelve lo que dice para que T-4.61 marque las comandas; una de prueba no marca ninguna.
@@ -38,11 +41,7 @@ dueña. `confirmar` devuelve lo que dice para que T-4.61 marque las comandas; un
 
 from __future__ import annotations
 
-import asyncio
-import base64
-import hashlib
 import hmac
-import ipaddress
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
@@ -51,9 +50,7 @@ from enum import StrEnum
 from math import ceil
 from typing import Any
 from uuid import UUID, uuid4
-from zoneinfo import ZoneInfo
 
-import jwt
 from sqlalchemy import (
     ColumnElement,
     and_,
@@ -93,10 +90,26 @@ from app.db.models import (
     SuscripcionAviso,
     Usuario,
 )
-from app.services import permisos
-from app.services.alertas import sin_enlaces
+from app.services import permisos, telefonos_comun
 from app.services.analitica import hash_ip
-from app.services.correo_comprobado import Mandador, avisar_otro_telefono, sin_telefonos
+from app.services.correo_comprobado import Mandador, avisar_otro_telefono
+from app.services.telefonos_comun import (
+    PLAZO_CANDADO_MS,
+    PRUEBAS_POR_HORA,
+    VIDA_DE_UN_AVISO_S,
+    DatosDelNavegador,
+    Salio,
+    Tipo,
+    bloque_de,
+    como_salio,
+    corto,
+    etiqueta_de,
+    hmac_de,
+    huella_destino,
+    repartir,
+    suscripcion_no_valida,
+    texto_de_comandas,
+)
 
 log = logging.getLogger("carta.avisos_dueno")
 
@@ -110,18 +123,12 @@ PENDIENTES_EN_TOTAL = 1000
 PENDIENTES_DE_RESERVA = 1000  # llenos los de arriba, uno por cada bloque que no tenga ninguno
 INTENTOS_DEL_NUMERO = 3
 CODIGOS_POR_HORA = 10  # [supuesto]
-PRUEBAS_POR_HORA = 20  # [supuesto]
 # [supuesto] los que se avisan, por persona y restaurante; cambiarlo se puede siempre. El último lo dice.
 CAMBIOS_DE_CORREO_POR_HORA = 10
 HORA = timedelta(hours=1)
 
-VIDA_DE_UN_AVISO_S = 240  # caduca antes de la revisión siguiente (ADR-025 §3)
 VIDA_DE_UN_AVISO_DE_CUENTA_S = 24 * 3600  # éstos nadie los repite
-ACUSE_VALE = timedelta(minutes=10)
-ENVIOS_A_LA_VEZ = 8  # [supuesto]
-LARGO_DEL_TEXTO = 40
 
-PLAZO_CANDADO_MS = 3_000
 # `pg_advisory_xact_lock(bigint)`: contar y anotar los códigos sin escribir, de uno en uno.
 CANDADO_DE_CODIGOS = 4_207_190_059
 
@@ -133,13 +140,6 @@ CANDADO_DE_CODIGOS = 4_207_190_059
 
 def _no_encontrado() -> ErrorCarta:
     return ErrorCarta("RECURSO_NO_ENCONTRADO", mensaje_por_http(404), 404)
-
-
-def _suscripcion_no_valida() -> ErrorCarta:
-    """La misma para una dirección mala, una de otro tipo de teléfono y una que ya es de otra persona."""
-    return ErrorCarta(
-        "SUSCRIPCION_NO_VALIDA", "No pudimos activar los avisos aquí. Inténtalo otra vez.", 409
-    )
 
 
 def _demasiados_telefonos() -> ErrorCarta:
@@ -155,39 +155,18 @@ def _demasiados_telefonos() -> ErrorCarta:
 # ---------------------------------------------------------------------------
 
 
-def _hmac(que: str) -> bytes:
-    return hmac.new(settings.SECRET_KEY.encode(), f"carta:avisos:{que}".encode(), "sha256").digest()
-
-
-def _huella_destino(destino: str) -> str:
-    """SHA-256 sin llave: una dirección lleva al menos 100 bits al azar y no se adivina probando."""
-    return hashlib.sha256(destino.encode()).hexdigest()
-
-
 def _huella_codigo(codigo: str) -> str:
-    return _hmac(f"codigo:{codigo}").hex()
+    return hmac_de(f"codigo:{codigo}").hex()
 
 
 def _huella_numero(telefono_id: UUID, numero: str) -> str:
-    return _hmac(f"numero:{telefono_id}:{numero}").hex()
+    return hmac_de(f"numero:{telefono_id}:{numero}").hex()
 
 
 def _numero_de(telefono_id: UUID) -> str:
     """Las dos cifras de ese iPhone: las mismas en todas sus pruebas, así que la que quedó en la pantalla
     sirve aunque se haya mandado otra. Cada código da un teléfono nuevo, y con él otro número."""
-    return f"{int.from_bytes(_hmac(f'cifras:{telefono_id}')) % 90 + 10}"
-
-
-def _etiqueta(que: str) -> str:
-    """Con la que un aviso sustituye al anterior, en la pantalla y en la cola del servicio (`Topic`, que
-    viaja sin cifrar y admite 32 caracteres)."""
-    return base64.urlsafe_b64encode(_hmac(f"etiqueta:{que}")[:24]).decode()
-
-
-class Tipo(StrEnum):
-    PRUEBA = "prueba"
-    COMANDAS = "comandas"
-    CUENTA = "cuenta"  # nadie lo confirma
+    return f"{int.from_bytes(hmac_de(f'cifras:{telefono_id}')) % 90 + 10}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,32 +178,26 @@ class Acuse:
 
 
 def firmar_acuse(acuse: Acuse) -> str:
-    return jwt.encode(
+    return telefonos_comun.firmar_acuse(
+        "acuse",
         {
             "tel": str(acuse.telefono_id),
             "res": str(acuse.restaurante_id),
             "tip": acuse.tipo.value,
-            "rev": acuse.revisada_en.isoformat(),
-            "exp": ceil((acuse.revisada_en + ACUSE_VALE).timestamp()),
         },
-        _hmac("acuse"),
-        algorithm="HS256",
+        acuse.revisada_en,
     )
 
 
 def leer_acuse(texto: str) -> Acuse | None:
     """`None` si no lo firmó Carta o ya venció."""
+    leido = telefonos_comun.leer_acuse("acuse", texto)
+    if leido is None:
+        return None
+    dicho, revisada_en = leido
     try:
-        dicho = jwt.decode(
-            texto, _hmac("acuse"), algorithms=["HS256"], options={"require": ["exp"]}
-        )
-        return Acuse(
-            UUID(dicho["tel"]),
-            UUID(dicho["res"]),
-            Tipo(dicho["tip"]),
-            datetime.fromisoformat(dicho["rev"]),
-        )
-    except (jwt.PyJWTError, KeyError, TypeError, ValueError):
+        return Acuse(UUID(dicho["tel"]), UUID(dicho["res"]), Tipo(dicho["tip"]), revisada_en)
+    except (KeyError, TypeError, ValueError):
         return None
 
 
@@ -298,15 +271,6 @@ async def _a_quien(
 # ---------------------------------------------------------------------------
 
 
-def _corto(texto: str) -> str:
-    """Lo que escribe un dueño (el nombre de su restaurante, el de una mesa) puede llegar al teléfono de quien
-    escribió su código por error: sin enlaces, sin teléfonos y corto."""
-    limpio = sin_telefonos(sin_enlaces(texto))
-    if len(limpio) > LARGO_DEL_TEXTO:
-        limpio = f"{limpio[: LARGO_DEL_TEXTO - 1].rstrip()}…"
-    return limpio
-
-
 def _abre(clase: str, pantalla: str) -> str:
     """El iPhone abre su página de avisos, que no tiene sesión; el Android, el panel."""
     base = f"https://{settings.DOMINIO_PANEL}/admin"
@@ -356,38 +320,12 @@ class Envio:
     resultado: Resultado
 
 
-async def _repartir(
-    mensajero: Mensajero, envios: Sequence[tuple[Suscripcion, Mensaje]]
-) -> list[Resultado]:
-    """Cada mensaje a su teléfono, `ENVIOS_A_LA_VEZ` como mucho; los resultados, en el mismo orden. El fallo
-    de uno no toca a los demás. No sabe de quién son ni usa la base."""
-    turno = asyncio.Semaphore(ENVIOS_A_LA_VEZ)
-
-    async def uno(suscripcion: Suscripcion, mensaje: Mensaje) -> Resultado:
-        async with turno:
-            try:
-                return await mensajero.enviar(suscripcion, mensaje)
-            except ErrorSuscripcion:
-                return Resultado(Que.RECHAZADO, None, "fuera de la lista")
-
-    resultados = list(await asyncio.gather(*(uno(*e) for e in envios)))
-    for r in resultados:
-        if r.que is not Que.SALIO:
-            log.warning(
-                "avisos: el envío a un teléfono no salió bien (%s, %s: %s)",
-                r.que,
-                r.servicio,
-                r.detalle,
-            )
-    return resultados
-
-
 async def _enviar(
     sesion: AsyncSession, mensajero: Mensajero, aviso: _Aviso, destinatarios: Sequence[Destinatario]
 ) -> list[Envio]:
     """Lo manda a cada uno y quita a los que ya no existen. **Quien llama ya confirmó:** aquí no se espera
     con una transacción abierta."""
-    resultados = await _repartir(mensajero, [(a.suscripcion, aviso.para(a)) for a in destinatarios])
+    resultados = await repartir(mensajero, [(a.suscripcion, aviso.para(a)) for a in destinatarios])
     envios = [Envio(a.id, a.usuario_id, r) for a, r in zip(destinatarios, resultados, strict=True)]
     for envio in envios:
         if envio.resultado.que is Que.YA_NO_EXISTE:
@@ -428,17 +366,21 @@ async def avisar_comandas(
     await sesion.commit()
     if restaurante is None or not destinatarios:
         return []
-    una = que.cuantas == 1
-    hora = que.desde.astimezone(ZoneInfo(restaurante.zona_horaria)).strftime("%H:%M")
+    titulo, cuerpo = texto_de_comandas(
+        restaurante=restaurante.nombre,
+        zona=restaurante.zona_horaria,
+        cuantas=que.cuantas,
+        mesa=que.mesa,
+        desde=que.desde,
+    )
     return await _enviar(
         sesion,
         mensajero,
         _Aviso(
             Tipo.COMANDAS,
-            f"{'1 comanda' if una else f'{que.cuantas} comandas'} sin atender · "
-            f"{_corto(restaurante.nombre)}",
-            f"{'Mesa' if una else 'La más antigua: mesa'} {_corto(que.mesa)}, desde las {hora}.",
-            _etiqueta(f"comandas:{que.restaurante_id}"),
+            titulo,
+            cuerpo,
+            etiqueta_de(f"comandas:{que.restaurante_id}"),
             que.restaurante_id,
             que.revisada_en,
         ),
@@ -630,7 +572,7 @@ async def sigue_conectado(sesion: AsyncSession, llave: LlaveDeCarta, destino: st
 
 def _conectado_con(llave: LlaveDeCarta, destino: str) -> tuple[ColumnElement[bool], ...]:
     return (
-        SuscripcionAviso.destino_huella == _huella_destino(destino),
+        SuscripcionAviso.destino_huella == huella_destino(destino),
         SuscripcionAviso.conectada_en.is_not(None),
         SuscripcionAviso.llave_huella == llave.huella,
     )
@@ -639,16 +581,6 @@ def _conectado_con(llave: LlaveDeCarta, destino: str) -> tuple[ColumnElement[boo
 # ---------------------------------------------------------------------------
 # La de prueba
 # ---------------------------------------------------------------------------
-
-
-class Salio(StrEnum):
-    SI = "si"
-    QUIZA = "quiza"
-    NO = "no"
-    YA_NO_EXISTE = "ya_no_existe"  # y Carta lo quitó
-
-
-_SALIO = {Que.SALIO: Salio.SI, Que.QUIZA: Salio.QUIZA, Que.YA_NO_EXISTE: Salio.YA_NO_EXISTE}
 
 
 @dataclass(frozen=True, slots=True)
@@ -710,7 +642,7 @@ async def _mandar_prueba(
         )
     ).one()
     await sesion.commit()
-    nombre = _corto(restaurante.nombre)
+    nombre = corto(restaurante.nombre)
     if espera_numero:
         titulo = f"Prueba · {numero} · {nombre}"
         cuerpo = f"Escribe {numero} en tu panel de Carta. Nadie más te lo va a pedir."
@@ -723,13 +655,13 @@ async def _mandar_prueba(
             Tipo.PRUEBA,
             titulo,
             cuerpo,
-            _etiqueta(f"prueba:{restaurante_id}"),
+            etiqueta_de(f"prueba:{restaurante_id}"),
             restaurante_id,
             restaurante.ahora,
         ),
         destinatarios,
     )
-    salio = _SALIO.get(envio.resultado.que, Salio.NO)
+    salio = como_salio(envio.resultado)
     return Prueba(salio, None if salio is Salio.YA_NO_EXISTE else suyos[0])
 
 
@@ -751,21 +683,14 @@ async def mandar_prueba(
 # ---------------------------------------------------------------------------
 
 
-@dataclass(frozen=True, slots=True)
-class DatosDelNavegador:
-    destino: str = field(repr=False)
-    p256dh: str = field(repr=False)
-    auth: str = field(repr=False)
-
-
 def _leer(datos: DatosDelNavegador, clase: str) -> Suscripcion:
     """La suscripción, si es de esa clase de teléfono: la de Apple es un iPhone y las otras dos un Android."""
     try:
         suscripcion, servicio = leer_suscripcion(datos.destino, datos.p256dh, datos.auth)
     except ErrorSuscripcion:
-        raise _suscripcion_no_valida() from None
+        raise suscripcion_no_valida() from None
     if (servicio is Servicio.APPLE) != (clase == "iphone"):
-        raise _suscripcion_no_valida()
+        raise suscripcion_no_valida()
     return suscripcion
 
 
@@ -777,7 +702,7 @@ async def _soltar(
     await sesion.execute(
         delete(SuscripcionAviso)
         .where(
-            SuscripcionAviso.destino_huella == _huella_destino(destino),
+            SuscripcionAviso.destino_huella == huella_destino(destino),
             or_(
                 SuscripcionAviso.conectada_en.is_(None),
                 SuscripcionAviso.llave_huella != llave.huella,
@@ -799,7 +724,7 @@ async def _guardar(
             .values(
                 id=uuid4(),
                 destino=suscripcion.destino,
-                destino_huella=_huella_destino(suscripcion.destino),
+                destino_huella=huella_destino(suscripcion.destino),
                 p256dh=suscripcion.p256dh,
                 auth=suscripcion.auth,
                 llave_huella=llave.huella,
@@ -811,7 +736,7 @@ async def _guardar(
         )
     ).scalar_one_or_none()
     if id_ is None:
-        raise _suscripcion_no_valida()
+        raise suscripcion_no_valida()
     return id_
 
 
@@ -847,18 +772,6 @@ class Codigo:
     vence_en_s: int
 
 
-def _bloque_de(ip: str) -> str:
-    """El `/48` de una IPv6: dentro caben 65,536 redes, y a una conexión fija se le puede dar entero. En una
-    red móvil puede ser de varios clientes, y entonces cuentan juntos. Lo demás es su propio bloque."""
-    try:
-        red = ipaddress.ip_network(ip, strict=False)
-    except ValueError:  # sin la cabecera del borde no es una dirección
-        return ip
-    if isinstance(red, ipaddress.IPv6Network) and red.prefixlen > 48:
-        return str(red.supernet(new_prefix=48))
-    return ip
-
-
 def _demasiados_codigos(*, en_su_red: bool) -> ErrorCarta:
     return ErrorCarta(
         "DEMASIADOS_CODIGOS",
@@ -881,7 +794,7 @@ async def pedir_codigo(
     await sesion.execute(text(f"SET LOCAL lock_timeout = '{PLAZO_CANDADO_MS}ms'"))
     await sesion.execute(select(func.pg_advisory_xact_lock(CANDADO_DE_CODIGOS)))
     ahora: datetime = (await sesion.execute(select(func.clock_timestamp()))).scalar_one()
-    red, bloque = (hash_ip(de, dia=ahora.date()) for de in (ip, _bloque_de(ip)))
+    red, bloque = (hash_ip(de, dia=ahora.date()) for de in (ip, bloque_de(ip)))
     await _soltar(sesion, llave, suscripcion.destino)
     esperan = (
         await sesion.execute(
@@ -1100,7 +1013,7 @@ async def quitar_este(sesion: AsyncSession, destino: str) -> None:
     trae la dirección es ese navegador. Contesta lo mismo aunque no estuviera."""
     await sesion.execute(
         delete(SuscripcionAviso)
-        .where(SuscripcionAviso.destino_huella == _huella_destino(destino))
+        .where(SuscripcionAviso.destino_huella == huella_destino(destino))
         .execution_options(synchronize_session=False)
     )
     await sesion.commit()
@@ -1136,7 +1049,7 @@ async def avisar_que_se_conecto(
             Tipo.CUENTA,
             "Se conectó otro teléfono",
             "Ya recibe tus avisos de Carta. ¿No fuiste tú? Quítalo en tu panel: Ajustes, Avisos.",
-            _etiqueta(f"conecto:{telefono_id}"),
+            etiqueta_de(f"conecto:{telefono_id}"),
         ),
         destinatarios,
     )
@@ -1154,7 +1067,7 @@ async def avisar_que_se_quito(
             Tipo.CUENTA,
             "Este teléfono ya no recibe avisos",
             "Lo quitaron desde tu panel de Carta. ¿No fuiste tú? Entra a tu panel y revisa tu cuenta.",
-            _etiqueta("quitado"),
+            etiqueta_de("quitado"),
         ),
         destinatarios,
     )
@@ -1198,9 +1111,9 @@ async def avisar_del_correo(
         mensajero,
         _Aviso(
             Tipo.CUENTA,
-            f"{titulo} · {_corto(nombre)}",
+            f"{titulo} · {corto(nombre)}",
             cuerpo,
-            _etiqueta(etiqueta),
+            etiqueta_de(etiqueta),
             restaurante_id,
         ),
         destinatarios,

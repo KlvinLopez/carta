@@ -27,7 +27,8 @@ from app.schemas.avisos_personal import AvisosDelAparato, EsteAparato, PruebaDel
 from app.schemas.comun import errores
 from app.services import telefonos_personal
 from app.services.comanda import PersonaActual
-from app.services.telefonos_dueno import DatosDelNavegador, obtener_mensajero
+from app.services.telefonos_comun import DatosDelNavegador
+from app.services.telefonos_dueno import obtener_mensajero
 
 
 async def avisos_encendidos(

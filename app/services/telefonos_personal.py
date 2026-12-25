@@ -28,11 +28,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from math import ceil
 from uuid import UUID, uuid4
-from zoneinfo import ZoneInfo
 
-import jwt
 from sqlalchemy import ColumnElement, and_, delete, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as insert_pg
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -52,14 +49,19 @@ from app.core.webpush import (
     leer_suscripcion,
 )
 from app.db.models import AparatoPersonal, PersonalRestaurante, Restaurante, SuscripcionPersonal
-from app.services import aparatos, telefonos_dueno
-from app.services.telefonos_dueno import (
-    ACUSE_VALE,
+from app.services import aparatos, telefonos_comun
+from app.services.telefonos_comun import (
     PLAZO_CANDADO_MS,
     VIDA_DE_UN_AVISO_S,
     DatosDelNavegador,
     Salio,
     Tipo,
+    como_salio,
+    etiqueta_de,
+    huella_destino,
+    repartir,
+    suscripcion_no_valida,
+    texto_de_comandas,
 )
 
 # Lo que el servicio contestó y no deja esperar que el siguiente le llegue: ese aparato no cuenta como
@@ -162,7 +164,7 @@ async def recibe(
             llave,
             restaurante_id,
             SuscripcionPersonal.aparato_id == aparato_id,
-            SuscripcionPersonal.destino_huella == telefonos_dueno._huella_destino(destino),
+            SuscripcionPersonal.destino_huella == huella_destino(destino),
         )
     )
 
@@ -189,7 +191,7 @@ async def activar(
     try:
         suscripcion, _ = leer_suscripcion(datos.destino, datos.p256dh, datos.auth)
     except ErrorSuscripcion:
-        raise telefonos_dueno._suscripcion_no_valida() from None
+        raise suscripcion_no_valida() from None
     aparato_id, restaurante_id = credencial.aparato_id, credencial.restaurante_id
     # Sólo toma el candado: lo que decide se lee en la siguiente sentencia.
     await sesion.execute(text(f"SET LOCAL lock_timeout = '{PLAZO_CANDADO_MS}ms'"))
@@ -210,7 +212,7 @@ async def activar(
     )
     if es_la_suya is None:
         raise _pide_el_pin()
-    huella = telefonos_dueno._huella_destino(suscripcion.destino)
+    huella = huella_destino(suscripcion.destino)
     otro = SuscripcionPersonal.aparato_id == AparatoPersonal.id
     ya_no_vale = ~select(AparatoPersonal.id).where(otro, *aparatos.vigente()).exists()
     await sesion.execute(
@@ -244,7 +246,7 @@ async def activar(
     )
     if nueva is None:
         await sesion.rollback()
-        raise telefonos_dueno._suscripcion_no_valida()
+        raise suscripcion_no_valida()
     await sesion.commit()
 
 
@@ -268,28 +270,18 @@ async def quitar(sesion: AsyncSession, *, restaurante_id: UUID, aparato_id: UUID
 
 
 def firmar_acuse(suscripcion_id: UUID, revisada_en: datetime) -> str:
-    return jwt.encode(
-        {
-            "sus": str(suscripcion_id),
-            "rev": revisada_en.isoformat(),
-            "exp": ceil((revisada_en + ACUSE_VALE).timestamp()),
-        },
-        telefonos_dueno._hmac("acuse-personal"),
-        algorithm="HS256",
-    )
+    return telefonos_comun.firmar_acuse("acuse-personal", {"sus": str(suscripcion_id)}, revisada_en)
 
 
 def _leer_acuse(texto: str) -> tuple[UUID, datetime] | None:
     """`None` si no lo firmó Carta para el personal o ya venció."""
+    leido = telefonos_comun.leer_acuse("acuse-personal", texto)
+    if leido is None:
+        return None
+    dicho, revisada_en = leido
     try:
-        dicho = jwt.decode(
-            texto,
-            telefonos_dueno._hmac("acuse-personal"),
-            algorithms=["HS256"],
-            options={"require": ["exp"]},
-        )
-        return UUID(dicho["sus"]), datetime.fromisoformat(dicho["rev"])
-    except (jwt.PyJWTError, KeyError, TypeError, ValueError):
+        return UUID(dicho["sus"]), revisada_en
+    except (KeyError, TypeError, ValueError):
         return None
 
 
@@ -353,9 +345,7 @@ async def _enviar(
     sesion: AsyncSession, mensajero: Mensajero, aviso: _Aviso, destinatarios: Sequence[Destinatario]
 ) -> list[Envio]:
     """Lo manda a cada uno y quita a los que ya no existen. **Quien llama ya confirmó.**"""
-    resultados = await telefonos_dueno._repartir(
-        mensajero, [(a.suscripcion, aviso.para(a)) for a in destinatarios]
-    )
+    resultados = await repartir(mensajero, [(a.suscripcion, aviso.para(a)) for a in destinatarios])
     envios = [Envio(a.id, a.aparato_id, r) for a, r in zip(destinatarios, resultados, strict=True)]
     for envio in envios:
         if envio.resultado.que is Que.YA_NO_EXISTE:
@@ -386,11 +376,11 @@ async def mandar_prueba(
             "Este aparato te avisa",
             "Así llega el aviso de una comanda sin atender.",
             url_del_personal(slug),
-            telefonos_dueno._etiqueta(f"prueba-personal:{aparato_id}"),
+            etiqueta_de(f"prueba-personal:{aparato_id}"),
         ),
         destinatarios,
     )
-    return telefonos_dueno._SALIO.get(envio.resultado.que, Salio.NO)
+    return como_salio(envio.resultado)
 
 
 @dataclass(frozen=True, slots=True)
@@ -435,19 +425,22 @@ async def avisar_comandas(sesion: AsyncSession, mensajero: Mensajero, que: SinAt
         for a in todos
         if a.confirmada_hasta is None or a.confirmada_hasta < que.olvidada_la_ultima_en
     ]
-    una = que.cuantas == 1
-    hora = que.desde.astimezone(ZoneInfo(restaurante.zona_horaria)).strftime("%H:%M")
+    titulo, cuerpo = texto_de_comandas(
+        restaurante=restaurante.nombre,
+        zona=restaurante.zona_horaria,
+        cuantas=que.cuantas,
+        mesa=que.mesa,
+        desde=que.desde,
+    )
     envios = await _enviar(
         sesion,
         mensajero,
         _Aviso(
             Tipo.COMANDAS,
-            f"{'1 comanda' if una else f'{que.cuantas} comandas'} sin atender · "
-            f"{telefonos_dueno._corto(restaurante.nombre)}",
-            f"{'Mesa' if una else 'La más antigua: mesa'} {telefonos_dueno._corto(que.mesa)}, "
-            f"desde las {hora}.",
+            titulo,
+            cuerpo,
             f"{url_del_personal(restaurante.slug)}/mesa/{que.mesa_id}",
-            telefonos_dueno._etiqueta(f"comandas-personal:{que.restaurante_id}"),
+            etiqueta_de(f"comandas-personal:{que.restaurante_id}"),
             que.revisada_en,
         ),
         faltan,

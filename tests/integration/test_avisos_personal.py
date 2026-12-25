@@ -27,7 +27,13 @@ from app.db.models import (
     SuscripcionPersonal,
 )
 from app.main import app
-from app.services import analitica, aparatos, telefonos_dueno, telefonos_personal
+from app.services import (
+    analitica,
+    aparatos,
+    telefonos_comun,
+    telefonos_dueno,
+    telefonos_personal,
+)
 from app.services.sesion import TrabajoPeriodico
 from app.services.telefonos_dueno import obtener_mensajero
 from app.services.telefonos_personal import Avisados, SinAtender
@@ -685,7 +691,7 @@ async def test_el_acuse_vale_con_la_sesion_terminada_y_contesta_siempre_lo_mismo
     # Con la firma del acuse del dueño, aunque diga lo mismo que uno de aquí.
     luego = ahora + timedelta(minutes=5)
     dicho = {"sus": str(fila.id), "rev": luego.isoformat(), "exp": luego + timedelta(minutes=5)}
-    del_dueno = jwt.encode(dicho, telefonos_dueno._hmac("acuse"), "HS256")
+    del_dueno = jwt.encode(dicho, telefonos_comun.hmac_de("acuse"), "HS256")
     for texto in (viejo, vencido, ajeno, de_nadie, del_dueno, "x"):
         r = await escena.cliente.post(f"{AVISOS}/acuse", json={"acuse": texto})
         assert (r.status_code, r.content) == (204, b"")

@@ -56,7 +56,7 @@ from app.core.errores import ErrorCarta
 from app.core.seguridad import credencial_personal_opcional
 from app.services import avisos
 from app.services.comanda import demasiados_intentos
-from app.services.telefonos_dueno import PRUEBAS_POR_HORA
+from app.services.telefonos_comun import PRUEBAS_POR_HORA
 
 LIMITE_POR_PERSONA = 600  # 04_API_Spec §1.5
 LIMITE_POR_IP = 600  # 04_API_Spec §1.5
