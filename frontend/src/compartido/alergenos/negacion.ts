@@ -7,13 +7,13 @@ import { esUnaDeDos, frasesEn, mismoTrozo, pegada, type Indice, type Leido, type
 
 // ── En todo el texto ──────────────────────────────────────────────────────────────────────────────────
 
-/** Se puede pedir así, no es así. */
+/** Se puede pedir así, no es así. «Te lo preparamos», y no «elote preparado». */
 const OPCION = new RegExp(
   `^(?:${[
     'opcion', 'version', 'disponib', 'pued', 'pod', 'pid', 'pedi', 'solicit', 'peticion', 'pregunt', 'consult', 'avis',
     'prefer', 'prefier', 'prefir', 'gust', 'quier', 'quer(?!eta)', 'quis', 'cambi', 'sustitu', 'elegi', 'elig', 'elij', 'elecc',
     'escog', 'escoj', 'hazl', 'tambien', 'extra', 'adicional', 'costo', 'cuesta', 'hay', 'tenemos', 'contamos', 'manejamos',
-    'ofrec', 'hacemos', 'prepar', 'encarg', 'anticipa', 'alternativ', 'variante', 'modalidad', 'presentaci', 'selecc',
+    'ofrec', 'hacemos', 'prepar(?!ad[oa]s?$)', 'encarg', 'anticipa', 'alternativ', 'variante', 'modalidad', 'presentaci', 'selecc',
     'personaliz', 'orden[ae]', 'dese(?!c)', 'arma',
   ].join('|')})`,
 );
@@ -22,12 +22,14 @@ const CON_COSTO = /\+\s*[$\d]/;
 /** Con una de estas palabras en cualquier parte, el texto no niega nada, y «leche de coco» puede ser una de varias. */
 export const seOfrece = ({ texto, palabras }: Leido): boolean => CON_COSTO.test(texto) || palabras.some((p) => OPCION.test(p.llana));
 
-/** «No apta para celíacos», «posibles trazas», «contaminación cruzada»: desmiente cualquier «sin». */
+/** «No apta para celíacos», «posibles trazas», «contaminación cruzada»: desmiente cualquier «sin». «Sin trazas», no. */
 const advierte = (t: Palabra[]): boolean =>
   t.some(({ llana, frase }, i) => {
     if (/^apt[oa]s?$/.test(llana)) return t.slice(Math.max(0, i - 2), i).some((p) => p.llana === 'no' && p.frase === frase);
-    if (/^trazas?$/.test(llana)) return !/^(?:sin|ni)$/.test(t[i - 1]?.llana ?? '') && t[i + 1]?.llana !== 'de';
-    return llana.startsWith('contaminaci');
+    // «No garantizamos que esté sin trazas» también advierte.
+    const lasNiega = /^(?:sin|ni)$/.test(t[i - 1]?.llana ?? '') && !t.some((p) => p.llana === 'no' && p.frase === frase);
+    if (/^trazas?$/.test(llana)) return !lasNiega && t[i + 1]?.llana !== 'de';
+    return llana.startsWith('contaminaci') && !lasNiega;
   });
 
 // ── En su frase ───────────────────────────────────────────────────────────────────────────────────────
