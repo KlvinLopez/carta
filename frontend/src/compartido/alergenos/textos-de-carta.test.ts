@@ -1,5 +1,5 @@
 // T-4.81: 403 textos de platillo como los escribe un restaurante mexicano, con lo que se espera que se avise, escrito a
-// mano (`textos-de-carta.txt`). Lo que calla de más o avisa de más va aquí con su nombre: si cambia, que sea a propósito.
+// mano (`textos-de-carta.txt`). Ninguno calla de más; lo que avisa de más va aquí con su nombre, y no crece.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
@@ -33,11 +33,8 @@ it('son 403, y cada letra es un alérgeno', () => {
 });
 
 // @ac AC-47.3
-it('ninguno calla de más, salvo los conocidos', () => {
-  expect(diferencias('esperados', 'avisados')).toEqual([
-    // «Masa» no está en la lista: nada dice que la tradicional lleve harina.
-    'Pizza margarita | Mozzarella. Masa: tradicional, delgada, sin gluten → gluten',
-  ]);
+it('ninguno calla de más: aquí no hay lista de conocidos', () => {
+  expect(diferencias('esperados', 'avisados')).toEqual([]);
 });
 
 // @ac AC-47.3

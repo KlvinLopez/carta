@@ -42,8 +42,11 @@ const APTO = /^(?:apt[oa]s?|ideal(?:es)?)$/;
 const NINGUNO = /^ningun[oa]?$/;
 /** «Con o sin», «con/sin», «uno con y otro sin»: un «con» que no va seguido de lo que lleva. */
 const conSuelto = (sigue: Palabra | undefined): boolean => !sigue || !/^\s+(?:\p{N}|$)/u.test(sigue.entre) || /^(?:[yeou]|bien)$/.test(sigue.llana);
-/** «Pan sin gluten, blanco o integral»: se habla de otro pan. */
-const OTRO_PAN = ['blanco', 'blanca', 'integral', 'normal', 'regular', 'tradicional', 'clasico', 'clasica'].flatMap(conPlural);
+/** «Pan sin gluten, blanco o integral», «masa: tradicional, delgada, sin gluten»: es uno de varios. */
+const PAN_O_MASA = /^(?:pan(?:es)?|masas?)$/;
+const OTRO_PAN = [
+  'blanco', 'blanca', 'integral', 'normal', 'regular', 'tradicional', 'clasico', 'clasica', 'delgado', 'delgada', 'grueso', 'gruesa',
+].flatMap(conPlural);
 
 // ── Alrededor de «sin» ────────────────────────────────────────────────────────────────────────────────
 
@@ -104,7 +107,8 @@ export function negaciones(leido: Leido, nombran: Indice, excepcionesEn: (i: num
       (NINGUNO.test(p.llana) && !/^(?:sin|ni)$/.test(t[i - 1]?.llana ?? '')) ||
       (p.llana === 'con' && conSuelto(t[i + 1])),
   );
-  const conOtroPan = frasesCon((p) => OTRO_PAN.includes(p.llana));
+  const conPan = frasesCon((p) => PAN_O_MASA.test(p.llana));
+  const variosPanes = frasesCon((p) => conPan.has(p.frase) && OTRO_PAN.includes(p.llana));
   const esAlimento = (i: number): boolean => frasesEn(nombran, t, i).size > 0;
 
   /** «Pan sin gluten», «pan de masa madre sin gluten»: lo que va pegado, o con «de…» en medio y sin otro alimento ahí. */
@@ -120,7 +124,7 @@ export function negaciones(leido: Leido, nombran: Indice, excepcionesEn: (i: num
       for (let k = i; k <= ultima; k++) if (!pegada(t, k) || esAlimento(k)) return [];
       i--;
     }
-    return /^pan(?:es)?$/.test(t[i]!.llana) && conOtroPan.has(t[i]!.frase) ? [] : [i];
+    return [i];
   }
 
   /** Lo que va detrás de lo negado, que termina antes de `fin`, dice que es sólo un tipo, un momento o una variante. */
@@ -162,9 +166,10 @@ export function negaciones(leido: Leido, nombran: Indice, excepcionesEn: (i: num
       if (loRecorta(finDe(i), abre)) cadena.negadas = cadena.sinGluten = [];
       return i;
     }
-    if (loRecorta(fin, abre)) cadena.recortada = true;
+    const esGluten = t[i]!.llana === 'gluten';
+    if (loRecorta(fin, abre) || (esGluten && variosPanes.has(t[i]!.frase))) cadena.recortada = true;
     else if (cadena.viva && !SOLO_UNA_PARTE.test(t[i]!.llana)) {
-      if (t[i]!.llana === 'gluten' && !esUnaDeDos(leido, fin)) cadena.sinGluten = loQueNoLlevaGluten(abre);
+      if (esGluten && !esUnaDeDos(leido, fin)) cadena.sinGluten = loQueNoLlevaGluten(abre);
       for (let k = i; k < fin; k++) cadena.negadas.push(k);
     }
     return fin;
