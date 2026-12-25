@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Route, Routes, useParams } from 'react-router-dom';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Route, Routes, useLocation, useParams } from 'react-router-dom';
 
 import { Avatar, Boton, Chip } from '../compartido/componentes';
 import { ErrorApi } from '../compartido/http';
@@ -9,6 +9,11 @@ import { Agotado } from './Agotado';
 import { AparatoNoAutorizado } from './AparatoNoAutorizado';
 import { conAparato, MOTIVO_FIN_APARATO } from './aparato';
 import { crearAlerta, type Alerta } from './alerta';
+import { enlazarManifiesto } from './avisos/manifiesto';
+import { crearServicioAvisosPersonal, type ServicioAvisosPersonal } from './avisos/servicio';
+import { TarjetaAvisos } from './avisos/TarjetaAvisos';
+import { useToqueDelAviso } from './avisos/toque';
+import { useAvisosDelAparato } from './avisos/useAvisosDelAparato';
 import { DetalleMesa } from './DetalleMesa';
 import { leerEnlaceDeEsteTelefono, soltarEnlaceDeEsteTelefono } from './enlace';
 import { Entrada } from './Entrada';
@@ -24,6 +29,9 @@ import { useAhora } from './useAhora';
 import { usePiso } from './usePiso';
 
 const servicioPorOmision = crearServicioOp();
+const avisosPorOmision = crearServicioAvisosPersonal();
+/** Lo que dice la entrada cuando la tarjeta de avisos manda a escribir el PIN. */
+export const MOTIVO_PIN_PARA_AVISOS = 'Escribe tu PIN y vuelve a tocar «Activar avisos».';
 
 /**
  * Área del personal (`/staff/:slug`): entrada con PIN, lista de mesas y llamadas, detalle de mesa, «Agotado» y,
@@ -36,10 +44,17 @@ export default function AreaPersonal() {
 interface PropsApp {
   servicio: ServicioOp;
   alerta?: Alerta;
+  avisos?: ServicioAvisosPersonal;
 }
 
-export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada }: PropsApp) {
+export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada, avisos = avisosPorOmision }: PropsApp) {
   const { slug = '' } = useParams<{ slug: string }>();
+  // Por encima de las pantallas: el aviso se toca también con la app en la entrada con PIN.
+  useToqueDelAviso(slug);
+  useEffect(() => {
+    enlazarManifiesto(`/staff/${slug}`);
+    return () => enlazarManifiesto('/');
+  }, [slug]);
   const alerta = useMemo(() => alertaDada ?? crearAlerta(), [alertaDada]);
   useEffect(() => () => alerta.soltar(), [alerta]);
   // Se intenta el panel primero: la cookie de 12 h puede seguir vigente. Un 401 manda a la entrada; un 403
@@ -135,12 +150,21 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada }: Pro
       />
     );
   }
-  return <Panel key={ciclo} slug={slug} servicio={servicio} alerta={alerta} onSalir={salir} onSinAparato={alSinAparato} />;
+  return <Panel key={ciclo} slug={slug} servicio={servicio} avisos={avisos} alerta={alerta} onSalir={salir} onSinAparato={alSinAparato} />;
 }
 
 type Pestana = 'mesas' | 'turno';
 
-function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string; servicio: ServicioOp; alerta: Alerta; onSalir: (motivo: string | null) => void; onSinAparato: () => void }) {
+interface PropsPanel {
+  slug: string;
+  servicio: ServicioOp;
+  avisos: ServicioAvisosPersonal;
+  alerta: Alerta;
+  onSalir: (motivo: string | null) => void;
+  onSinAparato: () => void;
+}
+
+function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinAparato }: PropsPanel) {
   const [pestana, setPestana] = useState<Pestana>('mesas');
   const [agotado, setAgotado] = useState(false);
   const alFin = useCallback((m: string) => (m === MOTIVO_FIN_APARATO ? onSinAparato() : onSalir(MOTIVO_FIN[m] ?? null)), [onSalir, onSinAparato]);
@@ -154,6 +178,10 @@ function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string
   useSonidoSinMovimiento(piso, alerta, ahora);
   // Por encima de las rutas: un pago que no consta sigue a la vista al salir de la mesa. Se vacía con el panel, al volver al PIN.
   const pagos = usePagosSinRegistrar(piso.mesas?.mesas);
+  const avisos = useAvisosDelAparato({ servicio: servicioAvisos, alNoAutorizado, onSinAparato });
+  // Al cambiar de pantalla (también por el toque de un aviso) no se queda abierta la hoja de «Agotado».
+  const { pathname } = useLocation();
+  useEffect(() => setAgotado(false), [pathname]);
   const yo = piso.mesas?.yo;
   // Una cookie de otro restaurante no abre el panel bajo esta URL: se pide el PIN de aquí (la cookie vieja se sustituye).
   const otroRestaurante = yo !== undefined && yo.restaurante.slug !== slug;
@@ -234,10 +262,23 @@ function Panel({ slug, servicio, alerta, onSalir, onSinAparato }: { slug: string
         )}
       </header>
       <Routes>
-        <Route index element={pestana === 'turno' && esCapitan ? <Turno servicio={servicio} version={piso.version} alNoAutorizado={alNoAutorizado} /> : <Mesas servicio={servicio} piso={piso} pagos={pagos} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
-        <Route path="mesa/:mesaId" element={<DetalleMesa servicio={servicio} piso={piso} pagos={pagos} ahora={ahora} alNoAutorizado={alNoAutorizado} />} />
+        <Route index element={pestana === 'turno' && esCapitan ? <Turno servicio={servicio} version={piso.version} alNoAutorizado={alNoAutorizado} /> : <Mesas servicio={servicio} piso={piso} pagos={pagos} ahora={ahora} alNoAutorizado={alNoAutorizado} antesDeLasMesas={<TarjetaAvisos avisos={avisos} onPedirPin={() => onSalir(MOTIVO_PIN_PARA_AVISOS)} />} />} />
+        <Route
+          path="mesa/:mesaId"
+          element={
+            // Otra mesa es otra pantalla: el toque de un aviso no deja sobre ella la hoja ni lo pintado de la anterior.
+            <PorMesa>
+              <DetalleMesa servicio={servicio} piso={piso} pagos={pagos} ahora={ahora} alNoAutorizado={alNoAutorizado} />
+            </PorMesa>
+          }
+        />
       </Routes>
       {puedeAgotar && <Agotado servicio={servicio} abierta={agotado} onCerrar={() => setAgotado(false)} alNoAutorizado={alNoAutorizado} />}
     </Pantalla>
   );
+}
+
+function PorMesa({ children }: { children: ReactNode }) {
+  const { mesaId = '' } = useParams<{ mesaId: string }>();
+  return <Fragment key={mesaId}>{children}</Fragment>;
 }

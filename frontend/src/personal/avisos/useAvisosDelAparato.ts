@@ -1,0 +1,186 @@
+// Lo que la tarjeta «Activar avisos» sabe de este aparato y lo que hace con él (T-4.71, AC-45.35). Vive por encima de las
+// rutas del personal: si viviera en la tarjeta, volver de una mesa la preguntaría otra vez y movería la rejilla.
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { datosDe, pedirPermiso, puedeAvisar } from '../../avisos/navegador';
+import { ErrorApi } from '../../compartido/http';
+import { esRechazoDeAparato } from '../aparato';
+import { sinRespuesta, textoDeFallo } from '../textos';
+import { faltaInstalar, suscribirAlPersonal, suscripcionDelPersonal } from './navegador';
+import type { AvisosDelAparato, PruebaDelAparato, ServicioAvisosPersonal } from './servicio';
+
+export type EstadoAvisos =
+  /** `oculta`: Carta no manda avisos ahora, o no se pudo preguntar. No se pinta nada. */
+  | { a: 'cargando' | 'oculta' | 'instalar' | 'sin_soporte' | 'bloqueada' | 'pide_pin' | 'recibe' }
+  | { a: 'apagada'; llave: string }
+  /** Carta no manda avisos ahora, pero este navegador tiene una suscripción: se puede quitar. */
+  | { a: 'suspendidos' };
+
+export type Haciendo = 'activar' | 'prueba' | 'quitar' | null;
+
+export const SIN_PERMISO = 'Sin el permiso este aparato no te puede avisar. Puedes activarlo cuando quieras.';
+export const NO_QUEDO = 'No quedaron activados. Toca «Activar avisos» otra vez.';
+export const DIRECCION_QUE_NO_SIRVE = 'El navegador dio una dirección que Carta no puede usar. Toca «Activar avisos» otra vez.';
+export const NAVEGADOR_NO_PUDO = 'El navegador no pudo activar los avisos. Inténtalo de nuevo.';
+export const NO_SE_SABE = 'No supimos si quedó. Revisa lo que dice aquí.';
+export const YA_NO_RECIBE = 'Este aparato ya no recibe avisos.';
+export const QUITADOS = 'Listo: este aparato ya no te va a avisar.';
+export const NO_SE_SABE_SI_SE_QUITARON = 'No supimos si se quitaron. Inténtalo de nuevo.';
+export const DEMASIADAS_PRUEBAS = 'Ya mandaste muchas de prueba. Espera un rato.';
+export const COMO_SALIO: Record<PruebaDelAparato['salio'], string> = {
+  si: 'Listo: te debe llegar en unos segundos.',
+  quiza: 'La mandamos, pero no supimos si salió. Espera un momento.',
+  no: 'El servicio de avisos no la aceptó. Inténtalo de nuevo en un rato.',
+  ya_no_existe: YA_NO_RECIBE,
+};
+
+const codigoDe = (error: unknown): string | null => (error instanceof ErrorApi ? error.codigo : null);
+
+function segun(respuesta: AvisosDelAparato): EstadoAvisos {
+  if (Notification.permission === 'denied') return { a: 'bloqueada' };
+  if (respuesta.recibe) return { a: 'recibe' };
+  return respuesta.llave_publica ? { a: 'apagada', llave: respuesta.llave_publica } : { a: 'oculta' };
+}
+
+interface Opciones {
+  servicio: ServicioAvisosPersonal;
+  alNoAutorizado: (error?: unknown) => void;
+  onSinAparato: () => void;
+}
+
+export function useAvisosDelAparato({ servicio, alNoAutorizado, onSinAparato }: Opciones) {
+  const [estado, setEstado] = useState<EstadoAvisos>({ a: 'cargando' });
+  const [haciendo, setHaciendo] = useState<Haciendo>(null);
+  const [nota, setNota] = useState<string | null>(null);
+  const turno = useRef(0);
+  const ocupado = useRef(false);
+  const vivo = useRef(true);
+
+  /** Los rechazos que no son de los avisos: el aparato o la sesión dejaron de valer. */
+  const deLaApp = useCallback(
+    (error: unknown): boolean => {
+      if (esRechazoDeAparato(error)) onSinAparato();
+      else if (error instanceof ErrorApi && error.estado === 401) alNoAutorizado(error);
+      else return false;
+      return true;
+    },
+    [alNoAutorizado, onSinAparato],
+  );
+
+  const revisar = useCallback(async () => {
+    if (faltaInstalar()) return setEstado({ a: 'instalar' });
+    if (!puedeAvisar()) return setEstado({ a: 'sin_soporte' });
+    const mio = ++turno.current;
+    const vigente = () => vivo.current && mio === turno.current;
+    const suscripcion = await suscripcionDelPersonal().catch(() => null);
+    try {
+      const respuesta = await servicio.este(suscripcion?.endpoint ?? null);
+      if (!vigente()) return;
+      // Quien tiene que escribir su PIN lo sigue teniendo que hacer: preguntar no cambia eso.
+      setEstado((antes) => (antes.a === 'pide_pin' && !respuesta.recibe ? antes : segun(respuesta)));
+    } catch (error) {
+      if (!vigente() || deLaApp(error)) return;
+      if (codigoDe(error) === 'AVISOS_NO_DISPONIBLES') return setEstado({ a: suscripcion ? 'suspendidos' : 'oculta' });
+      // Sin respuesta se deja lo que hubiera: al volver a la pestaña o a la red se pregunta otra vez.
+      setEstado((antes) => (antes.a === 'cargando' ? { a: 'oculta' } : antes));
+    }
+  }, [servicio, deLaApp]);
+
+  useEffect(() => {
+    vivo.current = true;
+    void revisar();
+    const alVolver = () => {
+      if (document.visibilityState === 'visible' && !ocupado.current) void revisar();
+    };
+    document.addEventListener('visibilitychange', alVolver);
+    window.addEventListener('online', alVolver);
+    return () => {
+      vivo.current = false;
+      document.removeEventListener('visibilitychange', alVolver);
+      window.removeEventListener('online', alVolver);
+    };
+  }, [revisar]);
+
+  /** Una acción a la vez: un doble toque no manda dos, y lo que se preguntó antes ya no cuenta. */
+  const hacer = useCallback(async (cual: Exclude<Haciendo, null>, accion: () => Promise<void>) => {
+    if (ocupado.current) return;
+    ocupado.current = true;
+    turno.current += 1;
+    setHaciendo(cual);
+    setNota(null);
+    try {
+      await accion();
+    } finally {
+      ocupado.current = false;
+      if (vivo.current) setHaciendo(null);
+    }
+  }, []);
+
+  function activar() {
+    if (ocupado.current || estado.a !== 'apagada') return;
+    const { llave } = estado;
+    // Lo primero del toque, antes de cualquier espera: si no, el navegador ya no pregunta.
+    const permiso = pedirPermiso();
+    void hacer('activar', async () => {
+      try {
+        if (!(await permiso)) {
+          if (Notification.permission === 'denied') setEstado({ a: 'bloqueada' });
+          else setNota(SIN_PERMISO);
+          return;
+        }
+        const respuesta = await servicio.activar(datosDe(await suscribirAlPersonal(llave)));
+        setEstado(segun(respuesta));
+        if (!respuesta.recibe) setNota(NO_QUEDO);
+      } catch (error) {
+        if (deLaApp(error)) return;
+        const codigo = codigoDe(error);
+        if (codigo === 'AVISOS_PIDEN_TU_PIN') setEstado({ a: 'pide_pin' });
+        else if (codigo === 'SUSCRIPCION_NO_VALIDA') setNota(DIRECCION_QUE_NO_SIRVE);
+        else if (codigo === 'AVISOS_NO_DISPONIBLES') await revisar();
+        else if (!(error instanceof ErrorApi)) setNota(NAVEGADOR_NO_PUDO);
+        else if (sinRespuesta(error)) {
+          // Pudo haber quedado: se pregunta, y lo que se diga sale de la respuesta.
+          setNota(NO_SE_SABE);
+          await revisar();
+        } else setNota(textoDeFallo(error));
+      }
+    });
+  }
+
+  function probar() {
+    void hacer('prueba', async () => {
+      try {
+        const { salio } = await servicio.prueba();
+        setNota(COMO_SALIO[salio]);
+        if (salio === 'ya_no_existe') await revisar();
+      } catch (error) {
+        if (deLaApp(error)) return;
+        if (codigoDe(error) === 'AVISOS_SIN_ACTIVAR') {
+          setNota(YA_NO_RECIBE);
+          await revisar();
+        } else if (error instanceof ErrorApi && error.estado === 429) setNota(DEMASIADAS_PRUEBAS);
+        else if (codigoDe(error) === 'AVISOS_NO_DISPONIBLES') await revisar();
+        else setNota(textoDeFallo(error));
+      }
+    });
+  }
+
+  function quitar() {
+    void hacer('quitar', async () => {
+      // Basta con que una de las dos salga: sin la suscripción del navegador no llega nada, y sin la de Carta no se envía.
+      const [enCarta, enElNavegador] = await Promise.allSettled([
+        servicio.quitar(),
+        suscripcionDelPersonal().then((s) => (s ? s.unsubscribe() : false)),
+      ]);
+      if (enCarta.status === 'rejected' && deLaApp(enCarta.reason)) return;
+      if (enCarta.status === 'fulfilled' || (enElNavegador.status === 'fulfilled' && enElNavegador.value)) {
+        setNota(QUITADOS);
+        await revisar();
+      } else setNota(NO_SE_SABE_SI_SE_QUITARON);
+    });
+  }
+
+  return { estado, haciendo, nota, activar, probar, quitar };
+}
+
+export type AvisosDelPersonal = ReturnType<typeof useAvisosDelAparato>;

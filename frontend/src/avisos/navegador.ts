@@ -63,7 +63,7 @@ export function direccionDelWorkerDeAvisos(
   return politica.createScriptURL(direccion) as string;
 }
 
-function hastaActivo(registro: ServiceWorkerRegistration, plazo: number): Promise<void> {
+export function hastaActivo(registro: ServiceWorkerRegistration, plazo: number): Promise<void> {
   if (registro.active) return Promise.resolve();
   const worker = registro.installing ?? registro.waiting;
   if (!worker) return Promise.reject(new Error('El worker de avisos no arrancó.'));

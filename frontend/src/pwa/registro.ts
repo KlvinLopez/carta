@@ -16,19 +16,30 @@ interface FabricaDePoliticas {
 }
 
 const WORKER = '/sw.js';
+/** El de avisos del personal (T-4.71): el mismo archivo que el del dueño, bajo un nombre que ningún restaurante toma. */
+export const WORKER_DEL_PERSONAL = '/staff/_avisos/sw.js';
+const ADMITIDAS: readonly string[] = [WORKER, WORKER_DEL_PERSONAL];
+
+/** El navegador no deja crear dos veces una política: se crea una por página y se reusa. */
+const politicas = new WeakMap<FabricaDePoliticas, { createScriptURL(texto: string): unknown }>();
 
 /**
  * La dirección del worker como la exige la política de la página (T-4.42, ADR-023 §8): registrar un worker es convertir
- * un texto en código, y la carta sólo admite lo que apruebe la política `carta`. Ésta acepta esa cadena y ninguna más.
+ * un texto en código, y la carta sólo admite lo que apruebe la política `carta`. Ésta acepta el worker de la carta y el de
+ * avisos del personal, y ninguna cadena más.
  */
 export function direccionDelWorker(fabrica: FabricaDePoliticas | undefined, direccion: string = WORKER): string {
   if (!fabrica) return direccion;
-  const politica = fabrica.createPolicy('carta', {
-    createScriptURL(texto) {
-      if (texto !== WORKER) throw new TypeError('La política «carta» sólo admite el worker de la carta.');
-      return texto;
-    },
-  });
+  let politica = politicas.get(fabrica);
+  if (!politica) {
+    politica = fabrica.createPolicy('carta', {
+      createScriptURL(texto) {
+        if (!ADMITIDAS.includes(texto)) throw new TypeError('La política «carta» sólo admite el worker de la carta y el de avisos del personal.');
+        return texto;
+      },
+    });
+    politicas.set(fabrica, politica);
+  }
   // `register` acepta el objeto que da la política; los tipos del navegador todavía dicen `string`.
   return politica.createScriptURL(direccion) as string;
 }
@@ -54,10 +65,10 @@ export function registrarServiceWorker(
 }
 
 /**
- * Los workers de avisos (el del dueño y, con T-4.71, el del personal). Sólo atienden `push` y el toque, así que no
+ * Los workers de avisos (el del dueño y el del personal). Sólo atienden `push` y el toque, así que no
  * sirven nada viejo, y quitarlos se llevaría la suscripción del teléfono: se quedan (ADR-025 §2).
  */
-const AMBITOS_DE_AVISOS = ['/admin/avisos/', '/staff/avisos/'];
+const AMBITOS_DE_AVISOS = ['/admin/avisos/', '/staff/_avisos/'];
 
 function esDeAvisos(registro: { scope?: string }): boolean {
   try {

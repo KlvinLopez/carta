@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { archivosDeLaPrecarga, calcularArmazon, listarDist } from '../../scripts/armazon.mjs';
 import { manejarPreloadError, type Ventana } from '../recarga';
-import { direccionDelWorker, liberarServiceWorker, registrarServiceWorker } from './registro';
+import { direccionDelWorker, liberarServiceWorker, registrarServiceWorker, WORKER_DEL_PERSONAL } from './registro';
 import { CABECERA_COPIA, PREFIJOS_SPA, RUTAS_SPA, RUTA_MENU, esFalloDeServidor, esGuardable, esPeticionDeMenu } from './rutas';
 
 const ORIGEN = 'https://carta.test';
@@ -165,6 +165,17 @@ describe('registro del service worker', () => {
     }
   });
   // @ac AC-43.15
+  it('la misma política admite el worker de avisos del personal, y se crea una sola vez por página', () => {
+    const createPolicy = vi.fn((_nombre: string, reglas: { createScriptURL(texto: string): string }) => ({
+      createScriptURL: (texto: string) => ({ aprobado: reglas.createScriptURL(texto) }),
+    }));
+    const fabrica = { createPolicy };
+    registrarServiceWorker({ serviceWorker: { register: vi.fn().mockResolvedValue(undefined) } }, { addEventListener: vi.fn(), document: { readyState: 'complete' } }, true, fabrica);
+    expect(direccionDelWorker(fabrica, WORKER_DEL_PERSONAL)).toEqual({ aprobado: '/staff/_avisos/sw.js' });
+    expect(createPolicy).toHaveBeenCalledTimes(1);
+    for (const otra of ['/staff/_avisos/', '/staff/avisos/sw.js', '/admin/avisos/sw.js']) expect(() => direccionDelWorker(fabrica, otra)).toThrow(TypeError);
+  });
+  // @ac AC-43.15
   it('usa la fábrica de políticas del navegador si no se le da otra, como en la carta', () => {
     const createPolicy = vi.fn((_nombre: string, reglas: { createScriptURL(texto: string): string }) => ({
       createScriptURL: (texto: string) => ({ aprobado: reglas.createScriptURL(texto) }),
@@ -221,7 +232,7 @@ describe('registro del service worker', () => {
   // @ac AC-45.21
   it('liberar deja el worker de avisos, con su suscripción, y quita los demás', async () => {
     const registro = (ruta: string) => ({ scope: `https://panel.carta.test${ruta}`, unregister: vi.fn(async () => true) });
-    const [carta, viejo, deAvisos, delPersonal, parecido] = [registro('/'), registro('/admin/'), registro('/admin/avisos/'), registro('/staff/avisos/'), registro('/x/admin/avisos/')];
+    const [carta, viejo, deAvisos, delPersonal, parecido] = [registro('/'), registro('/admin/'), registro('/admin/avisos/'), registro('/staff/_avisos/'), registro('/x/admin/avisos/')];
     const getRegistrations = async () => [carta, viejo, deAvisos, delPersonal, parecido] as unknown as ServiceWorkerRegistration[];
     await liberarServiceWorker({ serviceWorker: { getRegistrations } }, undefined);
     expect([carta, viejo, deAvisos, delPersonal, parecido].map((r) => r.unregister.mock.calls.length)).toEqual([1, 1, 0, 0, 1]);

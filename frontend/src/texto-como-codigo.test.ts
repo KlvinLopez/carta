@@ -39,6 +39,8 @@ const PERMITIDO: Record<string, readonly string[]> = {
   'pwa/registro.ts': ['createPolicy', 'register'],
   // La política `carta-avisos`, que sólo acepta `/admin/avisos/sw.js` (lo prueba `avisos/navegador.test.ts`).
   'avisos/navegador.ts': ['createPolicy', 'register'],
+  // El worker de avisos del personal, con lo que aprueba la política `carta` (lo prueba `personal/avisos/avisos.test.tsx`).
+  'personal/avisos/navegador.ts': ['register'],
 };
 
 function fuentes(dir: string): string[] {

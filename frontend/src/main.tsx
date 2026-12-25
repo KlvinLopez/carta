@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { vigilarSesionDelPanel } from './compartido/sesionVieja';
 import { iniciarObservabilidad } from './observabilidad';
+import { enlazarManifiesto } from './personal/avisos/manifiesto';
 import { leerEnlaceDeEsteTelefono } from './personal/enlace';
 import { liberarServiceWorker, registrarServiceWorker } from './pwa/registro';
 import { instalarGuardiaDeRecarga } from './recarga';
@@ -22,6 +23,8 @@ vigilarSesionDelPanel();
 // Vite avisa con `vite:preloadError` y la salida limpia es recargar, una sola vez por URL
 // (ver recarga.ts: un 404 cacheado en el borde no debe convertirse en una tormenta de recargas).
 instalarGuardiaDeRecarga(window, () => liberarServiceWorker());
+// Antes de que cargue el área: el manifiesto de la app del personal tiene que estar puesto cuando alguien ponga el ícono.
+enlazarManifiesto(window.location.pathname);
 registrarServiceWorker();
 iniciarObservabilidad();
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AlmacenDeAvisos, AvisoGuardado, CualAviso } from '../almacen';
-import { ACUSE, destinoDelToque, instalarWorker, leerAviso, type Ambito, type Ventana } from './worker';
+import { ACUSE, ACUSE_DEL_PERSONAL, destinoDelToque, instalarWorker, leerAviso, type Ambito, type Ventana } from './worker';
 
 const ORIGEN = 'https://panel.carta.test';
 const ALCANCE = `${ORIGEN}/admin/avisos/`;
@@ -21,7 +21,7 @@ function declarativo(cambios: Record<string, unknown> = {}, datos: Record<string
   };
 }
 
-function montar(ventanas: Ventana[] = []) {
+function montar(ventanas: Ventana[] = [], alcance = ALCANCE) {
   const manejadores = new Map<string, (evento: never) => void>();
   const orden: string[] = [];
   const guardados = new Map<CualAviso, AvisoGuardado>();
@@ -30,7 +30,7 @@ function montar(ventanas: Ventana[] = []) {
     leer: async (cual) => guardados.get(cual) ?? null,
   };
   const ambito = {
-    registration: { scope: ALCANCE, showNotification: vi.fn(async (_t: string, _o: Record<string, unknown>) => void orden.push('enseñar')) },
+    registration: { scope: alcance, showNotification: vi.fn(async (_t: string, _o: Record<string, unknown>) => void orden.push('enseñar')) },
     clients: { matchAll: vi.fn(async () => ventanas), openWindow: vi.fn(async (_d: string) => null) },
     addEventListener: (tipo: string, manejador: (evento: never) => void) => void manejadores.set(tipo, manejador),
     skipWaiting: vi.fn(async () => undefined),
@@ -143,5 +143,57 @@ describe('el worker de avisos', () => {
     expect(destinoDelToque(ALCANCE, 'https://otro.test/admin/pedidos')).toEqual({ a: 'panel', pantalla: 'pedidos' });
     expect(destinoDelToque(ALCANCE, 'https://otro.test/fuera')).toEqual({ a: 'panel', pantalla: null });
     expect(destinoDelToque(ALCANCE, null)).toEqual({ a: 'pagina', ruta: '/admin/avisos/' });
+  });
+});
+
+describe('el worker en la app del personal (`/staff/_avisos/`)', () => {
+  const CARTA = 'https://carta.test';
+  const SUYO = `${CARTA}/staff/_avisos/`;
+  const MESA = `/staff/la-ceiba/mesa/${RID}`;
+  const comandas = { tipo: 'comandas', abre: `${CARTA}${MESA}`, titulo: '1 comanda sin atender', cuerpo: 'Mesa 7.', llego: 5 };
+  const enCarta = (ruta: string): Ventana => ({ url: `${CARTA}${ruta}`, focus: vi.fn(async () => null), postMessage: vi.fn() });
+  const delPersonal = (ventanas: Ventana[] = []) => montar(ventanas, SUYO);
+
+  // @ac AC-45.34
+  it('tocar abre la mesa de la comanda', async () => {
+    const m = delPersonal([enCarta('/m/abc'), enCarta('/staff/otro')]);
+    await m.toca(comandas);
+    expect(m.ambito.clients.openWindow.mock.calls).toEqual([[MESA]]);
+  });
+
+  // @ac AC-45.34
+  it.each(['/staff/la-ceiba', `/staff/la-ceiba/mesa/${RID.replace('0', '1')}`])('con la app abierta en %s le pide que vaya a la mesa, sin abrir otra', async (ruta) => {
+    const abierta = enCarta(ruta);
+    const m = delPersonal([enCarta('/staff/la-ceiba-centro'), abierta]);
+    await m.toca(comandas);
+    expect(abierta.postMessage).toHaveBeenCalledWith({ tipo: 'carta-abrir-mesa', ruta: MESA });
+    expect(abierta.focus).toHaveBeenCalled();
+    expect(m.ambito.clients.openWindow).not.toHaveBeenCalled();
+  });
+
+  it('la de prueba lleva a la entrada del restaurante', async () => {
+    const m = delPersonal();
+    await m.toca({ tipo: 'prueba', abre: `${CARTA}/staff/la-ceiba`, titulo: 't' });
+    expect(m.ambito.clients.openWindow.mock.calls).toEqual([['/staff/la-ceiba']]);
+  });
+
+  it.each([null, `${CARTA}/m/abc`, `${CARTA}/staff/la-ceiba/otra`, `${CARTA}/staff/_avisos/`, 'https://otro.test/fuera'])(
+    'con %s no abre nada: sólo trae al frente la app del personal que esté abierta',
+    async (abre) => {
+      expect(destinoDelToque(SUYO, abre)).toEqual({ a: 'personal', ruta: null });
+      const abierta = enCarta('/staff/la-ceiba');
+      const m = delPersonal([enCarta('/m/abc'), abierta]);
+      await m.toca({ ...comandas, abre });
+      expect(abierta.focus).toHaveBeenCalled();
+      expect(abierta.postMessage).not.toHaveBeenCalled();
+      expect(m.ambito.clients.openWindow).not.toHaveBeenCalled();
+    },
+  );
+
+  it('confirma por la ruta del personal: la del dueño no existe en la carta', async () => {
+    const m = delPersonal();
+    await m.llega(declarativo({ navigate: `${CARTA}${MESA}` }));
+    expect(m.ambito.fetch.mock.calls[0]![0]).toBe(ACUSE_DEL_PERSONAL);
+    expect(ACUSE_DEL_PERSONAL).toBe('/api/v1/op/avisos/acuse');
   });
 });

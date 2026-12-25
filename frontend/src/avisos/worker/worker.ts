@@ -1,10 +1,10 @@
 // El worker de avisos (ADR-025 §3). Hace dos cosas: enseñar lo que llega y atender el toque. **No escucha `fetch` ni
 // guarda cachés**: ninguna página sale de él, así que una versión nueva del panel se ve en la primera recarga.
 //
-// El mismo archivo sirve a los dos sitios (`/admin/avisos/` hoy y, con T-4.71, `/staff/avisos/`): lo único que cambia es
-// a dónde lleva el toque, y eso lo decide sólo `destinoDelToque`, por el alcance con que se registró.
+// El mismo archivo sirve a los dos sitios (`/admin/avisos/` y `/staff/_avisos/`): cambian a dónde lleva el toque, que lo
+// decide sólo `destinoDelToque` por el alcance con que se registró, y a qué dirección va el acuse.
 import { almacenDeAvisos, type AlmacenDeAvisos } from '../almacen';
-import { esUuid, HAY_AVISO, PARAMETRO_DEL_AVISO, type AbrirEnElPanel } from '../mensajes';
+import { esUuid, HAY_AVISO, PARAMETRO_DEL_AVISO, rutaDelPersonal, type AbrirEnElPanel, type AbrirEnElPersonal } from '../mensajes';
 
 /** Lo que se usa de una ventana abierta. */
 export interface Ventana {
@@ -26,6 +26,10 @@ export interface Ambito {
 }
 
 export const ACUSE = '/api/v1/admin/avisos/acuse';
+/** En la carta, `/api/v1/admin` no existe: el acuse del personal va por lo suyo. */
+export const ACUSE_DEL_PERSONAL = '/api/v1/op/avisos/acuse';
+
+const esDelPersonal = (alcance: string): boolean => new URL(alcance).pathname.startsWith('/staff/');
 
 type Tipo = 'comandas' | 'prueba' | 'cuenta';
 
@@ -88,7 +92,35 @@ export function leerAviso(evento: { data?: { json(): unknown } | null; notificat
   }
 }
 
-export type Destino = { a: 'pagina'; ruta: string } | { a: 'panel'; pantalla: 'pedidos' | 'ajustes' | null };
+export type Destino =
+  | { a: 'pagina'; ruta: string }
+  | { a: 'panel'; pantalla: 'pedidos' | 'ajustes' | null }
+  /** La app del personal: la mesa o la entrada que diga el servidor; sin eso, la que ya esté abierta. */
+  | { a: 'personal'; ruta: string | null };
+
+const rutaDe = (direccion: string, base?: URL): string => {
+  try {
+    return new URL(direccion, base).pathname;
+  } catch {
+    return '';
+  }
+};
+
+/**
+ * La app del personal de ese restaurante, si ya está abierta, se mueve a la mesa; si no, se abre ahí. Con la sesión
+ * terminada, la app pide el PIN y después enseña la mesa (AC-45.34).
+ */
+async function abrirEnElPersonal(ambito: Ambito, ventanas: readonly Ventana[], ruta: string | null): Promise<void> {
+  const entrada = ruta ? ruta.split('/').slice(0, 3).join('/') : null;
+  const abierta = ventanas.find((v) => {
+    const suya = rutaDe(v.url);
+    return entrada ? suya === entrada || suya.startsWith(`${entrada}/`) : suya.startsWith('/staff/');
+  });
+  if (abierta) {
+    if (ruta) abierta.postMessage({ tipo: 'carta-abrir-mesa', ruta } satisfies AbrirEnElPersonal);
+    await abierta.focus();
+  } else if (ruta) await ambito.clients.openWindow(ruta);
+}
 
 /**
  * **El único sitio que decide a dónde lleva el toque.** En el sitio del dueño, el iPhone abre su página de avisos, que no
@@ -96,6 +128,7 @@ export type Destino = { a: 'pagina'; ruta: string } | { a: 'panel'; pantalla: 'p
  */
 export function destinoDelToque(alcance: string, abre: string | null): Destino {
   const base = new URL(alcance);
+  if (esDelPersonal(alcance)) return { a: 'personal', ruta: rutaDelPersonal(abre ? rutaDe(abre, base) : '')?.ruta ?? null };
   if (!abre) return { a: 'pagina', ruta: base.pathname };
   let ruta: string;
   try {
@@ -109,16 +142,9 @@ export function destinoDelToque(alcance: string, abre: string | null): Destino {
   return { a: 'panel', pantalla: null };
 }
 
-const rutaDe = (direccion: string): string => {
-  try {
-    return new URL(direccion).pathname;
-  } catch {
-    return '';
-  }
-};
-
 async function abrir(ambito: Ambito, destino: Destino, restauranteId: string | null): Promise<void> {
   const ventanas = await ambito.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  if (destino.a === 'personal') return abrirEnElPersonal(ambito, ventanas, destino.ruta);
   const pagina = destino.a === 'pagina';
   const paginaDeAvisos = new URL(ambito.registration.scope).pathname;
   const abierta = ventanas.find((v) => {
@@ -166,7 +192,7 @@ export function instalarWorker(ambito: Ambito, almacen: AlmacenDeAvisos = almace
         // El acuse, ya enseñada: es lo que dice que este teléfono sí la mostró.
         if (aviso.acuse) {
           await ambito
-            .fetch(ACUSE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acuse: aviso.acuse }), credentials: 'omit' })
+            .fetch(esDelPersonal(ambito.registration.scope) ? ACUSE_DEL_PERSONAL : ACUSE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acuse: aviso.acuse }), credentials: 'omit' })
             .catch(() => undefined);
         }
       })(),

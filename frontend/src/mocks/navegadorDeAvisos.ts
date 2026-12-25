@@ -21,13 +21,15 @@ export interface Opciones {
   /** Ya hay un worker de avisos con suscripción. */
   suscrito?: boolean;
   sinPush?: boolean;
+  /** El alcance del worker de avisos: el del dueño o el del personal. */
+  ambito?: string;
 }
 
 export interface NavegadorFalso {
   /** En orden: lo que se le pidió al navegador. */
   hechos: string[];
   estado: { permiso: NotificationPermission; suscripcion: null | { endpoint: string }; registrado: boolean };
-  registro: { scope: string; pushManager: { subscribe: Mock } };
+  registro: { scope: string; pushManager: { getSubscription: Mock; subscribe: Mock } };
   serviceWorker: { register: Mock; getRegistration: Mock };
   pedirPermiso: Mock;
   /** Un mensaje del worker a la página. */
@@ -35,7 +37,7 @@ export interface NavegadorFalso {
   quitar(): void;
 }
 
-export function navegadorDeAvisos({ agente = UA.android, instalada = false, permiso = 'default', respuesta = 'granted', suscrito = false, sinPush = false }: Opciones = {}): NavegadorFalso {
+export function navegadorDeAvisos({ agente = UA.android, instalada = false, permiso = 'default', respuesta = 'granted', suscrito = false, sinPush = false, ambito = AMBITO }: Opciones = {}): NavegadorFalso {
   const hechos: string[] = [];
   const estado = { permiso, suscripcion: null as null | { endpoint: string }, registrado: suscrito };
   const oyentes = new Set<(e: MessageEvent) => void>();
@@ -56,7 +58,7 @@ export function navegadorDeAvisos({ agente = UA.android, instalada = false, perm
   if (suscrito) estado.suscripcion = nuevaSuscripcion();
 
   const registro = {
-    scope: `http://localhost:3000${AMBITO}`,
+    scope: `http://localhost:3000${ambito}`,
     active: {},
     pushManager: {
       getSubscription: vi.fn(async () => estado.suscripcion),

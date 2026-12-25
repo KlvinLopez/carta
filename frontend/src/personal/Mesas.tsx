@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { ErrorApi } from '../compartido/http';
@@ -35,10 +35,12 @@ interface Props {
   pagos: PagosSinRegistrar;
   ahora: number;
   alNoAutorizado: (error?: unknown) => void;
+  /** Lo que la app del personal pone entre lo urgente y la rejilla (los avisos); el panel del dueño no pone nada. */
+  antesDeLasMesas?: ReactNode;
 }
 
 /** Llamadas arriba (con resaltado), las mesas sin movimiento que piden que alguien las revise y la lista de mesas con su fase, su reloj y su estatus por color. */
-export function Mesas({ servicio, piso, pagos, ahora, alNoAutorizado }: Props) {
+export function Mesas({ servicio, piso, pagos, ahora, alNoAutorizado, antesDeLasMesas }: Props) {
   const navegar = useNavigate();
   const rutas = useRutasPiso();
   /** La llamada o la mesa cuya acción está en camino. */
@@ -162,6 +164,7 @@ export function Mesas({ servicio, piso, pagos, ahora, alNoAutorizado }: Props) {
           </div>
         </section>
       )}
+      {antesDeLasMesas}
       <section className={estilos.seccion} aria-label="Mesas">
         <h2>Mesas</h2>
         {mesas.length === 0 ? (
