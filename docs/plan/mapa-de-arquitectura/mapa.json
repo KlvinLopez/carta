@@ -147,8 +147,8 @@
           "fuente": "app/services/avisos.py (`LECTURAS_SIMULTANEAS`)"
         },
         {
-          "t": "El teléfono pide `GET /p/sesion` con `If-None-Match`; si la respuesta no trae el ETag anunciado (otro worker aún no se enteró), repite una vez a los 300 ms.",
-          "fuente": "frontend/src/compartido/eventos/canal.ts (`REPETIR_LECTURA_MS`)"
+          "t": "El teléfono pide `GET /p/sesion` con `If-None-Match` y dice qué versión espera (`X-Carta-Version`). Si contesta un worker que no la tiene y su copia empezó a leerse hace 0.25 s o más, lee la base antes de responder. Si aun así no llega, el teléfono repite una vez, de 300 a 450 ms después.",
+          "fuente": "app/services/sesion.py (`PUERTA_VERSION_S`); frontend/src/compartido/eventos/canal.ts (`REPETIR_LECTURA_MS`, `REPETIR_LECTURA_AZAR_MS`)"
         },
         {
           "t": "Medido en staging a través de Cloudflare: 9 cambios entregados en 105–215 ms.",
@@ -1556,7 +1556,7 @@
         },
         {
           "ruta": "frontend/src/compartido/eventos/canal.ts",
-          "d": "El cliente: lectura con `If-None-Match` al aviso, reconexión con azar tras un corte masivo, degradado tras 3 fallos y nada con la página oculta."
+          "d": "El cliente: lectura con `If-None-Match` y la versión esperada al aviso, reconexión con azar tras un corte masivo, degradado tras 3 fallos y nada con la página oculta."
         },
         {
           "ruta": "frontend/src/comensal/canal/fase.ts",
@@ -1589,11 +1589,21 @@
             "fuente": "docs/plan/perf/2026-12-19-carga-local.md («Verificaciones del ADR-018»); docs/plan/perf/2026-12-05-lineas-staging.md"
           },
           {
+            "t": "Un teléfono no se queda con la versión de antes: dice cuál espera, y en la app del personal las mesas y las comandas sólo cuentan como leídas si son de la misma. Sin atraso provocado, ninguna de 3,437 lecturas quedó con comandas viejas.",
+            "fuente": "docs/plan/perf/2026-12-25-version-esperada.md; frontend/src/personal/usePiso.ts"
+          },
+          {
             "t": "Intervalo entre dos lecturas de la misma mesa (0.25 s) o del mismo restaurante (0.5 s): una ráfaga de avisos se junta en pocas lecturas; el primer aviso sale al instante.",
             "fuente": "app/services/avisos.py (`INTERVALO_LECTURA_MESA_S`, `INTERVALO_LECTURA_RESTAURANTE_S`)"
           }
         ],
-        "viene": "No aplica: no hay un cambio decidido y por hacer en la entrega de avisos.",
+        "viene": [
+          {
+            "t": "El teléfono nota cuando su línea se quedó callada y la vuelve a abrir. Antes del piloto; no detiene la v0.3.0.",
+            "estado": "viene",
+            "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.89); docs/plan/decisiones/registro.json (B42)"
+          }
+        ],
         "doc": [
           {
             "t": "Push para el mesero con la pantalla bloqueada: sólo evaluado (alternativa D del ADR-018), sin spec.",
@@ -4217,6 +4227,8 @@
       "archivo": "frontend/src/compartido/eventos/canal.ts",
       "contiene": "export const REPETIR_LECTURA_MS = 300;"
     },
+    {"ref": "avisos", "archivo": "app/services/sesion.py", "contiene": "PUERTA_VERSION_S = 0.25"},
+    {"ref": "avisos", "archivo": "frontend/src/compartido/eventos/canal.ts", "contiene": "REPETIR_LECTURA_AZAR_MS = 150"},
     {
       "ref": "borde",
       "archivo": "deploy/railway/README.md",
