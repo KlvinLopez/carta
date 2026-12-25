@@ -807,7 +807,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/paquetes-webkit
           key: webkit-apt-1.63.0-${{ steps.imagen.outputs.os }}-${{ steps.imagen.outputs.version }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: webkit-apt-1.63.0-${{ steps.imagen.outputs.os }}-${{ steps.imagen.outputs.version }}-${{ runner.arch }}
+          restore-keys: webkit-apt-1.63.0-${{ steps.imagen.outputs.os }}-${{ steps.imagen.outputs.version }}-${{ runner.arch }}-
 
       - name: Playwright (versión fijada), su WebKit y las bibliotecas que pide
         id: webkit

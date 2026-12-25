@@ -1236,7 +1236,9 @@ def test_la_cache_de_apt_se_trae_la_mas_nueva_y_se_guarda_cuando_hubo_que_bajar(
     # La clave lleva la corrida (nunca acierta entera: se toma la más nueva por el prefijo).
     clave = traer["with"]["key"]
     prefijo = traer["with"]["restore-keys"]
-    assert clave == f"{prefijo}-${{{{ github.run_id }}}}-${{{{ github.run_attempt }}}}"
+    # El guion final: sin él, una clave igual al prefijo acierta exacta y tapa a las más nuevas.
+    assert prefijo.endswith("-")
+    assert clave == f"{prefijo}${{{{ github.run_id }}}}-${{{{ github.run_attempt }}}}"
     assert guardar["with"] == {"path": traer["with"]["path"], "key": clave}
 
 
