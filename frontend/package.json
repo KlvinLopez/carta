@@ -20,12 +20,12 @@
     "sincronizar": "node scripts/sincronizar-contrato.mjs"
   },
   "dependencies": {
-    "@sentry/browser": "11.23.0",
-    "firebase": "13.5.0",
+    "@sentry/browser": "11.28.0",
+    "firebase": "13.5.1",
     "qrcode-generator": "2.0.4",
     "react": "18.3.1",
     "react-dom": "18.3.1",
-    "react-router-dom": "7.18.7"
+    "react-router-dom": "7.18.8"
   },
   "devDependencies": {
     "@testing-library/dom": "10.4.2",
@@ -38,10 +38,10 @@
     "@vitejs/plugin-react": "6.3.1",
     "ajv": "8.20.0",
     "axe-core": "4.14.1",
-    "jsdom": "31.2.0",
+    "jsdom": "31.3.0",
     "openapi-typescript": "7.13.0",
     "typescript": "5.9.3",
-    "vite": "8.4.2",
+    "vite": "8.4.4",
     "vite-plugin-pwa": "2.0.0",
     "vitest": "5.1.2",
     "workbox-build": "7.4.1",

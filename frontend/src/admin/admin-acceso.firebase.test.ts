@@ -42,7 +42,7 @@ vi.mock('firebase/app', () => ({
 }));
 vi.mock('firebase/auth', () => sdk);
 
-import { crearProveedorFirebase, ErrorAcceso, type CodigoErrorAcceso } from './acceso/proveedor';
+import { crearProveedorFirebase, ErrorAcceso, TOPE_CARGA_MS, type CodigoErrorAcceso } from './acceso/proveedor';
 
 const CONFIG = { apiKey: 'k', authDomain: 'p.firebaseapp.com', projectId: 'p', appId: 'a' };
 
@@ -120,6 +120,58 @@ describe('proveedor Firebase (SDK simulado)', () => {
     const [, opciones] = sdk.initializeAuth.mock.calls[0] as unknown as [unknown, { persistence: unknown[] }];
     expect(opciones.persistence).toEqual(['idb', 'memoria']);
     expect(opciones.persistence).not.toContain('local');
+  });
+
+  // @ac AC-43.15
+  it('inicia con el resolver que no espera a Google, y siempre con el mismo', async () => {
+    class DelSdk {}
+    vi.resetModules();
+    const antes = sdk.browserPopupRedirectResolver;
+    sdk.browserPopupRedirectResolver = DelSdk as unknown as string;
+    try {
+      const { crearProveedorFirebase: crear } = await import('./acceso/proveedor');
+      await crear(CONFIG);
+      await crear(CONFIG);
+      const [uno, otro] = sdk.initializeAuth.mock.calls.map(
+        (args) => (args as unknown as [unknown, { popupRedirectResolver: typeof DelSdk }])[1].popupRedirectResolver,
+      );
+      expect(uno.prototype).toBeInstanceOf(DelSdk);
+      expect(Object.hasOwn(uno.prototype, '_shouldInitProactively')).toBe(true);
+      expect(otro).toBe(uno); // con otro, el SDK diría que la app ya está iniciada con otras opciones
+    } finally {
+      sdk.browserPopupRedirectResolver = antes;
+    }
+  });
+
+  // @ac AC-43.15
+  it('prepararGoogle carga lo de Google con el auth de la sesión, y lo suelta al vencer el plazo', async () => {
+    const iniciar = vi.fn(() => new Promise<never>(() => {})); // nunca contesta
+    class DelSdk {
+      get _shouldInitProactively() {
+        return true;
+      }
+      _initialize = iniciar;
+    }
+    vi.resetModules();
+    const antes = sdk.browserPopupRedirectResolver;
+    sdk.browserPopupRedirectResolver = DelSdk as unknown as string;
+    vi.useFakeTimers();
+    try {
+      const { crearProveedorFirebase: crear } = await import('./acceso/proveedor');
+      const p = await crear(CONFIG);
+      const [, opciones] = sdk.initializeAuth.mock.calls[0] as unknown as [unknown, { popupRedirectResolver: typeof DelSdk }];
+      new opciones.popupRedirectResolver(); // el SDK crea el suyo al iniciar
+      let quedoListo: boolean | undefined;
+      void p.prepararGoogle!().then((listo) => (quedoListo = listo));
+      expect(iniciar).toHaveBeenCalledWith(sdk.instancia);
+      await vi.advanceTimersByTimeAsync(TOPE_CARGA_MS - 1);
+      expect(quedoListo).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(quedoListo).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      sdk.browserPopupRedirectResolver = antes;
+    }
   });
 
   it('una segunda carga del proveedor (Reintentar) reutiliza el auth ya inicializado', async () => {

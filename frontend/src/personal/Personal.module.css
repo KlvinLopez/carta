@@ -435,6 +435,12 @@
   text-align: center;
 }
 
+/* Una pantalla con nombres de restaurante: uno larguísimo se parte, no saca el botón de la ventana. */
+.conNombre {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* Texto sólo para lectores de pantalla (regiones vivas). */
 .soloLectores {
   position: absolute;

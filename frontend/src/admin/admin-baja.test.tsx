@@ -12,7 +12,7 @@ import {
   type OpcionesBajaSimulada,
 } from '../mocks/servidorBajaSimulado';
 import AreaOperador from './Area';
-import { ErrorAcceso, type AlCambiarSesion, type ProveedorAcceso } from './acceso/proveedor';
+import { ErrorAcceso, GOOGLE_TARDA, type AlCambiarSesion, type ProveedorAcceso } from './acceso/proveedor';
 import { SesionProvider, useSesion, type ContextoSesion, type FabricaProveedor } from './acceso/Sesion';
 import { CLAVE_ALTA, CLAVE_RESTAURANTE } from './almacen';
 import { ENFRIAMIENTO_DE_LA_BAJA_MS } from './ajustes/HojaBaja';
@@ -23,7 +23,7 @@ const USUARIO = { correo: 'ana@ejemplo.mx', nombre: 'Ana' };
 const RID = LA_CEIBA.id;
 
 /** El SDK simulado. Entrar otra vez deja un token reciente, como `auth_time` al reautenticar. */
-function crearProveedor(opciones: { enlace?: boolean; alSuscribir?: string | null } = {}) {
+function crearProveedor(opciones: { enlace?: boolean; alSuscribir?: string | null; prepararGoogle?: () => Promise<boolean> } = {}) {
   let alCambiar: AlCambiarSesion = () => {};
   const emitir = (token: string | null, usuario = USUARIO) => alCambiar(token ? usuario : null, token);
   const p = {
@@ -41,6 +41,7 @@ function crearProveedor(opciones: { enlace?: boolean; alSuscribir?: string | nul
       queueMicrotask(() => emitir(inicial));
       return () => {};
     }),
+    ...(opciones.prepararGoogle && { prepararGoogle: opciones.prepararGoogle }),
   } satisfies ProveedorAcceso;
   return { proveedor: p, fabrica: (async () => p) as FabricaProveedor, emitir };
 }
@@ -52,7 +53,7 @@ function Ubicacion() {
 const ubicacion = () => screen.getByTestId('ubicacion').textContent;
 
 function montar(
-  opciones: OpcionesBajaSimulada & { ruta?: string; enlace?: boolean; alSuscribir?: string | null; reloj?: boolean } = {},
+  opciones: OpcionesBajaSimulada & { ruta?: string; enlace?: boolean; alSuscribir?: string | null; reloj?: boolean; prepararGoogle?: () => Promise<boolean> } = {},
 ) {
   const servidor = crearServidorBajaSimulado(opciones);
   vi.stubGlobal('fetch', vi.fn(servidor.fetch));
@@ -304,6 +305,23 @@ describe('entrar otra vez (AC-44.3)', () => {
     await u.click(confirmar());
     expect(await tituloCerrado()).toBeInTheDocument();
     expect(pedidas(servidor).map((p) => p.token)).toStrictEqual(['token-viejo', TOKEN_RECIENTE]);
+  });
+
+  it('mientras Google se prepara su botón espera: tocarlo antes haría que el navegador bloqueara la ventana (T-4.42)', async () => {
+    let terminar = () => {};
+    const { u, proveedor } = montar({ prepararGoogle: () => new Promise<boolean>((listo) => (terminar = () => listo(false))) });
+    await abrirHoja(u);
+    await escribirYConfirmar(u);
+    const google = await screen.findByRole('button', { name: 'Entrar con Google' });
+    await u.click(google);
+    expect(proveedor.entrarOtraVezConGoogle).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Enviarme un enlace al correo' })).toBeEnabled();
+    expect(screen.queryByText(GOOGLE_TARDA)).toBeNull();
+    // Aunque Google falle o no conteste: el botón se suelta y se dice la otra forma.
+    await act(async () => terminar());
+    expect(screen.getByText(GOOGLE_TARDA)).toBeInTheDocument();
+    await u.click(google);
+    expect(proveedor.entrarOtraVezConGoogle).toHaveBeenCalledOnce();
   });
 
   // @ac AC-44.3

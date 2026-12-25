@@ -207,6 +207,14 @@ def llaves_de_firebase() -> None:
         else:
             estado = "SIN RESTRINGIR"
         print(f"   {sitio}: {codigos} → {estado}")
+        # La ventana de Google se abre en el dominio de acceso del proyecto y usa la misma llave:
+        # si la lista no lo trae, la llave sale «RESTRINGIDA» y nadie puede entrar (25 dic 2026).
+        for acceso in (d for d in dominios if d.endswith(".firebaseapp.com")):
+            codigo = curl(url, "-H", f"Referer: https://{acceso}/")[0]
+            if codigo == "403":
+                print(f"      NADIE PUEDE ENTRAR CON GOOGLE: falta «{acceso}/*» en la lista")
+            elif codigo != "200":
+                print(f"      acceso con Google ({acceso}): no se pudo comprobar ({codigo})")
         if "localhost" in dominios:
             print("      aviso: «localhost» sigue entre los dominios autorizados de Firebase Auth")
         if sitio == panel and carta in dominios:

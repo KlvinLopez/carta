@@ -1,6 +1,6 @@
 # ADR-025 — Carta avisa al dueño fuera del panel: notificación en su teléfono hasta que la confirme, y correo a un buzón comprobado
 
-**Estado:** aceptada (Calvin, 2026-12-23, al contestar B25: «Todo, antes del piloto»; se construye con T-4.58 a T-4.61) · **Fecha:** 2026-12-23 · **Enmienda:** [ADR-018](ADR-018-entrega-por-eventos.md) (punto 7), [ADR-023](ADR-023-panel-en-su-subdominio.md) §4, [02 §6 y sus dos tablas](../../plan/02_Arquitectura_v1.md), `CLAUDE.md` y un escenario de la Spec 005 · **No cambia:** ADR-012, ADR-016 ni ADR-019; la línea de eventos sigue igual · **Especificación:** [Spec 007](../../specs/007-avisos-al-dueno/spec.md) (US-45) · **Decisiones:** B17, B21 y B22 del registro
+**Estado:** aceptada (Calvin, 2026-12-23, al contestar B25: «Todo, antes del piloto»; se construye con T-4.58 a T-4.61); **enmendada el 2026-12-25 con B31: primero al personal, y el correo apagado (§10)** · **Fecha:** 2026-12-23 · **Enmienda:** [ADR-018](ADR-018-entrega-por-eventos.md) (punto 7), [ADR-023](ADR-023-panel-en-su-subdominio.md) §4, [02 §6 y sus dos tablas](../../plan/02_Arquitectura_v1.md), `CLAUDE.md` y un escenario de la Spec 005 · **No cambia:** ADR-012, ADR-016 ni ADR-019; la línea de eventos sigue igual · **Especificación:** [Spec 007](../../specs/007-avisos-al-dueno/spec.md) (US-45) · **Decisiones:** B17, B21, B22 y B31 del registro
 
 > De dónde sale cada cifra: **[medido]** es de los guiones locales del 23 de diciembre de 2026 (spec, §11); **[fuente]** es documentación oficial leída ese día, con su enlace en la spec, §12; **[supuesto]** es juicio y su dato por conseguir está en la spec, §10.
 
@@ -33,7 +33,7 @@ La línea pone al día una pantalla abierta. La notificación llama a quien no l
 | ADR-023, §4 | «Dos entradas en el build, y el panel sin *service worker*»; «al arrancar quita el que encuentre con sus cachés» | «Tres entradas en el build» (la de avisos, §2); «el panel registra sólo el de avisos, y al arrancar quita **cualquier otro**, con sus cachés» |
 | Spec 005, escenario de AC-43.14 | «no queda nada instalado en el panel» | «no queda nada **de esa versión** en el panel» |
 
-**Se quedan como están:** «el push para el mesero con la pantalla bloqueada **no entra ahora**» (ADR-018, punto 7), «nada con la página oculta» (habla de la línea), la Spec 005 §11 («Instalar el panel como app» sigue fuera: lo que se instala es la página de avisos) y su §6.5 («Carta nunca te va a pedir… que nos mandes o pegues un enlace»).
+**Se quedan como están** (lo del mesero dejó de quedarse el 25 de diciembre: §10)**:** «nada con la página oculta» (habla de la línea), la Spec 005 §11 («Instalar el panel como app» sigue fuera: lo que se instala es la página de avisos) y su §6.5 («Carta nunca te va a pedir… que nos mandes o pegues un enlace»).
 
 ### 2. La pieza mínima en `panel.carta.cooking`
 
@@ -221,6 +221,25 @@ Precios: red a 0.05 USD/GB (`deploy/README.md` §8.13) y CPU a 0.0000077 USD por
 
 **Hardware:** no hace falta más servidor, memoria ni disco. Los 28 restaurantes que caben por disco (modelo del 21 de noviembre) no se mueven.
 
+### 10. Primero al personal (enmienda del 25 de diciembre de 2026, B31)
+
+A los 10 minutos se avisa al personal en turno y a los 25 al dueño (Spec 007 §15). Lo de los §3 y §6 (qué viaja, cifrado, llave, destinos) vale igual. Lo que cambia:
+
+| Tema | Decisión |
+|---|---|
+| **De quién es la suscripción** | Del **aparato autorizado** (ADR-019) y se va con él. Guarda además qué persona tiene la sesión abierta ahí y hasta cuándo: lo escribe la entrada con PIN y lo borra «Salir» |
+| **A quién se envía** | Se comprueba en cada envío, como la credencial de `/op`: aparato vigente, persona activa, su sello posterior a `sesiones_desde` y sesión sin vencer. Nada que limpiar cuando alguien pierde el acceso |
+| **Dónde vive el worker** | En su propia carpeta, `/staff/avisos/`, con el mismo archivo que el del panel. No manda en `/staff/<slug>`, así que `/sw.js` sigue como está (ADR-016) |
+| **El permiso** | Es de `carta.cooking` entera, también de las páginas del comensal. Sólo lo pide la app del personal, y una prueba vigila que nada de `comensal/` lo haga |
+| **El acuse** | Cada suscripción guarda hasta qué revisión confirmó. Calla sólo a ese aparato. No se añade una fila por comanda y aparato |
+| **Cuándo** | En la revisión de T-4.29, cada 5 minutos: suena entre los 10 y los 15. No nace del aviso de la base: la app abierta ya suena al llegar la comanda, y esto es para la que se olvidó |
+| **El ícono** | Un manifiesto por restaurante, que sirve la API, con `start_url` en `/staff/<slug>` y su propio `id`. El de `public/` abre `/`, que es la carta |
+| **El correo** | Construido y apagado: sin `RESEND_API_KEY` no sale. Encenderlo no pide código. Entonces es el respaldo del aviso al dueño, y se cuenta desde sus 25 minutos |
+
+**Lo que cuesta.** Con 5 aparatos del personal por restaurante además de los 2 teléfonos del dueño [supuesto], el peor caso de §9 pasa de 0.13 a ≈ 0.46 USD al mes con 28 restaurantes (7 aparatos en vez de 2). No pide más servidor.
+
+**En contra.** En iPhone, el ícono es otra app para el teléfono: hay que autorizarlo una vez más y activar ahí. Y un aparato que se queda sin red no avisa a nadie hasta que vuelve; por eso no calla a los demás y el dueño se entera a los 25.
+
 ## Alternativas
 
 | Alternativa | Por qué no |
@@ -233,9 +252,11 @@ Precios: red a 0.05 USD/GB (`deploy/README.md` §8.13) y CPU a 0.0000077 USD por
 | **Reusar `/sw.js` en el panel** | Guarda y contesta páginas: devuelve lo que la Spec 005 quitó |
 | **Telegram, WhatsApp, SMS o app nativa** | Otra cuenta, cobro por mensaje o dos tiendas, para un aviso |
 
-## La extensión: personal, computadoras y otros avisos
+## La extensión: computadoras y otros avisos
 
-No se diseña aquí. Para avisar **al personal con la app cerrada** cambiaría:
+> El personal dejó de ser una extensión el 25 de diciembre de 2026 (§10). Esta lista es lo que se había anotado antes de diseñarlo; donde difiera, manda §10.
+
+Para avisar **al personal con la app cerrada** cambiaría:
 
 - **De quién es.** La tablet es del restaurante: la suscripción colgaría del aparato autorizado (ADR-019) y se iría con su baja.
 - **Cuándo sale.** Al mesero le sirve en segundos: nacería del aviso de la base (ADR-018), no de la revisión.

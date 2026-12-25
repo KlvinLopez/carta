@@ -10,6 +10,7 @@ import { AparatoNoAutorizado } from './AparatoNoAutorizado';
 import { conAparato, MOTIVO_FIN_APARATO } from './aparato';
 import { crearAlerta, type Alerta } from './alerta';
 import { DetalleMesa } from './DetalleMesa';
+import { leerEnlaceDeEsteTelefono, soltarEnlaceDeEsteTelefono } from './enlace';
 import { Entrada } from './Entrada';
 import { Mesas } from './Mesas';
 import { usePagosSinRegistrar } from './pagosSinRegistrar';
@@ -18,6 +19,7 @@ import { crearServicioOp, type ServicioOp } from './servicio';
 import { MOTIVO_FIN } from './textos';
 import { Turno } from './Turno';
 import { useSonidoSinMovimiento } from './sinMovimiento';
+import { UsarEsteTelefono } from './UsarEsteTelefono';
 import { useAhora } from './useAhora';
 import { usePiso } from './usePiso';
 
@@ -46,6 +48,24 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada }: Pro
   const [sinAparato, setSinAparato] = useState(false);
   const [motivo, setMotivo] = useState<string | null>(null);
   const [ciclo, setCiclo] = useState(0);
+  // «Usar este teléfono» (T-4.64): mientras se pregunta no se pinta ni se pide nada más, tampoco un código.
+  const [enlace, setEnlace] = useState(leerEnlaceDeEsteTelefono);
+  const [enlaceSinUso, setEnlaceSinUso] = useState(enlace?.secreto === null);
+  useEffect(() => {
+    // El mismo enlace abierto en una pestaña que ya estaba aquí no recarga la página: sólo cambia el fragmento.
+    const alCambiar = () => {
+      const nuevo = leerEnlaceDeEsteTelefono();
+      setEnlace(nuevo);
+      setEnlaceSinUso(nuevo?.secreto === null);
+    };
+    window.addEventListener('hashchange', alCambiar);
+    return () => window.removeEventListener('hashchange', alCambiar);
+  }, []);
+  const soltarEnlace = useCallback((sinUso: boolean) => {
+    soltarEnlaceDeEsteTelefono();
+    setEnlace(null);
+    setEnlaceSinUso(sinUso);
+  }, []);
   // Una respuesta que salió antes de volver a autorizar el aparato no lo vuelve a tumbar.
   const generacion = useRef(0);
   const vivo = useRef(true);
@@ -63,6 +83,10 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada }: Pro
         (g) => {
           if (vivo.current && g === generacion.current) setSinAparato(true);
         },
+        // Este teléfono ya servía: «Ese enlace ya no sirve» no se guarda para cuando deje de servir, horas después.
+        () => {
+          if (vivo.current) setEnlaceSinUso(false);
+        },
       ),
     [servicioCrudo],
   );
@@ -73,22 +97,30 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada }: Pro
   }, []);
   const alSinAparato = useCallback(() => setSinAparato(true), []);
 
-  if (sinAparato) {
+  // El aparato quedó autorizado (AC-41.2, AC-41.15): sin volver a escanear nada, a la lista de nombres y el teclado de PIN.
+  const alAutorizar = () => {
+    generacion.current += 1;
+    soltarEnlace(false);
+    setSinAparato(false);
+    setMotivo(null);
+    setCiclo((c) => c + 1);
+    setDentro(false);
+  };
+
+  if (enlace?.secreto) {
     return (
-      <AparatoNoAutorizado
+      <UsarEsteTelefono
+        key={enlace.secreto}
         servicio={servicioCrudo}
         slug={slug}
-        onAutorizado={() => {
-          // El dueño aprobó (AC-41.2): sin volver a escanear nada, a la lista de nombres y el teclado de PIN.
-          generacion.current += 1;
-          setSinAparato(false);
-          setMotivo(null);
-          setCiclo((c) => c + 1);
-          setDentro(false);
-        }}
+        secreto={enlace.secreto}
+        onAutorizado={alAutorizar}
+        onSeguir={() => soltarEnlace(false)}
+        onNoSirve={() => soltarEnlace(true)}
       />
     );
   }
+  if (sinAparato) return <AparatoNoAutorizado servicio={servicioCrudo} slug={slug} onAutorizado={alAutorizar} enlaceSinUso={enlaceSinUso} />;
   if (!dentro) {
     return (
       <Entrada

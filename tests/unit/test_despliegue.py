@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -359,6 +360,7 @@ def test_ci_tiene_el_job_imagen_con_el_verificar_del_brief() -> None:
         "cache-control: no-store",
         "docker build -t carta-respaldo:test deploy/respaldo",
         "docker exec carta-test uv run python scripts/predespliegue.py",
+        "python3 scripts/comprobar_cabeceras.py --local",
     ):
         assert fragmento in pasos, fragmento
     for job in ci["jobs"].values():
@@ -366,6 +368,16 @@ def test_ci_tiene_el_job_imagen_con_el_verificar_del_brief() -> None:
             assert "secrets." not in json.dumps(paso), "los jobs no usan secretos"
             if "uses" in paso:
                 assert re.fullmatch(ACCION_POR_SHA, paso["uses"]), paso["uses"]
+
+
+@pytest.mark.ac("AC-43.19")
+def test_ci_no_puede_saltarse_ni_tragarse_la_comprobacion_de_cabeceras() -> None:
+    imagen = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"]["imagen"]
+    (paso,) = [p for p in imagen["steps"] if "comprobar_cabeceras.py" in p.get("run", "")]
+    for nodo in (paso, imagen):
+        assert "continue-on-error" not in nodo and "if" not in nodo
+    assert "||" not in paso["run"] and "set +e" not in paso["run"]
+    assert paso["run"].strip().startswith("python3 scripts/comprobar_cabeceras.py --local")
 
 
 def test_ci_no_cancela_la_corrida_de_otro_evento_sobre_la_misma_punta() -> None:
@@ -515,9 +527,14 @@ def test_deploy_cada_trabajo_saca_el_commit_verificado() -> None:
 def test_deploy_exige_ci_en_verde_master_y_etiqueta_semver() -> None:
     trabajos = _deploy()["jobs"]
     assert trabajos["produccion"]["needs"] == "verificar"
-    assert trabajos["humo"]["needs"] == "produccion"
+    # `humo` baja el código del SHA que verificó `verificar` (spec 005 §8, T-4.43).
+    assert trabajos["humo"]["needs"] == ["verificar", "produccion"]
     # `:latest` en GHCR sólo se mueve si producción quedó desplegada.
     assert {"verificar", "produccion"} <= set(trabajos["publicar"]["needs"])
+    # La imagen se publica aunque `humo` salga en rojo: producción ya está sirviendo ese código.
+    assert "humo" not in trabajos["publicar"]["needs"]
+    # Con un `if`, un *Rollback* a mano (`workflow_dispatch`) podría quedarse sin humo (AC-43.19).
+    assert "if" not in trabajos["humo"]
     pasos = trabajos["verificar"]["steps"]
     (ci,) = [p for p in pasos if "actions/workflows/ci.yml/runs" in p.get("run", "")]
     assert "status=success" in ci["run"]
@@ -563,10 +580,88 @@ def test_humo_en_su_propio_trabajo_contra_la_url_de_la_variable() -> None:
     guion = _pasos(humo)
     curls = [linea for linea in guion.splitlines() if "curl " in linea]
     assert curls and all('"$URL_PRODUCCION' in linea for linea in curls), curls
-    assert "https://carta.cooking" not in guion, "la URL sale de la variable"
+    (sondas,) = [p["run"] for p in humo["steps"] if "curl " in p.get("run", "")]
+    assert "https://carta.cooking" not in sondas, "la URL sale de la variable"
     for fragmento in ('/health"', '/ready"', "content-security-policy", "strict-transport"):
         assert fragmento in guion, fragmento
     assert 'curl -sI "$URL_PRODUCCION/" | grep -i content-security-policy' in guion
+
+
+def _paso_de_cabeceras() -> str:
+    humo = _deploy()["jobs"]["humo"]
+    pasos = [p for p in humo["steps"] if "comprobar_cabeceras.py" in p.get("run", "")]
+    (paso,) = pasos
+    assert "if" not in paso, "sólo la etiqueta decide si se salta, y lo dice"
+    return str(paso["run"])
+
+
+def _correr_paso_de_cabeceras(
+    carpeta: Path, etiqueta: str, ruta: str | None = None
+) -> subprocess.CompletedProcess[str]:
+    """El paso tal cual, con las banderas que usa GitHub con `shell: bash`."""
+    guion = carpeta / "paso.sh"
+    guion.write_text(_paso_de_cabeceras(), encoding="utf-8")
+    entorno = {"PATH": ruta or os.environ["PATH"], "ETIQUETA": etiqueta}
+    return subprocess.run(
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", str(guion)],
+        cwd=carpeta,
+        env=entorno,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+@pytest.mark.ac("AC-43.18")
+def test_deploy_comprueba_las_cabeceras_de_las_dos_direcciones(tmp_path: Path) -> None:
+    pasos = _deploy()["jobs"]["humo"]["steps"]
+    posiciones = {
+        "checkout": next(i for i, p in enumerate(pasos) if "uses" in p),
+        "cabeceras": next(
+            i for i, p in enumerate(pasos) if "comprobar_cabeceras" in p.get("run", "")
+        ),
+    }
+    assert posiciones["checkout"] < posiciones["cabeceras"], "sin el código no hay guion"
+    falso = tmp_path / "bin"
+    falso.mkdir()
+    (falso / "python3").write_text('#!/bin/sh\necho "$@"\nexit 7\n', encoding="utf-8")
+    (falso / "python3").chmod(0o755)
+    hecho = _correr_paso_de_cabeceras(tmp_path, "v0.3.0", f"{falso}:{os.environ['PATH']}")
+    assert hecho.returncode == 7, "el rojo del guion es el rojo del paso"
+    assert hecho.stdout.split() == [
+        "scripts/comprobar_cabeceras.py",
+        "--carta",
+        "https://carta.cooking",
+        "--panel",
+        "https://panel.carta.cooking",
+    ]
+
+
+@pytest.mark.ac("AC-43.19")
+@pytest.mark.parametrize("etiqueta", ["v0.1.0", "v0.1.9", "v0.2.0", "v0.2.7", "v0.2.0-rc.1"])
+def test_deploy_salta_las_cabeceras_solo_en_las_versiones_de_antes(
+    tmp_path: Path, etiqueta: str
+) -> None:
+    """Un *Rollback* a una versión sin el guion no puede salir en rojo por eso."""
+    hecho = _correr_paso_de_cabeceras(tmp_path, etiqueta)
+    assert hecho.returncode == 0, hecho.stderr
+    assert "es anterior a esta comprobación" in hecho.stdout
+
+
+@pytest.mark.ac("AC-43.19")
+@pytest.mark.parametrize(
+    "etiqueta", ["v0.3.0", "v0.3.1", "v0.10.0", "v0.20.0", "v1.0.0", "v1.2.0", "v10.1.0", ""]
+)
+def test_deploy_sin_el_guion_sale_en_rojo(tmp_path: Path, etiqueta: str) -> None:
+    """La lista de etiquetas que se saltan es cerrada: fuera de ella, sin archivo no hay verde."""
+    hecho = _correr_paso_de_cabeceras(tmp_path, etiqueta)
+    assert hecho.returncode != 0, hecho.stdout
+    assert "es anterior" not in hecho.stdout
+
+
+def test_deploy_la_lista_de_etiquetas_que_se_saltan_es_cerrada() -> None:
+    patrones = re.findall(r"^\s*(v\S*)\)\s*$", _paso_de_cabeceras(), re.M)
+    assert patrones == ["v0.1.*|v0.2.*"]
 
 
 def test_publicar_sube_la_imagen_a_ghcr_con_la_etiqueta_y_latest() -> None:
@@ -965,14 +1060,17 @@ MOMENTOS = {
 
 @pytest.mark.parametrize("momento", MOMENTOS)
 @pytest.mark.parametrize("autorizada", [True, False])
+@pytest.mark.parametrize("ventana_de_google", ["200", "403", "000"])
 def test_comprobar_paneles_pregunta_donde_vive_el_panel(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     momento: str,
     autorizada: bool,
+    ventana_de_google: str,
 ) -> None:
     """T-4.39: con la carta redirigiendo `/admin`, el guion decía «no encontré la llave» y nadie
-    vigilaba la restricción. La red es de mentira."""
+    vigilaba la restricción. Y del 16 al 25 de diciembre de 2026 dijo «RESTRINGIDA» de una llave
+    que tampoco dejaba entrar con Google. La red es de mentira."""
     ruta = RAIZ / "docs" / "plan" / "seguridad" / "comprobar_paneles.py"
     especificacion = importlib.util.spec_from_file_location("comprobar_paneles", ruta)
     assert especificacion is not None and especificacion.loader is not None
@@ -985,11 +1083,14 @@ def test_comprobar_paneles_pregunta_donde_vive_el_panel(
     monkeypatch.setattr(guion, "SITIOS", guion.SITIOS[1:])
     llave = "AI" + "za" + "x" * 35  # de mitades: ninguna llave entera en el repositorio
     vive = "carta.cooking" if momento == "antes" else "panel.carta.cooking"
-    dominios = ["panel.carta.cooking", *(["carta.cooking"] if autorizada else [])]
+    acceso = "carta-de-mentira.firebaseapp.com"
+    dominios = [acceso, "panel.carta.cooking", *(["carta.cooking"] if autorizada else [])]
 
     def curl(url: str, *args: str) -> tuple[str, str]:
         if "googleapis.com" in url:
             assert url.endswith(f"key={llave}")
+            if args == ("-H", f"Referer: https://{acceso}/"):
+                return ventana_de_google, ""
             propia = args == ("-H", f"Referer: https://{vive}/")
             return ("200", json.dumps({"authorizedDomains": dominios})) if propia else ("403", "")
         host, _, camino = url.removeprefix("https://").partition("/")
@@ -1006,6 +1107,10 @@ def test_comprobar_paneles_pregunta_donde_vive_el_panel(
     salida = capsys.readouterr().out
     assert f"   {vive}: " in salida and "→ RESTRINGIDA\n" in salida
     assert ("sigue autorizada para entrar" in salida) == (momento == "despues" and autorizada)
+    assert (f"NADIE PUEDE ENTRAR CON GOOGLE: falta «{acceso}/*»" in salida) == (
+        ventana_de_google == "403"
+    )
+    assert ("no se pudo comprobar (000)" in salida) == (ventana_de_google == "000")
     assert llave not in salida
 
 
