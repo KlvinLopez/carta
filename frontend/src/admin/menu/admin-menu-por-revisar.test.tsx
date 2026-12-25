@@ -1,0 +1,227 @@
+// T-4.84: la lista de lo ya publicado que nombra un alérgeno sin marcar o que se contradice (Spec 009, AC-47.9, .10, .11, .21).
+import { screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ErrorApi } from '../../compartido/http';
+import { platilloDe } from '../../mocks/servicioMenuSimulado';
+import { PLATILLOS_A_LA_VISTA } from './PorRevisar';
+import type { Platillo } from './tipos';
+import { ESPERA_TRAS_CAMBIO_MS } from './useToquePegado';
+import { montarMenu } from './utilesPrueba';
+
+let adelanto = 0;
+beforeEach(() => {
+  adelanto = 0;
+  const real = performance.now.bind(performance);
+  vi.spyOn(performance, 'now').mockImplementation(() => real() + adelanto);
+});
+afterEach(() => vi.restoreAllMocks());
+const pasaUnRato = () => void (adelanto += ESPERA_TRAS_CAMBIO_MS);
+
+const ESQUITES: Partial<Platillo> = { nombre: 'Esquites', descripcion: 'Con mayonesa' };
+const SOPA: Partial<Platillo> = { nombre: 'Sopa', descripcion: 'Con queso panela y crema' };
+
+async function montar(...parches: Partial<Platillo>[]) {
+  const m = montarMenu({ platillos: parches.map((p, i) => platilloDe(i + 1, p)) });
+  await screen.findByRole('heading', { name: /^Tacos/ });
+  pasaUnRato();
+  return m;
+}
+const lista = () => screen.queryByRole('list', { name: 'Platillos por revisar' });
+const nombres = () => (lista() ? within(lista()!).getAllByRole('heading', { level: 3 }).map((h) => h.textContent) : []);
+const boton = (nombre: string) => screen.getByRole('button', { name: nombre });
+const cambios = (m: Awaited<ReturnType<typeof montar>>) => m.sim.llamadasDe('cambiarPlatillo').map((l) => l.argumentos);
+const CIERRE =
+  'Ya no quedan palabras por revisar. Tu carta no dice todo: pregunta en la cocina por los moles, las salsas y los empanizados.';
+
+describe('T-4.84 · lo publicado que falta revisar', () => {
+  // @ac AC-47.9
+  it('dice cuáles y por qué, una pregunta por alérgeno, y nada cambia hasta tocar', async () => {
+    const m = await montar(ESQUITES, SOPA, { nombre: 'Agua' }, { ...ESQUITES, nombre: 'De baja', activo: false });
+    expect(screen.getByRole('heading', { name: 'Revisa los alérgenos de 2 platillos' })).toBeInTheDocument();
+    expect(nombres()).toEqual(['Esquites', 'Sopa']);
+    expect(lista()).toHaveTextContent('Dice "mayonesa" y no tiene marcado Huevo.');
+    expect(lista()).toHaveTextContent('Dice "queso", "panela" y "crema" y no tiene marcado Lácteos.');
+    expect(within(lista()!).getAllByRole('button', { name: /^Marcar / })).toHaveLength(2);
+    expect(cambios(m)).toEqual([]);
+  });
+
+  // @ac AC-47.9
+  it('«Marcar» marca ése y sólo ése; «No lo lleva» guarda la respuesta', async () => {
+    const m = await montar(ESQUITES, SOPA);
+    await m.u.click(boton('Marcar Huevo: Esquites'));
+    await waitFor(() => expect(nombres()).toEqual(['Sopa']));
+    pasaUnRato();
+    await m.u.click(boton('No lo lleva Lácteos: Sopa'));
+    await waitFor(() => expect(lista()).toBeNull());
+    const [[, uno], [, dos]] = cambios(m) as [[string, unknown], [string, Record<string, unknown>]];
+    expect(uno).toEqual({ alergenos: ['huevo'] });
+    expect(Object.keys(dos)).toEqual(['no_lo_lleva']);
+  });
+
+  // @ac AC-47.9
+  it('al irse una, el toque pegado no contesta la que quedó en su lugar', async () => {
+    const m = await montar(ESQUITES, SOPA);
+    await m.u.click(boton('Marcar Huevo: Esquites'));
+    await waitFor(() => expect(nombres()).toEqual(['Sopa']));
+    await m.u.click(boton('Marcar Lácteos: Sopa'));
+    expect(cambios(m)).toHaveLength(1);
+  });
+
+  // @ac AC-47.9
+  it('con muchos enseña unos y el resto a un toque', async () => {
+    const m = await montar(...Array.from({ length: 8 }, (_, i) => ({ ...ESQUITES, nombre: `Esquites ${i + 1}` })));
+    expect(nombres()).toHaveLength(PLATILLOS_A_LA_VISTA);
+    await m.u.click(boton('Ver 3 platillos más'));
+    expect(nombres()).toHaveLength(8);
+  });
+
+  // @ac AC-47.9
+  it('si no se pudo, lo dice y la pregunta se queda', async () => {
+    const m = await montar(ESQUITES);
+    m.sim.fallar('cambiarPlatillo', new ErrorApi(0, 'SIN_RED', 'No hay conexión.'));
+    await m.u.click(boton('Marcar Huevo: Esquites'));
+    expect(await within(lista()!).findByRole('alert')).toHaveTextContent('No hay conexión.');
+    pasaUnRato();
+    await m.u.click(boton('Marcar Huevo: Esquites'));
+    await waitFor(() => expect(lista()).toBeNull());
+  });
+
+  // @ac AC-47.9
+  it('si el platillo cambió en otra pantalla, la respuesta no se escribe sobre otra cosa', async () => {
+    const m = await montar(ESQUITES);
+    m.sim.platillos[0]!.descripcion = 'Con queso';
+    await m.u.click(boton('No lo lleva Huevo: Esquites'));
+    expect(await within(lista()!).findByRole('alert')).toHaveTextContent('cambió en otra pantalla');
+    expect(lista()).toHaveTextContent('Dice "queso" y no tiene marcado Lácteos.');
+    expect(cambios(m)).toEqual([]);
+  });
+
+  // @ac AC-47.9
+  it('no borra lo que otra pantalla marcó entretanto', async () => {
+    const m = await montar(ESQUITES);
+    m.sim.platillos[0]!.alergenos = ['cacahuate'];
+    await m.u.click(boton('Marcar Huevo: Esquites'));
+    await waitFor(() => expect(cambios(m)).toHaveLength(1));
+    expect(cambios(m)[0]![1]).toEqual({ alergenos: ['cacahuate', 'huevo'] });
+  });
+});
+
+describe('T-4.84 · al terminar', () => {
+  // @ac AC-47.10
+  it('queda el aviso de lo que la carta no dice', async () => {
+    const m = await montar(ESQUITES);
+    await m.u.click(boton('No lo lleva Huevo: Esquites'));
+    expect(await screen.findByText(CIERRE)).toHaveFocus();
+  });
+
+  // @ac AC-47.10
+  it('quien nunca tuvo pendientes no lo ve', async () => {
+    await montar({ nombre: 'Agua' });
+    expect(screen.queryByText(CIERRE)).not.toBeInTheDocument();
+    expect(lista()).toBeNull();
+  });
+});
+
+describe('T-4.84 · lo que se contradice, en la lista', () => {
+  // @ac AC-47.11
+  it('«Marcar» en uno vegano no marca: pide escoger', async () => {
+    const m = await montar({ ...ESQUITES, etiquetas: ['vegano'] });
+    await m.u.click(boton('Marcar Huevo: Esquites'));
+    expect(cambios(m)).toEqual([]);
+    expect(lista()).toHaveTextContent('Dice "mayonesa" y tiene la etiqueta «Vegano». ¿Qué es cierto?');
+    // Un doble toque en «Marcar» cae donde ahora está «Lleva huevo».
+    await m.u.click(boton('Lleva huevo: Esquites'));
+    expect(cambios(m)).toEqual([]);
+    pasaUnRato();
+    await m.u.click(boton('Lleva huevo: Esquites'));
+    await waitFor(() => expect(cambios(m)).toHaveLength(1));
+    expect(cambios(m)[0]![1]).toEqual({ alergenos: ['huevo'], etiquetas: [] });
+  });
+
+  // @ac AC-47.11
+  it('lo publicado que ya se contradice también sale', async () => {
+    const m = await montar({ nombre: 'Tlayuda', alergenos: ['lacteos'], etiquetas: ['vegano'] });
+    expect(lista()).toHaveTextContent('Está marcado Lácteos y tiene la etiqueta «Vegano». ¿Qué es cierto?');
+    await m.u.click(boton('Es vegano: Tlayuda'));
+    await waitFor(() => expect(cambios(m)).toHaveLength(1));
+    expect(cambios(m)[0]![1]).toEqual({ alergenos: [] });
+  });
+});
+
+describe('T-4.84 · marcar agotado no se detiene por nada de esto', () => {
+  // @ac AC-47.21
+  it('un platillo por revisar y que se contradice se marca agotado de un toque', async () => {
+    const m = await montar({ ...ESQUITES, etiquetas: ['vegano'], alergenos: ['lacteos'] });
+    await m.u.click(screen.getByRole('switch', { name: /Disponible.*Esquites|Esquites.*Disponible/ }));
+    await waitFor(() => expect(cambios(m)).toHaveLength(1));
+    expect(cambios(m)[0]![1]).toEqual({ disponible: false });
+  });
+
+  // @ac AC-47.21
+  it('con una respuesta en camino también, y ninguna de las dos pisa a la otra', async () => {
+    const m = await montar(ESQUITES);
+    const real = m.sim.servicio.cambiarPlatillo;
+    const sueltas: (() => void)[] = [];
+    m.sim.servicio.cambiarPlatillo = async (id, datos, signal) => {
+      const respuesta = await real(id, datos, signal);
+      await new Promise<void>((ok) => sueltas.push(ok));
+      return respuesta;
+    };
+    await m.u.click(screen.getByRole('switch', { name: /Disponible.*Esquites|Esquites.*Disponible/ }));
+    expect(sueltas).toHaveLength(1);
+    // La respuesta espera a que termine lo del agotado: lo dice, y no se pierde.
+    await m.u.click(boton('Marcar Huevo: Esquites'));
+    expect(await within(lista()!).findByRole('alert')).toHaveTextContent('Espera un momento');
+    sueltas.shift()!();
+    await waitFor(() => expect(screen.getByRole('switch', { name: /Disponible/ })).toBeEnabled());
+    pasaUnRato();
+    await m.u.click(boton('Marcar Huevo: Esquites'));
+    await waitFor(() => expect(sueltas).toHaveLength(1));
+    // Al revés: con la respuesta del alérgeno en camino, «Disponible» sale de inmediato.
+    await m.u.click(screen.getByRole('switch', { name: /Disponible/ }));
+    await waitFor(() => expect(sueltas).toHaveLength(2));
+    sueltas.shift()!();
+    await waitFor(() => expect(lista()).toBeNull());
+    sueltas.shift()!();
+    await waitFor(() => expect(screen.getByRole('switch', { name: /Disponible/ })).toBeEnabled());
+    expect(screen.getByRole('switch', { name: /Disponible/ })).toBeChecked();
+    expect(lista()).toBeNull();
+  });
+
+  // @ac AC-47.21
+  it('la respuesta de «Disponible» que salió antes no regresa la marca que se acaba de poner', async () => {
+    const m = await montar(ESQUITES);
+    const { cambiarPlatillo, listarPlatillos } = m.sim.servicio;
+    const soltar: Record<string, () => void> = {};
+    const espera = (que: string) => new Promise<void>((ok) => (soltar[que] = ok));
+    m.sim.servicio.listarPlatillos = async (...a) => {
+      await espera('relectura');
+      return listarPlatillos(...a);
+    };
+    m.sim.servicio.cambiarPlatillo = async (id, datos, signal) => {
+      const respuesta = await cambiarPlatillo(id, datos, signal);
+      if ('disponible' in datos) await espera('disponible');
+      return respuesta;
+    };
+    await m.u.click(boton('Marcar Huevo: Esquites'));
+    await m.u.click(screen.getByRole('switch', { name: /Disponible/ }));
+    await waitFor(() => expect(cambios(m)).toHaveLength(1));
+    soltar.relectura!();
+    await waitFor(() => expect(lista()).toBeNull());
+    soltar.disponible!();
+    await waitFor(() => expect(screen.getByRole('switch', { name: /Disponible/ })).toBeEnabled());
+    expect(lista()).toBeNull();
+    expect(screen.getByRole('switch', { name: /Disponible/ })).not.toBeChecked();
+  });
+
+  // @ac AC-47.21
+  it('buscando un platillo la lista no estorba, y al borrar la búsqueda vuelve', async () => {
+    const m = await montar(ESQUITES, SOPA);
+    const busqueda = screen.getByRole('searchbox');
+    await m.u.type(busqueda, 'sopa');
+    expect(lista()).toBeNull();
+    await m.u.clear(busqueda);
+    expect(nombres()).toEqual(['Esquites', 'Sopa']);
+  });
+});

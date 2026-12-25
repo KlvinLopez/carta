@@ -12,7 +12,8 @@
  * antes de contar, y en ella ningún elemento nació del texto. Al final, nada se ejecutó y la política no avisó de nada.
  *
  * Los campos salen de `src/mocks/openapi.json`: uno de texto que nadie clasificó en `CAMPOS`, o que ninguna pantalla
- * enseñó, es rojo. Los que no se guardan se prueban al revés: la API rechaza el texto.
+ * enseñó, es rojo. Los que no se guardan se prueban al revés: la API rechaza el texto. Los que se guardan y ninguna
+ * pantalla enseña (`CALLADO`), también: vuelven tal cual al panel, no están escritos en su página y no salen en la carta.
  *
  * Control: con la nota pintada como marcado (`dangerouslySetInnerHTML`), estas mismas comprobaciones la ven.
  */
@@ -28,7 +29,7 @@ import { DE_GOOGLE_CODIGO } from './google.mjs';
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 57;
+const PASOS = 58;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -77,7 +78,10 @@ const CONTESTA_IGUAL = { acuse: 204 };
 const no = (que) => ({ no: que });
 const SUSCRIPCION = { destino: no('suscripcion'), p256dh: no('suscripcion'), auth: no('suscripcion') };
 const PRECIO = no('precio');
-const PLATILLO = { nombre: 'platillo', descripcion: 'descripcion', 'alergenos[]': 'alergeno', 'etiquetas[]': 'etiqueta', precio: PRECIO };
+/** Lo que el dueño contestó «No lo lleva» (T-4.84): se guarda para no volver a preguntarle y es sólo del panel (AC-47.7). */
+const CALLADO = imagen('nl');
+const RESPUESTAS = { 'no_lo_lleva[].alergeno': { callado: true }, 'no_lo_lleva[].trozo': { callado: true } };
+const PLATILLO = { nombre: 'platillo', descripcion: 'descripcion', 'alergenos[]': 'alergeno', 'etiquetas[]': 'etiqueta', precio: PRECIO, ...RESPUESTAS };
 
 /** Cada campo de texto libre que la API recibe: el texto que lo prueba, o por qué no hay nada que pintar. */
 const CAMPOS = {
@@ -111,6 +115,7 @@ const CAMPOS = {
     'categorias[].platillos[].variantes[].nombre': 'varianteDelPdf',
     'categorias[].platillos[].precio': PRECIO,
     'categorias[].platillos[].variantes[].precio': PRECIO,
+    ...RESPUESTAS,
   },
   [`POST ${R}/{rid}/personal`]: { nombre: 'persona' },
   [`POST ${R}/{rid}/platillos`]: PLATILLO,
@@ -282,7 +287,7 @@ async function main() {
     const personaId = sql(`select id from personal_restaurante where nombre = 'Marisol' and restaurante_id = '${rid}'`);
     await admin('PATCH', `/personal/${personaId}`, { nombre: TEXTOS.persona });
     const categoria = await admin('POST', `/restaurantes/${rid}/categorias`, { nombre: TEXTOS.categoria });
-    const platillo = await admin('POST', `/restaurantes/${rid}/platillos`, { categoria_id: categoria.id, nombre: TEXTOS.platillo, descripcion: TEXTOS.descripcion, precio: 145, alergenos: [TEXTOS.alergeno], etiquetas: [TEXTOS.etiqueta] });
+    const platillo = await admin('POST', `/restaurantes/${rid}/platillos`, { categoria_id: categoria.id, nombre: TEXTOS.platillo, descripcion: TEXTOS.descripcion, precio: 145, alergenos: [TEXTOS.alergeno], etiquetas: [TEXTOS.etiqueta], no_lo_lleva: [{ alergeno: CALLADO, trozo: CALLADO }] });
     const otro = await admin('POST', '/restaurantes', { nombre: TEXTOS.otroRestaurante, direccion: TEXTOS.direccion, telefono: TEXTOS.telefono });
     // El PDF: lo que el modelo devolvería, ya guardado como borrador en la importación de la semilla.
     const importacion = sql(`select id from importacion_menu where restaurante_id = '${rid}' order by creado_en desc limit 1`);
@@ -310,7 +315,7 @@ async function main() {
     sql(`update importacion_menu set resultado = $txt$${JSON.stringify(borrador)}$txt$::jsonb where id = '${importacion}'`);
     // Se confirma antes de que nadie lea la carta (cada worker guarda el menú hasta 30 s) y vuelve a quedar por revisar,
     // para mirar también esa pantalla.
-    await admin('POST', `/restaurantes/${rid}/importaciones/${importacion}/confirmar`, borrador);
+    await admin('POST', `/restaurantes/${rid}/importaciones/${importacion}/confirmar`, { ...borrador, no_lo_lleva: [{ categoria: 0, platillo: 0, alergeno: CALLADO, trozo: CALLADO }] });
     sql(`update importacion_menu set estado = 'listo', confirmado_en = null where id = '${importacion}'`);
 
     const sala = await PersonalDeGuion.entrar(servidor, { persona: TEXTOS.persona, aparato: TEXTOS.aparato });
@@ -483,6 +488,17 @@ async function main() {
     await mirar('el menú', duena, ['restaurante', 'categoria', 'platillo', 'categoriaDelPdf', 'platilloDelPdf']);
     await duena.getByRole('button', { name: /^Editar Mole </ }).click();
     await mirar('editar un platillo', duena, ['platillo', 'descripcion', 'alergeno', 'etiqueta']);
+    {
+      const contestados = (await admin('GET', `/restaurantes/${rid}/platillos?limit=100`)).filter((p) => p.no_lo_lleva.some((x) => x.alergeno === CALLADO && x.trozo === CALLADO)).map((p) => p.nombre);
+      const escrito = await duena.evaluate((texto) => document.documentElement.innerHTML.includes(texto) || document.body.textContent.includes(texto), CALLADO);
+      const deLaCarta = await comensal.evaluate(async (rutas) => (await Promise.all(rutas.map(async (ruta) => (await fetch(`/api/v1/p${ruta}`)).text()))).join(' '), [`/menu/${SLUG}`, `/platillos/${platillo.id}`]);
+      // @ac AC-47.7
+      comprobar(
+        'lo que el dueño contestó «No lo lleva» vuelve tal cual al panel, no se pinta y no sale en la carta',
+        contestados.length === 2 && !escrito && deLaCarta.includes('Mole <img') && !/no_lo_lleva|src=nl/.test(deLaCarta),
+        `${contestados.length} platillos${escrito ? '; está escrito en la página del panel' : ''}`,
+      );
+    }
     await duena.keyboard.press('Escape');
 
     await duena.goto(`${origenPanel}/admin/personal`);

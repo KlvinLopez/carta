@@ -18,7 +18,7 @@ describe('editor de platillo en hoja inferior (AC-16.1, AC-16.2)', () => {
     await u.click(screen.getByRole('button', { name: 'Agregar platillo' }));
     const h = await screen.findByRole('dialog', { name: 'Nuevo platillo' });
     await u.type(within(h).getByRole('textbox', { name: 'Nombre' }), '  Gringa ');
-    await u.type(within(h).getByRole('textbox', { name: 'Descripción' }), 'Con queso');
+    await u.type(within(h).getByRole('textbox', { name: 'Descripción' }), 'Con cebolla');
     await u.type(within(h).getByRole('textbox', { name: 'Precio' }), '$85,50');
     await u.selectOptions(within(h).getByRole('combobox', { name: 'Categoría' }), 'Tacos');
     await u.type(within(h).getByRole('textbox', { name: 'Alérgenos' }), 'lácteos{Enter}');
@@ -30,7 +30,7 @@ describe('editor de platillo en hoja inferior (AC-16.1, AC-16.2)', () => {
     expect(rid).toBe('11111111-1111-4111-8111-111111111111');
     expect(cuerpo).toEqual({
       nombre: 'Gringa',
-      descripcion: 'Con queso',
+      descripcion: 'Con cebolla',
       precio: 85.5,
       categoria_id: uuid(1),
       alergenos: ['lacteos'],

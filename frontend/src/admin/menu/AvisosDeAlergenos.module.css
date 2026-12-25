@@ -1,0 +1,129 @@
+/* Lo que el panel marcó por lo que dice el texto, lo que se contradice y la lista de lo ya publicado (Spec 009). */
+.avisos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Sin avisos no ocupa: `display: none` lo sacaría del árbol de accesibilidad y el primer aviso no se anunciaría. */
+.avisos:empty {
+  margin-top: calc(var(--esp-4) * -1);
+}
+
+.avisos:focus {
+  outline: none;
+}
+
+.aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2) var(--esp-3);
+  min-width: 0;
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--aviso-tenue);
+  color: var(--carbon);
+}
+
+.choque {
+  background: var(--error-tenue);
+}
+
+.texto {
+  flex: 1 1 160px;
+  min-width: 0;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.choque .texto {
+  flex-basis: 100%;
+}
+
+.botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+}
+
+/* ── Lo ya publicado ──────────────────────────────────────────────────────────────────── */
+.porRevisar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  min-width: 0;
+  padding: var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--aviso-tenue);
+  color: var(--carbon);
+}
+
+.titulo {
+  font-size: 1.375rem;
+  line-height: 1.2;
+}
+
+.titulo:focus {
+  outline: none;
+}
+
+.ayuda {
+  font-size: 0.875rem;
+  color: var(--carbon-suave);
+}
+
+.platillos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.platillo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  min-width: 0;
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  box-shadow: var(--sombra-suave);
+}
+
+.nombre {
+  font-size: 1.125rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.pregunta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--esp-2);
+  min-width: 0;
+}
+
+.pregunta .texto {
+  flex: none;
+  max-width: 100%;
+}
+
+.fallo {
+  font-size: 0.875rem;
+  color: var(--error);
+}
+
+.cerrado {
+  padding: var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--exito-tenue);
+  color: var(--carbon);
+  font-size: 0.9375rem;
+}

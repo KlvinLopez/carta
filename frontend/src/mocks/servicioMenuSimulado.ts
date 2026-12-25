@@ -23,6 +23,7 @@ export function platilloDe(n: number, parche: Partial<Platillo> = {}): Platillo 
     categoria_id: uuid(1),
     alergenos: [],
     etiquetas: [],
+    no_lo_lleva: [],
     calorias: null,
     nivel_picante: 0,
     destacado: false,
@@ -93,7 +94,12 @@ export function crearServicioMenuSimulado(opciones: OpcionesMenuSimulado = {}) {
     if (!p) throw new ErrorApi(404, 'NO_ENCONTRADO', 'No encontramos ese platillo.');
     return p;
   };
-  const copia = (p: Platillo): Platillo => ({ ...p, alergenos: [...p.alergenos], etiquetas: [...p.etiquetas] });
+  const copia = (p: Platillo): Platillo => ({
+    ...p,
+    alergenos: [...p.alergenos],
+    etiquetas: [...p.etiquetas],
+    ...(p.no_lo_lleva ? { no_lo_lleva: p.no_lo_lleva.map((r) => ({ ...r })) } : {}),
+  });
   const repetido = (nombre: string, salvoId?: string) =>
     platillos.some((p) => p.activo && p.id !== salvoId && p.nombre.trim().toLowerCase() === nombre.trim().toLowerCase());
 
@@ -128,6 +134,7 @@ export function crearServicioMenuSimulado(opciones: OpcionesMenuSimulado = {}) {
         categoria_id: datos.categoria_id ?? null,
         alergenos: datos.alergenos ?? [],
         etiquetas: datos.etiquetas ?? [],
+        no_lo_lleva: datos.no_lo_lleva ?? [],
         orden: enCategoria.length + 1,
       });
       platillos.push(nuevo);

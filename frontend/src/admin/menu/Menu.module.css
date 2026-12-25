@@ -453,6 +453,7 @@
   flex-direction: column;
   gap: var(--esp-4);
   padding-bottom: var(--esp-2);
+  overflow-anchor: none; /* el editor compensa solo lo que entra encima de «Guardar» */
 }
 
 .selector {

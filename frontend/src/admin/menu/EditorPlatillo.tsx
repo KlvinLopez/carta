@@ -1,15 +1,31 @@
-import { lazy, Suspense, useId, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type FormEvent } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import { HojaInferior } from '../../compartido/componentes/HojaInferior';
 import { ErrorApi } from '../../compartido/http';
 import { leerPrecio } from '../alta/borrador';
+import { TOPES } from '../alta/tipos';
 import { AreaTexto, Campo } from '../alta/Campo';
 import { confirmarPendiente, EditorChips, SIN_PENDIENTE } from '../alta/EditorChips';
+import { AvisosDeAlergenos } from './AvisosDeAlergenos';
+import {
+  cambiarAlergenos,
+  contradicciones,
+  esDelDueno,
+  mismasRespuestas,
+  quedaElAlergeno,
+  quedaLaEtiqueta,
+  respuestasPorGuardar,
+  revisar,
+  sinResolver,
+  type Marcas,
+} from './loEscrito';
 import c from './Menu.module.css';
 import alta from '../alta/Alta.module.css';
+import { nombreDeClave } from '../../comensal/menu/filtros';
 import { Miniatura } from './Miniatura';
 import { TOPES_MENU, type CambiosPlatillo, type Categoria, type Platillo, type PlatilloNuevo } from './tipos';
+import { useToquePegado } from './useToquePegado';
 
 // El recorte y la guía sólo se descargan al tocar «Agregar foto».
 const PasoFoto = lazy(() => import('./PasoFoto'));
@@ -46,10 +62,21 @@ export function erroresDeApi(error: unknown): Errores {
 
 const mismos = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+/** Dónde estaban los botones al tocarlos, y hasta cuándo sirve: el toque de un teléfono sale del campo después de levantar el dedo. */
+interface Ancla {
+  arriba: number;
+  hasta: number;
+}
+const ANCLA_MS = 1000;
+
 /**
- * Editor de platillo en hoja inferior (US-16): nombre, descripción, precio, categoría, alérgenos y
- * etiquetas (los chips del asistente de alta) y la foto. `platillo = null` crea uno nuevo. El precio se
+ * Editor de platillo en hoja inferior (US-16): nombre, descripción, precio, categoría, la foto, alérgenos y
+ * etiquetas (los chips del asistente de alta). `platillo = null` crea uno nuevo. El precio se
  * teclea como texto y se valida aquí y en el servidor; nunca viaja otra cosa que lo que escribe el operador.
+ *
+ * Al salir de un campo marca los alérgenos que el texto nombra (Spec 009; las reglas, en `loEscrito.ts`). Los chips y sus
+ * avisos van al final, encima de «Guardar»: lo que el panel marcó se ve antes de tocarlo. **Un toque no guarda una marca que no estaba a
+ * la vista cuando empezó** (AC-47.20), ni lo que se contradice (AC-47.11).
  */
 export function EditorPlatillo({
   platillo,
@@ -63,7 +90,8 @@ export function EditorPlatillo({
   platillo: Platillo | null;
   categorias: Categoria[];
   categoriaInicial: string | null;
-  alGuardar: (datos: PlatilloNuevo | CambiosPlatillo) => Promise<void>;
+  /** `abierto` es el platillo como estaba al abrir el editor. */
+  alGuardar: (datos: PlatilloNuevo | CambiosPlatillo, abierto: Platillo | null) => Promise<void>;
   alSubirFoto: (archivo: Blob, nombre: string) => Promise<void>;
   alQuitarFoto: () => Promise<void>;
   alCerrar: () => void;
@@ -79,7 +107,11 @@ export function EditorPlatillo({
   const [descripcion, setDescripcion] = useState(platillo?.descripcion ?? '');
   const [precio, setPrecio] = useState(platillo ? String(platillo.precio).replace('.', ',') : '');
   const [categoria, setCategoria] = useState(platillo ? (platillo.categoria_id ?? '') : (categoriaInicial ?? ''));
-  const [alergenos, setAlergenos] = useState<string[]>(platillo?.alergenos ?? []);
+  const [marcas, setMarcas] = useState<Marcas>({
+    alergenos: platillo?.alergenos ?? [],
+    puestas: [],
+    noLoLleva: platillo?.no_lo_lleva ?? [],
+  });
   const [etiquetas, setEtiquetas] = useState<string[]>(platillo?.etiquetas ?? []);
   // Lo escrito sin «Agregar» vive aquí, por encima de `vista`: ir a la foto o a «¿Descartar?» desmonta el formulario.
   const [alergenoEscrito, setAlergenoEscrito] = useState(SIN_PENDIENTE);
@@ -87,14 +119,57 @@ export function EditorPlatillo({
   const [errores, setErrores] = useState<Errores>({});
   const [guardando, setGuardando] = useState(false);
 
+  const textos = [nombre, descripcion];
+  const choques = contradicciones(marcas.alergenos, etiquetas);
+  /** El último intento de guardar se detuvo para enseñar los avisos. Un objeto por intento: se vuelve a llevar el foco. */
+  const [detenido, setDetenido] = useState<{ conTeclado: boolean } | null>(null);
+  /** Las marcas del panel que estaban en la pantalla al empezar a tocar los botones, o que ya se enseñaron al intentar guardar. */
+  const vistas = useRef(new Set<string>());
+  const refBotones = useRef<HTMLDivElement>(null);
+  const refAvisos = useRef<HTMLUListElement>(null);
+  const ancla = useRef<Ancla | null>(null);
+  // Qué avisos hay: cuando cambian, los botones se mueven o hacen otra cosa.
+  const avisos = [...marcas.puestas.map((p) => p.alergeno), ...choques.flatMap((x) => ['choque', x.alergeno, ...x.etiquetas])].join(' ');
+  const pegado = useToquePegado(avisos);
+
+  function fijarBotones() {
+    if (refBotones.current) ancla.current = { arriba: refBotones.current.getBoundingClientRect().top, hasta: performance.now() + ANCLA_MS };
+  }
+  // Los avisos entran encima de «Guardar»: se desplaza la hoja lo mismo, y el botón no se va de debajo del dedo.
+  useLayoutEffect(() => {
+    const botones = refBotones.current;
+    if (!botones || !ancla.current || performance.now() > ancla.current.hasta) return;
+    const movido = botones.getBoundingClientRect().top - ancla.current.arriba;
+    for (let caja = botones.parentElement; movido !== 0 && caja; caja = caja.parentElement) {
+      if (caja.scrollHeight > caja.clientHeight && getComputedStyle(caja).overflowY === 'auto') {
+        caja.scrollTop += movido;
+        break;
+      }
+    }
+  }, [avisos, detenido]);
+  // Con Enter desde un campo de arriba los avisos quedan fuera de la vista, o debajo del teclado del teléfono.
+  useEffect(() => {
+    if (!detenido?.conTeclado) return;
+    refAvisos.current?.focus({ preventScroll: true });
+    refAvisos.current?.scrollIntoView?.({ block: 'center' });
+  }, [detenido]);
+
+  /** Al salir de un campo (AC-47.5). Mientras se escribe no aparece nada. */
+  function alSalirDeUnCampo(evento: FocusEvent<HTMLFormElement>) {
+    if (evento.target.matches('input, textarea, select')) setMarcas(revisar(marcas, textos));
+  }
+
   const nuevo = platillo === null;
+  const contestoAlgo = !mismasRespuestas([...marcas.noLoLleva, ...(abierto?.no_lo_lleva ?? [])], abierto?.no_lo_lleva ?? []);
   // ¿Hay algo escrito que se perdería? Se compara con lo que se abrió (o con el formulario vacío).
   const sucio =
     nombre !== (abierto?.nombre ?? '') ||
     descripcion !== (abierto?.descripcion ?? '') ||
     precio !== (abierto ? String(abierto.precio).replace('.', ',') : '') ||
     categoria !== (abierto ? (abierto.categoria_id ?? '') : (categoriaInicial ?? '')) ||
-    !mismos(alergenos, abierto?.alergenos ?? []) ||
+    // Lo que marcó el panel no lo escribió nadie: no se pregunta por descartarlo.
+    !mismos(marcas.alergenos.filter((a) => !marcas.puestas.some((p) => p.alergeno === a)), abierto?.alergenos ?? []) ||
+    contestoAlgo ||
     !mismos(etiquetas, abierto?.etiquetas ?? []) ||
     alergenoEscrito.texto.trim() !== '' ||
     etiquetaEscrita.texto.trim() !== '';
@@ -110,9 +185,15 @@ export function EditorPlatillo({
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
-    const conAlergenos = confirmarPendiente(alergenos, alergenoEscrito);
+    if (guardando) return;
+    const conAlergenos = confirmarPendiente(marcas.alergenos, alergenoEscrito);
     const conEtiquetas = confirmarPendiente(etiquetas, etiquetaEscrita);
-    setAlergenos(conAlergenos.valores);
+    const revisadas = revisar(cambiarAlergenos(marcas, conAlergenos.valores, textos), textos);
+    const estabaALaVista = revisadas.puestas.every((p) => vistas.current.has(p.alergeno));
+    vistas.current = new Set(revisadas.puestas.map((p) => p.alergeno));
+    const conTeclado = !ancla.current || performance.now() > ancla.current.hasta;
+    fijarBotones();
+    setMarcas(revisadas);
     setAlergenoEscrito(conAlergenos.pendiente);
     setEtiquetas(conEtiquetas.valores);
     setEtiquetaEscrita(conEtiquetas.pendiente);
@@ -128,16 +209,25 @@ export function EditorPlatillo({
     setErrores(problemas);
     if (Object.keys(problemas).length > 0 || valor === null) return;
     if (porCorregir) return;
+    const seContradice = contradicciones(revisadas.alergenos, conEtiquetas.valores).length > 0;
+    if (pegado() || seContradice || !estabaALaVista) return setDetenido({ conTeclado });
+    const [sinLugar] = sinResolver(textos, revisadas.alergenos, revisadas.noLoLleva);
+    if (sinLugar) {
+      const cual = nombreDeClave(sinLugar.alergeno);
+      return setErrores({ general: `Ya hay ${TOPES.sugeridos} alérgenos y falta marcar ${cual}: quita uno que no lleve.` });
+    }
+    setDetenido(null);
 
+    const respuestas = respuestasPorGuardar(revisadas);
     const completo = {
       nombre: limpio,
       descripcion: descripcion.trim() || null,
       precio: valor,
       categoria_id: categoria || null,
-      alergenos: conAlergenos.valores,
+      alergenos: revisadas.alergenos,
       etiquetas: conEtiquetas.valores,
     };
-    let datos: PlatilloNuevo | CambiosPlatillo = completo;
+    let datos: PlatilloNuevo | CambiosPlatillo = respuestas.length > 0 ? { ...completo, no_lo_lleva: respuestas } : completo;
     if (abierto) {
       // Sólo viajan los campos que cambiaron: un PATCH nunca pisa lo que otro editó mientras tanto.
       const cambios: CambiosPlatillo = {};
@@ -147,6 +237,8 @@ export function EditorPlatillo({
       if (completo.categoria_id !== (abierto.categoria_id ?? null)) cambios.categoria_id = completo.categoria_id;
       if (!mismos(completo.alergenos, abierto.alergenos)) cambios.alergenos = completo.alergenos;
       if (!mismos(completo.etiquetas, abierto.etiquetas)) cambios.etiquetas = completo.etiquetas;
+      // Un servidor que no las manda tampoco las acepta (la versión anterior, tras una marcha atrás).
+      if (abierto.no_lo_lleva && !mismasRespuestas(respuestas, abierto.no_lo_lleva)) cambios.no_lo_lleva = respuestas;
       if (Object.keys(cambios).length === 0) {
         alCerrar();
         return;
@@ -155,7 +247,7 @@ export function EditorPlatillo({
     }
     setGuardando(true);
     try {
-      await alGuardar(datos);
+      await alGuardar(datos, abierto);
       alCerrar();
     } catch (error) {
       setErrores(erroresDeApi(error));
@@ -199,7 +291,7 @@ export function EditorPlatillo({
           />
         </Suspense>
       ) : (
-        <form className={c.formulario} onSubmit={(ev) => void enviar(ev)} noValidate>
+        <form className={c.formulario} onSubmit={(ev) => void enviar(ev)} onBlur={alSalirDeUnCampo} noValidate>
           <Campo
             etiqueta="Nombre"
             value={nombre}
@@ -250,27 +342,6 @@ export function EditorPlatillo({
               </p>
             )}
           </div>
-          <EditorChips
-            etiqueta="Alérgenos"
-            valores={alergenos}
-            sugerencias={ALERGENOS_COMUNES}
-            alCambiar={setAlergenos}
-            pendiente={alergenoEscrito}
-            alEscribir={setAlergenoEscrito}
-            tono="alergeno"
-            idCampo={idAlergenos}
-          />
-          <EditorChips
-            etiqueta="Etiquetas"
-            valores={etiquetas}
-            sugerencias={ETIQUETAS_COMUNES}
-            alCambiar={setEtiquetas}
-            pendiente={etiquetaEscrita}
-            alEscribir={setEtiquetaEscrita}
-            tono="etiqueta"
-            idCampo={idEtiquetas}
-          />
-
           <div className={c.bloqueFoto}>
             {platillo ? (
               <Miniatura platillo={platillo} grande />
@@ -290,6 +361,39 @@ export function EditorPlatillo({
               )}
             </div>
           </div>
+          <EditorChips
+            etiqueta="Alérgenos"
+            valores={marcas.alergenos}
+            sugerencias={ALERGENOS_COMUNES}
+            alCambiar={(valores) => setMarcas(cambiarAlergenos(marcas, valores, textos))}
+            pendiente={alergenoEscrito}
+            alEscribir={setAlergenoEscrito}
+            tono="alergeno"
+            idCampo={idAlergenos}
+          />
+          <EditorChips
+            etiqueta="Etiquetas"
+            valores={etiquetas}
+            sugerencias={ETIQUETAS_COMUNES}
+            alCambiar={setEtiquetas}
+            pendiente={etiquetaEscrita}
+            alEscribir={setEtiquetaEscrita}
+            tono="etiqueta"
+            idCampo={idEtiquetas}
+          />
+          <AvisosDeAlergenos
+            puestas={marcas.puestas}
+            choques={choques}
+            pegado={pegado}
+            alNoLoLleva={(alergeno) =>
+              setMarcas(cambiarAlergenos(marcas, marcas.alergenos.filter((a) => a !== alergeno), textos))
+            }
+            alEscoger={(x, lleva) => {
+              if (lleva) setEtiquetas(quedaElAlergeno(etiquetas, x));
+              setMarcas(lleva ? esDelDueno(marcas, x.alergeno) : quedaLaEtiqueta(marcas, x.alergeno, textos));
+            }}
+            refLista={refAvisos}
+          />
 
           {errores.general && (
             <p className={alta.mensajeError} role="alert">
@@ -301,7 +405,21 @@ export function EditorPlatillo({
               No se guardó: revisa lo que escribiste en {sinAgregar}.
             </p>
           )}
-          <div className={c.accionesFormulario}>
+          {detenido && avisos !== '' && (
+            <p className={alta.mensajeError} role="alert">
+              {choques.length > 0
+                ? 'No se guardó: escoge arriba qué es cierto.'
+                : 'Todavía no se guarda: mira lo que marcamos arriba y vuelve a tocar.'}
+            </p>
+          )}
+          <div
+            ref={refBotones}
+            className={c.accionesFormulario}
+            onPointerDown={() => {
+              vistas.current = new Set(marcas.puestas.map((p) => p.alergeno));
+              fijarBotones();
+            }}
+          >
             <Boton type="submit" ancho cargando={guardando}>
               {nuevo ? 'Agregar platillo' : 'Guardar cambios'}
             </Boton>

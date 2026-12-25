@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ErrorApi } from '../../compartido/http';
+import { cambiosPorRespuesta, contradicciones, preguntasDe, sobreLoDeHoy, type Pregunta } from './loEscrito';
 import { cargarPlatillos, type ServicioMenu } from './servicio';
 import type { CambiosPlatillo, Categoria, Platillo, PlatilloNuevo } from './tipos';
 
@@ -20,6 +21,9 @@ interface ColaReordenado {
 
 export const MENSAJE_GENERICO = 'No pudimos completar la acción. Inténtalo de nuevo.';
 
+const CAMBIO_EN_OTRA_PANTALLA =
+  'No se guardó: alguien cambió los alérgenos o las etiquetas de este platillo en otra pantalla. Vuelve a cargar esta página.';
+
 export function mensajeDe(error: unknown): string {
   return error instanceof ErrorApi ? error.message : MENSAJE_GENERICO;
 }
@@ -28,6 +32,9 @@ export function mensajeDe(error: unknown): string {
 function normalizar(p: Platillo): Platillo {
   return { ...p, alergenos: p.alergenos ?? [], etiquetas: p.etiquetas ?? [] };
 }
+
+/** Lo que cambia una respuesta de alérgenos (Spec 009). */
+const lasMarcas = (p: Platillo) => ({ alergenos: p.alergenos, etiquetas: p.etiquetas, no_lo_lleva: p.no_lo_lleva });
 
 function ordenar(lista: Platillo[]): Platillo[] {
   return [...lista].sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre, 'es'));
@@ -53,6 +60,10 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
   refPlatillos.current = platillos;
   const enVuelo = useRef(new Set<string>());
   const colas = useRef(new Map<string, ColaReordenado>());
+  /** Los platillos con una respuesta de alérgenos en camino. Aparte de `enVuelo`: no detiene marcar agotado (AC-47.21). */
+  const contestando = useRef(new Set<string>());
+  /** Cuántas respuestas de alérgenos se han guardado de cada platillo. */
+  const contestaciones = useRef(new Map<string, number>());
 
   useEffect(() => {
     const control = new AbortController();
@@ -85,8 +96,20 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
   }, []);
 
   const reemplazar = useCallback((nuevo: Platillo) => {
-    setPlatillos((ps) => ps.map((p) => (p.id === nuevo.id ? nuevo : p)));
+    setPlatillos((ps) => ps.map((p) => (p.id === nuevo.id ? normalizar(nuevo) : p)));
   }, []);
+
+  /** Cómo está hoy en el servidor. `undefined` si ya no está donde lo teníamos (cambió de categoría o se dio de baja). */
+  const releer = useCallback(
+    async (id: string): Promise<Platillo | undefined> => {
+      const p = refPlatillos.current.find((x) => x.id === id);
+      if (!p) return undefined;
+      const { lista } = await cargarPlatillos(servicio, rid, p.activo, undefined, p.categoria_id ?? undefined);
+      const hoy = lista.find((x) => x.id === id);
+      return hoy && normalizar(hoy);
+    },
+    [rid, servicio],
+  );
 
   const marcar = useCallback((id: string, en: boolean) => {
     if (en) enVuelo.current.add(id);
@@ -106,9 +129,14 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
       marcar(id, true);
       setAviso(null);
       aplicar(id, parche);
+      const contestadas = contestaciones.current.get(id);
       try {
         const respuesta = await escribir();
-        if (respuesta) reemplazar(respuesta);
+        if (respuesta) {
+          // Si entretanto se contestó un alérgeno de este platillo, esta respuesta puede traer las marcas de antes.
+          if (contestaciones.current.get(id) === contestadas) reemplazar(respuesta);
+          else setPlatillos((ps) => ps.map((p) => (p.id === id ? { ...respuesta, ...lasMarcas(p) } : p)));
+        }
       } catch (error) {
         aplicar(id, antes);
         setAviso(mensajeDe(error));
@@ -127,25 +155,71 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
     [cambiarCampo, servicio],
   );
 
-  /** Crea (`id = null`) o edita; los errores (409, 422) suben al editor, que los pone junto al campo. */
+  /**
+   * Crea (`id = null`) o edita; los errores (409, 422) suben al editor, que los pone junto al campo. `abierto` es el platillo
+   * como estaba al empezar a editarlo.
+   */
   const guardar = useCallback(
-    async (id: string | null, datos: PlatilloNuevo | CambiosPlatillo): Promise<Platillo> => {
+    async (id: string | null, datos: PlatilloNuevo | CambiosPlatillo, abierto: Platillo | null = null): Promise<Platillo> => {
       if (id === null) {
-        const creado = await servicio.crearPlatillo(rid, datos as PlatilloNuevo);
+        const creado = normalizar(await servicio.crearPlatillo(rid, datos as PlatilloNuevo));
         setPlatillos((ps) => [...ps, creado]);
         return creado;
       }
-      if (enVuelo.current.has(id)) throw new ErrorApi(0, 'OCUPADO', 'Espera un momento: se está guardando otro cambio.');
+      if (enVuelo.current.has(id) || contestando.current.has(id)) {
+        throw new ErrorApi(0, 'OCUPADO', 'Espera un momento: se está guardando otro cambio.');
+      }
       marcar(id, true);
       try {
-        const editado = await servicio.cambiarPlatillo(id, datos as CambiosPlatillo);
+        let cambios = datos as CambiosPlatillo;
+        if (abierto && (cambios.alergenos || cambios.etiquetas || cambios.no_lo_lleva)) {
+          const hoy = await releer(id);
+          if (hoy) {
+            cambios = sobreLoDeHoy(cambios, abierto, hoy);
+            // Lo que otra pantalla marcó puede contradecir lo de ésta, que ya había escogido (AC-47.11).
+            if (contradicciones(cambios.alergenos ?? hoy.alergenos, cambios.etiquetas ?? hoy.etiquetas).length > 0) {
+              throw new ErrorApi(0, 'CAMBIO_EN_OTRA_PANTALLA', CAMBIO_EN_OTRA_PANTALLA);
+            }
+          }
+        }
+        const editado = await servicio.cambiarPlatillo(id, cambios);
         reemplazar(editado);
         return editado;
       } finally {
         marcar(id, false);
       }
     },
-    [marcar, reemplazar, rid, servicio],
+    [marcar, reemplazar, releer, rid, servicio],
+  );
+
+  /**
+   * Lo que el dueño contestó en la lista de lo ya publicado (AC-47.9). Relee antes de escribir: la respuesta vale por lo que se
+   * le enseñó, y la lista puede llevar abierta todo el día. Devuelve por qué no quedó, o `null` si quedó.
+   */
+  const contestarAlergeno = useCallback(
+    async (id: string, pregunta: Pregunta, siLoLleva: boolean): Promise<string | null> => {
+      if (contestando.current.has(id) || enVuelo.current.has(id)) return 'Espera un momento: se está guardando otro cambio.';
+      contestando.current.add(id);
+      try {
+        const hoy = await releer(id);
+        if (!hoy) return 'Este platillo cambió en otra pantalla. Vuelve a cargar esta página para verlo.';
+        const igual = preguntasDe(hoy).find((x) => x.huella === pregunta.huella);
+        if (!igual) {
+          // Sin tocar lo demás: «Disponible» puede estar guardándose.
+          aplicar(id, { nombre: hoy.nombre, descripcion: hoy.descripcion, ...lasMarcas(hoy) });
+          return 'Este platillo cambió en otra pantalla: míralo otra vez.';
+        }
+        const editado = normalizar(await servicio.cambiarPlatillo(id, cambiosPorRespuesta(hoy, igual, siLoLleva)));
+        contestaciones.current.set(id, (contestaciones.current.get(id) ?? 0) + 1);
+        aplicar(id, { ...lasMarcas(editado), actualizado_en: editado.actualizado_en });
+        return null;
+      } catch (error) {
+        return mensajeDe(error);
+      } finally {
+        contestando.current.delete(id);
+      }
+    },
+    [aplicar, releer, servicio],
   );
 
   /**
@@ -274,6 +348,7 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
     reintentar: useCallback(() => setIntento((n) => n + 1), []),
     poner,
     guardar,
+    contestarAlergeno,
     reordenar,
     subirFoto,
     quitarFoto,

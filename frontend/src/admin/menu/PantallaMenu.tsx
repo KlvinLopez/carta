@@ -12,6 +12,7 @@ import { crearServicioResumen } from '../resumen/servicio';
 import { CLAVE_SIN_CATEGORIA, GrupoCategoria } from './GrupoCategoria';
 import { HojaBaja } from './HojaBaja';
 import { LimiteMenu } from './LimiteMenu';
+import { PorRevisar } from './PorRevisar';
 import { EditorPlatillo } from './EditorPlatillo';
 import c from './Menu.module.css';
 import { crearServicioMenu, type ServicioMenu } from './servicio';
@@ -62,6 +63,7 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
   const { platillos, categorias } = menu;
   const activos = useMemo(() => platillos.filter((p) => p.activo), [platillos]);
   const bajas = useMemo(() => platillos.filter((p) => !p.activo), [platillos]);
+  const enOrden = useMemo(() => agrupar(categorias, activos).flatMap((g) => g.filas), [activos, categorias]);
   const q = claveBusqueda(busqueda);
 
   const grupos = useMemo(() => {
@@ -222,6 +224,8 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
             </div>
           )}
 
+          <PorRevisar platillos={enOrden} oculta={q !== '' || vista !== 'activos'} alContestar={menu.contestarAlergeno} />
+
           <p id="ayuda-reordenar" className={mostrarAyuda ? c.ayudaLista : c.srSolo}>
             Arrastra el asa de un platillo para cambiar su orden dentro de la categoría, o enfócala y usa las flechas ↑ ↓.
           </p>
@@ -262,8 +266,8 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
           platillo={enEdicion}
           categorias={categorias}
           categoriaInicial={editando.categoria}
-          alGuardar={async (datos) => {
-            await menu.guardar(editando.id, datos);
+          alGuardar={async (datos, abierto) => {
+            await menu.guardar(editando.id, datos, abierto);
           }}
           alSubirFoto={async (archivo, nombre) => {
             if (editando.id) await menu.subirFoto(editando.id, archivo, nombre);
