@@ -1,0 +1,7 @@
+| Rondas de v0.2.0 sin atender | `GET /op/comandas` | Tras un cambio: `mesas` | `comandas` |
+|---|---|---|---|
+| 2 | 2 KB | 26 ms | 9 ms |
+| 102 | 166 KB | 40 ms | 25 ms |
+| 252 | 414 KB | 45 ms | 41 ms |
+| 1,002 | 1,651 KB | 284 ms | 132 ms |
+rc=0

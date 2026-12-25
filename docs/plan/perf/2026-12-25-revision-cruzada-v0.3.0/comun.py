@@ -308,3 +308,14 @@ def restaurante(dueno: Dueno, nombre: str, *, mesas: int = 6, platillos: int = 6
 
 def pg(url: str) -> str:
     return re.sub(r"://[^@]*@", "://***@", url)
+
+
+def entrar_al_piso(dueno: Dueno, local: dict[str, Any], cual: int = 0, pin: str = "4826") -> Personal:
+    """Un teléfono del personal como lo hace la gente: pide su código, el dueño lo aprueba, recoge
+    la credencial y entra con el PIN."""
+    p = Personal(dueno.servidor)
+    codigo_ = p.bien("POST", "/aparatos/codigo", {"slug": local["slug"]})["codigo"]
+    dueno.bien("POST", f"/restaurantes/{local['id']}/aparatos", {"codigo": codigo_, "nombre": f"Teléfono {cual}"})
+    p.bien("GET", "/aparatos/codigo")
+    p.bien("POST", "/entrar", {"slug": local["slug"], "personal_id": local["personal"][cual], "pin": pin})
+    return p
