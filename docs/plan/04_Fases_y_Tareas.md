@@ -1981,6 +1981,87 @@ El 500 no se puede provocar en un sitio publicado: lo cubre la prueba de T-4.39.
 **Verificar:** `npm --prefix frontend test`, `node frontend/scripts/noche.mjs` en verde y sin conocidos, y el caso del punto 1 con el procesador frenado.
 **Marcha atrás:** revertir el commit; no toca el servidor ni datos.
 
+### 🔴 T-4.73 — Revisión cruzada de lo que lleva v0.3.0
+**Depende de:** nada; mira `v0.2.0..a4648ab` y no se mueve con lo que entre después · **Carril:** ninguno: sólo lee y prueba · **Modelo:** Opus `xhigh` (concurrencia, migraciones y permisos) · **Cuándo:** antes del PR de `VERSION` de v0.3.0
+**Criterios:** ninguno nuevo; comprueba los que ya existen donde se tocan dos tareas.
+
+**Problema:** de `v0.2.0` a `master` hay 486 archivos y 87,917 líneas añadidas en `app`, `frontend/src`, `migrations`, `scripts` y `deploy` (`git diff --shortstat v0.2.0..a4648ab`, 25 de diciembre). Cada tarea pasó su revisión sola. Nadie ha mirado cómo se tocan entre ellas, y `v0.2.0` sólo conoce las migraciones hasta la `0004`: de la `0005` a la `0020` entran juntas en producción.
+
+**Entregable:** un informe en `docs/plan/perf/2026-12-25-revision-cruzada-v0.3.0.md` con estos seis cruces. De cada uno: qué se probó, con qué orden de comandos, qué salió y qué no se pudo comprobar.
+1. **Las dos versiones a la vez durante el despliegue.** El JS de `v0.2.0` abierto en un teléfono contra el servidor nuevo, y el JS nuevo contra el servidor de `v0.2.0`; y el servidor de `v0.2.0` sobre la base ya migrada, que es lo que pasa entre `scripts/predespliegue.py` y el cambio de contenedor (ADR-016; `tests/rollback_pruebas.py` corre el código de una etiqueta en otro proceso, y `frontend/scripts/verificar-panel.mjs` construye la carta de `v0.2.0`).
+2. **Las migraciones `0005` a `0020` sobre una base con datos de `v0.2.0`**, no vacía ni recién sembrada con el código nuevo: sesiones en cada estado que `v0.2.0` escribe, comandas, analítica con muchas filas, dos restaurantes y uno inactivo. Cuánto tarda cada una y qué candado toma sobre las tablas calientes.
+3. **Volver a `v0.2.0` con filas de todas las tareas nuevas:** `deploy/rollback/v0.2.0.sql` y su guía (`deploy/README.md` §4), también con lo que esa guía no nombra.
+4. **Los candados que tareas distintas toman sobre las mismas filas y en qué orden:** `restaurante`, `mesa`, `sesion_grupal`, `ajuste_restaurante` y `foto_por_borrar`, contra el protocolo escrito en `app/services/orden.py`. Una tabla ruta → candados en orden, y cada par que se cruce, probado con dos conexiones reales.
+5. **La baja de un restaurante contra todo lo demás:** lo que ya estaba en marcha cuando se apaga (líneas abiertas, importaciones, fotos, pases, llaves, avisos, trabajos de fondo) y lo que pasa al volver a abrirlo.
+6. **Los permisos entre las tres audiencias**, con las cookies y pases que han nacido desde `v0.2.0` (invitado, persona, aparato, línea del panel, enlaces de un solo uso): qué abre cada uno y qué pasa cuando se combinan en el mismo navegador.
+
+**Reglas:**
+- **Se reproduce lo que se afirma.** Un hallazgo sin su prueba va aparte, en «Sospechas sin comprobar». Los guiones que lo demuestran viajan junto al informe, con su orden de comandos; no entran a `tests/`.
+- **No cambia `app/`, `frontend/`, `migrations/` ni `tests/`.** De cada hallazgo sale una tarea propuesta (qué, dónde, tamaño, y si va antes o después de v0.3.0), sin número: lo pone la maestra.
+- **El repositorio es público.** Un hueco de seguridad abierto no va al informe, a un commit, a una rama ni a la CI: llega sólo por mensaje a las dos maestras, y el informe dice que ese cruce se revisó.
+- Los archivos que llegan con T-4.59 a T-4.61, T-4.69, T-4.70 y T-4.72 no están en `a4648ab`: no se revisan aquí.
+
+**Verificar:** los guiones del informe corren desde una copia limpia de la rama y dan lo que el informe dice; `git diff --stat a4648ab` de la rama sólo toca `docs/`; puerta de documentos (escaneo de secretos).
+**Marcha atrás:** borrar el informe; no toca la aplicación.
+
+### T-4.74 — La CI más rápida y sin rojos falsos
+**Depende de:** T-4.35 y T-4.51 (hechas) · **Carril:** I (`.github/workflows/ci.yml`, `scripts/pruebas_en_grupos.py`, `scripts/tiempos_de_pruebas.json`, `scripts/probar_contrato.py`, la sección de `/pruebas` que lo cuenta y 05 §6) y la prueba que falló · **Modelo:** Sonnet `high` · **Cuándo:** cuanto antes: cada fusión espera la CI dos veces
+**Criterios:** AC-40.3 (la prueba que falló lo cubre y lo sigue cubriendo).
+
+**Problema (medido con la API de Actions en las corridas de `master` 51697212705, 51701107642, 51703098145 y 51705036050, 25 de diciembre):**
+
+| Trabajo | Lo que tardó, en segundos |
+|---|---|
+| Lint, tipos, pruebas y auditoría | 811, 800, 627 y 534 |
+| Contrato de la API (schemathesis) | 427, 428, 441 y 434 |
+| Guiones de Chromium | 384, 387, 358 y 321 |
+| Guiones de WebKit | 328, 320, 340 y 317 |
+
+Y dos rojos que no eran de Carta: el trabajo de WebKit murió en el paso que instala bibliotecas por apt (trabajo 159737504252, 24 de diciembre), y `test_dos_cambios_seguidos_no_dan_latido_y_el_silencio_si` falló una vez con la máquina cargada.
+
+**Entregable:**
+1. **Primero, medir:** cuánto tarda cada paso de los dos trabajos lentos, cuánto cada grupo y cuánto se espera en la cola antes de arrancar (`created_at` frente a `started_at`). GitHub limita cuántos trabajos corren a la vez en una cuenta y aquí hay varias ramas empujando: partir en más trabajos puede alargar la cola. El límite del plan se cita de su documentación.
+2. **«Lint, tipos, pruebas y auditoría» y «Contrato de la API» bajan de tiempo sin quitar, saltar ni acortar ninguna prueba:** los tiempos por archivo medidos otra vez, los grupos mejor repartidos y partir en trabajos si la medición lo justifica. En el contrato, el mismo número de operaciones y de casos por operación que hoy, comprobado contra la salida de antes.
+3. **Los siete nombres de `.github/rulesets/master-protegida.json` no cambian y siguen queriendo decir lo mismo.** Si uno se parte, el trabajo que conserva el nombre sale en rojo cuando cualquiera de sus partes falla, se cancela o se salta. Trampa: un trabajo que `needs` salta queda «skipped», y la regla lo cuenta como pasado; se comprueba con una parte rota a propósito, en una rama de prueba.
+4. **El trabajo de WebKit no se cae por un espejo de apt lento**, y un WebKit que de verdad no arranca sigue en rojo.
+5. **La causa del fallo de `test_dos_cambios_seguidos_no_dan_latido_y_el_silencio_si`,** reproducida cargando la máquina a propósito, y su arreglo. No se afloja el plazo, no se reintenta y no se salta: si el fallo es de la prueba, deja de depender de lo rápida que sea la máquina; si es de `app/`, se para y se avisa a la maestra.
+6. Los minutos de Actions que gasta una corrida entera, antes y después: el día que el repositorio pase a privado se pagan (B12).
+
+**Fuera de alcance:** `deploy.yml`, `publicar.yml`, el Environment `produccion` y quitar una de las dos corridas de cada fusión.
+**Verificar:** tres corridas seguidas de la CI de la rama en verde, con sus tiempos junto a los de antes en 04 §11; la suma de pruebas y de operaciones del contrato no baja; una prueba rota a propósito en cada parte pone en rojo el trabajo con el nombre exigido; la prueba del punto 5, 50 veces seguidas con la máquina cargada; puerta de calidad.
+**Marcha atrás:** revertir el commit; no toca la aplicación.
+
+### Spec 009 — Los ingredientes del platillo (E1): sólo la especificación
+**Depende de:** nada · **Carril:** ninguno (`docs/specs/009-ingredientes-del-platillo/` y su fila en `docs/specs/README.md`) · **Modelo:** Opus `xhigh`, con `/especificar` · **Historia:** US-47 (nueva; criterios `AC-47.y`)
+
+**Problema:** 01 §4 dice que el detalle del platillo enseña ingredientes y Calvin lo aceptó el 12 de noviembre «como alcance por especificar» (tarjeta E1), pero ni la base, ni el contrato, ni la importación del PDF los tienen. T-2.6 se entregó sin ellos.
+
+**Entregable:** `spec.md` en estado `borrador`, con su sección 0 de una página (decidido, abierto, tamaño), criterios EARS con su escenario, fuera de alcance, impacto en 02, 03 y el contrato, las tareas propuestas **sin número** y la lista de lecturas que Calvin aprueba. Como mucho cinco `[ACLARAR]`, cada uno con escenario, opciones y recomendación. Tiene que contestar o preguntar:
+1. **Qué enseña el prototipo**, con la pantalla citada: hay «Ingredientes» en `prototipo/js/shared.jsx` (dentro de «Complementos recomendados»), en `comensal-onboarding.jsx`, en `comensal-flow.jsx` y en `mesero.jsx`, y no todos son lo mismo: enseñar qué lleva un platillo, buscar por ingrediente, pedirlo sin uno y tener favoritos son cuatro cosas distintas. E1 sólo pide la primera.
+2. **La diferencia con los alérgenos.** Un ingrediente que falta en la lista puede leerse como «no lo lleva». Qué se dice en la pantalla y qué pasa cuando los ingredientes y los alérgenos de un platillo se contradicen. Los filtros siguen en el teléfono (regla dura 10).
+3. **De dónde salen.** Qué lee ya la importación del PDF y qué no; nada entra sin que el dueño lo confirme (regla dura 7), y lo que la carta no dice no se inventa. Qué pasa con las cartas ya cargadas.
+4. **Cuánto trabajo le da al dueño** una carta de 50 platillos, y qué ve el comensal en un platillo sin ingredientes escritos.
+
+**Verificar:** los criterios se pueden probar uno por uno; `uv run python scripts/verificar_trazabilidad.py` no cambia; nada fuera de `docs/specs/`. **Nadie implementa hasta que Calvin la apruebe.**
+
+### T-4.75 — La película: las frases que faltan regrabar (D6)
+**Depende de:** los créditos de ElevenLabs, renovados el 21 de diciembre (10,000 disponibles, leído de la cuenta el 25 de diciembre) · **Carril:** ninguno (`docs/informes/2026-11-14-planos-de-carta-v4/`) · **Modelo:** Sonnet `high` · **Cuándo:** antes del piloto
+**Criterios:** ninguno; es la tarjeta D6 del registro.
+
+**Problema:** Calvin pidió conservar en voz normal las frases que salieron susurradas. El 22 de noviembre no quedaban créditos: siete se quitaron, siete se recortaron y nueve de la ronda anterior quedaron pendientes. La lista, las voces y los guiones están en `voz/LEEME.md` de esa carpeta.
+
+**Entregable:**
+1. **Antes de gastar:** los créditos que quedan, la lista cerrada de frases pendientes con su texto y su voz, y lo que cuestan (un crédito por carácter; lo dice la propia herramienta antes de generar).
+2. Esas frases regrabadas con la voz de su personaje y el modelo del LEEME, **una toma por frase**, sin las marcas que hacen susurrar a esa voz. Las que ya están bien no se tocan.
+3. **Tope: 3,000 créditos** [supuesto: las pendientes suman unos 1,200 caracteres; deja repetir cada una una vez]. Al llegar, se detiene y lo dice. No se compra ni se amplía nada, y nunca se repite una generación para reintentar una que sigue en curso.
+4. `mide_susurros.py` en verde, con las dos exentas de siempre; cada frase nueva leída por un transcriptor; las tomas y la música mezcladas otra vez, las dos tablas en `js/e2_film.js` y la página regenerada con su cadena.
+5. `RITMO` no se toca. Si una frase no cabe en su toma, la toma se alarga lo justo y se dice cuál y cuánto.
+6. `voz/LEEME.md` al día: qué se regrabó, lo gastado y la licencia. Sigue siendo el plan gratuito: sin uso comercial hasta grabar con uno de pago.
+
+**Fuera de alcance:** publicar la página (la maestra), otra música y cambiar lo que dice la película. Si algo de lo que cuenta ya no es cierto en Carta, se anota.
+**Verificar:** `python3 voz/comprueba_mezcladores.py`, `python3 comprobar_recursos.py` y la prueba en Chromium de que cada pista suena en su toma; capturas de las tomas que cambiaron de texto. **El ritmo y la música los oye Calvin.**
+**Marcha atrás:** revertir el commit; las grabaciones de antes quedan en la historia.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
