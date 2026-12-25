@@ -2,6 +2,19 @@
 
 **Qué es:** una revisión de cómo se tocan entre sí las tareas que entraron entre `v0.2.0` (`cf12d50`, 6 de diciembre) y `a4648ab` (25 de diciembre). Sólo lee y prueba: no cambia `app/`, `frontend/`, `migrations/` ni `tests/`. Cada tarea ya pasó su propia revisión; aquí se miran seis cruces.
 
+**Lo que salió:** nada que impida la versión. Tres hallazgos conviene atenderlos el día del despliegue o poco después, y uno es menor.
+
+| Cruce | Resultado |
+|---|---|
+| 1. Las dos versiones a la vez | Hallazgo 1: con la red lenta, quien ya usó `v0.2.0` ve «Algo salió mal» en su primera visita |
+| 2. Migraciones con datos | Bien: 1 a 5 s según el tamaño. Hallazgo 2: las rondas que nadie sirvió viajan para siempre a cada teléfono del personal. Hallazgo 3: una mesa que `v0.2.0` dejó abierta amanece ocupada |
+| 3. Volver a `v0.2.0` y regresar | Sin hallazgos; dos cosas que la guía no dice |
+| 4. Candados | El protocolo se cumple. Hallazgo 4, menor: dos restaurantes con el logo del otro |
+| 5. La baja de un restaurante | Sin hallazgos |
+| 6. Permisos entre audiencias | Sin hallazgos |
+
+Las tareas que salen de aquí están al final, en «Tareas propuestas».
+
 **Dónde se probó:** en una máquina de la nube con 4 núcleos y 15 GB, PostgreSQL 16.16 local y bases nuevas de prueba. Nada tocó staging ni producción (que llevan PostgreSQL 18). Los tiempos son de esa máquina.
 
 **Los guiones** están en [`2026-12-25-revision-cruzada-v0.3.0/`](2026-12-25-revision-cruzada-v0.3.0/), con lo que imprimieron en `salidas/`. Se corren desde esa carpeta con PostgreSQL local y las variables que deja el hook de sesión:
@@ -11,7 +24,7 @@ export CRUCE_TRABAJO=/tmp/carta-t473     # dónde deja el árbol de v0.2.0, los 
 sh preparar.sh frontend                  # v0.2.0 con sus propias dependencias, y los dos builds
 ```
 
-Cada guion crea su base (`carta_test_cruce_…`) y la deja.
+Cada guion crea su base (`carta_test_cruce_…`, o `carta_guion_…` los del navegador) y la deja. **Comprobado desde una copia limpia de la rama** (clon nuevo, con sus propias dependencias): todos salieron con 0 y dieron lo que se cuenta aquí, salvo `c4_candados.py`, que no se repitió porque corre la suite entera. Los del navegador se corren de uno en uno: con otros dos arrancando en el mismo instante, `lenta` no pudo crear su base una vez; sola salió bien.
 
 ## Cruce 1. Las dos versiones a la vez durante el despliegue
 
@@ -213,7 +226,7 @@ Sale del SQL que mandó cada ruta al correr la suite de integración entera (4,7
 | `a4648ab`, tres corridas de 60 s | 5,848, 5,287 y 6,025 | 0, 0 y 0 | ninguno |
 | Control: el mismo, con el candado de `restaurante` como estaba antes de T-4.49, 40 s | 3,627 | 7 | 7 de 500 y uno de 503 |
 
-Al final de la tercera corrida, el reparto de cada platillo suma 100 %, ninguna mesa tiene dos sesiones vivas y ningún número de comanda se repite. **El control importa:** la primera versión de esta carga daba 0 también con el candado malo, o sea que no probaba nada; hubo que añadir quién edita al equipo en turno y las pausas. En las parejas, el mismo control se abraza en «editar al equipo × cancelar un platillo» y el código real no.
+Desde la copia limpia: 6,698 peticiones y 0 abrazos; el control, 3,877 y 5. Al final de la tercera corrida, el reparto de cada platillo suma 100 %, ninguna mesa tiene dos sesiones vivas y ningún número de comanda se repite. **El control importa:** la primera versión de esta carga daba 0 también con el candado malo, o sea que no probaba nada; hubo que añadir quién edita al equipo en turno y las pausas. En las parejas, el mismo control se abraza en «editar al equipo × cancelar un platillo» y el código real no.
 
 ### Hallazgo 4. Dos restaurantes con el logo del otro pueden estorbarse
 
