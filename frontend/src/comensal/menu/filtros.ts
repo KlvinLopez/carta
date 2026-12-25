@@ -31,6 +31,75 @@ const NOMBRES: Record<string, string> = {
   sin_gluten: 'Sin gluten',
 };
 
+// ── Qué claves caen en cada opción del filtro de alérgenos (T-4.76) ───────────────────────────────────
+// El lector del PDF sugiere «nueces» y el filtro ofrece «frutos_secos»: comparar claves exactas dejaba el platillo a la
+// vista. Entra lo que es ese alérgeno o lo lleva siempre, nunca un nombre de platillo («mole», «milanesa»). El grupo es
+// sólo del filtro: la tarjeta y el detalle enseñan lo que declaró el restaurante. Una palabra nueva en la lista de
+// `app/services/importacion_menu.py` se decide aquí (`alergenos.test.tsx` falla hasta entonces).
+const GRUPOS: Record<string, string> = {
+  frutos_secos:
+    'frutos_secos fruto_seco frutos_de_cascara fruto_de_cascara nueces nuez almendra almendras pistache pistaches ' +
+    'pistacho pistachos avellana avellanas macadamia macadamias pecana pecanas pinon pinones anacardo anacardos ' +
+    'maranon maranones castana castanas',
+  lacteos:
+    'lacteos lacteo lactosa leche leches queso quesos quesillo quesillos panela requeson mozzarella parmesano crema ' +
+    'cremas mantequilla mantequillas nata natas requesones yogur yogures yogurt yogurts yoghurt jocoque cajeta cajetas',
+  gluten: 'gluten trigo cebada centeno avena espelta kamut semola cuscus couscous seitan bulgur malta',
+  huevo: 'huevo huevos yema yemas clara claras albumina mayonesa mayonesas',
+  cacahuate: 'cacahuate cacahuates cacahuete cacahuetes cacahuet mani manies manis',
+  mariscos:
+    'mariscos marisco camaron camarones gamba gambas langosta langostas langostino langostinos cangrejo cangrejos ' +
+    'jaiba jaibas acocil acociles pulpo pulpos calamar calamares sepia sepias chipiron chipirones ostion ostiones ' +
+    'ostra ostras almeja almejas mejillon mejillones vieira vieiras callo_de_hacha callos_de_hacha caracol caracoles ' +
+    'abulon abulones crustaceo crustaceos molusco moluscos surimi',
+  pescado:
+    'pescado pescados pez peces atun atunes salmon salmones robalo robalos huachinango huachinangos bacalao bacalaos ' +
+    'sardina sardinas anchoa anchoas boqueron boquerones trucha truchas mojarra mojarras tilapia tilapias marlin surimi',
+  soya: 'soya soja tofu edamame edamames miso tempeh',
+  ajonjoli: 'ajonjoli ajonjolis sesamo sesamos tahini tahina',
+  mostaza: 'mostaza mostazas',
+  apio: 'apio apios',
+  sulfitos: 'sulfitos sulfito',
+};
+
+/** Las palabras de una clave, sin acentos ni mayúsculas. */
+function palabrasDe(clave: string): string[] {
+  return clave
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+// Por las palabras pegadas, así «frutos secos», «frutos_secos» y «frutossecos» son lo mismo.
+const OPCIONES_DE_LA_TABLA = new Map<string, string[]>();
+let MAXIMO_DE_PALABRAS = 1;
+for (const [opcion, claves] of Object.entries(GRUPOS)) {
+  for (const clave of claves.split(' ')) {
+    const palabras = palabrasDe(clave);
+    const junta = palabras.join('');
+    MAXIMO_DE_PALABRAS = Math.max(MAXIMO_DE_PALABRAS, palabras.length);
+    OPCIONES_DE_LA_TABLA.set(junta, [...(OPCIONES_DE_LA_TABLA.get(junta) ?? []), opcion]);
+  }
+}
+
+/**
+ * Las opciones del filtro en las que cae la clave de un alérgeno. Ante la duda se oculta de más: una clave de varias
+ * palabras cae en la opción de cualquiera de ellas («crema_de_cacahuate»: lácteos y cacahuate). Lo que no está en la
+ * tabla es su propia opción.
+ */
+export function opcionesDe(clave: string): string[] {
+  const palabras = palabrasDe(clave);
+  const opciones = new Set<string>();
+  for (let i = 0; i < palabras.length; i += 1) {
+    for (let n = 1; n <= MAXIMO_DE_PALABRAS && i + n <= palabras.length; n += 1) {
+      OPCIONES_DE_LA_TABLA.get(palabras.slice(i, i + n).join(''))?.forEach((o) => opciones.add(o));
+    }
+  }
+  return opciones.size > 0 ? [...opciones] : [palabras.join('_') || clave];
+}
+
 /** El nombre de una clave para la persona; una clave que no conocemos se lee igual, sin guiones bajos. */
 export function nombreDeClave(clave: string): string {
   if (Object.hasOwn(NOMBRES, clave)) return NOMBRES[clave]!;
@@ -53,7 +122,16 @@ export function mismosFiltros(a: Filtros, b: Filtros): boolean {
 
 /** AC-05.2: un platillo con un alérgeno descartado se oculta; uno sin las etiquetas pedidas, también. */
 export function cumpleFiltros(p: Pick<PlatilloPublico, 'alergenos' | 'etiquetas'>, f: Filtros): boolean {
-  return !f.alergenos.some((a) => p.alergenos.includes(a)) && f.etiquetas.every((e) => p.etiquetas.includes(e));
+  const descartadas = f.alergenos.flatMap(opcionesDe);
+  const loLleva =
+    descartadas.length > 0 &&
+    p.alergenos.some((alergeno) => {
+      const suyas = opcionesDe(alergeno);
+      // Una opción que no está en la tabla («lupino») también oculta «harina_de_lupino».
+      const texto = `_${palabrasDe(alergeno).join('_')}_`;
+      return descartadas.some((opcion) => suyas.includes(opcion) || texto.includes(`_${opcion}_`));
+    });
+  return !loLleva && f.etiquetas.every((e) => p.etiquetas.includes(e));
 }
 
 // ── Persistencia: `localStorage` del teléfono, nada más ───────────────────────────────────────────────
@@ -80,7 +158,8 @@ export function leerFiltros(texto: string | null): Filtros {
     const v: unknown = JSON.parse(texto);
     if (typeof v !== 'object' || v === null) return FILTROS_VACIOS;
     const o = v as Record<string, unknown>;
-    return { alergenos: listaValida(o.alergenos), etiquetas: listaValida(o.etiquetas) };
+    // Un filtro guardado antes de agrupar («nueces») queda puesto en su opción, una sola vez.
+    return { alergenos: [...new Set(listaValida(o.alergenos).flatMap(opcionesDe))], etiquetas: listaValida(o.etiquetas) };
   } catch {
     return FILTROS_VACIOS;
   }
