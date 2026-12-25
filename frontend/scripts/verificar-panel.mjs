@@ -22,14 +22,18 @@
  *   6.   el marcador con el worker de v0.2.0 puesto, con red lenta y sin red;
  *   7-8. la marcha atrás y la vuelta, también con mala red, y lo que un script deja sembrado durante la marcha atrás;
  *   9.   el enlace de acceso mientras el worker de apagado quita el de v0.2.0: el código sirve una sola vez.
+ *   10.  los avisos al teléfono (T-4.60): activar un Android, conectar un iPhone con código y número, enseñar,
+ *        sustituir, tocar, quitar, otra cuenta, la marcha atrás, «Salir» y que nada sale de una caché. El servicio de
+ *        push no se llama: la carga que Carta le mandaría se le entrega al worker con el protocolo del navegador.
  * Una línea ✓ o ✗ por comprobación; código 0 sólo si todas pasan. Entrar con Google (ventana emergente) no se simula:
- * es de la comprobación a mano (§6.3).
+ * es de la comprobación a mano (§6.3). Que un teléfono de verdad suene sólo lo dice la Spec 007 §6-C.
+ * Va con el Chromium entero (`channel: 'chromium'`): el reducido de Playwright niega siempre las notificaciones.
  */
 import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { createECDH, createHash, randomBytes } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { abrirNavegador, ComensalHttp, decir, esperar, esperarA, limpio, pedir, PersonalDeGuion, prepararServidor, resumirMotor, secreto, SLUG, soloChromium } from './comun.mjs';
@@ -45,7 +49,7 @@ const CORREO = 'duena@ejemplo.com';
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 81;
+const PASOS = 102;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -168,6 +172,108 @@ const abreLaCamara = () =>
     (error) => error.name,
   );
 
+// ── Los avisos al teléfono ───────────────────────────────────────────────────────────────────────────────────────
+
+const AGENTE_ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36';
+const AGENTE_IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Mobile/15E148 Safari/604.1';
+
+/** Lo que daría un navegador al suscribirse: una dirección de un servicio de verdad, que nadie llama, y sus llaves. */
+function suscripcionDeGuion(prefijo) {
+  const curva = createECDH('prime256v1');
+  curva.generateKeys();
+  return {
+    destino: secreto(`${prefijo}${randomBytes(12).toString('base64url')}`, 'destino'),
+    p256dh: secreto(curva.getPublicKey().toString('base64url'), 'llave'),
+    auth: secreto(randomBytes(16).toString('base64url'), 'llave'),
+  };
+}
+
+/** En las páginas: el servicio de push del navegador (sin red no existe) y la cuenta de las veces que se pidió permiso. */
+function pushSimulado({ destino, p256dh, auth, iphone }) {
+  if (iphone) Object.defineProperty(Navigator.prototype, 'standalone', { configurable: true, get: () => true });
+  const clave = (alcance) => `guion-push:${alcance}`;
+  const suscripcion = (alcance) => ({
+    endpoint: destino,
+    toJSON: () => ({ endpoint: destino, keys: { p256dh, auth } }),
+    unsubscribe: async () => {
+      localStorage.removeItem(clave(alcance));
+      return true;
+    },
+  });
+  if ('ServiceWorkerRegistration' in window) {
+    Object.defineProperty(ServiceWorkerRegistration.prototype, 'pushManager', {
+      configurable: true,
+      get() {
+        const alcance = this.scope;
+        return {
+          getSubscription: async () => (localStorage.getItem(clave(alcance)) ? suscripcion(alcance) : null),
+          subscribe: async () => {
+            localStorage.setItem(clave(alcance), '1');
+            return suscripcion(alcance);
+          },
+        };
+      },
+    });
+  }
+  if ('Notification' in window) {
+    const pedir = Notification.requestPermission.bind(Notification);
+    window.__pidioPermiso = 0;
+    Notification.requestPermission = (...de) => {
+      window.__pidioPermiso += 1;
+      return pedir(...de);
+    };
+  }
+  window.__vetado = [];
+  document.addEventListener('securitypolicyviolation', (e) => window.__vetado.push(`${e.effectiveDirective} ${e.blockedURI}`));
+}
+
+const estaSuscrito = () => Object.keys(localStorage).some((clave) => clave.startsWith('guion-push:'));
+
+const notificaciones = () =>
+  navigator.serviceWorker.getRegistration('/admin/avisos/').then(async (registro) =>
+    registro ? (await registro.getNotifications()).map((n) => ({ titulo: n.title, cuerpo: n.body, etiqueta: n.tag })) : [],
+  );
+
+/** Entrega cargas al worker de avisos de ese contexto, como si vinieran del servicio de push. */
+async function entregador(contexto, pagina, origen) {
+  const protocolo = await contexto.newCDPSession(pagina);
+  let registro = null;
+  protocolo.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
+    for (const r of registrations) if (r.scopeURL === `${origen}/admin/avisos/`) registro = r.isDeleted ? null : r.registrationId;
+  });
+  await protocolo.send('ServiceWorker.enable');
+  return async (carga) => {
+    if (!(await esperarA(() => registro !== null, { plazo: 10_000 }))) throw new Error('No hay worker de avisos registrado.');
+    await protocolo.send('ServiceWorker.deliverPushMessage', { origin: origen, registrationId: registro, data: typeof carga === 'string' ? carga : JSON.stringify(carga) });
+  };
+}
+
+/**
+ * El toque en una notificación. El protocolo no sabe tocarlas, así que se le da el evento al worker; abrir una ventana
+ * pide un toque de verdad, así que la dirección que abriría se anota y la devuelve.
+ */
+const tocar = (contexto, etiqueta) =>
+  contexto
+    .serviceWorkers()
+    .find((w) => w.url().endsWith('/admin/avisos/sw.js'))
+    .evaluate(async (etiquetaTocada) => {
+      const abiertas = [];
+      self.clients.openWindow = async (direccion) => {
+        abiertas.push(direccion);
+        return null;
+      };
+      const [notificacion] = (await self.registration.getNotifications()).filter((n) => n.tag === etiquetaTocada);
+      const evento = new NotificationEvent('notificationclick', { notification: notificacion });
+      let espera = Promise.resolve();
+      evento.waitUntil = (promesa) => {
+        espera = promesa;
+      };
+      self.dispatchEvent(evento);
+      // Enfocar la ventana también pide un toque de verdad: el mensaje ya salió antes.
+      await espera.catch(() => {});
+      return abiertas;
+    }, etiqueta);
+
 async function main() {
   const carpeta = mkdtempSync(join(tmpdir(), 'carta-panel-'));
   const limpiar = () => rmSync(carpeta, { recursive: true, force: true });
@@ -203,6 +309,7 @@ async function main() {
 
     navegador = await abrirNavegador({
       ...frente.opciones,
+      channel: 'chromium',
       args: [...frente.opciones.args, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
     });
     const nuevoContexto = async () => {
@@ -874,6 +981,195 @@ async function main() {
       const r = await entrarPorElEnlace('hoy', red);
       comprobar(`${caso}: el código se canjea una sola vez y queda dentro`, r.canjes === 1 && r.dentro, `canjes ${r.canjes}, dentro ${r.dentro}`);
       comprobar(`${caso}: y al recargar está en el panel de hoy, sin worker`, r.luego === 'Carta · Panel · Menú · 0 workers', r.luego);
+    }
+
+    console.log('10. Los avisos al teléfono');
+    {
+      publicar('hoy');
+      const carpetaDeAvisos = join(dirname(servidor.dist), 'avisos');
+      const enviados = () => (existsSync(carpetaDeAvisos) ? readdirSync(carpetaDeAvisos).sort() : []);
+      const atendidos = new Set();
+      /**
+       * La carga que Carta le acaba de mandar a ese teléfono. Los demás también reciben avisos cuando uno se conecta o
+       * se quita, así que se busca por destino y por tipo.
+       */
+      async function envioA({ destino }, tipo = 'prueba') {
+        let carga = null;
+        const llego = await esperarA(
+          () => {
+            for (const nombre of enviados()) {
+              if (atendidos.has(nombre)) continue;
+              const envio = JSON.parse(readFileSync(join(carpetaDeAvisos, nombre), 'utf8'));
+              if (envio.destino !== destino || JSON.parse(envio.carga).notification.data.tipo !== tipo) continue;
+              atendidos.add(nombre);
+              carga = envio.carga;
+              return true;
+            }
+            return false;
+          },
+          { plazo: 15_000 },
+        );
+        if (!llego) throw new Error(`Carta no le mandó ningún aviso de «${tipo}».`);
+        return carga;
+      }
+      async function telefono(agente, datos) {
+        const contexto = await navegador.newContext({ locale: 'es-MX', viewport: { width: 390, height: 844 }, userAgent: agente });
+        contexto.setDefaultTimeout(30_000);
+        await contexto.addInitScript(pushSimulado, datos);
+        return contexto;
+      }
+      const delAndroid = suscripcionDeGuion('https://fcm.googleapis.com/fcm/send/');
+      const delIphone = suscripcionDeGuion('https://web.push.apple.com/');
+      const android = await telefono(AGENTE_ANDROID, delAndroid);
+      const iphone = await telefono(AGENTE_IPHONE, { ...delIphone, iphone: true });
+
+      const panel = await android.newPage();
+      await entrar(panel, frente.panel);
+      const aAjustes = async (pagina) => {
+        await pagina.goto(`${frente.panel}/admin/ajustes`);
+        await pagina.getByRole('heading', { name: 'Avisos', exact: true }).waitFor();
+      };
+      await aAjustes(panel);
+      const activar = panel.getByRole('button', { name: 'Activar en este teléfono' });
+      await activar.waitFor();
+      comprobar('avisos: abrir Ajustes no pide el permiso ni registra el worker', (await panel.evaluate(async () => window.__pidioPermiso === 0 && (await navigator.serviceWorker.getRegistrations()).length === 0)));
+
+      await android.grantPermissions(['notifications'], { origin: frente.panel });
+      await iphone.grantPermissions(['notifications'], { origin: frente.panel });
+      const entregarAndroid = await entregador(android, panel, frente.panel);
+      await activar.click();
+      const prueba = await envioA(delAndroid);
+      comprobar('avisos: sin que el teléfono la enseñe todavía no dice «Activado»', (await panel.getByText('Activado.', { exact: false }).count()) === 0);
+      await entregarAndroid(prueba);
+      await panel.getByText('Activado. Este teléfono ya recibe tus avisos.').waitFor();
+      comprobar('avisos: el worker la enseña, manda el acuse y el panel dice «Activado»', (await panel.evaluate(notificaciones)).length === 1);
+
+      // ── El iPhone, con código y número ──
+      const pagina = await iphone.newPage();
+      const respuestas = [];
+      pagina.on('response', (r) => r.url().includes('/admin/avisos/') && respuestas.push(r));
+      await pagina.goto(`${frente.panel}/admin/avisos/`);
+      await pagina.getByRole('button', { name: 'Activar' }).click();
+      const codigo = secreto((await pagina.getByText(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/).innerText()).trim(), 'código');
+      await panel.getByRole('button', { name: 'Conectar un iPhone' }).click();
+      const hoja = panel.getByRole('dialog', { name: 'Conectar un iPhone' });
+      await hoja.getByLabel('Código del iPhone').fill(codigo);
+      await hoja.getByRole('button', { name: 'Conectar', exact: true }).click();
+      const conNumero = await envioA(delIphone);
+      const numero = JSON.parse(conNumero).notification.title.match(/· (\d\d) ·/)?.[1] ?? '';
+      const entregarIphone = await entregador(iphone, pagina, frente.panel);
+      await entregarIphone(conNumero);
+      comprobar('avisos: el iPhone enseña el número', await esperarA(async () => (await pagina.evaluate(notificaciones)).some((n) => n.titulo.includes(`· ${numero} ·`)), { plazo: 10_000 }));
+      await hoja.getByLabel('Número que llegó al iPhone').fill(numero);
+      await hoja.getByRole('button', { name: 'Confirmar' }).click();
+      await hoja.getByText('Activado. Ese iPhone ya recibe tus avisos.').waitFor();
+      comprobar('avisos: con el código y el número, el iPhone queda conectado', true);
+      await pagina.getByText('Conectado. Este iPhone recibe tus avisos.').waitFor();
+      comprobar(
+        'avisos: el código no queda en la dirección ni en un almacén',
+        !(await pagina.evaluate((c) => `${location.href}${JSON.stringify(localStorage)}${JSON.stringify(sessionStorage)}`.includes(c), codigo)),
+      );
+      comprobar('avisos: su política no vetó nada en la página del iPhone', (await pagina.evaluate(() => window.__vetado)).length === 0, JSON.stringify(await pagina.evaluate(() => window.__vetado)));
+      await panel.keyboard.press('Escape');
+
+      // ── Sustituir ──
+      const restaurante = JSON.parse(prueba).notification.data.restaurante_id;
+      // Como lo arma el servidor: a un iPhone lo abre en su página de avisos y a un Android, en Pedidos.
+      const deComandas = (cuerpo, abre = '/admin/pedidos') => ({
+        web_push: 8030,
+        notification: {
+          title: 'Comanda sin atender',
+          body: cuerpo,
+          navigate: `${frente.panel}${abre}`,
+          tag: `comandas-${restaurante}`,
+          data: { tipo: 'comandas', restaurante_id: restaurante, acuse: null },
+        },
+      });
+      await entregarAndroid(deComandas('Mesa 1, hace 25 minutos'));
+      await entregarAndroid(deComandas('Mesas 1 y 2'));
+      await panel.getByRole('listitem', { name: /^Android/ }).getByRole('button', { name: 'Mandar una de prueba' }).click();
+      await entregarAndroid(await envioA(delAndroid));
+      let puestas = [];
+      await esperarA(async () => (puestas = await panel.evaluate(notificaciones)).length === 2, { plazo: 10_000 });
+      comprobar('avisos: la de comandas sustituye a la anterior y la de prueba no la pisa', puestas.length === 2 && puestas.some((n) => n.cuerpo === 'Mesas 1 y 2'), JSON.stringify(puestas));
+
+      // ── Tocar ──
+      await panel.goto(`${frente.panel}/admin/mesas`);
+      await panel.getByRole('heading', { name: 'Mesas', exact: true }).waitFor();
+      await panel.evaluate(() => (window.__sinRecargar = true));
+      await tocar(android, `comandas-${restaurante}`);
+      await panel.getByRole('heading', { name: 'Pedidos' }).waitFor();
+      comprobar('avisos: tocar lleva la ventana abierta a Pedidos, sin recargarla', new URL(panel.url()).pathname === '/admin/pedidos' && (await panel.evaluate(() => window.__sinRecargar === true)));
+
+      await entregarAndroid(deComandas('Mesa 3'));
+      await esperarA(async () => (await panel.evaluate(notificaciones)).some((n) => n.cuerpo === 'Mesa 3'), { plazo: 10_000 });
+      await panel.goto(`${frente.panel}/icono.svg`);
+      const [direccion] = await tocar(android, `comandas-${restaurante}`);
+      comprobar('avisos: sin ventana del panel, abre Pedidos de ese restaurante', direccion === `/admin/pedidos?aviso=${restaurante}`, `${direccion}`);
+      await panel.goto(`${frente.panel}${direccion}`);
+      await panel.getByRole('heading', { name: 'Pedidos' }).waitFor();
+      comprobar('avisos: y la dirección queda limpia', await esperarA(() => new URL(panel.url()).search === '', { plazo: 5000 }), new URL(panel.url()).search.replace(/=.*/, '=…'));
+
+      await entregarIphone(deComandas('Mesa 4, hace 25 minutos', '/admin/avisos/'));
+      await esperarA(async () => (await pagina.evaluate(notificaciones)).some((n) => n.titulo === 'Comanda sin atender'), { plazo: 10_000 });
+      await tocar(iphone, `comandas-${restaurante}`);
+      await pagina.getByText('Mesa 4, hace 25 minutos').waitFor();
+      comprobar('avisos: en el iPhone, tocar lo enseña en su página, con la hora', (await pagina.getByText(/Llegó a las \d/).count()) === 1);
+
+      // ── Nada sale de una caché ──
+      respuestas.length = 0;
+      await pagina.reload();
+      await pagina.getByText('Conectado. Este iPhone recibe tus avisos.').waitFor();
+      comprobar(
+        'avisos: la página y lo suyo vienen de la red, no del worker, y no hay cachés',
+        respuestas.length > 0 && respuestas.every((r) => !r.fromServiceWorker()) && (await pagina.evaluate(async () => (await caches.keys()).length === 0 && Boolean(navigator.serviceWorker.controller))),
+      );
+
+      // ── Quitar ──
+      await aAjustes(panel);
+      await panel.getByRole('listitem', { name: 'iPhone' }).getByRole('button', { name: 'Quitar' }).click();
+      await panel.getByRole('button', { name: 'Sí, quitarlo' }).click();
+      await panel.getByText('Teléfono quitado.').waitFor();
+      comprobar('avisos: quitar el iPhone lo saca de la lista', (await panel.getByRole('listitem', { name: 'iPhone' }).count()) === 0);
+      await pagina.reload();
+      await pagina.getByText('Este teléfono ya no recibe avisos.').waitFor();
+      comprobar('avisos: y su página lo dice y ofrece activar otra vez', (await pagina.getByRole('button', { name: 'Activar' }).count()) === 1);
+
+      // ── Otra cuenta ──
+      const otra = createHash('sha256').update('otra@ejemplo.com').digest('hex');
+      await panel.evaluate((cuenta) => localStorage.setItem('carta.avisos.cuenta', JSON.stringify({ cuenta, activado: true })), otra);
+      await aAjustes(panel);
+      comprobar('avisos: si entra otra cuenta, el navegador se da de baja', await esperarA(async () => !(await panel.evaluate(estaSuscrito)), { plazo: 15_000 }));
+      await panel.reload();
+      await panel.getByText('Todavía no tienes ningún teléfono conectado.').waitFor();
+      comprobar('avisos: y ese teléfono deja de estar en la lista', true);
+
+      // ── La marcha atrás ──
+      await activar.click();
+      await entregarAndroid(await envioA(delAndroid));
+      await panel.getByText('Activado. Este teléfono ya recibe tus avisos.').waitFor();
+      publicar('antes');
+      await panel.goto(`${frente.panel}/admin`);
+      await enElMenu(panel);
+      const registrado = () => panel.evaluate(async () => Boolean(await navigator.serviceWorker.getRegistration('/admin/avisos/').then((r) => r?.scope.endsWith('/admin/avisos/'))));
+      const quedo = await registrado();
+      if (quedo) await entregarAndroid(deComandas('Durante el Rollback'));
+      comprobar('avisos: tras el Rollback el worker instalado sigue enseñando lo que llegue', quedo && (await esperarA(async () => (await panel.evaluate(notificaciones)).some((n) => n.cuerpo === 'Durante el Rollback'), { plazo: 10_000 })), `registrado: ${quedo}`);
+      publicar('hoy');
+      await aAjustes(panel);
+      await panel.getByText('Este teléfono te avisa.').waitFor();
+      comprobar('avisos: al avanzar otra vez, el teléfono sigue conectado', true);
+
+      // ── «Salir» ──
+      await panel.getByRole('button', { name: 'Salir' }).click();
+      await panel.locator('#correo-acceso').waitFor();
+      comprobar('avisos: «Salir» da de baja al navegador', !(await panel.evaluate(estaSuscrito)));
+      await entrar(panel, frente.panel);
+      await aAjustes(panel);
+      await panel.getByText('Todavía no tienes ningún teléfono conectado.').waitFor();
+      comprobar('avisos: y ese teléfono ya no está en la lista', true);
+      await android.close();
+      await iphone.close();
     }
 
     if (frente.google.desconocidas.length) decir(`  (el proveedor simulado no conocía: ${[...new Set(frente.google.desconocidas)].join(', ')})`);

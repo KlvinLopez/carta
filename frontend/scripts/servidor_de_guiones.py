@@ -1,10 +1,13 @@
-"""La app real de Carta para los guiones de navegador (T-4.34): sólo cambia quién es el dueño y a dónde van los correos.
+"""La app real de Carta para los guiones de navegador (T-4.34): sólo cambia quién es el dueño y a dónde van los correos y
+los avisos al teléfono.
 
 En una máquina de pruebas no hay Firebase, y sin dueño no se puede autorizar el aparato del personal (ADR-019), así
 que este módulo sustituye `obtener_verificador` por uno que acepta un único token, que `comun.mjs` genera en cada
 corrida, como el dueño de la semilla. Con `.ahora` detrás, ese token cuenta como «acaba de entrar»: es lo que la
 baja de un restaurante pide (T-4.47). El correo que comprueba una dirección (T-4.58) no sale: queda como un archivo en
-`correos/`, junto a la copia del build, con el enlace que recibiría esa persona. Todo lo demás es la app tal cual.
+`correos/`, junto a la copia del build, con el enlace que recibiría esa persona. Los avisos al teléfono (T-4.60) tampoco
+salen: lo que Carta le habría mandado al servicio de push queda en `avisos/`, y `verificar-panel.mjs` se lo entrega al
+*service worker* con el protocolo del navegador. Todo lo demás es la app tal cual.
 
 Con `CARTA_GUION_JUNTO=1` la app corre con **la separación apagada** (T-4.41): `/admin` y `/api/v1/admin` se atienden
 como si hubieran llegado al panel, también en la carta, y sin `Cross-Origin-Opener-Policy`. Es el control de los
@@ -21,7 +24,10 @@ copia `frontend/dist` de `frontend/`).
 Si el guion que lo lanzó muere sin apagarlo (`kill -9`), apaga él mismo todo su grupo de procesos (Linux).
 """
 
+import base64
+import hashlib
 import importlib.util
+import json
 import os
 import secrets
 import signal
@@ -131,6 +137,36 @@ if _CON_CORREO:
 
     _mandador = Mandador(_BuzonDeGuion())
     carta.dependency_overrides[obtener_mandador] = lambda: _mandador
+
+
+# La versión de antes tampoco tiene avisos al teléfono.
+if importlib.util.find_spec("app.services.telefonos_dueno") is not None:
+    from app.core.webpush import (
+        Mensaje,
+        Mensajero,
+        Que,
+        Resultado,
+        Suscripcion,
+        leer_destino,
+        leer_llave,
+    )
+    from app.services.telefonos_dueno import obtener_mensajero
+
+    class _MensajeroDeGuion(Mensajero):
+        """Acepta todo, como un servicio de push que funciona, y deja en un archivo a quién iba y qué llevaba."""
+
+        async def enviar(self, suscripcion: Suscripcion, mensaje: Mensaje) -> Resultado:
+            destino = leer_destino(suscripcion.destino)
+            carpeta = Path(settings.FRONTEND_DIST).parent / "avisos"
+            carpeta.mkdir(exist_ok=True)
+            envio = {"destino": suscripcion.destino, "carga": mensaje.carga.decode()}
+            (carpeta / f"{time.time_ns()}.json").write_text(json.dumps(envio), encoding="utf-8")
+            return Resultado(Que.SALIO, destino.servicio, "201")
+
+    # La llave sale del token de la corrida: es la misma en los dos workers y no queda escrita en ningún sitio.
+    _llave = base64.b64encode(hashlib.sha256(_TOKEN.encode()).digest()).decode()
+    _mensajero = _MensajeroDeGuion(leer_llave(_llave), f"https://{settings.DOMINIO_PANEL}")
+    carta.dependency_overrides[obtener_mensajero] = lambda: _mensajero
 
 
 class _PanelEnLaCarta:
