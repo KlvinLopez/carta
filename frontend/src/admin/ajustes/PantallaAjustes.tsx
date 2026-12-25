@@ -38,13 +38,13 @@ type Errores = Partial<Record<Campos, string>>;
 const SOLO_EL_DUENO = 'Sólo el dueño puede cambiarlo.';
 
 /**
- * Un correo guardado antes de T-4.29 puede no ser una dirección: así no le llega ningún aviso, pero no es motivo para
+ * Un correo guardado antes de T-4.29 puede no ser una dirección: así por ahí no le llega nada, pero no es motivo para
  * no dejar guardar el teléfono. El campo lo dice y no bloquea; sólo se valida (y se manda) si la persona lo cambia.
  */
 const sinCambiarElCorreo = (original: Restaurante, v: Valores) => v.email.trim() === (original.email ?? '').trim();
 const avisoDelCorreoGuardado = (original: Restaurante, v: Valores) =>
   sinCambiarElCorreo(original, v) && problemaDelCorreo(v.email)
-    ? 'Por este correo no llega ningún aviso. Escribe uno solo, como hola@tu-restaurante.com, o déjalo vacío.'
+    ? 'Por este correo no llega nada. Escribe uno solo, como hola@tu-restaurante.com, o déjalo vacío.'
     : null;
 
 /** Qué es el correo debajo de su campo: con el correo apagado no se promete respaldo (B31). */

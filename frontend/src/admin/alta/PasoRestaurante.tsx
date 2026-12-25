@@ -87,7 +87,7 @@ export default function PasoRestaurante({
         onChange={(e) => setCorreo(e.target.value)}
         autoComplete="email"
         error={errorCorreo}
-        ayuda={`${PARA_QUE_EL_CORREO} Sin correo no te llega ningún aviso; lo puedes poner después en Ajustes. Si no es el correo con el que entras, te mandamos uno para confirmarlo.`}
+        ayuda={`${PARA_QUE_EL_CORREO} Sin correo no hay respaldo si tu teléfono está apagado; lo puedes poner después en Ajustes. Si no es el correo con el que entras, te mandamos uno para confirmarlo.`}
       />
       <Campo
         etiqueta="Enlace a tu logo (opcional)"

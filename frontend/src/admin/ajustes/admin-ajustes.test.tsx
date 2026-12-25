@@ -148,13 +148,13 @@ describe('datos del restaurante (US-21)', () => {
     const viejo = { ...restauranteSemilla, email: 'hola@elpaso.mx, gerente@elpaso.mx' };
     const { sim, u } = montar({ restaurante: viejo });
     expect(campo('Correo')).toHaveAttribute('aria-invalid', 'true');
-    expect(campo('Correo')).toHaveAccessibleDescription(/Por este correo no llega ningún aviso/);
+    expect(campo('Correo')).toHaveAccessibleDescription(/Por este correo no llega nada/);
     await u.clear(campo('Teléfono'));
     await u.type(campo('Teléfono'), '55 9999 0000');
     await u.click(guardar());
     await screen.findByText('Cambios guardados.');
     expect(sim.ultima('cambiar')!.argumentos[0]).toStrictEqual({ telefono: '55 9999 0000' });
-    expect(campo('Correo')).toHaveAccessibleDescription(/Por este correo no llega ningún aviso/);
+    expect(campo('Correo')).toHaveAccessibleDescription(/Por este correo no llega nada/);
     // En cuanto lo toca, vuelve la regla de siempre: otro mal escrito no se guarda y uno bueno sí.
     await u.clear(campo('Correo'));
     await u.type(campo('Correo'), 'hola@elpaso');

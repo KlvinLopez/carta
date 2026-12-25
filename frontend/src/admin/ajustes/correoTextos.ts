@@ -8,7 +8,7 @@ export const TEXTOS_CORREO: Record<Correo['estado'], string> = {
   comprobado: 'Comprobado.',
   rechazado: 'Quien recibe en ese correo dijo que no es para él. Escribe otro.',
   vacio: 'Sin correo no hay respaldo si tu teléfono está apagado.',
-  no_sirve: 'Por ese correo no llega ningún aviso.',
+  no_sirve: 'Por ese correo no llega nada.',
   // Ningún texto de la spec cubre no saber si salió.
   sin_saber: 'No sabemos si el correo salió. Búscalo también en spam; si no está, toca "Mandar otra vez".',
 };

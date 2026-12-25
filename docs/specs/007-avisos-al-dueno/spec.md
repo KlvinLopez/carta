@@ -89,13 +89,13 @@ Todo se puede hacer en el mismo iPhone, con el panel abierto en Safari. Si lo ab
 | Esperando el botón | «Te mandamos un correo. Ábrelo y toca "Sí, avísenme aquí". Mientras, por ahí no llega nada.» · **Mandar otra vez** |
 | Comprobado | «Comprobado.» |
 | Alguien dijo que no es suyo | «Quien recibe en ese correo dijo que no es para él. Escribe otro.» |
-| Vacío | «Sin correo no hay respaldo si tu teléfono está apagado.» Hasta que T-4.60 traiga los avisos al teléfono: «Sin correo no te llega ningún aviso.» |
+| Vacío | «Sin correo no hay respaldo si tu teléfono está apagado.» |
 | Hoy ya no caben más | «Hoy ya no podemos mandar otro. Con el correo con el que entras no hace falta.» |
 | Pide comprobarlo desde una cuenta sin correo verificado | «Para comprobar otro correo, entra con Google o con el enlace que te mandamos por correo.» |
 
 En el alta, debajo del campo: «Si no es el correo con el que entras, te mandamos uno para confirmarlo.»
 
-**Sin teléfono ni correo comprobado,** Pedidos enseña siempre: «Nadie va a recibir avisos de este restaurante», con un botón a Ajustes. Desde B31 (§15), si algún aparato del personal sí puede recibir, dice en su lugar: «A ti no te van a llegar avisos: una comanda olvidada sólo le suena al personal en turno.»
+**Sin teléfono ni correo comprobado,** Pedidos enseña siempre: «Nadie va a recibir avisos de este restaurante», con un botón a Ajustes. Desde B31 (§15), si algún aparato del personal sí puede recibir, dice en su lugar: «No activaste los avisos como dueño: una comanda olvidada sólo le llega al personal en turno.»
 
 ---
 
