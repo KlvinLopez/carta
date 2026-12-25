@@ -74,7 +74,7 @@ Son cuatro cosas distintas, y E1 pide sólo la primera.
 
 - **AC-47.1** — CUANDO un platillo tenga algún alérgeno marcado, EL sistema DEBERÁ decirle al comensal, en la tarjeta y en el detalle y junto a lo que contiene, que de los demás alérgenos hay que preguntar.
 - **AC-47.2** — MIENTRAS haya un filtro de alérgeno puesto y quede algún platillo, EL sistema DEBERÁ decir junto al número que por esos alérgenos sólo quitó los que el restaurante marcó.
-- **AC-47.3** — MIENTRAS haya un filtro de alérgeno puesto, SI un platillo nombra ese alérgeno (reglas 1 a 4) sin tenerlo marcado, o su texto dice que no lo lleva o que es otra leche u otra harina (regla 10), ENTONCES EL sistema DEBERÁ enseñar, en su tarjeta y al abrirlo, la palabra o la frase que lo dice, como la escribió el restaurante, y pedir que se pregunte.
+- **AC-47.3** — MIENTRAS haya un filtro de alérgeno puesto, SI un platillo no tiene marcado ese alérgeno y su texto lo nombra (reglas 1 a 4), dice que no lo lleva, o habla de una leche o una harina de otra cosa (regla 10), ENTONCES EL sistema DEBERÁ enseñar, en su tarjeta y al abrirlo, la palabra o la frase que lo dice, como la escribió el restaurante, y pedir que se pregunte.
 - **AC-47.4** — Retirado antes de aprobarse: lo cubre T-4.76. El número no se reutiliza.
 - **AC-47.5** — CUANDO el dueño salga de un campo o toque Guardar y el texto del platillo nombre un alérgeno sin marcar ni contestar, EL sistema DEBERÁ marcarlo a la vista, decir por qué palabra y ofrecer «No lo lleva».
 - **AC-47.6** — CUANDO el dueño conteste «No lo lleva», EL sistema NO DEBERÁ volver a marcar ni a preguntar por ese alérgeno en ese platillo mientras no cambie el trozo de texto que lo nombra (regla 8).
@@ -105,7 +105,7 @@ Dicen cuándo un texto «nombra» un alérgeno. Las usan igual el panel y el tel
 | 7 | Quitar con la × un alérgeno que el texto nombra vale como «No lo lleva». Si lo nombraba «¿Qué lleva?», esa cosa sale también del renglón, salvo que nombre otro alérgeno que sí lleva | Dice que no lleva soya: «soya» se borra de «almendra, soya». «Mazapán» sin cacahuate se queda, con Nueces marcado |
 | 8 | «No lo lleva» vale para los trozos que lo nombran. Un trozo va entre comas, puntos, «·» o renglones, y sus cifras y el «$» no cuentan. Si un trozo cambia o aparece otro, se pregunta de nuevo. Si desaparece, su respuesta se olvida: al volver, se pregunta | Contestó por «Crema de elote»; si añade «con un toque de crema ácida», se le pregunta. Si sólo cambia un precio, no |
 | 9 | Se contradicen: «Sin gluten» con Gluten; «Vegano» con Huevo, Lácteos, Pescado o Mariscos; «Vegetariano» con Pescado o Mariscos. Quedarse con la etiqueta vale como «No lo lleva» | Esquites «Vegano» con «mayonesa»: el dueño escoge «Lleva huevo» o «Es vegano» |
-| 10 | Lo que no marca por la regla 3, o por ser otra leche u otra harina, se le enseña a quien filtra ese alérgeno. Sale la frase desde «sin» o «libre de» hasta la palabra que lo nombra, o la frase del anexo. Son las cinco leches (coco, almendra, soya, avena y arroz) y las cinco harinas (arroz, maíz, almendra, coco y garbanzo); las demás excepciones, no. Si en el platillo otra palabra sí lo nombra, sale sólo esa palabra. En el panel no cambia nada: no marca ni pregunta | Con Lácteos: «Dice "sin queso": pregunta», «Dice "leche de coco": pregunta». Con Gluten, el pan sin gluten: «Dice "sin gluten": pregunta». Con Huevo, «cerveza clara», nada |
+| 10 | Lo que no marca por la regla 3, o por ser otra leche u otra harina, se le enseña a quien filtra ese alérgeno. Sale la frase desde «sin» o «libre de» hasta la palabra que lo nombra, o la frase del anexo. Son las excepciones que empiezan con «leche» (coco, almendra, soya, avena, arroz y tigre) y con «harina» (arroz, maíz, almendra, coco y garbanzo); las demás, no. Si en el platillo otra palabra sí lo nombra, sale sólo esa palabra. En el panel no cambia nada: no marca ni pregunta | Con Lácteos: «Dice "sin queso": pregunta», «Dice "leche de coco": pregunta». Con Gluten, el pan sin gluten: «Dice "sin gluten": pregunta». Con Huevo, «cerveza clara», nada |
 
 **Parte 2 · «¿Qué lleva?»**
 
@@ -146,6 +146,7 @@ Dicen cuándo un texto «nombra» un alérgeno. Las usan igual el panel y el tel
   |---|---|---|
   | «Risotto de hongos, sin mantequilla» | Lácteos | «Dice "sin mantequilla": pregunta» |
   | «Latte. Leche de almendra +$10» | Lácteos | «Dice "Leche de almendra": pregunta» |
+  | «Pastel sin huevo ni queso» | Lácteos | «Dice "sin huevo ni queso": pregunta» |
   | «Pan sin gluten» | Gluten | «Dice "sin gluten": pregunta» |
   | «Sin queso, con crema» | Lácteos | «Dice "crema": pregunta», y nada de «sin queso» |
   | «Cerveza clara» | Huevo | Nada |
