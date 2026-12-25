@@ -2260,6 +2260,29 @@ Y dos rojos que no eran de Carta: el trabajo de WebKit murió en el paso que ins
 **Verificar:** `uv run pytest tests/integration/test_op_agotado.py tests/integration/test_aislamiento.py`; vitest de `personal/`; `node frontend/scripts/verificar-personal.mjs` con el paso nuevo; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.83 --estricto`; puerta de calidad. Mutaciones: quitar la frase de la cocina; que tocar el nombre marque agotado; decir «Contiene» sin alérgenos marcados.
 **Marcha atrás:** volver a la versión anterior; no toca la base.
 
+### T-4.87 — El teléfono no se queda con la versión de antes
+
+**Depende de:** T-3.20 y T-3.21 · **Carril:** `frontend/src/compartido/eventos/` y `frontend/scripts/verificar-eventos.mjs`; de C, las pruebas que afirman la regla de antes (`frontend/src/comensal/entrada/entrada-canal.test.tsx`); de A, `app/services/avisos.py` y las rutas de lectura, **sólo si** se acepta la variante del servidor · **Modelo:** Opus `xhigh` (concurrencia entre workers) · **Cuándo:** antes de v0.3.0; no la detiene si Calvin pide la versión antes
+**Criterios:** AC-40.2, AC-02.3, AC-13.4
+
+**Problema.** Cuando algo cambia, la línea manda `cambio` con la versión nueva y el teléfono lee. Si la lectura cae en un worker que todavía no procesó el mismo aviso, contesta de su memoria, que vive 60 s, con lo de antes. `canal.ts` repite una sola vez, a los 300 ms (`REPETIR_LECTURA_MS`, condición `!repetida` en `correr`). Si esa también cae en el worker atrasado, nadie vuelve a leer hasta el siguiente cambio o el latido, que llega tras 25 s de silencio. Eso rompe el ≤ 3 s de AC-02.3 y el ≤ 5 s de AC-13.4, y en v0.3.0 le puede pasar a la app del personal, donde llega la comanda. La regla ya está en `v0.2.0`.
+
+**Lo que se sabe y lo que no** (T-4.74, 25 de diciembre de 2026):
+- Con traza, atrasando 700 ms el `NOTIFY` en un worker, `verificar-personal.mjs` falló en 3 de 7 corridas (paso H): la línea anuncia la versión nueva; la lectura y su repetición caen en el mismo worker, el atrasado, por la conexión que se reutiliza, y las dos salen 304.
+- Con carga natural se midieron hasta 270 ms entre los dos workers. 25 corridas sin atraso salieron en verde.
+- Los rojos de la CI en los pasos F y G (trabajos 159978589857 y 159978600974) son lo que hizo buscarlo. Que salieran por este camino es lo más probable y **no está comprobado**.
+
+**Entregable:**
+1. **Primero se elige dónde.** Dos variantes, comparadas con números antes de escribir el cambio: (a) el teléfono repite con espera creciente, con azar y con tope, mientras no llegue la versión anunciada; (b) la lectura lleva la versión que espera y el worker que no la tiene lee la base en vez de contestar de su memoria. La que quede tiene que servir a las tres líneas (comensal, personal y panel) y convivir con la mitad vieja: un teléfono de `v0.2.0` contra el servidor nuevo y al revés.
+2. **Con un aviso atrasado, la pantalla se pone al día dentro del plazo del criterio**, sin esperar al latido ni a otro cambio. Si se agota el tope, lo sigue corrigiendo el latido.
+3. **Los ETag no se ordenan.** Una respuesta puede traer una versión más nueva que la anunciada y no coincidir nunca: se dice cuántas lecturas de más cuesta eso en una sala llena, **medido** (`pruebas/carga` o `verificar-eventos.mjs`), y el tope sale de ahí.
+4. **Lo que no cambia:** nada con la página oculta; lo pendiente se cancela al detener y con `fin`, y un `cambio` nuevo lo sustituye por su versión; `otra_vez` no gasta repeticiones; una lectura de respaldo no hace perder la versión anunciada; un fallo, un 429 y su `Retry-After` siguen como hoy.
+5. **Documentos que dicen «una vez»:** ADR-018 (punto 3), 02 §3 (punto 3 del flujo), AC-40.2 en `docs/plan/01_Alcance_v1.md`, el docstring de `canal.ts` y la línea de `/pruebas` sobre los 300 ms. Se enmiendan aquí, con la medida que lo motiva.
+
+**Fuera de alcance:** alargar una espera de un guion para que pase, el intervalo entre lecturas del servidor (0.25 y 0.5 s), los 25 s del latido y los 60 s de la memoria.
+**Verificar:** `npm --prefix frontend test`; `npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; `node frontend/scripts/verificar-eventos.mjs` con dos workers y el aviso de uno atrasado 700 ms, en rojo con el código de hoy y en verde con el nuevo, y en vitest lo mismo; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.87 --estricto`. Mutaciones en rojo: sin tope; sin azar; gastar una repetición con `otra_vez`; seguir repitiendo con la página oculta, tras detener o tras `fin`; no cambiar a la versión del `cambio` más nuevo.
+**Marcha atrás:** revertir el commit; nada en la base.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
