@@ -118,7 +118,8 @@ describe('filtros: pantalla', () => {
     expect(screen.queryAllByRole('heading', { name: 'Flan de cajeta' })).toHaveLength(0);
     // Lo permitido aparece una sola vez (en su categoría), no repetido arriba.
     expect(screen.getAllByRole('heading', { name: 'Guacamole de la casa' })).toHaveLength(1);
-    expect(screen.getByRole('status').textContent).toBe(`${nombres().length} platillos`);
+    // Con un filtro de alérgeno, al número le sigue la frase de AC-47.2 (T-4.81).
+    expect(screen.getByRole('status').textContent).toMatch(new RegExp(`^${nombres().length} platillos\\. Por Lácteos sólo quitamos`));
   });
 
   it('sin filtros ni búsqueda el Top 3 está; al quitar los filtros vuelve', async () => {

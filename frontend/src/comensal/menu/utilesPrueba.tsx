@@ -1,11 +1,14 @@
 import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { vi, type Mock } from 'vitest';
 
-import { crearServicioMenuSimulado, type OpcionesMenuSimulado } from '../../mocks/servicioMenuComensalSimulado';
+import { crearMenuSemilla, crearServicioMenuSimulado, type OpcionesMenuSimulado } from '../../mocks/servicioMenuComensalSimulado';
 import type { Analitica, TipoEvento } from '../analitica/cola';
 import { FILTROS_VACIOS, type AlmacenFiltros, type Filtros } from './filtros';
 import { Menu, type PropsMenu } from './Menu';
+import type { MenuPublico } from './servicioMenu';
 
 export function analiticaFalsa(): { analitica: Analitica; registrar: Mock<(tipo: TipoEvento, platilloId?: string) => void> } {
   const registrar = vi.fn<(tipo: TipoEvento, platilloId?: string) => void>();
@@ -38,4 +41,35 @@ export function montarMenu(opciones: OpcionesMenuSimulado & { filtros?: Filtros;
 /** Los nombres de los platillos de la lista por categorías (sin el Top 3 ni los títulos de la hoja). */
 export function nombresEnLista(): string[] {
   return [...document.querySelectorAll('section[id^="categoria-"] h3')].map((h) => h.textContent ?? '');
+}
+
+const claves = (tupla: string) => [...tupla.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
+
+/** «La Ceiba» de `scripts/seed.py`, leída del archivo: el menú simulado lleva otros platillos y otros alérgenos. */
+export function cartaDeLaSemilla(): MenuPublico {
+  // vitest corre con `frontend/` como directorio de trabajo (npm --prefix frontend).
+  const fuente = readFileSync(resolve(process.cwd(), '../scripts/seed.py'), 'utf8');
+  const base = crearMenuSemilla();
+  const modelo = base.categorias[0]!.platillos[0]!;
+  const categorias = new Map<string, MenuPublico['categorias'][number]>();
+  fuente.split('PlatilloSemilla(').slice(1).forEach((bloque, i) => {
+    const campos = /^\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)",\s*(\d+),\s*\(([^)]*)\),\s*\(([^)]*)\)/.exec(bloque);
+    if (!campos) throw new Error(`No se pudo leer un platillo de scripts/seed.py: ${bloque.slice(0, 80)}`);
+    const [, categoria, nombre, descripcion, precio, alergenos, etiquetas] = campos as unknown as string[];
+    const actual = categorias.get(categoria!) ?? { ...base.categorias[0]!, id: `categoria-${categorias.size}`, nombre: categoria!, platillos: [] };
+    actual.platillos.push({
+      ...modelo,
+      id: `semilla-${i}`,
+      nombre: nombre!,
+      descripcion: descripcion!,
+      precio: Number(precio),
+      alergenos: claves(alergenos!),
+      etiquetas: claves(etiquetas!),
+      disponible: !/^\s*disponible=False/m.test(bloque),
+    });
+    categorias.set(categoria!, actual);
+  });
+  const total = [...categorias.values()].reduce((n, c) => n + c.platillos.length, 0);
+  if (total !== 22) throw new Error(`scripts/seed.py tenía 22 platillos y se leyeron ${total}`);
+  return { ...base, categorias: [...categorias.values()], destacados: [] };
 }

@@ -9,7 +9,19 @@ import { PantallaError } from '../entrada/PantallaError';
 import { useFocoEnTitulo } from '../entrada/useFocoEnTitulo';
 import { AVISO_ALERGENOS } from './avisos';
 import { coincide, pajarDe } from './busqueda';
-import { ALERGENOS_COMUNES, ETIQUETAS_COMUNES, cumpleFiltros, hayFiltros, opcionesDe, sinRepetir, totalFiltros, type AlmacenFiltros, type Filtros } from './filtros';
+import {
+  ALERGENOS_COMUNES,
+  ETIQUETAS_COMUNES,
+  cumpleFiltros,
+  fraseDeLoQuitado,
+  hayFiltros,
+  opcionesDe,
+  palabrasPorPreguntar,
+  sinRepetir,
+  totalFiltros,
+  type AlmacenFiltros,
+  type Filtros,
+} from './filtros';
 import { HojaFiltros } from './HojaFiltros';
 import estilos from './Menu.module.css';
 import { servicioMenuReal, type MenuPublico, type PlatilloPublico, type ServicioMenu } from './servicioMenu';
@@ -124,6 +136,16 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, c
     [indice],
   );
   const visibles = useMemo(() => visiblesCon(filtros, consulta), [visiblesCon, filtros, consulta]);
+  const alergenosOpciones = useMemo(() => sinRepetir(unir(ALERGENOS_COMUNES, indice.alergenos, filtros.alergenos)), [indice, filtros]);
+  /** Los alérgenos descartados, en el orden de la hoja de filtros y no en el que se tocaron. */
+  const descartados = useMemo(
+    () => [...filtros.alergenos].sort((a, b) => alergenosOpciones.indexOf(a) - alergenosOpciones.indexOf(b)),
+    [filtros, alergenosOpciones],
+  );
+  const porPreguntar = useMemo(
+    () => new Map(descartados.length === 0 ? [] : [...indice.porId].map(([id, { platillo }]) => [id, palabrasPorPreguntar(platillo, descartados)])),
+    [indice, descartados],
+  );
 
   function aplicar(nuevos: Filtros) {
     setHojaAbierta(false);
@@ -155,7 +177,6 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, c
           .slice(0, 4)
           .find((p) => p.imagen_tipo === 'foto' && p.foto_thumb_url)?.id ?? null);
   const conteo = visibles.size === 0 ? 'Sin resultados' : visibles.size === 1 ? '1 platillo' : `${visibles.size} platillos`;
-  const alergenosOpciones = sinRepetir(unir(ALERGENOS_COMUNES, indice.alergenos, filtros.alergenos));
   const etiquetasOpciones = unir(ETIQUETAS_COMUNES, indice.etiquetas, filtros.etiquetas);
 
   return (
@@ -223,6 +244,8 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, c
       {indice.total > 0 && (
         <p className={estilos.conteo} role="status" aria-live="polite">
           {activo ? conteo : ''}
+          {/* AC-47.2: dentro de la zona que se anuncia, para que se oiga con el número. */}
+          {descartados.length > 0 && visibles.size > 0 && <span className={estilos.conteoFrase}>. {fraseDeLoQuitado(descartados)}</span>}
         </p>
       )}
 
@@ -261,7 +284,7 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, c
           <ul className={estilos.lista}>
             {c.platillos.map((p) => (
               <li key={p.id}>
-                <TarjetaPlatillo platillo={p} onAbrir={onAbrir} prioridad={p.id === idPrimeraFoto} />
+                <TarjetaPlatillo platillo={p} onAbrir={onAbrir} prioridad={p.id === idPrimeraFoto} porPreguntar={porPreguntar.get(p.id)} />
               </li>
             ))}
           </ul>

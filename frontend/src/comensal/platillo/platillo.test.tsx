@@ -57,6 +57,20 @@ describe('detalle: lo que se ve', () => {
     await waitFor(() => expect(h1).toHaveFocus());
   });
 
+  // @ac AC-47.1
+  it('con algo marcado dice que de los demás alérgenos no se sabe nada; sin nada marcado, lo de siempre', async () => {
+    const { u } = montarSesion(rutaMenu);
+    await abrirDesdeElMenu(u, 'Esquites con tuétano');
+    await titulo('Esquites con tuétano');
+    const alergenos = () => within(enCapa().getByRole('region', { name: 'Alérgenos' }));
+    expect(alergenos().getByText(/^Contiene:/).textContent).toBe('Contiene: Huevo. De los demás alérgenos el restaurante no dijo nada: pregunta.');
+    await atrasDelNavegador(u);
+    await abrirDesdeElMenu(u, 'Tacos de pastor');
+    await titulo('Tacos de pastor');
+    expect(alergenos().getByText('El restaurante no declaró alérgenos en este platillo.')).toBeInTheDocument();
+    expect(alergenos().queryByText(/De los demás/)).toBeNull();
+  });
+
   // @ac AC-04.2
   it('muestra descripción, precio, alérgenos «Contiene: …», etiquetas, calorías y picante cuando existen', async () => {
     const id = idDe('Chiles rellenos de queso');

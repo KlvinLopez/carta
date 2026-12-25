@@ -82,6 +82,9 @@
   font-weight: 600;
   color: var(--carbon-suave);
 }
+.conteoFrase {
+  font-weight: 400;
+}
 
 /* ── Top 3 y categorías ───────────────────────────────────────────────────────────────── */
 .seccion {
@@ -215,8 +218,24 @@
   color: var(--vino);
 }
 .alergenosDelPlatillo {
+  overflow-wrap: anywhere;
   font-size: 0.8125rem;
   color: var(--carbon-suave);
+}
+/* «Dice "queso": pregunta»: una por alérgeno filtrado. No es un control: no lleva sombra ni forma de botón. */
+.porPreguntar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-1) var(--esp-2);
+}
+.porPreguntar p {
+  padding: var(--esp-1) var(--esp-2);
+  border-radius: var(--radio);
+  background: var(--aviso-tenue);
+  color: var(--aviso);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 /* Agotado: se ve y se lee, pero la foto se apaga y no hay nada que tocar. El texto conserva su contraste. */
