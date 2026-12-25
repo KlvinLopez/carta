@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
+import { crearServicioAvisos } from '../../avisos/servicio';
 import { Boton } from '../../compartido/componentes';
 import { estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import { useSesion } from '../acceso/Sesion';
 import { useRestauranteActivo, type Restaurante } from '../armazon/RestauranteActivo';
 import { Campo } from '../alta/Campo';
+import { AvisosDeAjustes } from './Avisos';
 import { CopiarEnlace } from '../gestion/CopiarEnlace';
 import c from '../gestion/Gestion.module.css';
 import { EstadoDelCorreo } from './EstadoDelCorreo';
@@ -26,6 +28,7 @@ import {
   problemaDelCorreo,
   TOPES_AJUSTES,
   type CambiosRestaurante,
+  type Correo,
   type ServicioAjustes,
 } from './servicio';
 
@@ -41,8 +44,14 @@ const SOLO_EL_DUENO = 'Sólo el dueño puede cambiarlo.';
 const sinCambiarElCorreo = (original: Restaurante, v: Valores) => v.email.trim() === (original.email ?? '').trim();
 const avisoDelCorreoGuardado = (original: Restaurante, v: Valores) =>
   sinCambiarElCorreo(original, v) && problemaDelCorreo(v.email)
-    ? 'Con este correo no te llega ningún aviso. Escribe uno solo, como hola@tu-restaurante.com, o déjalo vacío.'
+    ? 'Por este correo no llega ningún aviso. Escribe uno solo, como hola@tu-restaurante.com, o déjalo vacío.'
     : null;
+
+/** Qué es el correo debajo de su campo: con el correo apagado no se promete respaldo (B31). */
+const ayudaDelCorreo = (puedeMandar: boolean | undefined) =>
+  puedeMandar === false
+    ? `${PARA_QUE_EL_CORREO} Por ahora no mandamos correos.`
+    : `${PARA_QUE_EL_CORREO} Sin correo no hay respaldo si tu teléfono está apagado.`;
 
 /** Valida en el cliente con las mismas reglas que el servidor para que un 422 sea raro, no la regla. */
 function validar(original: Restaurante, v: Valores): Errores {
@@ -99,6 +108,7 @@ export function PantallaAjustesConServicio({
   alGuardar,
   pie,
   soloDueno,
+  avisos,
 }: {
   servicio: ServicioAjustes;
   restaurante: Restaurante;
@@ -107,6 +117,8 @@ export function PantallaAjustesConServicio({
   pie?: ReactNode;
   /** Después de todo, y sólo si el servidor dijo que quien mira es el dueño (la baja, AC-44.2). */
   soloDueno?: ReactNode;
+  /** Ajustes → Avisos (Spec 007), que depende de cómo está el correo y de si mira el dueño. */
+  avisos?: (correo: Correo | null, esDueno: boolean) => ReactNode;
 }) {
   const rid = restaurante.id;
   const g = useGuardadoConDuda<Restaurante, CambiosRestaurante>({
@@ -197,7 +209,7 @@ export function PantallaAjustesConServicio({
           onChange={poner('email')}
           error={correo.soloVer ? null : (errores.email ?? avisoDelCorreoGuardado(restaurante, v))}
           autoComplete="email"
-          ayuda={correo.soloVer ? SOLO_EL_DUENO : `${PARA_QUE_EL_CORREO} Si lo dejas vacío, no te llega ningún aviso.`}
+          ayuda={correo.soloVer ? SOLO_EL_DUENO : ayudaDelCorreo(correo.visto?.puede_mandar)}
         />
         {/* Con el correo en duda lo guardado puede ser otro: de ése no se dice «comprobado». */}
         <EstadoDelCorreo control={correo} callado={v.email.trim() !== (restaurante.email ?? '').trim() || (!!g.duda && 'email' in g.duda)} />
@@ -226,6 +238,8 @@ export function PantallaAjustesConServicio({
           Guardar cambios
         </Boton>
       </form>
+
+      {avisos?.(correo.visto, esDueno)}
 
       <EditorHorario servicio={servicio} restaurante={restaurante} alGuardar={alGuardar} />
 
@@ -258,10 +272,12 @@ function Cuenta() {
 
 /** Pantalla Ajustes del panel (`/admin/ajustes`). */
 export default function PantallaAjustes() {
-  const { api } = useSesion();
+  const { api, estado } = useSesion();
   const { activo, reemplazar } = useRestauranteActivo();
   const servicio = useMemo(() => crearServicioAjustes(api), [api]);
-  if (!activo) return null;
+  const avisos = useMemo(() => crearServicioAvisos(api), [api]);
+  if (!activo || estado.tipo !== 'con-sesion') return null;
+  const cuenta = estado.usuario.correo ?? '';
   return (
     <LimiteGestion key={activo.id} nombre="tus ajustes">
       <PantallaAjustesConServicio
@@ -270,6 +286,7 @@ export default function PantallaAjustes() {
         alGuardar={reemplazar}
         pie={<Cuenta />}
         soloDueno={<SeccionBaja restaurante={activo} />}
+        avisos={(correo, esDueno) => <AvisosDeAjustes servicio={avisos} restaurante={activo} correo={correo} esDueno={esDueno} cuenta={cuenta} />}
       />
     </LimiteGestion>
   );

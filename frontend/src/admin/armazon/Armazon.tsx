@@ -5,6 +5,8 @@ import { Boton, clasesBoton } from '../../compartido/componentes/Boton';
 import { ErrorApi } from '../../compartido/http';
 import { estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import { useSesion } from '../acceso/Sesion';
+import { ToqueDelAviso } from '../avisos/ToqueDelAviso';
+import { YaNoRecibe } from '../avisos/YaNoRecibe';
 import c from '../gestion/Gestion.module.css';
 import estilos from './Armazon.module.css';
 import { EstadoVacio } from './EstadoVacio';
@@ -146,6 +148,7 @@ function Contenido() {
   return (
     <>
       {activo && activo.id === reabierto && <Reapertura nombre={activo.nombre} />}
+      <YaNoRecibe />
       <Outlet />
     </>
   );
@@ -212,6 +215,7 @@ function Marco() {
 export default function Armazon() {
   return (
     <RestauranteProvider>
+      <ToqueDelAviso />
       <Marco />
     </RestauranteProvider>
   );

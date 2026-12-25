@@ -9,6 +9,9 @@ import {
   type ReactNode,
 } from 'react';
 
+import { quitarEsteTelefono } from '../../avisos/esteTelefono';
+import { puedeAvisar } from '../../avisos/navegador';
+import { crearServicioAvisos } from '../../avisos/servicio';
 import { crearCliente, type ClienteHttp } from '../../compartido/http';
 import { borrarAlmacenDelPanel, marcarEntrada } from '../almacen';
 import { olvidarLoQueEstaEnDuda } from '../gestion/memoriaDeAjustes';
@@ -193,22 +196,6 @@ export function SesionProvider({
     token.current = nuevo;
   }, []);
 
-  /** Cierre voluntario: limpia todo lo de la cuenta y los avisos. Nunca rechaza. */
-  const salir = useCallback(async () => {
-    activa.current = false;
-    token.current = null;
-    borrarAlmacenDelPanel();
-    olvidarLoQueEstaEnDuda();
-    setExpirada(false);
-    setError(null);
-    try {
-      await proveedorRef.current?.salir();
-    } catch {
-      // `signOut` falló (IndexedDB bloqueado): la sesión sigue en pie, que vuelva a intentarlo.
-      activa.current = true;
-    }
-  }, []);
-
   const api = useMemo(
     () =>
       crearCliente({
@@ -233,6 +220,24 @@ export function SesionProvider({
       }),
     [],
   );
+
+  /** Cierre voluntario: limpia todo lo de la cuenta y los avisos. Nunca rechaza. */
+  const salir = useCallback(async () => {
+    activa.current = false;
+    // Con el token todavía puesto: este teléfono deja de recibir antes de cerrar la sesión (AC-45.21). No rechaza.
+    if (puedeAvisar()) await quitarEsteTelefono(crearServicioAvisos(api));
+    token.current = null;
+    borrarAlmacenDelPanel();
+    olvidarLoQueEstaEnDuda();
+    setExpirada(false);
+    setError(null);
+    try {
+      await proveedorRef.current?.salir();
+    } catch {
+      // `signOut` falló (IndexedDB bloqueado): la sesión sigue en pie, que vuelva a intentarlo.
+      activa.current = true;
+    }
+  }, [api]);
 
   const sinProveedor = () => new ErrorAcceso('sin-red', mensajeDeAcceso('sin-red'));
 
