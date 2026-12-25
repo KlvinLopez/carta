@@ -1662,7 +1662,16 @@ async def test_0016_baja_y_sube_sobre_la_semilla(
 
         async def fotos() -> set[Archivo]:
             async with fabrica() as s:
-                filas = await s.scalars(select(Platillo))
+                # Por columnas: con la base en 0015, el modelo entero pediría las que llegaron después.
+                filas = await s.execute(
+                    select(
+                        Platillo.restaurante_id,
+                        Platillo.foto_url,
+                        Platillo.foto_thumb_url,
+                        Platillo.foto_detalle_url,
+                        Platillo.foto_original_url,
+                    )
+                )
                 return set().union(*(fotos_sin_uso.archivos_de(p) for p in filas))
 
         try:

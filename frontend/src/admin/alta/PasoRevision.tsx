@@ -1,7 +1,11 @@
-import { memo, useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import { HojaInferior } from '../../compartido/componentes/HojaInferior';
+import { AvisosDeAlergenos } from '../menu/AvisosDeAlergenos';
+import { contradicciones, type Contradiccion } from '../menu/loEscrito';
+import { useBotonesFijos } from '../menu/useBotonesFijos';
+import { useToquePegado } from '../menu/useToquePegado';
 import c from './Alta.module.css';
 import {
   contarPlatillos,
@@ -26,6 +30,21 @@ const SIN_PROBLEMAS: Problema[] = [];
 const CAMPOS_CHIPS = ['alergenos', 'etiquetas'] as const;
 type CampoChips = (typeof CAMPOS_CHIPS)[number];
 const llaveChips = (clave: string, campo: CampoChips) => `${clave}:${campo}`;
+
+/** Las marcas del panel que el dueño tiene que ver: las de la carta ya las dice el aviso de arriba. */
+const marcasPorVer = (p: PlatilloBorrador): string[] => p.puestas.filter((x) => !x.deLaCarta).map((x) => x.alergeno);
+
+const estaALaVista = (el: HTMLElement | null): boolean => {
+  const caja = el?.getBoundingClientRect();
+  return caja !== undefined && caja.top >= 0 && caja.bottom <= window.innerHeight;
+};
+
+/** Lo que el dueño contesta de un alérgeno, en la fila y encima de «Continuar». */
+interface Respuestas {
+  pegado: () => boolean;
+  onNoLoLleva: (platillo: PlatilloBorrador, alergeno: string) => void;
+  onEscoger: (clave: string, choque: Contradiccion, lleva: boolean) => void;
+}
 
 /** Cuántas veces se ha renderizado una fila: la prueba comprueba que teclear no repinta la tabla entera. */
 export const instrumentacion = { filas: 0 };
@@ -60,7 +79,7 @@ function BotonesFila({
   );
 }
 
-interface PropsFila {
+interface PropsFila extends Respuestas {
   platillo: PlatilloBorrador;
   indice: number;
   total: number;
@@ -70,8 +89,18 @@ interface PropsFila {
   etiquetaEscrita: Pendiente;
   onEscribir: (clave: string, campo: CampoChips, pendiente: Pendiente) => void;
   onCambiar: (clave: string, cambios: Partial<PlatilloBorrador>) => void;
+  onAlergenos: (clave: string, alergenos: string[]) => void;
+  onSalirDeUnCampo: (clave: string) => void;
+  /** Los avisos de esta fila cambiaron: dice si quedaron a la vista. */
+  onAvisos: (platillo: PlatilloBorrador, aLaVista: boolean) => void;
   onMover: (clave: string, delta: -1 | 1) => void;
   onQuitar: (clave: string) => void;
+}
+
+/** «Esquites con tuétano» o «el platillo 2 de Entradas». */
+function comoSeLlama(p: PlatilloBorrador, j: number, categoria: CategoriaBorrador, i: number): string {
+  const nombre = p.nombre.trim();
+  return nombre ? `«${nombre}»` : `el platillo ${j + 1} de ${categoria.nombre.trim() || `la categoría ${i + 1}`}`;
 }
 
 function mismosProblemas(a: Problema[], b: Problema[]): boolean {
@@ -88,6 +117,12 @@ const FilaPlatillo = memo(function FilaPlatillo({
   etiquetaEscrita,
   onEscribir,
   onCambiar,
+  onAlergenos,
+  onSalirDeUnCampo,
+  onAvisos,
+  pegado,
+  onNoLoLleva,
+  onEscoger,
   onMover,
   onQuitar,
 }: PropsFila) {
@@ -97,8 +132,15 @@ const FilaPlatillo = memo(function FilaPlatillo({
   const dudoso = !platillo.precioRevisado;
   const cero = platillo.precio.trim() !== '' && leerPrecio(platillo.precio) === 0;
   const clave = platillo.clave;
+  const refAvisos = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    onAvisos(platillo, estaALaVista(refAvisos.current));
+  }, [platillo, onAvisos]);
+  function alSalir(evento: FocusEvent<HTMLElement>) {
+    if (evento.target.matches('input, textarea')) onSalirDeUnCampo(clave);
+  }
   return (
-    <li className={[c.platillo, dudoso ? c.platilloDudoso : ''].filter(Boolean).join(' ')}>
+    <li className={[c.platillo, dudoso ? c.platilloDudoso : ''].filter(Boolean).join(' ')} onBlur={alSalir}>
       <div className={c.platilloCabecera}>
         <Campo
           etiqueta="Platillo"
@@ -186,7 +228,7 @@ const FilaPlatillo = memo(function FilaPlatillo({
           tono="alergeno"
           valores={platillo.alergenos}
           sugerencias={ALERGENOS_COMUNES}
-          alCambiar={(alergenos) => onCambiar(clave, { alergenos })}
+          alCambiar={(alergenos) => onAlergenos(clave, alergenos)}
           pendiente={alergenoEscrito}
           alEscribir={(p) => onEscribir(clave, 'alergenos', p)}
           idCampo={`${idBase}-${llaveChips(clave, 'alergenos')}`}
@@ -202,6 +244,15 @@ const FilaPlatillo = memo(function FilaPlatillo({
           idCampo={`${idBase}-${llaveChips(clave, 'etiquetas')}`}
         />
       </div>
+      <AvisosDeAlergenos
+        puestas={platillo.puestas}
+        choques={contradicciones(platillo.alergenos, platillo.etiquetas)}
+        de={nombreVisible}
+        pegado={pegado}
+        alNoLoLleva={(alergeno) => onNoLoLleva(platillo, alergeno)}
+        alEscoger={(x, lleva) => onEscoger(clave, x, lleva)}
+        refLista={refAvisos}
+      />
       <BotonesFila
         nombre={nombreVisible}
         primero={indice === 0}
@@ -222,11 +273,23 @@ const FilaPlatillo = memo(function FilaPlatillo({
   a.etiquetaEscrita === b.etiquetaEscrita &&
   a.onEscribir === b.onEscribir &&
   a.onCambiar === b.onCambiar &&
+  a.onAlergenos === b.onAlergenos &&
+  a.onSalirDeUnCampo === b.onSalirDeUnCampo &&
+  a.onAvisos === b.onAvisos &&
+  a.pegado === b.pegado &&
+  a.onNoLoLleva === b.onNoLoLleva &&
+  a.onEscoger === b.onEscoger &&
   a.onMover === b.onMover &&
   a.onQuitar === b.onQuitar,
 );
 
-/** Paso 3 · Revisa: tabla editable por categoría. Nada se crea hasta el paso siguiente (AC-25.3). */
+/**
+ * Paso 3 · Revisa: tabla editable por categoría. Nada se crea hasta el paso siguiente (AC-25.3).
+ *
+ * Los alérgenos que la carta nombra ya vienen marcados y lo dice un solo aviso arriba (AC-47.8); lo que se marca al editar sale en
+ * su fila. **No se avanza con una marca que el dueño no ha visto** (AC-47.20) **ni con algo que se contradice** (AC-47.11): eso
+ * sale otra vez encima de «Continuar», porque su fila puede estar muy arriba, sin mover el botón de debajo del dedo.
+ */
 export default function PasoRevision({
   borrador,
   alCambiar,
@@ -268,6 +331,50 @@ export default function PasoRevision({
   const total = contarPlatillos(borrador);
   const generales = porClave.get('') ?? SIN_PROBLEMAS;
 
+  /** El último intento de seguir se detuvo: los platillos con marcas que nadie había visto. */
+  const [detenido, setDetenido] = useState<{ claves: ReadonlySet<string>; conTeclado: boolean } | null>(null);
+  const porDecidir = useMemo(
+    () =>
+      borrador.categorias.flatMap((categoria, i) =>
+        categoria.platillos.flatMap((platillo, j) => {
+          const choques = contradicciones(platillo.alergenos, platillo.etiquetas);
+          if (choques.length === 0 && marcasPorVer(platillo).length === 0) return [];
+          return [{ platillo, choques, nombre: comoSeLlama(platillo, j, categoria, i) }];
+        }),
+      ),
+    [borrador],
+  );
+  const antesDeSeguir = detenido
+    ? porDecidir.filter((x) => x.choques.length > 0 || detenido.claves.has(x.platillo.clave))
+    : [];
+  // Qué avisos hay y dónde: cuando cambian, los botones se mueven o hacen otra cosa.
+  const avisos = JSON.stringify([
+    porDecidir.map((x) => [marcasPorVer(x.platillo), x.choques]),
+    antesDeSeguir.map((x) => x.platillo.clave),
+  ]);
+  const pegado = useToquePegado(avisos);
+  const { refBotones, fijar, tocados } = useBotonesFijos([avisos, detenido]);
+  const refAntes = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!detenido?.conTeclado) return;
+    refAntes.current?.focus({ preventScroll: true });
+    refAntes.current?.scrollIntoView?.({ block: 'center' });
+  }, [detenido]);
+  /**
+   * Las marcas de cada platillo que ya estuvieron a la vista, y cómo iban al empezar a tocar «Continuar». Al volver de confirmar
+   * todas se vieron: sin eso no se había podido seguir.
+   */
+  const vistas = useRef<ReadonlyMap<string, string[]>>(
+    new Map(porDecidir.map(({ platillo }) => [platillo.clave, marcasPorVer(platillo)])),
+  );
+  const vistasAlTocar = useRef(vistas.current);
+  const onAvisos = useCallback((p: PlatilloBorrador, aLaVista: boolean) => {
+    const marcas = marcasPorVer(p);
+    const antes = vistas.current.get(p.clave) ?? [];
+    if (marcas.length === 0 && antes.length === 0) return;
+    vistas.current = new Map(vistas.current).set(p.clave, marcas.filter((m) => aLaVista || antes.includes(m)));
+  }, []);
+
   // Callbacks estables: las filas memorizadas no se repintan al teclear en otra.
   const onCambiar = useCallback(
     (clave: string, cambios: Partial<PlatilloBorrador>) => alCambiar((b) => operaciones.editarPlatillo(b, clave, cambios)),
@@ -278,6 +385,22 @@ export default function PasoRevision({
     [alCambiar],
   );
   const onQuitar = useCallback((clave: string) => alCambiar((b) => operaciones.quitarPlatillo(b, clave)), [alCambiar]);
+  const onAlergenos = useCallback(
+    (clave: string, alergenos: string[]) => alCambiar((b) => operaciones.cambiarAlergenos(b, clave, alergenos)),
+    [alCambiar],
+  );
+  const onSalirDeUnCampo = useCallback(
+    (clave: string) => alCambiar((b) => operaciones.revisarAlergenos(b, clave)),
+    [alCambiar],
+  );
+  const onNoLoLleva = useCallback(
+    (p: PlatilloBorrador, alergeno: string) => onAlergenos(p.clave, p.alergenos.filter((a) => a !== alergeno)),
+    [onAlergenos],
+  );
+  const onEscoger = useCallback(
+    (clave: string, x: Contradiccion, lleva: boolean) => alCambiar((b) => operaciones.escoger(b, clave, x, lleva)),
+    [alCambiar],
+  );
 
   // Al intentar avanzar con errores se abren las categorías que los tienen.
   useEffect(() => {
@@ -292,8 +415,12 @@ export default function PasoRevision({
     });
   }, [intentoAvanzar, borrador.categorias, porClave]);
 
-  /** Vuelve chips lo que quedó escrito; dice en qué categorías algo no se pudo agregar y cuál es el primer campo. */
-  function agregarLoEscrito(): { rechazadas: Set<string>; primero: string | null } {
+  /**
+   * Vuelve chips lo que quedó escrito y marca lo que nombran los textos; dice en qué categorías algo no se pudo agregar y cuál es
+   * el primer campo.
+   */
+  function agregarLoEscrito(): { siguiente: Borrador; rechazadas: Set<string>; primero: string | null } {
+    let siguiente = borrador;
     const siguientes = new Map(escritos);
     const rechazadas = new Set<string>();
     let primero: string | null = null;
@@ -304,7 +431,12 @@ export default function PasoRevision({
           const escrito = escritos.get(llave);
           if (!escrito?.texto) continue;
           const r = confirmarPendiente(p[campo], escrito);
-          if (r.valores !== p[campo]) onCambiar(p.clave, { [campo]: r.valores });
+          if (r.valores !== p[campo]) {
+            siguiente =
+              campo === 'alergenos'
+                ? operaciones.cambiarAlergenos(siguiente, p.clave, r.valores)
+                : operaciones.editarPlatillo(siguiente, p.clave, { etiquetas: r.valores });
+          }
           siguientes.set(llave, r.pendiente);
           if (r.pendiente.rechazado) {
             rechazadas.add(categoria.clave);
@@ -313,33 +445,44 @@ export default function PasoRevision({
         }
       }
     }
+    siguiente = operaciones.revisarTodo(siguiente);
     setEscritos(siguientes);
-    return { rechazadas, primero };
+    if (siguiente !== borrador) alCambiar(() => siguiente);
+    return { siguiente, rechazadas, primero };
   }
 
   function continuar() {
-    const { rechazadas, primero } = agregarLoEscrito();
+    const conTeclado = !tocados();
+    const yaVistas = conTeclado ? vistas.current : vistasAlTocar.current;
+    const { siguiente, rechazadas, primero } = agregarLoEscrito();
+    const platillos = siguiente.categorias.flatMap((categoria) => categoria.platillos);
+    const sinVer = platillos.filter((p) => marcasPorVer(p).some((m) => !yaVistas.get(p.clave)?.includes(m)));
+    const seContradice = platillos.some((p) => contradicciones(p.alergenos, p.etiquetas).length > 0);
+    const detener = pegado() || seContradice || sinVer.length > 0;
+    if (detener) {
+      if (!conTeclado) fijar();
+      sinVer.forEach((p) => onAvisos(p, true)); // salen encima de «Continuar»
+      setDetenido({ claves: new Set([...(detenido?.claves ?? []), ...sinVer.map((p) => p.clave)]), conTeclado });
+    }
     if (primero) {
       setCerradas((actual) => new Set([...actual].filter((clave) => !rechazadas.has(clave))));
       setPorEnfocar({ id: primero });
     }
     if (problemas.length > 0) setIntentoAvanzar(true);
-    if (problemas.length > 0 || primero) return;
+    if (problemas.length > 0 || primero || detener) return;
     alContinuar();
   }
 
   /** Cómo se llama cada platillo con algo que no entró, en el orden de la carta. */
   const sinAgregar = borrador.categorias.flatMap((categoria, i) =>
     categoria.platillos.flatMap((p, j) => {
-      if (!conRechazo([p])) return [];
-      const nombre = p.nombre.trim();
-      return [nombre ? `«${nombre}»` : `el platillo ${j + 1} de ${categoria.nombre.trim() || `la categoría ${i + 1}`}`];
+      return conRechazo([p]) ? [comoSeLlama(p, j, categoria, i)] : [];
     }),
   );
   const otros = sinAgregar.length - 1;
 
   return (
-    <section className={c.paso} aria-labelledby="titulo-revision">
+    <section className={`${c.paso} ${c.sinAnclaje}`} aria-labelledby="titulo-revision">
       <header className={c.encabezadoPaso}>
         <h2 id="titulo-revision" className={c.tituloPaso}>
           Revisa tu carta
@@ -350,6 +493,11 @@ export default function PasoRevision({
         </p>
       </header>
 
+      {borrador.marcados > 0 && (
+        <p className={c.aviso} role="note">
+          {`Marcamos alérgenos en ${borrador.marcados} ${borrador.marcados === 1 ? 'platillo' : 'platillos'} por lo que dice tu carta. Lo que tu carta no dice, no lo sabemos.`}
+        </p>
+      )}
       {(borrador.avisos.length > 0 || borrador.notas.length > 0) && (
         <aside className={c.avisos} aria-label="Avisos de la lectura">
           {[...borrador.avisos, ...borrador.notas].map((a) => (
@@ -424,6 +572,12 @@ export default function PasoRevision({
                       etiquetaEscrita={escritos.get(llaveChips(p.clave, 'etiquetas')) ?? SIN_PENDIENTE}
                       onEscribir={onEscribir}
                       onCambiar={onCambiar}
+                      onAlergenos={onAlergenos}
+                      onSalirDeUnCampo={onSalirDeUnCampo}
+                      onAvisos={onAvisos}
+                      pegado={pegado}
+                      onNoLoLleva={onNoLoLleva}
+                      onEscoger={onEscoger}
                       onMover={onMover}
                       onQuitar={onQuitar}
                     />
@@ -477,7 +631,36 @@ export default function PasoRevision({
           </p>
         </div>
       )}
-      <div className={c.acciones}>
+      {antesDeSeguir.length > 0 && (
+        <div ref={refAntes} tabIndex={-1} className={c.antesDeSeguir} role="group" aria-label="Antes de seguir">
+          {antesDeSeguir.map(({ platillo, choques, nombre }) => (
+            <div key={platillo.clave} className={c.antesDeSeguirPlatillo}>
+              <p className={c.antesDeSeguirNombre}>{`En ${nombre}`}</p>
+              <AvisosDeAlergenos
+                puestas={platillo.puestas}
+                choques={choques}
+                de={nombre}
+                pegado={pegado}
+                alNoLoLleva={(alergeno) => onNoLoLleva(platillo, alergeno)}
+                alEscoger={(x, lleva) => onEscoger(platillo.clave, x, lleva)}
+              />
+            </div>
+          ))}
+          <p className={c.mensajeError} role="alert">
+            {antesDeSeguir.some((x) => x.choques.length > 0)
+              ? 'Todavía no seguimos: escoge arriba qué es cierto.'
+              : 'Todavía no seguimos: mira lo que marcamos arriba y vuelve a tocar.'}
+          </p>
+        </div>
+      )}
+      <div
+        ref={refBotones}
+        className={c.acciones}
+        onPointerDown={() => {
+          vistasAlTocar.current = vistas.current;
+          fijar();
+        }}
+      >
         <Boton ancho onClick={continuar}>
           Continuar
         </Boton>

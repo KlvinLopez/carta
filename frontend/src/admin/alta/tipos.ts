@@ -17,6 +17,7 @@ export const TOPES = {
   categorias: 100,
   platillosPorCategoria: 500,
   sugeridos: 30,
+  noLoLlevaPorCarta: 5000,
   claveLargo: 40,
   nombreCategoria: 100,
   nombrePlatillo: 200,

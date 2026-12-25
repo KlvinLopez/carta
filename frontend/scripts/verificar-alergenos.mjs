@@ -12,7 +12,8 @@
  *
  * Comprueba lo que jsdom no puede: que la lista de lo publicado trae **exactamente** los cinco platillos de la semilla; que
  * al tocar «Guardar» con una marca que no se había visto no se guarda, el botón sigue debajo del dedo y un doble toque
- * tampoco guarda ni contesta por el dueño; que marcar agotado no espera a nada; que lo contestado no sale en la carta; y que
+ * tampoco guarda ni contesta por el dueño; lo mismo en la revisión del PDF, donde «Continuar» puede quedar muy abajo del platillo, y
+ * que un «No lo lleva» dado ahí sigue contestado tras confirmar; que marcar agotado no espera a nada; que lo contestado no sale en la carta; y que
  * todo cabe a 320 y 390 px con el texto al 100 y al 200 %.
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -28,7 +29,7 @@ if (capturas) mkdirSync(capturas, { recursive: true });
 const fallos = [];
 let comprobaciones = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 27;
+const PASOS = 42;
 function comprobar(nombre, condicion, detalle = '') {
   comprobaciones += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -75,7 +76,7 @@ const proveedor = {
   salir: nada,
 };
 createRoot(document.getElementById('app')!).render(
-  <MemoryRouter initialEntries={['/admin/menu']}>
+  <MemoryRouter initialEntries={[new URLSearchParams(window.location.search).get('ruta') ?? '/admin/menu']}>
     <Routes>
       <Route path="/admin/*" element={<AreaOperador fabrica={async () => proveedor} />} />
     </Routes>
@@ -281,6 +282,72 @@ async function main() {
     comprobar('al escoger, se guarda lo escogido', JSON.stringify([nuevo?.alergenos, nuevo?.etiquetas, nuevo?.no.map((x) => x.alergeno)]) === '[["huevo"],[],["lacteos"]]', JSON.stringify(nuevo));
     // @ac AC-47.9
     comprobar('y la lista no vuelve a preguntar por lo contestado', (await lista.count()) === 0);
+
+    console.log('5. La revisión del PDF');
+    // El borrador es el de la semilla (el PDF de prueba, leído) más una torta con sus rellenos.
+    const torta = { nombre: 'Torta', descripcion: 'A la plancha', precio: 60, precio_confianza: 'alta', variantes: [{ nombre: 'Camarón', precio: 65 }, { nombre: 'Pollo', precio: 60 }], alergenos_sugeridos: [], etiquetas_sugeridas: [], pagina: 1 };
+    servidor.sql(`update importacion_menu set resultado = jsonb_set(resultado, '{categorias,1,platillos}', (resultado->'categorias'->1->'platillos') || '${JSON.stringify(torta)}'::jsonb)`);
+    const avance = JSON.parse(servidor.sql("select json_build_object('paso', 'revisa', 'importacionId', i.id, 'restaurante', json_build_object('id', r.id, 'nombre', r.nombre, 'slug', r.slug)) from importacion_menu i join restaurante r on r.id = i.restaurante_id"));
+    await pagina.evaluate(([clave, valor]) => sessionStorage.setItem(clave, JSON.stringify(valor)), ['carta.alta.progreso', avance]);
+    await pagina.goto(`${panel}?ruta=/admin/alta`);
+    const arriba = pagina.getByText(/^Marcamos alérgenos en \d+ platillos? por/);
+    await ve(arriba, 60_000);
+    // @ac AC-47.8
+    comprobar('un solo aviso arriba: seis platillos', (await arriba.allInnerTexts()).join() === 'Marcamos alérgenos en 6 platillos por lo que dice tu carta. Lo que tu carta no dice, no lo sabemos.', (await arriba.allInnerTexts()).join());
+    const filaDe = async (nombre) => {
+      const cual = await pagina.getByRole('textbox', { name: 'Platillo', exact: true }).evaluateAll((els, n) => els.findIndex((el) => el.value === n), nombre);
+      return pagina.getByRole('textbox', { name: 'Platillo', exact: true }).nth(cual).locator('xpath=ancestor::li[1]');
+    };
+    const filaTorta = await filaDe('Torta');
+    // @ac AC-47.8
+    comprobar('la torta trae Mariscos por su variante «Camarón»', /Mariscos/.test(await filaTorta.getByRole('list', { name: 'Alérgenos', exact: true }).innerText()));
+    await enTodosLosTamanos('la revisión', 'main', 'revision', arriba);
+    await filaTorta.getByRole('button', { name: /Mariscos/ }).tap();
+    const filaGuacamole = await filaDe('Guacamole de la casa');
+    await filaGuacamole.getByLabel('Descripción').focus();
+    await pagina.keyboard.press('End');
+    await pagina.keyboard.type(', mayonesa');
+    const continuar = pagina.getByRole('button', { name: 'Continuar' });
+    const antesDeSeguir = pagina.getByRole('group', { name: 'Antes de seguir' });
+    // El teléfono baja hasta el botón con el cursor todavía en el campo: lo que se marca queda muy arriba.
+    await continuar.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2));
+    await esperar(200);
+    const sitio = await continuar.boundingBox();
+    const toque = [sitio.x + sitio.width / 2, sitio.y + sitio.height / 2];
+    await pagina.touchscreen.tap(...toque);
+    await ve(antesDeSeguir);
+    const bajoElDedo = await pagina.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.textContent, toque);
+    const cajaAntes = await antesDeSeguir.boundingBox();
+    // @ac AC-47.20
+    comprobar('«Continuar» enseña junto al botón lo que marcó arriba, y el botón sigue debajo del dedo', bajoElDedo === 'Continuar' && cajaAntes.y >= 0 && /En «Guacamole de la casa»\s+Marcamos Huevo porque escribiste "mayonesa"/.test(await antesDeSeguir.innerText()), `debajo del dedo: ${bajoElDedo}; ${await antesDeSeguir.innerText()}`);
+    await pagina.touchscreen.tap(...toque);
+    await esperar(200);
+    await pagina.touchscreen.tap(...toque);
+    await esperar(300);
+    // @ac AC-47.20
+    comprobar('los toques pegados no avanzan', await continuar.isVisible());
+    await captura('revision-antes-de-seguir');
+    await enTodosLosTamanos('lo de encima de «Continuar»', 'main', 'antes-de-seguir', antesDeSeguir);
+    await esperar(RATO_MS);
+    await antesDeSeguir.getByRole('button', { name: /^No lo lleva: Huevo/ }).tap();
+    await antesDeSeguir.waitFor({ state: 'detached' });
+    await esperar(RATO_MS);
+    await continuar.tap();
+    const confirmar = pagina.getByRole('button', { name: 'Confirmar y crear mi menú' });
+    // @ac AC-47.20
+    comprobar('contestado, el siguiente toque avanza', await ve(confirmar));
+    await confirmar.tap();
+    await ve(pagina.getByRole('heading', { name: '¿Cuántas mesas tienes?' }));
+    const publicada = guardado('Torta');
+    // @ac AC-47.6
+    comprobar('el «No lo lleva» de la variante llega a su platillo', publicada?.alergenos.length === 0 && publicada?.no.length === 1 && publicada.no[0].alergeno === 'mariscos', JSON.stringify(publicada));
+    // @ac AC-47.8
+    comprobar('y no entra en el borrador guardado', servidor.sql("select count(*) from importacion_menu where resultado::text like '%no_lo_lleva%'") === '0');
+    await pagina.evaluate((clave) => sessionStorage.removeItem(clave), 'carta.alta.progreso');
+    await pagina.goto(panel);
+    await ve(pagina.getByRole('button', { name: 'Editar Torta' }), 60_000);
+    // @ac AC-47.6
+    comprobar('publicada con su precio, no se vuelve a preguntar', servidor.sql("select descripcion from platillo where nombre = 'Torta'").includes('Camarón $65') && (await lista.count()) === 0, `${servidor.sql("select descripcion from platillo where nombre = 'Torta'")} · ${(await lista.count()) > 0 ? await lista.innerText() : ''}`);
 
     comprobar('ningún error en la página', errores.length === 0, errores.join(' | '));
   } finally {

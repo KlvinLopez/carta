@@ -5,7 +5,7 @@ import { opcionesDe, palabrasDe } from '../../compartido/alergenos/opciones';
 import { alergenosDelTexto, sinMarcar, type AlergenoEscrito } from '../../compartido/alergenos/texto';
 import { nombreDeClave } from '../../comensal/menu/filtros';
 import type { components } from '../../compartido/api';
-import { normalizarClave } from '../alta/borrador';
+import { normalizarClave } from '../alta/claves';
 import { TOPES } from '../alta/tipos';
 import type { CambiosPlatillo, Platillo } from './tipos';
 
@@ -19,6 +19,8 @@ export type Textos = (string | null | undefined)[];
 export interface Puesta {
   alergeno: string;
   palabras: string[];
+  /** La marcó al leer el PDF, no por algo que se escribiera después: ésas se dicen con un solo aviso (AC-47.8). */
+  deLaCarta?: boolean;
 }
 
 export interface Marcas {
@@ -156,6 +158,7 @@ function loQueDice(marca: string): string[] {
 
 /** Una por alérgeno. */
 export function contradicciones(alergenos: string[], etiquetas: string[]): Contradiccion[] {
+  if (!etiquetas.some((e) => chocaCon(e).length > 0)) return [];
   const marcados = [...new Set(alergenos.flatMap(loQueDice))];
   return marcados
     .map((alergeno) => ({ alergeno, etiquetas: etiquetas.filter((e) => chocaCon(e).includes(alergeno)) }))
@@ -280,7 +283,7 @@ const enMinuscula = (texto: string): string => texto.charAt(0).toLocaleLowerCase
 
 /** `Marcamos Huevo porque escribiste "mayonesa"` */
 export const porQue = (p: Puesta): string =>
-  `Marcamos ${nombreDeClave(p.alergeno)} porque escribiste ${entreComillas(p.palabras)}`;
+  `Marcamos ${nombreDeClave(p.alergeno)} porque ${p.deLaCarta ? 'dice' : 'escribiste'} ${entreComillas(p.palabras)}`;
 
 const tieneLaEtiqueta = (x: Contradiccion): string =>
   `tiene ${x.etiquetas.length > 1 ? 'las etiquetas' : 'la etiqueta'} ${enLista.format(x.etiquetas.map((e) => `«${nombreDeClave(e)}»`))}`;

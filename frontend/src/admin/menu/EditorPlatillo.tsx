@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, useState, type FocusEvent, type FormEvent } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import { HojaInferior } from '../../compartido/componentes/HojaInferior';
@@ -25,6 +25,7 @@ import alta from '../alta/Alta.module.css';
 import { nombreDeClave } from '../../comensal/menu/filtros';
 import { Miniatura } from './Miniatura';
 import { TOPES_MENU, type CambiosPlatillo, type Categoria, type Platillo, type PlatilloNuevo } from './tipos';
+import { useBotonesFijos } from './useBotonesFijos';
 import { useToquePegado } from './useToquePegado';
 
 // El recorte y la guía sólo se descargan al tocar «Agregar foto».
@@ -61,13 +62,6 @@ export function erroresDeApi(error: unknown): Errores {
 }
 
 const mismos = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
-
-/** Dónde estaban los botones al tocarlos, y hasta cuándo sirve: el toque de un teléfono sale del campo después de levantar el dedo. */
-interface Ancla {
-  arriba: number;
-  hasta: number;
-}
-const ANCLA_MS = 1000;
 
 /**
  * Editor de platillo en hoja inferior (US-16): nombre, descripción, precio, categoría, la foto, alérgenos y
@@ -125,28 +119,12 @@ export function EditorPlatillo({
   const [detenido, setDetenido] = useState<{ conTeclado: boolean } | null>(null);
   /** Las marcas del panel que estaban en la pantalla al empezar a tocar los botones, o que ya se enseñaron al intentar guardar. */
   const vistas = useRef(new Set<string>());
-  const refBotones = useRef<HTMLDivElement>(null);
   const refAvisos = useRef<HTMLUListElement>(null);
-  const ancla = useRef<Ancla | null>(null);
   // Qué avisos hay: cuando cambian, los botones se mueven o hacen otra cosa.
   const avisos = [...marcas.puestas.map((p) => p.alergeno), ...choques.flatMap((x) => ['choque', x.alergeno, ...x.etiquetas])].join(' ');
   const pegado = useToquePegado(avisos);
 
-  function fijarBotones() {
-    if (refBotones.current) ancla.current = { arriba: refBotones.current.getBoundingClientRect().top, hasta: performance.now() + ANCLA_MS };
-  }
-  // Los avisos entran encima de «Guardar»: se desplaza la hoja lo mismo, y el botón no se va de debajo del dedo.
-  useLayoutEffect(() => {
-    const botones = refBotones.current;
-    if (!botones || !ancla.current || performance.now() > ancla.current.hasta) return;
-    const movido = botones.getBoundingClientRect().top - ancla.current.arriba;
-    for (let caja = botones.parentElement; movido !== 0 && caja; caja = caja.parentElement) {
-      if (caja.scrollHeight > caja.clientHeight && getComputedStyle(caja).overflowY === 'auto') {
-        caja.scrollTop += movido;
-        break;
-      }
-    }
-  }, [avisos, detenido]);
+  const { refBotones, fijar, tocados } = useBotonesFijos([avisos, detenido]);
   // Con Enter desde un campo de arriba los avisos quedan fuera de la vista, o debajo del teclado del teléfono.
   useEffect(() => {
     if (!detenido?.conTeclado) return;
@@ -191,8 +169,8 @@ export function EditorPlatillo({
     const revisadas = revisar(cambiarAlergenos(marcas, conAlergenos.valores, textos), textos);
     const estabaALaVista = revisadas.puestas.every((p) => vistas.current.has(p.alergeno));
     vistas.current = new Set(revisadas.puestas.map((p) => p.alergeno));
-    const conTeclado = !ancla.current || performance.now() > ancla.current.hasta;
-    fijarBotones();
+    const conTeclado = !tocados();
+    if (!conTeclado) fijar();
     setMarcas(revisadas);
     setAlergenoEscrito(conAlergenos.pendiente);
     setEtiquetas(conEtiquetas.valores);
@@ -417,7 +395,7 @@ export function EditorPlatillo({
             className={c.accionesFormulario}
             onPointerDown={() => {
               vistas.current = new Set(marcas.puestas.map((p) => p.alergeno));
-              fijarBotones();
+              fijar();
             }}
           >
             <Boton type="submit" ancho cargando={guardando}>

@@ -6,11 +6,11 @@ import {
   aBorrador,
   aResultado,
   leerPrecio,
-  normalizarClave,
   operaciones,
   preciosPorRevisar,
   validar,
 } from './borrador';
+import { normalizarClave } from './claves';
 
 describe('archivo de la carta (AC-25.1)', () => {
   it('acepta PDF, JPG y PNG de hasta 20 MB', () => {

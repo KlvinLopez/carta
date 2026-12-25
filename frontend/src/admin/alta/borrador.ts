@@ -1,3 +1,15 @@
+import {
+  cambiarAlergenos,
+  esDelDueno,
+  quedaElAlergeno,
+  quedaLaEtiqueta,
+  respuestasPorGuardar,
+  revisar,
+  type Contradiccion,
+  type Marcas,
+  type Textos,
+} from '../menu/loEscrito';
+import { normalizarClave } from './claves';
 import { TOPES, type Confianza, type Resultado } from './tipos';
 
 /**
@@ -12,7 +24,8 @@ export interface VarianteBorrador {
   precio: string;
 }
 
-export interface PlatilloBorrador {
+/** Los alérgenos, los que marcó el panel y los «No lo lleva» son sus `Marcas` (Spec 009). */
+export interface PlatilloBorrador extends Marcas {
   clave: string;
   nombre: string;
   descripcion: string;
@@ -21,7 +34,6 @@ export interface PlatilloBorrador {
   /** El operador tocó «Está bien» o corrigió el precio: ya no se resalta. */
   precioRevisado: boolean;
   variantes: VarianteBorrador[];
-  alergenos: string[];
   etiquetas: string[];
   pagina: number | null;
 }
@@ -38,6 +50,8 @@ export interface Borrador {
   avisos: string[];
   /** Notas sólo para el operador (recortes, claves repetidas): no viajan. */
   notas: string[];
+  /** En cuántos platillos marcó el panel algo al leer la carta (AC-47.8). No cambia al editar. */
+  marcados: number;
   categorias: CategoriaBorrador[];
 }
 
@@ -76,6 +90,8 @@ export function platilloVacio(): PlatilloBorrador {
     precioRevisado: true,
     variantes: [],
     alergenos: [],
+    puestas: [],
+    noLoLleva: [],
     etiquetas: [],
     pagina: null,
   };
@@ -91,18 +107,6 @@ function textoDePrecio(precio: number | string | null | undefined): string {
   return String(precio).replace('.', ',');
 }
 
-/** Clave corta de un alérgeno o etiqueta: minúsculas, sin acentos, guiones bajos (≤ 40). */
-export function normalizarClave(texto: string): string {
-  return texto
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, TOPES.claveLargo);
-}
-
 /** Claves normalizadas, sin repetidas ni vacías y con el tope del contrato; `recortadas` = las que sobraron. */
 export function normalizarLista(claves: string[]): { claves: string[]; recortadas: number } {
   const unicas = [...new Set(claves.map(normalizarClave).filter(Boolean))];
@@ -111,6 +115,13 @@ export function normalizarLista(claves: string[]): { claves: string[]; recortada
     recortadas: Math.max(0, unicas.length - TOPES.sugeridos),
   };
 }
+
+/** Lo que publica cada platillo: al confirmar, las variantes se escriben en su descripción. */
+const textosDe = (p: Pick<PlatilloBorrador, 'nombre' | 'descripcion' | 'variantes'>): Textos => [
+  p.nombre,
+  p.descripcion,
+  ...p.variantes.map((v) => v.nombre),
+];
 
 export function aBorrador(resultado: ResultadoLeido): Borrador {
   const ordenadas = [...resultado.categorias].sort((a, b) => a.orden - b.orden);
@@ -128,27 +139,35 @@ export function aBorrador(resultado: ResultadoLeido): Borrador {
       }
       const dudoso =
         p.precio === null || p.precio === undefined || p.precio_confianza === 'baja' || Number(p.precio) === 0;
+      const variantes = (p.variantes ?? []).map((v) => ({
+        clave: nuevaClave(),
+        nombre: v.nombre,
+        precio: textoDePrecio(v.precio),
+      }));
+      const descripcion = p.descripcion ?? '';
+      const marcas = revisar(
+        { alergenos: alergenos.claves, puestas: [], noLoLleva: [] },
+        textosDe({ nombre: p.nombre, descripcion, variantes }),
+      );
       return {
         clave: nuevaClave(),
         nombre: p.nombre,
-        descripcion: p.descripcion ?? '',
+        descripcion,
         precio: textoDePrecio(p.precio),
         // Un precio de $0 se trata como confianza media: probablemente no es gratis.
         precioConfianza: Number(p.precio) === 0 && p.precio_confianza === 'alta' ? ('media' as const) : p.precio_confianza,
         // Sin precio, con confianza baja o en $0, el operador debe mirarlo: nace sin revisar.
         precioRevisado: !dudoso,
-        variantes: (p.variantes ?? []).map((v) => ({
-          clave: nuevaClave(),
-          nombre: v.nombre,
-          precio: textoDePrecio(v.precio),
-        })),
-        alergenos: alergenos.claves,
+        variantes,
+        ...marcas,
+        puestas: marcas.puestas.map((x) => ({ ...x, deLaCarta: true })),
         etiquetas: etiquetas.claves,
         pagina: p.pagina ?? null,
       };
     }),
   }));
-  return { moneda: resultado.moneda, avisos: resultado.avisos ?? [], notas, categorias };
+  const marcados = categorias.flatMap((c) => c.platillos).filter((p) => p.puestas.length > 0).length;
+  return { moneda: resultado.moneda, avisos: resultado.avisos ?? [], notas, marcados, categorias };
 }
 
 /** Precio tecleado → número con ≤ 2 decimales dentro del tope de la base; `null` si no vale. */
@@ -253,10 +272,18 @@ export function contarPlatillos(borrador: Borrador): number {
  * numera las que quedan.
  */
 export function aResultado(borrador: Borrador): Resultado {
+  const categorias = categoriasConPlatillos(borrador);
+  // Cada «No lo lleva» dice su platillo por el lugar que ocupa en este mismo cuerpo.
+  const noLoLleva = categorias
+    .flatMap((c, categoria) =>
+      c.platillos.flatMap((p, platillo) => respuestasPorGuardar(p).map((r) => ({ ...r, categoria, platillo }))),
+    )
+    .slice(0, TOPES.noLoLlevaPorCarta);
   return {
+    ...(noLoLleva.length > 0 ? { no_lo_lleva: noLoLleva } : {}),
     moneda: borrador.moneda,
     avisos: borrador.avisos,
-    categorias: categoriasConPlatillos(borrador).map((c, i) => ({
+    categorias: categorias.map((c, i) => ({
       nombre: c.nombre.trim(),
       orden: i + 1,
       platillos: c.platillos.map((p) => ({
@@ -294,6 +321,22 @@ function mapearPlatillos(b: Borrador, f: (c: CategoriaBorrador) => CategoriaBorr
   return cambio ? { ...b, categorias } : b;
 }
 
+/** El mismo platillo si no hay nada que marcar ni que olvidar. */
+function conLoQueNombra(p: PlatilloBorrador): PlatilloBorrador {
+  const marcas: Marcas = p;
+  const revisadas = revisar(marcas, textosDe(p));
+  return revisadas === marcas ? p : { ...p, ...revisadas };
+}
+
+/** Cambia un platillo; si `f` devuelve el mismo, también el borrador es el mismo. */
+function cambiarUno(b: Borrador, clave: string, f: (p: PlatilloBorrador) => PlatilloBorrador): Borrador {
+  return mapearPlatillos(b, (c) => {
+    const p = c.platillos.find((x) => x.clave === clave);
+    const nuevo = p && f(p);
+    return nuevo && nuevo !== p ? { ...c, platillos: c.platillos.map((x) => (x === p ? nuevo : x)) } : c;
+  });
+}
+
 export const operaciones = {
   agregarCategoria(b: Borrador): Borrador {
     if (b.categorias.length >= TOPES.categorias) return b;
@@ -317,11 +360,30 @@ export const operaciones = {
     );
   },
   editarPlatillo(b: Borrador, clave: string, cambios: Partial<PlatilloBorrador>): Borrador {
-    return mapearPlatillos(b, (c) =>
-      c.platillos.some((p) => p.clave === clave)
-        ? { ...c, platillos: c.platillos.map((p) => (p.clave === clave ? { ...p, ...cambios } : p)) }
-        : c,
+    return cambiarUno(b, clave, (p) => ({ ...p, ...cambios }));
+  },
+  /** El dueño cambió los chips: quitar uno que el texto nombra vale como «No lo lleva» (regla 7). */
+  cambiarAlergenos(b: Borrador, clave: string, alergenos: string[]): Borrador {
+    return cambiarUno(b, clave, (p) => ({ ...p, ...cambiarAlergenos(p, alergenos, textosDe(p)) }));
+  },
+  /** «Lleva huevo» o «Es vegano» (AC-47.11). */
+  escoger(b: Borrador, clave: string, x: Contradiccion, lleva: boolean): Borrador {
+    return cambiarUno(b, clave, (p) =>
+      lleva
+        ? { ...p, ...esDelDueno(p, x.alergeno), etiquetas: quedaElAlergeno(p.etiquetas, x) }
+        : { ...p, ...quedaLaEtiqueta(p, x.alergeno, textosDe(p)) },
     );
+  },
+  /** Al salir de un campo: marca lo que el texto nombra y olvida lo que ya no está. */
+  revisarAlergenos(b: Borrador, clave: string): Borrador {
+    return cambiarUno(b, clave, conLoQueNombra);
+  },
+  /** Lo mismo en toda la carta, antes de seguir: lo último que se escribió pudo no salir de su campo. */
+  revisarTodo(b: Borrador): Borrador {
+    return mapearPlatillos(b, (c) => {
+      const platillos = c.platillos.map(conLoQueNombra);
+      return platillos.every((p, i) => p === c.platillos[i]) ? c : { ...c, platillos };
+    });
   },
   quitarPlatillo(b: Borrador, clave: string): Borrador {
     return mapearPlatillos(b, (c) =>

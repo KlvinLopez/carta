@@ -62,6 +62,11 @@
   margin: 0 auto;
 }
 
+/* La revisión compensa sola lo que entra encima de «Continuar» (`useBotonesFijos`). */
+.sinAnclaje {
+  overflow-anchor: none;
+}
+
 .encabezadoPaso {
   display: flex;
   flex-direction: column;
@@ -657,4 +662,22 @@ div.mensajeError {
 .problemasCategoria {
   font-size: 0.8125rem;
   color: var(--error);
+}
+
+/* ── Lo que falta ver o escoger, encima de «Continuar» (Spec 009) ─────────────────────── */
+.antesDeSeguir,
+.antesDeSeguirPlatillo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  min-width: 0;
+}
+
+.antesDeSeguir:focus {
+  outline: none;
+}
+
+.antesDeSeguirNombre {
+  overflow-wrap: anywhere;
+  font-weight: 600;
 }

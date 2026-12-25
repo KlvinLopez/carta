@@ -2,7 +2,8 @@ import { useId, useState, type KeyboardEvent } from 'react';
 
 import c from './Alta.module.css';
 import { nombreDeClave } from '../../comensal/menu/filtros';
-import { largo, normalizarClave } from './borrador';
+import { largo } from './borrador';
+import { normalizarClave } from './claves';
 import { TOPES } from './tipos';
 
 /**
