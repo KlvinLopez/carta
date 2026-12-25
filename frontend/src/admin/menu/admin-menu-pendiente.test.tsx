@@ -186,6 +186,17 @@ describe('T-4.76 · con Enter, coma o «Agregar» lo que no cabe se queda escrit
   });
 
   // @ac AC-16.1
+  it('una clave que ya está puesta no se agrega dos veces', async () => {
+    const m = montarMenu({ platillos: [platilloDe(1, { nombre: 'Pastor', alergenos: ['huevo'] })] });
+    await screen.findByRole('heading', { name: /^Tacos/ });
+    await m.u.click(screen.getByRole('button', { name: 'Editar Pastor' }));
+    await screen.findByRole('dialog');
+    await m.u.type(campo('Alérgenos'), 'Huevo{Enter}');
+    expect(chips('Alérgenos')).toEqual(['Huevo']);
+    expect(campo('Alérgenos')).toHaveValue('');
+  });
+
+  // @ac AC-16.1
   it('lo que no se puede usar sigue ahí tras Enter, y Guardar no cierra la hoja', async () => {
     const m = await abrir();
     await m.u.type(campo('Alérgenos'), '🥜{Enter}');
@@ -262,18 +273,44 @@ describe('T-4.76 · una sugerencia quita sólo el comienzo de lo que sugiere', (
 });
 
 describe('T-4.76 · cambiar la foto no deshace lo que otra persona escribió', () => {
-  async function quitarLaFotoMientrasOtroEdita() {
+  type Sim = M['sim'];
+  const loDelOtro = (_sim: Sim): Record<string, unknown> => ({
+    alergenos: ['cacahuate'],
+    etiquetas: ['vegano'],
+    descripcion: 'La puso otra persona',
+  });
+
+  async function quitarLaFotoMientrasOtroEdita(otro: (sim: Sim) => Record<string, unknown> = loDelOtro) {
     const m = montarMenu({ platillos: [platilloDe(1, { nombre: 'Pastor', imagen_tipo: 'foto', foto_thumb_url: '/f/p.webp' })] });
     await screen.findByRole('heading', { name: /^Tacos/ });
     await m.u.click(screen.getByRole('button', { name: 'Editar Pastor' }));
     await screen.findByRole('dialog');
-    Object.assign(m.sim.platillos[0]!, { alergenos: ['cacahuate'], etiquetas: ['vegano'], descripcion: 'La puso otra persona' });
+    Object.assign(m.sim.platillos[0]!, otro(m.sim));
     await m.u.click(within(hoja()).getByRole('button', { name: 'Cambiar foto' }));
     await m.u.click(await within(hoja()).findByRole('button', { name: 'Quitar la foto' }));
     await m.u.click(within(hoja()).getByRole('button', { name: 'Sí, quitar la foto' }));
     await within(hoja()).findByRole('button', { name: 'Agregar foto' });
     return m;
   }
+
+  // @ac AC-16.1
+  it.each([
+    ['nombre', (_sim: Sim) => ({ nombre: 'Pastor de la casa' })],
+    ['descripcion', (_sim: Sim) => ({ descripcion: 'La puso otra persona' })],
+    ['precio', (_sim: Sim) => ({ precio: 99 })],
+    ['categoria_id', (sim: Sim) => ({ categoria_id: sim.categorias[1]!.id })],
+    ['alergenos', (_sim: Sim) => ({ alergenos: ['cacahuate'] })],
+    ['etiquetas', (_sim: Sim) => ({ etiquetas: ['vegano'] })],
+  ])('si otra persona cambió «%s», guardar otra cosa no lo regresa', async (campoAjeno, otro) => {
+    const m = await quitarLaFotoMientrasOtroEdita(otro);
+    const mio = campoAjeno === 'nombre' ? 'Precio' : 'Nombre';
+    const entrada = within(hoja()).getByRole('textbox', { name: mio });
+    await m.u.clear(entrada);
+    await m.u.type(entrada, '30');
+    await guardar(m);
+    await cerrada();
+    expect(cambios(m)).toEqual([mio === 'Precio' ? { precio: 30 } : { nombre: '30' }]);
+  });
 
   // @ac AC-16.1
   it('al guardar el nombre viaja sólo el nombre', async () => {
