@@ -7,6 +7,7 @@ import { consultaEfectiva } from './busqueda';
 import { almacenFiltrosLocal, FILTROS_VACIOS, hayFiltros, mismosFiltros, type AlmacenFiltros, type Filtros } from './filtros';
 import { tarjetaAbierta } from './posicion';
 import type { MenuLeido, ServicioMenu } from './servicioMenu';
+import { usePorPreguntar } from './usePorPreguntar';
 
 export type EstadoMenu =
   | { fase: 'cargando' }
@@ -243,6 +244,9 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
     }
   }, [filtros, almacen]);
 
+  // Aquí y no en la lista: el platillo abierto dice lo mismo que su tarjeta.
+  const { alergenosOpciones, descartados, porPreguntar } = usePorPreguntar(estado.fase === 'listo' ? estado.menu : null, filtros);
+
   const recordarTarjeta = useCallback((id: string) => {
     abierta.current = tarjetaAbierta(id);
   }, []);
@@ -262,7 +266,7 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
     setCierres((n) => n + 1);
   }, []);
 
-  return { estado, reintentar, recordarTarjeta, devolverFoco, escrito, setEscrito, consulta, filtros, aplicarFiltros, limpiarTodo, cierres, quitarLoDeEncima };
+  return { estado, reintentar, recordarTarjeta, devolverFoco, escrito, setEscrito, consulta, filtros, aplicarFiltros, limpiarTodo, alergenosOpciones, descartados, porPreguntar, cierres, quitarLoDeEncima };
 }
 
 export type ControladorMenu = ReturnType<typeof useControladorMenu>;

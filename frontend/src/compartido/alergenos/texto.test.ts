@@ -861,7 +861,7 @@ describe('T-4.81 · la forma: todas las palabras en orden, con su trozo', () => 
 
   it.each(['🌮🧀', '   ', '...,,,··', '123 $45.00', 'сыр 起司', '__proto__ constructor toString', 'sin', 'ni', 'libre de', 'con o sin'])(
     'un texto raro («%s») no rompe nada',
-    (texto) => expect(alergenosDelTexto([texto])).toEqual({ nombra: [], niega: [] }),
+    (texto) => expect(alergenosDelTexto([texto])).toEqual({ nombra: [], niega: [], dice: [] }),
   );
 
   it('una descripción larga se lee sin que se note', () => {

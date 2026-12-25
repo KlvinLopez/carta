@@ -241,6 +241,42 @@
   overflow-wrap: anywhere;
 }
 
+/* Las mismas en el platillo abierto, arriba del botón de agregar y en su pie fijo. Todas en una caja, con los renglones
+   juntos: como fichas sueltas, cinco a 320 px y con el texto al 200 % sacaban el botón de la pantalla. El tope le deja su
+   lugar (lo de abajo mide unos 10.5rem con esa letra); lo que no quepa se recorre dentro de la caja, y una sombra al
+   borde dice que falta: el corte puede caer justo entre dos renglones. */
+.preguntaEnElPie {
+  width: 100%;
+  max-height: 50vh;
+  max-height: max(4.5rem, min(50dvh, 100dvh - 10.5rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+  padding: var(--esp-2) var(--esp-3);
+  border-radius: var(--radio);
+  /* `--aviso-tenue` sobre Crema, opaco: la primera capa se mueve con el texto y tapa la sombra al llegar al final.
+     La sombra va 1 px arriba del borde: al ras, el redondeo dejaba asomar una raya. */
+  --fondo: #fdecd1;
+  background:
+    linear-gradient(transparent, var(--fondo) 60%) bottom / 100% 3rem no-repeat local,
+    linear-gradient(transparent, rgb(154 71 7 / 35%)) 0 calc(100% - 1px) / 100% 0.75rem no-repeat scroll,
+    var(--fondo);
+}
+/* Sin nada que decir no se ve ni ocupa lugar, y sigue ahí para el lector de pantalla. */
+.preguntaEnElPie:empty {
+  position: absolute;
+  padding: 0;
+}
+.preguntaEnElPie p {
+  color: var(--aviso);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
 /* Agotado: se ve y se lee, pero la foto se apaga y no hay nada que tocar. El texto conserva su contraste. */
 .platillo[data-agotado='si'] .imagen {
   opacity: 0.55;

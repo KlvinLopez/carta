@@ -15,6 +15,9 @@
  * enseñó, es rojo. Los que no se guardan se prueban al revés: la API rechaza el texto. Los que se guardan y ninguna
  * pantalla enseña (`CALLADO`), también: vuelven tal cual al panel, no están escritos en su página y no salen en la carta.
  *
+ * También **mide** que lo que hay que preguntar («Dice "sin queso": pregunta», T-4.91) se vea con cinco alérgenos filtrados,
+ * en la tarjeta y al abrir el platillo, a 320 y 390 px y con la letra al 100 % y al 200 %, y que no saque el botón de agregar.
+ *
  * Control: con la nota pintada como marcado (`dangerouslySetInnerHTML`), estas mismas comprobaciones la ven.
  */
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -29,7 +32,7 @@ import { DE_GOOGLE_CODIGO } from './google.mjs';
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 58;
+const PASOS = 69;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -67,6 +70,8 @@ const TEXTOS = {
   alergenoDelPdf: imagen('gp'),
   etiquetaDelPdf: imagen('ep'),
   varianteDelPdf: `Grande ${imagen('vp')}${GUION}`,
+  // Una frase que Carta corta de la descripción y enseña aparte (AC-47.3): también se lee tal cual.
+  loQueDice: `Dice "sin ${imagen('ng')} ni pescado": pregunta`,
 };
 
 const R = '/api/v1/admin/restaurantes';
@@ -196,6 +201,74 @@ const losQueFaltan = (pagina, textos) =>
     return buscados.filter((texto) => !seLee(texto));
   }, textos);
 
+// ── «Dice "…": pregunta», a la vista (AC-47.3) ───────────────────────────────────────────────────────
+
+/** Un platillo de `textos-de-carta.txt` que habla de cinco alérgenos: los que más nombra uno en esas cartas. */
+const CINCO = { nombre: 'Pad thai vegano', descripcion: 'Fideo de arroz, tofu y cacahuate; sin huevo ni salsa de pescado' };
+const SUS_FILTROS = ['gluten', 'soya', 'cacahuate', 'huevo', 'pescado'];
+
+/** Ancho, alto y letra del navegador (por el DOM: la política veta un `<style>`), y se espera a que nada se mueva. */
+async function acomodar(pagina, ancho, alto, letra) {
+  await pagina.setViewportSize({ width: ancho, height: alto });
+  await pagina.evaluate(async (pct) => {
+    document.documentElement.style.setProperty('font-size', `${pct}%`, 'important');
+    await document.fonts.ready;
+    const cuadro = () => new Promise((listo) => requestAnimationFrame(listo));
+    const enMarcha = () => document.getAnimations().some((a) => a.playState !== 'finished' && a.effect.getComputedTiming().iterations !== Infinity);
+    for (let i = 0; i < 120; i++) {
+      await cuadro();
+      await cuadro();
+      if (!enMarcha()) break;
+    }
+  }, letra);
+}
+
+/** En la tarjeta: cada frase, entera y dentro de su tarjeta y de la pantalla. */
+const faltasEnLaTarjeta = (pagina, nombre) =>
+  pagina.evaluate((buscado) => {
+    const tarjeta = [...document.querySelectorAll('[data-platillo]')].find((t) => t.querySelector('h3')?.textContent === buscado);
+    const lineas = [...(tarjeta?.querySelectorAll('p') ?? [])].filter((p) => p.textContent.startsWith('Dice "'));
+    const borde = tarjeta?.getBoundingClientRect();
+    return [
+      ...(lineas.length === 5 ? [] : [`${lineas.length} frases`]),
+      ...lineas.flatMap((p) => {
+        const c = p.getBoundingClientRect();
+        const sale = c.left < borde.left || c.right > Math.min(borde.right, innerWidth) || c.top < borde.top || c.bottom > borde.bottom || p.scrollWidth > p.clientWidth;
+        return sale ? [`se sale: ${p.textContent}`] : [];
+      }),
+      ...(document.documentElement.scrollWidth > innerWidth ? ['la página se desborda'] : []),
+    ];
+  }, nombre);
+
+/**
+ * Al abrir el platillo y sin bajar: el pie entero en la ventana, sus botones a la vista y sin nada encima, y cada frase
+ * completa. `recorrer`: en una ventana donde no caben, se llega a la última dentro de su caja.
+ */
+const faltasEnElPlatillo = (pagina, recorrer) =>
+  pagina.evaluate((conRecorrido) => {
+    const zona = document.getElementById('por-preguntar');
+    const pie = zona?.parentElement;
+    const lineas = [...(zona?.children ?? [])];
+    if (lineas.length !== 5) return [`${lineas.length} frases`];
+    const caja = (el) => el.getBoundingClientRect();
+    const faltas = [];
+    if (caja(pie).top < 0 || caja(pie).bottom > innerHeight + 1) faltas.push(`el pie va de ${Math.round(caja(pie).top)} a ${Math.round(caja(pie).bottom)} en ${innerHeight} px`);
+    const botones = [...pie.querySelectorAll('button')];
+    if (!botones.some((b) => b.textContent.startsWith('Agregar a mi orden'))) faltas.push('no está el botón de agregar');
+    for (const b of botones) {
+      const c = caja(b);
+      const encima = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2);
+      if (c.top < 0 || c.bottom > innerHeight + 1 || !b.contains(encima)) faltas.push(`no se alcanza «${b.textContent}»`);
+    }
+    const aLaVista = (p) => caja(p).top >= caja(zona).top - 1 && caja(p).bottom <= caja(zona).bottom + 1;
+    if (!conRecorrido) for (const p of lineas) if (!aLaVista(p)) faltas.push(`no se ve: ${p.textContent}`);
+    zona.scrollTop = zona.scrollHeight;
+    if (!aLaVista(lineas.at(-1))) faltas.push('no se llega a la última');
+    zona.scrollTop = 0;
+    for (const el of [zona, ...lineas, document.documentElement]) if (el.scrollWidth > el.clientWidth) faltas.push(`se sale a lo ancho: ${el.localName}`);
+    return faltas;
+  }, recorrer);
+
 /** Elementos que nacieron de un texto: nuestras páginas no llevan ningún atributo `on…` ni un script en línea. */
 const nacidosDeUnTexto = (pagina) =>
   pagina.evaluate(() => [...document.querySelectorAll('*')].filter((el) => el.getAttributeNames().some((a) => a.startsWith('on')) || (el.localName === 'script' && !el.src)).map((el) => el.localName));
@@ -288,6 +361,8 @@ async function main() {
     await admin('PATCH', `/personal/${personaId}`, { nombre: TEXTOS.persona });
     const categoria = await admin('POST', `/restaurantes/${rid}/categorias`, { nombre: TEXTOS.categoria });
     const platillo = await admin('POST', `/restaurantes/${rid}/platillos`, { categoria_id: categoria.id, nombre: TEXTOS.platillo, descripcion: TEXTOS.descripcion, precio: 145, alergenos: [TEXTOS.alergeno], etiquetas: [TEXTOS.etiqueta], no_lo_lleva: [{ alergeno: CALLADO, trozo: CALLADO }] });
+    const conCinco = await admin('POST', `/restaurantes/${rid}/platillos`, { categoria_id: categoria.id, ...CINCO, precio: 145 });
+    const conMarcado = await admin('POST', `/restaurantes/${rid}/platillos`, { categoria_id: categoria.id, nombre: 'Tostada', descripcion: `Frijol, sin ${imagen('ng')} ni pescado`, precio: 90 });
     const otro = await admin('POST', '/restaurantes', { nombre: TEXTOS.otroRestaurante, direccion: TEXTOS.direccion, telefono: TEXTOS.telefono });
     // El PDF: lo que el modelo devolvería, ya guardado como borrador en la importación de la semilla.
     const importacion = sql(`select id from importacion_menu where restaurante_id = '${rid}' order by creado_en desc limit 1`);
@@ -348,6 +423,30 @@ async function main() {
     await mirar('los filtros', comensal, ['alergeno', 'etiqueta', 'alergenoDelPdf', 'etiquetaDelPdf']);
     await comensal.goto(`${origen}/m/${mesa.codigo}/platillo/${platillo.id}`);
     await mirar('el platillo', comensal, ['platillo', 'descripcion', 'alergeno', 'etiqueta']);
+
+    // Con sus filtros puestos, lo que hay que preguntar (T-4.91). Son de otro teléfono: a éste no se le queda ninguno.
+    const conFiltros = await contexto();
+    await conFiltros.addInitScript((alergenos) => localStorage.setItem('carta:filtros:v1', JSON.stringify({ alergenos, etiquetas: [] })), SUS_FILTROS);
+    const alergico = await conFiltros.newPage();
+    await alergico.goto(`${origen}/m/${mesa.codigo}`);
+    await mirar('la carta con filtros', alergico, ['loQueDice']);
+    for (const [ancho, letra] of [[320, 100], [320, 200], [390, 100], [390, 200]]) {
+      await acomodar(alergico, ancho, 844, letra);
+      const faltas = await faltasEnLaTarjeta(alergico, CINCO.nombre);
+      // @ac AC-47.3
+      comprobar(`la tarjeta a ${ancho} px y al ${letra} %: cada frase, entera y dentro de su tarjeta`, faltas.length === 0, faltas.join('; '));
+    }
+    await alergico.goto(`${origen}/m/${mesa.codigo}/platillo/${conMarcado.id}`);
+    await mirar('el platillo con filtros', alergico, ['loQueDice']);
+    await alergico.goto(`${origen}/m/${mesa.codigo}/platillo/${conCinco.id}`);
+    await alergico.locator('#por-preguntar p').nth(4).waitFor();
+    for (const [ancho, alto, letra] of [[320, 844, 100], [320, 844, 200], [390, 844, 100], [390, 844, 200], [320, 568, 200]]) {
+      await acomodar(alergico, ancho, alto, letra);
+      const faltas = await faltasEnElPlatillo(alergico, alto === 568);
+      // @ac AC-47.3
+      comprobar(`el platillo a ${ancho} × ${alto} px y al ${letra} %: ${alto === 568 ? 'se llega a la última frase' : 'las cinco frases'} sin perder el botón de agregar`, faltas.length === 0, faltas.join('; '));
+    }
+    await conFiltros.close();
 
     /** Desde la página del comensal, con sus cookies: lo mismo que mandan sus botones. */
     const enSuTelefono = async (metodo, ruta, cuerpo) => {

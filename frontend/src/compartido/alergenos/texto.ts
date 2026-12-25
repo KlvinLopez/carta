@@ -4,7 +4,7 @@
 // Aquí está la respuesta; cómo se corta el texto, en `palabras.ts`, y qué niega («sin queso»), en `negacion.ts`.
 import { negaciones, seOfrece } from './negacion';
 import { conPlural, opcionesDe, palabrasDe } from './opciones';
-import { anotar, esUnaDeDos, frasesEn, NO_MARCAN, NOMBRAN, seguida, separar, type Indice, type Leido } from './palabras';
+import { anotar, esUnaDeDos, frasesEn, NO_MARCAN, NOMBRAN, seguida, separar, type Indice, type Leido, type Palabra } from './palabras';
 
 export interface PalabraEscrita {
   /** Como la escribió el restaurante. */
@@ -20,10 +20,21 @@ export interface AlergenoEscrito {
   palabras: PalabraEscrita[];
 }
 
+/** Con qué palabras habla el texto de un alérgeno, tal cual: «queso», «sin huevo ni queso», «Leche de coco». */
+export interface LoQueDice {
+  alergeno: string;
+  frase: string;
+}
+
 export interface LoEscrito {
   nombra: AlergenoEscrito[];
   /** Lo que el texto dice que no lleva. Un alérgeno puede estar en los dos: «sin queso, con crema». */
   niega: AlergenoEscrito[];
+  /**
+   * Lo que se le enseña a quien filtra cada alérgeno, uno por alérgeno (regla 10): también lo que se niega y la leche o la
+   * harina de otra cosa. Así, si aquí se leyó mal, la persona lee lo que dice la carta. Es del comensal: el panel no lo usa.
+   */
+  dice: LoQueDice[];
 }
 
 /** Con una de éstas en su frase, «leche de coco» ya no quita la leche: «leche de coco, almendra o entera». */
@@ -45,6 +56,10 @@ function excepcionesDe(leido: Leido): (i: number) => Map<string, number> {
     return puedeHaberOtra || (esLeche && conOtraLeche.has(frase)) ? new Map() : frasesEn(NO_MARCAN, t, i);
   };
 }
+
+/** «Leche de coco», «harina de arroz»: las excepciones que se enseñan enteras, marquen o no (regla 10). */
+const deOtraCosa = (t: Palabra[], i: number): Map<string, number> =>
+  /^(?:leche|harina)s?$/.test(t[i]!.llana) ? frasesEn(NO_MARCAN, t, i) : new Map<string, number>();
 
 /** El nombre que puso el restaurante puede venir en plural («hongos», «raíces») y el texto en singular. */
 const conSingular = (palabra: string): string[] =>
@@ -79,16 +94,27 @@ export function lectorDe(propias: string[]): (textos: (string | null | undefined
 
     const nombra = new Map<string, PalabraEscrita[]>();
     const niega = new Map<string, PalabraEscrita[]>();
+    // La primera palabra que nombra a cada uno sin empezar una frase de la regla 10, y la primera de esas frases.
+    const solas = new Map<string, string>();
+    const frases = new Map<string, string>();
+    const apuntar = (m: Map<string, string>, alergeno: string, frase: string) => void (m.has(alergeno) || m.set(alergeno, frase));
     t.forEach((palabra, i) => {
+      const comoSeEscribio = (desde: number, largo: number) => texto.slice(t[desde]!.inicio, t[i + largo - 1]!.fin).replace(/\s+/g, ' ');
+      const deOtra = deOtraCosa(t, i);
+      for (const [alergeno, largo] of deOtra) apuntar(frases, alergeno, comoSeEscribio(negadas.get(i) ?? i, largo));
       for (const [alergeno, largo] of frasesEn(nombran, t, i, seguida)) {
         if (exceptuadas.has(`${alergeno} ${i}`)) continue;
+        const escrita = { palabra: comoSeEscribio(i, largo), trozo: trozos[palabra.trozo]! };
         const lista = negadas.has(i) ? niega : nombra;
-        const escrita = texto.slice(palabra.inicio, t[i + largo - 1]!.fin).replace(/\s+/g, ' ');
-        lista.set(alergeno, [...(lista.get(alergeno) ?? []), { palabra: escrita, trozo: trozos[palabra.trozo]! }]);
+        lista.set(alergeno, [...(lista.get(alergeno) ?? []), escrita]);
+        if (deOtra.has(alergeno)) continue;
+        if (negadas.has(i)) apuntar(frases, alergeno, comoSeEscribio(negadas.get(i)!, largo));
+        else apuntar(solas, alergeno, escrita.palabra);
       }
     });
     const enLista = (m: Map<string, PalabraEscrita[]>) => [...m].map(([alergeno, palabras]) => ({ alergeno, palabras }));
-    return { nombra: enLista(nombra), niega: enLista(niega) };
+    const dice = [...new Map([...frases, ...solas])].map(([alergeno, frase]) => ({ alergeno, frase }));
+    return { nombra: enLista(nombra), niega: enLista(niega), dice };
   };
 }
 
@@ -99,7 +125,7 @@ export const alergenosDelTexto = lectorDe([]);
  * De lo que el texto nombra, lo que nadie marcó: uno por alérgeno, aunque lo nombren varias palabras. Está marcado si
  * algún alérgeno del platillo cae en esa opción del filtro (T-4.76): con `queso_fresco`, «crema» ya no se pregunta.
  */
-export function sinMarcar(nombra: AlergenoEscrito[], marcados: string[]): AlergenoEscrito[] {
+export function sinMarcar<T extends { alergeno: string }>(nombra: T[], marcados: string[]): T[] {
   const llano = (opcion: string) => palabrasDe(opcion).join(' ');
   const opciones = new Set(marcados.flatMap(opcionesDe).map(llano));
   return nombra.filter(({ alergeno }) => !opciones.has(llano(alergeno)));

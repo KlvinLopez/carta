@@ -1,0 +1,89 @@
+// T-4.91: un error nuestro al leer la carta sólo deja de ser peligroso si no queda un camino que calle. En los 403 textos
+// de `textos-de-carta.txt` y con cada alérgeno de la lista: si el texto trae una palabra suya, a quien lo filtra se le
+// enseña algo, o el caso está abajo con la excepción que lo explica.
+//
+// **La palabra se busca aquí, sin el lector de Carta** (`texto.ts`, `palabras.ts`, `negacion.ts`): con él, los dos se
+// equivocarían a la vez. De Carta sólo se usa la lista de palabras del anexo.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { expect, it } from 'vitest';
+
+import { EXCEPCIONES, NO_VALEN_EN_UN_TEXTO, PALABRAS } from '../../compartido/alergenos/lista';
+import { alergenosDelTexto } from '../../compartido/alergenos/texto';
+import { palabrasPorPreguntar } from './filtros';
+
+const TEXTOS = readFileSync(resolve(process.cwd(), 'src/compartido/alergenos/textos-de-carta.txt'), 'utf8')
+  .split(/\r?\n/)
+  .filter((l) => l && !l.startsWith('#'))
+  .map((l) => l.split('|').slice(0, 2) as [string, string]);
+
+// ── El buscador de esta prueba: la palabra completa, sin acentos, en singular o plural ────────────────
+
+const llano = (texto: string) => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const enPlural = (palabra: string) => (palabra.endsWith('z') ? `${palabra.slice(0, -1)}(?:z|ces)` : `${palabra}(?:e?s)?`);
+const buscador = (frase: string) => new RegExp(`(?<![a-z])${llano(frase).split(' ').map(enPlural).join('[\\s_-]+')}(?![a-z])`, 'g');
+const BUSCADORES = Object.entries(PALABRAS).map(([alergeno, lista]) => ({ alergeno, palabras: lista.split(', ').map(buscador) }));
+
+const enseña = ([nombre, descripcion]: [string, string], alergeno: string) => palabrasPorPreguntar(alergenosDelTexto([nombre, descripcion]), [], [alergeno]);
+
+/** Cada texto con una palabra de un alérgeno y sin nada que enseñar. */
+const callados = TEXTOS.flatMap((texto) =>
+  BUSCADORES.filter(({ alergeno, palabras }) => {
+    const escrito = llano(texto.join('\n'));
+    return palabras.some((p) => escrito.search(p) >= 0) && enseña(texto, alergeno).length === 0;
+  }).map(({ alergeno }) => ({ texto, alergeno })),
+);
+
+/** Lo que calla a propósito: el texto, el alérgeno y la excepción del anexo que lo explica. */
+const A_PROPOSITO: [string, string, string][] = [
+  ['Torta de queso de puerco | Aguacate, jitomate, mayonesa', 'lacteos', 'queso de puerco'],
+  ['Risotto de hongos | Vino blanco, parmesano, mantequilla', 'sulfitos', 'vino'],
+  ['Té helado | Limón o durazno', 'lacteos', 'té helado'],
+  ['Limonada mineral | Suero de limón y sal', 'lacteos', 'suero'],
+  ['Michelada | Cerveza clara u oscura, limón, sal', 'huevo', 'cerveza clara'],
+  ['Piña colada | Ron, crema de coco, piña', 'lacteos', 'crema de coco'],
+  ['Vino tinto de la casa | Copa $95 · Botella $420', 'sulfitos', 'vino'],
+  ['Sangría | Vino, fruta, sin azúcar', 'sulfitos', 'vino'],
+  ['Almejas gratinadas | Queso, vino blanco', 'sulfitos', 'vino'],
+  ['Mejillones al vino | Mantequilla, ajo, pan', 'sulfitos', 'vino'],
+  ['Bolitas de energía | Avena, crema de cacahuate, coco', 'lacteos', 'crema de cacahuate'],
+];
+
+it('son 403, y el buscador de esta prueba encuentra lo que tiene que encontrar', () => {
+  expect(TEXTOS).toHaveLength(403);
+  const halla = (texto: string, alergeno: string) => BUSCADORES.find((b) => b.alergeno === alergeno)!.palabras.some((p) => llano(texto).search(p) >= 0);
+  expect(halla('Sin QUESOS', 'lacteos')).toBe(true);
+  expect(halla('Nueces de castilla', 'frutos_secos')).toBe(true);
+  expect(halla('Camarón', 'mariscos')).toBe(true);
+  expect(halla('Panes', 'gluten')).toBe(true);
+  expect(halla('Frutos secos', 'frutos_secos')).toBe(true);
+  expect(halla('Empanada', 'gluten')).toBe(false);
+  expect(halla('Cocoa', 'coco')).toBe(false);
+});
+
+// @ac AC-47.3
+it('ningún texto calla sin una excepción del anexo que lo explique', () => {
+  expect(callados.map(({ texto, alergeno }) => `${texto.join(' | ')} → ${alergeno}`)).toEqual(A_PROPOSITO.map(([texto, alergeno]) => `${texto} → ${alergeno}`));
+});
+
+// @ac AC-47.3
+it('y cada una explica todo lo que calla: sin ella, en ese texto no queda ninguna palabra de ese alérgeno', () => {
+  for (const [texto, alergeno, porque] of A_PROPOSITO) {
+    const delAnexo = (EXCEPCIONES[alergeno] ?? '').split(', ').filter((f) => !/^(?:leche|harina) /.test(f));
+    expect([...delAnexo, ...NO_VALEN_EN_UN_TEXTO], texto).toContain(porque);
+    const resto = llano(texto).replace(buscador(porque), '·');
+    expect(resto, texto).not.toBe(llano(texto));
+    expect(BUSCADORES.find((b) => b.alergeno === alergeno)!.palabras.filter((p) => resto.search(p) >= 0), texto).toEqual([]);
+  }
+});
+
+// T-4.81 midió 86 antes de construirlo: contó también «queso de puerco», «té helado», «crema de coco» y «crema de
+// cacahuate», que siguen callados a propósito (arriba). En la semilla, ninguno (`lo-escrito.test.tsx`).
+// @ac AC-47.3
+it('de los 403, cuántos platillos ganan un aviso con la regla 10', () => {
+  const ganan = TEXTOS.filter((texto) => {
+    const nombrados = alergenosDelTexto(texto).nombra.map((a) => a.alergeno);
+    return Object.keys(PALABRAS).some((alergeno) => !nombrados.includes(alergeno) && enseña(texto, alergeno).length > 0);
+  });
+  expect(ganan).toHaveLength(82);
+});

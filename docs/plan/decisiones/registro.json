@@ -329,7 +329,7 @@
       "archivo": "frontend/src/admin/ajustes/HojaBaja.tsx",
       "contiene": "Tus datos quedan guardados, sin usarse. El PDF de tu carta se borra solo, a los 90 días como mucho; de lo demás te avisaremos antes de borrarlo."
     },
-    {"tarjeta": "B40", "archivo": "frontend/src/comensal/menu/HojaFiltros.tsx", "contiene": "Sin estos alérgenos"},
+    {"tarjeta": "B40", "archivo": "frontend/src/comensal/menu/HojaFiltros.tsx", "contiene": "Alérgenos que evitas"},
     {
       "tarjeta": "B39",
       "archivo": "frontend/src/comensal/platillo/Platillo.tsx",

@@ -94,14 +94,12 @@ export function fraseDeLoQuitado(descartados: string[]): string {
 }
 
 /**
- * AC-47.3: la primera palabra de cada alérgeno descartado que el texto del platillo nombra sin tenerlo marcado. Se
- * calcula en el teléfono y ahí se queda (regla dura 10).
+ * AC-47.3: con qué palabras habla el texto del platillo de cada alérgeno descartado que no tiene marcado, también si lo
+ * niega («sin queso», regla 10). Se calcula en el teléfono y ahí se queda (regla dura 10).
  */
-export function palabrasPorPreguntar(escrito: LoEscrito, marcados: string[], descartados: string[]): string[] {
-  if (escrito.nombra.length === 0) return [];
-  const pendientes = sinMarcar(escrito.nombra, marcados);
-  const primeras = descartados.flatMap((opcion) => pendientes.find((a) => a.alergeno === opcion)?.palabras[0]?.palabra ?? []);
-  return [...new Set(primeras)];
+export function palabrasPorPreguntar({ dice }: Pick<LoEscrito, 'dice'>, marcados: string[], descartados: string[]): string[] {
+  const pendientes = sinMarcar(dice, marcados);
+  return [...new Set(descartados.flatMap((opcion) => pendientes.find((a) => a.alergeno === opcion)?.frase ?? []))];
 }
 
 // ── Persistencia: `localStorage` del teléfono, nada más ───────────────────────────────────────────────

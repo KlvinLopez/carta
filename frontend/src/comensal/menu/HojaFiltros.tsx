@@ -35,7 +35,7 @@ export function HojaFiltros({ abierta, filtros, alergenos, etiquetas, contar, on
       <div className={estilos.hojaFiltros}>
         <section aria-labelledby="filtro-alergenos">
           <h3 id="filtro-alergenos" className={estilos.hojaSubtitulo}>
-            Sin estos alérgenos
+            Alérgenos que evitas
           </h3>
           <div className={estilos.chips} role="group" aria-labelledby="filtro-alergenos">
             {alergenos.map((a) => (

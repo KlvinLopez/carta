@@ -4,6 +4,7 @@ import { Chip, Tarjeta } from '../../compartido/componentes';
 import { nombreDeClave } from './filtros';
 import { ImagenPlatillo } from './ImagenPlatillo';
 import estilos from './Menu.module.css';
+import { PorPreguntar } from './PorPreguntar';
 import { formatearPrecio } from './precio';
 import type { PlatilloPublico } from './servicioMenu';
 
@@ -18,7 +19,7 @@ export interface PropsTarjetaPlatillo {
   onAbrir?: (id: string) => void;
   /** Cae en la primera pantalla: su foto va `eager` y con `fetchpriority="high"`. */
   prioridad?: boolean;
-  /** Con un filtro de alérgeno puesto, las palabras del texto que lo nombran sin que esté marcado (AC-47.3). */
+  /** Con un filtro de alérgeno puesto, con qué palabras habla el texto de él sin que esté marcado (AC-47.3). */
   porPreguntar?: string[];
 }
 
@@ -57,13 +58,7 @@ export const TarjetaPlatillo = memo(function TarjetaPlatillo({ platillo, variant
           </p>
         )}
       </div>
-      {porPreguntar.length > 0 && (
-        <div id={`${id}q`} className={estilos.porPreguntar}>
-          {porPreguntar.map((palabra) => (
-            <p key={palabra}>{`Dice "${palabra}": pregunta`}</p>
-          ))}
-        </div>
-      )}
+      <PorPreguntar id={`${id}q`} frases={porPreguntar} />
     </div>
   );
   return (

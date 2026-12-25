@@ -186,15 +186,17 @@ describe('AC-47.3 · «Dice "queso": pregunta»', () => {
   });
 
   // @ac AC-47.3
-  it('lo marcado con otro nombre («queso_fresco») ya está quitado, y lo que el texto niega no se dice', async () => {
+  it('lo marcado con otro nombre («queso_fresco») ya está quitado; y lo que el texto niega se dice con su «sin» (regla 10)', async () => {
     const menu = cartaDeLaSemilla();
     platillo(menu, 'Sopa de tortilla').alergenos = ['queso_fresco'];
     platillo(menu, 'Churros').descripcion = 'Sin queso ni crema';
     montarMenu({ menu, filtros: conAlergenos('lacteos') });
     await listo();
     expect(nombresEnLista()).not.toContain('Sopa de tortilla');
-    expect(tarjeta('Churros').textContent).not.toMatch(/Dice/);
-    expect(losDice()).toEqual([['Pastel de elote', 'Dice "Helado": pregunta']]);
+    expect(losDice()).toEqual([
+      ['Pastel de elote', 'Dice "Helado": pregunta'],
+      ['Churros', 'Dice "Sin queso": pregunta'],
+    ]);
   });
 
   // @ac AC-47.3
@@ -205,9 +207,9 @@ describe('AC-47.3 · «Dice "queso": pregunta»', () => {
     await listo();
     expect(within(tarjeta('Sopa de tortilla')).getByText(/^Contiene:/).textContent).toBe('Contiene: Queso fresco. De los demás, pregunta.');
     expect(losDice()).toContainEqual(['Sopa de tortilla', 'Dice "yema": pregunta']);
-    const { nombra } = alergenosDelTexto(['Caldo con yema, queso panela y crema']);
-    expect(palabrasPorPreguntar({ nombra, niega: [] }, ['queso_fresco'], ['lacteos', 'huevo'])).toEqual(['yema']);
-    expect(palabrasPorPreguntar({ nombra, niega: [] }, [], ['lacteos', 'huevo'])).toEqual(['queso', 'yema']);
+    const escrito = alergenosDelTexto(['Caldo con yema, queso panela y crema']);
+    expect(palabrasPorPreguntar(escrito, ['queso_fresco'], ['lacteos', 'huevo'])).toEqual(['yema']);
+    expect(palabrasPorPreguntar(escrito, [], ['lacteos', 'huevo'])).toEqual(['queso', 'yema']);
   });
 
   // @ac AC-47.3
@@ -233,6 +235,59 @@ describe('AC-47.3 · «Dice "queso": pregunta»', () => {
   });
 });
 
+describe('AC-47.3 · lo que niega, y otra leche u otra harina (regla 10)', () => {
+  // @ac AC-47.3
+  it('sale una frase por filtro, también en un agotado, y se oye en el botón', async () => {
+    const menu = cartaDeLaSemilla();
+    Object.assign(platillo(menu, 'Limonada'), { nombre: 'Pastel sin huevo ni queso', descripcion: null });
+    Object.assign(platillo(menu, 'Churros'), { descripcion: 'Leche de almendra +$10', disponible: false });
+    montarMenu({ menu, filtros: conAlergenos('huevo', 'lacteos'), props: { onAbrir: () => undefined } });
+    await listo();
+    expect(losDice().filter(([p]) => p === 'Pastel sin huevo ni queso' || p === 'Churros')).toEqual([
+      ['Churros', 'Dice "Leche de almendra": pregunta'],
+      ['Pastel sin huevo ni queso', 'Dice "sin huevo ni queso": pregunta'],
+      ['Pastel sin huevo ni queso', 'Dice "sin huevo": pregunta'],
+    ]);
+    expect(screen.getByRole('button', { name: 'Ver Pastel sin huevo ni queso' })).toHaveAccessibleDescription(/Dice "sin huevo ni queso": pregunta Dice "sin huevo": pregunta$/);
+  });
+
+  // @ac AC-47.3
+  it('ya marcado, el platillo no sale en la lista; sin filtro, no se dice en ningún lado', async () => {
+    const menu = cartaDeLaSemilla();
+    Object.assign(platillo(menu, 'Limonada'), { descripcion: 'Leche de coco', alergenos: ['lacteos'] });
+    const primera = montarMenu({ menu, filtros: conAlergenos('lacteos') });
+    await listo();
+    expect(nombresEnLista()).not.toContain('Limonada');
+    primera.unmount();
+    platillo(menu, 'Limonada').alergenos = [];
+    montarMenu({ menu });
+    await listo();
+    expect(nombresEnLista()).toContain('Limonada');
+    expect(losDice()).toEqual([]);
+  });
+});
+
+describe('AC-47.27 · la hoja de filtros no promete lo que Carta no sabe', () => {
+  // @ac AC-47.27
+  it('los alérgenos están bajo «Alérgenos que evitas», y en ningún lado se lee que lo que queda no los lleva', async () => {
+    const { u } = montarMenu({ menu: cartaDeLaSemilla() });
+    await listo();
+    const nadaQuePrometa = () => expect(document.body.textContent).not.toMatch(/sin (?:estos|lácteos|huevo|alérgenos)|libre de/i);
+    await u.click(screen.getByRole('button', { name: /^Filtros/ }));
+    const hoja = screen.getByRole('dialog', { name: 'Filtrar el menú' });
+    const grupo = within(hoja).getByRole('group', { name: 'Alérgenos que evitas' });
+    expect(within(hoja).getByRole('heading', { name: 'Alérgenos que evitas' })).toBeInTheDocument();
+    for (const name of ['Gluten', 'Lácteos', 'Huevo', 'Nueces y frutos secos', 'Cacahuate', 'Mariscos', 'Pescado', 'Soya']) {
+      expect(within(grupo).getByRole('button', { name })).toBeInTheDocument();
+    }
+    nadaQuePrometa();
+    await u.click(within(grupo).getByRole('button', { name: 'Lácteos' }));
+    nadaQuePrometa();
+    await u.click(within(hoja).getByRole('button', { name: 'Ver 18 platillos' }));
+    nadaQuePrometa();
+  });
+});
+
 describe('AC-47.3 · un alérgeno que marcó el restaurante y no está en nuestra lista', () => {
   const conKiwi = () => {
     const menu = cartaDeLaSemilla();
@@ -247,7 +302,10 @@ describe('AC-47.3 · un alérgeno que marcó el restaurante y no está en nuestr
     montarMenu({ menu: conKiwi(), filtros: conAlergenos('Kiwi') });
     await listo();
     expect(nombresEnLista()).not.toContain('Limonada');
-    expect(losDice()).toEqual([['Agua del día', 'Dice "kiwi": pregunta']]);
+    expect(losDice()).toEqual([
+      ['Churros', 'Dice "sin kiwi": pregunta'],
+      ['Agua del día', 'Dice "kiwi": pregunta'],
+    ]);
   });
 
   // @ac AC-47.3
@@ -256,7 +314,10 @@ describe('AC-47.3 · un alérgeno que marcó el restaurante y no está en nuestr
     platillo(menu, 'Limonada').alergenos = [];
     montarMenu({ menu, filtros: conAlergenos('kiwis') });
     await listo();
-    expect(losDice()).toEqual([['Agua del día', 'Dice "kiwi": pregunta']]);
+    expect(losDice()).toEqual([
+      ['Churros', 'Dice "sin kiwi": pregunta'],
+      ['Agua del día', 'Dice "kiwi": pregunta'],
+    ]);
   });
 });
 

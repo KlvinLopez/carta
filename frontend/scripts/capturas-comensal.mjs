@@ -46,6 +46,10 @@
  * nota-en-la-mesa-varios, nota-antes-de-unirse-uno y nota-antes-de-unirse-varios; falla además si un campo no se describe
  * con la frase, si dos la comparten, o si la frase se corta, se parte o queda encima del campo.
  *
+ * T-4.91 («Dice "sin queso": pregunta»), a 320 y 390 px y con la letra al 100 % y al 200 %: pregunta-menu, pregunta-filtros
+ * (la hoja, con «Alérgenos que evitas»), pregunta-platillo-una, pregunta-platillo-cinco y pregunta-platillo-agotado; más
+ * pregunta-platillo-cinco-bajo (320×568 al 200 %, donde no caben y se recorren). Que quepan lo mide `verificar-textos.mjs`.
+ *
  * También **comprueba** y sale con código ≠ 0 si: algún control tocable del menú o de la hoja mide menos
  * de 44 px de alto, el botón «Ver N platillos» queda fuera de la ventana al abrir la hoja, o el detalle del platillo
  * se desborda a lo ancho (también apaisado y al 200 %).
@@ -202,6 +206,27 @@ try {
         <Routes>
           <Route path="/m/llave" element={<PantallaLlave servicio={entrada.servicio} almacenArmado={almacenArmado} />} />
           <Route path="/m/:codigo/*" element={<SesionMesa codigo={CODIGO_SEMILLA} servicio={entrada.servicio} servicioMenu={crearServicioMenuSimulado().servicio} servicioPlatillo={crearServicioPlatilloSimulado().servicio} servicioOrden={crearServicioOrdenSimulado().servicio} almacenArmado={almacenArmado} analitica={analitica} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  } else if (p && p.startsWith('t491-')) {
+    // T-4.91: con filtros puestos, lo que hay que preguntar en la tarjeta y al abrir el platillo.
+    const modo = p.slice(5);
+    const menu = crearMenuSemilla();
+    const [primero, segundo, tercero] = menu.categorias.flatMap((c) => c.platillos);
+    const cinco = { nombre: 'Pad thai vegano', descripcion: 'Fideo de arroz, tofu y cacahuate; sin huevo ni salsa de pescado', alergenos: [] };
+    Object.assign(primero, cinco, { disponible: modo !== 'agotado' });
+    Object.assign(segundo, { nombre: 'Pastel de la casa', descripcion: 'Pastel sin huevo ni queso', alergenos: [] });
+    Object.assign(tercero, { nombre: 'Latte', descripcion: 'Leche de almendra +$10', alergenos: [], disponible: true });
+    const alergenos = modo === 'una' ? ['lacteos'] : ['gluten', 'lacteos', 'huevo', 'cacahuate', 'pescado', 'soya'];
+    const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined };
+    const entrada = crearServicioEntradaSimulado({ linea: { modo: 'normal' } });
+    const orden = crearServicioOrdenSimulado({ alCambiar: (o) => entrada.fijarMiOrden(o) });
+    const ruta = '/m/' + CODIGO_SEMILLA + (modo === 'menu' ? '/menu' : '/platillo/' + (modo === 'una' ? segundo : primero).id);
+    createRoot(document.getElementById('app')!).render(
+      <MemoryRouter initialEntries={[ruta]}>
+        <Routes>
+          <Route path="/m/:codigo/*" element={<SesionMesa codigo={CODIGO_SEMILLA} servicio={entrada.servicio} servicioMenu={crearServicioMenuSimulado({ menu }).servicio} servicioPlatillo={crearServicioPlatilloSimulado({ menu }).servicio} servicioOrden={orden.servicio} almacenFiltros={{ leer: () => ({ alergenos, etiquetas: [] }), guardar: () => undefined }} analitica={analitica} />} />
         </Routes>
       </MemoryRouter>,
     );
@@ -838,6 +863,33 @@ try {
       if (!modo.endsWith('-menu')) await sinDesbordeEnLaHoja(etiqueta); // en ésas el aviso está sobre el menú
     }
   }
+  await pagina.setViewportSize({ width: 390, height: 844 });
+
+  // ── T-4.91: lo que hay que preguntar, con filtros puestos (AC-47.3 y AC-47.27) ──
+  const ponerLetra = (letra) => pagina.evaluate((pct) => document.documentElement.style.setProperty('font-size', pct + '%', 'important'), letra);
+  const pregunta = async (modo, que, ancho, alto, letra, antes = async () => {}) => {
+    const etiqueta = `pregunta-${que}-${ancho}-${letra}`;
+    await pagina.setViewportSize({ width: ancho, height: alto });
+    await pagina.goto(`${origen}/captura-comensal.html?p=t491-${modo}`);
+    await pagina.getByText(/^Dice "/).first().waitFor();
+    await ponerLetra(letra);
+    await antes();
+    await pagina.waitForTimeout(400);
+    await pagina.screenshot({ path: join(salida, `${etiqueta}.png`) });
+    await medir(etiqueta);
+    await sinDesbordeAncho(etiqueta);
+  };
+  for (const ancho of [320, 390]) {
+    for (const letra of [100, 200]) {
+      await pregunta('menu', 'menu', ancho, 844, letra, () => pagina.getByText(/^Dice "/).first().evaluate((el) => el.closest('[data-platillo]').scrollIntoView({ block: 'start' })));
+      await pregunta('menu', 'filtros', ancho, 844, letra, async () => {
+        await pagina.getByRole('button', { name: /^Filtros/ }).click();
+        await pagina.getByRole('heading', { name: 'Alérgenos que evitas' }).waitFor();
+      });
+      for (const modo of ['una', 'cinco', 'agotado']) await pregunta(modo, `platillo-${modo}`, ancho, 844, letra);
+    }
+  }
+  await pregunta('cinco', 'platillo-cinco-bajo', 320, 568, 200);
   await pagina.setViewportSize({ width: 390, height: 844 });
 
   // ── T-4.65: quién lee la nota (AC-10.5), en la mesa y antes de unirse, con uno y con varios platillos ──

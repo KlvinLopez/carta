@@ -87,8 +87,8 @@ interface Cadena {
 }
 
 export interface Negaciones {
-  /** Las palabras negadas. */
-  negadas: Set<number>;
+  /** Las palabras negadas, y dónde empieza lo que niega a cada una: su «sin» o su «libre de». */
+  negadas: Map<number, number>;
   /** Lo que dice «sin gluten» justo después: «pan», «pan de masa madre». */
   sinGluten: Set<number>;
 }
@@ -97,7 +97,7 @@ export function negaciones(leido: Leido, nombran: Indice, excepcionesEn: (i: num
   const { texto, palabras: t, trozos } = leido;
   const cadenas: Cadena[] = [];
   const hayNegacion = t.some((p) => p.llana === 'sin' || p.llana.startsWith('libre'));
-  if (!hayNegacion || seOfrece(leido) || advierte(t)) return { negadas: new Set(), sinGluten: new Set() };
+  if (!hayNegacion || seOfrece(leido) || advierte(t)) return { negadas: new Map(), sinGluten: new Set() };
 
   const frasesCon = (cumple: (p: Palabra, i: number) => boolean) => new Set(t.filter(cumple).map((p) => p.frase));
   const dudosas = frasesCon(
@@ -202,5 +202,5 @@ export function negaciones(leido: Leido, nombran: Indice, excepcionesEn: (i: num
     if (hasta < 0) cadena = null;
   });
   const enteras = cadenas.filter((c) => !c.recortada);
-  return { negadas: new Set(enteras.flatMap((c) => c.negadas)), sinGluten: new Set(enteras.flatMap((c) => c.sinGluten)) };
+  return { negadas: new Map(enteras.flatMap((c) => c.negadas.map((i) => [i, c.abre] as const))), sinGluten: new Set(enteras.flatMap((c) => c.sinGluten)) };
 }
