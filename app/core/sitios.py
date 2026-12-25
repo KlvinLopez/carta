@@ -75,6 +75,9 @@ ICONOS = (
 PAGINAS_COMENSAL = Fila("/m", SOLO_CARTA, prefijo=True)
 PAGINAS_PERSONAL = Fila("/staff", SOLO_CARTA, prefijo=True)
 PAGINAS_PANEL = Fila("/admin", SOLO_PANEL, prefijo=True)
+# «Carta Avisos» (ADR-025 §2): su página, su worker y su manifiesto. No es el panel: la sirve su
+# propio documento, sin la cámara.
+PAGINA_AVISOS = Fila("/admin/avisos", SOLO_PANEL, prefijo=True)
 API_PANEL = Fila("/api/v1/admin", SOLO_PANEL, prefijo=True)
 # En la carta, el *service worker* del build. En el panel, que no lleva, uno que sólo quita el que
 # dejó ahí una versión anterior tras una marcha atrás (`worker_de_apagado.js`):
@@ -95,6 +98,7 @@ TABLA: tuple[Fila, ...] = (
     Fila("/openapi.json", SOLO_CARTA),
     Fila("/metrics", SOLO_CARTA, prefijo=True),
     # El panel del dueño.
+    PAGINA_AVISOS,
     PAGINAS_PANEL,
     API_PANEL,
     # Sus trozos, fuera de `/assets`: el *service worker* de una versión anterior, que una marcha
@@ -118,9 +122,11 @@ TABLA_DESARROLLO: tuple[Fila, ...] = (
     Fila("/redoc", LAS_DOS),
 )
 
-# El documento del panel: se entrega en `/admin…` (`app.core.estaticos`), nunca por su nombre.
+# El documento del panel y el de «Carta Avisos»: se entregan en `/admin…` y `/admin/avisos/`
+# (`app.core.estaticos`), nunca por su nombre.
 DOCUMENTO_PANEL = "panel.html"
-NUNCA_POR_SU_NOMBRE = frozenset({f"/{DOCUMENTO_PANEL}"})
+DOCUMENTO_AVISOS = "avisos.html"
+NUNCA_POR_SU_NOMBRE = frozenset({f"/{DOCUMENTO_PANEL}", f"/{DOCUMENTO_AVISOS}"})
 
 _HOST = re.compile(rb"([A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)(:[0-9]{1,5})?")
 # Lo que puede ir tal cual en `Location`: ASCII visible salvo `#`, que abriría el fragmento. El `%`

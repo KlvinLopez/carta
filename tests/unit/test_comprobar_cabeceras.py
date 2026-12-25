@@ -285,7 +285,7 @@ def test_la_tabla_cubre_cada_tipo_de_respuesta_en_las_dos_direcciones_con_pocas_
     local: bool,
 ) -> None:
     tabla = guion.filas(local)
-    assert len(tabla) < 25
+    assert len(tabla) < 30
     for sitio in ("carta", "panel"):
         suyas = [f for f in tabla if f.sitio == sitio]
         caches = {f.cache for f in suyas if not f.borde}
@@ -319,6 +319,8 @@ def test_la_tabla_cubre_cada_tipo_de_respuesta_en_las_dos_direcciones_con_pocas_
         ("panel", "/api/v1/admin/restaurantes"),
         ("panel", "/m/comprobacion-de-cabeceras"),
         ("panel", "/staff/comprobacion-de-cabeceras"),
+        ("panel", "/admin/avisos/"),
+        ("panel", "/admin/avisos/sw.js"),
     } <= rutas
     del_borde = [f for f in tabla if f.borde]
     assert bool(del_borde) is not local
@@ -437,4 +439,4 @@ def test_una_respuesta_que_no_se_lee_entera_no_se_compara(
             f"http://panel.localhost:{puerto}",
         )
     assert salida == 2, texto
-    assert dicho in texto and "0 de 24 filas comprobadas" in texto
+    assert dicho in texto and "0 de 26 filas comprobadas" in texto
