@@ -70,6 +70,7 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { SesionMesa } from './comensal/SesionMesa';
 import { AppPersonal } from './personal/Area';
+import { anotarEntrada } from './personal/entradaEnEsteTelefono';
 import { CODIGO_SEMILLA, crearServicioEntradaSimulado } from './mocks/servicioEntradaSimulado';
 import { crearServicioMenuSimulado } from './mocks/servicioMenuComensalSimulado';
 import { crearServicioPlatilloSimulado } from './mocks/servicioPlatilloSimulado';
@@ -101,6 +102,8 @@ setInterval(mirar, 16);
 if (p === 'personal' || p === 'personal-pin') {
   const op = crearServicioOpSimulado({ linea: { modo: 'normal' }, autenticado: p === 'personal' });
   window.__op = op;
+  // Con sesión, el piso se abre sin pasar por los nombres (T-4.69).
+  if (p === 'personal') anotarEntrada('la-ceiba');
   createRoot(document.getElementById('app')!).render(
     <MemoryRouter initialEntries={['/staff/la-ceiba']}>
       <Routes>

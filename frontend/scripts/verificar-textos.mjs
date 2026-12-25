@@ -397,6 +397,8 @@ async function main() {
     // En WebKit las cookies `Secure` sólo viajan por el frente: contesta la otra API mientras dura el control.
     const suMesa = `${WEBKIT ? origen : `http://localhost:${conElFallo.puerto}`}/staff/${SLUG}/mesa/${mesaId}`;
     if (WEBKIT) servidor.frente.estado.destino = conElFallo.puerto;
+    // Otro puerto es otro origen: la marca de «alguien entró aquí» (T-4.69) va con la cookie, o saldrían los nombres.
+    if (!WEBKIT) guardada.origins.push(...guardada.origins.map((o) => ({ ...o, origin: `http://localhost:${conElFallo.puerto}` })));
     {
       const apuntes = { ejecuciones: [], avisos: [] };
       const pagina = await (await contexto({ storageState: guardada }, apuntes)).newPage();
