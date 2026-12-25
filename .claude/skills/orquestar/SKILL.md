@@ -12,7 +12,16 @@ La maestra **coordina, no implementa**. Si te descubres editando `app/` o `front
 
 1. `git fetch origin && git log --oneline origin/master -15` y `docs/plan/README.md` §Estado: qué tareas ya están integradas (`git log --oneline | grep -o "T-[0-9]\.[0-9]*" | sort -u`).
 2. Lee `docs/plan/04_Fases_y_Tareas.md` §2 (carriles) y §3 (olas). Elige la ola: las tareas cuyas dependencias ya están integradas, **una por carril**. Dos en el mismo carril sólo si sus archivos no se cruzan, y el encargo de cada una dice cuáles son de la otra. **El tope no es un número: es el 95 % del límite semanal de uso** (Calvin, 24 de diciembre de 2026; se lee en los `rate_limit_event` de cualquier hija). Por debajo se lanza lo que se pueda hacer a la vez; desde 95 % no se lanza nada más, y cada encargo pide commit y push por bloques.
-3. Confirma con el usuario la ola y el presupuesto (cada hija consume cuota; una tarea mediana son 2–4 h de agente). **No abras PRs sin permiso explícito** en esta misma conversación.
+3. Di qué ola lanzas y por qué. Calvin ya dio permiso para lanzar las tareas pendientes sin preguntar mientras no haga falta una decisión suya, y para abrir y fusionar los PRs a `master` con sus pruebas en verde (22 y 24 de diciembre de 2026). El de `VERSION` sigue siendo suyo.
+
+### Dos maestras a la vez
+
+Sólo si Calvin lo pide (la primera vez, el 25 de diciembre de 2026: «hacer otra sesión orquestadora que pueda paralizar otras 4 hijas»). Más hijas no aceleran lo que depende de otra tarea ni la espera de `master`, así que la segunda lleva **trabajo que no se cruza** con el de la primera.
+
+- **Una sola fusiona a `master`: la primera (A).** La segunda (B) revisa a sus hijas, las integra en su propia rama y abre un PR; con sus trabajos en verde le manda a A el número y el SHA, y A lo fusiona en su turno. Dos fusiones seguidas se pisan la CI y el despliegue de staging.
+- **Sólo A toca lo compartido:** `docs/plan/decisiones/registro.json`, `docs/plan/README.md`, el mapa de arquitectura, las páginas publicadas, staging y las cuentas de fuera. B le manda el texto. En 04, B sólo añade briefs al final de §8 y filas al final de §11.
+- **Los números se reparten al crearla:** tareas, historias, specs, migraciones, tarjetas y lecciones. Dos sesiones que toman «el siguiente libre» toman el mismo.
+- **El encargo de B nombra los archivos de las hijas de A**, y B pregunta antes de tocarlos.
 
 ## 1. Lanzar una hija por tarea
 
@@ -70,7 +79,7 @@ Para cada rama terminada, en la maestra:
 
 ## Límites
 
-- Nunca dos hijas en el mismo carril.
+- Dos hijas en el mismo carril, sólo si sus archivos no se cruzan y el encargo de cada una lo dice.
 - Nunca `git push --force` ni push directo a `master`: todo entra por PR. Los PR a `master` (staging) los fusiona la maestra con la CI en verde; el de `VERSION` (producción), sólo Calvin.
 - Si el usuario lleva más de 4 h sin escribir, no abras olas nuevas: termina la actual y reporta.
 

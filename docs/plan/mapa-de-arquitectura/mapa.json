@@ -1031,7 +1031,7 @@
       "estado": {
         "hay": [
           {
-            "t": "Veinte migraciones (`0001` a `0020`), todas en el repositorio; nunca `create_all` (regla dura 3).",
+            "t": "Veintiuna migraciones (`0001` a `0021`), todas en el repositorio; nunca `create_all` (regla dura 3).",
             "fuente": "migrations/versions/"
           },
           {
@@ -2550,7 +2550,7 @@
       "estado": {
         "hay": [
           {
-            "t": "Ocho limpiezas cada 5 min: huérfanas, solicitudes viejas, aparatos sin recoger, códigos de aparato, comprobaciones de correo de más de 90 días y las tres de la analítica (visitas y conteos a 24 meses, lotes a 24 h). Ningún reloj cierra una mesa (T-3.18).",
+            "t": "Diez limpiezas cada 5 min: huérfanas, solicitudes viejas, aparatos sin recoger, códigos y pases de aparato, comprobaciones de correo de más de 90 días, teléfonos del dueño sin conectar y las tres de la analítica (visitas y conteos a 24 meses, lotes a 24 h). Ningún reloj cierra una mesa (T-3.18).",
             "fuente": "app/services/sesion.py (`INTERVALO_CIERRE_SEGUNDOS`); app/services/analitica.py (`MESES_DE_HISTORIA`, `VIGENCIA_LOTE`); app/services/correo_comprobado.py (`purgar`)"
           },
           {
@@ -5006,7 +5006,7 @@
     {
       "ref": "trabajos",
       "archivo": "app/services/sesion.py",
-      "contiene": "Corre los nueve pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,"
+      "contiene": "Corre los diez pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,"
     },
     {"ref": "trabajos", "archivo": "app/services/alertas.py", "contiene": "MAX_CORREOS_POR_RESTAURANTE = 24"},
     {"ref": "trabajos", "archivo": "app/services/alertas.py", "contiene": "MAX_CORREOS_DEL_PROCESO = 80"},

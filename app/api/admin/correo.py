@@ -9,7 +9,9 @@ inventado, cambiado o de hace meses da el mismo 404 en las tres. La lógica vive
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+from functools import partial
+
+from fastapi import APIRouter, BackgroundTasks, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin.dependencias import (
@@ -21,11 +23,13 @@ from app.api.admin.dependencias import (
 )
 from app.core import observabilidad
 from app.core.firebase import IdentidadFirebase
+from app.core.webpush import Mensajero
 from app.db import Restaurante, Usuario, get_db_session
 from app.schemas.comun import errores
 from app.schemas.correo import CorreoRespuesta, EnlaceRespuesta, PaseDelEnlace
-from app.services import correo_comprobado
+from app.services import correo_comprobado, telefonos_dueno
 from app.services.correo_comprobado import Envio, Mandador, Situacion, obtener_mandador
+from app.services.telefonos_dueno import obtener_mensajero
 
 router = APIRouter()
 
@@ -126,7 +130,23 @@ async def aceptar(
 
 @router_del_enlace.post("/rechazar", status_code=status.HTTP_204_NO_CONTENT, responses=errores(503))
 async def rechazar(
-    envio: Envio = Depends(envio_del_pase), sesion: AsyncSession = Depends(get_db_session)
+    tareas: BackgroundTasks,
+    envio: Envio = Depends(envio_del_pase),
+    mensajero: Mensajero | None = Depends(obtener_mensajero),
+    sesion: AsyncSession = Depends(get_db_session),
 ) -> None:
-    """«No es para mí», aunque el enlace haya vencido (AC-45.4)."""
-    await correo_comprobado.rechazar(sesion, envio)
+    """«No es para mí», aunque el enlace haya vencido (AC-45.4). La primera vez se les dice a los teléfonos
+    de los dueños (AC-45.23)."""
+    es_el_suyo = await correo_comprobado.rechazar(sesion, envio)
+    if es_el_suyo and mensajero is not None:
+        tareas.add_task(
+            telefonos_dueno.en_segundo_plano,
+            "avisar que rechazaron un correo",
+            partial(
+                telefonos_dueno.avisar_del_correo,
+                sesion,
+                mensajero,
+                restaurante_id=envio.restaurante_id,
+                lo_cambio=None,
+            ),
+        )

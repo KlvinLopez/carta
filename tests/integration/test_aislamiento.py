@@ -23,7 +23,7 @@ del recurso y un 422 no tapa una fuga.
 from __future__ import annotations
 
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -53,6 +53,7 @@ from app.main import app
 from app.services import avisos, ciclo, entrada
 from app.services import sesion as servicio_sesion
 from app.services.cache_menu import cache_menu
+from app.services.telefonos_dueno import obtener_mensajero
 from tests import fabricas
 from tests.aparato_pruebas import autorizar
 from tests.auth_pruebas import cabecera_de as cabecera_operador
@@ -61,6 +62,7 @@ from tests.huella_pruebas import huella
 from tests.invitado_pruebas import con_token, entrar
 from tests.llave_pruebas import SIN_LLAVE
 from tests.personal_pruebas import cabecera_de as cabecera_personal
+from tests.push_pruebas import ServicioFalso, conectado, llave_nueva
 
 API = "/api/v1"
 CONTRATO: dict[str, Any] = app.openapi()
@@ -103,6 +105,16 @@ SIN_ID: dict[tuple[str, str], tuple[str, str]] = {
     ("POST", f"{API}/admin/correo/ver"): ("propia", "el envío del pase; no escribe nada"),
     ("POST", f"{API}/admin/correo/aceptar"): ("propia", "el envío del pase"),
     ("POST", f"{API}/admin/correo/rechazar"): ("propia", "el envío del pase"),
+    # Los avisos al teléfono (T-4.59) son de la persona, no de un restaurante.
+    ("GET", f"{API}/admin/avisos"): (LISTADO, "los teléfonos de la persona del token"),
+    ("POST", f"{API}/admin/avisos/este"): ("propia", "el navegador que pregunta"),
+    ("POST", f"{API}/admin/avisos/salir"): ("propia", "el navegador que sale"),
+    # Sin sesión: la página de avisos del iPhone y su worker. Un acuse o una dirección ajenos o inventados:
+    # `test_avisos_dueno.py`.
+    ("GET", f"{API}/admin/avisos/llave"): ("propia", "la llave pública de Carta"),
+    ("POST", f"{API}/admin/avisos/codigo"): ("propia", "el navegador que lo pide"),
+    ("POST", f"{API}/admin/avisos/sigo"): ("propia", "el navegador que pregunta"),
+    ("POST", f"{API}/admin/avisos/acuse"): ("propia", "el teléfono del acuse, que va firmado"),
     ("POST", f"{API}/p/sesion/entrar"): (
         "propia",
         "se une con la llave de la mesa (T-4.22): su secreto o sus cifras contra el código "
@@ -151,6 +163,7 @@ NO_404: dict[tuple[str, str], tuple[int, str]] = {
 }
 # Las líneas son flujos (SSE): la del panel se prueba aparte (`test_linea_del_panel_ajena`).
 FLUJOS = {("GET", f"{API}/admin/eventos/{{rid}}")}
+LLAVE_DE_AVISOS = llave_nueva()
 
 
 @dataclass
@@ -211,6 +224,7 @@ async def _lado(cliente: AsyncClient, sesion: AsyncSession, nombre: str) -> Lado
     )
     sesion.add(baja)
     await sesion.commit()
+    _, telefono_id = await conectado(sesion, usuario.id, LLAVE_DE_AVISOS)
     ids = {
         "rid": str(r.id),
         "slug": r.slug,
@@ -220,6 +234,7 @@ async def _lado(cliente: AsyncClient, sesion: AsyncSession, nombre: str) -> Lado
         "importacion_id": str(importacion.id),
         "personal_id": str(persona.id),
         "aparato_id": str(aparato.id),
+        "telefono_id": str(telefono_id),
         "baja_id": str(baja.id),
         "comanda_id": str(comanda.id),
         "llamada_id": str(llamada.id),
@@ -239,15 +254,23 @@ async def _lado(cliente: AsyncClient, sesion: AsyncSession, nombre: str) -> Lado
 
 
 @pytest.fixture
-async def escenario(cliente: AsyncClient, sesion: AsyncSession) -> Escenario:
+async def escenario(cliente: AsyncClient, sesion: AsyncSession) -> AsyncIterator[Escenario]:
     a = await _lado(cliente, sesion, "Aislada A")
     b = await _lado(cliente, sesion, "Aislada B")
-    return Escenario(a=a, b=b)
+    # Sin llave todas las rutas de avisos contestan 503 y no se probaría nada.
+    push = ServicioFalso()
+    mensajero = push.mensajero(LLAVE_DE_AVISOS)
+    app.dependency_overrides[obtener_mensajero] = lambda: mensajero
+    try:
+        yield Escenario(a=a, b=b)
+    finally:
+        app.dependency_overrides.pop(obtener_mensajero, None)
+    assert push.llegaron == []  # nadie recibió nada en el teléfono de otro
 
 
 _NOMBRES_DE_ID = (
     "rid categoria_id platillo_id mesa_id importacion_id personal_id aparato_id comanda_id "
-    "llamada_id miembro_id destino_miembro_id item_id sesion_id baja_id"
+    "llamada_id miembro_id destino_miembro_id item_id sesion_id baja_id telefono_id"
 ).split()
 
 
@@ -579,8 +602,17 @@ DE_LA_CUENTA = {  # no son de un restaurante: siguen abiertas para su dueño
     ("GET", f"{API}/admin/restaurantes"),
     ("POST", f"{API}/admin/restaurantes"),
     ("GET", f"{API}/admin/bajas"),
+    ("GET", f"{API}/admin/avisos"),
 }
+# Quitar un teléfono propio funciona aunque su restaurante esté apagado: es de la persona (T-4.59).
+DE_LA_PERSONA = {("DELETE", f"{API}/admin/avisos/telefonos/{{telefono_id}}")}
 CON_OTRA_RESPUESTA: dict[tuple[str, str], tuple[int, str | None]] = {
+    ("POST", f"{API}/admin/avisos/este"): (200, None),
+    ("POST", f"{API}/admin/avisos/salir"): (204, None),
+    ("GET", f"{API}/admin/avisos/llave"): (200, None),
+    ("POST", f"{API}/admin/avisos/codigo"): (409, "SUSCRIPCION_NO_VALIDA"),
+    ("POST", f"{API}/admin/avisos/sigo"): (200, None),
+    ("POST", f"{API}/admin/avisos/acuse"): (204, None),
     ("POST", f"{API}/op/aparatos/codigo"): (404, "RECURSO_NO_ENCONTRADO"),
     ("GET", f"{API}/op/aparatos/codigo"): (410, "CODIGO_VENCIDO"),
     # Con un enlace de verdad, pedido antes de apagarlo: `test_aparatos_personal.py`.
@@ -643,12 +675,13 @@ async def test_con_el_restaurante_apagado_ninguna_ruta_lo_alcanza_ni_cambia_nada
     codigo = await sesion.scalar(
         select(Mesa.codigo_publico).where(Mesa.id == UUID(a.ids["mesa_id"]))
     )
+    textos = a.textos - {a.ids["telefono_id"]}  # el teléfono es de la persona, no del restaurante
     sin = ANALITICA if con_gente else set()
     antes = await huella(sesion, sin=sin)
     recorridas = 0
     for metodo, ruta in rutas:
         clave = (metodo, ruta)
-        if clave in FLUJOS or clave == ("POST", f"{API}/admin/restaurantes"):
+        if clave in FLUJOS | DE_LA_PERSONA or clave == ("POST", f"{API}/admin/restaurantes"):
             continue
         recorridas += 1
         cabeceras = _credencial(ruta, a)
@@ -671,6 +704,6 @@ async def test_con_el_restaurante_apagado_ninguna_ruta_lo_alcanza_ni_cambia_nada
                 assert _codigo(respuesta) == CON_OTRA_RESPUESTA[clave], detalle
             else:
                 assert _codigo(respuesta) in respuestas, detalle
-            assert not [t for t in a.textos if t in respuesta.text], detalle
+            assert not [t for t in textos if t in respuesta.text], detalle
         assert await huella(sesion, sin=sin) == antes, f"{metodo} {ruta} cambió algo"
     assert recorridas >= 20

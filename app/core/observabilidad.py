@@ -31,6 +31,7 @@ from app import __version__
 from app.core.config import Settings
 from app.core.peticion import ruta_para_log
 from app.core.registro import etiquetas_actuales
+from app.core.webpush import tachar_destinos
 
 log = logging.getLogger("carta.observabilidad")
 
@@ -71,8 +72,9 @@ def host_de_ingesta(dsn: str | None) -> str | None:
 
 
 def tachar_texto(texto: str) -> str:
-    """El texto sin palabras con la forma de un código de mesa o de un secreto de llave."""
-    return _PALABRA_CODIGO.sub(TACHADO, texto)
+    """El texto sin direcciones de los servicios de avisos (AC-45.27) y sin palabras con la forma de un
+    código de mesa o de un secreto de llave."""
+    return _PALABRA_CODIGO.sub(TACHADO, tachar_destinos(texto))
 
 
 # Primeras líneas que traen el valor recibido: el de un parámetro que la base rechazó (asyncpg:
