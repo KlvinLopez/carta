@@ -1031,7 +1031,7 @@ class TrabajoPeriodico:
             await self.vigilante.soltar()  # suelta el candado de G1 para quien venga
 
     async def ciclo(self) -> int:
-        """Corre los ocho pasos (huérfanas, solicitudes, aparatos sin recoger, códigos de aparato,
+        """Corre los nueve pasos (huérfanas, solicitudes, aparatos sin recoger, códigos y pases de aparato,
         comprobaciones de correo y las tres purgas de la analítica), G1, la revisión de los respaldos y el
         borrado de las fotos sin uso; el fallo
         de uno se registra y no detiene a los demás. Regresa cuántas huérfanas cerró."""
@@ -1046,6 +1046,7 @@ class TrabajoPeriodico:
             (self._purgar_solicitudes, "la purga de solicitudes"),
             (self._baja_de_aparatos_sin_recoger, "la baja de aparatos sin recoger"),
             (self._purgar_codigos, "la purga de códigos de aparato"),
+            (self._purgar_pases, "la purga de pases de aparato"),
             (self._purgar_comprobaciones, "la purga de comprobaciones de correo"),
             # T-4.28 (ADR-022 punto 6): la visita y el conteo a 24 meses, los lotes a 24 h.
             (self._purgar_visitas, "la purga de visitas de la analítica"),
@@ -1129,6 +1130,16 @@ class TrabajoPeriodico:
         while True:
             async with self.fabrica() as sesion:
                 borrados = await aparatos.purgar_codigos(sesion, lote=self.lote)
+            if borrados < self.lote:
+                return
+
+    async def _purgar_pases(self) -> None:
+        # Enlaces de «Usar este teléfono» vencidos hace más de un día (T-4.64, 03 §7).
+        from app.services import aparatos
+
+        while True:
+            async with self.fabrica() as sesion:
+                borrados = await aparatos.purgar_pases(sesion, lote=self.lote)
             if borrados < self.lote:
                 return
 

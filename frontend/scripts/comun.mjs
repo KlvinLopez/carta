@@ -142,6 +142,8 @@ export function resumirMotor(corridos, esperados) {
 export const SOLO_CHROMIUM = {
   'verificar-camara':
     'lee la política del documento con `document.featurePolicy`, que WebKit no tiene; mira el 304 por el protocolo de depuración de Chromium (CDP) y usa su cámara de mentira.',
+  'verificar-google':
+    'usa el mismo frente que `verificar-panel`, con sus opciones de Chromium, y el bloqueo de ventanas del Chromium entero, que Playwright no enciende en WebKit.',
   'verificar-panel':
     'pone dos nombres del mismo sitio con `--host-resolver-rules` y acepta su certificado por la huella, que son opciones de Chromium, y usa su cámara de mentira.',
 };

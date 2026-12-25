@@ -12,6 +12,14 @@
  * noviembre de 2026). Dominios que exige: ver 04 §11, fila «T-1.10».
  */
 
+import { resolverSinEspera, type ResolverSinEspera } from './resolver';
+
+/** Lo que se espera a Firebase o a Google (redirect colgado, red lenta) antes de decirlo y soltar la pantalla. */
+export const TOPE_CARGA_MS = 15_000;
+
+/** Google falló o no contestó a tiempo: su botón ya se puede tocar, y se dice la otra forma de entrar. */
+export const GOOGLE_TARDA = 'Google está tardando. Si no abre al tocarlo, entra con un enlace en tu correo.';
+
 export interface UsuarioAcceso {
   correo: string | null;
   nombre: string | null;
@@ -61,6 +69,12 @@ export interface ProveedorAcceso {
   /** Avisa de cada cambio (incluida la renovación del token). Devuelve la baja. */
   suscribir(alCambiar: AlCambiarSesion, alError: (error: ErrorAcceso) => void): () => void;
   entrarConGoogle(): Promise<void>;
+  /**
+   * Deja listo lo que la ventana de Google necesita antes del toque; se pide con la sesión ya leída, para que el panel no
+   * lo espere (`resolver.ts`). Nunca rechaza y termina en `TOPE_CARGA_MS` como mucho: `false` si Google falló o no
+   * contestó. Un doble de pruebas sin ventanas no lo trae.
+   */
+  prepararGoogle?(): Promise<boolean>;
   /** `vuelta`: a qué página del panel regresa el enlace; por omisión, la del acceso. */
   enviarEnlace(correo: string, vuelta?: string): Promise<void>;
   esEnlace(url: string): Promise<boolean>;
@@ -139,6 +153,9 @@ function aErrorDeOtraVez(error: unknown): ErrorAcceso {
   return aErrorAcceso(error);
 }
 
+/** Uno por página: al «Reintentar» el SDK sólo reconoce la app ya iniciada si se le da el mismo. */
+let deGoogle: ResolverSinEspera<unknown> | null = null;
+
 /** Carga el SDK bajo demanda y arma el proveedor real. */
 export async function crearProveedorFirebase(
   config: ConfiguracionFirebase,
@@ -152,11 +169,12 @@ export async function crearProveedorFirebase(
   // `initializeAuth` con lo mínimo (en vez de `getAuth`) para que el trozo sea lo más chico posible.
   // Persistencia: IndexedDB o, si no existe, memoria; NUNCA `localStorage` (el SDK guardaría ahí
   // el access y el refresh token en claro: `firebase:authUser:…`).
+  const { resolver, preparar } = (deGoogle ??= resolverSinEspera(auth.browserPopupRedirectResolver));
   let instancia: ReturnType<typeof auth.initializeAuth>;
   try {
     instancia = auth.initializeAuth(app, {
       persistence: [auth.indexedDBLocalPersistence, auth.inMemoryPersistence],
-      popupRedirectResolver: auth.browserPopupRedirectResolver,
+      popupRedirectResolver: resolver as typeof auth.browserPopupRedirectResolver,
     });
   } catch {
     // Reintento tras «Reintentar» (otra carga del proveedor sobre la misma app): ya está inicializado.
@@ -212,6 +230,7 @@ export async function crearProveedorFirebase(
         throw aErrorAcceso(e);
       }
     },
+    prepararGoogle: () => preparar(instancia, TOPE_CARGA_MS),
     async enviarEnlace(correo, vuelta = '/admin/acceso') {
       try {
         await auth.sendSignInLinkToEmail(instancia, correo, {

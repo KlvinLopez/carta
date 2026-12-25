@@ -20,20 +20,26 @@ FIREBASE_STAGING = {
     "FIREBASE_CSP_FRAME_SRC": "https://carta-staging.firebaseapp.com",
 }
 
+# Trusted Types (ADR-023 §8, T-4.42): la lista cerrada, sólo en la carta.
+TT_CARTA = "require-trusted-types-for 'script'; trusted-types carta"
+TT_PANEL = "require-trusted-types-for 'script'"
 # La carta es siempre ésta, tenga o no Firebase el entorno.
-CSP_CARTA = (
+CSP_CARTA_SIN_TT = (
     "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; "
     "img-src 'self'; manifest-src 'self'; connect-src 'self'; "
     "frame-src 'none'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; "
     "form-action 'self'"
 )
-CSP_PANEL = (
+CSP_PANEL_SIN_TT = (
     "default-src 'self'; script-src 'self' https://apis.google.com; style-src 'self'; "
     "font-src 'self'; img-src 'self'; manifest-src 'self'; "
     "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; "
     "frame-src https://carta-staging.firebaseapp.com; object-src 'none'; "
     "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 )
+# Sin decir nada, se exige.
+CSP_CARTA = f"{CSP_CARTA_SIN_TT}; {TT_CARTA}"
+CSP_PANEL = f"{CSP_PANEL_SIN_TT}; {TT_PANEL}"
 SIN_CAMARA = "camera=(), microphone=(), geolocation=()"
 CON_CAMARA = "camera=(self), microphone=(), geolocation=()"
 HSTS = "max-age=31536000; includeSubDomains"
@@ -43,6 +49,10 @@ COMUNES = {
     "x-content-type-options": "nosniff",
     "referrer-policy": "strict-origin-when-cross-origin",
     "permissions-policy": SIN_CAMARA,
+    # Sólo con `TRUSTED_TYPES=informar`; y nunca lo que haría informar al navegador por su cuenta.
+    "content-security-policy-report-only": None,
+    "report-to": None,
+    "reporting-endpoints": None,
 }
 CABECERAS_CARTA: dict[str, str | None] = {
     **COMUNES,

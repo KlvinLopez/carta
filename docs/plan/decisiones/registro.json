@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-24",
-  "actualizado_texto": "24 de diciembre de 2026: en staging ya ves en tu panel las mesas que se liberaron sin cobrar (C11), y están las pantallas para dar de baja un restaurante y volver a abrirlo (E2), que pruebas tú en staging con P15. No hay ninguna pregunta abierta: la última que contestaste fue la de los usuarios simulados (B30). Pasos tuyos listos: el panel en staging (P11), que es el que más trabajo destraba; el respaldo de cada hora y la copia del disco (P12), que ya puedes empezar en staging; el correo hola@carta.cooking (P14); la baja de un restaurante (P15); los agentes de prueba en tu laptop (P10) y dos cuentas desde tu laptop (P13)",
+  "actualizado_texto": "24 de diciembre de 2026: en staging ya ves en tu panel las mesas que se liberaron sin cobrar (C11), y están las pantallas para dar de baja un restaurante y volver a abrirlo (E2), que pruebas tú en staging con P15. No hay ninguna pregunta abierta: la última que contestaste fue la de los usuarios simulados (B30). Pasos tuyos listos: las seis pruebas del panel nuevo (P11), que ya está en staging; lo que falta del respaldo de cada hora y de la copia del disco (P12); el correo hola@carta.cooking (P14); la baja de un restaurante (P15); los agentes de prueba en tu laptop (P10) y dos cuentas desde tu laptop (P13)",
   "edicion": "2026-12-24-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -377,7 +377,7 @@
       "titulo": "Teléfonos simulados antes de tu prueba: las dos cosas",
       "tu_respuesta": "Quiero ambas opciones: primero validar con el plugin y luego yo revalido. Correr nuestras pasadas también con el motor de Safari, y probar web-agent-testers en mi laptop.",
       "decision": "Nuestras pasadas de navegador corren también en el motor de Safari, en cada cambio. Y antes de tu prueba con teléfonos, los agentes de web-agent-testers recorren staging desde tu laptop.",
-      "quien": "Lo primero ya está hecho (T-4.51) y llega a staging con la mudanza del panel, después de P11. Lo segundo lo corres tú.",
+      "quien": "Lo primero ya está hecho (T-4.51) y corre en cada cambio. Lo segundo lo corres tú.",
       "tu_parte": "P10, antes de P1.",
       "problema": [
         "Ninguna de las dos es un iPhone: el teclado, la cámara y los gestos sólo se ven en el tuyo. Por eso P1 sigue igual."
@@ -494,9 +494,9 @@
         "En silencio también confirma: Carta no puede saber si alguien lo vio."
       ],
       "quien": "La maestra. El correo con botón (T-4.58, B22) ya está. Siguen T-4.59 (el servidor de avisos), T-4.60 (activar y conectar teléfonos) y T-4.61 (las comandas sin atender).",
-      "cuando": "Antes del piloto. Lo que falta va después de mudar el panel (P11)",
+      "cuando": "Antes del piloto",
       "fuente": "docs/specs/007-avisos-al-dueno/spec.md (aprobada el 23 de diciembre de 2026) y docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §9 (el costo: 288 avisos al día por restaurante y 2 teléfonos [supuesto]); docs/plan/04_Fases_y_Tareas.md §8 (T-4.58 a T-4.61)",
-      "tu_parte": "Todavía nada. Después de mudar el panel te toca una llave en Railway y seis pruebas con tus teléfonos en staging, paso a paso (spec, §6). Yo te aviso.",
+      "tu_parte": "Todavía nada. Cuando esté construido te toca una llave en Railway y seis pruebas con tus teléfonos en staging, paso a paso (spec, §6). Yo te aviso.",
       "tambien": ["B25"]
     },
     {
@@ -504,8 +504,8 @@
       "titulo": "Un respaldo cada hora y, además, la copia diaria del disco",
       "tu_respuesta": "Nuestro respaldo cada hora y, además, la copia diaria del disco en Railway.",
       "decision": "En vez de perder hasta 24 horas, se pierde como mucho una; dos, si falló el último. Se guardan todos los de los últimos dos días y uno por día durante 30. La copia del disco es el camino más corto para volver, sin terminal.",
-      "quien": "T-4.50.",
-      "tu_parte": "P12: cambiar el horario del respaldo (el código ya está listo) y encender la copia diaria del disco.",
+      "quien": "T-4.50 (un respaldo cada hora) y T-4.66 (si dejan de salir, la app le escribe a Carta).",
+      "tu_parte": "P12: en staging el horario nuevo ya está. Falta cambiarlo en producción y encender la copia diaria del disco.",
       "cuando": "Antes del primer restaurante real",
       "fuente": "deploy/README.md §8.13; docs/plan/perf/restauraciones.md §5; docs/plan/04_Fases_y_Tareas.md §8 (T-4.50)"
     },
@@ -926,8 +926,8 @@
       "titulo": "El panel en su propia dirección, panel.carta.cooking, antes de v0.3.0",
       "tu_respuesta": "El panel en su propio subdominio antes de v0.3.0. Sí a todo, con el nombre panel.carta.cooking; la app del personal se queda en carta.cooking por ahora; la revisión tras publicar la corre el despliegue; subir a Railway Pro sólo si Railway no me deja.",
       "decision": "El panel del dueño se muda a panel.carta.cooking, con las reglas de la Spec 005. Una falla en la página de los comensales ya no llega a la sesión del dueño. La app del personal no se mueve. Después de publicar, el despliegue comprueba solo las cabeceras de seguridad. Railway Pro (de 10 a 15 USD más al mes al principio) sólo si Hobby no admite la dirección nueva.",
-      "quien": "La maestra, con cinco tareas: T-4.39 a T-4.43. Las tres primeras y la que comprueba las cabeceras tras cada despliegue (T-4.43) ya están construidas y llegan juntas a staging cuando termines P11; la que falta, T-4.42, está en revisión.",
-      "tu_parte": "P11: falta Railway y las seis pruebas (Firebase y Cloudflare ya quedaron). La víspera de publicar v0.3.0, los mismos pasos en producción.",
+      "quien": "La maestra, con cinco tareas: T-4.39 a T-4.43. Las tres primeras y la que comprueba las cabeceras tras cada despliegue (T-4.43) ya están en staging desde el 24 de diciembre. La última, que un texto nunca se convierta en código (T-4.42), está en staging desde el 25 de diciembre.",
+      "tu_parte": "P11: las seis pruebas en staging. La víspera de publicar v0.3.0, los mismos pasos en producción.",
       "cuando": "Antes de v0.3.0 (la retrasa)",
       "problema": [
         "v0.3.0 espera a esta mudanza (P5).",
@@ -942,7 +942,7 @@
       "titulo": "Cinco endurecimientos más",
       "tu_respuesta": "Revisión de XSS y Trusted Types; un candado en la base que impida borrar mesas y sesiones; auditar las dependencias de Python en la CI; revisar todas las cabeceras de seguridad de producción tras cada despliegue; borrar las fotos que ya nadie usa.",
       "decision": "Lo de T-4.10 se queda, y se suman cinco: (1) revisión de XSS y Trusted Types; (2) un candado en la base que impida borrar mesas y sesiones (la regla dura 9 también en la base); (3) auditar las dependencias de Python en la CI; (4) revisar todas las cabeceras de seguridad de producción tras cada despliegue; (5) borrar las fotos que ya nadie usa.",
-      "quien": "El (2) está hecho (T-4.38): la base rechaza borrar mesas, sesiones, comandas y todo lo que guarda historia, y dice qué hacer en su lugar. El (3) ya corre en la CI. El (4) está construido (T-4.43) y llega con la mudanza del panel: corre solo tras publicar desde v0.3.0. El (1) es T-4.42, en revisión. Los dos los aprobaste el 23 de diciembre con A3. El (5) está hecho (T-4.44, PR 184) para las fotos que se cambien o quiten desde ahora; cuántas quedaron sueltas de antes lo dice tu paso P13.",
+      "quien": "El (2) está hecho (T-4.38): la base rechaza borrar mesas, sesiones, comandas y todo lo que guarda historia, y dice qué hacer en su lugar. El (3) ya corre en la CI. El (4) está hecho (T-4.43): corre solo tras publicar desde v0.3.0, y contra staging dio todo bien el 24 de diciembre. El (1) está hecho (T-4.42): la revisión no encontró ningún texto que se ejecute, y desde el 25 de diciembre el navegador lo impide en staging. Los dos los aprobaste el 23 de diciembre con A3. El (5) está hecho (T-4.44, PR 184) para las fotos que se cambien o quiten desde ahora; cuántas quedaron sueltas de antes lo dice tu paso P13.",
       "cuando": "(1) antes de v0.3.0; las demás antes del primer restaurante",
       "problema": [
         "(5) borra las fotos cambiadas o quitadas, 35 días después: antes, un respaldo restaurado las volvería a necesitar. Las de un platillo dado de baja se quedan, porque se puede reactivar (regla dura 9), y también la que algún restaurante usa de logo."
@@ -1174,8 +1174,9 @@
       "titulo": "El dueño autoriza su propio teléfono como aparato del personal, sin código",
       "tu_respuesta": "Quiero la función: el dueño, con su sesión abierta, autoriza el aparato desde su propio dispositivo sin código. Y sobre la forma: sí, desde mi panel.",
       "decision": "En tu panel, desde tu teléfono, tocas «Usar este teléfono». Se abre la app del personal, te pregunta si lo usas con ese restaurante y después pide tu PIN. No escribes ningún código.",
-      "quien": "La maestra, con T-4.64: ya están la enmienda de la Spec 003 (AC-41.15 a AC-41.17) y la del ADR-019.",
-      "cuando": "Antes del piloto, después de mudar el panel (P11)",
+      "quien": "La maestra: está construido (T-4.64) y en staging desde el 25 de diciembre.",
+      "tu_parte": "P1, parte D: probarlo en tu iPhone.",
+      "cuando": "Antes del piloto",
       "fuente": "docs/specs/003-aparatos-del-personal/spec.md (AC-41.15 a AC-41.17); docs/mvp/adr/ADR-019-aparatos-del-personal.md (enmienda del 23 de diciembre); docs/plan/04_Fases_y_Tareas.md §8 (T-4.64)",
       "relacion": [],
       "problema": [
@@ -1610,27 +1611,13 @@
       "id": "P11",
       "tanda": "navegador",
       "estado": "En curso",
-      "corto": "el panel en su propia dirección, en staging",
-      "titulo": "El panel del dueño en su propia dirección, en staging",
-      "tiempo": "10 min, una espera y 20 min de pruebas",
-      "con": "Navegador; al final, tu iPhone",
-      "por_que": "Firebase y Cloudflare ya quedaron. Falta Railway, y después las seis pruebas. Es sólo staging: ningún restaurante lo nota.",
-      "sirve": "Destraba todo lo que ya está construido encima del panel nuevo, y va antes de {P1} y de {P5}.",
+      "corto": "seis pruebas del panel nuevo, en staging",
+      "titulo": "Seis pruebas del panel en su propia dirección, en staging",
+      "tiempo": "20 min",
+      "con": "Tu iPhone y tu computadora",
+      "por_que": "El panel ya vive en su dirección nueva en staging, y yo comprobé lo que se puede ver sin un teléfono. Faltan las seis cosas que sólo se ven con uno de verdad. Ningún restaurante lo nota.",
+      "sirve": "Va antes de {P1} y de {P5}.",
       "pasos": [
-        {"parte": "A · Railway (10 min y una espera)"},
-        {
-          "t": "[railway.com](https://railway.com) → proyecto **carta** → arriba, el selector en **staging** → tarjeta **api** → **Settings** → **Networking** → **+ Custom Domain**. Pega esta dirección; si pregunta el puerto, 8000.",
-          "copia": "panel-staging.carta.cooking"
-        },
-        "Si Railway no te deja, mándame el texto del aviso. Si es por el plan, es el caso en que elegiste subir a Pro: súbelo y repite el paso anterior.",
-        "Railway te enseña dos registros, uno **CNAME** y uno **TXT**. Pégamelos en el chat. Yo los pongo en Cloudflare y te escribo «registros listos».",
-        "Desde ahí, espera la palomita verde junto a la dirección: suele tardar hasta una hora. Luego abre [panel-staging.carta.cooking/health](https://panel-staging.carta.cooking/health): tiene que decir \"borde\":\"vigente\". Si al día siguiente no hay palomita, avísame.",
-        {
-          "t": "En la misma tarjeta **api** → **Variables** → **New Variable**. Pega el nombre y el valor (sin https://), pulsa **Add** y después **Deploy** en la franja de cambios pendientes.",
-          "copia": ["DOMINIO_PANEL", "panel-staging.carta.cooking"]
-        },
-        "Escribe «Railway listo». Yo hago la mudanza y te aviso con «staging listo».",
-        {"parte": "B · Seis pruebas. Cuando te escriba «staging listo» (20 min, con tu iPhone y tu computadora)"},
         "Prueba 1. En el iPhone abre [staging.carta.cooking/admin](https://staging.carta.cooking/admin): debe llevarte a panel-staging.carta.cooking y decir que tu panel estrena dirección.",
         "Prueba 2. Entra con Google. Sal, y entra otra vez con el enlace por correo.",
         "Prueba 3. En **Ajustes**, copia el enlace «Entrada del personal»: debe empezar con staging.carta.cooking.",
@@ -1647,23 +1634,17 @@
       "titulo": "Un respaldo cada hora, y la copia diaria del disco",
       "tiempo": "10 min, y volver una hora después",
       "con": "Navegador",
-      "por_que": "Hoy el respaldo corre una vez al día: si algo se rompe, se pierde hasta un día. Con el horario nuevo, como mucho una hora. La copia del disco es otro camino para volver, más corto.",
+      "por_que": "En staging ya corre cada hora y el primero salió bien. En producción todavía corre una vez al día: si algo se rompe, se pierde hasta un día. Con el horario nuevo, como mucho una hora. La copia del disco es otro camino para volver, más corto.",
       "sirve": "Va antes de {P9} y de {P5}, y enciende el aviso de «dejaron de salir respaldos», que ya está construido.",
       "pasos": [
-        {"parte": "A · Staging"},
+        {"parte": "A · El respaldo de producción"},
+        "[railway.com](https://railway.com) → proyecto **carta** → arriba, el selector en **produccion** → tarjeta **respaldo** → **Deployments**. El último en verde debe ser del 23 de diciembre a las 20:22 o más nuevo. Si es más viejo, no cambies nada y dímelo: esa versión no sabe borrar los de cada hora y se juntarían 720 archivos en un mes.",
         {
-          "t": "[railway.com](https://railway.com) → proyecto **carta** → arriba, el selector en **staging** → tarjeta **respaldo** → **Settings** → **Deploy** → **Cron Schedule**. Borra lo que hay (0 4 * * *) y pega esto.",
+          "t": "Ahí mismo: **Settings** → **Deploy** → **Cron Schedule**. Borra lo que hay (0 4 * * *) y pega esto. En la franja de cambios pendientes pulsa **Details**: debe salir sólo ese cambio. Pulsa **Deploy**.",
           "copia": "0 * * * *"
         },
-        "En la franja de cambios pendientes pulsa **Details**: debe salir sólo ese cambio. Pulsa **Deploy**.",
-        "Pasada la siguiente hora en punto: **Deployments** → el último → **View Logs**. Debe terminar en «respaldo: listo». Si no, pégame lo que dice.",
-        {"parte": "B · Producción, sólo si staging salió bien"},
-        "Selector en **produccion** → **respaldo** → **Deployments**. El último en verde debe ser del 23 de diciembre a las 20:22 o más nuevo. Si es más viejo, no cambies nada y dímelo: esa versión no sabe borrar los de cada hora y se juntarían 720 archivos en un mes.",
-        {
-          "t": "Cambia ahí el horario igual que en staging y pulsa **Deploy**. Pasada la siguiente hora en punto, su último log también debe terminar en «respaldo: listo».",
-          "copia": "0 * * * *"
-        },
-        {"parte": "C · La copia diaria del disco"},
+        "Pasada la siguiente hora en punto: **Deployments** → el último → **View Logs**. Entre las últimas líneas debe decir «respaldo: listo». Que salgan en rojo una de «quantum computer» y dos de «Config file» es normal. Si no dice «listo», pégame lo que dice.",
+        {"parte": "B · La copia diaria del disco"},
         "Selector en **staging** → tarjeta **Postgres** → pestaña **Backups**. Busca los horarios, enciende **Daily** y guarda.",
         "Si no te deja, no subas de plan por esto: cópiame el mensaje.",
         "Si te dejó, haz lo mismo en **produccion**. Railway cobra 0.15 USD por GB al mes por lo que guarda.",
@@ -1729,12 +1710,12 @@
         "En el panel de HetrixTools: **Contact Lists** → **New contact list** → nombre Calvin → **Add a channel** → **Telegram** → pega el Chat ID. Otra vez **Add a channel** → **Email** → tu correo. Pulsa **Create list**.",
         "En cada uno de los dos canales pulsa **Send a test**. Deben llegarte el mensaje de Telegram y el correo.",
         {
-          "t": "**Uptime Monitors** → **Add Monitor** → **Website**. En **Monitor Name**: Carta staging. En **Website Link**, pega esta dirección. En **Contact List**: Calvin. En **Keyword**: ok. En **Locations**, las 4 que deja el plan gratis, de preferencia en América.",
+          "t": "**Uptime Monitors** → **Add Monitor** → **Website**. En **Monitor Name**: Carta staging. En **Website Link**, pega esta dirección. En **Contact List**: Calvin. En **Keyword**, con sus comillas: \"sitio\":\"carta\". En **Locations**, las 4 que deja el plan gratis, de preferencia en América.",
           "copia": "https://staging.carta.cooking/health"
         },
         "En los ajustes avanzados de ese monitor: **Checkup Frequency** cada minuto, **Number Of Failed Tries** 1 y **Number Of Failed Locations** 2. Pulsa **Add Monitor**.",
         {
-          "t": "Repite los dos pasos anteriores con el nombre Carta producción y esta dirección.",
+          "t": "Repite los dos pasos anteriores con el nombre Carta producción, esta dirección y, en **Keyword**, ok (ahí la otra palabra llega con v0.3.0).",
           "copia": "https://carta.cooking/health"
         },
         "Espera unos minutos: los dos deben salir en verde. Si uno marca caída y la dirección abre en tu navegador, dímelo.",
@@ -2083,7 +2064,8 @@
         "En el iPhone abre en Safari el enlace «Entrada del personal»: debe verse un código con su QR, sin nombres. Toca **Compartir** → **Agregar a inicio**.",
         "Aprueba ese código en el panel, con el nombre iPhone de prueba. El iPhone debe pasar solo a la lista de nombres en 10 segundos o menos.",
         "Cierra Safari y abre Carta desde el icono de la pantalla de inicio. Apunta si entra directo o si pide otro código; si lo pide, apruébalo también. Entra con tu PIN.",
-        "En el panel, da de baja ese aparato con tu sesión abierta en el iPhone. Debe volver solo a la pantalla del código. Después autorízalo otra vez.",
+        "En el panel, da de baja ese aparato con tu sesión abierta en el iPhone. Debe volver solo a la pantalla del código.",
+        "En el mismo iPhone abre el panel en Safari → **Personal** → **Usar este teléfono** → **Sí, usarlo**: debe llevarte a la lista de nombres sin escribir ningún código. Si abres Carta desde el icono, apunta si pide el suyo: se autoriza aparte.",
         {"parte": "E · El aviso de una mesa sin movimiento (20 min)"},
         "En el panel → **Ajustes** → «Mesas sin movimiento», pon 1, 2, 3 y 4 minutos, en ese orden, con el sonido del tercero encendido. Guarda.",
         "En el iPhone, con la app del personal abierta, toca la pantalla una vez: Safari no deja sonar antes. Con otro teléfono siéntate en una mesa, pide algo y no toques nada más. Entre los 3 minutos y los 3 y medio debe sonar una sola vez y salir la mesa arriba de la lista.",

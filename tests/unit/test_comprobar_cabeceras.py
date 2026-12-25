@@ -103,26 +103,38 @@ def test_el_guion_solo_usa_la_biblioteca_estandar_y_nada_de_app() -> None:
     assert hecho.returncode == 0, hecho.stderr
 
 
-@pytest.mark.ac("AC-43.18")
-def test_trusted_types_se_exige_cambiando_una_linea(monkeypatch: pytest.MonkeyPatch) -> None:
-    carta = cabeceras.cabeceras_seguridad(_como_staging(), "carta")
-    panel = cabeceras.cabeceras_seguridad(_como_staging(), "panel")
-    monkeypatch.setattr(guion, "EXIGE_TRUSTED_TYPES", True)
-    exigir = "; require-trusted-types-for 'script'"
-    assert [d.que.split()[-1] for d in _diferencias("carta", carta)] == [
-        "require-trusted-types-for",
-        "trusted-types",
-    ]
-    assert [d.que.split()[-1] for d in _diferencias("panel", panel)] == [
-        "require-trusted-types-for"
-    ]
-    carta["Content-Security-Policy"] += exigir + "; trusted-types carta"
-    panel["Content-Security-Policy"] += exigir
-    assert _diferencias("carta", carta) == []
-    assert _diferencias("panel", panel) == []
-    # La lista cerrada de nombres es sólo de la carta (ADR-023 §8).
-    panel["Content-Security-Policy"] += "; trusted-types carta"
-    assert [d.que.split()[-1] for d in _diferencias("panel", panel)] == ["trusted-types"]
+DE_TRUSTED_TYPES = {
+    "carta": ["require-trusted-types-for", "trusted-types"],
+    "panel": ["require-trusted-types-for"],
+}
+
+
+@pytest.mark.ac("AC-43.15")
+@pytest.mark.ac("AC-43.19")
+@pytest.mark.parametrize("modo", ["informar", "apagado"])
+@pytest.mark.parametrize("sitio", ["carta", "panel"])
+def test_publicar_sin_exigir_trusted_types_es_un_rojo_que_dice_por_que(
+    sitio: str, modo: str
+) -> None:
+    puestas = cabeceras.cabeceras_seguridad(_como_staging(TRUSTED_TYPES=modo), sitio)  # type: ignore[arg-type]
+    diferencias = _diferencias(sitio, puestas)
+    assert [d.que.split()[-1] for d in diferencias] == DE_TRUSTED_TYPES[sitio]
+    assert "TRUSTED_TYPES" in diferencias[0].significa
+
+
+@pytest.mark.ac("AC-43.19")
+@pytest.mark.parametrize(
+    ("sitio", "viejo", "nuevo"),
+    [
+        ("carta", "trusted-types carta", "trusted-types carta otra"),
+        ("carta", "trusted-types carta", "trusted-types *"),
+        ("carta", "; trusted-types carta", ""),
+        # La lista cerrada de nombres es sólo de la carta (ADR-023 §8).
+        ("panel", "-types-for 'script'", "-types-for 'script'; trusted-types carta"),
+    ],
+)
+def test_la_lista_de_politicas_es_la_de_cada_direccion(sitio: str, viejo: str, nuevo: str) -> None:
+    assert _con_politica(sitio, viejo, nuevo) == ["Content-Security-Policy trusted-types"]
 
 
 # --- Lo que cambia con el ambiente, por su forma --------------------------------------------------

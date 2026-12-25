@@ -20,6 +20,7 @@ Las de `.env.example` más las que interpola el compose. Cada servicio recibe s�
 | `IMAGEN_RESPALDO` | Imagen del respaldo (`ghcr.io/klvinlopez/carta-respaldo`, también la publica `deploy.yml`); si no existe, se construye de `deploy/respaldo/` |
 | `WORKERS`, `PUERTO_API` | Workers de uvicorn (2) y puerto local de la API (8000; 8001 para un segundo stack) |
 | `DOMINIO`, `DOMINIO_PANEL` | Las dos direcciones (`carta.cooking` y `panel.carta.cooking`), para Caddy y para la API: la carta y el panel del dueño (ADR-023). Sólo el host, distintas entre sí y del mismo dominio; si no, o si falta una, la API no arranca fuera de desarrollo. Cada una necesita su registro DNS hacia la VM **antes** de levantar Caddy, que pide un certificado por nombre |
+| `TRUSTED_TYPES` | `exigir` si no se pone: el navegador se niega a convertir un texto en código (T-4.42). `informar` sólo avisa y es la marcha atrás; `apagado` la quita; otro valor no arranca |
 | `ENTORNO`, `SECRET_KEY`, `R2_*`, `ANTHROPIC_API_KEY`, `IMPORTACION_MODELO`, `FIREBASE_PROJECT_ID`, `SENTRY_DSN` | Las de `.env.example` |
 | `SECRETO_DEL_BORDE` | Obligatoria (T-2.8): el mismo valor que la regla de Cloudflare que añade `X-Carta-Borde` (guía de Railway, paso K; Caddy deja pasar la cabecera tal cual) |
 | `SECRETO_DEL_BORDE_NUEVO` | Vacía salvo durante una rotación del secreto del borde (guía de Railway, paso K.7): el valor nuevo, que la API acepta junto al vigente hasta que pasa a `SECRETO_DEL_BORDE`. Tras cambiarla, `docker compose up -d api` |

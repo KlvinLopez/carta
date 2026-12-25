@@ -17,7 +17,7 @@ vi.mock('@sentry/browser', () => {
   };
 });
 
-import { arrancar, capturar, IGNORAR_ERRORES, IGNORAR_URLS, MAX_EVENTOS_POR_CARGA } from './cargado';
+import { arrancar, avisar, capturar, IGNORAR_ERRORES, IGNORAR_URLS, MAX_EVENTOS_POR_CARGA } from './cargado';
 
 const DSN = 'https://llavepublica@o4500000.ingest.us.sentry.io/4500001';
 
@@ -107,4 +107,27 @@ it('capturar manda la excepción al SDK', () => {
   const falla = new Error('x');
   capturar(falla);
   expect(captureException).toHaveBeenCalledWith(falla);
+});
+
+// @ac AC-43.17
+it('un aviso de la política sale como excepción, entra en el mismo tope y llega con la regla y el archivo', () => {
+  captureException.mockReset();
+  arrancar(DSN, 'carta.cooking');
+  avisar({ regla: 'require-trusted-types-for', detuvo: true, archivo: '/assets/index-a.js', linea: 3 });
+  const error = captureException.mock.calls[0]![0] as Error;
+  expect(error).toBeInstanceOf(Error);
+  const evento = { ...eventoSucio(), exception: { values: [{ type: error.name, value: error.message }] } };
+  expect(opciones().beforeSend(evento, { originalException: error })).toEqual({
+    exception: {
+      values: [
+        {
+          type: 'PoliticaDeSeguridad',
+          value: 'require-trusted-types-for: lo detuvo',
+          stacktrace: { frames: [{ filename: '/assets/index-a.js', lineno: 3 }] },
+        },
+      ],
+    },
+  });
+  const salidas = Array.from({ length: MAX_EVENTOS_POR_CARGA }, () => opciones().beforeSend(eventoSucio(), {}));
+  expect(salidas.filter((e) => e !== null)).toHaveLength(MAX_EVENTOS_POR_CARGA - 1);
 });

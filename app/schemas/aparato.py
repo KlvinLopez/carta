@@ -8,12 +8,16 @@ del dueño) y de T-3.29 (pantalla del aparato sin autorizar).
 - **Dueño** (`/api/v1/admin/restaurantes/{rid}/aparatos`, sólo el `propietario`, AC-41.10):
   aprobar con el código y un nombre, listar (con cuántos códigos esperan), renombrar, dar de
   baja (AC-41.6) y descartar los códigos pendientes.
+- **«Usar este teléfono»** (T-4.64): el dueño pide un enlace de un solo uso para el teléfono que tiene
+  en la mano (`POST …/aparatos/pase`) y ese teléfono lo mira y lo canjea en `/op/aparatos/pase`, sin
+  credencial de aparato y con el secreto en el cuerpo (AC-41.15 a AC-41.17).
 - El resto de `/op` responde 403 `APARATO_NO_AUTORIZADO` a un aparato sin autorizar para ese
   restaurante, sea cual sea el motivo (AC-41.3, AC-41.9, AC-41.11), y la línea `/op/eventos`
   termina con `fin` y motivo `aparato_no_autorizado` (AC-41.5).
 
 Ni el código ni la credencial del aparato salen en ninguna respuesta de lectura: el código sólo
-en la respuesta que lo crea (a quien lo va a mostrar); la credencial, sólo en `Set-Cookie`.
+en la respuesta que lo crea (a quien lo va a mostrar); la credencial, sólo en `Set-Cookie`; el
+secreto del enlace, sólo en la respuesta que lo crea.
 """
 
 from __future__ import annotations
@@ -101,3 +105,40 @@ class AparatosRespuesta(Esquema):
             "(`POST .../aparatos/codigos/descartar`)."
         ),
     )
+
+
+class PaseAparatoRespuesta(Esquema):
+    """`POST /admin/restaurantes/{rid}/aparatos/pase`: a dónde va este teléfono para quedar autorizado. Vale
+    una vez y hasta `vence_en`, y no se vuelve a enseñar. El secreto va detrás del `#`, que el navegador no
+    manda a ningún servidor."""
+
+    enlace: str = Field(examples=["https://carta.example/staff/la-ceiba#pase=…"])
+    vence_en: datetime
+
+
+class PresentarPase(Entrada):
+    """`POST /op/aparatos/pase/mirar` y `/canjear`: lo que traía el enlace y la entrada en la que se abrió.
+    Los dos son texto libre a propósito: algo mal formado contesta lo mismo que algo vencido, no un 422."""
+
+    pase: str
+    slug: str = Field(examples=["la-ceiba"])
+
+
+class PaseMiradoRespuesta(Esquema):
+    """Lo que hace falta para preguntar «¿Usar este teléfono en La Ceiba?». Mirar no gasta el enlace."""
+
+    restaurante: RestauranteDelAparato
+    ya_autorizado: bool = Field(
+        description="Este teléfono ya opera este restaurante: no hay nada que preguntar."
+    )
+    dejara_de_servir_en: str | None = Field(
+        default=None,
+        examples=["El Farolito"],
+        description="El otro restaurante en el que este teléfono dejaría de servir (AC-41.17).",
+    )
+
+
+class PaseCanjeadoRespuesta(Esquema):
+    """El teléfono quedó autorizado: la cookie del aparato va en la respuesta. Falta el PIN."""
+
+    restaurante: RestauranteDelAparato

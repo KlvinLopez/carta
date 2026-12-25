@@ -19,6 +19,7 @@ vi.mock('./compartido/sesionVieja', () => ({
     return new Promise(() => {});
   },
 }));
+vi.mock('./observabilidad', () => ({ iniciarObservabilidad: () => pasos.push(`sentry ${window.location.hash}`) }));
 vi.mock('./pwa/registro', () => ({ registrarServiceWorker: () => registrar(), liberarServiceWorker: () => liberar() }));
 vi.mock('./recarga', () => ({ instalarGuardiaDeRecarga: (...a: unknown[]) => instalar(...a) }));
 
@@ -29,6 +30,24 @@ describe('main.tsx', () => {
     await import('./main');
     await vi.waitFor(() => expect(pasos).toContain('pintar'));
     expect(pasos[0]).toBe('limpiar');
+  });
+
+  // @ac AC-41.16
+  it('el secreto de «Usar este teléfono» sale de la barra antes de que cargue Sentry y de pintar', async () => {
+    vi.resetModules();
+    pasos.length = 0;
+    const secreto = 'Zx9_'.repeat(10) + 'abc';
+    window.history.replaceState(null, '', `/staff/la-ceiba#pase=${secreto}`);
+    document.body.innerHTML = '<div id="app"></div>';
+    await import('./main');
+    await vi.waitFor(() => expect(pasos).toContain('pintar'));
+    expect(window.location.href).toMatch(/\/staff\/la-ceiba$/);
+    expect(pasos.indexOf('sentry ')).toBeGreaterThan(-1);
+    expect(pasos.indexOf('sentry ')).toBeLessThan(pasos.indexOf('pintar'));
+    // La app del personal llega después, en su trozo: lo lee de la memoria.
+    const { leerEnlaceDeEsteTelefono } = await import('./personal/enlace');
+    expect(leerEnlaceDeEsteTelefono()).toEqual({ secreto });
+    window.history.replaceState(null, '', '/');
   });
 
   it('instala la guardia con «liberar el worker» y registra el service worker', async () => {

@@ -61,6 +61,7 @@ def test_los_valores_del_plan() -> None:
     assert limites_admin.LIMITE_ESCRITURAS_POR_OPERADOR == 60  # 04_API_Spec §1.5
     assert limites_admin.LIMITE_PIN_POR_OPERADOR == 10  # [supuesto] nota de T-1.6
     assert limites_admin.LIMITE_CARTA_POR_OPERADOR == 10  # [supuesto] revisión de T-4.47
+    assert limites_admin.LIMITE_PASES_POR_OPERADOR == 10  # [supuesto] T-4.64
     assert settings.CUOTA_IMPORTACIONES_DIA == 10  # [supuesto] nota de T-1.9
     assert settings.MAX_RESTAURANTES_POR_CUENTA == 3  # [supuesto] T-4.1
     assert settings.CUOTA_IMPORTACIONES_CUENTA_DIA == 10  # [supuesto] revisión E1
@@ -70,11 +71,13 @@ def test_los_valores_del_plan() -> None:
     assert limites_admin.escrituras_por_operador.limite == 60
     assert limites_admin.pin_por_operador.limite == 10
     assert limites_admin.carta_por_operador.limite == 10
+    assert limites_admin.pases_por_operador.limite == 10
     for ventana in (
         limites_admin.por_ip,
         limites_admin.escrituras_por_operador,
         limites_admin.pin_por_operador,
         limites_admin.carta_por_operador,
+        limites_admin.pases_por_operador,
     ):
         assert ventana.ventana == 60.0
 
@@ -263,6 +266,32 @@ async def test_el_token_se_verifica_una_sola_vez(
     assert llamadas == 1
     assert (await cliente.get(ruta, headers=cabecera_operador)).status_code == 200
     assert llamadas == 2  # una lectura no pasa por el cubo del operador: la verifica la ruta
+
+
+async def test_los_enlaces_de_usar_este_telefono_se_cuentan_por_operador(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    cabecera_operador: dict[str, str],
+    restaurante: Restaurante,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """T-4.64: pasado el límite no se crea otro enlace, y el que ya tenía sigue valiendo."""
+    monkeypatch.setattr(limites_admin, "pases_por_operador", VentanaMovil(1))
+    ruta = f"{A}/restaurantes/{restaurante.id}/aparatos/pase"
+    assert (await cliente.post(ruta, headers=cabecera_operador)).status_code == 201
+    tope = await cliente.post(ruta, headers=cabecera_operador)
+    assert (tope.status_code, tope.json()["error"]["codigo"]) == (429, "DEMASIADAS_PETICIONES")
+    assert int(tope.headers["retry-after"]) >= 1
+    vivos = "SELECT count(*) FROM pase_aparato WHERE restaurante_id = :r AND vence_en > now()"
+    assert await sesion.scalar(text(vivos), {"r": restaurante.id}) == 1
+    b = await fabricas.crear_restaurante(sesion)
+    dueno_b = await fabricas.crear_operador(sesion, b)
+    usuario_b = await sesion.get(Usuario, dueno_b.usuario_id)
+    assert usuario_b is not None
+    otro = await cliente.post(
+        f"{A}/restaurantes/{b.id}/aparatos/pase", headers=cabecera_de(usuario_b.firebase_uid)
+    )
+    assert otro.status_code == 201
 
 
 async def test_el_limite_de_pin_es_por_operador(
