@@ -286,7 +286,7 @@ describe('conectar un iPhone', () => {
     await u.click(within(hoja).getByRole('button', { name: '¿No llegó? Mandar otra' }));
 
     expect(sim.servicio.probar).toHaveBeenCalledWith(RESTAURANTE.id, iphoneEsperando.id, expect.anything());
-    expect(await within(hoja).findByText('Mandamos otra. Trae un número nuevo.')).toBeInTheDocument();
+    expect(await within(hoja).findByText('Mandamos otra. Mira ese iPhone.')).toBeInTheDocument();
   });
 
   it('si se pierde la respuesta del código, lo encuentra en la lista y sigue con el número', async () => {

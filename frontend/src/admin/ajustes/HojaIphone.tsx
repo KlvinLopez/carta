@@ -163,7 +163,7 @@ function ConNumero({ servicio, lista, restaurante, cambiar, telefonoId }: Comune
     try {
       const prueba = await conPlazo((signal) => servicio.probar(restaurante.id, telefonoId, signal));
       if (prueba.salio === 'ya_no_existe') setError('Ese iPhone ya no está esperando. Pide otro código en él.');
-      else setAviso(prueba.salio === 'no' ? 'No salió. Inténtalo en un momento.' : 'Mandamos otra. Trae un número nuevo.');
+      else setAviso(prueba.salio === 'no' ? 'No salió. Inténtalo en un momento.' : 'Mandamos otra. Mira ese iPhone.');
     } catch (fallo) {
       if (esRechazo(fallo)) setError(mensajeDe(fallo, 'No pudimos mandar otra.'));
       else setAviso('No sabemos si salió. Mira tu iPhone.');
