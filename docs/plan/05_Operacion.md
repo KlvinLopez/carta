@@ -218,7 +218,7 @@ Todo incidente se registra en `docs/incidentes/AAAA-MM-DD-titulo.md`, aunque no 
 
 Antes de la primera vez:
 
-1. La versión de producción tiene que llevar T-4.6. Si no la lleva, el paso 5 dice que no encuentra el archivo.
+1. La versión de producción tiene que llevar T-4.6. Si no la lleva, el paso 5 dice que no encuentra el archivo. **El primer reporte es el de la primera semana, de lunes a domingo, que empezó ya con `v0.3.0`.** Con `v0.2.0` nadie podía atender una comanda en Carta, y G1 las cuenta todas como «sin atender» (`metricas.consulta_g1`, T-4.73). Si se publica un miércoles, esa semana no se manda. Lo mismo con una semana en que hubo que volver a `v0.2.0`.
 2. Instala el [CLI de Railway](https://docs.railway.com/cli) y corre `railway login`: abre el navegador para entrar con tu cuenta. El token de proyecto de GitHub no sirve para `ssh`. Después crea una llave sólo para esto y regístrala. El primer comando te pide una contraseña dos veces: ponla, no la dejes vacía.
    - **Windows (PowerShell):**
 
