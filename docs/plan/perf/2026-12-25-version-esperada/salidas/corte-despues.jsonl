@@ -1,0 +1,6 @@
+{"etiqueta":"despues","caso":"sin decir qué espera","vuelta":1,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":216,"ultima_ms":416,"mesas_leidas_de_la_base":0,"pisos_leidos_de_la_base":0,"max_conexiones":12}
+{"etiqueta":"despues","caso":"sin decir qué espera","vuelta":2,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":355,"ultima_ms":500,"mesas_leidas_de_la_base":0,"pisos_leidos_de_la_base":0,"max_conexiones":12}
+{"etiqueta":"despues","caso":"sin decir qué espera","vuelta":3,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":149,"ultima_ms":271,"mesas_leidas_de_la_base":0,"pisos_leidos_de_la_base":0,"max_conexiones":12}
+{"etiqueta":"despues","caso":"con una versión que nadie tiene","vuelta":1,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":898,"ultima_ms":1376,"mesas_leidas_de_la_base":141,"pisos_leidos_de_la_base":4,"max_conexiones":20}
+{"etiqueta":"despues","caso":"con una versión que nadie tiene","vuelta":2,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":1063,"ultima_ms":1576,"mesas_leidas_de_la_base":138,"pisos_leidos_de_la_base":4,"max_conexiones":20}
+{"etiqueta":"despues","caso":"con una versión que nadie tiene","vuelta":3,"comensales":240,"personal":12,"estados":{"200":264},"p50_ms":842,"ultima_ms":2180,"mesas_leidas_de_la_base":130,"pisos_leidos_de_la_base":6,"max_conexiones":20}

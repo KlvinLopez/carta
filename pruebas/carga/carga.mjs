@@ -80,7 +80,7 @@ function leerContadores() {
     if (!nombre.endsWith(".json") || nombre.startsWith(".")) continue;
     try {
       const datos = JSON.parse(fs.readFileSync(`${CONTADORES}/${nombre}`, "utf8"));
-      for (const [k, v] of Object.entries(datos.c)) suma[k] = (suma[k] ?? 0) + v;
+      for (const [k, v] of Object.entries(datos.c)) suma[k] = k.startsWith("max ") ? Math.max(suma[k] ?? 0, v) : (suma[k] ?? 0) + v;
     } catch {
       // un volcado a medio escribir no existe: se escribe aparte y se renombra
     }
@@ -90,7 +90,10 @@ function leerContadores() {
 function restarContadores(despues, antes) {
   if (!despues || !antes) return null;
   const r = {};
-  for (const [k, v] of Object.entries(despues)) if (v - (antes[k] ?? 0) !== 0) r[k] = v - (antes[k] ?? 0);
+  for (const [k, v] of Object.entries(despues)) {
+    if (k.startsWith("max ")) r[k] = v; // un máximo desde que arrancó el worker, no de la ventana
+    else if (v - (antes[k] ?? 0) !== 0) r[k] = v - (antes[k] ?? 0);
+  }
   return r;
 }
 let contadoresVentana = null;

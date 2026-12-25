@@ -51,6 +51,7 @@ import app as paquete_app  # noqa: E402
 from app.db.database import engine  # noqa: E402
 from app.main import app as aplicacion  # noqa: E402
 from app.services import avisos, comanda  # noqa: E402
+from app.services import sesion as sesion_mesa  # noqa: E402
 
 CONTADORES: Counter[str] = Counter()
 _RUTA: contextvars.ContextVar[str] = contextvars.ContextVar("carga_ruta", default="fondo")
@@ -196,8 +197,34 @@ def _envolver_foto() -> None:
     comanda.leer_foto = leer_foto  # type: ignore[assignment]
 
 
+def _envolver_estados() -> None:
+    """`GET /p/sesion` que dice qué versión espera (desde T-4.87): `mesa forzada` es la que fue a
+    la base teniendo este worker una foto vigente, porque no era la esperada."""
+    vuelo = getattr(sesion_mesa, "vuelo_estados", None)
+    if vuelo is None:
+        return
+    original: Callable[..., Awaitable[Any]] = vuelo.foto
+
+    async def foto(sesion: Any, fotos: Any, clave: UUID, *pos: Any, **resto: Any) -> Any:
+        habia = fotos.obtener(clave) is not None
+        leida, propia = await original(sesion, fotos, clave, *pos, **resto)
+        motivo = "memoria" if not propia else "forzada" if habia else "sin_foto"
+        CONTADORES[f"mesa {motivo}"] += 1
+        return leida, propia
+
+    vuelo.foto = foto
+
+
+@event.listens_for(engine.sync_engine, "checkout")
+def _al_tomar_conexion(*_: Any) -> None:
+    """Lo más que este worker tuvo tomado del pool a la vez (`max …` no se suma ni se resta)."""
+    tomadas = engine.sync_engine.pool.checkedout()  # type: ignore[attr-defined]
+    CONTADORES["max conexiones"] = max(CONTADORES["max conexiones"], tomadas)
+
+
 _envolver_memoria()
 _envolver_escucha()
+_envolver_estados()
 _envolver_comandas()
 _envolver_vuelo()
 _envolver_foto()

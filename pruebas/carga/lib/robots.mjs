@@ -16,11 +16,17 @@
 // **Cambio visible** (AC-40.10), con el criterio del informe de T-3.20 (`local/eventos/lineas.mjs`):
 // desde que termina la escritura de un robot hasta que otra pantalla de la mesa (o del piso) termina
 // una lectura (200 o 304) que empezó después, o recibe un aviso cuya versión ya es la suya ≥ 1 s
-// después (entonces se cuenta hasta ese aviso: cota alta).
+// después (entonces se cuenta hasta ese aviso: cota alta). Eso dice cuándo **leyó**, no qué trajo la
+// lectura: una que trae lo viejo cuenta, y una que ya trae lo nuevo pero salió antes de que el robot
+// recibiera la respuesta de su escritura, no. `contenido:…` (T-4.87) mira lo que se ve.
 import { Canal, mismaVersion } from "./canal.mjs";
 import { azar, espera } from "./red.mjs";
 
 export const PLAZO_VISIBLE_MS = 60_000;
+
+/** Lo que agrega piezas a una orden: de eso se sabe mirando si los demás ya lo tienen. */
+const CLASES_QUE_SUMAN = new Set(["p_item", "p_item_cambiar"]);
+const piezas = (items) => (items ?? []).reduce((n, i) => n + i.cantidad, 0);
 
 /** `CARGA_TELEFONO_DE_ANTES=1`: teléfonos anteriores a T-4.87, que no dicen qué versión esperan. */
 const TELEFONO_DE_ANTES = process.env.CARGA_TELEFONO_DE_ANTES === "1";
@@ -43,12 +49,17 @@ class Pendientes {
   esperar(tipo, t) {
     this.lista.push({ tipo, t });
   }
+  /** Lo que se espera **ver**: cuenta cuando `loTrae()` es cierto, no cuando se lee (T-4.87). */
+  esperarContenido(tipo, t, loTrae) {
+    if (loTrae()) this.med.vio(tipo, 0);
+    else this.lista.push({ tipo, t, loTrae });
+  }
   /** Una lectura (200 o 304) que empezó después de la escritura: el teléfono ya la tiene. */
   alLeer(inicio, fin) {
     if (!this.lista.length) return;
     const quedan = [];
     for (const p of this.lista) {
-      if (inicio >= p.t) this.med.vio(p.tipo, fin - p.t);
+      if (p.loTrae ? p.loTrae() : inicio >= p.t) this.med.vio(p.tipo, fin - p.t);
       else if (fin - p.t > PLAZO_VISIBLE_MS) this.med.atrasado(p.tipo);
       else quedan.push(p);
     }
@@ -60,7 +71,7 @@ class Pendientes {
   alAnuncioIgual(ahora) {
     if (!this.lista.length) return;
     this.lista = this.lista.filter((p) => {
-      if (ahora - p.t < 1000) return true;
+      if (p.loTrae || ahora - p.t < 1000) return true;
       this.med.vio(p.tipo, ahora - p.t);
       return false;
     });
@@ -329,6 +340,13 @@ export class Comensal extends Pantalla {
       // Por tipo de escritura (`comensal:p_item`, `piso:p_confirmar`): el informe los junta.
       if (visible) for (const otro of this.mesa.comensales) if (otro !== this && otro.vivo) otro.pendientes.esperar(`${visible}:${clase}`, t);
       if (piso) for (const p of this.mesa.restaurante.pantallas) if (p.vivo) p.pendientes.esperar(`piso:${clase}`, t);
+      // Al armar, lo que lleva una persona sólo crece: los demás ya lo ven cuando ven esas piezas o más.
+      if (CLASES_QUE_SUMAN.has(clase)) {
+        const lleva = piezas(r.json?.items);
+        for (const otro of this.mesa.comensales) {
+          if (otro !== this && otro.vivo) otro.pendientes.esperarContenido(`contenido:${clase}`, t, () => piezas(otro.estado?.miembros.find((m) => m.id === this.miembroId)?.items) >= lleva);
+        }
+      }
     } else {
       this.med.contar(`${clase}_${r.estado}`);
     }
