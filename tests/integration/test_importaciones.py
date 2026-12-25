@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import gc
 import io
 import subprocess
 import sys
@@ -23,7 +24,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from httpx import AsyncClient
+from httpx import AsyncClient, Response
 from PIL import Image
 from pydantic import SecretStr, ValidationError
 from sqlalchemy import func, select, text
@@ -44,6 +45,7 @@ from app.db.models import (
     Usuario,
 )
 from app.main import app
+from app.schemas import comun as textos
 from app.schemas.importacion import PlatilloImportado, ResultadoImportacion
 from app.services import assets, importacion_menu, importaciones, procesador
 from app.services.assets import AlmacenLocal, ErrorAlmacen
@@ -1750,14 +1752,38 @@ async def test_un_aviso_enorme_es_422_rapido(
     restaurante: Restaurante,
     usuario: Usuario,
     cabecera_operador: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Se rechaza por su largo, sin recorrerlo: se cuentan los caracteres que se miran, porque recorrer
+    1.9 MB también cabe en medio segundo y el reloj solo no lo veía."""
     importacion = await _lista(fabrica_importacion, restaurante, usuario)
-    borrador = _borrador_valido() | {"avisos": ["x" * int(1.9 * MB)]}
-    inicio = time.perf_counter()
-    respuesta = await cliente.post(
-        _ruta(restaurante, importacion.id, "confirmar"), json=borrador, headers=cabecera_operador
-    )
-    assert time.perf_counter() - inicio < 0.5
+    ruta = _ruta(restaurante, importacion.id, "confirmar")
+    mirados = 0
+    es_invisible = textos.es_invisible
+
+    def contar(caracter: str) -> bool:
+        nonlocal mirados
+        mirados += 1
+        return es_invisible(caracter)
+
+    async def con_un_aviso_de(largo: int) -> Response:
+        borrador = _borrador_valido() | {"avisos": ["x" * largo]}
+        return await cliente.post(ruta, json=borrador, headers=cabecera_operador)
+
+    monkeypatch.setattr(textos, "es_invisible", contar)
+    # Se mide sólo la petición (T-4.84): la primera de un proceso arma la aplicación, y en uno con mil
+    # pruebas el recolector de memoria se para más de un segundo donde caiga.
+    assert (await con_un_aviso_de(1001)).status_code == 422
+    mirados = 0
+    gc.disable()
+    try:
+        inicio = time.perf_counter()
+        respuesta = await con_un_aviso_de(int(1.9 * MB))
+        tardo = time.perf_counter() - inicio
+    finally:
+        gc.enable()
+    assert 0 < mirados < 1000, "sólo los textos de verdad del borrador"
+    assert tardo < 0.5
     assert respuesta.status_code == 422
     (error,) = respuesta.json()["error"]["detalles"]["errores"]
     assert (error["campo"], error["tipo"]) == ("body.avisos.0", "string_too_long")
