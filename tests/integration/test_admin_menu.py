@@ -1263,8 +1263,9 @@ async def test_la_escritura_no_espera_a_cloudflare(
     )
     duracion = time.perf_counter() - inicio
     assert respuesta.status_code == 200
-    # Holgura para CI: sin el cambio tardaría los 10 s de Cloudflare.
-    assert duracion < 0.5, duracion
+    # Esperando la purga tardaría los 10 s de Cloudflare. La holgura es para lo que no es suyo: la primera
+    # petición de un proceso arma el contrato (hasta 1.6 s) y el recolector de memoria se detiene más de uno.
+    assert duracion < 5, duracion
 
 
 @pytest.mark.ac("AC-16.1")
