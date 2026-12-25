@@ -479,7 +479,7 @@ class FotoEstado:
         return {
             **self.contenido,
             "yo": str(miembro_id),
-            "mi_orden": mia[0] if mia else None,
+            "mi_orden": mia[0] if mia and len(mia[0]["items"]) < 4 else None,  # MUTACIÓN
             "dudas": self.dudas_para(miembro_id),
         }
 
