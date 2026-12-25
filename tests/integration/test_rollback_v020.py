@@ -617,11 +617,12 @@ async def _de_vuelta_en_la_version_nueva(
         assert codigo(ana.pedir("GET", "/cuenta")) == (200, "")
         assert codigo(ivan.pedir("GET", "/cuenta")) == (200, "")
     async with local.fabrica() as s:
-        # El servicio devuelve lo que quedó sin servir: las tres de antes y las cinco que `v0.2.0`
-        # mandó. La de Dani es de una mesa ya cerrada y la pantalla del personal no la pinta: sólo
-        # enseña las de la sesión viva (`pendientesDe`, frontend/src/personal/estado.ts).
+        # El servicio devuelve lo que quedó sin servir en las mesas vivas: de las tres de antes y
+        # las cinco que `v0.2.0` mandó, todas menos la de Dani, que es de una mesa ya cerrada
+        # (T-4.78): sigue en la base y no la pinta ninguna pantalla.
         pendientes = await comanda.comandas_pendientes(s, rid)
-        assert len(pendientes.comandas) == 8
+        assert len(pendientes.comandas) == 7
+        assert local.sesion_de("Dani") not in {c.sesion_id for c in pendientes.comandas}
         await _servir_la_mesa(s, local, s1)
         cuentas = await ciclo.cuentas_de_la_sesion(s, s1, restaurante_id=rid)
         for miembro_id, cuenta in cuentas.items():

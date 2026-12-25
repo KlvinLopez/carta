@@ -234,7 +234,24 @@ const notificaciones = () =>
     registro ? (await registro.getNotifications()).map((n) => ({ titulo: n.title, cuerpo: n.body, etiqueta: n.tag })) : [],
   );
 
-/** Entrega cargas al worker de avisos de ese contexto, como si vinieran del servicio de push. */
+/** En el worker: cuántas notificaciones terminó de enseñar desde la primera vez que se le preguntó. */
+const terminadas = () => {
+  if (self.__terminadas === undefined) {
+    self.__terminadas = 0;
+    const ensenar = self.registration.showNotification.bind(self.registration);
+    self.registration.showNotification = async (...de) => {
+      await ensenar(...de);
+      self.__terminadas += 1;
+    };
+  }
+  return self.__terminadas;
+};
+
+/**
+ * Entrega cargas al worker de avisos de ese contexto, como si vinieran del servicio de push, y espera a que termine de
+ * enseñarlas. Sin esa espera, la lectura siguiente puede caer a la mitad: si se llama a `getNotifications()` mientras
+ * Chromium enseña una, la quita de su lista y ya no la devuelve nunca (04 §11, 25 de diciembre de 2026).
+ */
 async function entregador(contexto, pagina, origen) {
   const protocolo = await contexto.newCDPSession(pagina);
   let registro = null;
@@ -242,9 +259,17 @@ async function entregador(contexto, pagina, origen) {
     for (const r of registrations) if (r.scopeURL === `${origen}/admin/avisos/`) registro = r.isDeleted ? null : r.registrationId;
   });
   await protocolo.send('ServiceWorker.enable');
+  // Al volver a activar puede quedar un momento el worker de antes: se suman los dos.
+  const ensenadas = async () => {
+    const workers = contexto.serviceWorkers().filter((w) => w.url() === `${origen}/admin/avisos/sw.js`);
+    return (await Promise.all(workers.map((w) => w.evaluate(terminadas).catch(() => 0)))).reduce((suma, n) => suma + n, 0);
+  };
   return async (carga) => {
     if (!(await esperarA(() => registro !== null, { plazo: 10_000 }))) throw new Error('No hay worker de avisos registrado.');
+    const antes = await ensenadas();
     await protocolo.send('ServiceWorker.deliverPushMessage', { origin: origen, registrationId: registro, data: typeof carga === 'string' ? carga : JSON.stringify(carga) });
+    // Si no la enseña no se detiene aquí: lo dice la comprobación que sigue.
+    await esperarA(async () => (await ensenadas()) > antes, { plazo: 10_000 });
   };
 }
 

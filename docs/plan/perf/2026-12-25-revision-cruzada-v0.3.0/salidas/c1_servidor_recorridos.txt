@@ -1,0 +1,54 @@
+predespliegue.py: código 0, 1.0 s; base en 0020_pase_del_aparato
+trazas en el registro de v0.2.0: 0
+| Paso | antes de migrar (0004) | el mismo servidor, ya migrada | v0.2.0 arrancado sobre la migrada |
+|---|---|---|---|
+| admin GET restaurantes | 200 | 200 | 200 |
+| admin PATCH restaurante | 200 | 200 | 200 |
+| admin GET restaurante | 200 | 200 | 200 |
+| admin POST categoria | 201 | 201 | 201 |
+| admin PATCH categoria | 200 | 200 | 200 |
+| admin reordenar categorias | 200 | 200 | 200 |
+| admin POST platillo | 201 | 201 | 201 |
+| admin PATCH platillo | 200 | 200 | 200 |
+| admin POST foto | 200 | 200 | 200 |
+| admin DELETE foto | 200 | 200 | 200 |
+| admin GET platillos | 200 | 200 | 200 |
+| admin reordenar platillos | 200 | 200 | 200 |
+| admin DELETE platillo | 204 | 204 | 204 |
+| admin DELETE categoria | 204 | 204 | 204 |
+| admin POST mesas | 201 | 201 | 201 |
+| admin GET mesas | 200 | 200 | 200 |
+| admin regenerar codigo | 200 | 200 | 200 |
+| admin QR en PDF | 200 | 200 | 200 |
+| admin GET personal | 200 | 200 | 200 |
+| admin PATCH personal | 200 | 200 | 200 |
+| admin POST pin | 204 | 204 | 204 |
+| admin POST importacion | 202 | 202 | 202 |
+| admin GET importacion | 200 | 200 | 200 |
+| admin importacion procesada | fallido | fallido | fallido |
+| admin reintentar importacion | 202 | 202 | 202 |
+| admin importacion reintentada | fallido | fallido | fallido |
+| admin confirmar importacion | 200 | 200 | 200 |
+| p entrar | 200 | 200 | 200 |
+| p entrar (segundo) | 200 | 200 | 200 |
+| p reanudar | 200 | 200 | 200 |
+| p GET sesion | 200 | 200 | 200 |
+| p GET sesion con ETag | 304 | 304 | 304 |
+| p linea de avisos | 200 hola | 200 hola | 200 hola |
+| p PATCH miembro | 200 | 200 | 200 |
+| p menu | 200 | 200 | 200 |
+| p platillo | 200 | 200 | 200 |
+| p POST item | 201 | 201 | 201 |
+| p POST item (Beto) | 201 | 201 | 201 |
+| p PATCH item | 200 | 200 | 200 |
+| p DELETE item | 200 | 200 | 200 |
+| p confirmar | 200 | 200 | 200 |
+| p deshacer | 200 | 200 | 200 |
+| p confirmar otra vez | 200 | 200 | 200 |
+| p confirmar (Beto): sale la comanda | 200 | 200 | 200 |
+|   comandas en la base | 1 | 1 | 1 |
+| p llamar al mesero | 201 | 201 | 201 |
+| p eventos | 202 | 202 | 202 |
+| p segunda ronda: POST item | 201 | 201 | 201 |
+| p segunda ronda: confirmar | 200 | 200 | 200 |
+rc=0
