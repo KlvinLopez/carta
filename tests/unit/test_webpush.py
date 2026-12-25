@@ -14,6 +14,7 @@ import time
 from collections.abc import AsyncIterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -187,17 +188,21 @@ def red(monkeypatch: pytest.MonkeyPatch) -> Red:
 
 
 class Red:
-    """El DNS y las conexiones, sin salir: `dns[nombre]` son sus direcciones y `caidas` no contestan."""
+    """El DNS y las conexiones, sin salir: `dns[nombre]` son sus direcciones, con las `caidas` no hay
+    conexión, y con `corte` se abre y falla después."""
 
     def __init__(self, parche: pytest.MonkeyPatch) -> None:
         self.dns: dict[str, list[str] | threading.Event] = {}
+        self.tarda_el_dns = 0.0
         self.caidas: set[str] = set()
+        self.corte: httpx.TransportError | None = None
         self.peticiones: list[httpx.Request] = []
         parche.setattr(webpush, "preguntar_al_dns", self._resolver)
         parche.setattr(httpx.AsyncHTTPTransport, "handle_async_request", self._conectar)
 
     def _resolver(self, host: str) -> list[str]:
         dicho = self.dns.get(host)
+        time.sleep(self.tarda_el_dns)
         if isinstance(dicho, threading.Event):
             dicho.wait(10)  # no contesta
             return []
@@ -209,6 +214,8 @@ class Red:
         self.peticiones.append(peticion)
         if peticion.url.host in self.caidas:
             raise httpx.ConnectTimeout("nadie")
+        if self.corte is not None:
+            raise self.corte
         return httpx.Response(201)
 
     async def enviar(self, clase: str, mensajero: Mensajero | None = None) -> Resultado:
@@ -228,6 +235,27 @@ async def test_se_conecta_a_la_direccion_que_resolvio_y_pide_el_certificado_del_
         assert peticion.url.path.startswith("/fcm/send/") and peticion.url.port is None
         assert peticion.headers["host"] == "fcm.googleapis.com"
         assert peticion.extensions["sni_hostname"] == "fcm.googleapis.com"
+
+
+@pytest.mark.parametrize(
+    "corte",
+    [
+        httpx.ReadError("cortó"),
+        httpx.ReadTimeout("nada"),
+        httpx.WriteError("a medias"),
+        httpx.RemoteProtocolError("cerró"),
+    ],
+    ids=lambda e: type(e).__name__,
+)
+async def test_un_corte_despues_de_mandar_no_lo_repite_en_la_otra_direccion(
+    red: Red, corte: httpx.TransportError
+) -> None:
+    """Quizá ya salió: mandarlo otra vez haría sonar el teléfono dos veces."""
+    red.dns["fcm.googleapis.com"] = ["142.250.0.94", "142.250.0.95"]
+    red.corte = corte
+    resultado = await red.enviar("android")
+    assert (resultado.que, resultado.detalle) == (Que.QUIZA, type(corte).__name__)
+    assert [p.url.host for p in red.peticiones] == ["142.250.0.94"]
 
 
 @pytest.mark.ac("AC-45.25")
@@ -261,6 +289,79 @@ async def test_un_dns_que_no_contesta_no_le_quita_hilos_a_nadie(red: Red) -> Non
         calla.set()
 
 
+@pytest.fixture
+def dns_impaciente(red: Red, monkeypatch: pytest.MonkeyPatch) -> Red:
+    """Con dos direcciones, una de ellas interna, y sin esperar un segundo de verdad."""
+    monkeypatch.setattr(webpush, "ESPERA_DNS_S", 0.05)
+    red.dns["fcm.googleapis.com"] = ["10.0.0.1", "142.250.0.95"]
+    return red
+
+
+@pytest.mark.ac("AC-45.25")
+async def test_si_el_dns_se_cuelga_se_usan_las_ultimas_direcciones_buenas(
+    dns_impaciente: Red,
+) -> None:
+    red, calla = dns_impaciente, threading.Event()
+    mensajero = Mensajero(llave_nueva(), CONTACTO, plazo_s=2)
+    assert (await red.enviar("android", mensajero)).que is Que.SALIO
+    red.dns["fcm.googleapis.com"] = calla
+    try:
+        # Los primeros dejan colgados todos los hilos; los demás ni llegan a preguntar.
+        envios = [red.enviar("android", mensajero) for _ in range(webpush.HILOS_DNS + 20)]
+        assert {r.que for r in await asyncio.gather(*envios)} == {Que.SALIO}
+        assert {p.url.host for p in red.peticiones} == {"142.250.0.95"}  # nunca la interna
+        # Lo que se sabe de un nombre no sirve para otro.
+        red.dns["updates.push.services.mozilla.com"] = calla
+        mozilla = await red.enviar("firefox", Mensajero(llave_nueva(), CONTACTO, plazo_s=0.2))
+        assert (mozilla.que, mozilla.detalle) == (Que.QUIZA, "TimeoutError")
+    finally:
+        calla.set()
+
+
+@pytest.mark.ac("AC-45.25")
+async def test_si_el_dns_falla_tambien_y_si_contesta_vale_lo_que_diga(dns_impaciente: Red) -> None:
+    red, mensajero = dns_impaciente, Mensajero(llave_nueva(), CONTACTO, plazo_s=2)
+    nombre = "fcm.googleapis.com"
+
+    async def a_donde() -> str | None:
+        antes = len(red.peticiones)
+        await red.enviar("android", mensajero)
+        return red.peticiones[-1].url.host if len(red.peticiones) > antes else None
+
+    red.tarda_el_dns = webpush.ESPERA_DNS_S * 3
+    assert await a_donde() == "142.250.0.95"  # sin ninguna que recordar, se espera
+    red.tarda_el_dns = 0
+    red.dns.pop(nombre)  # `gaierror`
+    assert await a_donde() == "142.250.0.95"
+    red.dns[nombre] = ["142.250.0.96"]
+    assert await a_donde() == "142.250.0.96"
+    red.dns.pop(nombre)
+    assert await a_donde() == "142.250.0.96"  # las últimas, no las primeras
+    red.dns[nombre] = ["10.0.0.1"]
+    assert await a_donde() is None
+    red.dns.pop(nombre)
+    assert await a_donde() is None  # dijo que no hay ninguna pública: se olvidan
+
+
+async def test_las_direcciones_se_recuerdan_un_rato_y_de_unos_cuantos_nombres(
+    dns_impaciente: Red, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    red, reloj = dns_impaciente, [1000.0]
+    monkeypatch.setattr(webpush, "time", SimpleNamespace(monotonic=lambda: reloj[0]))
+    transporte = webpush._ConSuDNS(httpx.create_ssl_context())
+    assert await transporte._direcciones("fcm.googleapis.com") == ["142.250.0.95"]
+    red.dns.pop("fcm.googleapis.com")
+    reloj[0] += webpush.DIRECCIONES_VALEN_S - 1
+    assert await transporte._direcciones("fcm.googleapis.com") == ["142.250.0.95"]
+    reloj[0] += 1
+    with pytest.raises(socket.gaierror):
+        await transporte._direcciones("fcm.googleapis.com")
+    for i in range(webpush.NOMBRES_EN_MEMORIA + 3):
+        red.dns[f"n{i}.push.apple.com"] = ["17.0.0.1"]
+        await transporte._direcciones(f"n{i}.push.apple.com")
+    assert len(transporte._ultimas) == webpush.NOMBRES_EN_MEMORIA
+
+
 # ---------------------------------------------------------------------------
 # Lo que se tacha del registro
 # ---------------------------------------------------------------------------
@@ -270,7 +371,11 @@ async def test_un_dns_que_no_contesta_no_le_quita_hilos_a_nadie(red: Red) -> Non
 @pytest.mark.parametrize("clase", ["android", "firefox", "iphone"])
 def test_una_direccion_se_tacha_entera_del_texto(clase: str) -> None:
     destino = Navegador.nuevo(clase).destino
+    con_la_ip = httpx.URL(destino).copy_with(host="142.250.0.95")  # como sale la petición
     for texto, queda in (
+        (f"POST {con_la_ip} dio 410", "POST <aviso> dio 410"),
+        (repr(con_la_ip), "URL('<aviso>')"),
+        ("la 142.250.0.95 no contesta", "la 142.250.0.95 no contesta"),
         (f"POST {destino} dio 410", "POST <aviso> dio 410"),
         (f"URL('{destino}')", "URL('<aviso>')"),
         (f'{{"a":"{destino.removeprefix("https://")}","b":1}}', '{"a":"<aviso>","b":1}'),
@@ -281,7 +386,9 @@ def test_una_direccion_se_tacha_entera_del_texto(clase: str) -> None:
         assert tachar_destinos(texto) == queda
 
 
-@pytest.mark.parametrize("en_medio", ["", "fcm.googleapis.com", "push.apple.com" * 100])
+@pytest.mark.parametrize(
+    "en_medio", ["", "fcm.googleapis.com", "push.apple.com" * 100, "https://1.2.3.4/x"]
+)
 def test_tachar_tarda_lo_que_mide_el_texto(en_medio: str) -> None:
     """Corre en cada línea del registro, y una ruta de 16,000 letras sin espacios la escribe cualquiera: con
     una expresión cuadrática congelaba el proceso tres segundos."""

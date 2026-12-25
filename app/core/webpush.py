@@ -60,6 +60,9 @@ CARGA_MAXIMA = 3993  # 4,096 menos la cabecera (86), el separador (1) y la marca
 _REGISTRO = 4096
 _LEER_COMO_MUCHO = 1024  # de la respuesta sólo importa el estado
 HILOS_DNS = 2  # [supuesto] por servicio: uno que no contesta deja ocupado el suyo hasta que el sistema se rinde
+ESPERA_DNS_S = 1.0  # [supuesto] si no contesta y hay direcciones de hace poco, se usan ésas
+DIRECCIONES_VALEN_S = 600  # [supuesto] dos revisiones de comandas (ADR-025 §3)
+NOMBRES_EN_MEMORIA = 32  # como las firmas
 CONEXIONES = 20  # [supuesto] por servicio
 _DIRECCIONES_POR_ENVIO = 2  # si la primera no contesta, otra
 
@@ -94,15 +97,20 @@ _DE_APPLE = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+push\.apple\.com"
 _FORMA = re.compile(r"https://([a-z0-9.-]+)/(?:[A-Za-z0-9!$&'()*+,./:;=?@_~-]|%[0-9A-Fa-f]{2})+")
 
 
-_NOMBRES = re.compile("|".join(re.escape(n) for n in (*_POR_NOMBRE, "push.apple.com")), re.I)
+# También con la IP en lugar del nombre, que es como sale cada petición (`_ConSuDNS`).
+_NOMBRES = re.compile(
+    "|".join(re.escape(n) for n in (*_POR_NOMBRE, "push.apple.com"))
+    + r"|https://[0-9]{1,3}(?:\.[0-9]{1,3}){3}",
+    re.I,
+)
 _PALABRA = re.compile(r"[^\s\"'<>]+")
 
 
 def tachar_destinos(texto: str) -> str:
     """El texto sin direcciones de los tres servicios. Sobrar es inocuo: se tacha la palabra entera que lleve
-    uno de sus nombres, con o sin `https://`. **Corre en cada línea del registro**, también sobre lo que
-    escribe cualquiera en una ruta, así que tarda lo que mide el texto y no más: buscar «lo de antes, el
-    nombre y lo de después» en una sola expresión es cuadrático."""
+    uno de sus nombres, con o sin `https://`, o `https://` y una IPv4. **Corre en cada línea del registro**,
+    también sobre lo que escribe cualquiera en una ruta, así que tarda lo que mide el texto y no más: buscar
+    «lo de antes, el nombre y lo de después» en una sola expresión es cuadrático."""
     if _NOMBRES.search(texto) is None:
         return texto
     return _PALABRA.sub(lambda m: "<aviso>" if _NOMBRES.search(m[0]) else m[0], texto)
@@ -356,8 +364,10 @@ def direcciones_de(host: str) -> list[str]:
 
 
 class _ConSuDNS(httpx.AsyncHTTPTransport):
-    """Se conecta a la IP que resolvió en sus propios hilos. El nombre viaja en `Host` y en el SNI, y el
-    certificado se comprueba contra él."""
+    """Se conecta a la IP que resolvió en sus propios hilos. El nombre viaja en `Host` y en el SNI, y al abrir
+    la conexión el certificado se comprueba contra él. Una abierta se reutiliza por su IP: con dos nombres de
+    Apple en la misma, el segundo va por la del primero. No sale del servicio, porque cada uno tiene las
+    suyas."""
 
     def __init__(self, tls: ssl.SSLContext) -> None:
         super().__init__(
@@ -366,10 +376,32 @@ class _ConSuDNS(httpx.AsyncHTTPTransport):
             limits=httpx.Limits(max_connections=CONEXIONES, max_keepalive_connections=5),
         )
         self._hilos = ThreadPoolExecutor(HILOS_DNS, thread_name_prefix="avisos-dns")
+        self._ultimas: dict[str, tuple[list[str], float]] = {}
+
+    async def _direcciones(self, host: str) -> list[str]:
+        """Las que diga el DNS. Si no contesta en `ESPERA_DNS_S`, o falla, las últimas buenas de ese nombre:
+        con los hilos colgados, los envíos siguientes salen. Se guardan ya filtradas por `direcciones_de`, y
+        si el DNS contesta que no hay ninguna pública se olvidan."""
+        ultimas, hasta = self._ultimas.get(host, ([], 0.0))
+        if time.monotonic() >= hasta:
+            ultimas = []
+        pregunta = asyncio.get_running_loop().run_in_executor(self._hilos, direcciones_de, host)
+        try:
+            ips = await asyncio.wait_for(pregunta, ESPERA_DNS_S if ultimas else None)
+        except OSError:  # también el `TimeoutError` de la espera
+            if not ultimas:
+                raise
+            return ultimas
+        self._ultimas.pop(host, None)
+        if ips:
+            while len(self._ultimas) >= NOMBRES_EN_MEMORIA:
+                del self._ultimas[next(iter(self._ultimas))]
+            self._ultimas[host] = ips, time.monotonic() + DIRECCIONES_VALEN_S
+        return ips
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         host = request.url.host
-        ips = await asyncio.get_running_loop().run_in_executor(self._hilos, direcciones_de, host)
+        ips = await self._direcciones(host)
         fallo: httpx.TransportError = httpx.ConnectError("sin una dirección pública")
         for ip in ips[:_DIRECCIONES_POR_ENVIO]:
             a_la_ip = httpx.Request(

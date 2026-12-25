@@ -484,6 +484,7 @@ CREATE TABLE intento_aviso (               -- un código escrito, una prueba man
     id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     usuario_id UUID NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
     motivo     VARCHAR(10) NOT NULL,               -- codigo | prueba | correo
+    restaurante_id UUID REFERENCES restaurante(id) ON DELETE CASCADE,  -- sólo con `correo`: de cuál cambió
     en         TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
 ```
@@ -500,9 +501,9 @@ CREATE TABLE intento_aviso (               -- un código escrito, una prueba man
 
 - **`destino`, `p256dh` y `auth` no salen de aquí** más que para enviar: ni en una respuesta, ni en el registro, ni en un error. **`app.services.telefonos_dueno` es el único módulo que los lee.**
 - **Cinco por persona,** contados con su fila de `usuario` tomada `FOR NO KEY UPDATE`. Cuentan los conectados con la llave vigente. **El orden de los candados:** el de los códigos pendientes (consultivo) va solo; `usuario` y después `suscripcion_aviso`. Nadie espera al servicio de avisos con uno en la mano.
-- **Por qué `intento_aviso`:** un código equivocado no corresponde a ninguna fila, y el tope de pruebas es de la persona aunque quite y ponga teléfonos.
+- **Por qué `intento_aviso`:** un código equivocado no corresponde a ninguna fila, y el tope de pruebas es de la persona aunque quite y ponga teléfonos. El del correo es por persona **y restaurante**: con uno por persona, gastarlo en un restaurante callaba los cambios de otro. `ck_intento_aviso_restaurante` exige el restaurante con `correo` y no lo admite con los demás.
 - **`llave_huella`:** al cambiar `AVISOS_LLAVE`, las de antes no se intentan, su acuse no cuenta y el panel ofrece activar otra vez. Cuándo se van: §7. **Sin `AVISOS_LLAVE`** no se conecta ni se envía nada, pero ver los suyos, quitar uno y salir siguen: con la misma llave de vuelta, los que queden suenan otra vez.
-- **Los códigos sin escribir** se cuentan por red, por bloque de redes (el `/48` de una IPv6, que es lo que recibe entero un cliente) y en total: 3, 20 y 1,000 [supuestos]. Llenos los 1,000, sigue entrando uno por bloque que no tenga ninguno, hasta otros 1,000 [supuesto].
+- **Los códigos sin escribir** se cuentan por red, por bloque de redes (el `/48` de una IPv6: puede ser de un solo cliente o, en una red móvil, de varios) y en total: 3, 20 y 1,000 [supuestos]. Llenos los 1,000, sigue entrando uno por bloque que no tenga ninguno, hasta otros 1,000 [supuesto].
 - **El número de un iPhone** sale de su `id` y de `SECRET_KEY`, así que es el mismo en todas sus pruebas; `numero_huella` dice que falta escribirlo.
 
 **Avisos:** excepción (§2.4).

@@ -676,13 +676,18 @@ class SuscripcionAviso(Base):
 
 class IntentoAviso(Base):
     """Un código que alguien escribió, una prueba que mandó o un cambio de correo que se avisó (T-4.59,
-    `0021`): de aquí salen los topes por persona. Se purga al día (03 §7)."""
+    `0021`): de aquí salen los topes por persona; el del correo, por persona y restaurante. Se purga al día
+    (03 §7)."""
 
     __tablename__ = "intento_aviso"
 
     id: Mapped[uuid.UUID] = _id_uuid()
     usuario_id: Mapped[uuid.UUID] = _fk_uuid("usuario.id", ondelete="CASCADE")
     motivo: Mapped[str] = mapped_column(String(10), nullable=False)
+    # De cuál cambió el correo.
+    restaurante_id: Mapped[uuid.UUID | None] = _fk_uuid(
+        "restaurante.id", ondelete="CASCADE", nullable=True
+    )
     en: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
     )
@@ -691,7 +696,12 @@ class IntentoAviso(Base):
         CheckConstraint(
             f"motivo IN ({_lista_sql(MOTIVOS_INTENTO_AVISO)})", name="ck_intento_aviso_motivo"
         ),
+        CheckConstraint(
+            "(motivo = 'correo') = (restaurante_id IS NOT NULL)",
+            name="ck_intento_aviso_restaurante",
+        ),
         Index("idx_intento_aviso_usuario", "usuario_id", "en"),
+        Index("idx_intento_aviso_restaurante", "restaurante_id"),
     )
 
 

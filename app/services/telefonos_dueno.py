@@ -15,9 +15,9 @@ pasa por ahí.
   sin persona no se le envía: pedir un código no hace que Carta llame a ningún lado.
 
 **Los topes** se cuentan en la base, así que valen igual con varios procesos: `MAX_TELEFONOS` conectados,
-`PRUEBAS_POR_HORA`, `CODIGOS_POR_HORA` y `CAMBIOS_DE_CORREO_POR_HORA` por persona, `INTENTOS_DEL_NUMERO` por
-teléfono, y los códigos sin escribir por red, por bloque de redes y en total. Un intento se anota y se
-confirma **antes** de decir si estaba bien.
+`PRUEBAS_POR_HORA` y `CODIGOS_POR_HORA` por persona, `CAMBIOS_DE_CORREO_POR_HORA` por persona y restaurante,
+`INTENTOS_DEL_NUMERO` por teléfono, y los códigos sin escribir por red, por bloque de redes y en total. Un
+intento se anota y se confirma **antes** de decir si estaba bien.
 
 **Sin `AVISOS_LLAVE`** no se conecta ni se envía nada, pero ver los suyos, quitar uno y salir siguen: con la
 misma llave de vuelta, esos teléfonos suenan otra vez.
@@ -102,8 +102,8 @@ log = logging.getLogger("carta.avisos_dueno")
 
 MAX_TELEFONOS = 5  # [supuesto, ADR-025 §4] por persona
 VIDA_SIN_CONECTAR = timedelta(minutes=10)
-# [supuestos, Spec 007 §5] Dato por conseguir: cuántos códigos pide el piloto (filas de
-# `suscripcion_aviso` en staging tras T-4.7; 04 §11).
+# [supuestos, Spec 007 §5] Datos por conseguir (04 §11): cuántos códigos pide el piloto (filas de
+# `suscripcion_aviso` en staging tras T-4.7), y si dos teléfonos con datos de la misma compañía comparten `/48`.
 PENDIENTES_POR_RED = 3
 PENDIENTES_POR_BLOQUE = 20
 PENDIENTES_EN_TOTAL = 1000
@@ -111,7 +111,8 @@ PENDIENTES_DE_RESERVA = 1000  # llenos los de arriba, uno por cada bloque que no
 INTENTOS_DEL_NUMERO = 3
 CODIGOS_POR_HORA = 10  # [supuesto]
 PRUEBAS_POR_HORA = 20  # [supuesto]
-CAMBIOS_DE_CORREO_POR_HORA = 10  # [supuesto] los que se avisan; cambiarlo se puede siempre
+# [supuesto] los que se avisan, por persona y restaurante; cambiarlo se puede siempre. El último lo dice.
+CAMBIOS_DE_CORREO_POR_HORA = 10
 HORA = timedelta(hours=1)
 
 VIDA_DE_UN_AVISO_S = 240  # caduca antes de la revisión siguiente (ADR-025 §3)
@@ -459,35 +460,47 @@ async def _tomar_persona(sesion: AsyncSession, usuario_id: UUID) -> None:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class _Anotado:
+    faltan: timedelta | None = None  # no cupo: cuánto falta para que quepa otro
+    es_el_ultimo: bool = False  # cupo, y el siguiente ya no
+
+
 async def _anotar(
-    sesion: AsyncSession, usuario_id: UUID, motivo: str, maximo: int
-) -> timedelta | None:
-    """Anota uno, si en la última hora hay menos de `maximo`. Si no, no anota y dice cuánto falta para que
-    quepa otro."""
+    sesion: AsyncSession,
+    usuario_id: UUID,
+    motivo: str,
+    maximo: int,
+    restaurante_id: UUID | None = None,
+) -> _Anotado:
+    """Anota uno, si en la última hora hay menos de `maximo` de esa persona (y de ese restaurante)."""
     ahora = func.clock_timestamp()
-    ultimo_que_cabe = (
+    ya = (
         await sesion.execute(
             select(IntentoAviso.en, ahora.label("ahora"))
             .where(
                 IntentoAviso.usuario_id == usuario_id,
                 IntentoAviso.motivo == motivo,
+                IntentoAviso.restaurante_id == restaurante_id,
                 IntentoAviso.en > ahora - HORA,
             )
             .order_by(IntentoAviso.en.desc())
-            .offset(maximo - 1)
-            .limit(1)
+            .limit(maximo)
         )
-    ).one_or_none()
-    if ultimo_que_cabe is not None:
-        faltan: timedelta = ultimo_que_cabe.en + HORA - ultimo_que_cabe.ahora
-        return faltan
-    await sesion.execute(insert(IntentoAviso).values(usuario_id=usuario_id, motivo=motivo))
-    return None
+    ).all()
+    if len(ya) == maximo:
+        return _Anotado(faltan=ya[-1].en + HORA - ya[-1].ahora)
+    await sesion.execute(
+        insert(IntentoAviso).values(
+            usuario_id=usuario_id, motivo=motivo, restaurante_id=restaurante_id
+        )
+    )
+    return _Anotado(es_el_ultimo=len(ya) == maximo - 1)
 
 
 async def _gastar(sesion: AsyncSession, usuario_id: UUID, motivo: str, maximo: int) -> None:
     """Anota uno, o 429 con cuánto falta para que quepa otro."""
-    faltan = await _anotar(sesion, usuario_id, motivo, maximo)
+    faltan = (await _anotar(sesion, usuario_id, motivo, maximo)).faltan
     if faltan is not None:
         raise ErrorCarta(
             "DEMASIADOS_INTENTOS",
@@ -835,8 +848,8 @@ class Codigo:
 
 
 def _bloque_de(ip: str) -> str:
-    """El `/48` de una IPv6, que es lo que se le da entero a un cliente: dentro caben 65,536 redes. Lo demás
-    es su propio bloque."""
+    """El `/48` de una IPv6: dentro caben 65,536 redes, y a una conexión fija se le puede dar entero. En una
+    red móvil puede ser de varios clientes, y entonces cuentan juntos. Lo demás es su propio bloque."""
     try:
         red = ipaddress.ip_network(ip, strict=False)
     except ValueError:  # sin la cabecera del borde no es una dirección
@@ -849,7 +862,8 @@ def _bloque_de(ip: str) -> str:
 def _demasiados_codigos(*, en_su_red: bool) -> ErrorCarta:
     return ErrorCarta(
         "DEMASIADOS_CODIGOS",
-        "Ya hay varios teléfonos esperando en esta red. Prueba sin el wifi, o inténtalo en 10 minutos."
+        "Ya hay varios teléfonos esperando en esta red. Prueba con otra conexión (wifi o datos), "
+        "o inténtalo en 10 minutos."
         if en_su_red
         else "Hay demasiados teléfonos esperando. Inténtalo en 10 minutos.",
         409,
@@ -1151,23 +1165,34 @@ async def avisar_del_correo(
 ) -> None:
     """Cambió el correo de los avisos de un restaurante, o quien lo recibe dijo que no es para él (`lo_cambio`
     vacío): a los teléfonos de todos sus dueños. Nunca dice la dirección. Quien lo cambia sin parar deja de
-    hacerlos sonar en `CAMBIOS_DE_CORREO_POR_HORA`; que lo rechacen pasa una vez por dirección."""
+    hacerlos sonar en `CAMBIOS_DE_CORREO_POR_HORA`, **y el último lo dice**: con una sesión robada, callarse
+    sin avisar escondería justo el cambio que importa. Va con otra etiqueta, para que nada lo sustituya. Que
+    lo rechacen pasa una vez por dirección."""
     destinatarios = await _a_quien(sesion, mensajero, restaurante_id=restaurante_id)
     nombre = await sesion.scalar(select(Restaurante.nombre).where(Restaurante.id == restaurante_id))
     await sesion.commit()
     if nombre is None or not destinatarios:
         return
+    etiqueta = f"correo:{restaurante_id}"
     if lo_cambio is None:
         titulo = "Ya no escribimos al correo"
         cuerpo = "Quien lo recibe dijo que no es para él. Pon otro en tu panel: Ajustes."
     else:
         await _tomar_persona(sesion, lo_cambio)
-        faltan = await _anotar(sesion, lo_cambio, "correo", CAMBIOS_DE_CORREO_POR_HORA)
+        anotado = await _anotar(
+            sesion, lo_cambio, "correo", CAMBIOS_DE_CORREO_POR_HORA, restaurante_id
+        )
         await sesion.commit()
-        if faltan is not None:
+        if anotado.faltan is not None:
             return
         titulo = "Cambió el correo de los avisos"
         cuerpo = "¿No fuiste tú? Revísalo en tu panel: Ajustes."
+        if anotado.es_el_ultimo:
+            cuerpo = (
+                "Cambió muchas veces. En la próxima hora no te avisaremos de otros cambios: "
+                "revísalo en tu panel."
+            )
+            etiqueta = f"correo-ultimo:{restaurante_id}"
     await _enviar(
         sesion,
         mensajero,
@@ -1175,7 +1200,7 @@ async def avisar_del_correo(
             Tipo.CUENTA,
             f"{titulo} · {_corto(nombre)}",
             cuerpo,
-            _etiqueta(f"correo:{restaurante_id}"),
+            _etiqueta(etiqueta),
             restaurante_id,
         ),
         destinatarios,

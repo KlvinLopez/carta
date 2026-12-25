@@ -33,6 +33,7 @@ from app.db.models import (
     Restaurante,
     RolOperador,
     SuscripcionAviso,
+    Usuario,
 )
 from app.main import app
 from app.services import permisos, telefonos_dueno
@@ -136,6 +137,14 @@ class Escena:
         await fabricas.crear_operador(self.s, restaurante, usuario, rol=rol)
         return Dueno(self, usuario.firebase_uid, usuario.id, restaurante.id)
 
+    async def otro_restaurante(self, de: Dueno, nombre: str) -> Dueno:
+        """Otro restaurante de la misma persona."""
+        restaurante = await fabricas.crear_restaurante(self.s, nombre=nombre)
+        usuario = await self.s.get(Usuario, de.usuario_id)
+        assert usuario is not None
+        await fabricas.crear_operador(self.s, restaurante, usuario, rol=RolOperador.propietario)
+        return Dueno(self, de.uid, de.usuario_id, restaurante.id)
+
     async def otro_en(self, rid: UUID, rol: RolOperador = RolOperador.propietario) -> Dueno:
         restaurante = await self.s.get(Restaurante, rid)
         assert restaurante is not None
@@ -198,7 +207,11 @@ class Escena:
     async def ya_hubo(self, de: Dueno, **cuantos: int) -> None:
         """Intentos que esa persona gastó hace un momento, por motivo."""
         self.s.add_all(
-            IntentoAviso(usuario_id=de.usuario_id, motivo=motivo)
+            IntentoAviso(
+                usuario_id=de.usuario_id,
+                motivo=motivo,
+                restaurante_id=de.rid if motivo == "correo" else None,
+            )
             for motivo, n in cuantos.items()
             for _ in range(n)
         )
@@ -598,7 +611,7 @@ async def test_tres_codigos_sin_escribir_por_red(
     codigos = [(await pide("203.0.113.7")).json()["codigo"] for _ in range(3)]
     r = await pide("203.0.113.7")
     assert _codigo(r) == (409, "DEMASIADOS_CODIGOS")
-    assert "sin el wifi" in r.json()["error"]["mensaje"]
+    assert "otra conexión (wifi o datos)" in r.json()["error"]["mensaje"]
     assert (await pide("203.0.113.8")).status_code == 201  # la de al lado no paga
     # Uno escrito ya no espera, y uno vencido tampoco.
     assert (await lupe.escribir_codigo(codigos[0])).status_code == 200
@@ -623,7 +636,7 @@ async def test_veinte_codigos_sin_escribir_por_bloque_de_redes(
         assert (await pide(f"2001:db8:1:{red:x}::1")).status_code == 201
     r = await pide("2001:db8:1:ffff::1")
     assert _codigo(r) == (409, "DEMASIADOS_CODIGOS")
-    assert "sin el wifi" in r.json()["error"]["mensaje"]
+    assert "otra conexión (wifi o datos)" in r.json()["error"]["mensaje"]
     assert (await pide("2001:db8:2:1::1")).status_code == 201
 
 
@@ -1126,26 +1139,40 @@ async def test_si_cambia_el_correo_se_les_dice_a_todos_los_duenos(escena: Escena
 
 
 @pytest.mark.ac("AC-45.23")
-async def test_cambiarlo_sin_parar_deja_de_hacerlos_sonar_y_el_correo_cambia_igual(
+async def test_cambiarlo_sin_parar_deja_de_hacerlos_sonar_y_el_ultimo_lo_dice(
     escena: Escena,
 ) -> None:
+    """Con una sesión robada: si el décimo no lo dijera, el siguiente cambio pasaría sin que nadie supiera."""
     lupe = escena.lupe
     socio, callado = await escena.otro_en(lupe.rid), await escena.dueno()
+    en_otro = await escena.otro_restaurante(lupe, "El Mezquite")
     n, _ = await lupe.android()
+    uno = "¿No fuiste tú? Revísalo en tu panel: Ajustes."
+    ultimo = (
+        "Cambió muchas veces. En la próxima hora no te avisaremos de otros cambios: "
+        "revísalo en tu panel."
+    )
 
-    async def cambian(quien: Dueno, correo: str) -> int:
-        """Cuántas veces le suena a Lupe."""
+    async def cambian(quien: Dueno, correo: str) -> list[str]:
+        """Qué le llega a Lupe."""
         antes = len(escena.push.a(n))
         r = await escena.cliente.patch(
             f"{ADMIN}/restaurantes/{quien.rid}", json={"email": correo}, headers=quien.cabecera
         )
         assert r.status_code == 200 and r.json()["email"] == correo
-        return len(escena.push.a(n)) - antes
+        return [x["body"] for x in escena.push.a(n)[antes:]]
 
-    assert [await cambian(lupe, f"c{i}@x.example") for i in range(11)] == [1] * 10 + [0]
-    assert await cambian(socio, "del-socio@x.example") == 1  # cada quien gasta lo suyo
+    dichos = [await cambian(lupe, f"c{i}@x.example") for i in range(11)]
+    assert dichos == [[uno]] * 9 + [[ultimo], []]
+    decimo = escena.push.a(n)[-1]
+    assert decimo["title"] == "Cambió el correo de los avisos · La Ceiba"
+    # Gastarlos en un restaurante no calla los de otro, ni los de otra persona en el mismo.
+    assert await cambian(en_otro, "mezquite@x.example") == [uno]
+    assert await cambian(socio, "del-socio@x.example") == [uno]
+    # Ninguno de los que llegan después sustituye al que avisa que ya no se va a avisar.
+    assert [x["tag"] for x in escena.push.a(n)].count(decimo["tag"]) == 1
     await escena.pasan(timedelta(hours=1))
-    assert await cambian(lupe, "otra-vez@x.example") == 1
+    assert await cambian(lupe, "otra-vez@x.example") == [uno]
     # Sin nadie a quien decírselo no gasta nada.
     await cambian(callado, "nuevo@x.example")
     de_callado = select(func.count()).where(IntentoAviso.usuario_id == callado.usuario_id)

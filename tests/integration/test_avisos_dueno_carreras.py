@@ -93,7 +93,11 @@ class Escena:
 
     async def ya_hubo(self, motivo: str, cuantos: int) -> None:
         async with self.mesa.fabrica() as s:
-            s.add_all(IntentoAviso(usuario_id=self.lupe, motivo=motivo) for _ in range(cuantos))
+            de = self.rid if motivo == "correo" else None
+            s.add_all(
+                IntentoAviso(usuario_id=self.lupe, motivo=motivo, restaurante_id=de)
+                for _ in range(cuantos)
+            )
             await s.commit()
 
     def quitar(self, telefono: UUID) -> Que:
