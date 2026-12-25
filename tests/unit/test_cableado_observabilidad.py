@@ -100,7 +100,3 @@ async def test_el_lifespan_instala_el_vigilante_de_g1_en_el_trabajo_periodico(
         assert vigilante.correo_de_carta == "operacion@carta.example"  # sólo el resumen (T-4.29)
         assert trabajo.iniciada
     assert trabajo.detenida
-
-
-def test_roto_a_proposito_en_la_parte_1() -> None:
-    raise AssertionError("T-4.74: roto a proposito en la parte 1")
