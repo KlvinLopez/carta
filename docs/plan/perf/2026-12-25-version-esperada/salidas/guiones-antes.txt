@@ -1,0 +1,5 @@
+CI, Chromium, trabajo 160026418070 (`d457707`): un cambio se ve en menos de 5 s aunque el otro worker, atrasado, conteste todas las lecturas (en su memoria 200, visto true a los 25064 ms, lecturas a los 10, 316, 25010 ms)
+CI, Chromium, trabajo 160026418070 (`d457707`): un cambio que pasó con la app oculta se ve en menos de 5 s al volver, aunque conteste el otro worker, atrasado (en su memoria 200, visto true a los 25045 ms, lecturas a los 3, 21, 332, 25020 ms)
+CI, WebKit, trabajo 160026418211 (`d457707`): un cambio se ve en menos de 5 s aunque el otro worker, atrasado, conteste todas las lecturas (en su memoria 200, visto true a los 25069 ms, lecturas a los 9, 313, 25009 ms)
+CI, WebKit, trabajo 160026418211 (`d457707`): un cambio que pasó con la app oculta se ve en menos de 5 s al volver, aunque conteste el otro worker, atrasado (en su memoria 200, visto true a los 25033 ms, lecturas a los 3, 15, 320, 25016 ms)
+En la sesión, Chromium: L. con el otro worker atrasado, una comanda nueva se ve y suena en menos de 5 s ([las dos lecturas | sólo comandas] [{"enMemoria":200,"ver":25169,"sonar":25171},{"enMemoria":200,"ver":null,"sonar":null}])

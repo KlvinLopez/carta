@@ -365,15 +365,20 @@ async def test_un_fallo_de_lectura_no_tumba_la_linea(
     try:
         await linea.siguiente()
         original = avisos.registro.mesa.lector
+        fallos = 0
 
         async def falla(_: UUID) -> Any:
+            nonlocal fallos
+            fallos += 1
             raise ConnectionError("la base no contesta")
 
+        # La pausa, corta: los dos intentos de este aviso caben en la espera (T-4.87).
+        monkeypatch.setattr(avisos, "PAUSA_TRAS_FALLO_S", 0.05)
         monkeypatch.setattr(avisos.registro.mesa, "lector", falla)
         caplog.set_level(logging.ERROR, logger="asyncio")
         await _alias(http, token, "Sin aviso")
         await linea.nada_en(0.5)
-        assert not linea.terminada
+        assert fallos == 2 and not linea.terminada
         gc.collect()  # una tarea que murió con excepción lo dice al recogerse
         assert "exception was never retrieved" not in caplog.text
         monkeypatch.setattr(avisos.registro.mesa, "lector", original)
@@ -974,6 +979,118 @@ async def test_si_la_relectura_sigue_fallando_se_reintenta_una_sola_vez(
     await esperar(lambda: not registro.mesa._tareas)
     assert lecturas == [False, True, False, True]
     assert all(linea.tomar_fin() is None and linea.tomar_cambio() is None for linea in lineas)
+
+
+@pytest.mark.ac("AC-40.2")
+async def test_si_la_lectura_del_aviso_falla_una_vez_el_cambio_sale_igual(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """T-4.87: nadie vuelve a avisar de ese cambio. Sin otro intento, la pantalla se quedaba con
+    lo de antes hasta el latido (23.5 s, medido por la maestra B el 25 de diciembre de 2026)."""
+    monkeypatch.setattr(avisos, "PAUSA_TRAS_FALLO_S", 0.01)
+    lecturas = 0
+
+    async def lector(_clave: UUID) -> Any:
+        nonlocal lecturas
+        lecturas += 1
+        if lecturas == 1:
+            raise ConnectionError("la base no contesta")
+        return "v2"
+
+    registro = _registro_con(lector)
+    clave = uuid4()
+    linea = _abrir(registro, clave, uuid4())
+    registro.mesa.avisar(clave)
+    await esperar(lambda: not registro.mesa._tareas)
+    assert (lecturas, linea.tomar_cambio(), linea.tomar_fin()) == (2, "v2", None)
+
+
+async def test_si_la_lectura_del_aviso_falla_siempre_hay_un_solo_reintento(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Con la base caída no gira sin fin, y otro aviso empieza su propia cuenta."""
+    monkeypatch.setattr(avisos, "PAUSA_TRAS_FALLO_S", 0.01)
+    lecturas = 0
+
+    async def lector(_clave: UUID) -> Any:
+        nonlocal lecturas
+        lecturas += 1
+        raise ConnectionError("la base no contesta")
+
+    registro = _registro_con(lector)
+    clave = uuid4()
+    linea = _abrir(registro, clave, uuid4())
+    for esperadas in (2, 4):
+        registro.mesa.avisar(clave)
+        await esperar(lambda: not registro.mesa._tareas)
+        assert lecturas == esperadas
+    assert linea.tomar_cambio() is None and linea.tomar_fin() is None
+
+
+@pytest.mark.parametrize(
+    ("aviso_en", "fallan"),
+    [(1, {1, 2}), (2, {1, 3}), (2, {1, 2})],
+    ids=["la-primera", "el-reintento-bueno", "el-reintento-fallido"],
+)
+async def test_el_aviso_que_llega_durante_otra_lectura_estrena_su_reintento(
+    monkeypatch: pytest.MonkeyPatch, aviso_en: int, fallan: set[int]
+) -> None:
+    """Es otro cambio: llegue durante la primera lectura o durante el reintento, salga éste bien o
+    mal, se lee; y si esa lectura falla, todavía le queda un intento."""
+    monkeypatch.setattr(avisos, "PAUSA_TRAS_FALLO_S", 0.01)
+    lecturas = 0
+    clave = uuid4()
+
+    async def lector(_clave: UUID) -> Any:
+        nonlocal lecturas
+        lecturas += 1
+        if lecturas == aviso_en:
+            registro.mesa.avisar(clave)
+        if lecturas in fallan:
+            raise ConnectionError("la base no contesta")
+        return f"v{lecturas}"
+
+    registro = _registro_con(lector)
+    linea = _abrir(registro, clave, uuid4())
+    registro.mesa.avisar(clave)
+    await esperar(lambda: not registro.mesa._tareas)
+    ultima = max(fallan) + 1
+    assert (lecturas, linea.tomar_cambio()) == (ultima, f"v{ultima}")
+
+
+async def test_mientras_espera_para_reintentar_no_retiene_el_turno_de_nadie(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Con un solo turno de lectura, la mesa que falló espera su pausa sin él: el aviso de otra
+    mesa se lee y sale mientras tanto."""
+    en_pausa, seguir = asyncio.Event(), asyncio.Event()
+    dormir = asyncio.sleep
+
+    async def pausa(segundos: float, *args: Any, **kwargs: Any) -> Any:
+        if segundos != avisos.PAUSA_TRAS_FALLO_S:
+            return await dormir(segundos, *args, **kwargs)
+        en_pausa.set()
+        await seguir.wait()
+
+    monkeypatch.setattr(avisos.asyncio, "sleep", pausa)
+    falla, otra = uuid4(), uuid4()
+    turno = asyncio.Semaphore(1)
+
+    async def lector(clave: UUID) -> Any:
+        async with turno:
+            if clave == falla and not seguir.is_set():
+                raise ConnectionError("la base no contesta")
+            return "v2"
+
+    registro = _registro_con(lector)
+    lineas = {clave: _abrir(registro, clave, uuid4()) for clave in (falla, otra)}
+    registro.mesa.avisar(falla)
+    await asyncio.wait_for(en_pausa.wait(), 5)
+    registro.mesa.avisar(otra)
+    await esperar(lambda: lineas[otra].tomar_cambio() == "v2")
+    assert not turno.locked() and lineas[falla].tomar_cambio() is None
+    seguir.set()
+    await esperar(lambda: lineas[falla].tomar_cambio() == "v2")
 
 
 @pytest.mark.ac("AC-40.11")

@@ -1,0 +1,3 @@
+{"etiqueta":"antes","caso":"sin decir qué espera","peticiones":240,"estados":{"304":240},"p50_ms":10.4,"p95_ms":12.7,"cpu_ms_por_peticion":7.9,"leidas_de_la_base":1}
+{"etiqueta":"antes","caso":"con la versión que ya hay","peticiones":240,"estados":{"304":240},"p50_ms":10.1,"p95_ms":11.7,"cpu_ms_por_peticion":7.9,"leidas_de_la_base":0}
+{"etiqueta":"antes","caso":"con una versión inventada cada vez","peticiones":240,"estados":{"304":240},"p50_ms":10.2,"p95_ms":12.7,"cpu_ms_por_peticion":7.9,"leidas_de_la_base":0}

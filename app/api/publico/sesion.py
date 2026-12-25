@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, Header, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.contrato import MAX_IDEMPOTENCY_KEY, RespuestaEventos, respuestas_de_linea
-from app.api.linea import RespuestaLinea
+from app.api.linea import RespuestaLinea, version_esperada
 from app.api.publico import limites
 from app.api.publico.tope import RutaComensal, RutaEntrar
 from app.core import idempotencia
@@ -216,7 +216,8 @@ async def estado_de_sesion(
         # Primera lectura tras cambiarse de mesa: el pase de antes deja de valer (T-4.45).
         await entrada.olvidar_el_cambio(sesion, invitado.anterior, invitado.miembro_id)
         olvidar_anterior(request, invitado)
-    foto = await servicio.estado(sesion, invitado)
+    # La versión que le anunció la línea: si la memoria no la trae, se lee la base (AC-40.2).
+    foto = await servicio.estado(sesion, invitado, esperada=version_esperada(request))
     servicio.exigir_lugar(foto, invitado.miembro_id)  # 403 al retirado, antes del 304 (T-3.8)
     etag = servicio.etag_del_miembro(foto, invitado.miembro_id)
     cabeceras = {"ETag": etag, "Cache-Control": SIN_CACHE}

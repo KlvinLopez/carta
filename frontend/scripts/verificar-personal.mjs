@@ -42,13 +42,16 @@
  *   J. la tarjeta de una mesa se toca entera: su esquina de abajo, fuera del botón con el nombre, también la abre (T-4.69);
  *   K. con cuatro platillos en la orden y uno recién agotado, «Confirmar mi orden» deja el aviso dentro de la ventana y
  *      sin nada encima, en un teléfono de 390×844 (T-4.69, AC-04.4);
- *   L. un clic de ratón en «Mi orden» que coincide con un cambio de su número abre la hoja igual.
+ *   L. con el otro worker 700 ms atrasado (T-4.87, AC-13.4 y AC-40.2), una comanda nueva se ve y suena en menos de 5 s: si
+ *      caen en él las dos lecturas (antes, 25 s) y si cae sólo la de las comandas (antes, hasta el siguiente cambio);
+ *   M. y al volver la red con ese worker atrasado, la comanda que ya se veía ni desaparece (antes, 25 s) ni suena otra vez;
+ *   N. un clic de ratón en «Mi orden» que coincide con un cambio de su número abre la hoja igual.
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
 import {
-  abrirNavegador, ComensalHttp, esperar as espera, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor,
-  secreto, SLUG, unirseEnPantalla, WEBKIT,
+  abrirNavegador, arrancarAtrasada, ATRASO_DEL_AVISO_MS, ComensalHttp, desviarLecturas, enSuMemoria, esperar as espera, esperarA, limpio, pedir,
+  PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, secreto, sinEnterarse, SLUG, unirseEnPantalla, WEBKIT,
 } from './comun.mjs';
 import { vigilarTelefono } from './lo-que-vio.mjs';
 
@@ -56,7 +59,7 @@ const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 12;
+const PASOS = 14;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -432,6 +435,71 @@ async function main() {
     const sigue = await pagina.getByRole('heading', { name: 'Mesas' }).waitFor({ timeout: 8000 }).then(() => true, () => false);
     anotar('D. la baja del aparato con la persona dentro la devuelve al aviso; la otra tablet sigue en las mesas', baja.estado < 300 && vuelve && sinPin && sigue, `baja ${baja.estado}, aviso ${vuelve}, sin PIN ${sinPin}, otra tablet ${sigue}`);
 
+    // L. El otro worker todavía no se enteró. Con la foto del piso ya en su memoria (se le lee una vez antes): si no, leería
+    // la base. Y si no iba atrasado, o no le tocó ninguna lectura que dijera qué versión espera, el paso no probó nada: rojo.
+    const atrasada = await arrancarAtrasada(servidor);
+    await pagina.mouse.click(5, 5); // D recargó la página: sin un toque, el navegador no la deja sonar
+    const tardanzas = [];
+    let ultimoEnPedir;
+    for (const [mesaL, rutas] of [[servidor.mesas()[6], ['/api/v1/op/mesas', '/api/v1/op/comandas']], [servidor.mesas()[7], ['/api/v1/op/comandas']]]) {
+      const pide = await sentar(mesaL);
+      ultimoEnPedir = { mesa: mesaL, pide };
+      await pide.agregar(platillo);
+      const dejar = await desviarLecturas(servidor, pagina, atrasada, rutas);
+      await espera(2000);
+      await enSuMemoria(pagina, atrasada, rutas.at(-1));
+      await espera(400);
+      const sonaba = await pagina.evaluate(() => window.__tonos);
+      const { atrasada: ibaAtrasada, en: t0 } = await sinEnterarse({ pagina, otra: atrasada, ruta: rutas.at(-1), dejar, escribir: () => pide.confirmar() });
+      const tardo = { ver: null, sonar: null };
+      await esperarA(
+        async () => {
+          if (tardo.ver === null && (await tarjeta(mesaL.numero).getByText(/^Comanda lista/).first().isVisible())) tardo.ver = Date.now() - t0;
+          if (tardo.sonar === null && (await pagina.evaluate(() => window.__tonos)) > sonaba) tardo.sonar = Date.now() - t0;
+          return tardo.ver !== null && tardo.sonar !== null;
+        },
+        { plazo: 30_000, paso: 50 },
+      );
+      tardanzas.push({ ibaAtrasada, leTocaron: dejar.cuantas(), ...tardo });
+      await dejar();
+    }
+
+    // M. Vuelve la red con la comanda ya en pantalla y las lecturas cayendo en el atrasado, que contesta con lo de antes.
+    // Es la segunda ronda de la última mesa de L, con la primera ya servida.
+    const { mesa: mesaM, pide: pideM } = ultimoEnPedir;
+    const listaM = tarjeta(mesaM.numero).getByText(/^Comanda lista/).first();
+    const idM = (await salon.mesa(mesaM.numero)).id;
+    const primera = (await salon.http.pedir('GET', '/comandas')).datos.comandas.find((c) => c.mesa_id === idM);
+    for (const paso of ['atender', 'servir']) await salon.http.pedir('POST', `/comandas/${primera.id}/${paso}`);
+    const servidaM = await listaM.waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
+    await pideM.agregar(platillo);
+    const alAtrasado = ['/api/v1/op/mesas', '/api/v1/op/comandas'];
+    await espera(2000);
+    for (const ruta of alAtrasado) await enSuMemoria(pagina, atrasada, ruta);
+    await espera(400);
+    const sonabaM = await pagina.evaluate(() => window.__tonos);
+    // La comanda la lee del que va al día: todavía no se desvía nada.
+    const { atrasada: ibaAtrasadaM, en: confirmadaM } = await sinEnterarse({ pagina, otra: atrasada, ruta: '/api/v1/op/comandas', escribir: () => pideM.confirmar() });
+    const seVioM = await esperarA(() => listaM.isVisible(), { plazo: 5000, paso: 10 }).then(() => Date.now() - confirmadaM, () => null);
+    const dejarM = await desviarLecturas(servidor, pagina, atrasada, alAtrasado);
+    await pagina.evaluate(() => window.dispatchEvent(new Event('online')));
+    const volvioM = Date.now() - confirmadaM;
+    let sinVerseM = 0;
+    while (Date.now() - confirmadaM < 4000) {
+      if (!(await listaM.isVisible())) sinVerseM += 1;
+      await espera(25);
+    }
+    const sonoM = (await pagina.evaluate(() => window.__tonos)) - sonabaM;
+    await dejarM();
+    // Si la red «volvió» cuando el atrasado ya se había enterado, el paso tampoco probó nada.
+    const ejercidoM = ibaAtrasadaM && dejarM.cuantas() > 0 && volvioM < ATRASO_DEL_AVISO_MS - 100;
+    const probadoM = servidaM && seVioM !== null && ejercidoM;
+    anotar('M. al volver la red con el otro worker atrasado, la comanda que ya se veía no desaparece ni suena otra vez', probadoM && sinVerseM === 0 && sonoM === 2, `${ejercidoM ? '' : 'no se ejerció el atraso: '}se vio a los ${seVioM} ms, la red volvió a los ${volvioM} ms, ${sinVerseM} miradas sin verla, ${sonoM} tonos`);
+    await atrasada.detener();
+    const ejercidoL = tardanzas.every((t) => t.ibaAtrasada && t.leTocaron > 0);
+    const aTiempo = (t) => t.ver !== null && t.ver < 5000 && t.sonar !== null && t.sonar < 5000;
+    anotar('L. con el otro worker atrasado, una comanda nueva se ve y suena en menos de 5 s', ejercidoL && tardanzas.every(aTiempo), `${ejercidoL ? '' : 'no se ejerció el atraso: '}[las dos lecturas | sólo comandas] ${JSON.stringify(tardanzas)}`);
+
     // I. «Usar este teléfono»: el dueño, desde su panel, en el teléfono que tiene en la mano.
     const rid = servidor.sql(`select id from restaurante where slug = '${SLUG}'`);
     const pedirEnlace = async () => {
@@ -554,7 +622,7 @@ async function main() {
     if (!resultados.at(-1)) await alFallar();
     alFallar = null;
 
-    // L. Con ratón, el clic no llega si lo que se apretó se recrea antes de soltar: la barra cambia de número con el botón apretado.
+    // N. Con ratón, el clic no llega si lo que se apretó se recrea antes de soltar: la barra cambia de número con el botón apretado.
     {
       await suyo.keyboard.press('Escape');
       const barra = suyo.getByRole('button', { name: /^Mi orden/ });
@@ -570,7 +638,7 @@ async function main() {
       const cambio = await esperarA(async () => (await barra.innerText()) !== antes);
       await suyo.mouse.up();
       const abrio = await suOrden.waitFor({ timeout: 5000 }).then(() => true, () => false);
-      anotar('L. un clic en «Mi orden» que coincide con un cambio de su número abre la hoja igual', Boolean(cambio) && abrio, `cambió: ${Boolean(cambio)}, abrió: ${abrio}`);
+      anotar('N. un clic en «Mi orden» que coincide con un cambio de su número abre la hoja igual', Boolean(cambio) && abrio, `cambió: ${Boolean(cambio)}, abrió: ${abrio}`);
     }
   } catch (error) {
     await alFallar?.();

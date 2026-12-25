@@ -15,7 +15,10 @@ Envuelve `app.main:app` **sin cambiar su comportamiento** y cuenta, en la memori
   comandas o sin foto) y, sin foto, lo último que le pasó: invalidada por un aviso de la base,
   invalidada por una escritura atendida en este worker, vencida, vaciada o nunca guardada; con
   el código de T-4.30, `sin_foto_en_vuelo` si había una lectura de la foto en curso al llegar
-  (`comanda._en_curso`: la espera sin sentencias propias si su generación es la vigente);
+  (`comanda._vuelo`: la espera sin sentencias propias si su generación es la vigente);
+- en la cabecera `X-Carga-Foto` de `GET /op/mesas` y `GET /op/comandas`, a qué hora empezó a leerse
+  la foto con que se contestó (microsegundos del reloj de la máquina, el mismo para todos los
+  workers): los `ETag` no dicen cuál de dos versiones es la más vieja, y esto sí (T-4.87);
 - con el código de T-4.30, cada `comanda._foto_del_piso` por ruta con el mismo estado y su origen
   (`memoria` si no corrió ninguna sentencia: de la memoria o de una lectura en curso).
 
@@ -51,6 +54,7 @@ import app as paquete_app  # noqa: E402
 from app.db.database import engine  # noqa: E402
 from app.main import app as aplicacion  # noqa: E402
 from app.services import avisos, comanda  # noqa: E402
+from app.services import sesion as sesion_mesa  # noqa: E402
 
 CONTADORES: Counter[str] = Counter()
 _RUTA: contextvars.ContextVar[str] = contextvars.ContextVar("carga_ruta", default="fondo")
@@ -58,6 +62,9 @@ _RUTA: contextvars.ContextVar[str] = contextvars.ContextVar("carga_ruta", defaul
 _CAJAS: contextvars.ContextVar[tuple[list[int], ...]] = contextvars.ContextVar(
     "carga_cajas", default=()
 )
+# La hora de la foto del piso con que se contesta la petición en curso (la última que se usó).
+_FOTO: contextvars.ContextVar[list[int] | None] = contextvars.ContextVar("carga_foto", default=None)
+_CON_FOTO = {"GET /op/mesas", "GET /op/comandas"}
 _ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|carga-\d+")
 _CABEZAS = {"SELECT", "WITH", "UPDATE", "INSERT", "DELETE"}
 
@@ -95,8 +102,8 @@ def _envolver_memoria() -> None:
         _ultimo[clave] = "invalidada_por_aviso" if _en_aviso else "invalidada_por_escritura"
         invalidar(clave)
 
-    def guardar_contado(foto: Any, generacion: int, *, vida_maxima: float | None = None) -> None:
-        guardar(foto, generacion, vida_maxima=vida_maxima)
+    def guardar_contado(foto: Any, generacion: int, **resto: Any) -> None:
+        guardar(foto, generacion, **resto)
         clave = foto.restaurante_id
         entrada = memoria._fotos.get(clave)
         if entrada is not None and entrada.foto is foto:
@@ -134,7 +141,8 @@ def _estado_de(clave: UUID) -> str:
     entrada = memoria._fotos.get(clave)
     if entrada is not None and entrada.expira > memoria.reloj():
         return "foto_con_comandas" if "comandas" in entrada.foto.extras else "foto_sin_comandas"
-    if clave in getattr(comanda, "_en_curso", {}):  # sólo existe desde T-4.30
+    vuelo = getattr(comanda, "_vuelo", None)  # desde T-4.87; en T-4.30 era `_en_curso`
+    if clave in (getattr(comanda, "_en_curso", {}) if vuelo is None else vuelo.en_curso):
         return "sin_foto_en_vuelo"
     if entrada is not None:
         return "sin_foto_vencida"
@@ -147,12 +155,12 @@ def _estado_de(clave: UUID) -> str:
 def _envolver_comandas() -> None:
     original: Callable[..., Awaitable[Any]] = comanda.comandas_del_piso
 
-    async def comandas_del_piso(sesion: Any, restaurante_id: UUID) -> Any:
+    async def comandas_del_piso(sesion: Any, restaurante_id: UUID, *pos: Any, **resto: Any) -> Any:
         estado = _estado_de(restaurante_id)
         caja = [0]
         ficha = _CAJAS.set((*_CAJAS.get(), caja))
         try:
-            return await original(sesion, restaurante_id)
+            return await original(sesion, restaurante_id, *pos, **resto)
         finally:
             _CAJAS.reset(ficha)
             origen = "base" if caja[0] else "memoria"
@@ -169,12 +177,18 @@ def _envolver_vuelo() -> None:
         return
     leer = original
 
-    async def foto_del_piso(sesion: Any, restaurante_id: UUID, *, de_la_base: bool) -> Any:
+    async def foto_del_piso(
+        sesion: Any, restaurante_id: UUID, *, de_la_base: bool, **resto: Any
+    ) -> Any:
         estado = "de_la_base" if de_la_base else _estado_de(restaurante_id)
         caja = [0]
         ficha = _CAJAS.set((*_CAJAS.get(), caja))
         try:
-            return await leer(sesion, restaurante_id, de_la_base=de_la_base)
+            leida = await leer(sesion, restaurante_id, de_la_base=de_la_base, **resto)
+            hora = _FOTO.get()
+            if hora is not None:
+                hora[:] = [leida[0].extras.get("carga_empezo", 0)]
+            return leida
         finally:
             _CAJAS.reset(ficha)
             origen = "base" if caja[0] else "memoria"
@@ -188,13 +202,42 @@ def _envolver_foto() -> None:
 
     async def leer_foto(sesion: Any, restaurante_id: UUID) -> Any:
         CONTADORES[f"foto {_RUTA.get()}"] += 1
-        return await original(sesion, restaurante_id)
+        empezo = time.monotonic_ns() // 1000
+        foto = await original(sesion, restaurante_id)
+        foto.extras["carga_empezo"] = empezo
+        return foto
 
     comanda.leer_foto = leer_foto  # type: ignore[assignment]
 
 
+def _envolver_estados() -> None:
+    """`GET /p/sesion` que dice qué versión espera (desde T-4.87): `mesa forzada` es la que fue a
+    la base teniendo este worker una foto vigente, porque no era la esperada."""
+    vuelo = getattr(sesion_mesa, "vuelo_estados", None)
+    if vuelo is None:
+        return
+    original: Callable[..., Awaitable[Any]] = vuelo.foto
+
+    async def foto(sesion: Any, fotos: Any, clave: UUID, *pos: Any, **resto: Any) -> Any:
+        habia = fotos.obtener(clave) is not None
+        leida, propia = await original(sesion, fotos, clave, *pos, **resto)
+        motivo = "memoria" if not propia else "forzada" if habia else "sin_foto"
+        CONTADORES[f"mesa {motivo}"] += 1
+        return leida, propia
+
+    vuelo.foto = foto
+
+
+@event.listens_for(engine.sync_engine, "checkout")
+def _al_tomar_conexion(*_: Any) -> None:
+    """Lo más que este worker tuvo tomado del pool a la vez (`max …` no se suma ni se resta)."""
+    tomadas = engine.sync_engine.pool.checkedout()  # type: ignore[attr-defined]
+    CONTADORES["max conexiones"] = max(CONTADORES["max conexiones"], tomadas)
+
+
 _envolver_memoria()
 _envolver_escucha()
+_envolver_estados()
 _envolver_comandas()
 _envolver_vuelo()
 _envolver_foto()
@@ -207,9 +250,19 @@ async def app(scope: dict[str, Any], receive: Any, send: Any) -> None:
     ruta = _plantilla(scope["method"], scope["path"], scope.get("query_string", b""))
     CONTADORES[f"peticion {ruta}"] += 1
     ficha = _RUTA.set(ruta)
+    hora: list[int] = []
+    ficha_foto = _FOTO.set(hora if ruta in _CON_FOTO else None)
+
+    async def enviar(mensaje: Any) -> None:
+        if mensaje["type"] == "http.response.start" and hora:
+            propia = (b"x-carga-foto", str(hora[0]).encode())
+            mensaje = {**mensaje, "headers": [*mensaje.get("headers", []), propia]}
+        await send(mensaje)
+
     try:
-        await aplicacion(scope, receive, send)
+        await aplicacion(scope, receive, enviar if ruta in _CON_FOTO else send)
     finally:
+        _FOTO.reset(ficha_foto)
         _RUTA.reset(ficha)
 
 

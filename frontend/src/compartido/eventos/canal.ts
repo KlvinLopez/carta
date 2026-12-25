@@ -6,8 +6,16 @@
  *
  * Reglas (ADR-018, puntos 4, 6, 7 y 8; AC-40.2 y AC-40.4 a AC-40.7):
  * - `hola` guarda la ventana de reconexión; `hola`, `cambio` y el latido con versión piden la lectura sólo
- *   si la versión anunciada no es la propia. Si la respuesta no trae la versión anunciada (cayó en otro
- *   worker que aún no procesó el aviso), se repite **una vez** a los 300 ms; lo demás lo corrige el respaldo.
+ *   si la versión anunciada no es la propia, y **la lectura dice cuál espera** (`X-Carta-Version`, T-4.87): si cae
+ *   en otro worker que aún no procesó el aviso, ése lee la base en vez de contestar con su copia de antes. Si aun así
+ *   la respuesta no la trae, se repite **una vez por versión**, entre 300 y 450 ms después; un aviso más nuevo sustituye
+ *   a esa repetición. Los 300 ms son más que los 250 en que el servidor da por buena una copia que no es la esperada
+ *   (`PUERTA_VERSION_S`): por eso la repetición siempre ve lo anunciado, por atrasado que vaya el aviso.
+ * - **Toda lectura que termina se compara con lo último que dijo la línea viva**, no con lo que se anunció al pedirla:
+ *   también la de volver a la app o a la red, y la que volaba cuando llegó un aviso que no pidió nada porque la pantalla
+ *   ya tenía esa versión. Lo que dijo una línea que ya se cerró no cuenta: el `hola` de la siguiente lo vuelve a decir.
+ * - La lectura de volver dice qué versión se ve: no la contesta un worker con algo más viejo. Las demás que no nacen de
+ *   un aviso (respaldo, antes de recrear la línea, modo degradado) no esperan ninguna.
  * - Latido sin versión (`etag: null`): una lectura de respaldo como mucho cada 60 s sin aviso. Con versión:
  *   ninguna (compara y basta). El cliente atiende las dos formas.
  * - **Antes de recrear una línea cerrada lee el estado** (`EventSource` no deja ver el código HTTP): la
@@ -59,7 +67,8 @@ export type Lectura =
 export interface OpcionesCanal {
   /** Ruta de la línea de la audiencia; nunca lleva mesa, sesión ni restaurante (salen del token). */
   ruta: string;
-  leer: (etag: string | null, signal: AbortSignal) => Promise<Lectura>;
+  /** `esperada`: la versión que anunció la línea (va en `X-Carta-Version`); `null` si la lectura no nace de un aviso. */
+  leer: (etag: string | null, signal: AbortSignal, esperada: string | null) => Promise<Lectura>;
   /** Intervalo del modo degradado en ms (por fase de la mesa, o 5 s el personal); `null`: no preguntar. */
   intervaloDegradado: () => number | null;
   /** Por omisión, `new EventSource(ruta)`: mismo origen, la cookie de la audiencia viaja sola. */
@@ -75,6 +84,12 @@ export type ModoCanal = 'linea' | 'conectando' | 'degradado' | 'oculto' | 'deten
 
 export interface Canal {
   readonly modo: ModoCanal;
+  /**
+   * La pantalla leyó por su cuenta (tras una acción) y pintó esta versión (`null`: no es de una sola). Con ella se
+   * compara lo que anuncie la línea y, si no es la última que anunció, se repite una vez como tras cualquier aviso: la
+   * pudo contestar un worker atrasado. Sin decirlo, el latido traería «la misma» y nadie volvería a leer (T-4.87).
+   */
+  pintada(version: string | null): void;
   detener(): void;
 }
 
@@ -83,7 +98,10 @@ export const FALLOS_ANTES_DE_DEGRADAR = 3;
 export const RETROCESO_LINEA_MS = 1000;
 export const REINTENTO_LINEA_DEGRADADO_MS = 60_000;
 export const RESPALDO_MS = 60_000;
+/** Lo mínimo antes de repetir. **Tiene que ser más que `PUERTA_VERSION_S`** del servidor (`app/services/sesion.py`). */
 export const REPETIR_LECTURA_MS = 300;
+/** Y hasta esto más, al azar: los teléfonos de un mismo aviso no repiten todos a la vez. */
+export const REPETIR_LECTURA_AZAR_MS = 150;
 /** Una línea que llevaba más de esto abierta estaba sana: su corte cuenta como corte masivo. */
 export const LINEA_SANA_MS = 30_000;
 /** El servidor cierra cada línea entre 8 y 12 min (AC-40.4): ese corte lo reconecta el navegador. */
@@ -169,6 +187,10 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
 
   let parado = false;
   let etag: string | null = null;
+  /** La última versión que dijo la línea viva (`hola`, `cambio` o latido); se olvida al cerrarse: ya no dice nada. */
+  let ultimaAnunciada: string | null = null;
+  /** La versión por la que ya salió la repetición: no hay otra por ella hasta un aviso nuevo o hasta volver. */
+  let yaRepetida: string | null = null;
   let fuente: FuenteEventos | null = null;
   /** Hora del último `hola` de la línea actual (`null`: aún no habló). */
   let holaEn: number | null = null;
@@ -189,7 +211,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
    * puede ser justo la mesa que se cerró.
    */
   let lecturaDeVuelta = false;
-  let siguiente: { anunciado: string | null; repetida: boolean; despues: ((r: Lectura) => void)[] } | null = null;
+  let siguiente: { anunciado: string | null; deVuelta: boolean; despues: ((r: Lectura) => void)[] } | null = null;
 
   let tLinea: Temporizador;
   let tSondeo: Temporizador;
@@ -229,6 +251,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     }
     holaEn = null;
     nativa = false;
+    ultimaAnunciada = null;
   }
 
   function apagar() {
@@ -241,7 +264,29 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
 
   // ---- Lecturas: una a la vez; lo pedido mientras tanto se junta en una sola lectura siguiente. ----
 
-  function pedirLectura(anunciado: string | null = null, despues?: (r: Lectura) => void, repetida = false) {
+  function olvidarRepeticion() {
+    clearTimeout(tRepetir);
+    tRepetir = undefined;
+  }
+
+  /**
+   * Lo pintado no es la versión anunciada (AC-40.2): otro worker aún no procesó el aviso. Una vez más por versión. Oculta
+   * o detenida no hay nada anunciado: `cerrarLinea` lo olvidó.
+   */
+  function repetirSiFalta(anunciado: string | null) {
+    if (anunciado === null || anunciado === yaRepetida || mismaVersion(etag, anunciado)) return;
+    olvidarRepeticion();
+    // Los ETag no se ordenan: si trajo una más nueva, la repetición sobra, pero es una y no se pierde nada.
+    tRepetir = setTimeout(() => {
+      tRepetir = undefined;
+      if (mismaVersion(etag, anunciado)) return;
+      yaRepetida = anunciado;
+      pedirLectura(anunciado);
+    }, REPETIR_LECTURA_MS + Math.floor(azar() * REPETIR_LECTURA_AZAR_MS));
+  }
+
+  /** `deVuelta`: la de volver a la app o a la red, que dice qué versión se ve para no pintar algo más viejo. */
+  function pedirLectura(anunciado: string | null = null, despues?: (r: Lectura) => void, deVuelta = false) {
     if (parado || oculto()) return;
     if (lectura) {
       if (anunciado === null && despues && siguiente === null) {
@@ -249,24 +294,22 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
         lectura.despues.push(despues);
         return;
       }
-      siguiente ??= { anunciado: null, repetida, despues: [] };
+      siguiente ??= { anunciado: null, deVuelta: false, despues: [] };
+      siguiente.deVuelta ||= deVuelta;
       if (anunciado !== null) {
+        olvidarRepeticion(); // la de una versión anterior saltaría con ésta en vuelo y ocuparía su sitio
         siguiente.anunciado = anunciado;
-        siguiente.repetida = repetida;
       }
       if (despues) siguiente.despues.push(despues);
       return;
     }
-    void correr(anunciado, despues ? [despues] : [], repetida);
+    void correr(anunciado, despues ? [despues] : [], deVuelta);
   }
 
-  async function correr(anunciado: string | null, despues: ((r: Lectura) => void)[], repetida: boolean): Promise<void> {
+  async function correr(anunciado: string | null, despues: ((r: Lectura) => void)[], deVuelta: boolean): Promise<void> {
     // Sólo una lectura por una versión anunciada sustituye la repetición pendiente: una de respaldo o de vuelta que
     // caiga en el worker atrasado no debe hacer perder la versión anunciada (la repetición mira lo que haya al saltar).
-    if (anunciado !== null) {
-      clearTimeout(tRepetir);
-      tRepetir = undefined;
-    }
+    if (anunciado !== null) olvidarRepeticion();
     clearTimeout(tReleer);
     tReleer = undefined;
     const mia: LecturaEnCurso = { control: new AbortController(), despues };
@@ -274,14 +317,14 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     const enviado = etag;
     let r: Lectura;
     try {
-      r = await op.leer(enviado, mia.control.signal);
+      r = await op.leer(enviado, mia.control.signal, anunciado ?? (deVuelta ? enviado : null));
     } catch {
       r = { tipo: 'fallo', reintentarEnS: null };
     }
     if (lectura !== mia || parado) return; // se ocultó o se detuvo mientras tanto
     lectura = null;
     if (r.tipo === 'otra_vez') {
-      void correr(anunciado, mia.despues, repetida);
+      void correr(anunciado, mia.despues, deVuelta);
       return;
     }
     if (r.tipo === 'detenida') {
@@ -294,14 +337,9 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       ultimaOkEn = ahora();
       fallosLectura = 0;
       esperaPedidaMs = 0;
-      if (anunciado !== null && !mismaVersion(etag, anunciado) && !repetida) {
-        // La respuesta no trae la versión anunciada (brief y AC-40.2): otro worker aún no procesó el aviso. Una vez
-        // más. Los ETag no se ordenan: si trajo una más nueva, la repetición sobra, pero es una y no se pierde nada.
-        tRepetir = setTimeout(() => {
-          tRepetir = undefined;
-          if (!mismaVersion(etag, anunciado)) pedirLectura(anunciado, undefined, true);
-        }, REPETIR_LECTURA_MS);
-      }
+      // Con lo último que dijo la línea, no con lo que se anunció al pedirla: un aviso que llegó mientras volaba no pidió
+      // nada si la pantalla ya tenía esa versión (`pintada`), y ésta pudo acabar de quitársela (T-4.87).
+      repetirSiFalta(ultimaAnunciada ?? anunciado);
     } else {
       fallosLectura += 1;
       esperaPedidaMs = r.reintentarEnS ? r.reintentarEnS * 1000 : 0;
@@ -309,7 +347,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       if (!degradado) {
         tReleer = setTimeout(() => {
           tReleer = undefined;
-          if (!degradado) pedirLectura();
+          if (!degradado) pedirLectura(anunciado, undefined, deVuelta); // lo que esperaba no se pierde porque falló
         }, esperaTrasFallo());
       }
     }
@@ -318,7 +356,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     if (siguiente && !parado && !oculto()) {
       const s = siguiente;
       siguiente = null;
-      void correr(s.anunciado, s.despues, s.repetida);
+      void correr(s.anunciado, s.despues, s.deVuelta);
     }
   }
 
@@ -358,7 +396,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       if (m) fn(m);
     };
     f.addEventListener('hola', deEsta((m) => alHola(m as Hola), 'hola'));
-    f.addEventListener('cambio', deEsta((m) => anunciar(m.evento === 'cambio' ? m.etag : null), 'cambio'));
+    f.addEventListener('cambio', deEsta((m) => alCambio(m as Cambio), 'cambio'));
     f.addEventListener('latido', deEsta((m) => alLatido(m as Latido), 'latido'));
     f.addEventListener('fin', deEsta((m) => alFin(m as Fin), 'fin'));
     f.addEventListener('error', () => {
@@ -375,8 +413,17 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     }, PLAZO_HOLA_MS);
   }
 
-  function anunciar(anunciado: string | null) {
-    if (anunciado !== null && !mismaVersion(anunciado, etag)) pedirLectura(anunciado);
+  function anunciar(anunciado: string, aunqueSeaLaPropia = false) {
+    ultimaAnunciada = anunciado;
+    if (aunqueSeaLaPropia || !mismaVersion(anunciado, etag)) pedirLectura(anunciado);
+  }
+
+  function alCambio(m: Cambio) {
+    // Lo último que dice la línea: la repetición de una versión anterior ya no hace falta, ni si es la que ya se tiene.
+    // Un `hola` o un latido con la versión propia no la quitan: pueden ser de un worker atrasado.
+    olvidarRepeticion();
+    yaRepetida = null; // una versión puede volver (algo que se puso y se quitó): el aviso estrena su repetición
+    anunciar(m.etag);
   }
 
   function alHola(m: Hola) {
@@ -386,6 +433,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     nativa = false;
     lecturaDeVuelta = false;
     reemplazada = false;
+    yaRepetida = null;
     ventanaMs = Math.max(VENTANA_RECONEXION_MINIMA_MS, m.ventana_reconexion_s * 1000);
     if (degradado) {
       // Volvió la línea: se acaba el sondeo.
@@ -397,14 +445,13 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     // Con una lectura fallida pendiente se lee ya: con la misma versión nadie más volvería a pedirla, y la pantalla se
     // quedaría con su aviso de fallo y sus datos viejos aunque la línea esté sana (T-4.56). Con la versión del `hola`: si
     // la respuesta es de un worker atrasado, se repite como cualquier otra.
-    if (fallosLectura > 0) pedirLectura(m.etag);
-    else anunciar(m.etag);
+    anunciar(m.etag, fallosLectura > 0);
     armarRespaldo();
   }
 
   function alLatido(m: Latido) {
     latidoConVersion = m.etag !== null && m.etag !== undefined;
-    if (latidoConVersion) anunciar(m.etag ?? null);
+    if (m.etag) anunciar(m.etag);
   }
 
   function alFin(m: Fin) {
@@ -429,6 +476,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     // Cierre programado del servidor (8–12 min, `retry: 3000`): el navegador reconecta solo, una vez.
     if (f.readyState === FUENTE_CONECTANDO && holaEn !== null && !nativa && ahora() - holaEn >= VIDA_MINIMA_LINEA_MS) {
       nativa = true;
+      ultimaAnunciada = null;
       armarPlazoHola(f);
       return;
     }
@@ -564,9 +612,10 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   }
 
   function mostrar(origen: OrigenVuelta) {
+    yaRepetida = null;
     if (reemplazada && origen !== 'visibilidad') {
       // Tras `reemplazada`, ponerse al día sin pelear la línea: sigue el sondeo y el reintento de 60 s.
-      pedirLectura();
+      pedirLectura(null, undefined, true);
       if (degradado) {
         if (!tSondeo) programarSondeo();
         if (!tLinea) programarReintentoLinea();
@@ -580,7 +629,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     tSondeo = tLinea = undefined;
     degradado = false;
     fallosLinea = 0;
-    pedirLectura();
+    pedirLectura(null, undefined, true);
     if (!fuente) {
       lecturaDeVuelta = true;
       abrirLinea();
@@ -619,6 +668,11 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       if (oculto()) return 'oculto';
       if (degradado) return 'degradado';
       return fuente && holaEn !== null ? 'linea' : 'conectando';
+    },
+    pintada(version) {
+      etag = version;
+      yaRepetida = null;
+      repetirSiFalta(ultimaAnunciada);
     },
     detener,
   };

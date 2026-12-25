@@ -29,6 +29,11 @@ T-3.20) todo worker invalida con el `NOTIFY` de la base y la memoria vive 60 s; 
 caída vuelve a 2 s. La generación por sesión impide guardar una lectura anterior a una
 escritura. `etag_del_miembro` es la única fuente de la versión que ve cada miembro.
 
+**La versión que el teléfono espera** (T-4.87, ADR-018 punto 3): cuando el aviso llegó a un worker
+y la lectura cae en otro que todavía no lo procesó, la foto de la memoria es la de antes y nadie
+la da por mala. Quien lee por un aviso dice qué versión le anunciaron y `Vuelo` decide si la foto
+guardada le sirve o hay que leer la base; ahí está la cuenta que lo garantiza.
+
 **Sin cierre por reloj** (T-3.18, AC-30.2 y AC-30.8): ningún reloj cierra una mesa ni cambia su
 contenido; sólo el personal lo hace. Lo que sí queda es limpieza de lo que el personal ya no puede
 llevar: `cerrar_huerfanas` cierra las sesiones vivas (los cuatro estados de `ESTADOS_VIVOS`) cuya
@@ -45,10 +50,11 @@ import contextlib
 import hashlib
 import json
 import logging
+import math
 import re
 import time
 import unicodedata
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -488,6 +494,9 @@ class FotoEstado:
 class _Entrada:
     foto: Any
     expira: float
+    # Cuándo **empezó** su lectura (`CacheEstados.reloj`): lo confirmado antes de esa hora está en
+    # la foto (T-4.87). Sin el dato, tan vieja como se pueda: nunca pasa por recién leída.
+    empezo: float = -math.inf
 
 
 def etag_del_miembro(foto: FotoEstado, miembro_id: UUID) -> str:
@@ -529,6 +538,11 @@ class CacheEstados[F]:
         """La foto de `sesion_id` si está viva. Lo vencido sale al leerlo (si no, cada worker
         conservaba una foto, con sus `extras`, por clave leída desde el último `vaciar`), y una
         foto que no es de esa clave nunca sale (revisión de T-4.4, B1: defensa en profundidad)."""
+        viva = self.obtener_con_hora(sesion_id)
+        return None if viva is None else viva[0]
+
+    def obtener_con_hora(self, sesion_id: UUID) -> tuple[F, float] | None:
+        """Como `obtener`, con la hora en que empezó la lectura de esa foto (`Vuelo`)."""
         entrada = self._fotos.get(sesion_id)
         if entrada is None:
             return None
@@ -536,17 +550,29 @@ class CacheEstados[F]:
             del self._fotos[sesion_id]
             return None
         foto: F = entrada.foto
-        return foto
+        return foto, entrada.empezo
 
     def generacion(self, sesion_id: UUID) -> int:
         return self._generaciones.get(sesion_id, self._piso)
 
-    def guardar(self, foto: F, generacion: int, *, vida_maxima: float | None = None) -> None:
+    def guardar(
+        self,
+        foto: F,
+        generacion: int,
+        *,
+        vida_maxima: float | None = None,
+        empezo: float = -math.inf,
+    ) -> None:
         """Descarta la foto si hubo una escritura (o un `vaciar`) desde que se tomó
-        `generacion`. Lleno, suelta primero lo vencido y después lo más antiguo. Con
-        `vida_maxima`, la foto vive como mucho eso (nunca más que `vida`)."""
+        `generacion`, y también si la guardada **empezó** a leerse después (T-4.87): con dos
+        lecturas a la vez, la que empezó antes y termina al final no pisa a la más nueva. Lleno,
+        suelta primero lo vencido y después lo más antiguo. Con `vida_maxima`, la foto vive como
+        mucho eso (nunca más que `vida`)."""
         clave: UUID = getattr(foto, self.clave)
         if generacion != self.generacion(clave):
+            return
+        guardada = self.obtener_con_hora(clave)
+        if guardada is not None and guardada[1] > empezo:
             return
         self._fotos.pop(clave, None)
         if len(self._fotos) >= self.maximo:
@@ -557,7 +583,7 @@ class CacheEstados[F]:
             while len(self._fotos) >= self.maximo:
                 del self._fotos[next(iter(self._fotos))]
         vida = self.vida if vida_maxima is None else max(0.0, min(self.vida, vida_maxima))
-        self._fotos[clave] = _Entrada(foto, self.reloj() + vida)
+        self._fotos[clave] = _Entrada(foto, self.reloj() + vida, empezo)
 
     def invalidar(self, sesion_id: UUID) -> None:
         self._fotos.pop(sesion_id, None)
@@ -577,6 +603,191 @@ class CacheEstados[F]:
 
 
 cache_estados: CacheEstados[FotoEstado] = CacheEstados()
+
+
+# ---------------------------------------------------------------------------
+# Una lectura de la base que sirve a varios (T-4.30, T-4.87)
+# ---------------------------------------------------------------------------
+
+# Si la foto guardada no es la versión que el teléfono espera, vale igual cuando su lectura empezó
+# hace menos de esto; si no, se lee la base (T-4.87). Es a la vez el freno de quien mande una
+# versión inventada en cada lectura: como mucho cuatro lecturas por segundo por mesa o restaurante
+# y worker (medido en 04 §11, fila T-4.87). **Tiene que ser menor que lo que el teléfono espera
+# para repetir** (`REPETIR_LECTURA_MS`, 300 ms en `canal.ts`): los ata
+# `tests/unit/test_version_esperada.py`.
+PUERTA_VERSION_S = 0.25
+
+# Lo más que se espera una lectura ajena (ronda 1 de T-4.30, punto 2) [supuesto de la revisión:
+# holgado frente al p99 en frío de `GET /op/mesas` medido en `docs/plan/perf/2026-12-19-carga-
+# local.md`]. Al vencer, quien esperaba lee la suya y ocupa el sitio de la colgada, así que
+# quien llega después no espera otro plazo entero.
+PLAZO_LECTURA_AJENA_S = 2.0
+
+# Cuántas lecturas ajenas espera una petición (ronda 1 de T-4.30, punto 5): la primera y, si
+# falló, una más (quien ocupó su sitio); después cada quien la suya. Sin esto, cuando la
+# lectura esperada fallaba, todas las que la esperaban releían a la vez.
+ESPERAS_POR_PETICION = 2
+
+
+@dataclass
+class LecturaEnCurso[F]:
+    """Una lectura de la base que otras peticiones del mismo worker pueden esperar (T-4.30):
+    sólo si su generación es la que ellas ven al llegar. `foto` da `None` si la lectura falló
+    (cada quien lee entonces la suya)."""
+
+    generacion: int
+    empezo: float
+    foto: asyncio.Future[F | None]
+
+
+class _Peticion[F]:
+    """Lo que acepta una petición y lo que le queda por esperar lecturas ajenas.
+
+    `al_dia` dice si una foto es la versión que esa petición espera; sin él, sirve cualquiera
+    vigente. `desde` se fija al llegar, antes de cualquier espera."""
+
+    def __init__(self, memoria: CacheEstados[F], al_dia: Callable[[F], bool] | None) -> None:
+        self.quedan = ESPERAS_POR_PETICION
+        self.al_dia = al_dia
+        self.desde = memoria.reloj() - PUERTA_VERSION_S
+
+    def sirve(self, foto: F, empezo: float) -> bool:
+        return self.al_dia is None or empezo > self.desde or self.al_dia(foto)
+
+
+class Vuelo[F]:
+    """Las lecturas en curso de una memoria de este worker: la de una clave sirve a quien la pida
+    mientras se hace. Lo usan el piso (`comanda._foto_del_piso`, toda lectura) y la mesa del
+    comensal (`estado`, sólo cuando la foto guardada no es la versión que espera).
+
+    **La versión esperada** (T-4.87). Un `cambio` llega al teléfono por el worker que ya lo
+    procesó, y su lectura puede caer en otro que todavía no: la memoria de ése tiene la foto de
+    antes y la daría por buena hasta que le llegue el aviso. Con `al_dia`, una foto sirve si es la
+    versión que se espera **o** si su lectura empezó hace menos de `PUERTA_VERSION_S`; si no, se
+    lee la base. Los `ETag` no se ordenan: una foto más nueva que la esperada tampoco coincide, y
+    cuesta como mucho esa lectura.
+
+    La garantía es para la repetición del teléfono. Toda versión que se anuncia la leyó alguien de
+    la base **antes** de anunciarla; el teléfono repite al menos 300 ms después de recibirla, y a
+    quien contesta sólo le sirve una foto que empezó a leerse en los últimos 250 ms. 300 > 250:
+    esa lectura empezó después del anuncio, así que trae lo anunciado o algo más nuevo, por muy
+    atrasado que vaya el aviso en este worker. La primera lectura, pegada al `cambio`, casi siempre
+    acierta ya; sólo falla si la foto de este worker empezó justo antes del cambio.
+
+    Cada petición con una versión que nadie tiene toma su conexión del pool **antes** de volver a
+    mirar si otra ya lee: la lectura se comparte, la conexión no."""
+
+    def __init__(self) -> None:
+        self.en_curso: dict[UUID, LecturaEnCurso[F]] = {}
+
+    def esperable(self, memoria: CacheEstados[F], clave: UUID) -> LecturaEnCurso[F] | None:
+        """La lectura en curso de `clave` si quien llega puede esperarla: la escucha de avisos
+        del worker está sana (con la escucha caída la memoria vive 2 s y ningún aviso de otro
+        worker la invalida: una lectura ajena puede ser anterior a una escritura de otro worker,
+        ronda 1 de T-4.30, punto 3), su generación es la que ve quien llega y es de su mismo
+        bucle."""
+        curso = self.en_curso.get(clave)
+        if (
+            curso is None
+            or memoria.vida <= VIDA_ESTADO_SEGUNDOS
+            or curso.generacion != memoria.generacion(clave)
+            or curso.foto.get_loop() is not asyncio.get_running_loop()
+        ):
+            return None
+        return curso
+
+    async def _sin_leer(
+        self, memoria: CacheEstados[F], clave: UUID, peticion: _Peticion[F]
+    ) -> F | None:
+        """La foto de la memoria o de una lectura ajena que se puede esperar, sin leer; `None` si
+        quien llama tiene que leer. La espera tiene plazo (`PLAZO_LECTURA_AJENA_S`) y protege la
+        lectura ajena: cancelar a quien espera (o vencer su plazo) no la cancela a ella ni a los
+        demás que la esperan. También se espera una que empezó demasiado pronto para servir: así
+        nunca hay dos lecturas a la vez por la versión esperada, y la siguiente sirve a todas."""
+        while True:
+            guardada = memoria.obtener_con_hora(clave)
+            if guardada is not None and peticion.sirve(*guardada):
+                return guardada[0]
+            if peticion.quedan <= 0:
+                return None
+            curso = self.esperable(memoria, clave)
+            if curso is None:
+                return None
+            peticion.quedan -= 1
+            try:
+                foto = await asyncio.wait_for(asyncio.shield(curso.foto), PLAZO_LECTURA_AJENA_S)
+            except TimeoutError:
+                peticion.quedan = 0  # colgada: lee la suya y ocupa su sitio
+                return None
+            if (
+                foto is not None
+                and getattr(foto, memoria.clave) == clave
+                and peticion.sirve(foto, curso.empezo)
+            ):
+                return foto
+            # Falló, se canceló o no sirve: una vuelta más por si otra ya ocupó su sitio.
+
+    async def foto(
+        self,
+        sesion: AsyncSession,
+        memoria: CacheEstados[F],
+        clave: UUID,
+        leer: Callable[[AsyncSession, UUID], Awaitable[F]],
+        *,
+        de_la_base: bool = False,
+        al_dia: Callable[[F], bool] | None = None,
+        vida_maxima: Callable[[F], float | None] = lambda _foto: None,
+    ) -> tuple[F, bool]:
+        """La foto y si la leyó **quien llama** (`True`: recién leída, puede rechazar).
+
+        Sin `de_la_base`, primero la memoria del worker y después una lectura en curso de la misma
+        clave con **la misma generación** que ve quien llega (T-4.30): ninguna escritura ni aviso
+        llegó a este worker desde que esa lectura tomó la suya, así que da lo que la memoria daría
+        al terminar ella. Sólo con la escucha sana; con la memoria sin vida (las pruebas,
+        `tests/conftest.py`) nadie espera a nadie. Si no, lee. Con `al_dia`, además, la foto tiene
+        que servir para la versión esperada (docstring de la clase).
+
+        **Quien lee consigue antes su conexión y sólo después se anuncia** (ronda 1 de T-4.30,
+        punto 1): así nadie espera a quien espera el pool. Antes, el canal
+        (`lector_de_restaurante`, una sesión sin conexión) se anunciaba y hacía cola en el pool
+        mientras las peticiones que ya tenían la suya (`aparato_autorizado`, `personal_actual`)
+        lo esperaban sin soltarla: nadie avanzaba hasta el plazo del pool (5 s) y el 503 alcanzaba
+        a otros restaurantes. Tras la cola vuelve a mirar la memoria y la lectura en curso (pudo
+        pasar tiempo); después toma la generación y la hora **antes** de leer, se anuncia y guarda
+        la foto en la memoria (que la descarta si entretanto hubo un aviso, una escritura o un
+        `vaciar`). No hace `commit()` para soltar la conexión: la función es de todas las rutas y
+        el `commit()` tiene efectos. Tampoco invalida: leer por la versión esperada no tira las
+        lecturas de los demás."""
+        peticion = _Peticion(memoria, al_dia)
+        if not de_la_base:
+            foto = await self._sin_leer(memoria, clave, peticion)
+            if foto is not None:
+                return foto, False
+        await sesion.connection()
+        if not de_la_base:
+            foto = await self._sin_leer(memoria, clave, peticion)
+            if foto is not None:
+                return foto, False
+        generacion, empezo = memoria.generacion(clave), memoria.reloj()
+        propia: LecturaEnCurso[F] = LecturaEnCurso(
+            generacion, empezo, asyncio.get_running_loop().create_future()
+        )
+        self.en_curso[clave] = propia
+        try:
+            leida = await leer(sesion, clave)
+        except BaseException:
+            propia.foto.set_result(None)
+            raise
+        else:
+            propia.foto.set_result(leida)
+        finally:
+            if self.en_curso.get(clave) is propia:
+                del self.en_curso[clave]
+        memoria.guardar(leida, generacion, vida_maxima=vida_maxima(leida), empezo=empezo)
+        return leida, True
+
+
+vuelo_estados: Vuelo[FotoEstado] = Vuelo()
 
 
 async def leer_estado(sesion: AsyncSession, sesion_id: UUID) -> FotoEstado:
@@ -855,21 +1066,41 @@ async def _comandas(sesion: AsyncSession, sesion_id: UUID) -> list[dict[str, Any
     ]
 
 
-async def estado(sesion: AsyncSession, invitado: Invitado) -> FotoEstado:
+async def estado(
+    sesion: AsyncSession, invitado: Invitado, *, esperada: str | None = None
+) -> FotoEstado:
     """La foto de la sesión del invitado: de la memoria si está vigente (2 s, o 60 s con la
     escucha de avisos sana; sin tocar la base), si no de la base. 401 si el miembro no es de esa sesión; 410 si se cerró.
 
     Sólo una foto **recién leída** puede dar 401 (revisión de T-2.1, A1): con N workers, el
     que tiene la foto en memoria no ve a quien acaba de entrar por otro worker; si el miembro
-    no está en la foto de memoria se relee la base una vez y se decide con esa."""
+    no está en la foto de memoria se relee la base una vez y se decide con esa.
+
+    `esperada` es la versión que la línea le anunció (T-4.87): una foto guardada que no la trae
+    sólo vale si es de ahora mismo; si no, se lee la base (`Vuelo`). Quien acaba de ser retirado
+    puede recibir todavía un 200, si comparte la lectura que otro empezó antes de su retiro y el
+    aviso aún no llega a este worker: dura lo que la foto en memoria ya permitía."""
 
     def es_suya(foto: FotoEstado) -> bool:
         return (
             foto.restaurante_id == invitado.restaurante_id and invitado.miembro_id in foto.miembros
         )
 
-    foto = cache_estados.obtener(invitado.sesion_id)
-    if foto is None or not es_suya(foto):  # de la base una sola vez, también al dar 401
+    def al_dia(foto: FotoEstado) -> bool:
+        return es_suya(foto) and coincide_etag(
+            esperada, etag_del_miembro(foto, invitado.miembro_id)
+        )
+
+    foto: FotoEstado | None
+    recien_leida = False
+    if esperada is None:
+        foto = cache_estados.obtener(invitado.sesion_id)
+    else:
+        foto, recien_leida = await vuelo_estados.foto(
+            sesion, cache_estados, invitado.sesion_id, leer_estado, al_dia=al_dia
+        )
+    if foto is None or (not es_suya(foto) and not recien_leida):
+        # De la base una sola vez, también al dar 401.
         foto = await foto_de_sesion(sesion, invitado.sesion_id, de_la_base=True)
     if not es_suya(foto):
         raise credencial_ajena()
@@ -905,9 +1136,9 @@ async def foto_de_sesion(
         foto = cache_estados.obtener(sesion_id)
         if foto is not None:
             return foto
-    generacion = cache_estados.generacion(sesion_id)
+    generacion, empezo = cache_estados.generacion(sesion_id), cache_estados.reloj()
     fresca = await leer_estado(sesion, sesion_id)
-    cache_estados.guardar(fresca, generacion)
+    cache_estados.guardar(fresca, generacion, empezo=empezo)
     return fresca
 
 

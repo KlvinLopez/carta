@@ -33,7 +33,8 @@ Entra en plan mode. Escribe el plan con: archivos que se crean o cambian, prueba
 1. El comando **Verificar** del brief en verde.
 2. `uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run python scripts/pruebas_en_grupos.py` en verde (y `npm --prefix frontend test` si tocaste frontend).
 3. **Antes del primer push de la rama**, `uv run python scripts/escanear_secretos.py arbol`: la CI escanea el historial de todas las ramas, y lo que ya se empujó no se quita sin forzar.
-4. Lee tu diff como si fueras otra persona: ¿qué haría que CI lo rechazara? Arréglalo antes.
+4. **Si te lanzó una maestra, lee sus mensajes (`ReadNotifications`) antes de cada push y antes de una medición larga.** No interrumpen el trabajo: en T-4.87 cinco mensajes esperaron hasta 1 h 45 min, con dos fallos por corregir y la hora a la que se podía medir.
+5. Lee tu diff como si fueras otra persona: ¿qué haría que CI lo rechazara? Arréglalo antes.
 
 ## 5. Cerrar (obligatorio, según el resultado)
 
