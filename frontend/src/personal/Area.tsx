@@ -10,7 +10,6 @@ import { AparatoNoAutorizado } from './AparatoNoAutorizado';
 import { conAparato, MOTIVO_FIN_APARATO } from './aparato';
 import { crearAlerta, type Alerta } from './alerta';
 import { enlazarManifiesto } from './avisos/manifiesto';
-import { soltarSuscripcion } from './avisos/navegador';
 import { crearServicioAvisosPersonal, type ServicioAvisosPersonal } from './avisos/servicio';
 import { TarjetaAvisos } from './avisos/TarjetaAvisos';
 import { useToqueDelAviso } from './avisos/toque';
@@ -21,8 +20,9 @@ import { Entrada } from './Entrada';
 import { Mesas } from './Mesas';
 import { usePagosSinRegistrar } from './pagosSinRegistrar';
 import estilos from './Personal.module.css';
+import { FALTA_AVISAR_QUE_SALISTE, faltaPorAvisar, hayPendiente, useSalidaPendiente } from './salidaPendiente';
 import { crearServicioOp, type ServicioOp } from './servicio';
-import { MOTIVO_FIN, sinRespuesta } from './textos';
+import { MOTIVO_FIN } from './textos';
 import { Turno } from './Turno';
 import { useSonidoSinMovimiento } from './sinMovimiento';
 import { UsarEsteTelefono } from './UsarEsteTelefono';
@@ -60,7 +60,9 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada, aviso
   useEffect(() => () => alerta.soltar(), [alerta]);
   // Se intenta el panel primero: la cookie de 12 h puede seguir vigente. Un 401 manda a la entrada; un 403
   // `APARATO_NO_AUTORIZADO` (de cualquier ruta, o el `fin` de la línea) manda al aviso del aparato, que no es lo mismo.
-  const [dentro, setDentro] = useState(true);
+  // Con un «Salir» que Carta no oyó la cookie sigue viva: aun así se empieza en la entrada.
+  const [dentro, setDentro] = useState(() => !hayPendiente());
+  const salida = useSalidaPendiente(servicioCrudo);
   const [sinAparato, setSinAparato] = useState(false);
   const [motivo, setMotivo] = useState<string | null>(null);
   const [ciclo, setCiclo] = useState(0);
@@ -107,6 +109,9 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada, aviso
     [servicioCrudo],
   );
 
+  const { alEntrar } = salida;
+  const servicioDeEntrada = useMemo<ServicioOp>(() => ({ ...servicio, entrar: (...de) => alEntrar(() => servicio.entrar(...de)) }), [servicio, alEntrar]);
+
   const salir = useCallback((texto: string | null) => {
     setMotivo(texto);
     setDentro(false);
@@ -140,9 +145,10 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada, aviso
   if (!dentro) {
     return (
       <Entrada
-        servicio={servicio}
+        servicio={servicioDeEntrada}
         slug={slug}
         motivo={motivo}
+        pendiente={salida.pendiente ? FALTA_AVISAR_QUE_SALISTE : null}
         onEntrar={() => {
           setMotivo(null);
           setCiclo((c) => c + 1);
@@ -151,7 +157,7 @@ export function AppPersonal({ servicio: servicioCrudo, alerta: alertaDada, aviso
       />
     );
   }
-  return <Panel key={ciclo} slug={slug} servicio={servicio} avisos={avisos} alerta={alerta} onSalir={salir} onSinAparato={alSinAparato} />;
+  return <Panel key={ciclo} slug={slug} servicio={servicio} avisos={avisos} alerta={alerta} onSalir={salir} onSinAparato={alSinAparato} onSalidaSinAvisar={salida.anotar} />;
 }
 
 type Pestana = 'mesas' | 'turno';
@@ -163,9 +169,10 @@ interface PropsPanel {
   alerta: Alerta;
   onSalir: (motivo: string | null) => void;
   onSinAparato: () => void;
+  onSalidaSinAvisar: () => void;
 }
 
-function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinAparato }: PropsPanel) {
+function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinAparato, onSalidaSinAvisar }: PropsPanel) {
   const [pestana, setPestana] = useState<Pestana>('mesas');
   const [agotado, setAgotado] = useState(false);
   const alFin = useCallback((m: string) => (m === MOTIVO_FIN_APARATO ? onSinAparato() : onSalir(MOTIVO_FIN[m] ?? null)), [onSalir, onSinAparato]);
@@ -195,9 +202,8 @@ function Panel({ slug, servicio, avisos: servicioAvisos, alerta, onSalir, onSinA
     try {
       await servicio.salir();
     } catch (error) {
-      // Sin red la cookie sigue viva: aun así se vuelve a la entrada; vence sola a las 12 h.
-      // Carta no supo que salió y le seguiría avisando hasta entonces: se suelta la suscripción (AC-45.32).
-      if (sinRespuesta(error)) void soltarSuscripcion();
+      // Aun así se vuelve a la entrada. Si Carta no contestó, se repite solo (`salidaPendiente.ts`).
+      if (faltaPorAvisar(error)) onSalidaSinAvisar();
     }
     onSalir(null);
   }

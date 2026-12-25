@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { aBytes } from '../../avisos/navegador';
 import { CAMBIALO_EN_LOS_AJUSTES } from '../../avisos/textos';
 import { ErrorApi, ESTADO_SIN_RED } from '../../compartido/http';
 import { DESTINO, navegadorDeAvisos, UA, type NavegadorFalso, type Opciones } from '../../mocks/navegadorDeAvisos';
@@ -102,6 +103,16 @@ describe('«Activar avisos» (AC-45.35)', () => {
       'suscribir',
     ]);
     expect(avisos.servicio.activar).toHaveBeenCalledWith({ destino: DESTINO, p256dh: 'p'.repeat(87), auth: 'a'.repeat(22) });
+  });
+
+  // @ac AC-45.35
+  it('tras cambiar Carta de llave, activar da de baja la suscripción de antes y estrena una con la nueva', async () => {
+    // El servidor compara la huella de la llave y contesta que no recibe: la pantalla ofrece activar, nunca «te avisa».
+    const { u, navegador: n } = await montar({ navegadorCon: { suscrito: true, permiso: 'granted' } });
+    await u.click(await activar());
+    await screen.findByText('Este aparato te avisa');
+    expect(n.hechos.filter((h) => !h.startsWith('registrar:'))).toEqual([`baja:${DESTINO}`, 'suscribir']);
+    expect(n.registro.pushManager.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: aBytes(LLAVE) });
   });
 
   // @ac AC-45.35
@@ -301,20 +312,6 @@ describe('un aparato que ya recibe', () => {
     await entrarConPin(u, 'Luis Ortega', PIN_SIMULADO);
     expect(await screen.findByText('Este aparato te avisa')).toBeInTheDocument();
     expect(avisos.servicio.activar).not.toHaveBeenCalled();
-  });
-});
-
-describe('«Salir» sin red (AC-45.32)', () => {
-  // @ac AC-45.35
-  it('Carta no lo supo: se suelta la suscripción, para que no le siga sonando', async () => {
-    const avisos = avisosFalsos();
-    avisos.ponerActivado(DESTINO);
-    const { u, op, navegador: n } = await montar({ avisos, navegadorCon: { suscrito: true, permiso: 'granted' } });
-    await screen.findByText('Este aparato te avisa');
-    vi.spyOn(op.servicio, 'salir').mockRejectedValueOnce(error(ESTADO_SIN_RED, 'SIN_RED'));
-    await u.click(screen.getByRole('button', { name: 'Salir' }));
-    await screen.findByRole('heading', { name: '¿Quién eres?' });
-    await waitFor(() => expect(n.hechos).toContain(`baja:${DESTINO}`));
   });
 });
 

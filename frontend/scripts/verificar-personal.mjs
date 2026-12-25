@@ -182,13 +182,29 @@ async function avisosEnElAparato(mesa) {
     await pagina.getByRole('button', { name: 'Mandar una de prueba' }).click();
     const leLlega = await se(envioA(telefono));
 
+    // «Salir» sin red: Carta no se entera y la entrada lo dice; al volver la red se manda solo (AC-45.32).
+    const falta = pagina.getByText('Falta avisar a Carta que saliste.');
+    await contexto.setOffline(true);
+    await pagina.getByRole('button', { name: 'Salir', exact: true }).click();
+    const loDice = (await se(falta.waitFor())) && sesionAbierta() === 'Chema';
+    await contexto.setOffline(false);
+    const salioSolo =
+      loDice &&
+      (await esperarA(() => sesionAbierta() === 'nadie', { plazo: 10_000 })) &&
+      (await se(falta.waitFor({ state: 'detached' }))) &&
+      suscripciones() === '1' &&
+      (await pagina.evaluate(estaSuscrito));
+    await pagina.goto(APP);
+    await conPin('Marisol');
+    await teAvisa.waitFor();
+
     await pagina.getByRole('button', { name: 'Quitar', exact: true }).click();
     const quitado = (await se(activarBoton.waitFor())) && suscripciones() === '0' && !(await pagina.evaluate(estaSuscrito));
     const sinVetos = (await pagina.evaluate(() => window.__vetado)).length === 0;
 
-    const pasos = { alCargar, conSuManifiesto, laCartaElSuyo, activado, enseña, sustituye, conLaApp, sinLaApp, salio, pidePin, despuesLaMesa, sinActivar, leLlega, quitado, sinVetos };
+    const pasos = { alCargar, conSuManifiesto, laCartaElSuyo, activado, enseña, sustituye, conLaApp, sinLaApp, salio, pidePin, despuesLaMesa, sinActivar, leLlega, salioSolo, quitado, sinVetos };
     const fallaron = Object.keys(pasos).filter((k) => !pasos[k]);
-    anotar('J. avisos en el aparato: permiso sólo al tocar, enseñar, sustituir, tocar, salir, entrar otra persona y quitar', fallaron.length === 0, `falló: ${fallaron.join(', ')}`);
+    anotar('J. avisos en el aparato: permiso sólo al tocar, enseñar, sustituir, tocar, salir (también sin red), entrar otra persona y quitar', fallaron.length === 0, `falló: ${fallaron.join(', ')}`);
   } finally {
     await navegador.close();
   }

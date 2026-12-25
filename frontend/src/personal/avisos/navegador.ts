@@ -21,15 +21,6 @@ export async function suscripcionDelPersonal(): Promise<PushSubscription | null>
   return registro.pushManager.getSubscription();
 }
 
-/** Deja este navegador sin suscripción. Nunca lanza: sin ella no le llega nada, sepa Carta lo que sepa. */
-export async function soltarSuscripcion(): Promise<void> {
-  try {
-    await (await suscripcionDelPersonal())?.unsubscribe();
-  } catch {
-    // El navegador no puede avisar o no dejó quitarla: no hay más que hacer desde aquí.
-  }
-}
-
 /** Activar siempre estrena suscripción: la de antes pudo dejar de recibir sin que nadie lo dijera. */
 export async function suscribirAlPersonal(llave: string): Promise<PushSubscription> {
   const fabrica = (globalThis as { trustedTypes?: Parameters<typeof direccionDelWorker>[0] }).trustedTypes;

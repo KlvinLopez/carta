@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Avatar, Boton, Sacudida, Tarjeta } from '../compartido/componentes';
 import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
@@ -15,13 +15,20 @@ interface Props {
   slug: string;
   /** Por qué se volvió aquí (baja, PIN cambiado, cookie vencida). */
   motivo?: string | null;
+  /** Lo que falta por mandar y se repite solo (un «Salir» sin red). Se ve en los tres momentos de la entrada. */
+  pendiente?: string | null;
   onEntrar: (sesion: SesionPersonal) => void;
 }
 
 type Lista = { fase: 'cargando' } | { fase: 'lista'; datos: PersonalDelRestaurante } | { fase: 'error'; mensaje: string };
 
 /** `/staff/:slug`: los nombres activos y el teclado de PIN de 4 a 6 dígitos (AC-26.1). */
-export function Entrada({ servicio, slug, motivo = null, onEntrar }: Props) {
+export function Entrada({ servicio, slug, motivo = null, pendiente = null, onEntrar }: Props) {
+  const notaPendiente = pendiente && (
+    <p className={estilos.aviso} role="status">
+      {pendiente}
+    </p>
+  );
   const [lista, setLista] = useState<Lista>({ fase: 'cargando' });
   const [persona, setPersona] = useState<PersonaParaEntrar | null>(null);
   const [intento, setIntento] = useState(0);
@@ -59,6 +66,7 @@ export function Entrada({ servicio, slug, motivo = null, onEntrar }: Props) {
             {lista.mensaje}
           </p>
         </header>
+        {notaPendiente}
         <Boton ancho onClick={() => setIntento((n) => n + 1)}>
           Volver a intentar
         </Boton>
@@ -73,6 +81,7 @@ export function Entrada({ servicio, slug, motivo = null, onEntrar }: Props) {
         slug={slug}
         persona={persona}
         restaurante={lista.datos.restaurante_nombre}
+        nota={notaPendiente}
         onVolver={() => setPersona(null)}
         onEntrar={onEntrar}
       />
@@ -92,6 +101,7 @@ export function Entrada({ servicio, slug, motivo = null, onEntrar }: Props) {
           {motivo}
         </p>
       )}
+      {notaPendiente}
       {lista.datos.personas.length === 0 ? (
         <p className={estilos.vacio}>Todavía no hay personal registrado. Pídele al dueño que te dé de alta.</p>
       ) : (
@@ -115,6 +125,7 @@ interface PropsPin {
   slug: string;
   persona: PersonaParaEntrar;
   restaurante: string;
+  nota: ReactNode;
   onVolver: () => void;
   onEntrar: (sesion: SesionPersonal) => void;
 }
@@ -133,7 +144,7 @@ function mensajeDeError(error: unknown): string {
   return 'No pudimos entrar. Inténtalo de nuevo en un momento.';
 }
 
-function TecladoPin({ servicio, slug, persona, restaurante, onVolver, onEntrar }: PropsPin) {
+function TecladoPin({ servicio, slug, persona, restaurante, nota, onVolver, onEntrar }: PropsPin) {
   // El PIN vive sólo en este estado: nunca en el almacenamiento, la URL ni un log.
   const [pin, setPin] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -195,6 +206,7 @@ function TecladoPin({ servicio, slug, persona, restaurante, onVolver, onEntrar }
           <h1 className={e.titulo}>Hola, {persona.nombre}</h1>
           <p className={e.texto}>Teclea tu PIN de 4 a 6 dígitos.</p>
         </header>
+        {nota}
         {/* PIN equivocado: los puntos se sacuden; el mensaje en rojo es lo que lo dice (también con movimiento reducido). */}
         <Sacudida intentos={fallos}>
           <div className={estilos.puntos} role="img" aria-label={`${pin.length} dígitos tecleados`}>
