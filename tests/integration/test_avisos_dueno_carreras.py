@@ -82,6 +82,24 @@ class Escena:
             s, self.mensajero.llave, usuario_id=self.lupe, telefono_id=telefono, numero=numero
         )
 
+    def probar(self, telefono: UUID) -> Que:
+        return lambda s: t.mandar_prueba(
+            s,
+            self.mensajero,
+            usuario_id=self.lupe,
+            restaurante_id=self.rid,
+            telefono_id=telefono,
+        )
+
+    async def ya_hubo(self, motivo: str, cuantos: int) -> None:
+        async with self.mesa.fabrica() as s:
+            de = self.rid if motivo == "correo" else None
+            s.add_all(
+                IntentoAviso(usuario_id=self.lupe, motivo=motivo, restaurante_id=de)
+                for _ in range(cuantos)
+            )
+            await s.commit()
+
     def quitar(self, telefono: UUID) -> Que:
         return lambda s: t.quitar(s, self.mensajero, usuario_id=self.lupe, telefono_id=telefono)
 
@@ -215,12 +233,35 @@ async def test_los_codigos_escritos_a_la_vez_se_cuentan_todos(
     escena: Escena, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     e = escena
-    async with e.mesa.fabrica() as s:
-        s.add_all([IntentoAviso(usuario_id=e.lupe, motivo="codigo") for _ in range(9)])
-        await s.commit()
+    await e.ya_hubo("codigo", 9)
     malo = e.escribir_codigo("AAAA-AAAA")
     respuestas = await _en_orden(e, monkeypatch, malo, malo)
     assert [_codigo(r) for r in respuestas] == ["CODIGO_NO_VALIDO", "DEMASIADOS_INTENTOS"]
+
+
+async def test_dos_pruebas_a_la_vez_no_pasan_de_veinte(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    e = escena
+    [telefono] = await e.conecta(1)
+    await e.ya_hubo("prueba", 19)
+    respuestas = await _en_orden(e, monkeypatch, e.probar(telefono), e.probar(telefono))
+    assert [_codigo(r) for r in respuestas] == [None, "DEMASIADOS_INTENTOS"]
+    assert len(e.push.llegaron) == 1
+
+
+async def test_dos_cambios_de_correo_a_la_vez_no_pasan_de_diez(
+    escena: Escena, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    e = escena
+    await e.conecta(1)
+    await e.ya_hubo("correo", 9)
+
+    def cambio(s: AsyncSession) -> Coroutine[Any, Any, None]:
+        return t.avisar_del_correo(s, e.mensajero, restaurante_id=e.rid, lo_cambio=e.lupe)
+
+    await _en_orden(e, monkeypatch, cambio, cambio)
+    assert len(e.push.llegaron) == 1
 
 
 async def test_dos_que_confirman_a_la_vez_no_pasan_de_cinco(

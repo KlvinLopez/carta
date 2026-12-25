@@ -1247,8 +1247,30 @@ CASOS_CHECK = {
         "llave_huella, numero_intentos, vence_en) VALUES (:usuario, 'iphone', 'd', repeat('a', 64), "
         "'p', 'a', repeat('b', 64), 4, now())"
     ),
+    "intentos del número en menos uno": (
+        "INSERT INTO suscripcion_aviso (usuario_id, clase, destino, destino_huella, p256dh, auth, "
+        "llave_huella, numero_intentos, vence_en) VALUES (:usuario, 'iphone', 'd', repeat('a', 64), "
+        "'p', 'a', repeat('b', 64), -1, now())"
+    ),
+    "número de un teléfono sin persona": (
+        "INSERT INTO suscripcion_aviso (clase, destino, destino_huella, p256dh, auth, llave_huella, "
+        "codigo_huella, numero_huella, vence_en) VALUES ('iphone', 'd', repeat('a', 64), 'p', 'a', "
+        "repeat('b', 64), repeat('c', 64), repeat('d', 64), now())"
+    ),
+    "teléfono con su red en lugar de la huella": (
+        "INSERT INTO suscripcion_aviso (clase, destino, destino_huella, p256dh, auth, llave_huella, "
+        "codigo_huella, bloque_huella, vence_en) VALUES ('iphone', 'd', repeat('a', 64), 'p', 'a', "
+        "repeat('b', 64), repeat('c', 64), '2001:db8:1::/48', now())"
+    ),
     "intento_aviso.motivo fuera de la lista": (
         "INSERT INTO intento_aviso (usuario_id, motivo) VALUES (:usuario, 'numero')"
+    ),
+    "cambio de correo sin decir de qué restaurante": (
+        "INSERT INTO intento_aviso (usuario_id, motivo) VALUES (:usuario, 'correo')"
+    ),
+    "prueba de un restaurante": (
+        "INSERT INTO intento_aviso (usuario_id, motivo, restaurante_id) "
+        "VALUES (:usuario, 'prueba', :restaurante)"
     ),
     "permiso fuera de la lista": (
         "INSERT INTO permiso_rol (restaurante_id, rol, permiso, permitido) "

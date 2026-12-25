@@ -8,8 +8,12 @@ es **el único sitio que decide si Carta puede llamar ahí**, y se llama al guar
 Admite `https`, sin puerto, usuario ni fragmento, en uno de los tres servicios, y sólo en la forma exacta en
 que la escribe un navegador: con mayúsculas, un punto al final, un puerto o un nombre internacional no pasa,
 y así la que se comprueba y la que se usa son la misma. Se manda con el certificado comprobado, sin seguir
-redirecciones, sin el proxy del entorno y con `PLAZO_S` para todo: si el nombre se resolviera a otro sitio,
-ahí no hay certificado de ese servicio y la petición no llega a salir.
+redirecciones, sin el proxy del entorno y con `PLAZO_S` para todo. El nombre se resuelve aquí
+(`direcciones_de`): Carta sólo abre conexión a una IPv4 pública, y si ahí no hay certificado de ese servicio
+la petición no llega a salir.
+
+**Un servicio lento no estorba a los otros:** cada uno tiene su cliente, sus conexiones y sus hilos para el
+DNS, que nunca es el ejecutor de asyncio (lo comparten la base y lo demás del proceso).
 
 **La dirección es un secreto** (RFC 8030 §8.3). No sale en ningún `repr` ni en ninguna excepción, y `enviar`
 no lanza: contesta un `Resultado`, que lleva como mucho el nombre del tipo de fallo. El registro de `httpx`
@@ -27,11 +31,15 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import re
+import socket
+import ssl
 import time
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -51,6 +59,12 @@ ESPERA_SIN_DECIR_S = 300  # [supuesto] un 429 sin `Retry-After`: hasta la revisi
 CARGA_MAXIMA = 3993  # 4,096 menos la cabecera (86), el separador (1) y la marca (16): RFC 8291 §4
 _REGISTRO = 4096
 _LEER_COMO_MUCHO = 1024  # de la respuesta sólo importa el estado
+HILOS_DNS = 2  # [supuesto] por servicio: uno que no contesta deja ocupado el suyo hasta que el sistema se rinde
+ESPERA_DNS_S = 1.0  # [supuesto] si no contesta y hay direcciones de hace poco, se usan ésas
+DIRECCIONES_VALEN_S = 600  # [supuesto] dos revisiones de comandas (ADR-025 §3)
+NOMBRES_EN_MEMORIA = 32  # como las firmas
+CONEXIONES = 20  # [supuesto] por servicio
+_DIRECCIONES_POR_ENVIO = 2  # si la primera no contesta, otra
 
 
 class Servicio(StrEnum):
@@ -83,17 +97,23 @@ _DE_APPLE = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+push\.apple\.com"
 _FORMA = re.compile(r"https://([a-z0-9.-]+)/(?:[A-Za-z0-9!$&'()*+,./:;=?@_~-]|%[0-9A-Fa-f]{2})+")
 
 
-# Sobrar es inocuo: en un texto se tacha todo lo que siga al nombre de uno de los tres, con o sin `https://`.
-_EN_UN_TEXTO = re.compile(
-    r"(?i)[^\s\"'<>(]*(?:"
-    + "|".join(re.escape(n) for n in (*_POR_NOMBRE, "push.apple.com"))
-    + r")[^\s\"'<>]*"
+# También con la IP en lugar del nombre, que es como sale cada petición (`_ConSuDNS`).
+_NOMBRES = re.compile(
+    "|".join(re.escape(n) for n in (*_POR_NOMBRE, "push.apple.com"))
+    + r"|https://[0-9]{1,3}(?:\.[0-9]{1,3}){3}",
+    re.I,
 )
+_PALABRA = re.compile(r"[^\s\"'<>]+")
 
 
 def tachar_destinos(texto: str) -> str:
-    """El texto sin direcciones de los tres servicios."""
-    return _EN_UN_TEXTO.sub("<aviso>", texto)
+    """El texto sin direcciones de los tres servicios. Sobrar es inocuo: se tacha la palabra entera que lleve
+    uno de sus nombres, con o sin `https://`, o `https://` y una IPv4. **Corre en cada línea del registro**,
+    también sobre lo que escribe cualquiera en una ruta, así que tarda lo que mide el texto y no más: buscar
+    «lo de antes, el nombre y lo de después» en una sola expresión es cuadrático."""
+    if _NOMBRES.search(texto) is None:
+        return texto
+    return _PALABRA.sub(lambda m: "<aviso>" if _NOMBRES.search(m[0]) else m[0], texto)
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,11 +136,12 @@ def _analizar(texto: str) -> Destino | None:
         return None
     try:
         url = httpx.URL(texto)
-    except httpx.InvalidURL:
+        host = url.host  # aquí se decodifica un `xn--`, y uno mal formado lanza `idna.IDNAError`
+    except (httpx.InvalidURL, ValueError):
         return None
     # La forma ya no admite puerto, usuario ni fragmento. Se mira otra vez en la URL que se va a usar:
     # que quien comprueba y quien llama entiendan lo mismo.
-    if (url.scheme, url.host, url.port, url.userinfo, str(url)) != (
+    if (url.scheme, host, url.port, url.userinfo, str(url)) != (
         "https",
         forma[1],
         None,
@@ -128,8 +149,8 @@ def _analizar(texto: str) -> Destino | None:
         texto,
     ):
         return None
-    servicio = _POR_NOMBRE.get(url.host)
-    if servicio is None and _DE_APPLE.fullmatch(url.host):
+    servicio = _POR_NOMBRE.get(host)
+    if servicio is None and _DE_APPLE.fullmatch(host):
         servicio = Servicio.APPLE
     return Destino(url, servicio) if servicio is not None else None
 
@@ -328,15 +349,90 @@ def _interpretar(servicio: Servicio, estado: int, retry_after: str | None) -> Re
     return Resultado(Que.RECHAZADO, servicio, detalle)
 
 
-def _cliente() -> httpx.AsyncClient:
-    # `trust_env=False`: ni `HTTPS_PROXY` ni `SSL_CERT_FILE` del entorno. El certificado se comprueba por
-    # omisión.
+def preguntar_al_dns(host: str) -> list[str]:
+    """Bloquea hasta que el sistema contesta. Es lo que sustituyen las pruebas, nunca `socket.getaddrinfo`:
+    con él se conecta la base."""
+    encontradas = socket.getaddrinfo(host, 443, family=socket.AF_INET, type=socket.SOCK_STREAM)
+    return [str(e[4][0]) for e in encontradas]
+
+
+def direcciones_de(host: str) -> list[str]:
+    """Las IPv4 públicas de ese nombre, siempre en el mismo orden para reusar la conexión. Los tres servicios
+    tienen, y así una IPv6 sin salida no se come el plazo."""
+    ips = {ipaddress.IPv4Address(ip) for ip in preguntar_al_dns(host)}
+    return [str(ip) for ip in sorted(ips) if ip.is_global and not ip.is_multicast]
+
+
+class _ConSuDNS(httpx.AsyncHTTPTransport):
+    """Se conecta a la IP que resolvió en sus propios hilos. El nombre viaja en `Host` y en el SNI, y al abrir
+    la conexión el certificado se comprueba contra él. Una abierta se reutiliza por su IP: con dos nombres de
+    Apple en la misma, el segundo va por la del primero. No sale del servicio, porque cada uno tiene las
+    suyas."""
+
+    def __init__(self, tls: ssl.SSLContext) -> None:
+        super().__init__(
+            verify=tls,
+            trust_env=False,
+            limits=httpx.Limits(max_connections=CONEXIONES, max_keepalive_connections=5),
+        )
+        self._hilos = ThreadPoolExecutor(HILOS_DNS, thread_name_prefix="avisos-dns")
+        self._ultimas: dict[str, tuple[list[str], float]] = {}
+
+    async def _direcciones(self, host: str) -> list[str]:
+        """Las que diga el DNS. Si no contesta en `ESPERA_DNS_S`, o falla, las últimas buenas de ese nombre:
+        con los hilos colgados, los envíos siguientes salen. Se guardan ya filtradas por `direcciones_de`, y
+        si el DNS contesta que no hay ninguna pública se olvidan."""
+        ultimas, hasta = self._ultimas.get(host, ([], 0.0))
+        if time.monotonic() >= hasta:
+            ultimas = []
+        pregunta = asyncio.get_running_loop().run_in_executor(self._hilos, direcciones_de, host)
+        try:
+            ips = await asyncio.wait_for(pregunta, ESPERA_DNS_S if ultimas else None)
+        except OSError:  # también el `TimeoutError` de la espera
+            if not ultimas:
+                raise
+            return ultimas
+        self._ultimas.pop(host, None)
+        if ips:
+            while len(self._ultimas) >= NOMBRES_EN_MEMORIA:
+                del self._ultimas[next(iter(self._ultimas))]
+            self._ultimas[host] = ips, time.monotonic() + DIRECCIONES_VALEN_S
+        return ips
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        ips = await self._direcciones(host)
+        fallo: httpx.TransportError = httpx.ConnectError("sin una dirección pública")
+        for ip in ips[:_DIRECCIONES_POR_ENVIO]:
+            a_la_ip = httpx.Request(
+                request.method,
+                request.url.copy_with(host=ip),
+                headers=request.headers,  # ya lleva `Host`
+                stream=request.stream,
+                extensions={**request.extensions, "sni_hostname": host},
+            )
+            try:
+                return await super().handle_async_request(a_la_ip)
+            except (httpx.ConnectError, httpx.ConnectTimeout) as error:  # todavía no salió nada
+                fallo = error
+        raise fallo
+
+
+def _cliente(tls: ssl.SSLContext) -> httpx.AsyncClient:
+    # Con un transporte propio `httpx` ya no mira el proxy del entorno; `trust_env=False` lo deja dicho.
     return httpx.AsyncClient(
+        transport=_ConSuDNS(tls),
         trust_env=False,
         follow_redirects=False,
         timeout=httpx.Timeout(PLAZO_S, connect=PLAZO_S / 2),
-        limits=httpx.Limits(max_connections=20, max_keepalive_connections=5),
     )
+
+
+def _clientes() -> dict[Servicio, httpx.AsyncClient]:
+    """Uno por servicio, con el certificado comprobado contra las autoridades de `certifi`, nunca las de
+    `SSL_CERT_FILE`. Leerlas cuesta: se hace una vez."""
+    tls = httpx.create_ssl_context(trust_env=False)
+    return {servicio: _cliente(tls) for servicio in Servicio}
 
 
 class Mensajero:
@@ -354,7 +450,7 @@ class Mensajero:
     ) -> None:
         self.llave = llave
         self._contacto = contacto
-        self._http = cliente or _cliente()
+        self._http = dict.fromkeys(Servicio, cliente) if cliente else _clientes()
         self._plazo_s = plazo_s
         self._reloj = reloj
         self._firmas: dict[str, tuple[str, float]] = {}
@@ -393,10 +489,11 @@ class Mensajero:
         resultado: Resultado | None = None
         try:
             async with asyncio.timeout(self._plazo_s):
-                peticion = self._http.build_request(
+                http = self._http[destino.servicio]
+                peticion = http.build_request(
                     "POST", destino.url, content=cuerpo, headers=cabeceras
                 )
-                respuesta = await self._http.send(peticion, stream=True, follow_redirects=False)
+                respuesta = await http.send(peticion, stream=True, follow_redirects=False)
                 resultado = _interpretar(
                     destino.servicio, respuesta.status_code, respuesta.headers.get("retry-after")
                 )

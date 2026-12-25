@@ -35,7 +35,7 @@
       },
       {
         "t": "De fuera hay además Sentry (errores y un segundo vigía de caídas) y HetrixTools (vigía de caídas). Los correos por Resend están construidos y apagados por decisión de Calvin (registro B31).",
-        "fuente": "deploy/railway/README.md §L; docs/plan/decisiones/registro.json (P8, B18)"
+        "fuente": "deploy/railway/README.md §L; docs/plan/decisiones/registro.json (B18)"
       }
     ]
   },
@@ -3225,8 +3225,8 @@
             "fuente": "app/core/peticion.py"
           },
           {
-            "t": "Están construidos (T-4.2) Sentry, `GET /metrics`, G1 y el `HEAD` del menú. El `HEAD` ya responde; Sentry está apagado sin `SENTRY_DSN`, `/metrics` no existe sin `METRICAS_TOKEN` y G1, sin Resend, sólo escribe en el log. La cuenta de Sentry ya existe (25 de diciembre de 2026); falta poner sus dos variables (registro P8).",
-            "fuente": "app/api/publico/menu.py; deploy/railway/README.md §L; docs/plan/decisiones/registro.json (P8)"
+            "t": "Están construidos (T-4.2) Sentry, `GET /metrics`, G1 y el `HEAD` del menú. El `HEAD` ya responde; Sentry está apagado sin `SENTRY_DSN`, `/metrics` no existe sin `METRICAS_TOKEN` y G1, sin Resend, sólo escribe en el log. En staging Sentry recibe errores desde el 25 de diciembre de 2026; en producción, con v0.3.0 (registro P5).",
+            "fuente": "app/api/publico/menu.py; deploy/railway/README.md §L; docs/plan/decisiones/registro.json (P5)"
           },
           {
             "t": "La línea de acceso lleva la plantilla de la ruta y el `restaurante_id`; la llave de la mesa, como el código, nunca va al log.",
@@ -3318,7 +3318,7 @@
         {
           "t": "Encender lo construido (cuentas de Calvin) y hacer la prueba final de staging.",
           "costo": "Planes gratis de Sentry y HetrixTools. Resend, apagado (registro B31).",
-          "fuente": "deploy/railway/README.md §L; docs/plan/decisiones/registro.json (P8)"
+          "fuente": "deploy/railway/README.md §L; docs/plan/decisiones/registro.json (P5)"
         },
         {
           "t": "Con varias instancias, métricas sumadas (Prometheus o Grafana Cloud).",

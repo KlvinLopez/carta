@@ -156,7 +156,7 @@ CUPO_MAXIMO_LLAVE = 12  # como `ck_ajuste_max_comensales`
 # otro teléfono», que todavía no manda nadie (T-4.60).
 MOTIVOS_COMPROBACION = ("comprobacion", "otro_telefono")
 CLASES_DE_TELEFONO = ("android", "iphone")
-MOTIVOS_INTENTO_AVISO = ("codigo", "prueba")
+MOTIVOS_INTENTO_AVISO = ("codigo", "prueba", "correo")
 # Spec 001 §5: permiso → (mesero, capitán), los valores con que nace un restaurante. El dueño puede
 # todo y no tiene filas (AC-36.6). La migración 0004 y `tr_restaurante_siembra` siembran estos
 # valores. Fijos en la v1 (AC-36.7), salvo `liberar_con_cargos` del capitán, que el dueño enciende o
@@ -629,6 +629,7 @@ class SuscripcionAviso(Base):
     vence_en: Mapped[datetime | None] = _marca_tiempo(nullable=True)  # sólo sin conectar
     codigo_huella: Mapped[str | None] = mapped_column(String(64), unique=True)
     red_huella: Mapped[str | None] = mapped_column(String(64))
+    bloque_huella: Mapped[str | None] = mapped_column(String(64))  # el /48 de una IPv6
     numero_huella: Mapped[str | None] = mapped_column(String(64))
     numero_intentos: Mapped[int] = mapped_column(
         SmallInteger, nullable=False, default=0, server_default="0"
@@ -651,6 +652,7 @@ class SuscripcionAviso(Base):
                 "codigo_huella",
                 "numero_huella",
                 "red_huella",
+                "bloque_huella",
             )
         ),
         CheckConstraint(
@@ -673,14 +675,19 @@ class SuscripcionAviso(Base):
 
 
 class IntentoAviso(Base):
-    """Un código que alguien escribió o una prueba que mandó (T-4.59, `0021`): de aquí salen los topes por
-    persona. Se purga al día (03 §7)."""
+    """Un código que alguien escribió, una prueba que mandó o un cambio de correo que se avisó (T-4.59,
+    `0021`): de aquí salen los topes por persona; el del correo, por persona y restaurante. Se purga al día
+    (03 §7)."""
 
     __tablename__ = "intento_aviso"
 
     id: Mapped[uuid.UUID] = _id_uuid()
     usuario_id: Mapped[uuid.UUID] = _fk_uuid("usuario.id", ondelete="CASCADE")
     motivo: Mapped[str] = mapped_column(String(10), nullable=False)
+    # De cuál cambió el correo.
+    restaurante_id: Mapped[uuid.UUID | None] = _fk_uuid(
+        "restaurante.id", ondelete="CASCADE", nullable=True
+    )
     en: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
     )
@@ -689,7 +696,12 @@ class IntentoAviso(Base):
         CheckConstraint(
             f"motivo IN ({_lista_sql(MOTIVOS_INTENTO_AVISO)})", name="ck_intento_aviso_motivo"
         ),
+        CheckConstraint(
+            "(motivo = 'correo') = (restaurante_id IS NOT NULL)",
+            name="ck_intento_aviso_restaurante",
+        ),
         Index("idx_intento_aviso_usuario", "usuario_id", "en"),
+        Index("idx_intento_aviso_restaurante", "restaurante_id"),
     )
 
 

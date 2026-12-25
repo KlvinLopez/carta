@@ -15,16 +15,20 @@
 - **`destino` es un secreto** (RFC 8030 §8.3): quien la tenga, y la llave de Carta, le escribe a ese
   teléfono. Se guarda sólo aquí. Para buscarla y compararla está `destino_huella`, su SHA-256.
 - **El código y el número van como HMAC**, nunca en claro, y `numero_intentos` cuenta los del número.
-- **`intento_aviso`** son los códigos que alguien escribió y las pruebas que mandó: una fila por vez, para
-  que los topes por persona valgan igual con varios procesos. Un código equivocado no tiene otra fila donde
-  contarse.
+- **`red_huella` y `bloque_huella`**, sólo mientras espera su código: de qué red se pidió y, si es IPv6, de
+  qué `/48`. Con ellas se cuentan los topes de códigos sin escribir.
+- **`intento_aviso`** son los códigos que alguien escribió, las pruebas que mandó y los cambios de correo que
+  se avisaron: una fila por vez, para que los topes por persona valgan igual con varios procesos. Un código
+  equivocado no tiene otra fila donde contarse. El del correo cuenta por persona y restaurante
+  (`restaurante_id`): gastarlo en uno no calla los cambios de otro.
 
 Ninguna línea las lee y no avisan. No son historial: se purgan (03 §7), y no llevan los disparadores de
 `0015`.
 
 **Sólo expansión** (T-3.0): dos tablas que el código anterior no conoce.
 
-Candados: `SHARE ROW EXCLUSIVE` sobre `usuario` por las llaves foráneas, con el `lock_timeout` de `env.py`.
+Candados: `SHARE ROW EXCLUSIVE` sobre `usuario` y `restaurante` por las llaves foráneas, con el
+`lock_timeout` de `env.py`.
 
 `downgrade()` desconecta todos los teléfonos: al volver a subir hay que activarlos otra vez.
 
@@ -46,7 +50,14 @@ depends_on: Sequence[str] | None = None
 
 UUID = postgresql.UUID(as_uuid=True)
 MOMENTO = sa.DateTime(timezone=True)
-HUELLAS = ("destino_huella", "llave_huella", "codigo_huella", "numero_huella", "red_huella")
+HUELLAS = (
+    "destino_huella",
+    "llave_huella",
+    "codigo_huella",
+    "numero_huella",
+    "red_huella",
+    "bloque_huella",
+)
 
 
 def upgrade() -> None:
@@ -66,6 +77,7 @@ def upgrade() -> None:
         sa.Column("vence_en", MOMENTO, nullable=True),
         sa.Column("codigo_huella", sa.String(64), nullable=True),
         sa.Column("red_huella", sa.String(64), nullable=True),
+        sa.Column("bloque_huella", sa.String(64), nullable=True),
         sa.Column("numero_huella", sa.String(64), nullable=True),
         sa.Column("numero_intentos", sa.SmallInteger(), nullable=False, server_default="0"),
         sa.Column("conectada_en", MOMENTO, nullable=True),
@@ -110,6 +122,7 @@ def upgrade() -> None:
         sa.Column("id", UUID, nullable=False, server_default=sa.text("gen_random_uuid()")),
         sa.Column("usuario_id", UUID, nullable=False),
         sa.Column("motivo", sa.String(10), nullable=False),
+        sa.Column("restaurante_id", UUID, nullable=True),
         sa.Column("en", MOMENTO, nullable=False, server_default=sa.text("clock_timestamp()")),
         sa.PrimaryKeyConstraint("id", name="pk_intento_aviso"),
         sa.ForeignKeyConstraint(
@@ -118,12 +131,26 @@ def upgrade() -> None:
             name="fk_intento_aviso_usuario_id",
             ondelete="CASCADE",
         ),
-        sa.CheckConstraint("motivo IN ('codigo', 'prueba')", name="ck_intento_aviso_motivo"),
+        sa.ForeignKeyConstraint(
+            ["restaurante_id"],
+            ["restaurante.id"],
+            name="fk_intento_aviso_restaurante_id",
+            ondelete="CASCADE",
+        ),
+        sa.CheckConstraint(
+            "motivo IN ('codigo', 'prueba', 'correo')", name="ck_intento_aviso_motivo"
+        ),
+        sa.CheckConstraint(
+            "(motivo = 'correo') = (restaurante_id IS NOT NULL)",
+            name="ck_intento_aviso_restaurante",
+        ),
     )
     op.create_index("idx_intento_aviso_usuario", "intento_aviso", ["usuario_id", "en"])
+    op.create_index("idx_intento_aviso_restaurante", "intento_aviso", ["restaurante_id"])
 
 
 def downgrade() -> None:
+    op.drop_index("idx_intento_aviso_restaurante", table_name="intento_aviso")
     op.drop_index("idx_intento_aviso_usuario", table_name="intento_aviso")
     op.drop_table("intento_aviso")
     op.drop_index("idx_suscripcion_aviso_purga", table_name="suscripcion_aviso")

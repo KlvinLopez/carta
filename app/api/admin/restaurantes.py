@@ -160,7 +160,7 @@ async def cambiar_restaurante(
                 sesion,
                 mensajero,
                 restaurante_id=respuesta.id,
-                lo_rechazaron=False,
+                lo_cambio=usuario.id,
             ),
         )
     if valores.get("email"):

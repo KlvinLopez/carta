@@ -2503,7 +2503,8 @@ export interface paths {
         };
         /**
          * Ver Avisos
-         * @description Los teléfonos de quien pregunta.
+         * @description Los teléfonos de quien pregunta. Con los avisos apagados, `llave_publica` viene nula y sólo se puede
+         *     quitar uno o salir.
          */
         get: operations["ver_avisos_api_v1_admin_avisos_get"];
         put?: never;
@@ -2589,8 +2590,8 @@ export interface paths {
         put?: never;
         /**
          * Mandar Prueba
-         * @description «Mandar una de prueba». A uno que espera su número le manda otro. No confirma ninguna comanda. 429
-         *     `DEMASIADOS_INTENTOS` a las 20 en una hora.
+         * @description «Mandar una de prueba». A uno que espera su número se lo repite y le da otros 10 minutos. No confirma
+         *     ninguna comanda. 429 `DEMASIADOS_INTENTOS` a las 20 en una hora.
          */
         post: operations["mandar_prueba_api_v1_admin_avisos__rid__telefonos__telefono_id__prueba_post"];
         delete?: never;
@@ -2611,7 +2612,7 @@ export interface paths {
         post?: never;
         /**
          * Quitar
-         * @description «Quitar» uno propio. Le llega un último aviso (AC-45.23).
+         * @description «Quitar» uno propio. Le llega un último aviso (AC-45.23), si los avisos no están apagados.
          */
         delete: operations["quitar_api_v1_admin_avisos_telefonos__telefono_id__delete"];
         options?: never;
@@ -2982,9 +2983,9 @@ export interface components {
         AvisosRespuesta: {
             /**
              * Llave Publica
-             * @description `applicationServerKey` para suscribirse.
+             * @description `applicationServerKey` para suscribirse. Nula con los avisos apagados: no se puede activar ni probar ninguno, y quitarlos sí. Entonces un `conectado` no recibe nada, pero suena otra vez en cuanto se enciendan.
              */
-            llave_publica: string;
+            llave_publica: string | null;
             /**
              * Maximo
              * @description Cuántos teléfonos conectados puede tener.

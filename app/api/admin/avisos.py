@@ -6,7 +6,8 @@ de avisos del iPhone y del worker, que no tienen cuenta: pedir un código, «¿s
 Cuentan en el límite por IP de `/admin`, sólo aceptan escrituras de la dirección del panel y contestan lo
 mismo ante lo que no existe.
 
-Sin `AVISOS_LLAVE` **todas** contestan 503 `AVISOS_NO_DISPONIBLES` y no se guarda nada. La lógica vive en
+Sin `AVISOS_LLAVE`, **ver los suyos, quitar uno y salir siguen** (al volver la llave, esos teléfonos suenan
+otra vez); las demás contestan 503 `AVISOS_NO_DISPONIBLES` y no se guarda nada. La lógica vive en
 `app.services.telefonos_dueno`, sin FastAPI.
 """
 
@@ -55,9 +56,7 @@ async def avisos_encendidos(
     return mensajero
 
 
-router = APIRouter(
-    prefix="/avisos", responses=errores(503), dependencies=[Depends(avisos_encendidos)]
-)
+router = APIRouter(prefix="/avisos", responses=errores(503))
 T = "/{rid}/telefonos"
 
 
@@ -84,13 +83,15 @@ def _datos(s: SuscripcionNavegador) -> DatosDelNavegador:
 @router.get("", response_model=AvisosRespuesta)
 async def ver_avisos(
     usuario: Usuario = Depends(operador_actual),
-    mensajero: Mensajero = Depends(avisos_encendidos),
+    mensajero: Mensajero | None = Depends(obtener_mensajero),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> AvisosRespuesta:
-    """Los teléfonos de quien pregunta."""
-    telefonos = await telefonos_dueno.mis_telefonos(sesion, mensajero.llave, usuario.id)
+    """Los teléfonos de quien pregunta. Con los avisos apagados, `llave_publica` viene nula y sólo se puede
+    quitar uno o salir."""
+    llave = mensajero.llave if mensajero is not None else None
+    telefonos = await telefonos_dueno.mis_telefonos(sesion, llave, usuario.id)
     return AvisosRespuesta(
-        llave_publica=mensajero.llave.publica,
+        llave_publica=llave.publica if llave is not None else None,
         maximo=telefonos_dueno.MAX_TELEFONOS,
         telefonos=[_telefono(t) for t in telefonos],
     )
@@ -199,8 +200,8 @@ async def mandar_prueba(
     mensajero: Mensajero = Depends(avisos_encendidos),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> PruebaRespuesta:
-    """«Mandar una de prueba». A uno que espera su número le manda otro. No confirma ninguna comanda. 429
-    `DEMASIADOS_INTENTOS` a las 20 en una hora."""
+    """«Mandar una de prueba». A uno que espera su número se lo repite y le da otros 10 minutos. No confirma
+    ninguna comanda. 429 `DEMASIADOS_INTENTOS` a las 20 en una hora."""
     return _prueba(
         await telefonos_dueno.mandar_prueba(
             sesion,
@@ -217,14 +218,14 @@ async def quitar(
     telefono_id: UUID,
     tareas: BackgroundTasks,
     usuario: Usuario = Depends(operador_actual),
-    mensajero: Mensajero = Depends(avisos_encendidos),
+    mensajero: Mensajero | None = Depends(obtener_mensajero),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> None:
-    """«Quitar» uno propio. Le llega un último aviso (AC-45.23)."""
+    """«Quitar» uno propio. Le llega un último aviso (AC-45.23), si los avisos no están apagados."""
     despedir = await telefonos_dueno.quitar(
         sesion, mensajero, usuario_id=usuario.id, telefono_id=telefono_id
     )
-    if despedir:
+    if despedir and mensajero is not None:
         tareas.add_task(
             telefonos_dueno.en_segundo_plano,
             "despedir a un teléfono",

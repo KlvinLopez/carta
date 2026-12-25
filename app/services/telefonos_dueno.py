@@ -15,8 +15,12 @@ pasa por ahí.
   sin persona no se le envía: pedir un código no hace que Carta llame a ningún lado.
 
 **Los topes** se cuentan en la base, así que valen igual con varios procesos: `MAX_TELEFONOS` conectados,
-`PRUEBAS_POR_HORA` y `CODIGOS_POR_HORA` por persona, `INTENTOS_DEL_NUMERO` por teléfono, y los códigos sin
-escribir por red y en total. Un intento se anota y se confirma **antes** de decir si estaba bien.
+`PRUEBAS_POR_HORA` y `CODIGOS_POR_HORA` por persona, `CAMBIOS_DE_CORREO_POR_HORA` por persona y restaurante,
+`INTENTOS_DEL_NUMERO` por teléfono, y los códigos sin escribir por red, por bloque de redes y en total. Un
+intento se anota y se confirma **antes** de decir si estaba bien.
+
+**Sin `AVISOS_LLAVE`** no se conecta ni se envía nada, pero ver los suyos, quitar uno y salir siguen: con la
+misma llave de vuelta, esos teléfonos suenan otra vez.
 
 **Candados.** Lo de una persona, con su fila de `usuario` tomada (`FOR NO KEY UPDATE`) y después
 `suscripcion_aviso`. El de los códigos pendientes va solo. **Nadie espera al servicio de avisos ni a Resend
@@ -38,8 +42,8 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import ipaddress
 import logging
-import secrets
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -98,20 +102,24 @@ log = logging.getLogger("carta.avisos_dueno")
 
 MAX_TELEFONOS = 5  # [supuesto, ADR-025 §4] por persona
 VIDA_SIN_CONECTAR = timedelta(minutes=10)
-# [supuestos, Spec 007 §5] Dato por conseguir: cuántos códigos pide el piloto (filas de
-# `suscripcion_aviso` en staging tras T-4.7; 04 §11).
+# [supuestos, Spec 007 §5] Datos por conseguir (04 §11): cuántos códigos pide el piloto (filas de
+# `suscripcion_aviso` en staging tras T-4.7), y si dos teléfonos con datos de la misma compañía comparten `/48`.
 PENDIENTES_POR_RED = 3
+PENDIENTES_POR_BLOQUE = 20
 PENDIENTES_EN_TOTAL = 1000
+PENDIENTES_DE_RESERVA = 1000  # llenos los de arriba, uno por cada bloque que no tenga ninguno
 INTENTOS_DEL_NUMERO = 3
 CODIGOS_POR_HORA = 10  # [supuesto]
 PRUEBAS_POR_HORA = 20  # [supuesto]
+# [supuesto] los que se avisan, por persona y restaurante; cambiarlo se puede siempre. El último lo dice.
+CAMBIOS_DE_CORREO_POR_HORA = 10
 HORA = timedelta(hours=1)
 
 VIDA_DE_UN_AVISO_S = 240  # caduca antes de la revisión siguiente (ADR-025 §3)
 VIDA_DE_UN_AVISO_DE_CUENTA_S = 24 * 3600  # éstos nadie los repite
 ACUSE_VALE = timedelta(minutes=10)
 ENVIOS_A_LA_VEZ = 8  # [supuesto]
-LARGO_DEL_NOMBRE = 40
+LARGO_DEL_TEXTO = 40
 
 PLAZO_CANDADO_MS = 3_000
 # `pg_advisory_xact_lock(bigint)`: contar y anotar los códigos sin escribir, de uno en uno.
@@ -162,6 +170,12 @@ def _huella_codigo(codigo: str) -> str:
 
 def _huella_numero(telefono_id: UUID, numero: str) -> str:
     return _hmac(f"numero:{telefono_id}:{numero}").hex()
+
+
+def _numero_de(telefono_id: UUID) -> str:
+    """Las dos cifras de ese iPhone: las mismas en todas sus pruebas, así que la que quedó en la pantalla
+    sirve aunque se haya mandado otra. Cada código da un teléfono nuevo, y con él otro número."""
+    return f"{int.from_bytes(_hmac(f'cifras:{telefono_id}')) % 90 + 10}"
 
 
 def _etiqueta(que: str) -> str:
@@ -284,12 +298,12 @@ async def _a_quien(
 # ---------------------------------------------------------------------------
 
 
-def _nombre_corto(nombre: str) -> str:
-    """El nombre lo escribe el dueño y puede llegar al teléfono de quien escribió su código por error: sin
-    enlaces, sin teléfonos y corto."""
-    limpio = sin_telefonos(sin_enlaces(nombre))
-    if len(limpio) > LARGO_DEL_NOMBRE:
-        limpio = f"{limpio[: LARGO_DEL_NOMBRE - 1].rstrip()}…"
+def _corto(texto: str) -> str:
+    """Lo que escribe un dueño (el nombre de su restaurante, el de una mesa) puede llegar al teléfono de quien
+    escribió su código por error: sin enlaces, sin teléfonos y corto."""
+    limpio = sin_telefonos(sin_enlaces(texto))
+    if len(limpio) > LARGO_DEL_TEXTO:
+        limpio = f"{limpio[: LARGO_DEL_TEXTO - 1].rstrip()}…"
     return limpio
 
 
@@ -342,30 +356,40 @@ class Envio:
     resultado: Resultado
 
 
+async def _repartir(
+    mensajero: Mensajero, envios: Sequence[tuple[Suscripcion, Mensaje]]
+) -> list[Resultado]:
+    """Cada mensaje a su teléfono, `ENVIOS_A_LA_VEZ` como mucho; los resultados, en el mismo orden. El fallo
+    de uno no toca a los demás. No sabe de quién son ni usa la base."""
+    turno = asyncio.Semaphore(ENVIOS_A_LA_VEZ)
+
+    async def uno(suscripcion: Suscripcion, mensaje: Mensaje) -> Resultado:
+        async with turno:
+            try:
+                return await mensajero.enviar(suscripcion, mensaje)
+            except ErrorSuscripcion:
+                return Resultado(Que.RECHAZADO, None, "fuera de la lista")
+
+    resultados = list(await asyncio.gather(*(uno(*e) for e in envios)))
+    for r in resultados:
+        if r.que is not Que.SALIO:
+            log.warning(
+                "avisos: el envío a un teléfono no salió bien (%s, %s: %s)",
+                r.que,
+                r.servicio,
+                r.detalle,
+            )
+    return resultados
+
+
 async def _enviar(
     sesion: AsyncSession, mensajero: Mensajero, aviso: _Aviso, destinatarios: Sequence[Destinatario]
 ) -> list[Envio]:
     """Lo manda a cada uno y quita a los que ya no existen. **Quien llama ya confirmó:** aquí no se espera
-    con una transacción abierta. El fallo de uno no toca a los demás."""
-    turno = asyncio.Semaphore(ENVIOS_A_LA_VEZ)
-
-    async def uno(a: Destinatario) -> Envio:
-        async with turno:
-            try:
-                resultado = await mensajero.enviar(a.suscripcion, aviso.para(a))
-            except ErrorSuscripcion:
-                resultado = Resultado(Que.RECHAZADO, None, "fuera de la lista")
-        return Envio(a.id, a.usuario_id, resultado)
-
-    envios = list(await asyncio.gather(*(uno(a) for a in destinatarios)))
+    con una transacción abierta."""
+    resultados = await _repartir(mensajero, [(a.suscripcion, aviso.para(a)) for a in destinatarios])
+    envios = [Envio(a.id, a.usuario_id, r) for a, r in zip(destinatarios, resultados, strict=True)]
     for envio in envios:
-        if envio.resultado.que is not Que.SALIO:
-            log.warning(
-                "avisos: el envío a un teléfono no salió bien (%s, %s: %s)",
-                envio.resultado.que,
-                envio.resultado.servicio,
-                envio.resultado.detalle,
-            )
         if envio.resultado.que is Que.YA_NO_EXISTE:
             # De uno en uno: dos envíos a la vez no se esperan entre sí con varias filas tomadas.
             await sesion.execute(
@@ -412,8 +436,8 @@ async def avisar_comandas(
         _Aviso(
             Tipo.COMANDAS,
             f"{'1 comanda' if una else f'{que.cuantas} comandas'} sin atender · "
-            f"{_nombre_corto(restaurante.nombre)}",
-            f"{'Mesa' if una else 'La más antigua: mesa'} {sin_enlaces(que.mesa)}, desde las {hora}.",
+            f"{_corto(restaurante.nombre)}",
+            f"{'Mesa' if una else 'La más antigua: mesa'} {_corto(que.mesa)}, desde las {hora}.",
             _etiqueta(f"comandas:{que.restaurante_id}"),
             que.restaurante_id,
             que.revisada_en,
@@ -436,31 +460,54 @@ async def _tomar_persona(sesion: AsyncSession, usuario_id: UUID) -> None:
     )
 
 
-async def _gastar(sesion: AsyncSession, usuario_id: UUID, motivo: str, maximo: int) -> None:
-    """Anota uno, o 429 con cuánto falta para que quepa otro."""
+@dataclass(frozen=True, slots=True)
+class _Anotado:
+    faltan: timedelta | None = None  # no cupo: cuánto falta para que quepa otro
+    es_el_ultimo: bool = False  # cupo, y el siguiente ya no
+
+
+async def _anotar(
+    sesion: AsyncSession,
+    usuario_id: UUID,
+    motivo: str,
+    maximo: int,
+    restaurante_id: UUID | None = None,
+) -> _Anotado:
+    """Anota uno, si en la última hora hay menos de `maximo` de esa persona (y de ese restaurante)."""
     ahora = func.clock_timestamp()
-    ultimo_que_cabe = (
+    ya = (
         await sesion.execute(
             select(IntentoAviso.en, ahora.label("ahora"))
             .where(
                 IntentoAviso.usuario_id == usuario_id,
                 IntentoAviso.motivo == motivo,
+                IntentoAviso.restaurante_id == restaurante_id,
                 IntentoAviso.en > ahora - HORA,
             )
             .order_by(IntentoAviso.en.desc())
-            .offset(maximo - 1)
-            .limit(1)
+            .limit(maximo)
         )
-    ).one_or_none()
-    if ultimo_que_cabe is not None:
-        faltan = ultimo_que_cabe.en + HORA - ultimo_que_cabe.ahora
+    ).all()
+    if len(ya) == maximo:
+        return _Anotado(faltan=ya[-1].en + HORA - ya[-1].ahora)
+    await sesion.execute(
+        insert(IntentoAviso).values(
+            usuario_id=usuario_id, motivo=motivo, restaurante_id=restaurante_id
+        )
+    )
+    return _Anotado(es_el_ultimo=len(ya) == maximo - 1)
+
+
+async def _gastar(sesion: AsyncSession, usuario_id: UUID, motivo: str, maximo: int) -> None:
+    """Anota uno, o 429 con cuánto falta para que quepa otro."""
+    faltan = (await _anotar(sesion, usuario_id, motivo, maximo)).faltan
+    if faltan is not None:
         raise ErrorCarta(
             "DEMASIADOS_INTENTOS",
             "Llevas muchos intentos. Espera un rato.",
             429,
             cabeceras={"Retry-After": str(max(1, ceil(faltan.total_seconds())))},
         )
-    await sesion.execute(insert(IntentoAviso).values(usuario_id=usuario_id, motivo=motivo))
 
 
 async def _exigir_lugar(sesion: AsyncSession, llave: LlaveDeCarta, usuario_id: UUID) -> None:
@@ -525,9 +572,10 @@ class Telefono:
 
 
 async def mis_telefonos(
-    sesion: AsyncSession, llave: LlaveDeCarta, usuario_id: UUID, *donde: ColumnElement[bool]
+    sesion: AsyncSession, llave: LlaveDeCarta | None, usuario_id: UUID, *donde: ColumnElement[bool]
 ) -> list[Telefono]:
-    """Los de esta persona, también los que esperan conectarse. Nunca la dirección."""
+    """Los de esta persona, también los que esperan conectarse. Nunca la dirección. Sin llave no se sabe con
+    cuál se activó cada uno: salen como conectados, que es lo que son en cuanto vuelva."""
     filas = await sesion.execute(
         select(
             SuscripcionAviso.id,
@@ -545,7 +593,7 @@ async def mis_telefonos(
     )
 
     def estado(llave_huella: str, conectada: bool, clase: str) -> Estado:
-        if llave_huella != llave.huella:
+        if llave is not None and llave_huella != llave.huella:
             return Estado.YA_NO_RECIBE
         if conectada:
             return Estado.CONECTADO
@@ -618,16 +666,18 @@ async def _mandar_prueba(
     restaurante_id: UUID,
     telefono_id: UUID,
 ) -> Prueba:
-    """Con la persona tomada: gasta una, le pone un número nuevo al iPhone que lo espera, **confirma** y la
-    manda. Los intentos del número no vuelven a empezar. 404 si no es suyo, venció o ya no es dueña."""
+    """Con la persona tomada: gasta una, le da otros 10 minutos al que espera, **confirma** y la manda. Un
+    iPhone recibe siempre su mismo número, y sus intentos no vuelven a empezar. 404 si no es suyo, venció o ya
+    no es dueña."""
     await _gastar(sesion, usuario_id, "prueba", PRUEBAS_POR_HORA)
-    numero = f"{secrets.randbelow(90) + 10}"
+    este = SuscripcionAviso.id == telefono_id
+    numero = _numero_de(telefono_id)
     es_iphone = SuscripcionAviso.clase == "iphone"  # al Android lo conecta su acuse, sin número
     espera_numero = (
         await sesion.execute(
             update(SuscripcionAviso)
             .where(
-                SuscripcionAviso.id == telefono_id,
+                este,
                 SuscripcionAviso.usuario_id == usuario_id,
                 SuscripcionAviso.conectada_en.is_(None),
                 _sin_vencer(),
@@ -643,15 +693,15 @@ async def _mandar_prueba(
     destinatarios = await _a_quien(
         sesion,
         mensajero,
-        SuscripcionAviso.id == telefono_id,
+        este,
         SuscripcionAviso.usuario_id == usuario_id,
         restaurante_id=restaurante_id,
         sin_conectar=True,
     )
-    if not destinatarios:
+    # «Salir» desde ese teléfono no espera a la persona: puede irse entre una lectura y la otra.
+    suyos = await mis_telefonos(sesion, mensajero.llave, usuario_id, este)
+    if not destinatarios or not suyos:
         raise _no_encontrado()
-    este = SuscripcionAviso.id == telefono_id
-    telefono = (await mis_telefonos(sesion, mensajero.llave, usuario_id, este))[0]
     restaurante = (
         await sesion.execute(
             select(Restaurante.nombre, func.clock_timestamp().label("ahora")).where(
@@ -660,7 +710,7 @@ async def _mandar_prueba(
         )
     ).one()
     await sesion.commit()
-    nombre = _nombre_corto(restaurante.nombre)
+    nombre = _corto(restaurante.nombre)
     if espera_numero:
         titulo = f"Prueba · {numero} · {nombre}"
         cuerpo = f"Escribe {numero} en tu panel de Carta. Nadie más te lo va a pedir."
@@ -680,7 +730,7 @@ async def _mandar_prueba(
         destinatarios,
     )
     salio = _SALIO.get(envio.resultado.que, Salio.NO)
-    return Prueba(salio, None if salio is Salio.YA_NO_EXISTE else telefono)
+    return Prueba(salio, None if salio is Salio.YA_NO_EXISTE else suyos[0])
 
 
 async def mandar_prueba(
@@ -797,33 +847,59 @@ class Codigo:
     vence_en_s: int
 
 
+def _bloque_de(ip: str) -> str:
+    """El `/48` de una IPv6: dentro caben 65,536 redes, y a una conexión fija se le puede dar entero. En una
+    red móvil puede ser de varios clientes, y entonces cuentan juntos. Lo demás es su propio bloque."""
+    try:
+        red = ipaddress.ip_network(ip, strict=False)
+    except ValueError:  # sin la cabecera del borde no es una dirección
+        return ip
+    if isinstance(red, ipaddress.IPv6Network) and red.prefixlen > 48:
+        return str(red.supernet(new_prefix=48))
+    return ip
+
+
+def _demasiados_codigos(*, en_su_red: bool) -> ErrorCarta:
+    return ErrorCarta(
+        "DEMASIADOS_CODIGOS",
+        "Ya hay varios teléfonos esperando en esta red. Prueba con otra conexión (wifi o datos), "
+        "o inténtalo en 10 minutos."
+        if en_su_red
+        else "Hay demasiados teléfonos esperando. Inténtalo en 10 minutos.",
+        409,
+    )
+
+
 async def pedir_codigo(
     sesion: AsyncSession, llave: LlaveDeCarta, *, datos: DatosDelNavegador, ip: str
 ) -> Codigo:
     """Sin sesión (AC-45.9). No llama a ningún lado. Pedirlo otra vez desde el mismo iPhone empieza de
-    nuevo, también si ya habían escrito el anterior. 409 `DEMASIADOS_CODIGOS` si su red ya tiene tres sin
-    escribir, o si ya no caben entre todos."""
+    nuevo, también si ya habían escrito el anterior. 409 `DEMASIADOS_CODIGOS` si su red o su bloque ya tienen
+    los suyos sin escribir, o si ya no caben entre todos: para eso, a quien viene de un bloque sin ninguno le
+    queda la reserva, y llenar los de todos no lo deja fuera."""
     suscripcion = _leer(datos, "iphone")
     await sesion.execute(text(f"SET LOCAL lock_timeout = '{PLAZO_CANDADO_MS}ms'"))
     await sesion.execute(select(func.pg_advisory_xact_lock(CANDADO_DE_CODIGOS)))
     ahora: datetime = (await sesion.execute(select(func.clock_timestamp()))).scalar_one()
-    red = hash_ip(ip, dia=ahora.date())
-    esperan = SuscripcionAviso.codigo_huella.is_not(None)
+    red, bloque = (hash_ip(de, dia=ahora.date()) for de in (ip, _bloque_de(ip)))
     await _soltar(sesion, llave, suscripcion.destino)
-    cuentas = (
+    esperan = (
         await sesion.execute(
             select(
                 func.count().label("todos"),
                 func.count().filter(SuscripcionAviso.red_huella == red).label("de_la_red"),
-            ).where(esperan, _sin_vencer())
+                func.count().filter(SuscripcionAviso.bloque_huella == bloque).label("del_bloque"),
+            ).where(SuscripcionAviso.codigo_huella.is_not(None), _sin_vencer())
         )
     ).one()
-    if cuentas.de_la_red >= PENDIENTES_POR_RED or cuentas.todos >= PENDIENTES_EN_TOTAL:
-        raise ErrorCarta(
-            "DEMASIADOS_CODIGOS",
-            "Hay demasiados teléfonos esperando. Inténtalo en 10 minutos.",
-            409,
-        )
+    if esperan.todos >= PENDIENTES_EN_TOTAL + PENDIENTES_DE_RESERVA:
+        raise _demasiados_codigos(en_su_red=False)
+    if (
+        esperan.de_la_red >= PENDIENTES_POR_RED
+        or esperan.del_bloque >= PENDIENTES_POR_BLOQUE
+        or (esperan.del_bloque and esperan.todos >= PENDIENTES_EN_TOTAL)
+    ):
+        raise _demasiados_codigos(en_su_red=True)
     codigo = nuevo_codigo()
     await _guardar(
         sesion,
@@ -832,6 +908,7 @@ async def pedir_codigo(
         clase="iphone",
         codigo_huella=_huella_codigo(codigo),
         red_huella=red,
+        bloque_huella=bloque,
     )
     await sesion.commit()
     return Codigo(mostrar_codigo(codigo), int(VIDA_SIN_CONECTAR.total_seconds()))
@@ -862,7 +939,9 @@ async def escribir_codigo(
                     SuscripcionAviso.llave_huella == mensajero.llave.huella,
                     _sin_vencer(),
                 )
-                .values(usuario_id=usuario_id, codigo_huella=None, red_huella=None)
+                .values(
+                    usuario_id=usuario_id, codigo_huella=None, red_huella=None, bloque_huella=None
+                )
                 .returning(SuscripcionAviso.id)
                 .execution_options(synchronize_session=False)
             )
@@ -940,8 +1019,9 @@ class Confirmado:
 
 
 async def confirmar(sesion: AsyncSession, llave: LlaveDeCarta, texto: str) -> Confirmado | None:
-    """El teléfono enseñó un aviso. `None` si el acuse no vale: inventado, vencido, de un teléfono quitado o
-    de quien ya no es dueño de ese restaurante. Quien contesta al teléfono dice lo mismo en los dos casos.
+    """El teléfono enseñó un aviso. `None` si el acuse no vale: inventado, vencido, de un teléfono quitado,
+    que ya no recibe porque cambió la llave, o de quien ya no es dueño de ese restaurante. Quien contesta al
+    teléfono dice lo mismo en los dos casos.
     Con una de prueba conecta al Android que la esperaba. **No marca comandas:** T-4.61 lo hará con lo que
     devuelve, si es de `Tipo.COMANDAS`."""
     acuse = leer_acuse(texto)
@@ -949,6 +1029,7 @@ async def confirmar(sesion: AsyncSession, llave: LlaveDeCarta, texto: str) -> Co
         return None
     vale = (
         SuscripcionAviso.id == acuse.telefono_id,
+        SuscripcionAviso.llave_huella == llave.huella,
         or_(SuscripcionAviso.conectada_en.is_not(None), _sin_vencer()),
         _es_de_un_dueno(acuse.restaurante_id),
     )
@@ -969,9 +1050,7 @@ async def confirmar(sesion: AsyncSession, llave: LlaveDeCarta, texto: str) -> Co
             .values(confirmada_en=func.clock_timestamp())
             .returning(
                 and_(
-                    SuscripcionAviso.conectada_en.is_(None),
-                    SuscripcionAviso.clase == "android",
-                    SuscripcionAviso.llave_huella == llave.huella,
+                    SuscripcionAviso.conectada_en.is_(None), SuscripcionAviso.clase == "android"
                 ).label("falta_conectar")
             )
             .execution_options(synchronize_session=False)
@@ -996,13 +1075,14 @@ async def confirmar(sesion: AsyncSession, llave: LlaveDeCarta, texto: str) -> Co
 
 
 async def quitar(
-    sesion: AsyncSession, mensajero: Mensajero, *, usuario_id: UUID, telefono_id: UUID
+    sesion: AsyncSession, mensajero: Mensajero | None, *, usuario_id: UUID, telefono_id: UUID
 ) -> list[Destinatario]:
     """«Quitar», desde cualquier aparato de su persona. Devuelve a quién hay que despedir con
-    `avisar_que_se_quito`: nadie, si todavía no estaba conectado. 404 si no es suyo."""
+    `avisar_que_se_quito`: nadie, si todavía no estaba conectado o los avisos están apagados. 404 si no es
+    suyo."""
     este = (SuscripcionAviso.id == telefono_id, SuscripcionAviso.usuario_id == usuario_id)
     await _tomar_persona(sesion, usuario_id)
-    despedir = await _a_quien(sesion, mensajero, *este)
+    despedir = await _a_quien(sesion, mensajero, *este) if mensajero is not None else []
     quitado = await sesion.scalar(
         delete(SuscripcionAviso)
         .where(*este)
@@ -1081,29 +1161,46 @@ async def avisar_que_se_quito(
 
 
 async def avisar_del_correo(
-    sesion: AsyncSession, mensajero: Mensajero, *, restaurante_id: UUID, lo_rechazaron: bool
+    sesion: AsyncSession, mensajero: Mensajero, *, restaurante_id: UUID, lo_cambio: UUID | None
 ) -> None:
-    """Cambió el correo de los avisos de un restaurante, o quien lo recibe dijo que no es para él: a los
-    teléfonos de todos sus dueños. Nunca dice la dirección."""
+    """Cambió el correo de los avisos de un restaurante, o quien lo recibe dijo que no es para él (`lo_cambio`
+    vacío): a los teléfonos de todos sus dueños. Nunca dice la dirección. Quien lo cambia sin parar deja de
+    hacerlos sonar en `CAMBIOS_DE_CORREO_POR_HORA`, **y el último lo dice**: con una sesión robada, callarse
+    sin avisar escondería justo el cambio que importa. Va con otra etiqueta, para que nada lo sustituya. Que
+    lo rechacen pasa una vez por dirección."""
     destinatarios = await _a_quien(sesion, mensajero, restaurante_id=restaurante_id)
     nombre = await sesion.scalar(select(Restaurante.nombre).where(Restaurante.id == restaurante_id))
     await sesion.commit()
     if nombre is None or not destinatarios:
         return
-    if lo_rechazaron:
+    etiqueta = f"correo:{restaurante_id}"
+    if lo_cambio is None:
         titulo = "Ya no escribimos al correo"
         cuerpo = "Quien lo recibe dijo que no es para él. Pon otro en tu panel: Ajustes."
     else:
+        await _tomar_persona(sesion, lo_cambio)
+        anotado = await _anotar(
+            sesion, lo_cambio, "correo", CAMBIOS_DE_CORREO_POR_HORA, restaurante_id
+        )
+        await sesion.commit()
+        if anotado.faltan is not None:
+            return
         titulo = "Cambió el correo de los avisos"
         cuerpo = "¿No fuiste tú? Revísalo en tu panel: Ajustes."
+        if anotado.es_el_ultimo:
+            cuerpo = (
+                "Cambió muchas veces. En la próxima hora no te avisaremos de otros cambios: "
+                "revísalo en tu panel."
+            )
+            etiqueta = f"correo-ultimo:{restaurante_id}"
     await _enviar(
         sesion,
         mensajero,
         _Aviso(
             Tipo.CUENTA,
-            f"{titulo} · {_nombre_corto(nombre)}",
+            f"{titulo} · {_corto(nombre)}",
             cuerpo,
-            _etiqueta(f"correo:{restaurante_id}"),
+            _etiqueta(etiqueta),
             restaurante_id,
         ),
         destinatarios,

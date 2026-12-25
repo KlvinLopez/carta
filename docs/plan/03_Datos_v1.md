@@ -471,16 +471,18 @@ CREATE TABLE suscripcion_aviso (           -- un navegador que aceptó recibir a
     creada_en       TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
     vence_en        TIMESTAMPTZ,                   -- sólo sin conectar: 10 minutos
     codigo_huella   VARCHAR(64) UNIQUE,            -- HMAC del código que enseña el iPhone
-    red_huella      VARCHAR(64),                   -- de qué red se pidió (como visita y aparatos)
+    red_huella      VARCHAR(64),                   -- de qué red se pidió; las dos, sólo mientras espera su código
+    bloque_huella   VARCHAR(64),                   -- y de qué /48, si es IPv6
     numero_huella   VARCHAR(64),                   -- HMAC del número que le llegó
     numero_intentos SMALLINT NOT NULL DEFAULT 0,   -- 3 como mucho
     conectada_en    TIMESTAMPTZ,                   -- desde aquí recibe avisos
     confirmada_en   TIMESTAMPTZ                    -- la última vez que enseñó uno
 );
-CREATE TABLE intento_aviso (               -- un código escrito o una prueba mandada
+CREATE TABLE intento_aviso (               -- un código escrito, una prueba mandada o un cambio de correo avisado
     id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     usuario_id UUID NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
-    motivo     VARCHAR(10) NOT NULL,               -- codigo | prueba
+    motivo     VARCHAR(10) NOT NULL,               -- codigo | prueba | correo
+    restaurante_id UUID REFERENCES restaurante(id) ON DELETE CASCADE,  -- sólo con `correo`: de cuál cambió
     en         TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
 ```
@@ -497,8 +499,10 @@ CREATE TABLE intento_aviso (               -- un código escrito o una prueba ma
 
 - **`destino`, `p256dh` y `auth` no salen de aquí** más que para enviar: ni en una respuesta, ni en el registro, ni en un error. **`app.services.telefonos_dueno` es el único módulo que los lee.**
 - **Cinco por persona,** contados con su fila de `usuario` tomada `FOR NO KEY UPDATE`. Cuentan los conectados con la llave vigente. **El orden de los candados:** el de los códigos pendientes (consultivo) va solo; `usuario` y después `suscripcion_aviso`. Nadie espera al servicio de avisos con uno en la mano.
-- **Por qué `intento_aviso`:** un código equivocado no corresponde a ninguna fila, y el tope de pruebas es de la persona aunque quite y ponga teléfonos.
-- **`llave_huella`:** al cambiar `AVISOS_LLAVE`, las de antes no se intentan y el panel ofrece activar otra vez. Se quitan cuando esa persona conecta uno nuevo.
+- **Por qué `intento_aviso`:** un código equivocado no corresponde a ninguna fila, y el tope de pruebas es de la persona aunque quite y ponga teléfonos. El del correo es por persona **y restaurante**: con uno por persona, gastarlo en un restaurante callaba los cambios de otro. `ck_intento_aviso_restaurante` exige el restaurante con `correo` y no lo admite con los demás.
+- **`llave_huella`:** al cambiar `AVISOS_LLAVE`, las de antes no se intentan, su acuse no cuenta y el panel ofrece activar otra vez. Cuándo se van: §7. **Sin `AVISOS_LLAVE`** no se conecta ni se envía nada, pero ver los suyos, quitar uno y salir siguen: con la misma llave de vuelta, los que queden suenan otra vez.
+- **Los códigos sin escribir** se cuentan por red, por bloque de redes (el `/48` de una IPv6: puede ser de un solo cliente o, en una red móvil, de varios) y en total: 3, 20 y 1,000 [supuestos]. Llenos los 1,000, sigue entrando uno por bloque que no tenga ninguno, hasta otros 1,000 [supuesto].
+- **El número de un iPhone** sale de su `id` y de `SECRET_KEY`, así que es el mismo en todas sus pruebas; `numero_huella` dice que falta escribirlo.
 
 **Avisos:** excepción (§2.4).
 
@@ -737,9 +741,9 @@ Sus filas se quitan una a una; la tabla entera, no (`TRUNCATE` no pasa por INV-3
 |---|---|---|
 | `carta_migrador` | dueño del esquema | sólo el paso de migraciones del despliegue |
 | `carta_app` | `SELECT, INSERT, UPDATE, DELETE` sobre las tablas; sin `CREATE`, `ALTER`, `DROP`; **sin acceso a `alembic_version`** | la API |
-| `carta_lector` | `SELECT`, **sin** `personal_restaurante.pin_hash`, `usuario.firebase_uid`, `evento_analitica.ip_hash`, `aparato_personal.secreto_hash` y `red_hash`, `codigo_aparato.codigo_hash`, `secreto_hash` e `ip_hash`, `pase_aparato.secreto_hash`, ni `llave_mesa.cifras_hash` y `token_hash` (permisos por columna) | reportes y el capitán del futuro panel de analítica. La visita, el conteo y los lotes (T-4.28) se leen enteros: no llevan IP, hash ni texto. `evento_analitica.ip_hash` sigue fuera aunque quedó vacío, hasta que la tabla se retire |
+| `carta_lector` | `SELECT`, **sin** `personal_restaurante.pin_hash`, `usuario.firebase_uid`, `evento_analitica.ip_hash`, `aparato_personal.secreto_hash` y `red_hash`, `codigo_aparato.codigo_hash`, `secreto_hash` e `ip_hash`, `pase_aparato.secreto_hash`, `llave_mesa.cifras_hash` y `token_hash`, `comprobacion_correo.huella` y `huella_buzon`, ni la dirección, las llaves y las huellas de `suscripcion_aviso` (permisos por columna) | reportes y el capitán del futuro panel de analítica. La visita, el conteo y los lotes (T-4.28) se leen enteros: no llevan IP, hash ni texto. `evento_analitica.ip_hash` sigue fuera aunque quedó vacío, hasta que la tabla se retire |
 
-Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el esquema. El script es `scripts/usuarios_bd.sql`: lee las contraseñas de variables de entorno (`\getenv`), silencia el log del servidor mientras crea los roles, y se corre dos veces en un servidor nuevo (antes de la primera migración, para que `carta_migrador` sea el dueño; después, para los permisos por tabla y columna).
+Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el esquema. El script es `scripts/usuarios_bd.sql`: lee las contraseñas de variables de entorno (`\getenv`), silencia el log del servidor mientras crea los roles, y se corre dos veces en un servidor nuevo (antes de la primera migración, para que `carta_migrador` sea el dueño; después, para los permisos por tabla y columna). **Y otra vez después de una migración que le añada un bloque** (la `0021`): hasta entonces `carta_lector` lee entera la tabla nueva.
 
 ---
 
@@ -765,7 +769,7 @@ Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el
 | un restaurante dado de baja (T-4.47, [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md)) | todo se queda, apagado y sin plazo: ningún texto promete una fecha. Las purgas por antigüedad de esta tabla lo alcanzan igual que a uno abierto | el borrado es la etapa 2, que espera al abogado |
 | `baja_restaurante` (T-4.47) | sin purga: una fila de ids y horas por baja | — |
 | `comprobacion_correo` (T-4.58) | 90 días desde el envío o desde el rechazo, lo último [supuesto, ADR-025 §7]: lo que dura un «No es para mí». La fila de la dirección comprobada se queda mientras lo esté, para que su enlace siga sirviendo para decir que no | purga en lotes de `TrabajoPeriodico` (`correo_comprobado.purgar`) |
-| `suscripcion_aviso` (T-4.59) | sin conectar: hasta que vence (10 minutos) y pasa la siguiente vuelta. Conectada: mientras la persona no la quite, el servicio no diga que ya no existe y la cuenta siga; se queda aunque deje de ser dueña o se dé de baja el restaurante, porque si vuelve recibe otra vez sin tocar nada (AC-45.22) | purga en lotes de `TrabajoPeriodico` (`telefonos_dueno.purgar`) sobre `idx_suscripcion_aviso_purga` |
+| `suscripcion_aviso` (T-4.59) | sin conectar: hasta que vence (10 minutos) y pasa la siguiente vuelta. Conectada: mientras la persona no la quite, el servicio no diga que ya no existe y la cuenta siga; se queda aunque deje de ser dueña o se dé de baja el restaurante, porque si vuelve recibe otra vez sin tocar nada (AC-45.22). **Al cambiar `AVISOS_LLAVE`,** las de antes se quedan, sin que Carta les escriba, hasta que esa persona conecte uno nuevo, las quite o salga desde ese teléfono; con la llave anterior de vuelta, reciben otra vez | purga en lotes de `TrabajoPeriodico` (`telefonos_dueno.purgar`) sobre `idx_suscripcion_aviso_purga` |
 | `intento_aviso` (T-4.59) | 1 día [supuesto: los topes miran una hora] | la misma |
 | el correo del aviso de una baja (T-4.47) | lo que dura el envío, en la memoria del proceso. No se guarda ni se registra | — |
 | respaldos | 30 días | ciclo de vida del bucket |
