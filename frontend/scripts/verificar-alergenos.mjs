@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Los alérgenos que el texto nombra, en el panel del dueño (T-4.84, Spec 009), con el dedo y contra uvicorn con DOS workers
- * sobre la semilla. Se corre a mano en los dos motores; con una carpeta, deja además las capturas a 2x.
+ * sobre la semilla. Corre en los dos motores (`verificar-todo.mjs`); con una carpeta, deja además las capturas a 2x.
  *
  *   npm --prefix frontend run build
  *   node frontend/scripts/verificar-alergenos.mjs [carpeta-de-capturas]
@@ -117,6 +117,8 @@ async function main() {
     const { createServer } = await import(pathToFileURL(join(frontend, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
     vite = await createServer({
       root: frontend,
+      // Propia: `verificar-baja.mjs` levanta otro Vite sobre esta carpeta, y en `verificar-todo.mjs` corren a la vez.
+      cacheDir: join(frontend, 'node_modules', '.vite-alergenos'),
       // Derecho a uvicorn: en WebKit `origen` es el frente con HTTPS, cuyo certificado Vite no aceptaría.
       server: { port: 0, host: '127.0.0.1', proxy: { '/api': { target: `http://localhost:${servidor.puerto}` } } },
       logLevel: 'error',
@@ -306,8 +308,8 @@ async function main() {
     const filaGuacamole = await filaDe('Guacamole de la casa');
     // El único precio que el lector no pudo leer: sin él no se avanza por otra cosa.
     await (await filaDe('Pescado zarandeado')).getByRole('textbox', { name: 'Precio', exact: true }).fill('230');
-    await filaGuacamole.getByLabel('Descripción').focus();
-    await pagina.keyboard.press('Control+End');
+    // El cursor al final sin teclas: «End» va al final del renglón que se ve, y «Control+End» no es igual en los dos motores.
+    await filaGuacamole.getByLabel('Descripción').evaluate((el) => (el.focus(), el.setSelectionRange(el.value.length, el.value.length)));
     await pagina.keyboard.type(', mayonesa');
     const continuar = pagina.getByRole('button', { name: 'Continuar' });
     const antesDeSeguir = pagina.getByRole('group', { name: 'Antes de seguir' });
