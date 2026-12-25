@@ -64,7 +64,7 @@
 .titulo {
   font-family: var(--fuente-titulo);
   /* Con la letra grande no crece más allá de lo que deja entera una palabra larga («¿Regenerar»). */
-  font-size: min(1.4375rem, 11vw);
+  font-size: min(1.4375rem, 12vw);
   color: var(--vino);
   line-height: 1.2;
 }

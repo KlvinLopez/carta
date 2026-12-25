@@ -38,7 +38,7 @@
 }
 
 .titulo {
-  font-size: min(2.125rem, 12vw); /* con la letra grande, «restaurante,» sigue entero a 320 px (T-4.90) */
+  font-size: min(2.125rem, 15vw); /* con la letra grande, «restaurante,» sigue entero a 320 px (T-4.90) */
   color: var(--carbon);
 }
 

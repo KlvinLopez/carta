@@ -81,7 +81,7 @@
 }
 
 .tituloPaso {
-  font-size: min(1.875rem, 12vw);
+  font-size: min(1.875rem, 15vw);
   line-height: 1.15;
   color: var(--carbon);
 }
