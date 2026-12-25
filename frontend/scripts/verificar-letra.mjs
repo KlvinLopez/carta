@@ -296,6 +296,8 @@ async function main() {
     console.log('2. La barra y la tabla');
     await pagina.goto(`${origenPanel}/admin/menu`);
     await pagina.locator(TABLA).getByText('1,043').waitFor();
+    // Y la lista: si llega después de bajar al final, «lo último» queda miles de px más abajo (rojo en la CI).
+    await pagina.getByRole('button', { name: /^Editar / }).first().waitFor();
     await pagina.locator(`${NAV} a`).nth(4).waitFor();
     if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
     for (const ancho of ANCHOS) {
