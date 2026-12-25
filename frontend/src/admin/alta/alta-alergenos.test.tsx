@@ -5,9 +5,13 @@ import { readFileSync } from 'node:fs';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ErrorApi } from '../../compartido/http';
+import { crearServicioSimulado } from '../../mocks/servicioSimulado';
 import { ESPERA_TRAS_CAMBIO_MS } from '../menu/useToquePegado';
+import { AsistenteConServicio } from './Asistente';
 import { aBorrador, aResultado, operaciones, type Borrador } from './borrador';
 import PasoRevision from './PasoRevision';
 
@@ -17,6 +21,7 @@ type PlatilloLeido = Leido['categorias'][number]['platillos'][number];
 /** El reloj del teléfono, que las pruebas adelantan. */
 let adelanto = 0;
 beforeEach(() => {
+  window.sessionStorage.clear();
   adelanto = 0;
   const real = performance.now.bind(performance);
   vi.spyOn(performance, 'now').mockImplementation(() => real() + adelanto);
@@ -281,6 +286,35 @@ describe('T-4.84 · «Continuar»', () => {
     expect(estado.continuar).not.toHaveBeenCalled();
     expect(antes()).toHaveTextContent('pero tiene la etiqueta «Vegano»');
   });
+});
+
+describe('T-4.84 · al confirmar', () => {
+  // @ac AC-47.6 AC-47.8
+  it('viajan los «No lo lleva», y un fallo que no es el de la carta borrada no los pierde', async () => {
+    const sim = crearServicioSimulado({ consultasAntesDeTerminar: 0, resultado: carta({ descripcion: 'Con queso' }, { descripcion: 'Con sal' }) as never });
+    const u = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <AsistenteConServicio servicio={sim.servicio} />
+      </MemoryRouter>,
+    );
+    await u.type(screen.getByLabelText('Nombre del restaurante'), 'Taquería El Paso');
+    await u.click(screen.getByRole('button', { name: 'Continuar' }));
+    await u.upload(await screen.findByLabelText('Elegir archivo'), new File(['%PDF-1.4 x'], 'c.pdf', { type: 'application/pdf' }));
+    await u.click(await screen.findByRole('button', { name: 'Subir y leer mi carta' }));
+    await u.click(await screen.findByRole('button', { name: 'Revisar mi carta' }, { timeout: 10_000 }));
+    await screen.findByRole('heading', { name: 'Revisa tu carta' });
+    await u.click(within(fila('Taco 1')).getByRole('button', { name: /Lácteos/ }));
+    await u.click(continuar());
+    sim.fallarUnaVez('confirmarImportacion', new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos lo que buscas.'));
+    const confirmar = await screen.findByRole('button', { name: 'Confirmar y crear mi menú' });
+    await u.click(confirmar);
+    await screen.findByText('No encontramos lo que buscas.');
+    await u.click(confirmar);
+    await screen.findByRole('heading', { name: '¿Cuántas mesas tienes?' });
+    const [, cuerpo] = sim.ultima('confirmarImportacion')!.argumentos as [string, ReturnType<typeof aResultado>];
+    expect(cuerpo.no_lo_lleva).toEqual([{ alergeno: 'lacteos', trozo: 'Con queso', categoria: 0, platillo: 0 }]);
+  }, 20_000);
 });
 
 describe('T-4.84 · el borrador', () => {

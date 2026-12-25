@@ -12,9 +12,9 @@
  *
  * Comprueba lo que jsdom no puede: que la lista de lo publicado trae **exactamente** los cinco platillos de la semilla; que
  * al tocar «Guardar» con una marca que no se había visto no se guarda, el botón sigue debajo del dedo y un doble toque
- * tampoco guarda ni contesta por el dueño; lo mismo en la revisión del PDF, donde «Continuar» puede quedar muy abajo del platillo, y
- * que un «No lo lleva» dado ahí sigue contestado tras confirmar; que marcar agotado no espera a nada; que lo contestado no sale en la carta; y que
- * todo cabe a 320 y 390 px con el texto al 100 y al 200 %.
+ * tampoco guarda ni contesta por el dueño; lo mismo en la revisión del PDF, donde «Continuar» queda muy abajo del platillo;
+ * que un «No lo lleva» dado ahí sigue contestado tras confirmar; que marcar agotado no espera a nada; que lo contestado no
+ * sale en la carta; y que todo cabe a 320 y 390 px con el texto al 100 y al 200 %.
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
