@@ -207,3 +207,7 @@ def test_una_imagen_mas_alargada_que_1_a_10_es_422(ancho: int, alto: int) -> Non
 
 def test_una_panoramica_de_1_a_10_entra() -> None:
     assert _variante(img.png(2000, 200, "RGB")).size == (1200, 120)
+
+
+def test_roto_a_proposito_en_la_parte_2() -> None:
+    raise AssertionError("T-4.74: roto a proposito en la parte 2")

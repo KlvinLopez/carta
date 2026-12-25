@@ -804,32 +804,7 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ${{ runner.temp }}/paquetes-webkit
-          key: webkit-apt-roto2-${{ steps.imagen.outputs.os }}-${{ steps.imagen.outputs.version }}-${{ runner.arch }}
-
-      - name: SABOTAJE T-4.74 - espejo de apt que gotea un byte cada 5 s
-        run: |
-          cat > /tmp/lento.py <<'PY'
-          import http.server, socketserver, time
-          class H(http.server.BaseHTTPRequestHandler):
-              def do_GET(self):
-                  self.send_response(200)
-                  self.send_header("Content-Length", "1000000")
-                  self.end_headers()
-                  while True:
-                      self.wfile.write(b"x")
-                      self.wfile.flush()
-                      time.sleep(5)
-              def log_message(self, *a):
-                  pass
-          class S(socketserver.ThreadingMixIn, http.server.HTTPServer):
-              daemon_threads = True
-          S(("127.0.0.1", 80), H).serve_forever()
-          PY
-          cat /etc/apt/apt-mirrors.txt
-          sudo sh -c 'nohup python3 /tmp/lento.py > /dev/null 2>&1 &'
-          echo "127.0.0.1 azure.archive.ubuntu.com" | sudo tee -a /etc/hosts
-          sudo sed -i '/priority:[23]/d' /etc/apt/apt-mirrors.txt
-          cat /etc/apt/apt-mirrors.txt
+          key: webkit-apt-1.63.0-${{ steps.imagen.outputs.os }}-${{ steps.imagen.outputs.version }}-${{ runner.arch }}
 
       - name: Playwright (versión fijada), su WebKit y las bibliotecas que pide
         # La misma versión que el trabajo de Chromium. Las bibliotecas sí hacen falta: sin ellas
@@ -853,7 +828,7 @@ jobs:
           echo 'APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99-guardar > /dev/null
           instalar() { sudo timeout --kill-after=10 "$1" "$(command -v node)" "$playwright" install-deps webkit; }
           if ! instalar 4m; then
-            echo "::warning title=Espejo de apt::Falló o pasó de 4 min; se sigue con archive.ubuntu.com."
+            echo "::warning title=Espejo de apt::No alcanzó en 4 min; se sigue con archive.ubuntu.com."
             sudo dpkg --configure -a
             if [ -f /etc/apt/apt-mirrors.txt ]; then
               sudo sed -i 's#azure\.archive\.ubuntu\.com#archive.ubuntu.com#g' /etc/apt/apt-mirrors.txt
@@ -869,14 +844,6 @@ jobs:
         env:
           CARTA_GUIONES_REGISTROS: ${{ runner.temp }}/registros-guiones
         run: node frontend/scripts/verificar-todo.mjs
-
-      - name: SONDA T-4.74 - escribir justo después de unirse, como hoy
-        if: ${{ !cancelled() }}
-        run: node frontend/scripts/_sonda_t474.mjs
-
-      - name: SONDA T-4.74 - escribir después de que `#app` deje de estar inert
-        if: ${{ !cancelled() }}
-        run: node frontend/scripts/_sonda_t474.mjs --esperar
 
       - name: Registros de los guiones que fallaron (ya revisados, sin credenciales)
         if: ${{ failure() }}
