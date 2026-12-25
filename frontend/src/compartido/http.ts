@@ -53,12 +53,23 @@ export interface OpcionesSolicitud {
   signal?: AbortSignal;
   /** `If-None-Match` (sólo `leerConVersion`). */
   etag?: string | null;
+  /** La versión que anunció la línea (`X-Carta-Version`; sólo `leerConVersion`). */
+  esperada?: string | null;
 }
 
-/** Una lectura con `If-None-Match`: `sinCambios` con 304; `fecha` es la cabecera `Date` del servidor (ms) o `null`. */
+/**
+ * De ida, la versión que anunció la línea; de vuelta (sólo las comandas), de qué versión del piso son (T-4.87, ADR-018
+ * punto 3). Como `If-None-Match`, no está en el contrato: un servidor de antes la ignora y no la manda.
+ */
+export const CABECERA_VERSION = 'X-Carta-Version';
+
+/**
+ * Una lectura con `If-None-Match`: `sinCambios` con 304; `fecha` es la cabecera `Date` del servidor (ms) o `null`;
+ * `version`, la `X-Carta-Version` de la respuesta, si la trae.
+ */
 export type LecturaConVersion<T> =
-  | { sinCambios: true; fecha: number | null }
-  | { sinCambios: false; datos: T; etag: string | null; fecha: number | null };
+  | { sinCambios: true; fecha: number | null; version?: string }
+  | { sinCambios: false; datos: T; etag: string | null; fecha: number | null; version?: string };
 
 export interface ClienteHttp {
   solicitar<T>(metodo: string, ruta: string, opciones?: OpcionesSolicitud): Promise<T>;
@@ -166,7 +177,7 @@ export function crearCliente(opciones: OpcionesCliente): ClienteHttp {
   async function enviar(
     metodo: string,
     ruta: string,
-    { cuerpo, consulta, signal, etag }: OpcionesSolicitud,
+    { cuerpo, consulta, signal, etag, esperada }: OpcionesSolicitud,
     token: string | null,
     archivo = false,
   ): Promise<Response> {
@@ -180,6 +191,7 @@ export function crearCliente(opciones: OpcionesCliente): ClienteHttp {
     const cabeceras: Record<string, string> = { Accept: archivo ? '*/*' : 'application/json' };
     if (token) cabeceras.Authorization = `Bearer ${token}`;
     if (etag) cabeceras['If-None-Match'] = etag;
+    if (esperada) cabeceras[CABECERA_VERSION] = esperada;
     const esFormulario = typeof FormData !== 'undefined' && cuerpo instanceof FormData;
     if (cuerpo !== undefined && !esFormulario) cabeceras['Content-Type'] = 'application/json';
     try {
@@ -254,9 +266,10 @@ export function crearCliente(opciones: OpcionesCliente): ClienteHttp {
     const respuesta = await responder('GET', ruta, op, false);
     const t = Date.parse(respuesta.headers.get('Date') ?? '');
     const fecha = Number.isFinite(t) ? t : null;
-    if (respuesta.status === 304) return { sinCambios: true, fecha };
+    const version = respuesta.headers.get(CABECERA_VERSION) ?? undefined;
+    if (respuesta.status === 304) return { sinCambios: true, fecha, version };
     try {
-      return { sinCambios: false, datos: (await respuesta.json()) as T, etag: respuesta.headers.get('ETag'), fecha };
+      return { sinCambios: false, datos: (await respuesta.json()) as T, etag: respuesta.headers.get('ETag'), fecha, version };
     } catch {
       throw new ErrorApi(respuesta.status, 'RESPUESTA_INVALIDA', MENSAJE_GENERICO, {}, respuesta.headers.get('X-Request-ID'));
     }

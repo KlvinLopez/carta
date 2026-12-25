@@ -140,11 +140,11 @@ export function crearServicioPedidos(api: ClienteHttp, rid: string, opciones: Op
   const id = encodeURIComponent;
   let paseEn: number | null = null;
 
-  async function leida<T>(ruta: string, valido: (v: unknown) => v is T, etag: string | null, signal?: AbortSignal): Promise<Leida<T>> {
-    const r: LecturaConVersion<unknown> = await api.leerConVersion(ruta, { etag, signal });
+  async function leida<T>(ruta: string, valido: (v: unknown) => v is T, etag: string | null, signal?: AbortSignal, esperada?: string | null): Promise<Leida<T>> {
+    const r: LecturaConVersion<unknown> = await api.leerConVersion(ruta, { etag, signal, esperada });
     if (r.sinCambios) return r;
     if (!valido(r.datos)) throw invalida();
-    return { sinCambios: false, datos: r.datos, etag: r.etag, fecha: r.fecha };
+    return { ...r, datos: r.datos };
   }
   async function dato<T>(metodo: string, ruta: string, valido: (v: unknown) => v is T, cuerpo?: unknown, signal?: AbortSignal): Promise<T> {
     const r = await api.solicitar<unknown>(metodo, ruta, { cuerpo, signal });
@@ -162,8 +162,8 @@ export function crearServicioPedidos(api: ClienteHttp, rid: string, opciones: Op
   }
 
   return {
-    mesas: (etag, signal) => leida(`${base}/mesas-vivo`, esMesasOp, etag, signal),
-    comandas: (etag, signal) => leida(`${base}/comandas`, esComandasOp, etag, signal),
+    mesas: (etag, signal, esperada) => leida(`${base}/mesas-vivo`, esMesasOp, etag, signal, esperada),
+    comandas: (etag, signal, esperada) => leida(`${base}/comandas`, esComandasOp, etag, signal, esperada),
     mesa: (mesaId, signal) => dato('GET', `${base}/mesas-vivo/${id(mesaId)}`, esMesaDetalleOp, undefined, signal),
     atenderComanda: (comandaId, signal) => dato('POST', `${base}/pedidos/comandas/${id(comandaId)}/atender`, esComanda, undefined, signal),
     servirComanda: (comandaId, signal) => dato('POST', `${base}/pedidos/comandas/${id(comandaId)}/servir`, esComanda, undefined, signal),

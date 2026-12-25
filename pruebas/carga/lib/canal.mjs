@@ -1,8 +1,10 @@
 // La pantalla de un robot: emula `frontend/src/compartido/eventos/canal.ts` (T-3.21) con la misma
 // regla para cada caso, para que la carga y las ráfagas por IP sean las del teléfono real.
 //
-// - `hola`, `cambio` y el latido con versión piden la lectura sólo si la versión no es la suya; si la
-//   respuesta no trae la anunciada, repite una vez a los 300 ms.
+// - `hola`, `cambio` y el latido con versión piden la lectura sólo si la versión no es la suya, y la
+//   lectura dice cuál espera (`X-Carta-Version`, T-4.87); si lo que queda no es lo último que dijo la
+//   línea viva, repite una vez por versión entre 300 y 450 ms después, y un `cambio` más nuevo
+//   sustituye a esa repetición. Un robot no se oculta ni pierde la red: no lee «al volver».
 // - Cierre programado del servidor (la línea vivió ≥ 7 min 55 s): el navegador reconecta solo a los
 //   `retry` (3 s), sin leer.
 // - Corte de una línea sana (> 30 s): espera al azar dentro de la ventana del `hola` (corte masivo),
@@ -13,6 +15,7 @@
 import { espera } from "./red.mjs";
 
 export const REPETIR_LECTURA_MS = 300;
+export const REPETIR_LECTURA_AZAR_MS = 150;
 export const LINEA_SANA_MS = 30_000;
 export const VIDA_MINIMA_LINEA_MS = 8 * 60_000 - 5_000;
 export const PLAZO_HOLA_MS = 15_000;
@@ -30,7 +33,8 @@ export class Canal {
    * @param {import('./red.mjs').Red} op.red
    * @param {object} op.robot  robot con `ip` y `cookies`
    * @param {string} op.ruta   ruta de la línea
-   * @param {(etag: string|null) => Promise<{tipo: 'ok'|'fallo'|'detenida', etag?: string}>} op.leer
+   * @param {(etag: string|null, esperada: string|null) => Promise<{tipo: 'ok'|'fallo'|'detenida', etag?: string|null}>} op.leer
+   *        `etag: null` en la respuesta: leyó, pero no puede decir de qué versión es (mesas y comandas distintas)
    * @param {() => number|null} op.intervaloDegradado  ms del sondeo degradado
    * @param {(motivo: string) => void} [op.alFin]
    * @param {object} [op.med]  `Medidas` (cuenta líneas, aperturas, cortes)
@@ -48,6 +52,8 @@ export class Canal {
     this.otraLectura = null;
     this.timers = new Set();
     this.latidoConVersion = false;
+    this.ultimaAnunciada = null; // de la línea viva
+    this.yaRepetida = null;
   }
 
   iniciar({ sinLinea = false } = {}) {
@@ -85,17 +91,22 @@ export class Canal {
 
   // ---- Lecturas -----------------------------------------------------------
 
-  async pedirLectura(anunciado, repetida = false) {
+  async pedirLectura(anunciado) {
     if (this.parado) return null;
     if (this.leyendo) {
       // Una en vuelo: la siguiente se encadena (con la última versión anunciada).
-      this.otraLectura = { anunciado: anunciado ?? this.otraLectura?.anunciado ?? null, repetida };
+      this.otraLectura ??= { anunciado: null };
+      if (anunciado !== null) {
+        this.cancelar(this.tRepetir);
+        this.otraLectura = { anunciado };
+      }
       return this.leyendo;
     }
+    if (anunciado !== null) this.cancelar(this.tRepetir);
     this.leyendo = (async () => {
       let r;
       try {
-        r = await this.leer(this.etag);
+        r = await this.leer(this.etag, anunciado);
       } catch {
         r = { tipo: "fallo" };
       }
@@ -107,18 +118,23 @@ export class Canal {
         return r;
       }
       if (r.tipo === "ok") {
-        this.etag = r.etag ?? this.etag;
-        if (anunciado !== null && !mismaVersion(this.etag, anunciado) && !repetida) {
+        this.etag = r.etag === undefined ? this.etag : r.etag;
+        const vigente = this.ultimaAnunciada ?? anunciado;
+        if (vigente !== null && vigente !== this.yaRepetida && !mismaVersion(this.etag, vigente)) {
           this.cancelar(this.tRepetir);
-          this.tRepetir = this.temporizador(REPETIR_LECTURA_MS, () => {
-            if (!mismaVersion(this.etag, anunciado)) this.pedirLectura(anunciado, true);
+          const ms = REPETIR_LECTURA_MS + Math.floor(Math.random() * REPETIR_LECTURA_AZAR_MS);
+          this.tRepetir = this.temporizador(ms, () => {
+            this.med?.contar("repeticion");
+            if (mismaVersion(this.etag, vigente)) return;
+            this.yaRepetida = vigente;
+            this.pedirLectura(vigente);
           });
         }
       }
       if (this.otraLectura) {
         const s = this.otraLectura;
         this.otraLectura = null;
-        this.pedirLectura(s.anunciado, s.repetida);
+        this.pedirLectura(s.anunciado);
       }
       return r;
     })();
@@ -127,6 +143,7 @@ export class Canal {
 
   anunciar(etag) {
     if (!etag) return;
+    this.ultimaAnunciada = etag;
     if (!mismaVersion(etag, this.etag)) this.pedirLectura(etag);
     else this.alAnuncioIgual?.();
   }
@@ -134,6 +151,7 @@ export class Canal {
   // ---- La línea -------------------------------------------------------------
 
   cerrarLinea() {
+    this.ultimaAnunciada = null;
     if (this.fuente) {
       const f = this.fuente;
       this.fuente = null;
@@ -151,7 +169,11 @@ export class Canal {
       alMensaje: (evento, datos) => {
         if (this.fuente !== fuente || this.parado) return;
         if (evento === "hola") this.alHola(datos);
-        else if (evento === "cambio") this.anunciar(datos?.etag ?? null);
+        else if (evento === "cambio") {
+          this.cancelar(this.tRepetir);
+          this.yaRepetida = null;
+          this.anunciar(datos?.etag ?? null);
+        }
         else if (evento === "latido") {
           this.latidoConVersion = Boolean(datos?.etag);
           if (datos?.etag) this.anunciar(datos.etag);
@@ -161,6 +183,7 @@ export class Canal {
       alCerrar: (motivo) => {
         if (this.fuente !== fuente || this.parado) return;
         this.fuente = null;
+        this.ultimaAnunciada = null;
         this.cancelar(this.tPlazo);
         this.alCerrarLinea(motivo);
       },
@@ -178,6 +201,7 @@ export class Canal {
   alHola(m) {
     this.cancelar(this.tPlazo);
     this.holaEn = performance.now();
+    this.yaRepetida = null;
     this.med?.contar("hola");
     this.med?.alHola?.(this);
     this.ventanaMs = Math.max(VENTANA_MINIMA_MS, (m?.ventana_reconexion_s ?? 5) * 1000);

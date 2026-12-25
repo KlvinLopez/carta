@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { iniciarCanal, type Lectura } from '../../compartido/eventos/canal';
+import { iniciarCanal, type Canal, type Lectura } from '../../compartido/eventos/canal';
 import { ErrorApi } from '../../compartido/http';
 import { intervaloPorFase } from '../canal/fase';
 import { crearEscrituras } from '../orden/escrituras';
@@ -174,6 +174,9 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   const yoActual = useRef<string | null>(null);
   /** Sube cada vez que el canal pinta un estado nuevo (`releer` no pisa lo que llegó mientras tanto). */
   const lecturas = useRef(0);
+  /** La versión de lo último que se pintó. */
+  const versionPintada = useRef<string | null>(null);
+  const canalVivo = useRef<{ canal: Canal; sesion: string } | null>(null);
   /** Sube con cada cambio de alias: una lectura pedida antes de él trae el alias viejo. */
   const cambiosAlias = useRef(0);
   const [escrituras] = useState(crearEscrituras);
@@ -286,12 +289,14 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   useEffect(() => {
     if (!clave) return;
     let estadoActual: SesionEstado | null = null;
+    /** Se ve la mesa de una versión y mi orden de otra: no hay ninguna que mandar, y un 304 las dejaría así para siempre. */
+    let aMedias = false;
 
-    const leer = async (etag: string | null, signal: AbortSignal): Promise<Lectura> => {
+    const leer = async (etag: string | null, signal: AbortSignal, esperada: string | null): Promise<Lectura> => {
       const versionAlias = cambiosAlias.current;
       const escritas = escrituras.terminadas();
       try {
-        const r = await servicio.estado(etag, signal);
+        const r = await servicio.estado(aMedias ? null : etag, signal, esperada);
         if (signal.aborted) return { tipo: 'fallo', reintentarEnS: null };
         // Pedido antes de un cambio de alias: trae el alias viejo. Se descarta, sin guardar su ETag.
         if (cambiosAlias.current !== versionAlias) return { tipo: 'otra_vez' };
@@ -305,6 +310,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
         const vieja = !r.sinCambios && (escrituras.enCurso() || escrituras.terminadas() !== escritas);
         if (!r.sinCambios) {
           estadoActual = r.estado;
+          aMedias = vieja;
           lecturas.current += 1;
         }
         setVista((v) => {
@@ -317,7 +323,9 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
           await escrituras.quietas();
           return { tipo: 'otra_vez' };
         }
-        return { tipo: 'ok', etag: r.sinCambios ? etag : r.etag };
+        // Un 304 habla de la versión que se mandó: si `releer` pintó otra mientras volaba, la que se ve sigue siendo ésa.
+        if (!r.sinCambios) versionPintada.current = r.etag;
+        return { tipo: 'ok', etag: versionPintada.current };
       } catch (error) {
         if (signal.aborted) return { tipo: 'fallo', reintentarEnS: null };
         const clase = claseDeError(error);
@@ -350,7 +358,11 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
         else fallar(new ErrorApi(410, 'SESION_CERRADA', 'La mesa se cerró.'));
       },
     });
-    return () => canal.detener();
+    canalVivo.current = { canal, sesion: clave };
+    return () => {
+      canalVivo.current = null;
+      canal.detener();
+    };
   }, [clave, ciclo, servicio, fallar, reentrar, escrituras]);
 
   // Si la entrada falló por falta de red, al volver la conexión se reintenta sola.
@@ -521,10 +533,15 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     try {
       const versionAlias = cambiosAlias.current;
       const antes = lecturas.current;
-      const r = await servicio.estado(null, new AbortController().signal);
+      // Que no sea más vieja que lo pintado: la contesta cualquier worker, también uno atrasado (T-4.87).
+      const r = await servicio.estado(null, new AbortController().signal, versionPintada.current);
       // Si el canal pintó algo mientras tanto, lo suyo puede ser más nuevo y no volvería a leerlo: ésta se tira.
       if (!vivo.current || r.sinCambios || cambiosAlias.current !== versionAlias || lecturas.current !== antes) return null;
+      if (canalVivo.current?.sesion !== r.estado.id) return null; // de otra sesión, o ya sin mesa a la vista
       setVista((v) => (v.fase === 'lista' && v.sesion.id === r.estado.id ? { ...v, estado: r.estado } : v));
+      // El canal compara con lo que se ve: si ésta es de antes de lo último que anunció, la repite (T-4.87).
+      versionPintada.current = r.etag;
+      canalVivo.current.canal.pintada(r.etag);
       return null;
     } catch (error) {
       // El canal sigue su camino y es quien dice si la mesa se cerró o ya no está en ella.

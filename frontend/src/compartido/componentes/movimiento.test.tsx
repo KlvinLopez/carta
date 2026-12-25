@@ -156,7 +156,7 @@ describe('Confeti y Celebracion', () => {
 
 describe('lo que se recrea al cambiar no recibe el clic', () => {
   // Con ratón, si lo que se apretó se recrea antes de soltar no hay `click` y el botón no responde. Aquí se mira el CSS;
-  // que el clic llegue de verdad lo comprueba el paso L de `verificar-personal.mjs`.
+  // que el clic llegue de verdad lo comprueba el paso N de `verificar-personal.mjs`.
   it.each([
     ['Rebota', '.base > span'],
     ['Rotulo', '.rotulo'],

@@ -47,7 +47,7 @@ Todo recibe `restaurante_id` del token (regla dura 5): un recurso de otro restau
 
 from __future__ import annotations
 
-import asyncio
+import contextlib
 import hashlib
 import json
 import logging
@@ -1158,127 +1158,36 @@ async def leer_foto(sesion: AsyncSession, restaurante_id: UUID) -> FotoRestauran
     return foto
 
 
-@dataclass
-class _LecturaEnCurso:
-    """Una lectura de la foto del piso que otras peticiones del mismo worker pueden esperar
-    (T-4.30): sólo si su generación es la que ellas ven al llegar. `foto` da `None` si la
-    lectura falló (cada quien lee entonces la suya)."""
-
-    generacion: int
-    foto: asyncio.Future[FotoRestaurante | None]
+# Las lecturas de la foto del piso en curso en este worker (T-4.30): sus reglas, en
+# `sesion.Vuelo`, que desde T-4.87 usa también la mesa del comensal.
+_vuelo: servicio_sesion.Vuelo[FotoRestaurante] = servicio_sesion.Vuelo()
 
 
-_en_curso: dict[UUID, _LecturaEnCurso] = {}
-
-# Lo más que se espera una lectura ajena (ronda 1 de T-4.30, punto 2) [supuesto de la revisión:
-# holgado frente al p99 en frío de `GET /op/mesas` medido en `docs/plan/perf/2026-12-19-carga-
-# local.md`]. Al vencer, quien esperaba lee la suya y ocupa el sitio de la colgada, así que
-# quien llega después no espera otro plazo entero.
-PLAZO_LECTURA_AJENA_S = 2.0
-
-# Cuántas lecturas ajenas espera una petición (ronda 1 de T-4.30, punto 5): la primera y, si
-# falló, una más (quien ocupó su sitio); después cada quien la suya. Sin esto, cuando la
-# lectura esperada fallaba, todas las que la esperaban releían a la vez.
-ESPERAS_POR_PETICION = 2
-
-
-class _Espera:
-    """Lo que le queda a una petición por esperar lecturas ajenas."""
-
-    def __init__(self) -> None:
-        self.quedan = ESPERAS_POR_PETICION
-
-
-def _esperable(memoria: Any, restaurante_id: UUID) -> _LecturaEnCurso | None:
-    """La lectura en curso del restaurante si quien llega puede esperarla: la escucha de avisos
-    del worker está sana (con la escucha caída la memoria vive 2 s y ningún aviso de otro worker
-    la invalida: una lectura ajena puede ser anterior a una escritura de otro worker, ronda 1
-    de T-4.30, punto 3), su generación es la que ve quien llega y es de su mismo bucle."""
-    curso = _en_curso.get(restaurante_id)
-    if (
-        curso is None
-        or memoria.vida <= servicio_sesion.VIDA_ESTADO_SEGUNDOS
-        or curso.generacion != memoria.generacion(restaurante_id)
-        or curso.foto.get_loop() is not asyncio.get_running_loop()
-    ):
+def _vida_de_la_foto(foto: FotoRestaurante) -> float | None:
+    """Lo que le queda hasta `caduca_en` (el reloj no avisa); `None`: la de la memoria."""
+    if foto.caduca_en is None:
         return None
-    return curso
-
-
-async def _sin_leer(memoria: Any, restaurante_id: UUID, espera: _Espera) -> FotoRestaurante | None:
-    """La foto de la memoria o de una lectura ajena que se puede esperar, sin leer; `None` si
-    quien llama tiene que leer. La espera tiene plazo (`PLAZO_LECTURA_AJENA_S`) y protege la
-    lectura ajena: cancelar a quien espera (o vencer su plazo) no la cancela a ella ni a los
-    demás que la esperan."""
-    while True:
-        guardada: FotoRestaurante | None = memoria.obtener(restaurante_id)
-        if guardada is not None and guardada.restaurante_id == restaurante_id:
-            return guardada
-        if espera.quedan <= 0:
-            return None
-        curso = _esperable(memoria, restaurante_id)
-        if curso is None:
-            return None
-        espera.quedan -= 1
-        try:
-            compartida = await asyncio.wait_for(asyncio.shield(curso.foto), PLAZO_LECTURA_AJENA_S)
-        except TimeoutError:
-            espera.quedan = 0  # colgada: lee la suya y ocupa su sitio
-            return None
-        if compartida is not None and compartida.restaurante_id == restaurante_id:
-            return compartida
-        # Falló o se canceló: una vuelta más por si otra lectura ya ocupó su sitio.
+    return (foto.caduca_en - datetime.now(UTC)).total_seconds()
 
 
 async def _foto_del_piso(
-    sesion: AsyncSession, restaurante_id: UUID, *, de_la_base: bool
+    sesion: AsyncSession,
+    restaurante_id: UUID,
+    *,
+    de_la_base: bool,
+    al_dia: Callable[[FotoRestaurante], bool] | None = None,
 ) -> tuple[FotoRestaurante, bool]:
-    """La foto y si la leyó **quien llama** (`True`: recién leída, puede rechazar).
-
-    Sin `de_la_base`, primero la memoria del worker y después una lectura en curso del mismo
-    restaurante con **la misma generación** que ve quien llega (T-4.30): ninguna escritura ni
-    aviso llegó a este worker desde que esa lectura tomó la suya, así que da lo que la memoria
-    daría al terminar ella. Sólo con la escucha sana; con la memoria sin vida (las pruebas,
-    `tests/conftest.py`) nadie espera a nadie. Si no, lee.
-
-    **Quien lee consigue antes su conexión y sólo después se anuncia** (ronda 1 de T-4.30,
-    punto 1): así nadie espera a quien espera el pool. Antes, el canal (`lector_de_restaurante`,
-    una sesión sin conexión) se anunciaba y hacía cola en el pool mientras las peticiones que
-    ya tenían la suya (`aparato_autorizado`, `personal_actual`) lo esperaban sin soltarla:
-    nadie avanzaba hasta el plazo del pool (5 s) y el 503 alcanzaba a otros restaurantes. Tras
-    la cola vuelve a mirar la memoria y la lectura en curso (pudo pasar tiempo); después toma la
-    generación **antes** de leer, se anuncia y guarda la foto en la memoria (que la descarta si
-    entretanto hubo un aviso, una escritura o un `vaciar`). No hace `commit()` para soltar la
-    conexión: la función es de todas las rutas y el `commit()` tiene efectos."""
-    memoria = avisos.memoria_piso
-    espera = _Espera()
-    if not de_la_base:
-        foto = await _sin_leer(memoria, restaurante_id, espera)
-        if foto is not None:
-            return foto, False
-    await sesion.connection()
-    if not de_la_base:
-        foto = await _sin_leer(memoria, restaurante_id, espera)
-        if foto is not None:
-            return foto, False
-    generacion = memoria.generacion(restaurante_id)
-    propia = _LecturaEnCurso(generacion, asyncio.get_running_loop().create_future())
-    _en_curso[restaurante_id] = propia
-    try:
-        foto = await leer_foto(sesion, restaurante_id)
-    except BaseException:
-        propia.foto.set_result(None)
-        raise
-    else:
-        propia.foto.set_result(foto)
-    finally:
-        if _en_curso.get(restaurante_id) is propia:
-            del _en_curso[restaurante_id]
-    vida = None
-    if foto.caduca_en is not None:
-        vida = (foto.caduca_en - datetime.now(UTC)).total_seconds()
-    memoria.guardar(foto, generacion, vida_maxima=vida)
-    return foto, True
+    """La foto y si la leyó **quien llama** (`True`: recién leída, puede rechazar), con las
+    reglas de `sesion.Vuelo`."""
+    return await _vuelo.foto(
+        sesion,
+        avisos.memoria_piso,
+        restaurante_id,
+        leer_foto,
+        de_la_base=de_la_base,
+        al_dia=al_dia,
+        vida_maxima=_vida_de_la_foto,
+    )
 
 
 async def foto_del_piso(
@@ -1295,9 +1204,30 @@ async def foto_del_piso(
     return foto
 
 
-async def decidir_con_el_piso[T](
-    sesion: AsyncSession, restaurante_id: UUID, decidir: Callable[[FotoRestaurante], T]
-) -> tuple[FotoRestaurante, T]:
+def _es_la_esperada(
+    version: avisos.Version, esperada: str | None
+) -> Callable[[FotoRestaurante], bool] | None:
+    """Si una foto es la versión que se le anunció a quien pide (`sesion.Vuelo`, T-4.87). Una que
+    lo rechaza no lo es: se lee la base, y ésa sí decide."""
+    if esperada is None:
+        return None
+
+    def al_dia(foto: FotoRestaurante) -> bool:
+        try:
+            return servicio_sesion.coincide_etag(esperada, version(foto))
+        except avisos.SinAcceso:
+            return False
+
+    return al_dia
+
+
+async def decidir_con_el_piso(
+    sesion: AsyncSession,
+    restaurante_id: UUID,
+    decidir: avisos.Version,
+    *,
+    esperada: str | None = None,
+) -> tuple[FotoRestaurante, str]:
     """`decidir(foto)` con la foto del piso de la memoria (o de una lectura en curso) y, si
     rechaza (`avisos.SinAcceso`), con una **recién leída**: sólo una foto recién leída puede
     rechazar (revisión de T-4.4, B2; la misma regla que `sesion.estado`). Un aparato recién
@@ -1305,8 +1235,10 @@ async def decidir_con_el_piso[T](
     `INSERT` de `aparato_personal` no pasa por el disparador) y, con N workers, una invalidación
     local no basta: sin esto la foto de la memoria los rechazaba hasta 60 s. Un rechazo con una
     foto que leyó quien llama es definitivo (no se relee dos veces). Devuelve la foto con la que
-    se decidió."""
-    foto, recien_leida = await _foto_del_piso(sesion, restaurante_id, de_la_base=False)
+    se decidió y su versión. `esperada` es la que la línea le anunció a quien pide (T-4.87)."""
+    foto, recien_leida = await _foto_del_piso(
+        sesion, restaurante_id, de_la_base=False, al_dia=_es_la_esperada(decidir, esperada)
+    )
     try:
         return foto, decidir(foto)
     except avisos.SinAcceso:
@@ -1725,7 +1657,17 @@ def _comandas_de_la_foto(foto: FotoRestaurante) -> tuple[ComandasOp, str] | None
     return guardadas
 
 
-async def comandas_del_piso(sesion: AsyncSession, restaurante_id: UUID) -> tuple[ComandasOp, str]:
+# La versión del piso que declara `GET /op/comandas` cuando no la puede decir: no es la de nadie.
+SIN_VERSION = '"sin-version"'
+
+
+async def comandas_del_piso(
+    sesion: AsyncSession,
+    restaurante_id: UUID,
+    version: avisos.Version | None = None,
+    *,
+    esperada: str | None = None,
+) -> tuple[ComandasOp, str, str]:
     """`GET /op/comandas` sin `estado` (las pendientes) y su `ETag`, de la foto del piso: la de
     la memoria del worker, la de una lectura en curso con la misma generación o una que lee ella
     y deja en la memoria (`foto_del_piso`). Su lectura ya traía las comandas pendientes (para la
@@ -1734,22 +1676,38 @@ async def comandas_del_piso(sesion: AsyncSession, restaurante_id: UUID) -> tuple
     foto de otro restaurante cuenta como si no hubiera foto (revisión de T-4.4, B1). Con el
     restaurante inactivo (no hay foto) se leen como antes, sin foto.
 
+    **De qué piso son** (T-4.87): la pantalla lee `mesas` y después `comandas`, y cada una puede
+    caer en un worker. `esperada` es la versión que le trajo `mesas`, y lo tercero que se devuelve,
+    la de la foto de la que salieron (`version(foto)`, para quien pide): si no son la misma, la
+    pantalla todavía no está al día y lo sabe. Sin foto, o con una que a quien pide lo rechaza
+    (`mesas` decide si es cierto), `SIN_VERSION`.
+
     **Lo que no avisa** (revisión de T-4.4, M3; `EXCEPCIONES` de
     `tests/integration/test_disparador_avisos.py`): el nombre de un platillo (`platillo`) y el
     `nombre_display` del dueño que atendió o sirvió (`usuario`; en la foto, también el de quien
     marcó «No había nadie»). Renombrarlos no avisa al piso: el nombre viejo se sirve, con el mismo
     `ETag`, hasta el siguiente aviso del restaurante o hasta que la foto venza (60 s)."""
+    foto: FotoRestaurante | None
     try:
-        foto = await foto_del_piso(sesion, restaurante_id)
+        foto, _ = await _foto_del_piso(
+            sesion,
+            restaurante_id,
+            de_la_base=False,
+            al_dia=None if version is None else _es_la_esperada(version, esperada),
+        )
     except avisos.SinAcceso:
         foto = None
+    del_piso = SIN_VERSION
+    if foto is not None and version is not None:
+        with contextlib.suppress(avisos.SinAcceso):
+            del_piso = version(foto)
     guardadas = None if foto is None else _comandas_de_la_foto(foto)
     if guardadas is None:
         cuerpo = await comandas_pendientes(sesion, restaurante_id, None)
         guardadas = (cuerpo, etag_de(cuerpo))
         if foto is not None:
             foto.extras["comandas"] = guardadas
-    return guardadas
+    return *guardadas, del_piso
 
 
 async def _comanda_bloqueada(

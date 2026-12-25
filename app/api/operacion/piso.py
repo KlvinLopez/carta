@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.contrato import RespuestaEventos, respuestas_de_linea
-from app.api.linea import RespuestaLinea
+from app.api.linea import CABECERA_VERSION, RespuestaLinea, version_esperada
 from app.api.operacion.dependencias import (
     aparato_autorizado,
     permiso_requerido,
@@ -235,7 +235,8 @@ async def mesas(
         foto, etag = await comanda.decidir_con_el_piso(
             sesion,
             persona.restaurante_id,
-            lambda f: comanda.version_para(f, persona.credencial, persona.aparato_id),
+            comanda.version_de(persona.credencial, persona.aparato_id),
+            esperada=version_esperada(request),  # la que le anunció la línea (AC-40.2)
         )
     except avisos.SinAcceso as error:  # cambió entre la dependencia y la lectura
         if error.motivo == "aparato_no_autorizado":
@@ -287,13 +288,21 @@ async def comandas(
     """Las comandas de la más antigua a la más nueva, con mesa, hora, comensales e ítems por
     comensal (AC-13.1), y aparte las llamadas sin atender (AC-14.1). Sin `estado`, las
     pendientes (`abierta` y `atendida`); con `servida`, las 50 más recientes. Con `ETag`."""
+    cabeceras = {"Cache-Control": SIN_CACHE}
     if estado is None:
-        # Las pendientes, de la memoria del piso (T-4.4).
-        cuerpo, etag = await comanda.comandas_del_piso(sesion, persona.restaurante_id)
+        # Las pendientes, de la memoria del piso (T-4.4). La pantalla dice qué versión le trajo
+        # `GET /op/mesas`, y aquí se le dice de cuál son éstas (T-4.87).
+        cuerpo, etag, del_piso = await comanda.comandas_del_piso(
+            sesion,
+            persona.restaurante_id,
+            comanda.version_de(persona.credencial, persona.aparato_id),
+            esperada=version_esperada(request),
+        )
+        cabeceras[CABECERA_VERSION] = del_piso
     else:
         cuerpo = await comanda.comandas_pendientes(sesion, persona.restaurante_id, estado)
         etag = comanda.etag_de(cuerpo)
-    cabeceras = {"ETag": etag, "Cache-Control": SIN_CACHE}
+    cabeceras["ETag"] = etag
     if servicio_sesion.coincide_etag(request.headers.get("if-none-match"), etag):
         return Response(status_code=304, headers=cabeceras)
     return Response(

@@ -328,10 +328,10 @@ export const pythonDelProyecto = () =>
  * Un uvicorn con **dos** workers y el entorno dado, hasta que `/ready` contesta 200. `arbol` corre otra versión del
  * código (con el Python del proyecto); sin él, la de este árbol. Si el guion muere, se apaga solo.
  */
-export async function arrancarApi({ env, reserva, registro, arbol }) {
+export async function arrancarApi({ env, reserva, registro, arbol, workers = 2 }) {
   const { puerto } = reserva;
   const salida = openSync(registro, 'a');
-  const deUvicorn = ['servidor_de_guiones:app', '--app-dir', CARPETA, '--host', '127.0.0.1', '--port', String(puerto), '--workers', '2', '--timeout-graceful-shutdown', '3'];
+  const deUvicorn = ['servidor_de_guiones:app', '--app-dir', CARPETA, '--host', '127.0.0.1', '--port', String(puerto), '--workers', String(workers), '--timeout-graceful-shutdown', '3'];
   const [programa, args] = arbol ? [pythonDelProyecto(), ['-m', 'uvicorn', ...deUvicorn]] : ['uv', ['run', 'uvicorn', ...deUvicorn]];
   const opciones = { cwd: arbol ?? RAIZ, env: arbol ? { ...env, PYTHONPATH: [arbol, CARPETA].join(delimiter) } : env, detached: true, stdio: ['ignore', salida, salida] };
   const proceso = await lanzarEn(reserva, () => spawn(programa, args, opciones));
@@ -461,8 +461,8 @@ export async function prepararServidor({ dist = join(RAIZ, 'frontend', 'dist'), 
       return { ...r.datos, baja: () => admin('POST', `/restaurantes/${rid}/aparatos/${r.datos.id}/baja`) };
     };
     /** Otra API sobre la misma base: otra versión del código (`arbol`) con su build (`suDist`), en su propio puerto. */
-    const arrancarOtra = async ({ arbol, dist: suDist, nombre: etiqueta, entorno: suEntorno = {} }) => {
-      const api = await arrancarApi({ env: { ...env, FRONTEND_DIST: suDist, ...suEntorno }, reserva: await reservarPuerto(), registro: join(carpeta, `uvicorn-${etiqueta}.log`), arbol });
+    const arrancarOtra = async ({ arbol, dist: suDist, nombre: etiqueta, entorno: suEntorno = {}, workers }) => {
+      const api = await arrancarApi({ env: { ...env, FRONTEND_DIST: suDist, ...suEntorno }, reserva: await reservarPuerto(), registro: join(carpeta, `uvicorn-${etiqueta}.log`), arbol, workers });
       apis.push(api);
       return api;
     };
@@ -472,6 +472,88 @@ export async function prepararServidor({ dist = join(RAIZ, 'frontend', 'dist'), 
   } catch (error) {
     await detener();
     throw error;
+  }
+}
+
+// ── El otro worker ───────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Lo que el worker atrasado tarda en procesar cada aviso: más que la lectura y su repetición (T-4.87). */
+export const ATRASO_DEL_AVISO_MS = 700;
+
+/** «El otro worker», que todavía no se enteró: otra API sobre la misma base, de **un** worker, que procesa cada aviso tarde. */
+export const arrancarAtrasada = (servidor, { ms = ATRASO_DEL_AVISO_MS, ...otra } = {}) =>
+  servidor.arrancarOtra({ dist: servidor.dist, nombre: 'atrasada', workers: 1, entorno: { CARTA_GUION_AVISO_ATRASADO_MS: String(ms) }, ...otra });
+
+/**
+ * Desde aquí, las lecturas (`GET`) de `rutas` que haga la página las contesta `otra`, con sus cabeceras y su cookie; la
+ * línea sigue en la de siempre. Con dos workers a quién le toca cada petición es azar: así cae donde hace falta. Devuelve
+ * con qué quitarlo. En WebKit lo hace el frente, porque `route.fulfill` no deja contestar un 304: ahí vale para toda
+ * página abierta, no sólo para ésta. `cuantas()` dice cuántas de las que esperan una versión (`X-Carta-Version`) le han
+ * tocado, y `tras(promesa)` retiene las siguientes hasta que se cumpla (`sinEnterarse`).
+ */
+export async function desviarLecturas(servidor, pagina, otra, rutas) {
+  let cuantas = 0;
+  let antes = Promise.resolve();
+  const contarla = (cabeceras) => {
+    if (cabeceras['x-carta-version'] === undefined) return Promise.resolve();
+    cuantas += 1;
+    return antes;
+  };
+  const conCuenta = (quitar) => Object.assign(quitar, { cuantas: () => cuantas, tras: (promesa) => void (antes = promesa) });
+  if (WEBKIT) {
+    const { estado } = servidor.frente;
+    estado.interceptar = (peticion, _salida, seguir) => {
+      if (peticion.method !== 'GET' || !rutas.includes(peticion.url)) return false;
+      void contarla(peticion.headers).then(() => seguir(otra.puerto));
+      return true;
+    };
+    return conCuenta(async () => void (estado.interceptar = null));
+  }
+  const esDeEsas = (url) => rutas.includes(url.pathname);
+  const contestar = async (ruta) => {
+    if (ruta.request().method() !== 'GET') return ruta.fallback();
+    const { pathname } = new URL(ruta.request().url());
+    await contarla(ruta.request().headers());
+    try {
+      // `route.continue` a otro puerto perdería la cookie; `route.fetch` la conserva.
+      await ruta.fulfill({ response: await ruta.fetch({ url: `http://localhost:${otra.puerto}${pathname}` }) });
+    } catch {
+      // La página se cerró, o abortó la lectura, mientras la otra contestaba.
+    }
+  };
+  await pagina.route(esDeEsas, contestar);
+  return conCuenta(() => pagina.unroute(esDeEsas, contestar));
+}
+
+/**
+ * La versión de lo que `otra` tiene en su memoria: una lectura con las cookies de la página que no dice qué espera. Si no
+ * tenía nada la lee de la base, así que también sirve para que la tenga. `null` si no contesta 200.
+ */
+export async function enSuMemoria(pagina, otra, ruta) {
+  const cookies = await pagina.context().cookies();
+  const r = await pedir(`http://localhost:${otra.puerto}${ruta}`, { cabeceras: { Cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; ') } });
+  return r.estado === 200 ? r.cabeceras.etag : null;
+}
+
+/** A qué plazo se mira si `otra` sigue sin enterarse: uno que va al día ya se enteró, y al atrasado le faltan 600 ms. */
+const CONTROL_DEL_ATRASO_MS = 100;
+
+/**
+ * Hace la escritura y comprueba que `otra` **sigue contestando lo de antes**: si ya se enteró, el paso saldría bien sin
+ * probar nada. Mientras lo mira, `dejar` retiene las lecturas que esperan una versión, que la pondrían al día. Devuelve
+ * si `otra` iba atrasada y cuándo terminó la escritura.
+ */
+export async function sinEnterarse({ pagina, otra, ruta, dejar, escribir }) {
+  const antes = await enSuMemoria(pagina, otra, ruta);
+  let soltar;
+  dejar?.tras(new Promise((r) => (soltar = r)));
+  try {
+    await escribir();
+    const en = Date.now();
+    await esperar(CONTROL_DEL_ATRASO_MS);
+    return { atrasada: antes !== null && (await enSuMemoria(pagina, otra, ruta)) === antes, en };
+  } finally {
+    soltar?.();
   }
 }
 

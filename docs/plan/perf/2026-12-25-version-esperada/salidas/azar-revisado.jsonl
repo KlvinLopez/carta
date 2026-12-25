@@ -1,0 +1,4 @@
+{"pantalla":"el piso","atrasoMs":270,"corridas":3000,"atoradas":2,"trasElLatido":0,"retrocesos":33,"porAvisoViejo":18,"sonidosDeMas":6,"peticiones":22954,"deLaBase":18434}
+{"pantalla":"el piso","atrasoMs":700,"corridas":3000,"atoradas":8,"trasElLatido":0,"retrocesos":108,"porAvisoViejo":70,"sonidosDeMas":21,"peticiones":23132,"deLaBase":18867}
+{"pantalla":"la mesa","atrasoMs":270,"corridas":3000,"atoradas":2,"trasElLatido":0,"retrocesos":85,"porAvisoViejo":31,"sonidosDeMas":0,"peticiones":10624,"deLaBase":15701}
+{"pantalla":"la mesa","atrasoMs":700,"corridas":3000,"atoradas":6,"trasElLatido":0,"retrocesos":160,"porAvisoViejo":90,"sonidosDeMas":0,"peticiones":10828,"deLaBase":15919}

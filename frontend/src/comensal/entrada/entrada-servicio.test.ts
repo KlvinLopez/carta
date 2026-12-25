@@ -50,6 +50,17 @@ describe('servicio HTTP del comensal', () => {
     expect((fetchFalso.mock.calls[0]![1] as RequestInit).headers).not.toHaveProperty('If-None-Match');
   });
 
+  // @ac AC-40.2
+  it('estado dice en X-Carta-Version la versión que anunció la línea, aparte de If-None-Match', async () => {
+    const fetchFalso = vi.fn(async () => new Response(null, { status: 304 }));
+    const servicio = crearServicioEntrada(fetchFalso as unknown as typeof fetch);
+    await servicio.estado('"v1"', undefined, '"v2"');
+    await servicio.estado('"v1"', undefined, null);
+    const [con, sin] = (fetchFalso.mock.calls as unknown as [string, RequestInit][]).map(([, i]) => i.headers);
+    expect(con).toMatchObject({ 'If-None-Match': '"v1"', 'X-Carta-Version': '"v2"' });
+    expect(sin).not.toHaveProperty('X-Carta-Version');
+  });
+
   it('una respuesta sin ETag no rompe: el siguiente sondeo no manda If-None-Match', async () => {
     const sim = crearServicioEntradaSimulado();
     await sim.servicio.entrar(CODIGO_SEMILLA);
