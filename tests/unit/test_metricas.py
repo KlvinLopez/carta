@@ -85,6 +85,18 @@ def test_un_metodo_raro_cuenta_como_otro() -> None:
     assert m.instantanea()["peticiones"][0]["metodo"] == "OTRO"
 
 
+def test_los_avisos_se_cuentan_sin_nombrar_a_nadie() -> None:
+    m = Metricas()
+    m.contar_avisos("personal", "enviadas", 2)
+    m.contar_avisos("dueno", "enviadas", 3)
+    m.contar_avisos("dueno", "confirmadas")
+    m.contar_avisos("dueno", "por_correo")
+    assert m.instantanea()["avisos"] == {
+        "personal": {"enviadas": 2, "confirmadas": 0},
+        "dueno": {"enviadas": 3, "confirmadas": 1, "por_correo": 1},
+    }
+
+
 def test_la_instantanea_es_json() -> None:
     m, _ = nuevo()
     m.registrar("GET", "/x", 200, 1.5)

@@ -35,6 +35,7 @@
 | El enlace de «Usar este teléfono» | `pase_aparato` | **Nueva (Fase 4, T-4.64, `0020`)** | §2.5 |
 | Los teléfonos que reciben avisos del dueño | `suscripcion_aviso`, `intento_aviso` | **Nuevas (Fase 4, T-4.59, `0021`)** | §2.11 |
 | Los aparatos que reciben avisos del personal | `suscripcion_personal`; una columna nueva en `aparato_personal` | **Nuevas (Fase 4, T-4.70, `0022`)** | §2.12 |
+| Las comandas sin atender que ya le tocan al dueño | `aviso_comanda` | **Nueva (Fase 4, T-4.61, `0023`)** | §2.13 |
 
 **No se crean en la v1:** `modelo_3d`, `trabajo_modelo_3d` (3D, v2), `dispositivo_restaurante` del TDD de agosto (lo sustituyen el PIN y, desde la Spec 003, `aparato_personal`, §2.5), `ad_restaurante`, `escaneo`, `vista_platillo` (sustituidas por `evento_analitica`).
 
@@ -197,7 +198,7 @@ El ámbito `cambio:{miembro_id}` (T-4.45, AC-34.6) no guarda una clave del telé
 | `operador_restaurante` (`INSERT`, `DELETE` y `UPDATE OF activo, rol`; **0008, T-3.7**) | restaurante | La línea del panel del dueño (`GET /admin/eventos`) revalida en cada aviso y latido que el usuario siga siendo dueño activo (`permisos.ROLES_DUENO`); la baja o el cambio de rol la cierran con `fin` (`acceso_revocado`) en el acto. El disparador no ve un cambio de `usuario_id` o `restaurante_id` de la fila: ningún código los escribe (un operador se da de alta o de baja, no se muda); si alguno llegara a escribirlos, se amplía la lista de columnas |
 | `duda_mesa` (**0013, T-4.23**) | mesa (la sesión de la fila) y restaurante | «No lo conozco» lo ven los demás comensales (`SesionEstado.dudas`) y el personal (`MesaOp.dudas`, `MiembroOp.no_lo_conocen`) |
 | `llave_mesa` (**0013, T-4.23**: `INSERT` y `UPDATE OF entradas_cifras, entradas_qr, sustituida_en`, `WHEN (NEW.dada_por <> 'comensal')`) | restaurante | El piso enseña «Entraron N de M» (`MesaOp.llave_en_curso`). Ni las llaves de un comensal ni los intentos de cifras avisan: un guion que teclea códigos no hace releer el piso a todo el personal (lente de abuso de la Spec 004 §6) |
-| `evento_analitica`, `visita_analitica`, `conteo_platillo_dia`, `lote_analitica` (**0014, T-4.28**), `clave_idempotencia`, `importacion_menu`, `usuario`, `entrada_por_red`, `codigo_aparato`, `foto_por_borrar` (**0016, T-4.44**), `baja_restaurante` (**0018, T-4.47**), `comprobacion_correo` (**0019, T-4.58**), `pase_aparato` (**0020, T-4.64**), `suscripcion_aviso` e `intento_aviso` (**0021, T-4.59**), `suscripcion_personal` (**0022, T-4.70**) | **excepción** | No cambian lo que ve una mesa ni el personal. La baja avisa por `restaurante`, que cambia en la misma transacción: las líneas del personal y del panel reciben su `fin` |
+| `evento_analitica`, `visita_analitica`, `conteo_platillo_dia`, `lote_analitica` (**0014, T-4.28**), `clave_idempotencia`, `importacion_menu`, `usuario`, `entrada_por_red`, `codigo_aparato`, `foto_por_borrar` (**0016, T-4.44**), `baja_restaurante` (**0018, T-4.47**), `comprobacion_correo` (**0019, T-4.58**), `pase_aparato` (**0020, T-4.64**), `suscripcion_aviso` e `intento_aviso` (**0021, T-4.59**), `suscripcion_personal` (**0022, T-4.70**), `aviso_comanda` (**0023, T-4.61**) | **excepción** | No cambian lo que ve una mesa ni el personal. La baja avisa por `restaurante`, que cambia en la misma transacción: las líneas del personal y del panel reciben su `fin` |
 
 **Seguridad del disparador:** la función es `SECURITY INVOKER` (por defecto; nunca `DEFINER`) con `SET search_path = pg_catalog, public`; sólo llama a `pg_notify(canal, id::text)` con ids de la propia fila (`NEW` u `OLD`), nunca con texto calculado de otra fuente. `item_orden` y `comanda_orden` no guardan la sesión: su id se lee por llave de la orden o de la comanda de la fila (también un `uuid`), y el restaurante, de la sesión. Los canales `carta_mesa` y `carta_restaurante` son de toda la base: cualquier sesión con permiso de conexión podría emitir un `NOTIFY` en ellos. Un aviso falso sólo provoca una lectura con ETag (que da `304` si nada cambió) porque el aviso no lleva datos y la versión se recalcula de la base; el usuario de la aplicación es el único que se conecta (03 §6) y la escucha ignora lo que no tenga forma de UUID.
 
@@ -548,6 +549,31 @@ ALTER TABLE aparato_personal ADD COLUMN sesion_emitida_en TIMESTAMPTZ;  -- la se
 
 **Avisos:** excepción (§2.4). La columna del aparato tampoco avisa: `tr_aviso_aparato_personal` sólo mira `activo`.
 
+### 2.13 Fase 4: qué se hizo por cada comanda sin atender (T-4.61, ADR-025 §5)
+
+```sql
+CREATE TABLE aviso_comanda (               -- una comanda sin atender que ya le toca a su dueño
+    comanda_id      UUID PRIMARY KEY,
+    restaurante_id  UUID NOT NULL,
+    vista_en        TIMESTAMPTZ NOT NULL,           -- la revisión la vio; antes de enviar nada
+    correo_en       TIMESTAMPTZ,                    -- salió por correo: se acabó el correo
+    confirmada_en   TIMESTAMPTZ,                    -- un teléfono del dueño la enseñó: se acabó todo
+    sin_via_en      TIMESTAMPTZ,                    -- se le dijo a Carta que no había por dónde avisar
+    FOREIGN KEY (comanda_id, restaurante_id)
+        REFERENCES comanda (id, restaurante_id) ON DELETE CASCADE
+);
+ALTER TABLE comanda ADD CONSTRAINT uq_comanda_id_restaurante_id UNIQUE (id, restaurante_id);
+```
+
+**Que haya fila quiere decir que le toca al dueño:** a los 25 minutos, o a los 10 si ningún aparato del personal puede recibir el aviso. Mientras sólo le toca al personal no hay fila: lo que enseñó cada aparato está en su `confirmada_hasta` (§2.12), y no marca la comanda.
+
+- **`vista_en` se escribe para todas antes de enviar nada,** y las otras tres sólo cuando consta. Si el proceso muere en medio, la revisión siguiente, suya o del otro proceso, sigue donde iba: una notificación que no se confirmó se repite, y un correo sólo se repite si murió entre que Resend lo aceptó y que se anotó.
+- **`confirmada_en` y `correo_en` son independientes.** Que Resend acepte un correo no calla la notificación. El acuse pone la primera a las de su restaurante con `vista_en` hasta la hora en que se armó el aviso: una comanda vista después no estaba en él.
+- **El correo espera 4 minutos desde `vista_en`,** lo que vive la notificación en su servicio, salvo que no haya a quién notificar.
+- **Quien cambia varias filas las toma antes por `comanda_id`:** el acuse y el correo tocan las mismas a la vez.
+
+**Avisos:** excepción (§2.4): no la lee ninguna pantalla.
+
 ## 3. Alteraciones a tablas existentes
 
 ```sql
@@ -768,6 +794,7 @@ Sus filas se quitan una a una; la tabla entera, no (`TRUNCATE` no pasa por INV-3
 | `suscripcion_aviso` | De un teléfono: se va al quitarlo, o cuando su servicio dice que ya no existe |
 | `intento_aviso` | Purga propia (un día) |
 | `suscripcion_personal` | De un aparato: se va al quitarla, cuando su servicio dice que ya no existe o cuando el aparato deja de estar autorizado |
+| `aviso_comanda` | Purga propia (48 h) |
 
 **La puerta.** `SET LOCAL carta.borrado_fisico = 'si'` deja borrar hasta el final de esa transacción. La abren `scripts/seed.py` (sólo en desarrollo) y el ayudante de las pruebas; más adelante, la purga de 24 meses y el borrado de un restaurante dado de baja (etapa 2 del ADR-024, sin aprobar). Darlo de baja no la abre: no borra nada. Ningún módulo de `app/` la abre.
 
@@ -815,6 +842,7 @@ Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el
 | `suscripcion_aviso` (T-4.59) | sin conectar: hasta que vence (10 minutos) y pasa la siguiente vuelta. Conectada: mientras la persona no la quite, el servicio no diga que ya no existe y la cuenta siga; se queda aunque deje de ser dueña o se dé de baja el restaurante, porque si vuelve recibe otra vez sin tocar nada (AC-45.22). **Al cambiar `AVISOS_LLAVE`,** las de antes se quedan, sin que Carta les escriba, hasta que esa persona conecte uno nuevo, las quite o salga desde ese teléfono; con la llave anterior de vuelta, reciben otra vez | purga en lotes de `TrabajoPeriodico` (`telefonos_dueno.purgar`) sobre `idx_suscripcion_aviso_purga` |
 | `intento_aviso` (T-4.59) | 1 día [supuesto: los topes miran una hora] | la misma |
 | `suscripcion_personal` (T-4.70) | mientras el aparato siga autorizado, no se quite y el servicio no diga que ya no existe. Se queda aunque nadie tenga su sesión abierta: quien entre recibe sin activar otra vez (AC-45.32) | purga en lotes de `TrabajoPeriodico` (`telefonos_personal.purgar`) de las de aparatos dados de baja o vencidos |
+| `aviso_comanda` (T-4.61) | 48 h desde que se vio [ADR-025 §5]: a las 6 h ya no se avisa de esa comanda, y el resto deja revisar en la base qué pasó anoche. Cuánto se tardó en atenderla lo dice la comanda | purga en lotes de `TrabajoPeriodico` (`alertas.purgar`) |
 | el correo del aviso de una baja (T-4.47) | lo que dura el envío, en la memoria del proceso. No se guarda ni se registra | — |
 | respaldos | 30 días | ciclo de vida del bucket |
 

@@ -111,6 +111,14 @@ async def _comanda_vieja(sesion: AsyncSession, sesion_id: UUID, minutos: int) ->
     await sesion.commit()
 
 
+async def _por_correo(sesion: AsyncSession) -> int:
+    """Cuántas comandas constan como avisadas por correo."""
+    return (
+        await sesion.scalar(text("SELECT count(*) FROM aviso_comanda WHERE correo_en IS NOT NULL"))
+        or 0
+    )
+
+
 def _vigilante(fabrica: async_sessionmaker[AsyncSession], enviador: Any, **kw: Any) -> Vigilante:
     return Vigilante(fabrica, URL_PRUEBAS, enviador, 10, **kw)
 
@@ -188,14 +196,14 @@ async def test_un_mismo_aviso_no_se_repite_en_cada_ciclo(
     assert await v.revisar() == []
     assert len(correo.enviados) == 1
     assert correo.enviados[0][0] == CORREO and "Mesa" in correo.enviados[0][2]
-    # Una atendida sale de la memoria; una nueva sin atender sí avisa.
+    # Lo que salió queda en la base, también cuando ya la atendieron.
     await sesion.execute(
         text("UPDATE comanda SET estado = 'atendida', atendida_en = now() WHERE sesion_id = :s"),
         {"s": tres.sesion_id},
     )
     await sesion.commit()
     assert await v.revisar() == []
-    assert len(v._avisadas) == 1  # se poda por antigüedad, no por lo que trae la consulta
+    assert await _por_correo(sesion) == 1
 
 
 async def test_un_correo_que_falla_se_reintenta_en_el_ciclo_siguiente(
@@ -252,11 +260,12 @@ async def test_con_dos_workers_sólo_uno_revisa_y_otro_toma_el_relevo(
     assert await b.revisar() == [] and not b.es_lider  # el candado es de A
     assert await a.revisar() == [] and await b.revisar() == []
     assert (len(correo_a.enviados), len(correo_b.enviados)) == (1, 0)
-    # A deja de existir (apagado o caída): B toma el candado y, sin memoria, repite una vez.
+    # A deja de existir (apagado o caída): B toma el candado y sigue donde iba, sin repetir (T-4.61).
     await a.soltar()
     await _esperar_candado_libre()
-    assert len(await b.revisar()) == 1 and b.es_lider
-    assert await b.revisar() == []
+    assert await b.revisar() == [] and b.es_lider
+    await _otra_comanda(sesion, mesa.restaurante_id)
+    assert len(await b.revisar()) == 1
     assert len(correo_b.enviados) == 1
 
 
@@ -433,7 +442,7 @@ async def test_el_mismo_worker_que_recupera_el_candado_tras_un_parpadeo_no_repit
     assert len(correo.enviados) == 1
 
 
-async def test_si_otro_worker_toma_el_candado_en_el_parpadeo_repite_una_sola_vez(
+async def test_si_otro_worker_toma_el_candado_en_el_parpadeo_no_repite(
     sesion: AsyncSession,
     fabrica_sesion: async_sessionmaker[AsyncSession],
     mesa: Mesa,
@@ -447,9 +456,10 @@ async def test_si_otro_worker_toma_el_candado_en_el_parpadeo_repite_una_sola_vez
     vigilantes.extend([a, b])
     assert len(await a.revisar()) == 1
     await _terminar_backend(a)
-    assert len(await b.revisar()) == 1  # B toma el candado y, sin memoria, avisa una vez
+    assert await b.revisar() == [] and b.es_lider  # B toma el candado y lee lo avisado de la base
     assert await a.revisar() == [] and not a.es_lider
-    assert await b.revisar() == []
+    await _otra_comanda(sesion, mesa.restaurante_id)
+    assert len(await b.revisar()) == 1
     assert (len(correo_a.enviados), len(correo_b.enviados)) == (1, 1)
 
 
@@ -586,12 +596,16 @@ async def test_la_memoria_de_g1_olvida_lo_que_pasa_de_la_ventana(
     v = Vigilante(fabrica_sesion, URL_PRUEBAS, CorreoEnMemoria(), 10, reloj=lambda: reloj["t"])
     vigilantes.append(v)
     vieja, reciente = uuid4(), uuid4()
-    v._avisadas = {vieja: 1000.0}
+    v._en_el_log = {vieja: 1000.0}
+    v._con_turno = {vieja: 1000.0}
     reloj["t"] += alertas.VENTANA_MAXIMA_HORAS * 3600 - 10
-    v._avisadas[reciente] = reloj["t"]
+    v._en_el_log[reciente] = v._con_turno[reciente] = reloj["t"]
+    v._esperan = {"ya": reloj["t"] + 10, "todavía": reloj["t"] + 30}
+    v._respuestas_con_evento = {"apple: 403": reloj["t"] - alertas.PAUSA_DEL_EVENTO_S}
     reloj["t"] += 20  # la vieja ya pasó de la ventana; la reciente no
     await v.revisar()
-    assert set(v._avisadas) == {reciente}
+    assert set(v._en_el_log) == set(v._con_turno) == {reciente}
+    assert set(v._esperan) == {"todavía"} and v._respuestas_con_evento == {}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -600,25 +614,32 @@ async def test_la_memoria_de_g1_olvida_lo_que_pasa_de_la_ventana(
 
 
 @pytest.fixture
-def con_alerta(
-    sesion: AsyncSession,
-    fabrica_restaurante: Any,
-    fabrica_mesa: Any,
-    fabrica_categoria: Any,
-    fabrica_platillo: Any,
-) -> Any:
+def con_alerta(sesion: AsyncSession, fabrica_restaurante: Any) -> Any:
     """Un restaurante con una mesa abierta y su comanda de hace `minutos` (menos de 10: no es
-    alerta). El número de mesa es único por restaurante para reconocerlo en un correo."""
+    alerta). El número de mesa es único por restaurante para reconocerlo en un correo.
+
+    La mesa se escribe directo en la base, con lo que lee la revisión: unirla y pedir por los servicios
+    eran dos tercios de lo que tardaba este archivo. Las pruebas de la consulta sí pasan por ellos
+    (`mesa_con_ronda`)."""
     numeros = iter(range(301, 400))
 
     async def _crear(minutos: int = 12, **valores: Any) -> Restaurante:
         # Con su correo comprobado; lo que pasa sin comprobar está en `test_correo_comprobado.py`.
         valores |= comprobado(valores.pop("email", None))
         nuevo: Restaurante = await fabrica_restaurante(**valores)
-        mesa = await fabrica_mesa(nuevo, numero=next(numeros))
-        platillo = await fabrica_platillo(nuevo, await fabrica_categoria(nuevo))
-        ronda = await mesa_con_ronda(sesion, mesa, platillo.id, servir=False)
-        await _comanda_vieja(sesion, ronda.sesion_id, minutos)
+        await sesion.execute(
+            text(
+                "WITH m AS (INSERT INTO mesa (restaurante_id, numero, codigo_publico) "
+                "VALUES (:r, :n, :c) RETURNING id, restaurante_id), "
+                "s AS (INSERT INTO sesion_grupal (mesa_id, restaurante_id) "
+                "SELECT id, restaurante_id FROM m RETURNING id, mesa_id, restaurante_id) "
+                "INSERT INTO comanda (sesion_id, mesa_id, restaurante_id, secuencia, total_estimado, "
+                "num_comensales, creada_en) SELECT id, mesa_id, restaurante_id, 1, 0, 2, "
+                "now() - make_interval(mins => :m) FROM s"
+            ),
+            {"r": nuevo.id, "n": next(numeros), "c": fabricas.codigo_de_mesa(), "m": minutos},
+        )
+        await sesion.commit()
         return nuevo
 
     return _crear
@@ -1038,6 +1059,7 @@ async def test_no_poder_conectar_no_gasta_uno_de_los_tres_envios_de_un_aviso(
 
 
 async def test_en_una_caida_sin_fin_los_intentos_paran_en_el_tope_y_nada_cuenta_como_avisado(
+    sesion: AsyncSession,
     fabrica_sesion: Any,
     con_alerta: Any,
     vigilantes: list[Vigilante],
@@ -1059,7 +1081,7 @@ async def test_en_una_caida_sin_fin_los_intentos_paran_en_el_tope_y_nada_cuenta_
     assert len(set(claves)) == len(v._correos[a.id]) == alertas.MAX_CORREOS_POR_RESTAURANTE == 24
     for _ in range(3):
         assert await v.revisar() == [] and resend.recibidos() == []
-    assert v._avisadas == {} and _codigos(caplog) == ["CORREO_SIN_CONFIRMAR"]
+    assert await _por_correo(sesion) == 0 and _codigos(caplog) == ["CORREO_SIN_CONFIRMAR"]
 
 
 @pytest.mark.parametrize("que_cambia", ["direccion", "atendida"])
@@ -1139,7 +1161,11 @@ async def test_una_direccion_rechazada_no_se_intenta_hasta_que_cambie_o_pasen_24
     assert resend.turnos() == []
     reloj["t"] += 1
     await v.revisar()
-    assert resend.turnos() == ["otra@x.example"] and len(_eventos(caplog)) == 1
+    assert resend.turnos() == ["otra@x.example"]
+    [evento] = [
+        e for e in _eventos(caplog) if "rechazó la dirección" in e
+    ]  # B ya no tiene por dónde
+    assert str(a.id) in evento
     resend.fallas.clear()
     await _cambiar(sesion, a.id, "email", "buena@x.example")
     await v.revisar()
@@ -2091,10 +2117,13 @@ async def test_ninguna_direccion_llega_al_log_a_sentry_ni_a_las_metricas(
         "Resend respondió 422",  # el resumen
         "Resend respondió 422",  # el rechazado
         "fallo inesperado al enviar (ValueError)",
+        # El de las dos direcciones, y el que se quedó sin ninguna: no hay por dónde avisarles.
+        "restaurante sin ninguna vía para sus avisos",
+        "restaurante sin ninguna vía para sus avisos",
     ]
     formateador = FormateadorJson()
     lineas = [formateador.format(r) for r in caplog.records]
-    assert sum("Traceback" in linea for linea in lineas) == 4
+    assert sum("Traceback" in linea for linea in lineas) == 4  # los de «sin vía» no traen pila
     for salida in (*lineas, repr(eventos), json.dumps(metricas.instantanea(), default=str)):
         assert SECRETO not in salida
         assert LLAVE not in salida
@@ -2238,6 +2267,8 @@ async def test_cada_restaurante_cuenta_una_vez_y_todo_en_una_sentencia(
     """A con 3 comandas no es «varios restaurantes», y C con 4 mesas cuenta como uno."""
     a = await con_alerta()
     await _otra_comanda(sesion, a.id, 2)
+    assert (await contar_panorama(sesion, 10)).con_alerta == 0  # todavía no le toca al dueño
+    await alertas.anotar_vistas(sesion, 10, None)
     solo = await contar_panorama(sesion, 10)
     assert (solo.con_alerta, solo.comandas, solo.con_mesas) == (1, 3, 1)
     assert not solo.parece_de_la_plataforma
@@ -2250,6 +2281,7 @@ async def test_cada_restaurante_cuenta_una_vez_y_todo_en_una_sentencia(
             {"i": uuid4(), "m": mesa.id, "r": c.id},
         )
     await sesion.commit()
+    await alertas.anotar_vistas(sesion, 10, None)
     sentencias: list[str] = []
 
     def ver(_c: Any, _cur: Any, sentencia: str, *_: Any) -> None:
@@ -2285,6 +2317,7 @@ async def test_una_mesa_olvidada_no_calla_el_resumen_y_quien_tiene_alerta_siempr
         await sesion.commit()
 
     con_comanda = [await con_alerta(), await con_alerta()]
+    await alertas.anotar_vistas(sesion, 10, None)
     assert (await contar_panorama(sesion, 10)).con_mesas == 5
     for olvidado in olvidados:
         await sin_movimiento(olvidado.id, 6 * 60 + 1)

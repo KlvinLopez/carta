@@ -95,7 +95,7 @@ CONTRATO_FASE_3 = [
     ("post", f"{A}{R}/aparatos/{{aparato_id}}/baja", None),
     ("post", f"{A}{R}/aparatos/codigos/descartar", None),
     # Dueño desde su panel (T-3.7)
-    ("get", f"{A}{R}/mesas-vivo", "MesasOp"),
+    ("get", f"{A}{R}/mesas-vivo", "MesasDueno"),
     ("get", f"{A}{R}/mesas-vivo/{{mesa_id}}", "MesaDetalleOp"),
     ("get", f"{A}{R}/comandas", "ComandasOp"),
     ("post", f"{A}{R}/linea", None),

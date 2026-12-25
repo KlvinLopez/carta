@@ -65,7 +65,7 @@ from app.schemas.personal_op import (
     LiberarMesa,
     LlamadaOp,
     MesaDetalleOp,
-    MesasOp,
+    MesasDueno,
     PasarCuenta,
     SobreSesion,
     ValidarPago,
@@ -167,7 +167,7 @@ def _sin_acceso_de_lectura(error: avisos.SinAcceso) -> ErrorCarta:
 
 @router.get(
     "/restaurantes/{rid}/mesas-vivo",
-    response_model=MesasOp,
+    response_model=MesasDueno,
     summary="Mesas en vivo, como `GET /op/mesas` (AC-36.6)",
     responses={
         304: {"description": "Sin cambios desde el `ETag` de `If-None-Match`."},
@@ -179,7 +179,8 @@ async def mesas_vivo(
     dueno: DuenoActual = Depends(dueno_del_restaurante),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> Response:
-    """Lo mismo que ve el personal, con `yo.persona = null` y todos los permisos. El `ETag` es
+    """Lo mismo que ve el personal, con `yo.persona = null`, todos los permisos y si a alguien del
+    personal le sonaría ahora un aviso (`personal_recibe`). El `ETag` es
     la versión que anuncia `GET /admin/eventos`; con `If-None-Match`, 304."""
     rid = dueno.restaurante.id
     try:
@@ -191,7 +192,7 @@ async def mesas_vivo(
     cabeceras = {"ETag": etag, "Cache-Control": SIN_CACHE}
     if servicio_sesion.coincide_etag(request.headers.get("if-none-match"), etag):
         return Response(status_code=304, headers=cabeceras)
-    cuerpo = MesasOp.model_validate(foto.cuerpo_del_dueno())
+    cuerpo = MesasDueno.model_validate(foto.cuerpo_del_dueno())
     return Response(
         content=cuerpo.model_dump_json(), media_type="application/json", headers=cabeceras
     )

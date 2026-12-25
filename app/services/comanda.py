@@ -94,7 +94,17 @@ from app.schemas.personal_op import (
     ResumenTurno,
 )
 from app.schemas.restaurante import LARGO_MAXIMO_SLUG, PATRON_SLUG
-from app.services import aparatos, avisos, ciclo, entrada, menu, personal, sin_movimiento
+from app.services import (
+    aparatos,
+    avisos,
+    ciclo,
+    entrada,
+    menu,
+    personal,
+    sin_movimiento,
+    telefonos_dueno,
+    telefonos_personal,
+)
 from app.services import permisos as permisos_rol
 from app.services import sesion as servicio_sesion
 
@@ -991,6 +1001,9 @@ class FotoRestaurante:
     # Los usuarios que son dueños activos (`permisos.ROLES_DUENO`, T-3.7): fuera de la huella;
     # sólo revalidan la línea del panel (`version_del_dueno`).
     duenos: frozenset[UUID] = frozenset()
+    # Si a algún aparato del personal le sonaría ahora una comanda sin atender (T-4.61, ADR-025 §10):
+    # fuera de la huella, porque sólo lo ve el dueño (`version_del_dueno`).
+    personal_recibe: bool = False
     # Cuándo cambia la foto sin que nadie escriba (T-4.4): vence la primera llave en curso (deja
     # de salir en `llave_en_curso`) o el primer aparato por no usarse (AC-41.11). La memoria del
     # piso no la guarda más allá de esa hora.
@@ -1012,7 +1025,7 @@ class FotoRestaurante:
             "restaurante": self.restaurante,
             "permisos": list(permisos_rol.PERMISOS),
         }
-        return {"yo": yo, **self.contenido}
+        return {"yo": yo, "personal_recibe": self.personal_recibe, **self.contenido}
 
 
 def _huella(datos: Any) -> str:
@@ -1119,6 +1132,16 @@ async def leer_foto(sesion: AsyncSession, restaurante_id: UUID) -> FotoRestauran
     ]
     if vence_aparato is not None:
         vencimientos.append(vence_aparato)
+    # Entrar con PIN o activar los avisos no avisa a otro worker: el panel lo ve cuando vence su memoria
+    # y el latido de su línea trae otra versión.
+    mensajero = telefonos_dueno.obtener_mensajero()
+    recibe_hasta = (
+        None
+        if mensajero is None
+        else await telefonos_personal.alguien_recibe_hasta(sesion, mensajero.llave, restaurante_id)
+    )
+    if recibe_hasta is not None:
+        vencimientos.append(recibe_hasta)
     todas = set(lectura.todas)
     foto = FotoRestaurante(
         restaurante_id=restaurante_id,
@@ -1130,6 +1153,7 @@ async def leer_foto(sesion: AsyncSession, restaurante_id: UUID) -> FotoRestauran
         permisos=permisos,
         aparatos=vigentes,
         duenos=frozenset((await sesion.scalars(_sql_duenos(), {"rid": restaurante_id})).all()),
+        personal_recibe=recibe_hasta is not None,
     )
     foto.extras["fuente_comandas"] = _FuenteComandas(
         comandas=pendientes,
@@ -1374,7 +1398,8 @@ def version_del_dueno(foto: FotoRestaurante, restaurante_id: UUID, usuario_id: U
     # Sin el usuario (ronda de la maestra, C3): `cuerpo_del_dueno` es el mismo para todo dueño
     # del restaurante (sin persona y con todos los permisos), así que su versión también. El
     # prefijo la separa de la de cualquier persona del personal (que lleva su id, rol y nombre).
-    digesto = hashlib.sha256(f"{foto.huella}:dueno".encode()).hexdigest()
+    recibe = "con" if foto.personal_recibe else "sin"
+    digesto = hashlib.sha256(f"{foto.huella}:dueno:{recibe}".encode()).hexdigest()
     return f'"{digesto[:32]}"'
 
 

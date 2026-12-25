@@ -24,6 +24,7 @@ from app.api.origen import comprobar_origen_del_panel
 from app.api.publico.limites import ip_de_peticion
 from app.core import observabilidad
 from app.core.errores import ErrorCarta
+from app.core.metricas import metricas
 from app.core.webpush import Mensajero
 from app.db import Usuario, get_db_session
 from app.schemas.avisos_dueno import (
@@ -41,7 +42,7 @@ from app.schemas.avisos_dueno import (
     TelefonoRespuesta,
 )
 from app.schemas.comun import errores
-from app.services import telefonos_dueno
+from app.services import alertas, telefonos_dueno
 from app.services.correo_comprobado import Mandador, obtener_mandador
 from app.services.telefonos_dueno import DatosDelNavegador, Prueba, Telefono, obtener_mensajero
 
@@ -317,6 +318,10 @@ async def acuse(
     if confirmado is None:
         return
     observabilidad.etiquetar_restaurante(confirmado.acuse.restaurante_id)
+    acuse = confirmado.acuse
+    if acuse.tipo is telefonos_dueno.Tipo.COMANDAS:
+        await alertas.anotar_confirmadas(sesion, acuse.restaurante_id, acuse.revisada_en)
+        metricas.contar_avisos("dueno", "confirmadas")
     if confirmado.se_conecto:
         _avisar_que_se_conecto(
             tareas,
