@@ -11,42 +11,47 @@
  * propio build con un proveedor de acceso que no existe (la dueña entra sin Google por fuera de Carta) y levanta su
  * propio servidor con base nueva: **no recibe ninguna dirección** y se niega a empezar contra otra máquina (AC-46.9).
  *
- * Termina en rojo si un platillo confirmado no está en una comanda exactamente una vez, si lo cobrado no es lo último que
- * vio la persona en su pantalla (AC-46.2), si hay un error del servidor, un error de consola o de red que nadie provocó,
- * o un problema grave de accesibilidad (AC-46.4). La semilla de la primera línea repite el orden de las acciones
- * (AC-46.5). Sólo en Chromium.
+ * Termina en rojo si un platillo confirmado no está en una comanda exactamente una vez, si el personal ve en una comanda
+ * otra cosa, si lo cobrado no es lo que vio la persona antes de pagar y después, o no es la suma de sus comandas
+ * (AC-46.2), si un teléfono recibe algo de otra mesa, si hay un error del servidor, un error de consola o de red que
+ * nadie provocó, o un problema grave de accesibilidad (AC-46.4). La semilla de la primera línea repite el orden de las
+ * acciones (AC-46.5). Sólo en Chromium.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { randomBytes, randomInt } from 'node:crypto';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 
 import {
   abrirNavegador, ComensalHttp, esperar, esperarA, limpio, MOTOR, pedir, PersonalDeGuion, PIN_DESARROLLO, prepararServidor, RAIZ,
   resumirMotor, secreto, SLUG, unirseEnPantalla, urlDeLaBase,
 } from './comun.mjs';
 import { abrirFrente, POLITICA_DE_ACCESO, PROVEEDOR_FALSO } from './frente.mjs';
-import { aparatosYPinesEnClaro, compararCobros, compararPlatillos } from './noche-cuenta.mjs';
-import { crearRevisor, crearVigia, erroresDelRegistro } from './noche-vigia.mjs';
+import { aparatosYPinesEnClaro, compararCobros, compararComanda, compararConsumo, compararPlatillos, compararPropinas, compararVistas, leerComanda, propinaDelPlan } from './noche-cuenta.mjs';
+import { crearRevisor, crearVigia, erroresDelRegistro, salidaOcupada } from './noche-vigia.mjs';
 import { CAPITANA, huella, leerArgumentos, MESEROS, planear } from './noche-plan.mjs';
 import { loQueNoDebeSalir } from './verificar-todo.mjs';
 
 const CORREO = 'duena@ejemplo.com';
 /** Cuántas comprobaciones hace la noche entera. Si salen otras, está en rojo: una noche a medias no es verde. */
-const PASOS = 25;
+const PASOS = 31;
 /** Las pantallas que la noche revisa con axe. Si una no se llegó a visitar, está en rojo. */
 const PANTALLAS = [
   'comensal: menú', 'comensal: platillo', 'comensal: unirse', 'comensal: mesa completa', 'comensal: bienvenida', 'comensal: nombre',
   'comensal: agregar a alguien', 'comensal: mi orden', 'comensal: cerrar mi cuenta', 'comensal: cuenta cerrada',
   'comensal: pagar otra cuenta', 'comensal: mesa cerrada',
   'personal: código del aparato', 'personal: quién eres', 'personal: PIN', 'personal: mesas', 'personal: mesa', 'personal: dar entrada',
-  'personal: agotado', 'personal: validar pago',
+  'personal: agotado', 'personal: validar pago', 'personal: mesa con cuentas cerradas', 'personal: correcciones',
+  'personal: dejar su cuenta', 'personal: liberar la mesa', 'personal: mesa limpia',
   'panel: acceso', 'panel: menú', 'panel: personal', 'panel: autorizar aparato', 'panel: pedidos', 'panel: mesa',
 ];
 /** Cuánto se espera a que algo se vea o conste. Con la máquina llena todo tarda: el tope es amplio a propósito. */
 const TOPE_MS = 60_000;
+/** Lo que puede tardar el build, y la noche entera: pasado, algo no contesta. Una noche dura de uno a dos minutos (04 §11). */
+const PLAZO_BUILD_MS = 5 * 60_000; // [supuesto]
+const PLAZO_NOCHE_MS = 20 * 60_000; // [supuesto]
 
 // ── Antes de crear nada ──────────────────────────────────────────────────────────────────────────────────────────
 
@@ -55,6 +60,8 @@ try {
   opciones = leerArgumentos(process.argv.slice(2));
   if (MOTOR !== 'chromium') throw new Error('La noche sólo corre en Chromium (el motor de Safari lo cubren los guiones de T-4.51).');
   urlDeLaBase(); // la base también es una dirección: sólo la de esta máquina
+  const motivo = opciones.salida ? salidaOcupada(resolve(opciones.salida)) : null;
+  if (motivo) throw new Error(motivo);
 } catch (error) {
   console.error(limpio(`✗ La noche no empieza: ${error.message}`));
   process.exit(2);
@@ -83,7 +90,7 @@ function comprobar(nombre, condicion, detalle = '') {
 
 const acciones = [];
 const vigia = crearVigia({ carpetaDeCapturas: salida, decir });
-const { revisar, pantallas, graves, conocidos } = crearRevisor({ vigia });
+const { revisar, arreglados, pantallas, graves, conocidos } = crearRevisor({ vigia });
 
 /**
  * Las acciones pedidas, en el orden que la semilla repite (AC-46.5). Lo que va a la vez se anota por ramas: cada una
@@ -160,6 +167,7 @@ async function unirse(c, cifras) {
     }
     const { miembro } = await (await respuesta).json();
     await dialogo(p).waitFor({ state: 'hidden' });
+    (c.lugares ??= []).push(miembro.id);
     return miembro.id;
   });
 }
@@ -300,11 +308,27 @@ const cerrarEntrada = async (p, numero, sentados = []) => {
   await hoja.waitFor({ state: 'hidden' });
 };
 
-/** «Atender» y «Servida» de la comanda `n`: cada quien ve el cambio antes de seguir. */
-async function servir(persona, numero, n) {
-  await de(persona, `atender y servir la comanda ${n} de la mesa ${numero}`, async (p) => {
+/**
+ * «Atender» y «Servida» de la comanda `n`: cada quien ve el cambio antes de seguir. Antes de tocar, lee de la tarjeta qué
+ * platillos ve y los compara con `esperada`; devuelve lo que no cuadra, o `null`.
+ */
+async function servir(persona, numero, n, esperada) {
+  return de(persona, `atender y servir la comanda ${n} de la mesa ${numero}`, async (p) => {
     const detalle = await abrirMesa(p, numero);
     const comanda = detalle.locator(`[aria-label="Comanda ${n}"]`);
+    await boton(comanda, 'Atender').waitFor();
+    const vista = leerComanda(
+      await comanda.evaluate((tarjeta) => {
+        // Sólo el texto propio: ni la inicial del avatar, ni la nota, ni el botón «Cancelar».
+        const suelto = (e) => [...e.childNodes].filter((h) => h.nodeType === 3).map((h) => h.textContent).join('').trim();
+        return [...tarjeta.querySelectorAll('h4')].map((titulo) => ({
+          alias: suelto(titulo),
+          lineas: [...titulo.parentElement.querySelectorAll('li')].map((li) => `${suelto(li)}${li.textContent.includes('(cancelado)') ? ' (cancelado)' : ''}`),
+        }));
+      }),
+    );
+    const { bien, faltan, sobran } = compararComanda({ vista, esperada });
+    const distinta = bien ? null : `mesa ${numero}, comanda ${n} (${persona.quien}): faltan [${faltan.join(' | ')}], sobran [${sobran.join(' | ')}] · captura ${vigia.capturar(p, `comanda-mesa-${numero}-${n}`)}`;
     await boton(comanda, 'Atender').click();
     const servida = comanda.getByRole('status').filter({ hasText: `Comanda ${n}: Servida` });
     // «Servida» ignora los toques durante 400 ms tras «Atender», como protección del mesero: se toca hasta que conste.
@@ -313,6 +337,7 @@ async function servir(persona, numero, n) {
       return (await servida.count()) > 0;
     }, { plazo: TOPE_MS, paso: 600 });
     if (!hecha) throw new Error(`La comanda ${n} no quedó «Servida».`);
+    return distinta;
   });
 }
 
@@ -328,22 +353,34 @@ function tokenDeGuion() {
   return secreto([parte({ alg: 'RS256', typ: 'JWT' }), parte(datos), randomBytes(32).toString('base64url')].join('.'), 'token');
 }
 
-/** El frontend de este árbol con el proveedor de acceso de mentira, en una copia: `frontend/dist` no se toca. */
-function construir(carpeta) {
+/** Los programas que la noche lanzó y aún corren: se matan si el guion sale. */
+const hijos = new Set();
+
+/** El frontend de este árbol con el proveedor de acceso de mentira, en una copia sin ningún `.env`: `frontend/dist` no se toca. */
+async function construir(carpeta) {
   const origen = join(RAIZ, 'frontend');
   const destino = join(carpeta, 'frontend');
-  cpSync(origen, destino, { recursive: true, filter: (desde) => !['node_modules', 'dist'].includes(relative(origen, desde)) });
+  const seCopia = (desde) => {
+    const dentro = relative(origen, desde);
+    return !['node_modules', 'dist'].includes(dentro) && !dentro.split(sep).some((parte) => parte.startsWith('.env'));
+  };
+  cpSync(origen, destino, { recursive: true, filter: seCopia });
   symlinkSync(join(origen, 'node_modules'), join(destino, 'node_modules'), 'dir');
-  try {
-    execFileSync(process.execPath, [join(destino, 'node_modules', 'vite', 'bin', 'vite.js'), 'build'], {
-      cwd: destino,
-      env: { ...process.env, ...PROVEEDOR_FALSO, VITE_SENTRY_DSN: '', VITE_SW_APAGADO: '' },
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-  } catch (error) {
-    throw new Error(`El build del frontend falló:\n${String(error.stderr ?? error.stdout ?? '').split('\n').slice(-12).join('\n')}`);
-  }
+  // Sin bloquear el hilo: así una señal o el plazo de la noche se atienden mientras compila.
+  await new Promise((listo, falla) => {
+    const hijo = execFile(
+      process.execPath,
+      [join(destino, 'node_modules', 'vite', 'bin', 'vite.js'), 'build'],
+      { cwd: destino, env: { ...process.env, ...PROVEEDOR_FALSO, VITE_SENTRY_DSN: '', VITE_SW_APAGADO: '' }, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: PLAZO_BUILD_MS, killSignal: 'SIGKILL' },
+      (error, stdout, stderr) => {
+        hijos.delete(hijo);
+        if (!error) return listo();
+        const porque = error.killed ? `pasó de ${PLAZO_BUILD_MS / 60_000} min` : String(stderr || stdout || '').split('\n').slice(-12).join('\n');
+        falla(new Error(`El build del frontend falló:\n${porque}`));
+      },
+    );
+    hijos.add(hijo);
+  });
   return join(destino, 'dist');
 }
 
@@ -351,18 +388,31 @@ function construir(carpeta) {
 
 async function noche() {
   const inicio = Date.now();
+  // Antes de crear nada que haya que borrar: con una señal atendida, `exit` corre y no queda ni carpeta ni programa.
+  for (const senal of ['SIGINT', 'SIGTERM']) process.on(senal, () => process.exit(130));
   const trabajo = mkdtempSync(join(tmpdir(), 'carta-noche-build-'));
-  process.on('exit', () => rmSync(trabajo, { recursive: true, force: true }));
+  process.on('exit', () => {
+    for (const hijo of hijos) hijo.kill('SIGKILL');
+    rmSync(trabajo, { recursive: true, force: true });
+  });
+  const plazo = setTimeout(() => {
+    decir(`✗ La noche pasó de ${PLAZO_NOCHE_MS / 60_000} min [supuesto] en «${vigia.pasoActual()}»: algo se quedó sin contestar.`);
+    decir(`ROJO · semilla ${semilla} · para repetirla: node frontend/scripts/noche.mjs --semilla ${semilla}`);
+    writeFileSync(join(salida, 'noche.log'), `${registro.join('\n')}\n`);
+    process.exit(1);
+  }, PLAZO_NOCHE_MS);
   let frente;
   let servidor;
   let navegador;
   let plan;
   let codigos = [];
+  const antes = new Map();
   const visto = new Map();
+  const lecturas = [];
   const codigosDeAparato = [];
   try {
     empezar('preparar');
-    const dist = construir(trabajo);
+    const dist = await construir(trabajo);
     const token = tokenDeGuion();
     frente = await abrirFrente({ token, uid: 'duena' });
     servidor = await prepararServidor({
@@ -401,6 +451,15 @@ async function noche() {
       if (nombreRepetido.has(quien)) quien = `${quien} (segunda)`;
       nombreRepetido.add(quien);
       const persona = { ...c, ...(await telefono(quien)), numero, confirmado: [], miembro: null };
+      persona.pagina.on('response', (r) => {
+        if (r.request().method() !== 'GET' || r.status() !== 200 || new URL(r.url()).pathname !== '/api/v1/p/sesion') return;
+        lecturas.push(
+          r
+            .json()
+            .then((m) => ({ quien, sesion: m.id, mesa: m.mesa.numero, yo: m.yo, miembros: m.miembros.map((x) => x.id), comandas: (m.comandas ?? []).map((x) => x.id) }))
+            .catch(() => null), // la página se fue antes de entregar el cuerpo
+        );
+      });
       // El aviso «Entró X» tapa la parte de arriba: la persona toca «Está bien», como haría cualquiera. Con una hoja abierta
       // el aviso queda detrás y no se toca: la hoja no lo necesita.
       const aviso = boton(persona.pagina, 'Está bien').first();
@@ -528,11 +587,12 @@ async function noche() {
         await hoja.getByText('Esta mesa ya está completa').waitFor();
         await revisar(p, 'comensal: mesa completa', x.quien);
       });
-      decir(`  tropiezo · mesa llena: en la ${plan.llena}, ${x.quien} — se le dijo «Esta mesa ya está completa»`);
-      comprobar('mesa llena: el teléfono número trece no entra y se le dice', Number(sql(`select count(*) from miembro_sesion ms join sesion_grupal s on s.id = ms.sesion_id join mesa m on m.id = s.mesa_id where m.numero = ${plan.llena}`)) === 12, 'no son 12 en la mesa llena');
+      comprobar(`tropiezo · mesa llena: en la ${plan.llena}, a ${x.quien} se le dijo «Esta mesa ya está completa» y no entró`, Number(sql(`select count(*) from miembro_sesion ms join sesion_grupal s on s.id = ms.sesion_id join mesa m on m.id = s.mesa_id where m.numero = ${plan.llena}`)) === 12, 'no son 12 en la mesa llena');
       await de(mesero, `liberar la mesa ${plan.llena}`, async (p) => {
         await cerrarEntrada(p, plan.llena);
         await boton(p, 'Liberar la mesa').click();
+        await boton(dialogo(p, 'Liberar la mesa'), 'Liberar').waitFor();
+        await revisar(p, 'personal: liberar la mesa', mesero.quien);
         await boton(dialogo(p, 'Liberar la mesa'), 'Liberar').click();
         await irAMesas(p);
         await boton(p, `Mesa ${plan.llena}, Libre`).waitFor();
@@ -568,7 +628,6 @@ async function noche() {
           return leerCifras(mesero, numero, cifras);
         });
         vencido.miembro = await unirse(vencido, cifras);
-        decir(`  tropiezo · código vencido: ${vencido.quien} — «Esa entrada ya no vale»; con otra llave entró (la noche envejeció la llave en la base)`);
       }
       const faltan = gente.filter((c) => !c.miembro);
       if (m === plan.porCompanero) {
@@ -607,20 +666,27 @@ async function noche() {
                           where s.estado in ('activa','lista_para_enviar') and ms.estado not in ('retirado','flotante') group by m.numero order by m.numero`);
     const esperadoPorMesa = [...plan.mesas].sort((a, b) => a - b).map((n) => `${n}:3`).join('\n');
     comprobar('doce teléfonos quedaron sentados, tres en cada una de sus cuatro mesas', porMesa === esperadoPorMesa, porMesa.replaceAll('\n', ' '));
-    comprobar('código vencido: se le dijo y con otra llave entró', seDijoVencida && Boolean(comensal(t.codigoVencido).miembro));
+    comprobar(
+      `tropiezo · código vencido: a ${comensal(t.codigoVencido).quien} se le dijo «Esa entrada ya no vale» y con otra llave entró (la noche envejeció la llave en la base)`,
+      seDijoVencida && Boolean(comensal(t.codigoVencido).miembro),
+    );
 
     {
       const deEsaMesa = deLaMesa(plan.mesaRepetida);
       const [a, b] = deEsaMesa.filter((c) => deEsaMesa.filter((x) => x.nombre === c.nombre).length === 2);
       const mesero = meseroDe(plan.mesaRepetida);
-      await de(mesero, `distinguir a las dos personas que se llaman ${a.nombre}`, async (p) => {
+      const rotuladas = await de(mesero, `distinguir a las dos personas que se llaman ${a.nombre}`, async (p) => {
         await abrirMesa(p, plan.mesas[plan.mesaRepetida]);
-        await p.locator(`[aria-label="Comensal ${a.nombre} ●1"]`).waitFor();
-        await p.locator(`[aria-label="Comensal ${a.nombre} ●2"]`).waitFor();
+        const tarjetas = [1, 2].map((n) => p.locator(`[aria-label="Comensal ${a.nombre} ●${n}"]`));
+        for (const tarjeta of tarjetas) await tarjeta.waitFor();
         await revisar(p, 'personal: mesa', mesero.quien);
+        return Promise.all(tarjetas.map((tarjeta) => tarjeta.getAttribute('data-miembro')));
       });
-      decir(`  tropiezo · mismo nombre: mesa ${a.numero}, dos personas llamadas ${a.nombre} — el mesero las ve como ${a.nombre} ●1 y ${a.nombre} ●2`);
-      comprobar('dos personas con el mismo nombre se distinguen en la pantalla del mesero', a.miembro !== b.miembro);
+      comprobar(
+        `tropiezo · mismo nombre: mesa ${a.numero}, el mesero ve a ${a.nombre} ●1 y a ${a.nombre} ●2, y cada una es una de las dos personas`,
+        rotuladas.sort().join() === [a.miembro, b.miembro].sort().join() && a.miembro !== b.miembro,
+        `las tarjetas son de ${rotuladas.join(' y ')}`,
+      );
     }
 
     // ── Piden ──
@@ -647,12 +713,13 @@ async function noche() {
       await de(mesero, `quitar el lugar viejo de ${x.nombre}`, async (p) => {
         await abrirMesa(p, x.numero);
         await boton(tarjetaDe(p, anterior), /^Correcciones de /).click();
+        await boton(dialogo(p), 'Quitar de la mesa').waitFor();
+        await revisar(p, 'personal: correcciones', mesero.quien);
         await boton(dialogo(p), 'Quitar de la mesa').click();
         await tocarYConstar(p, boton(dialogo(p, /^Quitar a /), 'Quitar de la mesa'), `/miembros/${anterior}/quitar`);
         await p.getByRole('dialog').waitFor({ state: 'hidden' });
       });
-      decir(`  tropiezo · sesión borrada: ${x.quien} — volvió a entrar y el mesero quitó su lugar viejo`);
-      comprobar('sesión borrada: vuelve a entrar y el mesero quita su lugar viejo', anterior !== x.miembro && sql(`select estado from miembro_sesion where id = '${anterior}'`) === 'retirado');
+      comprobar(`tropiezo · sesión borrada: ${x.quien} volvió a entrar y el mesero quitó su lugar viejo`, anterior !== x.miembro && sql(`select estado from miembro_sesion where id = '${anterior}'`) === 'retirado');
     }
 
     empezar('ronda 1: piden');
@@ -674,8 +741,7 @@ async function noche() {
         await agregar(c, platillo(c.ronda1[1]));
       }),
     );
-    decir(`  tropiezo · recarga a medio pedido: ${comensal(t.recarga).quien} — lo agregado seguía ahí`);
-    comprobar('recarga a medio pedido: lo agregado sigue en la orden', recargado);
+    comprobar(`tropiezo · recarga a medio pedido: ${comensal(t.recarga).quien} recargó y lo agregado seguía en su orden`, recargado);
 
     empezar('se agota');
     const agotado = platillo(t.agotado.platillo);
@@ -788,18 +854,31 @@ async function noche() {
       });
     }
 
-    for (const id of t.agotado.quienes) decir(`  tropiezo · agotado: ${comensal(id).quien} — al confirmar la pantalla dijo «${conAgotado.get(id)}»; quitó ${agotado} y pidió otra cosa`);
-    comprobar('agotado: quien lo tenía en su orden no lo pudo confirmar y siguió con otro', conAgotado.size === 2 && t.agotado.quienes.every((id) => !(agotado in (comensal(id).confirmado[0] ?? {}))));
-    decir(`  tropiezo · sin red: ${comensal(t.sinRed).quien} — el servidor recibió la confirmación, la respuesta se perdió y reintentó`);
-    comprobar('sin red: la confirmación llegó, el teléfono avisó y el reintento quedó confirmado', sinRedVisto);
-    decir(`  tropiezo · doble toque: ${comensal(t.dobleToque).quien} — salió ${dobles} petición`);
-    comprobar('doble toque en confirmar: una sola petición y no se deshace', dobleBien, `salieron ${dobles}`);
+    const dichos = t.agotado.quienes.map((id) => `${comensal(id).quien} (la pantalla dijo «${conAgotado.get(id)}»)`);
+    comprobar(
+      `tropiezo · agotado: ${dichos.join(' y ')} no pudieron confirmar ${agotado}, lo quitaron y pidieron otra cosa`,
+      conAgotado.size === 2 && t.agotado.quienes.every((id) => comensal(id).confirmado[0] && !(agotado in comensal(id).confirmado[0])),
+    );
+    comprobar(`tropiezo · sin red: a ${comensal(t.sinRed).quien} se le perdió la respuesta de una confirmación que sí llegó, reintentó y quedó confirmada`, sinRedVisto);
+    comprobar(`tropiezo · doble toque: ${comensal(t.dobleToque).quien} tocó dos veces «Confirmar mi orden» y salió una sola petición`, dobleBien, `salieron ${dobles}`);
 
     const comandas = () => Number(sql(`select count(*) from comanda c join sesion_grupal s on s.id = c.sesion_id join mesa m on m.id = s.mesa_id where m.numero in (${plan.mesas.join(',')}) and c.estado = 'servida'`));
+    /** Cada mesero sirve la comanda `n` de sus mesas y lee en ella lo que la mesa confirmó en esa ronda. */
+    async function servirRonda(n) {
+      let leidas = 0;
+      const distintas = [];
+      await juntas(meseros.map((mesero) => async () => {
+        for (const m of mesero.mesas) {
+          const esperada = deLaMesa(m).filter((c) => c.confirmado[n - 1]).map((c) => ({ alias: c.nombre, platillos: c.confirmado[n - 1] }));
+          const distinta = await servir(mesero, plan.mesas[m], n, esperada);
+          leidas += 1;
+          if (distinta) distintas.push(distinta);
+        }
+      }));
+      comprobar(`ronda ${n}: el personal ve en cada comanda los platillos y cantidades que su mesa confirmó`, leidas === 4 && distintas.length === 0, distintas.sort().join('; '));
+    }
     empezar('ronda 1: se sirve');
-    await juntas(meseros.map((mesero) => async () => {
-      for (const m of mesero.mesas) await servir(mesero, plan.mesas[m], 1);
-    }));
+    await servirRonda(1);
     comprobar('ronda 1: una comanda por mesa, atendida y servida', comandas() === 4, `${comandas()} servidas`);
     await de(duena, 'ver en Pedidos cómo van las mesas', async (p) => {
       for (const n of plan.mesas) await boton(p, `Mesa ${n}, Atendida`).waitFor();
@@ -815,9 +894,7 @@ async function noche() {
       for (const i of c.ronda2) await agregar(c, platillo(i));
     }));
     await juntas(otraRonda.map((c) => () => confirmar(c)));
-    await juntas(meseros.map((mesero) => async () => {
-      for (const m of mesero.mesas) await servir(mesero, plan.mesas[m], 2);
-    }));
+    await servirRonda(2);
     comprobar('ronda 2: otra comanda por mesa, atendida y servida', comandas() === 8, `${comandas()} servidas`);
 
     // ── Cuentas ──
@@ -828,6 +905,8 @@ async function noche() {
       await abrirMesa(p, deja.numero);
       await boton(tarjetaDe(p, deja.miembro), /^Correcciones de /).click();
       await boton(dialogo(p), 'Dejar su cuenta en la mesa').click();
+      await boton(dialogo(p, 'Dejar su cuenta en la mesa'), 'Dejar su cuenta en la mesa').waitFor();
+      await revisar(p, 'personal: dejar su cuenta', capitana.quien);
       await tocarYConstar(p, boton(dialogo(p, 'Dejar su cuenta en la mesa'), 'Dejar su cuenta en la mesa'), `/miembros/${deja.miembro}/flotante`);
       await p.getByRole('dialog').waitFor({ state: 'hidden' });
     });
@@ -881,6 +960,14 @@ async function noche() {
     comprobar('las once personas que siguen en la mesa cerraron su cuenta', sql(`select count(*) from miembro_sesion where id in (${pagan.map((c) => `'${c.miembro}'`).join(',')}) and estado = 'cuenta_cerrada'`) === '11');
 
     empezar('el personal valida los pagos');
+    // La mesa de al lado de la que dejó una cuenta: sus tres personas cerraron la suya y ninguna está pagada todavía.
+    const cerrada = (deja.mesa + 1) % 4;
+    await de(capitana, `mirar la mesa ${plan.mesas[cerrada]} con sus cuentas cerradas`, async (p) => {
+      await abrirMesa(p, plan.mesas[cerrada]);
+      const listas = await esperarA(async () => (await boton(p, /^Validar el pago de /).count()) === 3, { plazo: TOPE_MS });
+      if (!listas) throw new Error('No aparecen las tres cuentas por validar.');
+      await revisar(p, 'personal: mesa con cuentas cerradas', capitana.quien);
+    });
     let pantallasIguales = 0;
     async function validarMesa(persona, m) {
       for (const c of pagan.filter((x) => x.mesa === m)) {
@@ -889,6 +976,7 @@ async function noche() {
           await celda.waitFor();
           return aCentavos(await celda.textContent());
         });
+        antes.set(c.miembro, suyo);
         await de(persona, `validar el pago de ${c.quien}`, async (p) => {
           await abrirMesa(p, plan.mesas[m]);
           await boton(tarjetaDe(p, c.miembro), /^Validar el pago de /).click();
@@ -932,6 +1020,8 @@ async function noche() {
         await de(mesero, `marcar limpia la mesa ${plan.mesas[m]}`, async (p) => {
           const detalle = await abrirMesa(p, plan.mesas[m]);
           await boton(detalle, 'Mesa limpia').click();
+          await boton(dialogo(p), 'Sí, está limpia').waitFor();
+          await revisar(p, 'personal: mesa limpia', mesero.quien);
           await boton(dialogo(p), 'Sí, está limpia').click();
           await irAMesas(p);
           await boton(p, `Mesa ${plan.mesas[m]}, Libre`).waitFor();
@@ -983,20 +1073,69 @@ async function noche() {
       platos.bien && repetidas === '0' && sueltos === '0',
       [...descuadres, repetidas !== '0' && `${repetidas} órdenes en dos comandas`, sueltos !== '0' && `${sueltos} platillos confirmados fuera de toda comanda`, platos.piezas !== piezasEsperadas && `se pidieron ${piezasEsperadas} piezas`].filter(Boolean).join('; '),
     );
-    const cobrado = new Map(
+    // Lo que quedó en la base de cada cuenta validada: mesa, consumo (su parte de los platillos vigentes) y propina.
+    const cuentas = new Map(
       filas(
-        sql(`select ms.id || '|' || (coalesce(sum(round(i.subtotal * 100) * rc.parte_pb / 10000), 0) + ms.propina_centavos)::bigint from miembro_sesion ms
+        sql(`select ms.id || '|' || m.numero || '|' || coalesce(sum(round(i.subtotal * 100) * rc.parte_pb / 10000), 0)::bigint || '|' || ms.propina_centavos
+              from miembro_sesion ms join sesion_grupal s on s.id = ms.sesion_id join mesa m on m.id = s.mesa_id
               left join reparto_cargo rc on rc.miembro_id = ms.id
               left join item_orden i on i.id = rc.item_id and i.estado = 'vigente'
-              where ms.id in (${ids}) and ms.pago_validado_en is not null group by ms.id`),
-      ).map(([id, centavos]) => [id, Number(centavos)]),
+              where ms.id in (${ids}) and ms.pago_validado_en is not null group by ms.id, m.numero`),
+      ).map(([id, numero, consumo, propina]) => [id, { numero: Number(numero), consumo: Number(consumo), propina: Number(propina) }]),
     );
-    const cobros = compararCobros({ vistos: new Map([...visto].map(([id, v]) => [id, v.centavos])), cobrados: cobrado, cuentas: 11 });
-    const otros = cobros.distintos.map(({ persona, visto: suyo, cobrado: enBase }) => {
-      const c = comensales.find((x) => x.miembro === persona);
-      return `${c.quien} vio ${suyo === null ? 'nada' : pesos(suyo)} y se cobró ${enBase === null ? 'nada' : pesos(enBase)} · captura ${vigia.capturar(c.pagina, `cobro-${c.quien}`)}`;
+    const cobrado = new Map([...cuentas].map(([id, c]) => [id, c.consumo + c.propina]));
+    const cobros = compararCobros({ antes, vistos: new Map([...visto].map(([id, v]) => [id, v.centavos])), cobrados: cobrado, cuentas: 11 });
+    const vio = (n) => (n === null ? 'nada' : pesos(n));
+    const otros = cobros.distintos.map((d) => {
+      const c = comensales.find((x) => x.miembro === d.persona);
+      return `${c.quien} vio ${vio(d.antes)} antes de pagar y ${vio(d.visto)} después; se cobró ${vio(d.cobrado)} · captura ${vigia.capturar(c.pagina, `cobro-${c.quien}`)}`;
     });
-    comprobar('lo cobrado en cada cuenta es lo último que vio esa persona en su pantalla (11 cuentas)', cobros.bien, [...otros, `${cobrado.size} cuentas cobradas`].join('; '));
+    comprobar('lo cobrado en cada cuenta es lo que esa persona vio antes de pagar y lo que ve después (11 cuentas)', cobros.bien, [...otros, `${cobrado.size} cuentas cobradas`].join('; '));
+
+    const enCadaMesa = new Map(
+      filas(
+        sql(`select m.numero || '|' || coalesce(sum(round(i.subtotal * 100)), 0)::bigint from comanda c
+              join comanda_orden co on co.comanda_id = c.id join item_orden i on i.orden_id = co.orden_id and i.estado = 'vigente'
+              join sesion_grupal s on s.id = c.sesion_id join mesa m on m.id = s.mesa_id
+              where s.id in (select sesion_id from miembro_sesion where id in (${ids})) group by m.numero`),
+      ).map(([numero, centavos]) => [Number(numero), Number(centavos)]),
+    );
+    const consumo = compararConsumo({
+      mesas: plan.mesas.map((numero) => ({ mesa: numero, enComandas: enCadaMesa.get(numero) ?? 0, cobrado: [...cuentas.values()].filter((c) => c.numero === numero).reduce((a, c) => a + c.consumo, 0) })),
+      cuantas: 4,
+    });
+    comprobar(
+      'en cada mesa, lo cobrado sin propina es la suma de los platillos de sus comandas',
+      consumo.bien,
+      consumo.descuadres.map((d) => `mesa ${d.mesa}: en comandas ${pesos(d.enComandas)}, cobrado ${pesos(d.cobrado)} — ${d.falta > 0 ? 'faltan' : 'sobran'} ${pesos(Math.abs(d.falta))}`).join('; '),
+    );
+    const propinas = compararPropinas({
+      elegidas: new Map(comensales.filter((c) => c.id !== deja.id).map((c) => [c.miembro, propinaDelPlan(c.propina, cuentas.get(c.miembro)?.consumo ?? 0)])),
+      cobradas: new Map([...cuentas].map(([id, c]) => [id, c.propina])),
+      cuentas: 11,
+    });
+    comprobar(
+      'la propina que quedó en cada cuenta es la que esa persona eligió',
+      propinas.bien,
+      propinas.distintos.map((d) => `${comensales.find((c) => c.miembro === d.persona).quien} eligió ${vio(d.elegida)} y quedó ${vio(d.cobrada)}`).join('; '),
+    );
+
+    const deQueSesion = (tabla) => new Map(filas(sql(`select id || '|' || sesion_id from ${tabla}`)));
+    const recibidas = (await Promise.all(lecturas)).filter(Boolean);
+    const vistas = compararVistas({
+      lecturas: recibidas,
+      miembros: deQueSesion('miembro_sesion'),
+      comandas: deQueSesion('comanda'),
+      telefonos: new Map(comensales.map((c) => [c.quien, { numero: c.numero, propios: c.lugares ?? [], companeros: deLaMesa(c.mesa).map((x) => x.miembro) }])),
+    });
+    comprobar(
+      `cada teléfono recibió sólo lo de su mesa (${recibidas.length} respuestas de GET /p/sesion)`,
+      vistas.bien,
+      [
+        ...vistas.ajenas.map((a) => `${a.quien}: ${a.fallos.join(', ')}${a.veces > 1 ? ` ×${a.veces}` : ''} · captura ${vigia.capturar(comensales.find((c) => c.quien === a.quien).pagina, `mesa-ajena-${a.quien}`)}`),
+        ...vistas.sinComprobar.map((quien) => `${quien}: ninguna respuesta con sus compañeros, no se comprobó`),
+      ].join('; '),
+    );
     const sinTerminar = sql(`select count(*) from comanda where estado in ('abierta', 'atendida')`);
     const total = sql(`select count(*) from comanda c join sesion_grupal s on s.id = c.sesion_id join mesa m on m.id = s.mesa_id where m.numero in (${plan.mesas.join(',')})`);
     comprobar('no quedó ninguna comanda a medias (8 comandas)', sinTerminar === '0' && total === '8', `${sinTerminar} sin terminar de ${total}`);
@@ -1027,6 +1166,8 @@ async function noche() {
     graves.length === 0 && sinVisitar.length === 0,
     [...graves, sinVisitar.length > 0 && `sin visitar: ${sinVisitar.join(', ')}`].filter(Boolean).join('\n      '),
   );
+  const bajar = arreglados();
+  comprobar('lo anotado como conocido sigue en su tope', bajar.length === 0, bajar.join('\n      '));
 
   // ── Lo que se guarda (AC-46.10) ──
   decir(`  Acciones pedidas: ${acciones.length} · huella ${huella(acciones)} (la misma semilla da la misma)`);
@@ -1048,6 +1189,7 @@ async function noche() {
   decir(fallos.length === 0 && !process.exitCode ? 'La noche salió en verde.' : `ROJO (${fallos.length} fallo(s)) · semilla ${semilla}`);
   decir(`Guardado en ${salida}`);
   writeFileSync(join(salida, 'noche.log'), `${registro.join('\n')}\n`);
+  clearTimeout(plazo);
 }
 
 await noche();

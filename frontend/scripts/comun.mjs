@@ -203,6 +203,10 @@ export function urlDeLaBase() {
   return url;
 }
 
+/** Ninguna orden externa se queda esperando para siempre (una base bloqueada, un `uv` sin red). [supuestos] */
+const PLAZO_PSQL_MS = 60_000;
+const PLAZO_PASO_MS = 5 * 60_000;
+
 /** Los datos de conexión van por separado y la contraseña por `PGPASSWORD`: nada de eso sale en la lista de procesos. */
 export function psqlEn(url, sql) {
   const env = entornoHeredado();
@@ -210,10 +214,10 @@ export function psqlEn(url, sql) {
   const usuario = url.username ? ['-U', decodeURIComponent(url.username)] : [];
   const args = ['-h', url.hostname, '-p', url.port || '5432', ...usuario, '-d', decodeURIComponent(url.pathname.slice(1)), '-Atq', '-v', 'ON_ERROR_STOP=1', '-c', sql];
   try {
-    return execFileSync('psql', args, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return execFileSync('psql', args, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: PLAZO_PSQL_MS, killSignal: 'SIGKILL' }).trim();
   } catch {
     // Nada del error de `execFileSync` se imprime (T-4.1).
-    throw new Error('psql falló (revisa DATABASE_URL_SYNC y que PostgreSQL esté arriba).');
+    throw new Error(`psql falló o pasó de ${PLAZO_PSQL_MS / 1000} s (revisa DATABASE_URL_SYNC y que PostgreSQL esté arriba).`);
   }
 }
 
@@ -262,7 +266,7 @@ function comprobarRequisitos(dist) {
     faltan.push('playwright (Node no lo localiza: instálalo global o apunta NODE_PATH a él)');
   }
   try {
-    execFileSync('psql', ['--version'], { stdio: 'ignore' });
+    execFileSync('psql', ['--version'], { stdio: 'ignore', timeout: PLAZO_PSQL_MS });
   } catch {
     faltan.push('psql (el cliente de PostgreSQL)');
   }
@@ -318,16 +322,17 @@ export function pedir(url, { metodo = 'GET', cabeceras = {}, cuerpo, puerto } = 
 /** Corre un paso de la preparación. Su salida no se enseña (la semilla imprime códigos y PIN); su error, tachado. */
 function paso(nombre, args, env) {
   try {
-    execFileSync('uv', ['run', ...args], { cwd: RAIZ, env, encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] });
+    execFileSync('uv', ['run', ...args], { cwd: RAIZ, env, encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'], timeout: PLAZO_PASO_MS });
   } catch (error) {
     const cola = String(error.stderr ?? '').trim().split('\n').slice(-12).join('\n');
-    throw new Error(`Falló la preparación (${nombre}):\n${limpio(cola)}`);
+    const porque = error.code === 'ETIMEDOUT' ? `pasó de ${PLAZO_PASO_MS / 60_000} min` : limpio(cola);
+    throw new Error(`Falló la preparación (${nombre}):\n${porque}`);
   }
 }
 
 /** El Python del proyecto, para correr otra versión del código sin que `uv` le arme un entorno nuevo. */
 export const pythonDelProyecto = () =>
-  execFileSync('uv', ['run', 'python', '-c', 'import sys; print(sys.executable)'], { cwd: RAIZ, env: entornoHeredado(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  execFileSync('uv', ['run', 'python', '-c', 'import sys; print(sys.executable)'], { cwd: RAIZ, env: entornoHeredado(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: PLAZO_PASO_MS }).trim();
 
 /**
  * Un uvicorn con **dos** workers y el entorno dado, hasta que `/ready` contesta 200. `arbol` corre otra versión del
