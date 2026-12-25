@@ -1,5 +1,7 @@
+/* Se recrea con cada cambio de texto: el clic lo recibe el botón, que no cambia (ver `Rebota.module.css`). */
 .rotulo {
   display: inline-block;
+  pointer-events: none;
 }
 .entra {
   animation: entra 200ms ease-out;
