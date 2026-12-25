@@ -18,6 +18,8 @@ export type AvisoOrden =
   | { tipo: "bloqueada" }
   | { tipo: "cuenta_cerrada" }
   | { tipo: "no_disponible" }
+  /** Confirmar con un platillo recién agotado o dado de baja: cuáles, según la orden de este teléfono (T-4.69). */
+  | { tipo: "fuera_del_menu"; nombres: string[] }
   | { tipo: "credencial" }
   | { tipo: "vacia" }
   /** AC-42.22: más piezas de las que una persona puede tener en su orden (409 `TOPE_DE_PIEZAS`). */
@@ -286,7 +288,12 @@ export function useOrden({
         setAviso(null);
         return;
       }
-      if (clase === "sin_conexion") setAviso({ tipo: "sin_conexion" });
+      // Sólo confirmar trae cuáles son (`detalles.item_ids`); el nombre sale de la orden que tiene el teléfono.
+      const fuera = codigo === "PLATILLO_NO_DISPONIBLE" && error instanceof ErrorApi ? error.detalles.item_ids : undefined;
+      if (Array.isArray(fuera)) {
+        const nombres = (servidorRef.current?.items ?? []).filter((i) => fuera.includes(i.id)).map((i) => i.nombre);
+        setAviso({ tipo: "fuera_del_menu", nombres: [...new Set(nombres)] });
+      } else if (clase === "sin_conexion") setAviso({ tipo: "sin_conexion" });
       else if (clase === "limite") setAviso({ tipo: "limite" });
       else if (clase === "credencial") setAviso({ tipo: "credencial" });
       else if (clase === "tope_de_piezas") setAviso({ tipo: "tope_de_piezas" });

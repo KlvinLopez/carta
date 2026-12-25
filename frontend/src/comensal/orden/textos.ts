@@ -17,6 +17,16 @@ const MXN = new Intl.NumberFormat("es-MX", {
 });
 export const pesos = (n: number): string => MXN.format(n);
 
+/** «A» y «B»; sin nombres (el teléfono no tiene esos renglones) se dice sin nombrarlos. */
+function textoFueraDelMenu(nombres: string[]): string {
+  if (nombres.length === 0) return "Un platillo de tu orden ya no está disponible. Quítalo o cámbialo por otro y confirma de nuevo.";
+  // Se crea aquí y no al cargar: un navegador sin `Intl.ListFormat` perdería este texto, no la mesa entera.
+  const cuales = new Intl.ListFormat("es-MX", { type: "conjunction" }).format(nombres.map((n) => `«${n}»`));
+  return nombres.length === 1
+    ? `${cuales} ya no está disponible. Quítalo de tu orden o cámbialo por otro y confirma de nuevo.`
+    : `${cuales} ya no están disponibles. Quítalos de tu orden o cámbialos por otros y confirma de nuevo.`;
+}
+
 export function textoDeAviso(a: AvisoOrden): string {
   switch (a.tipo) {
     case "sin_conexion":
@@ -29,6 +39,8 @@ export function textoDeAviso(a: AvisoOrden): string {
       return "La cuenta de la mesa ya se cerró: no se pueden pedir más platillos.";
     case "no_disponible":
       return "Ese platillo ya no está disponible hoy.";
+    case "fuera_del_menu":
+      return textoFueraDelMenu(a.nombres);
     case "credencial":
       return "Tu lugar en la mesa venció. Vuelve a escanear el código de la mesa.";
     case "tope_de_piezas":
