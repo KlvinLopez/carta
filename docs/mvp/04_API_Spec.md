@@ -277,7 +277,7 @@ Máximo 50 eventos por lote. Responde `202` siempre; un fallo de analítica jam�
 Canjea un código de emparejamiento de un solo uso generado en el back-office por una cookie de dispositivo de 90 días.
 
 #### `GET /op/comandas`
-Lista de comandas abiertas y llamadas pendientes. Soporta `If-None-Match`.
+Lista de las comandas y llamadas pendientes. Soporta `If-None-Match`. Las comandas pendientes (`abierta` y `atendida`, juntas o filtradas con `?estado=`) son **sólo las de sesiones vivas** (activa, lista para enviar, con la cuenta cerrada o pagada): la ronda que nadie sirvió de una mesa ya cerrada se queda en la base sin cambiar de estado y no sale aquí, ni en su gemela del panel (`GET /admin/restaurantes/{rid}/comandas`), ni cambia el `ETag` (T-4.78). `?estado=servida` es historial y sí incluye las de mesas cerradas. Atender y servir por id siguen funcionando.
 
 ```json
 {

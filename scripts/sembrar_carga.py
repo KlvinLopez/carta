@@ -305,8 +305,8 @@ async def liberar_mesas(sesion: Any, rid: Any) -> int:
         return 0
     autor = AutorPersonal(usuario_id=dueno)
     # Las comandas que una corrida dejó sin servir se sirven antes (como el dueño): una comanda
-    # nunca se pierde (regla dura 8) y, sin esto, `GET /op/comandas` las arrastra corrida tras
-    # corrida (no tiene tope, nota del brief de T-4.4).
+    # nunca se pierde (regla dura 8) y, sin esto, se acumulan `abierta` en la base corrida tras
+    # corrida. Las de mesas ya cerradas no viajan en `GET /op/comandas` (T-4.78).
     pendientes = (
         await sesion.scalars(
             select(Comanda.id).where(

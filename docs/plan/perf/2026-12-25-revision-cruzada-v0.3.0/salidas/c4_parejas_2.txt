@@ -1,0 +1,11 @@
+25 vueltas por pareja
+
+| Pareja | Tareas | La primera | La segunda | Abrazos |
+|---|---|---|---|---|
+| ajustes (dirección y tiempos) × «Dar entrada» | T-4.55 × T-4.23 | 200 ×25 | 201 ×25 | 0 |
+| quitar el logo × quitar la misma foto de un platillo | T-4.44 × T-1.4 | 200 ×25 | 200 ×25 | 0 |
+| quitar el logo y cambiar la dirección × quitar la misma foto | T-4.44 × T-1.1 | 200 ×25 | 200 ×25 | 0 |
+| confirmar una importación × subir una foto | T-1.9 × T-4.44 | 200 ×25 | 200 ×25 | 0 |
+
+trazas: 0 /tmp/claude-0/s/977141685917/scratchpad/api_carta_55837.log
+rc=0
