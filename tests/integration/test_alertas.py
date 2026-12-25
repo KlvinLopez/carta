@@ -1165,6 +1165,21 @@ async def test_en_26_horas_con_una_comanda_nueva_cada_dos_son_dos_eventos(
 
 
 @pytest.mark.ac("AC-45.18")
+async def test_un_aparato_que_ya_no_existe_no_es_una_via(
+    sala: Sala, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Era el único y su servicio dice en esa revisión que ya no está: Carta se entera ahí mismo."""
+    sala.correo = None
+    ceiba = await sala.restaurante()
+    viejo = await sala.en_turno(ceiba)
+    sala.push.contesta[viejo.destino] = con_estado(410)
+    await sala.comanda(ceiba, minutos=12)
+    await sala.revisa()
+    [evento] = _eventos(caplog)
+    assert str(ceiba.id) in evento and "por dónde avisarle" in evento
+
+
+@pytest.mark.ac("AC-45.18")
 async def test_el_sin_via_de_un_restaurante_no_calla_el_de_otro(
     sala: Sala, caplog: pytest.LogCaptureFixture
 ) -> None:
