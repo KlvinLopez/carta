@@ -236,10 +236,13 @@ describe('sólo una respuesta definitiva del servidor quita la copia (T-4.36)', 
   it('el reintento se espacia al fallar: a los 8 s, 16 s después, 32 s después y de ahí cada 60 s', async () => {
     // Como lo manda el servidor: con `Retry-After: 2`, que no puede volverse «cada 2 s».
     const { m } = await conCopiaYFallo(errorSimulado(503, 'SERVICIO_OCUPADO', 'Ocupado.', 2));
+    // Se mira 1 s antes y 1 s después de cada una, siempre lo mismo: el reloj también corre con el de verdad, y un
+    // margen que se fuera gastando daría rojo en una máquina cargada.
+    await avanzar(1_000);
     for (const [espera, van] of [[8_000, 2], [16_000, 3], [32_000, 4], [60_000, 5], [60_000, 6]] as const) {
-      await avanzar(espera - 500);
+      await avanzar(espera - 2_000);
       expect(lecturas(m)).toBe(van - 1);
-      await avanzar(600);
+      await avanzar(2_000);
       expect(lecturas(m)).toBe(van);
     }
   });
