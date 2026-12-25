@@ -128,3 +128,32 @@ Los PIN de `v0.2.0` sirven. Los restaurantes quedan en la variante segura, sin n
 
 - Los tiempos en Railway, con PostgreSQL 18 y su disco. La referencia que hay es la de staging, que ya pasó por estas migraciones con otra cantidad de datos.
 - La base real de producción: aquí no se toca. Los tamaños de arriba son supuestos.
+
+## Cruce 3. Volver a `v0.2.0` y regresar
+
+```bash
+uv run python c3_volver.py
+```
+
+`tests/integration/test_rollback_v020.py` ya recorre las mesas y las cuentas en 12 mesas con el código de la etiqueta, y `deploy/README.md` §4 dice qué se pierde. Aquí se probó **lo que ninguno de los dos nombra**, con tres servidores de verdad uno tras otro sobre la misma base: `v0.3.0`, `v0.2.0` y `v0.3.0`.
+
+| Qué había o qué pasó en medio | Al volver a `v0.3.0` |
+|---|---|
+| Correo comprobado, horario, zona, tiempos de una mesa sin movimiento y variante cómoda; el dueño edita su teléfono con `v0.2.0` | Todo sigue como estaba, y el teléfono nuevo también |
+| Una foto por borrar que `v0.2.0` vuelve a subir, y 40 días de espera | No se borra: la fila sale de la lista y el archivo se queda |
+| Una foto que `v0.2.0` cambia por otra | Sus 3 archivos se quedan en R2 sin que nadie los espere. `scripts/fotos_sin_dueno.py` los cuenta |
+| PIN cambiado y persona dada de baja con `v0.2.0` | La sesión de antes ya no vale en ninguno de los dos casos, y el PIN nuevo sirve |
+| Una importación lista que `v0.3.0` dejó a medias | `v0.2.0` la confirma |
+| Un restaurante que nace con `v0.2.0` | Tiene sus permisos y ajustes: su dueña ve el piso, su personal entra y da entrada |
+| El único restaurante de una cuenta, dado de baja con `v0.3.0` | Con `v0.2.0` su dueño no lo ve y puede hacer el alta otra vez. Al volver reabre el suyo y se queda con los dos (`fonda-beto` y `fonda-beto-2`) |
+| Quien estaba sentado, y quien entró sin llave durante el Rollback | Los dos siguen dentro (lo dice la guía) |
+| Las visitas al menú durante el Rollback | No cuentan: quedan en `evento_analitica`, que `v0.3.0` ya no lee |
+
+`predespliegue.py` de `v0.2.0` sobre la base en `0020` salió con 0 y no migró; sus purgas corrieron; cero trazas en los tres servidores.
+
+**No encontré nada que se rompa.** Dos cosas que la guía no dice y conviene saber: durante un Rollback nadie vigila los respaldos ni las comandas sin atender (T-4.66 y G1 no existen en `v0.2.0`), y al regresar a `v0.3.0` puede repetirse el hallazgo 1 en los teléfonos que guardaron la página de `v0.2.0` esos días. Van en la tarea propuesta A.
+
+### Qué no se pudo comprobar
+
+- El botón Rollback de Railway y lo que hace con las variables: lo describe la guía y no se toca desde aquí.
+- Volver con filas de las migraciones `0021` en adelante: no están en `a4648ab`.

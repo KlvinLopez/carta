@@ -1,0 +1,45 @@
+base nueva, predespliegue de v0.3.0: código 0
+
+## 1. Con v0.3.0
+correo: de_la_cuenta
+fotos: la primera quedó por borrar: 3 filas; 6 archivos
+- la dueña da de baja otro restaurante: 200
+- Beto da de baja el único que tiene: 200
+- un comensal ve el menú (lote con `lote_id`): 202
+
+## 2. Rollback: v0.2.0 sobre la misma base
+predespliegue de v0.2.0: código 0 | +00:00", "nivel": "WARNING", "logger": "carta.predespliegue", "mensaje": "la base va por delante del código (rollback); no se migra: revisión 0020_pase_del_aparato, el código llega hasta 0004_ciclo_de_la_mesa", "request_id": null}
+Ana ve: ['La Ceiba'] · Beto ve: []
+- Beto, sin restaurante, hace el alta otra vez con el mismo nombre: 201
+- Ana cambia su teléfono: 200
+- vuelve a subir la primera foto, que estaba por borrar: 200
+- le cambia el PIN a Marisol: 204
+- da de baja a Tomás: 200
+- confirma la importación que dejó v0.3.0: 200
+- alguien entra a una mesa libre: 200
+- y ve el menú: 202
+- quien estaba sentado sigue: 200
+solicitudes viejas tras las purgas: 0
+trazas: 0
+
+## 3. Otra vez v0.3.0
+predespliegue: código 0
+ajustes de Ana: {'telefono': '5512345678', 'email': 'ana@ejemplo.test', 'variante_entrada': 'comoda'} America/Cancun 7 días {'amarillo_min': 15, 'rojo_min': 30, 'revisar_min': 60, 'cerrar_primero_min': 90}
+correo: de_la_cuenta
+fotos: borró 0 archivos; quedan 7 · por borrar: 0
+   la que usa el platillo sigue ahí: True
+   de la segunda, que v0.2.0 cambió sin anotarla, siguen 3 de 3 archivos y nadie los espera
+- Marisol, con su sesión de antes: 401 SESION_REVOCADA «Tu acceso cambió; vuelve a entrar con tu PIN.»
+- Tomás, con su sesión de antes: 401 SESION_PERSONAL_INVALIDA «Tu acceso no es válido; vuelve a entrar con tu PIN.»
+- Marisol con el PIN nuevo: 200
+- el restaurante que nació en el Rollback: el piso de su dueña: 200
+-    y su personal entra: 200
+-    y da entrada: 201
+Beto ve: [('Fonda Beto', 'fonda-beto-2')] · sus bajas: ['Fonda Beto']
+-    reabre el que dio de baja: 200
+   y ahora ve: [('Fonda Beto', 'fonda-beto'), ('Fonda Beto', 'fonda-beto-2')]
+- quien estaba sentado desde el principio: 200
+- quien entró sin llave durante el Rollback: 200
+analítica: visitas del menú antes del Rollback 1 y después 1 (la de en medio quedó en evento_analitica: 1 )
+trazas: 0
+rc=0
