@@ -74,6 +74,8 @@ Los mismos 300, ahora cada uno con el `canal.ts` de esta rama: cierran, leen y v
 - **El teléfono nuevo con el servidor de antes** es lo que habría salido sin este cambio: cada tropiezo de la base se volvía una ola de lecturas y de aperturas.
 - **Conexiones.** Cada worker puede abrir 20 y además una para escuchar los avisos. El latido usa como mucho cuatro a la vez, las mismas que antes; vencer su plazo no abre otra. Mientras una no conteste, el latido siguiente de esa línea espera la misma, y se suelta al cerrarse la línea. La primera versión la soltaba en cada latido para pedir otra: con 120 s parada, PostgreSQL llegaba a tener 765 conexiones abiertas, frente a 233 de `master` y 220 de ahora (las que la API suelta sin que la base conteste siguen contando de su lado).
 - **Con la base mucho rato parada, el pool se llena igual:** los teléfonos leen por su cuenta cada 60 s si no saben nada (`GET /p/sesion`), y esas lecturas no tienen plazo en el servidor. Con 120 s parada llegan a 42 conexiones esperando, las mismas que antes. No es del latido y queda anotado.
+- **Quien ya no vale** (lo retiraron, o la mesa se cerró) recibe su `fin` en cuanto lo dice la lectura, aunque acabe fuera de los 5 s: con lecturas lentas llega tarde, pero llega.
+- **En el registro** sale un renglón cada 10 s por worker, con cuántos latidos salieron sin versión y por qué.
 - **Al volver la base**, el teléfono se pone al día solo. El latido sin versión no se lo dice: se lo dice el aviso que el servidor reparte al recuperar su escucha, a lo largo de 30 s como mucho (ADR-018, punto 8). **Tras una parada corta tarda más que antes** (mediana de 8 s, y antes 1.3 s): antes se enteraban pronto porque todos acababan de colgar y releían a la vez. Tras una larga tarda menos (7.8 s, y antes 16.4 s).
 
 ### Un fallo que ya estaba y no es de esta tarea
@@ -93,8 +95,8 @@ Las tres lecturas de los pedidos en vivo (mesas, comandas y el detalle de una me
 
 ## Las pruebas
 
-- **En rojo con el código de antes:** 32 pruebas (`salidas/pruebas-en-rojo.txt`).
-- **37 mutaciones** (`mutaciones.mjs` y `mutaciones_latido.py`), todas en rojo:
+- **En rojo con el código de antes:** 48 pruebas (`salidas/pruebas-en-rojo.txt`).
+- **47 mutaciones** (`mutaciones.mjs` y `mutaciones_latido.py`), todas en rojo:
 
 | Dónde | Mutación | Pruebas en rojo |
 |---|---|---|
@@ -124,16 +126,26 @@ Las tres lecturas de los pedidos en vivo (mesas, comandas y el detalle de una me
 | Teléfono | las mesas y las comandas del panel, sin plazo | 3 |
 | Teléfono | el detalle de la mesa del panel, sin plazo | 1 |
 | Teléfono | el plazo del panel no atiende a quien corta la lectura | 2 |
-| Servidor | sin plazo | 8 |
-| Servidor | un plazo de 20 s | 7 |
-| Servidor | al vencer cancela la lectura, y con ella la de quien esperaba la misma | 4 |
-| Servidor | un latido a tiempo sale sin versión | 4 |
-| Servidor | el latido siguiente suelta la lectura colgada y pide otra | 2 |
-| Servidor | al irse la línea su lectura se queda | 5 |
-| Servidor | una lectura que falla tarde sale como excepción sin recoger | 2 |
-| Servidor | quien ya no vale recibe un latido en vez de `fin` | 1 |
+| Servidor | sin plazo | 11 |
+| Servidor | un plazo de 20 s | 9 |
+| Servidor | al vencer cancela la lectura, y con ella la de quien esperaba la misma | 15 |
+| Servidor | un latido a tiempo sale sin versión | 6 |
+| Servidor | el latido siguiente suelta la lectura colgada y pide otra | 5 |
+| Servidor | al irse la línea su lectura se queda | 8 |
+| Servidor | una lectura que falla tarde sale como excepción sin recoger | 15 |
+| Servidor | lo que la lectura diga tarde de quien ya no vale se tira | 10 |
+| Servidor | una lectura que falla tarde por la base manda `fin` | 5 |
+| Servidor | una línea cerrada se despierta con su última lectura | 1 |
+| Servidor | la lectura de antes de un `cambio` da su versión | 1 |
+| Servidor | cerrar dos veces cancela dos veces | 1 |
+| Servidor | al irse el teléfono, la cancelación de su lectura revienta el flujo | 1 |
+| Servidor | un renglón de registro por latido | 2 |
+| Servidor | el último grupo del registro se pierde | 1 |
+| Servidor | al apagarse el worker, el grupo pendiente se pierde | 1 |
+| Servidor | el registro no dice por qué | 1 |
+| Servidor | quien ya no vale recibe un latido en vez de `fin` | 13 |
 | Servidor | un `fin` que llegó durante la espera deja salir antes el latido | 1 |
-| Servidor | el servidor late cada 30 s | 8 |
+| Servidor | el servidor late cada 30 s | 10 |
 | Servidor | el teléfono se cansa a los 35 s | 1 |
 
 ## Datos por conseguir

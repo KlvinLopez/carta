@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import gc
 import json
+import logging
 import re
 import selectors
 from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -52,6 +53,9 @@ class _BucleDePrueba(asyncio.SelectorEventLoop):
         self.set_exception_handler(lambda _bucle, contexto: self.quejas.append(contexto))
 
     def time(self) -> float:
+        # Mirar la hora también la mueve: con decimales, a los 25 s se leen 24.999… y quien pregunta
+        # «¿cuánto falta?» recibe 0; con un reloj quieto preguntaría sin fin.
+        self.hora += 1e-9
         return self.hora
 
 
@@ -358,20 +362,154 @@ def test_un_fin_que_llega_mientras_se_espera_sale_al_acabar_la_espera_y_sin_lati
     _correr(prueba)
 
 
+# ---------------------------------------------------------------------------
+# Quien ya no vale, con lecturas más lentas que el plazo (AC-40.11)
+# ---------------------------------------------------------------------------
+
+
+class BaseLenta:
+    """Cada lectura tarda `tarda` segundos. La foto es la hora a la que terminó; con `memoria`, la
+    que no se pide a la base sale al instante."""
+
+    def __init__(self, tarda: float, *, memoria: bool = False) -> None:
+        self.tarda = tarda
+        self.memoria = memoria
+        self.falla: Exception | None = None
+
+    async def leer(self, _clave: UUID, *, de_la_base: bool = False) -> float:
+        if de_la_base or not self.memoria:
+            await asyncio.sleep(self.tarda)
+            if self.falla is not None:
+                raise self.falla
+        return _hora()
+
+
+def _revocado_a_los(segundos: float) -> tuple[Callable[[float], str], Callable[[], None]]:
+    """La versión de quien deja de valer a los `segundos`, sin que salga ningún aviso. La comparten las
+    tres audiencias: cada una lanza `SinAcceso` desde aquí con su motivo."""
+    desde = [float("inf")]
+
+    def version(foto: float) -> str:
+        if foto >= desde[0]:
+            raise avisos.SinAcceso("retirado")
+        return "v2"
+
+    return version, lambda: desde.__setitem__(0, _hora() + segundos)
+
+
 @pytest.mark.ac("AC-40.11")
-def test_quien_ya_no_vale_se_entera_en_el_latido_siguiente() -> None:
-    """Con la lectura vencida nadie decide nada; la siguiente que contesta sí."""
+@pytest.mark.parametrize("memoria", [False, True], ids=["sin-memoria", "con-memoria"])
+@pytest.mark.parametrize("tarda", [2.6, 4.9, 5.1, 12, 40])
+def test_a_quien_ya_no_vale_le_llega_el_fin_en_cuanto_lo_dice_la_lectura(
+    tarda: float, memoria: bool
+) -> None:
+    """Un rechazo cuesta dos lecturas (la foto, y otra de la base que lo confirma), así que con 2.6 s
+    cada una ya se pasa del plazo. Lo que tarde de más sólo retrasa el `fin`: antes, la lectura
+    acababa entre dos latidos, su respuesta se tiraba y el siguiente pedía otra, hasta el final de la
+    vida de la línea."""
 
     async def prueba() -> None:
-        base = Base()
-        base.version = avisos.SinAcceso("sesion_cerrada")
-        telefono = await Telefono(_registro(base.leer), uuid4()).abrir()
-        base.contestar_en(40)
-        assert (await telefono.mensaje())[1] == "latido"
-        hora, evento, _ = await telefono.mensaje()
-        assert (hora, evento) == (55, "fin")
+        version, revocar = _revocado_a_los(10)
+        telefono = Telefono(_registro(BaseLenta(tarda, memoria=memoria).leer), uuid4(), version)
+        await telefono.abrir()
+        revocar()
+        llegaron = [await telefono.mensaje()]
+        while llegaron[-1][1] != "fin":
+            assert llegaron[-1][1:] == ("latido", None)  # ni un dato mientras tanto
+            llegaron.append(await telefono.mensaje())
+        lecturas = 1 if memoria else 2
+        assert llegaron[-1][0] == pytest.approx(LATIDO_ADR_S + lecturas * tarda)
+        with pytest.raises(StopAsyncIteration):
+            await telefono.mensaje()
 
     _correr(prueba)
+
+
+@pytest.mark.ac("AC-40.11")
+@pytest.mark.parametrize("tarda", [4.9, 5.1, 12])
+def test_si_lo_que_ya_no_vale_es_la_mesa_el_fin_sale_igual(tarda: float) -> None:
+    """Aquí lo dice la propia lectura (410 → `sesion_cerrada`), sin segunda vuelta."""
+
+    async def prueba() -> None:
+        base = BaseLenta(tarda)
+        base.falla = avisos.SinAcceso("sesion_cerrada")
+        telefono = await Telefono(_registro(base.leer), uuid4()).abrir()
+        ultimo = await telefono.mensaje()
+        while ultimo[1] != "fin":
+            ultimo = await telefono.mensaje()
+        assert ultimo[0] == pytest.approx(LATIDO_ADR_S + tarda)
+
+    _correr(prueba)
+
+
+@pytest.mark.ac("AC-40.11")
+@pytest.mark.parametrize(
+    "falla", [None, RuntimeError("la conexión se cortó")], ids=["bien", "falla"]
+)
+@pytest.mark.parametrize("tarda", [4.9, 5.1, 12, 40])
+def test_quien_si_vale_no_recibe_fin_por_una_lectura_lenta_ni_por_una_que_falla(
+    tarda: float, falla: Exception | None
+) -> None:
+    async def prueba() -> None:
+        base = BaseLenta(tarda)
+        base.falla = falla
+        telefono = await Telefono(_registro(base.leer), uuid4(), lambda _foto: "v2").abrir()
+        for _ in range(8):
+            assert (await telefono.mensaje())[1] == "latido"
+        await telefono.flujo.aclose()
+
+    _correr(prueba)
+
+
+@pytest.mark.ac("AC-40.11")
+def test_una_linea_cerrada_no_se_despierta_por_su_ultima_lectura() -> None:
+    """La lectura contesta «ya no vale» justo cuando el teléfono se fue."""
+
+    async def prueba() -> None:
+        async def leer(_clave: UUID) -> str:
+            try:
+                await asyncio.sleep(500)
+            except asyncio.CancelledError:
+                raise avisos.SinAcceso("retirado") from None
+            return "v2"
+
+        telefono = await Telefono(_registro(leer), uuid4()).abrir()
+        assert (await telefono.mensaje())[1] == "latido"
+        telefono.linea.cerrar()
+        telefono.linea._despertar.clear()
+        await asyncio.sleep(1)
+        assert telefono.linea.tomar_fin() is None
+        assert not telefono.linea._despertar.is_set()
+        with pytest.raises(StopAsyncIteration):
+            await telefono.mensaje()
+
+    _correr(prueba)
+
+
+@pytest.mark.ac("AC-40.2")
+@pytest.mark.ac("AC-40.3")
+def test_una_lectura_de_antes_de_un_cambio_ya_mandado_no_da_su_version() -> None:
+    """La lectura de los 25 s se queda esperando; a los 40 sale un `cambio` con `v3`; el latido de los
+    65 espera esa misma lectura, que a los 67 contesta `v2`. Anunciarla sería volver atrás."""
+
+    async def prueba() -> None:
+        base = Base("v2")
+        telefono = await Telefono(_registro(base.leer), uuid4()).abrir()
+        base.contestar_en(67)
+        asyncio.get_running_loop().call_later(40, telefono.linea.avisar_cambio, "v3")
+        assert await telefono.mensaje() == (30, "latido", None)
+        assert await telefono.mensaje() == (40, "cambio", "v3")
+        assert await telefono.mensaje() == (67, "latido", None)
+        base.version = "v3"
+        assert await telefono.mensaje() == (92, "latido", "v3")
+        await telefono.flujo.aclose()
+
+    _correr(prueba)
+
+
+# ---------------------------------------------------------------------------
+# El teléfono se va
+# ---------------------------------------------------------------------------
 
 
 @pytest.mark.ac("AC-40.3")
@@ -392,3 +530,140 @@ def test_si_el_telefono_se_va_mientras_se_espera_su_lectura_se_suelta() -> None:
         assert registro.total == 0
 
     _correr(prueba)
+
+
+@pytest.mark.ac("AC-40.3")
+def test_al_irse_el_telefono_la_lectura_se_cancela_una_vez_y_el_flujo_acaba_en_orden() -> None:
+    """Se va el teléfono, y la línea la cierran dos: el vigía de la conexión (`RespuestaLinea`) y el
+    final del flujo. Una segunda cancelación cae mientras SQLAlchemy está soltando la conexión, y deja
+    un error con traza. Y nadie canceló a quien manda la línea: su flujo acaba, no revienta."""
+
+    async def prueba() -> None:
+        cancelaciones = []
+
+        async def leer(_clave: UUID) -> str:
+            try:
+                await asyncio.sleep(500)
+            except asyncio.CancelledError:
+                cancelaciones.append("la lectura")
+                try:
+                    await asyncio.sleep(2)  # lo que tarda en soltar la conexión
+                except asyncio.CancelledError:
+                    cancelaciones.append("al soltar la conexión")
+                raise
+            return "v2"
+
+        registro = _registro(leer)
+        for espera in (27, 40):  # con el latido esperándola, y ya fuera del plazo
+            cancelaciones.clear()
+            telefono = await Telefono(registro, uuid4()).abrir()
+            if espera > 30:
+                assert (await telefono.mensaje())[1] == "latido"
+            siguiente = asyncio.ensure_future(telefono.mensaje())
+            await asyncio.sleep(espera - (_hora() - telefono.empezo))
+            telefono.linea.cerrar()
+            registro.cerrar(telefono.linea)
+            with pytest.raises(StopAsyncIteration):
+                await siguiente
+            telefono.linea.cerrar()
+            await asyncio.sleep(5)
+            assert cancelaciones == ["la lectura"]
+            assert _turnos_libres(registro) == avisos.LECTURAS_SIMULTANEAS
+
+    _correr(prueba)
+
+
+# ---------------------------------------------------------------------------
+# Lo que queda en el registro
+# ---------------------------------------------------------------------------
+
+
+def _renglones(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if "sin versión" in r.getMessage()]
+
+
+def test_con_la_base_parada_sale_un_renglon_cada_diez_segundos_y_no_uno_por_latido(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Seis mil líneas daban doscientos por segundo justo cuando hace falta leer el registro. El
+    primero sale al instante; los demás, contados y por qué, cada diez segundos; y el último grupo
+    sale aunque ya no quede ninguna línea."""
+    caplog.set_level(logging.WARNING, logger=avisos.log.name)
+
+    async def prueba() -> None:
+        base = Base()
+        registro = _registro(base.leer)
+        telefonos, esperando = [], []
+        for _ in range(12):
+            telefonos.append(await Telefono(registro, uuid4()).abrir())
+            esperando.append(asyncio.ensure_future(telefonos[-1].mensaje()))
+            await asyncio.sleep(1.1)  # los latidos, de los 30 a los 42.1
+        await asyncio.sleep(telefonos[0].empezo + 30.5 - _hora())
+        assert len(_renglones(caplog)) == 1
+        await asyncio.gather(*esperando)
+        for t in telefonos:
+            await t.flujo.aclose()
+        await asyncio.sleep(30)
+
+    _correr(prueba)
+    assert _renglones(caplog) == [
+        "avisos: latidos sin versión: 1 (sin respuesta en 5 s: 1)",
+        "avisos: latidos sin versión: 9 (sin respuesta en 5 s: 9)",
+        "avisos: latidos sin versión: 2 (sin respuesta en 5 s: 2)",
+    ]
+
+
+def test_el_renglon_cuenta_aparte_lo_que_no_contesta_y_cada_tipo_de_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.WARNING, logger=avisos.log.name)
+
+    async def prueba() -> None:
+        base = Base()
+        registro = _registro(base.leer)
+        bien_y_mal = {
+            uuid4(): None,
+            uuid4(): RuntimeError("secreto"),
+            uuid4(): RuntimeError("secreto"),
+            uuid4(): OSError("secreto"),
+        }
+
+        async def leer(clave: UUID) -> str:
+            falla = bien_y_mal[clave]
+            if falla is None:
+                return await base.leer(clave)
+            await asyncio.sleep(1)
+            raise falla
+
+        registro.mesa.lector = leer
+        telefonos = [await Telefono(registro, clave).abrir() for clave in bien_y_mal]
+        await asyncio.gather(*(t.mensaje() for t in telefonos))
+        for t in telefonos:
+            await t.flujo.aclose()
+        registro.detener()  # el worker se apaga antes de los diez segundos: el grupo sale igual
+
+    _correr(prueba)
+    primero, segundo = _renglones(caplog)
+    assert primero == "avisos: latidos sin versión: 1 (RuntimeError: 1)"
+    assert segundo.startswith("avisos: latidos sin versión: 3 (")
+    assert set(segundo[segundo.index("(") + 1 : -1].split(", ")) == {
+        "RuntimeError: 1",
+        "OSError: 1",
+        "sin respuesta en 5 s: 1",
+    }
+    assert "secreto" not in caplog.text
+
+
+def test_con_la_base_sana_no_se_escribe_nada(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.WARNING, logger=avisos.log.name)
+
+    async def prueba() -> None:
+        base = Base("v2")
+        base.contesta.set()
+        telefono = await Telefono(_registro(base.leer), uuid4()).abrir()
+        for _ in range(3):
+            assert (await telefono.mensaje())[1:] == ("latido", "v2")
+        await telefono.flujo.aclose()
+
+    _correr(prueba)
+    assert _renglones(caplog) == []

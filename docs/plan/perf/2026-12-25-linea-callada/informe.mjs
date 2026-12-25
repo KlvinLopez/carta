@@ -24,6 +24,7 @@ const constante = (archivo, patron) => {
 const PLAZO = constante("frontend/src/compartido/eventos/canal.ts", /PLAZO_SILENCIO_MS = ([\d_]+)/) / 1000;
 const LATIDO = constante("app/core/config.py", /LATIDO_ADR_S\b[^=]*= ([\d.]+)/);
 const PLAZO_LATIDO = constante("app/services/avisos.py", /PLAZO_LECTURA_LATIDO_S = ([\d.]+)/);
+const REGISTRO_LATIDOS = constante("app/services/avisos.py", /REGISTRO_LATIDOS_S = ([\d.]+)/);
 const PLAZO_LECTURA = constante("frontend/src/compartido/plazo.ts", /PLAZO_MS = ([\d_]+)/) / 1000;
 
 const muchos = salida("muchos.jsonl").trim().split("\n").map((l) => JSON.parse(l));
@@ -144,6 +145,8 @@ ${tabla(
 - **El teléfono nuevo con el servidor de antes** es lo que habría salido sin este cambio: cada tropiezo de la base se volvía una ola de lecturas y de aperturas.
 - **Conexiones.** Cada worker puede abrir 20 y además una para escuchar los avisos. El latido usa como mucho cuatro a la vez, las mismas que antes; vencer su plazo no abre otra. Mientras una no conteste, el latido siguiente de esa línea espera la misma, y se suelta al cerrarse la línea. La primera versión la soltaba en cada latido para pedir otra: con ${soltando.base_parada_s} s parada, PostgreSQL llegaba a tener ${n(soltando.conexiones.con_la_base_parada.en_la_base)} conexiones abiertas, frente a ${n(larga.antes.conexiones.con_la_base_parada.en_la_base)} de \`master\` y ${n(larga.ahora.conexiones.con_la_base_parada.en_la_base)} de ahora (las que la API suelta sin que la base conteste siguen contando de su lado).
 - **Con la base mucho rato parada, el pool se llena igual:** los teléfonos leen por su cuenta cada 60 s si no saben nada (\`GET /p/sesion\`), y esas lecturas no tienen plazo en el servidor. Con ${larga.ahora.base_parada_s} s parada llegan a ${larga.ahora.conexiones.con_la_base_parada.esperando} conexiones esperando, las mismas que antes. No es del latido y queda anotado.
+- **Quien ya no vale** (lo retiraron, o la mesa se cerró) recibe su \`fin\` en cuanto lo dice la lectura, aunque acabe fuera de los ${PLAZO_LATIDO} s: con lecturas lentas llega tarde, pero llega.
+- **En el registro** sale un renglón cada ${REGISTRO_LATIDOS} s por worker, con cuántos latidos salieron sin versión y por qué.
 - **Al volver la base**, el teléfono se pone al día solo. El latido sin versión no se lo dice: se lo dice el aviso que el servidor reparte al recuperar su escucha, a lo largo de 30 s como mucho (ADR-018, punto 8). **Tras una parada corta tarda más que antes** (mediana de ${s(corta.ahora.tardan_ms.mediana)}, y antes ${s(corta.antes.tardan_ms.mediana)}): antes se enteraban pronto porque todos acababan de colgar y releían a la vez. Tras una larga tarda menos (${s(larga.ahora.tardan_ms.mediana)}, y antes ${s(larga.antes.tardan_ms.mediana)}).
 
 ### Un fallo que ya estaba y no es de esta tarea

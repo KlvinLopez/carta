@@ -37,7 +37,7 @@ MUTACIONES: list[tuple[str, ...]] = [
         "un latido a tiempo sale sin versión",
         AVISOS,
         "                etag = lectura.result()\n",
-        "                lectura.result()\n",
+        "                lectura.result()\n                etag = None\n",
     ),
     (
         "el latido siguiente suelta la lectura colgada y pide otra",
@@ -48,20 +48,88 @@ MUTACIONES: list[tuple[str, ...]] = [
     (
         "al irse la línea su lectura se queda",
         AVISOS,
-        "        if self._lectura is not None:\n            self._lectura.cancel()\n",
+        "        if not self.cerrada and self._lectura is not None:\n"
+        "            self._lectura.cancel()\n",
         "",
     ),
     (
         "una lectura que falla tarde sale como excepción sin recoger",
         AVISOS,
-        "        self._lectura.add_done_callback(lambda t: t.cancelled() or t.exception())\n",
+        "        self._lectura.add_done_callback(self._al_acabar_la_lectura)\n",
         "",
+    ),
+    (
+        "lo que la lectura diga tarde de quien ya no vale se tira",
+        AVISOS,
+        "            self.terminar(error.motivo)\n",
+        "            pass\n",
+    ),
+    (
+        "una lectura que falla tarde por la base manda `fin`",
+        AVISOS,
+        "isinstance(error := lectura.exception(), SinAcceso):\n"
+        "            self.terminar(error.motivo)",
+        "(error := lectura.exception()):\n"
+        '            self.terminar(getattr(error, "motivo", "retirado"))',
+    ),
+    (
+        "una línea cerrada se despierta con su última lectura",
+        AVISOS,
+        "        if self.cerrada:\n            return\n        self._fin = motivo\n",
+        "        self._fin = motivo\n",
+    ),
+    (
+        "la lectura de antes de un `cambio` da su versión",
+        AVISOS,
+        "return self._cambios != self._cambios_al_leer",
+        "return False",
+    ),
+    (
+        "cerrar dos veces cancela dos veces",
+        AVISOS,
+        "        if not self.cerrada and self._lectura is not None:\n",
+        "        if self._lectura is not None:\n",
+    ),
+    (
+        "al irse el teléfono, la cancelación de su lectura revienta el flujo",
+        AVISOS,
+        "        if linea.cerrada:  # el teléfono se fue y su lectura se canceló: este latido no sale\n"
+        '            return Latido(evento="latido", etag=None)\n',
+        "",
+    ),
+    (
+        "un renglón de registro por latido",
+        AVISOS,
+        "        if self._turno is None:\n            self._escribir()\n",
+        "        if True:\n            self._escribir()\n",
+    ),
+    (
+        "el último grupo del registro se pierde",
+        AVISOS,
+        "        self._turno = None\n        if self._cuenta:\n            self._escribir()\n"
+        "            self._esperar_turno()\n",
+        "        self._turno = None\n        self._cuenta.clear()\n",
+    ),
+    (
+        "al apagarse el worker, el grupo pendiente se pierde",
+        AVISOS,
+        "        self.sin_version.detener()\n",
+        "",
+    ),
+    (
+        "el registro no dice por qué",
+        AVISOS,
+        "sin_version.anotar(type(error).__name__)",
+        'sin_version.anotar("error")',
     ),
     (
         "quien ya no vale recibe un latido en vez de `fin`",
         AVISOS,
-        '            return Fin(evento="fin", motivo=sin_acceso.motivo)\n        except asyncio',
-        "            etag = str(sin_acceso.motivo)\n        except asyncio",
+        # Los dos sitios que lo dicen: la espera del latido y el final de la lectura.
+        '            return Fin(evento="fin", motivo=sin_acceso.motivo)\n',
+        "            etag = str(sin_acceso.motivo)\n",
+        "            self.terminar(error.motivo)\n",
+        "            pass\n",
     ),
     (
         "un `fin` que llegó durante la espera deja salir antes el latido",
