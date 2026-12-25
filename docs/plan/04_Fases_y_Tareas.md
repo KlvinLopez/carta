@@ -2034,7 +2034,7 @@ Y dos rojos que no eran de Carta: el trabajo de WebKit murió en el paso que ins
 ### Spec 009 — Los ingredientes del platillo (E1): sólo la especificación
 **Depende de:** nada · **Carril:** ninguno (`docs/specs/009-ingredientes-del-platillo/` y su fila en `docs/specs/README.md`) · **Modelo:** Opus `xhigh`, con `/especificar` · **Historia:** US-47 (nueva; criterios `AC-47.y`)
 
-**Problema:** 01 §4 dice que el detalle del platillo enseña ingredientes y Calvin lo aceptó el 12 de noviembre «como alcance por especificar» (tarjeta E1), pero ni la base, ni el contrato, ni la importación del PDF los tienen. T-2.6 se entregó sin ellos.
+**Problema:** 01 §3.2 dice que el detalle del platillo enseña ingredientes y Calvin lo aceptó el 12 de noviembre «como alcance por especificar» (tarjeta E1), pero ni la base, ni el contrato, ni la importación del PDF los tienen. T-2.6 se entregó sin ellos.
 
 **Entregable:** `spec.md` en estado `borrador`, con su sección 0 de una página (decidido, abierto, tamaño), criterios EARS con su escenario, fuera de alcance, impacto en 02, 03 y el contrato, las tareas propuestas **sin número** y la lista de lecturas que Calvin aprueba. Como mucho cinco `[ACLARAR]`, cada uno con escenario, opciones y recomendación. Tiene que contestar o preguntar:
 1. **Qué enseña el prototipo**, con la pantalla citada: hay «Ingredientes» en `prototipo/js/shared.jsx` (dentro de «Complementos recomendados»), en `comensal-onboarding.jsx`, en `comensal-flow.jsx` y en `mesero.jsx`, y no todos son lo mismo: enseñar qué lleva un platillo, buscar por ingrediente, pedirlo sin uno y tener favoritos son cuatro cosas distintas. E1 sólo pide la primera.
