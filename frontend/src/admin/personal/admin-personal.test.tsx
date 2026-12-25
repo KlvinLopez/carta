@@ -280,6 +280,15 @@ describe('dar de baja y reactivar (AC-26.3)', () => {
   });
 });
 
+describe('lo que se ve en cada botón va en su nombre (WCAG 2.5.3, T-4.69)', () => {
+  it('«Editar», «Cambiar el PIN» y «Dar de baja» de cada persona', async () => {
+    await cargada();
+    const botones = screen.getAllByRole('button', { name: /^(Editar a|Cambiar el PIN de|Dar de baja a) / });
+    expect(botones.length).toBeGreaterThanOrEqual(6);
+    for (const b of botones) expect(b.getAttribute('aria-label')).toContain(b.textContent);
+  });
+});
+
 describe('editar nombre y rol', () => {
   async function abrirEdicion(u: ReturnType<typeof userEvent.setup>, nombre: string) {
     await u.click(screen.getByRole('button', { name: `Editar a ${nombre}` }));

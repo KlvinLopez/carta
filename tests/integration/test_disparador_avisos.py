@@ -94,6 +94,7 @@ EXCEPCIONES = {
         "comprobación queda en `restaurante`, que sí avisa"
     ),
     "suscripcion_aviso": "los teléfonos del dueño (T-4.59): sólo los ve Ajustes, que pregunta",
+    "suscripcion_personal": "los avisos de un aparato (T-4.70): sólo los ve su tarjeta, que pregunta",
     "intento_aviso": "ídem: cuántos códigos y pruebas lleva cada persona",
     "baja_restaurante": (
         "ninguna línea la lee (T-4.47): lo que las cierra es `restaurante.activo`, que sí avisa y "

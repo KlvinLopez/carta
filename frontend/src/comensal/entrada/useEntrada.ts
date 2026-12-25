@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { iniciarCanal, type Lectura } from '../../compartido/eventos/canal';
 import { ErrorApi } from '../../compartido/http';
 import { intervaloPorFase } from '../canal/fase';
+import { crearEscrituras } from '../orden/escrituras';
 import { SE_DICEN_EN_LA_HOJA, useCambio } from './cambio';
 import { crearClaveDeIntento } from './claveDeIntento';
 import { dondeEstoy, type DondeEstoy } from './dondeEstoy';
@@ -175,6 +176,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   const lecturas = useRef(0);
   /** Sube con cada cambio de alias: una lectura pedida antes de él trae el alias viejo. */
   const cambiosAlias = useRef(0);
+  const [escrituras] = useState(crearEscrituras);
 
   const fallar = useCallback(
     (error: unknown): FalloEntrada => {
@@ -287,6 +289,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
 
     const leer = async (etag: string | null, signal: AbortSignal): Promise<Lectura> => {
       const versionAlias = cambiosAlias.current;
+      const escritas = escrituras.terminadas();
       try {
         const r = await servicio.estado(etag, signal);
         if (signal.aborted) return { tipo: 'fallo', reintentarEnS: null };
@@ -298,6 +301,8 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
           return { tipo: 'detenida' };
         }
         reentradas.current = 0;
+        // Salió antes de que terminara una escritura de la orden: lo de la mesa se pinta ya, mi orden no (puede no traerla).
+        const vieja = !r.sinCambios && (escrituras.enCurso() || escrituras.terminadas() !== escritas);
         if (!r.sinCambios) {
           estadoActual = r.estado;
           lecturas.current += 1;
@@ -305,8 +310,13 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
         setVista((v) => {
           if (v.fase !== 'lista') return v;
           if (r.sinCambios) return v.aviso ? { ...v, aviso: null } : v;
-          return { ...v, estado: r.estado, aviso: null };
+          return { ...v, estado: vieja ? { ...r.estado, mi_orden: v.estado?.mi_orden } : r.estado, aviso: null };
         });
+        if (vieja) {
+          // Se pide otra, sin guardar el ETag de ésta, cuando no quede ninguna en vuelo.
+          await escrituras.quietas();
+          return { tipo: 'otra_vez' };
+        }
         return { tipo: 'ok', etag: r.sinCambios ? etag : r.etag };
       } catch (error) {
         if (signal.aborted) return { tipo: 'fallo', reintentarEnS: null };
@@ -341,7 +351,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       },
     });
     return () => canal.detener();
-  }, [clave, ciclo, servicio, fallar, reentrar]);
+  }, [clave, ciclo, servicio, fallar, reentrar, escrituras]);
 
   // Si la entrada falló por falta de red, al volver la conexión se reintenta sola.
   const sinConexion = vista.fase === 'error' && vista.clase === 'sin_conexion';
@@ -522,5 +532,5 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     }
   }, [servicio]);
 
-  return { vista, releer, reintentar: entrar, cambiarAlias, cerrarMesa, fueraDeLaMesa, unirse, salir, cambio, verMiMesa };
+  return { vista, escrituras, releer, reintentar: entrar, cambiarAlias, cerrarMesa, fueraDeLaMesa, unirse, salir, cambio, verMiMesa };
 }

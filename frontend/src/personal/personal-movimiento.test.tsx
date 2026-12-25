@@ -14,10 +14,13 @@ describe('alerta de mesa: el punto con onda sólo en la mesa resaltada', () => {
   it('la mesa con una comanda nueva pinta el punto `alerta` y las demás no', async () => {
     const { op } = await montar();
     op.crearComanda(2);
-    const resaltada = await pantalla.findByRole('button', { name: /^Mesa 2,/ });
+    // El botón «Mesa N» y su tarjeta, que es la que lleva el punto.
+    const tarjetaDe = (nombre: RegExp) => pantalla.getByRole('button', { name: nombre }).closest<HTMLElement>('[data-estado]')!;
+    await pantalla.findByRole('button', { name: /^Mesa 2,/ });
+    const resaltada = tarjetaDe(/^Mesa 2,/);
     await vi.waitFor(() => expect(resaltada.querySelector('[class*="alerta"]')).not.toBeNull());
     for (const n of [1, 3, 4]) {
-      expect(pantalla.getByRole('button', { name: new RegExp(`^Mesa ${n},`) }).querySelector('[class*="alerta"]')).toBeNull();
+      expect(tarjetaDe(new RegExp(`^Mesa ${n},`)).querySelector('[class*="alerta"]')).toBeNull();
     }
     // y la tarjeta que se toca no lleva el bucle antiguo (regla 22)
     expect(resaltada.className).not.toMatch(/latir/);

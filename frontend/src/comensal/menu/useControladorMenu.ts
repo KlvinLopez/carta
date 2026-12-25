@@ -249,7 +249,8 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
   const devolverFoco = useCallback(() => {
     const tarjeta = abierta.current;
     abierta.current = null;
-    if (tarjeta?.isConnected) tarjeta.focus({ preventScroll: true });
+    // El foco va al botón de la tarjeta; la tarjeta misma no se enfoca.
+    if (tarjeta?.isConnected) (tarjeta.querySelector('button') ?? tarjeta).focus({ preventScroll: true });
   }, []);
 
   // T-4.57: la cuenta que cerró el personal se abre sobre el menú. La búsqueda y la hoja de filtros se cierran (los

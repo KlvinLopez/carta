@@ -240,7 +240,7 @@ describe('detalle: volver al menú (el menú no se desmonta bajo el detalle)', (
     const copias = screen.getAllByRole('button', { name: 'Ver Cochinita pibil' });
     // jsdom no mide: la copia del Top 3 «se ve» y la de la lista no; pero se toca la de la lista.
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      const arriba = this === copias[0] ? 100 : 5000;
+      const arriba = this === copias[0]!.closest('[data-platillo]') ? 100 : 5000;
       return { top: arriba, bottom: arriba + 120, left: 0, right: 0, width: 0, height: 120, x: 0, y: arriba, toJSON: () => ({}) };
     });
     await u.click(copias[1]!);

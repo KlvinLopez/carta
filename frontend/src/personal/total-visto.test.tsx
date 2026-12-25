@@ -843,7 +843,8 @@ describe('un pago que no quedó registrado no se pierde detrás de otra hoja', (
     const { u, soltar } = await cobrarYCerrar(cambiaLaPropina);
     soltar();
     expect(await screen.findByText(SIN_REGISTRAR)).toBeInTheDocument();
-    expect(window.localStorage.length + window.sessionStorage.length).toBe(0);
+    // Lo único guardado es la marca de que alguien entró en este teléfono (T-4.69): ni el pago ni la mesa.
+    expect(Object.keys({ ...window.localStorage, ...window.sessionStorage })).toEqual(['carta:personal:v1']);
     await volverALaLista(u);
     await u.click(screen.getByRole('button', { name: 'Cambiar de persona' }));
     await entrarConPin(u, 'Valeria Ruiz');

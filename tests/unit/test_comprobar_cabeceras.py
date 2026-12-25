@@ -25,6 +25,7 @@ GUION = Path(guion.__file__)
 CARTA = guion.Direccion("carta", "https", "carta.cooking", 443)
 PANEL = guion.Direccion("panel", "https", "panel.carta.cooking", 443)
 DOMINIO = "carta.cooking"
+POCAS = 30  # [supuesto] las que se piden tras cada despliegue: caben unas pocas filas más
 
 
 def _como_staging(**cambios: str) -> Settings:
@@ -285,7 +286,7 @@ def test_la_tabla_cubre_cada_tipo_de_respuesta_en_las_dos_direcciones_con_pocas_
     local: bool,
 ) -> None:
     tabla = guion.filas(local)
-    assert len(tabla) < 30
+    assert len(tabla) <= POCAS
     for sitio in ("carta", "panel"):
         suyas = [f for f in tabla if f.sitio == sitio]
         caches = {f.cache for f in suyas if not f.borde}
@@ -311,6 +312,7 @@ def test_la_tabla_cubre_cada_tipo_de_respuesta_en_las_dos_direcciones_con_pocas_
         ("carta", "/assets/comprobacion-de-cabeceras.js"),
         ("carta", "/api/v1/p/menu/comprobacion-de-cabeceras"),
         ("carta", "/api/v1/op/mesas"),
+        ("carta", "/staff/comprobacion-de-cabeceras/app.webmanifest"),
         ("carta", "/admin/personal"),
         ("panel", "/health"),
         ("panel", "/"),
@@ -439,4 +441,4 @@ def test_una_respuesta_que_no_se_lee_entera_no_se_compara(
             f"http://panel.localhost:{puerto}",
         )
     assert salida == 2, texto
-    assert dicho in texto and "0 de 26 filas comprobadas" in texto
+    assert dicho in texto and f"0 de {len(guion.filas(local=True))} filas comprobadas" in texto
