@@ -1,8 +1,8 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-25",
-  "actualizado_texto": "25 de diciembre de 2026: hay cinco preguntas. La primera decide si la v0.3.0 espera al arreglo de las comandas sin sonar (B41). Sus cifras cambiaron: el fallo sólo lo hemos visto al provocarlo, y ahora puedes elegir publicar sin el arreglo. Las otras cuatro son de alérgenos y no tienen prisa (B37 a B40). De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15). El mensaje para alguien de cocina (P21) creció: trae las palabras que todavía no avisan",
-  "edicion": "2026-12-25-6",
+  "actualizado_texto": "25 de diciembre de 2026: hay cinco preguntas. La primera decide si la v0.3.0 espera al arreglo de las comandas sin sonar (B41). Las otras cuatro son de alérgenos y no tienen prisa (B37 a B40). Cambió B38: ahora cubre también frases como «leche de almendra», porque la última revisión encontró que ahí Carta también callaba de más. Si ya habías marcado respuestas sin mandarlas, hay que marcarlas otra vez. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
+  "edicion": "2026-12-25-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -472,8 +472,8 @@
     },
     {
       "id": "B38", "seccion": "decidir", "grupo": "mesa",
-      "corto": "Si la carta dice «sin queso», ¿se enseña?",
-      "titulo": "Un platillo dice «sin queso» y alguien filtra Lácteos: ¿se lo enseñamos?",
+      "corto": "Si dice «sin queso» o «leche de coco», ¿se enseña?",
+      "titulo": "Un platillo dice «sin queso» o «leche de almendra» y alguien filtra Lácteos: ¿se lo enseñamos?",
       "cuando": "Sin prisa: entra después de v0.3.0",
       "escena": {
         "titulo": "Ana es alérgica a la leche",
@@ -482,7 +482,7 @@
           {
             "a": "carta",
             "como": "Carta",
-            "t": "La hamburguesa dice «Opción vegana, sin queso». La normal sí lleva queso."
+            "t": "El latte dice «Leche de almendra +$10». El normal lleva leche de vaca, y la carta no lo aclara."
           },
           {
             "a": "comensal",
@@ -495,38 +495,41 @@
       "visual": [
         {
           "tipo": "telefonos",
-          "titulo": "La hamburguesa, con el filtro de Lácteos puesto",
+          "titulo": "Dos platillos, con el filtro de Lácteos puesto",
           "items": [
             {
               "quien": "comensal",
               "titulo": "Lo aprobado",
-              "nota": "Carta decide que «sin queso» es que no lleva",
-              "tarjetas": [{"t": "Hamburguesa clásica", "d": "$145.00"}]
+              "nota": "Carta decide que esas frases quieren decir «no lleva»",
+              "tarjetas": [{"t": "Latte", "d": "$55.00"}, {"t": "Risotto de hongos", "d": "$165.00"}]
             },
             {
               "quien": "comensal",
               "titulo": "Lo que propongo",
               "nota": "Ana lee la frase y decide ella",
-              "tarjetas": [{"t": "Hamburguesa clásica", "d": "Dice \"sin queso\": pregunta", "color": "amarillo"}]
+              "tarjetas": [
+                {"t": "Latte", "d": "Dice \"leche de almendra\": pregunta", "color": "amarillo"},
+                {"t": "Risotto de hongos", "d": "Dice \"sin mantequilla\": pregunta", "color": "amarillo"}
+              ]
             }
           ]
         }
       ],
       "problema": [
-        "La revisión encontró quince frases normales que Carta entendía al revés, como «Barra libre de mariscos». Eso ya se corrige, contestes lo que contestes; siempre puede faltar una.",
+        "La última revisión probó 403 textos inventados. En 19, el platillo llevaba el alérgeno y Carta callaba: diez decían «sin…» y nueve, algo como «leche de almendra». Ésos se corrigen, contestes lo que contestes; pero en tres revisiones, cada vez salieron otros.",
         "El costo es un aviso de más: «Pan sin gluten» diría «Dice \"sin gluten\": pregunta».",
         "En tu panel no cambia nada: «sin queso» no marca Lácteos."
       ],
       "relacion": ["E1"],
-      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md, regla 3 y AC-47.3; revisión de T-4.81 (25 de diciembre de 2026)",
+      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md, reglas 3 y 4 y AC-47.3; revisión de T-4.81 y sus 403 textos, que entran con esa tarea (25 de diciembre de 2026)",
       "opciones": [
         {
-          "t": "Sí, con las palabras de la carta: «Dice \"sin queso\": pregunta»",
+          "t": "Sí, con las palabras de la carta: «Dice \"sin queso\": pregunta», «Dice \"leche de coco\": pregunta»",
           "rec": true,
           "efectos": ["Es verdad siempre, y un error nuestro al leer deja de ser peligroso."]
         },
         {
-          "t": "No: si dice «sin queso», sale sin aviso",
+          "t": "No: si Carta entiende que no lleva, sale sin aviso",
           "efectos": ["La lista se ve más limpia.", "Si Carta lee mal la frase, quien tiene la alergia no ve nada."]
         },
         {"t": "Otra (escríbela)", "otra": true}
