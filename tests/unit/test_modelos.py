@@ -2563,6 +2563,63 @@ async def test_0022_baja_a_la_anterior_y_vuelve_a_subir(url_bd: str) -> None:
             await motor.dispose()
 
 
+async def test_0023_baja_a_la_anterior_y_vuelve_a_subir(url_bd: str) -> None:
+    """`downgrade` real de `0023_avisos_de_comandas` (T-4.61): quita su tabla, con filas, y la llave que
+    puso en `comanda`; la comanda se queda. Una fila no puede nombrar la comanda de otro restaurante."""
+    async with base_desechable(url_bd, "avisos_comandas") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            alembic("upgrade", "0022_avisos_del_personal", url=url)
+            async with motor.connect() as conexion:
+                antes = (
+                    await _tablas(conexion),
+                    await _definiciones(conexion),
+                    await _triggers(conexion),
+                )
+            for vuelta in (1, 2):  # sube, baja y vuelve a subir
+                alembic("upgrade", "0023_avisos_de_comandas", url=url)
+                async with motor.begin() as conexion:
+                    assert await _tablas(conexion) - antes[0] == {"aviso_comanda"}
+                    assert await _triggers(conexion) == antes[2]
+                    comanda, suyo = (
+                        await conexion.execute(
+                            text(
+                                "WITH r AS (INSERT INTO restaurante (nombre, slug) "
+                                "VALUES ('R', gen_random_uuid()::text) RETURNING id), "
+                                "m AS (INSERT INTO mesa (restaurante_id, numero, codigo_publico) "
+                                "SELECT id, 1, gen_random_uuid()::text FROM r RETURNING id, restaurante_id), "
+                                "s AS (INSERT INTO sesion_grupal (mesa_id, restaurante_id) "
+                                "SELECT id, restaurante_id FROM m RETURNING id, mesa_id, restaurante_id) "
+                                "INSERT INTO comanda (sesion_id, mesa_id, restaurante_id, secuencia, total_estimado) "
+                                "SELECT id, mesa_id, restaurante_id, 1, 0 FROM s RETURNING id, restaurante_id"
+                            )
+                        )
+                    ).one()
+                    ajeno = await _uno(
+                        conexion,
+                        "INSERT INTO restaurante (nombre, slug) "
+                        "VALUES ('Otro', gen_random_uuid()::text) RETURNING id",
+                    )
+                    anotar = text(
+                        "INSERT INTO aviso_comanda (comanda_id, restaurante_id, vista_en) "
+                        "VALUES (:c, :r, now())"
+                    )
+                    with pytest.raises(IntegrityError, match="fk_aviso_comanda_comanda_id"):
+                        async with conexion.begin_nested():
+                            await conexion.execute(anotar, {"c": comanda, "r": ajeno})
+                    await conexion.execute(anotar, {"c": comanda, "r": suyo})
+                alembic("downgrade", "0022_avisos_del_personal", url=url)
+                async with motor.connect() as conexion:
+                    assert (
+                        await _tablas(conexion),
+                        await _definiciones(conexion),
+                        await _triggers(conexion),
+                    ) == antes
+                    assert await _uno(conexion, "SELECT count(*) FROM comanda") == vuelta
+        finally:
+            await motor.dispose()
+
+
 @pytest.mark.ac("AC-45.32")
 async def test_un_aparato_recibe_por_una_sola_direccion_y_se_va_con_el(
     conexion: AsyncConnection, escenario: Escenario

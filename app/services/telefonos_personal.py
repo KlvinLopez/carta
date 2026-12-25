@@ -159,6 +159,19 @@ def alguien_recibe(llave: LlaveDeCarta, restaurante_id: Any) -> ColumnElement[bo
     )
 
 
+async def alguien_recibe_hasta(
+    sesion: AsyncSession, llave: LlaveDeCarta, restaurante_id: UUID
+) -> datetime | None:
+    """Hasta cuándo habría, si nadie hace nada, un aparato que `a_quien` daría en ese restaurante, o `None`
+    si ahora no hay ninguno. La baja de un aparato por no usarse la cuenta quien pregunta."""
+    ultima = await sesion.scalar(
+        select(func.max(AparatoPersonal.sesion_emitida_en)).where(
+            *_reciben(llave, SuscripcionPersonal.restaurante_id == restaurante_id)
+        )
+    )
+    return None if ultima is None else ultima + VIGENCIA_PERSONAL
+
+
 async def recibe(
     sesion: AsyncSession,
     llave: LlaveDeCarta,

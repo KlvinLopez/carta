@@ -1155,7 +1155,9 @@ async def test_una_direccion_rechazada_no_se_intenta_hasta_que_cambie_o_pasen_24
     reloj["t"] += 1
     await v.revisar()
     assert resend.turnos() == ["otra@x.example"]
-    [evento] = [e for e in _eventos(caplog) if "rechazó la dirección" in e]  # B ya no tiene por dónde
+    [evento] = [
+        e for e in _eventos(caplog) if "rechazó la dirección" in e
+    ]  # B ya no tiene por dónde
     assert str(a.id) in evento
     resend.fallas.clear()
     await _cambiar(sesion, a.id, "email", "buena@x.example")

@@ -1976,7 +1976,8 @@ export interface paths {
         };
         /**
          * Mesas en vivo, como `GET /op/mesas` (AC-36.6)
-         * @description Lo mismo que ve el personal, con `yo.persona = null` y todos los permisos. El `ETag` es
+         * @description Lo mismo que ve el personal, con `yo.persona = null`, todos los permisos y si a alguien del
+         *     personal le sonaría ahora un aviso (`personal_recibe`). El `ETag` es
          *     la versión que anuncia `GET /admin/eventos`; con `If-None-Match`, 304.
          */
         get: operations["mesas_vivo_api_v1_admin_restaurantes__rid__mesas_vivo_get"];
@@ -4708,8 +4709,23 @@ export interface components {
             capacidad: number;
         };
         /**
+         * MesasDueno
+         * @description `GET /admin/restaurantes/{rid}/mesas-vivo`, con `ETag`: lo del personal y lo que sólo ve el dueño.
+         */
+        MesasDueno: {
+            yo: components["schemas"]["SesionPersonal"];
+            ajustes: components["schemas"]["AjustesEstatus"];
+            /** Mesas */
+            mesas: components["schemas"]["MesaOp"][];
+            /**
+             * Personal Recibe
+             * @description Si a algún aparato del personal le sonaría ahora una comanda sin atender (AC-45.30): autorizado, con los avisos activados y con alguien en turno. Sin decir cuál ni de quién. Con esto y sus propios teléfonos, Pedidos sabe si nadie va a recibir avisos.
+             */
+            personal_recibe: boolean;
+        };
+        /**
          * MesasOp
-         * @description `GET /op/mesas` (y `GET /admin/restaurantes/{rid}/mesas-vivo`), con `ETag`.
+         * @description `GET /op/mesas`, con `ETag`.
          */
         MesasOp: {
             yo: components["schemas"]["SesionPersonal"];
@@ -15346,7 +15362,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MesasOp"];
+                    "application/json": components["schemas"]["MesasDueno"];
                 };
             };
             /** @description Sin cambios desde el `ETag` de `If-None-Match`. */

@@ -1,28 +1,59 @@
-"""G1: comandas sin atender (T-4.2 y T-4.29, 01 §4, 05 §5). Sin FastAPI.
+"""G1: comandas sin atender (T-4.2, T-4.29 y T-4.61; ADR-025 §5 y §10, 05 §5). Sin FastAPI.
 
 Cada 5 minutos (como un paso más de `app.services.sesion.TrabajoPeriodico`) se buscan las
-comandas `abierta` sin `atendida_en` con más de `Settings.G1_UMBRAL_MINUTOS` (10) desde que se
-crearon: las que el personal no vio. Hay dos destinos (decisión B17 de Calvin del 20 de diciembre
-de 2026):
+comandas `abierta` sin `atendida_en`: las que el personal no vio. Le suenan **primero al personal**, después
+**al dueño**, y el correo queda para cuando ningún teléfono del dueño la enseñó y Resend está encendido (hoy
+no: B31).
 
-- **A cada restaurante, sólo las suyas**, en `restaurante.email` (panel → Ajustes → Correo): mesa,
-  ronda y minutos, **sin ningún dato del comensal**. Un correo por restaurante y revisión, con el
-  número real de comandas nuevas y las `MAX_POR_RESTAURANTE` más viejas; las demás van en el
-  siguiente. Dos restaurantes con la misma dirección reciben dos correos: nunca se agrupa por
-  dirección, siempre por `restaurante_id`. La dirección, el nombre, si sigue activo y qué comandas
-  siguen sin atender se leen **justo antes de enviar**, por el id del restaurante.
-- **A Carta** (`ALERTAS_CORREO_PARA`), un resumen sólo cuando el fallo parece de la plataforma:
-  comandas sin atender en al menos `MIN_RESTAURANTES_RESUMEN` restaurantes **y** en la mitad o más
-  de los que tienen mesas con movimiento en las últimas `VENTANA_MAXIMA_HORAS`, contado todo en una
-  sola sentencia (`contar_panorama`). Dice cuántos restaurantes y cuántas comandas, sin mesas ni
-  nombres. Sin esa variable no hay resumen. Sale como mucho uno por `PAUSA_RESUMEN_S` y sólo con
-  alguna comanda más nueva que las del anterior. **Riesgo aceptado:** los restaurantes con mesas
-  abiertas suben el denominador, así que una cuenta con varios restaurantes de mentira puede callar
-  el resumen (no los correos de cada quien).
+**Cada revisión, en este orden:**
 
-Un restaurante sin correo, o con uno sin comprobar (`CORREO_SIN_COMPROBAR`), sólo queda
-en el log (una línea por comanda, una vez, de sus `MAX_POR_RESTAURANTE` más viejas); uno inactivo no
-recibe nada. Lo mismo pasa con todos sin `RESEND_API_KEY` y `ALERTAS_CORREO_DE`.
+1. **Anotar.** Una fila en `aviso_comanda` quiere decir «ésta ya le toca al dueño»: a los
+   `UMBRAL_DEL_DUENO_MINUTOS`, o a los `Settings.G1_UMBRAL_MINUTOS` si ningún aparato del personal puede
+   recibir (AC-45.29, AC-45.33). Se anotan todas **antes** de enviar nada.
+2. **Al personal en turno**, desde `G1_UMBRAL_MINUTOS` (`telefonos_personal.avisar_comandas`). Si resulta que
+   nadie puede recibir, las suyas se anotan ahí mismo y le suenan al dueño en esa misma revisión.
+3. **A los teléfonos del dueño** (`telefonos_dueno.avisar_comandas`), en cada revisión, mientras quede alguna
+   que ningún teléfono suyo confirmó.
+4. **El correo**, `ESPERA_DEL_CORREO` después de anotarla, si nadie la confirmó. No espera si no hay teléfono
+   conectado, si todos la rechazaron o si su servicio pidió esperar.
+
+**Avisado quiere decir confirmado.** Que un servicio conteste 201 sólo dice que tomó el mensaje: lo que cuenta
+es el acuse que firma Carta y devuelve el teléfono al enseñarlo (`anotar_confirmadas`). Vale para las comandas
+de ese restaurante anotadas hasta la hora de esa revisión: una posterior sigue sonando. Confirmar y mandar el
+correo son independientes: el correo que Resend aceptó puede rebotar, así que no calla las notificaciones. El
+acuse de un aparato del personal sólo calla a ese aparato.
+
+**La hora es siempre la de la base** y lo decidido vive en la tabla. Si el proceso muere a media revisión o
+cambia de líder, el siguiente sigue donde iba: lo anotado y no confirmado vuelve a sonar (sustituye al aviso
+anterior, no se suma) y el correo que ya salió no se repite. Entre que Resend acepta y se anota `correo_en`
+hay un instante: si el proceso muere ahí, ese correo sale dos veces. Mejor dos que ninguno.
+
+**Las notificaciones y los correos no se detienen entre sí.** Cada parte tiene su plazo
+(`PLAZO_DE_LAS_NOTIFICACIONES_S`), y la pausa o el corte de Resend sólo termina los correos. Quién es dueño,
+quién está en turno, qué restaurante sigue activo y qué comandas siguen sin atender se leen justo antes de
+cada envío, y nunca hay una transacción abierta mientras se espera a un servicio de fuera.
+
+**Con quién habla:**
+
+- **A cada restaurante, sólo las suyas.** Un aviso por restaurante y revisión, con cuántas siguen sin atender
+  y la más antigua, **sin ningún dato del comensal**. El correo va a `restaurante.email` (panel → Ajustes →
+  Correo) con las `MAX_POR_RESTAURANTE` más viejas; las demás, en el siguiente. Nunca se agrupa por dirección,
+  siempre por `restaurante_id`.
+- **A Carta**, un resumen sólo cuando el fallo parece de la plataforma: comandas que ya le tocan al dueño en
+  al menos `MIN_RESTAURANTES_RESUMEN` restaurantes **y** en la mitad o más de los que tienen mesas con
+  movimiento en las últimas `VENTANA_MAXIMA_HORAS`, contado todo en una sola sentencia (`contar_panorama`).
+  Dice cuántos restaurantes y cuántas comandas, sin mesas ni nombres, y sólo con alguna comanda más nueva que
+  las del anterior. Va a `ALERTAS_CORREO_PARA`, como mucho uno por `PAUSA_RESUMEN_S`; con el correo apagado, a
+  Sentry, uno cada 24 h (AC-45.37). **Riesgo aceptado:** los restaurantes con mesas abiertas suben el
+  denominador, así que una cuenta con varios restaurantes de mentira puede callar el resumen (no los avisos de
+  cada quien).
+- **A Carta también, el restaurante al que no hay por dónde avisarle**: ni un aparato del personal, ni un
+  teléfono del dueño, ni un correo que valga (AC-45.18). Un evento de Sentry por restaurante cada 24 h, con su
+  id. Vive en la tabla (`sin_via_en`): un despliegue no lo repite.
+
+Lo que no puede salir por correo (sin `RESEND_API_KEY` y `ALERTAS_CORREO_DE`, sin dirección o con una sin
+comprobar, `CORREO_SIN_COMPROBAR`) deja una línea en el log por comanda, una vez, de las
+`MAX_POR_RESTAURANTE` más viejas. Un restaurante inactivo no recibe nada.
 
 **El correo sólo recibe si está comprobado** (`correo_comprobado.correo_que_vale`, T-4.58): es el de la
 cuenta de su dueño, o quien lo recibe dijo que sí. El nombre lo escribe el dueño y podría traer un enlace.
@@ -60,16 +91,17 @@ comprobaciones, en la base, así que no se multiplican. El primer aviso de respa
 primeros de cada restaurante. Son máximos que no se han visto juntos: pasados los
 100, Resend contesta 429 y las alertas esperan a que vuelva, sin perderse.
 
-**Un mismo aviso no se repite cada 5 minutos, con N workers y sin base nueva.** Sólo un worker
-revisa: el que logra `pg_try_advisory_lock` sobre una conexión propia (fuera del pool, como la
-escucha de avisos: el candado vive tanto como esa conexión, así que no se filtra al pool). Ese
-worker recuerda en memoria qué comandas ya avisó; una que salió en un correo confirmado no vuelve a
-salir. Si el líder muere o pierde su conexión, otro toma el candado en el siguiente ciclo y, con la
-memoria vacía, **repite una vez** lo que siga sin atender (también el resumen): es el límite aceptado
-de no guardar el estado en la base. Lo que sólo quedó en el log no cuenta como avisado: si el dueño
-pone su correo o se libera el tope, sale en el siguiente correo mientras siga sin atender.
+**Sólo un worker revisa:** el que logra `pg_try_advisory_lock` sobre una conexión propia (fuera del pool, como
+la escucha de avisos: el candado vive tanto como esa conexión, así que no se filtra al pool). Si muere o la
+pierde, otro lo toma en el siguiente ciclo. En su memoria sólo quedan los topes, las esperas, los eventos ya
+dados, el correo que quizá salió y el resumen a Carta, que con un líder nuevo puede salir otra vez.
 
-**Un fallo no arrastra a los demás.** Qué pasa depende de quién falló (`Culpa`, con los códigos de la
+**Un servicio de notificaciones que falla** es un evento por hora y tipo, sin decir de quién es el teléfono, y
+no detiene a los demás. Un 401 o un 403 no borra ningún teléfono (sólo un 404 o un 410, en
+`telefonos_comun.repartir`). A quien contesta `Retry-After` no se le vuelve a llamar hasta entonces, como
+mucho `PAUSA_MAXIMA_S`.
+
+**Un fallo de Resend no arrastra a los demás.** Qué pasa depende de quién falló (`Culpa`, con los códigos de la
 documentación de errores de Resend, leída el 22 de diciembre de 2026):
 
 - **La cuenta** (llave, permiso, cuota, tasa): los demás fallarían igual, así que la ronda se corta.
@@ -370,6 +402,7 @@ class Aviso:
 
 @dataclass(frozen=True)
 class _Olvidada:
+    comanda_id: UUID
     mesa: int
     mesa_id: UUID
     creada_en: datetime
@@ -521,6 +554,7 @@ async def _las_de(
             _con_su_aviso(
                 _con_su_mesa_viva(
                     select(
+                        Comanda.id.label("comanda_id"),
                         Mesa.numero,
                         Mesa.id,
                         Comanda.creada_en,
@@ -535,7 +569,10 @@ async def _las_de(
             .order_by(Comanda.creada_en, Comanda.id)
         )
     ).all()
-    olvidadas = [_Olvidada(f.numero, f.id, f.creada_en, f.confirmada_en is not None) for f in filas]
+    olvidadas = [
+        _Olvidada(f.comanda_id, f.numero, f.id, f.creada_en, f.confirmada_en is not None)
+        for f in filas
+    ]
     return olvidadas, filas[0].mirada_en if filas else None
 
 
@@ -1203,11 +1240,13 @@ class Vigilante:
             destino = await leer_destino(sesion, restaurante_id)
             if destino is None or destino.correo is not None:
                 return
+        faltan = (*_SIN_CONFIRMAR, AvisoComanda.correo_en.is_(None))
+        pendientes, ahora = await _las_de(sesion, restaurante_id, self.umbral_minutos, *faltan)
+        if ahora is None:  # lo que queda ya lo supo su dueño, cuando tenía por dónde
+            return
         # En la base: un despliegue o un relevo no lo repiten.
         suyas = AvisoComanda.restaurante_id == restaurante_id
         ultima = await sesion.scalar(select(func.max(AvisoComanda.sin_via_en)).where(suyas))
-        ahora = await sesion.scalar(select(func.clock_timestamp()))
-        assert ahora is not None
         if ultima is not None and ahora - ultima < timedelta(seconds=VENTANA_DEL_TOPE_S):
             return
         # Se dice y después se anota: si muere en medio, mejor dos veces que ninguna. El id va en el
@@ -1218,7 +1257,11 @@ class Vigilante:
             exc_info=AvisoACarta("restaurante sin ninguna vía para sus avisos"),
             extra={"restaurante_id": str(restaurante_id)},
         )
-        await _marcar(sesion, "sin_via_en", suyas)
+        await _marcar(
+            sesion,
+            "sin_via_en",
+            AvisoComanda.comanda_id.in_([c.comanda_id for c in pendientes]),
+        )
 
     # --- Los correos ----------------------------------------------------------------------------
 
