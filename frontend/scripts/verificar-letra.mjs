@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * El panel con la letra grande y en un teléfono angosto (T-4.88, T-4.90), contra uvicorn con dos workers. Google y
+ * El panel y el comensal con la letra grande y en un teléfono angosto (T-4.88, T-4.90, T-4.92), contra uvicorn con dos workers. Google y
  * Firebase se simulan: nada sale a internet.
  *
  *   npm --prefix frontend ci
@@ -11,10 +11,15 @@
  * secciones, la tabla de las cuentas y cada pantalla y hoja del panel: ningún texto encima de otro, partido, cortado,
  * fuera de su botón o celda ni de la pantalla (se comparan las cajas de los textos: el `scrollWidth` de la página no ve
  * dos rótulos encimados), ningún rótulo pegado al borde de su botón, y ningún control de menos de 44 px ni encimado con otro. En la barra, además, cada sección de
- * 44 px o más y sin tapar lo último. **Una pantalla u hoja nueva del panel entra en la lista de `main`.**
+ * 44 px o más y sin tapar lo último. **Una pantalla u hoja nueva del panel entra en la lista de `main`** y una del comensal,
+ * en `letra-comensal.mjs`.
  *
- * Las pantallas van en tres grupos que corren **a la vez**, cada uno con su contexto y su página contra el mismo servidor
- * (en fila pasaba del minuto en Chromium). Cada grupo junta sus líneas y las dice al terminar.
+ * **En WebKit** se miden 320 y 390 px (375 lo mide Chromium): los pasos que faltan se saltan diciéndolo, así que el número de
+ * pasos es el mismo en los dos motores.
+ *
+ * Las pantallas van en grupos que corren **a la vez**, cada uno con su contexto y su página: tres del panel contra un
+ * servidor y los del comensal contra otro (en fila pasaba del minuto en Chromium). Cada grupo junta sus líneas y las dice al
+ * terminar.
  *
  * Las cuentas de la tarjeta se contestan fijas y grandes: la medida no depende del día ni de la semilla.
  */
@@ -23,20 +28,24 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { abrirNavegador, decir, esperar, limpio, pedir, PersonalDeGuion, prepararServidor, RAIZ, resumirMotor, SLUG, WEBKIT } from './comun.mjs';
+import { abrirNavegador, decir, esperar, limpio, pedir, PersonalDeGuion, prepararServidor, RAIZ, resumirMotor, saltar, SLUG, WEBKIT } from './comun.mjs';
 import { construir } from './construccion.mjs';
 import { CORREO_DE_LA_DUENA, POLITICA_DE_ACCESO, proveedor, PROVEEDOR_FALSO, tokenDeDuena } from './frente.mjs';
 import { DE_GOOGLE_CODIGO } from './google.mjs';
+import { escenariosDelComensal } from './letra-comensal.mjs';
 
 const CAPTURAS = process.argv[2] ? resolve(process.argv[2]) : null;
 const ANCHOS = [320, 375, 390];
 const LETRAS = [100, 200];
 const ALTO = 844;
+/** WebKit tarda bastante más que Chromium: mide 320 y 390 en todas las pantallas; 375 lo mide Chromium (T-4.92). */
+const omitido = (ancho) => WEBKIT && ancho === 375;
+const POR_QUE_SIN_375 = 'WebKit mide 320 y 390; 375 lo mide Chromium.';
 
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 310;
+const PASOS = 653;
 
 // ── Las cuentas, fijas ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -77,15 +86,29 @@ async function acomodar(pagina, ancho, letra) {
  * suspensivos, o la pista de un campo que no cabe en él). **Los controles**: de menos de 44 px (con lo que un `::after`
  * les extiende), encimados entre sí o fuera de la caja que los lleva. Lo que una caja con `overflow: hidden` esconde no
  * cuenta como encimado: sale como cortado.
+ *
+ * **En las pantallas del comensal** (`comensal`, T-4.92) se mide lo que está a la vista y se baja por la página (la ventana y
+ * cada caja que desplaza), con 200 px de traslape entre paso y paso. Lo que ahí es a propósito no es una falta, y se distingue por
+ * lo que es en el DOM, nunca por su texto:
+ *   - lo `inert` (la página bajo una hoja o bajo el platillo) no se ve ni se toca;
+ *   - lo que un navegador deja sin pintar (`content-visibility: auto`) se mide cuando la página llega a ello;
+ *   - una tira que se desplaza a lo ancho (`flex` en un renglón sin `wrap`: el carrusel, las categorías) lleva cosas fuera
+ *     de la vista; una caja que desplaza **sin** ser tira y se sale a lo ancho sí es una falta;
+ *   - lo recortado con `-webkit-line-clamp` está recortado de alto a propósito;
+ *   - una barra fija o pegada (menos de tres cuartos de la ventana) va sobre lo que se desplaza; la falta es que algo quede
+ *     **siempre** bajo una barra del pie, o que la barra no quepa en la ventana;
+ *   - una palabra más ancha que la pantalla entera no puede caber en un renglón: se parte y se lee completa.
  */
-const faltasEn = (pagina, raiz) =>
-  pagina.evaluate((selector) => {
+const faltasEn = (pagina, raiz, comensal = false) =>
+  pagina.evaluate(async ({ selector, comensal }) => {
     const ancho = document.documentElement.clientWidth;
     const redondo = (n) => Math.round(n);
+    const TRASLAPE = 200;
     const base = document.querySelector(selector);
     if (!base) return null;
     const escondido = (el) => {
-      if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return true;
+      if (comensal && el.closest('[inert]')) return true;
+      if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true, contentVisibilityAuto: comensal })) return true;
       const caja = el.getBoundingClientRect();
       return caja.width <= 1 || caja.height <= 1; // lo que sólo oye el lector de pantalla
     };
@@ -100,68 +123,62 @@ const faltasEn = (pagina, raiz) =>
         if (estilo.overflowX !== 'visible') [l, r] = [Math.max(l, marco.left), Math.min(r, marco.right)];
         if (estilo.overflowY !== 'visible') [t, b] = [Math.max(t, marco.top), Math.min(b, marco.bottom)];
       }
+      // En las del comensal sólo cuenta lo que está en la ventana: lo demás se mide al bajar.
+      if (comensal) [t, b] = [Math.max(t, 0), Math.min(b, innerHeight)];
       return r - l > 0.5 && b - t > 0.5 ? { l, r, t, b } : null;
     };
-    const trozos = [];
-    const partidos = [];
-    const paseo = document.createTreeWalker(base, NodeFilter.SHOW_TEXT);
-    for (let nodo = paseo.nextNode(); nodo; nodo = paseo.nextNode()) {
-      const el = nodo.parentElement;
-      if (!el || el.closest('svg, select, option, textarea') || escondido(el)) continue;
-      for (const palabra of nodo.data.matchAll(/\S+/g)) {
-        const rango = document.createRange();
-        rango.setStart(nodo, palabra.index);
-        rango.setEnd(nodo, palabra.index + palabra[0].length);
-        const cajas = [...rango.getClientRects()].filter((c) => c.width > 0.5);
-        // Un guion propio («auto-servicio») puede partir, y una dirección o un correo también: no es cortar una palabra.
-        const puede = /-|@|:\/\/|\/\w|\w\.[a-z]{2,}(\/|$)/i.test(palabra[0]);
-        if (cajas.length > 1 && !puede && new Set(cajas.map((c) => redondo(c.top))).size > 1) partidos.push(`«${palabra[0]}»`);
-        for (const c of cajas) {
-          const v = aLaVista(el, c);
-          if (v) trozos.push({ nodo, el, texto: palabra[0], ...v });
-        }
-      }
-    }
+    const enVentana = (el) => {
+      if (!comensal) return true;
+      const c = el.getBoundingClientRect();
+      return c.bottom > 0 && c.top < innerHeight;
+    };
+    const lienzo = document.createElement('canvas').getContext('2d');
+    const anchoDe = (el, texto) => {
+      const letra = getComputedStyle(el);
+      lienzo.font = `${letra.fontWeight} ${letra.fontSize} ${letra.fontFamily}`;
+      return lienzo.measureText(texto).width;
+    };
+    /** El ancho de lectura de la pantalla u hoja: el de su contenido, sin el relleno. */
+    const disponible = (el) => {
+      const de = el.closest('[role="dialog"], main') ?? base;
+      const e = getComputedStyle(de);
+      return de.clientWidth - parseFloat(e.paddingLeft) - parseFloat(e.paddingRight);
+    };
+    /** Una tira que se desplaza a lo ancho a propósito: un renglón `flex` que no envuelve. */
+    const esTira = (el) => {
+      const e = getComputedStyle(el);
+      return ['auto', 'scroll'].includes(e.overflowX) && e.display.includes('flex') && e.flexDirection === 'row' && e.flexWrap === 'nowrap';
+    };
+    /** Lo que va en una tira se alcanza desplazándola: no se le pide estar entero a la vista. */
+    const enTira = (el) => {
+      for (let de = el.parentElement; de; de = de.parentElement) if (esTira(de)) return true;
+      return false;
+    };
+    // Lo que se acumula al bajar: por nombre y, de las medidas, la más grande.
     const encimados = new Map();
-    for (let i = 0; i < trozos.length; i++) {
-      for (let j = i + 1; j < trozos.length; j++) {
-        const a = trozos[i];
-        const b = trozos[j];
-        if (a.nodo === b.nodo) continue;
-        const dx = Math.min(a.r, b.r) - Math.max(a.l, b.l);
-        const dy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
-        if (dx > 1 && dy > 0.3 * Math.min(a.b - a.t, b.b - b.t)) encimados.set(`«${a.texto}» y «${b.texto}»`, redondo(dx));
-      }
-    }
     const salidos = new Map();
     const fuera = new Map();
     const pegados = new Map();
-    for (const t of trozos) {
-      const control = t.el.closest('a, button, th, td, label, li');
-      let renglon = t.el;
-      while (renglon !== base && getComputedStyle(renglon).display === 'inline') renglon = renglon.parentElement;
-      for (const marco of [control, renglon]) {
-        if (!marco) continue;
-        const caja = marco.getBoundingClientRect();
-        const sobra = Math.max(caja.left - t.l, t.r - caja.right);
-        if (sobra > 1) salidos.set(`«${t.texto}»`, Math.max(redondo(sobra), salidos.get(`«${t.texto}»`) ?? 0));
-      }
-      const mando = t.el.closest('a, button');
-      if (mando && base.contains(mando)) {
-        const relleno = getComputedStyle(mando);
-        const caja = mando.getBoundingClientRect();
-        const aire = Math.min(t.l - caja.left, caja.right - t.r);
-        // Sólo lo que promete aire: una sección de la barra lleva 4 px y sus nombres los separa su propio paso.
-        if (parseFloat(relleno.paddingLeft) >= 8 && parseFloat(relleno.paddingRight) >= 8 && aire < 7.5) {
-          pegados.set(`«${t.texto}»`, Math.min(redondo(aire), pegados.get(`«${t.texto}»`) ?? 8));
-        }
-      }
-      const lejos = Math.max(-t.l, t.r - ancho);
-      if (lejos > 1) fuera.set(`«${t.texto}»`, redondo(lejos));
-    }
+    const partidos = new Set();
+    const cortados = new Set();
+    const chicos = new Set();
+    const pisados = new Set();
+    const desbordan = [];
+    const noCaben = new Set();
+    const desplazan = new Set();
+    /** Lo que se vio tapado alguna vez y lo que se vio libre alguna vez: [nodo, palabra] o control. */
+    const vistos = new Map();
+    const libres = new Set();
+    const clave = new WeakMap();
+    let folio = 0;
+    const id = (nodo, indice) => {
+      let porNodo = clave.get(nodo);
+      if (!porNodo) clave.set(nodo, (porNodo = new Map()));
+      if (!porNodo.has(indice)) porNodo.set(indice, ++folio);
+      return porNodo.get(indice);
+    };
+    const mayor = (mapa, k, v) => mapa.set(k, Math.max(v, mapa.get(k) ?? 0));
 
-    const cortados = [];
-    const lienzo = document.createElement('canvas').getContext('2d');
     // La pista de un campo puede llevar su propia letra (`::placeholder`). Se pregunta si este motor la sabe decir.
     const sabeDeLaPista = (() => {
       const hoja = new CSSStyleSheet();
@@ -174,8 +191,101 @@ const faltasEn = (pagina, raiz) =>
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((otra) => otra !== hoja);
       return si;
     })();
+    const medir = () => {
+    /** Las barras fijas o pegadas de ahora: lo que va en una puede ir sobre lo que se desplaza. */
+    const barras = comensal
+      ? [...document.querySelectorAll('body *')].filter((el) => {
+          if (el.closest('[inert]') || !['fixed', 'sticky'].includes(getComputedStyle(el).position)) return false;
+          const c = el.getBoundingClientRect();
+          return c.height > 1 && c.height < innerHeight * 0.75;
+        })
+      : [];
+    const barraDe = (el) => {
+      for (let de = el; de; de = de.parentElement) if (barras.includes(de)) return de;
+      return null;
+    };
+    const aparte = (a, b) => (barraDe(a) === null) !== (barraDe(b) === null);
+    for (const barra of barras) {
+      const c = barra.getBoundingClientRect();
+      if (c.top < -1 || c.bottom > innerHeight + 1) noCaben.add(`una barra de ${redondo(c.height)} px («${barra.textContent.trim().slice(0, 30)}»)`);
+    }
+    const alPie = barras.map((b) => b.getBoundingClientRect()).filter((c) => c.bottom >= innerHeight - 40 && c.top > innerHeight * 0.2);
+    const altoLibreMenos = alPie.reduce((mayor_, c) => Math.max(mayor_, c.height), 0);
+    const anotarSitio = (el, clave_, nombre, c) => {
+      if (!comensal || barraDe(el) !== null) return;
+      // Lo más alto que el traslape de los pasos (una tarjeta que se toca entera) no siempre pasa entero: sus textos sí se piden.
+      if (c.bottom <= 0 || c.top >= innerHeight || c.height > Math.min(TRASLAPE, (innerHeight - altoLibreMenos) / 2) || enTira(el)) return;
+      // Lo que no se ve nunca (un renglón que `line-clamp` recorta) no está «tapado».
+      const v = aLaVista(el, c);
+      if (!v) return;
+      vistos.set(clave_, nombre);
+      const entero = v && v.t <= c.top + 1 && v.b >= c.bottom - 1;
+      const bajoBarra = alPie.some((m) => c.bottom > m.top + 2 && c.top < m.bottom && c.right > m.left && c.left < m.right);
+      if (entero && !bajoBarra) libres.add(clave_);
+    };
+    const trozos = [];
+    const paseo = document.createTreeWalker(base, NodeFilter.SHOW_TEXT);
+    for (let nodo = paseo.nextNode(); nodo; nodo = paseo.nextNode()) {
+      const el = nodo.parentElement;
+      if (!el || el.closest('svg, select, option, textarea') || !enVentana(el) || escondido(el)) continue;
+      for (const palabra of nodo.data.matchAll(/\S+/g)) {
+        const rango = document.createRange();
+        rango.setStart(nodo, palabra.index);
+        rango.setEnd(nodo, palabra.index + palabra[0].length);
+        const cajas = [...rango.getClientRects()].filter((c) => c.width > 0.5);
+        // Un guion propio («auto-servicio») puede partir, y una dirección o un correo también: no es cortar una palabra.
+        const puede = /-|@|:\/\/|\/\w|\w\.[a-z]{2,}(\/|$)/i.test(palabra[0]);
+        const visibles = cajas.flatMap((c) => {
+          const v = aLaVista(el, c);
+          return v ? [{ ...v, alto: c.height }] : [];
+        });
+        if (cajas.length > 1 && !puede && new Set(cajas.map((c) => redondo(c.top))).size > 1) {
+          // Del comensal sólo lo que se ve y cabría entero en un renglón con otro acomodo; en un título, una palabra de
+          // largo corriente (12 letras o menos) cabe siempre con otro tamaño: no se parte.
+          const deTitulo = el.closest('h1, h2, h3') !== null && palabra[0].length <= 12;
+          if (!comensal || (visibles.length > 0 && (deTitulo || anchoDe(el, palabra[0]) <= disponible(el) - 16))) partidos.add(`«${palabra[0]}»`);
+        }
+        for (const v of visibles) trozos.push({ nodo, el, texto: palabra[0], ...v });
+        if (comensal && cajas.length > 0) anotarSitio(el, id(nodo, palabra.index), `«${palabra[0]}»`, cajas[0]);
+      }
+    }
+    for (let i = 0; i < trozos.length; i++) {
+      for (let j = i + 1; j < trozos.length; j++) {
+        const a = trozos[i];
+        const b = trozos[j];
+        if (a.nodo === b.nodo || (comensal && aparte(a.el, b.el))) continue;
+        const dx = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+        const dy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+        // Contra el alto entero del texto: el que asoma por el borde de la ventana no se «encima» con el renglón de arriba.
+        if (dx > 1 && dy > 0.3 * Math.min(a.alto, b.alto)) mayor(encimados, `«${a.texto}» y «${b.texto}»`, redondo(dx));
+      }
+    }
+    for (const t of trozos) {
+      const control = t.el.closest('a, button, th, td, label, li');
+      let renglon = t.el;
+      while (renglon !== base && getComputedStyle(renglon).display === 'inline') renglon = renglon.parentElement;
+      for (const marco of [control, renglon]) {
+        if (!marco) continue;
+        const caja = marco.getBoundingClientRect();
+        const sobra = Math.max(caja.left - t.l, t.r - caja.right);
+        if (sobra > 1) mayor(salidos, `«${t.texto}»`, redondo(sobra));
+      }
+      const mando = t.el.closest('a, button');
+      if (mando && base.contains(mando)) {
+        const relleno = getComputedStyle(mando);
+        const caja = mando.getBoundingClientRect();
+        const aire = Math.min(t.l - caja.left, caja.right - t.r);
+        // Sólo lo que promete aire: una sección de la barra lleva 4 px y sus nombres los separa su propio paso.
+        if (parseFloat(relleno.paddingLeft) >= 8 && parseFloat(relleno.paddingRight) >= 8 && aire < 7.5) {
+          pegados.set(`«${t.texto}»`, Math.min(redondo(aire), pegados.get(`«${t.texto}»`) ?? 8));
+        }
+      }
+      const lejos = Math.max(-t.l, t.r - ancho);
+      if (lejos > 1) mayor(fuera, `«${t.texto}»`, redondo(lejos));
+    }
+
     for (const el of [base, ...base.querySelectorAll('*')]) {
-      if (el.closest('select, svg') || escondido(el)) continue;
+      if (el.closest('select, svg') || !enVentana(el) || escondido(el)) continue;
       const estilo = getComputedStyle(el);
       if (el.matches('input, select')) {
         const pista = !el.matches('select') && !el.value;
@@ -189,17 +299,20 @@ const faltasEn = (pagina, raiz) =>
           // No `clientWidth`: en un campo, Chromium ya le quita el relleno y WebKit no.
           const relleno = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((suma, lado) => suma + parseFloat(estilo[lado]), 0);
           const sobra = lienzo.measureText(texto).width - (el.offsetWidth - relleno - flecha);
-          if (sobra > 1) cortados.push(`${el.matches('select') ? 'lo elegido' : 'en el campo'} «${texto}» ${redondo(sobra)} px`);
+          if (sobra > 1) cortados.add(`${el.matches('select') ? 'lo elegido' : 'en el campo'} «${texto}» ${redondo(sobra)} px`);
         }
         continue;
       }
       if (!el.textContent.trim()) continue;
+      // Lo que se lee (sin lo que no se pinta, como `<noscript>`).
+      const dicho = ((comensal && el.innerText) || el.textContent).trim().replace(/\s+/g, ' ').slice(0, 30);
       const recorta = (eje) => ['hidden', 'clip'].includes(eje);
       const ancho_ = el.scrollWidth - el.clientWidth;
-      if (recorta(estilo.overflowX) && ancho_ > 1) cortados.push(`«${el.textContent.trim().slice(0, 30)}» ${ancho_} px`);
+      if (recorta(estilo.overflowX) && ancho_ > 1) cortados.add(`«${dicho}» ${ancho_} px`);
       const alto = el.scrollHeight - el.clientHeight;
-      // Lo que rebasa por abajo el rabillo de una «j» (menos de 0.1 em) no es un renglón cortado.
-      if (recorta(estilo.overflowY) && alto > Math.max(2, 0.1 * parseFloat(estilo.fontSize))) cortados.push(`«${el.textContent.trim().slice(0, 30)}» ${alto} px de alto`);
+      // Lo que rebasa por abajo el rabillo de una «j» (menos de 0.1 em) no es un renglón cortado; lo de `line-clamp`, tampoco.
+      const aPosta = comensal && !['', 'none'].includes(estilo.webkitLineClamp ?? '');
+      if (!aPosta && recorta(estilo.overflowY) && alto > Math.max(2, 0.1 * parseFloat(estilo.fontSize))) cortados.add(`«${dicho}» ${alto} px de alto`);
     }
 
     // ── Controles ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -210,54 +323,102 @@ const faltasEn = (pagina, raiz) =>
       return [mas(left) + mas(right), mas(top) + mas(bottom)];
     };
     const controles = [...base.querySelectorAll('a[href], button, input, select, textarea')].filter(
-      (el) => !escondido(el) && !(el.matches('input[type="checkbox"], input[type="radio"]') && el.closest('label')),
+      (el) => enVentana(el) && !escondido(el) && !(el.matches('input[type="checkbox"], input[type="radio"]') && el.closest('label')),
     );
-    const chicos = [];
+    for (const el of controles) if (comensal) anotarSitio(el, id(el, -1), nombreDe(el), el.getBoundingClientRect());
     for (const el of controles) {
       const c = el.getBoundingClientRect();
       const [ex, ey] = masAlla(el);
-      if (c.width + ex < 43.5 || c.height + ey < 43.5) chicos.push(`${nombreDe(el)} ${redondo(c.width + ex)}×${redondo(c.height + ey)}`);
+      if (c.width + ex < 43.5 || c.height + ey < 43.5) chicos.add(`${nombreDe(el)} ${redondo(c.width + ex)}×${redondo(c.height + ey)}`);
     }
     const sueltos = controles.filter((el) => getComputedStyle(el).position !== 'absolute');
-    const pisados = [];
     for (let i = 0; i < sueltos.length; i++) {
       for (let j = i + 1; j < sueltos.length; j++) {
         if (sueltos[i].contains(sueltos[j]) || sueltos[j].contains(sueltos[i])) continue;
+        if (comensal && aparte(sueltos[i], sueltos[j])) continue;
         // Lo que ya salió de la zona que desplaza no está encima de nada.
         const [a, b] = [sueltos[i], sueltos[j]].map((el) => aLaVista(el, el.getBoundingClientRect()));
         if (!a || !b) continue;
         const dx = Math.min(a.r, b.r) - Math.max(a.l, b.l);
         const dy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
-        if (dx > 1 && dy > 1) pisados.push(`${nombreDe(sueltos[i])} y ${nombreDe(sueltos[j])} ${redondo(dx)}×${redondo(dy)}`);
+        if (dx > 1 && dy > 1) pisados.add(`${nombreDe(sueltos[i])} y ${nombreDe(sueltos[j])} ${redondo(dx)}×${redondo(dy)}`);
       }
     }
     // Lo que sobresale de la caja que lo lleva (un botón más ancho que su tarjeta, sin salirse de la pantalla). Se
     // toleran los márgenes negativos de la «×» y del asa; se dice sólo el de más afuera.
-    const desbordan = [];
-    const conTexto = [...base.querySelectorAll('*')].filter((el) => !el.closest('svg, select') && !escondido(el) && getComputedStyle(el).position !== 'absolute');
+    const conTexto = [...base.querySelectorAll('*')].filter((el) => !el.closest('svg, select') && enVentana(el) && !escondido(el) && getComputedStyle(el).position !== 'absolute');
+    if (comensal) {
+      for (const el of conTexto) {
+        const e = getComputedStyle(el);
+        if (!['auto', 'scroll'].includes(e.overflowX) || esTira(el)) continue;
+        const sobra = el.scrollWidth - el.clientWidth;
+        if (sobra > 1) desplazan.add(`${nombreDe(el)} ${sobra} px`);
+      }
+    }
     for (const el of conTexto) {
       const padre = el.parentElement;
       if (padre === null || getComputedStyle(padre).display === 'contents' || desbordan.some(([d]) => d.contains(el))) continue;
+      if (comensal && esTira(padre)) continue;
       const c = el.getBoundingClientRect();
       const p = padre.getBoundingClientRect();
       const sobra = Math.max(p.left - c.left, c.right - p.right);
       if (sobra > 10) desbordan.push([el, `${nombreDe(el)} ${redondo(sobra)} px`]);
     }
+    };
+
+    medir();
+    if (comensal) {
+      const altoDelPie = () =>
+        [...document.querySelectorAll('body *')].reduce((mayor_, el) => {
+          if (el.closest('[inert]') || !['fixed', 'sticky'].includes(getComputedStyle(el).position)) return mayor_;
+          const c = el.getBoundingClientRect();
+          return c.height > 1 && c.height < innerHeight * 0.75 && c.bottom >= innerHeight - 40 ? Math.max(mayor_, c.height) : mayor_;
+        }, 0);
+      // Un cuadro ya pintado: la tarea que va tras el `requestAnimationFrame` corre con `content-visibility` ya puesto al día.
+      const cuadro = () => new Promise((listo) => requestAnimationFrame(() => setTimeout(listo)));
+      const raizDeLaVentana = document.scrollingElement;
+      // De una hoja sólo se desplaza lo suyo: lo de detrás no se mide.
+      const enHoja = base.closest('[role="dialog"]') !== null;
+      const desplazables = [
+        ...(enHoja ? [] : [raizDeLaVentana]),
+        ...[...(enHoja ? [base, ...base.querySelectorAll('*')] : document.querySelectorAll('body *'))].filter(
+          (el) => !el.closest('[inert]') && ['auto', 'scroll'].includes(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1,
+        ),
+      ];
+      for (const caja of desplazables) {
+        const vista = caja === raizDeLaVentana ? innerHeight : caja.clientHeight;
+        // El hueco libre (la ventana menos las barras del pie) menos 200 px: lo de hasta ese alto pasa entero por él.
+        const paso = Math.max(80, Math.floor(vista - altoDelPie() - TRASLAPE));
+        // El fondo crece al pintarse lo que estaba sin pintar (`content-visibility`): se vuelve a preguntar en cada paso.
+        for (let y = 0; y < 400 * paso; y += paso) {
+          caja.scrollTop = Math.min(y, caja.scrollHeight - vista);
+          await cuadro();
+          medir();
+          if (y >= caja.scrollHeight - vista) break;
+        }
+        caja.scrollTop = 0;
+      }
+      await cuadro();
+    }
+    const tapados = [...vistos].filter(([k]) => !libres.has(k)).map(([, nombre]) => nombre);
 
     const lista = (mapa, que) => (mapa.size ? [`${que} ${[...mapa].map(([k, px]) => `${k} ${px} px`).join(', ')}`] : []);
     const suelta = (cosas, que) => (cosas.length ? [`${que} ${[...new Set(cosas)].join(', ')}`] : []);
     return [
       ...lista(encimados, 'encimados:'),
-      ...suelta(partidos, 'partidos:'),
+      ...suelta([...partidos], 'partidos:'),
       ...lista(salidos, 'se salen de su caja:'),
       ...lista(pegados, 'pegados al borde de su botón, con'),
       ...lista(fuera, 'fuera de la pantalla:'),
-      ...suelta(cortados, 'cortados:'),
-      ...suelta(chicos, 'menos de 44 px:'),
-      ...suelta(pisados, 'controles encimados:'),
+      ...suelta([...cortados], 'cortados:'),
+      ...suelta([...chicos], 'menos de 44 px:'),
+      ...suelta([...pisados], 'controles encimados:'),
       ...suelta(desbordan.map(([, t]) => t), 'sobresalen:'),
+      ...suelta([...desplazan], 'se desplazan a lo ancho:'),
+      ...suelta([...noCaben], 'no caben en la ventana:'),
+      ...suelta(tapados.slice(0, 12), 'siempre tapados:'),
     ];
-  }, raiz);
+  }, { selector: raiz, comensal });
 
 const NAV = 'nav[aria-label="Secciones del panel"]';
 const TABLA = 'table[aria-label="Tu restaurante hoy y esta semana"]';
@@ -338,7 +499,7 @@ const cifrasEnSuSitio = (pagina) =>
  * Su contexto, su página y las líneas que dirá al terminar (`decirTodo`): los grupos corren a la vez y sin esto se
  * mezclarían. Cada uno entra con su propia sesión.
  */
-async function abrirGrupo({ navegador, google, origenPanel }) {
+async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensal = false }) {
   const lineas = [];
   const titulo = (texto) => lineas.push(texto);
   const comprobar = (nombre, condicion, detalle = '') => {
@@ -355,7 +516,8 @@ async function abrirGrupo({ navegador, google, origenPanel }) {
     // Con el dedo, como en un teléfono: salen también los botones que sólo tiene un teléfono («Usar este teléfono»).
     hasTouch: true,
     ...(CAPTURAS && { deviceScaleFactor: 2 }),
-    ...(WEBKIT && { serviceWorkers: 'block' }),
+    // El comensal pone respuestas a mano (`route`), que el service worker no dejaría ver.
+    ...((WEBKIT || delComensal) && { serviceWorkers: 'block' }),
   });
   contexto.setDefaultTimeout(20_000);
   // Nada sale a internet: Google y Firebase, simulados; lo demás no contesta.
@@ -385,7 +547,7 @@ async function abrirGrupo({ navegador, google, origenPanel }) {
    * Una pantalla u hoja: `abrir` la deja puesta (a 390 px y al 100 %) y se mide en los seis tamaños. `raiz` es lo que se
    * mide: `main`, o la hoja. Con carpeta, deja la captura de cada tamaño y, de las hojas, la hoja entera.
    */
-  async function pantalla(nombre, abrir, raiz = 'main') {
+  async function pantalla(nombre, abrir, raiz = 'main', { comensal = false } = {}) {
     await pagina.setViewportSize({ width: 390, height: ALTO });
     await ponerLetra(pagina, 100);
     let error = '';
@@ -396,35 +558,40 @@ async function abrirGrupo({ navegador, google, origenPanel }) {
     comprobar(`${nombre}: se abre`, abrio, error);
     if (!abrio) return;
     const archivo = nombre.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
-    const enHoja = raiz !== 'main';
+    const enHoja = raiz !== 'main' && !comensal;
     for (const ancho of ANCHOS) {
       for (const letra of LETRAS) {
+        if (omitido(ancho)) {
+          saltar(`${nombre}, ${ancho} px al ${letra} %`, POR_QUE_SIN_375);
+          continue;
+        }
         await acomodar(pagina, ancho, letra);
-        const faltas = (await faltasEn(pagina, raiz)) ?? [`no está ${raiz}`];
+        const faltas = (await faltasEn(pagina, raiz, comensal)) ?? [`no está ${raiz}`];
         const sobra = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         if (sobra > 1) faltas.push(`la página desborda ${sobra} px`);
         comprobar(`${nombre}, ${ancho} px al ${letra} %`, faltas.length === 0, faltas.join('; '));
-        if (CAPTURAS) await retratar(`${archivo}-${ancho}x${letra}`, enHoja);
+        if (CAPTURAS) await retratar(`${archivo}-${ancho}x${letra}`, enHoja, comensal);
       }
     }
     // Con la letra normal y más ancho, para comparar antes y después: ahí nada debe moverse.
     if (CAPTURAS) {
       for (const ancho of [430, 768, 1100]) {
         await acomodar(pagina, ancho, 100);
-        await retratar(`${archivo}-${ancho}x100`, enHoja);
+        await retratar(`${archivo}-${ancho}x100`, enHoja, comensal);
       }
     }
     await ponerLetra(pagina, 100);
     await pagina.setViewportSize({ width: 390, height: ALTO });
   }
   /** Una hoja no crece más del 88 % de la ventana: se retrata con una ventana muy alta, para verla entera. */
-  async function retratar(archivo, enHoja) {
+  async function retratar(archivo, enHoja, comensal) {
     const { width, height } = pagina.viewportSize();
-    if (enHoja) await pagina.setViewportSize({ width, height: 2600 });
+    // Las del comensal también se agrandan: lo que un navegador deja sin pintar y las hojas se ven enteros.
+    if (enHoja || comensal) await pagina.setViewportSize({ width, height: 2600 });
     // La hoja mide en `dvh`: se le dan dos cuadros para volver a medirse antes del retrato.
     await pagina.evaluate(() => new Promise((listo) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(listo, 150)))));
     await pagina.screenshot({ path: join(CAPTURAS, `${archivo}.png`), fullPage: !enHoja });
-    if (enHoja) await pagina.setViewportSize({ width, height });
+    if (enHoja || comensal) await pagina.setViewportSize({ width, height });
   }
 
   async function medirBarraYTabla() {
@@ -436,6 +603,10 @@ async function abrirGrupo({ navegador, google, origenPanel }) {
     for (const ancho of ANCHOS) {
       for (const letra of LETRAS) {
         const donde = `${ancho} px al ${letra} %`;
+        if (omitido(ancho)) {
+          for (const que of ['la letra', 'la barra', 'las secciones', 'la tabla', 'las cifras', 'el pie']) saltar(`${donde}: ${que}`, POR_QUE_SIN_375);
+          continue;
+        }
         await acomodar(pagina, ancho, letra);
         const { letra: px, enlaces, altoBarra } = await barra(pagina);
         comprobar(`${donde}: la letra está al ${letra} %`, Math.abs(px - (12 * letra) / 100) < 0.5, `${px} px`);
@@ -496,6 +667,7 @@ async function main() {
   const limpiar = () => rmSync(carpeta, { recursive: true, force: true });
   process.on('exit', limpiar);
   let servidor;
+  let servidorComensal;
   let navegador;
   try {
     const dist = await construir(carpeta, 'hoy');
@@ -503,6 +675,8 @@ async function main() {
     const google = proveedor({ token, uid: 'duena', dominios: ['panel.localhost'] });
     // Con la llave de los avisos, Ajustes trae también «Avisos» y «Conectar un iPhone».
     servidor = await prepararServidor({ dist, token, entorno: { ...POLITICA_DE_ACCESO, AVISOS_LLAVE: randomBytes(32).toString('base64') } });
+    // El del comensal, aparte: lo que hacen sus teléfonos no cambia las pantallas del panel mientras se miden.
+    servidorComensal = await prepararServidor({ dist });
     const { origenPanel, sql } = servidor;
     const rid = sql(`select id from restaurante where slug = '${SLUG}'`);
     const mesaId = sql(`select id from mesa where restaurante_id = '${rid}' order by numero limit 1`);
@@ -753,13 +927,18 @@ async function main() {
       await pantalla('el alta, listo', () => alta({ paso: 'listo', mesas: lasMesas, equipo, menuCreado: true }, paso(/list[oa]/i)));
     };
 
+    const delComensal = escenariosDelComensal(servidorComensal);
+    for (let i = 0; i < delComensal.length; i++) grupos.push(await abrirGrupo({ navegador, google, origenPanel, comensal: true }));
+
     // Si uno se cae, los demás terminan y dicen lo suyo antes de apagar el servidor.
-    const finales = await Promise.allSettled([entradaYMenu, mesasYPersonal, ajustesYAlta].map((correr, i) => correr(grupos[i]).finally(grupos[i].decirTodo)));
-    const caido = finales.find((final) => final.status === 'rejected');
-    if (caido) throw caido.reason;
+    const finales = await Promise.allSettled([entradaYMenu, mesasYPersonal, ajustesYAlta, ...delComensal].map((correr, i) => correr(grupos[i]).finally(grupos[i].decirTodo)));
+    const caidos = finales.filter((final) => final.status === 'rejected');
+    for (const { reason } of caidos.slice(1)) console.error(limpio(reason?.stack ?? reason).split('\n').slice(0, 12).join('\n'));
+    if (caidos.length) throw caidos[0].reason;
   } finally {
     await navegador?.close();
     await servidor?.detener();
+    await servidorComensal?.detener();
     process.off('exit', limpiar);
     limpiar();
   }

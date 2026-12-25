@@ -1,5 +1,6 @@
 /* La llave de la mesa (T-4.24). Sin bordes de 1 px, radios ≥ 20 px, áreas táctiles ≥ 44 px, resorte sólo con movimiento permitido. */
 .hoja {
+  font-size: 1rem; /* crece con la letra grande (`body` va en px) */
   display: flex;
   flex-direction: column;
   gap: var(--esp-5);
@@ -146,6 +147,7 @@
   pointer-events: none;
 }
 .tarjeta {
+  font-size: 1rem;
   pointer-events: auto;
   display: flex;
   flex-direction: column;

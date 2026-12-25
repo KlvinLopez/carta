@@ -6,20 +6,22 @@
   transition: filter 300ms ease;
 }
 
+/* El tope en px: el círculo no crece con la letra grande y las iniciales se cortaban o se encimaban (T-4.92). El nombre va
+   escrito al lado o en el nombre accesible. */
 .chico {
   width: 32px;
   height: 32px;
-  font-size: 0.75rem;
+  font-size: min(0.75rem, 13px);
 }
 .normal {
   width: 48px;
   height: 48px;
-  font-size: 1.0625rem;
+  font-size: min(1.0625rem, 20px);
 }
 .grande {
   width: 64px;
   height: 64px;
-  font-size: 1.5rem;
+  font-size: min(1.5rem, 28px);
 }
 
 .anillo {

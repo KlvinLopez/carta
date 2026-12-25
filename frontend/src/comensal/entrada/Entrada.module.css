@@ -26,7 +26,7 @@
   align-items: center;
   justify-content: center;
   font-family: var(--fuente-titulo);
-  font-size: 1.5rem;
+  font-size: min(1.5rem, 32px); /* la inicial va en una caja fija (T-4.92) */
   color: var(--vino);
   overflow: hidden;
 }
@@ -41,8 +41,10 @@
 
 .yo {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--esp-4);
+  container-type: inline-size;
 }
 
 .yoTexto {
@@ -51,6 +53,27 @@
   display: flex;
   flex-direction: column;
   gap: var(--esp-1);
+}
+
+/* Sin sitio para el nombre entre el círculo y «Cambiar» (320 px, o la letra grande), el botón baja; con menos, el nombre
+   también toma su renglón (T-4.92). */
+@container (max-width: 17rem) {
+  .yoTexto {
+    flex-basis: calc(100% - 64px - var(--esp-4));
+  }
+}
+@container (max-width: 12rem) {
+  .yoTexto {
+    flex-basis: 100%;
+  }
+}
+
+/* La caja de una pantalla de fallo o de la bienvenida: con la letra grande, `Boton` parte su rótulo en vez de salirse. */
+.caja {
+  container-type: inline-size;
+}
+.caja button {
+  text-wrap: balance; /* «Reintentar (5 s)» no deja la «s» sola en un renglón */
 }
 
 .etiqueta {

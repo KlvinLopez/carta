@@ -135,7 +135,7 @@ export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = 
 
   return (
     <Pantalla>
-      <div className={e.centrado}>
+      <div className={`${e.centrado} ${estilosEntrada.caja}`}>
         <div className={e.ilustracion} aria-hidden="true">
           ✓
         </div>

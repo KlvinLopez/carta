@@ -1,5 +1,6 @@
 /* Mi cuenta, propina y ajustes del comensal (T-3.15). Sin bordes de 1 px, radios ≥ 20 px, áreas táctiles ≥ 44 px, sin estilos en línea. */
 .hoja {
+  font-size: 1rem; /* crece con la letra grande (`body` va en px) */
   display: flex;
   flex-direction: column;
   gap: var(--esp-5);
@@ -57,6 +58,15 @@
 .fila > span:first-child {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+/* Con la letra grande no caben el concepto y el importe en un renglón: el importe baja, a la derecha (T-4.92). */
+@container (max-width: 15rem) {
+  .fila {
+    flex-wrap: wrap;
+  }
+  .fila > :last-child {
+    margin-left: auto;
+  }
 }
 .importe {
   font-weight: 600;
@@ -151,6 +161,7 @@
   display: none;
 }
 .porCerrar {
+  font-size: 1rem;
   display: flex;
   flex-direction: column;
   gap: var(--esp-5);
@@ -177,6 +188,7 @@
 .quien .subtitulo {
   min-width: 0;
   overflow-wrap: anywhere;
+  font-size: min(1.25rem, 9vw);
 }
 /* Un nombre largo dentro del botón se parte en dos renglones en vez de salirse de la hoja. */
 .botonLargo {
@@ -187,6 +199,20 @@
 }
 .botonLargo[aria-disabled='true'] {
   cursor: default;
+}
+/* Con la letra grande, junto al avatar el nombre quedaba en una columna de ocho renglones: va debajo, y la tarjeta y su
+   botón dejan más ancho (T-4.92). */
+@container (max-width: 15rem) {
+  .quien {
+    flex-direction: column;
+  }
+  .cuentaDejada {
+    padding: var(--esp-3);
+  }
+  .botonLargo {
+    padding-inline: var(--esp-4);
+    text-wrap: balance;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .chip {

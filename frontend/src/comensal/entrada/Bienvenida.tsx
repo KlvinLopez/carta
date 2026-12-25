@@ -106,7 +106,7 @@ export function Bienvenida({ datos, aviso = datos.aviso, onCambiarAlias, onVerMe
         </Tarjeta>
       )}
 
-      <div className={e.acciones}>
+      <div className={`${e.acciones} ${estilos.caja}`}>
         <Boton ancho onClick={onVerMenu}>
           Ver el menú
         </Boton>
