@@ -20,6 +20,7 @@ import { QUE_VA_A_PASAR } from './TarjetaAvisos';
 import * as textos from './useAvisosDelAparato';
 
 const LLAVE = 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM';
+const OTRA_LLAVE = `B${'A'.repeat(86)}`;
 
 let navegador: NavegadorFalso | null = null;
 afterEach(() => {
@@ -109,13 +110,67 @@ describe('«Activar avisos» (AC-45.35)', () => {
   });
 
   // @ac AC-45.35
-  it('tras cambiar Carta de llave, activar da de baja la suscripción de antes y estrena una con la nueva', async () => {
-    // El servidor compara la huella de la llave y contesta que no recibe: la pantalla ofrece activar, nunca «te avisa».
+  it('sin recibir y con una suscripción, activar la da de baja y estrena otra con la llave de ahora', async () => {
     const { u, navegador: n } = await montar({ navegadorCon: { suscrito: true, permiso: 'granted' } });
     await u.click(await activar());
     await screen.findByText('Este aparato te avisa');
     expect(n.hechos.filter((h) => !h.startsWith('registrar:'))).toEqual([`baja:${DESTINO}`, 'suscribir']);
     expect(n.registro.pushManager.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: aBytes(LLAVE) });
+  });
+
+  const DE_ANTES = { suscrito: true, permiso: 'granted' as const, llaveDeAntes: aBytes(OTRA_LLAVE) };
+  const sinRegistrar = (hechos: string[]) => hechos.filter((h) => !h.startsWith('registrar:'));
+
+  // @ac AC-45.32
+  it('al abrir con la suscripción hecha con otra llave, estrena una y la guarda sin preguntar nada', async () => {
+    const { avisos, navegador: n } = await montar({ navegadorCon: DE_ANTES });
+    await screen.findByText('Este aparato te avisa');
+    expect(sinRegistrar(n.hechos)).toEqual([`baja:${DESTINO}`, 'suscribir']);
+    expect(n.registro.pushManager.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: aBytes(LLAVE) });
+    expect(avisos.servicio.activar).toHaveBeenCalledTimes(1);
+    expect(avisos.servicio.activar.mock.calls[0]![0].destino).not.toBe(DESTINO);
+    expect(n.pedirPermiso).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['la llave es la misma', { ...DE_ANTES, llaveDeAntes: aBytes(LLAVE) }],
+    ['no hay permiso', { ...DE_ANTES, permiso: 'default' as const }],
+  ])('al abrir no estrena suscripción si %s', async (_caso, navegadorCon) => {
+    const { avisos, navegador: n } = await montar({ navegadorCon });
+    await activar();
+    expect(n.hechos).toEqual([]);
+    expect(avisos.servicio.activar).not.toHaveBeenCalled();
+  });
+
+  it('con `llave_publica` nula los avisos están apagados, no hay otra llave: la suscripción se queda', async () => {
+    const avisos = avisosFalsos();
+    avisos.servicio.este.mockResolvedValue({ recibe: false, llave_publica: null });
+    const { navegador: n } = await montar({ avisos, navegadorCon: DE_ANTES });
+    await vi.waitFor(() => expect(avisos.servicio.este).toHaveBeenCalled());
+    expect(n.hechos).toEqual([]);
+    expect(n.estado.suscripcion?.endpoint).toBe(DESTINO);
+    expect(avisos.servicio.activar).not.toHaveBeenCalled();
+  });
+
+  it('si el navegador exige un toque para suscribir, queda el botón', async () => {
+    const avisos = avisosFalsos();
+    const { u, navegador: n } = await montar({
+      avisos,
+      navegadorCon: DE_ANTES,
+      preparar: () => navegador!.registro.pushManager.subscribe.mockRejectedValueOnce(new DOMException('sin toque', 'NotAllowedError')),
+    });
+    const boton = await activar();
+    expect(avisos.servicio.activar).not.toHaveBeenCalled();
+    await u.click(boton);
+    await screen.findByText('Este aparato te avisa');
+    expect(n.estado.suscripcion).not.toBeNull();
+  });
+
+  it('con la sesión de antes, la llave nueva se guarda después del PIN (409)', async () => {
+    const avisos = avisosFalsos();
+    avisos.servicio.activar.mockRejectedValueOnce(new ErrorApi(409, 'AVISOS_PIDEN_TU_PIN', 'x'));
+    await montar({ avisos, navegadorCon: DE_ANTES });
+    expect(within(await tarjeta()).getByRole('button', { name: /PIN/ })).toBeInTheDocument();
   });
 
   // @ac AC-45.35

@@ -6,7 +6,7 @@ import { datosDe, pedirPermiso, puedeAvisar } from '../../avisos/navegador';
 import { ErrorApi } from '../../compartido/http';
 import { esRechazoDeAparato } from '../aparato';
 import { sinRespuesta, textoDeFallo } from '../textos';
-import { faltaInstalar, suscribirAlPersonal, suscripcionDelPersonal } from './navegador';
+import { conOtraLlave, faltaInstalar, suscribirAlPersonal, suscripcionDelPersonal } from './navegador';
 import type { AvisosDelAparato, PruebaDelAparato, ServicioAvisosPersonal } from './servicio';
 
 export type EstadoAvisos =
@@ -67,6 +67,38 @@ export function useAvisosDelAparato({ servicio, alNoAutorizado, onSinAparato }: 
     [alNoAutorizado, onSinAparato],
   );
 
+  /** Una acción a la vez: un doble toque no manda dos, y lo que se preguntó antes ya no cuenta. */
+  const hacer = useCallback(async (cual: Exclude<Haciendo, null>, accion: () => Promise<void>) => {
+    if (ocupado.current) return;
+    ocupado.current = true;
+    turno.current += 1;
+    setHaciendo(cual);
+    setNota(null);
+    try {
+      await accion();
+    } finally {
+      ocupado.current = false;
+      if (vivo.current) setHaciendo(null);
+    }
+  }, []);
+
+  /**
+   * Carta cambió de llave (T-4.71, punto 6 del encargo): con el permiso ya dado se estrena suscripción y se guarda, sin
+   * preguntar nada. Donde el navegador exige un toque (iPhone) queda el botón.
+   */
+  const renovar = useCallback(
+    (llave: string) =>
+      hacer('activar', async () => {
+        try {
+          setEstado(segun(await servicio.activar(datosDe(await suscribirAlPersonal(llave)))));
+        } catch (error) {
+          if (deLaApp(error)) return;
+          setEstado(codigoDe(error) === 'AVISOS_PIDEN_TU_PIN' ? { a: 'pide_pin' } : { a: 'apagada', llave });
+        }
+      }),
+    [servicio, deLaApp, hacer],
+  );
+
   const revisar = useCallback(async () => {
     if (faltaInstalar()) return setEstado({ a: 'instalar' });
     if (!puedeAvisar()) return setEstado({ a: 'sin_soporte' });
@@ -76,6 +108,8 @@ export function useAvisosDelAparato({ servicio, alNoAutorizado, onSinAparato }: 
     try {
       const respuesta = await servicio.este(suscripcion?.endpoint ?? null);
       if (!vigente()) return;
+      const llave = respuesta.llave_publica;
+      if (llave && suscripcion && !ocupado.current && Notification.permission === 'granted' && conOtraLlave(suscripcion, llave)) return void renovar(llave);
       // Quien tiene que escribir su PIN lo sigue teniendo que hacer: preguntar no cambia eso.
       setEstado((antes) => (antes.a === 'pide_pin' && !respuesta.recibe ? antes : segun(respuesta)));
     } catch (error) {
@@ -84,7 +118,7 @@ export function useAvisosDelAparato({ servicio, alNoAutorizado, onSinAparato }: 
       // Sin respuesta se deja lo que hubiera: al volver a la pestaña o a la red se pregunta otra vez.
       setEstado((antes) => (antes.a === 'cargando' ? { a: 'oculta' } : antes));
     }
-  }, [servicio, deLaApp]);
+  }, [servicio, deLaApp, renovar]);
 
   useEffect(() => {
     vivo.current = true;
@@ -100,21 +134,6 @@ export function useAvisosDelAparato({ servicio, alNoAutorizado, onSinAparato }: 
       window.removeEventListener('online', alVolver);
     };
   }, [revisar]);
-
-  /** Una acción a la vez: un doble toque no manda dos, y lo que se preguntó antes ya no cuenta. */
-  const hacer = useCallback(async (cual: Exclude<Haciendo, null>, accion: () => Promise<void>) => {
-    if (ocupado.current) return;
-    ocupado.current = true;
-    turno.current += 1;
-    setHaciendo(cual);
-    setNota(null);
-    try {
-      await accion();
-    } finally {
-      ocupado.current = false;
-      if (vivo.current) setHaciendo(null);
-    }
-  }, []);
 
   function activar() {
     if (ocupado.current || estado.a !== 'apagada') return;

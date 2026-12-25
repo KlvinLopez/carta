@@ -6,7 +6,7 @@ import estilos from './TarjetaAvisos.module.css';
 import type { AvisosDelPersonal } from './useAvisosDelAparato';
 
 export const QUE_VA_A_PASAR =
-  'Si una comanda lleva 10 minutos sin que nadie la atienda, este aparato te avisa, aunque Carta esté cerrada. Al tocar «Salir» deja de avisar hasta que alguien entre con su PIN.';
+  'Si una comanda lleva 10 minutos sin que nadie la atienda, Carta le manda un aviso a este aparato, aunque tengas la app cerrada. Al tocar «Salir» deja de avisar hasta que alguien entre con su PIN.';
 
 interface Props {
   avisos: AvisosDelPersonal;

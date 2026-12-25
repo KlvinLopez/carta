@@ -11,13 +11,13 @@ import { conPlazo } from '../gestion/plazo';
 import estilos from './Pedidos.module.css';
 
 export const NADIE_VA_A_RECIBIR = 'Nadie va a recibir avisos de este restaurante.';
-export const SOLO_EL_PERSONAL = 'A ti no te van a llegar avisos: una comanda olvidada sólo le suena al personal en turno.';
+export const SOLO_EL_PERSONAL = 'A ti no te van a llegar avisos: Carta sólo le manda al personal en turno el de una comanda olvidada.';
 
 interface Props {
   rid: string;
   ajustes: Pick<ServicioAjustes, 'correo'>;
   avisos: Pick<ServicioAvisos, 'misTelefonos'>;
-  /** Si a algún aparato del personal le sonaría ahora (`personal_recibe`); `null` mientras no se sepa. */
+  /** Si Carta le mandaría ahora el aviso a algún aparato del personal (`personal_recibe`); `null` mientras no se sepa. */
   personalRecibe: boolean | null;
 }
 

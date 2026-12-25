@@ -21,6 +21,14 @@ export async function suscripcionDelPersonal(): Promise<PushSubscription | null>
   return registro.pushManager.getSubscription();
 }
 
+/** Con una suscripción hecha con otra llave no llega nada. Si el navegador no dice con cuál fue, se da por la misma. */
+export function conOtraLlave(suscripcion: PushSubscription, llave: string): boolean {
+  const suya = suscripcion.options?.applicationServerKey;
+  if (!suya) return false;
+  const [antes, ahora] = [new Uint8Array(suya), aBytes(llave)];
+  return antes.length !== ahora.length || antes.some((byte, i) => byte !== ahora[i]);
+}
+
 /** Activar siempre estrena suscripción: la de antes pudo dejar de recibir sin que nadie lo dijera. */
 export async function suscribirAlPersonal(llave: string): Promise<PushSubscription> {
   const fabrica = (globalThis as { trustedTypes?: Parameters<typeof direccionDelWorker>[0] }).trustedTypes;

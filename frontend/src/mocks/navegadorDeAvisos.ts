@@ -21,6 +21,8 @@ export interface Opciones {
   /** Ya hay un worker de avisos con suscripción. */
   suscrito?: boolean;
   sinPush?: boolean;
+  /** La llave con la que se hizo la suscripción que ya hay; sin decirla, el navegador no la cuenta. */
+  llaveDeAntes?: BufferSource;
   /** El alcance del worker de avisos: el del dueño o el del personal. */
   ambito?: string;
 }
@@ -39,16 +41,18 @@ export interface NavegadorFalso {
   quitar(): void;
 }
 
-export function navegadorDeAvisos({ agente = UA.android, instalada = false, permiso = 'default', respuesta = 'granted', suscrito = false, sinPush = false, ambito = AMBITO }: Opciones = {}): NavegadorFalso {
+export function navegadorDeAvisos({ agente = UA.android, instalada = false, permiso = 'default', respuesta = 'granted', suscrito = false, sinPush = false, ambito = AMBITO, llaveDeAntes }: Opciones = {}): NavegadorFalso {
   const hechos: string[] = [];
   const estado = { permiso, suscripcion: null as null | { endpoint: string }, registrado: suscrito };
   const oyentes = new Set<(e: MessageEvent) => void>();
   const puestas: { close: Mock }[] = [];
   let numero = 0;
 
-  function nuevaSuscripcion(endpoint = numero++ === 0 ? DESTINO : `${DESTINO}-${numero}`) {
+  function nuevaSuscripcion(llave: BufferSource | null = null, endpoint = numero++ === 0 ? DESTINO : `${DESTINO}-${numero}`) {
     const suscripcion = {
       endpoint,
+      // Como el navegador: la llave vuelve en un `ArrayBuffer`.
+      options: { applicationServerKey: llave ? new Uint8Array(llave as Uint8Array).buffer : null },
       toJSON: () => ({ endpoint, keys: { p256dh: 'p'.repeat(87), auth: 'a'.repeat(22) } }),
       unsubscribe: vi.fn(async () => {
         hechos.push(`baja:${endpoint}`);
@@ -58,7 +62,7 @@ export function navegadorDeAvisos({ agente = UA.android, instalada = false, perm
     };
     return suscripcion;
   }
-  if (suscrito) estado.suscripcion = nuevaSuscripcion();
+  if (suscrito) estado.suscripcion = nuevaSuscripcion(llaveDeAntes);
 
   const registro = {
     scope: `http://localhost:3000${ambito}`,
@@ -66,9 +70,9 @@ export function navegadorDeAvisos({ agente = UA.android, instalada = false, perm
     getNotifications: vi.fn(async () => puestas),
     pushManager: {
       getSubscription: vi.fn(async () => estado.suscripcion),
-      subscribe: vi.fn(async () => {
+      subscribe: vi.fn(async (opciones?: PushSubscriptionOptionsInit) => {
         hechos.push('suscribir');
-        return (estado.suscripcion = nuevaSuscripcion());
+        return (estado.suscripcion = nuevaSuscripcion(opciones?.applicationServerKey as BufferSource | undefined));
       }),
     },
   };
