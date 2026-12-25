@@ -191,7 +191,9 @@ export function HojaBaja({
             )}
             <div className={b.quePasa}>
               <p className={b.principal}>Se apaga hoy: tu menú, tus QR, tu personal y los pedidos.</p>
-              <p className={b.texto}>Tus datos quedan guardados, sin usarse. Te avisaremos antes de borrarlos.</p>
+              <p className={b.texto}>
+                Tus datos quedan guardados, sin usarse. El PDF de tu carta se borra solo, a los 90 días como mucho; de lo demás te avisaremos antes de borrarlo.
+              </p>
             </div>
             <div className={b.descarga}>
               <BotonDescargarCarta pedir={(signal) => servicio.cartaDeRestaurante(rid, signal)} />

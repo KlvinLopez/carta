@@ -70,7 +70,7 @@ Cada pregunta termina con **«Lo que necesitamos del abogado»**: una decisión 
 5. El acuerdo de piloto no promete el borrado en 30 días hasta que exista; ¿qué texto sí se puede firmar?
 6. Desde la [Spec 006](../specs/006-baja-de-un-restaurante/spec.md) (aprobada en su etapa 1 el 23 de diciembre de 2026), el dueño **apaga** su restaurante y todavía no se borra nada. ¿Una baja que pide el restaurante es una *cancelación* del art. 24, o el fin de un contrato? Si hay que guardar los datos bloqueados, ¿puede volver a abrir mientras tanto?
 7. Calvin prefiere **no borrar por su cuenta** los datos de un restaurante que se fue: sólo cuando su dueño lo pida (24 de diciembre de 2026). ¿Es compatible con el art. 10, que manda suprimir los datos que dejaron de ser necesarios, o hace falta un plazo máximo?
-8. Las pantallas y el correo de la baja dicen que los datos quedan guardados, y **no** dicen que se puede pedir el borrado; eso lo dice el aviso de privacidad (arts. 14 y 15, fr. V). En el texto de la ley no encontramos la obligación de repetirlo al darse de baja (consultado el 24 de diciembre de 2026). ¿Basta así?
+8. Las pantallas y el correo de la baja dicen que los datos quedan guardados, que el PDF de la carta se borra solo a los 90 días como mucho y que de lo demás avisaremos antes, y **no** dicen que se puede pedir el borrado; eso lo dice el aviso de privacidad (arts. 14 y 15, fr. V). En el texto de la ley no encontramos la obligación de repetirlo al darse de baja (consultado el 24 de diciembre de 2026). ¿Basta así? Hay dos cosas que sí se borran sin avisar antes: lo que se leyó de una carta que nadie confirmó, a los 30 días de subirla, y las estadísticas de uso, a los 24 meses. Las dos están en el aviso de privacidad. ¿Hace falta decirlas también en esa frase, que hoy promete «de lo demás te avisaremos antes de borrarlo»?
 
 ---
 
@@ -165,7 +165,7 @@ Cada pregunta termina con **«Lo que necesitamos del abogado»**: una decisión 
 
 ## 13. Historial de 24 meses
 
-**Contexto.** [03 §7](../plan/03_Datos_v1.md) y [ADR-020](../mvp/adr/ADR-020-historial-del-plan-gratuito.md): sesiones, órdenes y comandas se conservan **24 meses** (contados desde el fin de la sesión o su última acción). El plan gratuito, **cuando exista**, guardará 30 días; la v1 no tiene planes. El motivo es operativo y de capacidad de disco, no legal. **No hay código de purga de ese historial hoy**: los datos no se borran a los 24 meses. (Sí se borran solos la analítica, a los 24 meses, y el PDF de la carta con su importación, a los 90 días de confirmarla.)
+**Contexto.** [03 §7](../plan/03_Datos_v1.md) y [ADR-020](../mvp/adr/ADR-020-historial-del-plan-gratuito.md): sesiones, órdenes y comandas se conservan **24 meses** (contados desde el fin de la sesión o su última acción). El plan gratuito, **cuando exista**, guardará 30 días; la v1 no tiene planes. El motivo es operativo y de capacidad de disco, no legal. **No hay código de purga de ese historial hoy**: los datos no se borran a los 24 meses. (Sí se borran solos la analítica, a los 24 meses, y el PDF de la carta con su importación, a los 90 días de confirmarla o, si nadie la confirmó, a los 30 de subirla.)
 
 **La ley.** Principio de proporcionalidad: tratar los datos «necesario, adecuado y relevante» para las finalidades (art. 12). Los datos que dejan de ser necesarios se suprimen previo bloqueo (art. 10).
 
