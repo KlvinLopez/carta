@@ -13,7 +13,7 @@ const n = (x) => (x === null || x === undefined ? "—" : x.toLocaleString("en-U
 const tabla = (cabeza, filas) => [`| ${cabeza.join(" | ")} |`, `|${cabeza.map(() => "---").join("|")}|`, ...filas.map((f) => `| ${f.join(" | ")} |`)].join("\n");
 const suma = (contadores, casa) => Object.entries(contadores).reduce((t, [k, v]) => (casa(k) ? t + v : t), 0);
 
-const QUIEN = { antes: "Antes", despues: "Después", "telefono-de-antes": "Servidor nuevo, teléfono de antes" };
+const QUIEN = { antes: "Antes", despues: "Después", "telefono-de-antes": "Servidor nuevo, teléfono de antes", "un-worker": "Después, con un solo worker" };
 const corridas = (escenario) =>
   fs.readdirSync(path.join(AQUI, "salidas")).filter((f) => f.startsWith(`${escenario}-`) && f.endsWith(".json")).sort()
     .map((f) => ({ quien: QUIEN[f.slice(escenario.length + 1).replace(/(-\d+)?\.json$/, "")], d: json(f) }));
@@ -36,15 +36,37 @@ const salas = corridas("sala").map(({ quien, d }) => {
   };
 });
 const [cortes, bucles] = ["corte", "bucle"].map((x) => [...lineas(`${x}-antes.jsonl`), ...lineas(`${x}-despues.jsonl`)]);
+cortes.push(...lineas("corte-un-worker.jsonl"));
+const rafagas = [...lineas("rafaga-antes.jsonl"), ...lineas("rafaga-despues.jsonl")];
+const mutaciones = salida("mutaciones.tsv").trim().split("\n").map((l) => l.split("\t"));
+if (mutaciones.some(([, , caen]) => Number(caen) === 0)) throw new Error("Hay una mutación que ninguna prueba atrapa.");
 const conexiones = (nombre) => {
   const todas = salida(nombre).trim().split("\n");
   return { fallos: todas.filter((l) => l.startsWith("ERROR")), rafagas: todas.filter((l) => l.startsWith("{")).length };
 };
 const [reutilizadas, nuevas] = ["conexiones-reutilizadas.txt", "conexiones-nuevas.txt"].map(conexiones);
+const pares = corridas("pares");
 const P = salas[0].d.params;
 const despues = salas.filter((s) => s.quien === QUIEN.despues);
 const total = (lista, campo) => lista.reduce((t, s) => t + s[campo], 0);
 const pct = (a, b) => `${n(a)} de ${n(b)} (${n((100 * a) / b)} %)`;
+
+const seccionPares = !pares.length ? "" : `## Las mesas y las comandas, de versiones distintas
+
+El personal lee dos rutas, una detrás de otra, y entre las dos el restaurante puede cambiar o contestar otro worker. La misma sala, con el ciclo completo de la mesa (${n(pares[0].d.params.ciclo_s)} s) y ${n(pares[0].d.duracion_s)} s de medida, **sin ningún atraso provocado**. Los \`ETag\` no dicen cuál de dos versiones es la más vieja: se sabe por la hora en que empezó a leerse la foto de cada respuesta (\`X-Carga-Foto\`, \`pruebas/carga/instrumentada.py\`).
+
+${tabla(
+  ["Corrida", "Lecturas del piso", "De versiones distintas", "Las comandas eran las viejas", "Las mesas eran las viejas", "Sin saber"],
+  pares.map(({ quien, d: { contadores: c } }) => {
+    const de = (cual) => c[`piso_sin_cuadrar_${cual}`] ?? 0;
+    const [viejas, mesas, nose] = ["comandas_viejas", "mesas_viejas", "sin_saber"].map(de);
+    return [quien, n(c.piso_leido), pct(viejas + mesas + nose, c.piso_leido), n(viejas), n(mesas), n(nose)];
+  }),
+)}
+
+El daño que corrige esta tarea es el de las comandas viejas: con las mesas nuevas guardadas, el teléfono de antes no volvía a leer. Con las mesas viejas lo que llega se pinta y suena igual, y el siguiente aviso o latido trae el resto.
+
+`;
 
 const texto = `# La lectura dice qué versión espera (T-4.87)
 
@@ -76,7 +98,7 @@ ${tabla(
   salas.map((s) => [s.quien, n(s.visto.n), `${n(s.visto.p50)} ms`, `${n(s.visto.p95)} ms`, `${n(s.visto.p99)} ms`, `${n(s.visto.max)} ms`, n(s.visto.atrasados_60s)]),
 )}
 
-## Un corte masivo
+${seccionPares}## Un corte masivo
 
 Escenario \`lineas\`: un \`SIGHUP\` al maestro de uvicorn reemplaza los dos workers, como un despliegue, y todas las líneas se caen y vuelven con la memoria vacía.
 
@@ -94,6 +116,13 @@ ${tabla(
   cortes.map((c) => [QUIEN[c.etiqueta], c.caso, c.vuelta, Object.entries(c.estados).map(([k, v]) => `${v} con ${k}`).join(", "), `${n(c.p50_ms)} ms`, `${n(c.ultima_ms)} ms`, n(c.mesas_leidas_de_la_base), n(c.max_conexiones)]),
 )}
 
+**Un solo worker y un aviso a mitad** ([\`pruebas/carga/rafaga.py\`](../../../pruebas/carga/rafaga.py), la receta de T-4.30 para agotar el pool): ${rafagas[0].simultaneas} \`GET /op/mesas\` a la vez en un restaurante y ${rafagas[0].vecinas} en el de al lado, ${rafagas[0].vueltas} vueltas.
+
+${tabla(
+  ["Corrida", "Caso", "Restaurante", "Respuestas", "p50", "p95", "La peor"],
+  rafagas.flatMap((f) => ["objetivo", "vecino"].map((q) => [QUIEN[f.fase], f.version_inventada ? "con una versión que nadie tiene" : "sin decir qué espera", q === "objetivo" ? "el de la ráfaga" : "el de al lado", Object.entries(f[q].estados).map(([k, v]) => `${v} con ${k}`).join(", "), `${n(f[q].p50_ms)} ms`, `${n(f[q].p95_ms)} ms`, `${n(f[q].max_ms)} ms`])),
+)}
+
 ## Un cliente en bucle
 
 \`bucle.mjs\`: una persona pide \`GET /op/mesas\` 20 veces por segundo durante 12 s.
@@ -104,6 +133,12 @@ ${tabla(
 )}
 
 Inventar versiones no da una lectura de la base por petición: una foto que empezó a leerse hace menos de 0.25 s sirve para todas (\`PUERTA_VERSION_S\`).
+
+## Mutación → prueba que cae
+
+Cada una cambia una línea del código, corre las pruebas de alrededor y la restaura. ${mutaciones.length} en total, y todas caen; se nombra una de las que caen.
+
+${tabla(["Lado", "Mutación", "Caen", "Una de ellas"], mutaciones.map(([lado, m, caen, prueba]) => [lado, m, caen, prueba]))}
 
 ## Cómo se repite
 

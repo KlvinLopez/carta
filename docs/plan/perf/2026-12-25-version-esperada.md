@@ -67,6 +67,25 @@ El pool de cada worker admite 20 conexiones (`DB_POOL_SIZE` más `DB_MAX_OVERFLO
 | Después | con una versión que nadie tiene | 1 | 264 con 200 | 898 ms | 1,376 ms | 141 | 20 |
 | Después | con una versión que nadie tiene | 2 | 264 con 200 | 1,063 ms | 1,576 ms | 138 | 20 |
 | Después | con una versión que nadie tiene | 3 | 264 con 200 | 842 ms | 2,180 ms | 130 | 20 |
+| Después, con un solo worker | sin decir qué espera | 1 | 264 con 200 | 295 ms | 589 ms | 0 | 13 |
+| Después, con un solo worker | sin decir qué espera | 2 | 264 con 200 | 555 ms | 832 ms | 0 | 13 |
+| Después, con un solo worker | sin decir qué espera | 3 | 264 con 200 | 210 ms | 455 ms | 0 | 13 |
+| Después, con un solo worker | con una versión que nadie tiene | 1 | 264 con 200 | 1,554 ms | 2,117 ms | 81 | 20 |
+| Después, con un solo worker | con una versión que nadie tiene | 2 | 264 con 200 | 1,353 ms | 1,889 ms | 84 | 20 |
+| Después, con un solo worker | con una versión que nadie tiene | 3 | 264 con 200 | 1,347 ms | 1,884 ms | 80 | 20 |
+
+**Un solo worker y un aviso a mitad** ([`pruebas/carga/rafaga.py`](../../../pruebas/carga/rafaga.py), la receta de T-4.30 para agotar el pool): 40 `GET /op/mesas` a la vez en un restaurante y 8 en el de al lado, 16 vueltas.
+
+| Corrida | Caso | Restaurante | Respuestas | p50 | p95 | La peor |
+|---|---|---|---|---|---|---|
+| Antes | sin decir qué espera | el de la ráfaga | 640 con 200 | 322.6 ms | 588.6 ms | 681.3 ms |
+| Antes | sin decir qué espera | el de al lado | 128 con 200 | 328.7 ms | 595.2 ms | 665.6 ms |
+| Antes | con una versión que nadie tiene | el de la ráfaga | 640 con 200 | 318.9 ms | 651.4 ms | 707.6 ms |
+| Antes | con una versión que nadie tiene | el de al lado | 128 con 200 | 332.7 ms | 679.5 ms | 691.8 ms |
+| Después | sin decir qué espera | el de la ráfaga | 640 con 200 | 295.3 ms | 529.2 ms | 579.8 ms |
+| Después | sin decir qué espera | el de al lado | 128 con 200 | 300.4 ms | 573.2 ms | 590.1 ms |
+| Después | con una versión que nadie tiene | el de la ráfaga | 640 con 200 | 382.8 ms | 602.9 ms | 687.1 ms |
+| Después | con una versión que nadie tiene | el de al lado | 128 con 200 | 397.2 ms | 762.8 ms | 767.3 ms |
 
 ## Un cliente en bucle
 
@@ -82,6 +101,66 @@ El pool de cada worker admite 20 conexiones (`DB_POOL_SIZE` más `DB_MAX_OVERFLO
 | Después | con una versión inventada cada vez | 240 con 304 | 10.5 ms | 23.8 ms | 10 ms | 74 |
 
 Inventar versiones no da una lectura de la base por petición: una foto que empezó a leerse hace menos de 0.25 s sirve para todas (`PUERTA_VERSION_S`).
+
+## Mutación → prueba que cae
+
+Cada una cambia una línea del código, corre las pruebas de alrededor y la restaura. 53 en total, y todas caen; se nombra una de las que caen.
+
+| Lado | Mutación | Caen | Una de ellas |
+|---|---|---|---|
+| teléfono | sin tope: repite mientras no coincida | 2 | si la lectura no trae la versión anunciada (cayó en otro worker), repite una vez y no más |
+| teléfono | sin azar | 2 | con azar 0.5 repite a los 375 ms: ni antes de 300 ni todos a la vez |
+| teléfono | «otra vez» gasta la repetición | 1 | «otra vez» no gasta la repetición: la lectura de verdad todavía puede repetirse |
+| teléfono | «otra vez» pierde la versión | 1 | «otra vez» no gasta la repetición: la lectura de verdad todavía puede repetirse |
+| teléfono | un cambio más nuevo no quita la repetición | 2 | si es lo último que se anunció, o el aviso de esa versión llega enseguida, no se lee de más |
+| teléfono | la repetición vieja ocupa el sitio de la nueva | 1 | la repetición de la versión vieja no ocupa el sitio de la nueva que trajo un latido con una lectura en vuelo |
+| teléfono | con lectura en vuelo se queda la versión vieja | 1 | la repetición de la versión vieja no ocupa el sitio de la nueva que espera a la lectura en vuelo |
+| teléfono | la lectura no dice qué espera | 15 | si caen en él las dos lecturas, la comanda se ve y suena en menos de medio segundo |
+| teléfono | tras un fallo se pierde la versión | 1 | si la lectura falla, la que la reintenta sigue esperando la misma versión |
+| teléfono | pintada no avisa al canal | 5 | si trajo algo de antes de lo último que anunció la línea, el canal la repite sola |
+| teléfono | pintada no repite | 4 | si trajo algo de antes de lo último que anunció la línea, el canal la repite sola |
+| teléfono | pintada con la página oculta deja un temporizador | 1 | con la página oculta no deja nada programado: al volver se lee de todos modos |
+| teléfono | comandas sin versión esperada | 6 | si caen en él sólo las comandas, la comanda se ve y suena en menos de medio segundo |
+| teléfono | comandas esperan la anunciada y no la de mesas | 1 | las comandas esperan la versión que trajeron las mesas, no la que anunció la línea |
+| teléfono | no se comprueba que cuadren | 4 | si su copia es de hace un instante, la repetición ya trae la comanda |
+| teléfono | un servidor de antes cuenta como que no cuadra | 1 | con un servidor de antes, que no dice de qué versión son, no se lee de más |
+| teléfono | cuadran con W/ en crudo | 1 | el borde debilita el ETag de las mesas y no la versión de las comandas: siguen siendo la misma |
+| teléfono | se comparte la lectura que no traía la versión | 1 | un aviso que llega con esa lectura en vuelo hace la suya: no gasta la repetición en una que no lo esperaba |
+| teléfono | recargar no dice qué espera | 2 | no pinta algo más viejo que lo que ya se ve, aunque lo conteste el worker atrasado |
+| teléfono | recargar no avisa al canal | 2 | si aun así las comandas las contestó una copia de hace un instante, se repite sola |
+| teléfono | releer no dice qué espera | 1 | dice con qué versión se quedó la pantalla: un worker atrasado no contesta con una más vieja |
+| teléfono | releer no avisa al canal | 1 | si trajo algo de antes de lo último que anunció la línea, el canal la repite sola |
+| teléfono | el comensal no manda la esperada | 2 | si la lectura no trae la versión anunciada (cayó en otro worker), repite una vez y no más |
+| teléfono | http no manda la cabecera | 4 | si caen en él las dos lecturas, la comanda se ve y suena en menos de medio segundo |
+| teléfono | el panel no pasa la esperada | 3 | si caen en él las dos lecturas, la comanda se ve y suena en menos de medio segundo |
+| teléfono | la espera mínima no pasa de la puerta | 1 | tests/unit/test_version_esperada.py::test_el_telefono_espera_para_repetir_mas_que_la_puerta_del_servidor |
+| teléfono | al apagar no se quita la repetición | 3 | con la página oculta no repite |
+| teléfono | se lee con la página oculta o tras detener | 1 | el retroceso entre intentos y la espera del corte masivo no abren nada con la página oculta (c) |
+| servidor | sin puerta: toda copia que no es la esperada va a la base | 13 | test_la_puerta_cuenta_desde_que_empezo_a_leerse_la_copia |
+| servidor | la versión esperada no se mira | 23 | test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base |
+| servidor | puerta de 0.35 s, mayor que la espera del teléfono | 6 | test_el_telefono_espera_para_repetir_mas_que_la_puerta_del_servidor |
+| servidor | puerta por la hora de guardar y no de empezar | 1 | test_una_lectura_en_curso_demasiado_vieja_se_espera_y_despues_se_hace_una_sola |
+| servidor | la espera ajena no mira la versión | 1 | test_una_lectura_en_curso_demasiado_vieja_se_espera_y_despues_se_hace_una_sola |
+| servidor | leer por la versión invalida la memoria | 3 | test_todos_los_que_esperan_la_misma_version_comparten_una_lectura |
+| servidor | se anuncia antes de tener conexión | 2 | test_quien_espera_el_pool_no_se_anuncia_y_no_hace_esperar_a_quien_ya_tiene_conexion |
+| servidor | rechaza con la copia de la memoria | 8 | test_un_aparato_recien_autorizado_entra_tambien_diciendo_que_espera |
+| servidor | una copia que rechaza cuenta como al día | 1 | test_sus_comandas_dicen_de_que_version_son_aunque_la_copia_de_este_worker_no_lo_tenga |
+| servidor | comandas no miran la esperada | 8 | test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base |
+| servidor | comandas no dicen su versión | 14 | test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base |
+| servidor | comandas repiten la esperada en vez de la suya | 8 | test_la_puerta_cuenta_desde_que_empezo_a_leerse_la_copia |
+| servidor | comparar con W/ | 4 | test_la_copia_que_ya_es_la_esperada_no_se_vuelve_a_leer |
+| servidor | cabecera sin comprobar la forma | 17 | test_lo_que_no_tiene_forma_de_version_cuenta_como_si_no_viniera |
+| servidor | cabecera con match en vez de fullmatch | 2 | test_lo_que_no_tiene_forma_de_version_cuenta_como_si_no_viniera |
+| servidor | el piso no pasa la esperada | 4 | test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base |
+| servidor | el comensal no mira la esperada | 4 | test_si_la_copia_no_trae_la_version_anunciada_se_lee_la_base |
+| servidor | una foto vieja pisa a la más nueva | 1 | test_la_lectura_que_empezo_antes_y_termina_al_final_no_pisa_a_la_mas_nueva |
+| servidor | no reintenta la lectura del reparto que falló | 6 | test_si_la_lectura_del_aviso_falla_una_vez_el_cambio_sale_igual |
+| servidor | la reintenta sin fin | 2 | test_si_la_lectura_del_aviso_falla_siempre_hay_un_solo_reintento |
+| servidor | el aviso que llega durante la lectura fallida no estrena su reintento | 1 | test_el_aviso_que_llega_durante_otra_lectura_estrena_su_reintento[la-primera] |
+| servidor | el aviso que llega durante un reintento fallido se pierde | 1 | test_el_aviso_que_llega_durante_otra_lectura_estrena_su_reintento[el-reintento-fallido] |
+| servidor | una lectura buena no olvida el fallo anterior | 1 | test_el_aviso_que_llega_durante_otra_lectura_estrena_su_reintento[el-reintento-bueno] |
+| teléfono | no pinta ni suena si las mesas y las comandas no cuadran | 3 | unas comandas más nuevas que las mesas se ven y suenan a la primera, y una sola vez |
+| teléfono | el latido con otra versión no lee | 6 | si la repetición tampoco la trae, el siguiente latido con esa versión vuelve a leer |
 
 ## Cómo se repite
 
