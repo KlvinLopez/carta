@@ -600,6 +600,27 @@ async def test_la_autorizacion_que_consiguio_mientras_esperaba_el_codigo_tambien
 
 
 @pytest.mark.ac("AC-45.32")
+async def test_recoger_un_codigo_de_aqui_retira_la_que_dio_el_enlace(escena: Escena) -> None:
+    """Las dos son de La Ceiba: el navegador se queda sólo con la del código, y la otra seguía sonando."""
+    e = escena
+    dueno = await e.dueno(e.restaurante)
+    espera = await e.pide_codigo(e.restaurante, dueno)
+    r = await e.canjea(e.restaurante, dueno, espera)
+    a = (await e.aparato()).con_la_cookie(r, e.restaurante)
+    await a.entra(e.marisol)
+    assert (await a.activa()).status_code == 200
+    b = a.con_la_cookie(await e.recoge(espera, galleta(a.valor)), e.restaurante)
+    await b.entra(e.beto)
+    assert (await b.activa()).status_code == 200
+    await b.sale()
+    assert await e.le_suena(b) == [False]
+    # Repetir la entrega con la cookie buena no se retira a sí misma.
+    b = b.con_la_cookie(await e.recoge(espera, galleta(b.valor)), e.restaurante)
+    await b.entra(e.beto)
+    assert await e.le_suena(b) == [True]
+
+
+@pytest.mark.ac("AC-45.32")
 async def test_la_tablet_que_cambia_de_manos_le_suena_a_quien_entro(escena: Escena) -> None:
     tablet = await escena.con_avisos(escena.marisol)
     de_marisol = tablet.token

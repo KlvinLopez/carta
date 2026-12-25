@@ -193,7 +193,8 @@ async def _lleno(sesion: AsyncSession, restaurante_id: UUID) -> bool:
 
 
 async def _retirar_de_otro(sesion: AsyncSession, *aparatos: UUID | None) -> None:
-    """La autorización que el aparato tenía en otro restaurante deja de valer (AC-41.12)."""
+    """La autorización que el aparato tenía en otro restaurante deja de valer (AC-41.12). También la que tenía
+    aquí mismo con otra fila, que sale con el mismo `motivo_baja`: nadie lo lee y no tiene uno propio."""
     for aparato_id in sorted({a for a in aparatos if a is not None}):
         await sesion.execute(
             update(AparatoPersonal)
@@ -520,7 +521,8 @@ async def consultar_codigo(
     no expone nada nuevo, ronda de la maestra, B2). La entrega retira la autorización que el
     aparato tenía en otro restaurante (AC-41.12), en la misma transacción: si nunca la
     recoge, sigue valiendo allá. Son la que tenía al pedir el código y la de `actual`, la cookie que trae
-    ahora, que pudo conseguir mientras esperaba. Cualquier otro caso (sin cookie, vencido, fuera del margen,
+    ahora, que pudo conseguir mientras esperaba, y ésa **también si es de este restaurante** (un enlace): sin
+    su cookie nadie podría callarla con «Salir». Cualquier otro caso (sin cookie, vencido, fuera del margen,
     aparato dado de baja, restaurante apagado): 410 `CODIGO_VENCIDO`, y el aparato pide uno nuevo
     (AC-41.7). Con el restaurante apagado conserva además la autorización que tenía en otro (T-4.47)."""
     vencido = ErrorCarta("CODIGO_VENCIDO", "El código venció; pide uno nuevo.", 410)
@@ -552,7 +554,7 @@ async def consultar_codigo(
         raise vencido
     de_ahora = await _el_que_sustituye(sesion, actual)
     sustituidos: set[UUID | None] = set()
-    if de_ahora is not None and de_ahora.restaurante_id != fila.restaurante_id:
+    if de_ahora is not None and de_ahora.id != fila.aparato_id:
         sustituidos.add(de_ahora.id)
     if fila.entregado_en is None:
         fila.entregado_en = ahora
