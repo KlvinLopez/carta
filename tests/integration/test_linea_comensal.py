@@ -10,6 +10,7 @@ muerto) está en `test_avisos_dos_workers.py`.
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 import time
 import uuid
@@ -27,6 +28,7 @@ from app.services import avisos
 from app.services import sesion as servicio_sesion
 from tests.avisos_pruebas import (
     LineaCruda,
+    Mensaje,
     MesaConfirmada,
     cliente_confirmado,
     con_cookie,
@@ -123,7 +125,7 @@ async def test_cada_aviso_llega_como_cambio_con_la_version_nueva(
         await linea_ana.siguiente()
         await linea_otra.siguiente()
         await _alias(http, beto, "Beto")  # escribe otro miembro de la mesa
-        cambio = await linea_ana.siguiente()
+        cambio = await linea_ana.siguiente(3)  # AC-02.3: el cambio se ve en 3 s o menos
         assert cambio.evento == "cambio"
         assert set(cambio.datos) == {"evento", "etag"}  # sin datos del negocio
         assert cambio.datos["etag"] == await etag_actual(http, ana)
@@ -160,6 +162,30 @@ async def test_un_aviso_que_no_cambia_la_version_no_manda_cambio(
 # ---------------------------------------------------------------------------
 
 
+class _RelojDeLaLinea:
+    """El reloj de la línea en la mano de la prueba (T-4.74). Sólo avanza cuando ella lo dice:
+    cuánto lleva la línea en silencio no depende de lo que tarde la máquina. El servidor sigue
+    durmiendo en tiempo de verdad y mira este reloj cada vez que despierta."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.ahora = 1000.0  # con pasos de octavos de segundo, las restas son exactas
+        self._aparcada = asyncio.Event()
+        flujo = functools.partial(avisos.flujo, reloj=lambda: self.ahora)
+        monkeypatch.setattr(avisos, "flujo", flujo)
+        esperar_de_verdad = avisos.Linea.esperar
+
+        async def esperar_a_la_vista(linea: avisos.Linea, segundos: float) -> None:
+            self._aparcada.set()
+            await esperar_de_verdad(linea, segundos)
+
+        monkeypatch.setattr(avisos.Linea, "esperar", esperar_a_la_vista)
+
+    async def la_linea_vuelve_a_dormir(self) -> None:
+        """Vuelve cuando el servidor ya miró el reloj de ahora, mandó lo que tocaba y se durmió."""
+        self._aparcada.clear()
+        await asyncio.wait_for(self._aparcada.wait(), 10)
+
+
 @pytest.mark.ac("AC-40.3")
 async def test_dos_cambios_seguidos_no_dan_latido_y_el_silencio_si(
     mesa: MesaConfirmada,
@@ -169,25 +195,34 @@ async def test_dos_cambios_seguidos_no_dan_latido_y_el_silencio_si(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(settings, "LINEA_VIDA_S", 60.0)  # que no se cierre a media prueba
+    reloj = _RelojDeLaLinea(monkeypatch)
     token = await entrar(http, mesa.codigo)
     linea = await LineaCruda(token).abrir()
+
+    async def silencio_hasta_el_latido() -> Mensaje:
+        """Un octavo antes de cumplirse el plazo no sale nada; al cumplirse, sale el latido."""
+        reloj.ahora += settings.LINEA_LATIDO_S - 0.125
+        await reloj.la_linea_vuelve_a_dormir()
+        await linea.nada_en(0.1)
+        reloj.ahora += 0.125
+        return await linea.siguiente()
+
     try:
-        ultimo = await linea.siguiente()
-        for i in range(5):  # un cambio cada 0.5 s durante 2.5 s: más que el latido (1 s)
-            await asyncio.sleep(0.5)
+        await linea.siguiente()
+        await reloj.la_linea_vuelve_a_dormir()
+        for i in range(5):  # un cambio cada medio latido: 2.5 latidos sin que salga ninguno
+            reloj.ahora += settings.LINEA_LATIDO_S / 2
             await _alias(http, token, f"Ana {i}")
-            mensaje = await linea.siguiente(2)
+            mensaje = await linea.siguiente()
             assert mensaje.evento == "cambio", mensaje
-            assert mensaje.en - ultimo.en < settings.LINEA_LATIDO_S + 0.4
-            ultimo = mensaje
-        latido = await linea.siguiente(3)
-        assert latido.evento == "latido"
-        assert latido.en - ultimo.en >= settings.LINEA_LATIDO_S - 0.05
+            await reloj.la_linea_vuelve_a_dormir()
+        latido = await silencio_hasta_el_latido()
+        assert latido.evento == "latido", latido
         # Con la decisión 4.2 del ADR-018, el latido lleva la versión vigente.
         assert latido.datos["etag"] == await etag_actual(http, token)
-        siguiente = await linea.siguiente(3)
-        assert siguiente.evento == "latido"
-        assert siguiente.en - latido.en >= settings.LINEA_LATIDO_S - 0.05
+        await reloj.la_linea_vuelve_a_dormir()
+        siguiente = await silencio_hasta_el_latido()
+        assert siguiente.evento == "latido", siguiente
     finally:
         await linea.cerrar()
 

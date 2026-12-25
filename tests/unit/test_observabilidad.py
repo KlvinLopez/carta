@@ -157,7 +157,7 @@ def test_el_evento_no_lleva_ip_cookies_cabeceras_cuerpo_consulta_ni_usuario(
     sentry: TransporteEnMemoria,
 ) -> None:
     construir_app().get(
-        "/ruta/7?alias=Ana&pin=1234",
+        "/ruta/7?alias=Ana&pin=el-pin-de-la-consulta",
         headers={
             "Cookie": "carta_invitado=jwt-secreto; carta_personal=otro-secreto",
             "Authorization": "Bearer token-secreto",
@@ -169,7 +169,15 @@ def test_el_evento_no_lleva_ip_cookies_cabeceras_cuerpo_consulta_ni_usuario(
     [evento] = enviados(sentry)
     assert evento["request"] == {"method": "GET", "url": "/ruta/7"}
     texto = repr(evento)
-    for secreto in ("jwt-secreto", "otro-secreto", "token-secreto", "203.0.113.9", "Ana", "1234"):
+    # Nada que pueda salir al azar en los identificadores y las horas del evento (T-4.74).
+    for secreto in (
+        "jwt-secreto",
+        "otro-secreto",
+        "token-secreto",
+        "203.0.113.9",
+        "Ana",
+        "el-pin-de-la-consulta",
+    ):
         assert secreto not in texto
     for campo in ("user", "breadcrumbs", "extra", "server_name", "modules"):
         assert campo not in evento

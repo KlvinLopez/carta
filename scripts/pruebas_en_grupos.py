@@ -1,7 +1,7 @@
 """La suite del servidor en grupos a la vez, cada uno en su base (T-4.35).
 
     uv run python scripts/pruebas_en_grupos.py                 # la puerta en local
-    uv run python scripts/pruebas_en_grupos.py --cobertura     # como la CI
+    uv run python scripts/pruebas_en_grupos.py --cobertura     # con cobertura, como la CI
 
 Qué hace:
 
@@ -21,6 +21,12 @@ Sale con **0** sólo si todo pasó y la suma cuadra; con **1** ante cualquier ot
 que falla, un grupo que no arranca, que pasa su plazo o que muere por una señal, una base que no
 se pudo crear, un grupo sin pruebas, una prueba que no corrió o una cobertura que no se pudo
 combinar); con **2** por uso incorrecto. No reintenta nada.
+
+**En la CI la suite va en partes**, una por máquina (T-4.74): `--parte K/N` recoge la suite
+entera, corre sólo la parte K de los archivos (con sus grupos, como arriba) y deja `parte.json` en
+su carpeta. `--reunir CARPETA` junta los informes de las N partes y sale con **0** sólo si están
+todas, recogieron lo mismo, ninguna falló, la unión de lo corrido es lo recogido, **por id**, y la
+cobertura sumada se pudo calcular.
 
 Los archivos o carpetas opcionales (`scripts/pruebas_en_grupos.py tests/unit`) acotan la corrida;
 una prueba suelta (`ruta::prueba`) se corre con `uv run pytest`.
@@ -457,11 +463,15 @@ def correr_a_la_vez(raiz: Path, grupos: list[Grupo], con_cobertura: bool, plazo:
 
 def combinar_cobertura(raiz: Path, grupos: list[Grupo], carpeta: Path) -> None:
     """La cobertura de todos los grupos en una sola tabla, completa."""
-    total = carpeta / "cobertura_total"
-    total.unlink(missing_ok=True)
     datos = [str(g.cobertura) for g in grupos if g.cobertura.is_file()]
     if not datos:
         raise Fallo("ningún grupo dejó cobertura")
+    _sumar_cobertura(raiz, datos, carpeta)
+
+
+def _sumar_cobertura(raiz: Path, datos: list[str], carpeta: Path) -> None:
+    total = carpeta / "cobertura_total"
+    total.unlink(missing_ok=True)
     print("\n===== Cobertura combinada =====", flush=True)
     for orden in (
         ["combine", "--keep", "-q", f"--data-file={total}", *datos],
@@ -521,6 +531,81 @@ def guardar_tiempos(destino: Path, grupos: list[Grupo]) -> None:
     destino.write_text(json.dumps(redondeados, indent=1) + "\n", encoding="utf-8")
 
 
+# ---------------------------------------------------------------------------
+# Las partes: una máquina cada una (T-4.74)
+# ---------------------------------------------------------------------------
+
+INFORME_DE_PARTE = "parte.json"
+
+
+def escribir_informe(
+    destino: Path,
+    parte: tuple[int, int],
+    recogidas: list[str],
+    corridas: Counter[str],
+    codigo: int,
+    con_cobertura: bool,
+) -> None:
+    """Lo que `--reunir` necesita saber de esta parte; `recogidas` es la suite **entera**."""
+    informe = {
+        "parte": parte[0],
+        "de": parte[1],
+        "recogidas": recogidas,
+        "corridas": sorted(corridas.elements()),
+        "codigo": codigo,
+        "cobertura": con_cobertura,
+    }
+    destino.write_text(json.dumps(informe), encoding="utf-8")
+
+
+def reunir(partes_en: Path, carpeta: Path, raiz: Path) -> int:
+    """Junta las partes. Cualquier cosa que falte o no cuadre es un 1."""
+    rutas = sorted(partes_en.rglob(INFORME_DE_PARTE))
+    if not rutas:
+        raise Fallo(f"no hay ningún {INFORME_DE_PARTE} en {partes_en}")
+    partes = [json.loads(r.read_text(encoding="utf-8")) for r in rutas]
+    problemas: list[str] = []
+
+    de = partes[0]["de"]
+    llegaron = sorted((p["parte"], p["de"]) for p in partes)
+    if llegaron != [(n, de) for n in range(1, de + 1)]:
+        hay = ", ".join(f"{n}/{total}" for n, total in llegaron)
+        problemas.append(f"las partes no son de la 1 a la {de}, una vez cada una: llegaron {hay}")
+
+    recogidas = Counter(partes[0]["recogidas"])
+    if not recogidas:
+        problemas.append("no se recogió ninguna prueba")
+    if any(Counter(p["recogidas"]) != recogidas for p in partes):
+        problemas.append("las partes no recogieron las mismas pruebas")
+    corridas = sum((Counter(p["corridas"]) for p in partes), Counter())
+    for rotulo, diferencia in (
+        ("faltan {} prueba(s) que se recogieron", recogidas - corridas),
+        ("sobran {} prueba(s) sobre las recogidas", corridas - recogidas),
+    ):
+        if diferencia:
+            cuantas = rotulo.format(sum(diferencia.values()))
+            problemas.append(f"{cuantas}: {_nombres(sorted(diferencia))}")
+    for informe in partes:
+        if informe["codigo"] != 0:
+            problemas.append(f"la parte {informe['parte']} terminó en rojo")
+
+    if any(p["cobertura"] for p in partes):
+        datos = [r.parent / "cobertura_total" for r in rutas]
+        try:
+            if not all(d.is_file() for d in datos):
+                raise Fallo("alguna parte no dejó su cobertura")
+            _sumar_cobertura(raiz, [str(d) for d in datos], carpeta)
+        except Fallo as error:
+            problemas.append(str(error))
+
+    print("\n===== Resumen =====")
+    print(f"Pruebas: recogidas {sum(recogidas.values())} · corridas {sum(corridas.values())}")
+    for problema in problemas:
+        print(f"!! {problema}")
+    print("FALLÓ" if problemas else "Todo en verde.", flush=True)
+    return 1 if problemas else 0
+
+
 def correr(
     opciones: argparse.Namespace,
     carpeta: Path,
@@ -536,6 +621,18 @@ def correr(
     solos = [a for a in archivos if a in EN_SOLITARIO]
     juntos = [a for a in archivos if a not in EN_SOLITARIO]
     tiempos = json.loads(TIEMPOS.read_text(encoding="utf-8")) if TIEMPOS.is_file() else {}
+    suite = ids
+    if opciones.parte:
+        # Cada máquina recoge todo y reparte igual: mismo código, mismos tiempos, mismas partes.
+        numero, de = opciones.parte
+        suyos = repartir(archivos, pesar(raiz, archivos, tiempos), de)[numero - 1]
+        if not suyos:
+            raise Fallo(f"la parte {numero} de {de} no tiene ningún archivo")
+        ids = [i for i in suite if archivo_de(i) in set(suyos)]
+        solos = [a for a in solos if a in suyos]
+        juntos = [a for a in juntos if a in suyos]
+        archivos = suyos
+        print(f"Parte {numero} de {de}: {len(ids)} de {len(suite)} pruebas", flush=True)
     cuantos = min(opciones.grupos, len(juntos))
     reparto = repartir(juntos, pesar(raiz, juntos, tiempos), cuantos) if cuantos else []
     # Un grupo sin archivos lanzaría la suite entera (pasa si los pesos son 0).
@@ -580,8 +677,14 @@ def correr(
     if sum((g.corridas for g in grupos), Counter()) != Counter(ids):
         problemas.append("lo que corrieron los grupos no es lo que pytest recogió")
     resumir(len(ids), grupos, problemas)
-    if problemas or any(g.problemas for g in grupos):
-        return 1
+    codigo = 1 if problemas or any(g.problemas for g in grupos) else 0
+    if opciones.parte:
+        corridas = sum((g.corridas for g in grupos), Counter())
+        escribir_informe(
+            carpeta / INFORME_DE_PARTE, opciones.parte, suite, corridas, codigo, opciones.cobertura
+        )
+    if codigo:
+        return codigo
     if opciones.guardar_tiempos:
         guardar_tiempos(opciones.guardar_tiempos, grupos)
     return 0
@@ -589,6 +692,13 @@ def correr(
 
 def _interrumpir(numero: int, marco: object) -> None:
     raise KeyboardInterrupt
+
+
+def _parte(texto: str) -> tuple[int, int]:
+    numero, _, de = texto.partition("/")
+    if numero.isdigit() and de.isdigit() and 1 <= int(numero) <= int(de):
+        return int(numero), int(de)
+    raise argparse.ArgumentTypeError(f"se esperaba K/N con 1 ≤ K ≤ N, no {texto!r}")
 
 
 def main(
@@ -602,6 +712,8 @@ def main(
     analizador.add_argument("--grupos", type=int, default=GRUPOS, help="grupos a la vez")
     analizador.add_argument("--cobertura", action="store_true", help="medir y combinar")
     analizador.add_argument("--carpeta", type=Path, help="dónde dejar salidas (temporal nueva)")
+    analizador.add_argument("--parte", type=_parte, help="K/N: correr sólo la parte K de N")
+    analizador.add_argument("--reunir", type=Path, help="juntar los informes de las partes")
     analizador.add_argument(
         "--plazo", type=float, help="segundos que puede tardar cada grupo antes de detenerlo"
     )
@@ -613,6 +725,13 @@ def main(
         help="si todo pasa, escribir lo que tardó cada archivo (para el reparto)",
     )
     opciones = analizador.parse_args(argv)
+    if opciones.reunir and (opciones.rutas or opciones.parte):
+        analizador.error("--reunir sólo junta informes: ni rutas ni --parte")
+    if opciones.parte and opciones.rutas:
+        analizador.error("--parte reparte la suite entera: sin rutas")
+    if opciones.parte and opciones.guardar_tiempos:
+        # Una parte sólo sabe lo que tardó la mitad: reescribiría la tabla sin la otra.
+        analizador.error("--guardar-tiempos necesita la suite entera: sin --parte")
     if opciones.grupos < 1:
         analizador.error("--grupos debe ser 1 o más")
     if opciones.plazo is not None and opciones.plazo <= 0:
@@ -629,6 +748,8 @@ def main(
     carpeta = (opciones.carpeta or Path(tempfile.mkdtemp(prefix="carta-pruebas-"))).resolve()
     carpeta.mkdir(parents=True, exist_ok=True)
     try:
+        if opciones.reunir:
+            return reunir(opciones.reunir, carpeta, raiz.resolve())
         return correr(opciones, carpeta, raiz.resolve(), preparar_base)
     except Fallo as error:
         print(f"\n===== Resumen =====\n!! {error}\nFALLÓ", flush=True)
