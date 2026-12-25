@@ -66,6 +66,7 @@ ESPERADO = {
     "/m/Zx9": "c",
     "/m/Zx9/menu": "c",
     "/staff/la-ceiba": "c",
+    "/staff/la-ceiba/app.webmanifest": "c",  # el ícono del personal (T-4.70)
     "/admin": "p",
     "/admin/": "p",
     "/admin/personal": "p",
