@@ -1633,23 +1633,17 @@
       "titulo": "Un respaldo cada hora, y la copia diaria del disco",
       "tiempo": "10 min, y volver una hora después",
       "con": "Navegador",
-      "por_que": "Hoy el respaldo corre una vez al día: si algo se rompe, se pierde hasta un día. Con el horario nuevo, como mucho una hora. La copia del disco es otro camino para volver, más corto.",
+      "por_que": "En staging ya corre cada hora y el primero salió bien. En producción todavía corre una vez al día: si algo se rompe, se pierde hasta un día. Con el horario nuevo, como mucho una hora. La copia del disco es otro camino para volver, más corto.",
       "sirve": "Va antes de {P9} y de {P5}, y enciende el aviso de «dejaron de salir respaldos», que ya está construido.",
       "pasos": [
-        {"parte": "A · Staging"},
+        {"parte": "A · El respaldo de producción"},
+        "[railway.com](https://railway.com) → proyecto **carta** → arriba, el selector en **produccion** → tarjeta **respaldo** → **Deployments**. El último en verde debe ser del 23 de diciembre a las 20:22 o más nuevo. Si es más viejo, no cambies nada y dímelo: esa versión no sabe borrar los de cada hora y se juntarían 720 archivos en un mes.",
         {
-          "t": "[railway.com](https://railway.com) → proyecto **carta** → arriba, el selector en **staging** → tarjeta **respaldo** → **Settings** → **Deploy** → **Cron Schedule**. Borra lo que hay (0 4 * * *) y pega esto.",
+          "t": "Ahí mismo: **Settings** → **Deploy** → **Cron Schedule**. Borra lo que hay (0 4 * * *) y pega esto. En la franja de cambios pendientes pulsa **Details**: debe salir sólo ese cambio. Pulsa **Deploy**.",
           "copia": "0 * * * *"
         },
-        "En la franja de cambios pendientes pulsa **Details**: debe salir sólo ese cambio. Pulsa **Deploy**.",
-        "Pasada la siguiente hora en punto: **Deployments** → el último → **View Logs**. Debe terminar en «respaldo: listo». Si no, pégame lo que dice.",
-        {"parte": "B · Producción, sólo si staging salió bien"},
-        "Selector en **produccion** → **respaldo** → **Deployments**. El último en verde debe ser del 23 de diciembre a las 20:22 o más nuevo. Si es más viejo, no cambies nada y dímelo: esa versión no sabe borrar los de cada hora y se juntarían 720 archivos en un mes.",
-        {
-          "t": "Cambia ahí el horario igual que en staging y pulsa **Deploy**. Pasada la siguiente hora en punto, su último log también debe terminar en «respaldo: listo».",
-          "copia": "0 * * * *"
-        },
-        {"parte": "C · La copia diaria del disco"},
+        "Pasada la siguiente hora en punto: **Deployments** → el último → **View Logs**. Entre las últimas líneas debe decir «respaldo: listo». Que salgan en rojo una de «quantum computer» y dos de «Config file» es normal. Si no dice «listo», pégame lo que dice.",
+        {"parte": "B · La copia diaria del disco"},
         "Selector en **staging** → tarjeta **Postgres** → pestaña **Backups**. Busca los horarios, enciende **Daily** y guarda.",
         "Si no te deja, no subas de plan por esto: cópiame el mensaje.",
         "Si te dejó, haz lo mismo en **produccion**. Railway cobra 0.15 USD por GB al mes por lo que guarda.",
