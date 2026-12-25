@@ -1,0 +1,9 @@
+- sentarse, y la baja se confirma: esperó; 410 SESION_CERRADA
+    sesiones vivas en el que se apagaba: 0 · el pase que tiene: no tenía
+- cambiarse de mesa, y la baja se confirma: esperó; 410 SESION_CERRADA
+    sesiones vivas en el que se apagaba: 0 · el pase que tiene: 200
+    y puede seguir pidiendo ahí: 201
+- cambiarse de mesa, y la baja se deshace: esperó; 200
+    sesiones vivas en el que se apagaba: 1 · el pase que tiene: 200
+trazas: 0 /tmp/claude-0/s/977141685917/scratchpad/api_carta_52271.log
+rc=0

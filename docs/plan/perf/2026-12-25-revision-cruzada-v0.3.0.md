@@ -157,3 +157,69 @@ uv run python c3_volver.py
 
 - El botón Rollback de Railway y lo que hace con las variables: lo describe la guía y no se toca desde aquí.
 - Volver con filas de las migraciones `0021` en adelante: no están en `a4648ab`.
+
+## Cruce 5. Dar de baja un restaurante con todo abierto
+
+```bash
+uv run python c5_baja.py        # todo lo que puede estar a medias, antes, durante y después de reabrir
+uv run python c5_carreras.py    # lo que llega de fuera a mitad de la baja
+```
+
+`test_bajas.py` y `test_bajas_carreras.py` prueban la baja por piezas y dentro del proceso. Aquí se dio de baja uno de los dos restaurantes de la misma dueña, con dos workers y todo esto en marcha a la vez: la línea del personal y la del panel, una llave recién dada, un código de aparato por aprobar, un aparato aprobado sin recoger, un enlace «Usar este teléfono», una importación leyéndose y otra lista, una foto por borrar, una comanda sin servir de una mesa ya liberada y el pase de quien se acababa de ir. Al lado, su otro restaurante y uno de otro dueño, con gente adentro.
+
+| Qué | Con la baja dada | Vuelto a abrir |
+|---|---|---|
+| Líneas del personal y del panel | `fin` con `restaurante_inactivo` a los 0.1 s, y se cierran | Se vuelven a abrir |
+| Líneas del otro restaurante | Siguen: su latido llegó a los 24 s | Siguen |
+| Menú público | 404; el worker que no dio la baja puede servirlo hasta 30 s más (medido: 29.6 s), como dice `bajas.py` | 200 |
+| Escanear una mesa, platillo suelto | 404 | 200 |
+| Personal: mesas, resumen, dar entrada, nombres para el PIN | 403 `APARATO_NO_AUTORIZADO` | 200, con la misma sesión y sin volver a autorizar |
+| Código por aprobar y enlace de un solo uso | 410 | Sirven si no se les pasó su plazo |
+| Aparato aprobado sin recoger | No se probó durante la baja | Se recoge |
+| Panel: leer, precio, foto, QR, PIN, pedidos, pase de la línea | 404 | Todo contesta |
+| Pase del comensal que ya se había ido | 410 | 410; se sienta sin problema en otro restaurante |
+| Importaciones | La que se leía queda `fallido`; la lista se queda | La lista se confirma |
+| Foto por borrar | Su fila no cambia | Igual |
+| El restaurante de otro dueño | Igual que siempre, y ese dueño recibe 404 si intenta reabrir el ajeno | Igual |
+
+A mitad de la baja: quien se sienta con una llave buena espera y recibe 410. Quien **se cambia desde otro restaurante** recibe el mismo 410 y conserva su mesa de antes, donde puede seguir pidiendo; si la baja no llega a confirmarse, el cambio se hace. Este último caso no lo tenía ninguna prueba.
+
+**No encontré nada que se rompa.** Una comanda sin servir de una mesa ya liberada sobrevive a la baja y al volver a abrir el personal la sigue recibiendo sin verla: es el hallazgo 2.
+
+### Qué no se pudo comprobar
+
+- El correo de aviso y el de comprobación: sin `RESEND_API_KEY` la ruta contesta 503 `SIN_CORREO`. Los prueban con un doble `test_bajas.py` y `test_correo_comprobado.py`.
+- La copia del menú en el borde de Cloudflare.
+
+## Cruce 6. Permisos entre las tres audiencias
+
+```bash
+uv run python c6_permisos.py
+```
+
+`test_aislamiento.py` recorre cada ruta con la credencial **buena de otro restaurante**. Aquí se recorrió con las que no son de esa ruta, con dos restaurantes que tienen todas las credenciales que existen.
+
+1. **La matriz.** Las 127 rutas de `/p`, `/op` y `/admin` × 13 credenciales: nadie, comensal, persona sin su aparato, aparato sin persona, quien espera su código, persona con otro aparato del mismo restaurante, persona con el aparato de otro, pase de la línea del panel, cada valor puesto en la cookie de los demás, el pase del comensal y el de la persona como token del dueño, el dueño en la carta y otro dueño. Fuera de las públicas y de la propia, **todas contestaron 401, 403, 404 o 410**, y ninguna tabla cambió (se comparó el contenido de todas menos las de analítica y la de códigos de aparato, y sin contadores de uso).
+2. **La buena con todas las ajenas encima.** 33 lecturas contestan lo mismo con y sin las cookies de otras personas en la misma petición.
+3. **Combinaciones con nombre:**
+
+| Caso | Qué contesta |
+|---|---|
+| Un gerente ve o cambia aparatos, pedidos, línea, baja, permiso del capitán o lo liberado sin pago | 404 en los siete; el restaurante sí lo lee |
+| El pase de la línea de un restaurante en la línea de otro | 401 |
+| El enlace de un solo uso con la dirección de otro restaurante | 410 |
+| Mirarlo desde un teléfono que ya es de otro | 200, y el teléfono sigue siendo del suyo |
+| Ocho teléfonos lo canjean a la vez | Uno entra y siete reciben 410 |
+| El que ganó, sin PIN | 401 |
+| Cambiar el PIN | La sesión abierta y una copia de ella dejan de valer; con el nuevo entra |
+| Dar de baja el aparato y entrar con el PIN bueno | 403 |
+| Un mismo navegador es capitán en un restaurante y comensal en otro | Cada audiencia ve lo suyo |
+| La dueña deja de serlo | Panel 404 y la línea manda `fin` con el pase que ya tenía; el personal sigue |
+
+**No encontré nada que se abra con lo que no le toca.**
+
+### Qué no se pudo comprobar
+
+- Firebase de verdad: en esta máquina el token del dueño lo da el guion (`arranque.py`). Lo prueba `test_auth_admin.py` con llaves propias.
+- El límite por minuto: aquí va apagado a propósito para poder recorrer la matriz.
+

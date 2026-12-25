@@ -68,9 +68,9 @@ def valor(url: str, sql: str, *p: Any) -> Any:
     return asyncio.run(_con(url, lambda c: c.fetchval(sql, *p)))
 
 
-def ejecutar(url: str, sql: str) -> None:
-    """Una o varias sentencias sin parámetros, en una transacción."""
-    asyncio.run(_con(url, lambda c: c.execute(sql)))
+def ejecutar(url: str, sql: str, *p: Any) -> None:
+    """Una sentencia, o varias en una transacción si no llevan parámetros."""
+    asyncio.run(_con(url, lambda c: c.execute(sql, *p)))
 
 
 def base_nueva(sufijo: str, plantilla: str = "template0") -> str:
