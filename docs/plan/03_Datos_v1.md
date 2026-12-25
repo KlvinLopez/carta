@@ -528,7 +528,7 @@ CREATE TABLE suscripcion_personal (        -- el navegador de un aparato autoriz
 ALTER TABLE aparato_personal ADD COLUMN sesion_emitida_en TIMESTAMPTZ;  -- la sesión abierta en él
 ```
 
-**La suscripción es del aparato; la sesión, también.** La fila no dice de quién es: lo dice el aparato, con `ultima_persona_id` y `sesion_emitida_en`, que es la misma hora de emisión que lleva la cookie de esa persona, al microsegundo. Entrar con PIN escribe las dos en la sentencia con que ya anotaba quién entró, tenga o no avisos el aparato; «Salir» vacía la segunda, sólo si sigue siendo la suya.
+**La suscripción es del aparato; la sesión, también.** La fila no dice de quién es: lo dice el aparato, con `ultima_persona_id` y `sesion_emitida_en`, que es la misma hora de emisión que lleva la cookie de esa persona, al microsegundo. Entrar con PIN escribe las dos en la sentencia con que ya anotaba quién entró, tenga o no avisos el aparato; «Salir» vacía la segunda, sólo si la abierta es de esa misma persona, aunque su cookie sea de una entrada anterior; sin cookie, la que haya: la respuesta de «Entrar» pudo perderse con la sesión ya anotada, y nadie más podría cerrarla.
 
 **A quién se le envía se busca en cada envío** (`telefonos_personal.a_quien`, una consulta), y contesta también «¿este aparato recibe?». Todo tiene que cumplirse en ese momento, con la hora de la base:
 
@@ -542,8 +542,8 @@ ALTER TABLE aparato_personal ADD COLUMN sesion_emitida_en TIMESTAMPTZ;  -- la se
 | La suscripción hecha con la `AVISOS_LLAVE` de hoy | Cambiar la llave: hay que activar otra vez |
 
 - **`destino`, `p256dh` y `auth` no salen de aquí** más que para enviar; `app.services.telefonos_personal` es el único módulo que los lee.
-- **Activar toma la fila del aparato** `FOR NO KEY UPDATE` y exige que su sesión abierta sea la de quien pide. Si no lo es (salió mientras la petición viajaba, entró otra persona, o entró antes de esta versión), 409 y no guarda nada. **El orden de los candados:** `personal_restaurante`, `aparato_personal`, `suscripcion_personal`.
-- **`confirmada_hasta` calla sólo a ese aparato,** hasta que haya una comanda que olvidar más nueva. No marca la comanda ni toca a los demás.
+- **Activar toma la fila del aparato** `FOR NO KEY UPDATE` y exige que su sesión abierta sea la de quien pide. Si no lo es (salió mientras la petición viajaba, entró otra persona, o entró antes de esta versión), 409 y no guarda nada. «Quitar» la toma también: sin ella no ve la que otra pestaña está activando y dice que se quitó. **El orden de los candados:** `personal_restaurante`, `aparato_personal`, `suscripcion_personal`, y dos suscripciones, por id (dos aparatos que se cambian su dirección a la vez se abrazaban).
+- **`confirmada_hasta` calla sólo a ese aparato,** hasta que haya una comanda que olvidar más nueva, y sólo mientras siga abierta la sesión que la vio: cuenta si es posterior a `sesion_emitida_en`. No marca la comanda ni toca a los demás.
 - **Volver a una versión anterior y otra vez adelante:** la vieja escribe `ultima_persona_id` y no la otra, y su «Salir» no vacía nada. Queda, como mucho, la sesión de la última entrada con esta versión, que vale hasta 12 horas después de emitida: en ese rato puede sonar un aparato del que ya salieron. Entrar o salir con esta versión lo corrige.
 
 **Avisos:** excepción (§2.4). La columna del aparato tampoco avisa: `tr_aviso_aparato_personal` sólo mira `activo`.
@@ -786,7 +786,7 @@ Sus filas se quitan una a una; la tabla entera, no (`TRUNCATE` no pasa por INV-3
 | `carta_app` | `SELECT, INSERT, UPDATE, DELETE` sobre las tablas; sin `CREATE`, `ALTER`, `DROP`; **sin acceso a `alembic_version`** | la API |
 | `carta_lector` | `SELECT`, **sin** `personal_restaurante.pin_hash`, `usuario.firebase_uid`, `evento_analitica.ip_hash`, `aparato_personal.secreto_hash` y `red_hash`, `codigo_aparato.codigo_hash`, `secreto_hash` e `ip_hash`, `pase_aparato.secreto_hash`, `llave_mesa.cifras_hash` y `token_hash`, `comprobacion_correo.huella` y `huella_buzon`, ni la dirección, las llaves y las huellas de `suscripcion_aviso` y `suscripcion_personal` (permisos por columna) | reportes y el capitán del futuro panel de analítica. La visita, el conteo y los lotes (T-4.28) se leen enteros: no llevan IP, hash ni texto. `evento_analitica.ip_hash` sigue fuera aunque quedó vacío, hasta que la tabla se retire |
 
-Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el esquema. El script es `scripts/usuarios_bd.sql`: lee las contraseñas de variables de entorno (`\getenv`), silencia el log del servidor mientras crea los roles, y se corre dos veces en un servidor nuevo (antes de la primera migración, para que `carta_migrador` sea el dueño; después, para los permisos por tabla y columna). **Y otra vez después de una migración que le añada un bloque** (la `0021`): hasta entonces `carta_lector` lee entera la tabla nueva.
+Una inyección SQL con `carta_app` puede leer o alterar filas, pero no borrar el esquema. El script es `scripts/usuarios_bd.sql`: lee las contraseñas de variables de entorno (`\getenv`), silencia el log del servidor mientras crea los roles, y se corre dos veces en un servidor nuevo (antes de la primera migración, para que `carta_migrador` sea el dueño; después, para los permisos por tabla y columna). **Y otra vez después de una migración que le añada un bloque** (la `0021` y la `0022`): hasta entonces `carta_lector` lee entera la tabla nueva.
 
 ---
 
