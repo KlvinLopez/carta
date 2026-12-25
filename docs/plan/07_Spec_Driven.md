@@ -151,10 +151,10 @@ flowchart TB
 ```
 
 Reglas:
-- **Máximo tres hijas a la vez**, una por carril; nunca dos en el mismo carril.
+- **Una hija por carril**; dos en el mismo sólo si sus archivos no se cruzan. El tope no es un número: es el 95 % del límite semanal de uso (Calvin, 24 de diciembre de 2026; `/orquestar` §0). Si Calvin pide una segunda maestra, el reparto está en `/orquestar`, «Dos maestras a la vez».
 - La maestra **no escribe código**: crea sesiones, vigila (`get_session`, `list_events`), revisa, integra y actualiza el estado. Si una hija se atasca, la maestra le manda el contexto que falta (`send_message`) o la archiva y relanza con un brief corregido.
 - Cada hija arranca con el mismo entorno (hook de sesión incluido), su rama y el prompt `/tarea T-x.y`. No necesita saber que existen las otras. Termina con `/compound` y la etiqueta de resultado de §2.3; después se archiva. **Nunca se reutiliza una sesión hija para otra tarea.**
-- Los PR los abre la maestra con la plantilla, **sólo con permiso explícito de Calvin** en cada ola; la integración sigue el orden de dependencias de 04.
+- Los PR los abre y los fusiona a `master` la maestra, con la plantilla y con las pruebas en verde, sin preguntar cada vez (Calvin, 24 de diciembre de 2026; §9); el de `VERSION`, sólo Calvin. La integración sigue el orden de dependencias de 04.
 - Cada hija consume cuota de uso; una ola de tres tareas medianas son unas 6–12 h de agente. La maestra reporta al final de cada ola: qué se integró, qué quedó bloqueado y qué aprendimos.
 
 ---
