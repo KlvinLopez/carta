@@ -2084,6 +2084,50 @@ Y dos rojos que no eran de Carta: el trabajo de WebKit murió en el paso que ins
 **Verificar:** `npm --prefix frontend test && npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.76 --estricto`; `node frontend/scripts/verificar-textos.mjs`.
 **Marcha atrás:** volver a la versión anterior; no toca la base ni lo guardado en el teléfono.
 
+### T-4.77 — La guía del día de v0.3.0 dice lo que falta
+**Depende de:** el PR de la maestra A que trae `deploy/README.md` §3.8 (T-4.72) y la revisión cruzada (T-4.73) · **Carril:** documentos (`deploy/README.md` §3 y §4) · **Modelo:** la escribe la maestra B; después la recorre alguien que no la escribió (Sonnet `high`) · **Cuándo:** antes de v0.3.0
+**Criterios:** ninguno (sólo documentos)
+
+**Problema.** La revisión cruzada (`docs/plan/perf/2026-12-25-revision-cruzada-v0.3.0.md`, hallazgos 1 y 3 y cruce 3) encontró tres cosas que Calvin necesita ese día y la guía no dice.
+
+**Entregable:**
+1. **Cuánto esperar antes de aprobar.** §3.8 ya lo dice con su consulta. Se comprueba contra el código de `v0.2.0` desde cuándo cuenta el reloj que cierra una mesa (el último movimiento o la última mesa) y cada cuánto corre, y se corrige sólo si la cuenta no cuadra.
+2. **Qué decir a los restaurantes, en llano:** si a alguien le sale «Algo salió mal» al escanear, que cierre la pestaña y escanee otra vez. Le pasa a quien ya usó la versión anterior en ese teléfono y tiene la red lenta; también después de una vuelta a `v0.2.0` y de regreso.
+3. **Durante una vuelta a `v0.2.0` nadie vigila los respaldos ni las comandas sin atender:** esos avisos nacieron después. La guía dice qué mirar a mano y cada cuánto.
+
+**Fuera de alcance:** el registro de decisiones y su paso P5 (los toca la maestra A), y `deploy/README.md` §8 (T-4.37).
+**Verificar:** `uv run pytest tests/unit/test_guia_recuperacion.py tests/unit/test_despliegue.py`; cada texto de pantalla que se cite existe en `frontend/src/`; un revisor aparte recorre los pasos con un caso concreto y busca dónde tocaría producción sin querer.
+**Marcha atrás:** revertir el commit.
+
+### T-4.78 — Las rondas de mesas ya cerradas dejan de viajar a cada teléfono
+**Depende de:** nada · **Carril:** servidor (`app/services/comanda.py` y sus pruebas) · **Modelo:** Sonnet `high`; una lente adversarial en Opus `xhigh`, porque toca la lectura que comparten todas las pantallas del personal · **Cuándo:** antes de v0.3.0. Sale de `master`; T-4.61 también toca este archivo y se acomoda después
+**Criterios:** AC-13.1
+
+**Problema.** `GET /op/comandas` y su gemela del panel devuelven todas las comandas `abierta` y `atendida` del restaurante, también las de mesas que ya se cerraron. Ninguna pantalla las enseña (`frontend/src/personal/estado.ts`, `pendientesDe`) y viajan enteras en cada cambio del piso. Toda ronda que mandó `v0.2.0` está así, porque esa versión no tenía app del personal, y en `v0.3.0` liberar una mesa con una ronda sin servir deja otra. Medido en T-4.73: 1,002 rondas son 1,651 KB por lectura, sin comprimir.
+
+**Entregable:**
+1. **Las pendientes son las de una sesión viva** (`ESTADOS_VIVOS`), por los dos caminos que las leen: la foto del piso (`_SQL_PENDIENTES`) y `comandas_pendientes`. Con `?estado=abierta` y `?estado=atendida`, igual. `?estado=servida` y `?estado=cancelada` son historial y no cambian.
+2. **Ninguna fila se toca** (regla dura 8): ni se borra ni cambia de estado. Qué estado final le toca a una ronda que nadie sirvió no se decide aquí. Atender y servir por id una comanda de una mesa cerrada responde lo mismo que hoy.
+3. **La versión del piso** deja de contar lo que ya no se sirve: con dos restaurantes iguales salvo por esas rondas viejas, el cuerpo y el `ETag` de `GET /op/comandas` son los mismos. Cerrar una mesa sigue cambiando la versión.
+4. **Las consultas no se encarecen:** el mismo número de sentencias por foto (`test_sentencias_del_piso.py`) y un `EXPLAIN (ANALYZE, BUFFERS)` con 1,000 rondas viejas y 10 mesas vivas, antes y después, en la fila de 04 §11. Sin índice ni migración nuevos; si hiciera falta uno, cierra BLOQUEADA.
+5. **Los textos que hoy dicen lo contrario** se corrigen: el encabezado y los comentarios de `comanda.py`, `docs/mvp/04_API_Spec.md` (`GET /op/comandas`) y `docs/plan/02_Arquitectura_v1.md` §5.2. El PRD no cambia: AC-13.1 habla de la Vista de Comandas, que nunca las enseñó.
+
+**Pruebas primero,** cada una vista en rojo con el código de hoy: una mesa viva y una cerrada, las dos con una ronda `abierta` y otra `atendida`, en `/op` y en el panel; una mesa reutilizada, donde sólo sale lo del grupo de ahora; las tres fases vivas en que puede quedar una ronda sin servir (activa, cuenta cerrada, pagada); lo mismo con la memoria del piso encendida y al liberar. `_cerrada_con_pendiente` (`test_sentencias_del_piso.py`) afirma lo contrario: di qué más comprobaba y dónde queda. Mutaciones: quitar el filtro en cada camino, y cambiar `ESTADOS_VIVOS` por sólo `activa`.
+**Fuera de alcance:** `app/services/ciclo.py`, `app/services/alertas.py` (G1 ya cuenta sólo mesas vivas), `app/api/operacion/`, `migrations/`, el contrato y el frontend.
+**Verificar:** `uv run pytest tests/integration/test_sentencias_del_piso.py tests/integration/test_contenido_del_piso.py tests/integration/test_memoria_del_piso.py tests/integration/test_admin_pedidos_acciones.py tests/integration/test_linea_personal.py`; puerta de calidad; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.78 --estricto`.
+**Marcha atrás:** volver a la versión anterior; la base no cambia.
+
+### T-4.79 — Cambiar logo y dirección no se cruza con otro restaurante
+**Depende de:** nada · **Carril:** servidor (`app/services/operadores.py`, `actualizar_restaurante`, y su prueba) · **Modelo:** Opus `xhigh` (candados) · **Cuándo:** después de v0.3.0
+**Criterios:** ninguno nuevo; no cambia lo que se ve
+
+**Problema.** El logo es una dirección que se copia y se pega, así que puede ser la foto de otro restaurante. Al quitarlo, `fotos_sin_uso.dejar_logo` anota el archivo a nombre de su dueño y la llave foránea pide la fila del otro `restaurante`. Si la misma petición cambia la dirección (`slug`, única), la fila propia ya está tomada completa. Dos restaurantes que tienen el logo del otro y hacen las dos cosas en el mismo instante se esperan entre sí, y uno recibe 500. Reproducido 5 de 5 en T-4.73 (`c4_logo.py`); no queda nada a medias. Hoy sólo se llega por la API: el panel no deja cambiar la dirección en Ajustes.
+
+**Entregable:** los dos guardan, o el segundo recibe un error del contrato; nunca 500. Dos caminos, y la fila de 04 §11 dice por qué se eligió: tomar las dos filas por id antes de escribir (el logo que se deja se lee antes del candado y se vuelve a comprobar después), o repetir una vez la transacción ante un 40P01, como `orden.bloquear_para_pedir`. Se respeta el orden `restaurante` → `ajuste_restaurante` → `foto_por_borrar` (T-4.55) y la fila de `restaurante` sigue tomándose `FOR NO KEY UPDATE` (T-4.49).
+**Pruebas primero:** el caso de `c4_logo.py` con dos conexiones y el momento fijado, comprobando que de verdad se cruzaron; los tres casos que hoy no se abrazan siguen igual (sin cambio de dirección, un logo propio, un logo de fuera).
+**Verificar:** `uv run pytest tests/integration/ -k "restaurante or logo or foto"`; puerta de calidad.
+**Marcha atrás:** volver a la versión anterior; la base no cambia.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
