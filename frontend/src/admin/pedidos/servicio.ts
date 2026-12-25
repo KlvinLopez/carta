@@ -143,7 +143,7 @@ export function crearServicioPedidos(api: ClienteHttp, rid: string, opciones: Op
 
   async function leida<T>(ruta: string, valido: (v: unknown) => v is T, etag: string | null, signal?: AbortSignal, esperada?: string | null): Promise<Leida<T>> {
     // Como las del comensal y del personal. Sin plazo, una que nadie contesta deja al canal esperándola: ni otra lectura
-    // ni otra línea hasta que la persona vuelva a abrir la página (T-4.89).
+    // ni otra línea hasta ocultar la página y volver (T-4.89).
     const r: LecturaConVersion<unknown> = await conPlazo((corte) => api.leerConVersion(ruta, { etag, signal: corte, esperada }), signal);
     if (r.sinCambios) return r;
     if (!valido(r.datos)) throw invalida();

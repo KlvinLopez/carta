@@ -212,13 +212,14 @@ sequenceDiagram
 | Qué | Cuándo | Por qué |
 |---|---|---|
 | Latido | Sólo tras 25 s sin ningún mensaje por la línea; cualquier mensaje reinicia la cuenta | Cloudflare corta a los 125 s sin datos (524) y Railway a los 5 min [fuente externa, informe §6]. No comprueba que la persona siga ahí |
+| Línea callada | 40 s sin ningún mensaje [supuesto: el latido más 15 s] | El teléfono la da por caída, espera al azar dentro de la ventana del `hola`, lee y abre otra (AC-40.13, T-4.89). El contrato publica los 25 s del latido y dos pruebas atan los dos números. El peor caso para ver un cambio es 40 s más la ventana: ≈ 45 s hasta 250 líneas por worker y ≈ 60 s con 1,000 ([medido en local](perf/2026-12-25-linea-callada.md)) |
 | Versión en el latido | Si la medición de T-3.20/T-3.21 lo confirma (regla del ADR-018, decisión 4.2) | El teléfono detecta que se quedó atrás sin preguntar; entonces el respaldo fijo desaparece mientras la línea vive |
 | Respaldo | Una pregunta al reconectar, al volver a primer plano o a la red; mientras la línea vive, como mucho una cada 60 s sin aviso (o ninguna con 4.2) | Por si un aviso se perdió (escucha caída, teléfono desconectado) |
 | Reconexión | Cada 10 min ± 20 %, con `retry: 3000` | Railway corta toda petición a los 15 min [fuente externa]. El `hola` con versión la abarata |
 | Relojes del ciclo | En el teléfono, con la hora de la última acción | Estatus verde/amarillo/rojo, recordatorio y minutos (AC-30.6, 30.7, AC-40.9) |
 
 5. **Segundo plano.** Con la página oculta o el teléfono bloqueado no hay línea ni preguntas; al volver, reconecta y se pone al día (AC-40.6). El push sólo avisa de comandas sin atender: al personal en turno a los 10 minutos y al dueño a los 25 (ADR-025 §10, T-4.59 a T-4.61, T-4.70 y T-4.71).
-6. **Modo degradado** (AC-40.5): si la línea no conecta en 3 intentos o el navegador la cierra, el teléfono pregunta según la fase de la mesa y reintenta la línea cada 60 s:
+6. **Modo degradado** (AC-40.5): si la línea no conecta en 3 intentos, se calla tres veces seguidas o el navegador la cierra, el teléfono pregunta según la fase de la mesa y reintenta la línea cada 60 s. Tras un silencio no le basta el `hola` para dejar de preguntar: espera a que la línea diga algo más (T-4.89):
 
 | Pantalla | Fase | Intervalo |
 |---|---|---|
