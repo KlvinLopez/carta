@@ -136,7 +136,3 @@ def test_una_pasada_con_cookie_que_la_puerta_rechazo_no_vale(
     respuesta = {"status": estado, "content": {"text": texto}}
     informe.write_text(json.dumps({"log": {"entries": [{"response": respuesta}]}}), "utf-8")
     assert pc.sin_rechazos_de_la_puerta(informe) is vale
-
-
-def test_roto_a_proposito_en_la_parte_1() -> None:
-    assert False, "T-4.74: roto a proposito"

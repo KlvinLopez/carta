@@ -14,3 +14,7 @@ def test_los_motivos_que_se_escriben_son_los_que_publica_el_contrato() -> None:
     publicados = set(get_args(LlamadaOp.model_fields["motivo"].annotation))
     assert publicados == set(llamadas.MOTIVOS)
     assert len(llamadas.MOTIVOS) == len(set(llamadas.MOTIVOS))
+
+
+def test_roto_a_proposito_en_la_parte_2() -> None:
+    assert False, "T-4.74: roto a proposito"
