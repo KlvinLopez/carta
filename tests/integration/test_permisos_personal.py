@@ -46,14 +46,17 @@ from app.db.models import (
     RolOperador,
     Usuario,
 )
+from app.main import app
 from app.services import avisos, comanda, permisos
 from app.services import sesion as servicio_sesion
+from app.services.telefonos_dueno import obtener_mensajero
 from tests.auth_pruebas import cabecera_de as cabecera_operador_de
 from tests.bd_pruebas import alembic, base_desechable
 from tests.conftest import Fabrica
 from tests.integration.test_auth_admin import rutas_api
 from tests.op_mesa_pruebas import Ceiba, ceiba, codigo
 from tests.personal_pruebas import cabecera_de, fijar_permiso, token_de
+from tests.push_pruebas import Navegador, ServicioFalso
 
 __all__ = ["ceiba"]
 
@@ -86,8 +89,11 @@ TABLA_SPEC_001: dict[str, tuple[bool, bool]] = {
 ROLES = ("mesero", "capitan")
 
 PUBLICA = "pública"  # sin cookie de la persona, con aparato (entrar, lista de nombres, salir)
-# T-3.27 y T-4.64: las únicas sin aparato autorizado (es lo que vienen a conseguir, ADR-019 punto 2).
+# T-3.27 y T-4.64: sin aparato autorizado (es lo que vienen a conseguir, ADR-019 punto 2).
 CODIGO_APARATO = "código del aparato"
+# T-4.70: el worker acusa un aviso también con la sesión terminada; quién lo enseñó va firmado dentro.
+ACUSE = "acuse de un aviso"
+SIN_APARATO_NI_PERSONA = (CODIGO_APARATO, ACUSE)
 PERSONAL = "personal"  # todo el personal: no está en la tabla de §5
 
 # (método, ruta bajo /op) → permiso de §5, `PERSONAL` o `PUBLICA`. Lista cerrada.
@@ -129,10 +135,22 @@ CLASIFICACION: dict[tuple[str, str], str] = {
     # «Dar entrada» (T-4.23, Spec 004): todo el personal, como «Todo bien» (no está en la tabla
     # de la Spec 001 §5); quien está en la sala da la llave (AC-42.4, AC-42.10).
     ("POST", "/mesas/{mesa_id}/dar-entrada"): PERSONAL,
+    # Los avisos de este aparato (T-4.70): los activa quien esté en él, sea mesero o capitán.
+    ("POST", "/avisos/este"): PERSONAL,
+    ("POST", "/avisos/activar"): PERSONAL,
+    ("POST", "/avisos/prueba"): PERSONAL,
+    ("POST", "/avisos/quitar"): PERSONAL,
+    ("POST", "/avisos/acuse"): ACUSE,
 }
 
 # Las que la prueba HTTP no recorre: la línea es un flujo (sus reglas, en `test_op_linea.py`).
 NO_POR_HTTP = {("GET", "/eventos")}
+# Contestan otra cosa que 200 con una cookie que no pasó por el PIN (`cabecera_de`): el aparato no tiene su
+# sesión abierta ni avisos activados. El recorrido entero, en `test_avisos_personal.py`.
+SIN_AVISOS = {
+    "/avisos/activar": (409, "AVISOS_PIDEN_TU_PIN"),
+    "/avisos/prueba": (409, "AVISOS_SIN_ACTIVAR"),
+}
 
 
 def _dependencias(dependant: Any) -> list[Any]:
@@ -180,6 +198,8 @@ def _cuerpo(ruta: str) -> dict[str, Any] | None:
         return {"sesion_id": SESION_X, "destino_miembro_id": SESION_X}
     if ruta.startswith(("/mesas/{mesa_id}/", "/miembros/", "/items/")):
         return {"sesion_id": SESION_X}
+    if ruta.startswith("/avisos/"):
+        return Navegador.nuevo().datos if ruta.endswith("/activar") else {}
     return None
 
 
@@ -222,8 +242,8 @@ def test_toda_ruta_de_op_esta_clasificada() -> None:
     assert set(vistas) == set(CLASIFICACION), "ruta de /op sin clasificar o que ya no existe"
     for clave, (declarados, con_cookie, con_aparato) in vistas.items():
         esperado = CLASIFICACION[clave]
-        assert con_aparato is (esperado != CODIGO_APARATO), clave
-        if esperado == CODIGO_APARATO:
+        assert con_aparato is (esperado not in SIN_APARATO_NI_PERSONA), clave
+        if esperado in SIN_APARATO_NI_PERSONA:
             assert (declarados, con_cookie) == (set(), False), clave
         elif esperado == PUBLICA:
             assert (declarados, con_cookie) == (set(), False), clave
@@ -241,7 +261,7 @@ def test_toda_ruta_de_op_esta_clasificada() -> None:
 CASOS = [
     (metodo, ruta, rol)
     for (metodo, ruta), clase in CLASIFICACION.items()
-    if clase not in (PUBLICA, CODIGO_APARATO) and (metodo, ruta) not in NO_POR_HTTP
+    if clase not in (PUBLICA, *SIN_APARATO_NI_PERSONA) and (metodo, ruta) not in NO_POR_HTTP
     for rol in ROLES
 ]
 
@@ -256,6 +276,7 @@ async def test_cada_ruta_de_op_obedece_la_tabla_de_la_spec(
     sesion: AsyncSession,
     restaurante: Restaurante,
     fabrica_personal: Fabrica,
+    monkeypatch: pytest.MonkeyPatch,
     metodo: str,
     ruta: str,
     rol: str,
@@ -263,6 +284,9 @@ async def test_cada_ruta_de_op_obedece_la_tabla_de_la_spec(
     """Con el restaurante recién creado (los valores de §5, AC-36.4) y con la fila invertida
     en la base: sin permiso, el mismo 404 que una ruta que no existe; con él, la ruta sigue
     (422 por el id sin forma, o 200)."""
+    push = ServicioFalso()
+    mensajero = push.mensajero()
+    monkeypatch.setitem(app.dependency_overrides, obtener_mensajero, lambda: mensajero)
     persona = await fabrica_personal(restaurante, rol=rol)
     cabecera = await cabecera_de(sesion, persona)
     inexistente = await _ruta_inexistente(cliente, cabecera)
@@ -273,7 +297,10 @@ async def test_cada_ruta_de_op_obedece_la_tabla_de_la_spec(
 
     async def comprobar(permitido: bool) -> None:
         respuesta = await _pedir(cliente, metodo, url, cabecera, cuerpo)
-        if permitido:
+        if permitido and ruta in SIN_AVISOS:
+            dijo = (respuesta.status_code, respuesta.json()["error"]["codigo"])
+            assert dijo == SIN_AVISOS[ruta] and push.llegaron == []
+        elif permitido:
             assert respuesta.status_code == (422 if tiene_id else 200), respuesta.text
         else:
             assert respuesta.status_code == 404, respuesta.text
@@ -1201,8 +1228,11 @@ CLASIFICACION_DUENO: dict[tuple[str, str], str] = {
         (metodo, f"/pedidos{ruta}"): clase
         for (metodo, ruta), clase in CLASIFICACION.items()
         if metodo == "POST"
-        and clase not in (PUBLICA, CODIGO_APARATO)
+        and clase not in (PUBLICA, *SIN_APARATO_NI_PERSONA)
         and ruta not in {"/salir", "/platillos/{platillo_id}/disponible"}
+        # Los avisos de un aparato no tienen gemela (T-4.70): el dueño no opera desde un aparato autorizado y
+        # tiene los de sus teléfonos en `/admin/avisos`.
+        and not ruta.startswith("/avisos/")
     },
 }
 

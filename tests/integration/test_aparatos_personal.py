@@ -72,7 +72,7 @@ from tests.ciclo_pruebas import mesa_con_ronda
 from tests.conftest import Fabrica
 from tests.huella_pruebas import huella
 from tests.integration.test_auth_admin import rutas_api
-from tests.integration.test_permisos_personal import CLASIFICACION, CODIGO_APARATO
+from tests.integration.test_permisos_personal import CLASIFICACION, SIN_APARATO_NI_PERSONA
 from tests.personal_pruebas import (
     alguien_espera_un_candado,
     aparato_del_valor,
@@ -184,7 +184,7 @@ def _rutas_op() -> list[tuple[str, str]]:
         if not ruta.startswith(OP + "/"):
             continue
         for metodo in sorted(api.methods):
-            if CLASIFICACION.get((metodo, ruta.removeprefix(OP))) != CODIGO_APARATO:
+            if CLASIFICACION.get((metodo, ruta.removeprefix(OP))) not in SIN_APARATO_NI_PERSONA:
                 rutas.append((metodo, ruta.removeprefix(OP)))
     return sorted(rutas)
 
@@ -203,13 +203,13 @@ ESTADOS = (
 
 def test_la_lista_de_rutas_sale_de_la_app() -> None:
     """La parametrización no es una lista a mano: toda ruta de `/op` de `CLASIFICACION` (que
-    `test_toda_ruta_de_op_esta_clasificada` ata a la app) salvo las del código del aparato, y
-    todas dependen de `aparato_autorizado` antes que de nada más."""
-    esperadas = {c for c, clase in CLASIFICACION.items() if clase != CODIGO_APARATO}
+    `test_toda_ruta_de_op_esta_clasificada` ata a la app) salvo las del código del aparato
+    y el acuse de un aviso, y todas dependen de `aparato_autorizado` antes que de nada más."""
+    esperadas = {c for c, clase in CLASIFICACION.items() if clase not in SIN_APARATO_NI_PERSONA}
     assert set(RUTAS_CON_APARATO) == esperadas
     assert len(RUTAS_CON_APARATO) >= 28  # T-4.26 retiró aprobar y rechazar una solicitud
-    for ruta, _api, heredadas in rutas_api():
-        if ruta.startswith(OP + "/") and "/aparatos/" not in ruta:
+    for ruta, api, heredadas in rutas_api():
+        if any((metodo, ruta.removeprefix(OP)) in esperadas for metodo in api.methods):
             assert heredadas and heredadas[0].dependency is aparato_autorizado, ruta
 
 
