@@ -63,6 +63,14 @@ const reloj = () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 };
+/**
+ * Toca «Activar» y espera a que la activación salga. La huella de la cuenta se calcula de verdad, fuera del reloj de la
+ * prueba: adelantarlo antes de eso no adelanta nada, y con la máquina cargada la prueba salía en rojo.
+ */
+const tocarActivar = async (u: ReturnType<typeof reloj>, sim: ReturnType<typeof montar>['sim']) => {
+  await u.click(await activar());
+  await vi.waitFor(() => expect(sim.servicio.activar).toHaveBeenCalled(), { timeout: 5000 });
+};
 
 describe('el servicio simulado', () => {
   it('contesta con las formas del contrato', async () => {
@@ -137,7 +145,7 @@ describe('activar en este Android', () => {
     const { sim } = montar();
     sim.servicio.este.mockResolvedValue({ conectado: false, telefono_id: null });
 
-    await u.click(await activar());
+    await tocarActivar(u, sim);
     await screen.findByText('Esperando a que tu teléfono confirme…');
     await act(() => vi.advanceTimersByTimeAsync(CADA_CUANTO_MIRA_MS * 2));
     expect(screen.queryByText(/Activado/)).not.toBeInTheDocument();
@@ -157,7 +165,7 @@ describe('activar en este Android', () => {
     const { sim } = montar();
     sim.servicio.este.mockResolvedValue({ conectado: false, telefono_id: null });
 
-    await u.click(await activar());
+    await tocarActivar(u, sim);
     await screen.findByText('Esperando a que tu teléfono confirme…');
     await act(() => vi.advanceTimersByTimeAsync(PARA_CONFIRMAR_MS + CADA_CUANTO_MIRA_MS));
 
@@ -171,7 +179,7 @@ describe('activar en este Android', () => {
     sim.servicio.activar.mockRejectedValue(sinRed());
     sim.servicio.este.mockResolvedValue({ conectado: true, telefono_id: telefono().id });
 
-    await u.click(await activar());
+    await tocarActivar(u, sim);
     await act(() => vi.advanceTimersByTimeAsync(CADA_CUANTO_MIRA_MS));
 
     expect(await screen.findByText(/Activado\./)).toBeInTheDocument();
@@ -385,7 +393,7 @@ describe('lo que no se sabe no se dice como hecho', () => {
     const { sim } = montar();
     sim.servicio.este.mockRejectedValue(sinRed());
 
-    await u.click(await activar());
+    await tocarActivar(u, sim);
     await screen.findByText('Esperando a que tu teléfono confirme…');
     await act(() => vi.advanceTimersByTimeAsync(PARA_CONFIRMAR_MS));
 
@@ -399,7 +407,7 @@ describe('lo que no se sabe no se dice como hecho', () => {
     const { sim } = montar();
     sim.servicio.este.mockImplementation(() => new Promise(() => undefined));
 
-    await u.click(await activar());
+    await tocarActivar(u, sim);
     await screen.findByText('Esperando a que tu teléfono confirme…');
     await act(() => vi.advanceTimersByTimeAsync(28_000));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -416,7 +424,7 @@ describe('lo que no se sabe no se dice como hecho', () => {
     sim.servicio.activar.mockRejectedValue(new ErrorApi(503, 'SERVICIO_OCUPADO', 'ocupado'));
     sim.servicio.este.mockResolvedValue({ conectado: true, telefono_id: telefono().id });
 
-    await u.click(await activar());
+    await tocarActivar(u, sim);
     await act(() => vi.advanceTimersByTimeAsync(CADA_CUANTO_MIRA_MS));
 
     expect(await screen.findByText(/Activado\./)).toBeInTheDocument();
@@ -463,9 +471,9 @@ describe('lo que no se sabe no se dice como hecho', () => {
   // @ac AC-45.24
   it('el «Activado» se va cuando el teléfono se quita', async () => {
     const u = reloj();
-    const { siguiente } = montar();
+    const { sim, siguiente } = montar();
     siguiente.como = { estado: 'te-avisa', telefonoId: telefono().id };
-    await u.click(await activar());
+    await tocarActivar(u, sim);
     await act(() => vi.advanceTimersByTimeAsync(CADA_CUANTO_MIRA_MS));
     await screen.findByText(/Activado\./);
 
