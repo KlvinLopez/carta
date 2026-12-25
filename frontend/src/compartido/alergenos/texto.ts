@@ -120,6 +120,15 @@ function frasesEn(indice: Indice, t: Palabra[], i: number, sigue = pegada): Map<
   return halladas;
 }
 
+/** Con una de éstas en su frase, «leche de coco» ya no quita la leche: «leche de coco, almendra o entera». */
+const OTRA_LECHE = ['entera', 'deslactosada', 'descremada', 'semidescremada', 'light', 'normal', 'regular'].flatMap(conPlural);
+
+function excepcionesDe(t: Palabra[]): (i: number) => Map<string, number> {
+  const deVaca = (i: number) => t[i]!.llana === 'vaca' && t[i - 1]?.llana === 'de';
+  const frases = new Set(t.filter((p, i) => OTRA_LECHE.includes(p.llana) || deVaca(i)).map((p) => p.frase));
+  return (i) => (/^leches?$/.test(t[i]!.llana) && frases.has(t[i]!.frase) ? new Map() : frasesEn(NO_MARCAN, t, i));
+}
+
 // ── Lo que el texto niega (regla 3) ───────────────────────────────────────────────────────────────────
 
 /** Se puede pedir así, no es así: si el texto trae una de éstas en cualquier parte, no niega nada. */
@@ -131,8 +140,11 @@ const OPCION = new RegExp(
   ].join('|')})`,
 );
 const CON_COSTO = /\+\s*[$\d]/;
-/** En la misma frase, éstas cambian lo que dice «sin»: «no hay pizza sin queso». */
-const DUDA = ['no', 'nunca', 'jamas', 'tampoco', 'si', 'nadie'];
+/** En la misma frase, éstas cambian lo que dice «sin»: «no hay pizza sin queso», «los lunes sin queso». */
+const DUDA = [
+  'no', 'nunca', 'jamas', 'tampoco', 'si', 'nadie', 'hoy', 'para',
+  'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'sabados', 'domingo', 'domingos',
+];
 const NINGUNO = /^ningun[oa]?$/;
 /** «Con o sin», «con/sin», «uno con y otro sin»: un «con» que no va seguido de lo que lleva. */
 const conSuelto = (sigue: Palabra | undefined): boolean => !sigue || !/^\s+(?:\p{N}|$)/u.test(sigue.entre) || /^(?:[yeou]|bien)$/.test(sigue.llana);
@@ -145,14 +157,10 @@ const MEDIDA = /^(?:nada|trazas|tipo)$/;
 const VERBO = /^(?!azucar$).*[aei]r(?:nos|se|l[aeo]s?)?$/;
 /** Lo que se niega con «libre de» aunque no abra su trozo: «barra libre de mariscos» no quita nada. */
 const LIBRE_DE = /^(?:gluten|lacteos?|lactosa)$/;
-/** El queso con su apellido es un solo alimento. «Sin queso mantequilla» son dos. */
-const APELLIDOS: Record<string, string[]> = {
-  queso: palabrasDe(
-    'panela requesón mozzarella mozarella mozzarela mozarela parmesano manchego cotija asadero cheddar gouda ricotta mascarpone feta brie ' +
-      'provolone burrata roquefort gorgonzola crema',
-  ),
-  crema: ['chantilly'],
-};
+/** Una parte no es el alimento: un omelette sin yema lleva claras. */
+const SOLO_UNA_PARTE = /^(?:yema|clara)s?$/;
+/** Lo único que puede ir pegado detrás de lo negado. Otra cosa lo recorta: «sin leche condensada», «sin queso encima». */
+const TRAS_LO_NEGADO = /^(?:[yeou]|ni|con|sin|pero)$/;
 
 interface Negaciones {
   /** Las palabras negadas. */
@@ -161,7 +169,7 @@ interface Negaciones {
   sinGluten: Set<number>;
 }
 
-function negaciones(texto: string, trozos: string[], t: Palabra[], nombran: Indice): Negaciones {
+function negaciones(texto: string, trozos: string[], t: Palabra[], nombran: Indice, excepcionesEn: ReturnType<typeof excepcionesDe>): Negaciones {
   const negadas = new Set<number>();
   const sinGluten = new Set<number>();
   const nada = { negadas, sinGluten };
@@ -192,37 +200,47 @@ function negaciones(texto: string, trozos: string[], t: Palabra[], nombran: Indi
     sinGluten.add(i);
   }
 
-  /** Niega el alimento de la lista que empieza en `i`. `abre` es la palabra que abrió la negación. */
-  function negar(i: number, abre: number): boolean {
+  /** Ahí termina el trozo o algo los separa. Una cifra o la llamada de una nota («sin queso*») también lo recortan. */
+  const nadaLoRecorta = (fin: number): boolean =>
+    pegada(t, fin) ? TRAS_LO_NEGADO.test(t[fin]!.llana) : !/^\s*[\p{N}*]/u.test(texto.slice(t[fin - 1]!.fin));
+
+  /**
+   * Niega el alimento de la lista que empieza en `i`; `abre` es la palabra que abrió la negación. Contesta hasta dónde
+   * llega lo que quiso negar, o -1 si no era una negación: ahí se corta la cadena de «ni».
+   */
+  function negar(i: number, abre: number): number {
     while (pegada(t, i)) {
       if (ARTICULO.test(t[i]!.llana)) i += 1;
       else if (MEDIDA.test(t[i]!.llana) && pegada(t, i + 1) && t[i + 1]!.llana === 'de') i += 2;
       else break;
     }
-    if (!pegada(t, i)) return true;
-    if (t[abre]!.llana !== 'sin' && !t[abre]!.abre && !LIBRE_DE.test(t[i]!.llana)) return false;
+    if (!pegada(t, i)) return i;
+    if (t[abre]!.llana !== 'sin' && !t[abre]!.abre && !LIBRE_DE.test(t[i]!.llana)) return -1;
     // «Crema de cacahuate» se niega entera: también cuentan las excepciones.
-    const fin = i + Math.max(0, ...frasesEn(nombran, t, i).values(), ...frasesEn(NO_MARCAN, t, i).values());
-    if (fin === i) return !VERBO.test(t[i]!.llana);
+    const fin = i + Math.max(0, ...frasesEn(nombran, t, i).values(), ...excepcionesEn(i).values());
+    if (fin === i) return VERBO.test(t[i]!.llana) ? -1 : i;
+    if (SOLO_UNA_PARTE.test(t[i]!.llana) || !nadaLoRecorta(fin)) return fin;
     if (t[i]!.llana === 'gluten' && !esUnaDeDos(texto, t, fin)) loQueNoLlevaGluten(abre);
     for (let k = i; k < fin; k++) negadas.add(k);
-    if (pegada(t, fin) && APELLIDOS[t[fin - 1]!.llana.replace(/s$/, '')]?.includes(t[fin]!.llana)) negadas.add(fin);
-    return true;
+    return fin;
   }
 
   /** «Pizza mitad sin queso», «normal / sin gluten», «normal $89 · sin gluten $109»: hay otra que sí lo lleva. */
   const esUnaParte = (p: Palabra, i: number): boolean =>
     /\/\s*\(?\s*$/.test(p.entre) || trozos[p.trozo]!.includes('$') || (mismoTrozo(t, i) && UNA_PARTE.test(t[i - 1]!.llana));
 
-  // La palabra que abrió la negación viva: a ella se suman los «ni» de su frase, hasta un «con» o algo que ya avisa.
+  // La palabra que abrió la negación viva y hasta dónde llegó: a ella se suman los «ni» de su frase, hasta un «con» u
+  // otro alimento.
   let abre = -1;
+  let hasta = -1;
   t.forEach((p, i) => {
-    if (p.frase !== t[abre]?.frase || p.llana === 'con' || (!negadas.has(i) && frasesEn(nombran, t, i).size > 0)) abre = -1;
+    if (p.frase !== t[abre]?.frase || p.llana === 'con' || (i >= hasta && frasesEn(nombran, t, i).size > 0)) abre = -1;
     const libreDe = /^libres?$/.test(p.llana) && pegada(t, i + 1) && t[i + 1]!.llana === 'de';
     if (p.llana === 'sin' || libreDe) {
-      abre = !dudosas.has(p.frase) && !esUnaParte(p, i) && negar(i + (libreDe ? 2 : 1), i) ? i : -1;
+      hasta = dudosas.has(p.frase) || esUnaParte(p, i) ? -1 : negar(i + (libreDe ? 2 : 1), i);
+      abre = hasta < 0 ? -1 : i;
     } else if (p.llana === 'ni' && abre >= 0) {
-      negar(i + 1, abre);
+      hasta = negar(i + 1, abre);
     }
   });
   return nada;
@@ -246,12 +264,13 @@ export function lectorDe(propias: string[]): (textos: (string | null | undefined
   return (textos) => {
     const texto = textos.filter(Boolean).join('\n');
     const { palabras: t, trozos } = separar(texto);
-    const { negadas, sinGluten } = negaciones(texto, trozos, t, nombran);
+    const excepcionesEn = excepcionesDe(t);
+    const { negadas, sinGluten } = negaciones(texto, trozos, t, nombran, excepcionesEn);
 
     // «Leche de coco» no es leche, pero sí coco: la excepción es de un alérgeno.
     const exceptuadas = new Set<string>([...sinGluten].map((i) => `gluten ${i}`));
     t.forEach((_, i) => {
-      for (const [alergeno, largo] of frasesEn(NO_MARCAN, t, i)) {
+      for (const [alergeno, largo] of excepcionesEn(i)) {
         if (!esUnaDeDos(texto, t, i + largo)) for (let k = i; k < i + largo; k++) exceptuadas.add(`${alergeno} ${k}`);
       }
     });

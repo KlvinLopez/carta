@@ -106,6 +106,7 @@ describe('T-4.81 · regla 3: lo que el texto niega', () => {
     'Tacos. Nunca sin {X}',
     'Tacos sin {X} a solicitud',
     'Tacos sin {X} si gustas',
+    'Tacos sin {X} encima',
   ];
   const CALLAN = [
     'Tacos sin {X}',
@@ -117,7 +118,10 @@ describe('T-4.81 · regla 3: lo que el texto niega', () => {
     'Tacos sin {X}, con cebolla',
     'Tacos sin nada de {X}',
     'Tacos - sin {X}',
+    'Tacos (sin {X}) con salsa',
   ];
+  /** Una parte del huevo: sin ella queda la otra. Un «sin» no las calla. */
+  const PARTES = ['yema', 'claras'];
   /** «Libre de» sin abrir su trozo niega sólo éstas. */
   const LIBRE_DE = ['gluten', 'lácteo', 'lactosa'];
 
@@ -136,7 +140,7 @@ describe('T-4.81 · regla 3: lo que el texto niega', () => {
       const texto = plantilla.replaceAll('{X}', x);
       return Object.keys(nombra(texto)).length > 0 || !(alergeno in niega(texto));
     });
-    expect(mal.map(([x]) => x)).toEqual([]);
+    expect(mal.map(([x]) => x)).toEqual(PARTES);
   });
 
   // @ac AC-47.3
@@ -154,7 +158,6 @@ describe('T-4.81 · regla 3: lo que el texto niega', () => {
     'Café libre de lactosa',
     'libre de gluten ni lácteos',
     'Sin gluten, ni lácteos, ni huevo',
-    'Sin queso Oaxaca ni crema ácida ni mantequilla',
     'Sin cebolla, jitomate ni queso',
     'Sin azúcar ni lactosa',
     'Sin cebolla y sin queso',
@@ -162,8 +165,7 @@ describe('T-4.81 · regla 3: lo que el texto niega', () => {
     'Tostada con 3 salsas, sin queso',
     'Tostada con ½ limón, sin queso',
     'Pollo 1/2 sin queso',
-    'Para uno, sin queso',
-    'Sin quesos panela',
+    'Combo uno, sin queso',
     'Agua $20, sin lactosa',
     // El alimento con su artículo o su apellido
     'sin el queso',
@@ -171,7 +173,8 @@ describe('T-4.81 · regla 3: lo que el texto niega', () => {
     'Sin los camarones',
     'Sin las nueces',
     'Sin un huevo',
-    'Sin una yema',
+    'Sin una nuez',
+    'Tacos sin queso (3 pzas)',
     'Sin ningún huevo',
     'Sin ninguna crema',
     'Sin quesos',
@@ -179,9 +182,6 @@ describe('T-4.81 · regla 3: lo que el texto niega', () => {
     'Sin ningún tipo de lácteos',
     'Tacos sin ningún tipo de lácteos',
     'sin trazas de nuez',
-    'Tacos sin queso panela',
-    'Bagel sin queso crema',
-    'Fresas sin crema chantilly',
     'sin frutos secos',
     'Sin crema de cacahuate',
     // Algo que dice «sin gluten» justo después
@@ -210,8 +210,34 @@ describe('T-4.81 · regla 3: lo que el texto niega', () => {
     ['Sin queso\nCrema de la casa', { lacteos: ['Crema'] }],
     ['Café sin\rQueso', { lacteos: ['Queso'] }],
     ['Sin cebolla queso fresco', { lacteos: ['queso'] }],
-    ['Sin gluten queso fresco', { lacteos: ['queso'] }],
-    ['Sin queso camarón', { mariscos: ['camarón'] }],
+    ['Sin gluten queso fresco', { gluten: ['gluten'], lacteos: ['queso'] }],
+    ['Sin queso camarón', { lacteos: ['queso'], mariscos: ['camarón'] }],
+    // Lo que sigue al alimento lo recorta: «sin leche condensada» no dice que no lleve leche
+    ['Sin azúcar ni leche condensada', { lacteos: ['leche'] }],
+    ['Latte sin leche entera, con deslactosada', { lacteos: ['leche'] }],
+    ['Enchiladas sin queso encima', { lacteos: ['queso'] }],
+    ['Avena sin gluten añadido', { gluten: ['Avena', 'gluten'] }],
+    ['Sin queso por el momento', { lacteos: ['queso'] }],
+    ['Sin queso los lunes', { lacteos: ['queso'] }],
+    ['Sin queso los días de feria', { lacteos: ['queso'] }],
+    ['Se sirve sin queso a veganos', { lacteos: ['queso'] }],
+    ['Sin queso rallado con crema', { lacteos: ['queso', 'crema'] }],
+    ['Sin leche de vaca', { lacteos: ['leche'] }],
+    ['Sin queso-crema', { lacteos: ['queso', 'crema'] }],
+    ['Sin queso 3 días', { lacteos: ['queso'] }],
+    ['Sin queso ½ semana', { lacteos: ['queso'] }],
+    ['Sin queso*', { lacteos: ['queso'] }],
+    ['Sin queso *según el día', { lacteos: ['queso'] }],
+    ['Libre de lácteos añadidos', { lacteos: ['lácteos'] }],
+    // …y el «ni» de después sigue negando lo suyo
+    ['Sin queso Oaxaca ni crema ácida ni mantequilla', { lacteos: ['queso', 'crema'] }],
+    ['Sin crema batida ni huevo', { lacteos: ['crema'] }],
+    // Una parte no es el alimento
+    ['Omelette sin yema', { huevo: ['yema'] }],
+    ['Omelette sin yemas ni queso', { huevo: ['yemas'] }],
+    ['Sin una yema', { huevo: ['yema'] }],
+    ['Omelette sin claras', { huevo: ['claras'] }],
+    ['Pasta sin queso ni yema', { gluten: ['Pasta'], huevo: ['yema'] }],
     ['No lleva queso', { lacteos: ['queso'] }],
     ['nada de cacahuate, cocina certificada', { cacahuate: ['cacahuate'] }],
     ['Sinaloa: queso', { lacteos: ['queso'] }],
@@ -221,15 +247,13 @@ describe('T-4.81 · regla 3: lo que el texto niega', () => {
     ['Sin, el queso', { lacteos: ['queso'] }],
     ['Sin nada más queso', { lacteos: ['queso'] }],
     ['Sin tanto queso', { lacteos: ['queso'] }],
-    // El apellido del queso es un nombre de queso, y uno solo
-    ['Hot cakes sin queso mantequilla y miel', { lacteos: ['mantequilla'] }],
+    ['Hot cakes sin queso mantequilla y miel', { lacteos: ['queso', 'mantequilla'] }],
+    ['Tacos sin queso panela', { lacteos: ['queso', 'panela'] }],
+    ['Bagel sin queso crema', { lacteos: ['queso', 'crema'] }],
     ['Sin queso, panela', { lacteos: ['panela'] }],
-    ['Sin queso panela feta', { lacteos: ['feta'] }],
-    ['Sin crema queso fresco', { lacteos: ['queso'] }],
-    ['Sin leche chantilly', { lacteos: ['chantilly'] }],
     // «De …» puede ser del platillo, no de lo negado
-    ['Tacos (3 pzas) sin gluten de camarón', { mariscos: ['camarón'] }],
-    ['Tacos sin gluten de camarón', { mariscos: ['camarón'] }],
+    ['Tacos (3 pzas) sin gluten de camarón', { gluten: ['gluten'], mariscos: ['camarón'] }],
+    ['Tacos sin gluten de camarón', { gluten: ['gluten'], mariscos: ['camarón'] }],
     ['Pay, sin azúcar de queso', { lacteos: ['queso'] }],
     ['Pay sin azúcar de queso', { lacteos: ['queso'] }],
     ['Sin azúcar (de queso)', { lacteos: ['queso'] }],
@@ -239,10 +263,11 @@ describe('T-4.81 · regla 3: lo que el texto niega', () => {
     ['Sin una gota de leche', { lacteos: ['leche'] }],
     ['Sin salsa del queso', { lacteos: ['queso'] }],
     ['Sin salsa de soya', { soya: ['soya'] }],
-    ['Sin harina de trigo', { gluten: ['trigo'] }],
+    ['Sin harina de trigo', { gluten: ['harina', 'trigo'] }],
     // «Ni» sigue lo negado, no lo que ya avisó, ni otra frase, ni un verbo
     ['Sin queso, crema ni mantequilla', { lacteos: ['crema', 'mantequilla'] }],
     ['Sin chile. Ni queso le falta', { lacteos: ['queso'] }],
+    ['Sin chile. Ni queso', { lacteos: ['queso'] }],
     ['Sin chile con crema ni queso', { lacteos: ['crema', 'queso'] }],
     ['Sin chile con limón ni queso', { lacteos: ['queso'] }],
     ['Sin chile ni, crema aparte', { lacteos: ['crema'] }],
@@ -325,14 +350,25 @@ describe('T-4.81 · regla 3: lo que el texto niega', () => {
     ['Hamburguesa clásica. Cámbiala a pan sin gluten +$20', { gluten: ['pan', 'gluten'] }],
   ])('«%s» sí avisa', (texto, esperado) => expect(nombra(texto)).toEqual(esperado));
 
+  // Lo que puede ir detrás del alimento sin recortarlo.
   // @ac AC-47.3
-  it.each(
-    ('panela requesón mozzarella mozarella mozzarela mozarela parmesano manchego cotija asadero cheddar gouda ricotta mascarpone feta brie ' +
-      'provolone burrata roquefort gorgonzola crema').split(' '),
-  )('«Sin queso %s» es un solo alimento, y está en el anexo', (apellido) => {
-    expect(nombra(`Sin queso ${apellido}`)).toEqual({});
-    expect(nombra(`Sin cebolla, ${apellido}`)).toEqual({ lacteos: [apellido] });
+  it.each(['y', 'e', 'o', 'u', 'ni', 'con', 'sin', 'pero'])('«Tacos sin queso %s chile» no avisa', (sigue) => {
+    expect(nombra(`Tacos sin queso ${sigue} chile`)).toEqual({});
   });
+  // @ac AC-47.3
+  it.each(['(', ' (', ': ', ' - ', ' – ', '; ', ', ', '. ', ' · ', '\n', '!'])('«Tacos sin queso%schile» tampoco', (corte) => {
+    expect(nombra(`Tacos sin queso${corte}chile`)).toEqual({});
+  });
+
+  // Cuándo o para quién: en su frase no se niega nada.
+  // @ac AC-47.3
+  it.each(['Hoy', 'Para veganos', 'Los lunes', 'El martes', 'Miércoles', 'Los jueves', 'Viernes', 'El sábado', 'Los sábados', 'Domingo', 'Los domingos'])(
+    '«%s sin queso» avisa; en otra frase, no',
+    (cuando) => {
+      expect(nombra(`${cuando} sin queso`)).toEqual({ lacteos: ['queso'] });
+      expect(nombra(`Sin queso. ${cuando}`)).toEqual({});
+    },
+  );
 
   // Aquí la carta es clara y aun así avisa: es el precio de negar sólo con una lista cerrada. Que cambie a propósito.
   // @ac AC-47.3
@@ -345,6 +381,10 @@ describe('T-4.81 · regla 3: lo que el texto niega', () => {
     ['Huevos al gusto, sin queso', { huevo: ['Huevos'], lacteos: ['queso'] }],
     ['Agua de $20 sin lactosa', { lacteos: ['lactosa'] }],
     ['Cerveza clara u oscura', { gluten: ['Cerveza'] }],
+    ['Sin gluten, apto para celíacos', { gluten: ['gluten'] }],
+    ['Papas para compartir, sin queso', { lacteos: ['queso'] }],
+    ['Fresas sin crema chantilly', { lacteos: ['crema', 'chantilly'] }],
+    ['Leche de almendra con nuez entera', { lacteos: ['Leche'], frutos_secos: ['almendra', 'nuez'] }],
   ])('por el lado de avisar: «%s»', (texto, esperado) => expect(nombra(texto)).toEqual(esperado));
 
   // Se puede pedir así, no es así: una de estas palabras, en cualquier parte del texto, y nada se niega.
@@ -371,6 +411,7 @@ describe('T-4.81 · regla 3: lo que el texto niega', () => {
     'Sin queso bajo pedido',
     'Solicítalo sin queso',
     'Sin queso a petición',
+    'A petición, sin queso',
     'Pregunta por la de sin queso',
     'Consulta la de sin queso',
     'Sin queso con previo aviso',
@@ -399,6 +440,7 @@ describe('T-4.81 · regla 3: lo que el texto niega', () => {
     'Sin queso, extra jamón',
     'Sin queso, jamón adicional',
     'Sin queso por un costo',
+    'Tiene un costo. Sin queso',
     'Sin queso, cuesta $10',
     'Hazla sin queso',
     'Sin queso +$20',
@@ -438,6 +480,8 @@ describe('T-4.81 · regla 3: lo que el texto niega', () => {
     // No llevar «leche de almendra» no dice nada de la leche.
     expect(niega('Sin leche de almendra')).toEqual({ frutos_secos: ['almendra'] });
     expect(niega('Sin vino')).toEqual({});
+    expect(niega('Omelette sin yema')).toEqual({});
+    expect(niega('Sin leche condensada')).toEqual({});
     expect(alergenosDelTexto(['Mole, sin nada de cacahuate']).niega).toEqual([
       { alergeno: 'cacahuate', palabras: [{ palabra: 'cacahuate', trozo: 'sin nada de cacahuate' }] },
     ]);
@@ -490,6 +534,24 @@ describe('T-4.81 · regla 4: las excepciones no marcan, y ante cualquier otra du
     // Seguida de «o» o de «/» es una de dos
     ['Latte con leche de almendra o entera', { lacteos: ['leche'], frutos_secos: ['almendra'] }],
     ['Leche de almendra, o entera', { lacteos: ['Leche'], frutos_secos: ['almendra'] }],
+    // En su frase se habla de la otra leche
+    ['Café con leche de coco, almendra o entera', { lacteos: ['leche'], coco: ['coco'], frutos_secos: ['almendra'] }],
+    ['Latte con leche de coco, avena, entera', { lacteos: ['leche'], coco: ['coco'], gluten: ['avena'] }],
+    ['Leche de almendra y entera', { lacteos: ['Leche'], frutos_secos: ['almendra'] }],
+    ['Leches de coco y enteras', { lacteos: ['Leches'], coco: ['coco'] }],
+    ['Entera, leche de coco', { lacteos: ['leche'], coco: ['coco'] }],
+    ['Leche de coco, deslactosada', { lacteos: ['Leche'], coco: ['coco'] }],
+    ['Leche de coco, descremada', { lacteos: ['Leche'], coco: ['coco'] }],
+    ['Leche de coco, semidescremada', { lacteos: ['Leche'], coco: ['coco'] }],
+    ['Leche de coco, light', { lacteos: ['Leche'], coco: ['coco'] }],
+    ['Leche de coco, normal', { lacteos: ['Leche'], coco: ['coco'] }],
+    ['Leche de coco, regular', { lacteos: ['Leche'], coco: ['coco'] }],
+    ['Leche de coco, de vaca', { lacteos: ['Leche'], coco: ['coco'] }],
+    ['Latte sin leche de coco, con entera', { lacteos: ['leche'], coco: ['coco'] }],
+    ['Arroz con leche de coco, mango o piña', { coco: ['coco'] }],
+    ['Leche de coco. Fruta entera', { coco: ['coco'] }],
+    ['Vaca en leche de coco', { coco: ['coco'] }],
+    ['Crema de coco, normal', { coco: ['coco'] }],
     ['Leche de almendra u otra', { lacteos: ['Leche'], frutos_secos: ['almendra'] }],
     ['Leche de almendra (o entera)', { lacteos: ['Leche'], frutos_secos: ['almendra'] }],
     ['Leche de almendra / entera', { lacteos: ['Leche'], frutos_secos: ['almendra'] }],
