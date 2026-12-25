@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-25",
-  "actualizado_texto": "25 de diciembre de 2026: no hay preguntas abiertas. Sentry ya recibe los errores de staging, sin dirección IP ni lugar, y la maestra puede ajustar HetrixTools con tu llave: el vigía de producción ya te avisa también por Telegram. Una comanda olvidada le va a sonar primero al personal y después al dueño, sin correo (B31): se empieza a construir el lunes 28. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15).",
+  "actualizado_texto": "25 de diciembre de 2026: no hay preguntas abiertas. Sentry ya recibe los errores de staging, sin dirección IP ni lugar, y la maestra puede ajustar HetrixTools con tu llave: el vigía de producción ya te avisa también por Telegram. Una comanda olvidada le va a sonar primero al personal y después al dueño, sin correo (B31): ya se está construyendo. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15).",
   "edicion": "2026-12-25-1",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -350,7 +350,7 @@
         "En iPhone cada quien pone la app del personal en su pantalla de inicio y autoriza ese ícono una vez. Falta verlo en un iPhone de verdad.",
         "Sin Resend, el dueño sólo puede usar el correo con el que entra, y al dar de baja un restaurante no sale el correo que lo avisa. Si un día lo quieres, se enciende sin construir nada."
       ],
-      "quien": "La maestra, a partir del lunes 28 de diciembre: T-4.59 y T-4.60 (ya previstas), T-4.70 y T-4.71 (nuevas, las del personal) y T-4.61 (la que los hace sonar).",
+      "quien": "La maestra, desde el 25 de diciembre: T-4.59 (el servidor, en su revisión), T-4.60 (las pantallas del panel) y T-4.70 (el servidor del personal); después T-4.71 (la app del personal) y T-4.61 (la que los hace sonar).",
       "cuando": "Antes del piloto",
       "tu_parte": "Todavía nada. Cuando esté construido te toca poner una llave en Railway y probarlo con tus teléfonos en staging. Yo te aviso.",
       "relacion": ["B21", "B17"],
