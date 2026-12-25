@@ -32,7 +32,7 @@ function crearProveedor() {
 }
 
 /** Ana tiene La Ceiba y Beto el Bar Norte. */
-function montar() {
+function montar(ruta = '/admin/ajustes') {
   const servidor = crearServidorBajaSimulado({});
   const pedir = vi.fn(async (url: string | URL, init?: RequestInit) => {
     const ruta = new URL(String(url), 'http://panel.localhost').pathname;
@@ -45,7 +45,7 @@ function montar() {
   vi.stubGlobal('fetch', pedir);
   const prov = crearProveedor();
   render(
-    <MemoryRouter initialEntries={['/admin/ajustes']}>
+    <MemoryRouter initialEntries={[ruta]}>
       <Routes>
         <Route path="/admin/*" element={<AreaOperador fabrica={prov.fabrica} />} />
       </Routes>
@@ -71,6 +71,15 @@ describe('T-4.69: en la misma pestaña entra otra cuenta', () => {
     expect((await screen.findAllByText(BAR_NORTE.nombre, {}, { timeout: 3000 })).length).toBeGreaterThan(0);
     expect(document.body).not.toHaveTextContent(LA_CEIBA.nombre);
     expect(listas(pedir)).toBe(2);
+  });
+
+  it('el asistente de alta empieza de cero: ni en pantalla ni guardado queda lo de la anterior', async () => {
+    window.sessionStorage.setItem('carta.alta.progreso', JSON.stringify({ paso: 'listo', restaurante: LA_CEIBA, importacionId: null, menuCreado: true, mesas: [], equipo: [] }));
+    const { entra } = montar('/admin/alta');
+    await screen.findByRole('heading', { name: `¡${LA_CEIBA.nombre} está listo!` }, { timeout: 4000 });
+    act(() => entra(BETO, 'token-beto'));
+    await waitFor(() => expect(document.body).not.toHaveTextContent(LA_CEIBA.nombre));
+    expect(window.sessionStorage.getItem('carta.alta.progreso') ?? '').not.toContain(LA_CEIBA.id);
   });
 
   it('renovar el token de la misma cuenta no vuelve a pedir nada', async () => {

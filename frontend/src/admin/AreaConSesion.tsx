@@ -19,6 +19,12 @@ const PantallaAjustes = lazy(() => import('./ajustes/PantallaAjustes'));
 // Pedidos en vivo (T-3.7): la vista del personal (lista, detalle y su canal) en su propio trozo.
 const PantallaPedidos = lazy(() => import('./pedidos/PantallaPedidos'));
 
+/** Con otra cuenta empieza de cero: lo escrito por la anterior no sigue en pantalla (T-4.69). */
+function AsistenteDeLaCuenta() {
+  const { estado } = useSesion();
+  return <AsistenteAlta key={estado.tipo === 'con-sesion' ? (estado.usuario.correo ?? '') : ''} />;
+}
+
 /** Mientras baja el trozo de una sección. */
 function Preparando({ texto, children }: { texto: string; children: ReactNode }) {
   return (
@@ -62,7 +68,7 @@ export default function AreaConSesion({ fabrica }: { fabrica?: FabricaProveedor 
             path="alta"
             element={
               <Suspense fallback={<Cargando texto="Preparando el asistente…" />}>
-                <AsistenteAlta />
+                <AsistenteDeLaCuenta />
               </Suspense>
             }
           />
