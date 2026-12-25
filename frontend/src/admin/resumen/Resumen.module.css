@@ -12,7 +12,9 @@
 }
 
 .tabla thead th {
-  padding: 0 var(--esp-1) var(--esp-1);
+  /* 1 px a los lados y no 4: a 390 px «Comensales» mide 75 px, o 78 con la letra a píxel entero, en una columna de
+     79,5 (T-4.88). */
+  padding: 0 1px var(--esp-1);
   vertical-align: bottom;
   color: var(--carbon-suave);
   font-size: 0.8125rem;

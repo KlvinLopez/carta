@@ -78,6 +78,7 @@
   z-index: 10;
   display: flex;
   flex-wrap: wrap;
+  row-gap: var(--esp-2);
   justify-content: space-around;
   padding: var(--esp-2) var(--esp-2) calc(var(--esp-2) + env(safe-area-inset-bottom, 0px));
   background: var(--superficie);

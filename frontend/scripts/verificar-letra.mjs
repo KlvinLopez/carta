@@ -230,7 +230,9 @@ async function main() {
     const rid = sql(`select id from restaurante where slug = '${SLUG}'`);
     const mesaId = sql(`select id from mesa where restaurante_id = '${rid}' order by numero limit 1`);
 
-    navegador = await abrirNavegador();
+    // Chromium, con las letras a píxel entero, como las pinta la máquina de la CI: son las más anchas («Comensales» mide
+    // 78 px y no 75), y así lo que aquí sale en verde no sale allá en rojo.
+    navegador = await abrirNavegador(WEBKIT ? undefined : { args: ['--font-render-hinting=full'] });
     const contexto = await navegador.newContext({
       locale: 'es-MX',
       reducedMotion: 'reduce',
