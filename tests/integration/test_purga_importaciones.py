@@ -8,6 +8,8 @@ en otro worker; el almacén es el local, y su doble se detiene o falla donde cad
 from __future__ import annotations
 
 import asyncio
+import io
+import itertools
 import logging
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
@@ -20,7 +22,9 @@ from uuid import UUID, uuid4
 import boto3
 import pytest
 from moto.server import ThreadedMotoServer
+from PIL import Image
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -93,18 +97,19 @@ class Local:
         *,
         dias: float = 91,
         estado: EstadoImportacion = EstadoImportacion.confirmado,
-        clave: str | None = None,
+        clave: Callable[[UUID], str] | None = None,
         con_archivo: bool = True,
         almacen: AlmacenLocal | AlmacenS3 | None = None,
     ) -> ImportacionMenu:
-        """Una importación confirmada hace `dias` y subida 30 días antes, con su archivo."""
+        """Una importación confirmada hace `dias` y subida 30 días antes, con su archivo. `clave` arma
+        con su id otra que la suya."""
         antes, suyo = datetime.now(UTC) - timedelta(days=dias), uuid4()
         propia = importaciones.clave_del_archivo(self.rid, suyo, "pdf")
         fila = ImportacionMenu(
             id=suyo,
             restaurante_id=self.rid,
             solicitado_por=self.dueno,
-            archivo_url=clave or propia,
+            archivo_url=clave(suyo) if clave else propia,
             archivo_tipo="application/pdf",
             estado=estado,
             resultado=BORRADOR,
@@ -270,13 +275,56 @@ async def test_una_fila_que_nombra_el_archivo_de_otra_no_lo_borra(
 ) -> None:
     """Sólo con datos cambiados a mano. No se borra nada, y las demás sí se van."""
     duena = await (otro if de == "otro" else local).importar(dias=5)
-    confundida = await local.importar(clave=duena.archivo_url)
+    confundida = await local.importar(clave=lambda _: duena.archivo_url)
     buena = await local.importar()
     vuelta = await local.vuelta()
     assert (vuelta.borradas, vuelta.quedan, dict(vuelta.fallos)) == (1, 1, {"ClaveAjena": 1})
     assert {confundida.id, duena.id} <= await local.filas() | await otro.filas()
     assert local.hay(duena, buena) == [True, False]
     assert duena.archivo_url not in caplog.text
+
+
+@pytest.mark.parametrize("que", ["el restaurante", "la extensión", "un tipo que no se guarda"])
+async def test_la_clave_se_compara_entera(local: Local, otro: Local, que: str) -> None:
+    """Con el id bueno no basta: el resto de la clave también sale de la fila."""
+    rid, extension = (otro.rid if que == "el restaurante" else local.rid), "pdf"
+    if que == "la extensión":
+        extension = "png"  # y la fila dice que es un PDF
+    fila = await local.importar(
+        clave=lambda suyo: importaciones.clave_del_archivo(rid, suyo, extension)
+    )
+    if que == "un tipo que no se guarda":
+        async with local.fabrica() as s:
+            await s.execute(
+                text("UPDATE importacion_menu SET archivo_tipo = 'image/heic' WHERE id = :i"),
+                {"i": fila.id},
+            )
+            await s.commit()
+    await local.almacen.guardar_privado(fila.archivo_url, CARTA, "application/pdf")
+    vuelta = await local.vuelta()
+    assert (vuelta.borradas, vuelta.quedan, dict(vuelta.fallos)) == (0, 1, {"ClaveAjena": 1})
+    assert await local.filas() == {fila.id} and local.hay(fila) == [True]
+
+
+@pytest.mark.parametrize("formato", ["PDF", "JPEG", "PNG"])
+async def test_lo_que_guarda_una_subida_lo_borra_la_purga(local: Local, formato: str) -> None:
+    """La clave que arma la subida y la que compara la purga son la misma, con cada tipo."""
+    datos = io.BytesIO()
+    Image.new("RGB", (32, 32), "white").save(datos, formato)
+    async with local.fabrica() as s:
+        fila = await importaciones.crear_importacion(
+            s, local.dueno, local.rid, datos.getvalue(), local.almacen
+        )
+        await s.execute(
+            text(
+                "UPDATE importacion_menu SET estado = 'confirmado', resultado = '{}',"
+                " confirmado_en = now() - interval '91 days' WHERE id = :i"
+            ),
+            {"i": fila.id},
+        )
+        await s.commit()
+    assert local.hay(fila) == [True]
+    assert await local.vuelta() == Vuelta(borradas=1) and local.hay(fila) == [False]
 
 
 # ===========================================================================
@@ -311,10 +359,29 @@ async def test_un_archivo_que_no_se_borra_conserva_su_fila_y_no_detiene_a_las_de
     assert await local.filas() == set() and local.hay(mala) == [False]
 
 
-async def test_un_archivo_que_ya_no_esta_cuenta_como_borrado(local: Local) -> None:
-    await local.importar(con_archivo=False)
-    assert await local.vuelta() == Vuelta(borradas=1)
+@pytest.mark.parametrize(
+    ("ausentes", "presentes", "nivel"), [(1, 0, "INFO"), (2, 1, "INFO"), (2, 0, "WARNING")]
+)
+async def test_un_archivo_que_ya_no_esta_cuenta_como_borrado_y_se_dice(
+    local: Local,
+    caplog: pytest.LogCaptureFixture,
+    ausentes: int,
+    presentes: int,
+    nivel: str,
+) -> None:
+    """Que falte uno es una vuelta que se cortó. Que falten todos es que se busca donde no es: alguien
+    cambió de bucket y las cartas siguen en el de antes."""
+    caplog.set_level(logging.INFO)
+    for n in range(ausentes + presentes):
+        await local.importar(con_archivo=n >= ausentes)
+    todas = ausentes + presentes
+    assert await local.vuelta() == Vuelta(borradas=todas, ausentes=ausentes)
     assert await local.filas() == set()
+    assert _lineas(caplog) == [
+        f"importaciones de hace más de 90 días: {todas} borradas, 0 para otra vuelta;"
+        f" {ausentes} ya no estaban"
+    ]
+    assert _niveles(caplog) == [nivel]
 
 
 async def test_mientras_se_borra_el_archivo_la_fila_sigue_y_no_hay_conexion_tomada(
@@ -353,7 +420,67 @@ async def test_si_el_proceso_muere_entre_el_archivo_y_la_fila_otra_vuelta_termin
         with pytest.raises(asyncio.CancelledError):
             await local.vuelta()
     assert local.hay(fila) == [False] and await local.filas() == {fila.id}
-    assert await local.vuelta() == Vuelta(borradas=1) and await local.filas() == set()
+    assert await local.vuelta() == Vuelta(borradas=1, ausentes=1) and await local.filas() == set()
+
+
+def _base_que_falla(monkeypatch: pytest.MonkeyPatch, cuales: set[int]) -> None:
+    """Al quitar la fila, en los intentos de `cuales` (el primero es el 1)."""
+    real, intento = purga_importaciones._quitar_fila, itertools.count(1)
+
+    async def quita(fabrica: Fabrica, importacion_id: UUID) -> bool:
+        if next(intento) in cuales:
+            raise OperationalError("DELETE", {}, Exception("connection was closed"))
+        return await real(fabrica, importacion_id)
+
+    monkeypatch.setattr(purga_importaciones, "_quitar_fila", quita)
+
+
+async def test_si_la_base_falla_al_quitar_una_fila_siguen_las_demas_y_se_dice(
+    local: Local, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Dos fallos sueltos no son la base caída: entre uno y otro contestó."""
+    filas = [await local.importar() for _ in range(5)]
+    with monkeypatch.context() as m:
+        _base_que_falla(m, {1, 3})
+        await local.vuelta()
+    assert _lineas(caplog) == [
+        "importaciones de hace más de 90 días: 3 borradas, 2 para otra vuelta;"
+        " OperationalError de la base: 2"
+    ]
+    assert not any(local.hay(*filas)) and len(await local.filas()) == 2
+    assert await local.vuelta() == Vuelta(borradas=2, ausentes=2)
+
+
+async def test_con_la_base_caida_la_vuelta_se_deja_al_segundo_fallo_seguido(
+    local: Local, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Seguir sólo borraría archivos cuyas filas nadie puede quitar."""
+    filas = [await local.importar() for _ in range(6)]
+    _base_que_falla(monkeypatch, set(range(2, 99)))
+    vuelta = await local.vuelta()
+    assert (vuelta.borradas, vuelta.quedan) == (1, None)
+    assert local.hay(*filas).count(False) == 3  # la que sí salió y los dos intentos
+    assert _lineas(caplog) == [
+        "importaciones de hace más de 90 días: 1 borradas, no se sabe cuántas para otra vuelta;"
+        " OperationalError de la base: 2"
+    ]
+
+
+async def test_lo_que_ya_se_borro_se_dice_aunque_la_vuelta_se_corte(
+    local: Local, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    await local.importar()
+
+    async def cae(*_: Any) -> int:
+        raise OperationalError("SELECT", {}, Exception("connection was closed"))
+
+    monkeypatch.setattr(purga_importaciones, "_cuantas_vencidas", cae)
+    with pytest.raises(OperationalError):  # la guarda del trabajo la registra
+        await local.vuelta()
+    assert _lineas(caplog) == [
+        "importaciones de hace más de 90 días: 1 borradas, no se sabe cuántas para otra vuelta"
+    ]
 
 
 # ===========================================================================
@@ -392,7 +519,7 @@ async def test_una_fila_que_alguien_tiene_tomada_no_se_espera(local: Local) -> N
         async with asyncio.timeout(ESPERA):
             assert await local.vuelta() == Vuelta(borradas=1, quedan=1)
         assert await local.filas() == {tomada.id} and local.hay(libre) == [False]
-    assert await local.vuelta() == Vuelta(borradas=1)
+    assert await local.vuelta() == Vuelta(borradas=1, ausentes=1)
 
 
 async def test_el_tope_de_una_vuelta(local: Local) -> None:
@@ -431,6 +558,17 @@ async def test_con_r2_colgado_la_vuelta_no_pasa_de_su_plazo(
         vuelta = await local.vuelta(colgado)
     assert vuelta.borradas == 0 and vuelta.quedan == 8
     assert 2 <= len(colgado.pedidas) <= 3  # las demás ni se intentaron
+
+
+async def test_un_archivo_no_pasa_de_lo_que_queda_de_la_vuelta(
+    local: Local, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(purga_importaciones, "PLAZO_ARCHIVO_S", ESPERA)
+    monkeypatch.setattr(purga_importaciones, "PLAZO_VUELTA_S", 0.3)
+    await local.importar()
+    async with asyncio.timeout(ESPERA / 4):
+        vuelta = await local.vuelta(_Almacen(local.almacen, _cuelga))
+    assert dict(vuelta.fallos) == {"TimeoutError": 1} and vuelta.quedan == 1
 
 
 # ===========================================================================
@@ -479,6 +617,27 @@ async def test_va_al_final_y_su_fallo_no_detiene_nada(
     assert "falló la purga de importaciones" in caplog.text
 
 
+async def test_apagar_con_r2_colgado_corta_la_vuelta_y_deja_la_fila(local: Local) -> None:
+    """Un despliegue no espera a R2, y la que estaba a medias se queda entera para la próxima."""
+    filas = [await local.importar() for _ in range(3)]
+    llego = asyncio.Event()
+
+    async def cuelga(clave: str) -> None:
+        llego.set()
+        await _cuelga(clave)
+
+    colgado = _Almacen(local.almacen, cuelga)
+    trabajo = TrabajoPeriodico(local.fabrica, almacen=colgado)
+    trabajo.iniciar()
+    async with asyncio.timeout(ESPERA):
+        await llego.wait()
+    antes = asyncio.get_running_loop().time()
+    await trabajo.detener()
+    assert asyncio.get_running_loop().time() - antes < ESPERA / 4
+    assert len(colgado.pedidas) == 1
+    assert await local.filas() == {f.id for f in filas} and all(local.hay(*filas))
+
+
 async def test_el_trabajo_usa_el_almacen_de_la_aplicacion_y_su_reloj(
     local: Local, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -501,6 +660,10 @@ def _lineas(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [r.getMessage() for r in caplog.records if r.name == "carta.importaciones"]
 
 
+def _niveles(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.levelname for r in caplog.records if r.name == "carta.importaciones"]
+
+
 async def test_el_registro_dice_cuantas_y_nunca_de_quien(
     fabrica: Fabrica, almacen: AlmacenLocal, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -518,10 +681,7 @@ async def test_el_registro_dice_cuantas_y_nunca_de_quien(
             "importaciones de hace más de 90 días: 2 borradas, 1 para otra vuelta; ValueError: 1",
             "importaciones de hace más de 90 días: 1 borradas, 0 para otra vuelta",
         ]
-        assert [r.levelname for r in caplog.records if r.name == "carta.importaciones"] == [
-            "WARNING",
-            "INFO",
-        ]
+        assert _niveles(caplog) == ["WARNING", "INFO"]
         for dato in (local.rid, local.slug, "Cocina de Lupe", *(f.id for f in filas)):
             assert str(dato) not in caplog.text
 
@@ -546,6 +706,23 @@ async def test_una_linea_al_dia_dice_cuantas_nadie_confirmo_y_desde_cuando(
         "importaciones sin confirmar, que nadie borra: "
         f"listo 2 (desde {vieja:%Y-%m-%d}), fallido 1 (desde {vieja:%Y-%m-%d})",
     ]
+
+
+async def test_si_contar_falla_la_linea_del_dia_sale_en_la_vuelta_siguiente(
+    local: Local, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    trabajo = TrabajoPeriodico(local.fabrica, almacen=local.almacen)
+
+    async def cae(*_: Any) -> None:
+        raise OperationalError("SELECT", {}, Exception("connection was closed"))
+
+    with monkeypatch.context() as m:
+        m.setattr(purga_importaciones, "contar_sin_confirmar", cae)
+        await trabajo.ciclo()
+    assert _lineas(caplog) == [] and "falló la purga de importaciones" in caplog.text
+    await trabajo.ciclo()
+    assert _lineas(caplog) == ["importaciones sin confirmar, que nadie borra: ninguna"]
 
 
 # ===========================================================================
@@ -642,7 +819,7 @@ async def test_de_punta_a_punta_contra_s3(local: Local, s3: AlmacenS3) -> None:
     fila = await local.importar(almacen=s3)
     await local.importar(con_archivo=False)  # nunca llegó, o ya se borró
     assert await s3.modificado_en("privado", fila.archivo_url) is not None
-    assert await local.vuelta(s3) == Vuelta(borradas=2)
+    assert await local.vuelta(s3) == Vuelta(borradas=2, ausentes=1)
     assert await s3.modificado_en("privado", fila.archivo_url) is None
 
 

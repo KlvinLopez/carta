@@ -8,8 +8,10 @@ en el registro dice cuántas hay y desde cuándo, para decidirlo.
 
 **Primero el archivo y después la fila.** Al revés, un fallo entre los dos dejaría un archivo que nadie
 nombra. Si el archivo no se pudo borrar, o el proceso muere en medio, la fila se queda y otra vuelta lo
-repite: borrar en S3 uno que ya no está no falla. Por lo mismo, si `R2_BUCKET_PRIVADO` pasa a otro
-bucket, las filas de antes se van y sus archivos se quedan en el viejo.
+repite: uno que ya no está cuenta como borrado. Se dice aparte, porque también es lo que se ve si
+alguien cambió de bucket sin llevarse los archivos: las filas se irían y la carta seguiría en el de
+antes. **Un archivo sin fila** no lo ve esta purga: es una carta que se queda guardada sin plazo, y por
+eso `importaciones.crear_importacion` borra el suyo si no llega a escribir la fila.
 
 **Dos workers** pueden traer la misma, y no pasa nada. Una confirmada ya no cambia y la clave de su
 archivo lleva su id, que no se repite: lo más que ocurre es borrar dos veces el mismo archivo. El
@@ -18,10 +20,11 @@ Apartarlas antes pediría una columna, y nada depende de ello.
 
 **R2 caído o lento.** Ninguna conexión de la base espera a R2. Cada archivo tiene su plazo y la vuelta
 el suyo. Uno que falla no detiene a los demás, y como el orden cambia en cada vuelta, veinte que fallen
-siempre tampoco.
+siempre tampoco. **La base caída** a media vuelta es un fallo más; al segundo seguido se deja, porque
+cada archivo que se borre sin quitar su fila es trabajo que habrá que repetir.
 
-**La clave se comprueba.** Si una fila nombra un archivo que no es el suyo, no se borra ninguno de los
-dos: podría ser la carta de otro restaurante.
+**La clave se comprueba** entera, con el restaurante, el id y el tipo de la propia fila. Si nombra un
+archivo que no es el suyo no se borra nada: podría ser la carta de otro restaurante.
 
 **El registro** lleva números y clases de error, nunca una clave ni a quién pertenece.
 """
@@ -42,7 +45,7 @@ from sqlalchemy import ColumnElement, Row, String, and_, cast, delete, func, sel
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models import EstadoImportacion, ImportacionMenu
-from app.services.importaciones import clave_del_archivo
+from app.services.importaciones import EXTENSIONES, clave_del_archivo
 
 if TYPE_CHECKING:
     from app.services.assets import Almacen
@@ -58,6 +61,7 @@ PLAZO = timedelta(days=PLAZO_DIAS)
 MAX_POR_VUELTA = 20
 PLAZO_VUELTA_S = 30.0
 PLAZO_ARCHIVO_S = 10.0
+FALLOS_SEGUIDOS_DE_LA_BASE = 2
 
 
 class ClaveAjena(Exception):
@@ -69,8 +73,9 @@ class Vuelta:
     """Lo que hizo una vuelta."""
 
     borradas: int = 0  # las que quitó este worker
-    quedan: int = 0  # vencidas que siguen ahí al terminar
-    fallos: Counter[str] = field(default_factory=Counter)  # clase del error → cuántos archivos
+    ausentes: int = 0  # de ésas, cuántas no tenían ya su archivo donde se buscó
+    quedan: int | None = 0  # vencidas que siguen ahí al terminar; `None` si no se pudo contar
+    fallos: Counter[str] = field(default_factory=Counter)  # clase del error → cuántas
 
 
 _reloj = time.monotonic
@@ -85,14 +90,17 @@ def _vencida(ahora: datetime) -> ColumnElement[bool]:
 
 async def _vencidas(
     fabrica: async_sessionmaker[AsyncSession], ahora: datetime
-) -> Sequence[Row[UUID, UUID, str]]:
+) -> Sequence[Row[UUID, UUID, str, str]]:
     # Al azar, pero distinto en cada vuelta.
     sorteo = func.md5(func.concat(cast(ImportacionMenu.id, String), ahora.isoformat()))
     async with fabrica() as sesion:
         return (
             await sesion.execute(
                 select(
-                    ImportacionMenu.id, ImportacionMenu.restaurante_id, ImportacionMenu.archivo_url
+                    ImportacionMenu.id,
+                    ImportacionMenu.restaurante_id,
+                    ImportacionMenu.archivo_url,
+                    ImportacionMenu.archivo_tipo,
                 )
                 .where(_vencida(ahora))
                 .order_by(sorteo)
@@ -101,12 +109,23 @@ async def _vencidas(
         ).all()
 
 
-async def _borrar_archivo(almacen: Almacen, fila: Row[UUID, UUID, str]) -> None:
-    """Sin ninguna conexión a la base tomada. Lanza lo que lance el almacén."""
-    extension = fila.archivo_url.rpartition(".")[2]
-    if fila.archivo_url != clave_del_archivo(fila.restaurante_id, fila.id, extension):
+async def _cuantas_vencidas(fabrica: async_sessionmaker[AsyncSession], ahora: datetime) -> int:
+    async with fabrica() as sesion:
+        cuenta = select(func.count()).select_from(ImportacionMenu).where(_vencida(ahora))
+        return int(await sesion.scalar(cuenta) or 0)
+
+
+async def _borrar_archivo(almacen: Almacen, fila: Row[UUID, UUID, str, str]) -> bool:
+    """`False` si ya no estaba. Sin ninguna conexión a la base tomada. Lanza lo que lance el almacén."""
+    extension = EXTENSIONES.get(fila.archivo_tipo)
+    if extension is None or fila.archivo_url != clave_del_archivo(
+        fila.restaurante_id, fila.id, extension
+    ):
         raise ClaveAjena
+    estaba = await almacen.modificado_en("privado", fila.archivo_url) is not None
+    # Aunque no estuviera: si lo que no existe es el bucket, S3 sólo lo dice al borrar.
     await almacen.borrar_privado(fila.archivo_url)
+    return estaba
 
 
 async def _quitar_fila(fabrica: async_sessionmaker[AsyncSession], importacion_id: UUID) -> bool:
@@ -132,34 +151,64 @@ async def purgar(
     fabrica: async_sessionmaker[AsyncSession], almacen: Almacen, *, ahora: datetime
 ) -> Vuelta:
     """Una vuelta: hasta `MAX_POR_VUELTA` importaciones, de a una."""
-    vuelta = Vuelta()
     vencidas = await _vencidas(fabrica, ahora)
     if not vencidas:
-        return vuelta
+        return Vuelta()
+    vuelta = Vuelta(quedan=None)
+    try:
+        if await _recorrer(fabrica, almacen, vencidas, vuelta):
+            vuelta.quedan = await _cuantas_vencidas(fabrica, ahora)
+    finally:  # lo que ya se borró se dice, también si algo cortó la vuelta
+        _anotar(vuelta)
+    return vuelta
+
+
+async def _recorrer(
+    fabrica: async_sessionmaker[AsyncSession],
+    almacen: Almacen,
+    vencidas: Sequence[Row[UUID, UUID, str, str]],
+    vuelta: Vuelta,
+) -> bool:
+    """`False` si se dejó porque la base no contesta."""
     fin = _reloj() + PLAZO_VUELTA_S
+    sin_base = 0
     for fila in vencidas:
         falta = fin - _reloj()
         if falta <= 0:
             break
         try:
             async with asyncio.timeout(min(PLAZO_ARCHIVO_S, falta)):
-                await _borrar_archivo(almacen, fila)
+                estaba = await _borrar_archivo(almacen, fila)
         except Exception as error:  # R2 caído, lento o que rechaza: la fila se queda
             vuelta.fallos[type(error).__name__] += 1
             continue
-        vuelta.borradas += await _quitar_fila(fabrica, fila.id)
-    async with fabrica() as sesion:
-        cuenta = select(func.count()).select_from(ImportacionMenu).where(_vencida(ahora))
-        vuelta.quedan = int(await sesion.scalar(cuenta) or 0)
+        try:
+            quitada = await _quitar_fila(fabrica, fila.id)
+        except Exception as error:  # la fila se queda sin su archivo; otra vuelta la quita
+            vuelta.fallos[f"{type(error).__name__} de la base"] += 1
+            sin_base += 1
+            if sin_base == FALLOS_SEGUIDOS_DE_LA_BASE:
+                return False
+            continue
+        sin_base = 0
+        if quitada:
+            vuelta.borradas += 1
+            vuelta.ausentes += not estaba
+    return True
+
+
+def _anotar(vuelta: Vuelta) -> None:
+    # Que falte uno es una vuelta que se cortó. Que falten todos es que se busca donde no es.
+    donde_no_es = vuelta.ausentes >= 2 and vuelta.ausentes == vuelta.borradas
     log.log(
-        logging.WARNING if vuelta.fallos else logging.INFO,
-        "importaciones de hace más de %d días: %d borradas, %d para otra vuelta%s",
+        logging.WARNING if vuelta.fallos or donde_no_es else logging.INFO,
+        "importaciones de hace más de %d días: %d borradas, %s para otra vuelta%s%s",
         PLAZO_DIAS,
         vuelta.borradas,
-        vuelta.quedan,
+        "no se sabe cuántas" if vuelta.quedan is None else vuelta.quedan,
+        f"; {vuelta.ausentes} ya no estaban" if vuelta.ausentes else "",
         "".join(f"; {clase}: {n}" for clase, n in sorted(vuelta.fallos.items())),
     )
-    return vuelta
 
 
 async def contar_sin_confirmar(fabrica: async_sessionmaker[AsyncSession]) -> None:
