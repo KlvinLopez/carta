@@ -219,7 +219,7 @@ if (p === 'personal' || p === 'personal-pin') {
     await pagina.waitForTimeout(500);
 
     // 2. Aviso «Agregado a tu orden» (entra con resorte, sale en 150 ms) y número que rebota en la barra.
-    await pagina.getByRole('heading', { name: 'Guacamole de la casa' }).first().click();
+    await pagina.getByRole('button', { name: 'Ver Guacamole de la casa' }).first().click();
     await pagina.getByRole('button', { name: /^Agregar a mi orden/ }).waitFor();
     revisar('aviso-agregado', await correr(pagina, 'aviso-agregado', () => pagina.getByRole('button', { name: /^Agregar a mi orden/ }).click(), { animacion: /agregado-entra/ }));
     await pagina.waitForFunction(() => [...window.__animaciones.keys()].some((k) => /agregado-sale/.test(k)), null, { timeout: 4000 }).then(() => bien('aviso-agregado: sale en 150 ms (agregado-sale)'), () => falla('aviso-agregado: no salió solo'));
@@ -227,7 +227,7 @@ if (p === 'personal' || p === 'personal-pin') {
     await pagina.getByRole('button', { name: /^Mi orden/ }).waitFor();
     await pagina.evaluate(() => window.__animaciones.clear());
     revisar('numero-rebota', await correr(pagina, 'numero-rebota', async () => {
-      await pagina.getByRole('heading', { name: 'Guacamole de la casa' }).first().click();
+      await pagina.getByRole('button', { name: 'Ver Guacamole de la casa' }).first().click();
       await pagina.getByRole('button', { name: /^Agregar a mi orden/ }).click();
       await pagina.getByRole('button', { name: 'Volver' }).first().click();
     }, { animacion: /rebota/, cuadros: 6 }));
