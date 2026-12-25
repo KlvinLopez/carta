@@ -17,7 +17,10 @@
   reordenamientos a la vez no se intercalen). Nunca `FOR UPDATE`: chocaría con las llaves foráneas
   de quien las usa en otro orden y se abrazaría con él (T-4.49): confirmar una carta va en el
   orden de la carta, y lo que un comensal armó antes de unirse, en el suyo.
-- Toda escritura invalida la caché del menú después del `commit()` (`confirmar`; también la foto, `app.services.assets`).
+- Toda escritura invalida la caché del menú después del `commit()` (`confirmar`; también la foto, `app.services.assets`),
+  salvo la que sólo cambia `no_lo_lleva`: el menú público no lo enseña (AC-47.7).
+- **`no_lo_lleva` se guarda tal como llega** (Spec 009): qué se pregunta y cuándo se olvida una respuesta lo decide el
+  panel. Un cambio que no la trae no la toca, ni aquí ni al marcar agotado (AC-47.21).
 - `ilustracion_clave` (la imagen de respaldo, 02 §8) sale del nombre de la categoría
   (`app.services.ilustraciones`): se fija al crear el platillo, al cambiarlo de categoría y,
   para todos sus platillos, al renombrar la categoría. Sin categoría, `general`.
@@ -313,6 +316,7 @@ async def cambiar_platillo(
     cambios: dict[str, Any],
     cache: CacheMenu | None = None,
 ) -> Platillo:
+    solo_respuestas = cambios.keys() == {"no_lo_lleva"}
     if "categoria_id" in cambios and cambios["categoria_id"] != platillo.categoria_id:
         nueva = cambios["categoria_id"]
         nombre_categoria = None
@@ -328,7 +332,10 @@ async def cambiar_platillo(
         _disponibilidad(platillo, cambios.pop("disponible"))
     for campo, valor in cambios.items():
         setattr(platillo, campo, valor)
-    await confirmar(sesion, platillo.restaurante_id, cache)
+    if solo_respuestas:
+        await sesion.commit()
+    else:
+        await confirmar(sesion, platillo.restaurante_id, cache)
     await sesion.refresh(platillo)
     return platillo
 

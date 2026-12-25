@@ -2,7 +2,8 @@ import type { components } from '../../compartido/api';
 
 export type Restaurante = components['schemas']['RestauranteRespuesta'];
 export type Importacion = components['schemas']['ImportacionRespuesta'];
-export type Resultado = components['schemas']['ResultadoImportacion-Input'];
+/** El cuerpo de `POST …/confirmar`: el borrador revisado y los «No lo lleva» (Spec 009). */
+export type Resultado = components['schemas']['ConfirmarImportacion'];
 export type Mesa = components['schemas']['MesaRespuesta'];
 export type Personal = components['schemas']['PersonalRespuesta'];
 export type RolPersonal = components['schemas']['RolPersonal'];

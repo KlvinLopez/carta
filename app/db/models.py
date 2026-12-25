@@ -473,6 +473,11 @@ class Platillo(Base):
     etiquetas: Mapped[list[str]] = mapped_column(
         JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
     )
+    # Lo que el dueño contestó «No lo lleva», con el trozo de texto por el que se le preguntó (`0024`,
+    # Spec 009): `[{"alergeno": "huevo", "trozo": "mayonesa"}]`. Sólo del panel: nunca sale en `/p`.
+    no_lo_lleva: Mapped[list[dict[str, str]]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
     calorias: Mapped[int | None] = mapped_column(Integer)
     nivel_picante: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0"
@@ -507,6 +512,9 @@ class Platillo(Base):
         CheckConstraint("nivel_picante BETWEEN 0 AND 5", name="ck_platillo_nivel_picante"),
         CheckConstraint("jsonb_typeof(alergenos) = 'array'", name="ck_platillo_alergenos_lista"),
         CheckConstraint("jsonb_typeof(etiquetas) = 'array'", name="ck_platillo_etiquetas_lista"),
+        CheckConstraint(
+            "jsonb_typeof(no_lo_lleva) = 'array'", name="ck_platillo_no_lo_lleva_lista"
+        ),
         Index("idx_platillo_restaurante", "restaurante_id"),
         Index("idx_platillo_no_disponible_por", "no_disponible_por"),
         Index("idx_platillo_categoria_orden", "categoria_id", "orden"),

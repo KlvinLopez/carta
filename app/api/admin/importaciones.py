@@ -27,7 +27,7 @@ from app.api.admin.dependencias import operador_actual, restaurante_del_operador
 from app.core.errores import ErrorCarta
 from app.db import ImportacionMenu, Restaurante, Usuario, get_db_session
 from app.schemas.comun import errores
-from app.schemas.importacion import ImportacionRespuesta, ResultadoImportacion
+from app.schemas.importacion import ConfirmarImportacion, ImportacionRespuesta
 from app.services import importaciones, procesador
 from app.services.assets import Almacen, obtener_almacen
 from app.services.importacion_menu import MENSAJE_NO_DISPONIBLE, importacion_disponible
@@ -130,13 +130,17 @@ async def consultar_importacion(
     responses=errores(400, 408, 409, 413),
 )
 async def confirmar_importacion(
-    revisado: ResultadoImportacion,
+    revisado: ConfirmarImportacion,
     importacion: ImportacionMenu = Depends(importacion_del_operador),
     sesion: AsyncSession = Depends(get_db_session),
 ) -> ImportacionMenu:
     """Crea las categorías y los platillos del borrador revisado (AC-25.3, INV-9)."""
     return await importaciones.confirmar(
-        sesion, importacion.restaurante_id, importacion.id, revisado
+        sesion,
+        importacion.restaurante_id,
+        importacion.id,
+        revisado,
+        no_lo_lleva=revisado.no_lo_lleva,
     )
 
 

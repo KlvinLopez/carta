@@ -80,8 +80,13 @@ from app.db.models import (
     Restaurante,
     TipoImagen,
 )
-from app.schemas.importacion import MAX_PLATILLOS_TOTAL, PlatilloImportado, ResultadoImportacion
-from app.schemas.menu import _sin_claves_repetidas
+from app.schemas.importacion import (
+    MAX_PLATILLOS_TOTAL,
+    NoLoLlevaImportado,
+    PlatilloImportado,
+    ResultadoImportacion,
+)
+from app.schemas.menu import MAX_NO_LO_LLEVA, _sin_claves_repetidas
 from app.services import assets, menu, operadores
 from app.services.assets import Almacen, ErrorAlmacen
 from app.services.cache_menu import CacheMenu
@@ -116,6 +121,7 @@ MENSAJE_NO_LISTA = "Esta carta todavía no está lista para confirmar."
 MENSAJE_MENU_CAMBIANDO = (
     "Tu menú está cambiando en este momento y no agregamos nada. Intenta confirmar otra vez."
 )
+MENSAJE_RESPUESTA_SIN_PLATILLO = "Una de tus respuestas ya no corresponde a ningún platillo. Recarga la página y vuelve a intentarlo."
 MENSAJE_NO_REINTENTABLE = "Sólo se puede reintentar una lectura que falló."
 MENSAJE_EN_CURSO = "Ya tienes cartas leyéndose. Espera a que terminen antes de subir otra."
 MENSAJE_CUOTA = "Ya subiste muchas cartas hoy. Podrás subir otra más tarde."
@@ -622,6 +628,37 @@ def validar_revisado(revisado: ResultadoImportacion) -> None:
             platillos_vistos.add(llave)
 
 
+def casar_respuestas(
+    revisado: ResultadoImportacion, respuestas: Sequence[NoLoLlevaImportado]
+) -> dict[int, list[dict[str, str]]]:
+    """Los «No lo lleva» de cada platillo, por `id()` del platillo del cuerpo. Cada respuesta dice el suyo
+    por el lugar que ocupa **en el cuerpo**: se casan antes de ordenar las categorías (Spec 009). Una que
+    no casa es 422: guardada en otro platillo, callaría un alérgeno que ése sí lleva."""
+    casadas: dict[int, list[dict[str, str]]] = {}
+    for n, respuesta in enumerate(respuestas):
+        categorias = revisado.categorias
+        platillos = (
+            categorias[respuesta.categoria].platillos
+            if respuesta.categoria < len(categorias)
+            else []
+        )
+        if respuesta.platillo >= len(platillos):
+            raise _invalido(
+                f"body.no_lo_lleva.{n}", MENSAJE_RESPUESTA_SIN_PLATILLO, "respuesta_sin_platillo"
+            )
+        suyas = casadas.setdefault(id(platillos[respuesta.platillo]), [])
+        nueva = {"alergeno": respuesta.alergeno, "trozo": respuesta.trozo}
+        if nueva not in suyas:
+            suyas.append(nueva)
+        if len(suyas) > MAX_NO_LO_LLEVA:
+            raise _invalido(
+                f"body.no_lo_lleva.{n}",
+                f"Caben hasta {MAX_NO_LO_LLEVA} respuestas por platillo.",
+                "demasiadas_respuestas",
+            )
+    return casadas
+
+
 def _precio_texto(precio: Decimal) -> str:
     entero = precio == precio.to_integral_value()
     return f"${precio:,.0f}" if entero else f"${precio:,.2f}"
@@ -743,8 +780,12 @@ async def confirmar(
     revisado: ResultadoImportacion,
     cache: CacheMenu | None = None,
     ahora: datetime | None = None,
+    no_lo_lleva: Sequence[NoLoLlevaImportado] = (),
 ) -> ImportacionMenu:
     """Crea categorías y platillos del borrador revisado en una transacción (AC-25.3).
+
+    `no_lo_lleva` son las respuestas del dueño en la revisión (`casar_respuestas`): van a su platillo y
+    **no** al borrador guardado, que rechaza las claves que no conoce.
 
     Bloquea primero la fila del restaurante (revisión B1): dos confirmaciones de importaciones
     distintas no repiten `orden` ni chocan al crear la misma categoría nueva; la segunda
@@ -769,6 +810,7 @@ async def confirmar(
         raise ErrorCarta("IMPORTACION_NO_LISTA", MENSAJE_NO_LISTA, 409, {"estado": estado})
     try:
         validar_revisado(revisado)
+        respuestas = casar_respuestas(revisado, no_lo_lleva)
     except ErrorCarta:
         await sesion.rollback()
         raise
@@ -797,6 +839,7 @@ async def confirmar(
                     ilustracion_clave=ilustracion,
                     alergenos=_sin_claves_repetidas(list(platillo.alergenos_sugeridos)),
                     etiquetas=_sin_claves_repetidas(list(platillo.etiquetas_sugeridas)),
+                    no_lo_lleva=respuestas.get(id(platillo), []),
                     orden=orden_platillo,
                 )
             )
@@ -805,7 +848,11 @@ async def confirmar(
 
     importacion.estado = EstadoImportacion.confirmado
     importacion.confirmado_en = ahora or datetime.now(UTC)
-    importacion.resultado = revisado.model_dump(mode="json")
+    # Sólo los campos del borrador: el cuerpo de `confirmar` trae más, y con una clave que no conoce la
+    # versión anterior no podría abrirlo (Spec 009, «Marcha atrás»).
+    importacion.resultado = revisado.model_dump(
+        mode="json", include=set(ResultadoImportacion.model_fields)
+    )
     await menu.confirmar(sesion, restaurante_id, cache)
     await sesion.refresh(importacion)
     log.info(

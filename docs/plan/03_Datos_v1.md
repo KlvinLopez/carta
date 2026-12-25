@@ -567,6 +567,11 @@ CREATE INDEX idx_platillo_categoria_orden ON platillo (categoria_id, orden);
 CREATE INDEX idx_platillo_no_disponible_por ON platillo (no_disponible_por);
 ALTER TABLE platillo ADD CONSTRAINT ck_platillo_alergenos_lista CHECK (jsonb_typeof(alergenos) = 'array');
 ALTER TABLE platillo ADD CONSTRAINT ck_platillo_etiquetas_lista CHECK (jsonb_typeof(etiquetas) = 'array');
+-- 0024 (T-4.84, Spec 009, regla 8): lo que el dueño contestó «No lo lleva», con el trozo de texto por el que se le
+-- preguntó: [{"alergeno": "huevo", "trozo": "mayonesa"}]. Sin índice. Sólo del panel: nunca sale en /p (AC-47.7), no va
+-- en importacion_menu.resultado y el servidor no decide con ella; las reglas las aplica el panel.
+ALTER TABLE platillo ADD COLUMN no_lo_lleva JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE platillo ADD CONSTRAINT ck_platillo_no_lo_lleva_lista CHECK (jsonb_typeof(no_lo_lleva) = 'array');
 -- CATEGORIA_MENU: unicidad sólo entre las activas (regla dura 9)
 ALTER TABLE categoria_menu DROP CONSTRAINT categoria_menu_restaurante_id_nombre_key;
 CREATE UNIQUE INDEX uq_categoria_activa_por_nombre

@@ -2248,3 +2248,158 @@ async def test_leer_privado_no_lee_mas_del_tope(almacen: AlmacenLocal) -> None:
     assert await almacen.leer_privado("importaciones/x/a.pdf", 11) == b"x" * 11
     with pytest.raises(ErrorAlmacen):
         await almacen.leer_privado("importaciones/x/a.pdf", 10)
+
+
+# ===========================================================================
+# T-4.84 · los «No lo lleva» dados en la revisión (Spec 009, regla 8)
+# ===========================================================================
+
+
+def _respuesta(categoria: int, platillo: int, alergeno: str, trozo: str) -> dict[str, Any]:
+    return {"categoria": categoria, "platillo": platillo, "alergeno": alergeno, "trozo": trozo}
+
+
+def _carta_con_variante() -> dict[str, Any]:
+    """Las categorías llegan al revés de su `orden`, con un platillo distinto en cada lugar."""
+
+    def platillo(nombre: str, **mas: Any) -> dict[str, Any]:
+        return {"nombre": nombre, "precio": 85, "precio_confianza": "alta", **mas}
+
+    return {
+        "categorias": [
+            {
+                "nombre": "Tortas",
+                "orden": 2,
+                "platillos": [
+                    platillo("Torta de jamón"),
+                    platillo("Torta de la casa", variantes=[{"nombre": "Camarón", "precio": 65}]),
+                ],
+            },
+            {
+                "nombre": "Entradas",
+                "orden": 1,
+                "platillos": [
+                    platillo("Guacamole"),
+                    platillo("Esquites", descripcion="Con mayonesa vegana"),
+                ],
+            },
+        ]
+    }
+
+
+@pytest.mark.ac("AC-47.6", "AC-47.8")
+async def test_los_no_lo_lleva_de_la_revision_llegan_a_su_platillo_y_no_al_borrador(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    fabrica_importacion: Fabrica,
+    restaurante: Restaurante,
+    usuario: Usuario,
+    cabecera_operador: dict[str, str],
+) -> None:
+    """Cada una dice su platillo por el lugar que ocupa en el cuerpo, que aquí no es el orden en que se
+    publica: casadas después de ordenar, la de la mayonesa caería en la torta y callaría el camarón."""
+    importacion = await _lista(fabrica_importacion, restaurante, usuario)
+    carta = _carta_con_variante()
+    respuesta = await cliente.post(
+        _ruta(restaurante, importacion.id, "confirmar"),
+        json={
+            **carta,
+            "no_lo_lleva": [
+                _respuesta(1, 1, "huevo", "Con mayonesa vegana"),
+                _respuesta(0, 1, "mariscos", "Camarón"),
+                _respuesta(0, 1, "mariscos", "Camarón"),  # repetida, una vez
+            ],
+        },
+        headers=cabecera_operador,
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    publicados = {p.nombre: p for p in await _platillos(sesion, restaurante)}
+    assert {n: p.no_lo_lleva for n, p in publicados.items()} == {
+        "Guacamole": [],
+        "Esquites": [{"alergeno": "huevo", "trozo": "Con mayonesa vegana"}],
+        "Torta de jamón": [],
+        "Torta de la casa": [{"alergeno": "mariscos", "trozo": "Camarón"}],
+    }
+    # La variante se publica con su precio dentro de la descripción; que ese trozo siga contestado lo
+    # vigila `loEscrito.test.ts`, con este mismo texto.
+    assert publicados["Torta de la casa"].descripcion == "Camarón $65"
+
+    # El borrador guardado es el de siempre: la versión anterior lo tiene que poder abrir.
+    await sesion.refresh(importacion)
+    assert importacion.resultado is not None
+    assert set(importacion.resultado) == {"moneda", "categorias", "avisos"}
+    assert "no_lo_lleva" not in str(importacion.resultado) + respuesta.text
+
+
+@pytest.mark.ac("AC-47.6")
+@pytest.mark.parametrize(
+    ("respuesta", "campo"),
+    [
+        (_respuesta(2, 0, "huevo", "x"), "body.no_lo_lleva.1"),
+        (_respuesta(1, 2, "huevo", "x"), "body.no_lo_lleva.1"),
+        (_respuesta(-1, 0, "huevo", "x"), "body.no_lo_lleva.1.categoria"),
+        (_respuesta(0, -1, "huevo", "x"), "body.no_lo_lleva.1.platillo"),
+        ({**_respuesta(0, 0, "huevo", "x"), "platillo": "0"}, "body.no_lo_lleva.1.platillo"),
+        ({"alergeno": "huevo", "trozo": "x"}, "body.no_lo_lleva.1.categoria"),
+        (_respuesta(0, 0, "huevo", ""), "body.no_lo_lleva.1.trozo"),
+    ],
+    ids=[
+        "otra-categoria",
+        "otro-platillo",
+        "categoria-negativa",
+        "platillo-negativo",
+        "texto",
+        "sin-lugar",
+        "sin-trozo",
+    ],
+)
+async def test_una_respuesta_que_no_casa_es_422_y_no_confirma_nada(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    fabrica_importacion: Fabrica,
+    restaurante: Restaurante,
+    usuario: Usuario,
+    cabecera_operador: dict[str, str],
+    respuesta: dict[str, Any],
+    campo: str,
+) -> None:
+    importacion = await _lista(fabrica_importacion, restaurante, usuario)
+    buena = _respuesta(1, 1, "huevo", "Con mayonesa vegana")
+    contestado = await cliente.post(
+        _ruta(restaurante, importacion.id, "confirmar"),
+        json={**_carta_con_variante(), "no_lo_lleva": [buena, respuesta]},
+        headers=cabecera_operador,
+    )
+    assert contestado.status_code == 422, contestado.text
+    assert campo in [e["campo"] for e in contestado.json()["error"]["detalles"]["errores"]]
+    assert await _platillos(sesion, restaurante) == []
+    await sesion.refresh(importacion)
+    assert importacion.estado is EstadoImportacion.listo
+
+
+@pytest.mark.ac("AC-47.6")
+async def test_un_platillo_no_guarda_mas_respuestas_de_las_que_el_panel_podria_volver_a_mandar(
+    cliente: AsyncClient,
+    fabrica_importacion: Fabrica,
+    restaurante: Restaurante,
+    usuario: Usuario,
+    cabecera_operador: dict[str, str],
+) -> None:
+    importacion = await _lista(fabrica_importacion, restaurante, usuario)
+    respuesta = await cliente.post(
+        _ruta(restaurante, importacion.id, "confirmar"),
+        json={
+            **_carta_con_variante(),
+            "no_lo_lleva": [_respuesta(0, 0, "gluten", f"pan {n}") for n in range(301)],
+        },
+        headers=cabecera_operador,
+    )
+    assert respuesta.status_code == 422, respuesta.text
+    (error,) = respuesta.json()["error"]["detalles"]["errores"]
+    assert error["tipo"] == "demasiadas_respuestas"
+
+
+@pytest.mark.ac("AC-47.8")
+def test_lo_que_se_le_pide_al_modelo_no_conoce_las_respuestas() -> None:
+    """La lectura del PDF no cambia: el esquema que recibe el modelo es el del borrador."""
+    assert "no_lo_lleva" not in str(ResultadoImportacion.model_json_schema())

@@ -10,12 +10,14 @@ from uuid import UUID
 from pydantic import (
     AfterValidator,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     PlainSerializer,
     StringConstraints,
     WithJsonSchema,
 )
+from pydantic_core import PydanticCustomError
 
 # Dinero: `Decimal` en el servidor (NUMERIC(10,2) en la base); número en JSON, que es lo que
 # lee el frontend (`"precio": 145.0`, 03 §2.2). Nunca se acepta del cliente al pedir (regla
@@ -74,6 +76,22 @@ def limpiar_texto(valor: object, *, saltos: bool = False) -> object:
             continue
         partes.append(caracter)
     return "".join(partes)
+
+
+def tope_crudo(maximo: int) -> BeforeValidator:
+    """Antes de `limpiar_texto`: una cadena que ni quitando invisibles cabría (más del doble del
+    tope) es 422 sin recorrerla carácter por carácter (revisión de T-1.9, A2)."""
+
+    def validar(valor: object) -> object:
+        if isinstance(valor, str) and len(valor) > 2 * maximo:
+            raise PydanticCustomError(
+                "string_too_long",
+                "El texto debe tener a lo sumo {max_length} caracteres",
+                {"max_length": maximo},
+            )
+        return valor
+
+    return BeforeValidator(validar)
 
 
 def sin_caracteres_de_control(permitidos: str = "") -> AfterValidator:

@@ -3488,6 +3488,27 @@ export interface components {
             items: components["schemas"]["ItemComandaOp"][];
         };
         /**
+         * ConfirmarImportacion
+         * @description El borrador revisado y, aparte, lo que el dueño contestó «No lo lleva» (Spec 009, T-4.84).
+         *
+         *     **Lo que se añada aquí no entra en `importacion_menu.resultado`** (`importaciones.confirmar` guarda sólo
+         *     los campos de `ResultadoImportacion`): ese borrador rechaza las claves que no conoce y la versión anterior
+         *     daría 500 al abrirlo tras una marcha atrás.
+         */
+        ConfirmarImportacion: {
+            /**
+             * Moneda
+             * @default MXN
+             */
+            moneda: string;
+            /** Categorias */
+            categorias: components["schemas"]["CategoriaImportada-Input"][];
+            /** Avisos */
+            avisos?: string[];
+            /** No Lo Lleva */
+            no_lo_lleva?: components["schemas"]["NoLoLlevaImportado"][];
+        };
+        /**
          * CorreoRespuesta
          * @description `GET /admin/restaurantes/{rid}/correo`: si al correo de Ajustes le llegan avisos.
          */
@@ -4048,7 +4069,7 @@ export interface components {
             intentos: number;
             /** Error Mensaje */
             error_mensaje?: string | null;
-            resultado?: components["schemas"]["ResultadoImportacion-Output"] | null;
+            resultado?: components["schemas"]["ResultadoImportacion"] | null;
             /**
              * Creado En
              * Format: date-time
@@ -5002,6 +5023,48 @@ export interface components {
              */
             resultado: "avisado" | "ya_avisado" | "retirado" | "con_el_personal";
         };
+        /**
+         * NoLoLleva
+         * @description El dueño dijo que ese platillo no lleva `alergeno` aunque lo nombre `trozo` (Spec 009, regla 8).
+         */
+        NoLoLleva: {
+            /** Alergeno */
+            alergeno: string;
+            /** Trozo */
+            trozo: string;
+        };
+        /**
+         * NoLoLlevaImportado
+         * @description Un «No lo lleva» dado en la revisión. Su platillo todavía no tiene id: se dice por el lugar que
+         *     ocupa en este mismo cuerpo, contando desde 0.
+         */
+        NoLoLlevaImportado: {
+            /** Alergeno */
+            alergeno: string;
+            /** Trozo */
+            trozo: string;
+            /** Categoria */
+            categoria: number;
+            /** Platillo */
+            platillo: number;
+        };
+        /**
+         * NoLoLlevaRespuesta
+         * @description Lo que el dueño contestó «No lo lleva» (Spec 009, regla 8). Sin cotas: la lectura no rechaza lo que
+         *     ya se guardó.
+         */
+        NoLoLlevaRespuesta: {
+            /**
+             * Alergeno
+             * @example huevo
+             */
+            alergeno: string;
+            /**
+             * Trozo
+             * @example mayonesa de chile pasilla
+             */
+            trozo: string;
+        };
         /** NumeroEscrito */
         NumeroEscrito: {
             /**
@@ -5283,6 +5346,8 @@ export interface components {
             alergenos?: string[] | null;
             /** Etiquetas */
             etiquetas?: string[] | null;
+            /** No Lo Lleva */
+            no_lo_lleva?: components["schemas"]["NoLoLleva"][] | null;
             /** Calorias */
             calorias?: number | null;
             /** Nivel Picante */
@@ -5315,6 +5380,8 @@ export interface components {
             alergenos?: string[];
             /** Etiquetas */
             etiquetas?: string[];
+            /** No Lo Lleva */
+            no_lo_lleva?: components["schemas"]["NoLoLleva"][];
             /** Calorias */
             calorias?: number | null;
             /**
@@ -5593,6 +5660,8 @@ export interface components {
             alergenos: string[];
             /** Etiquetas */
             etiquetas: string[];
+            /** No Lo Lleva */
+            no_lo_lleva?: components["schemas"]["NoLoLlevaRespuesta"][];
             /** Calorias */
             calorias?: number | null;
             /** Nivel Picante */
@@ -5902,19 +5971,7 @@ export interface components {
             readonly enlace_personal: string;
         };
         /** ResultadoImportacion */
-        "ResultadoImportacion-Input": {
-            /**
-             * Moneda
-             * @default MXN
-             */
-            moneda: string;
-            /** Categorias */
-            categorias: components["schemas"]["CategoriaImportada-Input"][];
-            /** Avisos */
-            avisos?: string[];
-        };
-        /** ResultadoImportacion */
-        "ResultadoImportacion-Output": {
+        ResultadoImportacion: {
             /**
              * Moneda
              * @default MXN
@@ -14174,7 +14231,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ResultadoImportacion-Input"];
+                "application/json": components["schemas"]["ConfirmarImportacion"];
             };
         };
         responses: {

@@ -53,8 +53,9 @@ from app.schemas.comun import (
     Nombre100,
     Nombre200,
     limpiar_texto,
+    tope_crudo,
 )
-from app.schemas.menu import _cuantizar_precio
+from app.schemas.menu import NoLoLleva, _cuantizar_precio
 
 Confianza = Literal["alta", "media", "baja"]
 MAX_CATEGORIAS = 100
@@ -71,22 +72,6 @@ MONEDAS = ("MXN", "USD")
 MAX_PLATILLOS_TOTAL = 1000
 
 
-def _tope_crudo(maximo: int) -> BeforeValidator:
-    """Antes de `limpiar_texto`: una cadena que ni quitando invisibles cabría (más del doble del
-    tope) es 422 sin recorrerla carácter por carácter (revisión de T-1.9, A2)."""
-
-    def validar(valor: object) -> object:
-        if isinstance(valor, str) and len(valor) > 2 * maximo:
-            raise PydanticCustomError(
-                "string_too_long",
-                "El texto debe tener a lo sumo {max_length} caracteres",
-                {"max_length": maximo},
-            )
-        return valor
-
-    return BeforeValidator(validar)
-
-
 def _limpiar_con_saltos(valor: object) -> object:
     return limpiar_texto(valor, saltos=True)
 
@@ -96,14 +81,14 @@ Clave = Annotated[
     StringConstraints(strip_whitespace=True, min_length=1, max_length=40),
     # Al final: envuelven las restricciones y corren antes que ellas, de abajo arriba.
     BeforeValidator(limpiar_texto),
-    _tope_crudo(40),
+    tope_crudo(40),
 ]
 Aviso = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=500),
     # Al final: envuelven las restricciones y corren antes que ellas, de abajo arriba.
     BeforeValidator(limpiar_texto),
-    _tope_crudo(500),
+    tope_crudo(500),
 ]
 # El precio se valida como en el alta de platillos (T-1.3): ≥ 0, ≤ `NUMERIC(10,2)`, sin
 # notación científica en texto (`"1e3"` es 422) y cuantizado a centavos con `ROUND_HALF_UP`
@@ -123,7 +108,7 @@ Descripcion = Annotated[
     StringConstraints(strip_whitespace=True, max_length=1000),
     # Al final: envuelven las restricciones y corren antes que ellas, de abajo arriba.
     BeforeValidator(_limpiar_con_saltos),
-    _tope_crudo(1000),
+    tope_crudo(1000),
 ]
 
 
@@ -182,6 +167,31 @@ class ResultadoImportacion(Entrada):
                 {"maximo": MAX_PLATILLOS_TOTAL},
             )
         return datos
+
+
+class NoLoLlevaImportado(NoLoLleva):
+    """Un «No lo lleva» dado en la revisión. Su platillo todavía no tiene id: se dice por el lugar que
+    ocupa en este mismo cuerpo, contando desde 0."""
+
+    categoria: int = Field(ge=0, lt=MAX_CATEGORIAS, strict=True)
+    platillo: int = Field(ge=0, lt=MAX_PLATILLOS, strict=True)
+
+
+# Entre toda la carta [supuesto]: cinco por platillo con los 1000 que caben. El panel manda las primeras
+# y por las demás vuelve a preguntar; nunca se queda sin confirmar por esto.
+MAX_NO_LO_LLEVA_TOTAL = 5000
+
+
+class ConfirmarImportacion(ResultadoImportacion):
+    """El borrador revisado y, aparte, lo que el dueño contestó «No lo lleva» (Spec 009, T-4.84).
+
+    **Lo que se añada aquí no entra en `importacion_menu.resultado`** (`importaciones.confirmar` guarda sólo
+    los campos de `ResultadoImportacion`): ese borrador rechaza las claves que no conoce y la versión anterior
+    daría 500 al abrirlo tras una marcha atrás."""
+
+    no_lo_lleva: list[NoLoLlevaImportado] = Field(
+        default_factory=list, max_length=MAX_NO_LO_LLEVA_TOTAL
+    )
 
 
 class ImportacionRespuesta(Esquema):
