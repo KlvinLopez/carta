@@ -214,6 +214,8 @@ describe('quitar, con plazo y sin dejar rastro', () => {
 
     expect(quedo).toBe(false);
     expect(leerMarca()).not.toBeNull();
+    // Corto: quien toca «Salir» está esperando.
+    expect(PLAZO_PARA_QUITAR_MS).toBe(3_000);
   });
 
   // @ac AC-45.21

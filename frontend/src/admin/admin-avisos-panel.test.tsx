@@ -412,6 +412,7 @@ describe('el toque no se pierde', () => {
     await screen.findByRole('button', { name: 'Entrar con Google' }, { timeout: 5000 });
     tocar();
     const ahora = Date.now();
+    expect(PARA_ABRIR_EL_TOQUE_MS).toBe(300_000);
     vi.spyOn(Date, 'now').mockReturnValue(ahora + PARA_ABRIR_EL_TOQUE_MS);
 
     act(() => p.entrar());
