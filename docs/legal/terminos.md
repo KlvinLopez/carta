@@ -88,7 +88,7 @@ El programa, el diseño y el nombre de Carta son nuestros. Te damos permiso de u
 
 ## 14. Si cambian estos términos
 
-Te avisamos por correo al menos 30 días antes y te decimos qué cambia. Si no estás de acuerdo, puedes irte antes de esa fecha y siguen valiendo los anteriores hasta que te vayas. Un cambio nunca aplica a lo que ya pasó. La versión vigente está siempre en carta.cooking/terminos, con su fecha.
+Te avisamos en tu panel y por correo al menos 30 días antes y te decimos qué cambia. Si no estás de acuerdo, puedes irte antes de esa fecha y siguen valiendo los anteriores hasta que te vayas. Un cambio nunca aplica a lo que ya pasó. La versión vigente está siempre en carta.cooking/terminos, con su fecha.
 
 ## 15. Ley y tribunales
 

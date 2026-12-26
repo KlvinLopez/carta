@@ -61,6 +61,7 @@ Lo que un texto dice y Carta todavía no hace, o hace distinto.
 | 10 | **Retirar la analítica de antes** (`evento_analitica`), que guarda la hora de cada cosa que hizo una persona y no tiene purga | Aviso, §2 y §8 | Migración de contracción, una versión después de la v0.3.0 (ADR-016) |
 | 12 | **Quitar una foto reclamada.** Si se quita del platillo, su dirección sigue sirviendo 35 días; si el platillo se da de baja, siempre | Términos, Anexo 2 | T-4.113 (Spec 011): un paso en `deploy/README.md`, quitarla del platillo y borrarla de R2 a mano. Un botón, cuando haga falta |
 | 18 | **Avisar en el panel** un cambio de los términos o de un servicio que guarde datos del personal, y un uso nuevo de los datos | Términos, §14 y Anexo 1; aviso, §12 | T-4.117 (Spec 011): una franja, 30 días antes |
+| 19 | **Escribirle a cada dueño** 30 días antes de que cambien los términos. Los correos automáticos están apagados (B31) | Términos, §14 | T-4.116 (Spec 011): un comando da la lista, y quien opera Carta los manda a mano desde hola@carta.cooking |
 
 Con fecha, después de publicar:
 

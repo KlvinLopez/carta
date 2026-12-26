@@ -86,3 +86,11 @@ Asunto: Derechos de autor, respuesta del restaurante
 5. El documento que muestra que puedo usarlo, que adjunto, o la razón por la que la ley lo permite:
 
 Declaro bajo protesta de decir verdad que lo que digo es cierto. Conozco la sanción del artículo 232 Quinquies de la Ley Federal del Derecho de Autor por dar información falsa.
+
+## Correo para cada dueño, 30 días antes de que cambien los términos
+
+Asunto: Los términos de Carta cambian el {día del cambio}
+
+Hola. Los términos de Carta para [NOMBRE DEL RESTAURANTE] cambian el {día del cambio}. {qué cambia}
+
+Los nuevos se pueden leer completos en {página}. Si no estás de acuerdo, puedes dar de baja tu restaurante en Ajustes antes de esa fecha, sin costo, y te siguen valiendo los de ahora hasta que te vayas.
