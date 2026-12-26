@@ -342,7 +342,7 @@
       "id": "B48", "seccion": "por_hacer", "grupo": "datos",
       "corto": "Lo que la ley pide y Carta todavía no hace",
       "titulo": "Lo que falta para publicar el aviso de privacidad se construye ya",
-      "cuando": "Cuando quieras; nada entra antes de la v0.3.0",
+      "cuando": "Después de la v0.3.0, antes del primer restaurante real",
       "escena": {
         "titulo": "Una semana después de comer, alguien pide que quiten sus datos",
         "pasos": [
@@ -2415,7 +2415,6 @@
     {
       "id": "P11",
       "tanda": "navegador",
-      "estado": "En curso",
       "corto": "seis pruebas del panel nuevo, en staging",
       "titulo": "Seis pruebas del panel en su propia dirección, en staging",
       "tiempo": "20 min",
