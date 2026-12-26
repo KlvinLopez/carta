@@ -148,6 +148,7 @@ from app.schemas.horario import DiaSemana, Horario
 from app.services import aparatos, estado_mesa, llaves, mesas, orden, tope_entradas
 from app.services import sesion as servicio_sesion
 from app.services.analitica import hash_ip
+from app.services.listas_fijas import en_fijos
 from app.services.marcas import nueva_marca
 from app.services.permisos import ROLES_DUENO
 from app.services.sesion import ESTADOS_MIEMBRO_SIN_LUGAR, Entrada
@@ -271,7 +272,7 @@ async def _ajustes(sesion: AsyncSession, restaurante_id: UUID) -> AjusteRestaura
 async def _id_sesion_viva(sesion: AsyncSession, mesa_id: UUID) -> UUID | None:
     return await sesion.scalar(
         select(SesionGrupal.id).where(
-            SesionGrupal.mesa_id == mesa_id, SesionGrupal.estado.in_(ESTADOS_SESION_VIVA)
+            SesionGrupal.mesa_id == mesa_id, en_fijos(SesionGrupal.estado, ESTADOS_SESION_VIVA)
         )
     )
 
