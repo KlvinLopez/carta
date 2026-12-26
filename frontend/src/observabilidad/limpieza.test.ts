@@ -126,6 +126,10 @@ describe.each([
       `falló con "${APODO} can't`,
       `falló con 'can't eat ${NOTA}'`,
       `can't access property "${APODO}", e is undefined`,
+      // Un apodo de una sola palabra y sin acentos: sólo la mayúscula lo distingue de una propiedad nuestra.
+      "Cannot read properties of undefined (reading 'Lupita')",
+      "Cannot set properties of null (setting 'Lupito')",
+      'can\'t access property "Lupita", e is undefined',
       `Cannot read properties of undefined (reading '${APODO}')`,
       `falló: Cannot read properties of undefined (reading 'x') y '${APODO}'`,
       `Cannot read properties of undefined (reading 'x') y '${APODO}'`,
