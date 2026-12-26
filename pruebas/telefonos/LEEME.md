@@ -6,10 +6,9 @@ Prueba Carta en Safari de verdad (dentro del simulador de iOS) y en Chrome de ve
 
 - **Con un push** a la rama del flujo `.github/workflows/telefonos.yml`. Corre todo. Para correr sólo algo, una línea en el mensaje del commit: `Teléfonos: ios-nota, android-camara`. Los nombres están en `matriz.mjs`.
 - **A mano**, cuando el flujo esté en `master`: Actions → Teléfonos simulados → Run workflow, y en «solo», los mismos nombres.
-
 - **En ensayo**, sin teléfono: `ENSAYO=1 CARTA_SALIDA=<carpeta> node pruebas/telefonos/mesa.mjs`, con el Chromium de siempre. Sirve para que el guion no tenga errores tontos antes de gastar una máquina. **No prueba nada de un teléfono.** `CARTA_DIST` usa un build que ya tengas.
 
-GitHub da cinco Macs a la vez: el sexto iPhone espera.
+GitHub da cinco Macs a la vez: el sexto iPhone espera. **Dos iPhone en una misma Mac no caben:** se probó y ninguno llegó a abrir Safari. La mesa con dos teléfonos corre en dos Android; en el iPhone, el mesero es el Chrome de la Mac.
 
 Cada trabajo deja sus capturas y registros 14 días. **Los ve cualquiera:** todo sale de la semilla, y las llaves nacen y mueren dentro de la corrida.
 
@@ -34,6 +33,8 @@ Cada trabajo deja sus capturas y registros 14 días. **Los ve cualquiera:** todo
 | `juntar.mjs` | Junta lo que midieron las corridas en las tablas del informe |
 
 `PASOS` corre sólo una parte de `mesero.mjs` y de `android-avisos.mjs`; `VUELTAS`, cuántas veces repite cada comprobación.
+
+Las tablas del informe se rehacen con `node pruebas/telefonos/juntar.mjs <carpeta de artefactos> <informe.md> <id de corrida>…`.
 
 ## Reglas para un guion nuevo
 

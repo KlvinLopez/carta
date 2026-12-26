@@ -32,6 +32,8 @@ const lista = (tiempos) => tiempos.map((t) => (t === null ? 'no' : `${(t / 1000)
 const enMenosDe = (tiempos, ms) => tiempos.length > 0 && tiempos.every((t) => t !== null && t <= ms);
 const nb = '\\s';
 
+const [veElPlatillo, veLaComanda, veLaCocina, fases] = [[], [], [], []];
+
 try {
   const mesas = servidor.mesas();
   const mesa = mesas[0];
@@ -89,10 +91,6 @@ try {
   });
 
   decir('▶ Tres personas piden juntas');
-  const veElPlatillo = [];
-  const veLaComanda = [];
-  const veLaCocina = [];
-  const fases = [];
   for (let ronda = 1; ronda <= RONDAS; ronda += 1) {
     await enComensal.paso(`ronda ${ronda}: el comensal pide`, async () => {
       await comensal.tocar({ boton: `Ver ${PLATILLO}` });
@@ -187,16 +185,20 @@ try {
   const libre = await esperarA(() => servidor.sql(`select count(*) from sesion_grupal s join mesa m on m.id = s.mesa_id where m.numero = 1 and s.fin is null`) === '0', { plazo: 10_000 });
   comprobar('las tres cuentas quedaron pagadas y la mesa, libre', libre && servidor.sql(`select count(*) from miembro_sesion where pago_validado_en is not null`) === '3');
   fases.push(['Libre', await veMesero.tardo('Mesa 1, Libre', Date.now(), { plazo: 8000 })]);
-  comprobar('lo que agrega otro se ve en 1 segundo o menos', enMenosDe(veElPlatillo, 1000), lista(veElPlatillo));
-  comprobar('el mesero ve la comanda en 1 segundo o menos', enMenosDe(veLaComanda, 1000), lista(veLaComanda));
-  comprobar('el comensal ve que su ronda está en cocina en 1 segundo o menos', enMenosDe(veLaCocina, 1000), lista(veLaCocina));
-  comprobar('la tarjeta de la mesa dijo cada fase', fases.every(([, t]) => t !== null), fases.map(([f, t]) => `${f}: ${t === null ? 'no' : `${t} ms`}`).join(' · '));
 } catch (error) {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);
   await comensal?.captura(SALIDA, 'fallo-comensal').catch(() => undefined);
   await mesero?.captura(SALIDA, 'fallo-mesero').catch(() => undefined);
 } finally {
+  // Van aquí para que se digan también si el guion se atoró: en el control, son lo que tiene que salir en rojo.
+  const midio = [
+    ['lo que agrega otro se ve en 1 segundo o menos', veElPlatillo],
+    ['el mesero ve la comanda en 1 segundo o menos', veLaComanda],
+    ['el comensal ve que su ronda está en cocina en 1 segundo o menos', veLaCocina],
+  ];
+  for (const [nombre, tiempos] of midio) if (tiempos.length) comprobar(nombre, enMenosDe(tiempos, 1000), lista(tiempos));
+  if (fases.length) comprobar('la tarjeta de la mesa dijo cada fase', fases.every(([, t]) => t !== null), fases.map(([f, t]) => `${f}: ${t === null ? 'no' : `${t} ms`}`).join(' · '));
   writeFileSync(join(SALIDA, 'mesa.json'), comun.limpio(JSON.stringify({ roto: ROTO, resultados, pasos: [...enComensal.pasos, ...enMesero.pasos] }, null, 1)));
   await Promise.all([comensal, mesero].map((t) => t?.cerrar().catch(() => undefined)));
   await apagar();
