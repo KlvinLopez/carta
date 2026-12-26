@@ -68,7 +68,7 @@ Para que entres a tu panel, para operar tu restaurante en Carta, para avisarte d
 
 ### Quién los ve
 
-Tu personal ve tu nombre cuando atiendes una mesa. Los comensales nunca lo ven: para ellos eres «El encargado». El nombre, la carta y el logo de tu restaurante son públicos.
+Tu personal ve tu nombre cuando atiendes una mesa. Los comensales nunca lo ven: para ellos eres «El encargado». El nombre, la carta y el logo de tu restaurante son públicos, y también su domicilio y su teléfono si los escribes: salen al pie del menú.
 
 ### Cuánto los guardamos
 
