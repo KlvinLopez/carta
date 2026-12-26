@@ -47,7 +47,10 @@ personal y `GET /op/mesas`, con la vida y la invalidación de `sesion.cache_esta
 
 **Lo que queda por tiempo** (`flujo`): latido sólo tras `LINEA_LATIDO_S` (25 s) sin ningún
 otro mensaje, con la versión si `LINEA_LATIDO_CON_VERSION` (decisión 4.2, medida en T-3.20);
-el latido también revalida la identidad (contra la memoria, que el aviso invalida). La línea
+el latido también revalida la identidad (contra la memoria, que el aviso invalida). Si esa lectura
+no contesta en `PLAZO_LECTURA_LATIDO_S` (5 s), sale sin versión (T-4.89): el teléfono da por caída
+una línea que calla 40 s, y con la base parada las daba todas por caídas a la vez. Lo que esa
+lectura diga después de quien ya no vale sí cuenta, y manda su `fin`; su versión, no. La línea
 se cierra sola a los `LINEA_VIDA_S` (10 min) ± 20 % sin `fin`: el `retry: 3000` del primer
 mensaje hace que el navegador reconecte solo.
 
@@ -60,6 +63,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import logging
 import math
 import os
@@ -125,6 +129,10 @@ PLAZO_CONEXION_S = 5.0
 RETROCESO_S = (0.5, 1.0, 2.0, 4.0, 5.0)
 REPARTO_S = 30.0  # al recuperar la escucha, los avisos se reparten en ≈ 30 s (AC-40.8)
 LECTURAS_SIMULTANEAS = 4
+# T-4.89: lo más que el latido espera su lectura. Los 25 s de silencio más esto dejan 10 de los 40 en
+# que el teléfono da la línea por caída (`canal.ts`): los ata `test_latido_con_plazo.py` [supuesto].
+PLAZO_LECTURA_LATIDO_S = 5.0
+REGISTRO_LATIDOS_S = 10.0  # un renglón por worker, no uno por latido [supuesto]
 PAUSA_TRAS_FALLO_S = 0.5
 # Intervalo mínimo entre dos lecturas de la misma clave en un worker (T-4.4): el primer aviso de
 # una clave quieta se lee al instante; los que llegan mientras tanto se juntan en una lectura al
@@ -199,6 +207,40 @@ class Linea:
         self._pendiente: str | None = None
         self._fin: MotivoFin | None = None
         self._despertar = asyncio.Event()
+        self._cambios = 0  # cuántos `cambio` han salido
+        self._lectura: asyncio.Task[str] | None = None
+        self._cambios_al_leer = 0
+
+    def leer_version(self) -> asyncio.Task[str]:
+        """La lectura de un latido (T-4.89), en su propia tarea: quien deja de esperarla no la
+        cancela, porque otras líneas y `GET /op/mesas` pueden estar esperando ésa misma
+        (`sesion.Vuelo`). Hay una por línea como mucho: mientras no conteste, el latido siguiente
+        espera la misma. Soltarla para pedir otra dejaría su turno a quien abre otra conexión que
+        tampoco contesta, y así cada 5 s. Se suelta al cerrarse la línea.
+
+        Si acaba cuando ya nadie la espera y dice que quien escucha ya no vale, la línea termina en
+        ese momento: el latido siguiente pediría otra igual de lenta, y el `fin` no saldría nunca."""
+        if self._lectura is not None and not self._lectura.done():
+            return self._lectura
+
+        async def leer() -> str:
+            return await self.canal.version_fresca(self, await self.canal.leer(self.clave))
+
+        self._lectura = asyncio.create_task(leer(), name=f"latido-{self.canal.nombre}")
+        self._cambios_al_leer = self._cambios
+        self._lectura.add_done_callback(self._al_acabar_la_lectura)
+        return self._lectura
+
+    def _al_acabar_la_lectura(self, lectura: asyncio.Task[str]) -> None:
+        # `exception()` también la recoge: si no, un fallo que nadie esperaba sale con traza.
+        if not lectura.cancelled() and isinstance(error := lectura.exception(), SinAcceso):
+            self.terminar(error.motivo)
+
+    @property
+    def lectura_atrasada(self) -> bool:
+        """Salió un `cambio` después de que empezara la lectura del latido (esperó a más de uno): su
+        versión puede ser más vieja que la que el teléfono ya tiene."""
+        return self._cambios != self._cambios_al_leer
 
     def avisar_cambio(self, etag: str) -> None:
         if self.cerrada or self._fin is not None:
@@ -215,7 +257,11 @@ class Linea:
         self._despertar.set()
 
     def cerrar(self) -> None:
-        """La conexión se fue (o la línea terminó): deja de recibir avisos."""
+        """La conexión se fue (o la línea terminó): deja de recibir avisos. La llaman la ruta y el
+        final de `flujo`, y la lectura se cancela una vez: la segunda caería mientras SQLAlchemy
+        suelta la conexión, y deja un error con traza."""
+        if not self.cerrada and self._lectura is not None:
+            self._lectura.cancel()
         self.cerrada = True
         self._despertar.set()
 
@@ -237,6 +283,7 @@ class Linea:
 
     def tomar_cambio(self) -> str | None:
         etag, self._pendiente = self._pendiente, None
+        self._cambios += etag is not None
         return etag
 
 
@@ -400,6 +447,47 @@ class Canal:
         self._sucias.clear()
 
 
+class LatidosSinVersion:
+    """Los latidos de este worker que salieron sin versión, y por qué, en un renglón cada
+    `REGISTRO_LATIDOS_S`. Con uno por latido, 6,000 líneas y la base parada tapaban el registro
+    justo cuando alguien lo necesita. El primero sale al instante; el último grupo, aunque ya no
+    haya más latidos o el worker se apague."""
+
+    def __init__(self) -> None:
+        self._cuenta: Counter[str] = Counter()
+        self._turno: asyncio.TimerHandle | None = None
+
+    def anotar(self, motivo: str) -> None:
+        self._cuenta[motivo] += 1
+        if self._turno is None:
+            self._escribir()
+            self._esperar_turno()
+
+    def _escribir(self) -> None:
+        cuantos = ", ".join(f"{motivo}: {n}" for motivo, n in self._cuenta.most_common())
+        log.warning("avisos: latidos sin versión: %d (%s)", self._cuenta.total(), cuantos)
+        self._cuenta.clear()
+
+    def _esperar_turno(self) -> None:
+        # Contexto vacío: el turno es de todo el worker, no de la petición que lo arranca.
+        self._turno = asyncio.get_running_loop().call_later(
+            REGISTRO_LATIDOS_S, self._al_llegar_el_turno, context=contextvars.Context()
+        )
+
+    def _al_llegar_el_turno(self) -> None:
+        self._turno = None
+        if self._cuenta:
+            self._escribir()
+            self._esperar_turno()
+
+    def detener(self) -> None:
+        if self._turno is not None:
+            self._turno.cancel()
+            self._turno = None
+        if self._cuenta:
+            self._escribir()
+
+
 # ---------------------------------------------------------------------------
 # El registro del worker: canales y topes
 # ---------------------------------------------------------------------------
@@ -418,6 +506,7 @@ class Registro:
         self.restaurante = Canal("restaurante", self, intervalo=INTERVALO_LECTURA_RESTAURANTE_S)
         self.lecturas = asyncio.Semaphore(LECTURAS_SIMULTANEAS)
         self.lecturas_hechas = 0
+        self.sin_version = LatidosSinVersion()
         self._por_identidad: dict[UUID, list[Linea]] = {}
         self._por_ip: Counter[str] = Counter()
         self._por_restaurante: Counter[UUID] = Counter()
@@ -573,6 +662,7 @@ class Registro:
         self.cancelar_reparto()
         self.mesa.cancelar()
         self.restaurante.cancelar()
+        self.sin_version.detener()
 
 
 registro = Registro()
@@ -701,17 +791,30 @@ async def solo_fin(motivo: MotivoFin) -> AsyncGenerator[bytes, None]:
 
 async def _latido(linea: Linea) -> Latido | Fin:
     """Revalida la identidad con la foto de la memoria (o de la base, si venció) y arma el
-    latido; con `LINEA_LATIDO_CON_VERSION`, con la versión vigente."""
+    latido; con `LINEA_LATIDO_CON_VERSION`, con la versión vigente. Si la lectura no contesta en
+    `PLAZO_LECTURA_LATIDO_S` sale sin versión: el teléfono da por caída la línea que calla 40 s
+    (AC-40.13). Lo que esa lectura diga después de la identidad cuenta en cuanto lo diga
+    (`Linea.leer_version`); su versión sólo la usa el latido que la siga esperando, y sólo si
+    entretanto no salió un `cambio`."""
     etag: str | None = None
     if linea.canal.lector is not None:
+        lectura = linea.leer_version()
+        await asyncio.wait({lectura}, timeout=PLAZO_LECTURA_LATIDO_S)
+        if linea.cerrada:  # el teléfono se fue y su lectura se canceló: este latido no sale
+            return Latido(evento="latido", etag=None)
+        sin_version = linea.canal.registro.sin_version
         try:
-            etag = await linea.canal.version_fresca(linea, await linea.canal.leer(linea.clave))
+            if not lectura.done():
+                sin_version.anotar(f"sin respuesta en {PLAZO_LECTURA_LATIDO_S:.0f} s")
+            else:
+                etag = lectura.result()
+                if linea.lectura_atrasada:
+                    etag = None
+                    sin_version.anotar("de antes de un cambio")
         except SinAcceso as sin_acceso:
             return Fin(evento="fin", motivo=sin_acceso.motivo)
-        except asyncio.CancelledError:
-            raise
         except Exception as error:  # la base falló: el latido sale igual, sin versión
-            log.warning("avisos: latido sin versión (%s)", type(error).__name__)
+            sin_version.anotar(type(error).__name__)
     return Latido(evento="latido", etag=etag if settings.LINEA_LATIDO_CON_VERSION else None)
 
 

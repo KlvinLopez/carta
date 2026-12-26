@@ -10,6 +10,10 @@ import { FUENTE_ABIERTA, FUENTE_CERRADA, FUENTE_CONECTANDO, type FuenteEventos, 
 export class FuenteSimulada implements FuenteEventos {
   readyState: number = FUENTE_CONECTANDO;
   readonly enviados: MensajeLinea[] = [];
+  /** Sigue abierta y no entrega nada más: la red pierde lo que manda el servidor sin cerrar la conexión (T-4.89). */
+  muda = false;
+  /** El latido pendiente de esta línea: se va con ella. */
+  latido: ReturnType<typeof setTimeout> | undefined;
   private readonly oyentes = new Map<string, Set<(e: Event) => void>>();
 
   constructor(readonly ruta: string) {}
@@ -21,6 +25,7 @@ export class FuenteSimulada implements FuenteEventos {
   }
 
   close() {
+    clearTimeout(this.latido);
     this.readyState = FUENTE_CERRADA;
   }
 
@@ -40,7 +45,7 @@ export class FuenteSimulada implements FuenteEventos {
   }
 
   emitir(m: MensajeLinea) {
-    if (this.readyState !== FUENTE_ABIERTA) return;
+    if (this.readyState !== FUENTE_ABIERTA || this.muda) return;
     this.enviados.push(m);
     this.despachar(m.evento, new MessageEvent(m.evento, { data: JSON.stringify(m) }));
   }
@@ -48,13 +53,14 @@ export class FuenteSimulada implements FuenteEventos {
   /** Un estado distinto de 200 (404, 403, 410, 502…): el navegador la cierra para siempre. */
   rechazar() {
     if (this.cerrada) return;
-    this.readyState = FUENTE_CERRADA;
+    this.close();
     this.despachar('error', new Event('error'));
   }
 
   /** Corte de red o cierre del servidor: el navegador la deja `CONNECTING` para reconectar solo. */
   cortar() {
     if (this.cerrada) return;
+    clearTimeout(this.latido);
     this.readyState = FUENTE_CONECTANDO;
     this.despachar('error', new Event('error'));
   }
@@ -67,9 +73,10 @@ export class FuenteSimulada implements FuenteEventos {
  * - `prohibida`: 403 (el borde la bloquea, verificación 6 del ADR-018);
  * - `cerrada`: 410;
  * - `colgada`: nunca contesta (borde con búfer);
+ * - `muda`: 200 y `hola`, y no dice nada más aunque siga abierta (T-4.89);
  * - `fin_al_abrir`: quien escucha ya no vale (p. ej. retirado): 200 con un solo `fin`, sin `hola`, y se cierra.
  */
-export type ModoLinea = 'normal' | 'no_existe' | 'prohibida' | 'cerrada' | 'colgada' | 'fin_al_abrir';
+export type ModoLinea = 'normal' | 'no_existe' | 'prohibida' | 'cerrada' | 'colgada' | 'muda' | 'fin_al_abrir';
 
 export interface OpcionesLineas {
   modo?: ModoLinea;
@@ -80,11 +87,35 @@ export interface OpcionesLineas {
   motivoAlAbrir?: MotivoFin;
 }
 
-/** El lado del servidor de las líneas: abre fuentes simuladas y les manda `hola`, `cambio`, `latido` y `fin`. */
+/** El silencio tras el que el servidor late (`LATIDO_ADR_S`, `app/core/config.py`); `canal.test.ts` lo ata al del contrato. */
+export const LATIDO_MS = 25_000;
+
+/**
+ * El lado del servidor de las líneas: abre fuentes simuladas y les manda `hola`, `cambio`, `latido` y `fin`. Como el de
+ * verdad, late solo tras 25 s sin mandar otra cosa: una línea sana nunca pasa más que eso callada.
+ */
 export function crearServidorDeLineas(etagVigente: () => string, opciones: OpcionesLineas = {}) {
   let modo: ModoLinea = opciones.modo ?? 'normal';
   const fuentes: FuenteSimulada[] = [];
   const ventana = opciones.ventanaReconexionS ?? 5;
+  const versionDelLatido = () => (opciones.latidoConVersion ? etagVigente() : null);
+
+  function mandar(f: FuenteSimulada, m: MensajeLinea) {
+    f.emitir(m);
+    clearTimeout(f.latido);
+    if (f.readyState === FUENTE_ABIERTA && !f.muda) f.latido = setTimeout(() => mandar(f, { evento: 'latido', etag: versionDelLatido() }), LATIDO_MS);
+  }
+
+  function saludar(f: FuenteSimulada) {
+    f.conectar();
+    mandar(f, { evento: 'hola', etag: etagVigente(), ventana_reconexion_s: ventana });
+    if (modo === 'muda') callar(f);
+  }
+
+  function callar(f: FuenteSimulada) {
+    f.muda = true;
+    clearTimeout(f.latido);
+  }
 
   function abrir(ruta: string): FuenteSimulada {
     const f = new FuenteSimulada(ruta);
@@ -93,9 +124,8 @@ export function crearServidorDeLineas(etagVigente: () => string, opciones: Opcio
     // Como el navegador: la respuesta llega después, nunca dentro del constructor.
     setTimeout(() => {
       if (f.cerrada) return;
-      if (modoAlAbrir === 'normal') {
-        f.conectar();
-        f.emitir({ evento: 'hola', etag: etagVigente(), ventana_reconexion_s: ventana });
+      if (modoAlAbrir === 'normal' || modoAlAbrir === 'muda') {
+        saludar(f);
       } else if (modoAlAbrir === 'fin_al_abrir') {
         f.conectar();
         f.emitir({ evento: 'fin', motivo: opciones.motivoAlAbrir ?? 'retirado' });
@@ -120,10 +150,14 @@ export function crearServidorDeLineas(etagVigente: () => string, opciones: Opcio
     },
     /** Un aviso de la base: `cambio` con la versión nueva a cada línea abierta. */
     avisar(etag = etagVigente()) {
-      for (const f of abiertas()) f.emitir({ evento: 'cambio', etag });
+      for (const f of abiertas()) mandar(f, { evento: 'cambio', etag });
     },
-    latir(etag: string | null = opciones.latidoConVersion ? etagVigente() : null) {
-      for (const f of abiertas()) f.emitir({ evento: 'latido', etag });
+    latir(etag: string | null = versionDelLatido()) {
+      for (const f of abiertas()) mandar(f, { evento: 'latido', etag });
+    },
+    /** Las líneas abiertas se quedan abiertas y no vuelven a decir nada: ni `cambio`, ni latido, ni error (T-4.89). */
+    callar() {
+      for (const f of abiertas()) callar(f);
     },
     terminar(motivo: MotivoFin) {
       for (const f of abiertas()) {
@@ -139,10 +173,8 @@ export function crearServidorDeLineas(etagVigente: () => string, opciones: Opcio
           // El navegador reconecta solo a los 3 s (`retry: 3000`) con lo que el servidor conteste entonces.
           setTimeout(() => {
             if (f.readyState !== FUENTE_CONECTANDO) return;
-            if (modo === 'normal') {
-              f.conectar();
-              f.emitir({ evento: 'hola', etag: etagVigente(), ventana_reconexion_s: ventana });
-            } else if (modo !== 'colgada') f.rechazar();
+            if (modo === 'normal' || modo === 'muda') saludar(f);
+            else if (modo !== 'colgada') f.rechazar();
           }, 3000);
         }
       }

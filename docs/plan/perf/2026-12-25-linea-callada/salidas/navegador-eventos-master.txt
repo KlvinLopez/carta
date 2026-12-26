@@ -1,0 +1,23 @@
+La ruta de eventos responde 200: ruta real (T-3.20).
+ok — la línea no pasa por el service worker
+ok — la línea sale con Sec-Fetch-Site: same-origin y Sec-Fetch-Mode: cors
+ok — un cambio provoca una sola lectura con If-None-Match
+ok — un hola con la misma versión no provoca ninguna lectura
+ok — una lectura que cae en el otro worker con el ETag viejo se repite una vez
+ok — tres fallos pasan al modo degradado con el intervalo de la fase (3 s armando) y un intento de línea por minuto
+ok — un 403 de la ruta de eventos deja la mesa funcionando
+ok — un 410 detiene la línea sin bucle
+ok — al ocultar la página no queda línea, petición ni temporizador
+ok — al volver, una lectura inmediata
+ok — al liberar la mesa llega `fin`, la pantalla dice «La mesa se cerró» y no queda línea ni lectura
+ok — «Cambiarme a esta mesa» es una sola entrada, sin «salir», las dos mesas se enteran y el pase de antes deja de valer
+ok — con la mesa nueva completa dice cuál, «Seguir» vuelve a la suya y su orden sigue confirmada
+ok — con la mesa completa, quien escribe las cifras lo lee en la misma hoja y se queda en el menú con «Unirme»
+ok — si la respuesta del cambio se pierde, no afirma nada, repite el mismo intento y recoge la misma entrada sin gastar otro lugar
+ok — a los tres minutos sin respuesta deja de repetir, y «Ver mi mesa» lleva a la de antes si no se hizo y a la nueva si sí
+  callado null ms {"lecturas":0,"lineas":0}, sano 62 ms {"lecturas":1,"lineas":0}, el control lo vio: false
+FALLO — una línea que se calla después de un latido no deja la pantalla vieja: el cambio se ve en menos de 60 s, con una lectura y otra línea (no se ejerció el silencio (juntos true, latieron true, abiertas true,true,true, tragado 261 y 261, plazos quitados 0): callado null ms {"lecturas":0,"lineas":0}, sano 62 ms {"lecturas":1,"lineas":0}, el control lo vio: false, abrió otra: false)
+ok — con la línea sana, en ese mismo rato, una sola lectura y ninguna línea más
+ok — un cambio se ve en menos de 5 s aunque el otro worker, atrasado, conteste todas las lecturas
+ok — un cambio que pasó con la app oculta se ve en menos de 5 s al volver, aunque conteste el otro worker, atrasado
+20 pasos, 0 saltados en chromium; se esperaban 20.

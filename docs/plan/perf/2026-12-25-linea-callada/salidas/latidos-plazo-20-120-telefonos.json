@@ -1,0 +1,44 @@
+{
+ "codigo": "plazo-20",
+ "base": "con-historial",
+ "dudas_ms": 0.086,
+ "base_parada_s": 120,
+ "quien": "telefonos",
+ "workers": 2,
+ "lineas": 300,
+ "plazo_s": 40,
+ "mirando_s": 210,
+ "mensajes": {
+  "latido_sin_version": 1200,
+  "cambio": 74,
+  "latido": 826
+ },
+ "lineas_dadas_por_caidas": 0,
+ "aperturas": 0,
+ "lecturas": 1796,
+ "lecturas_fallidas": 1438,
+ "lecturas_en_el_peor_segundo": 119,
+ "tras_volver": {
+  "aperturas": 0,
+  "lecturas": 307
+ },
+ "ven_el_cambio": 300,
+ "tardan_ms": {
+  "mediana": 7230,
+  "p95": 9681,
+  "ultimo": 9814
+ },
+ "conexiones": {
+  "con_la_base_parada": {
+   "esperando": 50,
+   "abiertas": 50,
+   "en_la_base": 410
+  },
+  "despues": {
+   "esperando": 11,
+   "abiertas": 41,
+   "en_la_base": 69
+  }
+ },
+ "transacciones": 655
+}

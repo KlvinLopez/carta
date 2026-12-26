@@ -1,0 +1,44 @@
+{
+ "codigo": "plazo-5",
+ "base": "con-historial",
+ "dudas_ms": 0.071,
+ "base_parada_s": 120,
+ "quien": "telefonos",
+ "workers": 2,
+ "lineas": 300,
+ "plazo_s": 40,
+ "mirando_s": 210,
+ "mensajes": {
+  "latido": 839,
+  "latido_sin_version": 1183,
+  "cambio": 78
+ },
+ "lineas_dadas_por_caidas": 0,
+ "aperturas": 0,
+ "lecturas": 1796,
+ "lecturas_fallidas": 1426,
+ "lecturas_en_el_peor_segundo": 86,
+ "tras_volver": {
+  "aperturas": 0,
+  "lecturas": 316
+ },
+ "ven_el_cambio": 300,
+ "tardan_ms": {
+  "mediana": 5754,
+  "p95": 9686,
+  "ultimo": 9895
+ },
+ "conexiones": {
+  "con_la_base_parada": {
+   "esperando": 42,
+   "abiertas": 42,
+   "en_la_base": 496
+  },
+  "despues": {
+   "esperando": 13,
+   "abiertas": 41,
+   "en_la_base": 42
+  }
+ },
+ "transacciones": 651
+}
