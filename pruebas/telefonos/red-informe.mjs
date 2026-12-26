@@ -146,7 +146,22 @@ const persona = (lista) =>
     }),
   );
 
+/** La pregunta de la tarea, por caso: contestó, falló o se quedó colgada. Que la app la corte a los 15 s es colgada. */
+function resumen() {
+  const por = new Map();
+  for (const t of trabajos.filter((t) => t.parte === 1 && !iphone(t))) for (const v of t.vueltas) por.set(v.caso, [...(por.get(v.caso) ?? []), v]);
+  const tres = (lista) => ['contestó', 'falló'].map((c) => lista.filter((u) => u?.como === c).length).concat(lista.filter((u) => u && u.como !== 'contestó' && u.como !== 'falló').length).join(' / ');
+  return tabla(
+    ['Caso', 'Petición sin plazo: contestó / falló / colgada', 'Menú sin copia: contestó / falló / colgada', 'Con `offline` u `online` en la página'],
+    orden.filter((c) => por.has(c)).map((c) => {
+      const vs = por.get(c);
+      return [CASO[c], tres(vs.map((v) => v.sonda)), tres(vs.filter((v) => v.forma === 'sin-copia').map((v) => v.menu)), `${vs.filter((v) => (v.avisos ?? []).some((a) => a[1] === 'offline' || a[1] === 'online')).length} de ${vs.length}`];
+    }),
+  );
+}
+
 const bloques = {
+  resumen: resumen(),
   controles: tabla(
     ['Trabajo', 'Android · Chrome', 'Controles que salieron', 'Los que no', 'Vueltas que no valieron', 'Código'],
     trabajos.map((t) => [
@@ -167,8 +182,9 @@ const bloques = {
 
 let texto = readFileSync(informe, 'utf8');
 for (const [nombre, contenido] of Object.entries(bloques)) {
-  const marca = new RegExp(`(<!-- tabla:${nombre} -->\\n)[\\s\\S]*?(\\n<!-- /tabla:${nombre} -->)`);
-  texto = texto.replace(marca, (_, abre, cierra) => `${abre}${contenido}${cierra}`);
+  const marca = new RegExp(`(<!-- tabla:${nombre} -->)[\\s\\S]*?(<!-- /tabla:${nombre} -->)`);
+  if (!marca.test(texto)) throw new Error(`El informe no tiene el bloque ${nombre}.`);
+  texto = texto.replace(marca, (_, abre, cierra) => `${abre}\n${contenido}\n${cierra}`);
 }
 writeFileSync(informe, texto);
 console.log(`${trabajos.length} trabajos, ${trabajos.reduce((n, t) => n + t.vueltas.length, 0)} vueltas.`);
