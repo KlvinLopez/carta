@@ -241,4 +241,9 @@ video {
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
   }
+  /* Al detener la página (`HojaInferior`) el hueco de la barra sale en el mismo cuadro en que ella se va: con 1 ms de
+     transición se pintaba un cuadro con todo corrido de lado (T-4.107). */
+  html {
+    transition-property: none !important;
+  }
 }

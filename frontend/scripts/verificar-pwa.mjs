@@ -357,7 +357,7 @@ async function main() {
 
     // La barra de una computadora (Windows) ocupa sitio: esconderla al abrir una hoja no puede mover la página.
     {
-      const nombre = '1280 px con la barra a la vista: abrir una hoja no mueve la página y el fondo la cubre entera';
+      const nombre = '1280 px con la barra a la vista: abrir y cerrar una hoja no mueve la página ni un instante, el fondo la cubre entera y el foco vuelve';
       if (WEBKIT) saltar(`u. ${nombre}`, 'el Chromium de estos guiones es el único que se puede arrancar con las barras a la vista (`--hide-scrollbars`)');
       else {
         const conBarra = await abrirNavegador({ ignoreDefaultArgs: ['--hide-scrollbars'] });
@@ -368,12 +368,35 @@ async function main() {
           const filtros = p.getByRole('button', { name: 'Filtros', exact: true });
           await filtros.waitFor({ timeout: 20_000 });
           const barra = await p.evaluate(() => window.innerWidth - document.documentElement.clientWidth);
-          const antes = (await filtros.boundingBox()).x;
-          await filtros.click();
+          // Dónde está «Filtros» desde el toque, sin saltarse un instante: con movimiento reducido el hueco de la barra
+          // tardaba 1 ms en salir y se pintaba un cuadro corrido de lado. Mirar sólo al final lo veía una vez de cada varias.
+          const recorrido = (que) =>
+            filtros.evaluate(async (boton, que) => {
+              const sitios = [boton.getBoundingClientRect().x];
+              const anotar = () => {
+                const { x } = boton.getBoundingClientRect();
+                if (x !== sitios.at(-1)) sitios.push(x);
+              };
+              if (que === 'abrir') {
+                boton.focus(); // un `click()` no enfoca, y la hoja devuelve el foco a lo que lo tenía
+                boton.click();
+              } else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+              for (let i = 0; i < 40; i++) {
+                await new Promise((sigue) => setTimeout(sigue, 0));
+                anotar();
+              }
+              await new Promise((sigue) => requestAnimationFrame(() => requestAnimationFrame(sigue)));
+              anotar();
+              return sitios;
+            }, que);
+          const alAbrir = await recorrido('abrir');
           await p.getByRole('dialog').waitFor();
-          const despues = (await filtros.boundingBox()).x;
           const fondo = (await p.getByTestId('fondo-hoja').boundingBox()).width;
-          comprobar(nombre, barra > 0 && despues === antes && fondo === 1280, `barra ${barra}, x ${antes} → ${despues}, fondo ${fondo}`);
+          const alCerrar = await recorrido('cerrar');
+          const cerro = (await p.getByRole('dialog').count()) === 0;
+          // La página se suelta antes de devolver el foco: a algo `inert` no se le puede dar y caería en `body`.
+          const conFoco = await filtros.evaluate((boton) => document.activeElement === boton);
+          comprobar(nombre, barra > 0 && alAbrir.length === 1 && alCerrar.length === 1 && cerro && conFoco && fondo === 1280, `barra ${barra}, x al abrir ${alAbrir.join(' → ')}, al cerrar ${alCerrar.join(' → ')}, cerró ${cerro}, el foco volvió ${conFoco}, fondo ${fondo}`);
         } finally {
           await conBarra.close();
         }

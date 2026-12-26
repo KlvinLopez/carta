@@ -19,7 +19,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { closeSync, cpSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
-import { createServer, request } from 'node:http';
+import http, { createServer, request } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
@@ -28,6 +28,10 @@ import { fileURLToPath } from 'node:url';
 import { abrirFrenteLocal } from './frente.mjs';
 import { faltaDePasos, lineaDePasos } from './pasos.mjs';
 import { lanzarEn, reservarPuerto } from './puerto.mjs';
+
+// Una conexión nueva por petición, también las del frente. Node las guarda para la siguiente y uvicorn cierra a los 5 s la que
+// no se usa: la que salía justo entonces se caía con ECONNRESET y ponía el guion en rojo (medido: 56 de 250, y 0 de 250 así).
+http.globalAgent = new http.Agent({ keepAlive: false });
 
 const require = createRequire(import.meta.url);
 const CARPETA = dirname(fileURLToPath(import.meta.url));
@@ -250,6 +254,10 @@ export function entornoDelServidor(base, carpeta, token, puerto) {
     FRONTEND_DIST: join(carpeta, 'dist'),
     CARTA_GUION_TOKEN: token,
     CARTA_GUION_PADRE: String(process.pid),
+    // Varios guiones corren a la vez contra un PostgreSQL de 100 conexiones y cada servidor son dos workers: con el pool
+    // de la aplicación (10 + 10 por worker) no caben. Quien necesite más lo pide en `entorno` y dice por qué (T-4.92).
+    DB_POOL_SIZE: '1',
+    DB_MAX_OVERFLOW: '4',
     PYTHONPATH: [RAIZ, CARPETA].join(delimiter),
   };
   for (const clave of [...EN_BLANCO, ...Object.keys(env).filter((k) => k.startsWith('CLOUDFLARE_'))]) env[clave] = '';
