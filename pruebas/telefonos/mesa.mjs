@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Una mesa de tres con dos teléfonos a la vez (T-4.100; P1 parte B): el comensal y el mesero, cada uno en su iPhone
- * simulado (`UDID` y `UDID2`), y otros dos comensales por la API. De sentarse a liberar la mesa, con lo que tarda cada
+ * (`UDID` y `UDID2`) o en su Android, y otros dos comensales por la API. De sentarse a liberar la mesa, con lo que tarda cada
  * pantalla en enterarse de lo que hizo la otra. Cambiarse de mesa va aparte, en `cambio.mjs`.
  *
  * `ROTO=1` es el control: el mismo guion con un build cuyas líneas de avisos no existen. Tiene que salir en rojo.

@@ -18,7 +18,7 @@ export async function abrirTelefono(frente, { udid = process.env.UDID, ...opcion
     return Iphone.abrir({ udid, wda: process.env.WDA, ...opciones });
   }
   if (process.env.ENSAYO) return Ensayo.abrir({ opciones: frente.opciones, ...opciones });
-  const android = await Android.conectar();
+  const android = await Android.conectar(opciones.nombre === 'mesero' ? { nombre: 'mesero', serie: 'emulator-5556', puertoCdp: 9334 } : {});
   await android.adb('reverse', `tcp:${PUERTO_FRENTE}`, `tcp:${PUERTO_FRENTE}`);
   decir(`  Chrome ${await android.prepararChrome({ opciones: frente.opciones })}`);
   return android;

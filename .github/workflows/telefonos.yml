@@ -177,6 +177,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.elegir.outputs.android) }}
     env:
+      DOS_TELEFONOS: ${{ matrix.dos }}
       ROTO: ${{ matrix.roto }}
       PASOS: ${{ matrix.pasos }}
     steps:

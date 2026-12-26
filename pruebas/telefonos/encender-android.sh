@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Enciende el Android ya creado y espera a que esté listo para usarse, en español (T-4.100).
-# Uso: encender-android.sh [imagen que ve la cámara, en PNG]
+# Uso: encender-android.sh [imagen que ve la cámara, en PNG]. Con `DOS_TELEFONOS=1` enciende dos, del mismo molde.
 set -euo pipefail
 sdk=${ANDROID_HOME:-/usr/local/lib/android/sdk}
 adb="$sdk/platform-tools/adb"
@@ -18,29 +18,45 @@ SECONDS=0
 # Lo que suena en el teléfono se escribe en este archivo; `oido.mjs` lo lee conforme crece.
 export BOCINA="$CARTA_SALIDA/telefono.wav"
 [ -z "${GITHUB_ENV:-}" ] || echo "BOCINA=$BOCINA" >> "$GITHUB_ENV"
-QEMU_AUDIO_DRV=wav QEMU_WAV_PATH="$BOCINA" nohup "$sdk/emulator/emulator" -avd carta -no-window -no-snapshot -no-boot-anim -no-metrics \
-  -gpu swiftshader_indirect -camera-back virtualscene -camera-front none > "$CARTA_SALIDA/emulador.log" 2>&1 &
-emulador=$!
-until [ "$("$adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
-  if ! kill -0 "$emulador" 2> /dev/null || [ "$SECONDS" -gt 420 ]; then
-    tail -40 "$CARTA_SALIDA/emulador.log"
-    exit 1
-  fi
-  sleep 1
+series=(emulator-5554)
+molde=()
+if [ "${DOS_TELEFONOS:-}" = 1 ]; then
+  series+=(emulator-5556)
+  molde=(-read-only) # dos a la vez del mismo molde: ninguno lo puede cambiar
+fi
+encender() { # serie, y dónde escribe lo que suena
+  QEMU_AUDIO_DRV=wav QEMU_WAV_PATH="$2" nohup "$sdk/emulator/emulator" -avd carta -port "${1#emulator-}" -no-window -no-snapshot -no-boot-anim -no-metrics \
+    -gpu swiftshader_indirect -camera-back virtualscene -camera-front none ${molde[@]+"${molde[@]}"} > "$CARTA_SALIDA/$1.log" 2>&1 &
+}
+esperar_y_preparar() { # serie, y su proceso
+  local tel=("$adb" -s "$1")
+  until [ "$("${tel[@]}" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
+    if ! kill -0 "$2" 2> /dev/null || [ "$SECONDS" -gt 420 ]; then
+      tail -40 "$CARTA_SALIDA/$1.log"
+      return 1
+    fi
+    sleep 1
+  done
+  "${tel[@]}" shell settings put global window_animation_scale 0
+  "${tel[@]}" shell settings put global transition_animation_scale 0
+  "${tel[@]}" shell settings put global animator_duration_scale 0
+  "${tel[@]}" shell settings put system screen_off_timeout 1800000
+  "${tel[@]}" shell cmd locale set-app-locales com.android.chrome --locales es-MX || true
+  "${tel[@]}" shell getprop ro.build.version.release
+  "${tel[@]}" shell dumpsys package com.android.chrome | grep -m1 versionName || true # `grep` cierra antes de que acabe
+  "${tel[@]}" shell dumpsys package com.google.android.gms | grep -m1 versionName || true # `grep` cierra antes de que acabe
+  # Play Store actualiza Chrome por su cuenta a media prueba, y con eso lo cierra. Se queda encendida sólo donde hace
+  # falta: el lector de QR de Google se baja por ella, y sin ella los avisos no se confirmaron.
+  case "${GUION:-}" in
+    android-camara | android-avisos) ;;
+    *) "${tel[@]}" shell pm disable-user --user 0 com.android.vending || true ;;
+  esac
+  "${tel[@]}" shell cmd media_session volume --stream 3 --set 15 || true
+}
+declare -A proceso
+for serie in "${series[@]}"; do
+  encender "$serie" "$([ "$serie" = emulator-5554 ] && echo "$BOCINA" || echo "$CARTA_SALIDA/$serie.wav")"
+  proceso[$serie]=$!
 done
-"$adb" shell settings put global window_animation_scale 0
-"$adb" shell settings put global transition_animation_scale 0
-"$adb" shell settings put global animator_duration_scale 0
-"$adb" shell settings put system screen_off_timeout 1800000
-"$adb" shell cmd locale set-app-locales com.android.chrome --locales es-MX || true
-"$adb" shell getprop ro.build.version.release
-"$adb" shell dumpsys package com.android.chrome | grep -m1 versionName || true # `grep` cierra antes de que acabe
-"$adb" shell dumpsys package com.google.android.gms | grep -m1 versionName || true # `grep` cierra antes de que acabe
-# Play Store actualiza Chrome por su cuenta a media prueba, y con eso lo cierra. Se queda encendida sólo donde hace falta:
-# el lector de QR de Google se baja por ella, y sin ella los avisos no se confirmaron.
-case "${GUION:-}" in
-  android-camara | android-avisos) ;;
-  *) "$adb" shell pm disable-user --user 0 com.android.vending || true ;;
-esac
-"$adb" shell cmd media_session volume --stream 3 --set 15 || true
+for serie in "${series[@]}"; do esperar_y_preparar "$serie" "${proceso[$serie]}"; done
 echo "Android listo en ${SECONDS} s"

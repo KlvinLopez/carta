@@ -3,7 +3,7 @@
  * Qué trabajos corre «Teléfonos simulados» (T-4.100). Sin nada, todos; con `SOLO` (lo que se escribe al lanzarlo a mano) o
  * con una línea `Teléfonos: ios-nota, android-camara` en el mensaje del commit, sólo ésos.
  *
- * `ventana`: el simulador con su ventana abierta y una tarjeta de sonido virtual, para oírlo. `dos`: dos iPhones a la vez.
+ * `ventana`: el simulador con su ventana abierta y una tarjeta de sonido virtual, para oírlo. `dos`: dos teléfonos a la vez.
  * `maquina`, `ios` y `modelo`: otra máquina de GitHub, otro iOS u otro iPhone que los de siempre.
  * `roto`: el control, el mismo guion con Carta rota a propósito, que pasa sólo si el guion sale en rojo.
  */
@@ -33,6 +33,8 @@ export const TRABAJOS = {
   'android-mesero': { que: 'el teléfono del mesero', guion: 'mesero' },
   'android-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', roto: '1', pasos: 'comandas' },
   'android-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', pasos: 'quieta' },
+  'android-mesa': { que: 'una mesa con dos teléfonos a la vez', guion: 'mesa', dos: '1' },
+  'android-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', dos: '1', roto: '1' },
   'android-cambio': { que: 'cambiarse de mesa', guion: 'cambio' },
   'android-cambio-roto': { que: 'control: cambiarse, sin pedir el cambio', guion: 'cambio', roto: '1' },
   'android-panel': { que: 'el panel del dueño', guion: 'panel' },
