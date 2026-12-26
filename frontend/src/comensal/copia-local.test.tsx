@@ -85,13 +85,19 @@ describe('lo escrito sin guardar al dejar de estar en la mesa', () => {
   it.each<[string, (m: Awaited<ReturnType<typeof conOrdenGuardada>>) => void, string]>([
     ['la mesa se cierra', (m) => m.entrada.cerrar(), 'La mesa se cerró'],
     ['lo retiran', (m) => m.entrada.retirar(), 'Ya no estás en la mesa'],
-  ])('%s: no queda en ningún almacén, ni vuelve al escribir después', async (_caso, sacar, titulo) => {
+  ])('%s: no queda en ningún almacén, ni vuelve cuando contesta lo que iba en camino', async (_caso, sacar, titulo) => {
     const m = await conOrdenGuardada({ entrada: { linea: { modo: 'normal' } } });
     const campo = within(m.hoja).getByLabelText('Nota para la cocina');
+    const soltar = m.orden.retener('cambiar');
     fireEvent.change(campo, { target: { value: 'soy alérgica al cacahuate' } });
+    fireEvent.blur(campo);
     expect(guardado()).toContain('cacahuate');
     sacar(m);
     await screen.findByRole('heading', { name: titulo });
+    expect(copias()).toEqual([]);
+    expect(guardado()).not.toContain('cacahuate');
+    soltar();
+    await avanzar(500);
     expect(copias()).toEqual([]);
     expect(guardado()).not.toContain('cacahuate');
   });
@@ -102,6 +108,7 @@ describe('lo escrito sin guardar al dejar de estar en la mesa', () => {
     m.orden.fallarUnaVez('cambiar', errorSimulado(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.'));
     const campo = within(m.hoja).getByLabelText('Nota para la cocina');
     fireEvent.change(campo, { target: { value: 'soy alérgica al cacahuate' } });
+    expect(guardado()).toContain('cacahuate');
     fireEvent.blur(campo);
     await screen.findByRole('heading', { name: 'Ya no estás en la mesa' });
     expect(copias()).toEqual([]);
@@ -112,6 +119,7 @@ describe('lo escrito sin guardar al dejar de estar en la mesa', () => {
   it('al salir de la mesa por decisión propia tampoco queda', async () => {
     const m = await conOrdenGuardada();
     fireEvent.change(within(m.hoja).getByLabelText('Nota para la cocina'), { target: { value: 'sin cacahuate' } });
+    expect(guardado()).toContain('cacahuate');
     await m.u.click(within(m.hoja).getByRole('button', { name: 'Mis ajustes' }));
     const ajustes = await screen.findByRole('dialog', { name: 'Mis ajustes' });
     await m.u.click(within(ajustes).getByRole('button', { name: 'Salir de la mesa' }));

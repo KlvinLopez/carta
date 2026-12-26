@@ -60,8 +60,9 @@ type YaQuedo = (ahora: MiOrden | null) => boolean;
 
 const piezasDe = (o: MiOrden | null, platilloId: string): number =>
   (o?.items ?? []).reduce((t, i) => (i.platillo_id === platilloId ? t + i.cantidad : t), 0);
-const mismaNota = (a: string | null | undefined, b: string | null | undefined): boolean =>
-  (a ?? "").replace(/\s+/g, " ").trim() === (b ?? "").replace(/\s+/g, " ").trim();
+// Sin los caracteres invisibles (`Cf`) que el servidor quita al guardar: comparar con ellos daría por perdido lo guardado.
+const comparable = (nota: string | null | undefined): string => (nota ?? "").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
+const mismaNota = (a: string | null | undefined, b: string | null | undefined): boolean => comparable(a) === comparable(b);
 
 const centavos = (pesos: number) => Math.round(pesos * 100);
 

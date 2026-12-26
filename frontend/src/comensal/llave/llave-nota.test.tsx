@@ -185,6 +185,7 @@ describe('la mesa dice lo que no subió por su nota (AC-10.1)', () => {
   it('con lo que dejó `/m/llave` en la navegación, una vez, y se cierra', async () => {
     const m = await conPase({ notaLarga: ['Tostadas de atún'] });
     expect(await screen.findByText(AVISO_UNA)).toBeInTheDocument();
+    expect(screen.queryByText(/No pudimos subir a tu orden/)).toBeNull();
     await m.u.click(screen.getByRole('button', { name: 'Entendido' }));
     expect(screen.queryByText(AVISO_UNA)).toBeNull();
   });

@@ -124,15 +124,21 @@ describe('confirmar guarda antes la nota que está escrita (AC-10.6)', () => {
   });
 
   // @ac AC-10.6
-  it('un espacio de más que el servidor no quita igual (U+0085) no deja la confirmación dando vueltas', async () => {
+  it('lo que el servidor guarda distinto de lo mandado no se reenvía ni se da por perdido', async () => {
     const m = await conPlatillos([PLATILLO_A]);
     const original = m.orden.servicio.cambiar;
-    // El servidor recorta un carácter que `trim()` del teléfono no recorta.
-    m.orden.servicio.cambiar = (id, cambios) => original(id, cambios.notas === undefined ? cambios : { ...cambios, notas: cambios.notas!.replace(/\u0085$/, '') });
-    escribir(campo(m.hoja), 'sin sal\u0085');
+    // El servidor quita los caracteres invisibles (U+200B), que el teléfono sí manda.
+    m.orden.servicio.cambiar = (id, cambios) => original(id, cambios.notas === undefined ? cambios : { ...cambios, notas: cambios.notas!.replace(/\u200b/g, '') });
+    const soltar = m.orden.retener('cambiar');
+    escribir(campo(m.hoja), 'sin sal\u200b');
     tocarConfirmar(m.hoja);
+    await waitFor(() => expect(de(m, 'cambiar')).toHaveLength(1));
+    // Mientras viaja se añade un espacio: lo mismo para mandar, otro texto en el campo.
+    escribir(campo(m.hoja), 'sin sal\u200b ');
+    await act(async () => soltar());
     await within(m.hoja).findByRole('button', { name: 'Deshacer confirmación' });
     expect(de(m, 'cambiar')).toHaveLength(1);
+    expect(screen.queryByText(/no se guardó/)).toBeNull();
   });
 
   // @ac AC-10.6
@@ -302,7 +308,8 @@ describe('una nota que no cabe no se corta ni se manda (AC-10.1)', () => {
     expect(within(m.hoja).queryByText(/Máximo 140 letras/)).toBeNull();
     tocarConfirmar(m.hoja);
     await within(m.hoja).findByRole('button', { name: 'Deshacer confirmación' });
-    expect(notas(m)).toEqual(['x'.repeat(140)]);
+    // Lo que salió del teléfono, no lo que guardó el simulador, que también recorta.
+    expect(de(m, 'cambiar').map((l) => l.argumentos[1])).toEqual([{ notas: 'x'.repeat(140) }]);
   });
 });
 
