@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-26",
-  "actualizado_texto": "26 de diciembre de 2026: hay una pregunta nueva, de alérgenos y sin prisa: qué se borra de «¿Qué lleva?» cuando el dueño dice «No lo lleva» (B43). De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
+  "actualizado_texto": "26 de diciembre de 2026: hay dos preguntas nuevas. La B44 detiene el arreglo del teléfono que se queda sin conexión y se contesta en un minuto; la B43, de alérgenos, no tiene prisa. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
   "edicion": "2026-12-25-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -338,6 +338,90 @@
     {"tarjeta": "B32", "archivo": "app/services/purga_importaciones.py", "contiene": "PLAZO_SIN_CONFIRMAR_DIAS = 30"}
   ],
   "tarjetas": [
+    {
+      "id": "B44", "seccion": "decidir", "grupo": "mesa",
+      "corto": "El teléfono que se queda sin conexión: dos detalles",
+      "titulo": "¿El teléfono sigue intentando en estos dos casos?",
+      "cuando": "Antes de fusionar el arreglo de la conexión perdida (B42)",
+      "escena": {
+        "titulo": "El wifi malo de La Ceiba",
+        "pasos": [
+          {
+            "a": "comensal",
+            "como": "Ana, que ya pagó",
+            "t": "El wifi se queda sin internet un rato mientras ve su cuenta. Su teléfono dice: «Perdimos la conexión un momento. Seguimos intentando.»"
+          },
+          {
+            "a": "carta",
+            "como": "Carta, con la regla de hoy",
+            "t": "Como Ana ya pagó, el teléfono no vuelve a preguntar. El letrero se queda ahí aunque el internet ya volvió.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "mesero",
+            "como": "Beto, mesero",
+            "t": "Su tableta perdió la conexión varias veces seguidas. Carta pregunta cada 5 segundos mientras consigue otra."
+          },
+          {
+            "a": "carta",
+            "como": "Carta, con la regla de hoy",
+            "t": "La conexión nueva saluda y Carta deja de preguntar. Si ésa también se calla, la tableta tarda otros 40 segundos en notarlo, y así cada vez.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "El teléfono de Ana, cuando el internet ya volvió",
+          "items": [
+            {
+              "quien": "comensal",
+              "titulo": "La regla de hoy",
+              "nota": "El letrero dice que sigue intentando, y no es cierto",
+              "tarjetas": [
+                {
+                  "t": "Tu cuenta está pagada",
+                  "d": "Perdimos la conexión un momento. Seguimos intentando.",
+                  "color": "rojo"
+                }
+              ]
+            },
+            {
+              "quien": "comensal",
+              "titulo": "Lo que propongo",
+              "nota": "Intenta hasta que una lectura contesta, y ahí se detiene",
+              "tarjetas": [{"t": "Tu cuenta está pagada", "d": "Sin letrero", "color": "verde"}]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "El arreglo que aprobaste en B42 está listo y probado: si la conexión se calla, el personal ve la comanda nueva a los 38 segundos. Sin el arreglo, no la vio en los 62 que duró la prueba.",
+        "Al probarlo salieron estos dos casos, que la regla escrita no cubre. El código nuevo ya los resuelve; falta tu sí para cambiar la regla.",
+        "Un caso sale peor, y no depende de esta respuesta: si se cae la máquina de la base de datos, la mitad de los teléfonos se pone al día en 34 segundos; hoy, en 16. Tiene su propio arreglo, que entra antes del piloto."
+      ],
+      "relacion": ["B42"],
+      "fuente": "docs/plan/01_Alcance_v1.md, AC-40.5; docs/plan/perf/2026-12-25-linea-callada.md, en el PR 232 (medido en local; el caso de la base, una corrida de cada uno)",
+      "opciones": [
+        {
+          "t": "Sí a las dos",
+          "rec": true,
+          "efectos": [
+            "Con la cuenta pagada, el teléfono sólo insiste si su última lectura falló, y para en cuanto una contesta.",
+            "La tableta sigue preguntando cada 5 segundos hasta que la conexión nueva manda algo más que el saludo. Eso tarda unos 25 segundos como mucho si todo va bien."
+          ]
+        },
+        {
+          "t": "No: que se quede la regla de hoy",
+          "efectos": [
+            "Se quitan los dos detalles del código antes de fusionarlo.",
+            "El letrero de Ana se queda hasta que salga de Carta y vuelva a entrar."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
     {
       "id": "B43", "seccion": "decidir", "grupo": "mesa",
       "corto": "«No lo lleva»: ¿qué se borra de «¿Qué lleva?»?",
