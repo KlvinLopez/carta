@@ -125,7 +125,7 @@ El `slug` sigue ocupado mientras el restaurante esté apagado. Los QR no lo llev
 
 ## Etapa 2: diseño propuesto, sin aprobar
 
-> **En duda desde el 24 de diciembre de 2026:** este diseño borra todo lo que siga dado de baja, y Calvin prefiere borrar sólo cuando el dueño lo pida. Si eso cumple el art. 10 lo contesta el abogado ([pregunta 4](../../legal/preguntas-para-el-abogado.md), punto 7).
+> **En duda desde el 24 de diciembre de 2026:** este diseño borra todo lo que siga dado de baja, y Calvin prefiere borrar sólo cuando el dueño lo pida. Si eso cumple el art. 10 lo contesta el abogado ([pregunta 4](../../../historia/2026-12-26-preguntas-para-el-abogado.md), punto 7).
 >
 > **Nadie lo implementa.** Se aprueba con la respuesta del abogado en la mano, y **alguien que no lo escribió lo vuelve a leer y a revisar** antes de la primera línea. La lectura adversarial encontró ocho fallos graves en tres vueltas, y los arreglos de la última no los ha leído nadie más. No tiene tareas. Sus criterios están en la spec marcados «etapa 2». **Depende de T-4.38:** su puerta deja pasar también el `DELETE` de lo confirmado (INV-3); sin eso no se puede borrar una mesa con una orden confirmada.
 
