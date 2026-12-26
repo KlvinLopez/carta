@@ -27,7 +27,8 @@ herramientas() {
   echo "NODE_PATH=$RUNNER_TEMP/npm/node_modules" >> "$GITHUB_ENV"
 }
 bocina() {
-  sudo apt-get install -y -q pulseaudio pulseaudio-utils
+  sudo apt-get update -q
+  sudo apt-get install -y -q --no-install-recommends pulseaudio pulseaudio-utils
   pulseaudio --start --exit-idle-time=-1
   pactl load-module module-null-sink sink_name=bocina
   pactl set-default-sink bocina
@@ -46,8 +47,6 @@ telefono() {
   [ -f "$config" ] || config="$HOME/.config/.android/avd/carta.avd/config.ini"
   # Sin teclado físico (así sale el de la pantalla) y con espacio para lo que Google Play descargue.
   { echo "hw.keyboard=no"; echo "hw.ramSize=4096"; echo "disk.dataPartition.size=8G"; } >> "$config"
-  "$sdk/emulator/emulator" -version | head -1
-  cat "$sdk/emulator/resources/Toren1BD.posters" || true
 }
 
 partes=(base_de_datos producto herramientas bocina telefono)
@@ -60,6 +59,7 @@ mal=0
 for i in "${!pids[@]}"; do
   wait "${pids[$i]}" || { mal=1; echo "✗ ${partes[$i]}"; tail -40 "$salida/preparar/${partes[$i]}.log"; }
 done
-tail -30 "$salida/preparar/telefono.log"
+[ $mal = 1 ] || "$sdk/emulator/emulator" -version | head -1 # necesita la biblioteca de sonido: después de «bocina»
+cat "$sdk/emulator/resources/Toren1BD.posters" || true
 echo "PATH ya trae adb: $(command -v adb || echo no)"
 exit $mal

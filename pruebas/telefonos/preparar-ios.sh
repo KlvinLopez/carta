@@ -27,4 +27,10 @@ defaults write "$preferencias/com.apple.keyboard.preferences" DidShowContinuousP
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 
 xcrun simctl boot "$udid" >&2
+xcrun simctl bootstatus "$udid" -b >&2
+# El primer arranque reescribe esas preferencias: otra vez, ya encendido, y se reinicia sólo la pantalla de inicio.
+xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array es-MX >&2
+xcrun simctl spawn "$udid" defaults write -g AppleLocale -string es_MX >&2
+xcrun simctl spawn "$udid" launchctl stop com.apple.SpringBoard >&2 || true
+[ "${SIMULADOR_A_LA_VISTA:-}" = 1 ] && open -a Simulator --args -CurrentDeviceUDID "$udid" >&2
 echo "$udid"

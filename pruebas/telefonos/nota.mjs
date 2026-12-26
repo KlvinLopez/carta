@@ -13,7 +13,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, PRODUCTO, SALIDA } from './entorno.mjs';
-import { abrirTelefono, EN_IPHONE, pasosDe } from './telefono.mjs';
+import { abrirTelefono, EN_IPHONE, escanear, pasosDe } from './telefono.mjs';
 
 const vueltas = Number(process.env.VUELTAS ?? '5');
 const PLATILLO = 'Guacamole de la casa';
@@ -38,10 +38,7 @@ try {
   const mesa = servidor.mesas()[0];
   telefono = await paso('el navegador abierto', () => abrirTelefono(frente));
 
-  await paso('escanear la mesa', async () => {
-    await telefono.abrir(`${frente.carta}/m/${mesa.codigo}`);
-    await telefono.buscar({ boton: `Unirme a la mesa ${mesa.numero}` }, { plazo: 60_000 });
-  });
+  await paso('escanear la mesa', () => escanear(telefono, `${frente.carta}/m/${mesa.codigo}`, mesa.numero));
   await foto('menu');
   await paso('unirse con las seis cifras, en el teclado', async () => {
     await telefono.tocar({ boton: `Unirme a la mesa ${mesa.numero}` });

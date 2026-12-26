@@ -26,6 +26,8 @@ export class Iphone {
       'appium:automationName': 'XCUITest',
       'appium:udid': udid,
       'appium:noReset': true,
+      // Sin la ventana del simulador, Appium lo apagaría y lo volvería a encender (dos minutos y medio) para abrirla.
+      'appium:isHeadless': process.env.SIMULADOR_A_LA_VISTA !== '1',
       // Sin teclado físico: en un simulador, con él conectado no sale el de la pantalla.
       'appium:connectHardwareKeyboard': false,
       'appium:forceSimulatorSoftwareKeyboardPresence': true,
@@ -96,6 +98,20 @@ export class Iphone {
     }
   }
 
+  /** Toca un control del sistema (la barra de Safari, un menú, un permiso) donde está, sin deslizar la página. */
+  async tocarBarra(que, opciones) {
+    const elemento = await this.buscar(que, { plazo: 12_000, ...opciones });
+    const r = await this.sesion.rect(elemento);
+    await this.sesion.tocarEn(r.x + r.width / 2, r.y + r.height / 2);
+  }
+  /** El botón de un lado y volver a abrirlo. El simulador no pide cara ni código. */
+  bloquear() {
+    return this.sesion.movil('lock');
+  }
+  async desbloquear() {
+    await this.sesion.movil('unlock');
+  }
+
   /** Escribe tocando tecla por tecla el teclado que está en la pantalla. Si no hay teclado, falla: nadie podría escribir. */
   async teclear(texto) {
     await this.sesion.hallar('-ios predicate string', TECLADO, { plazo: 8_000, que: 'el teclado en pantalla' });
@@ -120,6 +136,19 @@ export class Iphone {
   }
 
   /** Abre una dirección como quien toca un enlace fuera de Safari (el QR de la mesa). */
+  /** La primera vez, Safari tapa media página con un consejo suyo («Ver marcadores, menú Compartir…»). */
+  async cerrarConsejo() {
+    const cerrar = 'type == "XCUIElementTypeButton" AND (label IN {"Cerrar", "Close", "close"} OR name CONTAINS[c] "close")';
+    for (let vez = 0; vez < 6; vez += 1) {
+      const [equis] = await this.sesion.todos('-ios predicate string', cerrar);
+      if (equis) {
+        const r = await this.sesion.rect(equis);
+        return this.sesion.tocarEn(r.x + r.width / 2, r.y + r.height / 2);
+      }
+      await esperar(700);
+    }
+    return undefined;
+  }
   abrir(url) {
     return this.sesion.movil('deepLink', { url, bundleId: 'com.apple.mobilesafari' });
   }

@@ -58,6 +58,9 @@ export async function levantar({ entorno = {}, dist, duena = false, avisos = fal
       return { estado: r.estado, datos: r.datos };
     },
     apagar: async () => {
+      // Qué pidió el teléfono, a qué hora y qué se le contestó, sin el código de la mesa ni ningún id.
+      const linea = (p) => `${new Date(p.t).toISOString()} ${p.host} ${p.metodo} ${p.ruta.replace(/[0-9a-f-]{36}/g, '<id>').replace(/[\w-]{22,}/g, '<código>')} → ${p.estado ?? 'sin respuesta'}${p.ms === null || p.ms === undefined ? '' : ` en ${p.ms} ms`}`;
+      writeFileSync(join(SALIDA, 'peticiones.txt'), `${frente.peticiones.map(linea).join('\n')}\n`);
       frente.cerrar();
       await otra?.detener();
       await servidor.detener();

@@ -3,7 +3,7 @@
  * (`abrir`, `tocar({ boton | empieza | campo })`, `teclear`, `mirar`, `captura`…), así que un guion sirve para los dos.
  */
 import { Android } from './android.mjs';
-import { decir } from './entorno.mjs';
+import { decir, esperar } from './entorno.mjs';
 import { Iphone } from './ios.mjs';
 import { PUERTO_FRENTE } from './frente.mjs';
 import { confiarEn } from './simulador.mjs';
@@ -20,6 +20,27 @@ export async function abrirTelefono(frente, { udid = process.env.UDID, ...opcion
   await android.adb('reverse', `tcp:${PUERTO_FRENTE}`, `tcp:${PUERTO_FRENTE}`);
   decir(`  Chrome ${await android.prepararChrome({ opciones: frente.opciones })}`);
   return android;
+}
+
+/**
+ * Escanear el QR de una mesa: su dirección en el navegador, hasta que se ve «Unirme a la mesa N». Un simulador recién
+ * encendido puede tardar más de los 15 s que Carta espera; entonces se toca «Reintentar», como una persona, y se dice.
+ */
+export async function escanear(telefono, url, numero, { plazo = 90_000 } = {}) {
+  await telefono.abrir(url);
+  await telefono.cerrarConsejo?.();
+  const limite = Date.now() + plazo;
+  let reintentos = 0;
+  while (!(await telefono.hay({ boton: `Unirme a la mesa ${numero}` }).catch(() => false))) {
+    if (Date.now() > limite) return telefono.buscar({ boton: `Unirme a la mesa ${numero}` }, { plazo: 0 });
+    if (await telefono.hay({ boton: 'Reintentar' }).catch(() => false)) {
+      decir(`    (${(reintentos += 1)}.ª vez que dice «Sin conexión»: se toca «Reintentar»)`);
+      await telefono.tocar({ boton: 'Reintentar' });
+      await esperar(1500);
+    }
+    await esperar(500);
+  }
+  return reintentos;
 }
 
 /** Corre un paso, dice cuánto tardó y, si falla, deja la foto de lo que se veía. */

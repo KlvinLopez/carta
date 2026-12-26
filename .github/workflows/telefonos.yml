@@ -36,10 +36,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { que: "la nota", guion: nota }
           - { que: "la nota, con el arreglo de T-4.97", guion: nota, rama: agente/T-4.97-nota-para-la-cocina }
-          - { que: "el teléfono del mesero", guion: mesero, oido: "1" }
+          - { que: "el teléfono del mesero", guion: mesero, ventana: "1" }
+          - { que: "Carta Avisos y su ícono", guion: iphone-avisos, ventana: "1" }
     env:
-      CARTA_CON_OIDO: ${{ matrix.oido }}
+      # Con la ventana del simulador abierta (y una tarjeta de sonido virtual) se puede oír el teléfono.
+      CARTA_CON_OIDO: ${{ matrix.ventana }}
+      SIMULADOR_A_LA_VISTA: ${{ matrix.ventana }}
       ROTO: ${{ matrix.roto }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

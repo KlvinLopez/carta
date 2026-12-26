@@ -83,6 +83,7 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
       { host: '127.0.0.1', port: estado.destino, method: peticion.method, path: peticion.url, headers: { ...peticion.headers, 'x-forwarded-proto': 'https' }, agent: false },
       (respuesta) => {
         anotada.estado = respuesta.statusCode;
+        anotada.ms = Date.now() - anotada.t;
         salida.writeHead(respuesta.statusCode, respuesta.headers);
         salida.flushHeaders();
         respuesta.on('data', (trozo) => estado.callado || salida.write(trozo));

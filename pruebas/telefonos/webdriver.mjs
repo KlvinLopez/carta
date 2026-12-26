@@ -19,7 +19,8 @@ export class Sesion {
   }
 
   constructor(base, id, capacidades) {
-    Object.assign(this, { base, id, capacidades, contexto: 'NATIVE_APP' });
+    // Con Safari, Appium deja la sesión **dentro** de la página: el primer cambio al sistema hay que pedirlo.
+    Object.assign(this, { base, id, capacidades, contexto: null });
   }
 
   orden(metodo, ruta, cuerpo, plazo = 90_000) {
@@ -83,10 +84,11 @@ export class Sesion {
   /** Lo primero que aparezca antes del plazo; si no, falla diciendo qué se buscaba. */
   async hallar(modo, valor, { plazo = 30_000, que = valor } = {}) {
     const limite = Date.now() + plazo;
+    let error = null;
     for (;;) {
-      const [uno] = await this.todos(modo, valor).catch(() => []);
+      const [uno] = await this.todos(modo, valor).catch((e) => ((error = e), []));
       if (uno) return uno;
-      if (Date.now() > limite) throw new Error(`No apareció en la pantalla: ${que}`);
+      if (Date.now() > limite) throw new Error(`No apareció en la pantalla: ${que}${error ? ` (y al buscar: ${error.message.slice(0, 300)})` : ''}`);
       await esperar(300);
     }
   }
