@@ -261,6 +261,15 @@ describe('el campo enfocado queda a la vista (T-4.104)', () => {
     expect(contenido().scrollTop).toBeGreaterThan(0);
   });
 
+  it('al volver al campo con el teclado todavía arriba se deja a la vista otra vez: pudo salir una frase', () => {
+    montar({ campo: 250, boton: 360, juntos: true });
+    act(() => screen.getByRole('textbox').blur());
+    medir(screen.getByRole('button', { name: 'Entrar' }), 420, 50);
+    contenido().scrollTop = 0;
+    enfocar();
+    expect(contenido().scrollTop).toBe(420 + 50 + 8 - 400);
+  });
+
   it('con muy poco a la vista lo que se desplaza es la hoja', () => {
     hoja();
     medir(screen.getByRole('dialog'), 10, 200);

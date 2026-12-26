@@ -158,3 +158,11 @@
   overflow: visible;
   flex-shrink: 0;
 }
+/* Con movimiento reducido `base.css` deja todo con una transición de 1 ms, y lo que se mide justo después de recolocar
+   saldría con el sitio de antes: la hoja no se desplazaría hasta el botón. */
+@media (prefers-reduced-motion: reduce) {
+  .capa[data-teclado],
+  .capa[data-teclado] * {
+    transition-property: none !important;
+  }
+}

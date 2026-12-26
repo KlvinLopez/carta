@@ -46,8 +46,8 @@ export function seguirElTeclado(capa: HTMLElement, hoja: HTMLElement, contenido:
 
   let apretado = false;
   let suelta: number | undefined;
-  // Con qué alto y para qué campo se desplazó por última vez: sólo se vuelve a desplazar si cambia uno, o se pelearía
-  // con quien desplaza la hoja a mano mientras `visualViewport` avisa que se movió.
+  // Con qué alto y para qué campo se desplazó por última vez: sólo se vuelve a desplazar si cambia uno o si el campo
+  // toma el foco otra vez, o se pelearía con quien desplaza la hoja a mano mientras `visualViewport` avisa que se movió.
   let altoVisto = 0;
   let campoVisto: HTMLElement | null = null;
 
@@ -82,6 +82,12 @@ export function seguirElTeclado(capa: HTMLElement, hoja: HTMLElement, contenido:
     }
   };
 
+  // Al volver al campo puede haber algo nuevo entre él y su botón (la frase de error) sin que el área visible cambie.
+  const alEnfocar = () => {
+    campoVisto = null;
+    ajustar();
+  };
+
   const apretar = () => {
     window.clearTimeout(suelta);
     apretado = true;
@@ -99,7 +105,7 @@ export function seguirElTeclado(capa: HTMLElement, hoja: HTMLElement, contenido:
 
   vista.addEventListener('resize', ajustar);
   vista.addEventListener('scroll', ajustar);
-  hoja.addEventListener('focusin', ajustar);
+  hoja.addEventListener('focusin', alEnfocar);
   capa.addEventListener('mousedown', apretar, true);
   for (const evento of SUELTAN) document.addEventListener(evento, soltar, true);
   ajustar(); // la hoja puede abrirse con su campo ya enfocado (`autoFocus`)
@@ -108,7 +114,7 @@ export function seguirElTeclado(capa: HTMLElement, hoja: HTMLElement, contenido:
     window.clearTimeout(suelta);
     vista.removeEventListener('resize', ajustar);
     vista.removeEventListener('scroll', ajustar);
-    hoja.removeEventListener('focusin', ajustar);
+    hoja.removeEventListener('focusin', alEnfocar);
     capa.removeEventListener('mousedown', apretar, true);
     for (const evento of SUELTAN) document.removeEventListener(evento, soltar, true);
     quitar();
