@@ -42,6 +42,9 @@
  *      `click`. **Los navegadores de escritorio no tienen teclado de pantalla:** la página sustituye `visualViewport` por
  *      uno de mentira que sube con el foco en un campo de texto y baja, en el acto, al perderlo. Cuánto tapa un iPhone de
  *      verdad, y su barra flotante, no lo dice este paso.
+ *   m. (T-4.121, AC-04.3) quien desliza 60, 150 o 250 px mientras el menú se ve en esqueleto sigue a la misma altura
+ *      cuando llega, mirando y ya en la mesa; y con el menú puesto la página se sigue anclando (algo que crece arriba no
+ *      mueve lo que se ve). En Chromium el dedo va por CDP; en WebKit, que no tiene ese protocolo, se desplaza por programa.
  *   u. (T-4.107) con una hoja abierta, un dedo que arrastra en cualquier parte de ella (fondo, asa, encabezado, lista,
  *      botón, espacio de abajo) no mueve el menú de atrás; al cerrar, el menú está donde estaba y vuelve a moverse. Toques
  *      de verdad por CDP, así que **sólo en Chromium**; Safari lo mide T-4.100 en un iPhone simulado.
@@ -66,7 +69,7 @@ const SOLO_F = process.argv.includes('--solo-f');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 112;
+const PASOS = 120;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -234,6 +237,78 @@ const medirUnirme = (pagina) =>
       centro: { x: b.x + b.width / 2, y: b.y + b.height / 2 },
       detalle: `visible ${Math.round(techo)}–${Math.round(suelo)}, casillas ${Math.round(piezas[0].top)}–${Math.round(piezas[0].bottom)}, botón ${Math.round(b.top)}–${Math.round(b.bottom)}, hoja hasta ${Math.round(dialogo.getBoundingClientRect().bottom)} de ${Math.round(vista.offsetTop + vista.height)}, teclado ${window.__teclado.arriba() ? 'arriba' : 'abajo'}`,
     };
+  });
+
+/**
+ * m. Abre `ruta` con el menú retenido, desliza `dedo` px sobre el esqueleto, suelta el menú y dice dónde estaba la página
+ * antes y dónde quedó. `barra` es el botón de la barra de abajo: con él a la vista ya está puesto lo que hay bajo el
+ * esqueleto, que es lo que la página seguía.
+ */
+async function deslizarSobreElEsqueleto(contexto, { ruta, barra, dedo }) {
+  const p = await contexto.newPage();
+  let soltar;
+  const compuerta = new Promise((sigue) => {
+    soltar = sigue;
+  });
+  await p.route(/\/api\/v1\/p\/menu\//, async (r) => {
+    await compuerta;
+    await r.continue().catch(() => {});
+  });
+  await p.goto(`${ORIGEN}${ruta}`, { waitUntil: 'load' });
+  const esqueleto = p.getByText('Preparando el menú…', { exact: true });
+  await esqueleto.waitFor({ state: 'attached', timeout: 20_000 });
+  await p.getByRole('button', { name: barra }).waitFor({ timeout: 20_000 });
+  await espera(400);
+  const donde = () => p.evaluate(() => ({ y: Math.round(window.scrollY), alto: document.documentElement.scrollHeight }));
+  if (WEBKIT) await p.evaluate((top) => window.scrollBy({ top, behavior: 'instant' }), dedo);
+  else {
+    const cdp = await contexto.newCDPSession(p);
+    const { width, height } = p.viewportSize();
+    const y = height - 100;
+    const toque = (type, hasta) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: hasta === null ? [] : [{ x: width / 2, y: hasta }] });
+    await toque('touchStart', y);
+    for (let i = 1; i <= 8; i++) {
+      await toque('touchMove', y - (dedo * i) / 8);
+      await espera(16);
+    }
+    // Quieto antes de levantarse: sin inercia, lo que se mida después no es del dedo.
+    await espera(100);
+    await toque('touchMove', y - dedo);
+    await toque('touchEnd', null);
+  }
+  await espera(500);
+  const antes = await donde();
+  const seguiaElEsqueleto = await esqueleto.isVisible();
+  soltar();
+  await p.getByRole('button', { name: 'Filtros', exact: true }).waitFor({ timeout: 20_000 });
+  await espera(900);
+  const despues = await donde();
+  return {
+    pagina: p,
+    // El dedo la movió, todavía sobre el esqueleto; el menú llegó (la página creció mucho) y no se movió.
+    quieta: seguiaElEsqueleto && antes.y > 0 && despues.alto > antes.alto + 1000 && Math.abs(despues.y - antes.y) <= 1,
+    detalle: `esqueleto ${seguiaElEsqueleto ? 'a la vista' : 'fuera'}, estaba en ${antes.y} de ${antes.alto}, quedó en ${despues.y} de ${despues.alto}`,
+  };
+}
+
+/** m. Con el menú puesto y desplazado, crece un bloque arriba: dónde quedó, en la pantalla, el platillo que se miraba. */
+const crecerArriba = (pagina) =>
+  pagina.evaluate(async () => {
+    const cuadros = () => new Promise((sigue) => requestAnimationFrame(() => requestAnimationFrame(sigue)));
+    const bloque = document.createElement('div');
+    document.querySelector('main').prepend(bloque);
+    window.scrollTo({ top: 1200, behavior: 'instant' });
+    // Las categorías se miden al entrar en la ventana: se espera a que la página deje de cambiar de alto.
+    for (let alto = 0; alto !== document.documentElement.scrollHeight; ) {
+      alto = document.documentElement.scrollHeight;
+      await new Promise((sigue) => setTimeout(sigue, 200));
+    }
+    const mirado = [...document.querySelectorAll('section[id^="categoria-"] h3')].find((h) => h.getBoundingClientRect().top > 100);
+    const antes = { top: mirado.getBoundingClientRect().top, y: window.scrollY, alto: document.documentElement.scrollHeight };
+    bloque.style.height = '200px';
+    await cuadros();
+    const despues = { top: mirado.getBoundingClientRect().top, y: window.scrollY, alto: document.documentElement.scrollHeight };
+    return { antes, despues, enVista: antes.top < window.innerHeight };
   });
 
 /** g. Lo que Chromium dice que impide instalar la app (CDP, con un perfil de verdad). */
@@ -855,6 +930,52 @@ async function main() {
         } finally {
           await contexto.close();
         }
+      }
+    }
+
+    // ── m. el menú no salta si alguien desliza mientras carga (T-4.121) ───────
+    decir('m. deslizar sobre el esqueleto del menú no salta al llegar el menú');
+    {
+      const nuevo = (movimiento) =>
+        navegador.newContext({ reducedMotion: movimiento, viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true, locale: 'es-MX', serviceWorkers: 'block' });
+      for (const movimiento of ['reduce', 'no-preference']) {
+        for (const dedo of [60, 150, 250]) {
+          const contexto = await nuevo(movimiento);
+          try {
+            const r = await deslizarSobreElEsqueleto(contexto, { ruta: `/m/${codigo}/menu`, barra: /^Unirme a la mesa \d+$/, dedo });
+            // @ac AC-04.3
+            comprobar(`mirando, ${dedo} px, movimiento ${movimiento}: la página sigue a la misma altura`, r.quieta, r.detalle);
+            if (movimiento === 'reduce' && dedo === 150) {
+              const anclado = 'con el menú puesto, algo que crece arriba no mueve lo que se ve';
+              if (!(await r.pagina.evaluate(() => CSS.supports('overflow-anchor', 'auto')))) saltar(`m. ${anclado}`, 'este motor no tiene `overflow-anchor`: no ancla la página');
+              else {
+                const c = await crecerArriba(r.pagina);
+                // @ac AC-04.3
+                comprobar(
+                  anclado,
+                  c.enVista && c.despues.alto - c.antes.alto >= 200 && Math.abs(c.despues.top - c.antes.top) <= 1 && c.despues.y - c.antes.y >= 199,
+                  JSON.stringify(c),
+                );
+              }
+            }
+          } finally {
+            await contexto.close();
+          }
+        }
+      }
+      // Ya en la mesa, lo que hay bajo el esqueleto es la barra «Mi orden».
+      const mesa = servidor.mesas()[3];
+      const contexto = await nuevo('reduce');
+      try {
+        const p = await contexto.newPage();
+        await p.goto(`${ORIGEN}/m/${mesa.codigo}`, { waitUntil: 'load' });
+        await unirseEnPantalla(p, (await personal.darEntrada(mesa.numero)).cifras);
+        await p.close();
+        const r = await deslizarSobreElEsqueleto(contexto, { ruta: `/m/${mesa.codigo}/menu`, barra: /^Mi orden/, dedo: 150 });
+        // @ac AC-04.3
+        comprobar('en la mesa, 150 px: la página sigue a la misma altura', r.quieta, r.detalle);
+      } finally {
+        await contexto.close();
       }
     }
 
