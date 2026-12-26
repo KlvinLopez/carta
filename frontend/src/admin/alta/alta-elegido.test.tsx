@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -156,7 +156,7 @@ describe('T-4.99: el restaurante recién dado de alta es el que se ve', { timeou
     window.localStorage.setItem(CLAVE_RESTAURANTE, BAR_NORTE.id);
     montar();
     await screen.findByLabelText('Nombre del restaurante', {}, LARGO);
-    await waitFor(() => expect(window.localStorage.getItem(CLAVE_RESTAURANTE)).toBe(BAR_NORTE.id));
+    expect(window.localStorage.getItem(CLAVE_RESTAURANTE)).toBe(BAR_NORTE.id);
   });
 
   it('con el almacenamiento bloqueado el alta sigue su camino', async () => {
