@@ -57,6 +57,9 @@
   gap: var(--esp-2);
 }
 .avatarBoton {
+  display: inline-flex; /* sin esto el renglón empuja al avatar y el anillo sale ovalado con la letra grande */
+  align-items: center;
+  justify-content: center;
   min-width: 44px;
   min-height: 44px;
   padding: 0;
@@ -137,6 +140,7 @@
   background: var(--vino-tenue);
   color: var(--vino);
   font: 600 1.25rem var(--fuente-cuerpo);
+  line-height: 1; /* con la letra grande el renglón era más alto que el botón y «+» caía abajo */
 }
 .pasoBoton:disabled {
   opacity: 0.4;

@@ -375,6 +375,17 @@
 .hojaAcciones button {
   box-shadow: none;
 }
+/* Lo pegado se queda sobre el relleno de abajo de la hoja: por ahí no asoma lo que pasa por debajo. */
+.hojaAcciones::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: calc(var(--esp-8) + env(safe-area-inset-bottom, 0px));
+  background: var(--crema);
+}
 
 /* ── Esqueleto ────────────────────────────────────────────────────────────────────────── */
 .esqueleto {

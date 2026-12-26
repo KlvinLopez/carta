@@ -27,7 +27,7 @@
   background: var(--crema);
   border-radius: var(--radio-hoja) var(--radio-hoja) 0 0;
   box-shadow: var(--sombra-hoja);
-  padding: 0 var(--esp-6) calc(var(--esp-8) + env(safe-area-inset-bottom, 0px));
+  padding: 0 var(--esp-6);
   outline: none;
   animation: sube var(--duracion-hoja) var(--resorte) both;
 }
@@ -105,6 +105,10 @@
   /* Lo de dentro puede medirse contra la hoja: se reacomoda con la letra grande (T-4.90). */
   container-type: inline-size;
   overflow-y: auto;
+  /* La caja que desplaza recorta lo que sobresale: anillos de selección y de foco, y la sombra de los botones. Por eso llega
+     a los bordes de la hoja y 8 px más arriba, y el relleno va dentro de ella: nada se mueve ni cambia su ancho (T-4.92). */
+  margin: calc(-1 * var(--esp-2)) calc(-1 * var(--esp-6)) 0;
+  padding: var(--esp-2) var(--esp-6) calc(var(--esp-8) + env(safe-area-inset-bottom, 0px));
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }

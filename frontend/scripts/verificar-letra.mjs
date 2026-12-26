@@ -46,9 +46,6 @@ const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
 const PASOS = 653;
-// Dos servidores a la vez que los demás guiones, contra un PostgreSQL de 100 conexiones: el pool va chico (de fábrica, 20
-// por worker) y el del comensal con un solo worker.
-const CONEXIONES = { DB_POOL_SIZE: '2', DB_MAX_OVERFLOW: '1' };
 
 // ── Las cuentas, fijas ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -393,8 +390,65 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
       return [...debajo];
     };
 
+    /**
+     * El anillo de selección (`box-shadow` con extensión y sin desenfoque) y el de foco (`outline`) caben enteros en toda
+     * caja que recorta. El de foco se mira enfocando, uno por uno, los controles de la hoja abierta.
+     */
+    const anillosCortados = () => {
+      const deSombra = (el) =>
+        Math.max(0, ...getComputedStyle(el).boxShadow.split(/,(?![^(]*\))/).map((una) => {
+          const [, , desenfoque, extension] = (una.match(/-?[\d.]+px/g) ?? []).map(parseFloat);
+          return !una.includes('inset') && desenfoque === 0 ? extension : 0;
+        }));
+      const deFoco = (el) => {
+        const e = getComputedStyle(el);
+        return e.outlineStyle === 'none' || e.opacity === '0' ? 0 : Math.max(0, parseFloat(e.outlineOffset) + parseFloat(e.outlineWidth));
+      };
+      const cortados = new Map();
+      const mirar = (el, anillo, cual) => {
+        const c = el.getBoundingClientRect();
+        for (let caja = el.parentElement; anillo > 0 && caja && caja !== document.body; caja = caja.parentElement) {
+          const e = getComputedStyle(caja);
+          if (e.overflowX === 'visible' && e.overflowY === 'visible') continue;
+          const r = caja.getBoundingClientRect();
+          const izquierda = r.left + caja.clientLeft;
+          const derecha = izquierda + caja.clientWidth;
+          // A lo ancho, sólo de lo que se ve entero: lo que una tira dejó fuera se alcanza desplazándola.
+          const entero = c.left >= izquierda - 1 && c.right <= derecha + 1;
+          const aLoAncho = entero ? Math.max(izquierda - (c.left - anillo), c.right + anillo - derecha) : 0;
+          // A lo alto, contra todo lo que la caja puede desplazar, no contra lo que enseña ahora.
+          const desde = c.top - r.top - caja.clientTop + caja.scrollTop;
+          const aLoAlto = Math.max(anillo - desde, desde + c.height + anillo - Math.max(caja.scrollHeight, caja.clientHeight));
+          const sobra = Math.max(aLoAncho, aLoAlto);
+          if (sobra > 0.75) mayor(cortados, `${nombreDe(el)} (${cual})`, redondo(sobra));
+        }
+      };
+      for (const el of [base, ...base.querySelectorAll('*')]) {
+        if (!el.closest('[inert], svg') && !escondido(el)) mirar(el, deSombra(el), 'selección');
+      }
+      // La raíz puede ser toda la página (las del comensal) con la hoja abierta encima.
+      const hoja = base.closest('[role="dialog"]') ?? [...base.querySelectorAll('[role="dialog"]')].find((una) => !una.closest('[inert]'));
+      const controles = hoja
+        ? [...hoja.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]')].filter((el) => !escondido(el))
+        : [];
+      const antes = document.activeElement;
+      const teniaAnillo = antes?.matches(':focus-visible') ?? false;
+      let conAnillo = 0;
+      for (const el of controles) {
+        el.focus({ preventScroll: true, focusVisible: true });
+        if (document.activeElement !== el || !el.matches(':focus-visible')) continue;
+        conAnillo += 1;
+        mirar(el, Math.max(deFoco(el), deSombra(el)), 'foco');
+      }
+      // El foco se devuelve como estaba: las capturas no cambian por haber mirado.
+      document.activeElement?.blur();
+      antes?.focus({ preventScroll: true, focusVisible: teniaAnillo });
+      return { cortados, sinFoco: controles.length > 0 && conAnillo === 0 };
+    };
+
     medir();
     const tapados = comensal ? bajoElPie() : [];
+    const anillos = anillosCortados();
 
     const lista = (mapa, que) => (mapa.size ? [`${que} ${[...mapa].map(([k, px]) => `${k} ${px} px`).join(', ')}`] : []);
     const suelta = (cosas, que) => (cosas.length ? [`${que} ${[...new Set(cosas)].join(', ')}`] : []);
@@ -411,6 +465,8 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
       ...suelta([...desplazan], 'se desplazan a lo ancho:'),
       ...suelta([...noCaben], 'no caben en la ventana:'),
       ...suelta(tapados.slice(0, 12), 'siempre tapados:'),
+      ...lista(anillos.cortados, 'anillos cortados:'),
+      ...suelta(anillos.sinFoco ? ['ningún control de la hoja enseñó su anillo'] : [], 'no se pudo mirar el foco:'),
     ];
   }, { selector: raiz, comensal });
   if (comensal) await pagina.evaluate(SIN_TODO_PINTADO);
@@ -673,9 +729,9 @@ async function main() {
     const token = tokenDeDuena();
     const google = proveedor({ token, uid: 'duena', dominios: ['panel.localhost'] });
     // Con la llave de los avisos, Ajustes trae también «Avisos» y «Conectar un iPhone».
-    servidor = await prepararServidor({ dist, token, entorno: { ...CONEXIONES, ...POLITICA_DE_ACCESO, AVISOS_LLAVE: randomBytes(32).toString('base64') } });
+    servidor = await prepararServidor({ dist, token, entorno: { ...POLITICA_DE_ACCESO, AVISOS_LLAVE: randomBytes(32).toString('base64') } });
     // El del comensal, aparte: lo que hacen sus teléfonos no cambia las pantallas del panel mientras se miden.
-    servidorComensal = await prepararServidor({ dist, workers: 1, entorno: { DB_POOL_SIZE: '3', DB_MAX_OVERFLOW: '1' } });
+    servidorComensal = await prepararServidor({ dist, workers: 1 });
     const { origenPanel, sql } = servidor;
     const rid = sql(`select id from restaurante where slug = '${SLUG}'`);
     const mesaId = sql(`select id from mesa where restaurante_id = '${rid}' order by numero limit 1`);

@@ -250,6 +250,10 @@ export function entornoDelServidor(base, carpeta, token, puerto) {
     FRONTEND_DIST: join(carpeta, 'dist'),
     CARTA_GUION_TOKEN: token,
     CARTA_GUION_PADRE: String(process.pid),
+    // Varios guiones corren a la vez contra un PostgreSQL de 100 conexiones y cada servidor son dos workers: con el pool
+    // de la aplicación (10 + 10 por worker) no caben. Quien necesite más lo pide en `entorno` y dice por qué (T-4.92).
+    DB_POOL_SIZE: '1',
+    DB_MAX_OVERFLOW: '4',
     PYTHONPATH: [RAIZ, CARPETA].join(delimiter),
   };
   for (const clave of [...EN_BLANCO, ...Object.keys(env).filter((k) => k.startsWith('CLOUDFLARE_'))]) env[clave] = '';

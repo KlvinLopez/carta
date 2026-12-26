@@ -121,6 +121,7 @@
 .entrada {
   min-height: 52px;
   padding: 12px var(--esp-5);
+  border: 0; /* sin el borde del navegador (no-line) */
   border-radius: var(--radio);
   background: var(--crema-baja);
   font-size: 1rem; /* ≥ 16 px: iOS no hace zoom al enfocar */

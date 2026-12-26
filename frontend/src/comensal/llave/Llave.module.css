@@ -80,6 +80,7 @@
   letter-spacing: 0.12em;
   color: var(--vino);
   font-variant-numeric: tabular-nums;
+  text-align: center; /* con la letra grande van en dos renglones, bajo el QR */
 }
 .qr {
   width: min(60vw, 220px);
@@ -136,7 +137,8 @@
 
 /* «Entró <alias>» y «¿Lo sacamos?»: tarjetas arriba, bajo la barra del teléfono, sin tapar el menú. */
 /* Con la letra grande dos avisos pasaban de tres cuartos de la pantalla y un tercero sacaba sus botones de ella: la caja
-   tiene tope y se recorre (T-4.92). El relleno deja las tarjetas donde estaban y su sombra entera. */
+   tiene tope y se recorre (T-4.92). El relleno deja las tarjetas donde estaban; abajo mide lo que baja la sombra de la
+   última (`--sombra-flotante`: 12 + 32 px), o la caja la corta en raya. */
 .avisos {
   position: fixed;
   top: env(safe-area-inset-top, 0px);
@@ -150,7 +152,7 @@
   max-height: 70dvh;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: var(--esp-3) var(--esp-4) var(--esp-4);
+  padding: var(--esp-3) var(--esp-4) 44px;
   pointer-events: none;
 }
 .tarjeta {
