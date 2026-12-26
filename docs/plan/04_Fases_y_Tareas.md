@@ -2441,9 +2441,9 @@ Pasa con la base chica, que es la de un restaurante que empieza, y se quita sola
 **Verificar:** las pruebas nuevas y `uv run pytest tests/integration/test_linea_comensal.py tests/integration/test_linea_personal.py tests/integration/test_avisos_dos_workers.py tests/integration/test_salud.py -q`; `node frontend/scripts/verificar-eventos.mjs`; el informe, igual al que escribe su generador; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.94 --estricto`; puerta de calidad.
 **Marcha atrás:** volver a la versión anterior; no toca la base ni el contrato.
 
-### T-4.95 — Una comanda suena una sola vez aunque un servidor vaya atrasado
-**Depende de:** T-4.89 en `master` (los dos tocan cuándo lee el canal) · **Carriles:** H (`frontend/src/personal/usePiso.ts` y sus pruebas) y, sólo si la medida lo pide y con el sí de la maestra, `frontend/src/compartido/eventos/canal.ts` · **Modelo:** Sonnet `high` · **Cuándo:** entra en cuanto esté
-**Criterios:** AC-13.2
+### T-4.95 — Una comanda suena una sola vez, y el aviso de fallo se va cuando todo está sano
+**Depende de:** T-4.89 en `master` (los dos tocan cuándo lee el canal) · **Carriles:** H (`frontend/src/personal/usePiso.ts` y sus pruebas) y, en `frontend/src/compartido/eventos/canal.ts`, sólo lo del punto 3 (lo del 4, con el sí de la maestra) · **Modelo:** Opus `xhigh`, porque de `canal.ts` dependen las tres pantallas · **Cuándo:** entra en cuanto esté
+**Criterios:** AC-13.2, AC-40.5
 
 **Problema.** Con la línea abierta en un worker atrasado, volver la red o una acción propia trae la comanda del que va al día, y suena. Después el teléfono repite, le contesta el atrasado, la comanda desaparece un momento y, cuando ese worker se entera, **vuelve a sonar**. El mesero cree que entró otra.
 
@@ -2451,14 +2451,17 @@ Pasa con la base chica, que es la de un restaurante que empieza, y se quita sola
 
 **Dónde está:** `usePiso` guarda en `vistos` sólo lo que traía la **última** lectura de las comandas. Una que falta en una lectura y vuelve en la siguiente cuenta como nueva.
 
+**Y un aviso que no se quita.** Tras una acción rechazada, `usePiso.recargar` lee por su cuenta. Si esa lectura falla, pone «El servidor no responde. Reintentando…», pero el canal no se entera y nadie reintenta. **Reproducido por la maestra B el 26 de diciembre** con el hook de verdad y la línea simulada: un 503 en esa lectura, el servidor sano desde ese momento, y una hora después el aviso sigue puesto con cero lecturas. Ya estaba antes de T-4.89.
+
 **Entregable**
 1. **Cada comanda y cada llamada suena y se resalta una vez por pantalla abierta.** Lo que ya sonó se recuerda por su id aunque una lectura no lo traiga. La lista tiene tope y se vacía al salir la persona o cambiar de restaurante; quien entra después parte de cero, como hoy.
 2. **Nada que deba sonar se calla:** otra comanda de la misma mesa, otra llamada, la primera que llega después de quedarse sin red, ni la que estaba en la primera lectura de otra persona en el mismo aparato. La regla vale igual en el panel del dueño, que usa el mismo `usePiso`.
-3. **La desaparición, sólo medirla:** cuánto dura y con qué atraso, en las dos formas de llegar a ella. Si se puede quitar **sin cambiar AC-40.2**, propónlo con su medida y espera el sí de la maestra. Si pide cambiarlo, es decisión de Calvin: se anota con el dibujo de lo que se ve.
+3. **Una lectura que falla fuera del canal se la cuenta al canal,** que la reintenta con su retroceso y respeta el `Retry-After`; el aviso se quita con la primera que contesta. `pintada(null)` no sirve: lee en el acto. Se busca quién más lee por su cuenta (el panel del dueño, el comensal) y se dice de cada uno cómo queda.
+4. **La desaparición, sólo medirla:** cuánto dura y con qué atraso, en las dos formas de llegar a ella. Si se puede quitar **sin cambiar AC-40.2**, propónlo con su medida y espera el sí de la maestra. Si pide cambiarlo, es decisión de Calvin: se anota con el dibujo de lo que se ve.
 
 **Fuera de alcance:** cuándo se repite una lectura, el aviso de una mesa sin movimiento (`sinMovimiento.ts`) y los avisos al teléfono (T-4.71, que no toca `usePiso.ts`).
-**Pruebas primero:** los dos casos del informe, con `dos-workers.test.tsx`, contando sonidos; en rojo con el código de hoy. Mutaciones: volver a guardar sólo la última lectura; no vaciar la lista al cambiar de persona; recordar por mesa en vez de por comanda; quitar el tope.
-**Verificar:** `npx vitest run src/personal src/admin/pedidos`; `node frontend/scripts/verificar-personal.mjs` en Chromium y WebKit, con un paso nuevo junto al M: la línea abierta en el atrasado, que es lo que M no ejerce (un sonido son 2 tonos); `uv run python scripts/verificar_trazabilidad.py --tarea T-4.95 --estricto`; puerta de calidad.
+**Pruebas primero:** los dos casos del informe, con `dos-workers.test.tsx`, contando sonidos, y la lectura que falla con la línea sana; en rojo con el código de hoy. Mutaciones: volver a guardar sólo la última lectura; no contarle el fallo al canal; reintentar sin su retroceso o antes del `Retry-After`; no vaciar la lista al cambiar de persona; recordar por mesa en vez de por comanda; quitar el tope.
+**Verificar:** `npx vitest run src/personal src/admin/pedidos src/compartido/eventos`; `node frontend/scripts/verificar-personal.mjs` en Chromium y WebKit, con un paso nuevo junto al M: la línea abierta en el atrasado, que es lo que M no ejerce (un sonido son 2 tonos); `uv run python scripts/verificar_trazabilidad.py --tarea T-4.95 --estricto`; puerta de calidad.
 **Marcha atrás:** volver a la versión anterior; no toca la base ni el contrato.
 
 ### T-4.8 — Lanzamiento beta
