@@ -62,6 +62,7 @@ Un título o una frase que lleva un nombre que escribe alguien (restaurante, per
 
 - La página se detiene con `overflow: hidden` en `<html>` (`HojaInferior`), no en `body`: `html` ya fija `overflow-x` y el de `body` no llega a la ventana.
 - Lo que la hoja le pone a la página (desplazamiento, `inert`) se cuenta entre todas las hojas y se quita con la última. Al esconder la barra de una computadora se le deja el hueco (`padding-right`), o todo salta de lado.
+- iOS desplaza la ventana para enseñar el campo que se enfoca aunque la página esté detenida, y no la regresa. `HojaInferior` la repone al soltar la última hoja, sólo si hubo un campo y la ruta no cambió: lo que la pantalla quiera mover al cerrar va en un efecto suyo, que corre después.
 - Un aviso que aparece bajo un campo mientras se escribe llama a `scrollIntoView({ block: 'nearest' })`: el teclado sólo coloca el campo al enfocarlo.
 - Se prueba arrastrando de verdad (`Input.dispatchTouchEvent`, con el dedo quieto antes de levantarlo para que no haya inercia): leer `style.overflow` salía verde con el fallo.
 
