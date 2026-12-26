@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * Qué trabajos corre «Teléfonos simulados» (T-4.100). Sin nada, todos; con `SOLO` (lo que se escribe al lanzarlo a mano) o
+ * Qué trabajos corre «Teléfonos simulados» (T-4.100). Sin nada, una vuelta: todos menos los `aparte`; con `SOLO` (lo que se escribe al lanzarlo a mano) o
  * con una línea `Teléfonos: ios-nota, android-camara` en el mensaje del commit, sólo ésos.
  *
  * `ventana`: el simulador con su ventana abierta y una tarjeta de sonido virtual, para oírlo. `dos`: dos Android a la vez.
  * `maquina`, `xcode`, `ios` y `modelo`: otra máquina de GitHub, otro Xcode, otro iOS u otro iPhone que los de siempre.
- * `roto`: el control, el mismo guion con Carta rota a propósito, que pasa sólo si el guion sale en rojo.
+ * `aparte`: sólo si se pide por su nombre (la rama de otra tarea, o tres cuartos de hora de espera).
+ * `roto`: el control, el mismo guion con Carta rota a propósito, que pasa sólo si sale en rojo lo que dice `cae`.
  */
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -19,38 +20,39 @@ const IOS_18 = { maquina: 'macos-15', ios: '18', modelo: 'iPhone 16' };
 export const TRABAJOS = {
   'ios-teclado': { que: 'el teclado y las seis cifras', guion: 'teclado', ...IOS_26 },
   'ios-teclado-18': { que: 'el teclado y las seis cifras, en iOS 18', guion: 'teclado', ...IOS_18 },
-  'ios-teclado-arreglado': { que: 'el teclado y las seis cifras, con el arreglo de T-4.104', guion: 'teclado', rama: EL_TECLADO_ARREGLADO, ...IOS_26 },
-  'ios-teclado-arreglado-18': { que: 'el teclado y las seis cifras, con el arreglo de T-4.104, en iOS 18', guion: 'teclado', rama: EL_TECLADO_ARREGLADO, ...IOS_18 },
+  'ios-teclado-arreglado': { que: 'el teclado y las seis cifras, con el arreglo de T-4.104', aparte: '1', guion: 'teclado', rama: EL_TECLADO_ARREGLADO, ...IOS_26 },
+  'ios-teclado-arreglado-18': { que: 'el teclado y las seis cifras, con el arreglo de T-4.104, en iOS 18', aparte: '1', guion: 'teclado', rama: EL_TECLADO_ARREGLADO, ...IOS_18 },
   'ios-nota': { que: 'la nota', guion: 'nota', ...IOS_26 },
-  'ios-nota-arreglada': { que: 'la nota, con el arreglo de T-4.97', guion: 'nota', rama: LA_NOTA_ARREGLADA, ...IOS_26 },
-  'ios-nota-rota': { que: 'control: la nota, sin guardarla', guion: 'nota', roto: '1', ...IOS_26 },
+  'ios-nota-arreglada': { que: 'la nota, con el arreglo de T-4.97', aparte: '1', guion: 'nota', rama: LA_NOTA_ARREGLADA, ...IOS_26 },
+  'ios-nota-rota': { que: 'control: la nota, sin guardarla', guion: 'nota', roto: '1', cae: 'sin cerrar el teclado, la nota llega', ...IOS_26 },
   'ios-nota-18': { que: 'la nota, en iOS 18', guion: 'nota', ...IOS_18 },
   'ios-personal': { que: 'el ícono del personal y «Usar este teléfono»', guion: 'iphone-personal', ...IOS_26 },
   'ios-mesa': { que: 'una mesa, y el mesero en un navegador', guion: 'mesa', ...IOS_26 },
-  'ios-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', roto: '1', ...IOS_26 },
+  'ios-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', roto: '1', cae: 'en 1 segundo o menos', ...IOS_26 },
   'ios-panel': { que: 'el panel del dueño', guion: 'panel', ...IOS_26 },
-  'ios-panel-roto': { que: 'control: el panel, sin avisos', guion: 'panel', roto: '1', ...IOS_26 },
+  'ios-panel-roto': { que: 'control: el panel, sin avisos', guion: 'panel', roto: '1', cae: 'la comanda aparece sola', ...IOS_26 },
   'ios-cambio': { que: 'cambiarse de mesa', guion: 'cambio', ...IOS_18 },
-  'ios-cambio-roto': { que: 'control: cambiarse, sin pedir el cambio', guion: 'cambio', roto: '1', ...IOS_18 },
+  'ios-cambio-roto': { que: 'control: cambiarse, sin pedir el cambio', guion: 'cambio', roto: '1', cae: '«Cambiarme a esta mesa»', ...IOS_18 },
   'ios-mesero': { que: 'el teléfono del mesero', guion: 'mesero', ventana: '1', ...IOS_18 },
-  'ios-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', ventana: '1', roto: '1', pasos: 'comandas', ...IOS_18 },
+  'ios-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', ventana: '1', roto: '1', cae: 'la comanda se ve en 1 segundo', pasos: 'comandas', ...IOS_18 },
   'ios-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', ventana: '1', pasos: 'quieta', ...IOS_18 },
   'ios-avisos': { que: 'Carta Avisos y su ícono', guion: 'iphone-avisos', ...IOS_26 },
   'android-teclado': { que: 'el teclado y las seis cifras', guion: 'teclado' },
   'android-nota': { que: 'la nota', guion: 'nota' },
-  'android-nota-rota': { que: 'control: la nota, sin guardarla', guion: 'nota', roto: '1' },
+  'android-nota-rota': { que: 'control: la nota, sin guardarla', guion: 'nota', roto: '1', cae: 'sin cerrar el teclado, la nota llega' },
   'android-mesero': { que: 'el teléfono del mesero', guion: 'mesero' },
-  'android-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', roto: '1', pasos: 'comandas' },
+  'android-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', roto: '1', cae: 'la comanda se ve en 1 segundo', pasos: 'comandas' },
   'android-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', pasos: 'quieta' },
   'android-mesa': { que: 'una mesa con dos teléfonos a la vez', guion: 'mesa', dos: '1' },
-  'android-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', dos: '1', roto: '1' },
+  'android-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', dos: '1', roto: '1', cae: 'en 1 segundo o menos' },
   'android-cambio': { que: 'cambiarse de mesa', guion: 'cambio' },
-  'android-cambio-roto': { que: 'control: cambiarse, sin pedir el cambio', guion: 'cambio', roto: '1' },
+  'android-cambio-roto': { que: 'control: cambiarse, sin pedir el cambio', guion: 'cambio', roto: '1', cae: '«Cambiarme a esta mesa»' },
   'android-panel': { que: 'el panel del dueño', guion: 'panel' },
+  'android-panel-roto': { que: 'control: el panel, sin avisos', guion: 'panel', roto: '1', cae: 'la comanda aparece sola' },
   'android-avisos': { que: 'los avisos de la dueña', guion: 'android-avisos' },
-  'android-avisos-rotos': { que: 'control: los avisos, con el worker mudo', guion: 'android-avisos', roto: '1' },
-  'android-reposo': { que: 'los avisos con el teléfono quieto 42 minutos', guion: 'android-avisos', pasos: 'reposo', minutos: 65 },
-  'android-reposo-sin-limite': { que: 'los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones', guion: 'android-avisos', pasos: 'sin-restricciones,reposo', minutos: 65 },
+  'android-avisos-rotos': { que: 'control: los avisos, con el worker mudo', guion: 'android-avisos', roto: '1', cae: 'el panel dice «Activado»' },
+  'android-reposo': { que: 'los avisos con el teléfono quieto 42 minutos', aparte: '1', guion: 'android-avisos', pasos: 'reposo', minutos: 65 },
+  'android-reposo-sin-limite': { que: 'los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones', aparte: '1', guion: 'android-avisos', pasos: 'sin-restricciones,reposo', minutos: 65 },
   'android-camara': { que: 'la cámara lee el QR', guion: 'android-camara' },
 };
 
@@ -63,7 +65,7 @@ function elegir() {
   if (desconocidos.length) throw new Error(`No existe: ${desconocidos.join(', ')}. Hay: ${Object.keys(TRABAJOS).join(', ')}.`);
   const de = (sistema) =>
     Object.entries(TRABAJOS)
-      .filter(([id]) => id.startsWith(sistema) && (pedidos.length === 0 || pedidos.includes(id)))
+      .filter(([id, t]) => id.startsWith(sistema) && (pedidos.length === 0 ? !t.aparte : pedidos.includes(id)))
       .map(([id, t]) => ({ id, ...t }));
   // Los iPhone reciben el build ya hecho: construirlo en la máquina de macOS tardaba cuatro minutos; en Linux, medio.
   const ramas = [...new Set(de('ios').map((t) => t.rama ?? ''))].map((rama) => ({ rama, dist: rama ? 'dist-de-la-otra-rama' : 'dist' }));

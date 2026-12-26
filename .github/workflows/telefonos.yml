@@ -4,7 +4,8 @@
 # No corre en los PR ni en `master`: sólo con un push a la rama de la tarea, o a mano. No lee ningún secreto. Todo lo que
 # sale en sus registros y capturas es de la semilla: en un repositorio público lo ve cualquiera.
 #
-# Los trabajos «control» corren el mismo guion con Carta rota a propósito, y pasan sólo si el guion sale en rojo.
+# Los trabajos «control» corren el mismo guion con Carta rota a propósito, y pasan sólo si cae la comprobación de lo
+# que se rompió: un guion que cae antes de llegar ahí no prueba nada.
 name: Teléfonos simulados
 
 on:
@@ -17,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       solo:
-        description: "Sólo estos trabajos, separados por comas (vacío: todos). La lista está en pruebas/telefonos/matriz.mjs"
+        description: "Sólo estos trabajos, separados por comas (vacío: una vuelta). La lista está en pruebas/telefonos/matriz.mjs"
         required: false
         default: ""
 
@@ -149,10 +150,11 @@ jobs:
       - name: El guion
         env:
           GUION: ${{ matrix.guion }}
+          CAE: ${{ matrix.cae }}
         run: |
           if [ "$ROTO" = 1 ]; then
             if node "pruebas/telefonos/$GUION.mjs"; then echo "Con Carta rota el guion salió en verde: no vigila nada."; exit 1; fi
-            echo "Con Carta rota, el guion sale en rojo, como debe."
+            node pruebas/telefonos/resultados.mjs "$CARTA_SALIDA" "$CAE"
           else
             node "pruebas/telefonos/$GUION.mjs"
           fi
@@ -219,10 +221,11 @@ jobs:
       - name: El guion
         env:
           GUION: ${{ matrix.guion }}
+          CAE: ${{ matrix.cae }}
         run: |
           if [ "$ROTO" = 1 ]; then
             if node "pruebas/telefonos/$GUION.mjs"; then echo "Con Carta rota el guion salió en verde: no vigila nada."; exit 1; fi
-            echo "Con Carta rota, el guion sale en rojo, como debe."
+            node pruebas/telefonos/resultados.mjs "$CARTA_SALIDA" "$CAE"
           else
             node "pruebas/telefonos/$GUION.mjs"
           fi

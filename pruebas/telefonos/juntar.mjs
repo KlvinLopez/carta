@@ -8,40 +8,17 @@
  * `<!-- tabla:… -->` y `<!-- /tabla:… -->`.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { TRABAJOS } from './matriz.mjs';
+import { cayoLoRoto, comprobaciones, resultadosDe } from './resultados.mjs';
 
 const [carpeta, informe, ...corridas] = process.argv.slice(2);
 if (!corridas.length) throw new Error('Uso: juntar.mjs <carpeta de artefactos> <informe.md> <id de corrida>…');
 const REPO = 'repos/klvinlopez/carta';
 const gh = (ruta) => JSON.parse(execFileSync('gh', ['api', ruta], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
 const NOMBRE = { ios: 'iPhone', android: 'Android' };
-
-/** Lo que dejó un guion: el único `.json` con `resultados` de su carpeta. */
-function resultadosDe(dir) {
-  if (!existsSync(dir)) return null;
-  for (const archivo of readdirSync(dir).filter((a) => a.endsWith('.json'))) {
-    const datos = JSON.parse(readFileSync(join(dir, archivo), 'utf8'));
-    if (Array.isArray(datos.resultados)) return datos;
-  }
-  return null;
-}
-
-/** La nota guarda cada ronda, no una comprobación con nombre: se cuenta cuántas llegaron. */
-function comprobaciones(datos) {
-  if (!datos) return [];
-  if (!datos.resultados.some((r) => 'cierra' in r)) return [...datos.resultados, ...(datos.sinProbar ?? []).map((nombre) => ({ nombre, bien: null, detalle: 'no hubo con qué oírlo' }))];
-  return [
-    ['cerrando antes el teclado (control), la nota llega', (r) => r.cierra],
-    ['sin cerrar el teclado, la nota llega', (r) => !r.cierra],
-  ].map(([nombre, cuales]) => {
-    const suyas = datos.resultados.filter(cuales);
-    const llegan = suyas.filter((r) => r.llego).length;
-    return { nombre, bien: suyas.length > 0 && llegan === suyas.length, detalle: `${llegan} de ${suyas.length}` };
-  });
-}
 
 const trabajos = [];
 for (const corrida of corridas) {
@@ -66,15 +43,17 @@ for (const corrida of corridas) {
 writeFileSync(informe.replace(/\.md$/, '.json'), `${JSON.stringify(trabajos, null, 1)}\n`);
 
 const celda = (t) => String(t).replaceAll('|', '\\|').replaceAll('\n', ' ');
-/** La última corrida de cada trabajo que llegó a comprobar algo. */
+/** La última corrida de cada trabajo que llegó a comprobar algo; de un control, la última en que cayó lo que se rompió. */
 const ultimas = Object.keys(TRABAJOS)
-  .map((id) => trabajos.filter((t) => t.id === id && t.comprobaciones.some((c) => c.nombre !== 'el guion llegó al final')).at(-1))
+  .map((id) => trabajos.filter((t) => t.id === id && (t.control ? cayoLoRoto(t.comprobaciones, TRABAJOS[id].cae).length : t.comprobaciones.some((c) => c.nombre !== 'el guion llegó al final'))).at(-1))
   .filter(Boolean);
-const suma = (sistema) => ultimas.filter((t) => t.id.startsWith(sistema)).reduce((s, t) => s + t.minutos, 0);
+/** Una vuelta: lo que corre sin pedir nada por su nombre. */
+const vuelta = ultimas.filter((t) => !TRABAJOS[t.id].aparte);
+const suma = (sistema) => vuelta.filter((t) => t.id.startsWith(sistema)).reduce((s, t) => s + t.minutos, 0);
 const entero = (n) => n.toFixed(0);
 /** Dólares por minuto de cada máquina (docs.github.com, «Actions runner pricing», 26 de diciembre de 2026). Redondea hacia arriba cada trabajo. */
 const PRECIO = { ios: 0.062, android: 0.006 };
-const costo = ultimas.reduce((s, t) => s + Math.ceil(t.minutos) * PRECIO[t.id.split('-')[0]], 0);
+const costo = vuelta.reduce((s, t) => s + Math.ceil(t.minutos) * PRECIO[t.id.split('-')[0]], 0);
 const tablas = {
   medido: [
     '| Prueba | Qué comprobó | ¿Bien? | Lo que midió |',
@@ -88,15 +67,15 @@ const tablas = {
     '|---|---|',
     ...ultimas
       .filter((t) => t.control)
-      .map((t) => `| [${celda(t.que)}](${t.enlace}) | ${t.comprobaciones.filter((c) => c.bien === false && c.nombre !== 'el guion llegó al final').map((c) => celda(`${c.nombre}: ${c.detalle || 'no'}`)).join('<br>') || '**nada: el control no sirve**'} |`),
+      .map((t) => `| [${celda(t.que)}](${t.enlace}) | ${t.comprobaciones.filter((c) => c.bien === false && c.nombre !== 'el guion llegó al final').map((c) => celda(`${c.nombre}: ${c.detalle || 'no'}`)).join('<br>')} |`),
   ],
   minutos: [
     '| Prueba | Minutos del trabajo entero | De ellos, el guion | Corridas |',
     '|---|---|---|---|',
-    ...ultimas.map((t) => `| ${celda(t.que)} | ${t.minutos.toFixed(1)} | ${(t.guion_s / 60).toFixed(1)} | ${trabajos.filter((x) => x.id === t.id).length} |`),
+    ...ultimas.map((t) => `| ${celda(t.que)}${TRABAJOS[t.id].aparte ? ' (aparte)' : ''} | ${t.minutos.toFixed(1)} | ${(t.guion_s / 60).toFixed(1)} | ${trabajos.filter((x) => x.id === t.id).length} |`),
     `| **Una vuelta de todo** | **${entero(suma('ios') + suma('android'))}** (${entero(suma('ios'))} de Mac y ${entero(suma('android'))} de Linux) | | |`,
     '',
-    `Con el repositorio privado, una vuelta costaría ${costo.toFixed(2)} dólares.`,
+    `Con el repositorio privado, una vuelta costaría ${costo.toFixed(2)} dólares. Con cinco Macs a la vez, los iPhones de una vuelta tardan cerca de ${entero(suma('ios') / 5)} minutos; los Android van al mismo tiempo. Lo que dice «aparte» sólo corre si se pide por su nombre.`,
   ],
 };
 let texto = readFileSync(informe, 'utf8');

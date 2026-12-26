@@ -4,7 +4,7 @@ Prueba Carta en Safari de verdad (dentro del simulador de iOS) y en Chrome de ve
 
 ## Cómo se corre
 
-- **Con un push** a la rama del flujo `.github/workflows/telefonos.yml`. Corre todo. Para correr sólo algo, una línea en el mensaje del commit: `Teléfonos: ios-nota, android-camara`. Los nombres están en `matriz.mjs`.
+- **Con un push** a la rama del flujo `.github/workflows/telefonos.yml`. Corre una vuelta: todo menos lo marcado `aparte`. Para correr sólo algo, una línea en el mensaje del commit: `Teléfonos: ios-nota, android-camara`. Los nombres están en `matriz.mjs`.
 - **A mano**, cuando el flujo esté en `master`: Actions → Teléfonos simulados → Run workflow, y en «solo», los mismos nombres.
 - **En ensayo**, sin teléfono: `ENSAYO=1 CARTA_SALIDA=<carpeta> node pruebas/telefonos/mesa.mjs`, con el Chromium de siempre. Sirve para que el guion no tenga errores tontos antes de gastar una máquina. **No prueba nada de un teléfono.** `CARTA_DIST` usa un build que ya tengas.
 
@@ -45,6 +45,7 @@ Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con
 | `iphone-personal.mjs`, `iphone-avisos.mjs`, `android-avisos.mjs`, `android-camara.mjs` | Los que son de uno solo |
 | `limpiar.mjs` | Quita lo que tenga forma de llave antes de publicar |
 | `herramientas/` | Appium y lo suyo, con versión y suma |
+| `resultados.mjs` | Lee lo que comprobó un guion y dice si un control cayó por lo que se rompió |
 | `juntar.mjs` | Junta lo que midieron las corridas en las tablas del informe |
 
 `PASOS` corre sólo una parte de `mesero.mjs` y de `android-avisos.mjs`; `VUELTAS`, cuántas veces repite cada comprobación.
@@ -54,7 +55,7 @@ Las tablas del informe se rehacen con `node pruebas/telefonos/juntar.mjs <carpet
 ## Reglas para un guion nuevo
 
 - **Se toca el vidrio.** Los toques son gestos del sistema en un punto de la pantalla y el texto sale de las teclas. La página sólo se lee: un `click()` desde JavaScript no mueve el foco ni abre el teclado, que es justo lo que se quiere saber.
-- **Cada comprobación lleva su control**: el mismo guion con Carta rota tiene que salir en rojo (`roto: '1'` en `matriz.mjs`).
+- **Cada comprobación lleva su control**: el mismo guion con Carta rota (`roto: '1'` en `matriz.mjs`), y `cae` dice qué comprobación tiene que salir en rojo. Un rojo cualquiera no cuenta: el guion pudo caer antes de llegar a lo roto.
 - **Los tiempos los anota la página** (`vigia.mjs`). Preguntar desde fuera mide lo que tarda la pregunta.
 - **Un toque puede perderse** en una máquina lenta. Si lo que se quiere saber es otra cosa, `tocarHasta` lo repite y cuenta los que no contaron; si se quiere saber del toque, se toca una vez.
 - **iOS 26 va en la máquina de macOS 15** (`IOS_26` en `matriz.mjs`): en la de macOS 26 el mismo iPhone tarda casi el doble.
