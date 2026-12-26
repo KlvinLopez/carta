@@ -75,7 +75,7 @@ Con «Mi orden» abierta, si el dedo empieza en la lista, la hoja baja bien. Si 
 
 **La causa es una línea.** `base.css` pone `overflow-x: clip` en `html`. Con eso, el navegador ya no aplica a la ventana el `overflow: hidden` que la hoja pone en el cuerpo, y nada detiene el fondo. En Chromium pasa igual. El control es una página que no es de Carta, con la misma hoja y sin esa regla: ahí el fondo se queda quieto, en iOS 26 y en iOS 18. Con la regla puesta, en la misma página, el fondo se mueve 3 de 3 desde cada sitio que no es la lista ([corrida](https://github.com/KlvinLopez/carta/actions/runs/51985854657/job/160732934582)).
 
-**El arreglo** es poner `html` sin desborde mientras la hoja está abierta. Lo construyó T-4.107, que va antes de la v0.3.0 (`934dc1e7`, todavía sin entrar a `master`). Con ese código el fondo no se movió desde ninguno de los 15 sitios, 5 de 5 en cada uno, en [iOS 26](https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078923) y en [iOS 18](https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078915). También se midió que se puede ampliar con dos dedos, que «Máximo 140 letras: sobran 27.» se ve mientras se escribe y que el teclado de las seis cifras sigue bien. (En iOS 26 el guion se detuvo antes del final, por un toque mal puesto; lo que faltaba se midió en [otra corrida](https://github.com/KlvinLopez/carta/actions/runs/51996630663).) Falta que la hoja baje cuando el dedo empieza en el espacio de abajo: eso es de T-4.92, después de la v0.3.0. Las pruebas que había miraban que el estilo estuviera puesto, no que detuviera algo.
+**El arreglo** es poner `html` sin desborde mientras la hoja está abierta. Lo construyó T-4.107, que va antes de la v0.3.0 (`934dc1e7`; entra a `master` con el PR 246). Con ese código el fondo no se movió desde ninguno de los 15 sitios, 5 de 5 en cada uno, en [iOS 26](https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078923) y en [iOS 18](https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078915). También se midió que se puede ampliar con dos dedos, que «Máximo 140 letras: sobran 27.» se ve mientras se escribe y que el teclado de las seis cifras sigue bien. (En iOS 26 el guion se detuvo antes del final, por un toque mal puesto; lo que faltaba se midió en [otra corrida](https://github.com/KlvinLopez/carta/actions/runs/51996630663).) Falta que la hoja baje cuando el dedo empieza en el espacio de abajo: eso es de T-4.92, después de la v0.3.0. Las pruebas que había miraban que el estilo estuviera puesto, no que detuviera algo.
 
 ### Tras escribir una nota, el menú no queda donde estaba
 
@@ -83,7 +83,7 @@ Quien toca la nota para la cocina, guarda el teclado y cierra «Mi orden» encue
 
 **La causa:** al abrir el teclado, iOS mueve la página él solo para enseñar el campo, y nadie la regresa. Pasa igual con `master` (`ad02ecca`) y con T-4.107. En Chromium no se ve, porque ahí la página no se mueve.
 
-**Arreglo propuesto, sin probar:** que la hoja recuerde dónde estaba la página al abrirse y la regrese ahí al cerrarse. No tiene tarea todavía.
+**Lo arregla la segunda parte de T-4.107:** la hoja recuerda dónde estaba la página al abrirse y la regresa ahí al cerrarse. Falta medirlo en el iPhone.
 
 ### Quien ya estaba sentado podía quedarse en «Sin conexión»: ya está arreglado
 
