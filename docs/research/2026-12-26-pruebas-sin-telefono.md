@@ -8,7 +8,7 @@ Tarea T-4.100, 26 de diciembre de 2026. Calvin preguntó si lo que hoy pide su t
 
 - **En el Android simulado:** la mesa completa con dos teléfonos a la vez, la nota, cambiarse de mesa, el teléfono del mesero con su sonido, el bloqueo, el wifi sin internet, la mesa quieta, el panel, la cámara y los avisos.
 - **En el iPhone simulado:** la nota, el teclado, el panel, el teléfono del mesero con el bloqueo y el wifi sin internet, la mesa quieta, una mesa completa, cambiarse de mesa, el ícono y el permiso de los avisos.
-- **Cada prueba tiene su control:** el mismo recorrido con Carta rota a propósito, que tiene que salir en rojo por lo que se rompió. Al principio cinco controles salían en rojo por otra cosa. Se corrigió, y ahora un control sólo cuenta si cae lo que debe.
+- **Las pruebas llevan su control:** el mismo recorrido con Carta rota a propósito, que tiene que salir en rojo por lo que se rompió. Al principio cinco controles salían en rojo por otra cosa. Se corrigió, y ahora un control sólo cuenta si cae lo que debe. A dos les falta, las de los íconos del iPhone (§3).
 - **De paso encontró fallas que ninguna prueba de las que ya teníamos podía ver** (§2): el teclado que tapaba las seis cifras, el fondo que se mueve con una hoja abierta y la carta que no se vuelve a pedir.
 
 **Lo que ninguna máquina de éstas puede:** que suene o reciba un aviso un iPhone, saber si se oye en el ruido del restaurante, el interruptor de silencio, y juzgar si algo se siente bien. Que el iPhone simulado no suena se comprobó con una página que no es de Carta (§2).
@@ -61,11 +61,11 @@ El ajuste está en **Ajustes → Aplicaciones → Chrome → Batería** ([Google
 - **Al paso P22,** que pide que suene «en menos de 4 minutos» tras 30 minutos quieto. Puede pasar o no según en qué minuto caiga.
 - **A T-4.61,** que cuenta con estos avisos para la comanda sin atender: con el teléfono en la bolsa, el aviso de los 10 minutos puede salir al 27 (los 10 más los 17.3 que esperó el peor).
 
-### En iOS 26, el teclado tapa las seis cifras
+### En el iPhone, el teclado tapaba las seis cifras: ya está arreglado
 
-Al tocar «Unirme a la mesa» sale solo el teclado de números. Tapa la mitad de abajo de las seis casillas y todo el botón «Entrar a la mesa». Quien escribe no ve bien lo que escribe, y para entrar tiene que guardar antes el teclado con la palomita. Medido 5 de 5 veces, y deslizar la hoja no saca el botón ([la captura](2026-12-26-teclado-de-las-cifras.png): iOS 26, iOS 18 y Android).
+Al tocar «Unirme a la mesa» sale solo el teclado de números. En iOS 26 tapaba la mitad de abajo de las seis casillas y todo el botón «Entrar a la mesa». Quien escribía no veía bien lo que escribía, y para entrar tenía que guardar antes el teclado con la palomita. Medido 5 de 5 veces, y deslizar la hoja no sacaba el botón ([la captura](2026-12-26-teclado-de-las-cifras.png): iOS 26, iOS 18 y Android).
 
-**En iOS 18 tapa más:** las casillas quedan casi por completo debajo de la barra con la dirección, 5 de 5. Ahí sí se puede deslizar la hoja, y entonces el botón contesta al primer toque con el teclado abierto, 5 de 5. **En Android no pasa:** Chrome sube la hoja y el botón contesta al primer toque, 5 de 5.
+**En iOS 18 tapaba más:** las casillas quedaban casi por completo debajo de la barra con la dirección, 5 de 5. Ahí sí se podía deslizar la hoja, y entonces el botón contestaba al primer toque con el teclado abierto, 5 de 5. **En Android no pasa:** Chrome sube la hoja y el botón contesta al primer toque, 5 de 5.
 
 **El arreglo de T-4.104 pasa en los tres teléfonos** (`36dd0dcb`): las seis cifras enteras, el botón a la vista y la respuesta al primer toque, 5 de 5 en iOS 26, iOS 18 y Android ([la captura](2026-12-26-teclado-arreglado.png)). La causa: Safari sí le dice a la página cuánto queda libre (`visualViewport` termina justo donde empieza lo primero que tapa), pero la hoja se pegaba al fondo de la ventana entera, que no cambia.
 
@@ -77,9 +77,9 @@ Con «Mi orden» abierta, si el dedo empieza en la lista, la hoja baja bien. Si 
 
 **El arreglo probado** es poner también `html` sin desborde mientras la hoja está abierta. Puesto desde fuera sobre Carta, el fondo no se movió 5 de 5 desde ninguno de los 15 sitios en iOS 26 ([corrida](https://github.com/KlvinLopez/carta/actions/runs/51985854657/job/160732934551)), y tampoco desde los 11 que se alcanzaron a medir en iOS 18. Falta algo que esa línea no hace: que la hoja baje cuando el dedo empieza en el espacio de abajo. Lo construye T-4.107, que va antes de la v0.3.0. Las pruebas que había miraban que el estilo estuviera puesto, no que detuviera algo.
 
-### Quien ya está sentado puede quedarse en «Sin conexión»
+### Quien ya estaba sentado podía quedarse en «Sin conexión»: ya está arreglado
 
-Si la carta no llega la única vez que se pide, la pantalla dice «lo intentamos de nuevo en cuanto vuelva», pero no lo intenta sola: espera a que el teléfono anuncie que volvió la red, y un corte breve no lo anuncia. Mientras, lo demás ya contestaba. Se sale con el botón «Reintentar». Visto una vez, en una máquina ahogada; la causa está leída en el código (`useControladorMenu.ts`). Lo arregló T-4.105, que ya está en `master`: ahora se vuelve a pedir sola.
+Si la carta no llegaba la única vez que se pedía, la pantalla decía «lo intentamos de nuevo en cuanto vuelva», pero no lo intentaba sola: esperaba a que el teléfono anunciara que volvió la red, y un corte breve no lo anuncia. Mientras, lo demás ya contestaba. Se salía con el botón «Reintentar». Visto una vez, en una máquina ahogada; la causa está leída en el código (`useControladorMenu.ts`). Lo arregló T-4.105, que ya está en `master`: ahora se vuelve a pedir sola.
 
 ### El iPhone simulado no recibe avisos, y no es por Carta
 
@@ -97,7 +97,7 @@ Chrome usa un lector que Google baja a cada teléfono cuando lo necesita. En el 
 
 El flujo «Teléfonos simulados» ([`.github/workflows/telefonos.yml`](../../.github/workflows/telefonos.yml)) corre con un push a una rama que empiece por `agente/telefonos-`, o a mano desde GitHub. Levanta Carta dentro de la misma máquina, con la semilla. Nunca toca staging, no lee ningún secreto y todo lo que sale en sus registros es de mentira. Cómo se usa: [`pruebas/telefonos/LEEME.md`](../../pruebas/telefonos/LEEME.md).
 
-Se probó el código que estaba en `master` ese día: `273e53ab` y, desde las 17:05 UTC, `7a342b56`. Los arreglos, en la versión que se fusionó: la nota en `103c341c` (T-4.97) y el teclado en `36dd0dcb` (T-4.104).
+Se probó el código que estaba en `master` ese día: `273e53ab`, desde las 17:05 UTC `7a342b56` y desde las 18:27 `ad02ecca`. Los arreglos, en la versión que se fusionó: la nota en `103c341c` (T-4.97) y el teclado en `36dd0dcb` (T-4.104).
 
 Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/juntar.mjs) desde los resultados de cada corrida; los datos están en [el `.json` de al lado](2026-12-26-pruebas-sin-telefono.json). Cada nombre lleva a su corrida. Las capturas se borran a los 14 días.
 
@@ -289,6 +289,10 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 
 <!-- /tabla:controles -->
 
+- **El teclado y la hoja** tienen por control el código de antes de cada arreglo, que sale en rojo en la tabla de arriba.
+- **La cámara** lo lleva dentro: con otro QR colgado enfrente, Carta no escribe nada.
+- **Sin control:** `ios-personal` e `ios-avisos`. Enseñan qué hace iOS con el ícono y con el permiso. Un verde ahí dice que el paso se pudo hacer, no que la prueba notaría una falla de Carta.
+
 ### Cuánto tarda y cuánto cuesta
 
 <!-- tabla:minutos -->
@@ -453,7 +457,7 @@ Leído el 26 de diciembre de 2026 en las páginas de cada empresa, con un lector
 **Los teléfonos simulados hacen el trabajo largo. Tú haces 45 minutos, solo, con tu iPhone y tu computadora.**
 
 - **Qué corre solo:** una mesa completa con dos Android a la vez, la nota para la cocina, cambiarse de mesa, el teléfono del mesero con su sonido, el bloqueo, el wifi que se queda sin internet, la mesa sin movimiento, el panel y los avisos en Android. En el iPhone, la nota, el teclado, el panel, el teléfono del mesero con el bloqueo y el wifi sin internet, la mesa sin movimiento, cambiarse de mesa, el ícono y el permiso de los avisos.
-- **Cada cuándo:** antes de cada versión, junto a la noche de La Ceiba, y cuando una tarea toque algo que sólo se ve en un teléfono. El rato que tarda sale en la §3. Nadie tiene que mirarlo: si algo sale en rojo, la sesión lo lee y lo corrige.
+- **Cada cuándo:** antes de cada versión, junto a la noche de La Ceiba, y cuando una tarea toque algo que sólo se ve en un teléfono. Lo que tarda y lo que cuesta está en la §1. Nadie tiene que mirarlo: si algo sale en rojo, la sesión lo lee y lo corrige.
 - **Qué te queda:**
 
 | Paso | Antes | Ahora | Con qué |
