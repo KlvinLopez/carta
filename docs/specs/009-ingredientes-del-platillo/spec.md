@@ -379,7 +379,7 @@ La parte 1 no se da por terminada hasta que alguien de cocina lea el anexo (paso
 
 ## Anexo — La lista de palabras
 
-Es una sola para todo: la que ya usa el filtro del comensal (T-4.76) y la de esta spec, unidas. En el código vive en un solo archivo, y una prueba lo compara con este anexo. Son 213 palabras; 210 valen también en el texto de un platillo.
+Es una sola para todo: la que ya usa el filtro del comensal (T-4.76) y la de esta spec, unidas. En el código vive en un solo archivo, y una prueba lo compara con este anexo. Son 214 palabras; 211 valen también en el texto de un platillo.
 
 **Todas valen en los dos sitios:** cuando el dueño las escribe como alérgeno y cuando salen en el texto de un platillo. **Las tres en negritas, no:** en un texto casi siempre son otra cosa, así que sólo cuentan escritas como alérgeno.
 - **clara:** «cerveza clara». «Claras» sí avisa, por el omelette de claras.
@@ -392,7 +392,7 @@ Es una sola para todo: la que ya usa el filtro del comensal (T-4.76) y la de est
 | Huevo | huevo, huevito, blanquillo, yema, claras, **clara**, albúmina, ovoalbúmina, mayonesa, mahonesa, alioli, aioli, merengue |
 | Gluten | gluten, trigo, cebada, centeno, avena, espelta, kamut, sémola, semolina, cuscús, couscous, seitán, bulgur, malta, triticale, farro, salvado, harina, pan, pasta, galleta, cerveza, empanizado, empanizada, panko, fideo, hojaldre, cereal |
 | Cacahuate | cacahuate, cacaguate, cacahuete, cacahuet, maní, maníes, oleaginosa, mazapán |
-| Nueces y frutos secos | frutos secos, fruto seco, frutos de cáscara, fruto de cáscara, frutas secas, fruta seca, oleaginosa, nuez, almendra, almendrado, pistache, pistacho, avellana, macadamia, pecana, piñón, anacardo, marañón, castaña, praliné, mazapán |
+| Nueces y frutos secos | frutos secos, fruto seco, frutos de cáscara, fruto de cáscara, frutas secas, fruta seca, oleaginosa, nuez, almendra, almendrado, almendrada, pistache, pistacho, avellana, macadamia, pecana, piñón, anacardo, marañón, castaña, praliné, mazapán |
 | Soya | soya, soja, tofu, edamame, miso, tempeh, tamari, shoyu, teriyaki, ponzu, natto |
 | Ajonjolí | ajonjolí, sésamo, tahini, tahina, tahín, tahine, gomasio |
 | Pescado | pescado, pescadito, pez, atún, salmón, robalo, huachinango, guachinango, bacalao, sardina, anchoa, boquerón, trucha, mojarra, tilapia, marlin, lenguado, pargo, merluza, cazón, tiburón, bagre, charal, corvina, curvina, jurel, anguila, arenque, caballa, macarela, esmedregal, mantarraya, mahi mahi, hueva, caviar, surimi, kanikama |
@@ -404,6 +404,8 @@ Es una sola para todo: la que ya usa el filtro del comensal (T-4.76) y la de est
 | Sulfitos | sulfito, bisulfito, metabisulfito, **vino** |
 
 Las palabras van en singular; el plural sale solo, también en las frases de abajo: «cerveza clara» vale para «cervezas claras».
+
+**El diminutivo también sale solo** (T-4.82): «galletitas», «panecito», «lechita», «cremita», «frutitos secos». En las frases de abajo no: «lechita de coco» avisa de Lácteos, ante la duda. **El femenino, no,** porque casi siempre es otra cosa: «pulpa», «coca», «helada», «hueva». El que vale está en la tabla («láctea», «empanizada», «almendrada»); los demás, en una lista cerrada con su motivo, en `frontend/src/compartido/alergenos/formas.test.ts`.
 
 **Lo que no avisa aunque lleve la palabra.** Vale sólo para los textos: si el dueño escribe «leche de coco» como alérgeno, el filtro de Lácteos lo quita, a propósito (T-4.76).
 

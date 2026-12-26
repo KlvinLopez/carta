@@ -61,10 +61,10 @@ describe('T-4.81 · la lista es la del anexo', () => {
     expect(porNombre(enElCodigo(EXCEPCIONES))).toEqual(porNombre(tablaDelAnexo('| No marca | Cuando dice |')));
   });
 
-  it('son las que el anexo dice que son: 213 palabras, 210 en un texto y 24 excepciones', () => {
+  it('son las que el anexo dice que son: 214 palabras, 211 en un texto y 24 excepciones', () => {
     const distintas = new Set(Object.values(PALABRAS).flatMap((p) => p.split(', ')));
-    expect(distintas.size).toBe(213);
-    expect([...distintas].filter((p) => !NO_VALEN_EN_UN_TEXTO.includes(p))).toHaveLength(210);
+    expect(distintas.size).toBe(214);
+    expect([...distintas].filter((p) => !NO_VALEN_EN_UN_TEXTO.includes(p))).toHaveLength(211);
     expect(Object.values(EXCEPCIONES).flatMap((p) => p.split(', '))).toHaveLength(24);
   });
 });

@@ -4,13 +4,14 @@
 //
 // Entra lo que es ese alérgeno o suele llevarlo, nunca un nombre de platillo («mole», «milanesa», «sushi») ni una palabra
 // ambigua («mero», «dorado», «concha»). Una palabra nueva en la lista de `app/services/importacion_menu.py` se decide aquí
-// (`comensal/menu/alergenos.test.tsx` falla hasta entonces). Van en singular; el plural sale solo.
+// (`comensal/menu/alergenos.test.tsx` falla hasta entonces). Van en singular: el plural y el diminutivo salen solos
+// (`conSusFormas`); el femenino, no.
 
 /** Por opción del filtro. Valen escritas como alérgeno y, salvo las de abajo, en el texto de un platillo. */
 export const PALABRAS: Record<string, string> = {
   frutos_secos:
     'frutos secos, fruto seco, frutos de cáscara, fruto de cáscara, frutas secas, fruta seca, oleaginosa, nuez, almendra, ' +
-    'almendrado, pistache, pistacho, avellana, macadamia, pecana, piñón, anacardo, marañón, castaña, praliné, mazapán',
+    'almendrado, almendrada, pistache, pistacho, avellana, macadamia, pecana, piñón, anacardo, marañón, castaña, praliné, mazapán',
   lacteos:
     'lácteo, láctea, lactosa, leche, lechera, queso, quesito, quesillo, panela, requesón, mozzarella, mozarella, mozzarela, ' +
     'mozarela, parmesano, manchego, cotija, asadero, cheddar, gouda, ricotta, mascarpone, feta, brie, provolone, burrata, ' +

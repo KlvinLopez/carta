@@ -19,14 +19,32 @@ export function conPlural(palabra: string): string[] {
   return [palabra, `${palabra}s`, palabra.endsWith('z') ? `${palabra.slice(0, -1)}ces` : `${palabra}es`];
 }
 
+/** Las de la lista que no terminan en «a» y son femeninas: con las demás, «pancita» (el menudo) sería un pan. */
+const FEMENINAS = ['leche', 'nuez', 'hojaldre'];
+
+/**
+ * Una palabra de la lista, su plural y su diminutivo: «galletitas», «panecito», «lechecita», «coquito». Guarda el género:
+ * «caballita» es de la caballa y un «caballito», una medida de tequila. El femenino no sale solo, porque casi siempre es otra
+ * cosa («pulpa», «coca», «hueva»): el que vale va en la lista. `formas.test.ts` los tiene todos, escritos a mano.
+ */
+export function conSusFormas(palabra: string): string[] {
+  const enPlural = /[ao]s$/.test(palabra);
+  const una = enPlural ? palabra.slice(0, -1) : palabra;
+  const tronco = una.replace(/i?[aeo]$/, '');
+  const suave = tronco.replace(/c$/, 'qu').replace(/g$/, 'gu').replace(/z$/, 'c');
+  const generos = /a$/.test(una) ? ['a'] : FEMENINAS.includes(una) ? ['a', 'o'] : ['o'];
+  const diminutivos = [`${suave}it`, `${suave}ecit`, `${tronco}cit`, `${una}cit`].flatMap((d) => generos.map((g) => d + g));
+  return [...conPlural(palabra), ...new Set(diminutivos.flatMap((d) => (enPlural ? [`${d}s`] : conPlural(d))))];
+}
+
 // Por las palabras pegadas, así «frutos secos», «frutos_secos» y «frutossecos» son lo mismo. Aquí las frases van como se
-// escriben, sin plural.
+// escriben, sin plural ni diminutivo.
 const OPCIONES_DE_LA_LISTA = new Map<string, string[]>();
 let MAXIMO_DE_PALABRAS = 1;
 for (const [opcion, lista] of Object.entries(PALABRAS)) {
   for (const frase of lista.split(', ').map(palabrasDe)) {
     MAXIMO_DE_PALABRAS = Math.max(MAXIMO_DE_PALABRAS, frase.length);
-    for (const junta of frase.length > 1 ? [frase.join('')] : conPlural(frase[0]!)) {
+    for (const junta of frase.length > 1 ? [frase.join('')] : conSusFormas(frase[0]!)) {
       OPCIONES_DE_LA_LISTA.set(junta, [...(OPCIONES_DE_LA_LISTA.get(junta) ?? []), opcion]);
     }
   }

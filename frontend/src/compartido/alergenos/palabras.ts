@@ -1,6 +1,6 @@
 // El texto de un platillo, palabra por palabra, y las frases de la lista que hay en él (Spec 009, reglas 1 y 2).
 import { EXCEPCIONES, NO_VALEN_EN_UN_TEXTO, PALABRAS } from './lista';
-import { conPlural, palabrasDe } from './opciones';
+import { conPlural, conSusFormas, palabrasDe } from './opciones';
 
 export interface Palabra {
   /** Sin acentos ni mayúsculas. */
@@ -67,7 +67,7 @@ export const esUnaDeDos = ({ texto, palabras: t }: Leido, fin: number): boolean 
 
 interface Frase {
   alergeno: string;
-  /** Cada palabra de la frase, en singular y en plural. */
+  /** Cada palabra de la frase, con las formas que valen. */
   formas: string[][];
 }
 
@@ -78,18 +78,20 @@ export function anotar(indice: Indice, alergeno: string, formas: string[][]): vo
   for (const primera of new Set(formas[0])) indice.set(primera, [...(indice.get(primera) ?? []), { alergeno, formas }]);
 }
 
-function indexar(listas: Record<string, string>): Indice {
+/** `formas`: las de la primera palabra de cada frase; las demás, en singular y en plural. */
+function indexar(listas: Record<string, string>, formas: (palabra: string) => string[]): Indice {
   const indice: Indice = new Map();
   for (const [alergeno, lista] of Object.entries(listas)) {
     for (const frase of lista.split(', ')) {
-      if (!NO_VALEN_EN_UN_TEXTO.includes(frase)) anotar(indice, alergeno, palabrasDe(frase).map(conPlural));
+      if (!NO_VALEN_EN_UN_TEXTO.includes(frase)) anotar(indice, alergeno, palabrasDe(frase).map((p, i) => (i === 0 ? formas(p) : conPlural(p))));
     }
   }
   return indice;
 }
 
-export const NOMBRAN = indexar(PALABRAS);
-export const NO_MARCAN = indexar(EXCEPCIONES);
+export const NOMBRAN = indexar(PALABRAS, conSusFormas);
+/** Tal cual: «lechita de coco» avisa de Lácteos, ante la duda. */
+export const NO_MARCAN = indexar(EXCEPCIONES, conPlural);
 
 /** Los alérgenos cuya frase empieza en la palabra `i`, y cuántas palabras ocupa la más larga de cada uno. */
 export function frasesEn(indice: Indice, t: Palabra[], i: number, sigue = pegada): Map<string, number> {

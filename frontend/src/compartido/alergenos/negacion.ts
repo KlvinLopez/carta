@@ -2,7 +2,7 @@
 //
 // **Ante la duda, avisa**: callar puede enfermar a alguien. Por eso no se busca cuándo un «sin» no niega, que es una lista
 // sin fin: se dice cuándo sí niega, y todo lo demás avisa.
-import { conPlural } from './opciones';
+import { conPlural, conSusFormas } from './opciones';
 import { esUnaDeDos, frasesEn, mismoTrozo, pegada, type Indice, type Leido, type Palabra } from './palabras';
 
 // ── En todo el texto ──────────────────────────────────────────────────────────────────────────────────
@@ -45,7 +45,7 @@ const NINGUNO = /^ningun[oa]?$/;
 /** «Con o sin», «con/sin», «uno con y otro sin»: un «con» que no va seguido de lo que lleva. */
 const conSuelto = (sigue: Palabra | undefined): boolean => !sigue || !/^\s+(?:\p{N}|$)/u.test(sigue.entre) || /^(?:[yeou]|bien)$/.test(sigue.llana);
 /** «Pan sin gluten, blanco o integral», «masa: tradicional, delgada, sin gluten»: es uno de varios. */
-const PAN_O_MASA = /^(?:pan(?:es)?|masas?)$/;
+const PAN_O_MASA = ['pan', 'masa'].flatMap(conSusFormas);
 const OTRO_PAN = [
   'blanco', 'blanca', 'integral', 'normal', 'regular', 'tradicional', 'clasico', 'clasica', 'delgado', 'delgada', 'grueso', 'gruesa',
 ].flatMap(conPlural);
@@ -65,7 +65,7 @@ const VERBO = /^(?!azucar$).*[aei]r(?:nos|se|l[aeo]s?)?$/;
 /** Lo que se niega con «libre de» aunque no abra su trozo: «barra libre de mariscos» no quita nada. */
 const LIBRE_DE = /^(?:gluten|lacteos?)$/;
 /** Una parte no es el alimento: un omelette sin yema lleva claras, y la leche sin lactosa es leche. */
-const SOLO_UNA_PARTE = /^(?:yema|clara|(?:ovo)?albumina|lactosa|lactosuero|caseina|caseinato)s?$/;
+const SOLO_UNA_PARTE = ['yema', 'clara', 'albumina', 'ovoalbumina', 'lactosa', 'lactosuero', 'caseina', 'caseinato'].flatMap(conSusFormas);
 
 /** Lo único que puede ir pegado detrás de lo negado. Otra cosa lo recorta: «sin leche condensada», «sin queso encima». */
 const TRAS_LO_NEGADO = /^(?:[yeou]|ni|con|sin|pero)$/;
@@ -109,7 +109,7 @@ export function negaciones(leido: Leido, nombran: Indice, excepcionesEn: (i: num
       (NINGUNO.test(p.llana) && !/^(?:sin|ni)$/.test(t[i - 1]?.llana ?? '')) ||
       (p.llana === 'con' && conSuelto(t[i + 1])),
   );
-  const conPan = frasesCon((p) => PAN_O_MASA.test(p.llana));
+  const conPan = frasesCon((p) => PAN_O_MASA.includes(p.llana));
   const variosPanes = frasesCon((p) => conPan.has(p.frase) && OTRO_PAN.includes(p.llana));
   const esAlimento = (i: number): boolean => frasesEn(nombran, t, i).size > 0;
 
@@ -170,7 +170,7 @@ export function negaciones(leido: Leido, nombran: Indice, excepcionesEn: (i: num
     }
     const esGluten = t[i]!.llana === 'gluten';
     if (loRecorta(fin, abre) || (esGluten && variosPanes.has(t[i]!.frase))) cadena.recortada = true;
-    else if (cadena.viva && !SOLO_UNA_PARTE.test(t[i]!.llana)) {
+    else if (cadena.viva && !SOLO_UNA_PARTE.includes(t[i]!.llana)) {
       if (esGluten && !esUnaDeDos(leido, fin)) cadena.sinGluten = loQueNoLlevaGluten(abre);
       for (let k = i; k < fin; k++) cadena.negadas.push(k);
     }
