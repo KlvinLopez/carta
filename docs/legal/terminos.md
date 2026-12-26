@@ -6,7 +6,7 @@ Este es el contrato entre [NOMBRE DEL RESPONSABLE], con domicilio en [DOMICILIO]
 
 ## 1. Cuándo empieza
 
-El contrato empieza cuando aceptas estos términos al crear tu restaurante en Carta. Quien acepta declara que es mayor de edad y que puede firmar por el restaurante.
+El contrato empieza cuando aceptas estos términos, al crear tu restaurante en Carta o después en tu panel. Quien acepta declara que es mayor de edad y que puede firmar por el restaurante.
 
 ## 2. Qué hace Carta
 

@@ -66,7 +66,7 @@ Con el interruptor encendido, cada persona lee lo que le toca donde le toca, y q
 
 **Quien come**
 
-- **AC-49.8** — CUANDO alguien vaya a unirse a una mesa, por cualquiera de las formas de hacerlo, EL sistema DEBERÁ decirle, antes del toque con que se une, que acepta las condiciones y los dos conteos de uso, y quién verá lo suyo; tener en esa misma pantalla el aviso corto entero; y dejarle abrir las condiciones y apagar el conteo ahí mismo, sin perder las cifras ni lo que armó.
+- **AC-49.8** — CUANDO alguien vaya a unirse a una mesa, por cualquiera de las formas de hacerlo, EL sistema DEBERÁ decirle, antes del toque con que se une, que acepta las condiciones y los conteos de uso que deje encendidos, y quién verá lo suyo; tener en esa misma pantalla el aviso corto entero; y dejarle abrir las condiciones y apagar el conteo ahí mismo, sin perder las cifras ni lo que armó.
 - **AC-49.9** — MIENTRAS el teclado esté abierto para escribir las cifras, EL sistema DEBERÁ dejar enteros a la vista las seis casillas, esos renglones y el botón, sin sumar un toque, también después de un código equivocado. Con la letra más grande que la de fábrica, lo que no quepa se desliza y los renglones quedan siempre antes del botón.
 - **AC-49.10** — MIENTRAS alguien sólo vea el menú, EL sistema NO DEBERÁ ponerle delante ningún aviso.
 - **AC-49.11** — SI el aviso no ha llegado al teléfono, ENTONCES EL sistema DEBERÁ dejar ver el menú y unirse igual, enseñarle el aviso en la mesa en cuanto llegue y no contarla hasta entonces, ni en el uso del menú ni entre quienes entran desde la red del local.
@@ -174,7 +174,7 @@ Cada punto que podría bloquear a alguien o avisarle algo, quién lo provoca des
 
 ## Fuera de alcance
 
-- **Publicar** (T-4.5) y cambiar lo que dicen los textos. Las frases que faltan están al final, para que legal las vea.
+- **Publicar** (T-4.5) y cambiar lo que dicen los textos. Las frases que faltaban ya están ahí; la lista, al final.
 - Mandar correos solos, casillas, firmas, o guardar quién vio un aviso. Que se enseñó se prueba con la versión publicada ese día.
 - Un formulario que reciba reclamos o solicitudes, y un botón para quitar una foto reclamada (fila 12 de la lista: es un paso a mano).
 - Pedir razón social o RFC, como hace el prototipo: sirven para cobrar, y la v1 no cobra.
@@ -199,7 +199,7 @@ Cada punto que podría bloquear a alguien o avisarle algo, quién lo provoca des
 
 - **[ACLARAR-1] ¿Dónde va el aviso cuando alguien se une a la mesa?**
   Escenario: Ana tiene el teclado abierto y Marisol, de pie junto a ella, le enseña las seis cifras.
-  - **A (recomendada).** Unos renglones entre las casillas y el botón, y el aviso corto entero debajo del botón, en la misma hoja. Cero toques de más. Lo débil: mientras escribe, el teclado tapa el aviso corto y sólo ve los renglones, y nuestros textos dicen que acepta el conteo «después de ver el aviso corto». Por eso los renglones ya nombran los dos conteos.
+  - **A (recomendada).** Unos renglones entre las casillas y el botón, y el aviso corto entero debajo del botón, en la misma hoja. Cero toques de más. Lo débil: mientras escribe, el teclado tapa el aviso corto y sólo ve los renglones, y nuestros textos dicen que acepta el conteo «después de ver el aviso corto». Por eso los renglones ya nombran los conteos.
   - **B.** El aviso corto primero, con «Seguir», y después las casillas. Nadie puede decir que no lo vio. Un toque más para cada persona, cada vez, con Marisol esperando.
   - **C.** B la primera vez en cada teléfono y A las siguientes. El «ya lo vio» vive en el teléfono y se pierde en modo privado.
   Va también en la hoja para legal. Si pide B, cambia sólo esa hoja de la pantalla.
@@ -236,46 +236,18 @@ Cada punto que podría bloquear a alguien o avisarle algo, quién lo provoca des
 
 ## Frases que legal todavía no ha visto
 
-Las trae esta spec porque las pantallas las necesitan. Entran a `docs/legal/` con T-4.112 y se le mandan a legal con lo demás.
+Las pantallas las necesitan y ya están escritas en `docs/legal/`, para que legal lo lea todo una sola vez. Aquí sólo se dice dónde:
 
-| Dónde | Propuesta |
+| Dónde | Qué es nuevo |
 |---|---|
-| Junto al botón de unirse | «Al unirte aceptas las [condiciones] y los dos conteos de uso que verás abajo. Tu mesa y el restaurante ven tu apodo y lo que pides.» |
-| Lo mismo, si ya apagó el conteo | «Al unirte aceptas las [condiciones]. El conteo de uso está apagado en este teléfono. Tu mesa y el restaurante ven tu apodo y lo que pides.» Si [ACLARAR-3] es B, la frase de en medio dice «Apagaste el conteo del menú; el de la red del local sigue, y abajo está cómo pedir que no.» |
-| Bajo la nota para la cocina | «Escribe qué quieres, no el motivo. Si es una alergia, díselo a tu mesero.» (propuesta de la lista, fila 6) |
-| Junto al botón de crear el restaurante | «Al tocar «Acepto y sigo» aceptas los [términos del servicio] por tu restaurante y confirmas que recibiste el [aviso de privacidad]. Declaras que eres mayor de edad y que puedes firmar por el restaurante.» |
-| Franja para quien ya tenía restaurante | «Falta que aceptes los [términos del servicio] para [NOMBRE DEL RESTAURANTE]. Nada se detiene mientras tanto. Al tocar «Acepto» los aceptas por tu restaurante y confirmas que recibiste el [aviso de privacidad]. Declaras que eres mayor de edad y que puedes firmar por él.» |
-| Franja de un cambio | «Los términos cambian el [fecha]. [Qué cambia.] Si no estás de acuerdo, puedes irte antes de esa fecha y te siguen valiendo los de ahora hasta que te vayas.» |
-| Aviso del personal, corto, sin domicilio | «[NOMBRE DEL RESTAURANTE] es responsable de tus datos. Su domicilio te lo da el dueño. Carta los guarda por encargo del restaurante.» |
-| Aviso del personal §1, sin domicilio | «[NOMBRE DEL RESTAURANTE] decide a quién da de alta y con qué nombre, y es responsable de tus datos. Su domicilio te lo da el dueño.» |
-| Aviso del personal §7, sin correo: sustituye a «Pídelo al restaurante, en persona con el dueño o en [CORREO DEL RESTAURANTE].» | «Pídelo al restaurante, en persona con el dueño.» |
-| Una versión anterior | «Esta versión valió del [fecha] al [fecha]. La vigente está en carta.cooking/[página]. Quién operaba Carta entonces y su domicilio te los decimos si escribes a hola@carta.cooking.» |
-| Página de reclamos, junto a cada botón | «Lo que escribas nos llega por correo. Le avisamos al restaurante y, si contesta, te mandamos una copia. Qué hacemos con tus datos: [aviso de privacidad, sección 4].» |
-| `aviso-de-privacidad.md` §3, que hoy no lo dice | «Cuando aceptas los términos guardamos qué versión fue, el día y la hora, tu restaurante y un identificador de tu cuenta, 10 años, como prueba del contrato. Se conserva aunque pidas que quitemos tus datos, sin tu nombre.» En «Qué datos» y en «Cuánto los guardamos», y en el [inventario](../../legal/inventario-de-datos.md) |
-| `aviso-de-privacidad.md` §3, «Quién los ve» | «Tu personal ve el domicilio y el correo de contacto de tu restaurante en su propio aviso.» |
-| `aviso-de-privacidad.md` §7, lo que queda en el teléfono | «qué aviso ya te enseñamos», en la lista del comensal y en la del panel |
-| `terminos.md` §1, que hoy sólo cubre a quien lo está creando | «El contrato empieza cuando aceptas estos términos, al crear tu restaurante en Carta o después en tu panel.» |
-| `aviso-del-personal.md`, corto: dice «tus compañeros y el dueño», y el §5 añade a los gerentes | «Quién lo ve: tus compañeros, el dueño y los gerentes.» |
-| Si [ACLARAR-3] es A: aviso §2 y aviso corto | «Los dos se apagan en «Mis ajustes», al pie del menú, también antes de unirte.» Se quita «El interruptor no cambia el conteo de personas…» del §2 y «Para lo demás, escribe a…» del corto |
+| [`frases-de-las-pantallas.md`](../../legal/frases-de-las-pantallas.md) | Lo que va junto a cada botón y a la nota, las franjas del panel, el aviso del personal cuando falta el domicilio o el correo, el principio de una versión anterior y los correos ya escritos |
+| [`acerca.md`](../../legal/acerca.md) | «Acerca de Carta», que no existía |
+| [`aviso-de-privacidad.md`](../../legal/aviso-de-privacidad.md) | §3: qué se guarda cuando aceptas los términos y por cuánto, y que tu personal lee el domicilio y el correo del restaurante. §7: el teléfono recuerda qué aviso ya se enseñó |
+| [`terminos.md`](../../legal/terminos.md) | §1: el contrato también empieza si aceptas después, en tu panel |
+| [`aviso-del-personal.md`](../../legal/aviso-del-personal.md) | El corto nombra a los gerentes, como ya hacía el completo |
+| [`hoja-para-revisar.md`](../../legal/hoja-para-revisar.md) | §3: las preguntas nuevas |
 
-**«Acerca de Carta»**, que no existía:
-
-> Carta es la herramienta con la que un restaurante te enseña su menú en tu teléfono y recibe lo que pide tu mesa. Se abre con el QR de la mesa, sin instalar nada y sin cuenta.
->
-> **Quién la opera.** [NOMBRE DEL RESPONSABLE], con domicilio en [DOMICILIO].
->
-> **Lo que Carta no hace.** No cobra, no factura y no toca la propina. La comida, los precios y el servicio son del restaurante.
->
-> **Escríbenos** a hola@carta.cooking: una duda, una falla, tus datos, o si quieres Carta en tu restaurante.
-
-**Preguntas que se suman a la hoja** (las escribe T-4.112):
-
-1. ¿Basta el aviso corto debajo del botón, en la misma pantalla, con los renglones a la vista ([ACLARAR-1])?
-2. Si el texto no llega por un corte, la persona se une sin haberlo visto y se le enseña en cuanto llega, sin contarla. ¿Es aceptable, o hay que detenerla?
-3. El restaurante que no escribe su domicilio deja incompleto el aviso de su equipo. Se lo pedimos y no se lo exigimos (B48). ¿Basta?
-4. ¿Basta la aceptación sin el nombre de la persona (lectura 9)? ¿Los 10 años corren desde que se acepta o desde que el contrato termina? Mientras no contesten, no se borra ninguna.
-5. Cambiar el domicilio de quien opera Carta, ¿es un cambio de los términos que espera 30 días (lectura 14)?
-6. El reglamento pide un «formulario público». ¿Basta una página con los datos que hay que dar y un correo ya escrito? ¿Obliga antes de tener la primera carta de un tercero (lectura 12)?
+Lo que depende de una respuesta está escrito con la recomendada: los renglones y una pregunta más de la hoja ([ACLARAR-1], A), la sección 14 de los términos y su correo ([ACLARAR-2], A), y lo que dicen los avisos de los dos conteos ([ACLARAR-3], A).
 
 ## Impacto en el plan
 

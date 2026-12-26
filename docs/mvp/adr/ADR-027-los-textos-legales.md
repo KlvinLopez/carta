@@ -34,8 +34,9 @@ El lector de `scripts/paquete_legal.py` pasa a `app/core/` y lo usan los dos. De
 - **Un enlace a otro `.md` sale como su página** («aviso-de-privacidad.md» → `/privacidad`), y el que no tenga página es un error de la prueba, no un 404 para quien lee.
 
 - `[FECHA DE PUBLICACIÓN]` se llena con el `desde` de esa versión.
+- **Dos clases de hueco.** Entre corchetes y en mayúsculas, lo que da una persona (quien opera Carta o el restaurante). Entre llaves, lo que Carta sabe al enseñar la frase (`{día del cambio}`, `{qué cambia}`, `{primer día}`, `{último día}`, `{página}`). Los dos cuentan como dato sin llenar si llegan a una pantalla.
 - «carta.cooking/privacidad», escrito así en los textos, sale como enlace a la misma dirección en que se está leyendo.
-- Los textos que llevan domicilio o correo del restaurante tienen su frase para cuando faltan, junto al texto y no en el código.
+- Los textos que llevan domicilio o correo del restaurante tienen su frase para cuando faltan en `docs/legal/frases-de-las-pantallas.md`, no en el código. De ahí sale también todo lo que va junto a un botón: cada título es una frase, y una prueba ata los que usa el código.
 
 `docs/legal/` entra a la imagen: hoy `.dockerignore` deja fuera todo `docs/`, y `test_despliegue.py` prohíbe cualquier excepción. Esa guarda **no se quita, se afina**: una lista cerrada de excepciones, escrita en la prueba archivo por archivo, y una comprobación de qué hay de `docs/` dentro de la imagen ya construida. Sólo los textos que se publican y sus versiones, no la hoja, el inventario ni las guías. Moverlos fuera de `docs/` rompería la sola fuente que ya leen legal y el Word.
 
@@ -68,6 +69,7 @@ Fuera de producción se admite un texto sin fecha y sale con «Texto en revisió
 `docs/legal/<texto>.md` es la copia de trabajo. Publicar una versión la congela en `docs/legal/versiones/<texto>/<n>.md` y la anota en `versiones/indice.json`: `texto`, `version`, `desde`, `anunciada_el`, `huella` (SHA-256 del archivo), `motivo` (`primera`, `cambio`, `proveedor` o `uso_nuevo`), `urgente` con su razón, `pide_aceptar` y `que_cambia`.
 
 - En producción **sólo se sirve lo congelado**. La vigente es la de `desde` más alta que ya llegó, en la hora del centro de México; la siguiente entra sola y mientras tanto se anuncia.
+- **La anunciada se puede leer entera antes de valer,** en su número y con su fecha: quien puede irse antes de un cambio tiene que poder leerlo. No sale como la vigente en ningún sitio.
 - Las anteriores: `/privacidad/<n>`, `/privacidad/personal/<n>`, `/terminos/comensal/<n>`, `/terminos/restaurantes/<n>`. Con una frase en lugar del nombre y el domicilio. Las de los avisos cortos se guardan y no tienen página.
 - **Lo que no puede fallar lo dice una prueba:** la huella coincide, los números son seguidos, el texto congelado no cambia nunca, todo texto que el código pide tiene una versión en vigor (así un texto nuevo sin congelar no apaga todos los demás), y una versión de los términos posterior a la primera tiene `desde` ≥ `anunciada_el` + 30 días, sin excepción. Una del aviso con motivo `proveedor`, también, salvo `urgente` (términos, Anexo 1, punto 5).
 - **Y otra al publicar Carta,** en `deploy.yml`, dentro del trabajo `produccion` y **después** de la aprobación, que puede tardar días. Para cada versión de los términos que todavía no vale, y de un proveedor sin urgencia, los 30 días se cuentan **desde el primer despliegue a producción que terminó bien y la llevaba** (GitHub guarda esa lista por Environment); si ninguno la llevaba, desde hoy.
