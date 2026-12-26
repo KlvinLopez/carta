@@ -70,7 +70,9 @@ const distDe = (rama) => (rama ? `dist-${rama.replace(/\W+/g, '-').slice(-24)}` 
 export const enLaCorta = (id) => Boolean(TRABAJOS[id]?.corta) || (id.startsWith('android') && !TRABAJOS[id]?.aparte);
 
 function elegir() {
-  const pedidos = (process.env.SOLO || /^Teléfonos: (.+)$/m.exec(process.env.MENSAJE ?? '')?.[1] || '')
+  // Una rama recién salida de `master` trae el mensaje de un PR fusionado, con los de todos sus commits: ésos no piden nada.
+  const mensaje = /^.*\(#\d+\)$/.test((process.env.MENSAJE ?? '').split('\n')[0].trim()) ? '' : (process.env.MENSAJE ?? '');
+  const pedidos = (process.env.SOLO || /^Teléfonos: (.+)$/m.exec(mensaje)?.[1] || '')
     .split(',')
     .map((t) => t.trim())
     .filter(Boolean);

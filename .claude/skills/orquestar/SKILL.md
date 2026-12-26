@@ -97,6 +97,8 @@ git push -u origin agente/telefonos-v<versión>
 
 Corre una vuelta completa sobre exactamente lo que se va a publicar. Es gratis mientras el repositorio sea público; en uno privado (B12) la completa no cabe en el plan gratis de GitHub y se pide la corta, con un commit en esa rama que diga `Teléfonos: corta`. Cuánto tarda, cuánto costaría y qué comprueba, en `docs/research/2026-12-26-pruebas-sin-telefono.md`. La descripción del PR de `VERSION` lleva el enlace de la corrida y lo que salió en rojo, con su causa. **Un rojo de Carta es una tarea y detiene la versión.** Uno de la máquina (la petición nunca salió: `peticiones.txt` y `maquina.log`) se repite una vez, con otra rama y sólo ese trabajo.
 
+**Al fusionar con squash, el cuerpo se escribe a mano si algún commit de la rama dice `[skip ci]`.** El repositorio copia en ese cuerpo los mensajes de todos los commits, y con esa marca GitHub no corre nada sobre `master`: ni la CI ni, después, los teléfonos de una rama que salga de ahí. Se ve antes con `git log origin/master..<rama> --grep='skip ci' --oneline`.
+
 ## Límites
 
 - Dos hijas en el mismo carril, sólo si sus archivos no se cruzan y el encargo de cada una lo dice.
