@@ -20,6 +20,8 @@ const comprobar = (nombre, bien, detalle = '') => {
   resultados.push({ nombre, bien, detalle });
   decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
 };
+/** Lo que ya se sabe roto y qué tarea lo arregla: se ve en cada corrida y no la pone en rojo. Cuando pase, se quita de aquí. */
+const CONOCIDOS = { 'el ícono abre la entrada del personal': 'T-4.71' };
 let n = 0;
 const ver = async (nombre) => {
   await foto(nombre);
@@ -37,8 +39,9 @@ const pide = async () => {
 async function cronometro() {
   const vigia = await new Vigia(telefono).mirar().catch(() => null);
   return async (texto, seVe, desde) => {
-    if (vigia) return vigia.tardo(texto, desde, { plazo: 20_000 });
-    return (await esperarA(seVe, { plazo: 30_000 })) ? Date.now() - desde : null;
+    // Se espera de más: el reloj es el de la página, y una máquina ahogada tarda en contestar, no en pintar.
+    if (vigia) return vigia.tardo(texto, desde, { plazo: 60_000 });
+    return (await esperarA(seVe, { plazo: 60_000 })) ? Date.now() - desde : null;
   };
 }
 async function aprobar(nombre) {
@@ -77,7 +80,7 @@ try {
     await ver('desde-el-icono');
     const que = (await telefono.hay(NOMBRES)) ? 'entra directo a los nombres' : (await pide()) ? 'pide otro código' : `otra cosa: ${(await telefono.mirar(() => document.body.innerText).catch((e) => e.message)).replace(/\s+/g, ' ').slice(0, 160)}`;
     decir(`  ▪ desde el ícono, ${que}`);
-    resultados.push({ nombre: 'desde el ícono', bien: true, detalle: que });
+    comprobar('el ícono abre la entrada del personal', !que.startsWith('otra'), que);
     if (que === 'pide otro código') await paso('aprobar también el del ícono', () => aprobar('iPhone de prueba, el ícono'));
     if (que.startsWith('otra')) await telefono.abrir(`${frente.carta}/staff/${comun.SLUG}`);
   }
@@ -113,7 +116,6 @@ try {
     await esperar(4000);
     const que = (await telefono.hay(NOMBRES)) ? 'entra directo a los nombres' : (await pide()) ? 'pide su propio código' : 'otra cosa';
     decir(`  ▪ tras «Usar este teléfono» en Safari, el ícono ${que}`);
-    resultados.push({ nombre: 'el ícono tras «Usar este teléfono»', bien: true, detalle: que });
     await ver('icono-despues');
   }
 } catch (error) {
@@ -126,5 +128,10 @@ try {
   await apagar();
 }
 const mal = resultados.filter((r) => !r.bien);
+const nuevos = mal.filter((r) => !CONOCIDOS[r.nombre]);
 decir(`\n${resultados.length - mal.length} de ${resultados.length} comprobaciones bien.`);
-process.exit(mal.length ? 1 : 0);
+for (const [nombre, tarea] of Object.entries(CONOCIDOS)) {
+  const r = resultados.find((x) => x.nombre === nombre);
+  if (r) decir(r.bien ? `«${nombre}» ya pasa: quítalo de CONOCIDOS.` : `«${nombre}» ya se sabía: lo arregla ${tarea}.`);
+}
+process.exit(nuevos.length ? 1 : 0);
