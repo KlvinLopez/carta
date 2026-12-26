@@ -63,7 +63,7 @@ flowchart LR
 
 | Objetivo | Valor | De dónde sale |
 |---|---|---|
-| Cuánto se puede perder (RPO) | ≤ 1 h si se restaura antes de 48 h, 2 h si falló el último respaldo; después, ≤ 24 h (con el horario de cada hora puesto en el panel). Con PITR encendido, minutos (Railway no publica una cifra) | La frecuencia del respaldo; [documentación de Railway](https://docs.railway.com/volumes/point-in-time-recovery), leída el 22 de diciembre de 2026 |
+| Cuánto se puede perder (RPO) | ≤ 1 h si se restaura antes de 48 h, 2 h si falló el último respaldo; después, ≤ 24 h. Con PITR encendido, minutos (Railway no publica una cifra) | La frecuencia del respaldo; [documentación de Railway](https://docs.railway.com/volumes/point-in-time-recovery), leída el 22 de diciembre de 2026 |
 | Cuánto se tarda en volver (RTO) | ≤ 2 h con la laptop ya preparada | **[supuesto]** hasta el ensayo de Calvin en staging. Lo medido es la parte de la máquina: restaurar 171 MB tarda 51 s con 100 ms de distancia, y encender la aplicación, 1 a 2 min (`deploy/README.md` §8.11, [`perf/restauraciones.md`](perf/restauraciones.md) §5) |
 
 ### 4.1 Fotos sin dueño en R2

@@ -317,7 +317,7 @@ Los 44 temas del mazo "System Design Basics", con la decisión de la v1 y qué l
 | Almacenamiento de objetos | R2 público (variantes, nombres por hash) y privado (originales, PDFs, respaldos) con URLs firmadas 15 min | — |
 | Procesamiento de flujos | No aplica; analítica por consultas SQL diarias | > 10 M eventos → BigQuery/ClickHouse |
 | Consenso distribuido | No aplica (una base) | — |
-| Multi-región y DR | Una región; RPO ≤ 1 h con `pg_dump` cada hora (2 h si falló el último; ≤ 24 h hasta que se cambie el horario en el panel, registro P12), RTO ≤ 2 h [supuesto hasta el ensayo] con `deploy/README.md` §8 | — |
+| Multi-región y DR | Una región; RPO ≤ 1 h con `pg_dump` cada hora (2 h si falló el último), RTO ≤ 2 h [supuesto hasta el ensayo] con `deploy/README.md` §8 | — |
 | Estrategias de despliegue | Imagen inmutable por commit; `compose pull && up` con `--wait`; migraciones compatibles hacia atrás (expandir → usar → contraer); *rollback* = etiqueta anterior; las líneas de avisos se cierran con `--timeout-graceful-shutdown 3` y los teléfonos reconectan con azar de 0–20 s (ADR-018) | — |
 | Resiliencia | Tiempos de espera en toda llamada externa (Claude 120 s, R2 10 s, Firebase 5 s); reintentos con pausa; el menú y la sesión siguen funcionando si Claude o Firebase caen | — |
 | Estructuras probabilísticas | No aplica | — |

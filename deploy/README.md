@@ -859,7 +859,7 @@ Documentación oficial leída el **22 de diciembre de 2026**. Encender algo de e
 
 | | Respaldo de Carta (R2) | Copia del disco ([Volume backups](https://docs.railway.com/volumes/backups)) | Minuto exacto ([PITR](https://docs.railway.com/volumes/point-in-time-recovery)) |
 |---|---|---|---|
-| **Estado hoy** | Encendido. Cada hora empieza cuando se cambia el horario en el panel ([`railway/README.md`](railway/README.md) §D); en staging se ha visto llegar el diario, **el de cada hora todavía no [ensayo]** | No consta | No consta |
+| **Estado hoy** | Encendido, cada hora, en staging y en producción (visto en R2 el 26 de diciembre de 2026; el horario se pone en [`railway/README.md`](railway/README.md) §D) | No consta | No consta |
 | **Cada cuánto** | Cada hora, en punto | Diario, semanal o mensual, a elegir (se pueden combinar), y a mano (hasta 10) | Continuo, desde que se enciende |
 | **Cuánto se guarda** | Todos, 48 horas; uno por día, 30 días | 6, 27 y 89 días, según el horario | 4 copias completas semanales: unas 4 semanas |
 | **Se pierde** | Hasta 1 h (2 si falló el último); pasadas 48 h del daño, hasta 24 | Hasta 24 h | Minutos (sin cifra publicada) |
