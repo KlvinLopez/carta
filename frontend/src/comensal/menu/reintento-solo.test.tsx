@@ -14,7 +14,9 @@ import { idDe, vistas } from '../platillo/utilesPrueba';
 import { AZAR_DEL_REINTENTO, REINTENTO_COPIA_MAX_MS, REINTENTO_COPIA_MS, SesionMesa } from '../SesionMesa';
 import { Menu } from './Menu';
 import { useControladorMenu } from './useControladorMenu';
-import { AZAR_DEL_REINTENTO_SOLO, REINTENTO_SOLO_MAX_MS, REINTENTO_SOLO_MS } from './useReintentoSolo';
+import { PLAZO_MS } from '../entrada/servicio';
+import type { ServicioMenu } from './servicioMenu';
+import { AZAR_DEL_REINTENTO_SOLO, PROTECCION_MAX_MS, REINTENTO_SOLO_MAX_MS, REINTENTO_SOLO_MS } from './useReintentoSolo';
 import { almacenEnMemoria, analiticaFalsa } from './utilesPrueba';
 
 const avanzar = (ms: number) =>
@@ -749,6 +751,181 @@ describe('AC-01.1: si el reloj del teléfono se va hacia atrás', () => {
     await avanzar(200_001);
     await vuelveLaRed();
     expect(sim.llamadas).toHaveLength(2);
+  });
+});
+
+/**
+ * El menú que no llegó a la primera y después contesta a los `tarda` s. Con `mata`, un corte hace fallar lo que esté en
+ * camino; sin él, la petición sobrevive al corte.
+ */
+async function menuConRedQueParpadea(tarda: number, { mata = false } = {}) {
+  const semilla = crearServicioMenuSimulado();
+  const cuenta = { pedidas: 0, llego: null as number | null };
+  const inicio = Date.now();
+  const servicio: ServicioMenu = {
+    async menu(slug, signal) {
+      cuenta.pedidas += 1;
+      if (cuenta.pedidas === 1) throw sinRed();
+      await new Promise<void>((bien, mal) => {
+        const t = setTimeout(bien, tarda * 1000);
+        const soltar = (error: unknown) => {
+          clearTimeout(t);
+          mal(error);
+        };
+        signal!.addEventListener('abort', () => soltar(new DOMException('cancelado', 'AbortError')));
+        if (mata) window.addEventListener('offline', () => soltar(sinRed()), { once: true });
+      });
+      cuenta.llego ??= (Date.now() - inicio) / 1000;
+      return semilla.servicio.menu(slug);
+    },
+  };
+  render(<Menu slug="la-ceiba" mesa={7} servicio={servicio} analitica={analiticaFalsa().analitica} almacen={almacenEnMemoria().almacen} />);
+  await asentar();
+  return {
+    cuenta,
+    /** Un corte de 0.3 s cada `cada` s, hasta que llegue o pasen 3 minutos. */
+    async parpadea(cada: number) {
+      for (let k = 1; cuenta.llego === null && k * cada <= 180; k += 1) {
+        await avanzar(k * cada * 1000 - (Date.now() - inicio));
+        if (cuenta.llego !== null) break;
+        await redDe(false);
+        await avanzar(300);
+        await redDe(true);
+      }
+    },
+  };
+}
+
+describe('AC-04.4: con la red yendo y viniendo, el menú llega igual', () => {
+  // Cada caso: el corte cada tantos segundos, lo que tarda la respuesta, para cuándo tiene que estar (s) y con cuántas
+  // peticiones como mucho. Cancelando en cada aviso, los cuatro primeros no llegaban nunca.
+  // @ac AC-04.4
+  it.each([
+    [1, 2, 6, 4],
+    [1, 6, 16, 6],
+    [2, 4, 13, 5],
+    [3, 6, 23, 6],
+    [5, 6, 32, 6],
+    [5, 2, 8, 2],
+    [20, 6, 14, 2],
+    [1, 14, 32, 7],
+  ])('un corte cada %i s y una respuesta de %i s: llega antes de %i s con %i peticiones como mucho', async (cada, tarda, antesDe, comoMucho) => {
+    const t = await menuConRedQueParpadea(tarda);
+    await t.parpadea(cada);
+    expect(t.cuenta.llego).not.toBeNull();
+    expect(t.cuenta.llego!).toBeLessThanOrEqual(antesDe);
+    expect(t.cuenta.pedidas).toBeLessThanOrEqual(comoMucho);
+    expect(elMenu()).toBeInTheDocument();
+  });
+
+  // @ac AC-04.4
+  it.each([
+    [5, 2, 8],
+    [20, 6, 14],
+    [8, 6, 15],
+  ])('si el corte mata el intento (cada %i s, respuesta de %i s), llega antes de %i s', async (cada, tarda, antesDe) => {
+    const t = await menuConRedQueParpadea(tarda, { mata: true });
+    await t.parpadea(cada);
+    expect(t.cuenta.llego).not.toBeNull();
+    expect(t.cuenta.llego!).toBeLessThanOrEqual(antesDe);
+  });
+
+  // @ac AC-04.4
+  it('el aviso que llega mientras el intento está protegido se atiende al cumplirse', async () => {
+    const { sim } = await montarMenu({ primero: sinRed() });
+    const soltar = sim.retener();
+    await avanzar(10_000);
+    await vuelveLaRed(); // cancela el viejo: el nuevo, 1 s protegido
+    await avanzar(2_000);
+    await vuelveLaRed(); // cancela ése: el siguiente, 2 s
+    await avanzar(1_000);
+    await vuelveLaRed();
+    expect(sim.llamadas).toHaveLength(4);
+    await avanzar(1_000);
+    expect(sim.llamadas).toHaveLength(5);
+    expect(sim.senales.at(-2)!.aborted).toBe(true);
+    await act(async () => soltar());
+  });
+
+  // @ac AC-04.4
+  it('cuando un intento termina, la protección vuelve a 1 s', async () => {
+    const { sim } = await montarMenu({ primero: sinRed() });
+    let soltar = sim.retener();
+    await avanzar(10_000);
+    for (let i = 0; i < 3; i += 1) {
+      await vuelveLaRed();
+      await avanzar(2_000);
+    }
+    expect(sim.llamadas).toHaveLength(5);
+    sim.fallarUnaVez(sinRed());
+    await act(async () => soltar()); // el que seguía vivo falla
+    await asentar();
+    soltar = sim.retener();
+    await vuelveLaRed();
+    expect(sim.llamadas).toHaveLength(6);
+    await avanzar(1_500);
+    await vuelveLaRed();
+    expect(sim.llamadas).toHaveLength(7);
+    await act(async () => soltar());
+  });
+
+  /** Tres intentos cancelados seguidos: el que queda vivo está protegido 4 s. */
+  async function conProteccionDeCuatro() {
+    const { sim } = await montarMenu({ primero: sinRed() });
+    const retenidas = { soltar: sim.retener() };
+    await avanzar(10_000);
+    for (let i = 0; i < 3; i += 1) {
+      await vuelveLaRed();
+      await avanzar(2_000);
+    }
+    expect(sim.llamadas).toHaveLength(5);
+    return { sim, retenidas };
+  }
+
+  // @ac AC-04.4
+  it('si el protegido falla con un aviso esperando, se pide ya y no al acabar su protección', async () => {
+    const { sim, retenidas } = await conProteccionDeCuatro(); // mandado hace 2 s
+    await redDe(false);
+    await redDe(true);
+    expect(sim.llamadas).toHaveLength(5);
+    sim.fallarUnaVez(sinRed());
+    await act(async () => retenidas.soltar());
+    await asentar();
+    await avanzar(100);
+    expect(sim.llamadas).toHaveLength(6);
+  });
+
+  // @ac AC-04.4
+  it('ocultar la pestaña olvida la protección acumulada', async () => {
+    const { sim, retenidas } = await conProteccionDeCuatro();
+    await pestana(true);
+    await pestana(false);
+    expect(sim.llamadas).toHaveLength(6);
+    await avanzar(1_500);
+    await vuelveLaRed();
+    expect(sim.llamadas).toHaveLength(7);
+    await act(async () => retenidas.soltar());
+  });
+
+  // @ac AC-04.4
+  it('pedir cuando no había nada en camino no protege de más al siguiente', async () => {
+    const { sim } = await montarMenu({ primero: sinRed() });
+    await redDe(false);
+    await avanzar(9_000); // le tocaba a los 8 s y no salió nada
+    const soltar = sim.retener();
+    await redDe(true);
+    expect(sim.llamadas).toHaveLength(2);
+    for (let i = 0; i < 2; i += 1) {
+      await avanzar(1_500);
+      await vuelveLaRed();
+    }
+    expect(sim.llamadas).toHaveLength(4);
+    await act(async () => soltar());
+  });
+
+  // @ac AC-04.4
+  it('el tope de la protección no es menor que el plazo de la petición', () => {
+    expect(PROTECCION_MAX_MS).toBeGreaterThanOrEqual(PLAZO_MS);
   });
 });
 
