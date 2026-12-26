@@ -30,7 +30,7 @@ Las de `frontend/src/admin/pedidos/suena-una-vez.test.tsx` corren dos veces: en 
 
 ## La lectura que falló
 
-Quien lee por su cuenta (tras una acción que no salió, por ejemplo) ahora se lo dice al canal, que reintenta a los 3 s y cada vez más espaciado, hasta 60 s. Si el servidor pide esperar (`Retry-After`), no se pregunta antes: ni por otro toque ni por un latido. Otro toque que falla no vuelve a contar la espera: sólo la alarga si el servidor pide más de lo que faltaba, y justo hasta ahí. Un aviso de cambio, volver a la app o a la red y rehacer una línea caída sí leen en el acto, como antes. Lo cuidan «la lectura de una acción propia falla con la línea sana: se reintenta a los 3 s y el aviso se va con la que contesta» y otras dos del mismo archivo.
+Quien lee por su cuenta (tras una acción que no salió, por ejemplo) ahora se lo dice al canal, que reintenta a los 3 s y cada vez más espaciado, hasta 60 s. Si el servidor pide esperar (`Retry-After`), no se pregunta antes: ni por otro toque ni por un latido. Eso lleva un tope: si pide más de 60 s, se reintenta cada 60. Otro toque que falla no vuelve a contar la espera: sólo la alarga si el servidor pide más de lo que faltaba, y justo hasta ahí. Un aviso de cambio, volver a la app o a la red y rehacer una línea caída sí leen en el acto, como antes. Lo cuidan «la lectura de una acción propia falla con la línea sana: se reintenta a los 3 s y el aviso se va con la que contesta» y otras dos del mismo archivo.
 
 **Un latido con algo nuevo no espera a ese reintento.** La primera versión de esta tarea lo hacía esperar, como pedía el encargo. En la revisión, la maestra B midió lo que costaba: si el servidor se compone justo después de un intento fallido, la comanda que llegó durante la caída no se ve ni suena hasta el siguiente, que puede ser un minuto después. Ahora:
 
@@ -44,6 +44,11 @@ Quien lee por su cuenta (tras una acción que no salió, por ejemplo) ahora se l
 | Ahora | 25 s | 24 · 27 |
 
 Medido con la línea simulada viva y las lecturas fallando sin `Retry-After`; el servidor se compone en cada segundo de los 90 siguientes a seis comandas en 24 s, y de los 200 siguientes a una sola (`peor-espera.test.ts`). El precio es una lectura más por latido, mientras el servidor falla. **Si también se cae la línea no hay latidos:** el teléfono pregunta solo y, tras varios fallos, cada 60 s como mucho; eso ya era así y no se tocó.
+
+**Preguntando, también se reintenta la que no es del sondeo.** Son dos fallos que ya estaban en `master` y encontró la maestra B en la segunda revisión. Pasan cuando otra pestaña se queda con la línea y ésta sigue sólo preguntando:
+
+- con la cuenta pagada, que no pregunta, si fallaba la lectura de ese momento o la de volver la red, nadie la repetía y el aviso se quedaba puesto. Ahora la repite el sondeo hasta que una contesta, y ahí se acaba;
+- si a esa lectura el servidor le pedía esperar, el sondeo ya programado salía antes. Ahora espera lo que pidió.
 
 **Quién más lee por su cuenta:**
 
@@ -152,8 +157,8 @@ Hasta 500 ms no pasa; a los 600 ms empieza. Dura, más o menos, lo que falte par
 
 ## Cómo se comprobó
 
-- **En rojo primero:** con el `usePiso.ts` y el `canal.ts` de `master`, 51 de estas pruebas fallan y 31 pasan (`salidas/pruebas-en-rojo.txt`). Con el `canal.ts` que se revisó fallan 16 (`salidas/pruebas-en-rojo-ronda.txt`).
-- **Mutaciones:** 63 formas de romper las reglas, todas notadas (`salidas/mutaciones.tsv`), incluidas las que pide la tarea.
+- **En rojo primero:** con el `usePiso.ts` y el `canal.ts` de `master`, 57 de estas pruebas fallan y 34 pasan (`salidas/pruebas-en-rojo.txt`). Con el `canal.ts` que se revisó fallan 20 (`salidas/pruebas-en-rojo-ronda.txt`).
+- **Mutaciones:** 71 formas de romper las reglas, todas notadas (`salidas/mutaciones.tsv`), incluidas las que pide la tarea.
 - **Ninguna prueba corría con la línea sorda.** El canal descarta en silencio una versión de más de 200 caracteres, y la del servidor simulado crecía con cada comanda: con cinco sin atender ya no cabía. En toda la suite del frontend no pasó en ninguna; la más larga que se mandó fue de 169 caracteres, y los 4 mensajes ilegibles de los 22,603 los mandan a propósito dos pruebas. Ahora esa versión es corta, como la de verdad, y el simulador da un error si manda algo que el canal no entiende.
 - **En el navegador,** `verificar-personal.mjs`: 17 de 17 pasos en Chromium, en la sesión, y 17 en WebKit, en la CI de la rama (commit `d3868cb`, trabajo 160454202588): ese motor no está en el contenedor de la sesión. El paso Q es nuevo: la línea abierta en el worker atrasado. Con el código de antes sale en rojo.
 - **En la suite,** las corridas al azar de `dos-workers.test.tsx` exigen cero sonidos de más y cero comandas calladas.
