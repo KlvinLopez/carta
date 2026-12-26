@@ -58,6 +58,8 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
   const peticiones = [];
   const abiertas = new Set();
   let retencion = null;
+  /** Páginas de los guiones, que no son de Carta: ruta → HTML. */
+  const paginas = new Map();
 
   const atender = (peticion, salida) => {
     if (DE_GOOGLE.includes(String(peticion.headers.host))) {
@@ -66,6 +68,7 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
       peticion.on('data', (trozo) => partes.push(trozo));
       return peticion.on('end', () => google.atender(peticion, salida, Buffer.concat(partes).toString('utf8')));
     }
+    if (paginas.has(peticion.url)) return salida.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(paginas.get(peticion.url));
     if (estado.cortado) return peticion.socket.destroy();
     const anotada = {
       t: Date.now(),
@@ -126,6 +129,7 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
   return {
     raiz,
     estado,
+    paginas,
     peticiones,
     carta: `https://${HOST_CARTA}:${puerto}`,
     panel: `https://${HOST_PANEL}:${puerto}`,

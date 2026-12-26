@@ -51,17 +51,53 @@ async function entrarConPin() {
   await telefono.buscar({ empieza: 'Mesa 1, ' });
 }
 
-/** Lo del sonido, si hubo con qué oírlo. En la Mac de GitHub puede no haber: se dice «no probado», que no es ni bien ni mal. */
+/** Lo del sonido, si hubo cómo oírlo. En el iPhone simulado puede no haber: se dice «no probado», que no es ni bien ni mal. */
+let sinSonido = 'no hubo con qué oírlo';
 const comprobarSonido = (nombre, bien, detalle) => {
   if (oido) return comprobar(nombre, bien, detalle);
-  if (!EN_IPHONE) return comprobar(nombre, false, 'no hubo con qué oírlo');
+  if (!EN_IPHONE) return comprobar(nombre, false, sinSonido);
   sinProbar.push(nombre);
-  return decir(`  – ${nombre}: no probado, la grabadora de esta Mac no oye`);
+  return decir(`  – ${nombre}: no probado, ${sinSonido}`);
+};
+/**
+ * El control del sonido en el iPhone: los mismos dos tonos, en una página que no es de Carta y que sólo tiene un botón. Si
+ * ni ésa se oye, el callado es el iPhone simulado y no Carta.
+ */
+const suenaElTelefono = async () => {
+  const ruta = '/prueba-de-sonido';
+  frente.paginas.set(
+    ruta,
+    `<!doctype html><meta name="viewport" content="width=device-width"><button style="font-size:2rem;margin:4rem 2rem">Que suene</button><script>
+    document.querySelector('button').onclick = async () => {
+      const c = (window.ctx = new AudioContext());
+      await c.resume();
+      [880, 1175].forEach((hz, i) => {
+        const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + 0.05 + i * 0.18;
+        o.frequency.value = hz; g.gain.value = 0.25; o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.18);
+      });
+    };</script>`,
+  );
+  await telefono.abrir(`${frente.carta}${ruta}`);
+  let oyo = 0;
+  let motor = null;
+  for (let vez = 0; vez < 3 && !oyo; vez += 1) {
+    const en = Date.now();
+    await telefono.tocar({ boton: 'Que suene' });
+    await esperar(3000);
+    oyo = oido.entre(en).length;
+    motor = await telefono.mirar(() => window.ctx && { estado: window.ctx.state, reloj: Math.round(window.ctx.currentTime * 1000) });
+  }
+  decir(`    una página cualquiera con los dos tonos: ${oyo ? 'se oye' : 'no se oye'} (el sonido de Safari dice «${motor?.estado}», reloj en ${motor?.reloj} ms; en la Mac, ${oido.sonidos.length} sonidos)`);
+  return oyo > 0;
 };
 
 try {
   oido = await new Oido().empezar().catch((error) => (decir(`  (sin oído: ${error.message})`), null));
   telefono = await paso('el navegador abierto', () => abrirTelefono(frente));
+  if (EN_IPHONE && oido && !(await suenaElTelefono())) {
+    await oido.parar(join(SALIDA, 'bocina.wav'));
+    [oido, sinSonido] = [null, 'este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera'];
+  }
   vigia = new Vigia(telefono);
   await paso('abrir el enlace «Entrada del personal»', async () => {
     await telefono.abrir(`${frente.carta}/staff/${comun.SLUG}`);
