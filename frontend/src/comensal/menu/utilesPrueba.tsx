@@ -2,6 +2,7 @@ import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi, type Mock } from 'vitest';
 
+import { analiticaSimulada } from '../../mocks/analiticaSimulada';
 import { crearServicioMenuSimulado, type OpcionesMenuSimulado } from '../../mocks/servicioMenuComensalSimulado';
 import type { Analitica, TipoEvento } from '../analitica/cola';
 import { FILTROS_VACIOS, type AlmacenFiltros, type Filtros } from './filtros';
@@ -9,7 +10,7 @@ import { Menu, type PropsMenu } from './Menu';
 
 export function analiticaFalsa(): { analitica: Analitica; registrar: Mock<(tipo: TipoEvento, platilloId?: string) => void> } {
   const registrar = vi.fn<(tipo: TipoEvento, platilloId?: string) => void>();
-  const analitica: Analitica = { registrar, situar: vi.fn(), vaciar: vi.fn(), detener: vi.fn(), seCuenta: () => true, contar: vi.fn(), minutos: (m) => m };
+  const analitica: Analitica = { ...analiticaSimulada(), registrar, situar: vi.fn(), vaciar: vi.fn(), detener: vi.fn(), contar: vi.fn() };
   return { analitica, registrar };
 }
 
