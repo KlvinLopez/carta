@@ -2413,6 +2413,57 @@ Pasa con la base chica, que es la de un restaurante que empieza, y se quita sola
 **Verificar:** `uv run pytest tests/integration -q -k "dudas or piso or sentencias or sesion or ciclo"`; la prueba del plan, en rojo con el código de hoy; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.93 --estricto`; puerta de calidad; el informe, igual al que escribe su generador.
 **Marcha atrás:** volver a la versión anterior; no toca la base ni el contrato.
 
+### T-4.94 — Una conexión a la base que muere sin avisar no deja mudo al servidor
+**Depende de:** T-4.89 en `master` (parte de su `avisos.py`) · **Carril:** A, con efecto en todas las peticiones (`app/db/database.py`, `app/core/{config,errores}.py`, `app/api/salud.py` y las pruebas; `app/services/avisos.py` sólo si la medida lo pide) · **Modelo:** Opus `xhigh`; tres lentes · **Cuándo:** entra después de la v0.3.0 y antes del piloto
+**Criterios:** AC-40.2, AC-40.5
+
+**Problema.** Si la máquina de la base se cae, o la red deja de pasar datos sin cerrar nada, las conexiones que el servidor ya tenía parecen vivas. Quien use una se queda esperando. Lo encontró la revisión de T-4.89 y ya estaba en `master`: las lecturas colgadas ocupan los 4 turnos de los avisos y ese worker deja de mandar `cambio`.
+
+**Lo que ya se sabe (25 de diciembre de 2026):**
+- **Medido** en local por la lente adversarial de T-4.89 sobre `fa32e2f7`: 2 workers, 120 teléfonos, 22 conexiones muertas sin cerrar. Ningún `cambio` en unos 4 minutos; el tercer cambio se ve a los 59 s de mediana, por el respaldo. `/ready` da 503 mientras dura.
+- **Medido** por la hija de T-4.89 con 300 líneas: un plazo en la lectura de los avisos no lo arregla. De 20 s, el `cambio` vuelve a los 42 s, pero con la base parada 120 s las conexiones suben de 220 a 418. Una variante que sólo suelta si la base contesta a la escucha deja 228, y aun así la gente ve el cambio igual que sin ella (33 s de mediana): el pool sigue repartiendo conexiones muertas. Su tabla y su parche están en el informe de T-4.89 y su carpeta.
+- **Leído en el código:** el motor no lleva plazo por sentencia (`connect_args` sólo fija el de conectar) y la comprobación previa del pool (`pool_pre_ping`) manda su consulta sin ninguno, así que también se queda esperando. asyncpg 0.32.0 no activa `SO_KEEPALIVE` ni `TCP_USER_TIMEOUT`.
+- **Datos por conseguir:** cada cuánto pasa en Railway (hoy no se sabe; el registro de `/ready` y HetrixTools lo dirían) y cuánto tarda hoy en curarse solo.
+
+**Entregable**
+1. **Reproducirlo primero, de dos maneras que no son la misma:**
+   - **La red se traga los paquetes:** `iptables` o `nft` con `DROP` sobre el puerto de la base de la prueba, que en el contenedor de la nube se puede.
+   - **El otro lado acepta y no contesta:** un intermediario que deja de reenviar.
+   `TCP_USER_TIMEOUT` sólo ve la primera: con un intermediario mudo los paquetes se confirman y no salta (comprobado por la maestra B: con 3 s puestos, 10 s esperando). Nunca con `pg_terminate_backend`, que sí avisa.
+2. **Los tres momentos:** sacar del pool una conexión ya muerta, que muera a mitad de una sentencia, y que muera al confirmar. En el último nadie sabe si quedó: sale un 5xx, el teléfono repite con su `Idempotency-Key` y **nunca se dice «no se hizo»**. Una conexión que venció no vuelve al pool.
+3. **Lo que queda del lado de la base.** Si muere la conexión de quien tenía tomada una mesa, PostgreSQL puede no enterarse y conservar el candado: los demás recibirían 503 `SERVICIO_OCUPADO` al pedir. Mídelo y acótalo (`idle_in_transaction_session_timeout` o los `tcp_*` de la base, por conexión).
+4. **El plazo no corta lo que es lento a propósito:** la escucha `LISTEN`, el candado de la vigilancia de G1, los trabajos de fondo, el procesador de importaciones, el PDF de los QR, `con_plazo_de_candado` (hasta 6 s), el resumen del dueño, el predespliegue y las migraciones. **Una lista de quién usa la base y con qué plazo, y una prueba que falle si alguien se queda sin él.**
+5. **Medir antes y después:** cuánto tarda el worker en volver a avisar, qué ve la gente, cuántas conexiones abre con la base parada 120 s (no más que `master`) y que la carga normal no empeora (`/carga`). Informe en `docs/plan/perf/`, escrito por su generador.
+6. **Que se sepa qué hacer mientras dura.** Hoy `/ready` dice `BASE_NO_DISPONIBLE` y la guía de recuperación (`deploy/README.md` §8.1) manda a «la base no contesta», cuando la base está bien y basta reiniciar `api`. El mapa de arquitectura y esa tabla dicen cómo distinguirlo (`tests/unit/test_guia_recuperacion.py`; el mapa lo publica la maestra A: dale el texto).
+
+**Fuera de alcance:** cambiar de controlador o de pool, PgBouncer, el tamaño del pool, los plazos que ve el teléfono y el doble sonido (T-4.95).
+**Pruebas primero,** cada una en rojo con el código de hoy. Mutaciones: quitar el plazo; que una conexión vencida vuelva al pool; ponerle a la escucha el plazo de una petición; contestar 4xx cuando muere al confirmar; quitar de la lista a quien usa la base. Lo que hace un plazo se mira con una parada de varias veces ese plazo, contando las conexiones que deja (lección de T-4.89).
+**Verificar:** las pruebas nuevas y `uv run pytest tests/integration/test_linea_comensal.py tests/integration/test_linea_personal.py tests/integration/test_avisos_dos_workers.py tests/integration/test_salud.py -q`; `node frontend/scripts/verificar-eventos.mjs`; el informe, igual al que escribe su generador; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.94 --estricto`; puerta de calidad.
+**Marcha atrás:** volver a la versión anterior; no toca la base ni el contrato.
+
+### T-4.95 — Una comanda suena una sola vez, y el aviso de fallo se va cuando todo está sano
+**Depende de:** T-4.89 en `master` (los dos tocan cuándo lee el canal) · **Carriles:** H (`frontend/src/personal/usePiso.ts` y sus pruebas) y, en `frontend/src/compartido/eventos/canal.ts`, sólo lo del punto 3 (lo del 4, con el sí de la maestra) · **Modelo:** Opus `xhigh`, porque de `canal.ts` dependen las tres pantallas · **Cuándo:** entra en cuanto esté
+**Criterios:** AC-13.2, AC-40.5
+
+**Problema.** Con la línea abierta en un worker atrasado, volver la red o una acción propia trae la comanda del que va al día, y suena. Después el teléfono repite, le contesta el atrasado, la comanda desaparece un momento y, cuando ese worker se entera, **vuelve a sonar**. El mesero cree que entró otra.
+
+**Medido por la maestra B el 25 de diciembre** en Chromium con dos API y 700 ms de atraso, 3 de 3: se ve a los 66 ms, desaparece a los 558 y vuelve a los 809, con dos sonidos (`perf/2026-12-25-version-esperada.md`). Con los hooks y los workers simulados, 110 de 3,000 corridas con 700 ms de atraso y ninguna con 400.
+
+**Dónde está:** `usePiso` guarda en `vistos` sólo lo que traía la **última** lectura de las comandas. Una que falta en una lectura y vuelve en la siguiente cuenta como nueva.
+
+**Y un aviso que no se quita.** Tras una acción rechazada, `usePiso.recargar` lee por su cuenta. Si esa lectura falla, pone «El servidor no responde. Reintentando…», pero el canal no se entera y nadie reintenta. **Reproducido por la maestra B el 26 de diciembre** con el hook de verdad y la línea simulada: un 503 en esa lectura, el servidor sano desde ese momento, y una hora después el aviso sigue puesto con cero lecturas. Ya estaba antes de T-4.89.
+
+**Entregable**
+1. **Cada comanda y cada llamada suena y se resalta una vez por pantalla abierta.** Lo que ya sonó se recuerda por su id aunque una lectura no lo traiga. La lista tiene tope y se vacía al salir la persona o cambiar de restaurante; quien entra después parte de cero, como hoy.
+2. **Nada que deba sonar se calla:** otra comanda de la misma mesa, otra llamada, la primera que llega después de quedarse sin red, ni la que estaba en la primera lectura de otra persona en el mismo aparato. La regla vale igual en el panel del dueño, que usa el mismo `usePiso`.
+3. **Una lectura que falla fuera del canal se la cuenta al canal,** que la reintenta con su retroceso y respeta el `Retry-After`; el aviso se quita con la primera que contesta. `pintada(null)` no sirve: lee en el acto. Se busca quién más lee por su cuenta (el panel del dueño, el comensal) y se dice de cada uno cómo queda.
+4. **La desaparición, sólo medirla:** cuánto dura y con qué atraso, en las dos formas de llegar a ella. Si se puede quitar **sin cambiar AC-40.2**, propónlo con su medida y espera el sí de la maestra. Si pide cambiarlo, es decisión de Calvin: se anota con el dibujo de lo que se ve.
+
+**Fuera de alcance:** cuándo se repite una lectura, el aviso de una mesa sin movimiento (`sinMovimiento.ts`) y los avisos al teléfono (T-4.71, que no toca `usePiso.ts`).
+**Pruebas primero:** los dos casos del informe, con `dos-workers.test.tsx`, contando sonidos, y la lectura que falla con la línea sana; en rojo con el código de hoy. Mutaciones: volver a guardar sólo la última lectura; no contarle el fallo al canal; reintentar sin su retroceso o antes del `Retry-After`; no vaciar la lista al cambiar de persona; recordar por mesa en vez de por comanda; quitar el tope.
+**Verificar:** `npx vitest run src/personal src/admin/pedidos src/compartido/eventos`; `node frontend/scripts/verificar-personal.mjs` en Chromium y WebKit, con un paso nuevo junto al M: la línea abierta en el atrasado, que es lo que M no ejerce (un sonido son 2 tonos); `uv run python scripts/verificar_trazabilidad.py --tarea T-4.95 --estricto`; puerta de calidad.
+**Marcha atrás:** volver a la versión anterior; no toca la base ni el contrato.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
