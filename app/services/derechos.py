@@ -426,7 +426,12 @@ async def _ficha_comensal(sesion: AsyncSession, miembro_id: UUID) -> FichaComens
             .join(OrdenPersonal, OrdenPersonal.id == ItemOrden.orden_id)
             .join(Platillo, Platillo.id == ItemOrden.platillo_id)
             .where(OrdenPersonal.sesion_id == miembro.sesion_id, _lo_que_pidio(miembro_id))
-            .order_by(OrdenPersonal.confirmada_en.nulls_last(), Platillo.nombre, ItemOrden.id)
+            .order_by(
+                OrdenPersonal.confirmada_en.nulls_last(),
+                Platillo.nombre,
+                ItemOrden.notas.nulls_last(),  # dos iguales salen siempre en el mismo orden
+                ItemOrden.id,
+            )
         )
     ).all()
     llamadas = await sesion.scalar(

@@ -17,6 +17,7 @@ from typing import Any
 import asyncpg
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -162,6 +163,22 @@ def _dueno(sala: Escena) -> AutorPersonal:
 
 
 @pytest.mark.ac("AC-48.6")
+async def test_una_tanda_atorada_se_corta_a_su_plazo(
+    sala: Escena, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Va antes que G1 en el mismo trabajo: atorada, no puede callar una comanda sin atender."""
+    assert derechos.PLAZO_TANDA_MS / 1000 + derechos.PLAZO_VUELTA_S == 15
+    monkeypatch.setattr(derechos, "PLAZO_TANDA_MS", 200)
+    lenta = (
+        "SELECT pg_sleep(20) WHERE CAST(:corte AS timestamptz) < now() AND CAST(:lote AS int) > 0"
+    )
+    monkeypatch.setattr(derechos, "_SQL_TANDA", text(lenta))
+    empezo = time.monotonic()
+    with pytest.raises(DBAPIError, match="statement timeout"):
+        await _pasar(sala)
+    assert time.monotonic() - empezo < 10
+
+
 async def test_no_espera_a_quien_tiene_tomado_el_platillo(sala: Escena) -> None:
     """Se salta lo tomado, vacía lo demás y vuelve por ello: la cancelación queda como se hizo."""
     v, _ = await sala.mesa_vieja(31, "sin cacahuate", "sin sal", cerrada=False)

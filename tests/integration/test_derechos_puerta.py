@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app.core.errores import sqlstate_de
+from app.services import derechos
 from tests.borrado_pruebas import borrado_fisico
 from tests.derechos_pruebas import (
     ABRIR,
@@ -156,6 +157,14 @@ async def test_lo_que_se_arma_se_cambia_como_siempre(sesion: AsyncSession) -> No
 async def test_solo_el_valor_exacto_abre(sesion: AsyncSession, valor: str) -> None:
     v = await _pedido(sesion)
     await ejecutar(sesion, "SELECT set_config('carta.vaciar_notas', :v, true)", v=valor)
+    await _rechaza(sesion, VACIAR, i=v.items[0])
+
+
+async def test_el_servicio_la_cierra_al_salir_de_su_bloque(sesion: AsyncSession) -> None:
+    """Quitar los datos de alguien hace más cosas después de vaciar, en la misma transacción."""
+    v = await _pedido(sesion)
+    async with derechos._puerta_de_las_notas(sesion):
+        pass
     await _rechaza(sesion, VACIAR, i=v.items[0])
 
 

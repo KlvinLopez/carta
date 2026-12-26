@@ -17,12 +17,14 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.services import correcciones, derechos
 from app.services.derechos import Clase, Numero
 from app.services.entrada import AutorPersonal
+from scripts import derechos as guion
 from tests.bd_pruebas import alembic, base_desechable
 from tests.carreras_pruebas import conexion, corre, espera_a, terminan
 from tests.derechos_pruebas import (
@@ -275,6 +277,16 @@ async def test_el_apodo_se_puede_escribir_cuando_lo_pregunta(
     assert 'con --apodo "…"' in vacio.stderr
 
 
+@pytest.mark.ac("AC-48.1")
+async def test_buscar_abre_la_base_de_solo_lectura(
+    url_bd: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(guion.settings, "DATABASE_URL", url_bd)
+    async with guion._base(escribe=False) as s:
+        with pytest.raises(DBAPIError, match="read-only transaction"):
+            await ejecutar(s, "UPDATE restaurante SET nombre = nombre")
+
+
 async def test_lo_que_escribio_otro_no_mueve_la_terminal(
     noche: Noche, url_bd: str, tmp_path: Path
 ) -> None:
@@ -349,6 +361,41 @@ async def test_quita_solo_lo_suyo_y_deja_la_cuenta(
     assert otra_vez.stdout.startswith("Ya no quedaba nada que quitar de esta persona.\n")
     assert otra_vez.stdout.splitlines()[-1] == r.stdout.splitlines()[-1], "la misma constancia"
     assert await _foto(noche) == despues
+
+
+@pytest.mark.ac("AC-48.2")
+async def test_lo_suyo_es_lo_que_pidio_aunque_este_en_la_orden_de_otra_persona(
+    noche: Noche,
+) -> None:
+    """La regla de la cuenta: quien lo pidió y, si no consta, de quien es la orden."""
+    async with noche.fabrica() as s:
+        mesa = await abrir_mesa(s, noche.local, _a_las(18))
+        beto = await sentar(s, noche.local, mesa, "Beto", (None,), llego=_a_las(18))
+        ana = await sentar(
+            s, noche.local, mesa, "Ana", ("de nadie", "de Beto"), llego=_a_las(18), estado="armando"
+        )
+        for item, quien in zip(ana.items, (None, beto.miembro_id), strict=True):
+            await ejecutar(
+                s,
+                "UPDATE item_orden SET pedido_por_miembro_id = :m WHERE id = :i",
+                m=quien,
+                i=item,
+            )
+        await ejecutar(
+            s,
+            "UPDATE orden_personal SET estado = 'enviada', bloqueada = true, confirmada_en = :c "
+            "WHERE id = :o",
+            c=_a_las(18),
+            o=ana.orden_id,
+        )
+        await pagar_y_liberar(s, mesa)
+        await s.commit()
+    async with noche.fabrica() as s:
+        de_beto = await derechos.ver(s, Numero(Clase.comensal, beto.miembro_id))
+        assert isinstance(de_beto, derechos.FichaComensal)
+        assert [p.nota for p in de_beto.pidio] == ["de Beto", None]
+        await derechos.quitar(s, Numero(Clase.comensal, ana.miembro_id), hoy=_a_las(18).date())
+    assert await noche.notas(ana) == [None, "de Beto"]
 
 
 @pytest.mark.ac("AC-48.2")

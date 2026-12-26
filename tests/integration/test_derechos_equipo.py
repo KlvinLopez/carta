@@ -18,8 +18,8 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.services import avisos, derechos, operadores, personal, sesion
 from app.services import comanda as servicio_comanda
-from app.services import derechos, operadores, personal
 from app.services.derechos import Clase, Constancia, Numero
 from tests.bd_pruebas import alembic, base_desechable
 from tests.derechos_pruebas import (
@@ -206,6 +206,25 @@ async def test_un_aparato_con_un_nombre_que_tambien_es_de_otra_que_sigue_se_qued
     assert donde_dice(await sala.foto(), "MARISOL") == {"aparato_personal.nombre"}
 
 
+async def test_los_aparatos_de_otro_restaurante_no_se_tocan(sala: Sala) -> None:
+    await sala.baja()
+    async with escena(sala.motor) as otra:
+        async with otra.fabrica() as s:
+            await ejecutar(
+                s,
+                "INSERT INTO aparato_personal (restaurante_id, nombre, secreto_hash) "
+                f"VALUES (:r, 'Teléfono de Marisol', {HEX})",
+                r=otra.local.id,
+            )
+            await s.commit()
+        async with sala.fabrica() as s:
+            hecho = await derechos.quitar(
+                s, Numero(Clase.personal, sala.local.persona_id), hoy=datetime.now(UTC).date()
+            )
+        assert dict(hecho.cuentas) == {"nombre": 1, "aparatos con su nombre": 1}
+        assert donde_dice(await sala.foto(), "Teléfono de Marisol") == {"aparato_personal.nombre"}
+
+
 async def test_en_una_copia_donde_seguia_de_alta_se_da_de_baja_tambien(
     url_bd: str, tmp_path: Path
 ) -> None:
@@ -275,9 +294,34 @@ async def _con_todo_lo_del_dueno(sala: Sala) -> None:
         await s.commit()
 
 
+async def _tambien_lo_administra(sala: Sala, rol: str = "propietario", activo: bool = True) -> UUID:
+    async with sala.fabrica() as s:
+        otro: UUID = await uno(
+            s,
+            "INSERT INTO usuario (firebase_uid, provider, nombre_display) "
+            "VALUES ('uid-' || gen_random_uuid(), 'google', 'Socia') RETURNING id",
+        )
+        await ejecutar(
+            s,
+            "INSERT INTO operador_restaurante (usuario_id, restaurante_id, rol, activo) "
+            "VALUES (:u, :r, CAST(:rol AS rol_operador), :a)",
+            u=otro,
+            r=sala.local.id,
+            rol=rol,
+            a=activo,
+        )
+        await s.commit()
+    sala.local.otros_usuarios.append(otro)
+    return otro
+
+
+@pytest.mark.parametrize("otro", [None, ("gerente", True), ("propietario", False)])
 async def test_no_se_quita_al_unico_dueno_de_un_restaurante_abierto(
-    sala: Sala, url_bd: str, tmp_path: Path
+    sala: Sala, url_bd: str, tmp_path: Path, otro: tuple[str, bool] | None
 ) -> None:
+    """Ni un gerente ni un dueño que ya no lo es cuentan como otro dueño."""
+    if otro:
+        await _tambien_lo_administra(sala, *otro)
     antes = await sala.foto()
     ver = await _comando(tmp_path, url_bd, "buscar-dueno", "--restaurante", sala.local.slug)
     assert "Nombre:        Dueña de prueba\n" in ver and "Firebase:      uid-" in ver
@@ -339,30 +383,19 @@ async def test_del_dueno_de_un_restaurante_cerrado_se_quita_todo_lo_que_dice_qui
     assert comanda["servida_por_usuario_id"] == u and comanda["servida_en"]
 
 
+@pytest.mark.parametrize("abierto", [True, False])
 async def test_con_otro_dueno_no_se_tocan_los_datos_del_restaurante_y_se_avisa(
-    sala: Sala, url_bd: str, tmp_path: Path
+    sala: Sala, url_bd: str, tmp_path: Path, abierto: bool
 ) -> None:
     await _con_todo_lo_del_dueno(sala)
-    async with sala.fabrica() as s:
-        otro = await uno(
-            s,
-            "INSERT INTO usuario (firebase_uid, provider, nombre_display) "
-            "VALUES ('uid-' || gen_random_uuid(), 'google', 'Socia') RETURNING id",
-        )
-        await ejecutar(
-            s,
-            "INSERT INTO operador_restaurante (usuario_id, restaurante_id, rol) "
-            "VALUES (:u, :r, 'propietario')",
-            u=otro,
-            r=sala.local.id,
-        )
-        await s.commit()
-    sala.local.otros_usuarios.append(otro)
+    await sala.hacer("UPDATE restaurante SET activo = :a WHERE id = :r", a=abierto, r=sala.local.id)
+    otro = await _tambien_lo_administra(sala)
     ver = await _comando(tmp_path, url_bd, "buscar-dueno", "--restaurante", sala.local.slug)
     assert "Persona 2 de 2" in ver
     antes = await sala.foto()
     hecho = await _comando(tmp_path, url_bd, "quitar", _del_dueno(sala), "--confirmo", "QUITAR")
-    assert "«La Prueba» sigue abierto con otro dueño: si su correo o su teléfono" in hecho
+    aviso = "«La Prueba» sigue abierto con otro dueño: si su correo o su teléfono"
+    assert (aviso in hecho) is abierto
     despues = await sala.foto()
     assert despues["restaurante", str(sala.local.id)]["email"] == "quien@ejemplo.test"
     assert ("usuario", str(otro)) not in cambios(antes, despues)
@@ -381,3 +414,37 @@ async def test_su_cuenta_de_firebase_ya_no_es_esa_fila(sala: Sala) -> None:
         sala.local.otros_usuarios.append(nuevo.id)
         assert nuevo.id != sala.local.dueno_id
         assert await operadores.restaurantes_del_usuario(s, nuevo.id) == []
+
+
+# ---------------------------------------------------------------------------
+# Las tres clases
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("clase", Clase)
+async def test_lo_que_este_proceso_tenia_en_memoria_deja_de_valer(
+    sala: Sala, monkeypatch: pytest.MonkeyPatch, clase: Clase
+) -> None:
+    """Los demás workers se enteran por el aviso de la base; éste, aquí, y sólo después de confirmar."""
+    await sala.hacer(
+        "UPDATE personal_restaurante SET activo = false WHERE id = :p", p=sala.local.persona_id
+    )
+    quien = {
+        Clase.comensal: sala.visita.miembro_id,
+        Clase.personal: sala.local.persona_id,
+        Clase.dueno: sala.local.dueno_id,
+    }[clase]
+    if clase is Clase.dueno:
+        await sala.hacer("UPDATE restaurante SET activo = false WHERE id = :r", r=sala.local.id)
+    async with sala.fabrica() as s:
+        visto: list[tuple[str, UUID, bool]] = []
+        for que, memoria in (("mesa", sesion.cache_estados), ("piso", avisos.memoria_piso)):
+            monkeypatch.setattr(
+                memoria, "invalidar", lambda i, que=que: visto.append((que, i, s.in_transaction()))
+            )
+        await derechos.quitar(
+            s, Numero(clase, quien), hoy=datetime.now(UTC).date(), de_todos_modos=True
+        )
+    piso = ("piso", sala.local.id, False)
+    mesa = ("mesa", sala.visita.sesion_id, False)
+    assert visto == ([mesa, piso] if clase is Clase.comensal else [piso])
