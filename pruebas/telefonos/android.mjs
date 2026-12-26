@@ -31,7 +31,10 @@ const donde = (que) => {
   if (!e) return null;
   const r = e.getBoundingClientRect();
   const v = window.visualViewport;
-  return { x: r.x + r.width / 2 - v.offsetLeft, y: r.y + r.height / 2 - v.offsetTop, alto: v.height, ancho: v.width, escala: v.scale * devicePixelRatio, interior: innerHeight };
+  // Lo que está encima de su centro: si no es él ni algo suyo, lo tapa otra cosa (la barra de abajo del panel).
+  const encima = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  const tapado = Boolean(encima && !e.contains(encima) && !encima.contains(e));
+  return { tapado, x: r.x + r.width / 2 - v.offsetLeft, y: r.y + r.height / 2 - v.offsetTop, alto: v.height, ancho: v.width, escala: v.scale * devicePixelRatio, interior: innerHeight };
 };
 
 export class Android {
@@ -67,7 +70,7 @@ export class Android {
     // preguntándose: ése es el que se prueba.
     await this.orden(`pm grant ${CHROME} android.permission.POST_NOTIFICATIONS`);
     // Chrome parte este archivo por espacios: el valor que lleve uno va entre comillas dobles.
-    const linea = ['_', '--disable-fre', '--no-default-browser-check', '--no-first-run', ...opciones.map((o) => o.replace(/=(.* .*)$/, '="$1"'))].join(' ');
+    const linea = ['_', '--disable-fre', '--no-default-browser-check', '--no-first-run', '--disable-features=Translate', ...opciones.map((o) => o.replace(/=(.* .*)$/, '="$1"'))].join(' ');
     await this.orden(`echo '${linea}' > /data/local/tmp/chrome-command-line && chmod 644 /data/local/tmp/chrome-command-line`);
     const version = /versionName=(\S+)/.exec(await this.orden(`dumpsys package ${CHROME}`))?.[1];
     return version;
@@ -161,8 +164,8 @@ export class Android {
   /** Dónde empieza la página en la pantalla: debajo de la barra de Chrome, que se esconde al bajar. */
   async inicioDeLaPagina(interior) {
     if (!this.margen.has(interior)) {
-      const web = (await this.pantalla()).find((n) => n.clase === 'android.webkit.WebView');
-      if (!web) throw new Error('No se ve ninguna página en la pantalla.');
+      // Recién abierta, o con un cartel de Chrome entrando, la lista de lo que se ve puede salir sin la página.
+      const web = await this.verEnPantalla((n) => n.clase === 'android.webkit.WebView', { que: 'la página' });
       this.margen.set(interior, { x: web.x1, y: web.y1 });
     }
     return this.margen.get(interior);
@@ -200,7 +203,7 @@ export class Android {
         continue;
       }
       const inicio = await this.inicioDeLaPagina(r.interior);
-      if (r.y > 12 && r.y < r.alto - 12) {
+      if (r.y > 12 && r.y < r.alto - 12 && !r.tapado) {
         await this.tocarEn(inicio.x + r.x * r.escala, inicio.y + r.y * r.escala);
         return deslices;
       }
@@ -225,6 +228,36 @@ export class Android {
   async desbloquear() {
     await this.orden('input keyevent 224');
     await this.orden('wm dismiss-keyguard');
+    if (!this.pin) return;
+    await esperar(1000);
+    await this.orden(`input text ${this.pin}`);
+    await this.orden('input keyevent 66');
+    await esperar(800);
+  }
+  /** Con número para desbloquear, como un teléfono de verdad: sin él, el emulador no tiene pantalla de bloqueo. */
+  async ponerPin(pin) {
+    await this.orden(`locksettings set-pin ${pin}`);
+    this.pin = pin;
+  }
+  /** Sigue la pantalla de bloqueo puesta. */
+  async bloqueado() {
+    return /(?:mDreamingLockscreen|isKeyguardShowing|mShowingLockscreen)=true/.test(await this.orden('dumpsys window'));
+  }
+  /** Quita Chrome de las apps recientes, deslizando su tarjeta hacia arriba. Devuelve si ya no está. */
+  async cerrarDeRecientes(foto) {
+    const esta = async () => /Recent #\d+: .*com\.android\.chrome/.test(await this.orden('dumpsys activity recents'));
+    const { ancho, alto } = await this.medidas();
+    for (let vez = 0; vez < 4 && (await esta()); vez += 1) {
+      await this.orden('input keyevent 3');
+      await esperar(600);
+      await this.orden('input keyevent 187');
+      await esperar(1800);
+      if (vez === 0) await foto?.();
+      await this.orden(`input swipe ${ancho / 2} ${Math.round(alto * 0.45)} ${ancho / 2} 10 120`);
+      await esperar(1200);
+    }
+    await this.orden('input keyevent 3');
+    return !(await esta());
   }
   /** Los avisos que el teléfono tiene puestos de Chrome: lo que se vería al bajar la cortina. */
   async avisosDeChrome() {

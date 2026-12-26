@@ -16,6 +16,7 @@ import { abrirTelefono, pasosDe } from './telefono.mjs';
 const ROTO = process.env.ROTO === '1';
 const VUELTAS = Number(process.env.VUELTAS ?? '5');
 const PLAZO_MS = 60_000;
+const PASOS = (process.env.PASOS ?? 'uso,bloqueado,cerrado,dormido,salir').split(',');
 
 /** El build de siempre o, para el control, uno cuyo worker no enseña nada. */
 function build() {
@@ -89,62 +90,69 @@ try {
   if (!mio) throw new Error('El teléfono no quedó en la lista: no hay a quién mandarle.');
 
   const rondas = {};
-  rondas['en uso'] = [];
-  for (let v = 0; v < VUELTAS; v += 1) rondas['en uso'].push(await mandar(rid, mio.id));
-  await telefono.orden('cmd statusbar expand-notifications');
-  await esperar(1200);
-  await foto('cortina');
-  await telefono.orden('cmd statusbar collapse');
-
-  await telefono.bloquear();
-  await esperar(1500);
-  rondas.bloqueado = [];
-  for (let v = 0; v < VUELTAS; v += 1) {
-    rondas.bloqueado.push(await mandar(rid, mio.id));
-    await esperar(500);
-  }
-  await telefono.orden('input keyevent 224');
-  await esperar(1500);
-  await foto('bloqueado-con-aviso');
-
-  await telefono.desbloquear();
-  await paso('cerrar Chrome desde las apps recientes', async () => {
-    await telefono.orden('input keyevent 3');
-    await telefono.orden('input keyevent 187');
-    await esperar(1500);
-    await foto('recientes');
-    const { ancho, alto } = await telefono.medidas();
-    await telefono.orden(`input swipe ${ancho / 2} ${Math.round(alto * 0.5)} ${ancho / 2} ${Math.round(alto * 0.05)} 200`);
+  const ronda = async (nombre, antesDeCada) => {
+    rondas[nombre] = [];
+    for (let v = 0; v < VUELTAS; v += 1) {
+      const estado = await antesDeCada?.();
+      rondas[nombre].push({ ...(await mandar(rid, mio.id)), estado });
+      await esperar(500);
+    }
+  };
+  if (PASOS.includes('uso')) {
+    await ronda('en uso');
+    await telefono.orden('cmd statusbar expand-notifications');
     await esperar(1200);
-    await telefono.orden('input keyevent 3');
-  });
-  const sigue = (await telefono.orden('dumpsys activity recents')).includes('com.android.chrome/');
-  comprobar('Chrome ya no está entre las apps recientes', !sigue);
+    await foto('cortina');
+    await telefono.orden('cmd statusbar collapse');
+  }
+  await telefono.ponerPin('2580');
+  if (PASOS.includes('bloqueado')) {
+    await telefono.bloquear();
+    await esperar(1500);
+    comprobar('el teléfono está bloqueado con número', await telefono.bloqueado());
+    await ronda('bloqueado');
+    await telefono.orden('input keyevent 224');
+    await esperar(1500);
+    await foto('bloqueado-con-aviso');
+    await telefono.desbloquear();
+  }
+  const cerrado = await paso('cerrar Chrome desde las apps recientes', () => telefono.cerrarDeRecientes(() => foto('recientes')));
+  await foto('sin-chrome');
+  comprobar('Chrome ya no está entre las apps recientes', cerrado, `procesos de Chrome: ${(await telefono.orden('pidof com.android.chrome || echo ninguno')).trim()}`);
   await telefono.bloquear();
-  rondas['Chrome cerrado y bloqueado'] = [];
-  for (let v = 0; v < VUELTAS; v += 1) rondas['Chrome cerrado y bloqueado'].push(await mandar(rid, mio.id));
+  if (PASOS.includes('cerrado')) await ronda('Chrome cerrado y bloqueado');
 
   // Lo que pasa tras un rato quieto: Android lo duerme (Doze). Aquí se le ordena, en vez de esperar media hora.
-  await telefono.orden('dumpsys battery unplug');
-  const dormido = await telefono.orden('dumpsys deviceidle force-idle deep');
-  decir(`  Doze: ${dormido.trim()}`);
-  rondas.dormido = [];
-  for (let v = 0; v < VUELTAS; v += 1) {
-    await telefono.orden('dumpsys deviceidle force-idle deep');
-    rondas.dormido.push({ ...(await mandar(rid, mio.id)), estado: (await telefono.orden('dumpsys deviceidle get deep')).trim() });
+  if (PASOS.includes('dormido')) {
+    decir(`  exentos de Doze: ${(await telefono.orden('dumpsys deviceidle whitelist')).split('\n').filter((l) => /gms|chrome/.test(l)).join(' · ').trim() || 'ni Google ni Chrome'}`);
+    await telefono.orden('logcat -c');
+    await telefono.orden('dumpsys battery unplug');
+    await ronda('dormido', async () => {
+      await telefono.orden('dumpsys deviceidle force-idle deep');
+      return (await telefono.orden('dumpsys deviceidle get deep')).trim();
+    });
+    const registro = (await telefono.orden('logcat -d -v time')).split('\n').filter((l) => /gcm|fcm|c2dm|deviceidle|heartbeat|cr_|chromium/i.test(l));
+    writeFileSync(join(SALIDA, 'dormido.log'), registro.slice(-1500).join('\n'));
+    const antes = await telefono.marcaDelAviso(/^Prueba/);
+    await telefono.orden('dumpsys deviceidle unforce; dumpsys battery reset');
+    const en = Date.now();
+    await telefono.orden('input keyevent 224');
+    while (Date.now() - en < 30_000 && (await telefono.marcaDelAviso(/^Prueba/)) === antes) await esperar(300);
+    decir(`  al despertarlo: ${(await telefono.marcaDelAviso(/^Prueba/)) === antes ? 'nada en 30 s' : `llega el último en ${((Date.now() - en) / 1000).toFixed(1)} s`}`);
   }
-  await telefono.orden('dumpsys deviceidle unforce; dumpsys battery reset');
   for (const [nombre, lista] of Object.entries(rondas)) comprobar(`${nombre}: llega en menos de un minuto`, lista.every((r) => r.ms !== null), enSegundos(lista));
 
   await telefono.desbloquear();
-  await paso('«Salir» en el panel lo quita de la lista', async () => {
-    await telefono.abrir(`${frente.panel}/admin/ajustes`);
-    await telefono.tocar({ boton: 'Salir' }, { plazo: 40_000 });
-    await esperar(3000);
-  });
-  await foto('salio');
-  const despues = (await duena('GET', '/avisos')).datos.telefonos;
-  comprobar('tras «Salir» ese teléfono ya no está en la lista', despues.length === 0, `${despues.length} en la lista`);
+  if (PASOS.includes('salir')) {
+    await paso('«Salir» en el panel lo quita de la lista', async () => {
+      await telefono.abrir(`${frente.panel}/admin/ajustes`);
+      await telefono.tocar({ boton: 'Salir' }, { plazo: 40_000 });
+      await telefono.buscar({ campo: 'Tu correo' });
+    });
+    await foto('salio');
+    const despues = (await duena('GET', '/avisos')).datos.telefonos;
+    comprobar('tras «Salir» ese teléfono ya no está en la lista', despues.length === 0, `${despues.length} en la lista`);
+  }
   writeFileSync(join(SALIDA, 'avisos.json'), JSON.stringify({ rondas }, null, 1));
 } catch (error) {
   comprobar('el guion llegó al final', false, error.message);

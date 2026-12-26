@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Una mesa de tres con dos teléfonos a la vez (T-4.100; P1 partes B y C): el comensal y el mesero, cada uno en su iPhone
+ * Una mesa de tres con dos teléfonos a la vez (T-4.100; P1 parte B): el comensal y el mesero, cada uno en su iPhone
  * simulado (`UDID` y `UDID2`), y otros dos comensales por la API. De sentarse a liberar la mesa, con lo que tarda cada
- * pantalla en enterarse de lo que hizo la otra, y «Cambiarme a esta mesa» con y sin algo pedido.
+ * pantalla en enterarse de lo que hizo la otra. Cambiarse de mesa va aparte, en `cambio.mjs`.
  *
  * `ROTO=1` es el control: el mismo guion con un build cuyas líneas de avisos no existen. Tiene que salir en rojo.
  */
@@ -149,6 +149,39 @@ try {
     if ((await veMesero.tardo('Mesa 1, Atendida', Date.now(), { plazo: 8000 })) === null) fases.push([`ronda ${ronda}: Atendida`, null]);
     await comensal.tocar({ boton: 'Pedir otra vez' });
   }
+  decir('▶ Las cuentas, los pagos y la mesa libre');
+  await enComensal.paso('el comensal cierra su cuenta', async () => {
+    await comensal.tocar({ empieza: 'Mi orden' });
+    await comensal.tocar({ boton: 'Cerrar mi cuenta' });
+    await esperar(1500); // la hoja de la orden se va y entra la de la cuenta, con un botón que se llama igual
+    await comensal.tocar({ boton: 'Cerrar mi cuenta' });
+    await comensal.buscar({ boton: 'Ya pagué' });
+  });
+  await enComensal.foto('mi-cuenta');
+  for (const otro of otros) {
+    const r = await otro.http.pedir('POST', '/cuenta/cerrar', { propina_centavos: 0 });
+    if (r.estado >= 300) throw new Error(`Cerrar la cuenta: HTTP ${r.estado} ${r.datos?.error?.codigo ?? ''}`);
+  }
+  await veMesero.mirar();
+  fases.push(['Pagando', await veMesero.tardo('Mesa 1, Pagando', Date.now(), { plazo: 8000 })]);
+  await enMesero.foto('mesero-pagando');
+  await enMesero.paso('el mesero valida los tres pagos', async () => {
+    await mesero.tocar({ empieza: 'Mesa 1, ' });
+    for (let i = 0; i < 3; i += 1) {
+      await mesero.tocar({ empieza: 'Validar el pago de ' });
+      await esperar(1200); // el botón que cobra ignora el toque pegado al que lo enseñó
+      await mesero.tocar({ empieza: 'Sí, cobré ' });
+      await esperar(1200);
+    }
+    await mesero.tocar({ boton: '← Mesas' });
+  });
+  fases.push(['Por limpiar', await veMesero.tardo('Mesa 1, Por limpiar', Date.now(), { plazo: 8000 })]);
+  await enMesero.paso('y la deja libre: «Mesa limpia»', async () => {
+    await mesero.tocar({ empieza: 'Mesa 1, ' });
+    await mesero.tocar({ boton: 'Mesa limpia' });
+  });
+  const libre = await esperarA(() => servidor.sql(`select count(*) from sesion_grupal s join mesa m on m.id = s.mesa_id where m.numero = 1 and s.fin is null`) === '0', { plazo: 10_000 });
+  comprobar('las tres cuentas quedaron pagadas y la mesa, libre', libre && servidor.sql(`select count(*) from miembro_sesion where pago_validado_en is not null`) === '3');
   comprobar('lo que agrega otro se ve en 1 segundo o menos', enMenosDe(veElPlatillo, 1000), lista(veElPlatillo));
   comprobar('el mesero ve la comanda en 1 segundo o menos', enMenosDe(veLaComanda, 1000), lista(veLaComanda));
   comprobar('el comensal ve que su ronda está en cocina en 1 segundo o menos', enMenosDe(veLaCocina, 1000), lista(veLaCocina));

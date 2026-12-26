@@ -23,10 +23,11 @@ const comprobar = (nombre, bien, detalle = '') => {
   resultados.push({ nombre, bien, detalle });
   decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
 };
-const cartel = join(SALIDA, 'cartel.png');
+let carteles = 0;
 /** Cambia lo que está colgado en el cuarto, por la consola del emulador. */
 const colgar = async (texto) => {
-  const dijo = (await telefono.adb('emu', 'virtualscene-image', 'wall', pintarQr(texto, cartel))).trim();
+  // Cada cartel en su archivo: con el mismo nombre, el emulador sigue enseñando el que ya había cargado.
+  const dijo = (await telefono.adb('emu', 'virtualscene-image', 'wall', pintarQr(texto, join(SALIDA, `cartel-${(carteles += 1)}.png`)))).trim();
   if (/^KO/m.test(dijo)) throw new Error(`El emulador no cambió el cartel: ${dijo}`);
 };
 /** Lo que la cámara tiene delante, leído aparte de Carta: sin esto, «no se escribió nada» también saldría con la cámara apagada. */
@@ -34,7 +35,7 @@ const enLaCamara = () =>
   telefono.mirar(async () => {
     const video = document.querySelector('video');
     if (!video?.videoWidth) return null;
-    return (await new BarcodeDetector({ formats: ['qr_code'] }).detect(video).catch(() => [])).map((q) => q.rawValue);
+    return (await new BarcodeDetector({ formats: ['qr_code'] }).detect(video)).map((q) => q.rawValue);
   });
 const campo = () => telefono.mirar(() => [...document.querySelectorAll('input')].find((i) => /Código del aparato/.test(i.labels?.[0]?.textContent ?? ''))?.value ?? null);
 
@@ -61,7 +62,12 @@ try {
       await telefono.tocarEn((permitir.x1 + permitir.x2) / 2, (permitir.y1 + permitir.y2) / 2);
       await esperar(1000);
     }
-    await esperarA(async () => (visto = await enLaCamara().catch(() => null))?.includes(deMesa), { plazo: 25_000, paso: 500 });
+    // La primera vez, los servicios de Google bajan su lector: por eso el plazo largo.
+    const en = Date.now();
+    let error = null;
+    await esperarA(async () => (visto = await enLaCamara().catch((e) => ((error = e.message), null)))?.includes(deMesa), { plazo: 120_000, paso: 1000 });
+    decir(`    el lector de Google tardó ${((Date.now() - en) / 1000).toFixed(1)} s en leer lo primero${error ? ` (antes dijo: ${error.slice(0, 160)})` : ''}`);
+    if (!visto?.length) writeFileSync(join(SALIDA, 'lector.log'), (await telefono.orden('logcat -d -v time')).split('\n').filter((l) => /barcode|vision|mlkit|dynamite/i.test(l)).slice(-400).join('\n'));
     await esperar(3000);
   });
   await foto('control-qr-de-mesa');

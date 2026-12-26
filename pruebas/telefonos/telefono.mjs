@@ -47,9 +47,10 @@ export async function escanear(telefono, url, numero, { plazo = 90_000 } = {}) {
 
 /**
  * «Unirme a la mesa» con las seis cifras, como una persona: las escribe en el teclado y toca «Entrar a la mesa». Si el
- * teclado tapa el botón y no hay forma de traerlo a la vista, lo cierra antes. Devuelve qué se veía al terminar de escribir.
+ * teclado tapa el botón y no hay forma de traerlo a la vista, lo cierra antes. Termina al ver `llega`: la carta de la mesa o,
+ * en quien ya estaba en otra, los botones para cambiarse. Devuelve qué se veía al terminar de escribir.
  */
-export async function unirse(telefono, numero, darCifras, foto) {
+export async function unirse(telefono, numero, darCifras, foto, llega = { empieza: 'Mi mesa' }) {
   await telefono.tocar({ boton: `Unirme a la mesa ${numero}` });
   await esperar(1500);
   const cifras = await darCifras();
@@ -70,7 +71,7 @@ export async function unirse(telefono, numero, darCifras, foto) {
     await telefono.tocar({ boton: 'Entrar a la mesa' });
   }
   decir(`    el teclado ${solo ? 'salió solo' : 'salió al tocar el campo'}; «Entrar a la mesa» ${alcanza.sinCerrar ? `se alcanza con él abierto (${alcanza.deslices} deslices)` : 'queda tapado: hubo que cerrarlo'}`);
-  await telefono.buscar({ empieza: 'Mi mesa' });
+  await telefono.buscar(llega);
   return { solo, ...alcanza };
 }
 

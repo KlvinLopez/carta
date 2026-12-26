@@ -31,7 +31,7 @@ export class Iphone {
       // Sin teclado físico: en un simulador, con él conectado no sale el de la pantalla.
       'appium:connectHardwareKeyboard': false,
       'appium:forceSimulatorSoftwareKeyboardPresence': true,
-      'appium:webviewConnectTimeout': 30_000,
+      'appium:webviewConnectTimeout': 120_000,
       'appium:newCommandTimeout': 600,
       'appium:simulatorStartupTimeout': 300_000,
       'appium:wdaLaunchTimeout': 240_000,
@@ -105,12 +105,22 @@ export class Iphone {
   async tocar(que, opciones) {
     const { height: alto, width: ancho } = await this.ventana();
     let antes = null;
+    let asomado = false;
     for (let deslices = 0; ; deslices += 1) {
       const r = await this.quieto(que, opciones);
       const y = r.y + r.height / 2;
       const techo = 70;
-      const piso = (await this.alturaDelTeclado()) ?? alto - 90; // la barra de Safari flota sobre la página
+      const teclado = await this.alturaDelTeclado();
+      const piso = teclado ?? alto - 90; // la barra de Safari flota sobre la página
       if (y > techo && y < piso - 4) {
+        // Cerca del borde de abajo puede taparlo la barra de la propia página (los botones del panel). Se sube un poco: si se
+        // mueve con la página, queda a la vista; si no se mueve, está fijo ahí y se toca donde está.
+        if (!asomado && teclado === null && y > piso - 110) {
+          asomado = true;
+          await this.sesion.arrastrar(ancho / 2, piso - 140, piso - 270);
+          await esperar(500);
+          continue;
+        }
         await this.sesion.tocarEn(r.x + r.width / 2, y);
         return deslices;
       }
