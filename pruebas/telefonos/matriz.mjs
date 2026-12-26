@@ -6,12 +6,15 @@
  * `ventana`: el simulador con su ventana abierta y una tarjeta de sonido virtual, para oírlo. `dos`: dos Android a la vez.
  * `maquina`, `xcode`, `ios` y `modelo`: otra máquina de GitHub, otro Xcode, otro iOS u otro iPhone que los de siempre.
  * `aparte`: sólo si se pide por su nombre (la rama de otra tarea, o tres cuartos de hora de espera).
- * `roto`: el control, el mismo guion con Carta rota a propósito, que pasa sólo si sale en rojo lo que dice `cae`.
+ * `roto`: el mismo guion con Carta rota a propósito. `cae`: es un control, y pasa sólo si sale en rojo lo que dice.
+ * `rama`: el código de Carta que se prueba (una rama o un SHA), en vez del de aquí.
  */
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const LA_NOTA_ARREGLADA = 'agente/T-4.97-nota-para-la-cocina';
+/** T-4.97: su punta definitiva (PR 243) y el código justo antes de su último arreglo, que es el control. */
+const LA_NOTA_ARREGLADA = '103c341c8fc7ab12400737026b83d24d36cf96ac';
+const LA_NOTA_DE_ANTES = '00a0ea83180b4a1d0ae215457f22bef34e413d17';
 const EL_TECLADO_ARREGLADO = 'agente/T-4.104-teclado-no-tapa';
 /** iOS 26 en la máquina de macOS 15: el mismo iPhone que en la de macOS 26, que se ahoga y tarda casi el doble. */
 const IOS_26 = { maquina: 'macos-15', xcode: '26.3', ios: '26', modelo: 'iPhone 17' };
@@ -23,7 +26,9 @@ export const TRABAJOS = {
   'ios-teclado-arreglado': { que: 'el teclado y las seis cifras, con el arreglo de T-4.104', aparte: '1', guion: 'teclado', rama: EL_TECLADO_ARREGLADO, ...IOS_26 },
   'ios-teclado-arreglado-18': { que: 'el teclado y las seis cifras, con el arreglo de T-4.104, en iOS 18', aparte: '1', guion: 'teclado', rama: EL_TECLADO_ARREGLADO, ...IOS_18 },
   'ios-nota': { que: 'la nota', guion: 'nota', ...IOS_26 },
-  'ios-nota-arreglada': { que: 'la nota, con el arreglo de T-4.97', aparte: '1', guion: 'nota', rama: LA_NOTA_ARREGLADA, ...IOS_26 },
+  'ios-nota-arreglada': { que: 'la nota, con el arreglo de T-4.97', aparte: '1', guion: 'nota', pasos: 'notas,vaiven', rama: LA_NOTA_ARREGLADA, ...IOS_26 },
+  'ios-nota-arreglada-18': { que: 'la nota, con el arreglo de T-4.97, en iOS 18', aparte: '1', guion: 'nota', pasos: 'notas,vaiven', rama: LA_NOTA_ARREGLADA, ...IOS_18 },
+  'ios-nota-antes': { que: 'control: la nota corregida con la red lenta, antes del último arreglo de T-4.97', aparte: '1', guion: 'nota', pasos: 'vaiven', rama: LA_NOTA_DE_ANTES, cae: 'corregida después de tocar «Confirmar»', ...IOS_18 },
   'ios-nota-rota': { que: 'control: la nota, sin guardarla', guion: 'nota', roto: '1', cae: 'sin cerrar el teclado, la nota llega', ...IOS_26 },
   'ios-nota-18': { que: 'la nota, en iOS 18', guion: 'nota', ...IOS_18 },
   'ios-personal': { que: 'el ícono del personal y «Usar este teléfono»', guion: 'iphone-personal', ...IOS_26 },
@@ -56,6 +61,9 @@ export const TRABAJOS = {
   'android-camara': { que: 'la cámara lee el QR', guion: 'android-camara' },
 };
 
+/** Cada código que se prueba, con su build. */
+const distDe = (rama) => (rama ? `dist-${rama.replace(/\W+/g, '-').slice(-24)}` : 'dist');
+
 function elegir() {
   const pedidos = (process.env.SOLO || /^Teléfonos: (.+)$/m.exec(process.env.MENSAJE ?? '')?.[1] || '')
     .split(',')
@@ -66,9 +74,9 @@ function elegir() {
   const de = (sistema) =>
     Object.entries(TRABAJOS)
       .filter(([id, t]) => id.startsWith(sistema) && (pedidos.length === 0 ? !t.aparte : pedidos.includes(id)))
-      .map(([id, t]) => ({ id, ...t }));
+      .map(([id, t]) => ({ id, ...t, dist: distDe(t.rama) }));
   // Los iPhone reciben el build ya hecho: construirlo en la máquina de macOS tardaba cuatro minutos; en Linux, medio.
-  const ramas = [...new Set(de('ios').map((t) => t.rama ?? ''))].map((rama) => ({ rama, dist: rama ? 'dist-de-la-otra-rama' : 'dist' }));
+  const ramas = [...new Set(de('ios').map((t) => t.rama ?? ''))].map((rama) => ({ rama, dist: distDe(rama) }));
   const lineas = [...['ios', 'android'].map((s) => `${s}=${JSON.stringify(de(s))}`), `builds=${JSON.stringify(ramas)}`];
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lineas.join('\n')}\n`);
   console.log(lineas.join('\n'));

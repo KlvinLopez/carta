@@ -113,7 +113,7 @@ jobs:
       - name: El build ya hecho
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ matrix.rama && 'dist-de-la-otra-rama' || 'dist' }}
+          name: ${{ matrix.dist }}
           path: ${{ matrix.rama && 'producto/' || '' }}frontend/dist
 
       - name: Qué trae la máquina
@@ -152,7 +152,7 @@ jobs:
           GUION: ${{ matrix.guion }}
           CAE: ${{ matrix.cae }}
         run: |
-          if [ "$ROTO" = 1 ]; then
+          if [ -n "$CAE" ]; then
             if node "pruebas/telefonos/$GUION.mjs"; then echo "Con Carta rota el guion salió en verde: no vigila nada."; exit 1; fi
             node pruebas/telefonos/resultados.mjs "$CARTA_SALIDA" "$CAE"
           else
@@ -223,7 +223,7 @@ jobs:
           GUION: ${{ matrix.guion }}
           CAE: ${{ matrix.cae }}
         run: |
-          if [ "$ROTO" = 1 ]; then
+          if [ -n "$CAE" ]; then
             if node "pruebas/telefonos/$GUION.mjs"; then echo "Con Carta rota el guion salió en verde: no vigila nada."; exit 1; fi
             node pruebas/telefonos/resultados.mjs "$CARTA_SALIDA" "$CAE"
           else

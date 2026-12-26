@@ -18,18 +18,24 @@ export function resultadosDe(dir) {
   return null;
 }
 
-/** La nota guarda cada ronda, no una comprobación con nombre: se cuenta cuántas llegaron. */
+/** La nota guarda cada ronda y cada vaivén, no una comprobación con nombre: se cuenta cuántas llegaron. */
 export function comprobaciones(datos) {
   if (!datos) return [];
-  if (!datos.resultados.some((r) => 'cierra' in r)) return [...datos.resultados, ...(datos.sinProbar ?? []).map((nombre) => ({ nombre, bien: null, detalle: 'no hubo con qué oírlo' }))];
-  return [
+  if (!datos.vaivenes?.length && !datos.resultados.some((r) => 'cierra' in r)) return [...datos.resultados, ...(datos.sinProbar ?? []).map((nombre) => ({ nombre, bien: null, detalle: 'no hubo con qué oírlo' }))];
+  const notas = [
     ['cerrando antes el teclado (control), la nota llega', (r) => r.cierra],
     ['sin cerrar el teclado, la nota llega', (r) => !r.cierra],
-  ].map(([nombre, cuales]) => {
-    const suyas = datos.resultados.filter(cuales);
-    const llegan = suyas.filter((r) => r.llego).length;
-    return { nombre, bien: suyas.length > 0 && llegan === suyas.length, detalle: `${llegan} de ${suyas.length}` };
-  });
+  ].map(([nombre, cuales]) => [nombre, datos.resultados.filter(cuales)]);
+  const vaivenes = [
+    ['con la red lenta, escrita, borrada y vuelta a escribir antes de confirmar: llega la del campo', (v) => !v.confirmaPrimero],
+    ['con la red lenta, corregida después de tocar «Confirmar»: llega la del campo', (v) => v.confirmaPrimero],
+  ].map(([nombre, cuales]) => [nombre, (datos.vaivenes ?? []).filter((v) => v.sirve && cuales(v))]);
+  return [...notas, ...vaivenes]
+    .filter(([, suyas]) => suyas.length)
+    .map(([nombre, suyas]) => {
+      const llegan = suyas.filter((r) => r.llego).length;
+      return { nombre, bien: llegan === suyas.length, detalle: `${llegan} de ${suyas.length}` };
+    });
 }
 
 /** Las comprobaciones en rojo que hablan de lo que se rompió. */

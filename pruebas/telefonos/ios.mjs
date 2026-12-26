@@ -27,6 +27,7 @@ const altoDeLaBarra = (udid) => {
   }
 };
 const TECLADO = 'type == "XCUIElementTypeKeyboard"';
+const GUARDAR_TECLADO = 'type == "XCUIElementTypeButton" AND (name == "Done" OR label IN {"Done", "OK", "Listo", "Aceptar", "listo"})';
 const CONSEJO = 'type == "XCUIElementTypeStaticText" AND (label CONTAINS "View Bookmarks" OR label BEGINSWITH "Accede a tus marcadores")';
 
 export class Iphone {
@@ -247,7 +248,39 @@ export class Iphone {
 
   /** Guarda el teclado como lo haría una persona: con el «OK» que Safari pone encima. */
   async cerrarTeclado() {
-    await this.tocarBarra('type == "XCUIElementTypeButton" AND (name == "Done" OR label IN {"Done", "OK", "Listo", "Aceptar", "listo"})', { plazo: 6000, que: 'el botón que guarda el teclado' });
+    await this.tocarBarra(GUARDAR_TECLADO, { plazo: 6000, que: 'el botón que guarda el teclado' });
+  }
+
+  /**
+   * Escribir de corrido, a la velocidad de una persona: buscar cada tecla tarda un segundo en la Mac de GitHub, así que
+   * primero se aprende dónde está todo y después se toca en un solo gesto. Empieza y termina con el teclado cerrado.
+   */
+  async aprenderElCampo(que, letras, boton) {
+    const centro = (r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+    const campo = centro(await this.quieto(que));
+    await this.sesion.tocarEn(campo.x, campo.y);
+    await this.sesion.hallar('-ios predicate string', TECLADO, { plazo: 8_000, que: 'el teclado en pantalla' });
+    await esperar(800);
+    const teclas = {};
+    for (const letra of new Set(letras)) teclas[letra] = centro(await this.quieto(`type == "XCUIElementTypeKey" AND (name == ${comillas(letra)} OR name == ${comillas(letra.toUpperCase())})`));
+    teclas.borrar = centro(await this.quieto('type == "XCUIElementTypeKey" AND name == "delete"'));
+    const guardar = centro(await this.quieto(GUARDAR_TECLADO));
+    const alBoton = centro(await this.quieto(boton));
+    if (alBoton.y >= (await this.alturaDelTeclado()) - 4) throw new Error('Con el teclado abierto el botón queda debajo: no se puede tocar de corrido.');
+    await this.cerrarTeclado();
+    await esperar(1000);
+    return { campo, teclas, guardar, boton: alBoton };
+  }
+  /** `pasos`: `campo` (tocarlo y esperar al teclado), `guardar` (el teclado), `boton` o la tecla (una letra, o `borrar`). */
+  async deCorrido({ campo, teclas, guardar, boton }, pasos) {
+    const toque = ({ x, y }, despues) => [
+      { type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y) },
+      { type: 'pointerDown', button: 0 },
+      { type: 'pause', duration: 50 },
+      { type: 'pointerUp', button: 0 },
+      { type: 'pause', duration: despues },
+    ];
+    await this.sesion.gesto(pasos.flatMap((p) => (p === 'campo' ? toque(campo, 1200) : p === 'guardar' ? toque(guardar, 900) : p === 'boton' ? toque(boton, 900) : toque(teclas[p], 130))));
   }
   fuente() {
     return this.sesion.fuente();

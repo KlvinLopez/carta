@@ -178,6 +178,19 @@ export class Android {
     if (!(await this.tecladoALaVista())) throw new Error('No salió el teclado: nadie podría escribir.');
     for (const letra of texto) await this.orden(letra === ' ' ? 'input keyevent 62' : `input text '${letra}'`);
   }
+  /** Escribir de corrido (lo que en el iPhone pide aprender antes dónde está cada tecla). */
+  aprenderElCampo(campo, _letras, boton) {
+    return { campo, boton };
+  }
+  async deCorrido({ campo, boton }, pasos) {
+    for (const p of pasos) {
+      if (p === 'campo') await this.tocar(campo);
+      else if (p === 'boton') await this.tocar(boton);
+      else if (p === 'guardar') await this.cerrarTeclado();
+      else if (p === 'borrar') await this.orden('input keyevent 67');
+      else await this.teclear(p);
+    }
+  }
   /** Dónde empieza la página en la pantalla: debajo de la barra de Chrome, que se esconde al bajar. */
   async inicioDeLaPagina(interior) {
     if (!this.margen.has(interior)) {

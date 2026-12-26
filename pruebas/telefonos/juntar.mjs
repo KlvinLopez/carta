@@ -31,7 +31,7 @@ for (const corrida of corridas) {
     trabajos.push({
       id,
       que: job.name,
-      control: Boolean(TRABAJOS[id].roto),
+      control: Boolean(TRABAJOS[id].cae),
       sha: sha.slice(0, 8),
       enlace: job.html_url,
       minutos: Math.round((Date.parse(job.completed_at) - Date.parse(job.started_at)) / 6000) / 10,

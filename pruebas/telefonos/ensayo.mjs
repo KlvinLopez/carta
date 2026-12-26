@@ -53,6 +53,17 @@ export class Ensayo extends Android {
   cerrarTeclado() {
     return this.mirar(() => document.activeElement?.blur());
   }
+  aprenderElCampo(campo, _letras, boton) {
+    return { campo, boton };
+  }
+  async deCorrido({ campo, boton }, pasos) {
+    for (const p of pasos) {
+      if (p === 'campo') await this.tocar(campo);
+      else if (p === 'boton') await this.tocar(boton);
+      else if (p === 'guardar') await this.cerrarTeclado();
+      else await this.pagina.keyboard.press(p === 'borrar' ? 'Backspace' : p);
+    }
+  }
   async captura(carpeta, nombre) {
     const path = join(carpeta, `${nombre}.png`);
     await this.pagina.screenshot({ path });

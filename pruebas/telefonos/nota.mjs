@@ -7,6 +7,10 @@
  * las que lo cierran son el control de que el guion sabe ver una nota que sí llega. Lo que cuenta es lo que ve el mesero
  * (`GET /op/comandas`) y lo que guardó la base, no lo que se ve en el teléfono.
  *
+ * Con `PASOS=notas,vaiven`, también el vaivén (T-4.97): con la red lenta escribe la nota, la borra y la vuelve a escribir mientras el primer guardado
+ * sigue en camino, y confirma. A la cocina tiene que llegar la que se ve en el campo. Su control es el código de antes de
+ * ese arreglo (`ios-nota-antes` en `matriz.mjs`).
+ *
  * `ROTO=1` es el control: Carta manda el cambio de la nota vacío, así que ninguna llega. Sale con 1 si alguna nota no llegó.
  */
 import { writeFileSync } from 'node:fs';
@@ -16,7 +20,10 @@ import { comun, decir, esperar, esperarA, levantar, PRODUCTO, SALIDA } from './e
 import { distRoto } from './roto.mjs';
 import { abrirTelefono, EN_IPHONE, escanear, pasosDe, unirseConElQr } from './telefono.mjs';
 
-const vueltas = Number(process.env.VUELTAS ?? '5');
+const PASOS = (process.env.PASOS || 'notas').split(',');
+const vueltas = PASOS.includes('notas') ? Number(process.env.VUELTAS ?? '5') : 0;
+/** La mitad confirma al final y la otra mitad confirma primero. */
+const VAIVENES = PASOS.includes('vaiven') ? Number(process.env.VAIVENES ?? '10') : 0;
 const PLATILLO = 'Guacamole de la casa';
 
 /** Lo que pasa en la página, visto desde la página: no cambia el foco ni detiene ningún suceso. */
@@ -33,6 +40,7 @@ const { frente, servidor, apagar } = await levantar({ dist: process.env.ROTO ===
 let telefono;
 const resultados = [];
 const tropiezos = [];
+const vaivenes = [];
 let aparte = null;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 
@@ -98,6 +106,52 @@ try {
     for (const m of mandado) decir(`      ⇢ ${m}`);
     await paso('pedir otra vez', () => telefono.tocar({ boton: 'Pedir otra vez' }));
   };
+  const NOTA_CORTA = 'mani';
+  const CAMPO = { campo: 'Nota para la cocina' };
+  const esElPatch = (p) => p.metodo === 'PATCH' && p.ruta.includes('/orden/');
+  const CONFIRMAR = { boton: 'Confirmar mi orden' };
+  const unVaiven = async (vez) => {
+    const anterior = ultima();
+    // Las dos formas de hacerlo: confirmar al final, o confirmar y corregir la nota antes de que salga.
+    const confirmaPrimero = vez % 2 === 0;
+    decir(`▶ Vaivén ${vez}: escribe «${NOTA_CORTA}», ${confirmaPrimero ? 'confirma, la borra y la vuelve a escribir' : 'la borra, la vuelve a escribir y confirma'}, en un mismo viaje`);
+    await telefono.tocar({ boton: `Ver ${PLATILLO}` });
+    await telefono.tocar({ empieza: 'Agregar a mi orden' });
+    await telefono.textoEnLaPagina('Agregado a tu orden');
+    await telefono.tocar({ boton: 'Volver al menú' });
+    await telefono.tocar({ empieza: 'Mi orden' });
+    await esperar(1000);
+    const donde = await telefono.aprenderElCampo(CAMPO, NOTA_CORTA, CONFIRMAR);
+    const letras = [...NOTA_CORTA];
+    const borrarla = letras.map(() => 'borrar');
+    const antes = frente.peticiones.length;
+    const suyas = () => frente.peticiones.slice(antes).filter((p) => p.ruta.includes('/orden/'));
+    const soltar = frente.retener(esElPatch);
+    let viaje = null;
+    let enElCampo = null;
+    try {
+      await telefono.deCorrido(donde, ['campo', ...letras, confirmaPrimero ? 'boton' : 'guardar', 'campo', ...borrarla, 'guardar', 'campo', ...letras]);
+      enElCampo = await telefono.mirar(() => document.activeElement?.value ?? null);
+      if (!confirmaPrimero) await telefono.tocar(CONFIRMAR);
+      await esperar(1000);
+    } finally {
+      const primera = suyas().find(esElPatch);
+      viaje = primera ? Date.now() - primera.t : null;
+      soltar();
+    }
+    // La página se rinde a los 15 s: si el guion tardó más, no fue un solo viaje y esta vuelta no dice nada.
+    const sirve = viaje !== null && viaje < 14_500 && enElCampo?.toLowerCase() === NOTA_CORTA;
+    const salio = await telefono.buscar({ boton: 'Pedir otra vez' }, { plazo: 20_000 }).then(() => true, () => false);
+    await foto(`vaiven${vez}`);
+    const enLaBase = servidor.sql(`select coalesce(string_agg(i.notas, ' / '), '') from comanda c join comanda_orden co on co.comanda_id = c.id join item_orden i on i.orden_id = co.orden_id where c.secuencia = ${anterior + 1}`);
+    const vista = JSON.stringify((await mesero.http.pedir('GET', '/comandas')).datos).toLowerCase().includes(NOTA_CORTA);
+    const mandado = suyas().map((p) => `${p.metodo} ${p.ruta.replace(/[0-9a-f-]{36}/g, '<id>')} ${p.cuerpo ?? ''} → ${p.estado}`);
+    const llego = salio && enLaBase.toLowerCase() === NOTA_CORTA && vista;
+    vaivenes.push({ vez, confirmaPrimero, sirve, viaje, enElCampo, salio, enLaBase, laVeElMesero: vista, llego, mandado });
+    decir(`  ${!sirve ? '–' : llego ? '✓' : '✗'} el campo decía «${enElCampo}»; en la comanda: «${enLaBase || '(sin nota)'}»; el viaje duró ${viaje} ms${sirve ? '' : ' (no cuenta: no fue un solo viaje, o no se escribió bien)'}`);
+    for (const m of mandado) decir(`      ⇢ ${m}`);
+    await telefono.tocar({ boton: 'Pedir otra vez' });
+  };
   /** Si el campo se vuelve de sólo lectura con el teclado abierto (lo preguntó la maestra): se mira y se dice, sin juzgarlo. */
   const soloLectura = async () => {
     await telefono.tocar({ boton: `Ver ${PLATILLO}` });
@@ -139,18 +193,28 @@ try {
       await telefono.buscar({ boton: `Ver ${PLATILLO}` }, { plazo: 90_000 });
     }
   }
-  if (process.env.ROTO !== '1') aparte = await paso('aparte: el campo, de sólo lectura con el teclado abierto', soloLectura).catch((e) => e.message);
+  for (let vez = 1; vez <= VAIVENES; vez += 1)
+    try {
+      await unVaiven(vez);
+    } catch (error) {
+      decir(`  ⚠ el vaivén ${vez} se quedó a medias: ${error.message}`);
+      await foto(`vaiven${vez}-tropiezo`).catch(() => undefined);
+      await telefono.abrir(`${frente.carta}/m/${mesa.codigo}/menu`);
+      await telefono.buscar({ boton: `Ver ${PLATILLO}` }, { plazo: 90_000 });
+    }
+  if (vueltas && process.env.ROTO !== '1') aparte = await paso('aparte: el campo, de sólo lectura con el teclado abierto', soloLectura).catch((e) => e.message);
 } catch (error) {
   if (telefono?.fuente) writeFileSync(join(SALIDA, 'fallo.xml'), comun.limpio(await telefono.fuente().catch(() => '')));
   decir(error.stack);
 } finally {
-  writeFileSync(join(SALIDA, 'nota.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', producto: PRODUCTO, resultados, tropiezos, soloLectura: aparte, pasos }, null, 1)));
+  writeFileSync(join(SALIDA, 'nota.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', producto: PRODUCTO, resultados, vaivenes, tropiezos, soloLectura: aparte, pasos }, null, 1)));
   await telefono?.cerrar().catch(() => undefined);
   await apagar();
 }
 
 const de = (cierra) => resultados.filter((r) => r.cierra === cierra);
 const cuenta = (lista) => `${lista.filter((r) => r.llego).length} de ${lista.length}`;
-decir(`\nCerrando antes el teclado (control): llegan ${cuenta(de(true))}.`);
-decir(`Sin cerrarlo: llegan ${cuenta(de(false))}.`);
-process.exit(resultados.length === vueltas * 2 && resultados.every((r) => r.llego) ? 0 : 1);
+if (vueltas) decir(`\nCerrando antes el teclado (control): llegan ${cuenta(de(true))}.\nSin cerrarlo: llegan ${cuenta(de(false))}.`);
+const valen = vaivenes.filter((v) => v.sirve);
+if (VAIVENES) decir(`Escrita, borrada y vuelta a escribir en un viaje: llega ${valen.filter((v) => v.llego).length} de ${valen.length} (${VAIVENES - valen.length} no contaron).`);
+process.exit(resultados.length === vueltas * 2 && resultados.every((r) => r.llego) && (!VAIVENES || (valen.length > 0 && valen.every((v) => v.llego))) ? 0 : 1);

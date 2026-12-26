@@ -12,6 +12,7 @@
  *   que usa el SDK de acceso. En un Mac el teléfono las busca por su nombre, en el 443 (`/etc/hosts`); Chrome de Android
  *   recibe en `opciones` a dónde ir y la huella del certificado, sin apagar la verificación.
  * - `estado.cortado` corta la red, `estado.callado` se traga todo sin cerrar nada (el módem que se quedó sin internet).
+ * - `retener(cual)` deja en camino las peticiones que cumplan `cual` (la red lenta) hasta que se llame a lo que devuelve.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash, X509Certificate } from 'node:crypto';
@@ -56,6 +57,7 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
   const estado = { destino: null, cortado: false, callado: false };
   const peticiones = [];
   const abiertas = new Set();
+  let retencion = null;
 
   const atender = (peticion, salida) => {
     if (DE_GOOGLE.includes(String(peticion.headers.host))) {
@@ -65,7 +67,6 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
       return peticion.on('end', () => google.atender(peticion, salida, Buffer.concat(partes).toString('utf8')));
     }
     if (estado.cortado) return peticion.socket.destroy();
-    const trozos = [];
     const anotada = {
       t: Date.now(),
       host: String(peticion.headers.host ?? ''),
@@ -79,6 +80,14 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
     };
     peticiones.push(anotada);
     if (estado.callado) return undefined;
+    if (retencion?.cual(anotada)) {
+      anotada.retenida = true;
+      return retencion.esperan.push(() => peticion.destroyed || pasar(peticion, salida, anotada));
+    }
+    return pasar(peticion, salida, anotada);
+  };
+  const pasar = (peticion, salida, anotada) => {
+    const trozos = [];
     const adentro = request(
       { host: '127.0.0.1', port: estado.destino, method: peticion.method, path: peticion.url, headers: { ...peticion.headers, 'x-forwarded-proto': 'https' }, agent: false },
       (respuesta) => {
@@ -128,6 +137,13 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
       `--host-resolver-rules=${[...[HOST_CARTA, HOST_PANEL].map((n) => `MAP ${n} 127.0.0.1`), ...DE_GOOGLE.map((n) => `MAP ${n} 127.0.0.1:${puerto}`)].join(',')}`,
       `--ignore-certificate-errors-spki-list=${huella}`,
     ],
+    retener: (cual) => {
+      const esta = (retencion = { cual, esperan: [] });
+      return () => {
+        if (retencion === esta) retencion = null;
+        return esta.esperan.splice(0).map((seguir) => seguir()).length;
+      };
+    },
     cortarLoAbierto: () => abiertas.forEach((salida) => salida.destroy()),
     cerrar: () => {
       for (const uno of servidores) {
