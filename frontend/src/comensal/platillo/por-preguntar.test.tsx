@@ -597,11 +597,34 @@ describe('AC-47.3 · el restaurante lo cambia mientras el platillo está abierto
     });
 
     // @ac AC-47.3
-    it.each(NO_CONTESTA.slice(1))('si falla (%s), pregunta otra vez con cada lectura del menú, aunque venga igual, hasta que conteste', async (_, error) => {
+    it.each(NO_CONTESTA.slice(1))('si falla (%s), pregunta otra vez el reintento, y las lecturas del menú no suman peticiones, hasta que conteste', async (_, error) => {
+      vi.spyOn(Math, 'random').mockReturnValue(0.5);
       const m = await abierto({ alergenos: ['lacteos'] });
       m.cambia({ alergenos: [] });
-      m.detalle.fallarUnaVez(error!);
-      m.detalle.fallarUnaVez(error!);
+      for (const _vez of [1, 2, 3]) m.detalle.fallarUnaVez(error!);
+      await m.relee(); // 25 s: pregunta por el cambio y falla
+      expect(m.detalle.llamadas).toHaveLength(2);
+      await m.relee(); // 50 s: el reintento, a los 33 y a los 49 (T-4.105)
+      expect(m.detalle.llamadas).toHaveLength(4);
+      expect(contiene()).toBe('Contiene: Lácteos');
+      await m.relee(); // 75 s: el siguiente toca a los 81
+      expect(m.detalle.llamadas).toHaveLength(4);
+      expect(contiene()).toBe('Contiene: Lácteos');
+      await m.relee();
+      expect(m.detalle.llamadas).toHaveLength(5);
+      expect(contiene()).toBe('El restaurante no declaró alérgenos en este platillo.');
+      await m.relee();
+      await act(async () => void window.dispatchEvent(new Event('online')));
+      await asentar();
+      expect(m.detalle.llamadas).toHaveLength(5); // ya contestó: ni otra lectura ni la red que vuelve preguntan más
+    });
+
+    // @ac AC-47.3
+    it('si falla por algo que no es pasajero, el reintento no lo repite: pregunta cada lectura del menú, aunque venga igual, hasta que conteste', async () => {
+      const m = await abierto({ alergenos: ['lacteos'] });
+      m.cambia({ alergenos: [] });
+      m.detalle.fallarUnaVez(errorSimulado(403, 'PROHIBIDO'));
+      m.detalle.fallarUnaVez(errorSimulado(403, 'PROHIBIDO'));
       await m.relee();
       expect(m.detalle.llamadas).toHaveLength(2);
       await m.relee();
@@ -631,23 +654,27 @@ describe('AC-47.3 · el restaurante lo cambia mientras el platillo está abierto
     });
 
     // @ac AC-47.3
-    it('si falló la primera vez, su aviso no parpadea mientras se insiste y se va cuando contesta', async () => {
+    it.each([
+      ['el reintento', errorSimulado(500, 'ERROR_INTERNO'), 8_000, 16_000],
+      ['la lectura del menú', errorSimulado(403, 'PROHIBIDO'), INTERVALO_MENU_MS, INTERVALO_MENU_MS],
+    ])('si falló la primera vez, su aviso no parpadea mientras insiste %s y se va cuando contesta', async (_quien, error, primera, segunda) => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.spyOn(Math, 'random').mockReturnValue(0.5);
       const menu = carta({ alergenos: ['lacteos'] });
       const m = montarSesion(rutaPlatillo(ID), { ...lasDos(menu), filtros: con('lacteos'), retener: ['detalle'] });
       await titulo();
-      for (const _ of [1, 2]) m.detalle.fallarUnaVez(errorSimulado(500, 'ERROR_INTERNO'));
+      for (const _ of [1, 2]) m.detalle.fallarUnaVez(error);
       m.soltarDetalle();
       const aviso = await within(capa()).findByText(/^No pudimos actualizar el platillo/);
       const soltar = m.detalle.retener();
-      const relee = () => act(async () => void (await vi.advanceTimersByTimeAsync(INTERVALO_MENU_MS)));
-      await relee();
+      const pasan = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+      await pasan(primera);
       expect(m.detalle.llamadas).toHaveLength(2);
       expect(aviso).toBeInTheDocument();
       soltar();
       await asentar();
       expect(aviso).toBeInTheDocument();
-      await relee();
+      await pasan(segunda);
       await asentar();
       expect(m.detalle.llamadas).toHaveLength(3);
       expect(aviso).not.toBeInTheDocument();
@@ -674,7 +701,8 @@ describe('AC-47.3 · el restaurante lo cambia mientras el platillo está abierto
       const m = await abierto({ alergenos: ['lacteos'] });
       for (const n of [2, 3, 4]) {
         m.cambia({ alergenos: n % 2 === 0 ? [] : ['huevo'] }, 'menu');
-        m.detalle.fallarUnaVez(errorSimulado(500, 'ERROR_INTERNO'));
+        // Con algo pasajero manda el reintento: cuántas salen lo cuenta `reintento-y-menu.test.tsx`.
+        m.detalle.fallarUnaVez(errorSimulado(403, 'PROHIBIDO'));
         await m.relee();
         expect(m.detalle.llamadas).toHaveLength(n);
       }
@@ -766,8 +794,9 @@ describe('AC-47.3 · el restaurante lo cambia mientras el platillo está abierto
     // @ac AC-47.3
     it('otro platillo que se abre mientras el menú carga enseña su esqueleto y no hereda nada', async () => {
       const m = await conElMenuCaido();
+      await m.u.click(within(capa()).getByRole('button', { name: 'Volver al menú' }));
       const soltarMenu = m.menu.retener();
-      await vuelveLaRed();
+      await m.u.click(await screen.findByRole('button', { name: 'Reintentar' }));
       await m.u.click(screen.getByRole('button', { name: 'ir a otro platillo' }));
       await asentar();
       expect(esqueleto()).toBeInTheDocument();
@@ -782,25 +811,46 @@ describe('AC-47.3 · el restaurante lo cambia mientras el platillo está abierto
     });
 
     // @ac AC-47.3
+    it('otro platillo que se abre con el menú todavía caído pregunta lo suyo y no hereda nada', async () => {
+      const m = await conElMenuCaido();
+      const soltarMenu = m.menu.retener();
+      await vuelveLaRed(); // el menú viene en camino, en silencio
+      const soltar = m.detalle.retener();
+      await m.u.click(screen.getByRole('button', { name: 'ir a otro platillo' }));
+      await asentar();
+      expect(esqueleto()).toBeInTheDocument();
+      expect(within(capa()).queryByText(/^Contiene/)).toBeNull();
+      expect(m.detalle.llamadas.map((l) => l.id)).toEqual([ID, idDe('Mole poblano')]);
+      soltarMenu();
+      await titulo('Mole poblano');
+      expect(contiene()).toBe('Contiene: Ajonjolí, Nueces y frutos secos, Cacahuate');
+      expect(losDice()).toEqual([]);
+      soltar();
+    });
+
+    // @ac AC-47.3
     it.each([
       ['falló', async (m: Awaited<ReturnType<typeof conElMenuCaido>>) => {
         m.detalle.fallarUnaVez(errorSimulado(500, 'ERROR_INTERNO'));
         m.soltarDetalle();
         await screen.findByRole('heading', { name: 'Algo salió mal' });
-      }],
-      ['sigue en camino', async () => undefined],
-    ])('si el detalle %s, todavía no se vio ningún platillo: el esqueleto, como siempre', async (_, detalle) => {
+      }, false],
+      ['sigue en camino', async () => undefined, true],
+    ])('si el detalle %s y el menú llega solo, se pinta lo del menú sin pasar por otra pantalla', async (_, detalle, enCamino) => {
       const m = await conElMenuCaido({ retener: ['detalle'] });
       await detalle(m);
+      const antes = capa().textContent;
       const soltarMenu = m.menu.retener();
       await vuelveLaRed();
-      expect(esqueleto()).toBeInTheDocument();
-      expect(m.detalle.senales[0]!.aborted).toBe(true); // la vista de antes ya no está
-      expect(m.detalle.llamadas).toHaveLength(1);
-      m.soltarDetalle();
+      expect(m.menu.llamadas).toHaveLength(2);
+      expect(capa().textContent).toBe(antes); // el menú viene en camino, y no se anuncia
       soltarMenu();
       await titulo();
-      expect(m.detalle.llamadas).toHaveLength(2);
+      expect(within(capa()).getByText('Con sal')).toBeInTheDocument();
+      // La que venía en camino salió antes que el menú: se pregunta otra vez. Tras un fallo, la hará el reintento.
+      expect(m.detalle.senales[0]!.aborted).toBe(enCamino);
+      expect(m.detalle.llamadas).toHaveLength(enCamino ? 2 : 1);
+      m.soltarDetalle();
     });
 
     // @ac AC-47.3

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ErrorApi } from '../../compartido/http';
 import { claseDeError, type ClaseError } from '../entrada/errores';
 import { tranquiliza } from '../menu/filtros';
 import type { PlatilloPublico } from '../menu/servicioMenu';
+import { esPasajero, useReintentoSolo } from '../menu/useReintentoSolo';
 import { sumarLoQueLleva } from './queLleva';
 import { ID_PLATILLO, type PlatilloDetalle, type ServicioPlatillo } from './servicioPlatillo';
 
@@ -65,8 +66,7 @@ function acumular(versiones: Visto[]): Visto[] {
 /**
  * El detalle de un platillo. Con el platillo en memoria se pinta de inmediato y el servidor sólo lo
  * completa o lo corrige; sin él (enlace directo) hay un esqueleto. Un 404 es definitivo (nada de
- * «reintentar»); un fallo de red o un 429 con datos en memoria se avisa sin tapar el platillo, y la
- * petición se repite sola al volver la red o la pestaña.
+ * «reintentar»); un fallo de red o un 429 con datos en memoria se avisa sin tapar el platillo.
  *
  * Con el platillo abierto el menú se vuelve a leer (AC-04.4). Si trae de este platillo algo que el detalle no decía, se
  * pinta y se le pregunta otra vez al servidor. **Mientras no conteste, lo que trae el menú suma y no quita**: cada worker
@@ -75,16 +75,23 @@ function acumular(versiones: Visto[]): Visto[] {
  * tranquiliza («Sin gluten») va al revés: sale sólo si la traen todas las versiones dichas, y la que se añade espera a que el
  * servidor la confirme.
  *
- * **Mientras el menú y el servidor no digan lo mismo se vuelve a preguntar con cada lectura del menú**, aunque venga igual: el
- * restaurante pudo quitar algo y volverlo a poner, y el menú que llega entonces no se distingue del que ya estaba.
+ * **Quién vuelve a preguntar: uno solo a la vez.**
+ * - Tras un fallo pasajero, el reintento (`useReintentoSolo`, T-4.105), en silencio y cada vez más espaciado. El menú que llegue
+ *   entretanto suma lo que traiga y no pregunta, ni aunque cambie: si lo hiciera, cada 25 s la espera empezaría de cero y un
+ *   servidor caído, o que pidió esperar con `Retry-After`, recibiría más peticiones y no menos.
+ * - Si no, cada lectura del menú, aunque venga igual: mientras el menú y el servidor no digan lo mismo (el restaurante pudo quitar
+ *   algo y volverlo a poner, y el menú que llega entonces no se distingue del que ya estaba) o si el fallo no es pasajero, que el
+ *   reintento no repite.
+ *
+ * **Una respuesta que salió antes del último cambio del menú no lo quita**: se suma a lo dicho y se pregunta otra vez.
  */
 export function usePlatillo({ id, servicio, enMemoria = null, alLeerElMenu }: OpcionesPlatillo): { estado: EstadoPlatillo; reintentar: () => void } {
   const idValido = ID_PLATILLO.test(id);
   const [intento, setIntento] = useState(0);
   /** Lo que contestó el servidor a la última pregunta; `null` mientras se espera. */
   const [respuesta, setRespuesta] = useState<{ tipo: 'detalle'; detalle: PlatilloDetalle } | { tipo: 'no_existe' } | { tipo: 'fallo' } | null>(null);
-  /** Por qué falló. Se queda mientras se vuelve a preguntar solo: si no, parpadearía con cada lectura del menú. */
-  const [aviso, setAviso] = useState<AvisoDetalle | null>(null);
+  /** Por qué falló. Se queda mientras se vuelve a preguntar solo: si no, parpadearía. Uno nuevo empieza la espera del reintento de cero. */
+  const [aviso, setAviso] = useState<(AvisoDetalle & { pasajero: boolean }) | null>(null);
   /** Lo que se ha leído de él desde la última respuesta del servidor, tal como llegó. */
   const [versiones, setVersiones] = useState<Visto[]>(enMemoria ? [enMemoria] : []);
   const dicho = useMemo(() => acumular(versiones), [versiones]);
@@ -94,47 +101,70 @@ export function usePlatillo({ id, servicio, enMemoria = null, alLeerElMenu }: Op
   const delMenu = enMemoria && loQueDice(enMemoria);
   const noCoinciden = respuesta?.tipo === 'detalle' && delMenu !== null && delMenu !== loQueDice(respuesta.detalle);
   const sinContestar = respuesta === null || respuesta.tipo === 'fallo';
+  const reintentandose = respuesta?.tipo === 'fallo' && aviso?.pasajero === true;
   const [vista, setVista] = useState(delMenu);
   if (delMenu !== vista) {
     setVista(delMenu);
-    if (noCoinciden || sinContestar) {
+    if (noCoinciden || (sinContestar && !reintentandose)) {
       setRespuesta(null);
-      setAviso(null);
       setIntento((n) => n + 1);
     }
   }
   // Se guarda la versión como llegó y no la suma: así se añade una vez y ningún texto puede hacer que esto se pinte sin fin.
   if (enMemoria && sinContestar && !versiones.some((v) => loQueDice(v) === delMenu)) setVersiones([...versiones, enMemoria]);
-  // Si falló, o si no dicen lo mismo, se vuelve a preguntar con cada lectura del menú, aunque venga igual. Se decide ya con lo que
-  // trajo esa lectura: si con ella coinciden, no hay nada que preguntar. Lo que se había dicho se queda mientras tanto.
-  const porConfirmar = noCoinciden || respuesta?.tipo === 'fallo';
+  // Se decide ya con lo que trajo esa lectura: si con ella coinciden, no hay nada que preguntar. Lo que se había dicho se queda
+  // mientras tanto.
+  const porConfirmar = noCoinciden || (respuesta?.tipo === 'fallo' && !reintentandose);
   const [lecturas, setLecturas] = useState({ hubo: 0, atendidas: 0 });
   if (lecturas.hubo !== lecturas.atendidas) {
     setLecturas({ ...lecturas, atendidas: lecturas.hubo });
     if (porConfirmar) setIntento((n) => n + 1);
   }
 
+  // Cuántas veces ha cambiado lo que trae el menú, y no qué dice: A, B, A termina igual que empezó. Va antes de la carga, que lo lee.
+  const cambios = useRef(0);
+  useEffect(() => void (cambios.current += 1), [delMenu]);
+
+  // La carga y el reintento preguntan, reciben y fallan por el mismo sitio.
+  const preguntar = async (signal: AbortSignal): Promise<PlatilloDetalle> => {
+    for (;;) {
+      const alSalir = cambios.current;
+      const detalle = await servicio.platillo(id, signal);
+      if (signal.aborted || alSalir === cambios.current) return detalle;
+      setVersiones((antes) => [...antes, detalle]);
+      setRespuesta((antes) => (antes?.tipo === 'detalle' ? null : antes)); // lo de antes ya no es todo lo dicho
+    }
+  };
+  const recibir = (detalle: PlatilloDetalle) => {
+    setRespuesta({ tipo: 'detalle', detalle });
+    setVersiones([detalle]);
+    setHuboDetalle(true);
+    setAviso(null);
+  };
+  const fallar = (error: unknown) => {
+    if (error instanceof ErrorApi && error.estado === 404) return setRespuesta({ tipo: 'no_existe' });
+    setRespuesta({ tipo: 'fallo' });
+    setAviso({ clase: claseDeError(error), reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null, pasajero: esPasajero(error) });
+  };
+
   useEffect(() => {
     if (!idValido) return;
     const control = new AbortController();
     setRespuesta((anterior) => (anterior?.tipo === 'fallo' ? null : anterior));
-    servicio.platillo(id, control.signal).then(
+    preguntar(control.signal).then(
       (detalle) => {
-        if (control.signal.aborted) return;
-        setRespuesta({ tipo: 'detalle', detalle });
-        setVersiones([detalle]);
-        setHuboDetalle(true);
-        setAviso(null);
+        if (!control.signal.aborted) recibir(detalle);
       },
       (error: unknown) => {
-        if (control.signal.aborted) return;
-        if (error instanceof ErrorApi && error.estado === 404) return setRespuesta({ tipo: 'no_existe' });
-        setRespuesta({ tipo: 'fallo' });
-        setAviso({ clase: claseDeError(error), reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null });
+        if (!control.signal.aborted) fallar(error);
       },
     );
     return () => control.abort();
+    // `preguntar`, `recibir` y `fallar` sólo usan lo de estas dependencias, `setState` y la cuenta de cambios.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, idValido, servicio, intento]);
+
+  useReintentoSolo({ fallo: reintentandose ? aviso : null, pedir: preguntar, alLlegar: recibir, alRendirse: fallar });
 
   const reintentar = useCallback(() => {
     setAviso(null);
@@ -145,22 +175,6 @@ export function usePlatillo({ id, servicio, enMemoria = null, alLeerElMenu }: Op
     () => (porConfirmar ? alLeerElMenu?.(() => setLecturas((x) => ({ ...x, hubo: x.hubo + 1 }))) : undefined),
     [porConfirmar, alLeerElMenu],
   );
-
-  // «Lo intentamos de nuevo en cuanto vuelva» tiene que ser cierto.
-  const sinRed = aviso?.clase === 'sin_conexion';
-  useEffect(() => {
-    if (!sinRed) return;
-    const alVolverLaRed = () => reintentar();
-    const alVolverLaPestana = () => {
-      if (!document.hidden) reintentar();
-    };
-    window.addEventListener('online', alVolverLaRed);
-    document.addEventListener('visibilitychange', alVolverLaPestana);
-    return () => {
-      window.removeEventListener('online', alVolverLaRed);
-      document.removeEventListener('visibilitychange', alVolverLaPestana);
-    };
-  }, [sinRed, reintentar]);
 
   let estado: EstadoPlatillo;
   // Un id que no es un UUID no puede ser un platillo: el mismo 404, sin llamar a la API.
@@ -181,7 +195,7 @@ export function usePlatillo({ id, servicio, enMemoria = null, alLeerElMenu }: Op
       },
       dicho,
       confirmado: respuesta?.tipo === 'fallo',
-      // Si falla al releer no se avisa: nada de lo que se había dicho se quitó, y se pregunta otra vez con el siguiente menú.
+      // Si falla al releer no se avisa: nada de lo que se había dicho se quitó, y se vuelve a preguntar solo.
       aviso: huboDetalle ? null : aviso,
     };
   } else if (aviso) estado = { fase: 'error', ...aviso };
