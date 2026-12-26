@@ -54,7 +54,7 @@
  *      tras una acción que se perdió, la comanda se ve, desaparece un momento y vuelve, y suena una sola vez (dos tonos).
  *      La de la segunda vuelta es otra comanda, y también suena.
  *   R. en un teléfono táctil, escribir la nota para la cocina y tocar «Confirmar mi orden» sin nada en medio: el personal
- *      la lee en la comanda (T-4.97, AC-10.6). El toque no le quita el foco al campo, como en un iPhone.
+ *      la lee en la comanda (T-4.97, AC-10.6). El caso más duro: el toque no le quita el foco al campo.
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
@@ -808,8 +808,8 @@ async function main() {
       await campo.tap();
       await campo.fill(nota);
       const confirmar = hoja.getByRole('button', { name: /^Confirmar mi orden/ });
-      // En Safari de iPhone tocar un botón no le quita el foco al campo, así que no hay `blur`; Chromium sí lo da. Se
-      // cancela el `mousedown` para que los dos motores hagan lo de Safari, y se apunta dónde estaba el foco al tocar.
+      // El caso más duro: sin `blur` que guarde nada antes del toque (puede fallar o seguir en camino). Se cancela el
+      // `mousedown` para que el foco se quede en el campo, y se apunta dónde estaba al tocar.
       await confirmar.evaluate((boton) => {
         boton.addEventListener('mousedown', (e) => e.preventDefault(), true);
         boton.addEventListener('click', () => { window.__focoEnElCampo = document.activeElement?.tagName === 'INPUT'; }, true);
