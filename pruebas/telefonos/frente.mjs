@@ -8,9 +8,13 @@
  * - Los dos nombres son del mismo sitio, como en producción: `carta.test` y `panel.carta.test`.
  * - Anota cada petición (`peticiones`), con el cuerpo de las escrituras de la orden: es lo que el teléfono **mandó**, que
  *   no siempre es lo que se ve en su pantalla.
+ * - Con `google` (el proveedor simulado de `frontend/scripts/frente.mjs`) contesta también por las direcciones de Google
+ *   que usa el SDK de acceso. En un Mac el teléfono las busca por su nombre, en el 443 (`/etc/hosts`); Chrome de Android
+ *   recibe en `opciones` a dónde ir y la huella del certificado, sin apagar la verificación.
  * - `estado.cortado` corta la red, `estado.callado` se traga todo sin cerrar nada (el módem que se quedó sin internet).
  */
 import { execFileSync } from 'node:child_process';
+import { createHash, X509Certificate } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { createServer } from 'node:https';
@@ -21,6 +25,7 @@ export const HOST_CARTA = 'carta.test';
 export const HOST_PANEL = 'panel.carta.test';
 /** Fijo, porque entra en `DOMINIO` antes de que el frente exista. Fuera del rango de `puerto.mjs`. */
 export const PUERTO_FRENTE = 8443;
+export const DE_GOOGLE = ['identitytoolkit.googleapis.com', 'securetoken.googleapis.com', 'apis.google.com'];
 
 const openssl = (...args) => execFileSync('openssl', args, { stdio: 'ignore', timeout: 60_000, killSignal: 'SIGKILL' });
 
@@ -32,25 +37,33 @@ function autoridadDesechable(carpeta) {
   );
   writeFileSync(
     en('hoja.cnf'),
-    `basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:${HOST_CARTA},DNS:${HOST_PANEL},DNS:localhost,DNS:panel.localhost\n`,
+    `basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=${[HOST_CARTA, HOST_PANEL, ...DE_GOOGLE].map((n) => `DNS:${n}`).join(',')}\n`,
   );
   openssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '3', '-config', en('ca.cnf'), '-keyout', en('ca.key'), '-out', en('raiz.pem'));
   openssl('req', '-new', '-newkey', 'rsa:2048', '-nodes', '-subj', `/CN=${HOST_CARTA}`, '-keyout', en('hoja.key'), '-out', en('hoja.csr'));
   openssl('x509', '-req', '-in', en('hoja.csr'), '-CA', en('raiz.pem'), '-CAkey', en('ca.key'), '-CAcreateserial', '-days', '3', '-sha256', '-extfile', en('hoja.cnf'), '-out', en('hoja.pem'));
-  return { raiz: en('raiz.pem'), key: readFileSync(en('hoja.key')), cert: readFileSync(en('hoja.pem')) };
+  const cert = readFileSync(en('hoja.pem'));
+  const huella = createHash('sha256').update(new X509Certificate(cert).publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
+  return { raiz: en('raiz.pem'), key: readFileSync(en('hoja.key')), cert, huella };
 }
 
-export async function abrirFrente({ puerto = PUERTO_FRENTE } = {}) {
+export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}) {
   const carpeta = mkdtempSync(join(tmpdir(), 'carta-frente-telefonos-'));
   const borrar = () => rmSync(carpeta, { recursive: true, force: true });
   process.on('exit', borrar);
-  const { raiz, key, cert } = autoridadDesechable(carpeta);
+  const { raiz, key, cert, huella } = autoridadDesechable(carpeta);
 
   const estado = { destino: null, cortado: false, callado: false };
   const peticiones = [];
   const abiertas = new Set();
 
-  const servidor = createServer({ key, cert }, (peticion, salida) => {
+  const atender = (peticion, salida) => {
+    if (DE_GOOGLE.includes(String(peticion.headers.host))) {
+      if (!google) return salida.writeHead(503).end();
+      const partes = [];
+      peticion.on('data', (trozo) => partes.push(trozo));
+      return peticion.on('end', () => google.atender(peticion, salida, Buffer.concat(partes).toString('utf8')));
+    }
     if (estado.cortado) return peticion.socket.destroy();
     const trozos = [];
     const anotada = {
@@ -87,12 +100,18 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE } = {}) {
       const texto = Buffer.concat(trozos).toString('utf8');
       if (/\/orden\//.test(anotada.ruta)) anotada.cuerpo = texto || null;
     });
-    peticion.pipe(adentro);
-  });
-  await new Promise((listo, falla) => {
-    servidor.once('error', falla);
-    servidor.listen(puerto, '127.0.0.1', listo);
-  });
+    return peticion.pipe(adentro);
+  };
+  const servidores = [];
+  const escuchar = (en, donde) =>
+    new Promise((listo, falla) => {
+      const uno = createServer({ key, cert }, atender);
+      uno.once('error', falla);
+      uno.listen(en, donde, () => listo(servidores.push(uno)));
+    });
+  await escuchar(puerto, '127.0.0.1');
+  // macOS deja abrir el 443 sin ser administrador, pero sólo en todas las direcciones.
+  if (google && process.platform === 'darwin') await escuchar(443);
 
   return {
     raiz,
@@ -102,10 +121,18 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE } = {}) {
     panel: `https://${HOST_PANEL}:${puerto}`,
     dominio: `${HOST_CARTA}:${puerto}`,
     dominioPanel: `${HOST_PANEL}:${puerto}`,
+    google,
+    /** Para Chrome de Android: los nombres de aquí van al frente y el certificado se acepta sólo por su huella. */
+    opciones: [
+      `--host-resolver-rules=${[...[HOST_CARTA, HOST_PANEL].map((n) => `MAP ${n} 127.0.0.1`), ...DE_GOOGLE.map((n) => `MAP ${n} 127.0.0.1:${puerto}`)].join(',')}`,
+      `--ignore-certificate-errors-spki-list=${huella}`,
+    ],
     cortarLoAbierto: () => abiertas.forEach((salida) => salida.destroy()),
     cerrar: () => {
-      servidor.closeAllConnections();
-      servidor.close();
+      for (const uno of servidores) {
+        uno.closeAllConnections();
+        uno.close();
+      }
       process.off('exit', borrar);
       borrar();
     },

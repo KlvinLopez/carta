@@ -16,10 +16,14 @@ base_de_datos() {
   "$bin/createdb" -h localhost -U carta carta_test
 }
 producto() {
-  cd "$raiz"
+  # `CARTA_PRODUCTO` es otra copia de Carta (otra rama) que se prueba con estos mismos guiones.
+  cd "${CARTA_PRODUCTO:-$raiz}"
   uv sync --locked
   npm --prefix frontend ci --no-audit --no-fund
-  npm --prefix frontend run build
+  # La configuración pública de un proyecto de acceso que no existe: la dueña entra con el proveedor simulado.
+  VITE_FIREBASE_API_KEY=clave-falsa-de-guion VITE_FIREBASE_PROJECT_ID=carta-guion VITE_FIREBASE_APP_ID=1:1:web:guion \
+    VITE_FIREBASE_AUTH_DOMAIN="$(node --input-type=module -e "import('$PWD/frontend/scripts/google.mjs').then((m) => console.log(m.DOMINIO_DE_ACCESO))")" \
+    npm --prefix frontend run build
 }
 appium() {
   local en="$RUNNER_TEMP/appium-npm"
@@ -40,8 +44,21 @@ telefono() {
   xcrun simctl bootstatus "$udid"
 }
 
-echo "127.0.0.1 carta.test panel.carta.test" | sudo tee -a /etc/hosts > /dev/null
+echo "127.0.0.1 carta.test panel.carta.test identitytoolkit.googleapis.com securetoken.googleapis.com apis.google.com" | sudo tee -a /etc/hosts > /dev/null
+oido() {
+  # Una tarjeta de sonido que sólo existe en el sistema: lo que suena en el teléfono se puede grabar.
+  brew install --quiet ffmpeg
+  brew install --quiet --cask blackhole-2ch
+  brew install --quiet switchaudio-osx
+  sudo killall coreaudiod || true
+  timeout 60 bash -c 'until SwitchAudioSource -a | grep -q BlackHole; do sleep 1; done'
+  SwitchAudioSource -t output -s "BlackHole 2ch"
+  SwitchAudioSource -t input -s "BlackHole 2ch"
+  SwitchAudioSource -t system -s "BlackHole 2ch" || true
+  SwitchAudioSource -a
+}
 partes=(base_de_datos producto appium telefono)
+[ "${CARTA_CON_OIDO:-}" = 1 ] && partes+=(oido)
 pids=()
 for parte in "${partes[@]}"; do
   ( SECONDS=0; set -e; "$parte" > "$salida/preparar/$parte.log" 2>&1; echo "✓ $parte: ${SECONDS} s" ) &

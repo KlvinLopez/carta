@@ -6,6 +6,16 @@ const comillas = (texto) => `"${String(texto).replaceAll('\\', '\\\\').replaceAl
 export const boton = (texto) => `type == "XCUIElementTypeButton" AND label == ${comillas(texto)}`;
 export const botonQueEmpieza = (texto) => `type == "XCUIElementTypeButton" AND label BEGINSWITH ${comillas(texto)}`;
 export const textoQueDice = (texto) => `label CONTAINS ${comillas(texto)}`;
+/** Lo mismo que entiende `android.mjs`: `{ boton }`, `{ empieza }`, `{ campo }` o `{ texto }`; un predicado pasa tal cual. */
+export function predicado(que) {
+  if (typeof que === 'string') return que;
+  // Un enlace de la página también se toca: para VoiceOver es «enlace», no «botón».
+  const botonOEnlace = 'type IN {"XCUIElementTypeButton", "XCUIElementTypeLink"}';
+  if (que.boton) return `${botonOEnlace} AND label == ${comillas(que.boton)}`;
+  if (que.empieza) return `${botonOEnlace} AND label BEGINSWITH ${comillas(que.empieza)}`;
+  if (que.campo) return `type IN {"XCUIElementTypeTextField", "XCUIElementTypeSecureTextField", "XCUIElementTypeTextView"} AND label CONTAINS ${comillas(que.campo)}`;
+  return textoQueDice(que.texto);
+}
 const TECLADO = 'type == "XCUIElementTypeKeyboard"';
 
 export class Iphone {
@@ -34,11 +44,23 @@ export class Iphone {
     Object.assign(this, { sesion, udid, nombre });
   }
 
-  buscar(predicado, opciones) {
-    return this.sesion.hallar('-ios predicate string', predicado, opciones);
+  buscar(que, opciones) {
+    return this.sesion.hallar('-ios predicate string', predicado(que), opciones);
   }
-  async hay(predicado) {
-    return (await this.sesion.todos('-ios predicate string', predicado)).length > 0;
+  async hay(que) {
+    return (await this.sesion.todos('-ios predicate string', predicado(que))).length > 0;
+  }
+  textoEnLaPagina(texto, opciones) {
+    return this.buscar({ texto }, { que: `«${texto}»`, ...opciones });
+  }
+  mirar(funcion, ...args) {
+    return this.sesion.mirar(funcion, ...args);
+  }
+  captura(carpeta, nombre) {
+    return this.sesion.captura(carpeta, nombre);
+  }
+  async tecladoALaVista() {
+    return (await this.alturaDelTeclado()) !== null;
   }
   ventana() {
     return this.sesion.enNativo(() => this.sesion.orden('GET', '/window/rect'));
@@ -54,10 +76,10 @@ export class Iphone {
    * Toca el centro de un control. Si queda debajo del teclado o fuera de la pantalla, desliza como lo haría una persona,
    * dentro de lo que se ve, hasta tenerlo a la vista. Devuelve cuántas veces hubo que deslizar.
    */
-  async tocar(predicado, opciones) {
+  async tocar(que, opciones) {
     const { height: alto, width: ancho } = await this.ventana();
     for (let deslices = 0; ; deslices += 1) {
-      const elemento = await this.buscar(predicado, opciones);
+      const elemento = await this.buscar(que, opciones);
       const r = await this.sesion.rect(elemento);
       const y = r.y + r.height / 2;
       const techo = 70;
@@ -66,7 +88,7 @@ export class Iphone {
         await this.sesion.tocarEn(r.x + r.width / 2, y);
         return deslices;
       }
-      if (deslices === 8) throw new Error(`No se pudo traer a la vista: ${opciones?.que ?? predicado} (y=${Math.round(y)}, visible de ${techo} a ${Math.round(piso)}).`);
+      if (deslices === 8) throw new Error(`No se pudo traer a la vista: ${opciones?.que ?? predicado(que)} (y=${Math.round(y)}, visible de ${techo} a ${Math.round(piso)}).`);
       const paso = Math.min(Math.abs(y - (techo + piso) / 2), (piso - techo) * 0.6);
       const [desde, hasta] = y >= piso - 4 ? [piso - 30, piso - 30 - paso] : [techo + 30, techo + 30 + paso];
       await this.sesion.arrastrar(ancho / 2, desde, hasta);
@@ -84,6 +106,17 @@ export class Iphone {
       const r = await this.sesion.rect(elemento);
       await this.sesion.tocarEn(r.x + r.width / 2, r.y + r.height / 2, 40);
     }
+  }
+
+  /** Guarda el teclado como lo haría una persona: con el «OK» que Safari pone encima. */
+  async cerrarTeclado() {
+    await this.tocar('type == "XCUIElementTypeButton" AND (name == "Done" OR label IN {"Done", "OK", "Listo", "Aceptar", "listo"})', { plazo: 6000, que: 'el botón que guarda el teclado' });
+  }
+  fuente() {
+    return this.sesion.fuente();
+  }
+  cerrar() {
+    return this.sesion.cerrar();
   }
 
   /** Abre una dirección como quien toca un enlace fuera de Safari (el QR de la mesa). */

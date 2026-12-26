@@ -1,0 +1,211 @@
+#!/usr/bin/env node
+/**
+ * El teléfono del mesero (T-4.100; P1 partes B, D y F): Safari en el iPhone simulado (`UDID=…`) o Chrome en el Android.
+ * Autorizar el aparato, entrar con PIN, oír y ver cada comanda, bloquearlo y ponerse al día, quedarse sin internet y
+ * perder la autorización con la sesión abierta. El comensal y la dueña van por la API: aquí se mide el teléfono.
+ *
+ * `ROTO=1` es el control: el mismo guion con un build sin línea de avisos y con la alerta muda. Tiene que salir en rojo.
+ * `PASOS=comandas,bloqueo,…` corre sólo ésos; `VUELTAS`, cuántas veces cada uno.
+ */
+import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { comun, decir, esperar, esperarA, levantar, PRODUCTO, SALIDA, secreto } from './entorno.mjs';
+import { Oido } from './oido.mjs';
+import { abrirTelefono, EN_IPHONE, pasosDe } from './telefono.mjs';
+import { Vigia } from './vigia.mjs';
+
+const ROTO = process.env.ROTO === '1';
+const VUELTAS = Number(process.env.VUELTAS ?? '5');
+const PASOS = (process.env.PASOS ?? 'comandas,bloqueo,sin-internet,baja').split(',');
+const PERSONA = 'Marisol';
+
+function build() {
+  const dist = join(PRODUCTO, 'frontend', 'dist');
+  if (!ROTO) return dist;
+  const copia = join(SALIDA, 'dist-roto');
+  cpSync(dist, copia, { recursive: true });
+  let cambios = 0;
+  for (const nombre of readdirSync(join(copia, 'assets')).filter((n) => n.endsWith('.js'))) {
+    const archivo = join(copia, 'assets', nombre);
+    const antes = readFileSync(archivo, 'utf8');
+    const despues = antes.replaceAll('/api/v1/op/eventos', '/api/v1/op/eventos-rotos').replaceAll('[880,1175]', '[0,0]');
+    if (despues !== antes) cambios += 1;
+    writeFileSync(archivo, despues);
+  }
+  if (cambios === 0) throw new Error('El build ya no trae la línea ni los tonos donde estaban: el control no sirve.');
+  return copia;
+}
+
+const { frente, servidor, apagar } = await levantar({ dist: build() });
+if (ROTO) rmSync(join(SALIDA, 'dist-roto'), { recursive: true, force: true });
+let telefono;
+let vigia;
+let oido = null;
+const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
+const resultados = [];
+const comprobar = (nombre, bien, detalle = '') => {
+  resultados.push({ nombre, bien, detalle });
+  decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
+};
+const lista = (tiempos) => tiempos.map((t) => (t === null ? 'no' : `${(t / 1000).toFixed(2)} s`)).join(' · ');
+const enMenosDe = (tiempos, ms) => tiempos.length > 0 && tiempos.every((t) => t !== null && t <= ms);
+
+const codigoEnPantalla = () => telefono.mirar(() => /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/.exec(document.querySelector('[aria-label^="Código QR de "]')?.getAttribute('aria-label') ?? '')?.[0] ?? null);
+async function autorizar() {
+  if (!(await esperarA(async () => Boolean(await codigoEnPantalla().catch(() => null)), { plazo: 40_000, paso: 300 }))) throw new Error('El teléfono no enseña ningún código.');
+  await vigia.mirar();
+  const codigo = secreto(await codigoEnPantalla(), 'codigo-de-aparato');
+  const aparato = await servidor.aprobarAparato(codigo, 'Teléfono de prueba');
+  const en = Date.now();
+  return { aparato, tardo: await vigia.tardo('¿Quién eres\\?', en, { plazo: 20_000 }) };
+}
+async function entrarConPin() {
+  await telefono.tocar({ boton: `Entrar como ${PERSONA}` });
+  for (const d of comun.PIN_DESARROLLO) await telefono.tocar({ boton: d });
+  await telefono.tocar({ boton: 'Entrar' });
+  await telefono.buscar({ empieza: 'Mesa 1, ' });
+}
+
+try {
+  oido = await new Oido().empezar().catch((error) => (decir(`  (sin oído: ${error.message})`), null));
+  telefono = await paso('el navegador abierto', () => abrirTelefono(frente));
+  vigia = new Vigia(telefono);
+  await paso('abrir el enlace «Entrada del personal»', async () => {
+    await telefono.abrir(`${frente.carta}/staff/${comun.SLUG}`);
+    await esperarA(async () => Boolean(await codigoEnPantalla().catch(() => null)), { plazo: 40_000 });
+  });
+  await foto('codigo');
+  comprobar('sin autorizar se ve un código y ningún nombre', !(await telefono.hay({ boton: `Entrar como ${PERSONA}` })));
+  let { aparato, tardo } = await paso('la dueña lo aprueba y pasa solo a los nombres', autorizar);
+  const aprobaciones = [tardo];
+  await foto('nombres');
+  await paso('entrar con el PIN', entrarConPin);
+  await foto('mesas');
+
+  const otro = await comun.PersonalDeGuion.entrar(servidor, { persona: 'Lupita', aparato: 'El del guion' });
+  const mesas = servidor.mesas();
+  const platillo = servidor.sql(`select p.id from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${comun.SLUG}' and p.nombre = 'Guacamole de la casa'`);
+  await vigia.mirar();
+  decir(`  reloj del teléfono: ${Math.round(vigia.desfase)} ms de diferencia, ± ${vigia.duda} ms`);
+  const comensal = await comun.ComensalHttp.sentar(servidor, otro, mesas[0]);
+  /** Una ronda más en la mesa 1. Devuelve el momento en que el servidor la dio por enviada. */
+  const pedir = async () => {
+    await comensal.agregar(platillo);
+    await comensal.confirmar();
+    return Date.now();
+  };
+  const COMANDA = 'Mesa 1, Comanda lista';
+  /** Otro mesero la atiende y la sirve, para que la siguiente vuelva a empezar de cero. */
+  const servir = async () => {
+    for (const { id } of (await otro.http.pedir('GET', '/comandas')).datos.comandas) {
+      await otro.http.pedir('POST', `/comandas/${id}/atender`);
+      await otro.http.pedir('POST', `/comandas/${id}/servir`);
+    }
+    await vigia.tardo('Mesa 1, Atendida', Date.now(), { plazo: 20_000 });
+    await esperar(1200);
+  };
+
+  if (PASOS.includes('comandas')) {
+    decir('▶ Cada comanda se ve y suena');
+    if (oido) {
+      const en = Date.now();
+      await esperar(4000);
+      comprobar('sin comandas, silencio (el oído no inventa)', oido.entre(en).length === 0);
+    }
+    const vio = [];
+    const oyo = [];
+    for (let v = 1; v <= VUELTAS; v += 1) {
+      const en = await pedir();
+      vio.push(await vigia.tardo(COMANDA, en - 500));
+      await esperar(1500);
+      const campanas = oido?.entre(en - 500) ?? [];
+      if (oido) oyo.push(campanas.length === 1 ? Math.max(0, campanas[0].t - en) : null);
+      if (v === 1) await foto('comanda');
+      await servir();
+    }
+    comprobar('la comanda se ve en 1 segundo o menos', enMenosDe(vio.map((t) => (t === null ? null : Math.max(0, t - 500))), 1000), lista(vio.map((t) => (t === null ? null : Math.max(0, t - 500)))));
+    if (oido) comprobar('y suena una sola vez, en 1 segundo o menos', enMenosDe(oyo, 1000), lista(oyo));
+    else comprobar('suena', false, 'no hubo con qué oírlo');
+    await paso('atender y servir desde el teléfono', async () => {
+      await pedir();
+      await telefono.tocar({ empieza: COMANDA });
+      await telefono.tocar({ boton: 'Atender' });
+      await telefono.tocar({ boton: 'Servida' });
+      await telefono.tocar({ boton: '← Mesas' });
+      await telefono.buscar({ empieza: 'Mesa 1, Atendida' });
+    });
+  }
+
+  if (PASOS.includes('bloqueo')) {
+    decir('▶ Bloqueado mientras piden');
+    const alDia = [];
+    const segundos = [...Array(VUELTAS - 1).fill(20), Number(process.env.BLOQUEO_LARGO_S ?? '300')];
+    for (const [i, s] of segundos.entries()) {
+      await telefono.bloquear();
+      await esperar((s * 1000) / 2);
+      await pedir();
+      await esperar((s * 1000) / 2);
+      const en = Date.now();
+      await telefono.desbloquear();
+      const despierto = Date.now();
+      alDia.push(await vigia.tardo(COMANDA, en));
+      decir(`    ${s} s bloqueado; desbloquear tardó ${despierto - en} ms`);
+      if (i === segundos.length - 1) await foto('desbloqueado');
+      await servir();
+    }
+    comprobar(`tras el bloqueo (${segundos.join(', ')} s) está al día en 3 segundos o menos`, enMenosDe(alDia, 3000), lista(alDia));
+  }
+
+  if (PASOS.includes('sin-internet')) {
+    decir('▶ El wifi se queda sin internet');
+    const letrero = [];
+    const vuelta = [];
+    const suena = [];
+    for (let v = 1; v <= Math.min(VUELTAS, 3); v += 1) {
+      frente.estado.callado = true;
+      const corte = Date.now();
+      await pedir();
+      letrero.push(await vigia.tardo('Sin conexión\\. Reintentando', corte, { plazo: 80_000 }));
+      if (v === 1) await foto('sin-internet');
+      frente.estado.callado = false;
+      const en = Date.now();
+      vuelta.push(await vigia.tardo(COMANDA, en, { plazo: 80_000 }));
+      await esperar(1500);
+      const campanas = oido?.entre(en) ?? [];
+      suena.push(campanas.length === 1 ? campanas[0].t - en : null);
+      await servir();
+    }
+    comprobar('dice «Sin conexión. Reintentando…» en un minuto o menos', enMenosDe(letrero, 60_000), lista(letrero));
+    comprobar('al volver, la comanda aparece sola en unos 10 segundos', enMenosDe(vuelta, 15_000), lista(vuelta));
+    comprobar('y suena', enMenosDe(suena, 15_000), lista(suena));
+  }
+
+  if (PASOS.includes('baja')) {
+    decir('▶ Perder la autorización con la sesión abierta');
+    const saca = [];
+    for (let v = 1; v <= VUELTAS; v += 1) {
+      await vigia.mirar();
+      await aparato.baja();
+      const en = Date.now();
+      saca.push(await vigia.tardo('Código QR de ', en, { plazo: 30_000 }));
+      if (v === 1) await foto('dado-de-baja');
+      ({ aparato, tardo } = await autorizar());
+      aprobaciones.push(tardo);
+      await entrarConPin();
+    }
+    comprobar('dado de baja, vuelve solo a la pantalla del código', enMenosDe(saca, 10_000), lista(saca));
+  }
+  comprobar('aprobado, pasa solo a los nombres en 10 segundos o menos', enMenosDe(aprobaciones, 10_000), lista(aprobaciones));
+} catch (error) {
+  comprobar('el guion llegó al final', false, error.message);
+  decir(error.stack);
+} finally {
+  writeFileSync(join(SALIDA, 'mesero.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', roto: ROTO, resultados, pasos }, null, 1)));
+  await oido?.parar(join(SALIDA, 'bocina.wav')).catch?.(() => undefined);
+  await telefono?.cerrar().catch(() => undefined);
+  await apagar();
+}
+const mal = resultados.filter((r) => !r.bien);
+decir(`\n${resultados.length - mal.length} de ${resultados.length} comprobaciones bien.`);
+process.exit(mal.length ? 1 : 0);

@@ -1,0 +1,161 @@
+#!/usr/bin/env node
+/**
+ * Los avisos al teléfono de la dueña en Android (T-4.100; P22 parte C, AC-45.8): Chrome de verdad, el servicio de push de
+ * Google de verdad y Carta firmando con una llave de esta corrida. La dueña entra a su panel en el teléfono, activa los
+ * avisos y, desde otra computadora, se manda una de prueba con el teléfono en uso, bloqueado, con Chrome cerrado y dormido.
+ *
+ * `ROTO=1` es el control: el mismo guion con un worker que recibe el aviso y no lo enseña. Tiene que salir en rojo.
+ */
+import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { decir, esperar, levantar, PRODUCTO, SALIDA } from './entorno.mjs';
+import { entrarAlPanel } from './duena.mjs';
+import { abrirTelefono, pasosDe } from './telefono.mjs';
+
+const ROTO = process.env.ROTO === '1';
+const VUELTAS = Number(process.env.VUELTAS ?? '5');
+const PLAZO_MS = 60_000;
+
+/** El build de siempre o, para el control, uno cuyo worker no enseña nada. */
+function build() {
+  const dist = join(PRODUCTO, 'frontend', 'dist');
+  if (!ROTO) return dist;
+  const copia = join(SALIDA, 'dist-roto');
+  cpSync(dist, copia, { recursive: true });
+  const worker = join(copia, 'admin', 'avisos', 'sw.js');
+  const texto = readFileSync(worker, 'utf8');
+  if (!texto.includes('.showNotification(')) throw new Error('El worker ya no llama a showNotification: el control no sirve.');
+  writeFileSync(worker, texto.replaceAll('.showNotification(', '.getNotifications('));
+  return copia;
+}
+
+const { frente, servidor, duena, apagar } = await levantar({ duena: true, avisos: true, dist: build() });
+if (ROTO) rmSync(join(SALIDA, 'dist-roto'), { recursive: true, force: true });
+let telefono;
+const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
+const resultados = [];
+const comprobar = (nombre, bien, detalle = '') => {
+  resultados.push({ nombre, bien, detalle });
+  decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
+};
+
+/**
+ * Manda una de prueba desde «la computadora» y mide cuánto tarda en estar puesta en el teléfono. Cada una sustituye a la
+ * anterior (misma etiqueta), así que lo que se espera es que el sistema anote otra hora, no que haya un aviso cualquiera.
+ */
+async function mandar(rid, id) {
+  // El tope de pruebas por hora es del producto y aquí estorba: se vacía el contador entre envío y envío.
+  servidor.sql(`update intento_aviso set en = en - interval '2 hours'`);
+  const antes = await telefono.marcaDelAviso(/^Prueba/);
+  const r = await duena('POST', `/avisos/${rid}/telefonos/${id}/prueba`);
+  const en = Date.now();
+  if (r.estado !== 200 && r.estado !== 201) return { salio: `HTTP ${r.estado} ${r.datos?.error?.codigo ?? ''}`, ms: null };
+  while (Date.now() - en < PLAZO_MS) {
+    const ahora = await telefono.marcaDelAviso(/^Prueba/);
+    if (ahora && ahora !== antes) return { salio: r.datos.salio, ms: Date.now() - en };
+    await esperar(150);
+  }
+  return { salio: r.datos.salio, ms: null };
+}
+const enSegundos = (lista) => lista.map((r) => (r.ms === null ? 'no llegó' : `${(r.ms / 1000).toFixed(1)} s`)).join(' · ');
+
+try {
+  telefono = await paso('Chrome abierto', () => abrirTelefono(frente));
+  await paso('la dueña entra a su panel con el enlace de su correo', () => entrarAlPanel(telefono, frente));
+  await foto('panel');
+  const rid = servidor.sql(`select id from restaurante where slug = 'la-ceiba'`);
+
+  await paso('Ajustes → Avisos → «Activar en este teléfono» → Permitir', async () => {
+    await telefono.abrir(`${frente.panel}/admin/ajustes#avisos`);
+    await telefono.tocar({ boton: 'Activar en este teléfono' }, { plazo: 40_000 });
+    // Primero pregunta Chrome y, desde Android 13, después pregunta el sistema.
+    for (let vez = 0; vez < 2; vez += 1) {
+      const permitir = await telefono.verEnPantalla((n) => /^(Permitir|Allow)$/i.test(n.texto) && !/WebView/.test(n.clase), { plazo: vez ? 5000 : 15_000, que: '«Permitir»' }).catch((e) => (vez ? null : Promise.reject(e)));
+      if (!permitir) break;
+      if (vez === 0) await foto('permiso');
+      await telefono.tocarEn((permitir.x1 + permitir.x2) / 2, (permitir.y1 + permitir.y2) / 2);
+      await esperar(1200);
+    }
+  });
+  const activado = await paso('el teléfono confirma', () =>
+    telefono.textoEnLaPagina('Activado. Este teléfono ya recibe tus avisos.', { plazo: 60_000 }).then(() => true, () => false),
+  );
+  await foto('activado');
+  comprobar('el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse', activado, activado ? '' : await telefono.mirar(() => document.querySelector('#avisos')?.innerText ?? 'sin sección'));
+
+  const { datos } = await duena('GET', '/avisos');
+  const mio = datos.telefonos?.[0];
+  if (!mio) throw new Error('El teléfono no quedó en la lista: no hay a quién mandarle.');
+
+  const rondas = {};
+  rondas['en uso'] = [];
+  for (let v = 0; v < VUELTAS; v += 1) rondas['en uso'].push(await mandar(rid, mio.id));
+  await telefono.orden('cmd statusbar expand-notifications');
+  await esperar(1200);
+  await foto('cortina');
+  await telefono.orden('cmd statusbar collapse');
+
+  await telefono.bloquear();
+  await esperar(1500);
+  rondas.bloqueado = [];
+  for (let v = 0; v < VUELTAS; v += 1) {
+    rondas.bloqueado.push(await mandar(rid, mio.id));
+    await esperar(500);
+  }
+  await telefono.orden('input keyevent 224');
+  await esperar(1500);
+  await foto('bloqueado-con-aviso');
+
+  await telefono.desbloquear();
+  await paso('cerrar Chrome desde las apps recientes', async () => {
+    await telefono.orden('input keyevent 3');
+    await telefono.orden('input keyevent 187');
+    await esperar(1500);
+    await foto('recientes');
+    const { ancho, alto } = await telefono.medidas();
+    await telefono.orden(`input swipe ${ancho / 2} ${Math.round(alto * 0.5)} ${ancho / 2} ${Math.round(alto * 0.05)} 200`);
+    await esperar(1200);
+    await telefono.orden('input keyevent 3');
+  });
+  const sigue = (await telefono.orden('dumpsys activity recents')).includes('com.android.chrome/');
+  comprobar('Chrome ya no está entre las apps recientes', !sigue);
+  await telefono.bloquear();
+  rondas['Chrome cerrado y bloqueado'] = [];
+  for (let v = 0; v < VUELTAS; v += 1) rondas['Chrome cerrado y bloqueado'].push(await mandar(rid, mio.id));
+
+  // Lo que pasa tras un rato quieto: Android lo duerme (Doze). Aquí se le ordena, en vez de esperar media hora.
+  await telefono.orden('dumpsys battery unplug');
+  const dormido = await telefono.orden('dumpsys deviceidle force-idle deep');
+  decir(`  Doze: ${dormido.trim()}`);
+  rondas.dormido = [];
+  for (let v = 0; v < VUELTAS; v += 1) {
+    await telefono.orden('dumpsys deviceidle force-idle deep');
+    rondas.dormido.push({ ...(await mandar(rid, mio.id)), estado: (await telefono.orden('dumpsys deviceidle get deep')).trim() });
+  }
+  await telefono.orden('dumpsys deviceidle unforce; dumpsys battery reset');
+  for (const [nombre, lista] of Object.entries(rondas)) comprobar(`${nombre}: llega en menos de un minuto`, lista.every((r) => r.ms !== null), enSegundos(lista));
+
+  await telefono.desbloquear();
+  await paso('«Salir» en el panel lo quita de la lista', async () => {
+    await telefono.abrir(`${frente.panel}/admin/ajustes`);
+    await telefono.tocar({ boton: 'Salir' }, { plazo: 40_000 });
+    await esperar(3000);
+  });
+  await foto('salio');
+  const despues = (await duena('GET', '/avisos')).datos.telefonos;
+  comprobar('tras «Salir» ese teléfono ya no está en la lista', despues.length === 0, `${despues.length} en la lista`);
+  writeFileSync(join(SALIDA, 'avisos.json'), JSON.stringify({ rondas }, null, 1));
+} catch (error) {
+  comprobar('el guion llegó al final', false, error.message);
+  decir(error.stack);
+  await foto('fallo-final').catch(() => undefined);
+} finally {
+  writeFileSync(join(SALIDA, 'avisos-resultados.json'), JSON.stringify({ roto: ROTO, resultados, pasos }, null, 1));
+  await telefono?.cerrar().catch(() => undefined);
+  await apagar();
+}
+
+const mal = resultados.filter((r) => !r.bien);
+decir(`\n${resultados.length - mal.length} de ${resultados.length} comprobaciones bien.`);
+process.exit(mal.length ? 1 : 0);
