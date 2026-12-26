@@ -20,16 +20,14 @@ from sqlalchemy.pool import NullPool
 
 # Tres comensales por mesa y diez mesas por restaurante. `uno`: la primera hora de la primera noche, todos
 # en el mismo estado. `dos`: la mitad de las mesas ya se cerró, pagada. `historial`: dieciocho mesas
-# vivas como mucho, dos libres y lo demás de otras noches, con todos los estados. Con `replica` no corren
-# los disparadores.
+# vivas como mucho, dos libres y lo demás de otras noches, con todos los estados. Los disparadores corren: una
+# orden se confirma después de tener sus ítems (INV-3).
 SIEMBRA = """
-SET session_replication_role = replica;
 CREATE TEMP TABLE s AS
   SELECT gen_random_uuid() AS id, k, {viva} AS viva, {lugar} AS puesto FROM generate_series(0, {sesiones} - 1) k;
 CREATE TEMP TABLE r AS SELECT gen_random_uuid() AS id, n FROM generate_series(0, {restaurantes} - 1) n;
 INSERT INTO restaurante (id, nombre, slug, variante_entrada)
   SELECT id, 'La nueva ' || n, 'la-nueva-' || n, 'comoda' FROM r;
-INSERT INTO ajuste_restaurante (restaurante_id) SELECT id FROM r;
 INSERT INTO usuario (firebase_uid, provider, nombre_display)
   SELECT 'uid-' || n, 'google', 'Dueño ' || n FROM r;
 INSERT INTO operador_restaurante (usuario_id, restaurante_id, rol)
@@ -62,22 +60,13 @@ CREATE TEMP TABLE o AS
   SELECT gen_random_uuid() AS id, sesion_id, c.id AS miembro_id, viva, k, e.estado
   FROM c, LATERAL (SELECT CASE WHEN viva THEN {orden_viva} ELSE 'enviada' END
                    UNION ALL SELECT 'enviada' WHERE viva AND {con_ronda}) e (estado);
-INSERT INTO orden_personal (id, sesion_id, miembro_id, estado, bloqueada, total, confirmada_en)
-  SELECT id, sesion_id, miembro_id, estado, estado <> 'armando', 120,
-         CASE WHEN estado <> 'armando' THEN now() END FROM o ORDER BY k DESC;
 CREATE TEMP TABLE i AS
   SELECT gen_random_uuid() AS id, o.id AS orden_id, o.sesion_id, o.miembro_id, p.id AS platillo_id, k,
-         {cancelado} AS cancelado
+         {cancelado} AS cancelado, op.usuario_id AS dueno
   FROM o CROSS JOIN generate_series(1, 2) n JOIN sesion_grupal g ON g.id = o.sesion_id
+  JOIN operador_restaurante op USING (restaurante_id)
   JOIN platillo p ON p.restaurante_id = g.restaurante_id AND p.nombre = 'Platillo ' || (1 + (k * 2 + n) % 20);
-INSERT INTO item_orden (id, orden_id, platillo_id, cantidad, precio_unitario, subtotal,
-                        pedido_por_miembro_id, estado, cancelado_en)
-  SELECT id, orden_id, platillo_id, 1, 60, 60, miembro_id,
-         CASE WHEN cancelado THEN 'cancelado_personal' ELSE 'vigente' END, CASE WHEN cancelado THEN now() END
-  FROM i ORDER BY k DESC;
-INSERT INTO reparto_cargo (item_id, sesion_id, miembro_id)
-  SELECT id, sesion_id, miembro_id FROM i ORDER BY k DESC;
-INSERT INTO comanda (restaurante_id, mesa_id, sesion_id, estado, creada_en, atendida_en, servida_en)
+{ordenes}INSERT INTO comanda (restaurante_id, mesa_id, sesion_id, estado, creada_en, atendida_en, servida_en)
   SELECT g.restaurante_id, g.mesa_id, g.id, e.estado, g.inicio,
          CASE WHEN e.estado <> 'abierta' THEN g.inicio + interval '1 min' END,
          CASE WHEN e.estado = 'servida' THEN g.inicio + interval '2 min' END
@@ -99,7 +88,24 @@ INSERT INTO llave_mesa (restaurante_id, mesa_id, sesion_id, dada_por, usuario_id
          CASE WHEN NOT viva THEN g.fin END
   FROM s JOIN sesion_grupal g USING (id) JOIN operador_restaurante op USING (restaurante_id),
        (VALUES ('operador'), ('comensal')) d (por) ORDER BY k DESC;
-RESET session_replication_role;
+"""
+
+# Las que ya se enviaron y después las vivas: una persona arma una sola a la vez, y una orden no admite
+# ítems una vez confirmada (INV-3).
+# Un ítem nace vigente y se cancela después, con su autor.
+ORDENES = """
+INSERT INTO orden_personal (id, sesion_id, miembro_id, estado, bloqueada, total)
+  SELECT id, sesion_id, miembro_id, 'armando', false, 120 FROM o WHERE {cuales} ORDER BY k DESC;
+INSERT INTO item_orden (id, orden_id, platillo_id, cantidad, precio_unitario, subtotal,
+                        pedido_por_miembro_id)
+  SELECT i.id, orden_id, platillo_id, 1, 60, 60, i.miembro_id
+  FROM i JOIN o ON o.id = i.orden_id WHERE {cuales} ORDER BY i.k DESC;
+INSERT INTO reparto_cargo (item_id, sesion_id, miembro_id)
+  SELECT i.id, i.sesion_id, i.miembro_id FROM i JOIN o ON o.id = i.orden_id WHERE {cuales} ORDER BY i.k DESC;
+UPDATE orden_personal p SET estado = o.estado, bloqueada = true, confirmada_en = now()
+  FROM o WHERE o.id = p.id AND o.estado <> 'armando' AND {cuales};
+UPDATE item_orden p SET estado = 'cancelado_personal', cancelado_en = now(), cancelado_por_usuario_id = i.dueno
+  FROM i JOIN o ON o.id = i.orden_id WHERE i.id = p.id AND cancelado AND o.estado = 'enviada' AND {cuales};
 """
 
 
@@ -125,6 +131,9 @@ def siembra(comensales: int, mezcla: str) -> str:
         estado=estado,
         orden_viva=orden_viva,
         con_ronda=con_ronda,
+        ordenes="".join(
+            ORDENES.format(cuales=c) for c in ("o.estado = 'enviada'", "o.estado <> 'enviada'")
+        ),
         sesiones=sesiones,
         restaurantes=max(2, -(-mesas // 10)),  # siempre con otro restaurante al lado
         cancelado="k % 15 = 0 AND n = 1" if mezcla == "historial" else "false",
@@ -138,6 +147,11 @@ async def preparar(url: str | URL, comensales: int, mezcla: str) -> None:
     async with motor.connect() as c:
         cruda: Any = (await c.get_raw_connection()).driver_connection
         await cruda.execute(siembra(comensales, mezcla))
+        for tabla in (
+            "orden_personal",
+            "item_orden",
+        ):  # sin las filas de antes de confirmar y cancelar
+            await cruda.execute(f"VACUUM FULL {tabla}")
         for (tabla,) in await cruda.fetch(
             "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
         ):

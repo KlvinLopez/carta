@@ -172,11 +172,9 @@ def del_codigo(raiz: Path = RAIZ) -> list[Sitio]:
 # Lo que se queda como parámetro
 # ---------------------------------------------------------------------------
 
-_UNA_FILA = "busca una fila por su id: lee las mismas de las dos formas"
-_UNA_MESA = "lee lo de una mesa por su sesión: lee las mismas filas de las dos formas"
-_UNA_PERSONA = (
-    "deja `uq_orden_viva_por_miembro`, pero lee las órdenes de una persona: una o dos filas más"
-)
+_UNA_FILA = "busca por un id: lee las mismas filas de las dos formas"
+_UNA_MESA = "lee lo de una sola mesa, por su sesión: unas cuantas filas de las dos formas"
+_UNA_PERSONA = "deja `uq_orden_viva_por_miembro`, pero lee las órdenes de una persona: una fila más"
 _POR_LA_MESA = "deja `uq_sesion_viva_por_mesa`, pero entra por el id: lee las mismas filas"
 _DUENOS = "los dueños de un restaurante: unas cuantas filas, y `ROLES_DUENO` se lee en cada llamada"
 
@@ -202,7 +200,7 @@ SE_QUEDAN: dict[tuple[str, str, str, str], tuple[int, str]] = {
     ),
     ("comanda", "comandas_pendientes", "SesionGrupal.estado", "IN"): (
         1,
-        "las llamadas sin atender: conserva su índice; con la base chica lee de más y no llega a 1 ms",
+        "las llamadas sin atender: su índice parcial no nombra estados; con la base chica lee de más y no llega a 1 ms",
     ),
     ("comanda", "detalle_de_mesa", "MiembroSesion.estado", "!="): (1, _UNA_MESA),
     ("orden", "bloquear_para_pedir", "SesionGrupal.estado", "IN"): (1, _UNA_FILA),
