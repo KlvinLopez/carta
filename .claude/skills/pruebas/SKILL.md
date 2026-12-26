@@ -376,7 +376,7 @@ Safari de iOS y Chrome de Android de verdad, en las máquinas de GitHub, contra 
 - **Un defecto del teléfono se busca también en Chromium antes de culpar a Safari:** con la misma medida en una página que no es de Carta, la diferencia entre las dos es la causa.
 - **Un resultado de una sola corrida no se cuenta como regla.** «5 de 5» con Chrome sin restricciones fue 3 de 5 en la siguiente. Se dice cuántas y de cuántas corridas.
 - **Un control en rojo sirve si cayó por lo que se rompió**, no porque el guion se atoró antes. `cae`, en `matriz.mjs`, dice qué comprobación tiene que salir en rojo; sin eso, cinco controles habían pasado en verde sin probar nada.
-- **Un guion de Node que le habla directo a uvicorn no reutiliza conexiones** (`http.globalAgent` con `keepAlive: false`, en `entorno.mjs`): uvicorn cierra la que lleva 5 s sin uso, y si Node la toma en ese instante el guion cae con «socket hang up». Medido: 15 de 250 antes, 0 de 250 después.
+- **Un guion de Node que le habla directo a uvicorn no reutiliza conexiones** (`http.globalAgent` con `keepAlive: false`, en `entorno.mjs`): uvicorn cierra la que lleva 5 s sin uso, y si Node la toma en ese instante el guion cae con «socket hang up». Medido: 15 de 250 antes, 0 de 250 después. `frontend/scripts/comun.mjs` hace lo mismo desde el PR 246.
 - **Lo publicado lo ve cualquiera:** el registro de Appium copia cada dirección que se abre, con su código. Todo artefacto nuevo pasa por `limpiar.mjs`.
 
 ## Al quitar una ruta de `contrato.py` (trampas de T-3.3)
