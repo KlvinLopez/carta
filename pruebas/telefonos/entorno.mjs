@@ -28,7 +28,7 @@ export const { decir, limpio, esperar, esperarA, secreto } = comun;
  * - `duena`: con el proveedor de acceso simulado, para que la dueña entre a su panel **en el teléfono** con un enlace.
  * - `avisos`: con el mensajero de verdad y una llave que nace y muere en esta corrida (`servidor_con_avisos.py`).
  */
-export async function levantar({ entorno = {}, dist, duena = false, avisos = false } = {}) {
+export async function levantar({ entorno = {}, dist = process.env.CARTA_DIST, duena = false, avisos = false } = {}) {
   const token = duena ? acceso.tokenDeDuena() : secreto(randomBytes(32).toString('hex'), 'token');
   const frente = await abrirFrente({ google: duena ? acceso.proveedor({ token, uid: 'duena', dominios: [HOST_PANEL] }) : null });
   const suyo = {

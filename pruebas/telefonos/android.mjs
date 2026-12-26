@@ -17,6 +17,7 @@ const CHROME = 'com.android.chrome';
 
 /** Encuentra un control por lo que dice en voz alta (nombre accesible), dentro de la página. Se manda como texto por CDP. */
 const donde = (que) => {
+  if (que.texto) return document.body.innerText.replace(/\s+/g, ' ').includes(que.texto) ? { x: 0, y: 0 } : null;
   const nombre = (e) => (e.getAttribute('aria-label') ?? [...(e.labels ?? [])].map((l) => l.textContent).join(' ') ?? '').trim() || e.textContent.trim();
   const texto = (e) => nombre(e).replace(/\s+/g, ' ');
   const roles = { boton: 'button, a[href], [role="button"]', campo: 'input, textarea' };

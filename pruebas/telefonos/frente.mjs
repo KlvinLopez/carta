@@ -24,7 +24,7 @@ import { join } from 'node:path';
 export const HOST_CARTA = 'carta.test';
 export const HOST_PANEL = 'panel.carta.test';
 /** Fijo, porque entra en `DOMINIO` antes de que el frente exista. Fuera del rango de `puerto.mjs`. */
-export const PUERTO_FRENTE = 8443;
+export const PUERTO_FRENTE = Number(process.env.PUERTO_FRENTE ?? '8443');
 export const DE_GOOGLE = ['identitytoolkit.googleapis.com', 'securetoken.googleapis.com', 'apis.google.com'];
 
 const openssl = (...args) => execFileSync('openssl', args, { stdio: 'ignore', timeout: 60_000, killSignal: 'SIGKILL' });

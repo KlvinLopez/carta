@@ -3,6 +3,7 @@
  * (`abrir`, `tocar({ boton | empieza | campo })`, `teclear`, `mirar`, `captura`…), así que un guion sirve para los dos.
  */
 import { Android } from './android.mjs';
+import { Ensayo } from './ensayo.mjs';
 import { decir, esperar } from './entorno.mjs';
 import { Iphone } from './ios.mjs';
 import { PUERTO_FRENTE } from './frente.mjs';
@@ -16,6 +17,7 @@ export async function abrirTelefono(frente, { udid = process.env.UDID, ...opcion
     confiarEn(udid, frente.raiz);
     return Iphone.abrir({ udid, wda: process.env.WDA, ...opciones });
   }
+  if (process.env.ENSAYO) return Ensayo.abrir({ opciones: frente.opciones, ...opciones });
   const android = await Android.conectar();
   await android.adb('reverse', `tcp:${PUERTO_FRENTE}`, `tcp:${PUERTO_FRENTE}`);
   decir(`  Chrome ${await android.prepararChrome({ opciones: frente.opciones })}`);

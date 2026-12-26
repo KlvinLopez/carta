@@ -49,7 +49,7 @@ try {
 
   await paso('3 · Ajustes → copiar «Entrada del personal»', async () => {
     await telefono.abrir(`${frente.panel}/admin/ajustes`);
-    await telefono.tocar({ empieza: 'Copiar' }, { plazo: 40_000 });
+    await telefono.tocar({ boton: 'Copiar entrada del personal' }, { plazo: 40_000 });
     await telefono.buscar({ empieza: 'Copiado' }, { plazo: 2500 }); // el botón lo dice 2.5 s
   });
   comprobar('el panel dice que se copió', true);

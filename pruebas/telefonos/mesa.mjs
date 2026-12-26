@@ -35,8 +35,11 @@ try {
   const mesas = servidor.mesas();
   const mesa = mesas[0];
   const platillo = servidor.sql(`select p.id from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${comun.SLUG}' and p.nombre = '${PLATILLO}'`);
-  const cual = servidor.sql(`select p.nombre from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${comun.SLUG}' and p.activo and p.disponible and p.nombre <> '${PLATILLO}' order by p.nombre limit 1`);
-  const otroPlatillo = servidor.sql(`select p.id from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${comun.SLUG}' and p.nombre = '${cual.replaceAll("'", "''")}'`);
+  // Cinco distintos: cada uno que agrega otro es un renglón nuevo en su orden, y así se sabe cuál se vio llegar.
+  const cinco = servidor
+    .sql(`select p.id || '|' || p.nombre from platillo p join categoria_menu c on c.id = p.categoria_id join restaurante r on r.id = p.restaurante_id where r.slug = '${comun.SLUG}' and p.activo and p.disponible and c.activa and p.nombre <> '${PLATILLO}' order by p.nombre limit 5`)
+    .split('\n')
+    .map((l) => l.split('|'));
 
   // Los dos a la vez: cada uno con su sesión de Appium.
   [comensal, mesero] = await enComensal.paso('los dos teléfonos con Safari abierto', () =>
@@ -50,7 +53,7 @@ try {
     const leer = () => mesero.mirar(() => /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/.exec(document.querySelector('[aria-label^="Código QR de "]')?.getAttribute('aria-label') ?? '')?.[0] ?? null).catch(() => null);
     let codigo = null;
     await esperarA(async () => Boolean((codigo = await leer())), { plazo: 60_000 });
-    await mesero.cerrarConsejo();
+    await mesero.cerrarConsejo?.();
     await servidor.aprobarAparato(secreto(codigo, 'codigo-de-aparato'), 'iPhone de prueba');
     await mesero.tocar({ boton: 'Entrar como Marisol' }, { plazo: 30_000 });
     for (const d of comun.PIN_DESARROLLO) await mesero.tocar({ boton: d });
@@ -79,6 +82,11 @@ try {
   });
   const lupita = await comun.PersonalDeGuion.entrar(servidor, { persona: 'Lupita', aparato: 'El del guion' });
   const otros = [await comun.ComensalHttp.sentar(servidor, lupita, mesa), await comun.ComensalHttp.sentar(servidor, lupita, mesa)];
+  await enComensal.paso('el comensal contesta «Está bien» por cada uno que entró', async () => {
+    await comensal.tocar({ boton: 'Está bien' });
+    await esperar(800);
+    await comensal.tocar({ boton: 'Está bien' });
+  });
   await enMesero.paso('el mesero vuelve a la lista', async () => {
     await mesero.tocar({ boton: 'Listo' });
     await mesero.tocar({ boton: '← Mesas' });
@@ -98,15 +106,15 @@ try {
     if (ronda === 1) {
       await comensal.tocar({ empieza: 'Mi orden' });
       await esperar(800);
+      await enComensal.foto('mi-orden');
       const alias = (await otros[0].http.pedir('GET', '/sesion')).datos;
       const quien = alias.miembros.find((m) => m.id === alias.yo).alias;
       await comensal.tocar({ boton: `Ver la orden de ${quien}` });
       await veComensal.mirar();
-      for (let v = 0; v < 5; v += 1) {
+      for (const [id, nombre] of cinco) {
         const en = Date.now();
-        await otros[0].agregar(v % 2 ? platillo : otroPlatillo);
-        const pide = v % 2 ? PLATILLO : cual;
-        veElPlatillo.push(await veComensal.tardo(`${Math.floor(v / 2) + 1} × ${pide.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, en));
+        await otros[0].agregar(id);
+        veElPlatillo.push(await veComensal.tardo(`1 × ${nombre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, en));
         await esperar(700);
       }
       await enComensal.foto('comensal-orden-del-otro');

@@ -20,7 +20,7 @@ const TECLADO = 'type == "XCUIElementTypeKeyboard"';
 
 export class Iphone {
   static async abrir({ udid, nombre = 'iphone', wda, appium = 'http://127.0.0.1:4723', idioma = {}, extra = {} }) {
-    const sesion = await Sesion.abrir(appium, {
+    const pedir = () => Sesion.abrir(appium, {
       platformName: 'iOS',
       browserName: 'Safari',
       'appium:automationName': 'XCUITest',
@@ -39,7 +39,16 @@ export class Iphone {
       ...idioma,
       ...extra,
     });
-    return new Iphone(sesion, udid, nombre);
+    // Un simulador recién encendido, en una máquina de tres núcleos, a veces no abre Safari a tiempo: se vuelve a pedir.
+    for (let vez = 1; ; vez += 1) {
+      try {
+        return new Iphone(await pedir(), udid, nombre);
+      } catch (error) {
+        if (vez === 3) throw error;
+        console.log(`    (Safari no abrió a la ${vez}.ª: ${error.message.slice(0, 160)}…)`);
+        await esperar(5000);
+      }
+    }
   }
 
   constructor(sesion, udid, nombre) {
@@ -74,6 +83,18 @@ export class Iphone {
     return teclado ? (await this.sesion.rect(teclado)).y : null;
   }
 
+  /** Dónde está un control cuando deja de moverse: una hoja o un menú que sube recibe el toque en otro renglón. */
+  async quieto(que, opciones) {
+    let antes = null;
+    for (let vez = 0; ; vez += 1) {
+      const r = await this.sesion.rect(await this.buscar(que, opciones)).catch((e) => (vez < 12 ? null : Promise.reject(e)));
+      if (r && antes && Math.abs(r.x - antes.x) < 1 && Math.abs(r.y - antes.y) < 1) return r;
+      if (vez === 20) throw new Error(`No se queda quieto: ${opciones?.que ?? predicado(que)}`);
+      antes = r;
+      await esperar(120);
+    }
+  }
+
   /**
    * Toca el centro de un control. Si queda debajo del teclado o fuera de la pantalla, desliza como lo haría una persona,
    * dentro de lo que se ve, hasta tenerlo a la vista. Devuelve cuántas veces hubo que deslizar.
@@ -81,8 +102,7 @@ export class Iphone {
   async tocar(que, opciones) {
     const { height: alto, width: ancho } = await this.ventana();
     for (let deslices = 0; ; deslices += 1) {
-      const elemento = await this.buscar(que, opciones);
-      const r = await this.sesion.rect(elemento);
+      const r = await this.quieto(que, opciones);
       const y = r.y + r.height / 2;
       const techo = 70;
       const piso = (await this.alturaDelTeclado()) ?? alto - 90; // la barra de Safari flota sobre la página
@@ -100,8 +120,7 @@ export class Iphone {
 
   /** Toca un control del sistema (la barra de Safari, un menú, un permiso) donde está, sin deslizar la página. */
   async tocarBarra(que, opciones) {
-    const elemento = await this.buscar(que, { plazo: 12_000, ...opciones });
-    const r = await this.sesion.rect(elemento);
+    const r = await this.quieto(que, { plazo: 12_000, ...opciones });
     await this.sesion.tocarEn(r.x + r.width / 2, r.y + r.height / 2);
   }
   /** El botón de un lado y volver a abrirlo. El simulador no pide cara ni código. */

@@ -96,8 +96,9 @@ try {
       `select coalesce(i.notas, '') from comanda c join comanda_orden co on co.comanda_id = c.id join item_orden i on i.orden_id = co.orden_id where c.secuencia = ${ronda}`,
     );
     const piso = (await mesero.http.pedir('GET', '/comandas')).datos;
-    const vista = JSON.stringify(piso).includes(nota);
-    const llego = enLaBase === nota && vista;
+    // El teclado del teléfono pone mayúscula al empezar: lo que cuenta es que sea la misma nota.
+    const vista = JSON.stringify(piso).toLowerCase().includes(nota);
+    const llego = enLaBase.toLowerCase() === nota && vista;
     resultados.push({ ronda, cierra, nota, escrito, tecladoAlTocar, enLaBase, laVeElMesero: vista, llego, deslices, sucesos, mandado });
     decir(`  ${llego ? '✓' : '✗'} se escribió «${escrito}»; en la comanda: «${enLaBase || '(sin nota)'}»; el mesero ${vista ? 'la ve' : 'NO la ve'}; teclado al tocar: ${tecladoAlTocar ? 'abierto' : 'cerrado'}`);
     for (const s of sucesos) decir(`      ${s}`);

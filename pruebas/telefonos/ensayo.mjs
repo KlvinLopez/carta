@@ -1,0 +1,67 @@
+/**
+ * Un teléfono de mentira para ensayar un guion aquí, sin emulador (T-4.100): el Chromium de Playwright con la misma
+ * interfaz que el Android. Encuentra en segundos los errores **del guion** (un botón que ya no se llama así, un paso
+ * fuera de orden) antes de gastar diez minutos de una máquina. **No prueba nada de un teléfono:** no hay teclado,
+ * bloqueo, avisos, cámara ni Safari.
+ *
+ *     ENSAYO=1 node pruebas/telefonos/nota.mjs
+ */
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+
+import { Android } from './android.mjs';
+
+export class Ensayo extends Android {
+  static async abrir({ opciones = [], nombre = 'ensayo' } = {}) {
+    const { chromium } = createRequire(import.meta.url)('playwright');
+    const uno = new Ensayo('ninguna', nombre, 0);
+    // Sin las variables del proxy: en la nube, el navegador iría por él aunque se le diga que no.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([n]) => !/proxy/i.test(n)));
+    uno.navegador = await chromium.launch({ env, args: ['--no-proxy-server', ...opciones] });
+    const contexto = await uno.navegador.newContext({ viewport: { width: 412, height: 800 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, locale: 'es-MX', timezoneId: 'America/Mexico_City', permissions: ['clipboard-read', 'clipboard-write'] });
+    uno.pagina = await contexto.newPage();
+    return uno;
+  }
+  abrir(url) {
+    return this.pagina.goto(url, { waitUntil: 'commit' });
+  }
+  mirar(funcion, ...args) {
+    return this.pagina.evaluate(`(${funcion})(...${JSON.stringify(args)})`);
+  }
+  async tocarEn(x, y) {
+    await this.pagina.touchscreen.tap(x / 2, y / 2);
+  }
+  /** Lo único que `tocar` le pide a `adb` es deslizar. */
+  async orden(texto) {
+    const [, , , y1, , y2] = texto.split(' ');
+    if (!texto.startsWith('input swipe')) throw new Error(`El ensayo no sabe hacer «${texto}».`);
+    await this.pagina.mouse.move(206, Number(y1) / 2);
+    await this.pagina.mouse.wheel(0, (Number(y1) - Number(y2)) / 2);
+  }
+  async inicioDeLaPagina() {
+    return { x: 0, y: 0 };
+  }
+  tecladoALaVista() {
+    return this.mirar(() => /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? ''));
+  }
+  async teclear(texto) {
+    if (!(await this.tecladoALaVista())) throw new Error('No hay ningún campo con el cursor: nadie podría escribir.');
+    await this.pagina.keyboard.type(texto, { delay: 20 });
+  }
+  cerrarTeclado() {
+    return this.mirar(() => document.activeElement?.blur());
+  }
+  async captura(carpeta, nombre) {
+    const path = join(carpeta, `${nombre}.png`);
+    await this.pagina.screenshot({ path });
+    return path;
+  }
+  async bloquear() {}
+  async desbloquear() {}
+  async medidas() {
+    return { ancho: 824, alto: 1600 };
+  }
+  cerrar() {
+    return this.navegador.close();
+  }
+}

@@ -33,4 +33,4 @@ xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array es-MX >&2
 xcrun simctl spawn "$udid" defaults write -g AppleLocale -string es_MX >&2
 xcrun simctl spawn "$udid" launchctl stop com.apple.SpringBoard >&2 || true
 [ "${SIMULADOR_A_LA_VISTA:-}" = 1 ] && open -a Simulator --args -CurrentDeviceUDID "$udid" >&2
-echo "$udid"
+echo "$udid" | tee -a "${RUNNER_TEMP:-/tmp}/iphones"

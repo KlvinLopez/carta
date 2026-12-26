@@ -71,4 +71,9 @@ for i in "${!pids[@]}"; do
   wait "${pids[$i]}" || { mal=1; echo "✗ ${partes[$i]}"; tail -40 "$salida/preparar/${partes[$i]}.log"; }
 done
 grep -h "iOS" "$salida/preparar/telefono.log" || true
-exit $mal
+[ $mal = 0 ] || exit 1
+# Con la máquina ya libre, Safari se abre una vez: su primer arranque puede pasar del minuto que espera Appium.
+SECONDS=0
+while read -r udid; do xcrun simctl launch "$udid" com.apple.mobilesafari; done < "$RUNNER_TEMP/iphones"
+until [ "$(top -l 2 -n 0 | awk '/CPU usage/ { libre = $7 } END { print int(libre) }')" -gt 40 ] || [ $SECONDS -gt 90 ]; do sleep 1; done
+echo "✓ Safari abierto una vez y la máquina en calma: ${SECONDS} s"
