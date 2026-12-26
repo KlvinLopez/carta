@@ -3,7 +3,7 @@
  * Deslizar una hoja abierta en el iPhone (T-4.100): ¿el dedo mueve la hoja o la página de atrás?
  *
  * `PASOS=carta`: «Mi orden» y la cuenta, de Carta. El dedo empieza en cada parte de la hoja, recién abierta, y se mide cuánto
- * se movió cada cosa. `PASOS=paginas`: el control, páginas que no son de Carta con una hoja igual y el fondo detenido de cinco
+ * se movió cada cosa. `PASOS=paginas`: el control, páginas que no son de Carta con una hoja igual y el fondo detenido de seis
  * maneras. Si en una de ellas el mismo gesto no mueve lo de atrás, el gesto está bien hecho y la falla es de la página; y dice
  * cuál de las maneras sirve.
  */
@@ -104,8 +104,11 @@ async function enCarta() {
   const orden = {
     referencia: { boton: 'Cerrar mi orden' },
     abrir: async () => {
-      await telefono.mirar(() => window.scrollTo(0, 0));
+      await telefono.mirar(() => window.scrollTo(0, 300)); // a medio camino: lo de atrás puede irse para los dos lados
       await telefono.tocar({ empieza: 'Mi orden' });
+      await telefono.buscar({ boton: 'Cerrar mi orden' });
+      // El arreglo de una línea, puesto desde fuera: sirve para saber si alcanza antes de escribirlo.
+      if (process.env.DETENER === 'html') await telefono.mirar(() => void (document.documentElement.style.overflow = 'hidden'));
       await esperar(1200);
     },
     cerrar: cerrarla('Cerrar mi orden'),
@@ -118,7 +121,7 @@ async function enCarta() {
   await caso('el botón «Confirmar»', { ...orden, baja: true, desde: (m) => medio(m.confirmar) });
   await caso('entre dos botones', { ...orden, baja: true, desde: (m) => (m.confirmar.bottom + m.llamar.top) / 2 });
   await caso('el espacio de abajo de la hoja', { ...orden, desde: (m) => m.contenido.bottom + 14 });
-  await caso('el fondo oscuro', { ...orden, desde: (m) => m.dialogo.top - 16 });
+  await caso('el fondo oscuro', { ...orden, desde: (m) => m.dialogo.top - 30, hacia: 200 });
   decir('▶ En los topes');
   await caso('la lista, ya en su final', { ...orden, desde: (m) => medio(m.contenido) - 40, antes: async () => (await enElFinal(), esperar(500)) });
   await caso('la lista, en su principio y con el dedo hacia abajo', { ...orden, desde: (m) => medio(m.contenido) - 60, hacia: 200 });
@@ -157,7 +160,6 @@ async function enCarta() {
       await telefono.tocar({ boton: 'Cerrar mi cuenta' });
       await telefono.buscar({ boton: 'Cerrar la hoja de mi cuenta' });
       await esperar(1500);
-      await telefono.mirar(() => window.scrollTo(0, 0));
     },
     cerrar: cerrarla('Cerrar la hoja de mi cuenta'),
   };
@@ -166,13 +168,18 @@ async function enCarta() {
   await caso('la cuenta, el espacio de abajo', { ...laCuenta, desde: (m) => m.contenido.bottom + 14 });
 }
 
-/** Las maneras de detener lo de atrás. La primera es la de Carta. */
+/**
+ * Las maneras de detener lo de atrás. La primera es la de Carta, con la regla de `base.css` que la anula: con `overflow-x: clip`
+ * en `html`, el `overflow` del cuerpo ya no pasa a la ventana y no detiene nada. La segunda es la misma sin esa regla.
+ */
+const CLIP = 'html{overflow-x:clip}body{overflow-x:clip}';
 const MANERAS = {
-  'como Carta: el cuerpo sin desborde': { js: "document.body.style.overflow='hidden'" },
-  'el documento y el cuerpo sin desborde': { js: "document.documentElement.style.overflow='hidden';document.body.style.overflow='hidden'" },
-  'el cuerpo fijo': { js: "Object.assign(document.body.style,{position:'fixed',top:'-300px',left:0,right:0})" },
-  'sólo la lista acepta el dedo (touch-action)': { js: "document.body.style.overflow='hidden'", css: '.capa,.capa *{touch-action:none}.contenido,.contenido *{touch-action:pan-y}' },
-  'la capa entera se desplaza y se contiene': { js: "document.body.style.overflow='hidden'", css: '.capa{overflow-y:auto;overscroll-behavior:contain}.capa::after{content:"";position:absolute;top:0;height:calc(100% + 1px);width:1px}' },
+  'como Carta (el cuerpo sin desborde, con el recorte en html)': { js: "document.body.style.overflow='hidden'", css: CLIP },
+  'el cuerpo sin desborde, sin el recorte en html': { js: "document.body.style.overflow='hidden'" },
+  'html sin desborde': { js: "document.documentElement.style.overflow='hidden'", css: CLIP },
+  'html y el cuerpo sin desborde': { js: "document.documentElement.style.overflow='hidden';document.body.style.overflow='hidden'", css: CLIP },
+  'el cuerpo fijo': { js: "Object.assign(document.body.style,{position:'fixed',top:'-300px',left:0,right:0})", css: CLIP },
+  'sólo la lista acepta el dedo (touch-action)': { js: "document.body.style.overflow='hidden'", css: `${CLIP}.capa,.capa *{touch-action:none}.contenido,.contenido *{touch-action:pan-y}` },
 };
 const pagina = ({ js, css = '' }) => `<!doctype html><html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Una hoja</title><style>
 body{margin:0;font:18px system-ui}#app p{padding:14px 20px;margin:0}
@@ -203,7 +210,7 @@ async function enPaginas() {
     await caso(`${manera} · la lista, ya en su final`, { ...base, desde: (m) => medio(m.contenido), antes: async () => (await enElFinal(), esperar(500)) });
     await caso(`${manera} · el encabezado`, { ...base, desde: (m) => medio(m.cerrar) });
     await caso(`${manera} · el espacio de abajo`, { ...base, desde: (m) => m.contenido.bottom + 14 });
-    await caso(`${manera} · el fondo oscuro`, { ...base, desde: (m) => m.dialogo.top - 16 });
+    await caso(`${manera} · el fondo oscuro`, { ...base, desde: (m) => m.dialogo.top - 30, hacia: 200 });
   }
 }
 
