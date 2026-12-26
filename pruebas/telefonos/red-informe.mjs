@@ -88,7 +88,7 @@ const seg = (ms) => (ms === null || ms === undefined ? '—' : `${(ms / 1000).to
 const contar = (lista) => {
   const n = new Map();
   for (const x of lista) n.set(x, (n.get(x) ?? 0) + 1);
-  return [...n].sort((a, b) => b[1] - a[1]).map(([x, c]) => `${x} ${c}`).join(' · ') || '—';
+  return [...n].sort((a, b) => b[1] - a[1]).map(([x, c]) => `${x} ×${c}`).join(' · ') || '—';
 };
 const como = (u) => (!u ? 'no se vio' : `${u.como}${u.copia ? ' con la copia' : ''}${u.como === 'falló' && u.error ? ` \`${u.error}\`` : ''}`);
 const conMs = (lista) => {
@@ -136,14 +136,36 @@ const vistos = (lista) =>
       ];
     }),
   );
+/** El frontend de la rama de la corrida es el de `master`: la tarea no lo toca. */
+const codigo = (rama) => (rama ? `PR 248 (\`${rama.slice(0, 8)}\`)` : '`master`');
 const persona = (lista) =>
   tabla(
-    ['Caso', 'Código', 'Vueltas', 'Del cambio de red al menú: mediana', 'mínimo – máximo', 'No se vio en 90 s', 'Peticiones del menú mandadas tras el cambio', 'Con el worker al mando', ''],
+    ['Caso', 'Código', 'Vueltas', 'De volver la red a ver el menú: mediana', 'Cada vuelta, de menor a mayor (s)', 'No se vio en 90 s', 'Peticiones del menú que llegaron tras el cambio (por vuelta)', 'Con el worker al mando', ''],
     lista.map((g) => {
-      const ms = g.vueltas.map((v) => v.msDesdeElCambio).filter((x) => x !== null);
-      return [CASO[g.caso], g.rama ? `\`${g.rama.slice(0, 8)}\`` : 'el de la rama de la corrida', g.vueltas.length, seg(mediana(ms)), ms.length ? `${seg(Math.min(...ms))} – ${seg(Math.max(...ms))}` : '—', g.vueltas.length - ms.length, contar(g.vueltas.map((v) => `${v.pedidasDespues}`)), g.vueltas.filter((v) => v.controlada).length, enlace(g)];
+      const ms = g.vueltas.map((v) => v.msHastaElMenu).filter((x) => x !== null).sort((a, b) => a - b);
+      return [CASO[g.caso], codigo(g.rama), g.vueltas.length, seg(mediana(ms)), ms.map((x) => (x / 1000).toFixed(1)).join(' · ') || '—', g.vueltas.length - ms.length, contar(g.vueltas.map((v) => `${v.pedidasDespues}`)), g.vueltas.filter((v) => v.controlada).length, enlace(g)];
     }),
   );
+
+/** Más de esto, desde que vuelve la red, se cuenta aparte (la demora puesta a cada petición es de 3 s). */
+const LENTA_MS = 10_000;
+/** Las vueltas lentas en que hubo aviso de la red, contadas paso a paso: en la red callada no hay ninguno y son todas. */
+function lentas() {
+  const filas = grupos(2)
+    .filter((g) => !g.caso.startsWith('callada'))
+    .flatMap((g) =>
+      g.vueltas
+        .filter((v) => v.msHastaElMenu > LENTA_MS)
+        .map((v) => {
+          const [enCamino, ...siguientes] = v.delMenu.slice(1);
+          const acaba = (u) => (u.tardo === null || u.salio === null ? null : u.salio + u.tardo);
+          const online = v.avisos.find((a) => a[1] === 'online')?.[0];
+          // En milisegundos: lo que importa es cuál de los dos llegó antes, y se llevan decenas.
+          return [CASO[g.caso], codigo(g.rama), seg(v.msHastaElMenu), `${online ?? '—'} ms`, `${como(enCamino)} a los ${acaba(enCamino) ?? '—'} ms`, siguientes.map((u) => `sale a los ${seg(u.salio)}: ${como(u)}`).join(' → '), enlace(g)];
+        }),
+    );
+  return tabla(['Caso', 'Código', 'Al menú, desde que vuelve la red', '`online`, desde el cambio', 'La que iba en camino, desde el cambio', 'Las siguientes, desde el cambio', ''], filas);
+}
 
 /** La pregunta de la tarea, por caso: contestó, falló o se quedó colgada. Que la app la corte a los 15 s es colgada. */
 function resumen() {
@@ -212,6 +234,7 @@ const bloques = {
   parte1: peticion(grupos(1)),
   parte1vistos: vistos(grupos(1)),
   parte2: persona(grupos(2)),
+  lentas: lentas(),
 };
 
 let texto = readFileSync(informe, 'utf8');

@@ -4,7 +4,12 @@
 
 ## En corto
 
-<!-- en-corto -->
+Android simulado. Cifras, en las tablas.
+
+- **La petición en camino sólo se queda colgada con la red callada.** Con modo avión, WiFi apagado o de WiFi a datos, Chrome la falla solo o la deja terminar; de datos a WiFi, termina.
+- **El caso para el que se hizo el PR 248 (colgada y llega `online`) no salió en ninguna vuelta:** donde hubo `online`, no quedó nada colgado; donde quedó colgada, no hubo aviso.
+- **En el tiempo hasta ver el menú, `master` y el PR 248 no se distinguen** (parte 2).
+- **Aparte del PR 248:** con la red callada, quien acaba de escanear puede esperar mucho después de que la red vuelve, y con la copia a la vista las peticiones siguientes no llegan al servidor mientras la colgada siga abierta (observado; la causa no está medida).
 
 <!-- tabla:resumen -->
 | Caso | Petición sin plazo: contestó / falló / colgada | Menú sin copia: contestó / falló / colgada | Con `offline` u `online` en la página |
@@ -39,11 +44,13 @@ El guion es `pruebas/telefonos/red.mjs`; los trabajos, `android-red-*` en `matri
 | [android-red-avion](https://github.com/KlvinLopez/carta/actions/runs/52018127395/job/160835951505) | 16 · 133.0.6943.137 | 14 de 14 | — | — | `1fc00e03` |
 | [android-red-callada](https://github.com/KlvinLopez/carta/actions/runs/52018127395/job/160835951548) | 16 · 133.0.6943.137 | 12 de 12 | — | — | `1fc00e03` |
 | [android-red-cambio](https://github.com/KlvinLopez/carta/actions/runs/52018127395/job/160835951583) | 16 · 133.0.6943.137 | 14 de 14 | — | — | `1fc00e03` |
+| [android-red-persona](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806552) (parte 2) | 16 · 133.0.6943.137 | 12 de 12 | — | — | `ac205412` |
+| [android-red-persona-248](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806531) (parte 2) | 16 · 133.0.6943.137 | 12 de 12 | — | — | `ac205412` |
 <!-- /tabla:controles -->
 
 ## Parte 1 · Qué pasa con la petición
 
-«Contestó», «falló» o «colgada» (nada 30 s después de volver la red). «La rindió la app»: la cortó su plazo de 15 s. Entre paréntesis, la mediana desde que volvió la red (negativa: acabó antes de que volviera).
+«Contestó», «falló» o «colgada» (nada 30 s después de volver la red). «La rindió la app»: la cortó su plazo de 15 s. Entre paréntesis, la mediana desde que volvió la red (negativa: acabó antes de que volviera). «×10» es «en 10 vueltas».
 
 <!-- tabla:parte1 -->
 | Caso | Forma | Vueltas | La petición del menú de la página (mediana desde que volvió la red) | La del worker | Una petición sin plazo propio |  |
@@ -73,22 +80,22 @@ El guion es `pruebas/telefonos/red.mjs`; los trabajos, `android-red-*` en `matri
 <!-- tabla:parte1vistos -->
 | Caso | Forma | Sin red (mediana) | Red antes → después | Avisos que recibió la página (en cuántas vueltas) | La retenida, en el servidor | Peticiones del menú que llegaron (por vuelta) |
 |---|---|---|---|---|---|---|
-| Nada cambia (control) | Sin copia del menú | 0.5 s | WIFI → WIFI 10 | — | se entregó entera 10 | 1 10 |
-| Nada cambia (control) | Con worker y copia | 0.3 s | WIFI → WIFI 10 | — | se entregó entera 10 | 1 10 |
-| Modo avión 1 s | Sin copia del menú | 3.4 s | WIFI → WIFI 9 · WIFI → CELLULAR 1 | connection.change 10 · offline 10 · online 10 | se entregó entera 10 | 2 10 |
-| Modo avión 1 s | Con worker y copia | 3.4 s | WIFI → WIFI 6 · WIFI → CELLULAR 4 | connection.change 10 · offline 10 · online 10 | se entregó entera 10 | 2 7 · 1 3 |
-| Modo avión 5 s | Sin copia del menú | 6.6 s | WIFI → CELLULAR 10 | connection.change 10 · offline 10 · online 10 | se entregó entera 10 | 2 10 |
-| Modo avión 5 s | Con worker y copia | 6.5 s | WIFI → CELLULAR 10 | connection.change 10 · offline 10 · online 10 | se entregó entera 10 | 2 10 |
-| WiFi → datos | Sin copia del menú | 0.4 s | WIFI → CELLULAR 10 | connection.change 10 · offline 10 · online 10 | se entregó entera 10 | 2 8 · 1 2 |
-| WiFi → datos | Con worker y copia | 0.4 s | WIFI → CELLULAR 10 | connection.change 10 · offline 10 · online 10 | se entregó entera 10 | 2 6 · 1 4 |
-| Datos → WiFi | Sin copia del menú | 4.5 s | CELLULAR → WIFI 10 | connection.change 10 | se entregó entera 10 | 1 9 · 2 1 |
-| Datos → WiFi | Con worker y copia | 4.5 s | CELLULAR → WIFI 10 | connection.change 10 | se entregó entera 10 | 1 10 |
-| WiFi apagado y encendido, sin datos | Sin copia del menú | 7.3 s | WIFI → WIFI 10 | connection.change 10 · offline 10 · online 10 | se entregó entera 10 | 2 10 |
-| WiFi apagado y encendido, sin datos | Con worker y copia | 7.4 s | WIFI → WIFI 10 | connection.change 10 · offline 10 · online 10 | se entregó entera 10 | 2 10 |
-| Red callada 5 s | Sin copia del menú | 5.0 s | WIFI → WIFI 10 | connection.change 1 | se cerró sin entregarse 10 | 2 10 |
-| Red callada 5 s | Con worker y copia | 5.0 s | WIFI → WIFI 10 | — | seguía abierta 10 | 1 10 |
-| Red callada 20 s | Sin copia del menú | 20.0 s | WIFI → WIFI 10 | — | se cerró sin entregarse 10 | 2 10 |
-| Red callada 20 s | Con worker y copia | 20.0 s | WIFI → WIFI 10 | connection.change 1 | seguía abierta 10 | 1 10 |
+| Nada cambia (control) | Sin copia del menú | 0.5 s | WIFI → WIFI ×10 | — | se entregó entera ×10 | 1 ×10 |
+| Nada cambia (control) | Con worker y copia | 0.3 s | WIFI → WIFI ×10 | — | se entregó entera ×10 | 1 ×10 |
+| Modo avión 1 s | Sin copia del menú | 3.4 s | WIFI → WIFI ×9 · WIFI → CELLULAR ×1 | connection.change ×10 · offline ×10 · online ×10 | se entregó entera ×10 | 2 ×10 |
+| Modo avión 1 s | Con worker y copia | 3.4 s | WIFI → WIFI ×6 · WIFI → CELLULAR ×4 | connection.change ×10 · offline ×10 · online ×10 | se entregó entera ×10 | 2 ×7 · 1 ×3 |
+| Modo avión 5 s | Sin copia del menú | 6.6 s | WIFI → CELLULAR ×10 | connection.change ×10 · offline ×10 · online ×10 | se entregó entera ×10 | 2 ×10 |
+| Modo avión 5 s | Con worker y copia | 6.5 s | WIFI → CELLULAR ×10 | connection.change ×10 · offline ×10 · online ×10 | se entregó entera ×10 | 2 ×10 |
+| WiFi → datos | Sin copia del menú | 0.4 s | WIFI → CELLULAR ×10 | connection.change ×10 · offline ×10 · online ×10 | se entregó entera ×10 | 2 ×8 · 1 ×2 |
+| WiFi → datos | Con worker y copia | 0.4 s | WIFI → CELLULAR ×10 | connection.change ×10 · offline ×10 · online ×10 | se entregó entera ×10 | 2 ×6 · 1 ×4 |
+| Datos → WiFi | Sin copia del menú | 4.5 s | CELLULAR → WIFI ×10 | connection.change ×10 | se entregó entera ×10 | 1 ×9 · 2 ×1 |
+| Datos → WiFi | Con worker y copia | 4.5 s | CELLULAR → WIFI ×10 | connection.change ×10 | se entregó entera ×10 | 1 ×10 |
+| WiFi apagado y encendido, sin datos | Sin copia del menú | 7.3 s | WIFI → WIFI ×10 | connection.change ×10 · offline ×10 · online ×10 | se entregó entera ×10 | 2 ×10 |
+| WiFi apagado y encendido, sin datos | Con worker y copia | 7.4 s | WIFI → WIFI ×10 | connection.change ×10 · offline ×10 · online ×10 | se entregó entera ×10 | 2 ×10 |
+| Red callada 5 s | Sin copia del menú | 5.0 s | WIFI → WIFI ×10 | connection.change ×1 | se cerró sin entregarse ×10 | 2 ×10 |
+| Red callada 5 s | Con worker y copia | 5.0 s | WIFI → WIFI ×10 | — | seguía abierta ×10 | 1 ×10 |
+| Red callada 20 s | Sin copia del menú | 20.0 s | WIFI → WIFI ×10 | — | se cerró sin entregarse ×10 | 2 ×10 |
+| Red callada 20 s | Con worker y copia | 20.0 s | WIFI → WIFI ×10 | connection.change ×1 | seguía abierta ×10 | 1 ×10 |
 <!-- /tabla:parte1vistos -->
 
 ### Red callada sin copia: cuánto espera quien acaba de escanear
@@ -115,9 +122,35 @@ Cada vez que la página volvió a pedir el menú y dio tiempo a contestarle, rec
 
 ## Parte 2 · Cuánto tarda en verse el menú
 
+El primer intento ya falló y el reintento va en camino cuando cambia la red. El tiempo se cuenta desde que la red vuelve; negativo, el menú se vio antes (en *Datos → WiFi* los datos siguen puestos mientras entra el WiFi). La red callada de 20 s no se corrió aquí.
+
 <!-- tabla:parte2 -->
-_No medido._
+| Caso | Código | Vueltas | De volver la red a ver el menú: mediana | Cada vuelta, de menor a mayor (s) | No se vio en 90 s | Peticiones del menú que llegaron tras el cambio (por vuelta) | Con el worker al mando |  |
+|---|---|---|---|---|---|---|---|---|
+| Modo avión 1 s | PR 248 (`d7916217`) | 10 | 2.9 s | 2.8 · 2.8 · 2.9 · 2.9 · 2.9 · 2.9 · 3.0 · 3.0 · 3.0 · 3.0 | 0 | 1 ×10 | 10 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806531) |
+| Modo avión 1 s | `master` | 10 | 3.0 s | 2.9 · 2.9 · 2.9 · 2.9 · 3.0 · 3.0 · 3.0 · 3.0 · 3.0 · 3.0 | 0 | 1 ×10 | 10 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806552) |
+| WiFi → datos | PR 248 (`d7916217`) | 10 | 3.0 s | 2.9 · 2.9 · 2.9 · 2.9 · 3.0 · 3.0 · 3.0 · 3.0 · 16.4 · 19.8 | 0 | 1 ×10 | 10 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806531) |
+| WiFi → datos | `master` | 10 | 3.0 s | 2.9 · 2.9 · 3.0 · 3.0 · 3.0 · 3.0 · 3.0 · 3.0 · 3.0 · 22.1 | 0 | 1 ×10 | 10 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806552) |
+| Datos → WiFi | PR 248 (`d7916217`) | 10 | -2.6 s | -3.0 · -2.9 · -2.8 · -2.7 · -2.6 · -2.5 · -2.5 · -2.5 · -2.5 · -2.4 | 0 | 0 ×10 | 10 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806531) |
+| Datos → WiFi | `master` | 10 | -2.2 s | -2.4 · -2.3 · -2.3 · -2.3 · -2.2 · -2.2 · -2.2 · -2.2 · -2.2 · -2.1 | 0 | 0 ×10 | 10 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806552) |
+| Red callada 5 s | PR 248 (`d7916217`) | 10 | 76.4 s | 68.9 · 69.0 · 71.9 · 73.7 · 76.2 · 76.7 · 77.9 · 78.4 · 78.5 · 81.8 | 0 | 1 ×10 | 10 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806531) |
+| Red callada 5 s | `master` | 10 | 78.6 s | 73.3 · 75.2 · 77.4 · 77.5 · 78.0 · 79.2 · 80.1 · 80.6 · 83.8 · 84.3 | 0 | 1 ×10 | 10 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806552) |
 <!-- /tabla:parte2 -->
+
+- **`master` y el PR 248 no se distinguen en ningún caso** con estas vueltas. Donde el PR 248 canceló una petición que seguía viva (WiFi → datos, en la página `net::ERR_ABORTED`), el menú no se vio más tarde. Eso vale para una petición que llevaba poco en camino (la demora es supuesta): cancelar una que lleve mucho costaría más.
+- **Red callada:** ni `online` ni `visibilitychange`, así que el PR 248 hace lo mismo que `master`. El reintento en camino se pierde, y el que sale después no llega al servidor enseguida (causa no medida, como en la parte 1).
+
+### Las vueltas lentas con aviso de la red
+
+Las dos versiones tienen alguna, por caminos distintos (**medido** el orden; el porqué, **leído** en `useReintentoSolo.ts`): en `master`, `online` llega mientras lo de antes sigue en camino y se ignora; en el PR 248, el reintento que sale al oír `online` falla al instante, con la red aún a medio montar, y ya no hay otro aviso. En las dos queda la espera doblada del reintento solo. Tan pocas vueltas no dan una frecuencia.
+
+<!-- tabla:lentas -->
+| Caso | Código | Al menú, desde que vuelve la red | `online`, desde el cambio | La que iba en camino, desde el cambio | Las siguientes, desde el cambio |  |
+|---|---|---|---|---|---|---|
+| WiFi → datos | PR 248 (`d7916217`) | 16.4 s | 325 ms | falló `net::ERR_FAILED` a los 288 ms | sale a los 0.3 s: falló `net::ERR_FAILED` → sale a los 13.7 s: contestó | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806531) |
+| WiFi → datos | PR 248 (`d7916217`) | 19.8 s | 295 ms | falló `net::ERR_FAILED` a los 280 ms | sale a los 0.3 s: falló `net::ERR_FAILED` → sale a los 17.2 s: contestó | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806531) |
+| WiFi → datos | `master` | 22.1 s | 264 ms | falló `net::ERR_FAILED` a los 299 ms | sale a los 19.3 s: contestó | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806552) |
+<!-- /tabla:lentas -->
 
 ## Lo que esto no mide
 
