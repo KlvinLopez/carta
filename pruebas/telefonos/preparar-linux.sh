@@ -42,7 +42,9 @@ telefono() {
   sudo udevadm trigger --name-match=kvm
   local admin="$sdk/cmdline-tools/latest/bin"
   (yes || true) | "$admin/sdkmanager" --licenses > /dev/null
+  # `sdkmanager` comprueba la suma que publica Google, pero siempre baja la última revisión: aquí queda escrito cuál fue.
   "$admin/sdkmanager" --install emulator platform-tools "$imagen" > "$salida/preparar/sdkmanager.log" 2>&1
+  "$admin/sdkmanager" --list_installed 2> /dev/null | grep -E "emulator|platform-tools|system-images" | tee "$salida/preparar/versiones-de-android.txt"
   # Un molde por teléfono: con uno solo para los dos (`-read-only`), el segundo se cae al arrancar.
   local uno memoria=4096 nucleos=4
   if [ "${DOS_TELEFONOS:-}" = 1 ]; then memoria=3072 nucleos=2; fi

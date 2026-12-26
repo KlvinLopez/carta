@@ -58,6 +58,9 @@ export class Ensayo extends Android {
     await this.pagina.screenshot({ path });
     return path;
   }
+  loQueTapa() {
+    return { teclado: null };
+  }
   async bloquear() {}
   async desbloquear() {}
   async medidas() {

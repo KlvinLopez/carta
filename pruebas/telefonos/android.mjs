@@ -136,6 +136,17 @@ export class Android {
   async tecladoALaVista() {
     return /mInputShown=true/.test(await this.orden('dumpsys input_method'));
   }
+  /** Dónde empieza el teclado, en pixeles de la pantalla. En Chrome de Android nada más flota sobre la página. */
+  async loQueTapa() {
+    const ventana = (await this.orden('dumpsys window windows')).split(/\n(?= {2}Window #)/).find((w) => / InputMethod}/.test(w)) ?? '';
+    const [, y] = /touchable region=SkRegion\(\(\d+,(\d+),/.exec(ventana) ?? [];
+    return { teclado: y ? Number(y) : null };
+  }
+  async aPantalla() {
+    const v = await this.mirar(() => ({ arriba: visualViewport.offsetTop, escala: visualViewport.scale * devicePixelRatio, interior: innerHeight }));
+    const inicio = await this.inicioDeLaPagina(v.interior);
+    return (y) => Math.round(inicio.y + (y - v.arriba) * v.escala);
+  }
   async captura(carpeta, nombre) {
     const { stdout } = await correr('adb', ['-s', this.serie, 'exec-out', 'screencap', '-p'], { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024, timeout: 30_000 });
     const archivo = join(carpeta, `${nombre}.png`);

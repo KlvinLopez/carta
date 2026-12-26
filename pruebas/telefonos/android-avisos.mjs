@@ -192,6 +192,7 @@ try {
     await foto('bloqueado-con-aviso');
     await telefono.desbloquear();
   }
+  if (PASOS.includes('sin-restricciones')) comprobar('Chrome quedó «Sin restricciones» tocando los Ajustes', await paso('Ajustes → Aplicaciones → Chrome → batería → «Sin restricciones»', quitarLimite).catch(() => false));
   if (PASOS.includes('reposo')) await reposo(rid, mio.id);
   const cerrado = await paso('cerrar Chrome desde las apps recientes', () => telefono.cerrarDeRecientes(() => foto('recientes')));
   await foto('sin-chrome');

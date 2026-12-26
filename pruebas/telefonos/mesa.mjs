@@ -28,8 +28,8 @@ const comprobar = (nombre, bien, detalle = '') => {
   resultados.push({ nombre, bien, detalle });
   decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
 };
-/** Confirmar, hasta que el servidor lo reciba. */
 let perdidos = 0;
+/** Confirmar, hasta que el servidor lo reciba. */
 const confirma = async () => {
   const salieron = () => frente.peticiones.filter((p) => p.metodo === 'POST' && p.ruta.endsWith('/orden/confirmar')).length;
   const antes = salieron();
@@ -154,15 +154,14 @@ try {
     await mesero.tocar({ boton: '← Mesas' });
     await veMesero.mirar();
     if ((await veMesero.tardo('Mesa 1, Atendida', Date.now(), { plazo: 8000 })) === null) fases.push([`ronda ${ronda}: Atendida`, null]);
-    await comensal.tocar({ boton: 'Pedir otra vez' });
+    perdidos += (await tocarHasta(comensal, { boton: 'Pedir otra vez' }, async () => !(await comensal.hay({ boton: 'Pedir otra vez' })))) - 1;
   }
   decir('▶ Las cuentas, los pagos y la mesa libre');
   await enComensal.paso('el comensal cierra su cuenta', async () => {
     await comensal.tocar({ empieza: 'Mi orden' });
-    await comensal.tocar({ boton: 'Cerrar mi cuenta' });
+    perdidos += (await tocarHasta(comensal, { boton: 'Cerrar mi cuenta' }, () => comensal.hay({ boton: 'Cerrar la hoja de mi cuenta' }))) - 1;
     await esperar(1500); // la hoja de la orden se va y entra la de la cuenta, con un botón que se llama igual
-    await comensal.tocar({ boton: 'Cerrar mi cuenta' });
-    await comensal.buscar({ boton: 'Ya pagué' });
+    perdidos += (await tocarHasta(comensal, { boton: 'Cerrar mi cuenta' }, () => comensal.hay({ boton: 'Ya pagué' }))) - 1;
   });
   await enComensal.foto('mi-cuenta');
   for (const otro of otros) {
@@ -205,7 +204,7 @@ try {
     ['el comensal ve que su ronda está en cocina en 1 segundo o menos', veLaCocina],
   ];
   for (const [nombre, tiempos] of midio) if (tiempos.length) comprobar(nombre, enMenosDe(tiempos, 1000), lista(tiempos));
-  if (perdidos) decir(`  ⚠ ${perdidos} toques en «Confirmar mi orden» no contaron a la primera`);
+  if (perdidos) decir(`  ⚠ ${perdidos} toques del comensal no contaron a la primera`);
   if (fases.length) comprobar('la tarjeta de la mesa dijo cada fase', fases.every(([, t]) => t !== null), fases.map(([f, t]) => `${f}: ${t === null ? 'no' : `${t} ms`}`).join(' · '));
   writeFileSync(join(SALIDA, 'mesa.json'), comun.limpio(JSON.stringify({ roto: ROTO, resultados, toquesPerdidos: perdidos, pasos: [...enComensal.pasos, ...enMesero.pasos] }, null, 1)));
   await Promise.all([comensal, mesero].map((t) => t?.cerrar().catch(() => undefined)));

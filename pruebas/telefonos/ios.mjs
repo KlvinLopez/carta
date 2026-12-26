@@ -1,4 +1,6 @@
 /** Un iPhone simulado, manejado como lo haría una persona: tocar lo que se ve y escribir con el teclado en pantalla (T-4.100). */
+import { execFileSync } from 'node:child_process';
+
 import { esperar, Sesion } from './webdriver.mjs';
 
 const comillas = (texto) => `"${String(texto).replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
@@ -16,6 +18,14 @@ export function predicado(que) {
   if (que.campo) return `type IN {"XCUIElementTypeTextField", "XCUIElementTypeSecureTextField", "XCUIElementTypeTextView"} AND label CONTAINS ${comillas(que.campo)}`;
   return textoQueDice(que.texto);
 }
+/** Lo que Safari pone abajo cuando no hay teclado: en iOS 18 son dos barras, y un dedo que sube desde ahí abre las pestañas. */
+const altoDeLaBarra = (udid) => {
+  try {
+    return Number.parseInt(execFileSync('xcrun', ['simctl', 'getenv', udid, 'SIMULATOR_RUNTIME_VERSION'], { encoding: 'utf8', timeout: 20_000 }), 10) < 26 ? 135 : 90;
+  } catch {
+    return 90;
+  }
+};
 const TECLADO = 'type == "XCUIElementTypeKeyboard"';
 const CONSEJO = 'type == "XCUIElementTypeStaticText" AND (label CONTAINS "View Bookmarks" OR label BEGINSWITH "Accede a tus marcadores")';
 
@@ -58,7 +68,7 @@ export class Iphone {
   }
 
   constructor(sesion, udid, nombre) {
-    Object.assign(this, { sesion, udid, nombre });
+    Object.assign(this, { sesion, udid, nombre, barra: altoDeLaBarra(udid) });
   }
 
   buscar(que, opciones) {
@@ -92,6 +102,21 @@ export class Iphone {
     return Math.min(...arriba);
   }
 
+  /** Dónde empieza cada cosa que flota sobre la página con el teclado abierto, en puntos de la pantalla. */
+  async loQueTapa() {
+    const de = async (cual) => {
+      const rects = await Promise.all((await this.sesion.todos('-ios predicate string', cual)).map((e) => this.sesion.rect(e).catch(() => null)));
+      const abajo = rects.filter((r) => r && r.height > 0 && r.y > 200).map((r) => r.y);
+      return abajo.length ? Math.round(Math.min(...abajo)) : null;
+    };
+    return { direccion: await de('name BEGINSWITH "CapsuleNavigationBar"'), barra: await de('type == "XCUIElementTypeToolbar"'), teclado: await de(TECLADO) };
+  }
+  /** Convierte una altura de la página (`getBoundingClientRect`) en una de la pantalla: con un control que se ve en las dos. */
+  async aPantalla(que, enLaPagina) {
+    const r = await this.quieto(que);
+    return (y) => Math.round(y - enLaPagina + r.y);
+  }
+
   /** Dónde está un control cuando deja de moverse: una hoja o un menú que sube recibe el toque en otro renglón. */
   async quieto(que, opciones) {
     let antes = null;
@@ -123,7 +148,7 @@ export class Iphone {
       const y = r.y + r.height / 2;
       const techo = 70;
       const teclado = await this.alturaDelTeclado();
-      const piso = teclado ?? alto - 90; // la barra de Safari flota sobre la página
+      const piso = teclado ?? alto - this.barra; // la barra de Safari flota sobre la página
       if (y > techo && y < piso - 4) {
         // En el panel, la barra de la propia página tapa lo que quede cerca del borde de abajo: se sube un poco. Fuera de él
         // no: deslizar esconde la barra de Safari y mueve los botones que flotan.
@@ -204,7 +229,17 @@ export class Iphone {
     for (const letra of texto) {
       const etiquetas = letra === ' ' ? ['space', 'espacio'] : [letra, letra.toUpperCase()];
       const tecla = etiquetas.map((e) => `name == ${comillas(e)}`).join(' OR ');
-      const elemento = await this.buscar(`type == "XCUIElementTypeKey" AND (${tecla})`, { plazo: 6_000, que: `la tecla «${letra}»` });
+      const suya = `type == "XCUIElementTypeKey" AND (${tecla})`;
+      if (/[0-9a-z]/i.test(letra) && !(await this.hay(suya))) {
+        await esperar(400); // tras un espacio, el teclado vuelve solo a las letras
+        const [otras] = (await this.hay(suya)) ? [] : await this.sesion.todos('-ios predicate string', 'type == "XCUIElementTypeKey" AND name == "more"');
+        if (otras) {
+          const r = await this.sesion.rect(otras); // «123» o «ABC»
+          await this.sesion.tocarEn(r.x + r.width / 2, r.y + r.height / 2, 40);
+          await esperar(300);
+        }
+      }
+      const elemento = await this.buscar(suya, { plazo: 6_000, que: `la tecla «${letra}»` });
       const r = await this.sesion.rect(elemento);
       await this.sesion.tocarEn(r.x + r.width / 2, r.y + r.height / 2, 40);
     }

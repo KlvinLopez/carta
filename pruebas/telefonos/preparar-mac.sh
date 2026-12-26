@@ -5,6 +5,11 @@ set -euo pipefail
 raiz=$(cd "$(dirname "$0")/../.." && pwd)
 salida=${CARTA_SALIDA:?}
 mkdir -p "$salida/preparar" "$APPIUM_HOME"
+# El ayudante de Appium que se instala en el iPhone simulado. Es el que pide `appium-xcuitest-driver` en `package-lock.json`:
+# al subir uno se sube el otro, y la suma se vuelve a sacar con `shasum -a 256` del archivo que publica Appium.
+WDA_VERSION=17.3.2
+WDA_SUMA=55d7622ada14397670b1158efe8c1863383baa44ba7e13e331447809e60dc729
+grep -q "\"appium-webdriveragent\": \"$WDA_VERSION\"" "$raiz/pruebas/telefonos/herramientas/package-lock.json"
 
 base_de_datos() {
   brew install --quiet postgresql@16 && touch "$RUNNER_TEMP/brew-libre"
@@ -22,15 +27,18 @@ producto() {
   [ -f frontend/dist/index.html ] # el build lo trae hecho el flujo
 }
 appium() {
-  local en="$RUNNER_TEMP/appium-npm"
+  # Todo con su suma: los paquetes, por `package-lock.json`; el ayudante que se instala en el iPhone, por la de aquí abajo.
   # Playwright sólo para que `comun.mjs` arranque: aquí nadie abre sus navegadores.
-  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --prefix "$en" --no-save --no-audit --no-fund "appium@$APPIUM_VERSION" playwright@1.63.0
-  echo "NODE_PATH=$en/node_modules" >> "$GITHUB_ENV"
-  export PATH="$en/node_modules/.bin:$PATH"
-  command appium driver install --source=npm "appium-xcuitest-driver@$XCUITEST_VERSION"
-  command appium driver run xcuitest download-wda -- --kind=sim --platform=ios --outdir="$RUNNER_TEMP/wda"
-  echo "WDA=$(find "$RUNNER_TEMP/wda" -maxdepth 2 -name '*.app' | head -1)" >> "$GITHUB_ENV"
-  nohup "$en/node_modules/.bin/appium" --address 127.0.0.1 --port 4723 --log-level info:info --log "$salida/appium.log" --allow-insecure '*:*' > /dev/null 2>&1 &
+  cp "$raiz"/pruebas/telefonos/herramientas/package*.json "$APPIUM_HOME/"
+  (cd "$APPIUM_HOME" && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund)
+  echo "NODE_PATH=$APPIUM_HOME/node_modules" >> "$GITHUB_ENV"
+  "$APPIUM_HOME/node_modules/.bin/appium" driver list --installed
+  mkdir -p "$RUNNER_TEMP/wda"
+  curl -fsSL --retry 3 -o "$RUNNER_TEMP/wda.zip" "https://github.com/appium/appium-ios/releases/download/appium-webdriveragent@$WDA_VERSION/WebDriverAgentRunner-Build-Sim-arm64.zip"
+  echo "$WDA_SUMA  $RUNNER_TEMP/wda.zip" | shasum -a 256 -c -
+  unzip -q "$RUNNER_TEMP/wda.zip" -d "$RUNNER_TEMP/wda"
+  echo "WDA=$RUNNER_TEMP/wda/WebDriverAgentRunner-Runner.app" >> "$GITHUB_ENV"
+  nohup "$APPIUM_HOME/node_modules/.bin/appium" --address 127.0.0.1 --port 4723 --log-level info:info --log "$salida/appium.log" --allow-insecure '*:*' > /dev/null 2>&1 &
 }
 telefono() {
   xcrun simctl list runtimes

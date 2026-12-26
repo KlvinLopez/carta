@@ -28,8 +28,6 @@ permissions:
   contents: read
 
 env:
-  APPIUM_VERSION: "4.1.0"
-  XCUITEST_VERSION: "13.11.1"
   DATABASE_URL_SYNC: postgresql://carta:carta_ci@localhost:5432/carta_test
 
 jobs:
@@ -159,6 +157,10 @@ jobs:
             node "pruebas/telefonos/$GUION.mjs"
           fi
 
+      - name: Quitar lo que tenga forma de llave antes de publicarlo
+        if: ${{ always() }}
+        run: node pruebas/telefonos/limpiar.mjs "$CARTA_SALIDA"
+
       - name: Capturas y registros (todo es de la semilla)
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -224,6 +226,10 @@ jobs:
           else
             node "pruebas/telefonos/$GUION.mjs"
           fi
+
+      - name: Quitar lo que tenga forma de llave antes de publicarlo
+        if: ${{ always() }}
+        run: node pruebas/telefonos/limpiar.mjs "$CARTA_SALIDA"
 
       - name: Capturas y registros (todo es de la semilla)
         if: ${{ always() }}
