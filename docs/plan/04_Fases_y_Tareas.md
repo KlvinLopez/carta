@@ -2570,6 +2570,26 @@ Que un toque en «Confirmar» no le quite el foco al campo en un iPhone es un **
 **Verificar:** cada afirmación sobre un dato casa con `inventario-de-datos.md` y con el archivo del repositorio que cita; dos lentes sin tu conclusión (una busca una promesa falsa; otra, un artículo mal citado, abriendo la fuente); el paquete abre y se ve bien, página por página; `escanear_secretos.py arbol`.
 **No es asesoría legal,** y los textos no se publican hasta que alguien de legal los revise.
 
+### T-4.98 — El contrato dice que cualquier ruta puede pedir que esperes
+**Depende de:** T-4.94 en `master` · **Carriles:** B, y sólo: `app/schemas/comun.py`, el sitio único que añada el 503 al contrato, `app/api/**` sólo si una ruta lo declara a mano y sobra, `scripts/probar_contrato.py` y su prueba, `frontend/src/mocks/openapi.json` y los tipos (los regenera `sincronizar`) · **Modelo:** Sonnet `high` · **Cuándo:** después de T-4.94; antes del piloto
+**Criterios:** ninguno nuevo; sostiene AC-40.13 y la regla «contrato primero» de `CLAUDE.md`
+
+**Problema.** Un 503 con `Retry-After` puede salir de cualquier ruta que toque la base: por el plazo de un candado, por el pool lleno (los dos desde T-4.4) y, con T-4.94, por una conexión perdida al leer. El contrato lo dice en 41 de 146 operaciones (contadas el 26 de diciembre en `frontend/src/mocks/openapi.json`: 23 de 84 en `/admin`, 13 de 23 en `/p`, 5 de 37 en `/op`). Dos consecuencias:
+- quien escribe una pantalla lee el contrato y cree que esa ruta nunca pide esperar;
+- la prueba del contrato (`scripts/probar_contrato.py`) da rojo si la máquina de la CI va lenta y sale uno, aunque el producto haga lo que debe.
+
+**Entregable**
+1. **Toda operación de `/p`, `/op` y `/admin` que toca la base declara el 503,** desde un solo sitio: nadie lo escribe ruta por ruta, y una ruta nueva lo trae sin acordarse. Su descripción nombra los códigos que de verdad pueden salir ahí y dice que lleva `Retry-After`. `/health`, `/ready` y las tres líneas SSE se quedan como están.
+2. **`errores(503)` escrito a mano se queda sólo donde dice algo más** (el almacén, la importación, los avisos apagados).
+3. **La prueba del contrato distingue un 503 que pide esperar de uno que no debía salir.** Uno con la envoltura, `Retry-After` y un código de los de la base se repite una vez tras esperar lo que pide. Si vuelve a salir, si trae otro código, o si pasan del 1 % de las peticiones [supuesto], es rojo. Un 500, un 502 o un 504 son rojo siempre.
+4. **La pasada dice cuántos hubo y en qué rutas,** y falla si una operación sólo contestó 503: verde sin haber probado nada es peor que rojo.
+
+**Fuera de alcance:** cambiar cuándo sale un 503 o qué hace el teléfono con él (ya lo reintenta). El 500 de una escritura con la conexión perdida se queda: no se sabe si se hizo.
+
+**Pruebas primero:** (a) una que recorre el contrato y falla si una operación de las tres audiencias no declara el 503, con la lista cerrada de las que no lo llevan y su motivo; (b) de `probar_contrato.py`, con una API de mentira: uno suelto, dos seguidos, uno sin `Retry-After`, uno con otro código, el 2 % de las peticiones y una ruta que sólo contesta 503. Mutaciones: contarlos todos como buenos; no repetir; no mirar el código; no exigir `Retry-After`; no fallar por la ruta muda.
+**Verificar:** `uv run pytest -q tests/unit`; `npm --prefix frontend run sincronizar` sin cambios pendientes; `scripts/probar_contrato.py` contra la API viva; puerta de calidad.
+**Marcha atrás:** volver a la versión anterior; no toca la base ni lo que contesta ninguna ruta.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
