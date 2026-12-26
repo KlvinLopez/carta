@@ -9,6 +9,12 @@ import { RUTA_EVENTOS_PERSONAL, type ComandasOp, type MesasOp, type Permiso, typ
 export const INTERVALO_DEGRADADO_PERSONAL_MS = 5000;
 /** Una comanda o llamada nueva se resalta este tiempo (AC-13.2). */
 export const RESALTADO_MS = 10_000;
+/**
+ * [supuesto] Cuántas comandas y llamadas se recuerdan para no anunciarlas dos veces. Basta con que quepan las que se vieron
+ * mientras un worker puede ir atrasado (60 s, lo que vive su copia); **dato por conseguir:** las comandas y llamadas por
+ * hora del piloto (T-4.7).
+ */
+export const TOPE_RECORDADAS = 500;
 
 export type AvisoPiso = 'red' | 'servidor' | null;
 
@@ -40,10 +46,28 @@ export interface OpcionesPiso {
   alFin: (motivo: MotivoFin) => void;
 }
 
+/** Lo visto con esta lectura al final. Lo que trae no se olvida aunque pase del tope: sigue en pantalla. */
+function recordar(previos: ReadonlySet<string> | null, ahora: readonly { id: string }[]): Set<string> {
+  const todos = new Set(previos);
+  for (const { id } of ahora) {
+    todos.delete(id);
+    todos.add(id);
+  }
+  let sobran = todos.size - Math.max(TOPE_RECORDADAS, ahora.length);
+  for (const id of todos) {
+    if (sobran-- <= 0) break;
+    todos.delete(id);
+  }
+  return todos;
+}
+
 /**
  * Lo que la lista de mesas y las llamadas leen: `GET /op/mesas` y `GET /op/comandas`, **sólo** cuando el canal
  * (`GET /op/eventos`, T-3.21) avisa de una versión distinta de la propia, con el sondeo de 5 s únicamente como
- * modo degradado. Una comanda o llamada que no se había visto suena y se resalta 10 s.
+ * modo degradado. Una comanda o llamada que no se había visto suena y se resalta 10 s, **una vez por pantalla abierta**
+ * (T-4.95): lo que ya se vio se recuerda por su id aunque una lectura de un worker atrasado no lo traiga. Se olvida todo al
+ * desmontarse, que es lo que pasa al salir o cambiar de persona (`Area.tsx`) y de restaurante (`PantallaPedidos.tsx`), y
+ * pasado `TOPE_RECORDADAS`, lo que lleva más sin verse.
  */
 export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPiso): Piso {
   const [mesas, setMesas] = useState<MesasOp | null>(null);
@@ -55,6 +79,7 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
   const etagMesas = useRef<string | null>(null);
   const permisosRef = useRef<readonly Permiso[] | null>(null);
   const etagComandas = useRef<string | null>(null);
+  /** Las comandas y llamadas que ya se vieron en esta pantalla; la que se vio más recientemente, al final. */
   const vistos = useRef<Set<string> | null>(null);
   const sonoEn = useRef(0);
   const temporizadores = useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -108,19 +133,16 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
           etagComandas.current = c.etag;
           hayNovedad = true;
           setComandas(c.datos);
-          const actuales = new Map<string, string>();
-          for (const x of c.datos.comandas) if (x.estado === 'abierta') actuales.set(x.id, x.mesa_id);
-          for (const l of c.datos.llamadas) if (!l.atendida_en) actuales.set(l.id, l.mesa_id);
+          const porAtender = [...c.datos.comandas.filter((x) => x.estado === 'abierta'), ...c.datos.llamadas.filter((l) => !l.atendida_en)];
           const previos = vistos.current;
-          vistos.current = new Set(actuales.keys());
           // La primera lectura fija la línea base: lo que ya estaba al entrar no suena.
-          if (previos) {
-            const nuevos = [...actuales].filter(([id]) => !previos.has(id));
-            if (nuevos.length > 0) {
-              sonoEn.current = Date.now();
-              a.sonar();
-              resaltar(nuevos.flatMap(([id, mesa]) => [id, mesa]));
-            }
+          const nuevos = previos ? porAtender.filter((x) => !previos.has(x.id)) : [];
+          // También las que ya se atendieron: ninguna vuelve atrás, así que verla otra vez por atender es de un worker atrasado.
+          vistos.current = recordar(previos, [...c.datos.comandas, ...c.datos.llamadas]);
+          if (nuevos.length > 0) {
+            sonoEn.current = Date.now();
+            a.sonar();
+            resaltar(nuevos.flatMap((x) => [x.id, x.mesa_id]));
           }
         }
         setAviso(null);
@@ -200,6 +222,8 @@ export function usePiso({ servicio, alerta, alNoAutorizado, alFin }: OpcionesPis
     // sea más vieja que lo pintado, y el canal se entera de con qué versión se quedó la pantalla y la repite si hace falta.
     const r = await (enVuelo.current ?? lanzar(new AbortController().signal, etagMesas.current));
     if (r.tipo === 'ok') canalRef.current?.pintada(r.etag);
+    // Nadie más la reintentaría, y el aviso de fallo se quedaría puesto con todo ya sano (T-4.95).
+    else if (r.tipo === 'fallo') canalRef.current?.fallida(r.reintentarEnS);
   }, [lanzar]);
 
   const enLinea = useCallback(() => canalRef.current?.modo === 'linea', []);
