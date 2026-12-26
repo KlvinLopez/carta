@@ -335,6 +335,7 @@ class FichaComensal:
     pagada_en: datetime | None
     llamadas: int
     veces: dict[str, int]  # su conteo de uso, sumados sus días
+    navegadores: tuple[str, ...]
     impedimentos: tuple[str, ...]
 
 
@@ -446,6 +447,15 @@ async def _ficha_comensal(sesion: AsyncSession, miembro_id: UUID) -> FichaComens
             ).where(VisitaAnalitica.miembro_id == miembro_id)
         )
     ).one()
+    navegadores = await sesion.scalars(
+        select(VisitaAnalitica.familia_navegador)
+        .where(
+            VisitaAnalitica.miembro_id == miembro_id,
+            VisitaAnalitica.familia_navegador.is_not(None),
+        )
+        .distinct()
+        .order_by(VisitaAnalitica.familia_navegador)
+    )
     cuenta = (await orden.consumo_por_miembro(sesion, miembro.sesion_id)).por_miembro.get(
         miembro_id, 0
     )
@@ -474,6 +484,7 @@ async def _ficha_comensal(sesion: AsyncSession, miembro_id: UUID) -> FichaComens
         pagada_en=miembro.pago_validado_en,
         llamadas=llamadas or 0,
         veces=dict(zip(("menu", "platillo", "busqueda", "filtro"), map(int, veces), strict=True)),
+        navegadores=tuple(n for n in navegadores.all() if n),
         impedimentos=_impedimentos(estado, cuenta, miembro.pago_validado_en),
     )
 
@@ -656,7 +667,7 @@ async def _ficha_personal(sesion: AsyncSession, persona_id: UUID) -> FichaPerson
         ultimo_acceso_en=persona.ultimo_acceso_en,
         hizo=hizo,
         aparatos=tuple(n for _, n in await _aparatos_con_su_nombre(sesion, persona)),
-        impedimentos=("sigue de alta en el personal: el dueño la da de baja primero",)
+        impedimentos=("sigue de alta (primero el dueño la da de baja en «Personal»)",)
         if persona.activo
         else (),
     )
@@ -829,7 +840,7 @@ async def _ficha_dueno(sesion: AsyncSession, usuario_id: UUID) -> FichaDueno | N
         restaurantes=restaurantes,
         telefonos=telefonos or 0,
         impedimentos=tuple(
-            f"«{r.nombre}» sigue abierto y es su único dueño: primero da de baja el restaurante"
+            f"«{r.nombre}» sigue abierto y no tiene otro dueño (primero se da de baja, en Ajustes)"
             for r in restaurantes
             if r.se_queda_sin_dueno
         ),

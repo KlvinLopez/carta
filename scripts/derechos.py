@@ -1,0 +1,484 @@
+"""Buscar y quitar los datos de una persona que lo pide (T-4.108, Spec 010, AC-48.1 a AC-48.5).
+
+    python scripts/derechos.py buscar --restaurante la-ceiba --dia 2027-01-03 --mesa 7 [--hora 21:00]
+    python scripts/derechos.py buscar-personal --restaurante la-ceiba
+    python scripts/derechos.py buscar-dueno --restaurante la-ceiba
+    python scripts/derechos.py quitar comensal-… [--confirmo QUITAR] [--de-todos-modos]
+    python scripts/derechos.py repetir constancia-…
+
+Lo corre alguien de Carta, **dentro** del contenedor de la API, paso a paso como dice 05 §11. Las
+búsquedas no cambian nada. Quitar es de una persona a la vez: se elige por su número y hace falta
+escribir la confirmación; sin ella sólo se enseña lo que se quitaría.
+
+**Lo que enseña son datos de una persona, y salen sólo por esta terminal.** No escribe archivos, no
+registra nada, no manda nada a Sentry y de un error dice su tipo, nunca su mensaje: el de la base trae
+la fila. El apodo se puede escribir cuando el comando lo pregunta, y así no se queda en el historial
+de la terminal. Todo lo hace `app/services/derechos.py`; aquí sólo se pregunta y se escribe.
+
+Sale con 0 si enseñó o quitó algo; con 1 si no encontró a nadie, si no se puede quitar todavía o si la
+base no respondió; con 2 si la línea está mal escrita.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import re
+import sys
+from collections.abc import AsyncIterator, Callable, Sequence
+from contextlib import asynccontextmanager
+from datetime import UTC, date, datetime, time
+from pathlib import Path
+from typing import Never
+
+from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.pool import NullPool
+
+RAIZ = Path(__file__).resolve().parents[1]
+if str(RAIZ) not in sys.path:  # `python scripts/derechos.py` no pone la raíz en el path
+    sys.path.insert(0, str(RAIZ))
+
+try:
+    from app.core.config import settings
+except ValidationError as error:
+    # Los nombres y nada más: el mensaje de una variable que no vale puede traer su valor.
+    _nombres = {str(e["loc"][0]) for e in error.errors() if e["loc"]}
+    raise SystemExit(
+        f"Faltan variables de la API o no valen: {', '.join(sorted(_nombres)) or 'varias'}. "
+        "El comando las toma del servicio donde corre (05 §11)."
+    ) from None
+
+from app.services import derechos  # noqa: E402
+from app.services.analitica import dia_del_restaurante, zona_de  # noqa: E402
+from app.services.derechos import (  # noqa: E402
+    Constancia,
+    Ficha,
+    FichaComensal,
+    FichaDueno,
+    FichaPersonal,
+    Numero,
+    Rechazo,
+)
+
+PALABRA = "QUITAR"
+CONEXION_TIMEOUT_S = 10
+MESES = (
+    "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
+    "octubre", "noviembre", "diciembre",
+)  # fmt: skip
+VIAS = {
+    "cifras": "con el código que le dieron",
+    "qr": "con el QR que le enseñaron",
+    "ventana": "con «Unirme»",
+}
+ANCHO = 14  # de los rótulos
+
+
+# ---------------------------------------------------------------------------
+# Escribirlo
+# ---------------------------------------------------------------------------
+
+
+def _limpio(valor: str) -> str:
+    """Lo que escribió otra persona, en un renglón y sin caracteres que muevan la terminal."""
+    return "".join(c for c in re.sub(r"\s+", " ", valor) if c.isprintable())
+
+
+def _pesos(centavos: int) -> str:
+    return f"${centavos / 100:,.2f}"
+
+
+def _dia(d: date) -> str:
+    return f"{d.day} de {MESES[d.month - 1]} de {d.year}"
+
+
+def _cuando(momento: datetime | None, zona: str) -> str:
+    if momento is None:
+        return "sin registro"
+    local = momento.astimezone(zona_de(zona))
+    return f"{_dia(local.date())}, {local:%H:%M}"
+
+
+def _veces(cuantas: int, una: str, varias: str) -> str:
+    return f"{cuantas} {una if cuantas == 1 else varias}"
+
+
+def _renglon(rotulo: str, valor: str) -> str:
+    return f"  {rotulo + ':':<{ANCHO}} {valor}".rstrip()
+
+
+def _comensal(f: FichaComensal) -> list[str]:
+    if f.pagada_en is not None:
+        pago = f"pagada el {_cuando(f.pagada_en, f.zona_horaria)}"
+    else:
+        pago = "sin pagar" if f.cuenta_centavos else "sin nada que pagar"
+    propina = f", propina {_pesos(f.propina_centavos)}" if f.propina_centavos else ""
+    uso = [
+        _veces(f.veces["menu"], "vez abrió el menú", "veces abrió el menú"),
+        _veces(f.veces["platillo"], "platillo visto", "platillos vistos"),
+        _veces(f.veces["busqueda"], "búsqueda", "búsquedas"),
+        _veces(f.veces["filtro"], "vez usó un filtro", "veces usó un filtro"),
+    ]
+    if f.minutos_menu is not None:
+        uso.append(f"{_veces(f.minutos_menu, 'minuto', 'minutos')} con el menú antes de entrar")
+    lineas = [
+        _renglon("Apodo", _limpio(f.apodo) if f.apodo else "ya no tiene"),
+        _renglon("Mesa", str(f.mesa)),
+        _renglon("Llegó", _cuando(f.llego, f.zona_horaria)),
+        _renglon("Se fue", _cuando(f.se_fue, f.zona_horaria) if f.se_fue else "todavía no"),
+        _renglon("Entró", VIAS.get(f.via or "", "sin registro")),
+        _renglon("Cuenta", f"{_pesos(f.cuenta_centavos)}{propina}, {pago}"),
+        _renglon("Llamadas", _veces(f.llamadas, "vez al mesero", "veces al mesero")),
+        _renglon("Uso", ", ".join(uso)),
+        _renglon("Navegador", ", ".join(f.navegadores) or "sin registro"),
+        _renglon("Pidió", "" if f.pidio else "nada"),
+    ]
+    for p in f.pidio:
+        hora = f"{p.cuando.astimezone(zona_de(f.zona_horaria)):%H:%M}" if p.cuando else "sin mandar"
+        lineas.append(
+            f"    {hora}  {p.cantidad} × {_limpio(p.platillo)}, {_pesos(p.subtotal_centavos)}"
+            + (", cancelado" if p.cancelado else "")
+            + (f". Nota: «{_limpio(p.nota)}»" if p.nota else "")
+        )
+    return lineas
+
+
+def _personal(f: FichaPersonal) -> list[str]:
+    return [
+        _renglon("Nombre", _limpio(f.nombre)),
+        _renglon("Restaurante", _limpio(f.restaurante)),
+        _renglon("Puesto", f"{f.rol}, {'sigue de alta' if f.activo else 'dada de baja'}"),
+        _renglon("Alta", _cuando(f.alta_en, f.zona_horaria)),
+        _renglon("Último acceso", _cuando(f.ultimo_acceso_en, f.zona_horaria)),
+        _renglon("Hizo", ", ".join(f"{n} {que}" for que, n in f.hizo.items())),
+        _renglon("Aparatos", ", ".join(map(_limpio, f.aparatos)) or "ninguno lleva su nombre"),
+    ]
+
+
+def _dueno(f: FichaDueno) -> list[str]:
+    return [
+        _renglon("Nombre", _limpio(f.nombre) if f.nombre else "ninguno"),
+        _renglon("Firebase", _limpio(f.firebase_uid)),
+        _renglon("Alta", _cuando(f.alta_en, f.zona_horaria)),
+        _renglon("Último acceso", _cuando(f.ultimo_acceso_en, f.zona_horaria)),
+        _renglon("Avisos", _veces(f.telefonos, "teléfono", "teléfonos")),
+        _renglon("Restaurantes", "" if f.restaurantes else "ninguno"),
+        *(
+            f"    {_limpio(r.nombre)}: {r.rol}, {'abierto' if r.abierto else 'dado de baja'}"
+            + (". Se quitan también su correo, teléfono y dirección" if r.se_limpia else "")
+            for r in f.restaurantes
+        ),
+    ]
+
+
+def _ficha(f: Ficha) -> list[str]:
+    if isinstance(f, FichaComensal):
+        detalle = _comensal(f)
+    elif isinstance(f, FichaPersonal):
+        detalle = _personal(f)
+    else:
+        detalle = _dueno(f)
+    return [_renglon("Número", str(f.numero)), *detalle]
+
+
+def _para_copiar(que: str, orden: str) -> list[str]:
+    return ["", f"{que}, corre otra vez el comando con esto después de «derechos.py»:", "", orden]
+
+
+def _encontradas(fichas: Sequence[Ficha]) -> list[str]:
+    """Una por una, cada quien con su línea: nada invita a quitar a dos."""
+    lineas: list[str] = []
+    for n, f in enumerate(fichas, start=1):
+        lineas += ["", f"Persona {n} de {len(fichas)}", *_ficha(f)]
+        lineas += _para_copiar("Para quitar los datos de esta persona", f"quitar {f.numero}")
+    return [*lineas, "", "No se cambió nada."]
+
+
+# ---------------------------------------------------------------------------
+# Hacerlo
+# ---------------------------------------------------------------------------
+
+
+@asynccontextmanager
+async def _base(*, escribe: bool) -> AsyncIterator[AsyncSession]:
+    """Una conexión propia, fuera del pool, con plazo; de sólo lectura si no va a quitar nada."""
+    motor = create_async_engine(
+        settings.DATABASE_URL,
+        poolclass=NullPool,
+        connect_args={
+            "timeout": CONEXION_TIMEOUT_S,
+            "server_settings": {
+                "application_name": "carta-derechos",
+                "default_transaction_read_only": "off" if escribe else "on",
+                "statement_timeout": str(derechos.PLAZO_SENTENCIA_MS),
+            },
+        },
+        hide_parameters=True,
+    )
+    try:
+        async with AsyncSession(motor) as sesion:
+            yield sesion
+    finally:
+        await motor.dispose()
+
+
+async def _buscar(a: argparse.Namespace, preguntar: Callable[[str], str]) -> list[str]:
+    apodo = a.apodo or preguntar("Apodo que usó en la mesa")
+    async with _base(escribe=False) as sesion:
+        hallado = await derechos.buscar_comensal(
+            sesion, slug=a.restaurante, dia=a.dia, mesa=a.mesa, apodo=apodo, hora=a.hora
+        )
+    donde = f"{_limpio(hallado.restaurante)}, mesa {a.mesa}, {_dia(a.dia)}"
+    donde += f", a dos horas o menos de las {a.hora:%H:%M}" if a.hora else ""
+    grupos = f"{'En ese rato' if a.hora else 'Ese día'} la mesa tuvo "
+    grupos += _veces(hallado.grupos, "grupo", "grupos")
+    if not hallado.fichas:
+        raise Rechazo(
+            f"{donde}: nadie con ese apodo. {grupos}. Revisa el día, la mesa y "
+            "cómo se escribe el apodo. Si no cambió su apodo, se llamaba «Comensal» y un número."
+        )
+    return [
+        f"{donde}. {grupos}.",
+        *_encontradas(hallado.fichas),
+    ]
+
+
+async def _buscar_personal(a: argparse.Namespace, preguntar: Callable[[str], str]) -> list[str]:
+    nombre = a.nombre or preguntar("Nombre con el que está dada de alta")
+    async with _base(escribe=False) as sesion:
+        fichas = await derechos.buscar_personal(sesion, slug=a.restaurante, nombre=nombre)
+    if not fichas:
+        raise Rechazo(
+            "Nadie del personal de ese restaurante se llama así. Escribe el nombre completo, como lo ve "
+            "el dueño en «Personal»."
+        )
+    return _encontradas(fichas)
+
+
+async def _buscar_dueno(a: argparse.Namespace, preguntar: Callable[[str], str]) -> list[str]:
+    async with _base(escribe=False) as sesion:
+        fichas = await derechos.buscar_dueno(sesion, slug=a.restaurante)
+    if not fichas:
+        raise Rechazo("Ese restaurante no tiene a nadie que lo administre.")
+    return [
+        "Carta no guarda el correo de nadie. Para saber quién es quién, busca en Firebase "
+        "(Authentication) el correo desde el que te escribió y compara su «UID de usuario».",
+        *_encontradas(fichas),
+    ]
+
+
+async def _quitar(a: argparse.Namespace, preguntar: Callable[[str], str]) -> list[str]:
+    if len(a.numero) != 1:
+        raise MalEscrita("Se quita a una persona a la vez: deja un solo número.")
+    numero = Numero.leer(a.numero[0])
+    orden = f"quitar {numero}"
+    async with _base(escribe=a.confirmo is not None) as sesion:
+        ficha = await derechos.ver(sesion, numero)
+        if a.confirmo is None:
+            return _antes_de_quitar(ficha, orden, de_todos_modos=a.de_todos_modos)
+        hoy = dia_del_restaurante(datetime.now(UTC), ficha.zona_horaria)
+        try:
+            hecho = await derechos.quitar(sesion, numero, hoy=hoy, de_todos_modos=a.de_todos_modos)
+        except Rechazo as error:
+            if not error.se_puede_insistir:
+                raise
+            raise Rechazo("\n".join([str(error), *_si_aun_asi(orden)])) from None
+    return _lo_hecho(hecho)
+
+
+def _si_aun_asi(orden: str) -> list[str]:
+    return _para_copiar(
+        "Lo normal es esperar. Si aun así hay que quitarlo ya",
+        f"{orden} --de-todos-modos --confirmo {PALABRA}",
+    )
+
+
+def _antes_de_quitar(ficha: Ficha, orden: str, *, de_todos_modos: bool) -> list[str]:
+    lineas = ["Esto es lo que Carta guarda de esta persona:", "", *_ficha(ficha), ""]
+    if ficha.impedimentos and not de_todos_modos:
+        lineas.append(f"Todavía no se puede quitar: {' y '.join(ficha.impedimentos)}.")
+        # Los del personal y del dueño no se saltan: los resuelve el panel.
+        lineas += _si_aun_asi(orden) if isinstance(ficha, FichaComensal) else []
+    else:
+        lineas.append(
+            "Se quita lo que dice quién es. Lo que pidió o hizo se queda, sin su nombre. "
+            "No se puede deshacer."
+        )
+        if isinstance(ficha, FichaDueno):
+            lineas.append(
+                "Antes borra su usuario en Firebase y espera una hora: hasta entonces su sesión sigue "
+                "viva y volvería a crear su cuenta."
+            )
+        insistir = " --de-todos-modos" if ficha.impedimentos else ""
+        lineas += _para_copiar("Para quitarlo", f"{orden}{insistir} --confirmo {PALABRA}")
+    return [*lineas, "", "No se cambió nada."]
+
+
+async def _repetir(a: argparse.Namespace, preguntar: Callable[[str], str]) -> list[str]:
+    if len(a.constancia) != 1:
+        raise MalEscrita("Se repite una constancia a la vez: deja una sola.")
+    constancia = Constancia.leer(a.constancia[0])
+    async with _base(escribe=True) as sesion:
+        return _lo_hecho(await derechos.repetir(sesion, constancia))
+
+
+def _lo_hecho(hecho: derechos.Quitado) -> list[str]:
+    quitado = ", ".join(f"{que} ({n})" for que, n in hecho.cuentas if n)
+    return [
+        f"Listo. Se quitó: {quitado}."
+        if hecho.habia
+        else "Ya no quedaba nada que quitar de esta persona.",
+        *hecho.avisos,
+        "",
+        "Guarda esta constancia en tu hoja de solicitudes. No dice quién es, y sirve para volver a "
+        "quitar lo mismo si un día se restaura una copia de antes:",
+        "",
+        str(hecho.constancia),
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Leer la línea
+# ---------------------------------------------------------------------------
+
+
+class MalEscrita(Exception):
+    """La línea no se entiende; el mensaje dice qué cambiar."""
+
+
+class Lector(argparse.ArgumentParser):
+    """`argparse` contesta en inglés: aquí lo lee alguien que no programa."""
+
+    def error(self, message: str) -> Never:
+        raise MalEscrita(_en_espanol(message))
+
+
+def _en_espanol(mensaje: str) -> str:
+    if faltan := re.search(r"arguments are required: (.+)$", mensaje):
+        return f"Falta {faltan[1].replace(', ', ' y ')}."
+    if sobran := re.search(r"unrecognized arguments: (.+)$", mensaje):
+        return f"Sobra «{sobran[1]}». Un apodo o un nombre con espacios va entre comillas."
+    cual, _, detalle = mensaje.removeprefix("argument ").partition(": ")
+    if "expected" in detalle:
+        return f"A {cual} le falta su valor."
+    if "invalid choice" in detalle:
+        if cual == "--confirmo":
+            return f"Para confirmar se escribe {PALABRA}, en mayúsculas."
+        return (
+            "Después de «derechos.py» va buscar, buscar-personal, buscar-dueno, quitar o repetir."
+        )
+    return f"{cual}: {detalle}" if detalle else "La línea no se entiende."
+
+
+def _leer_dia(valor: str) -> date:
+    try:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", valor, re.ASCII):
+            raise ValueError
+        dia = date.fromisoformat(valor)
+        if not 2026 <= dia.year < 2100:
+            raise ValueError
+    except ValueError:
+        raise argparse.ArgumentTypeError("el día se escribe año-mes-día, como 2027-01-03") from None
+    return dia
+
+
+def _leer_hora(valor: str) -> time:
+    try:
+        if not re.fullmatch(r"\d{1,2}:\d{2}", valor, re.ASCII):
+            raise ValueError
+        horas, minutos = map(int, valor.split(":"))
+        return time(horas, minutos)
+    except ValueError:
+        raise argparse.ArgumentTypeError("la hora va de 0:00 a 23:59, como 21:00") from None
+
+
+def _leer_mesa(valor: str) -> int:
+    if not re.fullmatch(r"\d{1,6}", valor, re.ASCII) or int(valor) < 1:
+        raise argparse.ArgumentTypeError("es el número de la mesa, como 7")
+    return int(valor)
+
+
+def lector() -> Lector:
+    p = Lector(
+        prog="derechos.py",
+        description="Busca y quita los datos de una persona que lo pide. Paso a paso, en 05 §11.",
+        allow_abbrev=False,
+    )
+    ordenes = p.add_subparsers(dest="orden", required=True, metavar="ORDEN")
+
+    def orden(nombre: str, hacer: object, ayuda: str) -> argparse.ArgumentParser:
+        o = ordenes.add_parser(nombre, help=ayuda, description=ayuda, allow_abbrev=False)
+        o.set_defaults(hacer=hacer)
+        return o
+
+    def de_un_restaurante(o: argparse.ArgumentParser) -> None:
+        o.add_argument("--restaurante", required=True, metavar="SLUG", help="como en /staff/<slug>")
+
+    buscar = orden("buscar", _buscar, "A quien comió en un restaurante. No cambia nada.")
+    de_un_restaurante(buscar)
+    buscar.add_argument("--dia", required=True, type=_leer_dia, metavar="2027-01-03")
+    buscar.add_argument("--mesa", required=True, type=_leer_mesa, metavar="7")
+    buscar.add_argument("--apodo", help="si no lo pones, el comando lo pregunta")
+    buscar.add_argument("--hora", type=_leer_hora, metavar="21:00", help="con dos horas de margen")
+
+    del_personal = orden("buscar-personal", _buscar_personal, "A una persona del personal.")
+    de_un_restaurante(del_personal)
+    del_personal.add_argument("--nombre", help="si no lo pones, el comando lo pregunta")
+
+    de_un_restaurante(orden("buscar-dueno", _buscar_dueno, "A quien administra un restaurante."))
+
+    quitar = orden(
+        "quitar", _quitar, "Quita los datos de una persona. Sin --confirmo, sólo enseña."
+    )
+    quitar.add_argument("numero", nargs="+", metavar="NUMERO", help="el que dio la búsqueda")
+    quitar.add_argument("--confirmo", choices=[PALABRA], metavar=PALABRA)
+    quitar.add_argument(
+        "--de-todos-modos", action="store_true", help="aunque la mesa siga abierta o sin pagar"
+    )
+
+    repetir = orden("repetir", _repetir, "Vuelve a quitar tras restaurar una copia de la base.")
+    repetir.add_argument("constancia", nargs="+", metavar="CONSTANCIA")
+    return p
+
+
+def _preguntar(que: str) -> str:
+    """Por la salida de errores: la otra sólo lleva lo que se enseña."""
+    print(f"{que}: ", end="", file=sys.stderr, flush=True)
+    respuesta = sys.stdin.buffer.readline().decode("utf-8", "replace").strip()
+    if not respuesta:
+        opcion = "--apodo" if que.startswith("Apodo") else "--nombre"
+        raise MalEscrita(f'No llegó nada. Escríbelo en la línea, con {opcion} "…".')
+    return respuesta
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    quita = False
+    try:
+        a = lector().parse_args(argv)
+        quita = a.orden == "repetir" or getattr(a, "confirmo", None) is not None
+        lineas = asyncio.run(a.hacer(a, _preguntar))
+    except MalEscrita as error:
+        print(f"{error}\nNo se cambió nada.", file=sys.stderr)
+        return 2
+    except Rechazo as error:
+        print(error, file=sys.stderr)
+        return 1
+    except (Exception, KeyboardInterrupt) as error:
+        # Sólo el tipo. El mensaje de la base trae la fila, y el de una conexión, adónde iba.
+        print(f"No se pudo terminar ({type(error).__name__}).", file=sys.stderr)
+        print(
+            "Quizá sí se quitó: corre otra vez la misma línea. Repetirla no quita nada de más."
+            if quita
+            else "No se cambió nada. Espera unos minutos y corre otra vez la misma línea.",
+            file=sys.stderr,
+        )
+        return 1
+    # En bytes: con otra codificación en la terminal del contenedor, un acento tumbaría el comando.
+    sys.stdout.buffer.write(("\n".join(lineas) + "\n").encode())
+    sys.stdout.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

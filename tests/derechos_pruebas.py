@@ -7,18 +7,26 @@ En `app/` la puerta la abre sólo `app/services/derechos.py`; lo vigila
 
 from __future__ import annotations
 
+import asyncio
+import json
+import os
+import subprocess
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, async_sessionmaker
 
+from app.db.models import Base
 from tests.borrado_pruebas import borrado_fisico
 
+RAIZ = Path(__file__).resolve().parents[1]
 Conexion = AsyncSession | AsyncConnection
 
 ABRIR = "SET LOCAL carta.vaciar_notas = 'si'"
@@ -268,8 +276,81 @@ async def escena(motor: AsyncEngine) -> AsyncIterator[Escena]:
 
 async def quitar_local(fabrica: async_sessionmaker[AsyncSession], donde: Local) -> None:
     async with fabrica() as s:
+        # Las claves de idempotencia no cuelgan de nada: se borran por sus miembros.
+        await ejecutar(
+            s,
+            "DELETE FROM clave_idempotencia WHERE split_part(ambito, ':', 2) IN (SELECT m.id::text "
+            "FROM miembro_sesion m JOIN sesion_grupal g ON g.id = m.sesion_id "
+            "WHERE g.restaurante_id = :r)",
+            r=donde.id,
+        )
         async with borrado_fisico(s):
             await ejecutar(s, "DELETE FROM sesion_grupal WHERE restaurante_id = :r", r=donde.id)
             await ejecutar(s, "DELETE FROM restaurante WHERE id = :r", r=donde.id)
             await ejecutar(s, "DELETE FROM usuario WHERE id = :u", u=donde.dueno_id)
         await s.commit()
+
+
+# ---------------------------------------------------------------------------
+# La base entera, antes y después
+# ---------------------------------------------------------------------------
+
+Foto = dict[tuple[str, str], dict[str, Any]]
+
+
+async def foto(sesion: Conexion) -> Foto:
+    """Cada fila de cada tabla: (tabla, llave) → sus columnas."""
+    todo: Foto = {}
+    for tabla in Base.metadata.sorted_tables:
+        llave = [c.name for c in tabla.primary_key]
+        for fila in (
+            await sesion.execute(text(f'SELECT to_jsonb(t) FROM "{tabla.name}" t'))
+        ).scalars():
+            todo[tabla.name, "/".join(str(fila[c]) for c in llave)] = fila
+    return todo
+
+
+def cambios(antes: Foto, despues: Foto) -> dict[tuple[str, str], Any]:
+    """Qué cambió: las columnas nuevas de cada fila, `"borrada"` o `"nueva"`."""
+    que: dict[tuple[str, str], Any] = {}
+    for llave in antes.keys() | despues.keys():
+        if llave not in despues:
+            que[llave] = "borrada"
+        elif llave not in antes:
+            que[llave] = "nueva"
+        elif antes[llave] != despues[llave]:
+            que[llave] = {c: v for c, v in despues[llave].items() if v != antes[llave][c]}
+    return que
+
+
+def donde_dice(lo_que_hay: Foto, *palabras: str) -> set[str]:
+    """`tabla.columna` de todo lo que lleva alguna de esas palabras, también dentro de un JSON."""
+    return {
+        f"{tabla}.{columna}"
+        for (tabla, _), fila in lo_que_hay.items()
+        for columna, valor in fila.items()
+        if any(p in json.dumps(valor, ensure_ascii=False) for p in palabras)
+    }
+
+
+# ---------------------------------------------------------------------------
+# El comando, como lo corre una persona
+# ---------------------------------------------------------------------------
+
+
+async def comando(
+    donde: Path, url: str, *argumentos: str, entrada: str = "", **entorno: str
+) -> subprocess.CompletedProcess[str]:
+    """`scripts/derechos.py` desde otra carpeta, como dentro del contenedor (05 §11)."""
+    return await asyncio.to_thread(
+        subprocess.run,
+        [sys.executable, str(RAIZ / "scripts" / "derechos.py"), *argumentos],
+        cwd=donde,
+        env=dict(os.environ) | {"DATABASE_URL": url, "ENTORNO": "pruebas"} | entorno,
+        input=entrada,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+        check=False,
+    )
