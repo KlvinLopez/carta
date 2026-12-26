@@ -49,6 +49,7 @@ import { SesionMesa } from './comensal/SesionMesa';
 import { CODIGO_SEMILLA, crearServicioEntradaSimulado } from './mocks/servicioEntradaSimulado';
 import { crearMenuGrande, crearServicioMenuSimulado } from './mocks/servicioMenuComensalSimulado';
 import { crearServicioPlatilloSimulado } from './mocks/servicioPlatilloSimulado';
+import { analiticaSimulada } from './mocks/analiticaSimulada';
 
 const n = Number(new URLSearchParams(location.search).get('n') ?? 132);
 const menu = crearMenuGrande(n, Math.ceil(n / 4));
@@ -56,7 +57,7 @@ history.replaceState(null, '', '/m/' + CODIGO_SEMILLA + '/menu');
 const entrada = crearServicioEntradaSimulado().servicio;
 const menuSim = crearServicioMenuSimulado({ menu }).servicio;
 const platillo = crearServicioPlatilloSimulado({ menu }).servicio;
-const analitica = { registrar: () => undefined, situar: () => undefined, vaciar: () => undefined, detener: () => undefined, seCuenta: () => true, contar: () => undefined, minutos: (m) => m };
+const analitica = analiticaSimulada();
 let filtros = { alergenos: [], etiquetas: [] };
 const almacen = { leer: () => filtros, guardar: (f) => { filtros = f; } };
 createRoot(document.getElementById('app')!).render(
