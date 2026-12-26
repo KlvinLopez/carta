@@ -1,10 +1,10 @@
 mutación	pruebas en rojo	la primera
-sin plazo	11	test_con_la_base_parada_el_latido_sale_sin_version_y_a_su_hora
-un plazo de 20 s	9	test_el_latido_sale_con_margen_antes_de_que_el_telefono_se_canse
-al vencer cancela la lectura, y con ella la de quien esperaba la misma	15	test_mientras_no_conteste_no_se_pide_otra_ni_se_abren_mas_conexiones
-un latido a tiempo sale sin versión	7	test_mientras_no_conteste_no_se_pide_otra_ni_se_abren_mas_conexiones
-el latido siguiente suelta la lectura colgada y pide otra	5	test_mientras_no_conteste_no_se_pide_otra_ni_se_abren_mas_conexiones
-al irse la línea su lectura se queda	8	test_con_la_base_parada_el_latido_sale_sin_version_y_a_su_hora
+sin plazo	31	test_con_la_base_parada_el_latido_sale_sin_version_y_a_su_hora
+un plazo de 20 s	14	test_el_latido_sale_con_margen_antes_de_que_el_telefono_se_canse
+al vencer cancela la lectura, y con ella la de quien esperaba la misma	21	test_mientras_no_conteste_no_se_pide_otra_ni_se_abren_mas_conexiones
+un latido a tiempo sale sin versión	9	test_mientras_no_conteste_no_se_pide_otra_ni_se_abren_mas_conexiones
+el latido siguiente suelta la lectura colgada y pide otra	11	test_mientras_no_conteste_no_se_pide_otra_ni_se_abren_mas_conexiones
+al irse la línea su lectura se queda	25	test_con_la_base_parada_el_latido_sale_sin_version_y_a_su_hora
 una lectura que falla tarde sale como excepción sin recoger	15	test_al_volver_la_base_el_latido_vuelve_a_llevar_la_version
 lo que la lectura diga tarde de quien ya no vale se tira	10	test_a_quien_ya_no_vale_le_llega_el_fin_en_cuanto_lo_dice_la_lectura
 una lectura que falla tarde por la base manda `fin`	6	test_al_volver_la_base_el_latido_vuelve_a_llevar_la_version
@@ -21,5 +21,11 @@ el renglón de todos lleva la petición de quien arrancó el turno	1	test_el_ren
 el registro no dice por qué	1	test_el_renglon_cuenta_aparte_lo_que_no_contesta_y_cada_tipo_de_error
 quien ya no vale recibe un latido en vez de `fin`	13	test_a_quien_ya_no_vale_le_llega_el_fin_en_cuanto_lo_dice_la_lectura
 un `fin` que llegó durante la espera deja salir antes el latido	1	test_un_fin_que_llega_mientras_se_espera_sale_al_acabar_la_espera_y_sin_latido
-el servidor late cada 30 s	11	test_el_latido_sale_con_margen_antes_de_que_el_telefono_se_canse
+el latido espera sus 5 s aunque la línea se acabe antes	17	test_una_conexion_que_no_contesta_nunca_se_suelta_al_acabar_la_vida_de_la_linea
+en los últimos 15 s de la línea el latido ya no vence	5	test_entre_el_ultimo_mensaje_y_el_cierre_no_pasan_mas_de_treinta_segundos
+al acabarse la línea sale un latido sin versión	9	test_con_la_base_sana_un_latido_del_final_no_retrasa_el_cierre_ni_da_una_falsa_alarma
+al acabarse la línea se anota que la base no contesta	9	test_con_la_base_sana_un_latido_del_final_no_retrasa_el_cierre_ni_da_una_falsa_alarma
+al acabarse la línea se tira el latido que sí llegó a tiempo	4	test_con_la_base_sana_un_latido_del_final_no_retrasa_el_cierre_ni_da_una_falsa_alarma
+al acabarse la línea se pierde lo que llegó mientras tanto	1	test_lo_que_llega_mientras_la_linea_se_acaba_sale_antes_de_cerrar
+el servidor late cada 30 s	31	test_el_latido_sale_con_margen_antes_de_que_el_telefono_se_canse
 el teléfono se cansa a los 35 s	1	test_el_latido_sale_con_margen_antes_de_que_el_telefono_se_canse

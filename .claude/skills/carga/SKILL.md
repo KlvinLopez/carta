@@ -59,6 +59,12 @@ Comprobación: `node pruebas/carga/informe.mjs --datos <datos.jsonl> > /dev/null
 
 **Staging** (`--base https://staging.carta.cooking`): no antes del lunes 21 de diciembre de 2026 y **cada corrida la avisa la maestra a Calvin**. La siembra de staging la hace Calvin (`ENTORNO=staging DOMINIO=staging.carta.cooking DOMINIO_PANEL=panel-staging.carta.cooking … --confirmo-staging --base-esperada <nombre>`: el guion se niega si `current_database()` no es ése, y sólo toca restaurantes `carga-NNN` cuyo propietario es el sintético de la siembra); para medir capacidad manda la IP de origen: la regla de Cloudflare corta a 300 peticiones por 10 s y los topes por IP de la app son constantes del código (paso 2 de «Lo que falta en staging» del informe). Para los restaurantes de 40 mesas basta una máquina con una excepción temporal para su IP (cuándo, registro B29); antes de subir de tamaño, comprueba en local con `--ip una` cuántos 429 da esa carga desde una sola IP. **El `304` se juzga con la `latencia_ms` del registro de `api`** (`scripts/railway.py logs api`), no con la del cliente, que lleva sumada la red (`red_ida_y_vuelta_ms` en la línea de la corrida). Sin `/proc` de Railway: la CPU sale del panel **Metrics**.
 
+## Comparar dos versiones del código en local (T-4.93)
+
+- **Con dos workers y pocas conexiones que se reusan, el reparto puede salir disparejo:** así, dos rondas del mismo código diferían hasta 2.0 veces, y con una conexión por lectura, entre 1.1 y 1.2. Abre una conexión por lectura (`max_keepalive_connections=0`), cuenta quién contestó con `X-Carta-Worker` (sale con `ENTORNO=pruebas`) y pon el reparto en el informe.
+- **Alterna las rondas de antes y de hoy, y no llames mejora a lo que cambia menos de lo que difieren dos rondas del mismo código.** Ejemplo: `docs/plan/perf/2026-12-25-plan-con-la-base-chica.py --rutas --antes <copia de antes>`.
+- **`explicar.py` planea con los valores puestos**: no ve el plan genérico de una conexión que ya repitió la sentencia (`/pruebas`, «El plan de una consulta»).
+
 ## Cuándo repetirla
 
 Antes del primer restaurante y cada vez que cambie algo del camino crítico (sesión, sondeo, confirmación, ETags, pool de conexiones).

@@ -115,7 +115,11 @@ export function crearFetchPedidos(op: OpSimulado, opciones: OpcionesPedidosSimul
       }
       return noEncontrado();
     } catch (e) {
-      if (e instanceof ErrorApi) return error(e.estado, e.codigo, e.message, e.detalles as Record<string, unknown>);
+      if (e instanceof ErrorApi) {
+        const respuesta = error(e.estado, e.codigo, e.message, e.detalles as Record<string, unknown>);
+        if (e.reintentarEn !== null) respuesta.headers.set('Retry-After', String(e.reintentarEn));
+        return respuesta;
+      }
       throw e;
     }
   };

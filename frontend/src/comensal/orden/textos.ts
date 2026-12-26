@@ -35,6 +35,14 @@ export function textoFueraDelMenu(nombres: string[]): string {
     : `${cuales} ya no están disponibles. Quítalos de tu orden o cámbialos por otros y confirma de nuevo.`;
 }
 
+/** Las notas escritas que no llegaron a tiempo (AC-10.6): puede ser una alergia, así que se manda decirlo en persona. */
+export function textoDeNotasPerdidas(nombres: string[]): string {
+  const cuales = enLista([...new Set(nombres)]);
+  return nombres.length === 1
+    ? `La última nota de ${cuales} no se guardó. Dísela a tu mesero.`
+    : `Las últimas notas de ${cuales} no se guardaron. Díselas a tu mesero.`;
+}
+
 export function textoDeAviso(a: AvisoOrden): string {
   switch (a.tipo) {
     case "sin_conexion":

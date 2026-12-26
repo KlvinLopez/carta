@@ -6,7 +6,7 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { FUENTE_CERRADA, FUENTE_CONECTANDO, motivosDeFin, type FuenteEventos } from '../../compartido/eventos/canal';
 import { crearCliente, ErrorApi, ESTADO_SIN_RED } from '../../compartido/http';
@@ -367,7 +367,9 @@ describe('la línea del panel: el pase de línea antes de abrir (ADR-018 punto 9
   // La tableta sigue en el wifi y el router se quedó sin internet: nada falla y nada llega (T-4.89).
   // @ac AC-40.13
   // @ac AC-39.2
-  it('la línea se calla y las lecturas se quedan sin respuesta: el panel lo dice y, al volver la red, ve la comanda', async () => {
+  it.each([0, 0.9999])('la línea se calla y las lecturas se quedan sin respuesta: el panel lo dice y, al volver la red, ve la comanda (azar %d)', async (suerte) => {
+    const azar = vi.spyOn(Math, 'random').mockReturnValue(suerte); // la espera al azar tras el silencio, en sus dos extremos
+    onTestFinished(() => azar.mockRestore());
     let caida = false;
     const { op, alerta } = montar(undefined, { seLaTraga: () => caida });
     await screen.findByRole('heading', { name: 'Mesas' });

@@ -77,6 +77,7 @@ Los mismos 300, ahora cada uno con el `canal.ts` de esta rama: cierran, leen y v
 - **Con la base mucho rato parada, el pool se llena igual:** los teléfonos leen por su cuenta cada 60 s si no saben nada (`GET /p/sesion`), y esas lecturas no tienen plazo en el servidor. Con 120 s parada llegan a 42 conexiones esperando, las mismas que antes. No es del latido y queda anotado.
 - **Quien ya no vale** (lo retiraron, o la mesa se cerró) recibe su `fin` en cuanto lo dice la lectura, aunque acabe fuera de los 5 s: con lecturas lentas llega tarde, pero llega.
 - **En el registro** sale un renglón cada 10 s por worker, con cuántos latidos salieron sin versión y por qué.
+- **La línea se cierra a su hora** (AC-40.4) aunque la base no conteste: el latido espera 5 s o lo que le quede a la línea, lo que sea menos. Si la línea se acaba antes, ese latido no sale ni cuenta en el registro. La primera versión lo esperaba entero: de 4,329 cierres simulados, 388 llegaban tarde, hasta 4.9 s, y una línea podía durar 724.9 s, más de los 12 minutos. Ahora, ninguno; y entre el último mensaje y el cierre pasan 30 s como mucho, lejos de los 40 del teléfono (`vidas.py`).
 - **Al volver la base**, el teléfono se pone al día solo. El latido sin versión no se lo dice: se lo dice el aviso que el servidor reparte al recuperar su escucha, a lo largo de 30 s como mucho (ADR-018, punto 8). **Tras una parada corta tarda más que antes** (mediana de 7.7 s, y antes 1 s): antes se enteraban pronto porque todos acababan de colgar y releían a la vez. Tras una larga tarda menos (8.2 s, y antes 16.5 s).
 
 ### Si las conexiones con la base mueren sin cerrarse
@@ -119,14 +120,14 @@ Las tres lecturas de los pedidos en vivo (mesas, comandas y el detalle de una me
 
 ## Las pruebas
 
-- **En rojo con el código de antes:** 56 pruebas (`salidas/pruebas-en-rojo.txt`).
-- **68 mutaciones** (`mutaciones.mjs` y `mutaciones_latido.py`), todas en rojo:
+- **En rojo con el código de antes:** 74 pruebas (`salidas/pruebas-en-rojo.txt`).
+- **74 mutaciones** (`mutaciones.mjs` y `mutaciones_latido.py`), todas en rojo:
 
 | Dónde | Mutación | Pruebas en rojo |
 |---|---|---|
 | Teléfono | el `hola` no reinicia el plazo | 1 |
 | Teléfono | el `cambio` no reinicia el plazo | 2 |
-| Teléfono | el latido con versión no reinicia el plazo | 32 |
+| Teléfono | el latido con versión no reinicia el plazo | 33 |
 | Teléfono | el latido sin versión no reinicia el plazo | 8 |
 | Teléfono | un mensaje que no se entiende no reinicia el plazo | 1 |
 | Teléfono | el plazo no corre desde que se abre la línea | 1 |
@@ -136,16 +137,16 @@ Las tres lecturas de los pedidos en vivo (mesas, comandas y el detalle de una me
 | Teléfono | la espera al azar, siempre de 5 s | 20 |
 | Teléfono | la espera al azar no usa la ventana del servidor | 6 |
 | Teléfono | el silencio cuenta como línea sana | 11 |
-| Teléfono | el `hola` la da por buena | 14 |
-| Teléfono | nada la vuelve a dar por buena | 9 |
-| Teléfono | la que viene de un silencio apaga el sondeo con el `hola` | 11 |
+| Teléfono | el `hola` la da por buena | 15 |
+| Teléfono | nada la vuelve a dar por buena | 10 |
+| Teléfono | la que viene de un silencio apaga el sondeo con el `hola` | 12 |
 | Teléfono | darla por buena borra la cuenta aunque no viniera de un silencio | 1 |
 | Teléfono | al volver sigue sin ser de fiar | 1 |
 | Teléfono | la línea de quien durmió con la página a la vista se da por viva | 2 |
 | Teléfono | la que reconectó el navegador sin `hola` cuenta como corte de línea sana | 1 |
 | Teléfono | en modo degradado, la callada no deja su reintento | 1 |
 | Teléfono | un reloj que retrocede retrasa la vuelta | 1 |
-| Teléfono | al dejar de preguntar, nadie relee lo que falló | 4 |
+| Teléfono | al dejar de preguntar, nadie relee lo que falló | 5 |
 | Teléfono | relee lo que falló aunque el mensaje ya haya pedido leer | 3 |
 | Teléfono | un latido adelanta el reintento de una lectura que falló | 3 |
 | Teléfono | un silencio se suma a los fallos de antes de una línea sana | 3 |
@@ -154,7 +155,7 @@ Las tres lecturas de los pedidos en vivo (mesas, comandas y el detalle de una me
 | Teléfono | si había hablado se decide con el reloj del teléfono | 2 |
 | Teléfono | el primer latido se salta lo que el servidor pidió esperar | 1 |
 | Teléfono | la relectura no dice qué versión espera | 1 |
-| Teléfono | con la cuenta pagada se pregunta sin fin | 7 |
+| Teléfono | con la cuenta pagada se pregunta sin fin | 4 |
 | Teléfono | con la cuenta pagada, un fallo no se reintenta | 1 |
 | Teléfono | la que dice algo que no se entiende y calla no pasa del primer fallo | 1 |
 | Teléfono | la nueva que habla sigue sin ser de fiar | 1 |
@@ -165,15 +166,15 @@ Las tres lecturas de los pedidos en vivo (mesas, comandas y el detalle de una me
 | Teléfono | el latido cambia en el contrato sin que cambie el plazo | 1 |
 | Teléfono | el servidor simulado late a otro ritmo | 8 |
 | Teléfono | la lectura vencida del panel sigue viva en la red | 3 |
-| Teléfono | las mesas y las comandas del panel, sin plazo | 3 |
+| Teléfono | las mesas y las comandas del panel, sin plazo | 4 |
 | Teléfono | el detalle de la mesa del panel, sin plazo | 1 |
 | Teléfono | el plazo del panel no atiende a quien corta la lectura | 2 |
-| Servidor | sin plazo | 11 |
-| Servidor | un plazo de 20 s | 9 |
-| Servidor | al vencer cancela la lectura, y con ella la de quien esperaba la misma | 15 |
-| Servidor | un latido a tiempo sale sin versión | 7 |
-| Servidor | el latido siguiente suelta la lectura colgada y pide otra | 5 |
-| Servidor | al irse la línea su lectura se queda | 8 |
+| Servidor | sin plazo | 31 |
+| Servidor | un plazo de 20 s | 14 |
+| Servidor | al vencer cancela la lectura, y con ella la de quien esperaba la misma | 21 |
+| Servidor | un latido a tiempo sale sin versión | 9 |
+| Servidor | el latido siguiente suelta la lectura colgada y pide otra | 11 |
+| Servidor | al irse la línea su lectura se queda | 25 |
 | Servidor | una lectura que falla tarde sale como excepción sin recoger | 15 |
 | Servidor | lo que la lectura diga tarde de quien ya no vale se tira | 10 |
 | Servidor | una lectura que falla tarde por la base manda `fin` | 6 |
@@ -190,7 +191,13 @@ Las tres lecturas de los pedidos en vivo (mesas, comandas y el detalle de una me
 | Servidor | el registro no dice por qué | 1 |
 | Servidor | quien ya no vale recibe un latido en vez de `fin` | 13 |
 | Servidor | un `fin` que llegó durante la espera deja salir antes el latido | 1 |
-| Servidor | el servidor late cada 30 s | 11 |
+| Servidor | el latido espera sus 5 s aunque la línea se acabe antes | 17 |
+| Servidor | en los últimos 15 s de la línea el latido ya no vence | 5 |
+| Servidor | al acabarse la línea sale un latido sin versión | 9 |
+| Servidor | al acabarse la línea se anota que la base no contesta | 9 |
+| Servidor | al acabarse la línea se tira el latido que sí llegó a tiempo | 4 |
+| Servidor | al acabarse la línea se pierde lo que llegó mientras tanto | 1 |
+| Servidor | el servidor late cada 30 s | 31 |
 | Servidor | el teléfono se cansa a los 35 s | 1 |
 
 ## Límites conocidos
@@ -213,5 +220,6 @@ cd frontend && SALIDA=<archivo.jsonl> npx vitest run src/compartido/eventos/much
 node docs/plan/perf/2026-12-25-linea-callada/latidos.mjs ahora 30 telefonos   # antes|ahora|soltando|plazo-N|plazo-si-contesta, 0|30|120|mueren, lineas|telefonos, [estrenada]
 node docs/plan/perf/2026-12-25-linea-callada/mutaciones.mjs
 uv run python docs/plan/perf/2026-12-25-linea-callada/mutaciones_latido.py
+PYTHONPATH=. uv run python docs/plan/perf/2026-12-25-linea-callada/vidas.py   # o con el commit de antes: 584f37d
 node docs/plan/perf/2026-12-25-linea-callada/informe.mjs
 ```

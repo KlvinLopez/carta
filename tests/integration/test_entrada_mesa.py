@@ -280,8 +280,21 @@ async def test_al_reabrir_la_entrada_vuelve_a_valer_agregar_a_alguien(
     """AC-33.1 con la lectura 8 de la Spec 004 (AC-33.5 lo retiró T-4.22: escanear no admite a
     nadie): con la entrada cerrada «Agregar a alguien» no vale; al reabrirla, vuelve."""
     mesa = await ceiba(cliente, 2)
+
+    async def pasos_del_personal() -> list[str]:
+        # Sin orden: las marcas de una prueba llevan todas la misma hora (`now()` es la de la
+        # transacción), así que lo que dice cuál fue antes es leer entre una acción y otra.
+        return list(
+            await sesion.scalars(
+                select(MarcaCiclo.paso).where(
+                    MarcaCiclo.sesion_id == mesa.sesion_id, MarcaCiclo.autor == "personal"
+                )
+            )
+        )
+
     await _cerrar_entrada(sesion, mesa)
     await _cerrar_entrada(sesion, mesa)  # repetirlo no deja otra marca
+    assert await pasos_del_personal() == ["entrada_cerrada"]
     cerrada = await cliente.post(f"{P}/mesa/agregar", headers=con_token(mesa.tokens[0]))
     assert cerrada.json()["error"]["codigo"] == "ENTRADA_CERRADA"
     await _cerrar_entrada(sesion, mesa, cerrada=False)
@@ -294,14 +307,7 @@ async def test_al_reabrir_la_entrada_vuelve_a_valer_agregar_a_alguien(
     )
     assert respuesta.status_code == 200
     assert await miembros_en_lugar(sesion, mesa.sesion_id) == 3
-    pasos = (
-        await sesion.scalars(
-            select(MarcaCiclo.paso)
-            .where(MarcaCiclo.sesion_id == mesa.sesion_id, MarcaCiclo.autor == "personal")
-            .order_by(MarcaCiclo.ocurrido_en)
-        )
-    ).all()
-    assert list(pasos) == ["entrada_cerrada", "entrada_abierta"]
+    assert sorted(await pasos_del_personal()) == ["entrada_abierta", "entrada_cerrada"]
 
 
 @pytest.mark.ac("AC-33.1")

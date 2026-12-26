@@ -68,3 +68,23 @@ FAILED tests/integration/test_linea_comensal.py::test_si_el_telefono_se_va_con_l
  × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la lectura que falló mientras la línea no era de fiar > si el servidor pidió esperar, el primer latido no se lo salta: se lee cuando dijo
  × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la lectura que falló mientras la línea no era de fiar > con la cuenta pagada, un fallo se reintenta hasta que una contesta, y ahí se deja de preguntar
  × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > el reloj del teléfono > si el reloj retrocede con la línea sana, su silencio sigue siendo el primer fallo
+
+# El cierre a su hora, con app/services/avisos.py de 584f37d
+FAILED tests/unit/test_latido_con_plazo.py::test_una_conexion_que_no_contesta_nunca_se_suelta_al_acabar_la_vida_de_la_linea[716-None]
+FAILED tests/unit/test_latido_con_plazo.py::test_una_conexion_que_no_contesta_nunca_se_suelta_al_acabar_la_vida_de_la_linea[719.9-None]
+FAILED tests/unit/test_latido_con_plazo.py::test_una_conexion_que_no_contesta_nunca_se_suelta_al_acabar_la_vida_de_la_linea[720-4.9]
+FAILED tests/unit/test_latido_con_plazo.py::test_con_la_base_sana_un_latido_del_final_no_retrasa_el_cierre_ni_da_una_falsa_alarma[25.5-2-None]
+FAILED tests/unit/test_latido_con_plazo.py::test_con_la_base_sana_un_latido_del_final_no_retrasa_el_cierre_ni_da_una_falsa_alarma[29.9-4.95-None]
+FAILED tests/unit/test_latido_con_plazo.py::test_entre_el_ultimo_mensaje_y_el_cierre_no_pasan_mas_de_treinta_segundos[None]
+FAILED tests/unit/test_latido_con_plazo.py::test_entre_el_ultimo_mensaje_y_el_cierre_no_pasan_mas_de_treinta_segundos[4.9]
+FAILED tests/unit/test_latido_con_plazo.py::test_entre_el_ultimo_mensaje_y_el_cierre_no_pasan_mas_de_treinta_segundos[12.3]
+FAILED tests/unit/test_latido_con_plazo.py::test_entre_el_ultimo_mensaje_y_el_cierre_no_pasan_mas_de_treinta_segundos[26]
+FAILED tests/unit/test_latido_con_plazo.py::test_entre_el_ultimo_mensaje_y_el_cierre_no_pasan_mas_de_treinta_segundos[29.9]
+FAILED tests/unit/test_latido_con_plazo.py::test_la_lectura_a_medias_no_deja_nada_aunque_conteste_al_cerrarse_la_linea[version-27.0001]
+FAILED tests/unit/test_latido_con_plazo.py::test_la_lectura_a_medias_no_deja_nada_aunque_conteste_al_cerrarse_la_linea[version-28]
+FAILED tests/unit/test_latido_con_plazo.py::test_la_lectura_a_medias_no_deja_nada_aunque_conteste_al_cerrarse_la_linea[ya-no-vale-27.0001]
+FAILED tests/unit/test_latido_con_plazo.py::test_la_lectura_a_medias_no_deja_nada_aunque_conteste_al_cerrarse_la_linea[ya-no-vale-28]
+FAILED tests/unit/test_latido_con_plazo.py::test_la_lectura_a_medias_no_deja_nada_aunque_conteste_al_cerrarse_la_linea[falla-27.0001]
+FAILED tests/unit/test_latido_con_plazo.py::test_la_lectura_a_medias_no_deja_nada_aunque_conteste_al_cerrarse_la_linea[falla-28]
+FAILED tests/unit/test_latido_con_plazo.py::test_lo_que_llega_mientras_la_linea_se_acaba_sale_antes_de_cerrar
+FAILED tests/integration/test_linea_comensal.py::test_si_el_telefono_se_va_con_la_base_sin_contestar_no_queda_un_error[al-acabar-su-vida]

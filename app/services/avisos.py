@@ -767,7 +767,9 @@ async def flujo(
             if ahora >= fin_de_vida:
                 return
             if ahora - ultimo_mensaje >= latido:
-                mensaje = await _latido(linea)
+                mensaje = await _latido(linea, fin_de_vida - ahora)
+                if mensaje is None:
+                    continue  # lo que haya llegado mientras tanto, y el cierre
                 if isinstance(mensaje, Fin):
                     yield sse(mensaje)
                     return
@@ -789,22 +791,28 @@ async def solo_fin(motivo: MotivoFin) -> AsyncGenerator[bytes, None]:
     yield sse(Fin(evento="fin", motivo=motivo))
 
 
-async def _latido(linea: Linea) -> Latido | Fin:
+async def _latido(linea: Linea, le_queda: float) -> Latido | Fin | None:
     """Revalida la identidad con la foto de la memoria (o de la base, si venció) y arma el
     latido; con `LINEA_LATIDO_CON_VERSION`, con la versión vigente. Si la lectura no contesta en
     `PLAZO_LECTURA_LATIDO_S` sale sin versión: el teléfono da por caída la línea que calla 40 s
     (AC-40.13). Lo que esa lectura diga después de la identidad cuenta en cuanto lo diga
     (`Linea.leer_version`); su versión sólo la usa el latido que la siga esperando, y sólo si
-    entretanto no salió un `cambio`."""
+    entretanto no salió un `cambio`.
+
+    Tampoco espera más de lo que `le_queda` a la línea, que se cierra a su hora (AC-40.4). Si eso
+    se acaba antes, `None`: uno sin versión no le diría nada a nadie, y esperar menos de 5 s no
+    es que la base no conteste."""
     etag: str | None = None
     if linea.canal.lector is not None:
         lectura = linea.leer_version()
-        await asyncio.wait({lectura}, timeout=PLAZO_LECTURA_LATIDO_S)
+        await asyncio.wait({lectura}, timeout=min(PLAZO_LECTURA_LATIDO_S, le_queda))
         if linea.cerrada:  # el teléfono se fue y su lectura se canceló: este latido no sale
             return Latido(evento="latido", etag=None)
         sin_version = linea.canal.registro.sin_version
         try:
             if not lectura.done():
+                if le_queda < PLAZO_LECTURA_LATIDO_S:
+                    return None
                 sin_version.anotar(f"sin respuesta en {PLAZO_LECTURA_LATIDO_S:.0f} s")
             else:
                 etag = lectura.result()

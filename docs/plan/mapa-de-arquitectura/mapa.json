@@ -232,7 +232,7 @@
     {
       "id": "respaldo",
       "titulo": "Un respaldo y su restauración",
-      "intro": "El respaldo corre solo: cada hora desde que se cambie su horario en el panel (registro P12) y, hasta entonces, una vez al día. Restaurarlo ya tiene guion y prueba de ida y vuelta; la primera restauración de un respaldo real todavía no se ha hecho.",
+      "intro": "El respaldo corre solo, cada hora, en staging y en producción desde el 25 de diciembre de 2026 (registro B24). Restaurarlo ya tiene guion y prueba de ida y vuelta; la primera restauración de un respaldo real todavía no se ha hecho.",
       "dibujo": "respaldo",
       "pasos": [
         {
@@ -1593,15 +1593,19 @@
             "fuente": "docs/plan/perf/2026-12-25-version-esperada.md; frontend/src/personal/usePiso.ts"
           },
           {
+            "t": "Una línea que pasa 40 s sin ningún mensaje se da por caída: el teléfono lee y abre otra. Con el servidor sano, el silencio más largo medido fue de 26.9 s; el latido sale aunque la base no conteste en 5 s.",
+            "fuente": "frontend/src/compartido/eventos/canal.ts (`PLAZO_SILENCIO_MS`); app/services/avisos.py (`PLAZO_LECTURA_LATIDO_S`); docs/plan/perf/2026-12-25-linea-callada.md"
+          },
+          {
             "t": "Intervalo entre dos lecturas de la misma mesa (0.25 s) o del mismo restaurante (0.5 s): una ráfaga de avisos se junta en pocas lecturas; el primer aviso sale al instante.",
             "fuente": "app/services/avisos.py (`INTERVALO_LECTURA_MESA_S`, `INTERVALO_LECTURA_RESTAURANTE_S`)"
           }
         ],
         "viene": [
           {
-            "t": "El teléfono nota cuando su línea se quedó callada y la vuelve a abrir. Antes del piloto; no detiene la v0.3.0.",
+            "t": "Una conexión con la base que muere sin cerrarse se da por perdida en segundos: hoy el worker deja de avisar y el teléfono lo ve por su lectura de respaldo. Antes del piloto; no detiene la v0.3.0.",
             "estado": "viene",
-            "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.89); docs/plan/decisiones/registro.json (B42)"
+            "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.94); docs/plan/perf/2026-12-25-linea-callada.md"
           }
         ],
         "doc": [
@@ -2871,11 +2875,6 @@
         ],
         "viene": [
           {
-            "t": "El respaldo de cada hora: falta cambiar el horario en el panel, primero en staging y después en producción (registro P12).",
-            "estado": "viene",
-            "fuente": "deploy/railway/README.md, paso D («Una vez»); docs/plan/decisiones/registro.json (B24, P12)"
-          },
-          {
             "t": "El ensayo completo en staging, el mismo día que la primera restauración real y después de ella (registro P9). Dirá cuánto se tarda de verdad y qué contesta Railway en cada paso marcado [ensayo].",
             "estado": "viene",
             "fuente": "deploy/README.md §8.14; docs/plan/perf/restauraciones.md §6"
@@ -2888,7 +2887,7 @@
             "fuente": "docs/plan/perf/restauraciones.md §3; docs/plan/decisiones/registro.json (P9)"
           },
           {
-            "t": "Las copias que Railway ofrece dentro de su panel (la del disco y la recuperación a un minuto exacto): no consta que estén encendidas. La diaria del disco la enciende Calvin (registro B24, paso P12).",
+            "t": "Las copias que Railway ofrece dentro de su panel (la del disco y la recuperación a un minuto exacto): no están encendidas. El panel de Railway no le enseñó a Calvin los horarios de la diaria, y no se sube de plan por eso (registro B24).",
             "estado": "doc",
             "fuente": "deploy/README.md §8.13; docs/plan/decisiones/registro.json (B24)"
           }
@@ -2896,8 +2895,8 @@
       },
       "limites": [
         {
-          "t": "RPO: hasta 1 h, 2 h si falló el último, con el horario de cada hora puesto en el panel; hasta entonces, un día. Sin WAL.",
-          "fuente": "docs/plan/05_Operacion.md §4; docs/plan/decisiones/registro.json (P12)"
+          "t": "RPO: hasta 1 h, 2 h si falló el último. En producción, los 28 primeros de cada hora llegaron a R2 entre 8 s y 5 min después de la hora en punto (25 y 26 de diciembre de 2026). Sin WAL.",
+          "fuente": "docs/plan/05_Operacion.md §4; docs/plan/decisiones/registro.json (B24); docs/plan/perf/restauraciones.md §6"
         },
         {
           "t": "RTO: ≤ 2 h, supuesto hasta el ensayo de Calvin en staging. Medida sólo la parte de la máquina: restaurar 171 MB tarda 4.4 s en la misma máquina y 51 s con 100 ms de distancia.",
@@ -2931,7 +2930,7 @@
         },
         {
           "tipo": "metrica",
-          "t": "Cloudflare → R2 → `carta-privado-<entorno>` → `respaldos/<entorno>/`: falta el archivo de la última hora (o el del día, con el horario de antes). Con más de 3 horas [supuesto] sin uno nuevo, la API avisa a Carta (T-4.66); cuando está bien, el log de `api` dice cada hora `respaldos: al día (…)`.",
+          "t": "Cloudflare → R2 → `carta-privado-<entorno>` → `respaldos/<entorno>/`: falta el archivo de la última hora. Con más de 3 horas [supuesto] sin uno nuevo, la API avisa a Carta (T-4.66); cuando está bien, el log de `api` dice cada hora `respaldos: al día (…)`.",
           "fuente": "deploy/railway/README.md, paso D"
         }
       ],
@@ -3716,7 +3715,7 @@
       "dia": 20,
       "tema": "Multi-region",
       "fichas": ["borde", "respaldo"],
-      "t": "Una sola región de origen (Railway) con un borde global delante; la recuperación es un respaldo cifrado fuera del sitio, cada hora (registro P12), sin réplica en otra región. Lo que cambiaría la decisión es un SLA contractual (02 §9)."
+      "t": "Una sola región de origen (Railway) con un borde global delante; la recuperación es un respaldo cifrado fuera del sitio, cada hora (registro B24), sin réplica en otra región. Lo que cambiaría la decisión es un SLA contractual (02 §9)."
     },
     {
       "dia": 21,

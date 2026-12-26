@@ -22,11 +22,14 @@ PRUEBA = "tests/unit/test_latido_con_plazo.py"
 AVISOS = "app/services/avisos.py"
 CANAL = "frontend/src/compartido/eventos/canal.ts"
 MUCHOS = "frontend/src/compartido/eventos/muchos-telefonos.test.ts"
-ESPERA = "        await asyncio.wait({lectura}, timeout=PLAZO_LECTURA_LATIDO_S)\n"
+ESPERA = "        await asyncio.wait({lectura}, timeout=min(PLAZO_LECTURA_LATIDO_S, le_queda))\n"
+SE_ACABA = (
+    "                if le_queda < PLAZO_LECTURA_LATIDO_S:\n                    return None\n"
+)
 
 # Las cuatro que pidió la maestra B van primero.
 MUTACIONES: list[tuple[str, ...]] = [
-    ("sin plazo", AVISOS, "timeout=PLAZO_LECTURA_LATIDO_S)", "timeout=None)"),
+    ("sin plazo", AVISOS, "timeout=min(PLAZO_LECTURA_LATIDO_S, le_queda))", "timeout=None)"),
     ("un plazo de 20 s", AVISOS, "PLAZO_LECTURA_LATIDO_S = 5.0", "PLAZO_LECTURA_LATIDO_S = 20.0"),
     (
         "al vencer cancela la lectura, y con ella la de quien esperaba la misma",
@@ -156,6 +159,42 @@ MUTACIONES: list[tuple[str, ...]] = [
         AVISOS,
         "if linea.tomar_fin() is None and not linea.cerrada:",
         "if not linea.cerrada:",
+    ),
+    (
+        "el latido espera sus 5 s aunque la línea se acabe antes",
+        AVISOS,
+        "timeout=min(PLAZO_LECTURA_LATIDO_S, le_queda))",
+        "timeout=PLAZO_LECTURA_LATIDO_S)",
+    ),
+    (
+        "en los últimos 15 s de la línea el latido ya no vence",
+        AVISOS,
+        "timeout=min(PLAZO_LECTURA_LATIDO_S, le_queda))",
+        "timeout=le_queda if le_queda < 15 else PLAZO_LECTURA_LATIDO_S)",
+        "if le_queda < PLAZO_LECTURA_LATIDO_S:",
+        "if le_queda < 15:",
+    ),
+    (
+        "al acabarse la línea sale un latido sin versión",
+        AVISOS,
+        SE_ACABA,
+        SE_ACABA.replace("None", 'Latido(evento="latido", etag=None)'),
+    ),
+    ("al acabarse la línea se anota que la base no contesta", AVISOS, SE_ACABA, ""),
+    (
+        "al acabarse la línea se tira el latido que sí llegó a tiempo",
+        AVISOS,
+        SE_ACABA,
+        "",
+        "        sin_version = linea.canal.registro.sin_version\n",
+        "        sin_version = linea.canal.registro.sin_version\n"
+        "        if le_queda < PLAZO_LECTURA_LATIDO_S:\n            return None\n",
+    ),
+    (
+        "al acabarse la línea se pierde lo que llegó mientras tanto",
+        AVISOS,
+        "                    continue  # lo que haya llegado mientras tanto, y el cierre\n",
+        "                    return\n",
     ),
     (
         "el servidor late cada 30 s",

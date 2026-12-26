@@ -258,25 +258,165 @@ def test_mientras_no_conteste_no_se_pide_otra_ni_se_abren_mas_conexiones() -> No
     _correr(prueba)
 
 
+# ---------------------------------------------------------------------------
+# La línea se acaba mientras el latido espera (AC-40.4)
+# ---------------------------------------------------------------------------
+
+
+def _con_vida(monkeypatch: pytest.MonkeyPatch, segundos: float) -> None:
+    """La vida de la línea, sin azar: con él, esto fallaba en 2 de cada 100 corridas."""
+    monkeypatch.setattr(avisos, "vida_de_linea", lambda _base: segundos)
+
+
+async def _hasta_que_cierre(telefono: Telefono) -> tuple[list[tuple[float, str, Any]], float]:
+    """Todo lo que llega, y a los cuántos segundos se cierra."""
+    llegaron = []
+    while True:
+        try:
+            llegaron.append(await telefono.mensaje())
+        except StopAsyncIteration:
+            return llegaron, _hora() - telefono.empezo
+
+
 @pytest.mark.ac("AC-40.4")
+@pytest.mark.parametrize(
+    ("vida", "cambio_a_los"),
+    [(480, None), (600, None), (714.9, None), (716, None), (719.9, None), (720, None), (720, 4.9)],
+)
 def test_una_conexion_que_no_contesta_nunca_se_suelta_al_acabar_la_vida_de_la_linea(
-    monkeypatch: pytest.MonkeyPatch,
+    vida: float, cambio_a_los: float | None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Diez minutos (± 20 %) como mucho: antes la línea se quedaba esperándola y ni siquiera se
-    cerraba a su hora."""
-    monkeypatch.setattr(settings, "LINEA_VIDA_S", 600.0)
+    """Y la línea se cierra a su hora, no cuando el latido se canse de esperar. El último empieza a los
+    715 s; con un `cambio` a los 4.9 s, a los 719.9, y cerraba a los 724.9: pasados los 12 minutos."""
+    _con_vida(monkeypatch, vida)
 
     async def prueba() -> None:
         base = Base()
         registro = _registro(base.leer)
         telefono = await Telefono(registro, uuid4()).abrir()
-        with pytest.raises(StopAsyncIteration):
-            while True:
-                await telefono.mensaje()
-        assert 480 <= _hora() - telefono.empezo <= 720
+        if cambio_a_los is not None:
+            asyncio.get_running_loop().call_later(cambio_a_los, telefono.linea.avisar_cambio, "v2")
+        _, cerro = await _hasta_que_cierre(telefono)
+        assert cerro == pytest.approx(vida, abs=0.001)
         await asyncio.sleep(0.001)
         assert (base.pedidas, base.abiertas) == (1, 0)
         assert _turnos_libres(registro) == avisos.LECTURAS_SIMULTANEAS
+
+    _correr(prueba)
+
+
+@pytest.mark.ac("AC-40.4")
+@pytest.mark.parametrize(
+    ("vida", "tarda", "ultimo"),
+    [
+        (25.5, 0.2, (25.2, "latido", "v2")),  # contesta a tiempo: sale como siempre
+        (25.5, 2, None),  # la base está sana, sólo que a la línea le queda medio segundo
+        (30, 4.9, (29.9, "latido", "v2")),
+        (29.9, 4.95, None),
+    ],
+)
+def test_con_la_base_sana_un_latido_del_final_no_retrasa_el_cierre_ni_da_una_falsa_alarma(
+    vida: float,
+    tarda: float,
+    ultimo: tuple[float, str, str] | None,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Si la línea se acaba antes de que la lectura conteste no sale ningún latido: uno sin versión no
+    le diría nada a nadie, y en el registro contaría como una base que no contesta en 5 s."""
+    caplog.set_level(logging.WARNING, logger=avisos.log.name)
+    _con_vida(monkeypatch, vida)
+
+    async def prueba() -> None:
+        antes = len(asyncio.all_tasks())
+        registro = _registro(BaseLenta(tarda).leer)
+        telefono = await Telefono(registro, uuid4(), lambda _foto: "v2").abrir()
+        llegaron, cerro = await _hasta_que_cierre(telefono)
+        assert llegaron == ([] if ultimo is None else [ultimo])
+        assert cerro == pytest.approx(vida, abs=0.001)
+        await asyncio.sleep(0.001)
+        assert len(asyncio.all_tasks()) == antes  # ninguna lectura abierta
+        assert _turnos_libres(registro) == avisos.LECTURAS_SIMULTANEAS
+
+    _correr(prueba)
+    assert _renglones(caplog) == []
+
+
+@pytest.mark.ac("AC-40.4")
+@pytest.mark.ac("AC-40.13")
+@pytest.mark.parametrize("cambio_a_los", [None, 4.9, 12.3, 26, 29.9])
+def test_entre_el_ultimo_mensaje_y_el_cierre_no_pasan_mas_de_treinta_segundos(
+    cambio_a_los: float | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """El último latido puede no salir, así que el teléfono espera el cierre desde el mensaje anterior.
+    Con la base parada los mensajes van cada 30 s: aquí la línea acaba en cada medio segundo de una
+    vuelta entera, y un `cambio` corre la vuelta. A los 40 s la daría por caída."""
+
+    async def prueba() -> None:
+        for medio in range(61):
+            vida = 60 + medio / 2
+            _con_vida(monkeypatch, vida)
+            telefono = await Telefono(_registro(Base().leer), uuid4()).abrir()
+            if cambio_a_los is not None:
+                bucle = asyncio.get_running_loop()
+                bucle.call_later(cambio_a_los, telefono.linea.avisar_cambio, "v2")
+            llegaron, cerro = await _hasta_que_cierre(telefono)
+            assert cerro == pytest.approx(vida, abs=0.001)
+            assert cerro - llegaron[-1][0] <= 30.001
+
+    _correr(prueba)
+
+
+@pytest.mark.ac("AC-40.4")
+@pytest.mark.parametrize("contesta_a_los", [26.9999, 27, 27.0001, 28])
+@pytest.mark.parametrize(
+    "contesta",
+    ["v2", avisos.SinAcceso("retirado"), RuntimeError("la conexión se cortó")],
+    ids=["version", "ya-no-vale", "falla"],
+)
+def test_la_lectura_a_medias_no_deja_nada_aunque_conteste_al_cerrarse_la_linea(
+    contesta: str | Exception, contesta_a_los: float, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La línea se cierra a los 27 s, con el latido esperando desde los 25; la base contesta justo
+    antes, a la vez, justo después o un segundo más tarde."""
+    _con_vida(monkeypatch, 27)
+
+    async def prueba() -> None:
+        antes = len(asyncio.all_tasks())
+        base = Base()
+        base.version = contesta
+        registro = _registro(base.leer)
+        telefono = await Telefono(registro, uuid4()).abrir()
+        base.contestar_en(contesta_a_los)
+        llegaron, cerro = await _hasta_que_cierre(telefono)
+        assert cerro == pytest.approx(27, abs=0.001)
+        if contesta_a_los > 27:
+            assert llegaron == []
+        await asyncio.sleep(0.001)
+        assert (base.pedidas, base.abiertas) == (1, 0)
+        assert _turnos_libres(registro) == avisos.LECTURAS_SIMULTANEAS
+        assert len(asyncio.all_tasks()) == antes
+        assert registro.total == 0
+
+    _correr(prueba)
+
+
+@pytest.mark.ac("AC-40.4")
+def test_lo_que_llega_mientras_la_linea_se_acaba_sale_antes_de_cerrar(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _con_vida(monkeypatch, 27)
+
+    async def prueba() -> None:
+        for avisar, sale in (
+            (lambda linea: linea.avisar_cambio("v3"), ("cambio", "v3")),
+            (lambda linea: linea.terminar("retirado"), ("fin", None)),
+        ):
+            telefono = await Telefono(_registro(Base().leer), uuid4()).abrir()
+            asyncio.get_running_loop().call_later(26, avisar, telefono.linea)
+            llegaron, cerro = await _hasta_que_cierre(telefono)
+            assert llegaron == [(27, *sale)]
+            assert cerro == pytest.approx(27, abs=0.001)
 
     _correr(prueba)
 

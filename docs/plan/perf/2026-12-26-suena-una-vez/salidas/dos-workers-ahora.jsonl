@@ -1,0 +1,26 @@
+{"pantalla":"el piso","atrasoMs":270,"corridas":3000,"atoradas":0,"trasElLatido":0,"retrocesos":27,"porAvisoViejo":19,"sonidosDeMas":0,"peticiones":22567,"deLaBase":18434}
+{"pantalla":"el piso","atrasoMs":700,"corridas":3000,"atoradas":0,"trasElLatido":0,"retrocesos":109,"porAvisoViejo":74,"sonidosDeMas":0,"peticiones":23108,"deLaBase":18999}
+{"pantalla":"la mesa","atrasoMs":270,"corridas":3000,"atoradas":0,"trasElLatido":0,"retrocesos":82,"porAvisoViejo":34,"sonidosDeMas":0,"peticiones":10513,"deLaBase":15738}
+{"pantalla":"la mesa","atrasoMs":700,"corridas":3000,"atoradas":0,"trasElLatido":0,"retrocesos":146,"porAvisoViejo":94,"sonidosDeMas":0,"peticiones":10711,"deLaBase":15963}
+{"pantalla":"la mesa de quien pide","atrasoMs":0,"corridas":3000,"atoradas":0,"trasElLatido":0,"retrocesos":75,"porAvisoViejo":19,"sonidosDeMas":0,"peticiones":13683,"deLaBase":15826}
+{"pantalla":"la mesa de quien pide","atrasoMs":700,"corridas":3000,"atoradas":0,"trasElLatido":0,"retrocesos":294,"porAvisoViejo":182,"sonidosDeMas":0,"peticiones":13589,"deLaBase":17820}
+{"medida":"desaparición","disparo":"vuelve la red","atrasoMs":100,"corridas":3000,"desaparece":0,"sinVolver":0,"medianaMs":null,"p95Ms":null,"maximoMs":null,"masDeUnSonido":0}
+{"medida":"desaparición","disparo":"vuelve la red","atrasoMs":200,"corridas":3000,"desaparece":0,"sinVolver":0,"medianaMs":null,"p95Ms":null,"maximoMs":null,"masDeUnSonido":0}
+{"medida":"desaparición","disparo":"vuelve la red","atrasoMs":300,"corridas":3000,"desaparece":0,"sinVolver":0,"medianaMs":null,"p95Ms":null,"maximoMs":null,"masDeUnSonido":0}
+{"medida":"desaparición","disparo":"vuelve la red","atrasoMs":400,"corridas":3000,"desaparece":0,"sinVolver":0,"medianaMs":null,"p95Ms":null,"maximoMs":null,"masDeUnSonido":0}
+{"medida":"desaparición","disparo":"vuelve la red","atrasoMs":500,"corridas":3000,"desaparece":0,"sinVolver":0,"medianaMs":null,"p95Ms":null,"maximoMs":null,"masDeUnSonido":0}
+{"medida":"desaparición","disparo":"vuelve la red","atrasoMs":600,"corridas":3000,"desaparece":31,"sinVolver":0,"medianaMs":215,"p95Ms":555,"maximoMs":730,"masDeUnSonido":0}
+{"medida":"desaparición","disparo":"vuelve la red","atrasoMs":700,"corridas":3000,"desaparece":110,"sinVolver":0,"medianaMs":245,"p95Ms":585,"maximoMs":835,"masDeUnSonido":0}
+{"medida":"desaparición","disparo":"vuelve la red","atrasoMs":1000,"corridas":3000,"desaparece":313,"sinVolver":0,"medianaMs":380,"p95Ms":725,"maximoMs":1075,"masDeUnSonido":0}
+{"medida":"desaparición","disparo":"vuelve la red","atrasoMs":1500,"corridas":3000,"desaparece":387,"sinVolver":0,"medianaMs":790,"p95Ms":1165,"maximoMs":1545,"masDeUnSonido":0}
+{"medida":"desaparición","disparo":"vuelve la red","atrasoMs":3000,"corridas":3000,"desaparece":392,"sinVolver":0,"medianaMs":2120,"p95Ms":2585,"maximoMs":2965,"masDeUnSonido":0}
+{"medida":"desaparición","disparo":"una acción propia","atrasoMs":100,"corridas":3000,"desaparece":0,"sinVolver":0,"medianaMs":null,"p95Ms":null,"maximoMs":null,"masDeUnSonido":0}
+{"medida":"desaparición","disparo":"una acción propia","atrasoMs":200,"corridas":3000,"desaparece":0,"sinVolver":0,"medianaMs":null,"p95Ms":null,"maximoMs":null,"masDeUnSonido":0}
+{"medida":"desaparición","disparo":"una acción propia","atrasoMs":300,"corridas":3000,"desaparece":0,"sinVolver":0,"medianaMs":null,"p95Ms":null,"maximoMs":null,"masDeUnSonido":0}
+{"medida":"desaparición","disparo":"una acción propia","atrasoMs":400,"corridas":3000,"desaparece":0,"sinVolver":0,"medianaMs":null,"p95Ms":null,"maximoMs":null,"masDeUnSonido":0}
+{"medida":"desaparición","disparo":"una acción propia","atrasoMs":500,"corridas":3000,"desaparece":0,"sinVolver":0,"medianaMs":null,"p95Ms":null,"maximoMs":null,"masDeUnSonido":0}
+{"medida":"desaparición","disparo":"una acción propia","atrasoMs":600,"corridas":3000,"desaparece":31,"sinVolver":0,"medianaMs":215,"p95Ms":555,"maximoMs":730,"masDeUnSonido":0}
+{"medida":"desaparición","disparo":"una acción propia","atrasoMs":700,"corridas":3000,"desaparece":110,"sinVolver":0,"medianaMs":245,"p95Ms":585,"maximoMs":835,"masDeUnSonido":0}
+{"medida":"desaparición","disparo":"una acción propia","atrasoMs":1000,"corridas":3000,"desaparece":313,"sinVolver":0,"medianaMs":380,"p95Ms":725,"maximoMs":1075,"masDeUnSonido":0}
+{"medida":"desaparición","disparo":"una acción propia","atrasoMs":1500,"corridas":3000,"desaparece":387,"sinVolver":0,"medianaMs":790,"p95Ms":1165,"maximoMs":1545,"masDeUnSonido":0}
+{"medida":"desaparición","disparo":"una acción propia","atrasoMs":3000,"corridas":3000,"desaparece":392,"sinVolver":0,"medianaMs":2120,"p95Ms":2585,"maximoMs":2965,"masDeUnSonido":0}

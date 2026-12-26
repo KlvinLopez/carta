@@ -16,6 +16,7 @@ import { alguienConsumio, avisoSinMoverse, cuentaEnLaMesa, desdeUltimaAccion, en
 import { TarjetaComensal, nombreDe } from './TarjetaComensal';
 import { clasificarFallo, dinero, pesos, QUIEN_LIBERA_CON_CARGOS, sinRespuesta, textoDeLectura, VALIDAR_EN_OTRA_VERSION } from './textos';
 import type { Piso } from './usePiso';
+import { useRepetirLectura } from './useRepetirLectura';
 
 interface Props {
   servicio: ServicioPiso;
@@ -26,7 +27,9 @@ interface Props {
   alNoAutorizado: (error?: unknown) => void;
 }
 
-type Vista = { fase: 'cargando' } | { fase: 'lista'; detalle: MesaDetalleOp } | { fase: 'no_existe' } | { fase: 'error'; mensaje: string };
+/** Lo leído dice de qué mesa es, también cuando no trae detalle: el panel cambia de mesa sin volver a montar la pantalla. */
+type Vista = { fase: 'cargando' } | ({ mesaId: string } & ({ fase: 'lista'; detalle: MesaDetalleOp } | { fase: 'no_existe' } | { fase: 'error'; mensaje: string }));
+const CARGANDO: Vista = { fase: 'cargando' };
 
 /**
  * «Cerrar la cuenta» y «Cerrar todas las cuentas» (AC-30.16): `sesionId` es la que se vio al tocar y la que se manda.
@@ -147,10 +150,12 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   const { mesaId = '' } = useParams<{ mesaId: string }>();
   const rutas = useRutasPiso();
   const navegar = useNavigate();
-  const [vista, setVista] = useState<Vista>({ fase: 'cargando' });
+  const [guardada, setVista] = useState<Vista>(CARGANDO);
+  // Sólo se pinta lo de la mesa que dice la dirección: lo de la anterior, con sus botones, actuaría sobre aquélla.
+  const vista = guardada.fase !== 'cargando' && guardada.mesaId === mesaId ? guardada : CARGANDO;
   const [haciendo, setHaciendo] = useState<ReadonlySet<string>>(new Set());
-  const enVuelo = useRef(new Set<string>());
-  const [falloLectura, setFalloLectura] = useState(false);
+  /** Las acciones en camino (una por clave) y de qué mesa es cada una. */
+  const enVuelo = useRef(new Map<string, string>());
   const [fallo, setFallo] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   /**
@@ -186,6 +191,20 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   const escrituras = useRef(0);
   const permisos: readonly Permiso[] = piso.mesas?.yo.permisos ?? [];
   const puede = (p: Permiso) => permisos.includes(p);
+  // La lectura que falla se repite sola (T-4.96). No con una acción de esta mesa en camino, que ya relee, ni con otra
+  // lectura en camino, que la repetición dejaría sin efecto.
+  const [falloLectura, anotarLectura] = useRepetirLectura((signal) =>
+    leyendo.current === 0 && ![...enVuelo.current.values()].includes(mesaId) ? cargar(signal) : undefined,
+  );
+  // Otra mesa en el panel: nada de la anterior sigue (su hoja, su llave ni sus mensajes; los pagos sin registrar tienen su
+  // propia regla) y la lectura de ésta empieza su propio retroceso.
+  useEffect(() => {
+    anotarLectura(null);
+    setHoja(null);
+    setLlave(null);
+    setFallo(null);
+    setAviso(null);
+  }, [mesaId, anotarLectura]);
 
   const leerMesa = useCallback(
     async (signal?: AbortSignal) => {
@@ -195,20 +214,20 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
         const detalle = await servicio.mesa(mesaId, signal);
         if (mio === pedida.current && !signal?.aborted) {
           escrituras.current++;
-          setFalloLectura(false);
-          setVista({ fase: 'lista', detalle });
+          anotarLectura(null);
+          setVista({ fase: 'lista', mesaId, detalle });
         }
       } catch (error) {
         if (signal?.aborted || mio !== pedida.current) return;
         if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
-        if (error instanceof ErrorApi && error.estado === 404) return setVista({ fase: 'no_existe' });
-        setFalloLectura(true);
-        setVista((v) => (v.fase === 'lista' ? v : { fase: 'error', mensaje: textoDeLectura(error) }));
+        anotarLectura(error);
+        if (error instanceof ErrorApi && error.estado === 404) return setVista({ fase: 'no_existe', mesaId });
+        setVista((v) => (v.fase === 'lista' && v.mesaId === mesaId ? v : { fase: 'error', mesaId, mensaje: textoDeLectura(error) }));
       } finally {
         leyendo.current--;
       }
     },
-    [servicio, mesaId, alNoAutorizado],
+    [servicio, mesaId, alNoAutorizado, anotarLectura],
   );
 
   const cargar = useCallback(
@@ -249,8 +268,8 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   ) {
     // Una clave a la vez: un doble toque no manda dos peticiones (el estado llega tarde: la guarda es la ref).
     if (enVuelo.current.has(clave)) return;
-    enVuelo.current.add(clave);
-    setHaciendo(new Set(enVuelo.current));
+    enVuelo.current.set(clave, mesaId);
+    setHaciendo(new Set(enVuelo.current.keys()));
     // Sólo cierra la hoja que lanzó la acción: si mientras tanto se cerró a mano o se abrió otra, no se toca.
     const cerrarHoja = () => setHoja((h) => (enHoja === undefined || h === enHoja ? null : h));
     /** La persona la cerró a mano (o abrió otra) con el pago en camino: el resultado se dice en la mesa. */
@@ -306,7 +325,7 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
       else setAviso(f.texto);
     } finally {
       enVuelo.current.delete(clave);
-      setHaciendo(new Set(enVuelo.current));
+      setHaciendo(new Set(enVuelo.current.keys()));
     }
     // Ya se ve otra mesa (o ninguna): nada de ésta se pinta aquí; el piso sí queda al día.
     if (mesaAbierta.current !== mesaId) return void (await piso.recargar());
@@ -327,14 +346,14 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
       escrituras.current++;
       pedida.current++;
       if (habiaLectura) void cargar();
-      if ('mesa' in resultado) setVista({ fase: 'lista', detalle: resultado });
+      if ('mesa' in resultado) setVista({ fase: 'lista', mesaId, detalle: resultado });
       else {
         const hecho = resultado;
         setVista((v) =>
           v.fase !== 'lista'
             ? v
             : {
-                fase: 'lista',
+                ...v,
                 detalle: {
                   ...v.detalle,
                   comandas: v.detalle.comandas.map((c) => (c.id === hecho.id && 'secuencia' in hecho ? hecho : c)),
@@ -578,7 +597,7 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
           )
         );
       })}
-      {falloLectura && (
+      {falloLectura !== null && (
         <p className={estilos.estado} role="status">
           No pudimos actualizar esta mesa. Seguimos intentando.
         </p>

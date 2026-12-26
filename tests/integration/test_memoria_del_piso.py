@@ -452,7 +452,8 @@ async def test_el_reparto_relee_de_la_base_antes_de_cerrar_una_linea(
 async def test_el_latido_relee_de_la_base_antes_del_fin(rechaza_tambien_la_base: bool) -> None:
     registro, lecturas = _canal_con_memoria_vieja()
     linea = _linea_del_piso(registro, rechaza_tambien_la_base)
-    mensaje = await avisos._latido(linea)
+    mensaje = await avisos._latido(linea, 60)
+    assert mensaje is not None
     assert lecturas == [False, True]
     if rechaza_tambien_la_base:
         assert (

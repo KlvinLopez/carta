@@ -70,6 +70,7 @@ from app.db.models import (
 )
 from app.services import aparatos, orden
 from app.services import sesion as servicio_sesion
+from app.services.listas_fijas import en_fijos, no_en_fijos
 from app.services.permisos import ROLES_DUENO
 
 if TYPE_CHECKING:
@@ -316,7 +317,7 @@ async def dar_del_personal(
             select(SesionGrupal.id).where(
                 SesionGrupal.mesa_id == mesa_id,
                 SesionGrupal.restaurante_id == restaurante_id,
-                SesionGrupal.estado.in_(servicio_sesion.ESTADOS_VIVOS),
+                en_fijos(SesionGrupal.estado, servicio_sesion.ESTADOS_VIVOS),
             )
         )
         if viva_id is not None:
@@ -375,7 +376,7 @@ async def dar_del_personal(
             abierta = await sesion.scalar(
                 select(SesionGrupal.id).where(
                     SesionGrupal.mesa_id == mesa.id,
-                    SesionGrupal.estado.in_(servicio_sesion.ESTADOS_VIVOS),
+                    en_fijos(SesionGrupal.estado, servicio_sesion.ESTADOS_VIVOS),
                 )
             )
             if abierta is not None:
@@ -383,7 +384,7 @@ async def dar_del_personal(
         if not isinstance(sesion_vista, EllipsisType) and sesion_vista != viva:
             raise _sesion_no_vigente()
         await sesion.execute(
-            _sustituir(LlaveMesa.mesa_id == mesa.id, LlaveMesa.dada_por != "comensal")
+            _sustituir(LlaveMesa.mesa_id == mesa.id, no_en_fijos(LlaveMesa.dada_por, ("comensal",)))
         )
         dada = await _insertar(
             sesion,

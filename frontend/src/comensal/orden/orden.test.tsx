@@ -42,12 +42,12 @@ describe('agregar desde el detalle', () => {
   });
 
   // @ac AC-10.1
-  it('la nota de cada ítem admite hasta 140 caracteres y se guarda al salir del campo', async () => {
+  it('la nota de cada ítem no se corta a 140 caracteres y se guarda al salir del campo', async () => {
     const { u, orden } = await montarMesa(RUTA_A, { esperarMesa: false });
     await agregarDesdeDetalle(u);
     await u.click(screen.getByRole('button', { name: 'Ver mi orden' }));
     const campo = await screen.findByLabelText('Nota para la cocina');
-    expect(campo).toHaveAttribute('maxlength', '140');
+    expect(campo).not.toHaveAttribute('maxlength'); // lo que no cabe no se corta: se dice (T-4.97)
     await u.type(campo, 'Sin cebolla');
     await u.tab();
     await waitFor(() => expect(orden.orden()!.items[0]!.notas).toBe('Sin cebolla'));
