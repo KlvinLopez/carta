@@ -1,0 +1,118 @@
+# ADR-027 — Los textos legales salen de `docs/legal/`, los sirve la API con un solo interruptor, y la aceptación se guarda por restaurante
+
+**Estado:** propuesta (espera a Calvin con la [Spec 011](../../specs/011-los-textos-legales-en-su-sitio/spec.md), US-49) · **Fecha:** 2026-12-26 · **Enmienda, si se acepta:** la lista de rutas de `/admin` sin token ([ADR-023](ADR-023-panel-en-su-subdominio.md), [ADR-025](ADR-025-avisos-fuera-del-panel.md) §7) y [03 §5.1](../../plan/03_Datos_v1.md) · **No cambia:** ninguna regla dura, ADR-012, ADR-016 ni ADR-018 · **Lo construyen:** T-4.112 a T-4.119
+
+> **[medido]**: el 26 de diciembre de 2026, sobre la rama de esta spec. **[supuesto]**: juicio.
+
+## Contexto
+
+Seis textos en `docs/legal/` esperan la revisión de legal, que tarda semanas. Hay que construir su sitio antes, sin que se vea nada, y poder cambiar una frase sin tocar código. Tres cosas lo complican:
+
+- **Llevan el nombre y el domicilio de una persona,** y el repositorio es público.
+- **Un texto cambia y el anterior sigue contando:** hay que poder decir qué leyó alguien un día y qué aceptó cada restaurante.
+- **La carta tiene un tope de 250 KB** y un objetivo de 3 s (AC-01.1), y la copia sin conexión sólo guarda el menú.
+
+## Decisión
+
+### 1. Las páginas las arma la API, sin JavaScript
+
+`GET /privacidad`, `/terminos`, `/acerca` y `/derechos-de-autor` son documentos HTML que arma `app/core/textos_legales.py` desde el Markdown. No son rutas de la PWA.
+
+- **En las dos direcciones** (`LAS_DOS` en `TABLA` de `app/core/sitios.py`, con prefijo): así cada pantalla usa un enlace relativo, el panel no arma un enlace a la carta y el dueño no sale de la suya. `canonical` apunta a la carta. La regla de borde `la-carta-no-en-el-panel` no cambia: estos prefijos son de las dos.
+- **Pesan lo que el texto.** El Markdown del aviso son 13.9 KB, 5.4 KB con gzip; el de los términos y las condiciones juntos, 15.2 KB y 6.0 KB [medido]. No suman nada a la entrada de la carta ni del panel.
+- **Se leen sin estilo.** La hoja de estilo es propia y va aparte (la CSP es `style-src 'self'`); el documento no la espera para tener sentido.
+- `Cache-Control: no-cache` con `ETag`, `X-Robots-Tag: noindex, noarchive`, y las cabeceras de siempre. Sin cookie, sin base.
+- **El *service worker* no se toca:** su lista de navegaciones es `/`, `/m…` y `/staff…`, así que éstas van a la red. Lo fija una prueba.
+- `/terminos` lleva primero las condiciones de quien come y después los términos para restaurantes (`#comensal`, `#restaurantes`), cada uno con su versión y su fecha: los dos textos dicen que viven en `carta.cooking/terminos`.
+- `/privacidad/personal` es el aviso del personal sin los datos de ningún restaurante («El restaurante donde trabajas»). Ahí lleva el enlace de `terminos.md` §7.2, que hoy apunta a un archivo.
+
+### 2. Un lector de Markdown, dos salidas
+
+El lector de `scripts/paquete_legal.py` pasa a `app/core/` y lo usan los dos. De él salen el HTML de las páginas y los bloques que pintan las pantallas (`compartido/textos/TextoLegal.tsx`). Falla ante un Markdown que no conoce y ante un dato sin llenar. Nada pasa por `innerHTML`; los datos se escapan.
+
+- `[FECHA DE PUBLICACIÓN]` se llena con el `desde` de esa versión.
+- «carta.cooking/privacidad», escrito así en los textos, sale como enlace a la misma dirección en que se está leyendo.
+- Los textos que llevan domicilio o correo del restaurante tienen su frase para cuando faltan, junto al texto y no en el código.
+
+`docs/legal/` entra a la imagen: hoy `.dockerignore` deja fuera todo `docs/`. Sólo los textos que se publican y sus versiones, no la hoja, el inventario ni las guías.
+
+### 3. Los datos, en variables; un solo interruptor
+
+`LEGAL_NOMBRE`, `LEGAL_DOMICILIO` y `LEGAL_LUGAR` (ciudad y estado, para `terminos.md` §15) y `LEGAL_PUBLICAR`, que sólo vale `si`. Las pone Calvin en Railway, **selladas**: la API de Railway no las entrega y `scripts/railway.py` sólo dice si están.
+
+**Publicados** = interruptor **y** los tres datos válidos **y** todos los textos con una versión cuya fecha ya llegó. Si no: 404 en las páginas, `publicados: false` en las rutas de los textos y una línea en el registro con el **nombre** de lo que falta. **Nunca impide arrancar** ni cambia `/ready`: un domicilio mal escrito no puede tumbar los restaurantes.
+
+Fuera de producción se admite un texto sin fecha y sale con «Texto en revisión: todavía no vale». Staging lleva datos inventados.
+
+### 4. Los avisos cortos llegan por la API, cada audiencia por su puerta
+
+| Quién | Cómo | Por qué ahí |
+|---|---|---|
+| Quien come | `GET /p/textos`, público, después de pintar el menú; guardable 5 min [supuesto] | No retrasa el menú, y la portada también lo necesita |
+| Quien atiende | Con la lista de nombres (`GET /op/personal/{slug}`), un campo opcional; el completo, al tocarlo | Llega o no llega con lo que ya hace falta para entrar, y sólo a un aparato autorizado: lleva el correo del restaurante |
+| Dueño | `GET /admin/textos`, sin token | El acceso es antes de la sesión, y el borde no deja pasar `/api/v1/p/` en la dirección del panel |
+
+**Ninguna pantalla lleva una frase legal escrita en su código:** ni los renglones junto a los botones, ni la de la nota para la cocina. Lo que sólo explica la pantalla («Falta tu domicilio», «Texto en revisión: todavía no vale») sí es del código. La frase de la bienvenida (B47) se queda donde está: es de antes y no depende del interruptor.
+
+**Quien se une sin que el aviso haya llegado** entra igual, y el teléfono manda en `entrar` una cabecera que pide no contarlo entre quienes llegan desde la red del local. Una cabecera, porque un servidor anterior la ignora.
+
+### 5. Las versiones viven en el repositorio
+
+`docs/legal/<texto>.md` es la copia de trabajo. Publicar una versión la congela en `docs/legal/versiones/<texto>/<n>.md` y la anota en `versiones/indice.json`: `texto`, `version`, `desde`, `anunciada_el`, `huella` (SHA-256 del archivo), `motivo` (`primera`, `cambio`, `proveedor` o `uso_nuevo`), `urgente` con su razón, `pide_aceptar` y `que_cambia`.
+
+- En producción **sólo se sirve lo congelado**. La vigente es la de `desde` más alta que ya llegó, en la hora del centro de México; la siguiente entra sola y mientras tanto se anuncia.
+- Las anteriores: `/privacidad/<n>`, `/privacidad/personal/<n>`, `/terminos/comensal/<n>`, `/terminos/restaurantes/<n>`. Con una frase en lugar del nombre y el domicilio. Las de los avisos cortos se guardan y no tienen página.
+- **Lo que no puede fallar lo dice una prueba:** la huella coincide, los números son seguidos, una congelada no cambia nunca, y una versión de los términos posterior a la primera tiene `desde` ≥ `anunciada_el` + 30 días, sin excepción. Una del aviso con motivo `proveedor`, también, salvo `urgente` (términos, Anexo 1, punto 5).
+- **Y otra al publicar Carta:** `deploy.yml` compara con la etiqueta anterior. Una versión de los términos que no estaba en ella tiene que valer dentro de 30 días o más desde ese día. Sin eso, un despliegue que se atrasa rompe la promesa aunque el archivo esté bien.
+- **Cambiar el nombre o el domicilio** surte efecto en cuanto cambia la variable, y ninguna prueba lo puede ver sin escribir el dato. Es un paso de la guía: cambiar la variable, sacar ese día una versión nueva del aviso y guardar los PDF.
+- **El repositorio guarda el texto con sus marcadores, no lo que se vio.** Lo que se vio, con nombre y domicilio, son los PDF que guarda quien opera Carta. Las dos cosas juntas son la prueba.
+
+### 6. La aceptación
+
+Tabla `aceptacion_terminos` (migración `0028`, sólo de expansión): `restaurante_id`, `usuario_id`, `version`, `huella`, `aceptada_en`. La hora la pone la base. `UNIQUE (restaurante_id, usuario_id, version)`: repetir no cambia la primera. Un disparador rechaza todo `UPDATE`; el borrado lleva el candado de 03 §5.1. Las dos llaves foráneas, `ON DELETE RESTRICT`. No avisa por ningún canal. **No guarda el nombre.**
+
+**Es por restaurante y por persona.** Por persona sola, al dejar alguien de ser dueño, su restaurante quedaría sin contrato.
+
+- **Al crear,** en la misma transacción. Viaja en la cabecera `X-Carta-Acepto: terminos/<n>` de `POST /admin/restaurantes`, no en el cuerpo: `RestauranteCrear` rechaza campos que no conoce, así que una pestaña nueva contra una `v0.3.0` recibiría 422 y no podría crear su restaurante; una cabecera de más, se ignora.
+- **Después,** `POST /admin/restaurantes/{rid}/aceptacion`, sólo para un propietario (a cualquier otro, el 404 de siempre).
+- **Si `<n>` ya no es la vigente:** 409 `TERMINOS_CAMBIADOS` con la vigente en `detalles`, y no se escribe nada.
+- **Sin cabecera** se crea igual, sin aceptación.
+- **Falta** cuando el restaurante no tiene ninguna aceptación de una versión igual o mayor que la última que la pide (la 1 siempre la pide). Lo dice el servidor con cada restaurante, sólo a su propietario.
+
+### 7. Quién se entera de un cambio
+
+La franja del panel sale de `indice.json` (`que_cambia`, `desde`). El correo de la sección 14 lo manda Calvin a mano: `scripts/aceptaciones.py`, dentro del contenedor, imprime todos los dueños de restaurantes con contrato, también los dados de baja, a dónde escribirles y quién no ha aceptado. La misma lista sirve para avisar una falla de seguridad (términos §9). Cambia si [ACLARAR-2] se contesta de otra forma.
+
+**Un uso nuevo de los datos** cambia primero el aviso corto, y sólo se aplica a quien se unió a su mesa después de `desde` (`miembro_sesion.unido_en`). Esperar un día no bastaría: un pase se renueva al usarlo y ningún reloj cierra una mesa. La franja lo dice también a los gerentes, porque el aviso del dueño es para quien «tiene o administra» un restaurante.
+
+**La franja puede llevar dos cosas a la vez:** que falta aceptar y que los términos van a cambiar. La primera no tapa la segunda.
+
+## Alternativas
+
+| Alternativa | Por qué no |
+|---|---|
+| Páginas como rutas de React | Suman a la entrada o piden un trozo más: con mala señal, una pantalla en blanco justo en el texto que la ley pide enseñar |
+| Compilar el Markdown dentro del JavaScript | Publicar, corregir o cambiar el domicilio pediría construir de nuevo y esperar a que cada teléfono traiga el JS nuevo. Los datos quedarían en el build |
+| Un sitio aparte para lo legal | Otra dirección, otro despliegue y dos fuentes |
+| Los textos en la base, con un editor | Una frase legal cambiaría sin revisión ni historia |
+| Una variable por texto | Permitiría publicar a medias |
+| Que falte un dato impida arrancar, como `DOMINIO_PANEL` | Un error de dedo en un domicilio dejaría a los restaurantes sin servicio |
+| La versión en el cuerpo de la petición | Rompe crear un restaurante tras un *rollback* (§6) |
+| Dos peticiones: aceptar y luego crear | Un estado más que explicar cuando la segunda falla |
+| Casilla | La hoja propone un botón para el dueño (§2) y el aviso a la vista para quien come (§1, punto 5); suma un toque |
+| Que el aviso llegue dentro del menú público | Quitaría una petición, pero `/m/llave` y la portada no piden el menú, y un error en los textos podría dejar sin menú a todos |
+| No dejar unirse sin haber visto el aviso | Un corte de dos segundos dejaría a alguien de pie frente a su mesa |
+| Guardar quién vio el aviso | Un dato más de quien come, para probar algo que ya prueba la versión publicada ese día |
+| Guardar el nombre en la aceptación | Contradice AC-48.5. Sin él se sabe qué restaurante aceptó, cuándo y qué. Se le pregunta a legal |
+
+## Consecuencias
+
+- **Volver a `v0.3.0`:** las páginas dan 404, los avisos y la franja desaparecen, y `aceptacion_terminos` se queda como estaba. Los restaurantes trabajan igual. Mientras dure, Carta recaba datos sin aviso a la vista: con los textos ya publicados se vuelve a avanzar el mismo día, y lo dice la guía. Quien cree su restaurante en medio verá la franja después. No hay estado, `CHECK` ni enumerado nuevo en tablas de antes, así que `deploy/rollback/` no cambia.
+- **Un cliente con el JS de antes** no manda la cabecera ni sabe de los textos: crea, entra y se une como siempre.
+- **Apagar el interruptor después de publicar** quita los avisos sin quitar la obligación. Para corregir se publica otra versión; la guía lo dice.
+- La semilla borra `la-ceiba` con la puerta abierta y tiene que borrar antes sus aceptaciones.
+- Un texto nuevo para una pantalla entra en `docs/legal/` y en su primera versión, no en el componente.
+
+## Verificación
+
+Las pruebas de cada tarea (04 §8). Y a mano, una vez, en staging con datos inventados: encender, abrir las cuatro páginas en las dos direcciones con el teléfono en 3G y sin JavaScript, unirse a una mesa con el teclado abierto en un iPhone, y apagar.

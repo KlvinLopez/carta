@@ -809,10 +809,18 @@ Máximo tres hijas a la vez (`/orquestar`). **Desde el 6 de diciembre** las olas
 7. **Las notas de arriba se miden y se deciden con su cifra:** el `lock_timeout` con 503 `SERVICIO_OCUPADO`, el tope de líneas por restaurante, la avalancha de `NOTIFY`, `comanda.leer_foto` y el índice de `GET /op/comandas?estado=servida`. Una respuesta nueva se declara en el contrato con `errores(...)`. Si la ve el teléfono, se comprueba que `esTransitorio` (`frontend/src/comensal/entrada/errores.ts`) la cubre, sin editar el carril E.
 8. **El informe sale de un generador** (ninguna cifra a mano) y cada número dice de dónde sale.
 
-### T-4.5 — Confianza y legal
-**Depende de:** T-0.7 · **Entregable:** páginas `/acerca` (quién hace Carta, contacto), `/privacidad` y `/terminos` con los textos de [`docs/legal/`](../legal/LEEME.md) ya revisados por alguien de legal, y las filas 2 a 6 y 8 de su lista «Antes de publicar»; aviso en la entrada del comensal, en el acceso del personal y **donde el dueño entra y crea su restaurante** (art. 16, fr. II; es el único sitio donde un dueño lee cómo pedir el borrado: las pantallas de la baja no lo dicen, AC-44.6); plantilla de acuerdo de piloto en `docs/piloto/acuerdo.md`; favicon, `og:image` y título para que el enlace se vea bien al compartirlo.
-**Verificar:** revisión por abogado documentada; las tres páginas responden 200 y están enlazadas desde el pie de la PWA.
-**Nota (cuestionario de la Fase 2, pregunta 19; Calvin, 12 de noviembre):** Calvin quiere, para el piloto, que el operador pueda **dar de baja su restaurante con un botón y borrar sus datos**, y borrar su cuenta (el restaurante sin la cuenta, o la cuenta con el restaurante), revisando lo que pide la ley mexicana. No está especificado y choca con la regla dura 9 (sin borrado físico): antes de construirlo va `/especificar` y un ADR (E4 de la fila del 12 de noviembre en §11).
+### T-4.5 — Publicar los textos legales
+**Depende de:** T-4.108, T-4.109, T-4.110, T-4.112 a T-4.117 y, si Calvin la aprueba, T-4.119, todas en producción; la revisión de alguien de legal; y que no quede abierta ninguna fila de [«Antes de publicar»](../legal/LEEME.md), también la 7 (Railway y Sentry, de Calvin) y la 10 (retirar `evento_analitica`) · **Cuándo:** antes del primer restaurante real, y si se puede antes del 2 de febrero de 2027, por la página de reclamos (fila 8). Lo que la construye está en la [Spec 011](../specs/011-los-textos-legales-en-su-sitio/spec.md)
+
+**Entregable**
+1. La revisión, documentada: quién, cuándo y qué cambió, sin poner su nombre en el repositorio si no lo quiere. Los cambios entran en `docs/legal/*.md`.
+2. **La maestra** congela la versión 1 de cada texto con la fecha que elija Calvin, y sale en una versión de Carta.
+3. **Calvin** pone en Railway su nombre, su domicilio y su ciudad, sellados, y enciende `LEGAL_PUBLICAR` (guía en `deploy/railway/README.md`). Nunca por el chat.
+4. En 05 §9, el paso 0 del alta de un restaurante piloto: `carta.cooking/privacidad` abre.
+5. Lo que publicar vuelve falso cambia en el mismo PR: `docs/legal/LEEME.md` («ni está publicado») y sus filas ya hechas.
+
+**Verificar:** las cuatro páginas responden 200 en las dos direcciones, desde un teléfono sin sesión; unirse, escribir el PIN y crear un restaurante de prueba enseñan su aviso; el registro no lleva ningún dato; las páginas y las tres pantallas con aviso corto, guardadas en PDF fuera del repositorio.
+**Marcha atrás:** no se apaga: se publica otra versión.
 
 ### T-4.6 — Métricas mínimas y reporte
 **Depende de:** T-4.28 (la analítica en dos tablas y el `lote_id`) y T-4.29, integradas · **Carriles:** A (`app/services/metricas.py`, la ruta del resumen en `app/api/admin/` y su esquema), C (la tarjeta en `frontend/src/admin/`) e I (`scripts/reporte_semanal.py`) · **Modelo:** Opus `xhigh` (decisión 10: cuentas de varias tablas por restaurante; un número de otro restaurante es un fallo de aislamiento) · **Cuándo:** después de T-4.28 y T-4.29. `app/core/metricas.py` ya existe y es otra cosa (la salud del proceso, T-4.2): el servicio nuevo no lo toca. Sin migración.
@@ -2693,6 +2701,140 @@ Que un toque en «Confirmar» no le quite el foco al campo en un iPhone es un **
 **Verificar:** `uv run pytest tests/integration/test_domicilio_y_telefono.py tests/integration/test_menu.py tests/unit/test_telefono.py -q` y las de restaurantes; `npm --prefix frontend run sincronizar` sin diferencias; vitest, `tsc`, build y presupuesto; los `verificar-*`; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.110 --estricto`; capturas a 320, 390 y 1280 px con un domicilio largo y letra al 200 %.
 **Marcha atrás:** la versión anterior no los enseña; lo escrito se queda.
 
+> **T-4.112 a T-4.119 (Spec 011) no se empiezan hasta que Calvin apruebe la [spec](../specs/011-los-textos-legales-en-su-sitio/spec.md) y el [ADR-027](../mvp/adr/ADR-027-los-textos-legales.md).** Parten de la rama donde ya estén unidas T-4.71, T-4.84, T-4.90, T-4.92, T-4.107, T-4.109 y T-4.110, después de la v0.3.0. Los textos se usan como estén en `docs/legal/`: si legal cambia uno, cambia el `.md` y nada más. **Nadie escribe en ningún archivo, prueba, commit o captura el nombre, el domicilio ni la ciudad de quien opera Carta:** los de prueba son inventados y se nota («Persona de Prueba», «Calle de Ejemplo 1»).
+
+### T-4.112 — El motor de los textos legales: una fuente, tres datos y un interruptor
+**Depende de:** la v0.3.0 en producción; que Calvin apruebe la Spec 011 · **Carriles:** I (`Dockerfile`, `.dockerignore`, `scripts/`, `deploy/`, `.github/workflows/deploy.yml`), con `app/core/`, `app/schemas/`, una ruta en `app/api/publico/` y otra en `app/api/admin/`, `frontend/src/compartido/textos/` y `docs/legal/` · **Modelo:** lo fija la maestra (README, decisión 10); no es 🔴, pero la lente de seguridad mira los datos de quien opera Carta · **Cuándo:** la primera de la Spec 011
+**Criterios:** AC-49.3, AC-49.5, AC-49.6, AC-49.7, AC-49.23, AC-49.24, AC-49.27
+
+**Problema:** los textos viven en `docs/`, que no entra a la imagen; llevan datos que no pueden estar en el repositorio, y nada guarda la versión de un día.
+
+**Entregable**
+1. **El lector.** El de `scripts/paquete_legal.py` pasa a `app/core/` y los dos usan el mismo. Dos salidas: HTML escapado y bloques. Falla ante Markdown desconocido y ante un dato sin llenar; llena la fecha con la de la versión y vuelve enlace «carta.cooking/…» (ADR-027 §2); el Word sale igual que antes.
+2. **Los datos y el interruptor** en `Settings` (ADR-027 §3). Un valor malo no detiene el arranque ni cambia `/ready`: deja todo sin publicar y una línea en el registro con el nombre de lo que falta, al arrancar y nada más. Ningún valor sale en el registro, en Sentry, en `/metrics` ni en una excepción (entra en `loQueNoDebeSalir` y en su gemela de la API). En `scripts/railway.py`, entre las que deben estar selladas; `estado` dice «textos legales: apagados», «completos» o cuáles faltan.
+3. **Las versiones** (ADR-027 §5): `docs/legal/versiones/`, `indice.json` y un comando que congela una versión y la anota. Las guardas son pruebas, y `deploy.yml` compara con la etiqueta anterior. La vigente se decide en cada petición con la fecha: nada que reiniciar a medianoche.
+4. **Las dos rutas,** `GET /p/textos` y `GET /admin/textos`, con el contrato publicado, `publicados: false` cuando no lo están, y su lugar en `SIN_ID` de `test_aislamiento.py` y en la lista de rutas de `/admin` sin token.
+5. **El componente** `compartido/textos/TextoLegal.tsx`: bloques a React, sin `innerHTML`, con sus enlaces y sus tablas legibles a 320 px.
+6. **Las frases nuevas** de la spec («Frases que legal todavía no ha visto») entran a `docs/legal/`, también `acerca.md` con su fila en «Qué hay», las que corrigen el aviso, los términos y el aviso del personal, y el inventario; las seis preguntas entran a `hoja-para-revisar.md`; y todo, al Word para legal.
+7. **La imagen** lleva sólo los textos que se publican y sus versiones.
+8. **Guía** en `deploy/railway/README.md`: las cuatro variables, selladas, en el orden en que se ponen; cómo se comprueba abriendo `/privacidad`; por qué no se apaga después de publicar; qué se hace al cambiar de domicilio o de nombre; y guardar en PDF, fuera del repositorio, las páginas y las pantallas con aviso corto cada vez que cambia algo.
+
+**Fuera de alcance:** las páginas (T-4.113) y cualquier pantalla. **La primera versión no se congela aquí:** eso es publicar (T-4.5).
+
+**Pruebas primero, y que se pongan en rojo con:** un corchete que llega a una respuesta; un dato en una línea del registro; publicar con dos de los tres datos; una versión congelada que cambia una letra; `desde` a 29 días en los términos, y en un proveedor sin marcar urgente; una versión con fecha de mañana que ya se sirve; la imagen construida sin `docs/legal/`.
+**Verificar:** las de unidad y de integración; `docker build` y abrir la API dentro de la imagen; `uv run python scripts/paquete_legal.py` antes y después, iguales salvo las frases nuevas; `npm --prefix frontend run sincronizar` sin diferencias; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.112 --estricto`; puerta de calidad.
+**Marcha atrás:** la versión anterior no conoce las variables y las ignora.
+
+### T-4.113 — Las páginas de privacidad, términos, «Acerca de» y reclamos
+**Depende de:** T-4.112 · **Carril:** I (`app/core/{sitios,estaticos,cabeceras}.py`, `scripts/comprobar_cabeceras.py`) · **Modelo:** lo fija la maestra · **Cuándo:** a la vez que T-4.114, T-4.115 y T-4.116
+**Criterios:** AC-49.1, AC-49.2, AC-49.23, AC-49.28, AC-49.29
+
+**Entregable**
+1. Las cuatro páginas, `/privacidad/personal` y las versiones anteriores (ADR-027 §1 y §5), en `TABLA` como `LAS_DOS` con prefijo. Sólo `GET` y `HEAD`. Un número de versión que no existe, 404. Con todo apagado, el mismo 404 de una ruta inventada, sin pista.
+2. La hoja de estilo, con las reglas de `/diseno-visual`: se lee a 320 px con la letra al 200 %, con títulos que se pueden recorrer con un lector de pantalla y un índice al principio de las dos largas.
+3. `/derechos-de-autor`: el Anexo 2 palabra por palabra y dos enlaces `mailto:` con asunto y cuerpo (el reclamo, con sus cinco datos y su frase; la respuesta del restaurante, con los suyos), y debajo el mismo texto para seleccionarlo. Junto a cada uno, a quién le llega y el enlace al aviso §4. Carta no recibe nada.
+4. **La guía del reclamo** en `deploy/README.md` (fila 12 de la lista): guardar fuera del repositorio una copia de la foto, quitarla del platillo, borrarla de R2, avisar al restaurante, y cómo se regresa si contesta y procede (Anexo 2). Con una hoja privada donde se anota cada reclamo, porque tres válidos en 12 meses cierran la cuenta, y qué revisar antes de darlo por válido.
+5. `derechos-de-autor` en `SLUGS_RESERVADOS`.
+6. `comprobar_cabeceras.py` las admite publicadas o no, y con las mismas cabeceras en los dos casos. En la guía, el monitor que ya vigila `/health` en producción vigila también `/privacidad` desde que se publique.
+7. La prueba que fija que el *service worker* no las contesta (`pwa/rutas.ts` no cambia), y un paso en `verificar-pwa.mjs`: con el worker instalado y sin red, ninguna sale de una copia.
+
+**Fuera de alcance:** los enlaces desde las pantallas (cada carril pone los suyos).
+
+**En rojo con:** una cookie en la respuesta; la página en una sola dirección; un `<script>`; un domicilio con `<` sin escapar; el cuerpo del correo con un acento roto en Gmail o en Mail (se comprueba el texto decodificado).
+**Verificar:** integración por criterio en las dos direcciones; un guion que las abre sin JavaScript y con el estilo bloqueado; `node frontend/scripts/verificar-pwa.mjs`; capturas a 320, 390 y 1280 px; trazabilidad estricta de la tarea; puerta de calidad.
+**Marcha atrás:** con la versión anterior dan 404. Se dice en `deploy/README.md` §4: con los textos publicados se vuelve a avanzar el mismo día.
+
+### T-4.114 — Los textos donde los lee quien come
+**Depende de:** T-4.112 · **Carriles:** E (`frontend/src/comensal/{llave,entrada,menu,orden,analitica}/`, `SesionMesa.tsx`, y `compartido/pantalla/Inicio.tsx`) y D (sólo la cabecera de no contar, en `app/services/entrada.py` y `app/api/publico/`) · **Modelo:** lo fija la maestra; una pantalla con el teclado abierto se mide, no se supone · **Cuándo:** a la vez que T-4.113, T-4.115 y T-4.116
+**Criterios:** AC-49.4, AC-49.8, AC-49.9, AC-49.10, AC-49.11, AC-49.12
+
+**Entregable**
+1. `GET /p/textos` se pide **después** de pintar el menú y al abrir `/m/llave`. Falla en silencio y se repite sola, sin adelantarse a un `Retry-After`. Un solo sitio lo guarda, por encima de las pantallas.
+2. **Un solo componente** con los renglones, el aviso corto y, bajo él, el mismo interruptor de «Mis ajustes» (`/m/llave` no tiene menú ni pie, y ahí tampoco se podía decir que no antes de unirse). «Condiciones» se abre en otra pestaña. Va en las cuatro formas de unirse: `HojaUnirme`, `PantallaLlave`, la entrada sin código y «Cambiarme a esta mesa». La entrada sin código hoy une directo: con los textos publicados abre la misma hoja sin casillas.
+3. **Con el teclado abierto** (`data-teclado`), casillas, renglones y botón enteros; lo que cede es la ayuda del QR. Cuenta previa a 375 px: casillas 64 px y botón 48 px (`Llave.module.css`, `Boton.module.css`), cuatro renglones de 21 px [supuesto] y dos espacios de 12: 220 de los 260 px libres del caso más apretado que ya prueba `verificar-pwa.mjs` (548 de alto, 288 tapados). Es cálculo: se mide ahí, en los cuatro tamaños de ese guion, y a 320 px con letra grande mandan casillas y botón.
+4. **Si se unió sin que llegara:** el aviso sale en la primera pantalla de la mesa, sin taparla, y `cola.ts`, el único sitio que decide si se cuenta, no manda nada hasta que se haya enseñado. Lo de antes se tira. `entrar` lleva una cabecera y el servidor no suma a esa persona en `entrada_por_red`; no cambia quién puede entrar. Que ya se le enseñó se recuerda en el teléfono, con la versión y nada más.
+5. Al pie del menú y en la portada, los cuatro enlaces (aviso, condiciones, «Acerca de Carta», reclamar una foto), en otra pestaña para no perder lo armado. Sin publicar, el pie es el de hoy, idéntico.
+6. Bajo «Nota para la cocina», la frase de AC-49.12 junto a «La leen tu mesa y el personal.». Sale de `docs/legal/`, como los renglones.
+
+**Fuera de alcance:** que el interruptor apague también el conteo de la red (T-4.119).
+
+**En rojo con:** el menú esperando a `/p/textos`; el botón apagado mientras no llega; una de las cuatro formas sin los renglones; un `menu_view` antes del aviso; contar en la red del local a quien no lo vio; perder las cifras al volver de las condiciones; cualquier diferencia visual con los textos apagados.
+**Verificar:** vitest, `tsc`, build y presupuesto; `verificar-pwa.mjs` (paso «t» ampliado, en los dos motores) y `verificar-letra.mjs`; `noche.mjs`, que toca unirse y pedir; volver a medir AC-01.1 y que no empeore; trazabilidad estricta de la tarea.
+**Marcha atrás:** la versión anterior no pide los textos.
+
+### T-4.115 — El aviso de quien atiende
+**Depende de:** T-4.112 · **Carriles:** G (`app/api/operacion/`, `app/schemas/personal_op.py`), H (`frontend/src/personal/`) y C (`frontend/src/admin/{personal,ajustes}/`) · **Modelo:** lo fija la maestra; la lente de seguridad mira qué se le entrega a un aparato · **Cuándo:** a la vez que T-4.113, T-4.114 y T-4.116
+**Criterios:** AC-49.4, AC-49.13, AC-49.14, AC-49.15
+
+**Entregable**
+1. `GET /op/personal/{slug}` lleva, opcional, el aviso corto con los datos del restaurante; el completo se pide al tocarlo. Los dos, sólo con el aparato autorizado: es la primera vez que el correo de contacto sale del panel, así que entra en la lista de campos vigilados del contrato y en el inventario.
+2. En la pantalla del PIN, el corto a la vista y «Aviso de privacidad» para el completo, en una hoja, sin perder el nombre elegido. No mueve los nombres ni el teclado del PIN al llegar.
+3. Sin domicilio o sin correo, la frase entera de `docs/legal/`. Nunca un hueco.
+4. En Ajustes, bajo Domicilio y Correo: quién lo lee, y si falta, que el aviso de su equipo está incompleto. En Personal, antes del alta: «El aviso que leerá tu equipo», corto y completo, con sus datos, para enseñárselo a la persona (términos §7.2). El mismo componente lo usa T-4.117 en el paso «Tu equipo» del alta (`PasoPersonal.tsx`), que es donde ocurren las primeras.
+
+**En rojo con:** el correo del restaurante en una respuesta sin aparato; la lista de nombres que espera al aviso; un domicilio con etiquetas HTML que se interpretan (`CAMPOS` de `verificar-textos.mjs`).
+**Verificar:** integración, vitest, `verificar-personal.mjs`, `verificar-panel.mjs`, `verificar-letra.mjs`, `verificar-textos.mjs`, trazabilidad estricta de la tarea y puerta de calidad.
+**Marcha atrás:** el campo es opcional; la pantalla de antes no lo lee.
+
+### T-4.116 — Guardar quién aceptó los términos
+**Depende de:** T-4.112 y T-4.108 (comparte `scripts/derechos.py` y 03 §5.1) · **Carriles:** A (`migrations/`, `app/db/models.py`, `app/services/{aceptaciones,operadores}.py`, `app/api/admin/`, `scripts/seed.py`) e I (`scripts/aceptaciones.py`) · **Modelo:** lo fija la maestra, con la regla de las 🔴 (migración, y una prueba con valor legal) · **Cuándo:** a la vez que T-4.113, T-4.114 y T-4.115
+**Criterios:** AC-49.17, AC-49.19, AC-49.20, AC-49.21, AC-49.22, AC-49.27, AC-49.31
+
+**Entregable**
+1. **Migración `0028`,** sólo de expansión, con el skill `/migracion`: `aceptacion_terminos` como la fija el ADR-027 §6. Cuelga de la última que haya en `master`. En 03, en la lista «con candado» de §5.1 y en §7 (10 años); en `tests/borrado_pruebas.py`; y la semilla borra las suyas antes que el restaurante.
+2. **Al crear:** la cabecera `X-Carta-Acepto`, en la misma transacción que `operadores.crear_restaurante`. Sin ella, se crea sin aceptación. Con una versión que no es la vigente, 409 `TERMINOS_CAMBIADOS` y nada escrito. Con los textos sin publicar, se ignora.
+3. **Después:** `POST /admin/restaurantes/{rid}/aceptacion`, sólo el propietario. Repetir devuelve la primera.
+4. **Qué falta,** opcional en la respuesta del restaurante y sólo para su propietario: si falta aceptar, qué versión, y cuál le sigue valiendo.
+5. **`scripts/aceptaciones.py`,** dentro del contenedor como el reporte semanal (05 §10): **todos** los dueños de restaurantes con contrato, también los dados de baja, a dónde escribirles y quién no ha aceptado. Sirve para avisar un cambio de los términos o de un proveedor, y una falla de seguridad (términos §9, 72 horas). Si no hay correo comprobado, dice que se busca en la consola de Firebase. Sale sólo en la terminal. La guía, en 05: cuándo se mandan los correos, y que ese día es el `anunciada_el`.
+6. **`scripts/derechos.py`:** con un dueño, dice qué aceptaciones se conservan, por qué y hasta cuándo, con la frase para el mensaje C de `como-contestar-una-solicitud.md`.
+   En `docs/legal/LEEME.md`, «Con fecha»: borrar las aceptaciones que cumplan 10 años; la primera, no antes de 2037.
+7. **Volver atrás:** en `tests/rollback_pruebas.py`, el código de la `v0.3.0` crea y opera restaurantes con filas en la tabla nueva.
+
+**En rojo con:** un `UPDATE` que pasa; un gerente que acepta; una aceptación sin restaurante tras un fallo a la mitad; dos toques a la vez con dos filas; la hora puesta por el cliente; el nombre de la persona en la tabla.
+**Verificar:** integración por criterio, con dos dueños, uno dado de baja y un restaurante dado de baja y reabierto; `test_aislamiento.py`; `test_borrado_fisico.py`; las guardas de rollback; contrato y schemathesis; trazabilidad estricta de la tarea; puerta de calidad.
+**Marcha atrás:** la versión anterior no conoce la tabla. Las filas se quedan.
+
+### T-4.117 — Los términos en el panel del dueño
+**Depende de:** T-4.115 (comparte `admin/{ajustes,personal}/`) y T-4.116 · **Carril:** C (`frontend/src/admin/{acceso,alta}/`, el armazón del panel) · **Modelo:** lo fija la maestra · **Cuándo:** al entrar las dos
+**Criterios:** AC-49.4, AC-49.15, AC-49.16, AC-49.17, AC-49.18, AC-49.19, AC-49.20, AC-49.24, AC-49.25, AC-49.26, AC-49.27
+
+**Entregable**
+1. **Acceso:** «Tus datos en Carta», abierto, debajo de los botones de entrar, que no lo esperan ni se mueven cuando llega. Es donde un dueño lee cómo pedir que se quiten sus datos: las pantallas de la baja no lo dicen (AC-44.6).
+2. **Alta:** con los textos en la mano, la frase, con sus dos enlaces en otra pestaña, «Acepto y sigo» y el aviso corto debajo. En «Tu equipo», el aviso del personal (el componente de T-4.115). Si no llegaron en 3 s [supuesto] o fallan, «Continuar» como hoy, sin cabecera. El botón no cambia de texto bajo un dedo: lo que se vio al tocar es lo que se manda. Con un 409, los términos nuevos y todo lo escrito en su sitio.
+3. **La franja,** un solo sitio en el armazón: falta aceptar; van a cambiar los términos; cambia un proveedor; cambió para qué se usan los datos. Si hay dos cosas, dice las dos. No tapa nada, cabe a 320 px y no sale con el restaurante dado de baja. Las tres primeras, sólo al propietario; la última, también al gerente. «Entendido» se recuerda en el aparato, y el aviso §7 lo dice; la de aceptar no se quita.
+4. Mientras una versión pide aceptarse, dice cuál le sigue valiendo, sólo si aceptó alguna.
+5. Enlaces a las cuatro páginas en el menú del panel, y en Ajustes, qué versión aceptó y cuándo.
+
+**En rojo con:** el alta esperando a los textos; mandar una versión distinta de la que se enseñó; la franja de los términos a un gerente; que la de aceptar tape la de un cambio; perder el domicilio escrito tras el 409; una respuesta que no llegó y se dice como «aceptado».
+**Verificar:** vitest, `tsc`, build y presupuesto; `verificar-panel.mjs` con un paso de alta con los textos publicados, apagados y caídos; `verificar-letra.mjs`; `noche.mjs` si toca su recorrido; trazabilidad estricta de la tarea.
+**Marcha atrás:** con la versión anterior el alta es la de hoy.
+
+### T-4.118 — El enlace de Carta se ve bien al compartirlo
+**Depende de:** nada · **Carril:** C (`frontend/{index,panel}.html`, `frontend/public/`), con una fila en `app/core/sitios.py` · **Modelo:** lo fija la maestra; es la más chica · **Cuándo:** cuando quepa, después de la v0.3.0
+**Criterios:** AC-49.30
+
+**Entregable**
+1. En los dos documentos: `og:title`, `og:description`, `og:image` (1200 × 630), `og:type`, `og:locale`, `og:site_name` y `twitter:card`; en el panel, además, la descripción que falta. **Sin `og:url`:** repetiría el código de la mesa.
+2. La imagen, con el lenguaje visual de Carta y sin foto de nadie, en la raíz del build y en `TABLA`. Su dirección en el documento es absoluta, como la piden los chats: la de producción, también en staging.
+3. No va detrás del interruptor: no es un texto legal.
+
+**En rojo con:** el nombre de un restaurante o una mesa en la vista previa; la imagen sin su fila en `TABLA`.
+**Verificar:** una prueba lee los dos documentos construidos; build y presupuesto; a mano, el enlace de staging en WhatsApp y en iMessage.
+**Marcha atrás:** ninguna.
+
+### T-4.119 — Decir que no al conteo también vale para la red del local
+**Depende de:** T-4.114, y **de que Calvin conteste que sí a [ACLARAR-3]** de la Spec 011 · **Carril:** E (`frontend/src/comensal/`) · **Modelo:** lo fija la maestra; es chica · **Cuándo:** antes de publicar los textos (T-4.5)
+**Criterios:** AC-49.32
+
+**Entregable**
+1. Con el interruptor apagado, el teléfono manda al unirse la cabecera que T-4.114 ya usa cuando el aviso no llegó. El servidor no cambia. Lo decide `cola.ts`, como todo lo demás. Vale desde que se apaga: quien ya se unió, ya se contó.
+2. El interruptor cambia de nombre y su línea dice las dos cosas.
+3. `docs/legal/`: el aviso §2 y el corto, el inventario, y las filas 2 de la lista y 4 de la hoja. Si ya hay una versión congelada, es otra versión.
+
+**En rojo con:** la suma con el interruptor apagado; que apagarlo cambie quién puede entrar (el conteo y el tope de entradas son dos cosas); que en `/m/llave` no se mande.
+**Verificar:** vitest, `verificar-pwa.mjs` contra la base, trazabilidad estricta de la tarea. T-4.8 sigue retirando el conteo entero al cerrar el piloto.
+**Marcha atrás:** la versión anterior vuelve a contar la red.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
@@ -3321,3 +3463,4 @@ En orden tentativo de valor: ilustración generada por IA para platillos sin fot
 | 2026-12-26 | Maestra (integración de T-4.104 y T-4.105; PR 242, 243 y 244) | **En `master`:** T-4.102 (PR 242, `7a342b56`), T-4.97 (PR 243, `0e0c6441`) y T-4.96 (PR 244, `5fb565c5`), con sus 22 trabajos en verde. Los tres, con los 14 de `master` en verde y comprobados en staging: `/health` y `/ready` en las dos direcciones, cabeceras 27 de 27 y sin avisos. **B45 y B46, hechas**, con el escenario de B46 corregido con lo que midió T-4.100. **T-4.97, además:** noche simulada 31 de 31 y 15 cambios malos de la maestra, los 15 en rojo. **T-4.96:** de 9, uno no cambia nada (`pendiente` ya lo cubre). **T-4.104:** de 16, uno no cambia nada (limpiar al desmontar); su rojo de WebKit medía la hoja a media entrada, y ahora el paso espera a que termine. **T-4.105:** de 18 cayeron 14 a la primera; con la ronda, los cuatro que faltaban tienen prueba o se quitó el código de más. Sobre la mezcla: 4,589 pruebas de vitest, `tsc`, build y presupuesto. **Nuevo y detiene la v0.3.0: T-4.107**, el menú de atrás se mueve con una hoja abierta en iPhone. **T-4.106** (la pantalla de entrada también se reintenta sola) la lleva la maestra B y no la detiene. | `CLAUDE.md`; registro; README |
 | 2026-12-26 | Hija de T-4.109 (decir que no al conteo de uso) | **Hecha en su rama `agente/T-4.109-no-contar-mi-uso`, sin PR** (AC-48.8 y AC-48.9). El interruptor «Contar cómo uso el menú» está en «Mis ajustes», que ahora se abre también desde el pie del menú (`comensal/menu/PieDelMenu.tsx`), sin mesa y sin «Salir de la mesa». La elección vive en `carta:conteo:v1` (`analitica/preferencia.ts`) y **sólo la lee la cola**, al anotar y al mandar, así que apagarlo en una pestaña calla a las demás; lo guardado que no se entiende no se cuenta. **Decisiones que el brief no decía:** (1) los minutos que miró el menú antes de unirse (AC-42.24) son parte del conteo: apagado no van en `entrar`, y vuelto a encender sólo van los de desde entonces; la medición del piloto queda sin ese dato de quien lo apague; (2) el texto bajo el interruptor es «Para mejorar el menú: qué abres y cuántas veces, si buscas o filtras y cuánto lo miras antes de unirte. Nunca qué buscaste ni tus alérgenos.» **Sigue sin poderse apagar** el conteo de personas desde la red del local (AC-42.25), que se cuenta en el servidor y se retira en T-4.8; los avisos y la lista de `docs/legal/` lo dicen así. Sin cambios en el servidor, sin migración. | `frontend/src/comensal/{analitica,menu,cuenta,entrada}/`, `SesionMesa.tsx`, `frontend/scripts/{verificar-pwa,capturas-comensal}.mjs`, `docs/legal/` |
 | 2026-12-26 | T-4.110 | **El domicilio y el teléfono del restaurante, al pie del menú** (AC-48.10 a AC-48.12; B48). Sin migración. El menú público los lleva opcionales; al pie, `comensal/menu/QuienVende.tsx`; se piden al crear el restaurante y en Ajustes («Dirección» pasa a «Domicilio»). **Unida con T-4.109:** un solo `<footer>` (`PieDelMenu` lleva dentro `QuienVende`), centrado, con quién vende primero y «Mis ajustes» después; el 26 de diciembre, sobre la unión, la noche simulada dio 31/31 y los diez guiones de Chromium, 463 pasos. **Qué teléfono vale:** cifras, un «+» al principio y separadores, sin letras ni extensión, de 7 cifras [supuesto] a 15 (UIT-T E.164); sólo se exige al escribir, en el panel y el servidor, atados por `tests/fixtures/telefonos.json`. Lo guardado antes se lee y no es enlace. **Decidido sin que el brief lo dijera:** `format-detection` apagado en la carta, para que Safari no enlace un número que no se puede marcar (según su documentación; sin probar en un iPhone); en el alta los dos campos no llevan «(opcional)», porque los términos piden tenerlos a la vista, y aun así dejan seguir. **Del plan:** `tests/integration/test_menu_publico.py`, que nombraba su «Verificar», no existe (corregido arriba); la guarda del contrato de la Fase 2 prohibía `telefono` en `RestaurantePublico` y se quitó sólo de ahí. **Medido** el 26 de diciembre con dos workers: el que guarda lo enseña al instante; el otro sirve su copia y a los 31 s los dos enseñan el número nuevo. **Por conseguir:** el mínimo de cifras, con los teléfonos que escriban los primeros restaurantes. | `app/schemas/{restaurante,menu_publico}.py`, `app/services/menu_publico.py`, `frontend/src/{compartido,comensal/menu,admin/alta,admin/ajustes}`, `verificar-textos.mjs`, `docs/legal/` |
+| 2026-12-26 | Hija de la Spec 011 (los textos legales en su sitio) | **Escrita la [Spec 011](../specs/011-los-textos-legales-en-su-sitio/spec.md) (US-49, AC-49.1 a AC-49.32) y propuesto el [ADR-027](../mvp/adr/ADR-027-los-textos-legales.md); esperan a Calvin.** Sólo documentos. Los textos de `docs/legal/` son la única fuente; las páginas las arma la API sin JavaScript, en las dos direcciones; el nombre y el domicilio de quien opera Carta viven en Railway, detrás de un interruptor apagado; ningún aviso detiene a nadie; y la aceptación del dueño se guarda por restaurante, sin su nombre, 10 años. Salen **T-4.112 a T-4.119**, que nadie empieza hasta que se apruebe, y **T-4.5 queda como el acto de publicar**. Tres preguntas abiertas: dónde va el aviso al unirse, cómo se avisa un cambio de términos con los correos apagados y si el interruptor apaga también el conteo de la red. **Faltaba en los textos:** el aviso §3 no dice que la aceptación se guarda 10 años (T-4.112). | Spec 011; ADR-027; 01 §6; T-4.5; `docs/legal/LEEME.md` |
