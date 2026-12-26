@@ -3,8 +3,8 @@
  * Deslizar una hoja abierta en el iPhone (T-4.100): ¿el dedo mueve la hoja o la página de atrás?
  *
  * `PASOS=carta`: «Mi orden» y la cuenta, de Carta. El dedo empieza en cada parte de la hoja, recién abierta, y se mide cuánto
- * se movió cada cosa. `PASOS=teclado`: sólo escribir una nota, guardar el teclado y cerrar. `PASOS=resto`: lo que va después
- * de los sitios (una hoja que cabe entera, la nota que no cabe y ampliar).
+ * se movió cada cosa. `PASOS=teclado`: sólo lo que mueve el menú sin deslizar (escribir una nota y cerrar, «Filtros» y volver
+ * de un platillo). `PASOS=resto`: lo que va después de los sitios (una hoja que cabe entera, la nota que no cabe y ampliar).
  * `PASOS=paginas`: el control, dos páginas que no son de Carta con una hoja igual, una con el fondo suelto y otra con el
  * fondo quieto. Con los mismos gestos, en la primera lo de atrás se tiene que mover y en la segunda no: así se sabe que el
  * guion distingue.
@@ -19,6 +19,8 @@ const PASOS = (process.env.PASOS || 'carta').split(',');
 const VUELTAS = Number(process.env.VUELTAS ?? '5');
 const PLATILLO = 'Guacamole de la casa';
 const NOTA = { campo: 'Nota para la cocina' };
+/** Lo que deja un solo platillo de la semilla. */
+const FILTRO = ['Temporada'];
 /** Dónde está la página cuando se abre cada hoja. */
 const ARRIBA = 300;
 const { frente, servidor, apagar } = await levantar();
@@ -26,7 +28,7 @@ let telefono;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 const resultados = [];
 /** Lo que ya se sabe roto: se ve en cada corrida y no la pone en rojo. Cuando pase, se quita de aquí. */
-const CONOCIDOS = { 'tras escribir una nota y cerrar la hoja, el menú sigue donde estaba': 'iOS mueve la página al abrir el teclado y nadie la regresa; lo arregla la segunda parte de T-4.107' };
+const CONOCIDOS = {};
 const medidas = [];
 const comprobar = (nombre, bien, detalle = '') => {
   resultados.push({ nombre, bien, detalle });
@@ -125,28 +127,122 @@ async function laNotaLarga(orden) {
   await orden.cerrar();
 }
 
-/** Escribir una nota, guardar el teclado y cerrar, sin deslizar nada: ¿dónde queda el menú tras cada paso? */
+/**
+ * Escribir una nota y cerrar, sin deslizar nada: ¿dónde queda el menú tras cada paso, y sigue ahí dos segundos después? Unos
+ * guardan el teclado antes de cerrar y otros cierran con él todavía abierto.
+ */
 async function elTecladoYCerrar(orden) {
-  decir('▶ Abrir el teclado, guardarlo y cerrar la hoja');
-  const vueltas = [];
-  for (let vez = 1; vez <= VUELTAS; vez += 1) {
-    await orden.abrir();
-    const donde = { alAbrir: await dondeEstaElMenu() };
-    await telefono.tocar(NOTA);
-    await esperar(1800);
-    donde.conTeclado = await dondeEstaElMenu();
-    donde.vista = await telefono.mirar(() => Math.round(window.visualViewport.offsetTop));
-    if (vez === 1) await foto('con-teclado');
-    if (await telefono.tecladoALaVista()) await telefono.cerrarTeclado();
-    await esperar(900);
-    donde.sinTeclado = await dondeEstaElMenu();
-    await orden.cerrar();
-    donde.alCerrar = await dondeEstaElMenu();
-    if (vez === 1) await foto('cerrada');
-    vueltas.push(donde);
-    decir(`    ${JSON.stringify(donde)}`);
+  for (const [nombre, guardarlo] of [
+    ['tras escribir una nota y cerrar la hoja, el menú sigue donde estaba', true],
+    ['al cerrar la hoja con el teclado todavía abierto, el menú sigue donde estaba', false],
+  ]) {
+    decir(guardarlo ? '▶ Abrir el teclado, guardarlo y cerrar la hoja' : '▶ Abrir el teclado y cerrar la hoja con él abierto');
+    const vueltas = [];
+    for (let vez = 1; vez <= VUELTAS; vez += 1) {
+      await orden.abrir();
+      const donde = { alAbrir: await dondeEstaElMenu() };
+      await telefono.tocar(NOTA);
+      await esperar(1800);
+      donde.conTeclado = await dondeEstaElMenu();
+      donde.vista = await telefono.mirar(() => Math.round(window.visualViewport.offsetTop));
+      if (vez === 1 && guardarlo) await foto('con-teclado');
+      if (guardarlo) {
+        if (await telefono.tecladoALaVista()) await telefono.cerrarTeclado();
+        await esperar(900);
+        donde.sinTeclado = await dondeEstaElMenu();
+      } else donde.abierto = await telefono.tecladoALaVista();
+      await orden.cerrar();
+      donde.alCerrar = await dondeEstaElMenu();
+      await esperar(2000);
+      donde.despues = await dondeEstaElMenu();
+      donde.vistaDespues = await telefono.mirar(() => Math.round(window.visualViewport.offsetTop));
+      if (vez === 1) await foto(guardarlo ? 'cerrada' : 'cerrada-con-teclado');
+      vueltas.push(donde);
+      medidas.push({ cual: nombre, vez, ...donde });
+      decir(`    ${JSON.stringify(donde)}`);
+    }
+    const bien = (v) => v.alCerrar === ARRIBA && v.despues === ARRIBA && v.vistaDespues === 0 && v.abierto !== false;
+    comprobar(nombre, vueltas.every(bien), `${cuenta(vueltas, bien)} (quedó en ${vueltas.map((v) => (v.alCerrar === v.despues ? v.alCerrar : `${v.alCerrar} y luego ${v.despues}`)).join(', ')} y estaba en ${ARRIBA}${vueltas.some((v) => v.abierto === false) ? '; alguna vez el teclado no estaba abierto' : ''})`);
   }
-  comprobar('tras escribir una nota y cerrar la hoja, el menú sigue donde estaba', vueltas.every((v) => v.alCerrar === ARRIBA), `${cuenta(vueltas, (v) => v.alCerrar === ARRIBA)} (quedó en ${vueltas.map((v) => v.alCerrar).join(', ')} y estaba en ${ARRIBA})`);
+}
+
+/** Lo que mueve el menú sin ningún campo de por medio: cerrar «Filtros», aplicar uno que acorta la lista y volver de un platillo. */
+async function sinTeclado() {
+  const VECES = Math.min(VUELTAS, 3);
+  decir('▶ «Filtros» y volver de un platillo');
+  // Dónde estaba el menú en el toque: para llegar al botón puede que haya que deslizar.
+  await telefono.mirar(() => {
+    window.enElToque ??= document.addEventListener('click', () => (window.enElToque = Math.round(-document.getElementById('app').getBoundingClientRect().top)), true) ?? 0;
+  });
+  const enElToque = () => telefono.mirar(() => window.enElToque);
+  const irA = (y) => telefono.mirar((a) => window.scrollTo(0, a), y);
+  const vueltas = async (cual, hacer) => {
+    const suyas = [];
+    for (let vez = 1; vez <= VECES; vez += 1) {
+      const una = await hacer();
+      await esperar(2000);
+      una.despues = await dondeEstaElMenu();
+      suyas.push(una);
+      medidas.push({ cual, vez, ...una });
+    }
+    decir(`    ${cual}: ${suyas.map((u) => JSON.stringify(u)).join(' ')}`);
+    return suyas;
+  };
+  const abrirFiltros = async (nombre) => {
+    await telefono.tocar(nombre);
+    const estaba = await enElToque();
+    await telefono.buscar({ boton: 'Cerrar' });
+    await esperar(1200);
+    return estaba;
+  };
+  const cerrar = async () => {
+    await telefono.tocarBarra('type == "XCUIElementTypeButton" AND label == "Cerrar"');
+    await esperar(900);
+  };
+  const igual = (u) => u.estaba > 0 && u.queda === u.estaba && u.despues === u.estaba;
+  const dicho = (lista) => `${cuenta(lista, igual)} (${lista.map((u) => `${u.estaba} → ${u.queda === u.despues ? u.queda : `${u.queda} y luego ${u.despues}`}`).join(', ')})`;
+
+  const sinTocar = await vueltas('cerrar «Filtros» sin cambiar nada', async () => {
+    await irA(120);
+    const estaba = await abrirFiltros({ boton: 'Filtros' });
+    await cerrar();
+    return { estaba, queda: await dondeEstaElMenu() };
+  });
+  comprobar('cerrar «Filtros» sin cambiar nada deja el menú donde estaba', sinTocar.every(igual), dicho(sinTocar));
+
+  // Con la lista más corta que la pantalla, el menú sólo puede quedar hasta donde llega: se compara con la versión de antes.
+  await vueltas('aplicar un filtro que deja un platillo', async () => {
+    await irA(120);
+    const estaba = await abrirFiltros({ boton: 'Filtros' });
+    for (const uno of FILTRO) await telefono.tocar({ boton: uno });
+    const ver = await telefono.mirar(() => [...document.querySelectorAll('[role="dialog"] button')].map((b) => b.textContent.trim()).find((t) => /^Ver \d+ platillos?$/.test(t)));
+    await telefono.tocar({ boton: ver });
+    await esperar(900);
+    const una = { estaba, ver, queda: await dondeEstaElMenu(), hastaDonde: await telefono.mirar(() => Math.round(document.documentElement.scrollHeight - window.innerHeight)) };
+    await telefono.tocar({ empieza: 'Filtros, ' });
+    await telefono.tocar({ boton: 'Quitar filtros' });
+    const todos = await telefono.mirar(() => [...document.querySelectorAll('[role="dialog"] button')].map((b) => b.textContent.trim()).find((t) => /^Ver \d+ platillos?$/.test(t)));
+    await telefono.tocar({ boton: todos });
+    await esperar(900);
+    return una;
+  });
+
+  const deVuelta = await vueltas('volver de un platillo', async () => {
+    await irA(900);
+    await telefono.tocar({ boton: await telefono.mirar(() => {
+      const enMedio = [...document.querySelectorAll('#app button, #app a')].filter((e) => /^Ver /.test(e.getAttribute('aria-label') ?? e.textContent.trim()));
+      const lejos = (e) => Math.abs((e.getBoundingClientRect().top + e.getBoundingClientRect().bottom) / 2 - window.innerHeight / 2);
+      const uno = enMedio.sort((a, b) => lejos(a) - lejos(b))[0];
+      return (uno.getAttribute('aria-label') ?? uno.textContent).trim();
+    }) });
+    const estaba = await enElToque();
+    await telefono.buscar({ boton: 'Volver al menú' });
+    await esperar(1200);
+    await telefono.tocar({ boton: 'Volver al menú' });
+    await esperar(900);
+    return { estaba, queda: await dondeEstaElMenu() };
+  });
+  comprobar('al volver de un platillo, el menú sigue donde estaba', deVuelta.every(igual), dicho(deVuelta));
 }
 
 /** Dónde empieza el dedo, en «Mi orden» y en la cuenta. */
@@ -196,6 +292,7 @@ async function losSitios(orden, cerrarla) {
     },
   });
   await elTecladoYCerrar(orden);
+  await sinTeclado();
   decir('▶ La cuenta');
   const laCuenta = {
     referencia: { boton: 'Cerrar la hoja de mi cuenta' },
@@ -237,7 +334,10 @@ async function enCarta() {
     },
     cerrar: cerrarla('Cerrar mi orden'),
   };
-  if (PASOS.includes('teclado')) return elTecladoYCerrar(orden);
+  if (PASOS.includes('teclado')) {
+    await elTecladoYCerrar(orden);
+    return sinTeclado();
+  }
   if (!PASOS.includes('resto')) await losSitios(orden, cerrarla);
   const corta = {
     referencia: { boton: 'Cerrar' },
@@ -254,9 +354,9 @@ async function enCarta() {
   decir('▶ Una hoja que cabe entera');
   await caso('una hoja sin nada que desplazar', { ...corta, desde: (m) => medio(m.contenido) });
   // Con el teclado va aparte, en `elTecladoYCerrar`: ahí la página la mueve iOS.
-  const sinTeclado = alCerrar.filter((c) => !/teclado/.test(c.cual));
-  const saltos = sinTeclado.filter((c) => c.queda !== ARRIBA);
-  comprobar('al cerrar una hoja, la página sigue donde estaba', saltos.length === 0, `${sinTeclado.length - saltos.length} de ${sinTeclado.length}${saltos.length ? ` (quedó en ${saltos.map((c) => c.queda).join(', ')} y estaba en ${ARRIBA}: ${[...new Set(saltos.map((c) => c.cual))].join('; ')})` : ''}`);
+  const deslizando = alCerrar.filter((c) => !/teclado/.test(c.cual));
+  const saltos = deslizando.filter((c) => c.queda !== ARRIBA);
+  comprobar('al cerrar una hoja, la página sigue donde estaba', saltos.length === 0, `${deslizando.length - saltos.length} de ${deslizando.length}${saltos.length ? ` (quedó en ${saltos.map((c) => c.queda).join(', ')} y estaba en ${ARRIBA}: ${[...new Set(saltos.map((c) => c.cual))].join('; ')})` : ''}`);
   await laNotaLarga(orden);
   if (telefono.pellizcar) {
     await orden.abrir();

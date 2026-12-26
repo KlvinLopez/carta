@@ -16,6 +16,9 @@ import { fileURLToPath } from 'node:url';
 const IOS_26 = { maquina: 'macos-15', xcode: '26.3', ios: '26', modelo: 'iPhone 17' };
 /** El iPhone de hace un año, el que menos pesa: para lo que necesita la máquina suelta (el sonido, los relojes). */
 const IOS_18 = { maquina: 'macos-15', ios: '18', modelo: 'iPhone 16' };
+/** T-4.107: con la segunda parte (el menú vuelve al cerrar la hoja) y sin ella. */
+const VUELVE = '18935b5166995014c9af423473b695953c7da735';
+const NO_VUELVE = '934dc1e7c980309eac834a93f7a01a5a6dcc83f3';
 export const TRABAJOS = {
   'ios-teclado': { que: 'el teclado y las seis cifras', corta: '1', guion: 'teclado', ...IOS_26 },
   'ios-teclado-18': { que: 'el teclado y las seis cifras, en iOS 18', guion: 'teclado', ...IOS_18 },
@@ -26,6 +29,10 @@ export const TRABAJOS = {
   'ios-hoja': { que: 'deslizar una hoja abierta', corta: '1', guion: 'hoja', ...IOS_26 },
   'ios-hoja-18': { que: 'deslizar una hoja abierta, en iOS 18', guion: 'hoja', ...IOS_18 },
   'ios-hoja-suelta': { que: 'control: deslizar una hoja, con el fondo suelto', guion: 'hoja', pasos: 'paginas', cae: 'el fondo suelto · el encabezado: lo de atrás no se mueve', ...IOS_26 },
+  'ios-hoja-vuelve': { que: 'escribir y cerrar la hoja, con la segunda parte de T-4.107', aparte: '1', guion: 'hoja', pasos: 'teclado', rama: VUELVE, ...IOS_26 },
+  'ios-hoja-vuelve-18': { que: 'escribir y cerrar la hoja, con la segunda parte de T-4.107, en iOS 18', aparte: '1', guion: 'hoja', pasos: 'teclado', rama: VUELVE, ...IOS_18 },
+  'ios-hoja-no-vuelve': { que: 'control: escribir y cerrar la hoja, sin la segunda parte de T-4.107', aparte: '1', guion: 'hoja', pasos: 'teclado', rama: NO_VUELVE, cae: 'tras escribir una nota y cerrar la hoja', ...IOS_26 },
+  'ios-hoja-no-vuelve-18': { que: 'control: escribir y cerrar la hoja, sin la segunda parte de T-4.107, en iOS 18', aparte: '1', guion: 'hoja', pasos: 'teclado', rama: NO_VUELVE, cae: 'tras escribir una nota y cerrar la hoja', ...IOS_18 },
   'ios-personal': { que: 'el ícono del personal y «Usar este teléfono»', guion: 'iphone-personal', ...IOS_26 },
   'ios-mesa': { que: 'una mesa, y el mesero en un navegador', corta: '1', guion: 'mesa', ...IOS_26 },
   'ios-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', roto: '1', cae: 'en 1 segundo o menos', ...IOS_26 },
