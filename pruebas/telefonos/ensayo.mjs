@@ -65,6 +65,9 @@ export class Ensayo extends Android {
     if (!(await this.tecladoALaVista())) throw new Error('No hay ningún campo con el cursor: nadie podría escribir.');
     await this.pagina.keyboard.type(texto, { delay: 20 });
   }
+  escribirDeGolpe(_que, texto) {
+    return this.teclear(texto);
+  }
   cerrarTeclado() {
     return this.mirar(() => document.activeElement?.blur());
   }

@@ -16,6 +16,7 @@ import { abrirTelefono, escanear, pasosDe, unirseConElQr } from './telefono.mjs'
 const PASOS = (process.env.PASOS || 'carta').split(',');
 const VUELTAS = Number(process.env.VUELTAS ?? '5');
 const PLATILLO = 'Guacamole de la casa';
+const NOTA = { campo: 'Nota para la cocina' };
 /** Dónde está la página cuando se abre cada hoja. */
 const ARRIBA = 300;
 const { frente, servidor, apagar } = await levantar();
@@ -70,7 +71,7 @@ async function unGesto({ referencia, desde, hacia = -220, antes, conTeclado = fa
   await esperar(1200);
   const luego = await mide();
   // En iOS 18 el teclado se guarda al deslizar, y lo visible vuelve a su sitio: eso no es lo de atrás moviéndose.
-  const seGuardo = Boolean(conTeclado && telefono.hayTeclado && !(await telefono.hayTeclado()));
+  const seGuardo = Boolean(conTeclado && !(await telefono.tecladoALaVista()));
   const visible = seGuardo ? 0 : luego.vista - primero.vista;
   return { y, primero, luego, seGuardo, hoja: Math.round(luego.hoja - primero.hoja), menu: Math.round(luego.menu - primero.menu + visible) };
 }
@@ -92,6 +93,31 @@ async function caso(cual, { baja = false, vueltas = VUELTAS, abrir, cerrar, ...g
   decir(`    ${cual}: hoja ${suyos.map((g) => g.hoja).join(', ')} (le sobraban ${Math.round(suyos[0].primero.sobra - suyos[0].primero.hoja)}); atrás ${suyos.map((g) => g.menu).join(', ')}${suyos.some((g) => g.seGuardo) ? `; el teclado se guardó solo ${cuenta(suyos, (g) => g.seGuardo)}` : ''}`);
   comprobar(`${cual}: lo de atrás no se mueve`, suyos.every((g) => g.menu === 0), `${cuenta(suyos, (g) => g.menu === 0)}${suyos.some((g) => g.menu) ? ` (se movió ${suyos.map((g) => g.menu).join(', ')})` : ''}`);
   if (baja) comprobar(`${cual}: la hoja sí`, suyos.every((g) => g.hoja !== 0), cuenta(suyos, (g) => g.hoja !== 0));
+}
+
+/** Una nota de más de 140 letras, con el teclado abierto: ¿se ve «Máximo 140 letras: sobran N.» mientras se escribe? */
+async function laNotaLarga(orden) {
+  decir('▶ Una nota que no cabe');
+  await orden.abrir();
+  await telefono.tocar(NOTA);
+  await esperar(1800);
+  await telefono.escribirDeGolpe(NOTA, 'sin cebolla y sin chile '.repeat(7).trim());
+  await esperar(1200);
+  const { letras, aviso, campo } = await telefono.mirar(() => {
+    const campo = document.querySelector('[role="dialog"] input[data-nota]');
+    const aviso = [...document.querySelectorAll('[role="dialog"] *')].find((e) => !e.children.length && /sobran? \d+/.test(e.textContent));
+    const caja = (e) => (e ? (({ top, bottom }) => ({ top, bottom }))(e.getBoundingClientRect()) : null);
+    return { letras: campo.value.length, aviso: aviso ? { dice: aviso.textContent.trim(), ...caja(aviso) } : null, campo: caja(campo) };
+  });
+  const conTeclado = await telefono.tecladoALaVista();
+  const tapa = Math.min(...Object.values(await telefono.loQueTapa()).filter((y) => y !== null), Infinity);
+  const a = await telefono.aPantalla(NOTA, campo.top);
+  await foto('nota-larga');
+  const donde = aviso ? [a(aviso.top), a(aviso.bottom)] : null;
+  comprobar('con el teclado abierto, el aviso de las letras que sobran se ve al escribir', Boolean(donde && conTeclado && donde[0] > 70 && donde[1] <= tapa), aviso ? `«${aviso.dice}» con ${letras} letras, de ${donde[0]} a ${donde[1]}; lo que tapa empieza en ${tapa}${conTeclado ? '' : ', y sin teclado'}` : `${letras} letras y ningún aviso`);
+  if (conTeclado) await telefono.cerrarTeclado();
+  await esperar(900);
+  await orden.cerrar();
 }
 
 async function enCarta() {
@@ -126,7 +152,7 @@ async function enCarta() {
   await caso('el campo de la nota', { ...orden, baja: true, desde: (m) => medio(m.nota) });
   await caso('el botón «Confirmar»', { ...orden, baja: true, desde: (m) => medio(m.confirmar) });
   await caso('entre dos botones', { ...orden, baja: true, desde: (m) => (m.confirmar.bottom + m.llamar.top) / 2 });
-  await caso('el espacio de abajo de la hoja', { ...orden, baja: true, desde: (m) => m.contenido.bottom + 14 });
+  await caso('el espacio de abajo de la hoja', { ...orden, desde: (m) => m.contenido.bottom + 14 });
   await caso('el fondo oscuro', { ...orden, desde: (m) => m.dialogo.top - 30, hacia: 200 });
   decir('▶ En los topes');
   await caso('la lista, ya en su final', { ...orden, desde: (m) => medio(m.contenido) - 40, antes: async () => (await enElFinal(), esperar(500)) });
@@ -154,11 +180,11 @@ async function enCarta() {
     desde: (m) => m.contenido.top + 60,
     hacia: -160,
     antes: async () => {
-      await telefono.tocar({ campo: 'Nota para la cocina' });
+      await telefono.tocar(NOTA);
       await esperar(1800);
     },
     cerrar: async () => {
-      if (!telefono.hayTeclado || (await telefono.hayTeclado())) await telefono.cerrarTeclado();
+      if (await telefono.tecladoALaVista()) await telefono.cerrarTeclado();
       await esperar(900);
       await orden.cerrar();
     },
@@ -191,6 +217,7 @@ async function enCarta() {
   await caso('una hoja sin nada que desplazar', { ...corta, desde: (m) => medio(m.contenido) });
   const saltos = alCerrar.filter((c) => c.queda !== ARRIBA);
   comprobar('al cerrar una hoja, la página sigue donde estaba', saltos.length === 0, `${alCerrar.length - saltos.length} de ${alCerrar.length}${saltos.length ? ` (${[...new Set(saltos.map((c) => c.cual))].join('; ')})` : ''}`);
+  await laNotaLarga(orden);
   if (telefono.pellizcar) {
     await orden.abrir();
     await telefono.pellizcar();
