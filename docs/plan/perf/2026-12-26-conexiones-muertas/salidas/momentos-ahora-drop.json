@@ -11,7 +11,7 @@
  "momentos": [
   {
    "momento": "entre dos sentencias",
-   "suelta_s": 9.8,
+   "suelta_s": 9.7,
    "comensal": {
     "estado": 503,
     "codigo": "SERVICIO_OCUPADO",
@@ -34,12 +34,12 @@
    "personal": {
     "estado": 503,
     "codigo": "SERVICIO_OCUPADO",
-    "s": 10.0
+    "s": 10.1
    }
   },
   {
    "momento": "esperando la mesa",
-   "suelta_s": 10.6,
+   "suelta_s": 10.5,
    "comensal": {
     "estado": 503,
     "codigo": "SERVICIO_OCUPADO",

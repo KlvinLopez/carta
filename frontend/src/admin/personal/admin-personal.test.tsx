@@ -445,6 +445,26 @@ describe('el PIN se conserva sólo si el servidor no aplicó nada (A3)', () => {
     );
   });
 
+  // @ac AC-40.5
+  it.each([
+    [500, 'BASE_NO_DISPONIBLE', 'Carta tardó demasiado en contestar.', true],
+    [503, 'SERVICIO_OCUPADO', 'Ocupado.', false],
+  ])('tras un %i %s, el 409 dice que el alta quizá ya se guardó: %s → %s', async (estado, codigo, mensaje, avisa) => {
+    const { sim, u } = await cargada();
+    sim.fallarUnaVez('crear', new ErrorApi(estado, codigo, mensaje));
+    const hoja = await abrirAlta(u);
+    await rellenar(u, hoja);
+    await u.click(within(hoja).getByRole('button', { name: 'Agregar persona' }));
+    await within(hoja).findByText(mensaje);
+    if (avisa) await u.type(within(hoja).getByLabelText(PIN), '482913');
+    sim.fallarUnaVez('crear', new ErrorApi(409, 'CONFLICTO', 'Ya hay una persona activa con ese nombre.'));
+    await u.click(within(hoja).getByRole('button', { name: 'Agregar persona' }));
+    await waitFor(() => expect(within(hoja).getByLabelText('Nombre')).toHaveAttribute('aria-invalid', 'true'));
+    expect(within(hoja).getByLabelText('Nombre')).toHaveAccessibleDescription(
+      `Ya hay una persona activa con ese nombre.${avisa ? ' Puede que el alta ya se haya guardado: revisa la lista.' : ''}`,
+    );
+  });
+
   it('un 409 sin caída de red previa no lleva ese aviso', async () => {
     const { u } = await cargada();
     const hoja = await abrirAlta(u);

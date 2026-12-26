@@ -456,6 +456,20 @@ async def test_nada_espera_sin_plazo(cable: Cable, hacer: str) -> None:
         await esperar(lambda: cable.abiertas == 0)
 
 
+async def test_la_que_sobra_se_suelta_aunque_no_conteste_a_la_despedida(cable: Cable) -> None:
+    """Con el pool lleno, SQLAlchemy cierra la que sobra sin decir cuánto esperar, y esperaba siempre."""
+    async with motor_por(cable, pool=1, de_mas=1) as motor:
+        cabe, sobra = await motor.connect(), await motor.connect()
+        for conexion in (cabe, sobra):
+            await conexion.execute(text("SELECT 1"))
+            await conexion.commit()  # así lo único que falta por mandar es la despedida
+        await cabe.close()
+        assert cable.abiertas == 2
+        cable.callar()
+        await asyncio.wait_for(sobra.close(), TOPE_S)
+        await esperar(lambda: cable.abiertas == 1)
+
+
 def test_no_hay_otra_manera_de_usar_la_conexion() -> None:
     """Lo que el dialecto de SQLAlchemy le pide a la conexión de asyncpg, leído de su código. Si una
     versión nueva pide otra cosa, aquí se decide su plazo."""

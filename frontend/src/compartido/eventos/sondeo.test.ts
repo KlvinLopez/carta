@@ -235,7 +235,7 @@ describe('retroceso más largo y azar (el reintento del comensal que mira la cop
     s.detener();
   });
 
-  it('sin `retryAfterComoMinimo`, el `Retry-After` manda aunque sea corto (la espera del aparato del personal)', async () => {
+  it('sin `retryAfterComoMinimo`, el `Retry-After` manda aunque sea corto', async () => {
     const leer = vi.fn(async (): Promise<Lectura> => ({ tipo: 'fallo', reintentarEnS: 2 }));
     const s = iniciarSondeo({ leer });
     await avanzar(0);

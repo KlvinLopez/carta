@@ -429,7 +429,11 @@ Dentro de esos 10 s, quien necesita soltar antes pone su plazo para su transacci
 
 **Por qué hay una alarma por conexión y no una por viaje.** Cada viaje a la base anota a qué hora vence y casi nunca toca la alarma: si suena antes de tiempo, se pone para cuando toque. Parece más enredado que un temporizador por viaje, y se hizo así por el costo: crear y cancelar uno en cada viaje alarga lo que cada petición tiene tomada su conexión y, con la máquina ahogada, daba más 503 por falta de conexiones que sin plazos (informe, sección 7). Con la alarma no se demuestra ninguna diferencia. **No se cambia por un temporizador por viaje sin repetir esa medida.** Las reglas de la alarma están en `tests/unit/test_alarma_de_la_conexion.py`.
 
-**Con la base parada**, cada worker prueba de una conexión en una: las demás peticiones esperan lo que diga ésa. Así, al volver, PostgreSQL no se encuentra una conexión por cada petición que falló.
+**Lo que los 10 s no cortan.** Un `COMMIT`, y un lote (`executemany`), donde cuenta cada fila por separado: una base viva que tarde más de 12 s en uno de los dos se daría por muerta. No nos toca: ningún disparador ni llave se deja para comprobarse al confirmar (una migración que lo haga pone en rojo `tests/integration/test_plazos_de_las_migraciones.py`) y los lotes son de unas decenas de filas. Quien necesite otra cosa decide antes cuánto puede tardar.
+
+**Lo que cuesta.** Una base viva que se detiene más de 2 s puede perder alguna petición que antes sólo tardaba (informe, sección 6). Sacar `BEGIN` de lo que se contesta al instante lo evitaría, y no se hace: la comprobación del pool también empieza con un `BEGIN`, y una conexión muerta tardaría 12 s en notarse, más que los 3 s de `/ready`.
+
+**Con la base parada**, cada worker prueba de una conexión en una: las demás peticiones esperan lo que diga ésa. Así, al volver, PostgreSQL no se encuentra una conexión por cada petición que falló. El worker se entera de que la base calla cuando vence un plazo: si todos los que esperan se fueran antes, las conexiones crecerían casi como antes. No se conoce ningún camino del producto que lo haga.
 
 ---
 

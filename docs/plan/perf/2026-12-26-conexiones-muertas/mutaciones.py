@@ -36,6 +36,9 @@ LISTA = "tests/unit/test_plazos_de_la_base.py"
 ALARMA = "tests/unit/test_alarma_de_la_conexion.py"
 RESPUESTAS = "tests/unit/test_errores_de_la_base.py"
 NADA = "tests/integration/test_nada_tras_confirmar.py"
+COMANDA, ENTRAR = "app/services/comanda.py", "tests/integration/test_op_entrar.py"
+APARATOS = "app/services/aparatos.py"
+AUTORIZAR = "tests/integration/test_aparatos_personal.py"
 MIGRAR = "tests/integration/test_plazos_de_las_migraciones.py"
 
 Cambio = tuple[str, str, str]  # archivo, texto, por cuál
@@ -335,10 +338,69 @@ ROTOS: list[Mutacion] = [
         NADA,
         "",
     ),
+    # La ronda de revisión.
+    (
+        "con el pool lleno, la que sobra se cierra sin plazo",
+        [
+            (
+                CONEXION,
+                "            with self.en(self._puerta.plazos.instante_s):\n"
+                "                await super().close(timeout=timeout)\n",
+                "            await super().close(timeout=timeout)\n",
+            )
+        ],
+        POOL,
+        "despedida",
+    ),
+    (
+        "entrar con el PIN espera un hash con la transacción abierta",
+        [
+            (
+                COMANDA,
+                "            if not existe:\n                guardado = await hash_de_relleno()\n",
+                "",
+            ),
+            (
+                COMANDA,
+                "        await sesion.commit()  # confirma el intento",
+                "        if not existe:\n            guardado = await hash_de_relleno()\n"
+                "        await sesion.commit()  # confirma el intento",
+            ),
+        ],
+        ENTRAR,
+        "ningun_hash or sin_turno",
+    ),
+    (
+        "aprobar un aparato lee su respuesta después de confirmar",
+        [
+            (
+                APARATOS,
+                "    vista = await _una_vista(sesion, restaurante_id, aparato.id)\n"
+                "    await sesion.commit()\n",
+                "    await sesion.commit()\n"
+                "    vista = await _una_vista(sesion, restaurante_id, aparato.id)\n",
+            )
+        ],
+        AUTORIZAR,
+        "respuesta_el_codigo",
+    ),
+    (
+        "una migración deja algo para el momento de confirmar",
+        [
+            (
+                "migrations/versions/0022_avisos_del_personal.py",
+                "def upgrade() -> None:\n",
+                "def upgrade() -> None:\n"
+                '    op.execute("CREATE TABLE aplazada (n int UNIQUE DEFERRABLE)")\n',
+            )
+        ],
+        MIGRAR,
+        "momento_de_confirmar",
+    ),
 ]
 
-# El código de `master`: el motor con su `connect_args` de antes, y los otros cuatro archivos enteros.
-DE_MASTER = (ERRORES, AVISOS, ALERTAS, PREVIO)
+# El código de `master`: el motor con su `connect_args` de antes, y los otros archivos enteros.
+DE_MASTER = (ERRORES, AVISOS, ALERTAS, PREVIO, COMANDA, APARATOS)
 SIN_PLAZO: list[Cambio] = [
     (
         MOTOR,
@@ -365,6 +427,9 @@ DE_ANTES: list[Mutacion] = [
         POOL,
         "nada_espera and (confirmar or deshacer or punto or cerrar)",
     ),
+    ("la que sobra, con el pool lleno", SIN_PLAZO, POOL, "despedida"),
+    ("entrar con el PIN", SIN_PLAZO, ENTRAR, "ningun_hash or sin_turno"),
+    ("aprobar un aparato", SIN_PLAZO, AUTORIZAR, "respuesta_el_codigo"),
     ("la escucha, G1 y el comando previo", SIN_PLAZO, FONDO, ""),
 ]
 

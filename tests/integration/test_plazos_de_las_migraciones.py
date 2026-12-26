@@ -64,3 +64,19 @@ async def test_una_migracion_no_lleva_los_plazos_de_la_aplicacion(tmp_path: Path
     assert vistos["statement_timeout"] == 5 * 60_000 > int(puestos["statement_timeout"])
     # Sin plazo para la migración que calla entre dos sentencias, ni para la conexión quieta.
     assert vistos["idle_in_transaction_session_timeout"] == vistos["idle_session_timeout"] == 0
+
+
+async def test_nada_se_deja_para_el_momento_de_confirmar(esquema_migrado: str) -> None:
+    """`statement_timeout` no corta un `COMMIT`. Con un disparador o una llave que se comprueba al
+    confirmar, una base sana podría tardar más que `sentencia_s` y el worker la daría por muerta (02
+    §10.4). Quien necesite uno decide antes cuánto puede tardar."""
+    aplazados = """
+        SELECT tgrelid::regclass || ': ' || tgname FROM pg_trigger WHERE tgdeferrable ORDER BY 1
+    """
+    conexion = await asyncpg.connect(esquema_migrado.replace("+asyncpg", ""), timeout=10)
+    try:
+        assert [fila[0] for fila in await conexion.fetch(aplazados)] == []
+        await conexion.execute("CREATE TEMP TABLE control (n int UNIQUE DEFERRABLE)")
+        assert len(await conexion.fetch(aplazados)) == 1  # la consulta sí los ve
+    finally:
+        await conexion.close()

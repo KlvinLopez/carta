@@ -7,9 +7,12 @@ respuesta para siempre, `pool_pre_ping` también, y el worker se queda mudo hast
 sistema operativo la conexión está sana. Lo que se midió, antes y después:
 `docs/plan/perf/2026-12-26-conexiones-muertas.md`.
 
-**Qué se considera muerto.** La base corta sola lo que tarda (`statement_timeout`), así que toda base viva
+**Qué se considera muerto.** La base corta sola lo que tarda (`statement_timeout`), así que una base viva
 contesta algo antes de `Plazos.sentencia_base_s`. Quien no contesta en `sentencia_s`, que es mayor, no es
-lento: no está. Para lo que la base contesta al instante (`BEGIN`, `ROLLBACK` y la comprobación del pool)
+lento: no está. Hay dos excepciones, porque ese ajuste no corta un `COMMIT` y en un lote (`executemany`)
+cuenta cada fila por separado. No nos tocan: nada se deja para el momento de confirmar, que lo vigila
+`tests/integration/test_plazos_de_las_migraciones.py`, y los lotes son de unas decenas de filas. Si alguna
+tardara de más, sale como una muerte al confirmar: nadie dice «no se hizo». Para lo que la base contesta al instante (`BEGIN`, `ROLLBACK` y la comprobación del pool)
 el plazo es `instante_s`. Al vencer, `ConexionConPlazo` suelta la conexión con `terminate()`: SQLAlchemy la
 ve cerrada, no la devuelve al pool y descarta las que nacieron antes que ella. El `command_timeout` de
 asyncpg no sirve para esto: al vencer **abre otra conexión** para cancelar y espera sin plazo a que
@@ -18,7 +21,9 @@ conteste, y lo que lanza no le dice a SQLAlchemy que la conexión se perdió.
 **Con la base parada no se amontonan.** Descubrir pronto que una conexión murió lleva a abrir otra, y con
 la base parada eso es una conexión nueva por petición cada pocos segundos: PostgreSQL se las encuentra
 todas al volver y tiene `max_connections` contadas. Tras un silencio, `Puerta` deja pasar a **una** a la
-vez; las demás esperan lo que diga ésa y fallan con ella.
+vez; las demás esperan lo que diga ésa y fallan con ella. Se entera de que la base calla cuando vence un
+plazo: si todos los que esperan se fueran antes, las conexiones crecerían casi como sin ella. No se conoce
+ningún camino del producto que lo haga.
 
 **Lo que queda del lado de la base.** Quien muere con una transacción abierta deja sus candados puestos: la
 base no se entera, y los demás de esa mesa reciben 503. `idle_in_transaction_session_timeout` se los
@@ -77,6 +82,9 @@ PLAZOS = Plazos()
 # reloj vence en la misma vuelta en que llega la respuesta: sin esto, un atasco propio mataría conexiones
 # sanas.
 _VUELTAS_DE_GRACIA = 10
+# Con `BEGIN` aquí, una base viva que se detiene unos segundos puede perder alguna petición que antes sólo tardaba
+# (informe, sección 6). No se quita: la comprobación del pool también empieza con un `BEGIN`, y una conexión
+# muerta tardaría `sentencia_s` en notarse, más que los 3 s de `/ready`.
 _AL_INSTANTE = ("BEGIN", "ROLLBACK", ";")
 
 
@@ -257,12 +265,13 @@ class ConexionConPlazo(asyncpg.Connection):
             await super().reload_schema_state()
 
     async def close(self, *, timeout: float | None = None) -> None:
-        """Despedirse de una conexión muerta son 2 s de espera (los que da SQLAlchemy), y tras un
-        silencio el pool las cierra todas, una por petición."""
+        """Despedirse de una conexión muerta son 2 s de espera, y tras un silencio el pool las cierra
+        todas, una por petición. Con el pool lleno, SQLAlchemy cierra la que sobra sin ningún plazo."""
         if self._puerta.callo_despues_de(self._contesto_en):
             self.terminate()
         else:
-            await super().close(timeout=timeout)
+            with self.en(self._puerta.plazos.instante_s):
+                await super().close(timeout=timeout)
 
 
 class _SentenciaConPlazo:

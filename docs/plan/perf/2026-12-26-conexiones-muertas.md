@@ -16,7 +16,7 @@ Una conexión con la base puede morir sin que nadie avise: el equipo de la base 
 De dos maneras, y ninguna le pide a la base que cierre (`pg_terminate_backend` avisa, y ése no es el caso):
 
 - **Un cable que deja de reenviar** (`tests/cable_pruebas.py`): la API habla con la base por un intermediario que un día calla. TCP sigue contestando, así que para el sistema operativo las dos conexiones están sanas. Corre siempre, también en la CI.
-- **La red tira los paquetes** (`tests/iptables_pruebas.py`): reglas `DROP` con los dos puertos de cada conexión de la prueba, que se quitan al terminar aunque falle. Pide ser root: corre a mano (`uv run pytest -m red tests/red`) y en la CI sale contada como `deselected`.
+- **La red tira los paquetes** (`tests/iptables_pruebas.py`): reglas `DROP` con los dos puertos de cada conexión de la prueba, que se quitan al terminar aunque falle. Pide ser root: corre a mano (`PONER_REGLAS_DE_IPTABLES=si uv run pytest -m red tests/red`) y en la CI sale contada como `deselected`.
 
 ## 2. Mueren todas las conexiones y la base sigue bien
 
@@ -34,7 +34,7 @@ El primero que pide se lleva el golpe: espera 2 s (la comprobación del pool) y 
 | Servidor | Conexiones que se encuentra PostgreSQL | Esperando a la vez en la API | Lecturas que fallan | Ven el cambio al volver (mediana) | El último |
 | --- | --- | --- | --- | --- | --- |
 | `master` | 228 | 42 | 1,456 de 1,784 | 8.5 s | 9.9 s |
-| **T-4.94** | 60 | 12 | 1,448 de 1,797 | 7.8 s | 10.0 s |
+| **T-4.94** | 60 | 4 | 1,430 de 1,800 | 7.6 s | 9.9 s |
 
 Descubrir pronto que una conexión murió lleva a abrir otra, y con la base parada eso sería una por petición. Por eso, tras un silencio, cada worker prueba de una en una; las demás peticiones esperan lo que diga ésa.
 
@@ -53,7 +53,7 @@ Mientras tanto, esto recibe quien escribe en esa mesa:
 | El worker muere… | Comensal, `master` | Comensal, T-4.94 | Personal, `master` | Personal, T-4.94 |
 | --- | --- | --- | --- | --- |
 | Entre dos sentencias | 503 `SERVICIO_OCUPADO`, 3 s | 503 `SERVICIO_OCUPADO`, 3 s | sin respuesta a los 45 s | 201, 9.7 s |
-| Con una sentencia corriendo | 503 `SERVICIO_OCUPADO`, 3 s | 503 `SERVICIO_OCUPADO`, 3 s | sin respuesta a los 45 s | 503 `SERVICIO_OCUPADO`, 10 s |
+| Con una sentencia corriendo | 503 `SERVICIO_OCUPADO`, 3 s | 503 `SERVICIO_OCUPADO`, 3 s | sin respuesta a los 45 s | 503 `SERVICIO_OCUPADO`, 10.1 s |
 | Esperando la mesa | 503 `SERVICIO_OCUPADO`, 3 s | 503 `SERVICIO_OCUPADO`, 3 s | sin respuesta a los 45 s | 201, 9.9 s |
 
 - El **comensal** no cambia: su escritura espera la mesa 3 s y recibe un 503 (`orden.con_plazo_de_candado`).
@@ -67,7 +67,7 @@ Nadie sabe si la base confirmó: la respuesta se perdió. Sale **500 `BASE_NO_DI
 
 **Una lectura es un 503 con `Retry-After`; una escritura, un 500 sin él.** Un 503 le dice al panel que no se aplicó nada; si se perdió la conexión en una escritura, eso no se sabe. El 500 es además lo que ya contestaba `master`, así que ninguna pantalla abierta con el código de antes cambia. `frontend/src/compartido/sin-base.test.tsx` pasa esa respuesta por los clientes de verdad: el comensal la reintenta con la misma clave, «Cambiarme a esta mesa» repite el mismo intento, el personal lee «No sabemos si se aplicó», y el PIN y el correo del panel no la dan por no hecha. Lleva su control: con un 503, esas dos pantallas sí.
 
-**Lo contrario, con el plazo nuevo de 10 s:** una sentencia cortada es 503 `SERVICIO_OCUPADO`, y la base la deshizo. Diría mal «no se hizo» si la ruta ya hubiera confirmado y sólo leyera algo para su respuesta. Se siguieron hasta el final las que el panel lee así (el alta y el PIN de una persona, aceptar y rechazar el correo, la baja y volver a abrir) y ninguna usa la base después de confirmar. `tests/integration/test_nada_tras_confirmar.py` lo vigila.
+**Lo contrario, con el plazo nuevo de 10 s:** una sentencia cortada es 503 `SERVICIO_OCUPADO`, y la base la deshizo. Diría mal «no se hizo» si la ruta ya hubiera confirmado y sólo leyera algo para su respuesta. Se siguieron hasta el final las que el panel lee así (el alta y el PIN de una persona, aceptar y rechazar el correo, la baja y volver a abrir) y ninguna usa la base después de confirmar. Aprobar un aparato sí la usaba: el dueño habría leído un error con el aparato ya autorizado. Ahora arma su respuesta antes. `tests/integration/test_nada_tras_confirmar.py` lo vigila.
 
 ## 6. Lo que no se corta
 
@@ -115,6 +115,18 @@ A tope, con otros 8 procesos dando vueltas, la carga ocupó 3.5 núcleos, la API
 **Cuándo volver a mirar los 10 s de una transacción callada:** si en staging o en el piloto alguna pasa de 5 s, o si se corta una sola sin que haya habido un corte de red. El registro lo dice con dos renglones: «una transacción pasó N s sin pedirle nada a la base», que sale desde los 5 s y no corta nada, y «la base cortó una transacción que llevaba N s sin pedirle nada».
 
 **A tope, lo que contesta al instante llegó a 1.8 s de los 2 de su plazo.** En otra corrida igual, con la primera versión de esta tarea, llegó a 2.4 s y tampoco se soltó ninguna conexión (`salidas/carga.jsonl` en `5137df1`). Lo lento no es la base sino el worker, que lee tarde una respuesta que ya había llegado. Para eso, al vencer un plazo se dan diez vueltas más del bucle antes de dar la conexión por muerta (`test_un_worker_atascado_no_mata_conexiones_sanas`; la que no contesta nunca se suelta igual, `test_un_worker_atascado_si_suelta_la_que_no_contesto_nunca`). En estas dos corridas y en las dos de la sección 7 no hubo ninguna conexión suelta ni ninguna sentencia cortada.
+
+**Una base viva que se detiene unos segundos puede perder alguna petición.** 15 clientes hacen transacciones cortas durante 30 s, con una pausa cada 5 (`pausas.py`, tres corridas). Con `master`, quien estaba en medio sólo tardaba. Ahora se suelta la conexión de quien esperaba un `BEGIN` o un `ROLLBACK` más de 2 s, y esa petición recibe un error:
+
+| Cada pausa dura | Fallan, `master` | De | Fallan, **T-4.94** | De |
+| --- | --- | --- | --- | --- |
+| 1.5 s | 0, 0, 0 | 9,846 | 0, 0, 0 | 9,550 |
+| 2.5 s | 0, 0, 0 | 7,461 | 0, 0, 0 | 7,342 |
+| 4 s | 0, 0, 0 | 4,187 | 0, 5, 0 | 4,142 |
+
+Sacar `BEGIN` de lo que se contesta al instante lo evitaría, y no se hace: la comprobación del pool también empieza con un `BEGIN`, y una conexión muerta tardaría 12 s en notarse, más que los 3 s de `/ready`.
+
+**Lo que los 10 s no cortan:** un `COMMIT`, y un lote, donde cuenta cada fila por separado. Una base viva que tarde más de 12 s en uno de los dos se daría por muerta, con el error de la sección 5. Hoy no pasa: nada se deja para comprobarlo al confirmar, y una migración que lo haga pone en rojo `tests/integration/test_plazos_de_las_migraciones.py`.
 
 ## 7. La carga normal no empeora
 
@@ -177,7 +189,7 @@ Producción corre la 18 y esto se midió con la 16. Los nombres y lo que hace ca
 
 ## 10. Las pruebas
 
-**Con el código de `master`**, 35 en rojo (`mutaciones.py antes`). Las que pasan también antes vigilan que no se corte lo que ya iba bien.
+**Con el código de `master`**, 39 en rojo (`mutaciones.py antes`). Las que pasan también antes vigilan que no se corte lo que ya iba bien.
 
 | Pruebas | En rojo | Pasan |
 | --- | --- | --- |
@@ -189,6 +201,9 @@ Producción corre la 18 y esto se midió con la 16. Los nombres y lo que hace ca
 | la base parada y `/ready` | 2 | 0 |
 | cada forma de usar el pool, 1 | 4 | 0 |
 | cada forma de usar el pool, 2 | 4 | 0 |
+| la que sobra, con el pool lleno | 1 | 0 |
+| entrar con el PIN | 2 | 1 |
+| aprobar un aparato | 1 | 0 |
 | la escucha, G1 y el comando previo | 10 | 2 |
 
 **Rompiendo el arreglo**, cada mutación la nota al menos una prueba (`mutaciones.py rotos`):
@@ -222,16 +237,21 @@ Producción corre la 18 y esto se midió con la 16. Los nombres y lo que hace ca
 | el candado de G1 aguanta menos que la vuelta más larga | 1 | 0 |
 | ese plazo, también a las del pool | 1 | 0 |
 | el comando previo, sin plazo | 1 | 0 |
-| las migraciones, con el motor de la aplicación | 1 | 0 |
+| las migraciones, con el motor de la aplicación | 1 | 1 |
 | la base corta a quien calla y el registro no dice por qué | 1 | 0 |
 | una sentencia cortada a los 10 s no llega a Sentry | 1 | 13 |
-| el alta de una persona relee la base después de confirmar | 1 | 6 |
+| el alta de una persona relee la base después de confirmar | 1 | 7 |
+| con el pool lleno, la que sobra se cierra sin plazo | 1 | 0 |
+| entrar con el PIN espera un hash con la transacción abierta | 2 | 1 |
+| aprobar un aparato lee su respuesta después de confirmar | 1 | 0 |
+| una migración deja algo para el momento de confirmar | 1 | 0 |
 
 **Con `iptables`, a mano:** 4 pasan y no queda ninguna regla.
 
 ## 11. Lo que no se midió y lo que queda
 
 - **PostgreSQL 18 de verdad**, y la red y el disco de Railway. Una lectura que tenga que ir al disco tarda más que aquí.
+- **Si todos los que esperan se van antes de 2 s,** el worker no se entera de que la base calla y las conexiones crecen como con `master`: con 15 clientes que se van y vuelven cada segundo y la base parada 20 s, se abren 280 (`master`, 280). Si esperan, 9. No se conoce ningún camino del producto que lo haga.
 - **Las horas que tarda el sistema operativo** en enterarse solo: es la cuenta de la sección 4.
 - **Los plazos son un juicio [supuesto]**, acotado por lo medido: 2 s para lo que se contesta al instante, menos que los 3 s de `/ready`; 10 s por sentencia, más que los 6 s que puede esperar una escritura del comensal; 12 s para dar por muerta a una base que no contesta. El dato que falta es cuánto tardan en producción: si alguno se queda corto se verá en Sentry («plazo de sentencia vencido») y en el registro («la base cortó una transacción…»).
 - **Una migración que muere callada** a mitad de su transacción retiene sus candados hasta que se entere el sistema operativo. No se tocó `migrations/`. Se arregla con `idle_in_transaction_session_timeout` en `env.py`.
@@ -247,7 +267,8 @@ uv run python $D/momentos.py <antes|ahora> <mudo|drop>      # drop, como root
 uv run python $D/sentencias.py <quieta|cargada>             # 3 a 5 min
 uv run python $D/costo.py                                   # 4 min, sin nada más corriendo
 DATABASE_URL=…/carta_carga_<algo> sh $D/carga.sh <manifiesto.json> <carpeta temporal>   # 85 min, igual; SOLO="<corrida> …" repite sólo ésas
+uv run python $D/pausas.py                                  # 10 min, igual
 uv run python $D/mutaciones.py <antes|rotos>
-uv run pytest -m red tests/red -q -rA | grep -E '^(PASSED|FAILED|ERROR)' > $D/salidas/red.txt   # como root
+PONER_REGLAS_DE_IPTABLES=si uv run pytest -m red tests/red -q -rA | grep -E '^(PASSED|FAILED|ERROR)' > $D/salidas/red.txt   # como root
 uv run python $D/informe.py
 ```

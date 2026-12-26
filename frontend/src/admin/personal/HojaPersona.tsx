@@ -75,8 +75,8 @@ export function HojaAlta({
   const [errorPin, setErrorPin] = useState<string | null>(null);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
-  // Un intento anterior cayó por la red: quizá el alta sí se guardó y el 409 de ahora es de ella misma.
-  const [huboRed, setHuboRed] = useState(false);
+  // De un intento anterior no se supo si quedó (sin red, o un 5xx que no dice que no): el 409 de ahora puede ser de ella misma.
+  const [quizaQuedo, setQuizaQuedo] = useState(false);
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
@@ -101,10 +101,10 @@ export function HojaAlta({
     } catch (e) {
       const conservar = noSeAplico(e);
       if (conservar) setPin(enviado);
-      if (e instanceof ErrorApi && e.estado === 0) setHuboRed(true);
+      if (e instanceof ErrorApi && (e.estado === 0 || (e.estado >= 500 && !conservar))) setQuizaQuedo(true);
       let deshecho = conservar ? null : 'Vuelve a escribir el PIN.';
       if (e instanceof ErrorApi && e.estado === 409) {
-        setErrorNombre(`${e.message}${huboRed ? ' Puede que el alta ya se haya guardado: revisa la lista.' : ''}`);
+        setErrorNombre(`${e.message}${quizaQuedo ? ' Puede que el alta ya se haya guardado: revisa la lista.' : ''}`);
       } else if (errorDeCampo(e, 'nombre')) {
         setErrorNombre(errorDeCampo(e, 'nombre'));
       } else if (errorDeCampo(e, 'pin')) {

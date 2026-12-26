@@ -664,7 +664,8 @@ async def aprobar(
     (`consultar_codigo`, AC-41.12), no aquí: si nunca la recoge, no queda fuera de los dos
     (ronda de la maestra, B2). Un restaurante apagado no aprueba, tampoco si se apagó mientras esto
     esperaba (404, C1 y T-4.47). Bajo el candado del restaurante y con el código `FOR UPDATE`: dos
-    aprobaciones a la vez dejan un solo aparato."""
+    aprobaciones a la vez dejan un solo aparato. La respuesta se arma antes de confirmar: si esa
+    lectura falla, el código sigue sin aprobar (T-4.94)."""
     normal = normalizar_codigo(codigo)
     if normal is None:
         raise codigo_no_valido()
@@ -695,8 +696,9 @@ async def aprobar(
     await sesion.flush()
     fila.aprobado_en = await sesion.scalar(select(func.clock_timestamp()))
     fila.aparato_id = aparato.id
+    vista = await _una_vista(sesion, restaurante_id, aparato.id)
     await sesion.commit()
-    return await _una_vista(sesion, restaurante_id, aparato.id)
+    return vista
 
 
 async def renombrar(

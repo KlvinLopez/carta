@@ -1,6 +1,6 @@
 """T-1.8 (opcional): extracción con la API real de Claude sobre las cartas de prueba.
 
-No corre por defecto (`addopts = -m "not live"` en pyproject) y se salta sin `ANTHROPIC_API_KEY`.
+No corre por defecto (`addopts` de `pyproject.toml` la descarta) y se salta sin `ANTHROPIC_API_KEY`.
 Cuesta dinero: ≈ 0.15–0.25 USD por carta con Opus 5.5 (02 §5).
 
     ANTHROPIC_API_KEY=... uv run pytest tests/live/test_importacion_live.py -q -m live

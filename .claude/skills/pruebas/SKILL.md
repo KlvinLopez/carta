@@ -558,4 +558,4 @@ async with async_session() as s:
 - **Al probar un plazo, alarga los demás.** El de la base para quien calla cerraba la conexión por su lado, y la prueba seguía en verde sin el plazo que vigilaba. Las reglas de la alarma se prueban con un reloj falso (`tests/unit/test_alarma_de_la_conexion.py`), y un atasco se provoca comprobando antes qué viaje está en curso.
 - **Quien use la base de una forma nueva entra en las tablas de 02 §10.4:** `tests/unit/test_plazos_de_la_base.py` falla si falta. Vale para otro `connect` y para un `SET LOCAL …_timeout`.
 - **Un guion de medida crea su base con `base_desechable`** (`tests/bd_pruebas.py`). Uno interrumpido dejó filas en `carta_test` y dio 18 rojos falsos en otras pruebas.
-- **Lo que pide ser root va aparte** (`tests/red`, marcador `red`): no se salta, sale como `deselected`, y se corre con `uv run pytest -m red tests/red`.
+- **Lo que pide ser root va aparte** (`tests/red`, marcador `red`): sale como `deselected`, y se corre con `PONER_REGLAS_DE_IPTABLES=si uv run pytest -m red tests/red`; sin la variable se salta, porque cambia el cortafuegos de quien la corre.

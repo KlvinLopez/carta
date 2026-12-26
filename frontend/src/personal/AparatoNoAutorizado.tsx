@@ -120,6 +120,7 @@ export function AparatoNoAutorizado({ servicio, slug, onAutorizado, enlaceSinUso
     const sondeo = iniciarSondeo({
       cada: cadaMs,
       primeraLecturaTrasCada: true, // el POST que trajo el código acaba de responder
+      retryAfterComoMinimo: true, // con la base caída el 503 pide 2 s: solo, daría 298 preguntas en 10 minutos por aparato
       leer: async (_etag, signal): Promise<Lectura> => {
         try {
           const r = await servicio.consultarCodigoAparato(signal);

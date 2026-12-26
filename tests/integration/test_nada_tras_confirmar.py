@@ -6,7 +6,7 @@ necesite leer ahí lo hace antes del `commit()`.
 
 Son las que distinguen `noSeAplico` (el alta y el PIN de una persona), `PantallaCorreo` (el sí y el no del
 correo) y `constaQueNo` (la baja de un restaurante y volver a abrirlo). Una ruta nueva que el panel lea así
-entra en `RUTAS`.
+entra en `RUTAS`. También aprobar un aparato: el dueño leería un error, y al repetir, que el código no sirve.
 """
 
 from __future__ import annotations
@@ -38,11 +38,12 @@ class Escena:
         self,
         cliente: AsyncClient,
         rid: Any,
+        slug: str,
         cabecera: dict[str, str],
         persona: Any,
         pase: str,
     ) -> None:
-        self.cliente, self.rid, self.cabecera = cliente, rid, cabecera
+        self.cliente, self.rid, self.slug, self.cabecera = cliente, rid, slug, cabecera
         self.persona, self.pase = persona, pase
 
     async def pide(self, metodo: str, ruta: str, cuerpo: Any = None) -> Response:
@@ -74,6 +75,11 @@ class Escena:
     async def editar(self) -> None:
         await self.pide("PATCH", f"/personal/{self.persona}", {"nombre": "Luis Ortega"})
 
+    async def aprobar(self) -> None:
+        pedido = await self.cliente.post("/api/v1/op/aparatos/codigo", json={"slug": self.slug})
+        datos = {"codigo": pedido.json()["codigo"], "nombre": "Barra"}
+        await self.pide("POST", f"/restaurantes/{self.rid}/aparatos", datos)
+
 
 RUTAS: dict[str, Callable[[Escena], Awaitable[Any]]] = {
     "el alta de una persona": Escena.alta,
@@ -81,6 +87,7 @@ RUTAS: dict[str, Callable[[Escena], Awaitable[Any]]] = {
     "el sí del correo": Escena.aceptar,
     "el no del correo": Escena.rechazar,
     "la baja del restaurante": Escena.baja,
+    "aprobar un aparato": Escena.aprobar,
 }
 
 
@@ -113,6 +120,7 @@ async def escena(
         yield Escena(
             cliente,
             restaurante.id,
+            restaurante.slug,
             cabecera_de(usuario.firebase_uid),
             persona.id,
             pase_de(envio.id, restaurante.id, suyas.exacta),

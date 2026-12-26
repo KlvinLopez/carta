@@ -1,9 +1,10 @@
 """T-4.94 con la red de verdad: `iptables` tira los paquetes de una conexión y nadie se entera.
 
-    uv run pytest -m red tests/red
+    PONER_REGLAS_DE_IPTABLES=si uv run pytest -m red tests/red -rs
 
-**Sólo a mano y como root**, en una máquina con `iptables`; en la CI no corre. No se salta: sin permiso
-falla, y quien corre la suite de siempre la ve descontada como `deselected`. Lo mismo, con un cable que
+**Sólo a mano y como root**, en una máquina con `iptables`; en la CI no corre. Cambia el cortafuegos de
+quien la corre, así que pide decirlo: con `-m red` a secas se salta y `-rs` dice por qué. Con la variable y
+sin permiso, falla. Quien corre la suite de siempre la ve descontada como `deselected`. Lo mismo, con un cable que
 deja de reenviar y sin pedir permisos, corre siempre en `tests/integration/test_conexion_muerta.py`.
 Lo que sólo se ve aquí: que el sistema operativo de la base suelta sola una conexión de cuyo equipo no
 vuelve nada (los *keepalives*), porque con el cable de en medio la conexión de la base sigue sana.
@@ -15,6 +16,7 @@ también si la prueba falla. Si alguien mató la corrida, la siguiente quita las
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import replace
 
@@ -29,7 +31,13 @@ from app.db.database import crear_motor
 from tests.iptables_pruebas import Red
 from tests.motor_pruebas import PLAZOS_CORTOS, TOPE_S, leer, llenar
 
-pytestmark = pytest.mark.red
+pytestmark = [
+    pytest.mark.red,
+    pytest.mark.skipif(
+        os.environ.get("PONER_REGLAS_DE_IPTABLES") != "si",
+        reason="pone reglas de iptables en esta máquina: pídelo con PONER_REGLAS_DE_IPTABLES=si",
+    ),
+]
 
 
 @pytest.fixture
