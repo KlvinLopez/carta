@@ -20,9 +20,10 @@ Los avisos de privacidad se pueden publicar porque Carta ya hace lo que prometen
 
 - **AC-48.1** — CUANDO quien opera Carta busque a una persona por restaurante, día, mesa y apodo, EL sistema DEBERÁ enseñarle por separado lo que guarda de cada persona que coincide, sin cambiar nada y sin enseñar lo de las demás personas de la mesa.
 - **AC-48.2** — CUANDO confirme a una sola persona, EL sistema DEBERÁ quitar su apodo, sus notas y su conteo de uso, y conservar los platillos, los precios, la cuenta, la propina y las horas.
-- **AC-48.3** — SI la mesa sigue abierta o la cuenta de esa persona no está pagada, ENTONCES EL sistema DEBERÁ negarse y decir por qué, salvo que quien opera Carta lo pida otra vez de forma expresa.
+- **AC-48.3** — SI la mesa sigue abierta o la cuenta de esa persona no está pagada, ENTONCES EL sistema DEBERÁ negarse y decir por qué, salvo que quien opera Carta lo pida otra vez de forma expresa. MIENTRAS la cocina todavía necesite una nota suya, NO DEBERÁ quitarla aunque se lo pidan otra vez.
 - **AC-48.4** — CUANDO se restaure una copia de seguridad, EL sistema DEBERÁ poder volver a quitar lo que ya se había quitado, a partir de una constancia que no lleva ningún dato de la persona.
 - **AC-48.5** — CUANDO quien lo pida sea del personal de un restaurante o su dueño, EL sistema DEBERÁ quitar su nombre y sus datos de contacto, y conservar qué se hizo y cuándo, sin nombre.
+- **AC-48.13** — CUANDO la persona pida sólo que no se cuente cómo usó el menú, EL sistema DEBERÁ borrar su conteo de uso y conservar su apodo, sus notas y su cuenta, con la misma confirmación y la misma constancia.
 
 **No guardar de más**
 
@@ -44,9 +45,10 @@ Los avisos de privacidad se pueden publicar porque Carta ya hace lo que prometen
 
 - **AC-48.1** · Dado que el 3 de enero hubo dos «Ana» en la mesa 7 de La Ceiba, una a las 14:00 y otra a las 21:00 · Cuando se busca «Ana», mesa 7, 3 de enero · Entonces salen dos personas, cada una con su hora, lo que pidió y sus notas, y nada de Beto.
 - **AC-48.2** · Dado que se elige a la de las 21:00 · Cuando se confirma · Entonces su lugar dice «Comensal», sus notas están vacías, su conteo no existe y la cuenta sigue en $385.00, pagada.
-- **AC-48.3** · Dado que Ana sigue sentada · Cuando se confirma · Entonces nada cambia y sale «la mesa sigue abierta».
+- **AC-48.3** · Dado que Ana sigue sentada · Cuando se confirma · Entonces nada cambia y sale «la mesa sigue abierta»; y si su platillo sin nueces todavía no sale de la cocina, la nota se queda aunque se insista.
 - **AC-48.4** · Dado que se quitó lo de Ana y al día siguiente se restaura la copia de anteayer · Cuando se corre con la constancia · Entonces lo de Ana vuelve a quedar vacío, y la constancia no dice «Ana» en ningún lado.
 - **AC-48.5** · Dado que Marisol ya no trabaja en La Ceiba · Cuando se quita su nombre · Entonces la comanda que atendió conserva la hora y ya no dice «Marisol».
+- **AC-48.13** · Dado que Ana escribe «no cuenten qué platillos vi» · Cuando se confirma sólo eso · Entonces su conteo ya no existe, y su apodo, su nota y su cuenta siguen igual.
 - **AC-48.6** · Dado un pedido confirmado hace 31 días con «soy alérgica al cacahuate» · Cuando pasa el trabajo de fondo · Entonces la nota está vacía y el platillo, su precio y su comanda no cambiaron; la de hace 29 días sigue igual.
 - **AC-48.7** · Dado un pedido confirmado · Cuando algo intenta cambiar su nota por otra, su precio o su cantidad, también con la puerta abierta · Entonces la base lo rechaza.
 - **AC-48.8** · Dado que Ana abrió tres platillos hace dos segundos · Cuando apaga el interruptor · Entonces esos tres no salen, tampoco lo que abra después, y mañana en otro restaurante sigue apagado.
@@ -75,9 +77,12 @@ Los avisos de privacidad se pueden publicar porque Carta ya hace lo que prometen
 2. El domicilio y el teléfono se piden, pero no impiden crear el restaurante ni recibir comensales.
 3. El interruptor nace encendido. Si legal pide lo contrario, cambia el valor de fábrica y nada más.
 4. Volver a encenderlo cuenta desde ese momento; lo de antes no se recupera.
+5. **Una alergia que la cocina no ha servido no se quita** (AC-48.3): el riesgo es para quien la escribió. Se quita en cuanto el platillo sale, se cancela o se libera la mesa. Al volver a quitar en una copia restaurada no se espera, porque ya se decidió.
+6. **Una mesa liberada sin cobrar** no pide esperar ni insistir: ya no va a cambiar.
+7. **Corregir un apodo** después de irse se hace a mano, con una receta en 05 §11: no hay una orden.
 
 ## Impacto en el plan
 
 - **INV-3** se ajusta por segunda vez (la primera, ADR-017): **ADR-026**, que escribe T-4.108. Migración sólo de expansión.
 - 03 §5 y §5.1, 02 (trabajo de fondo) y los textos de `docs/legal/` cambian en el mismo PR que el código.
-- Tareas en 04 §8: **T-4.108** (AC-48.1 a AC-48.7), **T-4.109** (AC-48.8 y AC-48.9) y **T-4.110** (AC-48.10 a AC-48.12). Después de la v0.3.0 y antes del primer restaurante real.
+- Tareas en 04 §8: **T-4.108** (AC-48.1 a AC-48.7 y AC-48.13), **T-4.109** (AC-48.8 y AC-48.9) y **T-4.110** (AC-48.10 a AC-48.12). Después de la v0.3.0 y antes del primer restaurante real.

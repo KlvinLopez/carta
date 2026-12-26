@@ -401,6 +401,10 @@ def test_lo_que_la_guia_dice_que_contesta_es_lo_que_contesta() -> None:
         "--confirmo {PALABRA}",
     )
     assert {m for m in (*tabla, *pasos) if m not in junto} == set()
+    # En la guía va sin el principio de la frase; y la línea del conteo la arma `Numero`.
+    assert "`la cocina todavía necesita una nota suya`" in GUIA
+    assert derechos.FALTA_LA_COCINA.startswith("la cocina todavía necesita una nota suya.")
+    assert "`quitar uso-`" in GUIA and str(Numero(Clase.uso, ANA.id)).startswith("uso-")
     for texto in (derechos.NOMBRE_NEUTRO, derechos.APARATO_NEUTRO):
         assert f"«{texto}»" in GUIA
     despues = (RAIZ / "deploy" / "README.md").read_text("utf-8")

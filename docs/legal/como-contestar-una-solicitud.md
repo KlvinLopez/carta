@@ -27,12 +27,14 @@ Si de verdad no alcanza el tiempo, avisa antes de que se cumpla el plazo, di por
 
 | Pide | Quien comió | Dueño o gerente |
 |---|---|---|
-| Ver sus datos | Apodo, lo que pidió, notas, propina, horas y conteo de uso. **Nada de las demás personas de la mesa** | Su cuenta, su restaurante y su actividad. Su carta la descarga en el panel |
-| Corregir | Su apodo lo cambia en su teléfono mientras está en la mesa. Después no hay una orden para corregirlo: ofrécele quitarlo o pídelo a la maestra. El pedido y la cuenta se corrigen con el restaurante, con la mesa abierta | Lo cambia en Ajustes; su nombre viene de Google |
+| Ver sus datos | Todo lo que enseña el comando: apodo, lo que pidió y a qué hora, notas, cuenta y propina, cuándo cerró, avisó y pagó, cuántas veces llamó al mesero o dio entrada a alguien, y conteo de uso. **Nada de las demás personas de la mesa** | Su cuenta, sus restaurantes, los aparatos con su nombre y cuántas acciones firmó. Su carta la descarga en el panel |
+| Corregir | Su apodo lo cambia en su teléfono mientras está en la mesa. Después lo corriges tú, con la receta de [05 §11](../plan/05_Operacion.md). El pedido y la cuenta se corrigen con el restaurante, con la mesa abierta | Lo cambia en Ajustes; su nombre viene de Google |
 | Quitar | El apodo pasa a «Comensal», las notas se vacían y el conteo se borra, con los minutos que vio el menú. El pedido se queda sin nombre | Se quitan su nombre y su cuenta, y se borra su usuario de Firebase; los datos de contacto del restaurante, si está dado de baja y no tiene otro dueño. Antes, que descargue su carta. Dile qué se conserva, por qué y hasta cuándo |
-| No contar el uso | Se borra su conteo, con los minutos que vio el menú. La orden que hay quita también el apodo y las notas: pregúntale si está de acuerdo; si no, pide a la maestra que quite sólo el conteo | No aplica |
+| No contar el uso | Se borra sólo su conteo, con los minutos que vio el menú. Su apodo, sus notas y su cuenta se quedan. La búsqueda te da la línea y, al terminar, la constancia | No aplica |
 
-**No** se quitan datos si la mesa sigue abierta o la cuenta sin pagar, si hay un juicio o una autoridad los pidió, o si afectan a otra persona. En ese caso di la razón.
+**Una cosa que el comando no enseña, y hay que decir:** si alguien de su mesa tocó «No lo conozco» sobre esa persona, o ella sobre alguien. Ese aviso habla de dos personas, y enseñarlo le diría a una qué hizo la otra. No lleva nombres. Si pidió ver sus datos, dile: «También puede haber un aviso de tu mesa sobre quién entró; no te lo damos porque es de otra persona».
+
+**No** se quitan datos si la mesa sigue abierta o la cuenta sin pagar, si la cocina todavía necesita una nota suya, si hay un juicio o una autoridad los pidió, o si afectan a otra persona. En ese caso di la razón.
 
 Lo que quites queda **bloqueado** hasta 30 días: sólo está en las copias de seguridad y nadie lo usa. La ley pide decírselo a la persona en la respuesta (mensaje C). Si en ese tiempo hay que restaurar una, vuelve a quitarlo con la constancia que te dio el comando: [`deploy/README.md`](../../deploy/README.md), «Después de restaurar una copia».
 

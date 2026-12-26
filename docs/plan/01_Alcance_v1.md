@@ -210,7 +210,7 @@ El texto EARS vigente, con sus escenarios, está en [`docs/specs/009-ingrediente
 
 #### US-48 — Los datos de quien come (Spec 010)
 
-El texto EARS vigente, con sus escenarios, está en [`docs/specs/010-los-datos-de-quien-come/spec.md`](../specs/010-los-datos-de-quien-come/spec.md) (aprobada por Calvin el 26 de diciembre de 2026: B48). Criterios de la v1: AC-48.1, AC-48.2, AC-48.3, AC-48.4, AC-48.5, AC-48.6, AC-48.7, AC-48.8, AC-48.9, AC-48.10, AC-48.11, AC-48.12. Quitar los datos de una persona que lo pide sin tocar la cuenta, vaciar las notas para la cocina a los 30 días, poder decir que no al conteo de uso, y el domicilio y el teléfono del restaurante al pie del menú. Lo construyen T-4.108 a T-4.110, después de la v0.3.0 y antes del primer restaurante real.
+El texto EARS vigente, con sus escenarios, está en [`docs/specs/010-los-datos-de-quien-come/spec.md`](../specs/010-los-datos-de-quien-come/spec.md) (aprobada por Calvin el 26 de diciembre de 2026: B48). Criterios de la v1: AC-48.1, AC-48.2, AC-48.3, AC-48.4, AC-48.5, AC-48.6, AC-48.7, AC-48.8, AC-48.9, AC-48.10, AC-48.11, AC-48.12, AC-48.13. Quitar los datos de una persona que lo pide sin tocar la cuenta, vaciar las notas para la cocina a los 30 días, poder decir que no al conteo de uso, y el domicilio y el teléfono del restaurante al pie del menú. Lo construyen T-4.108 a T-4.110, después de la v0.3.0 y antes del primer restaurante real.
 
 #### US-40 — Los cambios llegan solos (ADR-018)
 > Como comensal y como mesero, quiero ver al instante lo que cambia en la mesa sin recargar, y que la app no gaste batería ni datos preguntando cuando nada cambia.

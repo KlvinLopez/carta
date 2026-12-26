@@ -276,9 +276,10 @@ Cada semana, el lunes, para la semana que terminó:
 
 Para cuando alguien escribe a hola@carta.cooking y pide ver o quitar lo suyo. **Antes de empezar,** acusa de recibo y revisa los plazos: [`docs/legal/como-contestar-una-solicitud.md`](../legal/como-contestar-una-solicitud.md). Aquí sólo está cómo se busca y se quita, con `scripts/derechos.py`. No hace falta saber programar: son dos o tres líneas que se copian.
 
-**Tres cosas que conviene saber antes:**
+**Cuatro cosas que conviene saber antes:**
 
 - **Buscar no cambia nada.** Quitar pide escribir `QUITAR`, en mayúsculas, y es de una persona a la vez.
+- **¿Se cerró la terminal, o no sabes si quedó?** Corre otra vez la misma línea. Repetirla no quita nada de más y te vuelve a dar la constancia.
 - **Lo quitado no vuelve.** Se quita lo que dice quién es (apodo, notas para la cocina y conteo de uso). El pedido, la cuenta y las horas se quedan, sin nombre.
 - **Lo que sale en la pantalla son datos de una persona.** No lo guardes en un archivo, no le tomes captura y no lo pegues en un chat, tampoco en el de una sesión de Claude. El comando no lo escribe en ningún registro; la pantalla la limpias tú, en el último paso.
 
@@ -287,7 +288,7 @@ La primera vez se prepara la computadora como en §10: el CLI de Railway, la lla
 ### Si comió en un restaurante
 
 1. **Abre la terminal** en la carpeta de §10. Si cerraste la sesión, `railway login`.
-2. **Busca.** Cambia el restaurante, el día y la mesa por los que te dio. El restaurante es lo que va después de `/staff/` en el enlace del personal. El día es el del restaurante: una cena que empezó a las 23:50 y siguió después de medianoche es del día en que llegó.
+2. **Busca.** Cambia el restaurante, el día y la mesa por los que te dio. El restaurante es lo que va después de `/staff/` en el enlace del personal. El día es el del calendario en el restaurante. Quien llegó a las 23:50 del 3 y se fue de madrugada sale con el 3 y con el 4; quien llegó a las 0:30, sólo con el 4, aunque te diga «la noche del 3».
    - **Windows (PowerShell):**
 
      ```powershell
@@ -301,14 +302,29 @@ La primera vez se prepara la computadora como en §10: el CLI de Railway, la lla
      railway ssh -i ~/.ssh/railway -e produccion -s api -- /app/.venv/bin/python /app/scripts/derechos.py buscar --restaurante la-ceiba --dia 2027-01-03 --mesa 7
      ```
 
-   Pide la contraseña de la llave y después pregunta `Apodo que usó en la mesa:`. Escríbelo y pulsa Enter: así no se queda en el historial de la terminal. ¿Salen muchas personas con el mismo apodo? Añade la hora, con dos de margen: `--hora 21:00`.
-3. **Compara** con lo que te escribió: el apodo, la hora a la que llegó y **dos cosas que pidió**. Si dos personas usaron el mismo apodo, salen las dos, cada una con lo suyo: es la que pidió lo que te dijo. **Si dudas, no quites nada:** contesta el mensaje B y pregunta. Quien cambió de mesa, o salió y volvió, sale una vez por cada lugar: se quitan todos, uno por uno.
+   Pide la contraseña de la llave y después pregunta `Apodo que usó en la mesa:`. Escríbelo y pulsa Enter: así no se queda en el historial de la terminal. ¿Salen muchas personas con el mismo apodo? Añade una hora a la que estaba ahí, con dos de margen: `--hora 21:00`. Entonces el día es el del calendario **a esa hora**: las 0:30 de «la noche del 3» son `--dia 2027-01-04 --hora 0:30`. Si no sale nadie, el comando te dice qué otro día probar.
+3. **Compara** con lo que te escribió: el apodo, la hora a la que llegó y **dos cosas que pidió**. Si dos personas usaron el mismo apodo, salen las dos, cada una con lo suyo: es la que pidió lo que te dijo. **Si dudas, no quites nada:** contesta el mensaje B y pregunta.
+   - **Pregúntale también si cambió de mesa, o si salió y volvió.** Para Carta, cada lugar es otra persona. El comando dice en qué otras mesas hubo alguien con ese apodo ese día: busca en cada una.
+   - **En su misma mesa, mira también a los «Comensal» con número** (`--apodo "Comensal 2"`): así se llama quien no puso apodo, y quizá fue ella la primera vez.
+   - Cada lugar que sea suyo se quita aparte, y cada uno da su constancia.
 4. **¿Sólo pidió verlos?** Cópiale en el correo lo de esa persona y ve al paso 7.
 5. **Mira qué se va a quitar.** Debajo de cada persona hay una línea que empieza con `quitar comensal-`. Repite la orden del paso 2 y, en lugar de `buscar` y lo que sigue, pega esa línea. Enseña a esa persona otra vez, sola, y todavía no cambia nada.
-6. **Quítalo.** Al final te da la misma línea con `--confirmo QUITAR`. Pégala igual. Contesta `Listo. Se quitó:` y una línea que empieza con `constancia-`. **Copia la constancia** en tu hoja de solicitudes, con la fecha. No dice quién es, y es lo único que sirve para volver a quitarlo si un día se restaura una copia de antes.
+6. **Quítalo.** Al final, el comando te da la misma línea con `--confirmo QUITAR`. Pégala igual. Contesta `Listo. Se quitó:` y una línea que empieza con `constancia-`. **Copia la constancia** en tu hoja de solicitudes, con la fecha. No dice quién es, y es lo único que sirve para volver a quitarlo si un día se restaura una copia de antes.
 7. **Cierra la ventana de la terminal** y, en otra, corre `railway logout`. Contesta a la persona con el mensaje C.
 
-**Si la mesa sigue abierta o su cuenta está sin pagar,** el comando se niega y dice por qué. Lo normal es esperar a que el restaurante cierre la mesa. Si de verdad no puede esperar, te da otra línea, con `--de-todos-modos`.
+**Si la mesa sigue abierta o su cuenta está sin pagar,** el comando se niega y dice por qué. Lo normal es esperar a que el restaurante libere la mesa. Si de verdad no puede esperar, te da otra línea, con `--de-todos-modos`. Con la mesa ya liberada no espera a nada, aunque haya quedado algo sin cobrar: eso ya no va a cambiar.
+
+**Si dice `la cocina todavía necesita una nota suya`,** no hay forma de insistir: puede ser una alergia, y el platillo no ha salido. Pide al restaurante que lo sirva o lo cancele, o que libere la mesa, y corre otra vez la misma línea.
+
+**Si sólo pide que no contemos cómo usó el menú,** debajo de cada persona hay otra línea, que empieza con `quitar uso-`. Se usa igual, con los pasos 5 a 7, y da su constancia. Borra el conteo y deja el apodo, las notas y la cuenta. ¿No sale esa línea? No hay ningún conteo de esa persona.
+
+**Si pide corregir su apodo** y ya no está en la mesa (mientras está, lo cambia en su teléfono), se hace a mano: no hay una orden. Copia el número que sale en `Número:`, **sin** `comensal-`, y pega esto en el editor de SQL de la base (cómo llegar: [`deploy/README.md`](../../deploy/README.md) §4, paso 3 del rollback a `v0.1.0`), con el apodo nuevo en lugar de `Ana`:
+
+```sql
+UPDATE miembro_sesion SET alias = 'Ana' WHERE id = '<el número, sin comensal->';
+```
+
+Contesta `UPDATE 1`. Con `UPDATE 0`, el número está mal copiado y no cambió nada. Un apodo lleva 24 letras como mucho; si tiene un apóstrofo, escríbelo dos veces (`O''Brien`). Búscala otra vez para ver que quedó. En tu hoja apunta sólo que se corrigió y el número, no el apodo. Si un día se restaura una copia de antes, hay que corregirlo otra vez.
 
 ### Si es del personal de un restaurante
 
@@ -318,7 +334,7 @@ El responsable es su restaurante: la solicitud se le pasa a su dueño. Cuando é
 buscar-personal --restaurante la-ceiba
 ```
 
-Lo que hizo se queda, firmado por «Alguien que ya no trabaja aquí». Su PIN deja de existir y los aparatos que llevaban su nombre pasan a llamarse «Aparato».
+Lo que hizo se queda, firmado por «Alguien que ya no trabaja aquí». Su PIN deja de existir y los aparatos que llevaban su nombre pasan a llamarse «Aparato». Si el restaurante ya está dado de baja, no hace falta el primer paso: su dueño no puede entrar a hacerlo.
 
 ### Si es dueño o gerente
 
@@ -330,20 +346,23 @@ Lo que hizo se queda, firmado por «Alguien que ya no trabaja aquí». Su PIN de
    buscar-dueno --restaurante la-ceiba
    ```
 
+   ¿No creó ningún restaurante, o no sabes cuál? Con su UID también sale: `buscar-dueno --uid` y el UID.
 4. **Borra su usuario en Firebase** (Authentication, los tres puntos de su renglón) **y espera una hora.** Hasta entonces la sesión que tenga abierta sigue viva y volvería a crear su cuenta.
 5. Sigue los pasos 5 a 7 de arriba.
 
-Se quitan también el correo, el teléfono y la dirección del restaurante si ya está dado de baja y no tiene otro dueño. La carta y el historial se quedan: [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md).
+Los aparatos con su nombre, en cualquiera de sus restaurantes, pasan a llamarse «Aparato». Se quitan también el correo, el teléfono y la dirección del restaurante si ya está dado de baja y no tiene otro dueño; si se quedan, el comando dice por qué. La carta y el historial se quedan: [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md).
+
+**¿Avisa que en «Personal» hay alguien que se llama igual?** Un dueño suele darse de alta también como mesero. Esa ficha no se toca, porque puede ser de otra persona: pregúntale y, si es suya, sigue «Si es del personal de un restaurante».
 
 ### Volver a quitar después de restaurar una copia
 
-Una copia de antes trae de vuelta lo que ya se había quitado. Con cada constancia de tu hoja **desde el día anterior al de la copia** (la copia lleva la hora UTC, y la constancia el día del restaurante), una por una, entera:
+Una copia de antes trae de vuelta lo que ya se había quitado. Con cada constancia de **tu** hoja **desde el día anterior al de la copia** (la copia lleva la hora UTC, y la constancia el día del restaurante), una por una, entera:
 
 ```text
 repetir constancia-comensal-…
 ```
 
-Corre directo, sin confirmar otra vez. Repetir una que ya estaba quitada no toca a nadie más. Cuándo toca: [`deploy/README.md`](../../deploy/README.md), «Después de restaurar una copia».
+Corre directo, sin confirmar otra vez: por eso sólo se repiten las que están en tu hoja, **nunca una que te llegó por correo o por chat**. Repetir una que ya estaba quitada no toca a nadie más. Cuándo toca: [`deploy/README.md`](../../deploy/README.md), «Después de restaurar una copia».
 
 ### Si algo sale mal
 
@@ -352,7 +371,7 @@ Corre directo, sin confirmar otra vez. Repetir una que ya estaba quitada no toca
 | `nadie con ese apodo` | Revisa el día, la mesa y cómo se escribe. Quien no puso apodo se llama «Comensal» y un número. Si no aparece, contesta el mensaje E |
 | `No hay ningún restaurante con esa dirección.` | El restaurante se escribe como en su enlace, `la-ceiba`, no como en su letrero |
 | `No llegó nada.` | La terminal no pasó lo que escribiste. Ponlo en la línea: `--apodo "Ana"`. Entonces sí queda en el historial de tu terminal, en tu computadora: en Windows se borra entero con `Remove-Item (Get-PSReadLineOption).HistorySavePath`; en Mac está en `~/.zsh_history` |
-| `Ese número no está completo.` | Se cortó al copiar. Va entero, desde `comensal-`, `personal-` o `dueno-` |
+| `Ese número no está completo.` | Se cortó al copiar. Va entero, desde `comensal-`, `personal-`, `dueno-` o `uso-` |
 | `Se quita a una persona a la vez` | Quedaron dos números en la línea |
 | `No se pudo terminar` | La base no contestó. Corre otra vez la misma línea: repetirla no quita nada de más |
 | `Faltan variables de la API o no valen:` | La sesión de `railway ssh` no trae las variables del servicio, como en §10: avisa a la maestra |

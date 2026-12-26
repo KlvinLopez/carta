@@ -29,6 +29,7 @@ from tests.bd_pruebas import alembic, base_desechable
 from tests.carreras_pruebas import conexion, corre, espera_a, terminan
 from tests.carreras_pruebas import testigo as con_candado
 from tests.derechos_pruebas import (
+    RAIZ,
     Escena,
     Visita,
     abrir_mesa,
@@ -350,6 +351,25 @@ async def test_dice_lo_que_se_cancelo_y_solo_las_llamadas_y_las_entradas_suyas(
     assert ver.stdout.count(", cancelado") == 1
     assert "1 × Mole negro, $385.00, cancelado. Nota: «sin sal»" in ver.stdout
     assert "Cuenta:        $385.00, propina $50.00\n" in ver.stdout  # lo cancelado no se debe
+
+
+async def test_la_receta_para_corregir_un_apodo_corrige_el_de_una_sola_persona(
+    noche: Noche,
+) -> None:
+    """La de 05 §11, copiada de la guía, con la mesa ya cerrada. Quien la pega no programa."""
+    guia = (RAIZ / "docs" / "plan" / "05_Operacion.md").read_text("utf-8").split("\n## 11. ", 1)[1]
+    (receta,) = re.findall(r"```sql\n(UPDATE .+?)\n```", guia.split("\n---\n", 1)[0], re.S)
+    hueco = "<el número, sin comensal->"
+    assert hueco in receta and "'Ana'" in receta
+    orden = receta.replace(hueco, str(noche.ana.miembro_id)).replace("'Ana'", "'O''Brien'")
+    async with noche.fabrica() as s:
+        antes = await foto(s)
+        hecho = await (await s.connection()).exec_driver_sql(orden)
+        assert hecho.rowcount == 1
+        await s.commit()
+        assert cambios(antes, await foto(s)) == {
+            ("miembro_sesion", str(noche.ana.miembro_id)): {"alias": "O'Brien"}
+        }
 
 
 @pytest.mark.ac("AC-48.1")

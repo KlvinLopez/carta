@@ -35,6 +35,8 @@
 | Las cookies se informan y no llevan botón para rechazarlas: todas son necesarias | Lin. Trigésimo primero | |
 | Contestar en 20 días hábiles y hacerlo en 15, ampliables una vez | Ley, art. 31 | |
 | Al quitar datos de un comensal se borran apodo, notas y conteo, y el pedido queda sin nombre | Ley, arts. 2, fr. IX, y 25 | |
+| Un apodo se corrige a mano después de irse, y se apunta que se hizo, sin copiar el apodo. Mientras está en la mesa lo cambia la persona | Ley, art. 31, para los plazos | |
+| Si pide sólo que no contemos cómo usó el menú, se borra ese conteo y lo demás se queda | Es lo que ofrece la sección 8 del aviso | |
 | Guardar los correos de hola@carta.cooking 12 meses después de cerrar el asunto | Para probar qué se contestó (Rgto., arts. 95 y 98). El plazo es una propuesta | |
 | No preguntar la edad; madre, padre o tutor puede pedir por un menor. El alcohol lo revisa el personal, y los textos lo dicen | LGDNNA, art. 76; Rgto., art. 89; LGS, art. 220 | |
 | Al comensal no se le limita ninguna responsabilidad ni se le quita acudir a PROFECO, y se le dice que el restaurante debe respetar los precios del menú | LFPC, arts. 1, 7 y 90 | |
@@ -48,6 +50,7 @@
 
 - Si la Secretaría sostiene que el reglamento de 2011 y los lineamientos de 2013 siguen aplicando.
 - Dónde se presenta hoy, en línea, una solicitud de protección de derechos contra un particular.
+- Con qué artículo se le niega a alguien un dato que también es de otra persona. Pasa con uno solo: en la mesa se puede tocar «No lo conozco» sobre quien acaba de entrar. A quien pida sus datos le decimos que ese aviso puede existir, y que no se lo damos porque también es de otra persona.
 - Reglas locales de la ciudad del primer restaurante.
 - Con qué días inhábiles se cuentan los 90 del reglamento nuevo de derechos de autor: entra en vigor entre el 2 y el 24 de febrero de 2027.
 

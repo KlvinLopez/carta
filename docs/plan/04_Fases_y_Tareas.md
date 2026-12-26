@@ -2651,7 +2651,7 @@ Que un toque en «Confirmar» no le quite el foco al campo en un iPhone es un **
 
 ### T-4.108 — Quitar los datos de una persona, y las notas que se vacían solas
 **Depende de:** nada en el código · **Carriles:** A (`migrations/`, `app/db/models.py`), F (`app/services/derechos.py`) e I (`scripts/derechos.py`) · **Modelo:** Opus `xhigh` (🔴: ajusta INV-3 y toca datos de personas) · **Cuándo:** después de la v0.3.0 y antes del primer restaurante real
-**Criterios:** AC-48.1, AC-48.2, AC-48.3, AC-48.4, AC-48.5, AC-48.6, AC-48.7. Texto y escenarios en la [Spec 010](../specs/010-los-datos-de-quien-come/spec.md).
+**Criterios:** AC-48.1, AC-48.2, AC-48.3, AC-48.4, AC-48.5, AC-48.6, AC-48.7, AC-48.13. Texto y escenarios en la [Spec 010](../specs/010-los-datos-de-quien-come/spec.md).
 
 **Entregable**
 1. **ADR-026**, antes del código: una nota confirmada se puede vaciar, nunca escribir. Ajusta INV-3 por segunda vez (la primera, ADR-017) y dice qué se consideró y se descartó.
