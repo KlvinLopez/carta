@@ -554,7 +554,16 @@ async with async_session() as s:
 - **La CI corre en UTC:** un formateo de fecha que dependa de la zona del teléfono se prueba con `vi.stubEnv('TZ', 'America/Mexico_City')`, comprobando dentro de la prueba que la zona sí cambió.
 - **Lo que se deduce de un `estado` que otro proceso reescribe** (el paso previo a un rollback) se lee mejor de la marca que se queda (`pago_validado_en`), y se prueba corriendo el `.sql` de verdad.
 
-<<<<<<< HEAD
+## Lo que se repite solo en una pantalla (T-4.96)
+
+- **`ocultar` de `personal/utilesPrueba.tsx` sólo cambia `document.hidden`; `iniciarSondeo` mira `visibilityState`.** Para «nada con la página oculta», la prueba cambia las dos (como `ocultar` en `admin/pedidos/aviso-se-quita.test.tsx`).
+- **Un `avanzar` largo no repinta entre temporizadores:** lo que se apaga al repintar sigue corriendo dentro del salto. Lo que repite comprueba él mismo, por `ref`, si aún hay qué repetir; no depende de que React ya haya limpiado el efecto.
+- **El panel simulado pasa por HTTP** (`servicioPedidosSimulado.ts`): lo que viaja en una cabecera (`Retry-After`) sólo llega si el simulado la pone. La misma prueba va en la app del personal y en el panel.
+- **Cada «se quita solo» lleva su control:** con el servidor todavía caído sigue, y en 10 minutos salen las lecturas del retroceso (22 con `Math.random` en 0.5), ni una más.
+- **Con `shouldAdvanceTime`, «todavía no» no se comprueba a 200 ms del temporizador:** el reloj de verdad también corre. Deja 500 ms o más de margen.
+- **Las tres apps cortan una lectura a los 15 s** (`crearPeticion` en el comensal y el personal, `conPlazo` en el panel), **pero sólo el panel simulado pasa por ese corte:** una respuesta retenida más que eso ahí se vuelve un fallo; los simulados del personal y de la cuenta se quedan esperando.
+- **Una guarda de «llegó tarde» sólo se ve si la lectura nueva falla:** cuando contesta, la repetición se apaga y aborta la señal de la vieja, que ya no pinta por eso.
+
 ## Una conexión con la base que muere callada (T-4.94)
 
 - **Se mata con un cable, no con `pg_terminate_backend`:** esa función avisa, y lo que cuelga al servidor es que nadie avise. `cable_a(url)` (`tests/cable_pruebas.py`) da una URL que pasa por un intermediario: `matar()` deja mudas las conexiones de ahora y dice cuántas (compruébalo), `matar_al_ver()` la de una sentencia concreta, y `callar()` es la base parada, hasta `volver()`. El motor, con `motor_por(…)` y `PLAZOS_CORTOS` (`tests/motor_pruebas.py`), y `TOPE_S` alrededor de lo que no debe colgarse.
@@ -565,14 +574,3 @@ async with async_session() as s:
 - **Quien use la base de una forma nueva entra en las tablas de 02 §10.4:** `tests/unit/test_plazos_de_la_base.py` falla si falta. Vale para otro `connect` y para un `SET LOCAL …_timeout`.
 - **Un guion de medida crea su base con `base_desechable`** (`tests/bd_pruebas.py`). Uno interrumpido dejó filas en `carta_test` y dio 18 rojos falsos en otras pruebas.
 - **Lo que pide ser root va aparte** (`tests/red`, marcador `red`): sale como `deselected`, y se corre con `PONER_REGLAS_DE_IPTABLES=si uv run pytest -m red tests/red`; sin la variable se salta, porque cambia el cortafuegos de quien la corre.
-=======
-## Lo que se repite solo en una pantalla (T-4.96)
-
-- **`ocultar` de `personal/utilesPrueba.tsx` sólo cambia `document.hidden`; `iniciarSondeo` mira `visibilityState`.** Para «nada con la página oculta», la prueba cambia las dos (como `ocultar` en `admin/pedidos/aviso-se-quita.test.tsx`).
-- **Un `avanzar` largo no repinta entre temporizadores:** lo que se apaga al repintar sigue corriendo dentro del salto. Lo que repite comprueba él mismo, por `ref`, si aún hay qué repetir; no depende de que React ya haya limpiado el efecto.
-- **El panel simulado pasa por HTTP** (`servicioPedidosSimulado.ts`): lo que viaja en una cabecera (`Retry-After`) sólo llega si el simulado la pone. La misma prueba va en la app del personal y en el panel.
-- **Cada «se quita solo» lleva su control:** con el servidor todavía caído sigue, y en 10 minutos salen las lecturas del retroceso (22 con `Math.random` en 0.5), ni una más.
-- **Con `shouldAdvanceTime`, «todavía no» no se comprueba a 200 ms del temporizador:** el reloj de verdad también corre. Deja 500 ms o más de margen.
-- **Las tres apps cortan una lectura a los 15 s** (`crearPeticion` en el comensal y el personal, `conPlazo` en el panel), **pero sólo el panel simulado pasa por ese corte:** una respuesta retenida más que eso ahí se vuelve un fallo; los simulados del personal y de la cuenta se quedan esperando.
-- **Una guarda de «llegó tarde» sólo se ve si la lectura nueva falla:** cuando contesta, la repetición se apaga y aborta la señal de la vieja, que ya no pinta por eso.
->>>>>>> origin/master
