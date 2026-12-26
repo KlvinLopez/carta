@@ -337,7 +337,8 @@ async function enCarta() {
   const mesero = await comun.PersonalDeGuion.entrar(servidor);
   const mesa = servidor.mesas()[0];
   await paso('escanear la mesa', () => escanear(telefono, `${frente.carta}/m/${mesa.codigo}`, mesa.numero));
-  await paso('unirse con el QR que enseña el mesero', async () => unirseConElQr(telefono, `${frente.carta}${(await mesero.darEntrada(mesa.numero)).rutaLlave}`));
+  const toques = await paso('unirse con el QR que enseña el mesero', async () => unirseConElQr(telefono, `${frente.carta}${(await mesero.darEntrada(mesa.numero)).rutaLlave}`));
+  comprobar('al unirse con el QR, cuenta el primer toque', toques.length === 1, `${toques.length} ${toques.length === 1 ? 'toque' : 'toques'}`);
   await paso('agregar un platillo', async () => {
     await telefono.tocar({ boton: `Ver ${PLATILLO}` });
     await telefono.tocar({ empieza: 'Agregar a mi orden' });

@@ -26,6 +26,8 @@ export const TRABAJOS = {
   'ios-hoja': { que: 'deslizar una hoja abierta', corta: '1', guion: 'hoja', ...IOS_26 },
   'ios-hoja-18': { que: 'deslizar una hoja abierta, en iOS 18', guion: 'hoja', ...IOS_18 },
   'ios-hoja-suelta': { que: 'control: deslizar una hoja, con el fondo suelto', guion: 'hoja', pasos: 'paginas', cae: 'el fondo suelto · el encabezado: lo de atrás no se mueve', ...IOS_26 },
+  'ios-unirme': { que: 'el toque en «Unirme a la mesa», veinte veces', aparte: '1', guion: 'unirme', ...IOS_26 },
+  'ios-unirme-18': { que: 'el toque en «Unirme a la mesa», veinte veces, en iOS 18', aparte: '1', guion: 'unirme', ...IOS_18 },
   'ios-personal': { que: 'el ícono del personal y «Usar este teléfono»', guion: 'iphone-personal', ...IOS_26 },
   'ios-mesa': { que: 'una mesa, y el mesero en un navegador', corta: '1', guion: 'mesa', ...IOS_26 },
   'ios-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', roto: '1', cae: 'en 1 segundo o menos', ...IOS_26 },

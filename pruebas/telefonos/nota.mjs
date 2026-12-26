@@ -56,6 +56,7 @@ const { frente, servidor, apagar } = await levantar({ dist: process.env.ROTO ===
 let telefono;
 const resultados = [];
 const tropiezos = [];
+let toques;
 const vaivenes = [];
 let aparte = null;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
@@ -78,7 +79,7 @@ try {
   await paso('escanear la mesa', () => escanear(telefono, `${frente.carta}/m/${mesa.codigo}`, mesa.numero));
   await foto('menu');
   // Con el QR del mesero y no con las cifras: aquí se prueba el teclado de la nota (el de las cifras, en `mesa.mjs`).
-  await paso('unirse con el QR que enseña el mesero', async () => unirseConElQr(telefono, `${frente.carta}${(await mesero.darEntrada(mesa.numero)).rutaLlave}`));
+  toques = await paso('unirse con el QR que enseña el mesero', async () => unirseConElQr(telefono, `${frente.carta}${(await mesero.darEntrada(mesa.numero)).rutaLlave}`));
   await foto('en-la-mesa');
 
   const ultima = () => Number(servidor.sql('select coalesce(max(secuencia), 0) from comanda'));
@@ -249,7 +250,7 @@ try {
   if (telefono?.fuente) writeFileSync(join(SALIDA, 'fallo.xml'), comun.limpio(await telefono.fuente().catch(() => '')));
   decir(error.stack);
 } finally {
-  writeFileSync(join(SALIDA, 'nota.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', producto: PRODUCTO, resultados, vaivenes, tropiezos, soloLectura: aparte, pasos }, null, 1)));
+  writeFileSync(join(SALIDA, 'nota.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', producto: PRODUCTO, resultados, vaivenes, tropiezos, toques, soloLectura: aparte, pasos }, null, 1)));
   await telefono?.cerrar().catch(() => undefined);
   await apagar();
 }
@@ -259,4 +260,4 @@ const cuenta = (lista) => `${lista.filter((r) => r.llego).length} de ${lista.len
 if (vueltas) decir(`\nCerrando antes el teclado (control): llegan ${cuenta(de(true))}.\nSin cerrarlo: llegan ${cuenta(de(false))}.`);
 const valen = vaivenes.filter((v) => v.sirve);
 if (VAIVENES) decir(`Escrita, borrada y vuelta a escribir en un viaje: llega ${valen.filter((v) => v.llego).length} de ${valen.length} (${VAIVENES - valen.length} no contaron).`);
-process.exit(resultados.length === vueltas * 2 && resultados.every((r) => r.llego) && (!VAIVENES || (valen.length > 0 && valen.every((v) => v.llego))) ? 0 : 1);
+process.exit(!(toques?.length > 1) && resultados.length === vueltas * 2 && resultados.every((r) => r.llego) && (!VAIVENES || (valen.length > 0 && valen.every((v) => v.llego))) ? 0 : 1);

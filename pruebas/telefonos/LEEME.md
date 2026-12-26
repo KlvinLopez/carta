@@ -45,6 +45,7 @@ Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con
 | `telefono.mjs`, `duena.mjs` | Lo que sirve para los dos |
 | `vigia.mjs` | Cuándo dijo algo la pantalla, anotado desde la propia página |
 | `oido.mjs` | Cuándo sonó el teléfono, en una bocina virtual |
+| `unirme.mjs` | Cuántas veces cuenta el toque en «Unirme a la mesa» |
 | `audio-chrome.mjs` | Lo que Chrome dice de su audio: tonos pedidos, estado y reloj, para saber de quién es un silencio |
 | `qr.mjs` | El QR que se le pone enfrente a la cámara |
 | `roto.mjs` | Carta rota a propósito, para los controles |

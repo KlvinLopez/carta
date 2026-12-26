@@ -26,16 +26,18 @@ export function comprobaciones(datos) {
     ['cerrando antes el teclado (control), la nota llega', (r) => r.cierra],
     ['sin cerrar el teclado, la nota llega', (r) => !r.cierra],
   ].map(([nombre, cuales]) => [nombre, datos.resultados.filter(cuales)]);
+  // Sólo cuando hizo falta otro: un toque que la persona habría perdido no se queda detrás de un verde.
+  const toque = datos.toques?.length > 1 ? [{ nombre: 'al unirse con el QR, cuenta el primer toque', bien: false, detalle: `${datos.toques.length} toques` }] : [];
   const vaivenes = [
     ['con la red lenta, escrita, borrada y vuelta a escribir antes de confirmar: llega la del campo', (v) => !v.confirmaPrimero],
     ['con la red lenta, corregida después de tocar «Confirmar»: llega la del campo', (v) => v.confirmaPrimero],
   ].map(([nombre, cuales]) => [nombre, (datos.vaivenes ?? []).filter((v) => v.sirve && cuales(v))]);
-  return [...notas, ...vaivenes]
+  return [...toque, ...[...notas, ...vaivenes]
     .filter(([, suyas]) => suyas.length)
     .map(([nombre, suyas]) => {
       const llegan = suyas.filter((r) => r.llego).length;
       return { nombre, bien: llegan === suyas.length, detalle: `${llegan} de ${suyas.length}` };
-    });
+    })];
 }
 
 /** Las comprobaciones en rojo que hablan de lo que se rompió. */

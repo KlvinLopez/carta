@@ -101,24 +101,61 @@ export async function tocarHasta(telefono, que, listo, { toques = 3 } = {}) {
 export async function unirseConElQr(telefono, url) {
   await telefono.abrir(url);
   await telefono.buscar({ boton: 'Unirme a la mesa' }, { plazo: 60_000 });
-  await telefono.mirar(anotarToques);
-  await telefono.tocar({ boton: 'Unirme a la mesa' }, { plazo: 60_000 });
+  const toques = await tocarUnirme(telefono);
   try {
     await telefono.tocar({ boton: 'Ver el menú' }, { plazo: 60_000 });
   } catch (error) {
-    // Si el toque de «Unirme» no contó, lo que la página recibió dice de quién es: sin nada, no le llegó del teléfono; con
-    // el dedo y sin `click`, lo descartó el navegador; con `click` en el botón, es de Carta.
-    const llego = await telefono.mirar(() => window.__toques ?? null).catch(() => null);
-    throw new Error(`${error.message} · lo que la página recibió tras tocar «Unirme»: ${JSON.stringify(llego)}`);
+    throw new Error(`${error.message} · lo que la página recibió al tocar «Unirme»: ${JSON.stringify(toques)}`);
   }
+  return toques;
 }
 
-/** Sólo escucha: cada toque que llega a la página, con su botón y cuánto después. */
+/**
+ * Toca «Unirme a la mesa» y mira qué le llegó a la página. Si a los 4 s no hubo `click` y el botón sigue ahí, toca otra
+ * vez, como cualquiera, y lo dice: la persona habría perdido un toque. Devuelve un renglón por toque. Sin ningún suceso,
+ * el toque no le llegó del teléfono; con el dedo y sin `click`, lo descartó el navegador; con `click` en el botón y sin
+ * petición, es de Carta. `antes` corre entre empezar a escuchar y tocar.
+ */
+export async function tocarUnirme(telefono, { antes = async () => undefined, toques = 2 } = {}) {
+  const hechos = [];
+  for (let vez = 1; vez <= toques; vez += 1) {
+    await telefono.mirar(anotarToques);
+    await antes();
+    await telefono.tocar({ boton: 'Unirme a la mesa' }, { plazo: 60_000 });
+    const conClick = await esperarA(() => telefono.mirar(() => window.__toques.sucesos.some((s) => s.startsWith('click '))), { plazo: 4000 });
+    const rastro = await telefono.mirar(() => window.__toques.ver()).catch(() => null);
+    hechos.push({ vez, conClick, rastro });
+    if (conClick || !(await telefono.hay({ boton: 'Unirme a la mesa' }))) break;
+    decir(`    (el toque ${vez} en «Unirme a la mesa» no llegó como click) ${JSON.stringify(rastro)}`);
+  }
+  return hechos;
+}
+
+/** Sólo escucha: cada toque que llega a la página, qué había bajo el dedo y dónde estaba el botón. */
 function anotarToques() {
+  window.__toques?.quitar();
   const desde = performance.now();
-  const lista = (window.__toques = []);
-  for (const tipo of ['pointerdown', 'touchstart', 'touchend', 'pointerup', 'pointercancel', 'click'])
-    document.addEventListener(tipo, (e) => lista.push(`${tipo} ${Math.round(performance.now() - desde)} «${(e.target.closest?.('button')?.textContent ?? e.target.nodeName).trim().slice(0, 30)}»`), true);
+  const boton = () => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Unirme a la mesa');
+  const caja = () => {
+    const r = boton()?.getBoundingClientRect();
+    return r ? [Math.round(r.top), Math.round(r.bottom)] : null;
+  };
+  const nombre = (e) => (e?.closest?.('button')?.textContent ?? e?.nodeName ?? 'nada').trim().slice(0, 30);
+  const sucesos = [];
+  const oir = (e) => {
+    const dedo = e.changedTouches?.[0] ?? e;
+    const punto = [Math.round(dedo.clientX), Math.round(dedo.clientY)];
+    sucesos.push(`${e.type} ${Math.round(performance.now() - desde)} ms, en «${nombre(e.target)}», bajo el dedo «${nombre(document.elementFromPoint(...punto))}» ${punto}, botón ${caja()}`);
+  };
+  const tipos = ['pointerdown', 'touchstart', 'touchend', 'touchcancel', 'pointerup', 'pointercancel', 'click'];
+  const como = { capture: true, passive: true };
+  for (const tipo of tipos) document.addEventListener(tipo, oir, como);
+  const antes = caja();
+  window.__toques = {
+    sucesos,
+    quitar: () => tipos.forEach((t) => document.removeEventListener(t, oir, como)),
+    ver: () => ({ botonAlEmpezar: antes, botonAhora: caja(), sucesos }),
+  };
 }
 
 /** Corre un paso, dice cuánto tardó y, si falla, deja la foto de lo que se veía. */
