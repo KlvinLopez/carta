@@ -10,7 +10,20 @@ Prueba Carta en Safari de verdad (dentro del simulador de iOS) y en Chrome de ve
 
 GitHub da cinco Macs a la vez: el sexto iPhone espera. **Dos iPhone en una misma Mac no caben:** se probó y ninguno llegó a abrir Safari. La mesa con dos teléfonos corre en dos Android; en el iPhone, el mesero es el Chrome de la Mac.
 
-Cada trabajo deja sus capturas y registros 14 días. **Los ve cualquiera:** todo sale de la semilla, y las llaves nacen y mueren dentro de la corrida.
+Cada trabajo deja sus capturas y registros 14 días. **Los ve cualquiera:** todo sale de la semilla, y las llaves nacen y mueren dentro de la corrida. Aun así, `limpiar.mjs` quita de los registros lo que tenga forma de llave antes de publicarlos (las capturas no las toca: el QR y las seis cifras de una mesa que ya no existe sí se ven).
+
+## Qué queda fijo y qué no
+
+| Qué se baja | Cómo se comprueba |
+|---|---|
+| Las acciones de GitHub | Por su SHA |
+| Appium, su controlador del iPhone y Playwright, con todo lo que traen | `herramientas/package-lock.json`: versión y suma de cada paquete, con `npm ci` |
+| El ayudante que Appium instala en el iPhone | SHA-256 en `preparar-mac.sh` |
+| El Android y su emulador | `sdkmanager` compara la suma que publica Google, pero **siempre baja la última revisión**: cuál fue queda en `preparar/versiones-de-android.txt` |
+| PostgreSQL, ffmpeg y la bocina virtual | Lo que traigan Homebrew y Ubuntu ese día, con las sumas de cada uno |
+| macOS, Xcode y los iPhone simulados | Los de la imagen de GitHub. La versión sale en «Qué trae la máquina» |
+
+Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con `npm install --package-lock-only` y, si cambió el ayudante, `WDA_VERSION` y `WDA_SUMA`. El guion se detiene si no coinciden.
 
 ## Las piezas
 
@@ -28,8 +41,10 @@ Cada trabajo deja sus capturas y registros 14 días. **Los ve cualquiera:** todo
 | `qr.mjs` | El QR que se le pone enfrente a la cámara |
 | `roto.mjs` | Carta rota a propósito, para los controles |
 | `ensayo.mjs` | El Chromium que hace de teléfono en un ensayo |
-| `nota.mjs`, `mesero.mjs`, `mesa.mjs`, `cambio.mjs`, `panel.mjs` | Los guiones que corren en los dos teléfonos |
+| `nota.mjs`, `teclado.mjs`, `mesero.mjs`, `mesa.mjs`, `cambio.mjs`, `panel.mjs` | Los guiones que corren en los dos teléfonos |
 | `iphone-personal.mjs`, `iphone-avisos.mjs`, `android-avisos.mjs`, `android-camara.mjs` | Los que son de uno solo |
+| `limpiar.mjs` | Quita lo que tenga forma de llave antes de publicar |
+| `herramientas/` | Appium y lo suyo, con versión y suma |
 | `juntar.mjs` | Junta lo que midieron las corridas en las tablas del informe |
 
 `PASOS` corre sólo una parte de `mesero.mjs` y de `android-avisos.mjs`; `VUELTAS`, cuántas veces repite cada comprobación.
@@ -41,6 +56,8 @@ Las tablas del informe se rehacen con `node pruebas/telefonos/juntar.mjs <carpet
 - **Se toca el vidrio.** Los toques son gestos del sistema en un punto de la pantalla y el texto sale de las teclas. La página sólo se lee: un `click()` desde JavaScript no mueve el foco ni abre el teclado, que es justo lo que se quiere saber.
 - **Cada comprobación lleva su control**: el mismo guion con Carta rota tiene que salir en rojo (`roto: '1'` en `matriz.mjs`).
 - **Los tiempos los anota la página** (`vigia.mjs`). Preguntar desde fuera mide lo que tarda la pregunta.
+- **Un toque puede perderse** en una máquina lenta. Si lo que se quiere saber es otra cosa, `tocarHasta` lo repite y cuenta los que no contaron; si se quiere saber del toque, se toca una vez.
+- **iOS 26 va en la máquina de macOS 15** (`IOS_26` en `matriz.mjs`): en la de macOS 26 el mismo iPhone tarda casi el doble.
 - **Un rojo puede ser de la máquina.** El Mac de GitHub tiene tres núcleos y el simulador lo llena: `maquina.log` dice cada 12 s quién se lo come. Un control que tarda más de 25 s en responder lo dice en el registro. Antes de culpar a Carta, mira la captura y ese archivo.
 - **Lo que se comprueba es lo que se ve o lo que quedó en la base**, nunca que el toque «haya salido».
 - **Nada de staging.** Sin secretos en el flujo y sin direcciones de verdad.
