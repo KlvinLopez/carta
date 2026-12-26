@@ -66,6 +66,20 @@
   border: 0;
 }
 
+/* Con el teclado abierto (T-4.104) las casillas y «Entrar a la mesa» van juntas: las frases suben (se leen desplazando) y
+   los espacios ceden. */
+[data-teclado] .hoja {
+  gap: var(--esp-3);
+  padding-bottom: 0;
+}
+[data-teclado] .aviso,
+[data-teclado] .texto {
+  order: -2;
+}
+[data-teclado] .ayuda {
+  order: -1;
+}
+
 /* Las cifras y el QR de «Agregar a alguien»: grandes, sólo en pantalla mientras la hoja está abierta. */
 .llave {
   display: flex;

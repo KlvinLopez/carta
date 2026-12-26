@@ -20,7 +20,7 @@ describe('bienvenida', () => {
     expect(screen.getByText('La Ceiba')).toBeInTheDocument();
     expect(screen.getByText('Comensal 1')).toBeInTheDocument();
     expect(screen.getByText('Te damos la bienvenida')).toBeInTheDocument();
-    expect(screen.getByText(/Sin cuentas ni datos personales/)).toBeInTheDocument();
+    expect(screen.getByText('Sin cuenta: tu apodo y lo que pides los ven tu mesa y el restaurante, y una cookie recuerda tu lugar en esta mesa.')).toBeInTheDocument();
   });
 
   it('mientras responde muestra el esqueleto, nunca una pantalla en blanco', async () => {
