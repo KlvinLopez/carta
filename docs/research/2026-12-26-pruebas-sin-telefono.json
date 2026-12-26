@@ -27,33 +27,6 @@
   ]
  },
  {
-  "id": "ios-teclado-18",
-  "que": "iPhone · el teclado y las seis cifras, en iOS 18",
-  "aparte": false,
-  "corta": false,
-  "sha": "92ba425b",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767474",
-  "minutos": 9.4,
-  "guion_s": 183,
-  "comprobaciones": [
-   {
-    "nombre": "con el teclado abierto se ven enteras las seis cifras",
-    "bien": false,
-    "detalle": "0 de 5"
-   },
-   {
-    "nombre": "y «Entrar a la mesa»",
-    "bien": false,
-    "detalle": "0 de 5"
-   },
-   {
-    "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
-    "bien": false,
-    "detalle": "0 de 5"
-   }
-  ]
- },
- {
   "id": "ios-teclado-arreglado",
   "que": "iPhone · el teclado y las seis cifras, con el arreglo de T-4.104",
   "aparte": true,
@@ -104,6 +77,33 @@
     "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
     "bien": true,
     "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-teclado-18",
+  "que": "iPhone · el teclado y las seis cifras, en iOS 18",
+  "aparte": false,
+  "corta": false,
+  "sha": "92ba425b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767474",
+  "minutos": 9.4,
+  "guion_s": 183,
+  "comprobaciones": [
+   {
+    "nombre": "con el teclado abierto se ven enteras las seis cifras",
+    "bien": false,
+    "detalle": "0 de 5"
+   },
+   {
+    "nombre": "y «Entrar a la mesa»",
+    "bien": false,
+    "detalle": "0 de 5"
+   },
+   {
+    "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
+    "bien": false,
+    "detalle": "0 de 5"
    }
   ]
  },
@@ -692,160 +692,6 @@
     "nombre": "la cuenta, el espacio de abajo: lo de atrás no se mueve",
     "bien": false,
     "detalle": "0 de 5 (se movió 198, 344, 198, 338, 193)"
-   }
-  ]
- },
- {
-  "id": "ios-hoja-18",
-  "que": "iPhone · deslizar una hoja abierta, en iOS 18",
-  "aparte": false,
-  "corta": false,
-  "sha": "4a25c490",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51983003346/job/160723895599",
-  "minutos": 10.9,
-  "guion_s": 284,
-  "comprobaciones": [
-   {
-    "nombre": "el dedo empieza en el centro de la hoja: el menú de atrás no se mueve",
-    "bien": true,
-    "detalle": "5 de 5"
-   },
-   {
-    "nombre": "y la hoja sí",
-    "bien": true,
-    "detalle": "5 de 5"
-   },
-   {
-    "nombre": "el dedo empieza en el título: el menú de atrás no se mueve",
-    "bien": false,
-    "detalle": "0 de 5 (se movió 87, 87, 87, 87, 84)"
-   },
-   {
-    "nombre": "el dedo empieza en el borde de abajo de la hoja: el menú de atrás no se mueve",
-    "bien": false,
-    "detalle": "0 de 5 (se movió 204, 204, 198, 204, 198)"
-   },
-   {
-    "nombre": "el dedo empieza en el centro, con la hoja ya en el final: el menú de atrás no se mueve",
-    "bien": true,
-    "detalle": "5 de 5"
-   },
-   {
-    "nombre": "el dedo empieza en el fondo oscuro: el menú de atrás no se mueve",
-    "bien": false,
-    "detalle": "4 de 5 (se movió 28, 0, 0, 0, 0)"
-   }
-  ]
- },
- {
-  "id": "ios-hoja-teclado",
-  "que": "iPhone · deslizar una hoja abierta, con el arreglo de T-4.104",
-  "aparte": true,
-  "corta": false,
-  "sha": "1bae0e0f",
-  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51984590685/job/160728932394",
-  "minutos": 23.9,
-  "guion_s": 903,
-  "comprobaciones": [
-   {
-    "nombre": "el asa: lo de atrás no se mueve",
-    "bien": false,
-    "detalle": "0 de 5 (se movió 73, 73, 73, 73, 73)"
-   },
-   {
-    "nombre": "el encabezado: lo de atrás no se mueve",
-    "bien": false,
-    "detalle": "0 de 5 (se movió 99, 99, 99, 99, 99)"
-   },
-   {
-    "nombre": "la lista: lo de atrás no se mueve",
-    "bien": true,
-    "detalle": "5 de 5"
-   },
-   {
-    "nombre": "la lista: la hoja sí",
-    "bien": true,
-    "detalle": "5 de 5"
-   },
-   {
-    "nombre": "el campo de la nota: lo de atrás no se mueve",
-    "bien": true,
-    "detalle": "5 de 5"
-   },
-   {
-    "nombre": "el campo de la nota: la hoja sí",
-    "bien": true,
-    "detalle": "5 de 5"
-   },
-   {
-    "nombre": "el botón «Confirmar»: lo de atrás no se mueve",
-    "bien": true,
-    "detalle": "5 de 5"
-   },
-   {
-    "nombre": "el botón «Confirmar»: la hoja sí",
-    "bien": true,
-    "detalle": "5 de 5"
-   },
-   {
-    "nombre": "entre dos botones: lo de atrás no se mueve",
-    "bien": true,
-    "detalle": "5 de 5"
-   },
-   {
-    "nombre": "entre dos botones: la hoja sí",
-    "bien": true,
-    "detalle": "5 de 5"
-   },
-   {
-    "nombre": "el espacio de abajo de la hoja: lo de atrás no se mueve",
-    "bien": false,
-    "detalle": "0 de 5 (se movió 357, 341, 198, 198, 198)"
-   },
-   {
-    "nombre": "el fondo oscuro: lo de atrás no se mueve",
-    "bien": false,
-    "detalle": "0 de 5 (se movió 45, 48, 45, 48, 45)"
-   },
-   {
-    "nombre": "la lista, ya en su final: lo de atrás no se mueve",
-    "bien": true,
-    "detalle": "5 de 5"
-   },
-   {
-    "nombre": "la lista, en su principio y con el dedo hacia abajo: lo de atrás no se mueve",
-    "bien": true,
-    "detalle": "5 de 5"
-   },
-   {
-    "nombre": "la lista, justo después de uno en el espacio de abajo: lo de atrás no se mueve",
-    "bien": true,
-    "detalle": "5 de 5"
-   },
-   {
-    "nombre": "la lista, justo después de uno en el espacio de abajo: la hoja sí",
-    "bien": false,
-    "detalle": "0 de 5"
-   },
-   {
-    "nombre": "la lista, con el teclado abierto: lo de atrás no se mueve",
-    "bien": true,
-    "detalle": "5 de 5"
-   },
-   {
-    "nombre": "la cuenta, su lista: lo de atrás no se mueve",
-    "bien": true,
-    "detalle": "5 de 5"
-   },
-   {
-    "nombre": "la cuenta, su encabezado: lo de atrás no se mueve",
-    "bien": false,
-    "detalle": "0 de 5 (se movió 99, 99, 99, 99, 99)"
-   },
-   {
-    "nombre": "la cuenta, el espacio de abajo: lo de atrás no se mueve",
-    "bien": false,
-    "detalle": "0 de 5 (se movió 204, 204, 198, 204, 198)"
    }
   ]
  },
@@ -1605,6 +1451,233 @@
   ]
  },
  {
+  "id": "ios-hoja-teclado",
+  "que": "iPhone · deslizar una hoja abierta, con el arreglo de T-4.104",
+  "aparte": true,
+  "corta": false,
+  "sha": "1bae0e0f",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51984590685/job/160728932394",
+  "minutos": 23.9,
+  "guion_s": 903,
+  "comprobaciones": [
+   {
+    "nombre": "el asa: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 73, 73, 73, 73, 73)"
+   },
+   {
+    "nombre": "el encabezado: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 99, 99, 99, 99, 99)"
+   },
+   {
+    "nombre": "la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el espacio de abajo de la hoja: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 357, 341, 198, 198, 198)"
+   },
+   {
+    "nombre": "el fondo oscuro: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 45, 48, 45, 48, 45)"
+   },
+   {
+    "nombre": "la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, en su principio y con el dedo hacia abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: la hoja sí",
+    "bien": false,
+    "detalle": "0 de 5"
+   },
+   {
+    "nombre": "la lista, con el teclado abierto: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su encabezado: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 99, 99, 99, 99, 99)"
+   },
+   {
+    "nombre": "la cuenta, el espacio de abajo: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 204, 204, 198, 204, 198)"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-18",
+  "que": "iPhone · deslizar una hoja abierta, en iOS 18",
+  "aparte": false,
+  "corta": false,
+  "sha": "4a25c490",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51983003346/job/160723895599",
+  "minutos": 10.9,
+  "guion_s": 284,
+  "comprobaciones": [
+   {
+    "nombre": "el dedo empieza en el centro de la hoja: el menú de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "y la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el dedo empieza en el título: el menú de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 87, 87, 87, 87, 84)"
+   },
+   {
+    "nombre": "el dedo empieza en el borde de abajo de la hoja: el menú de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 204, 204, 198, 204, 198)"
+   },
+   {
+    "nombre": "el dedo empieza en el centro, con la hoja ya en el final: el menú de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el dedo empieza en el fondo oscuro: el menú de atrás no se mueve",
+    "bien": false,
+    "detalle": "4 de 5 (se movió 28, 0, 0, 0, 0)"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-suelta",
+  "que": "iPhone · control: deslizar una hoja, con el fondo suelto",
+  "cae": "el fondo suelto · el encabezado: lo de atrás no se mueve",
+  "aparte": false,
+  "corta": false,
+  "sha": "3ce2cfdd",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51992590994/job/160754391169",
+  "minutos": 12.3,
+  "guion_s": 255,
+  "comprobaciones": [
+   {
+    "nombre": "el fondo suelto · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el fondo suelto · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el fondo suelto · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el fondo suelto · el encabezado: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 3 (se movió 100, 100, 100)"
+   },
+   {
+    "nombre": "el fondo suelto · el espacio de abajo: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 3 (se movió 346, 198, 198)"
+   },
+   {
+    "nombre": "el fondo suelto · el fondo oscuro: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 3 (se movió -185, -180, -185)"
+   },
+   {
+    "nombre": "el fondo quieto · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el fondo quieto · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el fondo quieto · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el fondo quieto · el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el fondo quieto · el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el fondo quieto · el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   }
+  ]
+ },
+ {
   "id": "ios-personal",
   "que": "iPhone · el ícono del personal y «Usar este teléfono»",
   "aparte": false,
@@ -1856,6 +1929,43 @@
     "nombre": "lo que agrega otro se ve en 1 segundo o menos",
     "bien": true,
     "detalle": "0.37 s · 0.07 s · 0.12 s · 0.08 s · 0.04 s"
+   }
+  ]
+ },
+ {
+  "id": "ios-mesa",
+  "que": "iPhone · una mesa, y el mesero en un navegador",
+  "aparte": false,
+  "corta": true,
+  "sha": "3ce2cfdd",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51992590994/job/160754391215",
+  "minutos": 12.6,
+  "guion_s": 264,
+  "comprobaciones": [
+   {
+    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.19 s · 0.11 s · 0.09 s · 0.06 s · 0.11 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.27 s · 0.10 s · 0.44 s · 0.21 s · 0.29 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.07 s · 0.13 s · 0.05 s · 0.04 s · 0.10 s"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 0 ms · Pagando: 414 ms · Por limpiar: 77 ms · Libre: 6 ms"
    }
   ]
  },
@@ -3834,6 +3944,54 @@
   ]
  },
  {
+  "id": "android-quieta-rota",
+  "que": "Android · control: una mesa sin movimiento, sin sonido",
+  "cae": "la mesa quieta suena una sola vez",
+  "aparte": false,
+  "corta": true,
+  "sha": "f7806fde",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51992697331/job/160754441902",
+  "minutos": 11.4,
+  "guion_s": 484,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la mesa quieta sale arriba entre los 3 minutos y los 3 y medio",
+    "bien": true,
+    "detalle": "3:25"
+   },
+   {
+    "nombre": "la mesa quieta suena una sola vez",
+    "bien": false,
+    "detalle": "no sonó"
+   },
+   {
+    "nombre": "«Todo bien» quita la fila",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "si llegó a los 3 minutos con el teléfono bloqueado, al desbloquear la fila se ve",
+    "bien": true,
+    "detalle": "0.1 s"
+   },
+   {
+    "nombre": "y no suena",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.08 s"
+   }
+  ]
+ },
+ {
   "id": "android-mesa",
   "que": "Android · una mesa con dos teléfonos a la vez",
   "aparte": false,
@@ -3986,6 +4144,43 @@
     "nombre": "la tarjeta de la mesa dijo cada fase",
     "bien": true,
     "detalle": "Ordenando · 1 de 3 listos: 0 ms · Pagando: 0 ms · Por limpiar: 9 ms · Libre: 0 ms"
+   }
+  ]
+ },
+ {
+  "id": "android-mesa",
+  "que": "Android · una mesa con dos teléfonos a la vez",
+  "aparte": false,
+  "corta": true,
+  "sha": "3ce2cfdd",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51992590994/job/160754135138",
+  "minutos": 6.8,
+  "guion_s": 163,
+  "comprobaciones": [
+   {
+    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.26 s · 0.07 s · 0.05 s · 0.04 s · 0.03 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.31 s · 0.47 s · 0.25 s · 0.21 s · 0.28 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.21 s · 0.07 s · 0.13 s · 0.13 s · 0.24 s"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 0 ms · Pagando: 2 ms · Por limpiar: 12 ms · Libre: 0 ms"
    }
   ]
  },
