@@ -16,6 +16,7 @@ import logging
 import time
 import uuid
 from collections.abc import AsyncIterator
+from typing import Any
 
 import pytest
 from httpx import AsyncClient
@@ -793,42 +794,57 @@ async def test_una_respuesta_que_nunca_se_manda_suelta_su_linea(
 
 
 @pytest.mark.ac("AC-40.3")
-@pytest.mark.parametrize("vencido", [False, True], ids=["esperandola", "tras-el-plazo"])
+@pytest.mark.parametrize("cuando", ["esperandola", "tras-el-plazo", "al-acabar-su-vida"])
 async def test_si_el_telefono_se_va_con_la_base_sin_contestar_no_queda_un_error(
     mesa: MesaConfirmada,
     http: AsyncClient,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
-    vencido: bool,
+    cuando: str,
 ) -> None:
     """T-4.89, ronda (A3): la lectura del latido se cancela con la consulta a medias, en una conexión
     de verdad. Cancelada dos veces, SQLAlchemy dejaba «Exception terminating connection» con su traza
-    (un evento de Sentry por línea); y la ruta acababa con una cancelación que nadie pidió."""
+    (un evento de Sentry por línea); y la ruta acababa con una cancelación que nadie pidió. Lo mismo
+    si la que se va es la línea, porque se le acabó la vida (AC-40.4)."""
     gc.collect()  # las tareas que otras pruebas dejaron morir con error se quejan aquí, no abajo
     caplog.clear()
     leyendo = asyncio.Event()
+    lecturas: list[asyncio.Task[Any] | None] = []
 
     async def sin_contestar(_: uuid.UUID) -> None:
+        lecturas.append(asyncio.current_task())
         async with async_session() as sesion:
             leyendo.set()
             await sesion.execute(text("SELECT pg_sleep(30)"))
 
-    monkeypatch.setattr(settings, "LINEA_LATIDO_S", 0.1)
-    monkeypatch.setattr(avisos, "PLAZO_LECTURA_LATIDO_S", 0.3 if vencido else 20.0)
+    se_acaba = cuando == "al-acabar-su-vida"
+    reloj = _RelojDeLaLinea(monkeypatch) if se_acaba else None  # la hora la pone la prueba
+    monkeypatch.setattr(settings, "LINEA_LATIDO_S", 0.125)
+    monkeypatch.setattr(avisos, "vida_de_linea", lambda _base: 0.375 if se_acaba else 600.0)
+    monkeypatch.setattr(avisos, "PLAZO_LECTURA_LATIDO_S", 0.3 if cuando == "tras-el-plazo" else 20)
     token = await entrar(http, mesa.codigo)
     linea = await LineaCruda(token).abrir()
     assert (await linea.siguiente()).evento == "hola"
     monkeypatch.setattr(avisos.registro.mesa, "lector", sin_contestar)
     caplog.set_level(logging.WARNING)
+    if reloj is not None:
+        reloj.ahora += 0.125
     await asyncio.wait_for(leyendo.wait(), 10)
-    if vencido:
+    if cuando == "tras-el-plazo":
         assert (await linea.siguiente()).datos["etag"] is None
-    await asyncio.sleep(0.1)  # que la consulta ya esté en PostgreSQL
-    [lectura] = [t for t in asyncio.all_tasks() if t.get_name() == "latido-mesa"]
+    if reloj is not None:
+        reloj.ahora += 0.25
+        await linea.esperar_fin()
+        assert linea.mensajes.empty()  # se cerró sin latido
+    else:
+        await asyncio.sleep(0.1)  # que la consulta ya esté en PostgreSQL
     await linea.cerrar()  # espera a la ruta: si acaba con un error, sale aquí
+    [lectura] = lecturas
+    assert lectura is not None and lectura.get_name() == "latido-mesa"
     await asyncio.wait({lectura}, timeout=10)
     assert lectura.cancelled()
     del lectura
+    lecturas.clear()
     gc.collect()  # y las de ésta, antes de mirar
     assert [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR] == []
     assert avisos.registro.lecturas._value == avisos.LECTURAS_SIMULTANEAS

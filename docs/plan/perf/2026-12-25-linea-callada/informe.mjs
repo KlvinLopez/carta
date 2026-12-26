@@ -120,6 +120,16 @@ const filaNav = (quien, que, version) => {
   const p = nav[quien][version][que];
   return [quien === "comensal" ? "Comensal" : "Personal", que === "callada" ? "callada tras un latido" : "sana", version === "antes" ? "`master`" : "T-4.89", visto(p.ver), pide(p)];
 };
+/** A qué hora se cierra una línea, según su vida (`vidas.py`): antes, con el `avisos.py` de 584f37d. */
+const vidas = (cual) => {
+  const filas = salida(`vidas-${cual}.tsv`).trim().split("\n").slice(1).map((l) => l.split("\t"));
+  const suma = (i) => filas.reduce((a, f) => a + Number(f[i]), 0);
+  const mayor = (i) => Math.max(...filas.map((f) => Number(f[i])));
+  return { casos: suma(2), tarde: suma(3), peor: mayor(4), masLarga: mayor(6), callada: mayor(7) };
+};
+const [cierreAntes, cierreAhora] = ["antes", "ahora"].map(vidas);
+exigir(cierreAhora.tarde === 0 && cierreAhora.masLarga <= 720 && cierreAhora.callada <= LATIDO + PLAZO_LATIDO && cierreAntes.masLarga > 720, "Una línea se cierra después de su hora, o antes no pasaba.");
+
 const rojas = salida("pruebas-en-rojo.txt").split("\n").filter((l) => /^\s*(×|FAILED )/.test(l)).length;
 
 const texto = `# La línea que se queda callada (T-4.89, AC-40.13)
@@ -190,6 +200,7 @@ ${tabla(
 - **Con la base mucho rato parada, el pool se llena igual:** los teléfonos leen por su cuenta cada ${RESPALDO} s si no saben nada (\`GET /p/sesion\`), y esas lecturas no tienen plazo en el servidor. Con ${larga.ahora.base_parada_s} s parada llegan a ${larga.ahora.conexiones.con_la_base_parada.esperando} conexiones esperando, las mismas que antes. No es del latido y queda anotado.
 - **Quien ya no vale** (lo retiraron, o la mesa se cerró) recibe su \`fin\` en cuanto lo dice la lectura, aunque acabe fuera de los ${PLAZO_LATIDO} s: con lecturas lentas llega tarde, pero llega.
 - **En el registro** sale un renglón cada ${REGISTRO_LATIDOS} s por worker, con cuántos latidos salieron sin versión y por qué.
+- **La línea se cierra a su hora** (AC-40.4) aunque la base no conteste: el latido espera ${PLAZO_LATIDO} s o lo que le quede a la línea, lo que sea menos. Si la línea se acaba antes, ese latido no sale ni cuenta en el registro. La primera versión lo esperaba entero: de ${n(cierreAntes.casos)} cierres simulados, ${cierreAntes.tarde} llegaban tarde, hasta ${n(cierreAntes.peor)} s, y una línea podía durar ${n(cierreAntes.masLarga)} s, más de los 12 minutos. Ahora, ninguno; y entre el último mensaje y el cierre pasan ${n(cierreAhora.callada)} s como mucho, lejos de los ${PLAZO} del teléfono (\`vidas.py\`).
 - **Al volver la base**, el teléfono se pone al día solo. El latido sin versión no se lo dice: se lo dice el aviso que el servidor reparte al recuperar su escucha, a lo largo de ${REPARTO} s como mucho (ADR-018, punto 8). **Tras una parada corta tarda más que antes** (mediana de ${s(corta.ahora.tardan_ms.mediana)}, y antes ${s(corta.antes.tardan_ms.mediana)}): antes se enteraban pronto porque todos acababan de colgar y releían a la vez. Tras una larga tarda menos (${s(larga.ahora.tardan_ms.mediana)}, y antes ${s(larga.antes.tardan_ms.mediana)}).
 
 ### Si las conexiones con la base mueren sin cerrarse
@@ -261,6 +272,7 @@ cd frontend && SALIDA=<archivo.jsonl> npx vitest run src/compartido/eventos/much
 node docs/plan/perf/2026-12-25-linea-callada/latidos.mjs ahora 30 telefonos   # antes|ahora|soltando|plazo-N|plazo-si-contesta, 0|30|120|mueren, lineas|telefonos, [estrenada]
 node docs/plan/perf/2026-12-25-linea-callada/mutaciones.mjs
 uv run python docs/plan/perf/2026-12-25-linea-callada/mutaciones_latido.py
+PYTHONPATH=. uv run python docs/plan/perf/2026-12-25-linea-callada/vidas.py   # o con el commit de antes: 584f37d
 node docs/plan/perf/2026-12-25-linea-callada/informe.mjs
 \`\`\`
 `;

@@ -7,7 +7,7 @@
 - **Cada comanda y cada llamada suena y se resalta una vez por pantalla abierta**, aunque desaparezca y vuelva. Vale igual para el personal y para el panel del dueño.
 - **Una lectura que falla fuera del canal se reintenta sola** y el aviso de fallo se va con la primera que contesta. Antes se quedaba puesto con todo ya sano.
 - **La desaparición sigue**, medida: hace falta que el otro worker se entere más de 500 ms tarde. No se quita: la variante que se probó tiene un hueco, y un atraso así no se ha visto sin provocarlo (abajo).
-- **Quedan tres pantallas con el mismo defecto del aviso**, fuera de esta tarea (abajo).
+- **Quedan tres pantallas con el mismo defecto del aviso**: son de T-4.96 (abajo).
 
 ## Qué suena hoy, y qué prueba lo cuida
 

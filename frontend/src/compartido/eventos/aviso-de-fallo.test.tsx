@@ -4,7 +4,7 @@
  * pantalla del personal tiene que leer y quitar «reintentando», aunque ninguna versión haya cambiado.
  */
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 
 import { crearServidorDeLineas } from '../../mocks/lineaSimulada';
 import type { ComandasOp, MesasOp, ServicioPiso } from '../../personal/servicio';
@@ -18,7 +18,9 @@ afterEach(() => vi.useRealTimers());
 
 // @ac AC-40.13
 // @ac AC-40.5
-it('con la línea otra vez sana, el aviso de fallo se quita en menos de 30 s y no se lee de más', async () => {
+it.each([0, 0.9999])('con la línea otra vez sana, el aviso de fallo se quita en menos de 30 s y no se lee de más (azar %d)', async (suerte) => {
+  const azar = vi.spyOn(Math, 'random').mockReturnValue(suerte); // la espera al azar tras el silencio, en sus dos extremos
+  onTestFinished(() => azar.mockRestore());
   const lineas = crearServidorDeLineas(() => '"v1"', { latidoConVersion: true });
   let falla = false;
   let lecturas = 0;

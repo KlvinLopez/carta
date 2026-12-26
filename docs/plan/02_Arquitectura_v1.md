@@ -211,7 +211,7 @@ sequenceDiagram
 
 | Qué | Cuándo | Por qué |
 |---|---|---|
-| Latido | Sólo tras 25 s sin ningún mensaje por la línea; cualquier mensaje reinicia la cuenta. Si su lectura del estado no contesta en 5 s [supuesto], sale sin versión, y quien ya no vale recibe su `fin` en cuanto esa lectura lo dice (T-4.89) | Cloudflare corta a los 125 s sin datos (524) y Railway a los 5 min [fuente externa, informe §6]. No comprueba que la persona siga ahí |
+| Latido | Sólo tras 25 s sin ningún mensaje por la línea; cualquier mensaje reinicia la cuenta. Si su lectura del estado no contesta en 5 s [supuesto], sale sin versión (y si la línea se acaba antes, no sale: se cierra a su hora), y quien ya no vale recibe su `fin` en cuanto esa lectura lo dice (T-4.89) | Cloudflare corta a los 125 s sin datos (524) y Railway a los 5 min [fuente externa, informe §6]. No comprueba que la persona siga ahí |
 | Línea callada | 40 s sin ningún mensaje [supuesto: el latido más 15 s] | El teléfono la da por caída, espera al azar dentro de la ventana del `hola`, lee y abre otra (AC-40.13, T-4.89). Las pruebas atan los números: 25 s del latido, 5 de su lectura y 10 para que llegue. El peor caso para ver un cambio es 40 s más la ventana: ≈ 45 s hasta 250 líneas por worker y ≈ 60 s con 1,000 ([medido en local](perf/2026-12-25-linea-callada.md)) |
 | Versión en el latido | Si la medición de T-3.20/T-3.21 lo confirma (regla del ADR-018, decisión 4.2) | El teléfono detecta que se quedó atrás sin preguntar; entonces el respaldo fijo desaparece mientras la línea vive |
 | Respaldo | Una pregunta al reconectar, al volver a primer plano o a la red; mientras la línea vive, como mucho una cada 60 s sin aviso (o ninguna con 4.2) | Por si un aviso se perdió (escucha caída, teléfono desconectado) |
@@ -393,6 +393,8 @@ Lo que manda es la **foto del piso**: cada escritura de un comensal avisa al res
 | Mixto realista | 10 restaurantes en pico, 30 min | Todo junto; se registra en `docs/plan/perf/` |
 
 Se corre contra staging **antes del primer restaurante** y se repite cada vez que cambie algo del camino crítico (skill `/carga`; k6 no tiene SSE y no corre en la sesión de nube). Palancas en orden: `workers` de uvicorn = vCPU (hoy 2, registro B11), `pool_size` 10 por worker (agotado responde 503 `SERVICIO_OCUPADO` desde T-4.4, en cualquier ruta, también las que no lo declaran), índices de 03 §5 (T-4.4: ninguna consulta crítica pasa de 20 ms), ETag en memoria invalidado por `NOTIFY` (desde T-4.4 también la foto del piso), **una foto del piso que se rearme menos o cueste menos** (la siguiente que pide la medición; sus dos caminos, en el informe de T-4.4, «Palancas que quedan»), réplicas al acercarse a ≈ 10,000 líneas, VM más grande. (El sondeo adaptativo dejó de ser palanca con el ADR-018.)
+
+**Una lista de estados fija que corre en cada lectura o escritura de una mesa se escribe en el SQL** (`en_fijos` y `no_en_fijos`, `app/services/listas_fijas.py`; sólo constantes del código) cuando, como parámetros, el plan genérico la empeora o le quita un índice parcial; si no, se anota en `SE_QUEDAN` con su motivo (o en `FUERA_DE_LA_MESA`, si no corre en la mesa), y `tests/unit/test_listas_fijas.py`, que recorre todo `app/`, falla mientras falte (T-4.93: con 300 comensales en la base y la tabla de las dudas vacía y nunca analizada, leer una mesa costaba 312 ms de mediana y no 33, en local, con ocho lecturas a la vez y sin memoria de estados; [`perf/2026-12-25-plan-con-la-base-chica.md`](perf/2026-12-25-plan-con-la-base-chica.md)).
 
 ---
 
