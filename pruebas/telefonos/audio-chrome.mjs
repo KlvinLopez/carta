@@ -58,6 +58,11 @@ export async function escucharAudio(telefono) {
   };
   return {
     sucesos,
+    /** Cuándo pidió la página cada campana desde `desde` (sus dos tonos nacen juntos). */
+    pedidas(desde) {
+      const tonos = sucesos.filter((s) => s.t >= desde && s.nodo === 'Oscillator').map((s) => s.t);
+      return tonos.filter((t, i) => i === 0 || t - tonos[i - 1] >= 600);
+    },
     /** En una línea: los tonos pedidos desde `desde`; el estado y el reloj de cada audio ahora; y los `resume()` de la página. */
     async resumen(desde) {
       const tonos = sucesos.filter((s) => s.t >= desde && s.nodo === 'Oscillator').length;

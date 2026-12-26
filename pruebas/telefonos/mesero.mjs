@@ -153,7 +153,11 @@ try {
       vio.push(await vigia.tardo(COMANDA, en - 500));
       await esperar(1500);
       const campanas = oido?.entre(en - 500) ?? [];
-      if (oido) oyo.push(campanas.length === 1 ? Math.max(0, campanas[0].t - en) : null);
+      // Que suene una sola vez lo dice el grabador; en cuánto, la hora en que la página pidió el tono, porque lo grabado llega
+      // además con el retraso del emulador (unos 450 ms de mediana). Sin ese registro se mide hasta lo grabado, que es más duro.
+      const pedida = audio?.pedidas(en - 500)[0];
+      if (oido) oyo.push(campanas.length === 1 ? Math.max(0, (pedida ?? campanas[0].t) - en) : null);
+      if (pedida && campanas.length === 1) decir(`    el tono se pidió a los ${pedida - en} ms y se grabó ${campanas[0].t - pedida} ms después`);
       await decirAudio(en - 500);
       if (v === 1) await foto('comanda');
       await servir();
