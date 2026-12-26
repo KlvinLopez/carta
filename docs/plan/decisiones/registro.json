@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-26",
-  "actualizado_texto": "26 de diciembre de 2026: hay una pregunta nueva, de alérgenos y sin prisa: qué se borra de «¿Qué lleva?» cuando el dueño dice «No lo lleva» (B43). De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
+  "actualizado_texto": "26 de diciembre de 2026: no te queda ninguna pregunta por contestar. Con tu sí a B44, el arreglo del teléfono que se queda sin conexión entra en cuanto pasen sus pruebas. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
   "edicion": "2026-12-25-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -339,71 +339,6 @@
   ],
   "tarjetas": [
     {
-      "id": "B43", "seccion": "decidir", "grupo": "mesa",
-      "corto": "«No lo lleva»: ¿qué se borra de «¿Qué lleva?»?",
-      "titulo": "El dueño dice que la crema de kiwi no lleva lácteos: ¿borramos «crema de kiwi» de lo que escribió?",
-      "cuando": "Sin prisa: entra después de v0.3.0",
-      "escena": {
-        "titulo": "El postre de Doña Lupe",
-        "pasos": [
-          {
-            "a": "dueno",
-            "como": "Doña Lupe, dueña",
-            "t": "En «¿Qué lleva?» escribe «crema de kiwi, almendra». Su crema no lleva leche."
-          },
-          {"a": "carta", "como": "Carta", "t": "Lee «crema» y marca Lácteos."},
-          {"a": "dueno", "como": "Doña Lupe, dueña", "t": "Toca «No lo lleva»."},
-          {
-            "a": "carta",
-            "como": "Carta",
-            "t": "Con la regla de hoy borra «crema de kiwi» entera. Quien es alérgico al kiwi ya no lo lee.",
-            "tipo": "alerta"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "telefonos",
-          "titulo": "El renglón del postre, después de tocar «No lo lleva»",
-          "items": [
-            {
-              "quien": "dueno",
-              "titulo": "La regla de hoy",
-              "nota": "Se fue el kiwi, y nadie dijo que no llevara kiwi",
-              "tarjetas": [{"t": "¿Qué lleva?", "d": "almendra", "color": "rojo"}]
-            },
-            {
-              "quien": "dueno",
-              "titulo": "Lo que propongo",
-              "nota": "Se queda lo que escribió, y Carta no vuelve a preguntar",
-              "tarjetas": [{"t": "¿Qué lleva?", "d": "crema de kiwi, almendra", "color": "verde"}]
-            }
-          ]
-        }
-      ],
-      "problema": [
-        "Con la regla de hoy, el dueño tampoco puede escribir «queso vegano»: al contestar que no lleva lácteos, se borra.",
-        "Si la cosa es sólo la palabra, se borra en las dos opciones: dice que no lleva soya y «soya» sale de «almendra, soya»."
-      ],
-      "relacion": ["E1"],
-      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md, regla 7; revisión de T-4.82 (26 de diciembre de 2026), que probó «crema de kiwi, almendra», «queso vegano, nuez de la India» y «kiwi & soya»",
-      "opciones": [
-        {
-          "t": "La deja escrita. Sólo borra lo que es exactamente la palabra, como «soya»",
-          "rec": true,
-          "efectos": [
-            "Nada de lo que el dueño escribió desaparece sin que él lo quite.",
-            "Sale algún aviso de más: quien filtra Lácteos lee «Dice \"crema\": pregunta», aunque el dueño ya contestó. Su respuesta no se le enseña al comensal, como ya aprobaste. Si el dueño no quiere el aviso, cambia la frase."
-          ]
-        },
-        {
-          "t": "La borra entera, como hoy",
-          "efectos": ["El renglón queda más limpio.", "Puede desaparecer otro alérgeno que venía en la misma frase."]
-        },
-        {"t": "Otra (escríbela)", "otra": true}
-      ]
-    },
-    {
       "id": "B42", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "El teléfono que se quedó sin conexión y no lo sabe",
       "titulo": "Si la conexión se queda callada, el teléfono la da por caída a los 40 segundos",
@@ -458,6 +393,76 @@
       "tu_respuesta": "Dale (a la pregunta «¿Apruebas B41 y B42 como te las recomiendo?»).",
       "decision": "A los 40 segundos sin ninguna señal, el teléfono deja de fiarse de esa conexión, vuelve a preguntar y, si no puede, lo dice. Vale para el comensal, el personal y el dueño. Va antes del piloto y no detiene la v0.3.0.",
       "quien": "La segunda maestra, con T-4.89. Ya está en marcha.",
+      "tu_parte": "Nada."
+    },
+    {
+      "id": "B44", "seccion": "por_hacer", "grupo": "mesa",
+      "corto": "El teléfono que se queda sin conexión: dos detalles",
+      "titulo": "El teléfono sigue intentando hasta que de verdad vuelve la conexión",
+      "cuando": "Antes del piloto",
+      "escena": {
+        "titulo": "El wifi malo de La Ceiba",
+        "pasos": [
+          {
+            "a": "comensal",
+            "como": "Ana, que ya pagó",
+            "t": "El wifi se queda sin internet un rato mientras ve su cuenta. Su teléfono dice: «Perdimos la conexión un momento. Seguimos intentando.»"
+          },
+          {
+            "a": "carta",
+            "como": "Carta, con la regla de antes",
+            "t": "Como Ana ya pagó, el teléfono no vuelve a preguntar. El letrero se queda ahí aunque el internet ya volvió.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "mesero",
+            "como": "Beto, mesero",
+            "t": "Su tableta perdió la conexión varias veces seguidas. Carta pregunta cada 5 segundos mientras consigue otra."
+          },
+          {
+            "a": "carta",
+            "como": "Carta, con la regla de antes",
+            "t": "La conexión nueva saluda y Carta deja de preguntar. Si ésa también se calla, la tableta tarda otros 40 segundos en notarlo, y así cada vez.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "El teléfono de Ana, cuando el internet ya volvió",
+          "items": [
+            {
+              "quien": "comensal",
+              "titulo": "Como estaba",
+              "nota": "El letrero dice que sigue intentando, y no es cierto",
+              "tarjetas": [
+                {
+                  "t": "Tu cuenta está pagada",
+                  "d": "Perdimos la conexión un momento. Seguimos intentando.",
+                  "color": "rojo"
+                }
+              ]
+            },
+            {
+              "quien": "comensal",
+              "titulo": "Como queda",
+              "nota": "Intenta hasta que una lectura contesta, y ahí se detiene",
+              "tarjetas": [{"t": "Tu cuenta está pagada", "d": "Sin letrero", "color": "verde"}]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "El arreglo que aprobaste en B42 está listo y probado: si la conexión se calla, el personal ve la comanda nueva a los 38 segundos. Sin el arreglo, no la vio en los 62 que duró la prueba.",
+        "Al probarlo salieron estos dos casos, que la regla escrita no cubría. El código nuevo ya los resuelve.",
+        "Un caso sale peor, y no dependía de esta respuesta: si se cae la máquina de la base de datos, la mitad de los teléfonos se pone al día en 34 segundos; hoy, en 16. Tiene su propio arreglo, que entra antes del piloto."
+      ],
+      "relacion": ["B42"],
+      "fuente": "docs/plan/01_Alcance_v1.md, AC-40.5; docs/plan/perf/2026-12-25-linea-callada.md, en el PR 232 (medido en local; el caso de la base, una corrida de cada uno)",
+      "tu_respuesta": "Sí a las dos.",
+      "decision": "Con la cuenta pagada, el teléfono insiste sólo si su última lectura falló, y para en cuanto una le contesta. Y tras una conexión que se quedó callada, sigue preguntando hasta que la nueva manda algo más que el saludo.",
+      "quien": "La segunda maestra, con T-4.89. Entra en cuanto pasen sus pruebas.",
       "tu_parte": "Nada."
     },
     {
@@ -651,6 +656,60 @@
       "tu_respuesta": "«Alérgenos que evitas».",
       "decision": "El título deja de decir «Sin estos alérgenos», que prometía algo que Carta no sabe.",
       "quien": "La segunda maestra, con T-4.91, encima de lo que ya está escrito de los alérgenos (T-4.81 y T-4.84).",
+      "tu_parte": "Nada."
+    },
+    {
+      "id": "B43", "seccion": "por_hacer", "grupo": "mesa",
+      "corto": "«No lo lleva» no borra lo escrito",
+      "titulo": "«No lo lleva» no borra lo que el dueño escribió",
+      "cuando": "Después de la v0.3.0, antes del piloto",
+      "escena": {
+        "titulo": "El postre de Doña Lupe",
+        "pasos": [
+          {
+            "a": "dueno",
+            "como": "Doña Lupe, dueña",
+            "t": "En «¿Qué lleva?» escribe «crema de kiwi, almendra». Su crema no lleva leche."
+          },
+          {"a": "carta", "como": "Carta", "t": "Lee «crema» y marca Lácteos."},
+          {"a": "dueno", "como": "Doña Lupe, dueña", "t": "Toca «No lo lleva»."},
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "Con la regla de antes borraba «crema de kiwi» entera. Quien es alérgico al kiwi ya no lo lee.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "El renglón del postre, después de tocar «No lo lleva»",
+          "items": [
+            {
+              "quien": "dueno",
+              "titulo": "Como iba a ser",
+              "nota": "Se fue el kiwi, y nadie dijo que no llevara kiwi",
+              "tarjetas": [{"t": "¿Qué lleva?", "d": "almendra", "color": "rojo"}]
+            },
+            {
+              "quien": "dueno",
+              "titulo": "Como queda",
+              "nota": "Se queda lo que escribió, y Carta no vuelve a preguntar",
+              "tarjetas": [{"t": "¿Qué lleva?", "d": "crema de kiwi, almendra", "color": "verde"}]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "Con la regla de antes, el dueño tampoco podía escribir «queso vegano»: al contestar que no lleva lácteos, se borraba.",
+        "Si la cosa es sólo la palabra, sí se borra: dice que no lleva soya y «soya» sale de «almendra, soya»."
+      ],
+      "relacion": ["E1"],
+      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md, regla 7; revisión de T-4.82 (26 de diciembre de 2026), que probó «crema de kiwi, almendra», «queso vegano, nuez de la India» y «kiwi & soya»",
+      "tu_respuesta": "Dejarla escrita.",
+      "decision": "«Crema de kiwi» se queda en «¿Qué lleva?» y Carta no le vuelve a preguntar por ella al dueño. Sólo se borra lo que es exactamente la palabra, como «soya». Quien filtra Lácteos sigue leyendo «Dice \"crema\": pregunta».",
+      "quien": "La segunda maestra, con T-4.82.",
       "tu_parte": "Nada."
     },
     {
