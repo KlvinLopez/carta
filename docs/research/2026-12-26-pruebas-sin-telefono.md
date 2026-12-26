@@ -198,6 +198,22 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | cada `click` que llega a la página saca su petición | **No** | 19 de 20 |
 | [iPhone · control: veinte toques en una página que no es de Carta, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52023667276/job/160853928142) | al unirse a los 3 s de pedida la página, cuenta el primer toque | Sí | 10 de 10 |
 |  | al unirse a los 10 s de pedida la página, cuenta el primer toque | Sí | 10 de 10 |
+| [iPhone · el toque cuando el servidor está por cerrar la conexión](https://github.com/KlvinLopez/carta/actions/runs/52025107227/job/160858465848) | con la conexión 5.5 s sin uso, el toque entra | Sí | 10 de 10 (sin uso de 5.18 a 6.36 s) |
+|  | con la conexión 6 s sin uso, el toque entra | **No** | 7 de 10 (sin uso de 5.74 a 11.12 s) |
+|  | con la conexión 6.5 s sin uso, el toque entra | Sí | 10 de 10 (sin uso de 1.66 a 6.79 s) |
+|  | el toque que no entra dice «Sin conexión» | Sí | 3 de 3 |
+|  | y el segundo toque entra | Sí | 3 de 3 |
+| [iPhone · el toque cuando el servidor está por cerrar la conexión, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52025107227/job/160858465900) | con la conexión 5.5 s sin uso, el toque entra | Sí | 10 de 10 (sin uso de 5.34 a 5.61 s) |
+|  | con la conexión 6 s sin uso, el toque entra | **No** | 9 de 10 (sin uso de 5.87 a 6.16 s) |
+|  | con la conexión 6.5 s sin uso, el toque entra | Sí | 10 de 10 (sin uso de 6.26 a 6.73 s) |
+|  | el toque que no entra dice «Sin conexión» | Sí | 1 de 1 |
+|  | y el segundo toque entra | Sí | 1 de 1 |
+| [iPhone · lo mismo, sin cortar la conexión en 400 s](https://github.com/KlvinLopez/carta/actions/runs/52025107227/job/160858465882) | con la conexión 5.5 s sin uso, el toque entra | Sí | 10 de 10 (sin uso de 5.18 a 6.12 s) |
+|  | con la conexión 6 s sin uso, el toque entra | Sí | 10 de 10 (sin uso de 5.29 a 12.18 s) |
+|  | con la conexión 6.5 s sin uso, el toque entra | Sí | 10 de 10 (sin uso de 0.65 a 6.54 s) |
+| [iPhone · lo mismo, sin cortar la conexión en 400 s, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52025107227/job/160858465877) | con la conexión 5.5 s sin uso, el toque entra | Sí | 10 de 10 (sin uso de 4.93 a 6.00 s) |
+|  | con la conexión 6 s sin uso, el toque entra | Sí | 10 de 10 (sin uso de 5.76 a 6.23 s) |
+|  | con la conexión 6.5 s sin uso, el toque entra | Sí | 10 de 10 (sin uso de 6.20 a 6.78 s) |
 | [iPhone · el ícono del personal y «Usar este teléfono»](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586504) | sin autorizar se ve un código con su QR y ningún nombre | Sí | — |
 |  | en 10 segundos o menos | Sí | 3312 ms |
 |  | el ícono abre la entrada del personal | **No** | otra cosa: C Carta Escanea el QR de tu mesa para ver el menú y pedir con quienes te acompañan. Sin cuentas, sin instalar nada. |
@@ -407,6 +423,14 @@ El grabador del emulador oyó cada tono después de que la página lo pidió: me
 
 En la primera corrida de la vuelta de la v0.3.0 no se grabó ninguna de las cinco comandas, y sí las tres del regreso de la red. Esa corrida no llevaba el registro de tonos, así que no se sabe si falló la página o el emulador. No volvió a faltar en ninguna de las corridas de la tabla.
 
+### Un «Sin conexión» que era del servidor de prueba
+
+En dos trabajos, al tocar «Unirme a la mesa» salió «Sin conexión. Revisa tu señal e inténtalo de nuevo.» y la petición no llegó al servidor. El servidor de prueba cerraba las conexiones sin uso a los 6 s (el plazo de Node) y los dos toques cayeron justo ahí. Entre el teléfono y Cloudflare ese plazo es de 400 s ([límites de conexión](https://developers.cloudflare.com/fundamentals/reference/connection-limits/), consultada el 26 de diciembre de 2026).
+
+Se probó en los dos sentidos, en iOS 18 y en iOS 26: con el corte de 6 s volvió a salir, y con 400 s no salió ninguna vez (filas «el toque cuando el servidor está por cerrar la conexión» y «lo mismo, sin cortar» de la tabla «Lo que comprobó»). Cuando sale, el segundo toque entra sin hacer nada más. Desde entonces el servidor de prueba usa 400 s.
+
+No explica los toques que no hicieron nada sin ningún aviso.
+
 ### Cuánto tarda y cuánto cuesta
 
 <!-- tabla:minutos -->
@@ -419,7 +443,7 @@ En la primera corrida de la vuelta de la v0.3.0 no se grabó ninguna de las cinc
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.107 (aparte) | 12.1 | 3.7 | 1 |
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.107, en iOS 18 (aparte) | 10.5 | 2.9 | 1 |
 | iPhone · el teclado y las seis cifras, en iOS 18 | 9.3 | 2.6 | 2 |
-| iPhone · la nota | 17.5 | 9.1 | 9 |
+| iPhone · la nota | 17.5 | 9.1 | 10 |
 | iPhone · la nota, con el arreglo de T-4.97 (aparte) | 18.5 | 11.7 | 9 |
 | iPhone · la nota, con el arreglo de T-4.97, en iOS 18 (aparte) | 17.7 | 11.6 | 1 |
 | iPhone · la nota corregida con la red lenta, con el arreglo de T-4.97 (aparte) | 17.6 | 10.3 | 3 |
@@ -450,6 +474,10 @@ En la primera corrida de la vuelta de la v0.3.0 no se grabó ninguna de las cinc
 | iPhone · el toque en «Unirme a la mesa», veinte veces (aparte) | 13.3 | 4.3 | 1 |
 | iPhone · el toque en «Unirme a la mesa», veinte veces, en iOS 18 (aparte) | 9.2 | 4.0 | 1 |
 | iPhone · control: veinte toques en una página que no es de Carta, en iOS 18 (aparte) | 10.2 | 3.6 | 1 |
+| iPhone · el toque cuando el servidor está por cerrar la conexión (aparte) | 14.5 | 6.4 | 1 |
+| iPhone · el toque cuando el servidor está por cerrar la conexión, en iOS 18 (aparte) | 11.2 | 4.8 | 1 |
+| iPhone · lo mismo, sin cortar la conexión en 400 s (aparte) | 11.1 | 6.2 | 1 |
+| iPhone · lo mismo, sin cortar la conexión en 400 s, en iOS 18 (aparte) | 11.2 | 5.1 | 1 |
 | iPhone · el ícono del personal y «Usar este teléfono» | 15.9 | 6.3 | 6 |
 | iPhone · una mesa, y el mesero en un navegador | 12.4 | 5.3 | 8 |
 | iPhone · control: la mesa, sin avisos | 17.0 | 7.0 | 3 |
@@ -466,7 +494,7 @@ En la primera corrida de la vuelta de la v0.3.0 no se grabó ninguna de las cinc
 | Android · la nota | 5.8 | 3.0 | 11 |
 | Android · control: la nota, sin guardarla | 6.9 | 3.6 | 4 |
 | Android · el teléfono del mesero | 17.9 | 10.7 | 11 |
-| Android · el teléfono del mesero, otra vez (aparte) | 14.3 | 10.8 | 1 |
+| Android · el teléfono del mesero, otra vez (aparte) | 14.3 | 10.8 | 2 |
 | Android · cada comanda se ve y suena, emulador 1 de 8 (aparte) | 4.3 | 1.1 | 1 |
 | Android · cada comanda se ve y suena, emulador 2 de 8 (aparte) | 3.6 | 1.1 | 1 |
 | Android · cada comanda se ve y suena, emulador 3 de 8 (aparte) | 3.4 | 1.0 | 1 |

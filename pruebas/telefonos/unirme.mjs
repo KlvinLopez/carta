@@ -7,9 +7,9 @@
  * `PASOS=pagina` es el control: lo mismo contra una página que no es de Carta y sólo tiene un botón, en el mismo sitio. Si
  * también ahí se pierden toques, es el simulador.
  *
- * `PASOS=corte` toca con la conexión 5.5, 6 y 6.5 s sin uso, alrededor de cuando el servidor de prueba la cierra: una vez
- * salió «Sin conexión» justo ahí y el `POST` no llegó. `PASOS=corte,largo` es lo mismo sin ese corte (400 s, los de
- * Cloudflare). Si sale con uno y no con el otro, la causa es el corte.
+ * `PASOS=corte` toca con la conexión 5.5, 6 y 6.5 s sin uso, con el servidor de prueba cerrándola a los 6 (el plazo de
+ * Node): ahí salió «Sin conexión» sin que el `POST` llegara. `PASOS=corte,largo` es lo mismo con los 400 s de siempre. Sale
+ * con el primero y no con el segundo: era el corte.
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,7 +18,7 @@ import { comun, decir, esperar, esperarA, levantar, SALIDA } from './entorno.mjs
 import { abrirTelefono, pasosDe, tocarUnirme } from './telefono.mjs';
 
 const CORTE = (process.env.PASOS ?? '').includes('corte');
-if ((process.env.PASOS ?? '').includes('largo')) process.env.CORTE_OCIOSO_S = '400';
+if (CORTE && !process.env.PASOS.includes('largo')) process.env.CORTE_OCIOSO_S = '5';
 const VUELTAS = Number(process.env.VUELTAS ?? (CORTE ? '30' : '20'));
 /** Segundos desde que se pidió la página; con `corte`, desde que terminó la última petición. */
 const ESPERAS = CORTE ? [5.5, 6, 6.5] : [3, 10];

@@ -359,6 +359,17 @@
   ]
  },
  {
+  "id": "ios-nota",
+  "que": "iPhone · la nota",
+  "aparte": false,
+  "corta": true,
+  "sha": "88f40a7a",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52025107227/job/160858465859",
+  "minutos": 9,
+  "guion_s": 139,
+  "comprobaciones": []
+ },
+ {
   "id": "ios-nota-arreglada",
   "que": "iPhone · la nota, con el arreglo de T-4.97",
   "aparte": true,
@@ -3298,6 +3309,17 @@
   ]
  },
  {
+  "id": "ios-unirme-ajena",
+  "que": "iPhone · control: veinte toques en una página que no es de Carta",
+  "aparte": true,
+  "corta": false,
+  "sha": "1f2578fc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52023667276/job/160853928191",
+  "minutos": 12.7,
+  "guion_s": 242,
+  "comprobaciones": []
+ },
+ {
   "id": "ios-unirme-ajena-18",
   "que": "iPhone · control: veinte toques en una página que no es de Carta, en iOS 18",
   "aparte": true,
@@ -3316,6 +3338,134 @@
     "nombre": "al unirse a los 10 s de pedida la página, cuenta el primer toque",
     "bien": true,
     "detalle": "10 de 10"
+   }
+  ]
+ },
+ {
+  "id": "ios-corte",
+  "que": "iPhone · el toque cuando el servidor está por cerrar la conexión",
+  "aparte": true,
+  "corta": false,
+  "sha": "88f40a7a",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52025107227/job/160858465848",
+  "minutos": 14.5,
+  "guion_s": 386,
+  "comprobaciones": [
+   {
+    "nombre": "con la conexión 5.5 s sin uso, el toque entra",
+    "bien": true,
+    "detalle": "10 de 10 (sin uso de 5.18 a 6.36 s)"
+   },
+   {
+    "nombre": "con la conexión 6 s sin uso, el toque entra",
+    "bien": false,
+    "detalle": "7 de 10 (sin uso de 5.74 a 11.12 s)"
+   },
+   {
+    "nombre": "con la conexión 6.5 s sin uso, el toque entra",
+    "bien": true,
+    "detalle": "10 de 10 (sin uso de 1.66 a 6.79 s)"
+   },
+   {
+    "nombre": "el toque que no entra dice «Sin conexión»",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "y el segundo toque entra",
+    "bien": true,
+    "detalle": "3 de 3"
+   }
+  ]
+ },
+ {
+  "id": "ios-corte-18",
+  "que": "iPhone · el toque cuando el servidor está por cerrar la conexión, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "88f40a7a",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52025107227/job/160858465900",
+  "minutos": 11.2,
+  "guion_s": 289,
+  "comprobaciones": [
+   {
+    "nombre": "con la conexión 5.5 s sin uso, el toque entra",
+    "bien": true,
+    "detalle": "10 de 10 (sin uso de 5.34 a 5.61 s)"
+   },
+   {
+    "nombre": "con la conexión 6 s sin uso, el toque entra",
+    "bien": false,
+    "detalle": "9 de 10 (sin uso de 5.87 a 6.16 s)"
+   },
+   {
+    "nombre": "con la conexión 6.5 s sin uso, el toque entra",
+    "bien": true,
+    "detalle": "10 de 10 (sin uso de 6.26 a 6.73 s)"
+   },
+   {
+    "nombre": "el toque que no entra dice «Sin conexión»",
+    "bien": true,
+    "detalle": "1 de 1"
+   },
+   {
+    "nombre": "y el segundo toque entra",
+    "bien": true,
+    "detalle": "1 de 1"
+   }
+  ]
+ },
+ {
+  "id": "ios-corte-largo",
+  "que": "iPhone · lo mismo, sin cortar la conexión en 400 s",
+  "aparte": true,
+  "corta": false,
+  "sha": "88f40a7a",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52025107227/job/160858465882",
+  "minutos": 11.1,
+  "guion_s": 374,
+  "comprobaciones": [
+   {
+    "nombre": "con la conexión 5.5 s sin uso, el toque entra",
+    "bien": true,
+    "detalle": "10 de 10 (sin uso de 5.18 a 6.12 s)"
+   },
+   {
+    "nombre": "con la conexión 6 s sin uso, el toque entra",
+    "bien": true,
+    "detalle": "10 de 10 (sin uso de 5.29 a 12.18 s)"
+   },
+   {
+    "nombre": "con la conexión 6.5 s sin uso, el toque entra",
+    "bien": true,
+    "detalle": "10 de 10 (sin uso de 0.65 a 6.54 s)"
+   }
+  ]
+ },
+ {
+  "id": "ios-corte-largo-18",
+  "que": "iPhone · lo mismo, sin cortar la conexión en 400 s, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "88f40a7a",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52025107227/job/160858465877",
+  "minutos": 11.2,
+  "guion_s": 307,
+  "comprobaciones": [
+   {
+    "nombre": "con la conexión 5.5 s sin uso, el toque entra",
+    "bien": true,
+    "detalle": "10 de 10 (sin uso de 4.93 a 6.00 s)"
+   },
+   {
+    "nombre": "con la conexión 6 s sin uso, el toque entra",
+    "bien": true,
+    "detalle": "10 de 10 (sin uso de 5.76 a 6.23 s)"
+   },
+   {
+    "nombre": "con la conexión 6.5 s sin uso, el toque entra",
+    "bien": true,
+    "detalle": "10 de 10 (sin uso de 6.20 a 6.78 s)"
    }
   ]
  },
@@ -6158,6 +6308,17 @@
     "sinHora": false
    }
   ]
+ },
+ {
+  "id": "android-mesero-bis",
+  "que": "Android · el teléfono del mesero, otra vez",
+  "aparte": true,
+  "corta": false,
+  "sha": "1f2578fc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52023667276/job/160853661103",
+  "minutos": 13.8,
+  "guion_s": 642,
+  "comprobaciones": []
  },
  {
   "id": "android-campana-1",
