@@ -12,11 +12,13 @@ RAIZ=$(cd "$AQUI/../../../.." && pwd)
 MANIFIESTO=$1
 TMP=$2
 ANTES=2ff184b
+AHORA=5137df1 # la tarea sobre ese mismo `master`: entre los dos sólo cambia T-4.94
 POR_VIAJE=616199c # la primera versión de la tarea: un temporizador por cada viaje a la base
 cd "$RAIZ"
 export ENTORNO=desarrollo PYTHONPATH="$RAIZ" MARGENES="$TMP/margenes"
-mkdir -p "$TMP/antes" "$TMP/por-viaje" "$MARGENES"
+mkdir -p "$TMP/antes" "$TMP/ahora" "$TMP/por-viaje" "$MARGENES"
 git archive "$ANTES" app | tar -x -C "$TMP/antes"
+git archive "$AHORA" app | tar -x -C "$TMP/ahora"
 git archive "$POR_VIAJE" app | tar -x -C "$TMP/por-viaje"
 if [ -n "${SOLO:-}" ]; then
   grep -vE "\"etiqueta\": *\"($(echo $SOLO | tr ' ' '|'))\"" "$AQUI/salidas/carga.jsonl" > "$TMP/carga.jsonl" || true
@@ -69,19 +71,19 @@ PY
 }
 
 corrida antes-1 "$TMP/antes" app.main:app 0
-corrida ahora-1 "$RAIZ" app.main:app 0
+corrida ahora-1 "$TMP/ahora" app.main:app 0
 corrida antes-2 "$TMP/antes" app.main:app 0
-corrida ahora-2 "$RAIZ" app.main:app 0
+corrida ahora-2 "$TMP/ahora" app.main:app 0
 corrida margen "$AQUI" medida:app 0
 corrida margen-a-tope "$AQUI" medida:app 8
 # A tope, sin el medidor y alternados: tres de cada uno.
 corrida antes-a-tope-1 "$TMP/antes" app.main:app 8
 corrida por-viaje-a-tope-1 "$TMP/por-viaje" app.main:app 8
-corrida ahora-a-tope-1 "$RAIZ" app.main:app 8
-corrida ahora-a-tope-2 "$RAIZ" app.main:app 8
+corrida ahora-a-tope-1 "$TMP/ahora" app.main:app 8
+corrida ahora-a-tope-2 "$TMP/ahora" app.main:app 8
 corrida antes-a-tope-2 "$TMP/antes" app.main:app 8
 corrida por-viaje-a-tope-2 "$TMP/por-viaje" app.main:app 8
 corrida por-viaje-a-tope-3 "$TMP/por-viaje" app.main:app 8
-corrida ahora-a-tope-3 "$RAIZ" app.main:app 8
+corrida ahora-a-tope-3 "$TMP/ahora" app.main:app 8
 corrida antes-a-tope-3 "$TMP/antes" app.main:app 8
 cp "$TMP/carga.jsonl" "$AQUI/salidas/carga.jsonl"

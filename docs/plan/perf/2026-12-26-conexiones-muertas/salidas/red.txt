@@ -1,0 +1,4 @@
+PASSED tests/red/test_red_que_se_traga_los_paquetes.py::test_guardada_en_el_pool
+PASSED tests/red/test_red_que_se_traga_los_paquetes.py::test_a_mitad_de_una_sentencia
+PASSED tests/red/test_red_que_se_traga_los_paquetes.py::test_al_confirmar_la_base_suelta_lo_que_tenia[con-candado]
+PASSED tests/red/test_red_que_se_traga_los_paquetes.py::test_al_confirmar_la_base_suelta_lo_que_tenia[ya-deshecha]

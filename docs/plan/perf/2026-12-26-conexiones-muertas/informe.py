@@ -381,8 +381,8 @@ def texto() -> str:
     registro = [cargas[e]["registro"] for e in ("ahora-1", "ahora-2", "margen", "margen-a-tope")]
     assert not any(sum(x.values()) for x in registro), "un plazo cortó algo legítimo: dilo"
     instante_a_tope = _margen(a_tope, "instante")["la_mas_larga_s"]
-    assert instante_a_tope > PLAZOS.instante_s, "ya no se pasa de su plazo: quita el párrafo"
     tabla_a_tope, veredicto = seccion_a_tope(cargas)
+    costo = _json("costo.json")["mediana_us"]
     antes, en_rojo = seccion_pruebas("antes")
     rotos, _ = seccion_pruebas("rotos")
     red = (SALIDAS / "red.txt").read_text(encoding="utf-8").splitlines()
@@ -473,11 +473,11 @@ A tope, con otros {a_tope["procesos_de_carga"]} procesos dando vueltas, la carga
 
 **Cuándo volver a mirar los {p.transaccion_quieta_s:g} s de una transacción callada:** si en staging o en el piloto alguna pasa de {p.transaccion_quieta_s / 2:g} s, o si se corta una sola sin que haya habido un corte de red. El registro lo dice con dos renglones: «una transacción pasó N s sin pedirle nada a la base», que sale desde los {p.transaccion_quieta_s / 2:g} s y no corta nada, y «la base cortó una transacción que llevaba N s sin pedirle nada».
 
-**A tope, lo que contesta al instante llegó a {instante_a_tope:.1f} s, más que su plazo de {p.instante_s:g}, y no se soltó ninguna conexión:** lo lento era el worker, que leía tarde una respuesta que ya había llegado. Para eso, al vencer un plazo se dan diez vueltas más del bucle antes de dar la conexión por muerta (`test_un_worker_atascado_no_mata_conexiones_sanas`; la que no contesta nunca se suelta igual, `test_un_worker_atascado_si_suelta_la_que_no_contesto_nunca`). En estas dos corridas y en las dos de la sección 7 no hubo ninguna conexión suelta ni ninguna sentencia cortada.
+**A tope, lo que contesta al instante llegó a {instante_a_tope:.1f} s de los {p.instante_s:g} de su plazo.** En otra corrida igual, con la primera versión de esta tarea, llegó a 2.4 s y tampoco se soltó ninguna conexión (`salidas/carga.jsonl` en `5137df1`). Lo lento no es la base sino el worker, que lee tarde una respuesta que ya había llegado. Para eso, al vencer un plazo se dan diez vueltas más del bucle antes de dar la conexión por muerta (`test_un_worker_atascado_no_mata_conexiones_sanas`; la que no contesta nunca se suelta igual, `test_un_worker_atascado_si_suelta_la_que_no_contesto_nunca`). En estas dos corridas y en las dos de la sección 7 no hubo ninguna conexión suelta ni ninguna sentencia cortada.
 
 ## 7. La carga normal no empeora
 
-`carga.mjs --escenario sabado`, 15 restaurantes, 240 s, alternando los dos servidores. Aquí van las dos corridas de cada uno porque se comparan por pares, y la diferencia entre dos iguales dice cuánto es ruido. En las secciones 2 y 3 la distancia es de varias veces, y va sólo la segunda, hecha con el código que se entrega.
+`carga.mjs --escenario sabado`, 15 restaurantes, 240 s, alternando los dos servidores; entre ellos sólo cambia esta tarea (`5137df1` sobre `2ff184b`). Aquí van las dos corridas de cada uno porque se comparan por pares, y la diferencia entre dos iguales dice cuánto es ruido. En las secciones 2 y 3 la distancia es de varias veces, y va sólo la segunda, hecha con el código que se entrega.
 
 {seccion_carga(cargas)}
 
@@ -491,7 +491,7 @@ A tope, con otros {a_tope["procesos_de_carga"]} procesos dando vueltas, la carga
 
 {seccion_costo()}
 
-Por eso hay una alarma por conexión: cada viaje sólo anota a qué hora vence.
+Por eso hay una alarma por conexión: cada viaje sólo anota a qué hora vence. Quedan {costo["entero"]["reloj"] - costo["master"]["reloj"]} µs más que con `master` por transacción.
 
 ## 8. El candado de la vigilancia de comandas
 
