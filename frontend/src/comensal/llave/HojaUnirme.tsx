@@ -79,7 +79,8 @@ export function HojaUnirme({ abierta, onCerrar, numeroMesa, aviso = null, onUnir
             {problema}
           </p>
         )}
-        <Boton ancho cargando={enCurso} disabled={!completa} onClick={() => void enviar()}>
+        {/* Con el teclado abierto se deja a la vista junto con las casillas (T-4.104). */}
+        <Boton ancho cargando={enCurso} disabled={!completa} onClick={() => void enviar()} data-junto-al-campo>
           Entrar a la mesa
         </Boton>
       </div>

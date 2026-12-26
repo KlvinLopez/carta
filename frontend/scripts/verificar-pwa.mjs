@@ -37,6 +37,15 @@
  *   j. (T-4.36) quien sólo escaneó, sin unirse, corta la red y recarga: ve el menú de la copia en /m/<código>, /menu y
  *      /platillo/<id>, y sólo por esa mesa; nada de lo que guarda el teléfono lleva el código. El primer menú va demorado
  *      2.5 s, para que el worker tome la página antes de que llegue: así la copia no puede depender del turno de 25 s.
+ *   t. (T-4.104, AC-42.6) con el teclado del teléfono abierto, en «Unirme» se ven enteras las seis casillas y «Entrar a
+ *      la mesa», con la frase de error y sin ella, y el botón entra al primer toque aunque el teclado baje antes del
+ *      `click`. **Los navegadores de escritorio no tienen teclado de pantalla:** la página sustituye `visualViewport` por
+ *      uno de mentira que sube con el foco en un campo de texto y baja, en el acto, al perderlo. Cuánto tapa un iPhone de
+ *      verdad, y su barra flotante, no lo dice este paso.
+ *   u. (T-4.107) con una hoja abierta, un dedo que arrastra en cualquier parte de ella (fondo, asa, encabezado, lista,
+ *      botón, espacio de abajo) no mueve el menú de atrás; al cerrar, el menú está donde estaba y vuelve a moverse. Toques
+ *      de verdad por CDP, así que **sólo en Chromium**; Safari lo mide T-4.100 en un iPhone simulado.
+ *      Y a 1280 px con la barra de desplazamiento a la vista, abrir una hoja no mueve la página de lado.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request as peticionHttp } from 'node:http';
@@ -56,7 +65,7 @@ const SOLO_F = process.argv.includes('--solo-f');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 76;
+const PASOS = 111;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -154,6 +163,78 @@ function anotarPeticiones(contexto) {
   return urls;
 }
 
+/**
+ * El teclado del teléfono, de mentira (corre en la página antes que la app). Sube un momento después de que un campo de
+ * texto tome el foco y baja **en el acto** al perderlo: el peor caso, porque ocurre dentro del `mousedown` de un toque.
+ */
+function tecladoDeMentira({ tapa, desplazada }) {
+  const vista = new EventTarget();
+  let arriba = false;
+  Object.defineProperties(vista, {
+    height: { get: () => (arriba ? window.innerHeight - tapa : window.innerHeight) },
+    offsetTop: { get: () => (arriba ? desplazada : 0) },
+    scale: { get: () => 1 },
+  });
+  Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => vista });
+  const esDeTexto = (e) => e instanceof HTMLTextAreaElement || (e instanceof HTMLInputElement && e.type === 'text');
+  const poner = (nuevo) => {
+    if (arriba === nuevo) return;
+    arriba = nuevo;
+    vista.dispatchEvent(new Event('resize'));
+  };
+  window.__teclado = { bajadoAntesDelClick: null, arriba: () => arriba };
+  document.addEventListener('focusin', (e) => void (esDeTexto(e.target) && setTimeout(() => poner(esDeTexto(document.activeElement)), 30)), true);
+  document.addEventListener('focusout', (e) => void (esDeTexto(e.target) && poner(false)), true);
+  window.addEventListener('click', () => void (window.__teclado.bajadoAntesDelClick = !arriba), true);
+}
+
+/**
+ * La hoja terminó de entrar y está en su sitio. No basta con que la animación diga `finished`: en la CI, WebKit con la
+ * máquina cargada dio por terminada la entrada con la hoja todavía 31 px abajo (nace a 40). Se mira también dónde está.
+ */
+const hojaQuieta = (pagina) =>
+  esperarA(() =>
+    pagina.evaluate(() => {
+      const enMarcha = document.getAnimations().some((a) => a.playState !== 'finished' && a.effect.getComputedTiming().iterations !== Infinity);
+      const enSuSitio = [...document.querySelectorAll('[role="dialog"]')].every((hoja) => {
+        const { transform } = getComputedStyle(hoja);
+        return transform === 'none' || new DOMMatrix(transform).isIdentity;
+      });
+      return !enMarcha && enSuSitio;
+    }),
+  );
+
+/** Las casillas y el botón: ¿enteros dentro de lo que se ve, sin que la hoja ni su contenido los recorten? */
+const medirUnirme = (pagina) =>
+  pagina.evaluate(() => {
+    const vista = window.visualViewport;
+    const dialogo = document.querySelector('[role="dialog"]');
+    const campo = dialogo.querySelector('input[inputmode="numeric"]');
+    const boton = [...dialogo.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Entrar a la mesa');
+    const casillas = [...campo.parentElement.querySelectorAll('span[aria-hidden="true"]')];
+    // Lo que de verdad se ve: lo visible de la página, recortado por cada caja que desplaza por encima del campo.
+    let techo = vista.offsetTop;
+    let suelo = vista.offsetTop + vista.height;
+    for (let caja = campo.parentElement; caja && caja !== document.body; caja = caja.parentElement) {
+      if (getComputedStyle(caja).overflowY === 'visible') continue;
+      const r = caja.getBoundingClientRect();
+      techo = Math.max(techo, r.top);
+      suelo = Math.min(suelo, r.bottom);
+    }
+    const piezas = [...casillas, boton].map((e) => e.getBoundingClientRect());
+    const fuera = piezas.filter((r) => r.top < techo - 0.5 || r.bottom > suelo + 0.5).length;
+    const b = boton.getBoundingClientRect();
+    return {
+      casillas: casillas.length,
+      fuera,
+      abierto: window.__teclado.arriba(),
+      conFoco: document.activeElement === campo,
+      sobreElTeclado: dialogo.getBoundingClientRect().bottom <= vista.offsetTop + vista.height + 0.5,
+      centro: { x: b.x + b.width / 2, y: b.y + b.height / 2 },
+      detalle: `visible ${Math.round(techo)}–${Math.round(suelo)}, casillas ${Math.round(piezas[0].top)}–${Math.round(piezas[0].bottom)}, botón ${Math.round(b.top)}–${Math.round(b.bottom)}, hoja hasta ${Math.round(dialogo.getBoundingClientRect().bottom)} de ${Math.round(vista.offsetTop + vista.height)}, teclado ${window.__teclado.arriba() ? 'arriba' : 'abajo'}`,
+    };
+  });
+
 /** g. Lo que Chromium dice que impide instalar la app (CDP, con un perfil de verdad). */
 async function instalabilidad() {
   const perfil = mkdtempSync(join(tmpdir(), 'pwa-perfil-'));
@@ -187,6 +268,141 @@ async function main() {
 
   try {
   const pasoF = async () => {
+    // ── u. detrás de una hoja el menú no se mueve (T-4.107) ──────────────────
+    decir('u. con una hoja abierta, un dedo en cualquier parte de ella no mueve el menú de atrás');
+    {
+      // Dos teléfonos: uno donde la hoja de filtros se desplaza y otro donde cabe entera (ahí nada más detiene el dedo).
+      const tamanos = [
+        { nombre: '375×548', viewport: { width: 375, height: 548 } },
+        { nombre: '412×915', viewport: { width: 412, height: 915 } },
+      ];
+      const sitios = ['el fondo oscuro', 'el asa', 'el encabezado', 'la lista', 'un botón', 'el espacio de abajo'];
+      const nombres = (t) => [
+        `${t.nombre}: sin hoja el dedo mueve el menú`,
+        ...sitios.map((sitio) => `${t.nombre}: desde ${sitio} el menú no se mueve`),
+        `${t.nombre}: al cerrar, el menú está donde estaba`,
+        `${t.nombre}: y vuelve a moverse con el dedo`,
+      ];
+      for (const t of tamanos) {
+        if (WEBKIT) {
+          for (const paso of nombres(t)) saltar(`u. ${paso}`, 'arrastrar con el dedo sólo se puede por el protocolo de depuración de Chromium (CDP); en Safari lo mide T-4.100 en un iPhone simulado');
+          continue;
+        }
+        const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: t.viewport, isMobile: true, hasTouch: true, locale: 'es-MX', serviceWorkers: 'block' });
+        try {
+          const p = await contexto.newPage();
+          await p.goto(`${ORIGEN}/m/${codigo}`, { waitUntil: 'load' });
+          await p.getByRole('button', { name: 'Filtros', exact: true }).waitFor({ timeout: 20_000 });
+          const cdp = await contexto.newCDPSession(p);
+          const arriba = () => p.evaluate(() => Math.round(window.scrollY));
+          const arrastrar = async (x, y, cuanto) => {
+            const dedo = (type, hasta) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: hasta === null ? [] : [{ x, y: hasta }] });
+            await dedo('touchStart', y);
+            for (let i = 1; i <= 8; i++) {
+              await dedo('touchMove', y + (cuanto * i) / 8);
+              await espera(16);
+            }
+            // Quieto antes de levantarse: sin inercia, lo que mida el siguiente gesto es sólo suyo.
+            await espera(100);
+            await dedo('touchMove', y + cuanto);
+            await dedo('touchEnd', null);
+            await espera(400);
+          };
+          const si = nombres(t);
+          await p.evaluate(() => window.scrollTo({ top: 400, behavior: 'instant' }));
+          await arrastrar(t.viewport.width / 2, t.viewport.height - 100, -150);
+          comprobar(si[0], (await arriba()) > 450, `scrollY ${await arriba()}`);
+          // Bajada, pero con «Filtros» a la vista: si el clic tuviera que desplazar la página, no se sabría dónde estaba.
+          const filtros = p.getByRole('button', { name: 'Filtros', exact: true });
+          await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+          const alto = (await filtros.boundingBox()).y;
+          await p.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), Math.max(0, Math.round(alto - 40)));
+          await filtros.click();
+          const hoja = p.getByRole('dialog');
+          await hojaQuieta(p);
+          const puesto = await arriba();
+          const caja = await hoja.boundingBox();
+          const lista = await hoja.evaluate((e) => e.lastElementChild.getBoundingClientRect().toJSON());
+          const boton = await hoja.getByRole('button', { name: /^Ver \d+ platillos?$/ }).boundingBox();
+          const medio = caja.x + caja.width / 2;
+          const puntos = [
+            [medio, caja.y / 2],
+            [medio, caja.y + 10],
+            [caja.x + 60, caja.y + 40],
+            [medio, lista.top + lista.height / 2],
+            [medio, boton.y + boton.height / 2],
+            [medio, caja.y + caja.height - 10],
+          ];
+          for (const [i, [x, y]] of puntos.entries()) {
+            const movido = [];
+            for (const cuanto of [-150, 150]) {
+              const antes = await arriba();
+              await arrastrar(x, y, cuanto);
+              movido.push((await arriba()) - antes);
+              await p.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), puesto);
+            }
+            comprobar(si[1 + i], movido.every((n) => n === 0), `el menú se movió ${movido.join(' y ')}`);
+          }
+          let n = 1 + sitios.length;
+          await p.keyboard.press('Escape');
+          await hoja.waitFor({ state: 'hidden' });
+          comprobar(si[n++], (await arriba()) === puesto, `scrollY ${await arriba()}, era ${puesto}`);
+          await arrastrar(t.viewport.width / 2, t.viewport.height - 100, -150);
+          comprobar(si[n], (await arriba()) > puesto + 50, `scrollY ${await arriba()}, era ${puesto}`);
+        } finally {
+          await contexto.close();
+        }
+      }
+    }
+
+    // La barra de una computadora (Windows) ocupa sitio: esconderla al abrir una hoja no puede mover la página.
+    {
+      const nombre = '1280 px con la barra a la vista: abrir y cerrar una hoja no mueve la página ni un instante, el fondo la cubre entera y el foco vuelve';
+      if (WEBKIT) saltar(`u. ${nombre}`, 'el Chromium de estos guiones es el único que se puede arrancar con las barras a la vista (`--hide-scrollbars`)');
+      else {
+        const conBarra = await abrirNavegador({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+        try {
+          const contexto = await conBarra.newContext({ reducedMotion: 'reduce', viewport: { width: 1280, height: 720 }, locale: 'es-MX', serviceWorkers: 'block' });
+          const p = await contexto.newPage();
+          await p.goto(`${ORIGEN}/m/${codigo}`, { waitUntil: 'load' });
+          const filtros = p.getByRole('button', { name: 'Filtros', exact: true });
+          await filtros.waitFor({ timeout: 20_000 });
+          const barra = await p.evaluate(() => window.innerWidth - document.documentElement.clientWidth);
+          // Dónde está «Filtros» desde el toque, sin saltarse un instante: con movimiento reducido el hueco de la barra
+          // tardaba 1 ms en salir y se pintaba un cuadro corrido de lado. Mirar sólo al final lo veía una vez de cada varias.
+          const recorrido = (que) =>
+            filtros.evaluate(async (boton, que) => {
+              const sitios = [boton.getBoundingClientRect().x];
+              const anotar = () => {
+                const { x } = boton.getBoundingClientRect();
+                if (x !== sitios.at(-1)) sitios.push(x);
+              };
+              if (que === 'abrir') {
+                boton.focus(); // un `click()` no enfoca, y la hoja devuelve el foco a lo que lo tenía
+                boton.click();
+              } else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+              for (let i = 0; i < 40; i++) {
+                await new Promise((sigue) => setTimeout(sigue, 0));
+                anotar();
+              }
+              await new Promise((sigue) => requestAnimationFrame(() => requestAnimationFrame(sigue)));
+              anotar();
+              return sitios;
+            }, que);
+          const alAbrir = await recorrido('abrir');
+          await p.getByRole('dialog').waitFor();
+          const fondo = (await p.getByTestId('fondo-hoja').boundingBox()).width;
+          const alCerrar = await recorrido('cerrar');
+          const cerro = (await p.getByRole('dialog').count()) === 0;
+          // La página se suelta antes de devolver el foco: a algo `inert` no se le puede dar y caería en `body`.
+          const conFoco = await filtros.evaluate((boton) => document.activeElement === boton);
+          comprobar(nombre, barra > 0 && alAbrir.length === 1 && alCerrar.length === 1 && cerro && conFoco && fondo === 1280, `barra ${barra}, x al abrir ${alAbrir.join(' → ')}, al cerrar ${alCerrar.join(' → ')}, cerró ${cerro}, el foco volvió ${conFoco}, fondo ${fondo}`);
+        } finally {
+          await conBarra.close();
+        }
+      }
+    }
+
     // ── f. un platillo agotado se ve en ≤ 60 s ──────────────────────────────
     decir('f. un platillo agotado se ve en ≤ 60 s, sin recargar');
     // Se elige un platillo disponible y se busca por su nombre completo: ningún otro platillo (agotado o no) casa con esa búsqueda.
@@ -556,6 +772,60 @@ async function main() {
         comprobar('con la carga normal la ayuda no existe ni a los 13 s', (await p.locator('.arranque-ayuda').count()) === 0 && !(await p.getByRole('link', { name: 'Volver a intentar' }).isVisible().catch(() => false)));
       } finally {
         await normal.close();
+      }
+    }
+
+    // ── t. el teclado no tapa «Unirme» (T-4.104, AC-42.6) ───────────────────
+    decir('t. con el teclado abierto, «Unirme» deja ver las casillas y el botón (visualViewport de mentira: aquí no hay teclado)');
+    {
+      // `viewport` es la página, `tapa` lo que el teclado y las barras quitan de lo visible y `desplazada` el `offsetTop`.
+      // iOS 26 y Android, medidos en simulador (T-4.100); los dos de 375 de ancho son supuestos, el segundo apretado. Uno
+      // corre sin movimiento reducido: recolocar y medir se comportan distinto.
+      const telefonos = [
+        { nombre: '375×667', viewport: { width: 375, height: 667 }, tapa: 310 },
+        { nombre: 'iPhone SE apretado', viewport: { width: 375, height: 548 }, tapa: 288 },
+        { nombre: 'iPhone 17, iOS 26', viewport: { width: 402, height: 714 }, tapa: 310, movimiento: 'no-preference' },
+        { nombre: 'Android', viewport: { width: 412, height: 783 }, tapa: 316, desplazada: 316 },
+      ].map((t, i) => ({ movimiento: 'reduce', desplazada: 0, ...t, mesa: servidor.mesas()[4 + i] }));
+      for (const t of telefonos) {
+        const contexto = await navegador.newContext({ reducedMotion: t.movimiento, viewport: t.viewport, hasTouch: true, locale: 'es-MX', serviceWorkers: 'block' });
+        try {
+          await contexto.addInitScript(tecladoDeMentira, { tapa: t.tapa, desplazada: t.desplazada });
+          const p = await contexto.newPage();
+          await p.goto(`${ORIGEN}/m/${t.mesa.codigo}`, { waitUntil: 'load' });
+          await p.getByRole('button', { name: /^Unirme a la mesa \d+$/ }).click({ timeout: 20_000 });
+          const hoja = p.getByRole('dialog');
+          const campo = hoja.getByLabel('Las seis cifras de la entrada');
+          const { cifras } = await personal.darEntrada(t.mesa.numero);
+          const seVe = async (cuando) => {
+            await esperarA(async () => (await medirUnirme(p)).abierto);
+            // La hoja entra con un resorte que la mueve hacia arriba: sin movimiento reducido se mide cuando terminó.
+            await hojaQuieta(p);
+            await espera(100);
+            const m = await medirUnirme(p);
+            comprobar(`${t.nombre} ${cuando}: seis casillas y «Entrar a la mesa» enteros sobre el teclado`, m.abierto && m.sobreElTeclado && m.casillas === 6 && m.fuera === 0, m.detalle);
+            return m;
+          };
+          await seVe('al abrir');
+          // Unas cifras que no son: sale la frase de error y la hoja crece.
+          await campo.fill(cifras === '000000' ? '111111' : '000000');
+          await hoja.getByRole('button', { name: 'Entrar a la mesa' }).click();
+          await hoja.getByRole('alert').waitFor({ timeout: 10_000 });
+          await campo.focus();
+          await seVe('con la frase de error');
+          await campo.pressSequentially(cifras);
+          const antes = await seVe('con las seis cifras escritas');
+          await p.touchscreen.tap(antes.centro.x, antes.centro.y);
+          const entro = await hoja.waitFor({ state: 'hidden', timeout: 10_000 }).then(() => true, () => false);
+          const bajo = await p.evaluate(() => window.__teclado.bajadoAntesDelClick);
+          comprobar(
+            `${t.nombre}: el primer toque entra, con el teclado abierto y aunque baje antes del \`click\``,
+            antes.conFoco && bajo === true && entro && comensalesDe(t.mesa) === 1,
+            `foco ${antes.conFoco}, teclado abajo antes del click ${bajo}, entró ${entro}, comensales ${comensalesDe(t.mesa)}`,
+          );
+        } finally {
+          await contexto.close();
+        }
       }
     }
 

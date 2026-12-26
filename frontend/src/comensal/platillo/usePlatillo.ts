@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ErrorApi } from '../../compartido/http';
 import { claseDeError, type ClaseError } from '../entrada/errores';
 import type { PlatilloPublico } from '../menu/servicioMenu';
+import { esPasajero, useReintentoSolo } from '../menu/useReintentoSolo';
 import { ID_PLATILLO, type PlatilloDetalle, type ServicioPlatillo } from './servicioPlatillo';
 
 export type EstadoPlatillo =
@@ -26,18 +27,26 @@ export interface OpcionesPlatillo {
   enMemoria?: (PlatilloPublico & { categoria_nombre?: string | null }) | null;
 }
 
+type Respuesta =
+  | { tipo: 'detalle'; detalle: PlatilloDetalle }
+  | { tipo: 'no_existe' }
+  | { tipo: 'fallo'; clase: ClaseError; reintentarEn: number | null; pasajero: boolean };
+
+function deFallo(error: unknown): Respuesta {
+  if (error instanceof ErrorApi && error.estado === 404) return { tipo: 'no_existe' };
+  return { tipo: 'fallo', clase: claseDeError(error), reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null, pasajero: esPasajero(error) };
+}
+
 /**
  * El detalle de un platillo. Con el platillo en memoria se pinta de inmediato y el servidor sólo lo
  * completa o lo corrige; sin él (enlace directo) hay un esqueleto. Un 404 es definitivo (nada de
- * «reintentar»); un fallo de red o un 429 con datos en memoria se avisa sin tapar el platillo, y la
- * petición se repite sola al volver la red o la pestaña.
+ * «reintentar»); un fallo de red o un 429 con datos en memoria se avisa sin tapar el platillo. Un fallo
+ * pasajero se vuelve a pedir solo y en silencio (`useReintentoSolo`, T-4.105).
  */
 export function usePlatillo({ id, servicio, enMemoria = null }: OpcionesPlatillo): { estado: EstadoPlatillo; reintentar: () => void } {
   const idValido = ID_PLATILLO.test(id);
   const [intento, setIntento] = useState(0);
-  const [respuesta, setRespuesta] = useState<
-    { tipo: 'detalle'; detalle: PlatilloDetalle } | { tipo: 'no_existe' } | { tipo: 'fallo'; clase: ClaseError; reintentarEn: number | null } | null
-  >(null);
+  const [respuesta, setRespuesta] = useState<Respuesta | null>(null);
 
   useEffect(() => {
     if (!idValido) return;
@@ -49,9 +58,7 @@ export function usePlatillo({ id, servicio, enMemoria = null }: OpcionesPlatillo
         setRespuesta({ tipo: 'detalle', detalle });
       },
       (error: unknown) => {
-        if (control.signal.aborted) return;
-        if (error instanceof ErrorApi && error.estado === 404) setRespuesta({ tipo: 'no_existe' });
-        else setRespuesta({ tipo: 'fallo', clase: claseDeError(error), reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null });
+        if (!control.signal.aborted) setRespuesta(deFallo(error));
       },
     );
     return () => control.abort();
@@ -59,21 +66,12 @@ export function usePlatillo({ id, servicio, enMemoria = null }: OpcionesPlatillo
 
   const reintentar = useCallback(() => setIntento((n) => n + 1), []);
 
-  // «Lo intentamos de nuevo en cuanto vuelva» tiene que ser cierto.
-  const sinRed = respuesta?.tipo === 'fallo' && respuesta.clase === 'sin_conexion';
-  useEffect(() => {
-    if (!sinRed) return;
-    const alVolverLaRed = () => reintentar();
-    const alVolverLaPestana = () => {
-      if (!document.hidden) reintentar();
-    };
-    window.addEventListener('online', alVolverLaRed);
-    document.addEventListener('visibilitychange', alVolverLaPestana);
-    return () => {
-      window.removeEventListener('online', alVolverLaRed);
-      document.removeEventListener('visibilitychange', alVolverLaPestana);
-    };
-  }, [sinRed, reintentar]);
+  useReintentoSolo({
+    fallo: idValido && respuesta?.tipo === 'fallo' && respuesta.pasajero ? respuesta : null,
+    pedir: (signal) => servicio.platillo(id, signal),
+    alLlegar: (detalle) => setRespuesta({ tipo: 'detalle', detalle }),
+    alRendirse: (error) => setRespuesta(deFallo(error)),
+  });
 
   let estado: EstadoPlatillo;
   // Un id que no es un UUID no puede ser un platillo: el mismo 404, sin llamar a la API.

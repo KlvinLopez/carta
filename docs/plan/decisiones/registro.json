@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-26",
-  "actualizado_texto": "26 de diciembre de 2026: hay dos preguntas, las dos de los textos legales, que ya están completos: si te parece bien lo que prometen (B47) y si construyo ya lo que les falta a Carta para cumplirlos (B48). La v0.3.0 espera el arreglo de la nota para la cocina (B45 y B46). De tu lado, por orden: las seis pruebas del panel (P11), la baja de un restaurante (P15) y la prueba de los avisos (P18). El Word para legal ya lo puedes mandar (P7)",
+  "actualizado_texto": "26 de diciembre de 2026: no te queda ninguna pregunta por contestar. Los textos legales se quedan como están (B47) y ya se construye lo que les falta a Carta para cumplirlos (B48). La nota para la cocina ya está arreglada en staging (B45 y B46). Los dos arreglos del iPhone que esperaba la v0.3.0 ya están hechos: el teclado no tapa las seis cifras y el menú no se mueve detrás de una hoja abierta. A la v0.3.0 le faltan sólo tus pruebas. De tu lado, ya puedes mandar el Word a legal (P7), dar de baja un restaurante (P15) y probar los avisos (P18). Las pruebas con teléfono (P11, P1, P22 y P10) van a salir más cortas: espera a que te avise",
   "edicion": "2026-12-25-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -339,90 +339,10 @@
   ],
   "tarjetas": [
     {
-      "id": "B47", "seccion": "decidir", "grupo": "datos",
-      "corto": "Lo que prometen los textos legales",
-      "titulo": "Los textos legales: ¿sí a lo que propone la investigación?",
-      "cuando": "Antes de mandárselos a quien los revise",
-      "escena": {
-        "titulo": "El dueño del primer restaurante lee el acuerdo",
-        "pasos": [
-          {"a": "dueno", "como": "El dueño", "t": "Pregunta cuánto cuesta, cuánto dura y qué pasa si algo falla."},
-          {
-            "a": "carta",
-            "como": "El acuerdo",
-            "t": "Lo contesta con una cifra o un plazo en cada caso. Ésas son las que tienes que decidir."
-          },
-          {
-            "a": "calvin",
-            "como": "Tú",
-            "t": "Contestas una vez. Los textos quedan completos y a quien revise sólo le toca corregir."
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Lo que hay que fijar",
-          "columnas": ["Lo que propone", "Por qué importa"],
-          "filas": [
-            ["De quién es Carta", "De una persona física, por ahora", "Es quien firma y quien responde"],
-            ["Precio del piloto", "Gratis; nada se cobra sin otro acuerdo firmado", "Nadie se lleva una sorpresa"],
-            ["Duración", "8 semanas; se alarga por escrito", "Los dos saben cuándo se decide"],
-            [
-              "Ayuda",
-              "Estar en el primer servicio y contestar en un día hábil",
-              "Es una promesa que tendrás que cumplir"
-            ],
-            [
-              "Para terminarlo",
-              "El restaurante, cuando quiera; tú, con 30 días de aviso",
-              "Al restaurante no lo dejas de un día para otro"
-            ],
-            [
-              "Tope por daños entre Carta y el restaurante",
-              "10,000 pesos, igual para los dos [supuesto, sin fuente]",
-              "No cubre lo que se haga con mala intención. Los reclamos por su comida, sus alérgenos o sus fotos los paga el restaurante, sin tope"
-            ],
-            [
-              "Los nombres del personal, si el restaurante se da de baja",
-              "Se guardan 24 meses como máximo, o menos si lo pide [supuesto]",
-              "El dueño puede volver a abrir. La ley pide quitarlos al terminar: va como pregunta para legal"
-            ],
-            [
-              "Correos de hola@carta.cooking",
-              "Se guardan 12 meses después de cerrar el asunto",
-              "El aviso tiene que decir un plazo"
-            ],
-            ["Llamadas y horas de cada mesa", "24 meses, igual que la mesa", "Un solo plazo para toda la mesa"],
-            ["La marca «Carta»", "Sin registrar, y los textos no dicen que lo esté", "No se afirma lo que no es"],
-            [
-              "La frase de la bienvenida",
-              "«Sin cuenta: tu apodo y lo que pides los ven tu mesa y el restaurante, y una cookie recuerda tu lugar en esta mesa.»",
-              "Hoy dice «sin cuentas ni datos personales», y un apodo o una nota pueden serlo"
-            ]
-          ]
-        }
-      ],
-      "problema": [
-        "Los textos ya están escritos así. Si dices que sí, no hay que cambiar nada y se los puedes mandar a quien los revise.",
-        "Tu nombre, tu domicilio y la ciudad no van aquí ni en el chat: esta página sale de un repositorio público. Los escribes tú en el Word.",
-        "El tope de 10,000 pesos y los 24 meses del personal son propuestas sin fuente. Van marcadas para que quien revise diga si valen."
-      ],
-      "fuente": "investigación de T-4.101, 26 de diciembre de 2026 (docs/legal/); docs/piloto/acuerdo.md §2, §4 y §8; docs/plan/03_Datos_v1.md §7 (24 meses)",
-      "opciones": [
-        {
-          "t": "Sí a todo lo sugerido",
-          "rec": true,
-          "efectos": ["Los textos se quedan como están y pasan a legal.", "Quien revise puede corregir cualquiera."]
-        },
-        {"t": "Otra (di cuál cambias)", "otra": true}
-      ]
-    },
-    {
-      "id": "B48", "seccion": "decidir", "grupo": "datos",
+      "id": "B48", "seccion": "por_hacer", "grupo": "datos",
       "corto": "Lo que la ley pide y Carta todavía no hace",
-      "titulo": "Lo que falta para publicar el aviso de privacidad: ¿lo construyo ya?",
-      "cuando": "Cuando quieras; nada entra antes de la v0.3.0",
+      "titulo": "Lo que falta para publicar el aviso de privacidad se construye ya",
+      "cuando": "Después de la v0.3.0, antes del primer restaurante real",
       "escena": {
         "titulo": "Una semana después de comer, alguien pide que quiten sus datos",
         "pasos": [
@@ -473,22 +393,15 @@
         }
       ],
       "problema": [
-        "Los textos ya están con legal en cuanto se los mandes, y no se publican hasta que Carta haga lo que prometen. Si espero a que contesten para empezar, el primer restaurante espera las dos cosas, una detrás de otra.",
-        "El riesgo de empezar ya es chico: legal podría pedir algo distinto en el segundo o el cuarto. El primero hace falta de todos modos."
+        "Los textos no se publican hasta que Carta haga lo que prometen, y hasta que legal los revise. Así corren las dos cosas a la vez.",
+        "El domicilio y el teléfono se piden, pero no impiden crear el restaurante ni recibir comensales. Al dueño que no los tenga se le recuerda en Ajustes.",
+        "El interruptor del conteo nace encendido. Si legal pide lo contrario, sólo cambia ese valor."
       ],
-      "fuente": "docs/legal/LEEME.md, filas 1, 2, 11 y 14, 26 de diciembre de 2026; Ley de datos, arts. 24, 25 y 31; LFPC, art. 76 Bis, fr. III; docs/plan/03_Datos_v1.md §5 (INV-3)",
-      "opciones": [
-        {
-          "t": "Sí a los cuatro, desde ahora",
-          "rec": true,
-          "efectos": ["Se construyen mientras legal revisa.", "Entran después de la v0.3.0 y antes del primer restaurante real."]
-        },
-        {
-          "t": "Sólo el primero; lo demás, cuando conteste legal",
-          "efectos": ["Nada se hace dos veces.", "El primer restaurante puede tener que esperar más."]
-        },
-        {"t": "Otra (di cuál)", "otra": true}
-      ]
+      "fuente": "docs/specs/010-los-datos-de-quien-come/spec.md; docs/legal/LEEME.md, filas 1, 2, 11 y 14, 26 de diciembre de 2026; Ley de datos, arts. 24, 25 y 31; LFPC, art. 76 Bis, fr. III; docs/plan/03_Datos_v1.md §5 (INV-3)",
+      "tu_respuesta": "Sí a los cuatro, desde ahora.",
+      "decision": "Se construyen mientras legal revisa: quitar los datos de una persona, vaciar solas las notas a los 30 días, poder decir que no al conteo de uso, y el domicilio y el teléfono del restaurante al pie del menú. Entran después de la v0.3.0 y antes del primer restaurante real.",
+      "quien": "La maestra, con tres tareas en paralelo: T-4.108 (quitar datos y vaciar notas), T-4.109 (decir que no al conteo) y T-4.110 (domicilio y teléfono).",
+      "tu_parte": "Nada por ahora. Cuando estén, te digo cómo se corre el comando si alguien te escribe."
     },
     {
       "id": "B37", "seccion": "por_hacer", "grupo": "mesa",
@@ -736,142 +649,6 @@
       "decision": "«Crema de kiwi» se queda en «¿Qué lleva?» y Carta no le vuelve a preguntar por ella al dueño. Sólo se borra lo que es exactamente la palabra, como «soya». Quien filtra Lácteos sigue leyendo «Dice \"crema\": pregunta».",
       "quien": "La segunda maestra, con T-4.82.",
       "tu_parte": "Nada."
-    },
-    {
-      "id": "B45", "seccion": "por_hacer", "grupo": "mesa",
-      "corto": "La nota para la cocina que no cabe",
-      "titulo": "Si la nota para la cocina no cabe, Carta lo dice y espera a que la acorten",
-      "cuando": "Antes del piloto",
-      "escena": {
-        "titulo": "Ana es alérgica al cacahuate",
-        "pasos": [
-          {
-            "a": "comensal",
-            "como": "Ana, mesa 7",
-            "t": "Pega en «Nota para la cocina» una nota de 163 letras. Termina en «…y, muy importante, que nada lleve cacahuate: soy alérgica»."
-          },
-          {"a": "carta", "como": "Carta", "t": "Caben 140. Corta el resto y no dice nada.", "tipo": "alerta"},
-          {
-            "a": "comensal",
-            "como": "Ana, mesa 7",
-            "t": "El campo enseña un solo renglón y nada le dice que faltó una parte. Confirma."
-          },
-          {
-            "a": "mesero",
-            "como": "Luis, mesero",
-            "t": "Lee y pasa a la cocina «…y, muy importante, que nada lleve». La alergia no llegó.",
-            "tipo": "alerta"
-          }
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "telefonos",
-          "titulo": "El teléfono de Ana",
-          "items": [
-            {
-              "quien": "comensal",
-              "titulo": "Como estaba",
-              "nota": "Falta el final y nadie lo sabe",
-              "tarjetas": [{"t": "Nota para la cocina", "d": "…y, muy importante, que nada lleve", "color": "rojo"}]
-            },
-            {
-              "quien": "comensal",
-              "titulo": "Como queda",
-              "nota": "Confirmar espera a que la acorte",
-              "tarjetas": [
-                {"t": "Nota para la cocina", "d": "…que nada lleve cacahuate: soy alérgica", "color": "amarillo"},
-                {"t": "Máximo 140 letras: sobran 23.", "d": "", "color": "rojo"}
-              ]
-            }
-          ]
-        }
-      ],
-      "problema": [
-        "No sabemos cuántas veces pasa. Suponemos que casi nunca al escribir a mano, y más al pegar un texto o dictarlo.",
-        "El tope de 140 letras no cambia.",
-        "Mientras no quepa, «Confirmar» no manda la orden y lleva a esa nota. Si la mandara, saldría sin ella, que es peor que cortada.",
-        "El texto «Máximo 140 letras: sobran 23.» es el mismo que va a ver el dueño cuando escriba de más en un platillo."
-      ],
-      "relacion": [],
-      "fuente": "frontend/src/comensal/orden/HojaOrden.tsx (`maxLength`) y frontend/src/comensal/armado/servicioArmado.ts (`slice`); docs/mvp/01_PRD.md, AC-10.1; probado el 26 de diciembre de 2026 en Chromium con un campo igual: de 163 letras pegadas quedaron 140",
-      "tu_respuesta": "Sí, que espere.",
-      "decision": "Con más de 140 letras, Carta dice «Máximo 140 letras: sobran 23.» y «Confirmar» no manda la orden hasta que la persona acorte la nota. Nada se corta sin avisar. El tope de 140 no cambia.",
-      "quien": "La segunda maestra, con T-4.97.",
-      "tu_parte": "Nada."
-    },
-    {
-      "id": "B46", "seccion": "por_hacer", "grupo": "mesa",
-      "corto": "La nota que no llega a la cocina",
-      "titulo": "Ninguna nota para la cocina se pierde, y la v0.3.0 sale con el arreglo",
-      "cuando": "Antes de la v0.3.0",
-      "escena": {
-        "titulo": "Ana escribe su alergia y confirma",
-        "pasos": [
-          {
-            "a": "comensal",
-            "como": "Ana, mesa 7",
-            "t": "En las enchiladas escribe «soy alérgica al cacahuate» y toca «Confirmar mi orden» sin cerrar el teclado."
-          },
-          {
-            "a": "carta",
-            "como": "Carta",
-            "t": "Sólo guarda la nota al salir del campo. Si el campo sigue activo, manda la orden sin ella.",
-            "tipo": "alerta"
-          },
-          {"a": "comensal", "como": "Ana, mesa 7", "t": "Ve su orden confirmada. Nada le dice que la nota no salió."},
-          {"a": "mesero", "como": "Luis, mesero", "t": "Recibe las enchiladas sin ninguna nota.", "tipo": "alerta"}
-        ]
-      },
-      "visual": [
-        {
-          "tipo": "comparar",
-          "titulo": "Cuándo se pierde una nota corta",
-          "columnas": ["Hoy", "Con el arreglo"],
-          "filas": [
-            ["Confirma con el campo activo", "La orden sale sin la nota", "Guarda la nota y después confirma"],
-            [
-              "El servidor falla al guardar la nota",
-              "La orden sale sin la nota",
-              "No confirma, lo dice y conserva lo escrito"
-            ],
-            ["Cierra «Mi orden» con la nota a medias", "La nota puede desaparecer", "Sigue escrita al volver"]
-          ]
-        },
-        {
-          "tipo": "telefonos",
-          "titulo": "Si se une con el QR del mesero y la nota no cabe",
-          "items": [
-            {
-              "quien": "comensal",
-              "titulo": "Como queda",
-              "nota": "Entra a la mesa, y sabe qué platillo falta y por qué",
-              "tarjetas": [
-                {"t": "Mesa 7", "d": "Ya estás en la mesa", "color": "verde"},
-                {
-                  "t": "No subimos Enchiladas a tu orden",
-                  "d": "Su nota pasa de 140 letras. Agrégalo otra vez con una más corta.",
-                  "color": "amarillo"
-                }
-              ]
-            }
-          ]
-        }
-      ],
-      "problema": [
-        "En producción todavía no hace daño: la app del personal se estrena con la v0.3.0, así que hoy ninguna orden le llega a un mesero. Con la v0.3.0 empezaría a pasar.",
-        "Se reprodujo con la pantalla de Carta y un servidor simulado. No sabemos si el primer caso pasa en un iPhone: depende de si el campo sigue activo al tocar un botón. Quedó como paso en P1.",
-        "El arreglo se hace mientras avanzas con tus pruebas. Debería estar antes de P1, y ahí lo ves en tu teléfono.",
-        "Tu «Sí, que espere» de B45 vale también para «Unirme a la mesa» y «Confirmarlos y cerrar mi cuenta», que mandan la misma nota.",
-        "Al unirse con el QR del mesero no se puede esperar: en esa pantalla no hay dónde corregir la nota, y el QR dura 2 minutos.",
-        "Los textos nuevos. AC-10.1 añade: «una nota más larga no se corta: la app dice cuántas letras sobran y no confirma hasta que quepa». AC-10.6: «CUANDO el comensal confirme su orden, LA app DEBERÁ guardar antes la nota que esté escrita, aunque no haya salido del campo; SI no puede guardarla, ENTONCES no confirma, lo dice y conserva lo escrito»."
-      ],
-      "relacion": ["B45"],
-      "fuente": "frontend/src/comensal/orden/HojaOrden.tsx (la nota se guarda en `onBlur`); reproducido por la segunda maestra el 26 de diciembre de 2026 (encargo de T-4.97, docs/plan/04_Fases_y_Tareas.md §8); en la etiqueta v0.2.0, app/api/operacion/contrato.py contesta 404 a todas las rutas del personal",
-      "tu_respuesta": "Sí a las dos.",
-      "decision": "Al confirmar, Carta guarda primero la nota escrita; si no puede, no confirma, lo dice y conserva lo escrito. Quien se une con el QR del mesero y trae una nota que no cabe entra sin ese platillo, y Carta le dice cuál y por qué. La v0.3.0 espera al arreglo.",
-      "quien": "La segunda maestra, con T-4.97.",
-      "tu_parte": "Verlo en un iPhone, en la prueba con teléfonos (P1)."
     },
     {
       "id": "B31", "seccion": "por_hacer",
@@ -2392,6 +2169,80 @@
       "fuente": "04 §11, respuestas de Calvin del 16 de diciembre"
     },
     {
+      "id": "B47", "seccion": "se_queda", "grupo": "datos",
+      "corto": "Lo que prometen los textos legales",
+      "titulo": "Los textos legales se quedan como los propone la investigación",
+      "escena": {
+        "titulo": "El dueño del primer restaurante lee el acuerdo",
+        "pasos": [
+          {"a": "dueno", "como": "El dueño", "t": "Pregunta cuánto cuesta, cuánto dura y qué pasa si algo falla."},
+          {
+            "a": "carta",
+            "como": "El acuerdo",
+            "t": "Lo contesta con una cifra o un plazo en cada caso. Ésas son las que tienes que decidir."
+          },
+          {
+            "a": "calvin",
+            "como": "Tú",
+            "t": "Contestas una vez. Los textos quedan completos y a quien revise sólo le toca corregir."
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Lo que quedó fijado",
+          "columnas": ["Como queda", "Por qué importa"],
+          "filas": [
+            ["De quién es Carta", "De una persona física, por ahora", "Es quien firma y quien responde"],
+            ["Precio del piloto", "Gratis; nada se cobra sin otro acuerdo firmado", "Nadie se lleva una sorpresa"],
+            ["Duración", "8 semanas; se alarga por escrito", "Los dos saben cuándo se decide"],
+            [
+              "Ayuda",
+              "Estar en el primer servicio y contestar en un día hábil",
+              "Es una promesa que tendrás que cumplir"
+            ],
+            [
+              "Para terminarlo",
+              "El restaurante, cuando quiera; tú, con 30 días de aviso",
+              "Al restaurante no lo dejas de un día para otro"
+            ],
+            [
+              "Tope por daños entre Carta y el restaurante",
+              "10,000 pesos, igual para los dos [supuesto, sin fuente]",
+              "No cubre lo que se haga con mala intención. Los reclamos por su comida, sus alérgenos o sus fotos los paga el restaurante, sin tope"
+            ],
+            [
+              "Los nombres del personal, si el restaurante se da de baja",
+              "Se guardan 24 meses como máximo, o menos si lo pide [supuesto]",
+              "El dueño puede volver a abrir. La ley pide quitarlos al terminar: va como pregunta para legal"
+            ],
+            [
+              "Correos de hola@carta.cooking",
+              "Se guardan 12 meses después de cerrar el asunto",
+              "El aviso tiene que decir un plazo"
+            ],
+            ["Llamadas y horas de cada mesa", "24 meses, igual que la mesa", "Un solo plazo para toda la mesa"],
+            ["La marca «Carta»", "Sin registrar, y los textos no dicen que lo esté", "No se afirma lo que no es"],
+            [
+              "La frase de la bienvenida",
+              "«Sin cuenta: tu apodo y lo que pides los ven tu mesa y el restaurante, y una cookie recuerda tu lugar en esta mesa.»",
+              "La de antes decía «sin cuentas ni datos personales», y un apodo o una nota pueden serlo"
+            ]
+          ]
+        }
+      ],
+      "problema": [
+        "Los textos ya estaban escritos así: el Word que tienes es el bueno y se lo puedes mandar a quien lo revise.",
+        "Tu nombre, tu domicilio y la ciudad no van aquí ni en el chat: esta página sale de un repositorio público. Los escribes tú en el Word.",
+        "El tope de 10,000 pesos y los 24 meses del personal son propuestas sin fuente. Van marcadas para que quien revise diga si valen."
+      ],
+      "fuente": "investigación de T-4.101, 26 de diciembre de 2026 (docs/legal/); docs/piloto/acuerdo.md §2, §4 y §8; docs/plan/03_Datos_v1.md §7 (24 meses)",
+      "tu_respuesta": "Sí a todo lo sugerido.",
+      "decision": "Los textos se quedan como están y pasan a quien los revise, que puede corregir cualquiera. La frase nueva de la bienvenida ya entró.",
+      "fecha": "2026-12-26"
+    },
+    {
       "id": "B18", "seccion": "por_hacer",
       "titulo": "El aviso de caída: HetrixTools cada minuto y el monitor de Sentry de respaldo, gratis los dos",
       "cuando": "La caída se prueba en P18",
@@ -2422,13 +2273,148 @@
       "fuente": "docs/legal/aviso-de-privacidad.md §9; docs/specs/006-baja-de-un-restaurante/spec.md (AC-44.6); developers.cloudflare.com/email-service/get-started/route-emails y resend.com/docs/knowledge-base/how-do-i-avoid-conflicting-with-my-mx-records, consultadas el 23 de diciembre de 2026",
       "fecha": "2026-12-25",
       "pr": "https://github.com/KlvinLopez/carta/pull/191"
+    },
+    {
+      "id": "B45", "seccion": "hecho", "grupo": "mesa",
+      "corto": "La nota para la cocina que no cabe",
+      "titulo": "Si la nota para la cocina no cabe, Carta lo dice y espera a que la acorten",
+      "escena": {
+        "titulo": "Ana es alérgica al cacahuate",
+        "pasos": [
+          {
+            "a": "comensal",
+            "como": "Ana, mesa 7",
+            "t": "Pega en «Nota para la cocina» una nota de 163 letras. Termina en «…y, muy importante, que nada lleve cacahuate: soy alérgica»."
+          },
+          {"a": "carta", "como": "Carta", "t": "Caben 140. Corta el resto y no dice nada.", "tipo": "alerta"},
+          {
+            "a": "comensal",
+            "como": "Ana, mesa 7",
+            "t": "El campo enseña un solo renglón y nada le dice que faltó una parte. Confirma."
+          },
+          {
+            "a": "mesero",
+            "como": "Luis, mesero",
+            "t": "Lee y pasa a la cocina «…y, muy importante, que nada lleve». La alergia no llegó.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "El teléfono de Ana",
+          "items": [
+            {
+              "quien": "comensal",
+              "titulo": "Como estaba",
+              "nota": "Falta el final y nadie lo sabe",
+              "tarjetas": [{"t": "Nota para la cocina", "d": "…y, muy importante, que nada lleve", "color": "rojo"}]
+            },
+            {
+              "quien": "comensal",
+              "titulo": "Como queda",
+              "nota": "Confirmar espera a que la acorte",
+              "tarjetas": [
+                {"t": "Nota para la cocina", "d": "…que nada lleve cacahuate: soy alérgica", "color": "amarillo"},
+                {"t": "Máximo 140 letras: sobran 23.", "d": "", "color": "rojo"}
+              ]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "No sabemos cuántas veces pasa. Suponemos que casi nunca al escribir a mano, y más al pegar un texto o dictarlo.",
+        "El tope de 140 letras no cambia.",
+        "Mientras no quepa, «Confirmar» no manda la orden y lleva a esa nota. Si la mandara, saldría sin ella, que es peor que cortada.",
+        "El texto «Máximo 140 letras: sobran 23.» es el mismo que va a ver el dueño cuando escriba de más en un platillo."
+      ],
+      "relacion": [],
+      "fuente": "frontend/src/comensal/orden/HojaOrden.tsx (`maxLength`) y frontend/src/comensal/armado/servicioArmado.ts (`slice`); docs/mvp/01_PRD.md, AC-10.1; probado el 26 de diciembre de 2026 en Chromium con un campo igual: de 163 letras pegadas quedaron 140",
+      "tu_respuesta": "Sí, que espere.",
+      "decision": "Con más de 140 letras, Carta dice «Máximo 140 letras: sobran 23.» y «Confirmar» no manda la orden hasta que la persona acorte la nota. Nada se corta sin avisar. El tope de 140 no cambia.",
+      "quien": "La segunda maestra, con T-4.97. Ya está en staging; en producción sale con la v0.3.0.",
+      "pr": "https://github.com/KlvinLopez/carta/pull/243",
+      "fecha": "2026-12-26"
+    },
+    {
+      "id": "B46", "seccion": "hecho", "grupo": "mesa",
+      "corto": "La nota que no llega a la cocina",
+      "titulo": "Ninguna nota para la cocina se pierde, y la v0.3.0 sale con el arreglo",
+      "escena": {
+        "titulo": "Ana escribe su alergia y el wifi falla un momento",
+        "pasos": [
+          {
+            "a": "comensal",
+            "como": "Ana, mesa 7",
+            "t": "En las enchiladas escribe «soy alérgica al cacahuate» y toca «Confirmar mi orden»."
+          },
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "Al salir del campo intentaba guardar la nota. Si ese guardado fallaba o tardaba, mandaba la orden sin ella.",
+            "tipo": "alerta"
+          },
+          {"a": "comensal", "como": "Ana, mesa 7", "t": "Veía su orden confirmada. Nada le decía que la nota no salió."},
+          {"a": "mesero", "como": "Luis, mesero", "t": "Recibía las enchiladas sin ninguna nota.", "tipo": "alerta"}
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Cuándo se pierde una nota corta",
+          "columnas": ["Antes", "Ahora"],
+          "filas": [
+            ["Confirma sin cerrar el teclado", "Se guardaba, si nada fallaba", "Guarda la nota y después confirma"],
+            [
+              "El servidor falla al guardar la nota",
+              "La orden salía sin la nota",
+              "No confirma, lo dice y conserva lo escrito"
+            ],
+            ["Cierra «Mi orden» con la nota a medias", "La nota podía desaparecer", "Sigue escrita al volver"]
+          ]
+        },
+        {
+          "tipo": "telefonos",
+          "titulo": "Si se une con el QR del mesero y la nota no cabe",
+          "items": [
+            {
+              "quien": "comensal",
+              "titulo": "Como queda",
+              "nota": "Entra a la mesa, y sabe qué platillo falta y por qué",
+              "tarjetas": [
+                {"t": "Mesa 7", "d": "Ya estás en la mesa", "color": "verde"},
+                {
+                  "t": "No subimos Enchiladas a tu orden",
+                  "d": "Su nota pasa de 140 letras. Agrégalo otra vez con una más corta.",
+                  "color": "amarillo"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "En producción no llegó a hacer daño: la app del personal se estrena con la v0.3.0, que sale con el arreglo.",
+        "Al principio creímos que en un iPhone la nota se perdía sólo por confirmar con el teclado abierto. Se midió en iPhone (iOS 18 y iOS 26) y Android simulados, y ahí sí se guardaba: se perdía cuando el guardado fallaba o tardaba.",
+        "Si la orden sale por otro camino y una nota escrita no alcanzó a llegar, Carta lo dice: «La última nota de Guacamole de la casa no se guardó. Dísela a tu mesero.»",
+        "Tu «Sí, que espere» de B45 vale también para «Unirme a la mesa» y «Confirmarlos y cerrar mi cuenta», que mandan la misma nota.",
+        "Al unirse con el QR del mesero no se puede esperar: en esa pantalla no hay dónde corregir la nota, y el QR dura 2 minutos.",
+        "Los textos nuevos. AC-10.1 añade: «una nota más larga no se corta: la app dice cuántas letras sobran y no confirma hasta que quepa». AC-10.6: «CUANDO el comensal confirme su orden, LA app DEBERÁ guardar antes la nota que esté escrita, aunque no haya salido del campo; SI no puede guardarla, ENTONCES no confirma, lo dice y conserva lo escrito»."
+      ],
+      "relacion": ["B45"],
+      "fuente": "frontend/src/comensal/orden/HojaOrden.tsx (la nota se guarda en `onBlur`); reproducido por la segunda maestra el 26 de diciembre de 2026 (encargo de T-4.97, docs/plan/04_Fases_y_Tareas.md §8); en la etiqueta v0.2.0, app/api/operacion/contrato.py contesta 404 a todas las rutas del personal; medido por T-4.100 el 26 de diciembre de 2026 en iPhone y Android simulados",
+      "tu_respuesta": "Sí a las dos.",
+      "decision": "Al confirmar, Carta guarda primero la nota escrita; si no puede, no confirma, lo dice y conserva lo escrito. Quien se une con el QR del mesero y trae una nota que no cabe entra sin ese platillo, y Carta le dice cuál y por qué. La v0.3.0 sale con el arreglo.",
+      "quien": "La segunda maestra, con T-4.97. Ya está en staging; en producción sale con la v0.3.0.",
+      "pr": "https://github.com/KlvinLopez/carta/pull/243",
+      "fecha": "2026-12-26"
     }
   ],
   "pasos": [
     {
       "id": "P11",
       "tanda": "navegador",
-      "estado": "En curso",
       "corto": "seis pruebas del panel nuevo, en staging",
       "titulo": "Seis pruebas del panel en su propia dirección, en staging",
       "tiempo": "20 min",
