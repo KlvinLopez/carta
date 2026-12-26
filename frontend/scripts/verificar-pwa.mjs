@@ -211,7 +211,7 @@ const medirUnirme = (pagina) =>
       conFoco: document.activeElement === campo,
       sobreElTeclado: dialogo.getBoundingClientRect().bottom <= vista.offsetTop + vista.height + 0.5,
       centro: { x: b.x + b.width / 2, y: b.y + b.height / 2 },
-      detalle: `visible ${Math.round(techo)}–${Math.round(suelo)}, casillas ${Math.round(piezas[0].top)}–${Math.round(piezas[0].bottom)}, botón ${Math.round(b.top)}–${Math.round(b.bottom)}`,
+      detalle: `visible ${Math.round(techo)}–${Math.round(suelo)}, casillas ${Math.round(piezas[0].top)}–${Math.round(piezas[0].bottom)}, botón ${Math.round(b.top)}–${Math.round(b.bottom)}, hoja hasta ${Math.round(dialogo.getBoundingClientRect().bottom)} de ${Math.round(vista.offsetTop + vista.height)}, teclado ${window.__teclado.arriba() ? 'arriba' : 'abajo'}`,
     };
   });
 
@@ -644,7 +644,9 @@ async function main() {
           const { cifras } = await personal.darEntrada(t.mesa.numero);
           const seVe = async (cuando) => {
             await esperarA(async () => (await medirUnirme(p)).abierto);
-            await espera(300);
+            // La hoja entra con un resorte que la mueve hacia arriba: sin movimiento reducido se mide cuando terminó.
+            await esperarA(() => p.evaluate(() => !document.getAnimations().some((a) => a.playState !== 'finished' && a.effect.getComputedTiming().iterations !== Infinity)));
+            await espera(100);
             const m = await medirUnirme(p);
             comprobar(`${t.nombre} ${cuando}: seis casillas y «Entrar a la mesa» enteros sobre el teclado`, m.abierto && m.sobreElTeclado && m.casillas === 6 && m.fuera === 0, m.detalle);
             return m;
