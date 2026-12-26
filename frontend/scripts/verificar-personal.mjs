@@ -109,6 +109,9 @@ const RUTA_LINEA = '/api/v1/op/eventos';
  * nueva de la mesa `numero`, que no debe tener ninguna lista al empezar.
  */
 async function lineaCallada(navegador, pagina, numero, confirmar) {
+  // Las llaves de «Dar entrada» de los pasos de antes vencen a los 3 min, y eso cambia las mesas sin que nadie avise: si una
+  // vencía entre la lectura y el `hola`, la tableta leía otra vez, con razón, y la cuenta de O salía mal.
+  servidor.sql('update llave_mesa set vence_en = now() where vence_en > now()');
   const inter = await abrirIntermediario(servidor, RUTA_LINEA);
   const tableta = async (aparato, persona, preparar) => {
     const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 820, height: 1180 } });
