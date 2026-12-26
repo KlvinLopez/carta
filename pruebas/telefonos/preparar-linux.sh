@@ -26,8 +26,11 @@ producto() {
     VITE_FIREBASE_PROJECT_ID=carta-guion VITE_FIREBASE_APP_ID=1:1:web:guion npm --prefix frontend run build
 }
 herramientas() {
-  # Playwright sólo para que `comun.mjs` arranque: aquí nadie abre sus navegadores.
-  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --prefix "$RUNNER_TEMP/npm" --no-save --no-audit --no-fund playwright@1.63.0
+  # Playwright sólo para que `comun.mjs` arranque: aquí nadie abre sus navegadores. Con el mismo candado que la Mac, que trae
+  # también Appium y no estorba (5 s).
+  mkdir -p "$RUNNER_TEMP/npm"
+  cp "$raiz"/pruebas/telefonos/herramientas/package*.json "$RUNNER_TEMP/npm/"
+  (cd "$RUNNER_TEMP/npm" && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund)
   echo "NODE_PATH=$RUNNER_TEMP/npm/node_modules" >> "$GITHUB_ENV"
 }
 biblioteca() {

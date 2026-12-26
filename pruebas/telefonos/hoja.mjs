@@ -71,6 +71,7 @@ async function unGesto({ referencia, desde, hacia = -220, antes }) {
 }
 const cuenta = (lista, cual) => `${lista.filter(cual).length} de ${lista.length}`;
 /** Repite un caso y dice si lo de atrás se quedó quieto; con `baja`, también si la hoja se movió. */
+const alCerrar = [];
 async function caso(cual, { baja = false, vueltas = VUELTAS, abrir, cerrar, ...gesto }) {
   const suyos = [];
   for (let vez = 1; vez <= vueltas; vez += 1) {
@@ -79,7 +80,11 @@ async function caso(cual, { baja = false, vueltas = VUELTAS, abrir, cerrar, ...g
     if (g.menu !== 0 && !suyos.some((s) => s.menu !== 0)) await foto(`se-movio-${cual}`.replace(/[^a-záéíóúñ0-9]+/gi, '-').toLowerCase());
     suyos.push(g);
     medidas.push({ cual, vez, ...g });
-    await cerrar?.();
+    if (!cerrar) continue;
+    const arriba = () => telefono.mirar(() => Math.round(-document.getElementById('app').getBoundingClientRect().top));
+    const alSoltar = await arriba();
+    await cerrar();
+    alCerrar.push({ cual, vez, antes: alSoltar, despues: await arriba() });
   }
   decir(`    ${cual}: hoja ${suyos.map((g) => g.hoja).join(', ')} (le sobraban ${Math.round(suyos[0].primero.sobra - suyos[0].primero.hoja)}); atrás ${suyos.map((g) => g.menu).join(', ')}`);
   comprobar(`${cual}: lo de atrás no se mueve`, suyos.every((g) => g.menu === 0), `${cuenta(suyos, (g) => g.menu === 0)}${suyos.some((g) => g.menu) ? ` (se movió ${suyos.map((g) => g.menu).join(', ')})` : ''}`);
@@ -166,6 +171,8 @@ async function enCarta() {
   await caso('la cuenta, su lista', { ...laCuenta, desde: (m) => medio(m.contenido) });
   await caso('la cuenta, su encabezado', { ...laCuenta, desde: (m) => medio(m.cerrar) });
   await caso('la cuenta, el espacio de abajo', { ...laCuenta, desde: (m) => m.contenido.bottom + 14 });
+  const saltos = alCerrar.filter((c) => c.despues !== c.antes);
+  comprobar('al cerrar una hoja, la página sigue donde estaba', saltos.length === 0, `${alCerrar.length - saltos.length} de ${alCerrar.length}${saltos.length ? ` (${saltos.slice(0, 6).map((c) => `${c.cual}: de ${c.antes} a ${c.despues}`).join('; ')})` : ''}`);
 }
 
 /**
