@@ -1,0 +1,172 @@
+#!/usr/bin/env node
+/**
+ * Las tablas del informe de T-4.111, sacadas de los `red.json` de cada corrida: ninguna cifra va a mano.
+ *
+ * Uso: `node pruebas/telefonos/red-informe.mjs <carpeta de artefactos> <informe.md> <id de corrida>…`. En la carpeta van los
+ * artefactos de cada corrida, descomprimidos en `<id de corrida>/<id del trabajo>/`. Los enlaces de cada trabajo los da
+ * GitHub (`gh api`). Guarda lo medido, resumido, en un `.json` junto al informe (los artefactos se borran a los 14 días) y
+ * rehace los bloques entre `<!-- tabla:… -->` y `<!-- /tabla:… -->`. Sin corridas (`- <informe.md>`), con lo ya guardado.
+ */
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { TRABAJOS } from './matriz.mjs';
+
+const [carpeta, informe, ...corridas] = process.argv.slice(2);
+if (!informe) throw new Error('Uso: red-informe.mjs <carpeta de artefactos> <informe.md> <id de corrida>…');
+const DATOS = informe.replace(/\.md$/, '.json');
+const gh = (ruta) => JSON.parse(execFileSync('gh', ['api', `repos/klvinlopez/carta/${ruta}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
+
+const fin = (u) => (u ? { como: u.como, error: u.error ?? null, copia: Boolean(u.copia), ms: u.msDesdeLaRed ?? null, salio: u.salio ?? null } : null);
+const resumida = (v) => ({
+  caso: v.caso,
+  forma: v.forma,
+  controlada: v.controlada ?? null,
+  msSinRed: v.msSinRed,
+  red: v.red ? [v.red.antes, v.red.despues] : null,
+  avisos: v.avisos?.map(([ms, tipo]) => [ms, tipo]) ?? null,
+  menu: fin(v.menu),
+  worker: fin(v.menuDelWorker),
+  sonda: fin(v.sonda) ?? (v.sondaEnLaPagina ? { como: v.sondaEnLaPagina.como, error: v.sondaEnLaPagina.error ?? null, ms: v.sondaEnLaPagina.msDesdeLaRed ?? null } : null),
+  delMenu: v.delMenu?.map(fin) ?? null,
+  msHastaElMenu: v.msHastaElMenu,
+  menuALaVista: v.menuALaVista ?? null,
+  servidor: v.servidor.map((p) => ({ llego: p.llego, retenida: p.retenida, estado: p.estado, cerrada: p.cerrada, completa: p.completa })),
+});
+
+const guardado = existsSync(DATOS) ? JSON.parse(readFileSync(DATOS, 'utf8')) : [];
+const trabajos = guardado.filter((t) => !corridas.includes(t.corrida));
+for (const corrida of corridas) {
+  const { head_sha: sha } = gh(`actions/runs/${corrida}`);
+  const { jobs } = gh(`actions/runs/${corrida}/jobs?per_page=100`);
+  for (const id of readdirSync(join(carpeta, corrida))) {
+    const archivo = join(carpeta, corrida, id, 'red.json');
+    if (!existsSync(archivo)) continue;
+    const datos = JSON.parse(readFileSync(archivo, 'utf8'));
+    const job = jobs.find((j) => j.name.endsWith(` · ${TRABAJOS[id]?.que}`));
+    if (!job) throw new Error(`La corrida ${corrida} no tiene el trabajo ${id}.`);
+    trabajos.push({
+      corrida,
+      id,
+      sha: sha.slice(0, 8),
+      enlace: job.html_url,
+      conclusion: job.conclusion,
+      parte: datos.parte,
+      rama: datos.rama,
+      equipo: { android: datos.equipo.android, chrome: datos.equipo.chrome, simctlDeRed: datos.equipo.simctlDeRed },
+      controles: datos.resultados,
+      invalidas: datos.invalidas,
+      vueltas: datos.vueltas.map(resumida),
+    });
+  }
+}
+trabajos.sort((a, b) => a.corrida.localeCompare(b.corrida) || a.id.localeCompare(b.id));
+if (corridas.length) writeFileSync(DATOS, `${JSON.stringify(trabajos)}\n`);
+
+// ── Las tablas ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const CASO = {
+  'sin-cambio': 'Nada cambia (control)',
+  'avion-1': 'Modo avión 1 s',
+  'avion-5': 'Modo avión 5 s',
+  'wifi-a-datos': 'WiFi → datos',
+  'datos-a-wifi': 'Datos → WiFi',
+  'wifi-apagado': 'WiFi apagado y encendido, sin datos',
+  'callada-5': 'Red callada 5 s',
+  'callada-20': 'Red callada 20 s',
+};
+const FORMA = { 'sin-copia': 'Sin copia del menú', 'con-copia': 'Con worker y copia' };
+const orden = Object.keys(CASO);
+const iphone = (t) => t.id.startsWith('ios');
+const mediana = (l) => {
+  const s = l.filter((x) => x !== null && x !== undefined).sort((a, b) => a - b);
+  return s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : null;
+};
+const seg = (ms) => (ms === null || ms === undefined ? '—' : `${(ms / 1000).toFixed(1)} s`);
+const contar = (lista) => {
+  const n = new Map();
+  for (const x of lista) n.set(x, (n.get(x) ?? 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1]).map(([x, c]) => `${x} ${c}`).join(' · ') || '—';
+};
+const como = (u) => (!u ? 'no se vio' : `${u.como}${u.copia ? ' con la copia' : ''}${u.como === 'falló' && u.error ? ` \`${u.error}\`` : ''}`);
+const conMs = (lista) => {
+  const vistos = lista.filter(Boolean);
+  const grupos = new Map();
+  for (const u of vistos) grupos.set(como(u), [...(grupos.get(como(u)) ?? []), u.ms]);
+  const partes = [...grupos].map(([nombre, ms]) => `${nombre} ${ms.length}${ms.some((x) => x !== null) ? ` (${seg(mediana(ms))})` : ''}`);
+  if (vistos.length < lista.length) partes.push(`no se vio ${lista.length - vistos.length}`);
+  return partes.join(' · ') || '—';
+};
+const tabla = (cabeza, filas) => (filas.length ? [`| ${cabeza.join(' | ')} |`, `|${cabeza.map(() => '---').join('|')}|`, ...filas.map((f) => `| ${f.join(' | ')} |`)].join('\n') : '_No medido._');
+
+/** Las vueltas de una parte, juntas por lo que se diga, en el orden de los casos; cada grupo con su corrida. */
+function grupos(parte, cuales) {
+  const por = new Map();
+  for (const t of trabajos.filter((t) => t.parte === parte && cuales(t)))
+    for (const v of t.vueltas) {
+      const clave = `${orden.indexOf(v.caso)}|${v.forma}|${t.rama ?? ''}|${t.corrida}`;
+      if (!por.has(clave)) por.set(clave, { caso: v.caso, forma: v.forma, rama: t.rama, enlace: t.enlace, corrida: t.corrida, vueltas: [] });
+      por.get(clave).vueltas.push(v);
+    }
+  return [...por.values()].sort((a, b) => orden.indexOf(a.caso) - orden.indexOf(b.caso) || b.forma.localeCompare(a.forma) || String(a.rama).localeCompare(String(b.rama)));
+}
+const enlace = (g) => `[corrida](${g.enlace})`;
+
+const peticion = (lista) =>
+  tabla(
+    ['Caso', 'Forma', 'Vueltas', 'La petición del menú de la página (mediana desde que volvió la red)', 'La del worker', 'Una petición sin plazo propio', ''],
+    lista.map((g) => [CASO[g.caso], FORMA[g.forma], g.vueltas.length, conMs(g.vueltas.map((v) => v.menu)), g.forma === 'con-copia' ? conMs(g.vueltas.map((v) => v.worker)) : '—', conMs(g.vueltas.map((v) => v.sonda)), enlace(g)]),
+  );
+const vistos = (lista) =>
+  tabla(
+    ['Caso', 'Forma', 'Sin red (mediana)', 'Red antes → después', 'Avisos que recibió la página (en cuántas vueltas)', 'La retenida, en el servidor', 'Peticiones del menú que llegaron (por vuelta)'],
+    lista.map((g) => {
+      const tipos = g.vueltas.flatMap((v) => [...new Set((v.avisos ?? []).map((a) => a[1]))]);
+      const retenidas = g.vueltas.map((v) => v.servidor.find((p) => p.retenida));
+      return [
+        CASO[g.caso],
+        FORMA[g.forma],
+        seg(mediana(g.vueltas.map((v) => v.msSinRed))),
+        contar(g.vueltas.map((v) => (v.red?.[0] ? `${v.red[0]} → ${v.red[1]}` : '—'))),
+        contar(tipos),
+        contar(retenidas.map((p) => (!p ? 'no llegó' : p.completa ? 'se entregó entera' : p.cerrada !== null ? 'se cerró sin entregarse' : 'seguía abierta'))),
+        contar(g.vueltas.map((v) => `${v.servidor.length}`)),
+      ];
+    }),
+  );
+const persona = (lista) =>
+  tabla(
+    ['Caso', 'Código', 'Vueltas', 'Hasta ver el menú, desde que volvió la red: mediana', 'mínimo – máximo', 'No se vio en 90 s', 'Con el worker al mando', ''],
+    lista.map((g) => {
+      const ms = g.vueltas.map((v) => v.msHastaElMenu).filter((x) => x !== null);
+      return [CASO[g.caso], g.rama ? `\`${g.rama.slice(0, 8)}\`` : 'el de la rama de la corrida', g.vueltas.length, seg(mediana(ms)), ms.length ? `${seg(Math.min(...ms))} – ${seg(Math.max(...ms))}` : '—', g.vueltas.length - ms.length, g.vueltas.filter((v) => v.controlada).length, enlace(g)];
+    }),
+  );
+
+const bloques = {
+  controles: tabla(
+    ['Trabajo', 'Android · Chrome', 'Controles que salieron', 'Los que no', 'Vueltas que no valieron', 'Código'],
+    trabajos.map((t) => [
+      `[${t.id}](${t.enlace})${t.parte === 2 ? ' (parte 2)' : ''}`,
+      t.equipo.android ? `${t.equipo.android} · ${t.equipo.chrome}` : '—',
+      `${t.controles.filter((c) => c.bien).length} de ${t.controles.length}`,
+      t.controles.filter((c) => !c.bien).map((c) => c.nombre).join('; ') || '—',
+      t.invalidas.length ? contar(t.invalidas.map((i) => `${i.caso} ${i.forma}: ${i.por}`.replaceAll('|', '/'))) : '—',
+      `\`${t.sha}\``,
+    ]),
+  ),
+  parte1: peticion(grupos(1, (t) => !iphone(t))),
+  parte1vistos: vistos(grupos(1, (t) => !iphone(t))),
+  parte2: persona(grupos(2, (t) => !iphone(t))),
+  iphone: peticion(grupos(1, iphone)),
+  iphonevistos: vistos(grupos(1, iphone)),
+};
+
+let texto = readFileSync(informe, 'utf8');
+for (const [nombre, contenido] of Object.entries(bloques)) {
+  const marca = new RegExp(`(<!-- tabla:${nombre} -->\\n)[\\s\\S]*?(\\n<!-- /tabla:${nombre} -->)`);
+  texto = texto.replace(marca, (_, abre, cierra) => `${abre}${contenido}${cierra}`);
+}
+writeFileSync(informe, texto);
+console.log(`${trabajos.length} trabajos, ${trabajos.reduce((n, t) => n + t.vueltas.length, 0)} vueltas.`);
