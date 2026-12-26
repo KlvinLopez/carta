@@ -27,7 +27,7 @@ let telefono;
 let vigia;
 let oido = null;
 let audio = null;
-const decirAudio = async (desde) => audio && decir(`    audio de Chrome: ${await audio.resumen(desde)}`);
+const decirAudio = async (desde, cuando = '') => audio && decir(`    audio de Chrome${cuando}: ${await audio.resumen(desde)}`);
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 const resultados = [];
 const sinProbar = [];
@@ -178,6 +178,7 @@ try {
     const alDia = [];
     const segundos = [...Array(VUELTAS - 1).fill(20), Number(process.env.BLOQUEO_LARGO_S ?? '300')];
     for (const [i, s] of segundos.entries()) {
+      await decirAudio(Date.now(), ', antes de bloquear');
       await telefono.bloquear();
       await esperar((s * 1000) / 2);
       if (telefono.bloqueado && !(await telefono.bloqueado())) decir('    (ojo: el teléfono no está bloqueado)');
@@ -187,6 +188,7 @@ try {
       await telefono.desbloquear();
       const despierto = Date.now();
       alDia.push(await vigia.tardo(COMANDA, despierto)); // desde que se ve la página, ya con el número escrito
+      await decirAudio(en, ', al desbloquear');
       decir(`    ${s} s bloqueado; desbloquear tardó ${despierto - en} ms${vigia.recargas ? `; la página se ha vuelto a cargar ${vigia.recargas} veces` : ''}`);
       if (i === segundos.length - 1) await foto('desbloqueado');
       await servir();

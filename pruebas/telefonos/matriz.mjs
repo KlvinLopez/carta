@@ -41,6 +41,7 @@ export const TRABAJOS = {
   'android-nota': { que: 'la nota', guion: 'nota' },
   'android-nota-rota': { que: 'control: la nota, sin guardarla', guion: 'nota', roto: '1', cae: 'sin cerrar el teclado, la nota llega' },
   'android-mesero': { que: 'el teléfono del mesero', guion: 'mesero' },
+  'android-mesero-bis': { que: 'el teléfono del mesero, otra vez', aparte: '1', guion: 'mesero' },
   'android-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', roto: '1', cae: 'la comanda se ve en 1 segundo', pasos: 'comandas' },
   'android-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', pasos: 'quieta' },
   'android-quieta-rota': { que: 'control: una mesa sin movimiento, sin sonido', guion: 'mesero', roto: '1', cae: 'la mesa quieta suena una sola vez', pasos: 'quieta' },
