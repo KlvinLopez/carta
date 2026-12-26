@@ -158,7 +158,7 @@ Lo que la documentación de Railway no dice y hay que mirar (los **[ensayo]** de
 | Al pulsar el ojo de `DATABASE_URL`, ¿salen los `${{…}}` ya cambiados? | |
 | ¿La base nueva tiene una variable `POSTGRES_DB`? (Ahorraría escribir la dirección larga de 8.7) | |
 | ¿`respaldo` tiene un botón para correr ahora mismo, o hay que esperar a la siguiente hora en punto? | |
-| Con el horario de cada hora: ¿arranca en punto? ¿Cuánto se atrasa? Al cambiarlo, ¿pidió **Deploy**? | |
+| Con el horario de cada hora: ¿arranca en punto? ¿Cuánto se atrasa? Al cambiarlo, ¿pidió **Deploy**? | En producción, los 28 primeros (del 25 de diciembre a las 02:05Z al 26 a las 05:01Z) llevan en el nombre entre 8 s y 4 min 59 s después de la hora en punto; ninguno falta (lista de R2, 26 de diciembre de 2026). Lo de **Deploy**, sin anotar |
 | **R2** → un archivo de `respaldos/` → ¿se puede **Download** desde el panel? | |
 | **Backups**: ¿enseña las horas en UTC o en hora de Ciudad de México? | |
 | En la tarjeta de PostgreSQL de staging, **Data** → **Query**: ¿se ve, o hubo que encenderla en **Account Settings → Feature Flags**? Pega `SELECT count(*) FROM mesa;` y pulsa **Run**: ¿sale un número? (Con esa pestaña se pega el archivo de un rollback, §4) | |
