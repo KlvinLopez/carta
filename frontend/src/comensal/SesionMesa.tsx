@@ -184,8 +184,8 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   }, [sinRespuesta, espejo, almacenArmado, codigo]);
   // Al reintentar `entrar` la vista pasa un instante por «cargando»: la copia sigue a la vista, con su último fallo, hasta
   // que haya respuesta (sin esqueleto ni parpadeo). Una ref basta: sólo se lee al pintar.
-  const copiaActiva = useRef<{ slug: string; clase: ClaseError; reintentarEn: number | null } | null>(null);
-  if (vista.fase === 'error') copiaActiva.current = slugGuardado === null ? null : { slug: slugGuardado, clase: vista.clase, reintentarEn: vista.reintentarEn };
+  const copiaActiva = useRef<{ slug: string; clase: ClaseError } | null>(null);
+  if (vista.fase === 'error') copiaActiva.current = slugGuardado === null ? null : { slug: slugGuardado, clase: vista.clase };
   else if (vista.fase !== 'cargando') copiaActiva.current = null;
   const copia = copiaActiva.current;
   const slugCopia = copia?.slug ?? null;

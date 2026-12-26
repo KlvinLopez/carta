@@ -1,8 +1,8 @@
 /**
  * Sondeo de una pantalla que **no tiene línea de avisos**: la espera del aparato del personal que el dueño todavía no
  * autoriza (`personal/AparatoNoAutorizado.tsx`, AC-41.2), que sin credencial no puede abrir `GET /op/eventos` (ADR-018,
- * punto 10), y el reintento del comensal que mira la copia del menú sin que la mesa le haya contestado
- * (`comensal/SesionMesa.tsx`, T-4.36). Vive junto a `canal.ts` porque es la misma regla: nada con la página oculta (AC-40.6).
+ * punto 10), y lo que el comensal vuelve a pedir solo cuando no llegó (`comensal/menu/useReintentoSolo.ts`: la entrada,
+ * el menú y el platillo). Vive junto a `canal.ts` porque es la misma regla: nada con la página oculta (AC-40.6).
  *
  * - Pregunta cada `cada` ms (5 s por omisión), esperando a que termine la lectura anterior: nunca dos a la vez. Con
  *   `primeraLecturaTrasCada` la primera también espera `cada` (quien lo arranca acaba de preguntar).
@@ -157,14 +157,12 @@ export function iniciarSondeo({ leer, cada = SONDEO_CADA_MS, primeraLecturaTrasC
   ventana.addEventListener('pageshow', alMostrar);
   ventana.addEventListener('online', alMostrar);
 
-  // La primera lectura es inmediata si se ve; si nace oculta, espera a verse.
+  // La primera lectura es inmediata si se ve; si nace oculta, espera a verse. Lo que pidió el servidor vale en los dos casos.
+  const pedida = primeraLecturaTrasCada ? loPedido(pedidoAlEmpezarS) : null;
+  if (pedida !== null) proximoPermitidoEn = Date.now() + pedida;
   if (!oculto()) {
     ultimaVuelta = Date.now();
-    if (primeraLecturaTrasCada) {
-      const pedida = loPedido(pedidoAlEmpezarS);
-      if (pedida !== null) proximoPermitidoEn = ultimaVuelta + pedida;
-      programar(Math.max(pedida ?? 0, conAzar(cada)));
-    }
+    if (primeraLecturaTrasCada) programar(Math.max(pedida ?? 0, conAzar(cada)));
     else void ronda();
   }
 

@@ -91,6 +91,10 @@ type ResultadoEntrada = { tipo: 'dentro'; respuesta: EntrarRespuesta } | { tipo:
 interface EnVuelo {
   promesa: Promise<ResultadoEntrada>;
   control: AbortController;
+  /** Cuántos la esperan. Sólo el reintento solo se va antes de que responda, con su señal. */
+  esperan: number;
+  /** Uno se fue y otro sigue (dos pantallas): quien pregunte ahora la pide de nuevo, no se engancha a la de antes. */
+  dejada: boolean;
 }
 const enVuelo = new WeakMap<ServicioEntrada, Map<string, EnVuelo>>();
 const CLAVE_PASE = '\u0000pase';
@@ -113,24 +117,51 @@ async function entrarPorPase(servicio: ServicioEntrada, pase: PaseInicial, espej
   };
 }
 
-function entrarUnica(servicio: ServicioEntrada, codigo: string | null, pase: PaseInicial, espejo: Espejo): Promise<ResultadoEntrada> {
+/** La entrada en vuelo de ese código, o una nueva. */
+function vueloDe(servicio: ServicioEntrada, codigo: string | null, pase: PaseInicial, espejo: Espejo): { vuelo: EnVuelo; porCodigo: Map<string, EnVuelo> } {
   const clave = codigo ?? CLAVE_PASE;
   let porCodigo = enVuelo.get(servicio);
   if (!porCodigo) enVuelo.set(servicio, (porCodigo = new Map()));
   const actual = porCodigo.get(clave);
-  if (actual) return actual.promesa;
+  if (actual && !actual.dejada) return { vuelo: actual, porCodigo };
   const control = new AbortController();
   const hacer = async (): Promise<ResultadoEntrada> => {
     if (codigo === null) return entrarPorPase(servicio, pase, espejo, control.signal);
     const mesa = await servicio.ver(codigo, control.signal);
     if (!mesa.soy_comensal) return { tipo: 'viendo', mesa };
+    // La respuesta ya venía y ya nadie la espera (la página se ocultó): no se reanuda (T-4.106).
+    if (control.signal.aborted) throw new DOMException('cancelado', 'AbortError');
     return { tipo: 'dentro', respuesta: await servicio.entrar(codigo, control.signal) };
   };
   const promesa = hacer().finally(() => {
     if (porCodigo.get(clave)?.promesa === promesa) porCodigo.delete(clave);
   });
-  porCodigo.set(clave, { promesa, control });
-  return promesa;
+  const vuelo: EnVuelo = { promesa, control, esperan: 0, dejada: false };
+  porCodigo.set(clave, vuelo);
+  return { vuelo, porCodigo };
+}
+
+/**
+ * La entrada, compartida. Con `dejar` (el reintento solo, que no la pidió nadie) se deja de esperar al cancelarse la señal
+ * y, si no la espera nadie más, se cancela en ese momento: el siguiente la pide de nuevo. Lo que pidió la persona o el
+ * montaje no la deja, así que ningún reintento se lo cancela.
+ */
+function entrarUnica(servicio: ServicioEntrada, codigo: string | null, pase: PaseInicial, espejo: Espejo, dejar?: AbortSignal): Promise<ResultadoEntrada> {
+  const { vuelo, porCodigo } = vueloDe(servicio, codigo, pase, espejo);
+  vuelo.esperan += 1;
+  dejar?.addEventListener(
+    'abort',
+    () => {
+      vuelo.esperan -= 1;
+      if (vuelo.esperan > 0) vuelo.dejada = true;
+      else {
+        vuelo.control.abort();
+        if (porCodigo.get(codigo ?? CLAVE_PASE) === vuelo) porCodigo.delete(codigo ?? CLAVE_PASE);
+      }
+    },
+    { once: true },
+  );
+  return vuelo.promesa;
 }
 
 function cancelarEntrada(servicio: ServicioEntrada, codigo: string | null) {
@@ -384,7 +415,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     fallo: falloVisto && seRepite(falloVisto.pasajero, falloVisto.clase) ? falloVisto : null,
     pedir: async (signal) => {
       try {
-        return await entrarUnica(servicio, codigo, pase, espejo);
+        return await entrarUnica(servicio, codigo, pase, espejo, signal);
       } catch (error) {
         // El aviso de la copia dice lo último que falló (la red o el servidor); sin copia la pantalla no cambia.
         const clase = claseDeError(error);

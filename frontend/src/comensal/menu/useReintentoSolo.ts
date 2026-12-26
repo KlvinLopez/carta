@@ -32,8 +32,11 @@ export interface OpcionesReintentoSolo<T> {
  * «Lo intentamos de nuevo en cuanto vuelva» (T-4.105): con un fallo pasajero a la vista se vuelve a pedir con
  * `iniciarSondeo`, **en silencio**: otro fallo pasajero no cambia nada en pantalla (ni esqueleto, ni foco, ni otro
  * anuncio). Si lo último que falló fue la red, `online` y volver a la pestaña piden al instante, sin esperar el
- * retroceso; si fue el servidor, se respeta la espera (un `online` no dice que ya se recuperó). Oculta o sin red no sale
- * nada.
+ * retroceso y aunque haya un intento en camino, que se cancela. Si fue el servidor, `online` no se adelanta (no dice que
+ * ya se recuperó) y se respeta lo que haya pedido con `Retry-After`; volver a la pestaña antes de la primera espera sí
+ * pide al instante. Oculta o sin red no sale nada.
+ *
+ * `pedir` obedece su señal: al cancelarla no manda nada más.
  */
 export function useReintentoSolo<T>({ fallo, pedir, alLlegar, alRendirse, seRepite = esPasajero }: OpcionesReintentoSolo<T>): void {
   const ultimas = useRef({ pedir, alLlegar, alRendirse, seRepite });
@@ -44,6 +47,8 @@ export function useReintentoSolo<T>({ fallo, pedir, alLlegar, alRendirse, seRepi
     let sondeo: Sondeo | null = null;
     let enCamino: AbortSignal | null = null;
     let ultimaLectura = -Infinity;
+    /** La red se cortó después de mandar lo que está en camino: ya no se cuenta con su respuesta. */
+    let cortada = false;
     let porRed = fallo.clase === 'sin_conexion';
     let pedidoS = fallo.reintentarEn;
     let noAntesDe = pedidoS ? Date.now() + pedidoS * 1000 : 0;
@@ -61,6 +66,7 @@ export function useReintentoSolo<T>({ fallo, pedir, alLlegar, alRendirse, seRepi
           if (!navigator.onLine) return { tipo: 'ok', etag: null }; // no sale nada: `online` avisa
           enCamino = signal;
           ultimaLectura = Date.now();
+          cortada = false;
           try {
             const dato = await ultimas.current.pedir(signal);
             if (!signal.aborted) ultimas.current.alLlegar(dato);
@@ -86,25 +92,36 @@ export function useReintentoSolo<T>({ fallo, pedir, alLlegar, alRendirse, seRepi
     // qué: aquí se empieza uno nuevo, que lee ya. Se escuchan **antes** de arrancarlo, para que al detenerlo sus oyentes ya no corran con ese evento.
     const alVolver = () => {
       if (document.hidden || !navigator.onLine) return;
-      // Fallo del servidor, lectura en camino o espera pedida con `Retry-After`: lo lleva el sondeo que hay.
-      if (!porRed || (enCamino && !enCamino.aborted) || Date.now() < noAntesDe) return;
+      // Nunca falta más de lo pedido: si parece que sí, el reloj del teléfono se fue hacia atrás.
+      if (pedidoS) noAntesDe = Math.min(noAntesDe, Date.now() + pedidoS * 1000);
+      // Fallo del servidor o espera pedida con `Retry-After`: lo lleva el sondeo que hay.
+      if (!porRed || Date.now() < noAntesDe) return;
+      // Más que la guarda, sólo con el reloj atrasado: tampoco se espera.
       const falta = ultimaLectura + SONDEO_GUARDA_MS - Date.now();
-      if (falta > 0) {
-        // Una ráfaga: no se pierde, se junta en una lectura al cumplirse la guarda.
+      if (falta > 0 && falta <= SONDEO_GUARDA_MS) {
+        // Recién mandado y sin corte desde entonces: es la misma ráfaga.
+        if (enCamino && !enCamino.aborted && !cortada) return;
+        // No se pierde: se junta en una lectura al cumplirse la guarda.
         guarda ??= setTimeout(() => {
           guarda = undefined;
           alVolver();
         }, falta);
         return;
       }
+      // Lo que siguiera en camino se cancela con su sondeo, y sale uno nuevo: nunca dos a la vez.
       sondeo?.detener();
       arrancar(true);
     };
+    const alCortarse = () => {
+      cortada = true;
+    };
+    window.addEventListener('offline', alCortarse);
     window.addEventListener('online', alVolver);
     document.addEventListener('visibilitychange', alVolver);
     arrancar(false);
 
     return () => {
+      window.removeEventListener('offline', alCortarse);
       window.removeEventListener('online', alVolver);
       document.removeEventListener('visibilitychange', alVolver);
       clearTimeout(guarda);

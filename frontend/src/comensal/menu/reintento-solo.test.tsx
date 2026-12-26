@@ -605,6 +605,153 @@ describe('AC-01.1: el detalle de un platillo, con la misma regla', () => {
   });
 });
 
+describe('AC-04.4: con un intento trabado', () => {
+  // @ac AC-04.4
+  it.each([
+    [
+      '`online`',
+      async () => {
+        await redDe(false);
+        await redDe(true);
+      },
+    ],
+    [
+      'volver la pestaña',
+      async () => {
+        await pestana(true);
+        await pestana(false);
+      },
+    ],
+  ])('el menú: con %s se pide ya, el trabado se cancela y queda uno vivo', async (_nombre, volver) => {
+    const { sim } = await montarMenu({ primero: sinRed() });
+    const soltar = sim.retener();
+    await avanzar(10_000);
+    expect(sim.llamadas).toHaveLength(2);
+    await volver();
+    await asentar();
+    expect(sim.llamadas).toHaveLength(3);
+    expect(sim.senales.slice(1).map((s) => s.aborted)).toEqual([true, false]);
+    await act(async () => soltar());
+    await asentar();
+    expect(elMenu()).toBeInTheDocument();
+  });
+
+  // @ac AC-04.4
+  it.each([
+    [
+      '`online`',
+      async () => {
+        await redDe(false);
+        await redDe(true);
+      },
+    ],
+    [
+      'volver la pestaña',
+      async () => {
+        await pestana(true);
+        await pestana(false);
+      },
+    ],
+  ])('el platillo: con %s se pide ya, el trabado se cancela y queda uno vivo', async (_nombre, volver) => {
+    const { sim } = await montarPlatillo({ primero: sinRed() });
+    const soltar = sim.retener();
+    await avanzar(10_000);
+    expect(sim.llamadas).toHaveLength(2);
+    await volver();
+    await asentar();
+    expect(sim.llamadas).toHaveLength(3);
+    expect(sim.senales.slice(1).map((s) => s.aborted)).toEqual([true, false]);
+    await act(async () => soltar());
+    await asentar();
+    expect(elPlatillo()).toBeInTheDocument();
+  });
+
+  // @ac AC-04.4
+  it('una ráfaga de `online` sobre un intento trabado pide una vez, no una por evento', async () => {
+    const { sim } = await montarMenu({ primero: sinRed() });
+    const soltar = sim.retener();
+    await avanzar(10_000);
+    await redDe(false); // el corte es de antes del intento que sale ahora: no lo vuelve sospechoso
+    for (let i = 0; i < 20; i += 1) await redDe(true);
+    await avanzar(5_000);
+    expect(sim.llamadas).toHaveLength(3);
+    expect(sim.senales.slice(1).map((s) => s.aborted)).toEqual([true, false]);
+    await act(async () => soltar());
+  });
+
+  // @ac AC-04.4
+  it('si la red se corta y vuelve recién mandado el intento, se pide otro al cumplirse 1 s', async () => {
+    const { sim } = await montarMenu({ primero: sinRed() });
+    const soltar = sim.retener();
+    await avanzar(8_200);
+    await redDe(false);
+    await avanzar(300);
+    await redDe(true);
+    expect(sim.llamadas).toHaveLength(2);
+    await avanzar(500);
+    expect(sim.llamadas).toHaveLength(3);
+    expect(sim.senales.slice(1).map((s) => s.aborted)).toEqual([true, false]);
+    await act(async () => soltar());
+  });
+
+  // @ac AC-04.4
+  it('si fue el servidor, `online` no toca el intento trabado', async () => {
+    const { sim } = await montarMenu({ primero: servidor(503) });
+    const soltar = sim.retener();
+    await avanzar(10_000);
+    await redDe(false);
+    await redDe(true);
+    await avanzar(5_000);
+    expect(sim.llamadas).toHaveLength(2);
+    expect(sim.senales[1]!.aborted).toBe(false);
+    await act(async () => soltar());
+  });
+
+  // @ac AC-04.4
+  it('el platillo: un 503 con `Retry-After` que llega con la página oculta se respeta al volver', async () => {
+    const sim = crearServicioPlatilloSimulado({ error: servidor(503, 120) });
+    const soltar = sim.retener();
+    render(<PlatilloVista id={idDe('Mole poblano')} servicio={sim.servicio} enMemoria={null} analitica={analiticaFalsa().analitica} onVolver={() => undefined} />);
+    await asentar();
+    await pestana(true);
+    await act(async () => soltar());
+    await avanzar(2_000);
+    await pestana(false);
+    await asentar();
+    expect(sim.llamadas).toHaveLength(1);
+    await avanzar(132_000); // 120 s y el azar
+    expect(sim.llamadas).toHaveLength(2);
+  });
+});
+
+describe('AC-01.1: si el reloj del teléfono se va hacia atrás', () => {
+  const unaHoraAtras = () => vi.setSystemTime(Date.now() - 3_600_000);
+
+  // @ac AC-01.1
+  it('`online` sigue pidiendo al momento', async () => {
+    const { sim } = await montarMenu({ error: sinRed() });
+    await avanzar(9_000);
+    unaHoraAtras();
+    await redDe(false);
+    await redDe(true);
+    await avanzar(1_000);
+    expect(sim.llamadas).toHaveLength(3);
+  });
+
+  // @ac AC-01.1
+  it('lo que pidió un 408 no se alarga una hora', async () => {
+    // 200 s pedidos: con el azar, la lectura programada sale a los 220. Entre los 209 y los 220 sólo `online` la puede adelantar.
+    const { sim } = await montarMenu({ error: errorSimulado(408, 'TIEMPO_AGOTADO', 'Tarde.', 200) });
+    await avanzar(9_000);
+    unaHoraAtras();
+    await vuelveLaRed(); // todavía dentro de lo pedido: se recorta a 200 s desde ahora
+    expect(sim.llamadas).toHaveLength(1);
+    await avanzar(200_001);
+    await vuelveLaRed();
+    expect(sim.llamadas).toHaveLength(2);
+  });
+});
+
 describe('las esperas del reintento', () => {
   // Son también las de la entrada y, con ella, las de la copia del menú (T-4.106).
   // @ac AC-01.1

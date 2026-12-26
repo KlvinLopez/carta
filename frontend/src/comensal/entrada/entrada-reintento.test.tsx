@@ -162,6 +162,7 @@ describe('AC-01.1: la entrada que no llegó se vuelve a pedir sola', () => {
     const { sim } = await montar({ primero: sinRed(), modo: 'llave', variante: 'comoda' });
     sim.abrirVentanaComoda(true);
     await avanzar(8_000);
+    expect(veces(sim, 'ver')).toBe(2);
     expect(veces(sim, 'entrar')).toBe(0);
     nuncaSeUne(sim);
   });
@@ -383,15 +384,46 @@ describe('AC-01.1: lo que llega tarde no pisa lo de ahora', () => {
 
   // @ac AC-01.1
   it('tras cambiar de mesa: la del intento de antes no vuelve', async () => {
-    const m = await montar({ errores: { ver: sinRed() } });
+    const m = await montar({ primero: sinRed() });
     const soltar = m.sim.retener('ver');
     await avanzar(8_000);
+    expect(veces(m.sim, 'ver')).toBe(2);
     await m.otraMesa('OtraMesaQueNoEsEstaXX');
     await act(async () => soltar());
     await asentar();
+    titulo('No encontramos esta mesa');
     sinTitulo('Estás en la mesa 7');
+    expect(window.localStorage.getItem('carta:invitado:v1')).toBeNull();
     expect(veces(m.sim, 'entrar')).toBe(0);
     nuncaSeUne(m.sim);
+  });
+
+  // @ac AC-01.1
+  it.each([
+    ['contesta bien', 'bien'],
+    ['falla', 'mal'],
+  ])('tras cambiar de mesa, si la de antes %s después que la de ahora, manda la de ahora', async (_nombre, como) => {
+    const sim = crearServicioEntradaSimulado();
+    const DE_ANTES = 'LaMesaDeAntesXXXXXXXXX';
+    let soltar!: () => void;
+    // Sorda a la señal: la respuesta ya venía de camino.
+    const servicio: Sim['servicio'] = {
+      ...sim.servicio,
+      ver: async (codigo, signal) => {
+        if (codigo !== DE_ANTES) return sim.servicio.ver(codigo, signal);
+        await new Promise<void>((r) => (soltar = r));
+        if (como === 'mal') throw errorSimulado(410, 'SESION_CERRADA');
+        return { mesa_numero: 3, restaurante: { nombre: 'Otro', slug: 'otro' }, abierto: true, variante: 'segura', soy_comensal: false };
+      },
+    };
+    const { result, rerender } = renderHook((codigo: string) => useEntrada(codigo, servicio), { initialProps: DE_ANTES });
+    await asentar();
+    rerender(CODIGO_SEMILLA);
+    await asentar();
+    expect(result.current.vista.fase).toBe('lista');
+    await act(async () => soltar());
+    await asentar();
+    expect(result.current.vista.fase).toBe('lista');
   });
 
   // @ac AC-01.1
@@ -399,6 +431,7 @@ describe('AC-01.1: lo que llega tarde no pisa lo de ahora', () => {
     const { sim } = await montar({ primero: sinRed() });
     const soltar = sim.retener('ver');
     await avanzar(8_000);
+    expect(veces(sim, 'ver')).toBe(2);
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     await asentar();
     await act(async () => soltar());
@@ -506,6 +539,41 @@ describe('AC-42.1: con copia y sin copia, el mismo reintento', () => {
   });
 
   // @ac AC-42.1
+  it('con la copia, si tras lo genérico falla la red, se sigue preguntando hasta que la mesa conteste', async () => {
+    const { sim } = await montarApp({
+      conCopia: true,
+      preparar: (s) => {
+        s.fallarUnaVez('ver', errorSimulado(403, 'ORIGEN_NO_PERMITIDO'));
+        s.fallarUnaVez('ver', sinRed());
+      },
+    });
+    copiaALaVista();
+    await avanzar(8_000);
+    screen.getByText(/Perdimos la conexión un momento/);
+    await avanzar(16_000);
+    expect(veces(sim, 'ver')).toBe(3);
+    expect(screen.queryByText(/Perdimos la conexión/)).not.toBeInTheDocument();
+  });
+
+  // @ac AC-42.1
+  it('olvidada la copia (la mesa se cerró), lo genérico al abrirla de nuevo ya no se repite solo', async () => {
+    const { sim } = await montarApp({
+      conCopia: true,
+      preparar: (s) => {
+        s.fallarUnaVez('ver', sinRed());
+        s.fallarUnaVez('ver', errorSimulado(410, 'SESION_CERRADA'));
+        s.fallarUnaVez('ver', errorSimulado(403, 'ORIGEN_NO_PERMITIDO'));
+      },
+    });
+    await avanzar(8_000);
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir la mesa de nuevo' }));
+    await asentar();
+    titulo('Algo salió mal');
+    await avanzar(300_000);
+    expect(veces(sim, 'ver')).toBe(3);
+  });
+
+  // @ac AC-42.1
   it('el aviso de la copia dice lo último que falló: la red y después nuestro servidor', async () => {
     const { sim } = await montarApp({ errores: { ver: servidor(503) }, conCopia: true, preparar: (s) => s.fallarUnaVez('ver', sinRed()) });
     screen.getByText(/Perdimos la conexión un momento/);
@@ -572,6 +640,20 @@ describe('AC-01.1: `/m/mesa`, que vuelve con el pase', () => {
     await avanzar(300_000);
     expect(veces(sim, 'estado')).toBe(1);
   });
+
+  // @ac AC-01.1
+  it('un pase que se pierde con la mesa ya a la vista tampoco se repite solo', async () => {
+    const { sim } = await conPase(undefined);
+    sim.expirarToken();
+    await act(async () => void sim.lineas.cortar('rechazar'));
+    await avanzar(1_000);
+    titulo('Tu lugar en la mesa venció');
+    const antes = [veces(sim, 'estado'), veces(sim, 'entrar')];
+    await avanzar(300_000);
+    await vuelveLaRed();
+    await asentar();
+    expect([veces(sim, 'estado'), veces(sim, 'entrar')]).toEqual(antes);
+  });
 });
 
 describe('AC-01.1: la reentrada tras un 401 que acaba en un fallo pasajero', () => {
@@ -594,5 +676,162 @@ describe('AC-01.1: la reentrada tras un 401 que acaba en un fallo pasajero', () 
     expect(veces(sim, 'entrar')).toBe(entradas);
     expect(veces(sim, 'ver')).toBe(3);
     nuncaSeUne(sim);
+  });
+});
+
+/**
+ * La mesa de siempre con **un** `ver` que se cuelga (el `cual`-ésimo): como `fetch`, sólo lo suelta su señal. `sordo`: la
+ * respuesta ya venía de camino y llega aunque la señal se haya cancelado.
+ */
+function trabada({ cual = 2, sordo = false, primero = sinRed() } = {}) {
+  const sim = crearServicioEntradaSimulado();
+  sim.fallarUnaVez('ver', primero);
+  const senales: AbortSignal[] = [];
+  let soltar!: () => void;
+  const servicio: Sim['servicio'] = {
+    ...sim.servicio,
+    ver: async (codigo, signal) => {
+      senales.push(signal!);
+      if (senales.length !== cual) return sim.servicio.ver(codigo, signal);
+      await new Promise<void>((bien, mal) => {
+        soltar = bien;
+        if (!sordo) signal!.addEventListener('abort', () => mal(new DOMException('cancelado', 'AbortError')));
+      });
+      return sim.servicio.ver(codigo);
+    },
+  };
+  return { sim, servicio, senales, canceladas: () => senales.map((s) => s.aborted), soltar: () => act(async () => soltar()) };
+}
+
+/** Falla la primera, el reintento de los 8 s se cuelga y pasan 2 s más. */
+async function conElReintentoTrabado(opciones: Parameters<typeof trabada>[0] = {}, pantallas = 1) {
+  const t = trabada(opciones);
+  const vista = render(
+    <>
+      {Array.from({ length: pantallas }, (_, i) => (
+        <PantallaEntrada key={i} codigo={CODIGO_SEMILLA} servicio={t.servicio} />
+      ))}
+    </>,
+  );
+  await asentar();
+  await avanzar(10_000);
+  expect(t.senales).toHaveLength(2);
+  return { ...t, vista };
+}
+
+const seCortaYVuelve = async () => {
+  await redDe(false);
+  await redDe(true);
+};
+const seTapaYVuelve = async () => {
+  await pestana(true);
+  await pestana(false);
+};
+
+describe('AC-01.1: con un intento trabado', () => {
+  // @ac AC-01.1
+  it.each([
+    ['vuelve la red (`online`)', seCortaYVuelve],
+    ['vuelve a la pestaña', seTapaYVuelve],
+  ])('%s: se pide ya, el trabado se cancela y nunca hay dos vivos', async (_nombre, volver) => {
+    const t = await conElReintentoTrabado();
+    await volver();
+    await asentar();
+    expect(t.canceladas()).toEqual([false, true, false]);
+    bienvenida();
+    expect(veces(t.sim, 'entrar')).toBe(1);
+    nuncaSeUne(t.sim);
+    await avanzar(300_000);
+    expect(t.senales).toHaveLength(3);
+  });
+
+  // @ac AC-01.1
+  it.each([
+    // `online` no dice que el servidor se haya recuperado: el trabado sigue. Al ocultar la página se canceló, así que al volver sale otro.
+    ['`online`', seCortaYVuelve, [false, false]],
+    ['volver a la pestaña', seTapaYVuelve, [false, true, false]],
+  ])('si fue el servidor, con %s nunca hay dos vivos', async (_nombre, volver, canceladas) => {
+    const t = await conElReintentoTrabado({ primero: servidor(503) });
+    await volver();
+    await asentar();
+    expect(t.canceladas()).toEqual(canceladas);
+  });
+
+  // @ac AC-01.1
+  it('la respuesta que ya venía y llega con la pestaña oculta no reanuda nada', async () => {
+    const t = await conElReintentoTrabado({ sordo: true });
+    await pestana(true);
+    await t.soltar();
+    await asentar();
+    expect(t.sim.llamadas.filter((l) => l.metodo === 'ver')).toHaveLength(2); // contestó, y `soy_comensal` es cierto
+    expect(veces(t.sim, 'entrar')).toBe(0);
+    await pestana(false);
+    bienvenida();
+    expect(veces(t.sim, 'entrar')).toBe(1);
+  });
+
+  // @ac AC-01.1
+  it('una ráfaga de `online` pide una vez, no una por evento', async () => {
+    const t = await conElReintentoTrabado();
+    const soltar = t.sim.retener('ver');
+    await redDe(false); // el corte es de antes del intento que sale ahora: no lo vuelve sospechoso
+    for (let i = 0; i < 20; i += 1) await redDe(true);
+    await avanzar(5_000);
+    expect(t.canceladas()).toEqual([false, true, false]);
+    await act(async () => soltar());
+  });
+
+  // @ac AC-01.1
+  it('si la red se corta y vuelve recién mandado el intento, se pide otro al cumplirse 1 s', async () => {
+    const t = trabada();
+    render(<PantallaEntrada codigo={CODIGO_SEMILLA} servicio={t.servicio} />);
+    await asentar();
+    await avanzar(8_200);
+    await redDe(false);
+    await avanzar(300);
+    await redDe(true);
+    expect(t.senales).toHaveLength(2);
+    await avanzar(500);
+    expect(t.canceladas()).toEqual([false, true, false]);
+    bienvenida();
+  });
+
+  // @ac AC-01.1
+  it('«Reintentar» se engancha al trabado y nadie se lo cancela', async () => {
+    const t = await conElReintentoTrabado({ sordo: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await asentar();
+    expect(t.canceladas()).toEqual([false, false]);
+    await t.soltar();
+    await asentar();
+    bienvenida();
+    expect(veces(t.sim, 'entrar')).toBe(1);
+  });
+
+  // @ac AC-01.1
+  it.each([
+    ['vuelve la red', seCortaYVuelve],
+    ['vuelve a la pestaña', seTapaYVuelve],
+  ])('dos pantallas de la misma mesa, y %s: sigue habiendo un solo intento, y es nuevo', async (_nombre, volver) => {
+    const t = await conElReintentoTrabado({}, 2);
+    await volver();
+    await asentar();
+    expect(t.canceladas()).toEqual([false, true, false]);
+    expect(screen.getAllByRole('heading', { name: 'Estás en la mesa 7' })).toHaveLength(2);
+  });
+
+  // @ac AC-01.1
+  it('si se va una de las dos pantallas, la otra no pierde el suyo', async () => {
+    const t = trabada({ sordo: false });
+    const una = render(<PantallaEntrada codigo={CODIGO_SEMILLA} servicio={t.servicio} />);
+    render(<PantallaEntrada codigo={CODIGO_SEMILLA} servicio={t.servicio} />);
+    await asentar();
+    await avanzar(10_000);
+    una.unmount();
+    await asentar();
+    expect(t.canceladas()).toEqual([false, false]);
+    await t.soltar();
+    await asentar();
+    bienvenida();
   });
 });
