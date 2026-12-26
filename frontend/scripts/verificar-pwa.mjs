@@ -237,6 +237,25 @@ async function instalabilidad() {
   }
 }
 
+/**
+ * El pie de la carta, al final y quieto. Las categorías de arriba no se pintan hasta que se acercan (`content-visibility`):
+ * unos cuadros después de bajar crecen y empujan el pie (medido en Chromium: 122 px al tercer cuadro). Un toque medido
+ * antes del salto cae en «Unirme a la mesa», que queda donde estaba el botón (T-4.109, rojo en WebKit).
+ */
+async function pieQuieto(pagina) {
+  await pagina.getByRole('button', { name: 'Mis ajustes' }).waitFor({ timeout: 10000 });
+  await pagina.evaluate(async () => {
+    let alto = 0;
+    for (let cuadro = 0, quietos = 0; cuadro < 600 && quietos < 10; cuadro += 1) {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      await new Promise((ok) => requestAnimationFrame(ok));
+      quietos = document.documentElement.scrollHeight === alto ? quietos + 1 : 0;
+      alto = document.documentElement.scrollHeight;
+    }
+  });
+  return pagina.getByRole('button', { name: 'Mis ajustes' });
+}
+
 async function main() {
   servidor = await prepararServidor();
   const personal = await PersonalDeGuion.entrar(servidor);
@@ -702,7 +721,7 @@ async function main() {
         await p.goto(`${ORIGEN}/m/${mesaDos.codigo}`, { waitUntil: 'load' });
         await menuDeLaCeiba(p).waitFor({ timeout: 20000 });
         if (!encendido) {
-          await p.getByRole('button', { name: 'Mis ajustes' }).click();
+          await (await pieQuieto(p)).click();
           const hoja = p.getByRole('dialog', { name: 'Mis ajustes' });
           const interruptor = hoja.getByRole('switch', { name: 'Contar cómo uso el menú' });
           await interruptor.click();
