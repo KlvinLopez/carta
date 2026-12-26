@@ -9,7 +9,7 @@ Tarea T-4.100, 26 de diciembre de 2026. Calvin preguntó si lo que hoy pide su t
 - **En el Android simulado:** la mesa completa con dos teléfonos a la vez, la nota, cambiarse de mesa, el teléfono del mesero con su sonido, el bloqueo, el wifi sin internet, la mesa quieta, el panel, la cámara y los avisos.
 - **En el iPhone simulado:** la nota, el teclado, el panel, el teléfono del mesero con el bloqueo y el wifi sin internet, la mesa quieta, una mesa completa, cambiarse de mesa, el ícono y el permiso de los avisos.
 - **Las pruebas llevan su control:** el mismo recorrido con Carta rota a propósito, que tiene que salir en rojo por lo que se rompió. Al principio cinco controles salían en rojo por otra cosa. Se corrigió, y ahora un control sólo cuenta si cae lo que debe. A dos les falta, las de los íconos del iPhone (§3).
-- **De paso encontró fallas que ninguna prueba de las que ya teníamos podía ver** (§2): el teclado que tapaba las seis cifras, el fondo que se movía con una hoja abierta, el menú que queda en otro punto después de escribir una nota y la carta que no se volvía a pedir.
+- **De paso encontró fallas que ninguna prueba de las que ya teníamos podía ver** (§2): el teclado que tapaba las seis cifras, el fondo que se movía con una hoja abierta, el menú que quedaba en otro punto después de escribir una nota y la carta que no se volvía a pedir.
 
 **Lo que ninguna máquina de éstas puede:** que suene o reciba un aviso un iPhone, saber si se oye en el ruido del restaurante, el interruptor de silencio, y juzgar si algo se siente bien. Que el iPhone simulado no suena se comprobó con una página que no es de Carta (§2).
 
@@ -69,21 +69,21 @@ Al tocar «Unirme a la mesa» sale solo el teclado de números. En iOS 26 tapaba
 
 **El arreglo de T-4.104 pasa en los tres teléfonos** (`36dd0dcb`): las seis cifras enteras, el botón a la vista y la respuesta al primer toque, 5 de 5 en iOS 26, iOS 18 y Android ([la captura](2026-12-26-teclado-arreglado.png)). La causa: Safari sí le dice a la página cuánto queda libre (`visualViewport` termina justo donde empieza lo primero que tapa), pero la hoja se pegaba al fondo de la ventana entera, que no cambia.
 
-### Con una hoja abierta, el pulgar mueve el menú de atrás: arreglado, por entrar
+### Con una hoja abierta, el pulgar movía el menú de atrás: ya está arreglado
 
-Con «Mi orden» abierta, si el dedo empieza en la lista, la hoja baja bien. Si empieza en el encabezado o en el espacio de abajo, donde uno pone el pulgar, la hoja no se mueve y se va el menú de atrás. Pasó 5 de 5 en los dos sitios, en iOS 26 y en iOS 18. Por eso, en dos corridas, el guion no alcanzó «Confirmar mi orden» o «Cerrar mi cuenta».
+Con «Mi orden» abierta, si el dedo empezaba en la lista, la hoja bajaba bien. Si empezaba en el encabezado o en el espacio de abajo, donde uno pone el pulgar, la hoja no se movía y se iba el menú de atrás. Pasó 5 de 5 en los dos sitios, en iOS 26 y en iOS 18. Por eso, en dos corridas, el guion no alcanzó «Confirmar mi orden» o «Cerrar mi cuenta».
 
-**La causa es una línea.** `base.css` pone `overflow-x: clip` en `html`. Con eso, el navegador ya no aplica a la ventana el `overflow: hidden` que la hoja pone en el cuerpo, y nada detiene el fondo. En Chromium pasa igual. El control es una página que no es de Carta, con la misma hoja y sin esa regla: ahí el fondo se queda quieto, en iOS 26 y en iOS 18. Con la regla puesta, en la misma página, el fondo se mueve 3 de 3 desde cada sitio que no es la lista ([corrida](https://github.com/KlvinLopez/carta/actions/runs/51985854657/job/160732934582)).
+**La causa era una línea.** `base.css` pone `overflow-x: clip` en `html`. Con eso, el navegador ya no aplica a la ventana el `overflow: hidden` que la hoja ponía en el cuerpo, y nada detenía el fondo. En Chromium pasa igual. El control es una página que no es de Carta, con la misma hoja y sin esa regla: ahí el fondo se queda quieto, en iOS 26 y en iOS 18. Con la regla puesta, en la misma página, el fondo se mueve 3 de 3 desde cada sitio que no es la lista ([corrida](https://github.com/KlvinLopez/carta/actions/runs/51985854657/job/160732934582)).
 
-**El arreglo** es poner `html` sin desborde mientras la hoja está abierta. Lo construyó T-4.107, que va antes de la v0.3.0 (`934dc1e7`; entra a `master` con el PR 246). Con ese código el fondo no se movió desde ninguno de los 15 sitios, 5 de 5 en cada uno, en [iOS 26](https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078923) y en [iOS 18](https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078915). También se midió que se puede ampliar con dos dedos, que «Máximo 140 letras: sobran 27.» se ve mientras se escribe y que el teclado de las seis cifras sigue bien. (En iOS 26 el guion se detuvo antes del final, por un toque mal puesto; lo que faltaba se midió en [otra corrida](https://github.com/KlvinLopez/carta/actions/runs/51996630663).) Falta que la hoja baje cuando el dedo empieza en el espacio de abajo: eso es de T-4.92, después de la v0.3.0. Las pruebas que había miraban que el estilo estuviera puesto, no que detuviera algo.
+**El arreglo** es poner `html` sin desborde mientras la hoja está abierta. Lo hizo T-4.107, que ya está en `master` (PR 246). Con ese código el fondo no se mueve desde ninguno de los 15 sitios, 5 de 5 en cada uno, en iOS 26 y en iOS 18. Se midió dos veces: [al construirlo](https://github.com/KlvinLopez/carta/actions/runs/51993136004) y [con su segunda parte](https://github.com/KlvinLopez/carta/actions/runs/52002031184), donde el guion entero pasa. También se midió que se puede ampliar con dos dedos, que «Máximo 140 letras: sobran 27.» se ve mientras se escribe y que el teclado de las seis cifras sigue bien. Falta que la hoja baje cuando el dedo empieza en el espacio de abajo: eso es de T-4.92, después de la v0.3.0. Las pruebas que había miraban que el estilo estuviera puesto, no que detuviera algo.
 
-### Tras escribir una nota, el menú no queda donde estaba
+### Tras escribir una nota, el menú no quedaba donde estaba: arreglado
 
-Quien toca la nota para la cocina, guarda el teclado y cierra «Mi orden» encuentra el menú más abajo de donde lo dejó: 222 puntos en iOS 26 y 200 en iOS 18, como un cuarto de pantalla. 5 de 5 en los dos ([corrida](https://github.com/KlvinLopez/carta/actions/runs/51996391994)). No se pierde nada de la orden; hay que volver a buscar en el menú dónde iba uno.
+Quien tocaba la nota para la cocina, guardaba el teclado y cerraba «Mi orden» encontraba el menú más abajo de donde lo dejó: 222 puntos en iOS 26 y 200 en iOS 18, como un cuarto de pantalla. 5 de 5 en los dos ([corrida](https://github.com/KlvinLopez/carta/actions/runs/51996391994)). No se perdía nada de la orden; había que volver a buscar en el menú dónde iba uno.
 
-**La causa:** al abrir el teclado, iOS mueve la página él solo para enseñar el campo, y nadie la regresa. Pasa igual con `master` (`ad02ecca`) y con T-4.107. En Chromium no se ve, porque ahí la página no se mueve.
+**La causa:** al abrir el teclado, iOS mueve la página él solo para enseñar el campo, y nadie la regresaba. En Chromium no se ve, porque ahí la página no se mueve.
 
-**Lo arregla la segunda parte de T-4.107:** la hoja recuerda dónde estaba la página al abrirse y la regresa ahí al cerrarse. Falta medirlo en el iPhone.
+**Lo arregla la segunda parte de T-4.107** (`18935b51`): la hoja recuerda dónde estaba la página al abrirse y la regresa ahí al cerrarse. Medido en iOS 26 y en iOS 18, en dos corridas ([una](https://github.com/KlvinLopez/carta/actions/runs/52001343610), [otra](https://github.com/KlvinLopez/carta/actions/runs/52002031184)): el menú vuelve a su sitio 10 de 10 en cada iPhone si antes se guarda el teclado, y 10 de 10 si se cierra con él todavía abierto. También se siguió el menú cuadro por cuadro: cuando el teclado termina de bajar, ya no se mueve de ahí. El mismo guion con la versión de antes, en iOS 18, sale en rojo: 0 de 5 en los dos casos. En iOS 26 ese control se detuvo antes de medir; el del teclado guardado ya se había visto en rojo, y el del teclado abierto no tiene «antes». Cerrar «Filtros» y volver de un platillo siguen dejando el menú donde estaba.
 
 ### Quien ya estaba sentado podía quedarse en «Sin conexión»: ya está arreglado
 
@@ -124,6 +124,12 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 | [iPhone · el teclado y las seis cifras, con el arreglo de T-4.104, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/51984457164/job/160728490265) | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
 |  | y «Entrar a la mesa» | Sí | 5 de 5 |
 |  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
+| [iPhone · el teclado y las seis cifras, con el arreglo de T-4.107](https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078908) | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
+|  | y «Entrar a la mesa» | Sí | 5 de 5 |
+|  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
+| [iPhone · el teclado y las seis cifras, con el arreglo de T-4.107, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078879) | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
+|  | y «Entrar a la mesa» | Sí | 5 de 5 |
+|  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
 | [iPhone · el teclado y las seis cifras, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767474) | con el teclado abierto se ven enteras las seis cifras | **No** | 0 de 5 |
 |  | y «Entrar a la mesa» | **No** | 0 de 5 |
 |  | que contesta al primer toque, sin deslizar ni guardar el teclado | **No** | 0 de 5 |
@@ -147,6 +153,10 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | la cuenta, su encabezado: lo de atrás no se mueve | **No** | 0 de 5 (se movió 99, 96, 99, 99, 99) |
 |  | la cuenta, el espacio de abajo: lo de atrás no se mueve | **No** | 0 de 5 (se movió 198, 344, 198, 338, 193) |
 |  | las otras 13 | Sí | la lista de cada una, en el `.json` |
+| [iPhone · escribir una nota y cerrar la hoja: dónde queda el menú](https://github.com/KlvinLopez/carta/actions/runs/51996391994/job/160766518713) | tras escribir una nota y cerrar la hoja, el menú sigue donde estaba | **No** | 0 de 5 (quedó en 522, 522, 522, 522, 522 y estaba en 300) |
+| [iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/51996391994/job/160766518722) | tras escribir una nota y cerrar la hoja, el menú sigue donde estaba | **No** | 0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300) |
+| [iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, con el arreglo de T-4.107](https://github.com/KlvinLopez/carta/actions/runs/51996391994/job/160766518742) | tras escribir una nota y cerrar la hoja, el menú sigue donde estaba | **No** | 0 de 5 (quedó en 522, 522, 522, 522, 522 y estaba en 300) |
+| [iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, con el arreglo de T-4.107, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/51996391994/job/160766518733) | tras escribir una nota y cerrar la hoja, el menú sigue donde estaba | **No** | 0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300) |
 | [iPhone · deslizar una hoja abierta, con html también sin desborde](https://github.com/KlvinLopez/carta/actions/runs/51985854657/job/160732934551) | las otras 20 | Sí | la lista de cada una, en el `.json` |
 | [iPhone · deslizar una hoja abierta, con html también sin desborde, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/51985854657/job/160732934533) | el guion llegó al final | **No** | No apareció en la pantalla: el botón que guarda el teclado |
 |  | las otras 16 | Sí | la lista de cada una, en el `.json` |
@@ -159,6 +169,14 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | como Carta (el cuerpo sin desborde, con el recorte en html) · el espacio de abajo: lo de atrás no se mueve | **No** | 0 de 3 (se movió 198, 350, 198) |
 |  | como Carta (el cuerpo sin desborde, con el recorte en html) · el fondo oscuro: lo de atrás no se mueve | **No** | 0 de 3 (se movió -180, -180, -180) |
 |  | las otras 33 | Sí | la lista de cada una, en el `.json` |
+| [iPhone · deslizar una hoja abierta, con el arreglo de T-4.107](https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078923) | el guion llegó al final | **No** | No apareció en la pantalla: type IN {"XCUIElementTypeButton", "XCUIElementTypeLink", "XCUIElementTypeSwitch"} AND label == "Cerrar" |
+|  | las otras 20 | Sí | la lista de cada una, en el `.json` |
+| [iPhone · deslizar una hoja abierta, con el arreglo de T-4.107, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078915) | al cerrar una hoja, la página sigue donde estaba | **No** | 75 de 80 (la lista, con el teclado abierto) |
+|  | las otras 23 | Sí | la lista de cada una, en el `.json` |
+| [iPhone · una hoja corta, la nota que no cabe y ampliar, con el arreglo de T-4.107](https://github.com/KlvinLopez/carta/actions/runs/51996630663/job/160767215671) | una hoja sin nada que desplazar: lo de atrás no se mueve | Sí | 5 de 5 |
+|  | al cerrar una hoja, la página sigue donde estaba | Sí | 5 de 5 |
+|  | con el teclado abierto, el aviso de las letras que sobran se ve al escribir | Sí | «Máximo 140 letras: sobran 27.» con 167 letras, de 405 a 453; lo que tapa empieza en 466 |
+|  | con una hoja abierta se puede ampliar con dos dedos | Sí | de 1 a 2.58 |
 | [iPhone · deslizar una hoja abierta, con el arreglo de T-4.104](https://github.com/KlvinLopez/carta/actions/runs/51984590685/job/160728932394) | el asa: lo de atrás no se mueve | **No** | 0 de 5 (se movió 73, 73, 73, 73, 73) |
 |  | el encabezado: lo de atrás no se mueve | **No** | 0 de 5 (se movió 99, 99, 99, 99, 99) |
 |  | el espacio de abajo de la hoja: lo de atrás no se mueve | **No** | 0 de 5 (se movió 357, 341, 198, 198, 198) |
@@ -173,24 +191,16 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | el dedo empieza en el borde de abajo de la hoja: el menú de atrás no se mueve | **No** | 0 de 5 (se movió 204, 204, 198, 204, 198) |
 |  | el dedo empieza en el centro, con la hoja ya en el final: el menú de atrás no se mueve | Sí | 5 de 5 |
 |  | el dedo empieza en el fondo oscuro: el menú de atrás no se mueve | **No** | 4 de 5 (se movió 28, 0, 0, 0, 0) |
-| [iPhone · deslizar una hoja abierta, con el arreglo de T-4.107](https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078923) | el guion llegó al final | **No** | No apareció en la pantalla: type IN {"XCUIElementTypeButton", "XCUIElementTypeLink", "XCUIElementTypeSwitch"} AND label == "Cerrar" |
-|  | las otras 20 | Sí | la lista de cada una, en el `.json` |
-| [iPhone · deslizar una hoja abierta, con el arreglo de T-4.107, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078915) | al cerrar una hoja, la página sigue donde estaba | **No** | 75 de 80 (la lista, con el teclado abierto) |
-|  | las otras 23 | Sí | la lista de cada una, en el `.json` |
-| [iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/51996391994/job/160766518722) | tras escribir una nota y cerrar la hoja, el menú sigue donde estaba | **No** | 0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300) |
-| [iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, con el arreglo de T-4.107, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/51996391994/job/160766518733) | tras escribir una nota y cerrar la hoja, el menú sigue donde estaba | **No** | 0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300) |
-| [iPhone · escribir una nota y cerrar la hoja: dónde queda el menú](https://github.com/KlvinLopez/carta/actions/runs/51996391994/job/160766518713) | tras escribir una nota y cerrar la hoja, el menú sigue donde estaba | **No** | 0 de 5 (quedó en 522, 522, 522, 522, 522 y estaba en 300) |
-| [iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, con el arreglo de T-4.107](https://github.com/KlvinLopez/carta/actions/runs/51996391994/job/160766518742) | tras escribir una nota y cerrar la hoja, el menú sigue donde estaba | **No** | 0 de 5 (quedó en 522, 522, 522, 522, 522 y estaba en 300) |
-| [iPhone · una hoja corta, la nota que no cabe y ampliar, con el arreglo de T-4.107](https://github.com/KlvinLopez/carta/actions/runs/51996630663/job/160767215671) | una hoja sin nada que desplazar: lo de atrás no se mueve | Sí | 5 de 5 |
-|  | al cerrar una hoja, la página sigue donde estaba | Sí | 5 de 5 |
-|  | con el teclado abierto, el aviso de las letras que sobran se ve al escribir | Sí | «Máximo 140 letras: sobran 27.» con 167 letras, de 405 a 453; lo que tapa empieza en 466 |
-|  | con una hoja abierta se puede ampliar con dos dedos | Sí | de 1 a 2.58 |
-| [iPhone · el teclado y las seis cifras, con el arreglo de T-4.107](https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078908) | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
-|  | y «Entrar a la mesa» | Sí | 5 de 5 |
-|  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
-| [iPhone · el teclado y las seis cifras, con el arreglo de T-4.107, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078879) | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
-|  | y «Entrar a la mesa» | Sí | 5 de 5 |
-|  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
+| [iPhone · deslizar una hoja abierta, con la segunda parte de T-4.107](https://github.com/KlvinLopez/carta/actions/runs/52002031184/job/160784682863) | las otras 28 | Sí | la lista de cada una, en el `.json` |
+| [iPhone · deslizar una hoja abierta, con la segunda parte de T-4.107, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52002031184/job/160784682813) | las otras 28 | Sí | la lista de cada una, en el `.json` |
+| [iPhone · escribir y cerrar la hoja, con la segunda parte de T-4.107](https://github.com/KlvinLopez/carta/actions/runs/52001343610/job/160782458306) | tras escribir una nota y cerrar la hoja, el menú sigue donde estaba | Sí | 5 de 5 (quedó en 300, 300, 300, 300, 300 y estaba en 300) |
+|  | al cerrar la hoja con el teclado todavía abierto, el menú sigue donde estaba | Sí | 5 de 5 (quedó en 300, 300, 300, 300, 300 y estaba en 300) |
+|  | cerrar «Filtros» sin cambiar nada deja el menú donde estaba | Sí | 3 de 3 (120 → 120, 120 → 120, 120 → 120) |
+|  | al volver de un platillo, el menú sigue donde estaba | Sí | 3 de 3 (900 → 900, 900 → 900, 900 → 900) |
+| [iPhone · escribir y cerrar la hoja, con la segunda parte de T-4.107, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52001343610/job/160782458251) | tras escribir una nota y cerrar la hoja, el menú sigue donde estaba | Sí | 5 de 5 (quedó en 300, 300, 300, 300, 300 y estaba en 300) |
+|  | al cerrar la hoja con el teclado todavía abierto, el menú sigue donde estaba | Sí | 5 de 5 (quedó en 300, 300, 300, 300, 300 y estaba en 300) |
+|  | cerrar «Filtros» sin cambiar nada deja el menú donde estaba | Sí | 3 de 3 (120 → 120, 120 → 120, 120 → 120) |
+|  | al volver de un platillo, el menú sigue donde estaba | Sí | 3 de 3 (900 → 900, 900 → 900, 900 → 900) |
 | [iPhone · el ícono del personal y «Usar este teléfono»](https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767493) | sin autorizar se ve un código con su QR y ningún nombre | Sí | — |
 |  | en 10 segundos o menos | Sí | 4067 ms |
 |  | el ícono abre la entrada del personal | **No** | otra cosa: C Carta Escanea el QR de tu mesa para ver el menú y pedir con quienes te acompañan. Sin cuentas, sin instalar nada. |
@@ -306,6 +316,7 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | [iPhone · control: la nota corregida con la red lenta, antes del último arreglo de T-4.97](https://github.com/KlvinLopez/carta/actions/runs/51987834201/job/160739352886) | con la red lenta, corregida después de tocar «Confirmar»: llega la del campo: 0 de 5 |
 | [iPhone · control: la nota, sin guardarla](https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767506) | cerrando antes el teclado (control), la nota llega: 0 de 5<br>sin cerrar el teclado, la nota llega: 0 de 5 |
 | [iPhone · control: deslizar una hoja, con el fondo suelto](https://github.com/KlvinLopez/carta/actions/runs/51992590994/job/160754391169) | el fondo suelto · el encabezado: lo de atrás no se mueve: 0 de 3 (se movió 100, 100, 100)<br>el fondo suelto · el espacio de abajo: lo de atrás no se mueve: 0 de 3 (se movió 346, 198, 198)<br>el fondo suelto · el fondo oscuro: lo de atrás no se mueve: 0 de 3 (se movió -185, -180, -185) |
+| [iPhone · control: escribir y cerrar la hoja, sin la segunda parte de T-4.107, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52001343610/job/160782458309) | tras escribir una nota y cerrar la hoja, el menú sigue donde estaba: 0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300)<br>al cerrar la hoja con el teclado todavía abierto, el menú sigue donde estaba: 0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300) |
 | [iPhone · control: la mesa, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/51977111015/job/160705202596) | lo que agrega otro se ve en 1 segundo o menos: 1.35 s · 2.03 s · 2.01 s · 2.00 s · 2.04 s<br>el mesero ve la comanda en 1 segundo o menos: 4.86 s · 2.03 s<br>el comensal ve que su ronda está en cocina en 1 segundo o menos: 3.46 s · no |
 | [iPhone · control: el panel, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767603) | la comanda aparece sola en Pedidos en 1 segundo o menos: 1.22 s · 3.82 s · 4.03 s · 3.88 s · 3.75 s |
 | [iPhone · control: cambiarse, sin pedir el cambio](https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767467) | «Cambiarme a esta mesa» lo cambió 5 de 5 veces: 0 de 5; ahora está en la 1 |
@@ -333,6 +344,8 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | iPhone · el teclado y las seis cifras | 12.1 | 4.0 | 1 |
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.104 (aparte) | 16.3 | 4.5 | 1 |
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.104, en iOS 18 (aparte) | 11.2 | 2.8 | 1 |
+| iPhone · el teclado y las seis cifras, con el arreglo de T-4.107 (aparte) | 12.1 | 3.7 | 1 |
+| iPhone · el teclado y las seis cifras, con el arreglo de T-4.107, en iOS 18 (aparte) | 10.5 | 2.9 | 1 |
 | iPhone · el teclado y las seis cifras, en iOS 18 | 9.4 | 3.0 | 1 |
 | iPhone · la nota | 14.4 | 8.6 | 7 |
 | iPhone · la nota, con el arreglo de T-4.97 (aparte) | 18.5 | 11.7 | 9 |
@@ -343,22 +356,25 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | iPhone · control: la nota, sin guardarla | 14.0 | 6.9 | 1 |
 | iPhone · la nota, en iOS 18 | 13.9 | 6.3 | 2 |
 | iPhone · deslizar una hoja abierta | 18.8 | 14.0 | 2 |
+| iPhone · escribir una nota y cerrar la hoja: dónde queda el menú (aparte) | 11.2 | 3.5 | 1 |
+| iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, en iOS 18 (aparte) | 8.3 | 2.4 | 1 |
+| iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, con el arreglo de T-4.107 (aparte) | 10.0 | 2.7 | 1 |
+| iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, con el arreglo de T-4.107, en iOS 18 (aparte) | 9.1 | 2.3 | 1 |
 | iPhone · deslizar una hoja abierta, con html también sin desborde (aparte) | 22.7 | 15.1 | 1 |
 | iPhone · deslizar una hoja abierta, con html también sin desborde, en iOS 18 (aparte) | 17.9 | 10.7 | 1 |
 | iPhone · deslizar una hoja que no es de Carta, con el fondo detenido de seis maneras (aparte) | 15.8 | 8.6 | 1 |
 | iPhone · deslizar una hoja que no es de Carta, en iOS 18 (aparte) | 14.2 | 8.4 | 2 |
+| iPhone · deslizar una hoja abierta, con el arreglo de T-4.107 (aparte) | 17.9 | 13.4 | 1 |
+| iPhone · deslizar una hoja abierta, con el arreglo de T-4.107, en iOS 18 (aparte) | 23.1 | 15.4 | 1 |
+| iPhone · una hoja corta, la nota que no cabe y ampliar, con el arreglo de T-4.107 (aparte) | 6.1 | 2.2 | 1 |
 | iPhone · deslizar una hoja abierta, con el arreglo de T-4.104 (aparte) | 23.9 | 15.1 | 1 |
 | iPhone · deslizar una hoja abierta, en iOS 18 | 10.9 | 4.7 | 1 |
 | iPhone · control: deslizar una hoja, con el fondo suelto | 12.3 | 4.3 | 1 |
-| iPhone · deslizar una hoja abierta, con el arreglo de T-4.107 (aparte) | 17.9 | 13.4 | 1 |
-| iPhone · deslizar una hoja abierta, con el arreglo de T-4.107, en iOS 18 (aparte) | 23.1 | 15.4 | 1 |
-| iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, en iOS 18 (aparte) | 8.3 | 2.4 | 1 |
-| iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, con el arreglo de T-4.107, en iOS 18 (aparte) | 9.1 | 2.3 | 1 |
-| iPhone · escribir una nota y cerrar la hoja: dónde queda el menú (aparte) | 11.2 | 3.5 | 1 |
-| iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, con el arreglo de T-4.107 (aparte) | 10.0 | 2.7 | 1 |
-| iPhone · una hoja corta, la nota que no cabe y ampliar, con el arreglo de T-4.107 (aparte) | 6.1 | 2.2 | 1 |
-| iPhone · el teclado y las seis cifras, con el arreglo de T-4.107 (aparte) | 12.1 | 3.7 | 1 |
-| iPhone · el teclado y las seis cifras, con el arreglo de T-4.107, en iOS 18 (aparte) | 10.5 | 2.9 | 1 |
+| iPhone · deslizar una hoja abierta, con la segunda parte de T-4.107 (aparte) | 30.6 | 21.4 | 1 |
+| iPhone · deslizar una hoja abierta, con la segunda parte de T-4.107, en iOS 18 (aparte) | 25.5 | 18.4 | 1 |
+| iPhone · escribir y cerrar la hoja, con la segunda parte de T-4.107 (aparte) | 13.1 | 5.8 | 1 |
+| iPhone · escribir y cerrar la hoja, con la segunda parte de T-4.107, en iOS 18 (aparte) | 8.5 | 4.2 | 1 |
+| iPhone · control: escribir y cerrar la hoja, sin la segunda parte de T-4.107, en iOS 18 (aparte) | 11.0 | 4.7 | 1 |
 | iPhone · el ícono del personal y «Usar este teléfono» | 12.7 | 4.8 | 4 |
 | iPhone · una mesa, y el mesero en un navegador | 12.6 | 4.4 | 7 |
 | iPhone · control: la mesa, sin avisos | 10.8 | 4.5 | 2 |
@@ -394,6 +410,8 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 Lo que dice «aparte» sólo corre si se pide por su nombre.
 
 <!-- /tabla:minutos -->
+
+**La de la hoja creció después de esta cuenta:** ahora también cierra con el teclado abierto, prueba «Filtros» y vuelve de un platillo. Lo que tarda hoy es lo que dice «con la segunda parte de T-4.107». La próxima vuelta completa ya lo suma.
 
 - **Hoy no cuesta nada.** En un repositorio público, estas máquinas son «free and unlimited» ([GitHub, máquinas](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)), con cinco Macs a la vez como máximo ([límites](https://docs.github.com/en/actions/reference/limits)).
 - **Cuando el repositorio pase a privado (B12), sí.** La Mac cuesta 0.062 dólares por minuto y Linux, 0.006 ([precios](https://docs.github.com/en/billing/reference/actions-runner-pricing)). El plan gratis trae 12 dólares al mes y el Pro, 18 ([qué incluye](https://docs.github.com/en/billing/concepts/product-billing/github-actions)). Lo que sale por vuelta está en la §1: la completa no cabe en ese plan, la corta sí.
