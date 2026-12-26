@@ -50,6 +50,9 @@ env/
 # Archivos subidos en desarrollo (AlmacenLocal)
 datos/
 
+# El paquete legal en Word (scripts/paquete_legal.py): puede llevar un nombre y un domicilio
+*.docx
+
 # Pytest
 .pytest_cache/
 .coverage

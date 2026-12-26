@@ -1,8 +1,23 @@
-# Preguntas para el abogado de datos personales
+# Las 14 preguntas para el abogado (archivado)
+
+**Archivado el 26 de diciembre de 2026 (T-4.101).** Lo vigente está en [`docs/legal/`](../legal/LEEME.md): textos completos y una [hoja para quien revise](../legal/hoja-para-revisar.md) con ocho puntos de criterio y dieciséis posturas con su fundamento.
+
+**Qué se aprendió**
+
+- **Una pregunta abierta no se puede revisar.** Catorce preguntas y tres borradores con corchetes le pedían a un abogado que escribiera los textos. Una postura escrita, con su artículo y su riesgo, se contesta con «sí» o con una corrección.
+- **Casi todo se resolvía leyendo la fuente.** «No pude confirmar si el reglamento de 2011 sigue vigente» se contestó revisando los sumarios del DOF. Antes de preguntar, se abre la ley.
+- **Un borrador caduca con el código.** En ocho días los borradores decían tres cosas que ya no eran ciertas: que el personal aprueba quién entra, que el reporte semanal no existe y que la carta no se puede descargar.
+- **Lo que un texto ofrece se prueba contra la base.** El aviso ofrecía quitar las notas de un comensal; al intentarlo, la base lo rechazó (INV-3).
+
+Lo que sigue es el documento como estaba el 25 de diciembre de 2026. No se usa para decidir.
+
+---
+
+## Preguntas para el abogado de datos personales
 
 > **Borrador para el abogado que busca Calvin. No es asesoría legal.** Estado: **borrador 1, 18 de diciembre de 2026** (T-4.21; tarjeta D5 del [registro de decisiones](../plan/decisiones/registro.json)). Reúne lo que pide **juicio de un abogado** y no se puede resolver leyendo el código. Cada pregunta trae su contexto, lo que dice la ley (con fuente), lo que hace Carta hoy (con archivo) y una propuesta de partida **sin revisar**.
 >
-> **Antes de leerlo:** [`inventario-de-datos.md`](inventario-de-datos.md) (qué datos), [`aviso-de-privacidad.md`](aviso-de-privacidad.md), [`terminos.md`](terminos.md) y [`../piloto/acuerdo.md`](../piloto/acuerdo.md). Los marcadores `[NOMBRE DEL RESPONSABLE]` y `[DOMICILIO]` no se llenan en este repositorio, que es público; el correo de Carta es `hola@carta.cooking`.
+> **Antes de leerlo:** [`inventario-de-datos.md`](../legal/inventario-de-datos.md) (qué datos), [`aviso-de-privacidad.md`](../legal/aviso-de-privacidad.md), [`terminos.md`](../legal/terminos.md) y [`../piloto/acuerdo.md`](../piloto/acuerdo.md). Los marcadores `[NOMBRE DEL RESPONSABLE]` y `[DOMICILIO]` no se llenan en este repositorio, que es público; el correo de Carta es `hola@carta.cooking`.
 >
 > **Ley de referencia:** [Ley Federal de Protección de Datos Personales en Posesión de los Particulares, texto vigente, última reforma DOF 14-11-2025](https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPDPPP.pdf) (en adelante, «la ley»; «Nueva Ley publicada en el DOF el 20 de marzo de 2025»; **consultada el 18 de diciembre de 2026**). Autoridad: **Secretaría Anticorrupción y Buen Gobierno** (art. 2, fr. XV, y art. 39), que sustituyó al INAI. Los artículos que se citan los leí en ese texto; **no leí ningún reglamento ni lineamiento** (pregunta 10).
 
@@ -14,7 +29,7 @@ Cada pregunta termina con **«Lo que necesitamos del abogado»**: una decisión 
 
 ## 1. Transferencias a proveedores, incluidos los de fuera de México
 
-**Contexto.** Carta usa proveedores que reciben o procesan datos: hospedaje y base de datos (Railway), borde, caché y almacenamiento de fotos, PDF y respaldos (Cloudflare y su almacenamiento R2), inicio de sesión del operador (Firebase, de Google) y una API de inteligencia artificial (Anthropic) que recibe el **PDF de la carta del restaurante** para proponer un borrador de menú. Detalle en [`inventario-de-datos.md`](inventario-de-datos.md) §5. **No se envían datos de comensales** a la API de IA. Los servidores de Railway están en California, Estados Unidos (dato de Calvin del 25 de diciembre de 2026).
+**Contexto.** Carta usa proveedores que reciben o procesan datos: hospedaje y base de datos (Railway), borde, caché y almacenamiento de fotos, PDF y respaldos (Cloudflare y su almacenamiento R2), inicio de sesión del operador (Firebase, de Google) y una API de inteligencia artificial (Anthropic) que recibe el **PDF de la carta del restaurante** para proponer un borrador de menú. Detalle en [`inventario-de-datos.md`](../legal/inventario-de-datos.md) §5. **No se envían datos de comensales** a la API de IA. Los servidores de Railway están en California, Estados Unidos (dato de Calvin del 25 de diciembre de 2026).
 
 **La ley.** «Transferencia» es la comunicación de datos a una persona distinta de la titular, del responsable **o de la persona encargada** (art. 2, fr. XX). Si los proveedores son **encargados** (art. 2, fr. XII: «trate datos personales por cuenta del responsable»), no hay transferencia. Si el responsable transfiere a un tercero, debe comunicarle el aviso y el aviso debe incluir una cláusula en la que la persona titular **acepte o no** la transferencia (art. 35); hay excepciones sin consentimiento (art. 36, entre ellas fr. IV, necesaria por un contrato en interés de la persona titular, y fr. VII, mantenimiento de la relación jurídica). El texto vigente no usa la figura de «remisión»: sólo «persona encargada» (art. 2, fr. XII) y «transferencia».
 
@@ -44,7 +59,7 @@ Cada pregunta termina con **«Lo que necesitamos del abogado»**: una decisión 
 
 ## 3. Datos del personal (nombre y PIN sólo como hash)
 
-**Contexto.** Se guarda el nombre que escribe el dueño, el rol, el PIN **sólo como hash Argon2id** (regla dura 11), intentos fallidos, último acceso y las **acciones** de la persona en la mesa (qué atendió, qué pago validó, a quién se anota la propina). Un aparato autorizado guarda su nombre, su último uso y la última persona que lo usó. Ver [inventario §4.1](inventario-de-datos.md). No se guardan apellidos obligatorios, correo, teléfono, CURP, RFC ni datos de nómina ([`08` §7](../mvp/08_Security_Compliance.md) decía «datos laborales de meseros: no aplica» para el MVP; **la v1 sí registra sus acciones**).
+**Contexto.** Se guarda el nombre que escribe el dueño, el rol, el PIN **sólo como hash Argon2id** (regla dura 11), intentos fallidos, último acceso y las **acciones** de la persona en la mesa (qué atendió, qué pago validó, a quién se anota la propina). Un aparato autorizado guarda su nombre, su último uso y la última persona que lo usó. Ver [inventario §4.1](../legal/inventario-de-datos.md). No se guardan apellidos obligatorios, correo, teléfono, CURP, RFC ni datos de nómina ([`08` §7](../mvp/08_Security_Compliance.md) decía «datos laborales de meseros: no aplica» para el MVP; **la v1 sí registra sus acciones**).
 
 **La ley.** Los datos de una persona identificable son datos personales (art. 2, fr. V). Quien trata datos debe informar por aviso (art. 14 y 15) y el consentimiento es por regla tácito, salvo datos sensibles y financieros (art. 7 y 8). Se exceptúa el consentimiento cuando los datos se requieran para cumplir obligaciones derivadas de una relación jurídica entre la persona titular y el responsable (art. 9, fr. IV).
 
@@ -104,7 +119,7 @@ Cada pregunta termina con **«Lo que necesitamos del abogado»**: una decisión 
 
 ## 7. ¿Hace falta un aviso de cookies?
 
-**Contexto.** Sólo cookies del propio sitio, `HttpOnly; Secure`, **estrictamente necesarias** para que funcione la mesa y la sesión del personal: `carta_invitado`, `carta_personal`, `carta_aparato`, `carta_aparato_codigo`, `carta_linea_panel` (cinco desde T-4.26, que retiró `carta_solicitud` y `carta_espera`, `app/core/seguridad.py`; duración, ruta y `SameSite` de cada una en [inventario §3.3](inventario-de-datos.md)). El teléfono guarda preferencias y una copia del menú en `localStorage`/caché (service worker); el panel del operador guarda en el navegador su **correo** (en `sessionStorage`, mientras completa el enlace) y la sesión de Firebase (IndexedDB), ver [inventario §4.3 bis](inventario-de-datos.md). **No hay cookies publicitarias, de analítica de terceros ni píxeles.** Ver [inventario §3.3](inventario-de-datos.md).
+**Contexto.** Sólo cookies del propio sitio, `HttpOnly; Secure`, **estrictamente necesarias** para que funcione la mesa y la sesión del personal: `carta_invitado`, `carta_personal`, `carta_aparato`, `carta_aparato_codigo`, `carta_linea_panel` (cinco desde T-4.26, que retiró `carta_solicitud` y `carta_espera`, `app/core/seguridad.py`; duración, ruta y `SameSite` de cada una en [inventario §3.3](../legal/inventario-de-datos.md)). El teléfono guarda preferencias y una copia del menú en `localStorage`/caché (service worker); el panel del operador guarda en el navegador su **correo** (en `sessionStorage`, mientras completa el enlace) y la sesión de Firebase (IndexedDB), ver [inventario §4.3 bis](../legal/inventario-de-datos.md). **No hay cookies publicitarias, de analítica de terceros ni píxeles.** Ver [inventario §3.3](../legal/inventario-de-datos.md).
 
 **La ley.** El texto de la ley **no menciona las cookies** (busqué la palabra en el texto vigente). **No pude verificar** si algún reglamento o lineamiento las trata ni si está vigente (pregunta 10).
 
@@ -114,7 +129,7 @@ Cada pregunta termina con **«Lo que necesitamos del abogado»**: una decisión 
 
 ## 8. Texto libre del comensal: notas y alias con datos de salud
 
-**Contexto.** **Es el punto de más riesgo que encontré.** La regla dura 10 dice que no hay datos personales ni sensibles del comensal en el servidor y que los filtros de alérgenos viven en el teléfono. Pero el comensal puede escribir una **nota de hasta 140 caracteres** por platillo (`item_orden.notas`) y un **apodo**, y puede escribir «alérgico a las nueces», «celíaco» o «sin cerdo por religión». Eso **sí llega al servidor, lo ven el personal y las demás personas de su mesa, y se conserva 24 meses y 30 días en respaldos**. Calvin decidió el 23 de diciembre de 2026 que la mesa la siga viendo y que la app lo diga junto al campo (B27, T-4.65). Carta no lo pide ni lo analiza. Ver [inventario §3.2](inventario-de-datos.md).
+**Contexto.** **Es el punto de más riesgo que encontré.** La regla dura 10 dice que no hay datos personales ni sensibles del comensal en el servidor y que los filtros de alérgenos viven en el teléfono. Pero el comensal puede escribir una **nota de hasta 140 caracteres** por platillo (`item_orden.notas`) y un **apodo**, y puede escribir «alérgico a las nueces», «celíaco» o «sin cerdo por religión». Eso **sí llega al servidor, lo ven el personal y las demás personas de su mesa, y se conserva 24 meses y 30 días en respaldos**. Calvin decidió el 23 de diciembre de 2026 que la mesa la siga viendo y que la app lo diga junto al campo (B27, T-4.65). Carta no lo pide ni lo analiza. Ver [inventario §3.2](../legal/inventario-de-datos.md).
 
 **La ley.** Son sensibles los datos que revelan, entre otros, «estado de salud presente o futuro» o «creencias religiosas» (art. 2, fr. VI). Su tratamiento exige **consentimiento expreso y por escrito** (art. 8, primer párrafo), y **«no podrán crearse bases de datos que contengan datos personales sensibles»** sin justificar finalidades legítimas, concretas y acordes (art. 8, segundo párrafo); crear una base así en contravención es infracción (art. 58, fr. XVIII), con multa que puede **duplicarse** por tratarse de datos sensibles (art. 59, fr. IV). *(Las cifras del art. 59 las cito sólo para dimensionar el riesgo.)*
 
@@ -146,7 +161,7 @@ Cada pregunta termina con **«Lo que necesitamos del abogado»**: una decisión 
 
 ## 11. Responsabilidad, consumo y relación mercantil
 
-**Contexto.** Los [términos](terminos.md) y el [acuerdo](../piloto/acuerdo.md) limitan la responsabilidad de Carta, ofrecen un servicio «tal cual» en el piloto y dicen que el objetivo de disponibilidad es un objetivo, no una promesa.
+**Contexto.** Los [términos](../legal/terminos.md) y el [acuerdo](../piloto/acuerdo.md) limitan la responsabilidad de Carta, ofrecen un servicio «tal cual» en el piloto y dicen que el objetivo de disponibilidad es un objetivo, no una promesa.
 
 **Preguntas.** ¿Qué cláusulas son válidas en México entre Carta y un restaurante (relación entre comerciantes) y entre Carta y un comensal (¿relación de consumo, si el servicio es gratuito?). ¿Un aviso de «tal cual» en el piloto vale? Ley aplicable y tribunales. *(No revisé la Ley Federal de Protección al Consumidor para esto.)*
 
