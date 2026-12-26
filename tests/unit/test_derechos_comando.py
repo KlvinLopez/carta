@@ -214,7 +214,10 @@ def test_toda_linea_que_la_guia_manda_copiar_se_entiende() -> None:
         "buscar-dueno",
         "repetir",
     ]
-    Constancia.leer(leidas[-1].constancia[0])
+    # La del ejemplo va cortada: una entera parecería de alguien (`test_despliegue.py` no deja un UUID).
+    ejemplo = leidas[-1].constancia[0]
+    assert ejemplo.endswith("…")
+    assert str(Constancia(ANA, date(2027, 1, 5))).startswith(ejemplo.rstrip("…"))
     assert guion.PALABRA in GUIA
 
 

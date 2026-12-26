@@ -337,10 +337,10 @@ Se quitan también el correo, el teléfono y la dirección del restaurante si ya
 
 ### Volver a quitar después de restaurar una copia
 
-Una copia de antes trae de vuelta lo que ya se había quitado. Con cada constancia de tu hoja **desde el día de la copia en adelante**, una por una:
+Una copia de antes trae de vuelta lo que ya se había quitado. Con cada constancia de tu hoja **desde el día de la copia en adelante**, una por una, entera:
 
 ```text
-repetir constancia-comensal-00000000-0000-0000-0000-000000000000-20270105-3424b1
+repetir constancia-comensal-…
 ```
 
 Corre directo, sin confirmar otra vez. Repetir una que ya estaba quitada no hace nada. Cuándo toca: [`deploy/README.md`](../../deploy/README.md), «Después de restaurar una copia».

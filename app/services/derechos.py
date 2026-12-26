@@ -71,11 +71,10 @@ from app.db.models import (
     Usuario,
     VisitaAnalitica,
 )
-from app.services import avisos, orden, personal
+from app.services import avisos, orden, permisos, personal
 from app.services import sesion as servicio_sesion
 from app.services.analitica import ZONA_POR_OMISION
 from app.services.metricas import limites
-from app.services.permisos import ROLES_DUENO
 
 log = logging.getLogger("carta.derechos")
 
@@ -798,7 +797,7 @@ async def _sus_restaurantes(sesion: AsyncSession, usuario_id: UUID) -> tuple[SuR
         otro.c.restaurante_id == Restaurante.id,
         otro.c.usuario_id != usuario_id,
         otro.c.activo.is_(True),
-        otro.c.rol.in_(ROLES_DUENO),
+        otro.c.rol.in_(permisos.ROLES_DUENO),
     )
     filas = await sesion.execute(
         select(
@@ -821,7 +820,7 @@ async def _sus_restaurantes(sesion: AsyncSession, usuario_id: UUID) -> tuple[SuR
             zona_horaria=f.zona_horaria,
             rol=f.rol.value,
             abierto=f.activo,
-            unico_dueno=f.rol in ROLES_DUENO and f.sigue and not f.con_otro,
+            unico_dueno=f.rol in permisos.ROLES_DUENO and f.sigue and not f.con_otro,
         )
         for f in filas.all()
     )
