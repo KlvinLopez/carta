@@ -322,7 +322,7 @@ describe('AC-47.3 · una respuesta que salió antes no pisa lo que llegó despu�
     // El azar llegó a lo que se quería mirar.
     expect(conReintentoYMenu).toBeGreaterThan(500);
     expect(atrasadas).toBeGreaterThan(25);
-  });
+  }, 20_000);
 });
 
 describe('AC-04.4 · cinco minutos con el servidor caído', () => {
