@@ -33,6 +33,7 @@ const { frente, servidor, apagar } = await levantar({ dist: process.env.ROTO ===
 let telefono;
 const resultados = [];
 const tropiezos = [];
+let aparte = null;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 
 try {
@@ -97,6 +98,35 @@ try {
     for (const m of mandado) decir(`      ⇢ ${m}`);
     await paso('pedir otra vez', () => telefono.tocar({ boton: 'Pedir otra vez' }));
   };
+  /** Si el campo se vuelve de sólo lectura con el teclado abierto (lo preguntó la maestra): se mira y se dice, sin juzgarlo. */
+  const soloLectura = async () => {
+    await telefono.tocar({ boton: `Ver ${PLATILLO}` });
+    await telefono.tocar({ empieza: 'Agregar a mi orden' });
+    await telefono.tocar({ boton: 'Volver al menú' });
+    await telefono.tocar({ empieza: 'Mi orden' });
+    await esperar(800);
+    await telefono.tocar({ campo: 'Nota para la cocina' });
+    await telefono.teclear('uno');
+    const mirada = async (que) => {
+      const teclado = await telefono.tecladoALaVista();
+      const pudo = teclado && (await telefono.teclear('x').then(() => true, () => false));
+      await esperar(400);
+      const campo = await telefono.mirar(() => ({ valor: document.activeElement?.value ?? null, enElCampo: document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA' }));
+      const visto = { que, teclado, seTocoLaX: pudo, ...campo };
+      decir(`    ${que}: teclado ${teclado ? 'abierto' : 'cerrado'}; foco ${campo.enElCampo ? 'en el campo' : 'fuera'}; al tocar la x, dice «${campo.valor}»`);
+      return visto;
+    };
+    const cambiar = (valor) => telefono.mirar((v) => void (document.activeElement.readOnly = v), valor);
+    const vistas = [await mirada('se puede escribir')];
+    await cambiar(true);
+    await esperar(1200);
+    vistas.push(await mirada('de sólo lectura'));
+    await foto('solo-lectura');
+    await cambiar(false);
+    await esperar(1200);
+    vistas.push(await mirada('otra vez se puede'));
+    return vistas;
+  };
   // Un tropiezo del guion en una ronda (una máquina ahogada) no tira las demás: se anota y se vuelve a abrir la mesa.
   for (let ronda = 1; ronda <= vueltas * 2 && tropiezos.length < 3; ronda += 1) {
     try {
@@ -109,11 +139,12 @@ try {
       await telefono.buscar({ boton: `Ver ${PLATILLO}` }, { plazo: 90_000 });
     }
   }
+  if (process.env.ROTO !== '1') aparte = await paso('aparte: el campo, de sólo lectura con el teclado abierto', soloLectura).catch((e) => e.message);
 } catch (error) {
   if (telefono?.fuente) writeFileSync(join(SALIDA, 'fallo.xml'), comun.limpio(await telefono.fuente().catch(() => '')));
   decir(error.stack);
 } finally {
-  writeFileSync(join(SALIDA, 'nota.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', producto: PRODUCTO, resultados, tropiezos, pasos }, null, 1)));
+  writeFileSync(join(SALIDA, 'nota.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', producto: PRODUCTO, resultados, tropiezos, soloLectura: aparte, pasos }, null, 1)));
   await telefono?.cerrar().catch(() => undefined);
   await apagar();
 }
