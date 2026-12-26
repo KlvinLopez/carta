@@ -15,8 +15,8 @@ Carta es el menú por código QR del restaurante donde estás. Este aviso dice q
 - **Tu apodo.** El que tú escribas. Si no escribes ninguno, te llamamos «Comensal» y un número. No hace falta que sea tu nombre.
 - **Lo que pides.** Platillos, cantidades, precios y las notas que escribes para la cocina.
 - **Tu cuenta.** Lo que te toca pagar y la propina que declaras. No tenemos datos de tu tarjeta ni de tu banco: pagas directo al restaurante.
-- **Lo que pasa en tu mesa.** A qué hora te uniste y cómo entraste, a qué hora llamaste al mesero, cerraste tu cuenta o avisaste que ya pagaste, y si alguien de tu mesa avisó que no te conoce.
-- **Cuánto usas el menú.** Cuántas veces al día lo abres, abres un platillo, buscas o filtras, y qué tipo de navegador usas. No guardamos qué buscaste ni qué filtros elegiste.
+- **Lo que pasa en tu mesa.** A qué hora te uniste, cómo entraste y si le diste entrada a alguien; a qué hora llamaste al mesero, cerraste tu cuenta o avisaste que ya pagaste, y si alguien de tu mesa avisó que no te conoce.
+- **Cuánto usas el menú.** Cuántas veces al día lo abres, abres un platillo, buscas o filtras, y qué tipo de navegador usas. Si eres la primera persona en unirse a la mesa, también cuántos minutos llevabas viendo el menú. No guardamos qué buscaste ni qué filtros elegiste.
 - **Tu dirección IP.** La usamos un momento para frenar abusos y no la guardamos en nuestra base de datos. Cloudflare y Railway, que llevan el tráfico, guardan registros técnicos de las visitas que pueden incluirla. Los que nosotros podemos consultar duran, como máximo, 31 días en Cloudflare y 7 en Railway.
 
 No te pedimos nombre completo, correo, teléfono, edad ni ubicación. No tienes cuenta ni historial: si vuelves otro día, no sabemos que eres tú.
@@ -36,7 +36,7 @@ Para darte el servicio, y sin esto no funciona:
 
 Aparte, y no es necesario para atenderte:
 
-- contar cuánto se usa el menú, para mejorarlo. Si no quieres que lo hagamos, escribe a hola@carta.cooking como dice la sección 8 y borramos ese conteo. No cambia nada de tu servicio. Mientras sólo miras el menú, sin unirte a la mesa, no contamos nada.
+- contar cuánto se usa el menú, para mejorarlo. Si no quieres que lo hagamos, escribe a hola@carta.cooking como dice la sección 8 y borramos ese conteo. No cambia nada de tu servicio. Si sólo miras el menú y nunca te unes a la mesa, no contamos nada.
 
 No usamos tus datos para publicidad, no los vendemos y no hacemos perfiles de nadie.
 
@@ -111,7 +111,7 @@ Usamos sólo cookies nuestras y necesarias para que Carta funcione. No hay cooki
 | carta_aparato_codigo | Personal | Esperar a que el dueño autorice el aparato | 20 minutos |
 | carta_linea_panel | Dueño | Recibir los pedidos en vivo en el panel | 30 minutos |
 
-Además, tu teléfono guarda tus filtros, tu propina preferida, lo que estás armando y una copia del menú para verlo sin internet. Lo que armas se manda cuando te unes a la mesa; los filtros no salen nunca de tu teléfono. Todo se borra al borrar los datos del sitio en tu navegador.
+Además, tu teléfono guarda tus filtros, tu propina preferida, lo que estás armando y una copia del menú para verlo sin internet. Lo que armas se manda cuando te unes a la mesa; los filtros no salen nunca de tu teléfono. El panel del restaurante guarda en tu navegador tu sesión y qué restaurante elegiste. Todo se borra al borrar los datos del sitio en tu navegador.
 
 ## 8. Qué puedes pedirnos
 

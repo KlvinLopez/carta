@@ -29,7 +29,7 @@ Aviso completo y tus derechos: está en esta misma pantalla, en «Aviso de priva
 - **Tu PIN,** guardado de forma que nadie puede leerlo, y cuántas veces seguidas se escribió mal, para bloquear a quien lo quiera adivinar.
 - **Cuándo entraste** por última vez y en qué aparato.
 - **Qué hiciste en cada mesa y a qué hora:** dar entrada, atender y servir una comanda, contestar una llamada, cancelar un platillo, cerrar una cuenta, validar un pago con su propina y liberar la mesa.
-- **El aparato:** el nombre que le puso el dueño, cuándo se usó por última vez y, si alguien activa los avisos ahí, la dirección que da el navegador para mandarlos.
+- **El aparato:** el nombre que le puso el dueño, cuándo se usó por última vez y, si alguien activa los avisos ahí, la dirección que da el navegador para mandarlos. También una clave de la red del restaurante, que no deja ver la dirección IP y sirve para contar cuántas personas entran a las mesas desde ahí.
 
 No se usa tu ubicación, tu correo, tu teléfono ni ningún dato sensible, y Carta no toma decisiones automáticas sobre ti.
 
@@ -67,7 +67,7 @@ Si no quedas conforme, o si no te contestan, puedes presentar una solicitud de p
 
 ### 8. Cookies
 
-Este aparato guarda tres cookies de Carta, necesarias para que funcione: una reconoce el aparato, otra recuerda que entraste con tu PIN durante 12 horas y la tercera, de 20 minutos, sirve mientras el dueño autoriza el aparato.
+Este aparato guarda tres cookies de Carta, necesarias para que funcione: una reconoce el aparato, otra recuerda que entraste con tu PIN durante 12 horas y la tercera, de 20 minutos, sirve mientras el dueño autoriza el aparato. También guarda la hora en que alguien entró, sin decir quién.
 
 ### 9. Si este aviso cambia
 
