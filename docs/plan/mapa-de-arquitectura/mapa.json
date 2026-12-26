@@ -1593,15 +1593,19 @@
             "fuente": "docs/plan/perf/2026-12-25-version-esperada.md; frontend/src/personal/usePiso.ts"
           },
           {
+            "t": "Una línea que pasa 40 s sin ningún mensaje se da por caída: el teléfono lee y abre otra. Con el servidor sano, el silencio más largo medido fue de 26.9 s; el latido sale aunque la base no conteste en 5 s.",
+            "fuente": "frontend/src/compartido/eventos/canal.ts (`PLAZO_SILENCIO_MS`); app/services/avisos.py (`PLAZO_LECTURA_LATIDO_S`); docs/plan/perf/2026-12-25-linea-callada.md"
+          },
+          {
             "t": "Intervalo entre dos lecturas de la misma mesa (0.25 s) o del mismo restaurante (0.5 s): una ráfaga de avisos se junta en pocas lecturas; el primer aviso sale al instante.",
             "fuente": "app/services/avisos.py (`INTERVALO_LECTURA_MESA_S`, `INTERVALO_LECTURA_RESTAURANTE_S`)"
           }
         ],
         "viene": [
           {
-            "t": "El teléfono nota cuando su línea se quedó callada y la vuelve a abrir. Antes del piloto; no detiene la v0.3.0.",
+            "t": "Una conexión con la base que muere sin cerrarse se da por perdida en segundos: hoy el worker deja de avisar y el teléfono lo ve por su lectura de respaldo. Antes del piloto; no detiene la v0.3.0.",
             "estado": "viene",
-            "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.89); docs/plan/decisiones/registro.json (B42)"
+            "fuente": "docs/plan/04_Fases_y_Tareas.md §8 (T-4.94); docs/plan/perf/2026-12-25-linea-callada.md"
           }
         ],
         "doc": [
