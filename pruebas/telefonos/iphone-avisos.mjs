@@ -58,11 +58,12 @@ try {
       await esperar(1000);
     }
     await ver('compartir-abajo');
-    await telefono.tocarBarra(`${agregar} AND visible == 1`, { que: '«Agregar a Inicio»' });
-    await esperar(2500);
+    const boton = `type == "XCUIElementTypeButton" AND ${dice('Agregar', 'Add')}`;
+    await telefono.tocarEnHoja(`type == "XCUIElementTypeCell" AND ${agregar} AND visible == 1`, () => telefono.hay(boton), { que: '«Agregar a Inicio»' });
+    await esperar(1500);
     await ver('agregar');
-    await telefono.tocarBarra(`type == "XCUIElementTypeButton" AND ${dice('Agregar', 'Add')}`, { que: '«Agregar»' });
-    await esperar(2500);
+    await telefono.tocarEnHoja(boton, async () => !(await telefono.hay(boton)), { que: '«Agregar»' });
+    await esperar(2000);
   });
   await paso('abrirlo desde el ícono', async () => {
     await telefono.sesion.movil('pressButton', { name: 'home' });

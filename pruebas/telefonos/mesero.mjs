@@ -124,18 +124,20 @@ try {
 
   if (PASOS.includes('bloqueo')) {
     decir('▶ Bloqueado mientras piden');
+    await telefono.ponerPin?.('2580');
     const alDia = [];
     const segundos = [...Array(VUELTAS - 1).fill(20), Number(process.env.BLOQUEO_LARGO_S ?? '300')];
     for (const [i, s] of segundos.entries()) {
       await telefono.bloquear();
       await esperar((s * 1000) / 2);
+      if (telefono.bloqueado && !(await telefono.bloqueado())) decir('    (ojo: el teléfono no está bloqueado)');
       await pedir();
       await esperar((s * 1000) / 2);
       const en = Date.now();
       await telefono.desbloquear();
       const despierto = Date.now();
-      alDia.push(await vigia.tardo(COMANDA, en));
-      decir(`    ${s} s bloqueado; desbloquear tardó ${despierto - en} ms`);
+      alDia.push(await vigia.tardo(COMANDA, despierto)); // desde que se ve la página, ya con el número escrito
+      decir(`    ${s} s bloqueado; desbloquear tardó ${despierto - en} ms${vigia.recargas ? `; la página se ha vuelto a cargar ${vigia.recargas} veces` : ''}`);
       if (i === segundos.length - 1) await foto('desbloqueado');
       await servir();
     }

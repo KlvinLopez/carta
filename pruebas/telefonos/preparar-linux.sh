@@ -34,6 +34,8 @@ bocina() {
   sudo apt-get update -q
   sudo apt-get install -y -q --no-install-recommends pulseaudio pulseaudio-utils
   pulseaudio --start --exit-idle-time=-1
+  # El emulador trae su propia biblioteca de sonido y no encuentra la dirección de siempre: se le abre una con nombre fijo.
+  pactl load-module module-native-protocol-unix auth-anonymous=1 socket=/tmp/bocina.sock
   pactl load-module module-null-sink sink_name=bocina
   pactl set-default-sink bocina
   pactl info

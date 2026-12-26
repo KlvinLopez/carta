@@ -138,6 +138,26 @@ export class Iphone {
     const r = await this.quieto(que, { plazo: 12_000, ...opciones });
     await this.sesion.tocarEn(r.x + r.width / 2, r.y + r.height / 2);
   }
+  /**
+   * Toca un renglón de una hoja que pinta otro proceso (el menú Compartir). iOS da su sitio contado desde el borde de esa
+   * hoja y no desde el de la pantalla: tocar ahí cae un renglón arriba. Se suma dónde empieza la hoja; si con eso no pasa
+   * lo que se esperaba (`listo`), se prueba sin sumarlo.
+   */
+  async tocarEnHoja(que, listo, opciones) {
+    const hoja = 'type == "XCUIElementTypeOther" AND name IN {"ShareSheet.RemoteContainerView", "ActivityListView"}';
+    const r = await this.quieto(que, { plazo: 12_000, ...opciones });
+    const [caja] = await this.sesion.todos('-ios predicate string', hoja);
+    const borde = caja ? await this.sesion.rect(caja) : { x: 0, y: 0 };
+    for (const [dx, dy] of borde.y > 0 ? [[borde.x, borde.y], [0, 0]] : [[0, 0]]) {
+      await this.sesion.tocarEn(r.x + dx + r.width / 2, r.y + dy + r.height / 2);
+      const limite = Date.now() + 8000;
+      while (Date.now() < limite) {
+        if (await listo()) return;
+        await esperar(500);
+      }
+    }
+    throw new Error(`Se tocó y no pasó nada: ${opciones?.que ?? predicado(que)}`);
+  }
   /** El botón de un lado y volver a abrirlo. El simulador no pide cara ni código. */
   bloquear() {
     return this.sesion.movil('lock');

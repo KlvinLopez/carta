@@ -23,7 +23,8 @@ const instalar = () => {
 /** Desde cuándo, a partir de `desde` (hora del teléfono) y con la página a la vista, se lee algo que case con `patron`. */
 const desdeCuando = (patron, desde) => {
   const casa = new RegExp(patron);
-  const cambios = window.__vigia?.cambios ?? [];
+  if (!window.__vigia) return -1; // la página volvió a cargarse y el observador se fue con ella
+  const { cambios } = window.__vigia;
   for (let i = 0; i < cambios.length; i += 1) {
     const [t, visible, texto] = cambios[i];
     const hasta = cambios[i + 1]?.[0] ?? Infinity;
@@ -54,6 +55,12 @@ export class Vigia {
     const limite = Date.now() + plazo;
     for (;;) {
       const t = await this.telefono.mirar(desdeCuando, patron, desde + this.desfase).catch(() => null);
+      if (t === -1) {
+        // Se vuelve a poner. Lo que mida desde ahora es «a más tardar»: cuenta también lo que tardó en notarse.
+        this.recargas = (this.recargas ?? 0) + 1;
+        await this.mirar().catch(() => undefined);
+        continue;
+      }
       if (t !== null) return Math.max(0, Math.round(t - this.desfase - desde));
       if (Date.now() > limite) return null;
       await esperar(300);

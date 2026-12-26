@@ -15,7 +15,7 @@ open(sys.argv[1],'wb').write(b'\x89PNG\r\n\x1a\n'+t(b'IHDR',struct.pack('>IIBBBB
   printf 'poster wall\nsize 1 1\nposition 0 0 -1.6\nrotation 0 0 0\ndefault cartel.png\n' > "$sdk/emulator/resources/Toren1BD.posters"
 fi
 SECONDS=0
-PULSE_SINK=bocina QEMU_AUDIO_DRV=pa nohup "$sdk/emulator/emulator" -avd carta -no-window -no-snapshot -no-boot-anim -no-metrics \
+PULSE_SERVER=unix:/tmp/bocina.sock PULSE_SINK=bocina QEMU_AUDIO_DRV=pa nohup "$sdk/emulator/emulator" -avd carta -no-window -no-snapshot -no-boot-anim -no-metrics \
   -gpu swiftshader_indirect -camera-back virtualscene -camera-front none > "$CARTA_SALIDA/emulador.log" 2>&1 &
 emulador=$!
 until [ "$("$adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
@@ -33,4 +33,7 @@ done
 "$adb" shell getprop ro.build.version.release
 "$adb" shell dumpsys package com.android.chrome | grep -m1 versionName || true # `grep` cierra antes de que acabe
 "$adb" shell dumpsys package com.google.android.gms | grep -m1 versionName || true # `grep` cierra antes de que acabe
+# Play Store actualiza Chrome por su cuenta a media prueba, y con eso lo cierra.
+"$adb" shell pm disable-user --user 0 com.android.vending || true
+grep -a -i "audio driver\|PA context" "$CARTA_SALIDA/emulador.log" | sort -u | cut -c1-120 || true
 echo "Android listo en ${SECONDS} s"
