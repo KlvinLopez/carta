@@ -88,6 +88,15 @@ NODE_PATH=$(npm root -g) node frontend/scripts/noche.mjs --semilla <n> --salida 
 
 Dura menos de dos minutos (medido: 76–85 s, 24 de diciembre de 2026, 4 procesadores y 15 GB). La descripción del PR de `VERSION` lleva el resultado: verde o rojo, la semilla, la huella, la duración y la lista de problemas de accesibilidad conocidos que salió. **En rojo no se abre el PR**: el rojo dice paso, quién y captura; se repite con la misma semilla y, si es de Carta, va como tarea; si es de la noche, se arregla la noche. Nunca se quita una comprobación para pasar.
 
+**Y los teléfonos simulados (T-4.100), el mismo día.** Una sesión no puede lanzar el flujo a mano (GitHub contesta 403), así que se pide con una rama nueva, sin ningún commit:
+
+```bash
+git fetch origin master && git branch agente/telefonos-v<versión> FETCH_HEAD
+git push -u origin agente/telefonos-v<versión>
+```
+
+Corre una vuelta completa sobre exactamente lo que se va a publicar. Es gratis mientras el repositorio sea público; en uno privado (B12) la completa no cabe en el plan gratis de GitHub y se pide la corta, con un commit en esa rama que diga `Teléfonos: corta`. Cuánto tarda, cuánto costaría y qué comprueba, en `docs/research/2026-12-26-pruebas-sin-telefono.md`. La descripción del PR de `VERSION` lleva el enlace de la corrida y lo que salió en rojo, con su causa. **Un rojo de Carta es una tarea y detiene la versión.** Uno de la máquina (la petición nunca salió: `peticiones.txt` y `maquina.log`) se repite una vez, con otra rama y sólo ese trabajo.
+
 ## Límites
 
 - Dos hijas en el mismo carril, sólo si sus archivos no se cruzan y el encargo de cada una lo dice.
