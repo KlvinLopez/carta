@@ -295,12 +295,13 @@ async def _limpiar_lo_de_una_corrida_cortada(fabrica: async_sessionmaker[AsyncSe
     nadie = UUID(int=0)
     for fila in restos:
         await quitar_local(fabrica, Local(fila.id, fila.slug, nadie, nadie, nadie, nadie))
-    async with fabrica() as s, borrado_fisico(s):
-        await ejecutar(
-            s,
-            "DELETE FROM usuario WHERE firebase_uid LIKE :c OR firebase_uid = 'retirado:' || id",
-            c=f"{CUENTA}%",
-        )
+    async with fabrica() as s:
+        async with borrado_fisico(s):
+            await ejecutar(
+                s,
+                "DELETE FROM usuario WHERE firebase_uid LIKE :c OR firebase_uid = 'retirado:' || id",
+                c=f"{CUENTA}%",
+            )
         await s.commit()
 
 

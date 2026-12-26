@@ -581,7 +581,7 @@ CAMPOS = {
         {"id", "numero", "codigo_publico", "url_publica", "capacidad", "activa"},
     ),
     "PersonalRespuesta": (
-        {"id", "nombre", "rol", "activo", "ultimo_acceso_en", "creado_en"},
+        {"id", "nombre", "rol", "activo", "ultimo_acceso_en", "creado_en", "datos_quitados"},
         {"id", "nombre", "rol", "activo", "creado_en"},
     ),
     "CategoriaRespuesta": (
