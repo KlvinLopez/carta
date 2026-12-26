@@ -20,6 +20,7 @@ import {
   sinLugar,
   type Marcas,
 } from './loEscrito';
+import { noConoceElRenglon } from './marchaAtras';
 import c from './Menu.module.css';
 import alta from '../alta/Alta.module.css';
 import { Miniatura } from './Miniatura';
@@ -33,12 +34,13 @@ const PasoFoto = lazy(() => import('./PasoFoto'));
 const ALERGENOS_COMUNES = ['gluten', 'lacteos', 'huevo', 'cacahuate', 'frutos_secos', 'soya', 'pescado', 'mariscos'];
 const ETIQUETAS_COMUNES = ['vegetariano', 'vegano', 'picante', 'sin_gluten'];
 
-type Campos = 'nombre' | 'descripcion' | 'precio' | 'categoria';
+type Campos = 'nombre' | 'descripcion' | 'queLleva' | 'precio' | 'categoria';
 type Errores = Partial<Record<Campos | 'general', string>>;
 
 const CAMPO_DE_API: Record<string, Campos> = {
   nombre: 'nombre',
   descripcion: 'descripcion',
+  que_lleva: 'queLleva',
   precio: 'precio',
   categoria_id: 'categoria',
 };
@@ -48,11 +50,15 @@ export function erroresDeApi(error: unknown): Errores {
   if (!(error instanceof ErrorApi)) return { general: 'No pudimos guardar el platillo. Inténtalo de nuevo.' };
   if (error.estado === 409) return { nombre: error.message };
   if (error.estado === 422) {
-    const lista = (error.detalles as { errores?: { campo?: unknown; mensaje?: unknown }[] }).errores;
+    const lista = (error.detalles as { errores?: { campo?: unknown; mensaje?: unknown; tipo?: unknown }[] }).errores;
     const resultado: Errores = {};
     for (const item of Array.isArray(lista) ? lista : []) {
       const campo = typeof item.campo === 'string' ? CAMPO_DE_API[item.campo.split('.').pop() ?? ''] : undefined;
-      const mensaje = typeof item.mensaje === 'string' && item.mensaje ? item.mensaje : error.message;
+      const mensaje = noConoceElRenglon(item)
+        ? 'Por ahora no podemos guardar este renglón. Déjalo como estaba para guardar lo demás.'
+        : typeof item.mensaje === 'string' && item.mensaje
+          ? item.mensaje
+          : error.message;
       if (campo && !resultado[campo]) resultado[campo] = mensaje;
     }
     return Object.keys(resultado).length > 0 ? resultado : { general: error.message };
@@ -63,7 +69,7 @@ export function erroresDeApi(error: unknown): Errores {
 const mismos = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /**
- * Editor de platillo en hoja inferior (US-16): nombre, descripción, precio, categoría, la foto, alérgenos y
+ * Editor de platillo en hoja inferior (US-16): nombre, descripción, «¿Qué lleva?» (US-47), precio, categoría, la foto, alérgenos y
  * etiquetas (los chips del asistente de alta). `platillo = null` crea uno nuevo. El precio se
  * teclea como texto y se valida aquí y en el servidor; nunca viaja otra cosa que lo que escribe el operador.
  *
@@ -104,7 +110,9 @@ export function EditorPlatillo({
     alergenos: platillo?.alergenos ?? [],
     puestas: [],
     noLoLleva: platillo?.no_lo_lleva ?? [],
+    queLleva: platillo?.que_lleva ?? '',
   });
+  const queLleva = marcas.queLleva ?? '';
   const [etiquetas, setEtiquetas] = useState<string[]>(platillo?.etiquetas ?? []);
   // Lo escrito sin «Agregar» vive aquí, por encima de `vista`: ir a la foto o a «¿Descartar?» desmonta el formulario.
   const [alergenoEscrito, setAlergenoEscrito] = useState(SIN_PENDIENTE);
@@ -142,6 +150,7 @@ export function EditorPlatillo({
   const sucio =
     nombre !== (abierto?.nombre ?? '') ||
     descripcion !== (abierto?.descripcion ?? '') ||
+    queLleva !== (abierto?.que_lleva ?? '') ||
     precio !== (abierto ? String(abierto.precio).replace('.', ',') : '') ||
     categoria !== (abierto ? (abierto.categoria_id ?? '') : (categoriaInicial ?? '')) ||
     // Lo que marcó el panel no lo escribió nadie: no se pregunta por descartarlo.
@@ -182,6 +191,7 @@ export function EditorPlatillo({
     const valor = leerPrecio(precio);
     if (valor === null) problemas.precio = 'Escribe un precio válido, por ejemplo 85 o 85,50 (puede ser 0).';
     if ([...descripcion].length > TOPES_MENU.descripcion) problemas.descripcion = `Máximo ${TOPES_MENU.descripcion} letras.`;
+    if ([...queLleva.trim()].length > TOPES_MENU.queLleva) problemas.queLleva = `Máximo ${TOPES_MENU.queLleva} letras.`;
     setErrores(problemas);
     if (Object.keys(problemas).length > 0 || valor === null) return;
     if (porCorregir) return;
@@ -198,6 +208,7 @@ export function EditorPlatillo({
     const completo = {
       nombre: limpio,
       descripcion: descripcion.trim() || null,
+      que_lleva: revisadas.queLleva?.trim() || null,
       precio: valor,
       categoria_id: categoria || null,
       alergenos: revisadas.alergenos,
@@ -269,6 +280,15 @@ export function EditorPlatillo({
             error={errores.descripcion}
             maxLength={TOPES_MENU.descripcion}
             rows={3}
+          />
+          <AreaTexto
+            etiqueta="¿Qué lleva?"
+            ayuda="Opcional. Te lo recomendamos en moles, salsas y empanizados. Pon lo que siempre lleva y tu descripción no dice, como la almendra del mole. Si no estás seguro de algo, no lo pongas."
+            value={queLleva}
+            onChange={(ev) => setMarcas({ ...marcas, queLleva: ev.target.value })}
+            error={errores.queLleva}
+            maxLength={TOPES_MENU.queLleva}
+            rows={2}
           />
           <Campo
             etiqueta="Precio"

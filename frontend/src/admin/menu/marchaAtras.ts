@@ -12,6 +12,13 @@ function soloNoConoceLasRespuestas(error: unknown): boolean {
 }
 
 /**
+ * El servidor es de una versión anterior y no conoce «¿Qué lleva?» (`test_marcha_atras_que_lleva.py`). A diferencia de las
+ * respuestas, no se manda otra vez sin él: son palabras del dueño, y se le dice que ésas no quedaron.
+ */
+export const noConoceElRenglon = (e: { campo?: unknown; tipo?: unknown }): boolean =>
+  e.campo === 'body.que_lleva' && e.tipo === 'extra_forbidden';
+
+/**
  * Manda `datos`. Si hubo una marcha atrás con esta pestaña abierta y el servidor no conoce los «No lo lleva», los manda una
  * vez más sin ellos: se guarda todo lo demás, y al volver la versión nueva Menú los pregunta de nuevo.
  */

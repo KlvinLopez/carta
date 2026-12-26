@@ -70,6 +70,7 @@ class PlatilloRespuesta(Esquema):
     categoria_id: UUID | None = None
     nombre: str
     descripcion: str | None = None
+    que_lleva: str | None = None
     precio: Precio
     imagen_tipo: TipoImagen
     foto_thumb_url: str | None = None
@@ -153,6 +154,14 @@ PrecioEntrada = Annotated[
 Descripcion = Annotated[
     str, StringConstraints(strip_whitespace=True, max_length=1000), SIN_CONTROL_SALVO_SALTOS
 ]
+# «¿Qué lleva?» (Spec 009): vacío es nulo, que es «no lo dijo» (`ck_platillo_que_lleva`).
+QueLleva = Annotated[
+    Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=300), SIN_CONTROL_SALVO_SALTOS
+    ]
+    | None,
+    AfterValidator(lambda texto: texto or None),
+]
 # Clave de alérgeno o etiqueta (`"lacteos"`, `"vegetariano"`), como en la importación.
 ClaveMenu = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), SIN_CONTROL
@@ -179,8 +188,9 @@ Trozo = Annotated[
     BeforeValidator(limpiar_texto),
     tope_crudo(1000),
 ]
-# No caben más en un platillo: entre nombre y descripción hay 1200 letras y la palabra más corta de la lista
-# ocupa cuatro con su separador («pan,»).
+# De sobra: la misma palabra en el mismo trozo cuenta una vez, y entre el nombre, la descripción y «¿Qué
+# lleva?» caben 1500 letras. Harían falta trescientos trozos distintos de menos de cinco. Lo que no quepa, el
+# panel lo vuelve a preguntar.
 MAX_NO_LO_LLEVA = 300
 
 
@@ -249,6 +259,7 @@ class PlatilloCrear(Entrada):
     categoria_id: UUID | None = None
     nombre: Nombre200
     descripcion: Descripcion | None = None
+    que_lleva: QueLleva = None
     precio: PrecioEntrada
     alergenos: Claves = Field(default_factory=list)
     etiquetas: Claves = Field(default_factory=list)
@@ -287,6 +298,8 @@ class PlatilloCambios(SinNulosEnCambios):
     categoria_id: UUID | None = None
     nombre: Nombre200 | None = None
     descripcion: Descripcion | None = None
+    # Presente, se guarda; `null` o vacío lo borra. Un panel de antes no lo manda, y entonces no se toca.
+    que_lleva: QueLleva = None
     precio: PrecioEntrada | None = None
     alergenos: Claves | None = None
     etiquetas: Claves | None = None

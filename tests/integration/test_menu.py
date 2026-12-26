@@ -20,6 +20,7 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import CategoriaMenu, Platillo, Restaurante
+from app.main import app as aplicacion
 from app.schemas.menu_publico import MenuPublico
 from app.services import menu_publico as servicio
 from app.services.cache_menu import cache_menu
@@ -37,6 +38,7 @@ CAMPOS_PLATILLO = {
     "categoria_id",
     "nombre",
     "descripcion",
+    "que_lleva",
     "precio",
     "disponible",
     "imagen_tipo",
@@ -713,3 +715,38 @@ async def test_head_no_publica_una_segunda_operacion_en_el_contrato() -> None:
 
     operaciones = app.openapi()["paths"][f"{P}/menu/{{slug}}"]
     assert set(operaciones) == {"get"}
+
+
+# ---------------------------------------------------------------------------
+# T-4.82 · «¿Qué lleva?» (Spec 009, parte 2)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.ac("AC-47.12", "AC-47.14", "AC-47.17")
+async def test_lo_que_lleva_viaja_en_el_menu_y_en_el_detalle_como_se_escribio(
+    cliente: AsyncClient,
+    restaurante: Restaurante,
+    categoria: CategoriaMenu,
+    fabrica_platillo: Fabrica,
+) -> None:
+    """En el menú, y no aparte: así el teléfono lo tiene sin red. Sin el dato va nulo, nunca vacío."""
+    escrito = "almendra, cacahuate, ajonjolí, chocolate"
+    await fabrica_platillo(restaurante, categoria, nombre="Mole", orden=1, que_lleva=escrito)
+    await fabrica_platillo(restaurante, categoria, nombre="Limonada", orden=2)
+    [seccion] = (await _menu(cliente, restaurante)).json()["categorias"]
+    assert [(p["nombre"], p["que_lleva"]) for p in seccion["platillos"]] == [
+        ("Mole", escrito),
+        ("Limonada", None),
+    ]
+    for platillo in seccion["platillos"]:
+        detalle = (await cliente.get(f"{P}/platillos/{platillo['id']}")).json()
+        assert detalle["que_lleva"] == platillo["que_lleva"]
+
+
+@pytest.mark.ac("AC-47.12")
+def test_un_menu_sin_que_lleva_sigue_valiendo() -> None:
+    """Opcional en el contrato: el teléfono con el menú de la versión anterior no lo trae."""
+    for esquema in ("PlatilloPublico", "PlatilloDetalle"):
+        definicion = aplicacion.openapi()["components"]["schemas"][esquema]
+        assert "que_lleva" in definicion["properties"]
+        assert "que_lleva" not in definicion["required"]

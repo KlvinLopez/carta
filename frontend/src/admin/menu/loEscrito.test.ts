@@ -4,11 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { EXCEPCIONES, PALABRAS } from '../../compartido/alergenos/lista';
 import openapi from '../../mocks/openapi.json';
+import { platilloDe } from '../../mocks/servicioMenuSimulado';
 import {
   cambiarAlergenos,
   cambiosPorRespuesta,
   contestar,
   contradicciones,
+  loQueCambio,
   loQuePasa,
   MAXIMO_DE_RESPUESTAS,
   mismasRespuestas,
@@ -455,4 +457,178 @@ describe('T-4.84 · lo que otra pantalla cambió mientras ésta estaba abierta',
     [{ etiquetas: [] }, true],
     [{ no_lo_lleva: [] }, true],
   ])('%j: ¿espera a saber cómo está hoy? %s', (c, espera) => expect(seMezcla(c)).toBe(espera));
+});
+
+// ── T-4.82 · «¿Qué lleva?» ────────────────────────────────────────────────────────────────────────────
+
+/** Un platillo recién abierto con ese renglón, ya revisado: con las marcas que pone el panel. */
+const conRenglon = (queLleva: string, parche: Partial<Marcas> = {}, textos = ['Mole']) => revisar(marcas({ queLleva, ...parche }), textos);
+const quitar = (m: Marcas, alergeno: string, textos = ['Mole']) =>
+  revisar(cambiarAlergenos(m, m.alergenos.filter((a) => a !== alergeno), textos), textos);
+
+describe('T-4.82 · lo que se escribe en «¿Qué lleva?» entra en las reglas 1 a 9', () => {
+  // @ac AC-47.15 AC-47.5
+  it('«almendra» marca Nueces y frutos secos, y «cacahuate», Cacahuate; el chocolate no marca nada', () => {
+    const m = conRenglon('almendra, cacahuate, ajonjolí, chocolate');
+    expect(m.alergenos).toEqual(['frutos_secos', 'cacahuate', 'ajonjoli']);
+    expect(porQue(m.puestas[0]!)).toBe('Marcamos Nueces y frutos secos porque escribiste "almendra"');
+    expect(conRenglon('chocolate').alergenos).toEqual([]);
+  });
+
+  // @ac AC-47.5
+  it('la marca del panel se va al borrar la palabra del renglón, y no si la dice también la descripción', () => {
+    const m = conRenglon('almendra, soya');
+    expect(revisar({ ...m, queLleva: 'almendra' }, ['Mole']).alergenos).toEqual(['frutos_secos']);
+    const dos = conRenglon('soya', {}, ['Mole', 'con soya']);
+    expect(revisar({ ...dos, queLleva: '' }, ['Mole', 'con soya']).alergenos).toEqual(['soya']);
+  });
+
+  // @ac AC-47.9
+  it('lo publicado que lo dice ahí y no está marcado se pregunta', () => {
+    const p = publicado({ descripcion: 'Con pato', que_lleva: 'almendra, chocolate' });
+    expect(preguntasDe(p).map((x) => [x.alergeno, x.palabras])).toEqual([['frutos_secos', ['almendra']]]);
+  });
+
+  // @ac AC-47.5
+  it('sin lugar para otra marca, también cuenta lo del renglón', () => {
+    const treinta = Array.from({ length: 30 }, (_, i) => `cosa_${'abcdefghijklmnopqrstuvwxyzñáéíóú'[i]}`);
+    expect(sinLugar(marcas({ alergenos: treinta, queLleva: 'soya' }), ['Mole'])).toMatch(/falta marcar Soya/);
+  });
+});
+
+describe('T-4.82 · «No lo lleva» quita esa cosa del renglón (regla 7)', () => {
+  // @ac AC-47.6
+  it.each<[escrito: string, alergeno: string, queda: string]>([
+    ['almendra, soya', 'soya', 'almendra'],
+    ['soya, almendra', 'soya', 'almendra'],
+    ['almendra, soya, chocolate', 'soya', 'almendra, chocolate'],
+    ['soya', 'soya', ''],
+    ['soya, tofu, almendra', 'soya', 'almendra'],
+    ['Almendra · soya · chocolate', 'soya', 'Almendra · chocolate'],
+    ['Almendra. Soya. Chocolate.', 'soya', 'Almendra. Chocolate.'],
+    ['almendra\nsoya\nchocolate', 'soya', 'almendra\nchocolate'],
+    ['almendra, cacahuate y ajonjolí', 'cacahuate', 'almendra, ajonjolí'],
+    ['almendra, ajonjolí y cacahuate', 'cacahuate', 'almendra, ajonjolí'],
+    ['almendra y cacahuate', 'frutos_secos', 'cacahuate'],
+    ['cebolla, salsa de soya y miel', 'soya', 'cebolla, miel'],
+    ['almendra, cacahuate, ajonjolí y chocolate', 'ajonjoli', 'almendra, cacahuate, chocolate'],
+  ])('«%s» sin %s queda «%s»', (escrito, alergeno, queda) => {
+    const m = quitar(conRenglon(escrito), alergeno);
+    expect(m.queLleva).toBe(queda);
+    expect(m.alergenos).not.toContain(alergeno);
+    // Nada de lo que se fue se vuelve a marcar, ni queda su respuesta: si se escribe otra vez, se marca otra vez.
+    expect(m.noLoLleva).toEqual([]);
+    expect(revisar({ ...m, queLleva: escrito }, ['Mole']).alergenos).toContain(alergeno);
+  });
+
+  // @ac AC-47.6
+  it('«mazapán» sin cacahuate se queda, con Nueces marcado y sin volver a preguntar; sin los dos, se va', () => {
+    const sinCacahuate = quitar(conRenglon('mazapán, chocolate'), 'cacahuate');
+    expect(sinCacahuate).toMatchObject({ queLleva: 'mazapán, chocolate', alergenos: ['frutos_secos'] });
+    expect(sinCacahuate.noLoLleva).toEqual([{ alergeno: 'cacahuate', trozo: 'mazapán' }]);
+    expect(quitar(sinCacahuate, 'frutos_secos')).toMatchObject({ queLleva: 'chocolate', alergenos: [], noLoLleva: [] });
+  });
+
+  // @ac AC-47.6
+  it('en la descripción no se toca nada: ahí sólo queda la respuesta', () => {
+    const textos = ['Mole', 'Con soya, arroz'];
+    const m = quitar(conRenglon('soya, almendra', {}, textos), 'soya', textos);
+    expect(m).toMatchObject({ queLleva: 'almendra', alergenos: ['frutos_secos'], noLoLleva: [{ alergeno: 'soya', trozo: 'Con soya' }] });
+  });
+
+  // @ac AC-47.6
+  it('la misma palabra en la descripción y en el renglón: una respuesta, y escribirla otra vez en el renglón la marca', () => {
+    const textos = ['Mole', 'crema, elote'];
+    const m = quitar(conRenglon('crema, chocolate', {}, textos), 'lacteos', textos);
+    expect(m).toMatchObject({ queLleva: 'chocolate', alergenos: [], noLoLleva: [{ alergeno: 'lacteos', trozo: 'crema' }] });
+    // Lo escribió en «¿Qué lleva?» después de decir que no: ante la duda, se marca.
+    expect(revisar({ ...m, queLleva: 'chocolate, crema' }, textos)).toMatchObject({ alergenos: ['lacteos'], noLoLleva: [] });
+    // Un cambio en otra parte del renglón no vuelve a preguntar por la descripción.
+    expect(revisar({ ...m, queLleva: 'chocolate, miel' }, textos)).toMatchObject({ alergenos: [], noLoLleva: m.noLoLleva });
+  });
+
+  // @ac AC-47.5 AC-47.6
+  it('la respuesta de antes no vale por una marca que puso el panel y que ya se va', () => {
+    const textos = ['Mole', 'mayonesa'];
+    const abierto = marcas({ noLoLleva: no('huevo', 'mayonesa') });
+    const porOtraPalabra = revisar({ ...abierto, queLleva: 'huevo' }, textos);
+    expect(porOtraPalabra.alergenos).toEqual(['huevo']);
+    // Escribió «mayonesa» en el renglón después de decir que no la lleva: se marca, aunque la palabra de antes ya no esté.
+    expect(revisar({ ...porOtraPalabra, queLleva: 'mayonesa, sal' }, ['Mole'])).toMatchObject({ alergenos: ['huevo'], noLoLleva: [] });
+  });
+
+  // @ac AC-47.6
+  it('quitar una de dos marcas de la misma opción no saca nada: sigue marcado', () => {
+    const m = conRenglon('queso, almendra', { alergenos: ['queso_fresco', 'crema'] });
+    expect(quitar(m, 'crema').queLleva).toBe('queso, almendra');
+  });
+
+  // @ac AC-47.6
+  it('lo que el renglón niega o exceptúa no se saca: no lo nombraba', () => {
+    expect(quitar(conRenglon('sin soya, tofu'), 'soya').queLleva).toBe('sin soya');
+    expect(quitar(conRenglon('leche de coco, queso'), 'lacteos').queLleva).toBe('leche de coco');
+  });
+
+  // @ac AC-47.6
+  it('lo que acaba de escribirse y nadie ha visto no se borra por guardar: se marca', () => {
+    const m = marcas({ queLleva: 'crema', noLoLleva: no('lacteos', 'crema') });
+    expect(cambiarAlergenos(m, [], ['Mole', 'crema'], []).queLleva).toBe('crema');
+    // Ni al quitar otra cosa: esa crema todavía no la ha visto nadie.
+    const conSoya = { ...m, queLleva: 'crema, soya', alergenos: ['soya'] };
+    expect(cambiarAlergenos(conSoya, [], ['Mole', 'crema']).queLleva).toBe('crema');
+  });
+
+  // @ac AC-47.11
+  it('«Es vegano» también la saca del renglón', () => {
+    const m = quedaLaEtiqueta(conRenglon('crema, chocolate'), 'lacteos', ['Mole']);
+    expect(m).toMatchObject({ queLleva: 'chocolate', alergenos: [] });
+  });
+
+  // @ac AC-47.9
+  it('en lo ya publicado, «No lo lleva» manda el renglón sin esa cosa; «Marcar» no lo toca', () => {
+    const p = publicado({ descripcion: 'Con pato', que_lleva: 'almendra, soya', alergenos: ['frutos_secos'] });
+    const [x] = preguntasDe(p);
+    expect(cambiosPorRespuesta(p, x!, false)).toEqual({ que_lleva: 'almendra' });
+    expect(cambiosPorRespuesta(p, x!, true)).toEqual({ alergenos: ['frutos_secos', 'soya'] });
+    const solo = publicado({ descripcion: 'Con pato', que_lleva: 'soya' });
+    expect(cambiosPorRespuesta(solo, preguntasDe(solo)[0]!, false)).toEqual({ que_lleva: null });
+  });
+});
+
+describe('T-4.82 · guardar el renglón', () => {
+  const abierto = publicado({ descripcion: 'Con pato', que_lleva: 'almendra', alergenos: ['frutos_secos'] });
+
+  // @ac AC-47.15
+  it('sólo viaja si cambió, y borrarlo manda un nulo', () => {
+    const completo = { ...abierto, categoria_id: null, precio: 85, descripcion: 'Con pato', no_lo_lleva: [] };
+    const platillo = { ...platilloDe(1, { precio: 85, categoria_id: null }), ...abierto };
+    const manda = (que_lleva: string | null, de = platillo) => loQueCambio({ ...completo, que_lleva }, de);
+    expect(manda('almendra')).toEqual({});
+    expect(manda('almendra, chocolate')).toEqual({ que_lleva: 'almendra, chocolate' });
+    expect(manda(null)).toEqual({ que_lleva: null });
+    // La carta que cargó una versión anterior no lo trae: sin nada escrito, no viaja nada.
+    expect(manda(null, { ...platillo, que_lleva: undefined })).toEqual({});
+  });
+
+  // @ac AC-47.15 AC-47.5
+  it('cambiarlo espera a saber cómo está hoy el platillo', () => expect(seMezcla({ que_lleva: null })).toBe(true));
+
+  // @ac AC-47.15 AC-47.5
+  it('lo que escribió otra pantalla en el renglón no se borra: si las dos lo cambiaron, no se guarda', () => {
+    const hoy = publicado({ ...abierto, que_lleva: 'almendra, cacahuate', alergenos: ['frutos_secos', 'cacahuate'] });
+    expect(sobreLoDeHoy({ que_lleva: 'almendra, chocolate' }, abierto, hoy)).toBeNull();
+    // Escribieron lo mismo, o aquí no se tocó: no hay nada que perder.
+    expect(sobreLoDeHoy({ que_lleva: 'almendra, cacahuate' }, abierto, hoy)).toEqual({ que_lleva: 'almendra, cacahuate' });
+    expect(sobreLoDeHoy({ etiquetas: ['de_la_casa'] }, abierto, hoy)).toEqual({ etiquetas: ['de_la_casa'] });
+  });
+
+  // @ac AC-47.15 AC-47.5
+  it('mi renglón no se publica sin la marca que la otra quitó, ni mi «No lo lleva» sobre lo que ella escribió ahí', () => {
+    const sinMarca = publicado({ ...abierto, que_lleva: 'almendra', alergenos: [] });
+    expect(sobreLoDeHoy({ que_lleva: 'almendra, chocolate' }, abierto, sinMarca)).toBeNull();
+    const base = publicado({ descripcion: 'crema', alergenos: ['lacteos'] });
+    const loEscribio = publicado({ ...base, que_lleva: 'crema' });
+    const digoQueNo = { alergenos: [], no_lo_lleva: no('lacteos', 'crema') };
+    expect(sobreLoDeHoy(digoQueNo, base, loEscribio)).toBeNull();
+  });
 });

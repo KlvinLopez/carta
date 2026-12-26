@@ -5340,6 +5340,8 @@ export interface components {
             nombre?: string | null;
             /** Descripcion */
             descripcion?: string | null;
+            /** Que Lleva */
+            que_lleva?: string | null;
             /** Precio */
             precio?: (number | string) | null;
             /** Alergenos */
@@ -5371,6 +5373,8 @@ export interface components {
             nombre: string;
             /** Descripcion */
             descripcion?: string | null;
+            /** Que Lleva */
+            que_lleva?: string | null;
             /**
              * Precio
              * @example 145.5
@@ -5419,6 +5423,12 @@ export interface components {
             nombre: string;
             /** Descripcion */
             descripcion?: string | null;
+            /**
+             * Que Lleva
+             * @description «Algo de lo que lleva», con las palabras del restaurante. Nunca es todo lo que lleva.
+             * @example almendra, cacahuate, ajonjolí, chocolate
+             */
+            que_lleva?: string | null;
             /**
              * Precio
              * @example 145
@@ -5586,6 +5596,12 @@ export interface components {
             /** Descripcion */
             descripcion?: string | null;
             /**
+             * Que Lleva
+             * @description «Algo de lo que lleva», con las palabras del restaurante. Nunca es todo lo que lleva.
+             * @example almendra, cacahuate, ajonjolí, chocolate
+             */
+            que_lleva?: string | null;
+            /**
              * Precio
              * @example 145
              */
@@ -5644,6 +5660,8 @@ export interface components {
             nombre: string;
             /** Descripcion */
             descripcion?: string | null;
+            /** Que Lleva */
+            que_lleva?: string | null;
             /**
              * Precio
              * @example 145

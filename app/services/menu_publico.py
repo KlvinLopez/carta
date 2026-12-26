@@ -105,6 +105,7 @@ def _publico(platillo: Platillo) -> PlatilloPublico:
         categoria_id=platillo.categoria_id,
         nombre=platillo.nombre,
         descripcion=platillo.descripcion,
+        que_lleva=platillo.que_lleva,
         precio=platillo.precio,
         disponible=platillo.disponible,
         imagen_tipo=platillo.imagen_tipo,

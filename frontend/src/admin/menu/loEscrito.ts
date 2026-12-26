@@ -7,12 +7,13 @@ import { nombreDeClave } from '../../comensal/menu/filtros';
 import type { components } from '../../compartido/api';
 import { normalizarClave } from '../alta/claves';
 import { TOPES } from '../alta/tipos';
+import { cosasDe, sinLasCosas, type Cosa } from './renglon';
 import type { CambiosPlatillo, Platillo } from './tipos';
 
 /** Un «No lo lleva» del dueño: la opción del filtro y el trozo de texto que la nombra. */
 export type Respuesta = components['schemas']['NoLoLleva'];
 
-/** El nombre, la descripción y, en el borrador de un PDF, las variantes. */
+/** El nombre, la descripción y, en el borrador de un PDF, las variantes. «¿Qué lleva?» va en `Marcas`. */
 export type Textos = (string | null | undefined)[];
 
 /** Una marca que puso el panel y todavía no se guarda, con las palabras por las que la puso. */
@@ -28,7 +29,15 @@ export interface Marcas {
   /** De `alergenos`, las del panel sin guardar. Se van solas; las demás las quita sólo el dueño (regla 6). */
   puestas: Puesta[];
   noLoLleva: Respuesta[];
+  /**
+   * Lo escrito en «¿Qué lleva?». Va con las marcas y no con los textos porque cambia con ellas: «No lo lleva» saca esa cosa de
+   * aquí (regla 7), y en la descripción no toca nada.
+   */
+  queLleva?: string;
 }
+
+/** Todo lo que se lee de un platillo (regla 2). */
+const loEscrito = (textos: Textos, { queLleva }: Pick<Marcas, 'queLleva'>): Textos => [...textos, queLleva];
 
 /** Las respuestas que caben en un platillo (`MAX_NO_LO_LLEVA` del servidor). */
 export const MAXIMO_DE_RESPUESTAS = 300;
@@ -71,10 +80,26 @@ export function contestar(noLoLleva: Respuesta[], alergenos: string[], textos: T
   return nuevas.length === 0 ? noLoLleva : [...porLlave([...nuevas, ...noLoLleva]).values()];
 }
 
-/** Sin las respuestas de un trozo que ya no está escrito, o que ya no nombra eso: si vuelve, se pregunta. */
-function vigentes(noLoLleva: Respuesta[], textos: Textos): Respuesta[] {
-  const escritas = porLlave(delTexto(alergenosDelTexto(textos).nombra));
-  return noLoLleva.filter((r) => escritas.has(llave(r)));
+/** Las cosas de «¿Qué lleva?» de las que se contestó que no lleva nada de lo que nombran. */
+function dijoQueNo({ alergenos, noLoLleva }: Pick<Marcas, 'alergenos' | 'noLoLleva'>): (cosa: Cosa) => boolean {
+  const marcadas = new Set(alergenos.flatMap(opcionesDe));
+  const contestadas = porLlave(noLoLleva);
+  return ({ nombra, trozo }) =>
+    nombra.length > 0 && nombra.every((alergeno) => !marcadas.has(alergeno) && contestadas.has(llave({ alergeno, trozo })));
+}
+
+/**
+ * Las respuestas que todavía valen. Se olvidan las de un trozo que ya no está escrito, o que ya no nombra eso: si vuelve, se
+ * pregunta. Y las de algo que está en «¿Qué lleva?»: decir que no lo lleva lo sacó de ahí, así que se escribió después.
+ */
+function vigentes(m: Pick<Marcas, 'alergenos' | 'noLoLleva' | 'queLleva'>, textos: Textos): Respuesta[] {
+  const escritas = porLlave(delTexto(alergenosDelTexto(loEscrito(textos, m)).nombra));
+  const otraVez = porLlave(
+    cosasDe(m.queLleva)
+      .filter(dijoQueNo(m))
+      .flatMap(({ nombra, trozo }) => nombra.map((alergeno) => ({ alergeno, trozo }))),
+  );
+  return m.noLoLleva.filter((r) => escritas.has(llave(r)) && !otraVez.has(llave(r)));
 }
 
 /** Lo que el texto nombra y nadie marcó ni contestó: uno por alérgeno, sólo con sus palabras sin contestar. */
@@ -88,10 +113,14 @@ export function sinResolver(textos: Textos, alergenos: string[], noLoLleva: Resp
     .filter(({ palabras }) => palabras.length > 0);
 }
 
+/** Lo mismo de un platillo entero, con «¿Qué lleva?». */
+const faltaResolver = (m: Pick<Marcas, 'alergenos' | 'noLoLleva' | 'queLleva'>, textos: Textos): AlergenoEscrito[] =>
+  sinResolver(loEscrito(textos, m), m.alergenos, vigentes(m, textos));
+
 /** Lo que falta marcar y ya no cabe (`null` si cabe todo): sin marcarlo no se publica. */
-export function sinLugar({ alergenos, noLoLleva }: Pick<Marcas, 'alergenos' | 'noLoLleva'>, textos: Textos): string | null {
-  if (alergenos.length < TOPES.sugeridos) return null;
-  const [falta] = sinResolver(textos, alergenos, noLoLleva);
+export function sinLugar(m: Pick<Marcas, 'alergenos' | 'noLoLleva' | 'queLleva'>, textos: Textos): string | null {
+  if (m.alergenos.length < TOPES.sugeridos) return null;
+  const [falta] = faltaResolver(m, textos);
   return falta
     ? `Ya hay ${TOPES.sugeridos} alérgenos y falta marcar ${nombreDeClave(falta.alergeno)}: quita uno que no lleve.`
     : null;
@@ -111,12 +140,15 @@ const iguales = (a: string[], b: string[]): boolean => a.length === b.length && 
  * ninguna palabra pide y pone las que faltan. Devuelve **el mismo objeto** si no cambia nada.
  */
 export function revisar(m: Marcas, textos: Textos): Marcas {
-  const noLoLleva = vigentes(m.noLoLleva, textos);
-  const pedidas = new Map(sinResolver(textos, [], noLoLleva).map((x) => [x.alergeno, sinRepetir(x.palabras)]));
+  // Sólo las marcas del dueño dicen que algo ya está resuelto: una del panel puede irse en esta misma vuelta.
+  const delDueno = m.alergenos.filter((a) => !m.puestas.some((p) => p.alergeno === a));
+  const noLoLleva = vigentes({ ...m, alergenos: delDueno }, textos);
+  const escrito = loEscrito(textos, m);
+  const pedidas = new Map(sinResolver(escrito, [], noLoLleva).map((x) => [x.alergeno, sinRepetir(x.palabras)]));
   const siguen = m.puestas.filter((p) => pedidas.has(p.alergeno)).map((p) => ({ ...p, palabras: pedidas.get(p.alergeno)! }));
   const seVan = m.puestas.map((p) => p.alergeno).filter((a) => !pedidas.has(a));
   const quedan = m.alergenos.filter((a) => !seVan.includes(a));
-  const nuevas = sinResolver(textos, quedan, noLoLleva)
+  const nuevas = sinResolver(escrito, quedan, noLoLleva)
     .slice(0, Math.max(0, TOPES.sugeridos - quedan.length))
     .map((x) => ({ alergeno: x.alergeno, palabras: sinRepetir(x.palabras) }));
   const puestas = [...siguen, ...nuevas];
@@ -124,7 +156,18 @@ export function revisar(m: Marcas, textos: Textos): Marcas {
     noLoLleva.length === m.noLoLleva.length &&
     puestas.length === m.puestas.length &&
     puestas.every((p, i) => p.alergeno === m.puestas[i]!.alergeno && iguales(p.palabras, m.puestas[i]!.palabras));
-  return nadaCambia ? m : { alergenos: [...quedan, ...nuevas.map((p) => p.alergeno)], puestas, noLoLleva };
+  return nadaCambia ? m : { ...m, alergenos: [...quedan, ...nuevas.map((p) => p.alergeno)], puestas, noLoLleva };
+}
+
+/** `m` ya sin esas marcas, con su «No lo lleva» y sin esas cosas en «¿Qué lleva?», salvo que nombren algo que sí lleva (regla 7). */
+function negar(m: Marcas, negadas: string[], textos: Textos): Marcas {
+  const contestado = { ...m, noLoLleva: contestar(m.noLoLleva, negadas, loEscrito(textos, m)) };
+  if (!m.queLleva || negadas.length === 0) return contestado;
+  const seDijoQueNo = dijoQueNo(contestado);
+  return {
+    ...contestado,
+    queLleva: sinLasCosas(m.queLleva, (cosa) => cosa.nombra.some((a) => negadas.includes(a)) && seDijoQueNo(cosa)),
+  };
 }
 
 /**
@@ -138,11 +181,8 @@ export function cambiarAlergenos(m: Marcas, alergenos: string[], textos: Textos,
     .filter((a) => !alergenos.includes(a))
     .flatMap(loQueDice)
     .filter((opcion) => !marcadas.has(opcion));
-  return {
-    alergenos,
-    puestas: m.puestas.filter((p) => alergenos.includes(p.alergeno) && !escritas.includes(p.alergeno)),
-    noLoLleva: contestar(m.noLoLleva, negadas, textos),
-  };
+  const puestas = m.puestas.filter((p) => alergenos.includes(p.alergeno) && !escritas.includes(p.alergeno));
+  return negar({ ...m, alergenos, puestas }, negadas, textos);
 }
 
 /** Lo que se guarda: sin respuestas de lo que quedó marcado. Las que no caben se vuelven a preguntar. */
@@ -202,18 +242,21 @@ export function quedaLaEtiqueta(m: Marcas, alergeno: string, textos: Textos): Ma
   const alergenos = m.alergenos.flatMap((marca) =>
     loQueDice(marca).includes(alergeno) ? opcionesDe(marca).filter((o) => o !== alergeno).map(normalizarClave) : [marca],
   );
-  return {
-    alergenos: [...new Set(alergenos)],
-    puestas: m.puestas.filter((p) => p.alergeno !== alergeno),
-    noLoLleva: contestar(m.noLoLleva, [alergeno], textos),
-  };
+  const puestas = m.puestas.filter((p) => p.alergeno !== alergeno);
+  return negar({ ...m, alergenos: [...new Set(alergenos)], puestas }, [alergeno], textos);
 }
 
 // ── Lo ya publicado (AC-47.9) ─────────────────────────────────────────────────────────────────────────
 
-type Publicado = Pick<Platillo, 'nombre' | 'descripcion' | 'alergenos' | 'etiquetas' | 'no_lo_lleva'>;
+type Publicado = Pick<Platillo, 'nombre' | 'descripcion' | 'que_lleva' | 'alergenos' | 'etiquetas' | 'no_lo_lleva'>;
 
 const textosDe = (p: Publicado): Textos => [p.nombre, p.descripcion];
+const marcasDe = (p: Publicado): Marcas => ({
+  alergenos: p.alergenos,
+  puestas: [],
+  noLoLleva: p.no_lo_lleva ?? [],
+  queLleva: p.que_lleva ?? '',
+});
 
 /** Una pregunta por alérgeno y platillo. */
 export interface Pregunta {
@@ -238,7 +281,7 @@ export function preguntasDe(p: Publicado): Pregunta[] {
     huella: JSON.stringify([alergeno, escritas.map((x) => claveDelTrozo(x.trozo)).sort(), choque?.etiquetas ?? []]),
   });
   return [
-    ...sinResolver(textosDe(p), p.alergenos, p.no_lo_lleva).map(({ alergeno, palabras }) =>
+    ...faltaResolver(marcasDe(p), textosDe(p)).map(({ alergeno, palabras }) =>
       pregunta(alergeno, palabras, contradicciones([alergeno], p.etiquetas)[0] ?? null),
     ),
     ...contradicciones(p.alergenos, p.etiquetas).map((x) => pregunta(x.alergeno, [], x)),
@@ -248,14 +291,15 @@ export function preguntasDe(p: Publicado): Pregunta[] {
 /** Lo que cambia en el platillo con la respuesta del dueño, y nada más. */
 export function cambiosPorRespuesta(p: Publicado, x: Pregunta, lleva: boolean): CambiosPlatillo {
   const textos = textosDe(p);
-  const antes: Marcas = { alergenos: p.alergenos, puestas: [], noLoLleva: vigentes(p.no_lo_lleva ?? [], textos) };
+  const antes = marcasDe(p);
   const m = !lleva
     ? quedaLaEtiqueta(antes, x.alergeno, textos)
     : x.marcado
       ? antes
       : { ...antes, alergenos: [...p.alergenos, x.alergeno] };
-  const respuestas = respuestasPorGuardar(m);
+  const respuestas = respuestasPorGuardar({ ...m, noLoLleva: vigentes(m, textos) });
   return {
+    ...(m.queLleva === antes.queLleva ? {} : { que_lleva: m.queLleva || null }),
     ...(iguales(m.alergenos, p.alergenos) ? {} : { alergenos: m.alergenos }),
     ...(lleva && x.choque ? { etiquetas: quedaElAlergeno(p.etiquetas, x.choque) } : {}),
     ...(mismasRespuestas(respuestas, p.no_lo_lleva ?? []) ? {} : { no_lo_lleva: respuestas }),
@@ -267,6 +311,7 @@ export function cambiosPorRespuesta(p: Publicado, x: Pregunta, lleva: boolean): 
 /** Un platillo como queda en el editor al guardar. */
 export type Completo = Pick<Platillo, 'nombre' | 'alergenos' | 'etiquetas'> & {
   descripcion: string | null;
+  que_lleva: string | null;
   precio: number;
   categoria_id: string | null;
   no_lo_lleva: Respuesta[];
@@ -274,10 +319,11 @@ export type Completo = Pick<Platillo, 'nombre' | 'alergenos' | 'etiquetas'> & {
 
 /** Sólo viajan los campos que cambiaron: un PATCH nunca pisa lo que otro editó mientras tanto. */
 export function loQueCambio(completo: Completo, abierto: Platillo): CambiosPlatillo {
-  const { nombre, descripcion, precio, categoria_id, alergenos, etiquetas, no_lo_lleva } = completo;
+  const { nombre, descripcion, que_lleva, precio, categoria_id, alergenos, etiquetas, no_lo_lleva } = completo;
   return {
     ...(nombre !== abierto.nombre ? { nombre } : {}),
     ...(descripcion !== (abierto.descripcion ?? null) ? { descripcion } : {}),
+    ...(que_lleva !== (abierto.que_lleva ?? null) ? { que_lleva } : {}),
     ...(precio !== Number(abierto.precio) ? { precio } : {}),
     ...(categoria_id !== (abierto.categoria_id ?? null) ? { categoria_id } : {}),
     ...(!iguales(alergenos, abierto.alergenos) ? { alergenos } : {}),
@@ -289,7 +335,9 @@ export function loQueCambio(completo: Completo, abierto: Platillo): CambiosPlati
 
 /** Lo que depende de lo que otra pantalla haya escrito. El precio, la categoría y el agotado no: no esperan a nada. */
 export const seMezcla = (cambios: CambiosPlatillo): boolean =>
-  [cambios.nombre, cambios.descripcion, cambios.alergenos, cambios.etiquetas, cambios.no_lo_lleva].some((x) => x !== undefined);
+  [cambios.nombre, cambios.descripcion, cambios.que_lleva, cambios.alergenos, cambios.etiquetas, cambios.no_lo_lleva].some(
+    (x) => x !== undefined,
+  );
 
 /** `hoy` con lo que esta pantalla puso y sin lo que quitó, comparado con lo que tenía al abrirse. */
 const conMisCambios = (hoy: string[], abierto: string[], mio: string[]): string[] => [
@@ -300,6 +348,7 @@ const conMisCambios = (hoy: string[], abierto: string[], mio: string[]): string[
 const igualQueAlAbrir = (hoy: Publicado, abierto: Publicado): boolean =>
   hoy.nombre === abierto.nombre &&
   (hoy.descripcion ?? null) === (abierto.descripcion ?? null) &&
+  (hoy.que_lleva ?? null) === (abierto.que_lleva ?? null) &&
   iguales(hoy.alergenos, abierto.alergenos) &&
   iguales(hoy.etiquetas, abierto.etiquetas) &&
   mismasRespuestas(hoy.no_lo_lleva ?? [], abierto.no_lo_lleva ?? []);
@@ -309,12 +358,20 @@ const igualQueAlAbrir = (hoy: Publicado, abierto: Publicado): boolean =>
  * después desde otra. Se manda la de hoy con los cambios de ésta.
  *
  * `null` si al juntarlas quedaría publicado algo que esta pantalla no enseñó: un alérgeno que el texto nombra sin marca ni
- * respuesta (un «No lo lleva» vale por el texto que se vio), o que se contradice con una etiqueta.
+ * respuesta (un «No lo lleva» vale por el texto que se vio), o que se contradice con una etiqueta. También si las dos pantallas
+ * cambiaron «¿Qué lleva?»: el cacahuate que la otra añadió se perdería sin que nadie lo viera.
  */
 export function sobreLoDeHoy(cambios: CambiosPlatillo, abierto: Publicado, deHoy: Publicado): CambiosPlatillo | null {
   // Tras una marcha atrás el servidor ya no las manda: valen las que se vieron.
-  const hoy = { ...deHoy, no_lo_lleva: deHoy.no_lo_lleva ?? abierto.no_lo_lleva };
+  const hoy = {
+    ...deHoy,
+    no_lo_lleva: deHoy.no_lo_lleva ?? abierto.no_lo_lleva,
+    que_lleva: deHoy.que_lleva === undefined ? abierto.que_lleva : deHoy.que_lleva,
+  };
   if (igualQueAlAbrir(hoy, abierto)) return cambios;
+  const queLleva = cambios.que_lleva === undefined ? hoy.que_lleva : cambios.que_lleva;
+  const loCambioLaOtra = (hoy.que_lleva ?? null) !== (abierto.que_lleva ?? null);
+  if (loCambioLaOtra && (queLleva ?? null) !== (hoy.que_lleva ?? null)) return null;
   const respuestas = (lista: Respuesta[] | null | undefined) => porLlave(lista ?? []);
   const todas = new Map([...respuestas(hoy.no_lo_lleva), ...respuestas(cambios.no_lo_lleva)]);
   const claves = (lista: Respuesta[] | null | undefined) => [...respuestas(lista).keys()];
@@ -332,8 +389,9 @@ export function sobreLoDeHoy(cambios: CambiosPlatillo, abierto: Publicado, deHoy
   };
   const textos = [juntos.nombre ?? hoy.nombre, juntos.descripcion === undefined ? hoy.descripcion : juntos.descripcion];
   const alergenos = juntos.alergenos ?? hoy.alergenos;
+  const noLoLleva = juntos.no_lo_lleva ?? hoy.no_lo_lleva ?? [];
   const sinVer =
-    sinResolver(textos, alergenos, juntos.no_lo_lleva ?? hoy.no_lo_lleva ?? []).length > 0 ||
+    faltaResolver({ alergenos, noLoLleva, queLleva: queLleva ?? '' }, textos).length > 0 ||
     contradicciones(alergenos, juntos.etiquetas ?? hoy.etiquetas).length > 0;
   return sinVer ? null : juntos;
 }

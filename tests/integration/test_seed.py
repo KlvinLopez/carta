@@ -331,3 +331,23 @@ def test_el_script_no_importa_fastapi() -> None:
         for a in (n.names if isinstance(n, ast.Import) else [None])
     }
     assert not {m for m in modulos if m.split(".")[0] in {"fastapi", "starlette"}}
+
+
+async def test_el_mole_trae_que_lleva_y_sus_alergenos_marcados(
+    sesion: AsyncSession, almacen: assets.AlmacenLocal
+) -> None:
+    """El platillo de la historia (Spec 009, B37). Es el único con el dato: los demás enseñan cómo se ve
+    sin él."""
+    resultado = await seed.sembrar(sesion, almacen)
+    filas = await sesion.execute(
+        select(Platillo.nombre, Platillo.que_lleva, Platillo.alergenos).where(
+            Platillo.restaurante_id == resultado.restaurante_id, Platillo.que_lleva.is_not(None)
+        )
+    )
+    assert [tuple(f) for f in filas] == [
+        (
+            "Mole negro de Oaxaca",
+            "almendra, cacahuate, ajonjolí, chocolate",
+            ["cacahuate", "frutos_secos", "ajonjoli"],
+        )
+    ]

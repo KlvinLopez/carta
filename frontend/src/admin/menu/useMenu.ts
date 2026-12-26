@@ -35,7 +35,12 @@ function normalizar(p: Platillo): Platillo {
 }
 
 /** Lo que cambia una respuesta de alérgenos (Spec 009). */
-const lasMarcas = (p: Platillo) => ({ alergenos: p.alergenos, etiquetas: p.etiquetas, no_lo_lleva: p.no_lo_lleva });
+const lasMarcas = (p: Platillo) => ({
+  alergenos: p.alergenos,
+  etiquetas: p.etiquetas,
+  no_lo_lleva: p.no_lo_lleva,
+  que_lleva: p.que_lleva,
+});
 
 function ordenar(lista: Platillo[]): Platillo[] {
   return [...lista].sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre, 'es'));
@@ -165,7 +170,9 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
   const guardar = useCallback(
     async (id: string | null, datos: PlatilloNuevo | CambiosPlatillo, abierto: Platillo | null): Promise<Platillo> => {
       if (id === null) {
-        const { no_lo_lleva: respuestas, ...resto } = datos as PlatilloNuevo;
+        const { no_lo_lleva: respuestas, que_lleva: queLleva, ...loDemas } = datos as PlatilloNuevo;
+        // Vacío no viaja: la versión anterior rechaza lo que no conoce.
+        const resto: PlatilloNuevo = queLleva ? { ...loDemas, que_lleva: queLleva } : loDemas;
         // Si la carta que cargó no las trae, el servidor no las conoce (la versión anterior, tras una marcha atrás).
         const viajan = !!respuestas?.length && refPlatillos.current.every((p) => p.no_lo_lleva !== undefined);
         const nuevo: PlatilloNuevo = viajan ? { ...resto, no_lo_lleva: respuestas } : resto;

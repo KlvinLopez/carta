@@ -19,6 +19,7 @@ export function platilloDe(n: number, parche: Partial<Platillo> = {}): Platillo 
     id: uuid(100 + n),
     nombre: `Platillo ${n}`,
     descripcion: null,
+    que_lleva: null,
     precio: 20 + n,
     categoria_id: uuid(1),
     alergenos: [],
@@ -130,6 +131,7 @@ export function crearServicioMenuSimulado(opciones: OpcionesMenuSimulado = {}) {
       const nuevo = platilloDe(siguiente, {
         nombre: datos.nombre,
         descripcion: datos.descripcion ?? null,
+        que_lleva: datos.que_lleva ?? null,
         precio: Number(datos.precio),
         categoria_id: datos.categoria_id ?? null,
         alergenos: datos.alergenos ?? [],

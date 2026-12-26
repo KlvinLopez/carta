@@ -12,6 +12,7 @@ export type PlatilloNuevo = Omit<Crear, 'nivel_picante' | 'destacado' | 'disponi
 export const TOPES_MENU = {
   nombre: 200,
   descripcion: 1000,
+  queLleva: 300,
   /** `limit` máximo de las listas del operador (`Limit` en `app/api/admin/menu.py`). */
   pagina: 100,
   /** Tope de páginas que se piden de corrido (2 000 platillos): una guarda contra un bucle infinito. */

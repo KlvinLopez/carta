@@ -6,6 +6,7 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')
 interface Semilla {
   nombre: string;
   descripcion: string | null;
+  que_lleva?: string;
   precio: number;
   alergenos?: string[];
   etiquetas?: string[];
@@ -37,7 +38,7 @@ const CATEGORIAS: { nombre: string; platillos: Semilla[] }[] = [
       { nombre: 'Pescado a la veracruzana', descripcion: 'Pescado del día, jitomate, aceitunas, alcaparras', precio: 340, alergenos: ['pescado'], foto: true, disponible: false },
       { nombre: 'Enchiladas verdes', descripcion: 'Pollo deshebrado, salsa verde, crema, queso fresco', precio: 210, alergenos: ['lacteos', 'gluten'], foto: true },
       { nombre: 'Tacos de pastor', descripcion: 'Cerdo adobado con piña, cebolla y cilantro (4 pzas)', precio: 175, foto: true },
-      { nombre: 'Mole poblano', descripcion: 'Pollo en mole con ajonjolí y arroz rojo', precio: 255, alergenos: ['ajonjoli', 'frutos_secos', 'cacahuate'], foto: true, picante: 1 },
+      { nombre: 'Mole poblano', descripcion: 'Pollo en mole con ajonjolí y arroz rojo', que_lleva: 'almendra, cacahuate, ajonjolí, chocolate', precio: 255, alergenos: ['ajonjoli', 'frutos_secos', 'cacahuate'], foto: true, picante: 1 },
       { nombre: 'Hongos al ajillo', descripcion: null, precio: 190, etiquetas: ['vegano', 'sin_gluten'], ilustracion: 'vegetariano' },
     ],
   },
@@ -68,6 +69,7 @@ function platillo(s: Semilla, n: number, categoriaId: string, orden: number): Pl
     categoria_id: categoriaId,
     nombre: s.nombre,
     descripcion: s.descripcion,
+    que_lleva: s.que_lleva ?? null,
     precio: s.precio,
     disponible: s.disponible ?? true,
     imagen_tipo: s.foto ? 'foto' : 'ilustracion_categoria',

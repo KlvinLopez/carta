@@ -94,6 +94,7 @@ class PlatilloSemilla:
     slug_foto: str | None  # `tests/fixtures/fotos/<slug_foto>.jpg`; None = ilustración
     destacado: bool = False
     disponible: bool = True
+    que_lleva: str | None = None  # «¿Qué lleva?» (Spec 009)
 
 
 CATEGORIAS = ("Para empezar", "Platos fuertes", "Postres", "Bebidas")
@@ -160,10 +161,11 @@ PLATILLOS = (
         "Mole negro de Oaxaca",
         "Pierna de pato confitada, arroz blanco, plátano macho",
         385,
-        (),
+        ("cacahuate", "frutos_secos", "ajonjoli"),
         (),
         "mole-negro-de-oaxaca",
         destacado=True,
+        que_lleva="almendra, cacahuate, ajonjolí, chocolate",
     ),
     PlatilloSemilla(
         "Platos fuertes",
@@ -420,6 +422,7 @@ async def sembrar(sesion: AsyncSession, almacen: assets.Almacen) -> Resumen:
                 "categoria_id": categorias[p.categoria],
                 "nombre": p.nombre,
                 "descripcion": p.descripcion,
+                "que_lleva": p.que_lleva,
                 "precio": Decimal(p.precio),
                 "alergenos": list(p.alergenos),
                 "etiquetas": list(p.etiquetas),

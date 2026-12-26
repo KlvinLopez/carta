@@ -543,6 +543,7 @@ CAMPOS = {
             "categoria_id",
             "nombre",
             "descripcion",
+            "que_lleva",  # T-4.82
             "precio",
             "imagen_tipo",
             "foto_thumb_url",
@@ -647,6 +648,7 @@ CAMPOS = {
             "categoria_id",
             "nombre",
             "descripcion",
+            "que_lleva",  # T-4.82
             "precio",
             "alergenos",
             "etiquetas",
@@ -663,6 +665,7 @@ CAMPOS = {
             "categoria_id",
             "nombre",
             "descripcion",
+            "que_lleva",  # T-4.82
             "precio",
             "alergenos",
             "etiquetas",
