@@ -536,21 +536,21 @@ Si nada se atora, volver toma **1 hora** con la computadora preparada (8.14) y *
 | Un platillo | Sí, en un minuto | Panel del dueño → **Menú** → «Dados de baja» → reactivar |
 | Una persona del personal | Sí, en un minuto | Panel → **Personal** → «Dados de baja» → **Reactivar** |
 | Un teléfono o tableta del personal | Se autoriza otra vez | Panel → **Personal** → «Aparatos autorizados» |
-| Precios, nombres, textos o alérgenos que alguien cambió | Sí, a mano | Precios y nombres, en el PDF o la carta impresa; alérgenos y lo demás, en una copia al lado (abajo). Mientras, que cobre con la impresa y pregunte por alergias en cada mesa: el filtro puede callar |
+| Precios, nombres, textos o alérgenos que alguien cambió | Sí, a mano | Precios y nombres, en el PDF o la carta impresa; alérgenos y lo demás, en una copia al lado (abajo). Mientras, que cobre con la impresa y pregunte por alergias en cada mesa: el menú puede no avisar |
 | Una mesa | Sí, con otro QR | Panel → **Mesas** → agregarla, e imprimir su QR |
 | Un QR regenerado | **No** | El código viejo no vuelve: se imprime y se pega el nuevo |
 | Pedidos, cuentas o pagos de un día | **No desde la aplicación** | Si faltan, algo escribió en la base por fuera. Díselo a la maestra antes de tocar nada |
 
-¿Nadie sabe quién fue? Que el dueño cambie la contraseña del correo con que entra a su panel, y díselo a la maestra.
+¿Nadie sabe quién fue? Que el dueño cambie la contraseña del correo con que entra al panel, y díselo a la maestra.
 
 **Para ver su carta de antes,** apunta a qué hora cambió y levanta al lado una copia anterior. **No hagas 8.7 ni 8.10:** la aplicación sigue con su base de siempre.
 
-- **Con una copia de Railway** (8.5, A o B): en GitHub abre [`recuperacion/carta_de_antes.sql`](recuperacion/carta_de_antes.sql) → **Copy raw file**. En la tarjeta **nueva** → **Data** → **Query**, pégalo, cambia `:'restaurante'` por el final del enlace de su personal **entre comillas simples** (`'la-ceiba'`) y pulsa **Run**. ¿Vacía? Revisa ese nombre; luego, 8.12.
+- **Con una copia de Railway** (8.5, A o B): en GitHub abre [`recuperacion/carta_de_antes.sql`](recuperacion/carta_de_antes.sql) → **Copy raw file**. En la tarjeta **nueva** → **Data** → **Query**, pégalo, cambia `:'restaurante'` por el final del enlace de su personal **entre comillas simples** (`'la-ceiba'`) y pulsa **Run**. ¿Vacía? Revisa ese nombre; si está bien, 8.12.
 - **Con el respaldo de R2** (8.6, pasos 1 a 8): el paso 7 la enseña.
 
-Mándasela al dueño: que la capture en su panel. ¿Es demasiado? Pídele un guion a la maestra (son horas: hoy **no existe**) y **no borres la copia**.
+Mándale la carta al dueño: que la capture en su panel. ¿Es demasiado? Pídele un guion a la maestra (hoy **no existe**: son horas) y **no borres la copia**.
 
-**Cuando ya nadie la necesite, borra la tarjeta que creaste (y las que fallaron), y nada más.** Abre **api** → **Variables** → `DATABASE_URL`: la tarjeta que nombra es la que todos están usando, **no la toques**. En la otra: **Settings** → **Danger** → **Delete Service**, y lee el nombre dos veces.
+**Cuando nadie la necesite, borra la tarjeta que creaste (y las que fallaron), y nada más.** Abre **api** → **Variables** → `DATABASE_URL`: la tarjeta que nombra es la que todos usan, **no la toques**. En la otra: **Settings** → **Danger** → **Delete Service**, y lee el nombre dos veces.
 
 ### 8.5 Elegir la copia y levantarla al lado
 
