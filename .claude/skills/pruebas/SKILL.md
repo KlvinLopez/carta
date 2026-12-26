@@ -555,3 +555,6 @@ async with async_session() as s:
 - **Un `avanzar` largo no repinta entre temporizadores:** lo que se apaga al repintar sigue corriendo dentro del salto. Lo que repite comprueba él mismo, por `ref`, si aún hay qué repetir; no depende de que React ya haya limpiado el efecto.
 - **El panel simulado pasa por HTTP** (`servicioPedidosSimulado.ts`): lo que viaja en una cabecera (`Retry-After`) sólo llega si el simulado la pone. La misma prueba va en la app del personal y en el panel.
 - **Cada «se quita solo» lleva su control:** con el servidor todavía caído sigue, y en 10 minutos salen las lecturas del retroceso (22 con `Math.random` en 0.5), ni una más.
+- **Con `shouldAdvanceTime`, «todavía no» no se comprueba a 200 ms del temporizador:** el reloj de verdad también corre. Deja 500 ms o más de margen.
+- **El panel corta cada lectura a los 15 s (`conPlazo`):** una respuesta retenida más que eso se vuelve un fallo, y la app del personal simulada no hace lo mismo.
+- **Una guarda de «llegó tarde» sólo se ve si la lectura nueva falla:** cuando contesta, la repetición se apaga y aborta la señal de la vieja, que ya no pinta por eso.
