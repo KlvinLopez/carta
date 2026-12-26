@@ -3,7 +3,7 @@
  * Deslizar una hoja abierta en el iPhone (T-4.100): ¿el dedo mueve la hoja o la página de atrás?
  *
  * `PASOS=carta`: «Mi orden» y la cuenta, de Carta. El dedo empieza en cada parte de la hoja, recién abierta, y se mide cuánto
- * se movió cada cosa. `PASOS=paginas`: el control, dos páginas que no son de Carta con una hoja igual, una con el fondo suelto y
+ * se movió cada cosa. `PASOS=teclado`: sólo escribir una nota, guardar el teclado y cerrar. `PASOS=paginas`: el control, dos páginas que no son de Carta con una hoja igual, una con el fondo suelto y
  * otra con el fondo quieto. Con los mismos gestos, en la primera lo de atrás se tiene que mover y en la segunda no: así se sabe
  * que el guion distingue.
  */
@@ -78,6 +78,7 @@ async function unGesto({ referencia, desde, hacia = -220, antes, conTeclado = fa
 const cuenta = (lista, cual) => `${lista.filter(cual).length} de ${lista.length}`;
 /** Repite un caso y dice si lo de atrás se quedó quieto; con `baja`, también si la hoja se movió. */
 const alCerrar = [];
+const dondeEstaElMenu = () => telefono.mirar(() => Math.round(-document.getElementById('app').getBoundingClientRect().top));
 async function caso(cual, { baja = false, vueltas = VUELTAS, abrir, cerrar, ...gesto }) {
   const suyos = [];
   for (let vez = 1; vez <= vueltas; vez += 1) {
@@ -88,7 +89,7 @@ async function caso(cual, { baja = false, vueltas = VUELTAS, abrir, cerrar, ...g
     medidas.push({ cual, vez, ...g });
     if (!cerrar) continue;
     await cerrar();
-    alCerrar.push({ cual, vez, queda: await telefono.mirar(() => Math.round(-document.getElementById('app').getBoundingClientRect().top)) });
+    alCerrar.push({ cual, vez, queda: await dondeEstaElMenu() });
   }
   decir(`    ${cual}: hoja ${suyos.map((g) => g.hoja).join(', ')} (le sobraban ${Math.round(suyos[0].primero.sobra - suyos[0].primero.hoja)}); atrás ${suyos.map((g) => g.menu).join(', ')}${suyos.some((g) => g.seGuardo) ? `; el teclado se guardó solo ${cuenta(suyos, (g) => g.seGuardo)}` : ''}`);
   comprobar(`${cual}: lo de atrás no se mueve`, suyos.every((g) => g.menu === 0), `${cuenta(suyos, (g) => g.menu === 0)}${suyos.some((g) => g.menu) ? ` (se movió ${suyos.map((g) => g.menu).join(', ')})` : ''}`);
@@ -120,6 +121,30 @@ async function laNotaLarga(orden) {
   await orden.cerrar();
 }
 
+/** Escribir una nota, guardar el teclado y cerrar, sin deslizar nada: ¿dónde queda el menú tras cada paso? */
+async function elTecladoYCerrar(orden) {
+  decir('▶ Abrir el teclado, guardarlo y cerrar la hoja');
+  const vueltas = [];
+  for (let vez = 1; vez <= VUELTAS; vez += 1) {
+    await orden.abrir();
+    const donde = { alAbrir: await dondeEstaElMenu() };
+    await telefono.tocar(NOTA);
+    await esperar(1800);
+    donde.conTeclado = await dondeEstaElMenu();
+    donde.vista = await telefono.mirar(() => Math.round(window.visualViewport.offsetTop));
+    if (vez === 1) await foto('con-teclado');
+    if (await telefono.tecladoALaVista()) await telefono.cerrarTeclado();
+    await esperar(900);
+    donde.sinTeclado = await dondeEstaElMenu();
+    await orden.cerrar();
+    donde.alCerrar = await dondeEstaElMenu();
+    if (vez === 1) await foto('cerrada');
+    vueltas.push(donde);
+    decir(`    ${JSON.stringify(donde)}`);
+  }
+  comprobar('tras escribir una nota y cerrar la hoja, el menú sigue donde estaba', vueltas.every((v) => v.alCerrar === ARRIBA), `${cuenta(vueltas, (v) => v.alCerrar === ARRIBA)} (quedó en ${vueltas.map((v) => v.alCerrar).join(', ')} y estaba en ${ARRIBA})`);
+}
+
 async function enCarta() {
   const mesero = await comun.PersonalDeGuion.entrar(servidor);
   const mesa = servidor.mesas()[0];
@@ -145,6 +170,7 @@ async function enCarta() {
     },
     cerrar: cerrarla('Cerrar mi orden'),
   };
+  if (PASOS.includes('teclado')) return elTecladoYCerrar(orden);
   decir('▶ «Mi orden», con el dedo hacia arriba');
   await caso('el asa', { ...orden, desde: (m) => m.dialogo.top + 12 });
   await caso('el encabezado', { ...orden, desde: (m) => medio(m.cerrar) });
@@ -189,6 +215,7 @@ async function enCarta() {
       await orden.cerrar();
     },
   });
+  await elTecladoYCerrar(orden);
   decir('▶ La cuenta');
   const laCuenta = {
     referencia: { boton: 'Cerrar la hoja de mi cuenta' },
@@ -216,7 +243,7 @@ async function enCarta() {
   decir('▶ Una hoja que cabe entera');
   await caso('una hoja sin nada que desplazar', { ...corta, desde: (m) => medio(m.contenido) });
   const saltos = alCerrar.filter((c) => c.queda !== ARRIBA);
-  comprobar('al cerrar una hoja, la página sigue donde estaba', saltos.length === 0, `${alCerrar.length - saltos.length} de ${alCerrar.length}${saltos.length ? ` (${[...new Set(saltos.map((c) => c.cual))].join('; ')})` : ''}`);
+  comprobar('al cerrar una hoja, la página sigue donde estaba', saltos.length === 0, `${alCerrar.length - saltos.length} de ${alCerrar.length}${saltos.length ? ` (quedó en ${saltos.map((c) => c.queda).join(', ')} y estaba en ${ARRIBA}: ${[...new Set(saltos.map((c) => c.cual))].join('; ')})` : ''}`);
   await laNotaLarga(orden);
   if (telefono.pellizcar) {
     await orden.abrir();
@@ -270,14 +297,14 @@ async function enPaginas() {
 
 try {
   telefono = await paso('el navegador abierto', () => abrirTelefono(frente));
-  if (PASOS.includes('carta')) await enCarta();
+  if (PASOS.includes('carta') || PASOS.includes('teclado')) await enCarta();
   if (PASOS.includes('paginas')) await enPaginas();
 } catch (error) {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);
   await foto('fallo').catch(() => undefined);
 } finally {
-  writeFileSync(join(SALIDA, 'hoja.json'), comun.limpio(JSON.stringify({ telefono: 'iPhone', resultados, medidas, pasos }, null, 1)));
+  writeFileSync(join(SALIDA, 'hoja.json'), comun.limpio(JSON.stringify({ telefono: 'iPhone', resultados, medidas, alCerrar, pasos }, null, 1)));
   await telefono?.cerrar().catch(() => undefined);
   await apagar();
 }
