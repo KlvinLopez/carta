@@ -155,7 +155,7 @@ Hasta 500 ms no pasa; a los 600 ms empieza. Dura, más o menos, lo que falte par
 - **En rojo primero:** con el `usePiso.ts` y el `canal.ts` de `master`, 51 de estas pruebas fallan y 31 pasan (`salidas/pruebas-en-rojo.txt`). Con el `canal.ts` que se revisó fallan 16 (`salidas/pruebas-en-rojo-ronda.txt`).
 - **Mutaciones:** 63 formas de romper las reglas, todas notadas (`salidas/mutaciones.tsv`), incluidas las que pide la tarea.
 - **Ninguna prueba corría con la línea sorda.** El canal descarta en silencio una versión de más de 200 caracteres, y la del servidor simulado crecía con cada comanda: con cinco sin atender ya no cabía. En toda la suite del frontend no pasó en ninguna; la más larga que se mandó fue de 169 caracteres, y los 4 mensajes ilegibles de los 22,603 los mandan a propósito dos pruebas. Ahora esa versión es corta, como la de verdad, y el simulador da un error si manda algo que el canal no entiende.
-- **En el navegador,** `verificar-personal.mjs`: 17 de 17 pasos en Chromium, en la sesión, y 17 en WebKit, en la CI de la rama (commit `2b917f6`, trabajo 160414491013): ese motor no está en el contenedor de la sesión. El paso Q es nuevo: la línea abierta en el worker atrasado. Con el código de antes sale en rojo.
+- **En el navegador,** `verificar-personal.mjs`: 17 de 17 pasos en Chromium, en la sesión, y 17 en WebKit, en la CI de la rama (commit `d3868cb`, trabajo 160454202588): ese motor no está en el contenedor de la sesión. El paso Q es nuevo: la línea abierta en el worker atrasado. Con el código de antes sale en rojo.
 - **En la suite,** las corridas al azar de `dos-workers.test.tsx` exigen cero sonidos de más y cero comandas calladas.
 
 ## Supuestos y datos por conseguir
