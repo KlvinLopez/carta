@@ -159,15 +159,27 @@ export function revisar(m: Marcas, textos: Textos): Marcas {
   return nadaCambia ? m : { ...m, alergenos: [...quedan, ...nuevas.map((p) => p.alergeno)], puestas, noLoLleva };
 }
 
-/** `m` ya sin esas marcas, con su «No lo lleva» y sin esas cosas en «¿Qué lleva?», salvo que nombren algo que sí lleva (regla 7). */
+/**
+ * `m` ya sin esas marcas, con su «No lo lleva» y sin esas cosas en «¿Qué lleva?», salvo que nombren algo que sí lleva (regla 7).
+ * La respuesta de lo que se fue del renglón se va con él (regla 8): si después se escribe en la descripción, se pregunta.
+ */
 function negar(m: Marcas, negadas: string[], textos: Textos): Marcas {
+  if (negadas.length === 0) return m;
   const contestado = { ...m, noLoLleva: contestar(m.noLoLleva, negadas, loEscrito(textos, m)) };
-  if (!m.queLleva || negadas.length === 0) return contestado;
   const seDijoQueNo = dijoQueNo(contestado);
-  return {
-    ...contestado,
-    queLleva: sinLasCosas(m.queLleva, (cosa) => cosa.nombra.some((a) => negadas.includes(a)) && seDijoQueNo(cosa)),
-  };
+  const queda = m.queLleva && sinLasCosas(m.queLleva, (cosa) => cosa.nombra.some((a) => negadas.includes(a)) && seDijoQueNo(cosa));
+  const sinEllas = { ...contestado, queLleva: queda };
+  return { ...sinEllas, noLoLleva: vigentes(sinEllas, textos) };
+}
+
+/**
+ * Lo que contesta un toque en el aviso de `alergeno`, **sólo por las palabras que el aviso enseñaba**. Con el cursor todavía en el campo
+ * (en un iPhone tocar un botón no lo saca de ahí) puede haber otras: ese toque las enseña y no contesta.
+ */
+export function siDiceLoMismo(m: Marcas, alergeno: string, textos: Textos, responder: (m: Marcas) => Marcas): Marcas {
+  const deHoy = revisar(m, textos);
+  const palabras = (x: Marcas): string[] => x.puestas.find((p) => p.alergeno === alergeno)?.palabras ?? [];
+  return iguales(palabras(deHoy), palabras(m)) ? responder(deHoy) : deHoy;
 }
 
 /**

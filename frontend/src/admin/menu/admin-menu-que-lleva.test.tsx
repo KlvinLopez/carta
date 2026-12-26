@@ -1,5 +1,5 @@
 // T-4.82: «¿Qué lleva?» en el editor del platillo y en la lista de lo que falta revisar (Spec 009, AC-47.15 y reglas 5 a 9).
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
@@ -114,13 +114,56 @@ describe('T-4.82 · el renglón en el editor', () => {
     expect(m.sim.platillos[0]).toMatchObject({ que_lleva: null, alergenos: ['frutos_secos'] });
   });
 
+  /** Lo que alguien copia de su recetario: 405 letras, y los alérgenos al final. */
+  const RECETA = 'x'.repeat(364) + ', cacahuate tostado, almendra y ajonjolí.';
+
   // @ac AC-47.15
-  it('más de 300 letras no se guarda y lo dice en su campo', async () => {
-    const m = await abrir({ ...MOLE, que_lleva: 'x'.repeat(301) });
-    await tocarGuardar(m);
-    expect(renglon()).toHaveAccessibleDescription('Máximo 300 letras.');
+  it('pegar de más no corta nada: dice cuánto sobra al dejar el campo, y no se guarda mientras sobre', async () => {
+    expect(RECETA).toHaveLength(405);
+    const m = await abrir();
+    await m.u.click(renglon());
+    await m.u.paste(RECETA);
+    expect(renglon()).toHaveValue(RECETA);
+    expect(renglon()).toHaveAccessibleDescription(AYUDA); // a medio escribir no se dice nada
+    await m.u.tab();
+    expect(renglon()).toHaveAccessibleDescription('Máximo 300 letras: sobran 105.');
+    expect(renglon()).toBeInvalid();
+    expect(chips()).toEqual(['Cacahuate', 'Nueces y frutos secos', 'Ajonjolí']);
+    for (let i = 0; i < 2; i += 1) await tocarGuardar(m);
     expect(mandados(m)).toEqual([]);
-    expect(renglon()).toHaveAttribute('maxlength', '300');
+    // Al ir borrando la cuenta baja, y al caber se va.
+    fireEvent.change(renglon(), { target: { value: RECETA.slice(104) } });
+    expect(renglon()).toHaveAccessibleDescription('Máximo 300 letras: sobra 1.');
+    fireEvent.change(renglon(), { target: { value: RECETA.slice(105) } });
+    expect(renglon()).toHaveAccessibleDescription(AYUDA);
+    await tocarGuardar(m);
+    await cerrada();
+    expect(mandados(m)).toEqual([expect.objectContaining({ que_lleva: RECETA.slice(105), alergenos: ['cacahuate', 'frutos_secos', 'ajonjoli'] })]);
+  });
+
+  // @ac AC-47.15
+  it.each([
+    ['Nombre', 200, 'nombre'],
+    ['Descripción', 1000, 'descripcion'],
+    ['¿Qué lleva?', 300, 'que_lleva'],
+  ])('%s: caben %i letras contadas como en el servidor, sin las orillas; una más se dice al dejar el campo y al guardar', async (rotulo, tope, campoDeApi) => {
+    const m = await abrir();
+    const poner = (value: string) => fireEvent.change(campo(rotulo), { target: { value } });
+    expect(campo(rotulo)).not.toHaveAttribute('maxlength'); // el navegador cortaría lo pegado sin decirlo
+    poner(`  ${'🥜'.repeat(tope + 1)} `);
+    await tocarGuardar(m);
+    expect(campo(rotulo)).toHaveAccessibleDescription(`Máximo ${tope} letras: sobra 1.`);
+    expect(mandados(m)).toEqual([]);
+    poner('🥜');
+    fireEvent.blur(campo(rotulo));
+    poner(`  ${'🥜'.repeat(tope + 2)} `);
+    expect(campo(rotulo)).toBeValid();
+    fireEvent.blur(campo(rotulo));
+    expect(campo(rotulo)).toHaveAccessibleDescription(`Máximo ${tope} letras: sobran 2.`);
+    poner(`  ${'🥜'.repeat(tope)} `);
+    await tocarGuardar(m);
+    await cerrada();
+    expect(mandados(m)).toEqual([{ [campoDeApi]: '🥜'.repeat(tope) }]);
   });
 
   // @ac AC-47.15
@@ -150,6 +193,66 @@ describe('T-4.82 · «No lo lleva» saca esa cosa del renglón', () => {
     await tocarGuardar(m);
     await cerrada();
     expect(mandados(m)).toEqual([{ que_lleva: 'almendra', alergenos: ['frutos_secos'] }]);
+  });
+
+  const decir = (palabras: string) => expect(avisos()).toHaveTextContent(`Marcamos Nueces y frutos secos porque escribiste ${palabras}`);
+  const noLleva = () => within(avisos()).getByRole('button', { name: 'No lo lleva: Nueces y frutos secos' });
+
+  // En una computadora el campo pierde el foco al tocar el botón; en un iPhone puede que no.
+  // @ac AC-47.6 AC-47.20
+  it.each([
+    ['con el campo perdiendo el foco antes del toque', (m: M) => m.u.click(noLleva())],
+    ['sin que el campo pierda el foco', async () => void fireEvent.click(noLleva())],
+  ])('«No lo lleva» no contesta por una palabra que el aviso no enseñaba (%s)', async (_, tocar) => {
+    const m = await abrir();
+    await escribir(m, '¿Qué lleva?', 'almendra, chocolate');
+    await m.u.tab();
+    decir('"almendra"');
+    pasaUnRato();
+    await m.u.click(renglon());
+    await m.u.keyboard(', nuez');
+    expect(renglon()).toHaveValue('almendra, chocolate, nuez');
+    pasaUnRato();
+    await tocar(m);
+    expect(renglon()).toHaveValue('almendra, chocolate, nuez');
+    decir('"almendra" y "nuez"');
+    // El segundo toque de un doble toque tampoco: nadie ha leído «nuez».
+    await tocar(m);
+    expect(renglon()).toHaveValue('almendra, chocolate, nuez');
+    pasaUnRato();
+    await tocar(m);
+    expect(renglon()).toHaveValue('chocolate');
+    expect(chips()).toEqual([]);
+  });
+
+  // @ac AC-47.11 AC-47.20
+  it('«Es vegano», tampoco', async () => {
+    const m = await abrir({ ...MOLE, etiquetas: ['vegano'] });
+    await escribir(m, '¿Qué lleva?', 'crema, chocolate');
+    await m.u.tab();
+    await m.u.click(renglon());
+    await m.u.keyboard(', queso');
+    pasaUnRato();
+    const vegano = () => within(avisos()).getByRole('button', { name: /Es vegano/ });
+    fireEvent.click(vegano());
+    expect(renglon()).toHaveValue('crema, chocolate, queso');
+    pasaUnRato();
+    fireEvent.click(vegano());
+    expect(renglon()).toHaveValue('chocolate');
+  });
+
+  // @ac AC-47.6
+  it('lo que se contestó en el renglón se vuelve a preguntar si aparece en la descripción', async () => {
+    const m = await abrir({ nombre: 'Mole negro', descripcion: null });
+    await escribir(m, '¿Qué lleva?', 'mayonesa');
+    await m.u.tab();
+    pasaUnRato();
+    await m.u.click(within(avisos()).getByRole('button', { name: 'No lo lleva: Huevo' }));
+    expect(renglon()).toHaveValue('');
+    await escribir(m, 'Descripción', 'mayonesa');
+    await m.u.tab();
+    expect(chips()).toEqual(['Huevo']);
+    expect(avisos()).toHaveTextContent('Marcamos Huevo porque escribiste "mayonesa"');
   });
 
   // @ac AC-47.6
@@ -263,5 +366,15 @@ describe('T-4.82 · tras una marcha atrás con la pestaña abierta', () => {
     await escribir(m, '¿Qué lleva?', 'chocolate');
     await tocarGuardar(m);
     await waitFor(() => expect(renglon()).toHaveAccessibleDescription('Máximo 300 caracteres.'));
+  });
+
+  // @ac AC-47.15
+  it('otro campo que no conoce dice su propio mensaje, no el del renglón', async () => {
+    const m = await abrir();
+    m.sim.fallar('cambiarPlatillo', rechazo({ ...NO_CONOCE, campo: 'body.descripcion', mensaje: 'No se admite.' }));
+    await escribir(m, 'Descripción', 'Con pollo');
+    await tocarGuardar(m);
+    await waitFor(() => expect(campo('Descripción')).toHaveAccessibleDescription('No se admite.'));
+    expect(renglon()).toHaveAccessibleDescription(AYUDA);
   });
 });

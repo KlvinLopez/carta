@@ -6,6 +6,7 @@ import { ErrorApi } from '../../compartido/http';
 import { leerPrecio } from '../alta/borrador';
 import { AreaTexto, Campo } from '../alta/Campo';
 import { confirmarPendiente, EditorChips, SIN_PENDIENTE } from '../alta/EditorChips';
+import { largoEnPuntos } from '../gestion/mensajes';
 import { AvisosDeAlergenos } from './AvisosDeAlergenos';
 import {
   cambiarAlergenos,
@@ -17,6 +18,7 @@ import {
   quedaLaEtiqueta,
   respuestasPorGuardar,
   revisar,
+  siDiceLoMismo,
   sinLugar,
   type Marcas,
 } from './loEscrito';
@@ -44,6 +46,14 @@ const CAMPO_DE_API: Record<string, Campos> = {
   precio: 'precio',
   categoria_id: 'categoria',
 };
+
+type CamposDeTexto = 'nombre' | 'descripcion' | 'queLleva';
+
+/** Cuánto sobra, contado como en el servidor: letras enteras (un emoji es una) y sin los espacios de las orillas. */
+function loQueSobra(campo: CamposDeTexto, texto: string): string | null {
+  const sobran = largoEnPuntos(texto.trim()) - TOPES_MENU[campo];
+  return sobran > 0 ? `Máximo ${TOPES_MENU[campo]} letras: ${sobran === 1 ? 'sobra 1' : `sobran ${sobran}`}.` : null;
+}
 
 /** Pone cada error del servidor junto a su campo (`body.precio` → Precio); el resto, arriba de los botones. */
 export function erroresDeApi(error: unknown): Errores {
@@ -120,6 +130,17 @@ export function EditorPlatillo({
   const [errores, setErrores] = useState<Errores>({});
   const [guardando, setGuardando] = useState(false);
 
+  // Los campos no llevan `maxLength`: cortaría sin decirlo lo que se pega, y con ello un alérgeno. Se dice cuánto sobra al
+  // dejar el campo o al guardar; desde ahí la cuenta sigue a lo que se borra.
+  const largos: Record<CamposDeTexto, string | null> = {
+    nombre: loQueSobra('nombre', nombre),
+    descripcion: loQueSobra('descripcion', descripcion),
+    queLleva: loQueSobra('queLleva', queLleva),
+  };
+  const [avisados, setAvisados] = useState<CamposDeTexto[]>([]);
+  const avisarLoQueSobra = () => setAvisados((Object.keys(largos) as CamposDeTexto[]).filter((campo) => largos[campo]));
+  const errorDe = (campo: CamposDeTexto) => (avisados.includes(campo) ? largos[campo] : null) ?? errores[campo];
+
   const textos = [nombre, descripcion];
   const choques = contradicciones(marcas.alergenos, etiquetas);
   /** El último intento de guardar se detuvo para enseñar los avisos. Un objeto por intento: se vuelve a llevar el foco. */
@@ -127,8 +148,8 @@ export function EditorPlatillo({
   /** Las marcas del panel que estaban en la pantalla al empezar a tocar los botones, o que ya se enseñaron al intentar guardar. */
   const vistas = useRef(new Set<string>());
   const refAvisos = useRef<HTMLUListElement>(null);
-  // Qué avisos hay: cuando cambian, los botones se mueven o hacen otra cosa.
-  const avisos = [...marcas.puestas.map((p) => p.alergeno), ...choques.flatMap((x) => ['choque', x.alergeno, ...x.etiquetas])].join(' ');
+  // Qué avisos hay y qué dicen: cuando cambian, los botones se mueven, hacen otra cosa o contestan por otra palabra.
+  const avisos = [...marcas.puestas.flatMap((p) => [p.alergeno, ...p.palabras]), ...choques.flatMap((x) => ['choque', x.alergeno, ...x.etiquetas])].join(' ');
   const pegado = useToquePegado(avisos);
 
   const { refBotones, fijar, tocados } = useBotonesFijos([avisos, detenido]);
@@ -141,7 +162,9 @@ export function EditorPlatillo({
 
   /** Al salir de un campo (AC-47.5). Mientras se escribe no aparece nada. */
   function alSalirDeUnCampo(evento: FocusEvent<HTMLFormElement>) {
-    if (evento.target.matches('input, textarea, select')) setMarcas(revisar(marcas, textos));
+    if (!evento.target.matches('input, textarea, select')) return;
+    setMarcas(revisar(marcas, textos));
+    avisarLoQueSobra();
   }
 
   const nuevo = platillo === null;
@@ -187,13 +210,11 @@ export function EditorPlatillo({
     const problemas: Errores = {};
     const limpio = nombre.trim();
     if (!limpio) problemas.nombre = 'Escribe el nombre del platillo.';
-    else if ([...limpio].length > TOPES_MENU.nombre) problemas.nombre = `Máximo ${TOPES_MENU.nombre} letras.`;
     const valor = leerPrecio(precio);
     if (valor === null) problemas.precio = 'Escribe un precio válido, por ejemplo 85 o 85,50 (puede ser 0).';
-    if ([...descripcion].length > TOPES_MENU.descripcion) problemas.descripcion = `Máximo ${TOPES_MENU.descripcion} letras.`;
-    if ([...queLleva.trim()].length > TOPES_MENU.queLleva) problemas.queLleva = `Máximo ${TOPES_MENU.queLleva} letras.`;
     setErrores(problemas);
-    if (Object.keys(problemas).length > 0 || valor === null) return;
+    avisarLoQueSobra();
+    if (Object.keys(problemas).length > 0 || valor === null || Object.values(largos).some(Boolean)) return;
     if (porCorregir) return;
     const seContradice = contradicciones(revisadas.alergenos, conEtiquetas.valores).length > 0;
     if (pegado() || seContradice || !estabaALaVista) {
@@ -268,8 +289,7 @@ export function EditorPlatillo({
             etiqueta="Nombre"
             value={nombre}
             onChange={(ev) => setNombre(ev.target.value)}
-            error={errores.nombre}
-            maxLength={TOPES_MENU.nombre}
+            error={errorDe('nombre')}
             autoComplete="off"
           />
           <AreaTexto
@@ -277,8 +297,7 @@ export function EditorPlatillo({
             ayuda="Opcional. Lo que el comensal quiere saber antes de pedir."
             value={descripcion}
             onChange={(ev) => setDescripcion(ev.target.value)}
-            error={errores.descripcion}
-            maxLength={TOPES_MENU.descripcion}
+            error={errorDe('descripcion')}
             rows={3}
           />
           <AreaTexto
@@ -286,8 +305,7 @@ export function EditorPlatillo({
             ayuda="Opcional. Te lo recomendamos en moles, salsas y empanizados. Pon lo que siempre lleva y tu descripción no dice, como la almendra del mole. Si no estás seguro de algo, no lo pongas."
             value={queLleva}
             onChange={(ev) => setMarcas({ ...marcas, queLleva: ev.target.value })}
-            error={errores.queLleva}
-            maxLength={TOPES_MENU.queLleva}
+            error={errorDe('queLleva')}
             rows={2}
           />
           <Campo
@@ -367,11 +385,15 @@ export function EditorPlatillo({
             choques={choques}
             pegado={pegado}
             alNoLoLleva={(alergeno) =>
-              setMarcas(cambiarAlergenos(marcas, marcas.alergenos.filter((a) => a !== alergeno), textos))
+              setMarcas(
+                siDiceLoMismo(marcas, alergeno, textos, (m) => cambiarAlergenos(m, m.alergenos.filter((a) => a !== alergeno), textos)),
+              )
             }
             alEscoger={(x, lleva) => {
               if (lleva) setEtiquetas(quedaElAlergeno(etiquetas, x));
-              setMarcas(lleva ? esDelDueno(marcas, x.alergeno) : quedaLaEtiqueta(marcas, x.alergeno, textos));
+              setMarcas(
+                lleva ? esDelDueno(marcas, x.alergeno) : siDiceLoMismo(marcas, x.alergeno, textos, (m) => quedaLaEtiqueta(m, x.alergeno, textos)),
+              );
             }}
             refLista={refAvisos}
           />

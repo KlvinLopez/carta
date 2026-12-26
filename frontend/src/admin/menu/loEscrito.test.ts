@@ -23,6 +23,7 @@ import {
   respuestasPorGuardar,
   revisar,
   seMezcla,
+  siDiceLoMismo,
   siLoLleva,
   sinLugar,
   sinResolver,
@@ -576,6 +577,35 @@ describe('T-4.82 · «No lo lleva» quita esa cosa del renglón (regla 7)', () =
     // Ni al quitar otra cosa: esa crema todavía no la ha visto nadie.
     const conSoya = { ...m, queLleva: 'crema, soya', alergenos: ['soya'] };
     expect(cambiarAlergenos(conSoya, [], ['Mole', 'crema']).queLleva).toBe('crema');
+  });
+
+  // Se fue del renglón, y con él su respuesta (regla 8): si después aparece en la descripción, nadie lo ha contestado.
+  // @ac AC-47.6
+  it('una respuesta del renglón no vale después para la descripción', () => {
+    const m = cambiarAlergenos(conRenglon('mayonesa', {}, ['Mole', '']), [], ['Mole', '']); // sin `revisar`: así queda al tocar
+    expect(m).toMatchObject({ queLleva: '', alergenos: [], noLoLleva: [] });
+    expect(revisar(m, ['Mole', 'mayonesa']).alergenos).toEqual(['huevo']);
+    // Lo mismo con «Es vegano»; y si la descripción ya la traía, la respuesta sí vale.
+    expect(quedaLaEtiqueta(conRenglon('mayonesa', {}, ['Mole', '']), 'huevo', ['Mole', '']).noLoLleva).toEqual([]);
+    const enLosDos = quitar(conRenglon('mayonesa', {}, ['Mole', 'mayonesa']), 'huevo', ['Mole', 'mayonesa']);
+    expect(revisar(enLosDos, ['Mole', 'mayonesa']).alergenos).toEqual([]);
+  });
+
+  // @ac AC-47.6
+  it('un aviso contesta sólo por las palabras que enseñaba: si ya son otras, primero las enseña', () => {
+    const visto = conRenglon('almendra, chocolate');
+    const contesta = (m: Marcas, textos = ['Mole']) => siDiceLoMismo(m, 'frutos_secos', textos, (x) => quitar(x, 'frutos_secos', textos));
+    expect(contesta(visto)).toMatchObject({ queLleva: 'chocolate', alergenos: [] });
+    // Escribió «, nuez» y tocó sin que el campo perdiera el foco.
+    const conNuez = contesta({ ...visto, queLleva: 'almendra, chocolate, nuez' });
+    expect(conNuez).toMatchObject({ queLleva: 'almendra, chocolate, nuez', alergenos: ['frutos_secos'], noLoLleva: [] });
+    expect(conNuez.puestas).toEqual([{ alergeno: 'frutos_secos', palabras: ['almendra', 'nuez'] }]);
+    expect(contesta(conNuez)).toMatchObject({ queLleva: 'chocolate', alergenos: [] });
+    // También si la palabra nueva está en la descripción, y si ya no queda ninguna.
+    expect(contesta(visto, ['Mole', 'Con nuez']).puestas[0]!.palabras).toEqual(['nuez', 'almendra']);
+    expect(contesta({ ...visto, queLleva: 'chocolate' })).toMatchObject({ queLleva: 'chocolate', alergenos: [], puestas: [], noLoLleva: [] });
+    // Otra cosa que se escribió no la detiene, y se marca a la vez.
+    expect(contesta({ ...visto, queLleva: 'almendra, soya' })).toMatchObject({ queLleva: 'soya', alergenos: ['soya'] });
   });
 
   // @ac AC-47.11
