@@ -82,6 +82,11 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
       cuerpo: null,
     };
     peticiones.push(anotada);
+    // Con `estado.anotarCierres` (T-4.111): por qué conexión llegó y cuándo se cerró su respuesta, entera o cortada.
+    if (estado.anotarCierres) {
+      anotada.conexion = peticion.socket.remotePort;
+      salida.once('close', () => Object.assign(anotada, { cerrada: Date.now(), completa: salida.writableFinished }));
+    }
     if (estado.callado) return undefined;
     if (retencion?.cual(anotada)) {
       anotada.retenida = true;

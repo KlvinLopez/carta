@@ -37,6 +37,8 @@ export const TRABAJOS = {
   'ios-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', ventana: '1', roto: '1', cae: 'la comanda se ve en 1 segundo', pasos: 'comandas', ...IOS_18 },
   'ios-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', ventana: '1', pasos: 'quieta', ...IOS_18 },
   'ios-avisos': { que: 'Carta Avisos y su ícono', guion: 'iphone-avisos', ...IOS_26 },
+  // T-4.111: el simulador usa la red de la Mac, así que sólo se le puede medir la red callada. Unos 40 minutos.
+  'ios-red-callada': { que: 'la red se queda callada a media petición', aparte: '1', guion: 'red', pasos: 'callada-5,callada-20', ...IOS_26 },
   'android-teclado': { que: 'el teclado y las seis cifras', guion: 'teclado' },
   'android-nota': { que: 'la nota', guion: 'nota' },
   'android-nota-rota': { que: 'control: la nota, sin guardarla', guion: 'nota', roto: '1', cae: 'sin cerrar el teclado, la nota llega' },
@@ -55,6 +57,10 @@ export const TRABAJOS = {
   'android-reposo': { que: 'los avisos con el teléfono quieto 42 minutos', aparte: '1', guion: 'android-avisos', pasos: 'reposo', minutos: 65 },
   'android-reposo-sin-limite': { que: 'los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones', aparte: '1', guion: 'android-avisos', pasos: 'sin-restricciones,reposo', minutos: 65 },
   'android-camara': { que: 'la cámara lee el QR', guion: 'android-camara' },
+  // T-4.111, una medición: qué pasa con lo que iba en camino cuando cambia la red. Unos 40 minutos cada uno.
+  'android-red-avion': { que: 'la red cambia a media petición: modo avión', aparte: '1', guion: 'red', pasos: 'sin-cambio,avion-1,avion-5', minutos: 75 },
+  'android-red-cambio': { que: 'la red cambia a media petición: WiFi y datos', aparte: '1', guion: 'red', pasos: 'wifi-a-datos,datos-a-wifi,wifi-apagado', minutos: 75 },
+  'android-red-callada': { que: 'la red se queda callada a media petición', aparte: '1', guion: 'red', pasos: 'callada-5,callada-20', minutos: 75 },
 };
 
 /** Cada código que se prueba, con su build. */

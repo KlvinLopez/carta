@@ -50,6 +50,7 @@ Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con
 | `ensayo.mjs` | El Chromium que hace de teléfono en un ensayo. `hoja.mjs` también vale ahí: desliza con un dedo de verdad |
 | `nota.mjs`, `teclado.mjs`, `mesero.mjs`, `mesa.mjs`, `cambio.mjs`, `panel.mjs` | Los guiones que corren en los dos teléfonos |
 | `hoja.mjs`, `iphone-personal.mjs`, `iphone-avisos.mjs`, `android-avisos.mjs`, `android-camara.mjs` | Los que son de uno solo |
+| `red.mjs` | Qué pasa con una petición en camino cuando cambia la red. Es una medición: llega a Carta por la red del emulador y no por `adb reverse` |
 | `limpiar.mjs` | Quita lo que tenga forma de llave antes de publicar |
 | `herramientas/` | Appium y lo suyo, con versión y suma |
 | `resultados.mjs` | Lee lo que comprobó un guion y dice si un control cayó por lo que se rompió |
