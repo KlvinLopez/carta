@@ -3,9 +3,9 @@
  * Deslizar una hoja abierta en el iPhone (T-4.100): ¿el dedo mueve la hoja o la página de atrás?
  *
  * `PASOS=carta`: «Mi orden» y la cuenta, de Carta. El dedo empieza en cada parte de la hoja, recién abierta, y se mide cuánto
- * se movió cada cosa. `PASOS=paginas`: el control, páginas que no son de Carta con una hoja igual y el fondo detenido de seis
- * maneras. Si en una de ellas el mismo gesto no mueve lo de atrás, el gesto está bien hecho y la falla es de la página; y dice
- * cuál de las maneras sirve.
+ * se movió cada cosa. `PASOS=paginas`: el control, dos páginas que no son de Carta con una hoja igual, una con el fondo suelto y
+ * otra con el fondo quieto. Con los mismos gestos, en la primera lo de atrás se tiene que mover y en la segunda no: así se sabe
+ * que el guion distingue.
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -115,8 +115,6 @@ async function enCarta() {
       await telefono.mirar(() => window.scrollTo(0, 300)); // `ARRIBA`: a medio camino, lo de atrás puede irse para los dos lados
       await telefono.tocar({ empieza: 'Mi orden' });
       await telefono.buscar({ boton: 'Cerrar mi orden' });
-      // El arreglo de una línea, puesto desde fuera: sirve para saber si alcanza antes de escribirlo.
-      if (process.env.DETENER === 'html') await telefono.mirar(() => void (document.documentElement.style.overflow = 'hidden'));
       await esperar(1200);
     },
     cerrar: cerrarla('Cerrar mi orden'),
@@ -203,19 +201,14 @@ async function enCarta() {
 }
 
 /**
- * Las maneras de detener lo de atrás. La primera es la de Carta, con la regla de `base.css` que la anula: con `overflow-x: clip`
- * en `html`, el `overflow` del cuerpo ya no pasa a la ventana y no detiene nada. La segunda es la misma sin esa regla.
+ * Las dos detienen lo de atrás como lo hacía Carta: el cuerpo sin desborde. En la suelta, además, la regla que lo anulaba: con
+ * `overflow-x: clip` en `html`, el `overflow` del cuerpo ya no pasa a la ventana y no detiene nada.
  */
-const CLIP = 'html{overflow-x:clip}body{overflow-x:clip}';
-const MANERAS = {
-  'como Carta (el cuerpo sin desborde, con el recorte en html)': { js: "document.body.style.overflow='hidden'", css: CLIP },
-  'el cuerpo sin desborde, sin el recorte en html': { js: "document.body.style.overflow='hidden'" },
-  'html sin desborde': { js: "document.documentElement.style.overflow='hidden'", css: CLIP },
-  'html y el cuerpo sin desborde': { js: "document.documentElement.style.overflow='hidden';document.body.style.overflow='hidden'", css: CLIP },
-  'el cuerpo fijo': { js: "Object.assign(document.body.style,{position:'fixed',top:'-300px',left:0,right:0})", css: CLIP },
-  'sólo la lista acepta el dedo (touch-action)': { js: "document.body.style.overflow='hidden'", css: `${CLIP}.capa,.capa *{touch-action:none}.contenido,.contenido *{touch-action:pan-y}` },
+const PAGINAS = {
+  'el fondo suelto': 'html{overflow-x:clip}body{overflow-x:clip}',
+  'el fondo quieto': '',
 };
-const pagina = ({ js, css = '' }) => `<!doctype html><html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Una hoja</title><style>
+const pagina = (css) => `<!doctype html><html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Una hoja</title><style>
 body{margin:0;font:18px system-ui}#app p{padding:14px 20px;margin:0}
 .capa{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center}
 .fondo{position:absolute;inset:0;background:rgba(29,28,23,.45);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
@@ -224,13 +217,13 @@ header{display:flex;justify-content:space-between;padding:20px 0 12px;flex-shrin
 .contenido{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}${css}
 </style><div id="app">${Array.from({ length: 80 }, (_, i) => `<p>Renglón ${i + 1} de atrás</p>`).join('')}</div>
 <div class="capa"><div class="fondo"></div><div class="hoja" role="dialog"><header><b>Una hoja</b><button aria-label="Cerrar una hoja">×</button></header><div class="contenido">${Array.from({ length: 24 }, (_, i) => `<p>Renglón ${i + 1} de la hoja</p>`).join('')}</div></div></div>
-<script>window.scrollTo(0,300);${js};document.getElementById('app').setAttribute('inert','')</script></html>`;
+<script>window.scrollTo(0,300);document.body.style.overflow='hidden';document.getElementById('app').setAttribute('inert','')</script></html>`;
 
 async function enPaginas() {
-  for (const [manera, como] of Object.entries(MANERAS)) {
-    decir(`▶ Una página que no es de Carta, ${manera}`);
-    const ruta = `/hoja-${Object.keys(MANERAS).indexOf(manera) + 1}`;
-    frente.paginas.set(ruta, pagina(como));
+  for (const [i, [manera, css]] of Object.entries(PAGINAS).entries()) {
+    decir(`▶ Una página que no es de Carta, con ${manera}`);
+    const ruta = `/hoja-${i + 1}`;
+    frente.paginas.set(ruta, pagina(css));
     const base = {
       referencia: { boton: 'Cerrar una hoja' },
       vueltas: 3,

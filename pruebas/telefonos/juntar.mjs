@@ -5,11 +5,12 @@
  * Uso: `node pruebas/telefonos/juntar.mjs <carpeta de artefactos> <informe.md> <id de corrida>…`. En la carpeta van los
  * artefactos de cada corrida, descomprimidos en `<sha de 8>/<id del trabajo>/`. Los minutos y el enlace de cada trabajo los
  * da GitHub (`gh api`). Escribe los datos en un `.json` junto al informe y rehace en él los bloques entre
- * `<!-- tabla:… -->` y `<!-- /tabla:… -->`. Sin corridas, `juntar.mjs - <informe.md>` rehace los bloques con ese `.json`: sirve
- * cuando los artefactos ya se borraron o un trabajo ya no está en la matriz.
+ * `<!-- tabla:… -->` y `<!-- /tabla:… -->`. Las corridas se suman a las que ya están en ese `.json`: los artefactos se borran a los
+ * 14 días y un trabajo puede salir de la matriz, y lo que midieron no se pierde. Sin corridas, `juntar.mjs - <informe.md>` sólo
+ * rehace los bloques.
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { TRABAJOS, enLaCorta } from './matriz.mjs';
@@ -22,7 +23,7 @@ const REPO = 'repos/klvinlopez/carta';
 const gh = (ruta) => JSON.parse(execFileSync('gh', ['api', ruta], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
 const NOMBRE = { ios: 'iPhone', android: 'Android' };
 
-const trabajos = corridas.length ? [] : JSON.parse(readFileSync(DATOS, 'utf8'));
+const trabajos = (existsSync(DATOS) ? JSON.parse(readFileSync(DATOS, 'utf8')) : []).filter((t) => !corridas.some((c) => t.enlace.includes(`/runs/${c}/`)));
 for (const corrida of corridas) {
   const { head_sha: sha } = gh(`${REPO}/actions/runs/${corrida}`);
   const { jobs } = gh(`${REPO}/actions/runs/${corrida}/jobs?per_page=100`);
@@ -44,9 +45,12 @@ for (const corrida of corridas) {
     });
   }
 }
+/** Un trabajo que ya no está en la matriz va junto al que más se le parece (`ios-nota-arreglada`, con `ios-nota`). */
 const orden = Object.keys(TRABAJOS);
+const lugar = (id) => orden.indexOf(orden.filter((o) => id.startsWith(o)).sort((a, b) => b.length - a.length)[0]);
 if (corridas.length) {
-  trabajos.sort((a, b) => orden.indexOf(a.id) - orden.indexOf(b.id)); // estable: dentro de cada trabajo queda el de las corridas
+  const cuando = (t) => Number(/runs\/(\d+)/.exec(t.enlace)[1]);
+  trabajos.sort((a, b) => lugar(a.id) - lugar(b.id) || a.id.localeCompare(b.id) || cuando(a) - cuando(b));
   writeFileSync(DATOS, `${JSON.stringify(trabajos, null, 1)}\n`);
 }
 

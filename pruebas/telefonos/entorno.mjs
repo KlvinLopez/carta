@@ -6,10 +6,15 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { abrirFrente, HOST_PANEL } from './frente.mjs';
+
+// Una conexión nueva por petición. Node las guarda para la siguiente y uvicorn las cierra a los 5 s sin uso: una petición que
+// salía justo entonces se caía con «socket hang up», y con ella el guion.
+http.globalAgent = new http.Agent({ keepAlive: false });
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 export const PRODUCTO = resolve(process.env.CARTA_PRODUCTO ?? join(AQUI, '..', '..'));

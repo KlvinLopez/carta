@@ -8,8 +8,8 @@
  * (`GET /op/comandas`) y lo que guardó la base, no lo que se ve en el teléfono.
  *
  * Con `PASOS=notas,vaiven`, también el vaivén (T-4.97): con la red lenta escribe la nota, la borra y la vuelve a escribir mientras el primer guardado
- * sigue en camino, y confirma. A la cocina tiene que llegar la que se ve en el campo. Su control es el código de antes de
- * ese arreglo (`ios-vaiven-antes` en `matriz.mjs`).
+ * sigue en camino, y confirma. A la cocina tiene que llegar la que se ve en el campo. Su control fue el código de
+ * antes de ese arreglo (`00a0ea83`), que en el iPhone mandó la orden sin nota 5 de 5 veces. Para repetirlo: LEEME, «el código de otra rama».
  *
  * `ROTO=1` es el control: Carta manda el cambio de la nota vacío, así que ninguna llega. Sale con 1 si alguna nota no llegó.
  */
