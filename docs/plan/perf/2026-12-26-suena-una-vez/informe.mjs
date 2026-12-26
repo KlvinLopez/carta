@@ -76,6 +76,12 @@ const cuadro = (hora, lineas) => [`${n(Math.round(hora))} ms`.padEnd(37), `┌${
 const cuadros = [cuadro(mediana(dibujo.vio), ["Mesa 1", tarjeta[1]]), cuadro(mediana(dibujo.seFue), ["Mesa 1", tarjeta[2]]), cuadro(mediana(dibujo.volvio), ["Mesa 1", tarjeta[3]])];
 const DIBUJO = [...cuadros[0].map((_, i) => cuadros.map((c) => c[i]).join(i === 2 ? " → " : "   ").trimEnd()), `${"suena, una vez".padEnd(40)}${"no se ve la comanda".padEnd(40)}antes sonaba otra vez`].join("\n");
 
+/** El hueco de la variante: lo que tarda en corregirse una lectura de respaldo que contestó un worker atrasado. */
+const hueco = Object.fromEntries(filas("hueco-de-la-variante.jsonl").map((f) => [f.etiqueta, f]));
+exigir(hueco.ahora.enLoViejoMs !== null && hueco.variante.enLoViejoMs === null, "El hueco de la variante ya no se reproduce: el texto dice que sí.");
+/** Lo que se midió entre dos workers con carga natural, en el encargo de T-4.87. */
+const NATURAL = constante("docs/plan/04_Fases_y_Tareas.md", /Con carga natural se midieron hasta (\d+) ms entre los dos workers/);
+
 // ---- Al azar ----
 const azar = (nombre) => filas(nombre).filter((f) => f.pantalla);
 const [azarAhora, azarVariante] = [azar("dos-workers-ahora.jsonl"), azar("dos-workers-variante.jsonl")];
@@ -107,7 +113,7 @@ const texto = `# Una comanda suena una sola vez, y el aviso de fallo se va cuand
 
 - **Cada comanda y cada llamada suena y se resalta una vez por pantalla abierta**, aunque desaparezca y vuelva. Vale igual para el personal y para el panel del dueño.
 - **Una lectura que falla fuera del canal se reintenta sola** y el aviso de fallo se va con la primera que contesta. Antes se quedaba puesto con todo ya sano.
-- **La desaparición sigue**, medida: hace falta que el otro worker se entere más de ${n(sinEfecto)} ms tarde. Hay una forma de quitarla sin cambiar la letra de AC-40.2; está probada en una copia y **espera el sí de la maestra**.
+- **La desaparición sigue**, medida: hace falta que el otro worker se entere más de ${n(sinEfecto)} ms tarde. No se quita: la variante que se probó tiene un hueco, y un atraso así no se ha visto sin provocarlo (abajo).
 - **Quedan tres pantallas con el mismo defecto del aviso**, fuera de esta tarea (abajo).
 
 ## Qué suena hoy, y qué prueba lo cuida
@@ -176,19 +182,23 @@ Hasta ${ms(sinEfecto)} no pasa; a los ${ms(conEfecto)} empieza. Dura, más o men
 
 ${tabla(["Código", "Atraso", "Qué la hizo leer", "Desapareció", "Cuánto (de la más corta a la más larga)", "Tonos"], ["antes", "ahora", "variante"].flatMap((e) => enNavegador(e).map(renglonNav)))}
 
-**Lo que no se sabe:** cada cuánto pasa de verdad un atraso así. Todo lo de arriba lo provoca.
+**Cuánto pesa:** todo lo de arriba provoca el atraso. Con carga natural, el mayor que se midió entre dos workers es de ${n(NATURAL)} ms (encargo de T-4.87, \`04\` §8). En staging no se ha medido.
 
-## La propuesta: pedir lo que se ve
+## Por qué no se hizo la variante «pedir lo que se ve»
 
-La repetición sigue siendo una y sigue diciendo qué versión espera, como pide AC-40.2. Cambia cuál dice cuando lo anunciado **ya se veía** desde ${n(REPETIR)} ms o más antes de salir la lectura: entonces lo que trajo es más nuevo, y pide eso en lugar de lo de antes. Los ${n(REPETIR)} ms son más que los ${n(PUERTA)} ms durante los que el servidor da por buena una copia vieja (\`PUERTA_VERSION_S\`).
+**La idea.** La repetición sigue siendo una y sigue diciendo qué versión espera, como pide AC-40.2. Cambia cuál dice cuando lo anunciado ya se veía desde ${n(REPETIR)} ms o más antes de salir la lectura (más que los ${n(PUERTA)} ms durante los que el servidor da por buena una copia vieja, \`PUERTA_VERSION_S\`): entonces toma lo que trajo por más nuevo y pide eso. En las corridas de arriba quita todas las desapariciones.
 
-- **Qué quita:** en las corridas de arriba, todas las desapariciones.
-- **Qué cuesta:** ${fs.readFileSync(path.join(AQUI, "variantes/pedir-lo-que-se-ve.patch"), "utf8").split("\n").filter((l) => /^[+-](?![+-])/.test(l)).length} líneas en \`canal.ts\` y \`usePiso.ts\` (\`variantes/pedir-lo-que-se-ve.patch\`), y cambia lo que esperan dos pruebas de \`canal.test.ts\` y el control de las de \`dos-workers.test.tsx\` y del paso Q, que hoy exigen ver la desaparición.
-- **Al azar no empeora nada**, con ${n(azarAhora[0].corridas)} corridas por renglón (un retroceso es una pantalla que enseña algo más viejo que lo que ya enseñaba):
+**La maestra B decidió que no, por ahora** (26 de diciembre de 2026):
+
+1. **Tiene un hueco.** «Lo que trajo es más nuevo» sólo vale si la lectura dijo que esperaba lo que se veía, y la de respaldo no lo dice. Con un latido sin versión, la pantalla en \`"v3"\` y esa lectura contestada por un worker atrasado con \`"v2"\`: hoy la repetición pide \`${hueco.ahora.repite}\` y se corrige en ${ms(hueco.ahora.enLoViejoMs)}; con la variante pide \`${hueco.variante.repite}\` y la pantalla se queda en lo viejo hasta el siguiente aviso o respaldo. Si ese worker no se entera, no se corrige: se miró ${n(hueco.variante.miradoMs / 60_000)} minutos (\`hueco-de-la-variante.test.ts\`). Las corridas al azar no lo vieron porque ahí el latido siempre trae versión.
+2. **Lo que quita casi no pasa:** pide más de ${n(sinEfecto)} ms de atraso. Y ya no vuelve a sonar, que era lo que confundía al mesero.
+3. **\`canal.ts\` lo usan tres pantallas:** una regla más por tiempo pide una razón más fuerte que un parpadeo que se corrige solo.
+
+**Cuándo se reabre:** si en staging se mide un atraso de más de ${n(sinEfecto)} ms. Al parche (\`variantes/pedir-lo-que-se-ve.patch\`, ${fs.readFileSync(path.join(AQUI, "variantes/pedir-lo-que-se-ve.patch"), "utf8").split("\n").filter((l) => /^[+-](?![+-])/.test(l)).length} líneas) **le falta exigir que la lectura llevara la versión que se veía**. Cambiaría además lo que esperan dos pruebas de \`canal.test.ts\`, y el control de las de \`dos-workers.test.tsx\` y del paso Q, que hoy exigen ver la desaparición.
+
+**Al azar**, con ${n(azarAhora[0].corridas)} corridas por renglón (un retroceso es una pantalla que enseña algo más viejo que lo que ya enseñaba):
 
 ${tabla(["Código", "Pantalla", "Atraso", "Atoradas", "Sonidos de más", "Retrocesos", "Lecturas"], azarAhora.flatMap((f, i) => [renglonAzar("Ahora")(f), renglonAzar("Con la variante")(azarVariante[i])]))}
-
-**Si se dice que no**, todo queda como ahora: la comanda puede faltar un momento, sin volver a sonar.
 
 ## Cómo se comprobó
 
@@ -203,7 +213,7 @@ ${tabla(
   ["Qué", "Hoy", "Cómo se consigue"],
   [
     [`El tope de ${n(TOPE)}`, "Supuesto", "Comandas y llamadas por hora de un restaurante de verdad, en el piloto (T-4.7)"],
-    ["Cada cuánto un worker se entera más de medio segundo tarde", "No se sabe", "En staging, veinte líneas a la vez en la misma mesa y anotar a qué hora anuncia cada una la misma versión: la diferencia entre la primera y la última es el atraso"],
+    ["Cada cuánto un worker se entera más de medio segundo tarde", `Hasta ${n(NATURAL)} ms con carga natural; en staging no se sabe`, "En staging, veinte líneas a la vez en la misma mesa y anotar a qué hora anuncia cada una la misma versión: la diferencia entre la primera y la última es el atraso"],
   ],
 )}
 

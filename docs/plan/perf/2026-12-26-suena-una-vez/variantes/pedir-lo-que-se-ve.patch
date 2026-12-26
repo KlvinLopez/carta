@@ -1,3 +1,6 @@
+T-4.95, punto 4. No se aplicó: ver «Por qué no se hizo» en el informe. Le falta exigir que la lectura llevara la versión que se
+veía: sin eso toma por más nuevo lo que contesta un worker atrasado a la lectura de respaldo, que no dice cuál espera.
+
 --- a/frontend/src/compartido/eventos/canal.ts
 +++ b/frontend/src/compartido/eventos/canal.ts
 @@ -65,7 +65,12 @@
