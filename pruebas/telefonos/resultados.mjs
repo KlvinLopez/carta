@@ -21,7 +21,7 @@ export function resultadosDe(dir) {
 /** La nota guarda cada ronda y cada vaivén, no una comprobación con nombre: se cuenta cuántas llegaron. */
 export function comprobaciones(datos) {
   if (!datos) return [];
-  if (!datos.vaivenes?.length && !datos.resultados.some((r) => 'cierra' in r)) return [...datos.resultados, ...(datos.sinProbar ?? []).map((nombre) => ({ nombre, bien: null, detalle: 'no hubo con qué oírlo' }))];
+  if (!datos.vaivenes?.length && !datos.resultados.some((r) => 'cierra' in r)) return [...datos.resultados, ...(datos.sinProbar ?? []).map((c) => ({ ...c, bien: null }))];
   const notas = [
     ['cerrando antes el teclado (control), la nota llega', (r) => r.cierra],
     ['sin cerrar el teclado, la nota llega', (r) => !r.cierra],

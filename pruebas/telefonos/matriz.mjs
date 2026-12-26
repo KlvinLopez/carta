@@ -33,6 +33,8 @@ export const TRABAJOS = {
   'ios-vaiven-antes': { que: 'control: la nota corregida con la red lenta, antes del último arreglo de T-4.97', aparte: '1', guion: 'nota', pasos: 'vaiven', rama: LA_NOTA_DE_ANTES, cae: 'corregida después de tocar «Confirmar»', ...IOS_18 },
   'ios-nota-rota': { que: 'control: la nota, sin guardarla', guion: 'nota', roto: '1', cae: 'sin cerrar el teclado, la nota llega', ...IOS_26 },
   'ios-nota-18': { que: 'la nota, en iOS 18', guion: 'nota', ...IOS_18 },
+  'ios-hoja': { que: 'deslizar una hoja abierta', guion: 'hoja', ...IOS_26 },
+  'ios-hoja-18': { que: 'deslizar una hoja abierta, en iOS 18', guion: 'hoja', ...IOS_18 },
   'ios-personal': { que: 'el ícono del personal y «Usar este teléfono»', guion: 'iphone-personal', ...IOS_26 },
   'ios-mesa': { que: 'una mesa, y el mesero en un navegador', guion: 'mesa', ...IOS_26 },
   'ios-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', roto: '1', cae: 'en 1 segundo o menos', ...IOS_26 },

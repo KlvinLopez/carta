@@ -56,7 +56,7 @@ let sinSonido = 'no hubo con qué oírlo';
 const comprobarSonido = (nombre, bien, detalle) => {
   if (oido) return comprobar(nombre, bien, detalle);
   if (!EN_IPHONE) return comprobar(nombre, false, sinSonido);
-  sinProbar.push(nombre);
+  sinProbar.push({ nombre, detalle: sinSonido });
   return decir(`  – ${nombre}: no probado, ${sinSonido}`);
 };
 /**

@@ -193,10 +193,10 @@ export class Iphone {
     if (ahora && Math.abs(ahora.y + ahora.height / 2 - y) < 2) await this.sesion.tocarEn(x, y);
   }
 
-  /** Un dedo que sube por la mitad de la pantalla, de `desde` a `hasta` (partes del alto). */
+  /** Un dedo que va por la mitad de la pantalla de una altura a otra, en puntos. */
   async deslizar(desde, hasta) {
-    const { height, width } = await this.ventana();
-    await this.sesion.arrastrar(width / 2, height * desde, height * hasta);
+    const { width } = await this.ventana();
+    await this.sesion.arrastrar(width / 2, desde, hasta);
   }
 
   /** Toca un control del sistema (la barra de Safari, un menú, un permiso) donde está, sin deslizar la página. */

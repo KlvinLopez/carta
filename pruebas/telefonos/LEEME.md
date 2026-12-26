@@ -42,7 +42,7 @@ Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con
 | `roto.mjs` | Carta rota a propósito, para los controles |
 | `ensayo.mjs` | El Chromium que hace de teléfono en un ensayo |
 | `nota.mjs`, `teclado.mjs`, `mesero.mjs`, `mesa.mjs`, `cambio.mjs`, `panel.mjs` | Los guiones que corren en los dos teléfonos |
-| `iphone-personal.mjs`, `iphone-avisos.mjs`, `android-avisos.mjs`, `android-camara.mjs` | Los que son de uno solo |
+| `hoja.mjs`, `iphone-personal.mjs`, `iphone-avisos.mjs`, `android-avisos.mjs`, `android-camara.mjs` | Los que son de uno solo |
 | `limpiar.mjs` | Quita lo que tenga forma de llave antes de publicar |
 | `herramientas/` | Appium y lo suyo, con versión y suma |
 | `resultados.mjs` | Lee lo que comprobó un guion y dice si un control cayó por lo que se rompió |
