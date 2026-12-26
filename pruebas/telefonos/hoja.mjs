@@ -26,7 +26,7 @@ let telefono;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 const resultados = [];
 /** Lo que ya se sabe roto: se ve en cada corrida y no la pone en rojo. Cuando pase, se quita de aquí. */
-const CONOCIDOS = { 'tras escribir una nota y cerrar la hoja, el menú sigue donde estaba': 'iOS mueve la página al abrir el teclado y nadie la regresa (04 §11, T-4.100)' };
+const CONOCIDOS = { 'tras escribir una nota y cerrar la hoja, el menú sigue donde estaba': 'iOS mueve la página al abrir el teclado y nadie la regresa; lo arregla la segunda parte de T-4.107' };
 const medidas = [];
 const comprobar = (nombre, bien, detalle = '') => {
   resultados.push({ nombre, bien, detalle });
