@@ -1,147 +1,131 @@
-# Términos del servicio y condiciones de uso de Carta — borrador
+# Términos del servicio para restaurantes
 
-> **Borrador para revisión de un abogado. No es asesoría legal ni un texto listo para publicar.** Estado: **borrador 1, 18 de diciembre de 2026** (T-4.21). Lo escribió un agente de desarrollo; ningún abogado lo ha revisado. Lo que Carta hace y no hace sale de CLAUDE.md («Qué es Carta v1» y «Qué NO construir») y de [`01_Alcance_v1.md`](../plan/01_Alcance_v1.md); si un punto necesitara algo que la v1 no hace, no está en el texto: está en [`preguntas-para-el-abogado.md`](preguntas-para-el-abogado.md).
->
-> **El repositorio es público:** el responsable y su domicilio van como `[NOMBRE DEL RESPONSABLE]` y `[DOMICILIO]`; el correo es el de Carta, `hola@carta.cooking`.
->
-> **Dónde se publicará** (T-4.5, cuando haya abogado): `/terminos`, enlazada desde el pie de la PWA. El acuerdo individual con cada restaurante piloto es [`docs/piloto/acuerdo.md`](../piloto/acuerdo.md); si hay contradicción, manda el acuerdo.
+Versión 1. Última actualización: [FECHA DE PUBLICACIÓN].
 
----
+Este es el contrato entre [NOMBRE DEL RESPONSABLE], con domicilio en [DOMICILIO], que opera Carta, y el restaurante que la usa. Aquí «Carta» o «nosotros» es la primera parte, y «tú» o «tu restaurante», la segunda. Para hablar con nosotros: hola@carta.cooking.
 
-# Parte A — Términos para el restaurante (operador)
+## 1. Cuándo empieza
 
-## A1. Qué es Carta
+El contrato empieza cuando aceptas estos términos al crear tu restaurante en Carta. Quien acepta declara que es mayor de edad y que puede firmar por el restaurante.
 
-Carta es un servicio web (aplicación instalable en el navegador) con el que un restaurante sube su carta en PDF, la revisa y la publica como menú visual accesible por un código QR en cada mesa; los comensales arman su orden juntos desde sus teléfonos y el personal del restaurante la recibe en el suyo. «Carta» es `[NOMBRE DEL RESPONSABLE]`.
+## 2. Qué hace Carta
 
-## A2. Qué **no** hace Carta en esta versión
+Con Carta subes tu carta en PDF, revisas el menú que proponemos y lo publicas. Tus comensales lo abren con el código QR de su mesa, arman su pedido juntos desde sus teléfonos y tu personal lo recibe en el suyo. Tu personal lleva la mesa: la abre, atiende las comandas, cierra las cuentas, valida los pagos y la libera.
 
-Para evitar malentendidos, esta versión **no**:
+## 3. Qué no hace Carta
 
-- **cobra, procesa ni cobra comisión por pagos** de los comensales. La cuenta que se muestra es un total estimado y **no es un comprobante fiscal ni de pago**; el cobro lo hace el restaurante por sus medios y su personal valida el pago en la aplicación;
-- **cobra, custodia ni reparte propinas**. Sólo calcula y registra la **propina que el comensal declara**; el dinero va directo al restaurante, y cómo se reparte entre su personal es asunto del restaurante;
-- da de alta **cuentas, perfiles ni historial del comensal**;
-- ofrece realidad aumentada o modelos 3D, analítica para el restaurante más allá de las métricas básicas del piloto, multi-sucursal ni multi-idioma;
-- asigna mesas por mesero ni genera facturas (CFDI).
+- **No cobra.** El comensal te paga a ti, como siempre. «Ya pagué» en Carta es un aviso, no un pago.
+- **No toca las propinas.** Sólo suma y anota la que el comensal declara.
+- **No emite facturas ni comprobantes.** La cuenta que muestra Carta es informativa.
+- **No prepara, no vende y no sirve comida.** Quien le vende al comensal es tu restaurante.
 
-Fuente: CLAUDE.md, «Qué NO construir»; 01 §4.
+## 4. Tu cuenta y tu equipo
 
-## A3. La cuenta del restaurante
+1. Entras con una cuenta de Google o con un enlace por correo. Cuida ese acceso: lo que se haga con él cuenta como hecho por ti.
+2. Sólo el propietario autoriza los teléfonos y tabletas donde trabaja el personal.
+3. Da de baja a quien deje de trabajar contigo y a los aparatos que ya no uses.
+4. Si crees que alguien entró sin permiso, escríbenos en cuanto lo sepas.
 
-1. El restaurante accede con una cuenta de Google o con un enlace por correo (Firebase). Quien accede declara tener facultades para obligar al restaurante.
-2. El **propietario** es el único que autoriza aparatos del personal, da de alta y de baja al personal, y decide quién es el dueño en el panel (ADR-019).
-3. El restaurante es responsable de lo que ocurre bajo su cuenta, de **cuidar los aparatos que autoriza** y de **dar de baja** al personal y a los aparatos que ya no operan.
-4. **Personal:** el restaurante decide a quién da de alta y con qué nombre. Se obliga a informar al personal que sus acciones en la aplicación (qué comanda atendió, qué pago validó, qué propina se le anota) quedan registradas, y a contar con su consentimiento o la base legal que corresponda. **[Pregunta 3.]**
+## 5. Tu carta
 
-## A4. Contenido del restaurante
+1. **Es tuya.** El menú, las fotos, los textos y el logo siguen siendo tuyos o de quien te dio permiso de usarlos.
+2. **Nos das permiso para mostrarla.** Como parte de este contrato y a cambio del servicio, nos autorizas, sin cobrarnos aparte y sin exclusividad, a guardar, adaptar de tamaño y formato, y mostrar lo que subas, sólo para que Carta funcione en tu restaurante. El permiso vale mientras uses Carta y el tiempo que tarden en borrarse las copias que indica la sección 11. Para usar tu nombre o tus fotos en publicidad de Carta te pediremos permiso por escrito.
+3. **Tienes derecho a usar lo que subes.** Si una foto la tomó otra persona, necesitas su permiso por escrito, aunque trabaje contigo. No subas datos de personas en la carta.
+4. **La revisas antes de publicarla.** Un servicio de inteligencia artificial lee tu PDF y propone nombres, descripciones, precios y alérgenos. Puede equivocarse. Nada se publica hasta que tú lo confirmas, y desde entonces la información es tuya.
+5. **Los precios son los que paga el comensal.** Ponlos completos, con IVA.
+6. **Los alérgenos los declaras tú.** Mantenlos al día y asegúrate de que tu personal sepa contestar. Carta le dice al comensal que esa información la declara tu restaurante y que no sustituye preguntar al personal.
 
-1. **El menú, las fotos, los textos y los logos son del restaurante.** Otorga a Carta una licencia limitada para almacenarlos, procesarlos y mostrarlos a sus comensales con el único fin de prestar el servicio. Carta sólo los usa como material promocional con autorización escrita.
-2. El restaurante garantiza que tiene derecho a usar lo que sube (incluidas las fotos y la carta en PDF) y que **no sube datos personales de terceros** en la carta.
-3. **Importación de la carta por PDF.** El documento se envía a un proveedor de inteligencia artificial para proponer un borrador de menú. **Nada entra al menú publicado sin que el operador lo confirme** (INV-9): el restaurante es responsable de **revisar nombres, descripciones, alérgenos y precios** antes de confirmar. Carta no garantiza que el borrador sea exacto.
-4. **Alérgenos.** El restaurante es responsable de la información de alérgenos que publica. Carta muestra un aviso permanente al comensal de que debe confirmarla con el personal.
-5. **Precios.** El precio se lee del menú del restaurante al agregar un platillo y se congela al confirmar la orden. El restaurante es responsable de que sean correctos.
+## 6. Lo que te toca frente a tus comensales y tu personal
 
-## A5. Uso aceptable
+1. Tú respondes por la comida, el servicio, los precios, el cobro y la factura.
+2. La propina es voluntaria. No la agregues a la cuenta sin que el comensal la acepte.
+3. La propina es de tu personal. La ley no te permite quedarte con una parte.
+4. No se sirve alcohol a menores de edad, aunque lo pidan por Carta. Tu personal lo revisa.
+5. Ten a la vista tu domicilio y un teléfono para aclaraciones, y ponlos también en Ajustes.
+6. Cumples con las reglas de sanidad, de consumo y de trabajo que te corresponden.
 
-El restaurante no debe: intentar acceder a datos de otros restaurantes; eludir los límites de uso o la autorización de aparatos; subir contenido ilícito, engañoso o que infrinja derechos de terceros; ni usar el servicio para fines distintos a la operación de su restaurante. Carta puede **suspender** una cuenta que lo incumpla o que ponga en riesgo el servicio, avisando por `hola@carta.cooking` cuando sea posible.
+## 7. Datos personales
 
-## A6. Datos personales
+1. **De los comensales,** Carta es responsable de los datos que guarda. Tu restaurante recibe lo que necesita para atender y cobrar la mesa, para lo mismo que dice el [aviso de privacidad](aviso-de-privacidad.md) que vieron. Ese aviso va con estos términos: al aceptarlos confirmas que lo recibiste. De lo que hagas con esos datos eres responsable tú, con tu propio aviso de privacidad. Úsalos sólo para atender y cobrar: no intentes averiguar quién es alguien, no copies sus datos y no los compartas.
+2. **De tu personal,** el responsable es tu restaurante, y Carta guarda sus datos por encargo tuyo, como dice el Anexo 1. Antes de dar de alta a alguien, enséñale el [aviso para el personal](aviso-del-personal.md). Puedes darlo de alta con un apodo.
+3. **De ti,** el responsable es Carta. Lo explica el mismo aviso de privacidad.
+4. Si alguien te pide ver, corregir o quitar datos que guarda Carta, mándanos la solicitud a más tardar en 3 días hábiles y te ayudamos a contestarla.
 
-1. **Quién es responsable de qué** se define en el aviso de privacidad y, para el piloto, en el acuerdo. **[Pregunta 2, pendiente: Carta como responsable o como encargado, por tipo de dato.]**
-2. El restaurante ve el apodo, la orden, las notas y la propina declarada de sus comensales. Se obliga a **usarlos sólo para atender la mesa** y a no intentar identificar al comensal ni a cruzar los datos con otros.
-3. El restaurante no debe pedir a Carta datos que Carta no tiene (Carta no guarda nombre, correo ni teléfono del comensal).
+## 8. Uso correcto
 
-## A7. Disponibilidad y soporte
+No uses Carta para subir algo ilegal, engañoso o que no tengas derecho a usar; para entrar a datos de otro restaurante; para saltarte los límites del servicio, ni para algo distinto de operar tu restaurante.
 
-El servicio se presta **tal cual está («as is») durante el piloto**, sin garantía de continuidad. El objetivo interno es una disponibilidad de **99.5 % en horario de servicio (12:00 a 00:00)** (fuente: [02 §10.2](../plan/02_Arquitectura_v1.md), tabla de objetivos, fila «Disponibilidad en horario de servicio (12:00–00:00) ≥ 99.5 %», medida con HetrixTools); es un **objetivo, no una promesa contractual**. **[Hueco, pregunta: si se ofrece o no un compromiso con consecuencia.]** Soporte por `hola@carta.cooking`. Carta puede hacer mantenimiento y avisará cuando razonablemente pueda.
+Si pasa, te escribimos y te damos 5 días hábiles para corregirlo. Podemos suspender tu restaurante sin esperar si hay un riesgo para otras personas o para el servicio, o si nos lo ordena una autoridad. Te diremos por qué y cómo resolverlo.
 
-**El restaurante debe tener un plan alterno:** si el servicio falla, el restaurante sigue atendiendo en papel o de palabra. Carta recomienda no depender de la aplicación como único medio de comandas durante el piloto. (Regla de diseño: ninguna comanda confirmada se pierde, pero eso no es una garantía contractual de disponibilidad.)
+## 9. Si Carta falla
 
-## A8. Precio y facturación
+Trabajamos para que Carta esté disponible, pero no prometemos que funcione sin interrupciones. Ten siempre a la mano cómo tomar pedidos en papel, y no dependas sólo de un aviso para atender una mesa. Si una falla afecta los datos de tus comensales o de tu personal, te avisamos en cuanto la confirmemos y a más tardar en 72 horas.
 
-El piloto es **sin costo** `[CONFIRMAR]`. La v1 no tiene planes ni cobro (CLAUDE.md). Cualquier precio futuro se acordará por escrito antes de cobrarse. **[Hueco: Calvin.]**
+La ayuda es por hola@carta.cooking.
 
-## A9. Terminación y baja del restaurante
+## 10. Precio
 
-1. El restaurante puede salir en cualquier momento con **`[15]` días de aviso** por `hola@carta.cooking` (cifra heredada de [08 §6](../mvp/08_Security_Compliance.md); supuesto por confirmar).
-2. Carta puede terminar el servicio por incumplimiento o por cierre del producto, con **`[30]` días de aviso** salvo riesgo grave.
-3. **Qué pasa con los datos.** El dueño **da de baja** su restaurante desde el panel: deja de atender en ese momento, él descarga su carta y lo puede volver a abrir (T-4.47 y T-4.48, [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md)). Los datos **quedan guardados, sin usarse**, salvo el PDF de su carta, que se borra solo a los 90 días de confirmarla (o a los 30 de subirla, si nadie la confirmó), esté abierto o dado de baja: el repositorio **no** permite borrar físicamente a un restaurante (`activo = false`, regla dura 9), la base conserva el historial 24 meses (**sin código de purga al 18 de diciembre de 2026**: hoy nada lo borra) y los respaldos 30 días. [`08_Security_Compliance.md`](../mvp/08_Security_Compliance.md) §6, punto 5 prometía «exportar y eliminar en 30 días»; **contradecía la regla dura 9 y ya no lo dice**. El borrado es la segunda mitad de la tarjeta E2 y espera al abogado (pregunta 4). **Fuera de ese PDF, estos términos no prometen borrar nada, ni un plazo.** El texto vigente de este apartado depende de lo que decida el abogado y de lo que se construya.
+Hoy Carta no cuesta. Si algún día tiene un precio, te lo diremos por escrito al menos 30 días antes, y sólo te cobraremos si lo aceptas expresamente. Si no lo aceptas, puedes irte sin pagar nada.
 
-## A10. Responsabilidad
+## 11. Cómo se termina
 
-Dentro de lo que permita la ley, Carta **no responde** por: pérdidas de ventas por una interrupción, errores en el menú que el restaurante confirmó, alérgenos mal declarados, diferencias entre lo que se cobra y lo que marca la aplicación, ni la conducta de sus comensales o su personal. **[Pregunta: límites y cláusulas válidas en México; consumidor vs. relación entre comerciantes.]**
+1. **Tú puedes irte cuando quieras,** sin explicar por qué y sin costo. El propietario da de baja el restaurante en Ajustes, con todas las mesas libres. Deja de atender en ese momento.
+2. **Nosotros podemos terminar el contrato** avisándote por escrito 30 días antes. Si no cumpliste estos términos y no lo corregiste, podemos terminarlo al vencer el plazo de la sección 8.
+3. **Tu carta te la llevas.** Desde el panel descargas categorías, platillos, descripciones, precios, alérgenos y etiquetas en un archivo que abre Excel, antes o después de la baja. Las fotos no van en el archivo: conserva tus originales.
+4. **Tus datos después de la baja.** Quedan guardados, sin usarse, y puedes volver a abrir el restaurante. Se borran solos el PDF de tu carta, a los 90 días de confirmarla o a los 30 de subirla si nadie la confirmó, y las fotos que quitaste o cambiaste, a los 35 días. Las de los platillos se quedan con ellos. Las copias de seguridad duran hasta 30 días. Para que quitemos los datos personales que queden, escríbenos: te contestamos en 20 días hábiles como máximo qué quitamos, qué tenemos que conservar, por qué y hasta cuándo.
 
-## A11. Propiedad intelectual
+## 12. De qué responde cada quien
 
-El software, la marca y el diseño de Carta son de `[NOMBRE DEL RESPONSABLE]`. El restaurante recibe un derecho de uso no exclusivo, no transferible, mientras dure el acuerdo.
+1. Cada parte responde por los daños que cause si no cumple este contrato.
+2. Carta no responde por lo que le toca a tu restaurante según las secciones 5 y 6, ni por lo que esté fuera de su control, como una falla de internet, de la luz o de los servicios que la alojan.
+3. Ninguna de las dos partes le paga a la otra por ventas que no se hicieron o ganancias que se esperaban. Lo más que una le pagará a la otra, sumando todos los reclamos, es $10,000 pesos mexicanos.
+4. Si alguien le reclama a Carta por tu comida, tus precios, los alérgenos que declaraste o algo que subiste sin permiso, tu restaurante se hace cargo de ese reclamo, y ahí no aplica el máximo del punto 3.
+5. Estos límites no valen si hubo dolo o mala fe, ni en lo que la ley no deja limitar. Tampoco le quitan ningún derecho a los comensales ni al personal.
 
-## A12. Cambios, ley aplicable y jurisdicción
+## 13. De quién es Carta
 
-Cambios con aviso previo por correo. **[Hueco: ley aplicable y tribunales; los pone el abogado.]**
+El programa, el diseño y el nombre de Carta son nuestros. Te damos permiso de usarlos para operar tu restaurante mientras dure el contrato. No puedes revenderlos, copiarlos ni prestarlos.
 
----
+## 14. Si cambian estos términos
 
-# Parte B — Condiciones de uso para el comensal
+Te avisamos por correo al menos 30 días antes y te decimos qué cambia. Si no estás de acuerdo, puedes irte antes de esa fecha y siguen valiendo los anteriores hasta que te vayas. Un cambio nunca aplica a lo que ya pasó. La versión vigente está siempre en carta.cooking/terminos, con su fecha.
 
-*Texto corto que se enlaza desde el pie de la PWA. Para el comensal el uso es gratuito y anónimo.*
+## 15. Ley y tribunales
 
-## B1. Qué es esto
+Este contrato se rige por las leyes de México. Primero intentamos resolver cualquier diferencia hablando. Si no se puede, las dos partes aceptan los tribunales de [CIUDAD Y ESTADO] y renuncian a cualquier otro que les pudiera tocar por su domicilio. Si la ley te permite acudir a la Procuraduría Federal del Consumidor, esto no te lo quita.
 
-Carta es la herramienta con la que **el restaurante donde estás** te enseña su menú y recibe lo que tu mesa pide. No es una tienda ni un servicio de pago.
+Si firmaste además un acuerdo de piloto y dice algo distinto, vale el acuerdo.
 
-## B2. Lo que Carta **no** hace
+## Anexo 1. Datos del personal que Carta guarda por encargo del restaurante
 
-- **No te cobra.** Pagas en el restaurante, como siempre. «Ya pagué» en la aplicación es un **aviso** al mesero, no un pago.
-- **No guarda ni reparte propinas.** La propina que escribes es una **declaración**: el restaurante la ve y la suma al total que te toca; Carta nunca toca ese dinero.
-- **No tienes cuenta** ni perfil ni historial. No te pedimos nombre, correo ni teléfono.
-- La cuenta que ves es **informativa** (un total estimado). La definitiva es la que te dé el restaurante.
+1. **Qué datos y para qué.** Nombre o apodo, puesto, PIN (convertido en otra clave, nunca tal cual), accesos, lo que cada persona hace en las mesas y con los platillos agotados, y los aparatos autorizados, con la dirección para mandarles avisos y una clave de su red. Sólo para operar tu restaurante en Carta y cuidar el acceso.
+2. **Seguimos tus instrucciones.** Son este contrato y lo que haces en el panel. Nos pides también sacar de ahí cuentas sin nombres, como cuántas comandas hubo y cuánto tardaron en atenderse, para tu resumen y para mejorar Carta. No usamos estos datos para nada más ni se los damos a nadie, salvo a los servicios del punto 5 o a una autoridad que pueda exigirlos.
+3. **Los cuidamos** con medidas de seguridad y guardamos confidencialidad, también después de que termine el contrato.
+4. **Te ayudamos** cuando una persona de tu equipo pida ver, corregir o quitar sus datos. Si nos lo pide a nosotros, te lo pasamos.
+5. **Otros servicios.** Nos autorizas a usar los que enumera la sección 5 del [aviso de privacidad](aviso-de-privacidad.md) para alojar y operar Carta. Si agregamos o cambiamos uno que guarde datos de tu personal, te avisamos 30 días antes. Si la urgencia no lo permite, te avisamos en cuanto lo hagamos.
+6. **Si hay una falla de seguridad** que toque estos datos, te avisamos como dice la sección 9, con lo que sepamos: qué pasó, qué datos toca y qué hicimos.
+7. **Al terminar.** Nos pides que, mientras tu restaurante esté dado de baja, guardemos estos datos sin usarlos, por si lo vuelves a abrir, y como máximo 24 meses. Puedes cambiar esa instrucción cuando quieras: quitamos los nombres de tu personal dentro de los 15 días hábiles siguientes a que lo pidas.
 
-## B3. Cómo usarla
+## Anexo 2. Fotos y textos que alguien reclama como suyos
 
-1. Escaneas el QR de tu mesa. Puedes poner un apodo (o te llamamos «Comensal N»).
-2. Armas tu orden y la confirmas; cuando todos los de la mesa confirman, **se envía una ronda** al personal. Puedes pedir en varias rondas.
-3. Puedes llamar al mesero. El personal del restaurante lleva el ciclo de la mesa (abrir, cerrar cuenta, validar pago, dejarla limpia).
-4. Una mesa puede aceptar un número limitado de personas; el personal puede pedir que alguien se identifique o aprobar quién entra.
+### Si algo publicado en Carta es tuyo y no diste permiso
 
-## B4. Tus responsabilidades
+Escribe a hola@carta.cooking con el asunto «Derechos de autor» y estos datos:
 
-- Usa un apodo respetuoso (hay un filtro básico de palabras ofensivas).
-- **No escribas datos de salud ni datos personales** en las notas para la cocina: son un texto libre que ve el personal y que se guarda. Para alergias usa los filtros del menú, que se quedan en tu teléfono. **Aun así, confirma siempre tus alergias con el personal**: la información del menú la pone el restaurante y puede estar incompleta.
-- No intentes entrar a mesas de otros ni burlar los límites de uso.
+1. Tu nombre completo, y si reclamas algo tuyo o de otra persona. Si es de otra, también el nombre de esa persona o empresa.
+2. Tu domicilio, tu correo o teléfono y, si tienes, otro correo.
+3. Qué foto, texto o dibujo es, y la dirección de la página donde está.
+4. Qué derecho tienes sobre eso y, en pocas palabras, qué pasó.
+5. Esta frase: «Declaro bajo protesta de decir verdad que lo que digo es cierto, que de buena fe sé que ese uso no está autorizado y que soy titular del derecho o represento a quien lo es. Conozco la sanción del artículo 232 Quinquies de la Ley Federal del Derecho de Autor por dar información falsa».
 
-## B5. Precios, menú y disponibilidad
+No te pediremos títulos ni registros para quitarlo. Lo quitamos cuanto antes y le avisamos al restaurante que lo subió, que no debe volver a subirlo.
 
-Los precios, descripciones, fotos y alérgenos los pone el restaurante. Un platillo puede agotarse. Si hay una diferencia, vale lo que diga el restaurante.
+### Si quitamos algo tuyo por error
 
-## B6. Tus datos
+El restaurante puede contestar al mismo correo con su nombre completo, domicilio y un medio de contacto, el documento que muestra que puede usarlo o la razón por la que la ley lo permite, y la frase «Declaro bajo protesta de decir verdad que lo que digo es cierto. Conozco la sanción del artículo 232 Quinquies de la Ley Federal del Derecho de Autor por dar información falsa».
 
-Lee el [aviso de privacidad](aviso-de-privacidad.md). En resumen: apodo, orden, notas y propina declarada; cuánto usas el menú, sin tu IP ni una huella de ella; sin cuenta; tus filtros de alérgenos no salen de tu teléfono.
+Le mandamos una copia a quien reclamó. Volvemos a publicarlo entre 10 y 15 días hábiles después de recibir la respuesta, salvo que quien reclamó nos muestre que ya inició un juicio, una denuncia u otro procedimiento.
 
-## B7. Sin garantía
+### Si pasa varias veces
 
-El servicio se ofrece «tal cual». Si falla, pide al personal. Carta no es responsable por el servicio del restaurante, la comida ni el cobro.
-
-## B8. Menores
-
-**[Pregunta 9.]** Carta no pide edad ni está dirigida a menores.
-
----
-
-## Fuentes
-
-- CLAUDE.md («Qué es Carta v1», «Reglas duras» 4, 9, 10, 11, «Qué NO construir»); [`docs/plan/01_Alcance_v1.md`](../plan/01_Alcance_v1.md) §4 (propina: «se permite calcular y registrar la propina declarada (US-37); nunca cobro, custodia ni reparto»); [`docs/plan/02_Arquitectura_v1.md`](../plan/02_Arquitectura_v1.md) §10.2; [`docs/mvp/08_Security_Compliance.md`](../mvp/08_Security_Compliance.md) §6 (compromisos con el piloto, de agosto de 2026); [ADR-014](../mvp/adr/ADR-014-importacion-menu-con-llm.md), [ADR-017](../mvp/adr/ADR-017-el-personal-lleva-el-ciclo.md), [ADR-019](../mvp/adr/ADR-019-aparatos-del-personal.md).
-- **Ley:** estos términos no citan artículos de la ley de datos personales; el análisis está en [`aviso-de-privacidad.md`](aviso-de-privacidad.md). **No se revisó** la Ley Federal de Protección al Consumidor, el Código de Comercio ni el Código Civil Federal sobre contratos, cláusulas y límites de responsabilidad: **hueco para el abogado** (pregunta 11). La investigación del repositorio sobre otro tema de consumidor (cobros recurrentes, art. 76 Bis de la LFPC) está en [`docs/research/2026-11-13-anuncios-y-capa-del-comensal.md`](../research/2026-11-13-anuncios-y-capa-del-comensal.md) y **no aplica** a la v1, que no cobra.
-- Fecha de consulta de los documentos del repositorio: 18 de diciembre de 2026.
-
-## Lista de huecos
-
-| # | Hueco | Quién |
-|---|---|---|
-| T1 | Responsable legal, domicilio y correo | Calvin |
-| T2 | Precio del piloto y planes (hoy ninguno) | Calvin |
-| T3 | Plazos de aviso de salida (15 y 30 días son supuestos) | Calvin / abogado |
-| T4 | Qué pasa con los datos al terminar (E2) | Abogado y decisión de Calvin; pregunta 4 |
-| T5 | Compromiso de disponibilidad: ¿objetivo o contrato? | Abogado |
-| T6 | Límites de responsabilidad y ley aplicable | Abogado |
-| T7 | Condiciones para menores | Abogado |
-| T8 | Alérgenos: redacción de la responsabilidad del restaurante | Abogado |
+Le avisamos al restaurante cada vez. Si en 12 meses recibimos tres reclamos válidos por cosas que subió el mismo restaurante, cerramos su cuenta.
