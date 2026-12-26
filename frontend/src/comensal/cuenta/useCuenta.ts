@@ -100,8 +100,8 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
   const yo = estado?.yo ?? null;
   const miCuenta = estadoDeMiCuenta(estado);
   const leer = activa || miCuenta !== 'pidiendo';
-  // Lo respondido a la persona vale mientras la cuenta sea la que veía al tocar: con otra a la vista, «sigue como estaba»
-  // ya sería falso (la respuesta se perdió y sí se hizo, o la cerró alguien más).
+  // Lo respondido a la persona vale mientras la cuenta sea la de `vista`: con otra a la vista, «sigue como estaba» sería
+  // falso (la respuesta se perdió y sí se hizo, o la cerró alguien más).
   const firma = JSON.stringify(cuenta);
   const firmaRef = useRef(firma);
   firmaRef.current = firma;
@@ -244,7 +244,12 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
         const propio = traducir(error);
         if (propio) return propio;
         const a = alFallar(error);
-        if (a && vivo.current) setAviso({ aviso: a, deLectura: false, vista: alTocar });
+        if (a && vivo.current) {
+          // Un 4xx (salvo el 408) dice que no se hizo: se dice aunque la cuenta haya cambiado por otra cosa en el camino.
+          // Sin esa certeza vale la que se veía al tocar: con otra a la vista, pudo haberse hecho.
+          const noSeHizo = error instanceof ErrorApi && error.estado >= 400 && error.estado < 500 && error.estado !== 408;
+          setAviso({ aviso: a, deLectura: false, vista: noSeHizo ? firmaRef.current : alTocar });
+        }
         return { ok: false, motivo: a ?? 'generico' };
       } finally {
         secuencia.current += 1;

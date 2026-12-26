@@ -656,6 +656,23 @@ describe('«Agotado»', () => {
     expect(screen.getByRole('heading', { name: '¿Quién eres?' })).toBeInTheDocument();
   });
 
+  // @ac AC-13.5
+  it('un interruptor que falla con la hoja ya cerrada no sale al abrirla después', async () => {
+    let fallar!: () => void;
+    const { op, u, abrir } = await agotado((o) => {
+      o.servicio.marcarDisponible = async () => {
+        await new Promise<void>((ok) => (fallar = ok));
+        throw new ErrorApi(409, 'CONFLICTO', 'x');
+      };
+    });
+    await u.click(interruptor());
+    await u.click(screen.getByRole('button', { name: 'Cerrar' }));
+    await act(async () => fallar());
+    await pasan(op, 30 * 60_000);
+    await abrir();
+    expect([screen.queryByRole('alert'), marcado()]).toEqual([null, 'false']);
+  });
+
   /** Las búsquedas quedan en la mano de la prueba. */
   function busquedas(op: OpSimulado) {
     const original = op.servicio.platillos;

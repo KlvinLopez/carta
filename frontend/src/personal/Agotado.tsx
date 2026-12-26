@@ -66,9 +66,8 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
     };
   }, [abierta, buscar]);
 
-  // Cerrar la hoja olvida los dos avisos: ni se repite nada ni sale al volver a abrirla.
+  // Al cerrar y al abrir la hoja se olvidan los dos avisos: ni se repite nada ni sale después lo que falló con ella cerrada.
   useEffect(() => {
-    if (abierta) return;
     anotar(null);
     setRechazo(null);
   }, [abierta, anotar]);

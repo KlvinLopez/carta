@@ -232,6 +232,47 @@ describe('useCuenta', () => {
     expect(m.ahora().aviso).toBeNull();
   });
 
+  /** «Ya pagué» en camino, la cuenta cambia por otra cosa y después falla con `error`. */
+  async function cambiaMientrasViaja(error: ErrorApi) {
+    const sim = crearServicioCuentaSimulado();
+    await sim.servicio.cerrar(0, null);
+    const m = await conElHook(sim, 'cuenta_cerrada');
+    sim.fallarUnaVez('yaPague', error);
+    const soltar = sim.retener('yaPague');
+    act(() => void m.ahora().yaPague());
+    await sim.servicio.cambiarPropina(5000);
+    await m.avisa('cuenta_cerrada');
+    await act(async () => soltar());
+    return m;
+  }
+  const rechazo = (estado: number) => new ErrorApi(estado, estado === 429 ? 'DEMASIADAS_PETICIONES' : 'PAYLOAD_INVALIDO', 'x');
+
+  // @ac AC-13.5
+  it.each([
+    [429, 'limite'],
+    [422, 'generico'],
+  ])('un %d dice que no se hizo: sale aunque la cuenta cambiara en el camino, y se va cuando vuelve a cambiar', async (status, aviso) => {
+    const m = await cambiaMientrasViaja(rechazo(status));
+    expect(m.ahora().aviso).toBe(aviso);
+    await m.avisa('cuenta_cerrada'); // 304
+    expect(m.ahora().aviso).toBe(aviso);
+    await m.sim.servicio.cambiarPropina(6000);
+    await m.avisa('cuenta_cerrada');
+    expect(m.ahora().aviso).toBeNull();
+  });
+
+  // @ac AC-13.5
+  it.each([
+    ['sin respuesta', sinRed()],
+    ['un 408', new ErrorApi(408, 'TIEMPO_AGOTADO', 'x')],
+    ['un 503', ocupado()],
+    ['un 500', new ErrorApi(500, 'ERROR_INTERNO', 'x')],
+    ['un 200 que no se deja leer', new ErrorApi(200, 'RESPUESTA_INVALIDA', 'x')],
+  ])('con %s pudo hacerse: con otra cuenta a la vista no se dice nada', async (_que, error) => {
+    const m = await cambiaMientrasViaja(error);
+    expect([m.ahora().aviso, m.ahora().cuenta?.propina_centavos]).toEqual([null, 5000]);
+  });
+
   // @ac AC-13.5
   it('con la cuenta igual, la respuesta sigue tras varias lecturas buenas y malas', async () => {
     const m = await conElHook();
