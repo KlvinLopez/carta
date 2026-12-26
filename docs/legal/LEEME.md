@@ -57,7 +57,7 @@ Lo que un texto dice y Carta todavía no hace, o hace distinto.
 | 7 | **Firmar el acuerdo de datos de Railway y aceptar el de Sentry.** El contrato de Cloudflare no incluye el suyo para datos de personas en México | Aviso, §5; términos, Anexo 1 | Calvin, en sus cuentas. Lo de Cloudflare, según lo que diga legal (hoja, punto 10) |
 | 8 | **Un formulario público para reclamar una foto,** listo el 2 de febrero de 2027: es lo más pronto que puede entrar en vigor; lo más probable es el 17 | Términos, Anexo 2 | T-4.113 (Spec 011): el Anexo 2 como página propia, `/derechos-de-autor`, con un correo ya armado |
 | 10 | **Retirar la analítica de antes** (`evento_analitica`), que guarda la hora de cada cosa que hizo una persona y no tiene purga | Aviso, §2 y §8 | Migración de contracción, una versión después de la v0.3.0 (ADR-016) |
-| 12 | **Quitar una foto reclamada.** Si se quita del platillo, su dirección sigue sirviendo 35 días; si el platillo se da de baja, siempre | Términos, Anexo 2 | Un paso en `deploy/README.md`: quitarla del platillo y borrarla de R2 a mano. Un botón, cuando haga falta |
+| 12 | **Quitar una foto reclamada.** Si se quita del platillo, su dirección sigue sirviendo 35 días; si el platillo se da de baja, siempre | Términos, Anexo 2 | T-4.113 (Spec 011): un paso en `deploy/README.md`, quitarla del platillo y borrarla de R2 a mano. Un botón, cuando haga falta |
 
 Con fecha, después de publicar:
 
@@ -67,3 +67,4 @@ Con fecha, después de publicar:
 | 14 | **Vaciar las notas para la cocina a los 30 días** [supuesto]. Baja mucho el riesgo de guardar un dato de salud | Cuanto antes | T-4.108: con la puerta de la fila 1, un paso más de `TrabajoPeriodico` |
 | 15 | **Avisar antes de quitar lo de una baja.** La pantalla lo dice, y la purga de 24 meses no avisará | Con la fila 13 | Decidir si se avisa o si cambia la frase |
 | 16 | **Volver a quitar lo ya quitado** si se restaura un respaldo | Con la fila 1 | Un paso en `deploy/README.md` §8 |
+| 17 | **Borrar las aceptaciones de los términos que cumplan 10 años** | No antes de 2037 | Una purga, cuando legal diga desde qué día se cuentan (Spec 011) |

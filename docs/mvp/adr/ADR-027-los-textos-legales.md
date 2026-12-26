@@ -20,7 +20,7 @@ Seis textos en `docs/legal/` esperan la revisión de legal, que tarda semanas. H
 
 - **En las dos direcciones** (`LAS_DOS` en `TABLA` de `app/core/sitios.py`, con prefijo): así cada pantalla usa un enlace relativo, el panel no arma un enlace a la carta y el dueño no sale de la suya. `canonical` apunta a la carta. La regla de borde `la-carta-no-en-el-panel` no cambia: estos prefijos son de las dos.
 - **Pesan lo que el texto.** El Markdown del aviso son 13.9 KB, 5.4 KB con gzip; el de los términos y las condiciones juntos, 15.2 KB y 6.0 KB [medido]. No suman nada a la entrada de la carta ni del panel.
-- **Se leen sin estilo.** La hoja de estilo es propia y va aparte (la CSP es `style-src 'self'`); el documento no la espera para tener sentido.
+- **Se leen sin estilo.** La hoja de estilo es propia y va aparte (la CSP es `style-src 'self'`), con su `<link>` **al final del `body`**: en el `head`, una hoja que no contesta deja la página en blanco aunque el texto ya llegó. En Chromium, con la hoja colgada, a los 6 s no se había pintado nada; con el `link` al final, el texto salió en 32 ms [medido].
 - `Cache-Control: no-cache` con `ETag`, `X-Robots-Tag: noindex, noarchive`, y las cabeceras de siempre. Sin cookie, sin base.
 - **El *service worker* no se toca:** su lista de navegaciones es `/`, `/m…` y `/staff…`, así que éstas van a la red. Lo fija una prueba.
 - `/terminos` lleva primero las condiciones de quien come y después los términos para restaurantes (`#comensal`, `#restaurantes`), cada uno con su versión y su fecha: los dos textos dicen que viven en `carta.cooking/terminos`.
@@ -28,17 +28,20 @@ Seis textos en `docs/legal/` esperan la revisión de legal, que tarda semanas. H
 
 ### 2. Un lector de Markdown, dos salidas
 
-El lector de `scripts/paquete_legal.py` pasa a `app/core/` y lo usan los dos. De él salen el HTML de las páginas y los bloques que pintan las pantallas (`compartido/textos/TextoLegal.tsx`). Falla ante un Markdown que no conoce y ante un dato sin llenar. Nada pasa por `innerHTML`; los datos se escapan.
+El lector de `scripts/paquete_legal.py` pasa a `app/core/` y lo usan los dos. De él salen el HTML de las páginas y los bloques que pintan las pantallas (`compartido/textos/TextoLegal.tsx`). Falla ante un Markdown que no conoce y ante un dato sin llenar. Nada pasa por `innerHTML`.
+
+- **Los datos entran después de leer el Markdown, como texto,** nunca antes. Un domicilio de restaurante admite saltos de línea: con «Plaza Norte» y debajo «2. Piso», el lector de hoy cree que empieza una lista y falla; un nombre con corchetes saldría como enlace [medido]. Los saltos se vuelven comas.
+- **Un enlace a otro `.md` sale como su página** («aviso-de-privacidad.md» → `/privacidad`), y el que no tenga página es un error de la prueba, no un 404 para quien lee.
 
 - `[FECHA DE PUBLICACIÓN]` se llena con el `desde` de esa versión.
 - «carta.cooking/privacidad», escrito así en los textos, sale como enlace a la misma dirección en que se está leyendo.
 - Los textos que llevan domicilio o correo del restaurante tienen su frase para cuando faltan, junto al texto y no en el código.
 
-`docs/legal/` entra a la imagen: hoy `.dockerignore` deja fuera todo `docs/`. Sólo los textos que se publican y sus versiones, no la hoja, el inventario ni las guías.
+`docs/legal/` entra a la imagen: hoy `.dockerignore` deja fuera todo `docs/`, y `test_despliegue.py` prohíbe cualquier excepción. Esa guarda **no se quita, se afina**: una lista cerrada de excepciones, escrita en la prueba archivo por archivo, y una comprobación de qué hay de `docs/` dentro de la imagen ya construida. Sólo los textos que se publican y sus versiones, no la hoja, el inventario ni las guías. Moverlos fuera de `docs/` rompería la sola fuente que ya leen legal y el Word.
 
 ### 3. Los datos, en variables; un solo interruptor
 
-`LEGAL_NOMBRE`, `LEGAL_DOMICILIO` y `LEGAL_LUGAR` (ciudad y estado, para `terminos.md` §15) y `LEGAL_PUBLICAR`, que sólo vale `si`. Las pone Calvin en Railway, **selladas**: la API de Railway no las entrega y `scripts/railway.py` sólo dice si están.
+`LEGAL_NOMBRE`, `LEGAL_DOMICILIO` y `LEGAL_LUGAR` (ciudad y estado, para `terminos.md` §15) y `LEGAL_PUBLICAR`, que sólo vale `si`. Las pone Calvin en Railway. Los tres datos, **sellados**: la API de Railway no los entrega y `scripts/railway.py` sólo dice si están puestos, no si valen. El interruptor no se sella: no es secreto, y así se puede leer. Si algo está mal lo dice el registro de la API, y se comprueba abriendo `/privacidad`.
 
 **Publicados** = interruptor **y** los tres datos válidos **y** todos los textos con una versión cuya fecha ya llegó. Si no: 404 en las páginas, `publicados: false` en las rutas de los textos y una línea en el registro con el **nombre** de lo que falta. **Nunca impide arrancar** ni cambia `/ready`: un domicilio mal escrito no puede tumbar los restaurantes.
 
@@ -54,7 +57,11 @@ Fuera de producción se admite un texto sin fecha y sale con «Texto en revisió
 
 **Ninguna pantalla lleva una frase legal escrita en su código:** ni los renglones junto a los botones, ni la de la nota para la cocina. Lo que sólo explica la pantalla («Falta tu domicilio», «Texto en revisión: todavía no vale») sí es del código. La frase de la bienvenida (B47) se queda donde está: es de antes y no depende del interruptor.
 
-**Quien se une sin que el aviso haya llegado** entra igual, y el teléfono manda en `entrar` una cabecera que pide no contarlo entre quienes llegan desde la red del local. Una cabecera, porque un servidor anterior la ignora.
+**El aviso del personal nunca detiene la lista de nombres.** Si algo falla al armarlo, la respuesta va sin él, y un evento en el registro.
+
+**Qué aviso vio quien se une.** El teléfono manda en `entrar` la cabecera `X-Carta-Conteo: aviso/<n>` sólo si le enseñó esa versión. Con los textos publicados, sin cabecera la persona entra igual y no se cuenta entre quienes llegan desde la red del local; una pestaña con el JS de antes cae ahí, y es lo correcto: no enseñó nada. Con los textos sin publicar el servidor no la mira y cuenta como hoy. Una cabecera, y no un campo, porque un servidor anterior la ignora.
+
+**«No ha llegado» no es «no están publicados».** Un `publicados: false` o un 404 (un servidor anterior) es que no: el teléfono se porta como hoy y no pregunta más. Un fallo o un silencio es que no se sabe: el conteo se queda en memoria y sale, o se tira, según lo que conteste.
 
 ### 5. Las versiones viven en el repositorio
 
@@ -62,9 +69,13 @@ Fuera de producción se admite un texto sin fecha y sale con «Texto en revisió
 
 - En producción **sólo se sirve lo congelado**. La vigente es la de `desde` más alta que ya llegó, en la hora del centro de México; la siguiente entra sola y mientras tanto se anuncia.
 - Las anteriores: `/privacidad/<n>`, `/privacidad/personal/<n>`, `/terminos/comensal/<n>`, `/terminos/restaurantes/<n>`. Con una frase en lugar del nombre y el domicilio. Las de los avisos cortos se guardan y no tienen página.
-- **Lo que no puede fallar lo dice una prueba:** la huella coincide, los números son seguidos, una congelada no cambia nunca, y una versión de los términos posterior a la primera tiene `desde` ≥ `anunciada_el` + 30 días, sin excepción. Una del aviso con motivo `proveedor`, también, salvo `urgente` (términos, Anexo 1, punto 5).
-- **Y otra al publicar Carta:** `deploy.yml` compara con la etiqueta anterior. Una versión de los términos que no estaba en ella tiene que valer dentro de 30 días o más desde ese día. Sin eso, un despliegue que se atrasa rompe la promesa aunque el archivo esté bien.
-- **Cambiar el nombre o el domicilio** surte efecto en cuanto cambia la variable, y ninguna prueba lo puede ver sin escribir el dato. Es un paso de la guía: cambiar la variable, sacar ese día una versión nueva del aviso y guardar los PDF.
+- **Lo que no puede fallar lo dice una prueba:** la huella coincide, los números son seguidos, el texto congelado no cambia nunca, todo texto que el código pide tiene una versión en vigor (así un texto nuevo sin congelar no apaga todos los demás), y una versión de los términos posterior a la primera tiene `desde` ≥ `anunciada_el` + 30 días, sin excepción. Una del aviso con motivo `proveedor`, también, salvo `urgente` (términos, Anexo 1, punto 5).
+- **Y otra al publicar Carta,** en `deploy.yml`, dentro del trabajo `produccion` y **después** de la aprobación, que puede tardar días. Para cada versión de los términos que todavía no vale, y de un proveedor sin urgencia, los 30 días se cuentan **desde el primer despliegue a producción que terminó bien y la llevaba** (GitHub guarda esa lista por Environment); si ninguno la llevaba, desde hoy.
+  - No se compara con la etiqueta anterior: una que se rechazó existe y nunca le avisó a nadie.
+  - Volver a una etiqueta que ya estuvo en producción pasa siempre.
+  - Si detiene un arreglo urgente, se recorre `desde` en un PR. **La fecha se puede atrasar mientras ninguna versión desplegada la haya enseñado;** el texto, no.
+  - Un *Rollback* desde el panel de Railway no pasa por aquí: si quita un anuncio que ya se veía, la guía pide mandar otra vez el correo cuando se vuelva a avanzar.
+- **Cambiar el nombre o el domicilio** surte efecto en cuanto cambia la variable, y ninguna prueba lo puede ver sin escribir el dato. Es un paso de la guía: cambiar la variable, sacar ese día una versión nueva del aviso y guardar los PDF. Los términos no cambian de versión: su texto es el mismo.
 - **El repositorio guarda el texto con sus marcadores, no lo que se vio.** Lo que se vio, con nombre y domicilio, son los PDF que guarda quien opera Carta. Las dos cosas juntas son la prueba.
 
 ### 6. La aceptación
@@ -83,7 +94,7 @@ Tabla `aceptacion_terminos` (migración `0028`, sólo de expansión): `restauran
 
 La franja del panel sale de `indice.json` (`que_cambia`, `desde`). El correo de la sección 14 lo manda Calvin a mano: `scripts/aceptaciones.py`, dentro del contenedor, imprime todos los dueños de restaurantes con contrato, también los dados de baja, a dónde escribirles y quién no ha aceptado. La misma lista sirve para avisar una falla de seguridad (términos §9). Cambia si [ACLARAR-2] se contesta de otra forma.
 
-**Un uso nuevo de los datos** cambia primero el aviso corto, y sólo se aplica a quien se unió a su mesa después de `desde` (`miembro_sesion.unido_en`). Esperar un día no bastaría: un pase se renueva al usarlo y ningún reloj cierra una mesa. La franja lo dice también a los gerentes, porque el aviso del dueño es para quien «tiene o administra» un restaurante.
+**Un uso nuevo de los datos** cambia primero el aviso corto, y sólo se aplica a quien se unió con una versión que lo dice: la de `X-Carta-Conteo`. No sirve comparar la hora en que se unió con `desde`: una pestaña abierta a las 23:50 tiene en memoria el aviso de ayer y se une a las 00:05. Guardar esa versión por persona pide una columna, y la crea la tarea que traiga el primer uso nuevo: hoy no hay ninguno. La franja lo dice también a los gerentes, porque el aviso del dueño es para quien «tiene o administra» un restaurante.
 
 **La franja puede llevar dos cosas a la vez:** que falta aceptar y que los términos van a cambiar. La primera no tapa la segunda.
 
