@@ -37,7 +37,7 @@ const anotarSucesos = () => {
 };
 
 // Lo que se rompe es `notaParaEnviar` (`comensal/orden/nota.ts`): el fin de la función, que devuelve la nota si tiene algo que se vea.
-const SIN_NOTA = [/return ([\w$]+)\.test\(([\w$]+)\)\?\2:``\}/g, 'return``}'];
+const SIN_NOTA = [/return ([\w$]+)\.test\(([\w$]+)\)\?\2:``\}/g, 'return``}', 1];
 /** Hasta dónde llega la hoja, si sigue acomodada para el teclado y si «Pedir otra vez» se ve sin deslizar. Sólo mira. */
 const dondeQuedoLaHoja = () => {
   const hoja = document.querySelector('[role="dialog"]');
