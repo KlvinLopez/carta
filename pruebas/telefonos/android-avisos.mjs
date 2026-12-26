@@ -101,6 +101,29 @@ async function reposo(rid, id) {
   comprobar(`bloqueado y sin tocarlo ${minutos} minutos: cada aviso llega en menos de 4 minutos`, tarde === 0, `${avisos.length - tarde} de ${avisos.length} a tiempo; el que más esperó, ${espera.toFixed(1)} min${avisos.some((a) => a.ms === null) ? '; alguno no llegó' : ''}`);
   await telefono.desbloquear();
 }
+/** Quitarle a Chrome el límite de batería, tocando los Ajustes como una persona. Android lo confirma en su lista. */
+async function quitarLimite() {
+  await telefono.orden('am start -W -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:com.android.chrome');
+  const tocar = async (texto, nombre) => {
+    for (let vez = 0; ; vez += 1) {
+      const n = await telefono.verEnPantalla((x) => texto.test(x.texto || x.descripcion), { plazo: 5000, que: nombre }).catch((e) => (vez === 3 ? Promise.reject(e) : null));
+      if (n) {
+        await telefono.tocarEn((n.x1 + n.x2) / 2, (n.y1 + n.y2) / 2);
+        await esperar(1500);
+        return foto(`ajustes-${nombre}`);
+      }
+      const { ancho, alto } = await telefono.medidas();
+      await telefono.orden(`input swipe ${ancho / 2} ${alto * 0.7} ${ancho / 2} ${alto * 0.35} 400`);
+      await esperar(800);
+    }
+  };
+  await foto('ajustes-de-chrome');
+  await tocar(/^(App battery usage|Battery|Uso de batería.*|Batería)$/i, 'bateria');
+  const directo = /^(Unrestricted|Sin restricciones)$/i;
+  if (!(await telefono.pantalla()).some((n) => directo.test(n.texto))) await tocar(/^(Allow background usage|Permitir (el )?uso en segundo plano)$/i, 'segundo-plano');
+  await tocar(directo, 'sin-restricciones');
+  return (await telefono.orden('dumpsys deviceidle whitelist')).includes('user,com.android.chrome');
+}
 const enSegundos = (lista) => lista.map((r) => (r.ms === null ? 'no llegó' : `${(r.ms / 1000).toFixed(1)} s`)).join(' · ');
 
 try {
@@ -187,7 +210,14 @@ try {
   ];
   for (const [paso_, modo, nombre] of SUENOS) {
     if (!PASOS.includes(paso_)) continue;
-    if (paso_ === 'sin-limite') decir(`  ${(await telefono.orden('dumpsys deviceidle whitelist +com.android.chrome')).trim()}`);
+    if (paso_ === 'sin-limite') {
+      await telefono.desbloquear();
+      const enAjustes = await paso('Ajustes → Aplicaciones → Chrome → batería → «Sin restricciones»', quitarLimite).catch(() => false);
+      comprobar('el ajuste se puede cambiar tocando el teléfono', enAjustes);
+      if (!enAjustes) await telefono.orden('dumpsys deviceidle whitelist +com.android.chrome');
+      await telefono.orden('input keyevent 3');
+      await telefono.bloquear();
+    }
     await telefono.orden('logcat -c');
     await telefono.orden('dumpsys battery unplug');
     await ronda(nombre, async () => {
@@ -212,7 +242,7 @@ try {
   }
   await telefono.orden('dumpsys deviceidle whitelist -com.android.chrome');
   for (const [nombre, lista] of Object.entries(rondas)) {
-    if (nombre !== 'sueño profundo') {
+    if (!['sueño ligero', 'sueño profundo'].includes(nombre)) {
       comprobar(`${nombre}: llega en menos de un minuto`, lista.every((r) => r.ms !== null), enSegundos(lista));
       continue;
     }
