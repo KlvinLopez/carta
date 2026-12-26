@@ -52,7 +52,7 @@ export async function escanear(telefono, url, numero, { plazo = 90_000 } = {}) {
  * en quien ya estaba en otra, los botones para cambiarse. Devuelve qué se veía al terminar de escribir.
  */
 export async function unirse(telefono, numero, darCifras, foto, llega = { empieza: 'Mi mesa' }) {
-  await telefono.tocar({ boton: `Unirme a la mesa ${numero}` });
+  await tocarHasta(telefono, { boton: `Unirme a la mesa ${numero}` }, () => telefono.hay({ campo: 'seis cifras' }));
   const cifras = await darCifras();
   // La hoja abre el teclado sola. En una máquina lenta tarda; y ya abierto tapa el campo, que entonces no se puede tocar.
   const solo = await esperarA(() => telefono.tecladoALaVista(), { plazo: 10_000 });
