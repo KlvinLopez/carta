@@ -49,7 +49,10 @@
  *   O. la línea de una tableta se queda callada después de un latido, sin que nadie la cierre (T-4.89, AC-40.13): una
  *      comanda nueva se ve y suena en menos de 60 s, y otra tableta igual, sin el plazo del silencio, no se entera;
  *   P. y en ese mismo rato, la tablet de la línea sana la ve y suena enseguida, con una lectura de las mesas y una de las
- *      comandas y sin abrir otra línea.
+ *      comandas y sin abrir otra línea;
+ *   Q. con la línea de una tableta abierta en el worker atrasado (T-4.95, AC-13.2), lo que M no ejerce: al volver la red, y
+ *      tras una acción que se perdió, la comanda se ve, desaparece un momento y vuelve, y suena una sola vez (dos tonos).
+ *      La de la segunda vuelta es otra comanda, y también suena.
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
@@ -58,13 +61,14 @@ import {
   esperar as espera, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, secreto, sinEnterarse,
   sinPlazoDeSilencio, SLUG, unirseEnPantalla, WEBKIT,
 } from './comun.mjs';
+import { abrirTabletaAtrasada } from './linea-atrasada.mjs';
 import { vigilarTelefono } from './lo-que-vio.mjs';
 
 const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 16;
+const PASOS = 17;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -102,6 +106,7 @@ async function entrarEnTableta(pagina, origen, aparato, persona) {
 }
 
 const RUTA_LINEA = '/api/v1/op/eventos';
+const ATRASO_DE_Q_MS = 1500;
 
 /**
  * O y P. A dos tabletas se les calla la línea después de un latido; a una se le quitó además el plazo del silencio, y es
@@ -549,10 +554,10 @@ async function main() {
     const atrasada = await arrancarAtrasada(servidor);
     await pagina.mouse.click(5, 5); // D recargó la página: sin un toque, el navegador no la deja sonar
     const tardanzas = [];
-    let ultimoEnPedir;
+    const pidieron = [];
     for (const [mesaL, rutas] of [[servidor.mesas()[6], ['/api/v1/op/mesas', '/api/v1/op/comandas']], [servidor.mesas()[7], ['/api/v1/op/comandas']]]) {
       const pide = await sentar(mesaL);
-      ultimoEnPedir = { mesa: mesaL, pide };
+      pidieron.push({ mesa: mesaL, pide });
       await pide.agregar(platillo);
       const dejar = await desviarLecturas(servidor, pagina, atrasada, rutas);
       await espera(2000);
@@ -575,7 +580,7 @@ async function main() {
 
     // M. Vuelve la red con la comanda ya en pantalla y las lecturas cayendo en el atrasado, que contesta con lo de antes.
     // Es la segunda ronda de la última mesa de L, con la primera ya servida.
-    const { mesa: mesaM, pide: pideM } = ultimoEnPedir;
+    const { mesa: mesaM, pide: pideM } = pidieron.at(-1);
     const listaM = tarjeta(mesaM.numero).getByText(/^Comanda lista/).first();
     const idM = (await salon.mesa(mesaM.numero)).id;
     /** Lupita sirve lo que la mesa tiene pedido; devuelve si dejó de verse en la barra. */
@@ -617,6 +622,29 @@ async function main() {
     await servirLaDeM();
     await pideM.agregar(platillo);
     await lineaCallada(navegador, pagina, mesaM.numero, () => pideM.confirmar());
+
+    // Q. Más atrasado que en L y M: la repetición tiene que caer antes de que se entere, también con la máquina cargada.
+    const muyAtrasada = await arrancarAtrasada(servidor, { ms: ATRASO_DE_Q_MS, nombre: 'muy-atrasada' });
+    const contextoQ = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 820, height: 1180 } });
+    await contextoQ.addInitScript(contarTonos);
+    const entrarQ = (suya, origen) => entrarEnTableta(suya, origen, 'Tableta de la cava', 'Lupita');
+    const tabletaQ = await abrirTabletaAtrasada({ contexto: contextoQ, servidor, atrasada: muyAtrasada, atrasoMs: ATRASO_DE_Q_MS, entrar: entrarQ });
+    const { mesa: mesaQ, pide: pideQ } = pidieron[0];
+    const llamo = await pideQ.http.pedir('POST', '/llamar-mesero');
+    if (llamo.estado !== 201) throw new Error(`llamar al mesero: HTTP ${llamo.estado}`);
+    const vueltasQ = [];
+    const porQue = [undefined, mesaQ.numero];
+    for (const llamada of porQue) {
+      await servirLaDeM();
+      await pideM.agregar(platillo);
+      vueltasQ.push(await tabletaQ.vivir({ numero: mesaM.numero, escribir: () => pideM.confirmar(), llamada }));
+    }
+    await tabletaQ.cerrar();
+    await muyAtrasada.detener();
+    // Sin haberla visto desaparecer y volver, que suene una vez no prueba nada; y la acción tuvo que perderse de verdad.
+    const ejercidoQ = vueltasQ.every((v, i) => v.ibaAtrasada && v.volvio !== undefined && (v.cortes > 0) === (porQue[i] !== undefined));
+    if (process.env.VERBOSO) console.log(`  ${JSON.stringify(vueltasQ)}`);
+    anotar('Q. con la línea en el worker atrasado, una comanda que desaparece un momento y vuelve suena una sola vez, y la siguiente también suena', ejercidoQ && vueltasQ.every((v) => v.tonos === 2), `${ejercidoQ ? '' : 'no se ejerció la desaparición: '}[vuelve la red | una acción que se perdió] ${JSON.stringify(vueltasQ)}`);
 
     // I. «Usar este teléfono»: el dueño, desde su panel, en el teléfono que tiene en la mano.
     const rid = servidor.sql(`select id from restaurante where slug = '${SLUG}'`);

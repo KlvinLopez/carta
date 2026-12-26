@@ -1,0 +1,19 @@
+ok — A. cerrar cuentas → validar pagos (a nombre de Marisol) → mesa limpia deja la mesa libre
+ok — J. la tarjeta de una mesa se toca entera, también su esquina de abajo, fuera del botón
+ok — B. mandar la ronda y cancelar un ítem antes de la cocina lo deja «cancelado»
+ok — E. la tarjeta y el detalle dicen el nombre de cada fase y su reloj, sin «flotante»
+ok — F. la cuenta que cierra el personal se abre sola: al momento, tras recargar, una vez por cierre y al volver
+ok — G. «Yo pago la de Ana» con dos teléfonos: el total y quién la paga salen del servidor, una respuesta perdida no dice «no se hizo» y la cuenta se cierra
+ok — H. mesa sin movimiento: suena una vez al cruzar, al abrir no suena, «Todo bien» la reinicia y «Cerrar la cuenta» pregunta antes
+ok — C. aparato sin autorizar: aviso con código y QR sin nombres; al aprobarlo pasa solo a la lista de nombres
+ok — D. la baja del aparato con la persona dentro la devuelve al aviso; la otra tablet sigue en las mesas
+ok — M. al volver la red con el otro worker atrasado, la comanda que ya se veía no desaparece ni suena otra vez
+ok — L. con el otro worker atrasado, una comanda nueva se ve y suena en menos de 5 s
+ok — O. con la línea callada después de un latido, una comanda nueva se ve y suena en menos de 60 s, con una lectura y otra línea
+ok — P. con la línea sana, en ese mismo rato, se ve y suena enseguida, sólo con lo que pide un cambio y ninguna línea más
+FALLO — Q. con la línea en el worker atrasado, una comanda que desaparece un momento y vuelve suena una sola vez, y la siguiente también suena ([vuelve la red | una acción que se perdió] [{"ibaAtrasada":true,"vio":138,"seFue":545,"volvio":1550,"seLoDijoLaLinea":1524,"tonos":4,"dice":["Mesa 8, Ordenando · 0 de 1 listos","Mesa 8, Comanda lista · 0 min","Mesa 8, Ordenando · 0 de 1 listos","Mesa 8, Comanda lista · 0 min"]},{"ibaAtrasada":true,"vio":189,"seFue":581,"volvio":1550,"seLoDijoLaLinea":1519,"tonos":4,"dice":["Mesa 8, Ordenando · 0 de 1 listos","Mesa 8, Comanda lista · 0 min","Mesa 8, Ordenando · 0 de 1 listos","Mesa 8, Comanda lista · 0 min"]}])
+ok — I. «Usar este teléfono»: abrir el enlace sólo pregunta, «Sí» autoriza sin código, sirve una vez y el secreto no queda en ningún lado
+ok — K. con cuatro platillos y uno agotado, el aviso de confirmar queda dentro de la ventana y sin nada encima
+ok — N. un clic en «Mi orden» que coincide con un cambio de su número abre la hoja igual
+16 de 17 pasos ok
+17 pasos, 0 saltados en chromium; se esperaban 17.

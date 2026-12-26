@@ -567,15 +567,19 @@ export async function sinEnterarse({ pagina, otra, ruta, dejar, escribir }) {
  * `lineas` son las que se han abierto por aquí, en orden. De cada una: `latidos`, los que ya le llegaron al navegador;
  * `callar()`, desde cuándo no le llega nada; `tragado`, los bytes que la API mandó y se perdieron; y `cerrada`, si la soltó
  * el navegador. `dejar()` lo quita.
+ *
+ * `repartir(peticion)`, si se da, dice a qué puerto va cada petición que quiera mover (a la API atrasada, T-4.95), o
+ * `'cortar'` si se pierde en el camino; con `undefined` va a la de siempre.
  */
-export async function abrirIntermediario(servidor, ruta) {
+export async function abrirIntermediario(servidor, ruta, repartir = () => undefined) {
   const lineas = [];
-  const pasar = (peticion, salida) => {
+  const pasar = (peticion, salida, puerto = repartir(peticion)) => {
+    if (puerto === 'cortar') return void salida.destroy();
     const linea = peticion.url.split('?')[0] === ruta ? { latidos: 0, dijo: [], callada: false, tragado: 0, cerrada: false, callar: () => void (linea.callada = true) } : null;
     if (linea) lineas.push(linea);
     const headers = WEBKIT ? { ...peticion.headers, 'x-forwarded-proto': 'https' } : peticion.headers;
     // Sin reutilizar conexiones: uvicorn cierra a los 5 s la que está quieta, y la petición que sale en ese instante falla.
-    const adentro = request({ host: '127.0.0.1', port: servidor.puerto, method: peticion.method, path: peticion.url, headers, agent: false }, (respuesta) => {
+    const adentro = request({ host: '127.0.0.1', port: puerto ?? servidor.puerto, method: peticion.method, path: peticion.url, headers, agent: false }, (respuesta) => {
       salida.writeHead(respuesta.statusCode, respuesta.headers);
       salida.flushHeaders();
       respuesta.on('data', (trozo) => {
@@ -597,13 +601,14 @@ export async function abrirIntermediario(servidor, ruta) {
   if (WEBKIT) {
     const { estado } = servidor.frente;
     estado.interceptar = (peticion, salida) => {
-      if (peticion.url.split('?')[0] !== ruta) return false;
-      pasar(peticion, salida);
+      const puerto = repartir(peticion);
+      if (puerto === undefined && peticion.url.split('?')[0] !== ruta) return false;
+      pasar(peticion, salida, puerto ?? servidor.puerto);
       return true;
     };
     return { origen: servidor.origen, lineas, dejar: () => void (estado.interceptar = null) };
   }
-  const delante = createServer(pasar);
+  const delante = createServer((peticion, salida) => pasar(peticion, salida));
   await new Promise((listo) => delante.listen(0, '127.0.0.1', listo));
   const dejar = () => {
     delante.closeAllConnections();

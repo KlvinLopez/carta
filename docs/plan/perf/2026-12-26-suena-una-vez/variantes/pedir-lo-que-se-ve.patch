@@ -1,0 +1,132 @@
+T-4.95, punto 4. No se aplicó: ver «Por qué no se hizo» en el informe. Le falta exigir que la lectura llevara la versión que se
+veía: sin eso toma por más nuevo lo que contesta un worker atrasado a la lectura de respaldo, que no dice cuál espera.
+
+--- a/frontend/src/compartido/eventos/canal.ts
++++ b/frontend/src/compartido/eventos/canal.ts
+@@ -65,7 +65,12 @@
+ /** Resultado de la lectura de la pantalla (`GET /p/sesion`, `GET /op/mesas`). */
+ export type Lectura =
+   /** 200 (con su ETag nuevo, o `null` si no trajo) o 304 (el mismo ETag que se mandó). */
+-  | { tipo: 'ok'; etag: string | null }
++  | {
++      tipo: 'ok';
++      etag: string | null;
++      /** Si no es de una sola versión (`etag: null`), la más nueva de las que se ven. */
++      vista?: string | null;
++    }
+   /** La pantalla descartó la respuesta (p. ej., pedida antes de un cambio de alias): leer otra vez enseguida. */
+   | { tipo: 'otra_vez' }
+   /** 410, 401 u otra sesión: la pantalla ya se encarga (cierre o reentrada) y el canal se apaga. */
+@@ -98,7 +103,7 @@
+    * compara lo que anuncie la línea y, si no es la última que anunció, se repite una vez como tras cualquier aviso: la
+    * pudo contestar un worker atrasado. Sin decirlo, el latido traería «la misma» y nadie volvería a leer (T-4.87).
+    */
+-  pintada(version: string | null): void;
++  pintada(version: string | null, vista?: string | null, salio?: number): void;
+   /**
+    * La pantalla leyó por su cuenta y falló (429, 5xx o sin red): el canal la reintenta como si fuera suya, para que el
+    * aviso de fallo se vaya con la primera que conteste (T-4.95). Con una lectura en curso, manda su resultado. Con un
+@@ -208,6 +213,8 @@
+ 
+   let parado = false;
+   let etag: string | null = null;
++  /** Desde cuándo se ve esa versión. */
++  let etagDesde = Number.NEGATIVE_INFINITY;
+   /** La última versión que dijo la línea viva (`hola`, `cambio` o latido); se olvida al cerrarse: ya no dice nada. */
+   let ultimaAnunciada: string | null = null;
+   /** La versión por la que ya salió la repetición: no hay otra por ella hasta un aviso nuevo o hasta volver. */
+@@ -313,7 +320,7 @@
+    * Lo pintado no es la versión anunciada (AC-40.2): otro worker aún no procesó el aviso. Una vez más por versión. Oculta
+    * o detenida no hay nada anunciado: `cerrarLinea` lo olvidó.
+    */
+-  function repetirSiFalta(anunciado: string | null) {
++  function repetirSiFalta(anunciado: string | null, enSuLugar: string | null = null) {
+     if (anunciado === null || anunciado === yaRepetida || mismaVersion(etag, anunciado)) return;
+     olvidarRepeticion();
+     // Los ETag no se ordenan: si trajo una más nueva, la repetición sobra, pero es una y no se pierde nada.
+@@ -321,10 +328,22 @@
+       tRepetir = undefined;
+       if (mismaVersion(etag, anunciado)) return;
+       yaRepetida = anunciado;
+-      pedirLectura(anunciado);
++      pedirLectura(enSuLugar ?? anunciado);
+     }, REPETIR_LECTURA_MS + Math.floor(azar() * REPETIR_LECTURA_AZAR_MS));
+   }
+ 
++  /**
++   * Lo anunciado ya se veía al salir la lectura, y desde antes de lo que el servidor da por buena una copia vieja: lo que
++   * trajo es más nuevo. Repetir pidiendo lo anunciado es pedir lo de antes, y un worker atrasado lo da.
++   */
++  const yaSeVeia = (antes: string | null, desde: number, salio: number, anunciado: string | null) =>
++    anunciado !== null && mismaVersion(antes, anunciado) && salio - desde >= REPETIR_LECTURA_MS;
++
++  function verse(version: string | null) {
++    if (!mismaVersion(version, etag)) etagDesde = ahora();
++    etag = version;
++  }
++
+   /** `deVuelta`: la de volver a la app o a la red, que dice qué versión se ve para no pintar algo más viejo. */
+   function pedirLectura(anunciado: string | null = null, despues?: (r: Lectura) => void, deVuelta = false, porLatido = false) {
+     if (parado || oculto()) return;
+@@ -356,6 +375,7 @@
+     const mia: LecturaEnCurso = { control: new AbortController(), despues };
+     lectura = mia;
+     const enviado = etag;
++    const [salio, enviadoDesde] = [ahora(), etagDesde];
+     let r: Lectura;
+     try {
+       r = await op.leer(enviado, mia.control.signal, anunciado ?? (deVuelta ? enviado : null));
+@@ -374,13 +394,14 @@
+       return;
+     }
+     if (r.tipo === 'ok') {
+-      etag = r.etag;
++      verse(r.etag);
+       ultimaOkEn = ahora();
+       fallosLectura = 0;
+       noAntesDe = Number.NEGATIVE_INFINITY;
+       // Con lo último que dijo la línea, no con lo que se anunció al pedirla: un aviso que llegó mientras volaba no pidió
+       // nada si la pantalla ya tenía esa versión (`pintada`), y ésta pudo acabar de quitársela (T-4.87).
+-      repetirSiFalta(ultimaAnunciada ?? anunciado);
++      const dicho = ultimaAnunciada ?? anunciado;
++      repetirSiFalta(dicho, yaSeVeia(enviado, enviadoDesde, salio, dicho) ? (r.etag ?? r.vista) : null);
+     } else {
+       fallosLectura += 1;
+       anotarEspera(r.reintentarEnS);
+@@ -803,10 +824,11 @@
+       if (degradado) return 'degradado';
+       return fuente && holaEn !== null ? 'linea' : 'conectando';
+     },
+-    pintada(version) {
+-      etag = version;
++    pintada(version, vista, salio) {
++      const [antes, desde] = [etag, etagDesde];
++      verse(version);
+       yaRepetida = null;
+-      repetirSiFalta(ultimaAnunciada);
++      repetirSiFalta(ultimaAnunciada, salio !== undefined && yaSeVeia(antes, desde, salio, ultimaAnunciada) ? (version ?? vista) : null);
+     },
+     fallida(reintentarEnS) {
+       // Oculta, al volver se lee de todos modos. Con una lectura en curso, manda su resultado.
+--- a/frontend/src/personal/usePiso.ts
++++ b/frontend/src/personal/usePiso.ts
+@@ -150,7 +150,7 @@
+         // Si no son del mismo piso se pinta lo que hay, pero el canal no lo da por leído: con la versión nueva guardada, ni
+         // la repetición ni el latido volverían a leer, y una comanda nueva no se vería hasta el siguiente cambio.
+         // Tampoco si no dicen de cuál son (un servidor de antes): cuesta una repetición por aviso y una lectura por latido.
+-        return { tipo: 'ok', etag: c.version !== undefined && mismaVersion(c.version, delPiso) ? delPiso : null };
++        return { tipo: 'ok', etag: c.version !== undefined && mismaVersion(c.version, delPiso) ? delPiso : null, vista: c.version };
+       } catch (error) {
+         if (signal.aborted || !vivo.current) return { tipo: 'fallo', reintentarEnS: null };
+         if (error instanceof ErrorApi && (error.estado === 401 || error.estado === 404)) {
+@@ -220,8 +220,9 @@
+     if (previa) await previa.catch(() => undefined);
+     // Si el canal empezó otra al terminar ésa, sirve. Si no, la propia, que contesta cualquier worker: se le pide que no
+     // sea más vieja que lo pintado, y el canal se entera de con qué versión se quedó la pantalla y la repite si hace falta.
++    const salio = enVuelo.current ? undefined : Date.now();
+     const r = await (enVuelo.current ?? lanzar(new AbortController().signal, etagMesas.current));
+-    if (r.tipo === 'ok') canalRef.current?.pintada(r.etag);
++    if (r.tipo === 'ok') canalRef.current?.pintada(r.etag, r.vista, salio);
+     // Nadie más la reintentaría, y el aviso de fallo se quedaría puesto con todo ya sano (T-4.95).
+     else if (r.tipo === 'fallo') canalRef.current?.fallida(r.reintentarEnS);
+   }, [lanzar]);
