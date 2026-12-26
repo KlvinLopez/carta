@@ -5,7 +5,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CODIGO_SEMILLA } from '../../mocks/servicioEntradaSimulado';
 import { crearColaAnalitica, type EventoAnalitica, type OpcionesEnvio } from '../analitica/cola';
 import { montarVisita, unirseConCifras } from '../llave/utilesPrueba';
 import { avanzar, montarMesa } from '../orden/utilesPrueba';
@@ -76,6 +75,16 @@ describe('antes de unirse a una mesa', () => {
     );
   });
 
+  it('lo que se cambió en otra pestaña se ve al abrir la hoja', async () => {
+    const c = colaDeVerdad();
+    const m = await montarVisita({ analitica: c.cola });
+    await m.u.click(await botonDelPie());
+    await cerrarLaHoja();
+    act(() => c.cola.contar(false));
+    await m.u.click(await botonDelPie());
+    await waitFor(async () => expect((await interruptor()).getAttribute('aria-checked')).toBe('false'));
+  });
+
   it('lo que se apagó se ve apagado al volver a abrir la hoja, y se puede volver a encender', async () => {
     const c = colaDeVerdad();
     const m = await montarVisita({ analitica: c.cola });
@@ -108,12 +117,19 @@ describe('ya en la mesa', () => {
   });
 
   it('desde el pie del menú trae «Salir de la mesa», y al salir la hoja se va y no vuelve sola', async () => {
-    const m = await montarMesa(`/m/${CODIGO_SEMILLA}/menu`, { analitica: colaDeVerdad().cola, esperarMesa: false });
+    const m = await montarVisita({ analitica: colaDeVerdad().cola });
+    await botonDelPie();
+    await unirseConCifras(m);
     await m.u.click(await botonDelPie());
     const dialogo = await hoja();
     await m.u.click(within(dialogo).getByRole('button', { name: 'Salir de la mesa' }));
     await m.u.click(within(dialogo).getByRole('button', { name: 'Sí, salir de la mesa' }));
-    await screen.findByRole('heading', { name: /saliste/i });
+    await screen.findByRole('heading', { name: 'Saliste de la mesa' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // Quien vuelve a entrar vuelve a mirar el menú, sin la hoja que dejó abierta.
+    await m.u.click(screen.getByRole('button', { name: 'Volver a entrar' }));
+    await screen.findByRole('button', { name: 'Unirme a la mesa 7' });
+    await botonDelPie();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
