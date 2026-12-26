@@ -5,7 +5,7 @@
  * Aquí no hay Playwright: al conectarse a una página la hace creer que siempre está a la vista y con foco
  * (`Emulation.setFocusEmulationEnabled`), y lo que se prueba es justo qué pasa cuando deja de estarlo.
  */
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -321,10 +321,4 @@ async function evaluar(direccion, expresion) {
     ws.onclose = null;
     ws.close();
   }
-}
-
-/** Graba lo que sale por la bocina del emulador (`PULSE_SINK`), hasta que se detiene. */
-export function grabarBocina(archivo, fuente = 'bocina.monitor') {
-  const proceso = spawn('parec', ['-d', fuente, '--file-format=wav', '--rate=16000', '--channels=1', archivo], { stdio: 'ignore' });
-  return { detener: () => new Promise((r) => (proceso.once('exit', r), proceso.kill('SIGINT'))) };
 }

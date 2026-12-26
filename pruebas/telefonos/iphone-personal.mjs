@@ -71,7 +71,10 @@ try {
   const activos = servidor.sql(`select string_agg(id::text, ' ') from aparato_personal where activo`).split(' ');
   const rid = servidor.sql(`select id from restaurante where slug = '${comun.SLUG}'`);
   const en = Date.now();
-  for (const id of activos) await duena('DELETE', `/restaurantes/${rid}/aparatos/${id}`);
+  for (const id of activos) {
+    const { estado } = await duena('POST', `/restaurantes/${rid}/aparatos/${id}/baja`);
+    if (estado !== 204) throw new Error(`La baja del aparato respondió HTTP ${estado}`);
+  }
   const fuera = await vigia.tardo('Código QR de ', en, { plazo: 20_000 });
   comprobar('dado de baja con la sesión abierta, vuelve solo a la pantalla del código', fuera !== null, `${fuera} ms`);
   await foto('dado-de-baja');

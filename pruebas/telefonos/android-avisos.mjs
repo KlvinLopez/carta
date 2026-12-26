@@ -9,7 +9,7 @@
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { decir, esperar, levantar, PRODUCTO, SALIDA } from './entorno.mjs';
+import { decir, esperar, esperarA, levantar, PRODUCTO, SALIDA } from './entorno.mjs';
 import { entrarAlPanel } from './duena.mjs';
 import { abrirTelefono, pasosDe } from './telefono.mjs';
 
@@ -79,11 +79,22 @@ try {
       await esperar(1200);
     }
   });
-  const activado = await paso('el teléfono confirma', () =>
-    telefono.textoEnLaPagina('Activado. Este teléfono ya recibe tus avisos.', { plazo: 60_000 }).then(() => true, () => false),
-  );
+  // La de prueba tiene un minuto para llegar. Si no, el panel dice «Prueba otra vez»: se hace, como la haría la dueña, y se cuenta.
+  let intentos = 1;
+  const activado = await paso('el teléfono confirma', async () => {
+    const listo = { texto: 'Activado. Este teléfono ya recibe tus avisos.' };
+    for (; ; intentos += 1) {
+      await esperarA(async () => (await telefono.hay(listo)) || (await telefono.hay({ texto: 'No nos llegó la confirmación' })), { plazo: 90_000 });
+      if (await telefono.hay(listo)) return true;
+      if (intentos === 3) return false;
+      await foto(`sin-confirmar-${intentos}`);
+      await telefono.tocar({ boton: 'Activar en este teléfono' });
+      await esperar(1500);
+    }
+  });
+  decir(`  ▪ se activó al intento ${activado ? intentos : 'ninguno de 3'}`);
   await foto('activado');
-  comprobar('el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse', activado, activado ? '' : await telefono.mirar(() => document.querySelector('#avisos')?.innerText ?? 'sin sección'));
+  comprobar('el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse', activado, activado ? `al intento ${intentos}` : await telefono.mirar(() => document.querySelector('#avisos')?.innerText ?? 'sin sección'));
 
   const { datos } = await duena('GET', '/avisos');
   const mio = datos.telefonos?.[0];

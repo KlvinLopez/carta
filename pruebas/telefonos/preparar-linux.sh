@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Deja lista una máquina de Linux de GitHub para el Android simulado (T-4.100): PostgreSQL, el build, el emulador con
-# Google Play, una bocina virtual y lo que la cámara va a ver. Todo a la vez; cada parte dice cuánto tardó.
+# Google Play, la biblioteca de sonido y lo que la cámara va a ver. Todo a la vez; cada parte dice cuánto tardó.
 set -euo pipefail
 raiz=$(cd "$(dirname "$0")/../.." && pwd)
 salida=${CARTA_SALIDA:?}
@@ -30,15 +30,10 @@ herramientas() {
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --prefix "$RUNNER_TEMP/npm" --no-save --no-audit --no-fund playwright@1.63.0
   echo "NODE_PATH=$RUNNER_TEMP/npm/node_modules" >> "$GITHUB_ENV"
 }
-bocina() {
+biblioteca() {
+  # El emulador no arranca sin ella, aunque aquí nadie use esa tarjeta de sonido.
   sudo apt-get update -q
-  sudo apt-get install -y -q --no-install-recommends pulseaudio pulseaudio-utils
-  pulseaudio --start --exit-idle-time=-1
-  # El emulador trae su propia biblioteca de sonido y no encuentra la dirección de siempre: se le abre una con nombre fijo.
-  pactl load-module module-native-protocol-unix auth-anonymous=1 socket=/tmp/bocina.sock
-  pactl load-module module-null-sink sink_name=bocina
-  pactl set-default-sink bocina
-  pactl info
+  sudo apt-get install -y -q --no-install-recommends libpulse0
 }
 telefono() {
   # GitHub sí presta la aceleración (KVM), pero hay que abrirla: https://github.blog/changelog/2024-04-02-github-actions-hardware-accelerated-android-virtualization-now-available/
@@ -54,7 +49,7 @@ telefono() {
   { echo "hw.keyboard=no"; echo "hw.ramSize=4096"; echo "disk.dataPartition.size=8G"; } >> "$config"
 }
 
-partes=(base_de_datos producto herramientas bocina telefono)
+partes=(base_de_datos producto herramientas biblioteca telefono)
 pids=()
 for parte in "${partes[@]}"; do
   ( SECONDS=0; set -e; "$parte" > "$salida/preparar/$parte.log" 2>&1; echo "✓ $parte: ${SECONDS} s" ) &
@@ -64,7 +59,7 @@ mal=0
 for i in "${!pids[@]}"; do
   wait "${pids[$i]}" || { mal=1; echo "✗ ${partes[$i]}"; tail -40 "$salida/preparar/${partes[$i]}.log"; }
 done
-[ $mal = 1 ] || "$sdk/emulator/emulator" -version | head -1 # necesita la biblioteca de sonido: después de «bocina»
+[ $mal = 1 ] || "$sdk/emulator/emulator" -version | head -1 # necesita la biblioteca de sonido
 cat "$sdk/emulator/resources/Toren1BD.posters" || true
 echo "PATH ya trae adb: $(command -v adb || echo no)"
 exit $mal

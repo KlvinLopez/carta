@@ -17,6 +17,7 @@ export function predicado(que) {
   return textoQueDice(que.texto);
 }
 const TECLADO = 'type == "XCUIElementTypeKeyboard"';
+const CONSEJO = 'type == "XCUIElementTypeStaticText" AND (label CONTAINS "View Bookmarks" OR label BEGINSWITH "Accede a tus marcadores")';
 
 export class Iphone {
   static async abrir({ udid, nombre = 'iphone', wda, appium = 'http://127.0.0.1:4723', idioma = {}, extra = {} }) {
@@ -110,7 +111,11 @@ export class Iphone {
     let antes = null;
     let asomado = false;
     // El consejo de Safari sale cuando quiere, también a media visita, y tapa lo que está abajo. Sale una sola vez.
-    if (!this.sinConsejo && (await this.cerrarConsejo())) this.sinConsejo = true;
+    // Con la máquina ahogada el primer toque en su «X» puede no contar: se insiste hasta que ya no esté.
+    for (let vez = 0; !this.sinConsejo && vez < 5 && (await this.cerrarConsejo()); vez += 1) {
+      await esperar(1200);
+      this.sinConsejo = !(await this.hay(CONSEJO));
+    }
     for (let deslices = 0; ; deslices += 1) {
       const r = await this.quieto(que, opciones);
       const y = r.y + r.height / 2;
@@ -209,8 +214,7 @@ export class Iphone {
    * está: la barra de abajo también tiene una «X», y ésa detiene la carga de la página.
    */
   async cerrarConsejo() {
-    const consejo = 'type == "XCUIElementTypeStaticText" AND (label CONTAINS "View Bookmarks" OR label CONTAINS[c] "marcadores")';
-    const [texto] = await this.sesion.todos('-ios predicate string', consejo);
+    const [texto] = await this.sesion.todos('-ios predicate string', CONSEJO);
     if (!texto) return false;
     const suyo = await this.sesion.rect(texto).catch(() => null);
     const equis = 'type == "XCUIElementTypeButton" AND (label IN {"Cerrar", "cerrar", "Close", "close"} OR name CONTAINS[c] "close")';
