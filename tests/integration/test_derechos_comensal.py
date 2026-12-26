@@ -27,6 +27,7 @@ from app.services.entrada import AutorPersonal
 from scripts import derechos as guion
 from tests.bd_pruebas import alembic, base_desechable
 from tests.carreras_pruebas import conexion, corre, espera_a, terminan
+from tests.carreras_pruebas import testigo as con_candado
 from tests.derechos_pruebas import (
     Escena,
     Visita,
@@ -289,6 +290,66 @@ async def test_dice_en_que_otras_mesas_hubo_alguien_con_ese_apodo(
         "Ese día hubo 5 personas con ese apodo: 2 en la mesa 7, 2 en la mesa 9 y 1 en la mesa 12."
         in r.stderr
     )
+
+
+@pytest.mark.ac("AC-48.1")
+async def test_el_dia_y_las_horas_son_los_del_restaurante(
+    motor_pruebas: AsyncEngine, url_bd: str, tmp_path: Path
+) -> None:
+    """Las 5:00 del 3 en Kiritimati son todavía el 2 en UTC y en la Ciudad de México."""
+    zona = "Pacific/Kiritimati"
+    llego = datetime(2026, 1, 3, 5, 0, tzinfo=ZoneInfo(zona))
+    async with escena(motor_pruebas, zona=zona) as e:
+        async with e.fabrica() as s:
+            mesa = await abrir_mesa(s, e.local, llego)
+            v = await sentar(s, e.local, mesa, "Ana", llego=llego)
+            await pagar_y_liberar(s, mesa, fin=llego + timedelta(hours=1))
+            await s.commit()
+        buscar = ("buscar", "--restaurante", e.local.slug, "--mesa", "7", "--apodo", "Ana")
+        r = await comando(tmp_path, url_bd, *buscar, "--dia", "2026-01-03", "--hora", "5:30")
+        assert _numero(v) in r.stdout, r.stderr
+        assert "Llegó:         3 de enero de 2026, 05:00\n" in r.stdout
+        assert "    05:00  1 × Mole negro" in r.stdout
+        r = await comando(tmp_path, url_bd, *buscar, "--dia", "2026-01-02")
+        assert (r.returncode, r.stdout) == (1, "")
+
+
+@pytest.mark.ac("AC-48.1")
+async def test_dice_lo_que_se_cancelo_y_solo_las_llamadas_y_las_entradas_suyas(
+    noche: Noche, url_bd: str, tmp_path: Path
+) -> None:
+    async with noche.fabrica() as s:
+        mesa = await abrir_mesa(s, noche.local, _a_las(10))
+        eva = await sentar(s, noche.local, mesa, "Eva", (None, "sin sal"), llego=_a_las(10))
+        leo = await sentar(s, noche.local, mesa, "Leo", (None,), llego=_a_las(10))
+        await ejecutar(
+            s,
+            "UPDATE item_orden SET estado = 'cancelado_personal', cancelado_en = now(), "
+            "cancelado_por_usuario_id = :u WHERE id = :i",
+            u=noche.local.dueno_id,
+            i=eva.items[1],
+        )
+        for quien, veces in ((eva, 2), (leo, 3), (None, 1)):
+            for _ in range(veces):
+                await ejecutar(
+                    s,
+                    "INSERT INTO llamada_mesero (restaurante_id, mesa_id, sesion_id, miembro_id, "
+                    "motivo) VALUES (:r, :mesa, :s, :m, 'atencion')",
+                    r=noche.local.id,
+                    mesa=noche.local.mesa_id,
+                    s=mesa,
+                    m=quien.miembro_id if quien else None,
+                )
+        await pagar_y_liberar(s, mesa, fin=_a_las(11))
+        await s.commit()
+        ficha = await derechos.ver(s, Numero(Clase.comensal, eva.miembro_id))
+    assert isinstance(ficha, derechos.FichaComensal)
+    assert (ficha.llamadas, ficha.entradas) == (2, 0)
+    ver = await comando(tmp_path, url_bd, "quitar", _numero(eva))
+    assert "Llamadas:      2 veces al mesero\n" in ver.stdout
+    assert ver.stdout.count(", cancelado") == 1
+    assert "1 × Mole negro, $385.00, cancelado. Nota: «sin sal»" in ver.stdout
+    assert "Cuenta:        $385.00, propina $50.00\n" in ver.stdout  # lo cancelado no se debe
 
 
 @pytest.mark.ac("AC-48.1")
@@ -776,6 +837,47 @@ async def test_quitar_y_cancelar_a_la_vez_no_se_abrazan(noche: Noche) -> None:
         )
         == 2
     )
+
+
+@pytest.mark.ac("AC-48.2")
+@pytest.mark.parametrize("clase", [Clase.comensal, Clase.uso])
+async def test_toma_la_mesa_y_despues_a_la_persona_y_quita_lo_que_haya_entonces(
+    noche: Noche, clase: Clase
+) -> None:
+    """En ese orden, como todo lo que cambia una mesa. Lo que otro acaba de escribir también se quita."""
+    async with noche.fabrica() as s:
+        mesa = await abrir_mesa(s, noche.local, hace(0))
+        v = await sentar(s, noche.local, mesa, None, (None,))
+        await ejecutar(
+            s, "UPDATE miembro_sesion SET minutos_menu = NULL WHERE id = :m", m=v.miembro_id
+        )
+        await s.commit()
+
+    async def quitar(s: AsyncSession) -> derechos.Quitado:
+        return await derechos.quitar(
+            s, Numero(clase, v.miembro_id), hoy=_a_las(1).date(), de_todos_modos=True
+        )
+
+    async with con_candado(
+        noche,
+        "UPDATE miembro_sesion SET alias = 'Ana', minutos_menu = 4 WHERE id = :m",
+        m=v.miembro_id,
+    ) as otro:
+        async with corre(noche, quitar) as quita:
+            await espera_a(noche, quita.c, otro)
+            async with noche.fabrica() as s:  # mientras espera, la mesa ya es suya
+                with pytest.raises(DBAPIError, match="could not obtain lock"):
+                    await ejecutar(
+                        s, "SELECT 1 FROM sesion_grupal WHERE id = :s FOR UPDATE NOWAIT", s=mesa
+                    )
+            await otro.s.commit()
+            (hecho,) = await terminan(quita)
+    assert dict(hecho.cuentas)["minutos que vio el menú"] == 1
+    queda = await noche.leer(
+        "SELECT jsonb_build_array(alias, minutos_menu) FROM miembro_sesion WHERE id = :m",
+        m=v.miembro_id,
+    )
+    assert queda == ([None, None] if clase is Clase.comensal else ["Ana", None])
 
 
 # ---------------------------------------------------------------------------

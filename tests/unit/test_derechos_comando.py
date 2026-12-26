@@ -25,10 +25,13 @@ from app.services.derechos import (
     Clase,
     Constancia,
     FichaComensal,
+    FichaDueno,
+    FichaPersonal,
     LoQuePidio,
     Numero,
     Quitado,
     Rechazo,
+    SuRestaurante,
 )
 from scripts import derechos as guion
 
@@ -80,6 +83,11 @@ BUSCAR = ("buscar", "--restaurante", "la-ceiba", "--dia", "2027-01-03", "--mesa"
         (
             (*BUSCAR, "--apodo", "Ana", "María"),
             "Sobra «María». Un apodo o un nombre con espacios va",
+        ),
+        (("buscar-dueno",), "Falta --restaurante o --uid."),
+        (
+            ("buscar-dueno", "--restaurante", "la-ceiba", "--uid", "x"),
+            "Se busca de una forma a la vez: deja una sola opción.",
         ),
         (("quitar",), "Falta NUMERO."),
         (("quitar", str(ANA), str(ANA)), "Se quita a una persona a la vez: deja un solo número."),
@@ -172,6 +180,79 @@ def test_un_fallo_cualquiera_dice_su_tipo_y_nunca_lo_que_traia(
     assert "Anastasia" not in caplog.text and "alérgica" not in caplog.text
 
 
+CONSTANCIA = Constancia(ANA, date(2027, 1, 3))
+
+
+@pytest.mark.ac("AC-48.4")
+def test_si_repetir_falla_a_la_mitad_dice_que_quiza_si(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No lleva `--confirmo`, y aun así escribe: «no se cambió nada» sería mentira."""
+
+    async def rota(*_: object) -> None:
+        raise OSError
+
+    monkeypatch.setattr(guion, "_base", _la_que_se_pide([]))
+    monkeypatch.setattr(derechos, "repetir", rota)
+    assert guion.main(("repetir", str(CONSTANCIA))) == 1
+    assert "Quizá sí se quitó: corre otra vez la misma línea." in capsys.readouterr().err
+
+
+def _la_que_se_pide(pedidas: list[bool]) -> Any:
+    @asynccontextmanager
+    async def base(*, escribe: bool) -> AsyncIterator[None]:
+        pedidas.append(escribe)
+        yield None
+
+    return base
+
+
+@pytest.mark.ac("AC-48.1", "AC-48.2")
+@pytest.mark.parametrize(
+    ("linea", "escribe"),
+    [
+        ((*BUSCAR, "--apodo", "Ana"), False),
+        (("buscar-personal", "--restaurante", "la-ceiba", "--nombre", "Marisol"), False),
+        (("buscar-dueno", "--restaurante", "la-ceiba"), False),
+        (("quitar", str(ANA)), False),
+        (("quitar", str(ANA), "--de-todos-modos"), False),
+        (("quitar", str(ANA), "--confirmo", "QUITAR"), True),
+        (("repetir", str(CONSTANCIA)), True),
+    ],
+)
+def test_solo_lo_que_quita_abre_una_conexion_que_escribe(
+    linea: tuple[str, ...], escribe: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Que enseñar no cambie nada no depende de que nadie se equivoque en el servicio: la base se
+    niega."""
+    pedidas: list[bool] = []
+
+    async def ver(*_: object, **__: object) -> FichaComensal:
+        return FICHA
+
+    async def ninguna(*_: object, **__: object) -> tuple[()]:
+        return ()
+
+    async def nadie(*_: object, **__: object) -> derechos.Busqueda:
+        return derechos.Busqueda("La Ceiba", (), 0, ())
+
+    async def hecho(*_: object, **__: object) -> Quitado:
+        return Quitado(CONSTANCIA, (("apodo", 1),))
+
+    monkeypatch.setattr(guion, "_base", _la_que_se_pide(pedidas))
+    for que, doble in (
+        ("ver", ver),
+        ("buscar_comensal", nadie),
+        ("buscar_personal", ninguna),
+        ("buscar_dueno", ninguna),
+        ("quitar", hecho),
+        ("repetir", hecho),
+    ):
+        monkeypatch.setattr(derechos, que, doble)
+    guion.main(linea)
+    assert pedidas == [escribe]
+
+
 ORDEN = f"quitar {ANA} --confirmo QUITAR"
 RELLENOS = {
     "espacios": " " * 60,
@@ -181,12 +262,15 @@ RELLENOS = {
     "emojis, que ocupan dos": "🌮" * 40,
     "renglones": "\n" * 3,
     "separadores de línea": "\u2028\u2029\x85",
+    "órdenes a la terminal": "\x1b[2J\x1b[1;1H\x9b2J",
 }
 
 
 @pytest.mark.ac("AC-48.1")
 @pytest.mark.parametrize("relleno", RELLENOS)
-@pytest.mark.parametrize("donde", ["nota", "apodo", "platillo", "restaurante"])
+@pytest.mark.parametrize(
+    "donde", ["nota", "apodo", "platillo", "restaurante", "personal", "aparato", "dueño", "suyo"]
+)
 def test_lo_que_escribio_otro_no_parece_una_orden(donde: str, relleno: str) -> None:
     """Quien corre el comando copia renglones que empiezan con `quitar`. Una nota bien rellenada haría
     que la terminal, al partirla, pusiera uno así al principio de un renglón."""
@@ -203,15 +287,32 @@ def test_lo_que_escribio_otro_no_parece_una_orden(donde: str, relleno: str) -> N
         ),
     )
     if donde == "restaurante":
-        c = Constancia(ANA, date(2027, 1, 3))
-        nuestros = guion._lo_hecho(Quitado(c, (("apodo", 1),)))
-        lineas = guion._lo_hecho(Quitado(c, (("apodo", 1),), (f"«{malo}» sigue abierto.",)))
+        nuestros = guion._lo_hecho(Quitado(CONSTANCIA, (("apodo", 1),)))
+        lineas = guion._lo_hecho(
+            Quitado(CONSTANCIA, (("apodo", 1),), (f"«{malo}» sigue abierto.",))
+        )
         lineas = [x for x in lineas if x not in nuestros]
+    elif donde in ("personal", "aparato"):
+        nombre, aparato = (malo, "Caja") if donde == "personal" else ("Marisol", malo)
+        lineas = guion._ficha(
+            FichaPersonal(
+                ANA, nombre, "La Ceiba", "mesero", "UTC", False, HOY, HOY, {}, (aparato,), ()
+            )
+        )
+    elif donde in ("dueño", "suyo"):
+        nombre, suyo = (malo, "La Ceiba") if donde == "dueño" else ("Ramona", malo)
+        restaurante = SuRestaurante(
+            ANA.id, suyo, "UTC", "propietario", False, True, False, True, (), 0
+        )
+        lineas = guion._ficha(
+            FichaDueno(ANA, nombre, "uid", "UTC", HOY, HOY, (restaurante,), 0, {}, ())
+        )
     else:
         lineas = guion._ficha(ficha)
     en_pantalla = "\n".join(lineas).split("\n")
     assert max(map(_columnas, en_pantalla)) <= 80
     assert not [x for x in en_pantalla if x.startswith("quitar")]
+    assert not [c for x in en_pantalla for c in x if not c.isprintable()]
     # Partido, pero entero: es lo que se le manda a quien pidió ver sus datos.
     junto = re.sub(r"\s", "", "".join(en_pantalla))
     assert re.sub(r"\s", "", ORDEN) in junto
