@@ -22,13 +22,42 @@ export interface PropsHojaInferior {
 const SELECTOR_ENFOCABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+// Cuántas hojas hay abiertas: la página se suelta al cerrarse la última, en el orden que sea. Cada una con su propio
+// «antes», dos que se cierran en el orden en que se abrieron la dejaban sin desplazamiento.
+let hojasAbiertas = 0;
+let antes = { overflow: '', paddingRight: '' };
+
+/**
+ * Detiene la página de atrás (ni se desplaza ni se toca) y devuelve cómo soltarla. El desplazamiento se corta en
+ * `<html>`: en `body` no hace nada, porque `html` ya fija su `overflow-x` (`base.css`) y entonces el de `body` no llega
+ * a la ventana (T-4.107).
+ */
+function detenerLaPagina(): () => void {
+  const { documentElement: raiz } = document;
+  const app = document.getElementById('app');
+  if (hojasAbiertas++ === 0) {
+    antes = { overflow: raiz.style.overflow, paddingRight: raiz.style.paddingRight };
+    // Donde la barra ocupa sitio (una computadora), al esconderla todo saltaba de lado: se le deja su hueco.
+    const barra = raiz.clientWidth > 0 ? window.innerWidth - raiz.clientWidth : 0;
+    if (barra > 0) raiz.style.paddingRight = `${barra}px`;
+    raiz.style.overflow = 'hidden';
+  }
+  app?.setAttribute('inert', '');
+  return () => {
+    if (--hojasAbiertas > 0) return;
+    raiz.style.overflow = antes.overflow;
+    raiz.style.paddingRight = antes.paddingRight;
+    app?.removeAttribute('inert');
+  };
+}
+
 /**
  * Hoja inferior estilo iOS 17: acciones y detalles suben desde abajo; nunca modales centrados.
  * Migrada del patrón `sheet-up` + `Grip` del prototipo (prototipo/js/comensal-flow.jsx, shared.jsx).
  *
  * Foco: al abrir toma el foco (sólo si no está ya dentro), el resto de la página queda `inert`
  * y Tab circula dentro de la hoja; al cerrar el foco vuelve al elemento que la abrió.
- * Se cierra con el fondo, con Escape o con el botón; bloquea el desplazamiento del cuerpo.
+ * Se cierra con el fondo, con Escape o con el botón; detiene el desplazamiento de la página.
  * Con el teclado del teléfono abierto descansa sobre él (`compartido/teclado.ts`): ningún uso tiene que hacer nada.
  */
 export function HojaInferior({
@@ -52,10 +81,7 @@ export function HojaInferior({
   useEffect(() => {
     if (!abierta) return;
     const disparador = document.activeElement as HTMLElement | null;
-    const raiz = document.getElementById('app');
-    const desplazamientoPrevio = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    raiz?.setAttribute('inert', '');
+    const soltarLaPagina = detenerLaPagina();
 
     const alTeclear = (evento: globalThis.KeyboardEvent) => {
       if (evento.key === 'Escape') refOnCerrar.current();
@@ -66,8 +92,7 @@ export function HojaInferior({
     if (hoja && !hoja.contains(document.activeElement)) hoja.focus();
 
     return () => {
-      document.body.style.overflow = desplazamientoPrevio;
-      raiz?.removeAttribute('inert');
+      soltarLaPagina(); // antes de devolver el foco: a algo `inert` no se le puede dar
       document.removeEventListener('keydown', alTeclear);
       if (disparador && disparador.isConnected && typeof disparador.focus === 'function') {
         disparador.focus();

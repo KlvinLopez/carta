@@ -42,6 +42,10 @@
  *      `click`. **Los navegadores de escritorio no tienen teclado de pantalla:** la página sustituye `visualViewport` por
  *      uno de mentira que sube con el foco en un campo de texto y baja, en el acto, al perderlo. Cuánto tapa un iPhone de
  *      verdad, y su barra flotante, no lo dice este paso.
+ *   u. (T-4.107) con una hoja abierta, un dedo que arrastra en cualquier parte de ella (fondo, asa, encabezado, lista,
+ *      botón, espacio de abajo) no mueve el menú de atrás; al cerrar, el menú está donde estaba y vuelve a moverse. Toques
+ *      de verdad por CDP, así que **sólo en Chromium**; Safari lo mide T-4.100 en un iPhone simulado.
+ *      Y a 1280 px con la barra de desplazamiento a la vista, abrir una hoja no mueve la página de lado.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request as peticionHttp } from 'node:http';
@@ -61,7 +65,7 @@ const SOLO_F = process.argv.includes('--solo-f');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 92;
+const PASOS = 111;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -248,6 +252,118 @@ async function main() {
 
   try {
   const pasoF = async () => {
+    // ── u. detrás de una hoja el menú no se mueve (T-4.107) ──────────────────
+    decir('u. con una hoja abierta, un dedo en cualquier parte de ella no mueve el menú de atrás');
+    {
+      // Dos teléfonos: uno donde la hoja de filtros se desplaza y otro donde cabe entera (ahí nada más detiene el dedo).
+      const tamanos = [
+        { nombre: '375×548', viewport: { width: 375, height: 548 } },
+        { nombre: '412×915', viewport: { width: 412, height: 915 } },
+      ];
+      const sitios = ['el fondo oscuro', 'el asa', 'el encabezado', 'la lista', 'un botón', 'el espacio de abajo'];
+      const nombres = (t) => [
+        `${t.nombre}: sin hoja el dedo mueve el menú`,
+        ...sitios.map((sitio) => `${t.nombre}: desde ${sitio} el menú no se mueve`),
+        `${t.nombre}: al cerrar, el menú está donde estaba`,
+        `${t.nombre}: y vuelve a moverse con el dedo`,
+      ];
+      for (const t of tamanos) {
+        if (WEBKIT) {
+          for (const paso of nombres(t)) saltar(`u. ${paso}`, 'arrastrar con el dedo sólo se puede por el protocolo de depuración de Chromium (CDP); en Safari lo mide T-4.100 en un iPhone simulado');
+          continue;
+        }
+        const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: t.viewport, isMobile: true, hasTouch: true, locale: 'es-MX', serviceWorkers: 'block' });
+        try {
+          const p = await contexto.newPage();
+          await p.goto(`${ORIGEN}/m/${codigo}`, { waitUntil: 'load' });
+          await p.getByRole('button', { name: 'Filtros', exact: true }).waitFor({ timeout: 20_000 });
+          const cdp = await contexto.newCDPSession(p);
+          const arriba = () => p.evaluate(() => Math.round(window.scrollY));
+          const arrastrar = async (x, y, cuanto) => {
+            const dedo = (type, hasta) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: hasta === null ? [] : [{ x, y: hasta }] });
+            await dedo('touchStart', y);
+            for (let i = 1; i <= 8; i++) {
+              await dedo('touchMove', y + (cuanto * i) / 8);
+              await espera(16);
+            }
+            // Quieto antes de levantarse: sin inercia, lo que mida el siguiente gesto es sólo suyo.
+            await espera(100);
+            await dedo('touchMove', y + cuanto);
+            await dedo('touchEnd', null);
+            await espera(400);
+          };
+          const si = nombres(t);
+          await p.evaluate(() => window.scrollTo({ top: 400, behavior: 'instant' }));
+          await arrastrar(t.viewport.width / 2, t.viewport.height - 100, -150);
+          comprobar(si[0], (await arriba()) > 450, `scrollY ${await arriba()}`);
+          // Bajada, pero con «Filtros» a la vista: si el clic tuviera que desplazar la página, no se sabría dónde estaba.
+          const filtros = p.getByRole('button', { name: 'Filtros', exact: true });
+          await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+          const alto = (await filtros.boundingBox()).y;
+          await p.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), Math.max(0, Math.round(alto - 40)));
+          await filtros.click();
+          const hoja = p.getByRole('dialog');
+          await esperarA(() => p.evaluate(() => !document.getAnimations().some((a) => a.playState !== 'finished' && a.effect.getComputedTiming().iterations !== Infinity)));
+          const puesto = await arriba();
+          const caja = await hoja.boundingBox();
+          const lista = await hoja.evaluate((e) => e.lastElementChild.getBoundingClientRect().toJSON());
+          const boton = await hoja.getByRole('button', { name: /^Ver \d+ platillos?$/ }).boundingBox();
+          const medio = caja.x + caja.width / 2;
+          const puntos = [
+            [medio, caja.y / 2],
+            [medio, caja.y + 10],
+            [caja.x + 60, caja.y + 40],
+            [medio, lista.top + lista.height / 2],
+            [medio, boton.y + boton.height / 2],
+            [medio, caja.y + caja.height - 10],
+          ];
+          for (const [i, [x, y]] of puntos.entries()) {
+            const movido = [];
+            for (const cuanto of [-150, 150]) {
+              const antes = await arriba();
+              await arrastrar(x, y, cuanto);
+              movido.push((await arriba()) - antes);
+              await p.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), puesto);
+            }
+            comprobar(si[1 + i], movido.every((n) => n === 0), `el menú se movió ${movido.join(' y ')}`);
+          }
+          let n = 1 + sitios.length;
+          await p.keyboard.press('Escape');
+          await hoja.waitFor({ state: 'hidden' });
+          comprobar(si[n++], (await arriba()) === puesto, `scrollY ${await arriba()}, era ${puesto}`);
+          await arrastrar(t.viewport.width / 2, t.viewport.height - 100, -150);
+          comprobar(si[n], (await arriba()) > puesto + 50, `scrollY ${await arriba()}, era ${puesto}`);
+        } finally {
+          await contexto.close();
+        }
+      }
+    }
+
+    // La barra de una computadora (Windows) ocupa sitio: esconderla al abrir una hoja no puede mover la página.
+    {
+      const nombre = '1280 px con la barra a la vista: abrir una hoja no mueve la página y el fondo la cubre entera';
+      if (WEBKIT) saltar(`u. ${nombre}`, 'el Chromium de estos guiones es el único que se puede arrancar con las barras a la vista (`--hide-scrollbars`)');
+      else {
+        const conBarra = await abrirNavegador({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+        try {
+          const contexto = await conBarra.newContext({ reducedMotion: 'reduce', viewport: { width: 1280, height: 720 }, locale: 'es-MX', serviceWorkers: 'block' });
+          const p = await contexto.newPage();
+          await p.goto(`${ORIGEN}/m/${codigo}`, { waitUntil: 'load' });
+          const filtros = p.getByRole('button', { name: 'Filtros', exact: true });
+          await filtros.waitFor({ timeout: 20_000 });
+          const barra = await p.evaluate(() => window.innerWidth - document.documentElement.clientWidth);
+          const antes = (await filtros.boundingBox()).x;
+          await filtros.click();
+          await p.getByRole('dialog').waitFor();
+          const despues = (await filtros.boundingBox()).x;
+          const fondo = (await p.getByTestId('fondo-hoja').boundingBox()).width;
+          comprobar(nombre, barra > 0 && despues === antes && fondo === 1280, `barra ${barra}, x ${antes} → ${despues}, fondo ${fondo}`);
+        } finally {
+          await conBarra.close();
+        }
+      }
+    }
+
     // ── f. un platillo agotado se ve en ≤ 60 s ──────────────────────────────
     decir('f. un platillo agotado se ve en ≤ 60 s, sin recargar');
     // Se elige un platillo disponible y se busca por su nombre completo: ningún otro platillo (agotado o no) casa con esa búsqueda.
