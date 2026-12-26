@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
 import { crearServicioSimulado, YA_NO_ESTA, type OpcionesSimulado } from '../../mocks/servicioSimulado';
-import { CLAVE_ALTA } from '../almacen';
+import { CLAVE_ALTA, CLAVE_RESTAURANTE } from '../almacen';
 import { AsistenteConServicio } from './Asistente';
 import { leerProgreso } from './progreso';
 
@@ -126,7 +126,10 @@ describe('reanudar el asistente (A1)', () => {
     await u.click(await screen.findByRole('button', { name: 'Revisar mi carta' }));
     await screen.findByRole('heading', { name: 'Revisa tu carta' });
     expect(window.sessionStorage.getItem(CLAVE_ALTA)).not.toContain('Pastor');
-    expect(window.localStorage.length).toBe(0);
+    // En lo que dura más que la pestaña sólo queda qué restaurante se mira (T-4.99).
+    const perdura = () => Object.fromEntries(Object.entries(window.localStorage));
+    const soloElElegido = { [CLAVE_RESTAURANTE]: leerProgreso()!.restaurante.id };
+    expect(perdura()).toEqual(soloElElegido);
     // Sigue hasta el personal: el PIN se envía y no queda en ningún almacén.
     const cecina = screen.getAllByLabelText('Platillo').find((el) => (el as HTMLInputElement).value === 'Cecina enchilada')!.closest('li') as HTMLElement;
     await u.type(within(cecina).getByLabelText('Precio'), '38');
@@ -139,6 +142,7 @@ describe('reanudar el asistente (A1)', () => {
     await screen.findByRole('list', { name: 'Personal agregado' });
     const guardado = window.sessionStorage.getItem(CLAVE_ALTA)!;
     expect(guardado).not.toContain('482913');
+    expect(perdura()).toEqual(soloElElegido);
     expect(JSON.parse(guardado)).toMatchObject({ paso: 'personal', menuCreado: true, equipo: [{ nombre: 'Luis', rol: 'mesero' }] });
   });
 
