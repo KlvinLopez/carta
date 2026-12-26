@@ -4,8 +4,15 @@ Prueba Carta en Safari de verdad (dentro del simulador de iOS) y en Chrome de ve
 
 ## Cómo se corre
 
-- **Con un push** a la rama del flujo `.github/workflows/telefonos.yml`. Corre una vuelta: todo menos lo marcado `aparte`. Para correr sólo algo, una línea en el mensaje del commit: `Teléfonos: ios-nota, android-camara`. Los nombres están en `matriz.mjs`.
-- **A mano**, cuando el flujo esté en `master`: Actions → Teléfonos simulados → Run workflow, y en «solo», los mismos nombres.
+- **Con una rama `agente/telefonos-…`**, que es como lo pide una sesión. Una vuelta entera (todo menos lo marcado `aparte`) sobre lo que hay en `master`, sin ningún commit:
+
+  ```bash
+  git fetch origin master && git branch agente/telefonos-<nombre> FETCH_HEAD
+  git push -u origin agente/telefonos-<nombre>
+  ```
+
+  Para correr sólo algo, un commit en esa rama con una línea en el mensaje: `Teléfonos: ios-nota, android-camara`. Los nombres están en `matriz.mjs`. Otra vuelta pide otra rama u otro commit.
+- **A mano**, sólo una persona: Actions → Teléfonos simulados → Run workflow, y en «solo», los mismos nombres. A una sesión, GitHub le contesta 403 (comprobado el 26 de diciembre de 2026).
 - **En ensayo**, sin teléfono: `ENSAYO=1 CARTA_SALIDA=<carpeta> node pruebas/telefonos/mesa.mjs`, con el Chromium de siempre. Sirve para que el guion no tenga errores tontos antes de gastar una máquina. **No prueba nada de un teléfono.** `CARTA_DIST` usa un build que ya tengas.
 
 GitHub da cinco Macs a la vez: el sexto iPhone espera. **Dos iPhone en una misma Mac no caben:** se probó y ninguno llegó a abrir Safari. La mesa con dos teléfonos corre en dos Android; en el iPhone, el mesero es el Chrome de la Mac.
@@ -40,7 +47,7 @@ Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con
 | `oido.mjs` | Cuándo sonó el teléfono, en una bocina virtual |
 | `qr.mjs` | El QR que se le pone enfrente a la cámara |
 | `roto.mjs` | Carta rota a propósito, para los controles |
-| `ensayo.mjs` | El Chromium que hace de teléfono en un ensayo |
+| `ensayo.mjs` | El Chromium que hace de teléfono en un ensayo. `hoja.mjs` también vale ahí: desliza con un dedo de verdad |
 | `nota.mjs`, `teclado.mjs`, `mesero.mjs`, `mesa.mjs`, `cambio.mjs`, `panel.mjs` | Los guiones que corren en los dos teléfonos |
 | `hoja.mjs`, `iphone-personal.mjs`, `iphone-avisos.mjs`, `android-avisos.mjs`, `android-camara.mjs` | Los que son de uno solo |
 | `limpiar.mjs` | Quita lo que tenga forma de llave antes de publicar |
@@ -50,9 +57,16 @@ Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con
 
 `PASOS` corre sólo una parte de `mesero.mjs`, `nota.mjs` y `android-avisos.mjs`; `VUELTAS`, cuántas veces repite cada comprobación.
 
-**Para probar el código de otra rama con estos guiones,** un trabajo con `rama` en `matriz.mjs` (una rama o un SHA) y `aparte: '1'`. Así se comprueba un arreglo en el teléfono antes de fusionarlo, y el código de justo antes sirve de control (`ios-vaiven` e `ios-vaiven-antes`).
+**Para probar el código de otra rama con estos guiones,** un trabajo con `rama` en `matriz.mjs` (una rama o un SHA) y `aparte: '1'`. Así se comprueba un arreglo en el teléfono antes de fusionarlo, y el código de justo antes sirve de control:
 
-Las tablas del informe se rehacen con `node pruebas/telefonos/juntar.mjs <carpeta de artefactos> <informe.md> <id de corrida>…`.
+```js
+'ios-nota-arreglada': { que: 'la nota, con el arreglo', aparte: '1', guion: 'nota', rama: '<SHA de la rama>', ...IOS_26 },
+'ios-nota-antes': { que: 'control: la nota, antes del arreglo', aparte: '1', guion: 'nota', rama: '<SHA de antes>', cae: '<la comprobación que debe caer>', ...IOS_26 },
+```
+
+Se quitan de `matriz.mjs` cuando el arreglo entra a `master`: desde ahí lo comprueba el trabajo de siempre.
+
+Las tablas del informe se rehacen con `node pruebas/telefonos/juntar.mjs <carpeta de artefactos> <informe.md> <id de corrida>…`; sin corridas (`juntar.mjs - <informe.md>`), con los datos que ya están en su `.json`.
 
 ## Reglas para un guion nuevo
 

@@ -5,7 +5,8 @@
  * Uso: `node pruebas/telefonos/juntar.mjs <carpeta de artefactos> <informe.md> <id de corrida>…`. En la carpeta van los
  * artefactos de cada corrida, descomprimidos en `<sha de 8>/<id del trabajo>/`. Los minutos y el enlace de cada trabajo los
  * da GitHub (`gh api`). Escribe los datos en un `.json` junto al informe y rehace en él los bloques entre
- * `<!-- tabla:… -->` y `<!-- /tabla:… -->`.
+ * `<!-- tabla:… -->` y `<!-- /tabla:… -->`. Sin corridas, `juntar.mjs - <informe.md>` rehace los bloques con ese `.json`: sirve
+ * cuando los artefactos ya se borraron o un trabajo ya no está en la matriz.
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -15,12 +16,13 @@ import { TRABAJOS } from './matriz.mjs';
 import { cayoLoRoto, comprobaciones, resultadosDe } from './resultados.mjs';
 
 const [carpeta, informe, ...corridas] = process.argv.slice(2);
-if (!corridas.length) throw new Error('Uso: juntar.mjs <carpeta de artefactos> <informe.md> <id de corrida>…');
+if (!informe) throw new Error('Uso: juntar.mjs <carpeta de artefactos> <informe.md> <id de corrida>…');
+const DATOS = informe.replace(/\.md$/, '.json');
 const REPO = 'repos/klvinlopez/carta';
 const gh = (ruta) => JSON.parse(execFileSync('gh', ['api', ruta], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
 const NOMBRE = { ios: 'iPhone', android: 'Android' };
 
-const trabajos = [];
+const trabajos = corridas.length ? [] : JSON.parse(readFileSync(DATOS, 'utf8'));
 for (const corrida of corridas) {
   const { head_sha: sha } = gh(`${REPO}/actions/runs/${corrida}`);
   const { jobs } = gh(`${REPO}/actions/runs/${corrida}/jobs?per_page=100`);
@@ -31,7 +33,8 @@ for (const corrida of corridas) {
     trabajos.push({
       id,
       que: job.name,
-      control: Boolean(TRABAJOS[id].cae),
+      cae: TRABAJOS[id].cae,
+      aparte: Boolean(TRABAJOS[id].aparte),
       sha: sha.slice(0, 8),
       enlace: job.html_url,
       minutos: Math.round((Date.parse(job.completed_at) - Date.parse(job.started_at)) / 6000) / 10,
@@ -40,42 +43,58 @@ for (const corrida of corridas) {
     });
   }
 }
-writeFileSync(informe.replace(/\.md$/, '.json'), `${JSON.stringify(trabajos, null, 1)}\n`);
+const orden = Object.keys(TRABAJOS);
+if (corridas.length) {
+  trabajos.sort((a, b) => orden.indexOf(a.id) - orden.indexOf(b.id)); // estable: dentro de cada trabajo queda el de las corridas
+  writeFileSync(DATOS, `${JSON.stringify(trabajos, null, 1)}\n`);
+}
 
 const celda = (t) => String(t).replaceAll('|', '\\|').replaceAll('\n', ' ');
 /** La última corrida de cada trabajo que llegó a comprobar algo; de un control, la última en que cayó lo que se rompió. */
-const ultimas = Object.keys(TRABAJOS)
-  .map((id) => trabajos.filter((t) => t.id === id && (t.control ? cayoLoRoto(t.comprobaciones, TRABAJOS[id].cae).length : t.comprobaciones.some((c) => c.nombre !== 'el guion llegó al final'))).at(-1))
+const ultimas = [...new Set(trabajos.map((t) => t.id))]
+  .map((id) => trabajos.filter((t) => t.id === id && (t.cae ? cayoLoRoto(t.comprobaciones, t.cae).length : t.comprobaciones.some((c) => c.nombre !== 'el guion llegó al final'))).at(-1))
   .filter(Boolean);
 /** Una vuelta: lo que corre sin pedir nada por su nombre. */
-const vuelta = ultimas.filter((t) => !TRABAJOS[t.id].aparte);
+const vuelta = ultimas.filter((t) => !t.aparte);
 const suma = (sistema) => vuelta.filter((t) => t.id.startsWith(sistema)).reduce((s, t) => s + t.minutos, 0);
 const entero = (n) => n.toFixed(0);
 /** Dólares por minuto de cada máquina (docs.github.com, «Actions runner pricing», 26 de diciembre de 2026). Redondea hacia arriba cada trabajo. */
 const PRECIO = { ios: 0.062, android: 0.006 };
 const costo = vuelta.reduce((s, t) => s + Math.ceil(t.minutos) * PRECIO[t.id.split('-')[0]], 0);
+/** Lo que tarda por el reloj: cinco Macs a la vez, cada una toma el siguiente iPhone al terminar; los Android van todos juntos. */
+const macs = [0, 0, 0, 0, 0];
+for (const t of vuelta.filter((t) => t.id.startsWith('ios'))) macs[macs.indexOf(Math.min(...macs))] += t.minutos;
+const reloj = Math.max(...macs, ...vuelta.filter((t) => t.id.startsWith('android')).map((t) => t.minutos));
+/** Lo que trae al mes el plan gratis de GitHub, en dólares (docs.github.com, «GitHub Actions billing», 26 de diciembre de 2026). */
+const PLAN_GRATIS = 12;
+const cifras = [
+  `- **Cuánto tarda una vuelta completa:** cerca de ${entero(reloj)} minutos por el reloj, sin que nadie la mire. Son ${vuelta.length} pruebas y ${entero(suma('ios') + suma('android'))} minutos de máquina.`,
+  `- **Cuánto costaría con el repositorio privado (B12):** ${costo.toFixed(2)} dólares por vuelta. Hoy, nada. Los ${PLAN_GRATIS} dólares al mes del plan gratis alcanzan para ${Math.floor(PLAN_GRATIS / costo)}, sin contar lo que gasta la CI de siempre.`,
+];
 const tablas = {
+  cifras,
+  cifras2: cifras,
   medido: [
     '| Prueba | Qué comprobó | ¿Bien? | Lo que midió |',
     '|---|---|---|---|',
     ...ultimas
-      .filter((t) => !t.control)
+      .filter((t) => !t.cae)
       .flatMap((t) => t.comprobaciones.map((c, i) => `| ${i ? '' : `[${celda(t.que)}](${t.enlace})`} | ${celda(c.nombre)} | ${c.bien === null ? 'No probado' : c.bien ? 'Sí' : '**No**'} | ${celda(c.detalle || '—')} |`)),
   ],
   controles: [
     '| Control | Qué salió en rojo |',
     '|---|---|',
     ...ultimas
-      .filter((t) => t.control)
+      .filter((t) => t.cae)
       .map((t) => `| [${celda(t.que)}](${t.enlace}) | ${t.comprobaciones.filter((c) => c.bien === false && c.nombre !== 'el guion llegó al final').map((c) => celda(`${c.nombre}: ${c.detalle || 'no'}`)).join('<br>')} |`),
   ],
   minutos: [
     '| Prueba | Minutos del trabajo entero | De ellos, el guion | Corridas |',
     '|---|---|---|---|',
-    ...ultimas.map((t) => `| ${celda(t.que)}${TRABAJOS[t.id].aparte ? ' (aparte)' : ''} | ${t.minutos.toFixed(1)} | ${(t.guion_s / 60).toFixed(1)} | ${trabajos.filter((x) => x.id === t.id).length} |`),
+    ...ultimas.map((t) => `| ${celda(t.que)}${t.aparte ? ' (aparte)' : ''} | ${t.minutos.toFixed(1)} | ${(t.guion_s / 60).toFixed(1)} | ${trabajos.filter((x) => x.id === t.id).length} |`),
     `| **Una vuelta de todo** | **${entero(suma('ios') + suma('android'))}** (${entero(suma('ios'))} de Mac y ${entero(suma('android'))} de Linux) | | |`,
     '',
-    `Con el repositorio privado, una vuelta costaría ${costo.toFixed(2)} dólares. Con cinco Macs a la vez, los iPhones de una vuelta tardan cerca de ${entero(suma('ios') / 5)} minutos; los Android van al mismo tiempo. Lo que dice «aparte» sólo corre si se pide por su nombre.`,
+    'Lo que dice «aparte» sólo corre si se pide por su nombre.',
   ],
 };
 let texto = readFileSync(informe, 'utf8');
