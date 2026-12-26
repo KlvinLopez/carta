@@ -39,9 +39,9 @@ export interface OpcionesReintentoSolo<T> {
  * «Lo intentamos de nuevo en cuanto vuelva» (T-4.105): con un fallo pasajero a la vista se vuelve a pedir con
  * `iniciarSondeo`, **en silencio**: otro fallo pasajero no cambia nada en pantalla (ni esqueleto, ni foco, ni otro
  * anuncio). Si lo último que falló fue la red, `online` y volver a la pestaña piden al instante, sin esperar el
- * retroceso y aunque haya un intento en camino, que se cancela (el que nació así, ya protegido un rato). Si fue el servidor, `online` no se adelanta (no dice que
- * ya se recuperó) y se respeta lo que haya pedido con `Retry-After`; volver a la pestaña antes de la primera espera sí
- * pide al instante. Oculta o sin red no sale nada.
+ * retroceso y aunque haya un intento en camino, que se cancela (el que nació así, ya protegido un rato). Si fue el
+ * servidor, `online` no se adelanta (no dice que ya se recuperó) y se respeta lo que haya pedido con `Retry-After`; volver
+ * a la pestaña antes de la primera espera sí pide al instante. Oculta o sin red no sale nada.
  *
  * `pedir` obedece su señal: al cancelarla no manda nada más.
  */
@@ -76,6 +76,9 @@ export function useReintentoSolo<T>({ fallo, pedir, alLlegar, alRendirse, seRepi
         pedidoAlEmpezarS: pedidoS,
         leer: async (_etag, signal) => {
           if (!navigator.onLine) return { tipo: 'ok', etag: null }; // no sale nada: `online` avisa
+          // Quien pide ya se lleva el aviso que esperaba: si no, cancelaría más tarde a este intento, que es nuevo.
+          clearTimeout(guarda);
+          guarda = undefined;
           enCamino = signal;
           ultimaLectura = Date.now();
           cortada = false;
@@ -108,8 +111,6 @@ export function useReintentoSolo<T>({ fallo, pedir, alLlegar, alRendirse, seRepi
       });
     };
 
-    // El sondeo, tras un fallo, hace esperar también a `online` y a volver a la pestaña. Con la red de vuelta no hay por
-    // qué: aquí se empieza uno nuevo, que lee ya. Se escuchan **antes** de arrancarlo, para que al detenerlo sus oyentes ya no corran con ese evento.
     const aplazar = (ms: number) => {
       clearTimeout(guarda);
       guarda = setTimeout(() => {
@@ -117,9 +118,13 @@ export function useReintentoSolo<T>({ fallo, pedir, alLlegar, alRendirse, seRepi
         alVolver();
       }, ms);
     };
+    // El sondeo, tras un fallo, hace esperar también a `online` y a volver a la pestaña. Con la red de vuelta no hay por
+    // qué: aquí se empieza uno nuevo, que lee ya. Se escuchan **antes** de arrancarlo, para que al detenerlo sus oyentes ya no corran con ese evento.
     const alVolver = () => {
       if (document.hidden) {
         cancelados = 0; // al volver se empieza de nuevo
+        clearTimeout(guarda);
+        guarda = undefined;
         return;
       }
       if (!navigator.onLine || respondido) return;

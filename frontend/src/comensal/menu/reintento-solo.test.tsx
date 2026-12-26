@@ -758,16 +758,16 @@ describe('AC-01.1: si el reloj del teléfono se va hacia atrás', () => {
  * El menú que no llegó a la primera y después contesta a los `tarda` s. Con `mata`, un corte hace fallar lo que esté en
  * camino; sin él, la petición sobrevive al corte.
  */
-async function menuConRedQueParpadea(tarda: number, { mata = false } = {}) {
+async function menuConRedQueParpadea(tarda: number | ((peticion: number) => number), { mata = false, falla = 0 } = {}) {
   const semilla = crearServicioMenuSimulado();
   const cuenta = { pedidas: 0, llego: null as number | null };
   const inicio = Date.now();
   const servicio: ServicioMenu = {
     async menu(slug, signal) {
-      cuenta.pedidas += 1;
-      if (cuenta.pedidas === 1) throw sinRed();
+      const numero = (cuenta.pedidas += 1);
+      if (numero === 1) throw sinRed();
       await new Promise<void>((bien, mal) => {
-        const t = setTimeout(bien, tarda * 1000);
+        const t = setTimeout(bien, (typeof tarda === 'number' ? tarda : tarda(cuenta.pedidas)) * 1000);
         const soltar = (error: unknown) => {
           clearTimeout(t);
           mal(error);
@@ -775,6 +775,7 @@ async function menuConRedQueParpadea(tarda: number, { mata = false } = {}) {
         signal!.addEventListener('abort', () => soltar(new DOMException('cancelado', 'AbortError')));
         if (mata) window.addEventListener('offline', () => soltar(sinRed()), { once: true });
       });
+      if (numero === falla) throw sinRed();
       cuenta.llego ??= (Date.now() - inicio) / 1000;
       return semilla.servicio.menu(slug);
     },
@@ -921,6 +922,84 @@ describe('AC-04.4: con la red yendo y viniendo, el menú llega igual', () => {
     }
     expect(sim.llamadas).toHaveLength(4);
     await act(async () => soltar());
+  });
+
+  /** A los 17.3 s sale un intento protegido 8 s y a los 19 llega un aviso, que se queda esperando a los 25.3. */
+  async function conUnAvisoEsperando(tardaLaSeptima: number, { falla = 0 } = {}) {
+    const t = await menuConRedQueParpadea((n) => (n === 7 ? tardaLaSeptima : 60), { falla });
+    await avanzar(10_000);
+    for (const espera of [1_200, 2_100, 4_000]) {
+      await vuelveLaRed();
+      await avanzar(espera);
+    }
+    await vuelveLaRed();
+    await avanzar(1_700);
+    expect(t.cuenta.pedidas).toBe(6);
+    await vuelveLaRed();
+    await avanzar(1_300);
+    return t;
+  }
+
+  // @ac AC-04.4
+  it('el aviso que esperaba no cancela al intento que salió al volver a la pestaña', async () => {
+    const t = await conUnAvisoEsperando(6);
+    await pestana(true);
+    await avanzar(1_000);
+    await pestana(false);
+    expect(t.cuenta.pedidas).toBe(7);
+    await avanzar(30_000);
+    expect(t.cuenta.pedidas).toBe(7);
+    expect(t.cuenta.llego).toBe(27.3);
+    expect(elMenu()).toBeInTheDocument();
+  });
+
+  // @ac AC-04.4
+  it('tampoco al que sale solo al volver la página (`pagehide` y `pageshow`)', async () => {
+    const t = await conUnAvisoEsperando(10);
+    await act(async () => void window.dispatchEvent(new Event('pagehide')));
+    await avanzar(1_000);
+    await act(async () => void window.dispatchEvent(new Event('pageshow')));
+    expect(t.cuenta.pedidas).toBe(7);
+    await avanzar(30_000);
+    expect(t.cuenta.pedidas).toBe(7);
+    expect(t.cuenta.llego).toBe(31.3);
+  });
+
+  // @ac AC-04.4
+  it('llevado el aviso, si ese intento falla se espera lo de siempre', async () => {
+    const t = await conUnAvisoEsperando(2, { falla: 7 });
+    await act(async () => void window.dispatchEvent(new Event('pagehide')));
+    await avanzar(1_000);
+    await act(async () => void window.dispatchEvent(new Event('pageshow')));
+    expect(t.cuenta.pedidas).toBe(7);
+    await avanzar(7_000); // falla a los 2 s; el siguiente sale pasados al menos 6.4 s
+    expect(t.cuenta.pedidas).toBe(7);
+  });
+
+  // @ac AC-04.4
+  it('una respuesta que llega bien después de cancelada no se entrega', async () => {
+    const semilla = crearServicioMenuSimulado();
+    const contestar: (() => void)[] = [];
+    let pedidas = 0;
+    const servicio: ServicioMenu = {
+      async menu(slug) {
+        pedidas += 1;
+        if (pedidas === 1) throw sinRed();
+        await new Promise<void>((bien) => contestar.push(bien)); // sorda a la señal
+        return semilla.servicio.menu(slug);
+      },
+    };
+    render(<Menu slug="la-ceiba" mesa={7} servicio={servicio} analitica={analiticaFalsa().analitica} almacen={almacenEnMemoria().almacen} />);
+    await asentar();
+    await avanzar(10_000);
+    await vuelveLaRed();
+    expect(contestar).toHaveLength(2);
+    await act(async () => contestar[0]!());
+    await asentar();
+    expect(elMenu()).not.toBeInTheDocument();
+    await act(async () => contestar[1]!());
+    await asentar();
+    expect(elMenu()).toBeInTheDocument();
   });
 
   // @ac AC-04.4
