@@ -21,11 +21,11 @@ const IOS_26 = { maquina: 'macos-15', xcode: '26.3', ios: '26', modelo: 'iPhone 
 /** El iPhone de hace un año, el que menos pesa: para lo que necesita la máquina suelta (el sonido, los relojes). */
 const IOS_18 = { maquina: 'macos-15', ios: '18', modelo: 'iPhone 16' };
 export const TRABAJOS = {
-  'ios-teclado': { que: 'el teclado y las seis cifras', guion: 'teclado', ...IOS_26 },
+  'ios-teclado': { que: 'el teclado y las seis cifras', corta: '1', guion: 'teclado', ...IOS_26 },
   'ios-teclado-18': { que: 'el teclado y las seis cifras, en iOS 18', guion: 'teclado', ...IOS_18 },
   'ios-teclado-arreglado': { que: 'el teclado y las seis cifras, con el arreglo de T-4.104', aparte: '1', guion: 'teclado', rama: EL_TECLADO_ARREGLADO, ...IOS_26 },
   'ios-teclado-arreglado-18': { que: 'el teclado y las seis cifras, con el arreglo de T-4.104, en iOS 18', aparte: '1', guion: 'teclado', rama: EL_TECLADO_ARREGLADO, ...IOS_18 },
-  'ios-nota': { que: 'la nota', guion: 'nota', ...IOS_26 },
+  'ios-nota': { que: 'la nota', corta: '1', guion: 'nota', ...IOS_26 },
   'ios-nota-arreglada': { que: 'la nota, con el arreglo de T-4.97', aparte: '1', guion: 'nota', rama: LA_NOTA_ARREGLADA, ...IOS_26 },
   'ios-nota-arreglada-18': { que: 'la nota, con el arreglo de T-4.97, en iOS 18', aparte: '1', guion: 'nota', rama: LA_NOTA_ARREGLADA, ...IOS_18 },
   'ios-vaiven': { que: 'la nota corregida con la red lenta, con el arreglo de T-4.97', aparte: '1', guion: 'nota', pasos: 'vaiven', rama: LA_NOTA_ARREGLADA, ...IOS_26 },
@@ -33,7 +33,7 @@ export const TRABAJOS = {
   'ios-vaiven-antes': { que: 'control: la nota corregida con la red lenta, antes del último arreglo de T-4.97', aparte: '1', guion: 'nota', pasos: 'vaiven', rama: LA_NOTA_DE_ANTES, cae: 'corregida después de tocar «Confirmar»', ...IOS_18 },
   'ios-nota-rota': { que: 'control: la nota, sin guardarla', guion: 'nota', roto: '1', cae: 'sin cerrar el teclado, la nota llega', ...IOS_26 },
   'ios-nota-18': { que: 'la nota, en iOS 18', guion: 'nota', ...IOS_18 },
-  'ios-hoja': { que: 'deslizar una hoja abierta', guion: 'hoja', ...IOS_26 },
+  'ios-hoja': { que: 'deslizar una hoja abierta', corta: '1', guion: 'hoja', ...IOS_26 },
   'ios-hoja-18': { que: 'deslizar una hoja abierta, en iOS 18', guion: 'hoja', ...IOS_18 },
   'ios-hoja-teclado': { que: 'deslizar una hoja abierta, con el arreglo de T-4.104', aparte: '1', guion: 'hoja', rama: EL_TECLADO_ARREGLADO, ...IOS_26 },
   'ios-hoja-detenida': { que: 'deslizar una hoja abierta, con html también sin desborde', aparte: '1', guion: 'hoja', detener: 'html', ...IOS_26 },
@@ -41,7 +41,7 @@ export const TRABAJOS = {
   'ios-hoja-paginas': { que: 'deslizar una hoja que no es de Carta, con el fondo detenido de seis maneras', aparte: '1', guion: 'hoja', pasos: 'paginas', ...IOS_26 },
   'ios-hoja-paginas-18': { que: 'deslizar una hoja que no es de Carta, en iOS 18', aparte: '1', guion: 'hoja', pasos: 'paginas', ...IOS_18 },
   'ios-personal': { que: 'el ícono del personal y «Usar este teléfono»', guion: 'iphone-personal', ...IOS_26 },
-  'ios-mesa': { que: 'una mesa, y el mesero en un navegador', guion: 'mesa', ...IOS_26 },
+  'ios-mesa': { que: 'una mesa, y el mesero en un navegador', corta: '1', guion: 'mesa', ...IOS_26 },
   'ios-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', roto: '1', cae: 'en 1 segundo o menos', ...IOS_26 },
   'ios-panel': { que: 'el panel del dueño', guion: 'panel', ...IOS_26 },
   'ios-panel-roto': { que: 'control: el panel, sin avisos', guion: 'panel', roto: '1', cae: 'la comanda aparece sola', ...IOS_26 },
@@ -74,16 +74,19 @@ export const TRABAJOS = {
 /** Cada código que se prueba, con su build. */
 const distDe = (rama) => (rama ? `dist-${rama.replace(/\W+/g, '-').slice(-24)}` : 'dist');
 
+/** La vuelta corta: lo que más se rompe en un iPhone, y todo lo de Android. */
+export const enLaCorta = (id) => Boolean(TRABAJOS[id]?.corta) || (id.startsWith('android') && !TRABAJOS[id]?.aparte);
+
 function elegir() {
   const pedidos = (process.env.SOLO || /^Teléfonos: (.+)$/m.exec(process.env.MENSAJE ?? '')?.[1] || '')
     .split(',')
     .map((t) => t.trim())
     .filter(Boolean);
-  const desconocidos = pedidos.filter((p) => !TRABAJOS[p]);
+  const desconocidos = pedidos.filter((p) => p !== 'corta' && !TRABAJOS[p]);
   if (desconocidos.length) throw new Error(`No existe: ${desconocidos.join(', ')}. Hay: ${Object.keys(TRABAJOS).join(', ')}.`);
   const de = (sistema) =>
     Object.entries(TRABAJOS)
-      .filter(([id, t]) => id.startsWith(sistema) && (pedidos.length === 0 ? !t.aparte : pedidos.includes(id)))
+      .filter(([id, t]) => id.startsWith(sistema) && (pedidos.length === 0 ? !t.aparte : pedidos.includes(id) || (pedidos.includes('corta') && enLaCorta(id))))
       .map(([id, t]) => ({ id, ...t, dist: distDe(t.rama) }));
   // Los iPhone reciben el build ya hecho: construirlo en la máquina de macOS tardaba cuatro minutos; en Linux, medio.
   const ramas = [...new Set(de('ios').map((t) => t.rama ?? ''))].map((rama) => ({ rama, dist: distDe(rama) }));

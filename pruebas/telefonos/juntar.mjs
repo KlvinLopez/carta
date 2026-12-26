@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { TRABAJOS } from './matriz.mjs';
+import { TRABAJOS, enLaCorta } from './matriz.mjs';
 import { cayoLoRoto, comprobaciones, resultadosDe } from './resultados.mjs';
 
 const [carpeta, informe, ...corridas] = process.argv.slice(2);
@@ -35,6 +35,7 @@ for (const corrida of corridas) {
       que: job.name,
       cae: TRABAJOS[id].cae,
       aparte: Boolean(TRABAJOS[id].aparte),
+      corta: enLaCorta(id),
       sha: sha.slice(0, 8),
       enlace: job.html_url,
       minutos: Math.round((Date.parse(job.completed_at) - Date.parse(job.started_at)) / 6000) / 10,
@@ -60,7 +61,9 @@ const suma = (sistema) => vuelta.filter((t) => t.id.startsWith(sistema)).reduce(
 const entero = (n) => n.toFixed(0);
 /** Dólares por minuto de cada máquina (docs.github.com, «Actions runner pricing», 26 de diciembre de 2026). Redondea hacia arriba cada trabajo. */
 const PRECIO = { ios: 0.062, android: 0.006 };
-const costo = vuelta.reduce((s, t) => s + Math.ceil(t.minutos) * PRECIO[t.id.split('-')[0]], 0);
+const cuesta = (lista) => lista.reduce((s, t) => s + Math.ceil(t.minutos) * PRECIO[t.id.split('-')[0]], 0);
+const [costo, corta] = [cuesta(vuelta), cuesta(vuelta.filter((t) => t.corta))];
+const cuantas = (n) => (n < 1 ? 'no alcanzan para una' : `alcanzan para ${Math.floor(n)}`);
 /** Lo que tarda por el reloj: cinco Macs a la vez, cada una toma el siguiente iPhone al terminar; los Android van todos juntos. */
 const macs = [0, 0, 0, 0, 0];
 for (const t of vuelta.filter((t) => t.id.startsWith('ios'))) macs[macs.indexOf(Math.min(...macs))] += t.minutos;
@@ -69,8 +72,15 @@ const reloj = Math.max(...macs, ...vuelta.filter((t) => t.id.startsWith('android
 const PLAN_GRATIS = 12;
 const cifras = [
   `- **Cuánto tarda una vuelta completa:** cerca de ${entero(reloj)} minutos por el reloj, sin que nadie la mire. Son ${vuelta.length} pruebas y ${entero(suma('ios') + suma('android'))} minutos de máquina.`,
-  `- **Cuánto costaría con el repositorio privado (B12):** ${costo.toFixed(2)} dólares por vuelta. Hoy, nada. Los ${PLAN_GRATIS} dólares al mes del plan gratis alcanzan para ${Math.floor(PLAN_GRATIS / costo)}, sin contar lo que gasta la CI de siempre.`,
+  `- **Cuánto costaría con el repositorio privado (B12):** ${costo.toFixed(2)} dólares por vuelta. Hoy, nada. Los ${PLAN_GRATIS} dólares al mes del plan gratis ${cuantas(PLAN_GRATIS / costo)}, y de ahí sale también la CI de siempre.`,
+  `- **La vuelta corta:** todo lo de Android y ${vuelta.filter((t) => t.corta && t.id.startsWith('ios')).length} pruebas de iPhone, ${corta.toFixed(2)} dólares. Casi todo el costo es de las Mac.`,
 ];
+/** Deslizar una hoja son decenas de comprobaciones iguales: se escriben las que fallaron y cuántas no. */
+function enCorto(t) {
+  const bien = t.comprobaciones.filter((c) => c.bien);
+  if (!t.id.includes('hoja') || bien.length < 8) return t.comprobaciones;
+  return [...t.comprobaciones.filter((c) => !c.bien), { nombre: `las otras ${bien.length}`, bien: true, detalle: 'la lista de cada una, en el `.json`' }];
+}
 const tablas = {
   cifras,
   cifras2: cifras,
@@ -79,7 +89,7 @@ const tablas = {
     '|---|---|---|---|',
     ...ultimas
       .filter((t) => !t.cae)
-      .flatMap((t) => t.comprobaciones.map((c, i) => `| ${i ? '' : `[${celda(t.que)}](${t.enlace})`} | ${celda(c.nombre)} | ${c.bien === null ? 'No probado' : c.bien ? 'Sí' : '**No**'} | ${celda(c.detalle || '—')} |`)),
+      .flatMap((t) => enCorto(t).map((c, i) => `| ${i ? '' : `[${celda(t.que)}](${t.enlace})`} | ${celda(c.nombre)} | ${c.bien === null ? 'No probado' : c.bien ? 'Sí' : '**No**'} | ${celda(c.detalle || '—')} |`)),
   ],
   controles: [
     '| Control | Qué salió en rojo |',

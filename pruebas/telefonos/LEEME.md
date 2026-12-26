@@ -11,7 +11,7 @@ Prueba Carta en Safari de verdad (dentro del simulador de iOS) y en Chrome de ve
   git push -u origin agente/telefonos-<nombre>
   ```
 
-  Para correr sólo algo, un commit en esa rama con una línea en el mensaje: `Teléfonos: ios-nota, android-camara`. Los nombres están en `matriz.mjs`. Otra vuelta pide otra rama u otro commit.
+  Para correr sólo algo, un commit en esa rama con una línea en el mensaje: `Teléfonos: ios-nota, android-camara`. Los nombres están en `matriz.mjs`; `corta` es una vuelta corta: todo lo de Android y los iPhone que más enseñan. Otra vuelta pide otra rama u otro commit.
 - **A mano**, sólo una persona: Actions → Teléfonos simulados → Run workflow, y en «solo», los mismos nombres. A una sesión, GitHub le contesta 403 (comprobado el 26 de diciembre de 2026).
 - **En ensayo**, sin teléfono: `ENSAYO=1 CARTA_SALIDA=<carpeta> node pruebas/telefonos/mesa.mjs`, con el Chromium de siempre. Sirve para que el guion no tenga errores tontos antes de gastar una máquina. **No prueba nada de un teléfono.** `CARTA_DIST` usa un build que ya tengas.
 
