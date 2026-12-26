@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 /** T-4.97: su punta definitiva (PR 243) y el código justo antes de su último arreglo, que es el control. */
 const LA_NOTA_ARREGLADA = '103c341c8fc7ab12400737026b83d24d36cf96ac';
 const LA_NOTA_DE_ANTES = '00a0ea83180b4a1d0ae215457f22bef34e413d17';
-const EL_TECLADO_ARREGLADO = 'agente/T-4.104-teclado-no-tapa';
+const EL_TECLADO_ARREGLADO = '36dd0dcbf7389fbf4f495807f9d663fa61df295e';
 /** iOS 26 en la máquina de macOS 15: el mismo iPhone que en la de macOS 26, que se ahoga y tarda casi el doble. */
 const IOS_26 = { maquina: 'macos-15', xcode: '26.3', ios: '26', modelo: 'iPhone 17' };
 /** El iPhone de hace un año, el que menos pesa: para lo que necesita la máquina suelta (el sonido, los relojes). */
@@ -47,6 +47,7 @@ export const TRABAJOS = {
   'ios-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', ventana: '1', pasos: 'quieta', ...IOS_18 },
   'ios-avisos': { que: 'Carta Avisos y su ícono', guion: 'iphone-avisos', ...IOS_26 },
   'android-teclado': { que: 'el teclado y las seis cifras', guion: 'teclado' },
+  'android-teclado-arreglado': { que: 'el teclado y las seis cifras, con el arreglo de T-4.104', aparte: '1', guion: 'teclado', rama: EL_TECLADO_ARREGLADO },
   'android-nota': { que: 'la nota', guion: 'nota' },
   'android-nota-rota': { que: 'control: la nota, sin guardarla', guion: 'nota', roto: '1', cae: 'sin cerrar el teclado, la nota llega' },
   'android-mesero': { que: 'el teléfono del mesero', guion: 'mesero' },
