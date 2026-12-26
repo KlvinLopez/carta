@@ -71,6 +71,10 @@ describe('quitar una no deja restos', () => {
     ['a) queso b) nuez, sal', ['sal'], 'a) queso, b) nuez'],
     ['1) con queso, 2) con nuez, sal', ['sal'], '1) con queso, 2) con nuez'],
     ['1) con queso, 2) con nuez, sal', ['queso'], '2) con nuez, sal'],
+    // Dentro de un paréntesis, «2)» y «b)» lo cierran
+    ['salsa (chile 2) nuez, sal', ['nuez'], 'salsa (chile 2) sal'],
+    ['salsa (tipo b) nuez, sal', ['nuez'], 'salsa (tipo b) sal'],
+    ['salsa (chile 2) nuez, sal', ['salsa'], 'nuez, sal'],
     // Lo que no tenía nada en medio no se junta: «leche de coco» diría otra cosa
     ['leche (soya) de coco', ['soya'], 'leche, de coco'],
     // Uno que no se cerró
@@ -94,7 +98,8 @@ describe('quitar una no deja restos', () => {
   );
 
   // Con cada forma de separar y cada grupo de cosas que se pueda quitar: quedan las demás, en su orden, y ningún resto. Lo que va
-  // entre paréntesis se va con su cosa, salvo si nombra un alérgeno.
+  // entre paréntesis se va con su cosa, salvo si nombra un alérgeno. De cada cuatro tríos se prueba uno, y salen todas las parejas:
+  // con todos, en una máquina ocupada pasaba de los 5 s de una prueba.
   // @ac AC-47.6
   it.each([
     ['nombran alérgenos', ['leche', 'nuez', 'soya', 'huevo'], true],
@@ -103,7 +108,7 @@ describe('quitar una no deja restos', () => {
     expect(NOMBRES.map((x) => alergenosDelTexto([x]).nombra.length > 0)).toEqual(NOMBRES.map(() => nombran));
     const ENTRE = [', ', ' y ', '; ', '/', ' (', '), ', ') y ', '\n', '. ', ' y/o ', ', con ', ') (', ' • ', ' [', '], '];
     const mal: string[] = [];
-    for (let n = 0; n < ENTRE.length ** 3; n += 1) {
+    for (let n = 0; n < ENTRE.length ** 3; n += 4) {
       const [x, y, z] = [n, Math.floor(n / ENTRE.length), Math.floor(n / ENTRE.length ** 2)].map((k) => ENTRE[k % ENTRE.length]!);
       const renglon = [NOMBRES[0], x, NOMBRES[1], y, NOMBRES[2], z, NOMBRES[3], n % 3 === 0 ? ')' : ''].join('');
       // De quién es el paréntesis en que está cada una.

@@ -624,6 +624,12 @@ describe('T-4.82 · «No lo lleva» quita esa cosa del renglón (regla 7)', () =
     // También si la palabra nueva está en la descripción, y si ya no queda ninguna.
     expect(contesta(visto, ['Mole', 'Con nuez']).puestas[0]!.palabras).toEqual(['nuez', 'almendra']);
     expect(contesta({ ...visto, queLleva: 'chocolate' })).toMatchObject({ queLleva: 'chocolate', alergenos: [], puestas: [], noLoLleva: [] });
+    // Las mismas palabras, pero una ya estaba contestada y su trozo cambió: el aviso sólo enseñaba la otra.
+    const [antes, despues] = [['Mole', 'mayonesa de chile'], ['Mole', 'mayonesa de ajo']];
+    const contestada = conRenglon('huevo', { noLoLleva: [{ alergeno: 'huevo', trozo: 'mayonesa de chile' }] }, antes);
+    expect(contestada.puestas).toEqual([{ alergeno: 'huevo', palabras: ['huevo'] }]);
+    const primero = siDiceLoMismo(contestada, 'huevo', despues, [...antes, 'huevo'], (x) => quitar(x, 'huevo', despues));
+    expect(primero).toMatchObject({ queLleva: 'huevo', noLoLleva: [], puestas: [{ alergeno: 'huevo', palabras: ['mayonesa', 'huevo'] }] });
     // Otra cosa que se escribió no la detiene, y se marca a la vez.
     expect(contesta({ ...visto, queLleva: 'almendra, soya' })).toMatchObject({ queLleva: 'soya', alergenos: ['soya'] });
   });
