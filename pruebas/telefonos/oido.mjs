@@ -59,6 +59,16 @@ export class Oido {
       if (Date.now() > limite || this.proceso.exitCode !== null) throw new Error(`No se pudo escuchar la bocina virtual: ${this.error.trim().split('\n').at(-1) || 'no llegó nada'}`);
       await new Promise((r) => setTimeout(r, 100));
     }
+    // El control del oído: un sonido de la propia Mac. macOS puede negarle el micrófono a quien graba y entregarle ceros sin
+    // decir nada; con un oído sordo, «no sonó» no querría decir nada.
+    spawn('afplay', ['/System/Library/Sounds/Ping.aiff'], { stdio: 'ignore' }).on('error', () => undefined);
+    for (let vez = 0; this.sonidos.length === 0; vez += 1) {
+      if (vez === 80) {
+        await this.parar();
+        throw new Error('la grabadora no oye ni un sonido de la propia Mac');
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
     return this;
   }
 

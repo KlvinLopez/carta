@@ -32,7 +32,7 @@ function resultadosDe(dir) {
 /** La nota guarda cada ronda, no una comprobación con nombre: se cuenta cuántas llegaron. */
 function comprobaciones(datos) {
   if (!datos) return [];
-  if (!datos.resultados.some((r) => 'cierra' in r)) return datos.resultados;
+  if (!datos.resultados.some((r) => 'cierra' in r)) return [...datos.resultados, ...(datos.sinProbar ?? []).map((nombre) => ({ nombre, bien: null, detalle: 'no hubo con qué oírlo' }))];
   return [
     ['cerrando antes el teclado (control), la nota llega', (r) => r.cierra],
     ['sin cerrar el teclado, la nota llega', (r) => !r.cierra],
@@ -81,14 +81,14 @@ const tablas = {
     '|---|---|---|---|',
     ...ultimas
       .filter((t) => !t.control)
-      .flatMap((t) => t.comprobaciones.map((c, i) => `| ${i ? '' : `[${celda(t.que)}](${t.enlace})`} | ${celda(c.nombre)} | ${c.bien ? 'Sí' : '**No**'} | ${celda(c.detalle || '—')} |`)),
+      .flatMap((t) => t.comprobaciones.map((c, i) => `| ${i ? '' : `[${celda(t.que)}](${t.enlace})`} | ${celda(c.nombre)} | ${c.bien === null ? 'No probado' : c.bien ? 'Sí' : '**No**'} | ${celda(c.detalle || '—')} |`)),
   ],
   controles: [
     '| Control | Qué salió en rojo |',
     '|---|---|',
     ...ultimas
       .filter((t) => t.control)
-      .map((t) => `| [${celda(t.que)}](${t.enlace}) | ${t.comprobaciones.filter((c) => !c.bien && c.nombre !== 'el guion llegó al final').map((c) => celda(`${c.nombre}: ${c.detalle || 'no'}`)).join('<br>') || '**nada: el control no sirve**'} |`),
+      .map((t) => `| [${celda(t.que)}](${t.enlace}) | ${t.comprobaciones.filter((c) => c.bien === false && c.nombre !== 'el guion llegó al final').map((c) => celda(`${c.nombre}: ${c.detalle || 'no'}`)).join('<br>') || '**nada: el control no sirve**'} |`),
   ],
   minutos: [
     '| Prueba | Minutos del trabajo entero | De ellos, el guion | Corridas |',

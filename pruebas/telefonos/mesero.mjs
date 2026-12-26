@@ -27,6 +27,7 @@ let vigia;
 let oido = null;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 const resultados = [];
+const sinProbar = [];
 const comprobar = (nombre, bien, detalle = '') => {
   resultados.push({ nombre, bien, detalle });
   decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
@@ -49,6 +50,14 @@ async function entrarConPin() {
   await telefono.tocar({ boton: 'Entrar' });
   await telefono.buscar({ empieza: 'Mesa 1, ' });
 }
+
+/** Lo del sonido, si hubo con qué oírlo. En la Mac de GitHub puede no haber: se dice «no probado», que no es ni bien ni mal. */
+const comprobarSonido = (nombre, bien, detalle) => {
+  if (oido) return comprobar(nombre, bien, detalle);
+  if (!EN_IPHONE) return comprobar(nombre, false, 'no hubo con qué oírlo');
+  sinProbar.push(nombre);
+  return decir(`  – ${nombre}: no probado, la grabadora de esta Mac no oye`);
+};
 
 try {
   oido = await new Oido().empezar().catch((error) => (decir(`  (sin oído: ${error.message})`), null));
@@ -108,8 +117,7 @@ try {
       await servir();
     }
     comprobar('la comanda se ve en 1 segundo o menos', enMenosDe(vio.map((t) => (t === null ? null : Math.max(0, t - 500))), 1000), lista(vio.map((t) => (t === null ? null : Math.max(0, t - 500)))));
-    if (oido) comprobar('y suena una sola vez, en 1 segundo o menos', enMenosDe(oyo, 1000), lista(oyo));
-    else comprobar('suena', false, 'no hubo con qué oírlo');
+    comprobarSonido('y suena una sola vez, en 1 segundo o menos', enMenosDe(oyo, 1000), lista(oyo));
     await paso('atender y servir desde el teléfono', async () => {
       await pedir();
       await telefono.tocar({ empieza: COMANDA });
@@ -165,7 +173,7 @@ try {
     }
     comprobar('dice «Sin conexión. Reintentando…» en un minuto o menos', enMenosDe(letrero, 60_000), lista(letrero));
     comprobar('al volver, la comanda aparece sola en unos 10 segundos', enMenosDe(vuelta, 15_000), lista(vuelta));
-    comprobar('y suena', enMenosDe(suena, 15_000), lista(suena));
+    comprobarSonido('y suena al volver', enMenosDe(suena, 15_000), lista(suena));
   }
 
   if (PASOS.includes('quieta')) {
@@ -187,7 +195,7 @@ try {
     const campanas = oido?.entre(quieta) ?? [];
     const enMinutos = (ms) => `${Math.floor(ms / 60_000)}:${String(Math.round((ms % 60_000) / 1000)).padStart(2, '0')}`;
     comprobar('la mesa quieta sale arriba entre los 3 minutos y los 3 y medio', salio !== null && salio >= 175_000 && salio <= 210_000, salio === null ? 'no salió' : enMinutos(salio));
-    if (oido) comprobar('y suena una sola vez', campanas.length === 1 && campanas[0].t - quieta >= 175_000 && campanas[0].t - quieta <= 210_000, campanas.map((c) => enMinutos(c.t - quieta)).join(' · ') || 'no sonó');
+    comprobarSonido('la mesa quieta suena una sola vez', campanas.length === 1 && campanas[0].t - quieta >= 175_000 && campanas[0].t - quieta <= 210_000, campanas.map((c) => enMinutos(c.t - quieta)).join(' · ') || 'no sonó');
     await telefono.tocar({ boton: 'Todo bien en la mesa 1' });
     const bien = Date.now();
     comprobar('«Todo bien» quita la fila', await esperarA(async () => !(await telefono.hay({ empieza: 'Mesa 1: ' })), { plazo: 8000 }));
@@ -199,7 +207,7 @@ try {
     const alVolver = await vigia.tardo(fila, en, { plazo: 15_000 });
     await esperar(8000);
     comprobar('si llegó a los 3 minutos con el teléfono bloqueado, al desbloquear la fila se ve', alVolver !== null, alVolver === null ? 'no se ve' : `${(alVolver / 1000).toFixed(1)} s`);
-    if (oido) comprobar('y no suena', oido.entre(en - 60_000).length === 0);
+    comprobarSonido('y no suena', oido?.entre(en - 60_000).length === 0);
     await foto('sin-movimiento-tras-bloqueo');
   }
 
@@ -223,7 +231,7 @@ try {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);
 } finally {
-  writeFileSync(join(SALIDA, 'mesero.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', roto: ROTO, resultados, pasos }, null, 1)));
+  writeFileSync(join(SALIDA, 'mesero.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', roto: ROTO, resultados, sinProbar, pasos }, null, 1)));
   await oido?.parar(join(SALIDA, 'bocina.wav')).catch?.(() => undefined);
   await telefono?.cerrar().catch(() => undefined);
   await apagar();
