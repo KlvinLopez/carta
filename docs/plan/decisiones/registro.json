@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-26",
-  "actualizado_texto": "26 de diciembre de 2026: hay seis preguntas. De los teléfonos: si para la v0.3.0 bastan los simulados y 20 minutos con tu iPhone (B49), y si Carta pide el ajuste que hace sonar a tiempo a un Android dormido (B50). De los textos legales en sus pantallas: dónde va el aviso al unirse (B51), cómo se avisa un cambio (B52), si un interruptor apaga los dos conteos (B53) y si lo construyo ya, apagado (B54). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Las dos primeras son lo que le falta a la v0.3.0",
+  "actualizado_texto": "26 de diciembre de 2026: hay siete preguntas. De los teléfonos: si para la v0.3.0 bastan los simulados y 20 minutos con tu iPhone (B49), y si Carta pide el ajuste que hace sonar a tiempo a un Android dormido (B50). De los textos legales en sus pantallas: dónde va el aviso al unirse (B51), cómo se avisa un cambio (B52), si un interruptor apaga los dos conteos (B53) y si lo construyo ya, apagado (B54). Y una de quien pide que quites sus datos con su platillo en la cocina (B55). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Las dos primeras son lo que le falta a la v0.3.0",
   "edicion": "2026-12-25-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -829,6 +829,67 @@
         {"t": "Otra (di cuál)", "otra": true}
       ],
       "fuente": "propuesta de la Spec 011, 26 de diciembre de 2026; docs/legal/LEEME.md, «Antes de publicar», filas 2, 3, 4, 6, 8 y 12; docs/legal/terminos.md, secciones 1 y 14; prototipo/js/login.jsx y admin-onboarding.jsx"
+    },
+    {
+      "id": "B55", "seccion": "decidir", "grupo": "datos",
+      "corto": "Quitar una nota que la cocina todavía necesita",
+      "titulo": "Alguien pide que quites sus datos y su platillo sigue en la cocina: ¿su nota se queda hasta que salga?",
+      "cuando": "Antes del primer restaurante real, sin prisa para la v0.3.0",
+      "escena": {
+        "titulo": "Viernes, 21:10: el mole de Ana está en la cocina",
+        "pasos": [
+          {"a": "comensal", "como": "Ana", "t": "Pidió mole con la nota «soy alérgica al cacahuate»."},
+          {"a": "comensal", "como": "Ana", "t": "Desde la mesa te escribe: «quiten todo lo mío, ahora»."},
+          {
+            "a": "calvin",
+            "como": "Tú",
+            "t": "Corres la orden que quita sus datos, e insistes porque la mesa sigue abierta."
+          },
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "Si obedece, la nota desaparece de la pantalla del mesero antes de que salga el plato.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué pasa si insistes",
+          "columnas": ["Se espera", "Se obedece"],
+          "filas": [
+            ["Mesa abierta o cuenta sin pagar", "Se puede insistir, como aprobaste", "Igual"],
+            [
+              "Nota de un platillo que no ha salido",
+              "No se quita, aunque insistas. Te dice qué falta",
+              "Se quita, y la cocina deja de verla"
+            ],
+            ["Hasta cuándo", "Hasta que el platillo se sirve, se cancela o se libera la mesa", "—"]
+          ]
+        }
+      ],
+      "problema": [
+        "Cuando aprobaste estas reglas (B48), podías insistir siempre. Al construirlo y revisarlo salió este caso, y cambia una frase de la regla. Por eso te lo enseño antes de que entre.",
+        "La ley da 20 días hábiles para contestar, así que esperar a que salga el plato cabe de sobra.",
+        "También se añadió una orden que borra sólo el conteo de uso y deja lo demás. El aviso de privacidad que aprobaste en B47 ya lo ofrece."
+      ],
+      "opciones": [
+        {
+          "t": "Sí, se espera a que salga",
+          "rec": true,
+          "efectos": ["Nadie pierde el aviso de una alergia por una solicitud.", "Ya está construido así."]
+        },
+        {
+          "t": "Que se pueda insistir también ahí",
+          "efectos": [
+            "Se cumple al momento lo que pide la persona.",
+            "La cocina puede quedarse sin una alergia. Hay que quitar la regla y sus pruebas."
+          ]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "revisión de T-4.108, 26 de diciembre de 2026; docs/specs/010-los-datos-de-quien-come/spec.md (AC-48.3); docs/legal/como-contestar-una-solicitud.md (los plazos)"
     },
     {
       "id": "B37", "seccion": "por_hacer", "grupo": "mesa",
