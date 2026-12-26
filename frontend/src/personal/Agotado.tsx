@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { HojaInferior } from '../compartido/componentes';
 import { ErrorApi } from '../compartido/http';
 import estilos from './Personal.module.css';
 import type { PlatilloOp, ServicioOp } from './servicio';
 import { textoDeFallo } from './textos';
+import { useRepetirLectura } from './useRepetirLectura';
 
 export const ESPERA_BUSQUEDA_MS = 250;
 
@@ -19,43 +20,77 @@ interface Props {
 export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) {
   const [q, setQ] = useState('');
   const [platillos, setPlatillos] = useState<PlatilloOp[] | null>(null);
-  const [fallo, setFallo] = useState<string | null>(null);
+  /** Lo que se le respondió a la persona al tocar un interruptor: una búsqueda no lo quita ni lo sustituye. */
+  const [rechazo, setRechazo] = useState<string | null>(null);
+  const pedida = useRef(0);
+  const enCamino = useRef(0);
+  /** Ordena interruptores y búsquedas: lo marcado después de salir una búsqueda, o aún en camino, gana a lo que ella traiga. */
+  const reloj = useRef(0);
+  const marcados = useRef(new Map<string, { platillo: PlatilloOp; hasta: number }>());
+  // La búsqueda que falla se repite sola (T-4.96) con lo que diga el campo en ese momento. Con otra en camino no.
+  const [fallo, anotar] = useRepetirLectura((signal) => (enCamino.current === 0 ? buscar(signal) : undefined));
+  const buscar = useCallback(
+    async (signal: AbortSignal) => {
+      const mia = ++pedida.current;
+      const salio = ++reloj.current;
+      enCamino.current++;
+      try {
+        const lista = await servicio.platillos(q, signal);
+        if (mia !== pedida.current || signal.aborted) return;
+        setPlatillos(
+          lista.map((p) => {
+            const marcado = marcados.current.get(p.id);
+            return marcado && marcado.hasta > salio ? marcado.platillo : p;
+          }),
+        );
+        anotar(null);
+      } catch (error) {
+        if (mia !== pedida.current || signal.aborted) return;
+        if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
+        anotar(error);
+      } finally {
+        enCamino.current--;
+      }
+    },
+    [servicio, q, alNoAutorizado, anotar],
+  );
 
   useEffect(() => {
+    pedida.current++; // con otra cosa en el campo, o con la hoja cerrada, lo que venía en camino ya no se pinta
     if (!abierta) return;
     const control = new AbortController();
-    const t = setTimeout(() => {
-      servicio
-        .platillos(q, control.signal)
-        .then((p) => {
-          setPlatillos(p);
-          setFallo(null);
-        })
-        .catch((error: unknown) => {
-          if (control.signal.aborted) return;
-          if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
-          setFallo(textoDeFallo(error));
-        });
-    }, ESPERA_BUSQUEDA_MS);
+    const t = setTimeout(() => void buscar(control.signal), ESPERA_BUSQUEDA_MS);
     return () => {
       clearTimeout(t);
       control.abort();
     };
-  }, [servicio, abierta, q, alNoAutorizado]);
+  }, [abierta, buscar]);
+
+  // Cerrar la hoja olvida los dos avisos: ni se repite nada ni sale al volver a abrirla.
+  useEffect(() => {
+    if (abierta) return;
+    anotar(null);
+    setRechazo(null);
+  }, [abierta, anotar]);
 
   async function cambiar(p: PlatilloOp) {
     const disponible = !p.disponible;
-    setFallo(null);
-    setPlatillos((lista) => lista?.map((x) => (x.id === p.id ? { ...x, disponible } : x)) ?? null);
+    const pintar = (platillo: PlatilloOp, hasta: number) => {
+      marcados.current.set(p.id, { platillo, hasta });
+      setPlatillos((lista) => lista?.map((x) => (x.id === p.id ? platillo : x)) ?? null);
+    };
+    setRechazo(null);
+    pintar({ ...p, disponible }, Infinity);
     try {
       const nuevo = await servicio.marcarDisponible(p.id, disponible);
-      setPlatillos((lista) => lista?.map((x) => (x.id === p.id ? nuevo : x)) ?? null);
+      pintar(nuevo, ++reloj.current);
     } catch (error) {
       if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
-      setPlatillos((lista) => lista?.map((x) => (x.id === p.id ? p : x)) ?? null);
-      setFallo(textoDeFallo(error));
+      pintar(p, ++reloj.current);
+      setRechazo(textoDeFallo(error));
     }
   }
+  const textoDelAviso = rechazo ?? (fallo === null ? null : textoDeFallo(fallo));
 
   return (
     <HojaInferior abierta={abierta} onCerrar={onCerrar} titulo="Agotado" descripcion="Busca un platillo y márcalo como agotado.">
@@ -68,9 +103,9 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
         aria-label="Buscar platillo"
         maxLength={80}
       />
-      {fallo && (
+      {textoDelAviso && (
         <p className={estilos.error} role="alert">
-          {fallo}
+          {textoDelAviso}
         </p>
       )}
       <div className={estilos.lista}>

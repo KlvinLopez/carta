@@ -10,7 +10,7 @@ import { MemoryRouter, Route, Routes, useNavigate, type NavigateFunction } from 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { crearCliente, ErrorApi, ESTADO_SIN_RED } from '../../compartido/http';
-import { crearServicioOpSimulado, idMesa, SLUG_SIMULADO, type MetodoOp, type OpSimulado } from '../../mocks/servicioOpSimulado';
+import { crearServicioOpSimulado, idMesa, idPlatillo, SLUG_SIMULADO, type MetodoOp, type OpSimulado } from '../../mocks/servicioOpSimulado';
 import { crearFetchPedidos } from '../../mocks/servicioPedidosSimulado';
 import type { ResumenTurno } from '../../personal/servicio';
 import { alertaFalsa, avanzar, montar as montarApp, ocultar as ocultarPagina } from '../../personal/utilesPrueba';
@@ -113,9 +113,9 @@ describe.each(PANTALLAS)('el detalle de la mesa en %s', (_nombre, montar) => {
     await cambiaLaMesa(op);
     expect(seVe(AVISO_MESA)).toBe(true);
     const antes = lecturas(op);
-    await avanzar(2_800);
+    await avanzar(2_000);
     expect([lecturas(op) - antes, seVe(AVISO_MESA)]).toEqual([0, true]);
-    await avanzar(300);
+    await avanzar(1_100);
     expect([lecturas(op) - antes, seVe(AVISO_MESA)]).toEqual([1, false]);
     await pasan(op, 600_000);
     expect(lecturas(op) - antes).toBe(1);
@@ -275,6 +275,104 @@ describe.each(PANTALLAS)('el detalle de la mesa en %s', (_nombre, montar) => {
   });
 
   // @ac AC-13.5
+  it('pidiendo 2 s cada vez, en 10 minutos salen las del retroceso, no una cada 2 s', async () => {
+    const { op } = await montar(conAna);
+    await avanzar(1000);
+    caido(op, 'mesa', 1000, () => ocupado(2));
+    await cambiaLaMesa(op);
+    const antes = lecturas(op);
+    await pasan(op, 600_000);
+    expect(lecturas(op) - antes).toBe(EN_10_MIN);
+  });
+
+  // @ac AC-13.5
+  it.each([
+    [0, 1_900, 600],
+    [1, 3_000, 700],
+  ])('la primera se mueve ±20 %% al azar: con %d no sale antes de %d ms', async (azar, todavia, despues) => {
+    const { op } = await montar(conAna);
+    await avanzar(1000);
+    vi.mocked(Math.random).mockReturnValue(azar);
+    op.fallarSiguiente('mesa', ocupado());
+    await cambiaLaMesa(op);
+    const antes = lecturas(op);
+    await avanzar(todavia - 100);
+    expect(lecturas(op) - antes).toBe(0);
+    await avanzar(despues);
+    expect(lecturas(op) - antes).toBe(1);
+  });
+
+  // @ac AC-13.5
+  it('un Retry-After de una hora se queda en el tope de 5 minutos', async () => {
+    const { op } = await montar(conAna);
+    await avanzar(1000);
+    op.fallarSiguiente('mesa', ocupado(3600));
+    await cambiaLaMesa(op);
+    const antes = lecturas(op);
+    await pasan(op, 295_000);
+    expect(lecturas(op) - antes).toBe(0);
+    await pasan(op, 40_000);
+    expect([lecturas(op) - antes, seVe(AVISO_MESA)]).toEqual([1, false]);
+  });
+
+  // @ac AC-13.5
+  it('con el reloj del aparato corregido una hora atrás, la repetición sale a su hora', async () => {
+    const { op } = await montar(conAna);
+    await avanzar(1000);
+    op.fallarSiguiente('mesa', ocupado(2));
+    await cambiaLaMesa(op);
+    vi.setSystemTime(Date.now() - 3_600_000);
+    const antes = lecturas(op);
+    await avanzar(3_500);
+    expect([lecturas(op) - antes, seVe(AVISO_MESA)]).toEqual([1, false]);
+  });
+
+  // @ac AC-13.5
+  it('otro fallo que no pide espera no borra la que ya pidió el servidor', async () => {
+    const { op } = await montar(conAna);
+    await avanzar(1000);
+    op.fallarSiguiente('mesa', ocupado()); // arranca la repetición a los 3 s
+    op.fallarSiguiente('mesa', ocupado(60)); // la del siguiente aviso pide esperar
+    op.fallarSiguiente('mesa', ocupado()); // y otra que no pide nada
+    for (let i = 0; i < 3; i++) await cambiaLaMesa(op);
+    const antes = lecturas(op);
+    await pasan(op, 55_000);
+    expect(lecturas(op) - antes).toBe(0);
+  });
+
+  // @ac AC-13.5
+  it('una lectura que contesta olvida la espera pedida: el siguiente fallo se repite a los 3 s', async () => {
+    const { op } = await montar(conAna);
+    await avanzar(1000);
+    op.fallarSiguiente('mesa', ocupado(60));
+    await cambiaLaMesa(op);
+    await avanzar(1_000);
+    await cambiaLaMesa(op); // ésta contesta
+    expect(seVe(AVISO_MESA)).toBe(false);
+    op.fallarSiguiente('mesa', ocupado());
+    await cambiaLaMesa(op);
+    const antes = lecturas(op);
+    await avanzar(3_500);
+    expect([lecturas(op) - antes, seVe(AVISO_MESA)]).toEqual([1, false]);
+  });
+
+  // @ac AC-13.5
+  it('con una lectura del aviso en camino la repetición se salta su turno', async () => {
+    const { op } = await montar(conAna);
+    await avanzar(1000);
+    op.fallarSiguiente('mesa', ocupado());
+    await cambiaLaMesa(op);
+    const soltar = op.retener('mesa');
+    await cambiaLaMesa(op); // la del aviso, que tarda
+    const antes = lecturas(op);
+    await pasan(op, 12_000); // dos turnos saltados; el panel corta una lectura a los 15 s
+    expect(lecturas(op) - antes).toBe(0);
+    await act(async () => soltar());
+    await avanzar(100);
+    expect(seVe(AVISO_MESA)).toBe(false);
+  });
+
+  // @ac AC-13.5
   it('la lectura que contesta no borra lo que se respondió a una acción', async () => {
     const { op, u } = await montar(conAna);
     op.crearLlamada(2);
@@ -291,6 +389,23 @@ describe.each(PANTALLAS)('el detalle de la mesa en %s', (_nombre, montar) => {
 });
 
 describe('el detalle de la mesa en el panel, al pasar de una mesa a otra', () => {
+  // @ac AC-13.5
+  it('con una acción de la anterior todavía en camino, la lectura de ésta se repite', async () => {
+    const { op, u } = await detalleEnElPanel(conAna);
+    op.crearLlamada(2);
+    await avanzar(1000);
+    const soltar = op.retener('atenderLlamada');
+    await u.click(screen.getByRole('button', { name: 'Atender' }));
+    op.fallarSiguiente('mesa', ocupado());
+    await act(async () => void navegar(`/admin/pedidos/mesa/${idMesa(3)}`));
+    await avanzar(100);
+    const enLaTres = () => screen.queryByRole('heading', { name: 'Mesa 3' }) !== null;
+    expect([seVe(AVISO_MESA), enLaTres()]).toEqual([true, false]);
+    await avanzar(3_100);
+    expect([seVe(AVISO_MESA), enLaTres()]).toEqual([false, true]);
+    await act(async () => soltar());
+  });
+
   // @ac AC-13.5
   it('lo de la anterior no se repite y la nueva empieza con su propio retroceso', async () => {
     const { op } = await detalleEnElPanel(conAna);
@@ -405,18 +520,6 @@ describe('«Turno» del capitán', () => {
   }
 
   // @ac AC-26.4
-  it('una repetición que llega tarde no pisa lo que trajo una lectura más nueva', async () => {
-    const { op, veces, soltar } = await conUnaEnElAire(() => cifras(1));
-    await avanzar(3_100); // la repetición va en camino
-    expect(veces()).toBe(2);
-    op.crearComanda(3); // y una lectura nueva la pasa
-    await avanzar(100);
-    expect(enPantalla()).toBe('2');
-    await soltar();
-    expect(enPantalla()).toBe('2');
-  });
-
-  // @ac AC-26.4
   it.each([
     ['trae cifras viejas', () => cifras(1)],
     [
@@ -425,13 +528,271 @@ describe('«Turno» del capitán', () => {
         throw ocupado();
       },
     ],
-  ])('una lectura del piso que la repetición rebasó no la pisa si al final %s', async (_que, alFinal) => {
+  ])('una repetición que llega tarde no pisa lo que trajo una lectura más nueva, ni si al final %s', async (_que, alFinal) => {
     const { op, veces, soltar } = await conUnaEnElAire(alFinal);
-    op.crearComanda(3); // la lectura que sigue al cambio tarda
+    await avanzar(3_100); // la repetición va en camino
+    expect(veces()).toBe(2);
+    op.crearComanda(3); // y una lectura nueva la pasa
     await avanzar(100);
-    await avanzar(3_100); // y la repetición la rebasa
-    expect([veces(), enPantalla()]).toEqual([3, '2']);
+    expect(enPantalla()).toBe('2');
     await soltar();
     expect([enPantalla(), seVe(AVISO_TURNO)]).toEqual(['2', false]);
+  });
+
+  // @ac AC-26.4
+  it.each([
+    ['trae cifras viejas', () => cifras(1)],
+    [
+      'falla con un 404',
+      (): ResumenTurno => {
+        throw new ErrorApi(404, 'NO_ENCONTRADO', 'x');
+      },
+    ],
+  ])('si la lectura más nueva falló, una repetición que llega tarde no quita su aviso ni apaga el reintento, ni si %s', async (_que, alFinal) => {
+    let soltar!: () => void;
+    let veces = 0;
+    const { op } = await turno((o) => {
+      o.servicio.resumen = async () => {
+        veces += 1;
+        if (veces === 1 || veces === 3) throw ocupado();
+        if (veces === 2) {
+          await new Promise<void>((r) => (soltar = r));
+          return alFinal();
+        }
+        return cifras(2);
+      };
+    });
+    await avanzar(3_100); // la repetición va en camino
+    op.crearComanda(3); // y la lectura que sigue al cambio falla
+    await avanzar(100);
+    expect(veces).toBe(3);
+    await act(async () => soltar());
+    expect(seVe(AVISO_TURNO)).toBe(true);
+    await pasan(op, 31_000);
+    expect([enPantalla(), seVe(AVISO_TURNO)]).toEqual(['2', false]);
+  });
+
+  // @ac AC-26.4
+  it('con una lectura del piso en camino la repetición se salta su turno', async () => {
+    const { op, veces, soltar } = await conUnaEnElAire(() => cifras(1));
+    op.crearComanda(3); // la lectura que sigue al cambio tarda
+    await avanzar(100);
+    await avanzar(10_000);
+    expect(veces()).toBe(2);
+    await soltar();
+    expect([enPantalla(), seVe(AVISO_TURNO)]).toEqual(['1', false]);
+  });
+});
+
+describe('«Agotado»', () => {
+  const lecturas = (op: OpSimulado) => op.cuantas('platillos');
+  const BUSCAR = 'Buscar platillo';
+  const interruptor = (nombre = 'Flan de cajeta') => screen.getByRole('switch', { name: `${nombre}: agotado` });
+  const marcado = (nombre?: string) => interruptor(nombre).getAttribute('aria-checked');
+  const platillosALaVista = () => screen.queryAllByRole('switch').length;
+
+  async function agotado(preparar: Preparar = () => undefined) {
+    const { op, u } = await montarApp({ preparar });
+    await avanzar(300);
+    const abrir = async () => {
+      await u.click(screen.getByRole('button', { name: 'Agotado' }));
+      await avanzar(400);
+    };
+    await abrir();
+    const escribir = async (texto: string) => {
+      await u.type(screen.getByRole('searchbox', { name: BUSCAR }), texto);
+      await avanzar(400);
+    };
+    return { op, u, abrir, escribir };
+  }
+
+  // @ac AC-13.5
+  it('el aviso se quita solo y sale lo que dice el campo', async () => {
+    const { op, escribir } = await agotado();
+    op.fallarSiguiente('platillos', ocupado());
+    await escribir('f');
+    expect(seVe(AVISO_TURNO)).toBe(true);
+    const antes = lecturas(op);
+    await avanzar(2_000);
+    expect(lecturas(op) - antes).toBe(0);
+    await avanzar(1_100);
+    expect([lecturas(op) - antes, seVe(AVISO_TURNO), platillosALaVista()]).toEqual([1, false, 1]);
+    expect(screen.getByRole('searchbox', { name: BUSCAR })).toHaveValue('f');
+    await pasan(op, 600_000);
+    expect(lecturas(op) - antes).toBe(1);
+  });
+
+  // @ac AC-13.5
+  it('control: con el servidor todavía caído el aviso sigue y salen sólo las lecturas del retroceso', async () => {
+    const { op, escribir } = await agotado();
+    caido(op, 'platillos');
+    await escribir('f');
+    const antes = lecturas(op);
+    await pasan(op, 600_000);
+    expect([lecturas(op) - antes, seVe(AVISO_TURNO)]).toEqual([EN_10_MIN, true]);
+  });
+
+  // @ac AC-13.5
+  it('con la hoja cerrada no sale ninguna', async () => {
+    const { op, u, escribir } = await agotado();
+    caido(op, 'platillos');
+    await escribir('f');
+    await u.click(screen.getByRole('button', { name: 'Cerrar' }));
+    const antes = lecturas(op);
+    await pasan(op, 600_000);
+    expect(lecturas(op) - antes).toBe(0);
+  });
+
+  // @ac AC-13.5
+  it('un 404 se dice y no insiste; un 401 manda a la entrada', async () => {
+    const { op, escribir } = await agotado();
+    op.fallarSiguiente('platillos', new ErrorApi(404, 'NO_ENCONTRADO', 'x'));
+    await escribir('f');
+    const antes = lecturas(op);
+    await pasan(op, 600_000);
+    expect(lecturas(op) - antes).toBe(0);
+    op.fallarSiguiente('platillos', new ErrorApi(401, 'NO_AUTENTICADO', 'x'));
+    await escribir('l');
+    expect(screen.getByRole('heading', { name: '¿Quién eres?' })).toBeInTheDocument();
+  });
+
+  /** Las búsquedas quedan en la mano de la prueba. */
+  function busquedas(op: OpSimulado) {
+    const original = op.servicio.platillos;
+    const enElAire: (() => Promise<void>)[] = [];
+    let aMano = false;
+    op.servicio.platillos = async (q, signal) => {
+      const r = await original(q, signal);
+      if (aMano) await new Promise<void>((ok) => enElAire.push(async () => act(async () => ok())));
+      return r;
+    };
+    return {
+      retener: () => (aMano = true),
+      soltar: (i: number) => enElAire[i]!(),
+      dejar: () => (aMano = false),
+    };
+  }
+
+  // @ac AC-13.5
+  it('una repetición con lo de antes no se pinta si ya se escribió otra cosa', async () => {
+    let mano!: ReturnType<typeof busquedas>;
+    const { op, u } = await agotado((o) => (mano = busquedas(o)));
+    op.fallarSiguiente('platillos', ocupado());
+    await u.type(screen.getByRole('searchbox', { name: BUSCAR }), 'o');
+    await avanzar(400);
+    mano.retener();
+    await avanzar(3_100); // la repetición, con «o», en el aire
+    await u.type(screen.getByRole('searchbox', { name: BUSCAR }), 'z'); // «oz»: sólo el pozole
+    const antes = platillosALaVista();
+    await mano.soltar(0);
+    expect(platillosALaVista()).toBe(antes);
+  });
+
+  // @ac AC-13.5
+  it('si la búsqueda nueva falló, una repetición que falla tarde no apaga su reintento', async () => {
+    let retener = false;
+    let soltar!: () => void;
+    const { op, u } = await agotado((o) => {
+      const platillos = o.servicio.platillos;
+      o.servicio.platillos = async (q, signal) => {
+        const r = await platillos(q, signal);
+        if (retener) {
+          retener = false;
+          await new Promise<void>((ok) => (soltar = ok));
+          throw new ErrorApi(404, 'NO_ENCONTRADO', 'x');
+        }
+        return r;
+      };
+    });
+    op.fallarSiguiente('platillos', ocupado());
+    await u.type(screen.getByRole('searchbox', { name: BUSCAR }), 'o');
+    await avanzar(400);
+    retener = true;
+    await avanzar(3_100); // la repetición, en el aire
+    op.fallarSiguiente('platillos', ocupado());
+    await u.type(screen.getByRole('searchbox', { name: BUSCAR }), 'z'); // «oz» falla
+    await avanzar(400);
+    await act(async () => soltar());
+    await pasan(op, 31_000);
+    expect([seVe(AVISO_TURNO), platillosALaVista()]).toEqual([false, 1]);
+  });
+
+  // @ac AC-13.5
+  it('con una búsqueda escrita en camino la repetición se salta su turno', async () => {
+    let mano!: ReturnType<typeof busquedas>;
+    const { op, escribir } = await agotado((o) => (mano = busquedas(o)));
+    op.fallarSiguiente('platillos', ocupado());
+    await escribir('f');
+    mano.retener();
+    await escribir('l');
+    const antes = lecturas(op);
+    await pasan(op, 60_000);
+    expect(lecturas(op) - antes).toBe(0);
+    await mano.soltar(0);
+    expect(seVe(AVISO_TURNO)).toBe(false);
+  });
+
+  // @ac AC-13.5
+  it('lo que se respondió a un interruptor no lo quita ni lo sustituye una búsqueda, y se va al cerrar la hoja', async () => {
+    const { op, u, abrir, escribir } = await agotado();
+    op.fallarSiguiente('marcarDisponible', new ErrorApi(409, 'CONFLICTO', 'x'));
+    await u.click(interruptor());
+    await avanzar(100);
+    const respuesta = screen.getByRole('alert').textContent!;
+    await escribir('f');
+    expect(screen.getByRole('alert').textContent).toBe(respuesta);
+    op.fallarSiguiente('platillos', new ErrorApi(429, 'DEMASIADAS_PETICIONES', 'x'));
+    await escribir('l');
+    expect(screen.getAllByRole('alert').map((e) => e.textContent)).toEqual([respuesta]);
+    await avanzar(3_100);
+    expect(screen.getByRole('alert').textContent).toBe(respuesta);
+    await u.click(screen.getByRole('button', { name: 'Cerrar' }));
+    await abrir();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  // @ac AC-13.5
+  it('una búsqueda que salió antes del interruptor no lo regresa', async () => {
+    let mano!: ReturnType<typeof busquedas>;
+    const { u, escribir } = await agotado((o) => (mano = busquedas(o)));
+    mano.retener();
+    await escribir('f'); // trae «disponible» y se queda en el aire
+    await u.click(interruptor());
+    await avanzar(100);
+    await mano.soltar(0);
+    expect([platillosALaVista(), marcado()]).toEqual([1, 'true']);
+  });
+
+  // @ac AC-13.5
+  it.each([
+    ['se aplica', false, 'true'],
+    ['se rechaza', true, 'false'],
+  ])('una búsqueda con el interruptor en camino no lo regresa; después %s', async (_que, falla, queda) => {
+    let contestar!: () => void;
+    const { u, escribir } = await agotado((o) => {
+      const original = o.servicio.marcarDisponible;
+      o.servicio.marcarDisponible = async (id, disponible) => {
+        await new Promise<void>((ok) => (contestar = ok)); // el servidor todavía no lo aplica
+        if (falla) throw new ErrorApi(409, 'CONFLICTO', 'x');
+        return original(id, disponible);
+      };
+    });
+    await u.click(interruptor());
+    await escribir('f');
+    expect(marcado()).toBe('true');
+    await act(async () => contestar());
+    expect(marcado()).toBe(queda);
+    await escribir('l'); // una búsqueda ya posterior trae lo mismo del servidor
+    expect(marcado()).toBe(queda);
+  });
+
+  // @ac AC-13.5
+  it('una búsqueda que sale después de contestado el interruptor trae lo del servidor', async () => {
+    const { op, u, escribir } = await agotado();
+    await u.click(interruptor());
+    await avanzar(100);
+    await op.servicio.marcarDisponible(idPlatillo(3), true); // alguien más lo regresa
+    await escribir('f');
+    expect(marcado()).toBe('false');
   });
 });

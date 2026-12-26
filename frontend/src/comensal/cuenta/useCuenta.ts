@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { iniciarSondeo } from '../../compartido/eventos/sondeo';
+import { iniciarSondeo, SONDEO_RETRY_AFTER_MAX_MS } from '../../compartido/eventos/sondeo';
 import { ErrorApi } from '../../compartido/http';
 import { claseDeError, esTransitorio } from '../entrada/errores';
 import type { SesionEstado } from '../entrada/servicio';
@@ -72,14 +72,18 @@ export function estadoDeMiCuenta(estado: SesionEstado | null): 'pidiendo' | 'cue
 export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMesa }: PropsUseCuenta) {
   const [cuenta, setCuenta] = useState<CuentaComensal | null>(null);
   const [cargando, setCargando] = useState(false);
-  /** `deLectura`: es de una lectura que falló, no de algo que la persona quiso hacer. */
-  const [visto, setAviso] = useState<{ aviso: AvisoCuenta; deLectura: boolean } | null>(null);
+  /** `deLectura`: es de una lectura que falló. Si no, es de algo que la persona quiso hacer, y `vista` es la cuenta que veía. */
+  const [visto, setAviso] = useState<{ aviso: AvisoCuenta; deLectura: boolean; vista?: string } | null>(null);
   /** La última lectura falló por algo que se repite (`seRepite`). */
   const [fallida, setFallida] = useState(false);
   /** Hay un «Yo pago la de Ana» sin saber: mi cuenta tiene que leerse aunque su hoja no se vea. */
   const [vigilada, vigilar] = useState(false);
-  /** El `Retry-After` de ese fallo: con él arranca el reintento. */
-  const pedidoS = useRef<number | null>(null);
+  /** Lo mismo que `fallida`, sin esperar al pintado; y antes de cuándo no sale la repetición (`Retry-After`). */
+  const pendiente = useRef(false);
+  const noAntes = useRef(0);
+  /** Lecturas pedidas (sólo se aplica la última) y las que siguen en camino. */
+  const pedidas = useRef(0);
+  const leyendo = useRef(0);
   const etag = useRef<string | null>(null);
   const enCurso = useRef(false);
   /** Lo mismo que `enCurso`, para pintarlo: un botón que paga se ve ocupado en vez de no responder. */
@@ -96,6 +100,12 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
   const yo = estado?.yo ?? null;
   const miCuenta = estadoDeMiCuenta(estado);
   const leer = activa || miCuenta !== 'pidiendo';
+  // Lo respondido a la persona vale mientras la cuenta sea la que veía al tocar: con otra a la vista, «sigue como estaba»
+  // ya sería falso (la respuesta se perdió y sí se hizo, o la cerró alguien más).
+  const firma = JSON.stringify(cuenta);
+  const firmaRef = useRef(firma);
+  firmaRef.current = firma;
+  if (visto && !visto.deLectura && visto.vista !== firma) setAviso(null);
 
   useEffect(() => {
     vivo.current = true;
@@ -123,10 +133,9 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     venia.current = miCuenta;
   }, [miCuenta]);
 
-  // Lo que se le respondió a la persona se va al cerrar la hoja: ya lo vio, y no ha de salirle al volver a abrirla.
-  useEffect(() => {
-    if (!activa) setAviso((v) => (v?.deLectura ? v : null));
-  }, [activa]);
+  // Lo que se le respondió a la persona se va al cerrar la hoja y al abrirla: lo que falló con ella cerrada no ha de salirle
+  // mucho después.
+  useEffect(() => setAviso((v) => (v?.deLectura ? v : null)), [activa]);
 
   /** Lo que se hace con un fallo que no es propio de la acción: 410, 403 y 401 son de la mesa. */
   const alFallar = useCallback((error: unknown): AvisoCuenta | null => {
@@ -145,36 +154,46 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     return 'generico';
   }, []);
 
-  const refrescar = useCallback(async (): Promise<{ ok: boolean; reintentarEn: number | null }> => {
+  const refrescar = useCallback(async (): Promise<void> => {
     const mia = secuencia.current;
+    const turno = ++pedidas.current;
+    leyendo.current += 1;
     try {
       const r = await servicio.obtener(etag.current);
-      if (!vivo.current) return { ok: true, reintentarEn: null };
-      if (mia !== secuencia.current) return { ok: false, reintentarEn: null }; // una acción pasó mientras tanto: su respuesta es más nueva
-      // Una lectura que contesta sólo quita lo que dijo otra lectura: la respuesta a la persona se queda (T-4.96).
-      setAviso((v) => (v?.deLectura ? null : v));
+      // Con otra pedida después, o una acción de por medio, lo de ésta ya es viejo.
+      if (!vivo.current || turno !== pedidas.current || mia !== secuencia.current) return;
+      // Una lectura que contesta sólo quita lo que dijo otra lectura, y lo de la credencial: la respuesta a la persona se queda.
+      setAviso((v) => (v?.deLectura || v?.aviso === 'credencial' ? null : v));
+      pendiente.current = false;
+      noAntes.current = 0;
       setFallida(false);
       if (!r.sinCambios) {
         etag.current = r.etag;
         setCuenta(r.cuenta);
       }
-      return { ok: true, reintentarEn: null };
     } catch (error) {
-      if (!vivo.current) return { ok: true, reintentarEn: null };
+      if (!vivo.current || turno !== pedidas.current) return;
       const a = alFallar(error);
       // Ni la sustituye una que falla: la siguiente que contestara se la llevaría.
       if (a) setAviso((v) => (v && !v.deLectura ? v : { aviso: a, deLectura: true }));
-      pedidoS.current = error instanceof ErrorApi ? error.reintentarEn : null;
-      setFallida(seRepite(error));
-      return { ok: false, reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null };
+      const pidio = error instanceof ErrorApi ? error.reintentarEn : null;
+      if (pidio) noAntes.current = Math.max(noAntes.current, performance.now() + Math.min(pidio * 1000, SONDEO_RETRY_AFTER_MAX_MS));
+      pendiente.current = seRepite(error);
+      setFallida(pendiente.current);
+    } finally {
+      leyendo.current -= 1;
     }
   }, [servicio, alFallar]);
 
   // Con la cuenta a la vista (o cerrada), cada estado nuevo de la mesa vuelve a preguntar (304 si no cambió).
   useEffect(() => {
     if (!leer || !estado) return;
+    let vigente = true;
     setCargando(true);
-    void refrescar().finally(() => vivo.current && setCargando(false));
+    void refrescar().finally(() => vigente && vivo.current && setCargando(false));
+    return () => {
+      vigente = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `estado` es lo que cambia con cada aviso del canal
   }, [leer, estado, refrescar]);
 
@@ -184,18 +203,20 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
   const reintenta = fallida && (activa || miCuenta !== 'pidiendo' || vigilada);
   useEffect(() => {
     if (!reintenta) return;
+    const faltaS = () => Math.max(0, noAntes.current - performance.now()) / 1000;
     const sondeo = iniciarSondeo({
       cada: REINTENTO_CUENTA_MS,
       azar: AZAR_DEL_REINTENTO_CUENTA,
       primeraLecturaTrasCada: true,
       // `Retry-After` se respeta, también el del fallo que arrancó esto, sin dejar de espaciar (el 503 pide 2 s).
       retryAfterComoMinimo: true,
-      pedidoAlEmpezarS: pedidoS.current,
+      pedidoAlEmpezarS: faltaS(),
+      // Nunca dice `detenida`: lo apaga el efecto. Si lo dijera, una que contesta y otra que falla en el mismo pintado lo
+      // dejarían muerto con el aviso puesto.
       leer: async () => {
-        // Con una acción en camino no sale ninguna: su respuesta trae la cuenta.
-        if (enCurso.current) return { tipo: 'fallo', reintentarEnS: null };
-        const r = await refrescar();
-        return r.ok ? { tipo: 'detenida' } : { tipo: 'fallo', reintentarEnS: r.reintentarEn };
+        // Con una acción o una lectura en camino no sale ninguna: su respuesta trae la cuenta.
+        if (pendiente.current && !enCurso.current && leyendo.current === 0 && faltaS() === 0) await refrescar();
+        return { tipo: 'fallo', reintentarEnS: faltaS() };
       },
     });
     return () => sondeo.detener();
@@ -211,6 +232,7 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
       // Lo que se repite solo no borra lo que se le contestó a la persona por otra cosa.
       if (!sola) setAviso(null);
       const epoca = reaperturas.current;
+      const alTocar = firmaRef.current;
       try {
         const nueva = await llamar();
         // Reabierta mientras iba: la respuesta es de antes y no se pinta.
@@ -222,7 +244,7 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
         const propio = traducir(error);
         if (propio) return propio;
         const a = alFallar(error);
-        if (a && vivo.current) setAviso({ aviso: a, deLectura: false });
+        if (a && vivo.current) setAviso({ aviso: a, deLectura: false, vista: alTocar });
         return { ok: false, motivo: a ?? 'generico' };
       } finally {
         secuencia.current += 1;

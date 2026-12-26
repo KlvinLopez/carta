@@ -150,7 +150,8 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   const navegar = useNavigate();
   const [vista, setVista] = useState<Vista>({ fase: 'cargando' });
   const [haciendo, setHaciendo] = useState<ReadonlySet<string>>(new Set());
-  const enVuelo = useRef(new Set<string>());
+  /** Las acciones en camino (una por clave) y de qué mesa es cada una. */
+  const enVuelo = useRef(new Map<string, string>());
   const [fallo, setFallo] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   /**
@@ -186,8 +187,11 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   const escrituras = useRef(0);
   const permisos: readonly Permiso[] = piso.mesas?.yo.permisos ?? [];
   const puede = (p: Permiso) => permisos.includes(p);
-  // La lectura que falla se repite sola (T-4.96). Con una acción en camino no: esa acción ya relee.
-  const [falloLectura, anotarLectura] = useRepetirLectura((signal) => (enVuelo.current.size === 0 ? cargar(signal) : undefined));
+  // La lectura que falla se repite sola (T-4.96). No con una acción de esta mesa en camino, que ya relee, ni con otra
+  // lectura en camino, que la repetición dejaría sin efecto.
+  const [falloLectura, anotarLectura] = useRepetirLectura((signal) =>
+    leyendo.current === 0 && ![...enVuelo.current.values()].includes(mesaId) ? cargar(signal) : undefined,
+  );
   // Otra mesa en el panel: lo que falló era de la anterior, y la suya empieza su propio retroceso.
   useEffect(() => anotarLectura(null), [mesaId, anotarLectura]);
 
@@ -253,8 +257,8 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   ) {
     // Una clave a la vez: un doble toque no manda dos peticiones (el estado llega tarde: la guarda es la ref).
     if (enVuelo.current.has(clave)) return;
-    enVuelo.current.add(clave);
-    setHaciendo(new Set(enVuelo.current));
+    enVuelo.current.set(clave, mesaId);
+    setHaciendo(new Set(enVuelo.current.keys()));
     // Sólo cierra la hoja que lanzó la acción: si mientras tanto se cerró a mano o se abrió otra, no se toca.
     const cerrarHoja = () => setHoja((h) => (enHoja === undefined || h === enHoja ? null : h));
     /** La persona la cerró a mano (o abrió otra) con el pago en camino: el resultado se dice en la mesa. */
@@ -310,7 +314,7 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
       else setAviso(f.texto);
     } finally {
       enVuelo.current.delete(clave);
-      setHaciendo(new Set(enVuelo.current));
+      setHaciendo(new Set(enVuelo.current.keys()));
     }
     // Ya se ve otra mesa (o ninguna): nada de ésta se pinta aquí; el piso sí queda al día.
     if (mesaAbierta.current !== mesaId) return void (await piso.recargar());

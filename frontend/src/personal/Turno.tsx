@@ -18,11 +18,13 @@ interface Props {
 export function Turno({ servicio, version, alNoAutorizado }: Props) {
   const [resumen, setResumen] = useState<ResumenTurno | null>(null);
   const pedida = useRef(0);
-  // La lectura que falla se repite sola (T-4.96): el piso no cambia sólo porque el servidor volvió.
-  const [fallo, anotar] = useRepetirLectura((signal) => leer(signal));
+  const enCamino = useRef(0);
+  // La lectura que falla se repite sola (T-4.96): el piso no cambia sólo porque el servidor volvió. Con otra en camino no.
+  const [fallo, anotar] = useRepetirLectura((signal) => (enCamino.current === 0 ? leer(signal) : undefined));
   const leer = useCallback(
     async (signal: AbortSignal) => {
       const mia = ++pedida.current;
+      enCamino.current++;
       try {
         const r = await servicio.resumen(signal);
         if (mia !== pedida.current || signal.aborted) return;
@@ -32,6 +34,8 @@ export function Turno({ servicio, version, alNoAutorizado }: Props) {
         if (mia !== pedida.current || signal.aborted) return;
         if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
         anotar(error);
+      } finally {
+        enCamino.current--;
       }
     },
     [servicio, alNoAutorizado, anotar],

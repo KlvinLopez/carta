@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { iniciarSondeo } from '../compartido/eventos/sondeo';
+import { iniciarSondeo, SONDEO_RETRY_AFTER_MAX_MS } from '../compartido/eventos/sondeo';
 import { ErrorApi } from '../compartido/http';
 import { sinRespuesta } from './textos';
 
@@ -25,14 +25,18 @@ export function useRepetirLectura(leer: (signal: AbortSignal) => unknown): [unkn
   const leerRef = useRef(leer);
   leerRef.current = leer;
   const anotar = useCallback((error: unknown) => {
-    noAntes.current = error instanceof ErrorApi && error.reintentarEn ? Date.now() + error.reintentarEn * 1000 : 0;
+    // Con `performance.now()`, que no salta si se corrige el reloj del aparato, y con tope. Otro fallo que no pide espera
+    // no acorta la que ya corre.
+    const pidio = error instanceof ErrorApi ? error.reintentarEn : null;
+    if (error === null) noAntes.current = 0;
+    else if (pidio) noAntes.current = Math.max(noAntes.current, performance.now() + Math.min(pidio * 1000, SONDEO_RETRY_AFTER_MAX_MS));
     pendiente.current = error !== null && seRepite(error);
     setFallo(() => error);
   }, []);
   const repetir = fallo !== null && seRepite(fallo);
   useEffect(() => {
     if (!repetir) return;
-    const faltaS = () => Math.max(0, noAntes.current - Date.now()) / 1000;
+    const faltaS = () => Math.max(0, noAntes.current - performance.now()) / 1000;
     const sondeo = iniciarSondeo({
       cada: REPETIR_CADA_MS,
       azar: REPETIR_AZAR,
