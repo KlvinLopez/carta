@@ -111,12 +111,14 @@ export function crearServicioOrdenSimulado(opciones: OpcionesOrdenSimulado = {})
     },
     async cambiar(itemId, cambios) {
       await entrar('cambiar', itemId, cambios);
-      validar('ItemCambios', cambios);
+      // Como el servidor, que recorta las orillas antes de medir (`Nota`, `strip_whitespace`).
+      const nota = cambios.notas?.trim();
+      validar('ItemCambios', nota === undefined ? cambios : { ...cambios, notas: nota });
       const o = editable();
       const i = o.items.find((x) => x.id === itemId);
       if (!i) throw errorSimulado(404, 'ITEM_NO_ENCONTRADO', 'Ese platillo ya no está en tu orden.');
       if (cambios.cantidad !== undefined) i.cantidad = cambios.cantidad;
-      if (cambios.notas !== undefined) i.notas = cambios.notas || null;
+      if (cambios.notas !== undefined) i.notas = nota || null;
       i.subtotal = (centavos(i.precio_unitario) * i.cantidad) / 100;
       o.subtotal = total(o.items);
       return respuesta();

@@ -446,3 +446,23 @@ describe('«inténtalo de nuevo» cuando la orden sí quedó (T-4.69)', () => {
     expect(result.current.aviso?.tipo).toBe('limite');
   });
 });
+
+describe('«Confirmar» con la orden que se fue mientras preparaba', () => {
+  // En la mesa, `useEntrada` tira las lecturas que salen durante una escritura (T-4.69); sin eso, `null` llega aquí.
+  // @ac AC-10.6
+  it('la ronda salió y ya no hay orden: no confirma ni se cae', async () => {
+    const m = servicioManual();
+    const { result, rerender } = montar(m.servicio, estadoCon(orden(1)));
+    await asentar();
+    await act(async () => result.current.escribirNota('i1', 'sin sal'));
+    let confirmar!: Promise<boolean>;
+    await act(async () => void (confirmar = result.current.confirmar()));
+    expect(m.de('cambiar')).toHaveLength(1);
+    await act(async () => rerender({ estado: estadoCon(null), sesionId: 'S' }));
+    await act(async () => m.de('cambiar')[0]!.d.resolver({ ...orden(1), items: [{ ...item(1), notas: 'sin sal' }] }));
+    await expect(confirmar).resolves.toBe(false);
+    expect(m.de('confirmar')).toHaveLength(0);
+    expect(result.current.orden).toBeNull();
+  });
+});
+
