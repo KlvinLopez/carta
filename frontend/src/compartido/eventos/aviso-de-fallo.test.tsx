@@ -53,3 +53,94 @@ it('con la línea otra vez sana, el aviso de fallo se quita en menos de 30 s y n
   expect(lecturas).toBe(n);
   unmount();
 });
+
+/** `usePiso` con la línea sana: `falla` es lo que contesta la siguiente lectura de las mesas (una vez). */
+async function conLaLineaSana() {
+  let version = 1;
+  const etag = () => `"v${version}"`;
+  const lineas = crearServidorDeLineas(etag, { latidoConVersion: true });
+  const fallos: ErrorApi[] = [];
+  let lecturas = 0;
+  let suelta: Promise<void> | null = null;
+  const servicio = {
+    mesas: async (suyo) => {
+      lecturas += 1;
+      const f = fallos.shift();
+      const espera = suelta;
+      suelta = null;
+      await espera;
+      if (f) return Promise.reject(f);
+      return Promise.resolve(suyo === etag() ? { sinCambios: true as const, fecha: null } : { sinCambios: false as const, datos: { yo: { permisos: [] }, mesas: [] } as unknown as MesasOp, etag: etag(), fecha: null });
+    },
+    comandas: (suyo) =>
+      Promise.resolve(suyo === etag() ? { sinCambios: true as const, fecha: null, version: etag() } : { sinCambios: false as const, datos: { llamadas: [], comandas: [] } as unknown as ComandasOp, etag: etag(), fecha: null, version: etag() }),
+    abrirLinea: () => lineas.abrir('/api/v1/op/eventos'),
+  } as Partial<ServicioPiso> as ServicioPiso;
+  const h = renderHook(() => usePiso({ servicio, alerta: { sonar: () => {}, soltar: () => {} }, alNoAutorizado: () => {}, alFin: () => {} }));
+  await avanzar(1000);
+  return {
+    lineas,
+    fallos,
+    /** La siguiente lectura no contesta hasta llamar lo que devuelve. */
+    retener: () => {
+      let soltar!: () => void;
+      suelta = new Promise((r) => (soltar = r));
+      return soltar;
+    },
+    lecturas: () => lecturas,
+    aviso: () => h.result.current.aviso,
+    recargar: () => act(async () => void (await h.result.current.recargar())),
+    escribir: () => {
+      version += 1;
+      act(() => lineas.avisar());
+    },
+  };
+}
+
+// Reproducido por la maestra el 26 de diciembre: una hora después el aviso seguía puesto, con cero lecturas (T-4.95).
+// @ac AC-40.5
+it('la lectura de una acción propia falla con la línea sana: se reintenta a los 3 s y el aviso se va con la que contesta', async () => {
+  const p = await conLaLineaSana();
+  p.fallos.push(new ErrorApi(503, 'SERVICIO_OCUPADO', 'ocupado'));
+  await p.recargar();
+  const n = p.lecturas();
+  expect(p.aviso()).toBe('servidor');
+  await avanzar(2900);
+  expect([p.aviso(), p.lecturas() - n]).toEqual(['servidor', 0]);
+  await avanzar(200);
+  expect([p.aviso(), p.lecturas() - n]).toEqual([null, 1]);
+  await avanzar(60 * 60_000);
+  expect(p.lecturas() - n).toBe(1);
+});
+
+// @ac AC-40.5
+it('si a esa lectura le piden esperar, no se vuelve a preguntar antes, ni por otro toque ni por un latido', async () => {
+  const p = await conLaLineaSana();
+  p.fallos.push(new ErrorApi(429, 'DEMASIADAS_PETICIONES', 'x', {}, null, 40));
+  await p.recargar();
+  const n = p.lecturas();
+  await avanzar(39_000);
+  expect([p.aviso(), p.lecturas() - n]).toEqual(['servidor', 0]);
+  await avanzar(1100);
+  expect([p.aviso(), p.lecturas() - n]).toEqual([null, 1]);
+});
+
+// @ac AC-40.5
+it('si la lectura que falló era también la del canal, cuenta una vez: el reintento sale a los 3 s y no a los 6', async () => {
+  const p = await conLaLineaSana();
+  const soltar = p.retener();
+  p.escribir(); // el canal lee
+  p.escribir(); // y al terminar leerá otra vez: ésa la comparte la acción
+  const accion = p.recargar();
+  await avanzar(10);
+  const n = p.lecturas();
+  p.fallos.push(new ErrorApi(503, 'SERVICIO_OCUPADO', 'ocupado'));
+  soltar();
+  await accion;
+  await avanzar(10);
+  expect([p.aviso(), p.lecturas() - n]).toEqual(['servidor', 1]);
+  await avanzar(3100);
+  expect([p.aviso(), p.lecturas() - n]).toEqual([null, 2]);
+  await avanzar(60_000);
+  expect(p.lecturas() - n).toBe(2);
+});

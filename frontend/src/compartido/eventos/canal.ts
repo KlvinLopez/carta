@@ -32,6 +32,10 @@
  *   caída que nadie cerró. Se cierra, se espera al azar en la ventana del `hola` (si se calló el servidor, son todos los
  *   teléfonos), se lee y se abre otra. No cuenta como línea sana: tres seguidas pasan al modo degradado, y una línea
  *   que viene de un silencio no se da por buena, ni apaga el sondeo, hasta que dice algo más que `hola`.
+ * - **Una lectura que falló se reintenta siempre, y siempre a su hora** (T-4.95): con retroceso (3 s, 6 s… hasta 60 s) y
+ *   nunca antes del `Retry-After`. También la que hizo la pantalla por su cuenta tras una acción, que lo dice con
+ *   `fallida`. Un latido no adelanta ese reintento, aunque diga otra versión: sólo cambia la que se espera. Lo que trae
+ *   algo nuevo (un `cambio`, un `hola`, volver a la app o a la red, recrear una línea que cayó) sí lee en el acto.
  * - Con la página oculta (`visibilitychange`, `pagehide`, `freeze`) no queda línea, lectura ni temporizador.
  *   Al volver a primer plano o a la red: lectura y línea inmediatas, sin azar.
  * - `fin` detiene la línea y avisa a la pantalla con el motivo, sin recrearla ni leer; `fin` con `reemplazada`
@@ -95,6 +99,12 @@ export interface Canal {
    * pudo contestar un worker atrasado. Sin decirlo, el latido traería «la misma» y nadie volvería a leer (T-4.87).
    */
   pintada(version: string | null): void;
+  /**
+   * La pantalla leyó por su cuenta y falló (429, 5xx o sin red): el canal la reintenta como si fuera suya, para que el
+   * aviso de fallo se vaya con la primera que conteste (T-4.95). Si ya hay una lectura en curso o un reintento a una hora
+   * que sirve, no cambia nada: varios toques seguidos no lo adelantan, no lo atrasan ni lo multiplican.
+   */
+  fallida(reintentarEnS: number | null): void;
   detener(): void;
 }
 
@@ -227,7 +237,13 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
    * puede ser justo la mesa que se cerró.
    */
   let lecturaDeVuelta = false;
-  let siguiente: { anunciado: string | null; deVuelta: boolean; despues: ((r: Lectura) => void)[] } | null = null;
+  let siguiente: {
+    anunciado: string | null;
+    deVuelta: boolean;
+    /** Sólo la pidió un latido: si la que está en curso falla, no sale en el acto, la pide el reintento. */
+    porLatido: boolean;
+    despues: ((r: Lectura) => void)[];
+  } | null = null;
 
   let tLinea: Temporizador;
   let tSondeo: Temporizador;
@@ -237,6 +253,10 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   let tSilencio: Temporizador;
   /** Fuera del modo degradado, una lectura fallida se reintenta con retroceso (nada más la volvería a pedir). */
   let tReleer: Temporizador;
+  /** Lo que pedirá ese reintento; un latido puede cambiar la versión que se espera sin tocar la hora. */
+  let alReleer: { anunciado: string | null; deVuelta: boolean } = { anunciado: null, deVuelta: false };
+  /** A qué hora saldrá el reintento o el sondeo pendiente. */
+  let reintentoEn = Number.NEGATIVE_INFINITY;
   /** La vuelta aplazada de una ráfaga (B2): como mucho una vuelta por segundo. */
   let tVuelta: Temporizador;
   let ultimaVuelta = Number.NEGATIVE_INFINITY;
@@ -304,7 +324,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   }
 
   /** `deVuelta`: la de volver a la app o a la red, que dice qué versión se ve para no pintar algo más viejo. */
-  function pedirLectura(anunciado: string | null = null, despues?: (r: Lectura) => void, deVuelta = false) {
+  function pedirLectura(anunciado: string | null = null, despues?: (r: Lectura) => void, deVuelta = false, porLatido = false) {
     if (parado || oculto()) return;
     if (lectura) {
       if (anunciado === null && despues && siguiente === null) {
@@ -312,8 +332,9 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
         lectura.despues.push(despues);
         return;
       }
-      siguiente ??= { anunciado: null, deVuelta: false, despues: [] };
+      siguiente ??= { anunciado: null, deVuelta: false, porLatido: true, despues: [] };
       siguiente.deVuelta ||= deVuelta;
+      siguiente.porLatido &&= porLatido;
       if (anunciado !== null) {
         olvidarRepeticion(); // la de una versión anterior saltaría con ésta en vuelo y ocuparía su sitio
         siguiente.anunciado = anunciado;
@@ -361,6 +382,11 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     } else {
       fallosLectura += 1;
       esperaPedidaMs = r.reintentarEnS ? r.reintentarEnS * 1000 : 0;
+      if (esperaPedidaMs > 0) olvidarRepeticion(); // saldría antes de lo pedido; el reintento vuelve a comparar
+      if (siguiente?.porLatido) {
+        anunciado = siguiente.anunciado;
+        siguiente = null;
+      }
       // Con la línea viva y latidos con versión nadie volvería a leer: el aviso de fallo se quedaría en pantalla.
       if (!degradado) releerLuego(anunciado, deVuelta);
     }
@@ -376,10 +402,13 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   /** El reintento de una lectura que falló, sin perder lo que esperaba. En modo degradado reintenta el sondeo. */
   function releerLuego(anunciado: string | null, deVuelta = false) {
     clearTimeout(tReleer);
+    alReleer = { anunciado, deVuelta };
+    const ms = esperaTrasFallo();
+    reintentoEn = ahora() + ms;
     tReleer = setTimeout(() => {
       tReleer = undefined;
-      if (!degradado) pedirLectura(anunciado, undefined, deVuelta);
-    }, esperaTrasFallo());
+      if (!degradado) pedirLectura(alReleer.anunciado, undefined, alReleer.deVuelta);
+    }, ms);
   }
 
   /**
@@ -473,9 +502,9 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     if (degradado) dejarDeSondear();
   }
 
-  function anunciar(anunciado: string, aunqueSeaLaPropia = false) {
+  function anunciar(anunciado: string, aunqueSeaLaPropia = false, porLatido = false) {
     ultimaAnunciada = anunciado;
-    if (aunqueSeaLaPropia || !mismaVersion(anunciado, etag)) pedirLectura(anunciado);
+    if (aunqueSeaLaPropia || !mismaVersion(anunciado, etag)) pedirLectura(anunciado, undefined, false, porLatido);
   }
 
   function alCambio(m: Cambio) {
@@ -505,7 +534,14 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
 
   function alLatido(m: Latido) {
     latidoConVersion = m.etag !== null && m.etag !== undefined;
-    if (m.etag) anunciar(m.etag);
+    if (!m.etag) return;
+    if (fallosLectura === 0 || lectura) {
+      anunciar(m.etag, false, true);
+      return;
+    }
+    // La última lectura falló: el reintento pedirá esta versión, a su hora. Si no hay ninguno, `releerLoQueFallo` lo pone.
+    ultimaAnunciada = m.etag;
+    if (!mismaVersion(m.etag, etag)) alReleer.anunciado = m.etag;
   }
 
   function alFin(m: Fin) {
@@ -635,6 +671,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       fallosLectura > 0
         ? Math.min(Math.max(base ?? 0, esperaPedidaMs, RETROCESO_LECTURA_BASE_MS * 2 ** fallosLectura), RETROCESO_LECTURA_MAX_MS)
         : (base ?? 0);
+    reintentoEn = ahora() + ms;
     tSondeo = setTimeout(() => {
       tSondeo = undefined;
       pedirLectura(null, () => {
@@ -752,6 +789,19 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       etag = version;
       yaRepetida = null;
       repetirSiFalta(ultimaAnunciada);
+    },
+    fallida(reintentarEnS) {
+      // Oculta, al volver se lee de todos modos. Con una lectura en curso, manda su resultado.
+      if (parado || oculto() || lectura) return;
+      const pedida = (reintentarEnS ?? 0) * 1000;
+      if ((tReleer || tSondeo) && reintentoEn >= ahora() + pedida) return;
+      fallosLectura = Math.max(fallosLectura, 1);
+      esperaPedidaMs = pedida;
+      if (pedida > 0) olvidarRepeticion();
+      armarRespaldo(); // el que estaba por salir contaba desde la lectura anterior
+      if (degradado) programarSondeo();
+      else if (tReleer) releerLuego(alReleer.anunciado, alReleer.deVuelta);
+      else releerLuego(null, true); // nunca algo más viejo que lo que se ve; al terminar se compara con lo anunciado
     },
     detener,
   };
