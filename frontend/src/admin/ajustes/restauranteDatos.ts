@@ -1,3 +1,4 @@
+import { sinInvisibles } from '../../compartido/telefono';
 import type { Restaurante } from '../armazon/RestauranteActivo';
 import type { CambiosRestaurante } from './servicio';
 
@@ -36,17 +37,12 @@ export function escritoDe(enDuda: CambiosRestaurante = {}): Partial<Valores> {
   return escrito;
 }
 
-const INVISIBLE = /\p{Cf}/gu;
-/** Los invisibles que el servidor conserva (ZWNJ, ZWJ y las etiquetas de bandera). */
-const SE_CONSERVA = /[\u200c\u200d\u{e0020}-\u{e007f}]/u;
-const ORILLAS = /^[\s\u200c\u200d]+|[\s\u200c\u200d]+$/g;
-
 /**
  * Como lo guarda el servidor (`app/schemas/comun.py`): sin formato invisible ni espacios en las orillas y, en el nombre,
  * con un solo espacio entre palabras. Sin esto, un espacio doble haría decir que no quedó algo que sí quedó.
  */
 export function comoLoGuarda(campo: Campos, texto: string): string {
-  const limpio = texto.replace(INVISIBLE, (c) => (SE_CONSERVA.test(c) ? c : '')).replace(ORILLAS, '');
+  const limpio = sinInvisibles(texto);
   return campo === 'nombre' ? limpio.split(/\s+/).join(' ') : limpio;
 }
 

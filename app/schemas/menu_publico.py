@@ -25,6 +25,19 @@ class RestaurantePublico(Esquema):
     slug: str = Field(examples=["la-ceiba"])
     logo_url: str | None = None
     tema: str = Field(examples=["vino"])
+    direccion: str | None = Field(
+        None,
+        description=(
+            "El domicilio, como lo escribió el dueño; puede traer saltos de línea (AC-48.10)."
+        ),
+    )
+    telefono: str | None = Field(
+        None,
+        description=(
+            "El teléfono, como lo escribió el dueño. Uno guardado antes de T-4.110 puede no "
+            "poder marcarse: quien lo pinte decide si es enlace."
+        ),
+    )
 
 
 class PlatilloPublico(Esquema):

@@ -11,6 +11,7 @@ import { AVISO_ALERGENOS } from './avisos';
 import { coincide, pajarDe } from './busqueda';
 import { ALERGENOS_COMUNES, ETIQUETAS_COMUNES, cumpleFiltros, hayFiltros, opcionesDe, sinRepetir, totalFiltros, type AlmacenFiltros, type Filtros } from './filtros';
 import { HojaFiltros } from './HojaFiltros';
+import { QuienVende } from './QuienVende';
 import estilos from './Menu.module.css';
 import { servicioMenuReal, type MenuPublico, type PlatilloPublico, type ServicioMenu } from './servicioMenu';
 import { TarjetaPlatillo } from './TarjetaPlatillo';
@@ -283,6 +284,8 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, c
           </Boton>
         </div>
       )}
+
+      <QuienVende restaurante={menu.restaurante} />
 
       <HojaFiltros
         abierta={hojaAbierta}

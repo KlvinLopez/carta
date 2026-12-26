@@ -68,6 +68,18 @@ describe('servicio de alta contra el contrato', () => {
     expect(validador('RestauranteCrear')(cuerpo)).toMatchObject({ valido: true });
   });
 
+  // @ac AC-48.11
+  it('el domicilio y el teléfono van en el mismo POST que crea el restaurante, y sin escribir no viajan (T-4.110)', async () => {
+    const creado = json({ id: RID, nombre: 'La Cocina' }, 201);
+    const { pedir, servicio } = montar([creado, json({ id: RID, nombre: 'La Cocina' }, 201)]);
+    await servicio.crearRestaurante({ nombre: 'La Cocina', direccion: 'Calle 1', telefono: '55 1234 5678' });
+    await servicio.crearRestaurante({ nombre: 'La Cocina', direccion: undefined, telefono: undefined, email: undefined });
+    const [con, sin] = pedir.mock.calls.map((c) => JSON.parse(c[1]!.body as string));
+    expect(con).toStrictEqual({ nombre: 'La Cocina', direccion: 'Calle 1', telefono: '55 1234 5678' });
+    expect(sin).toStrictEqual({ nombre: 'La Cocina' });
+    expect(validador('RestauranteCrear')(con)).toMatchObject({ valido: true });
+  });
+
   it('crea el restaurante y pone el logo con un PATCH; si el PATCH falla, conserva el restaurante', async () => {
     const creado = { id: RID, nombre: 'La Cocina', slug: 'la-cocina', tema: 'vino', activo: true, creado_en: 'x' };
     const ok = montar([json(creado, 201), json({ ...creado, logo_url: 'https://x.mx/l.png' })]);

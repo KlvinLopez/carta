@@ -1,6 +1,7 @@
 import type { components } from '../../compartido/api';
 import type { ClienteHttp } from '../../compartido/http';
 import type { Restaurante } from '../alta/tipos';
+import { numeroParaMarcar, sinInvisibles } from '../../compartido/telefono';
 import { largoEnPuntos } from '../gestion/mensajes';
 
 export type CambiosRestaurante = Partial<
@@ -62,4 +63,13 @@ export function problemaDelCorreo(texto: string): string | null {
   if (!limpio) return null;
   if (largoEnPuntos(limpio) > TOPES_AJUSTES.email) return `Admite hasta ${TOPES_AJUSTES.email} caracteres.`;
   return esCorreo(limpio) ? null : 'Escribe un correo válido, uno solo, como hola@tu-restaurante.com.';
+}
+
+/** Quién ve el domicilio y el teléfono: se dice donde se piden, al crear el restaurante y en Ajustes (AC-48.11). */
+export const QUIEN_LOS_VE = 'Lo ven tus comensales al pie del menú.';
+
+/** La regla es la del servidor (`compartido/telefono.ts`). Vacío = sin teléfono. */
+export function problemaDelTelefono(texto: string): string | null {
+  if (!sinInvisibles(texto) || numeroParaMarcar(texto) !== null) return null;
+  return 'Escribe un teléfono que se pueda marcar, como 55 1234 5678: sólo el número, sin extensión.';
 }

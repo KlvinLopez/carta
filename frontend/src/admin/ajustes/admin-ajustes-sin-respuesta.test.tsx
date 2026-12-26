@@ -398,12 +398,12 @@ describe('«Tu restaurante»: lo propio (T-4.63)', () => {
     const { sim, u } = montar();
     sim.alContestar('cambiar', lanza(sinRed()));
     fireEvent.change(nombre(), { target: { value: '  El   Paso\u200b Norte \u200d' } });
-    fireEvent.change(datos().getByLabelText('Dirección'), { target: { value: 'Calle 1  # 2\u200b' } });
+    fireEvent.change(datos().getByLabelText('Domicilio'), { target: { value: 'Calle 1  # 2\u200b' } });
     await u.click(boton(SECCIONES[0]));
     expect(await datos().findByText('Cambios guardados.')).toBeInTheDocument();
     expect(sim.restaurante().nombre).toBe('El Paso Norte');
     expect(nombre()).toHaveValue('El Paso Norte');
-    expect(datos().getByLabelText('Dirección')).toHaveValue('Calle 1  # 2');
+    expect(datos().getByLabelText('Domicilio')).toHaveValue('Calle 1  # 2');
   });
 
   it('mientras se guarda los campos no se editan: lo que se escribiera se perdería', async () => {
@@ -411,7 +411,7 @@ describe('«Tu restaurante»: lo propio (T-4.63)', () => {
     sim.alContestar('cambiar', nunca);
     await SECCIONES[0].cambiar(u);
     await u.click(boton(SECCIONES[0]));
-    for (const etiqueta of ['Nombre', 'Dirección', 'Teléfono', 'Correo', /Logo/]) {
+    for (const etiqueta of ['Nombre', 'Domicilio', 'Teléfono', 'Correo', /Logo/]) {
       expect(datos().getByLabelText(etiqueta)).toHaveAttribute('readonly');
     }
   });
@@ -861,9 +861,9 @@ describe('lo que está en duda se ve y se manda tal cual al volver (T-4.63)', ()
   it('un campo que se dejó vacío', async () => {
     const [s] = SECCIONES;
     const { sim, u } = montar();
-    await u.clear(datos().getByLabelText('Dirección'));
+    await u.clear(datos().getByLabelText('Domicilio'));
     await dejarEnDudaYVolver(sim, u, s);
-    expect(datos().getByLabelText('Dirección')).toHaveValue('');
+    expect(datos().getByLabelText('Domicilio')).toHaveValue('');
     await u.click(boton(s));
     await datos().findByText(s.exito);
     expect(cuerpos(sim).at(-1)).toStrictEqual({ direccion: null });
