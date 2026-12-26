@@ -106,7 +106,7 @@ try {
     for (const m of mandado) decir(`      ⇢ ${m}`);
     await paso('pedir otra vez', () => telefono.tocar({ boton: 'Pedir otra vez' }));
   };
-  const NOTA_CORTA = 'mani';
+  const NOTA_CORTA = 'sal';
   const CAMPO = { campo: 'Nota para la cocina' };
   const esElPatch = (p) => p.metodo === 'PATCH' && p.ruta.includes('/orden/');
   const CONFIRMAR = { boton: 'Confirmar mi orden' };
@@ -130,6 +130,7 @@ try {
     const escribio = await enElCampoDice();
     await telefono.deCorrido(donde, [...borrarla, 'guardar']);
     const borro = await enElCampoDice();
+    decir(`    de corrido: escrita, el campo dice «${escribio}»; borrada, «${borro}»`);
     if (escribio?.toLowerCase() !== NOTA_CORTA || borro !== '') {
       await foto(`vaiven${vez}-mal-aprendido`);
       throw new Error(`de corrido no se escribe bien: decía «${escribio}» y, borrada, «${borro}»`);
@@ -208,6 +209,7 @@ try {
       await unVaiven(vez);
     } catch (error) {
       decir(`  ⚠ el vaivén ${vez} se quedó a medias: ${error.message}`);
+      if (vez >= 3 && !vaivenes.length) break; // no es mala suerte: el guion no sabe escribir ahí
       await foto(`vaiven${vez}-tropiezo`).catch(() => undefined);
       await telefono.abrir(`${frente.carta}/m/${mesa.codigo}/menu`);
       await telefono.buscar({ boton: `Ver ${PLATILLO}` }, { plazo: 90_000 });

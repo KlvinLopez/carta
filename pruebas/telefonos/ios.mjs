@@ -292,7 +292,10 @@ export class Iphone {
     await esperar(1200);
     return { campo, teclas, guardar, boton: alBoton };
   }
-  /** `pasos`: `campo` (tocarlo y esperar al teclado), `guardar` (el teclado), `boton` o la tecla (una letra, o `borrar`). */
+  /**
+   * `pasos`: `campo` (tocarlo y esperar a que suba el teclado, que en la Mac de GitHub tarda más de un segundo), `guardar`
+   * (el teclado), `boton` o la tecla (una letra, o `borrar`). Lo que va entre dos `campo` sale en un solo gesto.
+   */
   async deCorrido({ campo, teclas, guardar, boton }, pasos) {
     const toque = ({ x, y }, despues) => [
       { type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y) },
@@ -301,7 +304,21 @@ export class Iphone {
       { type: 'pointerUp', button: 0 },
       { type: 'pause', duration: despues },
     ];
-    await this.sesion.gesto(pasos.flatMap((p) => (p === 'campo' ? toque(campo, 1200) : p === 'guardar' ? toque(guardar, 900) : p === 'boton' ? toque(boton, 900) : toque(teclas[p], 130))));
+    let juntos = [];
+    const soltar = async () => {
+      if (juntos.length) await this.sesion.gesto(juntos);
+      juntos = [];
+    };
+    for (const p of pasos) {
+      if (p !== 'campo') juntos.push(...(p === 'guardar' ? toque(guardar, 700) : p === 'boton' ? toque(boton, 500) : toque(teclas[p], 120)));
+      else {
+        await soltar();
+        await this.sesion.tocarEn(campo.x, campo.y);
+        await this.sesion.hallar('-ios predicate string', TECLADO, { plazo: 8_000, que: 'el teclado en pantalla' });
+        await esperar(400);
+      }
+    }
+    await soltar();
   }
   fuente() {
     return this.sesion.fuente();
