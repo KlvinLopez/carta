@@ -120,9 +120,10 @@ try {
       fases.push(['Ordenando · 1 de 3 listos', await veMesero.tardo(`Mesa 1, Ordenando${nb}·${nb}1${nb}de${nb}3${nb}listos`, uno)]);
       await otros[0].confirmar();
     } else {
+      // El otro agrega antes: desde la segunda ronda sólo se espera a quien ya tiene algo pedido.
+      await otros[1].agregar(platillo);
       await comensal.tocar({ empieza: 'Mi orden' });
       await comensal.tocar({ boton: 'Confirmar mi orden' });
-      await otros[1].agregar(platillo);
     }
     if (ronda > 1 && (await veMesero.tardo('Mesa 1, Ordenando', Date.now(), { plazo: 8000 })) === null) fases.push([`ronda ${ronda}: Ordenando`, null]);
     await veMesero.mirar();

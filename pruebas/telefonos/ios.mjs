@@ -34,6 +34,8 @@ export class Iphone {
       'appium:forceSimulatorSoftwareKeyboardPresence': true,
       'appium:webviewConnectTimeout': 120_000,
       'appium:newCommandTimeout': 600,
+      // Sin que Appium copie el registro entero del iPhone: en tres núcleos, eso solo se come casi uno.
+      'appium:skipLogCapture': true,
       // Sin esperar a que la página se quede quieta: una pantalla en vivo de Carta nunca lo está del todo.
       'appium:waitForIdleTimeout': 0,
       'appium:settings[animationCoolOffTimeout]': 0,
@@ -123,25 +125,20 @@ export class Iphone {
       const teclado = await this.alturaDelTeclado();
       const piso = teclado ?? alto - 90; // la barra de Safari flota sobre la página
       if (y > techo && y < piso - 4) {
-        // Cerca del borde de abajo puede taparlo la barra de la propia página (los botones del panel). Se sube un poco: si se
-        // mueve con la página, queda a la vista; si no se mueve, está fijo ahí y se toca donde está.
-        if (!asomado && teclado === null && y > piso - 110) {
+        // En el panel, la barra de la propia página tapa lo que quede cerca del borde de abajo: se sube un poco. Fuera de él
+        // no: deslizar esconde la barra de Safari y mueve los botones que flotan.
+        if (this.barraAbajo && !asomado && teclado === null && y > piso - 110) {
           asomado = true;
           await this.sesion.arrastrar(ancho / 2, piso - 140, piso - 270);
           await esperar(500);
           continue;
         }
-        const en = Date.now();
-        await this.sesion.tocarEn(r.x + r.width / 2, y);
-        // En una máquina ahogada el simulador se queda tieso un minuto y el toque se pierde. Como haría una persona: si el
-        // teléfono se quedó pasmado y el control sigue donde estaba, se toca otra vez. Se dice, para que no pase por bueno.
-        if (Date.now() - en > 25_000) {
-          console.log(`    (el simulador se quedó tieso ${Math.round((Date.now() - en) / 1000)} s al tocar)`);
-          await esperar(3000);
-          const [sigue] = await this.sesion.todos('-ios predicate string', predicado(que));
-          const ahora = sigue ? await this.sesion.rect(sigue).catch(() => null) : null;
-          if (ahora && Math.abs(ahora.y + ahora.height / 2 - y) < 2) await this.sesion.tocarEn(r.x + r.width / 2, y);
-        }
+        await this.toqueSeguro(que, r.x + r.width / 2, y);
+        return deslices;
+      }
+      // Deslizar no lo mueve: flota sobre la página. Si se ve, se toca donde está.
+      if (deslices >= 2 && antes !== null && Math.abs(antes - y) < 2 && teclado === null && y > techo && y < alto - 34) {
+        await this.toqueSeguro(que, r.x + r.width / 2, y);
         return deslices;
       }
       if (deslices === 8 || (deslices >= 2 && antes !== null && Math.abs(antes - y) < 2)) throw new Error(`No se pudo traer a la vista: ${opciones?.que ?? predicado(que)} (y=${Math.round(y)}, visible de ${techo} a ${Math.round(piso)}).`);
@@ -151,6 +148,21 @@ export class Iphone {
       await this.sesion.arrastrar(ancho / 2, desde, hasta);
       await esperar(500);
     }
+  }
+
+  /**
+   * En una máquina ahogada el simulador se queda tieso un minuto y el toque se pierde. Como haría una persona: si el teléfono
+   * se quedó pasmado y el control sigue donde estaba, se toca otra vez. Se dice, para que no pase por bueno.
+   */
+  async toqueSeguro(que, x, y) {
+    const en = Date.now();
+    await this.sesion.tocarEn(x, y);
+    if (Date.now() - en < 25_000) return;
+    console.log(`    (el simulador se quedó tieso ${Math.round((Date.now() - en) / 1000)} s al tocar)`);
+    await esperar(3000);
+    const [sigue] = await this.sesion.todos('-ios predicate string', predicado(que));
+    const ahora = sigue ? await this.sesion.rect(sigue).catch(() => null) : null;
+    if (ahora && Math.abs(ahora.y + ahora.height / 2 - y) < 2) await this.sesion.tocarEn(x, y);
   }
 
   /** Toca un control del sistema (la barra de Safari, un menú, un permiso) donde está, sin deslizar la página. */

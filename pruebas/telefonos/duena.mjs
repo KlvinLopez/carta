@@ -19,4 +19,5 @@ export async function entrarAlPanel(telefono, frente, { desde = `${frente.panel}
     await telefono.tocar({ boton: 'Terminar de entrar' });
   }
   await telefono.textoEnLaPagina('Guacamole de la casa', { plazo: 60_000 });
+  telefono.barraAbajo = true; // el panel tiene su propia barra abajo, que tapa lo que quede cerca del borde
 }
