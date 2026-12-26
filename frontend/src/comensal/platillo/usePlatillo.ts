@@ -64,11 +64,7 @@ export function usePlatillo({ id, servicio, enMemoria = null }: OpcionesPlatillo
     return () => control.abort();
   }, [id, idValido, servicio, intento]);
 
-  const reintentar = useCallback(() => {
-    // El aviso se va de una vez, para que un reintento automático en camino se cancele antes de pedir otra.
-    setRespuesta((anterior) => (anterior?.tipo === 'fallo' ? null : anterior));
-    setIntento((n) => n + 1);
-  }, []);
+  const reintentar = useCallback(() => setIntento((n) => n + 1), []);
 
   useReintentoSolo({
     fallo: idValido && respuesta?.tipo === 'fallo' && respuesta.pasajero ? respuesta : null,

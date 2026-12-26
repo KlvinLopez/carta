@@ -1,7 +1,7 @@
 // T-4.105: el menú (y el detalle de un platillo) que no llegó por algo pasajero se vuelve a pedir solo, sin esperar un
 // `online` que quizá no llega. Reloj simulado y peticiones contadas. Con `Math.random` en 0.5 el azar no mueve las
 // esperas (8 s exactos); sólo un `Retry-After` se alarga (×1.1).
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,6 +13,7 @@ import type { PlatilloDetalle } from '../platillo/servicioPlatillo';
 import { idDe, vistas } from '../platillo/utilesPrueba';
 import { AZAR_DEL_REINTENTO, REINTENTO_COPIA_MAX_MS, REINTENTO_COPIA_MS, SesionMesa } from '../SesionMesa';
 import { Menu } from './Menu';
+import { useControladorMenu } from './useControladorMenu';
 import { AZAR_DEL_REINTENTO_SOLO, REINTENTO_SOLO_MAX_MS, REINTENTO_SOLO_MS } from './useReintentoSolo';
 import { almacenEnMemoria, analiticaFalsa } from './utilesPrueba';
 
@@ -21,6 +22,9 @@ const avanzar = (ms: number) =>
     await vi.advanceTimersByTimeAsync(ms);
   });
 const asentar = () => avanzar(0);
+// Al desmontar con el foco puesto, jsdom programa un cuadro suyo de 16 ms para soltarlo. Se deja
+// pasar antes de contar temporizadores: los del reintento son de segundos y seguirían ahí.
+const soloLosNuestros = () => avanzar(20);
 
 let enLinea = true;
 let oculta = false;
@@ -344,6 +348,7 @@ describe('AC-04.4: cuándo se pide y cuándo no', () => {
     const espera = await montarMenu({ error: sinRed() });
     await avanzar(3_000);
     espera.vista.unmount();
+    await soloLosNuestros();
     expect(vi.getTimerCount()).toBe(0);
     await vuelveLaRed();
     await avanzar(120_000);
@@ -354,7 +359,33 @@ describe('AC-04.4: cuándo se pide y cuándo no', () => {
     await avanzar(8_000);
     lectura.vista.unmount();
     expect(lectura.sim.senales[1]!.aborted).toBe(true);
+    await soloLosNuestros();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  // @ac AC-04.4
+  it('un 408 con `Retry-After` es de red, pero `online` no se adelanta a la espera que pidió', async () => {
+    const { sim } = await montarMenu({ error: errorSimulado(408, 'TIEMPO_AGOTADO', 'Tarde.', 30) });
+    await avanzar(29_999);
+    await vuelveLaRed();
+    expect(sim.llamadas).toHaveLength(1);
+    await avanzar(3_001); // 30 s y el azar: la lectura que ya estaba programada
+    expect(sim.llamadas).toHaveLength(2);
+  });
+
+  // @ac AC-04.4
+  it('si la entrada se queda sin restaurante a media espera, no se pide nada más', async () => {
+    const sim = crearServicioMenuSimulado({ error: sinRed() });
+    const cola = analiticaFalsa();
+    const almacen = almacenEnMemoria().almacen;
+    const { rerender } = renderHook(({ slug }: { slug: string | null }) => useControladorMenu({ slug, servicio: sim.servicio, analitica: cola.analitica, almacen }), {
+      initialProps: { slug: 'la-ceiba' as string | null },
+    });
+    await asentar();
+    await act(async () => rerender({ slug: null }));
+    await vuelveLaRed();
+    await avanzar(120_000);
+    expect(sim.llamadas).toHaveLength(1);
   });
 
   // @ac AC-04.4
@@ -478,6 +509,7 @@ describe('AC-01.1: el detalle de un platillo, con la misma regla', () => {
     await avanzar(32_999);
     expect(sim.llamadas).toHaveLength(2);
     vista.unmount();
+    await soloLosNuestros();
     expect(vi.getTimerCount()).toBe(0);
   });
 

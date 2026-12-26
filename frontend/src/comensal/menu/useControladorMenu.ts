@@ -109,11 +109,7 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
     cola.registrar('menu_view');
   }, [vistaPendiente, aLaVista, cola]);
 
-  // «Reintentar»: el esqueleto de una vez, para que un reintento automático en camino se cancele antes de pedir otra.
-  const reintentar = useCallback(() => {
-    setEstado({ fase: 'cargando' });
-    setIntento((n) => n + 1);
-  }, []);
+  const reintentar = useCallback(() => setIntento((n) => n + 1), []);
 
   // AC-04.4: con el menú a la vista se vuelve a pedir, en silencio y sin otro `menu_view`. Si cambió algo
   // (un platillo agotado, uno que ya no está) se actualiza el estado conservando búsqueda, filtros y
