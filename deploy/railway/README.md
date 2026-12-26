@@ -620,10 +620,10 @@ Si `sin_comprobar` no es 0, **pídele a cada dueño que abra su panel**: el corr
 Antes de los pasos 1 y 4, deja tu `METRICAS_TOKEN` de staging en una variable de la terminal **sin que se vea**:
 - **Windows (PowerShell):**
   ```powershell
-  $token = [System.Net.NetworkCredential]::new("", (Read-Host "METRICAS_TOKEN de staging" -AsSecureString)).Password
+  $token = (Get-Clipboard -Raw).Trim(); Set-Clipboard " "; "Largo: $($token.Length)"
   ```
 
-  Es una sola línea a propósito: con dos, la segunda se pega como si fuera la contraseña.
+  Pégala y **no pulses Enter todavía**: copia antes la contraseña (de tu gestor, o de Railway si la variable aún no está sellada) y entonces vuelve y pulsa Enter. Toma lo copiado y vacía el portapapeles. Debe decir el largo de tu contraseña (44 si la creaste con el comando de «Antes de empezar»); si dice otro número, repítelo.
 - **Mac / Linux:**
   ```bash
   printf 'METRICAS_TOKEN de staging: '; read -rs TOKEN; echo

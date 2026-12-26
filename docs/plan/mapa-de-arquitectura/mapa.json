@@ -232,7 +232,7 @@
     {
       "id": "respaldo",
       "titulo": "Un respaldo y su restauración",
-      "intro": "El respaldo corre solo: cada hora desde que se cambie su horario en el panel (registro P12) y, hasta entonces, una vez al día. Restaurarlo ya tiene guion y prueba de ida y vuelta; la primera restauración de un respaldo real todavía no se ha hecho.",
+      "intro": "El respaldo corre solo, cada hora, en staging y en producción desde el 25 de diciembre de 2026 (registro B24). Restaurarlo ya tiene guion y prueba de ida y vuelta; la primera restauración de un respaldo real todavía no se ha hecho.",
       "dibujo": "respaldo",
       "pasos": [
         {
@@ -2875,11 +2875,6 @@
         ],
         "viene": [
           {
-            "t": "El respaldo de cada hora: falta cambiar el horario en el panel, primero en staging y después en producción (registro P12).",
-            "estado": "viene",
-            "fuente": "deploy/railway/README.md, paso D («Una vez»); docs/plan/decisiones/registro.json (B24, P12)"
-          },
-          {
             "t": "El ensayo completo en staging, el mismo día que la primera restauración real y después de ella (registro P9). Dirá cuánto se tarda de verdad y qué contesta Railway en cada paso marcado [ensayo].",
             "estado": "viene",
             "fuente": "deploy/README.md §8.14; docs/plan/perf/restauraciones.md §6"
@@ -2892,7 +2887,7 @@
             "fuente": "docs/plan/perf/restauraciones.md §3; docs/plan/decisiones/registro.json (P9)"
           },
           {
-            "t": "Las copias que Railway ofrece dentro de su panel (la del disco y la recuperación a un minuto exacto): no consta que estén encendidas. La diaria del disco la enciende Calvin (registro B24, paso P12).",
+            "t": "Las copias que Railway ofrece dentro de su panel (la del disco y la recuperación a un minuto exacto): no están encendidas. El panel de Railway no le enseñó a Calvin los horarios de la diaria, y no se sube de plan por eso (registro B24).",
             "estado": "doc",
             "fuente": "deploy/README.md §8.13; docs/plan/decisiones/registro.json (B24)"
           }
@@ -2900,8 +2895,8 @@
       },
       "limites": [
         {
-          "t": "RPO: hasta 1 h, 2 h si falló el último, con el horario de cada hora puesto en el panel; hasta entonces, un día. Sin WAL.",
-          "fuente": "docs/plan/05_Operacion.md §4; docs/plan/decisiones/registro.json (P12)"
+          "t": "RPO: hasta 1 h, 2 h si falló el último. En producción, los 28 primeros de cada hora llegaron a R2 entre 8 s y 5 min después de la hora en punto (25 y 26 de diciembre de 2026). Sin WAL.",
+          "fuente": "docs/plan/05_Operacion.md §4; docs/plan/decisiones/registro.json (B24); docs/plan/perf/restauraciones.md §6"
         },
         {
           "t": "RTO: ≤ 2 h, supuesto hasta el ensayo de Calvin en staging. Medida sólo la parte de la máquina: restaurar 171 MB tarda 4.4 s en la misma máquina y 51 s con 100 ms de distancia.",
@@ -2935,7 +2930,7 @@
         },
         {
           "tipo": "metrica",
-          "t": "Cloudflare → R2 → `carta-privado-<entorno>` → `respaldos/<entorno>/`: falta el archivo de la última hora (o el del día, con el horario de antes). Con más de 3 horas [supuesto] sin uno nuevo, la API avisa a Carta (T-4.66); cuando está bien, el log de `api` dice cada hora `respaldos: al día (…)`.",
+          "t": "Cloudflare → R2 → `carta-privado-<entorno>` → `respaldos/<entorno>/`: falta el archivo de la última hora. Con más de 3 horas [supuesto] sin uno nuevo, la API avisa a Carta (T-4.66); cuando está bien, el log de `api` dice cada hora `respaldos: al día (…)`.",
           "fuente": "deploy/railway/README.md, paso D"
         }
       ],
@@ -3720,7 +3715,7 @@
       "dia": 20,
       "tema": "Multi-region",
       "fichas": ["borde", "respaldo"],
-      "t": "Una sola región de origen (Railway) con un borde global delante; la recuperación es un respaldo cifrado fuera del sitio, cada hora (registro P12), sin réplica en otra región. Lo que cambiaría la decisión es un SLA contractual (02 §9)."
+      "t": "Una sola región de origen (Railway) con un borde global delante; la recuperación es un respaldo cifrado fuera del sitio, cada hora (registro B24), sin réplica en otra región. Lo que cambiaría la decisión es un SLA contractual (02 §9)."
     },
     {
       "dia": 21,
