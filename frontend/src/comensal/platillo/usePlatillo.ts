@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { ErrorApi } from '../../compartido/http';
 import { claseDeError, type ClaseError } from '../entrada/errores';
@@ -44,6 +44,24 @@ function loQueDice({ disponible: _, ...platillo }: Visto): string {
   return JSON.stringify(Object.entries(platillo).filter(([, valor]) => valor != null).sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
+/** Cada versión con lo que ya decían las de antes: sus alérgenos y lo que lleva suman, no quitan. */
+function acumular(versiones: Visto[]): Visto[] {
+  const dicho: Visto[] = [];
+  for (const version of versiones) {
+    const antes = dicho.at(-1);
+    dicho.push(
+      antes
+        ? {
+            ...version,
+            alergenos: [...new Set([...antes.alergenos, ...version.alergenos])],
+            que_lleva: sumarLoQueLleva(antes.que_lleva, version.que_lleva),
+          }
+        : version,
+    );
+  }
+  return dicho;
+}
+
 /**
  * El detalle de un platillo. Con el platillo en memoria se pinta de inmediato y el servidor sólo lo
  * completa o lo corrige; sin él (enlace directo) hay un esqueleto. Un 404 es definitivo (nada de
@@ -67,7 +85,9 @@ export function usePlatillo({ id, servicio, enMemoria = null, alLeerElMenu }: Op
   const [respuesta, setRespuesta] = useState<{ tipo: 'detalle'; detalle: PlatilloDetalle } | { tipo: 'no_existe' } | { tipo: 'fallo' } | null>(null);
   /** Por qué falló. Se queda mientras se vuelve a preguntar solo: si no, parpadearía con cada lectura del menú. */
   const [aviso, setAviso] = useState<AvisoDetalle | null>(null);
-  const [dicho, setDicho] = useState<Visto[]>(enMemoria ? [enMemoria] : []);
+  /** Lo que se ha leído de él desde la última respuesta del servidor, tal como llegó. */
+  const [versiones, setVersiones] = useState<Visto[]>(enMemoria ? [enMemoria] : []);
+  const dicho = useMemo(() => acumular(versiones), [versiones]);
   const [huboDetalle, setHuboDetalle] = useState(false);
 
   // Se decide al pintar y no en un efecto: ni un cuadro sin lo que trae el menú.
@@ -83,15 +103,8 @@ export function usePlatillo({ id, servicio, enMemoria = null, alLeerElMenu }: Op
       setIntento((n) => n + 1);
     }
   }
-  if (enMemoria && sinContestar) {
-    const antes = dicho.at(-1);
-    const suma = {
-      ...enMemoria,
-      alergenos: [...new Set([...(antes?.alergenos ?? []), ...enMemoria.alergenos])],
-      que_lleva: sumarLoQueLleva(antes?.que_lleva, enMemoria.que_lleva),
-    };
-    if (!dicho.some((d) => loQueDice(d) === loQueDice(suma))) setDicho([...dicho, suma]);
-  }
+  // Se guarda la versión como llegó y no la suma: así se añade una vez y ningún texto puede hacer que esto se pinte sin fin.
+  if (enMemoria && sinContestar && !versiones.some((v) => loQueDice(v) === delMenu)) setVersiones([...versiones, enMemoria]);
   // Si falló, o si no dicen lo mismo, se vuelve a preguntar con cada lectura del menú, aunque venga igual. Se decide ya con lo que
   // trajo esa lectura: si con ella coinciden, no hay nada que preguntar. Lo que se había dicho se queda mientras tanto.
   const porConfirmar = noCoinciden || respuesta?.tipo === 'fallo';
@@ -109,7 +122,7 @@ export function usePlatillo({ id, servicio, enMemoria = null, alLeerElMenu }: Op
       (detalle) => {
         if (control.signal.aborted) return;
         setRespuesta({ tipo: 'detalle', detalle });
-        setDicho([detalle]);
+        setVersiones([detalle]);
         setHuboDetalle(true);
         setAviso(null);
       },

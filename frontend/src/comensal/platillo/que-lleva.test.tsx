@@ -226,6 +226,25 @@ describe('T-4.82 · con el platillo abierto, un menú viejo no se lleva lo ya di
     await sinRespuesta(m, error, () => expect(renglon()).toBe(dice('almendra, chocolate, soya')));
   });
 
+  // Con el signo a media lista la suma no acababa nunca, y se caía toda la pantalla del comensal.
+  // @ac AC-47.12
+  it.each([
+    ['chiles secos…, chocolate', 'almendra, chocolate, chiles secos'],
+    ['especias de la casa…, chile', 'almendra, chocolate, especias de la casa, chile'],
+    ['chile (varios):, sal', 'almendra, chocolate, chile (varios), sal'],
+    ['chile;, sal', 'almendra, chocolate, chile, sal'],
+  ])('un menú con «%s» se suma una sola vez', async (llega, suma) => {
+    const m = await abierto({ que_lleva: 'almendra, chocolate' });
+    m.cambia(carta({ que_lleva: llega }), 'menu');
+    const soltar = await sinRespuesta(m, null, () => expect(renglon()).toBe(dice(suma)));
+    await m.relee();
+    expect(renglon()).toBe(dice(suma));
+    Object.assign(filaDe(m.detalle.menu), { que_lleva: llega });
+    soltar();
+    await asentar();
+    expect(document.body).toHaveTextContent(NOMBRE);
+  });
+
   // @ac AC-47.12
   it('uno que las trae todas y otras más se lee como lo escribió el restaurante', async () => {
     const m = await abierto({ que_lleva: 'almendra, chocolate' });
