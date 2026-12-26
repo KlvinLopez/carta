@@ -11,12 +11,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorApi } from '../../compartido/http';
 import openapi from '../../mocks/openapi.json';
 import { crearServicioSimulado } from '../../mocks/servicioSimulado';
-import { contradicciones } from '../menu/loEscrito';
+import { contradicciones, preguntasDe } from '../menu/loEscrito';
 import { pararElReloj } from '../menu/utilesPrueba';
 import { AsistenteConServicio } from './Asistente';
 import { aBorrador, aResultado, operaciones, type Borrador } from './borrador';
 import PasoRevision from './PasoRevision';
+import { descripcionPublicada } from './publicada';
 import { TOPES } from './tipos';
+import CASOS from './variantesDePrueba.json';
 
 type Leido = Parameters<typeof aBorrador>[0];
 type PlatilloLeido = Leido['categorias'][number]['platillos'][number];
@@ -119,7 +121,7 @@ describe('T-4.84 · al llegar a la revisión', () => {
     const { u, estado } = montar(leido);
     await u.click(within(fila('Torta')).getByRole('button', { name: /Mariscos/ }));
     expect(alergenos('Torta')).toEqual([]);
-    expect(respuestas(estado.borrador)).toEqual([{ alergeno: 'mariscos', trozo: 'Camarón', categoria: 1, platillo: 7 }]);
+    expect(respuestas(estado.borrador)).toEqual([{ alergeno: 'mariscos', trozo: 'Camarón $65', categoria: 1, platillo: 7 }]);
     const cuerpo = aResultado(estado.borrador);
     expect(cuerpo.categorias[1]!.platillos[7]!.nombre).toBe('Torta');
     // Cambiar otra cosa y salir del campo no la vuelve a marcar.
@@ -153,6 +155,59 @@ describe('T-4.84 · al editar en la revisión', () => {
     await u.type(variante, 'Camarón');
     await u.tab();
     expect(alergenos('Taco 1')).toEqual(['Mariscos']);
+  });
+});
+
+describe('T-4.82 · las variantes se leen como se publican', () => {
+  const primero = (b: Borrador) => b.categorias[0]!.platillos[0]!;
+  const conVariantes = (...variantes: [nombre: string, precio: number][]) =>
+    aBorrador(carta({ descripcion: '', variantes: variantes.map(([nombre, precio]) => ({ nombre, precio })) }));
+  /** Lo que Menú preguntaría de ese platillo ya publicado, tal como lo deja la revisión. */
+  const preguntaMenu = (b: Borrador, publicada: string) => {
+    const { nombre, alergenos_sugeridos: alergenos = [] } = aResultado(b).categorias[0]!.platillos[0]!;
+    const suyas = (respuestas(b) ?? []).map(({ alergeno, trozo }) => ({ alergeno, trozo }));
+    return preguntasDe({ nombre, descripcion: publicada, que_lleva: null, alergenos, etiquetas: [], no_lo_lleva: suyas }).map((x) => x.alergeno);
+  };
+
+  // @ac AC-47.8
+  it.each(CASOS)('el texto que se lee es el que publica el servidor: $publicada', ({ descripcion, variantes, publicada }) => {
+    expect(descripcionPublicada(descripcion, (variantes as [string, number][]).map(([nombre, precio]) => ({ nombre, precio })))).toBe(publicada);
+  });
+
+  // @ac AC-47.8
+  it.each<[variante: string, publicada: string, marcados: string[]]>([
+    ['Sin mayonesa', 'Chica $60 · Sin mayonesa $50', ['huevo']],
+    ['Con leche de almendra', 'Chica $60 · Con leche de almendra $50', ['lacteos', 'frutos_secos']],
+    ['Camarón', 'Chica $60 · Camarón $50', ['mariscos']],
+  ])('«%s»: la revisión marca lo que Menú preguntaría, y Menú ya no pregunta nada', (variante, publicada, marcados) => {
+    const b = conVariantes(['Chica', 60], [variante, 50]);
+    expect([...primero(b).alergenos].sort()).toEqual([...marcados].sort());
+    expect(preguntaMenu(b, publicada)).toEqual([]);
+    // Y lo contestado en la revisión tampoco se vuelve a preguntar.
+    const contestado = operaciones.cambiarAlergenos(b, primero(b).clave, []);
+    expect(primero(contestado).alergenos).toEqual([]);
+    expect(preguntaMenu(contestado, publicada)).toEqual([]);
+  });
+
+  // @ac AC-47.6 AC-47.8
+  it.each(['', 'x', '0', '5', '1250', '1250,50', '99999999,99'])('cambiar un precio («%s») después de contestar no pierde la respuesta', (precio) => {
+    for (const variante of ['Sin mayonesa', 'Con leche de almendra', 'Pan con queso, crema o mantequilla']) {
+      let b = conVariantes(['Chica', 60], [variante, 50], ['Con huevo', 70]);
+      const { clave } = primero(b);
+      expect(primero(b).alergenos.length).toBeGreaterThan(0);
+      b = operaciones.cambiarAlergenos(b, clave, []);
+      const antes = primero(b).noLoLleva;
+      b = operaciones.editarPlatillo(b, clave, { variantes: primero(b).variantes.map((v) => ({ ...v, precio })) });
+      b = operaciones.revisarTodo(operaciones.revisarAlergenos(b, clave));
+      expect(primero(b).alergenos).toEqual([]);
+      expect(primero(b).noLoLleva).toEqual(antes);
+    }
+  });
+
+  // @ac AC-47.8
+  it('lo que no cabrá al publicar también se marca: lo dice la carta', () => {
+    const b = aBorrador(carta({ descripcion: 'a'.repeat(995), variantes: [{ nombre: 'Con camarón', precio: 60 }] }));
+    expect(primero(b).alergenos).toEqual(['mariscos']);
   });
 });
 

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type FormEvent } from 'react';
 
+import { opcionesDe } from '../../compartido/alergenos/opciones';
 import { Boton } from '../../compartido/componentes';
 import { HojaInferior } from '../../compartido/componentes/HojaInferior';
 import { ErrorApi } from '../../compartido/http';
@@ -8,12 +9,13 @@ import { leerPrecio } from '../alta/borrador';
 import { AreaTexto, Campo } from '../alta/Campo';
 import { confirmarPendiente, EditorChips, SIN_PENDIENTE } from '../alta/EditorChips';
 import { AvisosDeAlergenos } from './AvisosDeAlergenos';
+import { nombreGuardado, textoGuardado } from './comoLoGuarda';
 import {
   cambiarAlergenos,
   contradicciones,
   esDelDueno,
+  loDistinto,
   loEscrito,
-  loQueCambio,
   mismasRespuestas,
   quedaElAlergeno,
   quedaLaEtiqueta,
@@ -22,14 +24,17 @@ import {
   revisar,
   siDiceLoMismo,
   sinLugar,
+  type Completo,
+  type Decidido,
   type Marcas,
   type Textos,
 } from './loEscrito';
+import { SIN_SABER } from './loQueSeManda';
 import { noConoceElRenglon } from './marchaAtras';
 import c from './Menu.module.css';
 import alta from '../alta/Alta.module.css';
 import { Miniatura } from './Miniatura';
-import { TOPES_MENU, type CambiosPlatillo, type Categoria, type Platillo, type PlatilloNuevo } from './tipos';
+import { TOPES_MENU, type Categoria, type Platillo } from './tipos';
 import { useBotonesFijos } from './useBotonesFijos';
 import { useToquePegado } from './useToquePegado';
 
@@ -101,8 +106,11 @@ export function EditorPlatillo({
   platillo: Platillo | null;
   categorias: Categoria[];
   categoriaInicial: string | null;
-  /** `abierto` es el platillo como estaba al abrir el editor. */
-  alGuardar: (datos: PlatilloNuevo | CambiosPlatillo, abierto: Platillo | null) => Promise<void>;
+  /**
+   * Lo que enseña la hoja, entero. `abierto` es el platillo como estaba al abrirla, y `decidido`, lo que la persona quitó o puso en las
+   * listas. Si no hay nada que mandar, termina bien sin mandar nada.
+   */
+  alGuardar: (completo: Completo, abierto: Platillo | null, decidido: Decidido) => Promise<void>;
   alSubirFoto: (archivo: Blob, nombre: string) => Promise<void>;
   alQuitarFoto: () => Promise<void>;
   alCerrar: () => void;
@@ -111,8 +119,8 @@ export function EditorPlatillo({
   const idAlergenos = useId();
   const idEtiquetas = useId();
   // El platillo como se abrió. `platillo` cambia al subir o quitar la foto y trae lo que otra persona haya escrito:
-  // comparar contra él mandaría los valores viejos como si fueran un cambio de ésta.
-  const [abierto] = useState(platillo);
+  // comparar contra él mandaría los valores viejos como si fueran un cambio de ésta. Es una copia: así se sabe qué mandó esta hoja.
+  const [abierto] = useState(() => platillo && { ...platillo });
   const [vista, setVista] = useState<'datos' | 'foto' | 'descartar'>('datos');
   const [nombre, setNombre] = useState(platillo?.nombre ?? '');
   const [descripcion, setDescripcion] = useState(platillo?.descripcion ?? '');
@@ -131,6 +139,8 @@ export function EditorPlatillo({
   const [etiquetaEscrita, setEtiquetaEscrita] = useState(SIN_PENDIENTE);
   const [errores, setErrores] = useState<Errores>({});
   const [guardando, setGuardando] = useState(false);
+  /** Lo que ya se mandó desde esta hoja quizá se guardó. */
+  const [enDuda, setEnDuda] = useState(false);
 
   // Los campos no llevan `maxLength`: cortaría sin decirlo lo que se pega, y con ello un alérgeno. Se dice cuánto sobra al
   // dejar el campo o al guardar; desde ahí la cuenta sigue a lo que se borra.
@@ -149,6 +159,24 @@ export function EditorPlatillo({
   function poner(m: Marcas) {
     setMarcas(m);
     setLeido(loEscrito(textos, m));
+  }
+  /**
+   * Lo que la persona quitó o puso en las listas, aunque al final queden como al abrir: al guardar vale por encima de lo que otra
+   * pantalla haya hecho con eso. Lo que marca o quita el panel solo no entra aquí.
+   */
+  const decidido = useRef(new Set<string>());
+  const enListas = (m: Marcas, e: string[]) => ({ alergenos: m.alergenos, etiquetas: e, no_lo_lleva: respuestasPorGuardar(m) });
+  /** `antes`: las marcas justo antes de lo que hizo la persona. `dichas`: lo que dijo que va, también si ya estaba. */
+  function decidir(antes: Marcas, m: Marcas, e: string[] = etiquetas, dichas: string[] = []) {
+    for (const x of [...loDistinto(enListas(antes, etiquetas), enListas(m, e)), ...dichas]) decidido.current.add(x);
+  }
+  const deAlergenos = (claves: string[]) => claves.map((x) => `alergenos ${x}`);
+  const deEtiquetas = (claves: string[]) => claves.map((x) => `etiquetas ${x}`);
+  /** «No lo lleva» o «Es vegano». Si el toque sólo enseñó otras palabras (`siDiceLoMismo`), no decidió nada. */
+  function negar(alergeno: string, responder: (m: Marcas) => Marcas) {
+    const m = siDiceLoMismo(marcas, alergeno, textos, leido, responder);
+    decidir(revisar(marcas, textos), m);
+    poner(m);
   }
   const palabras = (alergeno: string) => queLoNombran(leido, alergeno);
   const choques = contradicciones(marcas.alergenos, etiquetas);
@@ -217,6 +245,7 @@ export function EditorPlatillo({
     const conAlergenos = confirmarPendiente(marcas.alergenos, alergenoEscrito);
     const conEtiquetas = confirmarPendiente(etiquetas, etiquetaEscrita);
     const revisadas = revisar(cambiarAlergenos(marcas, conAlergenos.valores, textos, conAlergenos.escritas), textos);
+    for (const x of [...deAlergenos(conAlergenos.escritas), ...deEtiquetas(conEtiquetas.escritas)]) decidido.current.add(x);
     const estabaALaVista = revisadas.puestas.every((p) => vistas.current.has(p.alergeno));
     const conTeclado = !tocados();
     if (!conTeclado) fijar();
@@ -225,7 +254,7 @@ export function EditorPlatillo({
     setEtiquetas(conEtiquetas.valores);
     setEtiquetaEscrita(conEtiquetas.pendiente);
     const problemas: Errores = {};
-    const limpio = nombre.trim();
+    const limpio = nombreGuardado(nombre);
     if (!limpio) problemas.nombre = 'Escribe el nombre del platillo.';
     const valor = leerPrecio(precio);
     if (valor === null) problemas.precio = 'Escribe un precio válido, por ejemplo 85 o 85,50 (puede ser 0).';
@@ -246,23 +275,22 @@ export function EditorPlatillo({
     if (falta) return setErrores({ general: falta });
     setDetenido(null);
 
-    const completo = {
+    const completo: Completo = {
       nombre: limpio,
-      descripcion: descripcion.trim() || null,
-      que_lleva: revisadas.queLleva?.trim() || null,
+      descripcion: textoGuardado(descripcion) || null,
+      que_lleva: textoGuardado(revisadas.queLleva ?? '') || null,
       precio: valor,
       categoria_id: categoria || null,
       alergenos: revisadas.alergenos,
       etiquetas: conEtiquetas.valores,
       no_lo_lleva: respuestasPorGuardar(revisadas),
     };
-    const datos: PlatilloNuevo | CambiosPlatillo = abierto ? loQueCambio(completo, abierto) : completo;
-    if (abierto && Object.keys(datos).length === 0) return alCerrar();
     setGuardando(true);
     try {
-      await alGuardar(datos, abierto);
+      await alGuardar(completo, abierto, decidido.current);
       alCerrar();
     } catch (error) {
+      if (error instanceof ErrorApi && error.codigo === SIN_SABER) setEnDuda(true);
       setErrores(erroresDeApi(error));
       setConErrores({});
     } finally {
@@ -277,7 +305,9 @@ export function EditorPlatillo({
       titulo={vista === 'descartar' ? '¿Descartar los cambios?' : vista === 'foto' ? 'Foto del platillo' : nuevo ? 'Nuevo platillo' : 'Editar platillo'}
       descripcion={
         vista === 'descartar'
-          ? 'Lo que escribiste no se ha guardado.'
+          ? enDuda
+            ? 'No sabemos si se guardó lo que ya mandaste. Lo que escribiste después no se ha guardado.'
+            : 'Lo que escribiste no se ha guardado.'
           : vista === 'foto'
             ? undefined
             : nuevo
@@ -385,7 +415,11 @@ export function EditorPlatillo({
             etiqueta="Alérgenos"
             valores={marcas.alergenos}
             sugerencias={ALERGENOS_COMUNES}
-            alCambiar={(valores, escritas) => poner(cambiarAlergenos(marcas, valores, textos, escritas))}
+            alCambiar={(valores, escritas = []) => {
+              const m = cambiarAlergenos(marcas, valores, textos, escritas);
+              decidir(marcas, m, etiquetas, deAlergenos(escritas));
+              poner(m);
+            }}
             pendiente={alergenoEscrito}
             alEscribir={setAlergenoEscrito}
             tono="alergeno"
@@ -395,7 +429,10 @@ export function EditorPlatillo({
             etiqueta="Etiquetas"
             valores={etiquetas}
             sugerencias={ETIQUETAS_COMUNES}
-            alCambiar={(valores) => setEtiquetas(valores)}
+            alCambiar={(valores, escritas = []) => {
+              decidir(marcas, marcas, valores, deEtiquetas(escritas));
+              setEtiquetas(valores);
+            }}
             pendiente={etiquetaEscrita}
             alEscribir={setEtiquetaEscrita}
             tono="etiqueta"
@@ -407,15 +444,14 @@ export function EditorPlatillo({
             palabras={palabras}
             pegado={pegado}
             alNoLoLleva={(alergeno) =>
-              poner(
-                siDiceLoMismo(marcas, alergeno, textos, leido, (m) => cambiarAlergenos(m, m.alergenos.filter((a) => a !== alergeno), textos)),
-              )
+              negar(alergeno, (m) => cambiarAlergenos(m, m.alergenos.filter((a) => a !== alergeno), textos))
             }
             alEscoger={(x, lleva) => {
-              if (lleva) setEtiquetas(quedaElAlergeno(etiquetas, x));
-              poner(
-                lleva ? esDelDueno(marcas, x.alergeno) : siDiceLoMismo(marcas, x.alergeno, textos, leido, (m) => quedaLaEtiqueta(m, x.alergeno, textos)),
-              );
+              if (!lleva) return negar(x.alergeno, (m) => quedaLaEtiqueta(m, x.alergeno, textos));
+              const [m, e] = [esDelDueno(marcas, x.alergeno), quedaElAlergeno(etiquetas, x)];
+              decidir(marcas, m, e, deAlergenos(m.alergenos.filter((a) => opcionesDe(a).includes(x.alergeno))));
+              setEtiquetas(e);
+              poner(m);
             }}
             refLista={refAvisos}
           />

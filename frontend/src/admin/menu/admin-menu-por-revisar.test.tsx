@@ -300,3 +300,93 @@ describe('T-4.84 · marcar agotado no se detiene por nada de esto', () => {
     expect(nombres()).toEqual(['Esquites', 'Sopa']);
   });
 });
+
+describe('T-4.82 · si el servidor vuelve a una versión que no conoce «No lo lleva», con la lista abierta', () => {
+  const FRASE = 'Por ahora no podemos guardar esa respuesta: la pregunta se queda aquí. Inténtalo más tarde.';
+  /** Deja de mandar las respuestas y «¿Qué lleva?», y rechaza las claves que no conoce. */
+  function marchaAtras(m: Awaited<ReturnType<typeof montar>>) {
+    for (const p of m.sim.platillos) {
+      delete p.no_lo_lleva;
+      delete p.que_lleva;
+    }
+    const real = m.sim.servicio.cambiarPlatillo.bind(m.sim.servicio);
+    m.sim.servicio.cambiarPlatillo = async (id, c) => {
+      const ajenas = Object.keys(c).filter((k) => ['no_lo_lleva', 'que_lleva'].includes(k));
+      if (ajenas.length > 0) {
+        const errores = ajenas.map((k) => ({ campo: `body.${k}`, mensaje: 'x', tipo: 'extra_forbidden' }));
+        throw new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Revisa los datos.', { errores });
+      }
+      return real(id, c);
+    };
+  }
+
+  // @ac AC-47.9
+  it('«Marcar» se guarda, y lo demás sigue por revisar', async () => {
+    const m = await montar(ESQUITES, SOPA);
+    marchaAtras(m);
+    await m.u.click(boton('Marcar Huevo: Esquites'));
+    await waitFor(() => expect(nombres()).toEqual(['Sopa']));
+    expect(m.sim.platillos[0]!.alergenos).toEqual(['huevo']);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  // @ac AC-47.9
+  it('y si al mismo platillo le queda otra palabra, también sigue', async () => {
+    const m = await montar({ nombre: 'Esquites', descripcion: 'Con mayonesa y queso' });
+    marchaAtras(m);
+    await m.u.click(boton('Marcar Huevo: Esquites'));
+    await waitFor(() => expect(m.sim.platillos[0]!.alergenos).toEqual(['huevo']));
+    expect(await screen.findByRole('button', { name: 'Marcar Lácteos: Esquites' })).toBeInTheDocument();
+    expect(screen.queryByText(CIERRE)).not.toBeInTheDocument();
+  });
+
+  // @ac AC-47.9
+  it('«Marcar» también cuando se llevaría una respuesta de antes', async () => {
+    const m = await montar({ ...ESQUITES, no_lo_lleva: [{ alergeno: 'lacteos', trozo: 'crema' }] });
+    marchaAtras(m);
+    await m.u.click(boton('Marcar Huevo: Esquites'));
+    expect(await screen.findByText(CIERRE)).toBeInTheDocument();
+    expect(m.sim.platillos[0]!.alergenos).toEqual(['huevo']);
+  });
+
+  // @ac AC-47.9 AC-47.10
+  it('«No lo lleva» no se puede guardar: se dice y la fila se queda', async () => {
+    const m = await montar(ESQUITES);
+    marchaAtras(m);
+    await m.u.click(boton('No lo lleva: Huevo, Esquites'));
+    expect(await within(lista()!).findByRole('alert')).toHaveTextContent(FRASE);
+    expect(nombres()).toEqual(['Esquites']);
+    expect(cambios(m)).toEqual([]);
+  });
+
+  // @ac AC-47.11
+  it('«Es vegano» tampoco, y la marca sigue: sin la respuesta quedaría sin marcar y sin decirlo', async () => {
+    const m = await montar({ ...ESQUITES, alergenos: ['huevo'], etiquetas: ['vegano'] });
+    marchaAtras(m);
+    await m.u.click(boton('Es vegano: Esquites'));
+    expect(await within(lista()!).findByRole('alert')).toHaveTextContent(FRASE);
+    expect(m.sim.platillos[0]!.alergenos).toEqual(['huevo']);
+  });
+
+  // @ac AC-47.10
+  it('tocar «Disponible» no dice que ya no queda nada', async () => {
+    const m = await montar(ESQUITES);
+    marchaAtras(m);
+    await m.u.click(screen.getByRole('switch', { name: 'Disponible: Esquites' }));
+    await waitFor(() => expect(m.sim.platillos[0]!.disponible).toBe(false));
+    expect(screen.queryByText(CIERRE)).not.toBeInTheDocument();
+    expect(nombres()).toEqual(['Esquites']);
+  });
+
+  // @ac AC-47.10
+  it('ni volver a leer la categoría cuando no se pudo reordenar', async () => {
+    const m = await montar(ESQUITES, { nombre: 'Agua' });
+    marchaAtras(m);
+    m.sim.fallar('reordenarPlatillos', new ErrorApi(503, 'X', 'Inténtalo de nuevo.'));
+    screen.getByRole('button', { name: 'Reordenar Esquites' }).focus();
+    await m.u.keyboard('{ArrowDown}');
+    expect(await screen.findByText('Inténtalo de nuevo.')).toBeInTheDocument();
+    expect(screen.queryByText(CIERRE)).not.toBeInTheDocument();
+    expect(nombres()).toEqual(['Esquites']);
+  });
+});

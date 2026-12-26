@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 
 import { ErrorApi } from '../../compartido/http';
 import { delPanel, enDuda, envios } from './memoriaDeAjustes';
-import { mensajeDe } from './mensajes';
+import { dijoQueNo, mensajeDe, sinSaber } from './mensajes';
 import { conPlazo, vencio } from './plazo';
 
 /**
@@ -22,11 +22,11 @@ import { conPlazo, vencio } from './plazo';
  */
 export const COMPROBANDO = 'No sabemos si se guardó: lo estamos comprobando.';
 export const SIN_CONFIRMAR = 'No pudimos confirmar el cambio: por ahora sigue lo de antes. Inténtalo de nuevo.';
-export const sinSaber = (boton: string) => `No sabemos si se guardó. Toca «${boton}» otra vez para asegurarte.`;
 
 /** La pantalla que está a la vista, por si la respuesta a un guardado llega cuando quien lo mandó ya se fue. */
 const aLaVista = new Map<string, () => void>();
 export { olvidarLoQueEstaEnDuda } from './memoriaDeAjustes';
+export { sinSaber } from './mensajes';
 
 /** Anota un `PATCH` que sale. `seCruzo`: había otro en camino o salió otro después, y su respuesta puede ser vieja. */
 function anotarEnvio(rid: string) {
@@ -37,10 +37,6 @@ function anotarEnvio(rid: string) {
   cuenta.enCamino += 1;
   return { seCruzo: () => conOtro || cuenta.salidos !== mio, llego: () => void (cuenta.enCamino -= 1) };
 }
-
-/** Un 4xx: el servidor contestó que no. Con 408 o 429, sin red, con un 5xx o con algo ilegible, no se sabe. */
-const dijoQueNo = (error: unknown): error is ErrorApi =>
-  error instanceof ErrorApi && error.estado >= 400 && error.estado < 500 && error.estado !== 408 && error.estado !== 429;
 
 interface Opciones<R, C> {
   rid: string;

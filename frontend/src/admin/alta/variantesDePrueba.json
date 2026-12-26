@@ -1,0 +1,8 @@
+[
+  { "descripcion": "A la plancha", "variantes": [], "publicada": "A la plancha" },
+  { "descripcion": "A la plancha", "variantes": [["Camarón", 65], ["Pollo", 60]], "publicada": "A la plancha\nCamarón $65 · Pollo $60" },
+  { "descripcion": "", "variantes": [["Chica", 60], ["Sin mayonesa", 50]], "publicada": "Chica $60 · Sin mayonesa $50" },
+  { "descripcion": "  Con sal \n", "variantes": [[" Con  leche de almendra ", 60]], "publicada": "Con sal\nCon leche de almendra $60" },
+  { "descripcion": "Pan\u200b dulce", "variantes": [["Con\u00a0crema", 0]], "publicada": "Pan dulce\nCon crema $0" },
+  { "descripcion": "", "variantes": [["Kilo", 1250], ["Medio", 12.5], ["Banquete", 1234567.89], ["Pieza", 7.05]], "publicada": "Kilo $1,250 · Medio $12.50 · Banquete $1,234,567.89 · Pieza $7.05" }
+]

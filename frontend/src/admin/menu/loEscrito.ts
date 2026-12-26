@@ -7,6 +7,8 @@ import { nombreDeClave } from '../../comensal/menu/filtros';
 import type { components } from '../../compartido/api';
 import { normalizarClave } from '../alta/claves';
 import { TOPES } from '../alta/tipos';
+import { nombreGuardado, textoGuardado } from './comoLoGuarda';
+import { conLoVisto } from './marchaAtras';
 import { cosasDe, sinLasCosas, type Cosa } from './renglon';
 import type { CambiosPlatillo, Platillo } from './tipos';
 
@@ -362,15 +364,25 @@ export type Completo = Pick<Platillo, 'nombre' | 'alergenos' | 'etiquetas'> & {
   no_lo_lleva: Respuesta[];
 };
 
+/** Los campos que se guardan enteros. */
+export const CAMPOS = ['nombre', 'descripcion', 'que_lleva', 'precio', 'categoria_id'] as const;
+export type CampoEntero = (typeof CAMPOS)[number];
+
+/** Si el servidor guardaría lo mismo en ese campo. Vacío, nulo y ausente son «no lo dijo». */
+export function quedaIgual(campo: CampoEntero, uno: Platillo[CampoEntero], otro: Platillo[CampoEntero]): boolean {
+  const guardado = (x: Platillo[CampoEntero]) => {
+    if (campo === 'precio') return Number(x);
+    const texto = String(x ?? '');
+    return campo === 'nombre' ? nombreGuardado(texto) : textoGuardado(texto);
+  };
+  return guardado(uno) === guardado(otro);
+}
+
 /** Sólo viajan los campos que cambiaron: un PATCH nunca pisa lo que otro editó mientras tanto. */
 export function loQueCambio(completo: Completo, abierto: Platillo): CambiosPlatillo {
-  const { nombre, descripcion, que_lleva, precio, categoria_id, alergenos, etiquetas, no_lo_lleva } = completo;
+  const { alergenos, etiquetas, no_lo_lleva } = completo;
   return {
-    ...(nombre !== abierto.nombre ? { nombre } : {}),
-    ...(descripcion !== (abierto.descripcion ?? null) ? { descripcion } : {}),
-    ...(que_lleva !== (abierto.que_lleva ?? null) ? { que_lleva } : {}),
-    ...(precio !== Number(abierto.precio) ? { precio } : {}),
-    ...(categoria_id !== (abierto.categoria_id ?? null) ? { categoria_id } : {}),
+    ...Object.fromEntries(CAMPOS.filter((x) => !quedaIgual(x, completo[x], abierto[x])).map((x) => [x, completo[x]])),
     ...(!iguales(alergenos, abierto.alergenos) ? { alergenos } : {}),
     ...(!iguales(etiquetas, abierto.etiquetas) ? { etiquetas } : {}),
     // Un servidor que no las manda tampoco las acepta (la versión anterior, tras una marcha atrás).
@@ -384,16 +396,35 @@ export const seMezcla = (cambios: CambiosPlatillo): boolean =>
     (x) => x !== undefined,
   );
 
-/** `hoy` con lo que esta pantalla puso y sin lo que quitó, comparado con lo que tenía al abrirse. */
-const conMisCambios = (hoy: string[], abierto: string[], mio: string[]): string[] => [
-  ...hoy.filter((x) => mio.includes(x) || !abierto.includes(x)),
-  ...mio.filter((x) => !hoy.includes(x) && !abierto.includes(x)),
-];
+export const LISTAS = ['alergenos', 'etiquetas', 'no_lo_lleva'] as const;
+type EnListas = Pick<CambiosPlatillo, (typeof LISTAS)[number]>;
+
+/**
+ * Lo que esta pantalla decidió, aunque se vea igual que al abrirse: cosas de una lista (`alergenos huevo`), que quitó y volvió a
+ * poner; o `que_lleva`, cuando el de hoy es el que ella mandó.
+ */
+export type Decidido = ReadonlySet<string>;
+
+/** Las cosas de una lista, como se apuntan en `Decidido`. Una respuesta es su alérgeno y su trozo. */
+export const cosasDeLista = (p: EnListas, lista: (typeof LISTAS)[number]): string[] =>
+  (lista === 'no_lo_lleva' ? (p.no_lo_lleva ?? []).map(llave) : (p[lista] ?? [])).map((x) => `${lista} ${x}`);
+
+/** Las cosas que están en uno y en el otro no. */
+export function loDistinto(uno: EnListas, otro: EnListas): string[] {
+  return LISTAS.flatMap((lista) => {
+    const [a, b] = [cosasDeLista(uno, lista), cosasDeLista(otro, lista)];
+    return [...a.filter((x) => !b.includes(x)), ...b.filter((x) => !a.includes(x))];
+  });
+}
+
+/** `hoy` con lo que esta pantalla puso y sin lo que quitó. Lo que no decidió ella se queda como esté hoy. */
+function conMisCambios(hoy: string[], abierto: string[], mio: string[], decidido: Decidido): string[] {
+  const esMio = (x: string) => decidido.has(x) || mio.includes(x) !== abierto.includes(x);
+  return [...hoy.filter((x) => mio.includes(x) || !esMio(x)), ...mio.filter((x) => !hoy.includes(x) && esMio(x))];
+}
 
 const igualQueAlAbrir = (hoy: Publicado, abierto: Publicado): boolean =>
-  hoy.nombre === abierto.nombre &&
-  (hoy.descripcion ?? null) === (abierto.descripcion ?? null) &&
-  (hoy.que_lleva ?? null) === (abierto.que_lleva ?? null) &&
+  (['nombre', 'descripcion', 'que_lleva'] as const).every((campo) => quedaIgual(campo, hoy[campo], abierto[campo])) &&
   iguales(hoy.alergenos, abierto.alergenos) &&
   iguales(hoy.etiquetas, abierto.etiquetas) &&
   mismasRespuestas(hoy.no_lo_lleva ?? [], abierto.no_lo_lleva ?? []);
@@ -406,31 +437,27 @@ const igualQueAlAbrir = (hoy: Publicado, abierto: Publicado): boolean =>
  * respuesta (un «No lo lleva» vale por el texto que se vio), o que se contradice con una etiqueta. También si las dos pantallas
  * cambiaron «¿Qué lleva?»: el cacahuate que la otra añadió se perdería sin que nadie lo viera.
  */
-export function sobreLoDeHoy(cambios: CambiosPlatillo, abierto: Publicado, deHoy: Publicado): CambiosPlatillo | null {
-  // Tras una marcha atrás el servidor ya no las manda: valen las que se vieron.
-  const hoy = {
-    ...deHoy,
-    no_lo_lleva: deHoy.no_lo_lleva ?? abierto.no_lo_lleva,
-    que_lleva: deHoy.que_lleva === undefined ? abierto.que_lleva : deHoy.que_lleva,
-  };
+export function sobreLoDeHoy(
+  cambios: CambiosPlatillo,
+  abierto: Publicado,
+  deHoy: Publicado,
+  decidido: Decidido = new Set(),
+): CambiosPlatillo | null {
+  const hoy = conLoVisto(deHoy, abierto);
   if (igualQueAlAbrir(hoy, abierto)) return cambios;
   const queLleva = cambios.que_lleva === undefined ? hoy.que_lleva : cambios.que_lleva;
-  const loCambioLaOtra = (hoy.que_lleva ?? null) !== (abierto.que_lleva ?? null);
-  if (loCambioLaOtra && (queLleva ?? null) !== (hoy.que_lleva ?? null)) return null;
-  const respuestas = (lista: Respuesta[] | null | undefined) => porLlave(lista ?? []);
-  const todas = new Map([...respuestas(hoy.no_lo_lleva), ...respuestas(cambios.no_lo_lleva)]);
-  const claves = (lista: Respuesta[] | null | undefined) => [...respuestas(lista).keys()];
+  const loCambioLaOtra = !decidido.has('que_lleva') && !quedaIgual('que_lleva', hoy.que_lleva, abierto.que_lleva);
+  if (loCambioLaOtra && !quedaIgual('que_lleva', queLleva, hoy.que_lleva)) return null;
+  const juntas = (lista: (typeof LISTAS)[number]) =>
+    conMisCambios(cosasDeLista(hoy, lista), cosasDeLista(abierto, lista), cosasDeLista(cambios, lista), decidido).map((x) =>
+      x.slice(lista.length + 1),
+    );
+  const respuestas = new Map([...porLlave(hoy.no_lo_lleva ?? []), ...porLlave(cambios.no_lo_lleva ?? [])]);
   const juntos: CambiosPlatillo = {
     ...cambios,
-    ...(cambios.alergenos ? { alergenos: conMisCambios(hoy.alergenos, abierto.alergenos, cambios.alergenos) } : {}),
-    ...(cambios.etiquetas ? { etiquetas: conMisCambios(hoy.etiquetas, abierto.etiquetas, cambios.etiquetas) } : {}),
-    ...(cambios.no_lo_lleva
-      ? {
-          no_lo_lleva: conMisCambios(claves(hoy.no_lo_lleva), claves(abierto.no_lo_lleva), claves(cambios.no_lo_lleva)).map(
-            (k) => todas.get(k)!,
-          ),
-        }
-      : {}),
+    ...(cambios.alergenos ? { alergenos: juntas('alergenos') } : {}),
+    ...(cambios.etiquetas ? { etiquetas: juntas('etiquetas') } : {}),
+    ...(cambios.no_lo_lleva ? { no_lo_lleva: juntas('no_lo_lleva').map((k) => respuestas.get(k)!) } : {}),
   };
   const textos = [juntos.nombre ?? hoy.nombre, juntos.descripcion === undefined ? hoy.descripcion : juntos.descripcion];
   const alergenos = juntos.alergenos ?? hoy.alergenos;

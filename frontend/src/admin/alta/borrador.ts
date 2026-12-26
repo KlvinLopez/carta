@@ -11,6 +11,7 @@ import {
   type Textos,
 } from '../menu/loEscrito';
 import { normalizarClave } from './claves';
+import { descripcionPublicada } from './publicada';
 import { TOPES, type Confianza, type Resultado } from './tipos';
 
 /**
@@ -117,11 +118,16 @@ export function normalizarLista(claves: string[]): { claves: string[]; recortada
   };
 }
 
-/** Lo que publica cada platillo: al confirmar, las variantes se escriben en su descripción. */
+/**
+ * Lo que publica cada platillo, tal como lo leerá Menú: «Sin mayonesa $50» no dice lo mismo que «Sin mayonesa», y la revisión no
+ * puede callar lo que Menú preguntará después (AC-47.8).
+ */
 const textosDe = (p: Pick<PlatilloBorrador, 'nombre' | 'descripcion' | 'variantes'>): Textos => [
   p.nombre,
-  p.descripcion,
-  ...p.variantes.map((v) => v.nombre),
+  descripcionPublicada(
+    p.descripcion,
+    p.variantes.map((v) => ({ nombre: v.nombre, precio: leerPrecio(v.precio) })),
+  ),
 ];
 
 export function aBorrador(resultado: ResultadoLeido): Borrador {

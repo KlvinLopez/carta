@@ -64,3 +64,9 @@ export function noSeAplico(error: unknown): boolean {
     (error.estado === 0 || error.estado === 503 || error.estado === 408 || error.estado === 429)
   );
 }
+
+/** Un 4xx: el servidor contestó que no. Con 408 o 429, sin red, con un 5xx o con algo ilegible, no se sabe. */
+export const dijoQueNo = (error: unknown): error is ErrorApi =>
+  error instanceof ErrorApi && error.estado >= 400 && error.estado < 500 && error.estado !== 408 && error.estado !== 429;
+
+export const sinSaber = (boton: string) => `No sabemos si se guardó. Toca «${boton}» otra vez para asegurarte.`;

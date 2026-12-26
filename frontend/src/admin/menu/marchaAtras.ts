@@ -1,4 +1,20 @@
 import { ErrorApi } from '../../compartido/http';
+import type { Platillo } from './tipos';
+
+/**
+ * `nuevo` viene de un servidor que quizá ya no manda lo que no conoce: ahí vale lo que se vio. Que falte no quiere decir que ya no
+ * haya nada por revisar.
+ */
+export function conLoVisto<T extends Pick<Platillo, 'no_lo_lleva' | 'que_lleva'>>(
+  nuevo: T,
+  visto: Pick<Platillo, 'no_lo_lleva' | 'que_lleva'> | undefined,
+): T {
+  return {
+    ...nuevo,
+    no_lo_lleva: nuevo.no_lo_lleva ?? visto?.no_lo_lleva,
+    que_lleva: nuevo.que_lleva === undefined ? visto?.que_lleva : nuevo.que_lleva,
+  };
+}
 
 /**
  * El servidor rechaza la clave entera y nada más: es de una versión anterior a la Spec 009 (`test_marcha_atras_no_lo_lleva.py` se

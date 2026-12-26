@@ -266,16 +266,17 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
           platillo={enEdicion}
           categorias={categorias}
           categoriaInicial={editando.categoria}
-          alGuardar={async (datos, abierto) => {
-            await menu.guardar(editando.id, datos, abierto);
-          }}
+          alGuardar={(completo, abierto, decidido) => menu.guardar(editando.id, completo, abierto, decidido)}
           alSubirFoto={async (archivo, nombre) => {
             if (editando.id) await menu.subirFoto(editando.id, archivo, nombre);
           }}
           alQuitarFoto={async () => {
             if (editando.id) await menu.quitarFoto(editando.id);
           }}
-          alCerrar={() => setEditando(null)}
+          alCerrar={() => {
+            setEditando(null);
+            void menu.alCerrarLaHoja(editando.id);
+          }}
         />
       )}
       {platilloABaja && (

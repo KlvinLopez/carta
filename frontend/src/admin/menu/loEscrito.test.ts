@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EXCEPCIONES, PALABRAS } from '../../compartido/alergenos/lista';
 import openapi from '../../mocks/openapi.json';
 import { platilloDe } from '../../mocks/servicioMenuSimulado';
+import { nombreGuardado, textoGuardado } from './comoLoGuarda';
 import {
   cambiarAlergenos,
   cambiosPorRespuesta,
@@ -19,6 +20,7 @@ import {
   porQueChoca,
   preguntasDe,
   quedaElAlergeno,
+  quedaIgual,
   quedaLaEtiqueta,
   respuestasPorGuardar,
   revisar,
@@ -31,6 +33,7 @@ import {
   type Marcas,
   type Respuesta,
 } from './loEscrito';
+import TEXTOS from './textosDePrueba.json';
 
 const marcas = (parche: Partial<Marcas> = {}): Marcas => ({ alergenos: [], puestas: [], noLoLleva: [], ...parche });
 /** Lo que se preguntaría en un platillo publicado con ese texto. */
@@ -764,5 +767,26 @@ describe('T-4.82 · guardar el renglón', () => {
     const loEscribio = publicado({ ...base, que_lleva: 'crema' });
     const digoQueNo = { alergenos: [], no_lo_lleva: no('lacteos', 'crema') };
     expect(sobreLoDeHoy(digoQueNo, base, loEscribio)).toBeNull();
+  });
+});
+
+describe('T-4.82 · el panel compara los textos como los guarda el servidor', () => {
+  // @ac AC-47.15
+  it.each(TEXTOS)('$escrito', ({ escrito, nombre, texto }) => {
+    expect(textoGuardado(escrito)).toBe(texto);
+    expect(textoGuardado(texto)).toBe(texto);
+    if (nombre !== null) expect(nombreGuardado(escrito)).toBe(nombre);
+    expect(quedaIgual('que_lleva', escrito, texto)).toBe(true);
+  });
+
+  // @ac AC-47.15
+  it('vacío, nulo y ausente son lo mismo, y el precio se compara como número', () => {
+    expect(quedaIgual('que_lleva', null, undefined)).toBe(true);
+    expect(quedaIgual('descripcion', '\u200b', null)).toBe(true);
+    expect(quedaIgual('nombre', 'Mole  negro', 'Mole negro')).toBe(true);
+    // En la descripción, los espacios de en medio son de quien escribe.
+    expect(quedaIgual('descripcion', 'Mole  negro', 'Mole negro')).toBe(false);
+    expect(quedaIgual('precio', '120.00' as unknown as number, 120)).toBe(true);
+    expect(quedaIgual('precio', 120, 120.5)).toBe(false);
   });
 });
