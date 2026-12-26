@@ -729,18 +729,26 @@ async def test_lo_que_lleva_viaja_en_el_menu_y_en_el_detalle_como_se_escribio(
     categoria: CategoriaMenu,
     fabrica_platillo: Fabrica,
 ) -> None:
-    """En el menú, y no aparte: así el teléfono lo tiene sin red. Sin el dato va nulo, nunca vacío."""
+    """En el menú, y no aparte: así el teléfono lo tiene sin red. Sin el dato va nulo, nunca vacío. Un
+    agotado, y uno sin ningún alérgeno marcado, también lo traen: quien es alérgico los lee igual."""
     escrito = "almendra, cacahuate, ajonjolí, chocolate"
     await fabrica_platillo(restaurante, categoria, nombre="Mole", orden=1, que_lleva=escrito)
     await fabrica_platillo(restaurante, categoria, nombre="Limonada", orden=2)
+    await fabrica_platillo(
+        restaurante, categoria, nombre="Pipián", orden=3, que_lleva="ajonjolí", disponible=False
+    )
     [seccion] = (await _menu(cliente, restaurante)).json()["categorias"]
-    assert [(p["nombre"], p["que_lleva"]) for p in seccion["platillos"]] == [
-        ("Mole", escrito),
-        ("Limonada", None),
+    assert [(p["nombre"], p["disponible"], p["que_lleva"]) for p in seccion["platillos"]] == [
+        ("Mole", True, escrito),
+        ("Limonada", True, None),
+        ("Pipián", False, "ajonjolí"),
     ]
+    assert [p["alergenos"] for p in seccion["platillos"]] == [[], [], []]
     for platillo in seccion["platillos"]:
         detalle = (await cliente.get(f"{P}/platillos/{platillo['id']}")).json()
-        assert detalle["que_lleva"] == platillo["que_lleva"]
+        # Lo mismo en los dos, campo por campo: con el platillo abierto, el teléfono vuelve a preguntar
+        # mientras no coincidan (`usePlatillo.ts`), y una diferencia de forma lo haría preguntar siempre.
+        assert detalle == {**platillo, "categoria_nombre": seccion["nombre"]}
 
 
 @pytest.mark.ac("AC-47.12")

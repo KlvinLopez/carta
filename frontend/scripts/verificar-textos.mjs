@@ -597,7 +597,7 @@ async function main() {
     await admin('PATCH', `/platillos/${conCinco.id}`, { disponible: false });
     await comensal.goto(`${origen}/m/${mesa.codigo}/platillo/${conCinco.id}`);
     await comensal.getByText('Hoy no se puede pedir este platillo.').waitFor({ timeout: 60_000 }); // el menú guardado dura 30 s
-    const vacio = await comensal.evaluate(() => {
+    const medirElPie = () => comensal.evaluate(() => {
       const zona = document.getElementById('por-preguntar');
       const pie = zona.closest('[data-vacio="si"]');
       if (!pie) return 'el pie no está vacío';
@@ -605,6 +605,9 @@ async function main() {
       const seOye = zona.getAttribute('aria-live') === 'polite' && zona.checkVisibility({ visibilityProperty: true }) && !zona.closest('[aria-hidden="true"]');
       return [width * height > 0 && `mide ${width} × ${height}`, getComputedStyle(pie).boxShadow !== 'none' && 'deja una sombra', !seOye && 'la zona no se oye'].filter(Boolean).join('; ');
     });
+    // Con movimiento reducido el relleno y la sombra se van 1 ms después de que el pie se vacía: se mide hasta que asienta.
+    let vacio = '';
+    await esperarA(async () => (vacio = await medirElPie()) === '', { plazo: 2000, paso: 50 });
     // @ac AC-47.3
     comprobar('un agotado sin nada que preguntar no deja un pie vacío a la vista, y la zona que lo anunciaría está', vacio === '', vacio);
     await admin('PATCH', `/platillos/${conCinco.id}`, { disponible: true });

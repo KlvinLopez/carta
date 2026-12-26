@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from tests.bd_pruebas import RAIZ, alembic, base_desechable
-from tests.integration.test_marcha_atras_no_lo_lleva import CARTA, PLATILLO, preguntar
+from tests.integration.test_marcha_atras_no_lo_lleva import PLATILLO, preguntar
 from tests.rollback_pruebas import V020, codigo_de, insertar, servidor
 
 ESCRITO = "almendra, cacahuate, ajonjolí, chocolate"
@@ -120,4 +120,3 @@ def test_un_servidor_de_antes_rechaza_cada_campo_nuevo_por_su_nombre(tmp_path: P
     assert contestado[2][0] != 422
     panel = (RAIZ / "frontend/src/admin/menu/marchaAtras.ts").read_text(encoding="utf-8")
     assert "'body.que_lleva'" in panel
-    assert CARTA["categorias"]  # la importación no manda el renglón: es de T-4.85

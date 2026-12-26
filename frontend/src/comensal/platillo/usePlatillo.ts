@@ -36,9 +36,12 @@ export interface OpcionesPlatillo {
   alLeerElMenu?: (oyente: () => void) => () => void;
 }
 
-/** Lo que dice un platillo, para comparar el del menú con el del detalle. Sin `disponible`: ése siempre sale del menú. */
+/**
+ * Lo que dice un platillo, para comparar el del menú con el del detalle. Sin `disponible`, que siempre sale del menú, y un dato
+ * que falta es lo mismo que uno nulo: la copia que guardó la versión anterior no trae los nuevos.
+ */
 function loQueDice({ disponible: _, ...platillo }: Visto): string {
-  return JSON.stringify(Object.entries(platillo).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return JSON.stringify(Object.entries(platillo).filter(([, valor]) => valor != null).sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 /**
@@ -50,8 +53,12 @@ function loQueDice({ disponible: _, ...platillo }: Visto): string {
  * Con el platillo abierto el menú se vuelve a leer (AC-04.4). Si trae de este platillo algo que el detalle no decía, se
  * pinta y se le pregunta otra vez al servidor. **Mientras no conteste, lo que trae el menú suma y no quita**: cada worker
  * guarda el menú hasta 30 s, así que después de uno nuevo puede llegar uno viejo, y quitaría de la pantalla un alérgeno
- * que ya se había dicho (T-4.91), o algo de lo que lleva (T-4.82). Sólo la respuesta del servidor quita algo. Una etiqueta que tranquiliza («Sin gluten») va
- * al revés: sale sólo si la traen todas las versiones dichas, y la que se añade espera a que el servidor la confirme.
+ * que ya se había dicho (T-4.91), o algo de lo que lleva (T-4.82). Sólo la respuesta del servidor quita algo. Una etiqueta que
+ * tranquiliza («Sin gluten») va al revés: sale sólo si la traen todas las versiones dichas, y la que se añade espera a que el
+ * servidor la confirme.
+ *
+ * **Mientras el menú y el servidor no digan lo mismo se vuelve a preguntar con cada lectura del menú**, aunque venga igual: el
+ * restaurante pudo quitar algo y volverlo a poner, y el menú que llega entonces no se distingue del que ya estaba.
  */
 export function usePlatillo({ id, servicio, enMemoria = null, alLeerElMenu }: OpcionesPlatillo): { estado: EstadoPlatillo; reintentar: () => void } {
   const idValido = ID_PLATILLO.test(id);
@@ -65,22 +72,33 @@ export function usePlatillo({ id, servicio, enMemoria = null, alLeerElMenu }: Op
 
   // Se decide al pintar y no en un efecto: ni un cuadro sin lo que trae el menú.
   const delMenu = enMemoria && loQueDice(enMemoria);
+  const noCoinciden = respuesta?.tipo === 'detalle' && delMenu !== null && delMenu !== loQueDice(respuesta.detalle);
+  const sinContestar = respuesta === null || respuesta.tipo === 'fallo';
   const [vista, setVista] = useState(delMenu);
   if (delMenu !== vista) {
     setVista(delMenu);
-    const yaLoDecia = respuesta?.tipo === 'detalle' && (delMenu === null || delMenu === loQueDice(respuesta.detalle));
-    if (respuesta?.tipo !== 'no_existe' && !yaLoDecia) {
-      const antes = dicho.at(-1);
-      const suma = enMemoria && {
-        ...enMemoria,
-        alergenos: [...new Set([...(antes?.alergenos ?? []), ...enMemoria.alergenos])],
-        que_lleva: sumarLoQueLleva(antes?.que_lleva, enMemoria.que_lleva),
-      };
-      if (suma && !dicho.some((d) => loQueDice(d) === loQueDice(suma))) setDicho([...dicho, suma]);
+    if (noCoinciden || sinContestar) {
       setRespuesta(null);
       setAviso(null);
       setIntento((n) => n + 1);
     }
+  }
+  if (enMemoria && sinContestar) {
+    const antes = dicho.at(-1);
+    const suma = {
+      ...enMemoria,
+      alergenos: [...new Set([...(antes?.alergenos ?? []), ...enMemoria.alergenos])],
+      que_lleva: sumarLoQueLleva(antes?.que_lleva, enMemoria.que_lleva),
+    };
+    if (!dicho.some((d) => loQueDice(d) === loQueDice(suma))) setDicho([...dicho, suma]);
+  }
+  // Si falló, o si no dicen lo mismo, se vuelve a preguntar con cada lectura del menú, aunque venga igual. Se decide ya con lo que
+  // trajo esa lectura: si con ella coinciden, no hay nada que preguntar. Lo que se había dicho se queda mientras tanto.
+  const porConfirmar = noCoinciden || respuesta?.tipo === 'fallo';
+  const [lecturas, setLecturas] = useState({ hubo: 0, atendidas: 0 });
+  if (lecturas.hubo !== lecturas.atendidas) {
+    setLecturas({ ...lecturas, atendidas: lecturas.hubo });
+    if (porConfirmar) setIntento((n) => n + 1);
   }
 
   useEffect(() => {
@@ -110,9 +128,10 @@ export function usePlatillo({ id, servicio, enMemoria = null, alLeerElMenu }: Op
     setIntento((n) => n + 1);
   }, []);
 
-  // Si falló, se vuelve a preguntar con cada lectura del menú, aunque venga igual, hasta que conteste.
-  const fallo = respuesta?.tipo === 'fallo';
-  useEffect(() => (fallo ? alLeerElMenu?.(() => setIntento((n) => n + 1)) : undefined), [fallo, alLeerElMenu]);
+  useEffect(
+    () => (porConfirmar ? alLeerElMenu?.(() => setLecturas((x) => ({ ...x, hubo: x.hubo + 1 }))) : undefined),
+    [porConfirmar, alLeerElMenu],
+  );
 
   // «Lo intentamos de nuevo en cuanto vuelva» tiene que ser cierto.
   const sinRed = aviso?.clase === 'sin_conexion';

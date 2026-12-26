@@ -75,6 +75,18 @@ describe('T-4.82 · el renglón en el detalle', () => {
     expect(renglon()).toBe(`Algo de lo que lleva: ${dice}. No es todo.`);
   });
 
+  // Quien es alérgico también lee lo que hoy no hay, y sin nada marcado es cuando más falta hace.
+  // @ac AC-47.12
+  it.each<[string, Partial<PlatilloPublico>, string]>([
+    ['agotado', { disponible: false }, 'Agotado hoy'],
+    ['sin ningún alérgeno marcado', { alergenos: [] }, 'El restaurante no declaró alérgenos en este platillo.'],
+    ['agotado y sin marcas', { disponible: false, alergenos: [] }, 'Agotado hoy'],
+  ])('%s, también lo dice', async (_, cambios, seVe) => {
+    await ver(carta({ ...cambios, que_lleva: DEL_MOLE }));
+    expect(within(capa()).getByText(seVe)).toBeInTheDocument();
+    expect(renglon()).toBe(`Algo de lo que lleva: ${DEL_MOLE}. No es todo.`);
+  });
+
   // @ac AC-47.14
   it.each<[string, Partial<PlatilloPublico>]>([
     ['nulo', { que_lleva: null }],
@@ -151,9 +163,9 @@ describe('T-4.82 · lo que dice ahí se pregunta, si no está marcado', () => {
 });
 
 describe('T-4.82 · con el platillo abierto, un menú viejo no se lleva lo ya dicho', () => {
-  async function abierto(antes: Partial<PlatilloPublico>, filtros?: Filtros) {
+  async function abierto(antes: Partial<PlatilloPublico>, filtros?: Filtros, enElServidor = antes) {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const m = await ver(carta(antes), filtros, carta(antes));
+    const m = await ver(carta(antes), filtros, carta(enElServidor));
     return {
       ...m,
       cambia(menu: MenuPublico, solo?: 'menu') {
@@ -237,5 +249,66 @@ describe('T-4.82 · con el platillo abierto, un menú viejo no se lleva lo ya di
     soltar();
     await asentar();
     expect(renglon()).toBe(dice('almendra'));
+  });
+
+  // El dueño quitó «cacahuate», el servidor ya lo dijo y el menú todavía no. Lo vuelve a poner: el menú que llega es igual al último.
+  describe('mientras el menú y el servidor no digan lo mismo', () => {
+    const SIN = { descripcion: 'Con pollo', alergenos: [], que_lleva: 'almendra' };
+    async function distintos(filtros?: Filtros) {
+      const m = await abierto({ ...SIN, que_lleva: 'almendra, cacahuate' }, filtros, SIN);
+      expect(renglon()).toBe(dice('almendra'));
+      return m;
+    }
+
+    // @ac AC-47.12
+    it('se pregunta con cada lectura del menú, aunque venga igual, y se deja de preguntar cuando coinciden', async () => {
+      const { detalle, relee } = await distintos();
+      await relee();
+      expect(detalle.llamadas).toHaveLength(2);
+      expect(renglon()).toBe(dice('almendra'));
+      Object.assign(filaDe(detalle.menu), { que_lleva: 'almendra, cacahuate' });
+      await relee();
+      expect(renglon()).toBe(dice('almendra, cacahuate'));
+      expect(detalle.llamadas).toHaveLength(3);
+      await relee();
+      await relee();
+      expect(detalle.llamadas).toHaveLength(3);
+    });
+
+    // @ac AC-47.12
+    it('mientras contesta se queda lo que dijo el servidor, sin parpadear', async () => {
+      const { detalle, relee } = await distintos();
+      const titulo = within(capa()).getByRole('heading', { level: 1 });
+      const soltar = detalle.retener();
+      await relee();
+      expect(detalle.llamadas).toHaveLength(2);
+      expect(renglon()).toBe(dice('almendra'));
+      expect(within(capa()).getByRole('heading', { level: 1 })).toBe(titulo);
+      soltar();
+      await asentar();
+      expect(renglon()).toBe(dice('almendra'));
+    });
+
+    // Nadie confirma que ya no lo lleve: se dice.
+    // @ac AC-47.3 AC-47.12
+    it('si esta vez no contesta, lo que trae el menú se suma', async () => {
+      const { detalle, relee } = await distintos(con('cacahuate'));
+      expect(losDice()).toEqual([]);
+      detalle.fallarUnaVez(errorSimulado(500, 'ERROR_INTERNO'));
+      await relee();
+      expect(renglon()).toBe(dice('almendra, cacahuate'));
+      expect(losDice()).toEqual(['Dice "cacahuate": pregunta']);
+      await relee();
+      expect(renglon()).toBe(dice('almendra'));
+    });
+
+    // @ac AC-47.12
+    it('si ya no existe, se dice aunque el menú todavía lo traiga', async () => {
+      const { detalle, relee } = await distintos();
+      detalle.fallarUnaVez(errorSimulado(404, 'RECURSO_NO_ENCONTRADO'));
+      await relee();
+      expect(await screen.findByText(/ya no está/i)).toBeInTheDocument();
+      expect(renglon()).toBeNull();
+    });
   });
 });

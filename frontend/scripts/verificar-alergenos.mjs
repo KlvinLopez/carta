@@ -30,7 +30,7 @@ if (capturas) mkdirSync(capturas, { recursive: true });
 const fallos = [];
 let comprobaciones = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 58;
+const PASOS = 60;
 function comprobar(nombre, condicion, detalle = '') {
   comprobaciones += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -342,10 +342,26 @@ async function main() {
     await hoja.getByRole('textbox', { name: 'Nombre' }).fill('Mole de la casa');
     await precio.fill('385');
     await enTodosLosTamanos('el editor con «¿Qué lleva?» vacío', '[role="dialog"]', 'que-lleva-vacio', rotulo);
+    // Lo pegado entra entero: con `maxLength` el navegador lo cortaba en 300 sin decirlo, y con ello el cacahuate del final.
+    const receta = `${'chile ancho '.repeat(31)}cacahuate tostado, almendra y ajo`;
+    await queLleva.focus();
+    await pagina.keyboard.insertText(receta);
+    await precio.focus();
+    const sobran = `Máximo 300 letras: sobran ${receta.length - 300}.`;
+    // @ac AC-47.15
+    comprobar('lo que se pega de más no se corta, y dice cuánto sobra', (await queLleva.inputValue()) === receta && (await hoja.getByText(sobran, { exact: true }).isVisible()), `${(await queLleva.inputValue()).length} de ${receta.length} letras`);
     await queLleva.fill('almendra, soya');
     await precio.focus();
     // @ac AC-47.15 AC-47.5
     comprobar('lo escrito en «¿Qué lleva?» se marca y dice por qué', /Marcamos Nueces y frutos secos porque escribiste "almendra"/.test(await avisos.innerText()) && /Marcamos Soya porque escribiste "soya"/.test(await avisos.innerText()), await avisos.innerText());
+    // En un iPhone tocar un botón puede no sacar el cursor del campo: el toque no contesta por la palabra que no se había enseñado.
+    await queLleva.focus();
+    await pagina.keyboard.press('End');
+    await pagina.keyboard.insertText(', tofu');
+    await esperar(RATO_MS);
+    await avisos.getByRole('button', { name: 'No lo lleva: Soya' }).tap();
+    // @ac AC-47.6 AC-47.20
+    comprobar('«No lo lleva» no contesta por una palabra que se acaba de escribir: primero la enseña', (await queLleva.inputValue()) === 'almendra, soya, tofu' && /Marcamos Soya porque escribiste "soya" y "tofu"/.test(await avisos.innerText()), `${await queLleva.inputValue()} · ${await avisos.innerText()}`);
     await esperar(RATO_MS);
     await avisos.getByRole('button', { name: 'No lo lleva: Soya' }).tap();
     // @ac AC-47.6
@@ -354,14 +370,11 @@ async function main() {
     await esperar(RATO_MS);
     await guardar.scrollIntoViewIfNeeded();
     await guardar.tap();
-    if (await hoja.waitFor({ state: 'detached', timeout: 1500 }).then(() => false, () => true)) {
-      await esperar(RATO_MS); // la primera vez pudo enseñar una marca que había quedado fuera de la vista
-      await guardar.tap();
-    }
-    await hoja.waitFor({ state: 'detached' });
+    // Un solo toque: la marca y su aviso ya estaban a la vista.
+    await hoja.waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {});
     const deLaCasa = guardado('Mole de la casa');
-    // @ac AC-47.15 AC-47.6
-    comprobar('y así se guarda', JSON.stringify([deLaCasa?.lleva, deLaCasa?.alergenos, deLaCasa?.no]) === '["almendra",["frutos_secos"],[]]', JSON.stringify(deLaCasa));
+    // @ac AC-47.15 AC-47.6 AC-47.20
+    comprobar('y así se guarda, con el primer toque', JSON.stringify([deLaCasa?.lleva, deLaCasa?.alergenos, deLaCasa?.no]) === '["almendra",["frutos_secos"],[]]', JSON.stringify(deLaCasa));
 
     console.log('5. La revisión del PDF');
     // El borrador es el de la semilla (el PDF de prueba, leído) más una torta con sus rellenos.
