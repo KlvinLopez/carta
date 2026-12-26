@@ -6,7 +6,7 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { FUENTE_CERRADA, FUENTE_CONECTANDO, motivosDeFin, type FuenteEventos } from '../../compartido/eventos/canal';
 import { crearCliente, ErrorApi, ESTADO_SIN_RED } from '../../compartido/http';
@@ -14,6 +14,7 @@ import { crearFetchPedidos, PERMISOS_DUENO, type OpcionesPedidosSimulado } from 
 import { crearServicioOpSimulado, idComanda, idLlamada, idMesa, type OpSimulado } from '../../mocks/servicioOpSimulado';
 import { FuenteSimulada } from '../../mocks/lineaSimulada';
 import { atrasarLecturas } from '../../mocks/workerAtrasado';
+import type { ServicioPiso } from '../../personal/servicio';
 import { historialDelNavegador } from '../../personal/utilesPrueba';
 import { VistaPedidos } from './PantallaPedidos';
 import { crearServicioPedidos, FuenteConPase, RENOVAR_PASE_MS, rutaEventosDueno } from './servicio';
@@ -32,11 +33,19 @@ const avanzar = (ms: number) =>
     await vi.advanceTimersByTimeAsync(ms);
   });
 
-function montar(preparar: (op: OpSimulado) => void = () => {}, opciones: Partial<OpcionesPedidosSimulado> & { ruta?: string; comandasSinVersion?: boolean } = {}) {
+/** La red se traga la petición: ni contesta ni falla. Sólo termina si quien la hizo la corta. */
+const sinRespuesta: typeof fetch = (_entrada, init) =>
+  new Promise((_, rechazar) => init?.signal?.addEventListener('abort', () => rechazar(new DOMException('cortada', 'AbortError'))));
+
+function montar(
+  preparar: (op: OpSimulado) => void = () => {},
+  opciones: Partial<OpcionesPedidosSimulado> & { ruta?: string; comandasSinVersion?: boolean; seLaTraga?: (ruta: string) => boolean } = {},
+) {
   const op = crearServicioOpSimulado({ rol: 'capitan', linea: { modo: 'normal' }, comandasSinVersion: opciones.comandasSinVersion });
   preparar(op);
   const fetchSimulado = crearFetchPedidos(op, { rid: RID, ...opciones });
-  const api = crearCliente({ token: () => 'token-de-lupe', fetch: fetchSimulado.buscar });
+  const buscar: typeof fetch = (entrada, init) => (opciones.seLaTraga?.(String(entrada)) ? sinRespuesta : fetchSimulado.buscar)(entrada, init);
+  const api = crearCliente({ token: () => 'token-de-lupe', fetch: buscar });
   const fuentes: string[] = [];
   const servicio = crearServicioPedidos(api, RID, {
     crearFuente: (ruta) => {
@@ -355,6 +364,29 @@ describe('la línea del panel: el pase de línea antes de abrir (ADR-018 punto 9
     op.linea.cambiarModo('normal');
   });
 
+  // La tableta sigue en el wifi y el router se quedó sin internet: nada falla y nada llega (T-4.89).
+  // @ac AC-40.13
+  // @ac AC-39.2
+  it.each([0, 0.9999])('la línea se calla y las lecturas se quedan sin respuesta: el panel lo dice y, al volver la red, ve la comanda (azar %d)', async (suerte) => {
+    const azar = vi.spyOn(Math, 'random').mockReturnValue(suerte); // la espera al azar tras el silencio, en sus dos extremos
+    onTestFinished(() => azar.mockRestore());
+    let caida = false;
+    const { op, alerta } = montar(undefined, { seLaTraga: () => caida });
+    await screen.findByRole('heading', { name: 'Mesas' });
+    await avanzar(1000);
+    caida = true;
+    op.linea.callar();
+    op.crearComanda(2);
+    await avanzar(40_000 + 5000); // el plazo del silencio y la espera al azar
+    expect(screen.queryByText(/^Sin conexión/)).not.toBeInTheDocument();
+    await avanzar(15_000);
+    expect(screen.getByText(/^Sin conexión/)).toBeInTheDocument();
+    caida = false;
+    await avanzar(40_000); // con tiempo de que se rinda la que hubiera salido justo antes
+    expect(alerta.sonar).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/^Sin conexión/)).not.toBeInTheDocument();
+  });
+
   it('al abrir una línea sólo se canjea si el pase tiene 15 min o más; si la línea falla antes de abrir, se canjea otra vez', async () => {
     let ahora = 0;
     const canjes: number[] = [];
@@ -665,6 +697,36 @@ describe('el servicio del panel', () => {
     if (con.sinCambios) throw new Error('la primera trae los datos');
     expect(con.version).toBe(op.etagMesas());
     expect(await s.comandas(con.etag)).toMatchObject({ sinCambios: true, version: op.etagMesas() });
+  });
+
+  // Las del comensal y del personal ya vencían a los 15 s; una de éstas sin respuesta dejaba al canal esperándola.
+  // @ac AC-40.13
+  // @ac AC-39.2
+  it.each([
+    ['las mesas', (s: ServicioPiso, signal?: AbortSignal) => s.mesas(null, signal)],
+    ['las comandas', (s: ServicioPiso, signal?: AbortSignal) => s.comandas(null, signal)],
+    ['una mesa', (s: ServicioPiso, signal?: AbortSignal) => s.mesa(idMesa(2), signal)],
+  ])('leer %s se rinde a los 15 s, y antes si quien la pidió la corta', async (_nombre, leer) => {
+    const buscar = vi.fn(sinRespuesta);
+    const s = crearServicioPedidos(crearCliente({ token: () => 'token-de-lupe', fetch: buscar }), RID);
+    const cortadaEnLaRed = () => buscar.mock.lastCall?.[1]?.signal?.aborted;
+    const vencida = vi.fn<(e: unknown) => void>();
+    leer(s).catch(vencida);
+    await avanzar(14_900);
+    expect(vencida).not.toHaveBeenCalled();
+    expect(cortadaEnLaRed()).toBe(false);
+    await avanzar(200);
+    expect(vencida.mock.calls[0]![0]).toMatchObject({ estado: ESTADO_SIN_RED });
+    expect(cortadaEnLaRed()).toBe(true); // no basta con dejar de esperarla: la petición no sigue viva
+
+    const control = new AbortController();
+    const cortada = vi.fn<(e: unknown) => void>();
+    leer(s, control.signal).catch(cortada);
+    await avanzar(1000);
+    control.abort();
+    await avanzar(10);
+    expect(cortada).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   // @ac AC-36.6

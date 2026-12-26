@@ -1,0 +1,40 @@
+{
+ "codigo": "plazo-si-contesta",
+ "base": "con-historial",
+ "dudas_ms": 0.094,
+ "base_parada_s": "mueren",
+ "quien": "lineas",
+ "workers": 2,
+ "lineas": 300,
+ "plazo_s": 40,
+ "mirando_s": 145,
+ "mensajes": {
+  "latido": 650,
+  "latido_sin_version": 550,
+  "cambio": 300
+ },
+ "mayor_silencio_ms": 30003,
+ "mediana_del_mayor_silencio_ms": 30001,
+ "callan_mas_del_plazo": 0,
+ "cambio_por_la_linea": {
+  "lineas": 300,
+  "tardan_ms": {
+   "mediana": 45725,
+   "p95": 45744,
+   "ultimo": 45746
+  }
+ },
+ "conexiones": {
+  "con_la_base_parada": {
+   "esperando": 0,
+   "abiertas": 0,
+   "en_la_base": 0
+  },
+  "despues": {
+   "esperando": 11,
+   "abiertas": 22,
+   "en_la_base": 18
+  }
+ },
+ "transacciones": 310
+}

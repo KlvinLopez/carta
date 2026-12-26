@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { validador } from '../../admin/gestion/utilesContrato';
-import { crearServidorDeLineas, type OpcionesLineas } from '../../mocks/lineaSimulada';
-import { iniciarCanal, leerMensaje, mismaVersion, type Canal, type Lectura, type MotivoFin } from './canal';
+import { crearServidorDeLineas, LATIDO_MS, type OpcionesLineas } from '../../mocks/lineaSimulada';
+import contrato from '../../mocks/openapi.json';
+import { iniciarCanal, leerMensaje, mismaVersion, PLAZO_SILENCIO_MS, type Canal, type Lectura, type MensajeLinea, type MotivoFin } from './canal';
 
 const RUTA = '/api/v1/p/sesion/eventos';
 const avanzar = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -1207,5 +1208,589 @@ describe('ronda 3 de revisión (code-review del PR 54)', () => {
     await avanzar(30_000);
     expect(c.lecturas).toHaveLength(n);
     expect(c.lineas.fuentes).toHaveLength(lineas);
+  });
+});
+
+/**
+ * La línea sigue abierta y no dice nada: la red se cayó sin cerrarla, o hay algo en medio que se la quedó (T-4.89). El
+ * servidor late tras 25 s sin mandar otra cosa, así que 40 s de silencio no los da una línea sana.
+ */
+describe('la línea que se queda callada (T-4.89)', () => {
+  const HOLA: MensajeLinea = { evento: 'hola', etag: '"v1"', ventana_reconexion_s: 5 };
+  /** Una línea a mano: sólo dice lo que la prueba le manda, y nunca late sola. */
+  async function aMano(op: OpcionesBanco = {}) {
+    const b = montar({ azar: 0, ...op, modo: 'colgada' });
+    await avanzar(10);
+    const f = b.lineas.fuentes[0]!;
+    f.conectar();
+    f.emitir(HOLA);
+    await avanzar(10);
+    return { b, f };
+  }
+  const abiertas = (b: ReturnType<typeof montar>) => b.lineas.fuentes.filter((f) => !f.cerrada).length;
+
+  // La única fuente de los 25 s es el servidor (`LATIDO_ADR_S`): los publica en el contrato, y `sincronizar` (y su job en
+  // la CI) impide que el JSON quede atrás. Si uno de los dos números cambia solo, esto falla.
+  // @ac AC-40.13
+  it('el plazo es el silencio más largo de una línea sana, el que publica el contrato, más 15 s de margen', () => {
+    const latido = (contrato.components.schemas.Latido as Record<string, unknown>)['x-tras-silencio-s'];
+    expect(latido).toBe(25);
+    expect(PLAZO_SILENCIO_MS).toBe((Number(latido) + 15) * 1000);
+    expect(LATIDO_MS).toBe(Number(latido) * 1000); // el servidor simulado late cuando el de verdad
+  });
+
+  // @ac AC-40.13
+  it('calla después de un latido: a los 40 s lee, y ve lo que cambió, y abre otra', async () => {
+    const b = montar({ latidoConVersion: true, azar: 0 });
+    await avanzar(25_010);
+    expect(b.lineas.enviados().map((m) => m.evento)).toEqual(['hola', 'latido']);
+    b.lineas.callar();
+    b.escribir(); // el aviso sale y no llega
+    await avanzar(39_900);
+    expect(b.lecturas).toEqual([null]);
+    await avanzar(200);
+    expect(b.lecturas).toEqual([null, '"v1"']);
+    expect(b.esperadas.at(-1)).toBeNull(); // no nace de un aviso: no espera ninguna versión
+    expect(b.lineas.fuentes[0]!.cerrada).toBe(true);
+    await avanzar(1000);
+    expect(b.canal.modo).toBe('linea');
+    await avanzar(5 * MIN);
+    expect(b.lineas.fuentes).toHaveLength(2);
+    expect(b.lecturas).toHaveLength(2); // una sola lectura: el `hola` de la nueva ya no trae nada que leer
+  });
+
+  // @ac AC-40.13
+  it.each<[string, MensajeLinea]>([
+    ['un `hola`', HOLA],
+    ['un `cambio`', { evento: 'cambio', etag: '"v1"' }],
+    ['un latido con versión', { evento: 'latido', etag: '"v1"' }],
+    ['un latido sin versión', { evento: 'latido', etag: null }],
+  ])('%s reinicia el plazo, y sólo hasta 40 s después', async (_nombre, mensaje) => {
+    const { f } = await aMano();
+    for (let i = 0; i < 3; i += 1) {
+      await avanzar(39_000);
+      expect(f.cerrada).toBe(false);
+      f.emitir(mensaje);
+    }
+    await avanzar(39_900);
+    expect(f.cerrada).toBe(false);
+    await avanzar(200);
+    expect(f.cerrada).toBe(true);
+  });
+
+  // @ac AC-40.13
+  it('un mensaje que este código no entiende también dice que la línea vive', async () => {
+    const { f } = await aMano();
+    await avanzar(39_000);
+    f.emitir({ evento: 'cambio', version: 7 } as unknown as MensajeLinea);
+    await avanzar(39_000);
+    expect(f.cerrada).toBe(false);
+  });
+
+  // @ac AC-40.13
+  // @ac AC-40.4
+  it('la que el navegador reconecta tras el cierre programado y no manda `hola` se da por caída', async () => {
+    const b = montar({ latidoConVersion: true, azar: 0 });
+    await avanzar(9 * MIN);
+    b.lineas.cambiarModo('colgada');
+    b.lineas.cortar('cortar');
+    b.subirVersionSinAviso();
+    await avanzar(14_900);
+    expect(b.lecturas).toHaveLength(1);
+    expect(b.lineas.fuentes[0]!.cerrada).toBe(false);
+    await avanzar(200);
+    expect(b.lineas.fuentes[0]!.cerrada).toBe(true);
+    expect(b.lecturas).toHaveLength(2);
+    b.lineas.cambiarModo('normal');
+    await avanzar(MIN);
+    expect(b.canal.modo).toBe('linea');
+    expect(b.lecturas).toHaveLength(2);
+  });
+
+  // @ac AC-40.13
+  // @ac AC-40.4
+  it('el plazo empieza otra vez cuando el navegador la reconecta: no le descuenta lo que llevaba callada', async () => {
+    const { b, f } = await aMano({ latidoConVersion: true });
+    for (let i = 0; i < 24; i += 1) {
+      await avanzar(20_000);
+      f.emitir({ evento: 'latido', etag: '"v1"' });
+    }
+    await avanzar(30_000); // se perdió un latido y justo entonces el servidor la cierra
+    f.cortar();
+    await avanzar(12_000); // la red va lenta: el `hola` llega 42 s después del último mensaje
+    expect(f.cerrada).toBe(false);
+    f.conectar();
+    f.emitir(HOLA);
+    await avanzar(1000);
+    expect(b.canal.modo).toBe('linea');
+    expect(b.lecturas).toHaveLength(1);
+    expect(b.lineas.fuentes).toHaveLength(1);
+  });
+
+  // @ac AC-40.13
+  // @ac AC-40.4
+  it('siempre espera al azar dentro de la ventana del servidor antes de leer', async () => {
+    const b = montar({ latidoConVersion: true, ventanaReconexionS: 40, azar: 0.5 });
+    await avanzar(25_010);
+    b.lineas.callar();
+    await avanzar(40_000 + 19_900);
+    expect(b.lineas.fuentes[0]!.cerrada).toBe(true);
+    expect(b.lecturas).toHaveLength(1);
+    await avanzar(200);
+    expect(b.lecturas).toHaveLength(2);
+  });
+
+  // @ac AC-40.13
+  // @ac AC-40.5
+  it('la que saluda y calla tres veces pasa a preguntar, y ya no deja de preguntar mientras la línea no diga algo más', async () => {
+    const b = montar({ modo: 'muda', latidoConVersion: true, azar: 0 });
+    await avanzar(2 * MIN);
+    expect(b.canal.modo).not.toBe('degradado');
+    expect(b.lineas.fuentes).toHaveLength(3);
+    await avanzar(10_000);
+    expect(b.canal.modo).toBe('degradado');
+    // Cada 60 s prueba otra línea, que saluda y vuelve a callarse: mientras tanto se sigue preguntando cada 3 s.
+    let sinPreguntar = 0;
+    for (let i = 0; i < 100; i += 1) {
+      const n = b.lecturas.length;
+      await avanzar(3100);
+      if (b.lecturas.length === n) sinPreguntar += 1;
+    }
+    expect(sinPreguntar).toBe(0);
+    expect(b.lineas.fuentes.length).toBeGreaterThanOrEqual(5);
+    // La red se compuso: con el primer latido de la línea nueva se deja de preguntar.
+    b.lineas.cambiarModo('normal');
+    await avanzar(2 * MIN);
+    expect(b.canal.modo).toBe('linea');
+    const n = b.lecturas.length;
+    await avanzar(50_000);
+    expect(b.lecturas).toHaveLength(n);
+  });
+
+  // @ac AC-40.13
+  // @ac AC-40.5
+  it('el primer mensaje que no es `hola` la da por buena: la cuenta de tres empieza otra vez', async () => {
+    const b = montar({ modo: 'muda', azar: 0 });
+    await avanzar(80_000); // calló una vez y va por la segunda
+    b.lineas.cambiarModo('normal');
+    await avanzar(MIN); // la tercera late
+    expect(b.canal.modo).toBe('linea');
+    b.lineas.cambiarModo('muda');
+    b.lineas.callar();
+    await avanzar(100_000); // y se calla dos veces más
+    expect(b.canal.modo).not.toBe('degradado');
+    await avanzar(MIN);
+    expect(b.canal.modo).toBe('degradado');
+  });
+
+  /** Dos intentos que no conectan y, al tercero, una línea sana. */
+  async function dosFallosYUnaSana(op: OpcionesBanco = {}) {
+    const b = montar({ modo: 'no_existe', latidoConVersion: true, azar: 0, ...op });
+    while (b.lineas.fuentes.length < 2) await avanzar(100);
+    b.lineas.cambiarModo('normal');
+    while (b.lineas.abiertas().length === 0) await avanzar(100);
+    expect(b.lineas.fuentes).toHaveLength(3);
+    return b;
+  }
+
+  // @ac AC-40.13
+  // @ac AC-40.5
+  it('un silencio tras una hora sana es el primer fallo, no el tercero: los de antes de esa hora ya no van seguidos', async () => {
+    const b = await dosFallosYUnaSana();
+    await avanzar(60 * MIN);
+    b.lineas.cambiarModo('muda');
+    b.lineas.callar();
+    await avanzar(41_000);
+    expect(b.canal.modo).toBe('linea');
+    expect(b.lineas.fuentes).toHaveLength(4);
+    await avanzar(42_000); // la que abrió saluda y calla: el segundo
+    expect(b.canal.modo).not.toBe('degradado');
+    await avanzar(43_000);
+    expect(b.canal.modo).toBe('degradado');
+  });
+
+  // @ac AC-40.13
+  // @ac AC-40.5
+  it('la que habló, se cerró a su hora, volvió a saludar y calló también vivió sana: los dos de antes no cuentan', async () => {
+    const b = await dosFallosYUnaSana();
+    await avanzar(9 * MIN);
+    b.lineas.cambiarModo('muda');
+    b.lineas.cortar('cortar'); // el cierre programado: el navegador la reconecta y ella saluda
+    await avanzar(3010 + 40_100);
+    expect(b.lineas.fuentes[2]!.cerrada).toBe(true);
+    await avanzar(2000);
+    expect(b.canal.modo).toBe('linea');
+    expect(b.lineas.fuentes).toHaveLength(4);
+  });
+
+  // @ac AC-40.13
+  // @ac AC-40.5
+  it('la que sólo saludó y calló no vivió sana: con dos intentos fallidos antes, es el tercero', async () => {
+    const b = await dosFallosYUnaSana({ modo: 'no_existe' });
+    b.lineas.callar();
+    await avanzar(41_000);
+    expect(b.canal.modo).toBe('degradado');
+  });
+
+  // @ac AC-40.13
+  // @ac AC-40.5
+  it('la que dice algo que no se entiende y calla, tres veces, también pasa a preguntar', async () => {
+    const b = montar({ modo: 'colgada', azar: 0 });
+    for (let i = 0; i < 3; i += 1) {
+      while (b.lineas.fuentes.length <= i) await avanzar(100);
+      const f = b.lineas.fuentes[i]!;
+      f.conectar();
+      f.emitir(HOLA);
+      await avanzar(1000);
+      f.emitir({ evento: 'cambio', version: 7 } as unknown as MensajeLinea);
+      await avanzar(40_100);
+    }
+    expect(b.canal.modo).toBe('degradado');
+  });
+
+  // @ac AC-40.5
+  it('una línea que vivió más de 30 s pone la cuenta en cero: hacen falta otros tres fallos', async () => {
+    const b = await dosFallosYUnaSana();
+    await avanzar(31_000);
+    b.lineas.cambiarModo('no_existe');
+    b.lineas.cortar('rechazar');
+    while (b.lineas.fuentes.length < 5) await avanzar(10); // dos más que no conectan
+    await avanzar(100);
+    expect(b.canal.modo).not.toBe('degradado');
+    await avanzar(10_000);
+    expect(b.canal.modo).toBe('degradado');
+    expect(b.lineas.fuentes).toHaveLength(6);
+  });
+
+  // @ac AC-40.13
+  // @ac AC-40.5
+  it('la nueva que habla vuelve a ser de fiar: si luego se pasa a preguntar por otra cosa, el `hola` basta para dejarlo', async () => {
+    const b = montar({ latidoConVersion: true, azar: 0 });
+    await avanzar(25_010);
+    b.lineas.callar();
+    await avanzar(41_000);
+    expect(b.lineas.fuentes).toHaveLength(2);
+    await avanzar(25_010); // la nueva late
+    b.lineas.cambiarModo('no_existe');
+    b.lineas.cortar('rechazar');
+    await avanzar(20_000);
+    expect(b.canal.modo).toBe('degradado');
+    b.lineas.cambiarModo('muda');
+    await avanzar(MIN);
+    expect(b.canal.modo).toBe('linea');
+    const n = b.lecturas.length;
+    await avanzar(10_000);
+    expect(b.lecturas).toHaveLength(n);
+  });
+
+  describe('la lectura que falló mientras la línea no era de fiar', () => {
+    const FALLO: Lectura = { tipo: 'fallo', reintentarEnS: null };
+    /** Calla una línea, las lecturas fallan y se pasa a preguntar; la siguiente línea ya saludó y las lecturas siguen fallando. */
+    async function preguntandoConFallos(op: OpcionesBanco = {}) {
+      const b = montar({ latidoConVersion: true, azar: 0, ...op });
+      await avanzar(25_010);
+      b.fallarSiempre(FALLO);
+      b.lineas.callar();
+      await avanzar(41_000);
+      expect(b.canal.modo).toBe('degradado');
+      while (b.lineas.abiertas().length === 0) await avanzar(100);
+      await avanzar(20_000);
+      expect(b.canal.modo).toBe('degradado');
+      return b;
+    }
+
+    // @ac AC-40.13
+    // @ac AC-40.5
+    it('el primer latido deja de preguntar y lee, aunque traiga la misma versión: si no, nadie más volvería a leer', async () => {
+      const b = await preguntandoConFallos();
+      b.fallarSiempre(null);
+      const n = b.lecturas.length;
+      while (b.canal.modo === 'degradado') await avanzar(100);
+      await avanzar(10);
+      expect(b.lecturas).toHaveLength(n + 1);
+      await avanzar(5 * MIN);
+      expect(b.lecturas).toHaveLength(n + 1); // y ya está al día
+    });
+
+    // @ac AC-40.13
+    it('si esa lectura también falla, se reintenta con retroceso hasta que sale', async () => {
+      const b = await preguntandoConFallos();
+      while (b.canal.modo === 'degradado') await avanzar(100);
+      const n = b.lecturas.length;
+      await avanzar(2 * MIN);
+      expect(b.canal.modo).toBe('linea');
+      expect(b.lecturas.length).toBeGreaterThan(n);
+      b.fallarSiempre(null);
+      await avanzar(MIN);
+      const m = b.lecturas.length;
+      await avanzar(5 * MIN);
+      expect(b.lecturas).toHaveLength(m);
+    });
+
+    // @ac AC-40.13
+    // @ac AC-40.5
+    it('si el servidor pidió esperar, el primer latido no se lo salta: se lee cuando dijo', async () => {
+      const b = montar({ modo: 'muda', latidoConVersion: true, azar: 0 });
+      while (b.canal.modo !== 'degradado') await avanzar(100);
+      b.lineas.cambiarModo('normal');
+      while (b.lineas.abiertas().length === 0) await avanzar(100);
+      await avanzar(10_000);
+      b.forzar({ tipo: 'fallo', reintentarEnS: 60 }); // un 429 mientras pregunta
+      const n = b.lecturas.length;
+      while (b.lecturas.length === n) await avanzar(100);
+      const dijo = Date.now();
+      while (b.canal.modo === 'degradado') await avanzar(100);
+      expect(Date.now() - dijo).toBeLessThan(20_000);
+      await avanzar(dijo + 59_800 - Date.now());
+      expect(b.lecturas).toHaveLength(n + 1);
+      await avanzar(20_000);
+      expect(b.lecturas).toHaveLength(n + 2);
+      expect(b.esperadas.at(-1)).toBe('"v1"'); // la última que dijo la línea
+      await avanzar(5 * MIN);
+      expect(b.lecturas).toHaveLength(n + 2);
+    });
+
+    // @ac AC-40.13
+    // @ac AC-40.5
+    it('con la cuenta pagada, un fallo se reintenta hasta que una contesta, y ahí se deja de preguntar', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0, intervalo: null });
+      await avanzar(25_010);
+      b.lineas.callar();
+      b.forzar(FALLO, FALLO);
+      await avanzar(40_100);
+      expect(b.lecturas).toHaveLength(2);
+      await avanzar(60 * MIN);
+      expect(b.lecturas).toHaveLength(4); // otra que falla y la que contesta
+      expect(b.forzadas).toHaveLength(0);
+    });
+
+    // @ac AC-40.5
+    it('con la cuenta pagada y las lecturas buenas, al quedarse sin línea no se pregunta nada', async () => {
+      const b = montar({ modo: 'no_existe', azar: 0, intervalo: null });
+      while (b.canal.modo !== 'degradado') await avanzar(100);
+      const n = b.lecturas.length;
+      await avanzar(60 * MIN);
+      expect(b.lecturas).toHaveLength(n);
+    });
+
+    // @ac AC-40.13
+    // @ac AC-40.7
+    it('si el mensaje ya pide leer, una sola lectura: la de esa versión', async () => {
+      const b = await preguntandoConFallos();
+      b.fallarSiempre(null);
+      const n = b.lecturas.length;
+      b.escribir();
+      await avanzar(5000);
+      expect(b.lecturas).toHaveLength(n + 1);
+      expect(b.esperadas.at(-1)).toBe('"v2"');
+      expect(b.canal.modo).toBe('linea');
+    });
+
+    // @ac AC-40.13
+    // @ac AC-40.7
+    it('con la línea sana, un latido no adelanta el reintento de una lectura que falló: respeta el `Retry-After`', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.forzar({ tipo: 'fallo', reintentarEnS: 50 });
+      window.dispatchEvent(new Event('online'));
+      await avanzar(10);
+      expect(b.lecturas).toHaveLength(2);
+      await avanzar(49_000); // pasa un latido
+      expect(b.lecturas).toHaveLength(2);
+      await avanzar(1000);
+      expect(b.lecturas).toHaveLength(3);
+    });
+
+    // @ac AC-40.13
+    it('si lo que llega es un `fin`, no se lee', async () => {
+      const b = await preguntandoConFallos();
+      const n = b.lecturas.length;
+      b.lineas.terminar('retirado');
+      await avanzar(MIN);
+      expect(b.lecturas).toHaveLength(n);
+      expect(b.fines).toEqual(['retirado']);
+    });
+  });
+
+  // @ac AC-40.13
+  // @ac AC-40.6
+  it('al volver la red, la línea muda se conserva hasta los 40 s de su último mensaje y desde ahí se cambia', async () => {
+    const b = montar({ modo: 'muda', azar: 0 });
+    await avanzar(30_000);
+    window.dispatchEvent(new Event('online'));
+    await avanzar(10);
+    expect(b.lineas.fuentes).toHaveLength(1);
+    vi.setSystemTime(Date.now() + 11_000); // durmió: el reloj corrió y los temporizadores no
+    window.dispatchEvent(new Event('pageshow'));
+    await avanzar(10);
+    expect(b.lineas.fuentes).toHaveLength(2);
+  });
+
+  // @ac AC-40.5
+  it('una línea que dice algo y se corta enseguida, tres veces, también pasa a preguntar: el silencio no cambió esa cuenta', async () => {
+    const b = montar({ azar: 0 });
+    for (let i = 0; i < 3; i += 1) {
+      while (b.lineas.abiertas().length === 0) await avanzar(100);
+      b.escribir();
+      await avanzar(2000);
+      b.lineas.cortar('rechazar');
+      await avanzar(10);
+    }
+    expect(b.canal.modo).toBe('degradado');
+  });
+
+  // @ac AC-40.13
+  // @ac AC-40.6
+  it('oculta no cuenta nada; al volver, una lectura, una línea y el plazo desde cero', async () => {
+    const b = montar({ latidoConVersion: true, azar: 0 });
+    await avanzar(25_010);
+    b.lineas.callar();
+    await avanzar(39_000);
+    ocultar(true);
+    expect(vi.getTimerCount()).toBe(0);
+    await avanzar(10 * MIN);
+    expect(b.lecturas).toHaveLength(1);
+    b.lineas.cambiarModo('muda');
+    ocultar(false);
+    await avanzar(39_900);
+    expect(b.lecturas).toHaveLength(2);
+    expect(b.lineas.fuentes).toHaveLength(2);
+    expect(b.lineas.fuentes[1]!.cerrada).toBe(false);
+    await avanzar(200);
+    expect(b.lineas.fuentes[1]!.cerrada).toBe(true); // 40 s de ésta, no lo que le quedaba a la de antes
+  });
+
+  // @ac AC-40.13
+  // @ac AC-40.5
+  it('volver a la app le devuelve la confianza: si luego falla y pasa a preguntar, el `hola` basta para dejar de hacerlo', async () => {
+    const b = montar({ latidoConVersion: true, azar: 0 });
+    await avanzar(25_010);
+    b.lineas.callar();
+    b.lineas.cambiarModo('no_existe');
+    await avanzar(40_100);
+    ocultar(true);
+    ocultar(false);
+    await avanzar(20_000);
+    expect(b.canal.modo).toBe('degradado');
+    b.lineas.cambiarModo('muda');
+    await avanzar(60_000);
+    expect(b.canal.modo).toBe('linea');
+    const n = b.lecturas.length;
+    await avanzar(10_000);
+    expect(b.lecturas).toHaveLength(n);
+  });
+
+  // @ac AC-40.6
+  it('oculta mientras espera al azar: no lee, y al volver una lectura y una línea', async () => {
+    const b = montar({ latidoConVersion: true, ventanaReconexionS: 40, azar: 0.5 });
+    await avanzar(25_010);
+    b.lineas.callar();
+    await avanzar(50_000);
+    expect(abiertas(b)).toBe(0);
+    ocultar(true);
+    expect(vi.getTimerCount()).toBe(0);
+    await avanzar(5 * MIN);
+    expect(b.lecturas).toHaveLength(1);
+    ocultar(false);
+    await avanzar(MIN);
+    expect(b.lecturas).toHaveLength(2);
+    expect(b.lineas.fuentes).toHaveLength(2);
+  });
+
+  // @ac AC-40.13
+  // @ac AC-40.6
+  it('vuelve la red mientras espera al azar: lee y abre en el acto, y nada más', async () => {
+    const b = montar({ latidoConVersion: true, ventanaReconexionS: 40, azar: 0.5 });
+    await avanzar(25_010);
+    b.lineas.callar();
+    await avanzar(50_000);
+    window.dispatchEvent(new Event('online'));
+    await avanzar(10);
+    expect(b.canal.modo).toBe('linea');
+    await avanzar(MIN);
+    expect(b.lecturas).toHaveLength(2);
+    expect(b.lineas.fuentes).toHaveLength(2);
+  });
+
+  describe('el reloj del teléfono', () => {
+    const HORA = 60 * MIN;
+    const relojes: [string, () => void][] = [
+      ['detenido', () => void vi.spyOn(Date, 'now').mockReturnValue(Date.now())],
+      ['adelantado una hora', () => vi.setSystemTime(Date.now() + HORA)],
+      ['atrasado una hora', () => vi.setSystemTime(Date.now() - HORA)],
+    ];
+    afterEach(() => vi.restoreAllMocks());
+
+    // @ac AC-40.13
+    it.each(relojes)('%s: la línea callada cae a los 40 s, con una lectura y una línea', async (_nombre, mover) => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(25_010);
+      b.lineas.callar();
+      await avanzar(20_000);
+      mover();
+      await avanzar(19_900);
+      expect(b.lineas.fuentes[0]!.cerrada).toBe(false);
+      await avanzar(200);
+      expect(b.lineas.fuentes[0]!.cerrada).toBe(true);
+      await avanzar(MIN);
+      expect(b.lecturas).toHaveLength(2);
+      expect(b.lineas.fuentes).toHaveLength(2);
+    });
+
+    // @ac AC-40.13
+    // @ac AC-40.7
+    it.each(relojes)('%s: la línea sana no se toca', async (_nombre, mover) => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(20_000);
+      mover();
+      await avanzar(5 * MIN);
+      expect(b.lecturas).toHaveLength(1);
+      expect(b.lineas.fuentes).toHaveLength(1);
+    });
+
+    // El teléfono durmió con la página a la vista y sin avisar que se ocultaba: los temporizadores no corrieron y el reloj
+    // sí. La línea que dejó abierta ya no es de fiar.
+    // @ac AC-40.13
+    // @ac AC-40.6
+    it('despierta tras una hora y vuelve la red: una lectura y una línea nueva, sin esperar otros 40 s', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(25_010);
+      b.lineas.callar();
+      vi.setSystemTime(Date.now() + HORA);
+      window.dispatchEvent(new Event('online'));
+      await avanzar(10);
+      expect(b.lineas.fuentes[0]!.cerrada).toBe(true);
+      expect(b.canal.modo).toBe('linea');
+      await avanzar(2 * MIN);
+      expect(b.lecturas).toHaveLength(2);
+      expect(b.lineas.fuentes).toHaveLength(2);
+    });
+
+    // @ac AC-40.13
+    // @ac AC-40.5
+    it('si el reloj retrocede con la línea sana, su silencio sigue siendo el primer fallo', async () => {
+      const b = await dosFallosYUnaSana();
+      await avanzar(60 * MIN);
+      vi.setSystemTime(Date.now() - HORA - MIN); // antes de que saludara
+      await avanzar(26_000); // y late
+      b.lineas.callar();
+      await avanzar(42_000);
+      expect(b.lineas.fuentes[2]!.cerrada).toBe(true);
+      expect(b.canal.modo).toBe('linea');
+      expect(b.lineas.fuentes).toHaveLength(4);
+    });
+
+    // @ac AC-40.6
+    it('si el reloj retrocede con la app oculta, al volver se lee y se abre la línea igual', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(5000);
+      window.dispatchEvent(new Event('online')); // hubo una vuelta antes
+      await avanzar(1000);
+      ocultar(true);
+      vi.setSystemTime(Date.now() - HORA);
+      ocultar(false);
+      await avanzar(1100);
+      expect(b.canal.modo).toBe('linea');
+    });
   });
 });

@@ -1,0 +1,18 @@
+{
+ "codigo": "ahora",
+ "base": "estrenada",
+ "dudas_ms": 67.115,
+ "base_parada_s": 0,
+ "quien": "lineas",
+ "workers": 2,
+ "lineas": 300,
+ "plazo_s": 40,
+ "mirando_s": 90,
+ "mensajes": {
+  "latido": 900
+ },
+ "mayor_silencio_ms": 26886,
+ "mediana_del_mayor_silencio_ms": 25647,
+ "callan_mas_del_plazo": 0,
+ "transacciones": 402
+}

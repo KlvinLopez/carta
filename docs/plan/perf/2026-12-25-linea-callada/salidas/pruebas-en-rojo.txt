@@ -1,0 +1,90 @@
+Las pruebas de T-4.89 con el canal.ts de master (76ac03b) y el servidor simulado que late solo. 25 de diciembre de 2026.
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > el plazo es el silencio más largo de una línea sana, el que publica el contrato, más 15 s de margen
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > calla después de un latido: a los 40 s lee, y ve lo que cambió, y abre otra
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > un `hola` reinicia el plazo, y sólo hasta 40 s después
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > un `cambio` reinicia el plazo, y sólo hasta 40 s después
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > un latido con versión reinicia el plazo, y sólo hasta 40 s después
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > un latido sin versión reinicia el plazo, y sólo hasta 40 s después
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la que el navegador reconecta tras el cierre programado y no manda `hola` se da por caída
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > siempre espera al azar dentro de la ventana del servidor antes de leer
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la que saluda y calla tres veces pasa a preguntar, y ya no deja de preguntar mientras la línea no diga algo más
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > el primer mensaje que no es `hola` la da por buena: la cuenta de tres empieza otra vez
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > oculta no cuenta nada; al volver, una lectura, una línea y el plazo desde cero
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > oculta mientras espera al azar: no lee, y al volver una lectura y una línea
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > vuelve la red mientras espera al azar: lee y abre en el acto, y nada más
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > el reloj del teléfono > detenido: la línea callada cae a los 40 s, con una lectura y una línea
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > el reloj del teléfono > adelantado una hora: la línea callada cae a los 40 s, con una lectura y una línea
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > el reloj del teléfono > atrasado una hora: la línea callada cae a los 40 s, con una lectura y una línea
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > el reloj del teléfono > despierta tras una hora y vuelve la red: una lectura y una línea nueva, sin esperar otros 40 s
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > el reloj del teléfono > si el reloj retrocede con la app oculta, al volver se lee y se abre la línea igual
+ × src/compartido/eventos/muchos-telefonos.test.ts > mil líneas que se callan a la vez > cada teléfono hace una lectura y abre una línea, repartidos en la ventana del servidor
+ × src/compartido/eventos/muchos-telefonos.test.ts > mil líneas que se callan a la vez > si las líneas nuevas saludan y también se callan, a la tercera todos preguntan y ninguno insiste con la línea más de una vez por minuto
+⎯⎯⎯⎯⎯⎯ Failed Tests 20 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  20 failed | 84 passed (104)
+
+Las del panel del dueño, con el canal.ts nuevo y el servicio de master (sin plazo en sus lecturas):
+ × src/admin/pedidos/admin-pedidos.test.tsx > la línea del panel: el pase de línea antes de abrir (ADR-018 punto 9) > la línea se calla y las lecturas se quedan sin respuesta: el panel lo dice y, al volver la red, ve la comanda
+ × src/admin/pedidos/admin-pedidos.test.tsx > el servicio del panel > leer las mesas se rinde a los 15 s, y antes si quien la pidió la corta
+ × src/admin/pedidos/admin-pedidos.test.tsx > el servicio del panel > leer las comandas se rinde a los 15 s, y antes si quien la pidió la corta
+ × src/admin/pedidos/admin-pedidos.test.tsx > el servicio del panel > leer una mesa se rinde a los 15 s, y antes si quien la pidió la corta
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  4 failed | 45 passed (49)
+
+# El latido, con app/services/avisos.py de 76ac03b7 (sin plazo; sólo se le añade la constante, sin usarla, para que la prueba cargue): uv run pytest tests/unit/test_latido_con_plazo.py
+FAILED tests/unit/test_latido_con_plazo.py::test_con_la_base_parada_el_latido_sale_sin_version_y_a_su_hora
+FAILED tests/unit/test_latido_con_plazo.py::test_con_la_base_parada_diez_minutos_no_se_acumulan_lecturas
+FAILED tests/unit/test_latido_con_plazo.py::test_mientras_no_conteste_no_se_pide_otra_ni_se_abren_mas_conexiones
+FAILED tests/unit/test_latido_con_plazo.py::test_una_conexion_que_no_contesta_nunca_se_suelta_al_acabar_la_vida_de_la_linea
+FAILED tests/unit/test_latido_con_plazo.py::test_al_volver_la_base_el_latido_vuelve_a_llevar_la_version
+FAILED tests/unit/test_latido_con_plazo.py::test_vencer_el_plazo_de_una_linea_no_corta_la_lectura_que_otra_espera
+FAILED tests/unit/test_latido_con_plazo.py::test_un_fin_que_llega_mientras_se_espera_sale_al_acabar_la_espera_y_sin_latido
+FAILED tests/unit/test_latido_con_plazo.py::test_quien_ya_no_vale_se_entera_en_el_latido_siguiente
+# La ronda de revisión, con app/services/avisos.py de fa32e2f (el plazo, sin lo que corrigió la ronda)
+FAILED tests/unit/test_latido_con_plazo.py::test_a_quien_ya_no_vale_le_llega_el_fin_en_cuanto_lo_dice_la_lectura[2.6-sin-memoria]
+FAILED tests/unit/test_latido_con_plazo.py::test_a_quien_ya_no_vale_le_llega_el_fin_en_cuanto_lo_dice_la_lectura[4.9-sin-memoria]
+FAILED tests/unit/test_latido_con_plazo.py::test_a_quien_ya_no_vale_le_llega_el_fin_en_cuanto_lo_dice_la_lectura[5.1-sin-memoria]
+FAILED tests/unit/test_latido_con_plazo.py::test_a_quien_ya_no_vale_le_llega_el_fin_en_cuanto_lo_dice_la_lectura[5.1-con-memoria]
+FAILED tests/unit/test_latido_con_plazo.py::test_a_quien_ya_no_vale_le_llega_el_fin_en_cuanto_lo_dice_la_lectura[12-sin-memoria]
+FAILED tests/unit/test_latido_con_plazo.py::test_a_quien_ya_no_vale_le_llega_el_fin_en_cuanto_lo_dice_la_lectura[12-con-memoria]
+FAILED tests/unit/test_latido_con_plazo.py::test_a_quien_ya_no_vale_le_llega_el_fin_en_cuanto_lo_dice_la_lectura[40-sin-memoria]
+FAILED tests/unit/test_latido_con_plazo.py::test_a_quien_ya_no_vale_le_llega_el_fin_en_cuanto_lo_dice_la_lectura[40-con-memoria]
+FAILED tests/unit/test_latido_con_plazo.py::test_si_lo_que_ya_no_vale_es_la_mesa_el_fin_sale_igual[5.1]
+FAILED tests/unit/test_latido_con_plazo.py::test_si_lo_que_ya_no_vale_es_la_mesa_el_fin_sale_igual[12]
+FAILED tests/unit/test_latido_con_plazo.py::test_una_lectura_de_antes_de_un_cambio_ya_mandado_no_da_su_version
+FAILED tests/unit/test_latido_con_plazo.py::test_al_irse_el_telefono_la_lectura_se_cancela_una_vez_y_el_flujo_acaba_en_orden
+FAILED tests/unit/test_latido_con_plazo.py::test_con_la_base_parada_sale_un_renglon_cada_diez_segundos_y_no_uno_por_latido
+FAILED tests/unit/test_latido_con_plazo.py::test_el_renglon_cuenta_aparte_lo_que_no_contesta_y_cada_tipo_de_error
+FAILED tests/integration/test_linea_comensal.py::test_si_el_telefono_se_va_con_la_base_sin_contestar_no_queda_un_error[esperandola]
+FAILED tests/integration/test_linea_comensal.py::test_si_el_telefono_se_va_con_la_base_sin_contestar_no_queda_un_error[tras-el-plazo]
+
+# La segunda parte de la ronda, con canal.ts de 6fb05ae. Las otras pruebas nuevas ya pasaban: cuidan lo que estaba bien y nada vigilaba (sus mutaciones, en las tablas)
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > un silencio tras una hora sana es el primer fallo, no el tercero: los de antes de esa hora ya no van seguidos
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la lectura que falló mientras la línea no era de fiar > el primer latido deja de preguntar y lee, aunque traiga la misma versión: si no, nadie más volvería a leer
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la lectura que falló mientras la línea no era de fiar > si esa lectura también falla, se reintenta con retroceso hasta que sale
+ × src/compartido/eventos/aviso-de-fallo.test.tsx > con la línea otra vez sana, el aviso de fallo se quita en menos de 30 s y no se lee de más
+
+# Los tres remates de la ronda, con canal.ts de 3ecb9eb
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la que habló, se cerró a su hora, volvió a saludar y calló también vivió sana: los dos de antes no cuentan
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la lectura que falló mientras la línea no era de fiar > si el servidor pidió esperar, el primer latido no se lo salta: se lee cuando dijo
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la lectura que falló mientras la línea no era de fiar > con la cuenta pagada, un fallo se reintenta hasta que una contesta, y ahí se deja de preguntar
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > el reloj del teléfono > si el reloj retrocede con la línea sana, su silencio sigue siendo el primer fallo
+
+# El cierre a su hora, con app/services/avisos.py de 584f37d
+FAILED tests/unit/test_latido_con_plazo.py::test_una_conexion_que_no_contesta_nunca_se_suelta_al_acabar_la_vida_de_la_linea[716-None]
+FAILED tests/unit/test_latido_con_plazo.py::test_una_conexion_que_no_contesta_nunca_se_suelta_al_acabar_la_vida_de_la_linea[719.9-None]
+FAILED tests/unit/test_latido_con_plazo.py::test_una_conexion_que_no_contesta_nunca_se_suelta_al_acabar_la_vida_de_la_linea[720-4.9]
+FAILED tests/unit/test_latido_con_plazo.py::test_con_la_base_sana_un_latido_del_final_no_retrasa_el_cierre_ni_da_una_falsa_alarma[25.5-2-None]
+FAILED tests/unit/test_latido_con_plazo.py::test_con_la_base_sana_un_latido_del_final_no_retrasa_el_cierre_ni_da_una_falsa_alarma[29.9-4.95-None]
+FAILED tests/unit/test_latido_con_plazo.py::test_entre_el_ultimo_mensaje_y_el_cierre_no_pasan_mas_de_treinta_segundos[None]
+FAILED tests/unit/test_latido_con_plazo.py::test_entre_el_ultimo_mensaje_y_el_cierre_no_pasan_mas_de_treinta_segundos[4.9]
+FAILED tests/unit/test_latido_con_plazo.py::test_entre_el_ultimo_mensaje_y_el_cierre_no_pasan_mas_de_treinta_segundos[12.3]
+FAILED tests/unit/test_latido_con_plazo.py::test_entre_el_ultimo_mensaje_y_el_cierre_no_pasan_mas_de_treinta_segundos[26]
+FAILED tests/unit/test_latido_con_plazo.py::test_entre_el_ultimo_mensaje_y_el_cierre_no_pasan_mas_de_treinta_segundos[29.9]
+FAILED tests/unit/test_latido_con_plazo.py::test_la_lectura_a_medias_no_deja_nada_aunque_conteste_al_cerrarse_la_linea[version-27.0001]
+FAILED tests/unit/test_latido_con_plazo.py::test_la_lectura_a_medias_no_deja_nada_aunque_conteste_al_cerrarse_la_linea[version-28]
+FAILED tests/unit/test_latido_con_plazo.py::test_la_lectura_a_medias_no_deja_nada_aunque_conteste_al_cerrarse_la_linea[ya-no-vale-27.0001]
+FAILED tests/unit/test_latido_con_plazo.py::test_la_lectura_a_medias_no_deja_nada_aunque_conteste_al_cerrarse_la_linea[ya-no-vale-28]
+FAILED tests/unit/test_latido_con_plazo.py::test_la_lectura_a_medias_no_deja_nada_aunque_conteste_al_cerrarse_la_linea[falla-27.0001]
+FAILED tests/unit/test_latido_con_plazo.py::test_la_lectura_a_medias_no_deja_nada_aunque_conteste_al_cerrarse_la_linea[falla-28]
+FAILED tests/unit/test_latido_con_plazo.py::test_lo_que_llega_mientras_la_linea_se_acaba_sale_antes_de_cerrar
+FAILED tests/integration/test_linea_comensal.py::test_si_el_telefono_se_va_con_la_base_sin_contestar_no_queda_un_error[al-acabar-su-vida]

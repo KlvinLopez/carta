@@ -27,6 +27,11 @@
  * - Corte masivo (error de una línea sana, más de 30 s abierta, con la página visible): espera al azar dentro
  *   de la ventana del `hola` antes de leer y reconectar. El cierre programado del servidor (10 min ± 20 %,
  *   `retry: 3000`) lo reconecta el propio navegador una vez; el `hola` nuevo dice si hay algo que leer.
+ * - **Una línea callada no es una línea viva** (AC-40.13, T-4.89). El servidor late tras 25 s sin mandar otra cosa: 40 s sin
+ *   oír nada, contados desde el último mensaje, desde que se abrió o desde que el navegador la reconectó, son una línea
+ *   caída que nadie cerró. Se cierra, se espera al azar en la ventana del `hola` (si se calló el servidor, son todos los
+ *   teléfonos), se lee y se abre otra. No cuenta como línea sana: tres seguidas pasan al modo degradado, y una línea
+ *   que viene de un silencio no se da por buena, ni apaga el sondeo, hasta que dice algo más que `hola`.
  * - Con la página oculta (`visibilitychange`, `pagehide`, `freeze`) no queda línea, lectura ni temporizador.
  *   Al volver a primer plano o a la red: lectura y línea inmediatas, sin azar.
  * - `fin` detiene la línea y avisa a la pantalla con el motivo, sin recrearla ni leer; `fin` con `reemplazada`
@@ -108,6 +113,11 @@ export const LINEA_SANA_MS = 30_000;
 export const VIDA_MINIMA_LINEA_MS = 8 * 60_000 - 5_000;
 /** Una línea que no manda `hola` en este plazo (borde con búfer, conexión colgada) cuenta como fallida. */
 export const PLAZO_HOLA_MS = 15_000;
+/**
+ * Lo más que puede callar una línea antes de darla por caída (AC-40.13): los 25 s en que late el servidor, que publica el
+ * contrato (`Latido`, `x-tras-silencio-s`), y 15 s para lo que tarde en llegar [supuesto]. Los ata `canal.test.ts`.
+ */
+export const PLAZO_SILENCIO_MS = 40_000;
 export const VENTANA_RECONEXION_MINIMA_MS = 5_000;
 /** Una lectura buena de hace menos de esto basta para decidir si se recrea una línea que acaba de fallar. */
 export const LECTURA_RECIENTE_MS = 1000;
@@ -196,6 +206,12 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   let holaEn: number | null = null;
   /** Ya se dejó que el navegador reconectara solo tras el cierre programado. */
   let nativa = false;
+  /** Hora del último mensaje de la línea, o de cuando se abrió o la reconectó el navegador. */
+  let ultimaVozEn = Number.NEGATIVE_INFINITY;
+  /** Esta línea ya dijo algo más que `hola`. Es de la línea, no de su última conexión, y no depende del reloj. */
+  let hablo = false;
+  /** La última línea cayó por callada, y desde entonces ninguna ha dicho más que `hola`. */
+  let desconfiada = false;
   let ventanaMs = VENTANA_RECONEXION_MINIMA_MS;
   let latidoConVersion = false;
   let fallosLinea = 0;
@@ -218,6 +234,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   let tRespaldo: Temporizador;
   let tRepetir: Temporizador;
   let tPlazo: Temporizador;
+  let tSilencio: Temporizador;
   /** Fuera del modo degradado, una lectura fallida se reintenta con retroceso (nada más la volvería a pedir). */
   let tReleer: Temporizador;
   /** La vuelta aplazada de una ráfaga (B2): como mucho una vuelta por segundo. */
@@ -236,14 +253,15 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   const ahora = () => Date.now();
 
   function limpiarTemporizadores() {
-    for (const t of [tLinea, tSondeo, tRespaldo, tRepetir, tPlazo, tVuelta, tReleer]) clearTimeout(t);
-    tLinea = tSondeo = tRespaldo = tRepetir = tPlazo = tVuelta = tReleer = undefined;
+    for (const t of [tLinea, tSondeo, tRespaldo, tRepetir, tPlazo, tSilencio, tVuelta, tReleer]) clearTimeout(t);
+    tLinea = tSondeo = tRespaldo = tRepetir = tPlazo = tSilencio = tVuelta = tReleer = undefined;
   }
 
   function cerrarLinea() {
     clearTimeout(tPlazo);
+    clearTimeout(tSilencio);
     clearTimeout(tRespaldo);
-    tPlazo = tRespaldo = undefined;
+    tPlazo = tSilencio = tRespaldo = undefined;
     if (fuente) {
       const f = fuente;
       fuente = null;
@@ -344,12 +362,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       fallosLectura += 1;
       esperaPedidaMs = r.reintentarEnS ? r.reintentarEnS * 1000 : 0;
       // Con la línea viva y latidos con versión nadie volvería a leer: el aviso de fallo se quedaría en pantalla.
-      if (!degradado) {
-        tReleer = setTimeout(() => {
-          tReleer = undefined;
-          if (!degradado) pedirLectura(anunciado, undefined, deVuelta); // lo que esperaba no se pierde porque falló
-        }, esperaTrasFallo());
-      }
+      if (!degradado) releerLuego(anunciado, deVuelta);
     }
     armarRespaldo();
     for (const d of mia.despues) d(r);
@@ -358,6 +371,25 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       siguiente = null;
       void correr(s.anunciado, s.despues, s.deVuelta);
     }
+  }
+
+  /** El reintento de una lectura que falló, sin perder lo que esperaba. En modo degradado reintenta el sondeo. */
+  function releerLuego(anunciado: string | null, deVuelta = false) {
+    clearTimeout(tReleer);
+    tReleer = setTimeout(() => {
+      tReleer = undefined;
+      if (!degradado) pedirLectura(anunciado, undefined, deVuelta);
+    }, esperaTrasFallo());
+  }
+
+  /**
+   * Al dejar de preguntar se quitó el reintento de la lectura que falló. Con la misma versión nadie más leería, y el aviso
+   * de fallo se quedaría con todo ya sano. Se lee en el acto, salvo que el servidor pidiera esperar.
+   */
+  function releerLoQueFallo() {
+    if (fallosLectura === 0 || degradado || parado || lectura || tReleer) return;
+    if (esperaPedidaMs > 0) releerLuego(ultimaAnunciada);
+    else pedirLectura(ultimaAnunciada);
   }
 
   // ---- Respaldo mientras la línea vive (AC-40.7). ----
@@ -390,10 +422,16 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     fuente = f;
     holaEn = null;
     nativa = false;
+    hablo = false;
     const deEsta = (fn: (m: MensajeLinea) => void, nombre: string) => (e: Event) => {
       if (fuente !== f || parado) return;
+      escuchar(f); // aunque no se entienda: la línea vive
+      if (nombre !== 'hola') hablo = true;
       const m = leerMensaje(nombre, (e as MessageEvent).data);
-      if (m) fn(m);
+      if (!m) return;
+      if (m.evento !== 'hola') darPorBuena();
+      fn(m);
+      releerLoQueFallo();
     };
     f.addEventListener('hola', deEsta((m) => alHola(m as Hola), 'hola'));
     f.addEventListener('cambio', deEsta((m) => alCambio(m as Cambio), 'cambio'));
@@ -402,15 +440,37 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     f.addEventListener('error', () => {
       if (fuente === f && !parado) alErrorDeLinea(f);
     });
+    escuchar(f);
     armarPlazoHola(f);
   }
 
+  /** `alHola` y `cerrarLinea` lo quitan: si salta, el `hola` no llegó. */
   function armarPlazoHola(f: FuenteEventos) {
     clearTimeout(tPlazo);
     tPlazo = setTimeout(() => {
       tPlazo = undefined;
-      if (fuente === f && holaEn === null) alFallarLinea(f);
+      // La que reconectó el navegador ya había saludado antes: ahora está callada.
+      if (nativa) alCallarLinea();
+      else alFallarLinea(f);
     }, PLAZO_HOLA_MS);
+  }
+
+  /** El plazo del silencio, desde ahora. */
+  function escuchar(f: FuenteEventos) {
+    ultimaVozEn = ahora();
+    clearTimeout(tSilencio);
+    tSilencio = setTimeout(() => {
+      tSilencio = undefined;
+      if (fuente === f) alCallarLinea();
+    }, PLAZO_SILENCIO_MS);
+  }
+
+  /** Dijo algo más que `hola`: la que viene de un silencio vuelve a ser de fiar y la cuenta de tres empieza otra vez. */
+  function darPorBuena() {
+    if (!desconfiada) return;
+    desconfiada = false;
+    fallosLinea = 0;
+    if (degradado) dejarDeSondear();
   }
 
   function anunciar(anunciado: string, aunqueSeaLaPropia = false) {
@@ -435,13 +495,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     reemplazada = false;
     yaRepetida = null;
     ventanaMs = Math.max(VENTANA_RECONEXION_MINIMA_MS, m.ventana_reconexion_s * 1000);
-    if (degradado) {
-      // Volvió la línea: se acaba el sondeo.
-      degradado = false;
-      clearTimeout(tSondeo);
-      clearTimeout(tLinea);
-      tSondeo = tLinea = undefined;
-    }
+    if (degradado && !desconfiada) dejarDeSondear();
     // Con una lectura fallida pendiente se lee ya: con la misma versión nadie más volvería a pedirla, y la pantalla se
     // quedaría con su aviso de fallo y sus datos viejos aunque la línea esté sana (T-4.56). Con la versión del `hola`: si
     // la respuesta es de un worker atrasado, se repite como cualquier otra.
@@ -477,6 +531,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     if (f.readyState === FUENTE_CONECTANDO && holaEn !== null && !nativa && ahora() - holaEn >= VIDA_MINIMA_LINEA_MS) {
       nativa = true;
       ultimaAnunciada = null;
+      escuchar(f);
       armarPlazoHola(f);
       return;
     }
@@ -495,16 +550,28 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       programarReintentoLinea();
       return;
     }
-    if (sana) {
-      // Corte masivo (un despliegue, el borde): espera al azar dentro de la ventana del servidor.
-      clearTimeout(tLinea);
-      tLinea = setTimeout(() => {
-        tLinea = undefined;
-        recrearTrasLeer(); // con la página oculta no lee ni abre (lo comprueba su prueba)
-      }, Math.floor(azar() * ventanaMs));
-      return;
-    }
-    recrearTrasLeer();
+    if (sana) recrearAlAzar(); // corte masivo: un despliegue, el borde
+    else recrearTrasLeer();
+  }
+
+  /** La línea sigue abierta y no dice nada (AC-40.13): nadie la cerró, así que la cierra el teléfono. */
+  function alCallarLinea() {
+    // Si dijo algo después del `hola`, vivió sana y los fallos de antes ya no van seguidos: éste es el primero. La que sólo
+    // saludó se suma, aunque llevara minutos abierta: una que saluda y calla, una y otra vez, no pasaría de la primera.
+    cerrarLinea();
+    fallosLinea = hablo && !desconfiada ? 1 : fallosLinea + 1;
+    desconfiada = true;
+    if (degradado) programarReintentoLinea();
+    else recrearAlAzar();
+  }
+
+  /** Si pudieron ser muchos teléfonos a la vez: espera al azar dentro de la ventana del servidor (ADR-018 punto 8). */
+  function recrearAlAzar() {
+    clearTimeout(tLinea);
+    tLinea = setTimeout(() => {
+      tLinea = undefined;
+      recrearTrasLeer(); // con la página oculta no lee ni abre (lo comprueba su prueba)
+    }, Math.floor(azar() * ventanaMs));
   }
 
   /** Antes de recrear una línea cerrada se lee el estado (ADR-018 punto 6). */
@@ -543,6 +610,14 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     programarReintentoLinea();
   }
 
+  /** Volvió la línea. */
+  function dejarDeSondear() {
+    degradado = false;
+    clearTimeout(tSondeo);
+    clearTimeout(tLinea);
+    tSondeo = tLinea = undefined;
+  }
+
   /** Retroceso tras lecturas fallidas: desde 3 s, sin pasar de 60 s, y nunca antes del `Retry-After` de un 429. */
   function esperaTrasFallo(): number {
     return Math.min(Math.max(esperaPedidaMs, RETROCESO_LECTURA_BASE_MS * 2 ** (fallosLectura - 1)), RETROCESO_LECTURA_MAX_MS);
@@ -553,11 +628,13 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     tSondeo = undefined;
     if (parado || oculto() || !degradado) return;
     const base = op.intervaloDegradado();
-    if (base === null) return; // su cuenta pagada: sólo al volver a primer plano o a la red
+    // Su cuenta pagada: sólo al volver a primer plano o a la red. Si la última lectura falló, se reintenta hasta que una
+    // conteste: si no, el aviso de fallo se quedaría puesto.
+    if (base === null && fallosLectura === 0) return;
     const ms =
       fallosLectura > 0
-        ? Math.min(Math.max(base, esperaPedidaMs, RETROCESO_LECTURA_BASE_MS * 2 ** fallosLectura), RETROCESO_LECTURA_MAX_MS)
-        : base;
+        ? Math.min(Math.max(base ?? 0, esperaPedidaMs, RETROCESO_LECTURA_BASE_MS * 2 ** fallosLectura), RETROCESO_LECTURA_MAX_MS)
+        : (base ?? 0);
     tSondeo = setTimeout(() => {
       tSondeo = undefined;
       pedirLectura(null, () => {
@@ -593,7 +670,9 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
    */
   function volver(origen: OrigenVuelta) {
     if (parado || oculto()) return;
-    const falta = ESPERA_MINIMA_VUELTA_MS - (ahora() - ultimaVuelta);
+    const pasado = ahora() - ultimaVuelta;
+    // Negativo: el reloj del teléfono retrocedió. Sin esto, volver esperaría lo que retrocedió.
+    const falta = pasado < 0 ? 0 : ESPERA_MINIMA_VUELTA_MS - pasado;
     if (falta > 0) {
       if (origen === 'visibilidad') origenAplazado = 'visibilidad';
       const algoVivo = fuente || lectura || tSondeo || tLinea || tVuelta;
@@ -624,11 +703,11 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     }
     reemplazada = false;
     // Al volver: lectura y línea inmediatas, sin azar. La línea tiene otra vez sus 3 intentos.
-    clearTimeout(tSondeo);
-    clearTimeout(tLinea);
-    tSondeo = tLinea = undefined;
-    degradado = false;
+    dejarDeSondear();
     fallosLinea = 0;
+    desconfiada = false;
+    // Durmió con la página a la vista: los temporizadores no corrieron y el reloj sí. Esa línea ya no es de fiar.
+    if (ahora() - ultimaVozEn >= PLAZO_SILENCIO_MS) cerrarLinea();
     pedirLectura(null, undefined, true);
     if (!fuente) {
       lecturaDeVuelta = true;
