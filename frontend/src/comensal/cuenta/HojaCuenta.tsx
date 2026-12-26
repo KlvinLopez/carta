@@ -26,6 +26,12 @@ export interface PropsHojaCuenta {
   tomar: ControladorTomar;
   /** Cómo se llaman esos renglones de la orden que tiene el teléfono. */
   nombresDeLaOrden?: (itemIds: string[]) => string[];
+  /**
+   * Antes de «Confirmarlos y cerrar»: guarda las notas escritas (AC-10.6). `false` si no se puede cerrar todavía.
+   */
+  antesDeConfirmar?: () => Promise<boolean>;
+  /** Lo que dice la orden cuando guardar falla: se lee aquí, que es donde está la persona. */
+  avisoDeLaOrden?: string | null;
 }
 
 const MENSAJES: Record<string, string> = {
@@ -62,7 +68,7 @@ const quienCerro = (cuenta: CuentaComensal): string => {
 };
 
 /** Hoja «Mi cuenta»: antes de cerrar, el desglose y la propina; con la cuenta cerrada, la vista para enseñar al mesero. */
-export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onAjustes, sinPedir = false, llamarMesero, tomar, nombresDeLaOrden }: PropsHojaCuenta) {
+export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onAjustes, sinPedir = false, llamarMesero, tomar, nombresDeLaOrden, antesDeConfirmar, avisoDeLaOrden }: PropsHojaCuenta) {
   const { cuenta, cargando, aviso, avisoDeLectura, miCuenta } = controlador;
   const cerrada = cuenta !== null && cuenta.estado !== 'pidiendo';
   const refQuien = useRef<HTMLHeadingElement>(null);
@@ -152,7 +158,7 @@ export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onA
         ) : cerrada ? (
           <CuentaCerrada cuenta={cuenta} controlador={controlador} sinPedir={sinPedir} refTitulo={refQuien} llamarMesero={hayEnLaMesa ? undefined : llamarMesero} />
         ) : (
-          <Checkout cuenta={cuenta} controlador={controlador} almacenPropina={almacenPropina} abierta={abierta} onCerrar={onCerrar} bloqueada={bloqueada} releerMesa={tomar.releerMesa} nombresDeLaOrden={nombresDeLaOrden} />
+          <Checkout cuenta={cuenta} controlador={controlador} almacenPropina={almacenPropina} abierta={abierta} onCerrar={onCerrar} bloqueada={bloqueada} releerMesa={tomar.releerMesa} nombresDeLaOrden={nombresDeLaOrden} antesDeConfirmar={antesDeConfirmar} avisoDeLaOrden={avisoDeLaOrden} />
         )}
         {onAjustes && (
           <Boton ancho variante="fantasma" onClick={onAjustes}>
@@ -219,11 +225,13 @@ function Totales({ consumo, propina }: { consumo: number; propina: number | null
 }
 
 /** Antes de cerrar: el desglose con la propina que arranca de su elección por defecto, nunca preseleccionada (AC-37.1, AC-37.2). */
-function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar, bloqueada, releerMesa, nombresDeLaOrden }: { cuenta: CuentaComensal; controlador: ControladorCuenta; almacenPropina: AlmacenPropina; abierta: boolean; onCerrar: () => void; bloqueada: boolean; releerMesa: () => void; nombresDeLaOrden?: (itemIds: string[]) => string[] }) {
+function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar, bloqueada, releerMesa, nombresDeLaOrden, antesDeConfirmar, avisoDeLaOrden }: { cuenta: CuentaComensal; controlador: ControladorCuenta; almacenPropina: AlmacenPropina; abierta: boolean; onCerrar: () => void; bloqueada: boolean; releerMesa: () => void; nombresDeLaOrden?: (itemIds: string[]) => string[]; antesDeConfirmar?: () => Promise<boolean>; avisoDeLaOrden?: string | null }) {
   const [eleccion, setEleccion] = useState<EleccionPropina | null>(() => eleccionInicial(almacenPropina.leer()));
   const [problema, setProblema] = useState<string | null>(null);
   const [pendientes, setPendientes] = useState(false);
   const [cerrando, setCerrando] = useState(false);
+  /** Las notas no se pudieron guardar: no se cerró (AC-10.6). */
+  const [sinGuardar, setSinGuardar] = useState(false);
   /** Lo escrito en «Otra» sin «Aplicar»: cuenta como aplicado al cerrar. */
   const pendienteRef: MutableRefObject<(() => EleccionPropina | 'invalida' | null) | null> = useRef(null);
   // Al abrir la hoja se arranca otra vez de su elección por defecto (la de otra mesa u otra visita).
@@ -232,6 +240,7 @@ function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar, bloq
       setEleccion(eleccionInicial(almacenPropina.leer()));
       setProblema(null);
       setPendientes(false);
+      setSinGuardar(false);
     }
   }, [abierta, almacenPropina]);
   const propina = calcularPropina(cuenta.consumo_centavos, eleccion);
@@ -246,6 +255,12 @@ function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar, bloq
     const propinaAlCerrar = calcularPropina(cuenta.consumo_centavos, elegida);
     setCerrando(true);
     setProblema(null);
+    setSinGuardar(false);
+    if (pend === 'confirmar' && antesDeConfirmar && !(await antesDeConfirmar())) {
+      setSinGuardar(true);
+      setCerrando(false);
+      return;
+    }
     const r: ResultadoCuenta = await controlador.cerrar(propinaAlCerrar, pend);
     // «Confirmarlos y cerrar» sube el consumo: una propina en porcentaje se recalcula sobre lo que quedó (el PUT vale con la cuenta cerrada).
     if (r.ok && pend === 'confirmar' && elegida?.tipo === 'porcentaje' && r.cuenta.consumo_centavos !== cuenta.consumo_centavos) {
@@ -269,7 +284,7 @@ function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar, bloq
   /** Otra acción de la cuenta va en camino (también un pago que se repite solo): tocar no haría nada, y se ve. */
   const enCamino = cerrando || controlador.ocupado;
   // La tarjeta ya lo dice, con sus dos salidas.
-  const problemaALaVista = bloqueada && problema === MENSAJES.cuenta_en_la_mesa ? null : problema;
+  const problemaALaVista = sinGuardar ? (avisoDeLaOrden ?? null) : bloqueada && problema === MENSAJES.cuenta_en_la_mesa ? null : problema;
 
   return (
     <>

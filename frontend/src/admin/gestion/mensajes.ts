@@ -55,8 +55,7 @@ export function tipoDeError(error: unknown): string | null {
   return typeof tipo === 'string' ? tipo : null;
 }
 
-/** Largo en puntos de código (como `max_length` de Pydantic), no en unidades UTF-16 como `maxLength` del DOM. */
-export const largoEnPuntos = (texto: string): number => [...texto].length;
+export { largoEnPuntos } from '../../compartido/letras';
 
 /** El servidor no aplicó nada (503, 408, 429 o la red cayó): el PIN tecleado sigue valiendo para reintentar. */
 export function noSeAplico(error: unknown): boolean {

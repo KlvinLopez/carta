@@ -53,6 +53,8 @@
  *   Q. con la línea de una tableta abierta en el worker atrasado (T-4.95, AC-13.2), lo que M no ejerce: al volver la red, y
  *      tras una acción que se perdió, la comanda se ve, desaparece un momento y vuelve, y suena una sola vez (dos tonos).
  *      La de la segunda vuelta es otra comanda, y también suena.
+ *   R. en un teléfono táctil, escribir la nota para la cocina y tocar «Confirmar mi orden» sin nada en medio: el personal
+ *      la lee en la comanda (T-4.97, AC-10.6). El toque no le quita el foco al campo, como en un iPhone.
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
@@ -68,7 +70,7 @@ const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 17;
+const PASOS = 18;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -785,6 +787,41 @@ async function main() {
       await suyo.mouse.up();
       const abrio = await suOrden.waitFor({ timeout: 5000 }).then(() => true, () => false);
       anotar('N. un clic en «Mi orden» que coincide con un cambio de su número abre la hoja igual', Boolean(cambio) && abrio, `cambió: ${Boolean(cambio)}, abrió: ${abrio}`);
+    }
+
+    // R. La nota escrita y sin salir del campo sale con la orden. La mesa de A quedó libre; una persona, así la ronda sale.
+    {
+      const tactil = await (await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage();
+      tactil.setDefaultTimeout(15_000);
+      await tactil.goto(`${ORIGEN}/m/${mesaA.codigo}`);
+      await unirseEnPantalla(tactil, (await salon.darEntrada(nA)).cifras);
+      const puesto = await tactil.evaluate(
+        async (id) => (await fetch('/api/v1/p/orden/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ platillo_id: id, cantidad: 1 }) })).status,
+        platillo,
+      );
+      if (puesto !== 201) throw new Error(`agregar un platillo: HTTP ${puesto}`);
+      await tactil.goto(`${ORIGEN}/m/${mesaA.codigo}/menu`);
+      await tactil.getByRole('button', { name: /^Mi orden/ }).tap();
+      const hoja = tactil.getByRole('dialog');
+      const campo = hoja.getByLabel('Nota para la cocina');
+      const nota = 'sin cebolla, por favor';
+      await campo.tap();
+      await campo.fill(nota);
+      const confirmar = hoja.getByRole('button', { name: /^Confirmar mi orden/ });
+      // En Safari de iPhone tocar un botón no le quita el foco al campo, así que no hay `blur`; Chromium sí lo da. Se
+      // cancela el `mousedown` para que los dos motores hagan lo de Safari, y se apunta dónde estaba el foco al tocar.
+      await confirmar.evaluate((boton) => {
+        boton.addEventListener('mousedown', (e) => e.preventDefault(), true);
+        boton.addEventListener('click', () => { window.__focoEnElCampo = document.activeElement?.tagName === 'INPUT'; }, true);
+      });
+      await confirmar.tap();
+      // Es la única persona de la mesa: al confirmar sale la ronda. Lo que se comprueba se lee en la tableta.
+      const sinSalir = await tactil.evaluate(() => window.__focoEnElCampo === true);
+      await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+      await tarjeta(nA).click();
+      await pagina.getByLabel('Comanda 1').waitFor({ timeout: 8000 });
+      const llego = await pagina.getByLabel('Comanda 1').getByText(nota).waitFor({ timeout: 8000 }).then(() => true, () => false);
+      anotar('R. escribir la nota y tocar «Confirmar mi orden» sin salir del campo: el personal la lee en la comanda', sinSalir && llego, `sin salir del campo: ${sinSalir}; en la comanda: ${llego}`);
     }
   } catch (error) {
     await alFallar?.();
