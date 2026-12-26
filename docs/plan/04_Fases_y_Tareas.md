@@ -2695,6 +2695,31 @@ Que un toque en «Confirmar» no le quite el foco al campo en un iPhone es un **
 **Verificar:** `uv run pytest tests/integration/test_menu_publico.py -q` y las de restaurantes; `npm --prefix frontend run sincronizar` sin diferencias; vitest, `tsc`, build y presupuesto; los `verificar-*`; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.110 --estricto`; capturas a 320, 390 y 1280 px con un domicilio largo y letra al 200 %.
 **Marcha atrás:** la versión anterior no los enseña; lo escrito se queda.
 
+### T-4.111 — Qué hace un teléfono con lo que iba en camino cuando cambia la red
+**Depende de:** T-4.100 y T-4.105 · **Carril:** D (`pruebas/telefonos/`: un guion nuevo, su generador, sus trabajos en `matriz.mjs` y su línea en `LEEME.md`) y un informe en `docs/plan/perf/`; no toca `app/` ni `frontend/src/` · **Cuándo:** antes de decidir el PR 248
+**Criterios:** AC-01.1
+
+**Para qué.** El PR 248 cambia qué hace el menú cuando la red vuelve y hay una petición en camino: la cancela y pide otra. Vale la pena sólo si en un teléfono de verdad esa petición se queda colgada. En simulación, con un corte de 0.3 s [medido con reloj de mentira], el menú tarda desde que vuelve la red:
+
+| Qué le pasa a lo que iba en camino | v0.2.0 | master | PR 248 |
+|---|---|---|---|
+| Sobrevive al corte | 2 a 6 s | 0.2 a 4 | 2 a 6 |
+| El corte la mata | 2 a 6 | 2 a 6 | 2 a 6 |
+| Se queda colgada | 2 | 21 a 31 | 2 |
+
+Nadie sabe cuál de las tres pasa en un teléfono. **Es una medición, no un arreglo:** si nunca se cuelga, el PR 248 se cierra, y ese resultado vale tanto como el otro.
+
+**Entregable**
+1. **El fenómeno** (Android simulado, Chrome): una petición de menú que el servidor retiene y, a media espera, cambia la red. Al menos 10 vueltas por caso: modo avión 1 s y 5 s; de WiFi a datos y de datos a WiFi; WiFi apagado y encendido sin datos; la red callada sin cerrarse (`frente.estado.callado`) 5 s y 20 s. De cada vuelta: los avisos de la página (`offline`, `online`, `visibilitychange`, `pagehide`, `pageshow`), si la petición contestó, falló (con qué error y a cuántos ms del cambio) o quedó colgada (30 s sin nada desde que volvió la red), y qué vio el servidor (cuántas llegaron, si se cerró el socket). El teléfono llega a Carta por la red del emulador (`10.0.2.2`), no por `adb reverse`, que no pasa por su WiFi. **Controles obligatorios:** con el modo avión puesto una petición nueva falla, y con sólo datos llega; sin ellos la medida no vale. Se dice si lo medido pasa por el service worker y se mide también sin copia, que es quien acaba de escanear.
+2. **Lo que ve la persona**, sólo si en lo anterior algo sobrevive o se cuelga: el menú que no llegó a la primera y el mismo cambio de red con el reintento en camino, en segundos desde que vuelve la red, con `master`, con el PR 248 (`d791621793309edd72e8372f3f8a41770588bfa0`) y con `v0.2.0` si arranca con estos guiones (si no, se dice y se sigue sin ella).
+3. **iPhone, corto:** comprobar si al simulador se le puede apagar el WiFi y, si no, medir sólo la red callada en un trabajo. Lo que no se pueda medir se escribe «no medido», no se deduce del Android.
+4. **Informe** en `docs/plan/perf/`, con las cifras sacadas por un generador de los JSON de las corridas y lo medido aparte de lo simulado.
+
+Los trabajos llevan `aparte: '1'` en `matriz.mjs`; no se tocan `hoja.mjs`, `juntar.mjs` ni `docs/research/2026-12-26-pruebas-sin-telefono.*`, y un cambio a `telefono.mjs`, `android.mjs` o `frente.mjs` es una opción nueva que no altera lo que ya hacen.
+
+**Verificar:** los controles del punto 1 en verde, la tabla con 10 vueltas por caso y el enlace de cada corrida; `npx vitest run` y la CI de la rama en verde.
+**Marcha atrás:** no cambia el producto.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
