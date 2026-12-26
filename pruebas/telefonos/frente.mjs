@@ -92,6 +92,10 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
       anotada.retenida = true;
       return retencion.esperan.push(() => peticion.destroyed || pasar(peticion, salida, anotada));
     }
+    // Con `estado.demorar` (T-4.111): cada una tarda lo suyo desde que llegó, como con una red lenta.
+    const demora = estado.demorar?.(anotada) ?? 0;
+    // Si al tocarle contestar la red está callada, su respuesta se pierde entera, también las cabeceras.
+    if (demora > 0) return setTimeout(() => peticion.destroyed || estado.callado || pasar(peticion, salida, anotada), demora);
     return pasar(peticion, salida, anotada);
   };
   const pasar = (peticion, salida, anotada) => {

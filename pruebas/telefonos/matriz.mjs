@@ -61,6 +61,9 @@ export const TRABAJOS = {
   'android-red-avion': { que: 'la red cambia a media petición: modo avión', aparte: '1', guion: 'red', pasos: 'sin-cambio,avion-1,avion-5', minutos: 75 },
   'android-red-cambio': { que: 'la red cambia a media petición: WiFi y datos', aparte: '1', guion: 'red', pasos: 'wifi-a-datos,datos-a-wifi,wifi-apagado', minutos: 75 },
   'android-red-callada': { que: 'la red se queda callada a media petición', aparte: '1', guion: 'red', pasos: 'callada-5,callada-20', minutos: 75 },
+  // Parte 2: cuánto tarda en verse el menú si el cambio cae con el reintento en camino. La segunda, con el frontend del PR 248.
+  'android-red-persona': { que: 'el menú con el reintento en camino', aparte: '1', guion: 'red', pasos: 'persona,avion-1,wifi-a-datos,datos-a-wifi,callada-5', minutos: 75 },
+  'android-red-persona-248': { que: 'el menú con el reintento en camino, con el PR 248', aparte: '1', guion: 'red', pasos: 'persona,rama=d791621793309edd72e8372f3f8a41770588bfa0,avion-1,wifi-a-datos,datos-a-wifi,callada-5', minutos: 75 },
 };
 
 /** Cada código que se prueba, con su build. */

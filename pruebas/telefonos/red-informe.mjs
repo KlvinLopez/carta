@@ -31,6 +31,8 @@ const resumida = (v) => ({
   sonda: fin(v.sonda) ?? (v.sondaEnLaPagina ? { como: v.sondaEnLaPagina.como, error: v.sondaEnLaPagina.error ?? null, ms: v.sondaEnLaPagina.msDesdeLaRed ?? null } : null),
   delMenu: v.delMenu?.map(fin) ?? null,
   msHastaElMenu: v.msHastaElMenu,
+  msDesdeElCambio: v.msHastaElMenuDesdeElCambio,
+  pedidasDespues: v.pedidasDespues,
   menuALaVista: v.menuALaVista ?? null,
   servidor: v.servidor.map((p) => ({ llego: p.llego, retenida: p.retenida, estado: p.estado, cerrada: p.cerrada, completa: p.completa })),
 });
@@ -137,10 +139,10 @@ const vistos = (lista) =>
   );
 const persona = (lista) =>
   tabla(
-    ['Caso', 'Código', 'Vueltas', 'Hasta ver el menú, desde que volvió la red: mediana', 'mínimo – máximo', 'No se vio en 90 s', 'Con el worker al mando', ''],
+    ['Caso', 'Código', 'Vueltas', 'Del cambio de red al menú: mediana', 'mínimo – máximo', 'No se vio en 90 s', 'Peticiones del menú mandadas tras el cambio', 'Con el worker al mando', ''],
     lista.map((g) => {
-      const ms = g.vueltas.map((v) => v.msHastaElMenu).filter((x) => x !== null);
-      return [CASO[g.caso], g.rama ? `\`${g.rama.slice(0, 8)}\`` : 'el de la rama de la corrida', g.vueltas.length, seg(mediana(ms)), ms.length ? `${seg(Math.min(...ms))} – ${seg(Math.max(...ms))}` : '—', g.vueltas.length - ms.length, g.vueltas.filter((v) => v.controlada).length, enlace(g)];
+      const ms = g.vueltas.map((v) => v.msDesdeElCambio).filter((x) => x !== null);
+      return [CASO[g.caso], g.rama ? `\`${g.rama.slice(0, 8)}\`` : 'el de la rama de la corrida', g.vueltas.length, seg(mediana(ms)), ms.length ? `${seg(Math.min(...ms))} – ${seg(Math.max(...ms))}` : '—', g.vueltas.length - ms.length, contar(g.vueltas.map((v) => `${v.pedidasDespues}`)), g.vueltas.filter((v) => v.controlada).length, enlace(g)];
     }),
   );
 

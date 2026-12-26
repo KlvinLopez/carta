@@ -40,6 +40,8 @@ const PLAZO_DE_LA_APP_MS = 15_000;
 const MIRAR_MS = 30_000;
 /** En la parte 2, cuánto se espera el menú: da para que la app rinda un intento (15 s) y haga dos más. */
 const PERSONA_MS = 90_000;
+/** En la parte 2, lo que tarda en contestarse cada petición del menú, la vieja y la nueva (supuesto). */
+const DEMORA_MS = 3000;
 const PUERTO_DEL_ENSAYO = 9335;
 
 const CASOS = {
@@ -491,7 +493,12 @@ async function vuelta(nombre, forma) {
   }
 }
 
-/** Parte 2: el menú no llegó a la primera y la red cambia con el reintento en camino. Cuánto tarda en verse. */
+/**
+ * Parte 2: el menú no llegó a la primera y la red cambia con el reintento en camino. Cuánto tarda en verse.
+ *
+ * El primer intento no se contesta nunca. Desde el segundo, **cada** petición del menú tarda `DEMORA_MS` en contestarse:
+ * así, cancelar la que iba en camino y mandar otra cuesta lo que cuesta de verdad, que la nueva empieza de cero.
+ */
 async function vueltaPersona(nombre) {
   const caso = CASOS[nombre];
   if (red) await ponerRed(red, caso.antes);
@@ -499,35 +506,38 @@ async function vueltaPersona(nombre) {
   await comoRecienLlegado();
   const enPagina = cdp ? seguir(cdp, rutaMenu) : null;
   const desde = frente.peticiones.length;
-  const { tomadas, soltar } = retener(2);
+  const delMenuEnElServidor = () => frente.peticiones.slice(desde).filter((p) => p.ruta === rutaMenu);
+  const { tomadas, soltar } = retener(1);
+  frente.estado.demorar = (p) => (p.ruta === rutaMenu ? DEMORA_MS : 0);
   try {
     await irA(enlace);
-    // La primera no se contesta nunca: la app la rinde a los 15 s, y unos 8 s después lo intenta sola.
-    if (!(await esperarA(() => tomadas.menu.length >= 2, { plazo: 60_000 }))) throw new Error(`Sólo se pidió el menú ${tomadas.menu.length} veces.`);
-    await esperar(1500);
+    // La app rinde la primera a los 15 s, y unos 8 s después lo intenta sola.
+    if (!(await esperarA(() => tomadas.menu.length && delMenuEnElServidor().length >= 2, { plazo: 60_000 }))) throw new Error(`Sólo se pidió el menú ${delMenuEnElServidor().length} veces.`);
+    await esperar(1000);
     const controlada = await mirarSiSePuede(conWorker);
     await telefono.mirar(anotarAvisos);
     const vigia = await new Vigia(telefono).mirar();
+    const enCamino = delMenuEnElServidor().at(-1);
     const { t0, tRed, volvio } = await cambiar(caso);
     if (!volvio) throw new Error('La red no volvió en 60 s.');
-    let soltada = null;
-    const reloj = caso.callada ? null : setTimeout(() => (soltada = soltar()), 1000);
-    const ms = await vigia.tardo(DEL_MENU, tRed, { plazo: PERSONA_MS });
-    clearTimeout(reloj);
+    if (t0 - enCamino.t >= DEMORA_MS) throw new Error('El reintento ya se había contestado cuando cambió la red.');
+    const ms = await vigia.tardo(DEL_MENU, t0, { plazo: PERSONA_MS });
     return {
       caso: nombre,
       forma: 'sin-copia',
       controlada,
       msSinRed: tRed - t0,
-      msHastaElMenu: ms,
-      soltada: soltada !== null,
+      msHastaElMenuDesdeElCambio: ms,
+      msHastaElMenu: ms === null ? null : ms - (tRed - t0),
+      enCaminoDesde: t0 - enCamino.t,
       avisos: await avisosDesde(t0),
-      pedidasDespues: frente.peticiones.slice(desde).filter((p) => p.ruta === rutaMenu && p.t >= t0).length,
+      pedidasDespues: delMenuEnElServidor().filter((p) => p.t >= t0).length,
       delMenu: enPagina ? enPagina.lista.filter((u) => u.que === 'menu').map((u) => comoAcabo(u, t0, tRed)) : null,
       servidor: delServidor(desde, t0),
     };
   } finally {
     frente.estado.callado = false;
+    frente.estado.demorar = null;
     soltar();
     cdp?.escuchar(() => {});
   }
@@ -565,7 +575,7 @@ async function controles(cuando) {
 
 const resumenDe = (v) =>
   persona
-    ? `menú a los ${v.msHastaElMenu === null ? '—' : (v.msHastaElMenu / 1000).toFixed(1)} s`
+    ? `menú a los ${v.msHastaElMenuDesdeElCambio === null ? '—' : (v.msHastaElMenuDesdeElCambio / 1000).toFixed(1)} s del cambio`
     : `menú ${v.menu?.como ?? 'sin ver'}${v.menu?.copia ? ' con la copia' : ''}${v.menu?.error ? ` (${v.menu.error})` : ''}${v.menuDelWorker ? ` · worker ${v.menuDelWorker.como}${v.menuDelWorker.error ? ` (${v.menuDelWorker.error})` : ''}` : ''} · sonda ${(v.sonda ?? v.sondaEnLaPagina).como}${(v.sonda ?? v.sondaEnLaPagina).error ? ` (${(v.sonda ?? v.sondaEnLaPagina).error})` : ''} · avisos ${[...new Set((v.avisos ?? []).map((a) => a[1]))].join(',') || 'ninguno'}`;
 
 try {
