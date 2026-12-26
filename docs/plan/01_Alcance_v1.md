@@ -208,6 +208,10 @@ El texto EARS vigente, con sus escenarios, está en [`docs/specs/008-usuarios-si
 
 El texto EARS vigente, con sus escenarios, está en [`docs/specs/009-ingredientes-del-platillo/spec.md`](../specs/009-ingredientes-del-platillo/spec.md) (aprobada por Calvin el 25 de diciembre de 2026: E1, con B33 a B40). Criterios de la v1: AC-47.1, AC-47.2, AC-47.3, AC-47.5, AC-47.6, AC-47.7, AC-47.8, AC-47.9, AC-47.10, AC-47.11, AC-47.12, AC-47.13, AC-47.14, AC-47.15, AC-47.16, AC-47.17, AC-47.18, AC-47.19, AC-47.20, AC-47.21, AC-47.22, AC-47.23, AC-47.24, AC-47.25, AC-47.26, AC-47.27. Lo que el platillo dice y lo que tiene marcado como alérgeno coinciden: «queso» marca Lácteos y el dueño lo confirma. Después, un renglón opcional, «¿Qué lleva?», que al subir el PDF trae sugerencias del modelo y donde sólo entra lo que el dueño toca o escribe. El mesero ve lo mismo donde hoy marca «Agotado». Los filtros siguen usando sólo lo marcado y no salen del teléfono. Lo construyen T-4.81 a T-4.85 y T-4.91, antes del piloto.
 
+#### US-48 — Los datos de quien come (Spec 010)
+
+El texto EARS vigente, con sus escenarios, está en [`docs/specs/010-los-datos-de-quien-come/spec.md`](../specs/010-los-datos-de-quien-come/spec.md) (aprobada por Calvin el 26 de diciembre de 2026: B48). Criterios de la v1: AC-48.1, AC-48.2, AC-48.3, AC-48.4, AC-48.5, AC-48.6, AC-48.7, AC-48.8, AC-48.9, AC-48.10, AC-48.11, AC-48.12. Quitar los datos de una persona que lo pide sin tocar la cuenta, vaciar las notas para la cocina a los 30 días, poder decir que no al conteo de uso, y el domicilio y el teléfono del restaurante al pie del menú. Lo construyen T-4.108 a T-4.110, después de la v0.3.0 y antes del primer restaurante real.
+
 #### US-40 — Los cambios llegan solos (ADR-018)
 > Como comensal y como mesero, quiero ver al instante lo que cambia en la mesa sin recargar, y que la app no gaste batería ni datos preguntando cuando nada cambia.
 

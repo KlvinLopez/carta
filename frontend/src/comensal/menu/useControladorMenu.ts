@@ -7,11 +7,12 @@ import { consultaEfectiva } from './busqueda';
 import { almacenFiltrosLocal, FILTROS_VACIOS, hayFiltros, mismosFiltros, type AlmacenFiltros, type Filtros } from './filtros';
 import { tarjetaAbierta } from './posicion';
 import type { MenuLeido, ServicioMenu } from './servicioMenu';
+import { esPasajero, useReintentoSolo } from './useReintentoSolo';
 
 export type EstadoMenu =
   | { fase: 'cargando' }
   | { fase: 'listo'; menu: MenuLeido }
-  | { fase: 'error'; clase: ClaseError; reintentarEn: number | null };
+  | { fase: 'error'; clase: ClaseError; reintentarEn: number | null; pasajero: boolean };
 
 /**
  * Mientras el menú está a la vista se vuelve a pedir cada 25 s (AC-04.4: un platillo agotado se ve en ≤ 60 s). La
@@ -29,6 +30,10 @@ export const INTERVALO_COPIA_MS = 8_000;
 /** Mismo contenido (y mismo origen: red o copia): no hace falta cambiar el estado ni repintar. */
 function mismoMenu(a: MenuLeido, b: MenuLeido): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function deFallo(error: unknown): EstadoMenu {
+  return { fase: 'error', clase: claseDeError(error), reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null, pasajero: esPasajero(error) };
 }
 
 /** Lo pedido sin un worker que controle la página no pasó por él: no quedó copia para cuando falte la red (ADR-016). */
@@ -73,6 +78,15 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
   // Una carga lograda deja una vista pendiente; se cuenta en cuanto el menú está a la vista (ver `aLaVista`).
   const [vistaPendiente, setVistaPendiente] = useState(false);
 
+  const recibir = useCallback((menu: MenuLeido, sinCopia: boolean) => {
+    ultimaLectura.current = Date.now();
+    faltaCopia.current = sinCopia;
+    setEstado({ fase: 'listo', menu });
+    // Una carga lograda, un `menu_view` (cuando el menú esté a la vista): la carga abortada del doble efecto de
+    // StrictMode no cuenta.
+    setVistaPendiente(true);
+  }, []);
+
   useEffect(() => {
     if (slug === null) return;
     const control = new AbortController();
@@ -80,21 +94,14 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
     const sinCopia = sinWorker();
     servicio.menu(slug, control.signal).then(
       (menu) => {
-        if (control.signal.aborted) return;
-        ultimaLectura.current = Date.now();
-        faltaCopia.current = sinCopia;
-        setEstado({ fase: 'listo', menu });
-        // Una carga lograda, un `menu_view` (cuando el menú esté a la vista): la carga abortada del doble efecto de
-        // StrictMode no cuenta.
-        setVistaPendiente(true);
+        if (!control.signal.aborted) recibir(menu, sinCopia);
       },
       (error: unknown) => {
-        if (control.signal.aborted) return;
-        setEstado({ fase: 'error', clase: claseDeError(error), reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null });
+        if (!control.signal.aborted) setEstado(deFallo(error));
       },
     );
     return () => control.abort();
-  }, [slug, servicio, intento]);
+  }, [slug, servicio, intento, recibir]);
 
   useEffect(() => {
     if (!vistaPendiente || !aLaVista) return;
@@ -200,22 +207,16 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
     };
   }, [listo, slug, servicio]);
 
-  // «Lo intentamos de nuevo en cuanto vuelva» tiene que ser cierto: al volver la red, o la pestaña a
-  // primer plano, un menú que falló por red se pide solo.
-  const sinRed = estado.fase === 'error' && estado.clase === 'sin_conexion';
-  useEffect(() => {
-    if (!sinRed) return;
-    const alVolverLaRed = () => reintentar();
-    const alVolverLaPestana = () => {
-      if (!document.hidden) reintentar();
-    };
-    window.addEventListener('online', alVolverLaRed);
-    document.addEventListener('visibilitychange', alVolverLaPestana);
-    return () => {
-      window.removeEventListener('online', alVolverLaRed);
-      document.removeEventListener('visibilitychange', alVolverLaPestana);
-    };
-  }, [sinRed, reintentar]);
+  // T-4.105: «lo intentamos de nuevo en cuanto vuelva» tiene que ser cierto, llegue o no un `online`.
+  useReintentoSolo({
+    fallo: slug !== null && estado.fase === 'error' && estado.pasajero ? estado : null,
+    pedir: async (signal) => {
+      const sinCopia = sinWorker();
+      return { menu: await servicio.menu(slug!, signal), sinCopia };
+    },
+    alLlegar: ({ menu, sinCopia }) => recibir(menu, sinCopia),
+    alRendirse: (error) => setEstado(deFallo(error)),
+  });
 
   // Analítica: sin texto libre. Sólo «hubo una búsqueda» (asentada) y «hubo un filtro».
   const consulta = consultaEfectiva(escrito);

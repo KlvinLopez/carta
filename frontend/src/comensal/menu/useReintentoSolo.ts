@@ -1,0 +1,115 @@
+import { useEffect, useRef } from 'react';
+
+import { iniciarSondeo, SONDEO_GUARDA_MS, type Sondeo } from '../../compartido/eventos/sondeo';
+import { ErrorApi } from '../../compartido/http';
+import { claseDeError, esTransitorio, type ClaseError } from '../entrada/errores';
+
+/**
+ * Las mismas esperas de la copia del menú (`SesionMesa.tsx`, T-4.36): primero a los 8 s, doblando hasta 60 s, ±20 %
+ * (supuestos). Repetidas y no importadas de allá, que importa a quien usa esto; una prueba las ata.
+ */
+export const REINTENTO_SOLO_MS = 8_000;
+export const REINTENTO_SOLO_MAX_MS = 60_000;
+export const AZAR_DEL_REINTENTO_SOLO = 0.2;
+
+/**
+ * Lo que se vuelve a pedir solo: sin conexión, 408, 429 y 5xx, y un 200 que no se pudo leer (el plazo venció a medio
+ * cuerpo, o contestó el portal del wifi y no Carta). Un 404 o un 403 son la respuesta: insistir no la cambia.
+ */
+export function esPasajero(error: unknown): boolean {
+  return esTransitorio(error) || (error instanceof ErrorApi && error.codigo === 'RESPUESTA_INVALIDA');
+}
+
+export interface OpcionesReintentoSolo<T> {
+  /** El fallo pasajero que se ve; `null` si no hay nada que reintentar. Un objeto nuevo empieza la espera de cero. */
+  fallo: { clase: ClaseError; reintentarEn: number | null } | null;
+  pedir: (signal: AbortSignal) => Promise<T>;
+  alLlegar: (dato: T) => void;
+  /** Un reintento recibió una respuesta definitiva: se enseña y ya no se pide más. */
+  alRendirse: (error: unknown) => void;
+}
+
+/**
+ * «Lo intentamos de nuevo en cuanto vuelva» (T-4.105): con un fallo pasajero a la vista se vuelve a pedir con
+ * `iniciarSondeo`, **en silencio**: otro fallo pasajero no cambia nada en pantalla (ni esqueleto, ni foco, ni otro
+ * anuncio). Si lo último que falló fue la red, `online` y volver a la pestaña piden al instante, sin esperar el
+ * retroceso; si fue el servidor, se respeta la espera (un `online` no dice que ya se recuperó). Oculta o sin red no sale
+ * nada.
+ */
+export function useReintentoSolo<T>({ fallo, pedir, alLlegar, alRendirse }: OpcionesReintentoSolo<T>): void {
+  const ultimas = useRef({ pedir, alLlegar, alRendirse });
+  ultimas.current = { pedir, alLlegar, alRendirse };
+
+  useEffect(() => {
+    if (!fallo) return;
+    let sondeo: Sondeo | null = null;
+    let enCamino: AbortSignal | null = null;
+    let ultimaLectura = -Infinity;
+    let porRed = fallo.clase === 'sin_conexion';
+    let pedidoS = fallo.reintentarEn;
+    let noAntesDe = pedidoS ? Date.now() + pedidoS * 1000 : 0;
+    let guarda: ReturnType<typeof setTimeout> | undefined;
+
+    const arrancar = (yaMismo: boolean) => {
+      sondeo = iniciarSondeo({
+        cada: REINTENTO_SOLO_MS,
+        retrocesoMax: REINTENTO_SOLO_MAX_MS,
+        azar: AZAR_DEL_REINTENTO_SOLO,
+        retryAfterComoMinimo: true,
+        primeraLecturaTrasCada: !yaMismo,
+        pedidoAlEmpezarS: pedidoS,
+        leer: async (_etag, signal) => {
+          if (!navigator.onLine) return { tipo: 'ok', etag: null }; // no sale nada: `online` avisa
+          enCamino = signal;
+          ultimaLectura = Date.now();
+          try {
+            const dato = await ultimas.current.pedir(signal);
+            if (!signal.aborted) ultimas.current.alLlegar(dato);
+            return { tipo: 'detenida' };
+          } catch (error) {
+            if (signal.aborted) return { tipo: 'detenida' }; // el sondeo ya no escucha
+            if (!esPasajero(error)) {
+              ultimas.current.alRendirse(error);
+              return { tipo: 'detenida' };
+            }
+            porRed = claseDeError(error) === 'sin_conexion';
+            pedidoS = error instanceof ErrorApi ? error.reintentarEn : null;
+            noAntesDe = pedidoS ? Date.now() + pedidoS * 1000 : 0;
+            return { tipo: 'fallo', reintentarEnS: pedidoS };
+          } finally {
+            if (enCamino === signal) enCamino = null;
+          }
+        },
+      });
+    };
+
+    // El sondeo, tras un fallo, hace esperar también a `online` y a volver a la pestaña. Con la red de vuelta no hay por
+    // qué: aquí se empieza uno nuevo, que lee ya. Se escuchan **antes** de arrancarlo, para que al detenerlo sus oyentes ya no corran con ese evento.
+    const alVolver = () => {
+      if (document.hidden || !navigator.onLine) return;
+      // Fallo del servidor, lectura en camino o espera pedida con `Retry-After`: lo lleva el sondeo que hay.
+      if (!porRed || (enCamino && !enCamino.aborted) || Date.now() < noAntesDe) return;
+      const falta = ultimaLectura + SONDEO_GUARDA_MS - Date.now();
+      if (falta > 0) {
+        // Una ráfaga: no se pierde, se junta en una lectura al cumplirse la guarda.
+        guarda ??= setTimeout(() => {
+          guarda = undefined;
+          alVolver();
+        }, falta);
+        return;
+      }
+      sondeo?.detener();
+      arrancar(true);
+    };
+    window.addEventListener('online', alVolver);
+    document.addEventListener('visibilitychange', alVolver);
+    arrancar(false);
+
+    return () => {
+      window.removeEventListener('online', alVolver);
+      document.removeEventListener('visibilitychange', alVolver);
+      clearTimeout(guarda);
+      sondeo?.detener();
+    };
+  }, [fallo]);
+}

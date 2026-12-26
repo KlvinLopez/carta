@@ -340,11 +340,12 @@ describe('bienvenida: lo que se ve', () => {
     expect(screen.getAllByText(/tardando más de lo normal/).length).toBeGreaterThan(0);
   });
 
-  it('el aviso de privacidad dice literalmente la cookie y la marca en el teléfono', async () => {
+  it('el pie dice quién ve lo que pides y qué recuerda la cookie, sin prometer que no hay datos personales (B47)', async () => {
     const sim = crearServicioEntradaSimulado();
     render(<PantallaEntrada codigo={CODIGO_SEMILLA} servicio={sim.servicio} />);
     await titulo(7);
-    expect(screen.getByText(/una cookie propia y una marca en tu teléfono que recuerdan tu lugar en esta mesa/)).toBeInTheDocument();
+    expect(screen.getByText('Sin cuenta: tu apodo y lo que pides los ven tu mesa y el restaurante, y una cookie recuerda tu lugar en esta mesa.')).toBeInTheDocument();
+    expect(screen.queryByText(/sin datos personales|ni datos personales/i)).not.toBeInTheDocument();
   });
 
   // @ac AC-03.1

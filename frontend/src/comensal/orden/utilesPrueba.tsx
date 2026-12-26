@@ -72,6 +72,8 @@ export async function montarMesa(
     pase?: PaseInicial;
     /** Lo que `/m/llave` dejó sin subir (nombres): se dice una vez. */
     noSubieron?: string[];
+    /** El estado con que se llega a la ruta (lo que deja `navigate`). */
+    alNavegar?: unknown;
     /** Los mismos servidores de una pantalla anterior (una recarga): `cuenta` ya trae su cableado. */
     sims?: {
       entrada: ReturnType<typeof crearServicioEntradaSimulado>;
@@ -103,7 +105,7 @@ export async function montarMesa(
   const almacenArmado = opciones.almacenArmado ?? crearAlmacenArmado(() => almacenamientoEnMemoria());
   const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   const vista = render(
-    <MemoryRouter initialEntries={[ruta]}>
+    <MemoryRouter initialEntries={[opciones.alNavegar === undefined ? ruta : { pathname: ruta, state: opciones.alNavegar }]}>
       <Routes>
         <Route
           path="/m/:codigo/*"
