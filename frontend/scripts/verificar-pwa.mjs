@@ -42,6 +42,9 @@
  *      `click`. **Los navegadores de escritorio no tienen teclado de pantalla:** la página sustituye `visualViewport` por
  *      uno de mentira que sube con el foco en un campo de texto y baja, en el acto, al perderlo. Cuánto tapa un iPhone de
  *      verdad, y su barra flotante, no lo dice este paso.
+ *   l. (T-4.106) un teléfono sin copia del menú abre su mesa con la API cortada y ve «Sin conexión»; la red vuelve sin que
+ *      el navegador mande `online` y, sin tocar nada, aparece la mesa: en el primer escaneo, con «Unirme» y sin sentar a
+ *      nadie; a quien ya estaba, la suya (reanuda, no se une de nuevo).
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request as peticionHttp } from 'node:http';
@@ -61,7 +64,7 @@ const SOLO_F = process.argv.includes('--solo-f');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 92;
+const PASOS = 98;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -559,6 +562,61 @@ async function main() {
     comprobar('otra mesa, sin red, sigue en «Sin conexión»', await aparece(pm.getByRole('heading', { name: 'Sin conexión' })));
     await soloMira.close();
     if (WEBKIT) servidor.frente.estado.cortado = false;
+
+    // ── l. la entrada que no llegó se pide sola (T-4.106, AC-01.1) ───────────
+    decir('l. la entrada no llega y la red vuelve sin avisar: la mesa aparece sola (teléfonos sin copia del menú)');
+    {
+      const mesa = servidor.mesas()[3];
+      // Sin *service worker*: así `page.route` corta lo de la API en los dos motores y `navigator.onLine` sigue en `true`.
+      const contexto = await contextoNuevo(navegador, 'block');
+      await contexto.addInitScript(() => {
+        window.__avisosDeRed = 0;
+        window.addEventListener('online', () => (window.__avisosDeRed += 1));
+      });
+      // Lo que se manda a `entrar` (nunca se imprime): reanudar lleva sólo el código; unirse, además, con qué.
+      const entradas = [];
+      contexto.on('request', (x) => {
+        if (x.url().endsWith('/api/v1/p/sesion/entrar')) entradas.push(Object.keys(JSON.parse(x.postData() ?? '{}')).join());
+      });
+      let cortadas = 0;
+      const cortar = () =>
+        contexto.route('**/api/v1/p/**', (ruta) => {
+          cortadas += 1;
+          return ruta.abort();
+        });
+      const sinConexion = () => p.getByRole('heading', { name: 'Sin conexión' }).waitFor({ timeout: 15000 }).then(() => cortadas > 0, () => false);
+      // El primer reintento es a los 8 s ±20 %: sin tocar la pantalla ni mandar `online`.
+      const sola = async (que) => (await que.waitFor({ timeout: 15000 }).then(() => true, () => false)) && (await p.evaluate(() => window.__avisosDeRed)) === 0;
+      const p = await contexto.newPage();
+
+      await cortar();
+      await p.goto(`${ORIGEN}/m/${mesa.codigo}`, { waitUntil: 'load' });
+      comprobar('primer escaneo con la API cortada: sale «Sin conexión»', await sinConexion(), `${cortadas} peticiones cortadas`);
+      await contexto.unroute('**/api/v1/p/**');
+      const unirme = p.getByRole('button', { name: /^Unirme a la mesa \d+$/ });
+      comprobar('sin tocar nada y sin `online`, aparece la mesa con «Unirme»', await sola(unirme));
+      comprobar('y lo que salió solo no sentó a nadie', entradas.length === 0 && comensalesDe(mesa) === 0, `${entradas.length} entradas, ${comensalesDe(mesa)} comensales`);
+
+      // Ya en la mesa, y sin recuerdo del menú (con él se vería la copia, que es el paso j).
+      await unirseEnPantalla(p, (await personal.darEntrada(mesa.numero)).cifras);
+      // «Mi mesa» sólo existe ya sentado.
+      const miMesa = p.getByRole('button', { name: 'Mi mesa', exact: true });
+      await miMesa.waitFor({ timeout: 20000 });
+      await p.evaluate(() => localStorage.clear());
+      entradas.length = 0;
+      cortadas = 0;
+      await cortar();
+      await p.reload({ waitUntil: 'load' });
+      comprobar('ya en la mesa, recarga con la API cortada: sale «Sin conexión»', await sinConexion(), `${cortadas} peticiones cortadas`);
+      await contexto.unroute('**/api/v1/p/**');
+      comprobar('sin tocar nada y sin `online`, vuelve a su mesa', await sola(miMesa));
+      comprobar(
+        'reanuda: a `entrar` sólo va el código y no se sienta un comensal más',
+        entradas.length > 0 && entradas.every((campos) => campos === 'codigo_mesa') && comensalesDe(mesa) === 1,
+        `${entradas.join(' | ')}; ${comensalesDe(mesa)} comensales`,
+      );
+      await contexto.close();
+    }
 
     // ── instalabilidad ───────────────────────────────────────────────────────
     decir('g. instalabilidad (CDP)');

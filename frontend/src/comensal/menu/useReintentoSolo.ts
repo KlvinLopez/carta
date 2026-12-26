@@ -4,10 +4,7 @@ import { iniciarSondeo, SONDEO_GUARDA_MS, type Sondeo } from '../../compartido/e
 import { ErrorApi } from '../../compartido/http';
 import { claseDeError, esTransitorio, type ClaseError } from '../entrada/errores';
 
-/**
- * Las mismas esperas de la copia del menú (`SesionMesa.tsx`, T-4.36): primero a los 8 s, doblando hasta 60 s, ±20 %
- * (supuestos). Repetidas y no importadas de allá, que importa a quien usa esto; una prueba las ata.
- */
+/** Primero a los 8 s, doblando hasta 60 s, ±20 % (supuestos: que un local no pregunte a la vez). */
 export const REINTENTO_SOLO_MS = 8_000;
 export const REINTENTO_SOLO_MAX_MS = 60_000;
 export const AZAR_DEL_REINTENTO_SOLO = 0.2;
@@ -27,6 +24,8 @@ export interface OpcionesReintentoSolo<T> {
   alLlegar: (dato: T) => void;
   /** Un reintento recibió una respuesta definitiva: se enseña y ya no se pide más. */
   alRendirse: (error: unknown) => void;
+  /** Qué fallo de un reintento se vuelve a pedir; por omisión, los pasajeros. */
+  seRepite?: (error: unknown) => boolean;
 }
 
 /**
@@ -36,9 +35,9 @@ export interface OpcionesReintentoSolo<T> {
  * retroceso; si fue el servidor, se respeta la espera (un `online` no dice que ya se recuperó). Oculta o sin red no sale
  * nada.
  */
-export function useReintentoSolo<T>({ fallo, pedir, alLlegar, alRendirse }: OpcionesReintentoSolo<T>): void {
-  const ultimas = useRef({ pedir, alLlegar, alRendirse });
-  ultimas.current = { pedir, alLlegar, alRendirse };
+export function useReintentoSolo<T>({ fallo, pedir, alLlegar, alRendirse, seRepite = esPasajero }: OpcionesReintentoSolo<T>): void {
+  const ultimas = useRef({ pedir, alLlegar, alRendirse, seRepite });
+  ultimas.current = { pedir, alLlegar, alRendirse, seRepite };
 
   useEffect(() => {
     if (!fallo) return;
@@ -68,7 +67,7 @@ export function useReintentoSolo<T>({ fallo, pedir, alLlegar, alRendirse }: Opci
             return { tipo: 'detenida' };
           } catch (error) {
             if (signal.aborted) return { tipo: 'detenida' }; // el sondeo ya no escucha
-            if (!esPasajero(error)) {
+            if (!ultimas.current.seRepite(error)) {
               ultimas.current.alRendirse(error);
               return { tipo: 'detenida' };
             }

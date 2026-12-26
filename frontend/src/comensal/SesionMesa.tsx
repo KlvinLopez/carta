@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { Celebracion } from '../compartido/componentes';
-import { iniciarSondeo } from '../compartido/eventos/sondeo';
 import { analiticaDelComensal, type Analitica } from './analitica/cola';
 import { almacenArmadoLocal, type AlmacenArmado } from './armado/almacenArmado';
 import { crearServicioArmado, ordenParaSubir } from './armado/servicioArmado';
@@ -49,11 +48,6 @@ import { servicioPlatilloReal, type ServicioPlatillo } from './platillo/servicio
  * un 429 y lo genérico (5xx, un 200 ilegible del portal del wifi) se vuelven a preguntar.
  */
 const CONSERVAN_LA_COPIA: readonly ClaseError[] = ['sin_conexion', 'limite', 'generico'];
-/** El reintento mientras se mira la copia: primero a los 8 s, doblando hasta 60 s, ±20 % (supuestos: que un local no pregunte a la vez). */
-export const REINTENTO_COPIA_MS = 8_000;
-export const REINTENTO_COPIA_MAX_MS = 60_000;
-export const AZAR_DEL_REINTENTO = 0.2;
-
 /** Sin mesa no hay orden donde guardar: se dice por qué en vez de perder el platillo diciendo «Agregado». */
 function porQueNoSeAgrega(clase: ClaseError): string {
   if (clase === 'llena') return 'Esta mesa ya está completa. Pide al mesero que te ayude a sumarte.';
@@ -196,27 +190,12 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   const copia = copiaActiva.current;
   const slugCopia = copia?.slug ?? null;
   // Con la copia a la vista el navegador puede decir que hay red (un fallo suelto, el servidor con problemas) y no llegará
-  // ningún `online`: se vuelve a preguntar solo, porque con red manda el servidor. Con la red caída u oculta, nada. Se
-  // apaga con una respuesta definitiva (la copia deja de estar) o al salir.
+  // ningún `online`: la entrada se sigue pidiendo sola (`useEntrada`, T-4.106), y con la copia también lo genérico.
   const hayCopia = slugCopia !== null;
-  const { reintentar } = entrada;
+  const { ponerCopiaALaVista } = entrada;
   useEffect(() => {
-    if (!hayCopia) return;
-    const sondeo = iniciarSondeo({
-      cada: REINTENTO_COPIA_MS,
-      retrocesoMax: REINTENTO_COPIA_MAX_MS,
-      azar: AZAR_DEL_REINTENTO,
-      primeraLecturaTrasCada: true,
-      // `Retry-After` se respeta, también el del fallo que abrió la copia, sin dejar de espaciar (el 503 pide 2 s).
-      retryAfterComoMinimo: true,
-      pedidoAlEmpezarS: copiaActiva.current?.reintentarEn,
-      leer: async () => {
-        const fallo = navigator.onLine ? await reintentar() : null;
-        return fallo ? { tipo: 'fallo', reintentarEnS: fallo.reintentarEn } : { tipo: 'ok', etag: null };
-      },
-    });
-    return () => sondeo.detener();
-  }, [hayCopia, reintentar]);
+    ponerCopiaALaVista(hayCopia);
+  }, [hayCopia, ponerCopiaALaVista]);
   // Sin mesa pero con menú a la vista: la mesa que se escaneó (AC-42.1) o un rechazo que deja verlo (cerrando su cuenta, llena).
   const slugSinMesa = slugDeConsulta(entrada) ?? slugCopia;
   const slugDelMenu = vista.fase === 'lista' ? vista.sesion.restaurante.slug : slugSinMesa;

@@ -11,7 +11,7 @@ import { crearServicioPlatilloSimulado, type OpcionesPlatilloSimulado } from '..
 import { PlatilloVista } from '../platillo/Platillo';
 import type { PlatilloDetalle } from '../platillo/servicioPlatillo';
 import { idDe, vistas } from '../platillo/utilesPrueba';
-import { AZAR_DEL_REINTENTO, REINTENTO_COPIA_MAX_MS, REINTENTO_COPIA_MS, SesionMesa } from '../SesionMesa';
+import { SesionMesa } from '../SesionMesa';
 import { Menu } from './Menu';
 import { useControladorMenu } from './useControladorMenu';
 import { AZAR_DEL_REINTENTO_SOLO, REINTENTO_SOLO_MAX_MS, REINTENTO_SOLO_MS } from './useReintentoSolo';
@@ -606,10 +606,9 @@ describe('AC-01.1: el detalle de un platillo, con la misma regla', () => {
 });
 
 describe('las esperas del reintento', () => {
-  // T-4.36 y T-4.105 usan las mismas: están repetidas porque moverlas pedía editar `SesionMesa.tsx`.
+  // Son también las de la entrada y, con ella, las de la copia del menú (T-4.106).
   // @ac AC-01.1
-  it('son las de la copia del menú: 8 s, hasta 60 s, ±20 %', () => {
+  it('8 s, hasta 60 s, ±20 %', () => {
     expect([REINTENTO_SOLO_MS, REINTENTO_SOLO_MAX_MS, AZAR_DEL_REINTENTO_SOLO]).toEqual([8_000, 60_000, 0.2]);
-    expect([REINTENTO_COPIA_MS, REINTENTO_COPIA_MAX_MS, AZAR_DEL_REINTENTO]).toEqual([REINTENTO_SOLO_MS, REINTENTO_SOLO_MAX_MS, AZAR_DEL_REINTENTO_SOLO]);
   });
 });

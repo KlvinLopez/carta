@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { iniciarCanal, type Canal, type Lectura } from '../../compartido/eventos/canal';
 import { ErrorApi } from '../../compartido/http';
 import { intervaloPorFase } from '../canal/fase';
+import { esPasajero, useReintentoSolo } from '../menu/useReintentoSolo';
 import { crearEscrituras } from '../orden/escrituras';
 import { SE_DICEN_EN_LA_HOJA, useCambio } from './cambio';
 import { crearClaveDeIntento } from './claveDeIntento';
@@ -34,12 +35,16 @@ export type VistaEntrada =
   /** Escaneó el QR y todavía no es comensal (AC-42.1): ve el menú y arma su orden en su teléfono; no cuenta en la mesa. */
   | { fase: 'viendo'; mesa: MesaVista }
   | ({ fase: 'lista' } & DatosMesa)
-  | { fase: 'error'; clase: ClaseError; restaurante: string | null; reintentarEn: number | null; detalles: DetallesRechazo | null };
+  | { fase: 'error'; clase: ClaseError; restaurante: string | null; reintentarEn: number | null; detalles: DetallesRechazo | null; fallo: FalloEntrada | null };
 
-/** Con qué falló una entrada: quien la reintenta (T-4.36) necesita saber si vale la pena y cuánto esperar. */
+/**
+ * El fallo con que se abrió la pantalla de error. Su identidad es la de la espera del reintento solo (T-4.106): un reintento
+ * que vuelve a fallar no crea otro, así que ni la espera ni la pantalla empiezan de nuevo.
+ */
 export interface FalloEntrada {
   clase: ClaseError;
   reintentarEn: number | null;
+  pasajero: boolean;
 }
 
 export type ResultadoSalir =
@@ -182,7 +187,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   const [escrituras] = useState(crearEscrituras);
 
   const fallar = useCallback(
-    (error: unknown): FalloEntrada => {
+    (error: unknown) => {
       const crudo = claseDeError(error);
       // `/m/mesa` sin un pase que sirva no es un navegador que bloquea cookies: ya no es comensal (A5).
       const clase = codigo === null && crudo === 'credencial' ? 'sin_pase' : crudo;
@@ -191,8 +196,8 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       const espera = error instanceof ErrorApi ? error.reintentarEn : null;
       const detalles = detallesDeRechazo(error);
       faseRef.current = 'error';
-      setVista({ fase: 'error', clase, restaurante: detalles.restauranteNombre ?? restaurante.current, reintentarEn: espera, detalles });
-      return { clase, reintentarEn: espera };
+      const fallo = { clase, reintentarEn: espera, pasajero: esPasajero(error) };
+      setVista({ fase: 'error', clase, restaurante: detalles.restauranteNombre ?? restaurante.current, reintentarEn: espera, detalles, fallo });
     },
     [espejo, codigo],
   );
@@ -216,25 +221,29 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     [espejo, codigo],
   );
 
-  /** Devuelve el fallo si lo hubo; `null` si entró, quedó viendo u otra entrada más nueva ya la sustituyó. */
-  const entrar = useCallback(async (): Promise<FalloEntrada | null> => {
-    const mio = ++intento.current;
-    setVista({ fase: 'cargando' });
-    try {
-      const r = await entrarUnica(servicio, codigo, pase, espejo);
-      if (!vivo.current || mio !== intento.current) return null;
+  /** Lo que contestó una entrada: se pinta la mesa o queda viéndola. */
+  const pintar = useCallback(
+    (r: ResultadoEntrada) => {
       if (r.tipo === 'viendo') {
         restaurante.current = r.mesa.restaurante.nombre;
         mesaEscaneada.current = r.mesa.mesa_numero;
         faseRef.current = 'viendo';
         setVista({ fase: 'viendo', mesa: r.mesa });
       } else aplicar(r.respuesta);
-      return null;
+    },
+    [aplicar],
+  );
+
+  const entrar = useCallback(async () => {
+    const mio = ++intento.current;
+    setVista({ fase: 'cargando' });
+    try {
+      const r = await entrarUnica(servicio, codigo, pase, espejo);
+      if (vivo.current && mio === intento.current) pintar(r);
     } catch (error) {
-      if (!vivo.current || mio !== intento.current) return null;
-      return fallar(error);
+      if (vivo.current && mio === intento.current) fallar(error);
     }
-  }, [servicio, codigo, pase, espejo, aplicar, fallar]);
+  }, [servicio, codigo, pase, espejo, pintar, fallar]);
 
   useEffect(() => {
     vivo.current = true;
@@ -254,14 +263,14 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   /** El token venció o no llegó: se vuelve a entrar con el código (crea un comensal nuevo si hace falta). */
   const reentrar = useCallback(async () => {
     if (reentradas.current >= REENTRADAS_MAXIMAS) {
-      setVista({ fase: 'error', clase: 'credencial', restaurante: restaurante.current, reintentarEn: null, detalles: null });
+      setVista({ fase: 'error', clase: 'credencial', restaurante: restaurante.current, reintentarEn: null, detalles: null, fallo: null });
       return;
     }
     reentradas.current += 1;
     if (codigo === null) {
       // Con el pase perdido no hay código con el que volver a entrar: se escanea el QR de la mesa (A5).
       faseRef.current = 'error';
-      setVista({ fase: 'error', clase: 'sin_pase', restaurante: restaurante.current, reintentarEn: null, detalles: null });
+      setVista({ fase: 'error', clase: 'sin_pase', restaurante: restaurante.current, reintentarEn: null, detalles: null, fallo: null });
       return;
     }
     const mio = ++intento.current;
@@ -365,14 +374,28 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     };
   }, [clave, ciclo, servicio, fallar, reentrar, escrituras]);
 
-  // Si la entrada falló por falta de red, al volver la conexión se reintenta sola.
-  const sinConexion = vista.fase === 'error' && vista.clase === 'sin_conexion';
-  useEffect(() => {
-    if (!sinConexion) return;
-    const alVolver = () => void entrar();
-    window.addEventListener('online', alVolver);
-    return () => window.removeEventListener('online', alVolver);
-  }, [sinConexion, entrar]);
+  // Un fallo pasajero se vuelve a pedir solo (T-4.106), sin pasar por «cargando»: ver la mesa y, si ya es comensal,
+  // reanudarla. Nunca `unirse`. Con la copia del menú a la vista también lo genérico, porque su aviso dice «Seguimos
+  // intentando» (T-4.36); lo avisa quien pinta la copia.
+  const [copiaALaVista, ponerCopiaALaVista] = useState(false);
+  const seRepite = (pasajero: boolean, clase: ClaseError) => pasajero || (copiaALaVista && clase === 'generico');
+  const falloVisto = vista.fase === 'error' ? vista.fallo : null;
+  useReintentoSolo<ResultadoEntrada>({
+    fallo: falloVisto && seRepite(falloVisto.pasajero, falloVisto.clase) ? falloVisto : null,
+    pedir: async (signal) => {
+      try {
+        return await entrarUnica(servicio, codigo, pase, espejo);
+      } catch (error) {
+        // El aviso de la copia dice lo último que falló (la red o el servidor); sin copia la pantalla no cambia.
+        const clase = claseDeError(error);
+        if (copiaALaVista && !signal.aborted) setVista((v) => (v.fase === 'error' ? { ...v, clase } : v));
+        throw error;
+      }
+    },
+    alLlegar: pintar,
+    alRendirse: fallar,
+    seRepite: (error) => seRepite(esPasajero(error), claseDeError(error)),
+  });
 
   const cambiarAlias = useCallback(
     async (alias: string): Promise<ResultadoAlias> => {
@@ -429,7 +452,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       await servicio.salir();
       if (!vivo.current) return { ok: true };
       espejo.olvidar();
-      setVista({ fase: 'error', clase: 'salio', restaurante: restaurante.current, reintentarEn: null, detalles: null });
+      setVista({ fase: 'error', clase: 'salio', restaurante: restaurante.current, reintentarEn: null, detalles: null, fallo: null });
       return { ok: true };
     } catch (error) {
       const clase = claseDeError(error);
@@ -549,5 +572,5 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     }
   }, [servicio]);
 
-  return { vista, escrituras, releer, reintentar: entrar, cambiarAlias, cerrarMesa, fueraDeLaMesa, unirse, salir, cambio, verMiMesa };
+  return { vista, escrituras, releer, reintentar: entrar, ponerCopiaALaVista, cambiarAlias, cerrarMesa, fueraDeLaMesa, unirse, salir, cambio, verMiMesa };
 }
