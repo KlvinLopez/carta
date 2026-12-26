@@ -117,7 +117,7 @@ const SIN_TODO_PINTADO = () => {
  */
 const faltasEn = async (pagina, raiz, comensal = false) => {
   if (comensal) await pagina.evaluate(TODO_PINTADO);
-  const faltas = await pagina.evaluate(async ({ selector, comensal }) => {
+  const faltas = await pagina.evaluate(async ({ selector, comensal, conFoco }) => {
     const ancho = document.documentElement.clientWidth;
     const redondo = (n) => Math.round(n);
     const base = document.querySelector(selector);
@@ -392,14 +392,18 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
 
     /**
      * El anillo de selección (`box-shadow` con extensión y sin desenfoque) y el de foco (`outline`) caben enteros en toda
-     * caja que recorta. El de foco se mira enfocando, uno por uno, los controles de la hoja abierta.
+     * caja que recorta. El de foco se mira enfocando, uno por uno, los controles de la hoja abierta, y sólo en Chromium: en
+     * WebKit el guion ya es el que más pesa de los que corren a la vez, y la geometría es el mismo CSS.
      */
     const anillosCortados = () => {
-      const deSombra = (el) =>
-        Math.max(0, ...getComputedStyle(el).boxShadow.split(/,(?![^(]*\))/).map((una) => {
+      const deSombra = (el) => {
+        const sombra = getComputedStyle(el).boxShadow;
+        if (sombra === 'none') return 0;
+        return Math.max(0, ...sombra.split(/,(?![^(]*\))/).map((una) => {
           const [, , desenfoque, extension] = (una.match(/-?[\d.]+px/g) ?? []).map(parseFloat);
           return !una.includes('inset') && desenfoque === 0 ? extension : 0;
         }));
+      };
       const deFoco = (el) => {
         const e = getComputedStyle(el);
         return e.outlineStyle === 'none' || e.opacity === '0' ? 0 : Math.max(0, parseFloat(e.outlineOffset) + parseFloat(e.outlineWidth));
@@ -424,11 +428,12 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
         }
       };
       for (const el of [base, ...base.querySelectorAll('*')]) {
-        if (!el.closest('[inert], svg') && !escondido(el)) mirar(el, deSombra(el), 'selección');
+        const extension = deSombra(el);
+        if (extension > 0 && !el.closest('[inert], svg') && !escondido(el)) mirar(el, extension, 'selección');
       }
       // La raíz puede ser toda la página (las del comensal) con la hoja abierta encima.
       const hoja = base.closest('[role="dialog"]') ?? [...base.querySelectorAll('[role="dialog"]')].find((una) => !una.closest('[inert]'));
-      const controles = hoja
+      const controles = hoja && conFoco
         ? [...hoja.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]')].filter((el) => !escondido(el))
         : [];
       const antes = document.activeElement;
@@ -468,7 +473,7 @@ const faltasEn = async (pagina, raiz, comensal = false) => {
       ...lista(anillos.cortados, 'anillos cortados:'),
       ...suelta(anillos.sinFoco ? ['ningún control de la hoja enseñó su anillo'] : [], 'no se pudo mirar el foco:'),
     ];
-  }, { selector: raiz, comensal });
+  }, { selector: raiz, comensal, conFoco: !WEBKIT });
   if (comensal) await pagina.evaluate(SIN_TODO_PINTADO);
   return faltas;
 };
