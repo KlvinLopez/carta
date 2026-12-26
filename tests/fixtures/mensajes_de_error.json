@@ -46,6 +46,36 @@
       "salen": ["falló al guardar"]
     },
     {
+      "nombre": "la clave que no está en un diccionario",
+      "mensaje": "'Doña Lupita'",
+      "no_salen": ["Lupita"],
+      "salen": ["<valor>"]
+    },
+    {
+      "nombre": "el texto que no es un número",
+      "mensaje": "invalid literal for int() with base 10: 'sin cacahuate'",
+      "no_salen": ["cacahuate"],
+      "salen": ["invalid literal for int() with base 10: <valor>"]
+    },
+    {
+      "nombre": "una nota entre comillas angulares",
+      "mensaje": "no cabe la nota «sin cacahuate, soy Doña Lupita»",
+      "no_salen": ["cacahuate", "Lupita"],
+      "salen": ["no cabe la nota <valor>"]
+    },
+    {
+      "nombre": "comillas dentro de lo citado",
+      "mensaje": "could not convert string to float: \"para 'ana' y Doña Lupita\"",
+      "no_salen": ["Lupita", "para"],
+      "salen": ["could not convert string to float: <valor>"]
+    },
+    {
+      "nombre": "una contracción no abre nada",
+      "mensaje": "the file can't be read",
+      "no_salen": [],
+      "salen": ["the file can't be read"]
+    },
+    {
       "nombre": "el código de una mesa y el secreto de una llave",
       "mensaje": "falló la mesa {codigo} con la llave {secreto}",
       "no_salen": ["{codigo}", "{secreto}"],
