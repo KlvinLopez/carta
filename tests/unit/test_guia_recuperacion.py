@@ -214,6 +214,27 @@ def test_las_ordenes_de_psql_apuntan_a_guiones_que_existen() -> None:
         assert (RAIZ / carpeta / guion).is_file(), guion
 
 
+@pytest.mark.ac("AC-47.15")
+def test_la_carta_de_antes_sale_un_platillo_por_bloque() -> None:
+    """En una tabla, 300 letras de «¿Qué lleva?» la hacen de más de 400 columnas: en la ventana los alérgenos salen
+    cortados a la mitad, y de ahí se vuelven a capturar (T-4.82)."""
+    (orden,) = re.findall(r"psql .*-f carta_de_antes\.sql", SECCIONES["8.6"])
+    assert {"-x", "-A"} <= set(orden.split())
+    assert "pager=off" in orden
+
+
+@pytest.mark.ac("AC-47.15")
+def test_lo_que_hay_que_revisar_de_una_carta_nombra_los_alergenos() -> None:
+    """A quien es alérgico, un platillo que perdió su alérgeno no le avisa de nada (T-4.82)."""
+    de_la_carta = [
+        re.search(r"^\| Precios, .*$", SECCIONES["8.4"], re.M),
+        re.search(r"^\| Cambió un precio.*$", SECCIONES["8.8"], re.M),
+        re.search(r"^> 4\. Revisen .*$", SECCIONES["8.8"], re.M),
+        re.search(r"^ +Sale su carta.*$", SECCIONES["8.6"], re.M),
+    ]
+    assert [bool(x and "alérgenos" in x[0]) for x in de_la_carta] == [True] * 4
+
+
 def test_el_ensayo_no_manda_a_tocar_produccion_al_regresar_staging() -> None:
     """El paso 8 reusa «Regresar a la base de antes», que está escrito para producción: repite sus
     cambios para staging, o quien ensaya apaga producción (T-4.50)."""
