@@ -786,6 +786,18 @@ def test_de_un_log_exception_salen_la_plantilla_los_ids_y_los_numeros(
     assert "Lupita" not in repr(evento["logentry"])
 
 
+def test_un_id_con_algo_pegado_no_es_un_id(sentry: TransporteEnMemoria) -> None:
+    un_id = str(uuid.uuid4())
+    try:
+        raise RuntimeError("no se pudo")
+    except RuntimeError:
+        logging.getLogger("carta.prueba").exception(
+            "%s %s %s", un_id, f"{un_id} Lupita", f"Lupita {un_id}"
+        )
+    [evento] = enviados(sentry)
+    assert evento["logentry"]["params"] == [un_id, "<valor>", "<valor>"]
+
+
 def test_de_unos_argumentos_con_nombre_no_sale_ninguno(sentry: TransporteEnMemoria) -> None:
     try:
         raise RuntimeError("no se pudo")

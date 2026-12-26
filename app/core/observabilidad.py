@@ -81,12 +81,16 @@ def tachar_texto(texto: str) -> str:
 
 # Primeras líneas que traen el valor recibido: el de un parámetro que la base rechazó (asyncpg:
 # `invalid input for query argument $1: 'Ana' (expected str, got int)`), el de un texto que no cabe
-# en un tipo (`invalid input syntax for type uuid: "Ana"`) y el de Pydantic (`input_value=…`).
+# en un tipo (`invalid input syntax for type uuid: "Ana"`) y el de Pydantic (`input_value=…`). Las dos
+# últimas son el `DETAIL` de la base, que trae la fila sin comillas: `_detalles_de_la_cadena` ya lo
+# cambia por el mensaje, y éstas lo paran si llega por otro camino.
 _VALOR_EN_LA_LINEA = (
     re.compile(r"(?i)(argument \$\d+:).*"),
     re.compile(r"(?i)(invalid input (?:syntax|value)[^:\n]*:).*"),
     re.compile(r"(?i)(input_value=).*"),
     re.compile(r"(?i)('input':).*"),
+    re.compile(r"(?i)(^key \([^)\n]{1,200}\)=).*"),
+    re.compile(r"(?i)(^failing row contains).*"),
 )
 
 

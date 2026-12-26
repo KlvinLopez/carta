@@ -53,7 +53,7 @@ const FIN_DE_LINEA = /[\n\r\u2028\u2029]/;
 const COMILLA =
   /\b(?:can|don|doesn|isn|aren|won|couldn|shouldn|wouldn|hasn|haven|wasn|weren|didn)['’]t\b|(["'`«»“”‘’‚„‹›「」『』＂＇])/gi;
 
-// Los navegadores que citan sin comillas: se quita todo lo que sigue a la marca. Las cuatro primeras son las de la API
+// Los navegadores que citan sin comillas: se quita todo lo que sigue a la marca. Las seis primeras son las de la API
 // (`_VALOR_EN_LA_LINEA`, atadas por `tests/fixtures/mensajes_de_error.json`); las demás, V8 medido en Chromium,
 // SpiderMonkey según su código, React y los mensajes que el SDK arma con lo que se lanzó.
 const SIN_COMILLAS = [
@@ -61,6 +61,8 @@ const SIN_COMILLAS = [
   /invalid input (?:syntax|value)[^:\n]*:/i,
   /input_value=/i,
   /'input':/i,
+  /^key \([^)]{1,200}\)=/i,
+  /^failing row contains/i,
   /^Cannot convert (?!undefined or null |a Symbol )/,
   /^Cannot (?:add|define) property /,
   /^Cannot redefine property: /,

@@ -6,7 +6,9 @@
     "(?i)(argument \\$\\d+:).*",
     "(?i)(invalid input (?:syntax|value)[^:\\n]*:).*",
     "(?i)(input_value=).*",
-    "(?i)('input':).*"
+    "(?i)('input':).*",
+    "(?i)(^key \\([^)\\n]{1,200}\\)=).*",
+    "(?i)(^failing row contains).*"
   ],
   "casos": [
     {
@@ -38,6 +40,18 @@
       "mensaje": "x: {'type': 'less_than', 'input': 'Doña Lupita'}",
       "no_salen": ["Lupita"],
       "salen": ["x: {"]
+    },
+    {
+      "nombre": "el detalle de la base cuando un nombre se repite",
+      "mensaje": "Key (restaurante_id, nombre)=(1, Doña Lupita) already exists.",
+      "no_salen": ["Lupita"],
+      "salen": ["Key (restaurante_id, nombre)="]
+    },
+    {
+      "nombre": "el detalle de la base con la fila que no cabe",
+      "mensaje": "Failing row contains (1, Doña Lupita, sin cacahuate).",
+      "no_salen": ["Lupita", "cacahuate"],
+      "salen": ["Failing row contains"]
     },
     {
       "nombre": "de varias líneas sólo sale la primera",
