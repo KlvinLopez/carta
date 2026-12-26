@@ -47,10 +47,10 @@ try {
 
   await enMesero.paso('el mesero entra en su teléfono', async () => {
     await mesero.abrir(`${frente.carta}/staff/${comun.SLUG}`);
-    await mesero.cerrarConsejo();
     const leer = () => mesero.mirar(() => /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/.exec(document.querySelector('[aria-label^="Código QR de "]')?.getAttribute('aria-label') ?? '')?.[0] ?? null).catch(() => null);
     let codigo = null;
     await esperarA(async () => Boolean((codigo = await leer())), { plazo: 60_000 });
+    await mesero.cerrarConsejo();
     await servidor.aprobarAparato(secreto(codigo, 'codigo-de-aparato'), 'iPhone de prueba');
     await mesero.tocar({ boton: 'Entrar como Marisol' }, { plazo: 30_000 });
     for (const d of comun.PIN_DESARROLLO) await mesero.tocar({ boton: d });

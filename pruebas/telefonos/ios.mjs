@@ -135,20 +135,25 @@ export class Iphone {
     return this.sesion.cerrar();
   }
 
-  /** Abre una dirección como quien toca un enlace fuera de Safari (el QR de la mesa). */
-  /** La primera vez, Safari tapa media página con un consejo suyo («Ver marcadores, menú Compartir…»). */
+  /**
+   * La primera vez, Safari tapa media página con un consejo suyo («Ver marcadores, menú Compartir…»). Se cierra sólo si
+   * está: la barra de abajo también tiene una «X», y ésa detiene la carga de la página.
+   */
   async cerrarConsejo() {
-    const cerrar = 'type == "XCUIElementTypeButton" AND (label IN {"Cerrar", "Close", "close"} OR name CONTAINS[c] "close")';
-    for (let vez = 0; vez < 6; vez += 1) {
-      const [equis] = await this.sesion.todos('-ios predicate string', cerrar);
-      if (equis) {
-        const r = await this.sesion.rect(equis);
-        return this.sesion.tocarEn(r.x + r.width / 2, r.y + r.height / 2);
-      }
-      await esperar(700);
+    const consejo = 'type == "XCUIElementTypeStaticText" AND (label CONTAINS "View Bookmarks" OR label CONTAINS[c] "marcadores")';
+    if (!(await this.sesion.todos('-ios predicate string', consejo)).length) return false;
+    const equis = 'type == "XCUIElementTypeButton" AND (label IN {"Cerrar", "cerrar", "Close", "close"} OR name CONTAINS[c] "close")';
+    const { height } = await this.ventana();
+    for (const una of await this.sesion.todos('-ios predicate string', equis)) {
+      const r = await this.sesion.rect(una);
+      if (r.y + r.height / 2 > height * 0.88) continue;
+      await this.sesion.tocarEn(r.x + r.width / 2, r.y + r.height / 2);
+      return true;
     }
-    return undefined;
+    return false;
   }
+
+  /** Abre una dirección como quien toca un enlace fuera de Safari (el QR de la mesa). */
   abrir(url) {
     return this.sesion.movil('deepLink', { url, bundleId: 'com.apple.mobilesafari' });
   }

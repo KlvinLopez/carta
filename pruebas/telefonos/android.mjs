@@ -62,7 +62,11 @@ export class Android {
   async prepararChrome({ opciones = [], limpio = true } = {}) {
     if (limpio) await this.orden(`pm clear ${CHROME}`);
     await this.orden(`am set-debug-app --persistent ${CHROME}`);
-    const linea = ['_', '--disable-fre', '--no-default-browser-check', '--no-first-run', ...opciones].join(' ');
+    // Sin esto, Chrome tapa la primera página con «Chrome notifications make things easier». El permiso **del sitio** sigue
+    // preguntándose: ése es el que se prueba.
+    await this.orden(`pm grant ${CHROME} android.permission.POST_NOTIFICATIONS`);
+    // Chrome parte este archivo por espacios: el valor que lleve uno va entre comillas dobles.
+    const linea = ['_', '--disable-fre', '--no-default-browser-check', '--no-first-run', ...opciones.map((o) => o.replace(/=(.* .*)$/, '="$1"'))].join(' ');
     await this.orden(`echo '${linea}' > /data/local/tmp/chrome-command-line && chmod 644 /data/local/tmp/chrome-command-line`);
     const version = /versionName=(\S+)/.exec(await this.orden(`dumpsys package ${CHROME}`))?.[1];
     return version;

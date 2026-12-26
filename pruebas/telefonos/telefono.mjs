@@ -28,7 +28,6 @@ export async function abrirTelefono(frente, { udid = process.env.UDID, ...opcion
  */
 export async function escanear(telefono, url, numero, { plazo = 90_000 } = {}) {
   await telefono.abrir(url);
-  await telefono.cerrarConsejo?.();
   const limite = Date.now() + plazo;
   let reintentos = 0;
   while (!(await telefono.hay({ boton: `Unirme a la mesa ${numero}` }).catch(() => false))) {
@@ -40,6 +39,7 @@ export async function escanear(telefono, url, numero, { plazo = 90_000 } = {}) {
     }
     await esperar(500);
   }
+  await telefono.cerrarConsejo?.();
   return reintentos;
 }
 

@@ -35,8 +35,8 @@ try {
 
   await paso('1 · abrir la dirección de antes, la de la carta con /admin', async () => {
     await telefono.abrir(`${frente.carta}/admin`);
-    await telefono.cerrarConsejo?.();
     await telefono.buscar({ campo: 'Tu correo' }, { plazo: 60_000 });
+    await telefono.cerrarConsejo?.();
   });
   const donde = await telefono.mirar(() => location.href);
   comprobar('la dirección de antes lleva al panel en la suya', donde.startsWith(`${frente.panel}/admin`), donde);
