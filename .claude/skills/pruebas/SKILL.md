@@ -256,6 +256,8 @@ Lanzada con `&` desde `sh` (o `nohup sh -c '…' &`), la suite hereda SIGINT ign
 - **Lo que un guardia `try/catch` se traga no lo ve una prueba con un falso incompleto** (T-4.40): para probar que el código **no** hace algo (borrar la base de IndexedDB), el falso trae también ese método y la prueba exige que no se llamó; sin él, la llamada prohibida lanza, el `catch` la esconde y la mutación sobrevive. «No se llamó» tras un `import()` diferido se mira después de `await vi.dynamicImportSettled()`.
 - **«Esto no entra en el bundle» se comprueba en el grafo de módulos** (T-4.40): texto y nombres de trozo se burlan con un `import` estático, y un módulo de sólo constantes se incrusta y no aparece en `chunk.modules`; un plugin con `this.getModuleIds()`, probado con builds de Vite pequeños de verdad (`src/sin-panel.test.ts`). Y `presupuesto.mjs` mide lo que haya en `dist/`: encadénalo con `&&` al build, que si falla deja el de antes.
 - **jsdom no carga las hojas de estilo** (T-4.40): `toBeVisible` y `hidden` pasan aunque el navegador pinte el elemento. Cualquier `display` en CSS gana al atributo `hidden` (`base.css` pone `display: block` a `img`, `svg` y `video`: su clase necesita `.clase[hidden] { display: none }`), y sólo se ve en Chromium (`getClientRects`).
+- **Contar temporizadores tras desmontar (T-4.105):** si el foco estaba en algo que se quitó, jsdom programa un cuadro suyo de 16 ms y `vi.getTimerCount()` da 1 sólo a veces (según la carga). `advanceTimersByTimeAsync(20)` antes de contar, si los temporizadores que se vigilan son de segundos.
+- **La copia de las mutaciones se corre primero sin mutar, y en verde** (T-4.105): a una copia parcial (`frontend` y un archivo de `app/`) le fallaba una prueba ajena y todas las mutaciones «morían». Copia el árbol entero (`git archive HEAD`). Y en la copia no corras `tsc -b`: con `node_modules` enlazado escribe su `tsbuildinfo` en el árbol real, que luego repite errores de rutas de la copia (se quita con `tsc -b --force`).
 
 El CI (`.github/workflows/ci.yml`) corre lo mismo sobre PostgreSQL 16 en cada push a `master`, `agente/**` y `claude/**` y en cada PR.
 
@@ -551,3 +553,13 @@ async with async_session() as s:
 - **Lo que la ruta le pasa al servicio se prueba por la ruta**, con un valor que no sea el de fábrica (la zona `Pacific/Kiritimati`): las pruebas del servicio no ven que la ruta mande otra cosa.
 - **La CI corre en UTC:** un formateo de fecha que dependa de la zona del teléfono se prueba con `vi.stubEnv('TZ', 'America/Mexico_City')`, comprobando dentro de la prueba que la zona sí cambió.
 - **Lo que se deduce de un `estado` que otro proceso reescribe** (el paso previo a un rollback) se lee mejor de la marca que se queda (`pago_validado_en`), y se prueba corriendo el `.sql` de verdad.
+
+## Lo que se repite solo en una pantalla (T-4.96)
+
+- **`ocultar` de `personal/utilesPrueba.tsx` sólo cambia `document.hidden`; `iniciarSondeo` mira `visibilityState`.** Para «nada con la página oculta», la prueba cambia las dos (como `ocultar` en `admin/pedidos/aviso-se-quita.test.tsx`).
+- **Un `avanzar` largo no repinta entre temporizadores:** lo que se apaga al repintar sigue corriendo dentro del salto. Lo que repite comprueba él mismo, por `ref`, si aún hay qué repetir; no depende de que React ya haya limpiado el efecto.
+- **El panel simulado pasa por HTTP** (`servicioPedidosSimulado.ts`): lo que viaja en una cabecera (`Retry-After`) sólo llega si el simulado la pone. La misma prueba va en la app del personal y en el panel.
+- **Cada «se quita solo» lleva su control:** con el servidor todavía caído sigue, y en 10 minutos salen las lecturas del retroceso (22 con `Math.random` en 0.5), ni una más.
+- **Con `shouldAdvanceTime`, «todavía no» no se comprueba a 200 ms del temporizador:** el reloj de verdad también corre. Deja 500 ms o más de margen.
+- **Las tres apps cortan una lectura a los 15 s** (`crearPeticion` en el comensal y el personal, `conPlazo` en el panel), **pero sólo el panel simulado pasa por ese corte:** una respuesta retenida más que eso ahí se vuelve un fallo; los simulados del personal y de la cuenta se quedan esperando.
+- **Una guarda de «llegó tarde» sólo se ve si la lectura nueva falla:** cuando contesta, la repetición se apaga y aborta la señal de la vieja, que ya no pinta por eso.
