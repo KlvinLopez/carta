@@ -174,18 +174,20 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
     };
     // `online` puede parpadear (una red que cae y vuelve): no más de una lectura cada `ESPERA_MINIMA_MENU_MS`. Si hubo una
     // hace poco se programa una para cuando acabe la espera (no se pierde), y los eventos que llegan mientras tanto
-    // se juntan en ella.
+    // se juntan en ella. Con la página oculta no se lee, que volver a la pestaña ya lee. La espera sí se
+    // programa: quien vuelve antes de que acabe no llega a los 5 s y, sin ella, se quedaría sin esa lectura.
     const alVolverLaRed = () => {
       const falta = ESPERA_MINIMA_MENU_MS - (Date.now() - ultimaLectura.current);
       if (falta <= 0) {
         clearTimeout(espera);
         espera = undefined;
+        if (document.hidden) return;
         void refrescar();
         programar();
       } else if (espera === undefined) {
         espera = setTimeout(() => {
           espera = undefined;
-          if (parar) return;
+          if (parar || document.hidden) return;
           void refrescar();
           programar();
         }, falta);

@@ -2,6 +2,7 @@
 // y cada lectura del menú. Aquí se fija quién manda, que nunca son dos a la vez y que ningún alérgeno ya dicho se calla por
 // una respuesta que venía de antes. Reloj simulado, peticiones contadas y el azar de las esperas parado en su centro.
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ErrorApi } from '../../compartido/http';
@@ -242,6 +243,174 @@ describe('AC-47.3 · una respuesta que salió antes no pisa lo que llegó despu�
     expect(m.aLaVez()).toBe(1);
   });
 
+  // Sin `act`, que adelanta los efectos y tapa el hueco: aquí la respuesta llega en el microtask que sigue al pintado.
+  // @ac AC-47.3
+  it.each([
+    ['trae menos', con('lacteos')],
+    ['dice que ya no existe', NO_ESTA],
+  ])('una respuesta de antes que %s, justo entre el pintado del menú nuevo y sus efectos: lo dicho se queda y se pregunta otra vez', async (_, deAntes) => {
+    vi.useRealTimers();
+    const espera = (ms: number) => new Promise((listo) => setTimeout(listo, ms));
+    let soltada = false;
+    const pendientes: { senal: AbortSignal; contestar: (r: PlatilloDetalle | ErrorApi) => void }[] = [];
+    let aLaVez = 0;
+    const servicio: ServicioPlatillo = {
+      platillo: (_id, senal) =>
+        new Promise((si, no) => {
+          pendientes.push({ senal: senal!, contestar: (r) => (r instanceof Error ? no(r) : si(r)) });
+          if (soltada) aLaVez = Math.max(aLaVez, pendientes.slice(1).filter((p) => !p.senal.aborted).length); // la primera ya contestó
+        }),
+    };
+    /** Con un pintado de más de 5 ms, React deja los efectos para otra tarea. */
+    const Lento = ({ ms }: { ms: number }) => {
+      for (const desde = performance.now(); performance.now() - desde < ms; );
+      return null;
+    };
+    const { analitica } = analiticaFalsa();
+    const alLeer = () => () => undefined;
+    const volver = () => undefined;
+    const elemento = (menu: PlatilloDetalle, vez: number) => (
+      <>
+        <PlatilloVista id={ID} servicio={servicio} enMemoria={menu} alLeerElMenu={alLeer} analitica={analitica} onVolver={volver} />
+        <Lento key={vez} ms={vez ? 12 : 0} />
+      </>
+    );
+    const entorno = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const deAct = entorno.IS_REACT_ACT_ENVIRONMENT;
+    const caja = document.body.appendChild(document.createElement('div'));
+    const raiz = createRoot(caja);
+    const vistos: string[] = [];
+    const ojo = new MutationObserver(() => {
+      const ahora = /Contiene: [^.]*/.exec(caja.textContent!)?.[0] ?? 'nada';
+      if (vistos.at(-1) !== ahora) vistos.push(ahora);
+      if (soltada || !ahora.includes('Huevo')) return;
+      soltada = true;
+      pendientes[0]!.contestar(deAntes);
+    });
+    entorno.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      raiz.render(elemento(con('lacteos'), 0));
+      await vi.waitFor(() => expect(pendientes).toHaveLength(1));
+      ojo.observe(caja, { childList: true, subtree: true, characterData: true });
+      raiz.render(elemento(con('lacteos', 'huevo'), 1));
+      await vi.waitFor(() => expect(soltada).toBe(true));
+      await espera(150);
+      expect(vistos).toEqual(['Contiene: Lácteos, Huevo']);
+      // La carga vuelve a empezar con el menú nuevo: si alcanzó a salir otra antes, quedó cancelada.
+      expect(pendientes.at(-1)!.senal.aborted).toBe(false);
+      expect(aLaVez).toBe(1);
+    } finally {
+      ojo.disconnect();
+      raiz.unmount();
+      await espera(0);
+      caja.remove();
+      entorno.IS_REACT_ACT_ENVIRONMENT = deAct;
+    }
+  });
+
+  const yaNoEsta = () => screen.queryByText(/ya no está en el menú/);
+  type Montado = ReturnType<typeof abrir>;
+  const saleElReintento = async (m: Montado) => {
+    await m.ultima().contestar(servidor());
+    await avanzar(8_000);
+  };
+  /** Los dos caminos por los que queda viva una pregunta de antes del último menú. Los demás cambios la cancelan. */
+  const DE_ANTES: [string, PlatilloDetalle, (m: Montado) => Promise<unknown>][] = [
+    [
+      'la carga',
+      con('lacteos'),
+      async (m) => {
+        await m.ultima().contestar(con('lacteos'));
+        await m.lectura(con('huevo'));
+        await m.ultima().contestar(con('lacteos'));
+        await m.lectura(con('huevo')); // no coinciden: pregunta
+        await m.lectura(con('lacteos')); // y éste ya dice lo que se ve
+      },
+    ],
+    ['el reintento', con('lacteos', 'huevo'), async (m) => (await saleElReintento(m), await m.lectura(con('lacteos', 'huevo')))],
+  ];
+
+  // @ac AC-47.3
+  it.each(DE_ANTES)('un 404 que salió antes del último menú no quita el platillo: %s pregunta otra vez', async (_, menu, salir) => {
+    const m = abrir(con('lacteos'));
+    await salir(m);
+    const salieron = m.peticiones.length;
+    const seVeia = contiene();
+    await m.ultima().contestar(NO_ESTA);
+    expect(yaNoEsta()).toBeNull();
+    expect(contiene()).toBe(seVeia);
+    expect(m.peticiones).toHaveLength(salieron + 1);
+    expect(m.aLaVez()).toBe(1);
+    await m.ultima().contestar(menu);
+    expect(contiene()).toBe(seVeia);
+    expect(aviso()).toBeNull();
+    for (let i = 0; i < 12; i += 1) await m.lectura(menu);
+    await avanzar(300_000);
+    expect(m.peticiones).toHaveLength(salieron + 1);
+  });
+
+  // @ac AC-47.3
+  it.each([...DE_ANTES, ['el reintento, con un menú que ya no lo trae,', null, async (m: Montado) => (await saleElReintento(m), await m.lectura(null))] as const])(
+    'si a esa segunda pregunta también le contestan 404, ésa es la respuesta: %s no pregunta más, diga lo que diga el menú',
+    async (_, menu, salir) => {
+      const m = abrir(con('lacteos'));
+      await salir(m);
+      const salieron = m.peticiones.length;
+      await m.ultima().contestar(NO_ESTA);
+      await m.ultima().contestar(NO_ESTA);
+      expect(yaNoEsta()).not.toBeNull();
+      for (let i = 0; i < 12; i += 1) {
+        await m.lectura(i % 2 ? menu : con('soya'));
+        await avanzar(INTERVALO_MENU_MS);
+      }
+      expect(yaNoEsta()).not.toBeNull();
+      expect(m.peticiones).toHaveLength(salieron + 1);
+    },
+  );
+
+  // @ac AC-04.4
+  it('un 503 que salió antes del último menú sí espera su turno: sólo un 404 se vuelve a preguntar al instante', async () => {
+    const m = abrir(con('lacteos'));
+    await saleElReintento(m);
+    await m.lectura(con('lacteos', 'huevo'));
+    await m.ultima().contestar(servidor());
+    await avanzar(15_999);
+    expect(m.peticiones).toHaveLength(2);
+    await avanzar(1);
+    expect(m.peticiones).toHaveLength(3);
+  });
+
+  // @ac AC-47.3
+  it.each([
+    ['un 404', NO_ESTA],
+    ['un platillo', con('soya')],
+  ])('a una pregunta ya cancelada le llega %s: ni cuenta ni pregunta otra vez', async (_, tarde) => {
+    const m = abrir(con('lacteos'));
+    await m.lectura(con('huevo')); // la carga empieza de nuevo y cancela la primera
+    await m.peticiones[0]!.contestar(tarde);
+    expect(m.peticiones).toHaveLength(2);
+    expect(contiene()).toBe('Contiene: Lácteos, Huevo');
+    expect(m.vivas()).toHaveLength(1);
+  });
+
+  // @ac AC-01.1
+  it.each<[string, (m: Montado) => Promise<unknown>]>([
+    ['la carga', async () => undefined],
+    ['el reintento', saleElReintento],
+  ])('con el menú quieto, el 404 de %s es la respuesta a la primera: ni una petición de más', async (_, salir) => {
+    const m = abrir(con('lacteos'));
+    await salir(m);
+    const salieron = m.peticiones.length;
+    if (salieron === 2) for (let i = 0; i < 3; i += 1) await m.lectura(con('lacteos')); // una lectura que viene igual no lo hace viejo
+    await m.ultima().contestar(NO_ESTA);
+    expect(yaNoEsta()).not.toBeNull();
+    for (let i = 0; i < 12; i += 1) {
+      await m.lectura(con('lacteos'));
+      await avanzar(INTERVALO_MENU_MS);
+    }
+    expect(m.peticiones).toHaveLength(salieron);
+  });
+
   // @ac AC-01.1
   it('tocar «Reintentar» con el reintento en camino lo cancela antes de preguntar', async () => {
     const m = abrir(con('lacteos'));
@@ -259,7 +428,9 @@ describe('AC-47.3 · una respuesta que salió antes no pisa lo que llegó despu�
     const CLAVES = ['lacteos', 'huevo', 'soya', 'gluten'];
     let conReintentoYMenu = 0;
     let atrasadas = 0;
-    for (let semilla = 1; semilla <= 400; semilla += 1) {
+    let noExisteDeAntes = 0;
+    let alDia = 0;
+    for (let semilla = 1; semilla <= 1000; semilla += 1) {
       const azar = conSemilla(semilla);
       const uno = <T,>(de: T[]): T => de[Math.floor(azar() * de.length)]!;
       const cualquiera = () => con(...CLAVES.filter(() => azar() < 0.35));
@@ -279,7 +450,7 @@ describe('AC-47.3 · una respuesta que salió antes no pisa lo que llegó despu�
       anotar();
       const historia: string[] = [`menú ${menu.alergenos}`];
       for (paso = 1; paso <= 25; paso += 1) {
-        const que = uno(['menú', 'menú', 'menú', 'igual', 'contesta', 'falla', 'falla', 'reloj', 'reloj', 'reloj', 'red', 'tocar']);
+        const que = uno(['menú', 'menú', 'menú', 'igual', 'contesta', 'falla', 'falla', 'reloj', 'reloj', 'reloj', 'red', 'tocar', 'no existe']);
         const viva = s.vivas()[0];
         if (que === 'menú' || que === 'igual') {
           if (viva && s.peticiones.length > 1) conReintentoYMenu += 1;
@@ -303,6 +474,20 @@ describe('AC-47.3 · una respuesta que salió antes no pisa lo que llegó despu�
             dicho.push({ paso, alergenos: trae.alergenos });
           } else manda = { salio: suya, alergenos: trae.alergenos };
           historia.push(`contesta ${trae.alergenos}${cambio ? ' (atrasada)' : ''}`);
+        } else if (que === 'no existe' && viva) {
+          const suya = salio.get(viva)!;
+          await viva.contestar(NO_ESTA);
+          if (!dicho.some((d) => d.paso > suya)) {
+            // Al día: es la respuesta, y de ahí no se mueve.
+            const salieron = s.peticiones.length;
+            await act(async () => (rerender({ enMemoria: cualquiera() }), oyentes.forEach((avisar) => avisar())));
+            await avanzar(70_000);
+            expect([result.current.estado.fase, s.peticiones.length], `semilla ${semilla}: ${historia.join(' → ')}`).toEqual(['no_existe', salieron]);
+            alDia += 1;
+            break;
+          }
+          noExisteDeAntes += 1;
+          historia.push('404 de antes');
         } else if (que === 'falla' && viva) {
           await viva.contestar(uno([servidor(), servidor(), servidor(429, 20), sinRed(), sinRed(), PROHIBIDO]));
           historia.push('falla');
@@ -311,6 +496,7 @@ describe('AC-47.3 · una respuesta que salió antes no pisa lo que llegó despu�
         else if (que === 'tocar') await act(async () => result.current.reintentar());
         anotar();
         const { estado } = result.current;
+        expect(estado.fase, `semilla ${semilla}: ${historia.join(' → ')}`).toBe('listo');
         const seVe = estado.fase === 'listo' ? estado.platillo.alergenos : [];
         const debe = new Set([...(manda?.alergenos ?? []), ...dicho.filter((d) => d.paso > (manda?.salio ?? -1)).flatMap((d) => d.alergenos)]);
         const callados = [...debe].filter((a) => !seVe.includes(a));
@@ -322,6 +508,8 @@ describe('AC-47.3 · una respuesta que salió antes no pisa lo que llegó despu�
     // El azar llegó a lo que se quería mirar.
     expect(conReintentoYMenu).toBeGreaterThan(500);
     expect(atrasadas).toBeGreaterThan(25);
+    expect(noExisteDeAntes).toBeGreaterThan(10);
+    expect(alDia).toBeGreaterThan(100);
   }, 20_000);
 });
 

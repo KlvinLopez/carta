@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { ErrorApi } from '../../compartido/http';
 import { claseDeError, type ClaseError } from '../entrada/errores';
@@ -45,6 +45,8 @@ function loQueDice({ disponible: _, ...platillo }: Visto): string {
   return JSON.stringify(Object.entries(platillo).filter(([, valor]) => valor != null).sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
+const noExiste = (error: unknown) => error instanceof ErrorApi && error.estado === 404;
+
 /** Cada versión con lo que ya decían las de antes: sus alérgenos y lo que lleva suman, no quitan. */
 function acumular(versiones: Visto[]): Visto[] {
   const dicho: Visto[] = [];
@@ -83,7 +85,8 @@ function acumular(versiones: Visto[]): Visto[] {
  *   algo y volverlo a poner, y el menú que llega entonces no se distingue del que ya estaba) o si el fallo no es pasajero, que el
  *   reintento no repite.
  *
- * **Una respuesta que salió antes del último cambio del menú no lo quita**: se suma a lo dicho y se pregunta otra vez.
+ * **Una respuesta que salió antes del último cambio del menú no lo quita**: se suma a lo dicho y se pregunta otra vez. Un 404 de
+ * antes tampoco: no quita el platillo, y se pregunta otra vez. El que salió después es definitivo.
  */
 export function usePlatillo({ id, servicio, enMemoria = null, alLeerElMenu }: OpcionesPlatillo): { estado: EstadoPlatillo; reintentar: () => void } {
   const idValido = ID_PLATILLO.test(id);
@@ -122,15 +125,24 @@ export function usePlatillo({ id, servicio, enMemoria = null, alLeerElMenu }: Op
   }
 
   // Cuántas veces ha cambiado lo que trae el menú, y no qué dice: A, B, A termina igual que empezó. Va antes de la carga, que lo lee.
+  // Con `useLayoutEffect`, que corre en el mismo paso en que se pinta. Con `useEffect`, que corre después, una respuesta de antes
+  // podía llegar en medio, pasar por nueva y callar el alérgeno que se acababa de pintar.
   const cambios = useRef(0);
-  useEffect(() => void (cambios.current += 1), [delMenu]);
+  useLayoutEffect(() => void (cambios.current += 1), [delMenu]);
 
   // La carga y el reintento preguntan, reciben y fallan por el mismo sitio.
   const preguntar = async (signal: AbortSignal): Promise<PlatilloDetalle> => {
     for (;;) {
       const alSalir = cambios.current;
-      const detalle = await servicio.platillo(id, signal);
-      if (signal.aborted || alSalir === cambios.current) return detalle;
+      const deAntes = () => !signal.aborted && alSalir !== cambios.current;
+      let detalle: PlatilloDetalle;
+      try {
+        detalle = await servicio.platillo(id, signal);
+      } catch (error) {
+        if (noExiste(error) && deAntes()) continue;
+        throw error;
+      }
+      if (!deAntes()) return detalle;
       setVersiones((antes) => [...antes, detalle]);
       setRespuesta((antes) => (antes?.tipo === 'detalle' ? null : antes)); // lo de antes ya no es todo lo dicho
     }
@@ -142,7 +154,7 @@ export function usePlatillo({ id, servicio, enMemoria = null, alLeerElMenu }: Op
     setAviso(null);
   };
   const fallar = (error: unknown) => {
-    if (error instanceof ErrorApi && error.estado === 404) return setRespuesta({ tipo: 'no_existe' });
+    if (noExiste(error)) return setRespuesta({ tipo: 'no_existe' });
     setRespuesta({ tipo: 'fallo' });
     setAviso({ clase: claseDeError(error), reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null, pasajero: esPasajero(error) });
   };
