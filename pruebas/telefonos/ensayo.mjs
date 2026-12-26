@@ -5,6 +5,8 @@
  * bloqueo, avisos, cámara ni Safari.
  *
  *     ENSAYO=1 node pruebas/telefonos/nota.mjs
+ *
+ * En la prueba del iPhone hace de aparato del mesero, con el Chrome de la Mac: dos iPhones a la vez no caben ahí.
  */
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -12,12 +14,12 @@ import { join } from 'node:path';
 import { Android } from './android.mjs';
 
 export class Ensayo extends Android {
-  static async abrir({ opciones = [], nombre = 'ensayo' } = {}) {
+  static async abrir({ opciones = [], nombre = 'ensayo', channel } = {}) {
     const { chromium } = createRequire(import.meta.url)('playwright');
     const uno = new Ensayo('ninguna', nombre, 0);
     // Sin las variables del proxy: en la nube, el navegador iría por él aunque se le diga que no.
     const env = Object.fromEntries(Object.entries(process.env).filter(([n]) => !/proxy/i.test(n)));
-    uno.navegador = await chromium.launch({ env, args: ['--no-proxy-server', ...opciones] });
+    uno.navegador = await chromium.launch({ env, channel, args: ['--no-proxy-server', ...opciones] });
     const contexto = await uno.navegador.newContext({ viewport: { width: 412, height: 800 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, locale: 'es-MX', timezoneId: 'America/Mexico_City', permissions: ['clipboard-read', 'clipboard-write'] });
     uno.pagina = await contexto.newPage();
     return uno;

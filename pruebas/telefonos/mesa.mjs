@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * Una mesa de tres con dos teléfonos a la vez (T-4.100; P1 parte B): el comensal y el mesero, cada uno en su iPhone
- * (`UDID` y `UDID2`) o en su Android, y otros dos comensales por la API. De sentarse a liberar la mesa, con lo que tarda cada
- * pantalla en enterarse de lo que hizo la otra. Cambiarse de mesa va aparte, en `cambio.mjs`.
+ * Una mesa de tres con dos teléfonos a la vez (T-4.100; P1 parte B): el comensal y el mesero, cada uno en su Android; o el
+ * comensal en el iPhone y el mesero en el Chrome de la Mac, porque dos iPhones a la vez no caben en ella. Otros dos
+ * comensales van por la API. De sentarse a liberar la mesa, con lo que tarda cada pantalla en enterarse de lo que hizo la
+ * otra. Cambiarse de mesa va aparte, en `cambio.mjs`.
  *
  * `ROTO=1` es el control: el mismo guion con un build cuyas líneas de avisos no existen. Tiene que salir en rojo.
  */
@@ -42,8 +43,8 @@ try {
     .map((l) => l.split('|'));
 
   // Los dos a la vez: cada uno con su sesión de Appium.
-  [comensal, mesero] = await enComensal.paso('los dos teléfonos con Safari abierto', () =>
-    Promise.all([abrirTelefono(frente), abrirTelefono(frente, { udid: process.env.UDID2, nombre: 'mesero', extra: { 'appium:wdaLocalPort': 8101 } })]),
+  [comensal, mesero] = await enComensal.paso('los dos teléfonos con el navegador abierto', () =>
+    Promise.all([abrirTelefono(frente), abrirTelefono(frente, { udid: process.env.UDID2 ?? null, nombre: 'mesero', extra: { 'appium:wdaLocalPort': 8101 } })]),
   );
   const veComensal = new Vigia(comensal);
   const veMesero = new Vigia(mesero);
@@ -54,7 +55,7 @@ try {
     let codigo = null;
     await esperarA(async () => Boolean((codigo = await leer())), { plazo: 60_000 });
     await mesero.cerrarConsejo?.();
-    await servidor.aprobarAparato(secreto(codigo, 'codigo-de-aparato'), 'iPhone de prueba');
+    await servidor.aprobarAparato(secreto(codigo, 'codigo-de-aparato'), 'El del mesero');
     await mesero.tocar({ boton: 'Entrar como Marisol' }, { plazo: 30_000 });
     for (const d of comun.PIN_DESARROLLO) await mesero.tocar({ boton: d });
     await mesero.tocar({ boton: 'Entrar' });

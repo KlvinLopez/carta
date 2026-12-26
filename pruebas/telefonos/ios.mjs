@@ -212,7 +212,7 @@ export class Iphone {
 
   /** Guarda el teclado como lo haría una persona: con el «OK» que Safari pone encima. */
   async cerrarTeclado() {
-    await this.tocar('type == "XCUIElementTypeButton" AND (name == "Done" OR label IN {"Done", "OK", "Listo", "Aceptar", "listo"})', { plazo: 6000, que: 'el botón que guarda el teclado' });
+    await this.tocarBarra('type == "XCUIElementTypeButton" AND (name == "Done" OR label IN {"Done", "OK", "Listo", "Aceptar", "listo"})', { plazo: 6000, que: 'el botón que guarda el teclado' });
   }
   fuente() {
     return this.sesion.fuente();

@@ -11,12 +11,13 @@ import { confiarEn } from './simulador.mjs';
 
 export const EN_IPHONE = Boolean(process.env.UDID);
 
-/** Con el navegador abierto y confiando en el certificado de la corrida. */
+/** Con el navegador abierto y confiando en el certificado de la corrida. `udid: null`, el segundo aparato del iPhone: el Chrome de la Mac. */
 export async function abrirTelefono(frente, { udid = process.env.UDID, ...opciones } = {}) {
   if (udid) {
     confiarEn(udid, frente.raiz);
     return Iphone.abrir({ udid, wda: process.env.WDA, ...opciones });
   }
+  if (EN_IPHONE) return Ensayo.abrir({ opciones: frente.opciones, channel: 'chrome', ...opciones }); // el segundo aparato
   if (process.env.ENSAYO) return Ensayo.abrir({ opciones: frente.opciones, ...opciones });
   const android = await Android.conectar(opciones.nombre === 'mesero' ? { nombre: 'mesero', serie: 'emulator-5556', puertoCdp: 9334 } : {});
   await android.adb('reverse', `tcp:${PUERTO_FRENTE}`, `tcp:${PUERTO_FRENTE}`);

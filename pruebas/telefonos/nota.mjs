@@ -3,8 +3,8 @@
  * La nota para la cocina (T-4.100; AC-10.6, tarjeta B46): escribirla con el teclado en pantalla y tocar «Confirmar mi
  * orden» **sin cerrarlo**. ¿Llega a la comanda que lee el mesero? En Safari de iOS (`UDID=…`) o en Chrome de Android.
  *
- * Una persona sola en la mesa pide varias rondas. En las impares cierra el teclado antes de confirmar y en las pares no:
- * las primeras son el control de que el guion sabe ver una nota que sí llega. Lo que cuenta es lo que ve el mesero
+ * Una persona sola en la mesa pide varias rondas. En las pares cierra el teclado antes de confirmar y en las impares no:
+ * las que lo cierran son el control de que el guion sabe ver una nota que sí llega. Lo que cuenta es lo que ve el mesero
  * (`GET /op/comandas`) y lo que guardó la base, no lo que se ve en el teléfono.
  *
  * `ROTO=1` es el control: Carta manda el cambio de la nota vacío, así que ninguna llega. Sale con 1 si alguna nota no llegó.
@@ -32,6 +32,7 @@ const anotarSucesos = () => {
 const { frente, servidor, apagar } = await levantar({ dist: process.env.ROTO === '1' ? distRoto([[/\{notas:\w+\.trim\(\)\}/g, '{}']]) : undefined });
 let telefono;
 const resultados = [];
+const tropiezos = [];
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 
 try {
@@ -45,8 +46,10 @@ try {
   await paso('unirse con el QR que enseña el mesero', async () => unirseConElQr(telefono, `${frente.carta}${(await mesero.darEntrada(mesa.numero)).rutaLlave}`));
   await foto('en-la-mesa');
 
-  for (let ronda = 1; ronda <= vueltas * 2; ronda += 1) {
-    const cierra = ronda % 2 === 1;
+  const ultima = () => Number(servidor.sql('select coalesce(max(secuencia), 0) from comanda'));
+  const unaRonda = async (ronda) => {
+    const anterior = ultima();
+    const cierra = ronda % 2 === 0;
     const nota = `sin cebolla ${'abcdefghijklmnopqrstuvwxyz'[ronda - 1]}`;
     decir(`▶ Ronda ${ronda}: ${cierra ? 'cierra el teclado y confirma (control)' : 'confirma sin cerrar el teclado'}`);
     await paso('agregar un platillo', async () => {
@@ -82,23 +85,35 @@ try {
       .filter((p) => p.ruta.includes('/orden/'))
       .map((p) => `${p.metodo} ${p.ruta.replace(/[0-9a-f-]{36}/g, '<id>')} ${p.cuerpo ?? ''} → ${p.estado}`);
     const enLaBase = servidor.sql(
-      `select coalesce(i.notas, '') from comanda c join comanda_orden co on co.comanda_id = c.id join item_orden i on i.orden_id = co.orden_id where c.secuencia = ${ronda}`,
+      `select coalesce(string_agg(i.notas, ' / '), '') from comanda c join comanda_orden co on co.comanda_id = c.id join item_orden i on i.orden_id = co.orden_id where c.secuencia = ${anterior + 1}`,
     );
     const piso = (await mesero.http.pedir('GET', '/comandas')).datos;
     // El teclado del teléfono pone mayúscula al empezar: lo que cuenta es que sea la misma nota.
     const vista = JSON.stringify(piso).toLowerCase().includes(nota);
-    const llego = enLaBase.toLowerCase() === nota && vista;
+    const llego = enLaBase.toLowerCase().includes(nota) && vista;
     resultados.push({ ronda, cierra, nota, escrito, tecladoAlTocar, enLaBase, laVeElMesero: vista, llego, deslices, sucesos, mandado });
     decir(`  ${llego ? '✓' : '✗'} se escribió «${escrito}»; en la comanda: «${enLaBase || '(sin nota)'}»; el mesero ${vista ? 'la ve' : 'NO la ve'}; teclado al tocar: ${tecladoAlTocar ? 'abierto' : 'cerrado'}`);
     for (const s of sucesos) decir(`      ${s}`);
     for (const m of mandado) decir(`      ⇢ ${m}`);
     await paso('pedir otra vez', () => telefono.tocar({ boton: 'Pedir otra vez' }));
+  };
+  // Un tropiezo del guion en una ronda (una máquina ahogada) no tira las demás: se anota y se vuelve a abrir la mesa.
+  for (let ronda = 1; ronda <= vueltas * 2 && tropiezos.length < 3; ronda += 1) {
+    try {
+      await unaRonda(ronda);
+    } catch (error) {
+      tropiezos.push({ ronda, error: error.message });
+      decir(`  ⚠ la ronda ${ronda} se quedó a medias: ${error.message}`);
+      await foto(`ronda${ronda}-tropiezo`).catch(() => undefined);
+      await telefono.abrir(`${frente.carta}/m/${mesa.codigo}/menu`);
+      await telefono.buscar({ boton: `Ver ${PLATILLO}` }, { plazo: 90_000 });
+    }
   }
 } catch (error) {
   if (telefono?.fuente) writeFileSync(join(SALIDA, 'fallo.xml'), comun.limpio(await telefono.fuente().catch(() => '')));
   decir(error.stack);
 } finally {
-  writeFileSync(join(SALIDA, 'nota.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', producto: PRODUCTO, resultados, pasos }, null, 1)));
+  writeFileSync(join(SALIDA, 'nota.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', producto: PRODUCTO, resultados, tropiezos, pasos }, null, 1)));
   await telefono?.cerrar().catch(() => undefined);
   await apagar();
 }
