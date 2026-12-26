@@ -28,7 +28,17 @@ from app.services.entrada import AutorPersonal
 from app.services.sesion import TrabajoPeriodico
 from tests.bd_pruebas import alembic, base_desechable
 from tests.carreras_pruebas import conexion, corre, espera_a, terminan
-from tests.derechos_pruebas import ABRIR, Escena, abrir_mesa, escena, hace, local, sentar
+from tests.derechos_pruebas import (
+    ABRIR,
+    Escena,
+    abrir_mesa,
+    ejecutar,
+    escena,
+    hace,
+    local,
+    pagar_y_liberar,
+    sentar,
+)
 from tests.planes_pruebas import explicar
 
 FILA = (
@@ -40,6 +50,8 @@ FILA = (
 @pytest.fixture
 async def sala(motor_pruebas: AsyncEngine) -> AsyncIterator[Escena]:
     async with escena(motor_pruebas) as e:
+        while await _pasar(e):  # lo atrasado que dejó otra prueba no entra en la cuenta de ésta
+            pass
         yield e
 
 
@@ -67,6 +79,76 @@ async def test_cuentan_desde_la_confirmacion_aunque_nadie_libere_la_mesa(sala: E
     v, _ = await sala.mesa_vieja(31, "sin cacahuate", cerrada=False)
     assert await _pasar(sala) == 1
     assert await sala.notas(v) == [None]
+
+
+@pytest.mark.ac("AC-48.6")
+async def test_el_plazo_es_de_treinta_dias_desde_que_se_confirmo_y_no_desde_que_cerro(
+    sala: Escena,
+) -> None:
+    """La mesa se liberó ayer y la nota es de hace 30 días y un minuto: ya no hace falta."""
+    minuto = 1 / 1440
+    notas = {}
+    for dias in (30 + minuto, 30 - minuto):
+        v, _ = await sala.mesa_vieja(dias, "sin gluten", cerrada=False)
+        async with sala.fabrica() as s:
+            await pagar_y_liberar(s, v.sesion_id, fin=hace(1))
+            await s.commit()
+        notas[dias] = v
+    await _pasar(sala)
+    assert await sala.notas(notas[30 + minuto]) == [None]
+    assert await sala.notas(notas[30 - minuto]) == ["sin gluten"]
+
+
+@pytest.mark.ac("AC-48.6")
+async def test_de_quien_se_fue_antes_cuenta_desde_que_se_fue(sala: Escena) -> None:
+    """Se fue hace 31 días y los demás siguieron en la mesa hasta ayer."""
+    async with sala.fabrica() as s:
+        mesa = await abrir_mesa(s, sala.local, hace(40))
+        v = await sentar(s, sala.local, mesa, "Ana", ("sin sal",), llego=hace(40), estado="armando")
+        await ejecutar(
+            s,
+            "UPDATE miembro_sesion SET estado = 'retirado', retirado_en = :t WHERE id = :m",
+            t=hace(31),
+            m=v.miembro_id,
+        )
+        await ejecutar(
+            s,
+            "UPDATE sesion_grupal SET estado = 'cerrada', fin = :t WHERE id = :s",
+            t=hace(1),
+            s=mesa,
+        )
+        await s.commit()
+    await _pasar(sala)
+    assert await sala.notas(v) == [None]
+
+
+@pytest.mark.ac("AC-48.6")
+@pytest.mark.parametrize(
+    ("dias", "estado", "queda"),
+    [(31, "flotante", None), (29, "flotante", "sin sal"), (31, "activo", "sin sal")],
+)
+async def test_la_que_no_confirmo_quien_dejo_su_cuenta_en_la_mesa_cuenta_desde_entonces(
+    sala: Escena, dias: float, estado: str, queda: str | None
+) -> None:
+    """Nadie libera la mesa y esa persona ya no vuelve. Si volvió, la está escribiendo ahora. La hora de
+    la marca la pone la base, así que aquí el que se adelanta es el reloj del trabajo."""
+    async with sala.fabrica() as s:
+        mesa = await abrir_mesa(s, sala.local, hace(40))
+        v = await sentar(s, sala.local, mesa, "Ana", ("sin sal",), llego=hace(40), estado="armando")
+        await ejecutar(
+            s, "UPDATE miembro_sesion SET estado = :e WHERE id = :m", e=estado, m=v.miembro_id
+        )
+        await ejecutar(
+            s,
+            "INSERT INTO marca_ciclo (restaurante_id, sesion_id, miembro_id, paso, autor) "
+            "VALUES (:r, :s, :m, 'comensal_flotante', 'sistema')",
+            r=sala.local.id,
+            s=mesa,
+            m=v.miembro_id,
+        )
+        await s.commit()
+    await derechos.vaciar_notas_viejas(sala.fabrica, lote=500, ahora=hace(-dias))
+    assert await sala.notas(v) == [queda]
 
 
 @pytest.mark.ac("AC-48.6")

@@ -6,9 +6,9 @@ Como con quien comió, lo que cambia se compara fila por fila contra toda la bas
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable, Coroutine
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -20,9 +20,12 @@ from sqlalchemy.pool import NullPool
 
 from app.services import avisos, derechos, operadores, personal, sesion
 from app.services import comanda as servicio_comanda
-from app.services.derechos import Clase, Constancia, Numero
+from app.services.derechos import Clase, Constancia, Numero, Quitado, Rechazo
 from tests.bd_pruebas import alembic, base_desechable
+from tests.carreras_pruebas import corre, espera_a, terminan
+from tests.carreras_pruebas import testigo as con_candado
 from tests.derechos_pruebas import (
+    CUENTA,
     HEX,
     Escena,
     Foto,
@@ -110,6 +113,33 @@ def _de_marisol(sala: Sala) -> str:
 
 def _del_dueno(sala: Sala) -> str:
     return f"dueno-{sala.local.dueno_id}"
+
+
+ALTA = (
+    "INSERT INTO personal_restaurante (restaurante_id, nombre, pin_hash, activo) "
+    "VALUES (:r, :n, '$argon2id$v=19$x', :a)"
+)
+
+
+async def _alta(sala: Sala, nombre: str, *, activo: bool = True) -> None:
+    await sala.hacer(ALTA, r=sala.local.id, n=nombre, a=activo)
+
+
+async def _aparato(sala: Sala, nombre: str, restaurante: UUID | None = None) -> None:
+    await sala.hacer(
+        f"INSERT INTO aparato_personal (restaurante_id, nombre, secreto_hash) VALUES (:r, :n, {HEX})",
+        r=restaurante or sala.local.id,
+        n=nombre,
+    )
+
+
+def _quita(clase: Clase, quien: UUID) -> Callable[[AsyncSession], Coroutine[Any, Any, Quitado]]:
+    return lambda s: derechos.quitar(s, Numero(clase, quien), hoy=datetime.now(UTC).date())
+
+
+async def _quitar(sala: Sala, clase: Clase, quien: UUID) -> Quitado:
+    async with sala.fabrica() as s:
+        return await _quita(clase, quien)(s)
 
 
 async def _comando(donde: Path, url: str, *argumentos: str, entrada: str = "") -> str:
@@ -206,6 +236,91 @@ async def test_un_aparato_con_un_nombre_que_tambien_es_de_otra_que_sigue_se_qued
     assert donde_dice(await sala.foto(), "MARISOL") == {"aparato_personal.nombre"}
 
 
+async def test_el_nombre_de_quien_ya_no_trabaja_no_protege_a_un_aparato(sala: Sala) -> None:
+    """Sólo cuenta quien sigue: con otra Marisol que se fue hace un año, el aparato era de ésta."""
+    await sala.baja()
+    await _alta(sala, "Marisol Ruiz", activo=False)
+    hecho = await _quitar(sala, Clase.personal, sala.local.persona_id)
+    assert dict(hecho.cuentas) == {"nombre": 1, "aparatos con su nombre": 1}
+    assert donde_dice(await sala.foto(), "MARISOL") == set()
+
+
+async def test_un_aparato_del_dueno_que_se_llama_igual_se_queda(sala: Sala) -> None:
+    await sala.hacer(
+        "UPDATE usuario SET nombre_display = 'Marisol Ruiz' WHERE id = :u", u=sala.local.dueno_id
+    )
+    await sala.baja()
+    hecho = await _quitar(sala, Clase.personal, sala.local.persona_id)
+    assert dict(hecho.cuentas) == {"nombre": 1, "aparatos con su nombre": 0}
+
+
+@pytest.mark.parametrize("palabra", ["de", "del", "los", "las", "la", "San"])
+async def test_una_palabra_que_no_es_de_nadie_no_cuenta_como_su_nombre(
+    sala: Sala, palabra: str
+) -> None:
+    await sala.baja()
+    await sala.hacer(
+        "UPDATE personal_restaurante SET nombre = :n WHERE id = :p",
+        n=f"Eva {palabra} Ríos",
+        p=sala.local.persona_id,
+    )
+    for nombre in (f"Caja {palabra} jueves", "Tableta de EVA", "Barra Rios"):
+        await _aparato(sala, nombre)
+    hecho = await _quitar(sala, Clase.personal, sala.local.persona_id)
+    assert dict(hecho.cuentas)["aparatos con su nombre"] == 2
+    nombres = {
+        f.get("nombre") for (t, _), f in (await sala.foto()).items() if t == "aparato_personal"
+    }
+    assert f"Caja {palabra} jueves" in nombres and "Tableta de EVA" not in nombres
+
+
+async def test_con_el_restaurante_dado_de_baja_no_hace_falta_que_el_dueno_la_de_de_baja(
+    sala: Sala, url_bd: str, tmp_path: Path
+) -> None:
+    """Su panel ya no abre: pedirlo antes sería no poder quitarla nunca."""
+    await sala.hacer("UPDATE restaurante SET activo = false WHERE id = :r", r=sala.local.id)
+    ver = await _comando(tmp_path, url_bd, "quitar", _de_marisol(sala))
+    assert f"\nquitar {_de_marisol(sala)} --confirmo QUITAR\n" in ver
+    hecho = await _quitar(sala, Clase.personal, sala.local.persona_id)
+    assert dict(hecho.cuentas) == {"nombre": 1, "aparatos con su nombre": 1}
+    persona = (await sala.foto())["personal_restaurante", str(sala.local.persona_id)]
+    assert persona["activo"] is False
+
+
+async def test_si_la_dan_de_alta_mientras_tanto_no_se_quita(sala: Sala) -> None:
+    """Lo que decide se lee con su fila tomada."""
+    await sala.baja()
+    antes = await sala.foto()
+    async with con_candado(
+        sala,
+        "UPDATE personal_restaurante SET activo = true WHERE id = :p",
+        p=sala.local.persona_id,
+    ) as el_dueno:
+        async with corre(sala, _quita(Clase.personal, sala.local.persona_id)) as quita:
+            await espera_a(sala, quita.c, el_dueno)
+            await el_dueno.s.commit()
+            with pytest.raises(Rechazo, match="sigue de alta"):
+                await terminan(quita)
+    persona = ("personal_restaurante", str(sala.local.persona_id))
+    assert cambios(antes, await sala.foto())[persona].keys() <= {"activo", "actualizado_en"}
+
+
+async def test_si_entra_otra_con_su_nombre_mientras_tanto_su_aparato_se_queda(sala: Sala) -> None:
+    """Dar de alta toma el restaurante (`personal.py`): se espera a que termine y se vuelve a leer."""
+    await sala.baja()
+    async with con_candado(
+        sala,
+        "SELECT 1 FROM restaurante WHERE id = :r FOR NO KEY UPDATE",
+        r=sala.local.id,
+    ) as el_dueno:
+        async with corre(sala, _quita(Clase.personal, sala.local.persona_id)) as quita:
+            await espera_a(sala, quita.c, el_dueno)
+            await ejecutar(el_dueno.s, ALTA, r=sala.local.id, n="Marisol Ruiz", a=True)
+            await el_dueno.s.commit()
+            (hecho,) = await terminan(quita)
+    assert dict(hecho.cuentas) == {"nombre": 1, "aparatos con su nombre": 0}
+
+
 async def test_los_aparatos_de_otro_restaurante_no_se_tocan(sala: Sala) -> None:
     await sala.baja()
     async with escena(sala.motor) as otra:
@@ -299,7 +414,8 @@ async def _tambien_lo_administra(sala: Sala, rol: str = "propietario", activo: b
         otro: UUID = await uno(
             s,
             "INSERT INTO usuario (firebase_uid, provider, nombre_display) "
-            "VALUES ('uid-' || gen_random_uuid(), 'google', 'Socia') RETURNING id",
+            "VALUES (:c || gen_random_uuid(), 'google', 'Socia') RETURNING id",
+            c=CUENTA,
         )
         await ejecutar(
             s,
@@ -342,7 +458,7 @@ async def test_del_dueno_de_un_restaurante_cerrado_se_quita_todo_lo_que_dice_qui
     await _con_todo_lo_del_dueno(sala)
     await sala.hacer("UPDATE restaurante SET activo = false WHERE id = :r", r=sala.local.id)
     antes = await sala.foto()
-    ver = await _comando(tmp_path, url_bd, "quitar", _del_dueno(sala))
+    ver = _seguido(await _comando(tmp_path, url_bd, "quitar", _del_dueno(sala)))
     assert "Antes borra su usuario en Firebase y espera una hora" in ver
     assert "Se quitan también su correo, teléfono y dirección" in ver
 
@@ -375,8 +491,8 @@ async def test_del_dueno_de_un_restaurante_cerrado_se_quita_todo_lo_que_dice_qui
     ]
     # El rechazo se queda: lo pidió quien recibe ese correo.
     assert [
-        f["rechazada_en"] is None for (t, _), f in despues.items() if t == "comprobacion_correo"
-    ]
+        f["rechazada_en"] is not None for (t, _), f in despues.items() if t == "comprobacion_correo"
+    ] == [True]
     assert donde_dice(despues, "Dueña de prueba", "ejemplo.test", "555 0100", "Falsa") == set()
     # Lo que hizo conserva su hora y su autor, sin nombre.
     comanda = despues["comanda", str(sala.comanda)]
@@ -390,15 +506,263 @@ async def test_con_otro_dueno_no_se_tocan_los_datos_del_restaurante_y_se_avisa(
     await _con_todo_lo_del_dueno(sala)
     await sala.hacer("UPDATE restaurante SET activo = :a WHERE id = :r", a=abierto, r=sala.local.id)
     otro = await _tambien_lo_administra(sala)
-    ver = await _comando(tmp_path, url_bd, "buscar-dueno", "--restaurante", sala.local.slug)
-    assert "Persona 2 de 2" in ver
+    buscar = await _comando(tmp_path, url_bd, "buscar-dueno", "--restaurante", sala.local.slug)
+    assert "Persona 2 de 2" in buscar
+    ver = _seguido(await _comando(tmp_path, url_bd, "quitar", _del_dueno(sala)))
+    porque = "Su correo, su teléfono y su dirección se quedan: tiene otro dueño"
+    assert (porque in ver) is not abierto
     antes = await sala.foto()
     hecho = await _comando(tmp_path, url_bd, "quitar", _del_dueno(sala), "--confirmo", "QUITAR")
-    aviso = "«La Prueba» sigue abierto con otro dueño: si su correo o su teléfono"
-    assert (aviso in hecho) is abierto
+    assert (
+        "«La Prueba» sigue abierto con otro dueño: si su correo o su teléfono eran de esta persona, "
+        "se cambian en Ajustes." in _seguido(hecho)
+    ) is abierto
+    assert (
+        "«La Prueba» está dado de baja, pero su correo, su teléfono y su dirección se quedan: tiene "
+        "otro dueño y quizá son suyos." in _seguido(hecho)
+    ) is not abierto
     despues = await sala.foto()
-    assert despues["restaurante", str(sala.local.id)]["email"] == "quien@ejemplo.test"
+    # El correo es del restaurante y se queda; que esta cuenta lo comprobó, no.
+    restaurante = cambios(antes, despues)["restaurante", str(sala.local.id)]
+    assert set(restaurante) - {"actualizado_en"} == {
+        "correo_comprobado_huella",
+        "correo_comprobado_usuario_id",
+    }
     assert ("usuario", str(otro)) not in cambios(antes, despues)
+
+
+def _seguido(salida: str) -> str:
+    """Los renglones partidos, juntos otra vez."""
+    return " ".join(salida.split())
+
+
+async def test_el_correo_que_comprobo_otro_dueno_sigue_comprobado(sala: Sala) -> None:
+    await _con_todo_lo_del_dueno(sala)
+    otro = await _tambien_lo_administra(sala)
+    await sala.hacer(
+        "UPDATE restaurante SET correo_comprobado_usuario_id = :u WHERE id = :r",
+        u=otro,
+        r=sala.local.id,
+    )
+    antes = await sala.foto()
+    await _quitar(sala, Clase.dueno, sala.local.dueno_id)
+    assert ("restaurante", str(sala.local.id)) not in cambios(antes, await sala.foto())
+
+
+@pytest.mark.parametrize("abierto", [True, False])
+async def test_de_un_gerente_no_se_quita_nada_del_restaurante_ni_estorba_que_siga_abierto(
+    sala: Sala, abierto: bool
+) -> None:
+    """Quien no es dueño no deja a nadie sin dueño, y el correo del restaurante no era suyo."""
+    await _con_todo_lo_del_dueno(sala)
+    await sala.hacer("UPDATE restaurante SET activo = :a WHERE id = :r", a=abierto, r=sala.local.id)
+    await sala.hacer(
+        "UPDATE operador_restaurante SET rol = 'gerente' WHERE usuario_id = :u",
+        u=sala.local.dueno_id,
+    )
+    hecho = await _quitar(sala, Clase.dueno, sala.local.dueno_id)
+    assert dict(hecho.cuentas)["restaurantes sin sus datos de contacto"] == 0
+    aviso = "se quedan: esta persona no era su dueña."
+    assert any(aviso in a for a in hecho.avisos) is not abierto
+    assert (await sala.foto())["restaurante", str(sala.local.id)]["email"] == "quien@ejemplo.test"
+
+
+async def test_un_restaurante_cerrado_sin_datos_de_contacto_no_avisa_de_nada(sala: Sala) -> None:
+    await _tambien_lo_administra(sala)
+    await sala.hacer("UPDATE restaurante SET activo = false WHERE id = :r", r=sala.local.id)
+    assert (await _quitar(sala, Clase.dueno, sala.local.dueno_id)).avisos == ()
+
+
+# --- Sus aparatos y su lugar en «Personal» (I5) -----------------------------
+
+
+async def _se_llama(sala: Sala, nombre: str) -> None:
+    await sala.hacer(
+        "UPDATE usuario SET nombre_display = :n WHERE id = :u", n=nombre, u=sala.local.dueno_id
+    )
+
+
+async def test_los_aparatos_con_el_nombre_del_dueno_dejan_de_decirlo(
+    sala: Sala, url_bd: str, tmp_path: Path
+) -> None:
+    """En cada uno de sus restaurantes, y en ninguno más."""
+    await _se_llama(sala, "Ramona del Río")
+    await _tambien_lo_administra(sala)
+    for nombre in ("iPhone de Ramona", "Caja del fondo"):
+        await _aparato(sala, nombre)
+    async with escena(sala.motor) as otro, escena(sala.motor) as ajeno:
+        async with otro.fabrica() as s:
+            await ejecutar(
+                s,
+                "INSERT INTO operador_restaurante (usuario_id, restaurante_id, rol) "
+                "VALUES (:u, :r, 'gerente')",
+                u=sala.local.dueno_id,
+                r=otro.local.id,
+            )
+            await s.commit()
+        await _aparato(sala, "Tableta RAMONA", otro.local.id)
+        await _aparato(sala, "Tableta de Ramona", ajeno.local.id)
+        ver = await _comando(tmp_path, url_bd, "quitar", _del_dueno(sala))
+        assert "Tableta RAMONA" in ver and "iPhone de Ramona" in ver
+        assert "Tableta de Ramona" not in ver and "Caja del fondo" not in ver
+        hecho = await _comando(tmp_path, url_bd, "quitar", _del_dueno(sala), "--confirmo", "QUITAR")
+        assert "aparatos con su nombre (2)" in hecho
+        assert "ahora se llaman «Aparato»" in _seguido(hecho)
+        despues = await sala.foto()
+        de = {f["restaurante_id"] for (t, _), f in despues.items() if f.get("nombre") == "Aparato"}
+        assert de == {str(sala.local.id), str(otro.local.id)}
+        assert donde_dice(despues, "Ramona", "RAMONA") == {"aparato_personal.nombre"}
+        assert donde_dice(despues, "Caja del fondo") == {"aparato_personal.nombre"}
+
+
+@pytest.mark.parametrize("activo", [True, False])
+async def test_avisa_si_en_personal_hay_alguien_con_su_nombre_y_no_lo_toca(
+    sala: Sala, url_bd: str, tmp_path: Path, activo: bool
+) -> None:
+    """El dueño suele ser también el primer mesero. Quizá es otra persona: lo decide quien lee."""
+    await _se_llama(sala, "Ramona Pérez Luna")
+    await _tambien_lo_administra(sala)
+    await _alta(sala, "Ramona", activo=activo)
+    await _alta(sala, "Luis Pérez")  # comparte un apellido: no es la misma
+    await _aparato(sala, "iPhone de Ramona")
+    aviso = (
+        "En «La Prueba» hay 1 persona de «Personal» que se llama como ella. No se tocó: si es la misma, "
+        "búscala con buscar-personal y quítala también."
+    )
+    ver = _seguido(await _comando(tmp_path, url_bd, "quitar", _del_dueno(sala)))
+    assert "1 persona de «Personal» se llama como ella" in ver and "Luis" not in ver
+    hecho = await _quitar(sala, Clase.dueno, sala.local.dueno_id)
+    assert aviso in hecho.avisos
+    despues = await sala.foto()
+    donde = {"personal_restaurante.nombre"} | ({"aparato_personal.nombre"} if activo else set())
+    assert donde_dice(despues, "Ramona") == donde  # el aparato puede ser de quien sigue
+    otra_vez = await _quitar(sala, Clase.dueno, sala.local.dueno_id)
+    assert not otra_vez.habia and otra_vez.avisos[1:] == ()
+
+
+# --- La cuenta sin restaurante (menor 9) ------------------------------------
+
+
+async def test_una_cuenta_sin_restaurante_se_busca_por_su_uid_y_se_quita(
+    sala: Sala, url_bd: str, tmp_path: Path
+) -> None:
+    """Quien entró al panel una vez y no llegó a crear nada."""
+    async with sala.fabrica() as s:
+        uid = f"{CUENTA}sin-nada"
+        cuenta = await uno(
+            s,
+            "INSERT INTO usuario (firebase_uid, provider, nombre_display) "
+            "VALUES (:f, 'google', 'Sin Restaurante') RETURNING id",
+            f=uid,
+        )
+        await s.commit()
+    sala.local.otros_usuarios.append(cuenta)
+    ver = await _comando(tmp_path, url_bd, "buscar-dueno", "--uid", uid)
+    assert "Persona 1 de 1" in ver and "Nombre:        Sin Restaurante\n" in ver
+    assert "Restaurantes:  ninguno\n" in ver and f"\nquitar dueno-{cuenta}\n" in ver
+    hecho = await _quitar(sala, Clase.dueno, cuenta)
+    assert dict(hecho.cuentas)["nombre y cuenta"] == 1 and hecho.avisos == ()
+    assert donde_dice(await sala.foto(), "Sin Restaurante", uid) == set()
+    r = await comando(tmp_path, url_bd, "buscar-dueno", "--uid", uid)
+    assert (r.returncode, r.stdout) == (1, "")
+    assert r.stderr == (
+        "Ninguna cuenta del panel tiene ese UID. Cópialo entero de Firebase (Authentication).\n"
+    )
+
+
+async def test_por_su_uid_sale_solo_esa_persona(sala: Sala) -> None:
+    await _tambien_lo_administra(sala)
+    async with sala.fabrica() as s:
+        uid = await uno(s, "SELECT firebase_uid FROM usuario WHERE id = :u", u=sala.local.dueno_id)
+        (ficha,) = await derechos.buscar_dueno(s, uid=uid)
+        assert ficha.numero == Numero(Clase.dueno, sala.local.dueno_id)
+        assert len(await derechos.buscar_dueno(s, slug=sala.local.slug)) == 2
+
+
+async def test_dice_cuanto_hay_firmado_por_un_dueno(sala: Sala) -> None:
+    async with sala.fabrica() as s:
+        await ejecutar(
+            s,
+            "INSERT INTO marca_ciclo (restaurante_id, sesion_id, paso, autor, autor_usuario_id) "
+            "VALUES (:r, :s, 'mesa_limpia', 'operador', :u)",
+            r=sala.local.id,
+            s=sala.visita.sesion_id,
+            u=sala.local.dueno_id,
+        )
+        await s.commit()
+        ficha = await derechos.ver(s, Numero(Clase.dueno, sala.local.dueno_id))
+    assert isinstance(ficha, derechos.FichaDueno)
+    assert ficha.hizo == {
+        "comandas que atendió": 0,
+        "comandas que sirvió": 1,
+        "platillos que canceló": 0,
+        "pasos de la mesa": 1,
+    }
+
+
+# --- Mientras se quita, el panel sigue abierto ------------------------------
+
+
+async def test_si_deja_de_haber_otro_dueno_mientras_tanto_no_se_quita(sala: Sala) -> None:
+    """Dos dueños que piden lo mismo a la vez dejarían un restaurante abierto sin nadie."""
+    otro = await _tambien_lo_administra(sala)
+    async with con_candado(
+        sala, "SELECT 1 FROM restaurante WHERE id = :r FOR NO KEY UPDATE", r=sala.local.id
+    ) as el_otro:
+        async with corre(sala, _quita(Clase.dueno, sala.local.dueno_id)) as quita:
+            await espera_a(sala, quita.c, el_otro)
+            await ejecutar(
+                el_otro.s,
+                "UPDATE operador_restaurante SET activo = false WHERE usuario_id = :u",
+                u=otro,
+            )
+            await el_otro.s.commit()
+            with pytest.raises(Rechazo, match="sigue abierto"):
+                await terminan(quita)
+    assert donde_dice(await sala.foto(), "Dueña de prueba") == {"usuario.nombre_display"}
+
+
+async def test_si_estrena_un_restaurante_mientras_tanto_no_se_quita(sala: Sala) -> None:
+    """El que no estaba en la primera lectura no quedó tomado: se dice y se repite la línea."""
+    await sala.hacer("UPDATE restaurante SET activo = false WHERE id = :r", r=sala.local.id)
+    async with escena(sala.motor) as nuevo:
+        async with con_candado(
+            sala, "SELECT 1 FROM usuario WHERE id = :u FOR UPDATE", u=sala.local.dueno_id
+        ) as el_panel:
+            async with corre(sala, _quita(Clase.dueno, sala.local.dueno_id)) as quita:
+                await espera_a(sala, quita.c, el_panel)
+                await ejecutar(
+                    el_panel.s,
+                    "INSERT INTO operador_restaurante (usuario_id, restaurante_id, rol) "
+                    "VALUES (:u, :r, 'propietario')",
+                    u=sala.local.dueno_id,
+                    r=nuevo.local.id,
+                )
+                await el_panel.s.commit()
+                with pytest.raises(Rechazo, match="sus restaurantes cambiaron"):
+                    await terminan(quita)
+    assert donde_dice(await sala.foto(), "Dueña de prueba") == {"usuario.nombre_display"}
+
+
+@pytest.mark.ac("AC-48.4", "AC-48.5")
+async def test_repetir_a_un_dueno_en_una_copia_donde_su_restaurante_seguia_abierto(
+    sala: Sala, url_bd: str, tmp_path: Path
+) -> None:
+    """La copia lo trajo de vuelta abierto. Dejarlo así, sin dueño, sería peor: se suspende primero
+    (`deploy/README.md`) y entonces se quita lo mismo, con la misma constancia."""
+    await _con_todo_lo_del_dueno(sala)
+    constancia = str(Constancia(Numero(Clase.dueno, sala.local.dueno_id), date(2027, 1, 3)))
+    antes = await sala.foto()
+    r = await comando(tmp_path, url_bd, "repetir", constancia)
+    assert (r.returncode, r.stdout) == (1, "")
+    assert "es la única dueña o el único dueño de un restaurante que sigue abierto" in r.stderr
+    assert await sala.foto() == antes
+    await sala.hacer("UPDATE restaurante SET activo = false WHERE id = :r", r=sala.local.id)
+    hecho = await _comando(tmp_path, url_bd, "repetir", constancia)
+    assert hecho.startswith("Listo. Se quitó: nombre y cuenta (1), ")
+    assert hecho.splitlines()[-1] == constancia
+    despues = await sala.foto()
+    assert donde_dice(despues, "Dueña de prueba", "ejemplo.test", "555 0100", "Falsa") == set()
 
 
 async def test_su_cuenta_de_firebase_ya_no_es_esa_fila(sala: Sala) -> None:
@@ -431,6 +795,7 @@ async def test_lo_que_este_proceso_tenia_en_memoria_deja_de_valer(
     )
     quien = {
         Clase.comensal: sala.visita.miembro_id,
+        Clase.uso: sala.visita.miembro_id,
         Clase.personal: sala.local.persona_id,
         Clase.dueno: sala.local.dueno_id,
     }[clase]
@@ -447,4 +812,4 @@ async def test_lo_que_este_proceso_tenia_en_memoria_deja_de_valer(
         )
     piso = ("piso", sala.local.id, False)
     mesa = ("mesa", sala.visita.sesion_id, False)
-    assert visto == ([mesa, piso] if clase is Clase.comensal else [piso])
+    assert visto == ([mesa, piso] if clase in (Clase.comensal, Clase.uso) else [piso])

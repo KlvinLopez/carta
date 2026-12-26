@@ -9,16 +9,35 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
-from sqlalchemy import Enum, String, Table, Text
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Column,
+    Date,
+    DateTime,
+    Enum,
+    Integer,
+    LargeBinary,
+    MetaData,
+    Numeric,
+    SmallInteger,
+    Table,
+    Text,
+    Time,
+    Uuid,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, CITEXT, INET, JSONB, UUID
 from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.types import TypeEngine
 
 from app.db.models import Base
 from app.services import derechos
 from app.services.derechos import Clase, Numero
 from tests.datos_personales_pruebas import (
+    DE_NADIE,
     DE_PASO,
     PERSONAS,
     QUIEN_LO_HIZO,
@@ -41,12 +60,14 @@ from tests.derechos_pruebas import (
 RAIZ = Path(__file__).resolve().parents[2]
 
 
-def _admite_texto(tabla: Table) -> set[str]:
-    return {
-        c.name
-        for c in tabla.columns
-        if isinstance(c.type, String | Text | JSONB | ARRAY) and not isinstance(c.type, Enum)
-    }
+# Los que no dicen quién es alguien. Lista cerrada: cualquier otro tipo (texto, JSON, una fecha suelta,
+# una dirección de red, un binario, uno que hoy no se usa) obliga a clasificar su columna. Se compara el
+# tipo exacto: `Enum` es un `String` para SQLAlchemy.
+INOCUOS = (Boolean, SmallInteger, Integer, BigInteger, Numeric, Enum, Uuid, UUID, DateTime)
+
+
+def _puede_decir_algo(tabla: Table) -> set[str]:
+    return {c.name for c in tabla.columns if type(c.type) not in INOCUOS}
 
 
 def _apunta_a_una_persona(tabla: Table) -> bool:
@@ -69,7 +90,7 @@ def test_toda_columna_que_puede_decir_quien_es_esta_clasificada() -> None:
         f"{t.name}.{c}"
         for t in Base.metadata.sorted_tables
         if t.name not in SE_BORRA
-        for c in ({c.name for c in t.columns} if t.name in PERSONAS else _admite_texto(t))
+        for c in ({c.name for c in t.columns} if t.name in PERSONAS else _puede_decir_algo(t))
     }
     quedan = _las_que_se_quedan()
     assert not quedan & SE_QUITA.keys(), "o se quita o se queda"
@@ -87,6 +108,23 @@ def test_toda_tabla_que_apunta_a_una_persona_esta_clasificada() -> None:
     # Sin llave foránea: el id va dentro de un texto (`clave_idempotencia.ambito`).
     assert SE_BORRA.keys() - apuntan == {"clave_idempotencia"}
     assert QUIEN_LO_HIZO.keys() | (SE_BORRA.keys() & apuntan) == apuntan
+
+
+@pytest.mark.ac("AC-48.2", "AC-48.5")
+def test_toda_tabla_esta_en_alguna_lista() -> None:
+    """También la que no tiene texto ni apunta a nadie: que alguien la haya mirado."""
+    tablas = {t.name for t in Base.metadata.sorted_tables}
+    vistas = SE_QUEDA.keys() | SE_BORRA.keys() | QUIEN_LO_HIZO.keys()
+    assert not vistas & DE_NADIE.keys(), "una de nadie no dice nada de nadie"
+    assert vistas | DE_NADIE.keys() == tablas
+
+
+@pytest.mark.parametrize(
+    "tipo", [INET(), Date(), Time(), LargeBinary(), JSONB(), ARRAY(Text()), CITEXT()]
+)
+def test_un_tipo_que_no_esta_en_la_lista_se_clasifica(tipo: TypeEngine[Any]) -> None:
+    nueva = Table("nueva", MetaData(), Column("id", UUID, primary_key=True), Column("x", tipo))
+    assert _puede_decir_algo(nueva) == {"x"}
 
 
 @pytest.mark.ac("AC-48.2", "AC-48.5")

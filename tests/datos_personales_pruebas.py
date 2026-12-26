@@ -2,13 +2,16 @@
 AC-48.2 y AC-48.5). La lista cerrada, con su motivo; `tests/integration/test_derechos_clasificacion.py`
 la compara con el esquema, con lo que `app/services/derechos.py` hace de verdad y con el plan.
 
-**Entra aquí**, o esa prueba falla: toda columna que admite texto (`String`, `Text`, `JSONB`), de
-cualquier tabla; **toda** columna de `miembro_sesion`, `personal_restaurante` y `usuario`; y toda tabla
-con una llave foránea hacia una de las tres. Una tabla o una columna nueva se decide así:
+**Entra aquí**, o esa prueba falla: **toda tabla**; toda columna que no sea un número, un sí o no, un
+valor de una lista cerrada, un id o una hora (texto, JSON, una fecha suelta, una dirección de red, un
+binario…), de cualquier tabla; y **toda** columna de `miembro_sesion`, `personal_restaurante` y `usuario`.
+Lo que ninguna prueba ve: un número o una hora de otra tabla que sí diga algo de alguien. Una tabla o una
+columna nueva se decide así:
 
 - dice quién es, o lo escribió la persona → `SE_QUITA`, y se quita en `derechos.py`;
 - la fila entera sólo existe por ella y nadie más la necesita → `SE_BORRA`, igual;
-- es de otra cosa, o es lo que pasó y no quién → `SE_QUEDA` o `QUIEN_LO_HIZO`, con su motivo.
+- es de otra cosa, o es lo que pasó y no quién → `SE_QUEDA` o `QUIEN_LO_HIZO`, con su motivo;
+- la tabla no tiene ni una columna así ni apunta a nadie → `DE_NADIE`, con su motivo.
 
 Además se revisan `docs/legal/inventario-de-datos.md` y el aviso (`docs/legal/LEEME.md`).
 """
@@ -90,6 +93,8 @@ SE_QUEDA: dict[str, dict[str, str]] = {
     "importacion_menu": {
         "archivo_url archivo_tipo modelo resultado error_mensaje": f"{_CARTA}; caduca sola (03 §7)"
     },
+    "entrada_por_red": {"dia": "cuántas personas entraron por una red ese día, sin decir cuáles"},
+    "conteo_platillo_dia": {"dia": "cuántas veces se vio un platillo, entre todos"},
     "foto_por_borrar": {"bucket clave": "el nombre de un archivo de la carta"},
     "mesa": {"codigo_publico nfc_id": "de la mesa"},
     "permiso_rol": {"permiso": _LISTA},
@@ -109,6 +114,12 @@ SE_QUEDA: dict[str, dict[str, str]] = {
     "llamada_mesero": {"motivo": _LISTA},
     "marca_ciclo": {"paso autor": _LISTA},
     "movimiento_cargo": {"tipo": _LISTA},
+}
+# Sin nada que clasificar por columnas, y aun así miradas.
+DE_NADIE = {
+    "ajuste_restaurante": "los minutos y los sonidos de una mesa sin movimiento",
+    "baja_restaurante": "cuándo cerró y cuándo volvió a abrir; no dice quién",
+    "comanda_orden": "qué órdenes lleva cada comanda",
 }
 # Tablas que apuntan a una persona y conservan la fila: el id de alguien sin nombre no dice quién era.
 QUIEN_LO_HIZO = {

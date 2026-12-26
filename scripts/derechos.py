@@ -61,6 +61,7 @@ from app.services.derechos import (  # noqa: E402
     FichaPersonal,
     Numero,
     Rechazo,
+    SuRestaurante,
 )
 
 PALABRA = "QUITAR"
@@ -190,6 +191,14 @@ def _personal(f: FichaPersonal) -> list[str]:
     ]
 
 
+def _del_contacto(r: SuRestaurante) -> list[str]:
+    if r.se_limpia:
+        return ["Se quitan también su correo, teléfono y dirección"]
+    if porque := r.por_que_se_queda_su_contacto:
+        return [f"Su correo, su teléfono y su dirección se quedan: {porque}"]
+    return []
+
+
 def _dueno(f: FichaDueno) -> list[str]:
     return [
         *_renglon("Nombre", f.nombre or "ninguno"),
@@ -197,13 +206,29 @@ def _dueno(f: FichaDueno) -> list[str]:
         *_renglon("Alta", _cuando(f.alta_en, f.zona_horaria)),
         *_renglon("Último acceso", _cuando(f.ultimo_acceso_en, f.zona_horaria)),
         *_renglon("Avisos", _veces(f.telefonos, "teléfono", "teléfonos")),
+        *_renglon("Hizo", ", ".join(f"{n} {que}" for que, n in f.hizo.items())),
+        *_renglon(
+            "Aparatos", ", ".join(n for r in f.restaurantes for _, n in r.aparatos) or "ninguno"
+        ),
         *_renglon("Restaurantes", "" if f.restaurantes else "ninguno"),
         *(
             linea
             for r in f.restaurantes
             for linea in _partido(
-                f"{r.nombre}: {r.rol}, {'abierto' if r.abierto else 'dado de baja'}"
-                + (". Se quitan también su correo, teléfono y dirección" if r.se_limpia else ""),
+                ". ".join(
+                    [
+                        f"{r.nombre}: {r.rol}, {'abierto' if r.abierto else 'dado de baja'}",
+                        *_del_contacto(r),
+                        *(
+                            [
+                                f"{_veces(r.tocayos, 'persona', 'personas')} de «Personal» se "
+                                f"llama{'n' if r.tocayos > 1 else ''} como ella: si es la misma, se quita aparte"
+                            ]
+                            if r.tocayos
+                            else []
+                        ),
+                    ]
+                ),
                 inicio="    ",
                 sangria=6,
             )
@@ -328,9 +353,13 @@ async def _buscar_personal(a: argparse.Namespace, preguntar: Callable[[str], str
 
 async def _buscar_dueno(a: argparse.Namespace, preguntar: Callable[[str], str]) -> list[str]:
     async with _base(escribe=False) as sesion:
-        fichas = await derechos.buscar_dueno(sesion, slug=a.restaurante)
+        fichas = await derechos.buscar_dueno(sesion, slug=a.restaurante, uid=a.uid)
     if not fichas:
-        raise Rechazo("Ese restaurante no tiene a nadie que lo administre.")
+        raise Rechazo(
+            "Ninguna cuenta del panel tiene ese UID. Cópialo entero de Firebase (Authentication)."
+            if a.uid
+            else "Ese restaurante no tiene a nadie que lo administre."
+        )
     return [
         "Carta no guarda el correo de nadie. Para saber quién es quién, busca en Firebase "
         "(Authentication) el correo desde el que te escribió y compara su «UID de usuario».",
@@ -436,6 +465,10 @@ class Lector(argparse.ArgumentParser):
 def _en_espanol(mensaje: str) -> str:
     if faltan := re.search(r"arguments are required: (.+)$", mensaje):
         return f"Falta {faltan[1].replace(', ', ' y ')}."
+    if una := re.search(r"one of the arguments (.+) is required$", mensaje):
+        return f"Falta {una[1].replace(' ', ' o ')}."
+    if "not allowed with argument" in mensaje:
+        return "Se busca de una forma a la vez: deja una sola opción."
     if sobran := re.search(r"unrecognized arguments: (.+)$", mensaje):
         return f"Sobra «{sobran[1]}». Un apodo o un nombre con espacios va entre comillas."
     cual, _, detalle = mensaje.removeprefix("argument ").partition(": ")
@@ -505,7 +538,11 @@ def lector() -> Lector:
     de_un_restaurante(del_personal)
     del_personal.add_argument("--nombre", help="si no lo pones, el comando lo pregunta")
 
-    de_un_restaurante(orden("buscar-dueno", _buscar_dueno, "A quien administra un restaurante."))
+    # Quien entró al panel y no creó ningún restaurante sólo se encuentra por su cuenta.
+    del_dueno = orden("buscar-dueno", _buscar_dueno, "A quien administra un restaurante.")
+    cual = del_dueno.add_mutually_exclusive_group(required=True)
+    cual.add_argument("--restaurante", metavar="SLUG", help="como en /staff/<slug>")
+    cual.add_argument("--uid", metavar="UID", help="su «UID de usuario» en Firebase")
 
     quitar = orden(
         "quitar", _quitar, "Quita los datos de una persona. Sin --confirmo, sólo enseña."

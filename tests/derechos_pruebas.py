@@ -34,6 +34,7 @@ ABRIR = "SET LOCAL carta.vaciar_notas = 'si'"
 # Lo que no hay que escribir: `SET` a secas dura lo que la conexión.
 ABRIR_MAL = "SET carta.vaciar_notas = 'si'"
 PIN_HASH = "$argon2id$v=19$m=65536,t=3,p=4$abc$def"
+CUENTA = "uid-derechos-"  # así empieza el `firebase_uid` de toda cuenta de estas pruebas
 
 
 async def uno(sesion: Conexion, sql: str, **p: object) -> Any:
@@ -86,7 +87,7 @@ async def local(sesion: Conexion, *, zona: str = "America/Mexico_City", numero: 
         sesion,
         "INSERT INTO usuario (firebase_uid, provider, nombre_display) "
         "VALUES (:f, 'google', 'Dueña de prueba') RETURNING id",
-        f=f"uid-{marca}",
+        f=f"{CUENTA}{marca}",
     )
     await ejecutar(
         sesion,
@@ -267,13 +268,40 @@ class Escena:
 @asynccontextmanager
 async def escena(motor: AsyncEngine, *, zona: str = "America/Mexico_City") -> AsyncIterator[Escena]:
     fabrica = async_sessionmaker(motor, expire_on_commit=False)
+    await _limpiar_lo_de_una_corrida_cortada(fabrica)
     async with fabrica() as s:
         donde = await local(s, zona=zona)
         await s.commit()
+    _EN_USO.add(donde.id)
     try:
         yield Escena(motor, fabrica, donde)
     finally:
         await quitar_local(fabrica, donde)
+        _EN_USO.discard(donde.id)
+
+
+_EN_USO: set[UUID] = set()  # las escenas de esta corrida que siguen abiertas: pueden ser varias
+
+
+async def _limpiar_lo_de_una_corrida_cortada(fabrica: async_sessionmaker[AsyncSession]) -> None:
+    """Estas pruebas confirman y miran la base entera: lo que dejó una corrida que alguien cortó las
+    pondría en rojo hasta borrarlo a mano."""
+    if _EN_USO:
+        return
+    async with fabrica() as s:
+        restos = (
+            await s.execute(text("SELECT id, slug FROM restaurante WHERE slug LIKE 'derechos-%'"))
+        ).all()
+    nadie = UUID(int=0)
+    for fila in restos:
+        await quitar_local(fabrica, Local(fila.id, fila.slug, nadie, nadie, nadie, nadie))
+    async with fabrica() as s, borrado_fisico(s):
+        await ejecutar(
+            s,
+            "DELETE FROM usuario WHERE firebase_uid LIKE :c OR firebase_uid = 'retirado:' || id",
+            c=f"{CUENTA}%",
+        )
+        await s.commit()
 
 
 async def quitar_local(fabrica: async_sessionmaker[AsyncSession], donde: Local) -> None:

@@ -10,7 +10,8 @@ from collections.abc import AsyncIterator
 from uuid import UUID
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import UUID as UUID_
+from sqlalchemy import DateTime, Integer, Numeric, String, Text, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -20,6 +21,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app.core.errores import sqlstate_de
+from app.db.models import ItemOrden
 from app.services import derechos
 from tests.borrado_pruebas import borrado_fisico
 from tests.derechos_pruebas import (
@@ -39,6 +41,15 @@ from tests.derechos_pruebas import (
 
 VACIAR = "UPDATE item_orden SET notas = NULL WHERE id = :i"
 FILA = "SELECT to_jsonb(i) - 'notas' FROM item_orden i WHERE id = :i"
+DEL_PEDIDO = (
+    "SELECT jsonb_agg(to_jsonb(i) ORDER BY id) FROM item_orden i "
+    "WHERE orden_id = (SELECT orden_id FROM item_orden WHERE id = :i)"
+)
+# La dueña del restaurante de ese platillo.
+DUENO = (
+    "(SELECT o.usuario_id FROM operador_restaurante o "
+    "JOIN platillo p ON p.restaurante_id = o.restaurante_id WHERE p.id = item_orden.platillo_id)"
+)
 
 
 async def _pedido(sesion: Conexion, estado: str = "enviada") -> Visita:
@@ -73,12 +84,10 @@ async def test_cerrada_no_se_vacia_una_nota_confirmada_y_abierta_si(
 @pytest.mark.ac("AC-48.7")
 async def test_abierta_tambien_se_vacia_la_de_un_platillo_cancelado(sesion: AsyncSession) -> None:
     v = await _pedido(sesion)
-    dueno = await uno(sesion, "SELECT usuario_id FROM operador_restaurante LIMIT 1")
     await ejecutar(
         sesion,
         "UPDATE item_orden SET estado = 'cancelado_personal', cancelado_en = now(), "
-        "cancelado_por_usuario_id = :u WHERE id = :i",
-        u=dueno,
+        f"cancelado_por_usuario_id = {DUENO} WHERE id = :i",
         i=v.items[0],
     )
     antes = await uno(sesion, FILA, i=v.items[0])
@@ -105,7 +114,7 @@ CAMBIOS = {
     ),
     "la nota y una cancelación sin autor a medias": (
         "UPDATE item_orden SET notas = NULL, estado = 'cancelado_personal', cancelado_en = now(), "
-        "cancelado_por_usuario_id = (SELECT usuario_id FROM operador_restaurante LIMIT 1) WHERE id = :i"
+        f"cancelado_por_usuario_id = {DUENO} WHERE id = :i"
     ),
     "un ítem nuevo sin nota": (
         "INSERT INTO item_orden (orden_id, platillo_id, precio_unitario, subtotal) "
@@ -123,12 +132,58 @@ async def test_nada_mas_cambia_en_un_pedido_confirmado(
     sesion: AsyncSession, que: str, puerta: str
 ) -> None:
     v = await _pedido(sesion)
-    antes = await uno(sesion, "SELECT jsonb_agg(to_jsonb(i) ORDER BY id) FROM item_orden i")
+    antes = await uno(sesion, DEL_PEDIDO, i=v.items[0])
     if puerta == "abierta":
         await ejecutar(sesion, ABRIR)
     sql = CAMBIOS[que]
     await _rechaza(sesion, sql, **({"j": v.items[1]} if ":j" in sql else {"i": v.items[0]}))
-    assert await uno(sesion, "SELECT jsonb_agg(to_jsonb(i) ORDER BY id) FROM item_orden i") == antes
+    assert await uno(sesion, DEL_PEDIDO, i=v.items[0]) == antes
+
+
+# Otro valor para cada tipo de columna. Lo rechaza la puerta antes de que lo miren un CHECK o una llave.
+OTRO_VALOR: dict[type, str] = {
+    UUID_: "gen_random_uuid()",
+    Integer: "coalesce({c}, 0) + 1",
+    Numeric: "coalesce({c}, 0) + 1",
+    String: "coalesce({c}, '') || 'x'",
+    Text: "coalesce({c}, '') || 'x'",
+    DateTime: "now()",
+}
+# Las que además vigilan de qué mesa o de qué restaurante es: con uno que valga, contesta la puerta.
+QUE_VALGA = {
+    "pedido_por_miembro_id": "NULL",
+    "cancelado_por_personal_id": (
+        "(SELECT q.id FROM personal_restaurante q JOIN platillo p USING (restaurante_id) "
+        "WHERE p.id = item_orden.platillo_id)"
+    ),
+    "cancelado_por_usuario_id": DUENO,
+}
+
+
+@pytest.mark.ac("AC-48.7")
+@pytest.mark.parametrize(
+    "columna", [c.name for c in ItemOrden.__table__.columns if c.name != "notas"]
+)
+@pytest.mark.parametrize("nota_tambien", ["y vaciando la nota", "con la nota igual"])
+async def test_con_la_puerta_abierta_no_cambia_ninguna_otra_columna(
+    sesion: AsyncSession, columna: str, nota_tambien: str
+) -> None:
+    """**Todas** las que tenga la tabla: una nueva entra sola, y su tipo tiene que estar en la lista."""
+    v = await _pedido(sesion)
+    antes = await uno(sesion, DEL_PEDIDO, i=v.items[0])
+    await ejecutar(sesion, ABRIR)
+    tipo = type(ItemOrden.__table__.columns[columna].type)
+    otro = QUE_VALGA.get(columna) or OTRO_VALOR[tipo].format(c=columna)
+    vaciar = "notas = NULL, " if nota_tambien == "y vaciando la nota" else ""
+    with pytest.raises(IntegrityError) as fallo:
+        async with sesion.begin_nested():
+            await ejecutar(
+                sesion,
+                f"UPDATE item_orden SET {vaciar}{columna} = {otro} WHERE id = :i",
+                i=v.items[0],
+            )
+    assert "INV-3" in str(fallo.value) or columna == "orden_id"  # ésa tiene además su propia guarda
+    assert await uno(sesion, DEL_PEDIDO, i=v.items[0]) == antes
 
 
 @pytest.mark.ac("AC-48.7")

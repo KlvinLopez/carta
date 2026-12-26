@@ -81,6 +81,56 @@ def test_en_el_servicio_la_abre_una_funcion_para_dos_cosas() -> None:
     }
 
 
+# Llamar a una de estas desde otro sitio vacía notas sin nombrar la puerta: la prueba de arriba no lo ve.
+LA_ABREN = {"_puerta_de_las_notas", "vaciar_una_tanda", "_quitar_comensal", "_SQL_TANDA"}
+
+
+def _usa(codigo: str) -> set[str]:
+    """Las que nombra ese código, como nombre, atributo, import o texto (`getattr`)."""
+    return {
+        nombre
+        for n in ast.walk(ast.parse(codigo))
+        for nombre in (
+            [n.id]
+            if isinstance(n, ast.Name)
+            else [n.attr]
+            if isinstance(n, ast.Attribute)
+            else [n.name.rpartition(".")[2]]
+            if isinstance(n, ast.alias)
+            else [n.value]
+            if isinstance(n, ast.Constant) and isinstance(n.value, str)
+            else []
+        )
+        if nombre in LA_ABREN
+    }
+
+
+@pytest.mark.ac("AC-48.7")
+def test_nadie_mas_llama_a_lo_que_la_abre() -> None:
+    assert _usa(SERVICIO.read_text("utf-8")) == LA_ABREN, "una cambió de nombre"
+    fuera = {
+        str(ruta.relative_to(RAIZ)): usa
+        for carpeta in ("app", "scripts", "migrations")
+        for ruta in (RAIZ / carpeta).rglob("*.py")
+        if ruta != SERVICIO and (usa := _usa(ruta.read_text("utf-8")))
+    }
+    assert fuera == {}
+
+
+@pytest.mark.parametrize(
+    ("codigo", "usa"),
+    [
+        ("await derechos.vaciar_una_tanda(s, lote=1, ahora=t)", {"vaciar_una_tanda"}),
+        ("from app.services.derechos import _puerta_de_las_notas as p", {"_puerta_de_las_notas"}),
+        ("getattr(derechos, '_quitar_comensal')", {"_quitar_comensal"}),
+        ("await derechos.vaciar_notas_viejas(f, lote=1, ahora=t)", set()),
+        ("await derechos.quitar(s, numero, hoy=hoy)", set()),
+    ],
+)
+def test_lo_que_cuenta_como_usarla(codigo: str, usa: set[str]) -> None:
+    assert _usa(codigo) == usa
+
+
 @pytest.mark.ac("AC-48.1")
 def test_lo_que_se_lee_de_una_persona_no_tiene_por_donde_salir() -> None:
     """El servicio registra una sola cosa, cuántas notas vació; el comando, ninguna, y no escribe

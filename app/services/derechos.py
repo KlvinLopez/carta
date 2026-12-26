@@ -36,7 +36,7 @@ import hashlib
 import logging
 import unicodedata
 from collections import Counter
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
@@ -104,6 +104,11 @@ LETRAS_DE_UN_NOMBRE = 3  # «de» o «la» no son de nadie…
 PALABRAS_DE_NADIE = frozenset(
     {"del", "las", "los", "san", "dos", "das", "von", "van", "der"}
 )  # …ni éstas
+
+OTRO_NOMBRE_AL_APARATO = (
+    f"Los aparatos que llevaban su nombre ahora se llaman «{APARATO_NEUTRO}»: el dueño les pone otro en "
+    "«Personal»."
+)
 
 MESA_ABIERTA = "la mesa sigue abierta"
 FALTA_LA_COCINA = (
@@ -220,9 +225,10 @@ async def _puerta_de_las_notas(sesion: AsyncSession) -> AsyncIterator[None]:
 # ---------------------------------------------------------------------------
 
 # Los 30 días corren desde que se confirmó. La de un pedido que nadie confirmó se borra con él al liberar
-# la mesa; las que aun así quedan (quien se fue de una mesa que sigue abierta, o una mesa que cerró
-# `deploy/rollback/v0.1.0.sql`) cuentan desde que se fue o desde que terminó. Una que se arma en una mesa
-# abierta no se toca nunca: acaban de escribirla.
+# la mesa; las que aun así quedan cuentan desde que se fue (quien salió de una mesa que sigue abierta), desde
+# que dejó su cuenta en ella (`flotante`) o desde que terminó (una mesa que cerró
+# `deploy/rollback/v0.1.0.sql`). Una que arma alguien que sigue en una mesa abierta no se toca nunca:
+# acaba de escribirla.
 #
 # Parte de los ítems **con nota** (`idx_item_con_nota`), así que cuesta lo que las notas que hay y no los
 # 24 meses de pedidos. Cómo cruza sus órdenes lo decide el planeador: obligarlo a buscarlas una por una
@@ -232,7 +238,9 @@ _SQL_TANDA = text(
     "WITH viejas AS MATERIALIZED ("
     "  SELECT i.id FROM item_orden i JOIN orden_personal o ON o.id = i.orden_id"
     "  WHERE i.notas IS NOT NULL AND coalesce(o.confirmada_en, ("
-    "    SELECT coalesce(m.retirado_en, s.fin) FROM miembro_sesion m"
+    "    SELECT coalesce(m.retirado_en, CASE m.estado WHEN 'flotante' THEN ("
+    "      SELECT max(k.ocurrido_en) FROM marca_ciclo k"
+    "      WHERE k.miembro_id = m.id AND k.paso = 'comensal_flotante') END, s.fin) FROM miembro_sesion m"
     "    JOIN sesion_grupal s ON s.id = m.sesion_id WHERE m.id = o.miembro_id)) < :corte"
     "  LIMIT :lote FOR UPDATE OF i SKIP LOCKED) "
     "UPDATE item_orden i SET notas = NULL FROM viejas WHERE i.id = viejas.id"
@@ -751,42 +759,65 @@ async def buscar_personal(
 
 
 async def _aparatos_con_su_nombre(
-    sesion: AsyncSession, persona: PersonalRestaurante
+    sesion: AsyncSession,
+    restaurante_id: UUID,
+    nombre: str | None,
+    *,
+    persona_id: UUID | None = None,
+    usuario_id: UUID | None = None,
 ) -> list[tuple[UUID, str]]:
     """El dueño le pone nombre a cada aparato y suele usar el de alguien («Teléfono de Marisol»). No
-    cuenta una palabra que también sea de otra persona que sigue trabajando ahí."""
-    otros = await sesion.scalars(
-        select(PersonalRestaurante.nombre).where(
-            PersonalRestaurante.restaurante_id == persona.restaurante_id,
-            PersonalRestaurante.id != persona.id,
-            PersonalRestaurante.activo.is_(True),
+    cuenta una palabra que también sea de otra persona que sigue ahí, del personal o del panel."""
+    suyas = {p for p in _palabras(nombre or "") if len(p) >= LETRAS_DE_UN_NOMBRE}
+    suyas -= PALABRAS_DE_NADIE
+    if not suyas:
+        return []
+    del_personal = select(PersonalRestaurante.nombre).where(
+        PersonalRestaurante.restaurante_id == restaurante_id,
+        PersonalRestaurante.activo.is_(True),
+        PersonalRestaurante.id.is_distinct_from(persona_id),
+    )
+    del_panel = (
+        select(Usuario.nombre_display)
+        .join(OperadorRestaurante, OperadorRestaurante.usuario_id == Usuario.id)
+        .where(
+            OperadorRestaurante.restaurante_id == restaurante_id,
+            OperadorRestaurante.activo.is_(True),
+            Usuario.id.is_distinct_from(usuario_id),
         )
     )
-    suyas = {p for p in _palabras(persona.nombre) if len(p) >= LETRAS_DE_UN_NOMBRE}
-    suyas -= {p for otro in otros for p in _palabras(otro)}
-    if persona.datos_quitados or not suyas:
-        return []
+    for otros in (del_personal, del_panel):
+        suyas -= {p for otro in await sesion.scalars(otros) for p in _palabras(otro or "")}
     aparatos = await sesion.execute(
         select(AparatoPersonal.id, AparatoPersonal.nombre)
-        .where(AparatoPersonal.restaurante_id == persona.restaurante_id)
+        .where(AparatoPersonal.restaurante_id == restaurante_id)
         .order_by(AparatoPersonal.id)
     )
     return [(a.id, a.nombre) for a in aparatos.all() if suyas & set(_palabras(a.nombre))]
+
+
+async def _renombrar(sesion: AsyncSession, aparatos: Sequence[tuple[UUID, str]]) -> None:
+    if aparatos:
+        await sesion.execute(
+            update(AparatoPersonal)
+            .where(AparatoPersonal.id.in_([i for i, _ in aparatos]))
+            .values(nombre=APARATO_NEUTRO)
+            .execution_options(synchronize_session=False)
+        )
 
 
 async def _ficha_personal(sesion: AsyncSession, persona_id: UUID) -> FichaPersonal | None:
     persona = await sesion.get(PersonalRestaurante, persona_id, populate_existing=True)
     if persona is None:
         return None
-    restaurante = await sesion.get_one(Restaurante, persona.restaurante_id)
-    hizo = {}
-    for que, columna in (
-        ("comandas que atendió", Comanda.atendida_por_personal_id),
-        ("comandas que sirvió", Comanda.servida_por_personal_id),
-        ("llamadas que atendió", LlamadaMesero.atendida_por_personal_id),
-        ("pasos de la mesa", MarcaCiclo.autor_personal_id),
-    ):
-        hizo[que] = (await sesion.scalar(select(func.count()).where(columna == persona_id))) or 0
+    restaurante = await sesion.get_one(Restaurante, persona.restaurante_id, populate_existing=True)
+    aparatos = (
+        []
+        if persona.datos_quitados
+        else await _aparatos_con_su_nombre(
+            sesion, restaurante.id, persona.nombre, persona_id=persona.id
+        )
+    )
     return FichaPersonal(
         numero=Numero(Clase.personal, persona_id),
         nombre=persona.nombre,
@@ -796,12 +827,33 @@ async def _ficha_personal(sesion: AsyncSession, persona_id: UUID) -> FichaPerson
         activo=persona.activo,
         alta_en=persona.creado_en,
         ultimo_acceso_en=persona.ultimo_acceso_en,
-        hizo=hizo,
-        aparatos=tuple(n for _, n in await _aparatos_con_su_nombre(sesion, persona)),
+        hizo=await _lo_que_hizo(
+            sesion,
+            persona_id,
+            {
+                "comandas que atendió": Comanda.atendida_por_personal_id,
+                "comandas que sirvió": Comanda.servida_por_personal_id,
+                "llamadas que atendió": LlamadaMesero.atendida_por_personal_id,
+                "platillos que canceló": ItemOrden.cancelado_por_personal_id,
+                "pasos de la mesa": MarcaCiclo.autor_personal_id,
+            },
+        ),
+        aparatos=tuple(n for _, n in aparatos),
+        # En un restaurante dado de baja el panel no abre: ya nadie podría darla de baja.
         impedimentos=("sigue de alta (primero el dueño la da de baja en «Personal»)",)
-        if persona.activo
+        if persona.activo and restaurante.activo
         else (),
     )
+
+
+async def _lo_que_hizo(
+    sesion: AsyncSession, quien: UUID, firmas: Mapping[str, Any]
+) -> dict[str, int]:
+    """Cuánto hay firmado por esa persona, columna por columna: se conserva, sin su nombre."""
+    return {
+        que: (await sesion.scalar(select(func.count()).where(columna == quien))) or 0
+        for que, columna in firmas.items()
+    }
 
 
 async def _quitar_personal(
@@ -814,6 +866,7 @@ async def _quitar_personal(
     )
     if restaurante_id is None:
         raise _no_esta()
+    # El restaurante y después la persona, como todo lo que cambia al equipo (`personal.py`).
     await _tomar_restaurantes(sesion, [restaurante_id])
     persona = await sesion.scalar(
         select(PersonalRestaurante)
@@ -821,14 +874,19 @@ async def _quitar_personal(
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    if persona is None:
+    ficha = await _ficha_personal(sesion, numero.id)
+    if persona is None or ficha is None:
         raise _no_esta()
-    if persona.activo and not repetir:
+    if ficha.impedimentos and not repetir:
         raise Rechazo(
             "No se quitó nada: esa persona sigue de alta. Primero el dueño la da de baja en «Personal»."
         )
-    aparatos = await _aparatos_con_su_nombre(sesion, persona)
     con_nombre = not persona.datos_quitados
+    aparatos = (
+        await _aparatos_con_su_nombre(sesion, restaurante_id, persona.nombre, persona_id=persona.id)
+        if con_nombre
+        else []
+    )
     if con_nombre or persona.activo:
         await sesion.execute(
             update(PersonalRestaurante)
@@ -844,24 +902,13 @@ async def _quitar_personal(
             )
             .execution_options(synchronize_session=False)
         )
-    if aparatos:
-        await sesion.execute(
-            update(AparatoPersonal)
-            .where(AparatoPersonal.id.in_([i for i, _ in aparatos]))
-            .values(nombre=APARATO_NEUTRO)
-            .execution_options(synchronize_session=False)
-        )
+    await _renombrar(sesion, aparatos)
     await sesion.commit()
     avisos.memoria_piso.invalidar(restaurante_id)
     return Quitado(
         constancia,
         (("nombre", int(con_nombre)), ("aparatos con su nombre", len(aparatos))),
-        (
-            f"Los aparatos que llevaban su nombre ahora se llaman «{APARATO_NEUTRO}»: el dueño les pone "
-            "otro en «Personal».",
-        )
-        if aparatos
-        else (),
+        (OTRO_NOMBRE_AL_APARATO,) if aparatos else (),
     )
 
 
@@ -878,6 +925,10 @@ class SuRestaurante:
     rol: str
     abierto: bool
     unico_dueno: bool
+    con_otro_dueno: bool
+    con_contacto: bool  # tiene correo, teléfono o dirección
+    aparatos: tuple[tuple[UUID, str], ...]  # los que llevan su nombre
+    tocayos: int  # filas de «Personal» que se llaman como esta persona
 
     @property
     def se_queda_sin_dueno(self) -> bool:
@@ -887,6 +938,13 @@ class SuRestaurante:
     def se_limpia(self) -> bool:
         """Sus datos de contacto eran los de esta persona: ya cerró y nadie más es su dueño."""
         return not self.abierto and self.unico_dueno
+
+    @property
+    def por_que_se_queda_su_contacto(self) -> str | None:
+        """Ya cerró y aun así no se tocan: lo dice, porque quizá sí eran de esta persona."""
+        if self.abierto or self.unico_dueno or not self.con_contacto:
+            return None
+        return "tiene otro dueño" if self.con_otro_dueno else "esta persona no era su dueña"
 
 
 @dataclass(frozen=True, repr=False)
@@ -899,12 +957,27 @@ class FichaDueno:
     ultimo_acceso_en: datetime
     restaurantes: tuple[SuRestaurante, ...]
     telefonos: int  # los que reciben sus avisos
+    hizo: dict[str, int]  # lo que se queda, sin su nombre
     impedimentos: tuple[str, ...]
 
 
-async def buscar_dueno(sesion: AsyncSession, *, slug: str) -> tuple[FichaDueno, ...]:
+_CON_CONTACTO = or_(
+    Restaurante.email.is_not(None),
+    Restaurante.telefono.is_not(None),
+    Restaurante.direccion.is_not(None),
+)
+
+
+async def buscar_dueno(
+    sesion: AsyncSession, *, slug: str | None = None, uid: str | None = None
+) -> tuple[FichaDueno, ...]:
     """Quienes administran o administraron ese restaurante. No escribe. Carta no guarda su correo: se
-    reconocen por su `firebase_uid`, que en la consola de Firebase está junto al correo."""
+    reconocen por su `firebase_uid`, que en la consola de Firebase está junto al correo. Con `uid` sale
+    sólo esa cuenta, también si nunca llegó a crear un restaurante."""
+    if slug is None:
+        cuenta = await sesion.scalar(select(Usuario.id).where(Usuario.firebase_uid == uid))
+        ficha = await _ficha_dueno(sesion, cuenta) if cuenta is not None else None
+        return (ficha,) if ficha is not None else ()
     restaurante = await _restaurante(sesion, slug)
     usuarios = await sesion.scalars(
         select(OperadorRestaurante.usuario_id)
@@ -915,7 +988,24 @@ async def buscar_dueno(sesion: AsyncSession, *, slug: str) -> tuple[FichaDueno, 
     return tuple(f for f in fichas if f is not None)
 
 
-async def _sus_restaurantes(sesion: AsyncSession, usuario_id: UUID) -> tuple[SuRestaurante, ...]:
+async def _tocayos(sesion: AsyncSession, restaurante_id: UUID, nombre: str | None) -> int:
+    """Cuántas filas de «Personal» se llaman como esa persona: todo el nombre de una está en el de la
+    otra («Ramona» y «Ramona Pérez»). Un apellido en común no basta."""
+    suyo = set(_palabras(nombre or ""))
+    if not suyo:
+        return 0
+    otros = await sesion.scalars(
+        select(PersonalRestaurante.nombre).where(
+            PersonalRestaurante.restaurante_id == restaurante_id,
+            PersonalRestaurante.pin_hash != SIN_PIN,
+        )
+    )
+    return sum(1 for otro in otros if (o := set(_palabras(otro))) and (o <= suyo or suyo <= o))
+
+
+async def _sus_restaurantes(
+    sesion: AsyncSession, usuario_id: UUID, nombre: str | None
+) -> tuple[SuRestaurante, ...]:
     otro = OperadorRestaurante.__table__.alias("otro")
     con_otro_dueno = exists().where(
         otro.c.restaurante_id == Restaurante.id,
@@ -932,21 +1022,30 @@ async def _sus_restaurantes(sesion: AsyncSession, usuario_id: UUID) -> tuple[SuR
             OperadorRestaurante.rol,
             OperadorRestaurante.activo.label("sigue"),
             con_otro_dueno.label("con_otro"),
+            _CON_CONTACTO.label("con_contacto"),
         )
         .join(OperadorRestaurante, OperadorRestaurante.restaurante_id == Restaurante.id)
         .where(OperadorRestaurante.usuario_id == usuario_id)
         .order_by(Restaurante.id)
     )
     return tuple(
-        SuRestaurante(
-            id=f.id,
-            nombre=f.nombre,
-            zona_horaria=f.zona_horaria,
-            rol=f.rol.value,
-            abierto=f.activo,
-            unico_dueno=f.rol in permisos.ROLES_DUENO and f.sigue and not f.con_otro,
-        )
-        for f in filas.all()
+        [
+            SuRestaurante(
+                id=f.id,
+                nombre=f.nombre,
+                zona_horaria=f.zona_horaria,
+                rol=f.rol.value,
+                abierto=f.activo,
+                unico_dueno=f.rol in permisos.ROLES_DUENO and f.sigue and not f.con_otro,
+                con_otro_dueno=f.con_otro,
+                con_contacto=f.con_contacto,
+                aparatos=tuple(
+                    await _aparatos_con_su_nombre(sesion, f.id, nombre, usuario_id=usuario_id)
+                ),
+                tocayos=await _tocayos(sesion, f.id, nombre),
+            )
+            for f in filas.all()
+        ]
     )
 
 
@@ -954,7 +1053,7 @@ async def _ficha_dueno(sesion: AsyncSession, usuario_id: UUID) -> FichaDueno | N
     usuario = await sesion.get(Usuario, usuario_id, populate_existing=True)
     if usuario is None:
         return None
-    restaurantes = await _sus_restaurantes(sesion, usuario_id)
+    restaurantes = await _sus_restaurantes(sesion, usuario_id, usuario.nombre_display)
     telefonos = await sesion.scalar(
         select(func.count()).where(SuscripcionAviso.usuario_id == usuario_id)
     )
@@ -967,11 +1066,31 @@ async def _ficha_dueno(sesion: AsyncSession, usuario_id: UUID) -> FichaDueno | N
         ultimo_acceso_en=usuario.ultimo_login,
         restaurantes=restaurantes,
         telefonos=telefonos or 0,
+        hizo=await _lo_que_hizo(
+            sesion,
+            usuario_id,
+            {  # sin las llamadas: de ésas no se apunta si las atendió el dueño
+                "comandas que atendió": Comanda.atendida_por_usuario_id,
+                "comandas que sirvió": Comanda.servida_por_usuario_id,
+                "platillos que canceló": ItemOrden.cancelado_por_usuario_id,
+                "pasos de la mesa": MarcaCiclo.autor_usuario_id,
+            },
+        ),
         impedimentos=tuple(
             f"«{r.nombre}» sigue abierto y no tiene otro dueño (primero se da de baja, en Ajustes)"
             for r in restaurantes
             if r.se_queda_sin_dueno
         ),
+    )
+
+
+async def _donde_esta(sesion: AsyncSession, usuario_id: UUID) -> list[UUID]:
+    return list(
+        await sesion.scalars(
+            select(OperadorRestaurante.restaurante_id)
+            .where(OperadorRestaurante.usuario_id == usuario_id)
+            .order_by(OperadorRestaurante.restaurante_id)
+        )
     )
 
 
@@ -987,7 +1106,7 @@ async def _tomar_restaurantes(sesion: AsyncSession, ids: Sequence[UUID]) -> None
 
 async def _quitar_dueno(sesion: AsyncSession, numero: Numero, constancia: Constancia) -> Quitado:
     usuario_id = numero.id
-    vistos = [r.id for r in await _sus_restaurantes(sesion, usuario_id)]
+    vistos = await _donde_esta(sesion, usuario_id)
     await _tomar_restaurantes(sesion, vistos)
     usuario = await sesion.scalar(
         select(Usuario)
@@ -997,7 +1116,7 @@ async def _quitar_dueno(sesion: AsyncSession, numero: Numero, constancia: Consta
     )
     if usuario is None:
         raise _no_esta()
-    restaurantes = await _sus_restaurantes(sesion, usuario_id)
+    restaurantes = await _sus_restaurantes(sesion, usuario_id, usuario.nombre_display)
     if [r.id for r in restaurantes] != vistos:
         raise Rechazo(
             "No se quitó nada: sus restaurantes cambiaron mientras tanto. Repite la línea."
@@ -1030,14 +1149,7 @@ async def _quitar_dueno(sesion: AsyncSession, numero: Numero, constancia: Consta
     por_limpiar = [r.id for r in restaurantes if r.se_limpia]
     contacto = await sesion.execute(
         update(Restaurante)
-        .where(
-            Restaurante.id.in_(por_limpiar),
-            or_(
-                Restaurante.email.is_not(None),
-                Restaurante.telefono.is_not(None),
-                Restaurante.direccion.is_not(None),
-            ),
-        )
+        .where(Restaurante.id.in_(por_limpiar), _CON_CONTACTO)
         .values(email=None, telefono=None, direccion=None)
         .execution_options(synchronize_session=False)
     )
@@ -1065,6 +1177,8 @@ async def _quitar_dueno(sesion: AsyncSession, numero: Numero, constancia: Consta
             )
         )
     )
+    aparatos = [a for r in restaurantes for a in r.aparatos]
+    await _renombrar(sesion, aparatos)
     await sesion.commit()
     for r in restaurantes:
         avisos.memoria_piso.invalidar(r.id)
@@ -1074,14 +1188,31 @@ async def _quitar_dueno(sesion: AsyncSession, numero: Numero, constancia: Consta
             ("nombre y cuenta", int(not ya)),
             ("teléfonos con avisos", _filas(telefonos)),
             ("restaurantes sin sus datos de contacto", _filas(contacto)),
+            ("aparatos con su nombre", len(aparatos)),
         ),
-        tuple(
-            f"«{r.nombre}» sigue abierto con otro dueño: si su correo o su teléfono eran de esta persona, "
-            "se cambian en Ajustes."
-            for r in restaurantes
-            if r.abierto
-        ),
+        (*((OTRO_NOMBRE_AL_APARATO,) if aparatos else ()), *_avisos_del_dueno(restaurantes)),
     )
+
+
+def _avisos_del_dueno(restaurantes: Sequence[SuRestaurante]) -> Iterator[str]:
+    """Lo que quizá también es de esta persona y no se tocó: lo decide quien lee."""
+    for r in restaurantes:
+        if r.abierto:
+            yield (
+                f"«{r.nombre}» sigue abierto con otro dueño: si su correo o su teléfono eran de esta "
+                "persona, se cambian en Ajustes."
+            )
+        elif porque := r.por_que_se_queda_su_contacto:
+            yield (
+                f"«{r.nombre}» está dado de baja, pero su correo, su teléfono y su dirección se quedan: "
+                f"{porque}{' y quizá son suyos' if r.con_otro_dueno else ''}."
+            )
+        if r.tocayos:
+            yield (
+                f"En «{r.nombre}» hay {r.tocayos} persona{'s' if r.tocayos > 1 else ''} de «Personal» que "
+                f"se llama{'n' if r.tocayos > 1 else ''} como ella. No se tocó: si es la misma, búscala "
+                "con buscar-personal y quítala también."
+            )
 
 
 # ---------------------------------------------------------------------------
