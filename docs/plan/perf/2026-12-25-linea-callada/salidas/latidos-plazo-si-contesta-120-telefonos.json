@@ -1,0 +1,44 @@
+{
+ "codigo": "plazo-si-contesta",
+ "base": "con-historial",
+ "dudas_ms": 0.079,
+ "base_parada_s": 120,
+ "quien": "telefonos",
+ "workers": 2,
+ "lineas": 300,
+ "plazo_s": 40,
+ "mirando_s": 210,
+ "mensajes": {
+  "latido_sin_version": 1200,
+  "cambio": 68,
+  "latido": 832
+ },
+ "lineas_dadas_por_caidas": 0,
+ "aperturas": 0,
+ "lecturas": 1797,
+ "lecturas_fallidas": 1443,
+ "lecturas_en_el_peor_segundo": 111,
+ "tras_volver": {
+  "aperturas": 0,
+  "lecturas": 309
+ },
+ "ven_el_cambio": 300,
+ "tardan_ms": {
+  "mediana": 8220,
+  "p95": 9790,
+  "ultimo": 9925
+ },
+ "conexiones": {
+  "con_la_base_parada": {
+   "esperando": 42,
+   "abiertas": 42,
+   "en_la_base": 240
+  },
+  "despues": {
+   "esperando": 5,
+   "abiertas": 41,
+   "en_la_base": 111
+  }
+ },
+ "transacciones": 739
+}

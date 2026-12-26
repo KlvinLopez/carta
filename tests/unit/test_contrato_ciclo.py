@@ -22,7 +22,9 @@ from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from pydantic import ValidationError
 
+from app.core.config import LATIDO_ADR_S, Settings
 from app.main import app
 from tests.sitios_pruebas import SITIO_CARTA
 
@@ -505,6 +507,17 @@ def test_las_lineas_de_avisos_no_llevan_datos_del_negocio(openapi: dict[str, Any
         parametros = openapi["paths"][ruta]["get"].get("parameters") or []
         esperados = [("rid", "path")] if ruta.startswith(A) else []
         assert [(x["name"], x["in"]) for x in parametros] == esperados, ruta
+
+
+@pytest.mark.ac("AC-40.13")
+@pytest.mark.ac("AC-40.3")
+def test_el_contrato_publica_cada_cuanto_late_una_linea(openapi: dict[str, Any]) -> None:
+    """El teléfono da por caída una línea que calla más que esto y 15 s (T-4.89). El otro lado lo
+    ata `canal.test.ts`: si el latido cambia sin el plazo del teléfono, uno de los dos falla."""
+    assert _esquemas(openapi)["Latido"]["x-tras-silencio-s"] == LATIDO_ADR_S
+    # Lo publicado es lo que corre: fuera de las pruebas el servidor no arranca con otro latido.
+    with pytest.raises(ValidationError, match="LINEA_LATIDO_S"):
+        Settings(_env_file=None, ENTORNO="desarrollo", LINEA_LATIDO_S=LATIDO_ADR_S - 1)  # type: ignore[call-arg]
 
 
 @pytest.mark.parametrize(("metodo", "ruta"), ACCIONES_MESA, ids=[r for _, r in ACCIONES_MESA])

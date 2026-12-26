@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
-  "actualizado": "2026-12-25",
-  "actualizado_texto": "25 de diciembre de 2026: el arreglo de las comandas que podían no sonar (B41) ya está en staging, y no te queda ninguna pregunta por contestar. Las cuatro de alérgenos (B37 a B40) ya tienen tu respuesta y su tarea. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
+  "actualizado": "2026-12-26",
+  "actualizado_texto": "26 de diciembre de 2026: hay una pregunta nueva, de alérgenos y sin prisa: qué se borra de «¿Qué lleva?» cuando el dueño dice «No lo lleva» (B43). De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
   "edicion": "2026-12-25-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -338,6 +338,71 @@
     {"tarjeta": "B32", "archivo": "app/services/purga_importaciones.py", "contiene": "PLAZO_SIN_CONFIRMAR_DIAS = 30"}
   ],
   "tarjetas": [
+    {
+      "id": "B43", "seccion": "decidir", "grupo": "mesa",
+      "corto": "«No lo lleva»: ¿qué se borra de «¿Qué lleva?»?",
+      "titulo": "El dueño dice que la crema de kiwi no lleva lácteos: ¿borramos «crema de kiwi» de lo que escribió?",
+      "cuando": "Sin prisa: entra después de v0.3.0",
+      "escena": {
+        "titulo": "El postre de Doña Lupe",
+        "pasos": [
+          {
+            "a": "dueno",
+            "como": "Doña Lupe, dueña",
+            "t": "En «¿Qué lleva?» escribe «crema de kiwi, almendra». Su crema no lleva leche."
+          },
+          {"a": "carta", "como": "Carta", "t": "Lee «crema» y marca Lácteos."},
+          {"a": "dueno", "como": "Doña Lupe, dueña", "t": "Toca «No lo lleva»."},
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "Con la regla de hoy borra «crema de kiwi» entera. Quien es alérgico al kiwi ya no lo lee.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "El renglón del postre, después de tocar «No lo lleva»",
+          "items": [
+            {
+              "quien": "dueno",
+              "titulo": "La regla de hoy",
+              "nota": "Se fue el kiwi, y nadie dijo que no llevara kiwi",
+              "tarjetas": [{"t": "¿Qué lleva?", "d": "almendra", "color": "rojo"}]
+            },
+            {
+              "quien": "dueno",
+              "titulo": "Lo que propongo",
+              "nota": "Se queda lo que escribió, y Carta no vuelve a preguntar",
+              "tarjetas": [{"t": "¿Qué lleva?", "d": "crema de kiwi, almendra", "color": "verde"}]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "Con la regla de hoy, el dueño tampoco puede escribir «queso vegano»: al contestar que no lleva lácteos, se borra.",
+        "Si la cosa es sólo la palabra, se borra en las dos opciones: dice que no lleva soya y «soya» sale de «almendra, soya»."
+      ],
+      "relacion": ["E1"],
+      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md, regla 7; revisión de T-4.82 (26 de diciembre de 2026), que probó «crema de kiwi, almendra», «queso vegano, nuez de la India» y «kiwi & soya»",
+      "opciones": [
+        {
+          "t": "La deja escrita. Sólo borra lo que es exactamente la palabra, como «soya»",
+          "rec": true,
+          "efectos": [
+            "Nada de lo que el dueño escribió desaparece sin que él lo quite.",
+            "Sale algún aviso de más: quien filtra Lácteos lee «Dice \"crema\": pregunta», aunque el dueño ya contestó. Su respuesta no se le enseña al comensal, como ya aprobaste. Si el dueño no quiere el aviso, cambia la frase."
+          ]
+        },
+        {
+          "t": "La borra entera, como hoy",
+          "efectos": ["El renglón queda más limpio.", "Puede desaparecer otro alérgeno que venía en la misma frase."]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
     {
       "id": "B42", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "El teléfono que se quedó sin conexión y no lo sabe",
