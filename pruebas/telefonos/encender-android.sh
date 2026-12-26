@@ -15,6 +15,8 @@ open(sys.argv[1],'wb').write(b'\x89PNG\r\n\x1a\n'+t(b'IHDR',struct.pack('>IIBBBB
   printf 'poster wall\nsize 1 1\nposition 0 0 -1.6\nrotation 0 0 0\ndefault cartel.png\n' > "$sdk/emulator/resources/Toren1BD.posters"
 fi
 SECONDS=0
+# La llave de `adb` se crea aquí. Si la crean a la vez el emulador y este guion, el teléfono dice «unauthorized» para siempre.
+"$adb" start-server > /dev/null 2>&1
 # Lo que suena en el teléfono se escribe en este archivo; `oido.mjs` lo lee conforme crece.
 export BOCINA="$CARTA_SALIDA/telefono.wav"
 [ -z "${GITHUB_ENV:-}" ] || echo "BOCINA=$BOCINA" >> "$GITHUB_ENV"
