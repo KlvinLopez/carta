@@ -105,6 +105,24 @@ describe('lo que quedó en duda se vuelve a mandar (T-4.122)', () => {
   });
 
   // @ac AC-16.1
+  it.each([
+    ['otra vez lo mismo', '58', 58],
+    ['un tercer precio', '70', 70],
+  ])('el reintento manda lo que se ve en la hoja, no lo que había al abrirla: %s', async (_, escrito, queda) => {
+    const m = await cargada();
+    perderRespuesta(m);
+    const h = await abrir(m);
+    await escribir(m, h, 'Precio', '58');
+    await guardarYFallar(m, h);
+
+    await escribir(m, h, 'Precio', escrito);
+    await guardar(m, h);
+    await cerrada();
+    expect(enLaBase(m).precio).toBe(queda);
+    expect(cambiosMandados(m)[1]).toEqual({ precio: queda });
+  });
+
+  // @ac AC-16.1
   it.each<[keyof CambiosPlatillo, (m: Montaje, h: HTMLElement) => Promise<unknown>, (m: Montaje, h: HTMLElement) => Promise<unknown>]>([
     ['nombre', (m, h) => escribir(m, h, 'Nombre', 'Mole rojo'), (m, h) => escribir(m, h, 'Nombre', 'Mole negro')],
     ['descripcion', (m, h) => escribir(m, h, 'Descripción', ''), (m, h) => escribir(m, h, 'Descripción', 'Con pollo')],
