@@ -602,6 +602,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
           tomar={tomar}
           nombresDeLaOrden={(ids) => [...new Set((orden.orden?.items ?? []).filter((i) => ids.includes(i.id)).map((i) => i.nombre))]}
           antesDeConfirmar={antesDeConfirmarLoPendiente}
+          congelarLaOrden={orden.congelar}
           avisoDeLaOrden={orden.aviso ? textoDeAviso(orden.aviso) : null}
           onAjustes={() => {
             cerrarHojaCuenta();

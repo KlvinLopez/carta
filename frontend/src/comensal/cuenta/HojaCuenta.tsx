@@ -30,6 +30,8 @@ export interface PropsHojaCuenta {
    * Antes de «Confirmarlos y cerrar»: guarda las notas escritas (AC-10.6). `false` si no se puede cerrar todavía.
    */
   antesDeConfirmar?: () => Promise<boolean>;
+  /** Mientras viaja ese cierre, la orden no se cambia: congela y devuelve con qué soltar. */
+  congelarLaOrden?: () => () => void;
   /** Lo que dice la orden cuando guardar falla: se lee aquí, que es donde está la persona. */
   avisoDeLaOrden?: string | null;
 }
@@ -68,7 +70,7 @@ const quienCerro = (cuenta: CuentaComensal): string => {
 };
 
 /** Hoja «Mi cuenta»: antes de cerrar, el desglose y la propina; con la cuenta cerrada, la vista para enseñar al mesero. */
-export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onAjustes, sinPedir = false, llamarMesero, tomar, nombresDeLaOrden, antesDeConfirmar, avisoDeLaOrden }: PropsHojaCuenta) {
+export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onAjustes, sinPedir = false, llamarMesero, tomar, nombresDeLaOrden, antesDeConfirmar, congelarLaOrden, avisoDeLaOrden }: PropsHojaCuenta) {
   const { cuenta, cargando, aviso, avisoDeLectura, miCuenta } = controlador;
   const cerrada = cuenta !== null && cuenta.estado !== 'pidiendo';
   const refQuien = useRef<HTMLHeadingElement>(null);
@@ -158,7 +160,7 @@ export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onA
         ) : cerrada ? (
           <CuentaCerrada cuenta={cuenta} controlador={controlador} sinPedir={sinPedir} refTitulo={refQuien} llamarMesero={hayEnLaMesa ? undefined : llamarMesero} />
         ) : (
-          <Checkout cuenta={cuenta} controlador={controlador} almacenPropina={almacenPropina} abierta={abierta} onCerrar={onCerrar} bloqueada={bloqueada} releerMesa={tomar.releerMesa} nombresDeLaOrden={nombresDeLaOrden} antesDeConfirmar={antesDeConfirmar} avisoDeLaOrden={avisoDeLaOrden} />
+          <Checkout cuenta={cuenta} controlador={controlador} almacenPropina={almacenPropina} abierta={abierta} onCerrar={onCerrar} bloqueada={bloqueada} releerMesa={tomar.releerMesa} nombresDeLaOrden={nombresDeLaOrden} antesDeConfirmar={antesDeConfirmar} congelarLaOrden={congelarLaOrden} avisoDeLaOrden={avisoDeLaOrden} />
         )}
         {onAjustes && (
           <Boton ancho variante="fantasma" onClick={onAjustes}>
@@ -225,7 +227,7 @@ function Totales({ consumo, propina }: { consumo: number; propina: number | null
 }
 
 /** Antes de cerrar: el desglose con la propina que arranca de su elección por defecto, nunca preseleccionada (AC-37.1, AC-37.2). */
-function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar, bloqueada, releerMesa, nombresDeLaOrden, antesDeConfirmar, avisoDeLaOrden }: { cuenta: CuentaComensal; controlador: ControladorCuenta; almacenPropina: AlmacenPropina; abierta: boolean; onCerrar: () => void; bloqueada: boolean; releerMesa: () => void; nombresDeLaOrden?: (itemIds: string[]) => string[]; antesDeConfirmar?: () => Promise<boolean>; avisoDeLaOrden?: string | null }) {
+function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar, bloqueada, releerMesa, nombresDeLaOrden, antesDeConfirmar, congelarLaOrden, avisoDeLaOrden }: { cuenta: CuentaComensal; controlador: ControladorCuenta; almacenPropina: AlmacenPropina; abierta: boolean; onCerrar: () => void; bloqueada: boolean; releerMesa: () => void; nombresDeLaOrden?: (itemIds: string[]) => string[]; antesDeConfirmar?: () => Promise<boolean>; congelarLaOrden?: () => () => void; avisoDeLaOrden?: string | null }) {
   const [eleccion, setEleccion] = useState<EleccionPropina | null>(() => eleccionInicial(almacenPropina.leer()));
   const [problema, setProblema] = useState<string | null>(null);
   const [pendientes, setPendientes] = useState(false);
@@ -261,7 +263,9 @@ function Checkout({ cuenta, controlador, almacenPropina, abierta, onCerrar, bloq
       setCerrando(false);
       return;
     }
+    const soltar = pend === 'confirmar' ? congelarLaOrden?.() : undefined;
     const r: ResultadoCuenta = await controlador.cerrar(propinaAlCerrar, pend);
+    soltar?.();
     // «Confirmarlos y cerrar» sube el consumo: una propina en porcentaje se recalcula sobre lo que quedó (el PUT vale con la cuenta cerrada).
     if (r.ok && pend === 'confirmar' && elegida?.tipo === 'porcentaje' && r.cuenta.consumo_centavos !== cuenta.consumo_centavos) {
       await controlador.cambiarPropina(calcularPropina(r.cuenta.consumo_centavos, elegida) ?? 0);
