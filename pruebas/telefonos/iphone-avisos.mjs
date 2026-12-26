@@ -54,20 +54,22 @@ try {
   });
   await ver('codigo');
   const codigo = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/.exec(await telefono.fuente())?.[0];
-  if (!codigo) {
-    // Por qué no: lo dice el sistema, no la página. `webpushd` pide la dirección y `apsd` es quien habla con Apple.
-    const quienes = 'process IN {"webpushd", "apsd", "com.apple.WebKit.Networking"} OR subsystem == "com.apple.apsd"';
+  if (codigo) comprobar('iOS dio una dirección de push y Carta enseñó el código', true);
+  else {
+    // Por qué no: lo dice el sistema, no la página. `webpushd` pide la dirección y `apsd` es quien habla con Apple. En una
+    // Mac virtual, como las de GitHub, `apsd` pide el certificado de la Mac, no lo hay, y corta: ningún aviso puede llegar.
     let registro;
     try {
-      registro = simctl('spawn', process.env.UDID, 'log', 'show', '--last', '3m', '--style', 'compact', '--predicate', quienes);
+      registro = simctl('spawn', process.env.UDID, 'log', 'show', '--last', '1m', '--style', 'compact', '--predicate', 'process == "apsd" AND eventMessage CONTAINS "cert"');
     } catch (error) {
       registro = error.message;
     }
     writeFileSync(join(SALIDA, 'push-del-sistema.log'), comun.limpio(registro));
-    const interesa = registro.split('\n').filter((l) => /push|token|apns|courier|connect|error|fail|denied|identity|certificate/i.test(l));
-    decir(interesa.slice(-40).map((l) => `    ${comun.limpio(l).slice(0, 260)}`).join('\n'));
+    const sinCredencial = registro.split('\n').filter((l) => l.includes('Could not get certificate from simulator'));
+    if (sinCredencial.length) decir(`    ${comun.limpio(sinCredencial.at(-1)).slice(0, 320)}`);
+    comprobar('Carta lo dice en vez de quedarse callada', /Algo falló al activar/.test(await telefono.fuente()));
+    comprobar('no hay dirección de push, y es porque esta Mac es virtual: Apple no le da certificado al simulador', sinCredencial.length > 0, `${sinCredencial.length} intentos rechazados en un minuto`);
   }
-  comprobar('iOS dio una dirección de push y Carta enseñó el código', Boolean(codigo));
   if (codigo) {
     comun.secreto(codigo, 'codigo-de-telefono');
     const destino = servidor.sql(`select split_part(split_part(destino, '://', 2), '/', 1) from suscripcion_aviso limit 1`);

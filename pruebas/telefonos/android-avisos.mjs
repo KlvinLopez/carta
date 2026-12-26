@@ -16,7 +16,7 @@ import { abrirTelefono, pasosDe } from './telefono.mjs';
 const ROTO = process.env.ROTO === '1';
 const VUELTAS = Number(process.env.VUELTAS ?? '5');
 const PLAZO_MS = 60_000;
-const PASOS = (process.env.PASOS || 'uso,bloqueado,cerrado,ligero,dormido,salir').split(',');
+const PASOS = (process.env.PASOS || 'uso,bloqueado,cerrado,ligero,dormido,sin-limite,salir').split(',');
 
 /** El build de siempre o, para el control, uno cuyo worker no enseña nada. */
 function build() {
@@ -135,8 +135,16 @@ try {
 
   // Lo que pasa tras un rato quieto: Android lo duerme (Doze), primero ligero y a la media hora profundo. Aquí se le ordena,
   // en vez de esperar. Si el aviso no sale, se busca dónde se quedó: Chrome lo deja en una tarea que espera a que despierte.
-  for (const [paso_, modo, nombre] of [['ligero', 'light', 'sueño ligero'], ['dormido', 'deep', 'sueño profundo']]) {
+  // «Sin límite» es Ajustes → Aplicaciones → Chrome → Batería → Sin restricciones: Android ya no detiene sus tareas.
+  const alDespertar = {};
+  const SUENOS = [
+    ['ligero', 'light', 'sueño ligero'],
+    ['dormido', 'deep', 'sueño profundo'],
+    ['sin-limite', 'deep', 'sueño profundo, con Chrome sin límite de batería'],
+  ];
+  for (const [paso_, modo, nombre] of SUENOS) {
     if (!PASOS.includes(paso_)) continue;
+    if (paso_ === 'sin-limite') decir(`  ${(await telefono.orden('dumpsys deviceidle whitelist +com.android.chrome')).trim()}`);
     await telefono.orden('logcat -c');
     await telefono.orden('dumpsys battery unplug');
     await ronda(nombre, async () => {
@@ -155,10 +163,20 @@ try {
     const en = Date.now();
     await telefono.orden('input keyevent 224');
     while (Date.now() - en < 30_000 && (await telefono.marcaDelAviso(/^Prueba/)) === antes) await esperar(300);
-    decir(`  al despertarlo: ${(await telefono.marcaDelAviso(/^Prueba/)) === antes ? 'nada nuevo en 30 s' : `llega el último en ${((Date.now() - en) / 1000).toFixed(1)} s`}`);
+    alDespertar[nombre] = (await telefono.marcaDelAviso(/^Prueba/)) === antes ? null : Date.now() - en;
+    decir(`  al despertarlo: ${alDespertar[nombre] === null ? 'nada nuevo en 30 s' : `llega el último en ${(alDespertar[nombre] / 1000).toFixed(1)} s`}`);
     await telefono.bloquear();
   }
-  for (const [nombre, lista] of Object.entries(rondas)) comprobar(`${nombre}: llega en menos de un minuto`, lista.every((r) => r.ms !== null), enSegundos(lista));
+  await telefono.orden('dumpsys deviceidle whitelist -com.android.chrome');
+  for (const [nombre, lista] of Object.entries(rondas)) {
+    if (nombre !== 'sueño profundo') {
+      comprobar(`${nombre}: llega en menos de un minuto`, lista.every((r) => r.ms !== null), enSegundos(lista));
+      continue;
+    }
+    // Se comprueba lo que de verdad pasa. Si un día Chrome lo cambia, esto sale en rojo y hay que contarlo.
+    const [llegan, al] = [lista.filter((r) => r.ms !== null).length, alDespertar[nombre]];
+    comprobar(`${nombre}: no llega, y sale en cuanto el teléfono despierta (es un límite de Chrome)`, llegan === 0 && al !== null, `dormido, ${llegan} de ${lista.length}; al despertar, ${al === null ? 'tampoco' : `${(al / 1000).toFixed(1)} s`}`);
+  }
 
   await telefono.desbloquear();
   if (PASOS.includes('salir')) {

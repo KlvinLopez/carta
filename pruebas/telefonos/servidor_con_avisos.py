@@ -7,16 +7,19 @@ teléfono simulado. Lo que viaja va cifrado para ese teléfono y sale de la semi
 
 import os
 
+from servidor_de_guiones import app
+
 from app.core.config import settings
 from app.core.webpush import Mensajero, leer_llave
 from app.main import app as carta
 from app.services.telefonos_dueno import obtener_mensajero
-from servidor_de_guiones import app
 
 __all__ = ["app"]
 
 if settings.AVISOS_LLAVE is None:
-    raise SystemExit("servidor_con_avisos: falta AVISOS_LLAVE, que el guion genera en cada corrida.")
+    raise SystemExit(
+        "servidor_con_avisos: falta AVISOS_LLAVE, que el guion genera en cada corrida."
+    )
 
 # El contacto que pide el estándar. Apple no acepta cualquiera: se puede cambiar sin tocar el producto.
 _mensajero = Mensajero(
