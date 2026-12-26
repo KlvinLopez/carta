@@ -11,7 +11,7 @@ import { PRODUCTO, SALIDA } from './entorno.mjs';
 /** `cambios`: rutas a las que se les añade «-rota», o pares `[de, a]`. */
 export function distRoto(cambios) {
   const copia = join(SALIDA, 'dist-roto');
-  cpSync(join(PRODUCTO, 'frontend', 'dist'), copia, { recursive: true });
+  cpSync(process.env.CARTA_DIST ?? join(PRODUCTO, 'frontend', 'dist'), copia, { recursive: true });
   const pares = cambios.map((c) => (Array.isArray(c) ? c : [c, `${c}-rota`]));
   const vistos = new Set();
   const carpetas = ['assets', 'panel-assets', '.'].map((c) => join(copia, c));

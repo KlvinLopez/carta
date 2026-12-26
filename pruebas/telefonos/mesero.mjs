@@ -114,7 +114,9 @@ try {
       await pedir();
       await telefono.tocar({ empieza: COMANDA });
       await telefono.tocar({ boton: 'Atender' });
+      await esperar(800); // nadie toca dos botones en un tercio de segundo: el segundo toque se ignora a propósito
       await telefono.tocar({ boton: 'Servida' });
+      await esperar(800);
       await telefono.tocar({ boton: '← Mesas' });
       await telefono.buscar({ empieza: 'Mesa 1, Atendida' });
     });

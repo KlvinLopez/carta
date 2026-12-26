@@ -190,6 +190,7 @@ export class Android {
   /** Toca un control de la página. Si no se ve (o lo tapa el teclado), desliza dentro de lo que sí se ve. */
   async tocar(que, opciones) {
     let antes = null;
+    let alDeslizar = null;
     for (let deslices = 0; ; ) {
       const r = await this.buscar(que, opciones);
       const quieto = antes && Math.abs(antes.y - r.y) < 1 && Math.abs(antes.x - r.x) < 1;
@@ -203,7 +204,8 @@ export class Android {
         await this.tocarEn(inicio.x + r.x * r.escala, inicio.y + r.y * r.escala);
         return deslices;
       }
-      if (deslices === 8) throw new Error(`No se pudo traer a la vista: ${JSON.stringify(que)}`);
+      if (deslices === 8 || (deslices >= 2 && alDeslizar !== null && Math.abs(alDeslizar - r.y) < 2)) throw new Error(`No se pudo traer a la vista: ${JSON.stringify(que)}`);
+      alDeslizar = r.y;
       const paso = Math.min(Math.abs(r.y - r.alto / 2), r.alto * 0.6);
       const [desde, hasta] = r.y > r.alto / 2 ? [r.alto * 0.85, r.alto * 0.85 - paso] : [r.alto * 0.15, r.alto * 0.15 + paso];
       const enPantalla = (y) => Math.round(inicio.y + y * r.escala);

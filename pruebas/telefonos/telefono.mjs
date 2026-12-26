@@ -4,7 +4,7 @@
  */
 import { Android } from './android.mjs';
 import { Ensayo } from './ensayo.mjs';
-import { decir, esperar } from './entorno.mjs';
+import { decir, esperar, esperarA } from './entorno.mjs';
 import { Iphone } from './ios.mjs';
 import { PUERTO_FRENTE } from './frente.mjs';
 import { confiarEn } from './simulador.mjs';
@@ -43,6 +43,35 @@ export async function escanear(telefono, url, numero, { plazo = 90_000 } = {}) {
   }
   await telefono.cerrarConsejo?.();
   return reintentos;
+}
+
+/**
+ * «Unirme a la mesa» con las seis cifras, como una persona: las escribe en el teclado y toca «Entrar a la mesa». Si el
+ * teclado tapa el botón y no hay forma de traerlo a la vista, lo cierra antes. Devuelve qué se veía al terminar de escribir.
+ */
+export async function unirse(telefono, numero, darCifras, foto) {
+  await telefono.tocar({ boton: `Unirme a la mesa ${numero}` });
+  await esperar(1500);
+  const cifras = await darCifras();
+  const solo = await telefono.tecladoALaVista();
+  if (!solo) {
+    await telefono.tocar({ campo: 'seis cifras' });
+    await esperarA(() => telefono.tecladoALaVista(), { plazo: 5000 });
+  }
+  await telefono.teclear(cifras);
+  await foto?.('cifras-escritas');
+  const alcanza = await telefono.tocar({ boton: 'Entrar a la mesa' }).then(
+    (deslices) => ({ sinCerrar: true, deslices }),
+    () => ({ sinCerrar: false }),
+  );
+  if (!alcanza.sinCerrar) {
+    await telefono.cerrarTeclado();
+    await esperar(600);
+    await telefono.tocar({ boton: 'Entrar a la mesa' });
+  }
+  decir(`    el teclado ${solo ? 'salió solo' : 'salió al tocar el campo'}; «Entrar a la mesa» ${alcanza.sinCerrar ? `se alcanza con él abierto (${alcanza.deslices} deslices)` : 'queda tapado: hubo que cerrarlo'}`);
+  await telefono.buscar({ empieza: 'Mi mesa' });
+  return { solo, ...alcanza };
 }
 
 /** Corre un paso, dice cuánto tardó y, si falla, deja la foto de lo que se veía. */

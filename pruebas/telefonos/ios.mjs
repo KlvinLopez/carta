@@ -77,10 +77,13 @@ export class Iphone {
     return this.sesion.enNativo(() => this.sesion.orden('GET', '/window/rect'));
   }
 
-  /** Dónde empieza el teclado, o `null` si no está en la pantalla. */
+  /** Dónde empieza lo que tapa la página (el teclado y la barra que Safari le pone encima), o `null` si no hay teclado. */
   async alturaDelTeclado() {
     const [teclado] = await this.sesion.todos('-ios predicate string', TECLADO);
-    return teclado ? (await this.sesion.rect(teclado)).y : null;
+    if (!teclado) return null;
+    const barra = await this.sesion.todos('-ios predicate string', 'type == "XCUIElementTypeToolbar"');
+    const arriba = await Promise.all([teclado, ...barra].map((e) => this.sesion.rect(e).then((r) => (r.height > 0 && r.y > 200 ? r.y : Infinity), () => Infinity)));
+    return Math.min(...arriba);
   }
 
   /** Dónde está un control cuando deja de moverse: una hoja o un menú que sube recibe el toque en otro renglón. */
@@ -101,6 +104,7 @@ export class Iphone {
    */
   async tocar(que, opciones) {
     const { height: alto, width: ancho } = await this.ventana();
+    let antes = null;
     for (let deslices = 0; ; deslices += 1) {
       const r = await this.quieto(que, opciones);
       const y = r.y + r.height / 2;
@@ -110,7 +114,8 @@ export class Iphone {
         await this.sesion.tocarEn(r.x + r.width / 2, y);
         return deslices;
       }
-      if (deslices === 8) throw new Error(`No se pudo traer a la vista: ${opciones?.que ?? predicado(que)} (y=${Math.round(y)}, visible de ${techo} a ${Math.round(piso)}).`);
+      if (deslices === 8 || (deslices >= 2 && antes !== null && Math.abs(antes - y) < 2)) throw new Error(`No se pudo traer a la vista: ${opciones?.que ?? predicado(que)} (y=${Math.round(y)}, visible de ${techo} a ${Math.round(piso)}).`);
+      antes = y;
       const paso = Math.min(Math.abs(y - (techo + piso) / 2), (piso - techo) * 0.6);
       const [desde, hasta] = y >= piso - 4 ? [piso - 30, piso - 30 - paso] : [techo + 30, techo + 30 + paso];
       await this.sesion.arrastrar(ancho / 2, desde, hasta);

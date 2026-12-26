@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
 import { distRoto } from './roto.mjs';
-import { abrirTelefono, escanear, pasosDe } from './telefono.mjs';
+import { abrirTelefono, escanear, pasosDe, unirse } from './telefono.mjs';
 import { Vigia } from './vigia.mjs';
 
 const ROTO = process.env.ROTO === '1';
@@ -73,13 +73,7 @@ try {
     return secreto(seis, 'cifras');
   });
   await enMesero.foto('mesero-cifras');
-  await enComensal.paso('el comensal escribe las cifras', async () => {
-    await comensal.tocar({ boton: `Unirme a la mesa ${mesa.numero}` });
-    if (!(await esperarA(() => comensal.tecladoALaVista(), { plazo: 4000 }))) await comensal.tocar({ campo: 'seis cifras' });
-    await comensal.teclear(cifras);
-    await comensal.tocar({ boton: 'Entrar a la mesa' });
-    await comensal.buscar({ empieza: 'Mi mesa' });
-  });
+  await enComensal.paso('el comensal escribe las cifras', () => unirse(comensal, mesa.numero, async () => cifras, enComensal.foto));
   const lupita = await comun.PersonalDeGuion.entrar(servidor, { persona: 'Lupita', aparato: 'El del guion' });
   const otros = [await comun.ComensalHttp.sentar(servidor, lupita, mesa), await comun.ComensalHttp.sentar(servidor, lupita, mesa)];
   await enComensal.paso('el comensal contesta «Está bien» por cada uno que entró', async () => {
@@ -88,7 +82,8 @@ try {
     await comensal.tocar({ boton: 'Está bien' });
   });
   await enMesero.paso('el mesero vuelve a la lista', async () => {
-    await mesero.tocar({ boton: 'Listo' });
+    // Con la entrada ya usada la hoja puede haberse cerrado sola.
+    if (await mesero.hay({ boton: 'Listo' })) await mesero.tocar({ boton: 'Listo' });
     await mesero.tocar({ boton: '← Mesas' });
   });
 

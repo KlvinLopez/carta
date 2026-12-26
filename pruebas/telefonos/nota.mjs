@@ -13,7 +13,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, PRODUCTO, SALIDA } from './entorno.mjs';
-import { abrirTelefono, EN_IPHONE, escanear, pasosDe } from './telefono.mjs';
+import { abrirTelefono, EN_IPHONE, escanear, pasosDe, unirse } from './telefono.mjs';
 
 const vueltas = Number(process.env.VUELTAS ?? '5');
 const PLATILLO = 'Guacamole de la casa';
@@ -30,6 +30,7 @@ const anotarSucesos = () => {
 
 const { frente, servidor, apagar } = await levantar();
 let telefono;
+let entrada = null;
 const resultados = [];
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 
@@ -40,20 +41,7 @@ try {
 
   await paso('escanear la mesa', () => escanear(telefono, `${frente.carta}/m/${mesa.codigo}`, mesa.numero));
   await foto('menu');
-  await paso('unirse con las seis cifras, en el teclado', async () => {
-    await telefono.tocar({ boton: `Unirme a la mesa ${mesa.numero}` });
-    await esperar(1500);
-    const { cifras } = await mesero.darEntrada(mesa.numero);
-    if (!(await telefono.tecladoALaVista())) {
-      decir('    (el teclado no salió solo: se toca el campo)');
-      await telefono.tocar({ campo: 'seis cifras' });
-      await esperarA(() => telefono.tecladoALaVista(), { plazo: 5000 });
-    }
-    await foto('cifras');
-    await telefono.teclear(cifras);
-    await telefono.tocar({ boton: 'Entrar a la mesa' });
-    await telefono.buscar({ empieza: 'Mi mesa' });
-  });
+  entrada = await paso('unirse con las seis cifras, en el teclado', () => unirse(telefono, mesa.numero, async () => (await mesero.darEntrada(mesa.numero)).cifras, foto));
   await foto('en-la-mesa');
 
   for (let ronda = 1; ronda <= vueltas * 2; ronda += 1) {
@@ -109,7 +97,7 @@ try {
   if (telefono?.fuente) writeFileSync(join(SALIDA, 'fallo.xml'), comun.limpio(await telefono.fuente().catch(() => '')));
   decir(error.stack);
 } finally {
-  writeFileSync(join(SALIDA, 'nota.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', producto: PRODUCTO, resultados, pasos }, null, 1)));
+  writeFileSync(join(SALIDA, 'nota.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', producto: PRODUCTO, entrada, resultados, pasos }, null, 1)));
   await telefono?.cerrar().catch(() => undefined);
   await apagar();
 }
