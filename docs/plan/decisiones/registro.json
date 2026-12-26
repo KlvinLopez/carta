@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-26",
-  "actualizado_texto": "26 de diciembre de 2026: no te queda ninguna pregunta por contestar. El arreglo del teléfono que se queda sin conexión (B42 y B44) ya está en staging. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
+  "actualizado_texto": "26 de diciembre de 2026: no te queda ninguna pregunta por contestar. La v0.3.0 sale con el arreglo de la nota para la cocina (B45 y B46). El arreglo del teléfono que se queda sin conexión (B42 y B44) ya está en staging. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
   "edicion": "2026-12-25-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -584,6 +584,142 @@
       "decision": "«Crema de kiwi» se queda en «¿Qué lleva?» y Carta no le vuelve a preguntar por ella al dueño. Sólo se borra lo que es exactamente la palabra, como «soya». Quien filtra Lácteos sigue leyendo «Dice \"crema\": pregunta».",
       "quien": "La segunda maestra, con T-4.82.",
       "tu_parte": "Nada."
+    },
+    {
+      "id": "B45", "seccion": "por_hacer", "grupo": "mesa",
+      "corto": "La nota para la cocina que no cabe",
+      "titulo": "Si la nota para la cocina no cabe, Carta lo dice y espera a que la acorten",
+      "cuando": "Antes del piloto",
+      "escena": {
+        "titulo": "Ana es alérgica al cacahuate",
+        "pasos": [
+          {
+            "a": "comensal",
+            "como": "Ana, mesa 7",
+            "t": "Pega en «Nota para la cocina» una nota de 163 letras. Termina en «…y, muy importante, que nada lleve cacahuate: soy alérgica»."
+          },
+          {"a": "carta", "como": "Carta", "t": "Caben 140. Corta el resto y no dice nada.", "tipo": "alerta"},
+          {
+            "a": "comensal",
+            "como": "Ana, mesa 7",
+            "t": "El campo enseña un solo renglón y nada le dice que faltó una parte. Confirma."
+          },
+          {
+            "a": "mesero",
+            "como": "Luis, mesero",
+            "t": "Lee y pasa a la cocina «…y, muy importante, que nada lleve». La alergia no llegó.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "El teléfono de Ana",
+          "items": [
+            {
+              "quien": "comensal",
+              "titulo": "Como estaba",
+              "nota": "Falta el final y nadie lo sabe",
+              "tarjetas": [{"t": "Nota para la cocina", "d": "…y, muy importante, que nada lleve", "color": "rojo"}]
+            },
+            {
+              "quien": "comensal",
+              "titulo": "Como queda",
+              "nota": "Confirmar espera a que la acorte",
+              "tarjetas": [
+                {"t": "Nota para la cocina", "d": "…que nada lleve cacahuate: soy alérgica", "color": "amarillo"},
+                {"t": "Máximo 140 letras: sobran 23.", "d": "", "color": "rojo"}
+              ]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "No sabemos cuántas veces pasa. Suponemos que casi nunca al escribir a mano, y más al pegar un texto o dictarlo.",
+        "El tope de 140 letras no cambia.",
+        "Mientras no quepa, «Confirmar» no manda la orden y lleva a esa nota. Si la mandara, saldría sin ella, que es peor que cortada.",
+        "El texto «Máximo 140 letras: sobran 23.» es el mismo que va a ver el dueño cuando escriba de más en un platillo."
+      ],
+      "relacion": [],
+      "fuente": "frontend/src/comensal/orden/HojaOrden.tsx (`maxLength`) y frontend/src/comensal/armado/servicioArmado.ts (`slice`); docs/mvp/01_PRD.md, AC-10.1; probado el 26 de diciembre de 2026 en Chromium con un campo igual: de 163 letras pegadas quedaron 140",
+      "tu_respuesta": "Sí, que espere.",
+      "decision": "Con más de 140 letras, Carta dice «Máximo 140 letras: sobran 23.» y «Confirmar» no manda la orden hasta que la persona acorte la nota. Nada se corta sin avisar. El tope de 140 no cambia.",
+      "quien": "La segunda maestra, con T-4.97.",
+      "tu_parte": "Nada."
+    },
+    {
+      "id": "B46", "seccion": "por_hacer", "grupo": "mesa",
+      "corto": "La nota que no llega a la cocina",
+      "titulo": "Ninguna nota para la cocina se pierde, y la v0.3.0 sale con el arreglo",
+      "cuando": "Antes de la v0.3.0",
+      "escena": {
+        "titulo": "Ana escribe su alergia y confirma",
+        "pasos": [
+          {
+            "a": "comensal",
+            "como": "Ana, mesa 7",
+            "t": "En las enchiladas escribe «soy alérgica al cacahuate» y toca «Confirmar mi orden» sin cerrar el teclado."
+          },
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "Sólo guarda la nota al salir del campo. Si el campo sigue activo, manda la orden sin ella.",
+            "tipo": "alerta"
+          },
+          {"a": "comensal", "como": "Ana, mesa 7", "t": "Ve su orden confirmada. Nada le dice que la nota no salió."},
+          {"a": "mesero", "como": "Luis, mesero", "t": "Recibe las enchiladas sin ninguna nota.", "tipo": "alerta"}
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Cuándo se pierde una nota corta",
+          "columnas": ["Hoy", "Con el arreglo"],
+          "filas": [
+            ["Confirma con el campo activo", "La orden sale sin la nota", "Guarda la nota y después confirma"],
+            [
+              "El servidor falla al guardar la nota",
+              "La orden sale sin la nota",
+              "No confirma, lo dice y conserva lo escrito"
+            ],
+            ["Cierra «Mi orden» con la nota a medias", "La nota puede desaparecer", "Sigue escrita al volver"]
+          ]
+        },
+        {
+          "tipo": "telefonos",
+          "titulo": "Si se une con el QR del mesero y la nota no cabe",
+          "items": [
+            {
+              "quien": "comensal",
+              "titulo": "Como queda",
+              "nota": "Entra a la mesa, y sabe qué platillo falta y por qué",
+              "tarjetas": [
+                {"t": "Mesa 7", "d": "Ya estás en la mesa", "color": "verde"},
+                {
+                  "t": "No subimos Enchiladas a tu orden",
+                  "d": "Su nota pasa de 140 letras. Agrégalo otra vez con una más corta.",
+                  "color": "amarillo"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "En producción todavía no hace daño: la app del personal se estrena con la v0.3.0, así que hoy ninguna orden le llega a un mesero. Con la v0.3.0 empezaría a pasar.",
+        "Se reprodujo con la pantalla de Carta y un servidor simulado. No sabemos si el primer caso pasa en un iPhone: depende de si el campo sigue activo al tocar un botón. Quedó como paso en P1.",
+        "El arreglo se hace mientras avanzas con tus pruebas. Debería estar antes de P1, y ahí lo ves en tu teléfono.",
+        "Tu «Sí, que espere» de B45 vale también para «Unirme a la mesa» y «Confirmarlos y cerrar mi cuenta», que mandan la misma nota.",
+        "Al unirse con el QR del mesero no se puede esperar: en esa pantalla no hay dónde corregir la nota, y el QR dura 2 minutos.",
+        "Los textos nuevos. AC-10.1 añade: «una nota más larga no se corta: la app dice cuántas letras sobran y no confirma hasta que quepa». AC-10.6: «CUANDO el comensal confirme su orden, LA app DEBERÁ guardar antes la nota que esté escrita, aunque no haya salido del campo; SI no puede guardarla, ENTONCES no confirma, lo dice y conserva lo escrito»."
+      ],
+      "relacion": ["B45"],
+      "fuente": "frontend/src/comensal/orden/HojaOrden.tsx (la nota se guarda en `onBlur`); reproducido por la segunda maestra el 26 de diciembre de 2026 (encargo de T-4.97, docs/plan/04_Fases_y_Tareas.md §8); en la etiqueta v0.2.0, app/api/operacion/contrato.py contesta 404 a todas las rutas del personal",
+      "tu_respuesta": "Sí a las dos.",
+      "decision": "Al confirmar, Carta guarda primero la nota escrita; si no puede, no confirma, lo dice y conserva lo escrito. Quien se une con el QR del mesero y trae una nota que no cabe entra sin ese platillo, y Carta le dice cuál y por qué. La v0.3.0 espera al arreglo.",
+      "quien": "La segunda maestra, con T-4.97.",
+      "tu_parte": "Verlo en un iPhone, en la prueba con teléfonos (P1)."
     },
     {
       "id": "B31", "seccion": "por_hacer",
@@ -2475,7 +2611,8 @@
         {"parte": "B · Tres personas piden juntas (45 min)"},
         "Los tres escanean el QR de la misma mesa: ven el menú, pero todavía no están sentados. El mesero abre esa mesa y toca **Dar entrada**; cada teléfono escribe las seis cifras o lee el QR de su pantalla.",
         "Uno agrega un platillo. Los otros dos deben verlo en 1 segundo o menos. Si puedes, graba las dos pantallas juntas en un video.",
-        "Los tres confirman. El aparato del mesero debe sonar en 1 segundo o menos.",
+        "En el iPhone abre «Mi orden», escribe «sin cebolla» en «Nota para la cocina» y toca **Confirmar mi orden** sin cerrar el teclado. Apunta si esa nota se ve en la comanda del mesero: debe verse.",
+        "Los otros dos confirman. El aparato del mesero debe sonar en 1 segundo o menos.",
         "El mesero toca **Atender** y luego **Servida**. Bloquea el iPhone 5 minutos mientras otro agrega algo. Al desbloquearlo, debe estar al día en 3 segundos o menos.",
         "Los tres piden una segunda ronda y confirman.",
         "Durante todo eso mira la tarjeta de la mesa en el aparato del mesero. Debe ir diciendo: «Ordenando · 1 de 3 listos», «Comanda lista», «En cocina», «Atendida». Apunta cualquier momento en que diga algo que no corresponde, ahí o en los teléfonos.",
