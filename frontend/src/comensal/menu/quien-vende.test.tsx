@@ -32,6 +32,18 @@ describe('quién vende, al pie del menú', () => {
   });
 
   // @ac AC-48.10
+  it('comparte un solo pie con «Mis ajustes»: quién vende primero', async () => {
+    const menu = crearMenuSemilla();
+    montarMenu({ menu: { ...menu, restaurante: { ...menu.restaurante, direccion: DOMICILIO } }, props: { onAjustes: () => undefined } });
+    const datos = (await pie())!;
+    const pies = document.querySelectorAll('footer');
+    expect(pies).toHaveLength(1);
+    const ajustes = within(pies[0]!).getByRole('button', { name: 'Mis ajustes' });
+    expect(pies[0]).toContainElement(datos);
+    expect(datos.compareDocumentPosition(ajustes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  // @ac AC-48.10
   it('está al final, después de los platillos', async () => {
     con({ direccion: DOMICILIO });
     const datos = (await pie())!;

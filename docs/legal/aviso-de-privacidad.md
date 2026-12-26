@@ -39,7 +39,7 @@ Aparte, para dos cosas que no son necesarias y que sí requieren tu consentimien
 - contar cuánto se usa el menú, para mejorarlo;
 - contar cuántas personas entran a las mesas desde la red del restaurante, para saber si esa red ayuda a cuidar la entrada. Guardamos sólo el número del día, sin nada que diga quiénes fueron.
 
-Si no quieres, escribe a hola@carta.cooking como dice la sección 8 y borramos tu conteo de uso. Del otro no guardamos nada tuyo que borrar. No cambia nada de tu servicio. Si sólo miras el menú y nunca te unes a la mesa, no contamos nada.
+Si no quieres que contemos cuánto usas el menú, apágalo en «Mis ajustes», al pie del menú, también antes de unirte. Desde ese momento tu teléfono deja de mandar el conteo y tira lo que todavía no había mandado. Tu elección se queda en tu teléfono y vale en cualquier restaurante. Para que borremos lo que ya se contó, escribe a hola@carta.cooking como dice la sección 8. El interruptor no cambia el conteo de personas desde la red del restaurante: de ése no guardamos nada tuyo que borrar. Ninguna de las dos cosas cambia tu servicio. Si sólo miras el menú y nunca te unes a la mesa, no contamos nada.
 
 No usamos tus datos para publicidad, no los vendemos y no hacemos perfiles de nadie.
 
@@ -120,7 +120,7 @@ Usamos sólo cookies nuestras y necesarias para que Carta funcione. No hay cooki
 | carta_aparato_codigo | Personal | Esperar a que el dueño autorice el aparato | 20 minutos |
 | carta_linea_panel | Dueño | Recibir los pedidos en vivo en el panel | 30 minutos |
 
-Además, tu teléfono guarda tu lugar en la mesa, tus filtros, tu propina preferida, lo que estás armando con sus notas, si ya viste que cerraron tu cuenta, cuándo puedes volver a llamar al mesero y una copia del menú para verlo sin internet. Lo que armas se manda cuando te unes a la mesa; los filtros no salen nunca de tu teléfono. El panel del restaurante guarda en tu navegador tu sesión, que ya entraste ahí, qué restaurante elegiste, hasta dónde llegaste al crearlo y, si activas los avisos, de qué cuenta son y el último que recibiste. Todo se borra al borrar los datos del sitio en tu navegador.
+Además, tu teléfono guarda tu lugar en la mesa, tus filtros, tu propina preferida, si apagaste el conteo de uso, lo que estás armando con sus notas, si ya viste que cerraron tu cuenta, cuándo puedes volver a llamar al mesero y una copia del menú para verlo sin internet. Lo que armas se manda cuando te unes a la mesa; los filtros no salen nunca de tu teléfono. El panel del restaurante guarda en tu navegador tu sesión, que ya entraste ahí, qué restaurante elegiste, hasta dónde llegaste al crearlo y, si activas los avisos, de qué cuenta son y el último que recibiste. Todo se borra al borrar los datos del sitio en tu navegador.
 
 ## 8. Qué puedes pedirnos
 
@@ -149,7 +149,7 @@ Si el caso lo justifica, cada plazo se puede alargar una sola vez, por el mismo 
 
 - Puedes ver el menú sin unirte a la mesa y pedir de palabra a tu mesero.
 - Puedes usar un apodo que no diga quién eres, y cambiarlo mientras estás en la mesa.
-- Puedes pedirnos que borremos el conteo de uso del menú, como dice la sección 8.
+- Puedes apagar el conteo de uso del menú en «Mis ajustes», al pie del menú, y pedirnos que borremos lo ya contado, como dice la sección 8.
 - Si tienes un restaurante, los datos de contacto y los avisos en tu teléfono son opcionales, y se quitan en Ajustes.
 
 ## 10. Menores de edad

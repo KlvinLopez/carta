@@ -12,7 +12,12 @@
  * Cada lote lleva su `lote_id` (T-4.28, ADR-022 punto 5): si el mismo lote le llega dos veces al
  * servidor en 24 h (lo repite la red o el navegador), cuenta una vez. Es un id al azar, nuevo en
  * cada lote: no dice nada del comensal ni del teléfono.
+ *
+ * **Aquí, y sólo aquí, se decide si se cuenta** (AC-48.8, AC-48.9): con «Contar cómo uso el menú» apagado no se guarda ni se
+ * manda nada, y lo pendiente se tira. Se vuelve a mirar al anotar y al mandar: lo pudo apagar otra pestaña.
  */
+import { crearAlmacenConteo, type AlmacenConteo } from './preferencia';
+
 export type TipoEvento = 'menu_view' | 'dish_view' | 'search' | 'filter';
 
 export interface EventoAnalitica {
@@ -28,6 +33,12 @@ export interface Analitica {
   /** Envía ya lo que haya (al ocultarse la página). */
   vaciar(): void;
   detener(): void;
+  /** Lo que dice «Contar cómo uso el menú» en este teléfono. */
+  seCuenta(): boolean;
+  /** Lo cambia la persona en «Mis ajustes»; al apagarlo se tira lo pendiente. */
+  contar(si: boolean): void;
+  /** De los minutos que miró el menú (AC-42.24), los que pueden salir al unirse; `undefined`, ninguno. */
+  minutos(vistos: number): number | undefined;
 }
 
 export interface OpcionesEnvio {
@@ -73,6 +84,8 @@ export interface OpcionesCola {
   ahora?: () => Date;
   /** De dónde sale el `lote_id` de cada lote (las pruebas lo fijan). */
   nuevoLoteId?: () => string;
+  /** Dónde guarda el teléfono «Contar cómo uso el menú». */
+  conteo?: AlmacenConteo;
   /** Dónde escuchar «se ocultó la página». */
   documento?: Pick<Document, 'addEventListener' | 'removeEventListener' | 'visibilityState'>;
   ventana?: Pick<Window, 'addEventListener' | 'removeEventListener'>;
@@ -84,6 +97,7 @@ export function crearColaAnalitica({
   intervaloMs = INTERVALO_ENVIO_MS,
   ahora = () => new Date(),
   nuevoLoteId = idDeLote,
+  conteo = crearAlmacenConteo(),
   documento = typeof document === 'undefined' ? undefined : document,
   ventana = typeof window === 'undefined' ? undefined : window,
 }: OpcionesCola): Analitica {
@@ -92,10 +106,23 @@ export function crearColaAnalitica({
   let enLaMesa = deEntrada;
   let restaurante: string | null = null; // de quién es lo que hay en la cola
   const vistos = new Map<string, number>(); // platillo → cuándo se contó su último dish_view
+  let apagados = conteo.leer().apagados; // cuántos «no» había cuando se anotó lo que hay en la cola
+
+  /** Si se cuenta. De paso tira lo pendiente que no puede salir: apagado, o anotado antes de un «no» (de otra pestaña). */
+  function alDia(): boolean {
+    const eleccion = conteo.leer();
+    if (!eleccion.contar || eleccion.apagados !== apagados) {
+      cola = [];
+      vistos.clear();
+      apagados = eleccion.apagados;
+    }
+    return eleccion.contar;
+  }
 
   function mandar(keepalive: boolean) {
     clearTimeout(temporizador);
     temporizador = undefined;
+    alDia();
     if (!enLaMesa) return;
     while (cola.length > 0) {
       const lote = cola.slice(0, MAXIMO_POR_LOTE);
@@ -118,6 +145,7 @@ export function crearColaAnalitica({
 
   return {
     registrar(tipo, platilloId) {
+      if (!alDia()) return;
       if (tipo === 'dish_view' && platilloId) {
         const ahoraMs = ahora().getTime();
         const ultimo = vistos.get(platilloId);
@@ -150,6 +178,19 @@ export function crearColaAnalitica({
       }
     },
     vaciar: () => mandar(true),
+    seCuenta: () => conteo.leer().contar,
+    contar(si) {
+      conteo.guardar(si, ahora().getTime());
+      if (alDia()) return;
+      clearTimeout(temporizador);
+      temporizador = undefined;
+    },
+    minutos(vistosEnElMenu) {
+      const { contar, desde } = conteo.leer();
+      if (!contar) return undefined;
+      // Vuelto a encender: cuenta desde ese momento, nunca lo de antes.
+      return desde === null ? vistosEnElMenu : Math.min(vistosEnElMenu, Math.max(0, Math.round((ahora().getTime() - desde) / 60_000)));
+    },
     detener() {
       clearTimeout(temporizador);
       temporizador = undefined;

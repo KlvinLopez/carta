@@ -497,7 +497,7 @@ try {
     },
     ajustes: async () => {
       await abrirHojaOrden();
-      await pagina.getByRole('button', { name: 'Mis ajustes' }).click();
+      await pagina.getByRole('dialog').getByRole('button', { name: 'Mis ajustes' }).click(); // el menú de debajo tiene el suyo al pie
       await pagina.getByRole('dialog', { name: 'Mis ajustes' }).waitFor();
       await pagina.waitForTimeout(500);
     },

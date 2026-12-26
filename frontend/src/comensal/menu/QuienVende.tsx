@@ -3,7 +3,7 @@ import type { MenuPublico } from './servicioMenu';
 import estilos from './QuienVende.module.css';
 
 /**
- * Al pie del menú, quién vende (T-4.110, AC-48.10): nombre, domicilio y teléfono, como los escribió el dueño. Sin
+ * Dentro del pie del menú (`PieDelMenu`), quién vende (T-4.110, AC-48.10): nombre, domicilio y teléfono, como los escribió el dueño. Sin
  * ninguno de los dos no se enseña nada; un menú guardado de antes no los trae. `tel:` sólo lleva cifras y un «+»
  * (`numeroParaMarcar`): un teléfono guardado antes que no se pueda marcar se lee, pero no es enlace.
  */
@@ -13,7 +13,7 @@ export function QuienVende({ restaurante }: { restaurante: MenuPublico['restaura
   if (!domicilio && !telefono) return null;
   const marca = telefono ? numeroParaMarcar(telefono) : null;
   return (
-    <footer className={estilos.quienVende} data-quien-vende>
+    <div className={estilos.quienVende} data-quien-vende>
       <p className={estilos.nombre}>{restaurante.nombre}</p>
       {domicilio && <address className={estilos.domicilio}>{domicilio}</address>}
       {telefono &&
@@ -24,6 +24,6 @@ export function QuienVende({ restaurante }: { restaurante: MenuPublico['restaura
         ) : (
           <p className={estilos.telefono}>{telefono}</p>
         ))}
-    </footer>
+    </div>
   );
 }
