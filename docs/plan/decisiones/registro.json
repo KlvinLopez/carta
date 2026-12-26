@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-26",
-  "actualizado_texto": "26 de diciembre de 2026: no te queda ninguna pregunta por contestar. La v0.3.0 sale con el arreglo de la nota para la cocina (B45 y B46). El arreglo del teléfono que se queda sin conexión (B42 y B44) ya está en staging. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
+  "actualizado_texto": "26 de diciembre de 2026: no te queda ninguna pregunta por contestar. El respaldo de cada hora en producción ya corre (B24). La v0.3.0 sale con el arreglo de la nota para la cocina (B45 y B46). Están en marcha los textos legales, listos para que sólo los revise un abogado, y una forma de probar los teléfonos sin ti. De tu lado, por orden: las seis pruebas del panel (P11), la baja de un restaurante (P15) y la prueba de los avisos (P18)",
   "edicion": "2026-12-25-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -752,6 +752,19 @@
       "fuente": "docs/specs/007-avisos-al-dueno/spec.md §15; docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §10; docs/plan/04_Fases_y_Tareas.md §8 (T-4.59 a T-4.61, T-4.70 y T-4.71); prototipo/js/admin-ops.jsx (P13 · Configuración, «Demoras en cocina»)"
     },
     {
+      "id": "B24", "seccion": "hecho",
+      "titulo": "Un respaldo cada hora y, además, la copia diaria del disco",
+      "tu_respuesta": "Nuestro respaldo cada hora y, además, la copia diaria del disco en Railway.",
+      "decision": "En vez de perder hasta 24 horas, se pierde como mucho una; dos, si falló el último. Se guardan todos los de los últimos dos días y uno por día durante 30. La copia del disco es el camino más corto para volver, sin terminal.",
+      "quien": "Lo construyeron T-4.50 y T-4.66, y tú cambiaste el horario en producción. Comprobado en Cloudflare: uno por hora, sin faltar ninguno, desde el 25 de diciembre.",
+      "fuente": "deploy/README.md §8.13; docs/plan/perf/restauraciones.md §5; docs/plan/04_Fases_y_Tareas.md §8 (T-4.50); docs.railway.com/volumes/backups, leído el 25 de diciembre de 2026",
+      "problema": [
+        "La copia diaria del disco se queda sin encender por ahora: el panel de Railway no te enseña los horarios, y su documentación no dice si tu plan los trae. La maestra propone no subir de plan por esto: el respaldo de cada hora es el único que no vive dentro de Railway."
+      ],
+      "fecha": "2026-12-26",
+      "pr": "https://github.com/KlvinLopez/carta/pull/192"
+    },
+    {
       "id": "B44", "seccion": "hecho", "grupo": "mesa",
       "corto": "El teléfono que se queda sin conexión: dos detalles",
       "titulo": "El teléfono sigue intentando hasta que de verdad vuelve la conexión",
@@ -1020,7 +1033,8 @@
       "quien": "Lo primero ya está hecho (T-4.51) y corre en cada cambio. Lo segundo lo corres tú.",
       "tu_parte": "P10, antes de P1.",
       "problema": [
-        "Ninguna de las dos es un iPhone: el teclado, la cámara y los gestos sólo se ven en el tuyo. Por eso P1 sigue igual."
+        "Ninguna de las dos es un iPhone: el teclado, la cámara y los gestos sólo se ven en el tuyo.",
+        "El 26 de diciembre pediste que esto corra solo. Una sesión ya investiga y prueba el simulador de iPhone y el emulador de Android que presta GitHub. Con lo que salga te propongo cuánto queda de P1, P11, P22 y P10."
       ],
       "cuando": "Antes de P1",
       "fuente": "github.com/pierridotite/web-agent-testers (versión 0.2.0, 19 de diciembre de 2026); docs/plan/04_Fases_y_Tareas.md §8 (T-4.51)"
@@ -1138,19 +1152,6 @@
       "fuente": "docs/specs/007-avisos-al-dueno/spec.md (aprobada el 23 de diciembre de 2026) y docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §9 (el costo: 288 avisos al día por restaurante y 2 teléfonos [supuesto]); docs/plan/04_Fases_y_Tareas.md §8 (T-4.58 a T-4.61)",
       "tu_parte": "P22: la llave en Railway y la prueba con tus teléfonos, en staging.",
       "tambien": ["B25"]
-    },
-    {
-      "id": "B24", "seccion": "por_hacer",
-      "titulo": "Un respaldo cada hora y, además, la copia diaria del disco",
-      "tu_respuesta": "Nuestro respaldo cada hora y, además, la copia diaria del disco en Railway.",
-      "decision": "En vez de perder hasta 24 horas, se pierde como mucho una; dos, si falló el último. Se guardan todos los de los últimos dos días y uno por día durante 30. La copia del disco es el camino más corto para volver, sin terminal.",
-      "quien": "T-4.50 (un respaldo cada hora) y T-4.66 (si dejan de salir, la app le escribe a Carta).",
-      "tu_parte": "P12: cambiar el horario en producción.",
-      "cuando": "Antes del primer restaurante real",
-      "fuente": "deploy/README.md §8.13; docs/plan/perf/restauraciones.md §5; docs/plan/04_Fases_y_Tareas.md §8 (T-4.50); docs.railway.com/volumes/backups, leído el 25 de diciembre de 2026",
-      "problema": [
-        "La copia diaria del disco se queda sin encender por ahora: el panel de Railway no te enseña los horarios, y su documentación no dice si tu plan los trae. La maestra propone no subir de plan por esto: el respaldo de cada hora es el único que no vive dentro de Railway."
-      ]
     },
     {
       "id": "C11", "seccion": "hecho",
@@ -2293,35 +2294,17 @@
       ]
     },
     {
-      "id": "P12",
-      "tanda": "navegador",
-      "corto": "un respaldo cada hora",
-      "titulo": "Un respaldo cada hora, en producción",
-      "tiempo": "5 min, y volver una hora después",
-      "con": "Navegador",
-      "por_que": "En staging ya corre cada hora y el primero salió bien. En producción todavía corre una vez al día: si algo se rompe, se pierde hasta un día. Con el horario nuevo, como mucho una hora.",
-      "sirve": "Va antes de {P9} y de {P5}, y enciende el aviso de «dejaron de salir respaldos», que ya está construido.",
-      "pasos": [
-        "[railway.com](https://railway.com) → proyecto **carta** → arriba, el selector en **produccion** → tarjeta **respaldo** → **Deployments**. El último en verde debe ser del 23 de diciembre a las 20:22 o más nuevo. Si es más viejo, no cambies nada y dímelo: esa versión no sabe borrar los de cada hora y se juntarían 720 archivos en un mes.",
-        {
-          "t": "Ahí mismo: **Settings** → **Deploy** → **Cron Schedule**. Borra lo que hay (0 4 * * *) y pega esto. En la franja de cambios pendientes pulsa **Details**: debe salir sólo ese cambio. Pulsa **Deploy**.",
-          "copia": "0 * * * *"
-        },
-        "Pasada la siguiente hora en punto: **Deployments** → el último → **View Logs**. Entre las últimas líneas debe decir «respaldo: listo». Que salgan en rojo una de «quantum computer» y dos de «Config file» es normal. Si no dice «listo», pégame lo que dice.",
-        "Escríbeme «respaldo listo»."
-      ]
-    },
-    {
       "id": "P15",
       "tanda": "navegador",
       "corto": "probar la baja de un restaurante",
       "titulo": "Dar de baja un restaurante de prueba y volver a abrirlo",
       "tiempo": "20 min, contando dos esperas de 5",
       "con": "Computadora",
-      "por_que": "Es lo único de la baja que no se puede probar sin ti: que Google y el enlace del correo le digan al servidor que acabas de entrar. Es en staging, con restaurantes de prueba.",
+      "por_que": "Es lo único de la baja que no se puede probar sin ti: que Google y el enlace del correo le digan al servidor que acabas de entrar. Es en staging, con restaurantes de prueba. Con uno solo también se puede, pero la segunda vuelta tendría que esperar 24 horas.",
       "sirve": "Hace falta antes del primer restaurante real.",
       "pasos": [
-        "Entra a [staging.carta.cooking/admin](https://staging.carta.cooking/admin). Necesitas dos restaurantes de prueba sin mesas abiertas. Si te falta uno, créalo en [staging.carta.cooking/admin/alta](https://staging.carta.cooking/admin/alta): basta con el primer paso.",
+        "Entra a [staging.carta.cooking/admin](https://staging.carta.cooking/admin). Necesitas dos restaurantes de prueba sin mesas abiertas, y pueden ser los dos de tu misma cuenta. Si te falta uno, créalo en [staging.carta.cooking/admin/alta](https://staging.carta.cooking/admin/alta): basta con el primer paso.",
+        "Para pasar de uno a otro, toca el nombre del restaurante, arriba, el que tiene la flecha ▾. Elige el primero.",
         "Espera más de 5 minutos sin volver a entrar. La baja sólo se la acepta a quien entró hace poco, y eso es lo que vas a probar.",
         {"parte": "El primer restaurante, con Google"},
         "**Ajustes** → hasta abajo, **Dar de baja**. Escribe su nombre y toca **Dar de baja**. Debe decir «Entra otra vez», sin sacarte del panel.",
@@ -2330,7 +2313,7 @@
         "Toca **Entrar con Google** otra vez, ahora con tu cuenta. Vuelves a la hoja y todavía no se ha dado de baja nada. Toca **Dar de baja**: la pantalla cambia a «… está de baja». Si te vuelve a pedir que entres, detente y dímelo.",
         "Toca **Volver a abrir**: regresas a tu panel. Ese restaurante no se puede dar de baja otra vez en 24 horas.",
         {"parte": "El segundo, con el enlace del correo"},
-        "Espera otros 5 minutos y repite con el segundo restaurante, pero toca **Enviarme un enlace al correo**.",
+        "Arriba, en el nombre con la flecha ▾, elige el segundo restaurante. Espera otros 5 minutos y repite, pero toca **Enviarme un enlace al correo**.",
         "Abre el enlace en el mismo navegador: debe llegar a la hoja con el campo vacío y sin haber dado de baja nada. Escribe el nombre y dale de baja ahí.",
         "Regresa a la primera pestaña: también debe decir que está de baja. Toca **Volver a abrir**.",
         "Escribe «baja probada», si la otra cuenta apareció en Firebase y lo que haya sido distinto."
@@ -2349,20 +2332,17 @@
       "pasos": [
         {"parte": "A · Una contraseña para las métricas"},
         {
-          "t": "Abre PowerShell (tecla Windows → escribe PowerShell → Enter) y pega esta línea. Sale una contraseña de unos 44 caracteres: guárdala en tu gestor de contraseñas como «Carta METRICAS_TOKEN staging».",
+          "t": "¿Ya la creaste en Railway? Salta al siguiente paso. Si no: abre PowerShell (tecla Windows → escribe PowerShell → Enter) y pega esta línea. Sale una contraseña de 44 caracteres: guárdala en tu gestor de contraseñas como «Carta METRICAS_TOKEN staging». Después, [railway.com](https://railway.com) → **carta** → **staging** → **api** → **Variables** → **New Variable**: el nombre es METRICAS_TOKEN y el valor, la contraseña → **Add** → **Deploy**. Espera **Active**. No la selles todavía.",
           "copia": "$b = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)"
         },
         {
-          "t": "[railway.com](https://railway.com) → **carta** → **staging** → **api** → **Variables** → **New Variable**. Con este nombre, pega la contraseña → **Add** → **⋮** → **Seal** → **Deploy**. Espera **Active**.",
-          "copia": "METRICAS_TOKEN"
+          "t": "En PowerShell pega esta línea y **no pulses Enter todavía**. No cierres esa ventana hasta el final.",
+          "copia": "$token = (Get-Clipboard -Raw).Trim(); Set-Clipboard \" \"; \"Largo: $($token.Length)\""
         },
-        {
-          "t": "En PowerShell pega esta línea y pulsa Enter. Se queda esperando: pega ahí la contraseña (no se ve) y pulsa Enter otra vez. No cierres esa ventana hasta el final.",
-          "copia": "$token = [System.Net.NetworkCredential]::new(\"\", (Read-Host \"METRICAS_TOKEN de staging\" -AsSecureString)).Password"
-        },
+        "Ve a [railway.com](https://railway.com) → **carta** → **staging** → **api** → **Variables** → **METRICAS_TOKEN** → el botón de copiar su valor. Regresa a PowerShell y pulsa Enter. Debe decir «Largo: 44». Si dice otro número, repite estos dos pasos.",
         {"parte": "B · Un error te avisa"},
         {
-          "t": "Pega esta línea: provoca un error a propósito. Debe contestar 500. Si contesta 404, la contraseña no es la misma que pusiste en Railway.",
+          "t": "Pega esta línea y pulsa Enter: provoca un error a propósito. Debe contestar 500. Si contesta 404, dime qué número salió en «Largo».",
           "copia": "$r = try { Invoke-WebRequest -Method Post -UseBasicParsing -Uri https://staging.carta.cooking/metrics/prueba-de-error -Headers @{ Authorization = \"Bearer $token\" } } catch { $_.Exception.Response }; [int]$r.StatusCode"
         },
         "En [sentry.io](https://sentry.io) → **carta-api** → **Issues** debe aparecer en segundos «Prueba de error de Carta», y a ti un correo. Ábrelo y comprueba que no enseña ninguna dirección IP, usuario ni cookies.",
@@ -2370,6 +2350,7 @@
           "t": "De vuelta en PowerShell, las métricas: debe salir una lista larga con números. Dime sólo si salió.",
           "copia": "Invoke-RestMethod -Uri https://staging.carta.cooking/metrics -Headers @{ Authorization = \"Bearer $token\" } | ConvertTo-Json -Depth 6"
         },
+        "Ahora sí, séllala: [railway.com](https://railway.com) → **staging** → **api** → **Variables** → METRICAS_TOKEN → **⋮** → **Seal**. Desde ahí nadie la puede volver a leer.",
         {"parte": "C · Una caída te avisa"},
         "Escríbeme «voy a apagar staging» y espera mi «adelante».",
         "[railway.com](https://railway.com) → **staging** → **api** → **Deployments** → el que está activo → **⋮** → **Remove**. Fíjate bien en que diga staging. Mira la hora.",
@@ -2389,8 +2370,8 @@
       "sirve": "Hace falta antes del primer restaurante real. Mientras contestan, yo sigo construyendo con esta lista y luego la corrijo.",
       "pasos": [
         {
-          "t": "Mándale este mensaje, tal cual.",
-          "copia": "Hola. Te pido quince minutos y tu experiencia en la cocina: es una lista de palabras y ocho preguntas.\n\nCarta es un menú que se abre en el teléfono. Quien tiene una alergia puede pedirle que quite los platillos que llevan, por ejemplo, lácteos. Para ayudar, reconoce palabras: si el menú dice «queso», avisa de lácteos. Esta lista la escribimos nosotros y no la ha visto nadie de cocina. ¿Qué falta y qué sobra?\n\nDos reglas: sólo cuentan palabras de alimentos, no nombres de platillos («mole» o «milanesa» no avisan de nada). Y si hay duda, preferimos avisar de más.\n\nLA LISTA\n\nLÁCTEOS: leche, queso, quesillo, panela, requesón, asadero, manchego, cotija, parmesano, mozzarella, cheddar, gouda, provolone, ricotta, mascarpone, burrata, feta, brie, roquefort, gorgonzola, crema, chantilly, mantequilla, ghee, nata, yogur, jocoque, kéfir, cuajada, helado, cajeta, lactosuero, caseína.\n\nHUEVO: huevo, blanquillo, yema, claras, albúmina, mayonesa, alioli, merengue.\n\nGLUTEN: trigo, harina, pan, pasta, galleta, fideo, hojaldre, empanizado, panko, sémola, cuscús, bulgur, cebada, centeno, avena, espelta, malta, salvado, seitán, cereal, cerveza.\n\nCACAHUATE: cacahuate, maní, mazapán.\n\nNUECES Y FRUTOS SECOS: nuez, almendra, pistache, avellana, macadamia, pecana, piñón, nuez de la India (anacardo, marañón), castaña, praliné, mazapán.\n\nMARISCOS: camarón, langostino, gamba, langosta, jaiba, cangrejo, acocil, krill, pulpo, calamar, sepia, chipirón, ostión, almeja, mejillón, callo de hacha, percebe, erizo, abulón, caracol, surimi.\n\nPESCADO: pescado, atún, salmón, robalo, huachinango, bacalao, sardina, anchoa, boquerón, trucha, mojarra, tilapia, marlin, lenguado, pargo, merluza, cazón, bagre, charal, corvina, jurel, anguila, arenque, macarela, mantarraya, mahi mahi, hueva, caviar, surimi.\n\nSOYA: soya, tofu, edamame, miso, tempeh, tamari, teriyaki, ponzu, natto.\n\nAJONJOLÍ: ajonjolí, sésamo, tahini.\n\nMostaza, apio, coco, lupino y sulfitos también se reconocen, cada uno por su lado.\n\nPara no alargarla, no puse los plurales, las otras formas de escribirlas ni unas menos comunes (kamut, farro, vieira, tiburón, esmedregal): ésas ya están.\n\nLO QUE NO AVISA, AUNQUE LLEVE LA PALABRA\n\nDe lácteos: leche de coco, de almendra, de soya, de avena, de arroz o de tigre; crema de cacahuate, de coco o de almendra; mantequilla de cacahuate o de almendra; queso de puerco; té helado; café helado.\n\nDe huevo: cerveza clara. «Claras» sí, por el omelette de claras.\n\nDe gluten: harina de maíz, de arroz, de almendra, de coco o de garbanzo; pasta de chile, de achiote, de tamarindo, de jitomate, de ajonjolí o de almendra.\n\nDe nueces: nuez moscada.\n\n«Suero» y «vino» no avisan de nada: el suero suele ser la bebida de limón y sal.\n\nSi la frase nombra otro alérgeno, ése sí avisa: «crema de cacahuate» avisa de cacahuate y «leche de avena», de gluten.\n\nPALABRAS QUE HOY NO AVISAN\n\n¿Cuáles añadirías? Varias son platillos y no ingredientes: dinos en cuáles casi siempre lo lleva.\n\nLácteos: gratinado, gratín, quesadilla, quesabirria, cremoso, parmesana, latte, capuchino, malteada, bechamel, natilla, rompope, Oaxaca (sin la palabra «queso»), philadelphia, cottage, gruyere, comté.\n\nHuevo: omelette, mayo, holandesa, bearnesa, tártara, carbonara, rompope.\n\nGluten: bolillo, telera, birote, baguette, brioche, chapata, crutón, espagueti, ravioles, lasaña, macarrón, ramen, udon, crepa, waffle, hot cakes, cuernito, empanada, michelada, pasta filo.\n\nCacahuate: encacahuatado. Nueces: nogada, garapiñado, pesto, romesco, granola, nutella, amaretto.\n\nMariscos: aguachile, mariscada, clamato, campechana, pata de mula. Pescado: pescadilla, basa, cabrilla, kampachi.\n\nOtros: hummus (ajonjolí), salsa macha, cocada, dijon, hoisin.\n\nEn inglés: cheese, butter, cream, milk, bread, egg, peanut, almond, shrimp, fish.\n\nOCHO PREGUNTAS\n\n1. Salsa de soya, teriyaki y ponzu avisan sólo de soya. En las cocinas que conoces, ¿llevan trigo casi siempre? Si es así, avisarían también de gluten.\n\n2. Capeado, rebozado y tempura no avisan de nada. ¿Deben avisar de huevo y de gluten, los dos?\n\n3. Leche de tigre y salsa inglesa no avisan de pescado. ¿Deben hacerlo? ¿Qué otra salsa o caldo lleva pescado o mariscos sin que el menú lo diga?\n\n4. Hoy «pan» avisa de gluten. ¿Qué otros panes nombras en un menú sin decir «pan»?\n\n5. «Omelette sin yema», ¿avisa de huevo? La clara también es huevo.\n\n6. «Pasta de jitomate» no avisa de gluten. ¿Y «pasta de jitomate y albahaca»?\n\n7. «Crema de almendras», la sopa, ¿puede llevar crema de leche?\n\n8. «Suero», en una carta, ¿alguna vez es el de leche?\n\nY si alguna palabra te parece equivocada, o falta una que uses a diario, dime cuál y por qué. Gracias."
+          "t": "Mándale este mensaje a alguien que cocine y ya sepa qué es Carta. Cámbiale el saludo.",
+          "copia": "¡Qué onda! ¿Me echas la mano con algo de Carta? Son como 15 minutos y necesito a alguien que sepa de cocina.\n\nYa sabes que quien tiene una alergia puede quitar del menú los platillos que la llevan. Para eso la app reconoce palabras: si la carta dice «queso», avisa de lácteos. Esa lista la hicimos nosotros y nadie de cocina la ha visto. ¿Qué le falta y qué le sobra? Contéstame como se te haga fácil, hasta en audio.\n\nDos cosas antes:\n• Cuentan los ingredientes, no los nombres de platillos: «mole» o «milanesa» no avisan de nada.\n• Si hay duda, preferimos avisar de más.\n\n*LA LISTA*\n\n*Lácteos:* leche, queso, quesillo, panela, requesón, asadero, manchego, cotija, parmesano, mozzarella, cheddar, gouda, provolone, ricotta, mascarpone, burrata, feta, brie, roquefort, gorgonzola, crema, chantilly, mantequilla, ghee, nata, yogur, jocoque, kéfir, cuajada, helado, cajeta, lactosuero, caseína.\n\n*Huevo:* huevo, blanquillo, yema, claras, albúmina, mayonesa, alioli, merengue.\n\n*Gluten:* trigo, harina, pan, pasta, galleta, fideo, hojaldre, empanizado, panko, sémola, cuscús, bulgur, cebada, centeno, avena, espelta, malta, salvado, seitán, cereal, cerveza.\n\n*Cacahuate:* cacahuate, maní, mazapán.\n\n*Nueces y frutos secos:* nuez, almendra, pistache, avellana, macadamia, pecana, piñón, nuez de la India (anacardo, marañón), castaña, praliné, mazapán.\n\n*Mariscos:* camarón, langostino, gamba, langosta, jaiba, cangrejo, acocil, krill, pulpo, calamar, sepia, chipirón, ostión, almeja, mejillón, callo de hacha, percebe, erizo, abulón, caracol, surimi.\n\n*Pescado:* pescado, atún, salmón, robalo, huachinango, bacalao, sardina, anchoa, boquerón, trucha, mojarra, tilapia, marlin, lenguado, pargo, merluza, cazón, bagre, charal, corvina, jurel, anguila, arenque, macarela, mantarraya, mahi mahi, hueva, caviar, surimi.\n\n*Soya:* soya, tofu, edamame, miso, tempeh, tamari, teriyaki, ponzu, natto.\n\n*Ajonjolí:* ajonjolí, sésamo, tahini.\n\nMostaza, apio, coco, lupino y sulfitos también los reconoce, cada uno por su lado. No puse los plurales ni las otras formas de escribirlas: ésas ya están.\n\n*LO QUE NO AVISA AUNQUE LLEVE LA PALABRA*\n\n• De lácteos: leche de coco, de almendra, de soya, de avena, de arroz o de tigre; crema de cacahuate o de coco; mantequilla de cacahuate o de almendra; queso de puerco; té helado; café helado.\n• De huevo: cerveza clara.\n• De gluten: harina de maíz, de arroz, de almendra, de coco o de garbanzo; pasta de achiote, de tamarindo, de ajonjolí o de almendra.\n• De nueces: nuez moscada.\n• «Suero» y «vino» no avisan de nada.\n\nSi la frase nombra otro alérgeno, ése sí avisa: «crema de cacahuate» avisa de cacahuate.\n\n*PALABRAS QUE HOY NO AVISAN*\n\n¿Cuáles meterías? Varias son platillos, así que dime en cuáles casi siempre lo lleva.\n\n• Lácteos: gratinado, gratín, quesadilla, quesabirria, cremoso, parmesana, latte, capuchino, malteada, bechamel, natilla, rompope, Oaxaca (sin decir «queso»), philadelphia, cottage, gruyere, comté.\n• Huevo: omelette, mayo, holandesa, bearnesa, tártara, carbonara, rompope.\n• Gluten: bolillo, telera, birote, baguette, brioche, chapata, crutón, espagueti, ravioles, lasaña, macarrón, ramen, udon, crepa, waffle, hot cakes, cuernito, empanada, michelada, pasta filo.\n• Cacahuate: encacahuatado.\n• Nueces: nogada, garapiñado, pesto, romesco, granola, nutella, amaretto.\n• Mariscos: aguachile, mariscada, clamato, campechana, pata de mula.\n• Pescado: pescadilla, basa, cabrilla, kampachi.\n• Otros: hummus (ajonjolí), salsa macha, cocada, dijon, hoisin.\n• En inglés: cheese, butter, cream, milk, bread, egg, peanut, almond, shrimp, fish.\n\n*OCHO PREGUNTAS RÁPIDAS*\n\n1. La salsa de soya, el teriyaki y el ponzu avisan sólo de soya. ¿Casi siempre llevan trigo? Si sí, también avisarían de gluten.\n2. Capeado, rebozado y tempura no avisan de nada. ¿Los pongo en huevo y en gluten?\n3. La leche de tigre y la salsa inglesa no avisan de pescado. ¿Deberían? ¿Qué otra salsa o caldo lleva pescado o mariscos sin que el menú lo diga?\n4. «Pan» avisa de gluten. ¿Qué otros panes salen en un menú sin decir «pan»?\n5. «Omelette sin yema», ¿avisa de huevo? La clara también es huevo.\n6. «Pasta de jitomate» y «pasta de chile» avisan de gluten, por si fuera pasta de la que se come. ¿Lo dejo o sobra?\n7. «Crema de almendra» avisa de lácteos, por si es la sopa. ¿Lo dejo o sobra?\n8. «Suero» en una carta, ¿alguna vez es el de leche?\n\nY si ves una palabra mal, o falta una que usas a diario, dime cuál y por qué. ¡Gracias, te debo una!"
         },
         "Cuando conteste, pégame su respuesta como venga."
       ]
@@ -2543,7 +2524,6 @@
     {
       "id": "P9",
       "tanda": "laptop",
-      "antes": ["P12"],
       "corto": "restaurar un respaldo",
       "titulo": "Restaurar un respaldo de verdad y ensayar cómo se recupera staging",
       "tiempo": "40 min un día y una tarde de 3 horas otro",
@@ -2655,7 +2635,7 @@
     {
       "id": "P5",
       "tanda": "final",
-      "antes": ["P11", "P12", "P1", "P6"],
+      "antes": ["P11", "P1", "P6"],
       "corto": "publicar v0.3.0",
       "titulo": "Publicar v0.3.0",
       "tiempo": "20 min la víspera y una hora el día",
