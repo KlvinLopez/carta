@@ -8,7 +8,7 @@
 
 **Para qué:** para que el restaurante te atienda y te cobre, y para cuidar el servicio. Lo ven tu mesa y el restaurante.
 
-**Y algo que no es necesario y sólo hacemos con tu consentimiento:** contar cuánto se usa el menú y cuántas personas entran desde la red del restaurante. Lo das al unirte. El conteo del menú lo apagas en «Mis ajustes», al pie del menú, también antes de unirte. Para lo demás, escribe a hola@carta.cooking.
+**Y dos cosas que no son necesarias y sólo hacemos con tu consentimiento:** contar cuánto se usa el menú y cuántas personas entran desde la red del restaurante. Lo das al unirte. Las dos se apagan aquí mismo o en «Mis ajustes», al pie del menú, también antes de unirte.
 
 Usamos una cookie necesaria para recordar tu lugar. Si prefieres no unirte, puedes ver el menú y pedir de palabra.
 

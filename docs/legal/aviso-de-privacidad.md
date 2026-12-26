@@ -39,7 +39,7 @@ Aparte, para dos cosas que no son necesarias y que sí requieren tu consentimien
 - contar cuánto se usa el menú, para mejorarlo;
 - contar cuántas personas entran a las mesas desde la red del restaurante, para saber si esa red ayuda a cuidar la entrada. Guardamos sólo el número del día, sin nada que diga quiénes fueron.
 
-Si no quieres que contemos cuánto usas el menú, apágalo en «Mis ajustes», al pie del menú, también antes de unirte. Desde ese momento tu teléfono deja de mandar el conteo y tira lo que todavía no había mandado. Tu elección se queda en tu teléfono y vale en cualquier restaurante. Para que borremos lo que ya se contó, escribe a hola@carta.cooking como dice la sección 8. El interruptor no cambia el conteo de personas desde la red del restaurante: de ése no guardamos nada tuyo que borrar. Ninguna de las dos cosas cambia tu servicio. Si sólo miras el menú y nunca te unes a la mesa, no contamos nada.
+Si no las quieres, apágalas en «Mis ajustes», al pie del menú, o en la pantalla donde te unes a la mesa. Un solo interruptor apaga las dos. Desde ese momento tu teléfono deja de mandar el conteo del menú y tira lo que todavía no había mandado, y al unirte a una mesa no te contamos entre quienes entran desde la red del restaurante. Tu elección se queda en tu teléfono y vale en cualquier restaurante. Para que borremos lo que ya se contó del menú, escribe a hola@carta.cooking como dice la sección 8; del conteo de la red no guardamos nada tuyo que borrar. Apagarlas no cambia tu servicio. Si sólo miras el menú y nunca te unes a la mesa, no contamos nada.
 
 No usamos tus datos para publicidad, no los vendemos y no hacemos perfiles de nadie.
 
@@ -151,7 +151,7 @@ Si el caso lo justifica, cada plazo se puede alargar una sola vez, por el mismo 
 
 - Puedes ver el menú sin unirte a la mesa y pedir de palabra a tu mesero.
 - Puedes usar un apodo que no diga quién eres, y cambiarlo mientras estás en la mesa.
-- Puedes apagar el conteo de uso del menú en «Mis ajustes», al pie del menú, y pedirnos que borremos lo ya contado, como dice la sección 8.
+- Puedes apagar los dos conteos de la sección 2 con un solo interruptor, en «Mis ajustes», al pie del menú, y pedirnos que borremos lo que ya se contó del menú, como dice la sección 8.
 - Si tienes un restaurante, los datos de contacto y los avisos en tu teléfono son opcionales, y se quitan en Ajustes.
 
 ## 10. Menores de edad
