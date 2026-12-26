@@ -2604,6 +2604,7 @@ Que un toque en «Confirmar» no le quite el foco al campo en un iPhone es un **
 **Pruebas primero:** (a) una que recorre el contrato y falla si una operación de las tres audiencias no declara el 503, con la lista cerrada de las que no lo llevan y su motivo; (b) de `probar_contrato.py`, con una API de mentira: uno suelto, dos seguidos, uno sin `Retry-After`, uno con otro código, el 2 % de las peticiones y una ruta que sólo contesta 503. Mutaciones: contarlos todos como buenos; no repetir; no mirar el código; no exigir `Retry-After`; no fallar por la ruta muda.
 **Verificar:** `uv run pytest -q tests/unit`; `npm --prefix frontend run sincronizar` sin cambios pendientes; `scripts/probar_contrato.py` contra la API viva; puerta de calidad.
 **Marcha atrás:** volver a la versión anterior; no toca la base ni lo que contesta ninguna ruta.
+
 ### T-4.104 — El teclado del teléfono no tapa lo que se escribe en una hoja
 **Depende de:** nada · **Carril:** C + E (`frontend/src/compartido/teclado.ts`, `compartido/componentes/HojaInferior.*`, `comensal/llave/{HojaUnirme.tsx,Llave.module.css}` y un paso en `frontend/scripts/verificar-pwa.mjs`) · **Cuándo:** antes del primer comensal real
 **Criterios:** AC-42.6
