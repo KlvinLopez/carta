@@ -27,8 +27,6 @@ const { frente, servidor, apagar } = await levantar();
 let telefono;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 const resultados = [];
-/** Lo que ya se sabe roto: se ve en cada corrida y no la pone en rojo. Cuando pase, se quita de aquí. */
-const CONOCIDOS = {};
 const medidas = [];
 const comprobar = (nombre, bien, detalle = '') => {
   resultados.push({ nombre, bien, detalle });
@@ -444,8 +442,4 @@ try {
 }
 const mal = resultados.filter((r) => !r.bien);
 decir(`\n${resultados.length - mal.length} de ${resultados.length} comprobaciones bien.`);
-for (const [nombre, causa] of Object.entries(CONOCIDOS)) {
-  const uno = resultados.find((x) => x.nombre === nombre);
-  if (uno) decir(uno.bien ? `«${nombre}» ya pasa: quítalo de CONOCIDOS.` : `«${nombre}» ya se sabía: ${causa}.`);
-}
-process.exit(mal.some((r) => !CONOCIDOS[r.nombre]) ? 1 : 0);
+process.exit(mal.length ? 1 : 0);

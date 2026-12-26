@@ -37,7 +37,7 @@ export async function escanear(telefono, url, numero, { plazo = 90_000 } = {}) {
     if (Date.now() > limite) return telefono.buscar({ boton: `Unirme a la mesa ${numero}` }, { plazo: 0 });
     if (await telefono.hay({ boton: 'Reintentar' }).catch(() => false)) {
       decir(`    (${(reintentos += 1)}.ª vez que dice «Sin conexión»: se toca «Reintentar»)`);
-      await telefono.tocar({ boton: 'Reintentar' });
+      await telefono.tocar({ boton: 'Reintentar' }, { plazo: 5000 }).catch(() => undefined); // Carta también reintenta sola: puede quitarse antes
       await esperar(1500);
     }
     await esperar(500);

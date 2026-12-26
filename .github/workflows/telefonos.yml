@@ -13,7 +13,6 @@ on:
   push:
     branches:
       - "agente/telefonos-*"
-      - "agente/T-4.100-pruebas-sin-telefono"
   workflow_dispatch:
     inputs:
       solo:
