@@ -1,4 +1,4 @@
-// T-4.81: 403 textos de platillo como los escribe un restaurante mexicano, con lo que se espera que se avise, escrito a
+// T-4.81: 406 textos de platillo como los escribe un restaurante mexicano, con lo que se espera que se avise, escrito a
 // mano (`textos-de-carta.txt`). Ninguno calla de más; lo que avisa de más va aquí con su nombre, y no crece.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -27,8 +27,8 @@ const diferencias = (de: 'esperados' | 'avisados', contra: 'esperados' | 'avisad
     return faltan.length > 0 ? [`${t.texto} → ${faltan.join(', ')}`] : [];
   });
 
-it('son 403, y cada letra es un alérgeno', () => {
-  expect(textos).toHaveLength(403);
+it('son 406, y cada letra es un alérgeno', () => {
+  expect(textos).toHaveLength(406);
   expect(textos.flatMap((t) => t.esperados)).not.toContain(undefined);
 });
 

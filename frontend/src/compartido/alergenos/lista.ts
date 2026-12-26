@@ -14,12 +14,12 @@ export const PALABRAS: Record<string, string> = {
     'almendrado, almendrada, pistache, pistacho, avellana, macadamia, pecana, piñón, anacardo, marañón, castaña, praliné, mazapán',
   lacteos:
     'lácteo, láctea, lactosa, leche, lechera, queso, quesito, quesillo, panela, requesón, mozzarella, mozarella, mozzarela, ' +
-    'mozarela, parmesano, manchego, cotija, asadero, cheddar, gouda, ricotta, mascarpone, feta, brie, provolone, burrata, ' +
+    'mozarela, parmesano, manchego, manchega, cotija, asadero, cheddar, gouda, ricotta, mascarpone, feta, brie, provolone, burrata, ' +
     'roquefort, gorgonzola, crema, chantilly, mantequilla, ghee, nata, yogur, yogurt, yoghurt, yogourt, yogurth, jocoque, ' +
     'kéfir, cuajada, helado, cajeta, suero, lactosuero, caseína, caseinato',
   gluten:
     'gluten, trigo, cebada, centeno, avena, espelta, kamut, sémola, semolina, cuscús, couscous, seitán, bulgur, malta, ' +
-    'triticale, farro, salvado, harina, pan, pasta, galleta, cerveza, empanizado, empanizada, panko, fideo, hojaldre, cereal',
+    'triticale, farro, salvado, harina, pan, panecillo, pasta, galleta, cerveza, empanizado, empanizada, panko, fideo, hojaldre, cereal',
   huevo: 'huevo, huevito, blanquillo, yema, claras, clara, albúmina, ovoalbúmina, mayonesa, mahonesa, alioli, aioli, merengue',
   cacahuate: 'cacahuate, cacaguate, cacahuete, cacahuet, maní, maníes, oleaginosa, mazapán',
   mariscos:

@@ -1,4 +1,4 @@
-// T-4.91: un error nuestro al leer la carta sólo deja de ser peligroso si no queda un camino que calle. En los 403 textos
+// T-4.91: un error nuestro al leer la carta sólo deja de ser peligroso si no queda un camino que calle. En los 406 textos
 // de `textos-de-carta.txt` y con cada alérgeno de la lista: si el texto trae una palabra suya, a quien lo filtra se le
 // enseña algo, o el caso está abajo con la excepción que lo explica.
 //
@@ -51,8 +51,8 @@ const A_PROPOSITO: [string, string, string][] = [
   ['Bolitas de energía | Avena, crema de cacahuate, coco', 'lacteos', 'crema de cacahuate'],
 ];
 
-it('son 403, y el buscador de esta prueba encuentra lo que tiene que encontrar', () => {
-  expect(TEXTOS).toHaveLength(403);
+it('son 406, y el buscador de esta prueba encuentra lo que tiene que encontrar', () => {
+  expect(TEXTOS).toHaveLength(406);
   const halla = (texto: string, alergeno: string) => BUSCADORES.find((b) => b.alergeno === alergeno)!.palabras.some((p) => llano(texto).search(p) >= 0);
   expect(halla('Sin QUESOS', 'lacteos')).toBe(true);
   expect(halla('Nueces de castilla', 'frutos_secos')).toBe(true);
@@ -81,18 +81,19 @@ it('y cada una explica todo lo que calla: sin ella, en ese texto no queda ningun
 
 // T-4.81 midió 86 antes de construirlo: contó también «queso de puerco», «té helado», «crema de coco» y «crema de
 // cacahuate», que siguen callados a propósito (arriba). En la semilla, ninguno (`lo-escrito.test.tsx`).
+// Quedaron 82, y los tres textos de T-4.82.
 // @ac AC-47.3
-it('de los 403, cuántos platillos ganan un aviso con la regla 10', () => {
+it('de los 406, cuántos platillos ganan un aviso con la regla 10', () => {
   const ganan = TEXTOS.filter((texto) => {
     const nombrados = alergenosDelTexto(texto).nombra.map((a) => a.alergeno);
     return Object.keys(PALABRAS).some((alergeno) => !nombrados.includes(alergeno) && enseña(texto, alergeno).length > 0);
   });
-  expect(ganan).toHaveLength(82);
+  expect(ganan).toHaveLength(85);
 });
 
 // T-4.82: la tarjeta y el detalle preguntan con `usePorPreguntar`. Un sitio que no lea «¿Qué lleva?» calla lo que sólo dice ahí.
 // @ac AC-47.3
-it('lo mismo escrito en «¿Qué lleva?» y no en la descripción avisa igual, en los 403 y con cada alérgeno', () => {
+it('lo mismo escrito en «¿Qué lleva?» y no en la descripción avisa igual, en los 406 y con cada alérgeno', () => {
   const cuenta = { avisan: 0 };
   for (const alergeno of Object.keys(PALABRAS)) {
     const filtros = { alergenos: [alergeno], etiquetas: [] };
@@ -104,6 +105,17 @@ it('lo mismo escrito en «¿Qué lleva?» y no en la descripción avisa igual, e
     }
   }
   expect(cuenta.avisan).toBeGreaterThan(400);
+});
+
+// Cada campo se lee aparte: pegados, «pan» y «sin gluten» serían un pan sin gluten.
+// @ac AC-47.3
+it.each<[string, string, string, string[]]>([
+  ['Con pan', 'sin gluten', 'gluten', ['pan']],
+  ['Taco sin', 'queso', 'lacteos', ['queso']],
+  ['Con leche', 'de coco', 'lacteos', ['leche']],
+])('la descripción «%s» y el renglón «%s», con %s, preguntan por %j', (descripcion, que_lleva, alergeno, esperado) => {
+  const { porPreguntar } = renderHook(() => usePorPreguntar(null, { alergenos: [alergeno], etiquetas: [] })).result.current;
+  expect(porPreguntar({ nombre: 'Plato', descripcion, que_lleva, alergenos: [] })).toEqual(esperado);
 });
 
 // Enseñar «leche» en vez de «leche de coco o entera» sólo escoge con qué palabras se avisa: nunca si se avisa.

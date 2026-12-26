@@ -2,6 +2,9 @@
 // **nunca se publica un platillo cuyo texto nombra un alérgeno sin marca ni un «No lo lleva» que dio el dueño por ese trozo, y
 // una marca guardada o puesta por él sólo la quita él.** Qué dijo el dueño lo sabe el juez por su cuenta (`DICE`).
 // Y de «¿Qué lleva?» (T-4.82): **nada de ahí queda sin al menos una de sus marcas, y sólo se va lo que el dueño dijo que no lleva.**
+// **El juez lee los textos con el lector de Carta** (`alergenosDelTexto`): un error del lector lo comete también él y aquí no se
+// ve. Al lector lo vigila `compartido/alergenos/textos-de-carta.txt`, con las respuestas escritas a mano. La excepción es `NIEGA`:
+// de «sin azúcar añadida ni harina» el juez sabe por su cuenta que a quien filtra Gluten hay que decirle algo.
 // Más secuencias: `SECUENCIAS=40000 npx vitest run src/admin/menu/alergenos-al-azar.test.ts`.
 import { expect, it } from 'vitest';
 
@@ -35,6 +38,11 @@ const TROZOS = [
   'mayonesa', 'mayonesa vegana', 'huevo de rancho', 'queso panela', 'crema', 'crema de cacahuate', 'mantequilla', 'sin queso',
   'camarón', 'leche de coco', 'pan con queso', 'sal', 'aderezo de la casa', 'mazapán', 'chocolate',
 ]; // prettier-ignore
+/** «Sin <algo que no está en la lista> <lo que lo recorta> ni <esto>»: lo último sigue negado, y el teléfono lo dice. */
+const NIEGA: Record<string, string> = { harina: 'gluten', trigo: 'gluten', pan: 'gluten', queso: 'lacteos', huevo: 'huevo', nuez: 'frutos_secos', camarón: 'mariscos' };
+const RECORTADO = ['azúcar añadida', 'chile picante', 'sal refinada', 'grasa vegetal'];
+const NEGADO = new RegExp(`^sin (?:${RECORTADO.join('|')}) ni (.+)$`);
+
 /** Lo que el dueño escribe como chip, y de qué alérgenos habla si lo quita. */
 const DICE: Record<string, string[]> = {
   huevo: ['huevo'], lacteos: ['lacteos'], cacahuate: ['cacahuate'], mariscos: ['mariscos'], gluten: ['gluten'], coco: ['coco'],
@@ -78,7 +86,10 @@ interface Pantalla {
 
 function correr(semilla: number): string[] {
   const { numero, uno, varios } = azar(semilla);
-  const texto = () => varios(TROZOS, 3).join(', ');
+  const texto = () =>
+    varios(TROZOS, 3)
+      .concat(numero() < 0.15 ? [`sin ${uno(RECORTADO)} ni ${uno(Object.keys(NIEGA))}`] : [])
+      .join(', ');
   const pasos: string[] = [];
   let servidor = platilloDe(1, {
     nombre: 'Platillo',
@@ -117,6 +128,11 @@ function correr(semilla: number): string[] {
     for (const a of antes.alergenos) if (!servidor.alergenos.includes(a) && !quitadas.has(a)) falla(`se borró ${a}, que nadie quitó`);
     for (const a of puestas) if (!servidor.alergenos.includes(a)) falla(`se perdió ${a}, que puso el dueño`);
     for (const r of servidor.no_lo_lleva ?? []) if (!dadas.has(`${r.alergeno}|${r.trozo}`)) falla(`«No lo lleva» que nadie dio: ${r.alergeno} por «${r.trozo}»`);
+    const lee = alergenosDelTexto([servidor.nombre, servidor.descripcion, servidor.que_lleva]).dice.map((x) => x.alergeno);
+    for (const trozo of [servidor.descripcion, servidor.que_lleva].flatMap((x) => x?.split(', ') ?? [])) {
+      const negado = NEGADO.exec(trozo)?.[1];
+      if (negado && !lee.includes(NIEGA[negado]!)) falla(`«${trozo}» no le dice nada a quien filtra ${NIEGA[negado]}`);
+    }
     if (!entero) return;
     // Como cuenta el filtro del comensal: «leche_de_coco» también oculta por Lácteos.
     const marcados = servidor.alergenos.flatMap(opcionesDe);

@@ -45,7 +45,7 @@ const NINGUNO = /^ningun[oa]?$/;
 /** «Con o sin», «con/sin», «uno con y otro sin»: un «con» que no va seguido de lo que lleva. */
 const conSuelto = (sigue: Palabra | undefined): boolean => !sigue || !/^\s+(?:\p{N}|$)/u.test(sigue.entre) || /^(?:[yeou]|bien)$/.test(sigue.llana);
 /** «Pan sin gluten, blanco o integral», «masa: tradicional, delgada, sin gluten»: es uno de varios. */
-const PAN_O_MASA = ['pan', 'masa'].flatMap(conSusFormas);
+const PAN_O_MASA = ['pan', 'panecillo', 'masa'].flatMap(conSusFormas);
 const OTRO_PAN = [
   'blanco', 'blanca', 'integral', 'normal', 'regular', 'tradicional', 'clasico', 'clasica', 'delgado', 'delgada', 'grueso', 'gruesa',
 ].flatMap(conPlural);
@@ -165,7 +165,8 @@ export function negaciones(leido: Leido, nombran: Indice, excepcionesEn: (i: num
     if (fin === i) {
       if (VERBO.test(t[i]!.llana)) return -1;
       // «Sin queso ni tocino encima» recorta el queso; «sin azúcar añadida ni queso», no.
-      if (loRecorta(finDe(i), abre)) cadena.negadas = cadena.sinGluten = [];
+      // Dos listas: con una sola, la «harina» de «sin azúcar añadida ni harina» se exceptúa como el pan de «sin gluten» y nadie lo lee.
+      if (loRecorta(finDe(i), abre)) [cadena.negadas, cadena.sinGluten] = [[], []];
       return i;
     }
     const esGluten = t[i]!.llana === 'gluten';

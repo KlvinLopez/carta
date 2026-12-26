@@ -1,5 +1,5 @@
-# 403 textos de platillo para probar quién nombra un alérgeno (T-4.81, Spec 009, reglas 1 a 5).
-# Los escribió una revisión el 25 de diciembre de 2026, con la forma en que escriben los restaurantes mexicanos: son
+# 406 textos de platillo para probar quién nombra un alérgeno (T-4.81, Spec 009, reglas 1 a 5).
+# Los escribió una revisión el 25 de diciembre de 2026 (los tres últimos, la de T-4.82), con la forma en que escriben los restaurantes mexicanos: son
 # inventados, no salen de cartas reales. Un renglón por texto: nombre|descripción|lo que se espera que se avise.
 # L lácteos · H huevo · G gluten · C cacahuate · N nueces y frutos secos · S soya · A ajonjolí · P pescado · M mariscos ·
 # T mostaza · K coco · I apio · X sulfitos. Vacío: no se avisa nada.
@@ -406,3 +406,6 @@ Muffin de arándano|Avena, huevo, sin azúcar|GH
 Bolitas de energía|Avena, crema de cacahuate, coco|GCK
 Barra de cereal|Avena, nuez, miel. Sin lactosa|GNL
 Tostadas de harina horneada|Sin queso|G
+Panqué|Sin azúcar añadida ni harina|
+Brownie sin azúcar añadida ni trigo, nuez||N
+Cazuela sin chile picante ni pan||

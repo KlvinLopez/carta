@@ -379,7 +379,7 @@ La parte 1 no se da por terminada hasta que alguien de cocina lea el anexo (paso
 
 ## Anexo — La lista de palabras
 
-Es una sola para todo: la que ya usa el filtro del comensal (T-4.76) y la de esta spec, unidas. En el código vive en un solo archivo, y una prueba lo compara con este anexo. Son 214 palabras; 211 valen también en el texto de un platillo.
+Es una sola para todo: la que ya usa el filtro del comensal (T-4.76) y la de esta spec, unidas. En el código vive en un solo archivo, y una prueba lo compara con este anexo. Son 216 palabras; 213 valen también en el texto de un platillo.
 
 **Todas valen en los dos sitios:** cuando el dueño las escribe como alérgeno y cuando salen en el texto de un platillo. **Las tres en negritas, no:** en un texto casi siempre son otra cosa, así que sólo cuentan escritas como alérgeno.
 - **clara:** «cerveza clara». «Claras» sí avisa, por el omelette de claras.
@@ -388,9 +388,9 @@ Es una sola para todo: la que ya usa el filtro del comensal (T-4.76) y la de est
 
 | Alérgeno | Palabras |
 |---|---|
-| Lácteos | lácteo, láctea, lactosa, leche, lechera, queso, quesito, quesillo, panela, requesón, mozzarella, mozarella, mozzarela, mozarela, parmesano, manchego, cotija, asadero, cheddar, gouda, ricotta, mascarpone, feta, brie, provolone, burrata, roquefort, gorgonzola, crema, chantilly, mantequilla, ghee, nata, yogur, yogurt, yoghurt, yogourt, yogurth, jocoque, kéfir, cuajada, helado, cajeta, **suero**, lactosuero, caseína, caseinato |
+| Lácteos | lácteo, láctea, lactosa, leche, lechera, queso, quesito, quesillo, panela, requesón, mozzarella, mozarella, mozzarela, mozarela, parmesano, manchego, manchega, cotija, asadero, cheddar, gouda, ricotta, mascarpone, feta, brie, provolone, burrata, roquefort, gorgonzola, crema, chantilly, mantequilla, ghee, nata, yogur, yogurt, yoghurt, yogourt, yogurth, jocoque, kéfir, cuajada, helado, cajeta, **suero**, lactosuero, caseína, caseinato |
 | Huevo | huevo, huevito, blanquillo, yema, claras, **clara**, albúmina, ovoalbúmina, mayonesa, mahonesa, alioli, aioli, merengue |
-| Gluten | gluten, trigo, cebada, centeno, avena, espelta, kamut, sémola, semolina, cuscús, couscous, seitán, bulgur, malta, triticale, farro, salvado, harina, pan, pasta, galleta, cerveza, empanizado, empanizada, panko, fideo, hojaldre, cereal |
+| Gluten | gluten, trigo, cebada, centeno, avena, espelta, kamut, sémola, semolina, cuscús, couscous, seitán, bulgur, malta, triticale, farro, salvado, harina, pan, panecillo, pasta, galleta, cerveza, empanizado, empanizada, panko, fideo, hojaldre, cereal |
 | Cacahuate | cacahuate, cacaguate, cacahuete, cacahuet, maní, maníes, oleaginosa, mazapán |
 | Nueces y frutos secos | frutos secos, fruto seco, frutos de cáscara, fruto de cáscara, frutas secas, fruta seca, oleaginosa, nuez, almendra, almendrado, almendrada, pistache, pistacho, avellana, macadamia, pecana, piñón, anacardo, marañón, castaña, praliné, mazapán |
 | Soya | soya, soja, tofu, edamame, miso, tempeh, tamari, shoyu, teriyaki, ponzu, natto |

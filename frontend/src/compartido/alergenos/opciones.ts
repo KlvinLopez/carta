@@ -37,14 +37,14 @@ export function conSusFormas(palabra: string): string[] {
   return [...conPlural(palabra), ...new Set(diminutivos.flatMap((d) => (enPlural ? [`${d}s`] : conPlural(d))))];
 }
 
-// Por las palabras pegadas, así «frutos secos», «frutos_secos» y «frutossecos» son lo mismo. Aquí las frases van como se
-// escriben, sin plural ni diminutivo.
+// Por las palabras pegadas, así «frutos secos», «frutos_secos» y «frutossecos» son lo mismo. De una frase cambia sólo la
+// primera palabra: «frutitos secos», «callitos de hacha».
 const OPCIONES_DE_LA_LISTA = new Map<string, string[]>();
 let MAXIMO_DE_PALABRAS = 1;
 for (const [opcion, lista] of Object.entries(PALABRAS)) {
   for (const frase of lista.split(', ').map(palabrasDe)) {
     MAXIMO_DE_PALABRAS = Math.max(MAXIMO_DE_PALABRAS, frase.length);
-    for (const junta of frase.length > 1 ? [frase.join('')] : conSusFormas(frase[0]!)) {
+    for (const junta of conSusFormas(frase[0]!).map((primera) => [primera, ...frase.slice(1)].join(''))) {
       OPCIONES_DE_LA_LISTA.set(junta, [...(OPCIONES_DE_LA_LISTA.get(junta) ?? []), opcion]);
     }
   }

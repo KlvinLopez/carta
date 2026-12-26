@@ -15,7 +15,7 @@ const DIMINUTIVOS: Record<string, string> = {
   pecana: 'pecanita', piñón: 'piñoncito', anacardo: 'anacardito', marañón: 'marañoncito', castaña: 'castañita', praliné: 'pralinecito', mazapán: 'mazapancito',
   lácteo: 'lacteíto', láctea: 'lacteíta', lactosa: 'lactosita', leche: 'lechita, lechecita', lechera: 'lecherita', queso: 'quesito', quesito: 'quesitito',
   quesillo: 'quesillito', panela: 'panelita', requesón: 'requesoncito', mozzarella: 'mozzarellita', mozarella: 'mozarellita', mozzarela: 'mozzarelita',
-  mozarela: 'mozarelita', parmesano: 'parmesanito', manchego: 'mancheguito', cotija: 'cotijita', asadero: 'asaderito', cheddar: 'cheddarcito',
+  mozarela: 'mozarelita', parmesano: 'parmesanito', manchego: 'mancheguito', manchega: 'mancheguita', cotija: 'cotijita', asadero: 'asaderito', cheddar: 'cheddarcito',
   gouda: 'goudita', ricotta: 'ricottita', mascarpone: 'mascarponcito, mascarponito', feta: 'fetita', brie: 'briecito', provolone: 'provolonito',
   burrata: 'burratita', roquefort: 'roquefortcito', gorgonzola: 'gorgonzolita', crema: 'cremita', chantilly: 'chantillycito', mantequilla: 'mantequillita',
   ghee: 'gheecito', nata: 'natita', yogur: 'yogurcito', yogurt: 'yogurtcito, yogurtito', yoghurt: 'yoghurtcito', yogourt: 'yogourtcito', yogurth: 'yogurthcito',
@@ -23,7 +23,7 @@ const DIMINUTIVOS: Record<string, string> = {
   caseína: 'caseinita', caseinato: 'caseinatito',
   gluten: 'glutencito', trigo: 'triguito', cebada: 'cebadita', centeno: 'centenito', avena: 'avenita', espelta: 'espeltita', kamut: 'kamutcito',
   sémola: 'semolita', semolina: 'semolinita', cuscús: 'cuscusito', couscous: 'couscousito', seitán: 'seitancito', bulgur: 'bulgurcito', malta: 'maltita',
-  triticale: 'triticalito', farro: 'farrito', salvado: 'salvadito', harina: 'harinita', pan: 'panecito, pancito, panito', pasta: 'pastita',
+  triticale: 'triticalito', farro: 'farrito', salvado: 'salvadito', harina: 'harinita', pan: 'panecito, pancito, panito', panecillo: 'panecillito', pasta: 'pastita',
   galleta: 'galletita', cerveza: 'cervecita', empanizado: 'empanizadito', empanizada: 'empanizadita', panko: 'pankito', fideo: 'fideíto, fideito',
   hojaldre: 'hojaldrita, hojaldrito', cereal: 'cerealito',
   huevo: 'huevito', huevito: 'huevitito', blanquillo: 'blanquillito', yema: 'yemita', claras: 'claritas', clara: 'clarita',
@@ -56,9 +56,9 @@ const DIMINUTIVOS_QUE_NO: [motivo: string, palabras: string][] = [
 const FEMENINOS_QUE_NO: [motivo: string, palabras: string][] = [
   ['es otra cosa: «pulpa de tamarindo», «Coca-Cola», «agua helada», la hueva del pescado, «una centena», «carne salvada», «misa»',
     'pulpa, coca, helada, hueva, huevita, centena, salvada, misa, calla, apia, vina'],
-  ['lo decide la lectura de cocina (P21): «pollo a la parmesana», «a la manchega»', 'parmesana, manchega'],
+  ['lo decide la lectura de cocina (P21): «pollo a la parmesana»', 'parmesana'],
   ['nadie escribe así una comida: su nombre no tiene femenino',
-    'quesa, quesita, quesilla, asadera, suera, lactosuera, caseinata, triga, farra, panka, fidea, blanquilla, pistacha, anacarda, marisca, camaroncita, ' +
+    'quesa, quesita, quesilla, asadera, panecilla, suera, lactosuera, caseinata, triga, farra, panka, fidea, blanquilla, pistacha, anacarda, marisca, camaroncita, ' +
       'langostina, cangreja, eriza, crustacea, molusca, pescada, pescadita, robala, huachinanga, guachinanga, bacalaa, lenguada, parga, natta, sesama, gomasia, ' +
       'lupina, sulfita, bisulfita, metabisulfita'],
 ]; // prettier-ignore
@@ -100,7 +100,7 @@ describe('T-4.82 · otra forma de una palabra del anexo', () => {
         .flatMap((d) => [d, plural(d)])
         .filter((d) => {
           const opciones = suyas(palabra);
-          return !opciones.every((o) => nombra(d).includes(o)) || (!d.includes(' ') && !opciones.every((o) => opcionesDe(d).includes(o)));
+          return !opciones.every((o) => nombra(d).includes(o)) || !opciones.every((o) => opcionesDe(d).includes(o));
         }),
     );
     expect(mal).toEqual([]);
@@ -139,12 +139,20 @@ describe('T-4.82 · otra forma de una palabra del anexo', () => {
     expect(nombra('lechita de coco')).toEqual(['lacteos', 'coco']);
   });
 
-  // @ac AC-47.4
+  // @ac AC-47.3
   it('«sin» los niega igual, y una parte sigue sin ser el alimento', () => {
     expect(nombra('ensalada sin quesito ni galletitas')).toEqual([]);
     expect(nombra('omelette sin yemita')).toEqual(nombra('omelette sin yema'));
     expect(nombra('omelette sin yema')).toEqual(['huevo']);
     expect(nombra('panecito sin gluten')).toEqual([]);
-    expect(nombra('panecito sin gluten, blanco o integral')).toEqual(nombra('pan sin gluten, blanco o integral'));
+    for (const pan of ['panecito', 'panecillo']) {
+      expect(nombra(`${pan} sin gluten, blanco o integral`)).toEqual(['gluten']);
+    }
+  });
+
+  // @ac AC-47.3
+  it('un alérgeno escrito con dos palabras cae en su opción también en diminutivo', () => {
+    expect(opcionesDe('frutitos_secos')).toEqual(['frutos_secos']);
+    expect(opcionesDe('frutitos de mar')).toEqual(['mariscos']);
   });
 });
