@@ -1,0 +1,55 @@
+{
+  "nota": "Lo que la API (`_limpiar_mensaje`) y el teléfono (`textoSeguro`) prometen los dos sobre el mensaje de una excepción. La leen tests/unit/test_observabilidad.py y frontend/src/observabilidad/limpieza.test.ts: un caso nuevo corre en los dos. `{codigo}` y `{secreto}` los arma cada prueba de mitades.",
+  "largo_maximo": 500,
+  "tachado": "<tachado>",
+  "patrones_de_la_api": [
+    "(?i)(argument \\$\\d+:).*",
+    "(?i)(invalid input (?:syntax|value)[^:\\n]*:).*",
+    "(?i)(input_value=).*",
+    "(?i)('input':).*"
+  ],
+  "casos": [
+    {
+      "nombre": "un parámetro que la base rechazó, citado",
+      "mensaje": "invalid input for query argument $2: 'Doña Lupita' (expected str, got int)",
+      "no_salen": ["Doña Lupita"],
+      "salen": ["invalid input for query argument $2:"]
+    },
+    {
+      "nombre": "un parámetro que la base rechazó, sin comillas",
+      "mensaje": "invalid input for query argument $1: Doña Lupita",
+      "no_salen": ["Lupita"],
+      "salen": ["argument $1:"]
+    },
+    {
+      "nombre": "un texto que no cabe en un tipo",
+      "mensaje": "invalid input syntax for type uuid: \"Doña Lupita\"",
+      "no_salen": ["Lupita"],
+      "salen": ["invalid input syntax for type uuid:"]
+    },
+    {
+      "nombre": "el valor de entrada de Pydantic",
+      "mensaje": "Input should be less than 10 [type=less_than, input_value=Doña Lupita, input_type=str]",
+      "no_salen": ["Lupita"],
+      "salen": ["Input should be less than 10", "input_value="]
+    },
+    {
+      "nombre": "el input de una respuesta que no valida",
+      "mensaje": "x: {'type': 'less_than', 'input': 'Doña Lupita'}",
+      "no_salen": ["Lupita"],
+      "salen": ["x: {"]
+    },
+    {
+      "nombre": "de varias líneas sólo sale la primera",
+      "mensaje": "falló al guardar\nsin cacahuate, soy Doña Lupita",
+      "no_salen": ["cacahuate", "Lupita", "\n"],
+      "salen": ["falló al guardar"]
+    },
+    {
+      "nombre": "el código de una mesa y el secreto de una llave",
+      "mensaje": "falló la mesa {codigo} con la llave {secreto}",
+      "no_salen": ["{codigo}", "{secreto}"],
+      "salen": ["falló la mesa <tachado> con la llave <tachado>"]
+    }
+  ]
+}

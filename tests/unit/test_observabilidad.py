@@ -5,8 +5,10 @@ hacia Sentry, no una llamada a una función propia."""
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -526,3 +528,35 @@ def test_un_data_error_de_asyncpg_no_saca_el_valor_que_la_base_rechazo(
     assert (
         evento["exception"]["values"][0]["value"] == "invalid input for query argument $1: <valor>"
     )
+
+
+# ---------------------------------------------------------------------------------------------
+# T-4.102: lo que la API y el teléfono prometen los dos sobre el mensaje de una excepción
+
+LISTA_COMUN = json.loads(
+    (Path(__file__).parents[1] / "fixtures" / "mensajes_de_error.json").read_text("utf-8")
+)
+
+
+def armar(texto: str) -> str:
+    return texto.replace("{codigo}", CODIGO_MESA).replace("{secreto}", SECRETO_LLAVE)
+
+
+@pytest.mark.parametrize("caso", LISTA_COMUN["casos"], ids=lambda caso: caso["nombre"])
+def test_la_lista_comun_con_el_telefono(caso: dict[str, Any]) -> None:
+    """La misma lista la corre `frontend/src/observabilidad/limpieza.test.ts`."""
+    evento = {"exception": {"values": [{"type": "Error", "value": armar(caso["mensaje"])}]}}
+    valor = observabilidad.limpiar_evento(evento)["exception"]["values"][0]["value"]
+    for fuera in caso["no_salen"]:
+        assert armar(fuera) not in valor
+    for dentro in caso["salen"]:
+        assert armar(dentro) in valor
+
+
+def test_un_formato_nuevo_de_la_api_entra_en_la_lista_comun() -> None:
+    """Si la API aprende a quitar un valor de otro formato, esta prueba pide añadirlo a la lista
+    con su caso, y entonces el teléfono también tiene que quitarlo."""
+    patrones = [patron.pattern for patron in observabilidad._VALOR_EN_LA_LINEA]
+    assert patrones == LISTA_COMUN["patrones_de_la_api"]
+    assert observabilidad.LARGO_MAXIMO_MENSAJE == LISTA_COMUN["largo_maximo"]
+    assert observabilidad.TACHADO == LISTA_COMUN["tachado"]
