@@ -13,6 +13,7 @@ import logging
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from typing import Any
 from uuid import uuid4
 
@@ -152,7 +153,7 @@ async def _comandas(mesa: MesaConfirmada) -> int:
 async def test_muere_al_confirmar_y_el_telefono_repite_con_su_clave(
     mesa_confirmada: MesaConfirmada, cable: Cable, caplog: pytest.LogCaptureFixture, llego: bool
 ) -> None:
-    """Quien no sabe si confirmó no dice «no se hizo»: 503, y la misma clave da la misma comanda."""
+    """Quien no sabe si confirmó no dice «no se hizo»: 500, y la misma clave da la misma comanda."""
     async with motor_por(cable) as motor, app_por(motor) as http:
         token = await _con_un_platillo(http, mesa_confirmada)
         clave = f"muere-{uuid4().hex}"
@@ -160,17 +161,18 @@ async def test_muere_al_confirmar_y_el_telefono_repite_con_su_clave(
         with caplog.at_level(logging.WARNING):
             respuesta = await _confirmar(http, token, clave)
         assert cable.vistos == 1
-        assert respuesta.status_code == 503, respuesta.text
+        # Ni 503 ni `SERVICIO_OCUPADO`: el panel del dueño los lee como «no se hizo» (`noSeAplico`,
+        # `armazon/bajas.ts`). Ni `Retry-After`: que nada la repita sola.
+        assert respuesta.status_code == 500, respuesta.text
         error = respuesta.json()["error"]
-        # `SERVICIO_OCUPADO` no: el panel del dueño lo lee como «no se hizo» (`armazon/bajas.ts`).
         assert error["codigo"] == "BASE_NO_DISPONIBLE" and error["detalles"] == {}
-        assert respuesta.headers["retry-after"] == "2"
+        assert "retry-after" not in respuesta.headers
         assert not [no for no in ("no se", "no pudimos") if no in error["mensaje"].lower()]
         assert await _comandas(mesa_confirmada) == int(llego)
 
         # La base que no lo supo se queda con la mesa tomada hasta que su propio plazo la suelta.
         limite = time.monotonic() + TOPE_S
-        while (otra := await _confirmar(http, token, clave)).status_code == 503:
+        while (otra := await _confirmar(http, token, clave)).status_code >= 500:
             assert not llego and time.monotonic() < limite, otra.text
         assert otra.status_code == 200, otra.text
         assert await _comandas(mesa_confirmada) == 1
@@ -207,7 +209,7 @@ async def test_la_base_suelta_el_candado_de_quien_murio_con_la_mesa_tomada(
 
 
 @pytest.mark.ac("AC-40.5")
-async def test_quien_calla_con_la_mesa_tomada_recibe_503_y_el_registro_dice_por_que(
+async def test_quien_calla_con_la_mesa_tomada_no_sabe_si_quedo_y_el_registro_dice_por_que(
     mesa_confirmada: MesaConfirmada,
     cable: Cable,
     monkeypatch: pytest.MonkeyPatch,
@@ -229,7 +231,7 @@ async def test_quien_calla_con_la_mesa_tomada_recibe_503_y_el_registro_dice_por_
         with monkeypatch.context() as parche, caplog.at_level(logging.WARNING):
             parche.setattr(idempotencia, "guardar", guardar_y_callar)
             respuesta = await _confirmar(http, token, clave)
-        assert respuesta.status_code == 503, respuesta.text
+        assert respuesta.status_code == 500, respuesta.text
         assert respuesta.json()["error"]["codigo"] == "BASE_NO_DISPONIBLE"
         causa = "la base cortó una transacción que llevaba"
         assert len([r for r in caplog.records if r.getMessage().startswith(causa)]) == 1
@@ -335,14 +337,86 @@ async def test_un_worker_atascado_no_mata_conexiones_sanas(esquema_migrado: str)
     la base, porque el cable vive en este mismo bucle y se atascaría con él."""
     motor = crear_motor(esquema_migrado, pool=1, de_mas=0, plazos=PLAZOS_CORTOS)
     try:
-        pid = await leer(motor, "SELECT pg_backend_pid()")
-        lectura = asyncio.create_task(leer(motor, "SELECT pg_backend_pid()"))
-        for _ in range(3):  # ya salió la comprobación del pool
+        async with motor.connect() as conexion:
+            await conexion.execute(text("SELECT 1"))
+            cruda = (await conexion.get_raw_connection()).driver_connection
+            assert isinstance(cruda, ConexionConPlazo)
+            deshacer = asyncio.create_task(conexion.rollback())
             await asyncio.sleep(0)
-        time.sleep(PLAZOS_CORTOS.instante_s * 1.5)
-        assert await asyncio.wait_for(lectura, TOPE_S) == pid
+            assert cruda._viaje is not None  # ya salió, y nadie ha leído la respuesta
+            time.sleep(PLAZOS_CORTOS.instante_s * 1.5)
+            await asyncio.wait_for(deshacer, TOPE_S)
+            assert not cruda.is_closed()
     finally:
         await motor.dispose()
+
+
+async def test_un_worker_atascado_si_suelta_la_que_no_contesto_nunca(cable: Cable) -> None:
+    """La otra mitad: haberse atascado no perdona a una muerta."""
+    async with motor_por(cable, pool=1, de_mas=0) as motor, motor.connect() as conexion:
+        await conexion.execute(text("SELECT 1"))
+        cable.callar()
+        lectura = asyncio.create_task(conexion.execute(text("SELECT 1")))
+        for _ in range(3):
+            await asyncio.sleep(0)
+        time.sleep(PLAZOS_CORTOS.sentencia_s * 1.2)
+        with pytest.raises(DBAPIError) as error:
+            await asyncio.wait_for(lectura, TOPE_S)
+        assert error.value.connection_invalidated
+
+
+# --- una alarma por conexión, y no por viaje (sus reglas: tests/unit/test_alarma_de_la_conexion.py) ---
+
+
+async def test_la_alarma_de_una_sentencia_no_retrasa_la_de_lo_que_se_contesta_al_instante(
+    cable: Cable,
+) -> None:
+    """La del `BEGIN` suena a mitad de la sentencia y se pone para dentro de `sentencia_s`; el `ROLLBACK`
+    vence mucho antes. Sin el plazo de la base para quien calla, que cerraría la conexión por su lado."""
+    plazos = replace(PLAZOS_CORTOS, sentencia_s=TOPE_S * 3, transaccion_quieta_s=TOPE_S * 3)
+    async with motor_por(cable, pool=1, de_mas=0, plazos=plazos) as motor:
+        async with motor.connect() as conexion:
+            await conexion.execute(text(f"SELECT pg_sleep({plazos.instante_s * 1.5})"))
+            cable.callar()
+            with pytest.raises(DBAPIError):
+                await asyncio.wait_for(conexion.rollback(), TOPE_S)
+
+
+async def test_al_cerrar_la_conexion_no_queda_ninguna_alarma(cable: Cable) -> None:
+    plazos = replace(PLAZOS_CORTOS, instante_s=TOPE_S * 3, sentencia_s=TOPE_S * 3)
+    async with motor_por(cable, pool=1, de_mas=0, plazos=plazos) as motor:
+        for soltarla in (False, True):
+            async with motor.connect() as conexion:
+                await conexion.execute(text("SELECT 1"))
+                cruda = (await conexion.get_raw_connection()).driver_connection
+                assert isinstance(cruda, ConexionConPlazo) and cruda._alarma is not None
+                if soltarla:
+                    await conexion.invalidate()
+            await motor.dispose()
+            async with asyncio.timeout(TOPE_S):
+                while cruda._alarma is not None:
+                    await asyncio.sleep(0.01)
+
+
+async def test_una_transaccion_que_calla_media_vez_su_plazo_se_anota_y_sigue(
+    cable: Cable, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Así se sabe que el plazo se queda corto antes de que corte nada (02 §10.4)."""
+    plazos = replace(PLAZOS_CORTOS, transaccion_quieta_s=4.0)
+    dice = "una transacción pasó"
+    async with motor_por(cable, pool=1, de_mas=0, plazos=plazos) as motor:
+        with caplog.at_level(logging.WARNING):
+            async with motor.connect() as conexion:
+                await conexion.execute(text("SELECT 1"))
+                await conexion.execute(text("SELECT 1"))
+                assert not [r for r in caplog.records if r.getMessage().startswith(dice)]
+                await asyncio.sleep(plazos.transaccion_quieta_s * 0.55)
+                await conexion.execute(text("SELECT 1"))
+                await conexion.commit()
+                # Callar sin transacción, con la conexión en la mano, no retiene nada.
+                await asyncio.sleep(plazos.transaccion_quieta_s * 0.55)
+                await conexion.execute(text("SELECT 1"))
+        assert len([r for r in caplog.records if r.getMessage().startswith(dice)]) == 1
 
 
 # --- todo lo que SQLAlchemy hace con una conexión ----------------------------------------------------

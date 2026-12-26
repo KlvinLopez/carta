@@ -9,10 +9,7 @@
 
 from __future__ import annotations
 
-import ast
 import asyncio
-import inspect
-import textwrap
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
@@ -26,15 +23,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db import async_session, engine
 from app.db.models import Mesa, Platillo, Restaurante
-from app.services import (
-    alertas,
-    assets,
-    avisos,
-    fotos_sin_uso,
-    purga_importaciones,
-)
+from app.services import alertas, avisos
 from app.services import sesion as servicio_sesion
 from scripts import predespliegue
+from tests import vuelta_de_g1
 from tests.cable_pruebas import Cable, cable_a
 from tests.candado_pruebas import esperar_candado_libre, soltar_y_esperar
 from tests.ciclo_pruebas import mesa_con_ronda
@@ -257,42 +249,12 @@ async def test_con_un_plazo_menor_que_la_revision_la_misma_comanda_suena_dos_vec
     assert del_otro.enviados == avisos_de_mas
 
 
-def _pasos_de_una_vuelta() -> int:
-    """Los que `TrabajoPeriodico.ciclo` corre antes de G1: las huérfanas y la lista `pasos`."""
-    codigo = textwrap.dedent(inspect.getsource(servicio_sesion.TrabajoPeriodico.ciclo))
-    [pasos] = [
-        nodo.value
-        for nodo in ast.walk(ast.parse(codigo))
-        if isinstance(nodo, ast.Assign) and ast.unparse(nodo.targets[0]) == "pasos"
-    ]
-    assert isinstance(pasos, ast.Tuple)
-    return 1 + len(pasos.elts)
-
-
 def test_el_plazo_del_candado_cabe_en_la_vuelta_mas_larga() -> None:
     """Si el plazo fuera menor que lo que calla un líder sano, la base le quitaría el candado en plena
-    revisión y la misma comanda sonaría dos veces. La cuenta, término por término, está en
-    `docs/plan/perf/2026-12-26-conexiones-muertas.md`; aquí sale de las constantes de cada paso."""
-    from app.db.conexion import PLAZOS
-
-    # Un paso que sólo usa la base: esperar una conexión del pool y una sentencia que vence.
-    pool_s = engine.sync_engine.pool._timeout  # type: ignore[attr-defined]
-    un_paso = pool_s + PLAZOS.sentencia_s
-    # Después de tocar la conexión: los avisos (y el envío en curso, que termina), los respaldos con su
-    # correo, las fotos y las dos purgas de importaciones, cada una con el archivo que ya empezó.
-    avisar = alertas.PLAZO_DE_LA_RONDA_S + alertas.PLAZO_CORREO_S + 2 * un_paso
-    respaldos = assets.PLAZO_ALMACEN_SEGUNDOS + alertas.PLAZO_CORREO_S
-    fotos = fotos_sin_uso.PLAZO_VUELTA_S + fotos_sin_uso.PLAZO_ARCHIVO_S + un_paso
-    importaciones = (
-        2 * (purga_importaciones.PLAZO_VUELTA_S + purga_importaciones.PLAZO_ARCHIVO_S) + un_paso
-    )
-    resto = avisar + respaldos + fotos + importaciones
-    intervalo = servicio_sesion.INTERVALO_CIERRE_SEGUNDOS
-    pausa = max(intervalo - resto, intervalo / 10)
-    callado = resto + pausa + _pasos_de_una_vuelta() * un_paso
-
+    revisión y la misma comanda sonaría dos veces."""
+    callado = sum(segundos for _, segundos in vuelta_de_g1.terminos())
     assert 1.25 * callado <= alertas.CANDADO_QUIETO_S, f"calla hasta {callado:.0f} s"
-    assert 2 * intervalo <= alertas.CANDADO_QUIETO_S
+    assert 2 * servicio_sesion.INTERVALO_CIERRE_SEGUNDOS <= alertas.CANDADO_QUIETO_S
 
 
 async def test_el_plazo_es_solo_de_la_conexion_del_candado(

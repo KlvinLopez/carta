@@ -43,7 +43,7 @@ class _Medida(conexion._Guardia):
         super().__enter__()
 
     def __exit__(self, *args: Any) -> None:
-        _anotar(ESPERAS[self._plazo], time.monotonic() - self._desde)
+        _anotar(ESPERAS[self.plazo], time.monotonic() - self._desde)
         super().__exit__(*args)
 
 

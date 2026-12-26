@@ -1,20 +1,39 @@
 qué se rompió	fallan	pasan	cuáles
+(sin romper nada)	0	27	
+(sin romper nada)	0	9	
 (sin romper nada)	0	12	
 (sin romper nada)	0	8	
-sin plazo: la alarma no suena	3	0	test_muere_a_mitad_de_una_sentencia_y_no_vuelve_al_pool · test_muere_guardada_en_el_pool_y_quien_llega_se_lleva_otra · test_ready_cambia_las_muertas_y_solo_se_queja_de_una_base_parada
-la que venció vuelve al pool	0	1	
+(sin romper nada)	0	14	
+(sin romper nada)	0	1	
+(sin romper nada)	0	7	
+sin plazo: la alarma no suena	4	0	test_muere_a_mitad_de_una_sentencia_y_no_vuelve_al_pool[al-prepararla] · test_muere_a_mitad_de_una_sentencia_y_no_vuelve_al_pool[corriendo] · test_muere_guardada_en_el_pool_y_quien_llega_se_lleva_otra · test_ready_cambia_las_muertas_y_solo_se_queja_de_una_base_parada
+la que venció vuelve al pool	1	1	test_muere_a_mitad_de_una_sentencia_y_no_vuelve_al_pool[corriendo]
 la escucha, con el plazo de una petición mientras escucha	1	0	test_una_escucha_sana_y_callada_no_se_corta
 un 409 cuando muere al confirmar	2	1	test_muere_al_confirmar_y_el_telefono_repite_con_su_clave[la-base-confirmo] · test_muere_al_confirmar_y_el_telefono_repite_con_su_clave[la-base-no-lo-supo]
 quien usa la base no está en la lista	4	4	test_la_aplicacion_usa_el_motor_con_plazo · test_los_plazos_de_la_lista_son_los_del_codigo · test_quien_abre_una_conexion_esta_en_la_lista · test_quien_se_pone_otro_plazo_esta_en_la_lista
 muere al confirmar y dice SERVICIO_OCUPADO, que el panel lee como «no se hizo»	2	1	test_muere_al_confirmar_y_el_telefono_repite_con_su_clave[la-base-confirmo] · test_muere_al_confirmar_y_el_telefono_repite_con_su_clave[la-base-no-lo-supo]
+muere al confirmar y sale 503, que el panel lee como «no se aplicó nada»	3	1	test_muere_al_confirmar_y_el_telefono_repite_con_su_clave[la-base-confirmo] · test_muere_al_confirmar_y_el_telefono_repite_con_su_clave[la-base-no-lo-supo] · test_quien_calla_con_la_mesa_tomada_no_sabe_si_quedo_y_el_registro_dice_por_que
 la base no suelta la mesa de quien murió	1	0	test_la_base_suelta_el_candado_de_quien_murio_con_la_mesa_tomada
 la base no corta lo que tarda	1	0	test_lo_que_tarda_lo_corta_la_base_y_la_conexion_se_queda
 con la base parada, cada petición abre la suya	1	0	test_con_la_base_parada_no_se_amontonan_conexiones
 quien prueba se va y nadie más puede probar	1	0	test_si_quien_prueba_se_va_prueba_el_siguiente
-un worker atascado mata conexiones sanas	1	0	test_un_worker_atascado_no_mata_conexiones_sanas
+un worker atascado mata conexiones sanas	1	1	test_un_worker_atascado_no_mata_conexiones_sanas
+un viaje corto espera la alarma de uno largo	1	8	test_un_viaje_corto_adelanta_la_alarma_de_uno_largo
+un `ROLLBACK` espera la alarma de la sentencia de antes	1	1	test_la_alarma_de_una_sentencia_no_retrasa_la_de_lo_que_se_contesta_al_instante
+con la conexión en el pool, la alarma se repite	1	0	test_en_el_pool_suena_una_vez_y_no_se_repite
+la que ya sonó no se vuelve a poner	3	6	test_en_el_pool_suena_una_vez_y_no_se_repite · test_la_alarma_de_un_viaje_que_ya_contesto_no_corta_el_siguiente[2.05] · test_la_alarma_de_un_viaje_que_ya_contesto_no_corta_el_siguiente[2.0]
+al cerrar la conexión, la alarma se queda puesta	1	1	test_al_cerrar_la_conexion_no_queda_ninguna_alarma
+la alarma de un viaje corta el siguiente	3	6	test_la_alarma_de_un_viaje_que_ya_contesto_no_corta_el_siguiente[1.95] · test_las_vueltas_de_gracia_se_cuentan_desde_que_vence_el_viaje · test_quien_usa_una_conexion_ocupada_no_le_quita_el_plazo_al_primero
+las vueltas de gracia se cuentan desde que suena la alarma	1	0	test_las_vueltas_de_gracia_se_cuentan_desde_que_vence_el_viaje
+quien usa una conexión ocupada le quita el plazo al primero	1	0	test_quien_usa_una_conexion_ocupada_no_le_quita_el_plazo_al_primero
+una transacción que calla demasiado no se anota	1	0	test_una_transaccion_que_calla_media_vez_su_plazo_se_anota_y_sigue
 pedir los avisos, sin plazo	3	0	test_si_muere_al_pedir_los_avisos_los_vuelve_a_pedir[carta_mesa] · test_si_muere_al_pedir_los_avisos_los_vuelve_a_pedir[carta_restaurante] · test_si_muere_una_y_otra_vez_espera_cada_vez_mas
 la escucha reintenta sin contar el intento	1	0	test_si_muere_una_y_otra_vez_espera_cada_vez_mas
 la base conserva el candado de G1 de un worker que ya no existe	3	0	test_el_mismo_worker_lo_recupera_si_lo_que_murio_fue_su_conexion · test_el_plazo_es_solo_de_la_conexion_del_candado · test_muerto_quien_revisa_otro_worker_lo_releva
 el candado de G1 aguanta menos que la vuelta más larga	1	0	test_el_plazo_del_candado_cabe_en_la_vuelta_mas_larga
 ese plazo, también a las del pool	1	0	test_el_plazo_es_solo_de_la_conexion_del_candado
 el comando previo, sin plazo	1	0	test_el_comando_previo_no_se_queda_esperando
+las migraciones, con el motor de la aplicación	1	0	test_una_migracion_no_lleva_los_plazos_de_la_aplicacion
+la base corta a quien calla y el registro no dice por qué	1	0	test_quien_calla_con_la_mesa_tomada_no_sabe_si_quedo_y_el_registro_dice_por_que
+una sentencia cortada a los 10 s no llega a Sentry	1	13	test_un_error_de_la_base_que_no_es_un_candado_es_un_evento[57014-503-SERVICIO_OCUPADO]
+el alta de una persona relee la base después de confirmar	1	6	test_lo_ultimo_que_le_pide_a_la_base_es_confirmar[el

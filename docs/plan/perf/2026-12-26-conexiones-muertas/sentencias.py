@@ -34,6 +34,7 @@ AQUI = Path(__file__).resolve().parent
 RAIZ = AQUI.parents[3]
 sys.path.insert(0, str(RAIZ))
 
+import reparto  # noqa: E402
 from sqlalchemy import event, text  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker  # noqa: E402
 
@@ -210,7 +211,7 @@ class Cronometro:
         return salida
 
 
-async def medir(url: str, como: str) -> dict[str, Any]:
+async def medir(url: str, como: str, carga: list[int]) -> dict[str, Any]:
     from app.core.config import settings
 
     settings.DATABASE_URL = url  # antes de importar nada que cree el motor
@@ -293,11 +294,17 @@ async def medir(url: str, como: str) -> dict[str, Any]:
 
         async def en(paso: str, hacer: Callable[[], Awaitable[Any]]) -> None:
             reloj.paso = paso
+            suya, ajena = _cpu(reparto.de_postgresql()), _cpu(carga)
             empezo = time.perf_counter()
             await hacer()
-            enteros[paso] = round(time.perf_counter() - empezo, 2)
+            tardo = time.perf_counter() - empezo
+            enteros[paso] = round(tardo, 2)
+            cpu["segundos"] += tardo
+            cpu["postgresql"] += _de_mas(suya, _cpu(reparto.de_postgresql()))
+            cpu["carga"] += _de_mas(ajena, _cpu(carga))
 
         enteros: dict[str, float] = {}
+        cpu = {"segundos": 0.0, "postgresql": 0.0, "carga": 0.0}
 
         async def con_sesion(hacer: Callable[[Any], Awaitable[Any]]) -> Any:
             async with fabrica() as s:
@@ -391,8 +398,19 @@ async def medir(url: str, como: str) -> dict[str, Any]:
             "sesiones": filas[2],
             "mb": round(filas[3] / 2**20),
         },
+        "nucleos_mientras_corren": {
+            quien: round(cpu[quien] / cpu["segundos"], 2) for quien in ("postgresql", "carga")
+        },
         "pasos": pasos,
     }
+
+
+def _cpu(pids: list[int]) -> dict[int, float]:
+    return {pid: reparto.cpu_s([pid]) for pid in pids}
+
+
+def _de_mas(antes: dict[int, float], despues: dict[int, float]) -> float:
+    return sum(x - antes.get(pid, 0.0) for pid, x in despues.items())
 
 
 async def principal(como: str) -> None:
@@ -402,9 +420,12 @@ async def principal(como: str) -> None:
         await asyncio.to_thread(alembic, "upgrade", "head", url=url)
         try:
             if como == "cargada":
+                # Cada uno en su sesión: el núcleo reparte la CPU por sesión (`sched_autogroup`) y cada
+                # proceso de PostgreSQL es una. Todos en la misma contarían como uno y no estorbarían.
+                vueltas = [sys.executable, "-c", "while True: pass"]
                 for _ in range(POR_NUCLEO * (os.cpu_count() or 1)):
-                    carga.append(subprocess.Popen([sys.executable, "-c", "while True: pass"]))
-            salida = await medir(url, como)
+                    carga.append(subprocess.Popen(vueltas, start_new_session=True))
+            salida = await medir(url, como, [p.pid for p in carga])
         finally:
             for proceso in carga:
                 proceso.kill()

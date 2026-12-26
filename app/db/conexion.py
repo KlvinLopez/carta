@@ -155,24 +155,38 @@ class ConexionConPlazo(asyncpg.Connection):
 
     _puerta: Puerta
     _contesto_en: float
+    _callar_de_mas: float
+    # El viaje a la base que se está esperando. La alarma es una por conexión y no una por viaje: ponerla y
+    # quitarla en cada uno era casi todo lo que costaban los plazos (02 §10.4).
+    _viaje: _Guardia | None
+    _alarma: asyncio.Handle | None
+    _suena_en: float
 
     def presentar(self, puerta: Puerta) -> None:
         self._puerta = puerta
+        self._viaje, self._alarma = None, None
+        self._callar_de_mas = puerta.plazos.transaccion_quieta_s / 2
         self.contesto()
         self.add_termination_listener(ConexionConPlazo._se_cerro)
 
     def _se_cerro(self) -> None:
         """Si la cerró la base por callar con una transacción abierta, se dice aquí: quien la tenía sólo
         recibe «connection is closed», y eso no lleva a nadie a la causa."""
-        plazo = self._puerta.plazos.transaccion_quieta_s
+        if self._alarma is not None:
+            self._alarma.cancel()
+            self._alarma = None
         callada = self._loop.time() - self._contesto_en
         protocolo = self._protocol  # `None` si la soltó el worker
-        # La mitad: la base empezó a contar un poco antes de que su respuesta llegara aquí.
-        if protocolo is not None and protocolo.is_in_transaction() and callada > plazo / 2:
+        # La base empezó a contar un poco antes de que su respuesta llegara aquí: basta la mitad.
+        if (
+            protocolo is not None
+            and protocolo.is_in_transaction()
+            and callada > self._callar_de_mas
+        ):
             log.warning(
                 "la base cortó una transacción que llevaba %.1f s sin pedirle nada (admite %.1f s)",
                 callada,
-                plazo,
+                self._puerta.plazos.transaccion_quieta_s,
             )
 
     def contesto(self) -> None:
@@ -180,6 +194,35 @@ class ConexionConPlazo(asyncpg.Connection):
 
     def en(self, plazo: float) -> _Guardia:
         return _Guardia(self, plazo)
+
+    def sale(self, viaje: _Guardia) -> None:
+        """Corre en cada viaje a la base: aquí cada microsegundo se multiplica."""
+        ahora = self._loop.time()
+        callada = ahora - self._contesto_en
+        if callada > self._callar_de_mas and not self.is_closed() and self.is_in_transaction():
+            # Con esto se decide si el plazo se queda corto antes de que corte nada (02 §10.4).
+            log.warning("una transacción pasó %.1f s sin pedirle nada a la base", callada)
+        self._viaje, viaje.vence_en = viaje, ahora + viaje.plazo
+        # Si ya hay una que suena antes, al sonar se pone para cuando toque.
+        if self._alarma is None or self._suena_en > viaje.vence_en:
+            self._poner_alarma(viaje.vence_en)
+
+    def _poner_alarma(self, cuando: float) -> None:
+        if self._alarma is not None:
+            self._alarma.cancel()
+        self._suena_en, self._alarma = cuando, self._loop.call_at(cuando, self._sono)
+
+    def _sono(self) -> None:
+        viaje, self._alarma = self._viaje, None
+        if viaje is None:
+            return  # nadie espera: el siguiente viaje la vuelve a poner
+        if self._loop.time() < viaje.vence_en:
+            self._poner_alarma(viaje.vence_en)
+        elif viaje.vueltas:
+            viaje.vueltas -= 1
+            self._alarma = self._loop.call_soon(self._sono)
+        else:
+            self.dar_por_muerta(viaje.plazo)
 
     def dar_por_muerta(self, plazo: float) -> None:
         self._puerta.callo()
@@ -244,25 +287,20 @@ class _SentenciaConPlazo:
 
 
 class _Guardia:
-    """Mientras dura lo de dentro, una alarma. Sirve una vez."""
+    """Un viaje a la base: mientras dura lo de dentro, tiene una hora de vencer. Sirve una vez."""
 
-    __slots__ = ("_alarma", "_conexion", "_plazo", "_vueltas")
+    __slots__ = ("_antes", "_conexion", "plazo", "vence_en", "vueltas")
+    vence_en: float
 
     def __init__(self, conexion: ConexionConPlazo, plazo: float) -> None:
         self._conexion = conexion
-        self._plazo = plazo
-        self._vueltas = _VUELTAS_DE_GRACIA
-        self._alarma: asyncio.Handle | None = None
+        self.plazo = plazo
+        self.vueltas = _VUELTAS_DE_GRACIA
 
     def __enter__(self) -> None:
-        self._alarma = asyncio.get_running_loop().call_later(self._plazo, self._vencio)
-
-    def _vencio(self) -> None:
-        if self._vueltas:
-            self._vueltas -= 1
-            self._alarma = asyncio.get_running_loop().call_soon(self._vencio)
-        else:
-            self._conexion.dar_por_muerta(self._plazo)
+        # Otro, si alguien usa la conexión mientras espera: asyncpg se lo niega, y el primero sigue.
+        self._antes = self._conexion._viaje
+        self._conexion.sale(self)
 
     def __exit__(
         self,
@@ -270,8 +308,7 @@ class _Guardia:
         error: BaseException | None,
         traza: TracebackType | None,
     ) -> None:
-        assert self._alarma is not None
-        self._alarma.cancel()
+        self._conexion._viaje = self._antes
         # Un error de la base también es una respuesta; irse a la mitad, no.
         if (tipo is None or issubclass(tipo, asyncpg.PostgresError)) and not (
             self._conexion.is_closed()

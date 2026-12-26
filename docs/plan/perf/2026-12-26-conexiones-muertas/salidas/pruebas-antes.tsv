@@ -1,7 +1,9 @@
 qué se rompió	fallan	pasan	cuáles
-el pool: guardada y a mitad de una sentencia	2	0	test_muere_a_mitad_de_una_sentencia_y_no_vuelve_al_pool · test_muere_guardada_en_el_pool_y_quien_llega_se_lleva_otra
+el pool: guardada y a mitad de una sentencia	3	0	test_muere_a_mitad_de_una_sentencia_y_no_vuelve_al_pool[al-prepararla] · test_muere_a_mitad_de_una_sentencia_y_no_vuelve_al_pool[corriendo] · test_muere_guardada_en_el_pool_y_quien_llega_se_lleva_otra
 el pool: al confirmar	2	0	test_muere_al_confirmar_y_el_telefono_repite_con_su_clave[la-base-confirmo] · test_muere_al_confirmar_y_el_telefono_repite_con_su_clave[la-base-no-lo-supo]
 la mesa tomada y lo que tarda	2	0	test_la_base_suelta_el_candado_de_quien_murio_con_la_mesa_tomada · test_lo_que_tarda_lo_corta_la_base_y_la_conexion_se_queda
+quien calla con la mesa tomada	1	0	test_quien_calla_con_la_mesa_tomada_no_sabe_si_quedo_y_el_registro_dice_por_que
+qué se contesta a cada fallo de la base	7	7	test_sin_la_base_solo_una_lectura_invita_a_repetirla[GET] · test_sin_la_base_solo_una_lectura_invita_a_repetirla[HEAD] · test_un_error_de_la_base_que_no_es_un_candado_es_un_evento[08006-503-BASE_NO_DISPONIBLE] · test_un_error_de_la_base_que_no_es_un_candado_es_un_evento[25P03-503-BASE_NO_DISPONIBLE] · test_un_error_de_la_base_que_no_es_un_candado_es_un_evento[53300-503-BASE_NO_DISPONIBLE] · test_un_error_de_la_base_que_no_es_un_candado_es_un_evento[57014-503-SERVICIO_OCUPADO] · test_un_error_de_la_base_que_no_es_un_candado_es_un_evento[57P01-503-BASE_NO_DISPONIBLE]
 la base parada y `/ready`	2	0	test_con_la_base_parada_no_se_amontonan_conexiones · test_ready_cambia_las_muertas_y_solo_se_queja_de_una_base_parada
 cada forma de usar el pool, 1	4	0	test_nada_espera_sin_plazo[conectar] · test_nada_espera_sin_plazo[en-lote] · test_nada_espera_sin_plazo[por-filas] · test_nada_espera_sin_plazo[sentencia]
 cada forma de usar el pool, 2	4	0	test_nada_espera_sin_plazo[cerrar] · test_nada_espera_sin_plazo[confirmar] · test_nada_espera_sin_plazo[deshacer] · test_nada_espera_sin_plazo[punto]

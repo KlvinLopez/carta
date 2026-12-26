@@ -530,3 +530,13 @@ async with async_session() as s:
 - **Lo que la ruta le pasa al servicio se prueba por la ruta**, con un valor que no sea el de fábrica (la zona `Pacific/Kiritimati`): las pruebas del servicio no ven que la ruta mande otra cosa.
 - **La CI corre en UTC:** un formateo de fecha que dependa de la zona del teléfono se prueba con `vi.stubEnv('TZ', 'America/Mexico_City')`, comprobando dentro de la prueba que la zona sí cambió.
 - **Lo que se deduce de un `estado` que otro proceso reescribe** (el paso previo a un rollback) se lee mejor de la marca que se queda (`pago_validado_en`), y se prueba corriendo el `.sql` de verdad.
+
+## Una conexión con la base que muere callada (T-4.94)
+
+- **Se mata con un cable, no con `pg_terminate_backend`:** esa función avisa, y lo que cuelga al servidor es que nadie avise. `cable_a(url)` (`tests/cable_pruebas.py`) da una URL que pasa por un intermediario: `matar()` deja mudas las conexiones de ahora y dice cuántas (compruébalo), `matar_al_ver()` la de una sentencia concreta, y `callar()` es la base parada, hasta `volver()`. El motor, con `motor_por(…)` y `PLAZOS_CORTOS` (`tests/motor_pruebas.py`), y `TOPE_S` alrededor de lo que no debe colgarse.
+- **Morir al preparar la sentencia y morir con ella corriendo son dos caminos.** Con sólo el primero, la mutación «la que venció vuelve al pool» seguía en verde. Prueba los dos, y también al confirmar, con la base que confirmó y con la que no se enteró.
+- **Pide los datos confirmados antes que el cable en la firma de la prueba.** Se deshacen en orden contrario: al revés, la limpieza espera una mesa que la conexión muerta todavía tiene tomada, y con el código de antes no termina nunca.
+- **Un plazo se mide con una parada de varias veces ese plazo y contando las conexiones del lado de la base.** Con 30 s casi todo se ve bien; con 120 s se ve si cada reintento deja otra colgada.
+- **Quien use la base de una forma nueva entra en las tablas de 02 §10.4:** `tests/unit/test_plazos_de_la_base.py` falla si falta. Vale para otro `connect` y para un `SET LOCAL …_timeout`.
+- **Un guion de medida crea su base con `base_desechable`** (`tests/bd_pruebas.py`). Uno interrumpido dejó filas en `carta_test` y dio 18 rojos falsos en otras pruebas.
+- **Lo que pide ser root va aparte** (`tests/red`, marcador `red`): no se salta, sale como `deselected`, y se corre con `uv run pytest -m red tests/red`.

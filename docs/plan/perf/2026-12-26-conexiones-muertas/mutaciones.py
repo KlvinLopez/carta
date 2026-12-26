@@ -33,6 +33,10 @@ PLANO = "docs/plan/02_Arquitectura_v1.md"
 POOL = "tests/integration/test_conexion_muerta.py"
 FONDO = "tests/integration/test_conexion_muerta_de_fondo.py"
 LISTA = "tests/unit/test_plazos_de_la_base.py"
+ALARMA = "tests/unit/test_alarma_de_la_conexion.py"
+RESPUESTAS = "tests/unit/test_errores_de_la_base.py"
+NADA = "tests/integration/test_nada_tras_confirmar.py"
+MIGRAR = "tests/integration/test_plazos_de_las_migraciones.py"
 
 Cambio = tuple[str, str, str]  # archivo, texto, por cuál
 Mutacion = tuple[str, list[Cambio], str, str]  # nombre, cambios, pruebas y, si no son todas, cuáles
@@ -41,7 +45,13 @@ ROTOS: list[Mutacion] = [
     # Las cinco del encargo.
     (
         "sin plazo: la alarma no suena",
-        [(CONEXION, "call_later(self._plazo, self._vencio)", "call_later(1e6, self._vencio)")],
+        [
+            (
+                CONEXION,
+                "self._loop.call_at(cuando, self._sono)",
+                "self._loop.call_at(1e9, self._sono)",
+            )
+        ],
         POOL,
         "guardada or mitad or ready",
     ),
@@ -93,8 +103,8 @@ ROTOS: list[Mutacion] = [
         [
             (
                 ERRORES,
-                "request, 503, codigo, mensaje",
-                'request, 409 if codigo == "BASE_NO_DISPONIBLE" else 503, codigo, mensaje',
+                'in ("GET", "HEAD") else 500',
+                'in ("GET", "HEAD") else 409',
             )
         ],
         POOL,
@@ -118,6 +128,12 @@ ROTOS: list[Mutacion] = [
         ],
         POOL,
         "confirmar",
+    ),
+    (
+        "muere al confirmar y sale 503, que el panel lee como «no se aplicó nada»",
+        [(ERRORES, 'in ("GET", "HEAD") else 500', 'in ("GET", "HEAD") else 503')],
+        POOL,
+        "confirmar or calla_con_la_mesa",
     ),
     (
         "la base no suelta la mesa de quien murió",
@@ -154,6 +170,80 @@ ROTOS: list[Mutacion] = [
         [(CONEXION, "_VUELTAS_DE_GRACIA = 10", "_VUELTAS_DE_GRACIA = 0")],
         POOL,
         "atascado",
+    ),
+    # Una alarma por conexión.
+    (
+        "un viaje corto espera la alarma de uno largo",
+        [(CONEXION, " or self._suena_en > viaje.vence_en", "")],
+        ALARMA,
+        "",
+    ),
+    (
+        "un `ROLLBACK` espera la alarma de la sentencia de antes",
+        [(CONEXION, " or self._suena_en > viaje.vence_en", "")],
+        POOL,
+        "alarma",
+    ),
+    (
+        "con la conexión en el pool, la alarma se repite",
+        [
+            (
+                CONEXION,
+                "            return  # nadie espera: el siguiente viaje la vuelve a poner\n",
+                "            return self._poner_alarma(self._loop.time() + 1)\n",
+            )
+        ],
+        ALARMA,
+        "en_el_pool",
+    ),
+    (
+        "la que ya sonó no se vuelve a poner",
+        [(CONEXION, "viaje, self._alarma = self._viaje, None\n", "viaje = self._viaje\n")],
+        ALARMA,
+        "",
+    ),
+    (
+        "al cerrar la conexión, la alarma se queda puesta",
+        [
+            (
+                CONEXION,
+                "            self._alarma.cancel()\n            self._alarma = None\n",
+                "            pass\n",
+            )
+        ],
+        POOL,
+        "alarma",
+    ),
+    (
+        "la alarma de un viaje corta el siguiente",
+        [(CONEXION, "if self._loop.time() < viaje.vence_en:", "if False:")],
+        ALARMA,
+        "",
+    ),
+    (
+        "las vueltas de gracia se cuentan desde que suena la alarma",
+        [
+            (
+                CONEXION,
+                "            self._poner_alarma(viaje.vence_en)\n        elif viaje.vueltas:",
+                "            viaje.vueltas -= 1\n            self._poner_alarma(viaje.vence_en)\n"
+                "        elif viaje.vueltas:",
+            )
+        ],
+        ALARMA,
+        "gracia",
+    ),
+    (
+        "quien usa una conexión ocupada le quita el plazo al primero",
+        [(CONEXION, "self._conexion._viaje = self._antes", "self._conexion._viaje = None")],
+        ALARMA,
+        "ocupada",
+    ),
+    (
+        "una transacción que calla demasiado no se anota",
+        [(CONEXION, "if callada > self._callar_de_mas and not", "if False and not")],
+        POOL,
+        "media_vez",
     ),
     (
         "pedir los avisos, sin plazo",
@@ -206,6 +296,45 @@ ROTOS: list[Mutacion] = [
         FONDO,
         "comando_previo",
     ),
+    (
+        "las migraciones, con el motor de la aplicación",
+        [
+            (
+                "migrations/env.py",
+                "    motor = create_async_engine(\n"
+                '        URL, poolclass=NullPool, connect_args={"timeout": CONEXION_TIMEOUT_SEGUNDOS}\n'
+                "    )\n",
+                "    from app.db.database import crear_motor\n\n"
+                "    motor = crear_motor(URL, pool=1, de_mas=0)\n",
+            )
+        ],
+        MIGRAR,
+        "",
+    ),
+    (
+        "la base corta a quien calla y el registro no dice por qué",
+        [(CONEXION, "self.add_termination_listener(ConexionConPlazo._se_cerro)", "pass")],
+        POOL,
+        "calla_con_la_mesa",
+    ),
+    (
+        "una sentencia cortada a los 10 s no llega a Sentry",
+        [(ERRORES, 'vencido en %s %s", *donde, exc_info=exc,', 'vencido en %s %s", *donde,')],
+        RESPUESTAS,
+        "",
+    ),
+    (
+        "el alta de una persona relee la base después de confirmar",
+        [
+            (
+                "app/services/personal.py",
+                "sesion.add(persona)\n    await _confirmar(sesion)\n",
+                "sesion.add(persona)\n    await _confirmar(sesion)\n    await sesion.refresh(persona)\n",
+            )
+        ],
+        NADA,
+        "",
+    ),
 ]
 
 # El código de `master`: el motor con su `connect_args` de antes, y los otros cuatro archivos enteros.
@@ -221,6 +350,8 @@ DE_ANTES: list[Mutacion] = [
     ("el pool: guardada y a mitad de una sentencia", SIN_PLAZO, POOL, "guardada or mitad"),
     ("el pool: al confirmar", SIN_PLAZO, POOL, "confirmar and not nada_espera"),
     ("la mesa tomada y lo que tarda", SIN_PLAZO, POOL, "suelta_el_candado or lo_corta_la_base"),
+    ("quien calla con la mesa tomada", SIN_PLAZO, POOL, "calla_con_la_mesa"),
+    ("qué se contesta a cada fallo de la base", SIN_PLAZO, RESPUESTAS, ""),
     ("la base parada y `/ready`", SIN_PLAZO, POOL, "amontonan or ready"),
     (
         "cada forma de usar el pool, 1",
@@ -287,7 +418,10 @@ def main() -> int:
     if bloque not in ("antes", "rotos"):
         raise SystemExit(__doc__)
     antes = bloque == "antes"
-    sanas: list[Mutacion] = [("(sin romper nada)", [], archivo, "") for archivo in (FONDO, LISTA)]
+    sanas: list[Mutacion] = [
+        ("(sin romper nada)", [], archivo, "")
+        for archivo in (POOL, ALARMA, FONDO, LISTA, RESPUESTAS, MIGRAR, NADA)
+    ]
     lista = DE_ANTES if antes else [*sanas, *ROTOS]
     with ThreadPoolExecutor(A_LA_VEZ_ANTES if antes else A_LA_VEZ) as hilos:
         renglones = list(hilos.map(_correr, range(len(lista)), lista, [antes] * len(lista)))

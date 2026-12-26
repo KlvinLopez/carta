@@ -1,6 +1,6 @@
 """`app.core.errores.manejar_base` (T-4.4) atiende todo `DBAPIError` que llega a la ruta: el plazo
-de un candado (55P03) y el de una sentencia (57014) son 503 `SERVICIO_OCUPADO`, la conexión perdida es 503
-`BASE_NO_DISPONIBLE` (T-4.94) y **cualquier otro** es un 500 `ERROR_INTERNO` con la envoltura única. Como
+de un candado (55P03) y el de una sentencia (57014) son 503 `SERVICIO_OCUPADO`, la conexión perdida es
+`BASE_NO_DISPONIBLE` (T-4.94; 503 en una lectura y 500 en una escritura) y **cualquier otro** es un 500 `ERROR_INTERNO` con la envoltura única. Como
 ya no suben a `ServerErrorMiddleware` se comprueba aquí que siguen siendo **un** evento de Sentry, menos la
 espera de un candado (revisión de la maestra, M6). El SDK corre de verdad con el transporte en memoria de
 `tests/unit/test_observabilidad.py`.
@@ -31,7 +31,11 @@ def _app(sqlstate: str | None) -> TestClient:
     app = FastAPI()
     registrar_manejadores(app)
 
-    @app.get("/con-la-base")
+    @app.api_route(
+        "/con-la-base",
+        methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
+        include_in_schema=False,
+    )
     async def con_la_base() -> dict[str, Any]:
         raise DBAPIError("SELECT 1", None, _ErrorDelDriver(sqlstate))
 
@@ -68,6 +72,17 @@ def test_un_error_de_la_base_que_no_es_un_candado_es_un_evento(
     [evento] = enviados(sentry)
     assert evento["exception"]["values"][-1]["type"] == "DBAPIError"
     assert evento["tags"]["request_id"] == respuesta.headers["X-Request-ID"]
+
+
+@pytest.mark.ac("AC-40.5")
+@pytest.mark.parametrize("metodo", ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
+def test_sin_la_base_solo_una_lectura_invita_a_repetirla(metodo: str) -> None:
+    """De una escritura no se sabe si se hizo. El panel lee todo 503 como «no se aplicó nada»
+    (`frontend/src/admin/gestion/mensajes.ts`), también una pestaña abierta con el JavaScript de antes."""
+    respuesta = _app("08006").request(metodo, "/con-la-base")
+    lectura = metodo in ("GET", "HEAD")
+    assert respuesta.status_code == (503 if lectura else 500)
+    assert respuesta.headers.get("retry-after") == ("2" if lectura else None)
 
 
 def test_el_plazo_de_un_candado_es_503_y_no_es_un_evento(

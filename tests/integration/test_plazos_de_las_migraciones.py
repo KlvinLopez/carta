@@ -31,11 +31,15 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.execute("CREATE TABLE plazos_vistos AS SELECT name, setting::int AS ms FROM pg_settings")
+    op.execute(
+        "CREATE TABLE plazos_vistos AS SELECT name, setting::int AS ms FROM pg_settings"
+        " WHERE name IN ('statement_timeout', 'idle_session_timeout',"
+        " 'idle_in_transaction_session_timeout')"
+    )
 
 
 def downgrade() -> None: ...
-'''.replace("FROM pg_settings", "FROM pg_settings WHERE name LIKE '%\\\\_timeout' AND unit = 'ms'")
+'''
 
 
 async def test_una_migracion_no_lleva_los_plazos_de_la_aplicacion(tmp_path: Path) -> None:

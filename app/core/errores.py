@@ -312,23 +312,26 @@ def se_perdio_la_base(error: DBAPIError) -> bool:
 
 
 async def manejar_base(request: Request, exc: Exception) -> JSONResponse:
-    """`DBAPIError` que llegó hasta aquí (no `IntegrityError`, que tiene el suyo). Dos son 503 con
-    `Retry-After`, y no dicen lo mismo:
+    """`DBAPIError` que llegó hasta aquí (no `IntegrityError`, que tiene el suyo). Dos tienen su código, y
+    no dicen lo mismo:
 
-    - `SERVICIO_OCUPADO`: la base cortó la espera de un candado o una sentencia y deshizo. **No se
-      hizo**, y hay pantallas que lo leen así (`frontend/src/admin/armazon/bajas.ts`).
-    - `BASE_NO_DISPONIBLE` (T-4.94): se perdió la conexión. No se sabe si se hizo; el teléfono repite
-      con su `Idempotency-Key`.
+    - `SERVICIO_OCUPADO`, 503: la base cortó la espera de un candado o una sentencia, y deshizo la
+      transacción. La baja de un restaurante lo lee como «no se hizo» (`frontend/src/admin/armazon/bajas.ts`):
+      una ruta que use la base **después** de confirmar no puede leerse así.
+    - `BASE_NO_DISPONIBLE` (T-4.94): se perdió la conexión. Una lectura es un 503 y se puede repetir. **De una
+      escritura no se sabe si se hizo:** es un 500, porque el panel lee todo 503 como «no se aplicó nada»
+      (`noSeAplico`, `PantallaCorreo`), y va sin `Retry-After`, que invita a repetirla sola.
 
     La conexión perdida y la sentencia cortada llevan la traza al log, como un 500: es lo que ve Sentry.
     Lo demás es un 500, como cualquier excepción no controlada."""
     assert isinstance(exc, DBAPIError)
     donde = (request.method, ruta_para_log(request.url.path))
-    codigo, mensaje = "SERVICIO_OCUPADO", MENSAJE_MUCHA_GENTE
-    extra = {"request_id": request_id_de(request), "http": 503}
+    http, codigo, mensaje = 503, "SERVICIO_OCUPADO", MENSAJE_MUCHA_GENTE
+    extra = {"request_id": request_id_de(request), "http": http}
     if se_perdio_la_base(exc):
+        http = 503 if request.method in ("GET", "HEAD") else 500
         codigo, mensaje = "BASE_NO_DISPONIBLE", MENSAJE_SIN_BASE
-        extra["codigo"] = codigo
+        extra |= {"codigo": codigo, "http": http}
         log.error("sin conexión con la base en %s %s", *donde, exc_info=exc, extra=extra)
     elif sqlstate_de(exc) == PLAZO_DE_CANDADO:
         mensaje = MENSAJE_OCUPADO
@@ -340,9 +343,8 @@ async def manejar_base(request: Request, exc: Exception) -> JSONResponse:
         log.error("plazo de sentencia vencido en %s %s", *donde, exc_info=exc, extra=extra)
     else:
         return await manejar_no_controlada(request, exc)
-    return _respuesta(
-        request, 503, codigo, mensaje, headers={"Retry-After": str(RETRY_AFTER_OCUPADO_S)}
-    )
+    repetir = {"Retry-After": str(RETRY_AFTER_OCUPADO_S)} if http == 503 else None
+    return _respuesta(request, http, codigo, mensaje, headers=repetir)
 
 
 async def manejar_pool_lleno(request: Request, exc: Exception) -> JSONResponse:
