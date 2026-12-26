@@ -3,9 +3,11 @@
  * Deslizar una hoja abierta en el iPhone (T-4.100): ¿el dedo mueve la hoja o la página de atrás?
  *
  * `PASOS=carta`: «Mi orden» y la cuenta, de Carta. El dedo empieza en cada parte de la hoja, recién abierta, y se mide cuánto
- * se movió cada cosa. `PASOS=teclado`: sólo escribir una nota, guardar el teclado y cerrar. `PASOS=paginas`: el control, dos páginas que no son de Carta con una hoja igual, una con el fondo suelto y
- * otra con el fondo quieto. Con los mismos gestos, en la primera lo de atrás se tiene que mover y en la segunda no: así se sabe
- * que el guion distingue.
+ * se movió cada cosa. `PASOS=teclado`: sólo escribir una nota, guardar el teclado y cerrar. `PASOS=resto`: lo que va después
+ * de los sitios (una hoja que cabe entera, la nota que no cabe y ampliar).
+ * `PASOS=paginas`: el control, dos páginas que no son de Carta con una hoja igual, una con el fondo suelto y otra con el
+ * fondo quieto. Con los mismos gestos, en la primera lo de atrás se tiene que mover y en la segunda no: así se sabe que el
+ * guion distingue.
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -145,32 +147,8 @@ async function elTecladoYCerrar(orden) {
   comprobar('tras escribir una nota y cerrar la hoja, el menú sigue donde estaba', vueltas.every((v) => v.alCerrar === ARRIBA), `${cuenta(vueltas, (v) => v.alCerrar === ARRIBA)} (quedó en ${vueltas.map((v) => v.alCerrar).join(', ')} y estaba en ${ARRIBA})`);
 }
 
-async function enCarta() {
-  const mesero = await comun.PersonalDeGuion.entrar(servidor);
-  const mesa = servidor.mesas()[0];
-  await paso('escanear la mesa', () => escanear(telefono, `${frente.carta}/m/${mesa.codigo}`, mesa.numero));
-  await paso('unirse con el QR que enseña el mesero', async () => unirseConElQr(telefono, `${frente.carta}${(await mesero.darEntrada(mesa.numero)).rutaLlave}`));
-  await paso('agregar un platillo', async () => {
-    await telefono.tocar({ boton: `Ver ${PLATILLO}` });
-    await telefono.tocar({ empieza: 'Agregar a mi orden' });
-    await telefono.textoEnLaPagina('Agregado a tu orden');
-    await telefono.tocar({ boton: 'Volver al menú' });
-  });
-  const cerrarla = (etiqueta) => async () => {
-    await telefono.tocarBarra(`type == "XCUIElementTypeButton" AND label == "${etiqueta}"`);
-    await esperar(900);
-  };
-  const orden = {
-    referencia: { boton: 'Cerrar mi orden' },
-    abrir: async () => {
-      await telefono.mirar(() => window.scrollTo(0, 300)); // `ARRIBA`: a medio camino, lo de atrás puede irse para los dos lados
-      await telefono.tocar({ empieza: 'Mi orden' });
-      await telefono.buscar({ boton: 'Cerrar mi orden' });
-      await esperar(1200);
-    },
-    cerrar: cerrarla('Cerrar mi orden'),
-  };
-  if (PASOS.includes('teclado')) return elTecladoYCerrar(orden);
+/** Dónde empieza el dedo, en «Mi orden» y en la cuenta. */
+async function losSitios(orden, cerrarla) {
   decir('▶ «Mi orden», con el dedo hacia arriba');
   await caso('el asa', { ...orden, desde: (m) => m.dialogo.top + 12 });
   await caso('el encabezado', { ...orden, desde: (m) => medio(m.cerrar) });
@@ -230,12 +208,43 @@ async function enCarta() {
   await caso('la cuenta, su lista', { ...laCuenta, desde: (m) => medio(m.contenido) });
   await caso('la cuenta, su encabezado', { ...laCuenta, desde: (m) => medio(m.cerrar) });
   await caso('la cuenta, el espacio de abajo', { ...laCuenta, desde: (m) => m.contenido.bottom + 14 });
+}
+
+async function enCarta() {
+  const mesero = await comun.PersonalDeGuion.entrar(servidor);
+  const mesa = servidor.mesas()[0];
+  await paso('escanear la mesa', () => escanear(telefono, `${frente.carta}/m/${mesa.codigo}`, mesa.numero));
+  await paso('unirse con el QR que enseña el mesero', async () => unirseConElQr(telefono, `${frente.carta}${(await mesero.darEntrada(mesa.numero)).rutaLlave}`));
+  await paso('agregar un platillo', async () => {
+    await telefono.tocar({ boton: `Ver ${PLATILLO}` });
+    await telefono.tocar({ empieza: 'Agregar a mi orden' });
+    await telefono.textoEnLaPagina('Agregado a tu orden');
+    await telefono.tocar({ boton: 'Volver al menú' });
+  });
+  const cerrarla = (etiqueta) => async () => {
+    await telefono.tocarBarra(`type == "XCUIElementTypeButton" AND label == "${etiqueta}"`);
+    await esperar(900);
+  };
+  const orden = {
+    referencia: { boton: 'Cerrar mi orden' },
+    abrir: async () => {
+      await telefono.mirar(() => window.scrollTo(0, 300)); // `ARRIBA`: a medio camino, lo de atrás puede irse para los dos lados
+      await telefono.tocar({ empieza: 'Mi orden' });
+      await telefono.buscar({ boton: 'Cerrar mi orden' });
+      await esperar(1200);
+    },
+    cerrar: cerrarla('Cerrar mi orden'),
+  };
+  if (PASOS.includes('teclado')) return elTecladoYCerrar(orden);
+  if (!PASOS.includes('resto')) await losSitios(orden, cerrarla);
   const corta = {
     referencia: { boton: 'Cerrar' },
     abrir: async () => {
       await orden.abrir();
+      await enElFinal(); // cortado al fondo de la hoja, el centro del botón cae en su orilla y el toque no le llega
+      await esperar(500);
       await telefono.tocar({ boton: 'Agregar a alguien' });
-      await telefono.textoEnLaPagina('Agregar a alguien');
+      await telefono.buscar({ boton: 'Cerrar' });
       await esperar(1500);
     },
     cerrar: cerrarla('Cerrar'),
@@ -297,7 +306,7 @@ async function enPaginas() {
 
 try {
   telefono = await paso('el navegador abierto', () => abrirTelefono(frente));
-  if (PASOS.includes('carta') || PASOS.includes('teclado')) await enCarta();
+  if (!PASOS.includes('paginas')) await enCarta();
   if (PASOS.includes('paginas')) await enPaginas();
 } catch (error) {
   comprobar('el guion llegó al final', false, error.message);

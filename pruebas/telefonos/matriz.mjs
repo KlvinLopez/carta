@@ -34,6 +34,7 @@ export const TRABAJOS = {
   'ios-hoja-cierra-quieta-18': { que: 'escribir una nota y cerrar la hoja: dónde queda el menú, con el arreglo de T-4.107, en iOS 18', aparte: '1', guion: 'hoja', pasos: 'teclado', rama: EL_FONDO_QUIETO, ...IOS_18 },
   'ios-hoja-cierra': { que: 'escribir una nota y cerrar la hoja: dónde queda el menú', aparte: '1', guion: 'hoja', pasos: 'teclado', ...IOS_26 },
   'ios-hoja-cierra-quieta': { que: 'escribir una nota y cerrar la hoja: dónde queda el menú, con el arreglo de T-4.107', aparte: '1', guion: 'hoja', pasos: 'teclado', rama: EL_FONDO_QUIETO, ...IOS_26 },
+  'ios-hoja-resto': { que: 'una hoja corta, la nota que no cabe y ampliar, con el arreglo de T-4.107', aparte: '1', guion: 'hoja', pasos: 'resto', rama: EL_FONDO_QUIETO, ...IOS_26 },
   'ios-teclado-quieta': { que: 'el teclado y las seis cifras, con el arreglo de T-4.107', aparte: '1', guion: 'teclado', rama: EL_FONDO_QUIETO, ...IOS_26 },
   'ios-teclado-quieta-18': { que: 'el teclado y las seis cifras, con el arreglo de T-4.107, en iOS 18', aparte: '1', guion: 'teclado', rama: EL_FONDO_QUIETO, ...IOS_18 },
   'ios-personal': { que: 'el ícono del personal y «Usar este teléfono»', guion: 'iphone-personal', ...IOS_26 },
