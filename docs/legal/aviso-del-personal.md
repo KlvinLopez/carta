@@ -6,13 +6,15 @@ Versión 1. Última actualización: [FECHA DE PUBLICACIÓN].
 
 **Tus datos en este aparato**
 
-[NOMBRE DEL RESTAURANTE], con domicilio en [DOMICILIO DEL RESTAURANTE], es responsable de tus datos. Carta los guarda por su cuenta.
+[NOMBRE DEL RESTAURANTE], con domicilio en [DOMICILIO DEL RESTAURANTE], es responsable de tus datos. Carta los guarda por encargo del restaurante.
 
 **Qué se usa:** el nombre que escribió tu restaurante, tu puesto, tu PIN (convertido en otra clave, nunca tal cual), cuándo entras y qué haces en cada mesa, con su hora.
 
-**Para qué:** para que entres, para atender las mesas y para aclarar después quién atendió, cobró o cambió algo. Todo es necesario para el servicio.
+**Para qué:** para que entres, para atender las mesas y para aclarar después quién atendió, cobró o cambió algo. Todo es necesario para tu trabajo ahí, así que no requiere tu consentimiento.
 
 **Quién lo ve:** tus compañeros y el dueño. El comensal puede ver tu nombre si cierras su cuenta, validas su pago o cancelas algo que pidió.
+
+**Puedes limitar su uso:** pide a tu restaurante que tu nombre sea un apodo.
 
 Aviso completo y tus derechos: está en esta misma pantalla, en «Aviso de privacidad».
 
@@ -20,7 +22,7 @@ Aviso completo y tus derechos: está en esta misma pantalla, en «Aviso de priva
 
 ### 1. Quién es responsable
 
-[NOMBRE DEL RESTAURANTE], con domicilio en [DOMICILIO DEL RESTAURANTE], decide a quién da de alta y con qué nombre, y es responsable de tus datos. [NOMBRE DEL RESPONSABLE], con domicilio en [DOMICILIO], opera Carta y los guarda por cuenta del restaurante, siguiendo sus instrucciones.
+[NOMBRE DEL RESTAURANTE], con domicilio en [DOMICILIO DEL RESTAURANTE], decide a quién da de alta y con qué nombre, y es responsable de tus datos. [NOMBRE DEL RESPONSABLE], con domicilio en [DOMICILIO], opera Carta y los guarda por encargo del restaurante, siguiendo sus instrucciones.
 
 ### 2. Qué datos se usan
 
@@ -35,7 +37,9 @@ No se usa tu ubicación, tu correo, tu teléfono ni ningún dato sensible, y Car
 
 ### 3. Para qué
 
-Para que entres con tu PIN, para que el restaurante atienda sus mesas, para avisar de una comanda sin atender, para saber quién hizo qué si hay que aclarar una cuenta o una propina, y para cuidar que nadie entre sin permiso. Todo es necesario para el servicio; no hay ningún otro uso.
+Para que entres con tu PIN, para que el restaurante atienda sus mesas, para avisar de una comanda sin atender, para saber quién hizo qué si hay que aclarar una cuenta o una propina, y para cuidar que nadie entre sin permiso. Todo es necesario para tu trabajo en el restaurante, así que no requiere tu consentimiento.
+
+Con lo que pasa en las mesas, Carta hace cuentas sin nombres, como cuántas comandas hubo y cuánto tardaron en atenderse. No dicen qué hizo cada persona. No hay ningún otro uso.
 
 ### 4. Las propinas
 
@@ -51,17 +55,17 @@ A nadie más, salvo que una ley obligue a entregarlos a una autoridad.
 
 ### 6. Cuánto se guardan
 
-Tu nombre y tu puesto se guardan aunque te den de baja: ya no puedes entrar, pero tu nombre se queda en lo que hiciste. También se guardan si el restaurante deja Carta, por si vuelve. Cuando ya no trabajes ahí puedes pedir que se quiten. Lo que hiciste en cada mesa se guarda con la mesa, con un límite de 24 meses. Carta empezó a funcionar en noviembre de 2026, así que ningún registro ha llegado todavía a ese límite.
+Tu nombre y tu puesto se guardan aunque te den de baja: ya no puedes entrar, pero tu nombre se queda en lo que hiciste. Si el restaurante deja Carta, se guardan sin usarse, por si vuelve, y como máximo 24 meses. Cuando ya no trabajes ahí puedes pedir que se quiten. Lo que hiciste en cada mesa se guarda con la mesa, con un límite de 24 meses. Carta empezó a funcionar en noviembre de 2026, así que ningún registro ha llegado todavía a ese límite.
 
 ### 7. Qué puedes pedir
 
 Puedes pedir ver tus datos, corregirlos, que se quiten o que se dejen de usar. También puedes retirar tu consentimiento. Es gratis.
 
-Pídelo al restaurante, en persona con el dueño o en [CORREO DEL RESTAURANTE]. Ahí te conocen, así que no hace falta que mandes tu identificación. Si lo pides por otra persona, lleva una carta poder firmada por ella ante dos testigos. Si escribes a hola@carta.cooking, le pasamos tu solicitud al restaurante y te avisamos.
+Pídelo al restaurante, en persona con el dueño o en [CORREO DEL RESTAURANTE]. Ahí te conocen, así que no hace falta que mandes tu identificación. Si lo pides por otra persona, lleva tu identificación y una carta poder firmada por ella ante dos testigos. Si escribes a hola@carta.cooking, le pasamos tu solicitud al restaurante y te avisamos.
 
 El restaurante te contesta en 20 días hábiles como máximo y, si procede, lo hace dentro de los 15 siguientes. Si falta algo, te lo pide una vez dentro de 5 días hábiles y tienes 10 para contestar. Si el caso lo justifica, cada plazo se puede alargar una sola vez, por el mismo tiempo. Te contesta por el mismo medio por el que lo pediste.
 
-Mientras trabajas ahí, tu nombre hace falta para que entres. Puedes pedir que sea un apodo.
+Mientras trabajas ahí, tu nombre hace falta para que entres. Para limitar su uso, puedes pedir que sea un apodo.
 
 Si no quedas conforme, o si no te contestan, puedes presentar una solicitud de protección de derechos ante la Secretaría Anticorrupción y Buen Gobierno, dentro de los 15 días hábiles siguientes a la respuesta o desde que se cumple el plazo para contestarte.
 

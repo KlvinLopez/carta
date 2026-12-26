@@ -9,7 +9,7 @@ Se firma en [LUGAR DE FIRMA] el [FECHA DE FIRMA].
 
 ## 1. Qué es
 
-El restaurante prueba Carta en su operación real para saber si le sirve, y Carta aprende qué mejorar. Valen los [términos del servicio](../legal/terminos.md) y sus anexos, que el restaurante recibió y leyó. Si este acuerdo dice algo distinto, vale este acuerdo.
+El restaurante prueba Carta en su operación real para saber si le sirve, y Carta aprende qué mejorar. Valen los [términos del servicio](../legal/terminos.md) y sus anexos, que el restaurante recibió y leyó junto con el [aviso de privacidad](../legal/aviso-de-privacidad.md) de Carta. Si este acuerdo dice algo distinto, vale este acuerdo.
 
 ## 2. Cuánto dura y cuánto cuesta
 
@@ -36,14 +36,14 @@ El restaurante prueba Carta en su operación real para saber si le sirve, y Cart
 
 ## 5. Qué mide Carta
 
-Carta cuenta mesas, comensales, comandas, el tiempo entre que llega una comanda y se atiende, y cuánto se usa el menú. Le sirve para el resumen de cada semana y para mejorar.
+Carta cuenta mesas, comensales, comandas, el tiempo entre que llega una comanda y se atiende, y cuánto se usa el menú. Le sirve para el resumen de cada semana y para mejorar. Son números sin nombres: no dicen qué pidió ni qué hizo cada persona.
 
 Los números del restaurante son del restaurante. Carta no los publica ni los comparte con su nombre. Tampoco publica cifras del piloto mientras haya un solo restaurante, porque se sabría de quién son, salvo que él lo autorice por escrito.
 
 ## 6. Datos personales
 
 1. Cada parte cumple lo que dicen la sección 7 y el Anexo 1 de los términos.
-2. De los comensales, Carta es responsable de lo que guarda, y el restaurante lo usa sólo para atender y cobrar. Del personal, el responsable es el restaurante y Carta guarda los datos por su cuenta.
+2. De los comensales, Carta es responsable de lo que guarda, y el restaurante lo usa sólo para atender y cobrar, como dice el aviso de privacidad. Del personal, el responsable es el restaurante, y Carta guarda los datos por encargo suyo.
 3. Si una falla de seguridad toca datos de comensales o de personal, Carta avisa en cuanto la confirme y a más tardar en 72 horas.
 
 ## 7. Confidencialidad

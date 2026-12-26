@@ -18,10 +18,10 @@ Si de verdad no alcanza el tiempo, avisa antes de que se cumpla el plazo, di por
 
 ## Quién escribe
 
-- **Alguien que comió en un restaurante.** Da por buena su identidad si coinciden el restaurante, el día, la hora aproximada, la mesa, el apodo y dos cosas que pidió. Si algo no coincide, pregunta. Si no lo encuentras, contesta el mensaje E. **Nunca pidas una identificación.** Si te la mandan, bórrala y dilo.
+- **Alguien que comió en un restaurante.** Da por buena su identidad si coinciden el restaurante, el día, la hora aproximada, la mesa, el apodo y dos cosas que pidió. Si algo no coincide, pregunta. Si no lo encuentras, contesta el mensaje E. **No le pidas una identificación.** Si te la manda, bórrala y dilo.
 - **El dueño o gerente.** Tiene que escribir desde el correo con que entra al panel. Compáralo en Firebase.
 - **Una persona del personal.** No decides tú: el responsable es su restaurante. Pásale la solicitud al dueño, avísale a la persona y ayuda a cumplirla.
-- **Alguien en nombre de otra persona.** Pide la carta poder firmada ante dos testigos, o el documento que muestre que es madre, padre o tutor. Bórralo cuando cierres el asunto.
+- **Alguien en nombre de otra persona.** Es el único caso con identificación: la de quien escribe, y además la carta poder firmada ante dos testigos o el documento que muestre que es madre, padre o tutor. Lo de la persona representada se comprueba como arriba. Borra los papeles cuando cierres el asunto.
 
 ## Qué se hace según lo que pide
 
@@ -34,7 +34,7 @@ Si de verdad no alcanza el tiempo, avisa antes de que se cumpla el plazo, di por
 
 **No** se quitan datos si la mesa sigue abierta o la cuenta sin pagar, si hay un juicio o una autoridad los pidió, o si afectan a otra persona. En ese caso di la razón.
 
-Lo que quites sigue hasta 30 días en las copias de seguridad. Si en ese tiempo hay que restaurar una, vuelve a quitarlo: por eso anotas la fecha y qué quitaste.
+Lo que quites queda **bloqueado** hasta 30 días: sólo está en las copias de seguridad y nadie lo usa. La ley pide decírselo a la persona en la respuesta (mensaje C). Si en ese tiempo hay que restaurar una, vuelve a quitarlo: por eso anotas la fecha y qué quitaste.
 
 ## Mensajes
 
@@ -44,11 +44,11 @@ Lo que quites sigue hasta 30 días en las copias de seguridad. Si en ese tiempo 
 
 **B. Falta algo**
 
-> Hola. Para encontrar tus datos necesitamos [qué falta]. Tienes 10 días hábiles para contestar, hasta el [fecha]. Si no te es posible, cerramos esta solicitud y puedes hacer otra cuando quieras. No nos mandes tu identificación.
+> Hola. Para encontrar tus datos necesitamos [qué falta]. Tienes 10 días hábiles para contestar, hasta el [fecha]. Si no te es posible, cerramos esta solicitud y puedes hacer otra cuando quieras. No nos mandes tu identificación, salvo que escribas por otra persona.
 
 **C. Sí procede**
 
-> Hola. Encontramos tus datos. Vamos a [qué se hace] a más tardar el [fecha + 15 días hábiles]. Se conserva [qué], porque [razón], hasta [cuándo]. Lo que quitemos puede seguir hasta 30 días en las copias de seguridad cifradas. Si no estás de acuerdo, puedes acudir a la Secretaría Anticorrupción y Buen Gobierno en los 15 días hábiles siguientes.
+> Hola. Encontramos tus datos. Vamos a [qué se hace] a más tardar el [fecha + 15 días hábiles]. Se conserva [qué], porque [razón], hasta [cuándo]. Lo que quitemos queda bloqueado en las copias de seguridad cifradas, sin que nadie lo use, hasta el [fecha + 30 días naturales], y después se borra. Si no estás de acuerdo, puedes acudir a la Secretaría Anticorrupción y Buen Gobierno en los 15 días hábiles siguientes.
 
 **D. No procede, o sólo una parte**
 

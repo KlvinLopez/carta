@@ -13,13 +13,13 @@ Es la herramienta con la que el restaurante donde estás te enseña su menú y r
 1. Escanea el QR de tu mesa para ver el menú.
 2. Para pedir, únete a la mesa. Si te pide un código, te lo enseña tu mesero o alguien que ya está en ella. Pon un apodo, si quieres.
 3. Arma tu pedido y confírmalo. La primera ronda le llega al personal cuando todos en la mesa confirman, o cuando tu mesero la manda. Las siguientes, cuando confirman quienes pidieron algo más. Hasta entonces puedes cambiarla.
-4. Lo que ya se mandó es un pedido en firme. Si te equivocaste, díselo a tu mesero.
+4. Lo que ya se mandó le llegó al personal y no se puede cambiar desde tu teléfono. Si te equivocaste, díselo a tu mesero.
 
 ## La cuenta y la propina
 
 - Pagas directo al restaurante. Carta no cobra ni guarda datos de tu tarjeta.
 - «Ya pagué» le avisa a tu mesero. No es un pago ni un comprobante.
-- La cuenta que ves en Carta te ayuda a saber cuánto te toca. La que vale es la que te da el restaurante; si no coincide con los precios del menú, acláralo ahí. La factura también la da el restaurante.
+- El restaurante debe respetar los precios del menú. La cuenta que ves en Carta te ayuda a saber cuánto te toca; si la que te da el restaurante no coincide, acláralo ahí. La factura también la da el restaurante.
 - La propina es voluntaria y tú decides cuánto. Carta sólo la suma.
 
 ## Alergias
@@ -28,11 +28,11 @@ Los alérgenos los declara el restaurante y pueden faltar o estar mal. Los filtr
 
 ## Lo que te pedimos
 
-- Usa un apodo respetuoso.
-- Únete sólo a la mesa donde estás.
+- Usa un apodo respetuoso y únete sólo a la mesa donde estás.
+- Si eres menor de edad, no pidas alcohol: el personal no te lo puede servir.
 - No escribas en las notas datos de salud ni de otras personas: las leen tu mesa y el personal.
 
-El personal puede sacar de la mesa a quien no esté en ella. También la mesa: si dos personas que llegaron antes avisan que no conocen a alguien, sale. Si ya le mandó algo a la cocina o cerró su cuenta, lo decide el personal.
+El personal puede sacar de la mesa a quien no esté en ella. También sale quien dos personas que llegaron antes digan no conocer, salvo que ya haya mandado algo a la cocina o cerrado su cuenta: ahí decide el personal.
 
 ## Si algo falla
 

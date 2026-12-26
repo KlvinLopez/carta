@@ -75,6 +75,7 @@ def test_las_copias_de_seguridad_duran_lo_que_dicen_los_textos() -> None:
     dias = re.search(r'RESPALDO_DIAS="\$\{RESPALDO_DIAS:-(\d+)\}"', guion)
     assert dias
     assert f"hasta {dias[1]} días en las copias de seguridad" in AVISO
+    assert f"hasta el [fecha + {dias[1]} días naturales]" in leer("como-contestar-una-solicitud.md")
     assert f"copias de seguridad duran hasta {dias[1]} días" in TERMINOS
 
 

@@ -27,17 +27,19 @@ No te pedimos datos sensibles, como los de salud o de religión. Los filtros de 
 
 ### Para qué los usamos
 
-Para darte el servicio, y sin esto no funciona:
+Para darte el servicio que pides. Es necesario, así que no requiere tu consentimiento:
 
 - que tu mesa arme su pedido y el restaurante lo reciba, lo prepare y lo sirva;
 - llevar la cuenta de cada quien y anotar la propina que declaras;
 - aclarar un pedido o una cuenta si hay una duda;
 - cuidar que nadie abuse del servicio y arreglarlo cuando falla.
 
-Aparte, y no es necesario para atenderte:
+Aparte, para dos cosas que no son necesarias y que sí requieren tu consentimiento. Lo das al unirte a una mesa después de ver el aviso corto:
 
-- contar cuánto se usa el menú, para mejorarlo. Si no quieres que lo hagamos, escribe a hola@carta.cooking como dice la sección 8 y borramos ese conteo. No cambia nada de tu servicio. Si sólo miras el menú y nunca te unes a la mesa, no contamos nada;
-- contar cuántas personas entran a las mesas desde la red del restaurante. Guardamos sólo el número del día, sin saber quiénes fueron.
+- contar cuánto se usa el menú, para mejorarlo;
+- contar cuántas personas entran a las mesas desde la red del restaurante, para saber si esa red ayuda a cuidar la entrada. Guardamos sólo el número del día, sin nada que diga quiénes fueron.
+
+Si no quieres, escribe a hola@carta.cooking como dice la sección 8 y borramos tu conteo de uso. Del otro no guardamos nada tuyo que borrar. No cambia nada de tu servicio. Si sólo miras el menú y nunca te unes a la mesa, no contamos nada.
 
 No usamos tus datos para publicidad, no los vendemos y no hacemos perfiles de nadie.
 
@@ -62,7 +64,7 @@ Lo de tu mesa se guarda para poder aclarar una cuenta. Nos pusimos un límite de
 
 ### Para qué los usamos
 
-Para que entres a tu panel, para operar tu restaurante en Carta, para avisarte de una comanda sin atender, para cuidar tu cuenta, para dar ayuda y para cumplir los [términos del servicio](terminos.md). Todo es necesario para darte el servicio. No hay ningún otro uso.
+Para que entres a tu panel, para operar tu restaurante en Carta, para avisarte de una comanda sin atender, para cuidar tu cuenta, para dar ayuda y para cumplir los [términos del servicio](terminos.md). Todo es necesario para darte el servicio, así que no requiere tu consentimiento. No hay ningún otro uso.
 
 ### Quién los ve
 
@@ -79,7 +81,12 @@ Dar de baja tu restaurante lo apaga y no borra tus datos: quedan guardados, sin 
 
 ## 4. Si nos escribes
 
-Si escribes a hola@carta.cooking usamos tu correo, tu nombre si lo pones y lo que nos cuentes, sólo para contestarte. Tu mensaje queda en el buzón de quien opera Carta. Guardamos la conversación hasta 12 meses después de cerrar el asunto, por si hay que aclarar algo.
+Si escribes a hola@carta.cooking usamos tu correo, tu nombre si lo pones y lo que nos cuentes, sólo para contestarte y atender tu asunto. Tu mensaje queda en el buzón de quien opera Carta. Guardamos la conversación hasta 12 meses después de cerrar el asunto, por si hay que aclarar algo.
+
+Hay dos casos en que se lo pasamos a alguien más:
+
+- **Si trabajas en un restaurante** y nos pides algo sobre tus datos, le pasamos tu solicitud a él, que es el responsable.
+- **Si reclamas una foto o un texto como tuyo,** le avisamos al restaurante que lo subió. Si él contesta, te mandamos una copia de su respuesta, con los datos que ponga en ella.
 
 ## 5. Quién trabaja para nosotros
 
@@ -99,7 +106,7 @@ Si activas avisos en un teléfono, el servicio de avisos de tu navegador (de Goo
 
 Si comes en un restaurante, le damos a ese restaurante los datos de la sección 2 para que te atienda y te cobre. La ley no pide tu consentimiento para eso, porque es lo que hace posible el servicio que pediste.
 
-A nadie más. Sólo se los entregaríamos a una autoridad si una ley nos obliga.
+Fuera de eso y de los dos casos de la sección 4, a nadie más. Sólo se los entregaríamos a una autoridad si una ley nos obliga.
 
 ## 7. Cookies y lo que queda en tu teléfono
 
@@ -119,11 +126,11 @@ Además, tu teléfono guarda tu lugar en la mesa, tus filtros, tu propina prefer
 
 Puedes pedirnos ver los datos tuyos que tenemos, corregirlos, que los quitemos o que dejemos de usarlos para algo. También puedes retirar tu consentimiento. Es gratis.
 
-**Cómo.** Escribe a hola@carta.cooking y dinos qué quieres. No nos mandes tu identificación oficial: no la necesitamos.
+**Cómo.** Escribe a hola@carta.cooking y dinos qué quieres. No nos mandes tu identificación oficial: sólo la necesitamos si lo pides por otra persona.
 
 - **Si comiste en un restaurante,** dinos cuál, el día, la hora aproximada, el número de tu mesa, tu apodo y dos cosas que hayas pedido. Como no sabemos quién eres, eso es lo que nos permite encontrar lo tuyo.
 - **Si tienes o administras un restaurante,** escríbenos desde el correo con el que entras al panel.
-- **Si lo pides por otra persona,** manda también una carta poder firmada por ella ante dos testigos. Si eres madre, padre o tutor, el documento que lo muestre.
+- **Si lo pides por otra persona,** manda también una copia de tu identificación y una carta poder firmada por ella ante dos testigos. Si eres madre, padre o tutor, tu identificación y el documento que lo muestre. Las borramos al cerrar el asunto.
 
 **Qué sigue.**
 
@@ -134,7 +141,7 @@ Puedes pedirnos ver los datos tuyos que tenemos, corregirlos, que los quitemos o
 
 Si el caso lo justifica, cada plazo se puede alargar una sola vez, por el mismo tiempo, y te avisamos.
 
-**Qué quitamos.** Si comiste en un restaurante, quitamos tu apodo, tus notas y el conteo de uso. El pedido se queda, sin nada que diga que fue tuyo, porque es parte de la cuenta del restaurante. Lo que quitemos puede seguir hasta 30 días en las copias de seguridad cifradas.
+**Qué quitamos.** Si comiste en un restaurante, quitamos tu apodo, tus notas y el conteo de uso. El pedido se queda, sin nada que diga que fue tuyo, porque es parte de la cuenta del restaurante. Lo que quitemos queda bloqueado: sigue hasta 30 días en las copias de seguridad cifradas, sin que nadie lo use, y después se borra.
 
 **Si no quedas conforme** con la respuesta, o si no te contestamos, puedes presentar una solicitud de protección de derechos ante la Secretaría Anticorrupción y Buen Gobierno. Tienes 15 días hábiles desde que recibes nuestra respuesta. Si no te contestamos, puedes hacerlo desde que se cumple el plazo.
 
@@ -143,6 +150,7 @@ Si el caso lo justifica, cada plazo se puede alargar una sola vez, por el mismo 
 - Puedes ver el menú sin unirte a la mesa y pedir de palabra a tu mesero.
 - Puedes usar un apodo que no diga quién eres, y cambiarlo mientras estás en la mesa.
 - Puedes pedirnos que borremos el conteo de uso del menú, como dice la sección 8.
+- Si tienes un restaurante, los datos de contacto y los avisos en tu teléfono son opcionales, y se quitan en Ajustes.
 
 ## 10. Menores de edad
 
