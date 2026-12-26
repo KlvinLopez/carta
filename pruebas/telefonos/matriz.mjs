@@ -1,0 +1,45 @@
+#!/usr/bin/env node
+/**
+ * Qué trabajos corre «Teléfonos simulados» (T-4.100). Sin nada, todos; con `SOLO` (lo que se escribe al lanzarlo a mano) o
+ * con una línea `Teléfonos: ios-nota, android-camara` en el mensaje del commit, sólo ésos.
+ *
+ * `ventana`: el simulador con su ventana abierta y una tarjeta de sonido virtual, para oírlo. `dos`: dos iPhones a la vez.
+ * `roto`: el control, el mismo guion con Carta rota a propósito, que pasa sólo si el guion sale en rojo.
+ */
+import { appendFileSync } from 'node:fs';
+
+const LA_NOTA_ARREGLADA = 'agente/T-4.97-nota-para-la-cocina';
+export const TRABAJOS = {
+  'ios-nota': { que: 'la nota', guion: 'nota' },
+  'ios-nota-arreglada': { que: 'la nota, con el arreglo de T-4.97', guion: 'nota', rama: LA_NOTA_ARREGLADA },
+  'ios-mesero': { que: 'el teléfono del mesero', guion: 'mesero', ventana: '1' },
+  'ios-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', ventana: '1', roto: '1', pasos: 'comandas' },
+  'ios-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', ventana: '1', pasos: 'quieta' },
+  'ios-mesa': { que: 'una mesa con dos iPhones a la vez', guion: 'mesa', dos: '1' },
+  'ios-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', dos: '1', roto: '1' },
+  'ios-panel': { que: 'el panel del dueño', guion: 'panel' },
+  'ios-panel-roto': { que: 'control: el panel, sin avisos', guion: 'panel', roto: '1' },
+  'ios-avisos': { que: 'Carta Avisos y su ícono', guion: 'iphone-avisos' },
+  'android-nota': { que: 'la nota', guion: 'nota' },
+  'android-mesero': { que: 'el teléfono del mesero', guion: 'mesero' },
+  'android-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', roto: '1', pasos: 'comandas' },
+  'android-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', pasos: 'quieta' },
+  'android-panel': { que: 'el panel del dueño', guion: 'panel' },
+  'android-avisos': { que: 'los avisos de la dueña', guion: 'android-avisos' },
+  'android-avisos-rotos': { que: 'control: los avisos, con el worker mudo', guion: 'android-avisos', roto: '1' },
+  'android-camara': { que: 'la cámara lee el QR', guion: 'android-camara' },
+};
+
+const pedidos = (process.env.SOLO || /^Teléfonos: (.+)$/m.exec(process.env.MENSAJE ?? '')?.[1] || '')
+  .split(',')
+  .map((t) => t.trim())
+  .filter(Boolean);
+const desconocidos = pedidos.filter((p) => !TRABAJOS[p]);
+if (desconocidos.length) throw new Error(`No existe: ${desconocidos.join(', ')}. Hay: ${Object.keys(TRABAJOS).join(', ')}.`);
+const de = (sistema) =>
+  Object.entries(TRABAJOS)
+    .filter(([id]) => id.startsWith(sistema) && (pedidos.length === 0 || pedidos.includes(id)))
+    .map(([id, t]) => ({ id, ...t }));
+const lineas = ['ios', 'android'].map((s) => `${s}=${JSON.stringify(de(s))}`);
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lineas.join('\n')}\n`);
+console.log(lineas.join('\n'));

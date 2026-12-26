@@ -7,7 +7,7 @@ salida=${CARTA_SALIDA:?}
 mkdir -p "$salida/preparar" "$APPIUM_HOME"
 
 base_de_datos() {
-  brew install --quiet postgresql@16
+  brew install --quiet postgresql@16 && touch "$RUNNER_TEMP/brew-libre"
   local bin
   bin="$(brew --prefix postgresql@16)/bin"
   echo "$bin" >> "$GITHUB_PATH"
@@ -41,17 +41,23 @@ telefono() {
   local udid
   udid=$("$raiz/pruebas/telefonos/preparar-ios.sh" "Carta comensal")
   echo "UDID=$udid" >> "$GITHUB_ENV"
-  xcrun simctl bootstatus "$udid"
+  if [ "${DOS_TELEFONOS:-}" = 1 ]; then
+    udid=$("$raiz/pruebas/telefonos/preparar-ios.sh" "Carta mesero")
+    echo "UDID2=$udid" >> "$GITHUB_ENV"
+  fi
 }
 
 echo "127.0.0.1 carta.test panel.carta.test identitytoolkit.googleapis.com securetoken.googleapis.com apis.google.com" | sudo tee -a /etc/hosts > /dev/null
 oido() {
   # Una tarjeta de sonido que sólo existe en el sistema: lo que suena en el teléfono se puede grabar.
+  # Dos `brew` a la vez se niegan entre sí: primero el de PostgreSQL.
+  until [ -f "$RUNNER_TEMP/brew-libre" ]; do [ $SECONDS -lt 300 ]; sleep 1; done
   brew install --quiet ffmpeg
   brew install --quiet --cask blackhole-2ch
   brew install --quiet switchaudio-osx
   sudo killall coreaudiod || true
-  timeout 60 bash -c 'until SwitchAudioSource -a | grep -q BlackHole; do sleep 1; done'
+  local limite=$((SECONDS + 60))
+  until SwitchAudioSource -a | grep -q BlackHole; do [ $SECONDS -lt $limite ]; sleep 1; done
   SwitchAudioSource -t output -s "BlackHole 2ch"
   SwitchAudioSource -t input -s "BlackHole 2ch"
   SwitchAudioSource -t system -s "BlackHole 2ch" || true

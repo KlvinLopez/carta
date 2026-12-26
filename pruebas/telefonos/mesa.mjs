@@ -1,0 +1,165 @@
+#!/usr/bin/env node
+/**
+ * Una mesa de tres con dos teléfonos a la vez (T-4.100; P1 partes B y C): el comensal y el mesero, cada uno en su iPhone
+ * simulado (`UDID` y `UDID2`), y otros dos comensales por la API. De sentarse a liberar la mesa, con lo que tarda cada
+ * pantalla en enterarse de lo que hizo la otra, y «Cambiarme a esta mesa» con y sin algo pedido.
+ *
+ * `ROTO=1` es el control: el mismo guion con un build cuyas líneas de avisos no existen. Tiene que salir en rojo.
+ */
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
+import { distRoto } from './roto.mjs';
+import { abrirTelefono, escanear, pasosDe } from './telefono.mjs';
+import { Vigia } from './vigia.mjs';
+
+const ROTO = process.env.ROTO === '1';
+const RONDAS = Number(process.env.VUELTAS ?? '5');
+const PLATILLO = 'Guacamole de la casa';
+const { frente, servidor, apagar } = await levantar({ dist: ROTO ? distRoto(['/api/v1/op/eventos', '/api/v1/p/sesion/eventos']) : undefined });
+let comensal;
+let mesero;
+const enComensal = pasosDe(() => comensal, SALIDA);
+const enMesero = pasosDe(() => mesero, SALIDA);
+const resultados = [];
+const comprobar = (nombre, bien, detalle = '') => {
+  resultados.push({ nombre, bien, detalle });
+  decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
+};
+const lista = (tiempos) => tiempos.map((t) => (t === null ? 'no' : `${(t / 1000).toFixed(2)} s`)).join(' · ');
+const enMenosDe = (tiempos, ms) => tiempos.length > 0 && tiempos.every((t) => t !== null && t <= ms);
+const nb = '\\s';
+
+try {
+  const mesas = servidor.mesas();
+  const mesa = mesas[0];
+  const platillo = servidor.sql(`select p.id from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${comun.SLUG}' and p.nombre = '${PLATILLO}'`);
+  const cual = servidor.sql(`select p.nombre from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${comun.SLUG}' and p.activo and p.disponible and p.nombre <> '${PLATILLO}' order by p.nombre limit 1`);
+  const otroPlatillo = servidor.sql(`select p.id from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${comun.SLUG}' and p.nombre = '${cual.replaceAll("'", "''")}'`);
+
+  // Los dos a la vez: cada uno con su sesión de Appium.
+  [comensal, mesero] = await enComensal.paso('los dos teléfonos con Safari abierto', () =>
+    Promise.all([abrirTelefono(frente), abrirTelefono(frente, { udid: process.env.UDID2, nombre: 'mesero', extra: { 'appium:wdaLocalPort': 8101 } })]),
+  );
+  const veComensal = new Vigia(comensal);
+  const veMesero = new Vigia(mesero);
+
+  await enMesero.paso('el mesero entra en su teléfono', async () => {
+    await mesero.abrir(`${frente.carta}/staff/${comun.SLUG}`);
+    await mesero.cerrarConsejo();
+    const leer = () => mesero.mirar(() => /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/.exec(document.querySelector('[aria-label^="Código QR de "]')?.getAttribute('aria-label') ?? '')?.[0] ?? null).catch(() => null);
+    let codigo = null;
+    await esperarA(async () => Boolean((codigo = await leer())), { plazo: 60_000 });
+    await servidor.aprobarAparato(secreto(codigo, 'codigo-de-aparato'), 'iPhone de prueba');
+    await mesero.tocar({ boton: 'Entrar como Marisol' }, { plazo: 30_000 });
+    for (const d of comun.PIN_DESARROLLO) await mesero.tocar({ boton: d });
+    await mesero.tocar({ boton: 'Entrar' });
+    await mesero.buscar({ empieza: 'Mesa 1, ' });
+  });
+
+  decir('▶ Dar entrada y sentarse los tres');
+  await enComensal.paso('el comensal escanea', () => escanear(comensal, `${frente.carta}/m/${mesa.codigo}`, mesa.numero));
+  const cifras = await enMesero.paso('el mesero toca «Dar entrada»', async () => {
+    await mesero.tocar({ empieza: 'Mesa 1, ' });
+    await mesero.tocar({ boton: 'Dar entrada' });
+    const grupo = () => mesero.mirar(() => /(\d\D*){6}/.exec(document.querySelector('[aria-label^="Cifras de la llave: "]')?.getAttribute('aria-label') ?? '')?.[0]?.replace(/\D/g, '') ?? null).catch(() => null);
+    let seis = null;
+    await esperarA(async () => Boolean((seis = await grupo())), { plazo: 20_000 });
+    if (!seis) throw new Error('El teléfono del mesero no enseña las seis cifras.');
+    return secreto(seis, 'cifras');
+  });
+  await enMesero.foto('mesero-cifras');
+  await enComensal.paso('el comensal escribe las cifras', async () => {
+    await comensal.tocar({ boton: `Unirme a la mesa ${mesa.numero}` });
+    if (!(await esperarA(() => comensal.tecladoALaVista(), { plazo: 4000 }))) await comensal.tocar({ campo: 'seis cifras' });
+    await comensal.teclear(cifras);
+    await comensal.tocar({ boton: 'Entrar a la mesa' });
+    await comensal.buscar({ empieza: 'Mi mesa' });
+  });
+  const lupita = await comun.PersonalDeGuion.entrar(servidor, { persona: 'Lupita', aparato: 'El del guion' });
+  const otros = [await comun.ComensalHttp.sentar(servidor, lupita, mesa), await comun.ComensalHttp.sentar(servidor, lupita, mesa)];
+  await enMesero.paso('el mesero vuelve a la lista', async () => {
+    await mesero.tocar({ boton: 'Listo' });
+    await mesero.tocar({ boton: '← Mesas' });
+  });
+
+  decir('▶ Tres personas piden juntas');
+  const veElPlatillo = [];
+  const veLaComanda = [];
+  const veLaCocina = [];
+  const fases = [];
+  for (let ronda = 1; ronda <= RONDAS; ronda += 1) {
+    await enComensal.paso(`ronda ${ronda}: el comensal pide`, async () => {
+      await comensal.tocar({ boton: `Ver ${PLATILLO}` });
+      await comensal.tocar({ empieza: 'Agregar a mi orden' });
+      await comensal.tocar({ boton: 'Volver al menú' });
+    });
+    if (ronda === 1) {
+      await comensal.tocar({ empieza: 'Mi orden' });
+      await esperar(800);
+      const alias = (await otros[0].http.pedir('GET', '/sesion')).datos;
+      const quien = alias.miembros.find((m) => m.id === alias.yo).alias;
+      await comensal.tocar({ boton: `Ver la orden de ${quien}` });
+      await veComensal.mirar();
+      for (let v = 0; v < 5; v += 1) {
+        const en = Date.now();
+        await otros[0].agregar(v % 2 ? platillo : otroPlatillo);
+        const pide = v % 2 ? PLATILLO : cual;
+        veElPlatillo.push(await veComensal.tardo(`${Math.floor(v / 2) + 1} × ${pide.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, en));
+        await esperar(700);
+      }
+      await enComensal.foto('comensal-orden-del-otro');
+      await comensal.tocar({ boton: 'Confirmar mi orden' });
+      await otros[1].agregar(platillo);
+      await veMesero.mirar();
+      const uno = Date.now();
+      fases.push(['Ordenando · 1 de 3 listos', await veMesero.tardo(`Mesa 1, Ordenando${nb}·${nb}1${nb}de${nb}3${nb}listos`, uno)]);
+      await otros[0].confirmar();
+    } else {
+      await comensal.tocar({ empieza: 'Mi orden' });
+      await comensal.tocar({ boton: 'Confirmar mi orden' });
+      await otros[1].agregar(platillo);
+    }
+    if (ronda > 1 && (await veMesero.tardo('Mesa 1, Ordenando', Date.now(), { plazo: 8000 })) === null) fases.push([`ronda ${ronda}: Ordenando`, null]);
+    await veMesero.mirar();
+    await veComensal.mirar();
+    const en = Date.now();
+    await otros[1].confirmar();
+    veLaComanda.push(await veMesero.tardo('Mesa 1, Comanda lista', en));
+    if (ronda === 1) await enMesero.foto('mesero-comanda');
+    await mesero.tocar({ empieza: 'Mesa 1, ' });
+    await mesero.buscar({ boton: 'Atender' });
+    await veComensal.mirar();
+    const toco = Date.now();
+    await mesero.tocar({ boton: 'Atender' });
+    const cocina = await veComensal.tardo('[Ee]n preparación|[Ee]n la cocina|[Ee]n cocina', toco);
+    // El toque mismo tarda: se resta lo que tardó en llegar al servidor, que es cuando empieza a contar.
+    const llego = frente.peticiones.filter((p) => p.t >= toco && p.ruta.endsWith('/atender')).at(-1);
+    veLaCocina.push(cocina === null || !llego ? null : Math.max(0, cocina - (llego.t - toco)));
+    if (ronda === 1) await enComensal.foto('comensal-en-cocina');
+    await esperar(800);
+    await mesero.tocar({ boton: 'Servida' });
+    await esperar(800);
+    await mesero.tocar({ boton: '← Mesas' });
+    await veMesero.mirar();
+    if ((await veMesero.tardo('Mesa 1, Atendida', Date.now(), { plazo: 8000 })) === null) fases.push([`ronda ${ronda}: Atendida`, null]);
+    await comensal.tocar({ boton: 'Pedir otra vez' });
+  }
+  comprobar('lo que agrega otro se ve en 1 segundo o menos', enMenosDe(veElPlatillo, 1000), lista(veElPlatillo));
+  comprobar('el mesero ve la comanda en 1 segundo o menos', enMenosDe(veLaComanda, 1000), lista(veLaComanda));
+  comprobar('el comensal ve que su ronda está en cocina en 1 segundo o menos', enMenosDe(veLaCocina, 1000), lista(veLaCocina));
+  comprobar('la tarjeta de la mesa dijo cada fase', fases.every(([, t]) => t !== null), fases.map(([f, t]) => `${f}: ${t === null ? 'no' : `${t} ms`}`).join(' · '));
+} catch (error) {
+  comprobar('el guion llegó al final', false, error.message);
+  decir(error.stack);
+  await comensal?.captura(SALIDA, 'fallo-comensal').catch(() => undefined);
+  await mesero?.captura(SALIDA, 'fallo-mesero').catch(() => undefined);
+} finally {
+  writeFileSync(join(SALIDA, 'mesa.json'), comun.limpio(JSON.stringify({ roto: ROTO, resultados, pasos: [...enComensal.pasos, ...enMesero.pasos] }, null, 1)));
+  await Promise.all([comensal, mesero].map((t) => t?.cerrar().catch(() => undefined)));
+  await apagar();
+}
+const mal = resultados.filter((r) => !r.bien);
+decir(`\n${resultados.length - mal.length} de ${resultados.length} comprobaciones bien.`);
+process.exit(mal.length ? 1 : 0);

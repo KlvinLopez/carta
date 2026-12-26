@@ -7,11 +7,12 @@
  * `ROTO=1` es el control: el mismo guion con un build sin línea de avisos y con la alerta muda. Tiene que salir en rojo.
  * `PASOS=comandas,bloqueo,…` corre sólo ésos; `VUELTAS`, cuántas veces cada uno.
  */
-import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { comun, decir, esperar, esperarA, levantar, PRODUCTO, SALIDA, secreto } from './entorno.mjs';
+import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
 import { Oido } from './oido.mjs';
+import { distRoto } from './roto.mjs';
 import { abrirTelefono, EN_IPHONE, pasosDe } from './telefono.mjs';
 import { Vigia } from './vigia.mjs';
 
@@ -20,25 +21,7 @@ const VUELTAS = Number(process.env.VUELTAS ?? '5');
 const PASOS = (process.env.PASOS ?? 'comandas,bloqueo,sin-internet,baja').split(',');
 const PERSONA = 'Marisol';
 
-function build() {
-  const dist = join(PRODUCTO, 'frontend', 'dist');
-  if (!ROTO) return dist;
-  const copia = join(SALIDA, 'dist-roto');
-  cpSync(dist, copia, { recursive: true });
-  let cambios = 0;
-  for (const nombre of readdirSync(join(copia, 'assets')).filter((n) => n.endsWith('.js'))) {
-    const archivo = join(copia, 'assets', nombre);
-    const antes = readFileSync(archivo, 'utf8');
-    const despues = antes.replaceAll('/api/v1/op/eventos', '/api/v1/op/eventos-rotos').replaceAll('[880,1175]', '[0,0]');
-    if (despues !== antes) cambios += 1;
-    writeFileSync(archivo, despues);
-  }
-  if (cambios === 0) throw new Error('El build ya no trae la línea ni los tonos donde estaban: el control no sirve.');
-  return copia;
-}
-
-const { frente, servidor, apagar } = await levantar({ dist: build() });
-if (ROTO) rmSync(join(SALIDA, 'dist-roto'), { recursive: true, force: true });
+const { frente, servidor, duena, apagar } = await levantar({ duena: true, dist: ROTO ? distRoto(['/api/v1/op/eventos', ['[880,1175]', '[0,0]']]) : undefined });
 let telefono;
 let vigia;
 let oido = null;
@@ -179,6 +162,41 @@ try {
     comprobar('dice «Sin conexión. Reintentando…» en un minuto o menos', enMenosDe(letrero, 60_000), lista(letrero));
     comprobar('al volver, la comanda aparece sola en unos 10 segundos', enMenosDe(vuelta, 15_000), lista(vuelta));
     comprobar('y suena', enMenosDe(suena, 15_000), lista(suena));
+  }
+
+  if (PASOS.includes('quieta')) {
+    decir('▶ Una mesa sin movimiento (1, 2, 3 y 4 minutos; suena a los 3)');
+    const rid = servidor.sql(`select id from restaurante where slug = '${comun.SLUG}'`);
+    const r = await duena('PATCH', `/restaurantes/${rid}`, {
+      mesas_sin_movimiento: { amarillo_min: 1, rojo_min: 2, revisar_min: 3, cerrar_primero_min: 4, sonidos: { amarillo: false, rojo: false, revisar: true, cerrar_primero: false } },
+    });
+    if (r.estado !== 200) throw new Error(`No se guardaron los tiempos: HTTP ${r.estado}`);
+    // La app los lee con las mesas: basta con que algo cambie. Servir es la última acción, y desde ahí se cuenta.
+    await pedir();
+    await servir();
+    const quieta = Date.now();
+    await vigia.mirar();
+    const fila = 'Mesa 1: \\d+ min sin moverse';
+    const salio = await vigia.tardo(fila, quieta, { plazo: 225_000 });
+    await foto('sin-movimiento');
+    await esperar(40_000); // para ver que no vuelve a sonar
+    const campanas = oido?.entre(quieta) ?? [];
+    const enMinutos = (ms) => `${Math.floor(ms / 60_000)}:${String(Math.round((ms % 60_000) / 1000)).padStart(2, '0')}`;
+    comprobar('la mesa quieta sale arriba entre los 3 minutos y los 3 y medio', salio !== null && salio >= 175_000 && salio <= 210_000, salio === null ? 'no salió' : enMinutos(salio));
+    if (oido) comprobar('y suena una sola vez', campanas.length === 1 && campanas[0].t - quieta >= 175_000 && campanas[0].t - quieta <= 210_000, campanas.map((c) => enMinutos(c.t - quieta)).join(' · ') || 'no sonó');
+    await telefono.tocar({ boton: 'Todo bien en la mesa 1' });
+    const bien = Date.now();
+    comprobar('«Todo bien» quita la fila', await esperarA(async () => !(await telefono.hay({ empieza: 'Mesa 1: ' })), { plazo: 8000 }));
+    await esperar(120_000);
+    await telefono.bloquear();
+    await esperar(Math.max(0, bien + 190_000 - Date.now()));
+    const en = Date.now();
+    await telefono.desbloquear();
+    const alVolver = await vigia.tardo(fila, en, { plazo: 15_000 });
+    await esperar(8000);
+    comprobar('si llegó a los 3 minutos con el teléfono bloqueado, al desbloquear la fila se ve', alVolver !== null, alVolver === null ? 'no se ve' : `${(alVolver / 1000).toFixed(1)} s`);
+    if (oido) comprobar('y no suena', oido.entre(en - 60_000).length === 0);
+    await foto('sin-movimiento-tras-bloqueo');
   }
 
   if (PASOS.includes('baja')) {

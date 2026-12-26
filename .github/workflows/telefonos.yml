@@ -15,6 +15,11 @@ on:
       - ".github/workflows/telefonos.yml"
       - "pruebas/telefonos/**"
   workflow_dispatch:
+    inputs:
+      solo:
+        description: "Sólo estos trabajos, separados por comas (vacío: todos). La lista está en pruebas/telefonos/matriz.mjs"
+        required: false
+        default: ""
 
 concurrency:
   group: telefonos-${{ github.sha }}
@@ -28,23 +33,40 @@ env:
   DATABASE_URL_SYNC: postgresql://carta:carta_ci@localhost:5432/carta_test
 
 jobs:
+  elegir:
+    name: Qué se prueba
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      ios: ${{ steps.matriz.outputs.ios }}
+      android: ${{ steps.matriz.outputs.android }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: matriz
+        env:
+          SOLO: ${{ inputs.solo }}
+          MENSAJE: ${{ github.event.head_commit.message }}
+        run: node pruebas/telefonos/matriz.mjs
+
   ios:
+    needs: elegir
+    if: ${{ needs.elegir.outputs.ios != '[]' }}
     name: iPhone · ${{ matrix.que }}
     runs-on: macos-26
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { que: "la nota", guion: nota }
-          - { que: "la nota, con el arreglo de T-4.97", guion: nota, rama: agente/T-4.97-nota-para-la-cocina }
-          - { que: "el teléfono del mesero", guion: mesero, ventana: "1" }
-          - { que: "Carta Avisos y su ícono", guion: iphone-avisos, ventana: "1" }
+        include: ${{ fromJSON(needs.elegir.outputs.ios) }}
     env:
       # Con la ventana del simulador abierta (y una tarjeta de sonido virtual) se puede oír el teléfono.
       CARTA_CON_OIDO: ${{ matrix.ventana }}
       SIMULADOR_A_LA_VISTA: ${{ matrix.ventana }}
+      DOS_TELEFONOS: ${{ matrix.dos }}
       ROTO: ${{ matrix.roto }}
+      PASOS: ${{ matrix.pasos || 'comandas,bloqueo,sin-internet,baja' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,25 +120,24 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: iphone-${{ strategy.job-index }}-${{ matrix.guion }}
+          name: ${{ matrix.id }}
           path: ${{ runner.temp }}/salida
           if-no-files-found: ignore
           retention-days: 14
 
   android:
+    needs: elegir
+    if: ${{ needs.elegir.outputs.android != '[]' }}
     name: Android · ${{ matrix.que }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { que: "la nota", guion: nota }
-          - { que: "los avisos de la dueña", guion: android-avisos }
-          - { que: "la cámara lee el QR", guion: android-camara }
-          - { que: "el teléfono del mesero", guion: mesero }
+        include: ${{ fromJSON(needs.elegir.outputs.android) }}
     env:
       ROTO: ${{ matrix.roto }}
+      PASOS: ${{ matrix.pasos || 'comandas,bloqueo,sin-internet,baja' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -162,7 +183,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-${{ strategy.job-index }}-${{ matrix.guion }}
+          name: ${{ matrix.id }}
           path: ${{ runner.temp }}/salida
           if-no-files-found: ignore
           retention-days: 14
