@@ -1,7 +1,7 @@
 /**
- * La nota para la cocina no se pierde ni se corta en silencio (T-4.97, AC-10.1, AC-10.3 y AC-10.6). En un teléfono, tocar
- * «Confirmar mi orden» con el teclado abierto puede no quitar el foco del campo (Safari no lo da a un botón), así que aquí
- * se toca con `fireEvent.click`, sin `blur`.
+ * La nota para la cocina no se pierde ni se corta en silencio (T-4.97, AC-10.1, AC-10.3 y AC-10.6). «Confirmar mi orden»
+ * no cuenta con que el `blur` haya guardado (puede fallar o seguir en camino), así que aquí se toca con `fireEvent.click`,
+ * sin `blur`.
  */
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

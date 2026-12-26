@@ -280,7 +280,7 @@ function FilaItem({
                 type="button"
                 className={estilos.pasoBoton}
                 aria-label={`Quitar uno de ${item.nombre}`}
-                disabled={item.cantidad <= 1}
+                disabled={controlador.confirmando || item.cantidad <= 1}
                 onClick={() =>
                   void controlador.cambiar(item.id, {
                     cantidad: item.cantidad - 1,
@@ -296,7 +296,7 @@ function FilaItem({
                 type="button"
                 className={estilos.pasoBoton}
                 aria-label={`Agregar uno de ${item.nombre}`}
-                disabled={item.cantidad >= 99}
+                disabled={controlador.confirmando || item.cantidad >= 99}
                 onClick={() =>
                   void controlador.cambiar(item.id, {
                     cantidad: item.cantidad + 1,
@@ -309,6 +309,7 @@ function FilaItem({
             <button
               type="button"
               className={estilos.quitar}
+              disabled={controlador.confirmando}
               onClick={() => void controlador.quitar(item.id)}
             >
               Quitar
@@ -323,7 +324,7 @@ function FilaItem({
             className={estilos.campo}
             value={nota}
             placeholder="Sin cebolla, término medio…"
-            // De sólo lectura, no deshabilitado: el campo conserva el foco mientras viaja la confirmación.
+            // De sólo lectura, no deshabilitado: el campo conserva el foco mientras viaja la confirmación o el cierre.
             readOnly={controlador.confirmando}
             onChange={(e) => controlador.escribirNota(item.id, e.target.value)}
             onBlur={() => {

@@ -3,7 +3,7 @@
  * quitarlo de ahí, o una recarga lo vuelve a decir y la persona pide dos veces lo que ya volvió a agregar. Aquí corre el área
  * real del comensal sobre el historial del navegador; sólo los servicios de `SesionMesa` son simulados.
  */
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
@@ -80,5 +80,16 @@ describe('el aviso de lo que no subió, tras recargar `/m/mesa` (AC-10.1)', () =
     // Lo demás de la navegación se queda como estaba.
     expect(Object.keys(estadoDelHistorial())).toEqual(['entrada']);
     expect(window.location.pathname).toBe('/m/mesa');
+  });
+
+  // @ac AC-10.1
+  it('cerrar el aviso no deja otra entrada: «atrás» lleva a la pantalla anterior, no a la misma con el aviso', async () => {
+    const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    window.history.replaceState(null, '', '/antes');
+    window.history.pushState(null, '', '/m/mesa');
+    await llegarDeLaLlave({ notaLarga: ['Tostadas de atún'] });
+    await u.click(screen.getByRole('button', { name: 'Entendido' }));
+    window.history.back();
+    await waitFor(() => expect(window.location.pathname).toBe('/antes'));
   });
 });
