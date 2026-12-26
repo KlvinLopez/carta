@@ -11,15 +11,19 @@ import { appendFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { conSemilla } from '../../mocks/dosWorkers';
-import { crearServidorDeLineas, type ModoLinea } from '../../mocks/lineaSimulada';
+import { crearServidorDeLineas, LATIDO_MS, type ModoLinea } from '../../mocks/lineaSimulada';
 import { iniciarCanal, type Canal } from './canal';
 
 const SALIDA = process.env.SALIDA;
-const LATIDO_MS = 25_000;
 /** Lo que se tarda en contestar una lectura [supuesto]: basta con que no sea 0. */
 const RESPUESTA_MS = 50;
-/** Como `Registro.ventana_reconexion` (`app/services/avisos.py`): líneas del worker × 10 ms ÷ medio núcleo, 5 s como mínimo. */
-const ventanaDe = (lineas: number) => Math.min(600, Math.max(5, Math.ceil((lineas * 0.01) / 0.5)));
+/**
+ * Lo que `Registro.ventana_reconexion` (`app/services/avisos.py`) contesta con esas líneas en un worker. Es una copia: la
+ * compara con la de verdad `tests/unit/test_latido_con_plazo.py`, que lee estas cifras de aquí.
+ */
+const VENTANA_S = { 100: 5, 200: 5, 250: 5, 1000: 20, 2000: 40 } as const;
+type Telefonos = keyof typeof VENTANA_S;
+const TODOS = Object.keys(VENTANA_S).map(Number) as Telefonos[];
 const avanzar = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 beforeEach(() => vi.useFakeTimers());
@@ -31,9 +35,9 @@ type AlVolver = Extract<ModoLinea, 'normal' | 'muda' | 'colgada'>;
  * `enFase`: todas las líneas dijeron lo último a la vez (acaba de salir un aviso para todas): lo peor para el servidor. Si
  * no, cada una lleva su propio latido. `alVolver`: qué encuentran las líneas nuevas.
  */
-async function sala({ telefonos, enFase, alVolver, seguirMs, intervaloMs = 3000 }: { telefonos: number; enFase: boolean; alVolver: AlVolver; seguirMs: number; intervaloMs?: number }) {
+async function sala({ telefonos, enFase, alVolver, seguirMs, intervaloMs = 3000 }: { telefonos: Telefonos; enFase: boolean; alVolver: AlVolver; seguirMs: number; intervaloMs?: number }) {
   const azar = conSemilla(telefonos);
-  const servidor = crearServidorDeLineas(() => '"v1"', { latidoConVersion: true, ventanaReconexionS: ventanaDe(telefonos) });
+  const servidor = crearServidorDeLineas(() => '"v1"', { latidoConVersion: true, ventanaReconexionS: VENTANA_S[telefonos] });
   const lecturas: { quien: number; en: number }[] = [];
   const aperturas: { quien: number; en: number }[] = [];
   const canales: Canal[] = [];
@@ -95,8 +99,7 @@ describe('mil líneas que se callan a la vez', () => {
   // @ac AC-40.4
   it('cada teléfono hace una lectura y abre una línea, repartidos en la ventana del servidor', async () => {
     const telefonos = 1000;
-    const ventanaS = ventanaDe(telefonos);
-    expect(ventanaS).toBe(20);
+    const ventanaS = VENTANA_S[telefonos];
     const { callo, lecturas, aperturas } = await sala({ telefonos, enFase: true, alVolver: 'normal', seguirMs: 3 * 60_000 });
     expect(new Set(porTelefono(lecturas, telefonos))).toEqual(new Set([1]));
     expect(new Set(porTelefono(aperturas, telefonos))).toEqual(new Set([1]));
@@ -122,13 +125,13 @@ describe('mil líneas que se callan a la vez', () => {
 /** Las tablas del informe (no exigen nada). */
 if (SALIDA) {
   describe('para el informe', () => {
-    const casos = [100, 250, 1000, 2000].flatMap((telefonos) => [true, false].map((enFase) => ({ telefonos, enFase })));
+    const casos = TODOS.filter((t) => t !== 200).flatMap((telefonos) => [true, false].map((enFase) => ({ telefonos, enFase })));
     it.each(casos)('$telefonos teléfonos, en fase: $enFase', async ({ telefonos, enFase }) => {
       const { callo, lecturas, aperturas } = await sala({ telefonos, enFase, alVolver: 'normal', seguirMs: 3 * 60_000 });
       const linea = {
         telefonos,
         enFase,
-        ventana_s: ventanaDe(telefonos),
+        ventana_s: VENTANA_S[telefonos],
         lecturas: lecturas.length,
         aperturas: aperturas.length,
         pico_lecturas_s: pico(lecturas),

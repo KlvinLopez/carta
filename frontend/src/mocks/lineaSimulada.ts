@@ -87,8 +87,8 @@ export interface OpcionesLineas {
   motivoAlAbrir?: MotivoFin;
 }
 
-/** El silencio tras el que el servidor late (`LATIDO_ADR_S`, `app/core/config.py`). */
-const LATIDO_MS = 25_000;
+/** El silencio tras el que el servidor late (`LATIDO_ADR_S`, `app/core/config.py`); `canal.test.ts` lo ata al del contrato. */
+export const LATIDO_MS = 25_000;
 
 /**
  * El lado del servidor de las líneas: abre fuentes simuladas y les manda `hola`, `cambio`, `latido` y `fin`. Como el de

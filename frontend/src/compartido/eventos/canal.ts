@@ -413,6 +413,9 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       if (!m) return;
       if (m.evento !== 'hola') darPorBuena();
       fn(m);
+      // Al dejar de preguntar se quitó el reintento de la lectura que falló. Con la misma versión nadie más leería, y el
+      // aviso de fallo se quedaría con todo ya sano.
+      if (fallosLectura > 0 && !lectura && !tReleer) pedirLectura();
     };
     f.addEventListener('hola', deEsta((m) => alHola(m as Hola), 'hola'));
     f.addEventListener('cambio', deEsta((m) => alCambio(m as Cambio), 'cambio'));
@@ -537,9 +540,11 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
 
   /** La línea sigue abierta y no dice nada (AC-40.13): nadie la cerró, así que la cierra el teléfono. */
   function alCallarLinea() {
+    // Si dijo algo después del `hola`, vivió sana y los fallos de antes ya no van seguidos: éste es el primero. La que sólo
+    // saludó se suma, aunque llevara minutos abierta: una que saluda y calla, una y otra vez, no pasaría de la primera.
+    const hablo = holaEn !== null && ultimaVozEn > holaEn;
     cerrarLinea();
-    // Nunca «sana», aunque llevara minutos abierta: una que saluda y se calla, una y otra vez, no pasaría de la primera.
-    fallosLinea += 1;
+    fallosLinea = hablo && !desconfiada ? 1 : fallosLinea + 1;
     desconfiada = true;
     if (degradado) programarReintentoLinea();
     else recrearAlAzar();

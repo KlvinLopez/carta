@@ -1,0 +1,44 @@
+{
+ "codigo": "plazo-40",
+ "base": "con-historial",
+ "dudas_ms": 0.1,
+ "base_parada_s": 120,
+ "quien": "telefonos",
+ "workers": 2,
+ "lineas": 300,
+ "plazo_s": 40,
+ "mirando_s": 210,
+ "mensajes": {
+  "latido_sin_version": 1200,
+  "cambio": 83,
+  "latido": 817
+ },
+ "lineas_dadas_por_caidas": 0,
+ "aperturas": 0,
+ "lecturas": 1798,
+ "lecturas_fallidas": 1435,
+ "lecturas_en_el_peor_segundo": 96,
+ "tras_volver": {
+  "aperturas": 0,
+  "lecturas": 312
+ },
+ "ven_el_cambio": 300,
+ "tardan_ms": {
+  "mediana": 7588,
+  "p95": 9364,
+  "ultimo": 9468
+ },
+ "conexiones": {
+  "con_la_base_parada": {
+   "esperando": 50,
+   "abiertas": 50,
+   "en_la_base": 344
+  },
+  "despues": {
+   "esperando": 15,
+   "abiertas": 41,
+   "en_la_base": 67
+  }
+ },
+ "transacciones": 711
+}

@@ -219,7 +219,7 @@ sequenceDiagram
 | Relojes del ciclo | En el teléfono, con la hora de la última acción | Estatus verde/amarillo/rojo, recordatorio y minutos (AC-30.6, 30.7, AC-40.9) |
 
 5. **Segundo plano.** Con la página oculta o el teléfono bloqueado no hay línea ni preguntas; al volver, reconecta y se pone al día (AC-40.6). El push sólo avisa de comandas sin atender: al personal en turno a los 10 minutos y al dueño a los 25 (ADR-025 §10, T-4.59 a T-4.61, T-4.70 y T-4.71).
-6. **Modo degradado** (AC-40.5): si la línea no conecta en 3 intentos, se calla tres veces seguidas o el navegador la cierra, el teléfono pregunta según la fase de la mesa y reintenta la línea cada 60 s. Tras un silencio no le basta el `hola` para dejar de preguntar: espera a que la línea diga algo más (T-4.89):
+6. **Modo degradado** (AC-40.5): si la línea no conecta en 3 intentos, se calla tres veces seguidas (sin decir entre medias nada más que `hola`) o el navegador la cierra, el teléfono pregunta según la fase de la mesa y reintenta la línea cada 60 s. Tras un silencio no le basta el `hola` para dejar de preguntar: espera a que la línea diga algo más (T-4.89):
 
 | Pantalla | Fase | Intervalo |
 |---|---|---|

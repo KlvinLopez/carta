@@ -1,0 +1,42 @@
+{
+ "codigo": "antes",
+ "base": "con-historial",
+ "dudas_ms": 0.075,
+ "base_parada_s": 120,
+ "quien": "telefonos",
+ "workers": 2,
+ "lineas": 300,
+ "plazo_s": 40,
+ "mirando_s": 210,
+ "mensajes": {
+  "latido": 330
+ },
+ "lineas_dadas_por_caidas": 300,
+ "aperturas": 585,
+ "lecturas": 5434,
+ "lecturas_fallidas": 1196,
+ "lecturas_en_el_peor_segundo": 99,
+ "tras_volver": {
+  "aperturas": 285,
+  "lecturas": 4234
+ },
+ "ven_el_cambio": 300,
+ "tardan_ms": {
+  "mediana": 17154,
+  "p95": 38456,
+  "ultimo": 45043
+ },
+ "conexiones": {
+  "con_la_base_parada": {
+   "esperando": 42,
+   "abiertas": 42,
+   "en_la_base": 243
+  },
+  "despues": {
+   "esperando": 18,
+   "abiertas": 32,
+   "en_la_base": 32
+  }
+ },
+ "transacciones": 650
+}

@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
 const FRENTE = resolve(import.meta.dirname, "../../../../frontend");
 const CANAL = "src/compartido/eventos/canal.ts";
 const PANEL = "src/admin/pedidos/servicio.ts";
-const PRUEBAS = ["src/compartido/eventos/canal.test.ts", "src/compartido/eventos/muchos-telefonos.test.ts", "src/admin/pedidos/admin-pedidos.test.tsx"];
+const PRUEBAS = ["src/compartido/eventos/canal.test.ts", "src/compartido/eventos/muchos-telefonos.test.ts", "src/compartido/eventos/aviso-de-fallo.test.tsx", "src/admin/pedidos/admin-pedidos.test.tsx"];
 const COPIAS = 3;
 
 const ESCUCHAR = "      escuchar(f); // aunque no se entienda: la línea vive\n";
@@ -33,7 +33,7 @@ const MUTACIONES = [
   ["sin espera al azar", CANAL, "    if (degradado) programarReintentoLinea();\n    else recrearAlAzar();", "    if (degradado) programarReintentoLinea();\n    else recrearTrasLeer();"],
   ["la espera al azar, siempre de 5 s", CANAL, "Math.floor(azar() * ventanaMs));", "5000);"],
   ["la espera al azar no usa la ventana del servidor", CANAL, "Math.floor(azar() * ventanaMs));", "Math.floor(azar() * 5000));"],
-  ["el silencio cuenta como línea sana", CANAL, "    fallosLinea += 1;\n    desconfiada = true;", "    fallosLinea = 0;\n    desconfiada = true;"],
+  ["el silencio cuenta como línea sana", CANAL, "hablo && !desconfiada ? 1 : fallosLinea + 1", "0"],
   ["el `hola` la da por buena", CANAL, "      if (m.evento !== 'hola') darPorBuena();", "      darPorBuena();"],
   ["nada la vuelve a dar por buena", CANAL, "      if (m.evento !== 'hola') darPorBuena();\n", ""],
   ["la que viene de un silencio apaga el sondeo con el `hola`", CANAL, "if (degradado && !desconfiada) dejarDeSondear();", "if (degradado) dejarDeSondear();"],
@@ -43,8 +43,20 @@ const MUTACIONES = [
   ["la que reconectó el navegador sin `hola` cuenta como corte de línea sana", CANAL, "      if (nativa) alCallarLinea();\n      else alFallarLinea(f);", "      alFallarLinea(f);"],
   ["en modo degradado, la callada no deja su reintento", CANAL, "    if (degradado) programarReintentoLinea();\n    else recrearAlAzar();", "    if (!degradado) recrearAlAzar();"],
   ["un reloj que retrocede retrasa la vuelta", CANAL, "pasado < 0 ? 0 : ESPERA_MINIMA_VUELTA_MS - pasado", "ESPERA_MINIMA_VUELTA_MS - pasado"],
+  ["al dejar de preguntar, nadie relee lo que falló", CANAL, "      if (fallosLectura > 0 && !lectura && !tReleer) pedirLectura();\n", ""],
+  ["relee lo que falló aunque el mensaje ya haya pedido leer", CANAL, "fallosLectura > 0 && !lectura && !tReleer", "fallosLectura > 0 && !tReleer"],
+  ["un latido adelanta el reintento de una lectura que falló", CANAL, "fallosLectura > 0 && !lectura && !tReleer", "fallosLectura > 0 && !lectura"],
+  ["un silencio se suma a los fallos de antes de una línea sana", CANAL, "hablo && !desconfiada ? 1 : fallosLinea + 1", "fallosLinea + 1"],
+  ["la que sólo saludó y calló cuenta como sana", CANAL, "ultimaVozEn > holaEn;", "ahora() - holaEn > LINEA_SANA_MS;"],
+  ["la que dice algo que no se entiende y calla no pasa del primer fallo", CANAL, "hablo && !desconfiada ? 1", "hablo ? 1"],
+  ["la nueva que habla sigue sin ser de fiar", CANAL, "    if (!desconfiada) return;\n    desconfiada = false;\n", "    if (!desconfiada) return;\n"],
+  ["una línea sana que se corta no pone la cuenta en cero", CANAL, "fallosLinea = sana ? 0 : fallosLinea + 1;", "fallosLinea += 1;"],
+  ["al volver, la línea se cambia a los 20 s de silencio", CANAL, "ahora() - ultimaVozEn >= PLAZO_SILENCIO_MS", "ahora() - ultimaVozEn >= PLAZO_SILENCIO_MS / 2"],
+  ["al volver, la línea se conserva hasta los 80 s de silencio", CANAL, "ahora() - ultimaVozEn >= PLAZO_SILENCIO_MS", "ahora() - ultimaVozEn >= PLAZO_SILENCIO_MS * 2"],
   ["el plazo cambia sin que cambie el latido", CANAL, "PLAZO_SILENCIO_MS = 40_000", "PLAZO_SILENCIO_MS = 39_000"],
   ["el latido cambia en el contrato sin que cambie el plazo", "src/mocks/openapi.json", '"x-tras-silencio-s": 25', '"x-tras-silencio-s": 30'],
+  ["el servidor simulado late a otro ritmo", "src/mocks/lineaSimulada.ts", "LATIDO_MS = 25_000", "LATIDO_MS = 24_000"],
+  ["la lectura vencida del panel sigue viva en la red", "src/compartido/plazo.ts", "Inténtalo de nuevo.'));\n      cortar();\n", "Inténtalo de nuevo.'));\n"],
   ["las mesas y las comandas del panel, sin plazo", PANEL, "await conPlazo((corte) => api.leerConVersion(ruta, { etag, signal: corte, esperada }), signal)", "await api.leerConVersion(ruta, { etag, signal, esperada })"],
   ["el detalle de la mesa del panel, sin plazo", PANEL, "conPlazo((corte) => dato('GET', `${base}/mesas-vivo/${id(mesaId)}`, esMesaDetalleOp, undefined, corte), signal)", "dato('GET', `${base}/mesas-vivo/${id(mesaId)}`, esMesaDetalleOp, undefined, signal)"],
   ["el plazo del panel no atiende a quien corta la lectura", PANEL, "signal: corte, esperada }), signal);", "signal: corte, esperada }));"],

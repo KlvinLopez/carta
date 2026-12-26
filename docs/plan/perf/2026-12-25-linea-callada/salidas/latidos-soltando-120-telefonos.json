@@ -1,7 +1,7 @@
 {
  "codigo": "soltando",
  "base": "con-historial",
- "dudas_ms": 0.075,
+ "dudas_ms": 0.081,
  "base_parada_s": 120,
  "quien": "telefonos",
  "workers": 2,
@@ -9,36 +9,36 @@
  "plazo_s": 40,
  "mirando_s": 210,
  "mensajes": {
-  "latido": 828,
-  "latido_sin_version": 1195,
-  "cambio": 77
+  "latido": 879,
+  "latido_sin_version": 1148,
+  "cambio": 73
  },
  "lineas_dadas_por_caidas": 0,
  "aperturas": 0,
- "lecturas": 1800,
- "lecturas_fallidas": 1434,
- "lecturas_en_el_peor_segundo": 116,
+ "lecturas": 1797,
+ "lecturas_fallidas": 1429,
+ "lecturas_en_el_peor_segundo": 100,
  "tras_volver": {
   "aperturas": 0,
-  "lecturas": 313
+  "lecturas": 316
  },
  "ven_el_cambio": 300,
  "tardan_ms": {
-  "mediana": 7108,
-  "p95": 9840,
-  "ultimo": 9911
+  "mediana": 6566,
+  "p95": 9716,
+  "ultimo": 9891
  },
  "conexiones": {
   "con_la_base_parada": {
-   "esperando": 43,
-   "abiertas": 43,
+   "esperando": 44,
+   "abiertas": 44,
    "en_la_base": 765
   },
   "despues": {
-   "esperando": 8,
-   "abiertas": 41,
-   "en_la_base": 69
+   "esperando": 4,
+   "abiertas": 37,
+   "en_la_base": 59
   }
  },
- "transacciones": 631
+ "transacciones": 656
 }

@@ -24,10 +24,13 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.core.config import LATIDO_ADR_S, settings
+from app.core.registro import request_id_actual
 from app.services import avisos
 from app.services.sesion import CacheEstados, Vuelo
 
-CANAL = Path(__file__).resolve().parents[2] / "frontend/src/compartido/eventos/canal.ts"
+EVENTOS = Path(__file__).resolve().parents[2] / "frontend/src/compartido/eventos"
+CANAL = EVENTOS / "canal.ts"
+MUCHOS = EVENTOS / "muchos-telefonos.test.ts"
 # Lo que le queda al latido para cruzar la red y el intermediario antes de que el teléfono se canse.
 MARGEN_DE_LLEGADA_S = 10
 SILENCIO_CON_LA_BASE_PARADA_S = LATIDO_ADR_S + avisos.PLAZO_LECTURA_LATIDO_S
@@ -166,6 +169,22 @@ def test_el_latido_sale_con_margen_antes_de_que_el_telefono_se_canse() -> None:
     assert hallada is not None, "canal.ts ya no declara PLAZO_SILENCIO_MS"
     del_telefono = int(hallada[1].replace("_", "")) / 1000
     assert SILENCIO_CON_LA_BASE_PARADA_S + MARGEN_DE_LLEGADA_S <= del_telefono
+
+
+@pytest.mark.ac("AC-40.4")
+def test_las_ventanas_con_que_se_simulan_muchos_telefonos_son_las_del_servidor() -> None:
+    """`muchos-telefonos.test.ts` mide la estampida con la ventana de reconexión que mandaría este
+    servidor. Es una copia: si la fórmula cambia, la prueba y el informe se rehacen."""
+    hallada = re.search(r"VENTANA_S = \{([^}]+)\}", MUCHOS.read_text(encoding="utf-8"))
+    assert hallada is not None, "muchos-telefonos.test.ts ya no declara VENTANA_S"
+    copia = {int(k): int(v) for k, v in re.findall(r"(\d+): (\d+)", hallada[1])}
+    registro = avisos.Registro()
+    de_verdad = {}
+    for lineas in copia:
+        registro.total = lineas
+        de_verdad[lineas] = registro.ventana_reconexion()
+    assert len(copia) >= 5
+    assert copia == de_verdad
 
 
 # ---------------------------------------------------------------------------
@@ -652,6 +671,64 @@ def test_el_renglon_cuenta_aparte_lo_que_no_contesta_y_cada_tipo_de_error(
         "sin respuesta en 5 s: 1",
     }
     assert "secreto" not in caplog.text
+
+
+@pytest.mark.ac("AC-40.3")
+def test_si_la_base_falla_dentro_del_plazo_el_latido_no_repite_la_version_de_antes() -> None:
+    """La anterior también sería una versión, y el teléfono la daría por la de ahora: vería «al día»
+    lo que nadie pudo mirar. Sale sin ninguna, y el siguiente ya la lleva."""
+
+    async def prueba() -> None:
+        base = Base("v2")
+        falla = True
+
+        async def leer(clave: UUID) -> str:
+            if falla:
+                await asyncio.sleep(1)
+                raise OSError("la conexión se cortó")
+            return await base.leer(clave)
+
+        base.contesta.set()
+        telefono = await Telefono(_registro(leer), uuid4()).abrir()
+        assert telefono.linea.ultimo_etag == "v1"
+        assert await telefono.mensaje() == (26, "latido", None)
+        falla = False
+        assert await telefono.mensaje() == (51, "latido", "v2")
+        await telefono.flujo.aclose()
+
+    _correr(prueba)
+
+
+def test_el_renglon_de_todos_no_lleva_la_peticion_de_nadie(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Lo arranca el latido de una línea y habla de las de todo el worker: con el `request_id` de
+    esa petición (y su `restaurante_id`, en Sentry) señalaría a quien no es."""
+    caplog.set_level(logging.WARNING, logger=avisos.log.name)
+    peticiones: list[str | None] = []
+
+    class DeQuien(logging.Filter):
+        def filter(self, record: logging.LogRecord) -> bool:
+            peticiones.append(request_id_actual.get())
+            return True
+
+    de_quien = DeQuien()
+    avisos.log.addFilter(de_quien)
+
+    async def prueba() -> None:
+        cuenta = avisos.LatidosSinVersion()
+        ficha = request_id_actual.set("la-primera-linea")
+        cuenta.anotar("sin respuesta en 5 s")
+        cuenta.anotar("sin respuesta en 5 s")
+        request_id_actual.reset(ficha)
+        await asyncio.sleep(avisos.REGISTRO_LATIDOS_S + 1)
+
+    try:
+        _correr(prueba)
+    finally:
+        avisos.log.removeFilter(de_quien)
+    assert len(_renglones(caplog)) == 2
+    assert peticiones == ["la-primera-linea", None]  # el primero sí es suyo: el de su latido
 
 
 def test_con_la_base_sana_no_se_escribe_nada(caplog: pytest.LogCaptureFixture) -> None:

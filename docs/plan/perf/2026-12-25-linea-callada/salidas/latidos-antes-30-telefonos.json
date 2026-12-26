@@ -1,7 +1,7 @@
 {
  "codigo": "antes",
  "base": "con-historial",
- "dudas_ms": 0.083,
+ "dudas_ms": 0.097,
  "base_parada_s": 30,
  "quien": "telefonos",
  "workers": 2,
@@ -9,22 +9,22 @@
  "plazo_s": 40,
  "mirando_s": 120,
  "mensajes": {
-  "latido": 374
+  "latido": 406
  },
  "lineas_dadas_por_caidas": 300,
  "aperturas": 300,
- "lecturas": 2994,
- "lecturas_fallidas": 113,
- "lecturas_en_el_peor_segundo": 65,
+ "lecturas": 2612,
+ "lecturas_fallidas": 97,
+ "lecturas_en_el_peor_segundo": 60,
  "tras_volver": {
   "aperturas": 300,
-  "lecturas": 2694
+  "lecturas": 2312
  },
  "ven_el_cambio": 300,
  "tardan_ms": {
-  "mediana": 1266,
-  "p95": 6072,
-  "ultimo": 6891
+  "mediana": 1110,
+  "p95": 6056,
+  "ultimo": 6718
  },
  "conexiones": {
   "con_la_base_parada": {
@@ -33,10 +33,10 @@
    "en_la_base": 70
   },
   "despues": {
-   "esperando": 6,
+   "esperando": 15,
    "abiertas": 42,
-   "en_la_base": 51
+   "en_la_base": 44
   }
  },
- "transacciones": 871
+ "transacciones": 909
 }

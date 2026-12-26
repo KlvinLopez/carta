@@ -1,27 +1,39 @@
 mutación	pruebas en rojo	la primera
 el `hola` no reinicia el plazo	1	un `hola` reinicia el plazo, y sólo hasta 40 s después
 el `cambio` no reinicia el plazo	2	un `cambio` reinicia el plazo, y sólo hasta 40 s después
-el latido con versión no reinicia el plazo	22	con latido con versión no hay respaldo; si el latido trae otra versión, una lectura
+el latido con versión no reinicia el plazo	28	con la línea otra vez sana, el aviso de fallo se quita en menos de 30 s y no se lee de más
 el latido sin versión no reinicia el plazo	9	una línea viva 40 min, con cuatro reconexiones nativas, nunca llega con el pase vencido y no se recrea
 un mensaje que no se entiende no reinicia el plazo	1	un mensaje que este código no entiende también dice que la línea vive
 el plazo no corre desde que se abre la línea	1	el hola que llega con una lectura fallida pendiente también es lo último que dijo la línea
 el plazo no empieza otra vez cuando el navegador la reconecta	1	el plazo empieza otra vez cuando el navegador la reconecta: no le descuenta lo que llevaba callada
-el plazo cuenta con la página oculta	4	tras el fin de la línea no repite
-sin espera al azar	5	la línea se calla y las lecturas se quedan sin respuesta: el panel lo dice y, al volver la red, ve la comanda
-la espera al azar, siempre de 5 s	9	corte masivo de una línea sana: espera al azar dentro de la ventana del servidor
+el plazo cuenta con la página oculta	5	tras el fin de la línea no repite
+sin espera al azar	4	siempre espera al azar dentro de la ventana del servidor antes de leer
+la espera al azar, siempre de 5 s	17	corte masivo de una línea sana: espera al azar dentro de la ventana del servidor
 la espera al azar no usa la ventana del servidor	6	corte masivo de una línea sana: espera al azar dentro de la ventana del servidor
-el silencio cuenta como línea sana	4	la que el navegador reconecta tras el cierre programado y no manda `hola` se da por caída
-el `hola` la da por buena	3	la que saluda y calla tres veces pasa a preguntar, y ya no deja de preguntar mientras la línea no diga algo más
-nada la vuelve a dar por buena	2	la que saluda y calla tres veces pasa a preguntar, y ya no deja de preguntar mientras la línea no diga algo más
-la que viene de un silencio apaga el sondeo con el `hola`	2	la que saluda y calla tres veces pasa a preguntar, y ya no deja de preguntar mientras la línea no diga algo más
+el silencio cuenta como línea sana	7	la que el navegador reconecta tras el cierre programado y no manda `hola` se da por caída
+el `hola` la da por buena	10	con la línea otra vez sana, el aviso de fallo se quita en menos de 30 s y no se lee de más
+nada la vuelve a dar por buena	7	con la línea otra vez sana, el aviso de fallo se quita en menos de 30 s y no se lee de más
+la que viene de un silencio apaga el sondeo con el `hola`	7	con la línea otra vez sana, el aviso de fallo se quita en menos de 30 s y no se lee de más
 darla por buena borra la cuenta aunque no viniera de un silencio	1	una línea que dice algo y se corta enseguida, tres veces, también pasa a preguntar: el silencio no cambió esa cuenta
 al volver sigue sin ser de fiar	1	volver a la app le devuelve la confianza: si luego falla y pasa a preguntar, el `hola` basta para dejar de hacerlo
-la línea de quien durmió con la página a la vista se da por viva	1	despierta tras una hora y vuelve la red: una lectura y una línea nueva, sin esperar otros 40 s
+la línea de quien durmió con la página a la vista se da por viva	2	al volver la red, la línea muda se conserva hasta los 40 s de su último mensaje y desde ahí se cambia
 la que reconectó el navegador sin `hola` cuenta como corte de línea sana	1	la que el navegador reconecta tras el cierre programado y no manda `hola` se da por caída
 en modo degradado, la callada no deja su reintento	1	la que saluda y calla tres veces pasa a preguntar, y ya no deja de preguntar mientras la línea no diga algo más
 un reloj que retrocede retrasa la vuelta	1	si el reloj retrocede con la app oculta, al volver se lee y se abre la línea igual
+al dejar de preguntar, nadie relee lo que falló	3	con la línea otra vez sana, el aviso de fallo se quita en menos de 30 s y no se lee de más
+relee lo que falló aunque el mensaje ya haya pedido leer	3	el hola que llega con una lectura fallida pendiente también es lo último que dijo la línea
+un latido adelanta el reintento de una lectura que falló	2	una lectura fallida con la línea viva y latido con versión se reintenta con retroceso (1)
+un silencio se suma a los fallos de antes de una línea sana	1	un silencio tras una hora sana es el primer fallo, no el tercero: los de antes de esa hora ya no van seguidos
+la que sólo saludó y calló cuenta como sana	1	la que sólo saludó y calló no vivió sana: con dos intentos fallidos antes, es el tercero
+la que dice algo que no se entiende y calla no pasa del primer fallo	1	la que dice algo que no se entiende y calla, tres veces, también pasa a preguntar
+la nueva que habla sigue sin ser de fiar	1	la nueva que habla vuelve a ser de fiar: si luego se pasa a preguntar por otra cosa, el `hola` basta para dejarlo
+una línea sana que se corta no pone la cuenta en cero	2	corte masivo de una línea sana: espera al azar dentro de la ventana del servidor
+al volver, la línea se cambia a los 20 s de silencio	1	al volver la red, la línea muda se conserva hasta los 40 s de su último mensaje y desde ahí se cambia
+al volver, la línea se conserva hasta los 80 s de silencio	1	al volver la red, la línea muda se conserva hasta los 40 s de su último mensaje y desde ahí se cambia
 el plazo cambia sin que cambie el latido	12	el plazo es el silencio más largo de una línea sana, el que publica el contrato, más 15 s de margen
 el latido cambia en el contrato sin que cambie el plazo	1	el plazo es el silencio más largo de una línea sana, el que publica el contrato, más 15 s de margen
+el servidor simulado late a otro ritmo	8	si la repetición tampoco la trae, el siguiente latido con esa versión vuelve a leer
+la lectura vencida del panel sigue viva en la red	3	leer las mesas se rinde a los 15 s, y antes si quien la pidió la corta
 las mesas y las comandas del panel, sin plazo	3	la línea se calla y las lecturas se quedan sin respuesta: el panel lo dice y, al volver la red, ve la comanda
 el detalle de la mesa del panel, sin plazo	1	leer una mesa se rinde a los 15 s, y antes si quien la pidió la corta
 el plazo del panel no atiende a quien corta la lectura	2	leer las mesas se rinde a los 15 s, y antes si quien la pidió la corta

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { validador } from '../../admin/gestion/utilesContrato';
-import { crearServidorDeLineas, type OpcionesLineas } from '../../mocks/lineaSimulada';
+import { crearServidorDeLineas, LATIDO_MS, type OpcionesLineas } from '../../mocks/lineaSimulada';
 import contrato from '../../mocks/openapi.json';
 import { iniciarCanal, leerMensaje, mismaVersion, PLAZO_SILENCIO_MS, type Canal, type Lectura, type MensajeLinea, type MotivoFin } from './canal';
 
@@ -1236,6 +1236,7 @@ describe('la línea que se queda callada (T-4.89)', () => {
     const latido = (contrato.components.schemas.Latido as Record<string, unknown>)['x-tras-silencio-s'];
     expect(latido).toBe(25);
     expect(PLAZO_SILENCIO_MS).toBe((Number(latido) + 15) * 1000);
+    expect(LATIDO_MS).toBe(Number(latido) * 1000); // el servidor simulado late cuando el de verdad
   });
 
   // @ac AC-40.13
@@ -1380,6 +1381,189 @@ describe('la línea que se queda callada (T-4.89)', () => {
     expect(b.canal.modo).not.toBe('degradado');
     await avanzar(MIN);
     expect(b.canal.modo).toBe('degradado');
+  });
+
+  /** Dos intentos que no conectan y, al tercero, una línea sana. */
+  async function dosFallosYUnaSana(op: OpcionesBanco = {}) {
+    const b = montar({ modo: 'no_existe', latidoConVersion: true, azar: 0, ...op });
+    while (b.lineas.fuentes.length < 2) await avanzar(100);
+    b.lineas.cambiarModo('normal');
+    while (b.lineas.abiertas().length === 0) await avanzar(100);
+    expect(b.lineas.fuentes).toHaveLength(3);
+    return b;
+  }
+
+  // @ac AC-40.13
+  // @ac AC-40.5
+  it('un silencio tras una hora sana es el primer fallo, no el tercero: los de antes de esa hora ya no van seguidos', async () => {
+    const b = await dosFallosYUnaSana();
+    await avanzar(60 * MIN);
+    b.lineas.cambiarModo('muda');
+    b.lineas.callar();
+    await avanzar(41_000);
+    expect(b.canal.modo).toBe('linea');
+    expect(b.lineas.fuentes).toHaveLength(4);
+    await avanzar(42_000); // la que abrió saluda y calla: el segundo
+    expect(b.canal.modo).not.toBe('degradado');
+    await avanzar(43_000);
+    expect(b.canal.modo).toBe('degradado');
+  });
+
+  // @ac AC-40.13
+  // @ac AC-40.5
+  it('la que sólo saludó y calló no vivió sana: con dos intentos fallidos antes, es el tercero', async () => {
+    const b = await dosFallosYUnaSana({ modo: 'no_existe' });
+    b.lineas.callar();
+    await avanzar(41_000);
+    expect(b.canal.modo).toBe('degradado');
+  });
+
+  // @ac AC-40.13
+  // @ac AC-40.5
+  it('la que dice algo que no se entiende y calla, tres veces, también pasa a preguntar', async () => {
+    const b = montar({ modo: 'colgada', azar: 0 });
+    for (let i = 0; i < 3; i += 1) {
+      while (b.lineas.fuentes.length <= i) await avanzar(100);
+      const f = b.lineas.fuentes[i]!;
+      f.conectar();
+      f.emitir(HOLA);
+      await avanzar(1000);
+      f.emitir({ evento: 'cambio', version: 7 } as unknown as MensajeLinea);
+      await avanzar(40_100);
+    }
+    expect(b.canal.modo).toBe('degradado');
+  });
+
+  // @ac AC-40.5
+  it('una línea que vivió más de 30 s pone la cuenta en cero: hacen falta otros tres fallos', async () => {
+    const b = await dosFallosYUnaSana();
+    await avanzar(31_000);
+    b.lineas.cambiarModo('no_existe');
+    b.lineas.cortar('rechazar');
+    while (b.lineas.fuentes.length < 5) await avanzar(10); // dos más que no conectan
+    await avanzar(100);
+    expect(b.canal.modo).not.toBe('degradado');
+    await avanzar(10_000);
+    expect(b.canal.modo).toBe('degradado');
+    expect(b.lineas.fuentes).toHaveLength(6);
+  });
+
+  // @ac AC-40.13
+  // @ac AC-40.5
+  it('la nueva que habla vuelve a ser de fiar: si luego se pasa a preguntar por otra cosa, el `hola` basta para dejarlo', async () => {
+    const b = montar({ latidoConVersion: true, azar: 0 });
+    await avanzar(25_010);
+    b.lineas.callar();
+    await avanzar(41_000);
+    expect(b.lineas.fuentes).toHaveLength(2);
+    await avanzar(25_010); // la nueva late
+    b.lineas.cambiarModo('no_existe');
+    b.lineas.cortar('rechazar');
+    await avanzar(20_000);
+    expect(b.canal.modo).toBe('degradado');
+    b.lineas.cambiarModo('muda');
+    await avanzar(MIN);
+    expect(b.canal.modo).toBe('linea');
+    const n = b.lecturas.length;
+    await avanzar(10_000);
+    expect(b.lecturas).toHaveLength(n);
+  });
+
+  describe('la lectura que falló mientras la línea no era de fiar', () => {
+    const FALLO: Lectura = { tipo: 'fallo', reintentarEnS: null };
+    /** Calla una línea, las lecturas fallan y se pasa a preguntar; la siguiente línea ya saludó y las lecturas siguen fallando. */
+    async function preguntandoConFallos(op: OpcionesBanco = {}) {
+      const b = montar({ latidoConVersion: true, azar: 0, ...op });
+      await avanzar(25_010);
+      b.fallarSiempre(FALLO);
+      b.lineas.callar();
+      await avanzar(41_000);
+      expect(b.canal.modo).toBe('degradado');
+      while (b.lineas.abiertas().length === 0) await avanzar(100);
+      await avanzar(20_000);
+      expect(b.canal.modo).toBe('degradado');
+      return b;
+    }
+
+    // @ac AC-40.13
+    // @ac AC-40.5
+    it('el primer latido deja de preguntar y lee, aunque traiga la misma versión: si no, nadie más volvería a leer', async () => {
+      const b = await preguntandoConFallos();
+      b.fallarSiempre(null);
+      const n = b.lecturas.length;
+      while (b.canal.modo === 'degradado') await avanzar(100);
+      await avanzar(10);
+      expect(b.lecturas).toHaveLength(n + 1);
+      await avanzar(5 * MIN);
+      expect(b.lecturas).toHaveLength(n + 1); // y ya está al día
+    });
+
+    // @ac AC-40.13
+    it('si esa lectura también falla, se reintenta con retroceso hasta que sale', async () => {
+      const b = await preguntandoConFallos();
+      while (b.canal.modo === 'degradado') await avanzar(100);
+      const n = b.lecturas.length;
+      await avanzar(2 * MIN);
+      expect(b.canal.modo).toBe('linea');
+      expect(b.lecturas.length).toBeGreaterThan(n);
+      b.fallarSiempre(null);
+      await avanzar(MIN);
+      const m = b.lecturas.length;
+      await avanzar(5 * MIN);
+      expect(b.lecturas).toHaveLength(m);
+    });
+
+    // @ac AC-40.13
+    // @ac AC-40.7
+    it('si el mensaje ya pide leer, una sola lectura: la de esa versión', async () => {
+      const b = await preguntandoConFallos();
+      b.fallarSiempre(null);
+      const n = b.lecturas.length;
+      b.escribir();
+      await avanzar(5000);
+      expect(b.lecturas).toHaveLength(n + 1);
+      expect(b.esperadas.at(-1)).toBe('"v2"');
+      expect(b.canal.modo).toBe('linea');
+    });
+
+    // @ac AC-40.13
+    // @ac AC-40.7
+    it('con la línea sana, un latido no adelanta el reintento de una lectura que falló: respeta el `Retry-After`', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.forzar({ tipo: 'fallo', reintentarEnS: 50 });
+      window.dispatchEvent(new Event('online'));
+      await avanzar(10);
+      expect(b.lecturas).toHaveLength(2);
+      await avanzar(49_000); // pasa un latido
+      expect(b.lecturas).toHaveLength(2);
+      await avanzar(1000);
+      expect(b.lecturas).toHaveLength(3);
+    });
+
+    // @ac AC-40.13
+    it('si lo que llega es un `fin`, no se lee', async () => {
+      const b = await preguntandoConFallos();
+      const n = b.lecturas.length;
+      b.lineas.terminar('retirado');
+      await avanzar(MIN);
+      expect(b.lecturas).toHaveLength(n);
+      expect(b.fines).toEqual(['retirado']);
+    });
+  });
+
+  // @ac AC-40.13
+  // @ac AC-40.6
+  it('al volver la red, la línea muda se conserva hasta los 40 s de su último mensaje y desde ahí se cambia', async () => {
+    const b = montar({ modo: 'muda', azar: 0 });
+    await avanzar(30_000);
+    window.dispatchEvent(new Event('online'));
+    await avanzar(10);
+    expect(b.lineas.fuentes).toHaveLength(1);
+    vi.setSystemTime(Date.now() + 11_000); // durmió: el reloj corrió y los temporizadores no
+    window.dispatchEvent(new Event('pageshow'));
+    await avanzar(10);
+    expect(b.lineas.fuentes).toHaveLength(2);
   });
 
   // @ac AC-40.5

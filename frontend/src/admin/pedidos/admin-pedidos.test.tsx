@@ -705,13 +705,17 @@ describe('el servicio del panel', () => {
     ['las comandas', (s: ServicioPiso, signal?: AbortSignal) => s.comandas(null, signal)],
     ['una mesa', (s: ServicioPiso, signal?: AbortSignal) => s.mesa(idMesa(2), signal)],
   ])('leer %s se rinde a los 15 s, y antes si quien la pidió la corta', async (_nombre, leer) => {
-    const s = crearServicioPedidos(crearCliente({ token: () => 'token-de-lupe', fetch: sinRespuesta }), RID);
+    const buscar = vi.fn(sinRespuesta);
+    const s = crearServicioPedidos(crearCliente({ token: () => 'token-de-lupe', fetch: buscar }), RID);
+    const cortadaEnLaRed = () => buscar.mock.lastCall?.[1]?.signal?.aborted;
     const vencida = vi.fn<(e: unknown) => void>();
     leer(s).catch(vencida);
     await avanzar(14_900);
     expect(vencida).not.toHaveBeenCalled();
+    expect(cortadaEnLaRed()).toBe(false);
     await avanzar(200);
     expect(vencida.mock.calls[0]![0]).toMatchObject({ estado: ESTADO_SIN_RED });
+    expect(cortadaEnLaRed()).toBe(true); // no basta con dejar de esperarla: la petición no sigue viva
 
     const control = new AbortController();
     const cortada = vi.fn<(e: unknown) => void>();

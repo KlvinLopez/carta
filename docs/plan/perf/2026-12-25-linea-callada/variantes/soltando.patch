@@ -1,0 +1,11 @@
+--- a/app/services/avisos.py
++++ b/app/services/avisos.py
+@@ -221,7 +221,7 @@ class Linea:
+         Si acaba cuando ya nadie la espera y dice que quien escucha ya no vale, la línea termina en
+         ese momento: el latido siguiente pediría otra igual de lenta, y el `fin` no saldría nunca."""
+         if self._lectura is not None and not self._lectura.done():
+-            return self._lectura
++            self._lectura.cancel()
+ 
+         async def leer() -> str:
+             return await self.canal.version_fresca(self, await self.canal.leer(self.clave))

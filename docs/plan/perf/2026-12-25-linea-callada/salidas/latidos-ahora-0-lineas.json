@@ -1,7 +1,7 @@
 {
  "codigo": "ahora",
  "base": "con-historial",
- "dudas_ms": 0.101,
+ "dudas_ms": 0.081,
  "base_parada_s": 0,
  "quien": "lineas",
  "workers": 2,
@@ -11,8 +11,8 @@
  "mensajes": {
   "latido": 900
  },
- "mayor_silencio_ms": 25037,
- "mediana_del_mayor_silencio_ms": 25009,
+ "mayor_silencio_ms": 25058,
+ "mediana_del_mayor_silencio_ms": 25013,
  "callan_mas_del_plazo": 0,
- "transacciones": 316
+ "transacciones": 317
 }

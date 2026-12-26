@@ -56,3 +56,9 @@ FAILED tests/unit/test_latido_con_plazo.py::test_con_la_base_parada_sale_un_reng
 FAILED tests/unit/test_latido_con_plazo.py::test_el_renglon_cuenta_aparte_lo_que_no_contesta_y_cada_tipo_de_error
 FAILED tests/integration/test_linea_comensal.py::test_si_el_telefono_se_va_con_la_base_sin_contestar_no_queda_un_error[esperandola]
 FAILED tests/integration/test_linea_comensal.py::test_si_el_telefono_se_va_con_la_base_sin_contestar_no_queda_un_error[tras-el-plazo]
+
+# La segunda parte de la ronda, con canal.ts de 6fb05ae. Las otras pruebas nuevas ya pasaban: cuidan lo que estaba bien y nada vigilaba (sus mutaciones, en las tablas)
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > un silencio tras una hora sana es el primer fallo, no el tercero: los de antes de esa hora ya no van seguidos
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la lectura que falló mientras la línea no era de fiar > el primer latido deja de preguntar y lee, aunque traiga la misma versión: si no, nadie más volvería a leer
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la lectura que falló mientras la línea no era de fiar > si esa lectura también falla, se reintenta con retroceso hasta que sale
+ × src/compartido/eventos/aviso-de-fallo.test.tsx > con la línea otra vez sana, el aviso de fallo se quita en menos de 30 s y no se lee de más

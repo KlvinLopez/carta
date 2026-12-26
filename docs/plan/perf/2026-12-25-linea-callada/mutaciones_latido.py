@@ -21,6 +21,7 @@ RAIZ = Path(__file__).resolve().parents[4]
 PRUEBA = "tests/unit/test_latido_con_plazo.py"
 AVISOS = "app/services/avisos.py"
 CANAL = "frontend/src/compartido/eventos/canal.ts"
+MUCHOS = "frontend/src/compartido/eventos/muchos-telefonos.test.ts"
 ESPERA = "        await asyncio.wait({lectura}, timeout=PLAZO_LECTURA_LATIDO_S)\n"
 
 # Las cuatro que pidió la maestra B van primero.
@@ -117,6 +118,25 @@ MUTACIONES: list[tuple[str, ...]] = [
         "",
     ),
     (
+        "si la base falla dentro del plazo, el latido repite la versión de antes",
+        AVISOS,
+        "            sin_version.anotar(type(error).__name__)\n",
+        "            sin_version.anotar(type(error).__name__)\n"
+        "            etag = linea.ultimo_etag\n",
+    ),
+    (
+        "la ventana de reconexión cambia y la simulación no se entera",
+        AVISOS,
+        "COSTO_APERTURA_S = 0.010",
+        "COSTO_APERTURA_S = 0.020",
+    ),
+    (
+        "el renglón de todos lleva la petición de quien arrancó el turno",
+        AVISOS,
+        "REGISTRO_LATIDOS_S, self._al_llegar_el_turno, context=contextvars.Context()",
+        "REGISTRO_LATIDOS_S, self._al_llegar_el_turno",
+    ),
+    (
         "el registro no dice por qué",
         AVISOS,
         "sin_version.anotar(type(error).__name__)",
@@ -171,7 +191,8 @@ def probar(mutacion: tuple[str, ...] | None) -> tuple[int, list[str]] | None:
             shutil.copytree(RAIZ / carpeta, copia / carpeta, ignore=sin_cache)
         shutil.copy(RAIZ / "pyproject.toml", copia)
         (copia / CANAL).parent.mkdir(parents=True)
-        shutil.copy(RAIZ / CANAL, copia / CANAL)
+        for archivo in (CANAL, MUCHOS):  # las pruebas leen sus números
+            shutil.copy(RAIZ / archivo, copia / archivo)
         if mutacion is not None:
             _, archivo, *pares = mutacion
             texto = (copia / archivo).read_text(encoding="utf-8")
