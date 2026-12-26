@@ -4,7 +4,7 @@ Son las que acompañan a un botón, un aviso o un correo ya escrito. Cada títul
 
 ## Junto al botón para unirse a una mesa
 
-Al unirte aceptas las [condiciones](condiciones-del-comensal.md). Tu mesa y el restaurante ven tu apodo y lo que pides.
+Al unirte aceptas las [condiciones](condiciones-del-comensal.md) y los conteos encendidos abajo. Tu mesa y el restaurante ven tu apodo y lo que pides.
 
 ## Bajo la nota para la cocina
 
