@@ -328,12 +328,15 @@ describe.each(PANTALLAS)('el detalle de la mesa en %s', (_nombre, montar) => {
   });
 
   // @ac AC-13.5
-  it('otro fallo que no pide espera no borra la que ya pidió el servidor', async () => {
+  it.each([
+    ['no pide espera', null],
+    ['pide 2 s', 2],
+  ])('otro fallo que %s no acorta los 60 s que ya pidió el servidor', async (_que, segundos) => {
     const { op } = await montar(conAna);
     await avanzar(1000);
     op.fallarSiguiente('mesa', ocupado()); // arranca la repetición a los 3 s
     op.fallarSiguiente('mesa', ocupado(60)); // la del siguiente aviso pide esperar
-    op.fallarSiguiente('mesa', ocupado()); // y otra que no pide nada
+    op.fallarSiguiente('mesa', ocupado(segundos)); // y la de otro cambio
     for (let i = 0; i < 3; i++) await cambiaLaMesa(op);
     const antes = lecturas(op);
     await pasan(op, 55_000);

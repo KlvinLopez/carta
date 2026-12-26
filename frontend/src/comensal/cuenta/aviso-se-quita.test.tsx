@@ -414,11 +414,14 @@ describe('useCuenta', () => {
   });
 
   // @ac AC-13.5
-  it('otro fallo que no pide espera no acorta la que ya pidió el servidor', async () => {
+  it.each([
+    ['no pide espera', null],
+    ['pide 2 s', 2],
+  ])('otro fallo que %s no acorta los 60 s que ya pidió el servidor', async (_que, segundos) => {
     const m = await conFallo(); // arranca la repetición a los 3 s
     m.sim.fallarUnaVez('obtener', ocupado(60));
     await m.avisa();
-    m.sim.fallarUnaVez('obtener', ocupado());
+    m.sim.fallarUnaVez('obtener', ocupado(segundos));
     await m.avisa();
     const antes = m.lecturas();
     await pasan(55_000);
