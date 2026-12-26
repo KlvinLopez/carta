@@ -2,8 +2,8 @@ mutación	pruebas en rojo	la primera
 se guarda sólo la última lectura	9	una comanda que falta en una lectura y vuelve en la siguiente no suena ni se resalta otra vez
 la pantalla no le dice al canal que su lectura falló	4	tras una acción que no salió, si la relectura falla el aviso se va solo en segundos
 la que falló se reintenta sin retroceso	4	el primer latido deja de preguntar y lee, aunque traiga la misma versión: si no, nadie más volvería a leer
-la que hizo la pantalla se reintenta en el acto	10	tras una acción que no salió, si la relectura falla el aviso se va solo en segundos
-la que hizo la pantalla se reintenta antes del `Retry-After`	6	si a esa lectura le piden esperar, no se vuelve a preguntar antes, ni por otro toque ni por un latido
+la que hizo la pantalla se reintenta en el acto	11	tras una acción que no salió, si la relectura falla el aviso se va solo en segundos
+la que hizo la pantalla se reintenta antes del `Retry-After`	7	si a esa lectura le piden esperar, no se vuelve a preguntar antes, ni por otro toque ni por un latido
 la pantalla no le dice al canal cuánto le pidieron esperar	1	si a esa lectura le piden esperar, no se vuelve a preguntar antes, ni por otro toque ni por un latido
 lo que sonó no se olvida al cambiar de persona ni de restaurante	23	ni la que ya se atendió y un worker atrasado enseña otra vez como nueva
 se recuerda la mesa y no la comanda	10	ni la que ya estaba atendida al entrar
@@ -29,6 +29,7 @@ al aplazar el reintento se pierde la versión que esperaba	1	con un reintento ya
 el reintento de la pantalla acepta algo más viejo que lo que se ve	1	con la línea sana se reintenta a los 3 s, sin algo más viejo que lo que se ve, y ahí se acaba
 la repetición pendiente se salta el `Retry-After` de la pantalla	1	la repetición que estaba por salir tampoco se salta el `Retry-After`, y lo que esperaba llega
 la repetición pendiente se salta el `Retry-After` del canal	1	tampoco si el `Retry-After` llega en una lectura del canal
+la lectura de respaldo se salta el `Retry-After` de la pantalla	1	ni la de respaldo de una línea cuyo latido no trae versión
 un latido con otra versión adelanta el reintento	3	con otra versión anunciada y las lecturas fallando, se reintenta con su retroceso; la que contesta espera la última
 el que llega con una lectura en curso adelanta el reintento	1	ni sale en cuanto falla la lectura que volaba cuando llegó; si ésa contesta, sí se lee la que dijo
 el que llega con una lectura en curso se pierde aunque ésa conteste	5	el simulador manda mensajes que cumplen el contrato MensajeLinea (Ajv contra mocks/openapi.json)

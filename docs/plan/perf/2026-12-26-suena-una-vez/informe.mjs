@@ -92,18 +92,16 @@ const enRojo = rojo.split("\n").filter((l) => l.startsWith(" × ")).length;
 const enVerde = rojo.split("\n").filter((l) => l.startsWith(" ✓ ")).length;
 const otras = filas("otras-lecturas.jsonl");
 exigir(otras.every((o) => o.alPrincipio && o.trasUnaHora && o.lecturas === 0), "Una de las otras pantallas ya se arregla sola: el texto dice que no.");
-const guion = (motor) => {
-  const t = salida(`verificar-personal-${motor}.txt`);
-  const cuenta = /(\d+) de (\d+) pasos ok/.exec(t);
-  exigir(cuenta && cuenta[1] === cuenta[2] && /^ok — Q\./m.test(t), `El guion no salió en verde en ${motor}, o le falta el paso Q.`);
-  return `${cuenta[1]} de ${cuenta[2]} pasos`;
-};
+const chromium = /(\d+) de (\d+) pasos ok/.exec(salida("verificar-personal-chromium.txt"));
+exigir(chromium && chromium[1] === chromium[2] && /^ok — Q\./m.test(salida("verificar-personal-chromium.txt")), "El guion no salió en verde en Chromium, o le falta el paso Q.");
+const webkit = /commit (\w+), trabajo (\d+)[^]*verificar-personal: (\d+) pasos, 0 saltados/.exec(salida("ci-webkit.txt"));
+exigir(webkit?.[3] === chromium[2], "En WebKit no corrieron los mismos pasos.");
 const guionAntes = salida("verificar-personal-antes.txt").split("\n").find((l) => / — Q\. /.test(l));
 exigir(guionAntes?.startsWith("FALLO") && !guionAntes.includes("no se ejerció"), "Con el código de antes el paso Q no salió en rojo.");
 
 const texto = `# Una comanda suena una sola vez, y el aviso de fallo se va cuando todo está sano (T-4.95)
 
-26 de diciembre de 2026. Lo escribe \`docs/plan/perf/2026-12-26-suena-una-vez/informe.mjs\` con las corridas de \`salidas/\`: ninguna cifra a mano. Todo se midió en la máquina de la sesión, con el atraso provocado.
+26 de diciembre de 2026. Lo escribe \`docs/plan/perf/2026-12-26-suena-una-vez/informe.mjs\` con las corridas de \`salidas/\`: ninguna cifra a mano. Todo se midió en la máquina de la sesión, con el atraso provocado; de WebKit, sólo el guion, en la CI.
 
 ## En corto
 
@@ -196,7 +194,7 @@ ${tabla(["Código", "Pantalla", "Atraso", "Atoradas", "Sonidos de más", "Retroc
 
 - **En rojo primero:** con el \`usePiso.ts\` y el \`canal.ts\` de \`master\`, ${enRojo} de estas pruebas fallan y ${enVerde} pasan (\`salidas/pruebas-en-rojo.txt\`).
 - **Mutaciones:** ${mutaciones.length} formas de romper las reglas, todas notadas (\`salidas/mutaciones.tsv\`), incluidas las que pide la tarea.
-- **En el navegador,** \`verificar-personal.mjs\`: ${guion("chromium")} en Chromium y ${guion("webkit")} en WebKit. El paso Q es nuevo: la línea abierta en el worker atrasado. Con el código de antes sale en rojo.
+- **En el navegador,** \`verificar-personal.mjs\`: ${chromium[0].replace(" ok", "")} en Chromium, en la sesión, y ${webkit[3]} en WebKit, en la CI de la rama (commit \`${webkit[1]}\`, trabajo ${webkit[2]}): ese motor no está en el contenedor de la sesión. El paso Q es nuevo: la línea abierta en el worker atrasado. Con el código de antes sale en rojo.
 - **En la suite,** las corridas al azar de \`dos-workers.test.tsx\` exigen cero sonidos de más y cero comandas calladas.
 
 ## Supuestos y datos por conseguir
