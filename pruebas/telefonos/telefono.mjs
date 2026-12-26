@@ -76,6 +76,19 @@ export async function unirse(telefono, numero, darCifras, foto, llega = { empiez
   return { solo, ...alcanza };
 }
 
+/**
+ * Toca y comprueba que pasó algo. Si a los 4 s no pasó y el control sigue ahí, toca otra vez, como cualquiera, y lo dice:
+ * un toque perdido es de la máquina ahogada o de Carta, y no se esconde. Devuelve cuántos toques hicieron falta.
+ */
+export async function tocarHasta(telefono, que, listo, { toques = 3 } = {}) {
+  for (let vez = 1; ; vez += 1) {
+    await telefono.tocar(que);
+    if (await esperarA(listo, { plazo: 4000 })) return vez;
+    if (vez === toques || !(await telefono.hay(que))) throw new Error(`Se tocó ${vez} veces y no pasó nada: ${JSON.stringify(que)}`);
+    decir(`    (el toque ${vez} en ${JSON.stringify(que)} no contó: se toca otra vez)`);
+  }
+}
+
 /** El otro camino: apuntar la cámara al QR que enseña el teléfono del mesero. Se abre su dirección y se toca «Unirme a la mesa». */
 export async function unirseConElQr(telefono, url) {
   await telefono.abrir(url);

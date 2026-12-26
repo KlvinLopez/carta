@@ -12,7 +12,7 @@ import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
 import { distRoto } from './roto.mjs';
-import { abrirTelefono, escanear, pasosDe, unirse } from './telefono.mjs';
+import { abrirTelefono, escanear, pasosDe, tocarHasta, unirse } from './telefono.mjs';
 import { Vigia } from './vigia.mjs';
 
 const ROTO = process.env.ROTO === '1';
@@ -27,6 +27,13 @@ const resultados = [];
 const comprobar = (nombre, bien, detalle = '') => {
   resultados.push({ nombre, bien, detalle });
   decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
+};
+/** Confirmar, hasta que el servidor lo reciba. */
+let perdidos = 0;
+const confirma = async () => {
+  const salieron = () => frente.peticiones.filter((p) => p.metodo === 'POST' && p.ruta.endsWith('/orden/confirmar')).length;
+  const antes = salieron();
+  perdidos += (await tocarHasta(comensal, { boton: 'Confirmar mi orden' }, () => salieron() > antes)) - 1;
 };
 const lista = (tiempos) => tiempos.map((t) => (t === null ? 'no' : `${(t / 1000).toFixed(2)} s`)).join(' · ');
 const enMenosDe = (tiempos, ms) => tiempos.length > 0 && tiempos.every((t) => t !== null && t <= ms);
@@ -112,7 +119,7 @@ try {
         await esperar(700);
       }
       await enComensal.foto('comensal-orden-del-otro');
-      await comensal.tocar({ boton: 'Confirmar mi orden' });
+      await confirma();
       await otros[1].agregar(platillo);
       await veMesero.mirar();
       const uno = Date.now();
@@ -122,7 +129,7 @@ try {
       // El otro agrega antes: desde la segunda ronda sólo se espera a quien ya tiene algo pedido.
       await otros[1].agregar(platillo);
       await comensal.tocar({ empieza: 'Mi orden' });
-      await comensal.tocar({ boton: 'Confirmar mi orden' });
+      await confirma();
     }
     if (ronda > 1 && (await veMesero.tardo('Mesa 1, Ordenando', Date.now(), { plazo: 8000 })) === null) fases.push([`ronda ${ronda}: Ordenando`, null]);
     await veMesero.mirar();
@@ -198,8 +205,9 @@ try {
     ['el comensal ve que su ronda está en cocina en 1 segundo o menos', veLaCocina],
   ];
   for (const [nombre, tiempos] of midio) if (tiempos.length) comprobar(nombre, enMenosDe(tiempos, 1000), lista(tiempos));
+  if (perdidos) decir(`  ⚠ ${perdidos} toques en «Confirmar mi orden» no contaron a la primera`);
   if (fases.length) comprobar('la tarjeta de la mesa dijo cada fase', fases.every(([, t]) => t !== null), fases.map(([f, t]) => `${f}: ${t === null ? 'no' : `${t} ms`}`).join(' · '));
-  writeFileSync(join(SALIDA, 'mesa.json'), comun.limpio(JSON.stringify({ roto: ROTO, resultados, pasos: [...enComensal.pasos, ...enMesero.pasos] }, null, 1)));
+  writeFileSync(join(SALIDA, 'mesa.json'), comun.limpio(JSON.stringify({ roto: ROTO, resultados, toquesPerdidos: perdidos, pasos: [...enComensal.pasos, ...enMesero.pasos] }, null, 1)));
   await Promise.all([comensal, mesero].map((t) => t?.cerrar().catch(() => undefined)));
   await apagar();
 }

@@ -9,8 +9,8 @@ export const textoQueDice = (texto) => `label CONTAINS ${comillas(texto)}`;
 /** Lo mismo que entiende `android.mjs`: `{ boton }`, `{ empieza }`, `{ campo }` o `{ texto }`; un predicado pasa tal cual. */
 export function predicado(que) {
   if (typeof que === 'string') return que;
-  // Un enlace de la página también se toca: para VoiceOver es «enlace», no «botón».
-  const botonOEnlace = 'type IN {"XCUIElementTypeButton", "XCUIElementTypeLink"}';
+  // Para VoiceOver, un enlace no es «botón», y un botón que se queda apretado (`aria-pressed`) es «interruptor».
+  const botonOEnlace = 'type IN {"XCUIElementTypeButton", "XCUIElementTypeLink", "XCUIElementTypeSwitch"}';
   if (que.boton) return `${botonOEnlace} AND label == ${comillas(que.boton)}`;
   if (que.empieza) return `${botonOEnlace} AND label BEGINSWITH ${comillas(que.empieza)}`;
   if (que.campo) return `type IN {"XCUIElementTypeTextField", "XCUIElementTypeSecureTextField", "XCUIElementTypeTextView"} AND label CONTAINS ${comillas(que.campo)}`;

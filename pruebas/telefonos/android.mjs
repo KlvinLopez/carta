@@ -195,13 +195,14 @@ export class Android {
   /** Toca un control de la página. Si no se ve (o lo tapa el teclado), desliza dentro de lo que sí se ve. */
   async tocar(que, opciones) {
     let antes = null;
+    let quieto = 0;
     let alDeslizar = null;
     for (let deslices = 0; ; ) {
       const r = await this.buscar(que, opciones);
-      const quieto = antes && Math.abs(antes.y - r.y) < 1 && Math.abs(antes.x - r.x) < 1;
+      quieto = antes && Math.abs(antes.y - r.y) < 1 && Math.abs(antes.x - r.x) < 1 ? quieto + 1 : 0;
       antes = r;
-      if (!quieto) {
-        await esperar(150); // una hoja que está subiendo: se toca cuando se queda quieta
+      if (quieto < 2) {
+        await esperar(150); // una hoja que está subiendo: se toca cuando se queda quieta. Dos veces: ahogada, se atora un instante a medio subir
         continue;
       }
       const inicio = await this.inicioDeLaPagina(r.interior);
@@ -218,6 +219,7 @@ export class Android {
       await this.orden(`input swipe ${x} ${enPantalla(desde)} ${x} ${enPantalla(hasta)} 400`);
       deslices += 1;
       antes = null;
+      quieto = 0;
       await esperar(500);
     }
   }
