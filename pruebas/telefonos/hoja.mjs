@@ -60,7 +60,7 @@ const enElFinal = () =>
  * Un gesto: `desde` dice dónde empieza el dedo según lo medido, `hacia` cuánto recorre (negativo, sube). `antes` deja la hoja
  * como haga falta. Devuelve cuánto se movió cada cosa.
  */
-async function unGesto({ referencia, desde, hacia = -220, antes }) {
+async function unGesto({ referencia, desde, hacia = -220, antes, conTeclado = false }) {
   await antes?.();
   const primero = await mide();
   const donde = desde(primero);
@@ -69,7 +69,10 @@ async function unGesto({ referencia, desde, hacia = -220, antes }) {
   await telefono.deslizar(y, Math.max(75, y + hacia));
   await esperar(1200);
   const luego = await mide();
-  return { y, primero, luego, hoja: Math.round(luego.hoja - primero.hoja), menu: Math.round(luego.menu - primero.menu + luego.vista - primero.vista) };
+  // En iOS 18 el teclado se guarda al deslizar, y lo visible vuelve a su sitio: eso no es lo de atrás moviéndose.
+  const seGuardo = Boolean(conTeclado && telefono.hayTeclado && !(await telefono.hayTeclado()));
+  const visible = seGuardo ? 0 : luego.vista - primero.vista;
+  return { y, primero, luego, seGuardo, hoja: Math.round(luego.hoja - primero.hoja), menu: Math.round(luego.menu - primero.menu + visible) };
 }
 const cuenta = (lista, cual) => `${lista.filter(cual).length} de ${lista.length}`;
 /** Repite un caso y dice si lo de atrás se quedó quieto; con `baja`, también si la hoja se movió. */
@@ -86,7 +89,7 @@ async function caso(cual, { baja = false, vueltas = VUELTAS, abrir, cerrar, ...g
     await cerrar();
     alCerrar.push({ cual, vez, queda: await telefono.mirar(() => Math.round(-document.getElementById('app').getBoundingClientRect().top)) });
   }
-  decir(`    ${cual}: hoja ${suyos.map((g) => g.hoja).join(', ')} (le sobraban ${Math.round(suyos[0].primero.sobra - suyos[0].primero.hoja)}); atrás ${suyos.map((g) => g.menu).join(', ')}`);
+  decir(`    ${cual}: hoja ${suyos.map((g) => g.hoja).join(', ')} (le sobraban ${Math.round(suyos[0].primero.sobra - suyos[0].primero.hoja)}); atrás ${suyos.map((g) => g.menu).join(', ')}${suyos.some((g) => g.seGuardo) ? `; el teclado se guardó solo ${cuenta(suyos, (g) => g.seGuardo)}` : ''}`);
   comprobar(`${cual}: lo de atrás no se mueve`, suyos.every((g) => g.menu === 0), `${cuenta(suyos, (g) => g.menu === 0)}${suyos.some((g) => g.menu) ? ` (se movió ${suyos.map((g) => g.menu).join(', ')})` : ''}`);
   if (baja) comprobar(`${cual}: la hoja sí`, suyos.every((g) => g.hoja !== 0), cuenta(suyos, (g) => g.hoja !== 0));
 }
@@ -149,6 +152,7 @@ async function enCarta() {
   decir('▶ Con el teclado abierto');
   await caso('la lista, con el teclado abierto', {
     ...orden,
+    conTeclado: true,
     desde: (m) => m.contenido.top + 60,
     hacia: -160,
     antes: async () => {
@@ -156,7 +160,7 @@ async function enCarta() {
       await esperar(1800);
     },
     cerrar: async () => {
-      await telefono.cerrarTeclado();
+      if (!telefono.hayTeclado || (await telefono.hayTeclado())) await telefono.cerrarTeclado();
       await esperar(900);
       await orden.cerrar();
     },

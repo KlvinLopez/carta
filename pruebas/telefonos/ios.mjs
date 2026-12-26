@@ -261,6 +261,9 @@ export class Iphone {
   }
 
   /** Guarda el teclado como lo haría una persona: con el «OK» que Safari pone encima. */
+  async hayTeclado() {
+    return (await this.sesion.todos('-ios predicate string', TECLADO)).length > 0;
+  }
   async cerrarTeclado() {
     await this.tocarBarra(GUARDAR_TECLADO, { plazo: 6000, que: 'el botón que guarda el teclado' });
   }
