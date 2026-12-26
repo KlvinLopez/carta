@@ -23,6 +23,26 @@ const REPO = 'repos/klvinlopez/carta';
 const gh = (ruta) => JSON.parse(execFileSync('gh', ['api', ruta], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
 const NOMBRE = { ios: 'iPhone', android: 'Android' };
 
+/**
+ * Del mesero en Android, por comanda y en ms desde que se confirmó: cuándo pidió la página el tono y cuándo lo oyó el
+ * grabador del emulador, que entrega el sonido tarde. Las corridas de antes de que el guion lo guardara traen la hora del
+ * grabador en el detalle de «y suena…», y la del tono en su registro de audio.
+ */
+function campanasDe(dir, datos) {
+  if (datos?.campanas || !existsSync(join(dir, 'audio-chrome.json'))) return datos?.campanas;
+  const oidas = datos?.resultados.find((r) => r.nombre.startsWith('y suena una sola vez'))?.detalle.split(' · ');
+  if (!oidas) return undefined;
+  const { sucesos, sonidos } = JSON.parse(readFileSync(join(dir, 'audio-chrome.json'), 'utf8'));
+  const tonos = sucesos.filter((s) => s.nodo === 'Oscillator').map((s) => s.t);
+  const pedidas = tonos.filter((t, i) => i === 0 || t - tonos[i - 1] >= 600);
+  return oidas.map((oida, i) => {
+    const sonido = sonidos.find((s) => s.t - pedidas[i] > -100 && s.t - pedidas[i] < 1500);
+    const grabada = oida === 'no' ? null : Math.round(parseFloat(oida) * 1000);
+    const retraso = sonido && pedidas[i] !== undefined ? sonido.t - pedidas[i] : null;
+    return { pedida: grabada !== null && retraso !== null ? grabada - retraso : null, grabada, veces: grabada === null ? 0 : 1, sinHora: grabada === null && pedidas[i] !== undefined };
+  });
+}
+
 const trabajos = (existsSync(DATOS) ? JSON.parse(readFileSync(DATOS, 'utf8')) : []).filter((t) => !corridas.some((c) => t.enlace.includes(`/runs/${c}/`)));
 for (const corrida of corridas) {
   const { head_sha: sha } = gh(`${REPO}/actions/runs/${corrida}`);
@@ -42,6 +62,7 @@ for (const corrida of corridas) {
       minutos: Math.round((Date.parse(job.completed_at) - Date.parse(job.started_at)) / 6000) / 10,
       guion_s: Math.round(((s) => (s ? (Date.parse(s.completed_at) - Date.parse(s.started_at)) / 1000 : 0))(job.steps?.find((p) => p.name === 'El guion'))),
       comprobaciones: comprobaciones(datos),
+      campanas: campanasDe(join(carpeta, sha.slice(0, 8), id), datos),
     });
   }
 }
@@ -85,8 +106,23 @@ function enCorto(t) {
   if (!t.id.includes('hoja') || bien.length < 8) return t.comprobaciones;
   return [...t.comprobaciones.filter((c) => !c.bien), { nombre: `las otras ${bien.length}`, bien: true, detalle: 'la lista de cada una, en el `.json`' }];
 }
+const mediana = (lista) => [...lista].sort((a, b) => a - b)[Math.floor(lista.length / 2)];
+const tramo = (lista) => (lista.length ? `${(Math.min(...lista) / 1000).toFixed(2)} a ${(Math.max(...lista) / 1000).toFixed(2)} s` : '—');
+/** Cada corrida con registro, no sólo la última: para saber si una campana falta a veces hacen falta todas. */
+const conCampanas = trabajos.filter((t) => t.campanas?.length && !t.cae);
+const retrasos = conCampanas.flatMap((t) => t.campanas.filter((c) => c.pedida !== null && c.grabada !== null).map((c) => c.grabada - c.pedida));
 const tablas = {
   cifras,
+  campanas: [
+    '| Corrida | Comandas | La página pidió el tono | Grabadas una vez | Pidió el tono a los | Se grabó a los |',
+    '|---|---|---|---|---|---|',
+    ...conCampanas.map((t) => {
+      const [pedidas, grabadas] = [t.campanas.filter((c) => c.pedida !== null || c.sinHora), t.campanas.filter((c) => c.veces === 1)];
+      return `| [${celda(t.que)}](${t.enlace}) | ${t.campanas.length} | ${pedidas.length} | ${grabadas.length} | ${tramo(t.campanas.map((c) => c.pedida).filter((v) => v !== null))} | ${tramo(grabadas.map((c) => c.grabada))} |`;
+    }),
+    '',
+    retrasos.length ? `El grabador del emulador oyó cada tono después de que la página lo pidió: mediana de ${mediana(retrasos)} ms, de ${Math.min(...retrasos)} a ${Math.max(...retrasos)} (${retrasos.length} campanas).` : 'Sin campanas medidas.',
+  ],
   cifras2: cifras,
   medido: [
     '| Prueba | Qué comprobó | ¿Bien? | Lo que midió |',

@@ -15,9 +15,9 @@ Tarea T-4.100, 26 de diciembre de 2026. Calvin preguntó si lo que hoy pide su t
 
 <!-- tabla:cifras -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 57 minutos por el reloj, sin que nadie la mire. Son 35 pruebas y 382 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 17.01 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 4 pruebas de iPhone, 5.17 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 60 minutos por el reloj, sin que nadie la mire. Son 35 pruebas y 394 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 17.52 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 4 pruebas de iPhone, 5.00 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras -->
 
@@ -115,9 +115,10 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 
 | Prueba | Qué comprobó | ¿Bien? | Lo que midió |
 |---|---|---|---|
-| [iPhone · el teclado y las seis cifras](https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767449) | con el teclado abierto se ven enteras las seis cifras | **No** | 0 de 5 |
-|  | y «Entrar a la mesa» | **No** | 0 de 5 |
-|  | que contesta al primer toque, sin deslizar ni guardar el teclado | **No** | 0 de 5 |
+| [iPhone · el teclado y las seis cifras](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586555) | «Unirme a la mesa» abre la hoja al primer toque | Sí | 5 de 5 |
+|  | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
+|  | y «Entrar a la mesa» | Sí | 5 de 5 |
+|  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
 | [iPhone · el teclado y las seis cifras, con el arreglo de T-4.104](https://github.com/KlvinLopez/carta/actions/runs/51984457164/job/160728489993) | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
 |  | y «Entrar a la mesa» | Sí | 5 de 5 |
 |  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
@@ -195,8 +196,17 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | el dedo empieza en el borde de abajo de la hoja: el menú de atrás no se mueve | **No** | 0 de 5 (se movió 204, 204, 198, 204, 198) |
 |  | el dedo empieza en el centro, con la hoja ya en el final: el menú de atrás no se mueve | Sí | 5 de 5 |
 |  | el dedo empieza en el fondo oscuro: el menú de atrás no se mueve | **No** | 4 de 5 (se movió 28, 0, 0, 0, 0) |
-| [iPhone · el ícono del personal y «Usar este teléfono»](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244555) | sin autorizar se ve un código con su QR y ningún nombre | Sí | — |
-|  | el guion llegó al final | **No** | No apareció en la pantalla: «Compartir» |
+| [iPhone · el toque en «Unirme a la mesa», veinte veces](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586583) | al unirse a los 3 s de pedida la página, cuenta el primer toque | Sí | 10 de 10 |
+|  | al unirse a los 10 s de pedida la página, cuenta el primer toque | Sí | 10 de 10 |
+|  | cada `click` que llega a la página saca su petición | Sí | 20 de 20 |
+| [iPhone · el toque en «Unirme a la mesa», veinte veces, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586566) | al unirse a los 3 s de pedida la página, cuenta el primer toque | Sí | 10 de 10 |
+|  | al unirse a los 10 s de pedida la página, cuenta el primer toque | **No** | 9 de 10 |
+|  | cada `click` que llega a la página saca su petición | **No** | 19 de 20 |
+| [iPhone · el ícono del personal y «Usar este teléfono»](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586504) | sin autorizar se ve un código con su QR y ningún nombre | Sí | — |
+|  | en 10 segundos o menos | Sí | 3312 ms |
+|  | el ícono abre la entrada del personal | **No** | otra cosa: C Carta Escanea el QR de tu mesa para ver el menú y pedir con quienes te acompañan. Sin cuentas, sin instalar nada. |
+|  | dado de baja con la sesión abierta, vuelve solo a la pantalla del código | Sí | 669 ms |
+|  | «Usar este teléfono» lleva a los nombres sin escribir ningún código | Sí | — |
 | [iPhone · una mesa, y el mesero en un navegador](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244565) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
 |  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.10 s · 0.08 s · 0.08 s · 0.05 s · 0.08 s |
 |  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.52 s · 0.31 s · 0.21 s · 0.25 s · 0.29 s |
@@ -240,18 +250,28 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 | [Android · el teclado y las seis cifras, con el arreglo de T-4.104](https://github.com/KlvinLopez/carta/actions/runs/51984457164/job/160728276572) | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
 |  | y «Entrar a la mesa» | Sí | 5 de 5 |
 |  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
-| [Android · la nota](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996002) | cerrando antes el teclado (control), la nota llega | Sí | 5 de 5 |
+| [Android · la nota](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843317653) | cerrando antes el teclado (control), la nota llega | Sí | 5 de 5 |
 |  | sin cerrar el teclado, la nota llega | Sí | 5 de 5 |
-| [Android · el teléfono del mesero](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996016) | sin autorizar se ve un código y ningún nombre | Sí | — |
+| [Android · el teléfono del mesero](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843317613) | sin autorizar se ve un código y ningún nombre | Sí | — |
 |  | sin comandas, silencio (el oído no inventa) | Sí | — |
-|  | la comanda se ve en 1 segundo o menos | Sí | 0.08 s · 0.07 s · 0.45 s · 0.06 s · 0.45 s |
-|  | y suena una sola vez, en 1 segundo o menos | **No** | no · no · no · no · no |
-|  | tras el bloqueo (20, 20, 20, 20, 300 s) está al día en 3 segundos o menos | Sí | 0.00 s · 0.00 s · 0.00 s · 0.00 s · 0.36 s |
-|  | dice «Sin conexión. Reintentando…» en un minuto o menos | Sí | 54.07 s · 18.51 s · 18.75 s |
-|  | al volver, la comanda aparece sola en unos 10 segundos | Sí | 5.70 s · 5.91 s · 5.84 s |
-|  | y suena al volver | Sí | 6.03 s · 6.37 s · 6.30 s |
-|  | dado de baja, vuelve solo a la pantalla del código | Sí | 3.73 s · 0.15 s · 0.12 s · 0.20 s · 0.21 s |
-|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 2.76 s · 4.35 s · 4.48 s · 4.61 s · 4.66 s · 4.53 s |
+|  | la comanda se ve en 1 segundo o menos | Sí | 0.27 s · 0.10 s · 0.06 s · 0.45 s · 0.46 s |
+|  | y suena una sola vez, en 1 segundo o menos | Sí | 0.75 s · 0.55 s · 0.49 s · 0.93 s · 0.91 s |
+|  | tras el bloqueo (20, 20, 20, 20, 300 s) está al día en 3 segundos o menos | Sí | 0.00 s · 0.00 s · 0.00 s · 0.00 s · 0.00 s |
+|  | dice «Sin conexión. Reintentando…» en un minuto o menos | Sí | 55.43 s · 18.78 s · 18.72 s |
+|  | al volver, la comanda aparece sola en unos 10 segundos | Sí | 5.62 s · 5.91 s · 5.84 s |
+|  | y suena al volver | Sí | 5.87 s · 6.32 s · 6.32 s |
+|  | dado de baja, vuelve solo a la pantalla del código | Sí | 3.74 s · 0.09 s · 0.09 s · 0.05 s · 0.04 s |
+|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 2.75 s · 4.49 s · 4.76 s · 4.75 s · 4.72 s · 4.71 s |
+| [Android · el teléfono del mesero, otra vez](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843317652) | sin autorizar se ve un código y ningún nombre | Sí | — |
+|  | sin comandas, silencio (el oído no inventa) | Sí | — |
+|  | la comanda se ve en 1 segundo o menos | Sí | 0.48 s · 0.12 s · 0.07 s · 0.06 s · 0.54 s |
+|  | y suena una sola vez, en 1 segundo o menos | **No** | 0.92 s · 0.57 s · 0.49 s · 0.54 s · 1.03 s |
+|  | tras el bloqueo (20, 20, 20, 20, 300 s) está al día en 3 segundos o menos | Sí | 0.00 s · 0.00 s · 0.00 s · 0.52 s · 0.00 s |
+|  | dice «Sin conexión. Reintentando…» en un minuto o menos | Sí | 57.98 s · 18.71 s · 18.58 s |
+|  | al volver, la comanda aparece sola en unos 10 segundos | Sí | 5.56 s · 6.08 s · 6.00 s |
+|  | y suena al volver | Sí | 5.79 s · 6.57 s · 6.43 s |
+|  | dado de baja, vuelve solo a la pantalla del código | Sí | 3.59 s · 0.13 s · 0.09 s · 0.11 s · 0.06 s |
+|  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 3.07 s · 4.51 s · 4.76 s · 4.74 s · 4.76 s · 4.69 s |
 | [Android · una mesa sin movimiento](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996087) | sin autorizar se ve un código y ningún nombre | Sí | — |
 |  | la mesa quieta sale arriba entre los 3 minutos y los 3 y medio | Sí | 3:26 |
 |  | la mesa quieta suena una sola vez | Sí | 3:27 |
@@ -259,11 +279,11 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | si llegó a los 3 minutos con el teléfono bloqueado, al desbloquear la fila se ve | Sí | 0.1 s |
 |  | y no suena | Sí | — |
 |  | aprobado, pasa solo a los nombres en 10 segundos o menos | Sí | 2.69 s |
-| [Android · una mesa con dos teléfonos a la vez](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996034) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
-|  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.41 s · 0.04 s · 0.04 s · 0.04 s · 0.07 s |
-|  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.64 s · 0.29 s · 0.35 s · 0.28 s · 0.44 s |
-|  | el comensal ve que su ronda está en cocina en 1 segundo o menos | Sí | 0.17 s · 0.41 s · 0.27 s · 0.39 s · 0.65 s |
-|  | la tarjeta de la mesa dijo cada fase | Sí | Ordenando · 1 de 3 listos: 0 ms · Pagando: 56 ms · Por limpiar: 2 ms · Libre: 0 ms |
+| [Android · una mesa con dos teléfonos a la vez](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843317693) | las tres cuentas quedaron pagadas y la mesa, libre | Sí | — |
+|  | lo que agrega otro se ve en 1 segundo o menos | Sí | 0.14 s · 0.06 s · 0.04 s · 0.04 s · 0.06 s |
+|  | el mesero ve la comanda en 1 segundo o menos | Sí | 0.35 s · 0.21 s · 0.26 s · 0.26 s · 0.21 s |
+|  | el comensal ve que su ronda está en cocina en 1 segundo o menos | Sí | 0.16 s · 0.19 s · 0.13 s · 0.13 s · 0.18 s |
+|  | la tarjeta de la mesa dijo cada fase | Sí | Ordenando · 1 de 3 listos: 0 ms · Pagando: 464 ms · Por limpiar: 11 ms · Libre: 0 ms |
 | [Android · cambiarse de mesa](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822995961) | dice en qué mesa estás y ofrece quedarte | Sí | sentado en la 1 |
 |  | «Cambiarme a esta mesa» lo cambió 5 de 5 veces | Sí | 5 de 5; ahora está en la 6 |
 |  | con algo pedido no ofrece cambiarse, dice por qué y te deja donde estabas | Sí | sentado en la 6 |
@@ -305,14 +325,14 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | Control | Qué salió en rojo |
 |---|---|
 | [iPhone · control: la nota corregida con la red lenta, antes del último arreglo de T-4.97](https://github.com/KlvinLopez/carta/actions/runs/51987834201/job/160739352886) | con la red lenta, corregida después de tocar «Confirmar»: llega la del campo: 0 de 5 |
-| [iPhone · control: la nota, sin guardarla](https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767506) | cerrando antes el teclado (control), la nota llega: 0 de 5<br>sin cerrar el teclado, la nota llega: 0 de 5 |
+| [iPhone · control: la nota, sin guardarla](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586501) | cerrando antes el teclado (control), la nota llega: 0 de 5<br>sin cerrar el teclado, la nota llega: 0 de 5 |
 | [iPhone · control: escribir y cerrar la hoja, sin la segunda parte de T-4.107, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52001343610/job/160782458309) | tras escribir una nota y cerrar la hoja, el menú sigue donde estaba: 0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300)<br>al cerrar la hoja con el teclado todavía abierto, el menú sigue donde estaba: 0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300) |
 | [iPhone · control: deslizar una hoja, con el fondo suelto](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244620) | el fondo suelto · el encabezado: lo de atrás no se mueve: 0 de 3 (se movió 97, 100, 100)<br>el fondo suelto · el espacio de abajo: lo de atrás no se mueve: 0 de 3 (se movió 352, 204, 343)<br>el fondo suelto · el fondo oscuro: lo de atrás no se mueve: 0 de 3 (se movió -185, -185, -300) |
 | [iPhone · control: la mesa, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244602) | lo que agrega otro se ve en 1 segundo o menos: 2.09 s · 2.11 s · 2.16 s · 2.22 s · 2.27 s<br>el mesero ve la comanda en 1 segundo o menos: 4.84 s · 4.54 s · 1.19 s · 3.96 s · 1.67 s<br>el comensal ve que su ronda está en cocina en 1 segundo o menos: 4.80 s · 6.17 s · 10.67 s · 7.58 s · 9.51 s |
 | [iPhone · control: el panel, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244549) | la comanda aparece sola en Pedidos en 1 segundo o menos: 1.83 s · 3.70 s · 3.90 s · 3.92 s · 3.85 s |
 | [iPhone · control: cambiarse, sin pedir el cambio](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244554) | «Cambiarme a esta mesa» lo cambió 5 de 5 veces: 0 de 5; ahora está en la 1 |
 | [iPhone · control: el mesero, sin avisos ni sonido](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244731) | la comanda se ve en 1 segundo o menos: 1.72 s · 3.48 s · 3.61 s · 3.33 s · 3.80 s |
-| [Android · control: la nota, sin guardarla](https://github.com/KlvinLopez/carta/actions/runs/51978681887/job/160709938981) | cerrando antes el teclado (control), la nota llega: 0 de 5<br>sin cerrar el teclado, la nota llega: 0 de 5 |
+| [Android · control: la nota, sin guardarla](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843317641) | cerrando antes el teclado (control), la nota llega: 0 de 5<br>sin cerrar el teclado, la nota llega: 0 de 5 |
 | [Android · control: el mesero, sin avisos ni sonido](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996000) | la comanda se ve en 1 segundo o menos: 3.19 s · 3.53 s · 3.68 s · 3.72 s · 3.71 s<br>y suena una sola vez, en 1 segundo o menos: no · no · no · no · no |
 | [Android · control: una mesa sin movimiento, sin sonido](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996006) | la mesa quieta suena una sola vez: no sonó |
 | [Android · control: la mesa, sin avisos](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996017) | lo que agrega otro se ve en 1 segundo o menos: 2.73 s · 2.12 s · 2.22 s · 2.03 s · 2.12 s<br>el mesero ve la comanda en 1 segundo o menos: 4.85 s · 4.36 s · 4.71 s<br>el comensal ve que su ronda está en cocina en 1 segundo o menos: 0.80 s · 6.60 s · 5.38 s |
@@ -326,13 +346,30 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 - **La cámara** lo lleva dentro: con otro QR colgado enfrente, Carta no escribe nada.
 - **Sin control:** `ios-personal` e `ios-avisos`. Enseñan qué hace iOS con el ícono y con el permiso. Un verde ahí dice que el paso se pudo hacer, no que la prueba notaría una falla de Carta.
 
+### La campana del mesero en Android
+
+El grabador del emulador entrega el sonido tarde, así que se anotan las dos horas de cada comanda, contadas desde que se confirmó: cuándo pidió la página el tono (lo dice Chrome) y cuándo lo oyó el grabador. El plazo de 1 segundo (el entregable de la Fase 3 y el paso a mano de [`ensayo.md`](../piloto/ensayo.md): «el mesero oye la comanda en ≤ 1 s») no cambió. Desde la vuelta de la v0.3.0, el guion lo mide hasta que la página pide el tono, y la grabación sigue comprobando que suena una sola vez. Las filas de la tabla «Lo que comprobó» de corridas anteriores a ese cambio dan la hora del grabador.
+
+<!-- tabla:campanas -->
+
+| Corrida | Comandas | La página pidió el tono | Grabadas una vez | Pidió el tono a los | Se grabó a los |
+|---|---|---|---|---|---|
+| [Android · el teléfono del mesero](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843317613) | 5 | 5 | 5 | 0.08 a 0.47 s | 0.49 a 0.93 s |
+| [Android · el teléfono del mesero, otra vez](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843317652) | 5 | 5 | 5 | 0.07 a 0.54 s | 0.49 a 1.03 s |
+
+El grabador del emulador oyó cada tono después de que la página lo pidió: mediana de 449 ms, de 411 a 492 (10 campanas).
+
+<!-- /tabla:campanas -->
+
+En la primera corrida de la vuelta de la v0.3.0 no se grabó ninguna de las cinco comandas, y sí las tres del regreso de la red. Esa corrida no llevaba el registro de tonos, así que no se sabe si falló la página o el emulador.
+
 ### Cuánto tarda y cuánto cuesta
 
 <!-- tabla:minutos -->
 
 | Prueba | Minutos del trabajo entero | De ellos, el guion | Corridas |
 |---|---|---|---|
-| iPhone · el teclado y las seis cifras | 12.1 | 4.0 | 2 |
+| iPhone · el teclado y las seis cifras | 9.9 | 3.4 | 3 |
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.104 (aparte) | 16.3 | 4.5 | 1 |
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.104, en iOS 18 (aparte) | 11.2 | 2.8 | 1 |
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.107 (aparte) | 12.1 | 3.7 | 1 |
@@ -344,7 +381,7 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | iPhone · la nota corregida con la red lenta, con el arreglo de T-4.97 (aparte) | 17.6 | 10.3 | 3 |
 | iPhone · la nota corregida con la red lenta, con el arreglo de T-4.97, en iOS 18 (aparte) | 17.1 | 9.1 | 3 |
 | iPhone · control: la nota corregida con la red lenta, antes del último arreglo de T-4.97 (aparte) | 18.0 | 9.8 | 4 |
-| iPhone · control: la nota, sin guardarla | 14.0 | 6.9 | 2 |
+| iPhone · control: la nota, sin guardarla | 17.9 | 8.1 | 3 |
 | iPhone · la nota, en iOS 18 | 14.1 | 7.2 | 3 |
 | iPhone · deslizar una hoja abierta | 28.3 | 20.6 | 3 |
 | iPhone · escribir una nota y cerrar la hoja: dónde queda el menú (aparte) | 11.2 | 3.5 | 1 |
@@ -366,7 +403,9 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | iPhone · escribir y cerrar la hoja, con la segunda parte de T-4.107, en iOS 18 (aparte) | 8.5 | 4.2 | 1 |
 | iPhone · deslizar una hoja abierta, en iOS 18 | 10.9 | 4.7 | 2 |
 | iPhone · control: deslizar una hoja, con el fondo suelto | 11.7 | 4.0 | 2 |
-| iPhone · el ícono del personal y «Usar este teléfono» | 8.7 | 1.8 | 5 |
+| iPhone · el toque en «Unirme a la mesa», veinte veces (aparte) | 13.3 | 4.3 | 1 |
+| iPhone · el toque en «Unirme a la mesa», veinte veces, en iOS 18 (aparte) | 9.2 | 4.0 | 1 |
+| iPhone · el ícono del personal y «Usar este teléfono» | 15.9 | 6.3 | 6 |
 | iPhone · una mesa, y el mesero en un navegador | 12.4 | 5.3 | 8 |
 | iPhone · control: la mesa, sin avisos | 17.0 | 7.0 | 3 |
 | iPhone · el panel del dueño | 11.9 | 3.6 | 8 |
@@ -379,13 +418,14 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | iPhone · Carta Avisos y su ícono | 12.1 | 4.1 | 7 |
 | Android · el teclado y las seis cifras | 4.4 | 1.1 | 3 |
 | Android · el teclado y las seis cifras, con el arreglo de T-4.104 (aparte) | 4.6 | 1.4 | 1 |
-| Android · la nota | 6.6 | 3.3 | 10 |
-| Android · control: la nota, sin guardarla | 6.5 | 3.3 | 3 |
-| Android · el teléfono del mesero | 14.0 | 10.8 | 10 |
+| Android · la nota | 5.8 | 3.0 | 11 |
+| Android · control: la nota, sin guardarla | 6.9 | 3.6 | 4 |
+| Android · el teléfono del mesero | 17.9 | 10.7 | 11 |
+| Android · el teléfono del mesero, otra vez (aparte) | 14.3 | 10.8 | 1 |
 | Android · control: el mesero, sin avisos ni sonido | 4.4 | 1.7 | 4 |
 | Android · una mesa sin movimiento | 11.3 | 8.1 | 4 |
 | Android · control: una mesa sin movimiento, sin sonido | 11.7 | 8.2 | 2 |
-| Android · una mesa con dos teléfonos a la vez | 7.6 | 3.0 | 8 |
+| Android · una mesa con dos teléfonos a la vez | 7.1 | 2.7 | 9 |
 | Android · control: la mesa, sin avisos | 8.3 | 3.2 | 5 |
 | Android · cambiarse de mesa | 4.8 | 1.6 | 3 |
 | Android · control: cambiarse, sin pedir el cambio | 4.1 | 1.1 | 3 |
@@ -396,7 +436,7 @@ El mismo guion, con Carta rota a propósito. Si no sale en rojo, la prueba no vi
 | Android · los avisos con el teléfono quieto 42 minutos (aparte) | 45.7 | 43.7 | 1 |
 | Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones (aparte) | 5.1 | 1.4 | 2 |
 | Android · la cámara lee el QR | 4.7 | 1.5 | 13 |
-| **Una vuelta de todo** | **382** (252 de Mac y 130 de Linux) | | |
+| **Una vuelta de todo** | **394** (261 de Mac y 133 de Linux) | | |
 
 Lo que dice «aparte» sólo corre si se pide por su nombre.
 
@@ -569,9 +609,9 @@ No hace falta instalar el complemento. Lo que ibas a buscar con él ya lo hacen 
 
 <!-- tabla:cifras2 -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 57 minutos por el reloj, sin que nadie la mire. Son 35 pruebas y 382 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 17.01 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 4 pruebas de iPhone, 5.17 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 60 minutos por el reloj, sin que nadie la mire. Son 35 pruebas y 394 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 17.52 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 4 pruebas de iPhone, 5.00 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras2 -->
 

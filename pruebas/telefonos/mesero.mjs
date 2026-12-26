@@ -31,6 +31,8 @@ const decirAudio = async (desde, cuando = '') => audio && decir(`    audio de Ch
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 const resultados = [];
 const sinProbar = [];
+/** En Android, por comanda y en ms desde que se confirmó: cuándo pidió la página el tono y cuándo lo oyó el grabador. */
+const campanasDe = [];
 const comprobar = (nombre, bien, detalle = '') => {
   resultados.push({ nombre, bien, detalle });
   decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
@@ -157,6 +159,7 @@ try {
       // además con el retraso del emulador (unos 450 ms de mediana). Sin ese registro se mide hasta lo grabado, que es más duro.
       const pedida = audio?.pedidas(en - 500)[0];
       if (oido) oyo.push(campanas.length === 1 ? Math.max(0, (pedida ?? campanas[0].t) - en) : null);
+      if (audio && oido) campanasDe.push({ pedida: pedida ? pedida - en : null, grabada: campanas[0] ? campanas[0].t - en : null, veces: campanas.length });
       if (pedida && campanas.length === 1) decir(`    el tono se pidió a los ${pedida - en} ms y se grabó ${campanas[0].t - pedida} ms después`);
       await decirAudio(en - 500);
       if (v === 1) await foto('comanda');
@@ -280,7 +283,7 @@ try {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);
 } finally {
-  writeFileSync(join(SALIDA, 'mesero.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', roto: ROTO, resultados, sinProbar, pasos }, null, 1)));
+  writeFileSync(join(SALIDA, 'mesero.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', roto: ROTO, resultados, sinProbar, pasos, ...(campanasDe.length && { campanas: campanasDe }) }, null, 1)));
   await oido?.parar(join(SALIDA, 'bocina.wav')).catch?.(() => undefined);
   if (audio) writeFileSync(join(SALIDA, 'audio-chrome.json'), JSON.stringify({ sucesos: audio.sucesos, sonidos: oido?.sonidos ?? [] }, null, 1));
   audio?.cerrar();
