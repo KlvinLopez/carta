@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
 import { Oido } from './oido.mjs';
 import { distRoto } from './roto.mjs';
-import { abrirTelefono, EN_IPHONE, pasosDe } from './telefono.mjs';
+import { abrirTelefono, EN_IPHONE, pasosDe, tocarHasta } from './telefono.mjs';
 import { Vigia } from './vigia.mjs';
 
 const ROTO = process.env.ROTO === '1';
@@ -45,7 +45,7 @@ async function autorizar() {
   return { aparato, tardo: await vigia.tardo('¿Quién eres\\?', en, { plazo: 20_000 }) };
 }
 async function entrarConPin() {
-  await telefono.tocar({ boton: `Entrar como ${PERSONA}` });
+  await tocarHasta(telefono, { boton: `Entrar como ${PERSONA}` }, () => telefono.hay({ boton: comun.PIN_DESARROLLO[0] }));
   for (const d of comun.PIN_DESARROLLO) await telefono.tocar({ boton: d });
   await telefono.tocar({ boton: 'Entrar' });
   await telefono.buscar({ empieza: 'Mesa 1, ' });

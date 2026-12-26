@@ -65,7 +65,8 @@ try {
     await esperarA(async () => Boolean((codigo = await leer())), { plazo: 60_000 });
     await mesero.cerrarConsejo?.();
     await servidor.aprobarAparato(secreto(codigo, 'codigo-de-aparato'), 'El del mesero');
-    await mesero.tocar({ boton: 'Entrar como Marisol' }, { plazo: 30_000 });
+    await mesero.buscar({ boton: 'Entrar como Marisol' }, { plazo: 30_000 });
+    await tocarHasta(mesero, { boton: 'Entrar como Marisol' }, () => mesero.hay({ boton: comun.PIN_DESARROLLO[0] }));
     for (const d of comun.PIN_DESARROLLO) await mesero.tocar({ boton: d });
     await mesero.tocar({ boton: 'Entrar' });
     await mesero.buscar({ empieza: 'Mesa 1, ' });
