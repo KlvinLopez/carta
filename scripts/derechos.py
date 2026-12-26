@@ -25,9 +25,10 @@ import argparse
 import asyncio
 import re
 import sys
+import unicodedata
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Never
 
@@ -52,6 +53,7 @@ except ValidationError as error:
 from app.services import derechos  # noqa: E402
 from app.services.analitica import dia_del_restaurante, zona_de  # noqa: E402
 from app.services.derechos import (  # noqa: E402
+    Clase,
     Constancia,
     Ficha,
     FichaComensal,
@@ -62,6 +64,7 @@ from app.services.derechos import (  # noqa: E402
 )
 
 PALABRA = "QUITAR"
+MADRUGADA = time(6)
 CONEXION_TIMEOUT_S = 10
 MESES = (
     "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
@@ -73,6 +76,7 @@ VIAS = {
     "ventana": "con «Unirme»",
 }
 ANCHO = 14  # de los rótulos
+COLUMNAS = 78  # la terminal más angosta tiene 80
 
 
 # ---------------------------------------------------------------------------
@@ -80,9 +84,34 @@ ANCHO = 14  # de los rótulos
 # ---------------------------------------------------------------------------
 
 
+# Se ven en blanco y para Python son letras o dibujos: el Braille vacío y los rellenos del coreano.
+EN_BLANCO = re.compile("[\\s\u2800\u115f\u1160\u3164\uffa0\U0001d159]+")
+
+
 def _limpio(valor: str) -> str:
     """Lo que escribió otra persona, en un renglón y sin caracteres que muevan la terminal."""
-    return "".join(c for c in re.sub(r"\s+", " ", valor) if c.isprintable())
+    return "".join(c for c in EN_BLANCO.sub(" ", valor) if c.isprintable())
+
+
+def _partido(valor: str, *, inicio: str = "", sangria: int = 2) -> list[str]:
+    """Algo que quizá escribió otra persona, partido aquí y con sangría. Si lo partiera la terminal, una
+    nota bien rellenada dejaría un `quitar …` al principio de un renglón, y ésos se copian."""
+    hechos, actual, vacio = [], inicio, True
+    for palabra in _limpio(valor).split():
+        if not vacio and _columnas(f"{actual} {palabra}") > COLUMNAS:
+            hechos.append(actual)
+            actual, vacio = " " * sangria, True
+        actual, vacio = f"{actual}{'' if vacio else ' '}{palabra}", False
+        while _columnas(actual) > COLUMNAS:  # una sola palabra que no cabe
+            cabe = next(n for n in range(COLUMNAS, 0, -1) if _columnas(actual[:n]) <= COLUMNAS)
+            hechos.append(actual[:cabe])
+            actual = " " * sangria + actual[cabe:]
+    return [*hechos, actual.rstrip()]
+
+
+def _columnas(texto: str) -> int:
+    """Lo que ocupa en la terminal: un emoji y una letra china, dos."""
+    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in texto)
 
 
 def _pesos(centavos: int) -> str:
@@ -104,16 +133,13 @@ def _veces(cuantas: int, una: str, varias: str) -> str:
     return f"{cuantas} {una if cuantas == 1 else varias}"
 
 
-def _renglon(rotulo: str, valor: str) -> str:
-    return f"  {rotulo + ':':<{ANCHO}} {valor}".rstrip()
+def _renglon(rotulo: str, valor: str) -> list[str]:
+    return _partido(valor, inicio=f"  {rotulo + ':':<{ANCHO}} ", sangria=ANCHO + 3)
 
 
 def _comensal(f: FichaComensal) -> list[str]:
-    if f.pagada_en is not None:
-        pago = f"pagada el {_cuando(f.pagada_en, f.zona_horaria)}"
-    else:
-        pago = "sin pagar" if f.cuenta_centavos else "sin nada que pagar"
     propina = f", propina {_pesos(f.propina_centavos)}" if f.propina_centavos else ""
+    sin_pago = "no" if f.cuenta_centavos else "no había nada que pagar"
     uso = [
         _veces(f.veces["menu"], "vez abrió el menú", "veces abrió el menú"),
         _veces(f.veces["platillo"], "platillo visto", "platillos vistos"),
@@ -122,52 +148,65 @@ def _comensal(f: FichaComensal) -> list[str]:
     ]
     if f.minutos_menu is not None:
         uso.append(f"{_veces(f.minutos_menu, 'minuto', 'minutos')} con el menú antes de entrar")
+    if f.eventos:
+        uso.append(f"{_veces(f.eventos, 'anotación', 'anotaciones')} de antes")
     lineas = [
-        _renglon("Apodo", _limpio(f.apodo) if f.apodo else "ya no tiene"),
-        _renglon("Mesa", str(f.mesa)),
-        _renglon("Llegó", _cuando(f.llego, f.zona_horaria)),
-        _renglon("Se fue", _cuando(f.se_fue, f.zona_horaria) if f.se_fue else "todavía no"),
-        _renglon("Entró", VIAS.get(f.via or "", "sin registro")),
-        _renglon("Cuenta", f"{_pesos(f.cuenta_centavos)}{propina}, {pago}"),
-        _renglon("Llamadas", _veces(f.llamadas, "vez al mesero", "veces al mesero")),
-        _renglon("Uso", ", ".join(uso)),
-        _renglon("Navegador", ", ".join(f.navegadores) or "sin registro"),
-        _renglon("Pidió", "" if f.pidio else "nada"),
+        *_renglon("Apodo", f.apodo or "ya no tiene"),
+        *_renglon("Mesa", str(f.mesa)),
+        *_renglon("Llegó", _cuando(f.llego, f.zona_horaria)),
+        *_renglon("Se fue", _cuando(f.se_fue, f.zona_horaria) if f.se_fue else "todavía no"),
+        *_renglon("Entró", VIAS.get(f.via or "", "sin registro")),
+        *_renglon("Cuenta", f"{_pesos(f.cuenta_centavos)}{propina}"),
+        *_renglon("Cerrada", _cuando(f.cerrada_en, f.zona_horaria)),
+        *_renglon("Avisó el pago", _cuando(f.aviso_en, f.zona_horaria)),
+        *_renglon("Pagada", _cuando(f.pagada_en, f.zona_horaria) if f.pagada_en else sin_pago),
+        *_renglon("Llamadas", _veces(f.llamadas, "vez al mesero", "veces al mesero")),
+        *_renglon("Dio entrada", _veces(f.entradas, "vez a alguien más", "veces a alguien más")),
+        *_renglon("Uso", ", ".join(uso)),
+        *_renglon("Navegador", ", ".join(f.navegadores) or "sin registro"),
+        *_renglon("Pidió", "" if f.pidio else "nada"),
     ]
     for p in f.pidio:
         hora = f"{p.cuando.astimezone(zona_de(f.zona_horaria)):%H:%M}" if p.cuando else "sin mandar"
-        lineas.append(
-            f"    {hora}  {p.cantidad} × {_limpio(p.platillo)}, {_pesos(p.subtotal_centavos)}"
+        lineas += _partido(
+            f"{p.cantidad} × {p.platillo}, {_pesos(p.subtotal_centavos)}"
             + (", cancelado" if p.cancelado else "")
-            + (f". Nota: «{_limpio(p.nota)}»" if p.nota else "")
+            + (f". Nota: «{p.nota}»" if p.nota else ""),
+            inicio=f"    {hora}  ",
+            sangria=11,
         )
     return lineas
 
 
 def _personal(f: FichaPersonal) -> list[str]:
     return [
-        _renglon("Nombre", _limpio(f.nombre)),
-        _renglon("Restaurante", _limpio(f.restaurante)),
-        _renglon("Puesto", f"{f.rol}, {'sigue de alta' if f.activo else 'dada de baja'}"),
-        _renglon("Alta", _cuando(f.alta_en, f.zona_horaria)),
-        _renglon("Último acceso", _cuando(f.ultimo_acceso_en, f.zona_horaria)),
-        _renglon("Hizo", ", ".join(f"{n} {que}" for que, n in f.hizo.items())),
-        _renglon("Aparatos", ", ".join(map(_limpio, f.aparatos)) or "ninguno lleva su nombre"),
+        *_renglon("Nombre", f.nombre),
+        *_renglon("Restaurante", f.restaurante),
+        *_renglon("Puesto", f"{f.rol}, {'sigue de alta' if f.activo else 'dada de baja'}"),
+        *_renglon("Alta", _cuando(f.alta_en, f.zona_horaria)),
+        *_renglon("Último acceso", _cuando(f.ultimo_acceso_en, f.zona_horaria)),
+        *_renglon("Hizo", ", ".join(f"{n} {que}" for que, n in f.hizo.items())),
+        *_renglon("Aparatos", ", ".join(f.aparatos) or "ninguno lleva su nombre"),
     ]
 
 
 def _dueno(f: FichaDueno) -> list[str]:
     return [
-        _renglon("Nombre", _limpio(f.nombre) if f.nombre else "ninguno"),
-        _renglon("Firebase", _limpio(f.firebase_uid)),
-        _renglon("Alta", _cuando(f.alta_en, f.zona_horaria)),
-        _renglon("Último acceso", _cuando(f.ultimo_acceso_en, f.zona_horaria)),
-        _renglon("Avisos", _veces(f.telefonos, "teléfono", "teléfonos")),
-        _renglon("Restaurantes", "" if f.restaurantes else "ninguno"),
+        *_renglon("Nombre", f.nombre or "ninguno"),
+        *_renglon("Firebase", f.firebase_uid),
+        *_renglon("Alta", _cuando(f.alta_en, f.zona_horaria)),
+        *_renglon("Último acceso", _cuando(f.ultimo_acceso_en, f.zona_horaria)),
+        *_renglon("Avisos", _veces(f.telefonos, "teléfono", "teléfonos")),
+        *_renglon("Restaurantes", "" if f.restaurantes else "ninguno"),
         *(
-            f"    {_limpio(r.nombre)}: {r.rol}, {'abierto' if r.abierto else 'dado de baja'}"
-            + (". Se quitan también su correo, teléfono y dirección" if r.se_limpia else "")
+            linea
             for r in f.restaurantes
+            for linea in _partido(
+                f"{r.nombre}: {r.rol}, {'abierto' if r.abierto else 'dado de baja'}"
+                + (". Se quitan también su correo, teléfono y dirección" if r.se_limpia else ""),
+                inicio="    ",
+                sangria=6,
+            )
         ),
     ]
 
@@ -179,7 +218,7 @@ def _ficha(f: Ficha) -> list[str]:
         detalle = _personal(f)
     else:
         detalle = _dueno(f)
-    return [_renglon("Número", str(f.numero)), *detalle]
+    return [*_renglon("Número", str(f.numero)), *detalle]
 
 
 def _para_copiar(que: str, orden: str) -> list[str]:
@@ -192,6 +231,10 @@ def _encontradas(fichas: Sequence[Ficha]) -> list[str]:
     for n, f in enumerate(fichas, start=1):
         lineas += ["", f"Persona {n} de {len(fichas)}", *_ficha(f)]
         lineas += _para_copiar("Para quitar los datos de esta persona", f"quitar {f.numero}")
+        if isinstance(f, FichaComensal) and f.con_uso:
+            lineas += _para_copiar(
+                "Para borrar sólo su conteo de uso", f"quitar {Numero(Clase.uso, f.numero.id)}"
+            )
     return [*lineas, "", "No se cambió nada."]
 
 
@@ -229,19 +272,46 @@ async def _buscar(a: argparse.Namespace, preguntar: Callable[[str], str]) -> lis
         hallado = await derechos.buscar_comensal(
             sesion, slug=a.restaurante, dia=a.dia, mesa=a.mesa, apodo=apodo, hora=a.hora
         )
-    donde = f"{_limpio(hallado.restaurante)}, mesa {a.mesa}, {_dia(a.dia)}"
+    donde = f"En «{hallado.restaurante}», mesa {a.mesa}, {_dia(a.dia)}"
     donde += f", a dos horas o menos de las {a.hora:%H:%M}" if a.hora else ""
     grupos = f"{'En ese rato' if a.hora else 'Ese día'} la mesa tuvo "
     grupos += _veces(hallado.grupos, "grupo", "grupos")
+    otras = _en_otras_mesas(hallado, a.mesa)
     if not hallado.fichas:
+        # Una hora de madrugada es del día siguiente al de la cena: es la confusión de siempre.
+        madrugada = a.hora is not None and a.hora < MADRUGADA
         raise Rechazo(
-            f"{donde}: nadie con ese apodo. {grupos}. Revisa el día, la mesa y "
-            "cómo se escribe el apodo. Si no cambió su apodo, se llamaba «Comensal» y un número."
+            "\n".join(
+                [
+                    *_partido(f"{donde}: nadie con ese apodo."),
+                    f"{grupos}. Revisa el día, la mesa y "
+                    "cómo se escribe el apodo. Si no cambió su apodo, se llamaba «Comensal» y un número.",
+                    *otras,
+                    *(
+                        [
+                            f"Si fue la noche del {_dia(a.dia)}, las {a.hora:%H:%M} ya son del día "
+                            f"siguiente: prueba también con --dia {a.dia + timedelta(days=1)}."
+                        ]
+                        if madrugada
+                        else []
+                    ),
+                ]
+            )
         )
-    return [
-        f"{donde}. {grupos}.",
-        *_encontradas(hallado.fichas),
+    return [*_partido(f"{donde}."), f"{grupos}.", *otras, *_encontradas(hallado.fichas)]
+
+
+def _en_otras_mesas(hallado: derechos.Busqueda, mesa: int) -> list[str]:
+    if not hallado.otras:
+        return []
+    mas = " más" if hallado.fichas else ""
+    total = _veces(sum(n for _, n in hallado.otras), f"persona{mas}", f"personas{mas}")
+    donde = [
+        f"{n} en {'esta mesa a otra hora' if m == mesa else f'la mesa {m}'}"
+        for m, n in hallado.otras
     ]
+    juntas = f"{', '.join(donde[:-1])} y {donde[-1]}" if len(donde) > 1 else donde[0]
+    return [f"Ese día hubo {total} con ese apodo: {juntas}. Si cambió de mesa, busca también ahí."]
 
 
 async def _buscar_personal(a: argparse.Namespace, preguntar: Callable[[str], str]) -> list[str]:
@@ -276,7 +346,7 @@ async def _quitar(a: argparse.Namespace, preguntar: Callable[[str], str]) -> lis
     async with _base(escribe=a.confirmo is not None) as sesion:
         ficha = await derechos.ver(sesion, numero)
         if a.confirmo is None:
-            return _antes_de_quitar(ficha, orden, de_todos_modos=a.de_todos_modos)
+            return _antes_de_quitar(ficha, numero, de_todos_modos=a.de_todos_modos)
         hoy = dia_del_restaurante(datetime.now(UTC), ficha.zona_horaria)
         try:
             hecho = await derechos.quitar(sesion, numero, hoy=hoy, de_todos_modos=a.de_todos_modos)
@@ -294,10 +364,19 @@ def _si_aun_asi(orden: str) -> list[str]:
     )
 
 
-def _antes_de_quitar(ficha: Ficha, orden: str, *, de_todos_modos: bool) -> list[str]:
+def _antes_de_quitar(ficha: Ficha, numero: Numero, *, de_todos_modos: bool) -> list[str]:
+    orden = f"quitar {numero}"
     lineas = ["Esto es lo que Carta guarda de esta persona:", "", *_ficha(ficha), ""]
-    if ficha.impedimentos and not de_todos_modos:
-        lineas.append(f"Todavía no se puede quitar: {' y '.join(ficha.impedimentos)}.")
+    if numero.clase is Clase.uso:
+        lineas.append(
+            "Se borra sólo su conteo de uso. Su apodo, sus notas y su cuenta se quedan. No se puede "
+            "deshacer."
+        )
+        lineas += _para_copiar("Para borrarlo", f"{orden} --confirmo {PALABRA}")
+    elif isinstance(ficha, FichaComensal) and ficha.la_cocina_la_necesita:
+        lineas.append(f"Todavía no se puede quitar: {derechos.FALTA_LA_COCINA}")
+    elif ficha.impedimentos and not de_todos_modos:
+        lineas += _partido(f"Todavía no se puede quitar: {' y '.join(ficha.impedimentos)}.")
         # Los del personal y del dueño no se saltan: los resuelve el panel.
         lineas += _si_aun_asi(orden) if isinstance(ficha, FichaComensal) else []
     else:
@@ -329,7 +408,7 @@ def _lo_hecho(hecho: derechos.Quitado) -> list[str]:
         f"Listo. Se quitó: {quitado}."
         if hecho.habia
         else "Ya no quedaba nada que quitar de esta persona.",
-        *hecho.avisos,
+        *(linea for aviso in hecho.avisos for linea in _partido(aviso)),
         "",
         "Guarda esta constancia en tu hoja de solicitudes. No dice quién es, y sirve para volver a "
         "quitar lo mismo si un día se restaura una copia de antes:",

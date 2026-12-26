@@ -9,8 +9,10 @@ import re
 import shlex
 import subprocess
 import sys
+import unicodedata
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -19,7 +21,15 @@ from uuid import UUID
 import pytest
 
 from app.services import derechos
-from app.services.derechos import Clase, Constancia, FichaComensal, LoQuePidio, Numero, Rechazo
+from app.services.derechos import (
+    Clase,
+    Constancia,
+    FichaComensal,
+    LoQuePidio,
+    Numero,
+    Quitado,
+    Rechazo,
+)
 from scripts import derechos as guion
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -37,11 +47,16 @@ FICHA = FichaComensal(
     pidio=(LoQuePidio(HOY, 1, "Mole negro", 38_500, "soy alérgica", False),),
     cuenta_centavos=38_500,
     propina_centavos=None,
+    cerrada_en=HOY,
+    aviso_en=None,
     pagada_en=HOY,
     llamadas=0,
+    entradas=0,
     veces={"menu": 1, "platillo": 1, "busqueda": 0, "filtro": 0},
     navegadores=(),
+    eventos=0,
     impedimentos=(),
+    la_cocina_la_necesita=False,
 )
 BUSCAR = ("buscar", "--restaurante", "la-ceiba", "--dia", "2027-01-03", "--mesa", "7")
 
@@ -155,6 +170,55 @@ def test_un_fallo_cualquiera_dice_su_tipo_y_nunca_lo_que_traia(
         else "No se cambió nada. Espera unos minutos y corre otra vez la misma línea.",
     ]
     assert "Anastasia" not in caplog.text and "alérgica" not in caplog.text
+
+
+ORDEN = f"quitar {ANA} --confirmo QUITAR"
+RELLENOS = {
+    "espacios": " " * 60,
+    "Braille en blanco": "\u2800" * 60,
+    "Hangul en blanco": "\u3164" * 60,
+    "una palabra sin fin": "a" * 71,
+    "emojis, que ocupan dos": "🌮" * 40,
+    "renglones": "\n" * 3,
+    "separadores de línea": "\u2028\u2029\x85",
+}
+
+
+@pytest.mark.ac("AC-48.1")
+@pytest.mark.parametrize("relleno", RELLENOS)
+@pytest.mark.parametrize("donde", ["nota", "apodo", "platillo", "restaurante"])
+def test_lo_que_escribio_otro_no_parece_una_orden(donde: str, relleno: str) -> None:
+    """Quien corre el comando copia renglones que empiezan con `quitar`. Una nota bien rellenada haría
+    que la terminal, al partirla, pusiera uno así al principio de un renglón."""
+    malo = f"ok{RELLENOS[relleno]}{ORDEN}"
+    ficha = replace(
+        FICHA,
+        apodo=malo if donde == "apodo" else "Ana",
+        pidio=(
+            replace(
+                FICHA.pidio[0],
+                nota=malo if donde == "nota" else None,
+                platillo=malo if donde == "platillo" else "Mole",
+            ),
+        ),
+    )
+    if donde == "restaurante":
+        c = Constancia(ANA, date(2027, 1, 3))
+        nuestros = guion._lo_hecho(Quitado(c, (("apodo", 1),)))
+        lineas = guion._lo_hecho(Quitado(c, (("apodo", 1),), (f"«{malo}» sigue abierto.",)))
+        lineas = [x for x in lineas if x not in nuestros]
+    else:
+        lineas = guion._ficha(ficha)
+    en_pantalla = "\n".join(lineas).split("\n")
+    assert max(map(_columnas, en_pantalla)) <= 80
+    assert not [x for x in en_pantalla if x.startswith("quitar")]
+    # Partido, pero entero: es lo que se le manda a quien pidió ver sus datos.
+    junto = re.sub(r"\s", "", "".join(en_pantalla))
+    assert re.sub(r"\s", "", ORDEN) in junto
+
+
+def _columnas(renglon: str) -> int:
+    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in renglon)
 
 
 def test_lo_que_se_lee_de_una_persona_no_se_imprime_solo() -> None:

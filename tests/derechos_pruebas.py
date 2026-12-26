@@ -265,10 +265,10 @@ class Escena:
 
 
 @asynccontextmanager
-async def escena(motor: AsyncEngine) -> AsyncIterator[Escena]:
+async def escena(motor: AsyncEngine, *, zona: str = "America/Mexico_City") -> AsyncIterator[Escena]:
     fabrica = async_sessionmaker(motor, expire_on_commit=False)
     async with fabrica() as s:
-        donde = await local(s)
+        donde = await local(s, zona=zona)
         await s.commit()
     try:
         yield Escena(motor, fabrica, donde)

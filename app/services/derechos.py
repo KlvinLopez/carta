@@ -9,7 +9,8 @@ transacción y para una sola sentencia.
 
 **Se quita lo que dice quién es y se conserva lo que pasó.** De quien comió: el apodo, sus notas, los
 minutos que vio el menú, su conteo de uso y lo que se guardó para repetir un pedido. Quedan los
-platillos, los precios, la cuenta, la propina y las horas: su lugar se lee «Comensal». Del personal y
+platillos, los precios, la cuenta, la propina y las horas: su lugar se lee «Comensal». También se puede
+borrar **sólo su conteo de uso** (`uso-…`, AC-48.13), que es lo que promete el aviso. Del personal y
 del dueño: el nombre, con qué entraban y cómo encontrarlos; cada acción conserva su hora y su autor,
 sin nombre. Qué tabla guarda qué está en 03 §5.2, y una prueba falla con una columna sin clasificar.
 
@@ -34,6 +35,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import unicodedata
+from collections import Counter
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -52,10 +54,13 @@ from app.db.models import (
     AparatoPersonal,
     ClaveIdempotencia,
     Comanda,
+    ComandaOrden,
     ComprobacionCorreo,
+    EstadoComanda,
     EventoAnalitica,
     ItemOrden,
     LlamadaMesero,
+    LlaveMesa,
     LoteAnalitica,
     MarcaCiclo,
     Mesa,
@@ -95,7 +100,16 @@ MARGEN_DE_LA_HORA = timedelta(hours=2)
 
 NOMBRE_NEUTRO = "Alguien que ya no trabaja aquí"
 APARATO_NEUTRO = "Aparato"
-LETRAS_DE_UN_NOMBRE = 3  # «de» o «la» no son de nadie
+LETRAS_DE_UN_NOMBRE = 3  # «de» o «la» no son de nadie…
+PALABRAS_DE_NADIE = frozenset(
+    {"del", "las", "los", "san", "dos", "das", "von", "van", "der"}
+)  # …ni éstas
+
+MESA_ABIERTA = "la mesa sigue abierta"
+FALTA_LA_COCINA = (
+    "la cocina todavía necesita una nota suya. Pide al restaurante que sirva o cancele ese platillo, o "
+    "que libere la mesa, y corre otra vez la misma línea."
+)
 
 
 class Rechazo(Exception):
@@ -114,6 +128,7 @@ class Rechazo(Exception):
 
 class Clase(StrEnum):
     comensal = "comensal"
+    uso = "uso"  # sólo el conteo de uso de quien comió: el id es el de su lugar
     personal = "personal"
     dueno = "dueno"
 
@@ -138,7 +153,7 @@ class Numero:
         if numero is None or str(numero) != valor.strip().lower():
             raise Rechazo(
                 "Ese número no está completo. Cópialo entero de la búsqueda: empieza con "
-                "«comensal-», «personal-» o «dueno-»."
+                "«comensal-», «uso-», «personal-» o «dueno-»."
             )
         return numero
 
@@ -331,11 +346,22 @@ class FichaComensal:
     pidio: tuple[LoQuePidio, ...]
     cuenta_centavos: int
     propina_centavos: int | None
+    cerrada_en: datetime | None  # su cuenta
+    aviso_en: datetime | None  # «Ya pagué»
     pagada_en: datetime | None
     llamadas: int
+    entradas: int  # las llaves de la mesa que dio a otros
     veces: dict[str, int]  # su conteo de uso, sumados sus días
     navegadores: tuple[str, ...]
-    impedimentos: tuple[str, ...]
+    eventos: int  # su conteo de antes de T-4.28
+    impedimentos: tuple[str, ...]  # los que se saltan insistiendo
+    la_cocina_la_necesita: bool  # éste, no
+
+    @property
+    def con_uso(self) -> bool:
+        return bool(any(self.veces.values()) or self.navegadores or self.eventos) or (
+            self.minutos_menu is not None
+        )
 
 
 @dataclass(frozen=True, repr=False)
@@ -343,6 +369,9 @@ class Busqueda:
     restaurante: str
     fichas: tuple[FichaComensal, ...]
     grupos: int  # cuántos grupos tuvo esa mesa ese día: ayuda a notar una mesa o un día equivocado
+    # Mesa y cuántas personas más con ese apodo hubo ese día: quien cambió de mesa, o salió y volvió,
+    # tiene un lugar en cada una. Sólo se cuentan.
+    otras: tuple[tuple[int, int], ...]
 
 
 async def buscar_comensal(
@@ -357,39 +386,49 @@ async def buscar_comensal(
     """Quienes estuvieron en esa mesa ese día (en la zona del restaurante) con ese apodo. No escribe.
 
     Vale cualquiera que haya estado en algún momento del día: quien llegó a las 23:50 sale en los dos.
-    Con `hora` (la del reloj del restaurante), sólo quien estuvo a dos horas de ella."""
+    Con `hora` (la del reloj del restaurante), quien estuvo a dos horas o menos de ella, también si eso
+    cruza la medianoche."""
     restaurante = await _restaurante(sesion, slug)
-    desde, hasta = limites(restaurante.zona_horaria, dia, dia)
+    dia_desde, dia_hasta = limites(restaurante.zona_horaria, dia, dia)
+    desde, hasta = dia_desde, dia_hasta
     if hora is not None:
         # De la medianoche local a esa hora: con el cambio de horario se corre una, y el margen es de 2.
-        punto = desde + timedelta(hours=hora.hour, minutes=hora.minute)
-        desde, hasta = (
-            max(desde, punto - MARGEN_DE_LA_HORA),
-            min(hasta, punto + MARGEN_DE_LA_HORA),
-        )
+        punto = dia_desde + timedelta(hours=hora.hour, minutes=hora.minute)
+        desde, hasta = punto - MARGEN_DE_LA_HORA, punto + MARGEN_DE_LA_HORA
+    se_fue = func.coalesce(MiembroSesion.retirado_en, SesionGrupal.fin, func.now())
     filas = (
         await sesion.execute(
-            select(MiembroSesion.id, MiembroSesion.sesion_id, MiembroSesion.alias)
+            select(
+                MiembroSesion.id,
+                MiembroSesion.sesion_id,
+                MiembroSesion.alias,
+                Mesa.numero,
+                and_(Mesa.numero == mesa, MiembroSesion.unido_en < hasta, se_fue >= desde).label(
+                    "aqui"
+                ),
+            )
             .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
             .join(Mesa, Mesa.id == SesionGrupal.mesa_id)
             .where(
                 SesionGrupal.restaurante_id == restaurante.id,
-                Mesa.numero == mesa,
-                MiembroSesion.unido_en < hasta,
-                func.coalesce(MiembroSesion.retirado_en, SesionGrupal.fin, func.now()) >= desde,
+                MiembroSesion.unido_en < max(hasta, dia_hasta),
+                se_fue >= min(desde, dia_desde),
             )
             .order_by(MiembroSesion.unido_en, MiembroSesion.id)
         )
     ).all()
-    fichas = [
-        await _ficha_comensal(sesion, f.id)
-        for f in filas
-        if f.alias is not None and se_llaman_igual(f.alias, apodo)
-    ]
+    suyas = [f for f in filas if f.alias is not None and se_llaman_igual(f.alias, apodo)]
+    fichas = [await _ficha_comensal(sesion, f.id) for f in suyas if f.aqui]
     return Busqueda(
         restaurante=restaurante.nombre,
         fichas=tuple(f for f in fichas if f is not None),
-        grupos=len({f.sesion_id for f in filas}),
+        grupos=len({f.sesion_id for f in filas if f.aqui}),
+        otras=tuple(
+            sorted(
+                Counter(f.numero for f in suyas if not f.aqui).items(),
+                key=lambda otra: (otra[0] != mesa, otra[0]),
+            )
+        ),
     )
 
 
@@ -441,6 +480,10 @@ async def _ficha_comensal(sesion: AsyncSession, miembro_id: UUID) -> FichaComens
             servicio_sesion.llamada_de_un_comensal(),
         )
     )
+    entradas = await sesion.scalar(select(func.count()).where(LlaveMesa.miembro_id == miembro_id))
+    eventos = await sesion.scalar(
+        select(func.count()).where(EventoAnalitica.miembro_id == miembro_id)
+    )
     veces = (
         await sesion.execute(
             select(
@@ -485,43 +528,138 @@ async def _ficha_comensal(sesion: AsyncSession, miembro_id: UUID) -> FichaComens
         ),  # fmt: skip
         cuenta_centavos=cuenta,
         propina_centavos=miembro.propina_centavos,
+        cerrada_en=miembro.cuenta_cerrada_en,
+        aviso_en=miembro.aviso_pagado_en,
         pagada_en=miembro.pago_validado_en,
         llamadas=llamadas or 0,
+        entradas=entradas or 0,
         veces=dict(zip(("menu", "platillo", "busqueda", "filtro"), map(int, veces), strict=True)),
         navegadores=tuple(n for n in navegadores.all() if n),
+        eventos=eventos or 0,
         impedimentos=_impedimentos(estado, cuenta, miembro.pago_validado_en),
+        la_cocina_la_necesita=estado in servicio_sesion.ESTADOS_VIVOS
+        and await _falta_en_la_cocina(sesion, miembro.sesion_id, miembro_id),
     )
 
 
 def _impedimentos(estado_mesa: str, cuenta: int, pagada_en: datetime | None) -> tuple[str, ...]:
-    """AC-48.3: por qué todavía no se quita, si algo lo impide."""
-    motivos = []
-    if estado_mesa in servicio_sesion.ESTADOS_VIVOS:
-        motivos.append("la mesa sigue abierta")
+    """AC-48.3: por qué todavía no se quita, si algo lo impide. Una mesa ya liberada no impide nada,
+    aunque haya quedado sin cobrar: esa cuenta ya no va a cambiar y esperar no sirve."""
+    if estado_mesa not in servicio_sesion.ESTADOS_VIVOS:
+        return ()
     if cuenta > 0 and pagada_en is None:
-        motivos.append("su cuenta no está pagada")
-    return tuple(motivos)
+        return (MESA_ABIERTA, "su cuenta no está pagada")
+    return (MESA_ABIERTA,)
 
 
-async def _quitar_comensal(
-    sesion: AsyncSession, numero: Numero, constancia: Constancia, *, de_todos_modos: bool
-) -> Quitado:
-    miembro_id = numero.id
+async def _falta_en_la_cocina(sesion: AsyncSession, sesion_id: UUID, miembro_id: UUID) -> bool:
+    """Si algo suyo con nota sigue por atender: en una comanda abierta, o confirmado y esperando a que
+    salga la ronda. Quitar un «soy alérgica» antes de que la cocina lo lea hace daño, y la persona no
+    lo sabría."""
+    return bool(
+        await sesion.scalar(
+            select(
+                exists()
+                .where(ItemOrden.orden_id == OrdenPersonal.id)
+                .where(
+                    OrdenPersonal.sesion_id == sesion_id,
+                    ItemOrden.notas.is_not(None),
+                    ItemOrden.estado == "vigente",
+                    _lo_que_pidio(miembro_id),
+                    or_(
+                        OrdenPersonal.estado == "confirmada",
+                        OrdenPersonal.id.in_(
+                            select(ComandaOrden.orden_id)
+                            .join(Comanda, Comanda.id == ComandaOrden.comanda_id)
+                            .where(
+                                Comanda.sesion_id == sesion_id,
+                                Comanda.estado == EstadoComanda.abierta,
+                            )
+                        ),
+                    ),
+                )
+            )
+        )
+    )
+
+
+async def _tomar_su_lugar(sesion: AsyncSession, miembro_id: UUID) -> tuple[UUID, FichaComensal]:
+    """La mesa y después la persona (`orden.py`), una sentencia para cada candado; lo que decide se lee
+    al final: al despertar de una espera, PostgreSQL relee la fila que tomó y no las que cruza con ella.
+    Regresa la mesa (su sesión) y lo que hay."""
     sesion_id = await sesion.scalar(
         select(MiembroSesion.sesion_id).where(MiembroSesion.id == miembro_id)
     )
     if sesion_id is None:
         raise _no_esta()
-    # Una sentencia para cada candado y lo que decide, después: al despertar de una espera, PostgreSQL
-    # relee la fila que tomó y no las que cruza con ella.
-    restaurante_id = await sesion.scalar(
-        select(SesionGrupal.restaurante_id).where(SesionGrupal.id == sesion_id).with_for_update()
+    await sesion.scalar(
+        select(SesionGrupal.id).where(SesionGrupal.id == sesion_id).with_for_update()
     )
     await sesion.scalar(
         select(MiembroSesion.id).where(MiembroSesion.id == miembro_id).with_for_update()
     )
     ficha = await _ficha_comensal(sesion, miembro_id)
     assert ficha is not None  # la base no deja borrar un miembro (INV-4)
+    return sesion_id, ficha
+
+
+async def _confirmar_y_avisar(sesion: AsyncSession, sesion_id: UUID) -> None:
+    """Las memorias de este proceso; en los de la API lo hace el aviso de la base."""
+    restaurante_id = await sesion.scalar(
+        select(SesionGrupal.restaurante_id).where(SesionGrupal.id == sesion_id)
+    )
+    await sesion.commit()
+    servicio_sesion.cache_estados.invalidar(sesion_id)
+    if restaurante_id is not None:
+        avisos.memoria_piso.invalidar(restaurante_id)
+
+
+async def _borrar_su_uso(sesion: AsyncSession, miembro_id: UUID) -> int:
+    """Su conteo, en el orden de siempre: el lote y después las visitas (`registrar_lote`)."""
+    await sesion.execute(delete(LoteAnalitica).where(LoteAnalitica.miembro_id == miembro_id))
+    visitas = await sesion.execute(
+        delete(VisitaAnalitica).where(VisitaAnalitica.miembro_id == miembro_id)
+    )
+    eventos = await sesion.execute(  # de antes de T-4.28: ya nadie los escribe
+        delete(EventoAnalitica).where(EventoAnalitica.miembro_id == miembro_id)
+    )
+    return _filas(visitas) + _filas(eventos)
+
+
+async def _quitar_uso(sesion: AsyncSession, numero: Numero, constancia: Constancia) -> Quitado:
+    """AC-48.13: sólo cómo usó el menú. Nada lo impide: ni la cuenta ni la cocina lo miran."""
+    sesion_id, ficha = await _tomar_su_lugar(sesion, numero.id)
+    con_minutos = ficha.minutos_menu is not None
+    if con_minutos:
+        await sesion.execute(
+            update(MiembroSesion)
+            .where(MiembroSesion.id == numero.id)
+            .values(minutos_menu=None)
+            .execution_options(synchronize_session=False)
+        )
+    filas = await _borrar_su_uso(sesion, numero.id)
+    await _confirmar_y_avisar(sesion, sesion_id)
+    return Quitado(
+        constancia,
+        (("minutos que vio el menú", int(con_minutos)), ("filas de su conteo de uso", filas)),
+        ("Su mesa sigue abierta: lo que vea del menú desde ahora se vuelve a contar.",)
+        if MESA_ABIERTA in ficha.impedimentos
+        else (),
+    )
+
+
+async def _quitar_comensal(
+    sesion: AsyncSession,
+    numero: Numero,
+    constancia: Constancia,
+    *,
+    de_todos_modos: bool,
+    repetir: bool,
+) -> Quitado:
+    miembro_id = numero.id
+    sesion_id, ficha = await _tomar_su_lugar(sesion, miembro_id)
+    if ficha.la_cocina_la_necesita and not repetir:
+        raise Rechazo(f"No se quitó nada: {FALTA_LA_COCINA}")
     if ficha.impedimentos and not de_todos_modos:
         raise Rechazo(
             f"No se quitó nada: {' y '.join(ficha.impedimentos)}.", se_puede_insistir=True
@@ -550,14 +688,7 @@ async def _quitar_comensal(
             .values(notas=None)
             .execution_options(synchronize_session=False)
         )
-    # La analítica en el orden de siempre: el lote y después las visitas (`registrar_lote`).
-    await sesion.execute(delete(LoteAnalitica).where(LoteAnalitica.miembro_id == miembro_id))
-    visitas = await sesion.execute(
-        delete(VisitaAnalitica).where(VisitaAnalitica.miembro_id == miembro_id)
-    )
-    eventos = await sesion.execute(  # de antes de T-4.28: ya nadie los escribe
-        delete(EventoAnalitica).where(EventoAnalitica.miembro_id == miembro_id)
-    )
+    uso = await _borrar_su_uso(sesion, miembro_id)
     # Lo que se guarda 24 h y repite el apodo o la orden con sus notas.
     await sesion.execute(delete(SolicitudEntrada).where(SolicitudEntrada.miembro_id == miembro_id))
     for operacion in orden.OPERACIONES_QUE_GUARDAN_LA_ORDEN:
@@ -566,21 +697,17 @@ async def _quitar_comensal(
                 ClaveIdempotencia.ambito == idempotencia.ambito(operacion, miembro_id)
             )
         )
-    await sesion.commit()
-    # En este proceso; en los de la API lo hace el aviso de la base (`tr_aviso_miembro_sesion`).
-    servicio_sesion.cache_estados.invalidar(sesion_id)
-    if restaurante_id is not None:
-        avisos.memoria_piso.invalidar(restaurante_id)
+    await _confirmar_y_avisar(sesion, sesion_id)
     return Quitado(
         constancia,
         (
             ("apodo", int(con_apodo)),
             ("notas para la cocina", _filas(notas)),
             ("minutos que vio el menú", int(con_minutos)),
-            ("filas de su conteo de uso", _filas(visitas) + _filas(eventos)),
+            ("filas de su conteo de uso", uso),
         ),
         ("Su mesa sigue abierta: lo que escriba desde ahora se vuelve a guardar.",)
-        if "la mesa sigue abierta" in ficha.impedimentos
+        if MESA_ABIERTA in ficha.impedimentos
         else (),
     )
 
@@ -972,7 +1099,7 @@ def _no_esta() -> Rechazo:
 async def ver(sesion: AsyncSession, numero: Numero) -> Ficha:
     """Lo que se va a quitar, antes de quitarlo. No escribe."""
     ficha: Ficha | None
-    if numero.clase is Clase.comensal:
+    if numero.clase in (Clase.comensal, Clase.uso):
         ficha = await _ficha_comensal(sesion, numero.id)
     elif numero.clase is Clase.personal:
         ficha = await _ficha_personal(sesion, numero.id)
@@ -989,7 +1116,11 @@ async def _quitar(
     numero = constancia.numero
     await _plazos(sesion)
     if numero.clase is Clase.comensal:
-        return await _quitar_comensal(sesion, numero, constancia, de_todos_modos=de_todos_modos)
+        return await _quitar_comensal(
+            sesion, numero, constancia, de_todos_modos=de_todos_modos, repetir=repetir
+        )
+    if numero.clase is Clase.uso:
+        return await _quitar_uso(sesion, numero, constancia)
     if numero.clase is Clase.personal:
         return await _quitar_personal(sesion, numero, constancia, repetir=repetir)
     return await _quitar_dueno(sesion, numero, constancia)
@@ -1007,5 +1138,5 @@ async def quitar(
 
 async def repetir(sesion: AsyncSession, constancia: Constancia) -> Quitado:
     """Vuelve a quitar lo mismo en una copia restaurada (AC-48.4). Ya se decidió la primera vez, así que
-    no se detiene porque en la copia la mesa siga abierta o la cuenta sin pagar."""
+    no se detiene porque en la copia la mesa siga abierta, ni por una nota que ya se había quitado."""
     return await _quitar(sesion, constancia, de_todos_modos=True, repetir=True)
