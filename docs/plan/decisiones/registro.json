@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-26",
-  "actualizado_texto": "26 de diciembre de 2026: no te queda ninguna pregunta por contestar. El respaldo de cada hora en producción ya corre (B24). La v0.3.0 sale con el arreglo de la nota para la cocina (B45 y B46). Están en marcha los textos legales, listos para que sólo los revise un abogado, y una forma de probar los teléfonos sin ti. De tu lado, por orden: las seis pruebas del panel (P11), la baja de un restaurante (P15) y la prueba de los avisos (P18)",
+  "actualizado_texto": "26 de diciembre de 2026: hay una pregunta: lo que prometen los textos legales (B47). El respaldo de cada hora en producción ya corre (B24). La v0.3.0 sale con el arreglo de la nota para la cocina (B45 y B46). Están en marcha los textos legales, listos para que sólo los revise un abogado, y una forma de probar los teléfonos sin ti. De tu lado, por orden: las seis pruebas del panel (P11), la baja de un restaurante (P15) y la prueba de los avisos (P18)",
   "edicion": "2026-12-25-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -338,6 +338,75 @@
     {"tarjeta": "B32", "archivo": "app/services/purga_importaciones.py", "contiene": "PLAZO_SIN_CONFIRMAR_DIAS = 30"}
   ],
   "tarjetas": [
+    {
+      "id": "B47", "seccion": "decidir", "grupo": "datos",
+      "corto": "Lo que prometen los textos legales",
+      "titulo": "Los textos legales: ¿sí a lo que propone la investigación?",
+      "cuando": "Antes de mandárselos a quien los revise",
+      "escena": {
+        "titulo": "El dueño del primer restaurante lee el acuerdo",
+        "pasos": [
+          {"a": "dueno", "como": "El dueño", "t": "Pregunta cuánto cuesta, cuánto dura y qué pasa si algo falla."},
+          {
+            "a": "carta",
+            "como": "El acuerdo",
+            "t": "Lo contesta con una cifra o un plazo en cada caso. Ésas son las que tienes que decidir."
+          },
+          {
+            "a": "calvin",
+            "como": "Tú",
+            "t": "Contestas una vez. Los textos quedan completos y a quien revise sólo le toca corregir."
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Lo que hay que fijar",
+          "columnas": ["Lo que propone", "Por qué importa"],
+          "filas": [
+            ["De quién es Carta", "De una persona física, por ahora", "Es quien firma y quien responde"],
+            ["Precio del piloto", "Gratis; nada se cobra sin otro acuerdo firmado", "Nadie se lleva una sorpresa"],
+            ["Duración", "8 semanas; se alarga por escrito", "Los dos saben cuándo se decide"],
+            [
+              "Ayuda",
+              "Estar en el primer servicio y contestar en un día hábil",
+              "Es una promesa que tendrás que cumplir"
+            ],
+            [
+              "Para terminarlo",
+              "El restaurante, cuando quiera; tú, con 30 días de aviso",
+              "Al restaurante no lo dejas de un día para otro"
+            ],
+            [
+              "Tope si Carta causa un daño",
+              "10,000 pesos [supuesto, sin fuente]",
+              "No cubre lo que se haga con mala intención"
+            ],
+            [
+              "Correos de hola@carta.cooking",
+              "Se guardan 12 meses después de cerrar el asunto",
+              "El aviso tiene que decir un plazo"
+            ],
+            ["Llamadas y horas de cada mesa", "24 meses, igual que la mesa", "Un solo plazo para toda la mesa"],
+            ["La marca «Carta»", "Sin registrar, y los textos no dicen que lo esté", "No se afirma lo que no es"]
+          ]
+        }
+      ],
+      "problema": [
+        "Tu nombre, tu domicilio y la ciudad no van aquí ni en el chat: esta página sale de un repositorio público. Los escribes tú en el Word.",
+        "El tope de 10,000 pesos es una propuesta sin fuente. Va marcada para que quien revise diga si vale y si es razonable."
+      ],
+      "fuente": "investigación de T-4.101, 26 de diciembre de 2026 (docs/legal/); docs/piloto/acuerdo.md §2, §4 y §8; docs/plan/03_Datos_v1.md §7 (24 meses)",
+      "opciones": [
+        {
+          "t": "Sí a todo lo sugerido",
+          "rec": true,
+          "efectos": ["Los textos se terminan con esas cifras.", "Quien revise puede corregir cualquiera."]
+        },
+        {"t": "Otra (di cuál cambias)", "otra": true}
+      ]
+    },
     {
       "id": "B37", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "Lo que propone el modelo, cosa por cosa",
@@ -2377,18 +2446,38 @@
       ]
     },
     {
+      "id": "P23",
+      "tanda": "legal",
+      "corto": "los dos acuerdos de datos",
+      "titulo": "Firmar los acuerdos de datos de Railway y de Sentry",
+      "tiempo": "10 min",
+      "con": "Navegador",
+      "por_que": "Los dos guardan datos de Carta. Su acuerdo dice qué pueden hacer con ellos, y ninguno aplica solo por tener la cuenta. No vi que cobren por firmarlo.",
+      "sirve": "Hace falta antes del primer restaurante real.",
+      "pasos": [
+        {"parte": "Sentry"},
+        "[sentry.io](https://sentry.io) → tu organización → **Settings** → **Legal & Compliance**. Ahí está el «Data Processing Addendum». Ábrelo y acéptalo. Sólo puede hacerlo quien es Owner o Billing, y tú eres Owner.",
+        {"parte": "Railway"},
+        "Abre [railway.com/legal/dpa](https://railway.com/legal/dpa) y baja casi hasta el final, a «Execution of this DPA». Toca el enlace del formulario de DocuSign.",
+        "Llénalo con tus datos: en el lugar de la empresa («Customer») va tu nombre completo, si Carta es tuya como persona física. Pide también tu cargo («Title»: Owner), domicilio y correo. Fírmalo y envíalo. Queda completo cuando Railway firme de su lado.",
+        "Guarda las copias que te lleguen. No me las mandes: traen tu domicilio.",
+        "Escribe «acuerdos firmados» y lo que haya sido distinto."
+      ]
+    },
+    {
       "id": "P7",
       "tanda": "legal",
       "corto": "el abogado",
-      "titulo": "Un abogado para el aviso de privacidad y los términos",
+      "titulo": "Que alguien de legal revise el aviso de privacidad y los términos",
       "tiempo": "10 min tuyos; el abogado, semanas",
       "con": "Navegador y teléfono",
-      "por_que": "Los borradores ya están escritos, pero no valen hasta que los revise un abogado de datos personales en México. Es corto para ti y largo para él: por eso conviene empezar antes de necesitarlo.",
+      "por_que": "Una sesión está terminando los textos, con sus fundamentos. A quien revise sólo le toca contestar «sí» o corregir, y eso también lo hace más corto. No valen hasta que los revise. Es poco para ti y largo para quien revisa: por eso conviene buscarlo desde ahora.",
       "sirve": "Hace falta antes del primer restaurante real.",
       "pasos": [
-        "Busca uno que trabaje con protección de datos personales en México. Si no conoces a nadie, dímelo y te armo una lista de dónde buscar y qué preguntarles antes de contratar.",
-        "Cuando lo tengas, escribe «ya tengo abogado». Te preparo un solo paquete con los borradores y las preguntas, ya redactadas, para que nada más se lo reenvíes.",
-        "Cuando conteste, pégame sus respuestas y yo corrijo los documentos."
+        "Busca a alguien que trabaje con protección de datos personales en México. Si no conoces a nadie, dímelo y te armo una lista de dónde buscar y qué preguntar antes de contratar.",
+        "Cuando te avise que el paquete está listo, abre el Word y escribe tu nombre, tu domicilio y la ciudad donde lo pide. No me los mandes por el chat.",
+        "Reenvíaselo. Trae los textos completos y una hoja corta con lo que tiene que contestar.",
+        "Cuando conteste, pégame sus respuestas, sin tus datos personales, y corrijo los documentos."
       ]
     },
     {
