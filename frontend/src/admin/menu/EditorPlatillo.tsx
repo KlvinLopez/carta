@@ -1,4 +1,4 @@
-import { lazy, Suspense, useId, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useId, useRef, useState, type FormEvent } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import { HojaInferior } from '../../compartido/componentes/HojaInferior';
@@ -6,6 +6,7 @@ import { ErrorApi } from '../../compartido/http';
 import { leerPrecio } from '../alta/borrador';
 import { AreaTexto, Campo } from '../alta/Campo';
 import { confirmarPendiente, EditorChips, SIN_PENDIENTE } from '../alta/EditorChips';
+import { dijoQueNo } from '../gestion/useGuardadoConDuda';
 import c from './Menu.module.css';
 import alta from '../alta/Alta.module.css';
 import { Miniatura } from './Miniatura';
@@ -59,6 +60,7 @@ export function EditorPlatillo({
   alSubirFoto,
   alQuitarFoto,
   alCerrar,
+  alReleer,
 }: {
   platillo: Platillo | null;
   categorias: Categoria[];
@@ -67,6 +69,8 @@ export function EditorPlatillo({
   alSubirFoto: (archivo: Blob, nombre: string) => Promise<void>;
   alQuitarFoto: () => Promise<void>;
   alCerrar: () => void;
+  /** Vuelve a leer el menú: se cierra con algo en duda y la lista puede estar enseñando lo de antes. */
+  alReleer: () => void;
 }) {
   const idCategoria = useId();
   const idAlergenos = useId();
@@ -86,6 +90,8 @@ export function EditorPlatillo({
   const [etiquetaEscrita, setEtiquetaEscrita] = useState(SIN_PENDIENTE);
   const [errores, setErrores] = useState<Errores>({});
   const [guardando, setGuardando] = useState(false);
+  /** Lo que viajó sin una respuesta clara: el servidor pudo aplicarlo, así que vuelve a viajar aunque se vea como al abrir. */
+  const enDuda = useRef(new Set<string>());
 
   const nuevo = platillo === null;
   // ¿Hay algo escrito que se perdería? Se compara con lo que se abrió (o con el formulario vacío).
@@ -98,10 +104,15 @@ export function EditorPlatillo({
     !mismos(etiquetas, abierto?.etiquetas ?? []) ||
     alergenoEscrito.texto.trim() !== '' ||
     etiquetaEscrita.texto.trim() !== '';
+  /** Cerrar sin haber guardado. */
+  function cerrar() {
+    alCerrar();
+    if (enDuda.current.size > 0) alReleer();
+  }
   /** Escape, el fondo y «Cancelar»: con cambios sin guardar se pregunta antes de descartarlos. */
   function intentarCerrar() {
     if (sucio && vista !== 'descartar') setVista('descartar');
-    else alCerrar();
+    else cerrar();
   }
   const sinAgregar = [alergenoEscrito.rechazado && 'alérgenos', etiquetaEscrita.rechazado && 'etiquetas']
     .filter(Boolean)
@@ -147,6 +158,7 @@ export function EditorPlatillo({
       if (completo.categoria_id !== (abierto.categoria_id ?? null)) cambios.categoria_id = completo.categoria_id;
       if (!mismos(completo.alergenos, abierto.alergenos)) cambios.alergenos = completo.alergenos;
       if (!mismos(completo.etiquetas, abierto.etiquetas)) cambios.etiquetas = completo.etiquetas;
+      for (const campo of enDuda.current) Object.assign(cambios, { [campo]: completo[campo as keyof typeof completo] });
       if (Object.keys(cambios).length === 0) {
         alCerrar();
         return;
@@ -158,6 +170,7 @@ export function EditorPlatillo({
       await alGuardar(datos);
       alCerrar();
     } catch (error) {
+      if (!dijoQueNo(error)) Object.keys(datos).forEach((campo) => enDuda.current.add(campo));
       setErrores(erroresDeApi(error));
     } finally {
       setGuardando(false);
@@ -181,7 +194,7 @@ export function EditorPlatillo({
     >
       {vista === 'descartar' ? (
         <div className={c.accionesFormulario}>
-          <Boton ancho onClick={alCerrar}>
+          <Boton ancho onClick={cerrar}>
             Descartar
           </Boton>
           <Boton variante="fantasma" ancho onClick={() => setVista('datos')}>
