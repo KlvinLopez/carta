@@ -37,7 +37,7 @@ export interface Marcas {
 }
 
 /** Todo lo que se lee de un platillo (regla 2). */
-const loEscrito = (textos: Textos, { queLleva }: Pick<Marcas, 'queLleva'>): Textos => [...textos, queLleva];
+export const loEscrito = (textos: Textos, { queLleva }: Pick<Marcas, 'queLleva'>): Textos => [...textos, queLleva];
 
 /** Las respuestas que caben en un platillo (`MAX_NO_LO_LLEVA` del servidor). */
 export const MAXIMO_DE_RESPUESTAS = 300;
@@ -131,6 +131,10 @@ export function sinRepetir(palabras: AlergenoEscrito['palabras']): string[] {
   return [...new Map(palabras.map(({ palabra }) => [claveDelTrozo(palabra), palabra])).values()];
 }
 
+/** Las palabras de esos textos que nombran ese alérgeno, contestadas o no. */
+export const queLoNombran = (textos: Textos, alergeno: string): string[] =>
+  sinRepetir(alergenosDelTexto(textos).nombra.find((x) => x.alergeno === alergeno)?.palabras ?? []);
+
 // ── Marcar y quitar (reglas 6 y 7) ────────────────────────────────────────────────────────────────────
 
 const iguales = (a: string[], b: string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -174,12 +178,15 @@ function negar(m: Marcas, negadas: string[], textos: Textos): Marcas {
 
 /**
  * Lo que contesta un toque en el aviso de `alergeno`, **sólo por las palabras que el aviso enseñaba**. Con el cursor todavía en el campo
- * (en un iPhone tocar un botón no lo saca de ahí) puede haber otras: ese toque las enseña y no contesta.
+ * (en un iPhone tocar un botón no lo saca de ahí) puede haber otras: ese toque las enseña y no contesta. `leido` es todo lo
+ * escrito cuando se pintó el aviso: de una marca del dueño, las palabras salen de ahí.
  */
-export function siDiceLoMismo(m: Marcas, alergeno: string, textos: Textos, responder: (m: Marcas) => Marcas): Marcas {
+export function siDiceLoMismo(m: Marcas, alergeno: string, textos: Textos, leido: Textos, responder: (m: Marcas) => Marcas): Marcas {
   const deHoy = revisar(m, textos);
-  const palabras = (x: Marcas): string[] => x.puestas.find((p) => p.alergeno === alergeno)?.palabras ?? [];
-  return iguales(palabras(deHoy), palabras(m)) ? responder(deHoy) : deHoy;
+  const delPanel = (x: Marcas): string[] => x.puestas.find((p) => p.alergeno === alergeno)?.palabras ?? [];
+  const sonLasMismas =
+    iguales(delPanel(deHoy), delPanel(m)) && iguales(queLoNombran(leido, alergeno), queLoNombran(loEscrito(textos, m), alergeno));
+  return sonLasMismas ? responder(deHoy) : deHoy;
 }
 
 /**
@@ -273,7 +280,7 @@ const marcasDe = (p: Publicado): Marcas => ({
 /** Una pregunta por alérgeno y platillo. */
 export interface Pregunta {
   alergeno: string;
-  /** Las palabras que lo nombran sin contestar; ninguna si ya está marcado y lo que pasa es que se contradice. */
+  /** Las palabras que lo nombran: sin contestar o, si ya está marcado y lo que pasa es que se contradice, todas. */
   palabras: string[];
   marcado: boolean;
   /** Las etiquetas que dicen lo contrario: hay que escoger. */
@@ -285,18 +292,20 @@ export interface Pregunta {
 export function preguntasDe(p: Publicado): Pregunta[] {
   // Un servidor que no manda las respuestas tampoco las guarda (la versión anterior, tras una marcha atrás).
   if (!p.no_lo_lleva) return [];
-  const pregunta = (alergeno: string, escritas: AlergenoEscrito['palabras'], choque: Contradiccion | null): Pregunta => ({
+  const pregunta = (alergeno: string, escritas: AlergenoEscrito['palabras'], choque: Contradiccion | null, marcado = false): Pregunta => ({
     alergeno,
     palabras: sinRepetir(escritas),
-    marcado: escritas.length === 0,
+    marcado,
     choque,
-    huella: JSON.stringify([alergeno, escritas.map((x) => claveDelTrozo(x.trozo)).sort(), choque?.etiquetas ?? []]),
+    huella: JSON.stringify([alergeno, marcado, escritas.map((x) => claveDelTrozo(x.trozo)).sort(), choque?.etiquetas ?? []]),
   });
+  const seContradice = contradicciones(p.alergenos, p.etiquetas);
+  const nombra = seContradice.length > 0 ? alergenosDelTexto(loEscrito(textosDe(p), marcasDe(p))).nombra : [];
   return [
     ...faltaResolver(marcasDe(p), textosDe(p)).map(({ alergeno, palabras }) =>
       pregunta(alergeno, palabras, contradicciones([alergeno], p.etiquetas)[0] ?? null),
     ),
-    ...contradicciones(p.alergenos, p.etiquetas).map((x) => pregunta(x.alergeno, [], x)),
+    ...seContradice.map((x) => pregunta(x.alergeno, nombra.find((y) => y.alergeno === x.alergeno)?.palabras ?? [], x, true)),
   ];
 }
 
@@ -424,13 +433,18 @@ export const porQue = (p: Puesta): string =>
 const tieneLaEtiqueta = (x: Contradiccion): string =>
   `tiene ${x.etiquetas.length > 1 ? 'las etiquetas' : 'la etiqueta'} ${enLista.format(x.etiquetas.map((e) => `«${nombreDeClave(e)}»`))}`;
 
-/** `Está marcado Huevo, pero tiene la etiqueta «Vegano».`; si lo acaba de marcar el panel, por qué lo marcó. */
-export const porQueChoca = (x: Contradiccion, puesta?: Puesta): string =>
-  `${puesta ? porQue(puesta) : `Está marcado ${nombreDeClave(x.alergeno)}`}, pero ${tieneLaEtiqueta(x)}.`;
+/**
+ * `Está marcado Huevo, pero tiene la etiqueta «Vegano».`; si lo acaba de marcar el panel, por qué lo marcó. Si es del dueño y el
+ * texto lo nombra, con qué palabras: quedarse con la etiqueta contesta por ellas y las saca de «¿Qué lleva?».
+ */
+export function porQueChoca(x: Contradiccion, puesta?: Puesta, palabras: string[] = []): string {
+  const marcado = `Está marcado ${nombreDeClave(x.alergeno)}${palabras.length > 0 ? ` y dice ${entreComillas(palabras)}` : ''}`;
+  return `${puesta ? porQue(puesta) : marcado}, pero ${tieneLaEtiqueta(x)}.`;
+}
 
 /** Lo que se le enseña al dueño de lo ya publicado: `Dice "queso" y "crema" y no tiene marcado Lácteos.` */
 export function loQuePasa(x: Pregunta, escogiendo: boolean): string {
-  if (x.marcado && x.choque) return porQueChoca(x.choque);
+  if (x.marcado && x.choque) return porQueChoca(x.choque, undefined, x.palabras);
   const dice = `Dice ${entreComillas(x.palabras)}`;
   return escogiendo && x.choque ? `${dice}, pero ${tieneLaEtiqueta(x.choque)}.` : `${dice} y no tiene marcado ${nombreDeClave(x.alergeno)}.`;
 }

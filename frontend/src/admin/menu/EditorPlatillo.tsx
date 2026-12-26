@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState, type FocusEvent, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type FormEvent } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import { HojaInferior } from '../../compartido/componentes/HojaInferior';
@@ -12,15 +12,18 @@ import {
   cambiarAlergenos,
   contradicciones,
   esDelDueno,
+  loEscrito,
   loQueCambio,
   mismasRespuestas,
   quedaElAlergeno,
   quedaLaEtiqueta,
+  queLoNombran,
   respuestasPorGuardar,
   revisar,
   siDiceLoMismo,
   sinLugar,
   type Marcas,
+  type Textos,
 } from './loEscrito';
 import { noConoceElRenglon } from './marchaAtras';
 import c from './Menu.module.css';
@@ -142,6 +145,13 @@ export function EditorPlatillo({
   const errorDe = (campo: CamposDeTexto) => (avisados.includes(campo) ? largos[campo] : null) ?? errores[campo];
 
   const textos = [nombre, descripcion];
+  /** Lo escrito la última vez que se leyó (al abrir, al dejar un campo, al contestar): de ahí salen las palabras de los avisos. */
+  const [leido, setLeido] = useState<Textos>(loEscrito(textos, marcas));
+  function poner(m: Marcas) {
+    setMarcas(m);
+    setLeido(loEscrito(textos, m));
+  }
+  const palabras = (alergeno: string) => queLoNombran(leido, alergeno);
   const choques = contradicciones(marcas.alergenos, etiquetas);
   /** El último intento de guardar se detuvo para enseñar los avisos. Un objeto por intento: se vuelve a llevar el foco. */
   const [detenido, setDetenido] = useState<{ conTeclado: boolean } | null>(null);
@@ -149,7 +159,7 @@ export function EditorPlatillo({
   const vistas = useRef(new Set<string>());
   const refAvisos = useRef<HTMLUListElement>(null);
   // Qué avisos hay y qué dicen: cuando cambian, los botones se mueven, hacen otra cosa o contestan por otra palabra.
-  const avisos = [...marcas.puestas.flatMap((p) => [p.alergeno, ...p.palabras]), ...choques.flatMap((x) => ['choque', x.alergeno, ...x.etiquetas])].join(' ');
+  const avisos = [...marcas.puestas.flatMap((p) => [p.alergeno, ...p.palabras]), ...choques.flatMap((x) => ['choque', x.alergeno, ...palabras(x.alergeno), ...x.etiquetas])].join(' ');
   const pegado = useToquePegado(avisos);
 
   const { refBotones, fijar, tocados } = useBotonesFijos([avisos, detenido]);
@@ -160,10 +170,20 @@ export function EditorPlatillo({
     refAvisos.current?.scrollIntoView?.({ block: 'center' });
   }, [detenido]);
 
+  /** Guardar se detuvo por lo que dice un campo, que puede estar muy arriba: el foco va al primero. Un objeto por intento. */
+  const formulario = useRef<HTMLFormElement>(null);
+  const [conErrores, setConErrores] = useState<object | null>(null);
+  useLayoutEffect(() => {
+    const campo = conErrores && formulario.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (!campo) return;
+    campo.focus({ preventScroll: true });
+    campo.scrollIntoView?.({ block: 'center' });
+  }, [conErrores]);
+
   /** Al salir de un campo (AC-47.5). Mientras se escribe no aparece nada. */
   function alSalirDeUnCampo(evento: FocusEvent<HTMLFormElement>) {
     if (!evento.target.matches('input, textarea, select')) return;
-    setMarcas(revisar(marcas, textos));
+    poner(revisar(marcas, textos));
     avisarLoQueSobra();
   }
 
@@ -201,12 +221,10 @@ export function EditorPlatillo({
     const estabaALaVista = revisadas.puestas.every((p) => vistas.current.has(p.alergeno));
     const conTeclado = !tocados();
     if (!conTeclado) fijar();
-    setMarcas(revisadas);
+    poner(revisadas);
     setAlergenoEscrito(conAlergenos.pendiente);
     setEtiquetas(conEtiquetas.valores);
     setEtiquetaEscrita(conEtiquetas.pendiente);
-    const porCorregir = conAlergenos.pendiente.rechazado ? idAlergenos : conEtiquetas.pendiente.rechazado ? idEtiquetas : null;
-    if (porCorregir) document.getElementById(porCorregir)?.focus();
     const problemas: Errores = {};
     const limpio = nombre.trim();
     if (!limpio) problemas.nombre = 'Escribe el nombre del platillo.';
@@ -214,8 +232,11 @@ export function EditorPlatillo({
     if (valor === null) problemas.precio = 'Escribe un precio válido, por ejemplo 85 o 85,50 (puede ser 0).';
     setErrores(problemas);
     avisarLoQueSobra();
-    if (Object.keys(problemas).length > 0 || valor === null || Object.values(largos).some(Boolean)) return;
-    if (porCorregir) return;
+    const sinAgregarse = conAlergenos.pendiente.rechazado || conEtiquetas.pendiente.rechazado;
+    if (Object.keys(problemas).length > 0 || valor === null || Object.values(largos).some(Boolean) || sinAgregarse) {
+      setDetenido(null); // lo que lo detiene es otra cosa que las marcas
+      return setConErrores({});
+    }
     const seContradice = contradicciones(revisadas.alergenos, conEtiquetas.valores).length > 0;
     if (pegado() || seContradice || !estabaALaVista) {
       // Sólo aquí se dan por vistas: es lo que lleva los avisos a la pantalla. Con otro error, el foco va a otra parte.
@@ -244,6 +265,7 @@ export function EditorPlatillo({
       alCerrar();
     } catch (error) {
       setErrores(erroresDeApi(error));
+      setConErrores({});
     } finally {
       setGuardando(false);
     }
@@ -284,7 +306,7 @@ export function EditorPlatillo({
           />
         </Suspense>
       ) : (
-        <form className={c.formulario} onSubmit={(ev) => void enviar(ev)} onBlur={alSalirDeUnCampo} noValidate>
+        <form ref={formulario} className={c.formulario} onSubmit={(ev) => void enviar(ev)} onBlur={alSalirDeUnCampo} noValidate>
           <Campo
             etiqueta="Nombre"
             value={nombre}
@@ -364,7 +386,7 @@ export function EditorPlatillo({
             etiqueta="Alérgenos"
             valores={marcas.alergenos}
             sugerencias={ALERGENOS_COMUNES}
-            alCambiar={(valores, escritas) => setMarcas(cambiarAlergenos(marcas, valores, textos, escritas))}
+            alCambiar={(valores, escritas) => poner(cambiarAlergenos(marcas, valores, textos, escritas))}
             pendiente={alergenoEscrito}
             alEscribir={setAlergenoEscrito}
             tono="alergeno"
@@ -383,16 +405,17 @@ export function EditorPlatillo({
           <AvisosDeAlergenos
             puestas={marcas.puestas}
             choques={choques}
+            palabras={palabras}
             pegado={pegado}
             alNoLoLleva={(alergeno) =>
-              setMarcas(
-                siDiceLoMismo(marcas, alergeno, textos, (m) => cambiarAlergenos(m, m.alergenos.filter((a) => a !== alergeno), textos)),
+              poner(
+                siDiceLoMismo(marcas, alergeno, textos, leido, (m) => cambiarAlergenos(m, m.alergenos.filter((a) => a !== alergeno), textos)),
               )
             }
             alEscoger={(x, lleva) => {
               if (lleva) setEtiquetas(quedaElAlergeno(etiquetas, x));
-              setMarcas(
-                lleva ? esDelDueno(marcas, x.alergeno) : siDiceLoMismo(marcas, x.alergeno, textos, (m) => quedaLaEtiqueta(m, x.alergeno, textos)),
+              poner(
+                lleva ? esDelDueno(marcas, x.alergeno) : siDiceLoMismo(marcas, x.alergeno, textos, leido, (m) => quedaLaEtiqueta(m, x.alergeno, textos)),
               );
             }}
             refLista={refAvisos}

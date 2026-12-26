@@ -30,7 +30,7 @@ if (capturas) mkdirSync(capturas, { recursive: true });
 const fallos = [];
 let comprobaciones = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 60;
+const PASOS = 61;
 function comprobar(nombre, condicion, detalle = '') {
   comprobaciones += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -350,6 +350,13 @@ async function main() {
     const sobran = `Máximo 300 letras: sobran ${receta.length - 300}.`;
     // @ac AC-47.15
     comprobar('lo que se pega de más no se corta, y dice cuánto sobra', (await queLleva.inputValue()) === receta && (await hoja.getByText(sobran, { exact: true }).isVisible()), `${(await queLleva.inputValue()).length} de ${receta.length} letras`);
+    await guardar.scrollIntoViewIfNeeded();
+    await guardar.tap();
+    await esperar(300);
+    const cajaSobra = await hoja.getByText(sobran, { exact: true }).boundingBox();
+    const enFoco = await pagina.evaluate(() => document.activeElement?.labels?.[0]?.textContent);
+    // @ac AC-47.15
+    comprobar('al tocar Guardar con letras de más, el campo que sobra queda a la vista con su aviso', enFoco === '¿Qué lleva?' && cajaSobra.y >= 0 && cajaSobra.y + cajaSobra.height <= 844, `foco en «${enFoco}»; ${JSON.stringify(cajaSobra)}`);
     await queLleva.fill('almendra, soya');
     await precio.focus();
     // @ac AC-47.15 AC-47.5

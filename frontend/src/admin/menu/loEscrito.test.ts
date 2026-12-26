@@ -114,6 +114,7 @@ describe('T-4.84 · «No lo lleva» vale por el trozo', () => {
     ['mayúsculas y acentos', 'Elote, MAYONÉSA de Chile pasilla'],
     ['un espacio de más o uno que no se separa', 'Elote,  mayonesa\u00a0de  chile\tpasilla'],
     ['un signo', 'Elote, (mayonesa de chile pasilla)'],
+    ['viñetas en lugar de comas', 'Elote • mayonesa de chile pasilla • ajo'],
     ['un guion de corte que no se ve', 'Elote, mayo\u00adnesa de chile pasilla'],
   ])('no vuelve a preguntar con %s', (_, texto) => expect(pregunta(texto, vegana)).toEqual([]));
 
@@ -121,6 +122,7 @@ describe('T-4.84 · «No lo lleva» vale por el trozo', () => {
   it.each([
     ['el trozo cambia', 'Elote, mayonesa de la casa'],
     ['el trozo crece', 'Elote, mayonesa de chile pasilla con ajo'],
+    ['aparece otro en una lista con viñetas', 'Elote • mayonesa de chile pasilla • mayonesa'],
     ['aparece otro', 'Elote, mayonesa de chile pasilla, mayonesa'],
   ])('vuelve a preguntar si %s', (_, texto) => expect(pregunta(texto, vegana)).toEqual(['huevo']));
 
@@ -376,7 +378,11 @@ describe('T-4.84 · lo ya publicado', () => {
     const p = publicado({ alergenos: ['huevo'], etiquetas: ['vegano'] });
     const [x, ...mas] = preguntasDe(p);
     expect(mas).toEqual([]);
-    expect(loQuePasa(x!, true)).toBe('Está marcado Huevo, pero tiene la etiqueta «Vegano».');
+    // Dice también la palabra: «Es vegano» contesta por ella y la saca de «¿Qué lleva?».
+    expect(loQuePasa(x!, true)).toBe('Está marcado Huevo y dice "mayonesa", pero tiene la etiqueta «Vegano».');
+    const conOtra = preguntasDe({ ...p, que_lleva: 'huevo' } as typeof p)[0]!;
+    expect(conOtra.huella).not.toBe(x!.huella); // si el texto cambió, la respuesta de antes no vale
+    expect(loQuePasa(preguntasDe({ ...p, descripcion: 'Con elote' } as typeof p)[0]!, true)).toBe('Está marcado Huevo, pero tiene la etiqueta «Vegano».');
     expect(cambiosPorRespuesta(p, x!, true)).toEqual({ etiquetas: [] });
     const vegano = cambiosPorRespuesta(p, x!, false);
     expect(vegano.alergenos).toEqual([]);
@@ -506,6 +512,15 @@ describe('T-4.82 · «No lo lleva» quita esa cosa del renglón (regla 7)', () =
     ['soya', 'soya', ''],
     ['soya, tofu, almendra', 'soya', 'almendra'],
     ['Almendra · soya · chocolate', 'soya', 'Almendra · chocolate'],
+    ['Almendra • soya • chocolate', 'soya', 'Almendra • chocolate'],
+    ['queso (opcional), chile', 'lacteos', 'chile'],
+    ['mantequilla (sin sal) y nuez', 'lacteos', 'nuez'],
+    ['queso (Oaxaca), chile', 'lacteos', 'chile'],
+    ['pan (trigo y huevo), sal', 'gluten', 'huevo, sal'],
+    ['queso (con nuez), sal', 'lacteos', 'nuez, sal'],
+    ['queso (leche, cuajo), nuez', 'lacteos', 'nuez'],
+    ['1) queso, 2) nuez', 'lacteos', '2) nuez'],
+    ['mole [almendra, cacahuate], ajo', 'cacahuate', 'mole [almendra], ajo'],
     ['Almendra. Soya. Chocolate.', 'soya', 'Almendra. Chocolate.'],
     ['almendra\nsoya\nchocolate', 'soya', 'almendra\nchocolate'],
     ['almendra, cacahuate y ajonjolí', 'cacahuate', 'almendra, ajonjolí'],
@@ -594,13 +609,18 @@ describe('T-4.82 · «No lo lleva» quita esa cosa del renglón (regla 7)', () =
   // @ac AC-47.6
   it('un aviso contesta sólo por las palabras que enseñaba: si ya son otras, primero las enseña', () => {
     const visto = conRenglon('almendra, chocolate');
-    const contesta = (m: Marcas, textos = ['Mole']) => siDiceLoMismo(m, 'frutos_secos', textos, (x) => quitar(x, 'frutos_secos', textos));
+    const leido = ['Mole', visto.queLleva];
+    const contesta = (m: Marcas, textos = ['Mole'], antes = leido) => siDiceLoMismo(m, 'frutos_secos', textos, antes, (x) => quitar(x, 'frutos_secos', textos));
     expect(contesta(visto)).toMatchObject({ queLleva: 'chocolate', alergenos: [] });
     // Escribió «, nuez» y tocó sin que el campo perdiera el foco.
     const conNuez = contesta({ ...visto, queLleva: 'almendra, chocolate, nuez' });
     expect(conNuez).toMatchObject({ queLleva: 'almendra, chocolate, nuez', alergenos: ['frutos_secos'], noLoLleva: [] });
     expect(conNuez.puestas).toEqual([{ alergeno: 'frutos_secos', palabras: ['almendra', 'nuez'] }]);
-    expect(contesta(conNuez)).toMatchObject({ queLleva: 'chocolate', alergenos: [] });
+    expect(contesta(conNuez, ['Mole'], ['Mole', conNuez.queLleva])).toMatchObject({ queLleva: 'chocolate', alergenos: [] });
+    // De una marca del dueño no hay palabras del panel con que comparar: valen las del texto que se leyó.
+    const suya = { ...conNuez, puestas: [] };
+    expect(contesta(suya)).toMatchObject({ queLleva: suya.queLleva, alergenos: ['frutos_secos'], puestas: [] });
+    expect(contesta(suya, ['Mole'], ['Mole', suya.queLleva])).toMatchObject({ queLleva: 'chocolate', alergenos: [] });
     // También si la palabra nueva está en la descripción, y si ya no queda ninguna.
     expect(contesta(visto, ['Mole', 'Con nuez']).puestas[0]!.palabras).toEqual(['nuez', 'almendra']);
     expect(contesta({ ...visto, queLleva: 'chocolate' })).toMatchObject({ queLleva: 'chocolate', alergenos: [], puestas: [], noLoLleva: [] });

@@ -141,6 +141,47 @@ describe('T-4.82 · el renglón en el editor', () => {
     expect(mandados(m)).toEqual([expect.objectContaining({ que_lleva: RECETA.slice(105), alergenos: ['cacahuate', 'frutos_secos', 'ajonjoli'] })]);
   });
 
+  // El aviso está junto al campo, muy arriba del botón: sin el foco, tocar Guardar no hace nada que se vea.
+  // @ac AC-47.15
+  it.each<[string, [campo: string, texto: string][], string]>([
+    ['sobran letras', [['¿Qué lleva?', RECETA]], '¿Qué lleva?'],
+    ['falta el nombre', [['Nombre', ' ']], 'Nombre'],
+    ['el precio está mal', [['Precio', 'mucho']], 'Precio'],
+    ['hay varios, el primero de arriba', [['Precio', 'mucho'], ['¿Qué lleva?', RECETA], ['Descripción', 'x'.repeat(1001)]], 'Descripción'],
+  ])('al tocar Guardar el foco va a lo que lo detiene: %s', async (_, escritos, enfocado) => {
+    const m = await abrir();
+    for (const [rotulo, value] of escritos) fireEvent.change(campo(rotulo), { target: { value } });
+    for (let i = 0; i < 2; i += 1) {
+      guardar().focus();
+      await tocarGuardar(m);
+      expect(campo(enfocado)).toHaveFocus();
+      expect(campo(enfocado)).toBeInvalid();
+    }
+    expect(mandados(m)).toEqual([]);
+  });
+
+  // @ac AC-47.15
+  it('y a lo que rechazó el servidor', async () => {
+    const m = await abrir();
+    m.sim.fallar('cambiarPlatillo', new ErrorApi(409, 'YA_EXISTE', 'Ya hay un platillo con ese nombre.', {}));
+    await escribir(m, 'Nombre', 'Otro');
+    await tocarGuardar(m);
+    await waitFor(() => expect(campo('Nombre')).toHaveFocus());
+    expect(campo('Nombre')).toHaveAccessibleDescription('Ya hay un platillo con ese nombre.');
+  });
+
+  // @ac AC-47.15 AC-47.20
+  it('si lo detienen las letras de más, abajo ya no pide mirar lo marcado', async () => {
+    const m = await abrir();
+    fireEvent.change(renglon(), { target: { value: 'almendra' } });
+    await m.u.click(guardar());
+    expect(hoja()).toHaveTextContent('Todavía no se guarda: mira lo que marcamos arriba');
+    fireEvent.change(renglon(), { target: { value: RECETA } });
+    await tocarGuardar(m);
+    expect(hoja()).not.toHaveTextContent('Todavía no se guarda');
+    expect(renglon()).toHaveAccessibleDescription('Máximo 300 letras: sobran 105.');
+  });
+
   // @ac AC-47.15
   it.each([
     ['Nombre', 200, 'nombre'],
@@ -239,6 +280,27 @@ describe('T-4.82 · «No lo lleva» saca esa cosa del renglón', () => {
     pasaUnRato();
     fireEvent.click(vegano());
     expect(renglon()).toHaveValue('chocolate');
+  });
+
+  // Marcado por el dueño: el panel no puso ninguna palabra en el aviso.
+  // @ac AC-47.11 AC-47.20
+  it('«Es vegano» tampoco, cuando la marca es del dueño: antes dice qué palabra saca del renglón', async () => {
+    const m = await abrir({ ...MOLE, descripcion: 'Con pollo', alergenos: ['huevo'], etiquetas: ['vegano'] });
+    expect(avisos()).toHaveTextContent('Está marcado Huevo, pero tiene la etiqueta «Vegano».');
+    await m.u.click(renglon());
+    await m.u.paste('lechuga, mayonesa');
+    expect(avisos()).toHaveTextContent('Está marcado Huevo, pero'); // a medio escribir no cambia
+    pasaUnRato();
+    const vegano = () => within(avisos()).getByRole('button', { name: /Es vegano/ });
+    fireEvent.click(vegano());
+    expect(renglon()).toHaveValue('lechuga, mayonesa');
+    expect(avisos()).toHaveTextContent('Está marcado Huevo y dice "mayonesa", pero tiene la etiqueta «Vegano».');
+    fireEvent.click(vegano()); // el segundo de un doble toque
+    expect(renglon()).toHaveValue('lechuga, mayonesa');
+    pasaUnRato();
+    fireEvent.click(vegano());
+    expect(renglon()).toHaveValue('lechuga');
+    expect(chips()).toEqual([]);
   });
 
   // @ac AC-47.6

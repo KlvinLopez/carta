@@ -46,6 +46,7 @@ export function Escoger({
 export function AvisosDeAlergenos({
   puestas,
   choques,
+  palabras,
   de,
   pegado,
   alNoLoLleva,
@@ -54,6 +55,8 @@ export function AvisosDeAlergenos({
 }: {
   puestas: Puesta[];
   choques: Contradiccion[];
+  /** Las del texto que nombran un alérgeno que marcó el dueño y que se contradice. */
+  palabras?: (alergeno: string) => string[];
   /** El platillo, donde hay más de uno en la pantalla. */
   de?: string;
   pegado: () => boolean;
@@ -88,7 +91,7 @@ export function AvisosDeAlergenos({
         return (
           <li key={x.alergeno} className={`${c.aviso} ${c.choque}`}>
             <p className={c.texto}>
-              {porQueChoca(x, puesta)} ¿Qué es cierto?
+              {porQueChoca(x, puesta, palabras?.(x.alergeno))} ¿Qué es cierto?
             </p>
             <Escoger
               choque={x}

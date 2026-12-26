@@ -387,7 +387,7 @@ describe('T-4.81 · regla 3: lo que el texto niega', () => {
     expect(nombra(`Tacos sin queso ${sigue} chile`)).toEqual({});
   });
   // @ac AC-47.3
-  it.each([': ', ' - ', ' – ', '; ', ', ', '. ', ' · ', '\n\n', '!', ') '])('«Tacos sin queso%schile» tampoco', (corte) => {
+  it.each([': ', ' - ', ' – ', '; ', ', ', '. ', ' · ', ' • ', '\n\n', '!', ') '])('«Tacos sin queso%schile» tampoco', (corte) => {
     expect(nombra(`Tacos sin queso${corte}chile`)).toEqual({});
   });
 
@@ -839,7 +839,7 @@ describe('T-4.81 · la forma: todas las palabras en orden, con su trozo', () => 
   });
 
   // @ac AC-47.3
-  it('un trozo va entre comas, puntos, «·» o renglones; el punto y la coma de una cifra no lo cortan', () => {
+  it('un trozo va entre comas, puntos, «·», «•» o renglones; el punto y la coma de una cifra no lo cortan', () => {
     const trozos = (texto: string) => alergenosDelTexto([texto]).nombra.flatMap((a) => a.palabras.map((p) => p.trozo));
     expect(trozos('Crema de elote, con un toque de crema ácida')).toEqual(['Crema de elote', 'con un toque de crema ácida']);
     expect(trozos('Papas. Queso extra $45.50 la pieza · Camarón $1,120.00 el kilo\nPulpo')).toEqual([
@@ -848,6 +848,7 @@ describe('T-4.81 · la forma: todas las palabras en orden, con su trozo', () => 
       'Pulpo',
     ]);
     expect(trozos('Torta 1.Queso')).toEqual(['Queso']);
+    expect(trozos('• Elote • queso fresco • crema')).toEqual(['queso fresco', 'crema']);
     expect(trozos('Cóctel de frutos\ndel mar')).toEqual(['Cóctel de frutos']);
   });
 

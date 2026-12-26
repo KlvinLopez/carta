@@ -9,7 +9,7 @@ import { anotar, esUnaDeDos, frasesEn, NO_MARCAN, NOMBRAN, pegada, seguida, sepa
 export interface PalabraEscrita {
   /** Como la escribió el restaurante. */
   palabra: string;
-  /** El pedazo de texto donde está: entre comas, puntos, «·» o renglones. */
+  /** El pedazo de texto donde está: entre comas, puntos, «·», «•» o renglones. */
   trozo: string;
 }
 

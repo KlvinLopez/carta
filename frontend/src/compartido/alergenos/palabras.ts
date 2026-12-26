@@ -26,7 +26,7 @@ export interface Leido {
 
 // Una cifra con su punto o su coma («$1,120.50») no corta el trozo. El guion de corte y los caracteres de ancho cero van
 // dentro de la palabra: no se ven, y con ellos «que-so» dejaría de ser queso.
-const PIEZAS = /(\p{N}+(?:[.,]\p{N}+)*)|([,.·\r\n])|[\p{L}\p{M}\u00ad\u200c\u200d]+/gu;
+const PIEZAS = /(\p{N}+(?:[.,]\p{N}+)*)|([,.·•\r\n])|[\p{L}\p{M}\u00ad\u200c\u200d]+/gu;
 
 export function separar(texto: string): Leido {
   const palabras: Palabra[] = [];
