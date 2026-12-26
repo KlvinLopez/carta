@@ -1,6 +1,6 @@
 # Qué le exige la ley a Carta: fuentes leídas el 26 de diciembre de 2026
 
-**No es asesoría legal.** Lo escribió un agente de desarrollo que abrió y leyó cada fuente; ningún abogado lo ha revisado. Es el sustento de los textos de [`docs/legal/`](../legal/LEEME.md) (T-4.101). Todas las fuentes se consultaron el 26 de diciembre de 2026. Lo que es lectura propia y no letra de la ley va marcado **[lectura]**.
+**No es asesoría legal.** Lo escribió un agente de desarrollo que abrió y leyó cada fuente; ningún abogado lo ha revisado. Es el sustento de los [textos legales de Carta](../legal/LEEME.md) (T-4.101). Todas las fuentes se consultaron el 26 de diciembre de 2026. Lo que es lectura propia y no letra de la ley va marcado **[lectura]**.
 
 ## 1. Lo que cambia todo
 

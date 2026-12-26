@@ -41,7 +41,7 @@ uv run python scripts/paquete_legal.py --salida <carpeta>                    # c
 uv run python scripts/paquete_legal.py --salida <carpeta> --datos <archivo>  # rellenos, fuera del repositorio
 ```
 
-Escribe un Word con todo y uno por documento. El archivo de datos es JSON, `{"NOMBRE DEL RESPONSABLE": "…"}`. El script se niega si el archivo o la salida con datos están dentro del repositorio.
+Escribe un Word con todo y uno por documento. El archivo de datos es JSON, `{"NOMBRE DEL RESPONSABLE": "…"}`. El script se niega si el archivo o la salida están dentro del repositorio.
 
 ## Antes de publicar
 

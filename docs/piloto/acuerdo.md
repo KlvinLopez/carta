@@ -67,7 +67,7 @@ Este acuerdo se rige por las leyes de México. Si hay una diferencia que no se r
 
 ## 11. Firmas
 
-Se firma en dos ejemplares, uno para cada parte.
+Se firma en dos ejemplares, uno para cada parte, con la firma de las dos partes en cada hoja.
 
 | Por Carta | Por el restaurante |
 |---|---|
