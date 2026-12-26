@@ -6,6 +6,7 @@ import type { SesionEstado } from "../entrada/servicio";
 import { almacenOrdenLocal, type AlmacenOrden } from "./almacenOrden";
 import { claveDeLlamada, ESPERA_LLAMADA_MS, useCuentaAtras, type ClaveDeLlamada } from "./espera";
 import type { Escrituras } from "./escrituras";
+import { notaALaVista, sobranEnLaNota, type NotasEscritas, limpiarNota, notaParaEnviar } from "./nota";
 import type {
   CambiosItem,
   ItemDeOrden,
@@ -57,10 +58,14 @@ export interface PropsUseOrden {
 /** Si lo que el servidor enseña de mi orden trae el cambio que se intentó (T-4.69). `null`: no tengo orden. */
 type YaQuedo = (ahora: MiOrden | null) => boolean;
 
+/** Cuántas veces seguidas guarda «Confirmar» lo que se sigue escribiendo, antes de decir que no pudo. */
+const MAX_VUELTAS = 3;
+
 const piezasDe = (o: MiOrden | null, platilloId: string): number =>
   (o?.items ?? []).reduce((t, i) => (i.platillo_id === platilloId ? t + i.cantidad : t), 0);
-const mismaNota = (a: string | null | undefined, b: string | null | undefined): boolean =>
-  (a ?? "").replace(/\s+/g, " ").trim() === (b ?? "").replace(/\s+/g, " ").trim();
+// Sin los caracteres invisibles (`Cf`) que el servidor quita al guardar: comparar con ellos daría por perdido lo guardado.
+const comparable = (nota: string | null | undefined): string => (nota ?? "").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
+const mismaNota = (a: string | null | undefined, b: string | null | undefined): boolean => comparable(a) === comparable(b);
 
 const centavos = (pesos: number) => Math.round(pesos * 100);
 
@@ -121,6 +126,45 @@ export function useOrden({
   );
   const [aviso, setAviso] = useState<AvisoOrden | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  /** T-4.97: lo escrito en las notas y aún sin guardar. Aquí, y no en la fila, para que cerrar la hoja no lo pierda. */
+  const [notas, setNotas] = useState<NotasEscritas>(() => (sesionId ? almacen.leerNotas(sesionId) : {}));
+  /** La verdad de `notas` al momento: se lee entre una respuesta y el siguiente pintado. */
+  const notasRef = useRef(notas);
+  /** El guardado de nota que va en camino por cada ítem: quien pida lo mismo lo espera, no manda otro. */
+  const notasEnCamino = useRef(new Map<string, { texto: string; turno: Promise<boolean> }>());
+  /**
+   * La última nota que se mandó de cada ítem desde que empezó el «Confirmar» en curso, saliera del campo o del botón: esa
+   * misma no se repite (el servidor puede guardarla distinta); volver a un texto de antes sí se manda.
+   */
+  const ultima = useRef(new Map<string, string>());
+  /** Ítems cuyo último guardado de nota falló sin respuesta: pudo quedar o no, así que «Confirmar» manda lo que se ve. */
+  const notasEnDuda = useRef(new Set<string>());
+  /** Los ítems cuya nota escrita se tiró sin haber llegado, porque la orden dejó de armarse; salen si después se guarda. */
+  const [notasPerdidas, setNotasPerdidas] = useState<{ id: string; nombre: string }[]>([]);
+  /**
+   * Algo que congela la orden va en camino (confirmar, o «Confirmarlos y cerrar mi cuenta»): lo que se cambiara ya no
+   * llegaría, así que no se deja escribir ni tocar «+», «−» o «Quitar».
+   */
+  const congeladaRef = useRef(0);
+  const [congelada, setCongelada] = useState(0);
+  const congelar = useCallback(() => {
+    congeladaRef.current += 1;
+    setCongelada((n) => n + 1);
+    return () => {
+      congeladaRef.current -= 1;
+      setCongelada((n) => n - 1);
+    };
+  }, []);
+  /** Lo que va en la cola y cambia la orden (todo menos confirmar), para que «Confirmar» lo espere. */
+  const cambiosEnVuelo = useRef(0);
+  const fallosDeCambio = useRef(0);
+  const ultimoCambio = useRef<Promise<unknown>>(Promise.resolve());
+  const miEstadoRef = useRef<string | undefined>(undefined);
+  miEstadoRef.current = estado?.miembros?.find((m) => m.id === estado.yo)?.estado;
+  const dejarNotas = useCallback((n: NotasEscritas) => {
+    notasRef.current = n;
+    setNotas(n);
+  }, []);
   /**
    * T-4.57: los ítems de lo último que se armaba, y cuántos «agregar» chocaron con la cuenta cerrada desde la última
    * acción que salió bien. Si el personal la cierra, lo que no salga en la cuenta no se pidió. Que la orden desaparezca (`null`) no los borra: es lo que pasa
@@ -200,17 +244,20 @@ export function useOrden({
     const guardada = almacen.leer(sesionId);
     servidorRef.current = guardada;
     setOrden(guardada);
+    dejarNotas(almacen.leerNotas(sesionId));
     setPorPedir([]);
     anotarPorPedir(guardada);
     setPerdidos(0);
     setFalloDeLlamada(null);
     setAviso(null);
     setRondaYaEnviada(false);
+    setNotasPerdidas([]);
+    notasEnDuda.current.clear();
     terminada.current = false;
     claveConfirmar.current = null;
     claveNoVoy.current = null;
     claveLlamada.current = null;
-  }, [sesionId, almacen, anotarPorPedir]);
+  }, [sesionId, almacen, anotarPorPedir, dejarNotas]);
 
   // La mesa se cerró (por el canal o por una acción): la copia local, con notas libres, no se queda en el teléfono.
   useEffect(() => {
@@ -220,20 +267,75 @@ export function useOrden({
     almacen.borrar(ultimaSesion.current);
     servidorRef.current = null;
     setOrden(null);
-  }, [mesaCerrada, almacen]);
+    dejarNotas({});
+  }, [mesaCerrada, almacen, dejarNotas]);
+
+  /**
+   * La orden deja de armarse (confirmada, o ya sin orden porque la ronda salió) y lo escrito que no llegó se va con ella:
+   * se dice, con el nombre de cada platillo. No con mi cuenta cerrada o pagada, que descarta lo no confirmado a sabiendas.
+   */
+  const anotarNotasPerdidas = useCallback((nueva: MiOrden | null) => {
+    const previa = servidorRef.current;
+    if (previa?.estado !== "armando" || (nueva?.estado === "armando" && nueva.id === previa.id)) return;
+    const enDuda = new Set(notasEnDuda.current);
+    notasEnDuda.current.clear();
+    if (miEstadoRef.current === "cuenta_cerrada" || miEstadoRef.current === "pagada") return;
+    // Las de un platillo que la persona ya quitó de la pantalla no cuentan.
+    const aLaVista = new Set(ordenRef.current?.items.map((i) => i.id));
+    const perdidas = previa.items.filter((i) => {
+      if (!aLaVista.has(i.id) || (notasRef.current[i.id] === undefined && !enDuda.has(i.id))) return false;
+      const quedo = nueva?.items.find((n) => n.id === i.id) ?? i;
+      return !mismaNota(notaParaEnviar(notaALaVista(i, notasRef.current)), quedo.notas);
+    });
+    if (perdidas.length > 0)
+      setNotasPerdidas((antes) => [...antes.filter((p) => !perdidas.some((i) => i.id === p.id)), ...perdidas.map((i) => ({ id: i.id, nombre: i.nombre }))]);
+  }, []);
 
   const poner = useCallback(
     (nueva: MiOrden | null) => {
       if (terminada.current) return;
+      anotarNotasPerdidas(nueva);
       servidorRef.current = nueva;
       setOrden(nueva);
       anotarPorPedir(nueva);
+      // Lo escrito se va con su platillo, con la orden confirmada o cuando el servidor ya lo tiene tal cual.
+      const siguen: NotasEscritas = {};
+      for (const i of nueva?.estado === "armando" ? nueva.items : []) {
+        const escrita = notasRef.current[i.id];
+        if (escrita !== undefined && escrita !== (i.notas ?? "")) siguen[i.id] = escrita;
+      }
+      dejarNotas(siguen);
       if (!sesionId) return;
       if (nueva && nueva.estado === "armando" && nueva.items.length > 0)
-        almacen.guardar(sesionId, nueva);
+        almacen.guardar(sesionId, nueva, siguen);
       else almacen.borrar(sesionId);
     },
-    [sesionId, almacen, anotarPorPedir],
+    [sesionId, almacen, anotarPorPedir, dejarNotas, anotarNotasPerdidas],
+  );
+
+  /** Guarda lo escrito junto a la copia de la orden, si la hay (una orden que se arma). */
+  const guardarCopiaDeNotas = useCallback(
+    (escritas: NotasEscritas) => {
+      const o = servidorRef.current;
+      if (sesionId && !terminada.current && o?.estado === "armando" && o.items.length > 0) almacen.guardar(sesionId, o, escritas);
+    },
+    [sesionId, almacen],
+  );
+
+  /** Lo que la persona escribe en la nota de un ítem, entero: no se corta aunque no quepa. */
+  const escribirNota = useCallback(
+    (itemId: string, texto: string) => {
+      if (terminada.current || congeladaRef.current > 0) return;
+      texto = limpiarNota(texto);
+      const { [itemId]: _antes, ...demas } = notasRef.current;
+      const guardada = servidorRef.current?.items.find((i) => i.id === itemId)?.notas ?? "";
+      // Con otra nota en camino, o sin saber si la última quedó, volver a lo que el teléfono cree guardado es algo por guardar.
+      const nadaQueGuardar = texto === guardada && !notasEnCamino.current.has(itemId) && !notasEnDuda.current.has(itemId);
+      const siguen = nadaQueGuardar ? demas : { ...demas, [itemId]: texto };
+      dejarNotas(siguen);
+      guardarCopiaDeNotas(siguen);
+    },
+    [dejarNotas, guardarCopiaDeNotas],
   );
 
   // Lo que dice el canal. Con una acción en vuelo se espera su respuesta, que es más nueva.
@@ -278,6 +380,7 @@ export function useOrden({
       if (clase === "cerrada") {
         terminada.current = true;
         if (sesionId) almacen.borrar(sesionId);
+        dejarNotas({});
         setOrden(null);
         alCerrarseRef.current?.();
         return;
@@ -287,6 +390,7 @@ export function useOrden({
       if (clase === "fuera_de_la_mesa") {
         terminada.current = true;
         if (sesionId) almacen.borrar(sesionId);
+        dejarNotas({});
         servidorRef.current = null;
         setOrden(null);
         alSalirDeLaMesaRef.current?.();
@@ -301,7 +405,9 @@ export function useOrden({
       // La orden ya salió en una comanda (se perdió la respuesta de confirmar y se reintentó): no es un error. Se
       // borra la copia local y el canal pinta el estado de la ronda.
       if (codigo === "SESION_YA_ENVIADA") {
+        anotarNotasPerdidas(null);
         if (sesionId) almacen.borrar(sesionId);
+        dejarNotas({});
         servidorRef.current = null;
         setOrden(null);
         setAviso(null);
@@ -330,7 +436,7 @@ export function useOrden({
         setAviso({ tipo: "no_disponible" });
       else setAviso({ tipo: "generico" });
     },
-    [sesionId, almacen],
+    [sesionId, almacen, dejarNotas, anotarNotasPerdidas],
   );
 
   /**
@@ -339,10 +445,11 @@ export function useOrden({
    * (cualquier cambio de la orden la vuelve otra confirmación).
    */
   const accion = useCallback(
-    (llamar: () => Promise<MiOrden>, optimista?: MiOrden, { reinicia = true, alFallar, sobrePlatillo = false, confirmando = false, quedo }: { reinicia?: boolean; alFallar?: (error: unknown) => void; sobrePlatillo?: boolean; confirmando?: boolean; quedo?: (antes: MiOrden | null) => YaQuedo } = {}): Promise<boolean> => {
+    (llamar: () => Promise<MiOrden>, optimista?: MiOrden, { reinicia = true, alFallar, sobrePlatillo = false, confirmando = false, quedo, alTocar }: { reinicia?: boolean; alFallar?: (error: unknown) => void; sobrePlatillo?: boolean; confirmando?: boolean; quedo?: (antes: MiOrden | null) => YaQuedo; alTocar?: MiOrden } = {}): Promise<boolean> => {
       // Con otra en cola, lo que enseñe una lectura puede ser de la otra: no prueba que ésta quedara (T-4.69).
       const sola = enVuelo.current === 0;
       enVuelo.current += 1;
+      if (!confirmando) cambiosEnVuelo.current += 1;
       const terminar = escrituras?.empezar();
       setOcupado(true);
       porComprobar.current = null;
@@ -360,7 +467,8 @@ export function useOrden({
             claveConfirmar.current = null;
             claveNoVoy.current = null;
           }
-          const cambios = preciosCambiados(servidorRef.current, nueva);
+          const cambios = preciosCambiados(alTocar ?? servidorRef.current, nueva);
+          anotarNotasPerdidas(nueva); // antes de cambiar `servidorRef`: se compara con lo que había
           servidorRef.current = nueva;
           anotarPorPedir(nueva);
           setPerdidos(0); // pedir volvió a salir: lo que chocó antes ya no es de un cierre que venga
@@ -372,6 +480,7 @@ export function useOrden({
           return true;
         } catch (error) {
           if (terminada.current) return false;
+          if (!confirmando) fallosDeCambio.current += 1;
           alFallar?.(error);
           if (enVuelo.current === 1) setOrden(servidorRef.current);
           fallar(error, sobrePlatillo);
@@ -380,6 +489,7 @@ export function useOrden({
           return false;
         } finally {
           enVuelo.current -= 1;
+          if (!confirmando) cambiosEnVuelo.current -= 1;
           if (enVuelo.current === 0) {
             setOcupado(false);
             const pendiente = canalPendiente.current;
@@ -391,9 +501,10 @@ export function useOrden({
         }
       });
       cola.current = turno;
+      if (!confirmando) ultimoCambio.current = turno;
       return turno;
     },
-    [poner, fallar, aplicarCanal, anotarPorPedir, escrituras],
+    [poner, fallar, aplicarCanal, anotarPorPedir, anotarNotasPerdidas, escrituras],
   );
 
   const agregar = useCallback(
@@ -409,7 +520,11 @@ export function useOrden({
   );
 
   const cambiar = useCallback(
-    (itemId: string, cambios: CambiosItem) => {
+    (itemId: string, pedidos: CambiosItem) => {
+      if (congeladaRef.current > 0) return Promise.resolve(false);
+      // Aquí, el único paso al servidor de una nota ya escrita: sin caracteres de control ni invisibles sueltos.
+      const nota = pedidos.notas === undefined ? undefined : notaParaEnviar(pedidos.notas ?? "");
+      const cambios = nota === undefined ? pedidos : { ...pedidos, notas: nota };
       const previa = ordenRef.current;
       const optimista = previa
         ? recalcular(
@@ -429,8 +544,16 @@ export function useOrden({
             ),
           )
         : undefined;
-      return accion(() => servicio.cambiar(itemId, cambios), optimista, {
+      // Nunca dos veces: la misma nota que ya va en camino (por el `blur`, o por «Confirmar») no sale otra vez.
+      const enCamino = nota === undefined ? undefined : notasEnCamino.current.get(itemId);
+      if (enCamino && enCamino.texto === nota && cambios.cantidad === undefined) return enCamino.turno;
+      const alEnviar = nota === undefined ? undefined : notasRef.current[itemId];
+      if (nota !== undefined) ultima.current.set(itemId, nota);
+      const salida = accion(() => servicio.cambiar(itemId, cambios), optimista, {
         sobrePlatillo: true,
+        alFallar: (error) => {
+          if (nota !== undefined && esTransitorio(error)) notasEnDuda.current.add(itemId);
+        },
         quedo: () => (ahora) => {
           const suyo = ahora?.items.find((i) => i.id === itemId);
           return (
@@ -440,12 +563,47 @@ export function useOrden({
           );
         },
       });
+      if (nota === undefined) return salida;
+      const turno: Promise<boolean> = salida.then((ok) => {
+        if (notasEnCamino.current.get(itemId)?.turno === turno) notasEnCamino.current.delete(itemId);
+        if (ok) {
+          notasEnDuda.current.delete(itemId);
+          setNotasPerdidas((antes) => (antes.some((p) => p.id === itemId) ? antes.filter((p) => p.id !== itemId) : antes));
+        }
+        // Si mientras tanto se escribió más, o detrás va otro guardado de este campo, eso sigue sin guardar.
+        if (ok && !notasEnCamino.current.has(itemId) && alEnviar !== undefined && notasRef.current[itemId] === alEnviar) {
+          const { [itemId]: _guardada, ...siguen } = notasRef.current;
+          dejarNotas(siguen);
+          guardarCopiaDeNotas(siguen);
+        }
+        return ok;
+      });
+      notasEnCamino.current.set(itemId, { texto: nota, turno });
+      return turno;
     },
-    [accion, servicio],
+    [accion, servicio, dejarNotas, guardarCopiaDeNotas],
   );
 
+  /** El primer ítem de la orden cuya nota no cabe: con uno así no se confirma, ni se cierra, ni se sube (AC-10.1). */
+  const notaQueNoCabe = useCallback(
+    (): string | null => ordenRef.current?.items.find((i) => sobranEnLaNota(notaALaVista(i, notasRef.current)) > 0)?.id ?? null,
+    [],
+  );
+  /** Los ítems cuyo campo dice algo que el servidor todavía no tiene: sin guardar, en camino o en duda. */
+  const porGuardar = useCallback(
+    () =>
+      (servidorRef.current?.estado === "armando" ? servidorRef.current.items : []).flatMap((i) => {
+        const enCamino = notasEnCamino.current.get(i.id);
+        const enDuda = notasEnDuda.current.has(i.id);
+        const escrita = notasRef.current[i.id];
+        const texto = escrita !== undefined ? notaParaEnviar(escrita) : (enCamino?.texto ?? (enDuda ? (i.notas ?? "") : undefined));
+        return texto !== undefined && (enCamino !== undefined || enDuda || texto !== (i.notas ?? "")) ? [{ id: i.id, texto }] : [];
+      }),
+    [],
+  );
   const quitar = useCallback(
     (itemId: string) => {
+      if (congeladaRef.current > 0) return Promise.resolve(false);
       const previa = ordenRef.current;
       const optimista = previa
         ? recalcular(
@@ -462,19 +620,16 @@ export function useOrden({
     [accion, servicio],
   );
 
-  const confirmar = useCallback(async () => {
-    const actual = ordenRef.current;
-    if (!actual || actual.items.length === 0) {
-      setAviso({ tipo: "vacia" }); // AC-11.2: sin tocar el servidor
-      return false;
-    }
+  const mandarConfirmacion = useCallback(async (alTocar?: MiOrden) => {
     // La misma clave en cada reintento de esta confirmación: un doble toque o un corte no la duplican.
     claveConfirmar.current ??= nuevaClave();
     const clave = claveConfirmar.current;
     setEnCierre((n) => n + 1);
+    const soltar = congelar();
     const ok = await accion(() => servicio.confirmar(clave), undefined, {
       reinicia: false,
       confirmando: true,
+      alTocar,
       // Confirmada, o ya sin orden porque la ronda salió.
       quedo: () => (ahora) => ahora === null || ahora.estado === "confirmada",
       // Sólo un fallo transitorio conserva la clave: un 4xx definitivo es otra confirmación en el siguiente intento.
@@ -482,10 +637,82 @@ export function useOrden({
         if (!esTransitorio(error)) claveConfirmar.current = null;
       },
     });
+    soltar();
     setEnCierre((n) => n - 1);
     if (ok) claveConfirmar.current = null;
     return ok;
-  }, [accion, servicio]);
+  }, [accion, servicio, congelar]);
+
+  /** Hasta que no quede ningún cambio en la cola, también los que entren mientras se espera. */
+  const esperarCambios = useCallback(async () => {
+    for (;;) {
+      const turno = ultimoCambio.current;
+      await turno;
+      if (turno === ultimoCambio.current) return;
+    }
+  }, []);
+
+  /**
+   * Lo que hace falta antes de confirmar la orden, con «Confirmar mi orden» y con «Confirmarlos y cerrar mi cuenta»: que lo
+   * que ya va en camino responda (si algo falla no se sigue), que ninguna nota pase del tope y que lo escrito esté guardado,
+   * también lo que se escriba mientras tanto, hasta `MAX_VUELTAS` (AC-10.6). `notaLarga` es el ítem que hay que corregir.
+   * Si no se pudo, queda dicho, y ninguna lectura posterior lo borra: la orden no se confirmó.
+   */
+  const prepararConfirmacion = useCallback(async (): Promise<{ lista: boolean; notaLarga?: string }> => {
+    const antes = fallosDeCambio.current;
+    const fallo = () => terminada.current || fallosDeCambio.current !== antes;
+    const noLista = () => {
+      if (!terminada.current && servidorRef.current?.estado === "armando") {
+        porComprobar.current = null;
+        setAviso((a) => a ?? { tipo: "generico" });
+      }
+      return { lista: false };
+    };
+    ultima.current.clear();
+    // Lo de un platillo que ya se quitó de la pantalla no se manda.
+    const porMandar = () => porGuardar().filter((p) => ultima.current.get(p.id) !== p.texto && ordenRef.current?.items.some((i) => i.id === p.id));
+    setEnCierre((n) => n + 1);
+    try {
+      for (let vuelta = 0; ; vuelta++) {
+        await esperarCambios();
+        if (fallo()) return noLista();
+        const larga = notaQueNoCabe();
+        if (larga !== null) return { lista: false, notaLarga: larga };
+        if (porMandar().length === 0) return { lista: true };
+        if (vuelta === MAX_VUELTAS) return noLista();
+        const mandados = new Set<string>();
+        for (;;) {
+          const p = porMandar().find((x) => !mandados.has(x.id));
+          if (!p || sobranEnLaNota(p.texto) > 0) break;
+          mandados.add(p.id);
+          if (!(await cambiar(p.id, { notas: p.texto }))) return noLista();
+        }
+      }
+    } finally {
+      setEnCierre((n) => n - 1);
+    }
+  }, [esperarCambios, notaQueNoCabe, porGuardar, cambiar]);
+
+  const confirmar = useCallback(async () => {
+    const actual = ordenRef.current;
+    if (!actual || actual.items.length === 0) {
+      setAviso({ tipo: "vacia" }); // AC-11.2: sin tocar el servidor
+      return false;
+    }
+    if (notaQueNoCabe() !== null) return false;
+    // Sin nada pendiente sale al instante (un doble toque lleva la misma clave).
+    if (cambiosEnVuelo.current > 0 || porGuardar().length > 0) {
+      if (!(await prepararConfirmacion()).lista) return false;
+      // Con lo que quedó: quitar lo último pudo dejarla vacía, o hacer salir la ronda.
+      const quedo = servidorRef.current;
+      if (quedo === null) return false;
+      if (quedo.items.length === 0) {
+        setAviso({ tipo: "vacia" });
+        return false;
+      }
+    }
+    return mandarConfirmacion(actual);
+  }, [notaQueNoCabe, porGuardar, prepararConfirmacion, mandarConfirmacion]);
 
   /** «No voy a pedir» (AC-11.5): confirma una orden vacía; cuenta como lista en la ronda 1. */
   const noVoyAPedir = useCallback(async () => {
@@ -583,6 +810,14 @@ export function useOrden({
     agregar,
     cambiar,
     quitar,
+    notas,
+    escribirNota,
+    notaQueNoCabe,
+    confirmando: congelada > 0,
+    congelar,
+    prepararConfirmacion,
+    notasPerdidas: notasPerdidas.map((p) => p.nombre),
+    olvidarNotasPerdidas: () => setNotasPerdidas([]),
     confirmar,
     noVoyAPedir,
     rondaYaEnviada,

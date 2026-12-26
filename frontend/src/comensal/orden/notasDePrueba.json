@@ -1,0 +1,12 @@
+[
+  { "escrito": "•\tsin nuez", "se_manda": "• sin nuez", "el_servidor_lo_rechaza": true },
+  { "escrito": "sin cebolla\ny sin chile", "se_manda": "sin cebolla y sin chile", "el_servidor_lo_rechaza": true },
+  { "escrito": "uno\u0085dos\u009f\u007ftres", "se_manda": "uno dos  tres", "el_servidor_lo_rechaza": true },
+  { "escrito": "\u001csin sal\u001f", "se_manda": "sin sal", "el_servidor_lo_rechaza": true },
+  { "escrito": "\u200b", "se_manda": "", "el_servidor_lo_rechaza": true },
+  { "escrito": "  \u200b\ufeff \u00ad ", "se_manda": "", "el_servidor_lo_rechaza": true },
+  { "escrito": "\u200d", "se_manda": "", "el_servidor_lo_rechaza": true },
+  { "escrito": "\t", "se_manda": "", "el_servidor_lo_rechaza": false },
+  { "escrito": "familia 👨‍👩‍👧 sin sal", "se_manda": "familia 👨‍👩‍👧 sin sal", "el_servidor_lo_rechaza": false },
+  { "escrito": "  sin cebolla  ", "se_manda": "sin cebolla", "el_servidor_lo_rechaza": false }
+]

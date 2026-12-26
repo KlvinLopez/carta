@@ -44,6 +44,12 @@
   background: var(--aviso-tenue);
   color: var(--aviso);
 }
+/* El aviso de nota perdida lleva su «Entendido» debajo, con aire. */
+.avisoPerdidas {
+  display: grid;
+  justify-items: start;
+  gap: var(--esp-3);
+}
 .listos {
   margin: 0;
   font-weight: 600;
