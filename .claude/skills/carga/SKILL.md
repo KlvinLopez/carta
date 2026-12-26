@@ -61,7 +61,7 @@ Comprobación: `node pruebas/carga/informe.mjs --datos <datos.jsonl> > /dev/null
 
 ## Comparar dos versiones del código en local (T-4.93)
 
-- **Con dos workers y pocas conexiones que se reusan, el reparto puede salir disparejo:** así, dos rondas del mismo código diferían hasta 2.0 veces, y con una conexión por lectura, 1.2. Abre una conexión por lectura (`max_keepalive_connections=0`), cuenta quién contestó con `X-Carta-Worker` (sale con `ENTORNO=pruebas`) y pon el reparto en el informe.
+- **Con dos workers y pocas conexiones que se reusan, el reparto puede salir disparejo:** así, dos rondas del mismo código diferían hasta 2.0 veces, y con una conexión por lectura, entre 1.1 y 1.2. Abre una conexión por lectura (`max_keepalive_connections=0`), cuenta quién contestó con `X-Carta-Worker` (sale con `ENTORNO=pruebas`) y pon el reparto en el informe.
 - **Alterna las rondas de antes y de hoy, y no llames mejora a lo que cambia menos de lo que difieren dos rondas del mismo código.** Ejemplo: `docs/plan/perf/2026-12-25-plan-con-la-base-chica.py --rutas --antes <copia de antes>`.
 - **`explicar.py` planea con los valores puestos**: no ve el plan genérico de una conexión que ya repitió la sentencia (`/pruebas`, «El plan de una consulta»).
 

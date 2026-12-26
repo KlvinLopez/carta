@@ -11,12 +11,33 @@ from __future__ import annotations
 import itertools
 import json
 import statistics
+import sys
 from collections.abc import Iterator, Sequence
 from typing import Any
 
-from sqlalchemy.engine import URL
+from sqlalchemy.engine import URL, make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
+
+# Los de `tests/bd_pruebas.py`, que no se importa aquí: carga `app`, y el generador elige de qué checkout.
+SERVIDORES_LOCALES = frozenset({"localhost", "127.0.0.1", "::1", "db", "postgres"})
+
+
+def exigir_local(url: str | URL, entorno: str) -> None:
+    """Aquí se crean, llenan y quitan bases: sólo en un servidor de esta máquina. Si no, sale con 2 antes de
+    conectarse. Una URL con consulta (`?host=…`) puede llevar a otro servidor que el que se lee."""
+    url = make_url(url)
+    if url.host not in SERVIDORES_LOCALES:
+        por_que = f"{url.host!r} no es un servidor de esta máquina"
+    elif url.query:
+        por_que = "la dirección de la base trae consulta (`?…`)"
+    elif entorno not in ("desarrollo", "pruebas"):
+        por_que = f"ENTORNO={entorno}"
+    else:
+        return
+    print(f"Me niego a llenar una base: {por_que}.", file=sys.stderr)
+    sys.exit(2)
+
 
 # Tres comensales por mesa y diez mesas por restaurante. `uno`: la primera hora de la primera noche, todos
 # en el mismo estado. `dos`: la mitad de las mesas ya se cerró, pagada. `historial`: dieciocho mesas
@@ -143,21 +164,46 @@ def siembra(comensales: int, mezcla: str) -> str:
 async def preparar(url: str | URL, comensales: int, mezcla: str) -> None:
     """Llena una base migrada y vacía, y la deja compacta y analizada. Las tablas sin filas se quedan sin
     analizar, como las deja `autovacuum`, que no se despierta por ellas."""
+    from app.core.config import settings  # al llamar: el generador ya eligió de qué checkout
+
+    exigir_local(url, settings.ENTORNO)
     motor = create_async_engine(url, poolclass=NullPool, isolation_level="AUTOCOMMIT")
     async with motor.connect() as c:
         cruda: Any = (await c.get_raw_connection()).driver_connection
         await cruda.execute(siembra(comensales, mezcla))
-        for tabla in (
-            "orden_personal",
-            "item_orden",
-        ):  # sin las filas de antes de confirmar y cancelar
-            await cruda.execute(f"VACUUM FULL {tabla}")
+        # Sin las filas de antes de confirmar y de cancelar.
+        await cruda.execute("VACUUM FULL orden_personal")
+        await cruda.execute("VACUUM FULL item_orden")
         for (tabla,) in await cruda.fetch(
             "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
         ):
             if await cruda.fetchval(f'SELECT EXISTS (SELECT FROM "{tabla}")'):
                 await cruda.execute(f'VACUUM ANALYZE "{tabla}"')
     await motor.dispose()
+
+
+async def guardar_dudas(url: str | URL, cuantas: int, *, analizar: bool) -> int:
+    """Guarda `cuantas` dudas más en una base ya preparada, de una por mesa y la mitad resueltas, o las que
+    quepan; y deja la tabla analizada o como la deja `autovacuum`, que no se despierta con menos de 50."""
+    motor = create_async_engine(url, poolclass=NullPool, isolation_level="AUTOCOMMIT")
+    async with motor.connect() as c:
+        cruda: Any = (await c.get_raw_connection()).driver_connection
+        guardadas: int = await cruda.fetchval(
+            """WITH nuevas AS (
+                 INSERT INTO duda_mesa (sesion_id, sobre_miembro_id, por_miembro_id, creada_en, resuelta_en)
+                 SELECT sobre.sesion_id, sobre.id, por.id, now(),
+                        CASE WHEN row_number() OVER (ORDER BY sobre.id) % 2 = 0 THEN now() END
+                 FROM miembro_sesion sobre JOIN miembro_sesion por USING (sesion_id)
+                 WHERE sobre.alias = 'Comensal 1' AND por.alias = 'Comensal 0'
+                   AND NOT EXISTS (SELECT FROM duda_mesa d WHERE d.sobre_miembro_id = sobre.id)
+                 ORDER BY sobre.id LIMIT $1 RETURNING 1)
+               SELECT count(*) FROM nuevas""",
+            cuantas,
+        )
+        if analizar:
+            await cruda.execute("VACUUM ANALYZE duda_mesa")
+    await motor.dispose()
+    return guardadas
 
 
 # ---------------------------------------------------------------------------

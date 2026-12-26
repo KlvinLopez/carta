@@ -10,10 +10,12 @@ lado y con eso escribe el `.md`: ninguna cifra a mano.
     uv run python $P                                                     # sólo escribe el informe
 
 Crea sus propias bases junto a la de `DATABASE_URL` (`carta_test_plan_…`, migradas y llenas por SQL) y las
-quita al terminar con `dropdb`. `--planes` llama a las funciones de verdad de `app/services/` y, justo antes
-de que cada sentencia salga hacia la base, la explica en esa misma transacción (`tests/planes_pruebas.py`):
-como la manda la aplicación, y con las listas de valores fijos escritas en el SQL. `--rutas` levanta uvicorn
-con dos workers y pregunta por HTTP, sin forzar ningún plan.
+quita al terminar con `dropdb`; sólo en un servidor de esta máquina y con `ENTORNO` de desarrollo o de
+pruebas: si no, sale con 2 sin conectarse. `--planes` llama a las funciones de verdad de `app/services/` y,
+justo antes de que cada sentencia salga hacia la base, la explica en esa misma transacción
+(`tests/planes_pruebas.py`): como la manda la aplicación, y con las listas de valores fijos escritas en el
+SQL. `--rutas` levanta uvicorn con dos workers y pregunta por HTTP, sin forzar ningún plan y con lo de fuera
+(correo, fotos, Sentry) vacío.
 """
 
 import argparse
@@ -44,6 +46,7 @@ def _opcion(nombre):
 
 ANTES = Path(_opcion("--antes")).resolve() if _opcion("--antes") else None
 CODIGO = ANTES if ANTES and "--planes" in sys.argv else RAIZ
+ENTORNO = os.environ.get("ENTORNO", "desarrollo")  # el de quien lo corre: `--rutas` lo cambia abajo
 sys.path.insert(0, str(RAIZ))
 if "--rutas" in sys.argv:  # con lo que firma este proceso valida el servidor que levanta
     os.environ |= {
@@ -60,8 +63,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine  # noqa: E4
 from sqlalchemy.pool import NullPool  # noqa: E402
 from sqlalchemy.util import await_only  # noqa: E402
 
-from tests.listas_fijas_pruebas import SE_QUEDAN, del_codigo  # noqa: E402
-from tests.planes_pruebas import explicar, literal, preparar, sin_forzar  # noqa: E402
+from tests.listas_fijas_pruebas import FUERA_DE_LA_MESA, SE_QUEDAN, del_codigo  # noqa: E402
+from tests.planes_pruebas import (  # noqa: E402
+    exigir_local,
+    explicar,
+    guardar_dudas,
+    literal,
+    preparar,
+    sin_forzar,
+)
 
 sys.path.insert(0, str(CODIGO))  # `tests` ya salió de este checkout; `app` sale del que se mide
 
@@ -69,8 +79,11 @@ INFORME, DATOS = Path(__file__).with_suffix(".md"), Path(__file__).with_suffix("
 SERVIDOR = make_url(os.environ["DATABASE_URL"])
 PREFIJO = "carta_test_plan_"
 MEZCLAS = ("uno", "dos", "historial")
-TAMANOS = (50, 300, 1000, 3000, 30000)
+TAMANOS = (50, 300, 1000, 3000, 10000, 30000)
 FINO = (100, 200, 400, 500, 600, 700, 800, 900)  # sólo `dudas_pendientes`: dónde deja de pasar
+# Cuántas dudas hay guardadas y si la tabla está analizada: `autovacuum` no se despierta con menos de 50.
+# Cada grupo, en su base: una vez analizada, la tabla ya no vuelve a estar como nueva.
+CON_DUDAS = (((0, False), (10, False), (100, True), (1000, True)), ((0, True),))
 VUELTAS = 5  # `EXPLAIN ANALYZE` por forma; se guarda la mediana
 PARCIALES = {
     "uq_sesion_viva_por_mesa",
@@ -93,7 +106,8 @@ def _postgres(orden, *argumentos):
     """`createdb` o `dropdb` en el servidor de `DATABASE_URL`, sólo sobre las bases de este guion."""
     if not argumentos[-1].startswith(PREFIJO):
         sys.exit(f"{argumentos[-1]} no es una base de este guion.")
-    entorno = os.environ | {
+    # Sin las `PG*` de fuera: `PGHOSTADDR` o `PGSERVICE` llevarían la orden a otro servidor.
+    entorno = {k: v for k, v in os.environ.items() if not k.startswith("PG")} | {
         "PGHOST": SERVIDOR.host or "127.0.0.1",
         "PGPORT": str(SERVIDOR.port or 5432),
         "PGUSER": SERVIDOR.username or "",
@@ -224,9 +238,15 @@ class Medidor:
         finally:
             self.ocupado = False
         clave = (*donde, forma(sql))
-        otra = self.medidas.get(clave)
-        if otra is None or otra["generico"][1] < medida["generico"][1]:
-            self.medidas[clave] = medida | {"listas": sorted(listas), "manda": bool(parametrizadas)}
+        # De varias llamadas, la que pide más mesas; si piden las mismas, la que lee más. La primera regla
+        # escoge lo mismo en los dos códigos.
+        pide = [len(parametros) - len(numeros), medida["generico"][1]]
+        if clave not in self.medidas or self.medidas[clave]["pide"] < pide:
+            self.medidas[clave] = medida | {
+                "listas": sorted(listas),
+                "manda": bool(parametrizadas),
+                "pide": pide,
+            }
 
     async def medir(self, cruda, sql, parametros, numeros):
         async def con(modo, *sentencia):
@@ -283,10 +303,28 @@ async def recorrer(motor, solo=None):
     deshace."""
     from app.core.seguridad import Invitado
     from app.db.models import Mesa, SesionGrupal
-    from app.services import ciclo, comanda, entrada, estado_mesa, llamadas, llaves, orden, sesion
+    from app.services import (
+        analitica,
+        ciclo,
+        comanda,
+        entrada,
+        estado_mesa,
+        llamadas,
+        llaves,
+        orden,
+        sesion,
+    )
 
     async with motor.connect() as c:
         rid, sid, mid, codigo, otra, libre, uid, (uno, dos, tres) = await _de_la_base(c)
+        vivas = set(
+            await c.scalars(
+                text(
+                    "SELECT id FROM sesion_grupal WHERE restaurante_id = :r AND estado = 'activa'"
+                ),
+                {"r": rid},
+            )
+        )
     invitado = Invitado(uno, sid, rid)
     dueno = entrada.AutorPersonal(usuario_id=uid)
 
@@ -338,7 +376,7 @@ async def recorrer(motor, solo=None):
         "la foto del piso": lambda s: comanda.leer_foto(s, rid),
         "el detalle de la mesa": lambda s: comanda.detalle_de_mesa(s, rid, mid),
         "las comandas": comandas,
-        "los teléfonos": lambda s: comanda._telefonos_en_la_mesa(s, {sid}),
+        "los teléfonos": lambda s: comanda._telefonos_en_la_mesa(s, vivas),
         "mi orden": lambda s: orden.mi_orden(s, invitado),
         "confirmar": lambda s: orden.confirmar(s, invitado),
         "ver la mesa": lambda s: entrada.ver(s, codigo, invitado),
@@ -346,6 +384,9 @@ async def recorrer(motor, solo=None):
         "salir": lambda s: entrada.salir(s, Invitado(dos, sid, rid)),
         "la llave": dar_y_usar,
         "llamar": lambda s: llamadas.llamar(s, invitado),
+        "los eventos del teléfono": lambda s: analitica._zona_del_miembro(
+            s, restaurante_id=rid, sesion_id=sid, miembro_id=uno
+        ),
     }
     if solo:
         llamar = {k: llamar[k] for k in ("leer el estado", "la foto del piso")}
@@ -366,9 +407,34 @@ async def recorrer(motor, solo=None):
     return medidor
 
 
+async def _las_dudas(url):
+    """La consulta de las dudas de las mesas de un restaurante, en la base como está: `[ms, filas]` con el
+    genérico forzado y `[ms, usó el genérico]` sin forzar."""
+    motor = create_async_engine(url, poolclass=NullPool, connect_args={"statement_cache_size": 0})
+    [medida] = (await recorrer(motor, "dudas_pendientes")).medidas.values()
+    async with motor.connect() as c:
+        filas = await c.scalar(text("SELECT reltuples FROM pg_class WHERE relname = 'duda_mesa'"))
+    await motor.dispose()
+    return {"generico": medida["generico"][:2], "solo": medida["solo"], "reltuples": filas}
+
+
+async def _segun_las_dudas(plantilla, comensales, medidas):
+    """Llena `medidas`: `{dudas guardadas/tabla analizada: {comensales: medida}}`."""
+    for grupo in CON_DUDAS:
+        async with base(plantilla, comensales, "uno") as url:
+            puestas = 0
+            for cuantas, analizada in grupo:
+                puestas += await guardar_dudas(url, cuantas - puestas, analizar=analizada)
+                if puestas < cuantas:
+                    break  # no caben: una por mesa
+                en = medidas.setdefault(f"{cuantas}/{'si' if analizada else 'no'}", {})
+                en[str(comensales)] = await _las_dudas(url)
+
+
 async def planes():
-    """Cada consulta con una lista fija: `{consulta: {comensales/mezcla: medida}}`."""
-    consultas, formas = {}, set()
+    """Cada consulta con una lista fija: `{consulta: {comensales/mezcla: medida}}`; y la de las dudas, según
+    cuántas haya guardadas."""
+    consultas, formas, con_dudas = {}, set(), {}
     with migrada() as plantilla:
         for comensales, mezcla in itertools.product(sorted(TAMANOS + FINO), MEZCLAS):
             solo = "dudas_pendientes" if comensales in FINO else None
@@ -381,6 +447,8 @@ async def planes():
                 async with motor.connect() as c:
                     version = await c.scalar(text("SHOW server_version"))
                 await motor.dispose()
+            if mezcla == "uno":
+                await _segun_las_dudas(plantilla, comensales, con_dudas)
             if not solo:
                 formas |= medidor.formas
             for (archivo, funcion, f), medida in medidor.medidas.items():
@@ -388,10 +456,17 @@ async def planes():
                 datos = consultas.setdefault(
                     clave, {"listas": medida.pop("listas"), "manda": medida.pop("manda"), "en": {}}
                 )
-                medida.pop("listas", None), medida.pop("manda", None)
+                for sobra in ("listas", "manda", "pide"):
+                    medida.pop(sobra, None)
                 datos["en"][f"{comensales}/{mezcla}"] = medida
     huella = hashlib.sha256("\n".join(sorted(" ".join(f) for f in formas)).encode()).hexdigest()
-    return {"consultas": consultas, "sentencias": len(formas), "huella": huella, "pg": version}
+    return {
+        "consultas": consultas,
+        "con_dudas": con_dudas,
+        "sentencias": len(formas),
+        "huella": huella,
+        "pg": version,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -441,6 +516,33 @@ LECTURAS = 2000  # por ruta y ronda
 RONDAS = 3  # de cada código, alternadas
 
 
+def lo_de_fuera():
+    """Las variables que no deben llegar a la API que se mide (correo, fotos, Sentry…): la lista es la de los
+    guiones de Chromium."""
+    guiones = (RAIZ / "frontend/scripts/comun.mjs").read_text(encoding="utf-8")
+    lista = re.search(r"const EN_BLANCO = \[(.*?)\];", guiones, re.S)
+    claves = {*re.findall(r"'([A-Z0-9_]+)'", lista[1])} if lista else set()
+    if "RESEND_API_KEY" not in claves:
+        sys.exit("No encuentro EN_BLANCO en frontend/scripts/comun.mjs.")
+    return claves | {k for k in os.environ if k.startswith("CLOUDFLARE_")}
+
+
+def entorno_de_la_api(codigo, url, carpeta):
+    """Lo de fuera va **vacío, no borrado**: `Settings` lee `.env` para toda variable que falte."""
+    return (
+        os.environ
+        | dict.fromkeys(lo_de_fuera(), "")
+        | {
+            "SECRETO_DEL_BORDE": os.environ.get("SECRETO_DEL_BORDE", ""),  # lo puso `--rutas`
+            "DATABASE_URL": url.render_as_string(hide_password=False),
+            "PYTHONPATH": str(codigo),
+            "MEDIDA": str(carpeta),
+            "DOMINIO": "localhost",
+            "DOMINIO_PANEL": "panel.localhost",
+        }
+    )
+
+
 @contextlib.asynccontextmanager
 async def servidor(codigo, url):
     """uvicorn con dos workers del código de `codigo`. Regresa su dirección y la carpeta con sus cuentas."""
@@ -449,13 +551,7 @@ async def servidor(codigo, url):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             puerto = s.getsockname()[1]
-        entorno = os.environ | {
-            "DATABASE_URL": url.render_as_string(hide_password=False),
-            "PYTHONPATH": str(codigo),
-            "MEDIDA": carpeta,
-            "DOMINIO": "localhost",
-            "DOMINIO_PANEL": "panel.localhost",
-        }
+        entorno = entorno_de_la_api(codigo, url, carpeta)
         orden = [sys.executable, "-m", "uvicorn", "medida:app", "--app-dir", carpeta]
         orden += ["--port", str(puerto), "--workers", "2", "--no-access-log"]
         # Fuera del repositorio: ninguno de los dos códigos lee un `.env`.
@@ -652,6 +748,73 @@ def _rondas(medidas, que):
     return f"{statistics.median(valores):.0f} ms ({min(valores):.0f}–{max(valores):.0f})"
 
 
+def ms(valor):
+    return f"{valor:.2f} ms"
+
+
+def segun_las_dudas(antes, hoy):
+    """La tabla de lo que cuesta la consulta según cuántas dudas haya guardadas, sin forzar el plan."""
+    lineas = [
+        "",
+        "**Según cuántas dudas haya guardadas** (una por mesa como mucho, la mitad resueltas), con todos los comensales en un "
+        "estado y **sin forzar el plan**: planear más ejecutar, en la base donde el código de antes tarda más.",
+        "",
+        "| Dudas guardadas | `duda_mesa` | Lo peor, antes | Hoy, en esa base | Antes cuesta 1 ms de más o más |",
+        "|---|---|---|---|---|",
+    ]
+    for caso, en in sorted(antes.items(), key=lambda par: (int(par[0].split("/")[0]), par[0])):
+        cuantas, analizada = caso.split("/")
+        peor = max(en, key=lambda n: en[n]["solo"][0])
+        caras = sorted(int(n) for n in en if en[n]["solo"][0] - hoy[caso][n]["solo"][0] >= 1)
+        nunca = {m["reltuples"] for m in en.values()} == {-1}
+        if nunca == (analizada == "si"):
+            sys.exit(f"La tabla de las dudas no quedó como se dice: {caso}")
+        lineas.append(
+            f"| {int(cuantas):,} | {'nunca analizada' if nunca else 'analizada'} | {ms(en[peor]['solo'][0])} ({int(peor):,}) "
+            f"| {ms(hoy[caso][peor]['solo'][0])} | {f'de {caras[0]:,} a {caras[-1]:,} comensales' if caras else 'en ninguna'} |"
+        )
+    vacia = max(m["solo"][0] for m in antes["0/si"].values())
+    lineas += [
+        "",
+        f"**Para repetir la medida, no toques `duda_mesa`:** con un `VACUUM` de la tabla vacía, el código de antes ya no cruza y no pasa de "
+        f"{ms(vacia)} en ningún tamaño. No es que el arreglo sobre: una base donde nadie ha guardado una duda está sin analizar, porque "
+        "`autovacuum` no se despierta por una tabla sin cambios.",
+    ]
+    return lineas
+
+
+def donde_no_ayuda(a, h, cambiadas):
+    """De las que cambian, dónde hoy PostgreSQL sigue sin su índice o lee más que antes, con el genérico."""
+    lineas = ["", "**Dónde no ayuda:**", ""]
+    [huerfanas] = [k for k in cambiadas if k.startswith("sesion.cerrar_huerfanas#")]
+    sin_indice = {b: m["generico"] for b, m in h[huerfanas]["en"].items() if not m["generico"][2]}
+    b, (cuanto, filas, *_) = max(sin_indice.items(), key=lambda par: par[1][1])
+    lineas.append(
+        f"- `sesion.cerrar_huerfanas` usa su índice en {len(h[huerfanas]['en']) - len(sin_indice)} de las {len(h[huerfanas]['en'])} bases. En las demás lee tablas "
+        f"enteras, como antes: lo peor, {ms(cuanto)} y {filas:,} filas con {_base(b)}. Su prueba le quita a PostgreSQL dos caminos "
+        "(`seqscan` e `indexscan`) para ver que *puede* usarlo, no que lo elija."
+    )
+    for k in cambiadas:
+        mas = [
+            (es[0] - era[0], b, era, es)
+            for b, m in h[k]["en"].items()
+            for era, es in [(a[k]["en"][b]["generico"], m["generico"])]
+            if es[1] - era[1] >= DE_MAS_FILAS
+        ]
+        if not mas:
+            continue
+        _, b, era, es = max(mas)
+        tamanos = sorted({int(donde.split("/")[0]) for _, donde, *_ in mas})
+        entre = f"{tamanos[0]:,}" if len(tamanos) == 1 else f"de {tamanos[0]:,} a {tamanos[-1]:,}"
+        condiciones = ", ".join(f"`{x}`" for x in a[k]["listas"])
+        entera = "; lee entera `sesion_grupal`" if "sesion_grupal" in es[3] else ""
+        lineas.append(
+            f"- `{k.split('#')[0]}` ({condiciones}) lee hoy más filas que antes en {len(mas)} de las {len(h[k]['en'])} bases ({entre} comensales{entera}). "
+            f"La mayor diferencia de tiempo, con {_base(b)}: {ms(era[0])} y {era[1]:,} filas → {ms(es[0])} y {es[1]:,}. Se queda como está."
+        )
+    return lineas
+
+
 def escribir(datos):
     antes, hoy, http = datos["planes_antes"], datos["planes_hoy"], datos["rutas"]
     cambian = comprobar(antes, hoy)
@@ -672,8 +835,12 @@ def escribir(datos):
         for b, m in a[k]["en"].items()
     )
 
-    def ms(valor):
-        return f"{valor:.2f} ms"
+    bases = len(TAMANOS) * len(MEZCLAS)
+    cortas = {k.split("#")[0]: len(q["en"]) for k, q in a.items() if len(q["en"]) < bases}
+    cortas.pop("sesion.dudas_pendientes", None)
+    menos = "".join(
+        f"; una de `{k}` sólo en {n}, donde hay una mesa libre" for k, n in sorted(cortas.items())
+    )
 
     def dos(m, cual="generico"):
         return f"{ms(m[cual][0])} · {m[cual][1]:,}"
@@ -744,7 +911,7 @@ def escribir(datos):
         "## Las dudas de la mesa (`sesion.dudas_pendientes`), por tamaño",
         "",
         f"`PREPARE` y `EXPLAIN (ANALYZE) EXECUTE`, mediana de {VUELTAS} vueltas: milisegundos de ejecución y filas leídas con el plan "
-        "genérico forzado, antes → hoy. `duda_mesa` está vacía.",
+        "genérico forzado, antes → hoy. `duda_mesa` está vacía **y nunca analizada**, como mientras nadie guarde una duda; más abajo, con otras.",
         "",
         "| Comensales en la base | " + " | ".join(n.capitalize() for n in NOMBRES.values()) + " |",
         "|---|---|---|---|",
@@ -757,14 +924,16 @@ def escribir(datos):
         lineas.append(f"| {comensales:,} | " + " | ".join(celdas) + " |")
     lineas += [
         "",
-        f"**Dónde deja de pasar:** con {ultimo:,} comensales todavía cruza a todos con todos y con {siguiente:,} ya no; hasta "
+        f"**Dónde deja de pasar, sin dudas guardadas o con unas pocas:** con {ultimo:,} comensales todavía cruza a todos con todos y con {siguiente:,} ya no; hasta "
         f"{max(cruza):,} sigue leyendo la tabla entera una vez. Sin forzar nada, PostgreSQL elige ese mismo plan por sí solo: lo peor, planear más ejecutar, es "
         f"{ms(peor['solo'][0])} con {_base(peor_base)}, y hoy {ms(h[dudas]['en'][peor_base]['solo'][0])}. Con historial (los seis estados en la "
         "tabla) no pasa en ningún tamaño medido.",
+        *segun_las_dudas(antes["con_dudas"], hoy["con_dudas"]),
         "",
         "## Las demás que cambian",
         "",
-        f"Se recorrieron las {len(a)} consultas con listas fijas que mandan las funciones de la mesa, en {len(TAMANOS)} tamaños y tres mezclas. "
+        f"Se recorrieron las {len(a)} consultas con listas fijas que mandan las funciones de la mesa, en {bases} bases ({len(TAMANOS)} tamaños y tres "
+        f"mezclas){menos}. "
         f"Cambia la que, en alguna base y con el plan genérico, tarda {DE_MAS_MS:.0f} ms de más, o pierde un índice parcial y lee "
         f"{DE_MAS_FILAS} filas de más. Se enseña la base con más diferencia de filas.",
         "",
@@ -785,6 +954,7 @@ def escribir(datos):
         f"**Aquí se gana poco.** Sin forzar, PostgreSQL casi siempre se da cuenta de que el genérico sale caro y vuelve a planear "
         f"en cada llamada: lo que se quita es ese trabajo. La mayor diferencia es de {ms(ahorro)} (`{ahorro_en.split('#')[0]}`, {_base(ahorro_base)}). "
         "`sesion.cerrar_huerfanas` corre cada cinco minutos, no en cada lectura. Lo que de verdad pesaba era la consulta de las dudas.",
+        *donde_no_ayuda(a, h, otras),
         "",
         "## Las que se quedan como parámetro",
         "",
@@ -809,6 +979,14 @@ def escribir(datos):
         "- Lo que contesta cada consulta cambiada lo fija `tests/integration/test_dudas_y_listas_fijas.py`, con todos los estados y otro restaurante al lado.",
         "- Una lista de ids sigue siendo un parámetro, y también `?estado=` de las comandas, que llega en la petición.",
         "",
+        "## Qué no cubre",
+        "",
+        f"- **Otras {sum(n for n, _ in FUERA_DE_LA_MESA.values())} condiciones con una lista fija no corren en la mesa** (bajas, correos, importaciones, resumen del panel): la regla las ve y "
+        "tienen su motivo en `FUERA_DE_LA_MESA`, pero **aquí no se midieron**.",
+        "- **La regla no ve `==` con un valor fijo**, que también va como parámetro y deja al plan genérico sin su índice parcial: "
+        '`ItemOrden.estado == "vigente"` en la foto del piso, `alertas.comandas_sin_atender`, `procesador.tomar`, `bajas.py` y `?estado=abierta`. '
+        "No se cambiaron ni se midieron aquí. Las demás formas que no ve están en el docstring de `tests/listas_fijas_pruebas.py`.",
+        "",
     ]
     INFORME.write_text("\n".join(lineas), encoding="utf-8")
 
@@ -820,6 +998,8 @@ if __name__ == "__main__":
     a.add_argument("--antes", metavar="CARPETA")
     n = a.parse_args()
     datos = json.loads(DATOS.read_text(encoding="utf-8")) if DATOS.exists() else {}
+    if n.planes or n.rutas:
+        exigir_local(SERVIDOR, ENTORNO)
     if n.planes:
         datos["planes_antes" if n.antes else "planes_hoy"] = asyncio.run(planes())
     if n.rutas:
@@ -828,5 +1008,7 @@ if __name__ == "__main__":
         datos["rutas"] = asyncio.run(rutas())
     if n.planes or n.rutas:
         DATOS.write_text(json.dumps(datos, ensure_ascii=False, sort_keys=True) + "\n", "utf-8")
-    if {"planes_antes", "planes_hoy", "rutas"} <= datos.keys():
+    elif {"planes_antes", "planes_hoy", "rutas"} <= datos.keys():
         escribir(datos)
+    else:
+        sys.exit("Falta medir: `--planes --antes X`, `--planes` y `--rutas --antes X`.")

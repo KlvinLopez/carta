@@ -23,8 +23,9 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy import event, text
+from sqlalchemy import event, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
+from sqlalchemy.orm import aliased
 from sqlalchemy.pool import NullPool
 
 from app.core.errores import ErrorCarta
@@ -100,6 +101,14 @@ async def _con_el_generico(
         return await explicar(cruda, sql, parametros, "force_generic_plan")
 
 
+async def _unas_sesiones(motor: AsyncEngine, cuantas: int) -> list[UUID]:
+    async with motor.connect() as conexion:
+        ids = await conexion.scalars(
+            text("SELECT id FROM sesion_grupal ORDER BY id LIMIT :n"), {"n": cuantas}
+        )
+        return list(ids)
+
+
 @pytest.mark.ac("AC-02.3")
 @pytest.mark.parametrize("sesiones", [1, 20], ids=["el-comensal", "el-piso"])
 async def test_las_dudas_no_cruzan_a_todos_los_comensales(
@@ -107,20 +116,44 @@ async def test_las_dudas_no_cruzan_a_todos_los_comensales(
 ) -> None:
     """La consulta de «No lo conozco» con el plan genérico, para una mesa (el estado del comensal) y para
     las de un restaurante (el piso). Con los estados como parámetros leía 300 × 300 filas."""
-    async with base_chica.connect() as conexion:
-        ids = (
-            await conexion.scalars(
-                text("SELECT id FROM sesion_grupal ORDER BY id LIMIT :n"), {"n": sesiones}
-            )
-        ).all()
+    ids = await _unas_sesiones(base_chica, sesiones)
     [(sql, parametros)] = await _mandadas(
-        base_chica, lambda s: servicio_sesion.dudas_pendientes(s, list(ids))
+        base_chica, lambda s: servicio_sesion.dudas_pendientes(s, ids)
     )
 
     plan = await _con_el_generico(base_chica, sql, parametros)
 
     assert "miembro_sesion" not in plan["enteras"], plan
     assert plan["filas"] == 0, plan  # no hay ninguna duda guardada: no hay a quién buscar
+
+
+@pytest.mark.ac("AC-02.3")
+async def test_el_arnes_si_ve_el_cruce_de_la_forma_de_antes(base_chica: AsyncEngine) -> None:
+    """El control de la prueba de arriba: los estados como parámetros, por el mismo camino, sí cruzan. Si la
+    siembra deja de provocarlo, o el plan deja de ser el genérico, lo dice ésta."""
+    miembro, duda = models.MiembroSesion, models.DudaMesa
+    sobre, por = aliased(miembro), aliased(miembro)
+    ids = await _unas_sesiones(base_chica, 20)
+
+    async def de_antes(s: AsyncSession) -> None:
+        await s.execute(
+            select(duda.id)
+            .join(sobre, sobre.id == duda.sobre_miembro_id)
+            .join(por, por.id == duda.por_miembro_id)
+            .where(
+                duda.sesion_id.in_(ids),
+                duda.resuelta_en.is_(None),
+                sobre.estado.not_in(("retirado", "flotante")),
+                por.estado.not_in(("retirado", "flotante")),
+                por.unido_en < sobre.unido_en,
+            )
+        )
+
+    [(sql, parametros)] = await _mandadas(base_chica, de_antes)
+    plan = await _con_el_generico(base_chica, sql, parametros)
+
+    assert "miembro_sesion" in plan["enteras"], plan
+    assert plan["filas"] >= COMENSALES * COMENSALES, plan
 
 
 # ---------------------------------------------------------------------------
@@ -244,6 +277,29 @@ async def test_el_plan_generico_usa_el_indice_que_nombra_los_estados(
     assert indice in plan["indices"], (plan, sql)
 
 
+@pytest.mark.ac("AC-02.3")
+async def test_el_arnes_si_ve_el_indice_perdido_de_la_forma_de_antes(
+    base_con_historial: AsyncEngine,
+) -> None:
+    """El control de la prueba de arriba, con «escanear»: los estados como parámetros, por el mismo camino,
+    no usan el índice."""
+    m = await _mesa(base_con_historial, ocupada=True)
+    grupal = models.SesionGrupal
+
+    async def de_antes(s: AsyncSession) -> None:
+        await s.scalar(
+            select(grupal.id).where(
+                grupal.mesa_id == m.mesa_id, grupal.estado.in_(models.ESTADOS_SESION_VIVA)
+            )
+        )
+
+    [(sql, parametros)] = await _mandadas(base_con_historial, de_antes)
+    plan = await _con_el_generico(base_con_historial, sql, parametros)
+
+    assert "uq_sesion_viva_por_mesa" not in plan["indices"], plan
+    assert plan["filas"] > 1, plan  # las sesiones de otras noches de esa mesa
+
+
 # ---------------------------------------------------------------------------
 # Lo que contesta cada consulta cambiada: lo mismo que antes
 # ---------------------------------------------------------------------------
@@ -330,24 +386,34 @@ async def test_que_sesion_esta_viva_no_cambia(
     fabrica_mesa: Fabrica,
     fabrica_operador: Fabrica,
 ) -> None:
-    """Escanear, «Dar entrada» y los teléfonos en la mesa, con la sesión en cada estado posible."""
-    restaurante = await fabrica_restaurante()
-    dueno = entrada.AutorPersonal(usuario_id=(await fabrica_operador(restaurante)).usuario_id)
-    grupales = {}
-    for estado in models.ESTADOS_SESION:
-        mesa = await fabrica_mesa(restaurante)
-        grupal = grupales[estado] = await _grupal(sesion, mesa, estado)
-        await _guardar(sesion, *(_miembro(grupal, e) for e in models.ESTADOS_MIEMBRO))
-        viva = await entrada._id_sesion_viva(sesion, mesa.id)
-        assert viva == (grupal.id if estado in VIVOS else None), estado
-
-    ids = {g.id for g in grupales.values()}
-    telefonos = await comanda._telefonos_en_la_mesa(sesion, ids)
+    """Escanear, «Dar entrada» y los teléfonos en la mesa, con la sesión en cada estado posible; y lo mismo
+    en el restaurante de al lado, que no se mezcla: sus sesiones no cuentan, y el dueño de uno no da la llave
+    de una mesa del otro."""
+    restaurantes = [await fabrica_restaurante(), await fabrica_restaurante()]
+    dueno = entrada.AutorPersonal(usuario_id=(await fabrica_operador(restaurantes[0])).usuario_id)
     en_lugar = len(set(models.ESTADOS_MIEMBRO) - SIN_LUGAR)
-    assert telefonos == {grupales[e].id: en_lugar for e in VIVOS}
+    de_cada_uno = []
+    for restaurante in restaurantes:
+        grupales = {}
+        for estado in models.ESTADOS_SESION:
+            mesa = await fabrica_mesa(restaurante)
+            grupal = grupales[estado] = await _grupal(sesion, mesa, estado)
+            await _guardar(sesion, *(_miembro(grupal, e) for e in models.ESTADOS_MIEMBRO))
+        de_cada_uno.append(grupales)
+    for grupales in de_cada_uno:
+        for estado, grupal in grupales.items():
+            viva = await entrada._id_sesion_viva(sesion, grupal.mesa_id)
+            assert viva == (grupal.id if estado in VIVOS else None), estado
+        telefonos = await comanda._telefonos_en_la_mesa(sesion, {g.id for g in grupales.values()})
+        assert telefonos == {grupales[e].id: en_lugar for e in VIVOS}
 
-    rid, mesas = restaurante.id, {e: g.mesa_id for e, g in grupales.items()}
+    rid = restaurantes[0].id
+    mesas, ajenas = ({e: g.mesa_id for e, g in grupales.items()} for grupales in de_cada_uno)
     await sesion.commit()  # «Dar entrada» da marcha atrás al negarse
+    for mesa_id in ajenas.values():
+        with pytest.raises(ErrorCarta) as ajena:
+            await llaves.dar_del_personal(sesion, rid, mesa_id, dueno, sesion_vista=None)
+        assert ajena.value.http == 404
     for estado, mesa_id in mesas.items():
         # Quien vio la mesa libre: si hay una sesión viva, su llave no sale.
         codigo = None
@@ -365,6 +431,39 @@ async def test_que_sesion_esta_viva_no_cambia(
 
 
 @pytest.mark.ac("AC-02.3")
+@pytest.mark.parametrize("estado", sorted(VIVOS))
+async def test_la_mesa_vista_libre_relee_todos_los_estados_vivos(
+    sesion: AsyncSession,
+    fabrica_restaurante: Fabrica,
+    fabrica_mesa: Fabrica,
+    fabrica_operador: Fabrica,
+    monkeypatch: pytest.MonkeyPatch,
+    estado: str,
+) -> None:
+    """Otra persona abrió la mesa entre la primera lectura de «Dar entrada» y su candado: la relectura ve esa
+    sesión en cualquiera de sus estados vivos y no da la llave."""
+    restaurante = await fabrica_restaurante()
+    dueno = entrada.AutorPersonal(usuario_id=(await fabrica_operador(restaurante)).usuario_id)
+    mesa = await fabrica_mesa(restaurante)
+    await _grupal(sesion, mesa, estado)
+    rid, mesa_id = restaurante.id, mesa.id
+    await sesion.commit()
+    original, veces = sesion.scalar, itertools.count()
+
+    async def scalar(consulta: Any, *a: Any, **k: Any) -> Any:
+        if next(veces) == 0:  # la primera lectura todavía la ve libre
+            assert "sesion_grupal.estado IN" in str(consulta)
+            return None
+        return await original(consulta, *a, **k)
+
+    monkeypatch.setattr(sesion, "scalar", scalar)
+    with pytest.raises(ErrorCarta) as negada:
+        await llaves.dar_del_personal(sesion, rid, mesa_id, dueno, sesion_vista=None)
+
+    assert negada.value.codigo == "SESION_NO_VIGENTE"
+
+
+@pytest.mark.ac("AC-02.3")
 async def test_la_llave_que_sustituye_dar_entrada_no_cambia(
     sesion: AsyncSession,
     fabrica_restaurante: Fabrica,
@@ -372,20 +471,23 @@ async def test_la_llave_que_sustituye_dar_entrada_no_cambia(
     fabrica_operador: Fabrica,
     fabrica_personal: Fabrica,
 ) -> None:
-    """«Dar entrada» sustituye la llave del personal o del dueño de esa mesa, y ninguna otra; y el piso
-    enseña la del personal, nunca la de un comensal."""
+    """«Dar entrada» sustituye la llave del personal o del dueño de esa mesa, y ninguna otra, tampoco la del
+    restaurante de al lado; y el piso enseña la del personal, nunca la de un comensal."""
     restaurante = await fabrica_restaurante()
     usuario_id = (await fabrica_operador(restaurante)).usuario_id
     mesero = await fabrica_personal(restaurante)
     dueno = entrada.AutorPersonal(usuario_id=usuario_id)
-    mesa, vecina = await fabrica_mesa(restaurante), await fabrica_mesa(restaurante)
-    grupal = await _grupal(sesion, mesa)
-    ana = _miembro(grupal)
-    await _guardar(sesion, ana)
+    mesa, vecina, de_comensal = [await fabrica_mesa(restaurante) for _ in range(3)]
+    grupal, solo_comensales = await _grupal(sesion, mesa), await _grupal(sesion, de_comensal)
+    ana, beto = _miembro(grupal), _miembro(solo_comensales)
+    await _guardar(sesion, ana, beto)
+    al_lado = await fabrica_restaurante()
+    otro_dueno = (await fabrica_operador(al_lado)).usuario_id
+    mesa_ajena = await fabrica_mesa(al_lado)
 
     def llave(en: models.Mesa, dada_por: str, **quien: Any) -> models.LlaveMesa:
         return models.LlaveMesa(
-            restaurante_id=restaurante.id,
+            restaurante_id=en.restaurante_id,
             mesa_id=en.id,
             dada_por=dada_por,
             cifras_hash="0" * 64,
@@ -398,8 +500,11 @@ async def test_la_llave_que_sustituye_dar_entrada_no_cambia(
 
     huellas = (f"{n:064x}" for n in itertools.count(1))
     de_ana = llave(mesa, "comensal", sesion_id=grupal.id, miembro_id=ana.id)
+    # La única de su mesa: en `mesa` la del personal taparía a la de Ana, y en qué orden salgan no se sabe.
+    de_beto = llave(de_comensal, "comensal", sesion_id=solo_comensales.id, miembro_id=beto.id)
     de_la_vecina = llave(vecina, "operador", usuario_id=usuario_id)
-    await _guardar(sesion, de_ana, de_la_vecina)
+    ajena = llave(mesa_ajena, "operador", usuario_id=otro_dueno)
+    await _guardar(sesion, de_ana, de_beto, de_la_vecina, ajena)
 
     for dador, quien in (
         ("personal", {"personal_id": mesero.id}),
@@ -418,15 +523,20 @@ async def test_la_llave_que_sustituye_dar_entrada_no_cambia(
             sesion, restaurante.id, mesa.id, dueno, sesion_vista=grupal.id
         )
         vigentes = await sesion.scalars(
-            text("SELECT id FROM llave_mesa WHERE sustituida_en IS NULL AND restaurante_id = :r"),
-            {"r": restaurante.id},
+            text(
+                "SELECT id FROM llave_mesa WHERE sustituida_en IS NULL AND restaurante_id IN (:r, :o)"
+            ),
+            {"r": restaurante.id, "o": al_lado.id},
         )
-        assert set(vigentes) == {dada.id, de_ana.id, de_la_vecina.id}, dador
+        siguen = {de_ana.id, de_beto.id, de_la_vecina.id, ajena.id}
+        assert set(vigentes) == {dada.id, *siguen}, dador
 
     vivas = {
-        mesa.id: comanda._Viva(grupal.id, mesa.id, grupal.estado, grupal.inicio, False),
+        g.mesa_id: comanda._Viva(g.id, g.mesa_id, g.estado, g.inicio, False)
+        for g in (grupal, solo_comensales)
     }
-    en_curso = await comanda._llaves_en_curso(sesion, restaurante.id, [mesa.id, vecina.id], vivas)
+    todas = [mesa.id, vecina.id, de_comensal.id, mesa_ajena.id]
+    en_curso = await comanda._llaves_en_curso(sesion, restaurante.id, todas, vivas)
     assert {m: datos["dada_por"] for m, datos in en_curso.items()} == {
         mesa.id: "operador",
         vecina.id: "operador",
@@ -473,25 +583,27 @@ async def test_que_comandas_salen_no_cambia(
 async def test_que_sesiones_huerfanas_se_cierran_no_cambia(
     sesion: AsyncSession, fabrica_restaurante: Fabrica, fabrica_mesa: Fabrica
 ) -> None:
-    """Una sesión en cada estado, con su mesa de baja y con su mesa en uso: se cierran las vivas de la mesa
-    de baja, y las demás se quedan como estaban."""
-    restaurante = await fabrica_restaurante()
-    de_baja, en_uso = {}, {}
-    for estado, (activa, donde) in itertools.product(
-        models.ESTADOS_SESION, ((False, de_baja), (True, en_uso))
-    ):
-        donde[estado] = await _grupal(
-            sesion, await fabrica_mesa(restaurante, activa=activa), estado
+    """Una sesión en cada estado, con su mesa de baja y con su mesa en uso, en un restaurante abierto y en uno
+    apagado: se cierran las vivas de una mesa de baja o de un restaurante apagado, y las demás se quedan como
+    estaban."""
+    abierto, apagado = await fabrica_restaurante(), await fabrica_restaurante(activo=False)
+    guardadas = [
+        (
+            await _grupal(sesion, await fabrica_mesa(restaurante, activa=activa), estado),
+            estado,
+            not (activa and restaurante is abierto) and estado in VIVOS,
         )
+        for restaurante, activa, estado in itertools.product(
+            (abierto, apagado), (False, True), models.ESTADOS_SESION
+        )
+    ]
 
     cerradas = await servicio_sesion.cerrar_huerfanas(sesion)
 
-    assert set(cerradas) == {de_baja[e].id for e in VIVOS}
-    for estado in models.ESTADOS_SESION:
-        for donde in (de_baja, en_uso):
-            await sesion.refresh(donde[estado])
-        assert de_baja[estado].estado == ("cerrada" if estado in VIVOS else estado)
-        assert en_uso[estado].estado == estado
+    assert set(cerradas) == {grupal.id for grupal, _, se_cierra in guardadas if se_cierra}
+    for grupal, estado, se_cierra in guardadas:
+        await sesion.refresh(grupal)
+        assert grupal.estado == ("cerrada" if se_cierra else estado)
 
 
 # ---------------------------------------------------------------------------

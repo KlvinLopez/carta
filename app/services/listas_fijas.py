@@ -10,20 +10,25 @@ al plan genérico, que se hace **sin saber qué valores son**, y entonces:
 
 Con los valores en el SQL no pasa ninguna de las dos, y el texto no cambia entre llamadas: la sentencia
 preparada se reutiliza igual. **Sólo para constantes del código, nunca para un valor que llegue en una
-petición**: lo que no tiene su forma se rechaza aquí, y `tests/unit/test_listas_fijas.py` exige que en la
-llamada haya una constante. Una lista de ids sigue siendo un parámetro. Qué consultas lo usan y cuáles no,
-con su medida: `docs/plan/perf/2026-12-25-plan-con-la-base-chica.md`.
+petición**: aquí se rechaza lo que no es un estado o una clave de `app/db/models.py`, y
+`tests/unit/test_listas_fijas.py` exige que en la llamada haya una constante. Una lista de ids sigue siendo
+un parámetro. Qué consultas lo usan y cuáles no, con su medida:
+`docs/plan/perf/2026-12-25-plan-con-la-base-chica.md`.
 """
 
 from __future__ import annotations
 
-import re
 from enum import Enum
 from typing import Any
 
 from sqlalchemy import BindParameter, ColumnElement, bindparam
 
-_FORMA = re.compile(r"[a-z]+(?:_[a-z]+)*")
+from app.db.models import DADORES_LLAVE, ESTADOS_MIEMBRO, ESTADOS_SESION, EstadoComanda
+
+# Lo único que se escribe en el SQL. Una columna nueva entra aquí con la constante de sus valores.
+VALORES = frozenset(
+    {*ESTADOS_SESION, *ESTADOS_MIEMBRO, *DADORES_LLAVE, *(e.value for e in EstadoComanda)}
+)
 
 
 def _escritos(valores: tuple[str, ...]) -> BindParameter[Any]:
@@ -31,8 +36,11 @@ def _escritos(valores: tuple[str, ...]) -> BindParameter[Any]:
         raise ValueError("Una lista fija es una tupla del código con al menos un valor.")
     for valor in valores:
         crudo = valor.value if isinstance(valor, Enum) else valor
-        if not isinstance(crudo, str) or _FORMA.fullmatch(crudo) is None:
-            raise ValueError("Una lista fija sólo lleva nombres de estados del código.")
+        if not isinstance(crudo, str) or crudo not in VALORES:
+            raise ValueError(
+                "Una lista fija sólo lleva estados o claves de `app/db/models.py` (`VALORES`): "
+                "otro valor es un error de programación."
+            )
     return bindparam(None, list(valores), expanding=True, literal_execute=True)
 
 
