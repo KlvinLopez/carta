@@ -157,14 +157,12 @@ export function iniciarSondeo({ leer, cada = SONDEO_CADA_MS, primeraLecturaTrasC
   ventana.addEventListener('pageshow', alMostrar);
   ventana.addEventListener('online', alMostrar);
 
-  // La primera lectura es inmediata si se ve; si nace oculta, espera a verse.
+  // La primera lectura es inmediata si se ve; si nace oculta, espera a verse. Lo que pidió el servidor vale en los dos casos.
+  const pedida = primeraLecturaTrasCada ? loPedido(pedidoAlEmpezarS) : null;
+  if (pedida !== null) proximoPermitidoEn = Date.now() + pedida;
   if (!oculto()) {
     ultimaVuelta = Date.now();
-    if (primeraLecturaTrasCada) {
-      const pedida = loPedido(pedidoAlEmpezarS);
-      if (pedida !== null) proximoPermitidoEn = ultimaVuelta + pedida;
-      programar(Math.max(pedida ?? 0, conAzar(cada)));
-    }
+    if (primeraLecturaTrasCada) programar(Math.max(pedida ?? 0, conAzar(cada)));
     else void ronda();
   }
 
