@@ -31,6 +31,6 @@ done
 "$adb" shell settings put system screen_off_timeout 1800000
 "$adb" shell cmd locale set-app-locales com.android.chrome --locales es-MX || true
 "$adb" shell getprop ro.build.version.release
-"$adb" shell dumpsys package com.android.chrome | grep -m1 versionName
-"$adb" shell dumpsys package com.google.android.gms | grep -m1 versionName
+"$adb" shell dumpsys package com.android.chrome | grep -m1 versionName || true # `grep` cierra antes de que acabe
+"$adb" shell dumpsys package com.google.android.gms | grep -m1 versionName || true # `grep` cierra antes de que acabe
 echo "Android listo en ${SECONDS} s"
