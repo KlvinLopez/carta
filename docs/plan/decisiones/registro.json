@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-26",
-  "actualizado_texto": "26 de diciembre de 2026: no te queda ninguna pregunta por contestar. El arreglo del teléfono que se queda sin conexión (B42 y B44) ya está en staging. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
+  "actualizado_texto": "26 de diciembre de 2026: hay una pregunta nueva: qué hace Carta cuando la nota para la cocina no cabe (B45). El arreglo del teléfono que se queda sin conexión (B42 y B44) ya está en staging. De tu lado, por orden: las seis pruebas del panel (P11), el respaldo de cada hora en producción (P12) y la baja de un restaurante (P15)",
   "edicion": "2026-12-25-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -338,6 +338,83 @@
     {"tarjeta": "B32", "archivo": "app/services/purga_importaciones.py", "contiene": "PLAZO_SIN_CONFIRMAR_DIAS = 30"}
   ],
   "tarjetas": [
+    {
+      "id": "B45", "seccion": "decidir", "grupo": "mesa",
+      "corto": "La nota para la cocina que no cabe",
+      "titulo": "Si la nota para la cocina no cabe, ¿Carta lo dice y espera a que la acorten?",
+      "cuando": "Antes del piloto",
+      "escena": {
+        "titulo": "Ana es alérgica al cacahuate",
+        "pasos": [
+          {
+            "a": "comensal",
+            "como": "Ana, mesa 7",
+            "t": "Pega en «Nota para la cocina» una nota de 163 letras. Termina en «…y, muy importante, que nada lleve cacahuate: soy alérgica»."
+          },
+          {"a": "carta", "como": "Carta", "t": "Caben 140. Corta el resto y no dice nada.", "tipo": "alerta"},
+          {
+            "a": "comensal",
+            "como": "Ana, mesa 7",
+            "t": "El campo enseña un solo renglón y nada le dice que faltó una parte. Confirma."
+          },
+          {
+            "a": "mesero",
+            "como": "Luis, mesero",
+            "t": "Lee y pasa a la cocina «…y, muy importante, que nada lleve». La alergia no llegó.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "El teléfono de Ana",
+          "items": [
+            {
+              "quien": "comensal",
+              "titulo": "Como está hoy",
+              "nota": "Falta el final y nadie lo sabe",
+              "tarjetas": [{"t": "Nota para la cocina", "d": "…y, muy importante, que nada lleve", "color": "rojo"}]
+            },
+            {
+              "quien": "comensal",
+              "titulo": "Lo que propongo",
+              "nota": "Confirmar espera a que la acorte",
+              "tarjetas": [
+                {"t": "Nota para la cocina", "d": "…que nada lleve cacahuate: soy alérgica", "color": "amarillo"},
+                {"t": "Máximo 140 letras: sobran 23.", "d": "", "color": "rojo"}
+              ]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "No sabemos cuántas veces pasa. Suponemos que casi nunca al escribir a mano, y más al pegar un texto o dictarlo.",
+        "El tope de 140 letras no cambia.",
+        "Mientras no quepa, «Confirmar» no manda la orden y lleva a esa nota. Si la mandara, saldría sin ella, que es peor que cortada.",
+        "El texto «Máximo 140 letras: sobran 23.» es el mismo que va a ver el dueño cuando escriba de más en un platillo."
+      ],
+      "relacion": [],
+      "fuente": "frontend/src/comensal/orden/HojaOrden.tsx (`maxLength`) y frontend/src/comensal/armado/servicioArmado.ts (`slice`); docs/mvp/01_PRD.md, AC-10.1; probado el 26 de diciembre de 2026 en Chromium con un campo igual: de 163 letras pegadas quedaron 140",
+      "opciones": [
+        {
+          "t": "Sí: lo dice y espera a que la acorte",
+          "rec": true,
+          "efectos": [
+            "Lo que alguien escribe sobre una alergia llega entero o no se manda.",
+            "Quien escriba de más tiene que acortar antes de confirmar."
+          ]
+        },
+        {
+          "t": "Que lo diga, pero deje confirmar con la nota cortada",
+          "efectos": [
+            "Nadie se detiene al confirmar.",
+            "La cocina puede recibir la nota sin el final, si la persona no leyó el aviso."
+          ]
+        },
+        {"t": "Otra (escríbela)", "otra": true}
+      ]
+    },
     {
       "id": "B37", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "Lo que propone el modelo, cosa por cosa",
