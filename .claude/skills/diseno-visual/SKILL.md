@@ -61,6 +61,14 @@ La interfaz es el marco; la comida es el arte. Calidez de comedor fino con preci
 
 Un título o una frase que lleva un nombre que escribe alguien (restaurante, persona) se prueba a 320 px con una palabra larga sin espacios: dentro de un `flex` hacen falta `min-width: 0` y `overflow-wrap: anywhere` (T-4.48: el título de una hoja sacaba la «×»). En una hoja, un título larguísimo deja sin sitio al contenido: `HojaInferior` tiene `tituloRecortado` (3 líneas a la vista). El peor caso es el máximo de letras con la más ancha (`'W'.repeat(200)`): con palabras largas de ancho normal la comprobación pasaba sin el arreglo. Y una frase con un nombre no supone su género: «{nombre} está de baja», no «dada de baja».
 
+## Detrás de una hoja, nada se mueve (T-4.107)
+
+- La página se detiene con `overflow: hidden` en `<html>` (`HojaInferior`), no en `body`: `html` ya fija `overflow-x` y el de `body` no llega a la ventana.
+- Lo que la hoja le pone a la página (desplazamiento, `inert`) se cuenta entre todas las hojas y se quita con la última. Al esconder la barra de una computadora se le deja el hueco (`padding-right`), o todo salta de lado.
+- iOS desplaza la ventana para enseñar el campo que se enfoca aunque la página esté detenida, y no la regresa. `HojaInferior` la repone al soltar la última hoja, sólo si hubo un campo y la ruta no cambió: lo que la pantalla quiera mover al cerrar va en un efecto suyo, que corre después.
+- Un aviso que aparece bajo un campo mientras se escribe llama a `scrollIntoView({ block: 'nearest' })`: el teclado sólo coloca el campo al enfocarlo.
+- Se prueba arrastrando de verdad (`Input.dispatchTouchEvent`, con el dedo quieto antes de levantarlo para que no haya inercia): leer `style.overflow` salía verde con el fallo.
+
 ## El teclado del teléfono (T-4.104)
 
 Abrirlo no encoge la página, sólo `visualViewport`. **Las hojas ya lo resuelven** (`compartido/teclado.ts`, el único sitio que lo lee): un campo dentro de `HojaInferior` no necesita nada.
