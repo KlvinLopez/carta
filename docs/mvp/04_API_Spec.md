@@ -139,6 +139,7 @@ Menú completo del restaurante de la mesa. Sin parámetros: el restaurante se de
     { "id": "uuid", "nombre": "Entradas", "orden": 1,
       "platillos": [
         { "id": "uuid", "nombre": "Tuétano asado", "descripcion": "...",
+          "que_lleva": "almendra, cacahuate",
           "precio": "245.00", "disponible": true,
           "foto_url": "...", "foto_thumb_url": "...",
           "tiene_modelo_3d": true,
@@ -149,7 +150,7 @@ Menú completo del restaurante de la mesa. Sin parámetros: el restaurante se de
   "actualizado_en": "2026-08-30T19:04:11Z"
 }
 ```
-**Notas:** sólo platillos `activo = true`. `tiene_modelo_3d` es `true` únicamente si existe un `modelo_3d` en estado `publicado` (INV-5). **Cubre:** AC-04.1, AC-04.2, AC-04.4, AC-19.1.
+**Notas:** sólo platillos `activo = true`. `tiene_modelo_3d` es `true` únicamente si existe un `modelo_3d` en estado `publicado` (INV-5). `que_lleva` (T-4.82) es lo que el restaurante quiso decir que lleva, con sus palabras, o `null` si no dijo nada: nunca es todo, y quien lo enseñe lo dice (AC-47.13); viene igual en el detalle. **Cubre:** AC-04.1, AC-04.2, AC-04.4, AC-19.1, AC-47.12.
 
 #### `GET /p/platillos/{id}`
 Detalle con URLs de modelo. Devuelve `modelo_3d: { glb_url, usdz_url, poster_url, dimension_cm }` o `null`. Registra `dish_view`. **Cubre:** AC-07.1, AC-07.4, AC-08.2.
@@ -333,13 +334,13 @@ Todos exigen Firebase ID token y una fila activa en `operador_restaurante`. El `
 | `POST` | `/op/avisos/prueba` | Manda una a este aparato → `{salio}`: `si`, `quiza`, `no` o `ya_no_existe` (y se quitó). 409 `AVISOS_SIN_ACTIVAR` si no le sonaría una de verdad; 429 `DEMASIADOS_INTENTOS` con `Retry-After` a las 20 en una hora, por aparato y por worker [supuesto] | AC-45.35 |
 | `POST` | `/op/avisos/quitar` | Quita los avisos de este aparato, sea quien sea el que entre después. Repetirlo contesta lo mismo. **Sin `AVISOS_LLAVE` también funciona** (las otras cuatro, 503), y entonces `llave_publica` viene nula | AC-45.35 |
 | `POST` | `/op/avisos/acuse` | Como el del dueño, para su aparato: calla **sólo a ése**. **Sin aparato ni persona**; siempre 204, valga o no | AC-45.31 |
-| `GET` | `/admin/restaurantes/{rid}/carta.csv` y `/admin/bajas/{id}/carta.csv` | La carta en CSV (UTF-8 con BOM, comas): categoría, platillo, descripción, precio, alérgenos y etiquetas; con lo agotado y sin lo dado de baja. Una celda que Excel tomaría por fórmula lleva un apóstrofo delante. La segunda, sólo mientras dura la baja. Sólo el propietario | AC-44.23 |
+| `GET` | `/admin/restaurantes/{rid}/carta.csv` y `/admin/bajas/{id}/carta.csv` | La carta en CSV (UTF-8 con BOM, comas): categoría, platillo, descripción, «¿Qué lleva?», precio, alérgenos y etiquetas; con lo agotado y sin lo dado de baja. Una celda que Excel tomaría por fórmula lleva un apóstrofo delante. La segunda, sólo mientras dura la baja. Sólo el propietario | AC-44.23 |
 | `GET` | `/admin/restaurantes/{rid}/categorias` | Lista categorías | US-16 |
 | `POST` | `/admin/restaurantes/{rid}/categorias` | Crea categoría | AC-16.1 |
 | `PATCH` | `/admin/categorias/{id}` | Edita, reordena o desactiva | AC-16.1 |
 | `GET` | `/admin/restaurantes/{rid}/platillos` | Lista con estado de modelo 3D | US-16 |
-| `POST` | `/admin/restaurantes/{rid}/platillos` | Crea platillo | AC-16.2 |
-| `PATCH` | `/admin/platillos/{id}` | Edita; incluye `disponible` | AC-16.2, AC-16.3 |
+| `POST` | `/admin/restaurantes/{rid}/platillos` | Crea platillo; `que_lleva` opcional, hasta 300 letras | AC-16.2, AC-47.15 |
+| `PATCH` | `/admin/platillos/{id}` | Edita; incluye `disponible`. `que_lleva` se cambia sólo si viene; `null` o vacío lo borra | AC-16.2, AC-16.3, AC-47.15 |
 | `DELETE` | `/admin/platillos/{id}` | Desactivación lógica | AC-16.3 |
 
 ### 4.2 Fotos

@@ -572,6 +572,10 @@ ALTER TABLE platillo ADD CONSTRAINT ck_platillo_etiquetas_lista CHECK (jsonb_typ
 -- en importacion_menu.resultado y el servidor no decide con ella; las reglas las aplica el panel.
 ALTER TABLE platillo ADD COLUMN no_lo_lleva JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE platillo ADD CONSTRAINT ck_platillo_no_lo_lleva_lista CHECK (jsonb_typeof(no_lo_lleva) = 'array');
+-- 0025 (T-4.82, Spec 009): «¿Qué lleva?», con las palabras del dueño y nunca obligatorio. Nulo es «no lo dijo»; vacío no
+-- existe. Sale en el menú público, en el detalle (que termina en «No es todo.») y en la carta descargada. Sin índice.
+ALTER TABLE platillo ADD COLUMN que_lleva TEXT;
+ALTER TABLE platillo ADD CONSTRAINT ck_platillo_que_lleva CHECK (char_length(que_lleva) <= 300 AND que_lleva ~ '\S');
 -- CATEGORIA_MENU: unicidad sólo entre las activas (regla dura 9)
 ALTER TABLE categoria_menu DROP CONSTRAINT categoria_menu_restaurante_id_nombre_key;
 CREATE UNIQUE INDEX uq_categoria_activa_por_nombre
