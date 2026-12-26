@@ -509,7 +509,7 @@ describe('ronda de revisión de la maestra', () => {
     expect(ultimas('mesas').at(-1)).toBe(etag);
     expect(ultimas('mesas').at(-1)).not.toBe(op.etagMesas());
     expect(String(ultimas('comandas').at(-1))).toMatch(/^"c:/);
-    expect(ultimas('comandas').at(-1)).not.toBe(`"c:${op.etagMesas().slice(4)}`);
+    expect(ultimas('comandas').at(-1)).not.toBe(`"c:${op.etagMesas().slice(3)}`);
     await u.click(screen.getByRole('button', { name: /^Mesa 3, Comanda lista(\s·\s\d+\smin)?$/ }));
     await screen.findByRole('heading', { name: 'Mesa 3' });
     await avanzar(500);

@@ -16,6 +16,7 @@ import { alguienConsumio, avisoSinMoverse, cuentaEnLaMesa, desdeUltimaAccion, en
 import { TarjetaComensal, nombreDe } from './TarjetaComensal';
 import { clasificarFallo, dinero, pesos, QUIEN_LIBERA_CON_CARGOS, sinRespuesta, textoDeLectura, VALIDAR_EN_OTRA_VERSION } from './textos';
 import type { Piso } from './usePiso';
+import { useRepetirLectura } from './useRepetirLectura';
 
 interface Props {
   servicio: ServicioPiso;
@@ -150,7 +151,6 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   const [vista, setVista] = useState<Vista>({ fase: 'cargando' });
   const [haciendo, setHaciendo] = useState<ReadonlySet<string>>(new Set());
   const enVuelo = useRef(new Set<string>());
-  const [falloLectura, setFalloLectura] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   /**
@@ -186,6 +186,10 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   const escrituras = useRef(0);
   const permisos: readonly Permiso[] = piso.mesas?.yo.permisos ?? [];
   const puede = (p: Permiso) => permisos.includes(p);
+  // La lectura que falla se repite sola (T-4.96). Con una acción en camino no: esa acción ya relee.
+  const [falloLectura, anotarLectura] = useRepetirLectura((signal) => (enVuelo.current.size === 0 ? cargar(signal) : undefined));
+  // Otra mesa en el panel: lo que falló era de la anterior, y la suya empieza su propio retroceso.
+  useEffect(() => anotarLectura(null), [mesaId, anotarLectura]);
 
   const leerMesa = useCallback(
     async (signal?: AbortSignal) => {
@@ -195,20 +199,20 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
         const detalle = await servicio.mesa(mesaId, signal);
         if (mio === pedida.current && !signal?.aborted) {
           escrituras.current++;
-          setFalloLectura(false);
+          anotarLectura(null);
           setVista({ fase: 'lista', detalle });
         }
       } catch (error) {
         if (signal?.aborted || mio !== pedida.current) return;
         if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
+        anotarLectura(error);
         if (error instanceof ErrorApi && error.estado === 404) return setVista({ fase: 'no_existe' });
-        setFalloLectura(true);
         setVista((v) => (v.fase === 'lista' ? v : { fase: 'error', mensaje: textoDeLectura(error) }));
       } finally {
         leyendo.current--;
       }
     },
-    [servicio, mesaId, alNoAutorizado],
+    [servicio, mesaId, alNoAutorizado, anotarLectura],
   );
 
   const cargar = useCallback(
@@ -578,7 +582,7 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
           )
         );
       })}
-      {falloLectura && (
+      {falloLectura !== null && (
         <p className={estilos.estado} role="status">
           No pudimos actualizar esta mesa. Seguimos intentando.
         </p>

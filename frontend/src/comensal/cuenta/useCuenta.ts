@@ -72,9 +72,8 @@ export function estadoDeMiCuenta(estado: SesionEstado | null): 'pidiendo' | 'cue
 export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMesa }: PropsUseCuenta) {
   const [cuenta, setCuenta] = useState<CuentaComensal | null>(null);
   const [cargando, setCargando] = useState(false);
-  const [aviso, setAviso] = useState<AvisoCuenta | null>(null);
-  /** El aviso a la vista es de una lectura que falló, no de algo que la persona quiso hacer. */
-  const [avisoDeLectura, setAvisoDeLectura] = useState(false);
+  /** `deLectura`: es de una lectura que falló, no de algo que la persona quiso hacer. */
+  const [visto, setAviso] = useState<{ aviso: AvisoCuenta; deLectura: boolean } | null>(null);
   /** La última lectura falló por algo que se repite (`seRepite`). */
   const [fallida, setFallida] = useState(false);
   /** Hay un «Yo pago la de Ana» sin saber: mi cuenta tiene que leerse aunque su hoja no se vea. */
@@ -108,6 +107,7 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
   // Otra persona en este teléfono (reentrada): nada de la cuenta anterior se queda.
   useEffect(() => {
     setCuenta(null);
+    setAviso(null);
     etag.current = null;
   }, [yo]);
 
@@ -122,6 +122,11 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     }
     venia.current = miCuenta;
   }, [miCuenta]);
+
+  // Lo que se le respondió a la persona se va al cerrar la hoja: ya lo vio, y no ha de salirle al volver a abrirla.
+  useEffect(() => {
+    if (!activa) setAviso((v) => (v?.deLectura ? v : null));
+  }, [activa]);
 
   /** Lo que se hace con un fallo que no es propio de la acción: 410, 403 y 401 son de la mesa. */
   const alFallar = useCallback((error: unknown): AvisoCuenta | null => {
@@ -146,7 +151,8 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
       const r = await servicio.obtener(etag.current);
       if (!vivo.current) return { ok: true, reintentarEn: null };
       if (mia !== secuencia.current) return { ok: false, reintentarEn: null }; // una acción pasó mientras tanto: su respuesta es más nueva
-      setAviso(null);
+      // Una lectura que contesta sólo quita lo que dijo otra lectura: la respuesta a la persona se queda (T-4.96).
+      setAviso((v) => (v?.deLectura ? null : v));
       setFallida(false);
       if (!r.sinCambios) {
         etag.current = r.etag;
@@ -156,10 +162,8 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     } catch (error) {
       if (!vivo.current) return { ok: true, reintentarEn: null };
       const a = alFallar(error);
-      if (a) {
-        setAviso(a);
-        setAvisoDeLectura(true);
-      }
+      // Ni la sustituye una que falla: la siguiente que contestara se la llevaría.
+      if (a) setAviso((v) => (v && !v.deLectura ? v : { aviso: a, deLectura: true }));
       pedidoS.current = error instanceof ErrorApi ? error.reintentarEn : null;
       setFallida(seRepite(error));
       return { ok: false, reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null };
@@ -176,8 +180,8 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
 
   // T-4.57: una lectura fallida se repite sola cuando sin ella se queda algo en falso, porque el canal no vuelve a avisar:
   // con la cuenta cerrada no se sabe quién la cerró (el teléfono que despierta con la red a medias), con el pago validado
-  // la hoja seguiría diciendo «por pagar», y con la hoja abierta y sin cuenta (reabierta) no habría más que el error.
-  const reintenta = fallida && (miCuenta !== 'pidiendo' || (activa && cuenta === null) || vigilada);
+  // la hoja seguiría diciendo «por pagar», y con la hoja abierta el aviso se quedaría puesto (T-4.96).
+  const reintenta = fallida && (activa || miCuenta !== 'pidiendo' || vigilada);
   useEffect(() => {
     if (!reintenta) return;
     const sondeo = iniciarSondeo({
@@ -188,6 +192,8 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
       retryAfterComoMinimo: true,
       pedidoAlEmpezarS: pedidoS.current,
       leer: async () => {
+        // Con una acción en camino no sale ninguna: su respuesta trae la cuenta.
+        if (enCurso.current) return { tipo: 'fallo', reintentarEnS: null };
         const r = await refrescar();
         return r.ok ? { tipo: 'detenida' } : { tipo: 'fallo', reintentarEnS: r.reintentarEn };
       },
@@ -216,10 +222,7 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
         const propio = traducir(error);
         if (propio) return propio;
         const a = alFallar(error);
-        if (a && vivo.current) {
-          setAviso(a);
-          setAvisoDeLectura(false);
-        }
+        if (a && vivo.current) setAviso({ aviso: a, deLectura: false });
         return { ok: false, motivo: a ?? 'generico' };
       } finally {
         secuencia.current += 1;
@@ -324,7 +327,7 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     [accion, servicio, refrescar],
   );
 
-  return { cuenta, cargando, aviso, avisoDeLectura, miCuenta, ocupado, cerrar, cambiarPropina, yaPague, tomar, refrescar, vigilar };
+  return { cuenta, cargando, aviso: visto?.aviso ?? null, avisoDeLectura: visto?.deLectura ?? false, miCuenta, ocupado, cerrar, cambiarPropina, yaPague, tomar, refrescar, vigilar };
 }
 
 export type ControladorCuenta = ReturnType<typeof useCuenta>;
