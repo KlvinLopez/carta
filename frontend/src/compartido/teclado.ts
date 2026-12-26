@@ -9,6 +9,8 @@
 export const MINIMO_DEL_TECLADO_PX = 32;
 /** Con menos de esto a la vista (un teléfono girado) se desplaza la hoja entera, con su encabezado [supuesto]. */
 export const ALTO_BAJO_PX = 300;
+/** Lo mismo si bajo el encabezado queda menos que esto (letra grande, título largo) [supuesto]. */
+export const CONTENIDO_MINIMO_PX = 200;
 /** El aire alrededor del campo: el anillo de las casillas mide 3 px y no se corta. */
 const AIRE_PX = 8;
 
@@ -16,17 +18,22 @@ const AIRE_PX = 8;
 const CAMPO_DE_TEXTO =
   'textarea, [contenteditable="true"], input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="image"])';
 
+/** De dónde a dónde van las piezas, con su aire. */
+function franja(piezas: Element[]) {
+  const medidas = piezas.map((pieza) => pieza.getBoundingClientRect());
+  return { arriba: Math.min(...medidas.map((m) => m.top)) - AIRE_PX, abajo: Math.max(...medidas.map((m) => m.bottom)) + AIRE_PX };
+}
+
 /**
  * Deja el campo a la vista dentro de `caja`, con su etiqueta y con lo marcado `data-junto-al-campo` (el botón que se toca
- * después de escribir), moviendo lo menos posible. Si no cabe todo, manda la parte de arriba. No usa `scrollIntoView`,
- * que además mueve la página.
+ * después de escribir), moviendo lo menos posible. Si no cabe todo, cede la etiqueta y, después, manda el campo sobre el
+ * botón. No usa `scrollIntoView`, que además mueve la página.
  */
 function dejarALaVista(campo: HTMLElement, caja: HTMLElement) {
-  const piezas: Element[] = [campo, ...((campo as HTMLInputElement).labels ?? []), ...caja.querySelectorAll('[data-junto-al-campo]')];
-  const medidas = piezas.map((pieza) => pieza.getBoundingClientRect());
-  const arriba = Math.min(...medidas.map((m) => m.top)) - AIRE_PX;
-  const abajo = Math.max(...medidas.map((m) => m.bottom)) + AIRE_PX;
+  const juntos = [campo, ...caja.querySelectorAll('[data-junto-al-campo]')];
   const visible = caja.getBoundingClientRect();
+  let { arriba, abajo } = franja([...juntos, ...((campo as HTMLInputElement).labels ?? [])]);
+  if (abajo - arriba > visible.height) ({ arriba, abajo } = franja(juntos));
   const falta = Math.max(0, abajo - visible.bottom);
   caja.scrollTop += Math.min(falta, arriba - visible.top);
 }
@@ -74,7 +81,9 @@ export function seguirElTeclado(capa: HTMLElement, hoja: HTMLElement, contenido:
     capa.style.setProperty('--alto-visible', `${vista.height}px`);
     // En iOS el área visible puede además estar desplazada hacia abajo (`offsetTop`).
     capa.style.setProperty('--tapado-abajo', `${Math.max(0, alto - vista.offsetTop - vista.height)}px`);
-    capa.dataset.teclado = vista.height < ALTO_BAJO_PX ? 'bajo' : 'abierto';
+    // Lo que hay encima del contenido (asa y encabezado) mide lo mismo en los dos modos, así que no oscila.
+    capa.dataset.teclado ??= 'abierto';
+    capa.dataset.teclado = vista.height < ALTO_BAJO_PX || vista.height - contenido.offsetTop < CONTENIDO_MINIMO_PX ? 'bajo' : 'abierto';
     if (campo && (campo !== campoVisto || vista.height !== altoVisto)) {
       campoVisto = campo;
       altoVisto = vista.height;

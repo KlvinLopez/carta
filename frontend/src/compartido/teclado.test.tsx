@@ -270,6 +270,20 @@ describe('el campo enfocado queda a la vista (T-4.104)', () => {
     expect(contenido().scrollTop).toBe(420 + 50 + 8 - 400);
   });
 
+  it('si con la etiqueta no cabe, cede la etiqueta: el campo no se queda fuera por enseñarla', () => {
+    expect(montar({ campo: 350, etiqueta: 20 })).toBe(350 + 64 + 8 - 400);
+  });
+
+  it('con una cabecera alta (letra grande) se desplaza la hoja entera aunque se vea bastante', () => {
+    hoja();
+    Object.defineProperty(contenido(), 'offsetTop', { configurable: true, value: 260 });
+    enfocar();
+    vista.teclado(450);
+    expect(capa().dataset.teclado).toBe('bajo');
+    vista.teclado(470);
+    expect(capa().dataset.teclado).toBe('abierto');
+  });
+
   it('con muy poco a la vista lo que se desplaza es la hoja', () => {
     hoja();
     medir(screen.getByRole('dialog'), 10, 200);
