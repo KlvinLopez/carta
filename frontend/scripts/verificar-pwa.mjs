@@ -365,6 +365,8 @@ async function main() {
         const p = await contexto.newPage();
         await p.goto(`${ORIGEN}/m/${codigo}`, { waitUntil: 'load' });
         const unirme = p.getByRole('button', { name: /^Unirme a la mesa \d+$/ });
+        // «Unirme» ya se ve con el esqueleto: sin esperar al menú, la página se baja antes de que exista y al llegar se mueve sola.
+        await p.getByRole('button', { name: 'Filtros', exact: true }).waitFor({ timeout: 20_000 });
         await unirme.waitFor({ timeout: 20_000 });
         await p.evaluate(() => window.scrollTo({ top: 300, behavior: 'instant' }));
         await unirme.click();
