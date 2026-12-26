@@ -305,6 +305,11 @@
   flex-wrap: wrap;
   gap: var(--esp-1);
 }
+/* «Nueces y frutos secos» al 200 % no cabe en un renglón a 320 px: la ficha crece en alto. */
+.etiquetas > * {
+  max-width: 100%;
+  white-space: normal;
+}
 
 .controles {
   display: flex;

@@ -58,6 +58,7 @@ const TEXTOS = {
   categoria: `Moles ${imagen('ca')}${GUION}`,
   platillo: `Mole ${imagen('pl')}${GUION}`,
   descripcion: `Con ajonjolí ${imagen('ds')}${GUION}`,
+  queLleva: `Chocolate y chile ${imagen('ql')}${GUION}`,
   alergeno: imagen('ag'),
   etiqueta: imagen('et'),
   alias: imagen('al'), // 24 caracteres, el tope
@@ -88,7 +89,7 @@ const PRECIO = no('precio');
 /** Lo que el dueño contestó «No lo lleva» (T-4.84): se guarda para no volver a preguntarle y es sólo del panel (AC-47.7). */
 const CALLADO = imagen('nl');
 const RESPUESTAS = { 'no_lo_lleva[].alergeno': { callado: true }, 'no_lo_lleva[].trozo': { callado: true } };
-const PLATILLO = { nombre: 'platillo', descripcion: 'descripcion', 'alergenos[]': 'alergeno', 'etiquetas[]': 'etiqueta', precio: PRECIO, ...RESPUESTAS };
+const PLATILLO = { nombre: 'platillo', descripcion: 'descripcion', que_lleva: 'queLleva', 'alergenos[]': 'alergeno', 'etiquetas[]': 'etiqueta', precio: PRECIO, ...RESPUESTAS };
 
 /** Cada campo de texto libre que la API recibe: el texto que lo prueba, o por qué no hay nada que pintar. */
 const CAMPOS = {
@@ -409,7 +410,7 @@ async function main() {
     const personaId = sql(`select id from personal_restaurante where nombre = 'Marisol' and restaurante_id = '${rid}'`);
     await admin('PATCH', `/personal/${personaId}`, { nombre: TEXTOS.persona });
     const categoria = await admin('POST', `/restaurantes/${rid}/categorias`, { nombre: TEXTOS.categoria });
-    const platillo = await admin('POST', `/restaurantes/${rid}/platillos`, { categoria_id: categoria.id, nombre: TEXTOS.platillo, descripcion: TEXTOS.descripcion, precio: 145, alergenos: [TEXTOS.alergeno], etiquetas: [TEXTOS.etiqueta], no_lo_lleva: [{ alergeno: CALLADO, trozo: CALLADO }] });
+    const platillo = await admin('POST', `/restaurantes/${rid}/platillos`, { categoria_id: categoria.id, nombre: TEXTOS.platillo, descripcion: TEXTOS.descripcion, que_lleva: TEXTOS.queLleva, precio: 145, alergenos: [TEXTOS.alergeno], etiquetas: [TEXTOS.etiqueta], no_lo_lleva: [{ alergeno: CALLADO, trozo: CALLADO }] });
     const conCinco = await admin('POST', `/restaurantes/${rid}/platillos`, { categoria_id: categoria.id, ...CINCO, precio: 145 });
     const conMarcado = await admin('POST', `/restaurantes/${rid}/platillos`, { categoria_id: categoria.id, nombre: 'Tostada', descripcion: `Frijol, sin ${imagen('ng')} ni pescado`, precio: 90 });
     const otro = await admin('POST', '/restaurantes', { nombre: TEXTOS.otroRestaurante, direccion: TEXTOS.direccion, telefono: TEXTOS.telefono });
@@ -471,7 +472,7 @@ async function main() {
     await comensal.getByRole('button', { name: /^Filtros/ }).click();
     await mirar('los filtros', comensal, ['alergeno', 'etiqueta', 'alergenoDelPdf', 'etiquetaDelPdf']);
     await comensal.goto(`${origen}/m/${mesa.codigo}/platillo/${platillo.id}`);
-    await mirar('el platillo', comensal, ['platillo', 'descripcion', 'alergeno', 'etiqueta']);
+    await mirar('el platillo', comensal, ['platillo', 'descripcion', 'queLleva', 'alergeno', 'etiqueta']);
 
     /** Desde la página de un comensal, con sus cookies: lo mismo que mandan sus botones. */
     const enElTelefonoDe = (pagina) => async (metodo, ruta, cuerpo) => {
@@ -735,7 +736,7 @@ async function main() {
     await duena.getByRole('dialog').getByRole('button', { name: /^Casa / }).click();
     await mirar('el menú', duena, ['restaurante', 'categoria', 'platillo', 'categoriaDelPdf', 'platilloDelPdf']);
     await duena.getByRole('button', { name: /^Editar Mole </ }).click();
-    await mirar('editar un platillo', duena, ['platillo', 'descripcion', 'alergeno', 'etiqueta']);
+    await mirar('editar un platillo', duena, ['platillo', 'descripcion', 'queLleva', 'alergeno', 'etiqueta']);
     {
       const contestados = (await admin('GET', `/restaurantes/${rid}/platillos?limit=100`)).filter((p) => p.no_lo_lleva.some((x) => x.alergeno === CALLADO && x.trozo === CALLADO)).map((p) => p.nombre);
       const escrito = await duena.evaluate((texto) => document.documentElement.innerHTML.includes(texto) || document.body.textContent.includes(texto), CALLADO);

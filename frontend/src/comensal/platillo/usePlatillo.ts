@@ -36,12 +36,9 @@ export interface OpcionesPlatillo {
   alLeerElMenu?: (oyente: () => void) => () => void;
 }
 
-/**
- * Lo que dice un platillo, para comparar el del menú con el del detalle. Sin `disponible`: ése siempre sale del menú. Un campo
- * vacío y uno que no viene son lo mismo: la carta que guardó la versión anterior no trae los nuevos.
- */
+/** Lo que dice un platillo, para comparar el del menú con el del detalle. Sin `disponible`: ése siempre sale del menú. */
 function loQueDice({ disponible: _, ...platillo }: Visto): string {
-  return JSON.stringify(Object.entries(platillo).filter(([, valor]) => valor != null).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return JSON.stringify(Object.entries(platillo).sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 /**

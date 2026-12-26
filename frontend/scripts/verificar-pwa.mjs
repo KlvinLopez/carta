@@ -37,6 +37,8 @@
  *   j. (T-4.36) quien sólo escaneó, sin unirse, corta la red y recarga: ve el menú de la copia en /m/<código>, /menu y
  *      /platillo/<id>, y sólo por esa mesa; nada de lo que guarda el teléfono lleva el código. El primer menú va demorado
  *      2.5 s, para que el worker tome la página antes de que llegue: así la copia no puede depender del turno de 25 s.
+ *   l. (T-4.82) el mole de la semilla dice «Algo de lo que lleva: … No es todo.» encima de «Contiene», igual con red que
+ *      sin ella con la copia guardada, y un platillo sin el dato no lo menciona.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request as peticionHttp } from 'node:http';
@@ -56,7 +58,7 @@ const SOLO_F = process.argv.includes('--solo-f');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 76;
+const PASOS = 79;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -479,7 +481,26 @@ async function main() {
     const platillo = servidor.sql(`select p.id || '|' || p.nombre from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${SLUG}' and p.disponible and p.activo order by p.nombre limit 1`).split('|');
     const almacenado = await pm.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
     comprobar('nada de lo que guarda el teléfono lleva el código de la mesa', almacenado.includes('carta:armado:v1') && !almacenado.includes(codigo));
+    // ── l. lo que lleva el mole, con red y sin ella (T-4.82) ──
+    const idDe = (nombre) => servidor.sql(`select p.id from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${SLUG}' and p.nombre = '${nombre}'`);
+    const DEL_MOLE = 'Algo de lo que lleva: almendra, cacahuate, ajonjolí, chocolate. No es todo.';
+    /** Lo que dice el detalle, en orden: el renglón (si hay) y lo que declaró el restaurante. */
+    const loQueDice = async (nombre) => {
+      await pm.goto(`${ORIGEN}/m/${codigo}/platillo/${idDe(nombre)}`, { waitUntil: 'load' }).catch(() => {});
+      await pm.getByRole('heading', { name: nombre, level: 1 }).waitFor({ timeout: 15000 });
+      return pm.locator('article p').evaluateAll((ps) => ps.map((el) => el.textContent.trim()).filter((texto) => /^Algo de lo que|^Contiene|no declaró|No es todo/.test(texto)));
+    };
+    const comoDebe = ([renglon, contiene, ...mas]) => renglon === DEL_MOLE && /^Contiene: .*Cacahuate/.test(contiene ?? '') && mas.length === 0;
+    const moleConRed = await loQueDice('Mole negro de Oaxaca');
+    // @ac AC-47.12 AC-47.13
+    comprobar('l. el mole dice algo de lo que lleva y que no es todo, encima de «Contiene»', comoDebe(moleConRed), JSON.stringify(moleConRed));
+    const sinDato = await loQueDice('Costilla braseada');
+    // @ac AC-47.14
+    comprobar('l. un platillo sin el dato no lo menciona', sinDato.length === 1 && !/lleva|No es todo/.test(sinDato[0]), JSON.stringify(sinDato));
     await cortarRed(soloMira, true);
+    const moleSinRed = await loQueDice('Mole negro de Oaxaca');
+    // @ac AC-47.17
+    comprobar('l. sin red, con la copia guardada, dice lo mismo', comoDebe(moleSinRed), JSON.stringify(moleSinRed));
     const recargar = async (ruta) => {
       await pm.goto(`${ORIGEN}${ruta}`, { waitUntil: 'load' }).catch(() => {});
     };

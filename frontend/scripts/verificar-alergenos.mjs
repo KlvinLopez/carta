@@ -30,7 +30,7 @@ if (capturas) mkdirSync(capturas, { recursive: true });
 const fallos = [];
 let comprobaciones = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 47;
+const PASOS = 58;
 function comprobar(nombre, condicion, detalle = '') {
   comprobaciones += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -128,7 +128,7 @@ async function main() {
     const panel = `http://panel.localhost:${vite.httpServer.address().port}/guion-alergenos.html`;
     /** Lo guardado de un platillo, como JSON. */
     const guardado = (nombre) => {
-      const fila = servidor.sql(`select json_build_object('alergenos', alergenos, 'etiquetas', etiquetas, 'no', no_lo_lleva, 'disponible', disponible) from platillo where nombre = '${nombre}'`);
+      const fila = servidor.sql(`select json_build_object('alergenos', alergenos, 'etiquetas', etiquetas, 'no', no_lo_lleva, 'lleva', que_lleva, 'disponible', disponible) from platillo where nombre = '${nombre}'`);
       return fila ? JSON.parse(fila) : null;
     };
 
@@ -322,17 +322,46 @@ async function main() {
     comprobar('y se guarda sin un «No lo lleva» que nadie dio', JSON.stringify([cakes?.alergenos, cakes?.no]) === '[["cacahuate","lacteos"],[]]', JSON.stringify(cakes));
 
     // Con el editor abierto, otra pantalla lo pasa a otra categoría y le marca Cacahuate.
-    const mole = 'Mole negro de Oaxaca';
-    await pagina.getByRole('button', { name: `Editar ${mole}` }).tap();
+    const costilla = 'Costilla braseada';
+    await pagina.getByRole('button', { name: `Editar ${costilla}` }).tap();
     await ve(hoja);
-    servidor.sql(`update platillo p set alergenos = alergenos || '["cacahuate"]'::jsonb, categoria_id = (select c.id from categoria_menu c where c.restaurante_id = p.restaurante_id and c.id <> p.categoria_id order by c.orden limit 1) where nombre = '${mole}'`);
+    servidor.sql(`update platillo p set alergenos = alergenos || '["cacahuate"]'::jsonb, categoria_id = (select c.id from categoria_menu c where c.restaurante_id = p.restaurante_id and c.id <> p.categoria_id order by c.orden limit 1) where nombre = '${costilla}'`);
     await chip('ajonjolí');
     await esperar(RATO_MS);
     await hoja.getByRole('button', { name: 'Guardar cambios' }).tap();
     await hoja.waitFor({ state: 'detached' }).catch(() => {});
-    const conLosDos = guardado(mole).alergenos;
+    const conLosDos = guardado(costilla).alergenos;
     // @ac AC-47.5
     comprobar('lo que marcó otra pantalla no se borra, aunque lo haya cambiado de categoría', ['cacahuate', 'ajonjoli'].every((a) => conLosDos.includes(a)), JSON.stringify(conLosDos));
+
+    // «¿Qué lleva?» (T-4.82): lo que se escribe ahí se marca, y «No lo lleva» lo saca del renglón.
+    await pagina.getByRole('button', { name: 'Agregar platillo' }).first().tap();
+    await ve(hoja);
+    const queLleva = hoja.getByRole('textbox', { name: '¿Qué lleva?' });
+    const rotulo = hoja.getByText('¿Qué lleva?', { exact: true });
+    await hoja.getByRole('textbox', { name: 'Nombre' }).fill('Mole de la casa');
+    await precio.fill('385');
+    await enTodosLosTamanos('el editor con «¿Qué lleva?» vacío', '[role="dialog"]', 'que-lleva-vacio', rotulo);
+    await queLleva.fill('almendra, soya');
+    await precio.focus();
+    // @ac AC-47.15 AC-47.5
+    comprobar('lo escrito en «¿Qué lleva?» se marca y dice por qué', /Marcamos Nueces y frutos secos porque escribiste "almendra"/.test(await avisos.innerText()) && /Marcamos Soya porque escribiste "soya"/.test(await avisos.innerText()), await avisos.innerText());
+    await esperar(RATO_MS);
+    await avisos.getByRole('button', { name: 'No lo lleva: Soya' }).tap();
+    // @ac AC-47.6
+    comprobar('«No lo lleva» saca la soya del renglón y deja la almendra', (await queLleva.inputValue()) === 'almendra', await queLleva.inputValue());
+    await enTodosLosTamanos('y con lo que escribió', '[role="dialog"]', 'que-lleva', rotulo);
+    await esperar(RATO_MS);
+    await guardar.scrollIntoViewIfNeeded();
+    await guardar.tap();
+    if (await hoja.waitFor({ state: 'detached', timeout: 1500 }).then(() => false, () => true)) {
+      await esperar(RATO_MS); // la primera vez pudo enseñar una marca que había quedado fuera de la vista
+      await guardar.tap();
+    }
+    await hoja.waitFor({ state: 'detached' });
+    const deLaCasa = guardado('Mole de la casa');
+    // @ac AC-47.15 AC-47.6
+    comprobar('y así se guarda', JSON.stringify([deLaCasa?.lleva, deLaCasa?.alergenos, deLaCasa?.no]) === '["almendra",["frutos_secos"],[]]', JSON.stringify(deLaCasa));
 
     console.log('5. La revisión del PDF');
     // El borrador es el de la semilla (el PDF de prueba, leído) más una torta con sus rellenos.
