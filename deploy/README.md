@@ -661,7 +661,7 @@ Cada bloque se copia y se pega en la terminal (**¿Mac o Linux?** Las mismas ór
    docker run --rm -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require -v "${PWD}:/repo:ro" -w /repo/deploy/recuperacion carta-respaldo psql -d "$BASE" -v restaurante=la-ceiba -P pager=off -f carta_de_antes.sql
    ```
 
-   Sale su carta: categoría, platillo, precio y si estaba agotado. **¿Vienes de 8.4? Cópiala ahora en un archivo:** al cerrar la ventana se va. ¿Está mal? Repite el paso 5 con un archivo anterior, y el 6. (¿Vas a encender `v0.2.0` o `v0.1.0`? Haz ahora 8.12.)
+   Sale su carta: platillo, precio, estado, alérgenos y qué lleva. **¿Vienes de 8.4? Cópiala ahora en un archivo:** al cerrar la ventana se va. ¿Está mal? Repite el paso 5 con un archivo anterior, y el 6. (¿Vas a encender `v0.2.0` o `v0.1.0`? Haz ahora 8.12.)
 8. **Cierra la puerta.** La misma tarjeta del paso 3 → **Settings** → **Networking** → quita **Public Access** (papelera o **Remove** **[ensayo]**). La dirección `…proxy.rlwy.net` debe desaparecer; el cambio es inmediato, **no pulses Deploy**. Cierra la ventana de PowerShell: con ella se va la contraseña. **Borra de tu carpeta personal `llave-age.txt`, `restaurar-produccion.env` y `restaurar.env`,** y vacía la papelera: viven en tu gestor de contraseñas.
 9. **¿Vienes de 8.4? Para aquí y vuelve.** Si no, ve a **8.7**. Su pestaña **Data** sale vacía: es normal, tu base es `carta_restauracion_…`.
 
