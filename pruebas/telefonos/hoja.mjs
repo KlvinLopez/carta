@@ -128,6 +128,25 @@ async function laNotaLarga(orden) {
 }
 
 /**
+ * Anota cada cambio de sitio del menú, cuadro por cuadro, hasta que se le pide: `[ms, menú, desfase de lo visible]`. Un menú que
+ * vuelve a su sitio y se mueve otra vez al bajar el teclado no se ve midiendo sólo al final.
+ */
+const vigilarElMenu = () =>
+  telefono.mirar(() => {
+    const traza = (window.traza = []);
+    const desde = performance.now();
+    const ver = () => {
+      if (window.traza !== traza) return;
+      const [menu, vista] = [Math.round(-document.getElementById('app').getBoundingClientRect().top), Math.round(window.visualViewport.offsetTop)];
+      const ultima = traza.at(-1);
+      if (!ultima || ultima[1] !== menu || ultima[2] !== vista) traza.push([Math.round(performance.now() - desde), menu, vista]);
+      requestAnimationFrame(ver);
+    };
+    ver();
+  });
+const loQueHizoElMenu = () => telefono.mirar(() => [window.traza, (window.traza = null)][0]);
+
+/**
  * Escribir una nota y cerrar, sin deslizar nada: ¿dónde queda el menú tras cada paso, y sigue ahí dos segundos después? Unos
  * guardan el teclado antes de cerrar y otros cierran con él todavía abierto.
  */
@@ -151,11 +170,13 @@ async function elTecladoYCerrar(orden) {
         await esperar(900);
         donde.sinTeclado = await dondeEstaElMenu();
       } else donde.abierto = await telefono.tecladoALaVista();
+      await vigilarElMenu();
       await orden.cerrar();
       donde.alCerrar = await dondeEstaElMenu();
       await esperar(2000);
       donde.despues = await dondeEstaElMenu();
       donde.vistaDespues = await telefono.mirar(() => Math.round(window.visualViewport.offsetTop));
+      donde.traza = await loQueHizoElMenu();
       if (vez === 1) await foto(guardarlo ? 'cerrada' : 'cerrada-con-teclado');
       vueltas.push(donde);
       medidas.push({ cual: nombre, vez, ...donde });

@@ -29,6 +29,8 @@ export const TRABAJOS = {
   'ios-hoja': { que: 'deslizar una hoja abierta', corta: '1', guion: 'hoja', ...IOS_26 },
   'ios-hoja-18': { que: 'deslizar una hoja abierta, en iOS 18', guion: 'hoja', ...IOS_18 },
   'ios-hoja-suelta': { que: 'control: deslizar una hoja, con el fondo suelto', guion: 'hoja', pasos: 'paginas', cae: 'el fondo suelto · el encabezado: lo de atrás no se mueve', ...IOS_26 },
+  'ios-hoja-entera': { que: 'deslizar una hoja abierta, con la segunda parte de T-4.107', aparte: '1', guion: 'hoja', rama: VUELVE, ...IOS_26 },
+  'ios-hoja-entera-18': { que: 'deslizar una hoja abierta, con la segunda parte de T-4.107, en iOS 18', aparte: '1', guion: 'hoja', rama: VUELVE, ...IOS_18 },
   'ios-hoja-vuelve': { que: 'escribir y cerrar la hoja, con la segunda parte de T-4.107', aparte: '1', guion: 'hoja', pasos: 'teclado', rama: VUELVE, ...IOS_26 },
   'ios-hoja-vuelve-18': { que: 'escribir y cerrar la hoja, con la segunda parte de T-4.107, en iOS 18', aparte: '1', guion: 'hoja', pasos: 'teclado', rama: VUELVE, ...IOS_18 },
   'ios-hoja-no-vuelve': { que: 'control: escribir y cerrar la hoja, sin la segunda parte de T-4.107', aparte: '1', guion: 'hoja', pasos: 'teclado', rama: NO_VUELVE, cae: 'tras escribir una nota y cerrar la hoja', ...IOS_26 },
