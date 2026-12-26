@@ -57,6 +57,22 @@ describe('la hoja se queda sobre el teclado (T-4.104)', () => {
     expect(puesto().abajo).toBe('0px');
   });
 
+  // Medidas con Safari y Chrome de los simuladores (T-4.100, 26 de diciembre de 2026): alto de la página, lo visible y
+  // cuánto está desplazado. Lo que la hoja sube es lo que queda **debajo** de lo visible: en Android, nada.
+  // @ac AC-42.6
+  it.each([
+    { donde: 'iOS 26.2, iPhone 17', pagina: 714, visible: 404, offsetTop: 0, debajo: 310 },
+    { donde: 'iOS 18.6, iPhone 16', pagina: 659, visible: 435.7, offsetTop: 0, debajo: 223.3 },
+    { donde: 'Android, Chrome 133', pagina: 783, visible: 467, offsetTop: 316, debajo: 0 },
+  ])('$donde: sube $debajo y su alto se cuenta sobre los $visible visibles', ({ pagina, visible, offsetTop, debajo }) => {
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(pagina);
+    hoja();
+    enfocar();
+    vista.teclado(visible, offsetTop);
+    expect(puesto().alto).toBe(`${visible}px`);
+    expect(Number.parseFloat(puesto().abajo)).toBeCloseTo(debajo, 1);
+  });
+
   it('sin un campo de texto enfocado no hace nada: una barra del navegador no mueve las hojas', () => {
     hoja(
       <>

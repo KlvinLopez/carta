@@ -61,7 +61,7 @@ const SOLO_F = process.argv.includes('--solo-f');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 84;
+const PASOS = 92;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -623,12 +623,15 @@ async function main() {
     // ── t. el teclado no tapa «Unirme» (T-4.104, AC-42.6) ───────────────────
     decir('t. con el teclado abierto, «Unirme» deja ver las casillas y el botón (visualViewport de mentira: aquí no hay teclado)');
     {
-      // Lo que tapan teclado y barra es un supuesto: se toma de más para un iPhone SE y un iPhone 17. Uno con movimiento
-      // reducido y otro sin él: recolocar y medir se comportan distinto.
+      // `viewport` es la página, `tapa` lo que el teclado y las barras quitan de lo visible y `desplazada` el `offsetTop`.
+      // iOS 26 y Android, medidos en simulador (T-4.100); los dos de 375 de ancho son supuestos, el segundo apretado. Uno
+      // corre sin movimiento reducido: recolocar y medir se comportan distinto.
       const telefonos = [
-        { nombre: '375×667', viewport: { width: 375, height: 667 }, movimiento: 'reduce', tapa: 310, desplazada: 0, mesa: servidor.mesas()[4] },
-        { nombre: '402×874', viewport: { width: 402, height: 874 }, movimiento: 'no-preference', tapa: 390, desplazada: 40, mesa: servidor.mesas()[5] },
-      ];
+        { nombre: '375×667', viewport: { width: 375, height: 667 }, tapa: 310 },
+        { nombre: 'iPhone SE apretado', viewport: { width: 375, height: 548 }, tapa: 288 },
+        { nombre: 'iPhone 17, iOS 26', viewport: { width: 402, height: 714 }, tapa: 310, movimiento: 'no-preference' },
+        { nombre: 'Android', viewport: { width: 412, height: 783 }, tapa: 316, desplazada: 316 },
+      ].map((t, i) => ({ movimiento: 'reduce', desplazada: 0, ...t, mesa: servidor.mesas()[4 + i] }));
       for (const t of telefonos) {
         const contexto = await navegador.newContext({ reducedMotion: t.movimiento, viewport: t.viewport, hasTouch: true, locale: 'es-MX', serviceWorkers: 'block' });
         try {
