@@ -483,6 +483,20 @@ async with async_session() as s:
 - **El orden en que un servicio toma sus candados se mide, no se lee (T-4.49).** Un `flush` escribe por nombre de clase cuando no hay relación entre los modelos (`ItemOrden`, `MarcaCiclo`, `MiembroSesion`…), no en el orden del código, y cada `INSERT` revisa sus llaves foráneas en el orden de sus disparadores. `ALTER DATABASE <la tuya> SET log_statement = 'mod'`, una corrida, y lee el registro de PostgreSQL; el `DETAIL` de `deadlock detected` dice quién esperaba a quién.
 - **Mutaciones sin tocar el árbol de trabajo:** copia el árbol con sus cambios sin commit con un índice temporal (`GIT_INDEX_FILE=<tmp> git add -A && git write-tree`) y `git archive <árbol> | tar -x -C <copia>`, aplica la mutación en la copia y corre `<repo>/.venv/bin/python -m pytest -p no:cacheprovider` desde ella con `ENTORNO=pruebas` (así `app` se importa de la copia). Una por regla; la copia sin mutar tiene que pasar.
 
+## El plan de una consulta (T-4.93)
+
+`tests/planes_pruebas.py` llena una base propia con pocos comensales (`preparar`) y da el plan de una sentencia (`explicar`); `tests/integration/test_dudas_y_listas_fijas.py` es el ejemplo.
+
+- **`PREPARE` y `EXPLAIN EXECUTE`, con `plan_cache_mode = force_generic_plan`:** un `EXPLAIN` con los parámetros enlazados se planea siempre con sus valores puestos y no enseña el plan que usa una conexión que ya repitió la sentencia (así mide también `pruebas/carga/explicar.py`). La sentencia se captura de la función de verdad (`_mandadas`), no se copia.
+- **Se mira qué tabla se lee entera, cuántas filas y qué índice, nunca el tiempo.** En una tabla de cien filas leerla entera es lo barato: para un índice hace falta historial (3,000 comensales bastaron).
+- **Una base chica no es una grande con menos filas:** con uno o dos valores distintos en una columna, `NOT IN` con parámetros se estima en cero. Mide 50, 300 y 400, y con un solo estado, además de la carga grande.
+- **Una prueba de plan lleva su control:** la forma de antes, por el mismo arnés, y se exige que el fallo **sí** se vea (`test_el_arnes_si_ve_…`). Sin eso, con el arnés planeando a la medida, las 13 pruebas de plan de T-4.93 seguían en verde.
+- **Una tabla vacía que nunca se analizó no es una tabla vacía:** `reltuples` vale -1 y PostgreSQL le supone filas. Es lo que hay en una base donde nadie ha usado esa función, y un `VACUUM` de más en la siembra esconde el fallo.
+- **Un guion que crea y llena bases llama a `exigir_local`** (`tests/planes_pruebas.py`) antes de conectarse, y si levanta la API le pasa vacío lo de `EN_BLANCO` (`frontend/scripts/comun.mjs`).
+- **El plan forzado dice qué puede pasar; sin forzar, cuánto pesa.** De las diez consultas que cambiaron en T-4.93, sólo una pesaba de verdad: en las demás PostgreSQL esquivaba el plan malo planeando otra vez. Reporta las dos medidas.
+- **La siembra no apaga los disparadores**, tampoco para llenar una base de pruebas: lo rechaza `test_borrado_fisico.py`. Corre la suite entera antes de una medición larga: al cambiar la siembra, en T-4.93 hubo que medir todo otra vez. Una orden nace armándose, recibe sus ítems, se confirma y después se cancela el ítem con su autor; al final, `VACUUM FULL` de las tablas que se actualizaron.
+- **Una lista de excepciones de una regla lleva cuántas hay de cada una:** con dos condiciones iguales en una función, una corregida y otra no, deshacer la corregida no cambia la clave.
+
 ## Un trabajo que borra fuera de la base (T-4.44)
 
 `tests/integration/test_fotos_sin_uso.py` tiene las piezas: `Local` (un restaurante confirmado con su almacén), `_Almacen` (el local, con algo en medio de cada paso) y `Compuerta` (detiene al primero que llega a un paso).

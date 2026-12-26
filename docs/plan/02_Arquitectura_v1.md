@@ -394,6 +394,8 @@ Lo que manda es la **foto del piso**: cada escritura de un comensal avisa al res
 
 Se corre contra staging **antes del primer restaurante** y se repite cada vez que cambie algo del camino crítico (skill `/carga`; k6 no tiene SSE y no corre en la sesión de nube). Palancas en orden: `workers` de uvicorn = vCPU (hoy 2, registro B11), `pool_size` 10 por worker (agotado responde 503 `SERVICIO_OCUPADO` desde T-4.4, en cualquier ruta, también las que no lo declaran), índices de 03 §5 (T-4.4: ninguna consulta crítica pasa de 20 ms), ETag en memoria invalidado por `NOTIFY` (desde T-4.4 también la foto del piso), **una foto del piso que se rearme menos o cueste menos** (la siguiente que pide la medición; sus dos caminos, en el informe de T-4.4, «Palancas que quedan»), réplicas al acercarse a ≈ 10,000 líneas, VM más grande. (El sondeo adaptativo dejó de ser palanca con el ADR-018.)
 
+**Una lista de estados fija que corre en cada lectura o escritura de una mesa se escribe en el SQL** (`en_fijos` y `no_en_fijos`, `app/services/listas_fijas.py`; sólo constantes del código) cuando, como parámetros, el plan genérico la empeora o le quita un índice parcial; si no, se anota en `SE_QUEDAN` con su motivo (o en `FUERA_DE_LA_MESA`, si no corre en la mesa), y `tests/unit/test_listas_fijas.py`, que recorre todo `app/`, falla mientras falte (T-4.93: con 300 comensales en la base y la tabla de las dudas vacía y nunca analizada, leer una mesa costaba 312 ms de mediana y no 33, en local, con ocho lecturas a la vez y sin memoria de estados; [`perf/2026-12-25-plan-con-la-base-chica.md`](perf/2026-12-25-plan-con-la-base-chica.md)).
+
 ---
 
 ## 11. Costo y crecimiento
