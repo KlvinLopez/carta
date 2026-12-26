@@ -265,4 +265,22 @@ describe('retroceso más largo y azar (el reintento del comensal que mira la cop
     expect(leer).toHaveBeenCalledTimes(1);
     s.detener();
   });
+
+  it.each([
+    [120, 120_000],
+    [null, 2000],
+  ])('nacido con la página oculta y `pedidoAlEmpezarS` %s, al verse lee a los %i ms de nacer', async (pedido, primera) => {
+    visibilidad = 'hidden';
+    const leer = vi.fn(async (): Promise<Lectura> => ({ tipo: 'ok', etag: null }));
+    const s = iniciarSondeo({ leer, cada: 8000, primeraLecturaTrasCada: true, pedidoAlEmpezarS: pedido });
+    await avanzar(2000);
+    ocultar('visible');
+    if (pedido !== null) {
+      await avanzar(primera - 2000 - 1);
+      expect(leer).not.toHaveBeenCalled();
+      await avanzar(1);
+    } else await avanzar(0);
+    expect(leer).toHaveBeenCalledTimes(1);
+    s.detener();
+  });
 });
