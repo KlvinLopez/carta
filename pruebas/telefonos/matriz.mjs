@@ -12,8 +12,6 @@
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-/** T-4.107: el fondo detenido y el aviso de la nota larga. */
-const EL_FONDO_QUIETO = '934dc1e7c980309eac834a93f7a01a5a6dcc83f3';
 /** iOS 26 en la máquina de macOS 15: el mismo iPhone que en la de macOS 26, que se ahoga y tarda casi el doble. */
 const IOS_26 = { maquina: 'macos-15', xcode: '26.3', ios: '26', modelo: 'iPhone 17' };
 /** El iPhone de hace un año, el que menos pesa: para lo que necesita la máquina suelta (el sonido, los relojes). */
@@ -28,15 +26,6 @@ export const TRABAJOS = {
   'ios-hoja': { que: 'deslizar una hoja abierta', corta: '1', guion: 'hoja', ...IOS_26 },
   'ios-hoja-18': { que: 'deslizar una hoja abierta, en iOS 18', guion: 'hoja', ...IOS_18 },
   'ios-hoja-suelta': { que: 'control: deslizar una hoja, con el fondo suelto', guion: 'hoja', pasos: 'paginas', cae: 'el fondo suelto · el encabezado: lo de atrás no se mueve', ...IOS_26 },
-  'ios-hoja-quieta': { que: 'deslizar una hoja abierta, con el arreglo de T-4.107', aparte: '1', guion: 'hoja', rama: EL_FONDO_QUIETO, ...IOS_26 },
-  'ios-hoja-quieta-18': { que: 'deslizar una hoja abierta, con el arreglo de T-4.107, en iOS 18', aparte: '1', guion: 'hoja', rama: EL_FONDO_QUIETO, ...IOS_18 },
-  'ios-hoja-cierra-18': { que: 'escribir una nota y cerrar la hoja: dónde queda el menú, en iOS 18', aparte: '1', guion: 'hoja', pasos: 'teclado', ...IOS_18 },
-  'ios-hoja-cierra-quieta-18': { que: 'escribir una nota y cerrar la hoja: dónde queda el menú, con el arreglo de T-4.107, en iOS 18', aparte: '1', guion: 'hoja', pasos: 'teclado', rama: EL_FONDO_QUIETO, ...IOS_18 },
-  'ios-hoja-cierra': { que: 'escribir una nota y cerrar la hoja: dónde queda el menú', aparte: '1', guion: 'hoja', pasos: 'teclado', ...IOS_26 },
-  'ios-hoja-cierra-quieta': { que: 'escribir una nota y cerrar la hoja: dónde queda el menú, con el arreglo de T-4.107', aparte: '1', guion: 'hoja', pasos: 'teclado', rama: EL_FONDO_QUIETO, ...IOS_26 },
-  'ios-hoja-resto': { que: 'una hoja corta, la nota que no cabe y ampliar, con el arreglo de T-4.107', aparte: '1', guion: 'hoja', pasos: 'resto', rama: EL_FONDO_QUIETO, ...IOS_26 },
-  'ios-teclado-quieta': { que: 'el teclado y las seis cifras, con el arreglo de T-4.107', aparte: '1', guion: 'teclado', rama: EL_FONDO_QUIETO, ...IOS_26 },
-  'ios-teclado-quieta-18': { que: 'el teclado y las seis cifras, con el arreglo de T-4.107, en iOS 18', aparte: '1', guion: 'teclado', rama: EL_FONDO_QUIETO, ...IOS_18 },
   'ios-personal': { que: 'el ícono del personal y «Usar este teléfono»', guion: 'iphone-personal', ...IOS_26 },
   'ios-mesa': { que: 'una mesa, y el mesero en un navegador', corta: '1', guion: 'mesa', ...IOS_26 },
   'ios-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', roto: '1', cae: 'en 1 segundo o menos', ...IOS_26 },

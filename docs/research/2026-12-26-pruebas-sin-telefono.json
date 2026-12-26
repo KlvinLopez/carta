@@ -1678,6 +1678,409 @@
   ]
  },
  {
+  "id": "ios-hoja-quieta",
+  "que": "iPhone · deslizar una hoja abierta, con el arreglo de T-4.107",
+  "aparte": true,
+  "corta": false,
+  "sha": "9ef0c1c4",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078923",
+  "minutos": 17.9,
+  "guion_s": 802,
+  "comprobaciones": [
+   {
+    "nombre": "el asa: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el espacio de abajo de la hoja: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, en su principio y con el dedo hacia abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, con el teclado abierto: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label == \"Cerrar\""
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-quieta-18",
+  "que": "iPhone · deslizar una hoja abierta, con el arreglo de T-4.107, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "9ef0c1c4",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078915",
+  "minutos": 23.1,
+  "guion_s": 925,
+  "comprobaciones": [
+   {
+    "nombre": "el asa: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el espacio de abajo de la hoja: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, en su principio y con el dedo hacia abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, con el teclado abierto: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "una hoja sin nada que desplazar: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "al cerrar una hoja, la página sigue donde estaba",
+    "bien": false,
+    "detalle": "75 de 80 (la lista, con el teclado abierto)"
+   },
+   {
+    "nombre": "con el teclado abierto, el aviso de las letras que sobran se ve al escribir",
+    "bien": true,
+    "detalle": "«Máximo 140 letras: sobran 27.» con 167 letras, de 434 a 482; lo que tapa empieza en 494"
+   },
+   {
+    "nombre": "con una hoja abierta se puede ampliar con dos dedos",
+    "bien": true,
+    "detalle": "de 1 a 2.60"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-cierra-18",
+  "que": "iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "d6d15ec0",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51996391994/job/160766518722",
+  "minutos": 8.3,
+  "guion_s": 143,
+  "comprobaciones": [
+   {
+    "nombre": "tras escribir una nota y cerrar la hoja, el menú sigue donde estaba",
+    "bien": false,
+    "detalle": "0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300)"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-cierra-quieta-18",
+  "que": "iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, con el arreglo de T-4.107, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "d6d15ec0",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51996391994/job/160766518733",
+  "minutos": 9.1,
+  "guion_s": 135,
+  "comprobaciones": [
+   {
+    "nombre": "tras escribir una nota y cerrar la hoja, el menú sigue donde estaba",
+    "bien": false,
+    "detalle": "0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300)"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-cierra",
+  "que": "iPhone · escribir una nota y cerrar la hoja: dónde queda el menú",
+  "aparte": true,
+  "corta": false,
+  "sha": "d6d15ec0",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51996391994/job/160766518713",
+  "minutos": 11.2,
+  "guion_s": 207,
+  "comprobaciones": [
+   {
+    "nombre": "tras escribir una nota y cerrar la hoja, el menú sigue donde estaba",
+    "bien": false,
+    "detalle": "0 de 5 (quedó en 522, 522, 522, 522, 522 y estaba en 300)"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-cierra-quieta",
+  "que": "iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, con el arreglo de T-4.107",
+  "aparte": true,
+  "corta": false,
+  "sha": "d6d15ec0",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51996391994/job/160766518742",
+  "minutos": 10,
+  "guion_s": 164,
+  "comprobaciones": [
+   {
+    "nombre": "tras escribir una nota y cerrar la hoja, el menú sigue donde estaba",
+    "bien": false,
+    "detalle": "0 de 5 (quedó en 522, 522, 522, 522, 522 y estaba en 300)"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-resto",
+  "que": "iPhone · una hoja corta, la nota que no cabe y ampliar, con el arreglo de T-4.107",
+  "aparte": true,
+  "corta": false,
+  "sha": "c6f0d2f0",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51996630663/job/160767215671",
+  "minutos": 6.1,
+  "guion_s": 134,
+  "comprobaciones": [
+   {
+    "nombre": "una hoja sin nada que desplazar: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "al cerrar una hoja, la página sigue donde estaba",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "con el teclado abierto, el aviso de las letras que sobran se ve al escribir",
+    "bien": true,
+    "detalle": "«Máximo 140 letras: sobran 27.» con 167 letras, de 405 a 453; lo que tapa empieza en 466"
+   },
+   {
+    "nombre": "con una hoja abierta se puede ampliar con dos dedos",
+    "bien": true,
+    "detalle": "de 1 a 2.58"
+   }
+  ]
+ },
+ {
+  "id": "ios-teclado-quieta",
+  "que": "iPhone · el teclado y las seis cifras, con el arreglo de T-4.107",
+  "aparte": true,
+  "corta": false,
+  "sha": "9ef0c1c4",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078908",
+  "minutos": 12.1,
+  "guion_s": 223,
+  "comprobaciones": [
+   {
+    "nombre": "con el teclado abierto se ven enteras las seis cifras",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "y «Entrar a la mesa»",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-teclado-quieta-18",
+  "que": "iPhone · el teclado y las seis cifras, con el arreglo de T-4.107, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "9ef0c1c4",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078879",
+  "minutos": 10.5,
+  "guion_s": 172,
+  "comprobaciones": [
+   {
+    "nombre": "con el teclado abierto se ven enteras las seis cifras",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "y «Entrar a la mesa»",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
   "id": "ios-personal",
   "que": "iPhone · el ícono del personal y «Usar este teléfono»",
   "aparte": false,

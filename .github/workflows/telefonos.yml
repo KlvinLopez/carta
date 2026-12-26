@@ -1,8 +1,9 @@
 # Carta en teléfonos simulados (T-4.100): Safari de verdad en el simulador de iOS y Chrome de verdad en un emulador de
 # Android con Google Play, contra una copia local de Carta con la semilla dentro de la máquina. Nunca contra staging.
 #
-# No corre en los PR ni en `master`: sólo con un push a la rama de la tarea, o a mano. No lee ningún secreto. Todo lo que
-# sale en sus registros y capturas es de la semilla: en un repositorio público lo ve cualquiera.
+# No corre en los PR ni en `master`: sólo con un push a una rama `agente/telefonos-…`, o a mano. Sin filtro de rutas: una
+# rama recién salida de `master`, sin ningún commit, también cuenta. No lee ningún secreto. Todo lo que sale en sus
+# registros y capturas es de la semilla: en un repositorio público lo ve cualquiera.
 #
 # Los trabajos «control» corren el mismo guion con Carta rota a propósito, y pasan sólo si cae la comprobación de lo
 # que se rompió: un guion que cae antes de llegar ahí no prueba nada.
@@ -11,10 +12,7 @@ name: Teléfonos simulados
 on:
   push:
     branches:
-      - "agente/T-4.100-pruebas-sin-telefono"
-    paths:
-      - ".github/workflows/telefonos.yml"
-      - "pruebas/telefonos/**"
+      - "agente/telefonos-*"
   workflow_dispatch:
     inputs:
       solo:
