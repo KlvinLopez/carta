@@ -188,6 +188,22 @@ function tecladoDeMentira({ tapa, desplazada }) {
   window.addEventListener('click', () => void (window.__teclado.bajadoAntesDelClick = !arriba), true);
 }
 
+/**
+ * La hoja terminó de entrar y está en su sitio. No basta con que la animación diga `finished`: en la CI, WebKit con la
+ * máquina cargada dio por terminada la entrada con la hoja todavía 31 px abajo (nace a 40). Se mira también dónde está.
+ */
+const hojaQuieta = (pagina) =>
+  esperarA(() =>
+    pagina.evaluate(() => {
+      const enMarcha = document.getAnimations().some((a) => a.playState !== 'finished' && a.effect.getComputedTiming().iterations !== Infinity);
+      const enSuSitio = [...document.querySelectorAll('[role="dialog"]')].every((hoja) => {
+        const { transform } = getComputedStyle(hoja);
+        return transform === 'none' || new DOMMatrix(transform).isIdentity;
+      });
+      return !enMarcha && enSuSitio;
+    }),
+  );
+
 /** Las casillas y el botón: ¿enteros dentro de lo que se ve, sin que la hoja ni su contenido los recorten? */
 const medirUnirme = (pagina) =>
   pagina.evaluate(() => {
@@ -303,7 +319,7 @@ async function main() {
           await p.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), Math.max(0, Math.round(alto - 40)));
           await filtros.click();
           const hoja = p.getByRole('dialog');
-          await esperarA(() => p.evaluate(() => !document.getAnimations().some((a) => a.playState !== 'finished' && a.effect.getComputedTiming().iterations !== Infinity)));
+          await hojaQuieta(p);
           const puesto = await arriba();
           const caja = await hoja.boundingBox();
           const lista = await hoja.evaluate((e) => e.lastElementChild.getBoundingClientRect().toJSON());
@@ -761,7 +777,7 @@ async function main() {
           const seVe = async (cuando) => {
             await esperarA(async () => (await medirUnirme(p)).abierto);
             // La hoja entra con un resorte que la mueve hacia arriba: sin movimiento reducido se mide cuando terminó.
-            await esperarA(() => p.evaluate(() => !document.getAnimations().some((a) => a.playState !== 'finished' && a.effect.getComputedTiming().iterations !== Infinity)));
+            await hojaQuieta(p);
             await espera(100);
             const m = await medirUnirme(p);
             comprobar(`${t.nombre} ${cuando}: seis casillas y «Entrar a la mesa» enteros sobre el teclado`, m.abierto && m.sobreElTeclado && m.casillas === 6 && m.fuera === 0, m.detalle);

@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-26",
-  "actualizado_texto": "26 de diciembre de 2026: no te queda ninguna pregunta por contestar. Los textos legales se quedan como están (B47) y ya se construye lo que les falta a Carta para cumplirlos (B48). La nota para la cocina ya está arreglada en staging (B45 y B46). La v0.3.0 espera dos arreglos que se vieron en un iPhone simulado: el teclado que tapaba las seis cifras y el menú que se mueve detrás de una hoja abierta. De tu lado, ya puedes mandar el Word a legal (P7), dar de baja un restaurante (P15) y probar los avisos (P18). Las pruebas con teléfono (P11, P1, P22 y P10) van a salir más cortas: espera a que te avise",
+  "actualizado_texto": "26 de diciembre de 2026: no te queda ninguna pregunta por contestar. Los textos legales se quedan como están (B47) y ya se construye lo que les falta a Carta para cumplirlos (B48). La nota para la cocina ya está arreglada en staging (B45 y B46). Los dos arreglos del iPhone que esperaba la v0.3.0 ya están hechos: el teclado no tapa las seis cifras y el menú no se mueve detrás de una hoja abierta. A la v0.3.0 le faltan sólo tus pruebas. De tu lado, ya puedes mandar el Word a legal (P7), dar de baja un restaurante (P15) y probar los avisos (P18). Las pruebas con teléfono (P11, P1, P22 y P10) van a salir más cortas: espera a que te avise",
   "edicion": "2026-12-25-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
