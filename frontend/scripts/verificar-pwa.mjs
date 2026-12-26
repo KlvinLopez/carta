@@ -526,8 +526,13 @@ async function main() {
         await espera(3000);
         comprobar('a los 3 s la ayuda no se ve ni se puede tocar', !(await ayuda.isVisible()) && !(await enlace.isVisible()));
         const antes = await marca.boundingBox();
-        await esperarA(() => ayuda.isVisible(), { plazo: 14000, paso: 500 });
-        comprobar('pasado el plazo aparece el texto honesto', (await ayuda.innerText()).includes('Está tardando más de lo normal. Revisa tu conexión.'));
+        // Se espera al texto mismo y se dice cuánto tardó: con 17 s y sin decirlo, WebKit salió en rojo dos veces en la CI y no
+        // se supo si el texto llegó tarde o si no llegó.
+        const desdeLaCarga = Date.now() - 3000;
+        const salio = await esperarA(async () => (await ayuda.innerText()).includes('Está tardando más de lo normal. Revisa tu conexión.'), { plazo: 27_000 });
+        const tardo = `${((Date.now() - desdeLaCarga) / 1000).toFixed(1)} s desde la carga`;
+        comprobar('pasado el plazo aparece el texto honesto', salio && (await ayuda.isVisible()), `${tardo}; visible: ${await ayuda.isVisible()}`);
+        if (salio) decir(`  · la ayuda salió a los ${tardo}`);
         const caja = await enlace.boundingBox();
         comprobar('«Volver a intentar» mide ≥ 44 px de alto', caja !== null && caja.height >= 44, JSON.stringify(caja));
         const despues = await marca.boundingBox();
