@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 /**
- * Deslizar una hoja abierta en el iPhone (T-4.100): con «Mi orden» a la vista, ¿el dedo mueve la hoja o el menú de atrás?
- * Se empieza el gesto en cinco sitios: el centro de la hoja, su título, su borde de abajo, el centro cuando ya llegó al
- * final y el fondo oscuro. Cada vez con la hoja recién abierta, y se mide cuánto se movió cada cosa.
+ * Deslizar una hoja abierta en el iPhone (T-4.100): ¿el dedo mueve la hoja o la página de atrás?
+ *
+ * `PASOS=carta`: «Mi orden» y la cuenta, de Carta. El dedo empieza en cada parte de la hoja, recién abierta, y se mide cuánto
+ * se movió cada cosa. `PASOS=paginas`: el control, páginas que no son de Carta con una hoja igual y el fondo detenido de cinco
+ * maneras. Si en una de ellas el mismo gesto no mueve lo de atrás, el gesto está bien hecho y la falla es de la página; y dice
+ * cuál de las maneras sirve.
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,45 +13,82 @@ import { join } from 'node:path';
 import { comun, decir, esperar, levantar, SALIDA } from './entorno.mjs';
 import { abrirTelefono, escanear, pasosDe, unirseConElQr } from './telefono.mjs';
 
+const PASOS = (process.env.PASOS || 'carta').split(',');
 const VUELTAS = Number(process.env.VUELTAS ?? '5');
 const PLATILLO = 'Guacamole de la casa';
-const CERRAR = 'type == "XCUIElementTypeButton" AND label == "Cerrar mi orden"';
 const { frente, servidor, apagar } = await levantar();
 let telefono;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 const resultados = [];
+const medidas = [];
 const comprobar = (nombre, bien, detalle = '') => {
   resultados.push({ nombre, bien, detalle });
   decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
 };
+
+/** Lo que hay en la página, en su propia medida. El primer botón con nombre sirve de referencia para pasarlo a la pantalla. */
 const mide = () =>
   telefono.mirar(() => {
     const dialogo = document.querySelector('[role="dialog"]');
     const contenido = [...dialogo.querySelectorAll('*')].find((e) => getComputedStyle(e).overflowY === 'auto');
-    const caja = (e) => (({ top, bottom }) => ({ top, bottom }))(e.getBoundingClientRect());
+    const caja = (e) => (e ? (({ top, bottom }) => ({ top, bottom }))(e.getBoundingClientRect()) : null);
+    const boton = (texto) => caja([...dialogo.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(texto)));
     return {
       hoja: contenido.scrollTop,
       sobra: contenido.scrollHeight - contenido.clientHeight,
-      menu: window.scrollY,
-      ventana: innerHeight,
+      // Con el cuerpo fijo la página no se desplaza: se mueve si cambia dónde está lo de atrás.
+      menu: -(document.getElementById('app') ?? document.body).getBoundingClientRect().top,
+      vista: window.visualViewport.offsetTop,
       dialogo: caja(dialogo),
       contenido: caja(contenido),
-      cerrar: caja([...dialogo.querySelectorAll('button')].find((e) => e.getAttribute('aria-label') === 'Cerrar mi orden')),
+      cerrar: caja(dialogo.querySelector('header button, [aria-label^="Cerrar"]')),
+      nota: caja(dialogo.querySelector('input[data-nota], input')),
+      confirmar: boton('Confirmar mi orden'),
+      llamar: boton('Llamar al mesero'),
     };
   });
-/** Dónde empieza el dedo, en la página, según lo medido. */
-const SITIOS = {
-  'el centro de la hoja': (m) => (m.contenido.top + m.contenido.bottom) / 2 + 80,
-  'el título': (m) => (m.cerrar.top + m.cerrar.bottom) / 2,
-  'el borde de abajo de la hoja': (m) => m.contenido.bottom + 14,
-  'el centro, con la hoja ya en el final': (m) => (m.contenido.top + m.contenido.bottom) / 2 + 80,
-  'el fondo oscuro': (m) => m.dialogo.top - 20,
-};
-const medidas = [];
-try {
+const medio = (c) => (c.top + c.bottom) / 2;
+const enElFinal = () =>
+  telefono.mirar(() => {
+    const c = [...document.querySelectorAll('[role="dialog"] *')].find((e) => getComputedStyle(e).overflowY === 'auto');
+    c.scrollTop = c.scrollHeight;
+  });
+
+/**
+ * Un gesto: `desde` dice dónde empieza el dedo según lo medido, `hacia` cuánto recorre (negativo, sube). `antes` deja la hoja
+ * como haga falta. Devuelve cuánto se movió cada cosa.
+ */
+async function unGesto({ referencia, desde, hacia = -220, antes }) {
+  await antes?.();
+  const primero = await mide();
+  const donde = desde(primero);
+  if (donde === null || Number.isNaN(donde)) throw new Error('No hay desde dónde deslizar.');
+  const y = (await telefono.aPantalla(referencia, primero.cerrar.top))(donde);
+  await telefono.deslizar(y, Math.max(75, y + hacia));
+  await esperar(1200);
+  const luego = await mide();
+  return { y, primero, luego, hoja: Math.round(luego.hoja - primero.hoja), menu: Math.round(luego.menu - primero.menu + luego.vista - primero.vista) };
+}
+const cuenta = (lista, cual) => `${lista.filter(cual).length} de ${lista.length}`;
+/** Repite un caso y dice si lo de atrás se quedó quieto; con `baja`, también si la hoja se movió. */
+async function caso(cual, { baja = false, vueltas = VUELTAS, abrir, cerrar, ...gesto }) {
+  const suyos = [];
+  for (let vez = 1; vez <= vueltas; vez += 1) {
+    await abrir?.();
+    const g = await unGesto(gesto);
+    if (g.menu !== 0 && !suyos.some((s) => s.menu !== 0)) await foto(`se-movio-${cual}`.replace(/[^a-záéíóúñ0-9]+/gi, '-').toLowerCase());
+    suyos.push(g);
+    medidas.push({ cual, vez, ...g });
+    await cerrar?.();
+  }
+  decir(`    ${cual}: hoja ${suyos.map((g) => g.hoja).join(', ')} (le sobraban ${Math.round(suyos[0].primero.sobra - suyos[0].primero.hoja)}); atrás ${suyos.map((g) => g.menu).join(', ')}`);
+  comprobar(`${cual}: lo de atrás no se mueve`, suyos.every((g) => g.menu === 0), `${cuenta(suyos, (g) => g.menu === 0)}${suyos.some((g) => g.menu) ? ` (se movió ${suyos.map((g) => g.menu).join(', ')})` : ''}`);
+  if (baja) comprobar(`${cual}: la hoja sí`, suyos.every((g) => g.hoja !== 0), cuenta(suyos, (g) => g.hoja !== 0));
+}
+
+async function enCarta() {
   const mesero = await comun.PersonalDeGuion.entrar(servidor);
   const mesa = servidor.mesas()[0];
-  telefono = await paso('el navegador abierto', () => abrirTelefono(frente));
   await paso('escanear la mesa', () => escanear(telefono, `${frente.carta}/m/${mesa.codigo}`, mesa.numero));
   await paso('unirse con el QR que enseña el mesero', async () => unirseConElQr(telefono, `${frente.carta}${(await mesero.darEntrada(mesa.numero)).rutaLlave}`));
   await paso('agregar un platillo', async () => {
@@ -57,38 +97,120 @@ try {
     await telefono.textoEnLaPagina('Agregado a tu orden');
     await telefono.tocar({ boton: 'Volver al menú' });
   });
-  for (const [sitio, donde] of Object.entries(SITIOS)) {
-    decir(`▶ El dedo empieza en ${sitio}`);
-    const suyas = [];
-    for (let vez = 1; vez <= VUELTAS; vez += 1) {
+  const cerrarla = (etiqueta) => async () => {
+    await telefono.tocarBarra(`type == "XCUIElementTypeButton" AND label == "${etiqueta}"`);
+    await esperar(900);
+  };
+  const orden = {
+    referencia: { boton: 'Cerrar mi orden' },
+    abrir: async () => {
       await telefono.mirar(() => window.scrollTo(0, 0));
       await telefono.tocar({ empieza: 'Mi orden' });
       await esperar(1200);
-      if (sitio.includes('final')) {
-        await telefono.mirar(() => {
-          const c = [...document.querySelectorAll('[role="dialog"] *')].find((e) => getComputedStyle(e).overflowY === 'auto');
-          c.scrollTop = c.scrollHeight;
-        });
-        await esperar(500);
-      }
-      const antes = await mide();
-      const a = await telefono.aPantalla({ boton: 'Cerrar mi orden' }, antes.cerrar.top);
-      const y = a(donde(antes));
-      await telefono.deslizar(y, Math.max(80, y - 220));
-      await esperar(1200);
-      const despues = await mide();
-      const movio = { hoja: Math.round(despues.hoja - antes.hoja), menu: Math.round(despues.menu - antes.menu) };
-      if (vez === 1 || movio.menu) await foto(`dedo-en-${sitio.replace(/\W+/g, '-')}-${vez}`);
-      suyas.push(movio);
-      medidas.push({ sitio, vez, y, antes, despues, movio });
-      decir(`    ${vez}: la hoja se movió ${movio.hoja} (le sobraban ${Math.round(antes.sobra - antes.hoja)}) y el menú de atrás, ${movio.menu}`);
-      await telefono.tocarBarra(CERRAR);
+    },
+    cerrar: cerrarla('Cerrar mi orden'),
+  };
+  decir('▶ «Mi orden», con el dedo hacia arriba');
+  await caso('el asa', { ...orden, desde: (m) => m.dialogo.top + 12 });
+  await caso('el encabezado', { ...orden, desde: (m) => medio(m.cerrar) });
+  await caso('la lista', { ...orden, baja: true, desde: (m) => medio(m.contenido) - 40 });
+  await caso('el campo de la nota', { ...orden, baja: true, desde: (m) => medio(m.nota) });
+  await caso('el botón «Confirmar»', { ...orden, baja: true, desde: (m) => medio(m.confirmar) });
+  await caso('entre dos botones', { ...orden, baja: true, desde: (m) => (m.confirmar.bottom + m.llamar.top) / 2 });
+  await caso('el espacio de abajo de la hoja', { ...orden, desde: (m) => m.contenido.bottom + 14 });
+  await caso('el fondo oscuro', { ...orden, desde: (m) => m.dialogo.top - 16 });
+  decir('▶ En los topes');
+  await caso('la lista, ya en su final', { ...orden, desde: (m) => medio(m.contenido) - 40, antes: async () => (await enElFinal(), esperar(500)) });
+  await caso('la lista, en su principio y con el dedo hacia abajo', { ...orden, desde: (m) => medio(m.contenido) - 60, hacia: 200 });
+  decir('▶ Dos gestos seguidos, como quien insiste');
+  await caso('la lista, justo después de uno en el espacio de abajo', {
+    ...orden,
+    baja: true,
+    desde: (m) => medio(m.contenido) - 40,
+    antes: async () => {
+      const m = await mide();
+      const y = (await telefono.aPantalla(orden.referencia, m.cerrar.top))(m.contenido.bottom + 14);
+      await telefono.deslizar(y, y - 220);
+      await esperar(300);
+    },
+  });
+  decir('▶ Con el teclado abierto');
+  await caso('la lista, con el teclado abierto', {
+    ...orden,
+    desde: (m) => m.contenido.top + 60,
+    hacia: -160,
+    antes: async () => {
+      await telefono.tocar({ campo: 'Nota para la cocina' });
+      await esperar(1800);
+    },
+    cerrar: async () => {
+      await telefono.cerrarTeclado();
       await esperar(900);
-    }
-    const quietas = suyas.filter((m) => m.menu === 0).length;
-    comprobar(`el dedo empieza en ${sitio}: el menú de atrás no se mueve`, quietas === suyas.length, `${quietas} de ${suyas.length}${quietas < suyas.length ? ` (se movió ${suyas.map((m) => m.menu).join(', ')})` : ''}`);
-    if (sitio === 'el centro de la hoja') comprobar('y la hoja sí', suyas.every((m) => m.hoja > 0), `${suyas.filter((m) => m.hoja > 0).length} de ${suyas.length}`);
+      await orden.cerrar();
+    },
+  });
+  decir('▶ La cuenta');
+  const laCuenta = {
+    referencia: { boton: 'Cerrar la hoja de mi cuenta' },
+    abrir: async () => {
+      await orden.abrir();
+      await telefono.tocar({ boton: 'Cerrar mi cuenta' });
+      await telefono.buscar({ boton: 'Cerrar la hoja de mi cuenta' });
+      await esperar(1500);
+      await telefono.mirar(() => window.scrollTo(0, 0));
+    },
+    cerrar: cerrarla('Cerrar la hoja de mi cuenta'),
+  };
+  await caso('la cuenta, su lista', { ...laCuenta, desde: (m) => medio(m.contenido) });
+  await caso('la cuenta, su encabezado', { ...laCuenta, desde: (m) => medio(m.cerrar) });
+  await caso('la cuenta, el espacio de abajo', { ...laCuenta, desde: (m) => m.contenido.bottom + 14 });
+}
+
+/** Las maneras de detener lo de atrás. La primera es la de Carta. */
+const MANERAS = {
+  'como Carta: el cuerpo sin desborde': { js: "document.body.style.overflow='hidden'" },
+  'el documento y el cuerpo sin desborde': { js: "document.documentElement.style.overflow='hidden';document.body.style.overflow='hidden'" },
+  'el cuerpo fijo': { js: "Object.assign(document.body.style,{position:'fixed',top:'-300px',left:0,right:0})" },
+  'sólo la lista acepta el dedo (touch-action)': { js: "document.body.style.overflow='hidden'", css: '.capa,.capa *{touch-action:none}.contenido,.contenido *{touch-action:pan-y}' },
+  'la capa entera se desplaza y se contiene': { js: "document.body.style.overflow='hidden'", css: '.capa{overflow-y:auto;overscroll-behavior:contain}.capa::after{content:"";position:absolute;top:0;height:calc(100% + 1px);width:1px}' },
+};
+const pagina = ({ js, css = '' }) => `<!doctype html><html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Una hoja</title><style>
+body{margin:0;font:18px system-ui}#app p{padding:14px 20px;margin:0}
+.capa{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.fondo{position:absolute;inset:0;background:rgba(29,28,23,.45);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.hoja{position:relative;width:100%;max-height:88dvh;display:flex;flex-direction:column;background:#fef9f1;border-radius:28px 28px 0 0;padding:0 24px calc(32px + env(safe-area-inset-bottom,0px));box-sizing:border-box}
+header{display:flex;justify-content:space-between;padding:20px 0 12px;flex-shrink:0}header button{width:44px;height:44px}
+.contenido{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}${css}
+</style><div id="app">${Array.from({ length: 80 }, (_, i) => `<p>Renglón ${i + 1} de atrás</p>`).join('')}</div>
+<div class="capa"><div class="fondo"></div><div class="hoja" role="dialog"><header><b>Una hoja</b><button aria-label="Cerrar una hoja">×</button></header><div class="contenido">${Array.from({ length: 24 }, (_, i) => `<p>Renglón ${i + 1} de la hoja</p>`).join('')}</div></div></div>
+<script>window.scrollTo(0,300);${js};document.getElementById('app').setAttribute('inert','')</script></html>`;
+
+async function enPaginas() {
+  for (const [manera, como] of Object.entries(MANERAS)) {
+    decir(`▶ Una página que no es de Carta, ${manera}`);
+    const ruta = `/hoja-${Object.keys(MANERAS).indexOf(manera) + 1}`;
+    frente.paginas.set(ruta, pagina(como));
+    const base = {
+      referencia: { boton: 'Cerrar una hoja' },
+      vueltas: 3,
+      abrir: async () => {
+        await telefono.abrir(`${frente.carta}${ruta}`);
+        await telefono.buscar({ boton: 'Cerrar una hoja' }, { plazo: 60_000 });
+        await esperar(1000);
+      },
+    };
+    await caso(`${manera} · la lista`, { ...base, baja: true, desde: (m) => medio(m.contenido) });
+    await caso(`${manera} · la lista, ya en su final`, { ...base, desde: (m) => medio(m.contenido), antes: async () => (await enElFinal(), esperar(500)) });
+    await caso(`${manera} · el encabezado`, { ...base, desde: (m) => medio(m.cerrar) });
+    await caso(`${manera} · el espacio de abajo`, { ...base, desde: (m) => m.contenido.bottom + 14 });
+    await caso(`${manera} · el fondo oscuro`, { ...base, desde: (m) => m.dialogo.top - 16 });
   }
+}
+
+try {
+  telefono = await paso('el navegador abierto', () => abrirTelefono(frente));
+  if (PASOS.includes('carta')) await enCarta();
+  if (PASOS.includes('paginas')) await enPaginas();
 } catch (error) {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);
