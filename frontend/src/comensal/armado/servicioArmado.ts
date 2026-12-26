@@ -2,11 +2,11 @@ import { ErrorApi } from '../../compartido/http';
 import type { ItemArmado } from '../entrada/servicio';
 import type { MenuPublico } from '../menu/servicioMenu';
 import type { AlmacenOrden } from '../orden/almacenOrden';
+import { notaALaVista, sobranEnLaNota, type NotasEscritas } from '../orden/nota';
 import type { ItemDeOrden, MiOrden, ServicioOrden } from '../orden/servicioOrden';
 
 /** El mismo tope por platillo que `esMiOrden` y el servidor (`MAX_CANTIDAD_ARMADA`). */
 const MAX_CANTIDAD = 99;
-const MAX_NOTA = 140;
 
 const centavos = (pesos: number) => Math.round(pesos * 100);
 const noExiste = () => new ErrorApi(404, 'PLATILLO_NO_DISPONIBLE', 'Ese platillo ya no está disponible hoy.');
@@ -39,7 +39,7 @@ export function crearServicioArmado({ slug, menu, almacen }: { slug: string; men
     async agregar(platilloId, cantidad, notas) {
       const p = platillo(platilloId);
       if (!p || !p.disponible) throw noExiste();
-      const nota = notas?.trim() ? notas.trim().slice(0, MAX_NOTA) : null;
+      const nota = notas?.trim() || null;
       const lista = items();
       const mismo = lista.find((i) => i.platillo_id === platilloId && (i.notas ?? null) === nota);
       if (mismo) mismo.cantidad = Math.min(MAX_CANTIDAD, mismo.cantidad + cantidad);
@@ -51,7 +51,7 @@ export function crearServicioArmado({ slug, menu, almacen }: { slug: string; men
       const i = lista.find((x) => x.id === itemId);
       if (!i) throw noExiste();
       if (cambios.cantidad !== undefined) i.cantidad = Math.max(1, Math.min(MAX_CANTIDAD, cambios.cantidad));
-      if (cambios.notas !== undefined) i.notas = cambios.notas?.trim() ? cambios.notas.trim().slice(0, MAX_NOTA) : null;
+      if (cambios.notas !== undefined) i.notas = cambios.notas?.trim() || null;
       return dejar(lista);
     },
     async quitar(itemId) {
@@ -72,7 +72,20 @@ export function crearServicioArmado({ slug, menu, almacen }: { slug: string; men
   };
 }
 
-/** Lo armado como el servidor lo recibe al unirse: sólo platillo, cantidad y nota; el precio lo lee la base. */
-export function ordenParaSubir(orden: MiOrden | null): ItemArmado[] {
-  return (orden?.items ?? []).map((i) => (i.notas ? { platillo_id: i.platillo_id, cantidad: i.cantidad, notas: i.notas } : { platillo_id: i.platillo_id, cantidad: i.cantidad }));
+/**
+ * Lo armado como el servidor lo recibe al unirse: sólo platillo, cantidad y nota (lo escrito manda sobre lo guardado); el
+ * precio lo lee la base. Lo que tiene una nota que no cabe no sube (`conNotaLarga` lo nombra): no se corta, y una de más de
+ * mil letras haría rechazar la entrada entera.
+ */
+export function ordenParaSubir(orden: MiOrden | null, escritas: NotasEscritas = {}): ItemArmado[] {
+  return (orden?.items ?? []).flatMap((i) => {
+    const nota = notaALaVista(i, escritas).trim();
+    if (sobranEnLaNota(nota) > 0) return [];
+    return [nota ? { platillo_id: i.platillo_id, cantidad: i.cantidad, notas: nota } : { platillo_id: i.platillo_id, cantidad: i.cantidad }];
+  });
+}
+
+/** Los nombres de lo que `ordenParaSubir` deja fuera por su nota. */
+export function conNotaLarga(orden: MiOrden | null, escritas: NotasEscritas = {}): string[] {
+  return (orden?.items ?? []).filter((i) => sobranEnLaNota(notaALaVista(i, escritas)) > 0).map((i) => i.nombre);
 }

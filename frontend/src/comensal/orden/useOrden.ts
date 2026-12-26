@@ -6,6 +6,7 @@ import type { SesionEstado } from "../entrada/servicio";
 import { almacenOrdenLocal, type AlmacenOrden } from "./almacenOrden";
 import { claveDeLlamada, ESPERA_LLAMADA_MS, useCuentaAtras, type ClaveDeLlamada } from "./espera";
 import type { Escrituras } from "./escrituras";
+import { notaALaVista, sobranEnLaNota, type NotasEscritas } from "./nota";
 import type {
   CambiosItem,
   ItemDeOrden,
@@ -121,6 +122,16 @@ export function useOrden({
   );
   const [aviso, setAviso] = useState<AvisoOrden | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  /** T-4.97: lo escrito en las notas y aún sin guardar. Aquí, y no en la fila, para que cerrar la hoja no lo pierda. */
+  const [notas, setNotas] = useState<NotasEscritas>(() => (sesionId ? almacen.leerNotas(sesionId) : {}));
+  /** La verdad de `notas` al momento: se lee entre una respuesta y el siguiente pintado. */
+  const notasRef = useRef(notas);
+  /** El guardado de nota que va en camino por cada ítem: quien pida lo mismo lo espera, no manda otro. */
+  const notasEnCamino = useRef(new Map<string, { texto: string; turno: Promise<boolean> }>());
+  const dejarNotas = useCallback((n: NotasEscritas) => {
+    notasRef.current = n;
+    setNotas(n);
+  }, []);
   /**
    * T-4.57: los ítems de lo último que se armaba, y cuántos «agregar» chocaron con la cuenta cerrada desde la última
    * acción que salió bien. Si el personal la cierra, lo que no salga en la cuenta no se pidió. Que la orden desaparezca (`null`) no los borra: es lo que pasa
@@ -200,6 +211,7 @@ export function useOrden({
     const guardada = almacen.leer(sesionId);
     servidorRef.current = guardada;
     setOrden(guardada);
+    dejarNotas(almacen.leerNotas(sesionId));
     setPorPedir([]);
     anotarPorPedir(guardada);
     setPerdidos(0);
@@ -210,7 +222,7 @@ export function useOrden({
     claveConfirmar.current = null;
     claveNoVoy.current = null;
     claveLlamada.current = null;
-  }, [sesionId, almacen, anotarPorPedir]);
+  }, [sesionId, almacen, anotarPorPedir, dejarNotas]);
 
   // La mesa se cerró (por el canal o por una acción): la copia local, con notas libres, no se queda en el teléfono.
   useEffect(() => {
@@ -220,7 +232,8 @@ export function useOrden({
     almacen.borrar(ultimaSesion.current);
     servidorRef.current = null;
     setOrden(null);
-  }, [mesaCerrada, almacen]);
+    dejarNotas({});
+  }, [mesaCerrada, almacen, dejarNotas]);
 
   const poner = useCallback(
     (nueva: MiOrden | null) => {
@@ -228,12 +241,43 @@ export function useOrden({
       servidorRef.current = nueva;
       setOrden(nueva);
       anotarPorPedir(nueva);
+      // Lo escrito se va con su platillo, con la orden confirmada o cuando el servidor ya lo tiene tal cual.
+      const siguen: NotasEscritas = {};
+      for (const i of nueva?.estado === "armando" ? nueva.items : []) {
+        const escrita = notasRef.current[i.id];
+        if (escrita !== undefined && escrita !== (i.notas ?? "")) siguen[i.id] = escrita;
+      }
+      dejarNotas(siguen);
       if (!sesionId) return;
       if (nueva && nueva.estado === "armando" && nueva.items.length > 0)
-        almacen.guardar(sesionId, nueva);
+        almacen.guardar(sesionId, nueva, siguen);
       else almacen.borrar(sesionId);
     },
-    [sesionId, almacen, anotarPorPedir],
+    [sesionId, almacen, anotarPorPedir, dejarNotas],
+  );
+
+  /** Guarda lo escrito junto a la copia de la orden, si la hay (una orden que se arma). */
+  const guardarCopiaDeNotas = useCallback(
+    (escritas: NotasEscritas) => {
+      const o = servidorRef.current;
+      if (sesionId && !terminada.current && o?.estado === "armando" && o.items.length > 0) almacen.guardar(sesionId, o, escritas);
+    },
+    [sesionId, almacen],
+  );
+
+  /** Lo que la persona escribe en la nota de un ítem, entero: no se corta aunque no quepa. */
+  const escribirNota = useCallback(
+    (itemId: string, texto: string) => {
+      if (terminada.current) return;
+      const { [itemId]: _antes, ...demas } = notasRef.current;
+      const guardada = servidorRef.current?.items.find((i) => i.id === itemId)?.notas ?? "";
+      // Con otra nota en camino, volver a lo que el servidor tiene todavía es algo por guardar.
+      const nadaQueGuardar = texto === guardada && !notasEnCamino.current.has(itemId);
+      const siguen = nadaQueGuardar ? demas : { ...demas, [itemId]: texto };
+      dejarNotas(siguen);
+      guardarCopiaDeNotas(siguen);
+    },
+    [dejarNotas, guardarCopiaDeNotas],
   );
 
   // Lo que dice el canal. Con una acción en vuelo se espera su respuesta, que es más nueva.
@@ -278,6 +322,7 @@ export function useOrden({
       if (clase === "cerrada") {
         terminada.current = true;
         if (sesionId) almacen.borrar(sesionId);
+        dejarNotas({});
         setOrden(null);
         alCerrarseRef.current?.();
         return;
@@ -287,6 +332,7 @@ export function useOrden({
       if (clase === "fuera_de_la_mesa") {
         terminada.current = true;
         if (sesionId) almacen.borrar(sesionId);
+        dejarNotas({});
         servidorRef.current = null;
         setOrden(null);
         alSalirDeLaMesaRef.current?.();
@@ -302,6 +348,7 @@ export function useOrden({
       // borra la copia local y el canal pinta el estado de la ronda.
       if (codigo === "SESION_YA_ENVIADA") {
         if (sesionId) almacen.borrar(sesionId);
+        dejarNotas({});
         servidorRef.current = null;
         setOrden(null);
         setAviso(null);
@@ -330,7 +377,7 @@ export function useOrden({
         setAviso({ tipo: "no_disponible" });
       else setAviso({ tipo: "generico" });
     },
-    [sesionId, almacen],
+    [sesionId, almacen, dejarNotas],
   );
 
   /**
@@ -429,7 +476,12 @@ export function useOrden({
             ),
           )
         : undefined;
-      return accion(() => servicio.cambiar(itemId, cambios), optimista, {
+      const nota = cambios.notas === undefined ? undefined : (cambios.notas ?? "");
+      // Nunca dos veces: la misma nota que ya va en camino (por el `blur`, o por «Confirmar») no sale otra vez.
+      const enCamino = nota === undefined ? undefined : notasEnCamino.current.get(itemId);
+      if (enCamino && enCamino.texto === nota && cambios.cantidad === undefined) return enCamino.turno;
+      const alEnviar = nota === undefined ? undefined : notasRef.current[itemId];
+      const salida = accion(() => servicio.cambiar(itemId, cambios), optimista, {
         sobrePlatillo: true,
         quedo: () => (ahora) => {
           const suyo = ahora?.items.find((i) => i.id === itemId);
@@ -440,9 +492,59 @@ export function useOrden({
           );
         },
       });
+      if (nota === undefined) return salida;
+      const turno: Promise<boolean> = salida.then((ok) => {
+        if (notasEnCamino.current.get(itemId)?.turno === turno) notasEnCamino.current.delete(itemId);
+        // Si mientras tanto se escribió más, eso sigue sin guardar.
+        if (ok && alEnviar !== undefined && notasRef.current[itemId] === alEnviar) {
+          const { [itemId]: _guardada, ...siguen } = notasRef.current;
+          dejarNotas(siguen);
+          guardarCopiaDeNotas(siguen);
+        }
+        return ok;
+      });
+      notasEnCamino.current.set(itemId, { texto: nota, turno });
+      return turno;
     },
-    [accion, servicio],
+    [accion, servicio, dejarNotas, guardarCopiaDeNotas],
   );
+
+  /** El primer ítem de la orden cuya nota no cabe: con uno así no se confirma, ni se cierra, ni se sube (AC-10.1). */
+  const notaQueNoCabe = useCallback(
+    (): string | null => ordenRef.current?.items.find((i) => sobranEnLaNota(notaALaVista(i, notasRef.current)) > 0)?.id ?? null,
+    [],
+  );
+  /** Los ítems cuyo campo dice algo que el servidor todavía no tiene: sin guardar, o en camino. */
+  const porGuardar = useCallback(
+    () =>
+      (servidorRef.current?.estado === "armando" ? servidorRef.current.items : []).flatMap((i) => {
+        const enCamino = notasEnCamino.current.get(i.id);
+        const texto = notasRef.current[i.id]?.trim() ?? enCamino?.texto;
+        return texto !== undefined && (enCamino !== undefined || texto !== (i.notas ?? "")) ? [{ id: i.id, texto }] : [];
+      }),
+    [],
+  );
+  /**
+   * Guarda las notas escritas (AC-10.6), una por una y hasta que no quede ninguna: también lo que se escriba mientras tanto.
+   * `false` si alguna no se pudo (el aviso lo dice `fallar`) o no cabe; lo escrito se queda en su campo.
+   */
+  const guardarNotas = useCallback(async (): Promise<boolean> => {
+    setEnCierre((n) => n + 1);
+    try {
+      // Lo ya mandado no se repite: el servidor recorta espacios que `trim()` no, y daría vueltas sin fin.
+      const mandadas = new Set<string>();
+      for (;;) {
+        if (terminada.current) return false;
+        const pendiente = porGuardar().find((p) => !mandadas.has(`${p.id} ${p.texto}`));
+        if (!pendiente) return true;
+        if (sobranEnLaNota(pendiente.texto) > 0) return false;
+        mandadas.add(`${pendiente.id} ${pendiente.texto}`);
+        if (!(await cambiar(pendiente.id, { notas: pendiente.texto }))) return false;
+      }
+    } finally {
+      setEnCierre((n) => n - 1);
+    }
+  }, [cambiar, porGuardar]);
 
   const quitar = useCallback(
     (itemId: string) => {
@@ -462,12 +564,7 @@ export function useOrden({
     [accion, servicio],
   );
 
-  const confirmar = useCallback(async () => {
-    const actual = ordenRef.current;
-    if (!actual || actual.items.length === 0) {
-      setAviso({ tipo: "vacia" }); // AC-11.2: sin tocar el servidor
-      return false;
-    }
+  const mandarConfirmacion = useCallback(async () => {
     // La misma clave en cada reintento de esta confirmación: un doble toque o un corte no la duplican.
     claveConfirmar.current ??= nuevaClave();
     const clave = claveConfirmar.current;
@@ -486,6 +583,18 @@ export function useOrden({
     if (ok) claveConfirmar.current = null;
     return ok;
   }, [accion, servicio]);
+
+  const confirmar = useCallback(async () => {
+    const actual = ordenRef.current;
+    if (!actual || actual.items.length === 0) {
+      setAviso({ tipo: "vacia" }); // AC-11.2: sin tocar el servidor
+      return false;
+    }
+    if (notaQueNoCabe() !== null) return false;
+    // AC-10.6: primero las notas escritas; sólo si todas quedan sale la confirmación.
+    if (porGuardar().length > 0 && !(await guardarNotas())) return false;
+    return mandarConfirmacion();
+  }, [notaQueNoCabe, porGuardar, guardarNotas, mandarConfirmacion]);
 
   /** «No voy a pedir» (AC-11.5): confirma una orden vacía; cuenta como lista en la ronda 1. */
   const noVoyAPedir = useCallback(async () => {
@@ -583,6 +692,10 @@ export function useOrden({
     agregar,
     cambiar,
     quitar,
+    notas,
+    escribirNota,
+    notaQueNoCabe,
+    guardarNotas,
     confirmar,
     noVoyAPedir,
     rondaYaEnviada,

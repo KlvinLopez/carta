@@ -107,6 +107,18 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   const [avisoUnirme, setAvisoUnirme] = useState<string | null>(null);
   const [agregarAbierta, setAgregarAbierta] = useState(false);
   const [noSubieron, setNoSubieron] = useState<string[]>(noSubieronInicial ?? []);
+  /** Lo que `/m/llave` no mandó porque su nota no cabe: llega con la navegación; mal formado se ignora. */
+  const ubicacion = useLocation();
+  const [notaLarga, setNotaLarga] = useState<string[]>(() => {
+    const v = (ubicacion.state as { notaLarga?: unknown } | null)?.notaLarga;
+    return Array.isArray(v) && v.every((x): x is string => typeof x === 'string') ? v : [];
+  });
+  /** La nota que no cabe y que «Mi orden» debe enfocar al abrirse (AC-10.1). */
+  const [enfocarNota, setEnfocarNota] = useState<{ itemId: string; n: number } | null>(null);
+  const irALaNota = (itemId: string) => {
+    setEnfocarNota((antes) => ({ itemId, n: (antes?.n ?? 0) + 1 }));
+    setOrdenAbierta(true);
+  };
   const irAMesaPase = irAMesa ?? ((restaurante: { nombre: string; slug: string } | null) => navigate('/m/mesa', { state: { restaurante } }));
   const memoriaBarra = useRef<unknown>(undefined);
   const [cuentaAbierta, setCuentaAbierta] = useState(false);
@@ -143,7 +155,6 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     releer: entrada.releer,
     miCuenta: cuenta.miCuenta,
   });
-  const ubicacion = useLocation();
   const ruta = ubicacion.pathname;
   // `menu_view` sólo con la pantalla del menú a la vista: ni la bienvenida ni el detalle de un platillo cuentan.
   const menuALaVista = ruta.replace(/\/+$/, '') === `${base}/menu`;
@@ -246,14 +257,18 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   /** Ya es comensal de esta mesa: lo armado subió (y lo que no, se dice con su nombre) y las hojas de antes de unirse se cierran. */
   const yaEnLaMesa = (armadoAntes: MiOrden | null, noSubieronIds: string[]) => {
     setNoSubieron(noSubieronIds.map((id) => armadoAntes?.items.find((i) => i.platillo_id === id)?.nombre).filter((n): n is string => Boolean(n)));
+    setEnfocarNota(null);
     almacenArmado.limpiar();
     setUnirmeAbierta(false);
     setOrdenAbierta(false);
   };
-  /** Unirse con lo armado y los minutos que miró el menú (AC-42.6, AC-42.24); lo que no subió se dice con su nombre. */
+  /**
+   * Unirse con lo armado y los minutos que miró el menú (AC-42.6, AC-42.24); lo que no subió se dice con su nombre. Lo escrito
+   * sin guardar sube (AC-10.3). Desde aquí nunca va una nota que no cabe: `alUnirme` se detiene antes en su campo.
+   */
   const unirse = async (como: ComoUnirse): Promise<ResultadoUnirse> => {
     const armadoAhora = armado.orden;
-    const r = await entrada.unirse(como, { orden: ordenParaSubir(armadoAhora), minutosMenu: almacenArmado.minutosVistos() });
+    const r = await entrada.unirse(como, { orden: ordenParaSubir(armadoAhora, armado.notas), minutosMenu: almacenArmado.minutosVistos() });
     if (r.ok) yaEnLaMesa(armadoAhora, r.noSubieron);
     return r;
   };
@@ -286,6 +301,9 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   /** «Unirme»: en la variante cómoda se intenta sin llave y, si ya no se puede, se piden las cifras; en la segura, siempre cifras. */
   const alUnirme = async () => {
     if (vista.fase !== 'viendo') return;
+    // Con un campo que corregir a la vista no se sigue: se va a él.
+    const larga = armado.notaQueNoCabe();
+    if (larga !== null) return irALaNota(larga);
     setOrdenAbierta(false);
     if (vista.mesa.variante === 'comoda') {
       const r = await unirse({});
@@ -383,6 +401,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   };
   const cerrarHojaOrden = () => {
     setOrdenAbierta(false);
+    setEnfocarNota(null);
     tomar.olvidarResultado();
   };
   const conCuentaDejada = tomar.cuentas.length > 0 || tomar.intento !== null;
@@ -391,6 +410,16 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   useEffect(() => {
     if (ordenAbierta && tomar.pasadas.length > 0) refPasoEnOrden.current?.focus();
   }, [ordenAbierta, tomar.pasadas.length]);
+  /** Antes de «Confirmarlos y cerrar mi cuenta»: las notas quedan guardadas, y la que no cabe se corrige en «Mi orden». */
+  const antesDeConfirmarLoPendiente = async (): Promise<boolean> => {
+    const larga = orden.notaQueNoCabe();
+    if (larga !== null) {
+      cerrarHojaCuenta();
+      irALaNota(larga);
+      return false;
+    }
+    return orden.guardarNotas();
+  };
   const miCuentaPagada = cuenta.miCuenta === 'pagada' || Boolean(cuenta.cuenta?.pago_validado);
   /** En «Mi orden», la mesa de todos: la cuenta que quedó y, de ahí, a confirmarla en la hoja de la cuenta. */
   const enLaMesaDeLaOrden =
@@ -482,9 +511,10 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
       <>
         <HojaOrden
           abierta={ordenAbierta}
-          onCerrar={() => setOrdenAbierta(false)}
+          onCerrar={cerrarHojaOrden}
           controlador={armado}
           estado={null}
+          enfocarNota={enfocarNota}
           previa={{ onUnirme: () => void alUnirme() }}
           onPedir={() => {
             setOrdenAbierta(false);
@@ -498,7 +528,16 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
       <AvisosDeLaMesa key={vista.sesion.id} estado={vista.estado} servicio={servicio} alSalirDeLaMesa={entrada.fueraDeLaMesa} alCerrarse={entrada.cerrarMesa} />
     )}
     {vista.fase === 'lista' && !ordenAbierta && !cuentaAbierta && <AvisoYaPasoEnElMenu tomar={tomar} />}
-    {vista.fase === 'lista' && noSubieron.length > 0 && <AvisoNoSubieron nombres={noSubieron} onCerrar={() => setNoSubieron([])} />}
+    {vista.fase === 'lista' && (noSubieron.length > 0 || notaLarga.length > 0) && (
+      <AvisoNoSubieron
+        nombres={noSubieron}
+        notaLarga={notaLarga}
+        onCerrar={() => {
+          setNoSubieron([]);
+          setNotaLarga([]);
+        }}
+      />
+    )}
     {vista.fase === 'lista' && (
       <HojaAgregar abierta={agregarAbierta} onCerrar={() => setAgregarAbierta(false)} servicio={servicio} alSalirDeLaMesa={entrada.fueraDeLaMesa} alCerrarse={entrada.cerrarMesa} />
     )}
@@ -508,6 +547,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
         onCerrar={cerrarHojaOrden}
         controlador={orden}
         estado={vista.estado}
+        enfocarNota={enfocarNota}
         enLaMesa={enLaMesaDeLaOrden}
         onAbrirPlatillo={(id) => {
           setOrdenAbierta(false);
@@ -542,6 +582,8 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
           llamarMesero={<LlamarMesero controlador={orden} conFallo />}
           tomar={tomar}
           nombresDeLaOrden={(ids) => [...new Set((orden.orden?.items ?? []).filter((i) => ids.includes(i.id)).map((i) => i.nombre))]}
+          antesDeConfirmar={antesDeConfirmarLoPendiente}
+          avisoDeLaOrden={orden.aviso ? textoDeAviso(orden.aviso) : null}
           onAjustes={() => {
             cerrarHojaCuenta();
             setAjustesAbiertos(true);

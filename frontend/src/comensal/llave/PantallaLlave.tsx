@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Boton } from '../../compartido/componentes';
 import { Pantalla, estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import { almacenArmadoLocal, type AlmacenArmado } from '../armado/almacenArmado';
-import { ordenParaSubir } from '../armado/servicioArmado';
+import { conNotaLarga, ordenParaSubir } from '../armado/servicioArmado';
 import { useCambio } from '../entrada/cambio';
 import { crearClaveDeIntento } from '../entrada/claveDeIntento';
 import { dondeEstoy } from '../entrada/dondeEstoy';
@@ -53,8 +53,9 @@ export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = 
   const yaEnLaMesa = (r: EntrarRespuesta) => {
     const armado = almacenArmado.leerCualquiera();
     const faltaron = (r.no_subieron ?? []).map((id) => armado?.items.find((i) => i.platillo_id === id)?.nombre).filter((n): n is string => Boolean(n));
+    const notaLarga = conNotaLarga(armado, almacenArmado.notasDeCualquiera());
     almacenArmado.limpiar();
-    navigate('/m/mesa', { replace: true, state: { entrada: r, noSubieron: faltaron } });
+    navigate('/m/mesa', { replace: true, state: { entrada: r, noSubieron: faltaron, notaLarga } });
   };
   const alFallar = (error: unknown) => {
     const clase = claseDeError(error);
@@ -93,7 +94,7 @@ export function PantallaLlave({ servicio = servicioEntradaReal, almacenArmado = 
     yaEnviando.current = true;
     setEnCurso(true);
     setAviso(null);
-    const orden = ordenParaSubir(almacenArmado.leerCualquiera());
+    const orden = ordenParaSubir(almacenArmado.leerCualquiera(), almacenArmado.notasDeCualquiera());
     const datos: DatosUnirse = { llave: secreto, minutosMenu: almacenArmado.minutosVistos(), orden };
     ultimaEntrada.current = datos;
     try {

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, errorSimulado } from '../mocks/servicioEntradaSimulado';
@@ -71,6 +71,51 @@ describe('la copia local al dejar de estar en la mesa', () => {
     await screen.findByRole('heading', { name: 'Ya no estás en la mesa' });
     expect(copias()).toEqual([]);
     expect(window.localStorage.getItem(ESPEJO)).toBeNull();
+  });
+});
+
+/** Lo que hay guardado en el teléfono, todo junto. */
+const guardado = () => JSON.stringify({ ...window.localStorage }) + JSON.stringify({ ...window.sessionStorage });
+
+// Lo escrito en la nota y aún sin guardar va junto a la copia de la orden, y se va con ella.
+describe('lo escrito sin guardar al dejar de estar en la mesa', () => {
+  // @ac AC-10.3
+  it.each<[string, (m: Awaited<ReturnType<typeof conOrdenGuardada>>) => void, string]>([
+    ['la mesa se cierra', (m) => m.entrada.cerrar(), 'La mesa se cerró'],
+    ['lo retiran', (m) => m.entrada.retirar(), 'Ya no estás en la mesa'],
+  ])('%s: no queda en ningún almacén, ni vuelve al escribir después', async (_caso, sacar, titulo) => {
+    const m = await conOrdenGuardada({ entrada: { linea: { modo: 'normal' } } });
+    const campo = within(m.hoja).getByLabelText('Nota para la cocina');
+    fireEvent.change(campo, { target: { value: 'soy alérgica al cacahuate' } });
+    expect(guardado()).toContain('cacahuate');
+    sacar(m);
+    await screen.findByRole('heading', { name: titulo });
+    expect(copias()).toEqual([]);
+    expect(guardado()).not.toContain('cacahuate');
+  });
+
+  // @ac AC-10.3
+  it('cuando el personal la quita y el teléfono se entera al guardar la nota (403), tampoco queda', async () => {
+    const m = await conOrdenGuardada();
+    m.orden.fallarUnaVez('cambiar', errorSimulado(403, 'FUERA_DE_LA_MESA', 'Ya no estás en la mesa.'));
+    const campo = within(m.hoja).getByLabelText('Nota para la cocina');
+    fireEvent.change(campo, { target: { value: 'soy alérgica al cacahuate' } });
+    fireEvent.blur(campo);
+    await screen.findByRole('heading', { name: 'Ya no estás en la mesa' });
+    expect(copias()).toEqual([]);
+    expect(guardado()).not.toContain('cacahuate');
+  });
+
+  // @ac AC-10.3
+  it('al salir de la mesa por decisión propia tampoco queda', async () => {
+    const m = await conOrdenGuardada();
+    fireEvent.change(within(m.hoja).getByLabelText('Nota para la cocina'), { target: { value: 'sin cacahuate' } });
+    await m.u.click(within(m.hoja).getByRole('button', { name: 'Mis ajustes' }));
+    const ajustes = await screen.findByRole('dialog', { name: 'Mis ajustes' });
+    await m.u.click(within(ajustes).getByRole('button', { name: 'Salir de la mesa' }));
+    await m.u.click(within(ajustes).getByRole('button', { name: 'Sí, salir de la mesa' }));
+    await screen.findByRole('heading', { name: 'Saliste de la mesa' });
+    expect(guardado()).not.toContain('cacahuate');
   });
 });
 

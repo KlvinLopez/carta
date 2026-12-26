@@ -1,4 +1,5 @@
-import type { AlmacenOrden } from '../orden/almacenOrden';
+import { notasGuardadas, type AlmacenOrden } from '../orden/almacenOrden';
+import type { NotasEscritas } from '../orden/nota';
 import { esMiOrden, type MiOrden } from '../orden/servicioOrden';
 
 const CLAVE = 'carta:armado:v1';
@@ -14,6 +15,8 @@ interface Registro {
   desde: number | null;
   guardado_en: number;
   orden: MiOrden | null;
+  /** Lo escrito en las notas y aún sin guardar en la orden. */
+  notas?: NotasEscritas;
   /** Huella de la mesa escaneada (`marcaDeMesa`), nunca su código; falta en los registros de antes. */
   mesa?: string;
 }
@@ -26,7 +29,7 @@ const FORMA_MARCA = /^[0-9a-f]{1,14}$/;
  * un restaurante a la vez. Así el QR de una llave, que se abre en otra pestaña y no trae el código de ninguna mesa, encuentra
  * lo armado (`leerCualquiera`) y lo sube al unirse; el servidor deja fuera lo que no sea de la mesa a la que entra.
  *
- * Sólo se guardan el `slug`, la orden, las horas y la huella de la mesa escaneada: nunca el código de la mesa, las cifras ni el
+ * Sólo se guardan el `slug`, la orden, las notas a medias, las horas y la huella de la mesa escaneada: nunca el código de la mesa, las cifras ni el
  * secreto de una llave. La huella es lo que deja enseñar sin red la copia del menú, y sólo por esa mesa (T-4.36). Es **una**: la
  * de la última mesa escaneada.
  */
@@ -44,6 +47,8 @@ export interface AlmacenArmado extends AlmacenOrden {
   minutosVistos(): number;
   /** Lo armado sea de quien sea (el QR de la llave no sabe de qué restaurante venía): `null` si no hay nada. */
   leerCualquiera(): MiOrden | null;
+  /** Lo escrito sin guardar de eso mismo. */
+  notasDeCualquiera(): NotasEscritas;
   /** Ya se unió: lo armado subió y la visita terminó; sólo queda la huella de la mesa. */
   limpiar(): void;
 }
@@ -66,7 +71,7 @@ export function crearAlmacenArmado(
     try {
       const v: unknown = JSON.parse(crudo);
       if (typeof v !== 'object' || v === null) throw new Error('forma');
-      const { slug, desde, guardado_en: hora, orden, mesa } = v as Record<string, unknown>;
+      const { slug, desde, guardado_en: hora, orden, notas, mesa } = v as Record<string, unknown>;
       const bien =
         typeof slug === 'string' &&
         slug.length <= 80 &&
@@ -77,11 +82,13 @@ export function crearAlmacenArmado(
         ahora() - hora <= CADUCIDAD_ARMADO_MS &&
         hora <= ahora() + 60_000;
       if (!bien) throw new Error('vencido o ajeno');
+      const armada = esMiOrden(orden) && orden.estado === 'armando' ? orden : null;
       return {
         slug,
         desde,
         guardado_en: hora,
-        orden: esMiOrden(orden) && orden.estado === 'armando' ? orden : null,
+        orden: armada,
+        notas: notasGuardadas(notas, armada),
         mesa: typeof mesa === 'string' && FORMA_MARCA.test(mesa) ? mesa : undefined,
       };
     } catch {
@@ -92,17 +99,22 @@ export function crearAlmacenArmado(
   const poner = (s: Storage, r: Registro) => s.setItem(CLAVE, JSON.stringify({ ...r, guardado_en: ahora() }));
   return {
     leer: (slug) => con((s) => (registro(s)?.slug === slug ? registro(s)!.orden : null), null),
-    guardar: (slug, orden) =>
+    leerNotas: (slug) =>
+      con((s) => {
+        const r = registro(s);
+        return r?.slug === slug ? (r.notas ?? {}) : {};
+      }, {}),
+    guardar: (slug, orden, notas) =>
       con((s) => {
         const r = registro(s);
         const mismo = r?.slug === slug ? r : null;
-        poner(s, { slug, desde: mismo?.desde ?? ahora(), guardado_en: 0, orden, mesa: mismo?.mesa });
+        poner(s, { slug, desde: mismo?.desde ?? ahora(), guardado_en: 0, orden, notas, mesa: mismo?.mesa });
       }, undefined),
     // Vaciar la orden no es olvidar desde cuándo se mira el menú.
     borrar: (slug) =>
       con((s) => {
         const r = registro(s);
-        if (r?.slug === slug) poner(s, { ...r, orden: null });
+        if (r?.slug === slug) poner(s, { ...r, orden: null, notas: undefined });
       }, undefined),
     // Otro restaurante: lo armado y el reloj de la visita anterior no valen.
     purgarOtras: (slug) =>
@@ -138,6 +150,7 @@ export function crearAlmacenArmado(
         return Math.min(MAX_MINUTOS_MENU, Math.max(0, Math.round((ahora() - desde) / 60_000)));
       }, 0),
     leerCualquiera: () => con((s) => registro(s)?.orden ?? null, null),
+    notasDeCualquiera: () => con((s) => registro(s)?.notas ?? {}, {}),
     limpiar: () =>
       con((s) => {
         const r = registro(s);

@@ -10,14 +10,15 @@ import {
   Rotulo,
   useEnfriamientoTrasCambio,
 } from "../../compartido/componentes";
+import { fraseDeSobran } from "../../compartido/letras";
 import type { SesionEstado } from "../entrada/servicio";
 import { enMinutos } from "./espera";
 import { Reloj } from "./Reloj";
+import { MAX_NOTA, notaALaVista, sobranEnLaNota } from "./nota";
 import estilos from "./Orden.module.css";
 import type { ControladorOrden } from "./useOrden";
 import { etiquetaDeComanda, pesos, textoDeAviso, textoDeFalloDeLlamada } from "./textos";
 
-export const MAX_NOTA = 140;
 /** Un estado que el teléfono no conoce (retirado, flotante, otro nuevo) no se pinta como comensal. */
 const ESTADOS_EN_LA_MESA: string[] = ["armando", "listo", "cuenta_cerrada", "pagada", "flotante"];
 
@@ -46,6 +47,8 @@ export interface PropsHojaOrden {
    * mesero», así que el de abajo sobra.
    */
   enLaMesa?: { contenido: ReactNode; conMesero: boolean };
+  /** Lleva el foco a la nota de ese ítem al abrir (desde «Unirme» o desde la cuenta); `n` cambia en cada petición. */
+  enfocarNota?: { itemId: string; n: number } | null;
 }
 
 /** Hoja «Mi orden»: la mesa (quién está listo, la orden de cada quien en consulta), mi orden y la ronda en curso. */
@@ -61,6 +64,7 @@ export function HojaOrden({
   onAgregar,
   previa,
   enLaMesa,
+  enfocarNota,
 }: PropsHojaOrden) {
   const { orden, aviso } = controlador;
   const armando = orden?.estado === "armando";
@@ -92,6 +96,15 @@ export function HojaOrden({
   useEffect(() => {
     if (abierta) refAviso.current?.scrollIntoView?.({ block: "nearest" });
   }, [aviso?.tipo, controlador.enCierre, abierta]); // eslint-disable-line react-hooks/exhaustive-deps
+  const enfocar = (itemId: string) => {
+    const campo = refOrden.current?.querySelector<HTMLInputElement>(`input[data-nota="${itemId}"]`);
+    campo?.focus();
+    campo?.scrollIntoView?.({ block: "nearest" });
+  };
+  // El foco se pone desde aquí y no desde la fila: corre después de que la hoja anotó a dónde devolverlo.
+  useEffect(() => {
+    if (abierta && enfocarNota) enfocar(enfocarNota.itemId);
+  }, [abierta, enfocarNota?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <HojaInferior
       abierta={abierta}
@@ -162,7 +175,11 @@ export function HojaOrden({
                 variante={armando ? "primario" : "secundario"}
                 onClick={() => {
                   if (enfriando()) return;
-                  void (armando ? controlador.confirmar() : controlador.deshacer());
+                  if (!armando) return void controlador.deshacer();
+                  // AC-10.1: con una nota que no cabe no se confirma; se va a ella.
+                  const larga = controlador.notaQueNoCabe();
+                  if (larga !== null) enfocar(larga);
+                  else void controlador.confirmar();
                 }}
                 disabled={controlador.enCierre}
                 data-alterna="confirmar"
@@ -233,8 +250,9 @@ function FilaItem({
 }) {
   const idNota = useId();
   const idQuienLee = useId();
-  const [nota, setNota] = useState(item.notas ?? "");
-  const sucia = nota.trim() !== (item.notas ?? "");
+  const idSobran = useId();
+  const nota = notaALaVista(item, controlador.notas);
+  const sobran = sobranEnLaNota(nota);
   return (
     <li className={estilos.item}>
       <div className={estilos.itemFila}>
@@ -292,20 +310,27 @@ function FilaItem({
           </label>
           <input
             id={idNota}
+            data-nota={item.id}
             className={estilos.campo}
             value={nota}
-            maxLength={MAX_NOTA}
             placeholder="Sin cebolla, término medio…"
-            onChange={(e) => setNota(e.target.value)}
-            onBlur={() =>
-              sucia && void controlador.cambiar(item.id, { notas: nota.trim() })
-            }
-            aria-describedby={idQuienLee}
+            onChange={(e) => controlador.escribirNota(item.id, e.target.value)}
+            onBlur={() => {
+              // Lo que no cabe no se manda: se queda escrito (AC-10.1).
+              if (sobran === 0 && nota.trim() !== (item.notas ?? "")) void controlador.cambiar(item.id, { notas: nota.trim() });
+            }}
+            aria-invalid={sobran > 0 || undefined}
+            aria-describedby={sobran > 0 ? `${idQuienLee} ${idSobran}` : idQuienLee}
           />
           {/* AC-10.5: la mesa ve la nota mientras se arma la orden; se dice donde se escribe. */}
           <p id={idQuienLee} className={estilos.quienLee}>
             La leen tu mesa y el personal.
           </p>
+          {sobran > 0 && (
+            <p id={idSobran} className={estilos.aviso}>
+              {fraseDeSobran(MAX_NOTA, sobran)}
+            </p>
+          )}
         </>
       ) : (
         <p className={estilos.itemDetalle}>

@@ -225,11 +225,12 @@ Comensal escanea QR de mesa
 ### Épica D — Orden y coordinación
 
 #### US-10 — Armar mi orden personal
-- **AC-10.1** — EL sistema DEBERÁ permitir agregar un platillo a la orden personal con cantidad ≥ 1 y una nota de texto libre de máximo 140 caracteres.
+- **AC-10.1** — EL sistema DEBERÁ permitir agregar un platillo a la orden personal con cantidad ≥ 1 y una nota de texto libre de máximo 140 caracteres. *Añadido con T-4.97 (Calvin, 26 de diciembre de 2026: registro B45 y B46):* una nota más larga no se corta: la app dice cuántas letras sobran y no confirma hasta que quepa.
 - **AC-10.2** — CUANDO se agregue, modifique o elimine un ítem, EL sistema DEBERÁ recalcular el subtotal de la orden y reflejarlo en ≤ 300 ms en la interfaz.
 - **AC-10.3** — EL sistema DEBERÁ persistir la orden en curso de forma que sobreviva a recargar la página o perder la conexión temporalmente.
 - **AC-10.4** — SI el precio de un platillo cambia después de haberlo agregado, ENTONCES EL sistema DEBERÁ conservar el precio vigente al momento de confirmar y advertir el cambio.
 - **AC-10.5** — *Añadido el 23 de diciembre de 2026 (decisión de Calvin, B27).* MIENTRAS el comensal pueda escribir la nota de un platillo, LA app DEBERÁ decir ahí mismo que la leen su mesa y el personal.
+- **AC-10.6** — *Añadido con T-4.97 (Calvin, 26 de diciembre de 2026: registro B45 y B46).* CUANDO el comensal confirme su orden, LA app DEBERÁ guardar antes la nota que esté escrita, aunque no haya salido del campo; SI no puede guardarla, ENTONCES no confirma, lo dice y conserva lo escrito.
 
 #### US-11 — Confirmar mi orden
 - **AC-11.1** — CUANDO el comensal confirme su orden, EL sistema DEBERÁ cambiar su estado a `confirmada`, congelar precios y cantidades, y marcar al miembro como `listo`.
