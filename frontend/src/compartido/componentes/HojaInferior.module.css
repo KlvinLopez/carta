@@ -128,3 +128,42 @@
     opacity: 1;
   }
 }
+
+/* Con el teclado abierto (T-4.104; `data-teclado` lo pone `compartido/teclado.ts`, y sólo entonces): la hoja descansa sobre
+   él, su alto se cuenta sobre lo visible y, como el sitio escasea, ceden el asa y los espacios. Va al final y no toca las
+   reglas de arriba. */
+.capa[data-teclado] {
+  /* Sin margen por la barra flotante de Safari: `visualViewport.height` ya la descuenta (medido en iOS 26.2 y 18.6,
+     T-4.100). */
+  padding-bottom: var(--tapado-abajo);
+}
+.capa[data-teclado] .hoja {
+  max-height: calc(var(--alto-visible) - var(--esp-2));
+  padding-bottom: var(--esp-3); /* la zona segura de abajo queda detrás del teclado */
+}
+.capa[data-teclado] .asa {
+  padding: var(--esp-2) 0 var(--esp-1);
+}
+.capa[data-teclado] .encabezado {
+  margin-bottom: var(--esp-2);
+}
+.capa[data-teclado] .contenido {
+  padding-bottom: var(--esp-3);
+}
+/* Con muy poco a la vista (un teléfono girado) se desplaza la hoja entera: el encabezado fijo no dejaba sitio al campo. */
+.capa[data-teclado='bajo'] .hoja {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.capa[data-teclado='bajo'] .contenido {
+  overflow: visible;
+  flex-shrink: 0;
+}
+/* Con movimiento reducido `base.css` deja todo con una transición de 1 ms, y lo que se mide justo después de recolocar
+   saldría con el sitio de antes: la hoja no se desplazaría hasta el botón. */
+@media (prefers-reduced-motion: reduce) {
+  .capa[data-teclado],
+  .capa[data-teclado] * {
+    transition-property: none !important;
+  }
+}

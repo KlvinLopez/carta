@@ -118,7 +118,7 @@ export function Bienvenida({ datos, aviso = datos.aviso, onCambiarAlias, onVerMe
       </div>
 
       <p className={e.pie}>
-        Sin cuentas ni datos personales: sólo una cookie propia y una marca en tu teléfono que recuerdan tu lugar en esta mesa.
+        Sin cuenta: tu apodo y lo que pides los ven tu mesa y el restaurante, y una cookie recuerda tu lugar en esta mesa.
       </p>
 
       <HojaAlias abierta={editando} aliasActual={yo.alias} onCerrar={() => setEditando(false)} onGuardar={onCambiarAlias} />
