@@ -10,6 +10,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { escucharAudio } from './audio-chrome.mjs';
 import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
 import { Oido } from './oido.mjs';
 import { distRoto } from './roto.mjs';
@@ -25,6 +26,8 @@ const { frente, servidor, duena, apagar } = await levantar({ duena: true, dist: 
 let telefono;
 let vigia;
 let oido = null;
+let audio = null;
+const decirAudio = async (desde) => audio && decir(`    audio de Chrome: ${await audio.resumen(desde)}`);
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 const resultados = [];
 const sinProbar = [];
@@ -103,6 +106,8 @@ try {
     await telefono.abrir(`${frente.carta}/staff/${comun.SLUG}`);
     await esperarA(async () => Boolean(await codigoEnPantalla().catch(() => null)), { plazo: 40_000 });
   });
+  // Aquí y no antes: abrir la dirección cambia de pestaña.
+  if (!EN_IPHONE) audio = await escucharAudio(telefono).catch((error) => (decir(`  (sin el registro del audio de Chrome: ${error.message})`), null));
   await foto('codigo');
   comprobar('sin autorizar se ve un código y ningún nombre', !(await telefono.hay({ boton: `Entrar como ${PERSONA}` })));
   let { aparato, tardo } = await paso('la dueña lo aprueba y pasa solo a los nombres', autorizar);
@@ -149,6 +154,7 @@ try {
       await esperar(1500);
       const campanas = oido?.entre(en - 500) ?? [];
       if (oido) oyo.push(campanas.length === 1 ? Math.max(0, campanas[0].t - en) : null);
+      await decirAudio(en - 500);
       if (v === 1) await foto('comanda');
       await servir();
     }
@@ -205,6 +211,7 @@ try {
       await esperar(1500);
       const campanas = oido?.entre(en) ?? [];
       suena.push(campanas.length === 1 ? campanas[0].t - en : null);
+      await decirAudio(en);
       await servir();
     }
     comprobar('dice «Sin conexión. Reintentando…» en un minuto o menos', enMenosDe(letrero, 60_000), lista(letrero));
@@ -269,6 +276,8 @@ try {
 } finally {
   writeFileSync(join(SALIDA, 'mesero.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', roto: ROTO, resultados, sinProbar, pasos }, null, 1)));
   await oido?.parar(join(SALIDA, 'bocina.wav')).catch?.(() => undefined);
+  if (audio) writeFileSync(join(SALIDA, 'audio-chrome.json'), JSON.stringify({ sucesos: audio.sucesos, sonidos: oido?.sonidos ?? [] }, null, 1));
+  audio?.cerrar();
   await telefono?.cerrar().catch(() => undefined);
   await apagar();
 }
