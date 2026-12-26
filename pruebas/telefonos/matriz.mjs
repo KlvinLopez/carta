@@ -30,6 +30,11 @@ export const TRABAJOS = {
   'ios-unirme-18': { que: 'el toque en «Unirme a la mesa», veinte veces, en iOS 18', aparte: '1', guion: 'unirme', ...IOS_18 },
   'ios-unirme-ajena': { que: 'control: veinte toques en una página que no es de Carta', aparte: '1', guion: 'unirme', pasos: 'pagina', ...IOS_26 },
   'ios-unirme-ajena-18': { que: 'control: veinte toques en una página que no es de Carta, en iOS 18', aparte: '1', guion: 'unirme', pasos: 'pagina', ...IOS_18 },
+  // Si el corte a los 6 s del servidor de prueba es lo que deja un «Sin conexión»: con él y con 400 s.
+  'ios-corte': { que: 'el toque cuando el servidor está por cerrar la conexión', aparte: '1', guion: 'unirme', pasos: 'corte', ...IOS_26 },
+  'ios-corte-18': { que: 'el toque cuando el servidor está por cerrar la conexión, en iOS 18', aparte: '1', guion: 'unirme', pasos: 'corte', ...IOS_18 },
+  'ios-corte-largo': { que: 'lo mismo, sin cortar la conexión en 400 s', aparte: '1', guion: 'unirme', pasos: 'corte,largo', ...IOS_26 },
+  'ios-corte-largo-18': { que: 'lo mismo, sin cortar la conexión en 400 s, en iOS 18', aparte: '1', guion: 'unirme', pasos: 'corte,largo', ...IOS_18 },
   'ios-personal': { que: 'el ícono del personal y «Usar este teléfono»', guion: 'iphone-personal', ...IOS_26 },
   'ios-mesa': { que: 'una mesa, y el mesero en un navegador', corta: '1', guion: 'mesa', ...IOS_26 },
   'ios-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', roto: '1', cae: 'en 1 segundo o menos', ...IOS_26 },

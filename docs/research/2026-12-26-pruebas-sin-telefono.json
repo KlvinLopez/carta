@@ -337,6 +337,28 @@
   "comprobaciones": []
  },
  {
+  "id": "ios-nota",
+  "que": "iPhone · la nota",
+  "aparte": false,
+  "corta": true,
+  "sha": "3bd24d73",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586632",
+  "minutos": 17.5,
+  "guion_s": 546,
+  "comprobaciones": [
+   {
+    "nombre": "cerrando antes el teclado (control), la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "sin cerrar el teclado, la nota llega",
+    "bien": true,
+    "detalle": "4 de 4"
+   }
+  ]
+ },
+ {
   "id": "ios-nota-arreglada",
   "que": "iPhone · la nota, con el arreglo de T-4.97",
   "aparte": true,
@@ -740,6 +762,28 @@
   ]
  },
  {
+  "id": "ios-nota-18",
+  "que": "iPhone · la nota, en iOS 18",
+  "aparte": false,
+  "corta": false,
+  "sha": "3bd24d73",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586560",
+  "minutos": 13.8,
+  "guion_s": 431,
+  "comprobaciones": [
+   {
+    "nombre": "cerrando antes el teclado (control), la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "sin cerrar el teclado, la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
   "id": "ios-hoja",
   "que": "iPhone · deslizar una hoja abierta",
   "aparte": false,
@@ -1042,6 +1086,163 @@
     "nombre": "con una hoja abierta se puede ampliar con dos dedos",
     "bien": true,
     "detalle": "de 1 a 2.58"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja",
+  "que": "iPhone · deslizar una hoja abierta",
+  "aparte": false,
+  "corta": true,
+  "sha": "3bd24d73",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586536",
+  "minutos": 28.4,
+  "guion_s": 1302,
+  "comprobaciones": [
+   {
+    "nombre": "al unirse con el QR, cuenta el primer toque",
+    "bien": true,
+    "detalle": "1 toque"
+   },
+   {
+    "nombre": "el asa: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el espacio de abajo de la hoja: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, en su principio y con el dedo hacia abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, con el teclado abierto: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "tras escribir una nota y cerrar la hoja, el menú sigue donde estaba",
+    "bien": true,
+    "detalle": "5 de 5 (quedó en 300, 300, 300, 300, 300 y estaba en 300)"
+   },
+   {
+    "nombre": "al cerrar la hoja con el teclado todavía abierto, el menú sigue donde estaba",
+    "bien": true,
+    "detalle": "5 de 5 (quedó en 300, 300, 300, 300, 300 y estaba en 300)"
+   },
+   {
+    "nombre": "cerrar «Filtros» sin cambiar nada deja el menú donde estaba",
+    "bien": true,
+    "detalle": "3 de 3 (120 → 120, 120 → 120, 120 → 120)"
+   },
+   {
+    "nombre": "al volver de un platillo, el menú sigue donde estaba",
+    "bien": true,
+    "detalle": "3 de 3 (900 → 900, 900 → 900, 900 → 900)"
+   },
+   {
+    "nombre": "la cuenta, su lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "una hoja sin nada que desplazar: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "al cerrar una hoja, la página sigue donde estaba",
+    "bien": true,
+    "detalle": "75 de 75"
+   },
+   {
+    "nombre": "con el teclado abierto, el aviso de las letras que sobran se ve al escribir",
+    "bien": true,
+    "detalle": "«Máximo 140 letras: sobran 27.» con 167 letras, de 405 a 453; lo que tapa empieza en 466"
+   },
+   {
+    "nombre": "con una hoja abierta se puede ampliar con dos dedos",
+    "bien": true,
+    "detalle": "de 1 a 3.07"
    }
   ]
  },
@@ -2740,6 +2941,163 @@
   ]
  },
  {
+  "id": "ios-hoja-18",
+  "que": "iPhone · deslizar una hoja abierta, en iOS 18",
+  "aparte": false,
+  "corta": false,
+  "sha": "3bd24d73",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586484",
+  "minutos": 30.6,
+  "guion_s": 1269,
+  "comprobaciones": [
+   {
+    "nombre": "al unirse con el QR, cuenta el primer toque",
+    "bien": true,
+    "detalle": "1 toque"
+   },
+   {
+    "nombre": "el asa: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el espacio de abajo de la hoja: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, en su principio y con el dedo hacia abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, con el teclado abierto: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "tras escribir una nota y cerrar la hoja, el menú sigue donde estaba",
+    "bien": true,
+    "detalle": "5 de 5 (quedó en 300, 300, 300, 300, 300 y estaba en 300)"
+   },
+   {
+    "nombre": "al cerrar la hoja con el teclado todavía abierto, el menú sigue donde estaba",
+    "bien": true,
+    "detalle": "5 de 5 (quedó en 300, 300, 300, 300, 300 y estaba en 300)"
+   },
+   {
+    "nombre": "cerrar «Filtros» sin cambiar nada deja el menú donde estaba",
+    "bien": true,
+    "detalle": "3 de 3 (120 → 120, 120 → 120, 120 → 120)"
+   },
+   {
+    "nombre": "al volver de un platillo, el menú sigue donde estaba",
+    "bien": true,
+    "detalle": "3 de 3 (900 → 900, 900 → 900, 900 → 900)"
+   },
+   {
+    "nombre": "la cuenta, su lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "una hoja sin nada que desplazar: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "al cerrar una hoja, la página sigue donde estaba",
+    "bien": true,
+    "detalle": "75 de 75"
+   },
+   {
+    "nombre": "con el teclado abierto, el aviso de las letras que sobran se ve al escribir",
+    "bien": true,
+    "detalle": "«Máximo 140 letras: sobran 27.» con 167 letras, de 434 a 482; lo que tapa empieza en 494"
+   },
+   {
+    "nombre": "con una hoja abierta se puede ampliar con dos dedos",
+    "bien": true,
+    "detalle": "de 1 a 2.43"
+   }
+  ]
+ },
+ {
   "id": "ios-hoja-suelta",
   "que": "iPhone · control: deslizar una hoja, con el fondo suelto",
   "cae": "el fondo suelto · el encabezado: lo de atrás no se mueve",
@@ -2936,6 +3294,28 @@
     "nombre": "cada `click` que llega a la página saca su petición",
     "bien": false,
     "detalle": "19 de 20"
+   }
+  ]
+ },
+ {
+  "id": "ios-unirme-ajena-18",
+  "que": "iPhone · control: veinte toques en una página que no es de Carta, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "1f2578fc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52023667276/job/160853928142",
+  "minutos": 10.2,
+  "guion_s": 215,
+  "comprobaciones": [
+   {
+    "nombre": "al unirse a los 3 s de pedida la página, cuenta el primer toque",
+    "bien": true,
+    "detalle": "10 de 10"
+   },
+   {
+    "nombre": "al unirse a los 10 s de pedida la página, cuenta el primer toque",
+    "bien": true,
+    "detalle": "10 de 10"
    }
   ]
  },
@@ -5776,6 +6156,518 @@
     "grabada": 1030,
     "veces": 1,
     "sinHora": false
+   }
+  ]
+ },
+ {
+  "id": "android-campana-1",
+  "que": "Android · cada comanda se ve y suena, emulador 1 de 8",
+  "aparte": true,
+  "corta": false,
+  "sha": "1f2578fc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52023667276/job/160853661047",
+  "minutos": 4.3,
+  "guion_s": 67,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "sin comandas, silencio (el oído no inventa)",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.11 s · 0.10 s · 0.11 s · 0.06 s · 0.10 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.11 s · 0.10 s · 0.11 s · 0.06 s · 0.10 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.15 s"
+   }
+  ],
+  "campanas": [
+   {
+    "pedida": 111,
+    "grabada": 543,
+    "veces": 1
+   },
+   {
+    "pedida": 96,
+    "grabada": 579,
+    "veces": 1
+   },
+   {
+    "pedida": 114,
+    "grabada": 611,
+    "veces": 1
+   },
+   {
+    "pedida": 64,
+    "grabada": 565,
+    "veces": 1
+   },
+   {
+    "pedida": 98,
+    "grabada": 561,
+    "veces": 1
+   }
+  ]
+ },
+ {
+  "id": "android-campana-2",
+  "que": "Android · cada comanda se ve y suena, emulador 2 de 8",
+  "aparte": true,
+  "corta": false,
+  "sha": "1f2578fc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52023667276/job/160853661165",
+  "minutos": 3.6,
+  "guion_s": 63,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "sin comandas, silencio (el oído no inventa)",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.35 s · 0.19 s · 0.08 s · 0.10 s · 0.43 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.35 s · 0.19 s · 0.08 s · 0.10 s · 0.44 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.68 s"
+   }
+  ],
+  "campanas": [
+   {
+    "pedida": 349,
+    "grabada": 819,
+    "veces": 1
+   },
+   {
+    "pedida": 188,
+    "grabada": 640,
+    "veces": 1
+   },
+   {
+    "pedida": 79,
+    "grabada": 593,
+    "veces": 1
+   },
+   {
+    "pedida": 100,
+    "grabada": 625,
+    "veces": 1
+   },
+   {
+    "pedida": 436,
+    "grabada": 920,
+    "veces": 1
+   }
+  ]
+ },
+ {
+  "id": "android-campana-3",
+  "que": "Android · cada comanda se ve y suena, emulador 3 de 8",
+  "aparte": true,
+  "corta": false,
+  "sha": "1f2578fc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52023667276/job/160853661016",
+  "minutos": 3.4,
+  "guion_s": 62,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "sin comandas, silencio (el oído no inventa)",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.39 s · 0.06 s · 0.09 s · 0.10 s · 0.13 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.39 s · 0.06 s · 0.09 s · 0.10 s · 0.13 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.66 s"
+   }
+  ],
+  "campanas": [
+   {
+    "pedida": 390,
+    "grabada": 828,
+    "veces": 1
+   },
+   {
+    "pedida": 58,
+    "grabada": 509,
+    "veces": 1
+   },
+   {
+    "pedida": 86,
+    "grabada": 533,
+    "veces": 1
+   },
+   {
+    "pedida": 98,
+    "grabada": 526,
+    "veces": 1
+   },
+   {
+    "pedida": 131,
+    "grabada": 570,
+    "veces": 1
+   }
+  ]
+ },
+ {
+  "id": "android-campana-4",
+  "que": "Android · cada comanda se ve y suena, emulador 4 de 8",
+  "aparte": true,
+  "corta": false,
+  "sha": "1f2578fc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52023667276/job/160853661420",
+  "minutos": 3.8,
+  "guion_s": 66,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "sin comandas, silencio (el oído no inventa)",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.74 s · 0.52 s · 0.09 s · 0.26 s · 0.04 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.74 s · 0.52 s · 0.09 s · 0.26 s · 0.04 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.50 s"
+   }
+  ],
+  "campanas": [
+   {
+    "pedida": 743,
+    "grabada": 1220,
+    "veces": 1
+   },
+   {
+    "pedida": 523,
+    "grabada": 925,
+    "veces": 1
+   },
+   {
+    "pedida": 92,
+    "grabada": 568,
+    "veces": 1
+   },
+   {
+    "pedida": 256,
+    "grabada": 686,
+    "veces": 1
+   },
+   {
+    "pedida": 44,
+    "grabada": 455,
+    "veces": 1
+   }
+  ]
+ },
+ {
+  "id": "android-campana-5",
+  "que": "Android · cada comanda se ve y suena, emulador 5 de 8",
+  "aparte": true,
+  "corta": false,
+  "sha": "1f2578fc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52023667276/job/160853661116",
+  "minutos": 4.1,
+  "guion_s": 70,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "sin comandas, silencio (el oído no inventa)",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.41 s · 0.08 s · 0.45 s · 0.07 s · 0.38 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.41 s · 0.08 s · 0.45 s · 0.08 s · 0.38 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.37 s"
+   }
+  ],
+  "campanas": [
+   {
+    "pedida": 413,
+    "grabada": 867,
+    "veces": 1
+   },
+   {
+    "pedida": 80,
+    "grabada": 505,
+    "veces": 1
+   },
+   {
+    "pedida": 449,
+    "grabada": 892,
+    "veces": 1
+   },
+   {
+    "pedida": 78,
+    "grabada": 563,
+    "veces": 1
+   },
+   {
+    "pedida": 380,
+    "grabada": 804,
+    "veces": 1
+   }
+  ]
+ },
+ {
+  "id": "android-campana-6",
+  "que": "Android · cada comanda se ve y suena, emulador 6 de 8",
+  "aparte": true,
+  "corta": false,
+  "sha": "1f2578fc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52023667276/job/160853661114",
+  "minutos": 4.3,
+  "guion_s": 76,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "sin comandas, silencio (el oído no inventa)",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.28 s · 0.26 s · 0.10 s · 0.12 s · 0.45 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.28 s · 0.26 s · 0.11 s · 0.12 s · 0.45 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "2.54 s"
+   }
+  ],
+  "campanas": [
+   {
+    "pedida": 278,
+    "grabada": 703,
+    "veces": 1
+   },
+   {
+    "pedida": 262,
+    "grabada": 758,
+    "veces": 1
+   },
+   {
+    "pedida": 107,
+    "grabada": 567,
+    "veces": 1
+   },
+   {
+    "pedida": 118,
+    "grabada": 595,
+    "veces": 1
+   },
+   {
+    "pedida": 447,
+    "grabada": 903,
+    "veces": 1
+   }
+  ]
+ },
+ {
+  "id": "android-campana-7",
+  "que": "Android · cada comanda se ve y suena, emulador 7 de 8",
+  "aparte": true,
+  "corta": false,
+  "sha": "1f2578fc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52023667276/job/160853661048",
+  "minutos": 4.6,
+  "guion_s": 74,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "sin comandas, silencio (el oído no inventa)",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.66 s · 0.10 s · 0.50 s · 0.08 s · 0.47 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.66 s · 0.10 s · 0.50 s · 0.08 s · 0.46 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.08 s"
+   }
+  ],
+  "campanas": [
+   {
+    "pedida": 655,
+    "grabada": 1164,
+    "veces": 1
+   },
+   {
+    "pedida": 98,
+    "grabada": 541,
+    "veces": 1
+   },
+   {
+    "pedida": 501,
+    "grabada": 956,
+    "veces": 1
+   },
+   {
+    "pedida": 78,
+    "grabada": 520,
+    "veces": 1
+   },
+   {
+    "pedida": 463,
+    "grabada": 972,
+    "veces": 1
+   }
+  ]
+ },
+ {
+  "id": "android-campana-8",
+  "que": "Android · cada comanda se ve y suena, emulador 8 de 8",
+  "aparte": true,
+  "corta": false,
+  "sha": "1f2578fc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52023667276/job/160853661117",
+  "minutos": 4.4,
+  "guion_s": 74,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "sin comandas, silencio (el oído no inventa)",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.26 s · 0.07 s · 0.07 s · 0.07 s · 0.54 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.26 s · 0.07 s · 0.07 s · 0.07 s · 0.54 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "2.41 s"
+   }
+  ],
+  "campanas": [
+   {
+    "pedida": 260,
+    "grabada": 719,
+    "veces": 1
+   },
+   {
+    "pedida": 67,
+    "grabada": 515,
+    "veces": 1
+   },
+   {
+    "pedida": 68,
+    "grabada": 555,
+    "veces": 1
+   },
+   {
+    "pedida": 67,
+    "grabada": 590,
+    "veces": 1
+   },
+   {
+    "pedida": 538,
+    "grabada": 1012,
+    "veces": 1
    }
   ]
  },

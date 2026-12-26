@@ -57,6 +57,8 @@ let telefono;
 const resultados = [];
 const tropiezos = [];
 let toques;
+/** Lo que le llegó a la página en cada «Pedir otra vez»: una vez, el toque no hizo nada y la ronda siguiente no empezó. */
+const alPedirOtraVez = [];
 const vaivenes = [];
 let aparte = null;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
@@ -68,7 +70,7 @@ const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 const pedirOtraVez = async () => {
   await telefono.mirar(() => void [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Pedir otra vez')?.scrollIntoView({ block: 'center' }));
   await esperar(600);
-  await telefono.tocar({ boton: 'Pedir otra vez' });
+  alPedirOtraVez.push(await tocarUnirme(telefono, { boton: 'Pedir otra vez' }));
 };
 
 try {
@@ -250,7 +252,7 @@ try {
   if (telefono?.fuente) writeFileSync(join(SALIDA, 'fallo.xml'), comun.limpio(await telefono.fuente().catch(() => '')));
   decir(error.stack);
 } finally {
-  writeFileSync(join(SALIDA, 'nota.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', producto: PRODUCTO, resultados, vaivenes, tropiezos, toques, soloLectura: aparte, pasos }, null, 1)));
+  writeFileSync(join(SALIDA, 'nota.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', producto: PRODUCTO, resultados, vaivenes, tropiezos, toques, alPedirOtraVez, soloLectura: aparte, pasos }, null, 1)));
   await telefono?.cerrar().catch(() => undefined);
   await apagar();
 }
@@ -260,4 +262,4 @@ const cuenta = (lista) => `${lista.filter((r) => r.llego).length} de ${lista.len
 if (vueltas) decir(`\nCerrando antes el teclado (control): llegan ${cuenta(de(true))}.\nSin cerrarlo: llegan ${cuenta(de(false))}.`);
 const valen = vaivenes.filter((v) => v.sirve);
 if (VAIVENES) decir(`Escrita, borrada y vuelta a escribir en un viaje: llega ${valen.filter((v) => v.llego).length} de ${valen.length} (${VAIVENES - valen.length} no contaron).`);
-process.exit(!(toques?.length > 1) && resultados.length === vueltas * 2 && resultados.every((r) => r.llego) && (!VAIVENES || (valen.length > 0 && valen.every((v) => v.llego))) ? 0 : 1);
+process.exit(!(toques?.length > 1) && !alPedirOtraVez.some((t) => t.length > 1) && resultados.length === vueltas * 2 && resultados.every((r) => r.llego) && (!VAIVENES || (valen.length > 0 && valen.every((v) => v.llego))) ? 0 : 1);

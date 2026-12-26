@@ -135,6 +135,7 @@ export async function tocarUnirme(telefono, { boton = 'Unirme a la mesa', antes 
 function anotarToques(etiqueta) {
   window.__toques?.quitar();
   const desde = performance.now();
+  const instalado = Date.now();
   const boton = () => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === etiqueta);
   const caja = () => {
     const r = boton()?.getBoundingClientRect();
@@ -154,7 +155,7 @@ function anotarToques(etiqueta) {
   window.__toques = {
     sucesos,
     quitar: () => tipos.forEach((t) => document.removeEventListener(t, oir, como)),
-    ver: () => ({ botonAlEmpezar: antes, botonAhora: caja(), sucesos }),
+    ver: () => ({ instalado, botonAlEmpezar: antes, botonAhora: caja(), sucesos }),
   };
 }
 
