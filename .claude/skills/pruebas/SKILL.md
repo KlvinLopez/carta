@@ -551,3 +551,13 @@ async with async_session() as s:
 - **Lo que la ruta le pasa al servicio se prueba por la ruta**, con un valor que no sea el de fábrica (la zona `Pacific/Kiritimati`): las pruebas del servicio no ven que la ruta mande otra cosa.
 - **La CI corre en UTC:** un formateo de fecha que dependa de la zona del teléfono se prueba con `vi.stubEnv('TZ', 'America/Mexico_City')`, comprobando dentro de la prueba que la zona sí cambió.
 - **Lo que se deduce de un `estado` que otro proceso reescribe** (el paso previo a un rollback) se lee mejor de la marca que se queda (`pago_validado_en`), y se prueba corriendo el `.sql` de verdad.
+
+## Lo que se repite solo en una pantalla (T-4.96)
+
+- **`ocultar` de `personal/utilesPrueba.tsx` sólo cambia `document.hidden`; `iniciarSondeo` mira `visibilityState`.** Para «nada con la página oculta», la prueba cambia las dos (como `ocultar` en `admin/pedidos/aviso-se-quita.test.tsx`).
+- **Un `avanzar` largo no repinta entre temporizadores:** lo que se apaga al repintar sigue corriendo dentro del salto. Lo que repite comprueba él mismo, por `ref`, si aún hay qué repetir; no depende de que React ya haya limpiado el efecto.
+- **El panel simulado pasa por HTTP** (`servicioPedidosSimulado.ts`): lo que viaja en una cabecera (`Retry-After`) sólo llega si el simulado la pone. La misma prueba va en la app del personal y en el panel.
+- **Cada «se quita solo» lleva su control:** con el servidor todavía caído sigue, y en 10 minutos salen las lecturas del retroceso (22 con `Math.random` en 0.5), ni una más.
+- **Con `shouldAdvanceTime`, «todavía no» no se comprueba a 200 ms del temporizador:** el reloj de verdad también corre. Deja 500 ms o más de margen.
+- **Las tres apps cortan una lectura a los 15 s** (`crearPeticion` en el comensal y el personal, `conPlazo` en el panel), **pero sólo el panel simulado pasa por ese corte:** una respuesta retenida más que eso ahí se vuelve un fallo; los simulados del personal y de la cuenta se quedan esperando.
+- **Una guarda de «llegó tarde» sólo se ve si la lectura nueva falla:** cuando contesta, la repetición se apaga y aborta la señal de la vieja, que ya no pinta por eso.
