@@ -133,6 +133,8 @@ Cambia el alias. **Body:** `{ "alias": "Sofía" }` (1–24 caracteres) · 422 `A
 #### `GET /p/menu`
 Menú completo del restaurante de la mesa. Sin parámetros: el restaurante se deriva del token.
 
+**Vigente** (T-2.2): la ruta es `GET /p/menu/{slug}`, pública y sin cookie; el ejemplo de abajo es el de antes. Desde T-4.110 (AC-48.10) `restaurante` lleva además `direccion` y `telefono`, opcionales: `null` o ausentes si el dueño no los escribió.
+
 ```json
 {
   "categorias": [

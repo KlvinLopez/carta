@@ -44,7 +44,8 @@ PROHIBIDOS = {
         "creado_en",
         "actualizado_en",
     },
-    "RestaurantePublico": {"id", "plan", "horarios", "email", "telefono", "activo"},
+    # El teléfono y el domicilio son públicos desde T-4.110 (AC-48.10, B48): salen al pie del menú.
+    "RestaurantePublico": {"id", "plan", "horarios", "email", "activo"},
     "RestauranteDeSesion": {"plan", "horarios", "email", "telefono", "activo"},
     "MiembroRespuesta": {"usuario_id", "sesion_id", "unido_en"},
     "SesionEstado": {"restaurante_id", "mesa_id", "codigo_publico"},
