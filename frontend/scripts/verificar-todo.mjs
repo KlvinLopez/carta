@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Los nueve `verificar-*`, cinco a la vez: los trabajos «Guiones de Chromium» y «Guiones de WebKit» de la CI, y vale igual en
- * local.
+ * Los nueve `verificar-*`, cinco a la vez (tres en WebKit): los trabajos «Guiones de Chromium» y «Guiones de WebKit» de
+ * la CI, y vale igual en local.
  *
  *   node frontend/scripts/verificar-todo.mjs               # con lo que pide `comun.mjs` (playwright, psql, base local, build)
  *   MOTOR=webkit node frontend/scripts/verificar-todo.mjs  # los que WebKit puede correr; los demás salen como saltados
@@ -36,7 +36,9 @@ const GUIONES = TODOS.filter((nombre) => !(WEBKIT && nombre in SOLO_CHROMIUM));
 const PLAZO_MS = 10 * 60_000;
 // Cada guion levanta de una a cinco API sobre el mismo PostgreSQL, que admite 100 conexiones, y los nueve a la vez casi las
 // gastan. Así la corrida dura lo mismo: lo que el más lento. Cuántas usa: `select count(*) from pg_stat_activity`.
-const A_LA_VEZ = 5;
+// En WebKit, tres: con cinco, en las máquinas lentas de la CI salían en rojo pasos que esperan a que la página pinte (un
+// botón «quieto», un texto que enseña el CSS). Lectura, no probada: le faltaba máquina. No tarda más: manda `verificar-eventos`.
+const A_LA_VEZ = WEBKIT ? 3 : 5;
 
 const CON_FORMA_DE_CREDENCIAL = [
   ['una llave en una dirección', /llave#[A-Za-z0-9_-]{8,}/],

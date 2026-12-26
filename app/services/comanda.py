@@ -103,6 +103,7 @@ from app.services import aparatos, avisos, ciclo, entrada, menu, personal, sin_m
 from app.services import permisos as permisos_rol
 from app.services import sesion as servicio_sesion
 from app.services.analitica import zona_de
+from app.services.listas_fijas import en_fijos, no_en_fijos
 
 _SLUG = re.compile(PATRON_SLUG)
 log = logging.getLogger("carta.comanda")
@@ -566,13 +567,7 @@ def orden_para_el_personal(estado: str | None) -> str | None:
 # `docs/plan/perf/2026-12-19-carga-local.md`, que escribe su generador). Cada sentencia se arma **una vez**,
 # con sus parámetros (`bindparam`): el texto del SQL no cambia entre lecturas y la sentencia
 # preparada se reutiliza (la planeación pesaba más que la ejecución). Las listas de ids viajan
-# como un arreglo (`= ANY(:ids)`) y las de estados fijos como literales, para que el plan genérico
-# siga pudiendo usar los índices parciales (`uq_sesion_viva_por_mesa`, `idx_comanda_abierta`).
-
-
-def _en(columna: Any, valores: Sequence[Any]) -> Any:
-    """`columna IN ('a', 'b')` con los valores escritos en el SQL (constantes del código)."""
-    return columna.in_(bindparam(None, list(valores), expanding=True, literal_execute=True))
+# como un arreglo (`= ANY(:ids)`) y las de estados fijos, escritas en el SQL (`listas_fijas.py`).
 
 
 def _en_lista(columna: Any, nombre: str) -> Any:
@@ -630,7 +625,7 @@ _SQL_MESAS = (
     .select_from(Mesa)
     .outerjoin(
         SesionGrupal,
-        and_(SesionGrupal.mesa_id == Mesa.id, _en(SesionGrupal.estado, ESTADOS_VIVOS)),
+        and_(SesionGrupal.mesa_id == Mesa.id, en_fijos(SesionGrupal.estado, ESTADOS_VIVOS)),
     )
     .outerjoin(_ULTIMA_COMANDA, true())
     .outerjoin(_MARCO, _MARCO.id == Mesa.marcada_por_personal_id)
@@ -692,7 +687,7 @@ _SQL_LLAVES = select(
 ).where(
     LlaveMesa.restaurante_id == bindparam("rid"),
     _en_lista(LlaveMesa.mesa_id, "mesas"),
-    LlaveMesa.dada_por != "comensal",
+    no_en_fijos(LlaveMesa.dada_por, ("comensal",)),
     LlaveMesa.sustituida_en.is_(None),
     LlaveMesa.vence_en > func.clock_timestamp(),
 )
@@ -1406,7 +1401,7 @@ _SQL_COMANDAS = (
 # (T-4.78). Las de una mesa ya cerrada siguen en la base y no viajan.
 _SQL_PENDIENTES = _SQL_COMANDAS.where(
     Comanda.restaurante_id == bindparam("rid"),
-    _en(Comanda.estado, ESTADOS_PENDIENTES),
+    en_fijos(Comanda.estado, ESTADOS_PENDIENTES),
     _en_lista(Comanda.sesion_id, "sesiones"),
 )
 _SQL_COMANDAS_POR_ID = _SQL_COMANDAS.where(_en_lista(Comanda.id, "comandas"))
@@ -1541,8 +1536,8 @@ async def _telefonos_en_la_mesa(sesion: AsyncSession, sesion_ids: set[UUID]) -> 
         .join(SesionGrupal, SesionGrupal.id == MiembroSesion.sesion_id)
         .where(
             MiembroSesion.sesion_id.in_(sesion_ids),
-            SesionGrupal.estado.in_(ESTADOS_VIVOS),
-            MiembroSesion.estado.not_in(ESTADOS_SIN_LUGAR),
+            en_fijos(SesionGrupal.estado, ESTADOS_VIVOS),
+            no_en_fijos(MiembroSesion.estado, ESTADOS_SIN_LUGAR),
         )
         .group_by(MiembroSesion.sesion_id)
     )
@@ -1550,7 +1545,7 @@ async def _telefonos_en_la_mesa(sesion: AsyncSession, sesion_ids: set[UUID]) -> 
     vivas = (
         await sesion.scalars(
             select(SesionGrupal.id).where(
-                SesionGrupal.id.in_(sesion_ids), SesionGrupal.estado.in_(ESTADOS_VIVOS)
+                SesionGrupal.id.in_(sesion_ids), en_fijos(SesionGrupal.estado, ESTADOS_VIVOS)
             )
         )
     ).all()
@@ -1597,12 +1592,15 @@ async def comandas_pendientes(
         ).all()
         comandas = sorted(recientes, key=lambda c: (c.creada_en, str(c.id)))
     else:
-        pedidos = ESTADOS_PENDIENTES if estado is None else (EstadoComanda(estado),)
-        consulta = consulta.where(Comanda.estado.in_(pedidos))
+        consulta = consulta.where(
+            en_fijos(Comanda.estado, ESTADOS_PENDIENTES)
+            if estado is None
+            else Comanda.estado.in_((EstadoComanda(estado),))  # llega en la petición: un parámetro
+        )
         if estado != EstadoComanda.cancelada.value:
             consulta = consulta.join(SesionGrupal, SesionGrupal.id == Comanda.sesion_id).where(
                 SesionGrupal.restaurante_id == restaurante_id,
-                _en(SesionGrupal.estado, ESTADOS_VIVOS),
+                en_fijos(SesionGrupal.estado, ESTADOS_VIVOS),
             )
         comandas = list(
             (await sesion.scalars(consulta.order_by(Comanda.creada_en, Comanda.id))).all()
