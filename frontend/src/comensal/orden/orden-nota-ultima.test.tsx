@@ -398,17 +398,19 @@ describe('lo escrito mientras se guardan las notas también se guarda (AC-10.6)'
   });
 
   // @ac AC-10.6
-  it('una nota que ya no cabe, escrita durante el guardado, lleva a corregirla sin decir que algo falló', async () => {
-    const m = await conPlatillos();
+  it('una nota que ya no cabe, escrita durante el guardado, no se manda: lleva a corregirla sin decir que algo falló', async () => {
+    const m = await conPlatillos([PLATILLO_A, PLATILLO_B]);
     const abiertas = puertas(m);
-    escribir(campo(m.hoja), 'sin cebolla');
+    escribir(campos(m.hoja)[0]!, 'sin cebolla');
     tocarConfirmar(m.hoja);
     await waitFor(() => expect(abiertas).toHaveLength(1));
-    escribir(campo(m.hoja), 'y'.repeat(141));
+    escribir(campos(m.hoja)[1]!, 'y'.repeat(141));
     await abiertas[0]!.ok();
     await avanzar(500);
+    expect(abiertas).toHaveLength(1);
     expect(de(m, 'confirmar')).toHaveLength(0);
     expect(screen.queryByText(GENERICO)).toBeNull();
+    expect(campos(m.hoja)[1]).toHaveValue('y'.repeat(141));
   });
 
   // @ac AC-10.6
