@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { useEffect, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HojaInferior } from './HojaInferior';
 
@@ -226,5 +226,145 @@ describe('HojaInferior', () => {
     await userEvent.tab();
     expect(screen.getByRole('button', { name: 'Cerrar' })).toHaveFocus();
     expect(dialogo.contains(document.activeElement)).toBe(true);
+  });
+});
+
+describe('al cerrar, la página vuelve a donde estaba (iOS la mueve para enseñar el campo)', () => {
+  let y = 0;
+  const scrollTo = vi.fn<(opciones: ScrollToOptions) => void>();
+
+  beforeEach(() => {
+    y = 300;
+    scrollTo.mockReset().mockImplementation((opciones) => {
+      y = opciones.top!;
+    });
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => y);
+    vi.spyOn(window, 'scrollTo').mockImplementation(scrollTo as unknown as typeof window.scrollTo);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.history.replaceState(null, '', '/');
+  });
+
+  /** Varias hojas en una pantalla: el padre dice cuáles están abiertas. */
+  function Hojas({ abiertas, conCampo = true, alCerrar }: { abiertas: boolean[]; conCampo?: boolean; alCerrar?: () => void }) {
+    const algunaAbierta = abiertas.some(Boolean);
+    // Como `DetalleMesa`: lo que la pantalla mueve a propósito al cerrarse la hoja corre en un efecto del padre.
+    useEffect(() => {
+      if (!algunaAbierta) alCerrar?.();
+    }, [algunaAbierta, alCerrar]);
+    return (
+      <>
+        {abiertas.map((abierta, i) => (
+          <HojaInferior key={i} abierta={abierta} onCerrar={() => undefined} titulo={`Hoja ${i}`}>
+            {conCampo ? <textarea aria-label={`Nota ${i}`} /> : <button type="button">Sin gluten</button>}
+          </HojaInferior>
+        ))}
+      </>
+    );
+  }
+  const escribirEn = (i: number) => screen.getByRole('textbox', { name: `Nota ${i}` }).focus();
+
+  // @ac AC-42.6
+  it('si se movió, la regresa sin animación al soltar la hoja, y el foco vuelve después sin moverla', async () => {
+    render(<Disparador hijos={<textarea aria-label="Nota 0" />} />);
+    const abrir = screen.getByRole('button', { name: 'Abrir' });
+    await userEvent.click(abrir);
+    escribirEn(0);
+    y = 522;
+    const alMover: unknown[] = [];
+    scrollTo.mockImplementationOnce((opciones) => {
+      alMover.push(document.documentElement.style.overflow, document.activeElement === abrir);
+      y = opciones.top!;
+    });
+    const enfocar = vi.spyOn(abrir, 'focus');
+    await userEvent.keyboard('{Escape}');
+    expect(scrollTo.mock.calls).toEqual([[{ top: 300, behavior: 'instant' }]]);
+    expect(alMover).toEqual(['', false]); // la página ya suelta y el foco todavía sin devolver
+    expect(enfocar).toHaveBeenCalledWith({ preventScroll: true });
+    expect(abrir).toHaveFocus();
+  });
+
+  // @ac AC-42.6
+  it('si no se movió, no se toca', () => {
+    const { rerender } = render(<Hojas abiertas={[true]} />);
+    escribirEn(0);
+    rerender(<Hojas abiertas={[false]} />);
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  // @ac AC-42.6
+  it('sin un campo de por medio no se toca: la lista que se acorta al filtrar la mueve a propósito', () => {
+    const { rerender } = render(<Hojas abiertas={[true]} conCampo={false} />);
+    screen.getByRole('button', { name: 'Sin gluten' }).focus();
+    y = 120;
+    rerender(<Hojas abiertas={[false]} conCampo={false} />);
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  // @ac AC-42.6
+  it('con un cambio de pantalla en el mismo cierre no se toca: la posición era de la otra', () => {
+    const { rerender } = render(<Hojas abiertas={[true]} />);
+    escribirEn(0);
+    y = 522;
+    window.history.pushState(null, '', '/otra-pantalla');
+    rerender(<Hojas abiertas={[false]} />);
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  // @ac AC-42.6
+  it('al cambiar una hoja por otra en el mismo pintado manda la primera posición', () => {
+    const { rerender } = render(<Hojas abiertas={[true, false]} />);
+    escribirEn(0);
+    y = 522;
+    rerender(<Hojas abiertas={[false, true]} />);
+    expect(y).toBe(300);
+    escribirEn(1);
+    y = 480;
+    rerender(<Hojas abiertas={[false, false]} />);
+    expect(y).toBe(300);
+  });
+
+  // @ac AC-42.6
+  it.each([
+    { orden: 'la de encima primero', cierres: [1, 0] },
+    { orden: 'la de abajo primero', cierres: [0, 1] },
+  ])('con dos a la vez se regresa sólo al soltar la última ($orden)', ({ cierres }) => {
+    const abiertas = [true, false];
+    const { rerender } = render(<Hojas abiertas={[...abiertas]} />);
+    escribirEn(0);
+    y = 522;
+    abiertas[1] = true;
+    rerender(<Hojas abiertas={[...abiertas]} />);
+    abiertas[cierres[0]!] = false;
+    rerender(<Hojas abiertas={[...abiertas]} />);
+    expect(scrollTo).not.toHaveBeenCalled();
+    abiertas[cierres[1]!] = false;
+    rerender(<Hojas abiertas={[...abiertas]} />);
+    expect(scrollTo.mock.calls).toEqual([[{ top: 300, behavior: 'instant' }]]);
+  });
+
+  // @ac AC-42.6
+  it('también cuando el campo nace con el foco (`autoFocus`)', () => {
+    const hoja = (abierta: boolean) => (
+      <HojaInferior abierta={abierta} onCerrar={() => undefined}>
+        <input autoFocus aria-label="Alias" />
+      </HojaInferior>
+    );
+    const { rerender } = render(hoja(true));
+    y = 522;
+    rerender(hoja(false));
+    expect(y).toBe(300);
+  });
+
+  // @ac AC-42.6
+  it('lo que la pantalla mueve a propósito al cerrarse la hoja no se deshace', () => {
+    const alCerrar = () => window.scrollTo({ top: 900, behavior: 'instant' });
+    const { rerender } = render(<Hojas abiertas={[true]} alCerrar={alCerrar} />);
+    escribirEn(0);
+    y = 522;
+    rerender(<Hojas abiertas={[false]} alCerrar={alCerrar} />);
+    expect(scrollTo.mock.calls.map(([o]) => o.top)).toEqual([300, 900]);
+    expect(y).toBe(900);
   });
 });

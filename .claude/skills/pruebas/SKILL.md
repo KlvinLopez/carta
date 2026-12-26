@@ -361,6 +361,24 @@ Dieciséis teléfonos a la vez (cuatro mesas de tres, dos meseros, un capitán y
 - **Quien cambia el nombre accesible o la forma de un control, o la interfaz de algo que un guion falsea, busca en `frontend/scripts/`** (T-4.69): los falsos de `capturas-*.mjs` van en texto y `tsc` no los ve, y `verificar-todo.mjs` sólo corre los `verificar-*`. Corre también los `capturas-*` de lo que tocaste.
 - **En una copia mutada**, `git archive` más el enlace a `node_modules` y `vite build` (nunca `npm run build`), como con los demás guiones. **El guion que muta se detiene si el texto a cambiar no está exactamente una vez**: si sigue, corre el código sin mutar y la corrida no prueba nada (pasó con un patrón escrito de memoria). Y el rojo tiene que ser **de la comprobación que se quiere probar**: si la noche se detiene antes por otra defensa, se quita también ésa en la copia hasta que llegue (un cargo sin dueño impedía limpiar la mesa y tapaba la suma del dinero).
 
+## Teléfonos simulados (T-4.100)
+
+Safari de iOS y Chrome de Android de verdad, en las máquinas de GitHub, contra una copia local con la semilla: `.github/workflows/telefonos.yml` y [`pruebas/telefonos/LEEME.md`](../../../pruebas/telefonos/LEEME.md) (cómo se corre, qué pieza hace qué y las reglas de un guion). Qué ve y qué no: [`docs/research/2026-12-26-pruebas-sin-telefono.md`](../../../docs/research/2026-12-26-pruebas-sin-telefono.md).
+
+**Córrelos cuando cambies algo que depende del teléfono:** un campo dentro de una hoja (el teclado lo tapa), lo que pasa al tocar un botón con el teclado abierto, el sonido, volver de un bloqueo, la cámara, el manifiesto o el ícono, y los avisos. Se lanzan con un push a una rama `agente/telefonos-…`; una línea en el commit elige cuáles: `Teléfonos: ios-nota, android-mesero`.
+
+- **Ni jsdom ni el WebKit de Playwright tienen teclado.** En iOS 26 tapaba las seis cifras y «Entrar a la mesa», y todas las pruebas estaban en verde.
+- **Lo tapado se mide en la pantalla, no se supone** (`teclado.mjs`). En iOS 26, `visualViewport` termina justo donde empieza lo primero que tapa (la cápsula con la dirección), e `innerHeight` no se entera del teclado: una hoja pegada al fondo de `innerHeight` queda debajo.
+- **Un rojo se clasifica antes de creerlo:** primero la captura, después `peticiones.txt` (¿salió la petición?) y `maquina.log`. Una petición que nunca salió es de la máquina.
+- **Un silencio sólo vale si algo conocido sí se oye por el mismo camino:** «no sonó» parecía una falla de Carta, luego de la grabadora, y era el iPhone simulado, que en las Macs de GitHub no saca ningún sonido. El control tiene que pasar por el teléfono (una página que no es de Carta), no sólo por la máquina.
+- **Que un estilo esté puesto no prueba que haga algo.** Las pruebas miraban `body { overflow: hidden }` y pasaban; `overflow-x: clip` en `html` lo anulaba y el fondo se movía con cada hoja abierta. Se desliza un dedo (`Input.dispatchTouchEvent`, no `mouse.wheel`) y se mira si la página se movió.
+- **Lo que algo repone al cerrarse se sigue cuadro por cuadro, no sólo al final** (`vigilarElMenu`, en `hoja.mjs`): el teclado baja medio segundo después y podría moverlo otra vez. En la pantalla, la altura de algo es `getBoundingClientRect().top - visualViewport.offsetTop`; iOS pasa puntos de uno a otro sin que nada se mueva, y uno solo parece un rebote.
+- **Un defecto del teléfono se busca también en Chromium antes de culpar a Safari:** con la misma medida en una página que no es de Carta, la diferencia entre las dos es la causa.
+- **Un resultado de una sola corrida no se cuenta como regla.** «5 de 5» con Chrome sin restricciones fue 3 de 5 en la siguiente. Se dice cuántas y de cuántas corridas.
+- **Un control en rojo sirve si cayó por lo que se rompió**, no porque el guion se atoró antes. `cae`, en `matriz.mjs`, dice qué comprobación tiene que salir en rojo; sin eso, cinco controles habían pasado en verde sin probar nada.
+- **Un guion de Node que le habla directo a uvicorn no reutiliza conexiones** (`http.globalAgent` con `keepAlive: false`, en `entorno.mjs`): uvicorn cierra la que lleva 5 s sin uso, y si Node la toma en ese instante el guion cae con «socket hang up». Medido: 15 de 250 antes, 0 de 250 después. `frontend/scripts/comun.mjs` hace lo mismo desde el PR 246.
+- **Lo publicado lo ve cualquiera:** el registro de Appium copia cada dirección que se abre, con su código. Todo artefacto nuevo pasa por `limpiar.mjs`.
+
 ## Al quitar una ruta de `contrato.py` (trampas de T-3.3)
 
 1. Saca también la ruta de `RUTAS_DE_CONTRATO` en `tests/unit/test_contrato_ciclo.py` (la suite completa lo avisa con tres fallos `test_con_credencial_una_ruta_de_contrato_es_un_404`; el archivo de la tarea no).

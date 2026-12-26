@@ -46,6 +46,7 @@
  *      botón, espacio de abajo) no mueve el menú de atrás; al cerrar, el menú está donde estaba y vuelve a moverse. Toques
  *      de verdad por CDP, así que **sólo en Chromium**; Safari lo mide T-4.100 en un iPhone simulado.
  *      Y a 1280 px con la barra de desplazamiento a la vista, abrir una hoja no mueve la página de lado.
+ *      Y si la ventana se mueve con un campo de la hoja enfocado (iOS lo hace solo), al cerrar vuelve a donde estaba.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request as peticionHttp } from 'node:http';
@@ -65,7 +66,7 @@ const SOLO_F = process.argv.includes('--solo-f');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 111;
+const PASOS = 112;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -352,6 +353,36 @@ async function main() {
         } finally {
           await contexto.close();
         }
+      }
+    }
+
+    // iOS desplaza la ventana para enseñar el campo que se enfoca, aunque la página esté detenida, y no la regresa. Aquí no
+    // hay quien lo haga solo: se mueve por programa, que es lo mismo que le llega a la hoja.
+    {
+      const nombre = 'si la ventana se mueve mientras se escribe en una hoja (como en iOS), al cerrarla el menú vuelve a donde estaba';
+      const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 375, height: 548 }, hasTouch: true, locale: 'es-MX', serviceWorkers: 'block' });
+      try {
+        const p = await contexto.newPage();
+        await p.goto(`${ORIGEN}/m/${codigo}`, { waitUntil: 'load' });
+        const unirme = p.getByRole('button', { name: /^Unirme a la mesa \d+$/ });
+        // «Unirme» ya se ve con el esqueleto: sin esperar al menú, la página se baja antes de que exista y al llegar se mueve sola.
+        await p.getByRole('button', { name: 'Filtros', exact: true }).waitFor({ timeout: 20_000 });
+        await unirme.waitFor({ timeout: 20_000 });
+        await p.evaluate(() => window.scrollTo({ top: 300, behavior: 'instant' }));
+        await unirme.click();
+        const hoja = p.getByRole('dialog');
+        await hojaQuieta(p);
+        const arriba = () => p.evaluate(() => Math.round(window.scrollY));
+        const puesto = await arriba();
+        await hoja.getByLabel('Las seis cifras de la entrada').focus();
+        await p.evaluate(() => window.scrollBy({ top: 200, behavior: 'instant' }));
+        const movido = await arriba();
+        await p.keyboard.press('Escape');
+        await hoja.waitFor({ state: 'hidden' });
+        const alCerrar = await arriba();
+        comprobar(`u. ${nombre}`, puesto > 0 && movido > puesto && alCerrar === puesto, `estaba en ${puesto}, se movió a ${movido}, quedó en ${alCerrar}`);
+      } finally {
+        await contexto.close();
       }
     }
 

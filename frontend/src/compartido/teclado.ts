@@ -15,7 +15,7 @@ export const CONTENIDO_MINIMO_PX = 200;
 const AIRE_PX = 8;
 
 /** Lo que abre un teclado. Una casilla, un interruptor o un botón no. */
-const CAMPO_DE_TEXTO =
+export const CAMPO_DE_TEXTO =
   'textarea, [contenteditable="true"], input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="image"])';
 
 /** De dónde a dónde van las piezas, con su aire. */
@@ -27,7 +27,8 @@ function franja(piezas: Element[]) {
 /**
  * Deja el campo a la vista dentro de `caja`, con su etiqueta y con lo marcado `data-junto-al-campo` (el botón que se toca
  * después de escribir), moviendo lo menos posible. Si no cabe todo, cede la etiqueta y, después, manda el campo sobre el
- * botón. No usa `scrollIntoView`, que además mueve la página.
+ * botón. No usa `scrollIntoView`, que puede desplazar más que esa caja. `HojaOrden` sí lo usa para sus avisos: lo que
+ * llegara a mover en la página, con un campo de por medio, lo regresa `HojaInferior` al cerrar (T-4.107).
  */
 function dejarALaVista(campo: HTMLElement, caja: HTMLElement) {
   const juntos = [campo, ...caja.querySelectorAll('[data-junto-al-campo]')];

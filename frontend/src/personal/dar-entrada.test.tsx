@@ -181,9 +181,12 @@ describe('las cifras y el QR sólo viven en la pantalla (AC-42.11)', () => {
     await screen.findByRole('group', { name: /^Cifras de la llave/ });
     await screen.findByRole('img', { name: 'Código QR de la llave de la mesa' });
     const guardado = JSON.stringify({ ...window.localStorage }) + JSON.stringify({ ...window.sessionStorage });
-    expect(guardado).not.toMatch(/482|secreto|carta\.cooking/);
-    expect(window.location.href + window.location.hash).not.toMatch(/482|secreto/);
-    for (const espia of consola) expect(JSON.stringify(espia.mock.calls)).not.toMatch(/482|secreto/);
+    // Las seis cifras sueltas, con o sin espacio: «482» a secas también sale en una hora guardada (…965482).
+    const llave = /(?<!\d)482(?:%20|\D)?9\d\d(?!\d)|secreto|carta\.cooking/;
+    expect(screen.getByRole('group', { name: /^Cifras de la llave/ }).textContent).toMatch(llave);
+    expect(guardado).not.toMatch(llave);
+    expect(window.location.pathname + window.location.search + window.location.hash).not.toMatch(llave);
+    for (const espia of consola) expect(JSON.stringify(espia.mock.calls)).not.toMatch(llave);
     // Al cerrar la hoja las cifras salen de la pantalla.
     await u.click(screen.getByRole('button', { name: 'Listo' }));
     expect(document.body.textContent).not.toMatch(/482 9\d\d/);

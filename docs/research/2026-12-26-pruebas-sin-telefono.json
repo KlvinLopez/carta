@@ -1,0 +1,6219 @@
+[
+ {
+  "id": "ios-teclado",
+  "que": "iPhone · el teclado y las seis cifras",
+  "aparte": false,
+  "corta": true,
+  "sha": "92ba425b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767449",
+  "minutos": 12.1,
+  "guion_s": 239,
+  "comprobaciones": [
+   {
+    "nombre": "con el teclado abierto se ven enteras las seis cifras",
+    "bien": false,
+    "detalle": "0 de 5"
+   },
+   {
+    "nombre": "y «Entrar a la mesa»",
+    "bien": false,
+    "detalle": "0 de 5"
+   },
+   {
+    "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
+    "bien": false,
+    "detalle": "0 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-teclado-arreglado",
+  "que": "iPhone · el teclado y las seis cifras, con el arreglo de T-4.104",
+  "aparte": true,
+  "corta": false,
+  "sha": "46ca704f",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51984457164/job/160728489993",
+  "minutos": 16.3,
+  "guion_s": 269,
+  "comprobaciones": [
+   {
+    "nombre": "con el teclado abierto se ven enteras las seis cifras",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "y «Entrar a la mesa»",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-teclado-arreglado-18",
+  "que": "iPhone · el teclado y las seis cifras, con el arreglo de T-4.104, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "46ca704f",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51984457164/job/160728490265",
+  "minutos": 11.2,
+  "guion_s": 170,
+  "comprobaciones": [
+   {
+    "nombre": "con el teclado abierto se ven enteras las seis cifras",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "y «Entrar a la mesa»",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-teclado-quieta",
+  "que": "iPhone · el teclado y las seis cifras, con el arreglo de T-4.107",
+  "aparte": true,
+  "corta": false,
+  "sha": "9ef0c1c4",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078908",
+  "minutos": 12.1,
+  "guion_s": 223,
+  "comprobaciones": [
+   {
+    "nombre": "con el teclado abierto se ven enteras las seis cifras",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "y «Entrar a la mesa»",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-teclado-quieta-18",
+  "que": "iPhone · el teclado y las seis cifras, con el arreglo de T-4.107, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "9ef0c1c4",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078879",
+  "minutos": 10.5,
+  "guion_s": 172,
+  "comprobaciones": [
+   {
+    "nombre": "con el teclado abierto se ven enteras las seis cifras",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "y «Entrar a la mesa»",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-teclado-18",
+  "que": "iPhone · el teclado y las seis cifras, en iOS 18",
+  "aparte": false,
+  "corta": false,
+  "sha": "92ba425b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767474",
+  "minutos": 9.4,
+  "guion_s": 183,
+  "comprobaciones": [
+   {
+    "nombre": "con el teclado abierto se ven enteras las seis cifras",
+    "bien": false,
+    "detalle": "0 de 5"
+   },
+   {
+    "nombre": "y «Entrar a la mesa»",
+    "bien": false,
+    "detalle": "0 de 5"
+   },
+   {
+    "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
+    "bien": false,
+    "detalle": "0 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-nota",
+  "que": "iPhone · la nota",
+  "aparte": false,
+  "corta": true,
+  "sha": "a540a686",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906170804/job/160480681226",
+  "minutos": 10.9,
+  "guion_s": 288,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-nota",
+  "que": "iPhone · la nota",
+  "aparte": false,
+  "corta": true,
+  "sha": "b541791c",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51907497523/job/160485175581",
+  "minutos": 9.9,
+  "guion_s": 331,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-nota",
+  "que": "iPhone · la nota",
+  "aparte": false,
+  "corta": true,
+  "sha": "bdc61751",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51908944027/job/160489807399",
+  "minutos": 13.4,
+  "guion_s": 431,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-nota",
+  "que": "iPhone · la nota",
+  "aparte": false,
+  "corta": true,
+  "sha": "a2aee1d2",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51910688639/job/160495351427",
+  "minutos": 7,
+  "guion_s": 115,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-nota",
+  "que": "iPhone · la nota",
+  "aparte": false,
+  "corta": true,
+  "sha": "e5212015",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51911597465/job/160498134852",
+  "minutos": 11.8,
+  "guion_s": 204,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-nota",
+  "que": "iPhone · la nota",
+  "aparte": false,
+  "corta": true,
+  "sha": "844902a5",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51912549470/job/160501278910",
+  "minutos": 11.9,
+  "guion_s": 324,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-nota",
+  "que": "iPhone · la nota",
+  "aparte": false,
+  "corta": true,
+  "sha": "9afa689e",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51913761422/job/160505089808",
+  "minutos": 14.4,
+  "guion_s": 513,
+  "comprobaciones": [
+   {
+    "nombre": "cerrando antes el teclado (control), la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "sin cerrar el teclado, la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-nota-arreglada",
+  "que": "iPhone · la nota, con el arreglo de T-4.97",
+  "aparte": true,
+  "corta": false,
+  "sha": "0d327205",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51905782035/job/160479429467",
+  "minutos": 11.8,
+  "guion_s": 277,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-nota-arreglada",
+  "que": "iPhone · la nota, con el arreglo de T-4.97",
+  "aparte": true,
+  "corta": false,
+  "sha": "a540a686",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906170804/job/160480681195",
+  "minutos": 11.3,
+  "guion_s": 285,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-nota-arreglada",
+  "que": "iPhone · la nota, con el arreglo de T-4.97",
+  "aparte": true,
+  "corta": false,
+  "sha": "b541791c",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51907497523/job/160485175571",
+  "minutos": 11,
+  "guion_s": 283,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-nota-arreglada",
+  "que": "iPhone · la nota, con el arreglo de T-4.97",
+  "aparte": true,
+  "corta": false,
+  "sha": "bdc61751",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51908944027/job/160489807453",
+  "minutos": 13.9,
+  "guion_s": 380,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-nota-arreglada",
+  "que": "iPhone · la nota, con el arreglo de T-4.97",
+  "aparte": true,
+  "corta": false,
+  "sha": "a2aee1d2",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51910688639/job/160495351442",
+  "minutos": 13.9,
+  "guion_s": 423,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-nota-arreglada",
+  "que": "iPhone · la nota, con el arreglo de T-4.97",
+  "aparte": true,
+  "corta": false,
+  "sha": "e5212015",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51911597465/job/160498134851",
+  "minutos": 12,
+  "guion_s": 214,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-nota-arreglada",
+  "que": "iPhone · la nota, con el arreglo de T-4.97",
+  "aparte": true,
+  "corta": false,
+  "sha": "844902a5",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51912549470/job/160501278889",
+  "minutos": 12.9,
+  "guion_s": 281,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-nota-arreglada",
+  "que": "iPhone · la nota, con el arreglo de T-4.97",
+  "aparte": true,
+  "corta": false,
+  "sha": "9afa689e",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51913761422/job/160505089788",
+  "minutos": 19.1,
+  "guion_s": 646,
+  "comprobaciones": [
+   {
+    "nombre": "cerrando antes el teclado (control), la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "sin cerrar el teclado, la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-nota-arreglada",
+  "que": "iPhone · la nota, con el arreglo de T-4.97",
+  "aparte": true,
+  "corta": false,
+  "sha": "4387f6ad",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51980743423/job/160716726967",
+  "minutos": 18.5,
+  "guion_s": 699,
+  "comprobaciones": [
+   {
+    "nombre": "cerrando antes el teclado (control), la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "sin cerrar el teclado, la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-nota-arreglada-18",
+  "que": "iPhone · la nota, con el arreglo de T-4.97, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "4387f6ad",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51980743423/job/160716727042",
+  "minutos": 17.7,
+  "guion_s": 694,
+  "comprobaciones": [
+   {
+    "nombre": "cerrando antes el teclado (control), la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "sin cerrar el teclado, la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-vaiven",
+  "que": "iPhone · la nota corregida con la red lenta, con el arreglo de T-4.97",
+  "aparte": true,
+  "corta": false,
+  "sha": "b960a08e",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51982912827/job/160723656508",
+  "minutos": 15.5,
+  "guion_s": 456,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-vaiven",
+  "que": "iPhone · la nota corregida con la red lenta, con el arreglo de T-4.97",
+  "aparte": true,
+  "corta": false,
+  "sha": "6a1877ad",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51984710910/job/160729345357",
+  "minutos": 10.9,
+  "guion_s": 197,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-vaiven",
+  "que": "iPhone · la nota corregida con la red lenta, con el arreglo de T-4.97",
+  "aparte": true,
+  "corta": false,
+  "sha": "af1b11e1",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51987834201/job/160739352893",
+  "minutos": 17.6,
+  "guion_s": 621,
+  "comprobaciones": [
+   {
+    "nombre": "con la red lenta, escrita, borrada y vuelta a escribir antes de confirmar: llega la del campo",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "con la red lenta, corregida después de tocar «Confirmar»: llega la del campo",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-vaiven-18",
+  "que": "iPhone · la nota corregida con la red lenta, con el arreglo de T-4.97, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "b960a08e",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51982912827/job/160723656531",
+  "minutos": 13.1,
+  "guion_s": 408,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-vaiven-18",
+  "que": "iPhone · la nota corregida con la red lenta, con el arreglo de T-4.97, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "6a1877ad",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51984710910/job/160729345260",
+  "minutos": 10.8,
+  "guion_s": 196,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-vaiven-18",
+  "que": "iPhone · la nota corregida con la red lenta, con el arreglo de T-4.97, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "af1b11e1",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51987834201/job/160739352876",
+  "minutos": 17.1,
+  "guion_s": 548,
+  "comprobaciones": [
+   {
+    "nombre": "con la red lenta, escrita, borrada y vuelta a escribir antes de confirmar: llega la del campo",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "con la red lenta, corregida después de tocar «Confirmar»: llega la del campo",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-vaiven-antes",
+  "que": "iPhone · control: la nota corregida con la red lenta, antes del último arreglo de T-4.97",
+  "cae": "corregida después de tocar «Confirmar»",
+  "aparte": true,
+  "corta": false,
+  "sha": "4387f6ad",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51980743423/job/160716726965",
+  "minutos": 13.4,
+  "guion_s": 383,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-vaiven-antes",
+  "que": "iPhone · control: la nota corregida con la red lenta, antes del último arreglo de T-4.97",
+  "cae": "corregida después de tocar «Confirmar»",
+  "aparte": true,
+  "corta": false,
+  "sha": "b960a08e",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51982912827/job/160723656515",
+  "minutos": 12,
+  "guion_s": 392,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-vaiven-antes",
+  "que": "iPhone · control: la nota corregida con la red lenta, antes del último arreglo de T-4.97",
+  "cae": "corregida después de tocar «Confirmar»",
+  "aparte": true,
+  "corta": false,
+  "sha": "6a1877ad",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51984710910/job/160729345297",
+  "minutos": 9.8,
+  "guion_s": 160,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-vaiven-antes",
+  "que": "iPhone · control: la nota corregida con la red lenta, antes del último arreglo de T-4.97",
+  "cae": "corregida después de tocar «Confirmar»",
+  "aparte": true,
+  "corta": false,
+  "sha": "af1b11e1",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51987834201/job/160739352886",
+  "minutos": 18,
+  "guion_s": 591,
+  "comprobaciones": [
+   {
+    "nombre": "con la red lenta, escrita, borrada y vuelta a escribir antes de confirmar: llega la del campo",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "con la red lenta, corregida después de tocar «Confirmar»: llega la del campo",
+    "bien": false,
+    "detalle": "0 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-nota-rota",
+  "que": "iPhone · control: la nota, sin guardarla",
+  "cae": "sin cerrar el teclado, la nota llega",
+  "aparte": false,
+  "corta": false,
+  "sha": "92ba425b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767506",
+  "minutos": 14,
+  "guion_s": 416,
+  "comprobaciones": [
+   {
+    "nombre": "cerrando antes el teclado (control), la nota llega",
+    "bien": false,
+    "detalle": "0 de 5"
+   },
+   {
+    "nombre": "sin cerrar el teclado, la nota llega",
+    "bien": false,
+    "detalle": "0 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-nota-18",
+  "que": "iPhone · la nota, en iOS 18",
+  "aparte": false,
+  "corta": false,
+  "sha": "6e969e41",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51913145956/job/160503142903",
+  "minutos": 6.5,
+  "guion_s": 79,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-nota-18",
+  "que": "iPhone · la nota, en iOS 18",
+  "aparte": false,
+  "corta": false,
+  "sha": "b780652b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51914872136/job/160508617093",
+  "minutos": 13.9,
+  "guion_s": 377,
+  "comprobaciones": [
+   {
+    "nombre": "cerrando antes el teclado (control), la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "sin cerrar el teclado, la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja",
+  "que": "iPhone · deslizar una hoja abierta",
+  "aparte": false,
+  "corta": true,
+  "sha": "4a25c490",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51983003346/job/160723895576",
+  "minutos": 14,
+  "guion_s": 326,
+  "comprobaciones": [
+   {
+    "nombre": "el dedo empieza en el centro de la hoja: el menú de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "y la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el dedo empieza en el título: el menú de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 97, 92, 97, 97, 95)"
+   },
+   {
+    "nombre": "el dedo empieza en el borde de abajo de la hoja: el menú de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 198, 198, 198, 198, 198)"
+   },
+   {
+    "nombre": "el dedo empieza en el centro, con la hoja ya en el final: el menú de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el dedo empieza en el fondo oscuro: el menú de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 36, 39, 36, 41, 36)"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja",
+  "que": "iPhone · deslizar una hoja abierta",
+  "aparte": false,
+  "corta": true,
+  "sha": "1bae0e0f",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51984590685/job/160728932501",
+  "minutos": 18.8,
+  "guion_s": 840,
+  "comprobaciones": [
+   {
+    "nombre": "el asa: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 69, 73, 73, 73, 73)"
+   },
+   {
+    "nombre": "el encabezado: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 99, 99, 99, 99, 99)"
+   },
+   {
+    "nombre": "la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el espacio de abajo de la hoja: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 198, 198, 198, 347, 204)"
+   },
+   {
+    "nombre": "el fondo oscuro: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 45, 48, 45, 48, 45)"
+   },
+   {
+    "nombre": "la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, en su principio y con el dedo hacia abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: la hoja sí",
+    "bien": false,
+    "detalle": "0 de 5"
+   },
+   {
+    "nombre": "la lista, con el teclado abierto: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su encabezado: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 99, 96, 99, 99, 99)"
+   },
+   {
+    "nombre": "la cuenta, el espacio de abajo: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 198, 344, 198, 338, 193)"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-cierra",
+  "que": "iPhone · escribir una nota y cerrar la hoja: dónde queda el menú",
+  "aparte": true,
+  "corta": false,
+  "sha": "d6d15ec0",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51996391994/job/160766518713",
+  "minutos": 11.2,
+  "guion_s": 207,
+  "comprobaciones": [
+   {
+    "nombre": "tras escribir una nota y cerrar la hoja, el menú sigue donde estaba",
+    "bien": false,
+    "detalle": "0 de 5 (quedó en 522, 522, 522, 522, 522 y estaba en 300)"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-cierra-18",
+  "que": "iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "d6d15ec0",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51996391994/job/160766518722",
+  "minutos": 8.3,
+  "guion_s": 143,
+  "comprobaciones": [
+   {
+    "nombre": "tras escribir una nota y cerrar la hoja, el menú sigue donde estaba",
+    "bien": false,
+    "detalle": "0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300)"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-cierra-quieta",
+  "que": "iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, con el arreglo de T-4.107",
+  "aparte": true,
+  "corta": false,
+  "sha": "d6d15ec0",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51996391994/job/160766518742",
+  "minutos": 10,
+  "guion_s": 164,
+  "comprobaciones": [
+   {
+    "nombre": "tras escribir una nota y cerrar la hoja, el menú sigue donde estaba",
+    "bien": false,
+    "detalle": "0 de 5 (quedó en 522, 522, 522, 522, 522 y estaba en 300)"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-cierra-quieta-18",
+  "que": "iPhone · escribir una nota y cerrar la hoja: dónde queda el menú, con el arreglo de T-4.107, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "d6d15ec0",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51996391994/job/160766518733",
+  "minutos": 9.1,
+  "guion_s": 135,
+  "comprobaciones": [
+   {
+    "nombre": "tras escribir una nota y cerrar la hoja, el menú sigue donde estaba",
+    "bien": false,
+    "detalle": "0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300)"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-detenida",
+  "que": "iPhone · deslizar una hoja abierta, con html también sin desborde",
+  "aparte": true,
+  "corta": false,
+  "sha": "5842e1ed",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51985854657/job/160732934551",
+  "minutos": 22.7,
+  "guion_s": 903,
+  "comprobaciones": [
+   {
+    "nombre": "el asa: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el espacio de abajo de la hoja: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, en su principio y con el dedo hacia abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, con el teclado abierto: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-detenida-18",
+  "que": "iPhone · deslizar una hoja abierta, con html también sin desborde, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "5842e1ed",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51985854657/job/160732934533",
+  "minutos": 17.9,
+  "guion_s": 640,
+  "comprobaciones": [
+   {
+    "nombre": "el asa: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el espacio de abajo de la hoja: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, en su principio y con el dedo hacia abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: el botón que guarda el teclado"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-paginas",
+  "que": "iPhone · deslizar una hoja que no es de Carta, con el fondo detenido de seis maneras",
+  "aparte": true,
+  "corta": false,
+  "sha": "5842e1ed",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51985854657/job/160732934642",
+  "minutos": 15.8,
+  "guion_s": 513,
+  "comprobaciones": [
+   {
+    "nombre": "como Carta (el cuerpo sin desborde, con el recorte en html) · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "como Carta (el cuerpo sin desborde, con el recorte en html) · la lista: la hoja sí",
+    "bien": false,
+    "detalle": "2 de 3"
+   },
+   {
+    "nombre": "como Carta (el cuerpo sin desborde, con el recorte en html) · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "como Carta (el cuerpo sin desborde, con el recorte en html) · el encabezado: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 3 (se movió 97, 100, 100)"
+   },
+   {
+    "nombre": "como Carta (el cuerpo sin desborde, con el recorte en html) · el espacio de abajo: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 3 (se movió 332, 198, 204)"
+   },
+   {
+    "nombre": "como Carta (el cuerpo sin desborde, con el recorte en html) · el fondo oscuro: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 3 (se movió -175, -185, -185)"
+   },
+   {
+    "nombre": "el cuerpo sin desborde, sin el recorte en html · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo sin desborde, sin el recorte en html · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo sin desborde, sin el recorte en html · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo sin desborde, sin el recorte en html · el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo sin desborde, sin el recorte en html · el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo sin desborde, sin el recorte en html · el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html sin desborde · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html sin desborde · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html sin desborde · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html sin desborde · el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html sin desborde · el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html sin desborde · el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html y el cuerpo sin desborde · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html y el cuerpo sin desborde · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html y el cuerpo sin desborde · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html y el cuerpo sin desborde · el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html y el cuerpo sin desborde · el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html y el cuerpo sin desborde · el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo fijo · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo fijo · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo fijo · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo fijo · el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo fijo · el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo fijo · el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "sólo la lista acepta el dedo (touch-action) · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "sólo la lista acepta el dedo (touch-action) · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "sólo la lista acepta el dedo (touch-action) · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "sólo la lista acepta el dedo (touch-action) · el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "sólo la lista acepta el dedo (touch-action) · el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "sólo la lista acepta el dedo (touch-action) · el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-paginas-18",
+  "que": "iPhone · deslizar una hoja que no es de Carta, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "1bae0e0f",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51984590685/job/160728932460",
+  "minutos": 13.8,
+  "guion_s": 415,
+  "comprobaciones": [
+   {
+    "nombre": "como Carta: el cuerpo sin desborde · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "como Carta: el cuerpo sin desborde · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "como Carta: el cuerpo sin desborde · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "como Carta: el cuerpo sin desborde · el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "como Carta: el cuerpo sin desborde · el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "como Carta: el cuerpo sin desborde · el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el documento y el cuerpo sin desborde · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el documento y el cuerpo sin desborde · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el documento y el cuerpo sin desborde · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el documento y el cuerpo sin desborde · el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el documento y el cuerpo sin desborde · el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el documento y el cuerpo sin desborde · el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo fijo · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo fijo · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo fijo · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo fijo · el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo fijo · el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo fijo · el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "sólo la lista acepta el dedo (touch-action) · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "sólo la lista acepta el dedo (touch-action) · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "sólo la lista acepta el dedo (touch-action) · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "sólo la lista acepta el dedo (touch-action) · el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "sólo la lista acepta el dedo (touch-action) · el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "sólo la lista acepta el dedo (touch-action) · el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "la capa entera se desplaza y se contiene · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "la capa entera se desplaza y se contiene · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "la capa entera se desplaza y se contiene · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "la capa entera se desplaza y se contiene · el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "la capa entera se desplaza y se contiene · el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "la capa entera se desplaza y se contiene · el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-paginas-18",
+  "que": "iPhone · deslizar una hoja que no es de Carta, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "5842e1ed",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51985854657/job/160732934582",
+  "minutos": 14.2,
+  "guion_s": 505,
+  "comprobaciones": [
+   {
+    "nombre": "como Carta (el cuerpo sin desborde, con el recorte en html) · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "como Carta (el cuerpo sin desborde, con el recorte en html) · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "como Carta (el cuerpo sin desborde, con el recorte en html) · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "como Carta (el cuerpo sin desborde, con el recorte en html) · el encabezado: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 3 (se movió 92, 92, 92)"
+   },
+   {
+    "nombre": "como Carta (el cuerpo sin desborde, con el recorte en html) · el espacio de abajo: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 3 (se movió 198, 350, 198)"
+   },
+   {
+    "nombre": "como Carta (el cuerpo sin desborde, con el recorte en html) · el fondo oscuro: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 3 (se movió -180, -180, -180)"
+   },
+   {
+    "nombre": "el cuerpo sin desborde, sin el recorte en html · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo sin desborde, sin el recorte en html · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo sin desborde, sin el recorte en html · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo sin desborde, sin el recorte en html · el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo sin desborde, sin el recorte en html · el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo sin desborde, sin el recorte en html · el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html sin desborde · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html sin desborde · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html sin desborde · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html sin desborde · el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html sin desborde · el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html sin desborde · el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html y el cuerpo sin desborde · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html y el cuerpo sin desborde · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html y el cuerpo sin desborde · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html y el cuerpo sin desborde · el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html y el cuerpo sin desborde · el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "html y el cuerpo sin desborde · el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo fijo · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo fijo · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo fijo · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo fijo · el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo fijo · el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el cuerpo fijo · el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "sólo la lista acepta el dedo (touch-action) · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "sólo la lista acepta el dedo (touch-action) · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "sólo la lista acepta el dedo (touch-action) · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "sólo la lista acepta el dedo (touch-action) · el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "sólo la lista acepta el dedo (touch-action) · el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "sólo la lista acepta el dedo (touch-action) · el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-quieta",
+  "que": "iPhone · deslizar una hoja abierta, con el arreglo de T-4.107",
+  "aparte": true,
+  "corta": false,
+  "sha": "9ef0c1c4",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078923",
+  "minutos": 17.9,
+  "guion_s": 802,
+  "comprobaciones": [
+   {
+    "nombre": "el asa: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el espacio de abajo de la hoja: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, en su principio y con el dedo hacia abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, con el teclado abierto: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label == \"Cerrar\""
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-quieta-18",
+  "que": "iPhone · deslizar una hoja abierta, con el arreglo de T-4.107, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "9ef0c1c4",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51993136004/job/160756078915",
+  "minutos": 23.1,
+  "guion_s": 925,
+  "comprobaciones": [
+   {
+    "nombre": "el asa: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el espacio de abajo de la hoja: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, en su principio y con el dedo hacia abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, con el teclado abierto: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "una hoja sin nada que desplazar: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "al cerrar una hoja, la página sigue donde estaba",
+    "bien": false,
+    "detalle": "75 de 80 (la lista, con el teclado abierto)"
+   },
+   {
+    "nombre": "con el teclado abierto, el aviso de las letras que sobran se ve al escribir",
+    "bien": true,
+    "detalle": "«Máximo 140 letras: sobran 27.» con 167 letras, de 434 a 482; lo que tapa empieza en 494"
+   },
+   {
+    "nombre": "con una hoja abierta se puede ampliar con dos dedos",
+    "bien": true,
+    "detalle": "de 1 a 2.60"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-resto",
+  "que": "iPhone · una hoja corta, la nota que no cabe y ampliar, con el arreglo de T-4.107",
+  "aparte": true,
+  "corta": false,
+  "sha": "c6f0d2f0",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51996630663/job/160767215671",
+  "minutos": 6.1,
+  "guion_s": 134,
+  "comprobaciones": [
+   {
+    "nombre": "una hoja sin nada que desplazar: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "al cerrar una hoja, la página sigue donde estaba",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "con el teclado abierto, el aviso de las letras que sobran se ve al escribir",
+    "bien": true,
+    "detalle": "«Máximo 140 letras: sobran 27.» con 167 letras, de 405 a 453; lo que tapa empieza en 466"
+   },
+   {
+    "nombre": "con una hoja abierta se puede ampliar con dos dedos",
+    "bien": true,
+    "detalle": "de 1 a 2.58"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-teclado",
+  "que": "iPhone · deslizar una hoja abierta, con el arreglo de T-4.104",
+  "aparte": true,
+  "corta": false,
+  "sha": "1bae0e0f",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51984590685/job/160728932394",
+  "minutos": 23.9,
+  "guion_s": 903,
+  "comprobaciones": [
+   {
+    "nombre": "el asa: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 73, 73, 73, 73, 73)"
+   },
+   {
+    "nombre": "el encabezado: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 99, 99, 99, 99, 99)"
+   },
+   {
+    "nombre": "la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el espacio de abajo de la hoja: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 357, 341, 198, 198, 198)"
+   },
+   {
+    "nombre": "el fondo oscuro: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 45, 48, 45, 48, 45)"
+   },
+   {
+    "nombre": "la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, en su principio y con el dedo hacia abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: la hoja sí",
+    "bien": false,
+    "detalle": "0 de 5"
+   },
+   {
+    "nombre": "la lista, con el teclado abierto: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su encabezado: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 99, 99, 99, 99, 99)"
+   },
+   {
+    "nombre": "la cuenta, el espacio de abajo: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 204, 204, 198, 204, 198)"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-18",
+  "que": "iPhone · deslizar una hoja abierta, en iOS 18",
+  "aparte": false,
+  "corta": false,
+  "sha": "4a25c490",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51983003346/job/160723895599",
+  "minutos": 10.9,
+  "guion_s": 284,
+  "comprobaciones": [
+   {
+    "nombre": "el dedo empieza en el centro de la hoja: el menú de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "y la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el dedo empieza en el título: el menú de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 87, 87, 87, 87, 84)"
+   },
+   {
+    "nombre": "el dedo empieza en el borde de abajo de la hoja: el menú de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 5 (se movió 204, 204, 198, 204, 198)"
+   },
+   {
+    "nombre": "el dedo empieza en el centro, con la hoja ya en el final: el menú de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el dedo empieza en el fondo oscuro: el menú de atrás no se mueve",
+    "bien": false,
+    "detalle": "4 de 5 (se movió 28, 0, 0, 0, 0)"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-suelta",
+  "que": "iPhone · control: deslizar una hoja, con el fondo suelto",
+  "cae": "el fondo suelto · el encabezado: lo de atrás no se mueve",
+  "aparte": false,
+  "corta": false,
+  "sha": "3ce2cfdd",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51992590994/job/160754391169",
+  "minutos": 12.3,
+  "guion_s": 255,
+  "comprobaciones": [
+   {
+    "nombre": "el fondo suelto · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el fondo suelto · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el fondo suelto · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el fondo suelto · el encabezado: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 3 (se movió 100, 100, 100)"
+   },
+   {
+    "nombre": "el fondo suelto · el espacio de abajo: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 3 (se movió 346, 198, 198)"
+   },
+   {
+    "nombre": "el fondo suelto · el fondo oscuro: lo de atrás no se mueve",
+    "bien": false,
+    "detalle": "0 de 3 (se movió -185, -180, -185)"
+   },
+   {
+    "nombre": "el fondo quieto · la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el fondo quieto · la lista: la hoja sí",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el fondo quieto · la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el fondo quieto · el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el fondo quieto · el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   },
+   {
+    "nombre": "el fondo quieto · el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "3 de 3"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-entera",
+  "que": "iPhone · deslizar una hoja abierta, con la segunda parte de T-4.107",
+  "aparte": true,
+  "corta": false,
+  "sha": "a24dd69e",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52002031184/job/160784682863",
+  "minutos": 30.6,
+  "guion_s": 1284,
+  "comprobaciones": [
+   {
+    "nombre": "el asa: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el espacio de abajo de la hoja: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, en su principio y con el dedo hacia abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, con el teclado abierto: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "tras escribir una nota y cerrar la hoja, el menú sigue donde estaba",
+    "bien": true,
+    "detalle": "5 de 5 (quedó en 300, 300, 300, 300, 300 y estaba en 300)"
+   },
+   {
+    "nombre": "al cerrar la hoja con el teclado todavía abierto, el menú sigue donde estaba",
+    "bien": true,
+    "detalle": "5 de 5 (quedó en 300, 300, 300, 300, 300 y estaba en 300)"
+   },
+   {
+    "nombre": "cerrar «Filtros» sin cambiar nada deja el menú donde estaba",
+    "bien": true,
+    "detalle": "3 de 3 (120 → 120, 120 → 120, 120 → 120)"
+   },
+   {
+    "nombre": "al volver de un platillo, el menú sigue donde estaba",
+    "bien": true,
+    "detalle": "3 de 3 (900 → 900, 900 → 900, 900 → 900)"
+   },
+   {
+    "nombre": "la cuenta, su lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "una hoja sin nada que desplazar: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "al cerrar una hoja, la página sigue donde estaba",
+    "bien": true,
+    "detalle": "75 de 75"
+   },
+   {
+    "nombre": "con el teclado abierto, el aviso de las letras que sobran se ve al escribir",
+    "bien": true,
+    "detalle": "«Máximo 140 letras: sobran 27.» con 167 letras, de 405 a 453; lo que tapa empieza en 466"
+   },
+   {
+    "nombre": "con una hoja abierta se puede ampliar con dos dedos",
+    "bien": true,
+    "detalle": "de 1 a 2.85"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-entera-18",
+  "que": "iPhone · deslizar una hoja abierta, con la segunda parte de T-4.107, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "a24dd69e",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52002031184/job/160784682813",
+  "minutos": 25.5,
+  "guion_s": 1105,
+  "comprobaciones": [
+   {
+    "nombre": "el asa: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el campo de la nota: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el botón «Confirmar»: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "entre dos botones: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el espacio de abajo de la hoja: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "el fondo oscuro: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, ya en su final: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, en su principio y con el dedo hacia abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, justo después de uno en el espacio de abajo: la hoja sí",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la lista, con el teclado abierto: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "tras escribir una nota y cerrar la hoja, el menú sigue donde estaba",
+    "bien": true,
+    "detalle": "5 de 5 (quedó en 300, 300, 300, 300, 300 y estaba en 300)"
+   },
+   {
+    "nombre": "al cerrar la hoja con el teclado todavía abierto, el menú sigue donde estaba",
+    "bien": true,
+    "detalle": "5 de 5 (quedó en 300, 300, 300, 300, 300 y estaba en 300)"
+   },
+   {
+    "nombre": "cerrar «Filtros» sin cambiar nada deja el menú donde estaba",
+    "bien": true,
+    "detalle": "3 de 3 (120 → 120, 120 → 120, 120 → 120)"
+   },
+   {
+    "nombre": "al volver de un platillo, el menú sigue donde estaba",
+    "bien": true,
+    "detalle": "3 de 3 (900 → 900, 900 → 900, 900 → 900)"
+   },
+   {
+    "nombre": "la cuenta, su lista: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, su encabezado: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "la cuenta, el espacio de abajo: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "una hoja sin nada que desplazar: lo de atrás no se mueve",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "al cerrar una hoja, la página sigue donde estaba",
+    "bien": true,
+    "detalle": "75 de 75"
+   },
+   {
+    "nombre": "con el teclado abierto, el aviso de las letras que sobran se ve al escribir",
+    "bien": true,
+    "detalle": "«Máximo 140 letras: sobran 27.» con 167 letras, de 434 a 482; lo que tapa empieza en 494"
+   },
+   {
+    "nombre": "con una hoja abierta se puede ampliar con dos dedos",
+    "bien": true,
+    "detalle": "de 1 a 2.70"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-vuelve",
+  "que": "iPhone · escribir y cerrar la hoja, con la segunda parte de T-4.107",
+  "aparte": true,
+  "corta": false,
+  "sha": "d90412ff",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52001343610/job/160782458306",
+  "minutos": 13.1,
+  "guion_s": 348,
+  "comprobaciones": [
+   {
+    "nombre": "tras escribir una nota y cerrar la hoja, el menú sigue donde estaba",
+    "bien": true,
+    "detalle": "5 de 5 (quedó en 300, 300, 300, 300, 300 y estaba en 300)"
+   },
+   {
+    "nombre": "al cerrar la hoja con el teclado todavía abierto, el menú sigue donde estaba",
+    "bien": true,
+    "detalle": "5 de 5 (quedó en 300, 300, 300, 300, 300 y estaba en 300)"
+   },
+   {
+    "nombre": "cerrar «Filtros» sin cambiar nada deja el menú donde estaba",
+    "bien": true,
+    "detalle": "3 de 3 (120 → 120, 120 → 120, 120 → 120)"
+   },
+   {
+    "nombre": "al volver de un platillo, el menú sigue donde estaba",
+    "bien": true,
+    "detalle": "3 de 3 (900 → 900, 900 → 900, 900 → 900)"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-vuelve-18",
+  "que": "iPhone · escribir y cerrar la hoja, con la segunda parte de T-4.107, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "d90412ff",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52001343610/job/160782458251",
+  "minutos": 8.5,
+  "guion_s": 250,
+  "comprobaciones": [
+   {
+    "nombre": "tras escribir una nota y cerrar la hoja, el menú sigue donde estaba",
+    "bien": true,
+    "detalle": "5 de 5 (quedó en 300, 300, 300, 300, 300 y estaba en 300)"
+   },
+   {
+    "nombre": "al cerrar la hoja con el teclado todavía abierto, el menú sigue donde estaba",
+    "bien": true,
+    "detalle": "5 de 5 (quedó en 300, 300, 300, 300, 300 y estaba en 300)"
+   },
+   {
+    "nombre": "cerrar «Filtros» sin cambiar nada deja el menú donde estaba",
+    "bien": true,
+    "detalle": "3 de 3 (120 → 120, 120 → 120, 120 → 120)"
+   },
+   {
+    "nombre": "al volver de un platillo, el menú sigue donde estaba",
+    "bien": true,
+    "detalle": "3 de 3 (900 → 900, 900 → 900, 900 → 900)"
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-no-vuelve",
+  "que": "iPhone · control: escribir y cerrar la hoja, sin la segunda parte de T-4.107",
+  "cae": "tras escribir una nota y cerrar la hoja",
+  "aparte": true,
+  "corta": false,
+  "sha": "d90412ff",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52001343610/job/160782458217",
+  "minutos": 13.1,
+  "guion_s": 155,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label == \"Reintentar\""
+   }
+  ]
+ },
+ {
+  "id": "ios-hoja-no-vuelve-18",
+  "que": "iPhone · control: escribir y cerrar la hoja, sin la segunda parte de T-4.107, en iOS 18",
+  "cae": "tras escribir una nota y cerrar la hoja",
+  "aparte": true,
+  "corta": false,
+  "sha": "d90412ff",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52001343610/job/160782458309",
+  "minutos": 11,
+  "guion_s": 279,
+  "comprobaciones": [
+   {
+    "nombre": "tras escribir una nota y cerrar la hoja, el menú sigue donde estaba",
+    "bien": false,
+    "detalle": "0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300)"
+   },
+   {
+    "nombre": "al cerrar la hoja con el teclado todavía abierto, el menú sigue donde estaba",
+    "bien": false,
+    "detalle": "0 de 5 (quedó en 500, 500, 500, 500, 500 y estaba en 300)"
+   },
+   {
+    "nombre": "cerrar «Filtros» sin cambiar nada deja el menú donde estaba",
+    "bien": true,
+    "detalle": "3 de 3 (120 → 120, 120 → 120, 120 → 120)"
+   },
+   {
+    "nombre": "al volver de un platillo, el menú sigue donde estaba",
+    "bien": true,
+    "detalle": "3 de 3 (900 → 900, 900 → 900, 900 → 900)"
+   }
+  ]
+ },
+ {
+  "id": "ios-personal",
+  "que": "iPhone · el ícono del personal y «Usar este teléfono»",
+  "aparte": false,
+  "corta": false,
+  "sha": "cdc16dfc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51911289309/job/160497203789",
+  "minutos": 12.4,
+  "guion_s": 344,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código con su QR y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No enseña ningún código."
+   }
+  ]
+ },
+ {
+  "id": "ios-personal",
+  "que": "iPhone · el ícono del personal y «Usar este teléfono»",
+  "aparte": false,
+  "corta": false,
+  "sha": "6e969e41",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51913145956/job/160503142894",
+  "minutos": 17.6,
+  "guion_s": 651,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código con su QR y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "en 10 segundos o menos",
+    "bien": false,
+    "detalle": "null ms"
+   },
+   {
+    "nombre": "desde el ícono",
+    "bien": true,
+    "detalle": "otra cosa: C Carta Escanea el QR de tu mesa para ver el menú y pedir con quienes te acompañan. Sin cuentas, sin instalar nada."
+   },
+   {
+    "nombre": "dado de baja con la sesión abierta, vuelve solo a la pantalla del código",
+    "bien": true,
+    "detalle": "2859 ms"
+   },
+   {
+    "nombre": "«Usar este teléfono» lleva a los nombres sin escribir ningún código",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el ícono tras «Usar este teléfono»",
+    "bien": true,
+    "detalle": "otra cosa"
+   }
+  ]
+ },
+ {
+  "id": "ios-personal",
+  "que": "iPhone · el ícono del personal y «Usar este teléfono»",
+  "aparte": false,
+  "corta": false,
+  "sha": "fb0a60bf",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51916348555/job/160513342876",
+  "minutos": 9.7,
+  "guion_s": 158,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No enseña ningún código."
+   }
+  ]
+ },
+ {
+  "id": "ios-personal",
+  "que": "iPhone · el ícono del personal y «Usar este teléfono»",
+  "aparte": false,
+  "corta": false,
+  "sha": "92ba425b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767493",
+  "minutos": 12.7,
+  "guion_s": 291,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código con su QR y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "en 10 segundos o menos",
+    "bien": true,
+    "detalle": "4067 ms"
+   },
+   {
+    "nombre": "el ícono abre la entrada del personal",
+    "bien": false,
+    "detalle": "otra cosa: C Carta Escanea el QR de tu mesa para ver el menú y pedir con quienes te acompañan. Sin cuentas, sin instalar nada."
+   },
+   {
+    "nombre": "dado de baja con la sesión abierta, vuelve solo a la pantalla del código",
+    "bien": true,
+    "detalle": "1867 ms"
+   },
+   {
+    "nombre": "«Usar este teléfono» lleva a los nombres sin escribir ningún código",
+    "bien": true,
+    "detalle": ""
+   }
+  ]
+ },
+ {
+  "id": "ios-mesa",
+  "que": "iPhone · una mesa, y el mesero en un navegador",
+  "aparte": false,
+  "corta": true,
+  "sha": "9afa689e",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51913761422/job/160505089797",
+  "minutos": 11.6,
+  "guion_s": 285,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\"} AND label == \"Ver la orden de Comensal 2\""
+   }
+  ]
+ },
+ {
+  "id": "ios-mesa",
+  "que": "iPhone · una mesa, y el mesero en un navegador",
+  "aparte": false,
+  "corta": true,
+  "sha": "53a83ca3",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51916138204/job/160512649538",
+  "minutos": 11.7,
+  "guion_s": 185,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label == \"Confirmar mi orden\""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.24 s · 0.11 s · 0.10 s · 0.06 s · 0.09 s"
+   }
+  ]
+ },
+ {
+  "id": "ios-mesa",
+  "que": "iPhone · una mesa, y el mesero en un navegador",
+  "aparte": false,
+  "corta": true,
+  "sha": "92ba425b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767453",
+  "minutos": 10.6,
+  "guion_s": 149,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeTextField\", \"XCUIElementTypeSecureTextField\", \"XCUIElementTypeTextView\"} AND label CONTAINS \"seis cifras\""
+   }
+  ]
+ },
+ {
+  "id": "ios-mesa",
+  "que": "iPhone · una mesa, y el mesero en un navegador",
+  "aparte": false,
+  "corta": true,
+  "sha": "14c9e5de",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51978259929/job/160710437016",
+  "minutos": 12,
+  "guion_s": 291,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No se pudo traer a la vista: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label == \"Cerrar mi cuenta\" (y=872, visible de 70 a 784)."
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.32 s · 0.20 s · 0.19 s · 0.16 s · 0.08 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.40 s · 0.37 s · 0.63 s · 0.43 s · 0.28 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.09 s · 0.04 s · 0.05 s · 0.07 s · 0.04 s"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 24 ms"
+   }
+  ]
+ },
+ {
+  "id": "ios-mesa",
+  "que": "iPhone · una mesa, y el mesero en un navegador",
+  "aparte": false,
+  "corta": true,
+  "sha": "2aac1957",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51980914517/job/160717233710",
+  "minutos": 6.9,
+  "guion_s": 141,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No se pudo traer a la vista: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label == \"Confirmar mi orden\" (y=907, visible de 70 a 784)."
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.07 s · 0.06 s · 0.03 s · 0.06 s · 0.06 s"
+   }
+  ]
+ },
+ {
+  "id": "ios-mesa",
+  "que": "iPhone · una mesa, y el mesero en un navegador",
+  "aparte": false,
+  "corta": true,
+  "sha": "45563cfe",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51989637613/job/160745035764",
+  "minutos": 9.4,
+  "guion_s": 153,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "socket hang up"
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.37 s · 0.07 s · 0.12 s · 0.08 s · 0.04 s"
+   }
+  ]
+ },
+ {
+  "id": "ios-mesa",
+  "que": "iPhone · una mesa, y el mesero en un navegador",
+  "aparte": false,
+  "corta": true,
+  "sha": "3ce2cfdd",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51992590994/job/160754391215",
+  "minutos": 12.6,
+  "guion_s": 264,
+  "comprobaciones": [
+   {
+    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.19 s · 0.11 s · 0.09 s · 0.06 s · 0.11 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.27 s · 0.10 s · 0.44 s · 0.21 s · 0.29 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.07 s · 0.13 s · 0.05 s · 0.04 s · 0.10 s"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 0 ms · Pagando: 414 ms · Por limpiar: 77 ms · Libre: 6 ms"
+   }
+  ]
+ },
+ {
+  "id": "ios-mesa-rota",
+  "que": "iPhone · control: la mesa, sin avisos",
+  "cae": "en 1 segundo o menos",
+  "aparte": false,
+  "corta": false,
+  "sha": "92ba425b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767481",
+  "minutos": 10.2,
+  "guion_s": 176,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label BEGINSWITH \"Mi mesa\""
+   }
+  ]
+ },
+ {
+  "id": "ios-mesa-rota",
+  "que": "iPhone · control: la mesa, sin avisos",
+  "cae": "en 1 segundo o menos",
+  "aparte": false,
+  "corta": false,
+  "sha": "11183a47",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51977111015/job/160705202596",
+  "minutos": 10.8,
+  "guion_s": 269,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label == \"Pedir otra vez\""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": false,
+    "detalle": "1.35 s · 2.03 s · 2.01 s · 2.00 s · 2.04 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": false,
+    "detalle": "4.86 s · 2.03 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": false,
+    "detalle": "3.46 s · no"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 957 ms"
+   }
+  ]
+ },
+ {
+  "id": "ios-panel",
+  "que": "iPhone · el panel del dueño",
+  "aparte": false,
+  "corta": false,
+  "sha": "e565a63f",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906493951/job/160481736132",
+  "minutos": 12.1,
+  "guion_s": 321,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeTextField\", \"XCUIElementTypeSecureTextField\", \"XCUIElementTypeTextView\"} AND label CONTAINS \"Tu correo\""
+   }
+  ]
+ },
+ {
+  "id": "ios-panel",
+  "que": "iPhone · el panel del dueño",
+  "aparte": false,
+  "corta": false,
+  "sha": "5d6a1d47",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51908402916/job/160488075703",
+  "minutos": 13.2,
+  "guion_s": 299,
+  "comprobaciones": [
+   {
+    "nombre": "la dirección de antes lleva al panel en la suya",
+    "bien": true,
+    "detalle": "https://panel.carta.test:8443/admin/acceso"
+   },
+   {
+    "nombre": "y dice que tu panel estrena dirección",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: la tecla «e»"
+   }
+  ]
+ },
+ {
+  "id": "ios-panel",
+  "que": "iPhone · el panel del dueño",
+  "aparte": false,
+  "corta": false,
+  "sha": "cdc16dfc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51911289309/job/160497203785",
+  "minutos": 10.5,
+  "guion_s": 313,
+  "comprobaciones": [
+   {
+    "nombre": "la dirección de antes lleva al panel en la suya",
+    "bien": true,
+    "detalle": "https://panel.carta.test:8443/admin/acceso"
+   },
+   {
+    "nombre": "y dice que tu panel estrena dirección",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: «Guacamole de la casa»"
+   }
+  ]
+ },
+ {
+  "id": "ios-panel",
+  "que": "iPhone · el panel del dueño",
+  "aparte": false,
+  "corta": false,
+  "sha": "844902a5",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51912549470/job/160501278922",
+  "minutos": 10.9,
+  "guion_s": 384,
+  "comprobaciones": [
+   {
+    "nombre": "la dirección de antes lleva al panel en la suya",
+    "bien": true,
+    "detalle": "https://panel.carta.test:8443/admin/acceso"
+   },
+   {
+    "nombre": "y dice que tu panel estrena dirección",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "entró a su menú con el enlace del correo",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el panel dice que se copió",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo copiado es la dirección de la carta",
+    "bien": true,
+    "detalle": "https://carta.test:8443/staff/la-ceiba"
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\"} AND label == \"Escanear el QR con la cámara\""
+   }
+  ]
+ },
+ {
+  "id": "ios-panel",
+  "que": "iPhone · el panel del dueño",
+  "aparte": false,
+  "corta": false,
+  "sha": "dd5f1c53",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51914286462/job/160506744056",
+  "minutos": 7.1,
+  "guion_s": 158,
+  "comprobaciones": [
+   {
+    "nombre": "la dirección de antes lleva al panel en la suya",
+    "bien": true,
+    "detalle": "https://panel.carta.test:8443/admin/acceso"
+   },
+   {
+    "nombre": "y dice que tu panel estrena dirección",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "El panel no pidió el enlace del correo."
+   }
+  ]
+ },
+ {
+  "id": "ios-panel",
+  "que": "iPhone · el panel del dueño",
+  "aparte": false,
+  "corta": false,
+  "sha": "92ba425b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767514",
+  "minutos": 11,
+  "guion_s": 111,
+  "comprobaciones": [
+   {
+    "nombre": "la dirección de antes lleva al panel en la suya",
+    "bien": true,
+    "detalle": "https://panel.carta.test:8443/admin/acceso"
+   },
+   {
+    "nombre": "y dice que tu panel estrena dirección",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: el teclado en pantalla"
+   }
+  ]
+ },
+ {
+  "id": "ios-panel",
+  "que": "iPhone · el panel del dueño",
+  "aparte": false,
+  "corta": false,
+  "sha": "11183a47",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51977111015/job/160705202654",
+  "minutos": 11.3,
+  "guion_s": 209,
+  "comprobaciones": [
+   {
+    "nombre": "la dirección de antes lleva al panel en la suya",
+    "bien": true,
+    "detalle": "https://panel.carta.test:8443/admin/acceso"
+   },
+   {
+    "nombre": "y dice que tu panel estrena dirección",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "entró a su menú con el enlace del correo",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el panel dice que se copió",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo copiado es la dirección de la carta",
+    "bien": true,
+    "detalle": "https://carta.test:8443/staff/la-ceiba"
+   },
+   {
+    "nombre": "Safari dice que no lee códigos con la cámara",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "y no ofrece un botón que no serviría",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el código se escribe con el teclado",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda aparece sola en Pedidos en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.12 s · 0.55 s · 0.10 s · 0.51 s · 0.14 s"
+   }
+  ]
+ },
+ {
+  "id": "ios-panel-roto",
+  "que": "iPhone · control: el panel, sin avisos",
+  "cae": "la comanda aparece sola",
+  "aparte": false,
+  "corta": false,
+  "sha": "dd5f1c53",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51914286462/job/160506744033",
+  "minutos": 12.2,
+  "guion_s": 254,
+  "comprobaciones": [
+   {
+    "nombre": "la dirección de antes lleva al panel en la suya",
+    "bien": true,
+    "detalle": "https://panel.carta.test:8443/admin/acceso"
+   },
+   {
+    "nombre": "y dice que tu panel estrena dirección",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "entró a su menú con el enlace del correo",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el panel dice que se copió",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo copiado es la dirección de la carta",
+    "bien": true,
+    "detalle": "https://carta.test:8443/staff/la-ceiba"
+   },
+   {
+    "nombre": "Safari dice que no lee códigos con la cámara",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "y no ofrece un botón que no serviría",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: la tecla «7»"
+   }
+  ]
+ },
+ {
+  "id": "ios-panel-roto",
+  "que": "iPhone · control: el panel, sin avisos",
+  "cae": "la comanda aparece sola",
+  "aparte": false,
+  "corta": false,
+  "sha": "92ba425b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767603",
+  "minutos": 11.7,
+  "guion_s": 255,
+  "comprobaciones": [
+   {
+    "nombre": "la dirección de antes lleva al panel en la suya",
+    "bien": true,
+    "detalle": "https://panel.carta.test:8443/admin/acceso"
+   },
+   {
+    "nombre": "y dice que tu panel estrena dirección",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "entró a su menú con el enlace del correo",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el panel dice que se copió",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo copiado es la dirección de la carta",
+    "bien": true,
+    "detalle": "https://carta.test:8443/staff/la-ceiba"
+   },
+   {
+    "nombre": "Safari dice que no lee códigos con la cámara",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "y no ofrece un botón que no serviría",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el código se escribe con el teclado",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda aparece sola en Pedidos en 1 segundo o menos",
+    "bien": false,
+    "detalle": "1.22 s · 3.82 s · 4.03 s · 3.88 s · 3.75 s"
+   }
+  ]
+ },
+ {
+  "id": "ios-cambio",
+  "que": "iPhone · cambiarse de mesa",
+  "aparte": false,
+  "corta": false,
+  "sha": "cdc16dfc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51911289309/job/160497203876",
+  "minutos": 14.5,
+  "guion_s": 287,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No se pudo traer a la vista: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\"} AND label == \"Unirme a la mesa 1\" (y=781, visible de 70 a 784)."
+   }
+  ]
+ },
+ {
+  "id": "ios-cambio",
+  "que": "iPhone · cambiarse de mesa",
+  "aparte": false,
+  "corta": false,
+  "sha": "6e969e41",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51913145956/job/160503142857",
+  "minutos": 9.5,
+  "guion_s": 206,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No se pudo traer a la vista: type IN {\"XCUIElementTypeTextField\", \"XCUIElementTypeSecureTextField\", \"XCUIElementTypeTextView\"} AND label CONTAINS \"seis cifras\" (y=564, visible de 70 a 508)."
+   }
+  ]
+ },
+ {
+  "id": "ios-cambio",
+  "que": "iPhone · cambiarse de mesa",
+  "aparte": false,
+  "corta": false,
+  "sha": "b780652b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51914872136/job/160508617094",
+  "minutos": 11,
+  "guion_s": 217,
+  "comprobaciones": [
+   {
+    "nombre": "dice en qué mesa estás y ofrece quedarte",
+    "bien": true,
+    "detalle": "sentado en la 1"
+   },
+   {
+    "nombre": "«Cambiarme a esta mesa» lo cambió 5 de 5 veces",
+    "bien": true,
+    "detalle": "5 de 5; ahora está en la 6"
+   },
+   {
+    "nombre": "con algo pedido no ofrece cambiarse, dice por qué y te deja donde estabas",
+    "bien": true,
+    "detalle": "sentado en la 6"
+   },
+   {
+    "nombre": "«Seguir en la mesa» lo regresa a la suya",
+    "bien": true,
+    "detalle": ""
+   }
+  ]
+ },
+ {
+  "id": "ios-cambio-roto",
+  "que": "iPhone · control: cambiarse, sin pedir el cambio",
+  "cae": "«Cambiarme a esta mesa»",
+  "aparte": false,
+  "corta": false,
+  "sha": "92ba425b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767467",
+  "minutos": 7.2,
+  "guion_s": 110,
+  "comprobaciones": [
+   {
+    "nombre": "dice en qué mesa estás y ofrece quedarte",
+    "bien": true,
+    "detalle": "sentado en la 1"
+   },
+   {
+    "nombre": "«Cambiarme a esta mesa» lo cambió 5 de 5 veces",
+    "bien": false,
+    "detalle": "0 de 5; ahora está en la 1"
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "Sin poder cambiarse no se sigue."
+   }
+  ]
+ },
+ {
+  "id": "ios-mesero",
+  "que": "iPhone · el teléfono del mesero",
+  "aparte": false,
+  "corta": false,
+  "sha": "0d327205",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51905782035/job/160479429734",
+  "minutos": 5.4,
+  "guion_s": 0,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-mesero",
+  "que": "iPhone · el teléfono del mesero",
+  "aparte": false,
+  "corta": false,
+  "sha": "a540a686",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906170804/job/160480681230",
+  "minutos": 6.4,
+  "guion_s": 0,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-mesero",
+  "que": "iPhone · el teléfono del mesero",
+  "aparte": false,
+  "corta": false,
+  "sha": "e565a63f",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906493951/job/160481736156",
+  "minutos": 13.7,
+  "guion_s": 432,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "Appium, POST /session: unknown error — Unable to start WebDriverAgent session. Original error: A new session could not be created. Details: Error Domain=XCTDaemonErrorDomain Code=5 \"Timed out attempting to launch app.\" UserInfo={NSLocalizedDescription=Timed out attempting to launch app.}"
+   }
+  ]
+ },
+ {
+  "id": "ios-mesero",
+  "que": "iPhone · el teléfono del mesero",
+  "aparte": false,
+  "corta": false,
+  "sha": "5d6a1d47",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51908402916/job/160488075708",
+  "minutos": 14.8,
+  "guion_s": 403,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\"} AND label == \"1\""
+   }
+  ]
+ },
+ {
+  "id": "ios-mesero",
+  "que": "iPhone · el teléfono del mesero",
+  "aparte": false,
+  "corta": false,
+  "sha": "92ba425b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767607",
+  "minutos": 20.6,
+  "guion_s": 757,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "sin comandas, silencio (el oído no inventa)",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.37 s · 0.07 s · 0.36 s · 0.50 s · 0.07 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "bien": false,
+    "detalle": "no · no · no · no · no"
+   },
+   {
+    "nombre": "tras el bloqueo (20, 20, 20, 20, 300 s) está al día en 3 segundos o menos",
+    "bien": true,
+    "detalle": "0.00 s · 0.70 s · 0.00 s · 0.00 s · 0.05 s"
+   },
+   {
+    "nombre": "dice «Sin conexión. Reintentando…» en un minuto o menos",
+    "bien": true,
+    "detalle": "58.84 s · 18.74 s · 18.50 s"
+   },
+   {
+    "nombre": "al volver, la comanda aparece sola en unos 10 segundos",
+    "bien": true,
+    "detalle": "5.82 s · 5.92 s · 5.79 s"
+   },
+   {
+    "nombre": "y suena",
+    "bien": false,
+    "detalle": "no · no · no"
+   },
+   {
+    "nombre": "dado de baja, vuelve solo a la pantalla del código",
+    "bien": true,
+    "detalle": "3.88 s · 0.16 s · 0.22 s · 0.07 s · 0.07 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.51 s · 4.41 s · 4.61 s · 4.73 s · 4.82 s · 4.63 s"
+   }
+  ]
+ },
+ {
+  "id": "ios-mesero",
+  "que": "iPhone · el teléfono del mesero",
+  "aparte": false,
+  "corta": false,
+  "sha": "a1771548",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51979461587/job/160712680738",
+  "minutos": 19.6,
+  "guion_s": 754,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "sin comandas, silencio (el oído no inventa)",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.69 s · 0.41 s · 0.47 s · 0.02 s · 0.06 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "bien": false,
+    "detalle": "no · no · no · no · no"
+   },
+   {
+    "nombre": "tras el bloqueo (20, 20, 20, 20, 300 s) está al día en 3 segundos o menos",
+    "bien": true,
+    "detalle": "0.30 s · 1.58 s · 0.00 s · 0.00 s · 0.03 s"
+   },
+   {
+    "nombre": "dice «Sin conexión. Reintentando…» en un minuto o menos",
+    "bien": true,
+    "detalle": "55.99 s · 18.71 s · 18.64 s"
+   },
+   {
+    "nombre": "al volver, la comanda aparece sola en unos 10 segundos",
+    "bien": true,
+    "detalle": "5.74 s · 5.97 s · 6.00 s"
+   },
+   {
+    "nombre": "y suena al volver",
+    "bien": false,
+    "detalle": "no · no · no"
+   },
+   {
+    "nombre": "dado de baja, vuelve solo a la pantalla del código",
+    "bien": true,
+    "detalle": "3.79 s · 0.11 s · 0.13 s · 0.07 s · 0.12 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "4.47 s · 4.45 s · 4.60 s · 4.56 s · 4.59 s · 4.61 s"
+   }
+  ]
+ },
+ {
+  "id": "ios-mesero",
+  "que": "iPhone · el teléfono del mesero",
+  "aparte": false,
+  "corta": false,
+  "sha": "7a3f0336",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51981827521/job/160720130003",
+  "minutos": 19.4,
+  "guion_s": 735,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.45 s · 0.15 s · 0.04 s · 0.52 s · 0.11 s"
+   },
+   {
+    "nombre": "tras el bloqueo (20, 20, 20, 20, 300 s) está al día en 3 segundos o menos",
+    "bien": true,
+    "detalle": "0.12 s · 0.00 s · 0.11 s · 0.00 s · 0.00 s"
+   },
+   {
+    "nombre": "dice «Sin conexión. Reintentando…» en un minuto o menos",
+    "bien": true,
+    "detalle": "58.23 s · 18.53 s · 18.60 s"
+   },
+   {
+    "nombre": "al volver, la comanda aparece sola en unos 10 segundos",
+    "bien": true,
+    "detalle": "5.69 s · 5.89 s · 5.95 s"
+   },
+   {
+    "nombre": "dado de baja, vuelve solo a la pantalla del código",
+    "bien": true,
+    "detalle": "3.77 s · 0.06 s · 0.06 s · 0.13 s · 0.07 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "4.70 s · 4.48 s · 4.67 s · 4.70 s · 4.53 s · 4.71 s"
+   },
+   {
+    "0": "y",
+    "1": " ",
+    "2": "s",
+    "3": "u",
+    "4": "e",
+    "5": "n",
+    "6": "a",
+    "7": " ",
+    "8": "u",
+    "9": "n",
+    "10": "a",
+    "11": " ",
+    "12": "s",
+    "13": "o",
+    "14": "l",
+    "15": "a",
+    "16": " ",
+    "17": "v",
+    "18": "e",
+    "19": "z",
+    "20": ",",
+    "21": " ",
+    "22": "e",
+    "23": "n",
+    "24": " ",
+    "25": "1",
+    "26": " ",
+    "27": "s",
+    "28": "e",
+    "29": "g",
+    "30": "u",
+    "31": "n",
+    "32": "d",
+    "33": "o",
+    "34": " ",
+    "35": "o",
+    "36": " ",
+    "37": "m",
+    "38": "e",
+    "39": "n",
+    "40": "o",
+    "41": "s",
+    "bien": null
+   },
+   {
+    "0": "y",
+    "1": " ",
+    "2": "s",
+    "3": "u",
+    "4": "e",
+    "5": "n",
+    "6": "a",
+    "7": " ",
+    "8": "a",
+    "9": "l",
+    "10": " ",
+    "11": "v",
+    "12": "o",
+    "13": "l",
+    "14": "v",
+    "15": "e",
+    "16": "r",
+    "bien": null
+   }
+  ]
+ },
+ {
+  "id": "ios-mesero-roto",
+  "que": "iPhone · control: el mesero, sin avisos ni sonido",
+  "cae": "la comanda se ve en 1 segundo",
+  "aparte": false,
+  "corta": false,
+  "sha": "92ba425b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767601",
+  "minutos": 8.5,
+  "guion_s": 85,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: type IN {\"XCUIElementTypeButton\", \"XCUIElementTypeLink\", \"XCUIElementTypeSwitch\"} AND label == \"1\""
+   }
+  ]
+ },
+ {
+  "id": "ios-mesero-roto",
+  "que": "iPhone · control: el mesero, sin avisos ni sonido",
+  "cae": "la comanda se ve en 1 segundo",
+  "aparte": false,
+  "corta": false,
+  "sha": "a1771548",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51979461587/job/160712680733",
+  "minutos": 10.5,
+  "guion_s": 157,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "sin comandas, silencio (el oído no inventa)",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": false,
+    "detalle": "3.02 s · 3.69 s · 3.67 s · 3.60 s · 3.71 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "bien": false,
+    "detalle": "no · no · no · no · no"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "4.34 s"
+   }
+  ]
+ },
+ {
+  "id": "ios-quieta",
+  "que": "iPhone · una mesa sin movimiento",
+  "aparte": false,
+  "corta": false,
+  "sha": "92ba425b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767571",
+  "minutos": 16.5,
+  "guion_s": 522,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la mesa quieta sale arriba entre los 3 minutos y los 3 y medio",
+    "bien": true,
+    "detalle": "3:25"
+   },
+   {
+    "nombre": "y suena una sola vez",
+    "bien": false,
+    "detalle": "no sonó"
+   },
+   {
+    "nombre": "«Todo bien» quita la fila",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "si llegó a los 3 minutos con el teléfono bloqueado, al desbloquear la fila se ve",
+    "bien": true,
+    "detalle": "2.3 s"
+   },
+   {
+    "nombre": "y no suena",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.92 s"
+   }
+  ]
+ },
+ {
+  "id": "ios-quieta",
+  "que": "iPhone · una mesa sin movimiento",
+  "aparte": false,
+  "corta": false,
+  "sha": "a1771548",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51979461587/job/160712680729",
+  "minutos": 16,
+  "guion_s": 526,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la mesa quieta sale arriba entre los 3 minutos y los 3 y medio",
+    "bien": true,
+    "detalle": "3:27"
+   },
+   {
+    "nombre": "la mesa quieta suena una sola vez",
+    "bien": false,
+    "detalle": "no sonó"
+   },
+   {
+    "nombre": "«Todo bien» quita la fila",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "si llegó a los 3 minutos con el teléfono bloqueado, al desbloquear la fila se ve",
+    "bien": true,
+    "detalle": "2.4 s"
+   },
+   {
+    "nombre": "y no suena",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "4.17 s"
+   }
+  ]
+ },
+ {
+  "id": "ios-quieta",
+  "que": "iPhone · una mesa sin movimiento",
+  "aparte": false,
+  "corta": false,
+  "sha": "45563cfe",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51989637613/job/160745035759",
+  "minutos": 14.4,
+  "guion_s": 534,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la mesa quieta sale arriba entre los 3 minutos y los 3 y medio",
+    "bien": true,
+    "detalle": "3:26"
+   },
+   {
+    "nombre": "«Todo bien» quita la fila",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "si llegó a los 3 minutos con el teléfono bloqueado, al desbloquear la fila se ve",
+    "bien": true,
+    "detalle": "2.1 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.11 s"
+   },
+   {
+    "nombre": "la mesa quieta suena una sola vez",
+    "detalle": "este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera",
+    "bien": null
+   },
+   {
+    "nombre": "y no suena",
+    "detalle": "este iPhone simulado no saca ningún sonido, tampoco el de una página cualquiera",
+    "bien": null
+   }
+  ]
+ },
+ {
+  "id": "ios-avisos",
+  "que": "iPhone · Carta Avisos y su ícono",
+  "aparte": false,
+  "corta": false,
+  "sha": "a540a686",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906170804/job/160480680993",
+  "minutos": 6.5,
+  "guion_s": 0,
+  "comprobaciones": []
+ },
+ {
+  "id": "ios-avisos",
+  "que": "iPhone · Carta Avisos y su ícono",
+  "aparte": false,
+  "corta": false,
+  "sha": "e565a63f",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906493951/job/160481736185",
+  "minutos": 10.9,
+  "guion_s": 246,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: «Agregar»"
+   }
+  ]
+ },
+ {
+  "id": "ios-avisos",
+  "que": "iPhone · Carta Avisos y su ícono",
+  "aparte": false,
+  "corta": false,
+  "sha": "5d6a1d47",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51908402916/job/160488075680",
+  "minutos": 12.7,
+  "guion_s": 357,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla: «Agregar»"
+   }
+  ]
+ },
+ {
+  "id": "ios-avisos",
+  "que": "iPhone · Carta Avisos y su ícono",
+  "aparte": false,
+  "corta": false,
+  "sha": "ec50913e",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51910000737/job/160493108706",
+  "minutos": 12.6,
+  "guion_s": 322,
+  "comprobaciones": [
+   {
+    "nombre": "el ícono quedó en la pantalla de inicio y abre la app con «Activar»",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "iOS dio una dirección de push y Carta enseñó el código",
+    "bien": false,
+    "detalle": ""
+   }
+  ]
+ },
+ {
+  "id": "ios-avisos",
+  "que": "iPhone · Carta Avisos y su ícono",
+  "aparte": false,
+  "corta": false,
+  "sha": "e5212015",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51911597465/job/160498134863",
+  "minutos": 11.6,
+  "guion_s": 368,
+  "comprobaciones": [
+   {
+    "nombre": "el ícono quedó en la pantalla de inicio y abre la app con «Activar»",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "iOS dio una dirección de push y Carta enseñó el código",
+    "bien": false,
+    "detalle": ""
+   }
+  ]
+ },
+ {
+  "id": "ios-avisos",
+  "que": "iPhone · Carta Avisos y su ícono",
+  "aparte": false,
+  "corta": false,
+  "sha": "92ba425b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699767626",
+  "minutos": 9.8,
+  "guion_s": 182,
+  "comprobaciones": [
+   {
+    "nombre": "el ícono quedó en la pantalla de inicio y abre la app con «Activar»",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "Carta lo dice en vez de quedarse callada",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "no hay dirección de push, y es porque esta Mac es virtual: Apple no le da certificado al simulador",
+    "bien": true,
+    "detalle": "248 intentos rechazados en un minuto"
+   }
+  ]
+ },
+ {
+  "id": "android-teclado",
+  "que": "Android · el teclado y las seis cifras",
+  "aparte": false,
+  "corta": true,
+  "sha": "92ba425b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699503133",
+  "minutos": 8.1,
+  "guion_s": 0,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-teclado",
+  "que": "Android · el teclado y las seis cifras",
+  "aparte": false,
+  "corta": true,
+  "sha": "73f46444",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51976580496/job/160703291230",
+  "minutos": 4.1,
+  "guion_s": 67,
+  "comprobaciones": [
+   {
+    "nombre": "con el teclado abierto se ven enteras las seis cifras",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "y «Entrar a la mesa»",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "android-teclado-arreglado",
+  "que": "Android · el teclado y las seis cifras, con el arreglo de T-4.104",
+  "aparte": true,
+  "corta": false,
+  "sha": "46ca704f",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51984457164/job/160728276572",
+  "minutos": 4.6,
+  "guion_s": 85,
+  "comprobaciones": [
+   {
+    "nombre": "con el teclado abierto se ven enteras las seis cifras",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "y «Entrar a la mesa»",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "que contesta al primer toque, sin deslizar ni guardar el teclado",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "android-nota",
+  "que": "Android · la nota",
+  "aparte": false,
+  "corta": true,
+  "sha": "0d327205",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51905782035/job/160479429826",
+  "minutos": 1.1,
+  "guion_s": 0,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-nota",
+  "que": "Android · la nota",
+  "aparte": false,
+  "corta": true,
+  "sha": "a540a686",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906170804/job/160480681374",
+  "minutos": 6.1,
+  "guion_s": 0,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-nota",
+  "que": "Android · la nota",
+  "aparte": false,
+  "corta": true,
+  "sha": "a5418e01",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906892321/job/160483022941",
+  "minutos": 4.1,
+  "guion_s": 133,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-nota",
+  "que": "Android · la nota",
+  "aparte": false,
+  "corta": true,
+  "sha": "044f4897",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906917862/job/160483081448",
+  "minutos": 8.1,
+  "guion_s": 0,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-nota",
+  "que": "Android · la nota",
+  "aparte": false,
+  "corta": true,
+  "sha": "b541791c",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51907497523/job/160484938803",
+  "minutos": 5.3,
+  "guion_s": 207,
+  "comprobaciones": [
+   {
+    "nombre": "cerrando antes el teclado (control), la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "sin cerrar el teclado, la nota llega",
+    "bien": false,
+    "detalle": "4 de 5"
+   }
+  ]
+ },
+ {
+  "id": "android-nota",
+  "que": "Android · la nota",
+  "aparte": false,
+  "corta": true,
+  "sha": "5d6a1d47",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51908402916/job/160487843360",
+  "minutos": 4.9,
+  "guion_s": 192,
+  "comprobaciones": [
+   {
+    "nombre": "cerrando antes el teclado (control), la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "sin cerrar el teclado, la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "android-nota",
+  "que": "Android · la nota",
+  "aparte": false,
+  "corta": true,
+  "sha": "bdc61751",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51908944027/job/160489590552",
+  "minutos": 3.1,
+  "guion_s": 51,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-nota",
+  "que": "Android · la nota",
+  "aparte": false,
+  "corta": true,
+  "sha": "ddd9cf7c",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51909777815/job/160492196493",
+  "minutos": 6,
+  "guion_s": 232,
+  "comprobaciones": [
+   {
+    "nombre": "cerrando antes el teclado (control), la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "sin cerrar el teclado, la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "android-nota",
+  "que": "Android · la nota",
+  "aparte": false,
+  "corta": true,
+  "sha": "844902a5",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51912549470/job/160501062454",
+  "minutos": 5.7,
+  "guion_s": 223,
+  "comprobaciones": [
+   {
+    "nombre": "cerrando antes el teclado (control), la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   },
+   {
+    "nombre": "sin cerrar el teclado, la nota llega",
+    "bien": true,
+    "detalle": "5 de 5"
+   }
+  ]
+ },
+ {
+  "id": "android-nota-rota",
+  "que": "Android · control: la nota, sin guardarla",
+  "cae": "sin cerrar el teclado, la nota llega",
+  "aparte": false,
+  "corta": true,
+  "sha": "75304599",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51913401224/job/160503709846",
+  "minutos": 4.4,
+  "guion_s": 150,
+  "comprobaciones": [
+   {
+    "nombre": "cerrando antes el teclado (control), la nota llega",
+    "bien": false,
+    "detalle": "0 de 2"
+   },
+   {
+    "nombre": "sin cerrar el teclado, la nota llega",
+    "bien": false,
+    "detalle": "0 de 2"
+   }
+  ]
+ },
+ {
+  "id": "android-nota-rota",
+  "que": "Android · control: la nota, sin guardarla",
+  "cae": "sin cerrar el teclado, la nota llega",
+  "aparte": false,
+  "corta": true,
+  "sha": "76bd8cd7",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51978681887/job/160709938981",
+  "minutos": 6.5,
+  "guion_s": 196,
+  "comprobaciones": [
+   {
+    "nombre": "cerrando antes el teclado (control), la nota llega",
+    "bien": false,
+    "detalle": "0 de 5"
+   },
+   {
+    "nombre": "sin cerrar el teclado, la nota llega",
+    "bien": false,
+    "detalle": "0 de 5"
+   }
+  ]
+ },
+ {
+  "id": "android-mesero",
+  "que": "Android · el teléfono del mesero",
+  "aparte": false,
+  "corta": true,
+  "sha": "0d327205",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51905782035/job/160479429840",
+  "minutos": 1,
+  "guion_s": 0,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-mesero",
+  "que": "Android · el teléfono del mesero",
+  "aparte": false,
+  "corta": true,
+  "sha": "a540a686",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906170804/job/160480681130",
+  "minutos": 6.1,
+  "guion_s": 0,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-mesero",
+  "que": "Android · el teléfono del mesero",
+  "aparte": false,
+  "corta": true,
+  "sha": "a5418e01",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906892321/job/160483022865",
+  "minutos": 3.8,
+  "guion_s": 114,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-mesero",
+  "que": "Android · el teléfono del mesero",
+  "aparte": false,
+  "corta": true,
+  "sha": "044f4897",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906917862/job/160483081457",
+  "minutos": 3.9,
+  "guion_s": 118,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "El teléfono no enseña ningún código."
+   }
+  ]
+ },
+ {
+  "id": "android-mesero",
+  "que": "Android · el teléfono del mesero",
+  "aparte": false,
+  "corta": true,
+  "sha": "b541791c",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51907497523/job/160484938770",
+  "minutos": 20.3,
+  "guion_s": 1100,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "sin comandas, silencio (el oído no inventa)",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.60 s · 0.10 s · 0.11 s · 0.06 s · 0.55 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "bien": false,
+    "detalle": "no · no · no · no · no"
+   },
+   {
+    "nombre": "tras el bloqueo (20, 20, 20, 20, 300 s) está al día en 3 segundos o menos",
+    "bien": false,
+    "detalle": "0.40 s · 0.48 s · 0.63 s · 0.36 s · no"
+   },
+   {
+    "nombre": "dice «Sin conexión. Reintentando…» en un minuto o menos",
+    "bien": false,
+    "detalle": "no · no · no"
+   },
+   {
+    "nombre": "al volver, la comanda aparece sola en unos 10 segundos",
+    "bien": false,
+    "detalle": "no · no · no"
+   },
+   {
+    "nombre": "y suena",
+    "bien": false,
+    "detalle": "no · no · no"
+   },
+   {
+    "nombre": "dado de baja, vuelve solo a la pantalla del código",
+    "bien": true,
+    "detalle": "0.15 s · 0.13 s · 0.20 s · 0.10 s · 0.10 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "2.52 s · 4.41 s · 4.58 s · 4.65 s · 4.78 s · 4.73 s"
+   }
+  ]
+ },
+ {
+  "id": "android-mesero",
+  "que": "Android · el teléfono del mesero",
+  "aparte": false,
+  "corta": true,
+  "sha": "bdc61751",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51908944027/job/160489590535",
+  "minutos": 13.3,
+  "guion_s": 669,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "sin comandas, silencio (el oído no inventa)",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.11 s · 0.10 s · 0.09 s · 0.13 s · 0.09 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "bien": false,
+    "detalle": "no · no · no · no · no"
+   },
+   {
+    "nombre": "tras el bloqueo (20, 20, 20, 20, 300 s) está al día en 3 segundos o menos",
+    "bien": true,
+    "detalle": "0.85 s · 0.36 s · 0.30 s · 0.39 s · 0.40 s"
+   },
+   {
+    "nombre": "dice «Sin conexión. Reintentando…» en un minuto o menos",
+    "bien": true,
+    "detalle": "58.93 s · 18.76 s · 18.63 s"
+   },
+   {
+    "nombre": "al volver, la comanda aparece sola en unos 10 segundos",
+    "bien": true,
+    "detalle": "5.61 s · 5.81 s · 6.02 s"
+   },
+   {
+    "nombre": "y suena",
+    "bien": false,
+    "detalle": "no · no · no"
+   },
+   {
+    "nombre": "dado de baja, vuelve solo a la pantalla del código",
+    "bien": true,
+    "detalle": "3.56 s · 0.14 s · 0.18 s · 0.28 s · 0.19 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "1.38 s · 4.47 s · 4.69 s · 4.54 s · 4.70 s · 4.50 s"
+   }
+  ]
+ },
+ {
+  "id": "android-mesero",
+  "que": "Android · el teléfono del mesero",
+  "aparte": false,
+  "corta": true,
+  "sha": "ec50913e",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51910000737/job/160492909692",
+  "minutos": 13.3,
+  "guion_s": 676,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "sin comandas, silencio (el oído no inventa)",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.10 s · 0.12 s · 0.35 s · 0.04 s · 0.12 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "bien": false,
+    "detalle": "no · no · no · no · no"
+   },
+   {
+    "nombre": "tras el bloqueo (20, 20, 20, 20, 300 s) está al día en 3 segundos o menos",
+    "bien": true,
+    "detalle": "0.03 s · 0.00 s · 0.23 s · 0.00 s · 0.20 s"
+   },
+   {
+    "nombre": "dice «Sin conexión. Reintentando…» en un minuto o menos",
+    "bien": true,
+    "detalle": "58.35 s · 18.77 s · 18.70 s"
+   },
+   {
+    "nombre": "al volver, la comanda aparece sola en unos 10 segundos",
+    "bien": true,
+    "detalle": "5.69 s · 5.86 s · 6.11 s"
+   },
+   {
+    "nombre": "y suena",
+    "bien": false,
+    "detalle": "no · no · no"
+   },
+   {
+    "nombre": "dado de baja, vuelve solo a la pantalla del código",
+    "bien": true,
+    "detalle": "3.71 s · 0.17 s · 0.11 s · 0.13 s · 0.12 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "1.34 s · 4.32 s · 4.67 s · 4.63 s · 4.72 s · 4.64 s"
+   }
+  ]
+ },
+ {
+  "id": "android-mesero",
+  "que": "Android · el teléfono del mesero",
+  "aparte": false,
+  "corta": true,
+  "sha": "cdc16dfc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51911289309/job/160497024547",
+  "minutos": 12.6,
+  "guion_s": 651,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "sin comandas, silencio (el oído no inventa)",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.58 s · 0.10 s · 0.09 s · 0.11 s · 0.07 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "bien": false,
+    "detalle": "no · no · no · no · no"
+   },
+   {
+    "nombre": "tras el bloqueo (20, 20, 20, 20, 300 s) está al día en 3 segundos o menos",
+    "bien": true,
+    "detalle": "0.12 s · 0.00 s · 0.10 s · 0.00 s · 0.17 s"
+   },
+   {
+    "nombre": "dice «Sin conexión. Reintentando…» en un minuto o menos",
+    "bien": true,
+    "detalle": "56.71 s · 18.50 s · 18.68 s"
+   },
+   {
+    "nombre": "al volver, la comanda aparece sola en unos 10 segundos",
+    "bien": true,
+    "detalle": "5.67 s · 5.84 s · 6.07 s"
+   },
+   {
+    "nombre": "y suena",
+    "bien": false,
+    "detalle": "no · no · no"
+   },
+   {
+    "nombre": "dado de baja, vuelve solo a la pantalla del código",
+    "bien": true,
+    "detalle": "3.62 s · 0.13 s · 0.10 s · 0.17 s · 0.18 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "2.44 s · 4.64 s · 4.69 s · 4.70 s · 4.80 s · 4.72 s"
+   }
+  ]
+ },
+ {
+  "id": "android-mesero",
+  "que": "Android · el teléfono del mesero",
+  "aparte": false,
+  "corta": true,
+  "sha": "844902a5",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51912549470/job/160501062391",
+  "minutos": 12.8,
+  "guion_s": 662,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "sin comandas, silencio (el oído no inventa)",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.52 s · 0.12 s · 0.10 s · 0.10 s · 0.09 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "bien": true,
+    "detalle": "1.00 s · 0.60 s · 0.58 s · 0.59 s · 0.52 s"
+   },
+   {
+    "nombre": "tras el bloqueo (20, 20, 20, 20, 300 s) está al día en 3 segundos o menos",
+    "bien": true,
+    "detalle": "0.09 s · 0.34 s · 0.00 s · 0.00 s · 0.59 s"
+   },
+   {
+    "nombre": "dice «Sin conexión. Reintentando…» en un minuto o menos",
+    "bien": true,
+    "detalle": "58.58 s · 18.68 s · 18.71 s"
+   },
+   {
+    "nombre": "al volver, la comanda aparece sola en unos 10 segundos",
+    "bien": true,
+    "detalle": "5.82 s · 5.84 s · 5.86 s"
+   },
+   {
+    "nombre": "y suena",
+    "bien": true,
+    "detalle": "6.08 s · 6.33 s · 6.34 s"
+   },
+   {
+    "nombre": "dado de baja, vuelve solo a la pantalla del código",
+    "bien": true,
+    "detalle": "3.76 s · 0.13 s · 0.07 s · 0.15 s · 0.19 s"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "2.76 s · 4.51 s · 4.75 s · 4.72 s · 4.76 s · 4.72 s"
+   }
+  ]
+ },
+ {
+  "id": "android-mesero-roto",
+  "que": "Android · control: el mesero, sin avisos ni sonido",
+  "cae": "la comanda se ve en 1 segundo",
+  "aparte": false,
+  "corta": true,
+  "sha": "ec50913e",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51910000737/job/160492909719",
+  "minutos": 3.8,
+  "guion_s": 111,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "sin comandas, silencio (el oído no inventa)",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": false,
+    "detalle": "2.68 s · 3.71 s · 3.64 s · 3.77 s · 3.77 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "bien": false,
+    "detalle": "no · no · no · no · no"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.91 s"
+   }
+  ]
+ },
+ {
+  "id": "android-mesero-roto",
+  "que": "Android · control: el mesero, sin avisos ni sonido",
+  "cae": "la comanda se ve en 1 segundo",
+  "aparte": false,
+  "corta": true,
+  "sha": "cdc16dfc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51911289309/job/160497024570",
+  "minutos": 3.4,
+  "guion_s": 105,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "sin comandas, silencio (el oído no inventa)",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": false,
+    "detalle": "3.25 s · 3.77 s · 3.54 s · 3.85 s · 3.57 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "bien": false,
+    "detalle": "no · no · no · no · no"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.82 s"
+   }
+  ]
+ },
+ {
+  "id": "android-mesero-roto",
+  "que": "Android · control: el mesero, sin avisos ni sonido",
+  "cae": "la comanda se ve en 1 segundo",
+  "aparte": false,
+  "corta": true,
+  "sha": "844902a5",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51912549470/job/160501062475",
+  "minutos": 4.1,
+  "guion_s": 112,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "sin comandas, silencio (el oído no inventa)",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda se ve en 1 segundo o menos",
+    "bien": false,
+    "detalle": "2.71 s · 3.80 s · 3.69 s · 3.65 s · 3.12 s"
+   },
+   {
+    "nombre": "y suena una sola vez, en 1 segundo o menos",
+    "bien": false,
+    "detalle": "no · no · no · no · no"
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.17 s"
+   }
+  ]
+ },
+ {
+  "id": "android-quieta",
+  "que": "Android · una mesa sin movimiento",
+  "aparte": false,
+  "corta": true,
+  "sha": "ec50913e",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51910000737/job/160492909720",
+  "minutos": 9.9,
+  "guion_s": 489,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la mesa quieta sale arriba entre los 3 minutos y los 3 y medio",
+    "bien": true,
+    "detalle": "3:26"
+   },
+   {
+    "nombre": "y suena una sola vez",
+    "bien": false,
+    "detalle": "no sonó"
+   },
+   {
+    "nombre": "«Todo bien» quita la fila",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "si llegó a los 3 minutos con el teléfono bloqueado, al desbloquear la fila se ve",
+    "bien": true,
+    "detalle": "0.1 s"
+   },
+   {
+    "nombre": "y no suena",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.09 s"
+   }
+  ]
+ },
+ {
+  "id": "android-quieta",
+  "que": "Android · una mesa sin movimiento",
+  "aparte": false,
+  "corta": true,
+  "sha": "cdc16dfc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51911289309/job/160497024593",
+  "minutos": 10.8,
+  "guion_s": 503,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la mesa quieta sale arriba entre los 3 minutos y los 3 y medio",
+    "bien": true,
+    "detalle": "3:25"
+   },
+   {
+    "nombre": "y suena una sola vez",
+    "bien": false,
+    "detalle": "no sonó"
+   },
+   {
+    "nombre": "«Todo bien» quita la fila",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "si llegó a los 3 minutos con el teléfono bloqueado, al desbloquear la fila se ve",
+    "bien": true,
+    "detalle": "0.1 s"
+   },
+   {
+    "nombre": "y no suena",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "2.70 s"
+   }
+  ]
+ },
+ {
+  "id": "android-quieta",
+  "que": "Android · una mesa sin movimiento",
+  "aparte": false,
+  "corta": true,
+  "sha": "844902a5",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51912549470/job/160501062468",
+  "minutos": 10.8,
+  "guion_s": 492,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la mesa quieta sale arriba entre los 3 minutos y los 3 y medio",
+    "bien": true,
+    "detalle": "3:26"
+   },
+   {
+    "nombre": "y suena una sola vez",
+    "bien": true,
+    "detalle": "3:26"
+   },
+   {
+    "nombre": "«Todo bien» quita la fila",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "si llegó a los 3 minutos con el teléfono bloqueado, al desbloquear la fila se ve",
+    "bien": true,
+    "detalle": "0.1 s"
+   },
+   {
+    "nombre": "y no suena",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.05 s"
+   }
+  ]
+ },
+ {
+  "id": "android-quieta-rota",
+  "que": "Android · control: una mesa sin movimiento, sin sonido",
+  "cae": "la mesa quieta suena una sola vez",
+  "aparte": false,
+  "corta": true,
+  "sha": "f7806fde",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51992697331/job/160754441902",
+  "minutos": 11.4,
+  "guion_s": 484,
+  "comprobaciones": [
+   {
+    "nombre": "sin autorizar se ve un código y ningún nombre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la mesa quieta sale arriba entre los 3 minutos y los 3 y medio",
+    "bien": true,
+    "detalle": "3:25"
+   },
+   {
+    "nombre": "la mesa quieta suena una sola vez",
+    "bien": false,
+    "detalle": "no sonó"
+   },
+   {
+    "nombre": "«Todo bien» quita la fila",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "si llegó a los 3 minutos con el teléfono bloqueado, al desbloquear la fila se ve",
+    "bien": true,
+    "detalle": "0.1 s"
+   },
+   {
+    "nombre": "y no suena",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "aprobado, pasa solo a los nombres en 10 segundos o menos",
+    "bien": true,
+    "detalle": "3.08 s"
+   }
+  ]
+ },
+ {
+  "id": "android-mesa",
+  "que": "Android · una mesa con dos teléfonos a la vez",
+  "aparte": false,
+  "corta": true,
+  "sha": "72e6dbb1",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51913440135/job/160503886433",
+  "minutos": 8.2,
+  "guion_s": 0,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-mesa",
+  "que": "Android · una mesa con dos teléfonos a la vez",
+  "aparte": false,
+  "corta": true,
+  "sha": "c2c8eeda",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51914462274/job/160507110443",
+  "minutos": 4.5,
+  "guion_s": 77,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la pantalla del teléfono: la página"
+   }
+  ]
+ },
+ {
+  "id": "android-mesa",
+  "que": "Android · una mesa con dos teléfonos a la vez",
+  "aparte": false,
+  "corta": true,
+  "sha": "a60d9856",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51915108338/job/160509141069",
+  "minutos": 7.2,
+  "guion_s": 166,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la página: {\"boton\":\"Atender\"}"
+   }
+  ]
+ },
+ {
+  "id": "android-mesa",
+  "que": "Android · una mesa con dos teléfonos a la vez",
+  "aparte": false,
+  "corta": true,
+  "sha": "53a83ca3",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51916138204/job/160512434858",
+  "minutos": 8.7,
+  "guion_s": 194,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la página: {\"boton\":\"Ya pagué\"}"
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.32 s · 0.06 s · 0.04 s · 0.06 s · 0.07 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.48 s · 0.20 s · 0.31 s · 0.25 s · 0.15 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.15 s · 0.14 s · 0.12 s · 0.14 s · 0.22 s"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 31 ms"
+   }
+  ]
+ },
+ {
+  "id": "android-mesa",
+  "que": "Android · una mesa con dos teléfonos a la vez",
+  "aparte": false,
+  "corta": true,
+  "sha": "92ba425b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699503115",
+  "minutos": 7,
+  "guion_s": 156,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "Se tocó 3 veces y no pasó nada: {\"boton\":\"Cerrar mi cuenta\"}"
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.25 s · 0.05 s · 0.04 s · 0.04 s · 0.05 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.30 s · 0.27 s · 0.18 s · 0.23 s · 0.13 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.07 s · 0.11 s · 0.10 s · 0.12 s · 0.21 s"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 0 ms"
+   }
+  ]
+ },
+ {
+  "id": "android-mesa",
+  "que": "Android · una mesa con dos teléfonos a la vez",
+  "aparte": false,
+  "corta": true,
+  "sha": "8c529297",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51976548334/job/160703176089",
+  "minutos": 8.2,
+  "guion_s": 189,
+  "comprobaciones": [
+   {
+    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.23 s · 0.08 s · 0.06 s · 0.06 s · 0.06 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.29 s · 0.25 s · 0.41 s · 0.33 s · 0.23 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.13 s · 0.25 s · 0.17 s · 0.23 s · 0.21 s"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 0 ms · Pagando: 0 ms · Por limpiar: 9 ms · Libre: 0 ms"
+   }
+  ]
+ },
+ {
+  "id": "android-mesa",
+  "que": "Android · una mesa con dos teléfonos a la vez",
+  "aparte": false,
+  "corta": true,
+  "sha": "3ce2cfdd",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51992590994/job/160754135138",
+  "minutos": 6.8,
+  "guion_s": 163,
+  "comprobaciones": [
+   {
+    "nombre": "las tres cuentas quedaron pagadas y la mesa, libre",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.26 s · 0.07 s · 0.05 s · 0.04 s · 0.03 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.31 s · 0.47 s · 0.25 s · 0.21 s · 0.28 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.21 s · 0.07 s · 0.13 s · 0.13 s · 0.24 s"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 0 ms · Pagando: 2 ms · Por limpiar: 12 ms · Libre: 0 ms"
+   }
+  ]
+ },
+ {
+  "id": "android-mesa-rota",
+  "que": "Android · control: la mesa, sin avisos",
+  "cae": "en 1 segundo o menos",
+  "aparte": false,
+  "corta": true,
+  "sha": "72e6dbb1",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51913440135/job/160503886438",
+  "minutos": 8.1,
+  "guion_s": 0,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-mesa-rota",
+  "que": "Android · control: la mesa, sin avisos",
+  "cae": "en 1 segundo o menos",
+  "aparte": false,
+  "corta": true,
+  "sha": "c2c8eeda",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51914462274/job/160507110390",
+  "minutos": 5.6,
+  "guion_s": 178,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la página: {\"boton\":\"Pedir otra vez\"}"
+   }
+  ]
+ },
+ {
+  "id": "android-mesa-rota",
+  "que": "Android · control: la mesa, sin avisos",
+  "cae": "en 1 segundo o menos",
+  "aparte": false,
+  "corta": true,
+  "sha": "a60d9856",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51915108338/job/160509141133",
+  "minutos": 8.3,
+  "guion_s": 171,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la página: {\"boton\":\"Pedir otra vez\"}"
+   }
+  ]
+ },
+ {
+  "id": "android-mesa-rota",
+  "que": "Android · control: la mesa, sin avisos",
+  "cae": "en 1 segundo o menos",
+  "aparte": false,
+  "corta": true,
+  "sha": "15b1cd30",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51915397814/job/160510062459",
+  "minutos": 8.8,
+  "guion_s": 204,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la página: {\"boton\":\"Pedir otra vez\"}"
+   },
+   {
+    "nombre": "lo que agrega otro se ve en 1 segundo o menos",
+    "bien": false,
+    "detalle": "3.29 s · 2.07 s · 2.19 s · 2.30 s · 2.10 s"
+   },
+   {
+    "nombre": "el mesero ve la comanda en 1 segundo o menos",
+    "bien": false,
+    "detalle": "4.53 s · 4.55 s · 4.80 s"
+   },
+   {
+    "nombre": "el comensal ve que su ronda está en cocina en 1 segundo o menos",
+    "bien": false,
+    "detalle": "1.44 s · 6.97 s · 5.80 s"
+   },
+   {
+    "nombre": "la tarjeta de la mesa dijo cada fase",
+    "bien": true,
+    "detalle": "Ordenando · 1 de 3 listos: 2029 ms"
+   }
+  ]
+ },
+ {
+  "id": "android-cambio",
+  "que": "Android · cambiarse de mesa",
+  "aparte": false,
+  "corta": true,
+  "sha": "ddd9cf7c",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51909777815/job/160492196506",
+  "minutos": 4.6,
+  "guion_s": 160,
+  "comprobaciones": [
+   {
+    "nombre": "dice en qué mesa estás y ofrece quedarte",
+    "bien": true,
+    "detalle": "sentado en la 1"
+   },
+   {
+    "nombre": "«Cambiarme a esta mesa» lo cambió 5 de 5 veces",
+    "bien": true,
+    "detalle": "ahora está en la 6"
+   },
+   {
+    "nombre": "con algo pedido no ofrece cambiarse, dice por qué y te deja donde estabas",
+    "bien": true,
+    "detalle": "sentado en la 6"
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la página: {\"empieza\":\"Mi mesa\"}"
+   }
+  ]
+ },
+ {
+  "id": "android-cambio",
+  "que": "Android · cambiarse de mesa",
+  "aparte": false,
+  "corta": true,
+  "sha": "cdc16dfc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51911289309/job/160497024641",
+  "minutos": 3.6,
+  "guion_s": 109,
+  "comprobaciones": [
+   {
+    "nombre": "dice en qué mesa estás y ofrece quedarte",
+    "bien": true,
+    "detalle": "sentado en la 1"
+   },
+   {
+    "nombre": "«Cambiarme a esta mesa» lo cambió 5 de 5 veces",
+    "bien": true,
+    "detalle": "5 de 5; ahora está en la 6"
+   },
+   {
+    "nombre": "con algo pedido no ofrece cambiarse, dice por qué y te deja donde estabas",
+    "bien": true,
+    "detalle": "sentado en la 6"
+   },
+   {
+    "nombre": "«Seguir en la mesa» lo regresa a la suya",
+    "bien": true,
+    "detalle": ""
+   }
+  ]
+ },
+ {
+  "id": "android-cambio-roto",
+  "que": "Android · control: cambiarse, sin pedir el cambio",
+  "cae": "«Cambiarme a esta mesa»",
+  "aparte": false,
+  "corta": true,
+  "sha": "ddd9cf7c",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51909777815/job/160492196479",
+  "minutos": 3.6,
+  "guion_s": 102,
+  "comprobaciones": [
+   {
+    "nombre": "dice en qué mesa estás y ofrece quedarte",
+    "bien": true,
+    "detalle": "sentado en la 1"
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la página: {\"empieza\":\"Mi mesa\"}"
+   }
+  ]
+ },
+ {
+  "id": "android-cambio-roto",
+  "que": "Android · control: cambiarse, sin pedir el cambio",
+  "cae": "«Cambiarme a esta mesa»",
+  "aparte": false,
+  "corta": true,
+  "sha": "cdc16dfc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51911289309/job/160497024544",
+  "minutos": 3,
+  "guion_s": 71,
+  "comprobaciones": [
+   {
+    "nombre": "dice en qué mesa estás y ofrece quedarte",
+    "bien": true,
+    "detalle": "sentado en la 1"
+   },
+   {
+    "nombre": "«Cambiarme a esta mesa» lo cambió 5 de 5 veces",
+    "bien": false,
+    "detalle": "0 de 5; ahora está en la 1"
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "Sin poder cambiarse no se sigue."
+   }
+  ]
+ },
+ {
+  "id": "android-panel",
+  "que": "Android · el panel del dueño",
+  "aparte": false,
+  "corta": true,
+  "sha": "a5418e01",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906892321/job/160483022860",
+  "minutos": 4,
+  "guion_s": 103,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-panel",
+  "que": "Android · el panel del dueño",
+  "aparte": false,
+  "corta": true,
+  "sha": "044f4897",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906917862/job/160483081502",
+  "minutos": 3.4,
+  "guion_s": 95,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la página: {\"campo\":\"Tu correo\"}"
+   }
+  ]
+ },
+ {
+  "id": "android-panel",
+  "que": "Android · el panel del dueño",
+  "aparte": false,
+  "corta": true,
+  "sha": "b541791c",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51907497523/job/160484938806",
+  "minutos": 4.2,
+  "guion_s": 128,
+  "comprobaciones": [
+   {
+    "nombre": "la dirección de antes lleva al panel en la suya",
+    "bien": true,
+    "detalle": "https://panel.carta.test:8443/admin/acceso"
+   },
+   {
+    "nombre": "y dice que tu panel estrena dirección",
+    "bien": false,
+    "detalle": ""
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "La página no dice «Guacamole de la casa»."
+   }
+  ]
+ },
+ {
+  "id": "android-panel",
+  "que": "Android · el panel del dueño",
+  "aparte": false,
+  "corta": true,
+  "sha": "5d6a1d47",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51908402916/job/160487843466",
+  "minutos": 3.3,
+  "guion_s": 80,
+  "comprobaciones": [
+   {
+    "nombre": "la dirección de antes lleva al panel en la suya",
+    "bien": true,
+    "detalle": "https://panel.carta.test:8443/admin/acceso"
+   },
+   {
+    "nombre": "y dice que tu panel estrena dirección",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "entró a su menú con el enlace del correo",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el panel dice que se copió",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda aparece sola en Pedidos en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.35 s · 0.13 s · 0.11 s · 0.12 s · 0.12 s"
+   }
+  ]
+ },
+ {
+  "id": "android-panel",
+  "que": "Android · el panel del dueño",
+  "aparte": false,
+  "corta": true,
+  "sha": "844902a5",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51912549470/job/160501062585",
+  "minutos": 3.4,
+  "guion_s": 100,
+  "comprobaciones": [
+   {
+    "nombre": "la dirección de antes lleva al panel en la suya",
+    "bien": true,
+    "detalle": "https://panel.carta.test:8443/admin/acceso"
+   },
+   {
+    "nombre": "y dice que tu panel estrena dirección",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "entró a su menú con el enlace del correo",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el panel dice que se copió",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda aparece sola en Pedidos en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.50 s · 0.15 s · 0.11 s · 0.43 s · 0.13 s"
+   }
+  ]
+ },
+ {
+  "id": "android-panel-roto",
+  "que": "Android · control: el panel, sin avisos",
+  "cae": "la comanda aparece sola",
+  "aparte": false,
+  "corta": true,
+  "sha": "76bd8cd7",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51978681887/job/160709938912",
+  "minutos": 4.7,
+  "guion_s": 112,
+  "comprobaciones": [
+   {
+    "nombre": "la dirección de antes lleva al panel en la suya",
+    "bien": true,
+    "detalle": "https://panel.carta.test:8443/admin/acceso"
+   },
+   {
+    "nombre": "y dice que tu panel estrena dirección",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "entró a su menú con el enlace del correo",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el panel dice que se copió",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda aparece sola en Pedidos en 1 segundo o menos",
+    "bien": false,
+    "detalle": "1.82 s · 3.82 s · 4.00 s · 3.87 s · 4.02 s"
+   }
+  ]
+ },
+ {
+  "id": "android-avisos",
+  "que": "Android · los avisos de la dueña",
+  "aparte": false,
+  "corta": true,
+  "sha": "0d327205",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51905782035/job/160479429882",
+  "minutos": 1.5,
+  "guion_s": 0,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-avisos",
+  "que": "Android · los avisos de la dueña",
+  "aparte": false,
+  "corta": true,
+  "sha": "a540a686",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906170804/job/160480681342",
+  "minutos": 6,
+  "guion_s": 0,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-avisos",
+  "que": "Android · los avisos de la dueña",
+  "aparte": false,
+  "corta": true,
+  "sha": "a5418e01",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906892321/job/160483022912",
+  "minutos": 3.6,
+  "guion_s": 109,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-avisos",
+  "que": "Android · los avisos de la dueña",
+  "aparte": false,
+  "corta": true,
+  "sha": "044f4897",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906917862/job/160483081487",
+  "minutos": 3.5,
+  "guion_s": 95,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la página: {\"campo\":\"Tu correo\"}"
+   }
+  ]
+ },
+ {
+  "id": "android-avisos",
+  "que": "Android · los avisos de la dueña",
+  "aparte": false,
+  "corta": true,
+  "sha": "b541791c",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51907497523/job/160484938725",
+  "minutos": 3.7,
+  "guion_s": 115,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "La página no dice «Guacamole de la casa»."
+   }
+  ]
+ },
+ {
+  "id": "android-avisos",
+  "que": "Android · los avisos de la dueña",
+  "aparte": false,
+  "corta": true,
+  "sha": "5d6a1d47",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51908402916/job/160487843297",
+  "minutos": 9.8,
+  "guion_s": 466,
+  "comprobaciones": [
+   {
+    "nombre": "el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "Chrome ya no está entre las apps recientes",
+    "bien": false,
+    "detalle": ""
+   },
+   {
+    "nombre": "en uso: llega en menos de un minuto",
+    "bien": true,
+    "detalle": "1.2 s · 1.6 s · 1.3 s · 1.1 s · 0.7 s"
+   },
+   {
+    "nombre": "bloqueado: llega en menos de un minuto",
+    "bien": true,
+    "detalle": "4.6 s · 5.0 s · 1.2 s · 2.5 s · 3.7 s"
+   },
+   {
+    "nombre": "Chrome cerrado y bloqueado: llega en menos de un minuto",
+    "bien": true,
+    "detalle": "1.3 s · 1.1 s · 1.6 s · 2.0 s · 1.2 s"
+   },
+   {
+    "nombre": "dormido: llega en menos de un minuto",
+    "bien": false,
+    "detalle": "no llegó · no llegó · no llegó · no llegó · no llegó"
+   },
+   {
+    "nombre": "tras «Salir» ese teléfono ya no está en la lista",
+    "bien": false,
+    "detalle": "1 en la lista"
+   }
+  ]
+ },
+ {
+  "id": "android-avisos",
+  "que": "Android · los avisos de la dueña",
+  "aparte": false,
+  "corta": true,
+  "sha": "ddd9cf7c",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51909777815/job/160492196538",
+  "minutos": 3.6,
+  "guion_s": 104,
+  "comprobaciones": [
+   {
+    "nombre": "el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "Chrome ya no está entre las apps recientes",
+    "bien": false,
+    "detalle": "procesos de Chrome: 3127"
+   }
+  ]
+ },
+ {
+  "id": "android-avisos",
+  "que": "Android · los avisos de la dueña",
+  "aparte": false,
+  "corta": true,
+  "sha": "a2aee1d2",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51910688639/job/160495113291",
+  "minutos": 4.3,
+  "guion_s": 140,
+  "comprobaciones": [
+   {
+    "nombre": "el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse",
+    "bien": false,
+    "detalle": "Avisos\n\nSi una comanda lleva 10 minutos sin atender, avisamos a tu personal. Si pasa de 25 minutos, a ti (a los 10 si nadie del personal lo recibe).\n\nNo nos llegó la confirmación. Prueba otra vez.\n\nActivar en este teléfono\n\nTodavía no tienes ningún teléfono conectado.\n\nConectar un iPhone"
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "El teléfono no quedó en la lista: no hay a quién mandarle."
+   }
+  ]
+ },
+ {
+  "id": "android-avisos",
+  "que": "Android · los avisos de la dueña",
+  "aparte": false,
+  "corta": true,
+  "sha": "cdc16dfc",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51911289309/job/160497024525",
+  "minutos": 10,
+  "guion_s": 471,
+  "comprobaciones": [
+   {
+    "nombre": "el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse",
+    "bien": true,
+    "detalle": "al intento 1"
+   },
+   {
+    "nombre": "el teléfono está bloqueado con número",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "Chrome ya no está entre las apps recientes",
+    "bien": true,
+    "detalle": "pidiéndole al sistema que quite su tarea; procesos de Chrome: ninguno"
+   },
+   {
+    "nombre": "en uso: llega en menos de un minuto",
+    "bien": true,
+    "detalle": "0.7 s · 0.5 s · 0.6 s · 0.6 s · 0.6 s"
+   },
+   {
+    "nombre": "bloqueado: llega en menos de un minuto",
+    "bien": true,
+    "detalle": "0.8 s · 1.6 s · 1.6 s · 1.5 s · 0.5 s"
+   },
+   {
+    "nombre": "Chrome cerrado y bloqueado: llega en menos de un minuto",
+    "bien": true,
+    "detalle": "1.1 s · 0.4 s · 0.4 s · 0.4 s · 0.4 s"
+   },
+   {
+    "nombre": "dormido: llega en menos de un minuto",
+    "bien": false,
+    "detalle": "no llegó · no llegó · no llegó · no llegó · no llegó"
+   },
+   {
+    "nombre": "tras «Salir» ese teléfono ya no está en la lista",
+    "bien": true,
+    "detalle": "0 en la lista"
+   }
+  ]
+ },
+ {
+  "id": "android-avisos",
+  "que": "Android · los avisos de la dueña",
+  "aparte": false,
+  "corta": true,
+  "sha": "e5212015",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51911597465/job/160497970404",
+  "minutos": 11.6,
+  "guion_s": 543,
+  "comprobaciones": [
+   {
+    "nombre": "el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse",
+    "bien": true,
+    "detalle": "al intento 1"
+   },
+   {
+    "nombre": "el teléfono está bloqueado con número",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "Chrome ya no está entre las apps recientes",
+    "bien": true,
+    "detalle": "pidiéndole al sistema que quite su tarea; procesos de Chrome: ninguno"
+   },
+   {
+    "nombre": "en uso: llega en menos de un minuto",
+    "bien": true,
+    "detalle": "7.9 s · 1.6 s · 1.1 s · 1.3 s · 2.3 s"
+   },
+   {
+    "nombre": "bloqueado: llega en menos de un minuto",
+    "bien": true,
+    "detalle": "19.6 s · 3.8 s · 1.5 s · 3.6 s · 1.9 s"
+   },
+   {
+    "nombre": "Chrome cerrado y bloqueado: llega en menos de un minuto",
+    "bien": true,
+    "detalle": "4.4 s · 0.7 s · 0.8 s · 0.6 s · 0.5 s"
+   },
+   {
+    "nombre": "dormido: llega en menos de un minuto",
+    "bien": false,
+    "detalle": "no llegó · no llegó · no llegó · no llegó · no llegó"
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No se pudo traer a la vista: {\"boton\":\"Salir\"}"
+   }
+  ]
+ },
+ {
+  "id": "android-avisos",
+  "que": "Android · los avisos de la dueña",
+  "aparte": false,
+  "corta": true,
+  "sha": "844902a5",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51912549470/job/160501062487",
+  "minutos": 14.7,
+  "guion_s": 764,
+  "comprobaciones": [
+   {
+    "nombre": "el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse",
+    "bien": true,
+    "detalle": "al intento 1"
+   },
+   {
+    "nombre": "el teléfono está bloqueado con número",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "Chrome ya no está entre las apps recientes",
+    "bien": true,
+    "detalle": "pidiéndole al sistema que quite su tarea; procesos de Chrome: ninguno"
+   },
+   {
+    "nombre": "en uso: llega en menos de un minuto",
+    "bien": true,
+    "detalle": "0.8 s · 0.7 s · 0.6 s · 0.6 s · 0.9 s"
+   },
+   {
+    "nombre": "bloqueado: llega en menos de un minuto",
+    "bien": true,
+    "detalle": "0.9 s · 1.3 s · 0.5 s · 0.8 s · 0.7 s"
+   },
+   {
+    "nombre": "Chrome cerrado y bloqueado: llega en menos de un minuto",
+    "bien": true,
+    "detalle": "1.8 s · 0.5 s · 0.4 s · 0.4 s · 0.4 s"
+   },
+   {
+    "nombre": "sueño ligero: llega en menos de un minuto",
+    "bien": false,
+    "detalle": "no llegó · no llegó · no llegó · no llegó · no llegó"
+   },
+   {
+    "nombre": "sueño profundo: llega en menos de un minuto",
+    "bien": false,
+    "detalle": "no llegó · no llegó · no llegó · no llegó · no llegó"
+   },
+   {
+    "nombre": "tras «Salir» ese teléfono ya no está en la lista",
+    "bien": true,
+    "detalle": "0 en la lista"
+   }
+  ]
+ },
+ {
+  "id": "android-avisos",
+  "que": "Android · los avisos de la dueña",
+  "aparte": false,
+  "corta": true,
+  "sha": "6fbd56e7",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51914161512/job/160506167427",
+  "minutos": 15.3,
+  "guion_s": 808,
+  "comprobaciones": [
+   {
+    "nombre": "el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse",
+    "bien": true,
+    "detalle": "al intento 1"
+   },
+   {
+    "nombre": "el teléfono está bloqueado con número",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "Chrome ya no está entre las apps recientes",
+    "bien": true,
+    "detalle": "pidiéndole al sistema que quite su tarea; procesos de Chrome: ninguno"
+   },
+   {
+    "nombre": "en uso: llega en menos de un minuto",
+    "bien": true,
+    "detalle": "2.5 s · 0.8 s · 1.2 s · 0.7 s · 0.6 s"
+   },
+   {
+    "nombre": "bloqueado: llega en menos de un minuto",
+    "bien": true,
+    "detalle": "3.2 s · 1.0 s · 0.7 s · 0.8 s · 0.6 s"
+   },
+   {
+    "nombre": "Chrome cerrado y bloqueado: llega en menos de un minuto",
+    "bien": true,
+    "detalle": "2.7 s · 0.4 s · 0.4 s · 0.5 s · 0.4 s"
+   },
+   {
+    "nombre": "sueño ligero: llega en menos de un minuto",
+    "bien": false,
+    "detalle": "no llegó · no llegó · no llegó · no llegó · no llegó"
+   },
+   {
+    "nombre": "sueño profundo: no llega, y sale en cuanto el teléfono despierta (es un límite de Chrome)",
+    "bien": true,
+    "detalle": "dormido, 0 de 5; al despertar, 1.9 s"
+   },
+   {
+    "nombre": "sueño profundo, con Chrome sin límite de batería: llega en menos de un minuto",
+    "bien": true,
+    "detalle": "0.3 s · 0.3 s · 0.4 s · 0.4 s · 0.4 s"
+   },
+   {
+    "nombre": "tras «Salir» ese teléfono ya no está en la lista",
+    "bien": true,
+    "detalle": "0 en la lista"
+   }
+  ]
+ },
+ {
+  "id": "android-avisos",
+  "que": "Android · los avisos de la dueña",
+  "aparte": false,
+  "corta": true,
+  "sha": "2c4caf6d",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51915874418/job/160511581389",
+  "minutos": 19,
+  "guion_s": 898,
+  "comprobaciones": [
+   {
+    "nombre": "el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse",
+    "bien": true,
+    "detalle": "al intento 1"
+   },
+   {
+    "nombre": "el teléfono está bloqueado con número",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "Chrome ya no está entre las apps recientes",
+    "bien": true,
+    "detalle": "pidiéndole al sistema que quite su tarea; procesos de Chrome: ninguno"
+   },
+   {
+    "nombre": "el ajuste se puede cambiar tocando el teléfono",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "en uso: llega en menos de un minuto",
+    "bien": true,
+    "detalle": "0.4 s · 0.4 s · 0.4 s · 0.4 s · 0.4 s"
+   },
+   {
+    "nombre": "bloqueado: llega en menos de un minuto",
+    "bien": true,
+    "detalle": "0.4 s · 0.4 s · 0.4 s · 0.4 s · 0.4 s"
+   },
+   {
+    "nombre": "Chrome cerrado y bloqueado: llega en menos de un minuto",
+    "bien": true,
+    "detalle": "0.8 s · 0.4 s · 0.4 s · 0.4 s · 0.4 s"
+   },
+   {
+    "nombre": "sueño ligero: no llega, y sale en cuanto el teléfono despierta (es un límite de Chrome)",
+    "bien": true,
+    "detalle": "dormido, 0 de 5; al despertar, 1.7 s"
+   },
+   {
+    "nombre": "sueño profundo: no llega, y sale en cuanto el teléfono despierta (es un límite de Chrome)",
+    "bien": true,
+    "detalle": "dormido, 0 de 5; al despertar, 1.8 s"
+   },
+   {
+    "nombre": "sueño profundo, con Chrome sin límite de batería: llega en menos de un minuto",
+    "bien": false,
+    "detalle": "0.5 s · 0.4 s · 0.4 s · 50.4 s · no llegó"
+   },
+   {
+    "nombre": "tras «Salir» ese teléfono ya no está en la lista",
+    "bien": true,
+    "detalle": "0 en la lista"
+   }
+  ]
+ },
+ {
+  "id": "android-avisos-rotos",
+  "que": "Android · control: los avisos, con el worker mudo",
+  "cae": "el panel dice «Activado»",
+  "aparte": false,
+  "corta": true,
+  "sha": "844902a5",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51912549470/job/160501062464",
+  "minutos": 7.1,
+  "guion_s": 318,
+  "comprobaciones": [
+   {
+    "nombre": "el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse",
+    "bien": false,
+    "detalle": "Avisos\n\nSi una comanda lleva 10 minutos sin atender, avisamos a tu personal. Si pasa de 25 minutos, a ti (a los 10 si nadie del personal lo recibe).\n\nNo nos llegó la confirmación. Prueba otra vez.\n\nActivar en este teléfono\nAndroid\nFalta que confirme. Todavía no recibe avisos.\nQuitar\nAndroid\nFalta que confirme. Todavía no recibe avisos.\nQuitar\nConectar un iPhone"
+   },
+   {
+    "nombre": "el teléfono está bloqueado con número",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "Chrome ya no está entre las apps recientes",
+    "bien": true,
+    "detalle": "deslizando su tarjeta; procesos de Chrome: ninguno"
+   },
+   {
+    "nombre": "en uso: llega en menos de un minuto",
+    "bien": false,
+    "detalle": "no llegó · no llegó · no llegó · no llegó · no llegó"
+   },
+   {
+    "nombre": "bloqueado: llega en menos de un minuto",
+    "bien": false,
+    "detalle": "no llegó · no llegó · no llegó · no llegó · no llegó"
+   },
+   {
+    "nombre": "Chrome cerrado y bloqueado: llega en menos de un minuto",
+    "bien": false,
+    "detalle": "no llegó · no llegó · no llegó · no llegó · no llegó"
+   },
+   {
+    "nombre": "sueño ligero: llega en menos de un minuto",
+    "bien": false,
+    "detalle": "no llegó · no llegó · no llegó · no llegó · no llegó"
+   },
+   {
+    "nombre": "sueño profundo: llega en menos de un minuto",
+    "bien": false,
+    "detalle": "no llegó · no llegó · no llegó · no llegó · no llegó"
+   },
+   {
+    "nombre": "tras «Salir» ese teléfono ya no está en la lista",
+    "bien": false,
+    "detalle": "1 en la lista"
+   }
+  ]
+ },
+ {
+  "id": "android-reposo",
+  "que": "Android · los avisos con el teléfono quieto 42 minutos",
+  "aparte": true,
+  "corta": false,
+  "sha": "f94c81e9",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51914406065/job/160506893429",
+  "minutos": 45.7,
+  "guion_s": 2621,
+  "comprobaciones": [
+   {
+    "nombre": "el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse",
+    "bien": true,
+    "detalle": "al intento 1"
+   },
+   {
+    "nombre": "bloqueado y sin tocarlo 42 minutos: cada aviso llega en menos de 4 minutos",
+    "bien": false,
+    "detalle": "7 de 19 a tiempo; el que más esperó, 17.3 min"
+   },
+   {
+    "nombre": "Chrome ya no está entre las apps recientes",
+    "bien": true,
+    "detalle": "deslizando su tarjeta; procesos de Chrome: ninguno"
+   }
+  ]
+ },
+ {
+  "id": "android-reposo-sin-limite",
+  "que": "Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones",
+  "aparte": true,
+  "corta": false,
+  "sha": "92ba425b",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51975378027/job/160699503089",
+  "minutos": 5.7,
+  "guion_s": 95,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la página: {\"boton\":\"Terminar de entrar\"}"
+   }
+  ]
+ },
+ {
+  "id": "android-reposo-sin-limite",
+  "que": "Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones",
+  "aparte": true,
+  "corta": false,
+  "sha": "339652f5",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51976184644/job/160702028897",
+  "minutos": 5.1,
+  "guion_s": 85,
+  "comprobaciones": [
+   {
+    "nombre": "el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse",
+    "bien": false,
+    "detalle": "Avisos\n\nSi una comanda lleva 10 minutos sin atender, avisamos a tu personal. Si pasa de 25 minutos, a ti (a los 10 si nadie del personal lo recibe).\n\nNo nos llegó la confirmación. Prueba otra vez.\n\nActivar en este teléfono\n\nTodavía no tienes ningún teléfono conectado.\n\nConectar un iPhone"
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "El teléfono no quedó en la lista: no hay a quién mandarle."
+   }
+  ]
+ },
+ {
+  "id": "android-camara",
+  "que": "Android · la cámara lee el QR",
+  "aparte": false,
+  "corta": true,
+  "sha": "0d327205",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51905782035/job/160479429674",
+  "minutos": 1,
+  "guion_s": 0,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-camara",
+  "que": "Android · la cámara lee el QR",
+  "aparte": false,
+  "corta": true,
+  "sha": "a540a686",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906170804/job/160480681231",
+  "minutos": 6.1,
+  "guion_s": 0,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-camara",
+  "que": "Android · la cámara lee el QR",
+  "aparte": false,
+  "corta": true,
+  "sha": "a5418e01",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906892321/job/160483022914",
+  "minutos": 3.4,
+  "guion_s": 91,
+  "comprobaciones": []
+ },
+ {
+  "id": "android-camara",
+  "que": "Android · la cámara lee el QR",
+  "aparte": false,
+  "corta": true,
+  "sha": "044f4897",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51906917862/job/160483081473",
+  "minutos": 3.4,
+  "guion_s": 95,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No apareció en la página: {\"campo\":\"Tu correo\"}"
+   }
+  ]
+ },
+ {
+  "id": "android-camara",
+  "que": "Android · la cámara lee el QR",
+  "aparte": false,
+  "corta": true,
+  "sha": "b541791c",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51907497523/job/160484938842",
+  "minutos": 3.8,
+  "guion_s": 113,
+  "comprobaciones": [
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "La página no dice «Guacamole de la casa»."
+   }
+  ]
+ },
+ {
+  "id": "android-camara",
+  "que": "Android · la cámara lee el QR",
+  "aparte": false,
+  "corta": true,
+  "sha": "5d6a1d47",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51908402916/job/160487843336",
+  "minutos": 5.3,
+  "guion_s": 194,
+  "comprobaciones": [
+   {
+    "nombre": "este Chrome trae lector de QR",
+    "bien": true,
+    "detalle": "[\"aztec\",\"code_128\",\"code_39\",\"code_93\",\"codabar\",\"data_matrix\",\"ean_13\",\"ean_8\",\"itf\",\"pdf417\",\"qr_code\",\"upc_a\",\"upc_e\"]"
+   },
+   {
+    "nombre": "con el QR de una mesa delante no se escribe nada",
+    "bien": true,
+    "detalle": "el campo dice «»"
+   },
+   {
+    "nombre": "y la cámara está encendida",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "Cannot read properties of undefined (reading 'length')"
+   }
+  ]
+ },
+ {
+  "id": "android-camara",
+  "que": "Android · la cámara lee el QR",
+  "aparte": false,
+  "corta": true,
+  "sha": "377a9ae7",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51909117905/job/160490130291",
+  "minutos": 4.1,
+  "guion_s": 134,
+  "comprobaciones": [
+   {
+    "nombre": "este Chrome trae lector de QR",
+    "bien": true,
+    "detalle": "[\"aztec\",\"code_128\",\"code_39\",\"code_93\",\"codabar\",\"data_matrix\",\"ean_13\",\"ean_8\",\"itf\",\"pdf417\",\"qr_code\",\"upc_a\",\"upc_e\"]"
+   },
+   {
+    "nombre": "la cámara está encendida y tiene delante el QR de una mesa",
+    "bien": false,
+    "detalle": "0 QR a la vista"
+   },
+   {
+    "nombre": "y con ése Carta no escribe nada",
+    "bien": true,
+    "detalle": "el campo dice «»"
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "La cámara no leyó el código en 20 segundos."
+   }
+  ]
+ },
+ {
+  "id": "android-camara",
+  "que": "Android · la cámara lee el QR",
+  "aparte": false,
+  "corta": true,
+  "sha": "ddd9cf7c",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51909777815/job/160492196535",
+  "minutos": 5,
+  "guion_s": 188,
+  "comprobaciones": [
+   {
+    "nombre": "este Chrome trae lector de QR",
+    "bien": true,
+    "detalle": "[\"aztec\",\"code_128\",\"code_39\",\"code_93\",\"codabar\",\"data_matrix\",\"ean_13\",\"ean_8\",\"itf\",\"pdf417\",\"qr_code\",\"upc_a\",\"upc_e\"]"
+   },
+   {
+    "nombre": "la cámara está encendida y tiene delante el QR de una mesa",
+    "bien": true,
+    "detalle": "1 QR a la vista"
+   },
+   {
+    "nombre": "y con ése Carta no escribe nada",
+    "bien": true,
+    "detalle": "el campo dice «»"
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "No salió el teclado: nadie podría escribir."
+   }
+  ]
+ },
+ {
+  "id": "android-camara",
+  "que": "Android · la cámara lee el QR",
+  "aparte": false,
+  "corta": true,
+  "sha": "a2aee1d2",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51910688639/job/160495113340",
+  "minutos": 6.3,
+  "guion_s": 255,
+  "comprobaciones": [
+   {
+    "nombre": "este Chrome trae lector de QR",
+    "bien": true,
+    "detalle": "[\"aztec\",\"code_128\",\"code_39\",\"code_93\",\"codabar\",\"data_matrix\",\"ean_13\",\"ean_8\",\"itf\",\"pdf417\",\"qr_code\",\"upc_a\",\"upc_e\"]"
+   },
+   {
+    "nombre": "la cámara está encendida y tiene delante el QR de una mesa",
+    "bien": false,
+    "detalle": "0 QR a la vista"
+   },
+   {
+    "nombre": "y con ése Carta no escribe nada",
+    "bien": true,
+    "detalle": "el campo dice «»"
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "La cámara no leyó el código en 20 segundos."
+   }
+  ]
+ },
+ {
+  "id": "android-camara",
+  "que": "Android · la cámara lee el QR",
+  "aparte": false,
+  "corta": true,
+  "sha": "e5212015",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51911597465/job/160497970405",
+  "minutos": 5.9,
+  "guion_s": 241,
+  "comprobaciones": [
+   {
+    "nombre": "este Chrome trae lector de QR",
+    "bien": true,
+    "detalle": "[\"aztec\",\"code_128\",\"code_39\",\"code_93\",\"codabar\",\"data_matrix\",\"ean_13\",\"ean_8\",\"itf\",\"pdf417\",\"qr_code\",\"upc_a\",\"upc_e\"]"
+   },
+   {
+    "nombre": "la cámara está encendida y tiene delante el QR de una mesa",
+    "bien": false,
+    "detalle": "0 QR a la vista"
+   },
+   {
+    "nombre": "y con ése Carta no escribe nada",
+    "bien": true,
+    "detalle": "el campo dice «»"
+   },
+   {
+    "nombre": "el guion llegó al final",
+    "bien": false,
+    "detalle": "La cámara no leyó el código en 20 segundos."
+   }
+  ]
+ },
+ {
+  "id": "android-camara",
+  "que": "Android · la cámara lee el QR",
+  "aparte": false,
+  "corta": true,
+  "sha": "844902a5",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51912549470/job/160501063640",
+  "minutos": 6.1,
+  "guion_s": 250,
+  "comprobaciones": [
+   {
+    "nombre": "este Chrome trae lector de QR",
+    "bien": true,
+    "detalle": "[\"aztec\",\"code_128\",\"code_39\",\"code_93\",\"codabar\",\"data_matrix\",\"ean_13\",\"ean_8\",\"itf\",\"pdf417\",\"qr_code\",\"upc_a\",\"upc_e\"]"
+   },
+   {
+    "nombre": "la cámara está encendida y tiene delante el QR de una mesa",
+    "bien": true,
+    "detalle": "1 QR a la vista"
+   },
+   {
+    "nombre": "y con ése Carta no escribe nada",
+    "bien": true,
+    "detalle": "el campo dice «»"
+   },
+   {
+    "nombre": "la cámara leyó el código y el aparato quedó autorizado, 5 de 5 veces",
+    "bien": true,
+    "detalle": "1.2 s · 1.9 s · 1.9 s · 1.8 s · 1.6 s"
+   }
+  ]
+ },
+ {
+  "id": "android-camara",
+  "que": "Android · la cámara lee el QR",
+  "aparte": false,
+  "corta": true,
+  "sha": "170c8f5a",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/51987362725/job/160737535419",
+  "minutos": 7,
+  "guion_s": 155,
+  "comprobaciones": []
+ }
+]
