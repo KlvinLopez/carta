@@ -65,6 +65,9 @@ Comprobación: `node pruebas/carga/informe.mjs --datos <datos.jsonl> > /dev/null
 - **Alterna las rondas de antes y de hoy, y no llames mejora a lo que cambia menos de lo que difieren dos rondas del mismo código.** Ejemplo: `docs/plan/perf/2026-12-25-plan-con-la-base-chica.py --rutas --antes <copia de antes>`.
 - **`explicar.py` planea con los valores puestos**: no ve el plan genérico de una conexión que ya repitió la sentencia (`/pruebas`, «El plan de una consulta»).
 
+- **«Con la máquina ahogada» (T-4.94):** cada proceso que da vueltas va en su sesión (`setsid`). El núcleo reparte la CPU por sesión: ocho en la misma cuentan como uno, y la corrida sale igual que quieta. Comprueba cuántos núcleos ocuparon (`docs/plan/perf/2026-12-26-conexiones-muertas/reparto.py`).
+- **Ahogada es donde se ve lo que cada petición retiene su conexión** (los 503 por falta de conexiones); con la carga normal no se nota. Una corrida de cada uno no dice nada: tres, alternadas, sin el medidor en ninguno, y **la regla escrita antes de ver los números**. Para saber de dónde sale, se mide además una transacción sola, quitando una pieza cada vez (`costo.py`, en la misma carpeta).
+
 ## Cuándo repetirla
 
 Antes del primer restaurante y cada vez que cambie algo del camino crítico (sesión, sondeo, confirmación, ETags, pool de conexiones).

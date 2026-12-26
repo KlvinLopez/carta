@@ -552,6 +552,7 @@ async with async_session() as s:
 - **Morir al preparar la sentencia y morir con ella corriendo son dos caminos.** Con sólo el primero, la mutación «la que venció vuelve al pool» seguía en verde. Prueba los dos, y también al confirmar, con la base que confirmó y con la que no se enteró.
 - **Pide los datos confirmados antes que el cable en la firma de la prueba.** Se deshacen en orden contrario: al revés, la limpieza espera una mesa que la conexión muerta todavía tiene tomada, y con el código de antes no termina nunca.
 - **Un plazo se mide con una parada de varias veces ese plazo y contando las conexiones del lado de la base.** Con 30 s casi todo se ve bien; con 120 s se ve si cada reintento deja otra colgada.
+- **Al probar un plazo, alarga los demás.** El de la base para quien calla cerraba la conexión por su lado, y la prueba seguía en verde sin el plazo que vigilaba. Las reglas de la alarma se prueban con un reloj falso (`tests/unit/test_alarma_de_la_conexion.py`), y un atasco se provoca comprobando antes qué viaje está en curso.
 - **Quien use la base de una forma nueva entra en las tablas de 02 §10.4:** `tests/unit/test_plazos_de_la_base.py` falla si falta. Vale para otro `connect` y para un `SET LOCAL …_timeout`.
 - **Un guion de medida crea su base con `base_desechable`** (`tests/bd_pruebas.py`). Uno interrumpido dejó filas en `carta_test` y dio 18 rojos falsos en otras pruebas.
 - **Lo que pide ser root va aparte** (`tests/red`, marcador `red`): no se salta, sale como `deselected`, y se corre con `uv run pytest -m red tests/red`.
