@@ -1,0 +1,152 @@
+--- a/tests/unit/test_latido_con_plazo.py
++++ b/tests/unit/test_latido_con_plazo.py
+@@ -26,7 +26,7 @@ import pytest
+ from app.core.config import LATIDO_ADR_S, settings
+ from app.core.registro import request_id_actual
+ from app.services import avisos
+-from app.services.sesion import CacheEstados, Vuelo
++from app.services.sesion import CacheEstados, Vuelo, cache_estados
+ 
+ EVENTOS = Path(__file__).resolve().parents[2] / "frontend/src/compartido/eventos"
+ CANAL = EVENTOS / "canal.ts"
+@@ -744,3 +744,140 @@ def test_con_la_base_sana_no_se_escribe_nada(caplog: pytest.LogCaptureFixture) -
+ 
+     _correr(prueba)
+     assert _renglones(caplog) == []
++
++
++# ---------------------------------------------------------------------------
++# Las conexiones de las lecturas mueren y nadie se entera
++# ---------------------------------------------------------------------------
++
++
++class ConexionDeLaEscucha:
++    """La conexión `LISTEN` de la escucha: contesta al sondeo mientras `viva`."""
++
++    viva = True
++
++    def add_termination_listener(self, _oyente: Any) -> None: ...
++
++    async def add_listener(self, _canal: str, _oyente: Any) -> None: ...
++
++    async def fetchval(self, _consulta: str) -> int:
++        while not self.viva:
++            await asyncio.sleep(1000)
++        return 1
++
++    def is_closed(self) -> bool:
++        return False
++
++    def terminate(self) -> None: ...
++
++
++@pytest.fixture
++def conexion(monkeypatch: pytest.MonkeyPatch) -> ConexionDeLaEscucha:
++    """La base que oye la escucha. Las memorias de la aplicación, que la escucha toca, se reponen."""
++    la_conexion = ConexionDeLaEscucha()
++
++    async def conectar(*_: Any, **__: Any) -> ConexionDeLaEscucha:
++        if not la_conexion.viva:
++            raise TimeoutError
++        return la_conexion
++
++    monkeypatch.setattr(avisos.asyncpg, "connect", conectar)
++    for memoria in (cache_estados, avisos.memoria_piso):
++        monkeypatch.setattr(memoria, "vida", memoria.vida)
++    return la_conexion
++
++
++async def _con_escucha(registro: avisos.Registro, prueba: Callable[[], Awaitable[None]]) -> None:
++    """La escucha de verdad, conectada antes de que haya líneas: al conectar no reparte avisos."""
++    escucha = avisos.Escucha("postgresql://no-se-usa", registro_=registro, reloj=_hora)
++    escucha.iniciar()
++    await escucha.conectada.wait()
++    try:
++        await prueba()
++    finally:
++        await escucha.detener()
++
++
++@pytest.mark.ac("AC-40.2")
++@pytest.mark.ac("AC-40.13")
++def test_si_las_conexiones_de_las_lecturas_mueren_el_worker_vuelve_a_avisar(
++    conexion: ConexionDeLaEscucha,
++) -> None:
++    """Se cae el equipo de la base y otro ocupa su lugar: la escucha reconecta, y las lecturas que
++    iban por las conexiones de antes no contestan nunca. Con los cuatro turnos ocupados no salía
++    ningún `cambio`, y el latido sin versión hacía pasar la línea por sana."""
++
++    async def prueba() -> None:
++        base, muertas = Base("v2"), Base()
++        base.contesta.set()
++
++        async def leer(clave: UUID) -> str:
++            colgada = muertas.pedidas < avisos.LECTURAS_SIMULTANEAS
++            return await (muertas if colgada else base).leer(clave)
++
++        registro = _registro(leer)
++
++        async def con_lineas() -> None:
++            telefonos = [await Telefono(registro, uuid4()).abrir() for _ in range(6)]
++            for t in telefonos:
++                registro.mesa.avisar(t.linea.clave)
++            llegaron = await asyncio.gather(*(t.mensaje() for t in telefonos))
++            assert {(evento, etag) for _, evento, etag in llegaron} == {("cambio", "v2")}
++            # Al primer sondeo que contesta pasados los 20 s, y antes que el latido.
++            assert max(hora for hora, *_ in llegaron) < LATIDO_ADR_S + 1
++            assert muertas.canceladas == avisos.LECTURAS_SIMULTANEAS
++            assert _turnos_libres(registro) == avisos.LECTURAS_SIMULTANEAS
++            assert not registro._lecturas_desde
++            for t in telefonos:
++                await t.flujo.aclose()
++
++        await _con_escucha(registro, con_lineas)
++
++    _correr(prueba)
++
++
++@pytest.mark.ac("AC-40.13")
++def test_con_la_base_parada_no_se_suelta_ninguna_lectura(conexion: ConexionDeLaEscucha) -> None:
++    """La escucha tampoco recibe respuesta: soltarlas sería pedir otras tantas conexiones cada 20 s.
++    Al volver la base contestan las mismas."""
++
++    async def prueba() -> None:
++        base = Base("v2")
++        registro = _registro(base.leer)
++
++        async def con_lineas() -> None:
++            conexion.viva = False
++            telefonos = [await Telefono(registro, uuid4()).abrir() for _ in range(6)]
++            for _ in range(20):  # diez minutos
++                for t in telefonos:
++                    assert (await t.mensaje())[1:] == ("latido", None)
++            assert (base.pedidas, base.canceladas) == (avisos.LECTURAS_SIMULTANEAS, 0)
++            for t in telefonos:
++                await t.flujo.aclose()
++
++        await _con_escucha(registro, con_lineas)
++
++    _correr(prueba)
++
++
++@pytest.mark.ac("AC-40.11")
++@pytest.mark.parametrize("tarda", [12, 19.5])
++def test_una_lectura_lenta_de_una_base_que_contesta_no_se_suelta(
++    conexion: ConexionDeLaEscucha, tarda: float
++) -> None:
++    """Lenta no es colgada: quien ya no vale tiene que recibir su `fin`."""
++
++    async def prueba() -> None:
++        base = BaseLenta(tarda, memoria=True)
++        base.falla = avisos.SinAcceso("retirado")
++        registro = _registro(lambda clave: base.leer(clave, de_la_base=True))
++
++        async def con_lineas() -> None:
++            telefono = await Telefono(registro, uuid4()).abrir()
++            while (ultimo := await telefono.mensaje())[1] != "fin":
++                pass
++            assert ultimo[0] == pytest.approx(LATIDO_ADR_S + tarda)
++
++        await _con_escucha(registro, con_lineas)
++
++    _correr(prueba)

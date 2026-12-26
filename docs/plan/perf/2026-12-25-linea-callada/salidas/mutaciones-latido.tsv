@@ -1,0 +1,25 @@
+mutación	pruebas en rojo	la primera
+sin plazo	11	test_con_la_base_parada_el_latido_sale_sin_version_y_a_su_hora
+un plazo de 20 s	9	test_el_latido_sale_con_margen_antes_de_que_el_telefono_se_canse
+al vencer cancela la lectura, y con ella la de quien esperaba la misma	15	test_mientras_no_conteste_no_se_pide_otra_ni_se_abren_mas_conexiones
+un latido a tiempo sale sin versión	7	test_mientras_no_conteste_no_se_pide_otra_ni_se_abren_mas_conexiones
+el latido siguiente suelta la lectura colgada y pide otra	5	test_mientras_no_conteste_no_se_pide_otra_ni_se_abren_mas_conexiones
+al irse la línea su lectura se queda	8	test_con_la_base_parada_el_latido_sale_sin_version_y_a_su_hora
+una lectura que falla tarde sale como excepción sin recoger	15	test_al_volver_la_base_el_latido_vuelve_a_llevar_la_version
+lo que la lectura diga tarde de quien ya no vale se tira	10	test_a_quien_ya_no_vale_le_llega_el_fin_en_cuanto_lo_dice_la_lectura
+una lectura que falla tarde por la base manda `fin`	6	test_al_volver_la_base_el_latido_vuelve_a_llevar_la_version
+una línea cerrada se despierta con su última lectura	1	test_una_linea_cerrada_no_se_despierta_por_su_ultima_lectura
+la lectura de antes de un `cambio` da su versión	1	test_una_lectura_de_antes_de_un_cambio_ya_mandado_no_da_su_version
+cerrar dos veces cancela dos veces	1	test_al_irse_el_telefono_la_lectura_se_cancela_una_vez_y_el_flujo_acaba_en_orden
+al irse el teléfono, la cancelación de su lectura revienta el flujo	1	test_al_irse_el_telefono_la_lectura_se_cancela_una_vez_y_el_flujo_acaba_en_orden
+un renglón de registro por latido	3	test_con_la_base_parada_sale_un_renglon_cada_diez_segundos_y_no_uno_por_latido
+el último grupo del registro se pierde	2	test_con_la_base_parada_sale_un_renglon_cada_diez_segundos_y_no_uno_por_latido
+al apagarse el worker, el grupo pendiente se pierde	1	test_el_renglon_cuenta_aparte_lo_que_no_contesta_y_cada_tipo_de_error
+si la base falla dentro del plazo, el latido repite la versión de antes	1	test_si_la_base_falla_dentro_del_plazo_el_latido_no_repite_la_version_de_antes
+la ventana de reconexión cambia y la simulación no se entera	1	test_las_ventanas_con_que_se_simulan_muchos_telefonos_son_las_del_servidor
+el renglón de todos lleva la petición de quien arrancó el turno	1	test_el_renglon_de_todos_no_lleva_la_peticion_de_nadie
+el registro no dice por qué	1	test_el_renglon_cuenta_aparte_lo_que_no_contesta_y_cada_tipo_de_error
+quien ya no vale recibe un latido en vez de `fin`	13	test_a_quien_ya_no_vale_le_llega_el_fin_en_cuanto_lo_dice_la_lectura
+un `fin` que llegó durante la espera deja salir antes el latido	1	test_un_fin_que_llega_mientras_se_espera_sale_al_acabar_la_espera_y_sin_latido
+el servidor late cada 30 s	11	test_el_latido_sale_con_margen_antes_de_que_el_telefono_se_canse
+el teléfono se cansa a los 35 s	1	test_el_latido_sale_con_margen_antes_de_que_el_telefono_se_canse

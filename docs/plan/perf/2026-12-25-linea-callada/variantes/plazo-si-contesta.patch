@@ -1,0 +1,65 @@
+--- a/app/services/avisos.py
++++ b/app/services/avisos.py
+@@ -134,6 +134,9 @@ LECTURAS_SIMULTANEAS = 4
+ PLAZO_LECTURA_LATIDO_S = 5.0
+ REGISTRO_LATIDOS_S = 10.0  # un renglón por worker, no uno por latido [supuesto]
+ PAUSA_TRAS_FALLO_S = 0.5
++# Una lectura que lleva esto sin respuesta se suelta, pero sólo si la base contesta a la escucha: su
++# conexión murió sin cerrarse, y con cuatro así no quedan turnos para avisar de nada [supuesto].
++PLAZO_LECTURA_COLGADA_S = 20.0
+ # Intervalo mínimo entre dos lecturas de la misma clave en un worker (T-4.4): el primer aviso de
+ # una clave quieta se lee al instante; los que llegan mientras tanto se juntan en una lectura al
+ # cumplirse el intervalo. Sin esto, una ráfaga de avisos de una mesa hacía ≈ 21 lecturas por
+@@ -322,7 +325,7 @@ class Canal:
+ 
+     async def leer(self, clave: UUID, *, de_la_base: bool = False) -> Any:
+         assert self.lector is not None
+-        async with self.registro.lecturas:
++        async with self.registro.lecturas, self.registro.lectura_vigilada():
+             self.registro.lecturas_hechas += 1
+             if de_la_base:
+                 return await self.lector(clave, de_la_base=True)
+@@ -507,6 +510,7 @@ class Registro:
+         self.lecturas = asyncio.Semaphore(LECTURAS_SIMULTANEAS)
+         self.lecturas_hechas = 0
+         self.sin_version = LatidosSinVersion()
++        self._lecturas_desde: dict[asyncio.Timeout, float] = {}
+         self._por_identidad: dict[UUID, list[Linea]] = {}
+         self._por_ip: Counter[str] = Counter()
+         self._por_restaurante: Counter[UUID] = Counter()
+@@ -638,6 +642,27 @@ class Registro:
+         segundos = math.ceil(self.total * COSTO_APERTURA_S / NUCLEO_PARA_RECONECTAR)
+         return min(VENTANA_MAXIMA_S, max(settings.LINEA_VENTANA_MIN_S, segundos))
+ 
++    # -- lecturas colgadas ----------------------------------------------------
++
++    @contextlib.asynccontextmanager
++    async def lectura_vigilada(self) -> AsyncGenerator[None, None]:
++        """Una lectura con su turno en la mano: `soltar_colgadas` puede acabarla (`TimeoutError`)."""
++        async with asyncio.timeout(None) as plazo:
++            self._lecturas_desde[plazo] = self.reloj()
++            try:
++                yield
++            finally:
++                del self._lecturas_desde[plazo]
++
++    def soltar_colgadas(self) -> None:
++        """La llama la escucha cuando la base acaba de contestarle: una lectura que lleva
++        `PLAZO_LECTURA_COLGADA_S` sin respuesta va por una conexión que ya no llega a nadie. Con la
++        base parada no se suelta ninguna: cada una pediría otra conexión, que tampoco contesta."""
++        ahora = asyncio.get_running_loop().time()
++        for plazo, desde in list(self._lecturas_desde.items()):
++            if self.reloj() - desde >= PLAZO_LECTURA_COLGADA_S and plazo.when() is None:
++                plazo.reschedule(ahora)
++
+     # -- reparto tras recuperar la escucha ------------------------------------
+ 
+     def repartir(self, plazo: float = REPARTO_S) -> int:
+@@ -948,6 +973,7 @@ class Escucha:
+                     if perdida.is_set() or conexion.is_closed():
+                         break
+                     await asyncio.wait_for(self._sondear(conexion), PLAZO_SONDEO_S)
++                    self.registro.soltar_colgadas()
+             except asyncio.CancelledError:
+                 raise
+             except Exception as error:

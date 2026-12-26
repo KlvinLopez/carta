@@ -1,0 +1,32 @@
+{
+ "codigo": "ahora",
+ "base": "con-historial",
+ "dudas_ms": 0.126,
+ "base_parada_s": 120,
+ "quien": "lineas",
+ "workers": 2,
+ "lineas": 300,
+ "plazo_s": 40,
+ "mirando_s": 210,
+ "mensajes": {
+  "latido": 810,
+  "latido_sin_version": 1189,
+  "cambio": 101
+ },
+ "mayor_silencio_ms": 30004,
+ "mediana_del_mayor_silencio_ms": 30002,
+ "callan_mas_del_plazo": 0,
+ "conexiones": {
+  "con_la_base_parada": {
+   "esperando": 12,
+   "abiertas": 22,
+   "en_la_base": 36
+  },
+  "despues": {
+   "esperando": 9,
+   "abiertas": 22,
+   "en_la_base": 22
+  }
+ },
+ "transacciones": 518
+}

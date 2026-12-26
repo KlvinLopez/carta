@@ -4215,7 +4215,7 @@ export interface components {
             evento: "latido";
             /**
              * Etag
-             * @description Versión vigente si T-3.20 adopta el latido con versión.
+             * @description Versión vigente; `null` si el estado no se pudo leer a tiempo (T-4.89).
              */
             etag?: string | null;
         };
