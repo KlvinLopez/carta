@@ -57,12 +57,13 @@ Lo que un texto dice y Carta todavía no hace, o hace distinto.
 | 6 | **Decir junto a la nota que no se escriban datos de salud.** Hoy dice quién la lee | Aviso, §2 | En T-4.5: «Escribe qué quieres, no el motivo. Si es una alergia, díselo a tu mesero» |
 | 7 | **Firmar el acuerdo de datos de Railway y aceptar el de Sentry** | Aviso, §5; términos, Anexo 1 | Calvin, en sus cuentas |
 | 8 | **Un formulario público para reclamar una foto,** alrededor del 3 de febrero de 2027 | Términos, Anexo 2 | Con T-4.5: el Anexo 2 como página propia, con un correo ya armado |
+| 9 | **Un error de la PWA puede citar un valor.** El mensaje que va a Sentry se corta a 500 caracteres; el de la API, a la primera línea y sin el valor | Aviso, §5 | Antes del primer comensal real: `textoSeguro` (`frontend/src/observabilidad/limpieza.ts`) con la regla de `_limpiar_mensaje` (`app/core/observabilidad.py`), y una prueba que las ate |
 
 Con fecha, después de publicar:
 
 | # | Qué falta | Para cuándo | Propuesta |
 |---|---|---|---|
-| 9 | **Borrar lo que cumpla 24 meses** (sesiones, órdenes y comandas) | Antes de noviembre de 2028 | Tarea de purga. Decide también `llamada_mesero`, `marca_ciclo` y `llave_mesa`, que no tienen plazo |
-| 10 | **Vaciar las notas para la cocina a los 30 días** [supuesto]. Baja mucho el riesgo de guardar un dato de salud | Cuanto antes | Con la puerta de la fila 1, un paso más de `TrabajoPeriodico` |
-| 11 | **Avisar antes de quitar lo de una baja.** La pantalla lo dice, y la purga de 24 meses no avisará | Con la fila 9 | Decidir si se avisa o si cambia la frase |
-| 12 | **Volver a quitar lo ya quitado** si se restaura un respaldo | Con la fila 1 | Un paso en `deploy/README.md` §8 |
+| 10 | **Borrar lo que cumpla 24 meses** (sesiones, órdenes y comandas) | Antes de noviembre de 2028 | Tarea de purga. Decide también `llamada_mesero`, `marca_ciclo` y `llave_mesa`, que no tienen plazo |
+| 11 | **Vaciar las notas para la cocina a los 30 días** [supuesto]. Baja mucho el riesgo de guardar un dato de salud | Cuanto antes | Con la puerta de la fila 1, un paso más de `TrabajoPeriodico` |
+| 12 | **Avisar antes de quitar lo de una baja.** La pantalla lo dice, y la purga de 24 meses no avisará | Con la fila 10 | Decidir si se avisa o si cambia la frase |
+| 13 | **Volver a quitar lo ya quitado** si se restaura un respaldo | Con la fila 1 | Un paso en `deploy/README.md` §8 |
