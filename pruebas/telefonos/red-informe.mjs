@@ -18,7 +18,7 @@ if (!informe) throw new Error('Uso: red-informe.mjs <carpeta de artefactos> <inf
 const DATOS = informe.replace(/\.md$/, '.json');
 const gh = (ruta) => JSON.parse(execFileSync('gh', ['api', `repos/klvinlopez/carta/${ruta}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
 
-const fin = (u) => (u ? { como: u.como, error: u.error ?? null, copia: Boolean(u.copia), ms: u.msDesdeLaRed ?? null, salio: u.salio ?? null } : null);
+const fin = (u) => (u ? { como: u.como, error: u.error ?? null, copia: Boolean(u.copia), ms: u.msDesdeLaRed ?? null, salio: u.salio ?? null, tardo: u.msDesdeQueSalio ?? null } : null);
 const resumida = (v) => ({
   caso: v.caso,
   forma: v.forma,
@@ -177,7 +177,25 @@ function calladaConCopia() {
   );
 }
 
+/**
+ * La red callada sin copia: cuándo la app deja de esperar (y la pantalla dice que no pudo) y cuándo llega el menú con su
+ * reintento. Es la petición del menú de la parte 1, la primera carga; el menú se cuenta al llegar a la página.
+ */
+function calladaEspera() {
+  const tres = (l) => (l.length ? `${seg(mediana(l))} (${seg(Math.min(...l))} – ${seg(Math.max(...l))})` : '—');
+  return tabla(
+    ['Caso', 'Vueltas', 'De mandar la petición a que la app la corta: mediana (mín – máx)', 'De volver la red a que llega el menú: mediana (mín – máx)', 'Sin menú 30 s después de volver la red', ''],
+    grupos(1)
+      .filter((g) => g.forma === 'sin-copia' && g.caso.startsWith('callada'))
+      .map((g) => {
+        const llego = g.vueltas.map((v) => v.delMenu.find((u) => u.como === 'contestó')?.ms).filter((x) => x !== undefined);
+        return [CASO[g.caso], g.vueltas.length, tres(g.vueltas.map((v) => v.menu.tardo)), tres(llego), g.vueltas.length - llego.length, enlace(g)];
+      }),
+  );
+}
+
 const bloques = {
+  calladaespera: calladaEspera(),
   calladacopia: calladaConCopia(),
   resumen: resumen(),
   controles: tabla(

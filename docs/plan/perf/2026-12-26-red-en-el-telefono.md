@@ -91,6 +91,17 @@ El guion es `pruebas/telefonos/red.mjs`; los trabajos, `android-red-*` en `matri
 | Red callada 20 s | Con worker y copia | 20.0 s | WIFI → WIFI 10 | connection.change 1 | seguía abierta 10 | 1 10 |
 <!-- /tabla:parte1vistos -->
 
+### Red callada sin copia: cuánto espera quien acaba de escanear
+
+El teléfono no se entera solo: quien corta es el plazo de la app (`PLAZO_MS`, **leído** en `comensal/entrada/servicio.ts`), y ahí la pantalla dice que no pudo (la pantalla en sí no se anotó). El menú llega con el reintento solo, que sale unos 8 s después (`useReintentoSolo`, **leído**). Esa primera carga y ese reintento son el mismo código en `master` y en el PR 248 (**leído**: el PR 248 cambia qué se hace al volver la red o la pestaña, y aquí no hay ninguna de las dos).
+
+<!-- tabla:calladaespera -->
+| Caso | Vueltas | De mandar la petición a que la app la corta: mediana (mín – máx) | De volver la red a que llega el menú: mediana (mín – máx) | Sin menú 30 s después de volver la red |  |
+|---|---|---|---|---|---|
+| Red callada 5 s | 10 | 15.0 s (14.9 s – 15.0 s) | 16.7 s (14.7 s – 17.3 s) | 0 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52018127395/job/160835951548) |
+| Red callada 20 s | 10 | 15.0 s (14.8 s – 15.0 s) | 1.8 s (0.2 s – 3.3 s) | 1 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52018127395/job/160835951548) |
+<!-- /tabla:calladaespera -->
+
 ### Red callada con la copia a la vista: el menú deja de llegar al servidor
 
 Cada vez que la página volvió a pedir el menú y dio tiempo a contestarle, recibió la copia; ninguna de esas peticiones llegó al servidor antes de acabar la vuelta. No se sabe cuánto más habría durado. La causa no está medida: el worker no corta la petición que mandó a la red cuando sirve la copia (**leído** en `frontend/src/sw.ts` y `pwa/rutas.ts`), y una hipótesis, sin comprobar, es que Chrome deja en cola las siguientes a la misma dirección mientras aquélla siga abierta.
