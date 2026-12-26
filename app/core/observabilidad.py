@@ -9,8 +9,9 @@ antes de enviar; es la línea que manda y se prueba con eventos reales (`tests/u
 
 La URL pierde el código de la mesa y el secreto de la llave (`ruta_para_log`, el mismo
 criterio del registro de acceso) y los textos pierden cualquier palabra con la forma de uno de
-ellos. Los errores de la base y de Pydantic reducen su mensaje a la primera línea: las demás
-llevan los parámetros de la sentencia o el valor recibido (un alias, un nombre).
+ellos. Todo mensaje de excepción sale sólo con su primera línea (las demás llevan los parámetros
+de la sentencia o el valor recibido) y sin lo citado, salvo lo que sólo nombra código (T-4.102).
+De un `log.exception` sale la plantilla y, de sus argumentos, sólo números e ids.
 
 Sin DSN no se importa nada de Sentry ni se manda nada. El DSN no se registra.
 """
@@ -29,6 +30,7 @@ from urllib.parse import urlsplit
 
 from app import __version__
 from app.core.config import Settings
+from app.core.errores import ErrorCarta
 from app.core.peticion import ruta_para_log
 from app.core.registro import etiquetas_actuales
 from app.core.webpush import tachar_destinos
@@ -79,28 +81,162 @@ def tachar_texto(texto: str) -> str:
 
 # Primeras líneas que traen el valor recibido: el de un parámetro que la base rechazó (asyncpg:
 # `invalid input for query argument $1: 'Ana' (expected str, got int)`), el de un texto que no cabe
-# en un tipo (`invalid input syntax for type uuid: "Ana"`) y el de Pydantic (`input_value=…`).
+# en un tipo (`invalid input syntax for type uuid: "Ana"`) y el de Pydantic (`input_value=…`). Las dos
+# últimas son el `DETAIL` de la base, que trae la fila sin comillas: `_detalles_de_la_cadena` ya lo
+# cambia por el mensaje, y éstas lo paran si llega por otro camino.
 _VALOR_EN_LA_LINEA = (
     re.compile(r"(?i)(argument \$\d+:).*"),
     re.compile(r"(?i)(invalid input (?:syntax|value)[^:\n]*:).*"),
     re.compile(r"(?i)(input_value=).*"),
     re.compile(r"(?i)('input':).*"),
+    re.compile(r"(?i)(^key \([^)\n]{1,200}\)=).*"),
+    re.compile(r"(?i)(^failing row contains).*"),
 )
 
 
-def _limpiar_mensaje(valor: Any) -> Any:
+# T-4.102: la regla de comillas del teléfono (`limpieza.ts`). El primer brazo consume las
+# contracciones del inglés (`can't decode`), que no abren nada.
+VALOR = "<valor>"
+_COMILLA = re.compile(
+    r"\b(?:can|don|doesn|isn|aren|won|couldn|shouldn|wouldn|hasn|haven|wasn|weren|didn)['’]t\b"
+    r"""|(["'`«»“”‘’‚„‹›「」『』＂＇])""",
+    re.IGNORECASE,
+)
+# Lo que se mira de un mensaje: sobra para los 500 que salen y acota lo que tardan las expresiones,
+# que corren sobre un texto que puede venir de fuera.
+_LARGO_A_MIRAR = LARGO_MAXIMO_MENSAJE * 10
+
+_CAMPO = r"[a-z_][a-z0-9_]{0,62}"  # un nombre como los de la base y los argumentos nuestros
+_ATRIBUTO = r"[a-z_]\w{0,62}"  # en mayúscula puede ser una clave leída de un dato
+_TIPO = r"[A-Za-z_]\w{0,62}(?:\.[A-Za-z_]\w{0,62}){0,9}"
+_MODULO = r"[a-z_]\w{0,62}(?:\.[A-Za-z_]\w{0,62}){0,9}"
+# Citas que sólo nombran código. Cada una exige lo que dice qué es (o el principio de la línea):
+# una comilla suelta no se da por buena, aunque lo de dentro parezca un nombre.
+_CITA_DE_CODIGO = re.compile(
+    "|".join(
+        (
+            rf"<class '{_TIPO}'>",
+            # Postgres: nombres del esquema, que es nuestro.
+            rf'\b(?:constraint|column|relation|table|index) "{_CAMPO}(?:\.{_CAMPO})?"',
+            # Los `TypeError` y `AttributeError` de Python.
+            rf"^'{_TIPO}' object (?:has no attribute '{_ATRIBUTO}'"
+            r"|is not (?:subscriptable|iterable|callable|an iterator|reversible)"
+            r"|does not support item (?:assignment|deletion)|cannot be interpreted as an integer)",
+            rf"^(?:(?:partially initialized )?module|type object) '{_TIPO}'"
+            rf" has no attribute '{_ATRIBUTO}'",
+            rf"^argument of type '{_TIPO}' is not (?:iterable|a container or iterable)",
+            rf"^unsupported operand type\(s\) for [^'\"]{{1,24}}: '{_TIPO}' and '{_TIPO}'",
+            rf"^'[<>]=?' not supported between instances of '{_TIPO}' and '{_TIPO}'",
+            rf'^can only concatenate (?:str|list|tuple|bytes) \(not "{_TIPO}"\) to ',
+            rf"^object of type '{_TIPO}' has no len\(\)",
+            rf"^unhashable type: '{_TIPO}'",
+            rf"argument must be [^'\"]{{1,80}}, not '{_TIPO}'",
+            rf"\b(?:unexpected keyword argument|multiple values for (?:keyword )?argument) '{_CAMPO}'",
+            rf"\brequired (?:positional|keyword-only) arguments?: '{_CAMPO}'"
+            rf"(?:(?:,? and|,) '{_CAMPO}'){{0,20}}",
+            rf"^No module named '{_MODULO}'",
+            rf"^cannot import name '{_TIPO}' from (?:partially initialized module )?'{_MODULO}'",
+            # JSON mal formado y bytes que no decodifican: lo citado es un signo o el códec.
+            r"^Expecting '[,:]' delimiter",
+            r"^'[a-z0-9_-]{1,20}' codec can't (?:decode|encode) ",
+            # Los mensajes de `app/` citan entre acentos graves un campo, una constante o un archivo.
+            r"`(?:/|[a-z_][a-z0-9_]{0,40}|[A-Z][A-Z0-9_]{2,40}"
+            r"|(?:[a-z_]{1,30}/){1,6}[a-z_]{1,30}\.py)`",
+        )
+    ),
+    re.ASCII,
+)
+# `KeyError` de un campo: la línea entera es la clave.
+_CLAVE = re.compile(rf"'{_CAMPO}'|\"{_CAMPO}\"")
+
+
+def _sin_lo_citado(linea: str) -> str:
+    """Desde la primera comilla que no es de una cita de código, hasta el final: `<valor>`. No se
+    busca la que cierra, porque lo citado puede traer comillas dentro."""
+    citas = (cita.span() for cita in _CITA_DE_CODIGO.finditer(linea))
+    desde, hasta = next(citas, (len(linea), len(linea)))
+    for comilla in _COMILLA.finditer(linea):
+        if comilla.group(1) is None:
+            continue
+        posicion = comilla.start()
+        while posicion >= hasta and desde < len(linea):
+            desde, hasta = next(citas, (len(linea), len(linea)))
+        if not desde <= posicion < hasta:
+            return linea[:posicion] + VALOR
+    return linea
+
+
+def _limpiar_mensaje(valor: Any, tipo: str | None = None) -> Any:
     """**Cerrado por defecto:** sólo la primera línea de todo mensaje de excepción, sea de la
     librería que sea. Las siguientes llevan los parámetros de la sentencia, el valor recibido
-    (`ResponseValidationError` de FastAPI: `{'type': …, 'input': <valor>}`) o el `DETAIL` de la base;
-    una cota de un esquema de respuesta más chica que la columna ya pasó en este repositorio y el
-    `input` era un alias o la nota para la cocina. De la primera línea se quitan los formatos que
-    traen el valor."""
+    (`ResponseValidationError` de FastAPI: `{'type': …, 'input': <valor>}`), el `DETAIL` de la base
+    o las notas (`add_note`); una cota de un esquema de respuesta más chica que la columna ya pasó
+    en este repositorio y el `input` era un alias o la nota para la cocina. De la primera línea se
+    quitan los formatos que citan sin comillas y todo lo que sigue a una comilla que no sea de una
+    cita de código. `tipo` es el de la excepción: el de un `KeyError` de un campo se queda."""
     if not isinstance(valor, str):
         return valor
-    linea = valor.split("\n", 1)[0]
+    linea = _primera_linea(valor)
     for patron in _VALOR_EN_LA_LINEA:
-        linea = patron.sub(r"\1 <valor>", linea)
+        linea = patron.sub(rf"\1 {VALOR}", linea)
+    if not (tipo == "KeyError" and _CLAVE.fullmatch(linea)):
+        linea = _sin_lo_citado(linea)
+    # Cortar al final: antes dejaría a medias un código, que ya no se reconocería.
     return tachar_texto(linea)[:LARGO_MAXIMO_MENSAJE]
+
+
+def _primera_linea(texto: str) -> str:
+    lineas = texto[:_LARGO_A_MIRAR].splitlines()
+    return lineas[0] if lineas else ""
+
+
+def _detalles_de_la_cadena(pista: Any) -> dict[str, str]:
+    """El SDK toma `.detail` por mensaje cuando no hay `.message`, y en la excepción del dialecto de
+    asyncpg ése es el `DETAIL` de PostgreSQL, con la fila: `Key (nombre)=(…) already exists.` o
+    `Failing row contains (…)`. Va sin comillas, así que se reconoce por de dónde salió: por cada
+    `.detail` de la cadena, lo que dice `str()` de su excepción."""
+    info = pista.get("exc_info") if isinstance(pista, Mapping) else None
+    pendientes: list[BaseException | None] = [info[1]] if info else []
+    vistas: set[int] = set()
+    detalles: dict[str, str] = {}
+    while pendientes:
+        error = pendientes.pop()
+        if error is None or id(error) in vistas:
+            continue
+        vistas.add(id(error))
+        pendientes += [error.__cause__, error.__context__, *getattr(error, "exceptions", ())]
+        detalle = getattr(error, "detail", None)
+        if isinstance(detalle, str) and detalle:
+            try:
+                dicho = str(error)
+            except Exception:  # el mensaje de una excepción rota no tumba el aviso
+                dicho = ""
+            # Si `str()` es el mismo detalle, no hay de dónde sacar otra cosa.
+            otro = _primera_linea(dicho) != _primera_linea(detalle)
+            detalles[_primera_linea(detalle)] = dicho if otro and dicho else VALOR
+    return detalles
+
+
+# Como los deja el SDK, que serializa antes de `before_send`: `UUID('…')`, o el id ya en texto.
+_UN_ID = re.compile(r"(?:UUID\(')?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:'\))?")
+
+
+def _limpiar_registro(registro: Mapping[str, Any]) -> dict[str, Any]:
+    """La plantilla del `log.exception` y, de sus argumentos, sólo los que no pueden ser lo que
+    alguien escribió: números e ids (en una tarea de fondo es lo único que dice de qué restaurante
+    es). `formatted` no sale. Unos argumentos con nombre traen llaves de un dato: tampoco."""
+    limpio: dict[str, Any] = {"message": _limpiar_mensaje(registro.get("message"))}
+    argumentos = registro.get("params")
+    if isinstance(argumentos, (list, tuple)) and argumentos:
+        limpio["params"] = [
+            a
+            if a is None
+            or isinstance(a, (int, float))
+            or (isinstance(a, str) and _UN_ID.fullmatch(a))
+            else VALOR
+            for a in argumentos
+        ]
+    return limpio
 
 
 def _limpiar_peticion(peticion: Mapping[str, Any]) -> dict[str, Any]:
@@ -186,14 +322,21 @@ def limpiar_evento(evento: Any, pista: Any = None) -> Any:
         contextos.pop("request", None)
     registro = evento.get("logentry")
     if isinstance(registro, dict):
-        evento["logentry"] = {
-            "message": _limpiar_mensaje(registro.get("formatted") or registro.get("message"))
-        }
+        evento["logentry"] = _limpiar_registro(registro)
     if isinstance(evento.get("message"), str):
         evento["message"] = _limpiar_mensaje(evento["message"])
     valores = (evento["exception"] or {}).get("values") or []
+    detalles = _detalles_de_la_cadena(pista)
     for excepcion in valores:
-        excepcion["value"] = _limpiar_mensaje(excepcion.get("value"))
+        crudo = excepcion.get("value")
+        if isinstance(crudo, str):
+            crudo = detalles.get(_primera_linea(crudo), crudo)
+        # El mensaje de un `ErrorCarta` se le redacta a la persona, con apodos sin comillas; dónde
+        # se lanzó lo dice su traza.
+        if excepcion.get("type") == ErrorCarta.__name__:
+            excepcion["value"] = VALOR
+        else:
+            excepcion["value"] = _limpiar_mensaje(crudo, excepcion.get("type"))
         for marco in (excepcion.get("stacktrace") or {}).get("frames") or []:
             marco.pop("vars", None)
     etiquetas = evento.get("tags")
