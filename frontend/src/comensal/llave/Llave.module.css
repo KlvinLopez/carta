@@ -125,8 +125,10 @@
 .barra > * {
   pointer-events: auto;
 }
+/* No es ancla (T-4.121): con el menú cargando es lo único que sigue cuando llega, y Chrome lo seguiría hasta el final. */
 .espaciador {
   height: calc(80px + env(safe-area-inset-bottom, 0px));
+  overflow-anchor: none;
 }
 .boton {
   min-height: 48px;

@@ -1,0 +1,49 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+
+import { render } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+
+import { BarraCuenta } from '../cuenta/BarraCuenta';
+import { BarraUnirme } from '../llave/BarraUnirme';
+import { BarraOrden } from '../orden/BarraOrden';
+import type { ControladorOrden } from '../orden/useOrden';
+
+/** jsdom no mide ni ancla: aquí se vigila lo escrito; que la página no salte lo mide el paso «m» de `scripts/verificar-pwa.mjs`. */
+const RAIZ = join('src');
+function archivosCss(carpeta: string): string[] {
+  return readdirSync(carpeta).flatMap((n) => {
+    const ruta = join(carpeta, n);
+    return statSync(ruta).isDirectory() ? archivosCss(ruta) : ruta.endsWith('.css') ? [ruta] : [];
+  });
+}
+const reglas = (css: string) => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1]!.trim(), cuerpo: m[2]! }));
+
+const BARRAS = [
+  ['mirando el menú', () => <BarraUnirme numeroMesa={1} cantidad={0} subtotal={null} onVerOrden={() => {}} onUnirme={() => {}} />],
+  ['en la mesa', () => <BarraOrden controlador={{ cantidad: 0, orden: null } as unknown as ControladorOrden} onAbrir={() => {}} />],
+  ['con la cuenta cerrada', () => <BarraCuenta cuenta={null} onAbrir={() => {}} />],
+] as const;
+
+describe('el menú no salta si alguien desliza mientras carga', () => {
+  // @ac AC-04.3
+  it.each(BARRAS)('%s, lo que la barra deja en la página es el espaciador', (_, barra) => {
+    const { container } = render(barra());
+    const [primero] = container.children;
+    expect(primero!.getAttribute('aria-hidden')).toBe('true');
+    expect(primero!.className).toMatch(/espaciador/);
+  });
+
+  // @ac AC-04.3
+  it('sólo los espaciadores de las barras salen del ancla: con el menú puesto, la página se sigue anclando', () => {
+    const conAncla = archivosCss(RAIZ).flatMap((ruta) =>
+      reglas(readFileSync(ruta, 'utf8'))
+        .filter((r) => /overflow-anchor/.test(r.cuerpo))
+        .map((r) => ({ donde: `${relative(RAIZ, ruta).split(sep).join('/')} ${r.selector}`, ancla: /overflow-anchor:\s*([\w-]+)/.exec(r.cuerpo)?.[1] })),
+    );
+    expect(conAncla.sort((a, b) => a.donde.localeCompare(b.donde))).toEqual([
+      { donde: 'comensal/llave/Llave.module.css .espaciador', ancla: 'none' },
+      { donde: 'comensal/orden/Orden.module.css .espaciador', ancla: 'none' },
+    ]);
+  });
+});
