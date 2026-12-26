@@ -39,6 +39,8 @@ esperar_y_preparar() { # serie, y su proceso
   "${tel[@]}" shell settings put global transition_animation_scale 0
   "${tel[@]}" shell settings put global animator_duration_scale 0
   "${tel[@]}" shell settings put system screen_off_timeout 1800000
+  # «System UI isn't responding» sale cuando la máquina se ahoga al arrancar, y tapa lo que se prueba.
+  "${tel[@]}" shell settings put global hide_error_dialogs 1
   "${tel[@]}" shell cmd locale set-app-locales com.android.chrome --locales es-MX || true
   "${tel[@]}" shell getprop ro.build.version.release
   "${tel[@]}" shell dumpsys package com.android.chrome | grep -m1 versionName || true # `grep` cierra antes de que acabe
@@ -56,4 +58,8 @@ for serie in "${series[@]}"; do
   encender "$serie" "$([ "$serie" = emulator-5554 ] && echo "$BOCINA" || echo "$CARTA_SALIDA/$serie.wav")"
   esperar_y_preparar "$serie" $!
 done
+# Recién encendido pone a trabajar todo a la vez: se espera a que la máquina tenga la mitad libre.
+libre() { vmstat 1 4 | tail -3 | awk '{ s += $15 } END { print int(s / 3) }'; }
+calma=$((SECONDS + 120))
+until [ "$(libre)" -gt 50 ] || [ "$SECONDS" -gt "$calma" ]; do :; done
 echo "Android listo en ${SECONDS} s"

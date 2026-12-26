@@ -44,12 +44,12 @@ telefono() {
   (yes || true) | "$admin/sdkmanager" --licenses > /dev/null
   "$admin/sdkmanager" --install emulator platform-tools "$imagen" > "$salida/preparar/sdkmanager.log" 2>&1
   # Un molde por teléfono: con uno solo para los dos (`-read-only`), el segundo se cae al arrancar.
-  local uno memoria=4096
-  [ "${DOS_TELEFONOS:-}" != 1 ] || memoria=3072
+  local uno memoria=4096 nucleos=4
+  if [ "${DOS_TELEFONOS:-}" = 1 ]; then memoria=3072 nucleos=2; fi
   for uno in carta ${DOS_TELEFONOS:+carta2}; do
     echo no | "$admin/avdmanager" create avd -n "$uno" -k "$imagen" -d pixel_7 --force
     # Sin teclado físico (así sale el de la pantalla) y con espacio para lo que Google Play descargue.
-    { echo "hw.keyboard=no"; echo "hw.ramSize=$memoria"; echo "disk.dataPartition.size=8G"; } >> "$ANDROID_AVD_HOME/$uno.avd/config.ini"
+    { echo "hw.keyboard=no"; echo "hw.ramSize=$memoria"; echo "hw.cpu.ncore=$nucleos"; echo "disk.dataPartition.size=8G"; } >> "$ANDROID_AVD_HOME/$uno.avd/config.ini"
   done
 }
 
