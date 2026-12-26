@@ -379,9 +379,9 @@ export async function arrancarApi({ env, reserva, registro, arbol, workers = 2 }
  * una **copia** del build (`frontend/dist` si no se da otro: un guion que reescribe `sw.js` no toca el del repositorio)
  * y uvicorn con **dos** workers en un puerto libre (`puerto.mjs`). Se apaga con `detener()` o, si el guion muere, al salir del proceso.
  * En WebKit, delante va un HTTPS (`frente`): `origen` y `origenPanel` son los suyos y `puerto` sigue siendo el de uvicorn.
- * `entorno` añade o sustituye variables de la app y `token` es el del dueño de mentira.
+ * `entorno` añade o sustituye variables de la app, `token` es el del dueño de mentira y `workers` baja los dos de fábrica.
  */
-export async function prepararServidor({ dist = join(RAIZ, 'frontend', 'dist'), entorno = {}, token: tokenDado } = {}) {
+export async function prepararServidor({ dist = join(RAIZ, 'frontend', 'dist'), entorno = {}, token: tokenDado, workers } = {}) {
   comprobarRequisitos(dist);
   const origenBase = urlDeLaBase();
   const nombre = `carta_guion_${Date.now()}_${process.pid}`;
@@ -425,7 +425,7 @@ export async function prepararServidor({ dist = join(RAIZ, 'frontend', 'dist'), 
 
     paso('alembic upgrade head', ['alembic', 'upgrade', 'head'], env);
     paso('scripts/seed.py', ['python', 'scripts/seed.py'], env);
-    apis.push(await arrancarApi({ env, reserva, registro: join(carpeta, 'uvicorn.log') }));
+    apis.push(await arrancarApi({ env, reserva, registro: join(carpeta, 'uvicorn.log'), workers }));
 
     // Con `DOMINIO` propio (un frente delante) lleva ya su puerto; sin él, el de uvicorn.
     const esquema = frente ? 'https' : 'http';

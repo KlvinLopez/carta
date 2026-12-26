@@ -135,15 +135,22 @@
 }
 
 /* «Entró <alias>» y «¿Lo sacamos?»: tarjetas arriba, bajo la barra del teléfono, sin tapar el menú. */
+/* Con la letra grande dos avisos pasaban de tres cuartos de la pantalla y un tercero sacaba sus botones de ella: la caja
+   tiene tope y se recorre (T-4.92). El relleno deja las tarjetas donde estaban y su sombra entera. */
 .avisos {
   position: fixed;
-  top: calc(var(--esp-3) + env(safe-area-inset-top, 0px));
-  left: var(--esp-4);
-  right: var(--esp-4);
+  top: env(safe-area-inset-top, 0px);
+  left: 0;
+  right: 0;
   z-index: 30;
   display: flex;
   flex-direction: column;
   gap: var(--esp-3);
+  max-height: 70vh;
+  max-height: 70dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--esp-3) var(--esp-4) var(--esp-4);
   pointer-events: none;
 }
 .tarjeta {

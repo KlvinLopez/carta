@@ -46,9 +46,9 @@ const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
 const PASOS = 653;
-// Dos servidores a la vez que los demás guiones: cada worker con 6 conexiones como mucho (de fábrica, 20), o PostgreSQL
-// (100) se queda sin lugar y caen también los vecinos.
-const CONEXIONES = { DB_POOL_SIZE: '4', DB_MAX_OVERFLOW: '2' };
+// Dos servidores a la vez que los demás guiones, contra un PostgreSQL de 100 conexiones: el pool va chico (de fábrica, 20
+// por worker) y el del comensal con un solo worker.
+const CONEXIONES = { DB_POOL_SIZE: '2', DB_MAX_OVERFLOW: '1' };
 
 // ── Las cuentas, fijas ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -675,7 +675,7 @@ async function main() {
     // Con la llave de los avisos, Ajustes trae también «Avisos» y «Conectar un iPhone».
     servidor = await prepararServidor({ dist, token, entorno: { ...CONEXIONES, ...POLITICA_DE_ACCESO, AVISOS_LLAVE: randomBytes(32).toString('base64') } });
     // El del comensal, aparte: lo que hacen sus teléfonos no cambia las pantallas del panel mientras se miden.
-    servidorComensal = await prepararServidor({ dist, entorno: CONEXIONES });
+    servidorComensal = await prepararServidor({ dist, workers: 1, entorno: { DB_POOL_SIZE: '3', DB_MAX_OVERFLOW: '1' } });
     const { origenPanel, sql } = servidor;
     const rid = sql(`select id from restaurante where slug = '${SLUG}'`);
     const mesaId = sql(`select id from mesa where restaurante_id = '${rid}' order by numero limit 1`);
