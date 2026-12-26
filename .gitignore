@@ -98,3 +98,6 @@ pruebas/carga/*.jsonl
 
 # Worktrees de subagentes (nunca van al repositorio)
 .claude/worktrees/
+
+# Lo que deja una corrida de los teléfonos simulados (T-4.100)
+pruebas/telefonos/salida/

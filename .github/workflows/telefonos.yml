@@ -1,0 +1,73 @@
+# Carta en teléfonos simulados (T-4.100): Safari de verdad en el simulador de iOS y Chrome de verdad en un emulador de
+# Android, contra una copia local de Carta con la semilla dentro de la máquina. Nunca contra staging.
+#
+# No corre en los PR ni en `master`: sólo con un push a la rama de la tarea, o a mano. No lee ningún secreto. Todo lo que
+# sale en sus registros y capturas es de la semilla: en un repositorio público lo ve cualquiera.
+name: Teléfonos simulados
+
+on:
+  push:
+    branches:
+      - "agente/T-4.100-pruebas-sin-telefono"
+    paths:
+      - ".github/workflows/telefonos.yml"
+      - "pruebas/telefonos/**"
+  workflow_dispatch:
+
+concurrency:
+  group: telefonos-${{ github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  APPIUM_VERSION: "4.1.0"
+  XCUITEST_VERSION: "13.11.1"
+
+jobs:
+  ios:
+    name: Safari de iOS (nota para la cocina)
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      DATABASE_URL_SYNC: postgresql://carta:carta_ci@localhost:5432/carta_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Qué trae la máquina
+        run: |
+          echo "CARTA_SALIDA=$RUNNER_TEMP/salida" >> "$GITHUB_ENV"
+          echo "APPIUM_HOME=$RUNNER_TEMP/appium" >> "$GITHUB_ENV"
+          sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; xcodebuild -version
+          system_profiler SPAudioDataType | head -40 || true
+
+      - name: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: true
+
+      - name: Node 22 (el de la imagen Docker)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Preparar todo a la vez
+        run: bash pruebas/telefonos/preparar-mac.sh
+
+      - name: La nota para la cocina, sin cerrar el teclado
+        run: node pruebas/telefonos/nota.mjs
+
+      - name: Capturas y registros (todo es de la semilla)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-nota
+          path: ${{ runner.temp }}/salida
+          if-no-files-found: ignore
+          retention-days: 14
