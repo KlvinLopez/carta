@@ -159,6 +159,21 @@ class ConexionConPlazo(asyncpg.Connection):
     def presentar(self, puerta: Puerta) -> None:
         self._puerta = puerta
         self.contesto()
+        self.add_termination_listener(ConexionConPlazo._se_cerro)
+
+    def _se_cerro(self) -> None:
+        """Si la cerró la base por callar con una transacción abierta, se dice aquí: quien la tenía sólo
+        recibe «connection is closed», y eso no lleva a nadie a la causa."""
+        plazo = self._puerta.plazos.transaccion_quieta_s
+        callada = self._loop.time() - self._contesto_en
+        protocolo = self._protocol  # `None` si la soltó el worker
+        # La mitad: la base empezó a contar un poco antes de que su respuesta llegara aquí.
+        if protocolo is not None and protocolo.is_in_transaction() and callada > plazo / 2:
+            log.warning(
+                "la base cortó una transacción que llevaba %.1f s sin pedirle nada (admite %.1f s)",
+                callada,
+                plazo,
+            )
 
     def contesto(self) -> None:
         self._contesto_en = self._loop.time()

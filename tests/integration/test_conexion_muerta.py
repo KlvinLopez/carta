@@ -23,6 +23,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
+from app.core import idempotencia
 from app.core.errores import sqlstate_de
 from app.db import get_db_session
 from app.db.conexion import ConexionConPlazo
@@ -203,6 +204,41 @@ async def test_la_base_suelta_el_candado_de_quien_murio_con_la_mesa_tomada(
             await conexion.invalidate()
     finally:
         await otra.close()
+
+
+@pytest.mark.ac("AC-40.5")
+async def test_quien_calla_con_la_mesa_tomada_recibe_503_y_el_registro_dice_por_que(
+    mesa_confirmada: MesaConfirmada,
+    cable: Cable,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Un worker sano que se queda pensando con la transacción abierta: la base también lo corta."""
+    guardar = idempotencia.guardar
+    callar = PLAZOS_CORTOS.transaccion_quieta_s * 1.5
+
+    async def guardar_y_callar(*args: Any, **kwargs: Any) -> Any:
+        guardado = await guardar(*args, **kwargs)
+        await asyncio.sleep(callar)
+        return guardado
+
+    async with motor_por(cable, pool=1, de_mas=0) as motor, app_por(motor) as http:
+        token = await _con_un_platillo(http, mesa_confirmada)
+        clave = f"calla-{uuid4().hex}"
+        antes = await leer(motor, "SELECT pg_backend_pid()")
+        with monkeypatch.context() as parche, caplog.at_level(logging.WARNING):
+            parche.setattr(idempotencia, "guardar", guardar_y_callar)
+            respuesta = await _confirmar(http, token, clave)
+        assert respuesta.status_code == 503, respuesta.text
+        assert respuesta.json()["error"]["codigo"] == "BASE_NO_DISPONIBLE"
+        causa = "la base cortó una transacción que llevaba"
+        assert len([r for r in caplog.records if r.getMessage().startswith(causa)]) == 1
+        assert await _comandas(mesa_confirmada) == 0
+
+        assert await leer(motor, "SELECT pg_backend_pid()") != antes  # no volvió al pool
+        otra = await _confirmar(http, token, clave)
+        assert otra.status_code == 200, otra.text
+        assert await _comandas(mesa_confirmada) == 1
 
 
 # --- con la base parada ----------------------------------------------------------------------------

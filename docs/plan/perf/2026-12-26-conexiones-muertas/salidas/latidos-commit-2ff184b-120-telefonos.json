@@ -1,0 +1,44 @@
+{
+ "codigo": "commit-2ff184b",
+ "base": "con-historial",
+ "dudas_ms": 0.083,
+ "base_parada_s": 120,
+ "quien": "telefonos",
+ "workers": 2,
+ "lineas": 300,
+ "plazo_s": 40,
+ "mirando_s": 210,
+ "mensajes": {
+  "latido_sin_version": 1200,
+  "cambio": 90,
+  "latido": 810
+ },
+ "lineas_dadas_por_caidas": 0,
+ "aperturas": 0,
+ "lecturas": 1797,
+ "lecturas_fallidas": 1466,
+ "lecturas_en_el_peor_segundo": 156,
+ "tras_volver": {
+  "aperturas": 0,
+  "lecturas": 314
+ },
+ "ven_el_cambio": 300,
+ "tardan_ms": {
+  "mediana": 8486,
+  "p95": 9797,
+  "ultimo": 9894
+ },
+ "conexiones": {
+  "con_la_base_parada": {
+   "esperando": 42,
+   "abiertas": 42,
+   "en_la_base": 219
+  },
+  "despues": {
+   "esperando": 2,
+   "abiertas": 28,
+   "en_la_base": 74
+  }
+ },
+ "transacciones": 637
+}

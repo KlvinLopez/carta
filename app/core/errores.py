@@ -318,8 +318,9 @@ async def manejar_base(request: Request, exc: Exception) -> JSONResponse:
     - `SERVICIO_OCUPADO`: la base cortó la espera de un candado o una sentencia y deshizo. **No se
       hizo**, y hay pantallas que lo leen así (`frontend/src/admin/armazon/bajas.ts`).
     - `BASE_NO_DISPONIBLE` (T-4.94): se perdió la conexión. No se sabe si se hizo; el teléfono repite
-      con su `Idempotency-Key`. Lleva la traza al log, como un 500: es lo que ve Sentry.
+      con su `Idempotency-Key`.
 
+    La conexión perdida y la sentencia cortada llevan la traza al log, como un 500: es lo que ve Sentry.
     Lo demás es un 500, como cualquier excepción no controlada."""
     assert isinstance(exc, DBAPIError)
     donde = (request.method, ruta_para_log(request.url.path))
@@ -335,7 +336,8 @@ async def manejar_base(request: Request, exc: Exception) -> JSONResponse:
         log.warning("plazo de candado vencido en %s %s", *donde, extra=extra)
     elif sqlstate_de(exc) == PLAZO_DE_SENTENCIA:
         extra["codigo"] = codigo
-        log.warning("plazo de sentencia vencido en %s %s", *donde, extra=extra)
+        # Una sentencia que la base cortó a los 10 s está mal escrita, no ocupada: que se vea en Sentry.
+        log.error("plazo de sentencia vencido en %s %s", *donde, exc_info=exc, extra=extra)
     else:
         return await manejar_no_controlada(request, exc)
     return _respuesta(

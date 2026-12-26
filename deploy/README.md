@@ -483,7 +483,7 @@ Si nada se atora, volver toma **1 hora** con la computadora preparada (8.14) y *
 
 | Qué ves | Qué es | Ve a |
 |---|---|---|
-| `/ready` dice `BASE_NO_DISPONIBLE` | La aplicación vive y **la base no contesta** | **8.2** |
+| `/ready` dice `BASE_NO_DISPONIBLE` | La aplicación vive y **no logra hablar con la base**. Puede estar mal la base o sólo el camino entre las dos | Railway → proyecto **carta** → arriba, el selector en **produccion** → la base de antes. **En rojo, detenida o sin disco: 8.2.** En verde (**Active**): no restaures; en **api** → **Deployments** → el primero de la lista → **Restart**, espera 2 minutos y recarga `/ready`. ¿Dice `"db":"ok"`? «Volvió» (al final de 8.2). ¿Sigue igual? **8.2** |
 | Las dos dicen `ok`, pero **varios restaurantes** ven datos equivocados: faltan o cambiaron platillos, precios, mesas o pedidos | **Los datos están mal** | **8.3** |
 | Lo mismo, pero en **un solo restaurante** | A un restaurante le cambiaron o le faltan datos | **8.4** |
 | Ninguna de las dos abre, tampoco con otra red | Puede ser la base o no | Railway → proyecto **carta** → arriba, el selector en **produccion** → la base de antes. En rojo, detenida o sin disco: **8.2**. En verde (**Active**): **no es la base**, sigue en el renglón de abajo |

@@ -1,8 +1,8 @@
 """`app.core.errores.manejar_base` (T-4.4) atiende todo `DBAPIError` que llega a la ruta: el plazo
-de un candado (55P03) es 503 `SERVICIO_OCUPADO`; **cualquier otro** sale como antes, un 500
-`ERROR_INTERNO` con la envoltura única, y como ya no sube a `ServerErrorMiddleware` se comprueba
-aquí que sigue siendo **un** evento de Sentry (el `log.exception` de `manejar_no_controlada`;
-revisión de la maestra, M6). El SDK corre de verdad con el transporte en memoria de
+de un candado (55P03) y el de una sentencia (57014) son 503 `SERVICIO_OCUPADO`, la conexión perdida es 503
+`BASE_NO_DISPONIBLE` (T-4.94) y **cualquier otro** es un 500 `ERROR_INTERNO` con la envoltura única. Como
+ya no suben a `ServerErrorMiddleware` se comprueba aquí que siguen siendo **un** evento de Sentry, menos la
+espera de un candado (revisión de la maestra, M6). El SDK corre de verdad con el transporte en memoria de
 `tests/unit/test_observabilidad.py`.
 """
 
@@ -39,15 +39,30 @@ def _app(sqlstate: str | None) -> TestClient:
     return TestClient(app, raise_server_exceptions=False)
 
 
-@pytest.mark.parametrize("sqlstate", [None, "08006", "57014"])
-def test_un_error_de_la_base_que_no_es_el_plazo_es_un_500_y_un_evento(
+@pytest.mark.parametrize(
+    ("sqlstate", "http", "codigo"),
+    [
+        (None, 500, "ERROR_INTERNO"),
+        ("42P01", 500, "ERROR_INTERNO"),
+        # Se perdió la conexión, la base se apaga, cortó una transacción callada o no caben más.
+        ("08006", 503, "BASE_NO_DISPONIBLE"),
+        ("57P01", 503, "BASE_NO_DISPONIBLE"),
+        ("25P03", 503, "BASE_NO_DISPONIBLE"),
+        ("53300", 503, "BASE_NO_DISPONIBLE"),
+        ("57014", 503, "SERVICIO_OCUPADO"),
+    ],
+)
+def test_un_error_de_la_base_que_no_es_un_candado_es_un_evento(
     sentry: TransporteEnMemoria,  # noqa: F811
     sqlstate: str | None,
+    http: int,
+    codigo: str,
 ) -> None:
     respuesta = _app(sqlstate).get("/con-la-base")
-    assert respuesta.status_code == 500
+    assert respuesta.status_code == http
     error = respuesta.json()["error"]
-    assert error["codigo"] == "ERROR_INTERNO"
+    assert error["codigo"] == codigo
+    assert respuesta.headers.get("retry-after") == ("2" if http == 503 else None)
     assert error["request_id"] == respuesta.headers["X-Request-ID"]
     assert respuesta.headers["cache-control"] == "no-store"
     [evento] = enviados(sentry)
