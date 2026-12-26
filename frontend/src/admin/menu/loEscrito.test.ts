@@ -503,7 +503,8 @@ describe('T-4.82 · lo que se escribe en «¿Qué lleva?» entra en las reglas 1
   });
 });
 
-describe('T-4.82 · «No lo lleva» quita esa cosa del renglón (regla 7)', () => {
+// «Dejarla escrita»: Calvin, 26 de diciembre de 2026 (B43).
+describe('T-4.82 · «No lo lleva» quita del renglón sólo lo que es exactamente la palabra (regla 7)', () => {
   // @ac AC-47.6
   it.each<[escrito: string, alergeno: string, queda: string]>([
     ['almendra, soya', 'soya', 'almendra'],
@@ -513,12 +514,12 @@ describe('T-4.82 · «No lo lleva» quita esa cosa del renglón (regla 7)', () =
     ['soya, tofu, almendra', 'soya', 'almendra'],
     ['Almendra · soya · chocolate', 'soya', 'Almendra · chocolate'],
     ['Almendra • soya • chocolate', 'soya', 'Almendra • chocolate'],
-    ['queso (opcional), chile', 'lacteos', 'chile'],
-    ['mantequilla (sin sal) y nuez', 'lacteos', 'nuez'],
-    ['queso (Oaxaca), chile', 'lacteos', 'chile'],
-    ['pan (trigo y huevo), sal', 'gluten', 'huevo, sal'],
-    ['queso (con nuez), sal', 'lacteos', 'nuez, sal'],
-    ['queso (leche, cuajo), nuez', 'lacteos', 'nuez'],
+    ['crema, almendra', 'lacteos', 'almendra'],
+    ['CREMAS, Almendra', 'lacteos', 'Almendra'],
+    ['quesito, almendra', 'lacteos', 'almendra'],
+    ['queso panela, chile', 'lacteos', 'chile'],
+    ['pan (trigo), sal', 'gluten', 'sal'],
+    ['pan (trigo, centeno), sal', 'gluten', 'sal'],
     ['1) queso, 2) nuez', 'lacteos', '2) nuez'],
     ['mole [almendra, cacahuate], ajo', 'cacahuate', 'mole [almendra], ajo'],
     ['Almendra. Soya. Chocolate.', 'soya', 'Almendra. Chocolate.'],
@@ -526,7 +527,7 @@ describe('T-4.82 · «No lo lleva» quita esa cosa del renglón (regla 7)', () =
     ['almendra, cacahuate y ajonjolí', 'cacahuate', 'almendra, ajonjolí'],
     ['almendra, ajonjolí y cacahuate', 'cacahuate', 'almendra, ajonjolí'],
     ['almendra y cacahuate', 'frutos_secos', 'cacahuate'],
-    ['cebolla, salsa de soya y miel', 'soya', 'cebolla, miel'],
+    ['cebolla, soya y miel', 'soya', 'cebolla, miel'],
     ['almendra, cacahuate, ajonjolí y chocolate', 'ajonjoli', 'almendra, cacahuate, chocolate'],
   ])('«%s» sin %s queda «%s»', (escrito, alergeno, queda) => {
     const m = quitar(conRenglon(escrito), alergeno);
@@ -535,6 +536,72 @@ describe('T-4.82 · «No lo lleva» quita esa cosa del renglón (regla 7)', () =
     // Nada de lo que se fue se vuelve a marcar, ni queda su respuesta: si se escribe otra vez, se marca otra vez.
     expect(m.noLoLleva).toEqual([]);
     expect(revisar({ ...m, queLleva: escrito }, ['Mole']).alergenos).toContain(alergeno);
+  });
+
+  // @ac AC-47.6
+  it.each<[escrito: string, alergeno: string, queda: string, trozo: string]>([
+    ['crema de kiwi, almendra', 'lacteos', 'crema de kiwi, almendra', 'crema de kiwi'],
+    ['queso vegano, nuez de la India', 'lacteos', 'queso vegano, nuez de la India', 'queso vegano'],
+    ['nuez de la India, sal', 'frutos_secos', 'nuez de la India, sal', 'nuez de la India'],
+    ['cebolla, salsa de soya y miel', 'soya', 'cebolla, salsa de soya y miel', 'salsa de soya y miel'],
+    ['kiwi & soya, sal', 'soya', 'kiwi & soya, sal', 'kiwi & soya'],
+    ['queso (opcional), chile', 'lacteos', 'queso (opcional), chile', 'queso (opcional)'],
+    ['crema (de kiwi), almendra', 'lacteos', 'crema (de kiwi), almendra', 'crema (de kiwi)'],
+    ['mantequilla (sin sal) y nuez', 'lacteos', 'mantequilla (sin sal) y nuez', 'mantequilla (sin sal) y nuez'],
+    // Lo que se va cambia el trozo de lo que se queda, y la respuesta va con él
+    ['pan (trigo y huevo), sal', 'gluten', 'pan (huevo), sal', 'pan (huevo)'],
+    ['crema de kiwi y queso, sal', 'lacteos', 'crema de kiwi, sal', 'crema de kiwi'],
+    ['queso y crema de kiwi, sal', 'lacteos', 'crema de kiwi, sal', 'crema de kiwi'],
+  ])('«%s» sin %s queda «%s», y por «%s» no se vuelve a preguntar', (escrito, alergeno, queda, trozo) => {
+    const textos = ['Mole', 'Con pato'];
+    const m = quitar(conRenglon(escrito, {}, textos), alergeno, textos);
+    expect(m.queLleva).toBe(queda);
+    expect(m.alergenos).not.toContain(alergeno);
+    expect(m.noLoLleva).toEqual([{ alergeno, trozo }]);
+    // Guardado y vuelto a abrir, igual; con «Es vegano» o «Es sin gluten» sobre una marca del dueño, también.
+    const abierto = marcas({ alergenos: m.alergenos, noLoLleva: m.noLoLleva, queLleva: queda });
+    expect(revisar(abierto, textos)).toBe(abierto);
+    expect(quedaLaEtiqueta(marcas({ alergenos: [alergeno, ...m.alergenos], queLleva: escrito }), alergeno, textos)).toMatchObject({ queLleva: queda, noLoLleva: m.noLoLleva });
+    // Si cambia lo que decía, se pregunta otra vez.
+    expect(revisar({ ...m, queLleva: queda.replace(trozo, `${trozo} de mamey`) }, textos).alergenos).toContain(alergeno);
+  });
+
+  // @ac AC-47.6
+  it('contestar por otro alérgeno no olvida la respuesta de lo que se queda', () => {
+    const sinHuevo = quitar(conRenglon('mayonesa vegana y crema, sal'), 'huevo');
+    expect(sinHuevo).toMatchObject({ queLleva: 'mayonesa vegana y crema, sal', alergenos: ['lacteos'] });
+    expect(quitar(sinHuevo, 'lacteos')).toMatchObject({ queLleva: 'mayonesa vegana, sal', alergenos: [], noLoLleva: no('huevo', 'mayonesa vegana') });
+    // Y lo que sólo se quedaba por lo que traía dentro se va cuando eso se va.
+    const sinGluten = quitar(conRenglon('pan (trigo y huevo), sal'), 'gluten');
+    expect(quitar(sinGluten, 'huevo')).toMatchObject({ queLleva: 'sal', alergenos: [], noLoLleva: [] });
+  });
+
+  // @ac AC-47.6
+  it('la respuesta no pasa a algo que nadie contestó, aunque quede en el mismo trozo', () => {
+    const m = marcas({ alergenos: ['ajonjoli'], noLoLleva: no('lacteos', 'crema de kiwi y ajonjolí'), queLleva: 'crema de kiwi y ajonjolí, queso vegano' });
+    const sin = cambiarAlergenos(m, [], ['Mole']);
+    expect(sin).toMatchObject({ queLleva: 'crema de kiwi, queso vegano', noLoLleva: no('lacteos', 'crema de kiwi') });
+    expect(revisar(sin, ['Mole']).puestas).toEqual([{ alergeno: 'lacteos', palabras: ['queso'] }]);
+    // «;» no corta un trozo: al irse el ajonjolí, la crema contestada y el queso que nadie contestó quedan en el mismo.
+    const juntas = { ...m, noLoLleva: no('lacteos', 'crema de kiwi; ajonjolí'), queLleva: 'crema de kiwi; ajonjolí, queso vegano' };
+    const mezcla = cambiarAlergenos(juntas, [], ['Mole']);
+    expect(mezcla).toMatchObject({ queLleva: 'crema de kiwi; queso vegano', noLoLleva: [] });
+    expect(revisar(mezcla, ['Mole']).puestas).toEqual([{ alergeno: 'lacteos', palabras: ['crema', 'queso'] }]);
+    // Tampoco si la descripción ya decía ese trozo sin contestar.
+    const solo = { ...m, queLleva: 'crema de kiwi y ajonjolí' };
+    expect(cambiarAlergenos(solo, [], ['Mole']).noLoLleva).toEqual(no('lacteos', 'crema de kiwi'));
+    const textos = ['Mole', 'crema de kiwi'];
+    expect(revisar(cambiarAlergenos(solo, [], textos), textos).puestas).toEqual([{ alergeno: 'lacteos', palabras: ['crema'] }]);
+  });
+
+  // @ac AC-47.11
+  it('«Es vegano» con «queso vegano» escrito: se quedan el texto y la etiqueta, y no vuelve a pedir que escoja', () => {
+    const p = publicado({ que_lleva: 'queso vegano, nuez', descripcion: 'Con pato', alergenos: ['lacteos', 'frutos_secos'], etiquetas: ['vegano'] });
+    const [x, ...mas] = preguntasDe(p);
+    expect(mas).toEqual([]);
+    const cambios = cambiosPorRespuesta(p, x!, false);
+    expect(cambios).toEqual({ alergenos: ['frutos_secos'], no_lo_lleva: [{ alergeno: 'lacteos', trozo: 'queso vegano' }] });
+    expect(preguntasDe({ ...p, ...cambios } as typeof p)).toEqual([]);
   });
 
   // @ac AC-47.6
@@ -635,7 +702,7 @@ describe('T-4.82 · «No lo lleva» quita esa cosa del renglón (regla 7)', () =
   });
 
   // @ac AC-47.11
-  it('«Es vegano» también la saca del renglón', () => {
+  it('«Es vegano» también saca la palabra del renglón', () => {
     const m = quedaLaEtiqueta(conRenglon('crema, chocolate'), 'lacteos', ['Mole']);
     expect(m).toMatchObject({ queLleva: 'chocolate', alergenos: [] });
   });

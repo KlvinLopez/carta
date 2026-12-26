@@ -1,6 +1,7 @@
-// «¿Qué lleva?», cosa por cosa (T-4.82, Spec 009, regla 7): decir que un platillo no lleva algo lo saca también de aquí.
+// «¿Qué lleva?», cosa por cosa (T-4.82, Spec 009, regla 7): decir que un platillo no lleva algo saca de aquí lo que es
+// exactamente esa palabra, y nada más.
 import { separar } from '../../compartido/alergenos/palabras';
-import { alergenosDelTexto } from '../../compartido/alergenos/texto';
+import { leerCosa } from '../../compartido/alergenos/texto';
 
 export interface Cosa {
   /** Como se escribió, sin lo que la separa de la que sigue. */
@@ -9,6 +10,8 @@ export interface Cosa {
   trozo: string;
   /** Los alérgenos que nombra ella sola. */
   nombra: string[];
+  /** No dice nada más que eso: «crema», y no «crema de kiwi». */
+  esLaPalabra: boolean;
 }
 
 /** Una cosa con lo que trae entre paréntesis o corchetes, que son otras cosas: en «pan (trigo y huevo), sal» hay cuatro. */
@@ -34,6 +37,8 @@ const PIEZAS = /\p{N}+(?:[.,/]\p{N}+)+|[\p{L}\p{M}\p{N}\u00ad\u200c\u200d]+|[^\p
 const SEPARA = /^(?:[.,;·•/)\]\r\n]|y|e|o|u|con)$/i;
 const ABRE = /^[([]$/;
 const CIERRA = /^[)\]]$/;
+/** Separan más que un «y» o un «con»: de los dos lados de lo que se va, se queda éste. */
+const SEPARA_MAS = /[.,;·•\r\n]/;
 const separa = (hueco: string[]): boolean => hueco.some((pieza) => SEPARA.test(pieza));
 /** Fuera de un paréntesis, «2)» o «b)» sólo pueden ser de una lista. «2.» y «2.-», sólo donde empieza una cosa: «salsa 2. Nuez». */
 const NUMERO = /(?:\p{N}{1,2}|\p{L})\)\s*(?=[\p{L}\p{N}([])/uy;
@@ -110,7 +115,7 @@ function lector(renglon: string): (nodo: Nodo) => Cosa {
   const { palabras, trozos } = separar(renglon);
   return ({ texto, inicio }) => {
     const primera = palabras.find((p) => p.inicio >= inicio && p.inicio < inicio + texto.length);
-    return { texto, trozo: primera ? trozos[primera.trozo]! : '', nombra: alergenosDelTexto([texto]).nombra.map((x) => x.alergeno) };
+    return { texto, trozo: primera ? trozos[primera.trozo]! : '', ...leerCosa(texto) };
   };
 }
 
@@ -119,16 +124,19 @@ const todas = (nodos: Nodo[]): Nodo[] => nodos.flatMap((x) => [...(x.texto ? [x]
 export const cosasDe = (renglon: string | undefined): Cosa[] => (renglon ? todas(partir(renglon).nodos).map(lector(renglon)) : []);
 
 /**
- * Sin las que se van. Con cada una se va lo que traía entre paréntesis («queso (opcional), chile» queda en «chile»), salvo lo que
- * nombra un alérgeno y no se va por su cuenta: eso se queda en su lugar. Un paréntesis vacío se va.
+ * Sin las que se van. Una que trae algo entre paréntesis dice más que su palabra («crema (de kiwi)») y se queda mientras quede algo
+ * dentro, que se mira por su cuenta. `seVacio`: lo que traía acaba de irse entero.
  */
-const quitar = (nodos: Nodo[], seVan: (nodo: Nodo) => boolean, nombra: (nodo: Nodo) => boolean, conSuCosa = false): Nodo[] =>
-  nodos.flatMap((x) => {
-    const seVa = seVan(x) || (conSuCosa && !nombra(x));
-    const dentro = quitar(x.dentro, seVan, nombra, seVa);
-    if (!seVa) return x.texto || dentro.length > 0 ? [{ ...x, dentro }] : [];
-    return dentro.map((y, i) => (i === dentro.length - 1 ? { ...y, sigue: x.sigue } : y));
-  });
+function quitar(nodos: Nodo[], seVa: (nodo: Nodo, seVacio: boolean) => boolean): Nodo[] {
+  const quedan: Nodo[] = [];
+  for (const x of nodos) {
+    const dentro = quitar(x.dentro, seVa);
+    const anterior = quedan.at(-1);
+    if (dentro.length > 0 || (x.texto && !seVa(x, x.dentro.length > 0))) quedan.push({ ...x, dentro });
+    else if (anterior && !SEPARA_MAS.test(anterior.sigue) && SEPARA_MAS.test(x.sigue)) anterior.sigue = x.sigue;
+  }
+  return quedan;
+}
 
 /** Entre dos que no tenían nada en medio va una coma: «leche (soya) de coco» no puede quedar en «leche de coco». */
 const escribir = (nodos: Nodo[]): string =>
@@ -141,14 +149,17 @@ const escribir = (nodos: Nodo[]): string =>
     .join('');
 
 /** El renglón sin las cosas que cumplen; lo demás, tal como se escribió. */
-export function sinLasCosas(renglon: string, seVa: (cosa: Cosa) => boolean): string {
+export function sinLasCosas(renglon: string, seVa: (cosa: Cosa, seVacio: boolean) => boolean): { queda: string; quedan: Cosa[]; seFueron: Cosa[] } {
   const { antes, nodos } = partir(renglon);
   const leer = lector(renglon);
-  const leidas = new Map(todas(nodos).map((x) => [x, leer(x)]));
-  const seVan = (x: Nodo) => leidas.has(x) && seVa(leidas.get(x)!);
-  if (![...leidas.keys()].some(seVan)) return renglon;
-  const quedan = quitar(nodos, seVan, (x) => (leidas.get(x)?.nombra.length ?? 0) > 0);
+  const leidas = new Map(todas(nodos).map((x) => [x.inicio, leer(x)]));
+  const siguen = quitar(nodos, (x, seVacio) => seVa(leidas.get(x.inicio)!, seVacio));
+  const inicios = new Set(todas(siguen).map((x) => x.inicio));
+  const quedan = [...leidas].filter(([inicio]) => inicios.has(inicio)).map(([, cosa]) => cosa);
+  const seFueron = [...leidas].filter(([inicio]) => !inicios.has(inicio)).map(([, cosa]) => cosa);
+  if (seFueron.length === 0) return { queda: renglon, quedan, seFueron };
   // De lo que cuelga al final sólo se queda el punto.
-  const punto = quedan.at(-1)?.sigue.includes('.') ? '.' : '';
-  return ((quedan[0]?.inicio === nodos[0]!.inicio ? antes : '') + escribir(quedan) + punto).trim();
+  const punto = siguen.at(-1)?.sigue.includes('.') ? '.' : '';
+  const queda = ((siguen[0]?.inicio === nodos[0]!.inicio ? antes : '') + escribir(siguen) + punto).trim();
+  return { queda, quedan, seFueron };
 }

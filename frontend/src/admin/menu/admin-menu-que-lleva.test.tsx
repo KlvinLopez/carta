@@ -218,7 +218,7 @@ describe('T-4.82 · el renglón en el editor', () => {
   });
 });
 
-describe('T-4.82 · «No lo lleva» saca esa cosa del renglón', () => {
+describe('T-4.82 · «No lo lleva» saca del renglón sólo lo que es exactamente la palabra', () => {
   // @ac AC-47.6 AC-47.15
   it.each([
     ['con «No lo lleva»', (m: M) => m.u.click(within(avisos()).getByRole('button', { name: 'No lo lleva: Soya' }))],
@@ -284,7 +284,7 @@ describe('T-4.82 · «No lo lleva» saca esa cosa del renglón', () => {
 
   // Marcado por el dueño: el panel no puso ninguna palabra en el aviso.
   // @ac AC-47.11 AC-47.20
-  it('«Es vegano» tampoco, cuando la marca es del dueño: antes dice qué palabra saca del renglón', async () => {
+  it('«Es vegano» tampoco, cuando la marca es del dueño: antes dice por qué palabra contesta', async () => {
     const m = await abrir({ ...MOLE, descripcion: 'Con pollo', alergenos: ['huevo'], etiquetas: ['vegano'] });
     expect(avisos()).toHaveTextContent('Está marcado Huevo, pero tiene la etiqueta «Vegano».');
     await m.u.click(renglon());
@@ -315,6 +315,58 @@ describe('T-4.82 · «No lo lleva» saca esa cosa del renglón', () => {
     await m.u.tab();
     expect(chips()).toEqual(['Huevo']);
     expect(avisos()).toHaveTextContent('Marcamos Huevo porque escribiste "mayonesa"');
+  });
+
+  // Calvin, 26 de diciembre de 2026 (B43): se queda escrita, y quien es alérgico al kiwi lo lee.
+  // @ac AC-47.6
+  it('«crema de kiwi» se queda: guardar, volver a abrir y volver a guardar no pregunta; «crema de mamey», sí', async () => {
+    const m = await abrir();
+    await escribir(m, '¿Qué lleva?', 'crema de kiwi, almendra');
+    await m.u.tab();
+    pasaUnRato();
+    await m.u.click(within(avisos()).getByRole('button', { name: 'No lo lleva: Lácteos' }));
+    expect(renglon()).toHaveValue('crema de kiwi, almendra');
+    expect(chips()).toEqual(['Nueces y frutos secos']);
+    await tocarGuardar(m);
+    await cerrada();
+    const contestada = { que_lleva: 'crema de kiwi, almendra', alergenos: ['frutos_secos'], no_lo_lleva: [{ alergeno: 'lacteos', trozo: 'crema de kiwi' }] };
+    expect(m.sim.platillos[0]).toMatchObject(contestada);
+    expect(screen.queryByRole('list', { name: 'Platillos por revisar' })).toBeNull();
+
+    const reabrir = async () => {
+      await m.u.click(screen.getByRole('button', { name: 'Editar Mole negro' }));
+      await screen.findByRole('dialog');
+    };
+    await reabrir();
+    expect(within(avisos()).queryAllByRole('listitem')).toEqual([]);
+    await escribir(m, 'Precio', '99');
+    await tocarGuardar(m);
+    await cerrada();
+    expect(mandados(m).at(-1)).toEqual({ precio: 99 });
+    expect(m.sim.platillos[0]).toMatchObject(contestada);
+
+    await reabrir();
+    await escribir(m, '¿Qué lleva?', 'crema de mamey, almendra');
+    await m.u.tab();
+    expect(avisos()).toHaveTextContent('Marcamos Lácteos porque escribiste "crema"');
+    expect(chips()).toEqual(['Nueces y frutos secos', 'Lácteos']);
+  });
+
+  // @ac AC-47.6 AC-47.11
+  it('«Es vegano» con «queso vegano»: se quedan el texto y la etiqueta, se va la marca y no vuelve a pedir que escoja', async () => {
+    const m = await abrir({ ...MOLE, etiquetas: ['vegano'] });
+    await escribir(m, '¿Qué lleva?', 'queso vegano, chocolate');
+    await tocarGuardar(m);
+    expect(mandados(m)).toEqual([]);
+    pasaUnRato();
+    await m.u.click(within(avisos()).getByRole('button', { name: /Es vegano/ }));
+    expect(renglon()).toHaveValue('queso vegano, chocolate');
+    expect(chips()).toEqual([]);
+    expect(within(avisos()).queryAllByRole('listitem')).toEqual([]);
+    await tocarGuardar(m);
+    await cerrada();
+    expect(m.sim.platillos[0]).toMatchObject({ que_lleva: 'queso vegano, chocolate', alergenos: [], etiquetas: ['vegano'], no_lo_lleva: [{ alergeno: 'lacteos', trozo: 'queso vegano' }] });
+    expect(screen.queryByRole('list', { name: 'Platillos por revisar' })).toBeNull();
   });
 
   // @ac AC-47.6

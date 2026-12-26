@@ -30,7 +30,7 @@ if (capturas) mkdirSync(capturas, { recursive: true });
 const fallos = [];
 let comprobaciones = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 61;
+const PASOS = 63;
 function comprobar(nombre, condicion, detalle = '') {
   comprobaciones += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -334,7 +334,7 @@ async function main() {
     // @ac AC-47.5
     comprobar('lo que marcó otra pantalla no se borra, aunque lo haya cambiado de categoría', ['cacahuate', 'ajonjoli'].every((a) => conLosDos.includes(a)), JSON.stringify(conLosDos));
 
-    // «¿Qué lleva?» (T-4.82): lo que se escribe ahí se marca, y «No lo lleva» lo saca del renglón.
+    // «¿Qué lleva?» (T-4.82): lo que se escribe ahí se marca, y «No lo lleva» saca del renglón lo que es exactamente la palabra.
     await pagina.getByRole('button', { name: 'Agregar platillo' }).first().tap();
     await ve(hoja);
     const queLleva = hoja.getByRole('textbox', { name: '¿Qué lleva?' });
@@ -382,6 +382,34 @@ async function main() {
     const deLaCasa = guardado('Mole de la casa');
     // @ac AC-47.15 AC-47.6 AC-47.20
     comprobar('y así se guarda, con el primer toque', JSON.stringify([deLaCasa?.lleva, deLaCasa?.alergenos, deLaCasa?.no]) === '["almendra",["frutos_secos"],[]]', JSON.stringify(deLaCasa));
+
+    // Lo que dice algo más se queda como se escribió (Calvin, B43), y con el platillo abierto otra vez no se vuelve a preguntar.
+    await pagina.getByRole('button', { name: 'Editar Mole de la casa' }).tap();
+    await ve(hoja);
+    await queLleva.fill('almendra, crema de kiwi y queso');
+    await precio.focus();
+    await esperar(RATO_MS);
+    await avisos.getByRole('button', { name: 'No lo lleva: Lácteos' }).tap();
+    // @ac AC-47.6
+    comprobar('«No lo lleva» saca el queso y deja la «crema de kiwi»', (await queLleva.inputValue()) === 'almendra, crema de kiwi', await queLleva.inputValue());
+    await esperar(RATO_MS);
+    const guardarCambios = hoja.getByRole('button', { name: 'Guardar cambios' });
+    await guardarCambios.scrollIntoViewIfNeeded();
+    await guardarCambios.tap();
+    await hoja.waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {});
+    await pagina.getByRole('button', { name: 'Editar Mole de la casa' }).tap();
+    await ve(hoja);
+    await queLleva.focus();
+    await precio.focus();
+    const conKiwi = guardado('Mole de la casa');
+    // @ac AC-47.6
+    comprobar(
+      'guardado y vuelto a abrir, no se vuelve a preguntar por ella',
+      JSON.stringify([conKiwi.lleva, conKiwi.alergenos, conKiwi.no]) === '["almendra, crema de kiwi",["frutos_secos"],[{"trozo":"crema de kiwi","alergeno":"lacteos"}]]' && (await avisos.getByRole('listitem').count()) === 0,
+      `${JSON.stringify(conKiwi)} · ${await avisos.innerText()}`,
+    );
+    await hoja.getByRole('button', { name: 'Cancelar' }).tap();
+    await hoja.waitFor({ state: 'detached' });
 
     console.log('5. La revisión del PDF');
     // El borrador es el de la semilla (el PDF de prueba, leído) más una torta con sus rellenos.

@@ -108,15 +108,8 @@ const conSingular = (palabra: string): string[] =>
 
 // ── La respuesta ──────────────────────────────────────────────────────────────────────────────────────
 
-/**
- * Quien lee los textos de una carta. `propias` son los alérgenos que el restaurante marcó y no están en la lista
- * («Kiwi»): su palabra es su propio nombre, con las mismas reglas.
- */
-export function lectorDe(propias: string[]): (textos: (string | null | undefined)[]) => LoEscrito {
-  const nombran: Indice = new Map(NOMBRAN);
-  // Las cifras no son palabras: «amarillo 5» se busca como «amarillo».
-  for (const nombre of propias) anotar(nombran, nombre, palabrasDe(nombre).filter((p) => !/^\d+$/.test(p)).map(conSingular));
-
+/** `cubiertas`: las palabras del texto que nombran algo, todas las de cada frase de la lista. */
+function leerCon(nombran: Indice): (textos: (string | null | undefined)[]) => { escrito: LoEscrito; leido: Leido; cubiertas: Set<number> } {
   return (textos) => {
     // Un renglón en blanco en medio: lo que termina el nombre no lo recorta lo que empieza la descripción.
     const texto = textos.filter(Boolean).join('\n\n');
@@ -134,6 +127,7 @@ export function lectorDe(propias: string[]): (textos: (string | null | undefined
       }
     });
 
+    const cubiertas = new Set<number>();
     const nombra = new Map<string, PalabraEscrita[]>();
     const niega = new Map<string, PalabraEscrita[]>();
     // De cada uno, y en este orden de preferencia (regla 10): la primera palabra que lo nombra sin empezar una de esas frases,
@@ -153,6 +147,7 @@ export function lectorDe(propias: string[]): (textos: (string | null | undefined
         if (exceptuadas.has(`${alergeno} ${i}`)) continue;
         const escrita = { palabra: comoSeEscribio(i, largo), trozo: trozos[palabra.trozo]! };
         const lista = negadas.has(i) ? niega : nombra;
+        if (lista === nombra) for (let k = i; k < i + largo; k++) cubiertas.add(k);
         lista.set(alergeno, [...(lista.get(alergeno) ?? []), escrita]);
         if (deOtra.has(alergeno)) continue;
         if (negadas.has(i)) apuntar(frases, alergeno, comoSeEscribio(negadas.get(i)!, largo));
@@ -161,12 +156,41 @@ export function lectorDe(propias: string[]): (textos: (string | null | undefined
     });
     const enLista = (m: Map<string, PalabraEscrita[]>) => [...m].map(([alergeno, palabras]) => ({ alergeno, palabras }));
     const dice = [...new Map([...frases, ...conOtra, ...solas])].map(([alergeno, frase]) => ({ alergeno, frase }));
-    return { nombra: enLista(nombra), niega: enLista(niega), dice };
+    return { escrito: { nombra: enLista(nombra), niega: enLista(niega), dice }, leido, cubiertas };
   };
+}
+
+/**
+ * Quien lee los textos de una carta. `propias` son los alérgenos que el restaurante marcó y no están en la lista
+ * («Kiwi»): su palabra es su propio nombre, con las mismas reglas.
+ */
+export function lectorDe(propias: string[]): (textos: (string | null | undefined)[]) => LoEscrito {
+  const nombran: Indice = new Map(NOMBRAN);
+  // Las cifras no son palabras: «amarillo 5» se busca como «amarillo».
+  for (const nombre of propias) anotar(nombran, nombre, palabrasDe(nombre).filter((p) => !/^\d+$/.test(p)).map(conSingular));
+  const leer = leerCon(nombran);
+  return (textos) => leer(textos).escrito;
 }
 
 /** Los alérgenos que nombra (y los que niega) el texto de un platillo: su nombre, su descripción y lo demás que diga. */
 export const alergenosDelTexto = lectorDe([]);
+
+/** Dice algo más que las palabras: una cifra, un «$», un emoji. Los signos («*», comillas) no dicen nada. */
+const DICE_MAS = /[^\s\p{P}\p{Cf}]/u;
+
+/**
+ * Los alérgenos que nombra una cosa de «¿Qué lleva?», y si es **exactamente la palabra**: lo que se encontró la cubre entera.
+ * «Quesito» y «queso panela», sí; «crema de kiwi» y «queso vegano», no (regla 7).
+ */
+export function leerCosa(cosa: string): { nombra: string[]; esLaPalabra: boolean } {
+  const { escrito, leido, cubiertas } = leerCon(NOMBRAN)([cosa]);
+  const { palabras } = leido;
+  const entreMedias = palabras.map((p) => p.entre).join('') + cosa.slice(palabras.at(-1)?.fin ?? 0);
+  return {
+    nombra: escrito.nombra.map((x) => x.alergeno),
+    esLaPalabra: palabras.length > 0 && cubiertas.size === palabras.length && !DICE_MAS.test(entreMedias),
+  };
+}
 
 /**
  * De lo que el texto nombra, lo que nadie marcó: uno por alérgeno, aunque lo nombren varias palabras. Está marcado si

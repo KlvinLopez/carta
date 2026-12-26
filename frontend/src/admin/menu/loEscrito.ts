@@ -30,8 +30,8 @@ export interface Marcas {
   puestas: Puesta[];
   noLoLleva: Respuesta[];
   /**
-   * Lo escrito en «¿Qué lleva?». Va con las marcas y no con los textos porque cambia con ellas: «No lo lleva» saca esa cosa de
-   * aquí (regla 7), y en la descripción no toca nada.
+   * Lo escrito en «¿Qué lleva?». Va con las marcas y no con los textos porque cambia con ellas: «No lo lleva» saca de aquí lo que
+   * es exactamente esa palabra (regla 7), y en la descripción no toca nada.
    */
   queLleva?: string;
 }
@@ -80,24 +80,25 @@ export function contestar(noLoLleva: Respuesta[], alergenos: string[], textos: T
   return nuevas.length === 0 ? noLoLleva : [...porLlave([...nuevas, ...noLoLleva]).values()];
 }
 
-/** Las cosas de «¿Qué lleva?» de las que se contestó que no lleva nada de lo que nombran. */
+/**
+ * Las cosas de «¿Qué lleva?» que no pueden seguir ahí: son exactamente la palabra y se contestó que no lleva nada de lo que
+ * nombran. «Crema de kiwi» se queda: es lo que el dueño escribió, y quien es alérgico al kiwi lo lee.
+ */
 function dijoQueNo({ alergenos, noLoLleva }: Pick<Marcas, 'alergenos' | 'noLoLleva'>): (cosa: Cosa) => boolean {
   const marcadas = new Set(alergenos.flatMap(opcionesDe));
   const contestadas = porLlave(noLoLleva);
-  return ({ nombra, trozo }) =>
-    nombra.length > 0 && nombra.every((alergeno) => !marcadas.has(alergeno) && contestadas.has(llave({ alergeno, trozo })));
+  return ({ esLaPalabra, nombra, trozo }) =>
+    esLaPalabra && nombra.every((alergeno) => !marcadas.has(alergeno) && contestadas.has(llave({ alergeno, trozo })));
 }
 
 /**
  * Las respuestas que todavía valen. Se olvidan las de un trozo que ya no está escrito, o que ya no nombra eso: si vuelve, se
- * pregunta. Y las de algo que está en «¿Qué lleva?»: decir que no lo lleva lo sacó de ahí, así que se escribió después.
+ * pregunta. Y las de algo que está en «¿Qué lleva?» y que decir que no lo lleva sacó de ahí: se escribió después.
  */
 function vigentes(m: Pick<Marcas, 'alergenos' | 'noLoLleva' | 'queLleva'>, textos: Textos): Respuesta[] {
   const escritas = porLlave(delTexto(alergenosDelTexto(loEscrito(textos, m)).nombra));
   const otraVez = porLlave(
-    cosasDe(m.queLleva)
-      .filter(dijoQueNo(m))
-      .flatMap(({ nombra, trozo }) => nombra.map((alergeno) => ({ alergeno, trozo }))),
+    sinLasCosas(m.queLleva ?? '', dijoQueNo(m)).seFueron.flatMap(({ nombra, trozo }) => nombra.map((alergeno) => ({ alergeno, trozo }))),
   );
   return m.noLoLleva.filter((r) => escritas.has(llave(r)) && !otraVez.has(llave(r)));
 }
@@ -164,15 +165,36 @@ export function revisar(m: Marcas, textos: Textos): Marcas {
 }
 
 /**
- * `m` ya sin esas marcas, con su «No lo lleva» y sin esas cosas en «¿Qué lleva?», salvo que nombren algo que sí lleva (regla 7).
- * La respuesta de lo que se fue del renglón se va con él (regla 8): si después se escribe en la descripción, se pregunta.
+ * Las respuestas, también con el trozo que tiene ahora lo que se queda en el renglón: al irse «queso» de «crema de kiwi y queso», el
+ * de la crema es otro. No, si en ese trozo o en los demás textos quedó algo sin contestar: se callaría.
+ */
+function conSuTrozoDeHoy(noLoLleva: Respuesta[], quedan: Cosa[], queda: string, textos: Textos): Respuesta[] {
+  const hoy = cosasDe(queda);
+  if (hoy.length !== quedan.length || hoy.some((x, i) => x.texto !== quedan[i]!.texto)) return noLoLleva;
+  const contestadas = porLlave(noLoLleva);
+  const estaContestada = (r: Respuesta) => contestadas.has(llave(r));
+  const delRenglon = hoy.flatMap(({ trozo }, i) =>
+    quedan[i]!.nombra.map((alergeno) => ({ r: { alergeno, trozo }, vale: estaContestada({ alergeno, trozo: quedan[i]!.trozo }) })),
+  );
+  const sinContestar = new Set(
+    [...delRenglon.filter((x) => !x.vale).map((x) => x.r), ...delTexto(alergenosDelTexto(textos).nombra).filter((r) => !estaContestada(r))].map(llave),
+  );
+  const deHoy = delRenglon.map((x) => x.r).filter((r) => !sinContestar.has(llave(r)));
+  return [...porLlave([...noLoLleva, ...deHoy]).values()];
+}
+
+/**
+ * `m` ya sin esas marcas, con su «No lo lleva» y, en «¿Qué lleva?», sin lo que es exactamente esa palabra, salvo que nombre algo que
+ * sí lleva (regla 7). Lo demás se queda como se escribió, con su respuesta guardada. La de lo que se fue del renglón se va con él
+ * (regla 8): si después se escribe en la descripción, se pregunta.
  */
 function negar(m: Marcas, negadas: string[], textos: Textos): Marcas {
   if (negadas.length === 0) return m;
   const contestado = { ...m, noLoLleva: contestar(m.noLoLleva, negadas, loEscrito(textos, m)) };
   const seDijoQueNo = dijoQueNo(contestado);
-  const queda = m.queLleva && sinLasCosas(m.queLleva, (cosa) => cosa.nombra.some((a) => negadas.includes(a)) && seDijoQueNo(cosa));
-  const sinEllas = { ...contestado, queLleva: queda };
+  // Lo que sólo se quedaba por lo que traía entre paréntesis se va con ello, aunque se contestara antes.
+  const { queda, quedan } = sinLasCosas(m.queLleva ?? '', (cosa, seVacio) => (seVacio || cosa.nombra.some((a) => negadas.includes(a))) && seDijoQueNo(cosa));
+  const sinEllas = { ...contestado, ...(m.queLleva ? { queLleva: queda } : {}), noLoLleva: conSuTrozoDeHoy(contestado.noLoLleva, quedan, queda, textos) };
   return { ...sinEllas, noLoLleva: vigentes(sinEllas, textos) };
 }
 
@@ -435,7 +457,7 @@ const tieneLaEtiqueta = (x: Contradiccion): string =>
 
 /**
  * `Está marcado Huevo, pero tiene la etiqueta «Vegano».`; si lo acaba de marcar el panel, por qué lo marcó. Si es del dueño y el
- * texto lo nombra, con qué palabras: quedarse con la etiqueta contesta por ellas y las saca de «¿Qué lleva?».
+ * texto lo nombra, con qué palabras: quedarse con la etiqueta contesta por ellas.
  */
 export function porQueChoca(x: Contradiccion, puesta?: Puesta, palabras: string[] = []): string {
   const marcado = `Está marcado ${nombreDeClave(x.alergeno)}${palabras.length > 0 ? ` y dice ${entreComillas(palabras)}` : ''}`;

@@ -1,7 +1,8 @@
 // T-4.84: dos pantallas y la lista de Menú sobre el mismo platillo, en miles de secuencias al azar. La propiedad:
 // **nunca se publica un platillo cuyo texto nombra un alérgeno sin marca ni un «No lo lleva» que dio el dueño por ese trozo, y
 // una marca guardada o puesta por él sólo la quita él.** Qué dijo el dueño lo sabe el juez por su cuenta (`DICE`).
-// Y de «¿Qué lleva?» (T-4.82): **nada de ahí queda sin al menos una de sus marcas, y sólo se va lo que el dueño dijo que no lleva.**
+// Y de «¿Qué lleva?» (T-4.82): **sólo se va lo que es exactamente la palabra que el dueño dijo que no lleva, y lo demás sigue ahí,
+// letra por letra** (Calvin, B43). Cuáles lo son lo sabe el juez por su cuenta (`EXACTAS`).
 // **El juez lee los textos con el lector de Carta** (`alergenosDelTexto`): un error del lector lo comete también él y aquí no se
 // ve. Al lector lo vigila `compartido/alergenos/textos-de-carta.txt`, con las respuestas escritas a mano. La excepción es `NIEGA`:
 // de «sin azúcar añadida ni harina» el juez sabe por su cuenta que a quien filtra Gluten hay que decirle algo.
@@ -37,7 +38,11 @@ const SECUENCIAS = Number(process.env.SECUENCIAS ?? 2000);
 const TROZOS = [
   'mayonesa', 'mayonesa vegana', 'huevo de rancho', 'queso panela', 'crema', 'crema de cacahuate', 'mantequilla', 'sin queso',
   'camarón', 'leche de coco', 'pan con queso', 'sal', 'aderezo de la casa', 'mazapán', 'chocolate',
+  // Al irse el queso o el pan cambia el trozo de lo que se queda, y su respuesta va con él.
+  'crema de kiwi con queso', 'mayonesa vegana con pan', 'pan con huevo de rancho',
 ]; // prettier-ignore
+/** De los trozos de arriba, los que no dicen nada más que la palabra. */
+const EXACTAS = ['mayonesa', 'queso panela', 'crema', 'mantequilla', 'camarón', 'pan', 'queso', 'mazapán', 'huevo', 'nuez', 'harina', 'trigo'];
 /** «Sin <algo que no está en la lista> <lo que lo recorta> ni <esto>»: lo último sigue negado, y el teléfono lo dice. */
 const NIEGA: Record<string, string> = { harina: 'gluten', trigo: 'gluten', pan: 'gluten', queso: 'lacteos', huevo: 'huevo', nuez: 'frutos_secos', camarón: 'mariscos' };
 const RECORTADO = ['azúcar añadida', 'chile picante', 'sal refinada', 'grasa vegetal'];
@@ -105,6 +110,13 @@ function correr(semilla: number): string[] {
   const dijoQueNo = (textos: (string | null | undefined)[], alergenos: string[]) =>
     alergenos.forEach((a) => loNombran(textos, a).forEach((x) => dadas.add(x)));
 
+  /** Lo que se dijo de un trozo entero del renglón vale para lo que queda de él. */
+  const sigueDicho = (antes: string | null | undefined, queda: string | null | undefined) => {
+    for (const trozo of (queda ?? '').split(', '))
+      for (const deAntes of (antes ?? '').split(', ').filter((x) => cosas(trozo).every((cosa) => cosas(x).includes(cosa))))
+        for (const dada of [...dadas].filter((x) => x.endsWith(`|${deAntes}`))) dadas.add(`${dada.split('|')[0]}|${trozo}`);
+  };
+
   const abrir = (): Pantalla => ({
     abierto: servidor,
     nombre: servidor.nombre,
@@ -137,7 +149,7 @@ function correr(semilla: number): string[] {
     // Como cuenta el filtro del comensal: «leche_de_coco» también oculta por Lácteos.
     const marcados = servidor.alergenos.flatMap(opcionesDe);
     for (const cosa of cosas(servidor.que_lleva))
-      if (nombra(cosa).length > 0 && !nombra(cosa).some((a) => marcados.includes(a))) falla(`«¿Qué lleva?» dice «${cosa}» y nada lo marca`);
+      if (EXACTAS.includes(cosa) && !nombra(cosa).some((a) => marcados.includes(a))) falla(`«¿Qué lleva?» dice «${cosa}» y nada lo marca`);
     const textos = [servidor.nombre, servidor.descripcion, servidor.que_lleva];
     for (const x of sinMarcar(alergenosDelTexto(textos).nombra, servidor.alergenos))
       for (const p of x.palabras) if (!dadas.has(`${x.alergeno}|${p.trozo}`)) falla(`publicado «${p.trozo}» sin ${x.alergeno}`);
@@ -157,11 +169,13 @@ function correr(semilla: number): string[] {
       if (seFueron.length + quedan.length !== cosas(antes).length) falla(`el renglón cambió de más: «${antes}» → «${p.marcas.queLleva}»`);
       const marcados = p.marcas.alergenos.flatMap(opcionesDe);
       for (const cosa of seFueron) {
+        if (!EXACTAS.includes(cosa)) falla(`se fue «${cosa}», que dice algo más`);
         if (!nombra(cosa).includes(negado)) falla(`se fue «${cosa}» al negar ${negado}`);
         if (nombra(cosa).some((a) => marcados.includes(a))) falla(`se fue «${cosa}», que nombra algo que sí lleva`);
       }
-      const niegaEso = (cosa: string) => negado !== '' && nombra(cosa).join() === negado && !marcados.includes(negado);
+      const niegaEso = (cosa: string) => negado !== '' && EXACTAS.includes(cosa) && nombra(cosa).join() === negado && !marcados.includes(negado);
       if (quedan.some(niegaEso)) falla(`el renglón sigue diciendo «${quedan.find(niegaEso)}» sin ${negado}`);
+      sigueDicho(antes, p.marcas.queLleva);
     };
     const accion = uno(['texto', 'texto', 'renglon', 'renglon', 'nombre', 'chip', 'chip', 'sinAgregar', 'quitar', 'quitar', 'etiqueta', 'escoger', 'precio', 'guardar', 'guardar', 'lista'] as const);
     // Tocar cualquier otra cosa saca el cursor del campo; con Enter se guarda sin salir de él.
@@ -220,7 +234,9 @@ function correr(semilla: number): string[] {
       const lleva = numero() < 0.5;
       const seVan = lleva ? [] : servidor.alergenos.filter((a) => DICE[a]!.includes(x.alergeno));
       if (!lleva) dijoQueNo([servidor.nombre, servidor.descripcion, servidor.que_lleva], [x.alergeno]);
-      publicar(cambiosPorRespuesta(servidor, x, lleva), new Set(seVan), new Set(), false);
+      const cambios = cambiosPorRespuesta(servidor, x, lleva);
+      if (cambios.que_lleva !== undefined) sigueDicho(servidor.que_lleva, cambios.que_lleva);
+      publicar(cambios, new Set(seVan), new Set(), false);
       continue;
     }
     if (accion === 'guardar') {

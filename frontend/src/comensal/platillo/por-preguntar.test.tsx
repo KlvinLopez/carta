@@ -77,6 +77,20 @@ describe('AC-47.3 · al abrir el platillo', () => {
     expect(losDice()).toEqual(lineas);
   });
 
+  // El dueño contestó «No lo lleva» por la crema, y su texto se queda (regla 7; Calvin, 26 de diciembre de 2026, B43). La respuesta es
+  // suya y no llega a la carta (AC-47.7): quien evita Lácteos lee la palabra y pregunta.
+  // @ac AC-47.3 AC-47.6
+  it('«crema de kiwi» en «¿Qué lleva?», ya contestada: en la tarjeta y al abrirlo dice «Dice "crema": pregunta»', async () => {
+    const menu = carta({ descripcion: 'Con pato', que_lleva: 'crema de kiwi, almendra', alergenos: ['frutos_secos'] });
+    const { u } = montarSesion(rutaMenu, { ...lasDos(menu), filtros: con('lacteos') });
+    await screen.findByRole('heading', { name: 'La Ceiba', level: 1 });
+    expect(enLaTarjeta()).toEqual(['Dice "crema": pregunta']);
+    await u.click(screen.getByRole('button', { name: `Ver ${NOMBRE}` }));
+    await titulo();
+    expect(losDice()).toEqual(['Dice "crema": pregunta']);
+    expect(capa()).toHaveTextContent('crema de kiwi, almendra');
+  });
+
   // @ac AC-47.3
   it('lo que nombra el nombre del platillo también se dice', async () => {
     const nombre = 'Tacos con queso';

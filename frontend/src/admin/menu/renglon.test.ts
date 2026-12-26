@@ -1,11 +1,11 @@
 // T-4.82: quitar cosas de «¿Qué lleva?» sin dejar restos (Spec 009, regla 7). Qué cosas se quitan lo prueba `loEscrito.test.ts`.
 import { describe, expect, it } from 'vitest';
 
-import { alergenosDelTexto } from '../../compartido/alergenos/texto';
 import { cosasDe, sinLasCosas } from './renglon';
 
 /** Quita las cosas que se llaman así. */
-const sin = (renglon: string, ...seVan: string[]) => sinLasCosas(renglon, (cosa) => seVan.includes(cosa.texto));
+const quitadas = (renglon: string, seVan: string[]) => sinLasCosas(renglon, (cosa) => seVan.includes(cosa.texto));
+const sin = (renglon: string, ...seVan: string[]) => quitadas(renglon, seVan).queda;
 const cosas = (renglon: string) => cosasDe(renglon).map((x) => x.texto);
 
 describe('qué separa dos cosas', () => {
@@ -36,6 +36,23 @@ describe('qué separa dos cosas', () => {
   ])('«%s»: %j', (renglon, esperadas) => expect(cosas(renglon)).toEqual(esperadas));
 });
 
+// La regla es del lector: lo que encontró cubre la cosa entera (regla 7; Calvin, 26 de diciembre de 2026, B43).
+describe('cuándo una cosa es exactamente la palabra', () => {
+  const exactas = (renglon: string) => cosasDe(renglon).filter((x) => x.esLaPalabra).map((x) => x.texto);
+
+  // @ac AC-47.6
+  it.each(['crema', 'CREMAS', 'quesito', 'camarón', 'camaron', 'queso panela', 'que\u00adso', '«queso»', 'queso*', 'frutos del mar', 'mahi-mahi', 'mazapán'])(
+    '«%s», sí',
+    (renglon) => expect(exactas(renglon)).toEqual([renglon]),
+  );
+
+  // @ac AC-47.6
+  it.each([
+    'crema de kiwi', 'queso vegano', 'nuez de la India', 'salsa de soya', 'pan de la casa', '2 quesos', '200 g de queso', 'queso $45', 'queso 🥜',
+    'kiwi & soya', 'queso + kiwi', 'el queso', 'queso kiwi', 'kiwi queso', 'leche de coco', 'sin queso', 'chocolate', '3',
+  ])('«%s», no', (renglon) => expect(exactas(renglon)).toEqual([]));
+});
+
 describe('quitar una no deja restos', () => {
   // @ac AC-47.6
   it.each<[renglon: string, seVan: string[], queda: string]>([
@@ -52,29 +69,27 @@ describe('quitar una no deja restos', () => {
     ['salsa (almendra, soya).', ['soya'], 'salsa (almendra).'],
     ['salsa (almendra, soya) y pan (trigo, huevo)', ['soya', 'trigo'], 'salsa (almendra) y pan (huevo)'],
     ['mole (almendra (tostada), soya)', ['soya'], 'mole (almendra (tostada))'],
-    // Sin su cosa se va también lo de dentro, salvo lo que nombra un alérgeno
-    ['pan (trigo y huevo), sal', ['pan'], 'trigo y huevo, sal'],
-    ['pan (trigo y huevo); sal', ['pan'], 'trigo y huevo; sal'],
-    ['arroz, pan (trigo y huevo)', ['pan', 'trigo'], 'arroz, huevo'],
-    ['mole (almendra (tostada), soya)', ['mole'], 'almendra (tostada), soya'],
-    ['queso (opcional), chile', ['queso'], 'chile'],
-    ['chile, queso (Oaxaca)', ['queso'], 'chile'],
-    ['queso (Oaxaca, con nuez, tostado), sal', ['queso'], 'nuez, sal'],
-    ['queso (relleno (chile, nuez)), sal', ['queso'], 'nuez, sal'],
+    // Una cosa que trae algo dentro se queda; lo de dentro se mira por su cuenta, y si se va entero se va también ella
+    ['pan (trigo y huevo), sal', ['pan'], 'pan (trigo y huevo), sal'],
+    ['pan (trigo y huevo), sal', ['pan', 'trigo'], 'pan (huevo), sal'],
+    ['pan (trigo y huevo), sal', ['pan', 'trigo', 'huevo'], 'sal'],
+    ['arroz, pan (trigo)', ['pan', 'trigo'], 'arroz'],
+    ['queso (opcional), chile', ['queso'], 'queso (opcional), chile'],
+    ['queso (relleno (chile, nuez)), sal', ['queso', 'relleno', 'nuez'], 'queso (relleno (chile)), sal'],
+    ['queso (relleno (chile, nuez)), sal', ['queso', 'relleno', 'nuez', 'chile'], 'sal'],
     ['mole [almendra, cacahuate], ajo', ['cacahuate'], 'mole [almendra], ajo'],
-    ['queso [Oaxaca], ajo', ['queso'], 'ajo'],
+    ['queso [Oaxaca], ajo', ['queso', 'ajo'], 'queso [Oaxaca]'],
     ['kiwi • nuez • fresa', ['nuez'], 'kiwi • fresa'],
     ['1) queso, 2) nuez', ['queso'], '2) nuez'],
     ['1) queso, 2) nuez', ['nuez'], '1) queso'],
     ['1. sal\n2. queso\n3. nuez', ['queso'], '1. sal\n3. nuez'],
-    ['1) pan (huevo), 2) sal', ['pan'], 'huevo, 2) sal'],
+    ['1) pan (huevo), 2) sal', ['pan', 'huevo'], '2) sal'],
     ['a) queso b) nuez, sal', ['sal'], 'a) queso, b) nuez'],
     ['1) con queso, 2) con nuez, sal', ['sal'], '1) con queso, 2) con nuez'],
     ['1) con queso, 2) con nuez, sal', ['queso'], '2) con nuez, sal'],
     // Dentro de un paréntesis, «2)» y «b)» lo cierran
-    ['salsa (chile 2) nuez, sal', ['nuez'], 'salsa (chile 2) sal'],
-    ['salsa (tipo b) nuez, sal', ['nuez'], 'salsa (tipo b) sal'],
-    ['salsa (chile 2) nuez, sal', ['salsa'], 'nuez, sal'],
+    ['salsa (chile 2) nuez, sal', ['nuez'], 'salsa (chile 2), sal'],
+    ['salsa (tipo b) nuez, sal', ['nuez'], 'salsa (tipo b), sal'],
     // Lo que no tenía nada en medio no se junta: «leche de coco» diría otra cosa
     ['leche (soya) de coco', ['soya'], 'leche, de coco'],
     // Uno que no se cerró
@@ -83,6 +98,12 @@ describe('quitar una no deja restos', () => {
     ['almendra), soya', ['soya'], 'almendra'],
     ['chocolate,3 leches', ['3 leches'], 'chocolate'],
     ['almendra; soya; sal', ['soya'], 'almendra; sal'],
+    // Entre la coma y el «con» o el «y» se queda la coma: «con sin grasa» no dice nada
+    ['crema de kiwi con queso, sin grasa', ['queso'], 'crema de kiwi, sin grasa'],
+    ['almendra y soya\nsal', ['soya'], 'almendra\nsal'],
+    ['almendra y soya, cacahuate y sal', ['soya', 'cacahuate'], 'almendra, sal'],
+    ['almendra, soya y sal', ['soya'], 'almendra, sal'],
+    ['almendra y soya.', ['soya'], 'almendra.'],
     ['almendra/soya/sal', ['almendra'], 'soya/sal'],
     ['con soya, almendra', ['soya'], 'almendra'],
     ['con almendra y soya,', ['soya'], 'con almendra'],
@@ -97,15 +118,12 @@ describe('quitar una no deja restos', () => {
     (renglon) => expect(sin(renglon, 'nuez')).toBe(renglon),
   );
 
-  // Con cada forma de separar y cada grupo de cosas que se pueda quitar: quedan las demás, en su orden, y ningún resto. Lo que va
-  // entre paréntesis se va con su cosa, salvo si nombra un alérgeno. De cada cuatro tríos se prueba uno, y salen todas las parejas:
-  // con todos, en una máquina ocupada pasaba de los 5 s de una prueba.
+  // Con cada forma de separar y cada grupo de cosas que se pueda quitar: quedan las demás, letra por letra y en su orden, y ningún
+  // resto. Una que trae algo entre paréntesis se queda mientras quede algo dentro. De cada cuatro tríos se prueba uno, y salen
+  // todas las parejas: con todos, en una máquina ocupada pasaba de los 5 s de una prueba.
   // @ac AC-47.6
-  it.each([
-    ['nombran alérgenos', ['leche', 'nuez', 'soya', 'huevo'], true],
-    ['no nombran nada', ['a1', 'b2', 'c3', 'd4'], false],
-  ])('quite lo que quite, queda lo demás y nada colgando: cosas que %s', (_, NOMBRES, nombran) => {
-    expect(NOMBRES.map((x) => alergenosDelTexto([x]).nombra.length > 0)).toEqual(NOMBRES.map(() => nombran));
+  it('quite lo que quite, queda lo demás y nada colgando', () => {
+    const NOMBRES = ['Leche de cabra', 'nuéz', 'a1', 'SOYA'];
     const ENTRE = [', ', ' y ', '; ', '/', ' (', '), ', ') y ', '\n', '. ', ' y/o ', ', con ', ') (', ' • ', ' [', '], '];
     const mal: string[] = [];
     for (let n = 0; n < ENTRE.length ** 3; n += 4) {
@@ -118,14 +136,21 @@ describe('quitar una no deja restos', () => {
           const antes = [x, y, z][i - 1] ?? '';
           if (/^[)\]]/.test(antes)) abiertos.pop();
           if (/[([]$/.test(antes)) abiertos.push(/^\s/.test(antes) ? NOMBRES[i - 1]! : null);
-          return [c, [...abiertos]];
+          return [c, abiertos.filter((d) => d !== null)];
         }),
       );
       for (let cuales = 1; cuales < 16; cuales += 1) {
         const seVan = NOMBRES.filter((_, i) => cuales & (1 << i));
-        const queda = sin(renglon, ...seVan);
+        const { queda, seFueron, quedan } = quitadas(renglon, seVan);
+        // De derecha a izquierda: lo de dentro va siempre después de su cosa.
+        const esperadas = NOMBRES.reduceRight<string[]>(
+          (ya, c) => (seVan.includes(c) && !ya.some((d) => dentroDe.get(d)!.includes(c)) ? ya : [c, ...ya]),
+          [],
+        );
         const bien =
-          cosas(queda).join() === NOMBRES.filter((c) => !seVan.includes(c) && (nombran || !dentroDe.get(c)!.some((d) => d && seVan.includes(d)))).join() &&
+          cosas(queda).join() === esperadas.join() &&
+          quedan.map((x) => x.texto).join() === esperadas.join() &&
+          [...quedan, ...seFueron].length === NOMBRES.length &&
           !/^[\s,;/.•)\]]|[\s,;/•([]$|[([]\s*[)\]]|[([]\s*[,;/.•]|[,;/•]\s*[,;/•)\]]|\s(?:y|con)$/.test(queda);
         if (!bien) mal.push(`${JSON.stringify(renglon)} sin ${seVan.join()} → ${JSON.stringify(queda)}`);
       }
