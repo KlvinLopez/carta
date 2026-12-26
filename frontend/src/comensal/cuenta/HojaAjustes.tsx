@@ -109,7 +109,7 @@ export function HojaAjustes({ abierta, onCerrar, almacenPropina, analitica, onSa
             </button>
           </h3>
           <p id={idConteo} className={estilos.nota}>
-            Para mejorar el menú: cuántas veces lo abres, qué platillos abres, si buscas o filtras y cuánto lo miras antes de unirte. Nunca qué buscas ni tus alérgenos.
+            Para mejorar el menú: qué abres y cuántas veces, si buscas o filtras y cuánto lo miras antes de unirte. Nunca qué buscaste ni tus alérgenos.
           </p>
         </section>
         {onSalir && (

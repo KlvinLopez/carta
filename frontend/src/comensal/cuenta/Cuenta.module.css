@@ -221,7 +221,8 @@
   width: 52px;
   height: 32px;
   border-radius: var(--radio-pildora);
-  background: var(--carbon-suave);
+  /* Apagado: pista clara y perilla oscura; encendido, al revés. Que se distingan sin mirar de qué lado está. */
+  background: var(--crema-alta);
 }
 .perilla {
   position: absolute;
@@ -230,7 +231,7 @@
   width: 24px;
   height: 24px;
   border-radius: var(--radio-pildora);
-  background: var(--superficie);
+  background: var(--carbon-suave);
   box-shadow: var(--sombra-suave);
   transition: transform 160ms var(--resorte-suave);
 }
@@ -238,5 +239,6 @@
   background: var(--vino);
 }
 .interruptor[aria-checked='true'] .perilla {
+  background: var(--superficie);
   transform: translateX(20px);
 }
