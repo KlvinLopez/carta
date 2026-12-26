@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Enciende el Android ya creado y espera a que esté listo para usarse, en español (T-4.100).
-# Uso: encender-android.sh [imagen que ve la cámara, en PNG]. Con `DOS_TELEFONOS=1` enciende dos, del mismo molde.
+# Uso: encender-android.sh [imagen que ve la cámara, en PNG]. Con `DOS_TELEFONOS=1` enciende dos.
 set -euo pipefail
 sdk=${ANDROID_HOME:-/usr/local/lib/android/sdk}
 adb="$sdk/platform-tools/adb"
@@ -19,14 +19,12 @@ SECONDS=0
 export BOCINA="$CARTA_SALIDA/telefono.wav"
 [ -z "${GITHUB_ENV:-}" ] || echo "BOCINA=$BOCINA" >> "$GITHUB_ENV"
 series=(emulator-5554)
-molde=()
-if [ "${DOS_TELEFONOS:-}" = 1 ]; then
-  series+=(emulator-5556)
-  molde=(-read-only) # dos a la vez del mismo molde: ninguno lo puede cambiar
-fi
+[ "${DOS_TELEFONOS:-}" != 1 ] || series+=(emulator-5556)
 encender() { # serie, y dónde escribe lo que suena
-  QEMU_AUDIO_DRV=wav QEMU_WAV_PATH="$2" nohup "$sdk/emulator/emulator" -avd carta -port "${1#emulator-}" -no-window -no-snapshot -no-boot-anim -no-metrics \
-    -gpu swiftshader_indirect -camera-back virtualscene -camera-front none ${molde[@]+"${molde[@]}"} > "$CARTA_SALIDA/$1.log" 2>&1 &
+  local molde=carta
+  [ "$1" = emulator-5554 ] || molde=carta2
+  QEMU_AUDIO_DRV=wav QEMU_WAV_PATH="$2" nohup "$sdk/emulator/emulator" -avd "$molde" -port "${1#emulator-}" -no-window -no-snapshot -no-boot-anim -no-metrics \
+    -gpu swiftshader_indirect -camera-back virtualscene -camera-front none > "$CARTA_SALIDA/$1.log" 2>&1 &
 }
 esperar_y_preparar() { # serie, y su proceso
   local tel=("$adb" -s "$1")
@@ -53,10 +51,9 @@ esperar_y_preparar() { # serie, y su proceso
   esac
   "${tel[@]}" shell cmd media_session volume --stream 3 --set 15 || true
 }
-declare -A proceso
+# Uno después del otro: juntos se pelean por la máquina al arrancar.
 for serie in "${series[@]}"; do
   encender "$serie" "$([ "$serie" = emulator-5554 ] && echo "$BOCINA" || echo "$CARTA_SALIDA/$serie.wav")"
-  proceso[$serie]=$!
+  esperar_y_preparar "$serie" $!
 done
-for serie in "${series[@]}"; do esperar_y_preparar "$serie" "${proceso[$serie]}"; done
 echo "Android listo en ${SECONDS} s"

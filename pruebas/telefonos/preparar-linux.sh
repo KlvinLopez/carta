@@ -43,10 +43,14 @@ telefono() {
   local admin="$sdk/cmdline-tools/latest/bin"
   (yes || true) | "$admin/sdkmanager" --licenses > /dev/null
   "$admin/sdkmanager" --install emulator platform-tools "$imagen" > "$salida/preparar/sdkmanager.log" 2>&1
-  echo no | "$admin/avdmanager" create avd -n carta -k "$imagen" -d pixel_7 --force
-  local config="$ANDROID_AVD_HOME/carta.avd/config.ini"
-  # Sin teclado físico (así sale el de la pantalla) y con espacio para lo que Google Play descargue.
-  { echo "hw.keyboard=no"; echo "hw.ramSize=4096"; echo "disk.dataPartition.size=8G"; } >> "$config"
+  # Un molde por teléfono: con uno solo para los dos (`-read-only`), el segundo se cae al arrancar.
+  local uno memoria=4096
+  [ "${DOS_TELEFONOS:-}" != 1 ] || memoria=3072
+  for uno in carta ${DOS_TELEFONOS:+carta2}; do
+    echo no | "$admin/avdmanager" create avd -n "$uno" -k "$imagen" -d pixel_7 --force
+    # Sin teclado físico (así sale el de la pantalla) y con espacio para lo que Google Play descargue.
+    { echo "hw.keyboard=no"; echo "hw.ramSize=$memoria"; echo "disk.dataPartition.size=8G"; } >> "$ANDROID_AVD_HOME/$uno.avd/config.ini"
+  done
 }
 
 partes=(base_de_datos producto herramientas biblioteca telefono)
