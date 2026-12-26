@@ -61,6 +61,7 @@ Un título o una frase que lleva un nombre que escribe alguien (restaurante, per
 ## Detrás de una hoja, nada se mueve (T-4.107)
 
 - La página se detiene con `overflow: hidden` en `<html>` (`HojaInferior`), no en `body`: `html` ya fija `overflow-x` y el de `body` no llega a la ventana.
+- Lo que la hoja le pone a la página (desplazamiento, `inert`) se cuenta entre todas las hojas y se quita con la última. Al esconder la barra de una computadora se le deja el hueco (`padding-right`), o todo salta de lado.
 - Un aviso que aparece bajo un campo mientras se escribe llama a `scrollIntoView({ block: 'nearest' })`: el teclado sólo coloca el campo al enfocarlo.
 - Se prueba arrastrando de verdad (`Input.dispatchTouchEvent`, con el dedo quieto antes de levantarlo para que no haya inercia): leer `style.overflow` salía verde con el fallo.
 

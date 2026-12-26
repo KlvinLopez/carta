@@ -25,20 +25,29 @@ const SELECTOR_ENFOCABLE =
 // Cuántas hojas hay abiertas: la página se suelta al cerrarse la última, en el orden que sea. Cada una con su propio
 // «antes», dos que se cierran en el orden en que se abrieron la dejaban sin desplazamiento.
 let hojasAbiertas = 0;
-let desplazamientoPrevio = '';
+let antes = { overflow: '', paddingRight: '' };
 
 /**
- * Detiene la página de atrás y devuelve cómo soltarla. Va en `<html>`: en `body` no hace nada, porque `html` ya fija su
- * `overflow-x` (`base.css`) y entonces el de `body` no llega a la ventana (T-4.107).
+ * Detiene la página de atrás (ni se desplaza ni se toca) y devuelve cómo soltarla. El desplazamiento se corta en
+ * `<html>`: en `body` no hace nada, porque `html` ya fija su `overflow-x` (`base.css`) y entonces el de `body` no llega
+ * a la ventana (T-4.107).
  */
 function detenerLaPagina(): () => void {
-  const raiz = document.documentElement;
+  const { documentElement: raiz } = document;
+  const app = document.getElementById('app');
   if (hojasAbiertas++ === 0) {
-    desplazamientoPrevio = raiz.style.overflow;
+    antes = { overflow: raiz.style.overflow, paddingRight: raiz.style.paddingRight };
+    // Donde la barra ocupa sitio (una computadora), al esconderla todo saltaba de lado: se le deja su hueco.
+    const barra = raiz.clientWidth > 0 ? window.innerWidth - raiz.clientWidth : 0;
+    if (barra > 0) raiz.style.paddingRight = `${barra}px`;
     raiz.style.overflow = 'hidden';
   }
+  app?.setAttribute('inert', '');
   return () => {
-    if (--hojasAbiertas === 0) raiz.style.overflow = desplazamientoPrevio;
+    if (--hojasAbiertas > 0) return;
+    raiz.style.overflow = antes.overflow;
+    raiz.style.paddingRight = antes.paddingRight;
+    app?.removeAttribute('inert');
   };
 }
 
@@ -72,9 +81,7 @@ export function HojaInferior({
   useEffect(() => {
     if (!abierta) return;
     const disparador = document.activeElement as HTMLElement | null;
-    const raiz = document.getElementById('app');
     const soltarLaPagina = detenerLaPagina();
-    raiz?.setAttribute('inert', '');
 
     const alTeclear = (evento: globalThis.KeyboardEvent) => {
       if (evento.key === 'Escape') refOnCerrar.current();
@@ -85,8 +92,7 @@ export function HojaInferior({
     if (hoja && !hoja.contains(document.activeElement)) hoja.focus();
 
     return () => {
-      soltarLaPagina();
-      raiz?.removeAttribute('inert');
+      soltarLaPagina(); // antes de devolver el foco: a algo `inert` no se le puede dar
       document.removeEventListener('keydown', alTeclear);
       if (disparador && disparador.isConnected && typeof disparador.focus === 'function') {
         disparador.focus();

@@ -144,6 +144,9 @@ describe('HojaInferior', () => {
     { orden: 'la última primero', cierres: [1, 0] },
     { orden: 'la primera primero', cierres: [0, 1] },
   ])('con dos hojas la página se suelta al cerrar la segunda ($orden)', ({ cierres }) => {
+    const app = document.createElement('div');
+    app.id = 'app';
+    document.body.append(app);
     const dos = (abiertas: boolean[]) => (
       <>
         {abiertas.map((abierta, i) => (
@@ -160,9 +163,29 @@ describe('HojaInferior', () => {
     abiertas[cierres[0]!] = false;
     rerender(dos([...abiertas]));
     expect(document.documentElement.style.overflow).toBe('hidden');
+    expect(app).toHaveAttribute('inert');
     abiertas[cierres[1]!] = false;
     rerender(dos([...abiertas]));
     expect(document.documentElement.style.overflow).toBe('');
+    expect(app).not.toHaveAttribute('inert');
+    app.remove();
+  });
+
+  it.each([
+    { donde: 'con barra a la vista (computadora)', ancho: 1009, hueco: '15px' },
+    { donde: 'en un teléfono', ancho: 1024, hueco: '' },
+  ])('$donde deja de relleno lo que medía la barra y lo quita al cerrar', ({ ancho, hueco }) => {
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(ancho);
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1024);
+    const { unmount } = render(
+      <HojaInferior abierta onCerrar={() => undefined}>
+        contenido
+      </HojaInferior>,
+    );
+    expect(document.documentElement.style.paddingRight).toBe(hueco);
+    unmount();
+    expect(document.documentElement.style.paddingRight).toBe('');
+    vi.restoreAllMocks();
   });
 
   it('un input dentro conserva el foco aunque el padre vuelva a renderizar', async () => {

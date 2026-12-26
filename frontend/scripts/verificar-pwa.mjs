@@ -45,6 +45,7 @@
  *   u. (T-4.107) con una hoja abierta, un dedo que arrastra en cualquier parte de ella (fondo, asa, encabezado, lista,
  *      botón, espacio de abajo) no mueve el menú de atrás; al cerrar, el menú está donde estaba y vuelve a moverse. Toques
  *      de verdad por CDP, así que **sólo en Chromium**; Safari lo mide T-4.100 en un iPhone simulado.
+ *      Y a 1280 px con la barra de desplazamiento a la vista, abrir una hoja no mueve la página de lado.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request as peticionHttp } from 'node:http';
@@ -64,7 +65,7 @@ const SOLO_F = process.argv.includes('--solo-f');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 110;
+const PASOS = 111;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -334,6 +335,31 @@ async function main() {
           comprobar(si[n], (await arriba()) > puesto + 50, `scrollY ${await arriba()}, era ${puesto}`);
         } finally {
           await contexto.close();
+        }
+      }
+    }
+
+    // La barra de una computadora (Windows) ocupa sitio: esconderla al abrir una hoja no puede mover la página.
+    {
+      const nombre = '1280 px con la barra a la vista: abrir una hoja no mueve la página y el fondo la cubre entera';
+      if (WEBKIT) saltar(`u. ${nombre}`, 'el Chromium de estos guiones es el único que se puede arrancar con las barras a la vista (`--hide-scrollbars`)');
+      else {
+        const conBarra = await abrirNavegador({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+        try {
+          const contexto = await conBarra.newContext({ reducedMotion: 'reduce', viewport: { width: 1280, height: 720 }, locale: 'es-MX', serviceWorkers: 'block' });
+          const p = await contexto.newPage();
+          await p.goto(`${ORIGEN}/m/${codigo}`, { waitUntil: 'load' });
+          const filtros = p.getByRole('button', { name: 'Filtros', exact: true });
+          await filtros.waitFor({ timeout: 20_000 });
+          const barra = await p.evaluate(() => window.innerWidth - document.documentElement.clientWidth);
+          const antes = (await filtros.boundingBox()).x;
+          await filtros.click();
+          await p.getByRole('dialog').waitFor();
+          const despues = (await filtros.boundingBox()).x;
+          const fondo = (await p.getByTestId('fondo-hoja').boundingBox()).width;
+          comprobar(nombre, barra > 0 && despues === antes && fondo === 1280, `barra ${barra}, x ${antes} → ${despues}, fondo ${fondo}`);
+        } finally {
+          await conBarra.close();
         }
       }
     }
