@@ -17,8 +17,14 @@ fi
 SECONDS=0
 PULSE_SINK=bocina QEMU_AUDIO_DRV=pa nohup "$sdk/emulator/emulator" -avd carta -no-window -no-snapshot -no-boot-anim -no-metrics \
   -gpu swiftshader_indirect -camera-back virtualscene -camera-front none > "$CARTA_SALIDA/emulador.log" 2>&1 &
-timeout 300 "$adb" wait-for-device
-timeout 300 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = 1 ]; do timeout 1 tail -f /dev/null; done" || { tail -40 "$CARTA_SALIDA/emulador.log"; exit 1; }
+emulador=$!
+until [ "$("$adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
+  if ! kill -0 "$emulador" 2> /dev/null || [ "$SECONDS" -gt 420 ]; then
+    tail -40 "$CARTA_SALIDA/emulador.log"
+    exit 1
+  fi
+  sleep 1
+done
 "$adb" shell settings put global window_animation_scale 0
 "$adb" shell settings put global transition_animation_scale 0
 "$adb" shell settings put global animator_duration_scale 0

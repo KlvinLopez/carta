@@ -6,6 +6,10 @@ raiz=$(cd "$(dirname "$0")/../.." && pwd)
 salida=${CARTA_SALIDA:?}
 mkdir -p "$salida/preparar"
 sdk=${ANDROID_HOME:-/usr/local/lib/android/sdk}
+# Las dos herramientas no buscan en la misma carpeta si no se les dice.
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
 imagen="system-images;${ANDROID_IMAGEN:-android-36;google_apis_playstore;x86_64}"
 
 base_de_datos() {
@@ -43,8 +47,7 @@ telefono() {
   (yes || true) | "$admin/sdkmanager" --licenses > /dev/null
   "$admin/sdkmanager" --install emulator platform-tools "$imagen" > "$salida/preparar/sdkmanager.log" 2>&1
   echo no | "$admin/avdmanager" create avd -n carta -k "$imagen" -d pixel_7 --force
-  local config="$HOME/.android/avd/carta.avd/config.ini"
-  [ -f "$config" ] || config="$HOME/.config/.android/avd/carta.avd/config.ini"
+  local config="$ANDROID_AVD_HOME/carta.avd/config.ini"
   # Sin teclado físico (así sale el de la pantalla) y con espacio para lo que Google Play descargue.
   { echo "hw.keyboard=no"; echo "hw.ramSize=4096"; echo "disk.dataPartition.size=8G"; } >> "$config"
 }
