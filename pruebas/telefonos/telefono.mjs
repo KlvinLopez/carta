@@ -116,26 +116,26 @@ export async function unirseConElQr(telefono, url) {
  * el toque no le llegó del teléfono; con el dedo y sin `click`, lo descartó el navegador; con `click` en el botón y sin
  * petición, es de Carta. `antes` corre entre empezar a escuchar y tocar.
  */
-export async function tocarUnirme(telefono, { antes = async () => undefined, toques = 2 } = {}) {
+export async function tocarUnirme(telefono, { boton = 'Unirme a la mesa', antes = async () => undefined, toques = 2 } = {}) {
   const hechos = [];
   for (let vez = 1; vez <= toques; vez += 1) {
-    await telefono.mirar(anotarToques);
+    await telefono.mirar(anotarToques, boton);
     await antes();
-    await telefono.tocar({ boton: 'Unirme a la mesa' }, { plazo: 60_000 });
+    await telefono.tocar({ boton }, { plazo: 60_000 });
     const conClick = await esperarA(() => telefono.mirar(() => window.__toques.sucesos.some((s) => s.startsWith('click '))), { plazo: 4000 });
     const rastro = await telefono.mirar(() => window.__toques.ver()).catch(() => null);
     hechos.push({ vez, conClick, rastro });
-    if (conClick || !(await telefono.hay({ boton: 'Unirme a la mesa' }))) break;
-    decir(`    (el toque ${vez} en «Unirme a la mesa» no llegó como click) ${JSON.stringify(rastro)}`);
+    if (conClick || !(await telefono.hay({ boton }))) break;
+    decir(`    (el toque ${vez} en «${boton}» no llegó como click) ${JSON.stringify(rastro)}`);
   }
   return hechos;
 }
 
 /** Sólo escucha: cada toque que llega a la página, qué había bajo el dedo y dónde estaba el botón. */
-function anotarToques() {
+function anotarToques(etiqueta) {
   window.__toques?.quitar();
   const desde = performance.now();
-  const boton = () => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Unirme a la mesa');
+  const boton = () => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === etiqueta);
   const caja = () => {
     const r = boton()?.getBoundingClientRect();
     return r ? [Math.round(r.top), Math.round(r.bottom)] : null;
