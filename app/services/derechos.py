@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import secrets
 import unicodedata
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
@@ -49,6 +48,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core import idempotencia
 from app.db.models import (
+    SIN_PIN,
     AparatoPersonal,
     ClaveIdempotencia,
     Comanda,
@@ -71,7 +71,7 @@ from app.db.models import (
     Usuario,
     VisitaAnalitica,
 )
-from app.services import avisos, orden, permisos, personal
+from app.services import avisos, orden, permisos
 from app.services import sesion as servicio_sesion
 from app.services.analitica import ZONA_POR_OMISION
 from app.services.metricas import limites
@@ -637,7 +637,7 @@ async def _aparatos_con_su_nombre(
     )
     suyas = {p for p in _palabras(persona.nombre) if len(p) >= LETRAS_DE_UN_NOMBRE}
     suyas -= {p for otro in otros for p in _palabras(otro)}
-    if persona.nombre == NOMBRE_NEUTRO or not suyas:
+    if persona.datos_quitados or not suyas:
         return []
     aparatos = await sesion.execute(
         select(AparatoPersonal.id, AparatoPersonal.nombre)
@@ -682,9 +682,6 @@ async def _quitar_personal(
 ) -> Quitado:
     """`repetir`: la copia restaurada puede tenerla de alta todavía. Ya se había ido cuando se le quitó
     el nombre, así que también se da de baja."""
-    # El PIN deja de servir de verdad: el hash de algo que nadie conoce (INV-7 pide un Argon2id).
-    # Se calcula antes de tomar nada.
-    sin_pin = await personal.hashear_pin(secrets.token_urlsafe(32))
     restaurante_id = await sesion.scalar(
         select(PersonalRestaurante.restaurante_id).where(PersonalRestaurante.id == numero.id)
     )
@@ -704,14 +701,14 @@ async def _quitar_personal(
             "No se quitó nada: esa persona sigue de alta. Primero el dueño la da de baja en «Personal»."
         )
     aparatos = await _aparatos_con_su_nombre(sesion, persona)
-    con_nombre = persona.nombre != NOMBRE_NEUTRO
+    con_nombre = not persona.datos_quitados
     if con_nombre or persona.activo:
         await sesion.execute(
             update(PersonalRestaurante)
             .where(PersonalRestaurante.id == persona.id)
             .values(
                 nombre=NOMBRE_NEUTRO,
-                pin_hash=sin_pin,
+                pin_hash=SIN_PIN,  # y con eso nadie más la usa (`personal.py`)
                 activo=False,
                 intentos_fallidos=0,
                 bloqueado_hasta=None,

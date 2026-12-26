@@ -5,13 +5,14 @@ import { ErrorApi } from '../compartido/http';
 const AHORA = '2026-11-10T12:00:00Z';
 const MENSAJE_NOMBRE_REPETIDO = 'Ya hay una persona activa con ese nombre.';
 const MAX_ACTIVOS = 50;
+const datosQuitados = () => new ErrorApi(409, 'DATOS_QUITADOS', 'Quitamos los datos de esta persona. Da de alta a una persona nueva.');
 
 export function uuidPersona(n: number): string {
   return `00000000-0000-4000-8000-0000000e${String(n).padStart(4, '0')}`;
 }
 
 export function personaDe(n: number, parche: Partial<Personal> = {}): Personal {
-  return { id: uuidPersona(n), nombre: `Persona ${n}`, rol: 'mesero', activo: true, creado_en: AHORA, ultimo_acceso_en: null, ...parche };
+  return { id: uuidPersona(n), nombre: `Persona ${n}`, rol: 'mesero', activo: true, creado_en: AHORA, ultimo_acceso_en: null, datos_quitados: false, ...parche };
 }
 
 export const personalSemilla: Personal[] = [
@@ -89,6 +90,7 @@ export function crearServicioPersonalSimulado(opciones: OpcionesPersonalSimulado
       contrato('PersonalCambios', cambios);
       const actual = personal.find((p) => p.id === id);
       if (!actual) throw new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos este recurso.');
+      if (actual.datos_quitados) throw datosQuitados();
       const nueva: Personal = {
         ...actual,
         ...(cambios.nombre !== undefined ? { nombre: cambios.nombre.trim() } : {}),
@@ -108,7 +110,9 @@ export function crearServicioPersonalSimulado(opciones: OpcionesPersonalSimulado
       registrar('reasignarPin', id);
       comprobarPin(pin);
       contrato('PinNuevo', { pin });
-      if (!personal.some((p) => p.id === id)) throw new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos este recurso.');
+      const actual = personal.find((p) => p.id === id);
+      if (!actual) throw new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No encontramos este recurso.');
+      if (actual.datos_quitados) throw datosQuitados();
       pinesReasignados += 1;
     },
   };
@@ -117,6 +121,12 @@ export function crearServicioPersonalSimulado(opciones: OpcionesPersonalSimulado
     servicio,
     llamadas,
     personal: () => personal.map((p) => ({ ...p })),
+    /** Lo que hace `scripts/derechos.py` con esa persona (T-4.108), con la pantalla ya abierta. */
+    quitarDatos(nombre: string) {
+      personal = personal.map((p) =>
+        p.nombre === nombre ? { ...p, nombre: 'Alguien que ya no trabaja aquí', activo: false, datos_quitados: true } : p,
+      );
+    },
     pinesReasignados: () => pinesReasignados,
     fallarUnaVez(metodo: Metodo, error: ErrorApi) {
       pendientes = { ...pendientes, [metodo]: [...(pendientes[metodo] ?? []), error] };

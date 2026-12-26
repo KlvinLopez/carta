@@ -397,6 +397,12 @@ class CategoriaMenu(Base):
     )
 
 
+# Lo que queda en `pin_hash` al quitar los datos de alguien (T-4.108): pasa el CHECK de INV-7 y no es un
+# hash de nada. Ningún PIN lo produce, así que además dice, sin que nadie lo pueda escribir desde el
+# panel, que esa fila ya no es de nadie.
+SIN_PIN = "$argon2id$sin-pin"
+
+
 class PersonalRestaurante(Base):
     """Mesero o capitán; entra con PIN. El PIN nunca se guarda en claro (regla dura 11)."""
 
@@ -427,6 +433,11 @@ class PersonalRestaurante(Base):
     actualizado_en: Mapped[datetime] = _marca_tiempo(al_actualizar=True)
 
     restaurante: Mapped[Restaurante] = relationship(back_populates="personal")
+
+    @property
+    def datos_quitados(self) -> bool:
+        """La fila firma lo que hizo alguien que pidió que se quitara su nombre: no la usa nadie más."""
+        return self.pin_hash == SIN_PIN
 
     __table_args__ = (
         _unico_con(),

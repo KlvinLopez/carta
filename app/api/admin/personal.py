@@ -81,7 +81,7 @@ async def crear_personal(
 @router.patch(
     "/personal/{personal_id}",
     response_model=PersonalRespuesta,
-    responses=errores(409),  # nombre repetido entre los activos
+    responses=errores(409),  # nombre repetido entre los activos, o `DATOS_QUITADOS`
 )
 async def editar_personal(
     datos: PersonalCambios,
@@ -89,7 +89,7 @@ async def editar_personal(
     sesion: AsyncSession = Depends(get_db_session),
 ) -> PersonalRestaurante:
     """Nombre, rol y alta/baja. Dar de baja, reactivar o cambiar el rol revoca de inmediato
-    la sesión vigente de la persona (AC-26.3)."""
+    la sesión vigente de la persona (AC-26.3). 409 `DATOS_QUITADOS` si se quitaron sus datos (T-4.108)."""
     return await personal.cambiar_personal(
         sesion,
         persona.id,
@@ -100,14 +100,19 @@ async def editar_personal(
     )
 
 
-@router.post("/personal/{personal_id}/pin", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/personal/{personal_id}/pin",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=errores(409),  # `DATOS_QUITADOS`
+)
 async def cambiar_pin(
     datos: PinNuevo,
     persona: PersonalRestaurante = Depends(personal_del_operador),
     sesion: AsyncSession = Depends(get_db_session),
     _limite: None = Depends(contar_pin),
 ) -> Response:
-    """Reasigna el PIN y revoca la sesión vigente. Sin cuerpo de respuesta."""
+    """Reasigna el PIN y revoca la sesión vigente. Sin cuerpo de respuesta. 409 `DATOS_QUITADOS` si se
+    quitaron los datos de esa persona (T-4.108)."""
     await personal.reasignar_pin(sesion, persona.id, persona.restaurante_id, datos.pin)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

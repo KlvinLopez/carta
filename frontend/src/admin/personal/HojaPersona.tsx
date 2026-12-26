@@ -189,7 +189,8 @@ export function HojaEditar({
       await alGuardar(cambios);
       alCerrar();
     } catch (e) {
-      if (e instanceof ErrorApi && e.estado === 409) setErrorNombre(e.message);
+      // El otro 409 (`DATOS_QUITADOS`) no es del nombre: a esa persona ya no se le cambia nada.
+      if (e instanceof ErrorApi && e.codigo === 'CONFLICTO') setErrorNombre(e.message);
       else setErrorEnvio(mensajeDe(e, 'No pudimos guardar los cambios. Inténtalo de nuevo.'));
     } finally {
       setEnviando(false);
@@ -267,6 +268,8 @@ export function HojaPin({
         setPin(enviado);
         setRepetido(enviado);
         setErrorEnvio(mensaje);
+      } else if (e instanceof ErrorApi && e.codigo === 'DATOS_QUITADOS') {
+        setErrorEnvio(mensaje); // con otro PIN tampoco
       } else {
         setErrorEnvio(`${mensaje} Vuelve a escribir el PIN.`);
       }

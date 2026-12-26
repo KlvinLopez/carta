@@ -48,7 +48,10 @@ function FilaPersona({
         </div>
       </div>
       <div className={c.acciones}>
-        {persona.activo ? (
+        {persona.datos_quitados ? (
+          // Nadie más usa esta fila: lo que hizo esa persona saldría firmado por otra (T-4.108).
+          <p className={c.detalle}>Quitamos sus datos. Lo que hizo se conserva, sin su nombre.</p>
+        ) : persona.activo ? (
           <>
             <Boton variante="secundario" compacto disabled={ocupada} onClick={() => alEditar(persona)} aria-label={`Editar a ${persona.nombre}`}>
               Editar
