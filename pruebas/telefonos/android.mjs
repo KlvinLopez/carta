@@ -151,6 +151,8 @@ export class Android {
     const { stdout } = await correr('adb', ['-s', this.serie, 'exec-out', 'screencap', '-p'], { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024, timeout: 30_000 });
     const archivo = join(carpeta, `${nombre}.png`);
     writeFileSync(archivo, stdout);
+    // De un fallo se guarda también qué cerró Android: que Chrome desaparezca no se explica con una foto.
+    if (nombre === 'fallo') writeFileSync(join(carpeta, 'fallo-android.txt'), await this.orden('logcat -b crash,events,system -d -t 600').catch((e) => e.message));
     return archivo;
   }
 
