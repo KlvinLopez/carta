@@ -5,15 +5,26 @@ hacia Sentry, no una llamada a una función propia."""
 
 from __future__ import annotations
 
+import ast
+import importlib
+import json
 import logging
+import time
+import uuid
 from collections.abc import Iterator
+from datetime import datetime
+from decimal import Decimal
+from operator import getitem, setitem
+from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 import sentry_sdk
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sentry_sdk.transport import Transport
+from sentry_sdk.utils import event_from_exception
 
 from app.core import observabilidad
 from app.core.cabeceras import cabeceras_seguridad
@@ -420,12 +431,13 @@ def test_la_direccion_de_un_telefono_no_sale_en_ningun_texto_del_evento(clase: s
         limpio = observabilidad.limpiar_evento(
             {
                 "exception": {"values": [{"type": "E", "value": texto}]},
-                "logentry": {"formatted": texto},
+                "logentry": {"message": texto, "formatted": texto},
                 "message": texto,
             }
         )
         dicho = repr(limpio)
-        assert dicho.count("<aviso>") == 3
+        # Tachada, o ida con todo lo que iba tras la comilla (T-4.102).
+        assert dicho.count("<aviso>") + dicho.count("<valor>") == 3
         assert destino.rsplit("/", 1)[1].lower() not in dicho.lower()
 
 
@@ -526,3 +538,343 @@ def test_un_data_error_de_asyncpg_no_saca_el_valor_que_la_base_rechazo(
     assert (
         evento["exception"]["values"][0]["value"] == "invalid input for query argument $1: <valor>"
     )
+
+
+# ---------------------------------------------------------------------------------------------
+# T-4.102: lo que la API y el teléfono prometen los dos sobre el mensaje de una excepción
+
+LISTA_COMUN = json.loads(
+    (Path(__file__).parents[1] / "fixtures" / "mensajes_de_error.json").read_text("utf-8")
+)
+
+
+def armar(texto: str) -> str:
+    return texto.replace("{codigo}", CODIGO_MESA).replace("{secreto}", SECRETO_LLAVE)
+
+
+@pytest.mark.parametrize("caso", LISTA_COMUN["casos"], ids=lambda caso: caso["nombre"])
+def test_la_lista_comun_con_el_telefono(caso: dict[str, Any]) -> None:
+    """La misma lista la corre `frontend/src/observabilidad/limpieza.test.ts`."""
+    evento = {"exception": {"values": [{"type": "Error", "value": armar(caso["mensaje"])}]}}
+    valor = observabilidad.limpiar_evento(evento)["exception"]["values"][0]["value"]
+    for fuera in caso["no_salen"]:
+        assert armar(fuera) not in valor
+    for dentro in caso["salen"]:
+        assert armar(dentro) in valor
+
+
+def test_un_formato_nuevo_de_la_api_entra_en_la_lista_comun() -> None:
+    """Si la API aprende a quitar un valor de otro formato, esta prueba pide añadirlo a la lista
+    con su caso, y entonces el teléfono también tiene que quitarlo."""
+    patrones = [patron.pattern for patron in observabilidad._VALOR_EN_LA_LINEA]
+    assert patrones == LISTA_COMUN["patrones_de_la_api"]
+    assert observabilidad.LARGO_MAXIMO_MENSAJE == LISTA_COMUN["largo_maximo"]
+    assert observabilidad.TACHADO == LISTA_COMUN["tachado"]
+
+
+# ---------------------------------------------------------------------------------------------
+# T-4.102, ronda de revisión: la API cumple la misma regla de comillas que el teléfono
+
+# De una persona. «lupita» en minúscula y sola no se distingue de un argumento (dicho en el inventario).
+DE_LA_PERSONA = ("Lupit", "Doña", "cacahuat", "alérgic", "Ñandú")
+NOTA = "sin cacahuate, soy alérgica"
+APODO = "Doña Lupita"
+
+
+def lanzada(hacer: Any) -> BaseException:
+    try:
+        hacer()
+    except BaseException as error:  # noqa: BLE001 — se quiere justo la que lance
+        return error
+    raise AssertionError("no lanzó nada")
+
+
+def evento_de(error: BaseException) -> dict[str, Any]:
+    """El evento como lo arma el SDK (cadena de causas incluida), ya pasado por `before_send`."""
+    evento, pista = event_from_exception(error)
+    return observabilidad.limpiar_evento(evento, pista)
+
+
+def valores_de(error: BaseException) -> list[str]:
+    return [v["value"] for v in evento_de(error)["exception"]["values"]]
+
+
+def con_nota_del_codigo() -> None:
+    error = RuntimeError("falló al guardar")
+    error.add_note(f"la nota: {NOTA}, de {APODO}")
+    raise error
+
+
+class ConMensaje(Exception):
+    """Como las de asyncpg o Anthropic: el SDK toma `.message` antes que `str()`."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__("otra cosa")
+        self.message = message
+
+
+def lanzar(error: BaseException) -> None:
+    raise error
+
+
+def atributo(objeto: Any, nombre: str) -> Any:
+    return getattr(objeto, nombre)
+
+
+@pytest.mark.parametrize(
+    "hacer",
+    [
+        pytest.param(lambda: {}[APODO], id="KeyError"),
+        pytest.param(lambda: {}["Lupita"], id="KeyError de una palabra"),
+        pytest.param(lambda: int(NOTA), id="int"),
+        pytest.param(lambda: float(f"para 'ana' y {APODO}"), id="comillas dentro"),
+        pytest.param(lambda: lanzar(ValueError(f"'{APODO}' is not a valid Estado")), id="enum"),
+        pytest.param(lambda: lanzar(ValueError(f"nota «{NOTA}»")), id="«»"),
+        pytest.param(lambda: lanzar(ValueError(f"nota “{NOTA}”")), id="tipográficas"),
+        pytest.param(lambda: datetime.fromisoformat(NOTA), id="fecha"),
+        pytest.param(lambda: ZoneInfo(APODO), id="zona"),
+        pytest.param(lambda: APODO.encode("ascii"), id="codec"),
+        pytest.param(lambda: atributo(None, "Lupita"), id="atributo leído de un dato"),
+        pytest.param(lambda: lanzar(ValueError((APODO, NOTA))), id="tupla"),
+        pytest.param(lambda: lanzar(ValueError({"alias": APODO})), id="dict"),
+        pytest.param(lambda: lanzar(ValueError(f"x: <class '{APODO}'>")), id="class falsa"),
+        pytest.param(lambda: lanzar(ValueError(f'x constraint "{APODO}"')), id="restricción falsa"),
+        pytest.param(lambda: lanzar(ValueError(f"x column 'ana' y '{APODO}'")), id="columna falsa"),
+        pytest.param(lambda: lanzar(ConMensaje(f"no existe '{APODO}'")), id=".message"),
+        pytest.param(con_nota_del_codigo, id="add_note"),
+        pytest.param(
+            lambda: lanzar(RuntimeError(f"a\r{APODO}\u2028{NOTA}")), id="otro fin de línea"
+        ),
+    ],
+)
+def test_de_una_excepcion_de_verdad_no_sale_lo_que_alguien_escribio(hacer: Any) -> None:
+    for valor in valores_de(lanzada(hacer)):
+        assert not [dato for dato in DE_LA_PERSONA if dato in valor], valor
+
+
+@pytest.mark.parametrize(
+    ("mensaje", "queda"),
+    [
+        # La línea entera entre comillas sólo es un nombre nuestro en un `KeyError`.
+        ("'lupita'", "<valor>"),
+        # Y en minúscula, sin decir de qué es, tampoco pasa.
+        ('no encontré a "lupita"', "no encontré a <valor>"),
+        ("la nota de 'lupita'", "la nota de <valor>"),
+    ],
+)
+def test_un_nombre_entre_comillas_sin_decir_que_es_no_pasa(mensaje: str, queda: str) -> None:
+    assert valores_de(ValueError(mensaje)) == [queda]
+
+
+def test_un_detail_largo_tampoco_sale_con_el_cliente_de_verdad(
+    sentry: TransporteEnMemoria,
+) -> None:
+    """El cliente serializa **antes** de `before_send`: si algún día recorta los textos, el valor ya
+    no sería el `.detail` que se busca en la cadena."""
+
+    class DeLaBase(Exception):
+        detail = f"Failing row contains ({APODO}, {'x' * 3000})."
+
+    try:
+        raise DeLaBase('new row violates check constraint "ck_prueba"')
+    except DeLaBase:
+        logging.getLogger("carta.prueba").exception("falló al guardar")
+    [evento] = enviados(sentry)
+    [excepcion] = evento["exception"]["values"]
+    assert excepcion["value"] == 'new row violates check constraint "ck_prueba"'
+    assert "Lupita" not in repr(evento["exception"])
+
+
+def llamar(funcion: Any, *args: Any, **kwargs: Any) -> Any:
+    return funcion(*args, **kwargs)
+
+
+def pide_dos(a: int, b: int) -> None: ...
+
+
+@pytest.mark.parametrize(
+    "hacer",
+    [
+        pytest.param(lambda: atributo(None, "platillo"), id="None.x"),
+        pytest.param(lambda: atributo(1, "nombre"), id="int.x"),
+        pytest.param(lambda: atributo(dict, "nombre"), id="type.x"),
+        pytest.param(lambda: atributo(json, "nombre"), id="module.x"),
+        pytest.param(lambda: Decimal("x y"), id="clase"),
+        pytest.param(lambda: range("a"), id="no es entero"),  # type: ignore[call-overload]
+        pytest.param(lambda: setitem(1, 0, 0), id="no admite asignar"),  # type: ignore[call-overload]
+        pytest.param(lambda: llamar(None), id="not callable"),
+        pytest.param(lambda: getitem(None, 0), id="not subscriptable"),
+        pytest.param(lambda: list(1), id="not iterable"),  # type: ignore[call-overload]
+        pytest.param(lambda: 1 in 2, id="in"),  # type: ignore[operator]
+        pytest.param(lambda: len(None), id="len"),  # type: ignore[arg-type]
+        pytest.param(lambda: int(None), id="int(None)"),  # type: ignore[arg-type]
+        pytest.param(lambda: hash([]), id="unhashable"),
+        pytest.param(lambda: 1 + "a", id="operand"),  # type: ignore[operator]
+        pytest.param(lambda: "a" + 1, id="concatenate"),  # type: ignore[operator]
+        pytest.param(lambda: 1 < "a", id="comparar"),  # type: ignore[operator]
+        pytest.param(lambda: llamar(pide_dos), id="faltan argumentos"),
+        pytest.param(lambda: llamar(pide_dos, 1, 2, c=3), id="argumento de más"),
+        pytest.param(lambda: llamar(pide_dos, 1, a=2), id="argumento repetido"),
+        pytest.param(lambda: importlib.import_module("modulo_que_no_esta"), id="sin módulo"),
+        pytest.param(lambda: exec("from os import nada"), id="sin nombre"),
+        pytest.param(lambda: {}["nombre"], id="KeyError de un campo"),
+        pytest.param(lambda: json.loads("{a"), id="JSON sin comillas"),
+        pytest.param(lambda: json.loads("[1 2]"), id="JSON sin coma"),
+        pytest.param(lambda: json.loads('{"a" 1}'), id="JSON sin dos puntos"),
+        pytest.param(lambda: b"\xff".decode(), id="utf-8"),
+        pytest.param(
+            lambda: lanzar(RuntimeError("can't decode, it doesn't fit")), id="contracción"
+        ),
+        pytest.param(lambda: lanzar(ValueError("falta `codigo_mesa` o `llave`")), id="de app/"),
+        pytest.param(lambda: lanzar(ValueError("prefijo de almacén sin `/` final")), id="barra"),
+    ],
+)
+def test_lo_que_solo_nombra_codigo_se_queda_entero(hacer: Any) -> None:
+    error = lanzada(hacer)
+    assert valores_de(error)[-1] == str(error).split("\n")[0]
+
+
+def test_de_un_error_de_negocio_no_sale_su_mensaje_aunque_venga_encadenado() -> None:
+    """Se le redacta a la persona, con apodos sin comillas (`correcciones.py`)."""
+
+    def falla_mientras_se_responde() -> None:
+        try:
+            raise ErrorCarta("CUENTA_YA_TOMADA", f"{APODO} ya paga la cuenta de Ñandú.", 409)
+        except ErrorCarta:
+            raise RuntimeError("falló el rollback") from None
+
+    def tal_cual() -> None:
+        try:
+            raise ErrorCarta("CUENTA_YA_TOMADA", f"{APODO} ya paga la cuenta de Ñandú.", 409)
+        except ErrorCarta as error:
+            raise RuntimeError("falló el rollback") from error
+
+    for hacer in (falla_mientras_se_responde, tal_cual):
+        valores = valores_de(lanzada(hacer))
+        assert not [v for v in valores if "Lupita" in v or "Ñandú" in v]
+    assert valores_de(lanzada(tal_cual))[0] == "<valor>"
+
+
+@pytest.mark.parametrize("plantilla", ["falló con %s", "falló con %r"])
+def test_de_un_log_exception_no_sale_un_argumento_de_texto(
+    sentry: TransporteEnMemoria, plantilla: str
+) -> None:
+    try:
+        raise RuntimeError("no se pudo")
+    except RuntimeError:
+        logging.getLogger("carta.prueba").exception(plantilla, VALOR_DE_LA_PERSONA)
+    [evento] = enviados(sentry)
+    assert VALOR_DE_LA_PERSONA not in repr(evento)
+    assert evento["logentry"] == {"message": plantilla, "params": ["<valor>"]}
+
+
+def test_de_un_log_exception_salen_la_plantilla_los_ids_y_los_numeros(
+    sentry: TransporteEnMemoria,
+) -> None:
+    restaurante = uuid.uuid4()
+    try:
+        raise RuntimeError("no se pudo")
+    except RuntimeError:
+        logging.getLogger("carta.prueba").exception(
+            "restaurante %s (%s), mesa %d: %s", restaurante, str(restaurante), 7, APODO
+        )
+    [evento] = enviados(sentry)
+    assert evento["logentry"]["message"] == "restaurante %s (%s), mesa %d: %s"
+    primero, segundo, mesa, resto = evento["logentry"]["params"]
+    assert str(restaurante) in primero and segundo == str(restaurante)
+    assert (mesa, resto) == (7, "<valor>")
+    assert "Lupita" not in repr(evento["logentry"])
+
+
+def test_de_unos_argumentos_con_nombre_no_sale_ninguno(sentry: TransporteEnMemoria) -> None:
+    try:
+        raise RuntimeError("no se pudo")
+    except RuntimeError:
+        logging.getLogger("carta.prueba").exception("cuentas: %s", {APODO: 1})
+    [evento] = enviados(sentry)
+    assert "params" not in evento["logentry"]
+    assert "Lupita" not in repr(evento["logentry"])
+
+
+def test_una_plantilla_ya_formateada_por_otro_pasa_por_la_misma_regla(
+    sentry: TransporteEnMemoria,
+) -> None:
+    """Una librería que arma el texto ella (f-string) no tiene plantilla aparte."""
+    try:
+        raise RuntimeError("no se pudo")
+    except RuntimeError:
+        logging.getLogger("carta.prueba").exception(f"falló con '{APODO}'")
+    [evento] = enviados(sentry)
+    assert evento["logentry"] == {"message": "falló con <valor>"}
+    assert "Lupita" not in repr(evento["logentry"])
+
+
+def _literales_de_app() -> list[tuple[str, str]]:
+    """Los textos fijos que `app/` lanza o registra con traza. Un `ErrorCarta` sale tachado entero, y
+    los de `config.py` sólo salen dentro de un `ValidationError`, cuya primera línea es su cabecera."""
+    redactan_para_la_persona = {"ErrorCarta", "campo_invalido", "_invalido", "_rango_invalido"}
+    salida: list[tuple[str, str]] = []
+    raiz = Path(__file__).parents[2] / "app"
+    for archivo in sorted(raiz.rglob("*.py")):
+        if archivo == raiz / "core" / "config.py":
+            continue
+        for nodo in ast.walk(ast.parse(archivo.read_text("utf-8"))):
+            if isinstance(nodo, ast.Raise) and isinstance(nodo.exc, ast.Call):
+                if ast.unparse(nodo.exc.func) in redactan_para_la_persona:
+                    continue
+                args = nodo.exc.args[:1]
+            elif (
+                isinstance(nodo, ast.Call)
+                and isinstance(nodo.func, ast.Attribute)
+                and ast.unparse(nodo.func.value) == "log"
+                and (
+                    nodo.func.attr == "exception"
+                    or (
+                        nodo.func.attr == "error"
+                        and any(k.arg == "exc_info" for k in nodo.keywords)
+                    )
+                )
+            ):
+                args = nodo.args[:1]
+            else:
+                continue
+            for arg in args:
+                if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                    salida.append((f"{archivo.relative_to(raiz)}:{arg.lineno}", arg.value))
+    return salida
+
+
+def test_ningun_mensaje_fijo_de_app_pierde_su_texto() -> None:
+    literales = _literales_de_app()
+    assert len(literales) > 40  # el recorrido encuentra los mensajes
+    cambiados = {
+        donde: observabilidad._limpiar_mensaje(texto)
+        for donde, texto in literales
+        if observabilidad._limpiar_mensaje(texto) != texto.split("\n")[0][:500]
+    }
+    assert cambiados == {}
+
+
+@pytest.mark.parametrize(
+    "trozo",
+    [
+        "'",
+        "`a`",
+        "` ",
+        "<class 'a.",
+        'constraint "a',
+        "' object has no attribute ",
+        "a.",
+        "required positional arguments: 'a' and ",
+        "argument $1",
+        "invalid input syntax",
+        "https://fcm.googleapis.com/",
+        "A" * 22 + " ",
+    ],
+)
+def test_un_texto_hostil_y_largo_no_tarda(trozo: str) -> None:
+    for principio in ("", "'a' object is not callable ", "No module named '"):
+        texto = principio + trozo * (2_000_000 // len(trozo))
+        antes = time.perf_counter()
+        observabilidad._limpiar_mensaje(texto)
+        assert time.perf_counter() - antes < 0.5
