@@ -28,7 +28,8 @@ Las pruebas de T-4.95 con el usePiso.ts y el canal.ts de master (2ff184b). 26 de
  ✓ src/admin/pedidos/suena-una-vez.test.tsx > cuándo se olvida lo que ya sonó > al cambiar de restaurante: el panel empieza de cero con el siguiente
  × src/admin/pedidos/suena-una-vez.test.tsx > el tope de lo que se recuerda > pasado el tope se olvida la que hace más que no se ve, y sólo ésa
  ✓ src/admin/pedidos/suena-una-vez.test.tsx > el tope de lo que se recuerda > lo que está en pantalla no se olvida nunca, aunque sea más que el tope
- ✓ src/compartido/eventos/aviso-de-fallo.test.tsx > con la línea otra vez sana, el aviso de fallo se quita en menos de 30 s y no se lee de más
+ ✓ src/compartido/eventos/aviso-de-fallo.test.tsx > con la línea otra vez sana, el aviso de fallo se quita en menos de 30 s y no se lee de más (azar 0)
+ ✓ src/compartido/eventos/aviso-de-fallo.test.tsx > con la línea otra vez sana, el aviso de fallo se quita en menos de 30 s y no se lee de más (azar 0.9999)
  × src/compartido/eventos/aviso-de-fallo.test.tsx > la lectura de una acción propia falla con la línea sana: se reintenta a los 3 s y el aviso se va con la que contesta
  × src/compartido/eventos/aviso-de-fallo.test.tsx > si a esa lectura le piden esperar, no se vuelve a preguntar antes, ni por otro toque ni por un latido
  ✓ src/compartido/eventos/aviso-de-fallo.test.tsx > si la lectura que falló era también la del canal, cuenta una vez: el reintento sale a los 3 s y no a los 6
@@ -54,6 +55,8 @@ Las pruebas de T-4.95 con el usePiso.ts y el canal.ts de master (2ff184b). 26 de
  × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > un reintento que sale después de lo pedido no se mueve, pero un latido con otra versión espera lo pedido
  ✓ src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > la primera que contesta olvida lo pedido: un latido con otra versión ya no espera
  × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > un fallo que no pide esperar no olvida lo que pidió el anterior
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > lo que pidió el servidor ya pasó y hay un reintento en camino: otro fallo no lo adelanta
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > y preguntando, tampoco adelanta el sondeo
  × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > preguntando, si la línea vuelve antes del sondeo y con la misma versión, se lee
  × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > y si la que vuelve tras un silencio habla antes del sondeo, se lee en el acto
  × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > y si la que vuelve tras un silencio habla antes del sondeo, se lee cuando el servidor pidió
@@ -67,6 +70,12 @@ Las pruebas de T-4.95 con el usePiso.ts y el canal.ts de master (2ff184b). 26 de
  × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con la página oculta no deja nada programado: al volver se lee de todos modos
  × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con una lectura del canal en vuelo manda ésa: si contesta, no hay nada que reintentar
  × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con el canal detenido no hace nada
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > preguntando, falla una lectura que no es la del sondeo > con la cuenta pagada, si falla la que se lee al reemplazar la línea se reintenta hasta que una contesta
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > preguntando, falla una lectura que no es la del sondeo > con la cuenta pagada, si falla la de volver la red se reintenta hasta que una contesta
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > preguntando, falla una lectura que no es la del sondeo > con la cuenta pagada, si otra lectura contesta antes del reintento, ya no se lee
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > preguntando, falla una lectura que no es la del sondeo > el servidor pide más de lo que falta para el sondeo: sale cuando pidió
+ ✓ src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > preguntando, falla una lectura que no es la del sondeo > el servidor pide menos: el sondeo sigue a su hora
+ ✓ src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > preguntando, falla una lectura que no es la del sondeo > el servidor no pide nada: el sondeo sigue a su hora
  ✓ src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > con las lecturas fallando, lee aunque el retroceso pida más; la que contesta espera la última
  ✓ src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > tras una caída con seis comandas en 24 s, sane cuando sane el servidor, se lee en 25 s o menos
  ✓ src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > tras una caída con una sola comanda y una caída larga, sane cuando sane el servidor, se lee en 25 s o menos
@@ -149,6 +158,10 @@ Por qué:
      TypeError: b.canal.fallida is not a function
    una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > un fallo que no pide esperar no olvida lo que pidió el anterior
      AssertionError: expected [ 6 ] to deeply equal [ 55 ]
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > lo que pidió el servidor ya pasó y hay un reintento en camino: otro fallo no lo adelanta
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > y preguntando, tampoco adelanta el sondeo
+     TypeError: b.canal.fallida is not a function
    una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > preguntando, si la línea vuelve antes del sondeo y con la misma versión, se lee
      TypeError: b.canal.fallida is not a function
    una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > y si la que vuelve tras un silencio habla antes del sondeo, se lee en el acto
@@ -175,6 +188,14 @@ Por qué:
      TypeError: b.canal.fallida is not a function
    una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con el canal detenido no hace nada
      TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > preguntando, falla una lectura que no es la del sondeo > con la cuenta pagada, si falla la que se lee al reemplazar la línea se reintenta hasta que una contesta
+     AssertionError: expected [] to deeply equal [ 6 ]
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > preguntando, falla una lectura que no es la del sondeo > con la cuenta pagada, si falla la de volver la red se reintenta hasta que una contesta
+     AssertionError: expected [] to deeply equal [ 6 ]
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > preguntando, falla una lectura que no es la del sondeo > con la cuenta pagada, si otra lectura contesta antes del reintento, ya no se lee
+     AssertionError: expected [ 6 ] to deeply equal []
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > preguntando, falla una lectura que no es la del sondeo > el servidor pide más de lo que falta para el sondeo: sale cuando pidió
+     AssertionError: expected [ 5, 50 ] to deeply equal [ 30 ]
    una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > no se salta el `Retry-After`
      AssertionError: expected [ 25 ] to deeply equal [ 60 ]
    una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > ni sale en cuanto falla la lectura que volaba cuando llegó; si ésa contesta, sí se lee la que dijo

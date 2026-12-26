@@ -2051,6 +2051,31 @@ describe('una lectura que falló no se adelanta ni se olvida (T-4.95)', () => {
       expect(await horas(b, 5 * MIN)).toEqual([55]);
     });
 
+    // @ac AC-40.5
+    it('lo que pidió el servidor ya pasó y hay un reintento en camino: otro fallo no lo adelanta', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.fallarSiempre(FALLO);
+      b.canal.fallida(5);
+      await avanzar(6000); // salió a los 5 s y falló: el siguiente, a los 11
+      b.canal.fallida(null);
+      expect(await horas(b, 20_000)).toEqual([5, 17]);
+    });
+
+    // @ac AC-40.5
+    it('y preguntando, tampoco adelanta el sondeo', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0, intervalo: 45_000 });
+      await avanzar(10);
+      b.lineas.cambiarModo('no_existe');
+      b.lineas.terminar('reemplazada');
+      await avanzar(10);
+      b.fallarSiempre(FALLO);
+      b.canal.fallida(5);
+      await avanzar(46_000); // el sondeo salió a los 45 s y falló: el siguiente, a los 90
+      b.canal.fallida(null);
+      expect(await horas(b, 60_000)).toEqual([44]);
+    });
+
     /** Preguntando cada 7 s (con 5, el sondeo cae a la vez que el reintento de la línea y lee él). */
     async function preguntando(modo: 'no_existe' | 'muda') {
       const b = montar({ modo, latidoConVersion: true, azar: 0, intervalo: 7000 });
@@ -2203,6 +2228,62 @@ describe('una lectura que falló no se adelanta ni se olvida (T-4.95)', () => {
       b.canal.detener();
       b.canal.fallida(5);
       expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
+  describe('preguntando, falla una lectura que no es la del sondeo', () => {
+    /** Otra pestaña se quedó con la línea: ésta lee una vez y sigue preguntando, sin línea. */
+    async function reemplazada(intervalo: number | null, primera?: Lectura) {
+      const b = montar({ latidoConVersion: true, azar: 0, intervalo });
+      await avanzar(2000);
+      b.lineas.cambiarModo('no_existe');
+      if (primera) b.forzar(primera);
+      b.lineas.terminar('reemplazada');
+      await avanzar(10);
+      return b;
+    }
+    const vuelveLaRed = () => window.dispatchEvent(new Event('online'));
+
+    // @ac AC-40.5
+    it.each(['la que se lee al reemplazar la línea', 'la de volver la red'])('con la cuenta pagada, si falla %s se reintenta hasta que una contesta', async (cual) => {
+      const alReemplazar = cual.includes('reemplazar');
+      const b = await reemplazada(null, alReemplazar ? FALLO : undefined);
+      if (!alReemplazar) {
+        b.forzar(FALLO);
+        vuelveLaRed();
+        await avanzar(10);
+      }
+      expect(b.lecturas).toHaveLength(alReemplazar ? 2 : 3);
+      b.forzar(FALLO); // el primer reintento también falla
+      expect(await horas(b, 10_000)).toEqual([6]);
+      expect(vi.getTimerCount()).toBe(1); // sólo el que sigue
+      expect(await horas(b, 60 * MIN)).toEqual([8]); // 12 s después de ése; contesta, y ahí se acaba
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    // @ac AC-40.5
+    it('con la cuenta pagada, si otra lectura contesta antes del reintento, ya no se lee', async () => {
+      const b = await reemplazada(null, FALLO);
+      await avanzar(2000);
+      vuelveLaRed();
+      await avanzar(10);
+      expect(b.lecturas).toHaveLength(3);
+      expect(await horas(b, 10 * MIN)).toEqual([]);
+    });
+
+    // @ac AC-40.5
+    it.each([
+      ['pide más de lo que falta para el sondeo: sale cuando pidió', 30, [30]],
+      ['pide menos: el sondeo sigue a su hora', 3, [5, 50]],
+      ['no pide nada: el sondeo sigue a su hora', null, [5, 50]],
+    ])('el servidor %s', async (_caso, pide, salen) => {
+      const b = await reemplazada(45_000);
+      await avanzar(40_000);
+      b.forzar({ tipo: 'fallo', reintentarEnS: pide });
+      const n = b.lecturas.length;
+      vuelveLaRed();
+      expect(b.lecturas).toHaveLength(n + 1);
+      expect(await horas(b, 70_000)).toEqual(salen);
     });
   });
 

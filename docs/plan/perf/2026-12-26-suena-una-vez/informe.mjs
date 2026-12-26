@@ -154,7 +154,7 @@ ${tabla(
 
 ## La lectura que falló
 
-Quien lee por su cuenta (tras una acción que no salió, por ejemplo) ahora se lo dice al canal, que reintenta a los 3 s y cada vez más espaciado, hasta 60 s. Si el servidor pide esperar (\`Retry-After\`), no se pregunta antes: ni por otro toque ni por un latido. Otro toque que falla no vuelve a contar la espera: sólo la alarga si el servidor pide más de lo que faltaba, y justo hasta ahí. Un aviso de cambio, volver a la app o a la red y rehacer una línea caída sí leen en el acto, como antes. Lo cuidan ${prueba(FALLO, "la lectura de una acción propia falla con la línea sana: se reintenta a los 3 s y el aviso se va con la que contesta")} y otras dos del mismo archivo.
+Quien lee por su cuenta (tras una acción que no salió, por ejemplo) ahora se lo dice al canal, que reintenta a los 3 s y cada vez más espaciado, hasta 60 s. Si el servidor pide esperar (\`Retry-After\`), no se pregunta antes: ni por otro toque ni por un latido. Eso lleva un tope: si pide más de ${n(RETROCESO)} s, se reintenta cada ${n(RETROCESO)}. Otro toque que falla no vuelve a contar la espera: sólo la alarga si el servidor pide más de lo que faltaba, y justo hasta ahí. Un aviso de cambio, volver a la app o a la red y rehacer una línea caída sí leen en el acto, como antes. Lo cuidan ${prueba(FALLO, "la lectura de una acción propia falla con la línea sana: se reintenta a los 3 s y el aviso se va con la que contesta")} y otras dos del mismo archivo.
 
 **Un latido con algo nuevo no espera a ese reintento.** La primera versión de esta tarea lo hacía esperar, como pedía el encargo. En la revisión, la maestra B midió lo que costaba: si el servidor se compone justo después de un intento fallido, la comanda que llegó durante la caída no se ve ni suena hasta el siguiente, que puede ser un minuto después. Ahora:
 
@@ -167,6 +167,11 @@ ${tabla(
 )}
 
 Medido con la línea simulada viva y las lecturas fallando sin \`Retry-After\`; el servidor se compone en cada segundo de los ${n(esperas[0].segundos)} siguientes a seis comandas en 24 s, y de los ${n(esperas[1].segundos)} siguientes a una sola (\`peor-espera.test.ts\`). El precio es una lectura más por latido, mientras el servidor falla. **Si también se cae la línea no hay latidos:** el teléfono pregunta solo y, tras varios fallos, cada ${n(RETROCESO)} s como mucho; eso ya era así y no se tocó.
+
+**Preguntando, también se reintenta la que no es del sondeo.** Son dos fallos que ya estaban en \`master\` y encontró la maestra B en la segunda revisión. Pasan cuando otra pestaña se queda con la línea y ésta sigue sólo preguntando:
+
+- con la cuenta pagada, que no pregunta, si fallaba la lectura de ese momento o la de volver la red, nadie la repetía y el aviso se quedaba puesto. Ahora la repite el sondeo hasta que una contesta, y ahí se acaba;
+- si a esa lectura el servidor le pedía esperar, el sondeo ya programado salía antes. Ahora espera lo que pidió.
 
 **Quién más lee por su cuenta:**
 

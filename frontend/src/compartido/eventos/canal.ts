@@ -33,9 +33,12 @@
  *   teléfonos), se lee y se abre otra. No cuenta como línea sana: tres seguidas pasan al modo degradado, y una línea
  *   que viene de un silencio no se da por buena, ni apaga el sondeo, hasta que dice algo más que `hola`.
  * - **Una lectura que falló se reintenta siempre, y siempre a su hora** (T-4.95): con retroceso (3 s, 6 s… hasta 60 s) y
- *   nunca antes del `Retry-After`. También la que hizo la pantalla por su cuenta tras una acción, que lo dice con
- *   `fallida`. Un latido no adelanta ese reintento, aunque diga otra versión: sólo cambia la que se espera. Lo que trae
- *   algo nuevo (un `cambio`, un `hola`, volver a la app o a la red, recrear una línea que cayó) sí lee en el acto.
+ *   nunca antes del `Retry-After`, con un tope: si pide más de 60 s, se reintenta cada 60 (`RETROCESO_LECTURA_MAX_MS`).
+ *   También la que hizo la pantalla por su cuenta tras una acción, que lo dice con `fallida`, y en el modo degradado,
+ *   donde la reintenta el sondeo aunque la fase no pregunte. Un latido con la versión que ya se ve no lo adelanta. Con
+ *   otra lee en el acto, salvo que el servidor pidiera esperar: con el retroceso propio, una comanda que llegó con el
+ *   servidor caído tardaba hasta 60 s en sonar. Lo que trae algo nuevo (un `cambio`, un `hola`, volver a la app o a la
+ *   red, recrear una línea que cayó) también lee en el acto.
  * - Con la página oculta (`visibilitychange`, `pagehide`, `freeze`) no queda línea, lectura ni temporizador.
  *   Al volver a primer plano o a la red: lectura y línea inmediatas, sin azar.
  * - `fin` detiene la línea y avisa a la pantalla con el motivo, sin recrearla ni leer; `fin` con `reemplazada`
@@ -389,7 +392,8 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
         siguiente = null;
       }
       // Con la línea viva y latidos con versión nadie volvería a leer: el aviso de fallo se quedaría en pantalla.
-      if (!degradado) releerLuego(anunciado, deVuelta);
+      if (degradado) reintentarSondeando();
+      else releerLuego(anunciado, deVuelta);
     }
     armarRespaldo();
     for (const d of mia.despues) d(r);
@@ -692,10 +696,17 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     reintentoEn = ahora() + ms;
     tSondeo = setTimeout(() => {
       tSondeo = undefined;
+      if (op.intervaloDegradado() === null && fallosLectura === 0) return; // era un reintento, y otra ya contestó
       pedirLectura(null, () => {
         if (degradado) programarSondeo();
       });
     }, ms);
+  }
+
+  /** Falló una lectura: si no hay sondeo pendiente se pone uno; si lo hay, sólo se atrasa hasta lo que pidió el servidor. */
+  function reintentarSondeando() {
+    if (!tSondeo) programarSondeo();
+    else if (reintentoEn < noAntesDe) programarSondeo(faltaLoPedido());
   }
 
   function programarReintentoLinea() {
@@ -817,8 +828,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       if ((tReleer || tSondeo) && reintentoEn >= noAntesDe) return;
       armarRespaldo(); // el que estaba por salir contaba desde la lectura anterior
       if (tReleer) releerLuego(alReleer.anunciado, alReleer.deVuelta, faltaLoPedido());
-      else if (tSondeo) programarSondeo(faltaLoPedido());
-      else if (degradado) programarSondeo();
+      else if (degradado) reintentarSondeando();
       else releerLuego(null, true); // nunca algo más viejo que lo que se ve; al terminar se compara con lo anunciado
     },
     detener,
