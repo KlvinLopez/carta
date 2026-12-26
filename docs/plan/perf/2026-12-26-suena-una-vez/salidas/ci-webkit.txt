@@ -1,0 +1,2 @@
+CI de la rama, commit d3868cb, trabajo 160454202588 «Guiones de WebKit (verificar-*)», en verde:
+verificar-personal: 17 pasos, 0 saltados en webkit.

@@ -25,6 +25,16 @@ import { SIN_MOVIMIENTO_DE_FABRICA } from './sinMovimientoSimulado';
 export const PIN_SIMULADO = '1234';
 export const SLUG_SIMULADO = 'la-ceiba';
 
+/** Un `ETag` corto y siempre igual para lo mismo, como el del servidor de verdad: el canal no admite más de 200 caracteres. */
+function huella(texto: string): string {
+  let [a, b] = [0x811c9dc5, 0x01000193];
+  for (const letra of texto) {
+    a = Math.imul(a ^ letra.codePointAt(0)!, 0x01000193) >>> 0;
+    b = Math.imul(b ^ a, 0x85ebca6b) >>> 0;
+  }
+  return `${a.toString(16).padStart(8, '0')}${b.toString(16).padStart(8, '0')}`;
+}
+
 const uuid = (tipo: string, n: number) => `00000000-0000-4000-8000-${tipo}${String(n).padStart(10, '0')}`;
 export const idMesa = (n: number) => uuid('0a', n);
 export const idComanda = (n: number) => uuid('0b', n);
@@ -155,8 +165,8 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
       ...comandas.filter((c) => c.estado === 'abierta' || c.estado === 'atendida').map((c) => `${c.id}:${c.estado}`),
       ...llamadas.filter((l) => !l.atendida_en).map((l) => l.id),
     ].join('|');
-  const etagMesas = () => `"m:${firma()}"`;
-  const etagComandas = () => `"c:${firma()}"`;
+  const etagMesas = () => `"m:${huella(firma())}"`;
+  const etagComandas = () => `"c:${huella(firma())}"`;
   let silenciado = false;
   const avisar = () => {
     if (!silenciado) servidor.avisar();

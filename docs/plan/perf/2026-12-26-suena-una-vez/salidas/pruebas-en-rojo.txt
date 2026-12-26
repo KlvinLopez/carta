@@ -1,0 +1,187 @@
+Las pruebas de T-4.95 con el usePiso.ts y el canal.ts de master (2ff184b). 26 de diciembre de 2026.
+ × src/admin/pedidos/suena-una-vez.test.tsx > la app del personal > una comanda que falta en una lectura y vuelve en la siguiente no suena ni se resalta otra vez
+ × src/admin/pedidos/suena-una-vez.test.tsx > la app del personal > una llamada que falta en una lectura y vuelve en la siguiente, tampoco
+ × src/admin/pedidos/suena-una-vez.test.tsx > la app del personal > ni la que ya se atendió y un worker atrasado enseña otra vez como nueva
+ × src/admin/pedidos/suena-una-vez.test.tsx > la app del personal > ni la que ya estaba atendida al entrar
+ ✓ src/admin/pedidos/suena-una-vez.test.tsx > la app del personal > la que llega cuando otra persona ya la atendió no suena, como hoy
+ ✓ src/admin/pedidos/suena-una-vez.test.tsx > la app del personal > otra comanda de la misma mesa y otra llamada de la misma mesa sí suenan
+ ✓ src/admin/pedidos/suena-una-vez.test.tsx > la app del personal > la que llegó mientras no había red suena al volver, una vez
+ ✓ src/admin/pedidos/suena-una-vez.test.tsx > la app del personal > las que llegan con el servidor caído suenan en 25 s o menos desde que se compone, una vez
+ ✓ src/admin/pedidos/suena-una-vez.test.tsx > la app del personal > con treinta comandas sin atender, la siguiente suena en cuanto la avisa la línea
+ × src/admin/pedidos/suena-una-vez.test.tsx > la app del personal > lo que ya estaba al abrir la pantalla no suena, tampoco si desaparece y vuelve
+ ✓ src/admin/pedidos/suena-una-vez.test.tsx > la app del personal > una mesa sin movimiento sigue sonando a su hora, y aparte de las comandas
+ × src/admin/pedidos/suena-una-vez.test.tsx > el panel del dueño > una comanda que falta en una lectura y vuelve en la siguiente no suena ni se resalta otra vez
+ × src/admin/pedidos/suena-una-vez.test.tsx > el panel del dueño > una llamada que falta en una lectura y vuelve en la siguiente, tampoco
+ × src/admin/pedidos/suena-una-vez.test.tsx > el panel del dueño > ni la que ya se atendió y un worker atrasado enseña otra vez como nueva
+ × src/admin/pedidos/suena-una-vez.test.tsx > el panel del dueño > ni la que ya estaba atendida al entrar
+ ✓ src/admin/pedidos/suena-una-vez.test.tsx > el panel del dueño > la que llega cuando otra persona ya la atendió no suena, como hoy
+ ✓ src/admin/pedidos/suena-una-vez.test.tsx > el panel del dueño > otra comanda de la misma mesa y otra llamada de la misma mesa sí suenan
+ ✓ src/admin/pedidos/suena-una-vez.test.tsx > el panel del dueño > la que llegó mientras no había red suena al volver, una vez
+ ✓ src/admin/pedidos/suena-una-vez.test.tsx > el panel del dueño > las que llegan con el servidor caído suenan en 25 s o menos desde que se compone, una vez
+ ✓ src/admin/pedidos/suena-una-vez.test.tsx > el panel del dueño > con treinta comandas sin atender, la siguiente suena en cuanto la avisa la línea
+ × src/admin/pedidos/suena-una-vez.test.tsx > el panel del dueño > lo que ya estaba al abrir la pantalla no suena, tampoco si desaparece y vuelve
+ ✓ src/admin/pedidos/suena-una-vez.test.tsx > el panel del dueño > una mesa sin movimiento sigue sonando a su hora, y aparte de las comandas
+ × src/admin/pedidos/suena-una-vez.test.tsx > la app del personal: el aviso de fallo > tras una acción que no salió, si la relectura falla el aviso se va solo en segundos
+ × src/admin/pedidos/suena-una-vez.test.tsx > el panel del dueño: el aviso de fallo > tras una acción que no salió, si la relectura falla el aviso se va solo en segundos
+ ✓ src/admin/pedidos/suena-una-vez.test.tsx > cuándo se olvida lo que ya sonó > al cambiar de persona: la que la anterior ya tenía al entrar suena, si le llega a la siguiente con su pantalla abierta
+ ✓ src/admin/pedidos/suena-una-vez.test.tsx > cuándo se olvida lo que ya sonó > al cambiar de persona: lo que ya está cuando entra la siguiente no suena, como hoy
+ ✓ src/admin/pedidos/suena-una-vez.test.tsx > cuándo se olvida lo que ya sonó > al cambiar de restaurante: el panel empieza de cero con el siguiente
+ × src/admin/pedidos/suena-una-vez.test.tsx > el tope de lo que se recuerda > pasado el tope se olvida la que hace más que no se ve, y sólo ésa
+ ✓ src/admin/pedidos/suena-una-vez.test.tsx > el tope de lo que se recuerda > lo que está en pantalla no se olvida nunca, aunque sea más que el tope
+ ✓ src/compartido/eventos/aviso-de-fallo.test.tsx > con la línea otra vez sana, el aviso de fallo se quita en menos de 30 s y no se lee de más
+ × src/compartido/eventos/aviso-de-fallo.test.tsx > la lectura de una acción propia falla con la línea sana: se reintenta a los 3 s y el aviso se va con la que contesta
+ × src/compartido/eventos/aviso-de-fallo.test.tsx > si a esa lectura le piden esperar, no se vuelve a preguntar antes, ni por otro toque ni por un latido
+ ✓ src/compartido/eventos/aviso-de-fallo.test.tsx > si la lectura que falló era también la del canal, cuenta una vez: el reintento sale a los 3 s y no a los 6
+ ✓ src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la lectura que falló mientras la línea no era de fiar > el primer latido deja de preguntar y lee, aunque traiga la misma versión: si no, nadie más volvería a leer
+ ✓ src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la lectura que falló mientras la línea no era de fiar > mientras se sigue preguntando, un mensaje de la línea no pide otra lectura: el fallo lo reintenta el sondeo
+ ✓ src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > una línea nueva que sólo saluda y calla no hereda que la de antes había hablado: suma otro fallo
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con la línea sana se reintenta a los 3 s, sin algo más viejo que lo que se ve, y ahí se acaba
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > si el reintento también falla, espera cada vez más, hasta 60 s
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > respeta el `Retry-After`, y ningún latido se lo salta
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > también se reintenta si el reintento de otro fallo ya no hizo falta
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > si la pantalla ya va por delante de lo que anunció su línea, pide lo que se ve y no lo anunciado
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > sin `Retry-After`, la repetición que estaba por salir sale a su hora
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con un reintento ya pendiente no lo adelanta, no lo atrasa ni pone otro
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con un reintento ya pendiente, un `Retry-After` lo aplaza y no pierde la versión que esperaba
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > aplazado por un `Retry-After`, sigue diciendo qué versión se ve
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > aplazarlo no reinicia ni infla el retroceso de los siguientes
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > un `Retry-After` corto no acorta otro más largo que ya corría, tampoco para un latido con otra versión
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con 1 fallos antes, un `Retry-After` más largo que lo que falta mueve el reintento justo hasta ahí
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con 4 fallos antes, un `Retry-After` más largo que lo que falta mueve el reintento justo hasta ahí
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con 6 fallos antes, un `Retry-After` más largo que lo que falta mueve el reintento justo hasta ahí
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > preguntando y con 0 fallos antes, igual
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > preguntando y con 4 fallos antes, igual
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > un reintento que sale después de lo pedido no se mueve, pero un latido con otra versión espera lo pedido
+ ✓ src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > la primera que contesta olvida lo pedido: un latido con otra versión ya no espera
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > un fallo que no pide esperar no olvida lo que pidió el anterior
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > preguntando, si la línea vuelve antes del sondeo y con la misma versión, se lee
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > y si la que vuelve tras un silencio habla antes del sondeo, se lee en el acto
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > y si la que vuelve tras un silencio habla antes del sondeo, se lee cuando el servidor pidió
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > tras varios fallos, la línea que habla otra vez espera lo que falta de lo que pidió el servidor, no otra vez el retroceso
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > tras varios fallos, la línea que habla otra vez espera un minuto como mucho, si el reloj retrocedió
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > la repetición que estaba por salir tampoco se salta el `Retry-After`, y lo que esperaba llega
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > tampoco si el `Retry-After` llega en una lectura del canal
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > ni la de respaldo de una línea cuyo latido no trae versión
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > preguntando, el sondeo sigue a su hora; con `Retry-After`, espera lo que pidió
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con la cuenta pagada, que no pregunta, se reintenta hasta que una contesta
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con la página oculta no deja nada programado: al volver se lee de todos modos
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con una lectura del canal en vuelo manda ésa: si contesta, no hay nada que reintentar
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con el canal detenido no hace nada
+ ✓ src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > con las lecturas fallando, lee aunque el retroceso pida más; la que contesta espera la última
+ ✓ src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > tras una caída con seis comandas en 24 s, sane cuando sane el servidor, se lee en 25 s o menos
+ ✓ src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > tras una caída con una sola comanda y una caída larga, sane cuando sane el servidor, se lee en 25 s o menos
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > no se salta el `Retry-After`
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > ni sale en cuanto falla la lectura que volaba cuando llegó; si ésa contesta, sí se lee la que dijo
+ × src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > el que devuelve la confianza a la línea tampoco, si el servidor pidió esperar y además hay otra versión
+ ✓ src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > un `cambio` que llega solo con una lectura en curso sí sale en cuanto ésa falla
+ ✓ src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > un `cambio` que llega después de un latido con una lectura en curso sí sale en cuanto ésa falla
+ ✓ src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > un `cambio` que llega justo antes de un latido con una lectura en curso sí sale en cuanto ésa falla
+ ✓ src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > volver la red con una lectura en curso que falla lee en el acto
+ ✓ src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > un latido que llega con el reintento en curso se lee en cuanto ése contesta
+ ✓ src/compartido/eventos/canal.test.ts > una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > un `cambio` sí se lee en el acto: trae algo nuevo
+ × src/compartido/eventos/dos-workers.test.tsx > la comanda que se ve, desaparece y vuelve > vuelve la red con la línea abierta en el worker atrasado: suena una vez, y la siguiente también
+ × src/compartido/eventos/dos-workers.test.tsx > la comanda que se ve, desaparece y vuelve > una acción propia con la línea abierta en el worker atrasado: suena una vez, y la siguiente también
+
+Por qué:
+   la app del personal > una comanda que falta en una lectura y vuelve en la siguiente no suena ni se resalta otra vez
+     AssertionError: expected [ 1, 2, true ] to deeply equal [ 1, 1, false ]
+   la app del personal > una llamada que falta en una lectura y vuelve en la siguiente, tampoco
+     AssertionError: expected <section …(2)>…(3)</section> to be null
+   la app del personal > ni la que ya se atendió y un worker atrasado enseña otra vez como nueva
+     AssertionError: expected "vi.fn()" to be called 1 times, but got 2 times
+   la app del personal > ni la que ya estaba atendida al entrar
+     AssertionError: expected [ 1, 1 ] to deeply equal [ 1, +0 ]
+   la app del personal > lo que ya estaba al abrir la pantalla no suena, tampoco si desaparece y vuelve
+     AssertionError: expected [ 1, 1, true ] to deeply equal [ 1, +0, false ]
+   el panel del dueño > una comanda que falta en una lectura y vuelve en la siguiente no suena ni se resalta otra vez
+     AssertionError: expected [ 1, 2, true ] to deeply equal [ 1, 1, false ]
+   el panel del dueño > una llamada que falta en una lectura y vuelve en la siguiente, tampoco
+     AssertionError: expected <section …(2)>…(3)</section> to be null
+   el panel del dueño > ni la que ya se atendió y un worker atrasado enseña otra vez como nueva
+     AssertionError: expected "vi.fn()" to be called 1 times, but got 2 times
+   el panel del dueño > ni la que ya estaba atendida al entrar
+     AssertionError: expected [ 1, 1 ] to deeply equal [ 1, +0 ]
+   el panel del dueño > lo que ya estaba al abrir la pantalla no suena, tampoco si desaparece y vuelve
+     AssertionError: expected [ 1, 1, true ] to deeply equal [ 1, +0, false ]
+   la app del personal: el aviso de fallo > tras una acción que no salió, si la relectura falla el aviso se va solo en segundos
+     Error: [2mexpect([22m[31melement[39m[2m).not.toBeInTheDocument()[22m
+   el panel del dueño: el aviso de fallo > tras una acción que no salió, si la relectura falla el aviso se va solo en segundos
+     Error: [2mexpect([22m[31melement[39m[2m).not.toBeInTheDocument()[22m
+   el tope de lo que se recuerda > pasado el tope se olvida la que hace más que no se ve, y sólo ésa
+     AssertionError: expected 3 to be 2 // Object.is equality
+   la lectura de una acción propia falla con la línea sana: se reintenta a los 3 s y el aviso se va con la que contesta
+     AssertionError: expected [ 'servidor', +0 ] to deeply equal [ null, 1 ]
+   si a esa lectura le piden esperar, no se vuelve a preguntar antes, ni por otro toque ni por un latido
+     AssertionError: expected [ 'servidor', +0 ] to deeply equal [ null, 1 ]
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con la línea sana se reintenta a los 3 s, sin algo más viejo que lo que se ve, y ahí se acaba
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > si el reintento también falla, espera cada vez más, hasta 60 s
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > respeta el `Retry-After`, y ningún latido se lo salta
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > también se reintenta si el reintento de otro fallo ya no hizo falta
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > si la pantalla ya va por delante de lo que anunció su línea, pide lo que se ve y no lo anunciado
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > sin `Retry-After`, la repetición que estaba por salir sale a su hora
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con un reintento ya pendiente no lo adelanta, no lo atrasa ni pone otro
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con un reintento ya pendiente, un `Retry-After` lo aplaza y no pierde la versión que esperaba
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > aplazado por un `Retry-After`, sigue diciendo qué versión se ve
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > aplazarlo no reinicia ni infla el retroceso de los siguientes
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > un `Retry-After` corto no acorta otro más largo que ya corría, tampoco para un latido con otra versión
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con 1 fallos antes, un `Retry-After` más largo que lo que falta mueve el reintento justo hasta ahí
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con 4 fallos antes, un `Retry-After` más largo que lo que falta mueve el reintento justo hasta ahí
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con 6 fallos antes, un `Retry-After` más largo que lo que falta mueve el reintento justo hasta ahí
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > preguntando y con 0 fallos antes, igual
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > preguntando y con 4 fallos antes, igual
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > un reintento que sale después de lo pedido no se mueve, pero un latido con otra versión espera lo pedido
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > un fallo que no pide esperar no olvida lo que pidió el anterior
+     AssertionError: expected [ 6 ] to deeply equal [ 55 ]
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > preguntando, si la línea vuelve antes del sondeo y con la misma versión, se lee
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > y si la que vuelve tras un silencio habla antes del sondeo, se lee en el acto
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > y si la que vuelve tras un silencio habla antes del sondeo, se lee cuando el servidor pidió
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > tras varios fallos, la línea que habla otra vez espera lo que falta de lo que pidió el servidor, no otra vez el retroceso
+     AssertionError: expected [ 48 ] to deeply equal [ 5 ]
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > tras varios fallos, la línea que habla otra vez espera un minuto como mucho, si el reloj retrocedió
+     AssertionError: expected [ 48 ] to deeply equal [ 60 ]
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > la repetición que estaba por salir tampoco se salta el `Retry-After`, y lo que esperaba llega
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > tampoco si el `Retry-After` llega en una lectura del canal
+     AssertionError: expected [ +0 ] to deeply equal [ 20 ]
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > ni la de respaldo de una línea cuyo latido no trae versión
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > preguntando, el sondeo sigue a su hora; con `Retry-After`, espera lo que pidió
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con la cuenta pagada, que no pregunta, se reintenta hasta que una contesta
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con la página oculta no deja nada programado: al volver se lee de todos modos
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con una lectura del canal en vuelo manda ésa: si contesta, no hay nada que reintentar
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > la que hizo la pantalla por su cuenta (`fallida`) > con el canal detenido no hace nada
+     TypeError: b.canal.fallida is not a function
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > no se salta el `Retry-After`
+     AssertionError: expected [ 25 ] to deeply equal [ 60 ]
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > ni sale en cuanto falla la lectura que volaba cuando llegó; si ésa contesta, sí se lee la que dijo
+     AssertionError: expected [ +0 ] to deeply equal [ 20 ]
+   una lectura que falló no se adelanta ni se olvida (T-4.95) > un latido con otra versión sólo espera lo que pidió el servidor > el que devuelve la confianza a la línea tampoco, si el servidor pidió esperar y además hay otra versión
+     AssertionError: expected [ null, '"v1"', '"v1"', '"v1"', …(25) ] to have a length of 28 but got 29
+   la comanda que se ve, desaparece y vuelve > vuelve la red con la línea abierta en el worker atrasado: suena una vez, y la siguiente también
+     AssertionError: expected [ …(11) ] to deeply equal []
+   la comanda que se ve, desaparece y vuelve > una acción propia con la línea abierta en el worker atrasado: suena una vez, y la siguiente también
+     AssertionError: expected [ …(11) ] to deeply equal []

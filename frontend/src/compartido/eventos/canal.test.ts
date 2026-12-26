@@ -29,6 +29,8 @@ function banco(op: OpcionesBanco = {}) {
   const lecturas: (string | null)[] = [];
   /** La versión que dijo esperar cada lectura (`X-Carta-Version`), en el mismo orden. */
   const esperadas: (string | null)[] = [];
+  /** A qué hora salió cada una. */
+  const salieronEn: number[] = [];
   /** Respuestas forzadas para las próximas lecturas (si no, la versión vigente); una promesa es una que tarda. */
   const forzadas: (Lectura | Promise<Lectura>)[] = [];
   let siempre: Lectura | null = null;
@@ -40,6 +42,7 @@ function banco(op: OpcionesBanco = {}) {
     leer: async (etag, _signal, esperada) => {
       lecturas.push(etag);
       esperadas.push(esperada);
+      salieronEn.push(Date.now());
       const f = forzadas.shift() ?? siempre;
       if (f) return f;
       return { tipo: 'ok', etag: op.etagDebil ? `W/${etagVigente()}` : etagVigente() };
@@ -53,6 +56,7 @@ function banco(op: OpcionesBanco = {}) {
     lineas,
     lecturas,
     esperadas,
+    salieronEn,
     fines,
     forzadas,
     forzar: (...r: (Lectura | Promise<Lectura>)[]) => forzadas.push(...r),
@@ -1282,7 +1286,7 @@ describe('la línea que se queda callada (T-4.89)', () => {
   it('un mensaje que este código no entiende también dice que la línea vive', async () => {
     const { f } = await aMano();
     await avanzar(39_000);
-    f.emitir({ evento: 'cambio', version: 7 } as unknown as MensajeLinea);
+    f.emitirCrudo('cambio', '{"evento":"cambio","version":7}');
     await avanzar(39_000);
     expect(f.cerrada).toBe(false);
   });
@@ -1442,7 +1446,7 @@ describe('la línea que se queda callada (T-4.89)', () => {
       f.conectar();
       f.emitir(HOLA);
       await avanzar(1000);
-      f.emitir({ evento: 'cambio', version: 7 } as unknown as MensajeLinea);
+      f.emitirCrudo('cambio', '{"evento":"cambio","version":7}');
       await avanzar(40_100);
     }
     expect(b.canal.modo).toBe('degradado');
@@ -1508,8 +1512,29 @@ describe('la línea que se queda callada (T-4.89)', () => {
       while (b.canal.modo === 'degradado') await avanzar(100);
       await avanzar(10);
       expect(b.lecturas).toHaveLength(n + 1);
+      expect(b.esperadas.at(-1)).toBe('"v1"'); // y dice cuál espera: la contesta cualquier worker
       await avanzar(5 * MIN);
       expect(b.lecturas).toHaveLength(n + 1); // y ya está al día
+    });
+
+    // @ac AC-40.5
+    it('mientras se sigue preguntando, un mensaje de la línea no pide otra lectura: el fallo lo reintenta el sondeo', async () => {
+      const b = montar({ modo: 'no_existe', latidoConVersion: true, azar: 0, intervalo: 5000 });
+      while (b.canal.modo !== 'degradado') await avanzar(100);
+      b.lineas.cambiarModo('colgada');
+      const intentos = b.lineas.fuentes.length;
+      while (b.lineas.fuentes.length === intentos) await avanzar(100);
+      b.forzar(FALLO);
+      const n = b.lecturas.length;
+      while (b.lecturas.length === n) await avanzar(100);
+      const linea = b.lineas.fuentes.at(-1)!;
+      linea.conectar();
+      linea.emitir({ evento: 'latido', etag: b.etagVigente() }); // todavía sin su `hola`: no apaga el sondeo
+      await avanzar(5500);
+      expect([linea.cerrada, b.canal.modo]).toEqual([false, 'degradado']);
+      expect(b.lecturas).toHaveLength(n + 1);
+      await avanzar(1000); // a los 6 s, el sondeo
+      expect(b.lecturas).toHaveLength(n + 2);
     });
 
     // @ac AC-40.13
@@ -1637,6 +1662,24 @@ describe('la línea que se queda callada (T-4.89)', () => {
       await avanzar(10);
     }
     expect(b.canal.modo).toBe('degradado');
+  });
+
+  // @ac AC-40.13
+  // @ac AC-40.5
+  it('una línea nueva que sólo saluda y calla no hereda que la de antes había hablado: suma otro fallo', async () => {
+    const b = montar({ azar: 0 });
+    await avanzar(10);
+    b.escribir(); // ésta sí habló
+    await avanzar(10);
+    b.lineas.cambiarModo('muda');
+    b.lineas.cortar('rechazar'); // y se cortó enseguida: el primer fallo
+    await avanzar(1100);
+    expect(b.lineas.fuentes).toHaveLength(2);
+    b.lineas.cambiarModo('no_existe');
+    await avanzar(40_000); // la segunda saludó y calló: el segundo
+    await avanzar(5000); // y la tercera ni conecta
+    expect(b.canal.modo).toBe('degradado');
+    expect(b.lineas.fuentes).toHaveLength(3);
   });
 
   // @ac AC-40.13
@@ -1791,6 +1834,537 @@ describe('la línea que se queda callada (T-4.89)', () => {
       ocultar(false);
       await avanzar(1100);
       expect(b.canal.modo).toBe('linea');
+    });
+  });
+});
+
+describe('una lectura que falló no se adelanta ni se olvida (T-4.95)', () => {
+  const FALLO: Lectura = { tipo: 'fallo', reintentarEnS: null };
+  /** Anota a qué hora sale cada lectura desde ahora, en segundos desde la primera, durante `ms`. */
+  async function horas(b: ReturnType<typeof montar>, ms: number) {
+    const salieron: number[] = [];
+    let vistas = b.lecturas.length;
+    const inicio = Date.now();
+    for (let t = 0; t < ms; t += 100) {
+      await avanzar(100);
+      for (; vistas < b.lecturas.length; vistas++) salieron.push(Date.now() - inicio);
+    }
+    return salieron.map((x) => Math.round(x / 1000));
+  }
+
+  describe('la que hizo la pantalla por su cuenta (`fallida`)', () => {
+    // @ac AC-40.5
+    it('con la línea sana se reintenta a los 3 s, sin algo más viejo que lo que se ve, y ahí se acaba', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.canal.fallida(null);
+      expect(await horas(b, 5 * MIN)).toEqual([3]);
+      expect(b.esperadas.at(-1)).toBe('"v1"');
+    });
+
+    // @ac AC-40.5
+    it('si el reintento también falla, espera cada vez más, hasta 60 s', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.fallarSiempre(FALLO);
+      b.canal.fallida(null);
+      expect(await horas(b, 220_000)).toEqual([3, 9, 21, 45, 93, 153, 213]);
+      b.fallarSiempre(null);
+      expect(await horas(b, 10 * MIN)).toHaveLength(1);
+    });
+
+    // @ac AC-40.5
+    it('respeta el `Retry-After`, y ningún latido se lo salta', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.canal.fallida(40);
+      b.subirVersionSinAviso(); // el latido de los 25 s trae algo que no se ha visto, y aun así espera
+      expect(await horas(b, 5 * MIN)).toEqual([40]);
+      expect(b.esperadas.at(-1)).toBe('"v2"');
+    });
+
+    // @ac AC-40.5
+    it('también se reintenta si el reintento de otro fallo ya no hizo falta', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.canal.fallida(60);
+      await avanzar(1000);
+      b.escribir(); // el `cambio` se lee bien y quita ese reintento
+      await avanzar(10);
+      b.canal.fallida(null);
+      expect(await horas(b, 5 * MIN)).toEqual([3]);
+    });
+
+    // @ac AC-40.2
+    // @ac AC-40.5
+    it('si la pantalla ya va por delante de lo que anunció su línea, pide lo que se ve y no lo anunciado', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.forzar({ tipo: 'ok', etag: '"v9"' }, { tipo: 'ok', etag: '"v9"' });
+      b.canal.pintada('"v9"'); // una acción propia, contestada por el worker que va al día
+      await avanzar(1000);
+      b.canal.fallida(null);
+      await avanzar(3100);
+      expect(b.esperadas.at(-1)).toBe('"v9"');
+    });
+
+    // @ac AC-40.2
+    // @ac AC-40.5
+    it('sin `Retry-After`, la repetición que estaba por salir sale a su hora', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.forzar({ tipo: 'ok', etag: '"v1"' }); // el worker atrasado: queda una repetición a los 300 ms
+      b.escribir();
+      await avanzar(100);
+      b.canal.fallida(null);
+      const n = b.lecturas.length;
+      await avanzar(400);
+      expect(b.lecturas).toHaveLength(n + 1);
+      expect(b.esperadas.at(-1)).toBe('"v2"');
+    });
+
+    // @ac AC-40.5
+    it('con un reintento ya pendiente no lo adelanta, no lo atrasa ni pone otro', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.fallarSiempre(FALLO);
+      b.canal.fallida(null);
+      await avanzar(1000);
+      for (let i = 0; i < 5; i++) b.canal.fallida(null); // cinco toques más mientras el servidor no responde
+      expect(await horas(b, 20_000)).toEqual([2, 8, 20]);
+    });
+
+    // @ac AC-40.5
+    it('con un reintento ya pendiente, un `Retry-After` lo aplaza y no pierde la versión que esperaba', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.forzar(FALLO);
+      b.escribir(); // el aviso de la versión 2: su lectura falla y queda por reintentar
+      await avanzar(1000);
+      b.canal.fallida(20);
+      expect(await horas(b, 5 * MIN)).toEqual([20]);
+      expect(b.esperadas.at(-1)).toBe('"v2"');
+    });
+
+    // @ac AC-40.2
+    // @ac AC-40.5
+    it('aplazado por un `Retry-After`, sigue diciendo qué versión se ve', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.canal.fallida(null);
+      await avanzar(1000);
+      b.canal.fallida(20);
+      expect(await horas(b, 5 * MIN)).toEqual([20]);
+      expect(b.esperadas.at(-1)).toBe('"v1"');
+    });
+
+    // @ac AC-40.5
+    it('aplazarlo no reinicia ni infla el retroceso de los siguientes', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.fallarSiempre(FALLO);
+      b.canal.fallida(null);
+      await avanzar(22_000); // salieron a los 3, 9 y 21 s; el siguiente, 24 s después
+      b.canal.fallida(50);
+      expect(await horas(b, 100_000)).toEqual([50, 98]); // y el otro, 48 s después
+    });
+
+    // @ac AC-40.5
+    it('un `Retry-After` corto no acorta otro más largo que ya corría, tampoco para un latido con otra versión', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.canal.fallida(50);
+      await avanzar(1000);
+      b.canal.fallida(5);
+      b.subirVersionSinAviso();
+      expect(await horas(b, 5 * MIN)).toEqual([49]);
+      expect(b.esperadas.at(-1)).toBe('"v2"');
+    });
+
+    // @ac AC-40.5
+    it.each([1, 4, 6])('con %i fallos antes, un `Retry-After` más largo que lo que falta mueve el reintento justo hasta ahí', async (fallos) => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.fallarSiempre(FALLO);
+      b.canal.fallida(null); // con la misma versión: sólo cuenta el retroceso
+      while (b.lecturas.length < fallos) await avanzar(100);
+      const espera = Math.min(3 * 2 ** (fallos - 1), 60) * 1000;
+      b.fallarSiempre(null);
+      await avanzar(espera - 2000); // faltan 2 s
+      b.canal.fallida(20);
+      expect(await horas(b, 5 * MIN)).toEqual([20]);
+    });
+
+    // @ac AC-40.5
+    it.each([0, 4])('preguntando y con %i fallos antes, igual', async (fallos) => {
+      const b = montar({ modo: 'no_existe', azar: 0, intervalo: 5000 });
+      while (b.canal.modo !== 'degradado') await avanzar(100);
+      if (fallos > 0) b.fallarSiempre(FALLO);
+      const n = b.lecturas.length;
+      while (b.lecturas.length < n + Math.max(fallos, 1)) await avanzar(100);
+      b.fallarSiempre(null);
+      await avanzar((fallos > 0 ? 3 * 2 ** fallos : 5) * 1000 - 2000); // faltan 2 s
+      b.canal.fallida(20);
+      expect((await horas(b, 60_000))[0]).toBe(20);
+    });
+
+    // @ac AC-40.5
+    it('un reintento que sale después de lo pedido no se mueve, pero un latido con otra versión espera lo pedido', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.fallarSiempre(FALLO);
+      b.canal.fallida(null);
+      while (b.lecturas.length < 6) await avanzar(100); // el siguiente, a los 60 s
+      b.fallarSiempre(null);
+      b.canal.fallida(40);
+      b.subirVersionSinAviso();
+      const [primera, ...otras] = await horas(b, 5 * MIN);
+      expect(primera).toBeGreaterThanOrEqual(40); // el primer latido después de los 40 s
+      expect(primera).toBeLessThan(60);
+      expect(otras).toEqual([]);
+    });
+
+    // @ac AC-40.5
+    // @ac AC-40.2
+    it('la primera que contesta olvida lo pedido: un latido con otra versión ya no espera', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.forzar({ tipo: 'fallo', reintentarEnS: 60 });
+      b.escribir();
+      await avanzar(5000);
+      b.escribir(); // un `cambio` lee en el acto, y contesta
+      await avanzar(10);
+      b.subirVersionSinAviso();
+      expect(await horas(b, 60_000)).toEqual([25]);
+      expect(b.esperadas.at(-1)).toBe('"v4"');
+    });
+
+    // @ac AC-40.5
+    it('un fallo que no pide esperar no olvida lo que pidió el anterior', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.forzar({ tipo: 'fallo', reintentarEnS: 60 }, FALLO);
+      b.escribir();
+      await avanzar(5000);
+      b.escribir(); // un `cambio` lee en el acto, y falla sin decir cuánto
+      expect(b.lecturas).toHaveLength(3);
+      expect(await horas(b, 5 * MIN)).toEqual([55]);
+    });
+
+    /** Preguntando cada 7 s (con 5, el sondeo cae a la vez que el reintento de la línea y lee él). */
+    async function preguntando(modo: 'no_existe' | 'muda') {
+      const b = montar({ modo, latidoConVersion: true, azar: 0, intervalo: 7000 });
+      while (b.canal.modo !== 'degradado') await avanzar(100);
+      b.lineas.cambiarModo('normal');
+      return b;
+    }
+
+    // @ac AC-40.5
+    it('preguntando, si la línea vuelve antes del sondeo y con la misma versión, se lee', async () => {
+      const b = await preguntando('no_existe');
+      await avanzar(58_000); // la línea se vuelve a intentar a los 60 s, y el sondeo salió a los 56
+      const n = b.lecturas.length;
+      b.canal.fallida(null);
+      await avanzar(3000);
+      expect(b.canal.modo).toBe('linea');
+      expect(b.lecturas).toHaveLength(n + 1);
+      expect(await horas(b, 10 * MIN)).toEqual([]);
+    });
+
+    // @ac AC-40.5
+    // @ac AC-40.13
+    it.each([['en el acto', null], ['cuando el servidor pidió', 20]] as const)('y si la que vuelve tras un silencio habla antes del sondeo, se lee %s', async (_caso, pide) => {
+      const b = await preguntando('muda');
+      while (b.lineas.abiertas().length === 0) await avanzar(100);
+      const latido = Date.now() + 25_000;
+      let n = b.lecturas.length;
+      while (latido - Date.now() > 6500 || b.lecturas.length === n) {
+        n = b.lecturas.length;
+        await avanzar(100);
+        if (latido - Date.now() < 200) throw new Error('No hubo un sondeo justo antes del latido.');
+      }
+      n = b.lecturas.length;
+      const desde = Date.now();
+      b.canal.fallida(pide);
+      while (b.canal.modo === 'degradado') await avanzar(100);
+      if (pide === null) await avanzar(100);
+      else {
+        expect(b.lecturas).toHaveLength(n);
+        await avanzar(desde + pide * 1000 + 200 - Date.now());
+      }
+      expect(b.lecturas).toHaveLength(n + 1);
+      expect(await horas(b, 10 * MIN)).toEqual([]);
+    });
+
+    // @ac AC-40.5
+    // @ac AC-40.13
+    it.each([
+      ['lo que falta de lo que pidió el servidor, no otra vez el retroceso', 0, 5],
+      ['un minuto como mucho, si el reloj retrocedió', 60 * MIN, 60],
+    ])('tras varios fallos, la línea que habla otra vez espera %s', async (_caso, retrocede, espera) => {
+      const b = await preguntando('muda');
+      b.fallarSiempre(FALLO);
+      while (b.lineas.abiertas().length > 0) await avanzar(100);
+      const n = b.lecturas.length;
+      while (b.lecturas.length < n + 3) await avanzar(100);
+      b.fallarSiempre({ tipo: 'fallo', reintentarEnS: 30 });
+      while (b.lineas.abiertas().length === 0) await avanzar(100);
+      const saludo = Date.now(); // con el `hola` se leyó, y el servidor pide 30 s
+      b.fallarSiempre(null);
+      vi.setSystemTime(Date.now() - retrocede);
+      while (b.canal.modo === 'degradado') await avanzar(100); // el latido, a los 25
+      expect(Math.round((Date.now() + retrocede - saludo) / 1000)).toBe(25);
+      expect(await horas(b, 10 * MIN)).toEqual([espera]);
+    });
+
+    // @ac AC-40.5
+    it('la repetición que estaba por salir tampoco se salta el `Retry-After`, y lo que esperaba llega', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.forzar({ tipo: 'ok', etag: '"v1"' }); // el worker atrasado: queda una repetición a los 300 ms
+      b.escribir();
+      await avanzar(100);
+      b.canal.fallida(20);
+      // Una sola: si no hubiera quedado al día, el latido de los 25 s pediría otra.
+      expect(await horas(b, 5 * MIN)).toEqual([20]);
+    });
+
+    // @ac AC-40.5
+    it('tampoco si el `Retry-After` llega en una lectura del canal', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(2000);
+      b.forzar({ tipo: 'ok', etag: '"v1"' }, { tipo: 'fallo', reintentarEnS: 20 });
+      b.escribir(); // el worker atrasado: queda una repetición a los 300 ms
+      await avanzar(100);
+      window.dispatchEvent(new Event('online')); // y la de volver la red choca con el límite
+      await avanzar(10);
+      expect(await horas(b, 5 * MIN)).toEqual([20]);
+    });
+
+    // @ac AC-40.5
+    // @ac AC-40.7
+    it('ni la de respaldo de una línea cuyo latido no trae versión', async () => {
+      const b = montar({ latidoConVersion: false, azar: 0 });
+      await avanzar(50_000); // la de respaldo sale a los 60 s de la última
+      b.canal.fallida(40);
+      expect(await horas(b, 60_000)).toEqual([40]);
+    });
+
+    // @ac AC-40.5
+    it('preguntando, el sondeo sigue a su hora; con `Retry-After`, espera lo que pidió', async () => {
+      const b = montar({ modo: 'no_existe', azar: 0, intervalo: 5000 });
+      while (b.canal.modo !== 'degradado') await avanzar(100);
+      const n = b.lecturas.length;
+      while (b.lecturas.length === n) await avanzar(100);
+      b.canal.fallida(null);
+      expect(await horas(b, 12_000)).toEqual([5, 10]);
+      b.canal.fallida(30);
+      expect((await horas(b, 40_000))[0]).toBe(30);
+    });
+
+    // @ac AC-40.5
+    it('con la cuenta pagada, que no pregunta, se reintenta hasta que una contesta', async () => {
+      const b = montar({ modo: 'no_existe', azar: 0, intervalo: null });
+      while (b.canal.modo !== 'degradado') await avanzar(100);
+      b.canal.fallida(null);
+      const n = b.lecturas.length;
+      await avanzar(60 * MIN);
+      expect(b.lecturas).toHaveLength(n + 1);
+    });
+
+    // @ac AC-40.6
+    it('con la página oculta no deja nada programado: al volver se lee de todos modos', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      ocultar(true);
+      b.canal.fallida(null);
+      expect(vi.getTimerCount()).toBe(0);
+      ocultar(false);
+      await avanzar(10);
+      expect(b.lecturas).toHaveLength(2);
+      expect(await horas(b, 5 * MIN)).toEqual([]);
+    });
+
+    // @ac AC-40.5
+    it('con una lectura del canal en vuelo manda ésa: si contesta, no hay nada que reintentar', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      const contestar = b.retener();
+      b.escribir();
+      await avanzar(10);
+      b.canal.fallida(null);
+      contestar('"v2"');
+      expect(await horas(b, 5 * MIN)).toEqual([]);
+    });
+
+    it('con el canal detenido no hace nada', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.canal.detener();
+      b.canal.fallida(5);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
+  describe('un latido con otra versión sólo espera lo que pidió el servidor', () => {
+    // @ac AC-40.5
+    it('con las lecturas fallando, lee aunque el retroceso pida más; la que contesta espera la última', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.fallarSiempre(FALLO);
+      b.escribir();
+      expect(await horas(b, 130_000)).toEqual([3, 9, 21, 25, 50, 75, 100, 125]);
+      b.subirVersionSinAviso(); // lo de la versión 3 lo dirá un latido
+      b.fallarSiempre(null);
+      expect(await horas(b, 5 * MIN)).toEqual([20]);
+      expect(b.esperadas.at(-1)).toBe('"v3"');
+    });
+
+    // @ac AC-40.5
+    // @ac AC-13.2
+    it.each([
+      ['seis comandas en 24 s', 6, 90],
+      ['una sola comanda y una caída larga', 1, 200],
+    ])('tras una caída con %s, sane cuando sane el servidor, se lee en 25 s o menos', async (_caso, comandas, hasta) => {
+      let peor = 0;
+      for (let sana = 1; sana <= hasta; sana++) {
+        const b = montar({ latidoConVersion: true, azar: 0 });
+        await avanzar(10);
+        b.fallarSiempre(FALLO);
+        for (let i = 0; i < comandas; i++) {
+          b.escribir();
+          if (i < comandas - 1) await avanzar(24_000 / (comandas - 1));
+        }
+        await avanzar(sana * 1000);
+        b.fallarSiempre(null);
+        const desde = Date.now();
+        const n = b.salieronEn.length;
+        await avanzar(2 * MIN);
+        expect(b.salieronEn.length).toBeGreaterThan(n);
+        expect(b.esperadas[n]).toBe(b.etagVigente()); // y trae la última
+        peor = Math.max(peor, b.salieronEn[n]! - desde);
+        b.canal.detener();
+      }
+      expect(peor).toBeLessThanOrEqual(25_000);
+      expect(peor).toBeGreaterThan(20_000); // si no, el retroceso ya no espera nada
+    });
+
+    // @ac AC-40.5
+    it('no se salta el `Retry-After`', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.forzar({ tipo: 'fallo', reintentarEnS: 60 });
+      b.escribir();
+      expect(await horas(b, 5 * MIN)).toEqual([60]);
+      expect(b.esperadas.at(-1)).toBe('"v2"');
+    });
+
+    // @ac AC-40.5
+    it('ni sale en cuanto falla la lectura que volaba cuando llegó; si ésa contesta, sí se lee la que dijo', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      let fallar!: () => void;
+      b.forzar(new Promise((r) => (fallar = () => r({ tipo: 'fallo', reintentarEnS: 20 })))); // antes del siguiente latido
+      b.escribir();
+      await avanzar(10);
+      b.subirVersionSinAviso();
+      b.lineas.latir();
+      fallar();
+      expect(await horas(b, 100_000)).toEqual([20]);
+      expect(b.esperadas.at(-1)).toBe('"v3"');
+
+      const contestar = b.retener();
+      b.escribir();
+      await avanzar(10);
+      b.subirVersionSinAviso();
+      b.lineas.latir();
+      contestar('"v4"');
+      await avanzar(10);
+      expect(b.esperadas.slice(-2)).toEqual(['"v4"', '"v5"']);
+    });
+
+    // @ac AC-40.13
+    // @ac AC-40.5
+    it('el que devuelve la confianza a la línea tampoco, si el servidor pidió esperar y además hay otra versión', async () => {
+      const b = montar({ modo: 'muda', latidoConVersion: true, azar: 0 });
+      while (b.canal.modo !== 'degradado') await avanzar(100);
+      b.lineas.cambiarModo('normal');
+      while (b.lineas.abiertas().length === 0) await avanzar(100);
+      await avanzar(10_000);
+      b.forzar({ tipo: 'fallo', reintentarEnS: 60 });
+      const n = b.lecturas.length;
+      while (b.lecturas.length === n) await avanzar(100);
+      const dijo = Date.now();
+      b.subirVersionSinAviso();
+      while (b.canal.modo === 'degradado') await avanzar(100); // el latido, con la versión nueva
+      await avanzar(dijo + 59_800 - Date.now());
+      expect(b.lecturas).toHaveLength(n + 1);
+      await avanzar(400); // lo que faltaba, no otra vez los 60 s
+      expect(b.esperadas.slice(n + 1)).toEqual(['"v2"']);
+    });
+
+    // @ac AC-40.2
+    it.each([['solo', ''], ['después de un latido', 'antes'], ['justo antes de un latido', 'después']])('un `cambio` que llega %s con una lectura en curso sí sale en cuanto ésa falla', async (_caso, latido) => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      let fallar!: () => void;
+      b.forzar(new Promise((r) => (fallar = () => r(FALLO))));
+      b.escribir();
+      await avanzar(10);
+      if (latido === 'antes') b.lineas.latir();
+      b.escribir();
+      if (latido === 'después') b.lineas.latir();
+      const n = b.lecturas.length;
+      fallar();
+      await avanzar(10);
+      expect(b.lecturas).toHaveLength(n + 1);
+      expect(b.esperadas.at(-1)).toBe('"v3"');
+    });
+
+    // @ac AC-40.5
+    // @ac AC-40.6
+    it('volver la red con una lectura en curso que falla lee en el acto', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(2000);
+      let fallar!: () => void;
+      b.forzar(new Promise((r) => (fallar = () => r(FALLO))));
+      b.escribir();
+      await avanzar(10);
+      window.dispatchEvent(new Event('online'));
+      const n = b.lecturas.length;
+      fallar();
+      await avanzar(10);
+      expect(b.lecturas).toHaveLength(n + 1);
+    });
+
+    // @ac AC-40.2
+    it('un latido que llega con el reintento en curso se lee en cuanto ése contesta', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.forzar(FALLO);
+      b.escribir();
+      await avanzar(2000);
+      const contestar = b.retener();
+      await avanzar(1100);
+      b.subirVersionSinAviso();
+      b.lineas.latir();
+      contestar('"v2"');
+      await avanzar(10);
+      expect(b.esperadas.at(-1)).toBe('"v3"');
+    });
+
+    // @ac AC-40.2
+    it('un `cambio` sí se lee en el acto: trae algo nuevo', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0 });
+      await avanzar(10);
+      b.forzar(FALLO, FALLO, FALLO, FALLO);
+      b.escribir();
+      await avanzar(22_000); // el siguiente reintento sale 24 s después
+      const n = b.lecturas.length;
+      b.escribir();
+      await avanzar(10);
+      expect(b.lecturas).toHaveLength(n + 1);
+      expect(b.esperadas.at(-1)).toBe('"v3"');
     });
   });
 });
