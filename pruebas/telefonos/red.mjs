@@ -40,6 +40,7 @@ const PLAZO_DE_LA_APP_MS = 15_000;
 const MIRAR_MS = 30_000;
 /** En la parte 2, cuánto se espera el menú: da para que la app rinda un intento (15 s) y haga dos más. */
 const PERSONA_MS = 90_000;
+const PUERTO_DEL_ENSAYO = 9335;
 
 const CASOS = {
   'sin-cambio': { que: 'nada cambia (control: se ve que contesta)', cambiar: async () => {} },
@@ -172,8 +173,6 @@ async function ponerRed(red, { wifi = true, datos: conDatos = true } = {}) {
 
 // ── Lo que ve Chrome de su propia red (CDP) ───────────────────────────────────────────────────────────────────────
 
-const DE_RED = ['Network.requestWillBeSent', 'Network.responseReceived', 'Network.loadingFinished', 'Network.loadingFailed'];
-
 /** Una conexión que **se queda**: sin `Emulation`, sólo se escuchan sucesos. */
 async function cdpDe(direccion) {
   const ws = new WebSocket(direccion);
@@ -210,13 +209,6 @@ async function cdpDe(direccion) {
   };
 }
 
-async function cdpDelEnsayo(pagina) {
-  const sesion = await pagina.context().newCDPSession(pagina);
-  let oyente = () => {};
-  for (const m of DE_RED) sesion.on(m, (p) => oyente(m, p));
-  return { send: (m, p) => sesion.send(m, p), escuchar: (f) => (oyente = f), cerrar: () => sesion.detach() };
-}
-
 /** Las peticiones del menú y la sonda que ve un CDP: cuándo salieron y cómo acabaron, con la hora de la máquina. */
 function seguir(cdp, rutaMenu) {
   const lista = [];
@@ -239,7 +231,8 @@ function seguir(cdp, rutaMenu) {
       una.delWorker = Boolean(p.response.fromServiceWorker);
       una.copia = Object.keys(p.response.headers).some((h) => h.toLowerCase() === 'x-carta-copia');
     } else if (metodo === 'Network.loadingFinished') Object.assign(una, { fin: 'contestó', tFin: t });
-    else Object.assign(una, { fin: 'falló', tFin: t, error: p.errorText, cancelada: Boolean(p.canceled) });
+    // Sólo esto es un fallo: de cada petición Chrome manda además otros sucesos (`dataReceived`, `…ExtraInfo`).
+    else if (metodo === 'Network.loadingFailed') Object.assign(una, { fin: 'falló', tFin: t, error: p.errorText, cancelada: Boolean(p.canceled) });
   });
   return { lista, de: (que) => lista.find((u) => u.que === que) ?? null };
 }
@@ -312,10 +305,12 @@ async function abrirElTelefono() {
   // Los dos nombres van a la máquina por la red del emulador, no por `adb reverse`.
   const opciones = frente.opciones.map((o) => (ENSAYO ? o : o.replaceAll(`MAP ${HOST_CARTA} 127.0.0.1`, `MAP ${HOST_CARTA} 10.0.2.2`).replaceAll(`MAP ${HOST_PANEL} 127.0.0.1`, `MAP ${HOST_PANEL} 10.0.2.2`)));
   if (ENSAYO) {
-    telefono = await Ensayo.abrir({ opciones });
+    // Con un puerto de depuración, el ensayo escucha igual que con el teléfono.
+    telefono = await Ensayo.abrir({ opciones: [...opciones, `--remote-debugging-port=${PUERTO_DEL_ENSAYO}`] });
+    telefono.puertoCdp = PUERTO_DEL_ENSAYO;
     red = new RedEnsayo(telefono);
-    await telefono.abrir('about:blank');
-    cdp = await cdpDelEnsayo(telefono.pagina);
+    await telefono.abrir(`${origen}/health`);
+    cdp = await cdpDe((await telefono.paginas())[0].webSocketDebuggerUrl);
   } else {
     telefono = await Android.conectar();
     datos.equipo.chrome = await telefono.prepararChrome({ opciones });
@@ -394,7 +389,7 @@ async function conLaCopiaPuesta() {
 
 /** El depurador del worker, para ver **su** petición a la red. */
 async function cdpDelWorker() {
-  if (ENSAYO) return null;
+  if (EN_IPHONE) return null;
   const r = await fetch(`http://127.0.0.1:${telefono.puertoCdp}/json/list`, { signal: AbortSignal.timeout(10_000) });
   const uno = (await r.json()).find((t) => t.type === 'service_worker' && t.url.startsWith(origen));
   if (!uno) return null;
@@ -468,6 +463,10 @@ async function vuelta(nombre, forma) {
     await esperarA(async () => (enPagina ? pendientes().every((u) => !u || u.fin) : await sondaLista()), { plazo: Math.max(0, tRed + MIRAR_MS - Date.now()), paso: 300 });
     const sonda = enPagina ? comoAcabo(enPagina.de('sonda'), t0, tRed) : null;
     const enLaPagina = await mirarSiSePuede(() => window.__sonda);
+    // Dos testigos de la misma petición. Si no cuentan lo mismo, el que escucha está mal y la vuelta no vale.
+    if (sonda && enLaPagina && sonda.como !== (enLaPagina.fin ?? 'colgada')) throw new Error(`Chrome dice que la sonda ${sonda.como} y la página que ${enLaPagina.fin ?? 'colgada'}.`);
+    const sinError = (enPagina?.lista ?? []).concat(enWorker?.lista ?? []).find((u) => u.fin === 'falló' && u.error === undefined);
+    if (sinError) throw new Error(`Un fallo de ${sinError.que} sin error que lo explique.`);
     return {
       caso: nombre,
       forma,
