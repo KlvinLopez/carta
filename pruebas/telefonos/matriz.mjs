@@ -14,6 +14,7 @@ const LA_NOTA_ARREGLADA = 'agente/T-4.97-nota-para-la-cocina';
 export const TRABAJOS = {
   'ios-nota': { que: 'la nota', guion: 'nota' },
   'ios-nota-arreglada': { que: 'la nota, con el arreglo de T-4.97', guion: 'nota', rama: LA_NOTA_ARREGLADA },
+  'ios-nota-rota': { que: 'control: la nota, sin guardarla', guion: 'nota', roto: '1' },
   'ios-nota-18': { que: 'la nota, en iOS 18', guion: 'nota', maquina: 'macos-15', ios: '18', modelo: 'iPhone 16' },
   'ios-nota-intel': { que: 'la nota, en la Mac Intel', guion: 'nota', maquina: 'macos-26-intel' },
   'ios-mesero': { que: 'el teléfono del mesero', guion: 'mesero', ventana: '1' },
@@ -28,6 +29,7 @@ export const TRABAJOS = {
   'ios-personal': { que: 'el ícono del personal y «Usar este teléfono»', guion: 'iphone-personal' },
   'ios-avisos': { que: 'Carta Avisos y su ícono', guion: 'iphone-avisos' },
   'android-nota': { que: 'la nota', guion: 'nota' },
+  'android-nota-rota': { que: 'control: la nota, sin guardarla', guion: 'nota', roto: '1' },
   'android-mesero': { que: 'el teléfono del mesero', guion: 'mesero' },
   'android-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', roto: '1', pasos: 'comandas' },
   'android-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', pasos: 'quieta' },

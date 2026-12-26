@@ -7,12 +7,13 @@
  * las primeras son el control de que el guion sabe ver una nota que sí llega. Lo que cuenta es lo que ve el mesero
  * (`GET /op/comandas`) y lo que guardó la base, no lo que se ve en el teléfono.
  *
- * Sale con 1 si alguna nota no llegó.
+ * `ROTO=1` es el control: Carta manda el cambio de la nota vacío, así que ninguna llega. Sale con 1 si alguna nota no llegó.
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, PRODUCTO, SALIDA } from './entorno.mjs';
+import { distRoto } from './roto.mjs';
 import { abrirTelefono, EN_IPHONE, escanear, pasosDe, unirseConElQr } from './telefono.mjs';
 
 const vueltas = Number(process.env.VUELTAS ?? '5');
@@ -28,7 +29,7 @@ const anotarSucesos = () => {
   return [];
 };
 
-const { frente, servidor, apagar } = await levantar();
+const { frente, servidor, apagar } = await levantar({ dist: process.env.ROTO === '1' ? distRoto([[/\{notas:\w+\.trim\(\)\}/g, '{}']]) : undefined });
 let telefono;
 const resultados = [];
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);

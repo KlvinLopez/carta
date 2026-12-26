@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 import { PRODUCTO, SALIDA } from './entorno.mjs';
 
-/** `cambios`: rutas a las que se les añade «-rota», o pares `[de, a]`. */
+/** `cambios`: rutas a las que se les añade «-rota», o pares `[de, a]`; `de` puede ser una expresión con `g`. */
 export function distRoto(cambios) {
   const copia = join(SALIDA, 'dist-roto');
   cpSync(process.env.CARTA_DIST ?? join(PRODUCTO, 'frontend', 'dist'), copia, { recursive: true });
@@ -20,7 +20,7 @@ export function distRoto(cambios) {
       const archivo = join(carpeta, nombre);
       let texto = readFileSync(archivo, 'utf8');
       for (const [de, a] of pares)
-        if (texto.includes(de)) {
+        if (typeof de === 'string' ? texto.includes(de) : texto.search(de) !== -1) {
           vistos.add(de);
           texto = texto.replaceAll(de, a);
         }
