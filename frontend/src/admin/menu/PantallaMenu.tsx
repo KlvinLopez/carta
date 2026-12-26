@@ -272,6 +272,7 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
             if (editando.id) await menu.quitarFoto(editando.id);
           }}
           alCerrar={() => setEditando(null)}
+          alReleer={menu.reintentar}
         />
       )}
       {platilloABaja && (
