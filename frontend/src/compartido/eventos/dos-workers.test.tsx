@@ -46,7 +46,10 @@ interface Pantalla {
   miOrden?: () => number | null;
   /** Agrega un platillo a la orden propia: mientras dura, una lectura de la mesa puede no traerlo (`escrituras`). */
   pedir?: () => Promise<void>;
-  sonidos: () => number;
+  /** Cuántas veces sonó, si es una pantalla que suena: la del comensal no. */
+  sonidos?: () => number;
+  /** Las versiones cuya comanda llegó a resaltarse. */
+  resaltadas?: () => number[];
   desmontar: () => void;
 }
 
@@ -67,11 +70,17 @@ function piso(mundo: Mundo): Pantalla {
     abrirLinea: () => mundo.abrirLinea('/api/v1/op/eventos'),
   } as Partial<ServicioPiso> as ServicioPiso;
   const alerta = { sonar: () => void (sonidos += 1), soltar: () => {} };
-  const h = renderHook(() => usePiso({ servicio, alerta, alNoAutorizado: () => {}, alFin: () => {} }));
+  const resaltadas = new Set<string>();
+  const h = renderHook(() => {
+    const p = usePiso({ servicio, alerta, alNoAutorizado: () => {}, alFin: () => {} });
+    for (const id of p.resaltadas) resaltadas.add(id);
+    return p;
+  });
   return {
     seVe: () => [(h.result.current.mesas as unknown as { v: number } | null)?.v ?? null, h.result.current.comandas ? h.result.current.comandas.comandas.length + 1 : null],
     releer: () => h.result.current.recargar(),
     sonidos: () => sonidos,
+    resaltadas: () => [...resaltadas].filter((id) => id !== 'm').map((id) => Number(id.slice(1))),
     desmontar: h.unmount,
   };
 }
@@ -106,7 +115,6 @@ function mesa(mundo: Mundo): Pantalla {
       terminar();
     },
     releer: () => h.result.current.releer(),
-    sonidos: () => 0,
     desmontar: h.unmount,
   };
 }
@@ -164,33 +172,55 @@ async function corrida(semilla: number, atrasoMs: number, montar: (m: Mundo) => 
   const falta = () => p.seVe().some((v) => v !== mundo.version());
   const atorada = falta();
   await avanzar(27_000);
-  const r = { semilla, atrasoMs, atorada, trasElLatido: falta(), retrocesos, porAvisoViejo, sonidosDeMas: Math.max(0, p.sonidos() - (mundo.version() - 1)), ...mundo.cuentas() };
+  const comandas = mundo.version() - 1;
+  const r = {
+    semilla,
+    atrasoMs,
+    atorada,
+    trasElLatido: falta(),
+    retrocesos,
+    porAvisoViejo,
+    // Varias que llegan en una lectura son un solo toque: puede haber menos sonidos que comandas, nunca más.
+    sonidosDeMas: p.sonidos ? Math.max(0, p.sonidos() - comandas) : 0,
+    muda: p.sonidos !== undefined && comandas > 0 && p.sonidos() === 0,
+    calladas: p.resaltadas ? comandas - p.resaltadas().length : 0,
+    ...mundo.cuentas(),
+  };
   p.desmontar();
   suyo.mockRestore();
   return r;
 }
 
 describe('dos workers, uno atrasado, y todo lo que puede pasar a la vez', () => {
-  // @ac AC-40.2
-  // @ac AC-40.6
-  it.each([
-    ['el piso', 270, piso],
-    ['el piso', 700, piso],
-    ['la mesa', 270, mesa],
-    ['la mesa', 700, mesa],
-    ['la mesa de quien pide', 0, mesaQuePide],
-    ['la mesa de quien pide', 700, mesaQuePide],
-  ] as const)('%s, con %i ms de atraso: nada se queda viejo', async (nombre, atrasoMs, montar) => {
+  async function muchasCorridas(nombre: string, atrasoMs: number, montar: (m: Mundo) => Pantalla) {
     const todas: Awaited<ReturnType<typeof corrida>>[] = [];
     for (let s = 1; s <= CORRIDAS; s++) todas.push(await corrida(s, atrasoMs, montar));
     const suma = (f: (r: (typeof todas)[number]) => number) => todas.reduce((a, r) => a + f(r), 0);
     if (SALIDA) {
       const linea = { pantalla: nombre, atrasoMs, corridas: CORRIDAS, atoradas: suma((r) => +r.atorada), trasElLatido: suma((r) => +r.trasElLatido), retrocesos: suma((r) => r.retrocesos), porAvisoViejo: suma((r) => r.porAvisoViejo), sonidosDeMas: suma((r) => r.sonidosDeMas), peticiones: suma((r) => r.peticiones), deLaBase: suma((r) => r.deLaBase) };
       appendFileSync(SALIDA, `${JSON.stringify(linea)}\n`);
-      return;
+      return [];
     }
     expect(todas.filter((r) => r.atorada || r.trasElLatido).map((r) => r.semilla)).toEqual([]);
+    return todas;
+  }
+
+  // @ac AC-13.2
+  // @ac AC-40.2
+  // @ac AC-40.6
+  it.each([270, 700])('el piso, con %i ms de atraso: nada se queda viejo y cada comanda suena una vez', async (atrasoMs) => {
+    const todas = await muchasCorridas('el piso', atrasoMs, piso);
+    expect(todas.filter((r) => r.sonidosDeMas > 0 || r.calladas > 0 || r.muda).map((r) => r.semilla)).toEqual([]);
   }, 3_600_000);
+
+  // @ac AC-40.2
+  // @ac AC-40.6
+  it.each([
+    ['la mesa', 270, mesa],
+    ['la mesa', 700, mesa],
+    ['la mesa de quien pide', 0, mesaQuePide],
+    ['la mesa de quien pide', 700, mesaQuePide],
+  ] as const)('%s, con %i ms de atraso: nada se queda viejo', async (nombre, atrasoMs, montar) => void (await muchasCorridas(nombre, atrasoMs, montar)), 3_600_000);
 });
 
 describe('pedir y recargar, con las lecturas en el worker atrasado', () => {
@@ -220,42 +250,71 @@ describe('pedir y recargar, con las lecturas en el worker atrasado', () => {
 });
 
 /**
- * Lo que **queda** (no se exige, se cuenta para el informe): con la línea abierta en el atrasado, volver la red o una
- * acción propia trae la comanda del otro worker y suena; la repetición pide lo último que anunció la línea, que es lo de
- * antes, y la comanda desaparece y vuelve a sonar.
+ * Con la línea abierta en el atrasado, volver la red o una acción propia trae la comanda del otro worker; la repetición
+ * pide lo último que anunció la línea, que es lo de antes, y la comanda desaparece hasta que ese worker se entera. Que
+ * desaparezca **se mide, no se arregla aquí** (T-4.95, punto 4: AC-40.2 pide esa repetición); que suene otra vez, no pasa.
  */
-function contarLasQueVuelvenASonar() {
-  it.each([
-    ['online', 400],
-    ['online', 700],
-    ['una acción propia', 400],
-    ['una acción propia', 700],
-  ] as const)('%s, con %i ms de atraso', async (disparo, atrasoMs) => {
-    const cuenta = { vuelveASonar: 0, sinVerse: 0 };
-    for (let semilla = 1; semilla <= CORRIDAS; semilla++) {
-      const azar = conSemilla(semilla);
-      const suyo = vi.spyOn(Math, 'random').mockImplementation(conSemilla(semilla ^ 0x5bd1e995));
-      const mundo = crearDosWorkers({ azar, atrasoMs, fijo: { linea: 'atrasado' } });
-      const p = piso(mundo);
-      for (let t = 0; t < 2000; t += 25) await avanzar(25);
-      mundo.escribir();
-      await avanzar(azar() * 100);
-      if (disparo === 'online') act(() => void window.dispatchEvent(new Event('online')));
-      else void p.releer();
-      let seVio = false;
-      let desaparecio = false;
-      for (let t = 0; t < 2500; t += 25) {
-        await avanzar(25);
-        const seVe = p.seVe()[1] === 2;
-        desaparecio ||= seVio && !seVe;
-        seVio ||= seVe;
-      }
-      if (desaparecio && p.sonidos() > 1) cuenta.vuelveASonar += 1;
-      if (!seVio) cuenta.sinVerse += 1;
-      p.desmontar();
-      suyo.mockRestore();
-    }
-    appendFileSync(SALIDA as string, `${JSON.stringify({ medida: 'vuelve a sonar', disparo, atrasoMs, corridas: CORRIDAS, ...cuenta })}\n`);
-  }, 3_600_000);
+type Disparo = 'vuelve la red' | 'una acción propia';
+async function conLaLineaEnElAtrasado(semilla: number, disparo: Disparo, atrasoMs: number, pasoMs = 25) {
+  const azar = conSemilla(semilla);
+  const suyo = vi.spyOn(Math, 'random').mockImplementation(conSemilla(semilla ^ 0x5bd1e995));
+  const mundo = crearDosWorkers({ azar, atrasoMs, fijo: { linea: 'atrasado' } });
+  const p = piso(mundo);
+  for (let t = 0; t < 2000; t += 25) await avanzar(25);
+  mundo.escribir();
+  const empezo = Date.now();
+  await avanzar(azar() * 100);
+  if (disparo === 'vuelve la red') act(() => void window.dispatchEvent(new Event('online')));
+  else void p.releer();
+  let seVioEn: number | null = null;
+  let seFueEn: number | null = null;
+  let volvioEn: number | null = null;
+  while (Date.now() - empezo < atrasoMs + 2000) {
+    await avanzar(pasoMs);
+    const seVe = p.seVe()[1] === 2;
+    const ms = Date.now() - empezo;
+    if (seVe && seVioEn === null) seVioEn = ms;
+    if (!seVe && seVioEn !== null && seFueEn === null) seFueEn = ms;
+    if (seVe && seFueEn !== null && volvioEn === null) volvioEn = ms;
+  }
+  const sonidos = p.sonidos!();
+  mundo.escribir(); // otra comanda: ésa sí es nueva
+  await avanzar(atrasoMs + 2000);
+  const conOtra = p.sonidos!();
+  p.desmontar();
+  suyo.mockRestore();
+  return { semilla, seVioEn, seFueEn, volvioEn, sonidos, conOtra };
 }
-if (SALIDA) describe('la comanda que se ve, desaparece y vuelve a sonar', contarLasQueVuelvenASonar);
+
+describe('la comanda que se ve, desaparece y vuelve', () => {
+  // Los dos casos del informe de T-4.87 (`docs/plan/perf/2026-12-25-version-esperada.md`).
+  // @ac AC-13.2
+  it.each(['vuelve la red', 'una acción propia'] as const)('%s con la línea abierta en el worker atrasado: suena una vez, y la siguiente también', async (disparo) => {
+    const todas: Awaited<ReturnType<typeof conLaLineaEnElAtrasado>>[] = [];
+    for (let semilla = 1; semilla <= 300; semilla++) todas.push(await conLaLineaEnElAtrasado(semilla, disparo, 700));
+    expect(todas.filter((r) => r.volvioEn !== null).length).toBeGreaterThan(3); // el control: en varias desapareció y volvió
+    expect(todas.filter((r) => r.sonidos !== 1 || r.conOtra !== 2)).toEqual([]);
+  });
+});
+
+/** Cuánto dura la desaparición y con qué atraso: para el informe, no se exige. */
+if (SALIDA) {
+  describe('cuánto dura la desaparición', () => {
+    const casos = (['vuelve la red', 'una acción propia'] as const).flatMap((d) => [100, 200, 300, 400, 500, 600, 700, 1000, 1500, 3000].map((ms) => [d, ms] as const));
+    it.each(casos)('%s, con %i ms de atraso', async (disparo, atrasoMs) => {
+      const duraciones: number[] = [];
+      let masDeUnSonido = 0;
+      let sinVolver = 0;
+      for (let semilla = 1; semilla <= CORRIDAS; semilla++) {
+        const r = await conLaLineaEnElAtrasado(semilla, disparo, atrasoMs, 5);
+        if (r.sonidos > 1) masDeUnSonido += 1;
+        if (r.seFueEn === null) continue;
+        if (r.volvioEn === null) sinVolver += 1;
+        else duraciones.push(r.volvioEn - r.seFueEn);
+      }
+      duraciones.sort((a, b) => a - b);
+      const cuantil = (q: number) => duraciones[Math.min(duraciones.length - 1, Math.floor(q * duraciones.length))] ?? null;
+      appendFileSync(SALIDA, `${JSON.stringify({ medida: 'desaparición', disparo, atrasoMs, corridas: CORRIDAS, desaparece: duraciones.length + sinVolver, sinVolver, medianaMs: cuantil(0.5), p95Ms: cuantil(0.95), maximoMs: duraciones.at(-1) ?? null, masDeUnSonido })}\n`);
+    }, 3_600_000);
+  });
+}

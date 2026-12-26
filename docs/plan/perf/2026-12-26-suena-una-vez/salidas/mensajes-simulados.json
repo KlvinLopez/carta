@@ -1,0 +1,11 @@
+{
+ "que": "Toda la suite del frontend de 152b4b2 con un simulador que anota cada mensaje y si `leerMensaje` lo entiende.",
+ "mensajes": 22603,
+ "ilegibles": 4,
+ "aProposito": 4,
+ "masLarga": 169,
+ "pruebasConIlegibles": [
+  "compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la que dice algo que no se entiende y calla, tres veces, también pasa a preguntar",
+  "compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > un mensaje que este código no entiende también dice que la línea vive"
+ ]
+}

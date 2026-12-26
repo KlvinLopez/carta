@@ -1,0 +1,6 @@
+{"etiqueta":"antes","caso":"seis comandas en 24 s","segundos":90,"peorMs":25000,"lecturasEn10Min":24}
+{"etiqueta":"antes","caso":"una sola comanda","segundos":200,"peorMs":25000,"lecturasEn10Min":27}
+{"etiqueta":"revisado","caso":"seis comandas en 24 s","segundos":90,"peorMs":60000,"lecturasEn10Min":10}
+{"etiqueta":"revisado","caso":"una sola comanda","segundos":200,"peorMs":60000,"lecturasEn10Min":13}
+{"etiqueta":"ahora","caso":"seis comandas en 24 s","segundos":90,"peorMs":25000,"lecturasEn10Min":24}
+{"etiqueta":"ahora","caso":"una sola comanda","segundos":200,"peorMs":25000,"lecturasEn10Min":27}

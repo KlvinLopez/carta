@@ -1,4 +1,4 @@
-import { FUENTE_ABIERTA, FUENTE_CERRADA, FUENTE_CONECTANDO, type FuenteEventos, type MensajeLinea, type MotivoFin } from '../compartido/eventos/canal';
+import { FUENTE_ABIERTA, FUENTE_CERRADA, FUENTE_CONECTANDO, leerMensaje, type FuenteEventos, type MensajeLinea, type MotivoFin } from '../compartido/eventos/canal';
 
 /**
  * `EventSource` simulado (T-3.21). Se comporta como el del navegador en lo que el canal usa: empieza
@@ -44,10 +44,22 @@ export class FuenteSimulada implements FuenteEventos {
     this.despachar('open', new Event('open'));
   }
 
+  /**
+   * El canal descarta en silencio lo que no entiende, así que un simulador que mande algo así deja una prueba en verde con
+   * la línea sorda (con cinco comandas pasaba: la versión no cabía). Por eso aquí es un error (T-4.95).
+   */
   emitir(m: MensajeLinea) {
     if (this.readyState !== FUENTE_ABIERTA || this.muda) return;
+    const datos = JSON.stringify(m);
+    if (!leerMensaje(m.evento, datos)) throw new Error(`El simulador mandó un mensaje que el canal no entiende: ${datos.slice(0, 300)}`);
     this.enviados.push(m);
-    this.despachar(m.evento, new MessageEvent(m.evento, { data: JSON.stringify(m) }));
+    this.emitirCrudo(m.evento, datos);
+  }
+
+  /** Tal cual, sin comprobar nada: para probar qué hace el canal con un mensaje que no entiende. */
+  emitirCrudo(evento: string, datos: string) {
+    if (this.readyState !== FUENTE_ABIERTA || this.muda) return;
+    this.despachar(evento, new MessageEvent(evento, { data: datos }));
   }
 
   /** Un estado distinto de 200 (404, 403, 410, 502…): el navegador la cierra para siempre. */

@@ -6,6 +6,7 @@ import { HojaInferior } from '../../compartido/componentes/HojaInferior';
 import { ErrorApi } from '../../compartido/http';
 import { Pantalla, estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import { useSesion } from '../acceso/Sesion';
+import { guardarRestauranteElegido } from '../almacen';
 import c from './Alta.module.css';
 import { aBorrador, type Borrador } from './borrador';
 import PasoCarta from './PasoCarta';
@@ -116,6 +117,12 @@ export function AsistenteConServicio({ servicio }: { servicio: ServicioAlta }) {
     // `inicial` es constante; sólo reintentar vuelve a correr la lectura.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [intentoHidratar]);
+
+  // El panel vive aparte y sólo se entera por el almacenamiento: el restaurante del asistente queda elegido desde que
+  // existe, también al reanudar su avance (T-4.99).
+  useEffect(() => {
+    if (restaurante) guardarRestauranteElegido(restaurante.id);
+  }, [restaurante]);
 
   // Guarda el avance en cada cambio relevante (nunca el PIN: `equipo` sólo lleva id, nombre y rol).
   useEffect(() => {
