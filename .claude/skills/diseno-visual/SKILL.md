@@ -58,6 +58,17 @@ La interfaz es el marco; la comida es el arte. Calidez de comedor fino con preci
 
 Un título o una frase que lleva un nombre que escribe alguien (restaurante, persona) se prueba a 320 px con una palabra larga sin espacios: dentro de un `flex` hacen falta `min-width: 0` y `overflow-wrap: anywhere` (T-4.48: el título de una hoja sacaba la «×»). En una hoja, un título larguísimo deja sin sitio al contenido: `HojaInferior` tiene `tituloRecortado` (3 líneas a la vista). El peor caso es el máximo de letras con la más ancha (`'W'.repeat(200)`): con palabras largas de ancho normal la comprobación pasaba sin el arreglo. Y una frase con un nombre no supone su género: «{nombre} está de baja», no «dada de baja».
 
+## El teclado del teléfono (T-4.104)
+
+Abrirlo no encoge la página, sólo `visualViewport`. **Las hojas ya lo resuelven** (`compartido/teclado.ts`, el único sitio que lo lee): un campo dentro de `HojaInferior` no necesita nada.
+
+- Lo tapado abajo es `innerHeight - offsetTop - height`, nunca `innerHeight - height`: Chrome de Android recorre la vista (`offsetTop` > 0) en vez de dejar algo debajo. `height` ya descuenta la barra flotante de Safari (medido, T-4.100).
+- El botón que se toca después de escribir lleva `data-junto-al-campo`: se deja a la vista con el campo.
+- Nada se mueve con el dedo apretado: al tocar un botón el campo pierde el foco, el teclado baja entre el `mousedown` y el `click` y el toque se perdería.
+- **Lo que mide justo después de cambiar un estilo** quita la transición (`transition-property: none` dentro de `prefers-reduced-motion`): el 1 ms de `base.css` basta para medir lo de antes.
+- Un campo de texto lleva letra ≥ 16 px: con menos, iOS hace zoom y con zoom no se recoloca nada.
+- Se mira también con la letra al 200 % y girado. Un campo fuera de una hoja no está cubierto.
+
 ## Movimiento
 
 Las cifras salen del prototipo (`prototipo/Prototipo Carta.html` líneas 37–41 y `prototipo/js/shared.jsx`). La maestra comparó el 15 de diciembre de 2026 el prototipo con `frontend/src/` y con tres videos de microinteracciones y principios de animación (`docs/research/2026-12-15-herramientas-y-stack.md`). La tarea que lo aplica es T-4.11.

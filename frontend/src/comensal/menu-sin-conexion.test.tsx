@@ -334,26 +334,33 @@ describe('sólo una respuesta definitiva del servidor quita la copia (T-4.36)', 
     return { m, soltar: () => act(async () => soltar()), fallarMenu };
   }
 
-  it('si el menú sigue fallando al recuperarse la mesa, se pide una sola vez más y no en bucle', async () => {
-    const { m, soltar, fallarMenu } = await conMenuQueFalla(3, errorSimulado(0, 'SIN_RED'));
+  it('si el menú sigue fallando al recuperarse la mesa, no se pide en bucle: lo demás es el reintento espaciado', async () => {
+    const { m, soltar, fallarMenu } = await conMenuQueFalla(20, errorSimulado(0, 'SIN_RED'));
     fallarMenu();
     await soltar();
     await screen.findByRole('button', { name: /intentar/i });
-    await avanzar(20_000);
+    // A los 8 s coinciden el reintento del menú (T-4.105) y el que pide la mesa al recuperarse.
+    await avanzar(15_000);
     await botonUnirme();
-    await avanzar(20_000);
-    expect(m.menu.llamadas).toHaveLength(2);
+    expect(m.menu.llamadas).toHaveLength(3);
+    // Y de ahí, a los 16 y a los 32 s.
+    await avanzar(25_000);
+    expect(m.menu.llamadas).toHaveLength(5);
   });
 
-  it('con red y sin haber pasado por la copia, un menú que falla no se repite solo', async () => {
+  it('con red y sin haber pasado por la copia, el menú que falló por el servidor se vuelve a pedir solo (T-4.105)', async () => {
     const { almacen } = almacenArmadoDePrueba();
     let soltar = () => {};
     const m = await visitar({ almacen, preparar: ({ entrada }) => (soltar = entrada.retener('ver')) });
     m.menu.fallarUnaVez(errorSimulado(503, 'SERVICIO_OCUPADO'));
     await act(async () => soltar());
     await screen.findByRole('button', { name: /intentar/i });
-    await avanzar(20_000);
+    await avanzar(6_000);
     expect(m.menu.llamadas).toHaveLength(1);
+    await avanzar(3_000);
+    await tituloDelMenu();
+    await avanzar(10_000);
+    expect(m.menu.llamadas).toHaveLength(2);
   });
 
   it('unido, sin red y vuelve la red: agregar sí agrega, aparece «Mi orden» y ya no se vuelve a preguntar', async () => {
