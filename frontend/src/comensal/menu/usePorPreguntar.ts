@@ -4,8 +4,8 @@ import { lectorDe, type LoEscrito } from '../../compartido/alergenos/texto';
 import { ALERGENOS_COMUNES, fueraDeLaLista, opcionesDe, palabrasPorPreguntar, sinRepetir, type Filtros } from './filtros';
 import type { MenuPublico, PlatilloPublico } from './servicioMenu';
 
-/** Lo que se lee de un platillo: su texto tal como está en la pantalla, y lo que el restaurante le marcó. */
-export type PlatilloLeido = Pick<PlatilloPublico, 'nombre' | 'descripcion' | 'alergenos'>;
+/** Lo que se lee de un platillo: todo su texto, también «¿Qué lleva?», que la tarjeta no enseña, y lo que el restaurante le marcó. */
+export type PlatilloLeido = Pick<PlatilloPublico, 'nombre' | 'descripcion' | 'que_lleva' | 'alergenos'>;
 
 /**
  * AC-47.3: por qué palabras hay que preguntar en un platillo, según los alérgenos filtrados. Es el único sitio que lo decide:
@@ -36,7 +36,7 @@ export function usePorPreguntar(menu: MenuPublico | null, filtros: Filtros) {
     };
   }, [propias]);
   const porPreguntar = useCallback(
-    (p: PlatilloLeido): string[] => (descartados.length === 0 ? [] : palabrasPorPreguntar(leer([p.nombre, p.descripcion]), p.alergenos, descartados)),
+    (p: PlatilloLeido): string[] => (descartados.length === 0 ? [] : palabrasPorPreguntar(leer([p.nombre, p.descripcion, p.que_lleva]), p.alergenos, descartados)),
     [leer, descartados],
   );
   return { alergenosOpciones, descartados, porPreguntar };

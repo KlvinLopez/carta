@@ -13,6 +13,7 @@ import { formatearPrecio } from '../menu/precio';
 import type { PlatilloLeido } from '../menu/usePorPreguntar';
 import ordenEstilos from '../orden/Orden.module.css';
 import estilos from './Platillo.module.css';
+import { enUnaFrase } from './queLleva';
 import type { ServicioPlatillo } from './servicioPlatillo';
 import { usePlatillo, type AvisoDetalle, type OpcionesPlatillo } from './usePlatillo';
 
@@ -191,6 +192,7 @@ function DetalleListo({ platillo, porPreguntar = [], aviso, onReintentar, onAgre
   const titulo = useFocoEnTitulo();
   const agotado = !platillo.disponible;
   const alergenos = platillo.alergenos.map(nombreDeClave);
+  const queLleva = enUnaFrase(platillo.que_lleva);
   return (
     <Pantalla className={estilos.detalle}>
       <div className={estilos.barra}>
@@ -230,6 +232,13 @@ function DetalleListo({ platillo, porPreguntar = [], aviso, onReintentar, onAgre
               )}
               {platillo.calorias != null && <li>{platillo.calorias} kcal</li>}
             </ul>
+          )}
+
+          {/* «No es todo.» va en el mismo renglón: sin él parecería la lista completa (AC-47.13). */}
+          {queLleva && (
+            <p className={estilos.queLleva}>
+              <strong>Algo de lo que lleva:</strong> {queLleva}. No es todo.
+            </p>
           )}
 
           <section className={estilos.alergenos} aria-label="Alérgenos">

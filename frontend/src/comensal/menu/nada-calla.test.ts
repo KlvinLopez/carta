@@ -4,6 +4,7 @@
 //
 // **La palabra se busca aquí, sin el lector de Carta** (`texto.ts`, `palabras.ts`, `negacion.ts`): con él, los dos se
 // equivocarían a la vez. De Carta sólo se usa la lista de palabras del anexo.
+import { renderHook } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
@@ -11,6 +12,7 @@ import { expect, it } from 'vitest';
 import { EXCEPCIONES, NO_VALEN_EN_UN_TEXTO, PALABRAS } from '../../compartido/alergenos/lista';
 import { alergenosDelTexto } from '../../compartido/alergenos/texto';
 import { palabrasPorPreguntar } from './filtros';
+import { usePorPreguntar } from './usePorPreguntar';
 
 const TEXTOS = readFileSync(resolve(process.cwd(), 'src/compartido/alergenos/textos-de-carta.txt'), 'utf8')
   .split(/\r?\n/)
@@ -86,6 +88,22 @@ it('de los 403, cuántos platillos ganan un aviso con la regla 10', () => {
     return Object.keys(PALABRAS).some((alergeno) => !nombrados.includes(alergeno) && enseña(texto, alergeno).length > 0);
   });
   expect(ganan).toHaveLength(82);
+});
+
+// T-4.82: la tarjeta y el detalle preguntan con `usePorPreguntar`. Un sitio que no lea «¿Qué lleva?» calla lo que sólo dice ahí.
+// @ac AC-47.3
+it('lo mismo escrito en «¿Qué lleva?» y no en la descripción avisa igual, en los 403 y con cada alérgeno', () => {
+  const cuenta = { avisan: 0 };
+  for (const alergeno of Object.keys(PALABRAS)) {
+    const filtros = { alergenos: [alergeno], etiquetas: [] };
+    const { porPreguntar } = renderHook(() => usePorPreguntar(null, filtros)).result.current;
+    for (const [nombre, escrito] of TEXTOS) {
+      const enElRenglon = porPreguntar({ nombre, descripcion: null, que_lleva: escrito, alergenos: [] });
+      expect(enElRenglon, `${nombre} | ${escrito}`).toEqual(porPreguntar({ nombre, descripcion: escrito, que_lleva: null, alergenos: [] }));
+      cuenta.avisan += enElRenglon.length > 0 ? 1 : 0;
+    }
+  }
+  expect(cuenta.avisan).toBeGreaterThan(400);
 });
 
 // Enseñar «leche» en vez de «leche de coco o entera» sólo escoge con qué palabras se avisa: nunca si se avisa.

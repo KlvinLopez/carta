@@ -4,6 +4,7 @@ import { ErrorApi } from '../../compartido/http';
 import { claseDeError, type ClaseError } from '../entrada/errores';
 import { tranquiliza } from '../menu/filtros';
 import type { PlatilloPublico } from '../menu/servicioMenu';
+import { sumarLoQueLleva } from './queLleva';
 import { ID_PLATILLO, type PlatilloDetalle, type ServicioPlatillo } from './servicioPlatillo';
 
 export type EstadoPlatillo =
@@ -35,9 +36,12 @@ export interface OpcionesPlatillo {
   alLeerElMenu?: (oyente: () => void) => () => void;
 }
 
-/** Lo que dice un platillo, para comparar el del menú con el del detalle. Sin `disponible`: ése siempre sale del menú. */
+/**
+ * Lo que dice un platillo, para comparar el del menú con el del detalle. Sin `disponible`: ése siempre sale del menú. Un campo
+ * vacío y uno que no viene son lo mismo: la carta que guardó la versión anterior no trae los nuevos.
+ */
 function loQueDice({ disponible: _, ...platillo }: Visto): string {
-  return JSON.stringify(Object.entries(platillo).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return JSON.stringify(Object.entries(platillo).filter(([, valor]) => valor != null).sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 /**
@@ -49,7 +53,7 @@ function loQueDice({ disponible: _, ...platillo }: Visto): string {
  * Con el platillo abierto el menú se vuelve a leer (AC-04.4). Si trae de este platillo algo que el detalle no decía, se
  * pinta y se le pregunta otra vez al servidor. **Mientras no conteste, lo que trae el menú suma y no quita**: cada worker
  * guarda el menú hasta 30 s, así que después de uno nuevo puede llegar uno viejo, y quitaría de la pantalla un alérgeno
- * que ya se había dicho (T-4.91). Sólo la respuesta del servidor quita algo. Una etiqueta que tranquiliza («Sin gluten») va
+ * que ya se había dicho (T-4.91), o algo de lo que lleva (T-4.82). Sólo la respuesta del servidor quita algo. Una etiqueta que tranquiliza («Sin gluten») va
  * al revés: sale sólo si la traen todas las versiones dichas, y la que se añade espera a que el servidor la confirme.
  */
 export function usePlatillo({ id, servicio, enMemoria = null, alLeerElMenu }: OpcionesPlatillo): { estado: EstadoPlatillo; reintentar: () => void } {
@@ -69,7 +73,12 @@ export function usePlatillo({ id, servicio, enMemoria = null, alLeerElMenu }: Op
     setVista(delMenu);
     const yaLoDecia = respuesta?.tipo === 'detalle' && (delMenu === null || delMenu === loQueDice(respuesta.detalle));
     if (respuesta?.tipo !== 'no_existe' && !yaLoDecia) {
-      const suma = enMemoria && { ...enMemoria, alergenos: [...new Set([...(dicho.at(-1)?.alergenos ?? []), ...enMemoria.alergenos])] };
+      const antes = dicho.at(-1);
+      const suma = enMemoria && {
+        ...enMemoria,
+        alergenos: [...new Set([...(antes?.alergenos ?? []), ...enMemoria.alergenos])],
+        que_lleva: sumarLoQueLleva(antes?.que_lleva, enMemoria.que_lleva),
+      };
       if (suma && !dicho.some((d) => loQueDice(d) === loQueDice(suma))) setDicho([...dicho, suma]);
       setRespuesta(null);
       setAviso(null);
@@ -138,6 +147,7 @@ export function usePlatillo({ id, servicio, enMemoria = null, alLeerElMenu }: Op
       platillo: {
         ...enMemoria,
         alergenos: dicho.at(-1)?.alergenos ?? [],
+        que_lleva: dicho.at(-1)?.que_lleva,
         etiquetas: enMemoria.etiquetas.filter((etiqueta) => !tranquiliza(etiqueta) || dicho.every((d) => d.etiquetas.includes(etiqueta))),
       },
       dicho,

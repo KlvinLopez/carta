@@ -315,3 +315,13 @@ div.pie[data-vacio='si'] {
     animation: none;
   }
 }
+
+/* «Algo de lo que lleva: … No es todo.»: una frase, no fichas (Spec 009). */
+.queLleva {
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+  color: var(--carbon);
+}
+.queLleva strong {
+  font-weight: 600;
+}

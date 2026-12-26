@@ -62,6 +62,7 @@ export function cartaDeLaSemilla(): MenuPublico {
       id: `semilla-${i}`,
       nombre: nombre!,
       descripcion: descripcion!,
+      que_lleva: /^\s*que_lleva="([^"]+)"/m.exec(bloque)?.[1] ?? null,
       precio: Number(precio),
       alergenos: claves(alergenos!),
       etiquetas: claves(etiquetas!),
