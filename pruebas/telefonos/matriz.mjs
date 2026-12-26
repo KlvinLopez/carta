@@ -21,6 +21,7 @@ export const TRABAJOS = {
   'ios-cambio-roto': { que: 'control: cambiarse, sin pedir el cambio', guion: 'cambio', roto: '1' },
   'ios-panel': { que: 'el panel del dueño', guion: 'panel' },
   'ios-panel-roto': { que: 'control: el panel, sin avisos', guion: 'panel', roto: '1' },
+  'ios-personal': { que: 'el ícono del personal y «Usar este teléfono»', guion: 'iphone-personal' },
   'ios-avisos': { que: 'Carta Avisos y su ícono', guion: 'iphone-avisos' },
   'android-nota': { que: 'la nota', guion: 'nota' },
   'android-mesero': { que: 'el teléfono del mesero', guion: 'mesero' },

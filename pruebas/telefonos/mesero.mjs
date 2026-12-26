@@ -18,7 +18,7 @@ import { Vigia } from './vigia.mjs';
 
 const ROTO = process.env.ROTO === '1';
 const VUELTAS = Number(process.env.VUELTAS ?? '5');
-const PASOS = (process.env.PASOS ?? 'comandas,bloqueo,sin-internet,baja').split(',');
+const PASOS = (process.env.PASOS || 'comandas,bloqueo,sin-internet,baja').split(',');
 const PERSONA = 'Marisol';
 
 const { frente, servidor, duena, apagar } = await levantar({ duena: true, dist: ROTO ? distRoto(['/api/v1/op/eventos', ['[880,1175]', '[0,0]']]) : undefined });

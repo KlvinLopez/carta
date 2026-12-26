@@ -33,6 +33,9 @@ export class Iphone {
       'appium:forceSimulatorSoftwareKeyboardPresence': true,
       'appium:webviewConnectTimeout': 120_000,
       'appium:newCommandTimeout': 600,
+      // Sin esperar a que la página se quede quieta: una pantalla en vivo de Carta nunca lo está del todo.
+      'appium:waitForIdleTimeout': 0,
+      'appium:settings[animationCoolOffTimeout]': 0,
       'appium:simulatorStartupTimeout': 300_000,
       'appium:wdaLaunchTimeout': 240_000,
       ...(wda ? { 'appium:usePreinstalledWDA': true, 'appium:prebuiltWDAPath': wda } : {}),
@@ -106,6 +109,8 @@ export class Iphone {
     const { height: alto, width: ancho } = await this.ventana();
     let antes = null;
     let asomado = false;
+    // El consejo de Safari sale cuando quiere, también a media visita, y tapa lo que está abajo. Sale una sola vez.
+    if (!this.sinConsejo && (await this.cerrarConsejo())) this.sinConsejo = true;
     for (let deslices = 0; ; deslices += 1) {
       const r = await this.quieto(que, opciones);
       const y = r.y + r.height / 2;
@@ -121,7 +126,17 @@ export class Iphone {
           await esperar(500);
           continue;
         }
+        const en = Date.now();
         await this.sesion.tocarEn(r.x + r.width / 2, y);
+        // En una máquina ahogada el simulador se queda tieso un minuto y el toque se pierde. Como haría una persona: si el
+        // teléfono se quedó pasmado y el control sigue donde estaba, se toca otra vez. Se dice, para que no pase por bueno.
+        if (Date.now() - en > 25_000) {
+          console.log(`    (el simulador se quedó tieso ${Math.round((Date.now() - en) / 1000)} s al tocar)`);
+          await esperar(3000);
+          const [sigue] = await this.sesion.todos('-ios predicate string', predicado(que));
+          const ahora = sigue ? await this.sesion.rect(sigue).catch(() => null) : null;
+          if (ahora && Math.abs(ahora.y + ahora.height / 2 - y) < 2) await this.sesion.tocarEn(r.x + r.width / 2, y);
+        }
         return deslices;
       }
       if (deslices === 8 || (deslices >= 2 && antes !== null && Math.abs(antes - y) < 2)) throw new Error(`No se pudo traer a la vista: ${opciones?.que ?? predicado(que)} (y=${Math.round(y)}, visible de ${techo} a ${Math.round(piso)}).`);
@@ -195,16 +210,62 @@ export class Iphone {
    */
   async cerrarConsejo() {
     const consejo = 'type == "XCUIElementTypeStaticText" AND (label CONTAINS "View Bookmarks" OR label CONTAINS[c] "marcadores")';
-    if (!(await this.sesion.todos('-ios predicate string', consejo)).length) return false;
+    const [texto] = await this.sesion.todos('-ios predicate string', consejo);
+    if (!texto) return false;
+    const suyo = await this.sesion.rect(texto).catch(() => null);
     const equis = 'type == "XCUIElementTypeButton" AND (label IN {"Cerrar", "cerrar", "Close", "close"} OR name CONTAINS[c] "close")';
-    const { height } = await this.ventana();
     for (const una of await this.sesion.todos('-ios predicate string', equis)) {
       const r = await this.sesion.rect(una);
-      if (r.y + r.height / 2 > height * 0.88) continue;
+      // La suya está a la derecha de su título, a la misma altura: las hojas de Carta también tienen «Cerrar».
+      if (!suyo || r.x < suyo.x || Math.abs(r.y + r.height / 2 - suyo.y) > 70) continue;
       await this.sesion.tocarEn(r.x + r.width / 2, r.y + r.height / 2);
+      await esperar(600);
       return true;
     }
     return false;
+  }
+
+  // ── El ícono en la pantalla de inicio ──────────────────────────────────────────────────────────────────────────
+
+  /** Pone la página de Safari en la pantalla de inicio: «…» → Compartir → Agregar a Inicio → Agregar. `ver` guarda lo que se ve. */
+  async ponerEnInicio(ver = async () => undefined) {
+    const dice = (...textos) => `label IN {${textos.map(comillas).join(', ')}}`;
+    const compartir = `(name == "ShareButton" OR ${dice('Compartir', 'Share')}) AND visible == 1`;
+    if (!(await this.hay(`type == "XCUIElementTypeButton" AND ${compartir}`))) {
+      await this.tocarBarra(`type == "XCUIElementTypeButton" AND (name IN {"MoreMenuButton", "PageMenuButton", "OverflowMenuButton"} OR ${dice('Más', 'More', 'Menú de página')})`, { que: 'el botón «…» de Safari' });
+      await esperar(1200);
+      await ver('menu-de-safari');
+    }
+    await this.tocarBarra(compartir, { que: '«Compartir»' });
+    await esperar(2000);
+    await ver('compartir');
+    const agregar = `${dice('Agregar a Inicio', 'Agregar a la pantalla de inicio', 'Agregar a pantalla de inicio', 'Add to Home Screen')} AND visible == 1`;
+    const { width, height } = await this.ventana();
+    for (let vez = 0; vez < 6 && !(await this.hay(agregar)); vez += 1) {
+      await this.sesion.arrastrar(width / 2, height * 0.85, height * 0.35);
+      await esperar(1000);
+    }
+    await ver('compartir-abajo');
+    const boton = `type == "XCUIElementTypeButton" AND ${dice('Agregar', 'Add')}`;
+    await this.tocarEnHoja(`type == "XCUIElementTypeCell" AND ${agregar}`, () => this.hay(boton), { que: '«Agregar a Inicio»' });
+    await esperar(1500);
+    await ver('agregar');
+    await this.tocarEnHoja(boton, async () => !(await this.hay(boton)), { que: '«Agregar»' });
+    await esperar(2000);
+  }
+  /** Va a la pantalla de inicio y toca ese ícono. */
+  async abrirIcono(nombre, ver = async () => undefined) {
+    await this.sesion.movil('pressButton', { name: 'home' });
+    await esperar(1500);
+    await this.sesion.movil('activateApp', { bundleId: 'com.apple.springboard' });
+    const icono = `type == "XCUIElementTypeIcon" AND label == ${comillas(nombre)}`;
+    for (let vez = 0; vez < 3 && !(await this.hay(`${icono} AND visible == 1`)); vez += 1) {
+      await this.sesion.movil('swipe', { direction: 'left' });
+      await esperar(1000);
+    }
+    await ver('inicio');
+    await this.tocarBarra(icono, { que: `el ícono «${nombre}»` });
+    await esperar(2500);
   }
 
   /** Abre una dirección como quien toca un enlace fuera de Safari (el QR de la mesa). */

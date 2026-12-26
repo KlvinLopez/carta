@@ -27,7 +27,6 @@ const ver = async (nombre) => {
   writeFileSync(join(SALIDA, `arbol-${String((n += 1)).padStart(2, '0')}-${nombre}.xml`), comun.limpio(await telefono.fuente().catch((e) => e.message)));
 };
 const dice = (...textos) => `label IN {${textos.map((t) => `"${t}"`).join(', ')}}`;
-const inicio = 'com.apple.springboard';
 
 try {
   telefono = await paso('Safari abierto', () => abrirTelefono(frente));
@@ -36,45 +35,9 @@ try {
     await telefono.textoEnLaPagina('Pon Carta Avisos en tu pantalla de inicio', { plazo: 60_000 });
   });
   await ver('instalar');
-  await paso('Compartir', async () => {
-    if (!(await telefono.hay(`type == "XCUIElementTypeButton" AND (name == "ShareButton" OR ${dice('Compartir', 'Share')})`))) {
-      await telefono.tocarBarra(`type == "XCUIElementTypeButton" AND (name IN {"MoreMenuButton", "PageMenuButton", "OverflowMenuButton"} OR ${dice('Más', 'More', 'Menú de página')})`, { que: 'el botón «…» de Safari' });
-      await esperar(1200);
-      await ver('menu-de-safari');
-    }
-    await telefono.tocarBarra(`(name == "ShareButton" OR ${dice('Compartir', 'Share')}) AND visible == 1`, { que: '«Compartir»' });
-    await esperar(2000);
-  });
-  await ver('compartir');
-  await paso('Agregar a Inicio', async () => {
-    const agregar = `${dice('Agregar a Inicio', 'Agregar a la pantalla de inicio', 'Agregar a pantalla de inicio', 'Add to Home Screen')}`;
-    for (let vez = 0; vez < 6 && !(await telefono.hay(`${agregar} AND visible == 1`)); vez += 1) {
-      const mas = `${dice('Ver más', 'Más', 'View More', 'More')} AND visible == 1 AND type IN {"XCUIElementTypeButton", "XCUIElementTypeCell", "XCUIElementTypeStaticText"}`;
-      if (vez === 1 && (await telefono.hay(mas))) await telefono.tocarBarra(mas);
-      else {
-        const { width, height } = await telefono.ventana();
-        await telefono.sesion.arrastrar(width / 2, height * 0.85, height * 0.35);
-      }
-      await esperar(1000);
-    }
-    await ver('compartir-abajo');
-    const boton = `type == "XCUIElementTypeButton" AND ${dice('Agregar', 'Add')}`;
-    await telefono.tocarEnHoja(`type == "XCUIElementTypeCell" AND ${agregar} AND visible == 1`, () => telefono.hay(boton), { que: '«Agregar a Inicio»' });
-    await esperar(1500);
-    await ver('agregar');
-    await telefono.tocarEnHoja(boton, async () => !(await telefono.hay(boton)), { que: '«Agregar»' });
-    await esperar(2000);
-  });
+  await paso('Compartir → Agregar a Inicio → Agregar', () => telefono.ponerEnInicio(ver));
   await paso('abrirlo desde el ícono', async () => {
-    await telefono.sesion.movil('pressButton', { name: 'home' });
-    await esperar(1500);
-    await telefono.sesion.movil('activateApp', { bundleId: inicio });
-    await ver('inicio');
-    for (let vez = 0; vez < 3 && !(await telefono.hay('type == "XCUIElementTypeIcon" AND label == "Carta Avisos" AND visible == 1')); vez += 1) {
-      await telefono.sesion.movil('swipe', { direction: 'left' });
-      await esperar(1000);
-    }
-    await telefono.tocarBarra('type == "XCUIElementTypeIcon" AND label == "Carta Avisos"', { que: 'el ícono «Carta Avisos»' });
+    await telefono.abrirIcono('Carta Avisos', ver);
     await telefono.buscar({ boton: 'Activar' }, { plazo: 40_000 });
   });
   comprobar('el ícono quedó en la pantalla de inicio y abre la app con «Activar»', true);

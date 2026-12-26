@@ -16,7 +16,7 @@ import { abrirTelefono, pasosDe } from './telefono.mjs';
 const ROTO = process.env.ROTO === '1';
 const VUELTAS = Number(process.env.VUELTAS ?? '5');
 const PLAZO_MS = 60_000;
-const PASOS = (process.env.PASOS ?? 'uso,bloqueado,cerrado,dormido,salir').split(',');
+const PASOS = (process.env.PASOS || 'uso,bloqueado,cerrado,dormido,salir').split(',');
 
 /** El build de siempre o, para el control, uno cuyo worker no enseña nada. */
 function build() {
@@ -118,7 +118,7 @@ try {
   }
   const cerrado = await paso('cerrar Chrome desde las apps recientes', () => telefono.cerrarDeRecientes(() => foto('recientes')));
   await foto('sin-chrome');
-  comprobar('Chrome ya no está entre las apps recientes', cerrado, `procesos de Chrome: ${(await telefono.orden('pidof com.android.chrome || echo ninguno')).trim()}`);
+  comprobar('Chrome ya no está entre las apps recientes', Boolean(cerrado), `${cerrado ?? 'sigue ahí'}; procesos de Chrome: ${(await telefono.orden('pidof com.android.chrome || echo ninguno')).trim()}`);
   await telefono.bloquear();
   if (PASOS.includes('cerrado')) await ronda('Chrome cerrado y bloqueado');
 

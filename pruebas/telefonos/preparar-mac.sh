@@ -59,6 +59,9 @@ oido() {
   SwitchAudioSource -t system -s "BlackHole 2ch" || true
   SwitchAudioSource -a
 }
+# Qué se come la máquina mientras corre todo: con tres núcleos y 7 GB, un teléfono congelado casi siempre es esto.
+nohup bash -c 'while :; do date -u +%H:%M:%S; sysctl -n vm.loadavg vm.swapusage; top -l 2 -n 7 -o cpu -stats command,cpu,mem | tail -7; sleep 12; done' > "$salida/maquina.log" 2>&1 &
+sudo mdutil -a -i off > /dev/null 2>&1 || true # el buscador del sistema indexa cada teléfono nuevo
 partes=(base_de_datos producto appium telefono)
 [ "${CARTA_CON_OIDO:-}" = 1 ] && partes+=(oido)
 pids=()
@@ -75,5 +78,5 @@ grep -h "iOS" "$salida/preparar/telefono.log" || true
 # Con la máquina ya libre, Safari se abre una vez: su primer arranque puede pasar del minuto que espera Appium.
 SECONDS=0
 while read -r udid; do xcrun simctl launch "$udid" com.apple.mobilesafari; done < "$RUNNER_TEMP/iphones"
-until [ "$(top -l 2 -n 0 | awk '/CPU usage/ { libre = $7 } END { print int(libre) }')" -gt 40 ] || [ $SECONDS -gt 90 ]; do sleep 1; done
+until [ "$(top -l 2 -n 0 | awk '/CPU usage/ { libre = $7 } END { print int(libre) }')" -gt 40 ] || [ $SECONDS -gt 200 ]; do sleep 1; done
 echo "✓ Safari abierto una vez y la máquina en calma: ${SECONDS} s"

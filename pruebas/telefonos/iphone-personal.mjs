@@ -1,0 +1,110 @@
+#!/usr/bin/env node
+/**
+ * El iPhone como aparato del personal (T-4.100; P1 parte D): el enlace en Safari, el ícono en la pantalla de inicio, qué
+ * pasa al abrir Carta desde ahí (si entra directo o pide otro código), la baja con la sesión abierta y «Usar este teléfono»
+ * desde el panel en el mismo iPhone. Lo que iOS decide (si el ícono comparte la sesión de Safari) se anota, no se supone.
+ */
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
+import { entrarAlPanel } from './duena.mjs';
+import { abrirTelefono, EN_IPHONE, pasosDe } from './telefono.mjs';
+import { Vigia } from './vigia.mjs';
+
+const { frente, servidor, duena, apagar } = await levantar({ duena: true });
+let telefono;
+const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
+const resultados = [];
+const comprobar = (nombre, bien, detalle = '') => {
+  resultados.push({ nombre, bien, detalle });
+  decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
+};
+let n = 0;
+const ver = async (nombre) => {
+  await foto(nombre);
+  if (EN_IPHONE) writeFileSync(join(SALIDA, `arbol-${String((n += 1)).padStart(2, '0')}-${nombre}.xml`), comun.limpio(await telefono.fuente().catch((e) => e.message)));
+};
+const NOMBRES = { boton: 'Entrar como Marisol' };
+const pide = () => telefono.mirar(() => /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/.exec(document.querySelector('[aria-label^="Código QR de "]')?.getAttribute('aria-label') ?? '')?.[0] ?? null).catch(() => null);
+async function aprobar(nombre) {
+  let codigo = null;
+  await esperarA(async () => Boolean((codigo = await pide())), { plazo: 60_000 });
+  if (!codigo) throw new Error('No enseña ningún código.');
+  const vigia = await new Vigia(telefono).mirar();
+  const aparato = await servidor.aprobarAparato(secreto(codigo, 'codigo-de-aparato'), nombre);
+  return { aparato, tardo: await vigia.tardo('Entrar como Marisol', Date.now(), { plazo: 20_000 }) };
+}
+async function entrarConPin() {
+  await telefono.tocar(NOMBRES);
+  for (const d of comun.PIN_DESARROLLO) await telefono.tocar({ boton: d });
+  await telefono.tocar({ boton: 'Entrar' });
+  await telefono.buscar({ empieza: 'Mesa 1, ' });
+}
+
+try {
+  telefono = await paso('el navegador abierto', () => abrirTelefono(frente));
+  await paso('el enlace «Entrada del personal» enseña un código', async () => {
+    await telefono.abrir(`${frente.carta}/staff/${comun.SLUG}`);
+    if (!(await esperarA(async () => Boolean(await pide()), { plazo: 60_000 }))) throw new Error('No enseña ningún código.');
+    await telefono.cerrarConsejo?.();
+  });
+  comprobar('sin autorizar se ve un código con su QR y ningún nombre', !(await telefono.hay(NOMBRES)));
+  if (EN_IPHONE) await paso('Compartir → Agregar a Inicio → Agregar', () => telefono.ponerEnInicio(ver));
+
+  const enSafari = await paso('aprobarlo pasa solo a los nombres', () => aprobar('iPhone de prueba'));
+  comprobar('en 10 segundos o menos', enSafari.tardo !== null && enSafari.tardo <= 10_000, `${enSafari.tardo} ms`);
+  if (EN_IPHONE) {
+    await paso('abrir Carta desde el ícono', () => telefono.abrirIcono('Carta', ver));
+    await esperar(4000);
+    await ver('desde-el-icono');
+    const que = (await telefono.hay(NOMBRES)) ? 'entra directo a los nombres' : (await pide()) ? 'pide otro código' : `otra cosa: ${(await telefono.mirar(() => document.body.innerText).catch((e) => e.message)).replace(/\s+/g, ' ').slice(0, 160)}`;
+    decir(`  ▪ desde el ícono, ${que}`);
+    resultados.push({ nombre: 'desde el ícono', bien: true, detalle: que });
+    if (que === 'pide otro código') await paso('aprobar también el del ícono', () => aprobar('iPhone de prueba, el ícono'));
+    if (que.startsWith('otra')) await telefono.abrir(`${frente.carta}/staff/${comun.SLUG}`);
+  }
+  await paso('entrar con el PIN', entrarConPin);
+  await foto('dentro');
+
+  const vigia = await new Vigia(telefono).mirar();
+  const activos = servidor.sql(`select string_agg(id::text, ' ') from aparato_personal where activo`).split(' ');
+  const rid = servidor.sql(`select id from restaurante where slug = '${comun.SLUG}'`);
+  const en = Date.now();
+  for (const id of activos) await duena('DELETE', `/restaurantes/${rid}/aparatos/${id}`);
+  const fuera = await vigia.tardo('Código QR de ', en, { plazo: 20_000 });
+  comprobar('dado de baja con la sesión abierta, vuelve solo a la pantalla del código', fuera !== null, `${fuera} ms`);
+  await foto('dado-de-baja');
+
+  await paso('el panel en el mismo teléfono', () => entrarAlPanel(telefono, frente));
+  await paso('Personal → Usar este teléfono → Sí, usarlo', async () => {
+    await telefono.abrir(`${frente.panel}/admin/personal`);
+    await telefono.tocar({ boton: 'Usar este teléfono' }, { plazo: 40_000 });
+    await telefono.buscar({ boton: 'Sí, usarlo' }, { plazo: 40_000 });
+    await esperar(1500); // el botón no contesta a un toque pegado a su aparición
+    await foto('usar-este-telefono');
+    await telefono.tocar({ boton: 'Sí, usarlo' });
+    await telefono.buscar(NOMBRES, { plazo: 30_000 });
+  });
+  comprobar('«Usar este teléfono» lleva a los nombres sin escribir ningún código', servidor.sql('select count(*) from aparato_personal where activo') === '1');
+  await foto('sin-codigo');
+  if (EN_IPHONE) {
+    await paso('abrir otra vez el ícono', () => telefono.abrirIcono('Carta', ver));
+    await esperar(4000);
+    const que = (await telefono.hay(NOMBRES)) ? 'entra directo a los nombres' : (await pide()) ? 'pide su propio código' : 'otra cosa';
+    decir(`  ▪ tras «Usar este teléfono» en Safari, el ícono ${que}`);
+    resultados.push({ nombre: 'el ícono tras «Usar este teléfono»', bien: true, detalle: que });
+    await ver('icono-despues');
+  }
+} catch (error) {
+  comprobar('el guion llegó al final', false, error.message);
+  decir(error.stack);
+  if (telefono) await ver('fallo').catch(() => undefined);
+} finally {
+  writeFileSync(join(SALIDA, 'iphone-personal.json'), comun.limpio(JSON.stringify({ resultados, pasos }, null, 1)));
+  await telefono?.cerrar().catch(() => undefined);
+  await apagar();
+}
+const mal = resultados.filter((r) => !r.bien);
+decir(`\n${resultados.length - mal.length} de ${resultados.length} comprobaciones bien.`);
+process.exit(mal.length ? 1 : 0);

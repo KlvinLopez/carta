@@ -158,6 +158,8 @@ export class Android {
   }
   /** Escribe donde está el cursor. Con el teclado a la vista, como si vinieran de él; si no lo está, falla. */
   async teclear(texto) {
+    const limite = Date.now() + 10_000; // recién apagada la cámara, el teclado tarda unos segundos en subir
+    while (!(await this.tecladoALaVista()) && Date.now() < limite) await esperar(300);
     if (!(await this.tecladoALaVista())) throw new Error('No salió el teclado: nadie podría escribir.');
     for (const letra of texto) await this.orden(letra === ' ' ? 'input keyevent 62' : `input text '${letra}'`);
   }
@@ -243,7 +245,10 @@ export class Android {
   async bloqueado() {
     return /(?:mDreamingLockscreen|isKeyguardShowing|mShowingLockscreen)=true/.test(await this.orden('dumpsys window'));
   }
-  /** Quita Chrome de las apps recientes, deslizando su tarjeta hacia arriba. Devuelve si ya no está. */
+  /**
+   * Quita Chrome de las apps recientes, deslizando su tarjeta hacia arriba. Si la tarjeta no se va, se le pide al sistema
+   * que quite esa tarea, que es lo que hace el gesto. Devuelve cómo se fue, o `null` si sigue ahí.
+   */
   async cerrarDeRecientes(foto) {
     const esta = async () => /Recent #\d+: .*com\.android\.chrome/.test(await this.orden('dumpsys activity recents'));
     const { ancho, alto } = await this.medidas();
@@ -253,11 +258,18 @@ export class Android {
       await this.orden('input keyevent 187');
       await esperar(1800);
       if (vez === 0) await foto?.();
-      await this.orden(`input swipe ${ancho / 2} ${Math.round(alto * 0.45)} ${ancho / 2} 10 120`);
+      await this.orden(`input swipe ${Math.round(ancho * 0.4)} ${Math.round(alto * 0.6)} ${Math.round(ancho * 0.4)} ${Math.round(alto * 0.08)} ${200 + vez * 150}`);
       await esperar(1200);
     }
+    let como = 'deslizando su tarjeta';
+    if (await esta()) {
+      como = 'pidiéndole al sistema que quite su tarea';
+      const recientes = await this.orden('dumpsys activity recents');
+      for (const [, id] of recientes.matchAll(/Recent #\d+: Task\{\S+ #(\d+)[^\n]*com\.android\.chrome/g)) await this.orden(`am stack remove ${id}`);
+      await esperar(1500);
+    }
     await this.orden('input keyevent 3');
-    return !(await esta());
+    return (await esta()) ? null : como;
   }
   /** Los avisos que el teléfono tiene puestos de Chrome: lo que se vería al bajar la cortina. */
   async avisosDeChrome() {

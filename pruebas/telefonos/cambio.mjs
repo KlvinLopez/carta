@@ -9,7 +9,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { comun, decir, esperarA, levantar, SALIDA } from './entorno.mjs';
+import { comun, decir, esperar, esperarA, levantar, SALIDA } from './entorno.mjs';
 import { distRoto } from './roto.mjs';
 import { abrirTelefono, escanear, pasosDe, unirse } from './telefono.mjs';
 
@@ -48,10 +48,13 @@ try {
       }
       await telefono.tocar({ boton: 'Cambiarme a esta mesa' });
       fue.push(await esperarA(async () => dondeEsta() === String(a.numero), { plazo: 20_000 }));
-      await telefono.buscar({ empieza: 'Mi mesa' });
+      if (fue.at(-1)) await telefono.buscar({ empieza: 'Mi mesa' });
     });
+    if (!fue.at(-1)) break;
   }
-  comprobar(`«Cambiarme a esta mesa» lo cambió ${VUELTAS} de ${VUELTAS} veces`, fue.every(Boolean), `ahora está en la ${dondeEsta()}`);
+  const bien = fue.filter(Boolean).length;
+  comprobar(`«Cambiarme a esta mesa» lo cambió ${VUELTAS} de ${VUELTAS} veces`, bien === VUELTAS, `${bien} de ${VUELTAS}; ahora está en la ${dondeEsta()}`);
+  if (bien < VUELTAS) throw new Error('Sin poder cambiarse no se sigue.');
 
   const aqui = mesas[VUELTAS].numero;
   await paso('pide algo y lo confirma', async () => {
@@ -63,13 +66,16 @@ try {
     if (!(await esperarA(() => servidor.sql('select count(*) from comanda') === '1', { plazo: 15_000 }))) throw new Error('La orden no salió.');
   });
   await paso('escanea otra mesa con eso pedido', entrarA(mesas[VUELTAS + 1], { boton: `Seguir en la mesa ${aqui}` }));
+  await telefono.textoEnLaPagina('Tienes pedidos en la mesa');
+  await esperar(600); // la hoja de «Unirme» termina de irse
   await foto('con-algo-pedido');
   const dice = await telefono.mirar(() => document.body.innerText);
   comprobar('con algo pedido no ofrece cambiarse, dice por qué y te deja donde estabas', !(await telefono.hay({ boton: 'Cambiarme a esta mesa' })) && /Tienes pedidos en la mesa/.test(dice) && dondeEsta() === String(aqui), `sentado en la ${dondeEsta()}`);
   await paso('vuelve a su mesa', async () => {
     await telefono.tocar({ boton: `Seguir en la mesa ${aqui}` });
-    await telefono.buscar({ empieza: 'Mi mesa' });
+    await telefono.textoEnLaPagina(`Estás en la mesa ${aqui}`);
   });
+  comprobar('«Seguir en la mesa» lo regresa a la suya', dondeEsta() === String(aqui));
 } catch (error) {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);

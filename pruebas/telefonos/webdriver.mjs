@@ -85,10 +85,11 @@ export class Sesion {
   async hallar(modo, valor, { plazo = 30_000, que = valor } = {}) {
     const limite = Date.now() + plazo;
     let error = null;
-    for (;;) {
+    // Con la máquina ahogada, una sola búsqueda puede comerse el plazo entero sin haber mirado: siempre se busca dos veces.
+    for (let vez = 0; ; vez += 1) {
       const [uno] = await this.todos(modo, valor).catch((e) => ((error = e), []));
       if (uno) return uno;
-      if (Date.now() > limite) throw new Error(`No apareció en la pantalla: ${que}${error ? ` (y al buscar: ${error.message.slice(0, 300)})` : ''}`);
+      if (vez > 0 && Date.now() > limite) throw new Error(`No apareció en la pantalla: ${que}${error ? ` (y al buscar: ${error.message.slice(0, 300)})` : ''}`);
       await esperar(300);
     }
   }
