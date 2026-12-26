@@ -91,24 +91,27 @@ El guion es `pruebas/telefonos/red.mjs`; los trabajos, `android-red-*` en `matri
 | Red callada 20 s | Con worker y copia | 20.0 s | WIFI → WIFI 10 | connection.change 1 | seguía abierta 10 | 1 10 |
 <!-- /tabla:parte1vistos -->
 
+### Red callada con la copia a la vista: el menú deja de llegar al servidor
+
+Cada vez que la página volvió a pedir el menú y dio tiempo a contestarle, recibió la copia; ninguna de esas peticiones llegó al servidor antes de acabar la vuelta. No se sabe cuánto más habría durado. La causa no está medida: el worker no corta la petición que mandó a la red cuando sirve la copia (**leído** en `frontend/src/sw.ts` y `pwa/rutas.ts`), y una hipótesis, sin comprobar, es que Chrome deja en cola las siguientes a la misma dirección mientras aquélla siga abierta.
+
+<!-- tabla:calladacopia -->
+| Caso | Vueltas | Veces que la página volvió a pedir el menú (por vuelta) | Llegaron al servidor, además de la retenida | De la llegada de la retenida a la última de esas peticiones |  |
+|---|---|---|---|---|---|
+| Red callada 5 s | 10 | 4 | 0 | 36.0 s – 36.0 s | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52018127395/job/160835951548) |
+| Red callada 20 s | 10 | 5 – 6 | 0 | 44.0 s – 52.0 s | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52018127395/job/160835951548) |
+<!-- /tabla:calladacopia -->
+
 ## Parte 2 · Cuánto tarda en verse el menú
 
 <!-- tabla:parte2 -->
 _No medido._
 <!-- /tabla:parte2 -->
 
-## iPhone
-
-<!-- tabla:iphone -->
-_No medido._
-<!-- /tabla:iphone -->
-
-<!-- tabla:iphonevistos -->
-_No medido._
-<!-- /tabla:iphonevistos -->
-
 ## Lo que esto no mide
 
+- **El iPhone: no medido.** Al simulador de iOS no se le puede cambiar la red (usa la de la Mac, que no se apaga), así que sólo se podía imitar la red callada; y sin un `online` que simular, esa medida no distingue `master` del PR 248. Nada de lo de arriba se traslada a un iPhone.
+- **Cambiar de app y volver: no medido.** **Leído** en `compartido/eventos/sondeo.ts`: con la página oculta el reintento solo cancela lo que va en camino, y al mostrarse vuelve a pedir. Eso vale para el reintento, no para la primera carga.
 - **Un radio de verdad.** La red del emulador es virtual: no hay antenas, cambio de torre, ni señal débil. El modo avión, el WiFi y los datos son los interruptores de Android de verdad; lo que hay al otro lado, no.
 - **La red callada** se hace en el servidor: deja de contestar sin cerrar. No imita las retransmisiones de TCP contra un camino muerto, porque del teléfono al emulador todo sigue llegando.
 - **HTTP/1.1 sobre TCP.** Producción va detrás de Cloudflare, con HTTP/2 y HTTP/3; con HTTP/3 (QUIC) una conexión puede sobrevivir a un cambio de red, y varias peticiones comparten una conexión. No se midió.

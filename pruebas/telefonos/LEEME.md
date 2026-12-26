@@ -65,6 +65,8 @@ Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con
 'ios-nota-antes': { que: 'control: la nota, antes del arreglo', aparte: '1', guion: 'nota', rama: '<SHA de antes>', cae: '<la comprobación que debe caer>', ...IOS_26 },
 ```
 
+**En Android `rama` no hace nada** (T-4.111): sólo el trabajo de iPhone saca la otra rama en `telefonos.yml`, y un trabajo de Android con `rama` prueba sin avisar el código de la rama de la corrida. `red.mjs` lo resuelve por su cuenta con `rama=<SHA entero>` en `pasos`, que construye sólo el frontend de ese commit.
+
 Se quitan de `matriz.mjs` cuando el arreglo entra a `master`: desde ahí lo comprueba el trabajo de siempre. **Antes de quitarlos se suma su corrida al informe:** `juntar.mjs` reconoce un trabajo por la matriz, y a uno que ya no está se lo salta sin decir nada.
 
 Las tablas del informe se rehacen con `node pruebas/telefonos/juntar.mjs <carpeta de artefactos> <informe.md> <id de corrida>…`; sin corridas (`juntar.mjs - <informe.md>`), con los datos que ya están en su `.json`.

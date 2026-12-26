@@ -13,11 +13,10 @@
  *   - `sin-copia` / `con-copia`: sólo esa forma (por omisión, las dos; `con-copia` pasa por el service worker);
  *   - `persona`: la parte 2, segundos hasta ver el menú con el reintento en camino;
  *   - `rama=<sha>`: con el frontend de ese commit (el servidor es el de aquí). Lo construye este guion.
- * `VUELTAS` (10): por caso y forma. En el iPhone (`UDID`) sólo hay `callada-*`: el simulador usa la red de la Mac.
+ * `VUELTAS` (10): por caso y forma. Sólo Android: al simulador de iPhone, que usa la red de la Mac, no se le midió nada.
  *
  * Deja `red.json` con los controles (`resultados`) y cada vuelta. Sale con 1 sólo si falla un control: la medida no vale.
  */
-import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -27,7 +26,6 @@ import { Android } from './android.mjs';
 import { Ensayo } from './ensayo.mjs';
 import { comun, decir, esperar, esperarA, levantar, PRODUCTO, SALIDA } from './entorno.mjs';
 import { HOST_CARTA, HOST_PANEL, PUERTO_FRENTE } from './frente.mjs';
-import { abrirTelefono, EN_IPHONE } from './telefono.mjs';
 import { Vigia } from './vigia.mjs';
 
 const ENSAYO = Boolean(process.env.ENSAYO);
@@ -72,7 +70,6 @@ const pedidos = pasosPedidos.filter((p) => CASOS[p]);
 const desconocidos = pasosPedidos.filter((p) => !CASOS[p] && !['persona', 'sin-copia', 'con-copia'].includes(p) && !p.startsWith('rama='));
 if (desconocidos.length) throw new Error(`PASOS no conoce: ${desconocidos.join(', ')}`);
 if (!pedidos.length) throw new Error('PASOS no dice qué casos.');
-if (EN_IPHONE && pedidos.some((p) => !CASOS[p].callada)) throw new Error('Al iPhone simulado no se le puede cambiar la red: sólo `callada-*`.');
 
 // ── Lo que se guarda ──────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -274,14 +271,6 @@ const sondear = (n) => {
 };
 const conWorker = () => Boolean(navigator.serviceWorker?.controller);
 const copiasDelMenu = () => caches.open('carta-menu-v1').then((c) => c.keys()).then((k) => k.length);
-/** Fuera worker y copias: lo que tiene quien acaba de escanear (en el iPhone, donde no hay CDP). */
-const olvidarEnLaPagina = async () => {
-  for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
-  for (const k of await caches.keys()) await caches.delete(k);
-  localStorage.clear();
-  return true;
-};
-
 // ── Una corrida ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 const { frente, servidor, apagar } = await levantar({ dist: rama ? distDe(rama) : process.env.CARTA_DIST });
@@ -300,10 +289,6 @@ const hayMenu = () => telefono.hay({ texto: DEL_MENU });
 const mirarSiSePuede = (f, ...args) => telefono.mirar(f, ...args).catch(() => null);
 
 async function abrirElTelefono() {
-  if (EN_IPHONE) {
-    telefono = await abrirTelefono(frente);
-    return;
-  }
   // Los dos nombres van a la máquina por la red del emulador, no por `adb reverse`.
   const opciones = frente.opciones.map((o) => (ENSAYO ? o : o.replaceAll(`MAP ${HOST_CARTA} 127.0.0.1`, `MAP ${HOST_CARTA} 10.0.2.2`).replaceAll(`MAP ${HOST_PANEL} 127.0.0.1`, `MAP ${HOST_PANEL} 10.0.2.2`)));
   if (ENSAYO) {
@@ -342,7 +327,7 @@ async function conectarLaPagina() {
  * la caché del navegador y la siguiente la esperaría: se mediría la vuelta de antes. El worker y sus copias se quedan.
  */
 async function chromeNuevo() {
-  if (ENSAYO || EN_IPHONE) return;
+  if (ENSAYO) return;
   await irA('about:blank').catch(() => undefined);
   cdp.cerrar();
   await telefono.orden('am force-stop com.android.chrome');
@@ -360,21 +345,13 @@ async function medirReloj() {
   }
 }
 
-const irA = (url) => (cdp ? cdp.send('Page.navigate', { url }) : telefono.abrir(url));
+const irA = (url) => cdp.send('Page.navigate', { url });
 
 /** Quien acaba de escanear: sin worker, sin copias, sin nada en la memoria del navegador. */
 async function comoRecienLlegado() {
-  if (cdp) {
-    await irA('about:blank');
-    await cdp.send('Storage.clearDataForOrigin', { origin: origen, storageTypes: 'all' });
-    await cdp.send('Network.clearBrowserCache');
-    return;
-  }
-  await telefono.abrir(`${origen}/health`);
-  await telefono.mirar(olvidarEnLaPagina);
-  // El menú se sirve con `max-age=30`: hasta que caduque la última respuesta, Safari lo tendría sin preguntar.
-  const ultima = frente.peticiones.findLast((p) => p.ruta === rutaMenu && p.estado);
-  if (ultima) await esperar(Math.max(0, ultima.t + (ultima.ms ?? 0) + 31_000 - Date.now()));
+  await irA('about:blank');
+  await cdp.send('Storage.clearDataForOrigin', { origin: origen, storageTypes: 'all' });
+  await cdp.send('Network.clearBrowserCache');
 }
 
 /** Quien ya lo había visto: el worker controla la página y guarda una copia del menú. */
@@ -391,7 +368,6 @@ async function conLaCopiaPuesta() {
 
 /** El depurador del worker, para ver **su** petición a la red. */
 async function cdpDelWorker() {
-  if (EN_IPHONE) return null;
   const r = await fetch(`http://127.0.0.1:${telefono.puertoCdp}/json/list`, { signal: AbortSignal.timeout(10_000) });
   const uno = (await r.json()).find((t) => t.type === 'service_worker' && t.url.startsWith(origen));
   if (!uno) return null;
@@ -442,7 +418,7 @@ async function vuelta(nombre, forma) {
   if (forma === 'con-copia') await conLaCopiaPuesta();
   else await comoRecienLlegado();
   const worker = forma === 'con-copia' ? await cdpDelWorker() : null;
-  const enPagina = cdp ? seguir(cdp, rutaMenu) : null;
+  const enPagina = seguir(cdp, rutaMenu);
   const enWorker = worker ? seguir(worker, rutaMenu) : null;
   const desde = frente.peticiones.length;
   const { tomadas, soltar } = retener();
@@ -460,14 +436,13 @@ async function vuelta(nombre, forma) {
     // El servidor contesta 2 s después de que volvió la red. Callada no: esa respuesta se perdió.
     await esperar(2000);
     if (!caso.callada) soltar();
-    const pendientes = () => (enPagina ? [enPagina.de('menu'), enPagina.de('sonda'), ...(enWorker ? [enWorker.de('menu')] : [])] : [null]);
-    const sondaLista = async () => (await mirarSiSePuede(() => window.__sonda?.fin)) !== null;
-    await esperarA(async () => (enPagina ? pendientes().every((u) => !u || u.fin) : await sondaLista()), { plazo: Math.max(0, tRed + MIRAR_MS - Date.now()), paso: 300 });
-    const sonda = enPagina ? comoAcabo(enPagina.de('sonda'), t0, tRed) : null;
+    const pendientes = () => [enPagina.de('menu'), enPagina.de('sonda'), ...(enWorker ? [enWorker.de('menu')] : [])];
+    await esperarA(() => pendientes().every((u) => !u || u.fin), { plazo: Math.max(0, tRed + MIRAR_MS - Date.now()), paso: 300 });
+    const sonda = comoAcabo(enPagina.de('sonda'), t0, tRed);
     const enLaPagina = await mirarSiSePuede(() => window.__sonda);
     // Dos testigos de la misma petición. Si no cuentan lo mismo, el que escucha está mal y la vuelta no vale.
-    if (sonda && enLaPagina && sonda.como !== (enLaPagina.fin ?? 'colgada')) throw new Error(`Chrome dice que la sonda ${sonda.como} y la página que ${enLaPagina.fin ?? 'colgada'}.`);
-    const sinError = (enPagina?.lista ?? []).concat(enWorker?.lista ?? []).find((u) => u.fin === 'falló' && u.error === undefined);
+    if (enLaPagina && sonda.como !== (enLaPagina.fin ?? 'colgada')) throw new Error(`Chrome dice que la sonda ${sonda.como} y la página que ${enLaPagina.fin ?? 'colgada'}.`);
+    const sinError = enPagina.lista.concat(enWorker?.lista ?? []).find((u) => u.fin === 'falló' && u.error === undefined);
     if (sinError) throw new Error(`Un fallo de ${sinError.que} sin error que lo explique.`);
     return {
       caso: nombre,
@@ -476,10 +451,10 @@ async function vuelta(nombre, forma) {
       red: { antes, despues: red ? await red.activa() : null, tipoAntes: tipo, tipoDespues: await mirarSiSePuede(() => navigator.connection?.type ?? null) },
       msSinRed: tRed - t0,
       avisos: await avisosDesde(t0),
-      menu: enPagina ? comoAcabo(enPagina.de('menu'), t0, tRed) : null,
+      menu: comoAcabo(enPagina.de('menu'), t0, tRed),
       menuDelWorker: enWorker ? comoAcabo(enWorker.de('menu'), t0, tRed) : null,
       // Todas las del menú que hizo la página, también las que no llegaron al servidor (la memoria del navegador, el worker).
-      delMenu: enPagina ? enPagina.lista.filter((u) => u.que === 'menu').map((u) => comoAcabo(u, t0, tRed)) : null,
+      delMenu: enPagina.lista.filter((u) => u.que === 'menu').map((u) => comoAcabo(u, t0, tRed)),
       sonda,
       sondaEnLaPagina: enLaPagina?.fin ? { como: enLaPagina.fin, error: enLaPagina.error ?? null, msDesdeElCambio: Math.round(enLaPagina.t - desfase - t0), msDesdeLaRed: Math.round(enLaPagina.t - desfase - tRed) } : { como: 'colgada' },
       servidor: delServidor(desde, t0),
@@ -489,7 +464,7 @@ async function vuelta(nombre, forma) {
     frente.estado.callado = false;
     soltar();
     worker?.cerrar();
-    cdp?.escuchar(() => {});
+    cdp.escuchar(() => {});
   }
 }
 
@@ -504,7 +479,7 @@ async function vueltaPersona(nombre) {
   if (red) await ponerRed(red, caso.antes);
   await chromeNuevo();
   await comoRecienLlegado();
-  const enPagina = cdp ? seguir(cdp, rutaMenu) : null;
+  const enPagina = seguir(cdp, rutaMenu);
   const desde = frente.peticiones.length;
   const delMenuEnElServidor = () => frente.peticiones.slice(desde).filter((p) => p.ruta === rutaMenu);
   const { tomadas, soltar } = retener(1);
@@ -532,20 +507,19 @@ async function vueltaPersona(nombre) {
       enCaminoDesde: t0 - enCamino.t,
       avisos: await avisosDesde(t0),
       pedidasDespues: delMenuEnElServidor().filter((p) => p.t >= t0).length,
-      delMenu: enPagina ? enPagina.lista.filter((u) => u.que === 'menu').map((u) => comoAcabo(u, t0, tRed)) : null,
+      delMenu: enPagina.lista.filter((u) => u.que === 'menu').map((u) => comoAcabo(u, t0, tRed)),
       servidor: delServidor(desde, t0),
     };
   } finally {
     frente.estado.callado = false;
     frente.estado.demorar = null;
     soltar();
-    cdp?.escuchar(() => {});
+    cdp.escuchar(() => {});
   }
 }
 
 /** Con modo avión una petición nueva falla; con sólo datos, y con sólo WiFi, llega. Sin esto la medida no vale. */
 async function controles(cuando) {
-  if (EN_IPHONE) return;
   const pide = async (n) => {
     await telefono.mirar(sondear, n);
     await esperarA(async () => (await telefono.mirar(() => window.__sonda.fin)) !== null, { plazo: 20_000, paso: 200 });
@@ -576,24 +550,16 @@ async function controles(cuando) {
 const resumenDe = (v) =>
   persona
     ? `menú a los ${v.msHastaElMenuDesdeElCambio === null ? '—' : (v.msHastaElMenuDesdeElCambio / 1000).toFixed(1)} s del cambio`
-    : `menú ${v.menu?.como ?? 'sin ver'}${v.menu?.copia ? ' con la copia' : ''}${v.menu?.error ? ` (${v.menu.error})` : ''}${v.menuDelWorker ? ` · worker ${v.menuDelWorker.como}${v.menuDelWorker.error ? ` (${v.menuDelWorker.error})` : ''}` : ''} · sonda ${(v.sonda ?? v.sondaEnLaPagina).como}${(v.sonda ?? v.sondaEnLaPagina).error ? ` (${(v.sonda ?? v.sondaEnLaPagina).error})` : ''} · avisos ${[...new Set((v.avisos ?? []).map((a) => a[1]))].join(',') || 'ninguno'}`;
+    : `menú ${v.menu?.como ?? 'sin ver'}${v.menu?.copia ? ' con la copia' : ''}${v.menu?.error ? ` (${v.menu.error})` : ''}${v.menuDelWorker ? ` · worker ${v.menuDelWorker.como}${v.menuDelWorker.error ? ` (${v.menuDelWorker.error})` : ''}` : ''} · sonda ${v.sonda.como}${v.sonda.error ? ` (${v.sonda.error})` : ''} · avisos ${[...new Set((v.avisos ?? []).map((a) => a[1]))].join(',') || 'ninguno'}`;
 
 try {
   await abrirElTelefono();
   await medirReloj();
   datos.equipo.desfaseMs = Math.round(desfase);
   if (red && !ENSAYO) writeFileSync(join(SALIDA, 'conectividad.txt'), comun.limpio(await telefono.orden('dumpsys connectivity')));
-  if (EN_IPHONE) {
-    const de = (...a) => execFileSync('xcrun', ['simctl', ...a], { encoding: 'utf8', timeout: 60_000 });
-    const ayuda = de('help');
-    writeFileSync(join(SALIDA, 'simctl-help.txt'), ayuda);
-    datos.equipo.simctlDeRed = ayuda.split('\n').filter((l) => /network|wifi|wi-fi|airplane|cellular|status_bar/i.test(l)).map((l) => l.trim());
-  } else {
-    await controles('al empezar');
-    const mal = datos.resultados.filter((r) => !r.bien);
-    if (mal.length) throw new Error('Los controles no salieron: la medida no vale.');
-  }
-  const cuales = persona || EN_IPHONE ? ['sin-copia'] : formas.length ? formas : ['sin-copia', 'con-copia'];
+  await controles('al empezar');
+  if (datos.resultados.some((r) => !r.bien)) throw new Error('Los controles no salieron: la medida no vale.');
+  const cuales = persona ? ['sin-copia'] : formas.length ? formas : ['sin-copia', 'con-copia'];
   for (const forma of cuales) {
     for (const nombre of pedidos) {
       let hechas = 0;

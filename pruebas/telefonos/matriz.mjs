@@ -38,7 +38,6 @@ export const TRABAJOS = {
   'ios-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', ventana: '1', pasos: 'quieta', ...IOS_18 },
   'ios-avisos': { que: 'Carta Avisos y su ícono', guion: 'iphone-avisos', ...IOS_26 },
   // T-4.111: el simulador usa la red de la Mac, así que sólo se le puede medir la red callada. Unos 40 minutos.
-  'ios-red-callada': { que: 'la red se queda callada a media petición', aparte: '1', guion: 'red', pasos: 'callada-5,callada-20', ...IOS_26 },
   'android-teclado': { que: 'el teclado y las seis cifras', guion: 'teclado' },
   'android-nota': { que: 'la nota', guion: 'nota' },
   'android-nota-rota': { que: 'control: la nota, sin guardarla', guion: 'nota', roto: '1', cae: 'sin cerrar el teclado, la nota llega' },

@@ -56,7 +56,7 @@ for (const corrida of corridas) {
       conclusion: job.conclusion,
       parte: datos.parte,
       rama: datos.rama,
-      equipo: { android: datos.equipo.android, chrome: datos.equipo.chrome, simctlDeRed: datos.equipo.simctlDeRed },
+      equipo: { android: datos.equipo.android, chrome: datos.equipo.chrome },
       controles: datos.resultados,
       invalidas: datos.invalidas,
       vueltas: datos.vueltas.map(resumida),
@@ -80,7 +80,6 @@ const CASO = {
 };
 const FORMA = { 'sin-copia': 'Sin copia del menú', 'con-copia': 'Con worker y copia' };
 const orden = Object.keys(CASO);
-const iphone = (t) => t.id.startsWith('ios');
 const mediana = (l) => {
   const s = l.filter((x) => x !== null && x !== undefined).sort((a, b) => a - b);
   return s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : null;
@@ -103,9 +102,9 @@ const conMs = (lista) => {
 const tabla = (cabeza, filas) => (filas.length ? [`| ${cabeza.join(' | ')} |`, `|${cabeza.map(() => '---').join('|')}|`, ...filas.map((f) => `| ${f.join(' | ')} |`)].join('\n') : '_No medido._');
 
 /** Las vueltas de una parte, juntas por lo que se diga, en el orden de los casos; cada grupo con su corrida. */
-function grupos(parte, cuales) {
+function grupos(parte) {
   const por = new Map();
-  for (const t of trabajos.filter((t) => t.parte === parte && cuales(t)))
+  for (const t of trabajos.filter((t) => t.parte === parte))
     for (const v of t.vueltas) {
       const clave = `${orden.indexOf(v.caso)}|${v.forma}|${t.rama ?? ''}|${t.corrida}`;
       if (!por.has(clave)) por.set(clave, { caso: v.caso, forma: v.forma, rama: t.rama, enlace: t.enlace, corrida: t.corrida, vueltas: [] });
@@ -149,7 +148,7 @@ const persona = (lista) =>
 /** La pregunta de la tarea, por caso: contestó, falló o se quedó colgada. Que la app la corte a los 15 s es colgada. */
 function resumen() {
   const por = new Map();
-  for (const t of trabajos.filter((t) => t.parte === 1 && !iphone(t))) for (const v of t.vueltas) por.set(v.caso, [...(por.get(v.caso) ?? []), v]);
+  for (const t of trabajos.filter((t) => t.parte === 1)) for (const v of t.vueltas) por.set(v.caso, [...(por.get(v.caso) ?? []), v]);
   const tres = (lista) => ['contestó', 'falló'].map((c) => lista.filter((u) => u?.como === c).length).concat(lista.filter((u) => u && u.como !== 'contestó' && u.como !== 'falló').length).join(' / ');
   return tabla(
     ['Caso', 'Petición sin plazo: contestó / falló / colgada', 'Menú sin copia: contestó / falló / colgada', 'Con `offline` u `online` en la página'],
@@ -160,7 +159,26 @@ function resumen() {
   );
 }
 
+/** Con la copia a la vista y la red callada: lo que la página siguió pidiendo y cuánto de ello llegó al servidor. */
+function calladaConCopia() {
+  const rango = (l, f) => (Math.min(...l) === Math.max(...l) ? f(l[0]) : `${f(Math.min(...l))} – ${f(Math.max(...l))}`);
+  return tabla(
+    ['Caso', 'Vueltas', 'Veces que la página volvió a pedir el menú (por vuelta)', 'Llegaron al servidor, además de la retenida', 'De la llegada de la retenida a la última de esas peticiones', ''],
+    grupos(1)
+      .filter((g) => g.forma === 'con-copia' && g.caso.startsWith('callada'))
+      .map((g) => [
+        CASO[g.caso],
+        g.vueltas.length,
+        rango(g.vueltas.map((v) => v.delMenu.length - 1), String),
+        g.vueltas.reduce((n, v) => n + v.servidor.length - 1, 0),
+        rango(g.vueltas.map((v) => Math.max(...v.delMenu.map((u) => u.salio)) - v.servidor[0].llego), seg),
+        enlace(g),
+      ]),
+  );
+}
+
 const bloques = {
+  calladacopia: calladaConCopia(),
   resumen: resumen(),
   controles: tabla(
     ['Trabajo', 'Android · Chrome', 'Controles que salieron', 'Los que no', 'Vueltas que no valieron', 'Código'],
@@ -173,11 +191,9 @@ const bloques = {
       `\`${t.sha}\``,
     ]),
   ),
-  parte1: peticion(grupos(1, (t) => !iphone(t))),
-  parte1vistos: vistos(grupos(1, (t) => !iphone(t))),
-  parte2: persona(grupos(2, (t) => !iphone(t))),
-  iphone: peticion(grupos(1, iphone)),
-  iphonevistos: vistos(grupos(1, iphone)),
+  parte1: peticion(grupos(1)),
+  parte1vistos: vistos(grupos(1)),
+  parte2: persona(grupos(2)),
 };
 
 let texto = readFileSync(informe, 'utf8');
