@@ -35,6 +35,35 @@ const confirma = async () => {
   const antes = salieron();
   perdidos += (await tocarHasta(comensal, { boton: 'Confirmar mi orden' }, () => salieron() > antes)) - 1;
 };
+/**
+ * En el iPhone, una vez, el dedo movió el menú de atrás y no la hoja: «Cerrar mi cuenta» no salía a la vista. Se abre la hoja
+ * cinco veces, se desliza y se mide cuál de las dos se movió.
+ */
+const laHojaBaja = async () => {
+  const donde = () =>
+    comensal.mirar(() => {
+      const hoja = [...document.querySelectorAll('[role="dialog"] *')].find((e) => ['auto', 'scroll'].includes(getComputedStyle(e).overflowY));
+      return hoja && { hoja: Math.round(hoja.scrollTop), sobra: hoja.scrollHeight - hoja.clientHeight, menu: Math.round(window.scrollY), ventana: innerHeight };
+    });
+  const veces = [];
+  for (let vez = 1; vez <= 5; vez += 1) {
+    await comensal.tocar({ empieza: 'Mi orden' });
+    await esperar(1200);
+    const mide = [await donde()];
+    for (const _ of [1, 2, 3]) {
+      await comensal.deslizar(0.8, 0.4);
+      await esperar(900);
+      mide.push(await donde());
+    }
+    if (mide.at(-1).hoja + 2 < mide.at(-1).sobra) await enComensal.foto(`hoja-que-no-baja-${vez}`);
+    veces.push(mide);
+    decir(`    abierta ${vez}: ${mide.map((m) => `hoja ${m.hoja}/${m.sobra}, menú ${m.menu}, ventana ${m.ventana}`).join(' → ')}`);
+    await comensal.tocarBarra('type == "XCUIElementTypeButton" AND label == "Cerrar mi orden"');
+    await esperar(1000);
+  }
+  comprobar('«Mi orden» baja hasta el final con el dedo', veces.every((v) => v.at(-1).hoja + 2 >= v[0].sobra), `${veces.filter((v) => v.at(-1).hoja + 2 >= v[0].sobra).length} de ${veces.length}`);
+  comprobar('y el menú de atrás no se mueve', veces.every((v) => v.at(-1).menu === v[0].menu), `${veces.filter((v) => v.at(-1).menu === v[0].menu).length} de ${veces.length}`);
+};
 const lista = (tiempos) => tiempos.map((t) => (t === null ? 'no' : `${(t / 1000).toFixed(2)} s`)).join(' · ');
 const enMenosDe = (tiempos, ms) => tiempos.length > 0 && tiempos.every((t) => t !== null && t <= ms);
 const nb = '\\s';
@@ -157,6 +186,7 @@ try {
     if ((await veMesero.tardo('Mesa 1, Atendida', Date.now(), { plazo: 8000 })) === null) fases.push([`ronda ${ronda}: Atendida`, null]);
     perdidos += (await tocarHasta(comensal, { boton: 'Pedir otra vez' }, async () => !(await comensal.hay({ boton: 'Pedir otra vez' })))) - 1;
   }
+  if (comensal.deslizar) await enComensal.paso('«Mi orden», con todas las rondas, se desliza con el dedo', laHojaBaja);
   decir('▶ Las cuentas, los pagos y la mesa libre');
   await enComensal.paso('el comensal cierra su cuenta', async () => {
     await comensal.tocar({ empieza: 'Mi orden' });
