@@ -117,7 +117,7 @@ const enlace = (g) => `[corrida](${g.enlace})`;
 const peticion = (lista) =>
   tabla(
     ['Caso', 'Forma', 'Vueltas', 'La petición del menú de la página (mediana desde que volvió la red)', 'La del worker', 'Una petición sin plazo propio', ''],
-    lista.map((g) => [CASO[g.caso], FORMA[g.forma], g.vueltas.length, conMs(g.vueltas.map((v) => v.menu)), g.forma === 'con-copia' ? conMs(g.vueltas.map((v) => v.worker)) : '—', conMs(g.vueltas.map((v) => v.sonda)), enlace(g)]),
+    lista.map((g) => [CASO[g.caso], FORMA[g.forma] + (g.rama ? ` · ${codigo(g.rama)}` : ''), g.vueltas.length, conMs(g.vueltas.map((v) => v.menu)), g.forma === 'con-copia' ? conMs(g.vueltas.map((v) => v.worker)) : '—', conMs(g.vueltas.map((v) => v.sonda)), enlace(g)]),
   );
 const vistos = (lista) =>
   tabla(
@@ -137,7 +137,8 @@ const vistos = (lista) =>
     }),
   );
 /** El frontend de la rama de la corrida es el de `master`: la tarea no lo toca. */
-const codigo = (rama) => (rama ? `PR 248 (\`${rama.slice(0, 8)}\`)` : '`master`');
+const NOMBRE_DE_RAMA = { d7916217: 'PR 248 ' };
+const codigo = (rama) => (rama ? `${NOMBRE_DE_RAMA[rama.slice(0, 8)] ?? ''}(\`${rama.slice(0, 8)}\`)` : '`master`');
 const persona = (lista) =>
   tabla(
     ['Caso', 'Código', 'Vueltas', 'De volver la red a ver el menú: mediana', 'Cada vuelta, de menor a mayor (s)', 'No se vio en 90 s', 'Peticiones del menú que llegaron tras el cambio (por vuelta)', 'Con el worker al mando', ''],
@@ -165,6 +166,53 @@ function lentas() {
         }),
     );
   return tabla(['Caso', 'Código', 'Al menú, desde que vuelve la red', '`online`, desde el cambio', 'La que iba en camino, desde el cambio', 'Las siguientes, desde el cambio', ''], filas);
+}
+
+/** Si el menú siguiente sale antes de este plazo desde que hubo fallo y `online`, se reintentó al momento. */
+const AL_MOMENTO_MS = 1000;
+/**
+ * El menú que iba en camino y falló, en la página: si Chrome lo dio antes o después de `online`, y si la app volvió a
+ * pedir al momento. Cancelado por la app no es un fallo. Parte 1 (sin copia: la primera carga) y parte 2 (el reintento).
+ */
+function orden_del_fallo() {
+  const filas = [1, 2].flatMap((parte) =>
+    grupos(parte)
+      .filter((g) => g.forma === 'sin-copia')
+      .map((g) => {
+        const fallos = g.vueltas.flatMap((v) => {
+          const [enCamino, siguiente] = parte === 2 ? v.delMenu.slice(1) : v.delMenu;
+          const online = v.avisos.find((a) => a[1] === 'online')?.[0];
+          if (online === undefined || enCamino.como !== 'falló' || /ABORTED/.test(enCamino.error ?? '')) return [];
+          const acaba = enCamino.salio + enCamino.tardo;
+          return [{ despues: acaba - online, alMomento: Boolean(siguiente) && siguiente.salio - Math.max(acaba, online) < AL_MOMENTO_MS }];
+        });
+        const antes = fallos.filter((f) => f.despues <= 0);
+        const despues = fallos.filter((f) => f.despues > 0).sort((a, b) => a.despues - b.despues);
+        const cuantas = (l) => (l.length ? `${l.filter((f) => f.alMomento).length} de ${l.length}` : '—');
+        return fallos.length
+          ? [CASO[g.caso], codigo(g.rama), parte, fallos.length, cuantas(antes), cuantas(despues), despues.map((f) => `${f.despues} ms: ${f.alMomento ? 'sí' : 'no'}`).join(' · ') || '—', enlace(g)]
+          : null;
+      })
+      .filter(Boolean),
+  );
+  return tabla(['Caso', 'Código', 'Parte', 'Fallaron', 'Falló antes de `online`: volvió a pedir al momento', 'Falló después: volvió a pedir al momento', 'Cada una de las de después', ''], filas);
+}
+
+/** Red callada en la parte 2: lo que tarda en llegar al servidor el intento que sale tras cortar el que iba en camino. */
+function tercero() {
+  return tabla(
+    ['Código', 'Vueltas', 'De salir de la página el tercer intento a llegar al servidor: mediana (mín – máx)', ''],
+    grupos(2)
+      .filter((g) => g.caso === 'callada-5')
+      .map((g) => {
+        const ms = g.vueltas.flatMap((v) => {
+          const sale = v.delMenu[2]?.salio;
+          const llego = v.servidor.find((p) => p.llego >= sale - 50)?.llego;
+          return llego === undefined ? [] : [llego - sale];
+        });
+        return [codigo(g.rama), ms.length, ms.length ? `${seg(mediana(ms))} (${seg(Math.min(...ms))} – ${seg(Math.max(...ms))})` : '—', enlace(g)];
+      }),
+  );
 }
 
 /** La pregunta de la tarea, por caso: contestó, falló o se quedó colgada. Que la app la corte a los 15 s es colgada. */
@@ -235,6 +283,8 @@ const bloques = {
   parte1vistos: vistos(grupos(1)),
   parte2: persona(grupos(2)),
   lentas: lentas(),
+  orden: orden_del_fallo(),
+  tercero: tercero(),
 };
 
 let texto = readFileSync(informe, 'utf8');

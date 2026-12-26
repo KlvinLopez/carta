@@ -67,6 +67,15 @@ Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con
 
 **En Android `rama` no hace nada** (T-4.111): sólo el trabajo de iPhone saca la otra rama en `telefonos.yml`, y un trabajo de Android con `rama` prueba sin avisar el código de la rama de la corrida. `red.mjs` lo resuelve por su cuenta con `rama=<SHA entero>` en `pasos`, que construye sólo el frontend de ese commit.
 
+**Para comprobar con `red.mjs` un arreglo del frontend** (el de la red callada, por ejemplo), en una rama `agente/telefonos-…`: estos dos trabajos en `matriz.mjs`, con el SHA de 40 letras ya empujado, y `Teléfonos: android-red-arreglo, android-red-arreglo-copia` como última línea del commit.
+
+```js
+'android-red-arreglo': { que: 'el arreglo, con el reintento en camino', aparte: '1', guion: 'red', pasos: 'persona,rama=<SHA>,callada-5', minutos: 75 },
+'android-red-arreglo-copia': { que: 'el arreglo, con la copia a la vista', aparte: '1', guion: 'red', pasos: 'con-copia,rama=<SHA>,callada-5,callada-20', minutos: 75 },
+```
+
+Antes de gastar una máquina, el ensayo local (Chromium de escritorio: prueba el guion, no el teléfono): `ENSAYO=1 VUELTAS=1 PASOS=persona,rama=<SHA>,callada-5 node pruebas/telefonos/red.mjs`. Con qué comparar: las corridas de `docs/plan/perf/2026-12-26-red-en-el-telefono.md`. Arreglado se ve así: en la primera, `msHastaElMenu` baja; en la segunda, a `servidor` llegan peticiones además de la retenida.
+
 Se quitan de `matriz.mjs` cuando el arreglo entra a `master`: desde ahí lo comprueba el trabajo de siempre. **Antes de quitarlos se suma su corrida al informe:** `juntar.mjs` reconoce un trabajo por la matriz, y a uno que ya no está se lo salta sin decir nada.
 
 Las tablas del informe se rehacen con `node pruebas/telefonos/juntar.mjs <carpeta de artefactos> <informe.md> <id de corrida>…`; sin corridas (`juntar.mjs - <informe.md>`), con los datos que ya están en su `.json`.

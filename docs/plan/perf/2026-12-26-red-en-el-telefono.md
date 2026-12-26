@@ -9,7 +9,8 @@ Android simulado. Cifras, en las tablas.
 - **La petición en camino sólo se queda colgada con la red callada.** Con modo avión, WiFi apagado o de WiFi a datos, Chrome la falla solo o la deja terminar; de datos a WiFi, termina.
 - **El caso para el que se hizo el PR 248 (colgada y llega `online`) no salió en ninguna vuelta:** donde hubo `online`, no quedó nada colgado; donde quedó colgada, no hubo aviso.
 - **En el tiempo hasta ver el menú, `master` y el PR 248 no se distinguen** (parte 2).
-- **Aparte del PR 248:** con la red callada, quien acaba de escanear puede esperar mucho después de que la red vuelve, y con la copia a la vista las peticiones siguientes no llegan al servidor mientras la colgada siga abierta (observado; la causa no está medida).
+- **`online` puede llegar antes de que falle lo que iba en camino** (WiFi → datos), y entonces `master` no vuelve a pedir al momento. El PR 248 lo evitaría (leído), pero en las mismas vueltas tuvo su propia espera: el reintento inmediato falló.
+- **Aparte del PR 248:** con la red callada, quien acaba de escanear puede esperar mucho después de que la red vuelve, y con la copia a la vista las peticiones siguientes no llegan al servidor mientras la colgada siga abierta (la causa, medida aparte en Chromium de escritorio: parte 1).
 
 <!-- tabla:resumen -->
 | Caso | Petición sin plazo: contestó / falló / colgada | Menú sin copia: contestó / falló / colgada | Con `offline` u `online` en la página |
@@ -111,7 +112,9 @@ El teléfono no se entera solo: quien corta es el plazo de la app (`PLAZO_MS`, *
 
 ### Red callada con la copia a la vista: el menú deja de llegar al servidor
 
-Cada vez que la página volvió a pedir el menú y dio tiempo a contestarle, recibió la copia; ninguna de esas peticiones llegó al servidor antes de acabar la vuelta. No se sabe cuánto más habría durado. La causa no está medida: el worker no corta la petición que mandó a la red cuando sirve la copia (**leído** en `frontend/src/sw.ts` y `pwa/rutas.ts`), y una hipótesis, sin comprobar, es que Chrome deja en cola las siguientes a la misma dirección mientras aquélla siga abierta.
+Cada vez que la página volvió a pedir el menú y dio tiempo a contestarle, recibió la copia; ninguna de esas peticiones llegó al servidor antes de acabar la vuelta, y no se sabe cuánto más habría durado.
+
+**Por qué** (medido por la sesión maestra B el 26 de diciembre en Chromium de escritorio, con un servidor mínimo que no está en el repositorio; este guion no lo repite): la página corta su petición, el service worker no corta la que mandó a la red, y Chrome retiene unos 20 s otra petición a la misma dirección mientras aquélla siga colgada. Sin worker la segunda salió a los 2 ms; con worker, a los 20 008 ms; con el worker cortando la suya, a los 3 ms. Es compatible con lo que se ve en el Android (tabla *tercer intento*, en la parte 2). Que el worker no corta la suya está además **leído** en `frontend/src/sw.ts` y `pwa/rutas.ts`.
 
 <!-- tabla:calladacopia -->
 | Caso | Vueltas | Veces que la página volvió a pedir el menú (por vuelta) | Llegaron al servidor, además de la retenida | De la llegada de la retenida a la última de esas peticiones |  |
@@ -138,11 +141,35 @@ El primer intento ya falló y el reintento va en camino cuando cambia la red. El
 <!-- /tabla:parte2 -->
 
 - **`master` y el PR 248 no se distinguen en ningún caso** con estas vueltas. Donde el PR 248 canceló una petición que seguía viva (WiFi → datos, en la página `net::ERR_ABORTED`), el menú no se vio más tarde. Eso vale para una petición que llevaba poco en camino (la demora es supuesta): cancelar una que lleve mucho costaría más.
-- **Red callada:** ni `online` ni `visibilitychange`, así que el PR 248 hace lo mismo que `master`. El reintento en camino se pierde, y el que sale después no llega al servidor enseguida (causa no medida, como en la parte 1).
+- **Red callada:** ni `online` ni `visibilitychange`, así que el PR 248 hace lo mismo que `master`. El reintento en camino se pierde, y el que sale después espera en Chrome antes de llegar al servidor (tabla de abajo; la causa, en la parte 1).
+
+<!-- tabla:tercero -->
+| Código | Vueltas | De salir de la página el tercer intento a llegar al servidor: mediana (mín – máx) |  |
+|---|---|---|---|
+| PR 248 (`d7916217`) | 10 | 20.5 s (20.5 s – 20.5 s) | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806531) |
+| `master` | 10 | 20.5 s (20.5 s – 20.5 s) | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806552) |
+<!-- /tabla:tercero -->
 
 ### Las vueltas lentas con aviso de la red
 
-Las dos versiones tienen alguna, por caminos distintos (**medido** el orden; el porqué, **leído** en `useReintentoSolo.ts`): en `master`, `online` llega mientras lo de antes sigue en camino y se ignora; en el PR 248, el reintento que sale al oír `online` falla al instante, con la red aún a medio montar, y ya no hay otro aviso. En las dos queda la espera doblada del reintento solo. Tan pocas vueltas no dan una frecuencia.
+Las dos versiones tienen alguna, por caminos distintos (**medido** el orden; el porqué, **leído** en `useReintentoSolo.ts`): en `master`, `online` llega mientras lo de antes sigue en camino y se ignora; en el PR 248, el reintento que sale al oír `online` falla al instante (supuesto: la red aún a medio montar) y ya no hay otro aviso. En las dos queda la espera doblada del reintento solo. Tan pocas vueltas no dan una frecuencia.
+
+### El fallo puede llegar después de `online`
+
+En WiFi → datos, Chrome a veces da por fallida la petición **después** de avisar de que hay red. `master` ignora ese `online` porque todavía tiene algo en camino (**leído**), y espera el retroceso. El PR 248 no lo perdería, porque cancela lo que va en camino (**leído**); en sus vueltas no salió ningún fallo claramente posterior al aviso, así que eso no está medido. El fallo se anota cuando Chrome lo da, no cuando la app lo recibe: con unos pocos milisegundos de diferencia no se sabe qué vio antes la app.
+
+<!-- tabla:orden -->
+| Caso | Código | Parte | Fallaron | Falló antes de `online`: volvió a pedir al momento | Falló después: volvió a pedir al momento | Cada una de las de después |  |
+|---|---|---|---|---|---|---|---|
+| Modo avión 1 s | `master` | 1 | 10 | 10 de 10 | — | — | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52018127395/job/160835951505) |
+| Modo avión 5 s | `master` | 1 | 10 | 10 de 10 | — | — | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52018127395/job/160835951505) |
+| WiFi → datos | `master` | 1 | 3 | 1 de 1 | 0 de 2 | 19 ms: no · 56 ms: no | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52018127395/job/160835951583) |
+| WiFi apagado y encendido, sin datos | `master` | 1 | 10 | 10 de 10 | — | — | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52018127395/job/160835951583) |
+| Modo avión 1 s | PR 248 (`d7916217`) | 2 | 10 | 10 de 10 | — | — | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806531) |
+| Modo avión 1 s | `master` | 2 | 10 | 10 de 10 | — | — | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806552) |
+| WiFi → datos | PR 248 (`d7916217`) | 2 | 8 | 6 de 6 | 2 de 2 | 4 ms: sí · 6 ms: sí | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806531) |
+| WiFi → datos | `master` | 2 | 6 | 4 de 4 | 1 de 2 | 9 ms: sí · 35 ms: no | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806552) |
+<!-- /tabla:orden -->
 
 <!-- tabla:lentas -->
 | Caso | Código | Al menú, desde que vuelve la red | `online`, desde el cambio | La que iba en camino, desde el cambio | Las siguientes, desde el cambio |  |
