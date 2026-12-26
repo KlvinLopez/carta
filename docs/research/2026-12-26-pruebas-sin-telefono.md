@@ -29,7 +29,7 @@ Con el teléfono recién bloqueado o con Chrome cerrado, el aviso llega en segun
 - **Al paso P22,** que pide que suene «en menos de 4 minutos» tras 30 minutos quieto.
 - **A T-4.61,** que cuenta con estos avisos para la comanda sin atender.
 
-*(Pendiente: si quitarle a Chrome el límite de batería lo arregla.)*
+**Tiene arreglo, y lo pone el dueño del teléfono.** Con Chrome en «Sin restricciones» de batería, el aviso llegó 5 de 5 veces en menos de medio segundo con el Android en sueño profundo. El ajuste está en **Ajustes → Aplicaciones → Chrome → Batería** ([Google](https://developer.android.com/topic/performance/background-optimization)); cada marca lo nombra a su manera. Gasta algo más de batería. Carta no puede cambiarlo sola: tendría que pedirlo al activar los avisos.
 
 ### En iOS 26, el teclado tapa las seis cifras
 
@@ -221,7 +221,7 @@ Lo sustituye la §6. Si se quiere la idea, es una tarea nuestra.
 
 1. **¿Publicamos v0.3.0 con las pruebas simuladas y tus 40 minutos, sin juntar cuatro aparatos?** Lo recomiendo. Lo que se pierde es ver a tres personas de verdad usarla a la vez, y eso se ve mejor en el primer restaurante.
 2. **¿Retiramos el complemento de D14?** Lo recomiendo (§6).
-3. **¿Qué hacemos con el Android quieto?** *(Pendiente de la medición de la §2.)*
+3. **¿Qué hacemos con el Android quieto?** Recomiendo que Carta lo pida al activar los avisos en un Android, con el paso para poner Chrome en «Sin restricciones», y que lo diga claro si no se hace. Es una tarea chica y va antes de T-4.61. La alternativa es no hacer nada y contar con que alguien prenda la pantalla.
 
 ## 10. Hasta dónde llega esto
 
