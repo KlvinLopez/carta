@@ -8,11 +8,11 @@ Versión 1. Última actualización: [FECHA DE PUBLICACIÓN].
 
 [NOMBRE DEL RESTAURANTE], con domicilio en [DOMICILIO DEL RESTAURANTE], es responsable de tus datos. Carta los guarda por su cuenta.
 
-**Qué se usa:** el nombre que escribió tu restaurante, tu puesto, tu PIN (guardado de forma que nadie puede leerlo), cuándo entras y qué haces en cada mesa, con su hora.
+**Qué se usa:** el nombre que escribió tu restaurante, tu puesto, tu PIN (convertido en otra clave, nunca tal cual), cuándo entras y qué haces en cada mesa, con su hora.
 
 **Para qué:** para que entres, para atender las mesas y para aclarar después quién atendió, cobró o cambió algo. Todo es necesario para el servicio.
 
-**Quién lo ve:** tus compañeros y el dueño. El comensal ve tu nombre si cierras su cuenta o validas su pago.
+**Quién lo ve:** tus compañeros y el dueño. El comensal puede ver tu nombre si cierras su cuenta, validas su pago o cancelas algo que pidió.
 
 Aviso completo y tus derechos: está en esta misma pantalla, en «Aviso de privacidad».
 
@@ -26,10 +26,10 @@ Aviso completo y tus derechos: está en esta misma pantalla, en «Aviso de priva
 
 - **Tu nombre,** el que escribió tu restaurante. Puede ser un apodo: Carta no necesita tu nombre completo.
 - **Tu puesto:** mesero o capitán.
-- **Tu PIN,** guardado de forma que nadie puede leerlo, y cuántas veces seguidas se escribió mal, para bloquear a quien lo quiera adivinar.
+- **Tu PIN,** convertido en otra clave, nunca tal cual, y cuántas veces seguidas se escribió mal, para bloquear a quien lo quiera adivinar.
 - **Cuándo entraste** por última vez y en qué aparato.
-- **Qué hiciste en cada mesa y a qué hora:** dar entrada, atender y servir una comanda, contestar una llamada, cancelar un platillo, cerrar una cuenta, validar un pago con su propina y liberar la mesa.
-- **El aparato:** el nombre que le puso el dueño, cuándo se usó por última vez y, si alguien activa los avisos ahí, la dirección que da el navegador para mandarlos. También una clave de la red del restaurante, que no deja ver la dirección IP y sirve para contar cuántas personas entran a las mesas desde ahí.
+- **Qué hiciste en cada mesa y a qué hora:** dar entrada o cerrarla, mandar una ronda, atender y servir una comanda, contestar una llamada, cancelar un platillo o marcarlo agotado, sacar a alguien de la mesa o pasar su cuenta a otra persona, cerrar o reabrir una cuenta, validar un pago con su propina y liberar la mesa.
+- **El aparato:** el nombre que le puso el dueño, cuándo se usó por última vez y, si alguien activa los avisos ahí, la dirección que da el navegador para mandarlos. También una clave de la red a la que está conectado, que no deja ver la dirección IP. Sirve para frenar abusos y para contar cuántas personas entran a las mesas desde esa red.
 
 No se usa tu ubicación, tu correo, tu teléfono ni ningún dato sensible, y Carta no toma decisiones automáticas sobre ti.
 
@@ -44,14 +44,14 @@ Carta sólo anota la propina que declara el comensal y quién validó el pago. N
 ### 5. Quién los ve
 
 - **El dueño y los gerentes** del restaurante y tus compañeros.
-- **El comensal** ve el nombre de quien cerró su cuenta o validó su pago.
+- **El comensal** puede ver el nombre de quien cerró su cuenta, validó su pago o canceló algo que pidió.
 - **Los servicios que hacen funcionar Carta,** que están en carta.cooking/privacidad, sección 5.
 
 A nadie más, salvo que una ley obligue a entregarlos a una autoridad.
 
 ### 6. Cuánto se guardan
 
-Tu nombre y tu puesto, mientras el restaurante use Carta. Si te dan de baja ya no puedes entrar, y tu nombre se queda en lo que hiciste. Lo que hiciste en cada mesa se guarda con la mesa, con un límite de 24 meses. Carta empezó a funcionar en noviembre de 2026, así que ningún registro ha llegado todavía a ese límite.
+Tu nombre y tu puesto se guardan aunque te den de baja: ya no puedes entrar, pero tu nombre se queda en lo que hiciste. También se guardan si el restaurante deja Carta, por si vuelve. Cuando ya no trabajes ahí puedes pedir que se quiten. Lo que hiciste en cada mesa se guarda con la mesa, con un límite de 24 meses. Carta empezó a funcionar en noviembre de 2026, así que ningún registro ha llegado todavía a ese límite.
 
 ### 7. Qué puedes pedir
 
@@ -61,7 +61,7 @@ Pídelo al restaurante, en persona con el dueño o en [CORREO DEL RESTAURANTE]. 
 
 El restaurante te contesta en 20 días hábiles como máximo y, si procede, lo hace dentro de los 15 siguientes. Si falta algo, te lo pide una vez dentro de 5 días hábiles y tienes 10 para contestar. Si el caso lo justifica, cada plazo se puede alargar una sola vez, por el mismo tiempo. Te contesta por el mismo medio por el que lo pediste.
 
-Mientras trabajas ahí, tu nombre hace falta para que entres. Puedes pedir que sea un apodo. Cuando ya no trabajes ahí, puedes pedir que se quite.
+Mientras trabajas ahí, tu nombre hace falta para que entres. Puedes pedir que sea un apodo.
 
 Si no quedas conforme, o si no te contestan, puedes presentar una solicitud de protección de derechos ante la Secretaría Anticorrupción y Buen Gobierno, dentro de los 15 días hábiles siguientes a la respuesta o desde que se cumple el plazo para contestarte.
 

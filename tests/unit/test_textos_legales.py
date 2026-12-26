@@ -64,8 +64,8 @@ def test_los_borrados_automaticos_ocurren_cuando_dicen_los_textos() -> None:
     fotos = fotos_sin_uso.PLAZO_DIAS
     assert f"a los {pdf[0]} días de que la confirmas, o a los {pdf[1]} días de subirla" in AVISO
     assert f"a los {pdf[0]} días de confirmarla o a los {pdf[1]} de subirla" in TERMINOS
-    assert f"se borra sola a los {fotos} días" in AVISO
-    assert f"las fotos que ya no se usen, a los {fotos} días" in TERMINOS
+    assert f"Una foto que quitas o cambias se borra sola a los {fotos} días" in AVISO
+    assert f"las fotos que quitaste o cambiaste, a los {fotos} días" in TERMINOS
     meses = analitica.MESES_DE_HISTORIA
     assert f"El conteo de uso del menú se borra solo a los {meses} meses" in AVISO
 

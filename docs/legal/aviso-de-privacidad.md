@@ -17,7 +17,7 @@ Carta es el menú por código QR del restaurante donde estás. Este aviso dice q
 - **Tu cuenta.** Lo que te toca pagar y la propina que declaras. No tenemos datos de tu tarjeta ni de tu banco: pagas directo al restaurante.
 - **Lo que pasa en tu mesa.** A qué hora te uniste, cómo entraste y si le diste entrada a alguien; a qué hora llamaste al mesero, cerraste tu cuenta o avisaste que ya pagaste, y si alguien de tu mesa avisó que no te conoce.
 - **Cuánto usas el menú.** Cuántas veces al día lo abres, abres un platillo, buscas o filtras, y qué tipo de navegador usas. Si eres la primera persona en unirse a la mesa, también cuántos minutos llevabas viendo el menú. No guardamos qué buscaste ni qué filtros elegiste.
-- **Tu dirección IP.** La usamos un momento para frenar abusos y no la guardamos en nuestra base de datos. Cloudflare y Railway, que llevan el tráfico, guardan registros técnicos de las visitas que pueden incluirla. Los que nosotros podemos consultar duran, como máximo, 31 días en Cloudflare y 7 en Railway.
+- **Tu dirección IP.** La usamos un momento, para frenar abusos y para saber si entraste desde la red del restaurante, y no la guardamos en nuestra base de datos. Cloudflare y Railway, que llevan el tráfico, guardan registros técnicos de las visitas que pueden incluirla. Los que nosotros podemos consultar duran, como máximo, 31 días en Cloudflare y 7 en Railway.
 
 No te pedimos nombre completo, correo, teléfono, edad ni ubicación. No tienes cuenta ni historial: si vuelves otro día, no sabemos que eres tú.
 
@@ -36,13 +36,14 @@ Para darte el servicio, y sin esto no funciona:
 
 Aparte, y no es necesario para atenderte:
 
-- contar cuánto se usa el menú, para mejorarlo. Si no quieres que lo hagamos, escribe a hola@carta.cooking como dice la sección 8 y borramos ese conteo. No cambia nada de tu servicio. Si sólo miras el menú y nunca te unes a la mesa, no contamos nada.
+- contar cuánto se usa el menú, para mejorarlo. Si no quieres que lo hagamos, escribe a hola@carta.cooking como dice la sección 8 y borramos ese conteo. No cambia nada de tu servicio. Si sólo miras el menú y nunca te unes a la mesa, no contamos nada;
+- contar cuántas personas entran a las mesas desde la red del restaurante. Guardamos sólo el número del día, sin saber quiénes fueron.
 
 No usamos tus datos para publicidad, no los vendemos y no hacemos perfiles de nadie.
 
 ### Quién los ve
 
-- **Tu mesa** ve tu apodo, lo que pides, cuánto cuesta y tus notas para la cocina. Si te vas sin que se cobre tu cuenta, ve cuánto falta. No ve tu propina.
+- **Tu mesa** ve tu apodo, lo que pides, cuánto cuesta, tus notas para la cocina y si ya confirmaste, cerraste tu cuenta o pagaste. Si te vas sin que se cobre tu cuenta, ve cuánto falta. Si avisas que no conoces a alguien, lo ven todos menos esa persona. Nadie de tu mesa ve tu propina.
 - **El restaurante** ve lo mismo, más tu cuenta con la propina que declaras y las llamadas de tu mesa.
 
 ### Cuánto los guardamos
@@ -53,10 +54,11 @@ Lo de tu mesa se guarda para poder aclarar una cuenta. Nos pusimos un límite de
 
 ### Qué datos usamos
 
-- **Tu cuenta.** Tu nombre y un identificador que nos da Google cuando entras, con qué forma entraste (cuenta de Google o enlace por correo), cuándo la creaste y cuándo entraste por última vez. Tu correo lo guarda Google en su servicio de acceso; en nuestra base sólo está el correo de contacto que escribas en Ajustes.
+- **Tu cuenta.** Tu nombre y un identificador que nos da Google cuando entras, con qué forma entraste (cuenta de Google o enlace por correo), cuándo la creaste y cuándo entraste por última vez. Tu correo lo guarda Google en su servicio de acceso; en nuestra base sólo está el correo de contacto que escribas en Ajustes y si ya lo comprobaste.
 - **Tu restaurante.** Nombre, dirección, teléfono, correo de contacto, logo, horario, mesas y carta. Si el restaurante está a tu nombre, estos también son datos tuyos.
 - **Lo que haces en el panel y en las mesas.** Qué comandas atiendes, qué cuentas cierras o cobras y qué aparatos autorizas.
 - **Tus avisos,** si los activas en tu teléfono: la dirección que tu navegador nos da para mandarte avisos y si es iPhone o Android.
+- **Tu dirección IP.** La usamos un momento para frenar abusos. Mientras conectas un teléfono a los avisos guardamos una clave de tu red, que no deja ver la dirección.
 
 ### Para qué los usamos
 
@@ -70,14 +72,14 @@ Tu personal ve tu nombre cuando atiendes una mesa. Los comensales nunca lo ven: 
 
 - Los de tu cuenta y tu restaurante, mientras los tengas en Carta.
 - El PDF de tu carta se borra solo a los 90 días de que la confirmas, o a los 30 días de subirla si nadie la confirma.
-- Una foto que ya no usas se borra sola a los 35 días.
+- Una foto que quitas o cambias se borra sola a los 35 días. La de un platillo que quitas de tu carta se queda guardada con él.
 - Los avisos de un teléfono se dejan de guardar cuando los quitas.
 
 Dar de baja tu restaurante lo apaga y no borra tus datos: quedan guardados, sin usarse, para que puedas volver a abrirlo. Si quieres que los quitemos, pídelo como dice la sección 8. Te diremos qué quitamos, qué tenemos que conservar, por qué y hasta cuándo.
 
 ## 4. Si nos escribes
 
-Si escribes a hola@carta.cooking usamos tu correo, tu nombre si lo pones y lo que nos cuentes, sólo para contestarte. Guardamos la conversación hasta 12 meses después de cerrar el asunto, por si hay que aclarar algo.
+Si escribes a hola@carta.cooking usamos tu correo, tu nombre si lo pones y lo que nos cuentes, sólo para contestarte. Tu mensaje queda en el buzón de quien opera Carta. Guardamos la conversación hasta 12 meses después de cerrar el asunto, por si hay que aclarar algo.
 
 ## 5. Quién trabaja para nosotros
 
@@ -111,7 +113,7 @@ Usamos sólo cookies nuestras y necesarias para que Carta funcione. No hay cooki
 | carta_aparato_codigo | Personal | Esperar a que el dueño autorice el aparato | 20 minutos |
 | carta_linea_panel | Dueño | Recibir los pedidos en vivo en el panel | 30 minutos |
 
-Además, tu teléfono guarda tus filtros, tu propina preferida, lo que estás armando con sus notas y una copia del menú para verlo sin internet. Lo que armas se manda cuando te unes a la mesa; los filtros no salen nunca de tu teléfono. El panel del restaurante guarda en tu navegador tu sesión y qué restaurante elegiste. Todo se borra al borrar los datos del sitio en tu navegador.
+Además, tu teléfono guarda tu lugar en la mesa, tus filtros, tu propina preferida, lo que estás armando con sus notas, si ya viste que cerraron tu cuenta, cuándo puedes volver a llamar al mesero y una copia del menú para verlo sin internet. Lo que armas se manda cuando te unes a la mesa; los filtros no salen nunca de tu teléfono. El panel del restaurante guarda en tu navegador tu sesión, que ya entraste ahí, qué restaurante elegiste, hasta dónde llegaste al crearlo y, si activas los avisos, de qué cuenta son y el último que recibiste. Todo se borra al borrar los datos del sitio en tu navegador.
 
 ## 8. Qué puedes pedirnos
 
@@ -148,7 +150,7 @@ No preguntamos la edad. Una persona menor de edad puede ver el menú y pedir con
 
 ## 11. Cómo los cuidamos
 
-Todo viaja cifrado. Cada restaurante sólo puede ver lo suyo. Los PIN del personal se guardan de forma que nadie puede leerlos, tampoco nosotros. Las copias de seguridad van cifradas. Si una falla de seguridad afecta de forma importante tus derechos, lo informaremos de inmediato: qué pasó, qué datos toca, qué puedes hacer y qué hicimos.
+Todo viaja cifrado. Cada restaurante sólo puede ver lo suyo. Los PIN del personal no se guardan tal cual, sino convertidos en otra clave. Las copias de seguridad van cifradas. Si una falla de seguridad afecta de forma importante tus derechos, lo informaremos de inmediato: qué pasó, qué datos toca, qué puedes hacer y qué hicimos.
 
 ## 12. Si este aviso cambia
 

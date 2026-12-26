@@ -32,7 +32,7 @@ Los alérgenos los declara el restaurante y pueden faltar o estar mal. Los filtr
 - Únete sólo a la mesa donde estás.
 - No escribas en las notas datos de salud ni de otras personas: las leen tu mesa y el personal.
 
-El personal puede sacar de la mesa a quien no esté en ella. También la mesa: si alguien avisa que no conoce a una persona y otro lo confirma, esa persona sale.
+El personal puede sacar de la mesa a quien no esté en ella. También la mesa: si dos personas que llegaron antes avisan que no conocen a alguien, sale. Si ya le mandó algo a la cocina o cerró su cuenta, lo decide el personal.
 
 ## Si algo falla
 
