@@ -5,14 +5,14 @@ set -euo pipefail
 sdk=${ANDROID_HOME:-/usr/local/lib/android/sdk}
 adb="$sdk/platform-tools/adb"
 if [ -n "${1:-}" ]; then
-  # La cámara de atrás ve un cuarto en 3D con carteles. Se cuelga uno más, justo enfrente de donde está el teléfono.
-  # Un cartel en blanco para empezar; el guion lo cambia con `adb emu virtualscene-image`.
+  # La cámara de atrás ve un cuarto en 3D con dos carteles, «wall» y «table», los únicos que la consola del emulador sabe
+  # cambiar. Aquí «wall» se cuelga justo enfrente del teléfono, en blanco; el guion lo cambia con `adb emu virtualscene-image wall`.
   [ -f "$1" ] || python3 -c "import struct,sys,zlib
 def t(n,d): return struct.pack('>I',len(d))+n+d+struct.pack('>I',zlib.crc32(n+d))
 l=1024
 open(sys.argv[1],'wb').write(b'\x89PNG\r\n\x1a\n'+t(b'IHDR',struct.pack('>IIBBBBB',l,l,8,0,0,0,0))+t(b'IDAT',zlib.compress((b'\0'+b'\xff'*l)*l))+t(b'IEND',b''))" "$1"
   cp "$1" "$sdk/emulator/resources/cartel.png"
-  printf '\nposter cartel\nsize 1 1\nposition 0 0 -1.6\nrotation 0 0 0\ndefault cartel.png\n' >> "$sdk/emulator/resources/Toren1BD.posters"
+  printf 'poster wall\nsize 1 1\nposition 0 0 -1.6\nrotation 0 0 0\ndefault cartel.png\n' > "$sdk/emulator/resources/Toren1BD.posters"
 fi
 SECONDS=0
 PULSE_SINK=bocina QEMU_AUDIO_DRV=pa nohup "$sdk/emulator/emulator" -avd carta -no-window -no-snapshot -no-boot-anim -no-metrics \

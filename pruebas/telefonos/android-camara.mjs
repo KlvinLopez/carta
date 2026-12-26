@@ -25,7 +25,17 @@ const comprobar = (nombre, bien, detalle = '') => {
 };
 const cartel = join(SALIDA, 'cartel.png');
 /** Cambia lo que está colgado en el cuarto, por la consola del emulador. */
-const colgar = async (texto) => decir(`    cartel: ${(await telefono.adb('emu', 'virtualscene-image', 'cartel', pintarQr(texto, cartel))).trim()}`);
+const colgar = async (texto) => {
+  const dijo = (await telefono.adb('emu', 'virtualscene-image', 'wall', pintarQr(texto, cartel))).trim();
+  if (/^KO/m.test(dijo)) throw new Error(`El emulador no cambió el cartel: ${dijo}`);
+};
+/** Lo que la cámara tiene delante, leído aparte de Carta: sin esto, «no se escribió nada» también saldría con la cámara apagada. */
+const enLaCamara = () =>
+  telefono.mirar(async () => {
+    const video = document.querySelector('video');
+    if (!video?.videoWidth) return null;
+    return (await new BarcodeDetector({ formats: ['qr_code'] }).detect(video).catch(() => [])).map((q) => q.rawValue);
+  });
 const campo = () => telefono.mirar(() => [...document.querySelectorAll('input')].find((i) => /Código del aparato/.test(i.labels?.[0]?.textContent ?? ''))?.value ?? null);
 
 try {
@@ -39,38 +49,49 @@ try {
     await telefono.buscar({ boton: 'Escanear el QR con la cámara' });
   });
 
+  const deMesa = `${frente.carta}/m/${servidor.mesas()[0].codigo}`;
+  let visto = null;
   await paso('el control: colgado el QR de una mesa', async () => {
-    await colgar(`${frente.carta}/m/${servidor.mesas()[0].codigo}`);
+    await colgar(deMesa);
     await telefono.tocar({ boton: 'Escanear el QR con la cámara' });
     for (let vez = 0; vez < 3; vez += 1) {
-      const permitir = await telefono.verEnPantalla((n) => /^(Permitir|Allow|Mientras se usa la app|While using the app)$/i.test(n.texto) && !/WebView/.test(n.clase), { plazo: vez ? 4000 : 15_000, que: 'el permiso de la cámara' }).catch(() => null);
+      const permitir = await telefono.verEnPantalla((n) => /^(Permitir|Allow|Mientras se usa la app|While using the app|Permitir mientras visitas el sitio|Allow while visiting the site)$/i.test(n.texto) && !/WebView/.test(n.clase), { plazo: vez ? 4000 : 15_000, que: 'el permiso de la cámara' }).catch(() => null);
       if (!permitir) break;
+      if (vez === 0) await foto('permiso');
       await telefono.tocarEn((permitir.x1 + permitir.x2) / 2, (permitir.y1 + permitir.y2) / 2);
       await esperar(1000);
     }
-    await esperar(8000);
+    await esperarA(async () => (visto = await enLaCamara().catch(() => null))?.includes(deMesa), { plazo: 25_000, paso: 500 });
+    await esperar(3000);
   });
   await foto('control-qr-de-mesa');
+  comprobar('la cámara está encendida y tiene delante el QR de una mesa', Boolean(visto?.includes(deMesa)), visto === null ? 'sin imagen' : `${visto.length} QR a la vista`);
   const conOtro = await campo();
-  comprobar('con el QR de una mesa delante no se escribe nada', conOtro === '', `el campo dice «${conOtro}»`);
-  comprobar('y la cámara está encendida', await telefono.hay({ boton: 'Apagar la cámara' }));
+  comprobar('y con ése Carta no escribe nada', conOtro === '', `el campo dice «${conOtro}»`);
 
   const tiempos = [];
   for (let v = 1; v <= VUELTAS; v += 1) {
     const aparato = await comun.pedir(`${servidor.origen}/api/v1/op/aparatos/codigo`, { metodo: 'POST', puerto: servidor.puerto, cabeceras: { 'Content-Type': 'application/json' }, cuerpo: JSON.stringify({ slug: comun.SLUG }) });
+    if (!aparato.datos?.codigo) throw new Error(`El servidor no dio otro código: HTTP ${aparato.estado}`);
     const codigo = secreto(aparato.datos.codigo, 'codigo-de-aparato');
-    await paso(`colgar el QR del aparato ${v} y esperar a que se lea`, async () => {
+    const nombre = `Tableta ${v}`;
+    await paso(`leer con la cámara el código del aparato ${v} y autorizarlo`, async () => {
       if (await telefono.hay({ boton: 'Escanear el QR con la cámara' })) await telefono.tocar({ boton: 'Escanear el QR con la cámara' });
       await colgar(codigo);
       const en = Date.now();
       const leido = await esperarA(async () => ((await campo()) ?? '').replace('-', '') === codigo.replace('-', ''), { plazo: 20_000, paso: 200 });
       tiempos.push(leido ? Date.now() - en : null);
       if (v === 1) await foto('leido');
+      if (!leido) throw new Error('La cámara no leyó el código en 20 segundos.');
+      await telefono.tocar({ campo: 'Nombre del aparato' });
+      await telefono.teclear(nombre);
+      await telefono.cerrarTeclado();
+      await telefono.tocar({ boton: 'Autorizar aparato' });
+      if (!(await esperarA(() => servidor.sql(`select count(*) from aparato_personal where nombre = '${nombre}' and activo`) === '1', { plazo: 10_000 }))) throw new Error('El aparato no quedó autorizado.');
     });
-    await telefono.abrir(`${frente.panel}/admin/personal?v=${v}`);
-    await telefono.tocar({ boton: 'Autorizar un aparato' }, { plazo: 40_000 });
+    if (v < VUELTAS) await telefono.tocar({ boton: 'Autorizar un aparato' }, { plazo: 40_000 });
   }
-  comprobar(`la cámara leyó el código ${VUELTAS} de ${VUELTAS} veces`, tiempos.every((t) => t !== null), tiempos.map((t) => (t === null ? 'no' : `${(t / 1000).toFixed(1)} s`)).join(' · '));
+  comprobar(`la cámara leyó el código y el aparato quedó autorizado, ${VUELTAS} de ${VUELTAS} veces`, tiempos.every((t) => t !== null), tiempos.map((t) => (t === null ? 'no' : `${(t / 1000).toFixed(1)} s`)).join(' · '));
 } catch (error) {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);
