@@ -1353,6 +1353,9 @@ async def deshacer(
 
 
 OPERACION_NO_PEDIR = "orden_no_pedir"
+# Su respuesta guardada 24 h es la orden, con sus notas: quitar los datos de una persona las borra
+# (`derechos.py`, T-4.108). Una operación nueva con `Idempotency-Key` que guarde la orden entra aquí.
+OPERACIONES_QUE_GUARDAN_LA_ORDEN = (OPERACION_CONFIRMAR, OPERACION_NO_PEDIR)
 
 
 def ronda_ya_enviada() -> ErrorCarta:

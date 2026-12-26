@@ -1,0 +1,275 @@
+"""Ayudantes de las pruebas de T-4.108 (los datos de una persona, Spec 010): la puerta de las notas
+escrita a mano, como la escribiría quien no usa el servicio, y mesas ya terminadas con SQL directo.
+
+En `app/` la puerta la abre sólo `app/services/derechos.py`; lo vigila
+`tests/unit/test_derechos_vigilancia.py`, que lista también los archivos de `tests/` que la nombran.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import UUID, uuid4
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, async_sessionmaker
+
+from tests.borrado_pruebas import borrado_fisico
+
+Conexion = AsyncSession | AsyncConnection
+
+ABRIR = "SET LOCAL carta.vaciar_notas = 'si'"
+# Lo que no hay que escribir: `SET` a secas dura lo que la conexión.
+ABRIR_MAL = "SET carta.vaciar_notas = 'si'"
+PIN_HASH = "$argon2id$v=19$m=65536,t=3,p=4$abc$def"
+
+
+async def uno(sesion: Conexion, sql: str, **p: object) -> Any:
+    return (await sesion.execute(text(sql), p)).scalar_one()
+
+
+async def ejecutar(sesion: Conexion, sql: str, **p: object) -> None:
+    await sesion.execute(text(sql), p)
+
+
+@dataclass
+class Local:
+    """Un restaurante con una mesa, un platillo, su dueño y una persona del personal."""
+
+    id: UUID
+    slug: str
+    mesa_id: UUID
+    platillo_id: UUID
+    dueno_id: UUID
+    persona_id: UUID
+    sesiones: list[UUID] = field(default_factory=list)
+
+
+async def local(sesion: Conexion, *, zona: str = "America/Mexico_City", numero: int = 7) -> Local:
+    marca = uuid4().hex
+    slug = f"derechos-{marca[:12]}"
+    r = await uno(
+        sesion,
+        "INSERT INTO restaurante (nombre, slug, zona_horaria) VALUES ('La Prueba', :s, :z) "
+        "RETURNING id",
+        s=slug,
+        z=zona,
+    )
+    m = await uno(
+        sesion,
+        "INSERT INTO mesa (restaurante_id, numero, codigo_publico) VALUES (:r, :n, :c) RETURNING id",
+        r=r,
+        n=numero,
+        c=marca,
+    )
+    p = await uno(
+        sesion,
+        "WITH c AS (INSERT INTO categoria_menu (restaurante_id, nombre) VALUES (:r, 'Fuertes') "
+        "RETURNING id) INSERT INTO platillo (restaurante_id, categoria_id, nombre, precio) "
+        "SELECT :r, c.id, 'Mole negro', 385 FROM c RETURNING id",
+        r=r,
+    )
+    u = await uno(
+        sesion,
+        "INSERT INTO usuario (firebase_uid, provider, nombre_display) "
+        "VALUES (:f, 'google', 'Dueña de prueba') RETURNING id",
+        f=f"uid-{marca}",
+    )
+    await ejecutar(
+        sesion,
+        "INSERT INTO operador_restaurante (usuario_id, restaurante_id, rol) "
+        "VALUES (:u, :r, 'propietario')",
+        u=u,
+        r=r,
+    )
+    q = await uno(
+        sesion,
+        "INSERT INTO personal_restaurante (restaurante_id, nombre, pin_hash) "
+        "VALUES (:r, 'Marisol', :h) RETURNING id",
+        r=r,
+        h=PIN_HASH,
+    )
+    return Local(r, slug, m, p, u, q)
+
+
+@dataclass
+class Visita:
+    """Una persona en una mesa: su fila, su orden y sus ítems, en el orden de sus notas."""
+
+    sesion_id: UUID
+    miembro_id: UUID
+    orden_id: UUID
+    items: list[UUID]
+
+
+async def abrir_mesa(sesion: Conexion, donde: Local, inicio: datetime) -> UUID:
+    s: UUID = await uno(
+        sesion,
+        "INSERT INTO sesion_grupal (mesa_id, restaurante_id, inicio, ultima_actividad_en) "
+        "VALUES (:m, :r, :i, :i) RETURNING id",
+        m=donde.mesa_id,
+        r=donde.id,
+        i=inicio,
+    )
+    donde.sesiones.append(s)
+    return s
+
+
+async def sentar(
+    sesion: Conexion,
+    donde: Local,
+    sesion_id: UUID,
+    alias: str | None,
+    notas: tuple[str | None, ...] = ("sin cebolla",),
+    *,
+    llego: datetime | None = None,
+    confirmada: datetime | None = None,
+    estado: str = "enviada",
+) -> Visita:
+    """Alguien que pide un platillo por cada nota y confirma. La orden nace armándose: un ítem no
+    entra en una confirmada (INV-3)."""
+    llego = llego or datetime.now(UTC)
+    m = await uno(
+        sesion,
+        "INSERT INTO miembro_sesion (sesion_id, alias, color_avatar, unido_en, via_entrada, "
+        "minutos_menu) VALUES (:s, :a, '#B8860B', :u, 'qr', 6) RETURNING id",
+        s=sesion_id,
+        a=alias,
+        u=llego,
+    )
+    o = await uno(
+        sesion,
+        "INSERT INTO orden_personal (sesion_id, miembro_id, total) VALUES (:s, :m, :t) RETURNING id",
+        s=sesion_id,
+        m=m,
+        t=385 * len(notas),
+    )
+    items = [
+        await uno(
+            sesion,
+            "WITH i AS (INSERT INTO item_orden (orden_id, platillo_id, precio_unitario, subtotal, "
+            "notas, pedido_por_miembro_id) VALUES (:o, :p, 385, 385, :n, :m) RETURNING id) "
+            "INSERT INTO reparto_cargo (item_id, sesion_id, miembro_id) SELECT i.id, :s, :m FROM i "
+            "RETURNING item_id",
+            o=o,
+            p=donde.platillo_id,
+            n=nota,
+            m=m,
+            s=sesion_id,
+        )
+        for nota in notas
+    ]
+    if estado != "armando":
+        await ejecutar(
+            sesion,
+            "UPDATE orden_personal SET estado = :e, bloqueada = true, confirmada_en = :c WHERE id = :o",
+            e=estado,
+            c=confirmada or llego,
+            o=o,
+        )
+    return Visita(sesion_id, m, o, items)
+
+
+async def pagar_y_liberar(
+    sesion: Conexion, sesion_id: UUID, *, fin: datetime | None = None
+) -> None:
+    """Todas las cuentas pagadas, con $50 de propina, y la mesa limpia."""
+    fin = fin or datetime.now(UTC)
+    await ejecutar(
+        sesion,
+        "UPDATE miembro_sesion SET estado = 'pagada', cuenta_cerrada_en = :f, pago_validado_en = :f, "
+        "propina_centavos = 5000 WHERE sesion_id = :s",
+        f=fin,
+        s=sesion_id,
+    )
+    await ejecutar(
+        sesion,
+        "UPDATE sesion_grupal SET estado = 'cerrada', fin = :f WHERE id = :s",
+        f=fin,
+        s=sesion_id,
+    )
+
+
+async def nota(sesion: Conexion, item_id: UUID) -> str | None:
+    valor: str | None = await uno(sesion, "SELECT notas FROM item_orden WHERE id = :i", i=item_id)
+    return valor
+
+
+def hace(dias: float) -> datetime:
+    return datetime.now(UTC) - timedelta(days=dias)
+
+
+async def comandar(sesion: Conexion, donde: Local, *visitas: Visita, total: int = 385) -> UUID:
+    """Una comanda abierta con las órdenes de esas personas."""
+    c: UUID = await uno(
+        sesion,
+        "INSERT INTO comanda (restaurante_id, mesa_id, sesion_id, total_estimado) "
+        "VALUES (:r, :m, :s, :t) RETURNING id",
+        r=donde.id,
+        m=donde.mesa_id,
+        s=visitas[0].sesion_id,
+        t=total,
+    )
+    for v in visitas:
+        await ejecutar(
+            sesion,
+            "INSERT INTO comanda_orden (comanda_id, orden_id) VALUES (:c, :o)",
+            c=c,
+            o=v.orden_id,
+        )
+    return c
+
+
+@dataclass
+class Escena:
+    """Un restaurante confirmado de verdad en la base, para lo que cruza conexiones."""
+
+    motor: AsyncEngine
+    fabrica: async_sessionmaker[AsyncSession]
+    local: Local
+
+    async def mesa_vieja(
+        self, dias: float, *notas: str | None, alias: str = "Ana", cerrada: bool = True
+    ) -> tuple[Visita, UUID]:
+        """Una persona que confirmó hace `dias` y su comanda; con la mesa ya libre, o no."""
+        async with self.fabrica() as s:
+            cuando = hace(dias)
+            mesa = await abrir_mesa(s, self.local, cuando)
+            v = await sentar(s, self.local, mesa, alias, notas, llego=cuando, confirmada=cuando)
+            comanda = await comandar(s, self.local, v)
+            if cerrada:
+                await pagar_y_liberar(s, mesa, fin=cuando + timedelta(hours=1))
+            await s.commit()
+        return v, comanda
+
+    async def leer(self, sql: str, **p: object) -> Any:
+        async with self.fabrica() as s:
+            return await uno(s, sql, **p)
+
+    async def notas(self, v: Visita) -> list[str | None]:
+        async with self.fabrica() as s:
+            return [await nota(s, i) for i in v.items]
+
+
+@asynccontextmanager
+async def escena(motor: AsyncEngine) -> AsyncIterator[Escena]:
+    fabrica = async_sessionmaker(motor, expire_on_commit=False)
+    async with fabrica() as s:
+        donde = await local(s)
+        await s.commit()
+    try:
+        yield Escena(motor, fabrica, donde)
+    finally:
+        await quitar_local(fabrica, donde)
+
+
+async def quitar_local(fabrica: async_sessionmaker[AsyncSession], donde: Local) -> None:
+    async with fabrica() as s:
+        async with borrado_fisico(s):
+            await ejecutar(s, "DELETE FROM sesion_grupal WHERE restaurante_id = :r", r=donde.id)
+            await ejecutar(s, "DELETE FROM restaurante WHERE id = :r", r=donde.id)
+            await ejecutar(s, "DELETE FROM usuario WHERE id = :u", u=donde.dueno_id)
+        await s.commit()
