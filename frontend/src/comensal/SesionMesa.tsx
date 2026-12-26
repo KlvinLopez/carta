@@ -222,6 +222,10 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   const slugDelMenu = vista.fase === 'lista' ? vista.sesion.restaurante.slug : slugSinMesa;
   // Sólo quien ya es comensal manda su analítica; lo de quien mira espera a que se una (T-4.69).
   const enLaMesa = vista.fase === 'lista';
+  // «Mis ajustes» se abre en la mesa o desde el pie del menú (AC-48.9). Si las dos cosas dejan de estar (salió, la mesa
+  // se cerró), la hoja no vuelve sola después.
+  const hayAjustes = enLaMesa || slugSinMesa !== null;
+  if (ajustesAbiertos && !hayAjustes) setAjustesAbiertos(false);
   useEffect(() => {
     (analitica ?? analiticaDelComensal()).situar(slugDelMenu, enLaMesa);
   }, [analitica, slugDelMenu, enLaMesa]);
@@ -499,6 +503,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
               mesa={vista.fase === 'lista' ? vista.sesion.mesa.numero : vista.fase === 'viendo' ? vista.mesa.mesa_numero : null}
               aviso={avisoMenu}
               onAbrir={abrirPlatillo}
+              onAjustes={() => setAjustesAbiertos(true)}
               onVolver={vista.fase === 'lista' ? () => navigate(base) : undefined}
               cerrado={vista.fase === 'viendo' && !vista.mesa.abierto}
             />
@@ -609,9 +614,15 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
             setAjustesAbiertos(true);
           }}
         />
-        <HojaAjustes abierta={ajustesAbiertos} onCerrar={() => setAjustesAbiertos(false)} almacenPropina={almacenPropina} onSalir={entrada.salir} />
       </>
     )}
+    <HojaAjustes
+      abierta={ajustesAbiertos && hayAjustes}
+      onCerrar={() => setAjustesAbiertos(false)}
+      almacenPropina={almacenPropina}
+      analitica={analitica ?? analiticaDelComensal()}
+      onSalir={enLaMesa ? entrada.salir : null}
+    />
     </>
   );
 }

@@ -12,6 +12,7 @@ import { coincide, pajarDe } from './busqueda';
 import { ALERGENOS_COMUNES, ETIQUETAS_COMUNES, cumpleFiltros, hayFiltros, opcionesDe, sinRepetir, totalFiltros, type AlmacenFiltros, type Filtros } from './filtros';
 import { HojaFiltros } from './HojaFiltros';
 import estilos from './Menu.module.css';
+import { PieDelMenu } from './PieDelMenu';
 import { servicioMenuReal, type MenuPublico, type PlatilloPublico, type ServicioMenu } from './servicioMenu';
 import { TarjetaPlatillo } from './TarjetaPlatillo';
 import { useControladorMenu, type ControladorMenu } from './useControladorMenu';
@@ -30,6 +31,8 @@ export interface PropsMenuVista {
   cerrado?: boolean;
   /** Abre un platillo (T-2.6). Sin ella las tarjetas son de sólo lectura. */
   onAbrir?: (id: string) => void;
+  /** «Mis ajustes» al pie del menú (AC-48.9). */
+  onAjustes?: () => void;
 }
 
 export interface PropsMenu extends Omit<PropsMenuVista, 'controlador'> {
@@ -81,7 +84,7 @@ function unir(comunes: string[], presentes: Iterable<string>, elegidos: string[]
   return [...new Set([...comunes, ...presentes, ...elegidos])];
 }
 
-function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, cerrado = false }: Omit<PropsMenuVista, 'controlador'> & { menu: MenuPublico; controlador: ControladorMenu }) {
+function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, onAjustes, cerrado = false }: Omit<PropsMenuVista, 'controlador'> & { menu: MenuPublico; controlador: ControladorMenu }) {
   const titulo = useFocoEnTitulo();
   const idTop = useId();
   const { escrito, setEscrito, consulta, filtros, aplicarFiltros, limpiarTodo, cierres } = controlador;
@@ -283,6 +286,8 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, c
           </Boton>
         </div>
       )}
+
+      {onAjustes && <PieDelMenu onAjustes={onAjustes} />}
 
       <HojaFiltros
         abierta={hojaAbierta}

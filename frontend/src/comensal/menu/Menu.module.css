@@ -364,3 +364,9 @@
   color: var(--carbon-suave);
   font-size: 0.9375rem;
 }
+
+.pieDelMenu {
+  display: flex;
+  justify-content: center;
+  padding-top: var(--esp-5);
+}
