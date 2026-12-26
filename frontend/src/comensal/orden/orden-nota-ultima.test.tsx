@@ -442,6 +442,57 @@ describe('lo escrito mientras se guardan las notas también se guarda (AC-10.6)'
   });
 });
 
+describe('la cocina recibe lo que se ve en el campo, con la red lenta (AC-10.6)', () => {
+  const salirCon = (hoja: HTMLElement, texto: string) => {
+    escribir(campo(hoja), texto);
+    fireEvent.blur(campo(hoja));
+  };
+
+  // @ac AC-10.6
+  it('A en camino, escribe B y sale del campo, vuelve a A: se manda A otra vez', async () => {
+    const m = await conPlatillos();
+    const soltar = m.orden.retener('cambiar');
+    escribir(campo(m.hoja), ALERGIA);
+    tocarConfirmar(m.hoja);
+    await waitFor(() => expect(de(m, 'cambiar')).toHaveLength(1));
+    salirCon(m.hoja, 'sin sal');
+    escribir(campo(m.hoja), ALERGIA);
+    await act(async () => soltar());
+    await avanzar(2000);
+    expect(notas(m)).toEqual([ALERGIA]);
+    expect(de(m, 'confirmar')).toHaveLength(1);
+    expect(alertas()).toEqual([]);
+  });
+
+  // @ac AC-10.6
+  it('A y sale, la vacía y sale, vuelve a A y «Confirmar», todo en un viaje', async () => {
+    const m = await conPlatillos();
+    const soltar = m.orden.retener('cambiar');
+    salirCon(m.hoja, ALERGIA);
+    salirCon(m.hoja, '');
+    escribir(campo(m.hoja), ALERGIA);
+    tocarConfirmar(m.hoja);
+    await act(async () => soltar());
+    await avanzar(2000);
+    expect(notas(m)).toEqual([ALERGIA]);
+    expect(de(m, 'confirmar')).toHaveLength(1);
+    expect(alertas()).toEqual([]);
+  });
+
+  // @ac AC-10.6
+  it('lo que no se pudo guardar en un «Confirmar» se vuelve a mandar en el siguiente', async () => {
+    const m = await conPlatillos();
+    m.orden.fallarUnaVez('cambiar', caida());
+    escribir(campo(m.hoja), ALERGIA);
+    tocarConfirmar(m.hoja);
+    await within(m.hoja).findByRole('alert');
+    await avanzar(500);
+    tocarConfirmar(m.hoja);
+    await confirmada(m.hoja);
+    expect(notas(m)).toEqual([ALERGIA]);
+  });
+});
+
 describe('el aviso de nota perdida dice lo que sigue perdido (AC-10.6)', () => {
   // @ac AC-10.6
   it('si la nota después sí se guardó, sale del aviso', async () => {

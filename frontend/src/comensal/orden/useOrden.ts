@@ -132,6 +132,11 @@ export function useOrden({
   const notasRef = useRef(notas);
   /** El guardado de nota que va en camino por cada ítem: quien pida lo mismo lo espera, no manda otro. */
   const notasEnCamino = useRef(new Map<string, { texto: string; turno: Promise<boolean> }>());
+  /**
+   * La última nota que se mandó de cada ítem desde que empezó el «Confirmar» en curso, saliera del campo o del botón: esa
+   * misma no se repite (el servidor puede guardarla distinta); volver a un texto de antes sí se manda.
+   */
+  const ultima = useRef(new Map<string, string>());
   /** Ítems cuyo último guardado de nota falló sin respuesta: pudo quedar o no, así que «Confirmar» manda lo que se ve. */
   const notasEnDuda = useRef(new Set<string>());
   /** Los ítems cuya nota escrita se tiró sin haber llegado, porque la orden dejó de armarse; salen si después se guarda. */
@@ -543,6 +548,7 @@ export function useOrden({
       const enCamino = nota === undefined ? undefined : notasEnCamino.current.get(itemId);
       if (enCamino && enCamino.texto === nota && cambios.cantidad === undefined) return enCamino.turno;
       const alEnviar = nota === undefined ? undefined : notasRef.current[itemId];
+      if (nota !== undefined) ultima.current.set(itemId, nota);
       const salida = accion(() => servicio.cambiar(itemId, cambios), optimista, {
         sobrePlatillo: true,
         alFallar: (error) => {
@@ -564,8 +570,8 @@ export function useOrden({
           notasEnDuda.current.delete(itemId);
           setNotasPerdidas((antes) => (antes.some((p) => p.id === itemId) ? antes.filter((p) => p.id !== itemId) : antes));
         }
-        // Si mientras tanto se escribió más, eso sigue sin guardar.
-        if (ok && alEnviar !== undefined && notasRef.current[itemId] === alEnviar) {
+        // Si mientras tanto se escribió más, o detrás va otro guardado de este campo, eso sigue sin guardar.
+        if (ok && !notasEnCamino.current.has(itemId) && alEnviar !== undefined && notasRef.current[itemId] === alEnviar) {
           const { [itemId]: _guardada, ...siguen } = notasRef.current;
           dejarNotas(siguen);
           guardarCopiaDeNotas(siguen);
@@ -662,10 +668,9 @@ export function useOrden({
       }
       return { lista: false };
     };
-    // Lo último mandado de cada ítem no se repite (el servidor puede guardarlo distinto); volver a un texto de antes sí.
-    const ultima = new Map<string, string>();
+    ultima.current.clear();
     // Lo de un platillo que ya se quitó de la pantalla no se manda.
-    const porMandar = () => porGuardar().filter((p) => ultima.get(p.id) !== p.texto && ordenRef.current?.items.some((i) => i.id === p.id));
+    const porMandar = () => porGuardar().filter((p) => ultima.current.get(p.id) !== p.texto && ordenRef.current?.items.some((i) => i.id === p.id));
     setEnCierre((n) => n + 1);
     try {
       for (let vuelta = 0; ; vuelta++) {
@@ -680,7 +685,6 @@ export function useOrden({
           const p = porMandar().find((x) => !mandados.has(x.id));
           if (!p || sobranEnLaNota(p.texto) > 0) break;
           mandados.add(p.id);
-          ultima.set(p.id, p.texto);
           if (!(await cambiar(p.id, { notas: p.texto }))) return noLista();
         }
       }
