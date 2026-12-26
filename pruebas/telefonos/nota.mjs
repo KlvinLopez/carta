@@ -9,7 +9,7 @@
  *
  * Con `PASOS=notas,vaiven`, también el vaivén (T-4.97): con la red lenta escribe la nota, la borra y la vuelve a escribir mientras el primer guardado
  * sigue en camino, y confirma. A la cocina tiene que llegar la que se ve en el campo. Su control es el código de antes de
- * ese arreglo (`ios-nota-antes` en `matriz.mjs`).
+ * ese arreglo (`ios-vaiven-antes` en `matriz.mjs`).
  *
  * `ROTO=1` es el control: Carta manda el cambio de la nota vacío, así que ninguna llega. Sale con 1 si alguna nota no llegó.
  */
@@ -124,14 +124,24 @@ try {
     const donde = await telefono.aprenderElCampo(CAMPO, NOTA_CORTA, CONFIRMAR);
     const letras = [...NOTA_CORTA];
     const borrarla = letras.map(() => 'borrar');
+    const enElCampoDice = () => telefono.mirar(() => document.querySelector('[role="dialog"] input[data-nota]')?.value ?? null);
+    // Primero sin prisa: que tocando así se escriba y se borre de verdad.
+    await telefono.deCorrido(donde, ['campo', ...letras]);
+    const escribio = await enElCampoDice();
+    await telefono.deCorrido(donde, [...borrarla, 'guardar']);
+    const borro = await enElCampoDice();
+    if (escribio?.toLowerCase() !== NOTA_CORTA || borro !== '') {
+      await foto(`vaiven${vez}-mal-aprendido`);
+      throw new Error(`de corrido no se escribe bien: decía «${escribio}» y, borrada, «${borro}»`);
+    }
     const antes = frente.peticiones.length;
     const suyas = () => frente.peticiones.slice(antes).filter((p) => p.ruta.includes('/orden/'));
     const soltar = frente.retener(esElPatch);
     let viaje = null;
     let enElCampo = null;
     try {
-      await telefono.deCorrido(donde, ['campo', ...letras, confirmaPrimero ? 'boton' : 'guardar', 'campo', ...borrarla, 'guardar', 'campo', ...letras]);
-      enElCampo = await telefono.mirar(() => document.activeElement?.value ?? null);
+      await telefono.deCorrido(donde, ['campo', ...letras, 'guardar', ...(confirmaPrimero ? ['boton'] : []), 'campo', ...borrarla, 'guardar', 'campo', ...letras]);
+      enElCampo = await enElCampoDice();
       if (!confirmaPrimero) await telefono.tocar(CONFIRMAR);
       await esperar(1000);
     } finally {

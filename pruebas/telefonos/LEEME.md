@@ -50,7 +50,7 @@ Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con
 
 `PASOS` corre sólo una parte de `mesero.mjs`, `nota.mjs` y `android-avisos.mjs`; `VUELTAS`, cuántas veces repite cada comprobación.
 
-**Para probar el código de otra rama con estos guiones,** un trabajo con `rama` en `matriz.mjs` (una rama o un SHA) y `aparte: '1'`. Así se comprueba un arreglo en el teléfono antes de fusionarlo, y el código de justo antes sirve de control (`ios-nota-arreglada` e `ios-nota-antes`).
+**Para probar el código de otra rama con estos guiones,** un trabajo con `rama` en `matriz.mjs` (una rama o un SHA) y `aparte: '1'`. Así se comprueba un arreglo en el teléfono antes de fusionarlo, y el código de justo antes sirve de control (`ios-vaiven` e `ios-vaiven-antes`).
 
 Las tablas del informe se rehacen con `node pruebas/telefonos/juntar.mjs <carpeta de artefactos> <informe.md> <id de corrida>…`.
 

@@ -170,7 +170,9 @@ export class Iphone {
       if (deslices === 14 || (deslices >= 2 && antes !== null && Math.abs(antes - y) < 2)) throw new Error(`No se pudo traer a la vista: ${opciones?.que ?? predicado(que)} (y=${Math.round(y)}, visible de ${techo} a ${Math.round(piso)}).`);
       antes = y;
       const paso = Math.min(Math.abs(y - (techo + piso) / 2), (piso - techo) * 0.6);
-      const [desde, hasta] = y >= piso - 4 ? [piso - 30, piso - 30 - paso] : [techo + 30, techo + 30 + paso];
+      // Por el centro de lo que se ve: cerca del borde de abajo de una hoja, el dedo mueve la página de atrás.
+      const medio = (techo + piso) / 2;
+      const [desde, hasta] = y >= piso - 4 ? [medio + paso / 2, medio - paso / 2] : [medio - paso / 2, medio + paso / 2];
       await this.sesion.arrastrar(ancho / 2, desde, hasta);
       await esperar(500);
     }
@@ -263,18 +265,31 @@ export class Iphone {
    */
   async aprenderElCampo(que, letras, boton) {
     const centro = (r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
-    const campo = centro(await this.quieto(que));
-    await this.sesion.tocarEn(campo.x, campo.y);
-    await this.sesion.hallar('-ios predicate string', TECLADO, { plazo: 8_000, que: 'el teclado en pantalla' });
-    await esperar(800);
+    const abrir = async (campo) => {
+      await this.sesion.tocarEn(campo.x, campo.y);
+      await this.sesion.hallar('-ios predicate string', TECLADO, { plazo: 8_000, que: 'el teclado en pantalla' });
+      await esperar(1000);
+    };
+    // Al abrir el teclado Safari desliza la hoja para que el campo se vea, y al cerrarlo no la regresa: se abre y se cierra
+    // hasta que el campo queda dos veces en el mismo sitio.
+    let campo = centro(await this.quieto(que));
+    for (let vez = 0; vez < 4; vez += 1) {
+      await abrir(campo);
+      await this.cerrarTeclado();
+      await esperar(1200);
+      const ahora = centro(await this.quieto(que));
+      const igual = Math.abs(ahora.y - campo.y) < 2;
+      campo = ahora;
+      if (igual) break;
+    }
+    const alBoton = centro(await this.quieto(boton));
+    await abrir(campo);
     const teclas = {};
     for (const letra of new Set(letras)) teclas[letra] = centro(await this.quieto(`type == "XCUIElementTypeKey" AND (name == ${comillas(letra)} OR name == ${comillas(letra.toUpperCase())})`));
     teclas.borrar = centro(await this.quieto('type == "XCUIElementTypeKey" AND name == "delete"'));
     const guardar = centro(await this.quieto(GUARDAR_TECLADO));
-    const alBoton = centro(await this.quieto(boton));
-    if (alBoton.y >= (await this.alturaDelTeclado()) - 4) throw new Error('Con el teclado abierto el botón queda debajo: no se puede tocar de corrido.');
     await this.cerrarTeclado();
-    await esperar(1000);
+    await esperar(1200);
     return { campo, teclas, guardar, boton: alBoton };
   }
   /** `pasos`: `campo` (tocarlo y esperar al teclado), `guardar` (el teclado), `boton` o la tecla (una letra, o `borrar`). */
