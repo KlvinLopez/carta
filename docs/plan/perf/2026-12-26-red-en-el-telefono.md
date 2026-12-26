@@ -10,7 +10,7 @@ Android simulado. Cifras, en las tablas.
 - **El caso para el que se hizo el PR 248 (colgada y llega `online`) no salió en ninguna vuelta:** donde hubo `online`, no quedó nada colgado; donde quedó colgada, no hubo aviso.
 - **En el tiempo hasta ver el menú, `master` y el PR 248 no se distinguen** (parte 2).
 - **`online` puede llegar antes de que falle lo que iba en camino** (WiFi → datos), y entonces `master` no vuelve a pedir al momento. El PR 248 lo evitaría (leído), pero en las mismas vueltas tuvo su propia espera: el reintento inmediato falló.
-- **Aparte del PR 248:** con la red callada, quien acaba de escanear puede esperar mucho después de que la red vuelve, y con la copia a la vista las peticiones siguientes no llegan al servidor mientras la colgada siga abierta (la causa, medida aparte en Chromium de escritorio: parte 1).
+- **Aparte del PR 248:** con la red callada (un modelo: el servidor nunca contesta), quien acaba de escanear puede esperar mucho después de que la red vuelve, y con la copia a la vista las peticiones siguientes no llegan al servidor mientras la colgada siga abierta (la causa, medida aparte en Chromium de escritorio: parte 1).
 
 <!-- tabla:resumen -->
 | Caso | Petición sin plazo: contestó / falló / colgada | Menú sin copia: contestó / falló / colgada | Con `offline` u `online` en la página |
@@ -24,6 +24,8 @@ Android simulado. Cifras, en las tablas.
 | Red callada 5 s | 0 / 0 / 20 | 0 / 0 / 10 | 0 de 20 |
 | Red callada 20 s | 0 / 0 / 20 | 0 / 0 / 10 | 0 de 20 |
 <!-- /tabla:resumen -->
+
+**Después de la medición:** la sesión maestra B cerró el PR 248 sin fusionarlo (26 de diciembre); los arreglos van en T-4.123, que se comprueba con este guion (`pruebas/telefonos/LEEME.md`).
 
 ## Cómo se midió
 
@@ -140,8 +142,8 @@ El primer intento ya falló y el reintento va en camino cuando cambia la red. El
 | Red callada 5 s | `master` | 10 | 78.6 s | 73.3 · 75.2 · 77.4 · 77.5 · 78.0 · 79.2 · 80.1 · 80.6 · 83.8 · 84.3 | 0 | 1 ×10 | 10 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52021501422/job/160846806552) |
 <!-- /tabla:parte2 -->
 
-- **`master` y el PR 248 no se distinguen en ningún caso** con estas vueltas. Donde el PR 248 canceló una petición que seguía viva (WiFi → datos, en la página `net::ERR_ABORTED`), el menú no se vio más tarde. Eso vale para una petición que llevaba poco en camino (la demora es supuesta): cancelar una que lleve mucho costaría más.
-- **Red callada:** ni `online` ni `visibilitychange`, así que el PR 248 hace lo mismo que `master`. El reintento en camino se pierde, y el que sale después espera en Chrome antes de llegar al servidor (tabla de abajo; la causa, en la parte 1).
+- **`master` y el PR 248 no se distinguen en ningún caso** con estas vueltas. En WiFi → datos el PR 248 canceló lo que iba en camino en algunas (en la página, `net::ERR_ABORTED`): no se sabe si esas peticiones habrían contestado, y en ellas el menú no se vio más tarde que en las demás. Llevaban poco en camino (la demora es supuesta): cancelar una que lleve mucho costaría más.
+- **Red callada** (sus segundos son de un **modelo**: el servidor nunca contesta lo que iba en camino): ni `online` ni `visibilitychange`, así que el PR 248 hace lo mismo que `master`. El reintento en camino se pierde, y el que sale después espera en Chrome antes de llegar al servidor (tabla de abajo; la causa, en la parte 1).
 
 <!-- tabla:tercero -->
 | Código | Vueltas | De salir de la página el tercer intento a llegar al servidor: mediana (mín – máx) |  |
@@ -152,7 +154,14 @@ El primer intento ya falló y el reintento va en camino cuando cambia la red. El
 
 ### Las vueltas lentas con aviso de la red
 
-Las dos versiones tienen alguna, por caminos distintos (**medido** el orden; el porqué, **leído** en `useReintentoSolo.ts`): en `master`, `online` llega mientras lo de antes sigue en camino y se ignora; en el PR 248, el reintento que sale al oír `online` falla al instante (supuesto: la red aún a medio montar) y ya no hay otro aviso. En las dos queda la espera doblada del reintento solo. Tan pocas vueltas no dan una frecuencia.
+Las dos versiones tienen alguna, por caminos distintos (**medido** el orden; el porqué, **leído** en `useReintentoSolo.ts`): en `master`, `online` llega mientras lo de antes sigue en camino y se ignora; en el PR 248, el reintento que sale al oír `online` falla al instante (supuesto: la red aún a medio montar) y ya no hay otro aviso. En las dos queda la espera doblada del reintento solo. La segunda causa también le puede pasar a `master`, que vuelve a pedir al oír `online` cuando no tiene nada en camino (**leído**). Tan pocas vueltas no dan una frecuencia.
+
+<!-- tabla:causas -->
+| Causa de la vuelta lenta (WiFi → datos) | PR 248 (`d7916217`) | `master` |
+|---|---|---|
+| `online` llegó antes de que fallara lo que iba en camino, y se perdió | 0 de 10 | 1 de 10 |
+| El reintento que salió al oír `online` falló, y no hubo otro aviso | 2 de 10 | 0 de 10 |
+<!-- /tabla:causas -->
 
 ### El fallo puede llegar después de `online`
 

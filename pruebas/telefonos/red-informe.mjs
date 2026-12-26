@@ -264,7 +264,31 @@ function calladaEspera() {
   );
 }
 
+/** Por qué fue lenta cada vuelta de WiFi → datos, contado sobre las vueltas de cada versión. No es una frecuencia. */
+function causas() {
+  const gs = grupos(2).filter((g) => g.caso === 'wifi-a-datos');
+  const causa = (v) => {
+    if (!(v.msHastaElMenu > LENTA_MS)) return null;
+    const enCamino = v.delMenu[1];
+    const online = v.avisos.find((a) => a[1] === 'online')?.[0];
+    if (online < enCamino.salio + enCamino.tardo) return 'antes';
+    return v.delMenu[2]?.como === 'falló' ? 'reintento' : 'otra';
+  };
+  const NOMBRES = {
+    antes: '`online` llegó antes de que fallara lo que iba en camino, y se perdió',
+    reintento: 'El reintento que salió al oír `online` falló, y no hubo otro aviso',
+    otra: 'Otra',
+  };
+  return tabla(
+    ['Causa de la vuelta lenta (WiFi → datos)', ...gs.map((g) => codigo(g.rama))],
+    Object.entries(NOMBRES)
+      .filter(([c]) => gs.some((g) => g.vueltas.some((v) => causa(v) === c)))
+      .map(([c, nombre]) => [nombre, ...gs.map((g) => `${g.vueltas.filter((v) => causa(v) === c).length} de ${g.vueltas.length}`)]),
+  );
+}
+
 const bloques = {
+  causas: causas(),
   calladaespera: calladaEspera(),
   calladacopia: calladaConCopia(),
   resumen: resumen(),
