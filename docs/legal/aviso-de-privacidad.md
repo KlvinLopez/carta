@@ -50,7 +50,9 @@ No usamos tus datos para publicidad, no los vendemos y no hacemos perfiles de na
 
 ### Cuánto los guardamos
 
-Lo de tu mesa se guarda para poder aclarar una cuenta. Nos pusimos un límite de 24 meses desde que la mesa se cierra. Carta empezó a funcionar en noviembre de 2026, así que ningún registro ha llegado todavía a ese límite. El conteo de uso del menú se borra solo a los 24 meses.
+Tus notas para la cocina se borran solas 30 días después de que confirmas tu pedido o, si no lo confirmaste, de que te vas. En las copias de seguridad cifradas siguen hasta 30 días más.
+
+Lo demás de tu mesa se guarda para poder aclarar una cuenta. Nos pusimos un límite de 24 meses desde que la mesa se cierra. Carta empezó a funcionar en noviembre de 2026, así que ningún registro ha llegado todavía a ese límite. El conteo de uso del menú se borra solo a los 24 meses.
 
 ## 3. Si tienes o administras un restaurante
 
@@ -141,7 +143,7 @@ Puedes pedirnos ver los datos tuyos que tenemos, corregirlos, que los quitemos o
 
 Si el caso lo justifica, cada plazo se puede alargar una sola vez, por el mismo tiempo, y te avisamos.
 
-**Qué quitamos.** Si comiste en un restaurante, quitamos tu apodo, tus notas y el conteo de uso. El pedido se queda, sin nada que diga que fue tuyo, porque es parte de la cuenta del restaurante. Lo que quitemos queda bloqueado: sigue hasta 30 días en las copias de seguridad cifradas, sin que nadie lo use, y después se borra.
+**Qué quitamos.** Si comiste en un restaurante, quitamos tu apodo, tus notas y el conteo de uso. El pedido se queda, sin nada que diga que fue tuyo, porque es parte de la cuenta del restaurante. Si tu mesa sigue abierta o tu cuenta está sin pagar, esperamos a que se cierre. Si administras un restaurante, quitamos tu nombre, tu cuenta y los teléfonos donde recibes avisos; también el correo, el teléfono y la dirección del restaurante, si ya está dado de baja y no tiene otro dueño. Lo que hiciste en las mesas se queda, sin tu nombre. Lo que quitemos queda bloqueado: sigue hasta 30 días en las copias de seguridad cifradas, sin que nadie lo use, y después se borra.
 
 **Si no quedas conforme** con la respuesta, o si no te contestamos, puedes presentar una solicitud de protección de derechos ante la Secretaría Anticorrupción y Buen Gobierno. Tienes 15 días hábiles desde que recibes nuestra respuesta. Si no te contestamos, puedes hacerlo desde que se cumple el plazo.
 

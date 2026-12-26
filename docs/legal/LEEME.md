@@ -49,7 +49,7 @@ Lo que un texto dice y Carta todavía no hace, o hace distinto.
 
 | # | Qué falta | Qué texto lo necesita | Propuesta |
 |---|---|---|---|
-| 1 | **Quitar los datos de un comensal.** La nota de un pedido confirmado no se puede vaciar: la base lo rechaza (INV-3). Buscar y quitar lo demás se haría a mano | Aviso, §8 | T-4.108 (Spec 010): `scripts/derechos.py`, que busca por restaurante, día, hora, mesa y apodo, enseña lo de una sola persona y, con confirmación, deja el apodo en «Comensal», vacía las notas, los minutos de menú y borra su conteo. Con una puerta en la base sólo para vaciar una nota, como la de T-4.38. Lo mismo para el nombre de una persona del personal o de un dueño |
+| 1 | **Que salga la versión que lleva T-4.108:** quitar los datos de una persona que lo pide y vaciar las notas a los 30 días. Está construido; falta que llegue a producción | Aviso, §2 y §8 | Con ella en staging, correr una vez [05 §11](../plan/05_Operacion.md) con una mesa de prueba: que `railway ssh` deje contestar la pregunta del apodo no está en su documentación |
 | 2 | **Decir que no al conteo de uso, en el teléfono.** Hoy sólo por correo, después de contar | Aviso, §2; aviso corto | T-4.109 (Spec 010): un interruptor en «Mis ajustes», también antes de unirse; el aviso corto, con T-4.5. Apagado, `cola.ts` no manda nada. El conteo por red (AC-42.25) lo respeta también, o se retira al cerrar el piloto |
 | 3 | **Las páginas y los avisos cortos** en su sitio, y cada versión guardada con su fecha | Todos | T-4.5. Una ruta nueva entra en `TABLA` de `app/core/sitios.py`. El aviso del personal lleva nombre y domicilio de su restaurante, y el domicilio y el correo hoy son opcionales |
 | 4 | **Guardar la aceptación del dueño:** versión, fecha y cuenta, 10 años | Términos, §1 | En T-4.5: tabla nueva sin borrado físico, y el botón «Acepto» al crear el restaurante |
@@ -65,6 +65,4 @@ Con fecha, después de publicar:
 | # | Qué falta | Para cuándo | Propuesta |
 |---|---|---|---|
 | 13 | **Borrar lo que cumpla 24 meses** (sesiones, órdenes y comandas) | Antes de noviembre de 2028 | Tarea de purga, que también quita los nombres del personal de un restaurante con 24 meses de baja (términos, Anexo 1). Decide también `llamada_mesero`, `marca_ciclo` y `llave_mesa`, que no tienen plazo |
-| 14 | **Vaciar las notas para la cocina a los 30 días** [supuesto]. Baja mucho el riesgo de guardar un dato de salud | Cuanto antes | T-4.108: con la puerta de la fila 1, un paso más de `TrabajoPeriodico` |
 | 15 | **Avisar antes de quitar lo de una baja.** La pantalla lo dice, y la purga de 24 meses no avisará | Con la fila 13 | Decidir si se avisa o si cambia la frase |
-| 16 | **Volver a quitar lo ya quitado** si se restaura un respaldo | Con la fila 1 | Un paso en `deploy/README.md` §8 |

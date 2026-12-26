@@ -235,3 +235,9 @@ def test_lo_que_la_guia_dice_que_contesta_es_lo_que_contesta() -> None:
     assert {m for m in (*tabla, *pasos) if m not in junto} == set()
     for texto in (derechos.NOMBRE_NEUTRO, derechos.APARATO_NEUTRO):
         assert f"«{texto}»" in GUIA
+    despues = (RAIZ / "deploy" / "README.md").read_text("utf-8")
+    despues = despues.split("\n## Después de restaurar una copia", 1)[1].split("\n## ", 1)[0]
+    citas = re.findall(r"`([A-Z][^`]+)`", despues)
+    assert len(citas) == 2
+    assert {c for c in citas if c not in junto} == set()
+    assert "es la única dueña o el único dueño de un restaurante que sigue abierto" in junto

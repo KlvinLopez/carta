@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from app.core import seguridad
-from app.services import analitica, aparatos, fotos_sin_uso, purga_importaciones
+from app.services import analitica, aparatos, derechos, fotos_sin_uso, purga_importaciones
 
 RAIZ = Path(__file__).resolve().parents[2]
 LEGAL = RAIZ / "docs" / "legal"
@@ -68,6 +68,17 @@ def test_los_borrados_automaticos_ocurren_cuando_dicen_los_textos() -> None:
     assert f"las fotos que quitaste o cambiaste, a los {fotos} días" in TERMINOS
     meses = analitica.MESES_DE_HISTORIA
     assert f"El conteo de uso del menú se borra solo a los {meses} meses" in AVISO
+
+
+@pytest.mark.ac("AC-48.6")
+def test_las_notas_duran_lo_que_dicen_los_textos() -> None:
+    dias = derechos.DIAS_DE_NOTAS
+    assert f"Tus notas para la cocina se borran solas {dias} días después de que confirmas" in AVISO
+    inventario = leer("inventario-de-datos.md")
+    fila = next(f for f in inventario.splitlines() if f.startswith("| **Nota para la cocina**"))
+    assert f"| **{dias} días** desde que se confirmó el pedido" in fila
+    assert f"la nota, {dias} días" in inventario
+    assert f"se borran solas a los {dias} días" in leer("hoja-para-revisar.md")
 
 
 def test_las_copias_de_seguridad_duran_lo_que_dicen_los_textos() -> None:

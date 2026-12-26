@@ -440,6 +440,17 @@ UPDATE restaurante SET activo = true WHERE id IN (SELECT restaurante_id FROM des
 
 El menú tarda hasta 1 minuto en dejar de verse, o en volver.
 
+## Después de restaurar una copia: volver a quitar lo ya quitado (T-4.108)
+
+Una copia de antes trae de vuelta los datos de quien ya había pedido que se quitaran: su apodo y sus notas vuelven a estar en la base. La ley obliga a quitarlos otra vez. Se hace **el mismo día, con la aplicación ya encendida sobre la base nueva** (§8.7) y los restaurantes atendidos. Con una restauración de prueba en tu computadora (§7) no hace falta: esa base se borra al terminar.
+
+1. **Abre tu hoja de solicitudes** ([cómo se contesta una solicitud](../docs/legal/como-contestar-una-solicitud.md)) y mira la hora de la copia que restauraste.
+2. **Apunta las constancias desde el día de la copia en adelante.** Lo que se quitó antes de esa copia ya viene quitado. Si dudas, ponla: repetir de más no hace nada.
+3. **Repítelas una por una**, con el comando de [05 §11](../docs/plan/05_Operacion.md), «Volver a quitar después de restaurar una copia». Cada una contesta `Listo. Se quitó:` o `Ya no quedaba nada que quitar de esta persona.`
+4. **¿Dice que es la única dueña o el único dueño de un restaurante que sigue abierto?** Lo dio de baja después de la copia, y la copia lo trajo abierto. Suspéndelo primero («Suspender un restaurante», aquí arriba) y repite la constancia.
+
+Las notas para la cocina de hace más de 30 días se vacían solas en cuanto la aplicación arranca: de ésas no hay que hacer nada.
+
 ## 8. Recuperar producción: la base se perdió o los datos están mal (T-4.37)
 
 > **Con prisa, lee esto y ve a 8.1.**
@@ -883,6 +894,7 @@ La documentación se contradice sobre qué pasa con las copias más nuevas al us
 - [ ] **En tu gestor de contraseñas, no en el disco:** la llave de `age` y el contenido de `restaurar-produccion.env` (§7, pasos 3 a 5). Los dos archivos se crean al empezar y se borran al terminar: juntos abren todos los respaldos.
 - [ ] La llave de `age`, además, en un segundo lugar fuera de tu computadora. Sin ella, los respaldos de R2 no se abren y no hay forma de recuperarla.
 - [ ] El teléfono de cada dueño, fuera de Carta.
+- [ ] Tu hoja de solicitudes, con sus constancias. El mismo día de la recuperación se vuelve a quitar lo ya quitado: «Después de restaurar una copia», antes de §8.
 - [ ] El nombre exacto de la base de producción (`Postgres` o `Postgres-…`), apuntado.
 - [ ] Visto en R2 que `respaldos/produccion/` tiene el archivo de cada hora (§7, «Producción»; si sólo llega uno al día, cambia antes el horario).
 - [ ] Decidido si se encienden las copias de Railway (8.13).

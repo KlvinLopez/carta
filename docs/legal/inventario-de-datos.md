@@ -12,13 +12,13 @@
 
 1. Carta es una aplicación web (PWA) con tres audiencias: el **comensal** (anónimo, sin cuenta), el **personal** (mesero o capitán, con PIN en un aparato autorizado) y el **operador** (dueño o gerente, con cuenta de Google o enlace por correo).
 2. **El servidor no guarda nada que identifique al comensal** más allá de un alias que él mismo escribe y de lo que pide (CLAUDE.md, regla dura 10; [02 §12](../plan/02_Arquitectura_v1.md)). Los filtros de alérgenos y la propina por defecto viven sólo en su teléfono.
-3. Hay **un campo de texto libre del comensal** que sí llega al servidor y puede contener datos de salud sin que Carta lo pida: la nota al platillo de hasta 140 caracteres (`item_orden.notas`). Ver §3.2 y el punto 2 de la [hoja para quien revise](hoja-para-revisar.md).
+3. Hay **un campo de texto libre del comensal** que sí llega al servidor y puede contener datos de salud sin que Carta lo pida: la nota al platillo de hasta 140 caracteres (`item_orden.notas`). Se vacía sola a los 30 días (T-4.108). Ver §3.2 y el punto 2 de la [hoja para quien revise](hoja-para-revisar.md).
 4. Del **personal** se guarda nombre, rol y el PIN **sólo como hash Argon2id** (regla dura 11).
 5. Del **operador** se guarda un identificador de Firebase, el proveedor de acceso y un nombre para mostrar; el correo vive en Firebase (Google), no en la base de Carta (§4.3).
 6. Del **restaurante** (persona moral o física) se guardan datos de contacto del negocio y su carta.
 7. Los **terceros** que tratan datos son: Railway, Cloudflare, Google (Firebase), Anthropic, Sentry y, si alguien activa los avisos, el servicio de avisos de su navegador (§5).
 8. La **IP** nunca se guarda en claro en la base. La analítica no guarda ni la IP ni su huella desde T-4.28 ([ADR-022](../mvp/adr/ADR-022-analitica-por-visita.md)): la migración `0014` vació las de `evento_analitica.ip_hash` y un disparador deja vacía cualquiera nueva; los respaldos anteriores a la `0014` las conservan hasta que caducan (30 días, §5). Quedan huellas de IP con sal diaria fuera de la analítica (`codigo_aparato.ip_hash`, `aparato_personal.red_hash`). Sí aparece en los registros del borde (Cloudflare, hasta 31 días; §6).
-9. El **historial** de sesiones, órdenes y comandas se conserva 24 meses en la v1 ([03 §7](../plan/03_Datos_v1.md), [ADR-020](../mvp/adr/ADR-020-historial-del-plan-gratuito.md)); todavía **no hay código de purga**.
+9. El **historial** de sesiones, órdenes y comandas se conserva 24 meses en la v1 ([03 §7](../plan/03_Datos_v1.md), [ADR-020](../mvp/adr/ADR-020-historial-del-plan-gratuito.md)); todavía **no hay código de purga**. Lo que dice quién es se puede quitar antes, si la persona lo pide: qué, tabla por tabla, está en [03 §5.2](../plan/03_Datos_v1.md), y cómo, en [05 §11](../plan/05_Operacion.md).
 10. **La baja de un restaurante no borra nada** (T-4.47, [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md)): lo apaga (`activo = false`, regla dura 9), y su dueño lo puede volver a abrir. `baja_restaurante` guarda sólo ids y horas. El borrado es la segunda mitad de la tarjeta E2 del registro; ver el punto 6 de la [hoja](hoja-para-revisar.md).
 
 ---
@@ -42,10 +42,10 @@ Fuente: CLAUDE.md («Qué es Carta v1» y «Arquitectura en 10 líneas»); [ADR-
 
 | Dato | Tabla / lugar | Para qué | Cuánto tiempo | Fuente en el repositorio |
 |---|---|---|---|---|
-| **Alias** (texto libre que escribe el comensal; por defecto «Comensal N»; pasa por una lista de bloqueo de palabras) | `miembro_sesion.alias`; `solicitud_entrada.alias` (sólo las filas de antes de T-4.22: desde la Spec 004 ya no se piden solicitudes de entrada) | Que los de la mesa se distingan y que el personal sepa a quién atiende | Sesión y orden: 24 meses ([03 §7](../plan/03_Datos_v1.md)). Solicitud de entrada: 24 h tras vencer | `app/db/models.py` (`MiembroSesion`, `SolicitudEntrada`); `app/services/sesion.py` (`alias_permitido`) |
+| **Alias** (texto libre que escribe el comensal; por defecto «Comensal N»; pasa por una lista de bloqueo de palabras) | `miembro_sesion.alias`; `solicitud_entrada.alias` (sólo las filas de antes de T-4.22: desde la Spec 004 ya no se piden solicitudes de entrada) | Que los de la mesa se distingan y que el personal sepa a quién atiende | Sesión y orden: 24 meses ([03 §7](../plan/03_Datos_v1.md)), o antes si la persona lo pide. Solicitud de entrada: 24 h tras vencer | `app/db/models.py` (`MiembroSesion`, `SolicitudEntrada`); `app/services/sesion.py` (`alias_permitido`) |
 | **Color de avatar** | `miembro_sesion.color_avatar` | Pintar la avatar | Igual que la sesión | `app/db/models.py` |
 | **Lo que pide** (platillo, cantidad, precio congelado, estado) | `orden_personal`, `item_orden`, `comanda`, `comanda_orden`, `reparto_cargo`, `movimiento_cargo` | Que el mesero reciba la comanda y se arme la cuenta | 24 meses desde el `fin` de la sesión o, sin `fin`, desde su última acción ([03 §7](../plan/03_Datos_v1.md), ADR-020 punto 3) | `app/db/models.py`; 03 §2.4 |
-| **Nota para la cocina** (texto libre, ≤ 140 caracteres) | `item_orden.notas` | Indicaciones de preparación | Igual que la orden | `app/db/models.py` (`ck_item_orden_notas`) |
+| **Nota para la cocina** (texto libre, ≤ 140 caracteres) | `item_orden.notas` | Indicaciones de preparación | **30 días** desde que se confirmó el pedido o, si nadie lo confirmó, desde que la persona se fue ([03 §7](../plan/03_Datos_v1.md)); antes, si lo pide. Después el pedido se queda sin su nota | `app/db/models.py` (`ck_item_orden_notas`); `app/services/derechos.py` (`DIAS_DE_NOTAS`); [ADR-026](../mvp/adr/ADR-026-una-nota-se-vacia-nunca-se-escribe.md) |
 | **Propina declarada** (monto en centavos que el comensal elige al cerrar su cuenta) | `miembro_sesion.propina_centavos` | Calcular «lo que hay que cobrar» y anotar la propina a quien valida el pago (US-37). **Carta no cobra, custodia ni reparte propinas** | Igual que la orden | `app/db/models.py`; [01 §4](../plan/01_Alcance_v1.md) |
 | **Marcas del ciclo** (cuándo cerró su cuenta, cuándo avisó «ya pagué», cuándo se validó su pago, y qué persona del personal lo hizo) | `miembro_sesion.*_en`, `marca_ciclo` | Llevar la mesa de punta a punta y poder explicar qué pasó | Igual que la sesión | `app/db/models.py`; `app/services/marcas.py` |
 | **Llamadas al mesero** (hora y mesa; sin texto libre) | `llamada_mesero` | Atender la solicitud | Sin regla escrita en 03 §7 **[supuesto: igual que la sesión]** | `app/db/models.py` |
@@ -60,7 +60,7 @@ Fuente: CLAUDE.md («Qué es Carta v1» y «Arquitectura en 10 líneas»); [ADR-
 
 ### 3.2 Lo que **sí** puede llegar al servidor sin que Carta lo pida
 
-- **Notas para la cocina y alias en texto libre.** El comensal puede escribir «alérgico a las nueces» o su nombre completo. Carta no pide ese dato ni lo busca, pero **queda guardado** 24 meses junto con la orden y lo ven el personal y, mientras se arma la orden, las demás personas de la mesa (decisión de Calvin del 23 de diciembre de 2026, B27; la app lo dice junto al campo: T-4.65). Es el hueco más claro entre «Carta no guarda datos sensibles» y lo que el código permite: punto 2 de la [hoja](hoja-para-revisar.md).
+- **Notas para la cocina y alias en texto libre.** El comensal puede escribir «alérgico a las nueces» o su nombre completo. Carta no pide ese dato ni lo busca, pero **queda guardado**: la nota, 30 días; el alias, 24 meses junto con la orden. Lo ven el personal y, mientras se arma la orden, las demás personas de la mesa (decisión de Calvin del 23 de diciembre de 2026, B27; la app lo dice junto al campo: T-4.65). Es el hueco más claro entre «Carta no guarda datos sensibles» y lo que el código permite: punto 2 de la [hoja](hoja-para-revisar.md).
 - **Orden de un comensal que se queda sin nombre real**: si el alias es «Comensal 3», el dato sigue siendo una persona identificable **para el restaurante** (la ve en la mesa) aunque no lo sea para Carta. Ver el punto 1 de la [hoja](hoja-para-revisar.md).
 
 ### 3.3 Cookies que pone Carta
@@ -108,7 +108,7 @@ Nombre real obligatorio, correo, teléfono, cuenta, perfil, historial entre visi
 
 | Dato | Dónde | Para qué | Cuánto tiempo | Fuente |
 |---|---|---|---|---|
-| **Nombre** (lo escribe el dueño) | `personal_restaurante.nombre` | Aparece en la pantalla de entrada del aparato, en la comanda atendida y ante el comensal que cierra o valida con esa persona (decisión B3) | Mientras exista el registro; la baja es lógica (`activo = false`, regla dura 9) | `app/db/models.py`; `app/services/personal.py` |
+| **Nombre** (lo escribe el dueño) | `personal_restaurante.nombre` | Aparece en la pantalla de entrada del aparato, en la comanda atendida y ante el comensal que cierra o valida con esa persona (decisión B3) | Mientras exista el registro; la baja es lógica (`activo = false`, regla dura 9). Ya dada de baja, si se pide, queda «Alguien que ya no trabaja aquí» (T-4.108) | `app/db/models.py`; `app/services/personal.py`; `app/services/derechos.py` |
 | **Rol** (`mesero` o `capitan`) | `personal_restaurante.rol` | Permisos | Igual | `app/db/models.py` |
 | **PIN** | `personal_restaurante.pin_hash` | Entrar. **Sólo hash Argon2id** (t=3, m=64 MiB, p=4); nunca en claro, nunca devuelto, nunca en el registro (regla dura 11) | Igual | `app/services/personal.py` |
 | **Intentos fallidos y bloqueo** | `intentos_fallidos`, `bloqueado_hasta` | Frenar a quien adivina PINs | Igual | `app/db/models.py`; T-3.4 |
@@ -128,7 +128,7 @@ Nombre real obligatorio, correo, teléfono, cuenta, perfil, historial entre visi
 
 | Dato | Dónde | Para qué | Cuánto tiempo | Fuente |
 |---|---|---|---|---|
-| **Identificador de Firebase** (`firebase_uid`), **proveedor** (`google` o `email_link`) y **nombre para mostrar** | `usuario` | Reconocer su cuenta | Mientras exista la cuenta; baja lógica | `app/db/models.py` (`Usuario`) |
+| **Identificador de Firebase** (`firebase_uid`), **proveedor** (`google` o `email_link`) y **nombre para mostrar** | `usuario` | Reconocer su cuenta | Mientras exista la cuenta; baja lógica. Si lo pide, se quitan el nombre y el identificador (T-4.108) | `app/db/models.py` (`Usuario`); `app/services/derechos.py` |
 | **Fechas de alta y de último acceso** | `usuario.creado_en`, `usuario.ultimo_login` | Control | Igual | `app/db/models.py` |
 | **Relación con el restaurante y rol** (`propietario`, etc.) | `operador_restaurante` | Permisos | Igual | `app/db/models.py`; `app/services/permisos.py` |
 | **Importaciones que solicitó** | `importacion_menu.solicitado_por` | Trazabilidad | 90 días tras confirmar; las que nadie confirmó, 30 días tras subirlas ([03 §7](../plan/03_Datos_v1.md)) | `app/db/models.py` |
@@ -211,6 +211,8 @@ Nombre, `slug`, dirección, teléfono, correo del negocio, logo, tema, horario y
 | Los filtros de alérgenos no salen del teléfono | Por diseño; **no hay prueba que impida** que una versión futura los mande | regla dura 10 |
 | El texto libre no contiene datos de salud | **No** (no se puede garantizar) | §3.2 |
 | El historial se purga a los 24 meses | **No hay código de purga todavía** | 03 §7; ADR-020 |
+| Las notas para la cocina se vacían a los 30 días | Sí (T-4.108). Si la base falla, se reintenta en cada vuelta | `app/services/derechos.py`; `tests/integration/test_derechos_notas.py` |
+| Lo que dice quién es se puede quitar si la persona lo pide | Sí: a mano, con `scripts/derechos.py`. Una tabla o una columna nueva hace fallar una prueba hasta que se decide qué se hace con ella | [03 §5.2](../plan/03_Datos_v1.md); `tests/integration/test_derechos_clasificacion.py` |
 | El PDF de una carta confirmada se borra a los 90 días, y el de una que nadie confirmó, a los 30 de subirla; su fila, con él | Sí (T-4.72 y T-4.80). Si el almacén falla, se reintenta en cada vuelta | `app/services/purga_importaciones.py`; `tests/integration/test_purga_importaciones.py` |
 
 ---
