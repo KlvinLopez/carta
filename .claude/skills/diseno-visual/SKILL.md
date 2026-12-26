@@ -55,7 +55,9 @@ La interfaz es el marco; la comida es el arte. Calidez de comedor fino con preci
     - Lo que se reacomoda por falta de sitio usa `@container` con el corte en `rem`, que crece con la letra. El corte se mide: la tabla de las cuentas ya se salía a 375 px con la letra normal.
     - En un `.module.css` no escribas `:is(a, b)` con elementos: `movimiento.test.ts` parte los selectores por las comas y lo pone en rojo.
     - (T-4.90) Ya son contenedores el `main` del panel y el contenido de `HojaInferior`: dentro, `Boton` parte su rótulo con la letra grande. `Pantalla` no lo es a propósito: el contenedor atraparía las barras `fixed` del comensal.
-    - (T-4.90) Un título grande va con `min(Nrem, Mvw)` para que una palabra larga no se parta; la pista de un campo también se lee entera (se mide con la letra de `::placeholder`). Una pantalla u hoja nueva del panel entra en `verificar-letra.mjs`.
+    - (T-4.90) Un título grande va con `min(Nrem, Mvw)` para que una palabra larga no se parta; la pista de un campo también se lee entera (se mide con la letra de `::placeholder`). Una pantalla u hoja nueva del panel entra en `verificar-letra.mjs`; una del comensal, en `letra-comensal.mjs`.
+    - (T-4.92) `body` mide 16 px fijos: lo que no declara su tamaño en `rem` no crece con la letra grande, y el guion no lo ve (no se parte ni se corta). Una hoja o un bloque de texto nuevo lleva `font-size: 1rem`. Al revés, las iniciales o un signo dentro de un círculo de tamaño fijo van con `min(Nrem, Mpx)`.
+    - (T-4.92) Una fila de concepto e importe, o de nombre y botón, que no cabe con la letra grande envuelve dentro de un `@container`; un avatar junto a un título largo sube encima, o el título queda en una columna de ocho renglones.
     - (T-4.90) El rótulo de un botón o enlace con relleno a los lados deja 8 px o más a cada lado: en la curva de la píldora, menos se ve tocando.
     - La prueba es `node frontend/scripts/verificar-letra.mjs`: compara las cajas de los textos entre sí; el `scrollWidth` de la página no ve dos rótulos encimados.
 

@@ -46,6 +46,9 @@ const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
 const PASOS = 653;
+// Dos servidores a la vez que los demás guiones: cada worker con 6 conexiones como mucho (de fábrica, 20), o PostgreSQL
+// (100) se queda sin lugar y caen también los vecinos.
+const CONEXIONES = { DB_POOL_SIZE: '4', DB_MAX_OVERFLOW: '2' };
 
 // ── Las cuentas, fijas ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -79,6 +82,22 @@ async function acomodar(pagina, ancho, letra) {
 }
 
 /**
+ * En las del comensal se pinta todo, también lo lejano (`content-visibility: auto`): sin esto no se mide ni sale en la
+ * captura. Una hoja construida, porque la política no admite un `<style>`.
+ */
+const TODO_PINTADO = () => {
+  window.todoPintado = new CSSStyleSheet();
+  window.todoPintado.replaceSync('* { content-visibility: visible !important; }');
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, window.todoPintado];
+  // Dos cuadros: las consultas de contenedor de lo que nunca se pintó se resuelven al pintarse; medir antes daba rojos
+  // que iban y venían.
+  return new Promise((listo) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(listo))));
+};
+const SIN_TODO_PINTADO = () => {
+  document.adoptedStyleSheets = document.adoptedStyleSheets.filter((otra) => otra !== window.todoPintado);
+};
+
+/**
  * Lo que está mal dentro de `raiz`, en frases con sus px. **Los textos a la vista**, comparados entre sí y con sus cajas:
  * encimados (dos en el mismo sitio), partidos (una palabra en dos renglones; una dirección o un correo, que no caben, sí
  * pueden), fuera de su botón, enlace, celda o renglón, pegados al borde (un botón o enlace con 8 px de relleno o más a
@@ -87,28 +106,28 @@ async function acomodar(pagina, ancho, letra) {
  * les extiende), encimados entre sí o fuera de la caja que los lleva. Lo que una caja con `overflow: hidden` esconde no
  * cuenta como encimado: sale como cortado.
  *
- * **En las pantallas del comensal** (`comensal`, T-4.92) se mide lo que está a la vista y se baja por la página (la ventana y
- * cada caja que desplaza), con 200 px de traslape entre paso y paso. Lo que ahí es a propósito no es una falta, y se distingue por
- * lo que es en el DOM, nunca por su texto:
+ * **En las pantallas del comensal** (`comensal`, T-4.92) se mide la pantalla entera: se apaga `content-visibility`
+ * mientras se mide, y luego cada caja que desplaza se baja hasta el final, que es donde se ve lo que queda **siempre** bajo
+ * una barra. Bajar paso a paso costaba diez veces más y en WebKit no cabía en el plazo del guion. Lo que ahí es a propósito
+ * no es una falta, y se distingue por lo que es en el DOM, nunca por su texto:
  *   - lo `inert` (la página bajo una hoja o bajo el platillo) no se ve ni se toca;
- *   - lo que un navegador deja sin pintar (`content-visibility: auto`) se mide cuando la página llega a ello;
  *   - una tira que se desplaza a lo ancho (`flex` en un renglón sin `wrap`: el carrusel, las categorías) lleva cosas fuera
  *     de la vista; una caja que desplaza **sin** ser tira y se sale a lo ancho sí es una falta;
  *   - lo recortado con `-webkit-line-clamp` está recortado de alto a propósito;
  *   - una barra fija o pegada (menos de tres cuartos de la ventana) va sobre lo que se desplaza; la falta es que algo quede
- *     **siempre** bajo una barra del pie, o que la barra no quepa en la ventana;
+ *     siempre bajo una barra del pie, o que la barra no quepa en la ventana;
  *   - una palabra más ancha que la pantalla entera no puede caber en un renglón: se parte y se lee completa.
  */
-const faltasEn = (pagina, raiz, comensal = false) =>
-  pagina.evaluate(async ({ selector, comensal }) => {
+const faltasEn = async (pagina, raiz, comensal = false) => {
+  if (comensal) await pagina.evaluate(TODO_PINTADO);
+  const faltas = await pagina.evaluate(async ({ selector, comensal }) => {
     const ancho = document.documentElement.clientWidth;
     const redondo = (n) => Math.round(n);
-    const TRASLAPE = 200;
     const base = document.querySelector(selector);
     if (!base) return null;
     const escondido = (el) => {
       if (comensal && el.closest('[inert]')) return true;
-      if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true, contentVisibilityAuto: comensal })) return true;
+      if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return true;
       const caja = el.getBoundingClientRect();
       return caja.width <= 1 || caja.height <= 1; // lo que sólo oye el lector de pantalla
     };
@@ -121,16 +140,11 @@ const faltasEn = (pagina, raiz, comensal = false) =>
         const marco = de.getBoundingClientRect();
         // La propia caja no recorta su texto a lo ancho: eso es «cortado», no «escondido».
         if (estilo.overflowX !== 'visible') [l, r] = [Math.max(l, marco.left), Math.min(r, marco.right)];
-        if (estilo.overflowY !== 'visible') [t, b] = [Math.max(t, marco.top), Math.min(b, marco.bottom)];
+        // En las del comensal una caja que desplaza no esconde nada a lo alto: se llega bajando, y se mide entero.
+        const desplaza = comensal && ['auto', 'scroll'].includes(estilo.overflowY);
+        if (estilo.overflowY !== 'visible' && !desplaza) [t, b] = [Math.max(t, marco.top), Math.min(b, marco.bottom)];
       }
-      // En las del comensal sólo cuenta lo que está en la ventana: lo demás se mide al bajar.
-      if (comensal) [t, b] = [Math.max(t, 0), Math.min(b, innerHeight)];
       return r - l > 0.5 && b - t > 0.5 ? { l, r, t, b } : null;
-    };
-    const enVentana = (el) => {
-      if (!comensal) return true;
-      const c = el.getBoundingClientRect();
-      return c.bottom > 0 && c.top < innerHeight;
     };
     const lienzo = document.createElement('canvas').getContext('2d');
     const anchoDe = (el, texto) => {
@@ -166,17 +180,6 @@ const faltasEn = (pagina, raiz, comensal = false) =>
     const desbordan = [];
     const noCaben = new Set();
     const desplazan = new Set();
-    /** Lo que se vio tapado alguna vez y lo que se vio libre alguna vez: [nodo, palabra] o control. */
-    const vistos = new Map();
-    const libres = new Set();
-    const clave = new WeakMap();
-    let folio = 0;
-    const id = (nodo, indice) => {
-      let porNodo = clave.get(nodo);
-      if (!porNodo) clave.set(nodo, (porNodo = new Map()));
-      if (!porNodo.has(indice)) porNodo.set(indice, ++folio);
-      return porNodo.get(indice);
-    };
     const mayor = (mapa, k, v) => mapa.set(k, Math.max(v, mapa.get(k) ?? 0));
 
     // La pista de un campo puede llevar su propia letra (`::placeholder`). Se pregunta si este motor la sabe decir.
@@ -191,15 +194,15 @@ const faltasEn = (pagina, raiz, comensal = false) =>
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((otra) => otra !== hoja);
       return si;
     })();
-    const medir = () => {
     /** Las barras fijas o pegadas de ahora: lo que va en una puede ir sobre lo que se desplaza. */
-    const barras = comensal
-      ? [...document.querySelectorAll('body *')].filter((el) => {
-          if (el.closest('[inert]') || !['fixed', 'sticky'].includes(getComputedStyle(el).position)) return false;
-          const c = el.getBoundingClientRect();
-          return c.height > 1 && c.height < innerHeight * 0.75;
-        })
-      : [];
+    const barrasDeAhora = () =>
+      [...document.querySelectorAll('body *')].filter((el) => {
+        if (el.closest('[inert]') || !['fixed', 'sticky'].includes(getComputedStyle(el).position)) return false;
+        const c = el.getBoundingClientRect();
+        return c.height > 1 && c.height < innerHeight * 0.75;
+      });
+    const medir = () => {
+    const barras = comensal ? barrasDeAhora() : [];
     const barraDe = (el) => {
       for (let de = el; de; de = de.parentElement) if (barras.includes(de)) return de;
       return null;
@@ -209,25 +212,11 @@ const faltasEn = (pagina, raiz, comensal = false) =>
       const c = barra.getBoundingClientRect();
       if (c.top < -1 || c.bottom > innerHeight + 1) noCaben.add(`una barra de ${redondo(c.height)} px («${barra.textContent.trim().slice(0, 30)}»)`);
     }
-    const alPie = barras.map((b) => b.getBoundingClientRect()).filter((c) => c.bottom >= innerHeight - 40 && c.top > innerHeight * 0.2);
-    const altoLibreMenos = alPie.reduce((mayor_, c) => Math.max(mayor_, c.height), 0);
-    const anotarSitio = (el, clave_, nombre, c) => {
-      if (!comensal || barraDe(el) !== null) return;
-      // Lo más alto que el traslape de los pasos (una tarjeta que se toca entera) no siempre pasa entero: sus textos sí se piden.
-      if (c.bottom <= 0 || c.top >= innerHeight || c.height > Math.min(TRASLAPE, (innerHeight - altoLibreMenos) / 2) || enTira(el)) return;
-      // Lo que no se ve nunca (un renglón que `line-clamp` recorta) no está «tapado».
-      const v = aLaVista(el, c);
-      if (!v) return;
-      vistos.set(clave_, nombre);
-      const entero = v && v.t <= c.top + 1 && v.b >= c.bottom - 1;
-      const bajoBarra = alPie.some((m) => c.bottom > m.top + 2 && c.top < m.bottom && c.right > m.left && c.left < m.right);
-      if (entero && !bajoBarra) libres.add(clave_);
-    };
     const trozos = [];
     const paseo = document.createTreeWalker(base, NodeFilter.SHOW_TEXT);
     for (let nodo = paseo.nextNode(); nodo; nodo = paseo.nextNode()) {
       const el = nodo.parentElement;
-      if (!el || el.closest('svg, select, option, textarea') || !enVentana(el) || escondido(el)) continue;
+      if (!el || el.closest('svg, select, option, textarea') || escondido(el)) continue;
       for (const palabra of nodo.data.matchAll(/\S+/g)) {
         const rango = document.createRange();
         rango.setStart(nodo, palabra.index);
@@ -246,7 +235,6 @@ const faltasEn = (pagina, raiz, comensal = false) =>
           if (!comensal || (visibles.length > 0 && (deTitulo || anchoDe(el, palabra[0]) <= disponible(el) - 16))) partidos.add(`«${palabra[0]}»`);
         }
         for (const v of visibles) trozos.push({ nodo, el, texto: palabra[0], ...v });
-        if (comensal && cajas.length > 0) anotarSitio(el, id(nodo, palabra.index), `«${palabra[0]}»`, cajas[0]);
       }
     }
     for (let i = 0; i < trozos.length; i++) {
@@ -285,7 +273,7 @@ const faltasEn = (pagina, raiz, comensal = false) =>
     }
 
     for (const el of [base, ...base.querySelectorAll('*')]) {
-      if (el.closest('select, svg') || !enVentana(el) || escondido(el)) continue;
+      if (el.closest('select, svg') || escondido(el)) continue;
       const estilo = getComputedStyle(el);
       if (el.matches('input, select')) {
         const pista = !el.matches('select') && !el.value;
@@ -323,9 +311,8 @@ const faltasEn = (pagina, raiz, comensal = false) =>
       return [mas(left) + mas(right), mas(top) + mas(bottom)];
     };
     const controles = [...base.querySelectorAll('a[href], button, input, select, textarea')].filter(
-      (el) => enVentana(el) && !escondido(el) && !(el.matches('input[type="checkbox"], input[type="radio"]') && el.closest('label')),
+      (el) => !escondido(el) && !(el.matches('input[type="checkbox"], input[type="radio"]') && el.closest('label')),
     );
-    for (const el of controles) if (comensal) anotarSitio(el, id(el, -1), nombreDe(el), el.getBoundingClientRect());
     for (const el of controles) {
       const c = el.getBoundingClientRect();
       const [ex, ey] = masAlla(el);
@@ -346,7 +333,7 @@ const faltasEn = (pagina, raiz, comensal = false) =>
     }
     // Lo que sobresale de la caja que lo lleva (un botón más ancho que su tarjeta, sin salirse de la pantalla). Se
     // toleran los márgenes negativos de la «×» y del asa; se dice sólo el de más afuera.
-    const conTexto = [...base.querySelectorAll('*')].filter((el) => !el.closest('svg, select') && enVentana(el) && !escondido(el) && getComputedStyle(el).position !== 'absolute');
+    const conTexto = [...base.querySelectorAll('*')].filter((el) => !el.closest('svg, select') && !escondido(el) && getComputedStyle(el).position !== 'absolute');
     if (comensal) {
       for (const el of conTexto) {
         const e = getComputedStyle(el);
@@ -366,41 +353,48 @@ const faltasEn = (pagina, raiz, comensal = false) =>
     }
     };
 
-    medir();
-    if (comensal) {
-      const altoDelPie = () =>
-        [...document.querySelectorAll('body *')].reduce((mayor_, el) => {
-          if (el.closest('[inert]') || !['fixed', 'sticky'].includes(getComputedStyle(el).position)) return mayor_;
-          const c = el.getBoundingClientRect();
-          return c.height > 1 && c.height < innerHeight * 0.75 && c.bottom >= innerHeight - 40 ? Math.max(mayor_, c.height) : mayor_;
-        }, 0);
-      // Un cuadro ya pintado: la tarea que va tras el `requestAnimationFrame` corre con `content-visibility` ya puesto al día.
-      const cuadro = () => new Promise((listo) => requestAnimationFrame(() => setTimeout(listo)));
-      const raizDeLaVentana = document.scrollingElement;
-      // De una hoja sólo se desplaza lo suyo: lo de detrás no se mide.
+    /**
+     * Lo que queda **siempre** bajo una barra del pie: con cada caja bajada hasta el final, lo que todavía esté debajo ya no
+     * puede subir más. De una hoja sólo se baja lo suyo; lo de una tira se alcanza desplazándola.
+     */
+    const bajoElPie = () => {
       const enHoja = base.closest('[role="dialog"]') !== null;
-      const desplazables = [
-        ...(enHoja ? [] : [raizDeLaVentana]),
-        ...[...(enHoja ? [base, ...base.querySelectorAll('*')] : document.querySelectorAll('body *'))].filter(
-          (el) => !el.closest('[inert]') && ['auto', 'scroll'].includes(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1,
-        ),
-      ];
-      for (const caja of desplazables) {
-        const vista = caja === raizDeLaVentana ? innerHeight : caja.clientHeight;
-        // El hueco libre (la ventana menos las barras del pie) menos 200 px: lo de hasta ese alto pasa entero por él.
-        const paso = Math.max(80, Math.floor(vista - altoDelPie() - TRASLAPE));
-        // El fondo crece al pintarse lo que estaba sin pintar (`content-visibility`): se vuelve a preguntar en cada paso.
-        for (let y = 0; y < 400 * paso; y += paso) {
-          caja.scrollTop = Math.min(y, caja.scrollHeight - vista);
-          await cuadro();
-          medir();
-          if (y >= caja.scrollHeight - vista) break;
+      const cajas = (enHoja ? [base, ...base.querySelectorAll('*')] : [document.scrollingElement, ...document.querySelectorAll('body *')]).filter(
+        (el) => !el.closest('[inert]') && (el === document.scrollingElement || ['auto', 'scroll'].includes(getComputedStyle(el).overflowY)),
+      );
+      for (const caja of cajas) caja.scrollTop = caja.scrollHeight;
+      const barras = barrasDeAhora();
+      const alPie = barras
+        .map((barra) => ({ barra, c: barra.getBoundingClientRect() }))
+        .filter(({ c }) => c.bottom >= innerHeight - 40 && c.top > innerHeight * 0.2);
+      const debajo = new Set();
+      const mirar = (el, c, nombre) => {
+        if (barras.some((barra) => barra.contains(el)) || enTira(el) || !aLaVista(el, c)) return;
+        if (alPie.some(({ c: m }) => c.bottom > m.top + 2 && c.top < m.bottom && c.right > m.left && c.left < m.right)) debajo.add(nombre);
+      };
+      const paseo = document.createTreeWalker(base, NodeFilter.SHOW_TEXT);
+      for (let nodo = paseo.nextNode(); alPie.length && nodo; nodo = paseo.nextNode()) {
+        const el = nodo.parentElement;
+        if (!el || el.closest('svg, select, option, textarea') || escondido(el)) continue;
+        for (const palabra of nodo.data.matchAll(/\S+/g)) {
+          const rango = document.createRange();
+          rango.setStart(nodo, palabra.index);
+          rango.setEnd(nodo, palabra.index + palabra[0].length);
+          const c = rango.getBoundingClientRect();
+          if (c.width > 0.5) mirar(el, c, `«${palabra[0]}»`);
         }
-        caja.scrollTop = 0;
       }
-      await cuadro();
-    }
-    const tapados = [...vistos].filter(([k]) => !libres.has(k)).map(([, nombre]) => nombre);
+      if (alPie.length) {
+        for (const el of base.querySelectorAll('a[href], button, input, select, textarea')) {
+          if (!escondido(el)) mirar(el, el.getBoundingClientRect(), nombreDe(el));
+        }
+      }
+      for (const caja of cajas) caja.scrollTop = 0;
+      return [...debajo];
+    };
+
+    medir();
+    const tapados = comensal ? bajoElPie() : [];
 
     const lista = (mapa, que) => (mapa.size ? [`${que} ${[...mapa].map(([k, px]) => `${k} ${px} px`).join(', ')}`] : []);
     const suelta = (cosas, que) => (cosas.length ? [`${que} ${[...new Set(cosas)].join(', ')}`] : []);
@@ -419,6 +413,9 @@ const faltasEn = (pagina, raiz, comensal = false) =>
       ...suelta(tapados.slice(0, 12), 'siempre tapados:'),
     ];
   }, { selector: raiz, comensal });
+  if (comensal) await pagina.evaluate(SIN_TODO_PINTADO);
+  return faltas;
+};
 
 const NAV = 'nav[aria-label="Secciones del panel"]';
 const TABLA = 'table[aria-label="Tu restaurante hoy y esta semana"]';
@@ -586,11 +583,13 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
   /** Una hoja no crece más del 88 % de la ventana: se retrata con una ventana muy alta, para verla entera. */
   async function retratar(archivo, enHoja, comensal) {
     const { width, height } = pagina.viewportSize();
-    // Las del comensal también se agrandan: lo que un navegador deja sin pintar y las hojas se ven enteros.
+    // Las del comensal también se agrandan, para que las hojas se vean enteras, y se pinta todo lo lejano.
     if (enHoja || comensal) await pagina.setViewportSize({ width, height: 2600 });
+    if (comensal) await pagina.evaluate(TODO_PINTADO);
     // La hoja mide en `dvh`: se le dan dos cuadros para volver a medirse antes del retrato.
     await pagina.evaluate(() => new Promise((listo) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(listo, 150)))));
     await pagina.screenshot({ path: join(CAPTURAS, `${archivo}.png`), fullPage: !enHoja });
+    if (comensal) await pagina.evaluate(SIN_TODO_PINTADO);
     if (enHoja || comensal) await pagina.setViewportSize({ width, height });
   }
 
@@ -674,9 +673,9 @@ async function main() {
     const token = tokenDeDuena();
     const google = proveedor({ token, uid: 'duena', dominios: ['panel.localhost'] });
     // Con la llave de los avisos, Ajustes trae también «Avisos» y «Conectar un iPhone».
-    servidor = await prepararServidor({ dist, token, entorno: { ...POLITICA_DE_ACCESO, AVISOS_LLAVE: randomBytes(32).toString('base64') } });
+    servidor = await prepararServidor({ dist, token, entorno: { ...CONEXIONES, ...POLITICA_DE_ACCESO, AVISOS_LLAVE: randomBytes(32).toString('base64') } });
     // El del comensal, aparte: lo que hacen sus teléfonos no cambia las pantallas del panel mientras se miden.
-    servidorComensal = await prepararServidor({ dist });
+    servidorComensal = await prepararServidor({ dist, entorno: CONEXIONES });
     const { origenPanel, sql } = servidor;
     const rid = sql(`select id from restaurante where slug = '${SLUG}'`);
     const mesaId = sql(`select id from mesa where restaurante_id = '${rid}' order by numero limit 1`);
