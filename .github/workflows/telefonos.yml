@@ -140,6 +140,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Preparar todo a la vez
+        env:
+          GUION: ${{ matrix.guion }}
         run: bash pruebas/telefonos/preparar-mac.sh
 
       - name: El guion
@@ -203,6 +205,8 @@ jobs:
         run: bash pruebas/telefonos/preparar-linux.sh
 
       - name: Encender el Android
+        env:
+          GUION: ${{ matrix.guion }}
         run: bash pruebas/telefonos/encender-android.sh "$CARTA_SALIDA/cartel.png"
 
       - name: El guion

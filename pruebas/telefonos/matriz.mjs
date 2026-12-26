@@ -7,6 +7,7 @@
  * `roto`: el control, el mismo guion con Carta rota a propósito, que pasa sólo si el guion sale en rojo.
  */
 import { appendFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const LA_NOTA_ARREGLADA = 'agente/T-4.97-nota-para-la-cocina';
 export const TRABAJOS = {
@@ -35,18 +36,22 @@ export const TRABAJOS = {
   'android-camara': { que: 'la cámara lee el QR', guion: 'android-camara' },
 };
 
-const pedidos = (process.env.SOLO || /^Teléfonos: (.+)$/m.exec(process.env.MENSAJE ?? '')?.[1] || '')
-  .split(',')
-  .map((t) => t.trim())
-  .filter(Boolean);
-const desconocidos = pedidos.filter((p) => !TRABAJOS[p]);
-if (desconocidos.length) throw new Error(`No existe: ${desconocidos.join(', ')}. Hay: ${Object.keys(TRABAJOS).join(', ')}.`);
-const de = (sistema) =>
-  Object.entries(TRABAJOS)
-    .filter(([id]) => id.startsWith(sistema) && (pedidos.length === 0 || pedidos.includes(id)))
-    .map(([id, t]) => ({ id, ...t }));
-// Los iPhone reciben el build ya hecho: construirlo en la máquina de macOS tardaba cuatro minutos; en Linux, medio.
-const ramas = [...new Set(de('ios').map((t) => t.rama ?? ''))].map((rama) => ({ rama, dist: rama ? 'dist-de-la-otra-rama' : 'dist' }));
-const lineas = [...['ios', 'android'].map((s) => `${s}=${JSON.stringify(de(s))}`), `builds=${JSON.stringify(ramas)}`];
-if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lineas.join('\n')}\n`);
-console.log(lineas.join('\n'));
+function elegir() {
+  const pedidos = (process.env.SOLO || /^Teléfonos: (.+)$/m.exec(process.env.MENSAJE ?? '')?.[1] || '')
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const desconocidos = pedidos.filter((p) => !TRABAJOS[p]);
+  if (desconocidos.length) throw new Error(`No existe: ${desconocidos.join(', ')}. Hay: ${Object.keys(TRABAJOS).join(', ')}.`);
+  const de = (sistema) =>
+    Object.entries(TRABAJOS)
+      .filter(([id]) => id.startsWith(sistema) && (pedidos.length === 0 || pedidos.includes(id)))
+      .map(([id, t]) => ({ id, ...t }));
+  // Los iPhone reciben el build ya hecho: construirlo en la máquina de macOS tardaba cuatro minutos; en Linux, medio.
+  const ramas = [...new Set(de('ios').map((t) => t.rama ?? ''))].map((rama) => ({ rama, dist: rama ? 'dist-de-la-otra-rama' : 'dist' }));
+  const lineas = [...['ios', 'android'].map((s) => `${s}=${JSON.stringify(de(s))}`), `builds=${JSON.stringify(ramas)}`];
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lineas.join('\n')}\n`);
+  console.log(lineas.join('\n'));
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) elegir();

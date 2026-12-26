@@ -36,6 +36,11 @@ done
 "$adb" shell getprop ro.build.version.release
 "$adb" shell dumpsys package com.android.chrome | grep -m1 versionName || true # `grep` cierra antes de que acabe
 "$adb" shell dumpsys package com.google.android.gms | grep -m1 versionName || true # `grep` cierra antes de que acabe
-# Play Store se queda encendida: sin ella no baja el lector de QR de Google y los avisos no se confirmaron.
+# Play Store actualiza Chrome por su cuenta a media prueba, y con eso lo cierra. Se queda encendida sólo donde hace falta:
+# el lector de QR de Google se baja por ella, y sin ella los avisos no se confirmaron.
+case "${GUION:-}" in
+  android-camara | android-avisos) ;;
+  *) "$adb" shell pm disable-user --user 0 com.android.vending || true ;;
+esac
 "$adb" shell cmd media_session volume --stream 3 --set 15 || true
 echo "Android listo en ${SECONDS} s"

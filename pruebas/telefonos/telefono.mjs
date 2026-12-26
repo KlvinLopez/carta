@@ -75,6 +75,13 @@ export async function unirse(telefono, numero, darCifras, foto, llega = { empiez
   return { solo, ...alcanza };
 }
 
+/** El otro camino: apuntar la cámara al QR que enseña el teléfono del mesero. Se abre su dirección y se toca «Unirme a la mesa». */
+export async function unirseConElQr(telefono, url) {
+  await telefono.abrir(url);
+  await telefono.tocar({ boton: 'Unirme a la mesa' }, { plazo: 60_000 });
+  await telefono.tocar({ boton: 'Ver el menú' }, { plazo: 60_000 });
+}
+
 /** Corre un paso, dice cuánto tardó y, si falla, deja la foto de lo que se veía. */
 export function pasosDe(telefono, carpeta) {
   const pasos = [];

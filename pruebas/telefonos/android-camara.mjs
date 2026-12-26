@@ -62,10 +62,10 @@ try {
       await telefono.tocarEn((permitir.x1 + permitir.x2) / 2, (permitir.y1 + permitir.y2) / 2);
       await esperar(1000);
     }
-    // La primera vez, los servicios de Google bajan su lector: por eso el plazo largo.
+    // La primera vez, los servicios de Google bajan su lector cuando quieren (106 s una vez; dos veces, más de 140).
     const en = Date.now();
     let error = null;
-    await esperarA(async () => (visto = await enLaCamara().catch((e) => ((error = e.message), null)))?.includes(deMesa), { plazo: 120_000, paso: 1000 });
+    await esperarA(async () => (visto = await enLaCamara().catch((e) => ((error = e.message), null)))?.includes(deMesa), { plazo: 480_000, paso: 1000 });
     decir(`    el lector de Google tardó ${((Date.now() - en) / 1000).toFixed(1)} s en leer lo primero${error ? ` (antes dijo: ${error.slice(0, 160)})` : ''}`);
     if (!visto?.length) writeFileSync(join(SALIDA, 'lector.log'), (await telefono.orden('logcat -d -v time')).split('\n').filter((l) => /barcode|vision|mlkit|dynamite/i.test(l)).slice(-400).join('\n'));
     await esperar(3000);

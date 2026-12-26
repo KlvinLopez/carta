@@ -16,7 +16,7 @@ import { abrirTelefono, pasosDe } from './telefono.mjs';
 const ROTO = process.env.ROTO === '1';
 const VUELTAS = Number(process.env.VUELTAS ?? '5');
 const PLAZO_MS = 60_000;
-const PASOS = (process.env.PASOS || 'uso,bloqueado,cerrado,dormido,salir').split(',');
+const PASOS = (process.env.PASOS || 'uso,bloqueado,cerrado,ligero,dormido,salir').split(',');
 
 /** El build de siempre o, para el control, uno cuyo worker no enseña nada. */
 function build() {
@@ -133,23 +133,30 @@ try {
   await telefono.bloquear();
   if (PASOS.includes('cerrado')) await ronda('Chrome cerrado y bloqueado');
 
-  // Lo que pasa tras un rato quieto: Android lo duerme (Doze). Aquí se le ordena, en vez de esperar media hora.
-  if (PASOS.includes('dormido')) {
-    decir(`  exentos de Doze: ${(await telefono.orden('dumpsys deviceidle whitelist')).split('\n').filter((l) => /gms|chrome/.test(l)).join(' · ').trim() || 'ni Google ni Chrome'}`);
+  // Lo que pasa tras un rato quieto: Android lo duerme (Doze), primero ligero y a la media hora profundo. Aquí se le ordena,
+  // en vez de esperar. Si el aviso no sale, se busca dónde se quedó: Chrome lo deja en una tarea que espera a que despierte.
+  for (const [paso_, modo, nombre] of [['ligero', 'light', 'sueño ligero'], ['dormido', 'deep', 'sueño profundo']]) {
+    if (!PASOS.includes(paso_)) continue;
     await telefono.orden('logcat -c');
     await telefono.orden('dumpsys battery unplug');
-    await ronda('dormido', async () => {
-      await telefono.orden('dumpsys deviceidle force-idle deep');
-      return (await telefono.orden('dumpsys deviceidle get deep')).trim();
+    await ronda(nombre, async () => {
+      await telefono.orden(`dumpsys deviceidle force-idle ${modo}`);
+      return (await telefono.orden(`dumpsys deviceidle get ${modo}`)).trim();
     });
-    const registro = (await telefono.orden('logcat -d -v time')).split('\n').filter((l) => /gcm|fcm|c2dm|deviceidle|heartbeat|cr_|chromium/i.test(l));
-    writeFileSync(join(SALIDA, 'dormido.log'), registro.slice(-1500).join('\n'));
+    decir(`  ${nombre}: Android dice ${[...new Set(rondas[nombre].map((r) => r.estado))].join(', ')}`);
+    writeFileSync(join(SALIDA, `${paso_}.log`), (await telefono.orden('logcat -d -v time')).split('\n').filter((l) => /gcm|fcm|c2dm|deviceidle|heartbeat|cr_|chromium/i.test(l)).slice(-1500).join('\n'));
+    if (rondas[nombre].some((r) => r.ms === null)) {
+      const tareas = await telefono.orden('dumpsys jobscheduler com.android.chrome');
+      writeFileSync(join(SALIDA, `${paso_}-tareas.txt`), tareas);
+      decir(tareas.split('\n').filter((l) => /JOB #.*BackgroundTaskJobService|Unsatisfied|Required constraints/.test(l)).slice(0, 12).map((l) => `    ${l.trim()}`).join('\n'));
+    }
     const antes = await telefono.marcaDelAviso(/^Prueba/);
     await telefono.orden('dumpsys deviceidle unforce; dumpsys battery reset');
     const en = Date.now();
     await telefono.orden('input keyevent 224');
     while (Date.now() - en < 30_000 && (await telefono.marcaDelAviso(/^Prueba/)) === antes) await esperar(300);
-    decir(`  al despertarlo: ${(await telefono.marcaDelAviso(/^Prueba/)) === antes ? 'nada en 30 s' : `llega el último en ${((Date.now() - en) / 1000).toFixed(1)} s`}`);
+    decir(`  al despertarlo: ${(await telefono.marcaDelAviso(/^Prueba/)) === antes ? 'nada nuevo en 30 s' : `llega el último en ${((Date.now() - en) / 1000).toFixed(1)} s`}`);
+    await telefono.bloquear();
   }
   for (const [nombre, lista] of Object.entries(rondas)) comprobar(`${nombre}: llega en menos de un minuto`, lista.every((r) => r.ms !== null), enSegundos(lista));
 

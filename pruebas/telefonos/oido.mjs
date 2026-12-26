@@ -80,13 +80,14 @@ export class Oido {
     this.pendiente = this.pendiente.subarray(enteras * this.ventana * 2);
   }
   escuchar(muestras, fuerza, t) {
-    if (fuerza > 0.002) {
+    // El emulador entrega el sonido muy bajito (0.006 de máximo) y el silencio, en cero exacto.
+    if (fuerza > 0.0003) {
       if (t - this.ultimo.sonido > 1000) this.sonidos.push({ t, fuerza });
       this.ultimo.sonido = t;
     }
     const [grave, aguda] = TONOS.map((tono) => amplitudDe(muestras, tono, this.hz));
     // Un tono puro lleva casi toda la fuerza de la ventana (amplitud = fuerza × √2).
-    const puro = (a) => a > 0.004 && a > fuerza;
+    const puro = (a) => a > 0.0004 && a > fuerza;
     if (puro(grave) && t - this.ultimo.tono > 1000) {
       this.campanadas.push({ t, amplitud: grave, segunda: false });
       this.ultimo.tono = t;

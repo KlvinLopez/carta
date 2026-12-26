@@ -13,7 +13,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, PRODUCTO, SALIDA } from './entorno.mjs';
-import { abrirTelefono, EN_IPHONE, escanear, pasosDe, unirse } from './telefono.mjs';
+import { abrirTelefono, EN_IPHONE, escanear, pasosDe, unirseConElQr } from './telefono.mjs';
 
 const vueltas = Number(process.env.VUELTAS ?? '5');
 const PLATILLO = 'Guacamole de la casa';
@@ -30,7 +30,6 @@ const anotarSucesos = () => {
 
 const { frente, servidor, apagar } = await levantar();
 let telefono;
-let entrada = null;
 const resultados = [];
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 
@@ -41,7 +40,8 @@ try {
 
   await paso('escanear la mesa', () => escanear(telefono, `${frente.carta}/m/${mesa.codigo}`, mesa.numero));
   await foto('menu');
-  entrada = await paso('unirse con las seis cifras, en el teclado', () => unirse(telefono, mesa.numero, async () => (await mesero.darEntrada(mesa.numero)).cifras, foto));
+  // Con el QR del mesero y no con las cifras: aquí se prueba el teclado de la nota (el de las cifras, en `mesa.mjs`).
+  await paso('unirse con el QR que enseña el mesero', async () => unirseConElQr(telefono, `${frente.carta}${(await mesero.darEntrada(mesa.numero)).rutaLlave}`));
   await foto('en-la-mesa');
 
   for (let ronda = 1; ronda <= vueltas * 2; ronda += 1) {
@@ -97,7 +97,7 @@ try {
   if (telefono?.fuente) writeFileSync(join(SALIDA, 'fallo.xml'), comun.limpio(await telefono.fuente().catch(() => '')));
   decir(error.stack);
 } finally {
-  writeFileSync(join(SALIDA, 'nota.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', producto: PRODUCTO, entrada, resultados, pasos }, null, 1)));
+  writeFileSync(join(SALIDA, 'nota.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', producto: PRODUCTO, resultados, pasos }, null, 1)));
   await telefono?.cerrar().catch(() => undefined);
   await apagar();
 }

@@ -12,7 +12,9 @@ export async function entrarAlPanel(telefono, frente, { desde = `${frente.panel}
   // El correo de verdad trae este enlace; aquí se abre como quien lo toca en su bandeja.
   await telefono.abrir(`${frente.google.enlaces.at(-1)}?apiKey=${acceso.PROVEEDOR_FALSO.VITE_FIREBASE_API_KEY}&oobCode=codigo-1&mode=signIn&lang=es`);
   // En una pestaña nueva, que es donde lo abre un correo, el panel pide otra vez la dirección: la recuerda por pestaña.
-  if (await esperarA(() => telefono.hay({ boton: 'Terminar de entrar' }), { plazo: 6000 })) {
+  const pideCorreo = () => telefono.hay({ boton: 'Terminar de entrar' });
+  await esperarA(async () => (await pideCorreo()) || (await telefono.hay({ texto: 'Guacamole de la casa' })), { plazo: 60_000 });
+  if (await pideCorreo()) {
     await telefono.tocar({ campo: 'Tu correo' });
     await esperarA(() => telefono.tecladoALaVista(), { plazo: 5000 });
     await telefono.teclear(acceso.CORREO_DE_LA_DUENA);

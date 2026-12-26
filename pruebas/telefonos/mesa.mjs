@@ -180,9 +180,12 @@ try {
   await enMesero.paso('y la deja libre: «Mesa limpia»', async () => {
     await mesero.tocar({ empieza: 'Mesa 1, ' });
     await mesero.tocar({ boton: 'Mesa limpia' });
+    await mesero.tocar({ boton: 'Sí, está limpia' });
+    await mesero.tocar({ boton: '← Mesas' });
   });
   const libre = await esperarA(() => servidor.sql(`select count(*) from sesion_grupal s join mesa m on m.id = s.mesa_id where m.numero = 1 and s.fin is null`) === '0', { plazo: 10_000 });
   comprobar('las tres cuentas quedaron pagadas y la mesa, libre', libre && servidor.sql(`select count(*) from miembro_sesion where pago_validado_en is not null`) === '3');
+  fases.push(['Libre', await veMesero.tardo('Mesa 1, Libre', Date.now(), { plazo: 8000 })]);
   comprobar('lo que agrega otro se ve en 1 segundo o menos', enMenosDe(veElPlatillo, 1000), lista(veElPlatillo));
   comprobar('el mesero ve la comanda en 1 segundo o menos', enMenosDe(veLaComanda, 1000), lista(veLaComanda));
   comprobar('el comensal ve que su ronda está en cocina en 1 segundo o menos', enMenosDe(veLaCocina, 1000), lista(veLaCocina));
