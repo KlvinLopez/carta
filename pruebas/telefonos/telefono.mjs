@@ -72,8 +72,16 @@ export async function unirse(telefono, numero, darCifras, foto, llega = { empiez
     await telefono.tocar({ boton: 'Entrar a la mesa' });
   }
   decir(`    el teclado ${solo ? 'salió solo' : 'salió al tocar el campo'}; «Entrar a la mesa» ${alcanza.sinCerrar ? `se alcanza con él abierto (${alcanza.deslices} deslices)` : 'queda tapado: hubo que cerrarlo'}`);
+  // Ya sentado puede decir «Sin conexión»: pasa si la carta no llegó la única vez que la pidió. Se toca «Reintentar» y se dice.
+  let reintentos = 0;
+  for (const limite = Date.now() + 90_000; Date.now() < limite && !(await telefono.hay(llega).catch(() => false)); await esperar(500))
+    if (await telefono.hay({ boton: 'Reintentar' }).catch(() => false)) {
+      decir(`    (ya sentado dice «Sin conexión», ${(reintentos += 1)}.ª vez: se toca «Reintentar»)`);
+      await telefono.tocar({ boton: 'Reintentar' }).catch(() => undefined); // puede quitarse solo mientras se busca
+      await esperar(1500);
+    }
   await telefono.buscar(llega);
-  return { solo, ...alcanza };
+  return { solo, reintentos, ...alcanza };
 }
 
 /**

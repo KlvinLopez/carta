@@ -4,8 +4,8 @@ import { tocarHasta } from './telefono.mjs';
 
 export async function entrarAlPanel(telefono, frente, { desde = `${frente.panel}/admin` } = {}) {
   await telefono.abrir(desde);
-  await telefono.tocar({ campo: 'Tu correo' }, { plazo: 60_000 });
-  await esperarA(() => telefono.tecladoALaVista(), { plazo: 5000 });
+  await telefono.buscar({ campo: 'Tu correo' }, { plazo: 60_000 });
+  await tocarHasta(telefono, { campo: 'Tu correo' }, () => telefono.tecladoALaVista());
   await telefono.teclear(acceso.CORREO_DE_LA_DUENA);
   await tocarHasta(telefono, { boton: 'Enviar enlace' }, () => frente.google.enlaces.length > 0);
   await esperar(500);
@@ -15,8 +15,7 @@ export async function entrarAlPanel(telefono, frente, { desde = `${frente.panel}
   const pideCorreo = () => telefono.hay({ boton: 'Terminar de entrar' });
   await esperarA(async () => (await pideCorreo()) || (await telefono.hay({ texto: 'Guacamole de la casa' })), { plazo: 60_000 });
   if (await pideCorreo()) {
-    await telefono.tocar({ campo: 'Tu correo' });
-    await esperarA(() => telefono.tecladoALaVista(), { plazo: 5000 });
+    await tocarHasta(telefono, { campo: 'Tu correo' }, () => telefono.tecladoALaVista());
     await telefono.teclear(acceso.CORREO_DE_LA_DUENA);
     await telefono.tocar({ boton: 'Terminar de entrar' });
   }
