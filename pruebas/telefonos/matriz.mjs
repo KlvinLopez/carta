@@ -4,26 +4,29 @@
  * con una línea `Teléfonos: ios-nota, android-camara` en el mensaje del commit, sólo ésos.
  *
  * `ventana`: el simulador con su ventana abierta y una tarjeta de sonido virtual, para oírlo. `dos`: dos Android a la vez.
- * `maquina`, `ios` y `modelo`: otra máquina de GitHub, otro iOS u otro iPhone que los de siempre.
+ * `maquina`, `xcode`, `ios` y `modelo`: otra máquina de GitHub, otro Xcode, otro iOS u otro iPhone que los de siempre.
  * `roto`: el control, el mismo guion con Carta rota a propósito, que pasa sólo si el guion sale en rojo.
  */
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const LA_NOTA_ARREGLADA = 'agente/T-4.97-nota-para-la-cocina';
+/** El iPhone de hace un año, en una máquina que no se ahoga: con iOS 26, el simulador llena los tres núcleos de la Mac. */
+const IOS_18 = { maquina: 'macos-15', ios: '18', modelo: 'iPhone 16' };
 export const TRABAJOS = {
   'ios-nota': { que: 'la nota', guion: 'nota' },
   'ios-nota-arreglada': { que: 'la nota, con el arreglo de T-4.97', guion: 'nota', rama: LA_NOTA_ARREGLADA },
-  'ios-nota-rota': { que: 'control: la nota, sin guardarla', guion: 'nota', roto: '1' },
-  'ios-nota-18': { que: 'la nota, en iOS 18', guion: 'nota', maquina: 'macos-15', ios: '18', modelo: 'iPhone 16' },
+  'ios-nota-rota': { que: 'control: la nota, sin guardarla', guion: 'nota', roto: '1', ...IOS_18 },
+  'ios-nota-18': { que: 'la nota, en iOS 18', guion: 'nota', ...IOS_18 },
+  'ios-nota-ligera': { que: 'la nota, iOS 26 en la máquina de macOS 15', guion: 'nota', maquina: 'macos-15', xcode: '26.3', ios: '26', modelo: 'iPhone 17' },
   'ios-nota-intel': { que: 'la nota, en la Mac Intel', guion: 'nota', maquina: 'macos-26-intel' },
-  'ios-mesero': { que: 'el teléfono del mesero', guion: 'mesero', ventana: '1' },
-  'ios-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', ventana: '1', roto: '1', pasos: 'comandas' },
-  'ios-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', ventana: '1', pasos: 'quieta' },
-  'ios-mesa': { que: 'una mesa, y el mesero en un navegador', guion: 'mesa' },
-  'ios-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', roto: '1' },
-  'ios-cambio': { que: 'cambiarse de mesa', guion: 'cambio' },
-  'ios-cambio-roto': { que: 'control: cambiarse, sin pedir el cambio', guion: 'cambio', roto: '1' },
+  'ios-mesero': { que: 'el teléfono del mesero', guion: 'mesero', ventana: '1', ...IOS_18 },
+  'ios-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', ventana: '1', roto: '1', pasos: 'comandas', ...IOS_18 },
+  'ios-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', ventana: '1', pasos: 'quieta', ...IOS_18 },
+  'ios-mesa': { que: 'una mesa, y el mesero en un navegador', guion: 'mesa', ...IOS_18 },
+  'ios-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', roto: '1', ...IOS_18 },
+  'ios-cambio': { que: 'cambiarse de mesa', guion: 'cambio', ...IOS_18 },
+  'ios-cambio-roto': { que: 'control: cambiarse, sin pedir el cambio', guion: 'cambio', roto: '1', ...IOS_18 },
   'ios-panel': { que: 'el panel del dueño', guion: 'panel' },
   'ios-panel-roto': { que: 'control: el panel, sin avisos', guion: 'panel', roto: '1' },
   'ios-personal': { que: 'el ícono del personal y «Usar este teléfono»', guion: 'iphone-personal' },

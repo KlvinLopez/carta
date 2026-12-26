@@ -53,9 +53,9 @@ export async function escanear(telefono, url, numero, { plazo = 90_000 } = {}) {
  */
 export async function unirse(telefono, numero, darCifras, foto, llega = { empieza: 'Mi mesa' }) {
   await telefono.tocar({ boton: `Unirme a la mesa ${numero}` });
-  await esperar(1500);
   const cifras = await darCifras();
-  const solo = await telefono.tecladoALaVista();
+  // La hoja abre el teclado sola. En una máquina lenta tarda; y ya abierto tapa el campo, que entonces no se puede tocar.
+  const solo = await esperarA(() => telefono.tecladoALaVista(), { plazo: 10_000 });
   if (!solo) {
     await telefono.tocar({ campo: 'seis cifras' });
     await esperarA(() => telefono.tecladoALaVista(), { plazo: 5000 });
