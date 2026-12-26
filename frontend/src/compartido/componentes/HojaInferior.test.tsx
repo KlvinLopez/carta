@@ -34,7 +34,7 @@ describe('HojaInferior', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('abierta es un diálogo modal etiquetado por su título y bloquea el scroll del cuerpo', () => {
+  it('abierta es un diálogo modal etiquetado por su título y detiene la página', () => {
     render(
       <HojaInferior abierta onCerrar={() => undefined} titulo="Mi orden">
         <p>Todavía no hay platillos.</p>
@@ -43,7 +43,8 @@ describe('HojaInferior', () => {
     const dialogo = screen.getByRole('dialog', { name: 'Mi orden' });
     expect(dialogo).toHaveAttribute('aria-modal', 'true');
     expect(screen.getByText('Todavía no hay platillos.')).toBeInTheDocument();
-    expect(document.body.style.overflow).toBe('hidden');
+    // En `<html>`: en `body` no detenía nada (T-4.107).
+    expect(document.documentElement.style.overflow).toBe('hidden');
   });
 
   it('al abrirse recibe el foco y su botón de cierre es type=button', () => {
@@ -124,19 +125,44 @@ describe('HojaInferior', () => {
     expect(viejo).not.toHaveBeenCalled();
   });
 
-  it('al cerrarse devuelve el scroll al cuerpo', () => {
+  it('al cerrarse suelta la página', () => {
     const { rerender } = render(
       <HojaInferior abierta onCerrar={() => undefined}>
         contenido
       </HojaInferior>,
     );
-    expect(document.body.style.overflow).toBe('hidden');
+    expect(document.documentElement.style.overflow).toBe('hidden');
     rerender(
       <HojaInferior abierta={false} onCerrar={() => undefined}>
         contenido
       </HojaInferior>,
     );
-    expect(document.body.style.overflow).toBe('');
+    expect(document.documentElement.style.overflow).toBe('');
+  });
+
+  it.each([
+    { orden: 'la última primero', cierres: [1, 0] },
+    { orden: 'la primera primero', cierres: [0, 1] },
+  ])('con dos hojas la página se suelta al cerrar la segunda ($orden)', ({ cierres }) => {
+    const dos = (abiertas: boolean[]) => (
+      <>
+        {abiertas.map((abierta, i) => (
+          <HojaInferior key={i} abierta={abierta} onCerrar={() => undefined}>
+            hoja {i}
+          </HojaInferior>
+        ))}
+      </>
+    );
+    const abiertas = [true, false];
+    const { rerender } = render(dos(abiertas));
+    abiertas[1] = true;
+    rerender(dos([...abiertas]));
+    abiertas[cierres[0]!] = false;
+    rerender(dos([...abiertas]));
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    abiertas[cierres[1]!] = false;
+    rerender(dos([...abiertas]));
+    expect(document.documentElement.style.overflow).toBe('');
   });
 
   it('un input dentro conserva el foco aunque el padre vuelva a renderizar', async () => {
