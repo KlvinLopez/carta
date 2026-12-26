@@ -50,6 +50,8 @@ dev = [
     # Pruebas de contrato contra /openapi.json con la API viva (scripts/probar_contrato.py, T-4.9).
     # MIT; trae hypothesis (MPL-2.0, sólo desarrollo: la imagen no instala el grupo dev).
     "schemathesis==4.36.4",
+    # Arma en Word los textos legales (scripts/paquete_legal.py, T-4.101); trae lxml. Sólo desarrollo.
+    "python-docx>=1.2.0",
 ]
 
 [tool.hatch.build.targets.wheel]

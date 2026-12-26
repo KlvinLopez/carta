@@ -2,7 +2,7 @@
 
 **Fecha:** 2026-12-23 · **Estado:** aprobada la etapa 1 (Calvin, 23 de diciembre de 2026: tarjeta E3, con sus lecturas de §13); la etapa 2 sigue propuesta y espera al abogado · **Pedida por:** Calvin (tarjeta E2; respuestas del 12 de noviembre de 2026, 04 §11) · **Historia:** US-44 (nueva) · **ADR:** [ADR-024](../../mvp/adr/ADR-024-baja-de-un-restaurante.md) (aceptada en su etapa 1) · **Insumo:** mediciones del 23 de diciembre de 2026 (§10)
 
-Nada de este documento es asesoría legal. Lo que depende de la ley va marcado y lo contesta el abogado ([pregunta 4](../../legal/preguntas-para-el-abogado.md)).
+Nada de este documento es asesoría legal. Lo que depende de la ley va marcado y lo contesta el abogado ([pregunta 4](../../historia/2026-12-26-preguntas-para-el-abogado.md)).
 
 ---
 
@@ -43,7 +43,7 @@ Darse de baja es irse, no tomarse vacaciones. Cuando exista la etapa 2, se borra
 **Con (a) apruebas la etapa 1 completa.** De lo que decidí por ti, lo que más se nota: con mesas abiertas no hay baja; después de volver a abrir hay que esperar 24 horas para otra baja; y la carta se descarga sin fotos ni ventas. Hay cinco cosas más en §13; ninguna borra nada ni cuesta dinero.
 
 **Qué tienes que hacer:**
-1. Mandarle al abogado la [pregunta 4](../../legal/preguntas-para-el-abogado.md): qué datos hay que guardar de un restaurante que se va, y cuánto tiempo.
+1. Mandarle al abogado la [pregunta 4](../../historia/2026-12-26-preguntas-para-el-abogado.md): qué datos hay que guardar de un restaurante que se va, y cuánto tiempo.
 2. ~~Decidir cuál es el correo de contacto de Carta.~~ **Contestado el 23 de diciembre de 2026:** `hola@carta.cooking` (tarjeta B28). El buzón está encendido desde el 25 de diciembre de 2026.
 3. Probarlo en staging cuando la maestra te avise: dar de baja un restaurante de prueba y volver a abrirlo.
 
