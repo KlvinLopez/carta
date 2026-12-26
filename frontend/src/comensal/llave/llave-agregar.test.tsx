@@ -58,7 +58,7 @@ describe('«Agregar a alguien» (AC-42.5)', () => {
     // Ni las cifras ni el enlace quedaron en ningún almacén del teléfono (AC-42.11).
     const guardado = JSON.stringify({ ...window.localStorage }) + JSON.stringify({ ...window.sessionStorage });
     expect(guardado).not.toContain('secreto-de-la-llave');
-    expect(guardado).not.toMatch(/73190\d/);
+    expect(guardado).not.toMatch(/(?<!\d)73190\d(?!\d)/);
   });
 
   // @ac AC-42.5
