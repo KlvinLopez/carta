@@ -19,11 +19,7 @@ producto() {
   # `CARTA_PRODUCTO` es otra copia de Carta (otra rama) que se prueba con estos mismos guiones.
   cd "${CARTA_PRODUCTO:-$raiz}"
   uv sync --locked
-  npm --prefix frontend ci --no-audit --no-fund
-  # La configuración pública de un proyecto de acceso que no existe: la dueña entra con el proveedor simulado.
-  VITE_FIREBASE_API_KEY=clave-falsa-de-guion VITE_FIREBASE_PROJECT_ID=carta-guion VITE_FIREBASE_APP_ID=1:1:web:guion \
-    VITE_FIREBASE_AUTH_DOMAIN="$(node --input-type=module -e "import('$PWD/frontend/scripts/google.mjs').then((m) => console.log(m.DOMINIO_DE_ACCESO))")" \
-    npm --prefix frontend run build
+  [ -f frontend/dist/index.html ] # el build lo trae hecho el flujo
 }
 appium() {
   local en="$RUNNER_TEMP/appium-npm"

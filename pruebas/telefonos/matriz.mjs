@@ -40,6 +40,8 @@ const de = (sistema) =>
   Object.entries(TRABAJOS)
     .filter(([id]) => id.startsWith(sistema) && (pedidos.length === 0 || pedidos.includes(id)))
     .map(([id, t]) => ({ id, ...t }));
-const lineas = ['ios', 'android'].map((s) => `${s}=${JSON.stringify(de(s))}`);
+// Los iPhone reciben el build ya hecho: construirlo en la máquina de macOS tardaba cuatro minutos; en Linux, medio.
+const ramas = [...new Set(de('ios').map((t) => t.rama ?? ''))].map((rama) => ({ rama, dist: rama ? 'dist-de-la-otra-rama' : 'dist' }));
+const lineas = [...['ios', 'android'].map((s) => `${s}=${JSON.stringify(de(s))}`), `builds=${JSON.stringify(ramas)}`];
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lineas.join('\n')}\n`);
 console.log(lineas.join('\n'));
