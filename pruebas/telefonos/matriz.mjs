@@ -40,6 +40,7 @@ export const TRABAJOS = {
   'android-panel': { que: 'el panel del dueño', guion: 'panel' },
   'android-avisos': { que: 'los avisos de la dueña', guion: 'android-avisos' },
   'android-avisos-rotos': { que: 'control: los avisos, con el worker mudo', guion: 'android-avisos', roto: '1' },
+  'android-reposo': { que: 'los avisos con el teléfono quieto 42 minutos', guion: 'android-avisos', pasos: 'reposo', minutos: 65 },
   'android-camara': { que: 'la cámara lee el QR', guion: 'android-camara' },
 };
 

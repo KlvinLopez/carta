@@ -171,7 +171,7 @@ jobs:
     if: ${{ needs.elegir.outputs.android != '[]' }}
     name: Android · ${{ matrix.que }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.minutos || 45 }}
     strategy:
       fail-fast: false
       matrix:

@@ -4,6 +4,8 @@
  * Google de verdad y Carta firmando con una llave de esta corrida. La dueña entra a su panel en el teléfono, activa los
  * avisos y, desde otra computadora, se manda una de prueba con el teléfono en uso, bloqueado, con Chrome cerrado y dormido.
  *
+ * `PASOS=reposo` no le ordena dormirse: lo deja bloqueado y sin cargador, sin tocarlo, y mide cuánto espera cada aviso.
+ *
  * `ROTO=1` es el control: el mismo guion con un worker que recibe el aviso y no lo enseña. Tiene que salir en rojo.
  */
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -58,6 +60,46 @@ async function mandar(rid, id) {
     await esperar(150);
   }
   return { salio: r.datos.salio, ms: null };
+}
+/**
+ * El teléfono bloqueado y sin cargador, como en la bolsa o sobre la barra, y un aviso cada dos minutos. A los pocos minutos
+ * Android entra solo en su sueño ligero y sólo abre ventanas de vez en cuando; a la media hora, si nadie lo mueve, en el
+ * profundo. Los avisos comparten etiqueta: cuando el sistema anota una hora nueva, llegó el último que se mandó hasta ahí.
+ */
+async function reposo(rid, id) {
+  const [cada, minutos] = [120_000, Number(process.env.MINUTOS_DE_REPOSO ?? '42')];
+  await telefono.bloquear();
+  await telefono.orden('dumpsys battery unplug');
+  writeFileSync(join(SALIDA, 'reposo-ajustes.txt'), (await telefono.orden('dumpsys deviceidle')).split('\n').filter((l) => /=\+?\d|mState|mLight/.test(l)).join('\n'));
+  const inicio = Date.now();
+  const minuto = () => `${((Date.now() - inicio) / 60_000).toFixed(1)} min`;
+  const avisos = [];
+  let [marca, sueno, turno] = [await telefono.marcaDelAviso(/^Prueba/), '', 0];
+  while (Date.now() - inicio < minutos * 60_000) {
+    if (Date.now() - inicio >= turno * cada && turno * cada < (minutos - 4) * 60_000) {
+      servidor.sql(`update intento_aviso set en = en - interval '2 hours'`);
+      const r = await duena('POST', `/avisos/${rid}/telefonos/${id}/prueba`);
+      avisos.push({ minuto: (Date.now() - inicio) / 60_000, en: Date.now(), salio: r.datos?.salio ?? `HTTP ${r.estado}`, sueno, ms: null });
+      turno += 1;
+    }
+    const ahora = (await telefono.orden('dumpsys deviceidle get light; dumpsys deviceidle get deep')).trim().split(/\s+/).join('/');
+    if (ahora !== sueno) decir(`  ${minuto()} · Android (ligero/profundo): ${ahora}`);
+    sueno = ahora;
+    const otra = await telefono.marcaDelAviso(/^Prueba/);
+    if (otra && otra !== marca) {
+      const nuevos = avisos.filter((a) => a.ms === null);
+      for (const a of nuevos) a.ms = Date.now() - a.en;
+      decir(`  ${minuto()} · llega: ${nuevos.map((a) => `el del minuto ${a.minuto.toFixed(0)}, ${(a.ms / 1000).toFixed(0)} s`).join('; ')}`);
+      marca = otra;
+    }
+    await esperar(1500);
+  }
+  await telefono.orden('dumpsys battery reset');
+  writeFileSync(join(SALIDA, 'reposo.json'), JSON.stringify({ avisos }, null, 1));
+  const tarde = avisos.filter((a) => a.ms === null || a.ms > 240_000).length;
+  const espera = Math.max(...avisos.map((a) => a.ms ?? 0)) / 60_000;
+  comprobar(`bloqueado y sin tocarlo ${minutos} minutos: cada aviso llega en menos de 4 minutos`, tarde === 0, `${avisos.length - tarde} de ${avisos.length} a tiempo; el que más esperó, ${espera.toFixed(1)} min${avisos.some((a) => a.ms === null) ? '; alguno no llegó' : ''}`);
+  await telefono.desbloquear();
 }
 const enSegundos = (lista) => lista.map((r) => (r.ms === null ? 'no llegó' : `${(r.ms / 1000).toFixed(1)} s`)).join(' · ');
 
@@ -127,6 +169,7 @@ try {
     await foto('bloqueado-con-aviso');
     await telefono.desbloquear();
   }
+  if (PASOS.includes('reposo')) await reposo(rid, mio.id);
   const cerrado = await paso('cerrar Chrome desde las apps recientes', () => telefono.cerrarDeRecientes(() => foto('recientes')));
   await foto('sin-chrome');
   comprobar('Chrome ya no está entre las apps recientes', Boolean(cerrado), `${cerrado ?? 'sigue ahí'}; procesos de Chrome: ${(await telefono.orden('pidof com.android.chrome || echo ninguno')).trim()}`);
