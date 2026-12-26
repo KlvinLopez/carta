@@ -12,7 +12,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { comun, decir, esperar, levantar, SALIDA } from './entorno.mjs';
+import { comun, decir, esperar, esperarA, levantar, SALIDA } from './entorno.mjs';
 import { abrirTelefono, escanear, pasosDe, unirseConElQr } from './telefono.mjs';
 
 const PASOS = (process.env.PASOS || 'carta').split(',');
@@ -100,12 +100,21 @@ async function caso(cual, { baja = false, vueltas = VUELTAS, abrir, cerrar, ...g
   if (baja) comprobar(`${cual}: la hoja sí`, suyos.every((g) => g.hoja !== 0), cuenta(suyos, (g) => g.hoja !== 0));
 }
 
+/**
+ * Toca la nota y espera a que la página ya se haya enterado del teclado, y un poco más. Con sólo una espera fija, en una
+ * máquina ahogada el teclado llegaba después de la primera medida y lo que movía al abrirse se le cargaba al gesto.
+ */
+async function abrirElTeclado() {
+  await telefono.tocar(NOTA);
+  await esperarA(() => telefono.mirar(() => document.documentElement.clientHeight - window.visualViewport.height > 100), { plazo: 10_000 });
+  await esperar(1800);
+}
+
 /** Una nota de más de 140 letras, con el teclado abierto: ¿se ve «Máximo 140 letras: sobran N.» mientras se escribe? */
 async function laNotaLarga(orden) {
   decir('▶ Una nota que no cabe');
   await orden.abrir();
-  await telefono.tocar(NOTA);
-  await esperar(1800);
+  await abrirElTeclado();
   await telefono.escribirDeGolpe(NOTA, 'sin cebolla y sin chile '.repeat(7).trim());
   await esperar(1200);
   const { letras, aviso, campo } = await telefono.mirar(() => {
@@ -158,8 +167,7 @@ async function elTecladoYCerrar(orden) {
     for (let vez = 1; vez <= VUELTAS; vez += 1) {
       await orden.abrir();
       const donde = { alAbrir: await dondeEstaElMenu() };
-      await telefono.tocar(NOTA);
-      await esperar(1800);
+      await abrirElTeclado();
       donde.conTeclado = await dondeEstaElMenu();
       donde.vista = await telefono.mirar(() => Math.round(window.visualViewport.offsetTop));
       if (vez === 1 && guardarlo) await foto('con-teclado');
@@ -300,10 +308,7 @@ async function losSitios(orden, cerrarla) {
     conTeclado: true,
     desde: (m) => m.contenido.top + 60,
     hacia: -160,
-    antes: async () => {
-      await telefono.tocar(NOTA);
-      await esperar(1800);
-    },
+    antes: abrirElTeclado,
     cerrar: async () => {
       if (await telefono.tecladoALaVista()) await telefono.cerrarTeclado();
       await esperar(900);

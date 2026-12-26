@@ -100,8 +100,25 @@ export async function tocarHasta(telefono, que, listo, { toques = 3 } = {}) {
 /** El otro camino: apuntar la cámara al QR que enseña el teléfono del mesero. Se abre su dirección y se toca «Unirme a la mesa». */
 export async function unirseConElQr(telefono, url) {
   await telefono.abrir(url);
+  await telefono.buscar({ boton: 'Unirme a la mesa' }, { plazo: 60_000 });
+  await telefono.mirar(anotarToques);
   await telefono.tocar({ boton: 'Unirme a la mesa' }, { plazo: 60_000 });
-  await telefono.tocar({ boton: 'Ver el menú' }, { plazo: 60_000 });
+  try {
+    await telefono.tocar({ boton: 'Ver el menú' }, { plazo: 60_000 });
+  } catch (error) {
+    // Si el toque de «Unirme» no contó, lo que la página recibió dice de quién es: sin nada, no le llegó del teléfono; con
+    // el dedo y sin `click`, lo descartó el navegador; con `click` en el botón, es de Carta.
+    const llego = await telefono.mirar(() => window.__toques ?? null).catch(() => null);
+    throw new Error(`${error.message} · lo que la página recibió tras tocar «Unirme»: ${JSON.stringify(llego)}`);
+  }
+}
+
+/** Sólo escucha: cada toque que llega a la página, con su botón y cuánto después. */
+function anotarToques() {
+  const desde = performance.now();
+  const lista = (window.__toques = []);
+  for (const tipo of ['pointerdown', 'touchstart', 'touchend', 'pointerup', 'pointercancel', 'click'])
+    document.addEventListener(tipo, (e) => lista.push(`${tipo} ${Math.round(performance.now() - desde)} «${(e.target.closest?.('button')?.textContent ?? e.target.nodeName).trim().slice(0, 30)}»`), true);
 }
 
 /** Corre un paso, dice cuánto tardó y, si falla, deja la foto de lo que se veía. */
