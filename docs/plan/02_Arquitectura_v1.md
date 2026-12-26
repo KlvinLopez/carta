@@ -394,6 +394,37 @@ Lo que manda es la **foto del piso**: cada escritura de un comensal avisa al res
 
 Se corre contra staging **antes del primer restaurante** y se repite cada vez que cambie algo del camino crítico (skill `/carga`; k6 no tiene SSE y no corre en la sesión de nube). Palancas en orden: `workers` de uvicorn = vCPU (hoy 2, registro B11), `pool_size` 10 por worker (agotado responde 503 `SERVICIO_OCUPADO` desde T-4.4, en cualquier ruta, también las que no lo declaran), índices de 03 §5 (T-4.4: ninguna consulta crítica pasa de 20 ms), ETag en memoria invalidado por `NOTIFY` (desde T-4.4 también la foto del piso), **una foto del piso que se rearme menos o cueste menos** (la siguiente que pide la medición; sus dos caminos, en el informe de T-4.4, «Palancas que quedan»), réplicas al acercarse a ≈ 10,000 líneas, VM más grande. (El sondeo adaptativo dejó de ser palanca con el ADR-018.)
 
+### 10.4 Quién usa la base y con qué plazo (T-4.94)
+
+Una conexión puede morir sin que nadie avise: se cae el equipo de la base, o algo en medio deja de reenviar. Quien espera sin plazo se queda mudo hasta que alguien reinicia `api`. Cada quien que abre una conexión está aquí, con lo que espera como mucho; `tests/unit/test_plazos_de_la_base.py` compara las dos tablas con el código y falla si alguien falta. Cómo funciona: el docstring de `app/db/conexion.py`. Lo que se midió: [`perf/2026-12-26-conexiones-muertas.md`](perf/2026-12-26-conexiones-muertas.md).
+
+| Quién abre una conexión | Código | Conectar | Cada sentencia | Si la conexión muere callada |
+|---|---|---|---|---|
+| Todo lo que pasa por `async_session`: las rutas de las tres audiencias, `/ready`, las lecturas de los avisos, los trabajos de fondo, el procesador de importaciones, la semilla y la siembra de carga | `app/db/database.py` | 5 s | La base la corta a los 10 s y el worker suelta la conexión a los 12 s; 2 s para lo que la base contesta al instante (`BEGIN`, `ROLLBACK` y la comprobación del pool) [supuestos] | No vuelve al pool. Quien la usaba recibe 503 `BASE_NO_DISPONIBLE`; los demás abren otra |
+| La escucha de los avisos (`LISTEN`), una por worker; esperar callada es su trabajo | `app/services/avisos.py` | 5 s | 3 s: los dos `LISTEN` y el sondeo de cada 5 s. Entre sondeos, ninguno | Se suelta en 8 s o menos y se abre otra |
+| El candado de la vigilancia de G1, uno para todos los workers; se conserva entre vueltas | `app/services/alertas.py` | 5 s | 5 s | Se suelta en la vuelta siguiente (5 min) y se vuelve a elegir. Si desaparece el worker entero, la base suelta el candado a los 15 min de no saber de él (`idle_session_timeout`, sólo en esta conexión) y otro lo releva |
+| Las migraciones | `migrations/env.py` | 10 s | 5 min, los corta la base; 10 s por candado | Espera hasta que alguien pare el despliegue |
+| El comando previo al despliegue, que mira en qué revisión está la base | `scripts/predespliegue.py` | 10 s | 30 s para todo [supuesto] | Sale con error y no se despliega |
+| El reporte semanal, a mano | `scripts/reporte_semanal.py` | 10 s | 10 s, los corta la base | Quien lo corre lo ve colgado y lo para |
+| La cuenta de fotos sin dueño, a mano | `scripts/fotos_sin_dueno.py` | 10 s | 10 s, los corta la base | Quien la corre la ve colgada y la para |
+| Las pruebas en grupos, al crear cada base | `scripts/pruebas_en_grupos.py` | 10 s | ninguno | Sólo en desarrollo y en la CI |
+| La prueba del contrato y las de carga | `scripts/probar_contrato.py`, `pruebas/carga/rafaga.py`, `pruebas/carga/local/eventos/app_eventos.py` | 60 s, el de asyncpg | ninguno | Sólo en desarrollo y en la CI |
+
+Dentro de esos 10 s, quien necesita soltar antes pone su plazo para su transacción. Ninguno lo alarga:
+
+| Quién se pone un plazo más corto | Código | Plazo |
+|---|---|---|
+| Las escrituras del comensal que toman la mesa | `app/services/orden.py` | 3 s por espera de candado; dos esperas seguidas son 6 s |
+| La baja de un restaurante, el correo comprobado y los teléfonos que reciben avisos | `app/services/bajas.py`, `app/services/correo_comprobado.py`, `app/services/telefonos_dueno.py`, `app/services/telefonos_personal.py` | 3 s por espera de candado |
+| La cuota de una importación | `app/services/importaciones.py` | 5 s por espera de candado |
+| La analítica | `app/services/analitica.py` | 1 s por candado y 1.5 s por sentencia |
+| El resumen del dueño | `app/services/metricas.py` | 2 s por sentencia |
+| La purga de las claves de idempotencia | `app/core/idempotencia.py` | 2 s entre todos sus lotes |
+
+**Lo que queda del lado de la base.** Quien muere con una transacción abierta deja la mesa tomada. La base la suelta a los 10 s de no recibir nada (`idle_in_transaction_session_timeout`); por eso **nadie espera algo que no sea la base con una transacción abierta** más que eso: ni R2, ni un correo, ni un hash. Una conexión del pool que murió sin transacción la suelta el sistema operativo de la base a los 60 s, si del otro lado ya no hay nadie (*keepalives*).
+
+**Con la base parada**, cada worker prueba de una conexión en una: las demás peticiones esperan lo que diga ésa. Así, al volver, PostgreSQL no se encuentra una conexión por cada petición que falló.
+
 ---
 
 ## 11. Costo y crecimiento

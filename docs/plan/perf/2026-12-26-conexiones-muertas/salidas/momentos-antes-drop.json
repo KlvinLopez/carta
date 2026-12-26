@@ -1,0 +1,55 @@
+{
+ "codigo": "commit-2ff184b",
+ "red": "drop",
+ "mira_s": 45.0,
+ "nucleo": {
+  "tcp_keepalive_time": "7200",
+  "tcp_keepalive_intvl": "75",
+  "tcp_keepalive_probes": "9",
+  "tcp_retries2": "15"
+ },
+ "momentos": [
+  {
+   "momento": "entre dos sentencias",
+   "suelta_s": null,
+   "comensal": {
+    "estado": 503,
+    "codigo": "SERVICIO_OCUPADO",
+    "s": 3.0
+   },
+   "personal": {
+    "estado": null,
+    "codigo": null,
+    "s": null
+   }
+  },
+  {
+   "momento": "con una sentencia corriendo",
+   "suelta_s": null,
+   "comensal": {
+    "estado": 503,
+    "codigo": "SERVICIO_OCUPADO",
+    "s": 3.0
+   },
+   "personal": {
+    "estado": null,
+    "codigo": null,
+    "s": null
+   }
+  },
+  {
+   "momento": "esperando la mesa",
+   "suelta_s": null,
+   "comensal": {
+    "estado": 503,
+    "codigo": "SERVICIO_OCUPADO",
+    "s": 3.0
+   },
+   "personal": {
+    "estado": null,
+    "codigo": null,
+    "s": null
+   }
+  }
+ ]
+}

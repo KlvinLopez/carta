@@ -3,9 +3,10 @@
 // workers, trescientos comensales en veinticinco mesas. El teléfono da la línea por caída a los 40 s; el servidor promete
 // hablar cada 25.
 //
-//   node docs/plan/perf/2026-12-25-linea-callada/latidos.mjs <antes|ahora|soltando|plazo-N|plazo-si-contesta> <segundos de base parada|mueren> <lineas|telefonos> [estrenada]
+//   node docs/plan/perf/2026-12-25-linea-callada/latidos.mjs <antes|commit-SHA|ahora|soltando|plazo-N|plazo-si-contesta> <segundos de base parada|mueren> <lineas|telefonos> [estrenada]
 //
-// - `antes` arranca la API de `master` sin T-4.89 (el commit `ANTES`, sacado con `git archive`) sobre la misma base. Las otras son
+// - `antes` arranca la API de `master` sin T-4.89 (el commit `ANTES`, sacado con `git archive`) sobre la misma base; `commit-SHA`, la de
+//   ese commit (lo usa T-4.94, con `SALIDAS=<carpeta>` para dejar sus corridas en la suya). Las otras son
 //   variantes que no entraron, y su código es el parche de `variantes/` sobre el de ahora. `soltando`: el latido siguiente suelta la
 //   lectura colgada y pide otra. `plazo-N`: toda lectura de una línea vence a los N segundos (`con-plazo.patch`).
 //   `plazo-si-contesta`: a los 20, y sólo si la base contesta a la escucha; sus pruebas van en `plazo-si-contesta.pruebas.patch`.
@@ -36,8 +37,9 @@ const [CODIGO, PARADA, QUIEN, BASE = "con-historial"] = process.argv.slice(2);
 const MUEREN = PARADA === "mueren";
 const PARADA_S = MUEREN ? 0 : Number(PARADA);
 const PLAZO_N = Number(/^plazo-(\d+)$/.exec(CODIGO)?.[1] ?? 0);
-if (!(["antes", "ahora", "soltando", "plazo-si-contesta"].includes(CODIGO) || PLAZO_N > 0) || !Number.isFinite(PARADA_S) || !["lineas", "telefonos"].includes(QUIEN) || !["con-historial", "estrenada"].includes(BASE)) {
-  console.error("Uso: latidos.mjs <antes|ahora|soltando|plazo-N|plazo-si-contesta> <segundos de base parada|mueren> <lineas|telefonos> [estrenada]");
+const COMMIT = CODIGO === "antes" ? ANTES : /^commit-([0-9a-f]{7,40})$/.exec(CODIGO)?.[1];
+if (!(COMMIT || ["ahora", "soltando", "plazo-si-contesta"].includes(CODIGO) || PLAZO_N > 0) || !Number.isFinite(PARADA_S) || !["lineas", "telefonos"].includes(QUIEN) || !["con-historial", "estrenada"].includes(BASE)) {
+  console.error("Uso: latidos.mjs <antes|commit-SHA|ahora|soltando|plazo-N|plazo-si-contesta> <segundos de base parada|mueren> <lineas|telefonos> [estrenada]");
   process.exit(2);
 }
 const MESAS = 25;
@@ -146,13 +148,13 @@ const enElLugar = (xs, p) => (xs.length ? Math.round(ordenar(xs)[Math.min(xs.len
 const carpeta = mkdtempSync(join(tmpdir(), "carta-latidos-"));
 process.on("exit", () => rmSync(carpeta, { recursive: true, force: true }));
 let arbol;
-if (CODIGO === "antes") {
+if (COMMIT) {
   arbol = join(carpeta, "antes");
   mkdirSync(arbol);
-  execFileSync("git", ["archive", "-o", `${arbol}.tar`, ANTES, "app"], { cwd: RAIZ });
+  execFileSync("git", ["archive", "-o", `${arbol}.tar`, COMMIT, "app"], { cwd: RAIZ });
   execFileSync("tar", ["-x", "-f", `${arbol}.tar`, "-C", arbol]);
 }
-if (CODIGO !== "antes" && CODIGO !== "ahora") {
+if (!COMMIT && CODIGO !== "ahora") {
   arbol = join(carpeta, "variante");
   cpSync(join(RAIZ, "app"), join(arbol, "app"), { recursive: true, filter: (de) => !de.endsWith("__pycache__") });
   const parche = join(import.meta.dirname, "variantes", `${PLAZO_N ? "con-plazo" : CODIGO}.patch`);
@@ -347,8 +349,9 @@ try {
   await servidor.detener();
   intermediario.close();
 }
-const archivo = join(import.meta.dirname, "salidas", `latidos-${CODIGO}-${PARADA}-${QUIEN}${BASE === "estrenada" ? "-estrenada" : ""}${process.env.CORRIDA ? `-corrida-${process.env.CORRIDA}` : ""}.json`);
+const SALIDAS = process.env.SALIDAS ?? join(import.meta.dirname, "salidas");
+const archivo = join(SALIDAS, `latidos-${CODIGO}-${PARADA}-${QUIEN}${BASE === "estrenada" ? "-estrenada" : ""}${process.env.CORRIDA ? `-corrida-${process.env.CORRIDA}` : ""}.json`);
 writeFileSync(archivo, `${JSON.stringify(salida, null, 1)}\n`);
-writeFileSync(join(import.meta.dirname, "salidas", "entorno.json"), `${JSON.stringify(entorno, null, 1)}\n`);
+writeFileSync(join(SALIDAS, "entorno.json"), `${JSON.stringify(entorno, null, 1)}\n`);
 console.log(JSON.stringify(salida));
 process.exit(0);

@@ -938,8 +938,11 @@ class Escucha:
             perdida = asyncio.Event()
             try:
                 conexion.add_termination_listener(lambda _c, p=perdida: p.set())
-                await conexion.add_listener(CANAL_MESA, self._al_recibir)
-                await conexion.add_listener(CANAL_RESTAURANTE, self._al_recibir)
+                # Con plazo (T-4.94): sin él, una conexión que muere aquí sin avisar deja al worker sin
+                # avisos hasta que alguien lo reinicie. Uno para los dos.
+                async with asyncio.timeout(PLAZO_SONDEO_S):
+                    await conexion.add_listener(CANAL_MESA, self._al_recibir)
+                    await conexion.add_listener(CANAL_RESTAURANTE, self._al_recibir)
                 self._al_recuperar()
                 intento = 0
                 while not perdida.is_set():

@@ -1,0 +1,302 @@
+"""Rompe el arreglo de T-4.94 de una forma cada vez, en copias, y anota cuántas pruebas lo notan. El bloque
+«antes» es el código de `master` con las pruebas de ahora: son las pruebas en rojo.
+
+    uv run python docs/plan/perf/2026-12-26-conexiones-muertas/mutaciones.py antes|rotos   (1 a 2 min)
+
+Escribe `salidas/pruebas-<bloque>.tsv`. Cada copia corre en su propia base (`tests.bd_pruebas`): el candado
+de G1 es de toda la base. Sale con 1 si algo que se rompió no lo nota nadie, si su texto ya no está o si sin
+romper nada algo falla."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+AQUI = Path(__file__).resolve().parent
+RAIZ = AQUI.parents[3]
+sys.path.insert(0, str(RAIZ))
+ANTES = "2ff184b"
+A_LA_VEZ = 4
+A_LA_VEZ_ANTES = 7  # casi todo es esperar a que venza el tope de cada prueba
+
+CONEXION, MOTOR = "app/db/conexion.py", "app/db/database.py"
+ERRORES, AVISOS = "app/core/errores.py", "app/services/avisos.py"
+ALERTAS, PREVIO = "app/services/alertas.py", "scripts/predespliegue.py"
+PLANO = "docs/plan/02_Arquitectura_v1.md"
+POOL = "tests/integration/test_conexion_muerta.py"
+FONDO = "tests/integration/test_conexion_muerta_de_fondo.py"
+LISTA = "tests/unit/test_plazos_de_la_base.py"
+
+Cambio = tuple[str, str, str]  # archivo, texto, por cuál
+Mutacion = tuple[str, list[Cambio], str, str]  # nombre, cambios, pruebas y, si no son todas, cuáles
+
+ROTOS: list[Mutacion] = [
+    # Las cinco del encargo.
+    (
+        "sin plazo: la alarma no suena",
+        [(CONEXION, "call_later(self._plazo, self._vencio)", "call_later(1e6, self._vencio)")],
+        POOL,
+        "guardada or mitad or ready",
+    ),
+    (
+        # Las dos barreras: que se cierre al vencer, y que el `ROLLBACK` de SQLAlchemy falle sobre ella.
+        "la que venció vuelve al pool",
+        [
+            (
+                CONEXION,
+                "        with self._conexion.en(self._conexion._puerta.plazos.sentencia_s):\n"
+                "            filas: Sequence[Any] = await self._sentencia.fetch(*args)\n"
+                "            return filas\n",
+                "        tarea = asyncio.ensure_future(self._sentencia.fetch(*args))\n"
+                "        plazo = self._conexion._puerta.plazos.sentencia_s\n"
+                "        await asyncio.wait({tarea}, timeout=plazo)\n"
+                "        if not tarea.done():\n"
+                '            raise asyncpg.QueryCanceledError("plazo")\n'
+                "        filas: Sequence[Any] = tarea.result()\n"
+                "        return filas\n",
+            ),
+            (
+                CONEXION,
+                "            return await super().execute(query, *args, timeout=timeout)\n",
+                "            try:\n"
+                "                return await super().execute(query, *args, timeout=timeout)\n"
+                "            except asyncpg.InterfaceError:\n"
+                "                return query\n",
+            ),
+        ],
+        POOL,
+        "mitad",
+    ),
+    (
+        "la escucha, con el plazo de una petición mientras escucha",
+        [
+            (
+                AVISOS,
+                "                intento = 0\n                while not perdida.is_set():\n",
+                "                intento = 0\n"
+                "                nacio = asyncio.get_running_loop().time()\n"
+                "                while asyncio.get_running_loop().time() - nacio < PLAZO_SONDEO_S:\n",
+            )
+        ],
+        FONDO,
+        "callada_no_se_corta",
+    ),
+    (
+        "un 409 cuando muere al confirmar",
+        [
+            (
+                ERRORES,
+                "request, 503, codigo, mensaje",
+                'request, 409 if codigo == "BASE_NO_DISPONIBLE" else 503, codigo, mensaje',
+            )
+        ],
+        POOL,
+        "confirmar",
+    ),
+    (
+        "quien usa la base no está en la lista",
+        [(PLANO, "| La escucha de los avisos (`LISTEN`)", "\nLa escucha")],
+        LISTA,
+        "",
+    ),
+    # Las demás.
+    (
+        "muere al confirmar y dice SERVICIO_OCUPADO, que el panel lee como «no se hizo»",
+        [
+            (
+                ERRORES,
+                'codigo, mensaje = "BASE_NO_DISPONIBLE", MENSAJE_SIN_BASE',
+                "mensaje = MENSAJE_SIN_BASE",
+            )
+        ],
+        POOL,
+        "confirmar",
+    ),
+    (
+        "la base no suelta la mesa de quien murió",
+        [(CONEXION, '"idle_in_transaction_session_timeout": f"{', '"statement_timeout": f"{')],
+        POOL,
+        "suelta_el_candado",
+    ),
+    (
+        "la base no corta lo que tarda",
+        [(CONEXION, '"statement_timeout": f"{', '"lock_timeout": f"{')],
+        POOL,
+        "lo_corta_la_base",
+    ),
+    (
+        "con la base parada, cada petición abre la suya",
+        [
+            (
+                CONEXION,
+                "    def callo(self) -> None:\n        self._cerrada = True\n",
+                "    def callo(self) -> None:\n",
+            )
+        ],
+        POOL,
+        "amontonan",
+    ),
+    (
+        "quien prueba se va y nadie más puede probar",
+        [(CONEXION, "            self._prueba = None\n            prueba", "            prueba")],
+        POOL,
+        "prueba_el_siguiente",
+    ),
+    (
+        "un worker atascado mata conexiones sanas",
+        [(CONEXION, "_VUELTAS_DE_GRACIA = 10", "_VUELTAS_DE_GRACIA = 0")],
+        POOL,
+        "atascado",
+    ),
+    (
+        "pedir los avisos, sin plazo",
+        [(AVISOS, "asyncio.timeout(PLAZO_SONDEO_S):", "asyncio.timeout(None):")],
+        FONDO,
+        "si_muere",
+    ),
+    (
+        "la escucha reintenta sin contar el intento",
+        [
+            (
+                AVISOS,
+                "                return\n"
+                "            await asyncio.sleep(self._retroceso(intento))\n"
+                "            intento += 1\n",
+                "                return\n            await asyncio.sleep(self._retroceso(intento))\n",
+            )
+        ],
+        FONDO,
+        "cada_vez_mas",
+    ),
+    (
+        "la base conserva el candado de G1 de un worker que ya no existe",
+        [(ALERTAS, 'server_settings={"idle_session_timeout"', 'server_settings={"lock_timeout"')],
+        FONDO,
+        "releva or recupera or solo_de_la_conexion",
+    ),
+    (
+        "el candado de G1 aguanta menos que la vuelta más larga",
+        [(ALERTAS, "CANDADO_QUIETO_S = 900.0", "CANDADO_QUIETO_S = 600.0")],
+        FONDO,
+        "vuelta_mas_larga",
+    ),
+    (
+        "ese plazo, también a las del pool",
+        [
+            (
+                CONEXION,
+                '            "tcp_keepalives_count": "3",\n',
+                '            "tcp_keepalives_count": "3",\n'
+                '            "idle_session_timeout": "900000",\n',
+            )
+        ],
+        FONDO,
+        "solo_de_la_conexion",
+    ),
+    (
+        "el comando previo, sin plazo",
+        [(PREVIO, "asyncio.timeout(PLAZO_DE_LA_MIRADA_SEGUNDOS)", "asyncio.timeout(None)")],
+        FONDO,
+        "comando_previo",
+    ),
+]
+
+# El código de `master`: el motor con su `connect_args` de antes, y los otros cuatro archivos enteros.
+DE_MASTER = (ERRORES, AVISOS, ALERTAS, PREVIO)
+SIN_PLAZO: list[Cambio] = [
+    (
+        MOTOR,
+        'connect_args={"async_creator_fn": Puerta(plazos).conectar}',
+        'connect_args={"timeout": plazos.conectar_s}',
+    )
+]
+DE_ANTES: list[Mutacion] = [
+    ("el pool: guardada y a mitad de una sentencia", SIN_PLAZO, POOL, "guardada or mitad"),
+    ("el pool: al confirmar", SIN_PLAZO, POOL, "confirmar and not nada_espera"),
+    ("la mesa tomada y lo que tarda", SIN_PLAZO, POOL, "suelta_el_candado or lo_corta_la_base"),
+    ("la base parada y `/ready`", SIN_PLAZO, POOL, "amontonan or ready"),
+    (
+        "cada forma de usar el pool, 1",
+        SIN_PLAZO,
+        POOL,
+        "nada_espera and (conectar or sentencia or filas or lote)",
+    ),
+    (
+        "cada forma de usar el pool, 2",
+        SIN_PLAZO,
+        POOL,
+        "nada_espera and (confirmar or deshacer or punto or cerrar)",
+    ),
+    ("la escucha, G1 y el comando previo", SIN_PLAZO, FONDO, ""),
+]
+
+
+def _copiar(raiz: Path, antes: bool, cambios: list[Cambio]) -> None:
+    for cosa in ("app", "tests", "scripts", "migrations", "pruebas"):
+        shutil.copytree(RAIZ / cosa, raiz / cosa, ignore=shutil.ignore_patterns("__pycache__"))
+    for cosa in ("pyproject.toml", "alembic.ini", PLANO):
+        (raiz / cosa).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(RAIZ / cosa, raiz / cosa)
+    for suyo in DE_MASTER if antes else ():
+        orden = ["git", "show", f"{ANTES}:{suyo}"]
+        (raiz / suyo).write_bytes(
+            subprocess.run(orden, cwd=RAIZ, check=True, capture_output=True).stdout
+        )
+    for archivo, texto, otro in cambios:
+        entero = (raiz / archivo).read_text(encoding="utf-8")
+        if entero.count(texto) != 1:
+            raise SystemExit(f"{archivo}: el texto aparece {entero.count(texto)} veces: {texto!r}")
+        (raiz / archivo).write_text(entero.replace(texto, otro), encoding="utf-8")
+
+
+def _correr(numero: int, mutacion: Mutacion, antes: bool) -> str:
+    return asyncio.run(_en_su_base(numero, mutacion, antes))
+
+
+async def _en_su_base(numero: int, mutacion: Mutacion, antes: bool) -> str:
+    from tests.bd_pruebas import base_desechable, url_de_pruebas
+
+    nombre, cambios, archivo, cuales = mutacion
+    with tempfile.TemporaryDirectory(prefix="carta-mut-") as carpeta:
+        raiz = Path(carpeta)
+        _copiar(raiz, antes, cambios)
+        orden = [sys.executable, "-m", "pytest", archivo, "-q", "--tb=no", "-p", "no:cacheprovider"]
+        if cuales:
+            orden += ["-k", cuales]
+        async with base_desechable(url_de_pruebas(), f"mut{numero}") as url:
+            entorno = {**os.environ, "PYTHONPATH": str(raiz), "TEST_DATABASE_URL": url}
+            corrida = subprocess.run(orden, cwd=raiz, env=entorno, capture_output=True, text=True)
+    rojas = re.findall(r"^(?:FAILED|ERROR) (\S+)", corrida.stdout, re.M)
+    fallan = sorted({roja.split("::")[1] for roja in rojas if "::" in roja})
+    pasan = re.search(r"(\d+) passed", corrida.stdout)
+    if not fallan and not pasan:
+        final = corrida.stdout[-1500:] + corrida.stderr[-1500:]
+        raise SystemExit(f"{nombre}: pytest no corrió ninguna prueba\n{final}")
+    return "\t".join([nombre, str(len(fallan)), pasan[1] if pasan else "0", " · ".join(fallan)])
+
+
+def main() -> int:
+    bloque = sys.argv[1] if len(sys.argv) == 2 else ""
+    if bloque not in ("antes", "rotos"):
+        raise SystemExit(__doc__)
+    antes = bloque == "antes"
+    sanas: list[Mutacion] = [("(sin romper nada)", [], archivo, "") for archivo in (FONDO, LISTA)]
+    lista = DE_ANTES if antes else [*sanas, *ROTOS]
+    with ThreadPoolExecutor(A_LA_VEZ_ANTES if antes else A_LA_VEZ) as hilos:
+        renglones = list(hilos.map(_correr, range(len(lista)), lista, [antes] * len(lista)))
+    texto = "\n".join(["qué se rompió\tfallan\tpasan\tcuáles", *renglones]) + "\n"
+    (AQUI / "salidas" / f"pruebas-{bloque}.tsv").write_text(texto, encoding="utf-8")
+    print(texto)
+    mal = [r for r in renglones if (r.split("\t")[1] == "0") != r.startswith("(sin romper nada)")]
+    return 1 if mal else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -8,10 +8,16 @@ La configuración vive en `app.core.config`.
 from collections.abc import AsyncIterator
 
 from sqlalchemy import MetaData
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 from sqlalchemy.orm import DeclarativeBase
 
 from app.core.config import settings
+from app.db.conexion import PLAZOS, Plazos, Puerta
 
 # Nombres deterministas para las restricciones que el DDL del plan deja sin nombre.
 # Los índices y los CHECK llevan siempre nombre explícito (los de docs/plan/03_Datos_v1.md).
@@ -28,22 +34,28 @@ class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=CONVENCION_DE_NOMBRES)
 
 
-# Tiempos de espera cortos: una base que acepta TCP y no contesta no debe retener cada
-# petición 60 s (asyncpg) ni dejar el pool esperando 30 s (`QueuePool`): mejor un 503 pronto.
-CONEXION_TIMEOUT_SEGUNDOS = 5
+# Con todas las conexiones ocupadas, un 503 pronto y no los 30 s de `QueuePool`.
 POOL_TIMEOUT_SEGUNDOS = 5
 
-engine = create_async_engine(
-    settings.DATABASE_URL,
-    echo=settings.DATABASE_ECHO,
-    pool_pre_ping=True,
-    pool_size=settings.DB_POOL_SIZE,
-    max_overflow=settings.DB_MAX_OVERFLOW,
-    pool_timeout=POOL_TIMEOUT_SEGUNDOS,
-    connect_args={"timeout": CONEXION_TIMEOUT_SEGUNDOS},
-    # Fuera de desarrollo, los errores de SQLAlchemy no llevan `[parameters: ...]`: ese texto
-    # acaba en el log del 500 y repite el cuerpo de la petición (correo, teléfono, PIN).
-    hide_parameters=not settings.es_desarrollo,
+
+def crear_motor(url: str, *, pool: int, de_mas: int, plazos: Plazos = PLAZOS) -> AsyncEngine:
+    """El motor de la aplicación. Nada de lo que espera a la base espera sin plazo: `conexion.py`."""
+    return create_async_engine(
+        url,
+        echo=settings.DATABASE_ECHO,
+        pool_pre_ping=True,
+        pool_size=pool,
+        max_overflow=de_mas,
+        pool_timeout=POOL_TIMEOUT_SEGUNDOS,
+        connect_args={"async_creator_fn": Puerta(plazos).conectar},
+        # Fuera de desarrollo, los errores de SQLAlchemy no llevan `[parameters: ...]`: ese texto
+        # acaba en el log del 500 y repite el cuerpo de la petición (correo, teléfono, PIN).
+        hide_parameters=not settings.es_desarrollo,
+    )
+
+
+engine = crear_motor(
+    settings.DATABASE_URL, pool=settings.DB_POOL_SIZE, de_mas=settings.DB_MAX_OVERFLOW
 )
 
 async_session = async_sessionmaker(engine, expire_on_commit=False)

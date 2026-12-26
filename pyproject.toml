@@ -98,12 +98,13 @@ asyncio_default_test_loop_scope = "session"
 # Ninguna prueba se queda colgada (una espera de candado en PostgreSQL, un sondeo sin fin).
 timeout = 60
 testpaths = ["tests"]
-# Las pruebas `live` llaman a la API real de Claude (cuestan): sólo con `-m live` explícito.
-addopts = ["-m", "not live"]
+# Sólo si se piden: `live` llama a la API real de Claude (cuesta) y `red` pone reglas de iptables (T-4.94).
+addopts = ["-m", "not live and not red"]
 # Como en producción (`app/services/assets.py`): una imagen sobre el tope de píxeles nunca se
 # decodifica (T-1.4).
 filterwarnings = ["error::PIL.Image.DecompressionBombWarning"]
 markers = [
     "ac(*ids): criterios de aceptación (AC-x.y) que cubre la prueba; los lee scripts/verificar_trazabilidad.py",
     "live: usa la API real de Claude; requiere ANTHROPIC_API_KEY y se corre a mano",
+    "red: tira paquetes de verdad con iptables (T-4.94); pide ser root y se corre a mano",
 ]

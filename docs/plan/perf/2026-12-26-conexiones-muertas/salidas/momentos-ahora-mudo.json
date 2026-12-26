@@ -1,0 +1,55 @@
+{
+ "codigo": "ahora",
+ "red": "mudo",
+ "mira_s": 45.0,
+ "nucleo": {
+  "tcp_keepalive_time": "7200",
+  "tcp_keepalive_intvl": "75",
+  "tcp_keepalive_probes": "9",
+  "tcp_retries2": "15"
+ },
+ "momentos": [
+  {
+   "momento": "entre dos sentencias",
+   "suelta_s": 9.7,
+   "comensal": {
+    "estado": 503,
+    "codigo": "SERVICIO_OCUPADO",
+    "s": 3.0
+   },
+   "personal": {
+    "estado": 201,
+    "codigo": null,
+    "s": 9.7
+   }
+  },
+  {
+   "momento": "con una sentencia corriendo",
+   "suelta_s": 10.7,
+   "comensal": {
+    "estado": 503,
+    "codigo": "SERVICIO_OCUPADO",
+    "s": 3.0
+   },
+   "personal": {
+    "estado": 503,
+    "codigo": "SERVICIO_OCUPADO",
+    "s": 10.0
+   }
+  },
+  {
+   "momento": "esperando la mesa",
+   "suelta_s": 10.5,
+   "comensal": {
+    "estado": 503,
+    "codigo": "SERVICIO_OCUPADO",
+    "s": 3.0
+   },
+   "personal": {
+    "estado": 201,
+    "codigo": null,
+    "s": 9.9
+   }
+  }
+ ]
+}

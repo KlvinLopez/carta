@@ -1,0 +1,8 @@
+qué se rompió	fallan	pasan	cuáles
+el pool: guardada y a mitad de una sentencia	2	0	test_muere_a_mitad_de_una_sentencia_y_no_vuelve_al_pool · test_muere_guardada_en_el_pool_y_quien_llega_se_lleva_otra
+el pool: al confirmar	2	0	test_muere_al_confirmar_y_el_telefono_repite_con_su_clave[la-base-confirmo] · test_muere_al_confirmar_y_el_telefono_repite_con_su_clave[la-base-no-lo-supo]
+la mesa tomada y lo que tarda	2	0	test_la_base_suelta_el_candado_de_quien_murio_con_la_mesa_tomada · test_lo_que_tarda_lo_corta_la_base_y_la_conexion_se_queda
+la base parada y `/ready`	2	0	test_con_la_base_parada_no_se_amontonan_conexiones · test_ready_cambia_las_muertas_y_solo_se_queja_de_una_base_parada
+cada forma de usar el pool, 1	4	0	test_nada_espera_sin_plazo[conectar] · test_nada_espera_sin_plazo[en-lote] · test_nada_espera_sin_plazo[por-filas] · test_nada_espera_sin_plazo[sentencia]
+cada forma de usar el pool, 2	4	0	test_nada_espera_sin_plazo[cerrar] · test_nada_espera_sin_plazo[confirmar] · test_nada_espera_sin_plazo[deshacer] · test_nada_espera_sin_plazo[punto]
+la escucha, G1 y el comando previo	10	2	test_con_un_plazo_menor_que_la_revision_la_misma_comanda_suena_dos_veces[0.5-1] · test_el_comando_previo_no_se_queda_esperando · test_el_mismo_worker_lo_recupera_si_lo_que_murio_fue_su_conexion · test_el_plazo_del_candado_cabe_en_la_vuelta_mas_larga · test_el_plazo_es_solo_de_la_conexion_del_candado · test_muerto_quien_revisa_otro_worker_lo_releva · test_quien_esta_sano_no_lo_pierde_por_callar_entre_dos_vueltas · test_si_muere_al_pedir_los_avisos_los_vuelve_a_pedir[carta_mesa] · test_si_muere_al_pedir_los_avisos_los_vuelve_a_pedir[carta_restaurante] · test_si_muere_una_y_otra_vez_espera_cada_vez_mas
