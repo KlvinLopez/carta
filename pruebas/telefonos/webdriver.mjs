@@ -115,6 +115,23 @@ export class Sesion {
       { type: 'pointerUp', button: 0 },
     ]);
   }
+  /** Dos dedos que se separan desde el centro de la pantalla. */
+  pellizcar(x, y, de = 30, a = 130) {
+    const dedo = (id, hacia) => ({
+      type: 'pointer',
+      id,
+      parameters: { pointerType: 'touch' },
+      actions: [
+        { type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y + hacia * de) },
+        { type: 'pointerDown', button: 0 },
+        { type: 'pause', duration: 100 },
+        { type: 'pointerMove', duration: 600, x: Math.round(x), y: Math.round(y + hacia * a) },
+        { type: 'pause', duration: 150 },
+        { type: 'pointerUp', button: 0 },
+      ],
+    });
+    return this.enNativo(() => this.orden('POST', '/actions', { actions: [dedo('uno', -1), dedo('dos', 1)] }));
+  }
   gesto(actions) {
     return this.enNativo(() => this.orden('POST', '/actions', { actions: [{ type: 'pointer', id: 'dedo', parameters: { pointerType: 'touch' }, actions }] }));
   }

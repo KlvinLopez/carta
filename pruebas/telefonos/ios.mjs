@@ -199,6 +199,12 @@ export class Iphone {
     await this.sesion.arrastrar(width / 2, desde, hasta);
   }
 
+  async pellizcar() {
+    const { width, height } = await this.ventana();
+    await this.sesion.pellizcar(width / 2, height / 2);
+    await esperar(1000);
+  }
+
   /** Toca un control del sistema (la barra de Safari, un menú, un permiso) donde está, sin deslizar la página. */
   async tocarBarra(que, opciones) {
     const r = await this.quieto(que, { plazo: 12_000, ...opciones });

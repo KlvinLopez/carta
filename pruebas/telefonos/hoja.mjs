@@ -16,6 +16,8 @@ import { abrirTelefono, escanear, pasosDe, unirseConElQr } from './telefono.mjs'
 const PASOS = (process.env.PASOS || 'carta').split(',');
 const VUELTAS = Number(process.env.VUELTAS ?? '5');
 const PLATILLO = 'Guacamole de la casa';
+/** Dónde está la página cuando se abre cada hoja. */
+const ARRIBA = 300;
 const { frente, servidor, apagar } = await levantar();
 let telefono;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
@@ -81,10 +83,8 @@ async function caso(cual, { baja = false, vueltas = VUELTAS, abrir, cerrar, ...g
     suyos.push(g);
     medidas.push({ cual, vez, ...g });
     if (!cerrar) continue;
-    const arriba = () => telefono.mirar(() => Math.round(-document.getElementById('app').getBoundingClientRect().top));
-    const alSoltar = await arriba();
     await cerrar();
-    alCerrar.push({ cual, vez, antes: alSoltar, despues: await arriba() });
+    alCerrar.push({ cual, vez, queda: await telefono.mirar(() => Math.round(-document.getElementById('app').getBoundingClientRect().top)) });
   }
   decir(`    ${cual}: hoja ${suyos.map((g) => g.hoja).join(', ')} (le sobraban ${Math.round(suyos[0].primero.sobra - suyos[0].primero.hoja)}); atrás ${suyos.map((g) => g.menu).join(', ')}`);
   comprobar(`${cual}: lo de atrás no se mueve`, suyos.every((g) => g.menu === 0), `${cuenta(suyos, (g) => g.menu === 0)}${suyos.some((g) => g.menu) ? ` (se movió ${suyos.map((g) => g.menu).join(', ')})` : ''}`);
@@ -109,7 +109,7 @@ async function enCarta() {
   const orden = {
     referencia: { boton: 'Cerrar mi orden' },
     abrir: async () => {
-      await telefono.mirar(() => window.scrollTo(0, 300)); // a medio camino: lo de atrás puede irse para los dos lados
+      await telefono.mirar(() => window.scrollTo(0, 300)); // `ARRIBA`: a medio camino, lo de atrás puede irse para los dos lados
       await telefono.tocar({ empieza: 'Mi orden' });
       await telefono.buscar({ boton: 'Cerrar mi orden' });
       // El arreglo de una línea, puesto desde fuera: sirve para saber si alcanza antes de escribirlo.
@@ -125,7 +125,7 @@ async function enCarta() {
   await caso('el campo de la nota', { ...orden, baja: true, desde: (m) => medio(m.nota) });
   await caso('el botón «Confirmar»', { ...orden, baja: true, desde: (m) => medio(m.confirmar) });
   await caso('entre dos botones', { ...orden, baja: true, desde: (m) => (m.confirmar.bottom + m.llamar.top) / 2 });
-  await caso('el espacio de abajo de la hoja', { ...orden, desde: (m) => m.contenido.bottom + 14 });
+  await caso('el espacio de abajo de la hoja', { ...orden, baja: true, desde: (m) => m.contenido.bottom + 14 });
   await caso('el fondo oscuro', { ...orden, desde: (m) => m.dialogo.top - 30, hacia: 200 });
   decir('▶ En los topes');
   await caso('la lista, ya en su final', { ...orden, desde: (m) => medio(m.contenido) - 40, antes: async () => (await enElFinal(), esperar(500)) });
@@ -175,8 +175,27 @@ async function enCarta() {
   await caso('la cuenta, su lista', { ...laCuenta, desde: (m) => medio(m.contenido) });
   await caso('la cuenta, su encabezado', { ...laCuenta, desde: (m) => medio(m.cerrar) });
   await caso('la cuenta, el espacio de abajo', { ...laCuenta, desde: (m) => m.contenido.bottom + 14 });
-  const saltos = alCerrar.filter((c) => c.despues !== c.antes);
-  comprobar('al cerrar una hoja, la página sigue donde estaba', saltos.length === 0, `${alCerrar.length - saltos.length} de ${alCerrar.length}${saltos.length ? ` (${saltos.slice(0, 6).map((c) => `${c.cual}: de ${c.antes} a ${c.despues}`).join('; ')})` : ''}`);
+  const corta = {
+    referencia: { boton: 'Cerrar' },
+    abrir: async () => {
+      await orden.abrir();
+      await telefono.tocar({ boton: 'Agregar a alguien' });
+      await telefono.textoEnLaPagina('Agregar a alguien');
+      await esperar(1500);
+    },
+    cerrar: cerrarla('Cerrar'),
+  };
+  decir('▶ Una hoja que cabe entera');
+  await caso('una hoja sin nada que desplazar', { ...corta, desde: (m) => medio(m.contenido) });
+  const saltos = alCerrar.filter((c) => c.queda !== ARRIBA);
+  comprobar('al cerrar una hoja, la página sigue donde estaba', saltos.length === 0, `${alCerrar.length - saltos.length} de ${alCerrar.length}${saltos.length ? ` (${[...new Set(saltos.map((c) => c.cual))].join('; ')})` : ''}`);
+  if (telefono.pellizcar) {
+    await orden.abrir();
+    await telefono.pellizcar();
+    const escala = await telefono.mirar(() => window.visualViewport.scale);
+    await foto('ampliada');
+    comprobar('con una hoja abierta se puede ampliar con dos dedos', escala > 1.1, `de 1 a ${escala.toFixed(2)}`);
+  }
 }
 
 /**
