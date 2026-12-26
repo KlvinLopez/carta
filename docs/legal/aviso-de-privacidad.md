@@ -111,7 +111,7 @@ Usamos sólo cookies nuestras y necesarias para que Carta funcione. No hay cooki
 | carta_aparato_codigo | Personal | Esperar a que el dueño autorice el aparato | 20 minutos |
 | carta_linea_panel | Dueño | Recibir los pedidos en vivo en el panel | 30 minutos |
 
-Además, tu teléfono guarda tus filtros, tu propina preferida, lo que estás armando y una copia del menú para verlo sin internet. Lo que armas se manda cuando te unes a la mesa; los filtros no salen nunca de tu teléfono. El panel del restaurante guarda en tu navegador tu sesión y qué restaurante elegiste. Todo se borra al borrar los datos del sitio en tu navegador.
+Además, tu teléfono guarda tus filtros, tu propina preferida, lo que estás armando con sus notas y una copia del menú para verlo sin internet. Lo que armas se manda cuando te unes a la mesa; los filtros no salen nunca de tu teléfono. El panel del restaurante guarda en tu navegador tu sesión y qué restaurante elegiste. Todo se borra al borrar los datos del sitio en tu navegador.
 
 ## 8. Qué puedes pedirnos
 

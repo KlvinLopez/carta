@@ -23,7 +23,7 @@ Las fuentes, con artículo, enlace y fecha, están en [Qué le exige la ley a Ca
 
 ## Los datos que faltan
 
-Van como marcadores entre corchetes. **El repositorio es público:** se llenan en un archivo local, nunca aquí.
+Van como marcadores entre corchetes. **El repositorio es público:** se llenan en el Word o en un archivo local, nunca aquí.
 
 | Marcador | Quién lo da |
 |---|---|
@@ -41,7 +41,7 @@ uv run python scripts/paquete_legal.py --salida <carpeta>                    # c
 uv run python scripts/paquete_legal.py --salida <carpeta> --datos <archivo>  # rellenos, fuera del repositorio
 ```
 
-Escribe un Word con todo y uno por documento. El archivo de datos es JSON, `{"NOMBRE DEL RESPONSABLE": "…"}`. El script se niega si el archivo o la salida están dentro del repositorio.
+Escribe un Word con todo y uno por documento. Cada uno empieza con la lista de lo que le falta, y los marcadores van resaltados: quien opera Carta los llena en Word, sin mandarlos por ningún chat. La segunda opción es el archivo de datos, JSON, `{"NOMBRE DEL RESPONSABLE": "…"}`. El script se niega si el archivo o la salida están dentro del repositorio.
 
 ## Antes de publicar
 
@@ -53,7 +53,7 @@ Lo que un texto dice y Carta todavía no hace, o hace distinto.
 | 2 | **Decir que no al conteo de uso, en el teléfono.** Hoy sólo por correo, después de contar | Aviso, §2; aviso corto | En T-4.5: un interruptor en «Mis ajustes» y en el aviso corto. Apagado, `cola.ts` no manda nada |
 | 3 | **Las páginas y los avisos cortos** en su sitio, y cada versión guardada con su fecha | Todos | T-4.5. Una ruta nueva entra en `TABLA` de `app/core/sitios.py`. El aviso del personal lleva nombre y domicilio de su restaurante, y el domicilio hoy es opcional |
 | 4 | **Guardar la aceptación del dueño:** versión, fecha y cuenta, 10 años | Términos, §1 | En T-4.5: tabla nueva sin borrado físico, y el botón «Acepto» al crear el restaurante |
-| 5 | **«Sin cuentas ni datos personales»** en la bienvenida (`Bienvenida.tsx`). Un apodo y una nota pueden ser datos personales | Aviso, §2 | En T-4.5: «Sin cuenta. Tu apodo y lo que pides los ven tu mesa y el restaurante» |
+| 5 | **«Sin cuentas ni datos personales»** en la bienvenida (`Bienvenida.tsx`). Un apodo y una nota pueden ser datos personales | Aviso, §2 | En T-4.5: «Sin cuenta: tu apodo y lo que pides los ven tu mesa y el restaurante, y una cookie recuerda tu lugar en esta mesa.» |
 | 6 | **Decir junto a la nota que no se escriban datos de salud.** Hoy dice quién la lee | Aviso, §2 | En T-4.5: «Escribe qué quieres, no el motivo. Si es una alergia, díselo a tu mesero» |
 | 7 | **Firmar el acuerdo de datos de Railway y aceptar el de Sentry** | Aviso, §5; términos, Anexo 1 | Calvin, en sus cuentas |
 | 8 | **Un formulario público para reclamar una foto,** alrededor del 3 de febrero de 2027 | Términos, Anexo 2 | Con T-4.5: el Anexo 2 como página propia, con un correo ya armado |

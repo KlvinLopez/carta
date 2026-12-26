@@ -56,7 +56,13 @@ def armado(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.mark.parametrize("texto", TEXTOS, ids=lambda t: t.archivo)
 def test_el_word_dice_lo_mismo_que_su_fuente(armado: Path, texto: paquete_legal.Texto) -> None:
-    assert renglones(armado / f"{texto.archivo}.docx") == esperados(texto.fuente)
+    """Y antes, la lista de lo que le falta; sin corchetes, o «Reemplazar todo» la cambiaría."""
+    dice, debe = renglones(armado / f"{texto.archivo}.docx"), esperados(texto.fuente)
+    lista, cuerpo = dice[: -len(debe)], dice[-len(debe) :]
+    assert cuerpo == debe
+    faltan = sorted(set(MARCADOR.findall("\n".join(debe))))
+    assert lista[: len(faltan) + 1] == (["Falta llenar", *faltan] if faltan else [])
+    assert len(lista) == (len(faltan) + 2 if faltan else 0)
 
 
 def test_el_paquete_trae_todos_los_textos_en_orden(armado: Path) -> None:
@@ -90,6 +96,8 @@ def test_los_marcadores_se_llenan_y_los_demas_salen_resaltados(tmp_path: Path) -
     resaltadas = {c.text for c in corridas if c.font.highlight_color == WD_COLOR_INDEX.YELLOW}
     assert resaltadas == {"[NOMBRE DEL RESPONSABLE]", "[FECHA DE PUBLICACIÓN]"}
     assert "DOMICILIO" not in faltan and "NOMBRE DEL RESPONSABLE" in faltan
+    lista = [c.text for fila in documento.tables[0].rows for c in fila.cells]
+    assert lista == ["Falta llenar", "FECHA DE PUBLICACIÓN", "NOMBRE DEL RESPONSABLE"]
 
 
 def test_nada_queda_dentro_del_repositorio(tmp_path: Path) -> None:

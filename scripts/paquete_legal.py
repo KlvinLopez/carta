@@ -3,7 +3,8 @@
     uv run python scripts/paquete_legal.py --salida <carpeta> [--datos <archivo.json>]
 
 Escribe `carta-paquete-legal.docx`, con todo, y un Word por documento. Sin `--datos` los marcadores
-(`[NOMBRE DEL RESPONSABLE]`…) salen resaltados. Con `--datos`, un JSON `{"DOMICILIO": "…"}` los llena.
+(`[NOMBRE DEL RESPONSABLE]`…) salen resaltados y cada Word empieza con la lista de los que le faltan,
+para llenarlos ahí mismo. Con `--datos`, un JSON `{"DOMICILIO": "…"}` los llena.
 
 **El repositorio es público**: ni los datos ni los Word entran en él. El script se niega si alguno de
 los dos queda dentro, y nunca imprime un valor. Lee sólo el Markdown que usan esos textos; con algo
@@ -225,12 +226,24 @@ class Escritor:
             self.doc.add_paragraph(),
             "**Esto no es asesoría legal.** Los textos los escribió un agente de inteligencia "
             "artificial. No se publican ni se firman hasta que una persona de legal los revise. "
-            "Lo que va entre corchetes y resaltado lo llena quien opera Carta o el restaurante.",
+            "Lo que falta lo llena quien opera Carta o el restaurante.",
         )
         self.escribir_en(self.doc.add_paragraph(), "Conviene empezar por la hoja, que es corta.")
         for texto in TEXTOS:
             parrafo = self.doc.add_paragraph(style="List Number")
             self._enlace(parrafo, texto.titulo, ancla=marca(texto))
+
+    def lista_de_faltantes(self, faltan: Sequence[str]) -> None:
+        """Los nombres van sin corchetes: así «Reemplazar todo» no cambia también la lista."""
+        if not faltan:
+            return
+        filas = [("**Falta llenar**",), *((nombre,) for nombre in faltan)]
+        self._tabla(tuple(filas), en_blanco=False)
+        self.escribir_en(
+            self.doc.add_paragraph(),
+            "Van entre corchetes y resaltados. En Word, Buscar y reemplazar los llena todos de una "
+            "vez: busca el nombre con sus corchetes. Al terminar, borra esta lista.",
+        )
 
     def agregar(self, texto: Texto, bloques: Sequence[Bloque]) -> None:
         for bloque, siguiente in zip(bloques, [*bloques[1:], None], strict=True):
@@ -333,7 +346,7 @@ class Escritor:
         nueva.add_lvlOverride(ilvl=0).add_startOverride(1)
         return int(nueva.numId)
 
-    def _tabla(self, filas: tuple[tuple[str, ...], ...]) -> None:
+    def _tabla(self, filas: tuple[tuple[str, ...], ...], *, en_blanco: bool = True) -> None:
         anchos = repartir_ancho(filas)
         tabla = self.doc.add_table(rows=0, cols=len(filas[0]), style="Table Grid")
         tabla.autofit = False
@@ -361,7 +374,8 @@ class Escritor:
                     sombra.set(qn("w:fill"), FONDO_ENCABEZADO)
                     celda._tc.get_or_add_tcPr().append(sombra)
                 self.escribir_en(parrafo, texto, Formato(negrita=k == 0, tamano=9.5))
-        self.doc.add_paragraph().paragraph_format.space_after = Pt(4)
+        if en_blanco:
+            self.doc.add_paragraph().paragraph_format.space_after = Pt(4)
 
 
 def visible(texto: str) -> str:
@@ -439,12 +453,15 @@ def armar(salida: Path, datos: Path | None = None) -> tuple[list[Path], set[str]
     paquete = Escritor(junto=True)
     paquete.pie("Textos legales de Carta")
     paquete.portada()
+    paquete.lista_de_faltantes(sorted(marcadores - set(valores)))
     for texto in TEXTOS:
         paquete.agregar(texto, bloques[texto])
     guardar(paquete, PAQUETE)
     for texto in TEXTOS:
         suelto = Escritor(junto=False)
         suelto.pie(texto.titulo)
+        suyos = {m for m in MARCADOR.findall(fuentes[texto])}
+        suelto.lista_de_faltantes(sorted(suyos - set(valores)))
         suelto.agregar(texto, bloques[texto])
         guardar(suelto, texto.archivo)
     return escritos, marcadores - set(valores)
