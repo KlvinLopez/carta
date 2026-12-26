@@ -31,9 +31,11 @@ const donde = (que) => {
   if (!e) return null;
   const r = e.getBoundingClientRect();
   const v = window.visualViewport;
-  // Lo que está encima de su centro: si no es él ni algo suyo, lo tapa otra cosa (la barra de abajo del panel).
+  // Lo que está encima de su centro: si no es él ni algo suyo, lo tapa otra cosa (la barra de abajo del panel) o lo corta el
+  // borde de una hoja que se desliza por dentro: ahí lo que hay en ese punto es la hoja, que lo contiene. Un campo sí puede
+  // ir debajo de lo suyo (las casillas de las seis cifras).
   const encima = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-  const tapado = Boolean(encima && !e.contains(encima) && !encima.contains(e));
+  const tapado = Boolean(encima && !e.contains(encima) && !(que.campo && encima.contains(e)));
   return { tapado, x: r.x + r.width / 2 - v.offsetLeft, y: r.y + r.height / 2 - v.offsetTop, alto: v.height, ancho: v.width, escala: v.scale * devicePixelRatio, interior: innerHeight };
 };
 
