@@ -281,10 +281,12 @@ async def test_el_apodo_se_puede_escribir_cuando_lo_pregunta(
 async def test_buscar_abre_la_base_de_solo_lectura(
     url_bd: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Y un error de la base no trae lo que se le mandó, por si alguien lo registra."""
     monkeypatch.setattr(guion.settings, "DATABASE_URL", url_bd)
     async with guion._base(escribe=False) as s:
-        with pytest.raises(DBAPIError, match="read-only transaction"):
-            await ejecutar(s, "UPDATE restaurante SET nombre = nombre")
+        with pytest.raises(DBAPIError, match="read-only transaction") as fallo:
+            await ejecutar(s, "UPDATE restaurante SET nombre = :n", n="Zurisadai")
+    assert "Zurisadai" not in str(fallo.value)
 
 
 async def test_lo_que_escribio_otro_no_mueve_la_terminal(
