@@ -101,8 +101,9 @@ export interface Canal {
   pintada(version: string | null): void;
   /**
    * La pantalla leyó por su cuenta y falló (429, 5xx o sin red): el canal la reintenta como si fuera suya, para que el
-   * aviso de fallo se vaya con la primera que conteste (T-4.95). Si ya hay una lectura en curso o un reintento a una hora
-   * que sirve, no cambia nada: varios toques seguidos no lo adelantan, no lo atrasan ni lo multiplican.
+   * aviso de fallo se vaya con la primera que conteste (T-4.95). Con una lectura en curso, manda su resultado. Con un
+   * reintento o un sondeo pendiente no se pone otro ni se adelanta: sólo se atrasa si `reintentarEnS` pide más de lo que
+   * le falta, y justo hasta ahí.
    */
   fallida(reintentarEnS: number | null): void;
   detener(): void;
@@ -226,7 +227,8 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   let latidoConVersion = false;
   let fallosLinea = 0;
   let fallosLectura = 0;
-  let esperaPedidaMs = 0;
+  /** Antes de esta hora el servidor pidió no leer (`Retry-After`). El retroceso propio no cuenta aquí. */
+  let noAntesDe = Number.NEGATIVE_INFINITY;
   let degradado = false;
   let lectura: LecturaEnCurso | null = null;
   /** Hora de la última lectura buena. */
@@ -375,14 +377,13 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       etag = r.etag;
       ultimaOkEn = ahora();
       fallosLectura = 0;
-      esperaPedidaMs = 0;
+      noAntesDe = Number.NEGATIVE_INFINITY;
       // Con lo último que dijo la línea, no con lo que se anunció al pedirla: un aviso que llegó mientras volaba no pidió
       // nada si la pantalla ya tenía esa versión (`pintada`), y ésta pudo acabar de quitársela (T-4.87).
       repetirSiFalta(ultimaAnunciada ?? anunciado);
     } else {
       fallosLectura += 1;
-      esperaPedidaMs = r.reintentarEnS ? r.reintentarEnS * 1000 : 0;
-      if (esperaPedidaMs > 0) olvidarRepeticion(); // saldría antes de lo pedido; el reintento vuelve a comparar
+      anotarEspera(r.reintentarEnS);
       if (siguiente?.porLatido) {
         anunciado = siguiente.anunciado;
         siguiente = null;
@@ -399,11 +400,20 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     }
   }
 
+  /** El servidor pidió esperar. Un fallo posterior que no lo diga, o que pida menos, no lo acorta. */
+  function anotarEspera(segundos: number | null) {
+    if (!segundos) return;
+    noAntesDe = Math.max(noAntesDe, ahora() + segundos * 1000);
+    olvidarRepeticion(); // saldría antes de lo pedido; el reintento vuelve a comparar
+  }
+
+  /** Lo que falta para la hora que pidió el servidor; con tope, por si el reloj del teléfono retrocedió. */
+  const faltaLoPedido = () => Math.min(Math.max(noAntesDe - ahora(), 0), RETROCESO_LECTURA_MAX_MS);
+
   /** El reintento de una lectura que falló, sin perder lo que esperaba. En modo degradado reintenta el sondeo. */
-  function releerLuego(anunciado: string | null, deVuelta = false) {
+  function releerLuego(anunciado: string | null, deVuelta = false, ms = esperaTrasFallo()) {
     clearTimeout(tReleer);
     alReleer = { anunciado, deVuelta };
-    const ms = esperaTrasFallo();
     reintentoEn = ahora() + ms;
     tReleer = setTimeout(() => {
       tReleer = undefined;
@@ -413,11 +423,12 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
 
   /**
    * Al dejar de preguntar se quitó el reintento de la lectura que falló. Con la misma versión nadie más leería, y el aviso
-   * de fallo se quedaría con todo ya sano. Se lee en el acto, salvo que el servidor pidiera esperar.
+   * de fallo se quedaría con todo ya sano. Se lee en el acto, o a la hora que pidió el servidor.
    */
   function releerLoQueFallo() {
     if (fallosLectura === 0 || degradado || parado || lectura || tReleer) return;
-    if (esperaPedidaMs > 0) releerLuego(ultimaAnunciada);
+    const falta = faltaLoPedido();
+    if (falta > 0) releerLuego(ultimaAnunciada, false, falta);
     else pedirLectura(ultimaAnunciada);
   }
 
@@ -532,14 +543,19 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     armarRespaldo();
   }
 
+  /**
+   * Con la versión que ya se ve no lee: si la última lectura falló, el aviso se quita con el reintento, a su hora. Con otra
+   * sí, aunque el retroceso propio pida más: hay algo que no se ha visto (quizá una comanda), el latido prueba que el
+   * servidor vive y son como mucho una lectura cada 25 s. Sólo espera lo que pidió el servidor (T-4.95).
+   */
   function alLatido(m: Latido) {
     latidoConVersion = m.etag !== null && m.etag !== undefined;
     if (!m.etag) return;
-    if (fallosLectura === 0 || lectura) {
+    if (ahora() >= noAntesDe) {
       anunciar(m.etag, false, true);
       return;
     }
-    // La última lectura falló: el reintento pedirá esta versión, a su hora. Si no hay ninguno, `releerLoQueFallo` lo pone.
+    // El reintento pedirá esta versión, a la hora que dijo el servidor. Si no hay ninguno, `releerLoQueFallo` lo pone.
     ultimaAnunciada = m.etag;
     if (!mismaVersion(m.etag, etag)) alReleer.anunciado = m.etag;
   }
@@ -656,10 +672,11 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
 
   /** Retroceso tras lecturas fallidas: desde 3 s, sin pasar de 60 s, y nunca antes del `Retry-After` de un 429. */
   function esperaTrasFallo(): number {
-    return Math.min(Math.max(esperaPedidaMs, RETROCESO_LECTURA_BASE_MS * 2 ** (fallosLectura - 1)), RETROCESO_LECTURA_MAX_MS);
+    return Math.min(Math.max(faltaLoPedido(), RETROCESO_LECTURA_BASE_MS * 2 ** (fallosLectura - 1)), RETROCESO_LECTURA_MAX_MS);
   }
 
-  function programarSondeo() {
+  /** `enMs`: a esa hora, sin volver a contar el intervalo ni el retroceso. */
+  function programarSondeo(enMs?: number) {
     clearTimeout(tSondeo);
     tSondeo = undefined;
     if (parado || oculto() || !degradado) return;
@@ -668,9 +685,10 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     // conteste: si no, el aviso de fallo se quedaría puesto.
     if (base === null && fallosLectura === 0) return;
     const ms =
-      fallosLectura > 0
-        ? Math.min(Math.max(base ?? 0, esperaPedidaMs, RETROCESO_LECTURA_BASE_MS * 2 ** fallosLectura), RETROCESO_LECTURA_MAX_MS)
-        : (base ?? 0);
+      enMs ??
+      (fallosLectura > 0
+        ? Math.min(Math.max(base ?? 0, faltaLoPedido(), RETROCESO_LECTURA_BASE_MS * 2 ** fallosLectura), RETROCESO_LECTURA_MAX_MS)
+        : (base ?? 0));
     reintentoEn = ahora() + ms;
     tSondeo = setTimeout(() => {
       tSondeo = undefined;
@@ -793,14 +811,14 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     fallida(reintentarEnS) {
       // Oculta, al volver se lee de todos modos. Con una lectura en curso, manda su resultado.
       if (parado || oculto() || lectura) return;
-      const pedida = (reintentarEnS ?? 0) * 1000;
-      if ((tReleer || tSondeo) && reintentoEn >= ahora() + pedida) return;
+      // Aunque ya haya quien lea: si la línea vuelve y quita ese sondeo, es lo único que dice que falta una lectura.
       fallosLectura = Math.max(fallosLectura, 1);
-      esperaPedidaMs = pedida;
-      if (pedida > 0) olvidarRepeticion();
+      anotarEspera(reintentarEnS);
+      if ((tReleer || tSondeo) && reintentoEn >= noAntesDe) return;
       armarRespaldo(); // el que estaba por salir contaba desde la lectura anterior
-      if (degradado) programarSondeo();
-      else if (tReleer) releerLuego(alReleer.anunciado, alReleer.deVuelta);
+      if (tReleer) releerLuego(alReleer.anunciado, alReleer.deVuelta, faltaLoPedido());
+      else if (tSondeo) programarSondeo(faltaLoPedido());
+      else if (degradado) programarSondeo();
       else releerLuego(null, true); // nunca algo más viejo que lo que se ve; al terminar se compara con lo anunciado
     },
     detener,

@@ -82,6 +82,17 @@ exigir(hueco.ahora.enLoViejoMs !== null && hueco.variante.enLoViejoMs === null, 
 /** Lo que se midió entre dos workers con carga natural, en el encargo de T-4.87. */
 const NATURAL = constante("docs/plan/04_Fases_y_Tareas.md", /Con carga natural se midieron hasta (\d+) ms entre los dos workers/);
 
+/** Desde que el servidor se compone hasta la primera lectura: la peor de todas las horas a las que pudo componerse. */
+const esperas = filas("peor-espera.jsonl");
+const espera = (etiqueta) => {
+  const suyas = esperas.filter((f) => f.etiqueta === etiqueta);
+  exigir(suyas.length === 2 && suyas[0].peorMs === suyas[1].peorMs, `La peor espera de «${etiqueta}» ya no es la misma en los dos casos.`);
+  return suyas[0].peorMs / 1000;
+};
+const LATIDO = constante("frontend/src/mocks/lineaSimulada.ts", /LATIDO_MS = ([\d_]+)/) / 1000;
+exigir(espera("ahora") === LATIDO && espera("antes") === LATIDO && espera("revisado") > LATIDO, "La peor espera ya no es la de un latido, o la de lo que se revisó ya no era mayor.");
+const RETROCESO = constante(CANAL, /RETROCESO_LECTURA_MAX_MS = ([\d_]+)/) / 1000;
+
 // ---- Al azar ----
 const azar = (nombre) => filas(nombre).filter((f) => f.pantalla);
 const [azarAhora, azarVariante] = [azar("dos-workers-ahora.jsonl"), azar("dos-workers-variante.jsonl")];
@@ -91,11 +102,14 @@ exigir([...azarAhora, ...azarVariante].every((f) => f.corridas === azarAhora[0].
 const renglonAzar = (nombre) => (f) => [nombre, f.pantalla, ms(f.atrasoMs), f.atoradas, f.sonidosDeMas, f.retrocesos, n(f.peticiones)];
 
 // ---- Mutaciones, rojo y las otras pantallas ----
+const SORDO = JSON.parse(salida("mensajes-simulados.json"));
+exigir(SORDO.ilegibles === SORDO.aProposito, "Alguna prueba corría con la línea sorda.");
 const mutaciones = salida("mutaciones.tsv").trim().split("\n").slice(1).map((l) => l.split("\t"));
 exigir(mutaciones.every(([, cuantas]) => Number(cuantas) > 0), "Hay una mutación que nadie nota.");
 const rojo = salida("pruebas-en-rojo.txt");
 const enRojo = rojo.split("\n").filter((l) => l.startsWith(" × ")).length;
 const enVerde = rojo.split("\n").filter((l) => l.startsWith(" ✓ ")).length;
+const enRojoLaRonda = salida("pruebas-en-rojo-ronda.txt").split("\n").filter((l) => l.startsWith(" × ")).length;
 const otras = filas("otras-lecturas.jsonl");
 exigir(otras.every((o) => o.alPrincipio && o.trasUnaHora && o.lecturas === 0), "Una de las otras pantallas ya se arregla sola: el texto dice que no.");
 const chromium = /(\d+) de (\d+) pasos ok/.exec(salida("verificar-personal-chromium.txt"));
@@ -126,6 +140,7 @@ ${tabla(
     ["Una comanda nueva, y otra de la misma mesa", "Sí, una vez cada una", prueba(SUENA, "otra comanda de la misma mesa y otra llamada de la misma mesa sí suenan")],
     ["Una llamada nueva, y otra de la misma mesa", "Sí, una vez cada una", "la misma"],
     ["La que llegó sin red", "Sí, al volver, una vez", prueba(SUENA, "la que llegó mientras no había red suena al volver, una vez")],
+    ["La que llegó con el servidor caído y la línea viva", `Sí, en ${n(LATIDO)} s o menos desde que se compone`, prueba(SUENA, "las que llegan con el servidor caído suenan en 25 s o menos desde que se compone, una vez")],
     ["Una mesa sin movimiento, a su hora", "Sí, aparte de las comandas", prueba(SUENA, "una mesa sin movimiento sigue sonando a su hora, y aparte de las comandas")],
     ["Una comanda que falta en una lectura y vuelve", "**Ya no**", prueba(SUENA, "una comanda que falta en una lectura y vuelve en la siguiente no suena ni se resalta otra vez")],
     ["Una llamada que falta y vuelve", "**Ya no**", prueba(SUENA, "una llamada que falta en una lectura y vuelve en la siguiente, tampoco")],
@@ -139,7 +154,19 @@ ${tabla(
 
 ## La lectura que falló
 
-Quien lee por su cuenta (tras una acción que no salió, por ejemplo) ahora se lo dice al canal, que reintenta a los 3 s y cada vez más espaciado, hasta 60 s. Si el servidor pide esperar (\`Retry-After\`), no se pregunta antes: ni por otro toque ni por un latido. Un aviso de cambio, volver a la app o a la red y rehacer una línea caída sí leen en el acto, como antes. Lo cuidan ${prueba(FALLO, "la lectura de una acción propia falla con la línea sana: se reintenta a los 3 s y el aviso se va con la que contesta")} y otras dos del mismo archivo.
+Quien lee por su cuenta (tras una acción que no salió, por ejemplo) ahora se lo dice al canal, que reintenta a los 3 s y cada vez más espaciado, hasta 60 s. Si el servidor pide esperar (\`Retry-After\`), no se pregunta antes: ni por otro toque ni por un latido. Otro toque que falla no vuelve a contar la espera: sólo la alarga si el servidor pide más de lo que faltaba, y justo hasta ahí. Un aviso de cambio, volver a la app o a la red y rehacer una línea caída sí leen en el acto, como antes. Lo cuidan ${prueba(FALLO, "la lectura de una acción propia falla con la línea sana: se reintenta a los 3 s y el aviso se va con la que contesta")} y otras dos del mismo archivo.
+
+**Un latido con algo nuevo no espera a ese reintento.** La primera versión de esta tarea lo hacía esperar, como pedía el encargo. En la revisión, la maestra B midió lo que costaba: si el servidor se compone justo después de un intento fallido, la comanda que llegó durante la caída no se ve ni suena hasta el siguiente, que puede ser un minuto después. Ahora:
+
+- con la **misma** versión que se ve, el latido no lee: el aviso de fallo se quita con el reintento, a su hora;
+- con **otra**, lee aunque falte para el reintento, y sólo espera lo que pidió el servidor.
+
+${tabla(
+  ["Código", "Peor espera desde que el servidor se compone", "Lecturas en 10 minutos de caída (seis comandas · una)"],
+  [["antes", "`master`, `2ff184b`"], ["revisado", "Lo que se revisó, `152b4b2`"], ["ahora", "Ahora"]].map(([e, nombre]) => [nombre, `${n(espera(e))} s`, esperas.filter((f) => f.etiqueta === e).map((f) => n(f.lecturasEn10Min)).join(" · ")]),
+)}
+
+Medido con la línea simulada viva y las lecturas fallando sin \`Retry-After\`; el servidor se compone en cada segundo de los ${n(esperas[0].segundos)} siguientes a seis comandas en 24 s, y de los ${n(esperas[1].segundos)} siguientes a una sola (\`peor-espera.test.ts\`). El precio es una lectura más por latido, mientras el servidor falla. **Si también se cae la línea no hay latidos:** el teléfono pregunta solo y, tras varios fallos, cada ${n(RETROCESO)} s como mucho; eso ya era así y no se tocó.
 
 **Quién más lee por su cuenta:**
 
@@ -178,7 +205,7 @@ ${tabla(
 
 Hasta ${ms(sinEfecto)} no pasa; a los ${ms(conEfecto)} empieza. Dura, más o menos, lo que falte para que el atrasado se entere.
 
-**En Chromium, con las lecturas dirigidas** para que siempre toque el peor reparto (dos tonos son un aviso):
+**En Chromium, con las lecturas dirigidas** para que siempre toque el peor reparto (dos tonos son un aviso). Se midió antes de la ronda de revisión, que sólo cambió qué pasa cuando una lectura falla, y aquí no falla ninguna:
 
 ${tabla(["Código", "Atraso", "Qué la hizo leer", "Desapareció", "Cuánto (de la más corta a la más larga)", "Tonos"], ["antes", "ahora", "variante"].flatMap((e) => enNavegador(e).map(renglonNav)))}
 
@@ -202,8 +229,9 @@ ${tabla(["Código", "Pantalla", "Atraso", "Atoradas", "Sonidos de más", "Retroc
 
 ## Cómo se comprobó
 
-- **En rojo primero:** con el \`usePiso.ts\` y el \`canal.ts\` de \`master\`, ${enRojo} de estas pruebas fallan y ${enVerde} pasan (\`salidas/pruebas-en-rojo.txt\`).
+- **En rojo primero:** con el \`usePiso.ts\` y el \`canal.ts\` de \`master\`, ${enRojo} de estas pruebas fallan y ${enVerde} pasan (\`salidas/pruebas-en-rojo.txt\`). Con el \`canal.ts\` que se revisó fallan ${enRojoLaRonda} (\`salidas/pruebas-en-rojo-ronda.txt\`).
 - **Mutaciones:** ${mutaciones.length} formas de romper las reglas, todas notadas (\`salidas/mutaciones.tsv\`), incluidas las que pide la tarea.
+- **Ninguna prueba corría con la línea sorda.** El canal descarta en silencio una versión de más de 200 caracteres, y la del servidor simulado crecía con cada comanda: con cinco sin atender ya no cabía. En toda la suite del frontend no pasó en ninguna; la más larga que se mandó fue de ${n(SORDO.masLarga)} caracteres, y los ${n(SORDO.ilegibles)} mensajes ilegibles de los ${n(SORDO.mensajes)} los mandan a propósito dos pruebas. Ahora esa versión es corta, como la de verdad, y el simulador da un error si manda algo que el canal no entiende.
 - **En el navegador,** \`verificar-personal.mjs\`: ${chromium[0].replace(" ok", "")} en Chromium, en la sesión, y ${webkit[3]} en WebKit, en la CI de la rama (commit \`${webkit[1]}\`, trabajo ${webkit[2]}): ese motor no está en el contenedor de la sesión. El paso Q es nuevo: la línea abierta en el worker atrasado. Con el código de antes sale en rojo.
 - **En la suite,** las corridas al azar de \`dos-workers.test.tsx\` exigen cero sonidos de más y cero comandas calladas.
 
@@ -225,6 +253,7 @@ node $D/mutaciones.mjs > $D/salidas/mutaciones.tsv
 npm --prefix frontend run build
 node $D/desaparicion.mjs $D/salidas/navegador.jsonl ahora        # y con otro dist: antes, variante
 (cd frontend && CORRIDAS=3000 SALIDA=<archivo.jsonl> npx vitest run src/compartido/eventos/dos-workers.test.tsx)
+(cd frontend && ETIQUETA=ahora SALIDA=<archivo.jsonl> npx vitest run …)        # peor-espera y hueco-de-la-variante: cómo, en cada archivo
 node $D/informe.mjs
 \`\`\`
 `;

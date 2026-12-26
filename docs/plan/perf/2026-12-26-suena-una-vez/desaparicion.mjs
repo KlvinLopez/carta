@@ -68,6 +68,7 @@ try {
         await servir();
         await pide.agregar(platillo);
         const r = await tableta.vivir({ numero: mesa.numero, escribir: () => pide.confirmar(), llamada });
+        if ((r.cortes > 0) !== (llamada !== undefined)) throw new Error(`Se perdieron ${r.cortes} peticiones: no la hizo leer lo que dice la vuelta.`);
         appendFileSync(SALIDA, `${JSON.stringify({ motor: MOTOR, etiqueta: ETIQUETA, atrasoMs, disparo, ...r })}\n`);
       }
     }

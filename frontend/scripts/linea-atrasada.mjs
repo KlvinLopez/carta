@@ -37,11 +37,15 @@ export async function abrirTabletaAtrasada({ contexto, servidor, atrasada, atras
   let alDia = Infinity;
   let quedan = {};
   let perder = null;
+  let cortes = 0;
   const inter = await abrirIntermediario(servidor, RUTA_LINEA, (peticion) => {
     // En WebKit por el frente pasan todas las páginas abiertas: sólo se mueve lo de este aparato.
     if (suAparato === null || !peticion.headers.cookie?.includes(suAparato)) return undefined;
     const ruta = peticion.url.split('?')[0];
-    if (perder?.(peticion.method, ruta)) return 'cortar';
+    if (perder?.(peticion.method, ruta)) {
+      cortes += 1;
+      return 'cortar';
+    }
     if (ruta === RUTA_LINEA) return atrasada.puerto;
     if (peticion.method !== 'GET' || !LECTURAS.includes(ruta)) return undefined;
     quedan[ruta] = (quedan[ruta] ?? alDia) - 1;
@@ -59,9 +63,11 @@ export async function abrirTabletaAtrasada({ contexto, servidor, atrasada, atras
   /**
    * `escribir` manda la comanda de la mesa `numero`, que ya no debe tener ninguna lista. `llamada` es la mesa cuya llamada se
    * toca (la petición se pierde, y la pantalla relee por su cuenta); sin ella, vuelve la red. Las horas, desde la escritura.
+   * `cortes`: las veces que se perdió esa acción. Con `llamada`, alguna, o lo que la hizo leer fue otra cosa. Puede ser más de
+   * una con un solo toque: Chromium repite por su cuenta la petición que se corta en una conexión que ya había usado.
    */
   async function vivir({ numero, escribir, llamada }) {
-    [alDia, quedan] = [Infinity, {}];
+    [alDia, quedan, cortes] = [Infinity, {}, 0];
     const boton = llamada && pagina.getByRole('button', { name: `Atender la llamada de la mesa ${llamada}` });
     if (boton) await boton.waitFor({ timeout: 10_000 });
     // El atrasado se entera de lo de antes y se queda con su copia, que ya no es reciente (0.25 s) cuando se escribe.
@@ -85,7 +91,7 @@ export async function abrirTabletaAtrasada({ contexto, servidor, atrasada, atras
     const visto = await veces();
     const [, vio, seFue, volvio] = visto.map((v) => v.t - en);
     const avisoEn = linea.dijo.find((m) => m.evento === 'cambio' && m.t >= en)?.t;
-    return { ibaAtrasada, vio, seFue, volvio, seLoDijoLaLinea: avisoEn && avisoEn - en, tonos: (await pagina.evaluate(() => window.__tonos)) - sonaba, dice: visto.map((v) => v.dice) };
+    return { ibaAtrasada, cortes, vio, seFue, volvio, seLoDijoLaLinea: avisoEn && avisoEn - en, tonos: (await pagina.evaluate(() => window.__tonos)) - sonaba, dice: visto.map((v) => v.dice) };
   }
 
   return {

@@ -633,15 +633,16 @@ async function main() {
     const llamo = await pideQ.http.pedir('POST', '/llamar-mesero');
     if (llamo.estado !== 201) throw new Error(`llamar al mesero: HTTP ${llamo.estado}`);
     const vueltasQ = [];
-    for (const llamada of [undefined, mesaQ.numero]) {
+    const porQue = [undefined, mesaQ.numero];
+    for (const llamada of porQue) {
       await servirLaDeM();
       await pideM.agregar(platillo);
       vueltasQ.push(await tabletaQ.vivir({ numero: mesaM.numero, escribir: () => pideM.confirmar(), llamada }));
     }
     await tabletaQ.cerrar();
     await muyAtrasada.detener();
-    // Sin haberla visto desaparecer y volver, que suene una vez no prueba nada.
-    const ejercidoQ = vueltasQ.every((v) => v.ibaAtrasada && v.volvio !== undefined);
+    // Sin haberla visto desaparecer y volver, que suene una vez no prueba nada; y la acción tuvo que perderse de verdad.
+    const ejercidoQ = vueltasQ.every((v, i) => v.ibaAtrasada && v.volvio !== undefined && (v.cortes > 0) === (porQue[i] !== undefined));
     if (process.env.VERBOSO) console.log(`  ${JSON.stringify(vueltasQ)}`);
     anotar('Q. con la línea en el worker atrasado, una comanda que desaparece un momento y vuelve suena una sola vez, y la siguiente también suena', ejercidoQ && vueltasQ.every((v) => v.tonos === 2), `${ejercidoQ ? '' : 'no se ejerció la desaparición: '}[vuelve la red | una acción que se perdió] ${JSON.stringify(vueltasQ)}`);
 

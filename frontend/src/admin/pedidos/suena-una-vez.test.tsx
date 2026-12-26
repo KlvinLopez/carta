@@ -9,11 +9,11 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { crearCliente, ErrorApi, ESTADO_SIN_RED } from '../../compartido/http';
-import { crearServidorDeLineas } from '../../mocks/lineaSimulada';
+import { crearServidorDeLineas, type OpcionesLineas } from '../../mocks/lineaSimulada';
 import { crearServicioOpSimulado, type OpSimulado } from '../../mocks/servicioOpSimulado';
 import { crearFetchPedidos } from '../../mocks/servicioPedidosSimulado';
 import type { ComandasOp, MesasOp, ServicioPiso } from '../../personal/servicio';
-import { TOPE_RECORDADAS, usePiso } from '../../personal/usePiso';
+import { usePiso } from '../../personal/usePiso';
 import { alertaFalsa, avanzar, entrarConPin, montar as montarApp, ocultar } from '../../personal/utilesPrueba';
 import { VistaPedidos } from './PantallaPedidos';
 import { crearServicioPedidos } from './servicio';
@@ -43,8 +43,8 @@ function vistaDelPanel(op: OpSimulado, alerta: ReturnType<typeof alertaFalsa>, c
   );
 }
 
-async function montarPanel(sembrar: Sembrar = {}, preparar: Preparar = () => {}) {
-  const op = crearServicioOpSimulado({ rol: 'capitan', linea: { modo: 'normal' }, sembrar });
+async function montarPanel(sembrar: Sembrar = {}, preparar: Preparar = () => {}, linea: OpcionesLineas = {}) {
+  const op = crearServicioOpSimulado({ rol: 'capitan', linea: { modo: 'normal', ...linea }, sembrar });
   preparar(op);
   const alerta = alertaFalsa();
   const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
@@ -54,7 +54,7 @@ async function montarPanel(sembrar: Sembrar = {}, preparar: Preparar = () => {})
 }
 
 const PANTALLAS = [
-  ['la app del personal', (sembrar?: Sembrar, preparar?: Preparar) => montarApp({ sembrar, preparar })],
+  ['la app del personal', (sembrar?: Sembrar, preparar?: Preparar, linea?: OpcionesLineas) => montarApp({ sembrar, preparar, linea })],
   ['el panel del dueño', montarPanel],
 ] as const;
 
@@ -219,6 +219,35 @@ describe.each(PANTALLAS)('%s', (_nombre, montar) => {
   });
 
   // @ac AC-13.2
+  // @ac AC-40.5
+  it('las que llegan con el servidor caído suenan en 25 s o menos desde que se compone, una vez', async () => {
+    const { op, alerta } = await montar(undefined, undefined, { latidoConVersion: true });
+    await avanzar(1000);
+    const { mesas } = op.servicio;
+    op.servicio.mesas = () => Promise.reject(new ErrorApi(503, 'SERVICIO_OCUPADO', 'x'));
+    for (let i = 0; i < 6; i++) {
+      op.crearComanda(2);
+      await avanzar(4000);
+    }
+    expect([seVe(), alerta.sonar.mock.calls.length]).toEqual([0, 0]);
+    op.servicio.mesas = mesas;
+    await avanzar(25_000);
+    expect([seVe(), alerta.sonar.mock.calls.length]).toEqual([1, 1]); // las seis son de la misma mesa
+    await avanzar(60_000);
+    expect(alerta.sonar).toHaveBeenCalledTimes(1);
+  });
+
+  // @ac AC-13.2
+  it('con treinta comandas sin atender, la siguiente suena en cuanto la avisa la línea', async () => {
+    const { op, alerta } = await montar({ comandas: Array.from({ length: 30 }, (_, i) => 2 + (i % 3)) });
+    await avanzar(1000);
+    expect([seVe(), alerta.sonar.mock.calls.length]).toEqual([3, 0]);
+    op.crearComanda(2);
+    await avanzar(50);
+    expect([alerta.sonar.mock.calls.length, resaltada(2), resaltada(3)]).toEqual([1, true, false]);
+  });
+
+  // @ac AC-13.2
   it('lo que ya estaba al abrir la pantalla no suena, tampoco si desaparece y vuelve', async () => {
     const { op, alerta } = await montar({ comandas: [3], llamadas: [2] });
     await avanzar(1000);
@@ -361,10 +390,11 @@ describe('el tope de lo que se recuerda', () => {
     expect(await hay(1)).toBe(1);
     expect(await hay(2)).toBe(2);
     expect(await hay(1)).toBe(2); // la 1 se vuelve a ver: la que lleva más sin verse es la 2
-    expect(await hay(...serie(100, TOPE_RECORDADAS - 2))).toBe(3);
-    expect(await hay(1, 2)).toBe(3); // todavía caben todas
+    // La cifra va escrita: con la constante, la prueba pasaría con cualquier tope.
+    expect(await hay(...serie(100, 498))).toBe(3);
+    expect(await hay(1, 2)).toBe(3); // las 500 caben
     expect(await hay(1)).toBe(3);
-    expect(await hay(...serie(10_000, TOPE_RECORDADAS - 1))).toBe(4);
+    expect(await hay(...serie(10_000, 499))).toBe(4);
     expect(await hay(1)).toBe(4);
     expect(await hay(2)).toBe(5); // de la 2 ya no se acuerda
   });
@@ -372,7 +402,7 @@ describe('el tope de lo que se recuerda', () => {
   // @ac AC-13.2
   it('lo que está en pantalla no se olvida nunca, aunque sea más que el tope', async () => {
     const { hay } = await conElHook();
-    const muchas = serie(1, TOPE_RECORDADAS + 50);
+    const muchas = serie(1, 550);
     expect(await hay(...muchas)).toBe(1);
     expect(await hay(...muchas)).toBe(1);
     expect(await hay(...muchas, 9_999)).toBe(2);

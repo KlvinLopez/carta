@@ -46,7 +46,8 @@ interface Pantalla {
   miOrden?: () => number | null;
   /** Agrega un platillo a la orden propia: mientras dura, una lectura de la mesa puede no traerlo (`escrituras`). */
   pedir?: () => Promise<void>;
-  sonidos: () => number;
+  /** Cuántas veces sonó, si es una pantalla que suena: la del comensal no. */
+  sonidos?: () => number;
   /** Las versiones cuya comanda llegó a resaltarse. */
   resaltadas?: () => number[];
   desmontar: () => void;
@@ -114,7 +115,6 @@ function mesa(mundo: Mundo): Pantalla {
       terminar();
     },
     releer: () => h.result.current.releer(),
-    sonidos: () => 0,
     desmontar: h.unmount,
   };
 }
@@ -181,7 +181,8 @@ async function corrida(semilla: number, atrasoMs: number, montar: (m: Mundo) => 
     retrocesos,
     porAvisoViejo,
     // Varias que llegan en una lectura son un solo toque: puede haber menos sonidos que comandas, nunca más.
-    sonidosDeMas: Math.max(0, p.sonidos() - comandas),
+    sonidosDeMas: p.sonidos ? Math.max(0, p.sonidos() - comandas) : 0,
+    muda: p.sonidos !== undefined && comandas > 0 && p.sonidos() === 0,
     calladas: p.resaltadas ? comandas - p.resaltadas().length : 0,
     ...mundo.cuentas(),
   };
@@ -191,28 +192,35 @@ async function corrida(semilla: number, atrasoMs: number, montar: (m: Mundo) => 
 }
 
 describe('dos workers, uno atrasado, y todo lo que puede pasar a la vez', () => {
-  // @ac AC-13.2
-  // @ac AC-40.2
-  // @ac AC-40.6
-  it.each([
-    ['el piso', 270, piso],
-    ['el piso', 700, piso],
-    ['la mesa', 270, mesa],
-    ['la mesa', 700, mesa],
-    ['la mesa de quien pide', 0, mesaQuePide],
-    ['la mesa de quien pide', 700, mesaQuePide],
-  ] as const)('%s, con %i ms de atraso: nada se queda viejo y cada comanda suena una vez', async (nombre, atrasoMs, montar) => {
+  async function muchasCorridas(nombre: string, atrasoMs: number, montar: (m: Mundo) => Pantalla) {
     const todas: Awaited<ReturnType<typeof corrida>>[] = [];
     for (let s = 1; s <= CORRIDAS; s++) todas.push(await corrida(s, atrasoMs, montar));
     const suma = (f: (r: (typeof todas)[number]) => number) => todas.reduce((a, r) => a + f(r), 0);
     if (SALIDA) {
       const linea = { pantalla: nombre, atrasoMs, corridas: CORRIDAS, atoradas: suma((r) => +r.atorada), trasElLatido: suma((r) => +r.trasElLatido), retrocesos: suma((r) => r.retrocesos), porAvisoViejo: suma((r) => r.porAvisoViejo), sonidosDeMas: suma((r) => r.sonidosDeMas), peticiones: suma((r) => r.peticiones), deLaBase: suma((r) => r.deLaBase) };
       appendFileSync(SALIDA, `${JSON.stringify(linea)}\n`);
-      return;
+      return [];
     }
     expect(todas.filter((r) => r.atorada || r.trasElLatido).map((r) => r.semilla)).toEqual([]);
-    expect(todas.filter((r) => r.sonidosDeMas > 0 || r.calladas > 0).map((r) => r.semilla)).toEqual([]);
+    return todas;
+  }
+
+  // @ac AC-13.2
+  // @ac AC-40.2
+  // @ac AC-40.6
+  it.each([270, 700])('el piso, con %i ms de atraso: nada se queda viejo y cada comanda suena una vez', async (atrasoMs) => {
+    const todas = await muchasCorridas('el piso', atrasoMs, piso);
+    expect(todas.filter((r) => r.sonidosDeMas > 0 || r.calladas > 0 || r.muda).map((r) => r.semilla)).toEqual([]);
   }, 3_600_000);
+
+  // @ac AC-40.2
+  // @ac AC-40.6
+  it.each([
+    ['la mesa', 270, mesa],
+    ['la mesa', 700, mesa],
+    ['la mesa de quien pide', 0, mesaQuePide],
+    ['la mesa de quien pide', 700, mesaQuePide],
+  ] as const)('%s, con %i ms de atraso: nada se queda viejo', async (nombre, atrasoMs, montar) => void (await muchasCorridas(nombre, atrasoMs, montar)), 3_600_000);
 });
 
 describe('pedir y recargar, con las lecturas en el worker atrasado', () => {
@@ -269,10 +277,10 @@ async function conLaLineaEnElAtrasado(semilla: number, disparo: Disparo, atrasoM
     if (!seVe && seVioEn !== null && seFueEn === null) seFueEn = ms;
     if (seVe && seFueEn !== null && volvioEn === null) volvioEn = ms;
   }
-  const sonidos = p.sonidos();
+  const sonidos = p.sonidos!();
   mundo.escribir(); // otra comanda: ésa sí es nueva
   await avanzar(atrasoMs + 2000);
-  const conOtra = p.sonidos();
+  const conOtra = p.sonidos!();
   p.desmontar();
   suyo.mockRestore();
   return { semilla, seVioEn, seFueEn, volvioEn, sonidos, conOtra };

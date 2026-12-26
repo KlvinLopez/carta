@@ -25,8 +25,8 @@ veía: sin eso toma por más nuevo lo que contesta un worker atrasado a la lectu
 +  pintada(version: string | null, vista?: string | null, salio?: number): void;
    /**
     * La pantalla leyó por su cuenta y falló (429, 5xx o sin red): el canal la reintenta como si fuera suya, para que el
-    * aviso de fallo se vaya con la primera que conteste (T-4.95). Si ya hay una lectura en curso o un reintento a una hora
-@@ -207,6 +212,8 @@
+    * aviso de fallo se vaya con la primera que conteste (T-4.95). Con una lectura en curso, manda su resultado. Con un
+@@ -208,6 +213,8 @@
  
    let parado = false;
    let etag: string | null = null;
@@ -35,7 +35,7 @@ veía: sin eso toma por más nuevo lo que contesta un worker atrasado a la lectu
    /** La última versión que dijo la línea viva (`hola`, `cambio` o latido); se olvida al cerrarse: ya no dice nada. */
    let ultimaAnunciada: string | null = null;
    /** La versión por la que ya salió la repetición: no hay otra por ella hasta un aviso nuevo o hasta volver. */
-@@ -311,7 +318,7 @@
+@@ -313,7 +320,7 @@
     * Lo pintado no es la versión anunciada (AC-40.2): otro worker aún no procesó el aviso. Una vez más por versión. Oculta
     * o detenida no hay nada anunciado: `cerrarLinea` lo olvidó.
     */
@@ -44,7 +44,7 @@ veía: sin eso toma por más nuevo lo que contesta un worker atrasado a la lectu
      if (anunciado === null || anunciado === yaRepetida || mismaVersion(etag, anunciado)) return;
      olvidarRepeticion();
      // Los ETag no se ordenan: si trajo una más nueva, la repetición sobra, pero es una y no se pierde nada.
-@@ -319,10 +326,22 @@
+@@ -321,10 +328,22 @@
        tRepetir = undefined;
        if (mismaVersion(etag, anunciado)) return;
        yaRepetida = anunciado;
@@ -68,7 +68,7 @@ veía: sin eso toma por más nuevo lo que contesta un worker atrasado a la lectu
    /** `deVuelta`: la de volver a la app o a la red, que dice qué versión se ve para no pintar algo más viejo. */
    function pedirLectura(anunciado: string | null = null, despues?: (r: Lectura) => void, deVuelta = false, porLatido = false) {
      if (parado || oculto()) return;
-@@ -354,6 +373,7 @@
+@@ -356,6 +375,7 @@
      const mia: LecturaEnCurso = { control: new AbortController(), despues };
      lectura = mia;
      const enviado = etag;
@@ -76,7 +76,7 @@ veía: sin eso toma por más nuevo lo que contesta un worker atrasado a la lectu
      let r: Lectura;
      try {
        r = await op.leer(enviado, mia.control.signal, anunciado ?? (deVuelta ? enviado : null));
-@@ -372,13 +392,14 @@
+@@ -374,13 +394,14 @@
        return;
      }
      if (r.tipo === 'ok') {
@@ -84,7 +84,7 @@ veía: sin eso toma por más nuevo lo que contesta un worker atrasado a la lectu
 +      verse(r.etag);
        ultimaOkEn = ahora();
        fallosLectura = 0;
-       esperaPedidaMs = 0;
+       noAntesDe = Number.NEGATIVE_INFINITY;
        // Con lo último que dijo la línea, no con lo que se anunció al pedirla: un aviso que llegó mientras volaba no pidió
        // nada si la pantalla ya tenía esa versión (`pintada`), y ésta pudo acabar de quitársela (T-4.87).
 -      repetirSiFalta(ultimaAnunciada ?? anunciado);
@@ -92,8 +92,8 @@ veía: sin eso toma por más nuevo lo que contesta un worker atrasado a la lectu
 +      repetirSiFalta(dicho, yaSeVeia(enviado, enviadoDesde, salio, dicho) ? (r.etag ?? r.vista) : null);
      } else {
        fallosLectura += 1;
-       esperaPedidaMs = r.reintentarEnS ? r.reintentarEnS * 1000 : 0;
-@@ -785,10 +806,11 @@
+       anotarEspera(r.reintentarEnS);
+@@ -803,10 +824,11 @@
        if (degradado) return 'degradado';
        return fuente && holaEn !== null ? 'linea' : 'conectando';
      },
