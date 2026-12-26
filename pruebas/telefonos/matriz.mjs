@@ -43,6 +43,7 @@ export const TRABAJOS = {
   'android-mesero': { que: 'el teléfono del mesero', guion: 'mesero' },
   'android-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', roto: '1', cae: 'la comanda se ve en 1 segundo', pasos: 'comandas' },
   'android-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', pasos: 'quieta' },
+  'android-quieta-rota': { que: 'control: una mesa sin movimiento, sin sonido', guion: 'mesero', roto: '1', cae: 'la mesa quieta suena una sola vez', pasos: 'quieta' },
   'android-mesa': { que: 'una mesa con dos teléfonos a la vez', guion: 'mesa', dos: '1' },
   'android-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', dos: '1', roto: '1', cae: 'en 1 segundo o menos' },
   'android-cambio': { que: 'cambiarse de mesa', guion: 'cambio' },
