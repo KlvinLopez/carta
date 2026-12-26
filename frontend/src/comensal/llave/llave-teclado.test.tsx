@@ -1,16 +1,18 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { medir, ponerVista, quitarVista } from '../../compartido/vistaDePrueba';
+import { medir, ponerVista, quitarVista, type VistaDePrueba } from '../../compartido/vistaDePrueba';
 import { HojaUnirme } from './HojaUnirme';
 
-beforeEach(() => ponerVista());
+let vista: VistaDePrueba;
+beforeEach(() => {
+  vista = ponerVista();
+});
 afterEach(() => quitarVista());
 
 describe('«Unirme» con el teclado abierto (T-4.104)', () => {
   // @ac AC-42.6
   it('se desplaza hasta que se ven las casillas y «Entrar a la mesa», no sólo el campo', () => {
-    const vista = ponerVista();
     render(<HojaUnirme abierta onCerrar={() => undefined} numeroMesa={7} onUnirse={vi.fn()} />);
     const campo = screen.getByLabelText('Las seis cifras de la entrada');
     const entrar = screen.getByRole('button', { name: 'Entrar a la mesa' });
