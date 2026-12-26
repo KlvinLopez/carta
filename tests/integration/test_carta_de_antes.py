@@ -5,14 +5,15 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from tests.bd_pruebas import alembic, base_desechable
 
-GUION = (
-    Path(__file__).resolve().parents[2] / "deploy" / "recuperacion" / "carta_de_antes.sql"
-).read_text(encoding="utf-8")
+RECUPERACION = Path(__file__).resolve().parents[2] / "deploy" / "recuperacion"
+GUION = (RECUPERACION / "carta_de_antes.sql").read_text(encoding="utf-8")
+SE_PERDIO = (RECUPERACION / "que_se_perdio.sql").read_text(encoding="utf-8")
 SEMBRAR = """
 WITH r AS (INSERT INTO restaurante (nombre, slug) VALUES ('La Ceiba', 'la-ceiba') RETURNING id),
      c AS (INSERT INTO categoria_menu (restaurante_id, nombre, orden) SELECT id, 'Moles', 1 FROM r
@@ -59,3 +60,37 @@ async def test_ensena_los_alergenos_las_etiquetas_y_lo_que_lleva(
     assert mole["etiquetas"] == "picante"
     assert mole["¿qué lleva?"] == (lleva or "")
     assert (arroz["alérgenos"], arroz["etiquetas"], arroz["¿qué lleva?"]) == ("", "", "")
+
+
+# Lo que la guía dice que significa cada respuesta (§8.4 y §8.8; la redacción, en `tests/unit/test_guia_recuperacion.py`).
+async def test_vacia_es_una_copia_sin_su_carta_y_sin_tablas_es_un_error(url_bd: str) -> None:
+    async with base_desechable(url_bd, "carta_vacia") as url:
+        motor = create_async_engine(url, poolclass=NullPool)
+        try:
+            # Producción ya recuperada desde R2: **Query** abre `railway`, que no tiene tablas.
+            for guion in (
+                GUION.replace(":'restaurante'", "'la-ceiba'"),
+                SE_PERDIO.replace(":'corte'", "'2026-12-22T04:00:15Z'"),
+            ):
+                with pytest.raises(ProgrammingError, match='relation ".+" does not exist'):
+                    async with motor.connect() as conexion:
+                        await conexion.exec_driver_sql(guion)
+            alembic("upgrade", "head", url=url)
+            async with motor.begin() as conexion:
+                await conexion.execute(
+                    text("INSERT INTO restaurante (nombre, slug) VALUES ('Nuevo', 'aun-sin-carta')")
+                )
+                await conexion.execute(text(SEMBRAR))
+                filas = {
+                    slug: len(
+                        (
+                            await conexion.exec_driver_sql(
+                                GUION.replace(":'restaurante'", f"'{slug}'")
+                            )
+                        ).all()
+                    )
+                    for slug in ("la-ceiba", "aun-sin-carta", "todavia-no-existia")
+                }
+        finally:
+            await motor.dispose()
+    assert filas == {"la-ceiba": 2, "aun-sin-carta": 0, "todavia-no-existia": 0}
