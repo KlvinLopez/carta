@@ -211,7 +211,7 @@ const medirUnirme = (pagina) =>
       conFoco: document.activeElement === campo,
       sobreElTeclado: dialogo.getBoundingClientRect().bottom <= vista.offsetTop + vista.height + 0.5,
       centro: { x: b.x + b.width / 2, y: b.y + b.height / 2 },
-      detalle: `visible ${Math.round(techo)}–${Math.round(suelo)}, casillas ${Math.round(piezas[0].top)}–${Math.round(piezas[0].bottom)}, botón ${Math.round(b.top)}–${Math.round(b.bottom)}, hoja hasta ${Math.round(dialogo.getBoundingClientRect().bottom)}`,
+      detalle: `visible ${Math.round(techo)}–${Math.round(suelo)}, casillas ${Math.round(piezas[0].top)}–${Math.round(piezas[0].bottom)}, botón ${Math.round(b.top)}–${Math.round(b.bottom)}, hoja hasta ${Math.round(dialogo.getBoundingClientRect().bottom)} de ${Math.round(vista.offsetTop + vista.height)}, teclado ${window.__teclado.arriba() ? 'arriba' : 'abajo'}`,
     };
   });
 
