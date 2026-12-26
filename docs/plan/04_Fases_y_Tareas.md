@@ -2492,6 +2492,38 @@ Pasa con la base chica, que es la de un restaurante que empieza, y se quita sola
 **Verificar:** `npx vitest run src/personal src/admin/pedidos src/comensal/cuenta`; `node frontend/scripts/verificar-personal.mjs` en Chromium; `uv run python scripts/verificar_trazabilidad.py --tarea T-4.96 --estricto`; puerta de calidad.
 **Marcha atrás:** volver a la versión anterior; no toca la base ni el contrato.
 
+### T-4.97 — La nota para la cocina no se pierde ni se corta en silencio
+**Depende de:** nada que falte en `master` · **Carriles:** H, y sólo: `frontend/src/comensal/{orden,armado}/`; `comensal/llave/{PantallaLlave,AvisoNoSubieron}.tsx`; `comensal/cuenta/HojaCuenta.tsx` (sólo «Confirmarlos y cerrar mi cuenta»); `comensal/SesionMesa.tsx` (sólo para pasar lo de estas pantallas); un módulo en `frontend/src/compartido/` para contar letras; `mocks/servicioOrdenSimulado.ts` y las pruebas de todo ello · **Modelo:** Sonnet `high` · **Cuándo:** antes del piloto; entra a `master` con el sí de Calvin (tarjeta **B45** del registro)
+**Criterios:** AC-10.1, AC-10.3, AC-10.6
+
+**Problema.** En esa nota se escriben alergias, y hoy hay cuatro formas de que la cocina no la reciba. Las tres primeras pasan con una nota corta. **Reproducidas por la maestra B el 26 de diciembre** con la pantalla de verdad y el servidor simulado:
+
+| Qué hace la persona | Qué pasa |
+|---|---|
+| Escribe la nota y toca «Confirmar mi orden» sin que el campo pierda el foco | La orden sale **sin la nota** y nada lo dice. La nota sólo se guarda al salir del campo (`onBlur`) |
+| Escribe la nota, toca «Confirmar» y al servidor le falla guardarla (503) | La orden sale **sin la nota**. Queda un «No pudimos completar la acción», que no dice que la orden sí salió |
+| Escribe la nota y cierra la hoja con Escape | Al volver, el campo está vacío |
+| Pega o dicta más de 140 letras | El navegador corta en 140 (`maxLength`) sin decirlo. Lo armado antes de unirse se corta además dos veces con `slice` (`servicioArmado.ts`) |
+
+Que un toque en «Confirmar» no le quite el foco al campo en un iPhone es un **supuesto**: Playwright no es iOS. El arreglo no debe depender de eso: la nota se toma de lo escrito, nunca del `blur`.
+
+**Entregable**
+1. **Confirmar guarda antes lo escrito.** Al tocar «Confirmar mi orden» se guarda toda nota que difiera de la que tiene el servidor, y sólo si **todas** quedaron sale la confirmación. Si una falla, la orden sigue armándose, el aviso de siempre lo dice, lo escrito se queda en su campo y otro toque lo repite. Lo mismo al tocar «Confirmarlos y cerrar mi cuenta».
+2. **Una nota que no cabe no se corta ni se manda.** El texto entra entero y debajo dice «Máximo 140 letras: sobran 12.» («sobra 1» en singular). Mientras no quepa, «Confirmar», «Confirmarlos y cerrar mi cuenta» y «Unirme a la mesa» (el de la hoja y el de la barra) no siguen: abren «Mi orden» si hace falta y llevan el foco a ese campo, el primero si hay varios.
+3. **Se cuenta como el servidor:** sin los espacios de las orillas y en puntos de código, no en unidades de JavaScript (`_validar_notas` y `ck_item_orden_notas`): 140 emojis caben. `largoEnPuntos` ya existe en `admin/gestion/mensajes.ts`, y la carta no puede importar nada del panel (`sin-panel.mjs`): pásala a `compartido/` y que `mensajes.ts` la vuelva a exportar. La frase de «sobran» va en el mismo módulo: T-4.82 trae la suya en el editor del dueño y al unirse queda una sola.
+4. **Lo escrito y sin guardar sobrevive** a cerrar la hoja, a que llegue un cambio de la mesa mientras se escribe y a recargar la página: iOS descarta la pestaña al abrir la cámara. Va junto a la copia de la orden, con sus mismas reglas (`almacenOrden.ts`: 12 h, por sesión, validada al leer, y se borra al confirmar, al salir y con la mesa cerrada). Se va con su platillo si se quita. No lleva alias ni código de mesa.
+5. **Lo armado antes de unirse no se corta.** Desde el menú lo detiene el punto 2. Con el QR de una llave (`/m/llave`) o al cambiarse de mesa no hay campo donde corregir y la llave dura 2 minutos: **la persona entra**, ese platillo no se manda y se le dice con su nombre. El servidor ya hace eso con una nota de 141 a 1,000 letras (`no_subieron`), pero con más de 1,000 rechaza la entrada entera (`MAX_NOTA_CUERPO`): por eso lo aparta el teléfono. El aviso de hoy da otro motivo («Ya no se puede pedir o pasa del límite de piezas») y aquí sería falso. Texto propuesto: «No subimos Enchiladas a tu orden: su nota pasa de 140 letras. Agrégalo otra vez con una más corta.»
+6. **PRD.** AC-10.1 añade: «una nota más larga no se corta: la app dice cuántas letras sobran y no confirma hasta que quepa». **AC-10.6** (nuevo): «CUANDO el comensal confirme su orden, LA app DEBERÁ guardar antes la nota que esté escrita, aunque no haya salido del campo; SI no puede guardarla, ENTONCES no confirma, lo dice y conserva lo escrito». Las dos con «(Calvin, B45)» y la fecha de su respuesta: hasta que conteste, la rama no entra.
+
+**Reglas que hereda:** las de `useOrden` (T-3.5, T-4.69): las acciones van en cola, una escritura de la orden pasa por `accion`, y una clave de confirmar es de un intento. Un botón que ya se tocó no confirma dos veces. El error lleva `aria-invalid` y va unido al campo con la frase «La leen tu mesa y el personal.» (AC-10.5), que se queda.
+
+**Fuera de alcance:** el servidor y el contrato, que ya cuentan bien; el tope de 140; el buscador del menú; `*.module.css`, salvo lo mínimo en `Orden.module.css`, y `orden.test.tsx`, salvo la prueba que fija el `maxlength`: los dos los cambia T-4.92.
+
+**Pruebas primero,** en rojo con el código de hoy: las cuatro filas de la tabla, con `fireEvent.click` sin `blur` en la primera. Además: dos platillos con nota y falla la segunda; la nota que no cabe en el segundo de tres; recargar con una nota a medias; un cambio de la mesa a media palabra; 140 y 141 emojis; espacios en las orillas; subir con el QR de una llave una nota de 141 y otra de 1,001 letras, y que la persona entre en las dos; y que con la mesa cerrada no quede nada escrito en el teléfono (`copia-local.test.tsx`). Mutaciones: guardar sólo en `blur`; confirmar aunque falle la nota; contar con `.length`; no quitar los espacios; volver a poner un `slice`; no borrar lo escrito al salir de la mesa; olvidar uno de los cuatro botones del punto 2 (una mutación por botón).
+**En un navegador de verdad:** un paso nuevo en `verificar-personal.mjs`, en los dos motores: con pantalla táctil, escribir la nota, tocar «Confirmar» sin nada en medio y leerla en la comanda del personal.
+**Verificar:** `npx vitest run src/comensal`; `node frontend/scripts/verificar-personal.mjs` en Chromium (WebKit, en la CI); `uv run python scripts/verificar_trazabilidad.py --tarea T-4.97 --estricto`; puerta de calidad.
+**Marcha atrás:** volver a la versión anterior, que no lee lo escrito y sin guardar; no toca la base ni el contrato.
+
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
 **Verificar:** `curl -sf https://<dominio>/health` y un restaurante operando en producción.
