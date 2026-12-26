@@ -226,7 +226,7 @@ sequenceDiagram
 | Comensal `GET /p/sesion` | Armando la orden; cuenta cerrada | 3 s |
 | | Esperando la comanda | 12 s |
 | | Comanda servida | 45 s |
-| | Su cuenta pagada | sólo al volver a primer plano |
+| | Su cuenta pagada | sólo al volver a primer plano; si su última lectura falló, se reintenta hasta que una conteste (T-4.89) |
 | Personal `GET /op/mesas` | Siempre | 5 s |
 | Panel del dueño `GET /admin/…/mesas-vivo` | Siempre, sólo como respaldo: la línea propia del panel (pase de línea, F3-2) es lo normal | 5 s |
 

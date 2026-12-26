@@ -1411,6 +1411,20 @@ describe('la línea que se queda callada (T-4.89)', () => {
 
   // @ac AC-40.13
   // @ac AC-40.5
+  it('la que habló, se cerró a su hora, volvió a saludar y calló también vivió sana: los dos de antes no cuentan', async () => {
+    const b = await dosFallosYUnaSana();
+    await avanzar(9 * MIN);
+    b.lineas.cambiarModo('muda');
+    b.lineas.cortar('cortar'); // el cierre programado: el navegador la reconecta y ella saluda
+    await avanzar(3010 + 40_100);
+    expect(b.lineas.fuentes[2]!.cerrada).toBe(true);
+    await avanzar(2000);
+    expect(b.canal.modo).toBe('linea');
+    expect(b.lineas.fuentes).toHaveLength(4);
+  });
+
+  // @ac AC-40.13
+  // @ac AC-40.5
   it('la que sólo saludó y calló no vivió sana: con dos intentos fallidos antes, es el tercero', async () => {
     const b = await dosFallosYUnaSana({ modo: 'no_existe' });
     b.lineas.callar();
@@ -1511,6 +1525,52 @@ describe('la línea que se queda callada (T-4.89)', () => {
       const m = b.lecturas.length;
       await avanzar(5 * MIN);
       expect(b.lecturas).toHaveLength(m);
+    });
+
+    // @ac AC-40.13
+    // @ac AC-40.5
+    it('si el servidor pidió esperar, el primer latido no se lo salta: se lee cuando dijo', async () => {
+      const b = montar({ modo: 'muda', latidoConVersion: true, azar: 0 });
+      while (b.canal.modo !== 'degradado') await avanzar(100);
+      b.lineas.cambiarModo('normal');
+      while (b.lineas.abiertas().length === 0) await avanzar(100);
+      await avanzar(10_000);
+      b.forzar({ tipo: 'fallo', reintentarEnS: 60 }); // un 429 mientras pregunta
+      const n = b.lecturas.length;
+      while (b.lecturas.length === n) await avanzar(100);
+      const dijo = Date.now();
+      while (b.canal.modo === 'degradado') await avanzar(100);
+      expect(Date.now() - dijo).toBeLessThan(20_000);
+      await avanzar(dijo + 59_800 - Date.now());
+      expect(b.lecturas).toHaveLength(n + 1);
+      await avanzar(20_000);
+      expect(b.lecturas).toHaveLength(n + 2);
+      expect(b.esperadas.at(-1)).toBe('"v1"'); // la última que dijo la línea
+      await avanzar(5 * MIN);
+      expect(b.lecturas).toHaveLength(n + 2);
+    });
+
+    // @ac AC-40.13
+    // @ac AC-40.5
+    it('con la cuenta pagada, un fallo se reintenta hasta que una contesta, y ahí se deja de preguntar', async () => {
+      const b = montar({ latidoConVersion: true, azar: 0, intervalo: null });
+      await avanzar(25_010);
+      b.lineas.callar();
+      b.forzar(FALLO, FALLO);
+      await avanzar(40_100);
+      expect(b.lecturas).toHaveLength(2);
+      await avanzar(60 * MIN);
+      expect(b.lecturas).toHaveLength(4); // otra que falla y la que contesta
+      expect(b.forzadas).toHaveLength(0);
+    });
+
+    // @ac AC-40.5
+    it('con la cuenta pagada y las lecturas buenas, al quedarse sin línea no se pregunta nada', async () => {
+      const b = montar({ modo: 'no_existe', azar: 0, intervalo: null });
+      while (b.canal.modo !== 'degradado') await avanzar(100);
+      const n = b.lecturas.length;
+      await avanzar(60 * MIN);
+      expect(b.lecturas).toHaveLength(n);
     });
 
     // @ac AC-40.13
@@ -1704,6 +1764,20 @@ describe('la línea que se queda callada (T-4.89)', () => {
       await avanzar(2 * MIN);
       expect(b.lecturas).toHaveLength(2);
       expect(b.lineas.fuentes).toHaveLength(2);
+    });
+
+    // @ac AC-40.13
+    // @ac AC-40.5
+    it('si el reloj retrocede con la línea sana, su silencio sigue siendo el primer fallo', async () => {
+      const b = await dosFallosYUnaSana();
+      await avanzar(60 * MIN);
+      vi.setSystemTime(Date.now() - HORA - MIN); // antes de que saludara
+      await avanzar(26_000); // y late
+      b.lineas.callar();
+      await avanzar(42_000);
+      expect(b.lineas.fuentes[2]!.cerrada).toBe(true);
+      expect(b.canal.modo).toBe('linea');
+      expect(b.lineas.fuentes).toHaveLength(4);
     });
 
     // @ac AC-40.6

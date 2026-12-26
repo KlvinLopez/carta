@@ -1,7 +1,7 @@
 {
  "codigo": "ahora",
  "base": "con-historial",
- "dudas_ms": 0.1,
+ "dudas_ms": 0.073,
  "base_parada_s": 0,
  "quien": "telefonos",
  "workers": 2,
@@ -20,5 +20,5 @@
   "aperturas": 0,
   "lecturas": 0
  },
- "transacciones": 305
+ "transacciones": 274
 }

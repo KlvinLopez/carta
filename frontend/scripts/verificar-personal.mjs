@@ -128,7 +128,11 @@ async function lineaCallada(navegador, pagina, numero, confirmar) {
   const todas = { callada, sana: { pagina }, control };
   for (const t of Object.values(todas)) {
     t.pide = [];
-    t.pagina.on('request', (p) => t.pide.push({ ruta: new URL(p.url()).pathname, t: Date.now() }));
+    t.pagina.on('request', (p) => {
+      const una = { ruta: new URL(p.url()).pathname, t: Date.now(), vio: p.headers()['if-none-match'], espera: p.headers()['x-carta-version'], estado: 'sin respuesta' };
+      t.pide.push(una);
+      if (/\/op\/(mesas|comandas)$/.test(una.ruta)) p.response().then((r) => r && Object.assign(una, { estado: r.status(), trajo: r.headers()['x-carta-version'] ?? r.headers().etag }), () => undefined);
+    });
     t.laVe = () => t.pagina.getByRole('button', { name: new RegExp(`^Mesa ${numero},`) }).getByText(/^Comanda lista/).first().isVisible();
     t.tonos = () => t.pagina.evaluate(() => window.__tonos);
     await t.pagina.mouse.click(5, 5); // sin un toque desde su última carga, el navegador no la deja sonar
@@ -161,16 +165,34 @@ async function lineaCallada(navegador, pagina, numero, confirmar) {
   const cuentas = `callada ${JSON.stringify({ ...laCallada, ...pidioCallada })}, sana ${JSON.stringify({ ...laSana, ...pidioSana })}, el control la vio: ${elControlLaVio}`;
   if (process.env.VERBOSO) console.log(limpio(`  ${cuentas}`));
   const detalle = `${ejercido ? '' : `no se ejerció el silencio (latieron ${latieron}, sin comanda al empezar ${vacias}, tragado ${callada.linea.tragado} y ${control.linea.tragado}, plazos quitados ${quitados}): `}${cuentas}`;
+  /** Quién pidió qué, y por qué: cada lectura con lo que decía y lo que trajo, y lo que dijo la línea nueva. Las versiones, por orden. */
+  const versiones = [];
+  const cual = (v) => {
+    if (!v) return '—';
+    const pelada = v.replace(/^W\/|"/g, '');
+    if (!versiones.includes(pelada)) versiones.push(pelada);
+    return `v${versiones.indexOf(pelada) + 1}`;
+  };
+  const secuencia = (t, lineas = []) =>
+    [
+      ...t.pide.filter((p) => p.t >= antes && p.ruta.startsWith('/api/v1/op/')).map((p) => ({ t: p.t, que: `${p.ruta.split('/').pop()}${p.ruta === RUTA_LINEA ? ' se abre' : ` ${p.estado}: tenía ${cual(p.vio)}, espera ${cual(p.espera)}, trajo ${cual(p.trajo)}`}` })),
+      ...lineas.flatMap((l) => l.dijo.filter((m) => m.t >= antes).map((m) => ({ t: m.t, que: `la línea dice ${m.evento} ${cual(m.version)}` }))),
+    ]
+      .sort((x, y) => x.t - y.t)
+      .map(({ t: hora, que }) => `+${hora - t0} ms ${que}`)
+      .join('; ');
+  const secuencias = `\n  callada: ${secuencia(callada, inter.lineas.filter((l) => l !== callada.linea && l !== control.linea))}\n  sana: ${secuencia(todas.sana)}`;
+  if (process.env.VERBOSO) console.log(limpio(secuencias.slice(1)));
   const antesDe = (ms, t) => t.ver !== null && t.ver < ms && t.sonar !== null && t.sonar < ms;
   const una = (c) => c.mesas === 1 && c.comandas === 1;
   anotar(
     'O. con la línea callada después de un latido, una comanda nueva se ve y suena en menos de 60 s, con una lectura y otra línea',
     ejercido && antesDe(60_000, laCallada) && una(pidioCallada) && pidioCallada.eventos === 1 && callada.linea.cerrada,
-    detalle,
+    detalle + secuencias,
   );
   // Dos, si la primera la contestó el worker al que todavía no le había llegado el aviso (AC-40.2).
   const laDeUnCambio = [1, 2].includes(pidioSana.mesas) && pidioSana.comandas === pidioSana.mesas;
-  anotar('P. con la línea sana, en ese mismo rato, se ve y suena enseguida, sólo con lo que pide un cambio y ninguna línea más', antesDe(5000, laSana) && laDeUnCambio && pidioSana.eventos === 0, detalle);
+  anotar('P. con la línea sana, en ese mismo rato, se ve y suena enseguida, sólo con lo que pide un cambio y ninguna línea más', antesDe(5000, laSana) && laDeUnCambio && pidioSana.eventos === 0, detalle + secuencias);
   await callada.contexto.close();
   await control.contexto.close();
   inter.dejar();

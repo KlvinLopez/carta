@@ -571,7 +571,7 @@ export async function sinEnterarse({ pagina, otra, ruta, dejar, escribir }) {
 export async function abrirIntermediario(servidor, ruta) {
   const lineas = [];
   const pasar = (peticion, salida) => {
-    const linea = peticion.url.split('?')[0] === ruta ? { latidos: 0, callada: false, tragado: 0, cerrada: false, callar: () => void (linea.callada = true) } : null;
+    const linea = peticion.url.split('?')[0] === ruta ? { latidos: 0, dijo: [], callada: false, tragado: 0, cerrada: false, callar: () => void (linea.callada = true) } : null;
     if (linea) lineas.push(linea);
     const headers = WEBKIT ? { ...peticion.headers, 'x-forwarded-proto': 'https' } : peticion.headers;
     // Sin reutilizar conexiones: uvicorn cierra a los 5 s la que está quieta, y la petición que sale en ese instante falla.
@@ -581,6 +581,7 @@ export async function abrirIntermediario(servidor, ruta) {
       respuesta.on('data', (trozo) => {
         if (linea?.callada) return void (linea.tragado += trozo.length);
         if (linea && String(trozo).includes('latido')) linea.latidos += 1;
+        for (const [, evento, datos] of linea ? String(trozo).matchAll(/event: (\w+)\r?\ndata: (.*)/g) : []) linea.dijo.push({ t: Date.now(), evento, version: /"etag":\s*"((?:\\.|[^"\\])*)"/.exec(datos)?.[1].replaceAll('\\', '') ?? null });
         salida.write(trozo);
       });
       // Si la API se va, a quien está detrás de una línea callada tampoco le llega eso.

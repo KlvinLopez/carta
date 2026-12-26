@@ -208,6 +208,8 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   let nativa = false;
   /** Hora del último mensaje de la línea, o de cuando se abrió o la reconectó el navegador. */
   let ultimaVozEn = Number.NEGATIVE_INFINITY;
+  /** Esta línea ya dijo algo más que `hola`. Es de la línea, no de su última conexión, y no depende del reloj. */
+  let hablo = false;
   /** La última línea cayó por callada, y desde entonces ninguna ha dicho más que `hola`. */
   let desconfiada = false;
   let ventanaMs = VENTANA_RECONEXION_MINIMA_MS;
@@ -360,12 +362,7 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       fallosLectura += 1;
       esperaPedidaMs = r.reintentarEnS ? r.reintentarEnS * 1000 : 0;
       // Con la línea viva y latidos con versión nadie volvería a leer: el aviso de fallo se quedaría en pantalla.
-      if (!degradado) {
-        tReleer = setTimeout(() => {
-          tReleer = undefined;
-          if (!degradado) pedirLectura(anunciado, undefined, deVuelta); // lo que esperaba no se pierde porque falló
-        }, esperaTrasFallo());
-      }
+      if (!degradado) releerLuego(anunciado, deVuelta);
     }
     armarRespaldo();
     for (const d of mia.despues) d(r);
@@ -374,6 +371,25 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
       siguiente = null;
       void correr(s.anunciado, s.despues, s.deVuelta);
     }
+  }
+
+  /** El reintento de una lectura que falló, sin perder lo que esperaba. En modo degradado reintenta el sondeo. */
+  function releerLuego(anunciado: string | null, deVuelta = false) {
+    clearTimeout(tReleer);
+    tReleer = setTimeout(() => {
+      tReleer = undefined;
+      if (!degradado) pedirLectura(anunciado, undefined, deVuelta);
+    }, esperaTrasFallo());
+  }
+
+  /**
+   * Al dejar de preguntar se quitó el reintento de la lectura que falló. Con la misma versión nadie más leería, y el aviso
+   * de fallo se quedaría con todo ya sano. Se lee en el acto, salvo que el servidor pidiera esperar.
+   */
+  function releerLoQueFallo() {
+    if (fallosLectura === 0 || degradado || parado || lectura || tReleer) return;
+    if (esperaPedidaMs > 0) releerLuego(ultimaAnunciada);
+    else pedirLectura(ultimaAnunciada);
   }
 
   // ---- Respaldo mientras la línea vive (AC-40.7). ----
@@ -406,16 +422,16 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     fuente = f;
     holaEn = null;
     nativa = false;
+    hablo = false;
     const deEsta = (fn: (m: MensajeLinea) => void, nombre: string) => (e: Event) => {
       if (fuente !== f || parado) return;
       escuchar(f); // aunque no se entienda: la línea vive
+      if (nombre !== 'hola') hablo = true;
       const m = leerMensaje(nombre, (e as MessageEvent).data);
       if (!m) return;
       if (m.evento !== 'hola') darPorBuena();
       fn(m);
-      // Al dejar de preguntar se quitó el reintento de la lectura que falló. Con la misma versión nadie más leería, y el
-      // aviso de fallo se quedaría con todo ya sano.
-      if (fallosLectura > 0 && !lectura && !tReleer) pedirLectura();
+      releerLoQueFallo();
     };
     f.addEventListener('hola', deEsta((m) => alHola(m as Hola), 'hola'));
     f.addEventListener('cambio', deEsta((m) => alCambio(m as Cambio), 'cambio'));
@@ -542,7 +558,6 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
   function alCallarLinea() {
     // Si dijo algo después del `hola`, vivió sana y los fallos de antes ya no van seguidos: éste es el primero. La que sólo
     // saludó se suma, aunque llevara minutos abierta: una que saluda y calla, una y otra vez, no pasaría de la primera.
-    const hablo = holaEn !== null && ultimaVozEn > holaEn;
     cerrarLinea();
     fallosLinea = hablo && !desconfiada ? 1 : fallosLinea + 1;
     desconfiada = true;
@@ -613,11 +628,13 @@ export function iniciarCanal(op: OpcionesCanal): Canal {
     tSondeo = undefined;
     if (parado || oculto() || !degradado) return;
     const base = op.intervaloDegradado();
-    if (base === null) return; // su cuenta pagada: sólo al volver a primer plano o a la red
+    // Su cuenta pagada: sólo al volver a primer plano o a la red. Si la última lectura falló, se reintenta hasta que una
+    // conteste: si no, el aviso de fallo se quedaría puesto.
+    if (base === null && fallosLectura === 0) return;
     const ms =
       fallosLectura > 0
-        ? Math.min(Math.max(base, esperaPedidaMs, RETROCESO_LECTURA_BASE_MS * 2 ** fallosLectura), RETROCESO_LECTURA_MAX_MS)
-        : base;
+        ? Math.min(Math.max(base ?? 0, esperaPedidaMs, RETROCESO_LECTURA_BASE_MS * 2 ** fallosLectura), RETROCESO_LECTURA_MAX_MS)
+        : (base ?? 0);
     tSondeo = setTimeout(() => {
       tSondeo = undefined;
       pedirLectura(null, () => {

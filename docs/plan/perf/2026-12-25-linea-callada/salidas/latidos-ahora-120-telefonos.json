@@ -1,7 +1,7 @@
 {
  "codigo": "ahora",
  "base": "con-historial",
- "dudas_ms": 0.092,
+ "dudas_ms": 0.073,
  "base_parada_s": 120,
  "quien": "telefonos",
  "workers": 2,
@@ -9,36 +9,36 @@
  "plazo_s": 40,
  "mirando_s": 210,
  "mensajes": {
-  "latido": 828,
-  "latido_sin_version": 1194,
-  "cambio": 78
+  "latido_sin_version": 1200,
+  "cambio": 97,
+  "latido": 803
  },
  "lineas_dadas_por_caidas": 0,
  "aperturas": 0,
- "lecturas": 1789,
- "lecturas_fallidas": 1447,
- "lecturas_en_el_peor_segundo": 78,
+ "lecturas": 1796,
+ "lecturas_fallidas": 1456,
+ "lecturas_en_el_peor_segundo": 133,
  "tras_volver": {
   "aperturas": 0,
-  "lecturas": 305
+  "lecturas": 315
  },
  "ven_el_cambio": 300,
  "tardan_ms": {
-  "mediana": 6477,
-  "p95": 9641,
-  "ultimo": 9885
+  "mediana": 8194,
+  "p95": 9821,
+  "ultimo": 9909
  },
  "conexiones": {
   "con_la_base_parada": {
    "esperando": 42,
    "abiertas": 42,
-   "en_la_base": 249
+   "en_la_base": 229
   },
   "despues": {
-   "esperando": 8,
-   "abiertas": 42,
-   "en_la_base": 74
+   "esperando": 25,
+   "abiertas": 33,
+   "en_la_base": 33
   }
  },
- "transacciones": 656
+ "transacciones": 633
 }

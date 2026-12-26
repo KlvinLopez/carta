@@ -43,11 +43,17 @@ const MUTACIONES = [
   ["la que reconectó el navegador sin `hola` cuenta como corte de línea sana", CANAL, "      if (nativa) alCallarLinea();\n      else alFallarLinea(f);", "      alFallarLinea(f);"],
   ["en modo degradado, la callada no deja su reintento", CANAL, "    if (degradado) programarReintentoLinea();\n    else recrearAlAzar();", "    if (!degradado) recrearAlAzar();"],
   ["un reloj que retrocede retrasa la vuelta", CANAL, "pasado < 0 ? 0 : ESPERA_MINIMA_VUELTA_MS - pasado", "ESPERA_MINIMA_VUELTA_MS - pasado"],
-  ["al dejar de preguntar, nadie relee lo que falló", CANAL, "      if (fallosLectura > 0 && !lectura && !tReleer) pedirLectura();\n", ""],
-  ["relee lo que falló aunque el mensaje ya haya pedido leer", CANAL, "fallosLectura > 0 && !lectura && !tReleer", "fallosLectura > 0 && !tReleer"],
-  ["un latido adelanta el reintento de una lectura que falló", CANAL, "fallosLectura > 0 && !lectura && !tReleer", "fallosLectura > 0 && !lectura"],
+  ["al dejar de preguntar, nadie relee lo que falló", CANAL, "      releerLoQueFallo();\n", ""],
+  ["relee lo que falló aunque el mensaje ya haya pedido leer", CANAL, "degradado || parado || lectura || tReleer) return;", "degradado || parado || tReleer) return;"],
+  ["un latido adelanta el reintento de una lectura que falló", CANAL, "degradado || parado || lectura || tReleer) return;", "degradado || parado || lectura) return;"],
   ["un silencio se suma a los fallos de antes de una línea sana", CANAL, "hablo && !desconfiada ? 1 : fallosLinea + 1", "fallosLinea + 1"],
-  ["la que sólo saludó y calló cuenta como sana", CANAL, "ultimaVozEn > holaEn;", "ahora() - holaEn > LINEA_SANA_MS;"],
+  ["la que sólo saludó y calló cuenta como sana", CANAL, "      if (nombre !== 'hola') hablo = true;\n", "      hablo = true;\n"],
+  ["cuando el navegador la reconecta se olvida que ya había hablado", CANAL, "    holaEn = ahora();\n    nativa = false;\n", "    holaEn = ahora();\n    if (nativa) hablo = false;\n    nativa = false;\n"],
+  ["si había hablado se decide con el reloj del teléfono", CANAL, "hablo && !desconfiada ? 1", "holaEn0 !== null && ultimaVozEn > holaEn0 && !desconfiada ? 1", ["  function alCallarLinea() {\n", "  function alCallarLinea() {\n    const holaEn0 = holaEn;\n"]],
+  ["el primer latido se salta lo que el servidor pidió esperar", CANAL, "    if (esperaPedidaMs > 0) releerLuego(ultimaAnunciada);\n    else pedirLectura(ultimaAnunciada);", "    pedirLectura(ultimaAnunciada);"],
+  ["la relectura no dice qué versión espera", CANAL, "    if (esperaPedidaMs > 0) releerLuego(ultimaAnunciada);", "    if (esperaPedidaMs > 0) releerLuego(null);"],
+  ["con la cuenta pagada se pregunta sin fin", CANAL, "if (base === null && fallosLectura === 0) return;", ""],
+  ["con la cuenta pagada, un fallo no se reintenta", CANAL, "if (base === null && fallosLectura === 0) return;", "if (base === null) return;"],
   ["la que dice algo que no se entiende y calla no pasa del primer fallo", CANAL, "hablo && !desconfiada ? 1", "hablo ? 1"],
   ["la nueva que habla sigue sin ser de fiar", CANAL, "    if (!desconfiada) return;\n    desconfiada = false;\n", "    if (!desconfiada) return;\n"],
   ["una línea sana que se corta no pone la cuenta en cero", CANAL, "fallosLinea = sana ? 0 : fallosLinea + 1;", "fallosLinea += 1;"],
@@ -102,7 +108,7 @@ await Promise.all(
   copias.map(async (copia) => {
     while (siguiente < MUTACIONES.length) {
       const i = siguiente++;
-      const [nombre, archivo, de, a] = MUTACIONES[i];
+      const [nombre, archivo, de, a, otro] = MUTACIONES[i]; // `otro`: un segundo cambio que el primero necesita
       const ruta = join(copia, archivo);
       const original = readFileSync(ruta, "utf8");
       if (original.split(de).length !== 2) {
@@ -110,7 +116,8 @@ await Promise.all(
         mal += 1;
         continue;
       }
-      writeFileSync(ruta, original.replace(de, () => a));
+      const roto = original.replace(de, () => a);
+      writeFileSync(ruta, otro ? roto.replace(otro[0], () => otro[1]) : roto);
       const { total, rojas } = await correr(copia);
       writeFileSync(ruta, original);
       // Una copia rota (no compila, no carga) no es una prueba que lo note.

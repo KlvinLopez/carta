@@ -8,7 +8,7 @@
 - Hasta 250 líneas por worker, el peor caso para ver un cambio es de unos 45 s. **Con más líneas crece, porque la espera al azar crece:** 60 s con 1,000 y 80 s con 2,000.
 - Con el servidor sano, el silencio más largo que vio una línea fue de 26.9 s: quedan 13.1 s de margen.
 - **El servidor también cambió:** el latido leía el estado antes de salir, sin plazo. Con la base 30 s sin contestar, 172 de 300 líneas callaban más de 40 s, y con 120 s, 300: los teléfonos volvían a abrir y a leer a la vez. Ahora espera 5 s y sale sin versión: ninguna pasa del plazo.
-- **Queda un caso sin arreglar,** y sigue en su propia tarea: si las conexiones con la base mueren sin cerrarse, el worker deja de avisar de los cambios y el teléfono los ve por su lectura de respaldo: aquí, la mitad en 31.2 s.
+- **Queda un caso sin arreglar,** y sigue en su propia tarea: si las conexiones con la base mueren sin cerrarse, el worker deja de avisar de los cambios y el teléfono los ve por su lectura de respaldo: aquí, la mitad en 33.7 s.
 
 ## En el navegador
 
@@ -17,13 +17,13 @@ Un intermediario deja pasar el primer latido y después calla la línea sin cerr
 | Pantalla | Línea | Código | El cambio se ve | Lo que pide desde el cambio |
 |---|---|---|---|---|
 | Comensal | callada tras un latido | `master` | no se vio en 62 s | 0 lecturas, 0 líneas |
-| Comensal | callada tras un latido | T-4.89 | 42.4 s | 1 lectura, 1 línea |
+| Comensal | callada tras un latido | T-4.89 | 40.9 s | 1 lectura, 1 línea |
 | Comensal | sana | `master` | 62 ms | 1 lectura, 0 líneas |
 | Comensal | sana | T-4.89 | 62 ms | 1 lectura, 0 líneas |
 | Personal | callada tras un latido | `master` | no se vio en 62 s | 0 de mesas y 0 de comandas, 0 líneas |
-| Personal | callada tras un latido | T-4.89 | 35.1 s | 1 de mesas y 1 de comandas, 1 línea |
+| Personal | callada tras un latido | T-4.89 | 38.5 s | 1 de mesas y 1 de comandas, 1 línea |
 | Personal | sana | `master` | 59 ms | 1 de mesas y 1 de comandas, 0 líneas |
-| Personal | sana | T-4.89 | 63 ms | 1 de mesas y 1 de comandas, 0 líneas |
+| Personal | sana | T-4.89 | 57 ms | 1 de mesas y 1 de comandas, 0 líneas |
 
 El tiempo se cuenta desde el cambio, no desde el último latido; por eso puede ser menor de 40 s. En cada paso hay además una pantalla de control, la misma sin el plazo del silencio: si se entera, la línea no estaba callada y el paso sale en rojo.
 
@@ -67,17 +67,17 @@ Los mismos 300, ahora cada uno con el `canal.ts` de esta rama: cierran, leen y v
 
 | La base no contesta | Servidor | Dan la línea por caída | Vuelven a abrir | Lecturas | En el peor segundo | Conexiones esperando a la base | Ven el cambio al volver la base (mediana · la última) |
 |---|---|---|---|---|---|---|---|
-| 30 s | `master` | 300 veces | 300 | 2,612 | 60 | 42 | 1.1 s · 6.7 s |
-| 30 s | T-4.89 | 0 veces | 0 | 300 | 60 | 12 | 6.2 s · 9.4 s |
-| 120 s | `master` | 300 veces | 600 | 5,664 | 112 | 42 | 15.8 s · 38.1 s |
-| 120 s | T-4.89 | 0 veces | 0 | 1,789 | 78 | 42 | 6.5 s · 9.9 s |
+| 30 s | `master` | 249 veces | 249 | 2,330 | 57 | 42 | 1 s · 6.1 s |
+| 30 s | T-4.89 | 0 veces | 0 | 300 | 84 | 12 | 7.7 s · 9.9 s |
+| 120 s | `master` | 300 veces | 590 | 5,487 | 111 | 42 | 16.5 s · 44.8 s |
+| 120 s | T-4.89 | 0 veces | 0 | 1,796 | 133 | 42 | 8.2 s · 9.9 s |
 
 - **El teléfono nuevo con el servidor de antes** es lo que habría salido sin este cambio: cada tropiezo de la base se volvía una ola de lecturas y de aperturas.
-- **Conexiones.** Cada worker puede abrir 20 y además una para escuchar los avisos. El latido usa como mucho 4 a la vez, las mismas que antes; vencer su plazo no abre otra. Mientras una no conteste, el latido siguiente de esa línea espera la misma, y se suelta al cerrarse la línea. La primera versión la soltaba en cada latido para pedir otra (`variantes/soltando.patch`): con 120 s parada, PostgreSQL llegaba a tener 765 conexiones abiertas. En tres corridas, ahora llega a tener entre 244 y 251, y con `master`, entre 234 y 243 (las que la API suelta sin que la base conteste siguen contando de su lado).
+- **Conexiones.** Cada worker puede abrir 20 y además una para escuchar los avisos. El latido usa como mucho 4 a la vez, las mismas que antes; vencer su plazo no abre otra. Mientras una no conteste, el latido siguiente de esa línea espera la misma, y se suelta al cerrarse la línea. La primera versión la soltaba en cada latido para pedir otra (`variantes/soltando.patch`): con 120 s parada, PostgreSQL llegaba a tener 765 conexiones abiertas. En tres corridas, ahora llega a tener entre 229 y 251, y con `master`, entre 240 y 245 (las que la API suelta sin que la base conteste siguen contando de su lado).
 - **Con la base mucho rato parada, el pool se llena igual:** los teléfonos leen por su cuenta cada 60 s si no saben nada (`GET /p/sesion`), y esas lecturas no tienen plazo en el servidor. Con 120 s parada llegan a 42 conexiones esperando, las mismas que antes. No es del latido y queda anotado.
 - **Quien ya no vale** (lo retiraron, o la mesa se cerró) recibe su `fin` en cuanto lo dice la lectura, aunque acabe fuera de los 5 s: con lecturas lentas llega tarde, pero llega.
 - **En el registro** sale un renglón cada 10 s por worker, con cuántos latidos salieron sin versión y por qué.
-- **Al volver la base**, el teléfono se pone al día solo. El latido sin versión no se lo dice: se lo dice el aviso que el servidor reparte al recuperar su escucha, a lo largo de 30 s como mucho (ADR-018, punto 8). **Tras una parada corta tarda más que antes** (mediana de 6.2 s, y antes 1.1 s): antes se enteraban pronto porque todos acababan de colgar y releían a la vez. Tras una larga tarda menos (6.5 s, y antes 15.8 s).
+- **Al volver la base**, el teléfono se pone al día solo. El latido sin versión no se lo dice: se lo dice el aviso que el servidor reparte al recuperar su escucha, a lo largo de 30 s como mucho (ADR-018, punto 8). **Tras una parada corta tarda más que antes** (mediana de 7.7 s, y antes 1 s): antes se enteraban pronto porque todos acababan de colgar y releían a la vez. Tras una larga tarda menos (8.2 s, y antes 16.5 s).
 
 ### Si las conexiones con la base mueren sin cerrarse
 
@@ -85,21 +85,21 @@ Es otro caso: el equipo de la base se cae y otro ocupa su lugar, o se corta la r
 
 **T-4.89 no lo arregla.** Las lecturas que iban por las conexiones muertas se quedan esperando, y con 4 así un worker no tiene turnos para avisar de nada: deja de mandar `cambio`. Los latidos siguen saliendo, sin versión, y el teléfono ve lo que cambió por su lectura de respaldo, que sale a los 60 s de no leer nada.
 
-**En este caso el latido con plazo sale perdiendo.** Con el servidor de `master` la línea callaba, y el teléfono nuevo la daba por caída a los 40 s del último mensaje; ahora parece sana y espera al respaldo. En estas corridas, la mitad de los teléfonos ve el cambio en 31.2 s y el último en 45.5 s; con el servidor de `master`, en 15.5 s y 33.7 s. Cuánto se pierde depende de cuánto hacía del último mensaje y de la última lectura. A cambio, con la base parada los teléfonos ya no cuelgan y releen todos a la vez.
+**En este caso el latido con plazo sale perdiendo.** Con el servidor de `master` la línea callaba, y el teléfono nuevo la daba por caída a los 40 s del último mensaje; ahora parece sana y espera al respaldo. En estas corridas, la mitad de los teléfonos ve el cambio en 33.7 s y el último en 50.4 s; con el servidor de `master`, en 16.3 s y 34 s. Cuánto se pierde depende de cuánto hacía del último mensaje y de la última lectura. A cambio, con la base parada los teléfonos ya no cuelgan y releen todos a la vez.
 
 Se probó ponerle un plazo a la lectura. Los parches están en `variantes/`: `con-plazo.patch`, y `plazo-si-contesta.patch` con sus pruebas.
 
 | Plazo de las lecturas | Mueren: el `cambio` llega por la línea (mediana · la última) | Base parada 120 s: conexiones abiertas en PostgreSQL |
 |---|---|---|
-| ninguno, `master` | no llegó en 120 s | entre 234 y 243 |
-| **ninguno, T-4.89** | no llegó en 120 s | entre 244 y 251 |
+| ninguno, `master` | no llegó en 120 s | entre 240 y 245 |
+| **ninguno, T-4.89** | no llegó en 120 s | entre 229 y 251 |
 | 5 s | 11.4 s · 12.5 s | 496 |
 | 20 s | 40.4 s · 40.4 s | 410 |
 | 40 s | 79.7 s · 82.2 s (225 de 300) | 344 |
 | 20 s, y sólo si la base contesta a la escucha | 45.7 s · 45.7 s | 240 |
 
 - **Ningún plazo a secas sirve:** con la base parada, los 3 abren más conexiones que `master`, porque cada lectura soltada pide otra; y el de 40 s, además, llega después que el respaldo.
-- **El que sólo cuenta si la base contesta** (cada 5 s, el sondeo de la escucha) cumple las dos cosas, pero la persona no lo nota: la mitad de los teléfonos ve el cambio en 33.2 s, y sin él en 31.2 s. El pool sigue guardando conexiones muertas y las va dando una a una.
+- **El que sólo cuenta si la base contesta** (cada 5 s, el sondeo de la escucha) cumple las dos cosas, pero la persona no lo nota: la mitad de los teléfonos ve el cambio en 34.1 s, y sin él en 33.7 s. El pool sigue guardando conexiones muertas y las va dando una a una.
 - **Por eso no entró.** La causa está en el pool (`app/db/database.py`) y alcanza a cualquier petición que reciba una de esas conexiones: sigue en su propia tarea.
 
 ### Un fallo que ya estaba y no es de esta tarea
@@ -119,37 +119,43 @@ Las tres lecturas de los pedidos en vivo (mesas, comandas y el detalle de una me
 
 ## Las pruebas
 
-- **En rojo con el código de antes:** 52 pruebas (`salidas/pruebas-en-rojo.txt`).
-- **62 mutaciones** (`mutaciones.mjs` y `mutaciones_latido.py`), todas en rojo:
+- **En rojo con el código de antes:** 56 pruebas (`salidas/pruebas-en-rojo.txt`).
+- **68 mutaciones** (`mutaciones.mjs` y `mutaciones_latido.py`), todas en rojo:
 
 | Dónde | Mutación | Pruebas en rojo |
 |---|---|---|
 | Teléfono | el `hola` no reinicia el plazo | 1 |
 | Teléfono | el `cambio` no reinicia el plazo | 2 |
-| Teléfono | el latido con versión no reinicia el plazo | 28 |
-| Teléfono | el latido sin versión no reinicia el plazo | 9 |
+| Teléfono | el latido con versión no reinicia el plazo | 32 |
+| Teléfono | el latido sin versión no reinicia el plazo | 8 |
 | Teléfono | un mensaje que no se entiende no reinicia el plazo | 1 |
 | Teléfono | el plazo no corre desde que se abre la línea | 1 |
 | Teléfono | el plazo no empieza otra vez cuando el navegador la reconecta | 1 |
-| Teléfono | el plazo cuenta con la página oculta | 5 |
+| Teléfono | el plazo cuenta con la página oculta | 7 |
 | Teléfono | sin espera al azar | 4 |
-| Teléfono | la espera al azar, siempre de 5 s | 17 |
+| Teléfono | la espera al azar, siempre de 5 s | 20 |
 | Teléfono | la espera al azar no usa la ventana del servidor | 6 |
-| Teléfono | el silencio cuenta como línea sana | 7 |
-| Teléfono | el `hola` la da por buena | 10 |
-| Teléfono | nada la vuelve a dar por buena | 7 |
-| Teléfono | la que viene de un silencio apaga el sondeo con el `hola` | 7 |
+| Teléfono | el silencio cuenta como línea sana | 11 |
+| Teléfono | el `hola` la da por buena | 14 |
+| Teléfono | nada la vuelve a dar por buena | 9 |
+| Teléfono | la que viene de un silencio apaga el sondeo con el `hola` | 11 |
 | Teléfono | darla por buena borra la cuenta aunque no viniera de un silencio | 1 |
 | Teléfono | al volver sigue sin ser de fiar | 1 |
 | Teléfono | la línea de quien durmió con la página a la vista se da por viva | 2 |
 | Teléfono | la que reconectó el navegador sin `hola` cuenta como corte de línea sana | 1 |
 | Teléfono | en modo degradado, la callada no deja su reintento | 1 |
 | Teléfono | un reloj que retrocede retrasa la vuelta | 1 |
-| Teléfono | al dejar de preguntar, nadie relee lo que falló | 3 |
+| Teléfono | al dejar de preguntar, nadie relee lo que falló | 4 |
 | Teléfono | relee lo que falló aunque el mensaje ya haya pedido leer | 3 |
-| Teléfono | un latido adelanta el reintento de una lectura que falló | 2 |
-| Teléfono | un silencio se suma a los fallos de antes de una línea sana | 1 |
+| Teléfono | un latido adelanta el reintento de una lectura que falló | 3 |
+| Teléfono | un silencio se suma a los fallos de antes de una línea sana | 3 |
 | Teléfono | la que sólo saludó y calló cuenta como sana | 1 |
+| Teléfono | cuando el navegador la reconecta se olvida que ya había hablado | 1 |
+| Teléfono | si había hablado se decide con el reloj del teléfono | 2 |
+| Teléfono | el primer latido se salta lo que el servidor pidió esperar | 1 |
+| Teléfono | la relectura no dice qué versión espera | 1 |
+| Teléfono | con la cuenta pagada se pregunta sin fin | 7 |
+| Teléfono | con la cuenta pagada, un fallo no se reintenta | 1 |
 | Teléfono | la que dice algo que no se entiende y calla no pasa del primer fallo | 1 |
 | Teléfono | la nueva que habla sigue sin ser de fiar | 1 |
 | Teléfono | una línea sana que se corta no pone la cuenta en cero | 2 |
@@ -191,6 +197,7 @@ Las tres lecturas de los pedidos en vivo (mesas, comandas y el detalle de una me
 
 - **Las líneas muertas siguen contando en los topes** hasta que el servidor nota que nadie las lee. Cada worker admite 300 por dirección de red, así que con más de 150 teléfonos en la misma, si todos dan su línea por caída a la vez, a parte de ellos la nueva le contesta 429 y se quedan preguntando hasta el siguiente intento.
 - **Una persona con dos aparatos** tiene 3 líneas como mucho por worker, contando las muertas. Si uno de los dos tiene mala red, a su segunda o tercera línea nueva se cierra la del otro (`reemplazada`), que sigue preguntando y reabre la suya a los 60 s.
+- **Dos cosas que ya estaban en `master` y van en T-4.95.** `usePiso.recargar` lee por su cuenta: si falla con la línea sana, el aviso de fallo se queda puesto. Y si las lecturas fallan y la versión anunciada no es la que se ve, cada latido vuelve a leer a los 25 s aunque el retroceso pida 60.
 
 ## Datos por conseguir
 

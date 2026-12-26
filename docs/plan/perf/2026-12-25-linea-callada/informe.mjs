@@ -245,6 +245,7 @@ ${tabla(["Dónde", "Mutación", "Pruebas en rojo"], mutaciones.map(([donde, nomb
 
 - **Las líneas muertas siguen contando en los topes** hasta que el servidor nota que nadie las lee. Cada worker admite ${POR_IP} por dirección de red, así que con más de ${POR_IP / 2} teléfonos en la misma, si todos dan su línea por caída a la vez, a parte de ellos la nueva le contesta 429 y se quedan preguntando hasta el siguiente intento.
 - **Una persona con dos aparatos** tiene ${POR_IDENTIDAD} líneas como mucho por worker, contando las muertas. Si uno de los dos tiene mala red, a su segunda o tercera línea nueva se cierra la del otro (\`reemplazada\`), que sigue preguntando y reabre la suya a los ${REINTENTO} s.
+- **Dos cosas que ya estaban en \`master\` y van en T-4.95.** \`usePiso.recargar\` lee por su cuenta: si falla con la línea sana, el aviso de fallo se queda puesto. Y si las lecturas fallan y la versión anunciada no es la que se ve, cada latido vuelve a leer a los ${LATIDO} s aunque el retroceso pida 60.
 
 ## Datos por conseguir
 

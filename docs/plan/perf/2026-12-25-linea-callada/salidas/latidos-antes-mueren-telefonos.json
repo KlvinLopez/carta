@@ -1,7 +1,7 @@
 {
  "codigo": "antes",
  "base": "con-historial",
- "dudas_ms": 0.102,
+ "dudas_ms": 0.084,
  "base_parada_s": "mueren",
  "quien": "telefonos",
  "workers": 2,
@@ -11,18 +11,18 @@
  "mensajes": {},
  "lineas_dadas_por_caidas": 880,
  "aperturas": 590,
- "lecturas": 2632,
+ "lecturas": 2548,
  "lecturas_fallidas": 10,
- "lecturas_en_el_peor_segundo": 112,
+ "lecturas_en_el_peor_segundo": 108,
  "tras_volver": {
   "aperturas": 590,
-  "lecturas": 2632
+  "lecturas": 2548
  },
  "ven_el_cambio": 300,
  "tardan_ms": {
-  "mediana": 15454,
-  "p95": 19274,
-  "ultimo": 33740
+  "mediana": 16265,
+  "p95": 19160,
+  "ultimo": 34002
  },
  "cambio_por_la_linea": {
   "lineas": 0,
@@ -44,5 +44,5 @@
    "en_la_base": 6
   }
  },
- "transacciones": 323
+ "transacciones": 326
 }

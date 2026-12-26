@@ -62,3 +62,9 @@ FAILED tests/integration/test_linea_comensal.py::test_si_el_telefono_se_va_con_l
  × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la lectura que falló mientras la línea no era de fiar > el primer latido deja de preguntar y lee, aunque traiga la misma versión: si no, nadie más volvería a leer
  × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la lectura que falló mientras la línea no era de fiar > si esa lectura también falla, se reintenta con retroceso hasta que sale
  × src/compartido/eventos/aviso-de-fallo.test.tsx > con la línea otra vez sana, el aviso de fallo se quita en menos de 30 s y no se lee de más
+
+# Los tres remates de la ronda, con canal.ts de 3ecb9eb
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la que habló, se cerró a su hora, volvió a saludar y calló también vivió sana: los dos de antes no cuentan
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la lectura que falló mientras la línea no era de fiar > si el servidor pidió esperar, el primer latido no se lo salta: se lee cuando dijo
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > la lectura que falló mientras la línea no era de fiar > con la cuenta pagada, un fallo se reintenta hasta que una contesta, y ahí se deja de preguntar
+ × src/compartido/eventos/canal.test.ts > la línea que se queda callada (T-4.89) > el reloj del teléfono > si el reloj retrocede con la línea sana, su silencio sigue siendo el primer fallo
