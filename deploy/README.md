@@ -529,26 +529,26 @@ Si nada se atora, volver toma **1 hora** con la computadora preparada (8.14) y *
 
 ### 8.4 Sólo un restaurante perdió datos
 
-**No regreses toda la base por uno:** los demás perderían su día. Primero descarta lo fácil: desde la aplicación nadie borra de verdad, sólo «da de baja»:
+**No regreses toda la base por uno:** los demás perderían su día. Primero lo fácil: desde la aplicación nadie borra, sólo «da de baja»:
 
 | Qué falta | ¿Se recupera? | Cómo |
 |---|---|---|
 | Un platillo | Sí, en un minuto | Panel del dueño → **Menú** → «Dados de baja» → reactivar |
 | Una persona del personal | Sí, en un minuto | Panel → **Personal** → «Dados de baja» → **Reactivar** |
 | Un teléfono o tableta del personal | Se autoriza otra vez | Panel → **Personal** → «Aparatos autorizados» |
-| Precios, nombres, descripciones o alérgenos que alguien cambió | Sí, a mano | Están en el PDF o la carta impresa del restaurante, o en una copia levantada al lado (abajo). Mientras, que cobre con la impresa y pregunte por alergias |
+| Precios, nombres, textos o alérgenos que alguien cambió | Sí, a mano | Precios y nombres, en el PDF o la carta impresa; alérgenos y lo demás, en una copia al lado (abajo). Mientras, que cobre con la impresa y pregunte por alergias en cada mesa: el filtro puede callar |
 | Una mesa | Sí, con otro QR | Panel → **Mesas** → agregarla, e imprimir su QR |
 | Un QR regenerado | **No** | El código viejo no vuelve: se imprime y se pega el nuevo |
 | Pedidos, cuentas o pagos de un día | **No desde la aplicación** | Si faltan, algo escribió en la base por fuera. Díselo a la maestra antes de tocar nada |
 
-¿Nadie sabe quién lo cambió? Que el dueño cambie la contraseña del correo con el que entra a su panel, y díselo a la maestra.
+¿Nadie sabe quién fue? Que el dueño cambie la contraseña del correo con que entra a su panel, y díselo a la maestra.
 
-**Para ver cómo estaba su carta antes,** apunta a qué hora cambió y levanta una copia de antes, al lado. **No hagas 8.7 ni 8.10:** la aplicación sigue con su base de siempre.
+**Para ver su carta de antes,** apunta a qué hora cambió y levanta al lado una copia anterior. **No hagas 8.7 ni 8.10:** la aplicación sigue con su base de siempre.
 
-- **Con una copia de Railway** (8.5, A o B): en GitHub abre [`recuperacion/carta_de_antes.sql`](recuperacion/carta_de_antes.sql) → **Copy raw file**. En la tarjeta **nueva** → **Data** → **Query**, pégalo, cambia `:'restaurante'` por el final del enlace de su personal **entre comillas simples** (`'la-ceiba'`) y pulsa **Run**. ¿Sale vacía? 8.12.
-- **Con el respaldo de R2** (8.6, pasos 1 a 8): el paso 7 enseña esa lista.
+- **Con una copia de Railway** (8.5, A o B): en GitHub abre [`recuperacion/carta_de_antes.sql`](recuperacion/carta_de_antes.sql) → **Copy raw file**. En la tarjeta **nueva** → **Data** → **Query**, pégalo, cambia `:'restaurante'` por el final del enlace de su personal **entre comillas simples** (`'la-ceiba'`) y pulsa **Run**. ¿Vacía? Revisa ese nombre; luego, 8.12.
+- **Con el respaldo de R2** (8.6, pasos 1 a 8): el paso 7 la enseña.
 
-Mándale la lista al dueño para que la capture en su panel. ¿Es demasiado? Pídele a la maestra un guion, que hoy **no existe** (son horas), y **no borres la copia**.
+Mándasela al dueño: que la capture en su panel. ¿Es demasiado? Pídele un guion a la maestra (son horas: hoy **no existe**) y **no borres la copia**.
 
 **Cuando ya nadie la necesite, borra la tarjeta que creaste (y las que fallaron), y nada más.** Abre **api** → **Variables** → `DATABASE_URL`: la tarjeta que nombra es la que todos están usando, **no la toques**. En la otra: **Settings** → **Danger** → **Delete Service**, y lee el nombre dos veces.
 
@@ -655,13 +655,13 @@ Cada bloque se copia y se pega en la terminal (**¿Mac o Linux?** Las mismas ór
    | «finales de línea de Windows» | Borra la carpeta `carta-restaurar` y bájala otra vez (§7, paso 2) |
 
    ¿Diez minutos sin moverse? Control+C, y repite con otro nombre.
-7. **Mira que lo de adentro esté bien.** En vez de `la-ceiba`, escribe uno de los nombres que salieron al final del paso 6, de un restaurante que conozcas (o el que se quejó), y pega:
+7. **Mira que lo de adentro esté bien.** En vez de `la-ceiba`, escribe un restaurante que conozcas (o el que se quejó), como salió en el paso 6, y pega:
 
    ```text
    docker run --rm -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require -v "${PWD}:/repo:ro" -w /repo/deploy/recuperacion carta-respaldo psql -d "$BASE" -v restaurante=la-ceiba -P pager=off -x -A -f carta_de_antes.sql
    ```
 
-   Sale su carta, un platillo por bloque, con sus alérgenos y qué lleva. **¿Vienes de 8.4? Pégala ahora en el Bloc de notas:** al cerrar la ventana se va. ¿Sale vacía? Revisa el nombre del restaurante. ¿Está mal? Repite el paso 5 con un archivo anterior, y el 6. (¿Vas a encender `v0.2.0` o `v0.1.0`? Haz ahora 8.12.)
+   Sale su carta, con sus alérgenos; cada platillo empieza en `categoría|`. **¿Vienes de 8.4? Cópiala ahora al Bloc de notas:** al cerrar la ventana se va. ¿Sale vacía? Copia el nombre del paso 6. ¿`does not exist`? Revisa `$BASE`. ¿Está mal? Repite el paso 5 con un archivo anterior, y el 6. (¿Vas a encender `v0.2.0` o `v0.1.0`? Haz ahora 8.12.)
 8. **Cierra la puerta.** La misma tarjeta del paso 3 → **Settings** → **Networking** → quita **Public Access** (papelera o **Remove** **[ensayo]**). La dirección `…proxy.rlwy.net` debe desaparecer; el cambio es inmediato, **no pulses Deploy**. Cierra la ventana de PowerShell: con ella se va la contraseña. **Borra de tu carpeta personal `llave-age.txt`, `restaurar-produccion.env` y `restaurar.env`,** y vacía la papelera: viven en tu gestor de contraseñas.
 9. **¿Vienes de 8.4? Para aquí y vuelve.** Si no, ve a **8.7**. Su pestaña **Data** sale vacía: es normal, tu base es `carta_restauracion_…`.
 
@@ -715,7 +715,7 @@ Lo hecho después de la hora de la copia no está, y **lo que se había quitado 
 | Cambió un PIN, o el puesto de alguien | **Valen el PIN y el puesto viejos** | El dueño los cambia otra vez, también primero |
 | Atendió un pedido que a esa hora estaba por atender | **Vuelve a sonar como nuevo** | No se prepara: se marca atendido y servido, sin cocinar |
 | Pidió que se borraran sus datos, o dio de baja su restaurante | **Los datos vuelven, y el restaurante sale abierto** | Busca las dos cosas en el correo de Carta: la petición, y el aviso de que un restaurante se dio de baja, que trae su id y la hora. La orden para borrar o para apagarlo, ese mismo día, la hace la maestra |
-| Cambió un precio, los alérgenos, o un platillo o una categoría | Todo como antes: el precio y los alérgenos viejos, y en el menú lo que ya había quitado | El dueño lo cambia otra vez, **antes de abrir** |
+| Cambió un precio, alérgenos, etiquetas, «¿Qué lleva?», un platillo o una categoría | Todo como antes, y en el menú lo que ya había quitado | El dueño lo cambia otra vez, **antes de abrir** |
 | Tomó pedidos, cerró cuentas, validó pagos | No constan; siguen en la base de antes, si abre | No se vuelven a capturar. ¿Un dueño necesita sus ventas de ese rato? Pídeselas a la maestra **antes de borrar esa base** |
 | Cerró una mesa que a esa hora estaba abierta | La mesa sale **abierta otra vez**, con lo que tenía | Sin consumo: el personal la abre y toca «Liberar la mesa». Con consumo: sólo el dueño, en su panel → **Pedidos** → la mesa → «Liberar con cargos» |
 | Dio de alta a una persona o un aparato | No existe | Se da de alta otra vez; el aparato pide un código nuevo |
@@ -729,7 +729,7 @@ Lo hecho después de la hora de la copia no está, y **lo que se había quitado 
 > 1. Si después de esa hora dieron de baja a una persona o a un teléfono, o cambiaron un PIN o el puesto de alguien, háganlo **otra vez ahora**: lo de antes volvió a valer.
 > 2. Cierren la app en cada teléfono y tableta y ábranla otra vez. Si pide PIN, es el que tenían a esa hora. Si muestra un código, el dueño lo aprueba en su panel → Personal → Aparatos autorizados.
 > 3. Pueden sonar pedidos viejos: **no los preparen**. Y verán abiertas mesas que ya se habían ido. Las vacías las libera cualquier mesero («Liberar la mesa»). Las que traen consumo las libera el dueño en su panel → Pedidos («Liberar con cargos»).
-> 4. Revisen los precios, los alérgenos, las categorías y los platillos agotados antes de servir.
+> 4. Antes de servir, revisen precios, categorías, agotados, alérgenos, etiquetas y «¿Qué lleva?».
 > 5. Si imprimieron QR nuevos después de esa hora, no los usen todavía: les digo cuáles reimprimir.
 >
 > Los pedidos que tomaron en papel se quedan en papel. Si necesitan sus ventas desde esa hora, díganme. Perdón por la molestia.

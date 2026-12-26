@@ -31,6 +31,8 @@ describe('qué separa dos cosas', () => {
     ['1) queso, 2) nuez', ['queso', 'nuez']],
     ['1. queso\n2. nuez\n10.- sal', ['queso', 'nuez', 'sal']],
     ['a) queso b) nuez', ['queso', 'nuez']],
+    ['1) «queso», 2) "nuez" 3) “sal”', ['«queso»', '"nuez"', '“sal”']],
+    ["1. 'queso'\n2.- ¿nuez?\n3. 🥜", ["'queso'", '¿nuez?', '🥜']],
     ['pan (2), sal', ['pan', '2', 'sal']],
     ['salsa 2. Nuez', ['salsa 2', 'Nuez']],
   ])('«%s»: %j', (renglon, esperadas) => expect(cosas(renglon)).toEqual(esperadas));
@@ -83,6 +85,8 @@ describe('quitar una no deja restos', () => {
     ['1) queso, 2) nuez', ['queso'], '2) nuez'],
     ['1) queso, 2) nuez', ['nuez'], '1) queso'],
     ['1. sal\n2. queso\n3. nuez', ['queso'], '1. sal\n3. nuez'],
+    ['1) «queso», 2) crema de kiwi', ['«queso»'], '2) crema de kiwi'],
+    ['1. sal\n2. "queso"\n3. nuez', ['"queso"'], '1. sal\n3. nuez'],
     ['1) pan (huevo), 2) sal', ['pan', 'huevo'], '2) sal'],
     ['a) queso b) nuez, sal', ['sal'], 'a) queso, b) nuez'],
     ['1) con queso, 2) con nuez, sal', ['sal'], '1) con queso, 2) con nuez'],
@@ -90,6 +94,9 @@ describe('quitar una no deja restos', () => {
     // Dentro de un paréntesis, «2)» y «b)» lo cierran
     ['salsa (chile 2) nuez, sal', ['nuez'], 'salsa (chile 2), sal'],
     ['salsa (tipo b) nuez, sal', ['nuez'], 'salsa (tipo b), sal'],
+    // Un paréntesis que nadie abrió, sin nada que numerar
+    ['salsa tipo b), nuez', ['nuez'], 'salsa tipo b'],
+    ['nuez, vitamina b)', ['nuez'], 'vitamina b'],
     // Lo que no tenía nada en medio no se junta: «leche de coco» diría otra cosa
     ['leche (soya) de coco', ['soya'], 'leche, de coco'],
     // Uno que no se cerró

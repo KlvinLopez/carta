@@ -552,6 +552,7 @@ describe('T-4.82 · «No lo lleva» quita del renglón sólo lo que es exactamen
     ['pan (trigo y huevo), sal', 'gluten', 'pan (huevo), sal', 'pan (huevo)'],
     ['crema de kiwi y queso, sal', 'lacteos', 'crema de kiwi, sal', 'crema de kiwi'],
     ['queso y crema de kiwi, sal', 'lacteos', 'crema de kiwi, sal', 'crema de kiwi'],
+    ['1) «queso», 2) crema de kiwi', 'lacteos', '2) crema de kiwi', '2) crema de kiwi'],
   ])('«%s» sin %s queda «%s», y por «%s» no se vuelve a preguntar', (escrito, alergeno, queda, trozo) => {
     const textos = ['Mole', 'Con pato'];
     const m = quitar(conRenglon(escrito, {}, textos), alergeno, textos);
@@ -592,6 +593,16 @@ describe('T-4.82 · «No lo lleva» quita del renglón sólo lo que es exactamen
     expect(cambiarAlergenos(solo, [], ['Mole']).noLoLleva).toEqual(no('lacteos', 'crema de kiwi'));
     const textos = ['Mole', 'crema de kiwi'];
     expect(revisar(cambiarAlergenos(solo, [], textos), textos).puestas).toEqual([{ alergeno: 'lacteos', palabras: ['crema'] }]);
+  });
+
+  // Al irse el pan, el 2 queda junto al punto y se lee como el número de una lista: ya no hay una cosa por cada una que se quedó.
+  // @ac AC-47.6
+  it('si lo que queda se lee de otra forma, ninguna respuesta cambia de lugar: se pregunta', () => {
+    const m = conRenglon('2 y pan. crema de kiwi, queso vegano', { noLoLleva: no('lacteos', 'crema de kiwi') });
+    expect(m.puestas).toEqual([{ alergeno: 'gluten', palabras: ['pan'] }, { alergeno: 'lacteos', palabras: ['queso'] }]);
+    const sinPan = quitar(m, 'gluten');
+    expect(sinPan).toMatchObject({ queLleva: '2. crema de kiwi, queso vegano', alergenos: ['lacteos'], noLoLleva: no('lacteos', 'crema de kiwi') });
+    expect(sinPan.puestas).toEqual([{ alergeno: 'lacteos', palabras: ['queso'] }]);
   });
 
   // @ac AC-47.11

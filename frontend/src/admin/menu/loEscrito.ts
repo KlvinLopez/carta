@@ -170,6 +170,8 @@ export function revisar(m: Marcas, textos: Textos): Marcas {
  */
 function conSuTrozoDeHoy(noLoLleva: Respuesta[], quedan: Cosa[], queda: string, textos: Textos): Respuesta[] {
   const hoy = cosasDe(queda);
+  // Lo que queda puede leerse de otra forma: «2 y pan. crema de kiwi» → «2. crema de kiwi», y el 2 ya es un número de lista. Con los
+  // lugares corridos, una respuesta caería en la cosa de al lado y nadie preguntaría por ella.
   if (hoy.length !== quedan.length || hoy.some((x, i) => x.texto !== quedan[i]!.texto)) return noLoLleva;
   const contestadas = porLlave(noLoLleva);
   const estaContestada = (r: Respuesta) => contestadas.has(llave(r));

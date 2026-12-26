@@ -225,14 +225,27 @@ def test_la_carta_de_antes_sale_un_platillo_por_bloque() -> None:
 
 @pytest.mark.ac("AC-47.15")
 def test_lo_que_hay_que_revisar_de_una_carta_nombra_los_alergenos() -> None:
-    """A quien es alérgico, un platillo que perdió su alérgeno no le avisa de nada (T-4.82)."""
-    de_la_carta = [
-        re.search(r"^\| Precios, .*$", SECCIONES["8.4"], re.M),
-        re.search(r"^\| Cambió un precio.*$", SECCIONES["8.8"], re.M),
-        re.search(r"^> 4\. Revisen .*$", SECCIONES["8.8"], re.M),
-        re.search(r"^ +Sale su carta.*$", SECCIONES["8.6"], re.M),
-    ]
-    assert [bool(x and "alérgenos" in x[0]) for x in de_la_carta] == [True] * 4
+    """A quien es alérgico, un platillo que perdió su alérgeno no le avisa de nada, y un «Sin gluten» que se
+    había quitado vuelve con la copia (T-4.82)."""
+    vuelve = ("alérgenos", "etiquetas", "«¿Qué lleva?»")
+    for seccion, renglon, dice in [
+        # La carta impresa puede no traerlos: se miran en la copia.
+        ("8.4", r"^\| Precios, .*$", ("alérgenos y lo demás, en una copia al lado",)),
+        ("8.6", r"^ +Sale su carta.*$", ("alérgenos",)),
+        ("8.8", r"^\| Cambió un precio.*$", vuelve),
+        ("8.8", r"^> 4\. .*$", ("revisen", *vuelve)),
+    ]:
+        (hallado,) = re.findall(renglon, SECCIONES[seccion], re.M)
+        for frase in dice:
+            assert frase in hallado, (seccion, frase)
+
+
+@pytest.mark.ac("AC-47.15")
+def test_donde_empieza_cada_platillo_es_la_primera_columna_del_guion() -> None:
+    """Un salto de línea en blanco dentro de «¿Qué lleva?» parece el fin del platillo (T-4.82)."""
+    guion = _leer("deploy/recuperacion/carta_de_antes.sql")
+    (primera,) = re.findall(r'^SELECT .* AS "([^"]+)",$', guion, re.M)
+    assert f"cada platillo empieza en `{primera}|`" in SECCIONES["8.6"]
 
 
 def test_el_ensayo_no_manda_a_tocar_produccion_al_regresar_staging() -> None:

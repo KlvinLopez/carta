@@ -40,9 +40,12 @@ const CIERRA = /^[)\]]$/;
 /** Separan más que un «y» o un «con»: de los dos lados de lo que se va, se queda éste. */
 const SEPARA_MAS = /[.,;·•\r\n]/;
 const separa = (hueco: string[]): boolean => hueco.some((pieza) => SEPARA.test(pieza));
-/** Fuera de un paréntesis, «2)» o «b)» sólo pueden ser de una lista. «2.» y «2.-», sólo donde empieza una cosa: «salsa 2. Nuez». */
-const NUMERO = /(?:\p{N}{1,2}|\p{L})\)\s*(?=[\p{L}\p{N}([])/uy;
-const NUMERO_AL_EMPEZAR = /\p{N}{1,2}\.(?:-\s*|\s+)(?=[\p{L}\p{N}([])/uy;
+/**
+ * Fuera de un paréntesis, «2)» o «b)» sólo pueden ser de una lista. «2.» y «2.-», sólo donde empieza una cosa: «salsa 2. Nuez».
+ * Lo que sigue puede abrir con unas comillas, un «¿» o un emoji.
+ */
+const NUMERO = /(?:\p{N}{1,2}|\p{L})\)\s*(?=[^\s.,;·•/)\]])/uy;
+const NUMERO_AL_EMPEZAR = /\p{N}{1,2}\.(?:-\s*|\s+)(?=[^\s.,;·•/)\]])/uy;
 function numeroEn(renglon: string, donde: number, alEmpezar: boolean): string {
   for (const forma of alEmpezar ? [NUMERO, NUMERO_AL_EMPEZAR] : [NUMERO]) {
     forma.lastIndex = donde;
