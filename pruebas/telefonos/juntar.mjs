@@ -70,6 +70,11 @@ const celda = (t) => String(t).replaceAll('|', '\\|').replaceAll('\n', ' ');
 const ultimas = Object.keys(TRABAJOS)
   .map((id) => trabajos.filter((t) => t.id === id && t.comprobaciones.some((c) => c.nombre !== 'el guion llegó al final')).at(-1))
   .filter(Boolean);
+const suma = (sistema) => ultimas.filter((t) => t.id.startsWith(sistema)).reduce((s, t) => s + t.minutos, 0);
+const entero = (n) => n.toFixed(0);
+/** Dólares por minuto de cada máquina (docs.github.com, «Actions runner pricing», 26 de diciembre de 2026). Redondea hacia arriba cada trabajo. */
+const PRECIO = { ios: 0.062, android: 0.006 };
+const costo = ultimas.reduce((s, t) => s + Math.ceil(t.minutos) * PRECIO[t.id.split('-')[0]], 0);
 const tablas = {
   medido: [
     '| Prueba | Qué comprobó | ¿Bien? | Lo que midió |',
@@ -89,7 +94,9 @@ const tablas = {
     '| Prueba | Minutos del trabajo entero | De ellos, el guion | Corridas |',
     '|---|---|---|---|',
     ...ultimas.map((t) => `| ${celda(t.que)} | ${t.minutos.toFixed(1)} | ${(t.guion_s / 60).toFixed(1)} | ${trabajos.filter((x) => x.id === t.id).length} |`),
-    `| **Una vuelta de todo** | **${ultimas.reduce((s, t) => s + t.minutos, 0).toFixed(0)}** (${ultimas.filter((t) => t.id.startsWith('ios')).reduce((s, t) => s + t.minutos, 0).toFixed(0)} de Mac y ${ultimas.filter((t) => t.id.startsWith('android')).reduce((s, t) => s + t.minutos, 0).toFixed(0)} de Linux) | | |`,
+    `| **Una vuelta de todo** | **${entero(suma('ios') + suma('android'))}** (${entero(suma('ios'))} de Mac y ${entero(suma('android'))} de Linux) | | |`,
+    '',
+    `Con el repositorio privado, una vuelta costaría ${costo.toFixed(2)} dólares.`,
   ],
 };
 let texto = readFileSync(informe, 'utf8');

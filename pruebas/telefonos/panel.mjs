@@ -63,10 +63,11 @@ try {
     await paso('4 · Personal → Autorizar un aparato → la cámara', async () => {
       await telefono.abrir(`${frente.panel}/admin/personal`);
       await telefono.tocar({ boton: 'Autorizar un aparato' }, { plazo: 40_000 });
-      await telefono.tocar({ boton: 'Escanear el QR con la cámara' });
-      await esperar(1500);
+      await telefono.buscar({ campo: 'Código del aparato' });
     });
+    // Safari no trae lector de QR: Carta no ofrece el botón y lo dice de entrada.
     comprobar('Safari dice que no lee códigos con la cámara', await telefono.hay({ texto: 'no lee códigos con la cámara' }));
+    comprobar('y no ofrece un botón que no serviría', !(await telefono.hay({ boton: 'Escanear el QR con la cámara' })));
     const { datos } = await comun.pedir(`${servidor.origen}/api/v1/op/aparatos/codigo`, { metodo: 'POST', puerto: servidor.puerto, cabeceras: { 'Content-Type': 'application/json' }, cuerpo: JSON.stringify({ slug: comun.SLUG }) });
     await paso('y deja escribirlo', async () => {
       await telefono.tocar({ campo: 'Código del aparato' });
