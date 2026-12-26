@@ -386,10 +386,10 @@ describe('lo que había encima se cierra', () => {
     expect(screen.queryByRole('dialog', { name: nombre })).toBeNull();
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     // La página sigue bloqueada detrás de la única hoja.
-    expect(document.body.style.overflow).toBe('hidden');
+    expect(document.documentElement.style.overflow).toBe('hidden');
     await cerrarLaHoja(m);
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(document.body.style.overflow).toBe('');
+    expect(document.documentElement.style.overflow).toBe('');
   });
 });
 
