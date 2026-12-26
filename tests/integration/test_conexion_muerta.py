@@ -86,6 +86,39 @@ async def test_muere_guardada_en_el_pool_y_quien_llega_se_lleva_otra(cable: Cabl
 
 
 @pytest.mark.ac("AC-40.2")
+async def test_que_murio_en_el_pool_se_nota_con_el_plazo_corto(cable: Cable) -> None:
+    """La comprobación del pool empieza con un `BEGIN`: con el plazo de una sentencia, `/ready` daría 503."""
+    plazos = replace(PLAZOS_CORTOS, sentencia_s=TOPE_S * 3, sentencia_base_s=TOPE_S * 3 - 1)
+    async with motor_por(cable, plazos=plazos) as motor:
+        await llenar(motor, 1)
+        assert cable.matar() == 1 == cable.muertos
+        assert await asyncio.wait_for(leer(motor), TOPE_S / 2) == 1
+
+
+async def test_tras_un_silencio_nadie_se_despide_de_las_muertas(
+    cable: Cable, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """El pool las cierra una por petición, y cada despedida sería esperar un plazo entero."""
+    despedidas = 0
+    cerrar = asyncpg.Connection.close
+
+    async def anotar(conexion: asyncpg.Connection, **kwargs: Any) -> None:
+        nonlocal despedidas
+        despedidas += 1
+        await cerrar(conexion, **kwargs)
+
+    monkeypatch.setattr(asyncpg.Connection, "close", anotar)
+    async with motor_por(cable) as motor:
+        await llenar(motor, 5)
+        assert cable.matar() == 5 == cable.muertos
+        for _ in range(5):
+            assert await asyncio.wait_for(leer(motor), TOPE_S) == 1
+        await esperar(lambda: cable.muertos == 0)
+        assert despedidas == 0
+    assert despedidas >= 1  # de las sanas sí: la prueba las ve
+
+
+@pytest.mark.ac("AC-40.2")
 @pytest.mark.parametrize("momento", ["al-prepararla", "corriendo"])
 async def test_muere_a_mitad_de_una_sentencia_y_no_vuelve_al_pool(
     cable: Cable, momento: str
@@ -278,6 +311,18 @@ async def test_con_la_base_parada_no_se_amontonan_conexiones(cable: Cable) -> No
             await asyncio.wait_for(asyncio.gather(*[leer(motor) for _ in range(10)]), TOPE_S)
             == [1] * 10
         )
+
+
+async def test_si_ya_estaba_parada_al_abrir_la_primera_tambien_prueba_uno(cable: Cable) -> None:
+    """Un worker que arranca con la base parada: nada en el pool que diga que la base calla."""
+    async with motor_por(cable) as motor:
+        cable.callar()
+        for abren in (5, 1):
+            antes = len(cable.tubos)
+            leidas = [leer(motor) for _ in range(5)]
+            fallos = await asyncio.wait_for(asyncio.gather(*leidas, return_exceptions=True), TOPE_S)
+            assert all(isinstance(f, DBAPIError) for f in fallos)
+            assert len(cable.tubos) - antes == abren
 
 
 async def test_si_quien_prueba_se_va_prueba_el_siguiente(cable: Cable) -> None:

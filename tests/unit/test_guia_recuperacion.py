@@ -88,6 +88,28 @@ def test_los_textos_de_la_aplicacion_son_los_de_hoy(seccion: str) -> None:
     assert {c for c in citados if c not in fuentes} == set()
 
 
+def test_con_la_base_en_verde_se_reinicia_la_api_antes_de_restaurar() -> None:
+    """Restaurar cuesta horas y los pedidos de ese rato; un worker que perdió el camino a la base se arregla
+    con un reinicio (T-4.94)."""
+    [renglon] = [
+        r
+        for r in SECCIONES["8.1"].splitlines()
+        if r.startswith("| `/ready` dice `BASE_NO_DISPONIBLE` |")
+    ]
+    pasos = [
+        "**En rojo, detenida o sin disco: 8.2.**",
+        "En verde (**Active**): no restaures",
+        "en **api** → **Deployments**",
+        "**Restart**",
+        "recarga `/ready`",
+        '`"db":"ok"`',
+        "¿Sigue igual? **8.2**",
+    ]
+    donde = [renglon.find(p) for p in pasos]
+    assert -1 not in donde and donde == sorted(donde)
+    assert '"BASE_NO_DISPONIBLE"' in _leer("app/api/salud.py")
+
+
 def test_los_mensajes_de_restaurar_son_los_de_hoy() -> None:
     dice = _sin_comentarios(_leer("scripts/restaurar.sh"))
     filas = re.findall(r"^\s+\| («.+?») \|", SECCIONES["8.6"], flags=re.MULTILINE)

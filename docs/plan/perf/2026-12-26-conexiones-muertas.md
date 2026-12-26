@@ -7,7 +7,7 @@
 Una conexión con la base puede morir sin que nadie avise: el equipo de la base se cae, o algo en medio deja de reenviar. Hasta hoy el servidor la esperaba para siempre.
 
 - **Mueren todas a la vez y la base sigue bien:** el teléfono ve el cambio en 0.3 s (mediana) y el último en 0.4 s. Con `master`, 33.8 s y 50.2 s.
-- **Un worker muere con una mesa tomada:** la base la suelta en unos 10 s. Con `master` seguía tomada cuando se dejó de mirar.
+- **Un worker muere con una mesa tomada:** la base la suelta en 11 s. Con `master` seguía tomada cuando se dejó de mirar.
 - **Con la base parada 120 s** se abren menos conexiones que antes: 60 frente a 228.
 - **No corta lo lento a propósito:** la sentencia legítima más larga, con 30,000 comensales de historial y la máquina a tope, tarda 0.3 s de 10 (reporte semanal, 92 días).
 
@@ -71,7 +71,7 @@ Nadie sabe si la base confirmó: la respuesta se perdió. Sale **500 `BASE_NO_DI
 
 ## 6. Lo que no se corta
 
-Los plazos de cada quien, y quién usa la base sin llevarlos, están en [`02_Arquitectura_v1.md` §10.4](../02_Arquitectura_v1.md), y `tests/unit/test_plazos_de_la_base.py` los compara con el código. Las migraciones no los llevan (`tests/integration/test_plazos_de_las_migraciones.py`): su plazo es de 5 min por sentencia. Tampoco el respaldo ni la restauración, que usan `pg_dump` y `psql`, ni `reporte_semanal.py` y `fotos_sin_dueno.py`, que ya traían 10 s suyos. Sí los llevan la semilla y la siembra de carga, que usan `async_session`.
+Los plazos de cada quien, y quién usa la base sin llevarlos, están en [`02_Arquitectura_v1.md` §10.4](../02_Arquitectura_v1.md), y `tests/unit/test_plazos_de_la_base.py` los compara con el código. Las migraciones no los llevan (`tests/integration/test_plazos_de_las_migraciones.py`): su plazo es de 5 min por sentencia. Tampoco el respaldo ni la restauración, que usan `pg_dump` y `psql`, ni `reporte_semanal.py` y `fotos_sin_dueno.py`, que ya traían el suyo. Sí los llevan la semilla y la siembra de carga, que usan `async_session`.
 
 **Las sentencias legítimas más largas.** Base de 158 MB, que cabe entera en memoria, con 30,000 comensales, 90,000 platillos pedidos y 11,000 mesas de historial, cada trabajo con todo lo que puede llegar a tener atrasado. «A tope» es con 8 procesos dando vueltas en 4 núcleos: mientras corrían las sentencias, ellos ocuparon 3.5 núcleos y PostgreSQL 0.3.
 
@@ -114,9 +114,9 @@ A tope, con otros 8 procesos dando vueltas, la carga ocupó 3.5 núcleos, la API
 
 **Cuándo volver a mirar los 10 s de una transacción callada:** si en staging o en el piloto alguna pasa de 5 s, o si se corta una sola sin que haya habido un corte de red. El registro lo dice con dos renglones: «una transacción pasó N s sin pedirle nada a la base», que sale desde los 5 s y no corta nada, y «la base cortó una transacción que llevaba N s sin pedirle nada».
 
-**A tope, lo que contesta al instante llegó a 1.8 s de los 2 de su plazo.** En otra corrida igual, con la primera versión de esta tarea, llegó a 2.4 s y tampoco se soltó ninguna conexión (`salidas/carga.jsonl` en `5137df1`). Lo lento no es la base sino el worker, que lee tarde una respuesta que ya había llegado. Para eso, al vencer un plazo se dan diez vueltas más del bucle antes de dar la conexión por muerta (`test_un_worker_atascado_no_mata_conexiones_sanas`; la que no contesta nunca se suelta igual, `test_un_worker_atascado_si_suelta_la_que_no_contesto_nunca`). En estas dos corridas y en las dos de la sección 7 no hubo ninguna conexión suelta ni ninguna sentencia cortada.
+**A tope, lo que contesta al instante llegó a 1.8 s de los 2 de su plazo.** En otra corrida igual, con la primera versión de esta tarea, llegó a 2.4 s y tampoco se soltó ninguna conexión (`salidas/margen-a-tope-5137df1.json`). Lo lento no es la base sino el worker, que lee tarde una respuesta que ya había llegado. Para eso, al vencer un plazo se dan 10 vueltas más del bucle antes de dar la conexión por muerta (`test_un_worker_atascado_no_mata_conexiones_sanas`; la que no contesta nunca se suelta igual, `test_un_worker_atascado_si_suelta_la_que_no_contesto_nunca`). En las 4 corridas con T-4.94, éstas y las de la sección 7, no hubo ninguna conexión suelta ni ninguna sentencia cortada.
 
-**Una base viva que se detiene unos segundos puede perder alguna petición.** 15 clientes hacen transacciones cortas durante 30 s, con una pausa cada 5 (`pausas.py`, tres corridas). Con `master`, quien estaba en medio sólo tardaba. Ahora se suelta la conexión de quien esperaba un `BEGIN` o un `ROLLBACK` más de 2 s, y esa petición recibe un error:
+**Una base viva que se detiene unos segundos puede perder alguna petición.** 15 clientes hacen transacciones cortas durante 30 s, con una pausa cada 5 (`pausas.py`, 3 corridas). Con `master`, quien estaba en medio sólo tardaba. Ahora se suelta la conexión de quien esperaba un `BEGIN` o un `ROLLBACK` más de 2 s, y esa petición recibe un error:
 
 | Cada pausa dura | Fallan, `master` | De | Fallan, **T-4.94** | De |
 | --- | --- | --- | --- | --- |
@@ -139,7 +139,7 @@ Sacar `BEGIN` de lo que se contesta al instante lo evitaría, y no se hace: la c
 | **T-4.94** | 1 | 15,345 | 0 | 27 ms | 43 ms | 243 ms | 21.1 % | 7.4 % |
 | **T-4.94** | 2 | 16,204 | 0 | 32 ms | 51 ms | 242 ms | 22.6 % | 8.1 % |
 
-**Con la máquina ahogada** (8 procesos dando vueltas) el servidor se queda sin conexiones libres y contesta 503, como ya hacía. Si cada transacción retiene más su conexión, ahí se ve. Tres corridas de cada uno, alternadas (en la tabla, de menor a mayor), y una regla escrita antes de ver los números: uno sale peor si la peor corrida de `master` es mejor que la mejor suya, en los 503 o en el p95 de escritura.
+**Con la máquina ahogada** (8 procesos dando vueltas) el servidor se queda sin conexiones libres y contesta 503, como ya hacía. Si cada transacción retiene más su conexión, ahí se ve. 3 corridas de cada uno, alternadas (en la tabla, de menor a mayor), y una regla escrita antes de ver los números: uno sale peor si la peor corrida de `master` es mejor que la mejor suya, en los 503 o en el p95 de escritura.
 
 | Servidor | Peticiones | Fallan con 503 | Lectura, p95 | Escritura, p95 | El comensal ve el cambio, p95 |
 | --- | --- | --- | --- | --- | --- |
@@ -147,7 +147,7 @@ Sacar `BEGIN` de lo que se contesta al instante lo evitaría, y no se hace: la c
 | **T-4.94** | 12,065, 12,602, 12,887 | 0, 17, 33 | 1.6, 1.8, 2.0 s | 2.9, 3.5, 3.8 s | 7.1, 13.7, 14.4 s |
 | Con un temporizador por viaje | 11,113, 11,692, 11,744 | 40, 62, 77 | 2.3, 2.3, 2.6 s | 3.9, 4.4, 4.7 s | 12.4, 15.2, 17.8 s |
 
-**T-4.94 se cruza con `master` en las dos medidas: no se demuestra ninguna diferencia.** Con un temporizador por viaje, que era su primera versión, sale peor que `master` en los 503. Estas nueve corridas se hicieron para elegir entre las dos versiones, con una copia de cada una; la que se entrega lleva retoques posteriores, y lo que cuesta está en la tabla que sigue.
+**T-4.94 se cruza con `master` en las dos medidas: no se demuestra ninguna diferencia.** Con un temporizador por viaje, que era su primera versión, sale peor que `master` en los 503. Estas 9 corridas se hicieron para elegir entre las dos versiones, con una copia de cada una; la que se entrega lleva retoques posteriores, y lo que cuesta está en la tabla que sigue.
 
 **Cuánto retiene una conexión cada transacción**, medido solo (`costo.py`: tres sentencias, mediana de 9 vueltas de 5,000, alternadas):
 
@@ -179,7 +179,7 @@ Un solo worker revisa las comandas sin atender: el que tiene un candado de la ba
 | la pausa hasta la vuelta siguiente | 30 s |
 | los 11 pasos que van antes de G1 | 187 s |
 
-Suma 560 s (9.3 min): caben 1.6 veces. `tests/vuelta_de_g1.py` hace la cuenta con las constantes del código, y la prueba falla si deja de caber 1.25 veces. **Lo que no tiene plazo propio:** las purgas que borran por lotes repiten hasta terminar, y la cuenta les da una sentencia a cada una. En la sección 6 la que más tarda entera es de 1.9 s.
+Suma 560 s (9.3 min): caben 1.6 veces. `tests/vuelta_de_g1.py` hace la cuenta con las constantes del código, y la prueba falla si deja de caber 1.25 veces [supuesto]. **Lo que no tiene plazo propio:** las purgas que borran por lotes repiten hasta terminar, y la cuenta les da una sentencia a cada una. En la sección 6 la que más tarda entera es de 1.9 s.
 
 No hay otro candado que se retenga entre vueltas. La escucha de los avisos también es una conexión larga, pero no retiene nada y se comprueba cada 5 s.
 
@@ -189,7 +189,7 @@ Producción corre la 18 y esto se midió con la 16. Los nombres y lo que hace ca
 
 ## 10. Las pruebas
 
-**Con el código de `master`**, 39 en rojo (`mutaciones.py antes`). Las que pasan también antes vigilan que no se corte lo que ya iba bien.
+**Con el código de `master`**, 45 en rojo (`mutaciones.py antes`). Las que pasan también antes vigilan que no se corte lo que ya iba bien.
 
 | Pruebas | En rojo | Pasan |
 | --- | --- | --- |
@@ -197,14 +197,15 @@ Producción corre la 18 y esto se midió con la 16. Los nombres y lo que hace ca
 | el pool: al confirmar | 2 | 0 |
 | la mesa tomada y lo que tarda | 2 | 0 |
 | quien calla con la mesa tomada | 1 | 0 |
-| qué se contesta a cada fallo de la base | 7 | 7 |
+| qué se contesta a cada fallo de la base | 9 | 7 |
 | la base parada y `/ready` | 2 | 0 |
 | cada forma de usar el pool, 1 | 4 | 0 |
 | cada forma de usar el pool, 2 | 4 | 0 |
 | la que sobra, con el pool lleno | 1 | 0 |
+| lo demás del pool | 3 | 0 |
 | entrar con el PIN | 2 | 1 |
 | aprobar un aparato | 1 | 0 |
-| la escucha, G1 y el comando previo | 10 | 2 |
+| la escucha, G1 y el comando previo | 11 | 3 |
 
 **Rompiendo el arreglo**, cada mutación la nota al menos una prueba (`mutaciones.py rotos`):
 
@@ -214,7 +215,7 @@ Producción corre la 18 y esto se midió con la 16. Los nombres y lo que hace ca
 | la que venció vuelve al pool | 1 | 1 |
 | la escucha, con el plazo de una petición mientras escucha | 1 | 0 |
 | un 409 cuando muere al confirmar | 2 | 1 |
-| quien usa la base no está en la lista | 4 | 4 |
+| quien usa la base no está en la lista | 4 | 18 |
 | muere al confirmar y dice SERVICIO_OCUPADO, que el panel lee como «no se hizo» | 2 | 1 |
 | muere al confirmar y sale 503, que el panel lee como «no se aplicó nada» | 3 | 1 |
 | la base no suelta la mesa de quien murió | 1 | 0 |
@@ -239,25 +240,42 @@ Producción corre la 18 y esto se midió con la 16. Los nombres y lo que hace ca
 | el comando previo, sin plazo | 1 | 0 |
 | las migraciones, con el motor de la aplicación | 1 | 1 |
 | la base corta a quien calla y el registro no dice por qué | 1 | 0 |
-| una sentencia cortada a los 10 s no llega a Sentry | 1 | 13 |
+| una sentencia cortada a los 10 s no llega a Sentry | 1 | 15 |
 | el alta de una persona relee la base después de confirmar | 1 | 7 |
 | con el pool lleno, la que sobra se cierra sin plazo | 1 | 0 |
 | entrar con el PIN espera un hash con la transacción abierta | 2 | 1 |
 | aprobar un aparato lee su respuesta después de confirmar | 1 | 0 |
 | una migración deja algo para el momento de confirmar | 1 | 0 |
+| el despliegue sigue sin saber qué hay en la base | 1 | 0 |
+| el `BEGIN` de la comprobación del pool, con el plazo de una sentencia | 1 | 0 |
+| tras un silencio, el pool se despide de cada muerta | 1 | 0 |
+| que la base no conteste al conectar no cuenta como silencio | 1 | 0 |
+| quien se cansa de esperar arrastra a los demás | 1 | 4 |
+| si quien prueba se va, prueban todos | 1 | 4 |
+| una prueba buena no abre la puerta | 1 | 4 |
+| que la base diga que no tampoco la abre | 1 | 4 |
+| un puerto cerrado llega sin traducir | 1 | 4 |
+| pedir el candado de G1, sin plazo | 1 | 0 |
+| el registro no dice que faltaba la base | 2 | 0 |
+| las conexiones del pool, sin *keepalives* | 1 | 0 |
+| alguien abre una conexión con otro nombre | 1 | 21 |
+| alguien se quita el plazo en minúsculas y sin espacios | 1 | 21 |
+| la guía manda restaurar sin reiniciar antes la `api` | 1 | 0 |
 
 **Con `iptables`, a mano:** 4 pasan y no queda ninguna regla.
 
 ## 11. Lo que no se midió y lo que queda
 
 - **PostgreSQL 18 de verdad**, y la red y el disco de Railway. Una lectura que tenga que ir al disco tarda más que aquí.
-- **Si todos los que esperan se van antes de 2 s,** el worker no se entera de que la base calla y las conexiones crecen como con `master`: con 15 clientes que se van y vuelven cada segundo y la base parada 20 s, se abren 280 (`master`, 280). Si esperan, 9. No se conoce ningún camino del producto que lo haga.
+- **Si todos los que esperan se van antes de 2 s,** el worker no se entera de que la base calla y las conexiones crecen como con `master`: con 15 clientes que se van a los 1 s y vuelven, y la base parada 20 s, se abren 280 (`master`, 280). Si esperan, 9. No se conoce ningún camino del producto que lo haga.
 - **Las horas que tarda el sistema operativo** en enterarse solo: es la cuenta de la sección 4.
 - **Los plazos son un juicio [supuesto]**, acotado por lo medido: 2 s para lo que se contesta al instante, menos que los 3 s de `/ready`; 10 s por sentencia, más que los 6 s que puede esperar una escritura del comensal; 12 s para dar por muerta a una base que no contesta. El dato que falta es cuánto tardan en producción: si alguno se queda corto se verá en Sentry («plazo de sentencia vencido») y en el registro («la base cortó una transacción…»).
 - **Una migración que muere callada** a mitad de su transacción retiene sus candados hasta que se entere el sistema operativo. No se tocó `migrations/`. Se arregla con `idle_in_transaction_session_timeout` en `env.py`.
 - **La conexión del candado de la sección 8 no lleva *keepalives***: con ellos, un worker cuyo equipo desaparece soltaría el candado en ≈ 60 s en vez de 15 min. No ayudan si lo de en medio sigue contestando a TCP.
 
 ## 12. Cómo se repite
+
+Lo que tarda cada guion es aproximado, en esta máquina.
 
 ```bash
 # La primera corrida de latidos.mjs está en salidas/, sin «corrida-2» en el nombre.

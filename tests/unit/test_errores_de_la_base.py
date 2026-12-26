@@ -85,6 +85,16 @@ def test_sin_la_base_solo_una_lectura_invita_a_repetirla(metodo: str) -> None:
     assert respuesta.headers.get("retry-after") == ("2" if lectura else None)
 
 
+@pytest.mark.parametrize(("metodo", "http"), [("GET", 503), ("POST", 500)])
+def test_el_registro_dice_que_faltaba_la_base_y_que_se_contesto(
+    caplog: pytest.LogCaptureFixture, metodo: str, http: int
+) -> None:
+    respuesta = _app("08006").request(metodo, "/con-la-base")
+    [linea] = [r for r in caplog.records if r.getMessage().startswith("sin conexión con la base")]
+    dice = (linea.__dict__["codigo"], linea.__dict__["http"], linea.__dict__["request_id"])
+    assert dice == ("BASE_NO_DISPONIBLE", http, respuesta.headers["X-Request-ID"])
+
+
 def test_el_plazo_de_un_candado_es_503_y_no_es_un_evento(
     sentry: TransporteEnMemoria,  # noqa: F811
 ) -> None:

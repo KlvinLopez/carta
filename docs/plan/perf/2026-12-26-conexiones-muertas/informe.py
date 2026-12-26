@@ -9,6 +9,7 @@ con 1 si el informe no es el que se escribiría.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -20,11 +21,13 @@ SALIDAS = AQUI / "salidas"
 INFORME = AQUI.parent / "2026-12-26-conexiones-muertas.md"
 sys.path.insert(0, str(RAIZ))
 
-from app.db.conexion import PLAZOS  # noqa: E402
-from app.services import alertas, sesion  # noqa: E402
-from tests.vuelta_de_g1 import terminos  # noqa: E402
+from app.api.salud import READY_TIMEOUT_SEGUNDOS  # noqa: E402
+from app.db.conexion import _VUELTAS_DE_GRACIA, PLAZOS  # noqa: E402
+from app.services import alertas, avisos, orden, sesion  # noqa: E402
+from tests.vuelta_de_g1 import MARGEN, terminos  # noqa: E402
 
 ANTES = "commit-2ff184b"
+PRIMERA = "5137df1"  # la primera versión de T-4.94, la de un temporizador por viaje
 SERVIDOR = {
     "antes": "`master`",
     "ahora": "**T-4.94**",
@@ -415,19 +418,31 @@ def texto() -> str:
     cuenta = terminos()
     calla = sum(segundos for _, segundos in cuenta)
     p = PLAZOS
+    master = ANTES.removeprefix("commit-")
+    parada_s = parada["ahora"]["base_parada_s"]
+    suelta_s = max(x["suelta_s"] for m in _momentos().values() for x in m["ahora"])
+    instante_primera = _margen(_json(f"margen-a-tope-{PRIMERA}.json"), "instante")["la_mas_larga_s"]
+    vueltas_de_pausas = len(pausado["pausas"]) // (
+        2 * len({m["pausa_s"] for m in pausado["pausas"]})
+    )
+    comensal_s = orden.PLAZO_CANDADO_COMENSAL_MS / 1000
+    normal = cargas["ahora-1"]
+    restaurantes, dura_s = normal["params"]["restaurantes"], normal["duracion_s"]
+    env = (RAIZ / "migrations/env.py").read_text(encoding="utf-8")
+    [minutos_de_migrar] = re.findall(r'^STATEMENT_TIMEOUT = "(\d+)min"$', env, re.MULTILINE)
     ida = p.keepalive_idle_s + 3 * p.keepalive_cada_s
     minutos = alertas.CANDADO_QUIETO_S / 60
     return f"""# Conexiones a la base que mueren sin avisar (T-4.94)
 
-26 de diciembre de 2026. **Lo escribe `2026-12-26-conexiones-muertas/informe.py`: no se edita a mano.** Medido en una máquina de {entorno["nucleos"]} núcleos con PostgreSQL {entorno["postgresql"]}; `master` es `2ff184b`.
+26 de diciembre de 2026. **Lo escribe `2026-12-26-conexiones-muertas/informe.py`: no se edita a mano.** Medido en una máquina de {entorno["nucleos"]} núcleos con PostgreSQL {entorno["postgresql"]}; `master` es `{master}`.
 
 ## En corto
 
 Una conexión con la base puede morir sin que nadie avise: el equipo de la base se cae, o algo en medio deja de reenviar. Hasta hoy el servidor la esperaba para siempre.
 
 - **Mueren todas a la vez y la base sigue bien:** el teléfono ve el cambio en {mediana["ahora"]} (mediana) y el último en {ultimo["ahora"]}. Con `master`, {mediana[ANTES]} y {ultimo[ANTES]}.
-- **Un worker muere con una mesa tomada:** la base la suelta en unos 10 s. Con `master` seguía tomada cuando se dejó de mirar.
-- **Con la base parada 120 s** se abren menos conexiones que antes: {en_la_base["ahora"]} frente a {en_la_base[ANTES]}.
+- **Un worker muere con una mesa tomada:** la base la suelta en {suelta_s:.0f} s. Con `master` seguía tomada cuando se dejó de mirar.
+- **Con la base parada {parada_s} s** se abren menos conexiones que antes: {en_la_base["ahora"]} frente a {en_la_base[ANTES]}.
 - **No corta lo lento a propósito:** la sentencia legítima más larga, con {base["comensales"]:,} comensales de historial y la máquina a tope, tarda {larga_s:.1f} s de {p.sentencia_base_s:g} ({larga}).
 
 ## 1. Cómo se reproduce
@@ -445,7 +460,7 @@ De dos maneras, y ninguna le pide a la base que cierre (`pg_terminate_backend` a
 
 El primero que pide se lleva el golpe: espera {p.instante_s:g} s (la comprobación del pool) y la petición sigue con otra conexión, sin error. Las que nacieron antes que ésa se tiran también.
 
-## 3. La base parada 120 s
+## 3. La base parada {parada_s} s
 
 {seccion_parada()}
 
@@ -461,7 +476,7 @@ Mientras tanto, esto recibe quien escribe en esa mesa:
 
 {seccion_mientras()}
 
-- El **comensal** no cambia: su escritura espera la mesa 3 s y recibe un 503 (`orden.con_plazo_de_candado`).
+- El **comensal** no cambia: su escritura espera la mesa {comensal_s:g} s y recibe un 503 (`orden.con_plazo_de_candado`).
 - El **personal** esperaba sin límite. Ahora entra en cuanto la base suelta la mesa, o recibe un 503 a los {p.sentencia_base_s:g} s. Su pantalla dice «No sabemos si se aplicó. Revisa la mesa antes de repetirlo.», que vale para los dos casos.
 
 Con `master`, la base no se enteraba hasta que lo hiciera el sistema operativo: con los valores de esta máquina, ≈ {solo_horas:.1f} h (`tcp_keepalive_time` + `intvl` × `probes`). Es una cuenta, no una medida.
@@ -476,7 +491,7 @@ Nadie sabe si la base confirmó: la respuesta se perdió. Sale **500 `BASE_NO_DI
 
 ## 6. Lo que no se corta
 
-Los plazos de cada quien, y quién usa la base sin llevarlos, están en [`02_Arquitectura_v1.md` §10.4](../02_Arquitectura_v1.md), y `tests/unit/test_plazos_de_la_base.py` los compara con el código. Las migraciones no los llevan (`tests/integration/test_plazos_de_las_migraciones.py`): su plazo es de 5 min por sentencia. Tampoco el respaldo ni la restauración, que usan `pg_dump` y `psql`, ni `reporte_semanal.py` y `fotos_sin_dueno.py`, que ya traían 10 s suyos. Sí los llevan la semilla y la siembra de carga, que usan `async_session`.
+Los plazos de cada quien, y quién usa la base sin llevarlos, están en [`02_Arquitectura_v1.md` §10.4](../02_Arquitectura_v1.md), y `tests/unit/test_plazos_de_la_base.py` los compara con el código. Las migraciones no los llevan (`tests/integration/test_plazos_de_las_migraciones.py`): su plazo es de {minutos_de_migrar} min por sentencia. Tampoco el respaldo ni la restauración, que usan `pg_dump` y `psql`, ni `reporte_semanal.py` y `fotos_sin_dueno.py`, que ya traían el suyo. Sí los llevan la semilla y la siembra de carga, que usan `async_session`.
 
 **Las sentencias legítimas más largas.** Base de {base["mb"]:,} MB, que cabe entera en memoria, con {base["comensales"]:,} comensales, {base["platillos_pedidos"]:,} platillos pedidos y {base["sesiones"]:,} mesas de historial, cada trabajo con todo lo que puede llegar a tener atrasado. «A tope» es con {cargada["procesos_de_carga"]} procesos dando vueltas en {entorno["nucleos"]} núcleos: mientras corrían las sentencias, ellos ocuparon {cargada["nucleos_mientras_corren"]["carga"]:.1f} núcleos y PostgreSQL {cargada["nucleos_mientras_corren"]["postgresql"]:.1f}.
 
@@ -484,7 +499,7 @@ Los plazos de cada quien, y quién usa la base sin llevarlos, están en [`02_Arq
 
 La más larga ocupa {larga_s / p.sentencia_base_s:.0%} de los {p.sentencia_base_s:g} s, y la transacción que más calla ({callada}, {callada_s * 1000:,.0f} ms), {callada_s / p.transaccion_quieta_s:.1%} de los suyos. Ningún servicio necesita un plazo propio más largo. Quien ya se ponía uno más corto lo sigue ganando, porque `SET LOCAL` manda dentro de su transacción.
 
-**Con la carga de T-4.4** (15 restaurantes en «sábado»), cuánto se acerca cada espera a su plazo:
+**Con la carga de T-4.4** ({restaurantes} restaurantes en «sábado»), cuánto se acerca cada espera a su plazo:
 
 {seccion_margenes(cargas)}
 
@@ -492,27 +507,27 @@ A tope, con otros {a_tope["procesos_de_carga"]} procesos dando vueltas, la carga
 
 **Cuándo volver a mirar los {p.transaccion_quieta_s:g} s de una transacción callada:** si en staging o en el piloto alguna pasa de {p.transaccion_quieta_s / 2:g} s, o si se corta una sola sin que haya habido un corte de red. El registro lo dice con dos renglones: «una transacción pasó N s sin pedirle nada a la base», que sale desde los {p.transaccion_quieta_s / 2:g} s y no corta nada, y «la base cortó una transacción que llevaba N s sin pedirle nada».
 
-**A tope, lo que contesta al instante llegó a {instante_a_tope:.1f} s de los {p.instante_s:g} de su plazo.** En otra corrida igual, con la primera versión de esta tarea, llegó a 2.4 s y tampoco se soltó ninguna conexión (`salidas/carga.jsonl` en `5137df1`). Lo lento no es la base sino el worker, que lee tarde una respuesta que ya había llegado. Para eso, al vencer un plazo se dan diez vueltas más del bucle antes de dar la conexión por muerta (`test_un_worker_atascado_no_mata_conexiones_sanas`; la que no contesta nunca se suelta igual, `test_un_worker_atascado_si_suelta_la_que_no_contesto_nunca`). En estas dos corridas y en las dos de la sección 7 no hubo ninguna conexión suelta ni ninguna sentencia cortada.
+**A tope, lo que contesta al instante llegó a {instante_a_tope:.1f} s de los {p.instante_s:g} de su plazo.** En otra corrida igual, con la primera versión de esta tarea, llegó a {instante_primera:.1f} s y tampoco se soltó ninguna conexión (`salidas/margen-a-tope-{PRIMERA}.json`). Lo lento no es la base sino el worker, que lee tarde una respuesta que ya había llegado. Para eso, al vencer un plazo se dan {_VUELTAS_DE_GRACIA} vueltas más del bucle antes de dar la conexión por muerta (`test_un_worker_atascado_no_mata_conexiones_sanas`; la que no contesta nunca se suelta igual, `test_un_worker_atascado_si_suelta_la_que_no_contesto_nunca`). En las {len(registro)} corridas con T-4.94, éstas y las de la sección 7, no hubo ninguna conexión suelta ni ninguna sentencia cortada.
 
-**Una base viva que se detiene unos segundos puede perder alguna petición.** {pausado["clientes"]} clientes hacen transacciones cortas durante {pausado["dura_s"]:g} s, con una pausa cada {pausado["cada_s"]:g} (`pausas.py`, tres corridas). Con `master`, quien estaba en medio sólo tardaba. Ahora se suelta la conexión de quien esperaba un `BEGIN` o un `ROLLBACK` más de {p.instante_s:g} s, y esa petición recibe un error:
+**Una base viva que se detiene unos segundos puede perder alguna petición.** {pausado["clientes"]} clientes hacen transacciones cortas durante {pausado["dura_s"]:g} s, con una pausa cada {pausado["cada_s"]:g} (`pausas.py`, {vueltas_de_pausas} corridas). Con `master`, quien estaba en medio sólo tardaba. Ahora se suelta la conexión de quien esperaba un `BEGIN` o un `ROLLBACK` más de {p.instante_s:g} s, y esa petición recibe un error:
 
 {pausas}
 
-Sacar `BEGIN` de lo que se contesta al instante lo evitaría, y no se hace: la comprobación del pool también empieza con un `BEGIN`, y una conexión muerta tardaría {p.sentencia_s:g} s en notarse, más que los 3 s de `/ready`.
+Sacar `BEGIN` de lo que se contesta al instante lo evitaría, y no se hace: la comprobación del pool también empieza con un `BEGIN`, y una conexión muerta tardaría {p.sentencia_s:g} s en notarse, más que los {READY_TIMEOUT_SEGUNDOS:g} s de `/ready`.
 
 **Lo que los {p.sentencia_base_s:g} s no cortan:** un `COMMIT`, y un lote, donde cuenta cada fila por separado. Una base viva que tarde más de {p.sentencia_s:g} s en uno de los dos se daría por muerta, con el error de la sección 5. Hoy no pasa: nada se deja para comprobarlo al confirmar, y una migración que lo haga pone en rojo `tests/integration/test_plazos_de_las_migraciones.py`.
 
 ## 7. La carga normal no empeora
 
-`carga.mjs --escenario sabado`, 15 restaurantes, 240 s, alternando los dos servidores; entre ellos sólo cambia esta tarea (`5137df1` sobre `2ff184b`). Aquí van las dos corridas de cada uno porque se comparan por pares, y la diferencia entre dos iguales dice cuánto es ruido. En las secciones 2 y 3 la distancia es de varias veces, y va sólo la segunda, hecha con el código que se entrega.
+`carga.mjs --escenario sabado`, {restaurantes} restaurantes, {dura_s} s, alternando los dos servidores; entre ellos sólo cambia esta tarea (`{PRIMERA}` sobre `{master}`). Aquí van las dos corridas de cada uno porque se comparan por pares, y la diferencia entre dos iguales dice cuánto es ruido. En las secciones 2 y 3 la distancia es de varias veces, y va sólo la segunda, hecha con el código que se entrega.
 
 {seccion_carga(cargas)}
 
-**Con la máquina ahogada** ({a_tope["procesos_de_carga"]} procesos dando vueltas) el servidor se queda sin conexiones libres y contesta 503, como ya hacía. Si cada transacción retiene más su conexión, ahí se ve. Tres corridas de cada uno, alternadas (en la tabla, de menor a mayor), y una regla escrita antes de ver los números: uno sale peor si la peor corrida de `master` es mejor que la mejor suya, en los 503 o en el p95 de escritura.
+**Con la máquina ahogada** ({a_tope["procesos_de_carga"]} procesos dando vueltas) el servidor se queda sin conexiones libres y contesta 503, como ya hacía. Si cada transacción retiene más su conexión, ahí se ve. {len(A_TOPE)} corridas de cada uno, alternadas (en la tabla, de menor a mayor), y una regla escrita antes de ver los números: uno sale peor si la peor corrida de `master` es mejor que la mejor suya, en los 503 o en el p95 de escritura.
 
 {tabla_a_tope}
 
-{veredicto} Estas nueve corridas se hicieron para elegir entre las dos versiones, con una copia de cada una; la que se entrega lleva retoques posteriores, y lo que cuesta está en la tabla que sigue.
+{veredicto} Estas {len(A_TOPE) * len(SERVIDOR)} corridas se hicieron para elegir entre las dos versiones, con una copia de cada una; la que se entrega lleva retoques posteriores, y lo que cuesta está en la tabla que sigue.
 
 **Cuánto retiene una conexión cada transacción**, medido solo (`costo.py`: tres sentencias, mediana de {_json("costo.json")["vueltas"]} vueltas de {_json("costo.json")["transacciones"]:,}, alternadas):
 
@@ -528,9 +543,9 @@ Un solo worker revisa las comandas sin atender: el que tiene un candado de la ba
 
 {tabla(["Término", "Lo más que tarda"], [[q, f"{x:.0f} s"] for q, x in cuenta])}
 
-Suma {calla:.0f} s ({calla / 60:.1f} min): caben {alertas.CANDADO_QUIETO_S / calla:.1f} veces. `tests/vuelta_de_g1.py` hace la cuenta con las constantes del código, y la prueba falla si deja de caber 1.25 veces. **Lo que no tiene plazo propio:** las purgas que borran por lotes repiten hasta terminar, y la cuenta les da una sentencia a cada una. En la sección 6 la que más tarda entera es de {max(x.get("entero_s", 0) for x in cargada["pasos"].values()):.1f} s.
+Suma {calla:.0f} s ({calla / 60:.1f} min): caben {alertas.CANDADO_QUIETO_S / calla:.1f} veces. `tests/vuelta_de_g1.py` hace la cuenta con las constantes del código, y la prueba falla si deja de caber {MARGEN:g} veces [supuesto]. **Lo que no tiene plazo propio:** las purgas que borran por lotes repiten hasta terminar, y la cuenta les da una sentencia a cada una. En la sección 6 la que más tarda entera es de {max(x.get("entero_s", 0) for x in cargada["pasos"].values()):.1f} s.
 
-No hay otro candado que se retenga entre vueltas. La escucha de los avisos también es una conexión larga, pero no retiene nada y se comprueba cada 5 s.
+No hay otro candado que se retenga entre vueltas. La escucha de los avisos también es una conexión larga, pero no retiene nada y se comprueba cada {avisos.SONDEO_ESCUCHA_S:g} s.
 
 ## 9. PostgreSQL 18
 
@@ -551,13 +566,15 @@ Producción corre la 18 y esto se midió con la {entorno["postgresql"].split("."
 ## 11. Lo que no se midió y lo que queda
 
 - **PostgreSQL 18 de verdad**, y la red y el disco de Railway. Una lectura que tenga que ir al disco tarda más que aquí.
-- **Si todos los que esperan se van antes de {p.instante_s:g} s,** el worker no se entera de que la base calla y las conexiones crecen como con `master`: con {pausado["clientes"]} clientes que se van y vuelven cada segundo y la base parada {pausado["parada_s"]:g} s, se abren {abiertas["ahora", True]} (`master`, {abiertas["antes", True]}). Si esperan, {abiertas["ahora", False]}. No se conoce ningún camino del producto que lo haga.
+- **Si todos los que esperan se van antes de {p.instante_s:g} s,** el worker no se entera de que la base calla y las conexiones crecen como con `master`: con {pausado["clientes"]} clientes que se van a los {pausado["se_van_s"]:g} s y vuelven, y la base parada {pausado["parada_s"]:g} s, se abren {abiertas["ahora", True]} (`master`, {abiertas["antes", True]}). Si esperan, {abiertas["ahora", False]}. No se conoce ningún camino del producto que lo haga.
 - **Las horas que tarda el sistema operativo** en enterarse solo: es la cuenta de la sección 4.
-- **Los plazos son un juicio [supuesto]**, acotado por lo medido: {p.instante_s:g} s para lo que se contesta al instante, menos que los 3 s de `/ready`; {p.sentencia_base_s:g} s por sentencia, más que los 6 s que puede esperar una escritura del comensal; {p.sentencia_s:g} s para dar por muerta a una base que no contesta. El dato que falta es cuánto tardan en producción: si alguno se queda corto se verá en Sentry («plazo de sentencia vencido») y en el registro («la base cortó una transacción…»).
+- **Los plazos son un juicio [supuesto]**, acotado por lo medido: {p.instante_s:g} s para lo que se contesta al instante, menos que los {READY_TIMEOUT_SEGUNDOS:g} s de `/ready`; {p.sentencia_base_s:g} s por sentencia, más que los {2 * comensal_s:g} s que puede esperar una escritura del comensal; {p.sentencia_s:g} s para dar por muerta a una base que no contesta. El dato que falta es cuánto tardan en producción: si alguno se queda corto se verá en Sentry («plazo de sentencia vencido») y en el registro («la base cortó una transacción…»).
 - **Una migración que muere callada** a mitad de su transacción retiene sus candados hasta que se entere el sistema operativo. No se tocó `migrations/`. Se arregla con `idle_in_transaction_session_timeout` en `env.py`.
 - **La conexión del candado de la sección 8 no lleva *keepalives***: con ellos, un worker cuyo equipo desaparece soltaría el candado en ≈ {ida} s en vez de {minutos:g} min. No ayudan si lo de en medio sigue contestando a TCP.
 
 ## 12. Cómo se repite
+
+Lo que tarda cada guion es aproximado, en esta máquina.
 
 ```bash
 # La primera corrida de latidos.mjs está en salidas/, sin «corrida-2» en el nombre.

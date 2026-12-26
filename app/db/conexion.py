@@ -12,11 +12,13 @@ contesta algo antes de `Plazos.sentencia_base_s`. Quien no contesta en `sentenci
 lento: no está. Hay dos excepciones, porque ese ajuste no corta un `COMMIT` y en un lote (`executemany`)
 cuenta cada fila por separado. No nos tocan: nada se deja para el momento de confirmar, que lo vigila
 `tests/integration/test_plazos_de_las_migraciones.py`, y los lotes son de unas decenas de filas. Si alguna
-tardara de más, sale como una muerte al confirmar: nadie dice «no se hizo». Para lo que la base contesta al instante (`BEGIN`, `ROLLBACK` y la comprobación del pool)
-el plazo es `instante_s`. Al vencer, `ConexionConPlazo` suelta la conexión con `terminate()`: SQLAlchemy la
-ve cerrada, no la devuelve al pool y descarta las que nacieron antes que ella. El `command_timeout` de
-asyncpg no sirve para esto: al vencer **abre otra conexión** para cancelar y espera sin plazo a que
-conteste, y lo que lanza no le dice a SQLAlchemy que la conexión se perdió.
+tardara de más, sale como una muerte al confirmar: nadie dice «no se hizo».
+
+Para lo que la base contesta al instante (`BEGIN`, `ROLLBACK` y la comprobación del pool) el plazo es
+`instante_s`. Al vencer, `ConexionConPlazo` suelta la conexión con `terminate()`: SQLAlchemy la ve cerrada,
+no la devuelve al pool y descarta las que nacieron antes que ella. El `command_timeout` de asyncpg no sirve
+para esto: al vencer **abre otra conexión** para cancelar y espera sin plazo a que conteste, y lo que lanza
+no le dice a SQLAlchemy que la conexión se perdió.
 
 **Con la base parada no se amontonan.** Descubrir pronto que una conexión murió lleva a abrir otra, y con
 la base parada eso es una conexión nueva por petición cada pocos segundos: PostgreSQL se las encuentra
@@ -82,9 +84,9 @@ PLAZOS = Plazos()
 # reloj vence en la misma vuelta en que llega la respuesta: sin esto, un atasco propio mataría conexiones
 # sanas.
 _VUELTAS_DE_GRACIA = 10
-# Con `BEGIN` aquí, una base viva que se detiene unos segundos puede perder alguna petición que antes sólo tardaba
-# (informe, sección 6). No se quita: la comprobación del pool también empieza con un `BEGIN`, y una conexión
-# muerta tardaría `sentencia_s` en notarse, más que los 3 s de `/ready`.
+# Con `BEGIN` aquí, una base viva que se detiene unos segundos puede perder alguna petición que antes sólo
+# tardaba (informe, sección 6). No se quita: la comprobación del pool también empieza con un `BEGIN`, y una
+# conexión muerta tardaría `sentencia_s` en notarse, más que los 3 s de `/ready`.
 _AL_INSTANTE = ("BEGIN", "ROLLBACK", ";")
 
 

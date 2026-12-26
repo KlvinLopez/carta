@@ -40,6 +40,8 @@ COMANDA, ENTRAR = "app/services/comanda.py", "tests/integration/test_op_entrar.p
 APARATOS = "app/services/aparatos.py"
 AUTORIZAR = "tests/integration/test_aparatos_personal.py"
 MIGRAR = "tests/integration/test_plazos_de_las_migraciones.py"
+PUERTA = "tests/unit/test_puerta_de_la_base.py"
+GUIA, MENU = "tests/unit/test_guia_recuperacion.py", "app/services/menu.py"
 
 Cambio = tuple[str, str, str]  # archivo, texto, por cuál
 Mutacion = tuple[str, list[Cambio], str, str]  # nombre, cambios, pruebas y, si no son todas, cuáles
@@ -397,6 +399,138 @@ ROTOS: list[Mutacion] = [
         MIGRAR,
         "momento_de_confirmar",
     ),
+    (
+        "el despliegue sigue sin saber qué hay en la base",
+        [
+            (
+                PREVIO,
+                'no se migra ni se despliega")\n        return 1\n',
+                'no se migra ni se despliega")\n        return 0\n',
+            )
+        ],
+        FONDO,
+        "sin_saber",
+    ),
+    (
+        "el `BEGIN` de la comprobación del pool, con el plazo de una sentencia",
+        [(CONEXION, '_AL_INSTANTE = ("BEGIN", ', "_AL_INSTANTE = (")],
+        POOL,
+        "plazo_corto",
+    ),
+    (
+        "tras un silencio, el pool se despide de cada muerta",
+        [
+            (
+                CONEXION,
+                "        if self._puerta.callo_despues_de(self._contesto_en):",
+                "        if 0:",
+            )
+        ],
+        POOL,
+        "se_despide",
+    ),
+    (
+        "que la base no conteste al conectar no cuenta como silencio",
+        [
+            (
+                CONEXION,
+                "            self.callo()\n            raise _no_contesta() from None\n",
+                "            raise _no_contesta() from None\n",
+            )
+        ],
+        POOL,
+        "ya_estaba_parada",
+    ),
+    (
+        "quien se cansa de esperar arrastra a los demás",
+        [(CONEXION, "asyncio.shield(self._prueba)", "self._prueba")],
+        PUERTA,
+        "",
+    ),
+    (
+        "si quien prueba se va, prueban todos",
+        [(CONEXION, "        while self._cerrada:\n", "        if self._cerrada:\n")],
+        PUERTA,
+        "",
+    ),
+    (
+        "una prueba buena no abre la puerta",
+        [
+            (
+                CONEXION,
+                "            self._cerrada = False\n            return conexion\n",
+                "            return conexion\n",
+            )
+        ],
+        PUERTA,
+        "",
+    ),
+    (
+        "que la base diga que no tampoco la abre",
+        [
+            (
+                CONEXION,
+                "            self._cerrada = False\n            raise\n",
+                "            raise\n",
+            )
+        ],
+        PUERTA,
+        "",
+    ),
+    (
+        "un puerto cerrado llega sin traducir",
+        [
+            (
+                CONEXION,
+                'raise asyncpg.ClientCannotConnectError("no se pudo conectar con la base") from error',
+                "raise error",
+            )
+        ],
+        PUERTA,
+        "",
+    ),
+    (
+        "pedir el candado de G1, sin plazo",
+        [(ALERTAS, "CANDADO_G1), PLAZO_CONSULTA_S\n", "CANDADO_G1), None\n")],
+        FONDO,
+        "pedir_el_candado",
+    ),
+    (
+        "el registro no dice que faltaba la base",
+        [(ERRORES, 'extra |= {"codigo": codigo, "http": http}', "pass")],
+        RESPUESTAS,
+        "registro_dice",
+    ),
+    (
+        "las conexiones del pool, sin *keepalives*",
+        [(CONEXION, '            "tcp_keepalives_idle": f"{self.keepalive_idle_s}",\n', "")],
+        LISTA,
+        "ajustes_que_pone",
+    ),
+    (
+        "alguien abre una conexión con otro nombre",
+        [
+            (
+                MENU,
+                "from typing import Any\n",
+                "from typing import Any\nfrom asyncpg import connect as a\na\n",
+            )
+        ],
+        LISTA,
+        "",
+    ),
+    (
+        "alguien se quita el plazo en minúsculas y sin espacios",
+        [(MENU, "from typing import Any\n", "from typing import Any\n_ = 'set lock_timeout=0'\n")],
+        LISTA,
+        "",
+    ),
+    (
+        "la guía manda restaurar sin reiniciar antes la `api`",
+        [("deploy/README.md", " → el primero de la lista → **Restart**, espera 2 minutos y", ",")],
+        GUIA,
+        "en_verde",
+    ),
 ]
 
 # El código de `master`: el motor con su `connect_args` de antes, y los otros archivos enteros.
@@ -428,6 +562,12 @@ DE_ANTES: list[Mutacion] = [
         "nada_espera and (confirmar or deshacer or punto or cerrar)",
     ),
     ("la que sobra, con el pool lleno", SIN_PLAZO, POOL, "despedida"),
+    (
+        "lo demás del pool",
+        SIN_PLAZO,
+        POOL,
+        "plazo_corto or se_despide or ya_estaba_parada",
+    ),
     ("entrar con el PIN", SIN_PLAZO, ENTRAR, "ningun_hash or sin_turno"),
     ("aprobar un aparato", SIN_PLAZO, AUTORIZAR, "respuesta_el_codigo"),
     ("la escucha, G1 y el comando previo", SIN_PLAZO, FONDO, ""),
@@ -437,7 +577,7 @@ DE_ANTES: list[Mutacion] = [
 def _copiar(raiz: Path, antes: bool, cambios: list[Cambio]) -> None:
     for cosa in ("app", "tests", "scripts", "migrations", "pruebas"):
         shutil.copytree(RAIZ / cosa, raiz / cosa, ignore=shutil.ignore_patterns("__pycache__"))
-    for cosa in ("pyproject.toml", "alembic.ini", PLANO):
+    for cosa in ("pyproject.toml", "alembic.ini", PLANO, "deploy/README.md"):
         (raiz / cosa).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(RAIZ / cosa, raiz / cosa)
     for suyo in DE_MASTER if antes else ():
@@ -485,7 +625,7 @@ def main() -> int:
     antes = bloque == "antes"
     sanas: list[Mutacion] = [
         ("(sin romper nada)", [], archivo, "")
-        for archivo in (POOL, ALARMA, FONDO, LISTA, RESPUESTAS, MIGRAR, NADA)
+        for archivo in (POOL, ALARMA, FONDO, LISTA, RESPUESTAS, MIGRAR, NADA, PUERTA)
     ]
     lista = DE_ANTES if antes else [*sanas, *ROTOS]
     with ThreadPoolExecutor(A_LA_VEZ_ANTES if antes else A_LA_VEZ) as hilos:

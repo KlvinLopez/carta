@@ -181,6 +181,22 @@ async def test_el_mismo_worker_lo_recupera_si_lo_que_murio_fue_su_conexion(
     await hasta(uno._ser_lider, 5)
 
 
+async def test_si_la_base_calla_al_pedir_el_candado_la_revision_no_se_queda_esperando(
+    cable: Cable, vigilantes: list[alertas.Vigilante], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`TrabajoPeriodico` corre sus pasos uno tras otro: colgado aquí, no correría ninguno más."""
+    monkeypatch.setattr(alertas, "PLAZO_CONSULTA_S", 0.3)
+    uno = _vigilante(cable.url)
+    vigilantes += [uno]
+    cable.matar_al_ver(b"pg_try_advisory_lock", llega=False)
+    desde = time.monotonic()
+    with pytest.raises(TimeoutError):  # lo atrapa la guarda de su paso
+        await asyncio.wait_for(uno._ser_lider(), TOPE_S)
+    assert time.monotonic() - desde < TOPE_S / 2, "lo cortó la prueba, no su plazo"
+    assert cable.vistos == 1 and not uno.es_lider
+    assert await uno._ser_lider()
+
+
 async def test_quien_esta_sano_no_lo_pierde_por_callar_entre_dos_vueltas(
     vigilantes: list[alertas.Vigilante], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -253,7 +269,7 @@ def test_el_plazo_del_candado_cabe_en_la_vuelta_mas_larga() -> None:
     """Si el plazo fuera menor que lo que calla un líder sano, la base le quitaría el candado en plena
     revisión y la misma comanda sonaría dos veces."""
     callado = sum(segundos for _, segundos in vuelta_de_g1.terminos())
-    assert 1.25 * callado <= alertas.CANDADO_QUIETO_S, f"calla hasta {callado:.0f} s"
+    assert vuelta_de_g1.MARGEN * callado <= alertas.CANDADO_QUIETO_S, f"calla hasta {callado:.0f} s"
     assert 2 * servicio_sesion.INTERVALO_CIERRE_SEGUNDOS <= alertas.CANDADO_QUIETO_S
 
 
@@ -304,3 +320,20 @@ async def test_el_comando_previo_no_se_queda_esperando(
         await asyncio.wait_for(predespliegue.revisiones_en_la_base(cable.url), TOPE_S)
     assert cable.vistos == 1
     assert time.monotonic() - desde < TOPE_S / 2, "lo cortó la prueba, no el comando"
+
+
+def test_sin_saber_que_hay_en_la_base_no_se_migra_ni_se_despliega(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Con un 0, Railway publicaría el código nuevo sobre el esquema de antes."""
+
+    async def no_contesta(_: str) -> set[str]:
+        raise TimeoutError
+
+    migro: list[Any] = []
+    monkeypatch.setattr(predespliegue, "configurar_registro", lambda: None)
+    monkeypatch.setattr(predespliegue, "_por_que_no_corre", lambda: None)
+    monkeypatch.setattr(predespliegue, "revisiones_en_la_base", no_contesta)
+    monkeypatch.setattr(predespliegue.command, "upgrade", lambda *a: migro.append(a))
+    assert predespliegue.main() == 1
+    assert migro == []

@@ -13,6 +13,8 @@ from app.db import engine
 from app.db.conexion import PLAZOS
 from app.services import alertas, assets, fotos_sin_uso, purga_importaciones, sesion
 
+MARGEN = 1.25  # cuántas veces cabe esto, como poco, en `alertas.CANDADO_QUIETO_S` [supuesto]
+
 
 def pasos_antes_de_g1() -> int:
     """Los que `TrabajoPeriodico.ciclo` corre antes de G1: las huérfanas y la lista `pasos`."""

@@ -1,4 +1,9 @@
-"""T-4.94: quien use la base tiene un plazo, y está en la lista (02_Arquitectura §10.4)."""
+"""T-4.94: quien use la base tiene un plazo, y está en la lista (02_Arquitectura §10.4).
+
+Se lee el código, no se corre. **Lo que no ve:** el nombre de un ajuste armado por partes
+(`f"SET {cual} = …"`), un plazo puesto con `server_settings` o con `ALTER ROLE`, y un módulo o una función
+que se guarda en una variable y se llama por ella.
+"""
 
 from __future__ import annotations
 
@@ -29,7 +34,13 @@ from scripts import predespliegue
 RAIZ = Path(__file__).resolve().parents[2]
 CARPETAS = ("app", "scripts", "migrations", "pruebas")
 ABREN = {"create_async_engine", "create_engine", "create_pool", "async_engine_from_config"}
-PLAZO_DE_LA_BASE = re.compile(r"(?:statement|lock|idle\w*|transaction)_timeout")
+DRIVERS = {"asyncpg", "psycopg"}
+PLAZO_DE_LA_BASE = r"(?:statement|lock|idle\w*|transaction)_timeout"
+PONE_UN_PLAZO = re.compile(
+    rf"\bSET\s+(?:(?:LOCAL|SESSION)\s+)?{PLAZO_DE_LA_BASE}\s*(?:=|TO\b)"
+    rf"|\bset_config\(\s*'{PLAZO_DE_LA_BASE}'",
+    re.IGNORECASE,
+)
 
 
 def _tablas() -> list[dict[str, str]]:
@@ -52,19 +63,34 @@ def _codigo() -> Iterator[tuple[str, str]]:
             yield str(archivo.relative_to(RAIZ)), archivo.read_text(encoding="utf-8")
 
 
-def _abre(nodo: ast.AST) -> bool:
-    match nodo:
-        case ast.Attribute(value=ast.Name(id="asyncpg" | "psycopg"), attr="connect"):
-            return True
-        case ast.Attribute(attr=nombre) | ast.Name(id=nombre):
-            return nombre in ABREN
-    return False
+def _quienes_abren(arbol: ast.AST) -> list[ast.AST]:
+    """Los nodos que nombran algo que abre una conexión, también si el archivo le puso otro nombre."""
+    modulos, sueltos = set(DRIVERS), set(ABREN)
+    for nodo in ast.walk(arbol):
+        if isinstance(nodo, ast.Import):
+            modulos |= {a.asname for a in nodo.names if a.asname and a.name in DRIVERS}
+        elif isinstance(nodo, ast.ImportFrom):
+            suyos = ABREN | ({"connect"} if nodo.module in DRIVERS else set())
+            sueltos |= {a.asname or a.name for a in nodo.names if a.name in suyos}
+
+    def abre(nodo: ast.AST) -> bool:
+        match nodo:
+            case ast.Attribute(value=ast.Name(id=modulo), attr="connect"):
+                return modulo in modulos
+            case ast.Attribute(attr=nombre):
+                return nombre in ABREN
+            case ast.Name(id=nombre):
+                return nombre in sueltos
+        return False
+
+    return [nodo for nodo in ast.walk(arbol) if abre(nodo)]
 
 
 def _sin_plazo_para_conectar(arbol: ast.AST) -> bool:
     """Alguna de las llamadas que abren no dice cuánto espera."""
+    abren = _quienes_abren(arbol)
     for nodo in ast.walk(arbol):
-        if isinstance(nodo, ast.Call) and _abre(nodo.func):
+        if isinstance(nodo, ast.Call) and nodo.func in abren:
             pasa = {k.arg for k in nodo.keywords}
             for k in nodo.keywords:
                 if k.arg == "connect_args" and isinstance(k.value, ast.Dict):
@@ -78,7 +104,7 @@ def test_quien_abre_una_conexion_esta_en_la_lista() -> None:
     abren = {
         ruta: arbol
         for ruta, codigo in _codigo()
-        if any(map(_abre, ast.walk(arbol := ast.parse(codigo)))) and ruta != "app/db/conexion.py"
+        if _quienes_abren(arbol := ast.parse(codigo)) and ruta != "app/db/conexion.py"
     }
     lista = _tablas()[0]
     assert abren.keys() == lista.keys()
@@ -91,20 +117,21 @@ def test_quien_se_pone_otro_plazo_esta_en_la_lista() -> None:
     ponen = {
         ruta
         for ruta, codigo in _codigo()
-        if ruta.startswith("app/") and any(map(_pone_un_plazo, ast.walk(ast.parse(codigo))))
+        if ruta.startswith("app/") and _pone_un_plazo(ast.parse(codigo))
     }
     assert ponen - {"app/db/conexion.py"} == _tablas()[1].keys()
 
 
-def _pone_un_plazo(nodo: ast.AST) -> bool:
-    """`SET LOCAL …` o `set_config('…'`, en un texto o en un trozo de un texto con formato."""
-    return (
-        isinstance(nodo, ast.Constant)
-        and isinstance(nodo.value, str)
-        and re.search(rf"SET (?:LOCAL )?{PLAZO_DE_LA_BASE.pattern} |set_config\('", nodo.value)
-        is not None
-        and PLAZO_DE_LA_BASE.search(nodo.value) is not None
-        and "\n" not in nodo.value  # un docstring lo cuenta, no lo pone
+def _pone_un_plazo(arbol: ast.AST) -> bool:
+    """En un texto o en un trozo de un texto con formato. Un docstring lo cuenta, no lo pone."""
+    nodos = list(ast.walk(arbol))
+    cuentan = {id(n.value) for n in nodos if isinstance(n, ast.Expr)}
+    return any(
+        isinstance(n, ast.Constant)
+        and isinstance(n.value, str)
+        and id(n) not in cuentan
+        and PONE_UN_PLAZO.search(n.value)
+        for n in nodos
     )
 
 
@@ -161,13 +188,58 @@ def test_los_plazos_se_llevan_bien_entre_si() -> None:
     assert "0" not in servidor.values()  # para PostgreSQL, 0 es «sin plazo»
 
 
+def test_los_ajustes_que_pone_la_base_son_estos() -> None:
+    """Sin los *keepalives*, la base conserva horas las que murieron sin transacción, y nada más lo nota."""
+    assert PLAZOS.ajustes_del_servidor() == {
+        "statement_timeout": "10000",
+        "idle_in_transaction_session_timeout": "10000",
+        "tcp_keepalives_idle": "30",
+        "tcp_keepalives_interval": "10",
+        "tcp_keepalives_count": "3",
+        "tcp_user_timeout": "60000",
+    }
+
+
 @pytest.mark.parametrize(
     "codigo",
     [
         "import asyncpg\nasync def f(conectar=asyncpg.connect): ...",
         "from sqlalchemy.ext import asyncio\nmotor = asyncio.create_async_engine('x')",
         "motor = create_engine('x', connect_args={'timeout': 1})",
+        "from asyncpg import connect\nc = connect('x')",
+        "from asyncpg import connect as abrir\nc = abrir('x')",
+        "import asyncpg as pg\nc = pg.connect('x')",
+        "from sqlalchemy import create_engine as motor_de\nmotor = motor_de('x')",
     ],
 )
 def test_la_busqueda_encuentra_a_quien_abre(codigo: str) -> None:
-    assert any(map(_abre, ast.walk(ast.parse(codigo))))
+    arbol = ast.parse(codigo)
+    assert _quienes_abren(arbol)
+    assert _sin_plazo_para_conectar(arbol) == (
+        "timeout" not in codigo and "(conectar=" not in codigo
+    )
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SET LOCAL statement_timeout = '5s'",
+        "SET SESSION statement_timeout = 0",
+        "set local lock_timeout = '1s'",
+        "SET statement_timeout=0",
+        "SET idle_in_transaction_session_timeout TO 0",
+        "\n  SELECT 1;\n  SET LOCAL\n    lock_timeout = '1s'\n",
+        "SELECT set_config('lock_timeout', :v, true)",
+        "SELECT SET_CONFIG( 'transaction_timeout', '0', true)",
+    ],
+)
+def test_la_busqueda_encuentra_a_quien_se_pone_un_plazo(sql: str) -> None:
+    assert _pone_un_plazo(ast.parse(f"await sesion.execute(text({sql!r}))"))
+    assert _pone_un_plazo(ast.parse(f"sql = f{sql + ' {x}'!r}"))
+    assert not _pone_un_plazo(ast.parse(f"def f():\n    {sql!r}"))
+
+
+def test_la_busqueda_no_se_confunde_con_quien_lo_lee() -> None:
+    lee = "text(\"SELECT current_setting('lock_timeout')\"), 'SHOW statement_timeout'"
+    assert not _pone_un_plazo(ast.parse(lee))
+    assert not _quienes_abren(ast.parse("import asyncpg\nfrom x import connect\nconnect()"))
