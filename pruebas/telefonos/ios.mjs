@@ -294,31 +294,17 @@ export class Iphone {
   }
   /**
    * `pasos`: `campo` (tocarlo y esperar a que suba el teclado, que en la Mac de GitHub tarda más de un segundo), `guardar`
-   * (el teclado), `boton` o la tecla (una letra, o `borrar`). Lo que va entre dos `campo` sale en un solo gesto.
+   * (el teclado), `boton` o la tecla (una letra, o `borrar`). Un toque por pedido, medio segundo cada uno: con varias teclas en
+   * un solo gesto, el iPhone repetía unas y se comía otras.
    */
   async deCorrido({ campo, teclas, guardar, boton }, pasos) {
-    const toque = ({ x, y }, despues) => [
-      { type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y) },
-      { type: 'pointerDown', button: 0 },
-      { type: 'pause', duration: 50 },
-      { type: 'pointerUp', button: 0 },
-      { type: 'pause', duration: despues },
-    ];
-    let juntos = [];
-    const soltar = async () => {
-      if (juntos.length) await this.sesion.gesto(juntos);
-      juntos = [];
-    };
     for (const p of pasos) {
-      if (p !== 'campo') juntos.push(...(p === 'guardar' ? toque(guardar, 700) : p === 'boton' ? toque(boton, 500) : toque(teclas[p], 120)));
-      else {
-        await soltar();
-        await this.sesion.tocarEn(campo.x, campo.y);
-        await this.sesion.hallar('-ios predicate string', TECLADO, { plazo: 8_000, que: 'el teclado en pantalla' });
-        await esperar(400);
-      }
+      const donde = p === 'campo' ? campo : p === 'guardar' ? guardar : p === 'boton' ? boton : teclas[p];
+      await this.sesion.tocarEn(donde.x, donde.y, 40);
+      if (p !== 'campo') continue;
+      await this.sesion.hallar('-ios predicate string', TECLADO, { plazo: 8_000, que: 'el teclado en pantalla' });
+      await esperar(400);
     }
-    await soltar();
   }
   fuente() {
     return this.sesion.fuente();

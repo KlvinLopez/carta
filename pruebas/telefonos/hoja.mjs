@@ -139,6 +139,10 @@ async function enCarta() {
       const m = await mide();
       const y = (await telefono.aPantalla(orden.referencia, m.cerrar.top))(m.contenido.bottom + 14);
       await telefono.deslizar(y, y - 220);
+      await telefono.mirar(() => {
+        const c = [...document.querySelectorAll('[role="dialog"] *')].find((e) => getComputedStyle(e).overflowY === 'auto');
+        c.scrollTop = 0;
+      });
       await esperar(300);
     },
   });
