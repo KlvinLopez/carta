@@ -3,6 +3,9 @@
  * Cuántas veces cuenta el toque en «Unirme a la mesa» (T-4.100). En una vuelta, dos iPhone lo tocaron unos 3 s después de
  * abrir `/m/llave` y no salió ninguna petición. Aquí se abre y se toca veinte veces, la mitad a los 3 s de pedida la
  * página y la mitad a los 10, y de cada toque se anota qué le llegó a la página y si salió la petición.
+ *
+ * `PASOS=pagina` es el control: lo mismo contra una página que no es de Carta y sólo tiene un botón, en el mismo sitio. Si
+ * también ahí se pierden toques, es el simulador.
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,6 +15,8 @@ import { abrirTelefono, pasosDe, tocarUnirme } from './telefono.mjs';
 
 const VUELTAS = Number(process.env.VUELTAS ?? '20');
 const ESPERAS = [3, 10];
+const AJENA = (process.env.PASOS ?? '').includes('pagina');
+const BOTON_SOLO = '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><button style="position:fixed;left:24px;right:24px;top:525px;height:48px;font-size:16px">Unirme a la mesa</button>';
 const { frente, servidor, apagar } = await levantar();
 let telefono;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
@@ -31,12 +36,14 @@ try {
   for (let vez = 1; vez <= VUELTAS; vez += 1) {
     const espera = ESPERAS[vez % ESPERAS.length];
     // Con `?vez=` cada vuelta carga la página de nuevo: con la misma dirección, el `#` solo no la recarga.
-    const ruta = (await mesero.darEntrada(mesa.numero)).rutaLlave.replace('#', `?vez=${vez}#`);
+    const ruta = AJENA ? `/pagina-ajena?vez=${vez}` : (await mesero.darEntrada(mesa.numero)).rutaLlave.replace('#', `?vez=${vez}#`);
+    if (AJENA) frente.paginas.set(ruta, BOTON_SOLO);
     const habia = cargas().length;
     const antes = entradas();
     await telefono.abrir(`${frente.carta}${ruta}`);
-    if (!(await esperarA(() => cargas().length > habia, { plazo: 60_000 }))) throw new Error(`En la vuelta ${vez} no se pidió la página.`);
-    const pedida = cargas().at(-1).t;
+    // La página ajena no la sirve Carta: no queda entre las peticiones y se cuenta desde que se abre.
+    if (!AJENA && !(await esperarA(() => cargas().length > habia, { plazo: 60_000 }))) throw new Error(`En la vuelta ${vez} no se pidió la página.`);
+    const pedida = AJENA ? Date.now() : cargas().at(-1).t;
     await telefono.buscar({ boton: 'Unirme a la mesa' }, { plazo: 60_000 });
     let toco;
     const toques = await tocarUnirme(telefono, {
@@ -45,7 +52,7 @@ try {
         toco ??= (Date.now() - pedida) / 1000;
       },
     });
-    const salio = await esperarA(() => entradas() > antes, { plazo: 15_000 });
+    const salio = AJENA ? toques.some((t) => t.conClick) : await esperarA(() => entradas() > antes, { plazo: 15_000 });
     vueltas.push({ vez, espera, toco, salio, toques });
     decir(`  · ${vez}: a los ${toco.toFixed(1)} s, ${toques.length === 1 ? 'un toque' : `${toques.length} toques`}, ${salio ? 'salió la petición' : 'SIN petición'}`);
     if (vez === 1 || !salio) await foto(`vuelta${vez}`);
@@ -58,7 +65,7 @@ try {
   const otra = vueltas.filter((v) => v.toques.length > 1);
   if (otra.length) comprobar('cuando el primer toque no cuenta, cuenta el segundo', otra.every((v) => v.salio), `${otra.filter((v) => v.salio).length} de ${otra.length}`);
   const conClick = vueltas.filter((v) => v.toques.some((t) => t.conClick));
-  comprobar('cada `click` que llega a la página saca su petición', conClick.every((v) => v.salio), `${conClick.filter((v) => v.salio).length} de ${conClick.length}`);
+  if (!AJENA) comprobar('cada `click` que llega a la página saca su petición', conClick.every((v) => v.salio), `${conClick.filter((v) => v.salio).length} de ${conClick.length}`);
 } catch (error) {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);
