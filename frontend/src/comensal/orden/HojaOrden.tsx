@@ -120,7 +120,7 @@ export function HojaOrden({
         )}
 
         {controlador.notasPerdidas.length > 0 && (
-          <div className={estilos.aviso} role="alert">
+          <div className={`${estilos.aviso} ${estilos.avisoPerdidas}`} role="alert">
             <p>{textoDeNotasPerdidas(controlador.notasPerdidas)}</p>
             <Boton variante="secundario" onClick={controlador.olvidarNotasPerdidas}>
               Entendido

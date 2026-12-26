@@ -248,15 +248,24 @@ describe('si la orden deja de armarse con algo escrito sin guardar, se dice (AC-
   });
 
   // @ac AC-10.6
-  it('si la cuenta la cierra el personal, lo que se descarta no se anuncia aquí', async () => {
+  it.each<[string, boolean]>([
+    ['la cierra el personal', false],
+    ['ya está pagada cuando el teléfono se entera', true],
+  ])('si la cuenta %s, lo que se descarta no se anuncia aquí', async (_caso, pagada) => {
     const m = await conPlatillos();
     escribir(campo(m.hoja), 'sin cebolla');
-    await act(async () => m.cuenta.cerrarPorPersonal('Marisol'));
-    // La cuenta se abre sola (AC-29.19): el teléfono ya se enteró.
-    await screen.findByRole('dialog', { name: 'Mi cuenta' });
-    await m.u.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await act(async () => {
+      m.cuenta.cerrarPorPersonal('Marisol');
+      if (pagada) m.cuenta.validarPago('Marisol');
+    });
+    if (!pagada) {
+      // La cuenta se abre sola (AC-29.19): el teléfono ya se enteró.
+      await screen.findByRole('dialog', { name: 'Mi cuenta' });
+      await m.u.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    }
     await avanzar(500);
+    await waitFor(() => expect(within(document.body).queryAllByRole('textbox', { name: 'Nota para la cocina' })).toHaveLength(0));
     expect(m.orden.orden()).toBeNull();
     expect(screen.queryByText(/no se guard/)).toBeNull();
   });
@@ -498,3 +507,76 @@ describe('el foco no salta de más (AC-10.1)', () => {
     expect(campos(otra)).not.toContain(document.activeElement);
   });
 });
+
+describe('lo que cambia mientras «Confirmar» prepara el envío (AC-10.6)', () => {
+
+  // @ac AC-10.6
+  it.each<[string, 'quitar' | 'cambiar']>([
+    ['«Quitar»', 'quitar'],
+    ['«+»', 'cambiar'],
+  ])('mientras se guarda la nota se toca %s en otro platillo y falla: no confirma y queda ese aviso', async (_boton, metodo) => {
+    const m = await conPlatillos([PLATILLO_A, PLATILLO_B]);
+    const soltarNota = m.orden.retener('cambiar');
+    escribir(campo(m.hoja), 'sin sal');
+    tocarConfirmar(m.hoja);
+    await waitFor(() => expect(de(m, 'cambiar')).toHaveLength(1));
+    let soltarOtro!: () => void;
+    await act(async () => {
+      // La nota ya salió; lo que se retiene desde aquí es el toque en el otro platillo.
+      soltarNota();
+      soltarOtro = m.orden.retener(metodo);
+      m.orden.fallarUnaVez(metodo, caida());
+      if (metodo === 'quitar') quitar(m.hoja, 1);
+      else fireEvent.click(within(m.hoja).getByRole('button', { name: 'Agregar uno de Tostadas de atún' }));
+    });
+    await avanzar(300);
+    expect(de(m, 'confirmar')).toHaveLength(0);
+    await act(async () => soltarOtro());
+    await within(m.hoja).findByRole('alert');
+    await avanzar(300);
+    expect(de(m, 'confirmar')).toHaveLength(0);
+    expect(boton(m.hoja, 'Confirmar mi orden')).toBeEnabled();
+  });
+
+  // @ac AC-10.6
+  it('mientras se guarda la nota se quita el único platillo: orden vacía y ningún «confirmar»', async () => {
+    const m = await conPlatillos();
+    const soltar = m.orden.retener('cambiar');
+    escribir(campo(m.hoja), 'sin sal');
+    tocarConfirmar(m.hoja);
+    await waitFor(() => expect(de(m, 'cambiar')).toHaveLength(1));
+    quitar(m.hoja);
+    await act(async () => soltar());
+    await within(m.hoja).findByText('Agrega al menos un platillo antes de confirmar tu orden.');
+    await avanzar(500);
+    expect(de(m, 'quitar')).toHaveLength(1);
+    expect(de(m, 'confirmar')).toHaveLength(0);
+  });
+
+  // @ac AC-11.2
+  it('«Quitar» el único platillo y enseguida «Confirmar»: orden vacía y ningún «confirmar»', async () => {
+    const m = await conPlatillos();
+    const soltar = m.orden.retener('quitar');
+    escribir(campo(m.hoja), 'sin sal');
+    quitar(m.hoja);
+    tocarConfirmar(m.hoja);
+    await within(m.hoja).findByText('Agrega al menos un platillo antes de confirmar tu orden.');
+    await act(async () => soltar());
+    await avanzar(500);
+    expect(de(m, 'confirmar')).toHaveLength(0);
+  });
+
+  // @ac AC-10.6
+  it('mientras espera la cola, el botón está ocupado y otro toque no prepara otra confirmación', async () => {
+    const m = await conPlatillos([PLATILLO_A, PLATILLO_B]);
+    const soltar = m.orden.retener('quitar');
+    quitar(m.hoja, 1);
+    tocarConfirmar(m.hoja);
+    expect(boton(m.hoja, 'Confirmar mi orden')).toBeDisabled();
+    tocarConfirmar(m.hoja);
+    await act(async () => soltar());
+    await confirmada(m.hoja);
+    expect(de(m, 'confirmar')).toHaveLength(1);
+  });
+});
+

@@ -113,6 +113,15 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     const v = (ubicacion.state as { notaLarga?: unknown } | null)?.notaLarga;
     return Array.isArray(v) && v.every((x): x is string => typeof x === 'string') ? v : [];
   });
+  const cerrarLoQueNoSubio = () => {
+    setNoSubieron([]);
+    setNotaLarga([]);
+    // Llegaron con la navegación y el historial los conserva: sin quitarlos, al recargar se volverían a decir.
+    const estado = ubicacion.state as Record<string, unknown> | null;
+    if (!estado || !('noSubieron' in estado || 'notaLarga' in estado)) return;
+    const { noSubieron: _subidos, notaLarga: _largas, ...demas } = estado;
+    navigate(ubicacion, { replace: true, state: demas });
+  };
   /** La nota que no cabe y que «Mi orden» debe enfocar al abrirse (AC-10.1). */
   const [enfocarNota, setEnfocarNota] = useState<{ itemId: string; n: number } | null>(null);
   const irALaNota = (itemId: string) => {
@@ -542,10 +551,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
       <AvisoNoSubieron
         nombres={noSubieron}
         notaLarga={notaLarga}
-        onCerrar={() => {
-          setNoSubieron([]);
-          setNotaLarga([]);
-        }}
+        onCerrar={cerrarLoQueNoSubio}
         // Con «Mi orden» abierta se lee dentro de ella.
         notasPerdidas={ordenAbierta || cuentaAbierta ? [] : orden.notasPerdidas}
         onEntendidoPerdidas={orden.olvidarNotasPerdidas}
