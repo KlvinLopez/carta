@@ -3,10 +3,10 @@ import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, ty
 import { Boton } from '../../compartido/componentes';
 import { HojaInferior } from '../../compartido/componentes/HojaInferior';
 import { ErrorApi } from '../../compartido/http';
+import { fraseDeSobran, letrasQueSobran } from '../../compartido/letras';
 import { leerPrecio } from '../alta/borrador';
 import { AreaTexto, Campo } from '../alta/Campo';
 import { confirmarPendiente, EditorChips, SIN_PENDIENTE } from '../alta/EditorChips';
-import { largoEnPuntos } from '../gestion/mensajes';
 import { AvisosDeAlergenos } from './AvisosDeAlergenos';
 import {
   cambiarAlergenos,
@@ -52,10 +52,9 @@ const CAMPO_DE_API: Record<string, Campos> = {
 
 type CamposDeTexto = 'nombre' | 'descripcion' | 'queLleva';
 
-/** Cuánto sobra, contado como en el servidor: letras enteras (un emoji es una) y sin los espacios de las orillas. */
 function loQueSobra(campo: CamposDeTexto, texto: string): string | null {
-  const sobran = largoEnPuntos(texto.trim()) - TOPES_MENU[campo];
-  return sobran > 0 ? `Máximo ${TOPES_MENU[campo]} letras: ${sobran === 1 ? 'sobra 1' : `sobran ${sobran}`}.` : null;
+  const sobran = letrasQueSobran(texto, TOPES_MENU[campo]);
+  return sobran > 0 ? fraseDeSobran(TOPES_MENU[campo], sobran) : null;
 }
 
 /** Pone cada error del servidor junto a su campo (`body.precio` → Precio); el resto, arriba de los botones. */
