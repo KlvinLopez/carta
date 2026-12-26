@@ -379,6 +379,13 @@ Safari de iOS y Chrome de Android de verdad, en las máquinas de GitHub, contra 
 - **Un guion de Node que le habla directo a uvicorn no reutiliza conexiones** (`http.globalAgent` con `keepAlive: false`, en `entorno.mjs`): uvicorn cierra la que lleva 5 s sin uso, y si Node la toma en ese instante el guion cae con «socket hang up». Medido: 15 de 250 antes, 0 de 250 después. `frontend/scripts/comun.mjs` hace lo mismo desde el PR 246.
 - **Lo publicado lo ve cualquiera:** el registro de Appium copia cada dirección que se abre, con su código. Todo artefacto nuevo pasa por `limpiar.mjs`.
 
+**Para medir en ellos, no sólo comprobar (T-4.111):**
+
+- **Lleva un caso «nada cambia».** Fue lo que delató un guion que tomaba cualquier suceso de red de Chrome por un fallo: por el WebSocket crudo del depurador llegan todos, y sólo `Network.loadingFailed` es uno.
+- **El ensayo tiene que escuchar por el mismo camino que el teléfono.** El de entonces pedía sólo cuatro sucesos y salía en verde con el fallo dentro.
+- **Para cortar la red del Android de verdad,** llega a Carta por `10.0.2.2`, no por `adb reverse`, que no pasa por su WiFi.
+- **Una petición colgada sobrevive a la vuelta:** la página corta la suya, el service worker no, y Chrome retiene unos 20 s otra a la misma dirección. Arranca Chrome de nuevo antes de cada vuelta.
+
 ## Al quitar una ruta de `contrato.py` (trampas de T-3.3)
 
 1. Saca también la ruta de `RUTAS_DE_CONTRATO` en `tests/unit/test_contrato_ciclo.py` (la suite completa lo avisa con tres fallos `test_con_credencial_una_ruta_de_contrato_es_un_404`; el archivo de la tarea no).
