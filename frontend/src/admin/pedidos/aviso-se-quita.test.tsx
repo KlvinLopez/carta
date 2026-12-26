@@ -392,6 +392,131 @@ describe.each(PANTALLAS)('el detalle de la mesa en %s', (_nombre, montar) => {
 });
 
 describe('el detalle de la mesa en el panel, al pasar de una mesa a otra', () => {
+  const ir = async (ruta: string) => {
+    await act(async () => void navegar(ruta));
+    await avanzar(100);
+  };
+  const aLaMesa = (n: number) => ir(`/admin/pedidos/mesa/${idMesa(n)}`);
+  const titulo = (n: number) => screen.queryByRole('heading', { name: `Mesa ${n}` }) !== null;
+  const boton = (name: string) => screen.queryByRole('button', { name });
+  /** Las mesas 2 y 3 sin nadie: las dos mandan la sesión `null` al dar entrada. */
+  const libres: Preparar = (o) => {
+    for (const m of o.mesas.filter((x) => x.numero === 2 || x.numero === 3)) {
+      Object.assign(m, { estado: 'libre', sesion_id: null, abierta_en: null, ultima_accion_en: null, comensales: 0, listos: 0 });
+    }
+  };
+
+  // @ac AC-13.5
+  it('mientras la nueva se lee no se ve nada de la anterior, y «Dar entrada» va a la que dice la dirección', async () => {
+    const { op, u } = await detalleEnElPanel(libres);
+    const soltar = op.retener('mesa');
+    await aLaMesa(3);
+    expect([titulo(2), boton('Dar entrada'), seVe('Abriendo la mesa…')]).toEqual([false, null, true]);
+    await act(async () => soltar());
+    await avanzar(100);
+    expect(titulo(3)).toBe(true);
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    expect(op.llamadas.filter((l) => l.metodo === 'darEntrada').map((l) => l.argumentos)).toEqual([[idMesa(3), null]]);
+  });
+
+  // @ac AC-13.5
+  it('si la lectura de la nueva falla, sale su error sin nada de la anterior, y se repite sola', async () => {
+    const { op } = await detalleEnElPanel(libres);
+    op.fallarSiguiente('mesa', ocupado());
+    await aLaMesa(3);
+    expect([seVe(AVISO_TURNO), titulo(2), boton('Dar entrada'), seVe('Abriendo la mesa…')]).toEqual([true, false, null, false]);
+    await avanzar(3_100);
+    expect([seVe(AVISO_TURNO), titulo(3)]).toEqual([false, true]);
+  });
+
+  // @ac AC-13.5
+  it('«ya no existe» es de su mesa: ni deja ver la anterior ni se le queda a la siguiente', async () => {
+    const { op } = await detalleEnElPanel(conAna);
+    await ir('/admin/pedidos/mesa/00000000-0000-4000-8000-00000000dead');
+    expect([seVe('Esta mesa ya no existe.'), titulo(2)]).toEqual([true, false]);
+    const soltar = op.retener('mesa');
+    await aLaMesa(3);
+    expect([seVe('Esta mesa ya no existe.'), seVe('Abriendo la mesa…')]).toEqual([false, true]);
+    await act(async () => soltar());
+  });
+
+  const CAMBIO = 'Esta mesa cambió mientras la veías. Ya la actualizamos.';
+
+  // @ac AC-13.5
+  it('la hoja abierta se cierra al cambiar de mesa, sin decir que «cambió», y no vuelve', async () => {
+    const { op, u } = await detalleEnElPanel(conAna);
+    await u.click(screen.getByRole('button', { name: 'Liberar con cargos' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    const soltar = op.retener('mesa');
+    await aLaMesa(3);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(async () => soltar());
+    await avanzar(100);
+    expect([titulo(3), screen.queryByRole('dialog'), seVe(CAMBIO)]).toEqual([true, null, false]);
+    await aLaMesa(2);
+    expect([titulo(2), screen.queryByRole('dialog')]).toEqual([true, null]);
+  });
+
+  // @ac AC-13.5
+  it('la llave abierta se va al cambiar de mesa y no vuelve, también entre dos libres', async () => {
+    const { u } = await detalleEnElPanel(libres);
+    await u.click(screen.getByRole('button', { name: 'Dar entrada' }));
+    await screen.findByRole('dialog', { name: 'Mesa 2: dar entrada' });
+    await aLaMesa(3);
+    expect([titulo(3), screen.queryByRole('dialog'), seVe(CAMBIO)]).toEqual([true, null, false]);
+    await aLaMesa(2);
+    expect([titulo(2), screen.queryByRole('dialog')]).toEqual([true, null]);
+  });
+
+  // @ac AC-13.5
+  it('volver a la primera la enseña bien, aunque la otra no haya contestado', async () => {
+    const { op } = await detalleEnElPanel(conAna);
+    const soltar = op.retener('mesa');
+    await aLaMesa(3);
+    await aLaMesa(2);
+    expect([titulo(2), screen.queryByLabelText('Comensal Ana') !== null]).toEqual([true, true]);
+    await act(async () => soltar());
+    await avanzar(100);
+    expect([titulo(2), titulo(3)]).toEqual([true, false]);
+  });
+
+  // @ac AC-13.5
+  it.each([
+    ['falló', new ErrorApi(500, 'ERROR_INTERNO', 'x'), 'No sabemos si se aplicó. Revisa la mesa antes de repetirlo.'],
+    ['avisó que la mesa cambió', new ErrorApi(404, 'NO_ENCONTRADO', 'x'), 'Esta mesa cambió mientras la veías. Ya la actualizamos.'],
+  ])('lo que se respondió a una acción de la anterior (%s) no sale sobre la nueva', async (_que, error, dicho) => {
+    const { op, u } = await detalleEnElPanel(conAna);
+    op.crearLlamada(2);
+    await avanzar(1000);
+    op.fallarSiguiente('atenderLlamada', error);
+    await u.click(screen.getByRole('button', { name: 'Atender' }));
+    await avanzar(100);
+    expect(seVe(dicho)).toBe(true);
+    await aLaMesa(3);
+    expect([titulo(3), seVe(dicho)]).toEqual([true, false]);
+  });
+
+  // @ac AC-13.5
+  it.each([
+    ['ya en la otra mesa', false],
+    ['ida y vuelta antes de que conteste', true],
+  ])('un pago de la anterior que falla se sigue diciendo en la suya, %s', async (_que, volverAntes) => {
+    const { op, u } = await detalleEnElPanel(conAna);
+    await u.click(screen.getByRole('button', { name: 'Cerrar la cuenta de Ana' }));
+    await avanzar(1000);
+    const soltar = op.retener('validarPago');
+    op.fallarSiguiente('validarPago', new ErrorApi(500, 'ERROR_INTERNO', 'x'));
+    await u.click(screen.getByRole('button', { name: 'Validar el pago de Ana' }));
+    await avanzar(1000);
+    await u.click(screen.getByRole('button', { name: 'Sí, cobré $480.00' }));
+    await aLaMesa(3);
+    if (volverAntes) await aLaMesa(2);
+    await act(async () => soltar());
+    await avanzar(100);
+    if (!volverAntes) await aLaMesa(2);
+    expect([titulo(2), seVe('No sabemos si quedó registrado el pago de Ana: revisa su cuenta antes de repetirlo.')]).toEqual([true, true]);
+  });
+
   // @ac AC-13.5
   it('con una acción de la anterior todavía en camino, la lectura de ésta se repite', async () => {
     const { op, u } = await detalleEnElPanel(conAna);
@@ -402,10 +527,9 @@ describe('el detalle de la mesa en el panel, al pasar de una mesa a otra', () =>
     op.fallarSiguiente('mesa', ocupado());
     await act(async () => void navegar(`/admin/pedidos/mesa/${idMesa(3)}`));
     await avanzar(100);
-    const enLaTres = () => screen.queryByRole('heading', { name: 'Mesa 3' }) !== null;
-    expect([seVe(AVISO_MESA), enLaTres()]).toEqual([true, false]);
+    expect([seVe(AVISO_TURNO), titulo(3)]).toEqual([true, false]);
     await avanzar(3_100);
-    expect([seVe(AVISO_MESA), enLaTres()]).toEqual([false, true]);
+    expect([seVe(AVISO_TURNO), titulo(3)]).toEqual([false, true]);
     await act(async () => soltar());
   });
 

@@ -27,7 +27,9 @@ interface Props {
   alNoAutorizado: (error?: unknown) => void;
 }
 
-type Vista = { fase: 'cargando' } | { fase: 'lista'; detalle: MesaDetalleOp } | { fase: 'no_existe' } | { fase: 'error'; mensaje: string };
+/** Lo leído dice de qué mesa es, también cuando no trae detalle: el panel cambia de mesa sin volver a montar la pantalla. */
+type Vista = { fase: 'cargando' } | ({ mesaId: string } & ({ fase: 'lista'; detalle: MesaDetalleOp } | { fase: 'no_existe' } | { fase: 'error'; mensaje: string }));
+const CARGANDO: Vista = { fase: 'cargando' };
 
 /**
  * «Cerrar la cuenta» y «Cerrar todas las cuentas» (AC-30.16): `sesionId` es la que se vio al tocar y la que se manda.
@@ -148,7 +150,9 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   const { mesaId = '' } = useParams<{ mesaId: string }>();
   const rutas = useRutasPiso();
   const navegar = useNavigate();
-  const [vista, setVista] = useState<Vista>({ fase: 'cargando' });
+  const [guardada, setVista] = useState<Vista>(CARGANDO);
+  // Sólo se pinta lo de la mesa que dice la dirección: lo de la anterior, con sus botones, actuaría sobre aquélla.
+  const vista = guardada.fase !== 'cargando' && guardada.mesaId === mesaId ? guardada : CARGANDO;
   const [haciendo, setHaciendo] = useState<ReadonlySet<string>>(new Set());
   /** Las acciones en camino (una por clave) y de qué mesa es cada una. */
   const enVuelo = useRef(new Map<string, string>());
@@ -192,8 +196,15 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
   const [falloLectura, anotarLectura] = useRepetirLectura((signal) =>
     leyendo.current === 0 && ![...enVuelo.current.values()].includes(mesaId) ? cargar(signal) : undefined,
   );
-  // Otra mesa en el panel: lo que falló era de la anterior, y la suya empieza su propio retroceso.
-  useEffect(() => anotarLectura(null), [mesaId, anotarLectura]);
+  // Otra mesa en el panel: nada de la anterior sigue (su hoja, su llave ni sus mensajes; los pagos sin registrar tienen su
+  // propia regla) y la lectura de ésta empieza su propio retroceso.
+  useEffect(() => {
+    anotarLectura(null);
+    setHoja(null);
+    setLlave(null);
+    setFallo(null);
+    setAviso(null);
+  }, [mesaId, anotarLectura]);
 
   const leerMesa = useCallback(
     async (signal?: AbortSignal) => {
@@ -204,14 +215,14 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
         if (mio === pedida.current && !signal?.aborted) {
           escrituras.current++;
           anotarLectura(null);
-          setVista({ fase: 'lista', detalle });
+          setVista({ fase: 'lista', mesaId, detalle });
         }
       } catch (error) {
         if (signal?.aborted || mio !== pedida.current) return;
         if (error instanceof ErrorApi && error.estado === 401) return alNoAutorizado(error);
         anotarLectura(error);
-        if (error instanceof ErrorApi && error.estado === 404) return setVista({ fase: 'no_existe' });
-        setVista((v) => (v.fase === 'lista' ? v : { fase: 'error', mensaje: textoDeLectura(error) }));
+        if (error instanceof ErrorApi && error.estado === 404) return setVista({ fase: 'no_existe', mesaId });
+        setVista((v) => (v.fase === 'lista' && v.mesaId === mesaId ? v : { fase: 'error', mesaId, mensaje: textoDeLectura(error) }));
       } finally {
         leyendo.current--;
       }
@@ -335,14 +346,14 @@ export function DetalleMesa({ servicio, piso, pagos, ahora, alNoAutorizado }: Pr
       escrituras.current++;
       pedida.current++;
       if (habiaLectura) void cargar();
-      if ('mesa' in resultado) setVista({ fase: 'lista', detalle: resultado });
+      if ('mesa' in resultado) setVista({ fase: 'lista', mesaId, detalle: resultado });
       else {
         const hecho = resultado;
         setVista((v) =>
           v.fase !== 'lista'
             ? v
             : {
-                fase: 'lista',
+                ...v,
                 detalle: {
                   ...v.detalle,
                   comandas: v.detalle.comandas.map((c) => (c.id === hecho.id && 'secuencia' in hecho ? hecho : c)),
