@@ -272,6 +272,95 @@ Cada semana, el lunes, para la semana que terminó:
 
 ---
 
+## 11. Quitar los datos de una persona
+
+Para cuando alguien escribe a hola@carta.cooking y pide ver o quitar lo suyo. **Antes de empezar,** acusa de recibo y revisa los plazos: [`docs/legal/como-contestar-una-solicitud.md`](../legal/como-contestar-una-solicitud.md). Aquí sólo está cómo se busca y se quita, con `scripts/derechos.py`. No hace falta saber programar: son dos o tres líneas que se copian.
+
+**Tres cosas que conviene saber antes:**
+
+- **Buscar no cambia nada.** Quitar pide escribir `QUITAR`, en mayúsculas, y es de una persona a la vez.
+- **Lo quitado no vuelve.** Se quita lo que dice quién es (apodo, notas para la cocina y conteo de uso). El pedido, la cuenta y las horas se quedan, sin nombre.
+- **Lo que sale en la pantalla son datos de una persona.** No lo guardes en un archivo, no le tomes captura y no lo pegues en un chat, tampoco en el de una sesión de Claude. El comando no lo escribe en ningún registro; la pantalla la limpias tú, en el último paso.
+
+La primera vez se prepara la computadora como en §10: el CLI de Railway, la llave y la carpeta enlazada (ahí, pasos 2 y 3). La versión de producción tiene que llevar T-4.108.
+
+### Si comió en un restaurante
+
+1. **Abre la terminal** en la carpeta de §10. Si cerraste la sesión, `railway login`.
+2. **Busca.** Cambia el restaurante, el día y la mesa por los que te dio. El restaurante es lo que va después de `/staff/` en el enlace del personal. El día es el del restaurante: una cena que empezó a las 23:50 y siguió después de medianoche es del día en que llegó.
+   - **Windows (PowerShell):**
+
+     ```powershell
+     [Console]::OutputEncoding = [Text.Encoding]::UTF8
+     railway ssh -i "$HOME\.ssh\railway" -e produccion -s api -- /app/.venv/bin/python /app/scripts/derechos.py buscar --restaurante la-ceiba --dia 2027-01-03 --mesa 7
+     ```
+
+   - **Mac o Linux:**
+
+     ```bash
+     railway ssh -i ~/.ssh/railway -e produccion -s api -- /app/.venv/bin/python /app/scripts/derechos.py buscar --restaurante la-ceiba --dia 2027-01-03 --mesa 7
+     ```
+
+   Pide la contraseña de la llave y después pregunta `Apodo que usó en la mesa:`. Escríbelo y pulsa Enter: así no se queda en el historial de la terminal. ¿Salen muchas personas con el mismo apodo? Añade la hora, con dos de margen: `--hora 21:00`.
+3. **Compara** con lo que te escribió: el apodo, la hora a la que llegó y **dos cosas que pidió**. Si dos personas usaron el mismo apodo, salen las dos, cada una con lo suyo: es la que pidió lo que te dijo. **Si dudas, no quites nada:** contesta el mensaje B y pregunta. Quien cambió de mesa, o salió y volvió, sale una vez por cada lugar: se quitan todos, uno por uno.
+4. **¿Sólo pidió verlos?** Cópiale en el correo lo de esa persona y ve al paso 7.
+5. **Mira qué se va a quitar.** Debajo de cada persona hay una línea que empieza con `quitar comensal-`. Repite la orden del paso 2 y, en lugar de `buscar` y lo que sigue, pega esa línea. Enseña a esa persona otra vez, sola, y todavía no cambia nada.
+6. **Quítalo.** Al final te da la misma línea con `--confirmo QUITAR`. Pégala igual. Contesta `Listo. Se quitó:` y una línea que empieza con `constancia-`. **Copia la constancia** en tu hoja de solicitudes, con la fecha. No dice quién es, y es lo único que sirve para volver a quitarlo si un día se restaura una copia de antes.
+7. **Cierra la ventana de la terminal** y, en otra, corre `railway logout`. Contesta a la persona con el mensaje C.
+
+**Si la mesa sigue abierta o su cuenta está sin pagar,** el comando se niega y dice por qué. Lo normal es esperar a que el restaurante cierre la mesa. Si de verdad no puede esperar, te da otra línea, con `--de-todos-modos`.
+
+### Si es del personal de un restaurante
+
+El responsable es su restaurante: la solicitud se le pasa a su dueño. Cuando él lo pida, primero **la da de baja** en el panel, en «Personal». Después, los mismos pasos con otra búsqueda, que pregunta el nombre completo, como lo escribió el dueño:
+
+```text
+buscar-personal --restaurante la-ceiba
+```
+
+Lo que hizo se queda, firmado por «Alguien que ya no trabaja aquí». Su PIN deja de existir y los aparatos que llevaban su nombre pasan a llamarse «Aparato».
+
+### Si es dueño o gerente
+
+1. Comprueba que escribe desde el correo con el que entra. Está en Firebase, en Authentication; copia de ahí su «UID de usuario».
+2. **Que descargue su carta** (panel, Ajustes). Si es el único dueño de un restaurante abierto, que lo dé de baja: con él abierto y sin dueño, nadie podría administrarlo, y el comando se niega.
+3. Busca. Salen todas las personas que administran o administraron ese restaurante, con su UID. La que buscas es la del paso 1:
+
+   ```text
+   buscar-dueno --restaurante la-ceiba
+   ```
+
+4. **Borra su usuario en Firebase** (Authentication, los tres puntos de su renglón) **y espera una hora.** Hasta entonces la sesión que tenga abierta sigue viva y volvería a crear su cuenta.
+5. Sigue los pasos 5 a 7 de arriba.
+
+Se quitan también el correo, el teléfono y la dirección del restaurante si ya está dado de baja y no tiene otro dueño. La carta y el historial se quedan: [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md).
+
+### Volver a quitar después de restaurar una copia
+
+Una copia de antes trae de vuelta lo que ya se había quitado. Con cada constancia de tu hoja **desde el día de la copia en adelante**, una por una:
+
+```text
+repetir constancia-comensal-00000000-0000-0000-0000-000000000000-20270105-3424b1
+```
+
+Corre directo, sin confirmar otra vez. Repetir una que ya estaba quitada no hace nada. Cuándo toca: [`deploy/README.md`](../../deploy/README.md), «Después de restaurar una copia».
+
+### Si algo sale mal
+
+| Si dice | Qué pasa |
+|---|---|
+| `nadie con ese apodo` | Revisa el día, la mesa y cómo se escribe. Quien no puso apodo se llama «Comensal» y un número. Si no aparece, contesta el mensaje E |
+| `No hay ningún restaurante con esa dirección.` | El restaurante se escribe como en su enlace, `la-ceiba`, no como en su letrero |
+| `No llegó nada.` | La terminal no pasó lo que escribiste. Ponlo en la línea: `--apodo "Ana"`. Entonces sí queda en el historial de tu terminal, en tu computadora: en Windows se borra entero con `Remove-Item (Get-PSReadLineOption).HistorySavePath`; en Mac está en `~/.zsh_history` |
+| `Ese número no está completo.` | Se cortó al copiar. Va entero, desde `comensal-`, `personal-` o `dueno-` |
+| `Se quita a una persona a la vez` | Quedaron dos números en la línea |
+| `No se pudo terminar` | La base no contestó. Corre otra vez la misma línea: repetirla no quita nada de más |
+| `Faltan variables de la API o no valen:` | La sesión de `railway ssh` no trae las variables del servicio, como en §10: avisa a la maestra |
+
+**Por confirmar la primera vez,** contra staging y con una mesa de prueba (la misma orden con `-e staging`): que `railway ssh` deje contestar la pregunta del apodo. Su documentación no lo dice. Si no, funciona con `--apodo`.
+
+---
+
 ## Anexo A — Variante de VM con Docker Compose (ADR-012)
 
 Se adopta cuando la factura de Railway supere ~40 USD/mes sostenidos o se quiera control total. Todo está en `deploy/vps/` desde T-0.6.

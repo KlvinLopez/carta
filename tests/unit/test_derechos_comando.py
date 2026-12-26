@@ -1,0 +1,237 @@
+"""T-4.108: `scripts/derechos.py` sin base: qué contesta a una línea mal escrita, qué dice de un fallo y
+que nada de lo que enseña sale por otro lado. Con la base, `tests/integration/test_derechos_*.py`."""
+
+from __future__ import annotations
+
+import logging
+import os
+import re
+import shlex
+import subprocess
+import sys
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+import pytest
+
+from app.services import derechos
+from app.services.derechos import Clase, Constancia, FichaComensal, LoQuePidio, Numero, Rechazo
+from scripts import derechos as guion
+
+RAIZ = Path(__file__).resolve().parents[2]
+ANA = Numero(Clase.comensal, UUID("3f1c0a52-6f0e-4b8e-9d57-0c2f5a1b7e44"))
+HOY = datetime(2026, 1, 3, 20, tzinfo=UTC)
+FICHA = FichaComensal(
+    numero=ANA,
+    apodo="Anastasia",
+    mesa=7,
+    zona_horaria="America/Mexico_City",
+    llego=HOY,
+    se_fue=HOY,
+    via="qr",
+    minutos_menu=6,
+    pidio=(LoQuePidio(HOY, 1, "Mole negro", 38_500, "soy alérgica", False),),
+    cuenta_centavos=38_500,
+    propina_centavos=None,
+    pagada_en=HOY,
+    llamadas=0,
+    veces={"menu": 1, "platillo": 1, "busqueda": 0, "filtro": 0},
+    navegadores=(),
+    impedimentos=(),
+)
+BUSCAR = ("buscar", "--restaurante", "la-ceiba", "--dia", "2027-01-03", "--mesa", "7")
+
+
+@pytest.mark.parametrize(
+    ("linea", "dice"),
+    [
+        ((), "Falta ORDEN."),
+        (
+            ("borrar",),
+            "Después de «derechos.py» va buscar, buscar-personal, buscar-dueno, quitar o",
+        ),
+        (("buscar", "--restaurante", "la-ceiba"), "Falta --dia y --mesa."),
+        ((*BUSCAR[:4], "3/1/2027", *BUSCAR[5:]), "--dia: el día se escribe año-mes-día"),
+        ((*BUSCAR[:4], "2027-02-30", *BUSCAR[5:]), "--dia: el día se escribe año-mes-día"),
+        ((*BUSCAR[:6], "siete"), "--mesa: es el número de la mesa, como 7"),
+        ((*BUSCAR[:6], "0"), "--mesa: es el número de la mesa, como 7"),
+        ((*BUSCAR, "--hora", "9pm"), "--hora: la hora va de 0:00 a 23:59, como 21:00"),
+        ((*BUSCAR, "--hora", "24:00"), "--hora: la hora va de 0:00 a 23:59, como 21:00"),
+        ((*BUSCAR, "--hora"), "A --hora le falta su valor."),
+        (
+            (*BUSCAR, "--apodo", "Ana", "María"),
+            "Sobra «María». Un apodo o un nombre con espacios va",
+        ),
+        (("quitar",), "Falta NUMERO."),
+        (("quitar", str(ANA), str(ANA)), "Se quita a una persona a la vez: deja un solo número."),
+        (("quitar", str(ANA), "--confirmo", "quitar"), "Para confirmar se escribe QUITAR, en"),
+        (("quitar", str(ANA), "--confirmo"), "A --confirmo le falta su valor."),
+        (("quitar", str(ANA), "--confirm", "QUITAR"), "Sobra «--confirm QUITAR»."),
+        (("repetir", "a", "b"), "Se repite una constancia a la vez: deja una sola."),
+    ],
+)
+def test_una_linea_mal_escrita_dice_que_cambiar_y_no_hace_nada(
+    linea: tuple[str, ...],
+    dice: str,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(guion, "_base", _nadie_la_abre)
+    assert guion.main(linea) == 2
+    salida = capsys.readouterr()
+    assert salida.out == ""
+    assert salida.err.startswith(dice) and salida.err.endswith("\nNo se cambió nada.\n")
+
+
+def _nadie_la_abre(**_: object) -> Any:
+    raise AssertionError("no debía llegar a la base")
+
+
+@pytest.mark.parametrize(
+    "numero",
+    ["Ana", "comensal-", "comensal-3f1c", str(ANA)[:-1], f"cocinero-{ANA.id}", str(ANA.id)],
+)
+def test_un_numero_incompleto_no_llega_a_la_base(
+    numero: str, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(guion, "_base", _nadie_la_abre)
+    assert guion.main(("quitar", numero, "--confirmo", "QUITAR")) == 1
+    assert capsys.readouterr().err.startswith("Ese número no está completo.")
+
+
+@pytest.mark.ac("AC-48.4")
+def test_la_constancia_va_y_vuelve_y_no_dice_quien_es() -> None:
+    c = Constancia(ANA, date(2026, 1, 10))
+    assert str(c).startswith(f"constancia-{ANA}-20260110-")
+    assert Constancia.leer(f"  {str(c).upper()}\n") == c
+    # Un renglón mal copiado se nota: una letra, el día o de quién era la suma.
+    otra = Numero(Clase.comensal, UUID("3f1c0a52-6f0e-4b8e-9d57-0c2f5a1b7e45"))
+    for mala in (
+        str(c)[:-1],
+        str(c).replace("20260110", "20260111"),
+        str(c).replace(str(ANA), str(otra)),
+        str(c).replace("comensal", "personal"),
+        str(ANA),
+    ):
+        with pytest.raises(Rechazo, match="no está completa"):
+            Constancia.leer(mala)
+
+
+@pytest.mark.parametrize("quita", [False, True])
+@pytest.mark.parametrize("fallo", [ValueError, KeyboardInterrupt])
+def test_un_fallo_cualquiera_dice_su_tipo_y_nunca_lo_que_traia(
+    fallo: type[BaseException],
+    quita: bool,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    @asynccontextmanager
+    async def base(**_: object) -> AsyncIterator[None]:
+        yield None
+
+    async def ver(*_: object) -> FichaComensal:
+        return FICHA
+
+    async def rota(*_: object, **__: object) -> None:
+        raise fallo(f"{FICHA.apodo}: {FICHA.pidio[0].nota}")
+
+    monkeypatch.setattr(guion, "_base", base)
+    monkeypatch.setattr(derechos, "ver", ver if quita else rota)
+    monkeypatch.setattr(derechos, "quitar", rota)
+    caplog.set_level(logging.DEBUG)
+    linea = ("quitar", str(ANA), *(("--confirmo", "QUITAR") if quita else ()))
+    assert guion.main(linea) == 1
+    salida = capsys.readouterr()
+    assert salida.out == ""
+    assert salida.err.splitlines() == [
+        f"No se pudo terminar ({fallo.__name__}).",
+        "Quizá sí se quitó: corre otra vez la misma línea. Repetirla no quita nada de más."
+        if quita
+        else "No se cambió nada. Espera unos minutos y corre otra vez la misma línea.",
+    ]
+    assert "Anastasia" not in caplog.text and "alérgica" not in caplog.text
+
+
+def test_lo_que_se_lee_de_una_persona_no_se_imprime_solo() -> None:
+    """Dentro de una excepción, una clase con `repr` llevaría el apodo y la nota."""
+    for ficha in (FICHA, FICHA.pidio[0]):
+        assert "Anastasia" not in repr(ficha) and "alérgica" not in repr(ficha)
+    assert not [
+        nombre
+        for nombre, clase in vars(derechos).items()
+        if isinstance(clase, type)
+        and (nombre.startswith("Ficha") or nombre in {"Busqueda", "LoQuePidio", "SuRestaurante"})
+        and clase.__repr__ is not object.__repr__
+    ]
+
+
+def test_el_comando_no_enciende_sentry_aunque_el_servicio_lo_tenga() -> None:
+    r = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import scripts.derechos, sentry_sdk; print(sentry_sdk.get_client().is_active())",
+        ],
+        cwd=RAIZ,
+        env=dict(os.environ)
+        | {"ENTORNO": "pruebas", "SENTRY_DSN": "https://" + "a" * 32 + "@o1.ingest.sentry.io/1"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert (r.returncode, r.stdout) == (0, "False\n"), r.stderr
+
+
+# ---------------------------------------------------------------------------
+# La guía de quien lo corre (05 §11): alguien que no programa la copia línea por línea
+# ---------------------------------------------------------------------------
+
+GUIA = (
+    (RAIZ / "docs" / "plan" / "05_Operacion.md")
+    .read_text("utf-8")
+    .split("\n## 11. ", 1)[1]
+    .split("\n---\n", 1)[0]
+)
+
+
+def test_toda_linea_que_la_guia_manda_copiar_se_entiende() -> None:
+    en_bloques = "\n".join(re.findall(r"```\w+\n(.*?)```", GUIA, re.S))
+    ordenes = re.findall(
+        r"^\s*(?:railway ssh .*?derechos\.py )?((?:buscar|quitar|repetir)\S* .+)$", en_bloques, re.M
+    )
+    assert len(ordenes) == 5
+    leidas = [guion.lector().parse_args(shlex.split(o)) for o in ordenes]
+    assert [a.orden for a in leidas] == [
+        "buscar",
+        "buscar",
+        "buscar-personal",
+        "buscar-dueno",
+        "repetir",
+    ]
+    Constancia.leer(leidas[-1].constancia[0])
+    assert guion.PALABRA in GUIA
+
+
+def test_lo_que_la_guia_dice_que_contesta_es_lo_que_contesta() -> None:
+    tabla = re.findall(r"^\| `(.+?)` \|", GUIA.split("### Si algo sale mal", 1)[1], re.M)
+    assert len(tabla) == 7
+    # En el código los textos van partidos en renglones: se juntan antes de buscar.
+    codigo = "".join(
+        (RAIZ / r).read_text("utf-8") for r in ("scripts/derechos.py", "app/services/derechos.py")
+    )
+    junto = re.sub(r"\"\s*\n\s*f?\"", "", codigo)
+    pasos = (
+        "Listo. Se quitó:",
+        "Apodo que usó en la mesa",
+        "quitar {f.numero}",
+        "--confirmo {PALABRA}",
+    )
+    assert {m for m in (*tabla, *pasos) if m not in junto} == set()
+    for texto in (derechos.NOMBRE_NEUTRO, derechos.APARATO_NEUTRO):
+        assert f"«{texto}»" in GUIA

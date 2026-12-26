@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import AsyncIterator
@@ -54,6 +55,7 @@ class Local:
     dueno_id: UUID
     persona_id: UUID
     sesiones: list[UUID] = field(default_factory=list)
+    otros_usuarios: list[UUID] = field(default_factory=list)  # para quitarlos al terminar
 
 
 async def local(sesion: Conexion, *, zona: str = "America/Mexico_City", numero: int = 7) -> Local:
@@ -287,8 +289,45 @@ async def quitar_local(fabrica: async_sessionmaker[AsyncSession], donde: Local) 
         async with borrado_fisico(s):
             await ejecutar(s, "DELETE FROM sesion_grupal WHERE restaurante_id = :r", r=donde.id)
             await ejecutar(s, "DELETE FROM restaurante WHERE id = :r", r=donde.id)
-            await ejecutar(s, "DELETE FROM usuario WHERE id = :u", u=donde.dueno_id)
+            for usuario in (donde.dueno_id, *donde.otros_usuarios):
+                await ejecutar(s, "DELETE FROM usuario WHERE id = :u", u=usuario)
         await s.commit()
+
+
+HEX = "encode(sha256(random()::text::bytea), 'hex')"
+
+
+async def llenar_lo_de_todos(s: Conexion, donde: Local, v: Visita) -> None:
+    """Lo que falta para que cada tabla y cada columna con un dato de esas tres personas lleve algo:
+    quien comió (`v`), la del personal y el dueño."""
+    m, texto = v.miembro_id, str(v.miembro_id)
+    p: dict[str, object] = {"r": donde.id, "u": donde.dueno_id, "q": donde.persona_id, "m": m}
+    p |= {"t": texto, "s": v.sesion_id, "mesa": donde.mesa_id, "o": v.orden_id}
+    for sql in (
+        "INSERT INTO visita_analitica (miembro_id, dia, veces_menu, veces_platillo, veces_busqueda, "
+        "veces_filtro, familia_navegador) VALUES (:m, '2026-01-03', 3, 4, 1, 0, 'safari')",
+        "INSERT INTO lote_analitica (miembro_id, lote_id) VALUES (:m, gen_random_uuid())",
+        "INSERT INTO evento_analitica (restaurante_id, sesion_id, miembro_id, tipo) "
+        "VALUES (:r, :s, :m, 'menu_view')",
+        "INSERT INTO clave_idempotencia (ambito, clave, estado_http, respuesta) SELECT "
+        "'orden_confirmar:' || :t, md5(:t), 200, jsonb_build_object('items', jsonb_agg(notas)) "
+        "FROM item_orden WHERE orden_id = :o",
+        "INSERT INTO solicitud_entrada (restaurante_id, mesa_id, sesion_id, miembro_id, alias, motivo, "
+        "estado, resuelta_en, vence_en) VALUES (:r, :mesa, :s, :m, 'Ana', 'entrada_cerrada', 'aprobada', "
+        "now(), now() + interval '10 minutes')",
+        "UPDATE personal_restaurante SET ultimo_acceso_en = now() WHERE id = :q",
+        "INSERT INTO aparato_personal (restaurante_id, nombre, secreto_hash) "
+        f"VALUES (:r, 'Teléfono de Marisol', {HEX})",
+        "UPDATE usuario SET ultimo_login = now() + interval '1 hour' WHERE id = :u",
+        "UPDATE restaurante SET email = 'quien@ejemplo.test', telefono = '555 0100', "
+        "direccion = 'Calle Falsa 123', correo_comprobado_huella = repeat('a', 64), "
+        "correo_comprobado_usuario_id = :u WHERE id = :r",
+        "INSERT INTO suscripcion_aviso (usuario_id, clase, destino, destino_huella, p256dh, auth, "
+        f"llave_huella, conectada_en) VALUES (:u, 'android', 'd', {HEX}, 'p', 'a', {HEX}, now())",
+        "INSERT INTO comprobacion_correo (restaurante_id, usuario_id, motivo, huella, huella_buzon) "
+        f"VALUES (:r, :u, 'comprobacion', {HEX}, {HEX})",
+    ):
+        await s.execute(text(sql), {k: x for k, x in p.items() if re.search(rf":{k}\b", sql)})
 
 
 # ---------------------------------------------------------------------------
