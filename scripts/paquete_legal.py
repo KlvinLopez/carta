@@ -67,6 +67,12 @@ TEXTOS = (
         "Qué le exige la ley a Carta: fuentes",
         "docs/research/2026-12-26-marco-legal-de-carta.md",
     ),
+    Texto("10-acerca-de-carta", "Acerca de Carta", "docs/legal/acerca.md"),
+    Texto(
+        "11-frases-de-las-pantallas",
+        "Frases de las pantallas",
+        "docs/legal/frases-de-las-pantallas.md",
+    ),
 )
 PAQUETE = "carta-paquete-legal"
 VINO = RGBColor(0x4F, 0x17, 0x28)
