@@ -42,6 +42,11 @@ env:
   # Pública a propósito; está en `SECRETOS_DE_EJEMPLO` para que `Settings` la rechace fuera de pruebas.
   SECRET_KEY: clave-solo-para-ci-de-github-actions-sin-valor-real-0123456789
   ENTORNO: pruebas
+  # Una descarga del repositorio que se queda parada se corta y `actions/checkout` la repite (tres
+  # intentos). Sin esto git espera sin plazo y el trabajo se acaba en rojo sin haber mirado nada: el
+  # 26 de diciembre de 2026 la misma descarga tardó 7 s en una máquina y 9 min 6 s en otra.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000" # bytes por segundo
+  GIT_HTTP_LOW_SPEED_TIME: "45" # segundos seguidos por debajo
 
 jobs:
   # La suite, partida en dos máquinas (T-4.74): cada parte recoge todo y corre la mitad por peso.

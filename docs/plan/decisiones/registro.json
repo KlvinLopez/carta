@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-26",
-  "actualizado_texto": "26 de diciembre de 2026: hay dos preguntas nuevas. Si para la v0.3.0 bastan los teléfonos simulados y 20 minutos con tu iPhone (B49), y si Carta pide el ajuste que hace sonar a tiempo a un Android dormido (B50). Tus pruebas con teléfono bajaron de casi 4 horas a unos 45 minutos y ya están escritas, en este orden: P11, P1 y P22. Las dos primeras son lo que le falta a la v0.3.0. Sin teléfono, y cuando quieras: el Word para legal (P7), la baja de un restaurante (P15) y la prueba de los avisos (P18)",
+  "actualizado_texto": "26 de diciembre de 2026: hay siete preguntas. De los teléfonos: si para la v0.3.0 bastan los simulados y 20 minutos con tu iPhone (B49), y si Carta pide el ajuste que hace sonar a tiempo a un Android dormido (B50). De los textos legales en sus pantallas: dónde va el aviso al unirse (B51), cómo se avisa un cambio (B52), si un interruptor apaga los dos conteos (B53) y si lo construyo ya, apagado (B54). Y una de quien pide que quites sus datos con su platillo en la cocina (B55). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Las dos primeras son lo que le falta a la v0.3.0",
   "edicion": "2026-12-25-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -457,7 +457,7 @@
         }
       ],
       "problema": [
-        "Ya sirvieron. Encontraron cuatro fallas que ninguna otra prueba veía: el teclado que tapaba las seis cifras, el menú que se movía detrás de una hoja, la carta que no se volvía a pedir, y el menú que queda más abajo después de escribir una nota. Las tres primeras ya están arregladas; la cuarta va en camino y no detiene la versión.",
+        "Ya sirvieron. Encontraron cuatro fallas que ninguna otra prueba veía: el teclado que tapaba las seis cifras, el menú que se movía detrás de una hoja, la carta que no se volvía a pedir, y el menú que queda más abajo después de escribir una nota. Las cuatro ya están arregladas.",
         "Un simulador no es un teléfono: no saca sonido en iPhone, no recibe avisos en iPhone y no conoce los cambios de Samsung ni de Xiaomi.",
         "El complemento de D14 salió el 9 de diciembre, pide permiso para correr órdenes en tu computadora y su autor dice que no sustituye a un iPhone. Elegiste usarlo: por eso te pregunto antes de quitarlo."
       ],
@@ -555,6 +555,341 @@
         {"t": "Otra (di cuál)", "otra": true}
       ],
       "fuente": "docs/research/2026-12-26-pruebas-sin-telefono.md, §2 («Un aviso al Android dormido espera») y §9, 26 de diciembre de 2026; docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §10; docs/plan/04_Fases_y_Tareas.md §8 (T-4.61 y T-4.100)"
+    },
+    {
+      "id": "B51", "seccion": "decidir", "grupo": "datos",
+      "corto": "Dónde va el aviso al unirse a la mesa",
+      "titulo": "Cuando alguien se une a la mesa, ¿el aviso de privacidad va junto al botón o antes de las cifras?",
+      "cuando": "Antes de construir los textos en sus pantallas",
+      "escena": {
+        "titulo": "Viernes, 21:00: Ana escanea la mesa 7",
+        "pasos": [
+          {
+            "a": "mesero",
+            "como": "Marisol, mesera",
+            "t": "De pie junto a la mesa, le enseña a Ana las seis cifras en su teléfono."
+          },
+          {
+            "a": "comensal",
+            "como": "Ana",
+            "t": "Las escribe con el teclado abierto, que tapa la mitad de abajo de la pantalla."
+          },
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "Tiene que decirle, antes de que se una, quién guarda su apodo y para qué. La ley lo pide en ese momento.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Lo que vería Ana",
+          "columnas": ["Junto al botón", "Antes de las cifras"],
+          "filas": [
+            ["Toques de más", "Ninguno", "Uno, para cada persona y cada vez"],
+            [
+              "Qué lee mientras escribe",
+              "Unos renglones arriba del botón: qué acepta y quién ve lo suyo",
+              "Nada: ya pasó el aviso"
+            ],
+            [
+              "Dónde está el aviso entero",
+              "Debajo del botón, en la misma hoja. El teclado lo tapa hasta que lo guarda",
+              "En una pantalla propia, con «Seguir»"
+            ],
+            ["Con 40 mesas entrando a la vez", "Igual que hoy", "Marisol espera un toque más en cada teléfono"]
+          ]
+        }
+      ],
+      "problema": [
+        "En los dos casos el menú se ve sin ningún aviso delante: sólo aparece al unirse.",
+        "Si el aviso no llegó por mala señal, la persona entra igual, lo ve en la mesa y mientras tanto no se cuenta su uso.",
+        "La pregunta también va para quien revise lo legal. Si pide el otro, cambia sólo esa hoja."
+      ],
+      "opciones": [
+        {
+          "t": "Junto al botón",
+          "rec": true,
+          "efectos": [
+            "Unos renglones entre las cifras y el botón, y el aviso corto entero debajo.",
+            "Entrar a la mesa cuesta lo mismo que hoy."
+          ]
+        },
+        {
+          "t": "Antes de las cifras",
+          "efectos": ["Nadie puede decir que no lo vio.", "Un toque más para cada persona, con el mesero esperando."]
+        },
+        {
+          "t": "Antes la primera vez, junto al botón después",
+          "efectos": ["Un toque más sólo la primera vez en cada teléfono.", "En modo privado se olvida y vuelve a salir."]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "propuesta de la Spec 011, 26 de diciembre de 2026; docs/research/2026-12-26-marco-legal-de-carta.md, §2 (Ley de datos, arts. 16 y 58); prototipo/js/ (ninguna pantalla del comensal tiene aviso)"
+    },
+    {
+      "id": "B52", "seccion": "decidir", "grupo": "datos",
+      "corto": "Cómo se avisa un cambio de los términos",
+      "titulo": "Si cambias los términos, ¿cómo se entera cada restaurante?",
+      "cuando": "Antes de publicar los textos",
+      "escena": {
+        "titulo": "El 19 de febrero decides cambiar los términos",
+        "pasos": [
+          {"a": "calvin", "como": "Tú", "t": "Quieres que valgan desde el 22 de marzo."},
+          {"a": "carta", "como": "Los términos, sección 14", "t": "Le prometen a Doña Lupe un correo 30 días antes."},
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "No manda correos: los dejaste apagados cuando quitaste Resend.",
+            "tipo": "alerta"
+          },
+          {"a": "dueno", "como": "Doña Lupe", "t": "Si no abre su panel en un mes, no se entera."}
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Las tres maneras",
+          "columnas": ["Qué haces tú", "Se cumple lo que prometen los términos"],
+          "filas": [
+            ["Panel y un correo tuyo", "Un correo por restaurante. La lista te la da un comando", "Sí"],
+            [
+              "Correos automáticos",
+              "Abrir la cuenta que dejaste fuera",
+              "Sí, y ese servicio entra al aviso de privacidad"
+            ],
+            ["Sólo el panel", "Nada", "No: hay que cambiar la sección 14"]
+          ]
+        }
+      ],
+      "problema": [
+        "Los términos también dicen que nada cambia antes de 30 días. Carta no dejaría publicar un cambio con menos.",
+        "Con uno a tres restaurantes son uno a tres correos cada vez que cambien los términos."
+      ],
+      "opciones": [
+        {
+          "t": "En su panel, y además les escribo yo",
+          "rec": true,
+          "efectos": [
+            "Una franja en el panel con la fecha y qué cambia.",
+            "Tú escribes desde hola@carta.cooking con la lista que te da el comando."
+          ]
+        },
+        {
+          "t": "Encender los correos automáticos",
+          "efectos": [
+            "Abres la cuenta de Resend, y su nombre se suma a los proveedores del aviso.",
+            "Sirve cuando haya muchos restaurantes."
+          ]
+        },
+        {
+          "t": "Sólo en su panel",
+          "efectos": [
+            "Cambia la sección 14 de los términos, y quien revise lo legal tiene que verlo.",
+            "Quien no abra su panel no se entera."
+          ]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "propuesta de la Spec 011, 26 de diciembre de 2026; docs/legal/terminos.md, sección 14; docs/plan/decisiones/registro.json (B31)"
+    },
+    {
+      "id": "B53", "seccion": "decidir", "grupo": "datos",
+      "corto": "Un solo interruptor para decir que no",
+      "titulo": "Si alguien apaga «Contar cómo uso el menú», ¿tampoco se cuenta que entró desde el wifi del local?",
+      "cuando": "Antes de publicar los textos",
+      "escena": {
+        "titulo": "Ana dijo que no la cuenten",
+        "pasos": [
+          {"a": "comensal", "como": "Ana", "t": "Apagó «Contar cómo uso el menú» al pie del menú."},
+          {"a": "comensal", "como": "Ana", "t": "Se une a la mesa 7 con el wifi de La Ceiba."},
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "Le suma uno a «personas que entraron hoy desde la red del local». Es sólo un número, sin nada de Ana.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Los dos conteos",
+          "columnas": ["Qué cuenta", "Hoy se apaga"],
+          "filas": [
+            ["Uso del menú", "Qué platillos se abren y cuántas veces", "Con el interruptor"],
+            [
+              "Red del local",
+              "Cuántas personas entran desde el wifi del restaurante. Nos dice si esa red sirve para cuidar la entrada",
+              "Sólo escribiendo un correo"
+            ]
+          ]
+        }
+      ],
+      "problema": [
+        "En B48 dijiste que el conteo de la red se quita al cerrar el piloto. Al escribir los textos salió que la ley pide poder negarse antes y por el mismo medio, no por correo.",
+        "Quien lo apague deja de contar desde ese momento. No cambia quién puede entrar."
+      ],
+      "opciones": [
+        {
+          "t": "Sí, un interruptor para los dos",
+          "rec": true,
+          "efectos": [
+            "Es una tarea chica. Cambian el nombre del interruptor y dos textos.",
+            "El número del piloto sale un poco más bajo."
+          ]
+        },
+        {
+          "t": "No, se queda hasta cerrar el piloto",
+          "efectos": ["Es lo que decidiste en B48.", "Hay que corregir la hoja para legal, que propone lo contrario."]
+        },
+        {
+          "t": "Quitar ya el conteo de la red",
+          "efectos": [
+            "Nada que explicar en los textos.",
+            "Se pierde el dato para decidir si la red del local ayuda a cuidar la entrada (A1)."
+          ]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "propuesta de la Spec 011, 26 de diciembre de 2026; docs/legal/hoja-para-revisar.md, punto 4; docs/specs/010-los-datos-de-quien-come/spec.md (AC-48.8 y AC-48.9)"
+    },
+    {
+      "id": "B54", "seccion": "decidir", "grupo": "datos",
+      "corto": "Los textos legales en sus pantallas",
+      "titulo": "¿Construyo ya el sitio de los textos legales, apagado hasta que tú lo enciendas?",
+      "cuando": "Después de la v0.3.0, antes del primer restaurante real",
+      "escena": {
+        "titulo": "El día que legal te contesta",
+        "pasos": [
+          {"a": "calvin", "como": "Tú", "t": "Me pasas sus correcciones. Se cambian en un solo lugar."},
+          {
+            "a": "calvin",
+            "como": "Tú",
+            "t": "Escribes en Railway tu nombre, tu domicilio y tu ciudad, eliges la fecha y enciendes."
+          },
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "Ese día aparecen las páginas, los avisos y el botón «Acepto y sigo». Hasta entonces se ve como hoy."
+          },
+          {
+            "a": "dueno",
+            "como": "Doña Lupe",
+            "t": "Acepta los términos al crear su restaurante. Queda guardado 10 años."
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Lo que verá cada quien",
+          "columnas": ["Qué ve", "Qué le cuesta"],
+          "filas": [
+            [
+              "Quien come",
+              "Cuatro enlaces al pie del menú y el aviso al unirse",
+              "Nada. Donde el restaurante eligió entrar sin cifras, un toque más"
+            ],
+            ["Quien atiende", "El aviso de su restaurante en la pantalla del PIN", "Nada"],
+            [
+              "Quien tiene el restaurante",
+              "El aviso al entrar al panel y «Acepto y sigo» al crear su restaurante. Si ya lo tenía, una franja se lo pide",
+              "Un toque, y nunca le detiene el servicio"
+            ],
+            ["Cualquiera", "Las páginas de privacidad, términos, «Acerca de Carta» y reclamar una foto", "—"]
+          ]
+        }
+      ],
+      "problema": [
+        "Tu domicilio lo va a leer cada persona que se una a una mesa, no sólo quien abra la página: la ley lo pide también en el aviso corto. No tiene que ser tu casa; pregúntale a quien revise cuál otro vale.",
+        "Tu nombre, tu domicilio y tu ciudad los escribes sólo tú, en Railway. No pasan por el chat, ni por el repositorio, ni por ningún registro.",
+        "Es todo o nada: si falta un dato o una fecha no se publica ninguno, Carta sigue como hoy y te dice qué falta.",
+        "Todo cambio de los términos espera 30 días. Para que no se escape uno, el despliegue a producción lo revisa después de tu aprobación. Es un cambio en ese flujo y por eso te lo pido aquí.",
+        "La página para reclamar una foto conviene que esté el 2 de febrero de 2027. Si legal no ha contestado para entonces, no estará; sin restaurantes reales no hay fotos de nadie más [supuesto, va como pregunta para legal]."
+      ],
+      "opciones": [
+        {
+          "t": "Sí, constrúyelo así",
+          "rec": true,
+          "efectos": [
+            "Siete tareas después de la v0.3.0, y una más si en B53 dices que sí.",
+            "Te doy otro Word para legal, con las frases que piden las pantallas."
+          ]
+        },
+        {
+          "t": "Espera a que conteste legal",
+          "efectos": [
+            "No se construye nada hasta tener los textos corregidos.",
+            "El primer restaurante real espera las semanas de legal y después las tareas."
+          ]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "propuesta de la Spec 011, 26 de diciembre de 2026; docs/legal/LEEME.md, «Antes de publicar», filas 2, 3, 4, 6, 8 y 12; docs/legal/terminos.md, secciones 1 y 14; prototipo/js/login.jsx y admin-onboarding.jsx"
+    },
+    {
+      "id": "B55", "seccion": "decidir", "grupo": "datos",
+      "corto": "Quitar una nota que la cocina todavía necesita",
+      "titulo": "Alguien pide que quites sus datos y su platillo sigue en la cocina: ¿su nota se queda hasta que salga?",
+      "cuando": "Antes del primer restaurante real, sin prisa para la v0.3.0",
+      "escena": {
+        "titulo": "Viernes, 21:10: el mole de Ana está en la cocina",
+        "pasos": [
+          {"a": "comensal", "como": "Ana", "t": "Pidió mole con la nota «soy alérgica al cacahuate»."},
+          {"a": "comensal", "como": "Ana", "t": "Desde la mesa te escribe: «quiten todo lo mío, ahora»."},
+          {
+            "a": "calvin",
+            "como": "Tú",
+            "t": "Corres la orden que quita sus datos, e insistes porque la mesa sigue abierta."
+          },
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "Si obedece, la nota desaparece de la pantalla del mesero antes de que salga el plato.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué pasa si insistes",
+          "columnas": ["Se espera", "Se obedece"],
+          "filas": [
+            ["Mesa abierta o cuenta sin pagar", "Se puede insistir, como aprobaste", "Igual"],
+            [
+              "Nota de un platillo que no ha salido",
+              "No se quita, aunque insistas. Te dice qué falta",
+              "Se quita, y la cocina deja de verla"
+            ],
+            ["Hasta cuándo", "Hasta que el platillo se sirve, se cancela o se libera la mesa", "—"]
+          ]
+        }
+      ],
+      "problema": [
+        "Cuando aprobaste estas reglas (B48), podías insistir siempre. Al construirlo y revisarlo salió este caso, y cambia una frase de la regla. Por eso te lo enseño antes de que entre.",
+        "La ley da 20 días hábiles para contestar, así que esperar a que salga el plato cabe de sobra.",
+        "También se añadió una orden que borra sólo el conteo de uso y deja lo demás. El aviso de privacidad que aprobaste en B47 ya lo ofrece."
+      ],
+      "opciones": [
+        {
+          "t": "Sí, se espera a que salga",
+          "rec": true,
+          "efectos": ["Nadie pierde el aviso de una alergia por una solicitud.", "Ya está construido así."]
+        },
+        {
+          "t": "Que se pueda insistir también ahí",
+          "efectos": [
+            "Se cumple al momento lo que pide la persona.",
+            "La cocina puede quedarse sin una alergia. Hay que quitar la regla y sus pruebas."
+          ]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "revisión de T-4.108, 26 de diciembre de 2026; docs/specs/010-los-datos-de-quien-come/spec.md (AC-48.3); docs/legal/como-contestar-una-solicitud.md (los plazos)"
     },
     {
       "id": "B37", "seccion": "por_hacer", "grupo": "mesa",
@@ -2594,7 +2929,7 @@
       "pasos": [
         "En la computadora abre [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) → **Mesas** → **Descargar QR (PDF)** y deja el PDF en pantalla. En otra pestaña del panel, abre **Pedidos**.",
         "Con la cámara del iPhone lee el QR de la primera mesa. Debe abrirse el menú. En la computadora, en **Pedidos**, abre esa mesa y toca **Dar entrada**. En el iPhone toca **Unirme a la mesa** y escribe las seis cifras: debes verlas mientras las escribes, y quedar sentado.",
-        "Agrega un platillo y abre «Mi orden». Desliza hacia arriba con el pulgar en la orilla de abajo de la hoja: el menú de atrás no debe moverse. Escribe «sin cebolla» en «Nota para la cocina» y toca **Confirmar mi orden** sin cerrar el teclado. En **Pedidos** debe verse «sin cebolla». Si al cerrar la hoja el menú queda más abajo de donde estaba, ya lo sé: su arreglo va en camino.",
+        "Agrega un platillo y abre «Mi orden». Desliza hacia arriba con el pulgar en la orilla de abajo de la hoja: el menú de atrás no debe moverse. Escribe «sin cebolla» en «Nota para la cocina» y toca **Confirmar mi orden** sin cerrar el teclado. En **Pedidos** debe verse «sin cebolla». Cierra la hoja: el menú debe estar donde lo dejaste.",
         "Ahora el iPhone va a ser el del mesero. Abre en él [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) → **Personal** → **Usar este teléfono** → **Sí, usarlo**. Debes ver la lista de nombres. Elige uno y escribe su PIN.",
         "Con la lista de mesas a la vista, sube el volumen y toca una vez la palabra **Mesas**, arriba. No pasa nada que se vea: con ese toque Safari permite que la página suene.",
         "En la computadora vas a hacer de cliente en otra mesa. **Mesas** → la última mesa → **Regenerar código**, y sale su dirección nueva. Usa la última porque su QR de antes deja de servir. Abre esa dirección en una ventana privada. En el iPhone abre esa mesa y toca **Dar entrada**; en la computadora toca **Unirme a la mesa** y escribe las seis cifras. Pide algo y confirma: el iPhone debe sonar. Apunta si lo oirías en un restaurante lleno.",
@@ -2742,7 +3077,7 @@
       "titulo": "Que alguien de legal revise el aviso de privacidad y los términos",
       "tiempo": "15 min tuyos; quien revise, semanas",
       "con": "Navegador y teléfono",
-      "por_que": "Los textos ya están completos, con sus fundamentos: a quien revise sólo le toca contestar «sí» o corregir. No valen hasta que los revise. Es poco para ti y largo para quien revisa: por eso conviene mandarlo pronto.",
+      "por_que": "Si todavía no mandas el Word, contesta antes B51 a B54: te doy uno con las frases que faltan y quien revise lo lee una sola vez. Los textos ya están completos, con sus fundamentos: a quien revise sólo le toca contestar «sí» o corregir. No valen hasta que los revise. Es poco para ti y largo para quien revisa: por eso conviene mandarlo pronto.",
       "sirve": "Hace falta antes del primer restaurante real.",
       "pasos": [
         "Busca a alguien que trabaje con protección de datos personales en México. Si no conoces a nadie, dímelo y te armo una lista de dónde buscar y qué preguntar antes de contratar.",

@@ -1160,3 +1160,20 @@ def test_dependabot_vigila_las_librerias_cada_semana() -> None:
         grupos = vistos[clave]["groups"]
         (grupo,) = grupos.values()
         assert grupo["update-types"] == ["minor", "patch"], "las mayores van aparte"
+
+
+def test_una_descarga_parada_se_corta_y_cabe_en_el_plazo_de_cada_trabajo_de_la_ci() -> None:
+    """`actions/checkout` reintenta si git falla, pero no corta una descarga que no avanza."""
+    ci = yaml.safe_load(CI.read_text(encoding="utf-8"))
+    segundos = int(ci["env"]["GIT_HTTP_LOW_SPEED_TIME"])
+    assert int(ci["env"]["GIT_HTTP_LOW_SPEED_LIMIT"]) > 0
+    assert segundos > 0
+    # Tres intentos y dos esperas de hasta 20 s (`retry-helper.ts` de actions/checkout v7.0.1).
+    peor = 3 * segundos + 2 * 20
+    plazos = {
+        nombre: trabajo["timeout-minutes"] * 60
+        for nombre, trabajo in ci["jobs"].items()
+        if any("actions/checkout@" in paso.get("uses", "") for paso in trabajo["steps"])
+    }
+    assert plazos
+    assert {n: p for n, p in plazos.items() if p <= peor + 60} == {}
