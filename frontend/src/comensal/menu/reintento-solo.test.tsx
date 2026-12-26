@@ -389,6 +389,20 @@ describe('AC-04.4: cuándo se pide y cuándo no', () => {
   });
 
   // @ac AC-04.4
+  it('desmontar con un `online` esperando la guarda no deja que salga después', async () => {
+    const { sim, vista } = await montarMenu({ error: sinRed() });
+    await avanzar(8_000); // el reintento falla: la guarda de 1 s empieza
+    await vuelveLaRed();
+    await vuelveLaRed();
+    expect(sim.llamadas).toHaveLength(2);
+    vista.unmount();
+    await soloLosNuestros();
+    expect(vi.getTimerCount()).toBe(0);
+    await avanzar(120_000);
+    expect(sim.llamadas).toHaveLength(2);
+  });
+
+  // @ac AC-04.4
   it('al cambiar de restaurante a media espera, el de antes ya no se pide', async () => {
     const { sim, otroRestaurante } = await montarMenu({ error: sinRed() });
     await avanzar(3_000);
@@ -445,6 +459,59 @@ async function montarPlatillo(opciones: OpcionesPlatilloSimulado & { primero?: R
 
 const elPlatillo = () => screen.queryByRole('heading', { name: 'Mole poblano', level: 1 });
 
+describe('AC-04.4: el menú que llegó por un reintento, antes de que el worker tome la página', () => {
+  /** El `navigator.serviceWorker` de una primera visita: sin control hasta que `toma()`. */
+  function sinControlTodavia(controller: object | null = null) {
+    let avisar: (() => void) | undefined;
+    const contenedor = {
+      controller,
+      addEventListener: (_tipo: string, escucha: () => void) => void (avisar = escucha),
+      removeEventListener: () => undefined,
+    };
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: contenedor });
+    return {
+      toma: () =>
+        act(async () => {
+          contenedor.controller = {};
+          avisar?.();
+        }),
+    };
+  }
+  afterEach(() => void Reflect.deleteProperty(navigator, 'serviceWorker'));
+
+  // @ac AC-04.4
+  it('cuando la toma, se pide una vez más para que quede la copia', async () => {
+    const worker = sinControlTodavia();
+    const { sim, cola } = await montarMenu({ primero: sinRed() });
+    await avanzar(8_000);
+    expect(sim.llamadas).toHaveLength(2);
+    await worker.toma();
+    expect(sim.llamadas).toHaveLength(3);
+    expect(vistas(cola.registrar, 'menu_view')).toHaveLength(1);
+  });
+
+  // @ac AC-04.4
+  it('si la toma con el reintento en camino, también', async () => {
+    const worker = sinControlTodavia();
+    const { sim } = await montarMenu({ primero: sinRed() });
+    const soltar = sim.retener();
+    await avanzar(8_000);
+    await worker.toma();
+    await act(async () => soltar());
+    await asentar();
+    expect(sim.llamadas).toHaveLength(3);
+  });
+
+  // @ac AC-04.4
+  it('si el reintento ya salió por el worker, no se repite', async () => {
+    sinControlTodavia({});
+    const { sim } = await montarMenu({ primero: sinRed() });
+    await avanzar(8_000);
+    await asentar();
+    expect(sim.llamadas).toHaveLength(2);
+  });
+});
+
 describe('AC-01.1: el detalle de un platillo, con la misma regla', () => {
   // @ac AC-01.1
   it('sin nada que enseñar, el aviso se queda quieto y el platillo llega solo', async () => {
@@ -486,6 +553,21 @@ describe('AC-01.1: el detalle de un platillo, con la misma regla', () => {
     await avanzar(300_000);
     expect(sim.llamadas).toHaveLength(2);
     expect(vistas(cola.registrar, 'dish_view')).toHaveLength(1);
+  });
+
+  // @ac AC-01.1
+  it.each([
+    ['sin nada que enseñar', false],
+    ['con lo del menú a la vista', true],
+  ])('tocar «Reintentar» %s con un reintento en camino deja una sola lectura viva', async (_nombre, enMemoria) => {
+    const { sim } = await montarPlatillo({ enMemoria, error: sinRed() });
+    sim.retener();
+    await avanzar(8_000);
+    expect(sim.llamadas).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await asentar();
+    expect(sim.llamadas).toHaveLength(3);
+    expect(sim.senales.map((senal) => senal.aborted)).toEqual([true, true, false]); // la primera ya había contestado; viva, sólo la última
   });
 
   // @ac AC-01.1
