@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, errorSimulado } from '../mocks/servicioEntradaSimulado';
 import { PLATILLO_A } from '../mocks/servicioOrdenSimulado';
+import { marcaDeMesa } from './entrada/espejo';
+import { CADUCIDAD_ORDEN_MS } from './orden/almacenOrden';
 import { avanzar, montarMesa } from './orden/utilesPrueba';
 
 const copias = () => Object.keys(window.localStorage).filter((k) => k.startsWith('carta:orden:v1'));
@@ -137,5 +139,61 @@ describe('el primero en llegar gana', () => {
     await avanzar(500);
     expect(screen.getByRole('heading', { name: 'La mesa se cerró' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Ya no estás en la mesa' })).toBeNull();
+  });
+});
+
+// La mesa se cerró con la app cerrada: nadie avisó al teléfono, que sigue con la copia (y sus notas libres).
+describe('lo que quedó de una mesa que se cerró con la app cerrada', () => {
+  const SESION = '00000000-0000-4000-8000-00000000aaaa';
+  const OTRA = '00000000-0000-4000-8000-00000000bbbb';
+  const copia = (sesion: string, haceMs = 0) =>
+    window.localStorage.setItem(
+      `carta:orden:v1:${sesion}`,
+      JSON.stringify({
+        guardado_en: Date.now() - haceMs,
+        orden: { id: sesion, estado: 'armando', subtotal: 1, items: [{ id: 'i', platillo_id: PLATILLO_A, nombre: 'x', cantidad: 1, notas: 'soy alérgica al cacahuate', precio_unitario: 1, subtotal: 1 }] },
+      }),
+    );
+  const recordar = (sesion: string, mesa: string) => window.localStorage.setItem(ESPEJO, JSON.stringify({ miembro: SESION, sesion, slug: 'la-ceiba', mesa }));
+  /** Se vuelve a escanear: el servidor dice que en esta mesa sólo se está mirando. */
+  const escanear = async () => {
+    await montarMesa(`/m/${CODIGO_SEMILLA}/menu`, { entrada: { modo: 'llave' }, esperarMesa: false });
+    await screen.findByRole('button', { name: /^Unirme/ });
+  };
+
+  // @ac AC-10.3
+  it('sólo mirando y con el recuerdo de esta mesa: se borra la copia de aquella sesión', async () => {
+    copia(SESION);
+    recordar(SESION, marcaDeMesa(CODIGO_SEMILLA));
+    await escanear();
+    await avanzar(100);
+    expect(copias()).toEqual([]);
+  });
+
+  // @ac AC-10.3
+  it('la de otra mesa no se toca hasta que venza', async () => {
+    copia(SESION);
+    recordar(SESION, marcaDeMesa('otra-mesa'));
+    await escanear();
+    await avanzar(100);
+    expect(copias()).toEqual([`carta:orden:v1:${SESION}`]);
+  });
+
+  // @ac AC-10.3
+  it('al abrir sin mesa se van las vencidas y las ilegibles de cualquier sesión', async () => {
+    copia(SESION, CADUCIDAD_ORDEN_MS + 1000);
+    copia(OTRA);
+    window.localStorage.setItem('carta:orden:v1:rota', '{no es json');
+    await escanear();
+    await avanzar(100);
+    expect(copias()).toEqual([`carta:orden:v1:${OTRA}`]);
+  });
+
+  // @ac AC-10.3
+  it('estando en la mesa, su copia no se borra', async () => {
+    const m = await conOrdenGuardada();
+    await avanzar(100);
+    expect(copias()).toHaveLength(1);
+    m.vista.unmount();
   });
 });

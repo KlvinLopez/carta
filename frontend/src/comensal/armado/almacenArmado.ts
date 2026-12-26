@@ -116,6 +116,8 @@ export function crearAlmacenArmado(
         const r = registro(s);
         if (r?.slug === slug) poner(s, { ...r, orden: null, notas: undefined });
       }, undefined),
+    // Leer ya descarta lo vencido o ilegible.
+    purgarVencidas: () => con((s) => void registro(s), undefined),
     // Otro restaurante: lo armado y el reloj de la visita anterior no valen.
     purgarOtras: (slug) =>
       con((s) => {

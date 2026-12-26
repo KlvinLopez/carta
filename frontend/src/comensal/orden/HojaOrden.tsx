@@ -14,10 +14,10 @@ import { fraseDeSobran } from "../../compartido/letras";
 import type { SesionEstado } from "../entrada/servicio";
 import { enMinutos } from "./espera";
 import { Reloj } from "./Reloj";
-import { MAX_NOTA, notaALaVista, sobranEnLaNota } from "./nota";
+import { MAX_NOTA, notaALaVista, sobranEnLaNota, notaParaEnviar } from "./nota";
 import estilos from "./Orden.module.css";
 import type { ControladorOrden } from "./useOrden";
-import { etiquetaDeComanda, pesos, textoDeAviso, textoDeFalloDeLlamada } from "./textos";
+import { etiquetaDeComanda, pesos, textoDeAviso, textoDeFalloDeLlamada, textoDeNotasPerdidas } from "./textos";
 
 /** Un estado que el teléfono no conoce (retirado, flotante, otro nuevo) no se pinta como comensal. */
 const ESTADOS_EN_LA_MESA: string[] = ["armando", "listo", "cuenta_cerrada", "pagada", "flotante"];
@@ -117,6 +117,15 @@ export function HojaOrden({
           <p ref={refAviso} className={estilos.aviso} role="alert" data-tipo={aviso.tipo}>
             {textoDeAviso(aviso)}
           </p>
+        )}
+
+        {controlador.notasPerdidas.length > 0 && (
+          <div className={estilos.aviso} role="alert">
+            <p>{textoDeNotasPerdidas(controlador.notasPerdidas)}</p>
+            <Boton variante="secundario" onClick={controlador.olvidarNotasPerdidas}>
+              Entendido
+            </Boton>
+          </div>
         )}
 
         {estado && <SesionGrupal estado={estado} onAbrirPlatillo={onAbrirPlatillo} />}
@@ -314,10 +323,12 @@ function FilaItem({
             className={estilos.campo}
             value={nota}
             placeholder="Sin cebolla, término medio…"
+            // De sólo lectura, no deshabilitado: el campo conserva el foco mientras viaja la confirmación.
+            readOnly={controlador.confirmando}
             onChange={(e) => controlador.escribirNota(item.id, e.target.value)}
             onBlur={() => {
               // Lo que no cabe no se manda: se queda escrito (AC-10.1).
-              if (sobran === 0 && nota.trim() !== (item.notas ?? "")) void controlador.cambiar(item.id, { notas: nota.trim() });
+              if (sobran === 0 && notaParaEnviar(nota) !== (item.notas ?? "")) void controlador.cambiar(item.id, { notas: nota });
             }}
             aria-invalid={sobran > 0 || undefined}
             aria-describedby={sobran > 0 ? `${idQuienLee} ${idSobran}` : idQuienLee}

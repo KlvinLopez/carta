@@ -139,7 +139,7 @@ describe('«No voy a pedir» en la ronda 1 (AC-11.5)', () => {
 // @ac AC-11.5
 describe('«No voy a pedir» sin el estado de la mesa', () => {
   const controlador = (extra = {}) =>
-    ({ orden: null, aviso: null, rondaYaEnviada: false, enCierre: false, segundosDeLlamada: 0, noVoyAPedir: vi.fn(), llamarMesero: vi.fn(), ...extra }) as unknown as ControladorOrden;
+    ({ orden: null, aviso: null, notasPerdidas: [], rondaYaEnviada: false, enCierre: false, segundosDeLlamada: 0, noVoyAPedir: vi.fn(), llamarMesero: vi.fn(), ...extra }) as unknown as ControladorOrden;
   const hoja = (estado: SesionEstado | null) =>
     render(<HojaOrden abierta onCerrar={() => undefined} controlador={controlador()} estado={estado} onPedir={() => undefined} />);
   const base = { id: 'S', yo: 'y', miembros: [], total_miembros: 1, listos: 0 };

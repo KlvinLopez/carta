@@ -22,6 +22,8 @@ export interface AlmacenOrden {
   borrar(sesionId: string): void;
   /** Quita lo guardado de cualquier otra sesión. */
   purgarOtras(sesionId: string): void;
+  /** Quita lo vencido o ilegible de cualquier sesión: al abrir la carta sin mesa nadie más lo haría. */
+  purgarVencidas(): void;
 }
 
 /**
@@ -54,6 +56,12 @@ export function crearAlmacenOrden(
       return null;
     }
   };
+  /** Quita del teléfono lo guardado que no vale y, además, lo que diga `sobra`. */
+  const purgar = (s: Storage, sobra: (clave: string) => boolean = () => false) => {
+    for (const k of Object.keys(s)) {
+      if (k.startsWith(PREFIJO) && (sobra(k) || leerValor(s.getItem(k)) === null)) s.removeItem(k);
+    }
+  };
   return {
     leer: (sesionId) =>
       con((s) => {
@@ -67,13 +75,8 @@ export function crearAlmacenOrden(
       con((s) => s.setItem(PREFIJO + sesionId, JSON.stringify({ guardado_en: ahora(), orden, notas: notas && Object.keys(notas).length > 0 ? notas : undefined })), undefined),
     borrar: (sesionId) => con((s) => s.removeItem(PREFIJO + sesionId), undefined),
     // Lo de otras sesiones y lo vencido o ilegible de cualquiera se va.
-    purgarOtras: (sesionId) =>
-      con((s) => {
-        for (const k of Object.keys(s)) {
-          if (!k.startsWith(PREFIJO)) continue;
-          if (k !== PREFIJO + sesionId || leerValor(s.getItem(k)) === null) s.removeItem(k);
-        }
-      }, undefined),
+    purgarOtras: (sesionId) => con((s) => purgar(s, (k) => k !== PREFIJO + sesionId), undefined),
+    purgarVencidas: () => con((s) => purgar(s), undefined),
   };
 }
 

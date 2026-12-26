@@ -2,7 +2,7 @@ import { ErrorApi } from '../../compartido/http';
 import type { ItemArmado } from '../entrada/servicio';
 import type { MenuPublico } from '../menu/servicioMenu';
 import type { AlmacenOrden } from '../orden/almacenOrden';
-import { notaALaVista, sobranEnLaNota, type NotasEscritas } from '../orden/nota';
+import { notaALaVista, sobranEnLaNota, type NotasEscritas, notaParaEnviar } from '../orden/nota';
 import type { ItemDeOrden, MiOrden, ServicioOrden } from '../orden/servicioOrden';
 
 /** El mismo tope por platillo que `esMiOrden` y el servidor (`MAX_CANTIDAD_ARMADA`). */
@@ -79,7 +79,7 @@ export function crearServicioArmado({ slug, menu, almacen }: { slug: string; men
  */
 export function ordenParaSubir(orden: MiOrden | null, escritas: NotasEscritas = {}): ItemArmado[] {
   return (orden?.items ?? []).flatMap((i) => {
-    const nota = notaALaVista(i, escritas).trim();
+    const nota = notaParaEnviar(notaALaVista(i, escritas));
     if (sobranEnLaNota(nota) > 0) return [];
     return [nota ? { platillo_id: i.platillo_id, cantidad: i.cantidad, notas: nota } : { platillo_id: i.platillo_id, cantidad: i.cantidad }];
   });
