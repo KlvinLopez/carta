@@ -324,7 +324,9 @@ La primera vez se prepara la computadora como en §10: el CLI de Railway, la lla
 UPDATE miembro_sesion SET alias = 'Ana' WHERE id = '<el número, sin comensal->';
 ```
 
-Contesta `UPDATE 1`. Con `UPDATE 0`, el número está mal copiado y no cambió nada. Un apodo lleva 24 letras como mucho; si tiene un apóstrofo, escríbelo dos veces (`O''Brien`). Búscala otra vez para ver que quedó. En tu hoja apunta sólo que se corrigió y el número, no el apodo. Si un día se restaura una copia de antes, hay que corregirlo otra vez.
+**El apodo escríbelo tú, no lo copies del correo:** sólo letras, números y espacios, 24 como mucho. Un apóstrofo se escribe dos veces (`O''Brien`). Si te piden otros signos, no los pongas: en esa línea podrían cambiar otra cosa.
+
+Contesta `UPDATE 1`. Con `UPDATE 0`, el número está mal copiado y no cambió nada. Búscala otra vez para ver que quedó. En tu hoja apunta sólo que se corrigió y el número, no el apodo. Si un día se restaura una copia de antes, hay que corregirlo otra vez.
 
 ### Si es del personal de un restaurante
 

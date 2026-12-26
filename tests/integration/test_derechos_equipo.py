@@ -245,16 +245,19 @@ async def test_el_nombre_de_quien_ya_no_trabaja_no_protege_a_un_aparato(sala: Sa
     assert donde_dice(await sala.foto(), "MARISOL") == set()
 
 
-async def test_un_aparato_del_dueno_que_se_llama_igual_se_queda(sala: Sala) -> None:
-    await sala.hacer(
-        "UPDATE usuario SET nombre_display = 'Marisol Ruiz' WHERE id = :u", u=sala.local.dueno_id
-    )
+@pytest.mark.parametrize("sigue", [True, False], ids=["sigue", "ya no administra"])
+async def test_un_aparato_de_alguien_del_panel_que_se_llama_igual_se_queda_si_sigue(
+    sala: Sala, sigue: bool
+) -> None:
+    otra = await _tambien_lo_administra(sala, "gerente", sigue)
+    await sala.hacer("UPDATE usuario SET nombre_display = 'Marisol Ruiz' WHERE id = :u", u=otra)
     await sala.baja()
     hecho = await _quitar(sala, Clase.personal, sala.local.persona_id)
-    assert dict(hecho.cuentas) == {"nombre": 1, "aparatos con su nombre": 0}
+    assert dict(hecho.cuentas) == {"nombre": 1, "aparatos con su nombre": 0 if sigue else 1}
 
 
-@pytest.mark.parametrize("palabra", ["de", "del", "los", "las", "la", "San"])
+# «el» y «y» no las tiene nadie más de la sala: José de la Peña ya cuida «de» y «la».
+@pytest.mark.parametrize("palabra", ["de", "del", "los", "las", "la", "San", "el", "y"])
 async def test_una_palabra_que_no_es_de_nadie_no_cuenta_como_su_nombre(
     sala: Sala, palabra: str
 ) -> None:

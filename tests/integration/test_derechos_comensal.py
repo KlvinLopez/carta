@@ -393,23 +393,34 @@ async def test_pasada_la_medianoche_sugiere_el_dia_siguiente(
 
 
 @pytest.mark.ac("AC-48.1")
-async def test_las_dos_horas_de_margen_cruzan_la_medianoche(noche: Noche) -> None:
-    """Quien se fue a las 23:50 estuvo a dos horas o menos de las 0:30 del día siguiente."""
+@pytest.mark.parametrize(
+    ("dia", "hora", "salen"),
+    [
+        (4, time(0, 30), {"se fue a las 23:50", "llegó a las 0:10"}),
+        (3, time(23, 0), {"se fue a las 23:50", "llegó a las 0:10"}),
+        (3, time(21, 30), {"se fue a las 23:50"}),
+        (4, time(3, 0), set()),
+    ],
+)
+async def test_las_dos_horas_de_margen_cruzan_la_medianoche(
+    noche: Noche, dia: int, hora: time, salen: set[str]
+) -> None:
+    """Hacia los dos lados: la noche de alguien no termina a las 24:00."""
+    quien = {}
     async with noche.fabrica() as s:
-        mesa = await abrir_mesa(s, noche.local, _a_las(23))
-        await sentar(s, noche.local, mesa, "Lía", llego=_a_las(23))
-        await pagar_y_liberar(s, mesa, fin=_a_las(23, 50))
+        for llego, se_fue, que in (
+            (_a_las(23), _a_las(23, 50), "se fue a las 23:50"),
+            (_a_las(0, 10, dia=4), _a_las(0, 20, dia=4), "llegó a las 0:10"),
+        ):
+            mesa = await abrir_mesa(s, noche.local, llego)
+            v = await sentar(s, noche.local, mesa, "Lía", llego=llego)
+            await pagar_y_liberar(s, mesa, fin=se_fue)
+            quien[v.miembro_id] = que
         await s.commit()
-    donde = {"slug": noche.local.slug, "mesa": 7, "apodo": "Lía"}
-    async with noche.fabrica() as s:
         hallado = await derechos.buscar_comensal(
-            s, dia=_a_las(1, dia=4).date(), hora=time(0, 30), **donde
+            s, slug=noche.local.slug, mesa=7, apodo="Lía", dia=_a_las(1, dia=dia).date(), hora=hora
         )
-        assert len(hallado.fichas) == 1
-        hallado = await derechos.buscar_comensal(
-            s, dia=_a_las(1, dia=4).date(), hora=time(2, 30), **donde
-        )
-        assert len(hallado.fichas) == 0
+    assert {quien[f.numero.id] for f in hallado.fichas} == salen
 
 
 @pytest.mark.ac("AC-48.1")
@@ -716,6 +727,19 @@ async def test_el_comando_dice_por_que_no_y_da_la_linea_para_insistir(
     r = await comando(tmp_path, url_bd, *insistir.split())
     assert (r.returncode, r.stderr) == (0, "")
     assert await noche.notas(v) == [None]
+
+
+@pytest.mark.ac("AC-48.3")
+async def test_a_quien_no_debe_nada_solo_lo_detiene_la_mesa(noche: Noche) -> None:
+    async with noche.fabrica() as s:
+        mesa = await abrir_mesa(s, noche.local, hace(0))
+        eva, leo = [await sentar(s, noche.local, mesa, *quien) for quien in (("Eva", ()), ("Leo",))]
+        await s.commit()
+        fichas = [await derechos.ver(s, Numero(Clase.comensal, v.miembro_id)) for v in (eva, leo)]
+    assert [f.impedimentos for f in fichas] == [
+        ("la mesa sigue abierta",),
+        ("la mesa sigue abierta", "su cuenta no está pagada"),
+    ]
 
 
 @pytest.mark.ac("AC-48.3")

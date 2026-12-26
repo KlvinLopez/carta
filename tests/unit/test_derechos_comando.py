@@ -258,6 +258,7 @@ RELLENOS = {
     "espacios": " " * 60,
     "Braille en blanco": "\u2800" * 60,
     "Hangul en blanco": "\u3164" * 60,
+    "otros que no se ven": "\u115f\u1160\uffa0\U0001d159" * 20,
     "una palabra sin fin": "a" * 71,
     "emojis, que ocupan dos": "🌮" * 40,
     "renglones": "\n" * 3,
@@ -313,6 +314,8 @@ def test_lo_que_escribio_otro_no_parece_una_orden(donde: str, relleno: str) -> N
     assert max(map(_columnas, en_pantalla)) <= 80
     assert not [x for x in en_pantalla if x.startswith("quitar")]
     assert not [c for x in en_pantalla for c in x if not c.isprintable()]
+    # Nada que no se ve la separa de lo que va antes: la terminal la enseñaría sola en su renglón.
+    assert not re.search("[\u2800\u115f\u1160\u3164\uffa0\U0001d159]", "".join(en_pantalla))
     # Partido, pero entero: es lo que se le manda a quien pidió ver sus datos.
     junto = re.sub(r"\s", "", "".join(en_pantalla))
     assert re.sub(r"\s", "", ORDEN) in junto
