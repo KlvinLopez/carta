@@ -170,7 +170,9 @@ export function EditorPlatillo({
       await alGuardar(datos);
       alCerrar();
     } catch (error) {
-      if (!dijoQueNo(error)) Object.keys(datos).forEach((campo) => enDuda.current.add(campo));
+      // «Espera un momento…» lo dice `useMenu` sin mandar nada: ahí no hay qué dudar.
+      const salio = !(error instanceof ErrorApi && error.codigo === 'OCUPADO');
+      if (salio && !dijoQueNo(error)) Object.keys(datos).forEach((campo) => enDuda.current.add(campo));
       setErrores(erroresDeApi(error));
     } finally {
       setGuardando(false);

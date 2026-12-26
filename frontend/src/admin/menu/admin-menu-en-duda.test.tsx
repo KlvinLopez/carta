@@ -236,6 +236,31 @@ describe('lo que quedó en duda se vuelve a mandar (T-4.122)', () => {
   });
 
   // @ac AC-16.1
+  it('lo que ni salió, porque el platillo tenía otro cambio en camino, no queda en duda', async () => {
+    const m = await cargada();
+    const antes = lecturas(m);
+    const deVerdad = m.sim.servicio.cambiarPlatillo.bind(m.sim.servicio);
+    let soltar = () => {};
+    const respuesta = new Promise<void>((sigue) => (soltar = sigue));
+    m.sim.servicio.cambiarPlatillo = async (id, cambios) => {
+      await respuesta;
+      return deVerdad(id, cambios);
+    };
+    await m.u.click(screen.getByRole('switch', { name: 'Disponible: Mole negro' }));
+    const h = await abrir(m);
+    await escribir(m, h, 'Precio', '58');
+    await guardarYFallar(m, h, 'se está guardando otro cambio');
+
+    soltar();
+    await waitFor(() => expect(cambiosMandados(m)).toHaveLength(1)); // el interruptor, y nada más
+    await escribir(m, h, 'Precio', '85');
+    await guardar(m, h);
+    await cerrada();
+    expect(cambiosMandados(m)).toHaveLength(1);
+    expect(lecturas(m)).toBe(antes);
+  });
+
+  // @ac AC-16.1
   it('sin ninguna duda, guardar sin cambios sigue sin mandar nada ni volver a leer', async () => {
     const m = await cargada();
     const antes = lecturas(m);
