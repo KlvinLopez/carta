@@ -141,7 +141,7 @@ export class Iphone {
         await this.toqueSeguro(que, r.x + r.width / 2, y);
         return deslices;
       }
-      if (deslices === 8 || (deslices >= 2 && antes !== null && Math.abs(antes - y) < 2)) throw new Error(`No se pudo traer a la vista: ${opciones?.que ?? predicado(que)} (y=${Math.round(y)}, visible de ${techo} a ${Math.round(piso)}).`);
+      if (deslices === 14 || (deslices >= 2 && antes !== null && Math.abs(antes - y) < 2)) throw new Error(`No se pudo traer a la vista: ${opciones?.que ?? predicado(que)} (y=${Math.round(y)}, visible de ${techo} a ${Math.round(piso)}).`);
       antes = y;
       const paso = Math.min(Math.abs(y - (techo + piso) / 2), (piso - techo) * 0.6);
       const [desde, hasta] = y >= piso - 4 ? [piso - 30, piso - 30 - paso] : [techo + 30, techo + 30 + paso];
@@ -268,6 +268,11 @@ export class Iphone {
     await ver('agregar');
     await this.tocarEnHoja(boton, async () => !(await this.hay(boton)), { que: '«Agregar»' });
     await esperar(2000);
+  }
+  /** Vuelve a Safari, donde estaba: desde iOS 26, al tocar «Agregar» el iPhone se va solo a la pantalla de inicio. */
+  async volverASafari() {
+    await this.sesion.movil('activateApp', { bundleId: 'com.apple.mobilesafari' });
+    await esperar(1500);
   }
   /** Va a la pantalla de inicio y toca ese ícono. */
   async abrirIcono(nombre, ver = async () => undefined) {

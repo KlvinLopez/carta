@@ -26,14 +26,28 @@ const ver = async (nombre) => {
   if (EN_IPHONE) writeFileSync(join(SALIDA, `arbol-${String((n += 1)).padStart(2, '0')}-${nombre}.xml`), comun.limpio(await telefono.fuente().catch((e) => e.message)));
 };
 const NOMBRES = { boton: 'Entrar como Marisol' };
-const pide = () => telefono.mirar(() => /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/.exec(document.querySelector('[aria-label^="Código QR de "]')?.getAttribute('aria-label') ?? '')?.[0] ?? null).catch(() => null);
+const CODIGO = 'Código QR de ';
+/** El código que se ve. Desde el ícono la app es otra ventana de iOS: ahí se lee lo que la pantalla le dice a VoiceOver. */
+const pide = async () => {
+  const enLaPagina = await telefono.mirar(() => document.querySelector('[aria-label^="Código QR de "]')?.getAttribute('aria-label') ?? '').catch(() => '');
+  const texto = enLaPagina || (EN_IPHONE ? await telefono.fuente().catch(() => '') : '');
+  return /Código QR de ([2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4})/.exec(texto)?.[1] ?? null;
+};
+/** Un cronómetro para «la pantalla dice X»: dentro de la página si se puede; si no, preguntándole a la pantalla. */
+async function cronometro() {
+  const vigia = await new Vigia(telefono).mirar().catch(() => null);
+  return async (texto, seVe, desde) => {
+    if (vigia) return vigia.tardo(texto, desde, { plazo: 20_000 });
+    return (await esperarA(seVe, { plazo: 30_000 })) ? Date.now() - desde : null;
+  };
+}
 async function aprobar(nombre) {
   let codigo = null;
   await esperarA(async () => Boolean((codigo = await pide())), { plazo: 60_000 });
   if (!codigo) throw new Error('No enseña ningún código.');
-  const vigia = await new Vigia(telefono).mirar();
+  const tardo = await cronometro();
   const aparato = await servidor.aprobarAparato(secreto(codigo, 'codigo-de-aparato'), nombre);
-  return { aparato, tardo: await vigia.tardo('Entrar como Marisol', Date.now(), { plazo: 20_000 }) };
+  return { aparato, tardo: await tardo('Entrar como Marisol', () => telefono.hay(NOMBRES), Date.now()) };
 }
 async function entrarConPin() {
   await telefono.tocar(NOMBRES);
@@ -50,7 +64,10 @@ try {
     await telefono.cerrarConsejo?.();
   });
   comprobar('sin autorizar se ve un código con su QR y ningún nombre', !(await telefono.hay(NOMBRES)));
-  if (EN_IPHONE) await paso('Compartir → Agregar a Inicio → Agregar', () => telefono.ponerEnInicio(ver));
+  if (EN_IPHONE) {
+    await paso('Compartir → Agregar a Inicio → Agregar', () => telefono.ponerEnInicio(ver));
+    await telefono.volverASafari();
+  }
 
   const enSafari = await paso('aprobarlo pasa solo a los nombres', () => aprobar('iPhone de prueba'));
   comprobar('en 10 segundos o menos', enSafari.tardo !== null && enSafari.tardo <= 10_000, `${enSafari.tardo} ms`);
@@ -67,7 +84,7 @@ try {
   await paso('entrar con el PIN', entrarConPin);
   await foto('dentro');
 
-  const vigia = await new Vigia(telefono).mirar();
+  const tardo = await cronometro();
   const activos = servidor.sql(`select string_agg(id::text, ' ') from aparato_personal where activo`).split(' ');
   const rid = servidor.sql(`select id from restaurante where slug = '${comun.SLUG}'`);
   const en = Date.now();
@@ -75,7 +92,7 @@ try {
     const { estado } = await duena('POST', `/restaurantes/${rid}/aparatos/${id}/baja`);
     if (estado !== 204) throw new Error(`La baja del aparato respondió HTTP ${estado}`);
   }
-  const fuera = await vigia.tardo('Código QR de ', en, { plazo: 20_000 });
+  const fuera = await tardo(CODIGO, async () => Boolean(await pide()), en);
   comprobar('dado de baja con la sesión abierta, vuelve solo a la pantalla del código', fuera !== null, `${fuera} ms`);
   await foto('dado-de-baja');
 

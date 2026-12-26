@@ -85,7 +85,7 @@ jobs:
     needs: [elegir, construir]
     if: ${{ needs.elegir.outputs.ios != '[]' }}
     name: iPhone · ${{ matrix.que }}
-    runs-on: macos-26
+    runs-on: ${{ matrix.maquina || 'macos-26' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -142,6 +142,8 @@ jobs:
       - name: Preparar todo a la vez
         env:
           GUION: ${{ matrix.guion }}
+          MODELO: ${{ matrix.modelo }}
+          VERSION_DE_IOS: ${{ matrix.ios }}
         run: bash pruebas/telefonos/preparar-mac.sh
 
       - name: El guion

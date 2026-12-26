@@ -35,10 +35,10 @@ appium() {
 telefono() {
   xcrun simctl list runtimes
   local udid
-  udid=$("$raiz/pruebas/telefonos/preparar-ios.sh" "Carta comensal")
+  udid=$("$raiz/pruebas/telefonos/preparar-ios.sh" "Carta comensal" "${MODELO:-}" "${VERSION_DE_IOS:-}")
   echo "UDID=$udid" >> "$GITHUB_ENV"
   if [ "${DOS_TELEFONOS:-}" = 1 ]; then
-    udid=$("$raiz/pruebas/telefonos/preparar-ios.sh" "Carta mesero")
+    udid=$("$raiz/pruebas/telefonos/preparar-ios.sh" "Carta mesero" "${MODELO:-}" "${VERSION_DE_IOS:-}")
     echo "UDID2=$udid" >> "$GITHUB_ENV"
   fi
 }

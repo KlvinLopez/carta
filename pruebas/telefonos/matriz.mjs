@@ -4,6 +4,7 @@
  * con una línea `Teléfonos: ios-nota, android-camara` en el mensaje del commit, sólo ésos.
  *
  * `ventana`: el simulador con su ventana abierta y una tarjeta de sonido virtual, para oírlo. `dos`: dos iPhones a la vez.
+ * `maquina`, `ios` y `modelo`: otra máquina de GitHub, otro iOS u otro iPhone que los de siempre.
  * `roto`: el control, el mismo guion con Carta rota a propósito, que pasa sólo si el guion sale en rojo.
  */
 import { appendFileSync } from 'node:fs';
@@ -13,6 +14,8 @@ const LA_NOTA_ARREGLADA = 'agente/T-4.97-nota-para-la-cocina';
 export const TRABAJOS = {
   'ios-nota': { que: 'la nota', guion: 'nota' },
   'ios-nota-arreglada': { que: 'la nota, con el arreglo de T-4.97', guion: 'nota', rama: LA_NOTA_ARREGLADA },
+  'ios-nota-18': { que: 'la nota, en iOS 18', guion: 'nota', maquina: 'macos-15', ios: '18', modelo: 'iPhone 16' },
+  'ios-nota-intel': { que: 'la nota, en la Mac Intel', guion: 'nota', maquina: 'macos-26-intel' },
   'ios-mesero': { que: 'el teléfono del mesero', guion: 'mesero', ventana: '1' },
   'ios-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', ventana: '1', roto: '1', pasos: 'comandas' },
   'ios-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', ventana: '1', pasos: 'quieta' },

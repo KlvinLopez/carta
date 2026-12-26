@@ -7,6 +7,10 @@ Prueba Carta en Safari de verdad (dentro del simulador de iOS) y en Chrome de ve
 - **Con un push** a la rama del flujo `.github/workflows/telefonos.yml`. Corre todo. Para correr sólo algo, una línea en el mensaje del commit: `Teléfonos: ios-nota, android-camara`. Los nombres están en `matriz.mjs`.
 - **A mano**, cuando el flujo esté en `master`: Actions → Teléfonos simulados → Run workflow, y en «solo», los mismos nombres.
 
+- **En ensayo**, sin teléfono: `ENSAYO=1 CARTA_SALIDA=<carpeta> node pruebas/telefonos/mesa.mjs`, con el Chromium de siempre. Sirve para que el guion no tenga errores tontos antes de gastar una máquina. **No prueba nada de un teléfono.** `CARTA_DIST` usa un build que ya tengas.
+
+GitHub da cinco Macs a la vez: el sexto iPhone espera.
+
 Cada trabajo deja sus capturas y registros 14 días. **Los ve cualquiera:** todo sale de la semilla, y las llaves nacen y mueren dentro de la corrida.
 
 ## Las piezas
@@ -24,11 +28,18 @@ Cada trabajo deja sus capturas y registros 14 días. **Los ve cualquiera:** todo
 | `oido.mjs` | Cuándo sonó el teléfono, en una bocina virtual |
 | `qr.mjs` | El QR que se le pone enfrente a la cámara |
 | `roto.mjs` | Carta rota a propósito, para los controles |
-| `nota.mjs`, `mesero.mjs`, `mesa.mjs`, `panel.mjs`, `iphone-avisos.mjs`, `android-avisos.mjs`, `android-camara.mjs` | Los guiones |
+| `ensayo.mjs` | El Chromium que hace de teléfono en un ensayo |
+| `nota.mjs`, `mesero.mjs`, `mesa.mjs`, `cambio.mjs`, `panel.mjs` | Los guiones que corren en los dos teléfonos |
+| `iphone-personal.mjs`, `iphone-avisos.mjs`, `android-avisos.mjs`, `android-camara.mjs` | Los que son de uno solo |
+| `juntar.mjs` | Junta lo que midieron las corridas en las tablas del informe |
+
+`PASOS` corre sólo una parte de `mesero.mjs` y de `android-avisos.mjs`; `VUELTAS`, cuántas veces repite cada comprobación.
 
 ## Reglas para un guion nuevo
 
 - **Se toca el vidrio.** Los toques son gestos del sistema en un punto de la pantalla y el texto sale de las teclas. La página sólo se lee: un `click()` desde JavaScript no mueve el foco ni abre el teclado, que es justo lo que se quiere saber.
 - **Cada comprobación lleva su control**: el mismo guion con Carta rota tiene que salir en rojo (`roto: '1'` en `matriz.mjs`).
 - **Los tiempos los anota la página** (`vigia.mjs`). Preguntar desde fuera mide lo que tarda la pregunta.
+- **Un rojo puede ser de la máquina.** El Mac de GitHub tiene tres núcleos y el simulador lo llena: `maquina.log` dice cada 12 s quién se lo come. Un control que tarda más de 25 s en responder lo dice en el registro. Antes de culpar a Carta, mira la captura y ese archivo.
+- **Lo que se comprueba es lo que se ve o lo que quedó en la base**, nunca que el toque «haya salido».
 - **Nada de staging.** Sin secretos en el flujo y sin direcciones de verdad.

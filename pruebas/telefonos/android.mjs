@@ -209,7 +209,7 @@ export class Android {
         await this.tocarEn(inicio.x + r.x * r.escala, inicio.y + r.y * r.escala);
         return deslices;
       }
-      if (deslices === 8 || (deslices >= 2 && alDeslizar !== null && Math.abs(alDeslizar - r.y) < 2)) throw new Error(`No se pudo traer a la vista: ${JSON.stringify(que)}`);
+      if (deslices === 20 || (deslices >= 2 && alDeslizar !== null && Math.abs(alDeslizar - r.y) < 2)) throw new Error(`No se pudo traer a la vista: ${JSON.stringify(que)}`);
       alDeslizar = r.y;
       const paso = Math.min(Math.abs(r.y - r.alto / 2), r.alto * 0.6);
       const [desde, hasta] = r.y > r.alto / 2 ? [r.alto * 0.85, r.alto * 0.85 - paso] : [r.alto * 0.15, r.alto * 0.15 + paso];
