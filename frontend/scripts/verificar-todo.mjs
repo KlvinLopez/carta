@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Los once `verificar-*`, cinco a la vez: los trabajos «Guiones de Chromium» y «Guiones de WebKit» de la CI, y vale igual en
+ * Los once `verificar-*`, cinco a la vez y la letra sola al final: los trabajos «Guiones de Chromium» y «Guiones de WebKit» de la CI, y vale igual en
  * local.
  *
  *   node frontend/scripts/verificar-todo.mjs               # con lo que pide `comun.mjs` (playwright, psql, base local, build)
@@ -38,6 +38,8 @@ const PLAZO_MS = 10 * 60_000;
 // Cada guion levanta de una a cinco API sobre el mismo PostgreSQL, que admite 100 conexiones, y todos a la vez casi las
 // gastan. Así la corrida dura lo mismo: lo que el más lento. Cuántas usa: `select count(*) from pg_stat_activity`.
 const A_LA_VEZ = 5;
+/** Corren solos, cuando ya terminaron los demás: miden cientos de pantallas seguidas y dejaban sin máquina a los otros. */
+const SOLOS = ['verificar-letra'];
 
 const CON_FORMA_DE_CREDENCIAL = [
   ['una llave en una dirección', /llave#[A-Za-z0-9_-]{8,}/],
@@ -109,13 +111,15 @@ async function main() {
   }
   const resultados = [];
   let siguiente = 0;
+  const acompanados = GUIONES.filter((nombre) => !SOLOS.includes(nombre));
+  const correrEl = async (nombre) => {
+    resultados[GUIONES.indexOf(nombre)] = await correr(nombre, join(carpeta, `${nombre}.log`));
+  };
   const turno = async () => {
-    while (siguiente < GUIONES.length) {
-      const i = siguiente++;
-      resultados[i] = await correr(GUIONES[i], join(carpeta, `${GUIONES[i]}.log`));
-    }
+    while (siguiente < acompanados.length) await correrEl(acompanados[siguiente++]);
   };
   await Promise.all(Array.from({ length: A_LA_VEZ }, turno));
+  for (const nombre of GUIONES.filter((n) => SOLOS.includes(n))) await correrEl(nombre);
   for (const r of resultados) console.log(`${r.nombre}: salida ${r.codigo}, ${r.segundos} s`);
 
   let codigos;
