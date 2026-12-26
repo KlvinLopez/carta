@@ -2634,6 +2634,24 @@ Que un toque en «Confirmar» no le quite el foco al campo en un iPhone es un **
 **Verificar:** `npm --prefix frontend test`; `npx tsc -b`; `npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; `node frontend/scripts/verificar-pwa.mjs` (paso t; en WebKit, en la CI); el iPhone simulado de T-4.100.
 **Marcha atrás:** la versión anterior; no toca la base ni el contrato.
 
+### T-4.106 — La primera pantalla de quien escanea vuelve a intentarlo sola
+**Depende de:** T-4.105 (su gancho `comensal/menu/useReintentoSolo.ts`) y T-4.36 · **Carril:** E, y sólo: `frontend/src/comensal/entrada/`, el reintento de la copia en `frontend/src/comensal/SesionMesa.tsx`, `menu/useReintentoSolo.ts` si le falta algo, `frontend/src/comensal/menu-sin-conexion.test.tsx` y un paso de un `verificar-*` · **Modelo:** Sonnet `high` · **Cuándo:** antes del piloto; no detiene la v0.3.0
+**Criterios:** AC-01.1, AC-42.1.
+
+**Problema** (lo vio T-4.105). Escaneas el QR, falla la señal un momento y sale «Sin conexión… lo intentamos de nuevo en cuanto vuelva». No se intenta: `entrada/useEntrada.ts` sólo oye `online`, y un corte breve, un plazo vencido (15 s) o volver a la pestaña no lo disparan. Con un 5xx o un 429 tampoco se repite nada. Sólo se repite si el teléfono tiene la copia del menú, porque de eso se ocupa otro reintento, en `SesionMesa.tsx` (T-4.36). Quien escanea por primera vez no tiene copia.
+
+**Entregable**
+1. Con un fallo pasajero de la entrada (`esPasajero`) y sin que la persona toque nada, se vuelve a **ver** la mesa y, si ya era comensal, a reanudarla: a los 8 s y hasta 60 s con azar, sin adelantarse al `Retry-After`; `online` y volver a la pestaña lo adelantan si lo que falló fue la red. Vale también para `/m/mesa` (el pase) y para la reentrada tras un 401 que acaba en un fallo pasajero.
+2. **Nunca sale solo un `entrar` con llave, cifras o `cambiarme`**, ni nada que siente a alguien que no lo estaba: lo que repite es `ver` y, sólo si contesta `soy_comensal`, reanudar.
+3. En silencio: mientras no haya respuesta distinta no hay esqueleto, ni foco movido, ni otro anuncio del `role="alert"`; el botón conserva su cuenta atrás. «Reintentar» sigue enseñando la carga y, si hay un intento en camino, no lanza otro.
+4. **Un solo reintento de la entrada.** Hoy la copia lleva el suyo en `SesionMesa.tsx`; con éste serían dos. Se queda uno y con él un solo juego de esperas (la prueba que ataba los dos sobra). Lo que la copia hace hoy no cambia: `menu-sin-conexion.test.tsx` sigue en verde, y si una prueba tiene que cambiar se dice cuál y por qué.
+5. Una respuesta definitiva (mesa que no existe, cerrada, otra mesa) quita el aviso, enseña su pantalla y se deja de preguntar. Oculta, sin red o desmontada, no sale nada.
+
+**Pruebas primero,** en rojo con el código de hoy, con reloj simulado y contando peticiones: cada clase de fallo pasajero y cada definitivo; la respuesta tardía de un intento de antes no pisa lo que la persona hizo después (tocó «Reintentar», cambió de mesa, se unió); StrictMode y dos montajes no duplican el intento; con copia y sin copia sale el mismo número de peticiones. En Chromium y WebKit, un paso que corte la red **sin** que haya evento `online` y compruebe que lo hubo y que la mesa aparece sin tocar.
+**Verificar:** `npm --prefix frontend test`; `npx tsc -b`; `npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; `node frontend/scripts/verificar-pwa.mjs`; el `verificar-*` del paso nuevo en los dos motores.
+**Límites:** ningún `.module.css`, `HojaInferior.*`, `comensal/llave/`, `useControladorMenu.ts` ni `usePlatillo.ts`. Los textos de las pantallas no cambian.
+**Marcha atrás:** la versión anterior; no toca la base ni el contrato.
+
 ### T-4.107 — Con una hoja abierta, el menú de atrás no se mueve
 **Depende de:** T-4.104 · **Carril:** C (`frontend/src/compartido/componentes/HojaInferior.*`) y, sólo para el aviso de la nota larga, `comensal/orden/` · **Modelo:** Sonnet `high` · **Cuándo:** **antes de la v0.3.0**: la detiene
 **Criterios:** AC-10.6, AC-42.6.
