@@ -55,7 +55,7 @@ Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con
 | `resultados.mjs` | Lee lo que comprobó un guion y dice si un control cayó por lo que se rompió |
 | `juntar.mjs` | Junta lo que midieron las corridas en las tablas del informe |
 
-`PASOS` corre sólo una parte de `mesero.mjs`, `nota.mjs` y `android-avisos.mjs`; `VUELTAS`, cuántas veces repite cada comprobación.
+`PASOS` corre sólo una parte de `mesero.mjs`, `nota.mjs`, `hoja.mjs` y `android-avisos.mjs`; `VUELTAS`, cuántas veces repite cada comprobación.
 
 **Para probar el código de otra rama con estos guiones,** un trabajo con `rama` en `matriz.mjs` (una rama o un SHA) y `aparte: '1'`. Así se comprueba un arreglo en el teléfono antes de fusionarlo, y el código de justo antes sirve de control:
 
@@ -72,7 +72,7 @@ Las tablas del informe se rehacen con `node pruebas/telefonos/juntar.mjs <carpet
 
 - **Se toca el vidrio.** Los toques son gestos del sistema en un punto de la pantalla y el texto sale de las teclas. La página sólo se lee: un `click()` desde JavaScript no mueve el foco ni abre el teclado, que es justo lo que se quiere saber.
 - **Cada comprobación lleva su control**: el mismo guion con Carta rota (`roto: '1'` en `matriz.mjs`), y `cae` dice qué comprobación tiene que salir en rojo. Un rojo cualquiera no cuenta: el guion pudo caer antes de llegar a lo roto.
-- **La red lenta se hace a propósito**: `frente.retener` deja en camino las peticiones que se le digan hasta soltarlas. La página se rinde a los 15 s, y teclear en el simulador tarda un segundo por letra: `deCorrido` aprende dónde está cada tecla y las toca en un solo gesto.
+- **La red lenta se hace a propósito**: `frente.retener` deja en camino las peticiones que se le digan hasta soltarlas. La página se rinde a los 15 s, y teclear en el simulador tarda un segundo por letra: `deCorrido` aprende antes dónde está cada tecla y tarda la mitad. Un toque por pedido: con varias teclas en un solo gesto, el iPhone repetía unas y se comía otras.
 - **Los tiempos los anota la página** (`vigia.mjs`). Preguntar desde fuera mide lo que tarda la pregunta.
 - **Un toque puede perderse** en una máquina lenta. Si lo que se quiere saber es otra cosa, `tocarHasta` lo repite y cuenta los que no contaron; si se quiere saber del toque, se toca una vez.
 - **iOS 26 va en la máquina de macOS 15** (`IOS_26` en `matriz.mjs`): en la de macOS 26 el mismo iPhone tarda casi el doble.
