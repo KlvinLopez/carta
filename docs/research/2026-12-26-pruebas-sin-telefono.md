@@ -443,9 +443,9 @@ En la vuelta de la v0.3.0 hubo toques en el iPhone que no hicieron nada y sin ni
 
 - **En el botón de la barra del menú volvió a pasar en las dos versiones.** El dedo llegó al botón y el navegador canceló el toque (`pointercancel` y `touchcancel`) antes de convertirlo en `click`. El botón no se movió, la página no se deslizó, no había peticiones en camino, y el segundo toque abrió la hoja.
 - En «Pedir otra vez» no se perdió ninguno.
-- En una página que no es de Carta tampoco, pero esa página no se desliza ni tiene carrusel: no sirve para descartar que sea de Carta.
+- En una página que no es de Carta tampoco, pero esa página no se desliza ni tiene carrusel, y los toques que se le dieron son pocos para la tasa vista: no sirve para descartar que sea de Carta.
 
-Por qué lo cancela el navegador está **sin probar**. Las cuentas, en las filas «en la barra del menú» y «Pedir otra vez» de la tabla «Lo que comprobó».
+Por qué lo cancela el navegador está **en estudio**. Las cuentas, en las filas «en la barra del menú» y «Pedir otra vez» de la tabla «Lo que comprobó».
 
 ### «Mi orden» se queda deslizada tras confirmar con el teclado abierto
 
