@@ -54,6 +54,17 @@ function deslizadaDe(datos) {
   return { abierto: de(true), cerrado: de(false) };
 }
 
+/** Del experimento del toque cancelado: por página, cuántos toques cayeron en el botón y cuántos canceló el navegador. */
+function canceladosDe(datos) {
+  if (!datos?.vueltas?.[0]?.cual) return undefined;
+  return Object.fromEntries(
+    [...'ABCD'].map((cual) => {
+      const suyos = datos.vueltas.filter((v) => v.cual === cual && ['bien', 'cancelado', 'sin click'].includes(v.como));
+      return [cual, { toques: suyos.length, cancelados: suyos.filter((v) => v.como === 'cancelado').length }];
+    }),
+  );
+}
+
 const trabajos = (existsSync(DATOS) ? JSON.parse(readFileSync(DATOS, 'utf8')) : []).filter((t) => !corridas.some((c) => t.enlace.includes(`/runs/${c}/`)));
 for (const corrida of corridas) {
   const { head_sha: sha } = gh(`${REPO}/actions/runs/${corrida}`);
@@ -75,6 +86,7 @@ for (const corrida of corridas) {
       comprobaciones: comprobaciones(datos),
       campanas: campanasDe(join(carpeta, sha.slice(0, 8), id), datos),
       deslizada: deslizadaDe(datos),
+      cancela: canceladosDe(datos),
     });
   }
 }
@@ -126,6 +138,11 @@ const retrasos = conCampanas.flatMap((t) => t.campanas.filter((c) => c.pedida !=
 const enFuera = ({ rondas, fuera }) => (fuera.length ? `${fuera.length} de ${rondas} (desde la ${fuera[0]}.ª)` : `ninguna de ${rondas}`);
 const tablas = {
   cifras,
+  cancela: [
+    '| Toques cancelados | A · el menú de Carta | B · ajena, un solo botón | C · ajena, larga, con barra fija y carrusel | D · el menú sin carrusel |',
+    '|---|---|---|---|---|',
+    ...trabajos.filter((t) => t.cancela).map((t) => `| [${celda(t.que)}](${t.enlace}) | ${[...'ABCD'].map((c) => `${t.cancela[c].cancelados} de ${t.cancela[c].toques}`).join(' | ')} |`),
+  ],
   deslizada: [
     '| Corrida | Confirmando con el teclado abierto | Cerrándolo antes |',
     '|---|---|---|',
