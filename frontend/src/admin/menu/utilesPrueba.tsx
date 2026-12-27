@@ -114,14 +114,15 @@ export function conLaHoja() {
       await m.u.click(within(hoja()).getByRole('button', { name: 'Guardar cambios' }));
     },
     loDice: async (texto: string | RegExp) => expect(await within(hoja()).findByText(texto)).toBeInTheDocument(),
-    /** La siguiente lectura no contesta hasta que se suelta, con lo que había al pedirla. */
-    retenerLaLectura(m: M) {
+    /** La siguiente lectura no contesta hasta que se suelta, con lo que había al pedirla o con `error`. */
+    retenerLaLectura(m: M, error?: unknown) {
       const real = m.sim.servicio.listarPlatillos.bind(m.sim.servicio);
       let soltar = () => {};
       m.sim.servicio.listarPlatillos = async (...a) => {
         m.sim.servicio.listarPlatillos = real;
-        const leido = structuredClone(await real(...a));
+        const leido = error ? undefined : structuredClone(await real(...a));
         await new Promise<void>((r) => (soltar = r));
+        if (!leido) throw error;
         return leido;
       };
       return () => act(async () => soltar());

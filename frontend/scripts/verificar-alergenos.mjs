@@ -456,7 +456,12 @@ async function main() {
     const filaMole = pagina.getByRole('listitem').filter({ has: pagina.getByRole('button', { name: 'Editar Mole de la casa' }) });
     // @ac AC-47.5
     comprobar('con «Reintentar» la lista queda al día y el aviso se va', (await sinSaber.count()) === 0 && (await filaMole.innerText()).includes('$390.00'), await filaMole.innerText());
-    // Con algo en duda la hoja no se abre sin leer antes: mientras, la fila lo dice.
+    // Con algo en duda la hoja no se abre sin leer antes, y si no se pudo leer lo dice la fila: su texto más largo.
+    await pagina.route(deEste, (r) => r.abort());
+    await pagina.getByRole('button', { name: 'Editar Mole de la casa' }).tap();
+    await ve(filaMole.getByText('No pudimos abrirlo. Revisa tu conexión y toca otra vez.'));
+    await enTodosLosTamanos('la fila que no se pudo abrir', 'li:has([role="status"])', 'no-abrio', filaMole);
+    await pagina.unroute(deEste);
     let soltar = () => {};
     const suelta = new Promise((sigue) => (soltar = sigue));
     await pagina.route(deEste, async (r) => {
@@ -465,7 +470,6 @@ async function main() {
     });
     await pagina.getByRole('button', { name: 'Editar Mole de la casa' }).tap();
     await ve(filaMole.getByText('Abriendo…'));
-    await enTodosLosTamanos('la fila que se está abriendo', 'li:has([aria-busy="true"])', 'abriendo', filaMole);
     const cerradaAun = (await hoja.count()) === 0;
     soltar();
     // @ac AC-47.5

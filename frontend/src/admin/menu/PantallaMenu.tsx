@@ -46,6 +46,13 @@ function agrupar(categorias: Categoria[], platillos: Platillo[]): Grupo[] {
   return grupos.filter((g) => g.filas.length > 0);
 }
 
+/** Nada se abrió encima y el foco sigue en la fila de ese platillo, o en ningún sitio: la persona sigue esperando su hoja. */
+function sigueEsperando(id: string): boolean {
+  const foco = document.activeElement;
+  const enOtraParte = foco && foco !== document.body && foco.closest<HTMLElement>('[data-fila]')?.dataset.id !== id;
+  return !enOtraParte && !document.querySelector('[role="dialog"]');
+}
+
 interface PropsPantallaMenu {
   servicio: ServicioMenu;
   restaurante: Restaurante;
@@ -98,8 +105,11 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
   /** El platillo cuya hoja espera a saber cómo quedó. La referencia, porque quien terminó de leer pregunta si todavía es ése. */
   const [abriendo, setAbriendo] = useState<string | null>(null);
   const porAbrir = useRef<string | null>(null);
+  /** El que se tocó y no se abrió, porque no se pudo ver cómo quedó. */
+  const [noAbrio, setNoAbrio] = useState<string | null>(null);
   const editar = useCallback(
     async (id: string) => {
+      setNoAbrio(null);
       const espera = hayQueComprobar(id);
       porAbrir.current = espera ? id : null;
       setAbriendo(porAbrir.current);
@@ -108,7 +118,8 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
         if (porAbrir.current !== id) return; // entretanto se abrió otra
         porAbrir.current = null;
         setAbriendo(null);
-        if (!alDia) return;
+        if (!alDia) return setNoAbrio(id);
+        if (!sigueEsperando(id)) return;
       }
       setEditando({ id, categoria: null });
     },
@@ -286,6 +297,8 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
                   abierto={!!q || !(cerradas?.has(clave) ?? false)}
                   pendientes={menu.pendientes}
                   abriendo={abriendo}
+                  // Con «Reintentar» ya se sabe cómo quedó: nada que decir en la fila.
+                  noAbrio={menu.sinComprobar.has(noAbrio) ? noAbrio : null}
                   reordenable={vista === 'activos' && !q}
                   alAlternar={alternar}
                   alReordenar={reordenarGrupo(clave, g.categoriaId)}

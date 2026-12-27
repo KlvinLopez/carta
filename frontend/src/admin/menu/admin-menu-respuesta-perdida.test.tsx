@@ -760,6 +760,9 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
     }
     const agregar = (m: M) => m.u.click(within(hoja()).getByRole('button', { name: 'Agregar platillo' }));
     const nombres = (m: M) => m.sim.platillos.map((p) => p.nombre);
+    const precios = (m: M) => m.sim.platillos.map((p) => Number(p.precio));
+    const YA_ESTA =
+      '«Gringa» ya está en tu carta. Si es el mismo, toca «Cancelar» y edítalo en la lista. Si es otro, toca «Agregar platillo» otra vez.';
     const descartar = async (m: M) => {
       await m.u.click(within(hoja()).getByRole('button', { name: 'Cancelar' }));
       expect(hoja()).toHaveTextContent('No sabemos si se guardó lo que ya mandaste.');
@@ -784,15 +787,14 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
     });
 
     // @ac AC-47.5
-    it.each(['Gringa', 'Gringa de pastor'])('y si se toca «Agregar platillo» otra vez, no se crean dos: queda «%s»', async (nombre) => {
+    it('y si se toca «Agregar platillo» otra vez, ya está: se cierra sin mandar nada', async () => {
       const m = await crearSinSaber();
-      await escribir(m, 'Nombre', nombre);
       await agregar(m);
       await cerrada();
-      expect(nombres(m)).toEqual(['Mole negro', nombre]);
-      expect(screen.getAllByRole('button', { name: `Editar ${nombre}` })).toHaveLength(1);
+      expect(nombres(m)).toEqual(['Mole negro', 'Gringa']);
+      expect(screen.getAllByRole('button', EDITAR)).toHaveLength(1);
       expect(m.sim.llamadasDe('crearPlatillo')).toHaveLength(1);
-      expect(cambios(m)).toEqual(nombre === 'Gringa' ? [] : [{ nombre }]);
+      expect(cambios(m)).toEqual([]);
     });
 
     // @ac AC-47.5
@@ -808,19 +810,6 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
       expect(nombres(m)).toEqual(['Mole negro', 'Gringa']);
       expect(await screen.findAllByRole('button', EDITAR)).toHaveLength(1);
       expect(m.sim.llamadasDe('listarPlatillos')).toHaveLength(lecturas + 1); // al cerrar ya no hay duda
-    });
-
-    // @ac AC-47.5
-    it('uno igual que agregó otra persona, pero con otro precio, no es el nuestro', async () => {
-      const m = await montarUno();
-      perderElAlta(m, false);
-      await llenar(m);
-      await agregar(m);
-      await loDice(SIN_SABER_NUEVO);
-      m.sim.platillos.push(platilloDe(9, { nombre: 'Gringa', precio: 75 }));
-      await agregar(m);
-      await cerrada();
-      expect(m.sim.platillos.map((p) => p.precio)).toEqual([expect.anything(), 75, 60]);
     });
 
     // @ac AC-47.5
@@ -841,7 +830,7 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
     });
 
     // @ac AC-47.5
-    it('si se cerró sin poder verlo y se vuelve a agregar con el mismo nombre, tampoco se crean dos', async () => {
+    it('si se cerró sin poder verlo y se vuelve a agregar con el mismo nombre, se dice; otro toque crea el segundo', async () => {
       const m = await crearSinSaber();
       m.sim.errores.listarPlatillos = SIN_RED();
       await descartar(m);
@@ -849,9 +838,17 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
       delete m.sim.errores.listarPlatillos;
       await llenar(m);
       await escribir(m, 'Precio', '65');
+      await escribir(m, 'Descripción', 'Grande');
+      await agregar(m);
+      await loDice(YA_ESTA);
+      expect(screen.queryByText(/No sabemos si se agregó/)).not.toBeInTheDocument();
+      expect(precios(m)).toEqual([21, 60]);
+      const lecturas = m.sim.llamadasDe('listarPlatillos').length;
+      pasaUnRato();
       await agregar(m);
       await cerrada();
-      expect(m.sim.platillos.map((p) => [p.nombre, p.precio])).toEqual([['Mole negro', expect.anything()], ['Gringa', 65]]);
+      expect(precios(m)).toEqual([21, 60, 65]);
+      expect(m.sim.llamadasDe('listarPlatillos')).toHaveLength(lecturas); // ya se había dicho: no se mira otra vez
     });
 
     // @ac AC-47.5
@@ -865,34 +862,136 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
       expect(m.sim.llamadasDe('crearPlatillo')).toHaveLength(1);
       delete m.sim.errores.listarPlatillos;
       await agregar(m);
-      await cerrada();
-      expect(m.sim.platillos.map((p) => [p.nombre, p.precio])).toEqual([['Mole negro', expect.anything()], ['Gringa', 65]]);
+      await loDice(YA_ESTA);
+      expect(precios(m)).toEqual([21, 60]);
     });
 
-    // @ac AC-47.5
-    it('si lo que se corrige tampoco contesta, sigue siendo el mismo platillo', async () => {
-      const m = await crearSinSaber();
-      perder(m);
-      await escribir(m, 'Precio', '65');
-      await agregar(m);
-      await loDice(SIN_SABER_NUEVO);
-      await escribir(m, 'Precio', '70');
-      await agregar(m);
-      await cerrada();
-      expect(m.sim.platillos.map((p) => [p.nombre, p.precio])).toEqual([['Mole negro', expect.anything()], ['Gringa', 70]]);
-      expect(await screen.findByText('$70.00')).toBeInTheDocument();
-    });
+    describe('«Agregar platillo» nunca edita uno que ya existe', () => {
+      /** La primera alta no llegó, y otra persona agrega uno que esta página no ha visto. */
+      async function conElDeOtra(suyo: Partial<Platillo>, llenarla: (m: M) => Promise<unknown> = async () => {}) {
+        const m = await montarUno();
+        perderElAlta(m, false);
+        await llenar(m);
+        await llenarla(m);
+        await agregar(m);
+        await loDice(SIN_SABER_NUEVO);
+        m.sim.platillos.push(platilloDe(9, { nombre: 'Gringa', descripcion: null, precio: 60, categoria_id: null, alergenos: [], etiquetas: [], ...suyo }));
+        return m;
+      }
+      const elSuyo = (m: M) => m.sim.platillos.find((p) => p.id === platilloDe(9).id)!;
 
-    // @ac AC-47.5
-    it('y si se cierra ahí, la lista enseña cómo quedó', async () => {
-      const m = await crearSinSaber();
-      perder(m);
-      await escribir(m, 'Precio', '65');
-      await agregar(m);
-      await loDice(SIN_SABER_NUEVO);
-      await descartar(m);
-      expect(await screen.findByText('$65.00')).toBeInTheDocument();
-      expect(screen.getAllByRole('button', EDITAR)).toHaveLength(1);
+      // @ac AC-47.5
+      it('el de otra persona conserva su alérgeno, aunque aquí se quite de la hoja', async () => {
+        const m = await conElDeOtra({ alergenos: ['huevo'] }, (x) => poner(x, 'Huevo'));
+        await quitar(m, 'Huevo');
+        await agregar(m);
+        await loDice(YA_ESTA);
+        expect(elSuyo(m).alergenos).toEqual(['huevo']);
+        expect([m.sim.llamadasDe('crearPlatillo'), cambios(m)]).toEqual([[], []]);
+        expect(screen.getAllByRole('button', { ...EDITAR, hidden: true })).toHaveLength(1);
+      });
+
+      // @ac AC-47.5
+      it('y no desaparece si la hoja pasa a ser otro platillo: el siguiente toque lo crea', async () => {
+        const m = await conElDeOtra({ alergenos: ['huevo'] });
+        await escribir(m, 'Nombre', 'Agua mineral');
+        await escribir(m, 'Precio', '30');
+        await agregar(m);
+        await loDice(YA_ESTA);
+        pasaUnRato();
+        await agregar(m);
+        await cerrada();
+        expect(m.sim.platillos.map((p) => [p.nombre, Number(p.precio), p.alergenos])).toEqual([
+          ['Mole negro', 21, ['cacahuate', 'ajonjoli']],
+          ['Gringa', 60, ['huevo']],
+          ['Agua mineral', 30, []],
+        ]);
+      });
+
+      // @ac AC-47.5
+      it('uno que se llama de otro modo no la detiene, y aparece en la lista', async () => {
+        const m = await conElDeOtra({ nombre: 'Volcán' });
+        await agregar(m);
+        await cerrada();
+        expect(nombres(m)).toEqual(['Mole negro', 'Volcán', 'Gringa']);
+        expect(screen.getAllByRole('button', { name: 'Editar Volcán' })).toHaveLength(1);
+      });
+
+      // @ac AC-47.5
+      it('si alguien tocó el nuestro antes del segundo intento, tampoco se crean dos sin decirlo', async () => {
+        const m = await crearSinSaber();
+        m.sim.platillos.at(-1)!.alergenos = ['huevo'];
+        await agregar(m);
+        await loDice(YA_ESTA);
+        expect(m.sim.platillos.at(-1)).toMatchObject({ nombre: 'Gringa', alergenos: ['huevo'] });
+        expect(nombres(m)).toHaveLength(2);
+      });
+
+      // @ac AC-47.5
+      it('lo que se borró de la hoja también cuenta: ya no es igual', async () => {
+        const m = await montarUno();
+        perderElAlta(m);
+        await llenar(m);
+        await escribir(m, '¿Qué lleva?', 'Chile');
+        await agregar(m);
+        await loDice(SIN_SABER_NUEVO);
+        await escribir(m, '¿Qué lleva?', '');
+        await agregar(m);
+        await loDice(YA_ESTA);
+      });
+
+      // @ac AC-47.5
+      it('si entre los que se llaman así hay uno tal cual, ya está', async () => {
+        const m = await conElDeOtra({ precio: 75 });
+        m.sim.platillos.push(platilloDe(8, { ...elSuyo(m), id: platilloDe(8).id, precio: 60 }));
+        await agregar(m);
+        await cerrada();
+        expect(precios(m)).toEqual([21, 75, 60]);
+      });
+
+      // @ac AC-47.20
+      it('un toque pegado al aviso no crea nada ni lo quita', async () => {
+        const m = await crearSinSaber();
+        await escribir(m, 'Precio', '65');
+        await agregar(m);
+        await loDice(YA_ESTA);
+        await agregar(m);
+        await loDice(YA_ESTA);
+        expect(precios(m)).toEqual([21, 60]);
+      });
+
+      // @ac AC-47.5
+      it('dicho que ya está, «¿Descartar?» no dice que no se sabe; y si el segundo tampoco contesta, sí', async () => {
+        const m = await crearSinSaber();
+        await escribir(m, 'Precio', '65');
+        await agregar(m);
+        await loDice(YA_ESTA);
+        await m.u.click(within(hoja()).getByRole('button', { name: 'Cancelar' }));
+        expect(hoja()).toHaveTextContent('Lo que escribiste no se ha guardado.');
+        await m.u.click(within(hoja()).getByRole('button', { name: 'Seguir editando' }));
+        perderElAlta(m);
+        pasaUnRato();
+        await agregar(m);
+        await loDice(SIN_SABER_NUEVO);
+        await agregar(m); // el segundo sí quedó, tal cual
+        await cerrada();
+        expect(precios(m)).toEqual([21, 60, 65]);
+      });
+
+      // @ac AC-47.5
+      it('si la lectura del cierre lo trae primero, la de «Agregar» también lo encuentra', async () => {
+        const m = await crearSinSaber();
+        const soltarElCierre = retenerLaLectura(m);
+        await descartar(m);
+        const soltarLaSuya = retenerLaLectura(m);
+        await llenar(m);
+        await escribir(m, 'Precio', '65');
+        await agregar(m);
+        await soltarElCierre();
+        await soltarLaSuya();
+        await loDice(YA_ESTA);
+        expect(precios(m)).toEqual([21, 60]);
+      });
     });
 
     // @ac AC-47.5
@@ -1003,24 +1102,6 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
       expect(await screen.findAllByRole('button', EDITAR)).toHaveLength(1);
       await act(async () => fallar());
       expect(screen.queryByText(/No sabemos si se agregó/)).not.toBeInTheDocument();
-    });
-
-    // @ac AC-47.5
-    it('el que ya se encontró y se corrigió se abre esperando la misma lectura', async () => {
-      const m = await crearSinSaber();
-      perder(m);
-      await escribir(m, 'Precio', '65');
-      await agregar(m);
-      await loDice(SIN_SABER_NUEVO);
-      const soltar = retenerLaLectura(m);
-      await descartar(m);
-      await m.u.click(screen.getByRole('button', EDITAR));
-      expect(screen.getByRole('button', EDITAR)).toHaveAttribute('aria-busy', 'true');
-      const lecturas = m.sim.llamadasDe('listarPlatillos').length;
-      await soltar();
-      await screen.findByRole('dialog');
-      expect(campo('Precio')).toHaveValue('65');
-      expect(m.sim.llamadasDe('listarPlatillos')).toHaveLength(lecturas);
     });
 
     // @ac AC-47.5

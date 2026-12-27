@@ -1,6 +1,6 @@
 // T-4.82, ronda única: guardar una hoja nunca borra en silencio lo que puso otra persona. **Ante la duda, el alérgeno se queda** (Spec 009,
 // reglas 5 a 8). Las reglas, en `loQueSeManda.ts`; con miles de secuencias, en `alergenos-al-azar.test.ts`.
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { platilloDe } from '../../mocks/servicioMenuSimulado';
@@ -261,20 +261,51 @@ describe('T-4.82 · una hoja no se abre con datos viejos', () => {
   });
 
   // @ac AC-47.5
-  it('sin red no se abre, y el aviso se queda con «Reintentar»', async () => {
+  it('sin red no se abre: la fila lo dice, cada vez, y el aviso se queda con «Reintentar»', async () => {
     const { m, soltar } = await cerradaSinSaber();
     m.sim.errores.listarPlatillos = SIN_RED();
     await soltar();
     await screen.findByText('$120.00');
-    await m.u.click(editar());
+    const fila = editar().closest('li')!;
+    for (const vez of [1, 2]) {
+      const reten = retenerLaLectura(m, SIN_RED());
+      await m.u.click(editar());
+      const zona = within(fila).getByRole('status'); // el lector oye el cambio de texto de una zona que ya estaba
+      expect(zona, `vez ${vez}`).toHaveTextContent('Abriendo…');
+      await reten();
+      expect(zona, `vez ${vez}`).toHaveTextContent('No pudimos abrirlo. Revisa tu conexión y toca otra vez.');
+      expect(zona).toBeInTheDocument();
+    }
     expect(await aviso()).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(editar()).not.toHaveAttribute('aria-busy');
     delete m.sim.errores.listarPlatillos;
     await m.u.click(screen.getByRole('button', { name: 'Reintentar' }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(within(fila).queryByRole('status')).not.toBeInTheDocument(); // ya se sabe cómo quedó
     await abrirHoja(m);
     expect(campo('Precio')).toHaveValue('120');
+  });
+
+  // @ac AC-47.5
+  it('lo que dijo la fila no vuelve con otra duda que nadie ha intentado abrir', async () => {
+    const { m, soltar } = await cerradaSinSaber();
+    await soltar();
+    m.sim.errores.listarPlatillos = SIN_RED();
+    await m.u.click(editar());
+    const NO_ABRIO = /No pudimos abrirlo/;
+    expect(await screen.findByText(NO_ABRIO)).toBeInTheDocument();
+    delete m.sim.errores.listarPlatillos;
+    await abrirHoja(m);
+    expect(screen.queryByText(NO_ABRIO)).not.toBeInTheDocument();
+    perder(m);
+    await escribir(m, 'Precio', '130');
+    await guardar(m);
+    await loDice(NO_SABEMOS);
+    m.sim.errores.listarPlatillos = SIN_RED();
+    await descartar(m);
+    expect(await aviso()).toBeInTheDocument();
+    expect(screen.queryByText(NO_ABRIO)).not.toBeInTheDocument();
   });
 
   // @ac AC-47.5
@@ -337,6 +368,79 @@ describe('T-4.82 · una hoja no se abre con datos viejos', () => {
     expect(campo('Descripción')).toHaveValue('Recién escrito');
     await descartar(m);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('T-4.82 · la hoja que esperaba no se abre encima de lo que se esté haciendo', () => {
+  async function esperandoAlMole() {
+    const m = montarMenu({ platillos: [platilloDe(1, MOLE), platilloDe(2, { nombre: 'Tinga' })] });
+    await screen.findByRole('heading', { name: /^Tacos/ });
+    perder(m);
+    await m.u.click(editar());
+    await escribir(m, 'Precio', '120');
+    await guardar(m);
+    await loDice(NO_SABEMOS);
+    const soltar = retenerLaLectura(m);
+    await descartar(m);
+    return { m, soltar };
+  }
+  const buscador = () => screen.getByRole('searchbox', { name: 'Buscar platillo' });
+
+  // @ac AC-47.5
+  it.each(['con el foco dentro', 'sin el foco en ningún sitio'])('con otro diálogo abierto, no (%s)', async (foco) => {
+    const { m, soltar } = await esperandoAlMole();
+    await m.u.click(editar());
+    await m.u.click(screen.getByRole('switch', { name: /Activo.*Tinga/ }));
+    expect(hoja()).toHaveTextContent('Tinga');
+    if (foco === 'sin el foco en ningún sitio') act(() => (document.activeElement as HTMLElement).blur());
+    await soltar();
+    expect(await screen.findByText('$120.00')).toBeInTheDocument();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(hoja()).toHaveTextContent('Tinga');
+  });
+
+  // @ac AC-47.5
+  it('si se está escribiendo en el buscador, tampoco: el foco se queda ahí', async () => {
+    const { m, soltar } = await esperandoAlMole();
+    await m.u.click(editar());
+    await m.u.type(buscador(), 'Mo');
+    await soltar();
+    expect(await screen.findByText('$120.00')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(buscador()).toHaveFocus();
+    expect(editar()).not.toHaveAttribute('aria-busy');
+  });
+
+  // @ac AC-47.5
+  it('si se toca algo de otra fila, tampoco', async () => {
+    const { m, soltar } = await esperandoAlMole();
+    await m.u.click(editar());
+    await m.u.click(screen.getByRole('switch', { name: /Disponible.*Tinga/ }));
+    await soltar();
+    expect(await screen.findByText('$120.00')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(m.sim.platillos[1]!.disponible).toBe(false);
+  });
+
+  // @ac AC-47.5
+  it('en un iPhone, donde tocar un botón no le da el foco, el buscador que lo tenía no la detiene', async () => {
+    const { m, soltar } = await esperandoAlMole();
+    await m.u.type(buscador(), 'Mole');
+    fireEvent.click(editar());
+    await soltar();
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  // @ac AC-47.5
+  it('con el foco en otro control de su fila o en ningún sitio, se abre', async () => {
+    for (const donde of ['en su fila', 'en ningún sitio']) {
+      const { m, soltar } = await esperandoAlMole();
+      await m.u.click(editar());
+      act(() => (donde === 'en su fila' ? screen.getByRole('switch', { name: /Disponible.*Mole negro/ }).focus() : (document.activeElement as HTMLElement).blur()));
+      await soltar();
+      expect(await screen.findByRole('dialog'), donde).toBeInTheDocument();
+      cleanup();
+    }
   });
 });
 

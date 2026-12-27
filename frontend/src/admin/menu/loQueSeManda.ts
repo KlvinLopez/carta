@@ -20,6 +20,8 @@ import type { CambiosPlatillo, Platillo } from './tipos';
 
 /** El código con que el editor sabe que lo que mandó quizá se guardó. */
 export const SIN_SABER = 'SIN_SABER';
+/** Y el código con que sabe que en la carta ya hay uno que se llama como el que mandó, y no es igual a lo que enseña la hoja. */
+export const YA_ESTA = 'YA_ESTA_EN_LA_CARTA';
 
 /** Un guardado cuya respuesta no llegó. */
 export interface Envio {
@@ -56,7 +58,8 @@ export function quedoEntero(mandado: CambiosPlatillo, hoy: Platillo): boolean {
  * se cerró sin saber, sólo cuenta lo que nadie más ha cambiado desde entonces.
  *
  * **Ante la duda, lo que hay hoy y esta hoja no enseñó se queda** (`T-4.82`): sólo sale si lo puso ella y su envío entero está hoy en
- * la base. Si lo puso, pero su envío no está entero, quizá lo puso otra persona: no se guarda y se dice.
+ * la base. Si lo puso, pero su envío no está entero, quizá lo puso otra persona: no se guarda y se dice. **Límite aceptado:** si lo que hay
+ * hoy es, letra por letra, lo que mandó esta hoja, se toma por suyo aunque lo haya puesto otra persona: desde aquí no se distinguen.
  */
 export function loQueSeManda(
   completo: Completo,

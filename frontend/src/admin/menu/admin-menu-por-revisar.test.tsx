@@ -197,6 +197,16 @@ describe('T-4.82 · lo que se contesta sobre un platillo que ya no es el que se 
   });
 
   // @ac AC-47.9
+  it('«No lo lleva» de otra palabra que la que hay hoy: no se guarda, se dice y la pregunta sigue', async () => {
+    const m = await montar(ESQUITES);
+    m.sim.platillos[0]!.descripcion = 'Con huevo cocido';
+    await m.u.click(boton('No lo lleva: Huevo, Esquites'));
+    expect(await within(lista()!).findByRole('alert')).toHaveTextContent('Este platillo cambió en otra pantalla: míralo otra vez.');
+    expect(lista()).toHaveTextContent('Dice "huevo" y no tiene marcado Huevo.');
+    expect(cambios(m)).toEqual([]);
+  });
+
+  // @ac AC-47.9
   it('contestar otro no borra un aviso sin leer', async () => {
     const m = await montar(ESQUITES, SOPA);
     m.sim.platillos[0]!.descripcion = 'Con chile';

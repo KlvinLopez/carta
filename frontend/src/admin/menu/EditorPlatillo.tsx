@@ -29,7 +29,7 @@ import {
   type Marcas,
   type Textos,
 } from './loEscrito';
-import { SIN_SABER } from './loQueSeManda';
+import { SIN_SABER, YA_ESTA } from './loQueSeManda';
 import { noConoceElRenglon } from './marchaAtras';
 import c from './Menu.module.css';
 import alta from '../alta/Alta.module.css';
@@ -141,6 +141,9 @@ export function EditorPlatillo({
   const [guardando, setGuardando] = useState(false);
   /** Lo que ya se mandó desde esta hoja quizá se guardó. */
   const [enDuda, setEnDuda] = useState(false);
+  /** Cuántas veces se dijo que ya hay uno así en la carta: el siguiente toque agrega otro, así que no cuenta si llega pegado. */
+  const [yaEsta, setYaEsta] = useState(0);
+  const pegadoAlYaEsta = useToquePegado(String(yaEsta));
 
   // Los campos no llevan `maxLength`: cortaría sin decirlo lo que se pega, y con ello un alérgeno. Se dice cuánto sobra al
   // dejar el campo o al guardar; desde ahí la cuenta sigue a lo que se borra.
@@ -241,7 +244,7 @@ export function EditorPlatillo({
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
-    if (guardando) return;
+    if (guardando || pegadoAlYaEsta()) return;
     const conAlergenos = confirmarPendiente(marcas.alergenos, alergenoEscrito);
     const conEtiquetas = confirmarPendiente(etiquetas, etiquetaEscrita);
     const revisadas = revisar(cambiarAlergenos(marcas, conAlergenos.valores, textos, conAlergenos.escritas), textos);
@@ -290,7 +293,12 @@ export function EditorPlatillo({
       await alGuardar(completo, abierto, puesto.current);
       alCerrar();
     } catch (error) {
-      if (error instanceof ErrorApi && error.codigo === SIN_SABER) setEnDuda(true);
+      const codigo = error instanceof ErrorApi ? error.codigo : '';
+      if (codigo === SIN_SABER) setEnDuda(true);
+      if (codigo === YA_ESTA) {
+        setEnDuda(false);
+        setYaEsta((n) => n + 1);
+      }
       setErrores(erroresDeApi(error));
       setConErrores({});
     } finally {
