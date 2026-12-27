@@ -17,6 +17,14 @@ function loQueFalta(p: Platillo): Pregunta[] {
   return leido;
 }
 
+/** Por qué no quedó una respuesta. `reciente`: todavía no se ha mirado si su fila sigue ahí. */
+interface Fallo {
+  id: string;
+  nombre: string;
+  mensaje: string;
+  reciente?: boolean;
+}
+
 /** Cuántos platillos se enseñan de entrada: con una carta larga, la lista no debe dejar el menú varias pantallas abajo. */
 export const PLATILLOS_A_LA_VISTA = 5;
 
@@ -50,10 +58,17 @@ export function PorRevisar({
   /** «Marcar» en algo que se contradice con una etiqueta: antes hay que escoger (AC-47.11). */
   const [escogiendo, setEscogiendo] = useState<string | null>(null);
   const [ocupados, setOcupados] = useState<ReadonlySet<string>>(new Set());
-  const [fallo, setFallo] = useState<{ id: string; mensaje: string } | null>(null);
+  const [fallo, setFallo] = useState<Fallo | null>(null);
+  /** Los que contestaron cuando su fila ya no estaba: se quedan hasta «Entendido». */
+  const [sinLeer, setSinLeer] = useState<Fallo[]>([]);
+  if (fallo?.reciente) {
+    const seFue = !pendientes.some((p) => p.id === fallo.id);
+    if (seFue) setSinLeer((otros) => [...otros.filter((x) => x.id !== fallo.id), fallo]);
+    setFallo(seFue ? null : { ...fallo, reciente: false });
+  }
 
   const aLaVista = todos ? pendientes : pendientes.slice(0, PLATILLOS_A_LA_VISTA);
-  const pegado = useToquePegado(JSON.stringify([escogiendo, aLaVista.map((p) => [p.id, p.preguntas.map((x) => x.huella)])]));
+  const pegado = useToquePegado(JSON.stringify([escogiendo, aLaVista.map((p) => [p.id, p.preguntas.map((x) => x.huella)]), sinLeer.length]));
 
   // Al contestar, el botón que tenía el foco se va: sin esto, el teclado y el lector vuelven al principio de la página.
   const refTitulo = useRef<HTMLElement | null>(null);
@@ -62,19 +77,45 @@ export function PorRevisar({
     if (toques > 0 && document.activeElement === document.body) refTitulo.current?.focus({ preventScroll: true });
   }, [toques]);
 
-  async function contestar(id: string, x: Pregunta, lleva: boolean) {
+  async function contestar({ id, nombre }: { id: string; nombre: string }, x: Pregunta, lleva: boolean) {
     setFallo(null);
     setOcupados((s) => new Set(s).add(id));
     const mensaje = await alContestar(id, x, lleva);
     setOcupados((s) => new Set([...s].filter((otro) => otro !== id)));
     setEscogiendo(null);
-    if (mensaje) setFallo({ id, mensaje });
+    if (mensaje) setFallo({ id, nombre, mensaje, reciente: true });
     setToques((n) => n + 1);
   }
 
   if (oculta) return null;
+  const avisos = sinLeer.map((x) => (
+    <div key={x.id} className={c.sinLeer} role="alert">
+      <p className={c.texto}>
+        <strong>{x.nombre}</strong>. {x.mensaje}
+      </p>
+      <Boton
+        type="button"
+        variante="secundario"
+        compacto
+        aria-label={`Entendido: ${x.nombre}`}
+        onClick={() => {
+          setSinLeer((otros) => otros.filter((otro) => otro.id !== x.id));
+          setToques((n) => n + 1);
+        }}
+      >
+        Entendido
+      </Boton>
+    </div>
+  ));
   if (pendientes.length === 0) {
     if (!hubo) return null;
+    if (avisos.length > 0) {
+      return (
+        <section ref={refTitulo} tabIndex={-1} className={c.porRevisar} aria-label="Lo que no se guardó">
+          {avisos}
+        </section>
+      );
+    }
     return (
       <p ref={refTitulo as Ref<HTMLParagraphElement>} tabIndex={-1} className={c.cerrado} role="status">
         Ya no quedan palabras por revisar. Tu carta no dice todo: pregunta en la cocina por los moles, las salsas y los
@@ -88,6 +129,7 @@ export function PorRevisar({
       <h2 id="titulo-por-revisar" ref={refTitulo as Ref<HTMLHeadingElement>} tabIndex={-1} className={c.titulo}>
         {pendientes.length === 1 ? 'Revisa los alérgenos de 1 platillo' : `Revisa los alérgenos de ${pendientes.length} platillos`}
       </h2>
+      {avisos}
       <p className={c.ayuda}>Nada cambia en tu menú hasta que contestes.</p>
       <ul className={c.platillos} aria-label="Platillos por revisar">
         {aLaVista.map((p) => {
@@ -100,8 +142,8 @@ export function PorRevisar({
                 const responder = (lleva: boolean) => {
                   if (pegado()) return;
                   if (lleva && !x.marcado && p.llenos) {
-                    setFallo({ id: p.id, mensaje: `Ya tiene ${TOPES.sugeridos} alérgenos: edítalo y quita uno que no lleve.` });
-                  } else void contestar(p.id, x, lleva);
+                    setFallo({ id: p.id, nombre: p.nombre, mensaje: `Ya tiene ${TOPES.sugeridos} alérgenos: edítalo y quita uno que no lleve.` });
+                  } else void contestar(p, x, lleva);
                 };
                 const escoger = x.choque && (x.marcado || escogiendo === llave) ? x.choque : null;
                 return (

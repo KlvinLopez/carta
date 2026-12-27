@@ -303,6 +303,20 @@ async def test_crear_platillo_completo(
     assert (fila.restaurante_id, fila.precio) == (restaurante.id, Decimal("145.50"))
 
 
+@pytest.mark.ac("AC-47.5")
+async def test_dos_platillos_pueden_llamarse_igual(
+    cliente: AsyncClient, restaurante: Restaurante, cabecera_operador: dict[str, str]
+) -> None:
+    """Nada lo impide: por eso el panel, si no supo si un alta quedó, lo mira antes de repetirla."""
+    ruta = f"{A}/restaurantes/{restaurante.id}/platillos"
+    altas = [
+        await cliente.post(ruta, json={"nombre": "Gringa", "precio": 60}, headers=cabecera_operador)
+        for _ in range(2)
+    ]
+    assert [x.status_code for x in altas] == [201, 201]
+    assert altas[0].json()["id"] != altas[1].json()["id"]
+
+
 @pytest.mark.ac("AC-16.1")
 async def test_editar_un_platillo_cambia_solo_lo_enviado(
     cliente: AsyncClient,

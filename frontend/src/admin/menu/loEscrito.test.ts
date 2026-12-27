@@ -425,9 +425,10 @@ describe('T-4.84 · lo que otra pantalla cambió mientras ésta estaba abierta',
   });
 
   // @ac AC-47.5
-  it('la descripción que borro no cuenta como publicada, aunque la otra pantalla la haya cambiado', () => {
+  it('la descripción que borro no cuenta como publicada, si la de hoy es la que mandé yo; la de otra persona no se pisa', () => {
     const hoy = publicado({ ...abierto, descripcion: 'Con mayonesa y crema' });
-    expect(sobreLoDeHoy({ descripcion: null }, abierto, hoy)).toEqual({ descripcion: null });
+    expect(sobreLoDeHoy({ descripcion: null }, abierto, hoy, new Set(['descripcion']))).toEqual({ descripcion: null });
+    expect(sobreLoDeHoy({ descripcion: null }, abierto, hoy)).toBeNull();
   });
 
   // @ac AC-47.6

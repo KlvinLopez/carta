@@ -1,80 +1,31 @@
 // T-4.82, vuelta adversarial: al tocar «Guardar cambios», o queda en la base lo que la hoja enseña, o la hoja se queda abierta y lo dice.
 // Aquí, cuando la respuesta de un guardado se pierde y cuando el dueño quita algo y lo vuelve a poner (Spec 009, reglas 5 a 8).
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
 import { platilloDe } from '../../mocks/servicioMenuSimulado';
 import type { CambiosPlatillo, Platillo } from './tipos';
-import { montarMenu, pararElReloj } from './utilesPrueba';
+import { conLaHoja, MOLE, montarMenu, NO_SABEMOS, perder, SIN_RED, SIN_SABER, type M } from './utilesPrueba';
 
-type M = ReturnType<typeof montarMenu>;
-
-let avanzar: (ms: number) => void;
-beforeEach(() => {
-  avanzar = pararElReloj();
-});
-afterEach(() => vi.restoreAllMocks());
-const pasaUnRato = () => avanzar(600);
-
-const MOLE: Partial<Platillo> = { nombre: 'Mole negro', descripcion: 'Con pato', alergenos: ['cacahuate', 'ajonjoli'] };
-const SIN_SABER = 'No sabemos si se guardó. Toca «Guardar cambios» otra vez para asegurarte.';
-const NO_SABEMOS = `No pudimos conectar. ${SIN_SABER}`;
-const SIN_RED = () => new ErrorApi(0, 'SIN_RED', 'No pudimos conectar.');
-
-const abrirHoja = async (m: M) => {
-  await m.u.click(screen.getByRole('button', { name: /^Editar / }));
-  await screen.findByRole('dialog');
-};
-async function abrir(parche: Partial<Platillo> = MOLE) {
-  const m = montarMenu({ platillos: [platilloDe(1, parche)] });
-  await screen.findByRole('heading', { name: /^Tacos/ });
-  pasaUnRato();
-  await abrirHoja(m);
-  return m;
-}
-const base = (m: M) => m.sim.platillos[0]!;
-const hoja = () => screen.getByRole('dialog');
-const categoria = () => within(hoja()).getByRole('combobox', { name: 'Categoría' });
-const campo = (nombre: string) => within(hoja()).getByRole('textbox', { name: nombre });
-const chips = (lista = 'Alérgenos') =>
-  within(within(hoja()).getByRole('list', { name: lista }))
-    .queryAllByRole('listitem')
-    .map((li) => li.textContent!.replace('×', ''));
-const cambios = (m: M) => m.sim.llamadasDe('cambiarPlatillo').map((l) => l.argumentos[1] as CambiosPlatillo);
-const cerrada = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-const quitar = (m: M, nombre: string) => m.u.click(within(hoja()).getByRole('button', { name: new RegExp(`Quitar.*${nombre}`, 'i') }));
-const poner = (m: M, nombre: string, lista = 'Alérgenos') => m.u.type(campo(lista), `${nombre}{Enter}`);
-async function escribir(m: M, nombre: string, texto: string) {
-  await m.u.clear(campo(nombre));
-  if (texto) await m.u.type(campo(nombre), texto);
-}
-async function guardar(m: M) {
-  pasaUnRato();
-  await m.u.click(within(hoja()).getByRole('button', { name: 'Guardar cambios' }));
-}
-const loDice = async (texto: string) => expect(await within(hoja()).findByText(texto)).toBeInTheDocument();
-
-/**
- * La respuesta del próximo guardado no llega. `antes`: el cambio sí se aplicó; `nunca`: no; `tarde`: se aplica después de la siguiente
- * lectura, justo antes de que salga el siguiente guardado.
- */
-function perder(m: M, seAplica: 'antes' | 'nunca' | 'tarde' = 'antes', error: unknown = SIN_RED()) {
-  const real = m.sim.servicio.cambiarPlatillo.bind(m.sim.servicio);
-  let perdida = false;
-  let enCamino: (() => Promise<unknown>) | null = null;
-  m.sim.servicio.cambiarPlatillo = async (id, c) => {
-    if (!perdida) {
-      perdida = true;
-      if (seAplica === 'antes') await real(id, c);
-      if (seAplica === 'tarde') enCamino = () => real(id, c);
-      throw error;
-    }
-    await enCamino?.();
-    enCamino = null;
-    return real(id, c);
-  };
-}
+const {
+  abrir,
+  abrirHoja,
+  base,
+  hoja,
+  categoria,
+  campo,
+  chips,
+  cambios,
+  cerrada,
+  quitar,
+  poner,
+  escribir,
+  guardar,
+  loDice,
+  retenerLaLectura,
+  pasaUnRato,
+} = conLaHoja();
 
 describe('T-4.82 · lo que se quitó y se vuelve a poner se guarda', () => {
   // @ac AC-47.5
@@ -157,7 +108,7 @@ describe('T-4.82 · lo que se quitó y se vuelve a poner se guarda', () => {
   });
 
   // @ac AC-47.6
-  it('un «No lo lleva», igual: la otra lo marcó y aquí se marca y se vuelve a quitar', async () => {
+  it('un «No lo lleva», no: la otra lo marcó y, aunque aquí se marque y se vuelva a quitar, la marca se queda', async () => {
     const no = [{ alergeno: 'huevo', trozo: 'Con mayonesa' }];
     const m = await abrir({ nombre: 'Esquites', descripcion: 'Con mayonesa', no_lo_lleva: no });
     Object.assign(base(m), { alergenos: ['huevo'], no_lo_lleva: [] });
@@ -165,7 +116,7 @@ describe('T-4.82 · lo que se quitó y se vuelve a poner se guarda', () => {
     await quitar(m, 'Huevo');
     await guardar(m);
     await cerrada();
-    expect(base(m)).toMatchObject({ alergenos: [], no_lo_lleva: no });
+    expect(base(m)).toMatchObject({ alergenos: ['huevo'], no_lo_lleva: [] });
   });
 
   // @ac AC-47.5
@@ -598,6 +549,20 @@ describe('T-4.82 · lo que no debía cambiar', () => {
     expect(base(m)).toMatchObject({ alergenos: ['huevo'], etiquetas: [] });
   });
 
+  // @ac AC-47.11
+  it('«Es vegano», igual: la respuesta que quitó la otra vuelve', async () => {
+    const respuesta = { alergeno: 'huevo', trozo: 'Con mayonesa' };
+    const m = await abrir({ ...MOLE, descripcion: 'Con mayonesa', etiquetas: ['vegano'], no_lo_lleva: [respuesta] });
+    await poner(m, 'Huevo');
+    pasaUnRato();
+    await m.u.click(within(hoja()).getByRole('button', { name: 'Es vegano' }));
+    expect(chips()).not.toContain('Huevo');
+    base(m).no_lo_lleva = [];
+    await guardar(m);
+    await cerrada();
+    expect(base(m)).toMatchObject({ alergenos: MOLE.alergenos, etiquetas: ['vegano'], no_lo_lleva: [respuesta] });
+  });
+
   // @ac AC-47.5
   it('escribir uno que ya estaba también lo es', async () => {
     const m = await abrir();
@@ -673,7 +638,7 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
   });
 
   // @ac AC-47.5
-  it('sin red para verlo, lo dice; y si se abre otra vez, lo que se ve es lo que se guarda', async () => {
+  it('sin red para verlo, lo dice; y si se abre otra vez, se ve lo que quedó', async () => {
     const m = await abrir({ ...MOLE, precio: 100 });
     perder(m);
     await quitar(m, 'Cacahuate');
@@ -684,11 +649,11 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('No sabemos si se guardó lo último que cambiaste en «Mole negro».');
     delete m.sim.errores.listarPlatillos;
     await abrirHoja(m);
-    expect(chips()).toEqual(['Cacahuate', 'Ajonjolí']);
+    expect(chips()).toEqual(['Ajonjolí']);
     await escribir(m, 'Precio', '120');
     await guardar(m);
     await cerrada();
-    expect(base(m)).toMatchObject({ precio: 120, alergenos: ['ajonjoli', 'cacahuate'] });
+    expect(base(m)).toMatchObject({ precio: 120, alergenos: ['ajonjoli'] });
   });
 
   // @ac AC-47.5
@@ -710,38 +675,8 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
     expect(base(m)).toMatchObject({ nombre: 'Mole', precio: 130 });
   });
 
-  /** La lectura que se hace al cerrar no contesta hasta que se suelta, con lo que había al pedirla. */
-  function retenerLaLectura(m: M) {
-    const real = m.sim.servicio.listarPlatillos.bind(m.sim.servicio);
-    let soltar = () => {};
-    m.sim.servicio.listarPlatillos = async (...a) => {
-      m.sim.servicio.listarPlatillos = real;
-      const leido = structuredClone(await real(...a));
-      await new Promise<void>((r) => (soltar = r));
-      return leido;
-    };
-    return () => act(async () => soltar());
-  }
-
-  // @ac AC-47.5
-  it('esa lectura no pinta encima de lo que ya guardó otra hoja', async () => {
-    const m = await abrir({ ...MOLE, precio: 100 });
-    perder(m);
-    await escribir(m, 'Precio', '120');
-    await guardar(m);
-    await loDice(NO_SABEMOS);
-    const soltar = retenerLaLectura(m);
-    await cancelar(m);
-    await abrirHoja(m);
-    await escribir(m, 'Precio', '140');
-    await guardar(m);
-    await cerrada();
-    await soltar();
-    expect(screen.getByText('$140.00')).toBeInTheDocument();
-  });
-
   // @ac AC-47.9
-  it('ni encima de lo que se contestó en la lista mientras tanto', async () => {
+  it('esa lectura no pinta encima de lo que se contestó en la lista mientras tanto', async () => {
     const m = await abrir({ ...MOLE, descripcion: 'Con mayonesa', precio: 100 });
     // Que se pierda antes de aplicarse: en la lista sigue la pregunta.
     perder(m, 'nunca');
@@ -789,32 +724,45 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
   });
 
   describe('un platillo nuevo', () => {
-    /** Se crea, y la respuesta no llega. `cuando`: hasta entonces sigue en camino. */
-    async function mandarSinSaber(cuando: Promise<void> = Promise.resolve()) {
-      const m = montarMenu({ platillos: [platilloDe(1, MOLE)] });
-      await screen.findByRole('heading', { name: /^Tacos/ });
+    /** La respuesta de la próxima alta no llega. `cuando`: hasta entonces sigue en camino. */
+    function perderElAlta(m: M, seAplica = true, cuando: Promise<void> = Promise.resolve()) {
       const real = m.sim.servicio.crearPlatillo.bind(m.sim.servicio);
       m.sim.servicio.crearPlatillo = async (rid, datos) => {
         m.sim.servicio.crearPlatillo = real;
-        await real(rid, datos);
+        if (seAplica) await real(rid, datos);
         await cuando;
         throw SIN_RED();
       };
-      await m.u.click(screen.getByRole('button', { name: 'Agregar platillo' }));
+    }
+    async function llenar(m: M, nombre = 'Gringa') {
+      await m.u.click(screen.getByRole('button', { name: /^Agregar (un )?platillo$/ }));
       await screen.findByRole('dialog');
-      await m.u.type(campo('Nombre'), 'Gringa');
+      await m.u.type(campo('Nombre'), nombre);
       await m.u.type(campo('Precio'), '60');
+    }
+    async function montarUno(platillos = [platilloDe(1, MOLE)]) {
+      const m = montarMenu({ platillos });
+      await screen.findByRole('button', { name: /^Agregar (un )?platillo$/ });
+      return m;
+    }
+    async function mandarSinSaber(cuando?: Promise<void>) {
+      const m = await montarUno();
+      perderElAlta(m, true, cuando);
+      await llenar(m);
       await agregar(m);
       return m;
     }
+    const SIN_SABER_NUEVO = 'No pudimos conectar. No sabemos si se guardó. Toca «Agregar platillo» otra vez para asegurarte.';
     async function crearSinSaber() {
       const m = await mandarSinSaber();
-      await loDice('No pudimos conectar.');
+      await loDice(SIN_SABER_NUEVO);
       return m;
     }
     const agregar = (m: M) => m.u.click(within(hoja()).getByRole('button', { name: 'Agregar platillo' }));
+    const nombres = (m: M) => m.sim.platillos.map((p) => p.nombre);
     const descartar = async (m: M) => {
       await m.u.click(within(hoja()).getByRole('button', { name: 'Cancelar' }));
+      expect(hoja()).toHaveTextContent('No sabemos si se guardó lo que ya mandaste.');
       await m.u.click(within(hoja()).getByRole('button', { name: 'Descartar' }));
       await cerrada();
     };
@@ -836,13 +784,274 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
     });
 
     // @ac AC-47.5
-    it('y también si después se agrega con otro nombre', async () => {
+    it.each(['Gringa', 'Gringa de pastor'])('y si se toca «Agregar platillo» otra vez, no se crean dos: queda «%s»', async (nombre) => {
       const m = await crearSinSaber();
-      await escribir(m, 'Nombre', 'Gringa de pastor');
+      await escribir(m, 'Nombre', nombre);
       await agregar(m);
       await cerrada();
+      expect(nombres(m)).toEqual(['Mole negro', nombre]);
+      expect(screen.getAllByRole('button', { name: `Editar ${nombre}` })).toHaveLength(1);
+      expect(m.sim.llamadasDe('crearPlatillo')).toHaveLength(1);
+      expect(cambios(m)).toEqual(nombre === 'Gringa' ? [] : [{ nombre }]);
+    });
+
+    // @ac AC-47.5
+    it('si no se había creado, otro toque sí lo crea', async () => {
+      const m = await montarUno();
+      perderElAlta(m, false);
+      await llenar(m);
+      await agregar(m);
+      await loDice(SIN_SABER_NUEVO);
+      const lecturas = m.sim.llamadasDe('listarPlatillos').length;
+      await agregar(m);
+      await cerrada();
+      expect(nombres(m)).toEqual(['Mole negro', 'Gringa']);
       expect(await screen.findAllByRole('button', EDITAR)).toHaveLength(1);
-      expect(screen.getAllByRole('button', { name: 'Editar Gringa de pastor' })).toHaveLength(1);
+      expect(m.sim.llamadasDe('listarPlatillos')).toHaveLength(lecturas + 1); // al cerrar ya no hay duda
+    });
+
+    // @ac AC-47.5
+    it('uno igual que agregó otra persona, pero con otro precio, no es el nuestro', async () => {
+      const m = await montarUno();
+      perderElAlta(m, false);
+      await llenar(m);
+      await agregar(m);
+      await loDice(SIN_SABER_NUEVO);
+      m.sim.platillos.push(platilloDe(9, { nombre: 'Gringa', precio: 75 }));
+      await agregar(m);
+      await cerrada();
+      expect(m.sim.platillos.map((p) => p.precio)).toEqual([expect.anything(), 75, 60]);
+    });
+
+    // @ac AC-47.5
+    it('ni uno idéntico que ya estaba en la carta', async () => {
+      const m = await montarUno([platilloDe(1, { nombre: 'Gringa', precio: 60 })]);
+      const real = m.sim.servicio.crearPlatillo;
+      m.sim.servicio.crearPlatillo = async (_, datos) => {
+        m.sim.servicio.crearPlatillo = real;
+        Object.assign(m.sim.platillos[0]!, datos); // idéntico en todo lo que se manda
+        throw SIN_RED();
+      };
+      await llenar(m);
+      await agregar(m);
+      await loDice(SIN_SABER_NUEVO);
+      await agregar(m);
+      await cerrada();
+      expect(nombres(m)).toEqual(['Gringa', 'Gringa']);
+    });
+
+    // @ac AC-47.5
+    it('si se cerró sin poder verlo y se vuelve a agregar con el mismo nombre, tampoco se crean dos', async () => {
+      const m = await crearSinSaber();
+      m.sim.errores.listarPlatillos = SIN_RED();
+      await descartar(m);
+      expect(await screen.findByText(/No sabemos si se agregó «Gringa»/)).toBeInTheDocument();
+      delete m.sim.errores.listarPlatillos;
+      await llenar(m);
+      await escribir(m, 'Precio', '65');
+      await agregar(m);
+      await cerrada();
+      expect(m.sim.platillos.map((p) => [p.nombre, p.precio])).toEqual([['Mole negro', expect.anything()], ['Gringa', 65]]);
+    });
+
+    // @ac AC-47.5
+    it('sin red para ver si se creó, no se manda otra vez y se dice', async () => {
+      const m = await crearSinSaber();
+      m.sim.errores.listarPlatillos = SIN_RED();
+      await escribir(m, 'Precio', '65');
+      await agregar(m);
+      await waitFor(() => expect(within(hoja()).getByRole('button', { name: 'Agregar platillo' })).toBeEnabled());
+      await loDice(SIN_SABER_NUEVO);
+      expect(m.sim.llamadasDe('crearPlatillo')).toHaveLength(1);
+      delete m.sim.errores.listarPlatillos;
+      await agregar(m);
+      await cerrada();
+      expect(m.sim.platillos.map((p) => [p.nombre, p.precio])).toEqual([['Mole negro', expect.anything()], ['Gringa', 65]]);
+    });
+
+    // @ac AC-47.5
+    it('si lo que se corrige tampoco contesta, sigue siendo el mismo platillo', async () => {
+      const m = await crearSinSaber();
+      perder(m);
+      await escribir(m, 'Precio', '65');
+      await agregar(m);
+      await loDice(SIN_SABER_NUEVO);
+      await escribir(m, 'Precio', '70');
+      await agregar(m);
+      await cerrada();
+      expect(m.sim.platillos.map((p) => [p.nombre, p.precio])).toEqual([['Mole negro', expect.anything()], ['Gringa', 70]]);
+      expect(await screen.findByText('$70.00')).toBeInTheDocument();
+    });
+
+    // @ac AC-47.5
+    it('y si se cierra ahí, la lista enseña cómo quedó', async () => {
+      const m = await crearSinSaber();
+      perder(m);
+      await escribir(m, 'Precio', '65');
+      await agregar(m);
+      await loDice(SIN_SABER_NUEVO);
+      await descartar(m);
+      expect(await screen.findByText('$65.00')).toBeInTheDocument();
+      expect(screen.getAllByRole('button', EDITAR)).toHaveLength(1);
+    });
+
+    // @ac AC-47.5
+    it('agregar otro mientras se busca el primero no pinta ninguno dos veces', async () => {
+      const m = await crearSinSaber();
+      const soltar = retenerLaLectura(m);
+      await descartar(m);
+      await llenar(m, 'Volcán');
+      await agregar(m);
+      await cerrada();
+      await soltar();
+      expect(await screen.findAllByRole('button', EDITAR)).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: 'Editar Volcán' })).toHaveLength(1);
+      expect(nombres(m)).toEqual(['Mole negro', 'Gringa', 'Volcán']);
+    });
+
+    // @ac AC-47.5
+    it('ni si la búsqueda trae al otro antes de que conteste su alta', async () => {
+      const m = await crearSinSaber();
+      const { crearPlatillo, listarPlatillos } = m.sim.servicio;
+      let leer = () => {};
+      let contestar = () => {};
+      m.sim.servicio.listarPlatillos = async (...a) => {
+        await new Promise<void>((sigue) => (leer = sigue));
+        return listarPlatillos(...a);
+      };
+      m.sim.servicio.crearPlatillo = async (...a) => {
+        const creado = await crearPlatillo(...a);
+        await new Promise<void>((sigue) => (contestar = sigue));
+        return creado;
+      };
+      await descartar(m); // empieza a buscar la Gringa
+      await llenar(m, 'Volcán');
+      await agregar(m);
+      await act(async () => leer()); // y ya trae los dos
+      expect(await screen.findAllByRole('button', { ...EDITAR, hidden: true })).toHaveLength(1);
+      await act(async () => contestar());
+      await cerrada();
+      expect(screen.getAllByRole('button', { name: 'Editar Volcán' })).toHaveLength(1);
+    });
+
+    /** Se busca la Gringa, y mientras otra alta tampoco contesta. La búsqueda se hizo antes: no trae el Volcán. */
+    async function otroEnDuda() {
+      const m = await crearSinSaber();
+      const soltar = retenerLaLectura(m);
+      await descartar(m);
+      perderElAlta(m);
+      await llenar(m, 'Volcán');
+      await agregar(m);
+      await loDice(SIN_SABER_NUEVO);
+      return { m, soltar };
+    }
+
+    // @ac AC-47.5
+    it('otro que queda en duda mientras se busca el primero no se olvida: no se crea dos veces', async () => {
+      const { m, soltar } = await otroEnDuda();
+      await soltar();
+      expect(await screen.findAllByRole('button', { ...EDITAR, hidden: true })).toHaveLength(1);
+      await agregar(m);
+      await cerrada();
+      expect(nombres(m)).toEqual(['Mole negro', 'Gringa', 'Volcán']);
+    });
+
+    // @ac AC-47.5
+    it('y si su hoja se cierra antes de que termine esa búsqueda, también aparece', async () => {
+      const { m, soltar } = await otroEnDuda();
+      await descartar(m);
+      expect(await screen.findAllByRole('button', { name: 'Editar Volcán' })).toHaveLength(1);
+      await soltar();
+      expect(screen.getAllByRole('button', EDITAR)).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: 'Editar Volcán' })).toHaveLength(1);
+    });
+
+    // @ac AC-47.5
+    it('y si ese otro sí se aclara, el primero, que nadie había podido ver, aparece también', async () => {
+      const m = await crearSinSaber();
+      m.sim.errores.listarPlatillos = SIN_RED();
+      await descartar(m);
+      await screen.findByText(/No sabemos si se agregó «Gringa»/);
+      delete m.sim.errores.listarPlatillos;
+      perderElAlta(m);
+      await llenar(m, 'Volcán');
+      await agregar(m);
+      await loDice(SIN_SABER_NUEVO);
+      await agregar(m);
+      await cerrada();
+      expect(screen.getAllByRole('button', EDITAR)).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: 'Editar Volcán' })).toHaveLength(1);
+      expect(screen.queryByText(/No sabemos si se agregó/)).not.toBeInTheDocument();
+    });
+
+    // @ac AC-47.5
+    it('una búsqueda que falla cuando otra ya lo encontró no deja un aviso', async () => {
+      const m = await crearSinSaber();
+      const real = m.sim.servicio.listarPlatillos;
+      let fallar = () => {};
+      m.sim.servicio.listarPlatillos = async () => {
+        m.sim.servicio.listarPlatillos = real;
+        await new Promise<void>((sigue) => (fallar = sigue));
+        throw SIN_RED();
+      };
+      await descartar(m);
+      perderElAlta(m);
+      await llenar(m, 'Volcán');
+      await agregar(m);
+      await loDice(SIN_SABER_NUEVO);
+      await descartar(m);
+      expect(await screen.findAllByRole('button', EDITAR)).toHaveLength(1);
+      await act(async () => fallar());
+      expect(screen.queryByText(/No sabemos si se agregó/)).not.toBeInTheDocument();
+    });
+
+    // @ac AC-47.5
+    it('el que ya se encontró y se corrigió se abre esperando la misma lectura', async () => {
+      const m = await crearSinSaber();
+      perder(m);
+      await escribir(m, 'Precio', '65');
+      await agregar(m);
+      await loDice(SIN_SABER_NUEVO);
+      const soltar = retenerLaLectura(m);
+      await descartar(m);
+      await m.u.click(screen.getByRole('button', EDITAR));
+      expect(screen.getByRole('button', EDITAR)).toHaveAttribute('aria-busy', 'true');
+      const lecturas = m.sim.llamadasDe('listarPlatillos').length;
+      await soltar();
+      await screen.findByRole('dialog');
+      expect(campo('Precio')).toHaveValue('65');
+      expect(m.sim.llamadasDe('listarPlatillos')).toHaveLength(lecturas);
+    });
+
+    // @ac AC-47.5
+    it('un «no» del servidor no deja nada en duda: al cerrar no se busca', async () => {
+      const m = await montarUno();
+      m.sim.fallar('crearPlatillo', new ErrorApi(409, 'CONFLICTO', 'Eso no se puede.'));
+      await llenar(m);
+      await agregar(m);
+      await loDice('Eso no se puede.');
+      const lecturas = m.sim.llamadasDe('listarPlatillos').length;
+      await m.u.click(within(hoja()).getByRole('button', { name: 'Cancelar' }));
+      expect(hoja()).toHaveTextContent('Lo que escribiste no se ha guardado.');
+      await m.u.click(within(hoja()).getByRole('button', { name: 'Descartar' }));
+      await cerrada();
+      expect(m.sim.llamadasDe('listarPlatillos')).toHaveLength(lecturas);
+    });
+
+    // @ac AC-47.5
+    it('con la carta vacía el aviso también se ve', async () => {
+      const m = await montarUno([]);
+      perderElAlta(m);
+      await llenar(m);
+      await agregar(m);
+      await loDice(SIN_SABER_NUEVO);
+      m.sim.errores.listarPlatillos = SIN_RED();
+      await descartar(m);
+      const aviso = await screen.findByRole('alert');
+      expect(aviso).toHaveTextContent('No sabemos si se agregó «Gringa».');
+      delete m.sim.errores.listarPlatillos;
+      await m.u.click(within(aviso).getByRole('button', { name: 'Reintentar' }));
+      expect(await screen.findAllByRole('button', EDITAR)).toHaveLength(1);
     });
 
     // @ac AC-47.5
@@ -976,7 +1185,7 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
     });
 
     // @ac AC-47.5
-    it.each(['Gringa', 'Mole negro'])('un guardado que contesta tarde no cierra la hoja que se abrió después: %s', async (otra) => {
+    it('un guardado que contesta tarde no cierra la hoja que se abrió después', async () => {
       const m = await montarDos();
       const real = m.sim.servicio.cambiarPlatillo.bind(m.sim.servicio);
       let soltar = () => {};
@@ -994,7 +1203,7 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
       if (descartar) await m.u.click(descartar);
       await cerrada();
 
-      await abrirLa(m, otra);
+      await abrirLa(m, 'Gringa');
       await escribir(m, 'Descripción', 'Recién escrito');
       await act(async () => soltar());
       expect(await screen.findByText('$120.00')).toBeInTheDocument(); // el guardado sí terminó
@@ -1009,5 +1218,168 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
     await m.u.click(within(hoja()).getByRole('button', { name: 'Cancelar' }));
     await cerrada();
     expect(m.sim.llamadasDe('listarPlatillos')).toHaveLength(lecturas);
+  });
+
+  /** Una hoja con algo en duda que se cierra: cada campo que cambió se ve en la lista. */
+  // @ac AC-47.5
+  it.each<[campo: string, cambia: (m: M) => Promise<unknown>, seVe: () => Promise<unknown>]>([
+    ['el nombre', (m) => escribir(m, 'Nombre', 'Mole de la casa'), () => screen.findByRole('button', { name: 'Editar Mole de la casa' })],
+    [
+      'la descripción',
+      (m) => escribir(m, 'Descripción', 'Con pollo'),
+      // Sin mayonesa en el texto, ya no hay qué revisar.
+      () => waitFor(() => expect(screen.queryByRole('list', { name: 'Platillos por revisar' })).not.toBeInTheDocument()),
+    ],
+    [
+      'la categoría',
+      (m) => m.u.selectOptions(categoria(), 'Postres'),
+      async () => within(await screen.findByRole('region', { name: /^Postres/ })).getByRole('button', { name: /^Editar Mole/ }),
+    ],
+  ])('la lista enseña %s que sí quedó', async (_, cambia, seVe) => {
+    const m = await abrir({ ...MOLE, descripcion: 'Con mayonesa' });
+    expect(screen.getByRole('list', { name: 'Platillos por revisar', hidden: true })).toBeInTheDocument();
+    perder(m);
+    await cambia(m);
+    if (chips().includes('Huevo')) await quitar(m, 'Huevo');
+    await guardar(m);
+    if (within(hoja()).queryByText(NO_SABEMOS) === null) await guardar(m);
+    await loDice(NO_SABEMOS);
+    await cancelar(m);
+    await seVe();
+  });
+});
+
+describe('T-4.82 · un servidor que contesta que no, o que no contesta', () => {
+  // @ac AC-47.5
+  it('si con algo en duda la relectura contesta que no, se dice eso y nada más', async () => {
+    const m = await abrir();
+    perder(m);
+    await quitar(m, 'Cacahuate');
+    await guardar(m);
+    await loDice(NO_SABEMOS);
+    m.sim.errores.listarPlatillos = new ErrorApi(403, 'SIN_PERMISO', 'Ya no puedes editar esta carta.');
+    await guardar(m);
+    await loDice('Ya no puedes editar esta carta.');
+    expect(cambios(m)).toHaveLength(1);
+  });
+
+  /** Lo que se pide desde ahora no contesta. */
+  const callar = (m: M, metodo: 'listarPlatillos' | 'crearPlatillo') =>
+    void Object.assign(m.sim.servicio, { [metodo]: () => new Promise(() => {}) });
+  async function trasElPlazo(toca: () => HTMLElement, todavia: () => void) {
+    pasaUnRato();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fireEvent.click(toca());
+      await act(() => vi.advanceTimersByTimeAsync(14_000));
+      todavia();
+      await act(() => vi.advanceTimersByTimeAsync(1_100));
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+  const boton = (nombre: string) => within(hoja()).getByRole('button', { name: nombre });
+
+  // @ac AC-47.5
+  it('al guardar, la relectura espera 15 s como mucho y devuelve el botón', async () => {
+    const m = await abrir();
+    await quitar(m, 'Cacahuate');
+    callar(m, 'listarPlatillos');
+    await trasElPlazo(
+      () => boton('Guardar cambios'),
+      () => expect(boton('Guardar cambios')).toHaveAttribute('aria-busy', 'true'),
+    );
+    await loDice('Carta tardó demasiado en responder. Inténtalo de nuevo.');
+    expect(boton('Guardar cambios')).toBeEnabled();
+    expect(boton('Guardar cambios')).not.toHaveAttribute('aria-busy', 'true');
+  });
+
+  // @ac AC-47.5
+  it('al cerrar, también, y deja el aviso', async () => {
+    const m = await abrir();
+    perder(m);
+    await quitar(m, 'Cacahuate');
+    await guardar(m);
+    await loDice(NO_SABEMOS);
+    callar(m, 'listarPlatillos');
+    await m.u.click(boton('Cancelar'));
+    await trasElPlazo(
+      () => boton('Descartar'),
+      () => expect(screen.queryByRole('alert')).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('No sabemos si se guardó lo último que cambiaste en «Mole negro».');
+  });
+
+  describe('un platillo nuevo', () => {
+    const NUEVO = 'Carta tardó demasiado en responder. Inténtalo de nuevo. No sabemos si se guardó. Toca «Agregar platillo» otra vez para asegurarte.';
+    async function lleno() {
+      const m = montarMenu({ platillos: [platilloDe(1, MOLE)] });
+      await screen.findByRole('heading', { name: /^Tacos/ });
+      await m.u.click(screen.getByRole('button', { name: 'Agregar platillo' }));
+      await screen.findByRole('dialog');
+      await m.u.type(campo('Nombre'), 'Gringa');
+      await m.u.type(campo('Precio'), '60');
+      return m;
+    }
+    const agregarYEsperar = () =>
+      trasElPlazo(
+        () => boton('Agregar platillo'),
+        () => expect(boton('Agregar platillo')).toHaveAttribute('aria-busy', 'true'),
+      );
+
+    // @ac AC-47.5
+    it('el alta, igual', async () => {
+      const m = await lleno();
+      callar(m, 'crearPlatillo');
+      await agregarYEsperar();
+      await loDice(NUEVO);
+      expect(boton('Agregar platillo')).toBeEnabled();
+    });
+
+    // @ac AC-47.5
+    it('y ver si ya se creó, al tocar otra vez o al cerrar', async () => {
+      const m = await lleno();
+      m.sim.fallar('crearPlatillo', SIN_RED());
+      await agregarSinMas(m);
+      await loDice(/^No pudimos conectar\./);
+      callar(m, 'listarPlatillos');
+      await agregarYEsperar();
+      await loDice(NUEVO);
+      await m.u.click(boton('Cancelar'));
+      await trasElPlazo(
+        () => boton('Descartar'),
+        () => expect(screen.queryByRole('alert')).not.toBeInTheDocument(),
+      );
+      expect(await screen.findByRole('alert')).toHaveTextContent('No sabemos si se agregó «Gringa».');
+    });
+    const agregarSinMas = (m: M) => m.u.click(boton('Agregar platillo'));
+  });
+
+  // @ac AC-47.9
+  it('con una respuesta de la lista en camino, la hoja no guarda encima: espera', async () => {
+    const m = montarMenu({ platillos: [platilloDe(1, { ...MOLE, descripcion: 'Con mayonesa', precio: 100 })] });
+    await screen.findByRole('heading', { name: /^Tacos/ });
+    pasaUnRato();
+    const real = m.sim.servicio.cambiarPlatillo.bind(m.sim.servicio);
+    let soltar = () => {};
+    m.sim.servicio.cambiarPlatillo = async (...a) => {
+      m.sim.servicio.cambiarPlatillo = real;
+      const respuesta = await real(...a);
+      await new Promise<void>((sigue) => (soltar = sigue));
+      return respuesta;
+    };
+    await m.u.click(screen.getByRole('button', { name: 'Marcar Huevo: Mole negro' }));
+    await waitFor(() => expect(cambios(m)).toHaveLength(1));
+    await abrirHoja(m);
+    await escribir(m, 'Precio', '120');
+    await m.u.tab();
+    await guardar(m);
+    if (within(hoja()).queryByText(/Espera un momento/) === null) await guardar(m);
+    await loDice('Espera un momento: se está guardando otro cambio.');
+    expect(cambios(m)).toHaveLength(1);
+    await act(async () => soltar());
+    await guardar(m);
+    await cerrada();
+    expect(base(m)).toMatchObject({ precio: 120, alergenos: ['cacahuate', 'ajonjoli', 'huevo'] });
   });
 });

@@ -19,17 +19,20 @@ const MAX_ALERGENOS = 3;
 
 /**
  * Una fila del menú. Está memoizada: con 400 platillos, tocar un interruptor sólo repinta su fila
- * (las acciones llegan estables y `ocupado`/`arrastrando` son booleanos, no objetos nuevos).
+ * (las acciones llegan estables y `ocupado`/`abriendo`/`arrastrando` son booleanos, no objetos nuevos).
  */
 export const FilaPlatillo = memo(function FilaPlatillo({
   platillo,
   ocupado,
+  abriendo,
   reordenable,
   arrastrando,
   acciones,
 }: {
   platillo: Platillo;
   ocupado: boolean;
+  /** Se tocó «Editar» y antes hay que ver cómo quedó: lo último que se mandó no contestó. */
+  abriendo: boolean;
   reordenable: boolean;
   arrastrando: boolean;
   acciones: AccionesFila;
@@ -74,11 +77,17 @@ export const FilaPlatillo = memo(function FilaPlatillo({
             data-cubre=""
             aria-label={`Editar ${nombre}`}
             aria-describedby={`precio-${id} etiquetas-${id}`}
+            aria-busy={abriendo || undefined}
             title={nombre}
             onClick={() => acciones.alEditar(id)}
           />
           <span className={c.nombre}>{nombre}</span>
           <span id={`precio-${id}`} className={c.precio}>{formatearPrecio(platillo.precio)}</span>
+          {abriendo && (
+            <span className={c.abriendo} role="status">
+              Abriendo…
+            </span>
+          )}
           {(alergenos.length > 0 || !platillo.disponible) && (
             <span id={`etiquetas-${id}`} className={c.etiquetas}>
               {!platillo.disponible && <Chip tono="error">Agotado</Chip>}

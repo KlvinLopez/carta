@@ -4,13 +4,16 @@
 // Y de «¿Qué lleva?» (T-4.82): **sólo se va lo que es exactamente la palabra que el dueño dijo que no lleva, y lo demás sigue ahí,
 // letra por letra** (Calvin, B43). Cuáles lo son lo sabe el juez por su cuenta (`EXACTAS`).
 // Y de guardar (T-4.82): **al tocar «Guardar cambios», o queda en la base lo que la hoja enseña, o la hoja se queda abierta y lo
-// dice**, también si la respuesta del guardado de antes se perdió: se aplicó, no se aplicó, o se aplica cuando ya se leyó. Lo único
-// que puede verse distinto es lo que otra pantalla cambió y ésta no tocó. Qué tocó cada una lo apunta el juez (`tocadas`). Y
-// «alguien cambió este platillo en otra pantalla» sólo se dice si alguien lo cambió (`cambioLaOtra`).
+// dice**, también si la respuesta del guardado de antes se perdió: se aplicó, no se aplicó, o se aplica más tarde. Lo único que puede
+// verse distinto es lo que otra pantalla cambió y ésta no tocó. Qué tocó cada una lo apunta el juez (`tocadas`). Y «alguien cambió
+// este platillo en otra pantalla» sólo se dice si alguien lo cambió (`cambioLaOtra`).
+// Y la que manda (T-4.82): **un alérgeno cuyo último autor no es esta hoja no desaparece si ella no lo enseñó al abrirse.** Quién puso
+// cada cosa lo lleva el juez (`autor`): una hoja que se cierra y se vuelve a abrir es otra. La única salida: que lo que hay en la base
+// sea, letra por letra, algo que esta hoja mandó; ahí nadie puede distinguir de quién es.
 // **El juez lee los textos con el lector de Carta** (`alergenosDelTexto`): un error del lector lo comete también él y aquí no se
 // ve. Al lector lo vigila `compartido/alergenos/textos-de-carta.txt`, con las respuestas escritas a mano. La excepción es `NIEGA`:
 // de «sin azúcar añadida ni harina» el juez sabe por su cuenta que a quien filtra Gluten hay que decirle algo.
-// Más secuencias: `SECUENCIAS=40000 npx vitest run src/admin/menu/alergenos-al-azar.test.ts`.
+// Más secuencias: `SECUENCIAS=40000 DESDE=1 npx vitest run src/admin/menu/alergenos-al-azar.test.ts`.
 import { expect, it } from 'vitest';
 
 import { opcionesDe } from '../../compartido/alergenos/opciones';
@@ -23,8 +26,8 @@ import {
   cambiosPorRespuesta,
   contradicciones,
   esDelDueno,
-  loDistinto,
   loQueCambio,
+  loQueTieneDeMas,
   preguntasDe,
   quedaElAlergeno,
   quedaLaEtiqueta,
@@ -38,6 +41,8 @@ import { hayQueLeer, loQueSeManda, type Envio } from './loQueSeManda';
 import type { CambiosPlatillo, Platillo } from './tipos';
 
 const SECUENCIAS = Number(process.env.SECUENCIAS ?? 2000);
+/** Desde qué semilla: para repartir muchas entre varios procesos. */
+const DESDE = Number(process.env.DESDE ?? 1);
 
 /** Cada uno es un trozo: van unidos con comas. */
 const TROZOS = [
@@ -81,6 +86,8 @@ function azar(semilla: number) {
 }
 
 interface Pantalla {
+  /** Una por cada vez que se abre: el autor de lo que manda. */
+  hoja: number;
   abierto: Platillo;
   nombre: string;
   descripcion: string;
@@ -92,22 +99,38 @@ interface Pantalla {
   /** Lo que sabe el juez: las marcas que son del dueño y las que quitó aquí. */
   suyas: Set<string>;
   quitadas: Set<string>;
-  /** Lo que quitó o puso a mano en las listas, aunque después quede igual: `alergenos huevo`. */
+  /** Lo que puso a mano en las listas, aunque ya estuviera: `alergenos huevo`. */
   tocadas: Set<string>;
   /** Lo mismo como lo apunta el editor para guardar: con sus respuestas. */
-  decidido: Set<string>;
-  /** Lo que mandó sin respuesta desde esta hoja: campos enteros y cosas de las listas. */
+  puesto: Set<string>;
+  /** Lo que mandó sin respuesta desde esta hoja: los campos enteros, los cambios tal cual, y lo que con ellos quitó de las listas. */
   mandadas: Set<string>;
+  envios: CambiosPlatillo[];
+  quito: Set<string>;
+}
+
+/** Un envío que todavía no llega, y de qué hoja es cada cosa que puso. */
+interface EnCamino {
+  cambios: CambiosPlatillo;
+  pone: Map<string, number>;
 }
 
 const LISTAS = ['alergenos', 'etiquetas'] as const;
-/** Las cosas de esas listas que en una están y en la otra no. */
-const distintas = (a: Pick<Platillo, 'alergenos' | 'etiquetas'>, b: Pick<Platillo, 'alergenos' | 'etiquetas'>) =>
-  LISTAS.flatMap((x) => [...a[x].filter((y) => !b[x].includes(y)), ...b[x].filter((y) => !a[x].includes(y))].map((y) => `${x} ${y}`));
+type EnListas = Pick<Platillo, (typeof LISTAS)[number]>;
+const cosasDe = (p: EnListas) => LISTAS.flatMap((x) => p[x].map((y) => `${x} ${y}`));
+/** Lo que está en las listas de una y no en las de la otra. */
+const deMas = (a: EnListas, b: EnListas) => cosasDe(a).filter((x) => !cosasDe(b).includes(x));
 const ENTEROS = ['nombre', 'descripcion', 'que_lleva', 'precio'] as const;
+/** Lo que se mandó, ¿es lo que hay? Los campos por su texto y las listas sin orden. */
+const esLoQueHay = (mandado: CambiosPlatillo, hay: Platillo) =>
+  Object.entries(mandado).every(([x, valor]) => {
+    const deHoy = hay[x as keyof Platillo];
+    const enOrden = (lista: unknown[]) => lista.map((y) => JSON.stringify(y)).sort().join();
+    return Array.isArray(valor) ? enOrden(valor) === enOrden(deHoy as unknown[]) : String(valor ?? '') === String(deHoy ?? '');
+  });
 
-/** Cuántas respuestas se perdieron, en todas las secuencias. */
-let perdidas = 0;
+/** Cuántas veces pasó cada cosa, en todas las secuencias: sin ellas la prueba no diría nada. */
+const veces = { perdidas: 0, llegoTarde: 0, reabiertaConDuda: 0, deOtroSeQuedo: 0 };
 
 function correr(semilla: number): string[] {
   const { numero, uno, varios } = azar(semilla);
@@ -140,51 +163,58 @@ function correr(semilla: number): string[] {
         for (const dada of [...dadas].filter((x) => x.endsWith(`|${deAntes}`))) dadas.add(`${dada.split('|')[0]}|${trozo}`);
   };
 
-  const abrir = (): Pantalla => ({
-    abierto: { ...servidor },
-    nombre: servidor.nombre,
-    descripcion: servidor.descripcion ?? '',
-    precio: Number(servidor.precio),
-    marcas: { alergenos: servidor.alergenos, puestas: [], noLoLleva: servidor.no_lo_lleva ?? [], queLleva: servidor.que_lleva ?? '' },
-    etiquetas: servidor.etiquetas,
+  let hojas = 0;
+  const abrir = (visto = servidor): Pantalla => ({
+    hoja: (hojas += 1),
+    abierto: { ...visto },
+    nombre: visto.nombre,
+    descripcion: visto.descripcion ?? '',
+    precio: Number(visto.precio),
+    marcas: { alergenos: visto.alergenos, puestas: [], noLoLleva: visto.no_lo_lleva ?? [], queLleva: visto.que_lleva ?? '' },
+    etiquetas: visto.etiquetas,
     escrito: '',
-    suyas: new Set(servidor.alergenos),
+    suyas: new Set(visto.alergenos),
     quitadas: new Set(),
     tocadas: new Set(),
-    decidido: new Set(),
+    puesto: new Set(),
     mandadas: new Set(),
+    envios: [],
+    quito: new Set(),
   });
+  /** Quién puso por última vez cada cosa de las listas: el número de su hoja. Lo de siempre y lo de la lista de Menú no es de ninguna. */
+  const autor = new Map<string, number>();
+  /** Cómo tiene cada pantalla el platillo en su lista: con eso se abre la hoja, si no hay nada en duda. */
+  const vista = [servidor, servidor];
   /** Lo que mandó cada pantalla y no se sabe si quedó, y lo que todavía puede llegarle al servidor. */
   const enDuda: Envio[][] = [[], []];
-  const enCamino: (CambiosPlatillo | null)[] = [null, null];
-  /** Las cosas de las listas que mandó cada pantalla sin respuesta, también desde una hoja que ya cerró: las puede quitar. */
-  const mandoCada = [new Set<string>(), new Set<string>()];
-  /** Lo mismo de los campos enteros, con su valor: si la base lo tiene, es de esta persona y no de otra pantalla. */
+  const enCamino: (EnCamino | null)[] = [null, null];
+  /** Los alérgenos que quitó cada pantalla sin respuesta, también desde una hoja que ya cerró: si otra los enseña, vuelven. */
+  const quitoCada = [new Set<string>(), new Set<string>()];
+  /** Los campos enteros que mandó, con su valor: si la base lo tiene, es de esta persona y no de otra pantalla. */
   const valores = [new Set<string>(), new Set<string>()];
   /** Si desde que cada pantalla lo abrió se publicó algo desde otro sitio. */
   const cambioLaOtra = [false, false];
-  const deLoQueTenia = (abierto: Platillo): Partial<Pantalla> => ({
-    abierto: { ...abierto },
-    nombre: abierto.nombre,
-    descripcion: abierto.descripcion ?? '',
-    precio: Number(abierto.precio),
-    marcas: { alergenos: abierto.alergenos, puestas: [], noLoLleva: abierto.no_lo_lleva ?? [], queLleva: abierto.que_lleva ?? '' },
-    etiquetas: abierto.etiquetas,
-    suyas: new Set(abierto.alergenos),
-  });
   const pantallas = [abrir(), abrir()];
   const falla = (que: string): never => {
     throw new Error(`semilla ${semilla}: ${que}\n${pasos.join('\n')}\n${JSON.stringify(servidor)}`);
   };
 
-  /**
-   * Lo que se publicó, contra lo que dijo el dueño. `quitadas`: las que esta pantalla sí podía quitar. `tarde`: un envío suyo de antes
-   * que entra justo antes que éste. Se compara con lo que había sin él, que es lo que se leyó.
-   */
-  function publicar(cambios: CambiosPlatillo, quitadas: Set<string>, puestas: Set<string>, entero: boolean, tarde: CambiosPlatillo | null = null) {
+  /** Lo aplica el servidor. De quien puso algo que no estaba es, desde ahora, ese algo. */
+  function aplicar({ cambios, pone }: EnCamino) {
     const antes = servidor;
-    servidor = { ...servidor, ...tarde, ...cambios } as Platillo;
-    for (const a of antes.alergenos) if (!servidor.alergenos.includes(a) && !quitadas.has(a)) falla(`se borró ${a}, que nadie quitó`);
+    servidor = { ...servidor, ...cambios } as Platillo;
+    for (const x of deMas(servidor, antes)) autor.set(x, pone.get(x) ?? autor.get(x) ?? 0);
+  }
+
+  /**
+   * Lo que se publicó, contra lo que dijo el dueño. `seFue`: si quien lo publica podía quitar eso. `tarde`: un envío suyo de antes que
+   * entra justo antes que éste. Se compara con lo que había sin él, que es lo que se leyó.
+   */
+  function publicar(envio: EnCamino, seFue: (cosa: string) => boolean, puestas: Set<string>, entero: boolean, tarde: EnCamino | null = null) {
+    const antes = servidor;
+    if (tarde) aplicar(tarde);
+    aplicar(envio);
+    for (const x of deMas(antes, servidor)) if (!seFue(x)) falla(`se borró ${x}, que nadie quitó y es de la hoja ${autor.get(x) ?? 0}`);
     for (const a of puestas) if (!servidor.alergenos.includes(a)) falla(`se perdió ${a}, que puso el dueño`);
     for (const r of servidor.no_lo_lleva ?? []) if (!dadas.has(`${r.alergeno}|${r.trozo}`)) falla(`«No lo lleva» que nadie dio: ${r.alergeno} por «${r.trozo}»`);
     const lee = alergenosDelTexto([servidor.nombre, servidor.descripcion, servidor.que_lleva]).dice.map((x) => x.alergeno);
@@ -203,17 +233,26 @@ function correr(semilla: number): string[] {
     if (contradicciones(servidor.alergenos, servidor.etiquetas).length > 0) falla('publicado algo que se contradice');
   }
 
-  for (let paso = 0; paso < 14; paso += 1) {
+  for (let paso = 0; paso < 16; paso += 1) {
+    for (const [i, envio] of enCamino.entries()) {
+      if (!envio || numero() > 0.1) continue;
+      // Llega cuando nadie está guardando. Lo que pise de otra pantalla no lo puede evitar el teléfono.
+      aplicar(envio);
+      enCamino[i] = null;
+      cambioLaOtra.fill(true);
+      veces.llegoTarde += 1;
+      pasos.push(`${i} llega tarde: ${JSON.stringify(envio.cambios)}`);
+    }
     // Quien no supo si se guardó suele seguir en esa hoja: la toca otra vez y vuelve a guardar.
     const sinSaber = pantallas.findIndex((x) => x.mandadas.size > 0);
     const cual = sinSaber >= 0 && numero() < 0.7 ? sinSaber : numero() < 0.7 ? 0 : 1;
     const p = pantallas[cual]!;
     const enListas = () => ({ alergenos: p.marcas.alergenos, etiquetas: p.etiquetas, no_lo_lleva: respuestasPorGuardar(p.marcas) });
     let listasDeAntes = enListas();
-    /** Lo que hizo la persona con su mano, no el panel. `dichas`: las que dijo que van, también si ya estaban. */
+    /** Lo que puso la persona con su mano, no el panel. `dichas`: las que dijo que van, también si ya estaban. */
     const apuntar = (dichas: string[] = []) => {
-      for (const x of [...distintas(listasDeAntes, enListas()), ...dichas]) p.tocadas.add(x);
-      for (const x of [...loDistinto(listasDeAntes, enListas()), ...dichas]) p.decidido.add(x);
+      for (const x of [...deMas(enListas(), listasDeAntes), ...dichas]) p.tocadas.add(x);
+      for (const x of [...loQueTieneDeMas(enListas(), listasDeAntes), ...dichas]) p.puesto.add(x);
     };
     const textos = () => [p.nombre, p.descripcion];
     const loEscrito = () => [...textos(), p.marcas.queLleva];
@@ -234,7 +273,7 @@ function correr(semilla: number): string[] {
       sigueDicho(antes, p.marcas.queLleva);
     };
     const DE_SIEMPRE = ['texto', 'texto', 'renglon', 'renglon', 'nombre', 'chip', 'chip', 'sinAgregar', 'quitar', 'quitar', 'etiqueta', 'escoger', 'precio', 'guardar', 'guardar', 'lista', 'quitaYPone', 'reabrir', 'regresa'] as const;
-    const TRAS_PERDERSE = ['renglon', 'regresa', 'regresa', 'quitaYPone', 'quitar', 'guardar', 'guardar', 'guardar'] as const;
+    const TRAS_PERDERSE = ['renglon', 'regresa', 'regresa', 'quitaYPone', 'quitar', 'reabrir', 'reabrir', 'guardar', 'guardar', 'guardar'] as const;
     // Y si otra pantalla estuvo aquí, que a veces se quite y se vuelva a poner algo que ella tocó.
     const accion = p.mandadas.size > 0 && numero() < 0.6 ? uno(TRAS_PERDERSE) : cambioLaOtra[cual] && numero() < 0.15 ? 'quitaYPone' : uno(DE_SIEMPRE);
     // Tocar cualquier otra cosa saca el cursor del campo; con Enter se guarda sin salir de él.
@@ -301,11 +340,15 @@ function correr(semilla: number): string[] {
       }
     }
     if (accion === 'reabrir') {
-      // La cierra sin guardar. A veces no hubo red para ver cómo quedó, y la abre como la tenía.
-      const sinVerlo = numero() < 0.3;
-      pantallas[cual] = sinVerlo ? { ...abrir(), ...deLoQueTenia(p.abierto) } : abrir();
-      cambioLaOtra[cual] &&= sinVerlo;
-      pasos.push(`${cual} reabrir${sinVerlo ? ' sin red' : ''}`);
+      // La cierra sin guardar. Con algo en duda, la hoja no se abre sin leer antes; si no, se abre con lo que tenga la lista.
+      const conDuda = enDuda[cual]!.length > 0;
+      if (conDuda) {
+        vista[cual] = servidor;
+        cambioLaOtra[cual] = false;
+        veces.reabiertaConDuda += 1;
+      }
+      pantallas[cual] = abrir(vista[cual]);
+      pasos.push(`${cual} reabrir${conDuda ? ' con algo en duda' : ''}`);
       continue;
     }
     if (accion === 'escoger') {
@@ -337,7 +380,7 @@ function correr(semilla: number): string[] {
       if (!lleva) dijoQueNo([servidor.nombre, servidor.descripcion, servidor.que_lleva], [x.alergeno]);
       const cambios = cambiosPorRespuesta(servidor, x, lleva);
       if (cambios.que_lleva !== undefined) sigueDicho(servidor.que_lleva, cambios.que_lleva);
-      publicar(cambios, new Set(seVan), new Set(), false);
+      publicar({ cambios, pone: new Map() }, (cosa) => seVan.some((a) => cosa === `alergenos ${a}`) || cosa.startsWith('etiquetas '), new Set(), false);
       cambioLaOtra.fill(true);
       continue;
     }
@@ -360,73 +403,97 @@ function correr(semilla: number): string[] {
       no_lo_lleva: respuestasPorGuardar(p.marcas),
     };
     // Como el editor y `useMenu`: si hace falta, lee y junta; y manda.
-    const suyos = loQueCambio(completo, p.abierto);
-    const loQueVa = hayQueLeer(suyos, p.decidido, enDuda[cual]!)
-      ? loQueSeManda(completo, p.abierto, p.decidido, enDuda[cual]!, servidor)
-      : { cambios: suyos, decidido: p.decidido };
+    const loQueVa = hayQueLeer(completo, p.abierto, p.puesto, enDuda[cual]!)
+      ? loQueSeManda(completo, p.abierto, p.puesto, enDuda[cual]!, servidor)
+      : { cambios: loQueCambio(completo, p.abierto), suyo: new Set<string>() };
     pasos.push(`  → ${JSON.stringify(loQueVa && loQueVa.cambios)}`);
     if (!loQueVa && !cambioLaOtra[cual]) falla('dice que alguien cambió el platillo, y nadie más lo cambió');
     if (loQueVa) {
       const { cambios } = loQueVa;
-      const deHoy = servidor.que_lleva ?? null;
-      const esSuyo = deHoy === (p.abierto.que_lleva ?? null) || enDuda[cual]!.some((x) => (x.cambios.que_lleva ?? null) === deHoy);
-      if (cambios.que_lleva !== undefined && !esSuyo && cambios.que_lleva !== deHoy)
-        falla(`se borró «${deHoy}», que escribió la otra pantalla en el renglón`);
+      for (const campo of ['nombre', 'descripcion', 'que_lleva'] as const) {
+        const [va, hay, alAbrir] = [cambios[campo], servidor[campo], p.abierto[campo]].map((x) => String(x ?? '')) as [string, string, string];
+        const deOtra = hay !== alAbrir && !valores[cual]!.has(`${campo} ${hay}`);
+        if (cambios[campo] !== undefined && deOtra && va !== hay) falla(`se borró «${hay}», que escribió la otra pantalla en ${campo}`);
+      }
       const soloElPrecio = Object.keys(cambios).every((campo) => campo === 'precio');
-      // Lo que marcó el panel y ya se mandó lo puede quitar el panel, si el texto ya no lo dice.
-      const quitables = new Set([...p.quitadas, ...[...mandoCada[cual]!].flatMap((x) => (x.startsWith('alergenos ') ? [x.slice(10)] : []))]);
-      for (const a of p.suyas) if (p.marcas.alergenos.includes(a)) quitables.delete(a);
-      const puestas = new Set([...p.suyas].filter((a) => p.marcas.alergenos.includes(a) && (!p.abierto.alergenos.includes(a) || p.tocadas.has(`alergenos ${a}`))));
+      const [alAbrir, seVe] = [cosasDe(p.abierto), cosasDe(completo)];
+      const puestas = new Set(p.marcas.alergenos.filter((a) => p.suyas.has(a) && (!alAbrir.includes(`alergenos ${a}`) || p.tocadas.has(`alergenos ${a}`))));
+      const [leido, tarde] = [servidor, enCamino[cual]!];
+      // Ahí nadie puede distinguir de quién es.
+      const igualQueAlgoSuyo = (x: string) =>
+        p.envios.some((e) => LISTAS.some((l) => e[l]?.some((y) => x === `${l} ${y}`)) && esLoQueHay(e, leido));
+      /** Lo que esta hoja puede quitar: lo que quitó la persona de lo que había al abrir, y lo que ella misma puso. */
+      const seFue = (x: string) => {
+        if (seVe.includes(x)) return x.startsWith('etiquetas ') && !!tarde; // se mira abajo
+        if (alAbrir.includes(x)) return x.startsWith('etiquetas ') || p.quitadas.has(x.slice(10));
+        return autor.get(x) === p.hoja || igualQueAlgoSuyo(x);
+      };
+      const envio: EnCamino = {
+        cambios,
+        pone: new Map(deMas(completo, p.abierto).filter((x) => !cosasDe(leido).includes(x) || autor.get(x) === p.hoja).map((x) => [x, p.hoja])),
+      };
       const publicarlo = () => {
         // Lo de antes puede entrar cuando éste ya leyó: por eso lo que está en duda sale siempre otra vez.
-        const tarde = enCamino[cual];
         enCamino[cual] = null;
         if (!tarde && Object.keys(cambios).length === 0) return;
-        publicar(cambios, quitables, puestas, !soloElPrecio, tarde);
+        publicar(envio, seFue, puestas, !soloElPrecio, tarde);
         cambioLaOtra[1 - cual] = true;
       };
-      const [leido, tarde] = [servidor, enCamino[cual]];
       const suerte = Object.keys(cambios).length > 0 ? numero() : 1;
       if (suerte < 0.35) {
         // La respuesta se pierde: la hoja sigue abierta y lo dice.
-        const [seAplica, llegaTarde] = [suerte < 0.15, suerte >= 0.27];
+        const [seAplica, llegaTarde] = [suerte < 0.15, suerte >= 0.25];
         if (seAplica) publicarlo();
-        else if (llegaTarde) enCamino[cual] = { ...enCamino[cual], ...cambios };
+        else if (llegaTarde) enCamino[cual] = { cambios: { ...tarde?.cambios, ...cambios }, pone: new Map([...(tarde?.pone ?? []), ...envio.pone]) };
         enDuda[cual]!.push({ abierto: p.abierto, ...loQueVa });
+        p.envios.push(cambios);
         for (const campo of ENTEROS.filter((x) => cambios[x] !== undefined)) {
           p.mandadas.add(campo);
           valores[cual]!.add(`${campo} ${cambios[campo] ?? ''}`);
         }
-        // Sólo las listas que salieron: lo que la otra pantalla ya había puesto igual no se manda.
-        for (const x of distintas(completo, p.abierto).filter((y) => LISTAS.some((l) => cambios[l] && y.startsWith(`${l} `)))) {
-          p.mandadas.add(x);
-          mandoCada[cual]!.add(x);
+        // Sólo de las listas que salieron.
+        for (const x of deMas(p.abierto, completo).filter((y) => LISTAS.some((l) => cambios[l] && y.startsWith(`${l} `)))) {
+          p.quito.add(x);
+          if (x.startsWith('alergenos ')) quitoCada[cual]!.add(x);
         }
+        p.mandadas.add('algo');
         pasos.push(`  → sin respuesta: ${seAplica ? 'se aplicó' : llegaTarde ? 'en camino' : 'no se aplicó'}`);
-        perdidas += 1;
+        veces.perdidas += 1;
         continue;
       }
       publicarlo();
       enDuda[cual] = [];
       // La propiedad: lo que se ve es lo que hay, salvo lo que cambió otra pantalla y aquí nadie tocó.
       for (const campo of ENTEROS) {
-        const [visto, hay, alAbrir, habia] = [completo[campo], servidor[campo], p.abierto[campo], leido[campo]].map((x) => String(x ?? '')) as [string, string, string, string];
-        const loSuyo = visto !== alAbrir || p.mandadas.has(campo);
+        const [visto, hay, habiaAlAbrir, habia] = [completo[campo], servidor[campo], p.abierto[campo], leido[campo]].map((x) => String(x ?? '')) as [string, string, string, string];
+        const loSuyo = visto !== habiaAlAbrir || p.mandadas.has(campo);
         if (visto !== hay && (loSuyo || valores[cual]!.has(`${campo} ${hay}`))) falla(`la hoja dice «${visto}» en ${campo} y quedó «${hay}»`);
         // Y al revés: lo que cambió otra pantalla y aquí nadie tocó se queda como ella lo dejó.
-        const deOtra = !loSuyo && habia !== alAbrir && !valores[cual]!.has(`${campo} ${habia}`);
-        if (deOtra && hay !== habia && tarde?.[campo] === undefined) falla(`se regresó ${campo} de «${habia}» a «${hay}», y aquí nadie lo tocó`);
+        const deOtra = !loSuyo && habia !== habiaAlAbrir && !valores[cual]!.has(`${campo} ${habia}`);
+        if (deOtra && hay !== habia && tarde?.cambios[campo] === undefined) falla(`se regresó ${campo} de «${habia}» a «${hay}», y aquí nadie lo tocó`);
       }
-      const suyo = new Set([...p.tocadas, ...p.mandadas, ...distintas(completo, p.abierto)]);
-      for (const x of distintas(completo, servidor)) if (suyo.has(x)) falla(`la hoja y la base no coinciden en ${x}, que tocó esta persona`);
-      for (const x of distintas(leido, servidor)) if (!suyo.has(x) && !mandoCada[cual]!.has(x)) falla(`cambió ${x}, que aquí nadie tocó`);
+      const estaba = cosasDe(leido);
+      for (const x of deMas(completo, servidor)) {
+        const loQuitoOtra = alAbrir.includes(x) && !estaba.includes(x) && !p.tocadas.has(x) && !p.quito.has(x) && !quitoCada[cual]!.has(x);
+        // Una etiqueta que quitó una hoja ya cerrada, y que entró tarde: es el lado seguro.
+        const deUnaCerrada = x.startsWith('etiquetas ') && cambios.etiquetas === undefined && tarde?.cambios.etiquetas !== undefined;
+        if (!loQuitoOtra && !deUnaCerrada) falla(`la hoja enseña ${x} y no quedó`);
+      }
+      for (const x of deMas(servidor, completo)) {
+        if (alAbrir.includes(x)) falla(`se quitó ${x} y se quedó`);
+        if (autor.get(x) === p.hoja) falla(`quedó ${x}, que puso esta hoja y ya no enseña`);
+        veces.deOtroSeQuedo += 1;
+      }
     }
+    // No se guardó: a veces, en vez de volver a cargar la página, la cierra y la vuelve a abrir.
+    else if (numero() < 0.5) continue;
     // Guardado o no («Vuelve a cargar esta página»), se vuelve a abrir como está hoy, y sin memoria de lo que mandó.
     enDuda[cual] = [];
     enCamino[cual] = null;
-    mandoCada[cual] = new Set();
+    quitoCada[cual] = new Set();
     valores[cual] = new Set();
     cambioLaOtra[cual] = false;
+    vista[cual] = servidor;
     pantallas[cual] = abrir();
   }
   return pasos;
@@ -436,7 +503,7 @@ function correr(semilla: number): string[] {
 it('nada se publica sin marca ni respuesta del dueño, y sus marcas sólo las quita él', () => {
   let guardados = 0;
   let detenidos = 0;
-  for (let semilla = 1; semilla <= SECUENCIAS; semilla += 1) {
+  for (let semilla = DESDE; semilla < DESDE + SECUENCIAS; semilla += 1) {
     const pasos = correr(semilla);
     guardados += pasos.filter((x) => x.startsWith('  → {"')).length;
     detenidos += pasos.filter((x) => x === '  → null').length;
@@ -444,5 +511,8 @@ it('nada se publica sin marca ni respuesta del dueño, y sus marcas sólo las qu
   // Que de verdad se guardó, y que a veces la otra pantalla estorbó: sin eso no probaría nada.
   expect(guardados).toBeGreaterThan(SECUENCIAS / 2);
   expect(detenidos).toBeGreaterThan(SECUENCIAS / 100);
-  expect(perdidas).toBeGreaterThan(SECUENCIAS / 4);
+  expect(veces.perdidas).toBeGreaterThan(SECUENCIAS / 4);
+  expect(veces.llegoTarde).toBeGreaterThan(SECUENCIAS / 100);
+  expect(veces.reabiertaConDuda).toBeGreaterThan(SECUENCIAS / 20);
+  expect(veces.deOtroSeQuedo).toBeGreaterThan(SECUENCIAS / 100);
 }, 300_000);

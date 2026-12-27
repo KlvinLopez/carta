@@ -145,6 +145,98 @@ describe('T-4.84 · lo publicado que falta revisar', () => {
   });
 });
 
+describe('T-4.82 · lo que se contesta sobre un platillo que ya no es el que se vio', () => {
+  const NO_LO_LLEVA = [{ alergeno: 'huevo', trozo: 'Con mayonesa' }];
+  const cambioEnOtra = (nombre = 'Esquites') => `${nombre}. Este platillo cambió en otra pantalla: míralo otra vez.`;
+
+  // @ac AC-47.9
+  it('«No lo lleva» sin respuesta y, tras arrepentirse, «Marcar»: lo marca', async () => {
+    const m = await montar(ESQUITES);
+    const real = m.sim.servicio.cambiarPlatillo;
+    m.sim.servicio.cambiarPlatillo = async (...a) => {
+      m.sim.servicio.cambiarPlatillo = real;
+      await real(...a);
+      throw new ErrorApi(0, 'SIN_RED', 'No hay conexión.');
+    };
+    await m.u.click(boton('No lo lleva: Huevo, Esquites'));
+    expect(await within(lista()!).findByRole('alert')).toHaveTextContent('No hay conexión.');
+    pasaUnRato();
+    await m.u.click(boton('Marcar Huevo: Esquites'));
+    expect(await screen.findByText(CIERRE)).toBeInTheDocument();
+    expect(m.sim.platillos[0]).toMatchObject({ alergenos: ['huevo'], no_lo_lleva: [] });
+  });
+
+  // @ac AC-47.9
+  it.each<[que: string, toque: string, parche: Partial<Platillo>]>([
+    ['«No lo lleva», y ya estaba contestado', 'No lo lleva: Huevo, Esquites', { no_lo_lleva: NO_LO_LLEVA }],
+    ['«Marcar», y ya estaba marcado', 'Marcar Huevo: Esquites', { alergenos: ['huevo'] }],
+  ])('%s: no hay nada que guardar ni que decir', async (_, toque, parche) => {
+    const m = await montar(ESQUITES);
+    Object.assign(m.sim.platillos[0]!, parche);
+    await m.u.click(boton(toque));
+    expect(await screen.findByText(CIERRE)).toBeInTheDocument();
+    expect(cambios(m)).toEqual([]);
+  });
+
+  // @ac AC-47.9 AC-47.10
+  it.each<[que: string, toque: string, parche: Partial<Platillo>]>([
+    ['«Marcar» algo que ya no nombra', 'Marcar Huevo: Esquites', { descripcion: 'Con chile' }],
+    ['«No lo lleva» de algo que ya no nombra', 'No lo lleva: Huevo, Esquites', { descripcion: 'Con chile' }],
+    ['«No lo lleva» de algo que otra persona marcó', 'No lo lleva: Huevo, Esquites', { alergenos: ['huevo'] }],
+  ])('%s: la fila se va, el aviso no, y el cierre espera a que se lea', async (_, toque, parche) => {
+    const m = await montar(ESQUITES);
+    Object.assign(m.sim.platillos[0]!, parche);
+    await m.u.click(boton(toque));
+    expect(await screen.findByRole('alert')).toHaveTextContent(cambioEnOtra());
+    expect(lista()).toBeNull();
+    expect(screen.queryByText(CIERRE)).not.toBeInTheDocument();
+    expect(cambios(m)).toEqual([]);
+    expect(screen.getByRole('region', { name: 'Lo que no se guardó' })).toHaveFocus();
+    await m.u.click(boton('Entendido: Esquites'));
+    expect(screen.getByText(CIERRE)).toHaveFocus();
+  });
+
+  // @ac AC-47.9
+  it('contestar otro no borra un aviso sin leer', async () => {
+    const m = await montar(ESQUITES, SOPA);
+    m.sim.platillos[0]!.descripcion = 'Con chile';
+    await m.u.click(boton('Marcar Huevo: Esquites'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(cambioEnOtra());
+    expect(nombres()).toEqual(['Sopa']);
+    pasaUnRato();
+    await m.u.click(boton('Marcar Lácteos: Sopa'));
+    await waitFor(() => expect(lista()).toBeNull());
+    expect(screen.getByRole('alert')).toHaveTextContent(cambioEnOtra());
+    expect(screen.queryByText(CIERRE)).not.toBeInTheDocument();
+  });
+
+  // @ac AC-47.9
+  it('un aviso que estaba en su fila se va con ella', async () => {
+    const m = await montar(ESQUITES);
+    m.sim.fallar('cambiarPlatillo', new ErrorApi(0, 'SIN_RED', 'No hay conexión.'));
+    await m.u.click(boton('Marcar Huevo: Esquites'));
+    await within(lista()!).findByRole('alert');
+    await m.u.click(boton('Editar Esquites'));
+    const hoja = await screen.findByRole('dialog');
+    const guardar = () => m.u.click(within(hoja).getByRole('button', { name: 'Guardar cambios' }));
+    pasaUnRato();
+    await m.u.type(within(hoja).getByRole('textbox', { name: 'Alérgenos' }), 'Huevo{Enter}');
+    pasaUnRato();
+    await guardar();
+    expect(await screen.findByText(CIERRE)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  // @ac AC-47.11
+  it('si ahora se contradice con una etiqueta que no se enseñó, «Marcar» no marca: hay que escoger', async () => {
+    const m = await montar(ESQUITES);
+    m.sim.platillos[0]!.etiquetas = ['vegano'];
+    await m.u.click(boton('Marcar Huevo: Esquites'));
+    expect(await within(lista()!).findByRole('alert')).toHaveTextContent('cambió en otra pantalla');
+    expect(cambios(m)).toEqual([]);
+  });
+});
+
 describe('T-4.84 · al terminar', () => {
   // @ac AC-47.10
   it('queda el aviso de lo que la carta no dice', async () => {

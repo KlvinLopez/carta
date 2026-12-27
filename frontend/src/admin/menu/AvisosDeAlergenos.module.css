@@ -67,8 +67,21 @@
   line-height: 1.2;
 }
 
-.titulo:focus {
+.titulo:focus,
+.porRevisar:focus {
   outline: none;
+}
+
+/* Contestó cuando su fila ya no estaba: no se guardó, y se queda hasta que se lea. */
+.sinLeer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2) var(--esp-3);
+  min-width: 0;
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--superficie);
 }
 
 .ayuda {

@@ -3,8 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorApi } from '../../compartido/http';
 import { dijoQueNo, mensajeDe as conSuEspera, sinSaber } from '../gestion/mensajes';
 import { conPlazo } from '../gestion/plazo';
-import { cambiosPorRespuesta, loQueCambio, preguntasDe, type Completo, type Decidido, type Pregunta } from './loEscrito';
-import { hayQueLeer, loQueSeManda, SIN_SABER, type Envio } from './loQueSeManda';
+import { nombreGuardado } from './comoLoGuarda';
+import { cambiosPorRespuesta, loQueCambio, preguntasDe, sobreElDeHoy, yaDiceQueNo, type Completo, type Cosas, type Pregunta } from './loEscrito';
+import { hayQueLeer, loQueSeManda, quedoEntero, SIN_SABER, type Envio } from './loQueSeManda';
 import { conLoVisto, mandarConRespuestas } from './marchaAtras';
 import { cargarPlatillos, type ServicioMenu } from './servicio';
 import type { Categoria, Platillo, PlatilloNuevo } from './tipos';
@@ -31,8 +32,12 @@ const CAMBIO_EN_OTRA_PANTALLA =
 /** Tras una marcha atrás, el servidor no tiene dónde guardarla. Vale también para «Es vegano», que quita una marca y contesta. */
 const SIN_DONDE_GUARDARLA = 'Por ahora no podemos guardar esa respuesta: la pregunta se queda aquí. Inténtalo más tarde.';
 
-function noSabemos(error: unknown): ErrorApi {
-  const texto = [error instanceof ErrorApi && error.message, sinSaber('Guardar cambios')].filter(Boolean).join(' ');
+const GUARDAR = 'Guardar cambios';
+const AGREGAR = 'Agregar platillo';
+
+/** `boton`: el que hay que tocar otra vez. */
+function noSabemos(error: unknown, boton: string): ErrorApi {
+  const texto = [error instanceof ErrorApi && error.message, sinSaber(boton)].filter(Boolean).join(' ');
   const deLimite = error instanceof ErrorApi && error.estado === 429; // éste dice cuánto esperar
   return new ErrorApi(0, SIN_SABER, deLimite ? conSuEspera(error, texto) : texto);
 }
@@ -53,6 +58,14 @@ const lasMarcas = (p: Platillo) => ({
   no_lo_lleva: p.no_lo_lleva,
   que_lleva: p.que_lleva,
 });
+
+interface NuevoEnDuda {
+  mandado: PlatilloNuevo;
+  /** Cuál es, si ya se encontró. */
+  ya?: Platillo;
+  /** Su hoja ya se cerró. */
+  cerrada?: boolean;
+}
 
 function ordenar(lista: Platillo[]): Platillo[] {
   return [...lista].sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre, 'es'));
@@ -88,8 +101,10 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
   const enDuda = useRef(new Map<string, Envio[]>());
   /** El guardado que va en camino, por platillo: la hoja puede cerrarse antes de que conteste. */
   const guardando = useRef(new Map<string | null, Promise<void>>());
-  /** El nombre del último platillo nuevo que quizá se creó. */
-  const nuevoEnDuda = useRef<string | null>(null);
+  /** El último platillo nuevo que quizá se creó. */
+  const nuevoEnDuda = useRef<NuevoEnDuda | null>(null);
+  /** La lectura en curso para saber cómo quedó algo, por platillo: cerrar la hoja, «Reintentar» y «Editar» esperan la misma. */
+  const comprobando = useRef(new Map<string, Promise<boolean>>());
 
   useEffect(() => {
     const control = new AbortController();
@@ -191,33 +206,15 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
     [cambiarCampo, servicio],
   );
 
-  const crear = useCallback(
-    async ({ no_lo_lleva: respuestas, que_lleva: queLleva, ...loDemas }: Completo): Promise<void> => {
-      // Vacío no viaja: la versión anterior rechaza lo que no conoce.
-      const resto: PlatilloNuevo = queLleva ? { ...loDemas, que_lleva: queLleva } : loDemas;
-      // Si la carta que cargó no las trae, el servidor no las conoce (la versión anterior, tras una marcha atrás).
-      const viajan = respuestas.length > 0 && refPlatillos.current.every((p) => p.no_lo_lleva !== undefined);
-      const nuevo: PlatilloNuevo = viajan ? { ...resto, no_lo_lleva: respuestas } : resto;
-      try {
-        const creado = normalizar(await mandarConRespuestas(nuevo, (d) => servicio.crearPlatillo(rid, d)));
-        setPlatillos((ps) => [...ps, creado]);
-      } catch (error) {
-        if (!dijoQueNo(error)) nuevoEnDuda.current = nuevo.nombre;
-        throw error;
-      }
-    },
-    [rid, servicio],
-  );
-
   const editar = useCallback(
-    async (id: string, completo: Completo, abierto: Platillo, decidido: Decidido): Promise<void> => {
+    async (id: string, completo: Completo, abierto: Platillo, puesto: Cosas, boton = GUARDAR): Promise<void> => {
       const dudas = enDuda.current.get(id) ?? [];
-      let envio: Envio = { abierto, cambios: loQueCambio(completo, abierto), decidido };
-      if (hayQueLeer(envio.cambios, decidido, dudas)) {
+      let envio: Envio = { abierto, cambios: loQueCambio(completo, abierto), suyo: new Set() };
+      if (hayQueLeer(completo, abierto, puesto, dudas)) {
         const hoy = await conPlazo(() => releer(id)).catch((error: unknown) => {
-          throw dudas.length === 0 || dijoQueNo(error) ? error : noSabemos(error);
+          throw dudas.length === 0 || dijoQueNo(error) ? error : noSabemos(error, boton);
         });
-        const loQueVa = hoy && loQueSeManda(completo, abierto, decidido, dudas, hoy);
+        const loQueVa = hoy && loQueSeManda(completo, abierto, puesto, dudas, hoy);
         if (!loQueVa) throw new ErrorApi(0, 'CAMBIO_EN_OTRA_PANTALLA', CAMBIO_EN_OTRA_PANTALLA);
         envio = { abierto, ...loQueVa };
         if (Object.keys(envio.cambios).length === 0) return reemplazar(hoy);
@@ -228,30 +225,29 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
       } catch (error) {
         if (dijoQueNo(error)) throw error; // no se aplicó nada, y lo que ya estaba en duda sigue en duda
         enDuda.current.set(id, [...dudas, envio]);
-        throw noSabemos(error);
+        throw noSabemos(error, boton);
       }
     },
     [reemplazar, releer, servicio],
   );
 
-  /**
-   * Crea (`id = null`) o edita; los errores (409, 422) suben al editor, que los pone junto al campo. `abierto` es el platillo como
-   * estaba al empezar a editarlo, y `decidido`, lo que la persona quitó o puso aunque se vea igual (`loQueSeManda.ts`).
-   */
-  const guardar = useCallback(
-    async (id: string | null, completo: Completo, abierto: Platillo | null, decidido: Decidido): Promise<void> => {
-      if (id === null || !abierto) {
-        const enCamino = crear(completo);
-        guardando.current.set(null, enCamino);
-        return enCamino.finally(() => guardando.current.delete(null));
-      }
-      const cambios = loQueCambio(completo, abierto);
-      if (Object.keys(cambios).length === 0 && !hayQueLeer(cambios, decidido, enDuda.current.get(id) ?? [])) return;
+  /** Añade a la lista los que no estaban. Al instante también en `refPlatillos`: lo que sigue ya los busca ahí. */
+  const anadir = useCallback((nuevos: Platillo[]) => {
+    const faltan = (ps: Platillo[]) => nuevos.filter((x) => ps.every((p) => p.id !== x.id)).map(normalizar);
+    refPlatillos.current = [...refPlatillos.current, ...faltan(refPlatillos.current)];
+    setPlatillos((ps) => [...ps, ...faltan(ps)]);
+  }, []);
+
+  /** Guarda lo que cambió, si algo cambió. Un platillo a la vez: con otro cambio en camino, se niega. */
+  const editarSiCambio = useCallback(
+    async (id: string, completo: Completo, abierto: Platillo, puesto: Cosas, boton?: string): Promise<void> => {
+      const sinCambios = Object.keys(loQueCambio(completo, abierto)).length === 0;
+      if (sinCambios && !hayQueLeer(completo, abierto, puesto, enDuda.current.get(id) ?? [])) return;
       if (enVuelo.current.has(id) || contestando.current.has(id)) {
         throw new ErrorApi(0, 'OCUPADO', 'Espera un momento: se está guardando otro cambio.');
       }
       marcar(id, true);
-      const enCamino = editar(id, completo, abierto, decidido);
+      const enCamino = editar(id, completo, abierto, puesto, boton);
       guardando.current.set(id, enCamino);
       try {
         await enCamino;
@@ -260,40 +256,86 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
         marcar(id, false);
       }
     },
-    [crear, editar, marcar],
+    [editar, marcar],
   );
 
-  /** Se cerró la hoja de un platillo nuevo que quizá se creó: si está, aparece. Lo demás de la lista no se toca. */
-  const buscarElNuevo = useCallback(async (): Promise<void> => {
-    const nombre = nuevoEnDuda.current;
-    if (nombre === null) return;
-    try {
-      const { lista } = await cargarPlatillos(servicio, rid, true);
+  /**
+   * El servidor acepta dos platillos iguales: antes de mandar otra vez uno que quizá ya se creó, se mira si está. Es el nuestro si no
+   * estaba en la lista y es tal cual lo que se mandó.
+   */
+  const buscarElMandado = useCallback(
+    async (duda: NuevoEnDuda): Promise<Platillo | undefined> => {
+      if (duda.ya) return duda.ya;
+      const { lista } = await conPlazo((signal) => cargarPlatillos(servicio, rid, true, signal)).catch((error: unknown) => {
+        throw dijoQueNo(error) ? error : noSabemos(error, AGREGAR);
+      });
+      duda.ya = lista.map(normalizar).find((x) => refPlatillos.current.every((p) => p.id !== x.id) && quedoEntero(duda.mandado, x));
+      anadir(lista); // todos: puede haber otro que nadie ha podido ver
+      return duda.ya;
+    },
+    [anadir, rid, servicio],
+  );
+
+  const crear = useCallback(
+    async (completo: Completo): Promise<void> => {
+      const { no_lo_lleva: respuestas, que_lleva: queLleva, ...loDemas } = completo;
+      const anterior = nuevoEnDuda.current;
+      // El de una hoja ya cerrada es otro platillo, salvo que se vuelva a agregar con el mismo nombre.
+      const esOtro = anterior?.cerrada && nombreGuardado(anterior.mandado.nombre) !== nombreGuardado(completo.nombre);
+      const duda = esOtro ? null : anterior;
+      const ya = duda && (await buscarElMandado(duda));
+      if (ya) {
+        await editarSiCambio(ya.id, completo, ya, new Set(), AGREGAR);
+      } else {
+        // Vacío no viaja: la versión anterior rechaza lo que no conoce.
+        const resto: PlatilloNuevo = queLleva ? { ...loDemas, que_lleva: queLleva } : loDemas;
+        // Si la carta que cargó no las trae, el servidor no las conoce (la versión anterior, tras una marcha atrás).
+        const viajan = respuestas.length > 0 && refPlatillos.current.every((p) => p.no_lo_lleva !== undefined);
+        const nuevo: PlatilloNuevo = viajan ? { ...resto, no_lo_lleva: respuestas } : resto;
+        try {
+          anadir([await conPlazo((signal) => mandarConRespuestas(nuevo, (d) => servicio.crearPlatillo(rid, d, signal)))]);
+        } catch (error) {
+          if (dijoQueNo(error)) throw error;
+          nuevoEnDuda.current = { mandado: nuevo };
+          throw noSabemos(error, AGREGAR);
+        }
+      }
+      if (!duda) return;
       nuevoEnDuda.current = null;
       comprobado(null);
-      setPlatillos((ps) => [...ps, ...lista.filter((x) => ps.every((p) => p.id !== x.id)).map(normalizar)]);
-    } catch {
-      setSinComprobar((antes) => new Map(antes).set(null, `No sabemos si se agregó «${nombre}».`));
-    }
-  }, [comprobado, rid, servicio]);
+    },
+    [anadir, buscarElMandado, comprobado, editarSiCambio, rid, servicio],
+  );
 
   /**
-   * La hoja se cerró. Si no se sabe si quedó lo que mandó, Menú enseña lo que haya; sin tocar «Disponible», que puede estar
-   * guardándose.
+   * Crea (`id = null`) o edita; los errores (409, 422) suben al editor, que los pone junto al campo. `abierto` es el platillo como
+   * estaba al empezar a editarlo, y `puesto`, lo que la persona puso a mano en las listas (`loQueSeManda.ts`).
    */
-  const alCerrarLaHoja = useCallback(
-    async (id: string | null): Promise<void> => {
-      await guardando.current.get(id)?.catch(() => undefined);
-      if (id === null) return buscarElNuevo();
-      const dudas = enDuda.current.get(id);
-      if (!dudas) return;
+  const guardar = useCallback(
+    async (id: string | null, completo: Completo, abierto: Platillo | null, puesto: Cosas): Promise<void> => {
+      if (id === null || !abierto) {
+        const enCamino = crear(completo);
+        guardando.current.set(null, enCamino);
+        return enCamino.finally(() => guardando.current.delete(null));
+      }
+      return editarSiCambio(id, completo, abierto, puesto);
+    },
+    [crear, editarSiCambio],
+  );
+
+  /**
+   * Lo que quizá quedó de lo que mandó una hoja ya cerrada, puesto en la lista. Devuelve si se pudo ver; si no, deja su aviso. Sin tocar
+   * «Disponible», que puede estar guardándose.
+   */
+  const verComoQuedo = useCallback(
+    async (id: string): Promise<boolean> => {
+      if (!enDuda.current.has(id)) return true;
       const contestadas = contestaciones.current.get(id);
       const visto = refPlatillos.current.find((p) => p.id === id);
       const leido = await conPlazo(() => releer(id)).catch(() => undefined);
-      if (enDuda.current.get(id) !== dudas) return; // otra hoja ya guardó, o tampoco supo
       if (!leido) {
         setSinComprobar((antes) => new Map(antes).set(id, `No sabemos si se guardó lo último que cambiaste en «${visto?.nombre ?? ''}».`));
-        return;
+        return false;
       }
       comprobado(id);
       const hoy = conLoVisto(leido, visto);
@@ -306,9 +348,61 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
         // Lo que se contestó en la lista después de esta lectura es más nuevo.
         ...(contestaciones.current.get(id) === contestadas ? lasMarcas(hoy) : {}),
       });
+      return true;
     },
-    [aplicar, buscarElNuevo, comprobado, releer],
+    [aplicar, comprobado, releer],
   );
+
+  /** Lo mismo de un platillo que ya está en la lista, después del guardado que vaya en camino. */
+  const comprobarUno = useCallback(
+    (id: string): Promise<boolean> => {
+      const enCurso = comprobando.current.get(id);
+      if (enCurso) return enCurso;
+      const enCamino = guardando.current.get(id) ?? Promise.resolve();
+      const lectura = enCamino
+        .catch(() => undefined)
+        .then(() => verComoQuedo(id))
+        .finally(() => comprobando.current.delete(id));
+      comprobando.current.set(id, lectura);
+      return lectura;
+    },
+    [verComoQuedo],
+  );
+
+  /**
+   * Un platillo nuevo que quizá se creó: si está, aparece. Lo demás de la lista no se toca. Cada hoja que se cierra hace su lectura: la
+   * que ya iba en camino pudo salir antes de que éste existiera, y tampoco puede olvidar una duda que nació después.
+   */
+  const comprobarElNuevo = useCallback(async (): Promise<boolean> => {
+    await guardando.current.get(null)?.catch(() => undefined);
+    const duda = nuevoEnDuda.current;
+    if (!duda) return true;
+    duda.cerrada = true;
+    if (duda.ya) {
+      nuevoEnDuda.current = null;
+      return comprobarUno(duda.ya.id);
+    }
+    const sigue = () => nuevoEnDuda.current === duda;
+    try {
+      anadir((await conPlazo((signal) => cargarPlatillos(servicio, rid, true, signal))).lista);
+      if (sigue()) {
+        nuevoEnDuda.current = null;
+        comprobado(null);
+      }
+      return true;
+    } catch {
+      if (sigue()) setSinComprobar((antes) => new Map(antes).set(null, `No sabemos si se agregó «${duda.mandado.nombre}».`));
+      return false;
+    }
+  }, [anadir, comprobado, comprobarUno, rid, servicio]);
+
+  /** Mira cómo quedó lo que mandó una hoja que se cerró. `id = null`: el platillo nuevo. Devuelve si la lista está al día. */
+  const comprobar = useCallback(
+    (id: string | null): Promise<boolean> => (id === null ? comprobarElNuevo() : comprobarUno(id)),
+    [comprobarElNuevo, comprobarUno],
+  );
+  /** Con algo en duda, la hoja no se abre sin leer antes: enseñaría datos viejos, y al guardarla los regresaría. */
+  const hayQueComprobar = useCallback((id: string) => enDuda.current.has(id) || guardando.current.has(id), []);
 
   /**
    * Lo que el dueño contestó en la lista de lo ya publicado (AC-47.9). Relee antes de escribir: la respuesta vale por lo que se
@@ -322,13 +416,14 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
         const leido = await releer(id);
         if (!leido) return 'Este platillo cambió en otra pantalla. Vuelve a cargar esta página para verlo.';
         const hoy = conLoVisto(leido, refPlatillos.current.find((p) => p.id === id));
-        const igual = preguntasDe(hoy).find((x) => x.huella === pregunta.huella);
-        if (!igual) {
-          // Sin tocar lo demás: «Disponible» puede estar guardándose.
+        const igual = preguntasDe(hoy).find((x) => x.huella === pregunta.huella) ?? (siLoLleva ? sobreElDeHoy(hoy, pregunta) : undefined);
+        const { no_lo_lleva: respuestas, ...cambios } = igual ? cambiosPorRespuesta(hoy, igual, siLoLleva) : {};
+        if (!respuestas && Object.keys(cambios).length === 0) {
+          // Nada que escribir. Sin tocar lo demás: «Disponible» puede estar guardándose.
           aplicar(id, { nombre: hoy.nombre, descripcion: hoy.descripcion, ...lasMarcas(hoy) });
-          return 'Este platillo cambió en otra pantalla: míralo otra vez.';
+          const yaEstaComoPidio = igual || (!siLoLleva && yaDiceQueNo(hoy, pregunta));
+          return yaEstaComoPidio ? null : 'Este platillo cambió en otra pantalla: míralo otra vez.';
         }
-        const { no_lo_lleva: respuestas, ...cambios } = cambiosPorRespuesta(hoy, igual, siLoLleva);
         const lasConoce = leido.no_lo_lleva !== undefined;
         // «Marcar» sí lo guarda la versión anterior; quitar algo sin poder guardar por qué lo dejaría publicado sin decirlo.
         if (!lasConoce && !siLoLleva) return SIN_DONDE_GUARDARLA;
@@ -473,7 +568,8 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
     reintentar: useCallback(() => setIntento((n) => n + 1), []),
     poner,
     guardar,
-    alCerrarLaHoja,
+    comprobar,
+    hayQueComprobar,
     contestarAlergeno,
     reordenar,
     subirFoto,

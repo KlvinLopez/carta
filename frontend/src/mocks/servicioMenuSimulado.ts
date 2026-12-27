@@ -101,8 +101,6 @@ export function crearServicioMenuSimulado(opciones: OpcionesMenuSimulado = {}) {
     etiquetas: [...p.etiquetas],
     ...(p.no_lo_lleva ? { no_lo_lleva: p.no_lo_lleva.map((r) => ({ ...r })) } : {}),
   });
-  const repetido = (nombre: string, salvoId?: string) =>
-    platillos.some((p) => p.activo && p.id !== salvoId && p.nombre.trim().toLowerCase() === nombre.trim().toLowerCase());
 
   const servicio: ServicioMenu = {
     async listarCategorias(rid) {
@@ -123,9 +121,7 @@ export function crearServicioMenuSimulado(opciones: OpcionesMenuSimulado = {}) {
     },
     async crearPlatillo(rid, datos) {
       registrar('crearPlatillo', rid, datos);
-      if (repetido(datos.nombre)) {
-        throw new ErrorApi(409, 'CONFLICTO', 'Ya tienes un platillo con ese nombre.');
-      }
+      // El nombre no es único, como en el servidor (`test_dos_platillos_pueden_llamarse_igual`).
       siguiente += 1;
       const enCategoria = platillos.filter((p) => p.categoria_id === (datos.categoria_id ?? null));
       const nuevo = platilloDe(siguiente, {
@@ -145,9 +141,6 @@ export function crearServicioMenuSimulado(opciones: OpcionesMenuSimulado = {}) {
     async cambiarPlatillo(id, cambios) {
       registrar('cambiarPlatillo', id, cambios);
       const p = buscar(id);
-      if (cambios.nombre && repetido(cambios.nombre, id)) {
-        throw new ErrorApi(409, 'CONFLICTO', 'Ya tienes un platillo con ese nombre.');
-      }
       for (const [clave, valor] of Object.entries(cambios)) {
         if (valor === undefined) continue;
         (p as Record<string, unknown>)[clave] = clave === 'precio' ? Number(valor) : valor;

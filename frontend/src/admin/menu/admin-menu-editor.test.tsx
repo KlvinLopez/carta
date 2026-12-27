@@ -60,7 +60,8 @@ describe('editor de platillo en hoja inferior (AC-16.1, AC-16.2)', () => {
   });
 
   it('un 409 (nombre repetido) muestra el mensaje del servidor junto al campo y deja la hoja abierta', async () => {
-    const { u } = await cargada();
+    const { sim, u } = await cargada();
+    sim.fallar('crearPlatillo', new ErrorApi(409, 'CONFLICTO', 'Ya tienes un platillo con ese nombre.'));
     await u.click(screen.getByRole('button', { name: 'Agregar platillo' }));
     const h = await screen.findByRole('dialog');
     await u.type(within(h).getByRole('textbox', { name: 'Nombre' }), 'pastor');

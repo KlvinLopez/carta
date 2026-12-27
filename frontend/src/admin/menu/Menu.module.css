@@ -309,6 +309,11 @@
   color: var(--vino);
 }
 
+.abriendo {
+  font-size: 0.875rem;
+  color: var(--carbon-suave);
+}
+
 .etiquetas {
   display: flex;
   flex-wrap: wrap;

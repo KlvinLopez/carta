@@ -31,7 +31,7 @@ if (capturas) mkdirSync(capturas, { recursive: true });
 const fallos = [];
 let comprobaciones = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 69;
+const PASOS = 80;
 function comprobar(nombre, condicion, detalle = '') {
   comprobaciones += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -212,6 +212,20 @@ async function main() {
     await esperar(RATO_MS);
     // @ac AC-47.9
     comprobar('un doble toque contesta una sola', (await porRevisar()).length === 3);
+    // Otra persona cambió el texto: la fila se va, pero lo que se contestó no se guardó y hay que decirlo (T-4.82).
+    const cambiado = (await porRevisar()).find((n) => n.startsWith('Churros'));
+    const suyos = guardado(cambiado).alergenos.join();
+    servidor.sql(`update platillo set descripcion = 'Con chile' where nombre = '${cambiado}'`);
+    await lista.getByRole('button', { name: new RegExp(`^Marcar .*${cambiado}`) }).tap();
+    const sinLeer = pagina.getByRole('alert').filter({ hasText: `${cambiado}. Este platillo cambió en otra pantalla: míralo otra vez.` });
+    // @ac AC-47.9
+    comprobar('si el platillo cambió en otra pantalla, la fila se va y el aviso no', (await ve(sinLeer)) && !(await porRevisar()).includes(cambiado) && guardado(cambiado).alergenos.join() === suyos, (await porRevisar()).join(', '));
+    await enTodosLosTamanos('el aviso sin leer', '[role="alert"]', 'sin-leer', sinLeer);
+    await esperar(RATO_MS);
+    await sinLeer.getByRole('button', { name: `Entendido: ${cambiado}` }).tap();
+    // @ac AC-47.9
+    comprobar('y se queda hasta «Entendido»', await esperarA(async () => (await sinLeer.count()) === 0));
+    await esperar(RATO_MS);
     while ((await lista.count()) > 0 && (await porRevisar()).length > 0) {
       const quedan = (await porRevisar()).length;
       await lista.getByRole('button', { name: /^Marcar / }).first().tap();
@@ -442,6 +456,23 @@ async function main() {
     const filaMole = pagina.getByRole('listitem').filter({ has: pagina.getByRole('button', { name: 'Editar Mole de la casa' }) });
     // @ac AC-47.5
     comprobar('con «Reintentar» la lista queda al día y el aviso se va', (await sinSaber.count()) === 0 && (await filaMole.innerText()).includes('$390.00'), await filaMole.innerText());
+    // Con algo en duda la hoja no se abre sin leer antes: mientras, la fila lo dice.
+    let soltar = () => {};
+    const suelta = new Promise((sigue) => (soltar = sigue));
+    await pagina.route(deEste, async (r) => {
+      await suelta;
+      await r.continue();
+    });
+    await pagina.getByRole('button', { name: 'Editar Mole de la casa' }).tap();
+    await ve(filaMole.getByText('Abriendo…'));
+    await enTodosLosTamanos('la fila que se está abriendo', 'li:has([aria-busy="true"])', 'abriendo', filaMole);
+    const cerradaAun = (await hoja.count()) === 0;
+    soltar();
+    // @ac AC-47.5
+    comprobar('«Editar» espera a leer y abre lo que hay hoy', cerradaAun && (await ve(hoja)) && Number(await precio.inputValue()) === 390, `hoja abierta antes de leer: ${!cerradaAun}`);
+    await pagina.unroute(deEste);
+    await hoja.getByRole('button', { name: 'Cancelar' }).tap();
+    await hoja.waitFor({ state: 'detached' });
 
     console.log('5. La revisión del PDF');
     // El borrador es el de la semilla (el PDF de prueba, leído) más una torta con sus rellenos.

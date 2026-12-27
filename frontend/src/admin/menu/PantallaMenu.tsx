@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Boton, Chip } from '../../compartido/componentes';
@@ -94,15 +94,39 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
     });
   }, []);
 
-  const { poner, reordenar } = menu;
+  const { poner, reordenar, comprobar, hayQueComprobar } = menu;
+  /** El platillo cuya hoja espera a saber cómo quedó. La referencia, porque quien terminó de leer pregunta si todavía es ése. */
+  const [abriendo, setAbriendo] = useState<string | null>(null);
+  const porAbrir = useRef<string | null>(null);
+  const editar = useCallback(
+    async (id: string) => {
+      const espera = hayQueComprobar(id);
+      porAbrir.current = espera ? id : null;
+      setAbriendo(porAbrir.current);
+      if (espera) {
+        const alDia = await comprobar(id);
+        if (porAbrir.current !== id) return; // entretanto se abrió otra
+        porAbrir.current = null;
+        setAbriendo(null);
+        if (!alDia) return;
+      }
+      setEditando({ id, categoria: null });
+    },
+    [comprobar, hayQueComprobar],
+  );
+  const agregar = () => {
+    porAbrir.current = null;
+    setAbriendo(null);
+    setEditando({ id: null, categoria: null });
+  };
   const acciones = useMemo(
     () => ({
-      alEditar: (id: string) => setEditando({ id, categoria: null }),
+      alEditar: (id: string) => void editar(id),
       alDisponible: (id: string, valor: boolean) => void poner(id, 'disponible', valor),
       // Dar de baja pide confirmación; reactivar no (no destruye nada).
       alActivo: (id: string, valor: boolean) => (valor ? void poner(id, 'activo', true) : setABaja(id)),
     }),
-    [poner],
+    [editar, poner],
   );
   const reordenarGrupo = useMemo(() => {
     const porCategoria = new Map<string, (ids: string[], agrupar: boolean) => void>();
@@ -159,9 +183,27 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
   const sinNada = platillos.length === 0;
   const mostrarAyuda = vista === 'activos' && !q && grupos.some((g) => g.filas.length > 1);
 
+  // También con la carta vacía: el primer platillo es el que más se agrega con mala señal.
+  const avisos = (
+    <>
+      {[...menu.sinComprobar].map(([id, texto]) => (
+        <SinComprobar key={id} texto={texto} alReintentar={() => menu.comprobar(id)} />
+      ))}
+      {menu.aviso && (
+        <div className={c.aviso} role="alert">
+          <span>{menu.aviso}</span>
+          <button type="button" className={c.cerrarAviso} onClick={menu.descartarAviso} aria-label="Cerrar aviso">
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <>
       {encabezado}
+      {sinNada && avisos}
       {sinNada ? (
         <EstadoVacio
           glifo="M"
@@ -171,7 +213,7 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
               <Link to="/admin/alta" className={clasesBoton({ ancho: true })}>
                 Importar mi carta en PDF
               </Link>
-              <Boton variante="secundario" ancho onClick={() => setEditando({ id: null, categoria: null })}>
+              <Boton variante="secundario" ancho onClick={agregar}>
                 Agregar un platillo
               </Boton>
             </div>
@@ -196,7 +238,7 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
                 autoComplete="off"
               />
             </div>
-            <Boton compacto onClick={() => setEditando({ id: null, categoria: null })}>
+            <Boton compacto onClick={agregar}>
               Agregar platillo
             </Boton>
           </div>
@@ -216,18 +258,7 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
             </p>
           )}
 
-          {[...menu.sinComprobar].map(([id, texto]) => (
-            <SinComprobar key={id} texto={texto} alReintentar={() => menu.alCerrarLaHoja(id)} />
-          ))}
-
-          {menu.aviso && (
-            <div className={c.aviso} role="alert">
-              <span>{menu.aviso}</span>
-              <button type="button" className={c.cerrarAviso} onClick={menu.descartarAviso} aria-label="Cerrar aviso">
-                <span aria-hidden="true">×</span>
-              </button>
-            </div>
-          )}
+          {avisos}
 
           <PorRevisar platillos={enOrden} oculta={q !== '' || vista !== 'activos'} alContestar={menu.contestarAlergeno} />
 
@@ -254,6 +285,7 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
                   filas={g.filas}
                   abierto={!!q || !(cerradas?.has(clave) ?? false)}
                   pendientes={menu.pendientes}
+                  abriendo={abriendo}
                   reordenable={vista === 'activos' && !q}
                   alAlternar={alternar}
                   alReordenar={reordenarGrupo(clave, g.categoriaId)}
@@ -271,7 +303,7 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
           platillo={enEdicion}
           categorias={categorias}
           categoriaInicial={editando.categoria}
-          alGuardar={(completo, abierto, decidido) => menu.guardar(editando.id, completo, abierto, decidido)}
+          alGuardar={(completo, abierto, puesto) => menu.guardar(editando.id, completo, abierto, puesto)}
           alSubirFoto={async (archivo, nombre) => {
             if (editando.id) await menu.subirFoto(editando.id, archivo, nombre);
           }}
@@ -281,7 +313,7 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
           alCerrar={() => {
             // Un guardado que contesta tarde no cierra la hoja que se abrió después.
             setEditando((abierta) => (abierta === editando ? null : abierta));
-            void menu.alCerrarLaHoja(editando.id);
+            void menu.comprobar(editando.id);
           }}
         />
       )}
