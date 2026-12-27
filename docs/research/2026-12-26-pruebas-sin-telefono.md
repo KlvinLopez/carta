@@ -15,9 +15,9 @@ Tarea T-4.100, 26 de diciembre de 2026. Calvin preguntó si lo que hoy pide su t
 
 <!-- tabla:cifras -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 65 minutos por el reloj, sin que nadie la mire. Son 35 pruebas y 417 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 18.89 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 4 pruebas de iPhone, 5.19 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 65 minutos por el reloj, sin que nadie la mire. Son 35 pruebas y 421 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 19.13 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 4 pruebas de iPhone, 5.18 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras -->
 
@@ -214,6 +214,14 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 | [iPhone · lo mismo, sin cortar la conexión en 400 s, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52025107227/job/160858465877) | con la conexión 5.5 s sin uso, el toque entra | Sí | 10 de 10 (sin uso de 4.93 a 6.00 s) |
 |  | con la conexión 6 s sin uso, el toque entra | Sí | 10 de 10 (sin uso de 5.76 a 6.23 s) |
 |  | con la conexión 6.5 s sin uso, el toque entra | Sí | 10 de 10 (sin uso de 6.20 a 6.78 s) |
+| [iPhone · el «Unirme a la mesa» de la barra del menú, 25 veces](https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993796) | «Unirme a la mesa», en la barra del menú, abre la hoja al primer toque | **No** | 24 de 25 |
+| [iPhone · el «Unirme a la mesa» de la barra del menú, 25 veces, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993810) | «Unirme a la mesa», en la barra del menú, abre la hoja al primer toque | **No** | 24 de 25 |
+| [iPhone · «Pedir otra vez» con la hoja abierta, 26 veces](https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993864) | al tocar «Pedir otra vez», cuenta el primer toque | Sí | 26 de 26 |
+|  | cerrando antes el teclado (control), la nota llega | Sí | 13 de 13 |
+|  | sin cerrar el teclado, la nota llega | Sí | 13 de 13 |
+| [iPhone · «Pedir otra vez» con la hoja abierta, 26 veces, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993878) | al tocar «Pedir otra vez», cuenta el primer toque | Sí | 26 de 26 |
+|  | cerrando antes el teclado (control), la nota llega | Sí | 13 de 13 |
+|  | sin cerrar el teclado, la nota llega | Sí | 13 de 13 |
 | [iPhone · el ícono del personal y «Usar este teléfono»](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586504) | sin autorizar se ve un código con su QR y ningún nombre | Sí | — |
 |  | en 10 segundos o menos | Sí | 3312 ms |
 |  | el ícono abre la entrada del personal | **No** | otra cosa: C Carta Escanea el QR de tu mesa para ver el menú y pedir con quienes te acompañan. Sin cuentas, sin instalar nada. |
@@ -233,7 +241,7 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | y no ofrece un botón que no serviría | Sí | — |
 |  | el código se escribe con el teclado | Sí | — |
 |  | la comanda aparece sola en Pedidos en 1 segundo o menos | Sí | 0.51 s · 0.06 s · 0.56 s · 0.09 s · 0.06 s |
-| [iPhone · cambiarse de mesa](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244557) | dice en qué mesa estás y ofrece quedarte | Sí | sentado en la 1 |
+| [iPhone · cambiarse de mesa](https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993863) | dice en qué mesa estás y ofrece quedarte | Sí | sentado en la 1 |
 |  | «Cambiarme a esta mesa» lo cambió 5 de 5 veces | Sí | 5 de 5; ahora está en la 6 |
 |  | con algo pedido no ofrece cambiarse, dice por qué y te deja donde estabas | Sí | sentado en la 6 |
 |  | «Seguir en la mesa» lo regresa a la suya | Sí | — |
@@ -340,11 +348,11 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 |  | «Cambiarme a esta mesa» lo cambió 5 de 5 veces | Sí | 5 de 5; ahora está en la 6 |
 |  | con algo pedido no ofrece cambiarse, dice por qué y te deja donde estabas | Sí | sentado en la 6 |
 |  | «Seguir en la mesa» lo regresa a la suya | Sí | — |
-| [Android · el panel del dueño](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996009) | la dirección de antes lleva al panel en la suya | Sí | https://panel.carta.test:8443/admin/acceso |
+| [Android · el panel del dueño](https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869850582) | la dirección de antes lleva al panel en la suya | Sí | https://panel.carta.test:8443/admin/acceso |
 |  | y dice que tu panel estrena dirección | Sí | — |
 |  | entró a su menú con el enlace del correo | Sí | — |
 |  | el panel dice que se copió | Sí | — |
-|  | la comanda aparece sola en Pedidos en 1 segundo o menos | Sí | 0.31 s · 0.24 s · 0.07 s · 0.09 s · 0.12 s |
+|  | la comanda aparece sola en Pedidos en 1 segundo o menos | Sí | 0.70 s · 0.56 s · 0.57 s · 0.56 s · 0.08 s |
 | [Android · los avisos de la dueña](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160822996089) | el panel dice «Activado»: la de prueba llegó por Google, se enseñó y mandó su acuse | Sí | al intento 3 |
 |  | el teléfono está bloqueado con número | Sí | — |
 |  | Chrome ya no está entre las apps recientes | Sí | pidiéndole al sistema que quite su tarea; procesos de Chrome: ninguno |
@@ -429,7 +437,15 @@ En dos trabajos, al tocar «Unirme a la mesa» salió «Sin conexión. Revisa tu
 
 Se probó en los dos sentidos, en iOS 18 y en iOS 26: con el corte de 6 s volvió a salir, y con 400 s no salió ninguna vez (filas «el toque cuando el servidor está por cerrar la conexión» y «lo mismo, sin cortar» de la tabla «Lo que comprobó»). Cuando sale, el segundo toque entra sin hacer nada más. Desde entonces el servidor de prueba usa 400 s.
 
-No explica los toques que no hicieron nada sin ningún aviso.
+### Toques que no hicieron nada
+
+En la vuelta de la v0.3.0 hubo toques en el iPhone que no hicieron nada y sin ningún aviso: en «Unirme a la mesa», tanto en la pantalla «Te dieron entrada» como en el botón de la barra del menú, y en «Pedir otra vez». Cuántos toques se dieron en total en la primera corrida no quedó registrado. Desde entonces cada toque deja su rastro (`rastro.mjs`), y se repitió en los dos sitios, en iOS 18 y en iOS 26:
+
+- **En el botón de la barra del menú volvió a pasar en las dos versiones.** El dedo llegó al botón y el navegador canceló el toque (`pointercancel` y `touchcancel`) antes de convertirlo en `click`. El botón no se movió, la página no se deslizó, no había peticiones en camino, y el segundo toque abrió la hoja.
+- En «Pedir otra vez» no se perdió ninguno.
+- En una página que no es de Carta tampoco, pero esa página no se desliza ni tiene carrusel: no sirve para descartar que sea de Carta.
+
+Por qué lo cancela el navegador está **sin probar**. Las cuentas, en las filas «en la barra del menú» y «Pedir otra vez» de la tabla «Lo que comprobó».
 
 ### «Mi orden» se queda deslizada tras confirmar con el teclado abierto
 
@@ -445,6 +461,8 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 |---|---|---|
 | [iPhone · la nota](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586632) | 1 de 4 (desde la 7.ª) | ninguna de 5 |
 | [iPhone · la nota, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586560) | 3 de 5 (desde la 5.ª) | ninguna de 5 |
+| [iPhone · «Pedir otra vez» con la hoja abierta, 26 veces](https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993864) | 10 de 13 (desde la 7.ª) | ninguna de 13 |
+| [iPhone · «Pedir otra vez» con la hoja abierta, 26 veces, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993878) | 11 de 13 (desde la 5.ª) | ninguna de 13 |
 | [Android · la nota](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843317653) | ninguna de 5 | ninguna de 5 |
 
 <!-- /tabla:deslizada -->
@@ -496,12 +514,16 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 | iPhone · el toque cuando el servidor está por cerrar la conexión, en iOS 18 (aparte) | 11.2 | 4.8 | 1 |
 | iPhone · lo mismo, sin cortar la conexión en 400 s (aparte) | 11.1 | 6.2 | 1 |
 | iPhone · lo mismo, sin cortar la conexión en 400 s, en iOS 18 (aparte) | 11.2 | 5.1 | 1 |
+| iPhone · el «Unirme a la mesa» de la barra del menú, 25 veces (aparte) | 11.5 | 4.3 | 1 |
+| iPhone · el «Unirme a la mesa» de la barra del menú, 25 veces, en iOS 18 (aparte) | 9.9 | 4.1 | 1 |
+| iPhone · «Pedir otra vez» con la hoja abierta, 26 veces (aparte) | 24.3 | 17.8 | 1 |
+| iPhone · «Pedir otra vez» con la hoja abierta, 26 veces, en iOS 18 (aparte) | 17.2 | 13.4 | 1 |
 | iPhone · el ícono del personal y «Usar este teléfono» | 15.9 | 6.3 | 6 |
 | iPhone · una mesa, y el mesero en un navegador | 12.4 | 5.3 | 8 |
 | iPhone · control: la mesa, sin avisos | 17.0 | 7.0 | 3 |
 | iPhone · el panel del dueño | 11.9 | 3.6 | 8 |
 | iPhone · control: el panel, sin avisos | 11.7 | 4.4 | 3 |
-| iPhone · cambiarse de mesa | 7.3 | 2.4 | 4 |
+| iPhone · cambiarse de mesa | 11.7 | 3.5 | 5 |
 | iPhone · control: cambiarse, sin pedir el cambio | 7.2 | 1.8 | 2 |
 | iPhone · el teléfono del mesero | 22.5 | 13.0 | 8 |
 | iPhone · control: el mesero, sin avisos ni sonido | 10.0 | 2.7 | 3 |
@@ -528,14 +550,14 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 | Android · control: la mesa, sin avisos | 8.3 | 3.2 | 5 |
 | Android · cambiarse de mesa | 4.8 | 1.6 | 3 |
 | Android · control: cambiarse, sin pedir el cambio | 4.1 | 1.1 | 3 |
-| Android · el panel del dueño | 4.3 | 1.4 | 6 |
+| Android · el panel del dueño | 4.0 | 1.2 | 7 |
 | Android · control: el panel, sin avisos | 5.1 | 2.0 | 2 |
 | Android · los avisos de la dueña | 22.5 | 18.4 | 14 |
 | Android · control: los avisos, con el worker mudo | 9.7 | 5.9 | 2 |
 | Android · los avisos con el teléfono quieto 42 minutos (aparte) | 45.7 | 43.7 | 1 |
 | Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones (aparte) | 5.1 | 1.4 | 2 |
 | Android · la cámara lee el QR | 4.7 | 1.5 | 13 |
-| **Una vuelta de todo** | **417** (284 de Mac y 133 de Linux) | | |
+| **Una vuelta de todo** | **421** (288 de Mac y 133 de Linux) | | |
 
 Lo que dice «aparte» sólo corre si se pide por su nombre.
 
@@ -708,9 +730,9 @@ No hace falta instalar el complemento. Lo que ibas a buscar con él ya lo hacen 
 
 <!-- tabla:cifras2 -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 65 minutos por el reloj, sin que nadie la mire. Son 35 pruebas y 417 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 18.89 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 4 pruebas de iPhone, 5.19 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 65 minutos por el reloj, sin que nadie la mire. Son 35 pruebas y 421 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 19.13 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 4 pruebas de iPhone, 5.18 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras2 -->
 

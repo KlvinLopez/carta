@@ -3509,6 +3509,137 @@
   ]
  },
  {
+  "id": "ios-barra",
+  "que": "iPhone · el «Unirme a la mesa» de la barra del menú, 25 veces",
+  "aparte": true,
+  "corta": false,
+  "sha": "5bd17688",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993796",
+  "minutos": 11.5,
+  "guion_s": 260,
+  "comprobaciones": [
+   {
+    "nombre": "«Unirme a la mesa», en la barra del menú, abre la hoja al primer toque",
+    "bien": false,
+    "detalle": "24 de 25"
+   }
+  ]
+ },
+ {
+  "id": "ios-barra-18",
+  "que": "iPhone · el «Unirme a la mesa» de la barra del menú, 25 veces, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "5bd17688",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993810",
+  "minutos": 9.9,
+  "guion_s": 245,
+  "comprobaciones": [
+   {
+    "nombre": "«Unirme a la mesa», en la barra del menú, abre la hoja al primer toque",
+    "bien": false,
+    "detalle": "24 de 25"
+   }
+  ]
+ },
+ {
+  "id": "ios-pedir",
+  "que": "iPhone · «Pedir otra vez» con la hoja abierta, 26 veces",
+  "aparte": true,
+  "corta": false,
+  "sha": "5bd17688",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993864",
+  "minutos": 24.3,
+  "guion_s": 1066,
+  "comprobaciones": [
+   {
+    "nombre": "al tocar «Pedir otra vez», cuenta el primer toque",
+    "bien": true,
+    "detalle": "26 de 26"
+   },
+   {
+    "nombre": "cerrando antes el teclado (control), la nota llega",
+    "bien": true,
+    "detalle": "13 de 13"
+   },
+   {
+    "nombre": "sin cerrar el teclado, la nota llega",
+    "bien": true,
+    "detalle": "13 de 13"
+   }
+  ],
+  "deslizada": {
+   "abierto": {
+    "rondas": 13,
+    "fuera": [
+     7,
+     9,
+     11,
+     13,
+     15,
+     17,
+     19,
+     21,
+     23,
+     25
+    ]
+   },
+   "cerrado": {
+    "rondas": 13,
+    "fuera": []
+   }
+  }
+ },
+ {
+  "id": "ios-pedir-18",
+  "que": "iPhone · «Pedir otra vez» con la hoja abierta, 26 veces, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "5bd17688",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993878",
+  "minutos": 17.2,
+  "guion_s": 805,
+  "comprobaciones": [
+   {
+    "nombre": "al tocar «Pedir otra vez», cuenta el primer toque",
+    "bien": true,
+    "detalle": "26 de 26"
+   },
+   {
+    "nombre": "cerrando antes el teclado (control), la nota llega",
+    "bien": true,
+    "detalle": "13 de 13"
+   },
+   {
+    "nombre": "sin cerrar el teclado, la nota llega",
+    "bien": true,
+    "detalle": "13 de 13"
+   }
+  ],
+  "deslizada": {
+   "abierto": {
+    "rondas": 13,
+    "fuera": [
+     5,
+     7,
+     9,
+     11,
+     13,
+     15,
+     17,
+     19,
+     21,
+     23,
+     25
+    ]
+   },
+   "cerrado": {
+    "rondas": 13,
+    "fuera": []
+   }
+  }
+ },
+ {
   "id": "ios-personal",
   "que": "iPhone · el ícono del personal y «Usar este teléfono»",
   "aparte": false,
@@ -4515,6 +4646,38 @@
   "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244557",
   "minutos": 7.3,
   "guion_s": 145,
+  "comprobaciones": [
+   {
+    "nombre": "dice en qué mesa estás y ofrece quedarte",
+    "bien": true,
+    "detalle": "sentado en la 1"
+   },
+   {
+    "nombre": "«Cambiarme a esta mesa» lo cambió 5 de 5 veces",
+    "bien": true,
+    "detalle": "5 de 5; ahora está en la 6"
+   },
+   {
+    "nombre": "con algo pedido no ofrece cambiarse, dice por qué y te deja donde estabas",
+    "bien": true,
+    "detalle": "sentado en la 6"
+   },
+   {
+    "nombre": "«Seguir en la mesa» lo regresa a la suya",
+    "bien": true,
+    "detalle": ""
+   }
+  ]
+ },
+ {
+  "id": "ios-cambio",
+  "que": "iPhone · cambiarse de mesa",
+  "aparte": false,
+  "corta": false,
+  "sha": "5bd17688",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993863",
+  "minutos": 11.7,
+  "guion_s": 207,
   "comprobaciones": [
    {
     "nombre": "dice en qué mesa estás y ofrece quedarte",
@@ -8056,6 +8219,43 @@
     "nombre": "la comanda aparece sola en Pedidos en 1 segundo o menos",
     "bien": true,
     "detalle": "0.31 s · 0.24 s · 0.07 s · 0.09 s · 0.12 s"
+   }
+  ]
+ },
+ {
+  "id": "android-panel",
+  "que": "Android · el panel del dueño",
+  "aparte": false,
+  "corta": true,
+  "sha": "5bd17688",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869850582",
+  "minutos": 4,
+  "guion_s": 73,
+  "comprobaciones": [
+   {
+    "nombre": "la dirección de antes lleva al panel en la suya",
+    "bien": true,
+    "detalle": "https://panel.carta.test:8443/admin/acceso"
+   },
+   {
+    "nombre": "y dice que tu panel estrena dirección",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "entró a su menú con el enlace del correo",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "el panel dice que se copió",
+    "bien": true,
+    "detalle": ""
+   },
+   {
+    "nombre": "la comanda aparece sola en Pedidos en 1 segundo o menos",
+    "bien": true,
+    "detalle": "0.70 s · 0.56 s · 0.57 s · 0.56 s · 0.08 s"
    }
   ]
  },
