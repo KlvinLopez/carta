@@ -804,7 +804,7 @@ async def corregir(sesion: AsyncSession, numero: Numero, apodo: str) -> tuple[st
     """Cambia el apodo de **una** persona y confirma. Regresa el de antes y el nuevo."""
     exigir_que_se_corrija(numero)
     await _plazos(sesion)
-    sesion_id, ficha = await _tomar_su_lugar(sesion, numero.id)
+    _, ficha = await _tomar_su_lugar(sesion, numero.id)
     nuevo = apodo_corregido(ficha, apodo)
     await sesion.execute(
         update(MiembroSesion)
@@ -812,7 +812,7 @@ async def corregir(sesion: AsyncSession, numero: Numero, apodo: str) -> tuple[st
         .values(alias=nuevo)
         .execution_options(synchronize_session=False)
     )
-    await _confirmar_y_avisar(sesion, sesion_id)
+    await sesion.commit()  # sin avisar a nadie: ninguna pantalla enseña una mesa que ya se liberó
     return ficha.apodo or "", nuevo
 
 
@@ -872,7 +872,7 @@ class Aparatos:
 def _se_parecen(una: str, otra: str) -> bool:
     """Dos palabras: una empieza con la otra («Mari» y «Marisol») o cambia, sobra o falta una letra."""
     corta, larga = sorted((una, otra), key=len)
-    if len(corta) < LETRAS_DE_UN_NOMBRE or larga.startswith(corta):
+    if larga.startswith(corta):
         return len(corta) >= LETRAS_DE_UN_NOMBRE
     igual = next(n for n, letra in enumerate(corta) if letra != larga[n])
     resto = corta[igual + 1 :] if len(corta) == len(larga) else corta[igual:]

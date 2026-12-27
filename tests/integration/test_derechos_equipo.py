@@ -313,7 +313,12 @@ async def test_a_quien_ya_no_trabajaba_ahi_no_se_le_habla_de_otra_alta(
 # Nombre de la persona → aparatos que se renombran y aparatos que sólo se dicen; lo demás, ni se menciona.
 APARATOS = {
     "corto": ("Li Wei", {"Caja de Wei"}, {"Teléfono de Li", "LI"}, {"Lila", "Tablet"}),
-    "de un lugar": ("Ana Barra", {"iPad de Ana"}, {"Barra", "Tablet barra 2"}, {"Caja", "Barrio"}),
+    "de un lugar": (
+        "Ana Barra",
+        {"iPad de Ana"},
+        {"Barra", "Tablet barra 2"},
+        {"Barrio", "iPad de Ada"},
+    ),
     "parecido": ("Marisol", {"MARISOL"}, {"Teléfono de Mari", "Marysol"}, {"Mario", "Caja sol"}),
     "partículas": ("Eva de la O", {"Eva"}, {"Evangelina"}, {"Caja de la entrada", "Bar o cocina"}),
 }
@@ -442,6 +447,7 @@ async def test_en_una_copia_donde_seguia_de_alta_se_da_de_baja_tambien(
             )
             hecho = await _comando(tmp_path, copia, "repetir", str(constancia))
             assert hecho.startswith("Listo. Se quitó: nombre (1).")
+            assert "dado de baja" not in hecho, "su restaurante sigue abierto"
             de_la_copia = create_async_engine(copia, poolclass=NullPool)
             async with AsyncSession(de_la_copia) as s:
                 assert (
@@ -677,7 +683,7 @@ async def test_los_aparatos_con_el_nombre_del_dueno_dejan_de_decirlo(
     """En cada uno de sus restaurantes, y en ninguno más."""
     await _se_llama(sala, "Ramona del Río")
     await _tambien_lo_administra(sala)
-    for nombre in ("iPhone de Ramona", "Caja del fondo"):
+    for nombre in ("iPhone de Ramona", "Caja del fondo", "Tablet Romona"):
         await _aparato(sala, nombre)
     async with escena(sala.motor) as otro, escena(sala.motor) as ajeno:
         async with otro.fabrica() as s:
@@ -694,9 +700,11 @@ async def test_los_aparatos_con_el_nombre_del_dueno_dejan_de_decirlo(
         ver = await _comando(tmp_path, url_bd, "quitar", _del_dueno(sala))
         assert "Tableta RAMONA" in ver and "iPhone de Ramona" in ver
         assert "Tableta de Ramona" not in ver and "Caja del fondo" not in ver
+        assert "Quizá suyos:   Tablet Romona\n" in ver
         hecho = await _comando(tmp_path, url_bd, "quitar", _del_dueno(sala), "--confirmo", "QUITAR")
         assert "aparatos con su nombre (2)" in hecho
         assert "ahora se llaman «Aparato»" in _seguido(hecho)
+        assert "y no se tocaron: «Tablet Romona»." in _seguido(hecho)
         despues = await sala.foto()
         de = {f["restaurante_id"] for (t, _), f in despues.items() if f.get("nombre") == "Aparato"}
         assert de == {str(sala.local.id), str(otro.local.id)}
