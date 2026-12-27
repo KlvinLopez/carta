@@ -32,7 +32,7 @@ const CAMBIO_EN_OTRA_PANTALLA =
 const SIN_DONDE_GUARDARLA = 'Por ahora no podemos guardar esa respuesta: la pregunta se queda aquí. Inténtalo más tarde.';
 
 function noSabemos(error: unknown): ErrorApi {
-  const texto = sinSaber('Guardar cambios');
+  const texto = [error instanceof ErrorApi && error.message, sinSaber('Guardar cambios')].filter(Boolean).join(' ');
   const deLimite = error instanceof ErrorApi && error.estado === 429; // éste dice cuánto esperar
   return new ErrorApi(0, SIN_SABER, deLimite ? conSuEspera(error, texto) : texto);
 }
@@ -70,6 +70,8 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
   const [platillos, setPlatillos] = useState<Platillo[]>([]);
   const [pendientes, setPendientes] = useState<ReadonlySet<string>>(new Set());
   const [aviso, setAviso] = useState<string | null>(null);
+  /** De qué platillos no se sabe si quedó lo último ni se pudo ver (`null`: el nuevo). Aparte de `aviso`, que cada acción borra. */
+  const [sinComprobar, setSinComprobar] = useState<ReadonlyMap<string | null, string>>(new Map());
   const [intento, setIntento] = useState(0);
   const [truncado, setTruncado] = useState(false);
 
@@ -119,9 +121,17 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
     setPlatillos((ps) => ps.map((p) => (p.id === id ? { ...p, ...parche } : p)));
   }, []);
 
-  const reemplazar = useCallback((nuevo: Platillo) => {
-    setPlatillos((ps) => ps.map((p) => (p.id === nuevo.id ? conLoVisto(normalizar(nuevo), p) : p)));
+  const comprobado = useCallback((id: string | null) => {
+    setSinComprobar((antes) => (antes.has(id) ? new Map([...antes].filter(([otro]) => otro !== id)) : antes));
   }, []);
+
+  const reemplazar = useCallback(
+    (nuevo: Platillo) => {
+      setPlatillos((ps) => ps.map((p) => (p.id === nuevo.id ? conLoVisto(normalizar(nuevo), p) : p)));
+      comprobado(nuevo.id);
+    },
+    [comprobado],
+  );
 
   /** Cómo está hoy en el servidor, aunque otra pantalla lo haya cambiado de categoría. `undefined` si no aparece: **no se escribe**. */
   const releer = useCallback(
@@ -260,11 +270,12 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
     try {
       const { lista } = await cargarPlatillos(servicio, rid, true);
       nuevoEnDuda.current = null;
+      comprobado(null);
       setPlatillos((ps) => [...ps, ...lista.filter((x) => ps.every((p) => p.id !== x.id)).map(normalizar)]);
     } catch {
-      setAviso(`No sabemos si se agregó «${nombre}». Vuelve a cargar esta página para verlo.`);
+      setSinComprobar((antes) => new Map(antes).set(null, `No sabemos si se agregó «${nombre}».`));
     }
-  }, [rid, servicio]);
+  }, [comprobado, rid, servicio]);
 
   /**
    * La hoja se cerró. Si no se sabe si quedó lo que mandó, Menú enseña lo que haya; sin tocar «Disponible», que puede estar
@@ -281,9 +292,10 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
       const leido = await conPlazo(() => releer(id)).catch(() => undefined);
       if (enDuda.current.get(id) !== dudas) return; // otra hoja ya guardó, o tampoco supo
       if (!leido) {
-        setAviso(`No sabemos si se guardó lo último que cambiaste en «${visto?.nombre ?? ''}». Vuelve a cargar esta página para verlo.`);
+        setSinComprobar((antes) => new Map(antes).set(id, `No sabemos si se guardó lo último que cambiaste en «${visto?.nombre ?? ''}».`));
         return;
       }
+      comprobado(id);
       const hoy = conLoVisto(leido, visto);
       const { nombre, descripcion, precio, categoria_id } = hoy;
       aplicar(id, {
@@ -295,7 +307,7 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
         ...(contestaciones.current.get(id) === contestadas ? lasMarcas(hoy) : {}),
       });
     },
-    [aplicar, buscarElNuevo, releer],
+    [aplicar, buscarElNuevo, comprobado, releer],
   );
 
   /**
@@ -455,6 +467,7 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
     platillos: ordenados,
     pendientes,
     aviso,
+    sinComprobar,
     truncado,
     descartarAviso: useCallback(() => setAviso(null), []),
     reintentar: useCallback(() => setIntento((n) => n + 1), []),

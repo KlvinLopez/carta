@@ -35,13 +35,18 @@ describe('el menú no salta si alguien desliza mientras carga', () => {
   });
 
   // @ac AC-04.3
-  it('sólo los espaciadores de las barras salen del ancla: con el menú puesto, la página se sigue anclando', () => {
+  it('sólo salen del ancla los espaciadores del comensal y las dos pantallas del panel que compensan solas', () => {
     const conAncla = archivosCss(RAIZ).flatMap((ruta) =>
       reglas(readFileSync(ruta, 'utf8'))
         .filter((r) => /overflow-anchor/.test(r.cuerpo))
         .map((r) => ({ donde: `${relative(RAIZ, ruta).split(sep).join('/')} ${r.selector}`, ancla: /overflow-anchor:\s*([\w-]+)/.exec(r.cuerpo)?.[1] })),
     );
     expect(conAncla.sort((a, b) => a.donde.localeCompare(b.donde))).toEqual([
+      // El panel (T-4.84): estas dos compensan solas lo que entra encima de «Continuar» y de «Guardar» (`useBotonesFijos`).
+      // Con el ancla del navegador se contaría dos veces y el botón se movería debajo del dedo.
+      { donde: 'admin/alta/Alta.module.css .revision', ancla: 'none' },
+      { donde: 'admin/menu/Menu.module.css .formulario', ancla: 'none' },
+      // El comensal (T-4.121): con el menú puesto, la página se sigue anclando.
       { donde: 'comensal/llave/Llave.module.css .espaciador', ancla: 'none' },
       { donde: 'comensal/orden/Orden.module.css .espaciador', ancla: 'none' },
     ]);

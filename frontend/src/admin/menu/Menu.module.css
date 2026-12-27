@@ -67,6 +67,15 @@
   font-size: 0.9375rem;
 }
 
+/* Con un botón de texto: si no cabe al lado, baja. */
+.avisoConBoton {
+  flex-wrap: wrap;
+}
+
+.avisoConBoton > span {
+  flex: 1 1 10rem;
+}
+
 .cerrarAviso {
   flex: none;
   width: var(--tactil);

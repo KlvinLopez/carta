@@ -14,6 +14,7 @@ import { HojaBaja } from './HojaBaja';
 import { LimiteMenu } from './LimiteMenu';
 import { PorRevisar } from './PorRevisar';
 import { EditorPlatillo } from './EditorPlatillo';
+import { SinComprobar } from './SinComprobar';
 import c from './Menu.module.css';
 import { crearServicioMenu, type ServicioMenu } from './servicio';
 import { claveBusqueda, TOPES_MENU, type Categoria, type Platillo } from './tipos';
@@ -215,6 +216,10 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
             </p>
           )}
 
+          {[...menu.sinComprobar].map(([id, texto]) => (
+            <SinComprobar key={id} texto={texto} alReintentar={() => menu.alCerrarLaHoja(id)} />
+          ))}
+
           {menu.aviso && (
             <div className={c.aviso} role="alert">
               <span>{menu.aviso}</span>
@@ -274,7 +279,8 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
             if (editando.id) await menu.quitarFoto(editando.id);
           }}
           alCerrar={() => {
-            setEditando(null);
+            // Un guardado que contesta tarde no cierra la hoja que se abrió después.
+            setEditando((abierta) => (abierta === editando ? null : abierta));
             void menu.alCerrarLaHoja(editando.id);
           }}
         />

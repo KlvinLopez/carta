@@ -15,7 +15,8 @@
  * tampoco guarda ni contesta por el dueño, ni Enter guarda una que quedaba fuera de la vista; que lo que marcó otra pantalla
  * con el editor abierto no se borra; lo mismo del botón en la revisión del PDF, donde «Continuar» queda muy abajo del platillo;
  * que un «No lo lleva» dado ahí sigue contestado tras confirmar; que marcar agotado no espera a nada; que lo contestado no
- * sale en la carta; y que todo cabe a 320 y 390 px con el texto al 100 y al 200 %.
+ * sale en la carta; que un guardado sin respuesta se dice hasta poder leer cómo quedó; y que todo cabe a 320 y 390 px con el
+ * texto al 100 y al 200 %.
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -30,7 +31,7 @@ if (capturas) mkdirSync(capturas, { recursive: true });
 const fallos = [];
 let comprobaciones = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 63;
+const PASOS = 69;
 function comprobar(nombre, condicion, detalle = '') {
   comprobaciones += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -410,6 +411,37 @@ async function main() {
     );
     await hoja.getByRole('button', { name: 'Cancelar' }).tap();
     await hoja.waitFor({ state: 'detached' });
+
+    // Se guarda, la respuesta no llega y se cierra sin red para verlo: Menú lo dice hasta que se pueda leer (T-4.82).
+    const deEste = /\/api\/v1\/admin\/(restaurantes\/[^/]+\/)?platillos/;
+    await pagina.route(deEste, async (r) => {
+      const q = r.request();
+      if (q.method() === 'PATCH') {
+        await pedir(q.url(), { metodo: 'PATCH', cabeceras: { authorization: q.headers().authorization, 'content-type': 'application/json' }, cuerpo: q.postData() });
+      }
+      await r.abort();
+    });
+    await pagina.getByRole('button', { name: 'Editar Mole de la casa' }).tap();
+    await ve(hoja);
+    await precio.fill('390');
+    await guardarCambios.scrollIntoViewIfNeeded();
+    await guardarCambios.tap();
+    const dudoso = await ve(hoja.getByText(/No sabemos si se guardó\./));
+    const quedo = servidor.sql("select precio from platillo where nombre = 'Mole de la casa'");
+    // @ac AC-47.5
+    comprobar('sin respuesta, la hoja sigue abierta y dice que no se sabe si se guardó', dudoso && Number(quedo) === 390, `precio en la base: ${quedo} · ${await hoja.innerText()}`);
+    await hoja.getByRole('button', { name: 'Cancelar' }).tap();
+    await hoja.getByRole('button', { name: 'Descartar' }).tap();
+    await hoja.waitFor({ state: 'detached' });
+    const sinSaber = pagina.getByRole('alert').filter({ hasText: 'No sabemos si se guardó lo último que cambiaste en «Mole de la casa».' });
+    await ve(sinSaber);
+    await enTodosLosTamanos('el aviso de que no se sabe', '[role="alert"]', 'sin-saber', sinSaber);
+    await pagina.unroute(deEste);
+    await sinSaber.getByRole('button', { name: 'Reintentar' }).tap();
+    await sinSaber.waitFor({ state: 'detached' }).catch(() => {});
+    const filaMole = pagina.getByRole('listitem').filter({ has: pagina.getByRole('button', { name: 'Editar Mole de la casa' }) });
+    // @ac AC-47.5
+    comprobar('con «Reintentar» la lista queda al día y el aviso se va', (await sinSaber.count()) === 0 && (await filaMole.innerText()).includes('$390.00'), await filaMole.innerText());
 
     console.log('5. La revisión del PDF');
     // El borrador es el de la semilla (el PDF de prueba, leído) más una torta con sus rellenos.

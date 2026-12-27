@@ -4,12 +4,14 @@
  * Cada caso mira la base simulada (`sim.platillos`), no sólo la pantalla.
  */
 import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
 import { platillosSemilla, uuid } from '../../mocks/servicioMenuSimulado';
 import type { CambiosPlatillo, Platillo } from './tipos';
-import { montarMenu } from './utilesPrueba';
+import { montarMenu, pararElReloj } from './utilesPrueba';
+
+afterEach(() => vi.restoreAllMocks());
 
 const MOLE: Platillo = {
   ...platillosSemilla[0]!,
@@ -24,8 +26,8 @@ const SIN_CONEXION = () => new ErrorApi(0, 'SIN_CONEXION', 'No pudimos conectar.
 
 type Montaje = Awaited<ReturnType<typeof cargada>>;
 
-async function cargada() {
-  const m = montarMenu({ platillos: [{ ...MOLE }, ...platillosSemilla.slice(1)] });
+async function cargada(parche: Partial<Platillo> = {}) {
+  const m = montarMenu({ platillos: [{ ...MOLE, ...parche }, ...platillosSemilla.slice(1)] });
   await screen.findByRole('heading', { name: /^Tacos/ });
   return m;
 }
@@ -151,6 +153,41 @@ describe('lo que quedó en duda se vuelve a mandar (T-4.122)', () => {
     expect(cambiosMandados(m)[1]).toEqual({ [clave]: MOLE[clave as keyof Platillo] });
   });
 
+  // @ac AC-16.1 AC-47.15
+  it('que_lleva: lo que se regresa también viaja', async () => {
+    const m = await cargada({ que_lleva: 'chile ancho' });
+    perderRespuesta(m);
+    const h = await abrir(m);
+    await escribir(m, h, '¿Qué lleva?', 'pasilla');
+    await guardarYFallar(m, h);
+    expect(enLaBase(m).que_lleva).toBe('pasilla');
+
+    await escribir(m, h, '¿Qué lleva?', 'chile ancho');
+    await guardar(m, h);
+    await cerrada();
+    expect(enLaBase(m).que_lleva).toBe('chile ancho');
+    expect(cambiosMandados(m)[1]).toEqual({ que_lleva: 'chile ancho' });
+  });
+
+  // @ac AC-16.1 AC-47.6
+  it('no_lo_lleva: lo que se regresa también viaja', async () => {
+    const avanzar = pararElReloj(); // recién cambiado un aviso, «Guardar cambios» no responde a un toque pegado
+    const m = await cargada({ descripcion: 'Con cacahuate', no_lo_lleva: [] });
+    perderRespuesta(m);
+    const h = await abrir(m);
+    await quitarCacahuate(m, h); // el texto lo nombra: quitarlo es decir «No lo lleva»
+    avanzar(600);
+    await guardarYFallar(m, h);
+    expect(enLaBase(m)).toMatchObject({ alergenos: ['ajonjoli'], no_lo_lleva: [{ alergeno: 'cacahuate' }] });
+
+    await ponerCacahuate(m, h);
+    avanzar(600);
+    await guardar(m, h);
+    await cerrada();
+    expect(enLaBase(m)).toMatchObject({ alergenos: ['ajonjoli', 'cacahuate'], no_lo_lleva: [] });
+    expect(cambiosMandados(m)[1]).toEqual({ alergenos: ['ajonjoli', 'cacahuate'], no_lo_lleva: [] });
+  });
+
   // @ac AC-16.1
   it.each([
     [500, 'ERROR_INTERNO'],
@@ -176,7 +213,7 @@ describe('lo que quedó en duda se vuelve a mandar (T-4.122)', () => {
     perderRespuesta(m, 'cambiarPlatillo', new TypeError('boom') as ErrorApi);
     const h = await abrir(m);
     await quitarCacahuate(m, h);
-    await guardarYFallar(m, h, 'No pudimos guardar el platillo.');
+    await guardarYFallar(m, h, 'No sabemos si se guardó.');
     await ponerCacahuate(m, h);
     await guardar(m, h);
     await cerrada();
@@ -350,16 +387,19 @@ describe('cerrar con algo en duda vuelve a leer el menú (T-4.122)', () => {
   });
 
   // @ac AC-16.1
-  it('si esa lectura falla se ve lo de siempre cuando el menú no carga, con «Reintentar»', async () => {
+  it('si esa lectura falla la lista sigue a la vista y lo dice, con «Reintentar»', async () => {
     const m = await cargada();
     const h = await conDuda(m);
-    m.sim.fallar('listarCategorias', SIN_CONEXION());
+    m.sim.errores.listarPlatillos = SIN_CONEXION();
     await m.u.click(within(h).getByRole('button', { name: 'Cancelar' }));
     await m.u.click(await screen.findByRole('button', { name: 'Descartar' }));
-    expect(await screen.findByRole('heading', { name: 'No pudimos cargar tu carta' })).toBeInTheDocument();
-    await m.u.click(screen.getByRole('button', { name: 'Reintentar' }));
-    await screen.findByRole('heading', { name: /^Tacos/ });
+    const aviso = await screen.findByRole('alert');
+    expect(aviso).toHaveTextContent('No sabemos si se guardó lo último que cambiaste en «Mole negro».');
+    expect(within(fila()).getByText('$85.00')).toBeInTheDocument();
+    delete m.sim.errores.listarPlatillos;
+    await m.u.click(within(aviso).getByRole('button', { name: 'Reintentar' }));
     await listaAlDia();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   // @ac AC-16.1
