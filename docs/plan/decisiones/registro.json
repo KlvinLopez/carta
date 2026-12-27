@@ -441,7 +441,7 @@
             [
               "Quién revisa la mesa completa",
               "Ustedes tres, una vez",
-              "Las máquinas de GitHub, antes de cada versión. Una vuelta tarda cerca de 53 minutos y nadie la mira"
+              "Las máquinas de GitHub, antes de cada versión. La vuelta de la v0.3.0 tardó 55 minutos y nadie la miró"
             ],
             [
               "El complemento que mandaste (D14)",
@@ -451,7 +451,7 @@
             [
               "Cuánto cuesta",
               "Nada",
-              "Nada mientras el repositorio sea público. En privado (B12), 15.94 dólares la vuelta completa y 4.47 una corta"
+              "Nada mientras el repositorio sea público. En privado (B12), 19.01 dólares la vuelta completa y 5.06 una corta"
             ]
           ]
         }
@@ -519,12 +519,12 @@
             [
               "Dormido",
               "7 de 19 llegaron en menos de 4 minutos; el que más esperó, 17.3 minutos",
-              "8 de 10 en menos de 1 segundo; uno tardó 50 segundos y otro no llegó en minuto y medio"
+              "11 de 15 en menos de un minuto, 8 de ellos en menos de 1 segundo. Los otros 4 no llegaron en ese rato"
             ],
             [
               "Cómo se midió",
               "42 minutos sin tocarlo, sin forzar nada",
-              "Obligándolo a dormir: no es la misma prueba, y la de 42 minutos falta"
+              "Obligándolo a dormir, en tres corridas. Sin el ajuste, dormido así, no llegó ninguno. La prueba de 42 minutos falta"
             ],
             ["La batería", "Igual", "Gasta algo más"],
             ["Quién lo pone", "—", "Cada quien, una vez, en su teléfono. Carta no puede cambiarlo"]
@@ -532,6 +532,7 @@
         }
       ],
       "problema": [
+        "El ajuste ayuda, pero no lo asegura. En las dos primeras corridas parecía casi seguro; en la tercera sólo llegaron a tiempo 2 de 5.",
         "Es una regla de Android, no de Carta: con la pantalla apagada y sin cargador, a los pocos minutos sólo deja salir avisos de rato en rato. Conectado al cargador no se duerme.",
         "En Samsung y en Xiaomi no está probado, y aprietan más la batería.",
         "En un iPhone no se pudo medir: eso lo dice tu prueba (P22)."
@@ -872,13 +873,16 @@
       "problema": [
         "Cuando aprobaste estas reglas (B48), podías insistir siempre. Al construirlo y revisarlo salió este caso, y cambia una frase de la regla. Por eso te lo enseño antes de que entre.",
         "La ley da 20 días hábiles para contestar, así que esperar a que salga el plato cabe de sobra.",
-        "También se añadió una orden que borra sólo el conteo de uso y deja lo demás. El aviso de privacidad que aprobaste en B47 ya lo ofrece."
+        "También se añadieron dos órdenes: una borra sólo el conteo de uso, que el aviso de privacidad de B47 ya ofrece, y otra corrige el apodo de quien lo pida después de irse."
       ],
       "opciones": [
         {
           "t": "Sí, se espera a que salga",
           "rec": true,
-          "efectos": ["Nadie pierde el aviso de una alergia por una solicitud.", "Ya está construido así."]
+          "efectos": [
+            "Nadie pierde el aviso de una alergia por una solicitud.",
+            "Está construido así en su rama, en la última revisión. Entra después de la v0.3.0."
+          ]
         },
         {
           "t": "Que se pueda insistir también ahí",
@@ -2935,7 +2939,7 @@
         "En la computadora vas a hacer de cliente en otra mesa. **Mesas** → la última mesa → **Regenerar código**, y sale su dirección nueva. Usa la última porque su QR de antes deja de servir. Abre esa dirección en una ventana privada. En el iPhone abre esa mesa y toca **Dar entrada**; en la computadora toca **Unirme a la mesa** y escribe las seis cifras. Pide algo y confirma: el iPhone debe sonar. Apunta si lo oirías en un restaurante lleno.",
         "Pon el interruptor de silencio, toca **Mesas** otra vez en el iPhone y pide otra cosa desde la computadora. Apunta si suena: no sé qué va a pasar, por eso la pregunta.",
         "Bloquea el iPhone 5 minutos. Mientras, pide algo más desde la computadora. Desbloquéalo: en 3 segundos debe verse lo nuevo.",
-        "Escribe «iPhone listo», con cuál iPhone es, si suena, si se oiría con ruido y si suena en silencio. Si algo no salió: «iPhone falló en el paso» y su número, con lo que viste."
+        "Escribe «iPhone listo», con cuál iPhone es, si suena, si se oiría con ruido y si suena en silencio. Si un toque no hizo nada y el segundo sí, dime en qué botón: el iPhone simulado lo hizo 2 veces de 50 en «Unirme a la mesa». Si algo no salió: «iPhone falló en el paso» y su número, con lo que viste."
       ]
     },
     {

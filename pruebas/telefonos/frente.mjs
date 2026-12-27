@@ -58,8 +58,10 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
   const peticiones = [];
   const abiertas = new Set();
   let retencion = null;
-  /** Páginas de los guiones, que no son de Carta: ruta → HTML. */
+  /** Lo que ponen los guiones y no es de Carta: ruta → HTML, `{ tipo, cuerpo }`, o una función `(petición, salida)`. */
   const paginas = new Map();
+  /** Páginas de Carta que un guion cambia: si la dirección trae la marca, su HTML pasa por la función `(html, ruta)`. */
+  const reescrituras = new Map();
 
   const atender = (peticion, salida) => {
     if (DE_GOOGLE.includes(String(peticion.headers.host))) {
@@ -68,7 +70,12 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
       peticion.on('data', (trozo) => partes.push(trozo));
       return peticion.on('end', () => google.atender(peticion, salida, Buffer.concat(partes).toString('utf8')));
     }
-    if (paginas.has(peticion.url)) return salida.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(paginas.get(peticion.url));
+    if (paginas.has(peticion.url)) {
+      const pagina = paginas.get(peticion.url);
+      if (typeof pagina === 'function') return pagina(peticion, salida);
+      const { tipo = 'text/html; charset=utf-8', cuerpo = pagina } = typeof pagina === 'string' ? {} : pagina;
+      return salida.writeHead(200, { 'content-type': tipo }).end(cuerpo);
+    }
     if (estado.cortado) return peticion.socket.destroy();
     const anotada = {
       t: Date.now(),
@@ -100,11 +107,25 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
   };
   const pasar = (peticion, salida, anotada) => {
     const trozos = [];
+    const cambia = [...reescrituras].find(([marca]) => peticion.url.includes(marca))?.[1];
+    const cabeceras = { ...peticion.headers, 'x-forwarded-proto': 'https' };
+    if (cambia) for (const c of ['accept-encoding', 'if-none-match', 'if-modified-since']) delete cabeceras[c];
     const adentro = request(
-      { host: '127.0.0.1', port: estado.destino, method: peticion.method, path: peticion.url, headers: { ...peticion.headers, 'x-forwarded-proto': 'https' }, agent: false },
+      { host: '127.0.0.1', port: estado.destino, method: peticion.method, path: peticion.url, headers: cabeceras, agent: false },
       (respuesta) => {
         anotada.estado = respuesta.statusCode;
         anotada.ms = Date.now() - anotada.t;
+        if (cambia && String(respuesta.headers['content-type']).startsWith('text/html')) {
+          const partes = [];
+          respuesta.on('data', (trozo) => partes.push(trozo));
+          return respuesta.on('end', () => {
+            const cuerpo = cambia(Buffer.concat(partes).toString('utf8'), peticion.url);
+            const suyas = { ...respuesta.headers, 'content-length': Buffer.byteLength(cuerpo) };
+            delete suyas['transfer-encoding'];
+            delete suyas.etag;
+            salida.writeHead(respuesta.statusCode, suyas).end(cuerpo);
+          });
+        }
         salida.writeHead(respuesta.statusCode, respuesta.headers);
         salida.flushHeaders();
         respuesta.on('data', (trozo) => estado.callado || salida.write(trozo));
@@ -128,6 +149,10 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
   const escuchar = (en, donde) =>
     new Promise((listo, falla) => {
       const uno = createServer({ key, cert }, atender);
+      // Una conexión sin uso dura lo que entre el teléfono y Cloudflare, 400 s (developers.cloudflare.com/fundamentals/
+      // reference/connection-limits, 26 de diciembre de 2026). Con los 5 s de Node (y 1 de margen), un toque que caía justo al
+      // cerrarse daba «Sin conexión», que un teléfono de verdad no ve. `CORTE_OCIOSO_S` lo cambia para reproducirlo.
+      uno.keepAliveTimeout = Number(process.env.CORTE_OCIOSO_S ?? 400) * 1000;
       uno.once('error', falla);
       uno.listen(en, donde, () => listo(servidores.push(uno)));
     });
@@ -139,6 +164,7 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
     raiz,
     estado,
     paginas,
+    reescrituras,
     peticiones,
     carta: `https://${HOST_CARTA}:${puerto}`,
     panel: `https://${HOST_PANEL}:${puerto}`,
