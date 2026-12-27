@@ -47,6 +47,21 @@ El guion es `pruebas/telefonos/red.mjs`; los trabajos, `android-red-*` en `matri
 | 240 | 0 |
 <!-- /tabla:reglas -->
 
+Para ver que descartan de verdad, el 27 de diciembre se metió en una copia del guion un cambio malo cada vez, en el ensayo. Todos lo dejaron en rojo:
+
+| Cambio malo | Qué lo detecta |
+|---|---|
+| Parte 2: el menú se contesta sin demora | El reintento no seguía abierto en el servidor al cambiar la red |
+| Parte 2: la red «callada» no se calla | El menú se vio antes de que la red volviera |
+| Parte 2: la red se cambia tarde | El reintento no seguía abierto |
+| Parte 1: el servidor contesta antes del cambio | La petición del menú no iba en camino |
+| Parte 1: el modo avión no se pone | La página no recibió `offline` |
+| Parte 1: el WiFi no se apaga | La página no recibió `offline` |
+| Parte 1: de WiFi a datos no hace nada | La red no volvió (ya se comprobaba) |
+| Parte 1: «con copia» sin copia | No hay petición del worker que mirar |
+| Parte 1: no se escuchan los avisos de la página | No se leyeron los avisos |
+| Parte 1: la red «callada» no se calla | Una petición de la propia máquina, que no debe recibir nada, recibe respuesta |
+
 ### Los controles
 
 <!-- tabla:controles -->
