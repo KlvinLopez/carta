@@ -41,9 +41,16 @@ Con el teléfono en uso, recién bloqueado o con Chrome cerrado, el aviso llega 
 - Los avisos que esperaban salieron juntos en esos momentos. De 19, 7 llegaron en menos de 4 minutos. El que más esperó, 17.3 minutos.
 - El sueño profundo no llegó a entrar en ese rato.
 
-**Medido, forzando el sueño** con una orden de Android: 0 de 5 en el ligero y 0 de 5 en el profundo mientras durmió. Salieron en 2 o 3 segundos al encender la pantalla.
+**Medido, forzando el sueño** con una orden de Android: 0 de 5 en el ligero y 0 de 5 en el profundo mientras durmió. Salieron en 2 o 3 segundos al encender la pantalla. En una corrida del 27 de diciembre, en el ligero se coló 1 de 5, a los 59 segundos; no se sabe por qué.
 
-**Con Chrome en «Sin restricciones» de batería mejora mucho, sin quedar perfecto.** Medido con el sueño profundo forzado: 8 de 10 avisos llegaron en menos de un segundo, en dos corridas (5 de 5 y 3 de 5). De los otros dos, uno tardó 50 segundos y otro no llegó en minuto y medio; esa demora fue de Google al teléfono, no de Chrome. En la vuelta de la v0.3.0 salió bastante peor: la mayoría no llegó en un minuto y los que llegaron tardaron (fila «sueño profundo, con Chrome sin límite de batería» de la tabla «Lo que comprobó»). **No probado:** los 42 minutos sin forzar con ese ajuste. Se intentó dos veces y las dos falló la preparación, no la medida.
+**Con Chrome en «Sin restricciones» de batería llega, y a lo más en 3 minutos.** Medido con el sueño profundo forzado y esperando cada aviso los 4 minutos que vive, el 27 de diciembre. Llegaron los 10:
+
+- En [una corrida](https://github.com/KlvinLopez/carta/actions/runs/52051469999), a los 39, 179, 179, 179 y 179 segundos. Según el registro del teléfono, recibía de Google cada 180 segundos.
+- En [la otra](https://github.com/KlvinLopez/carta/actions/runs/52054912374), los cinco en 0.4 segundos. No se sabe por qué ahí no hubo esa espera de 180 segundos.
+
+Antes, la prueba esperaba sólo un minuto y mandaba el siguiente aviso, que sustituye en Google al que no ha salido. Por eso, en cuatro corridas llegaron 13 de 20 y los otros 7 contaron como «no llegó»: quiere decir que la prueba dejó de esperar, no que se perdieran. **No probado:** los 42 minutos sin forzar con ese ajuste. Se intentó dos veces y las dos falló la preparación, no la medida.
+
+**Sin explicar: Google da por muerta una suscripción recién hecha.** Al activar los avisos, a veces contesta 410 («ya no existe») a la primera: pasó en 5 de las 13 corridas que llegaron a activar. El panel dice «No nos llegó la confirmación. Prueba otra vez.», y en las 4 que lo intentaron de nuevo entró al segundo o al tercer intento. En [una de ellas](https://github.com/KlvinLopez/carta/actions/runs/52051472384) volvió a contestar 410 a los 2 segundos de que el teléfono confirmara, ya con «Activado» en la pantalla: Carta quitó el teléfono de la lista. La persona lo sabe cuando vuelve a su panel, que le dice «Este teléfono ya no recibe avisos.» con «Activar». No se sabe si pasa en un Android de verdad. Para saberlo: al encender los avisos en staging, contar en los registros los 410 («ya_no_existe») que salgan en el primer minuto tras activar un teléfono de verdad.
 
 El ajuste está en **Ajustes → Aplicaciones → Chrome → Batería** ([Google](https://developer.android.com/topic/performance/background-optimization)); cada marca lo nombra a su manera. Gasta algo más de batería. Carta no puede cambiarlo sola: tendría que pedirlo al activar los avisos.
 

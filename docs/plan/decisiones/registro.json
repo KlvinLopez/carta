@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-26",
-  "actualizado_texto": "26 de diciembre de 2026: hay siete preguntas. De los teléfonos: si para la v0.3.0 bastan los simulados y 20 minutos con tu iPhone (B49), y si Carta pide el ajuste que hace sonar a tiempo a un Android dormido (B50). De los textos legales en sus pantallas: dónde va el aviso al unirse (B51), cómo se avisa un cambio (B52), si un interruptor apaga los dos conteos (B53) y si lo construyo ya, apagado (B54). Y una de quien pide que quites sus datos con su platillo en la cocina (B55). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Las dos primeras son lo que le falta a la v0.3.0",
+  "actualizado_texto": "27 de diciembre de 2026: hay siete preguntas. De los teléfonos: si para la v0.3.0 bastan los simulados y 20 minutos con tu iPhone (B49), y si Carta pide el ajuste que hace sonar a tiempo a un Android dormido (B50). De los textos legales en sus pantallas: dónde va el aviso al unirse (B51), cómo se avisa un cambio (B52), si un interruptor apaga los dos conteos (B53) y si lo construyo ya, apagado (B54). Y una de quien pide que quites sus datos con su platillo en la cocina (B55). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Las dos primeras son lo que le falta a la v0.3.0",
   "edicion": "2026-12-25-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -519,12 +519,12 @@
             [
               "Dormido",
               "7 de 19 llegaron en menos de 4 minutos; el que más esperó, 17.3 minutos",
-              "11 de 15 en menos de un minuto, 8 de ellos en menos de 1 segundo. Los otros 4 no llegaron en ese rato"
+              "Llegaron los 10: 5 en menos de 1 segundo y 5 entre 39 segundos y 3 minutos"
             ],
             [
               "Cómo se midió",
               "42 minutos sin tocarlo, sin forzar nada",
-              "Obligándolo a dormir, en tres corridas. Sin el ajuste, dormido así, no llegó ninguno. La prueba de 42 minutos falta"
+              "Obligándolo a dormir, en dos corridas de 5 avisos. Sin el ajuste, dormido así, no salió ninguno hasta despertarlo. La prueba de 42 minutos falta"
             ],
             ["La batería", "Igual", "Gasta algo más"],
             ["Quién lo pone", "—", "Cada quien, una vez, en su teléfono. Carta no puede cambiarlo"]
@@ -532,7 +532,7 @@
         }
       ],
       "problema": [
-        "El ajuste ayuda, pero no lo asegura. En las dos primeras corridas parecía casi seguro; en la tercera sólo llegaron a tiempo 2 de 5.",
+        "El ajuste no lo hace inmediato siempre: en una corrida los avisos llegaron al instante, y en la otra el teléfono sólo recibía de Google cada 3 minutos. No sabemos por qué unas veces sí y otras no.",
         "Es una regla de Android, no de Carta: con la pantalla apagada y sin cargador, a los pocos minutos sólo deja salir avisos de rato en rato. Conectado al cargador no se duerme.",
         "En Samsung y en Xiaomi no está probado, y aprietan más la batería.",
         "En un iPhone no se pudo medir: eso lo dice tu prueba (P22)."
@@ -555,7 +555,7 @@
         },
         {"t": "Otra (di cuál)", "otra": true}
       ],
-      "fuente": "docs/research/2026-12-26-pruebas-sin-telefono.md, §2 («Un aviso al Android dormido espera») y §9, 26 de diciembre de 2026; docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §10; docs/plan/04_Fases_y_Tareas.md §8 (T-4.61 y T-4.100)"
+      "fuente": "docs/research/2026-12-26-pruebas-sin-telefono.md, §2 («Un aviso al Android dormido espera») y §9, medido hasta el 27 de diciembre de 2026; docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §10; docs/plan/04_Fases_y_Tareas.md §8 (T-4.61 y T-4.100)"
     },
     {
       "id": "B51", "seccion": "decidir", "grupo": "datos",
