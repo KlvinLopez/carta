@@ -40,6 +40,9 @@ export const TRABAJOS = {
   'ios-barra-18': { que: 'el «Unirme a la mesa» de la barra del menú, 25 veces, en iOS 18', aparte: '1', guion: 'unirme', pasos: 'barra', ...IOS_18 },
   'ios-pedir': { que: '«Pedir otra vez» con la hoja abierta, 26 veces', aparte: '1', guion: 'nota', pasos: 'notas,largo', ...IOS_26 },
   'ios-pedir-18': { que: '«Pedir otra vez» con la hoja abierta, 26 veces, en iOS 18', aparte: '1', guion: 'nota', pasos: 'notas,largo', ...IOS_18 },
+  // Por qué el navegador cancela un toque: cuatro páginas que cambian una sola cosa, alternadas en el mismo iPhone.
+  'ios-cancela': { que: 'por qué se cancela un toque, cuatro páginas', aparte: '1', guion: 'cancela', minutos: 75, ...IOS_26 },
+  'ios-cancela-18': { que: 'por qué se cancela un toque, cuatro páginas, en iOS 18', aparte: '1', guion: 'cancela', minutos: 75, ...IOS_18 },
   'ios-personal': { que: 'el ícono del personal y «Usar este teléfono»', guion: 'iphone-personal', ...IOS_26 },
   'ios-mesa': { que: 'una mesa, y el mesero en un navegador', corta: '1', guion: 'mesa', ...IOS_26 },
   'ios-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', roto: '1', cae: 'en 1 segundo o menos', ...IOS_26 },

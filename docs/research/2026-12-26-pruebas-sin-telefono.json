@@ -3675,6 +3675,106 @@
   }
  },
  {
+  "id": "ios-cancela",
+  "que": "iPhone · por qué se cancela un toque, cuatro páginas",
+  "aparte": true,
+  "corta": false,
+  "sha": "e94d0676",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52035384086/job/160891735105",
+  "minutos": 26.6,
+  "guion_s": 1109,
+  "comprobaciones": [
+   {
+    "nombre": "A, el menú de Carta, como está: todos los toques cuentan",
+    "bien": true,
+    "detalle": "0 cancelados de 49 (página de 2.0 a 3.9 s, mediana 2.8); no cuentan: 1 antes de tiempo"
+   },
+   {
+    "nombre": "B, una página ajena con un botón: todos los toques cuentan",
+    "bien": false,
+    "detalle": "1 cancelados de 50 (página de 1.8 a 3.7 s, mediana 2.6)"
+   },
+   {
+    "nombre": "C, una página ajena larga, con barra fija y carrusel: todos los toques cuentan",
+    "bien": true,
+    "detalle": "0 cancelados de 50 (página de 1.3 a 3.5 s, mediana 2.6)"
+   },
+   {
+    "nombre": "D, el menú de Carta sin carrusel que deslice: todos los toques cuentan",
+    "bien": true,
+    "detalle": "0 cancelados de 49 (página de 2.0 a 3.9 s, mediana 2.8); no cuentan: 1 antes de tiempo"
+   }
+  ],
+  "cancela": {
+   "A": {
+    "toques": 49,
+    "cancelados": 0
+   },
+   "B": {
+    "toques": 50,
+    "cancelados": 1
+   },
+   "C": {
+    "toques": 50,
+    "cancelados": 0
+   },
+   "D": {
+    "toques": 49,
+    "cancelados": 0
+   }
+  }
+ },
+ {
+  "id": "ios-cancela-18",
+  "que": "iPhone · por qué se cancela un toque, cuatro páginas, en iOS 18",
+  "aparte": true,
+  "corta": false,
+  "sha": "e94d0676",
+  "enlace": "https://github.com/KlvinLopez/carta/actions/runs/52035384086/job/160891735080",
+  "minutos": 26.4,
+  "guion_s": 1103,
+  "comprobaciones": [
+   {
+    "nombre": "A, el menú de Carta, como está: todos los toques cuentan",
+    "bien": true,
+    "detalle": "0 cancelados de 49 (página de 1.6 a 3.9 s, mediana 2.8); no cuentan: 1 antes de tiempo"
+   },
+   {
+    "nombre": "B, una página ajena con un botón: todos los toques cuentan",
+    "bien": true,
+    "detalle": "0 cancelados de 50 (página de 1.1 a 3.5 s, mediana 2.6)"
+   },
+   {
+    "nombre": "C, una página ajena larga, con barra fija y carrusel: todos los toques cuentan",
+    "bien": true,
+    "detalle": "0 cancelados de 50 (página de 1.1 a 3.5 s, mediana 2.7)"
+   },
+   {
+    "nombre": "D, el menú de Carta sin carrusel que deslice: todos los toques cuentan",
+    "bien": true,
+    "detalle": "0 cancelados de 49 (página de 1.9 a 4.4 s, mediana 2.7); no cuentan: 1 antes de tiempo"
+   }
+  ],
+  "cancela": {
+   "A": {
+    "toques": 49,
+    "cancelados": 0
+   },
+   "B": {
+    "toques": 50,
+    "cancelados": 0
+   },
+   "C": {
+    "toques": 50,
+    "cancelados": 0
+   },
+   "D": {
+    "toques": 49,
+    "cancelados": 0
+   }
+  }
+ },
+ {
   "id": "ios-personal",
   "que": "iPhone · el ícono del personal y «Usar este teléfono»",
   "aparte": false,

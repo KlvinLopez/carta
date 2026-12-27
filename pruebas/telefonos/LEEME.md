@@ -47,6 +47,7 @@ Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con
 | `oido.mjs` | Cuándo sonó el teléfono, en una bocina virtual |
 | `rastro.mjs` | Qué le llegó a la página en cada toque |
 | `unirme.mjs` | Cuántas veces cuenta el toque en «Unirme a la mesa» |
+| `cancela.mjs` | Por qué el navegador cancela un toque: cuatro páginas que cambian una sola cosa, alternadas en el mismo iPhone, sin que Appium entre a la página |
 | `audio-chrome.mjs` | Lo que Chrome dice de su audio: tonos pedidos, estado y reloj, para saber de quién es un silencio |
 | `qr.mjs` | El QR que se le pone enfrente a la cámara |
 | `roto.mjs` | Carta rota a propósito, para los controles |

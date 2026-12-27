@@ -7,7 +7,7 @@
 import { decir } from './entorno.mjs';
 
 /** Corre dentro de la página. Devuelve lo del toque anterior y deja escuchando para el siguiente. */
-function anotarToques(etiqueta, modo) {
+export function anotarToques(etiqueta, modo) {
   const previo = window.__toques?.ver() ?? null;
   window.__toques?.quitar();
   const desde = performance.now();
@@ -39,26 +39,36 @@ function anotarToques(etiqueta, modo) {
   const cambiosDeVentana = [];
   let suClick = false;
   const ahora = () => Math.round(performance.now() - desde);
+  /** Lo que se está moviendo por CSS en este instante (`pantalla-entra`, una hoja que sube). */
+  const animando = () => [...(document.getAnimations?.() ?? [])].filter((a) => a.playState === 'running').map((a) => a.animationName ?? a.transitionProperty ?? '?');
+  const alPoner = animando();
+  const animaciones = [];
+  const anima = (e) => animaciones.length < 30 && animaciones.push(`${e.type} ${ahora()} ms «${e.animationName}» en ${e.target.nodeName}.${String(e.target.className).split(' ')[0]}`);
   const oir = (e) => {
     const dedo = e.changedTouches?.[0] ?? e;
     const punto = [Math.round(dedo.clientX), Math.round(dedo.clientY)];
     if (e.type === 'click' && es(e.target.closest?.(CONTROLES))) suClick = true;
     if (sucesos.length < 40)
-      sucesos.push(`${e.type} ${ahora()} ms, en «${nombre(e.target)}», bajo el dedo «${nombre(document.elementFromPoint(...punto))}» ${punto}, botón ${caja()}, página ${pagina()}, hoja ${hoja()}, ventana ${ventana()}`);
+      sucesos.push(`${e.type} ${ahora()} ms, en «${nombre(e.target)}», bajo el dedo «${nombre(document.elementFromPoint(...punto))}» ${punto}, botón ${caja()}, página ${pagina()}, hoja ${hoja()}, ventana ${ventana()}, animando [${animando()}]`);
   };
   const movio = (e) => cambiosDeVentana.length < 20 && cambiosDeVentana.push(`${e.type} ${ahora()} ms: ${ventana()}`);
   const tipos = ['pointerdown', 'touchstart', 'touchend', 'touchcancel', 'pointerup', 'pointercancel', 'click'];
   const como = { capture: true, passive: true };
   for (const tipo of tipos) document.addEventListener(tipo, oir, como);
   for (const tipo of ['resize', 'scroll']) visualViewport.addEventListener(tipo, movio);
+  const DE_ANIMACION = ['animationstart', 'animationend', 'animationcancel'];
+  for (const tipo of DE_ANIMACION) document.addEventListener(tipo, anima, como);
   window.__toques = {
     quitar: () => {
       for (const tipo of tipos) document.removeEventListener(tipo, oir, como);
       for (const tipo of ['resize', 'scroll']) visualViewport.removeEventListener(tipo, movio);
+      for (const tipo of DE_ANIMACION) document.removeEventListener(tipo, anima, como);
     },
     ver: () => ({
       etiqueta,
       instalado,
+      /** Milisegundos desde que la página empezó a cargar hasta que se puso el rastro. */
+      edad: Math.round(desde),
       estaba,
       apagado: Boolean(control()?.disabled),
       suClick,
@@ -66,6 +76,8 @@ function anotarToques(etiqueta, modo) {
       antes,
       ahora: estado(),
       cambiosDeVentana,
+      alPoner,
+      animaciones,
       sucesos,
     }),
   };
