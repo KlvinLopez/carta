@@ -45,6 +45,7 @@ Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con
 | `telefono.mjs`, `duena.mjs` | Lo que sirve para los dos |
 | `vigia.mjs` | Cuándo dijo algo la pantalla, anotado desde la propia página |
 | `oido.mjs` | Cuándo sonó el teléfono, en una bocina virtual |
+| `rastro.mjs` | Qué le llegó a la página en cada toque |
 | `unirme.mjs` | Cuántas veces cuenta el toque en «Unirme a la mesa» |
 | `audio-chrome.mjs` | Lo que Chrome dice de su audio: tonos pedidos, estado y reloj, para saber de quién es un silencio |
 | `qr.mjs` | El QR que se le pone enfrente a la cámara |
@@ -76,6 +77,7 @@ Las tablas del informe se rehacen con `node pruebas/telefonos/juntar.mjs <carpet
 - **Cada comprobación lleva su control**: el mismo guion con Carta rota (`roto: '1'` en `matriz.mjs`), y `cae` dice qué comprobación tiene que salir en rojo. Un rojo cualquiera no cuenta: el guion pudo caer antes de llegar a lo roto.
 - **La red lenta se hace a propósito**: `frente.retener` deja en camino las peticiones que se le digan hasta soltarlas. La página se rinde a los 15 s, y teclear en el simulador tarda un segundo por letra: `deCorrido` aprende antes dónde está cada tecla y tarda la mitad. Un toque por pedido: con varias teclas en un solo gesto, el iPhone repetía unas y se comía otras.
 - **Los tiempos los anota la página** (`vigia.mjs`). Preguntar desde fuera mide lo que tarda la pregunta.
+- **Cada toque deja su rastro** (`rastro.mjs`): si a la página no le llegó su `click`, o si el paso falla, el registro dice qué sucesos llegaron, qué había bajo el dedo, dónde estaba el botón y si la pantalla se estaba moviendo. Sin ningún suceso, el toque no le llegó a Carta.
 - **Un toque puede perderse** en una máquina lenta. Si lo que se quiere saber es otra cosa, `tocarHasta` lo repite y cuenta los que no contaron; si se quiere saber del toque, se toca una vez.
 - **iOS 26 va en la máquina de macOS 15** (`IOS_26` en `matriz.mjs`): en la de macOS 26 el mismo iPhone tarda casi el doble.
 - **Un rojo puede ser de la máquina.** El Mac de GitHub tiene tres núcleos y el simulador lo llena: `maquina.log` dice cada 12 s quién se lo come. Un control que tarda más de 25 s en responder lo dice en el registro. Antes de culpar a Carta, mira la captura y ese archivo.

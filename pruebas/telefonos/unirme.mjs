@@ -10,16 +10,20 @@
  * `PASOS=corte` toca con la conexión 5.5, 6 y 6.5 s sin uso, con el servidor de prueba cerrándola a los 6 (el plazo de
  * Node): ahí salió «Sin conexión» sin que el `POST` llegara. `PASOS=corte,largo` es lo mismo con los 400 s de siempre. Sale
  * con el primero y no con el segundo: era el corte.
+ *
+ * `PASOS=barra` es el otro sitio: se escanea y se toca «Unirme a la mesa N» en la barra del menú, 25 veces.
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, SALIDA } from './entorno.mjs';
-import { abrirTelefono, pasosDe, tocarUnirme } from './telefono.mjs';
+import { abrirTelefono, escanear, pasosDe, tocarUnirme } from './telefono.mjs';
 
 const CORTE = (process.env.PASOS ?? '').includes('corte');
 if (CORTE && !process.env.PASOS.includes('largo')) process.env.CORTE_OCIOSO_S = '5';
-const VUELTAS = Number(process.env.VUELTAS ?? (CORTE ? '30' : '20'));
+/** `PASOS=barra`: el «Unirme a la mesa N» de la barra del menú, recién abierta la página. Ahí se perdió un toque en la vuelta. */
+const BARRA = (process.env.PASOS ?? '').includes('barra');
+const VUELTAS = Number(process.env.VUELTAS ?? (CORTE ? '30' : BARRA ? '25' : '20'));
 /** Segundos desde que se pidió la página; con `corte`, desde que terminó la última petición. */
 const ESPERAS = CORTE ? [5.5, 6, 6.5] : [3, 10];
 const AJENA = (process.env.PASOS ?? '').includes('pagina');
@@ -53,7 +57,24 @@ try {
   telefono = await paso('el navegador abierto', () => abrirTelefono(frente));
   const mesero = await comun.PersonalDeGuion.entrar(servidor);
   const mesa = servidor.mesas()[0];
-  for (let vez = 1; vez <= VUELTAS; vez += 1) {
+  if (BARRA) {
+    // Varias mesas en turno: con otro número en el botón, el de la página anterior no se toma por el de ésta.
+    const mesas = servidor.mesas().slice(0, 4);
+    for (const m of mesas) await mesero.darEntrada(m.numero);
+    for (let vez = 1; vez <= VUELTAS; vez += 1) {
+      const m = mesas[vez % mesas.length];
+      await escanear(telefono, `${frente.carta}/m/${m.codigo}?vez=${vez}`, m.numero);
+      const toques = await tocarUnirme(telefono, { boton: `Unirme a la mesa ${m.numero}` });
+      const abrio = await esperarA(() => telefono.hay({ campo: 'seis cifras' }), { plazo: 6000 });
+      vueltas.push({ vez, abrio, toques });
+      decir(`  · ${vez}: mesa ${m.numero}, ${toques.length === 1 ? 'un toque' : `${toques.length} toques`}, ${abrio ? 'se abrió la hoja' : 'la hoja NO se abrió'}`);
+      if (vez === 1 || !abrio || toques.length > 1) await foto(`vuelta${vez}`);
+      if (!abrio) decir(`      ${JSON.stringify(toques)}`);
+    }
+    const bien = vueltas.filter((v) => v.abrio && v.toques.length === 1).length;
+    comprobar('«Unirme a la mesa», en la barra del menú, abre la hoja al primer toque', bien === VUELTAS, `${bien} de ${VUELTAS}`);
+  }
+  for (let vez = 1; !BARRA && vez <= VUELTAS; vez += 1) {
     const espera = ESPERAS[vez % ESPERAS.length];
     // Con `?vez=` cada vuelta carga la página de nuevo: con la misma dirección, el `#` solo no la recarga.
     const ruta = AJENA ? `/pagina-ajena?vez=${vez}` : (await mesero.darEntrada(mesa.numero)).rutaLlave.replace('#', `?vez=${vez}#`);
@@ -108,15 +129,15 @@ try {
       comprobar('y el segundo toque entra', falladas.every((v) => v.segundoEntra), `${falladas.filter((v) => v.segundoEntra).length} de ${falladas.length}`);
     }
   }
-  for (const espera of CORTE ? [] : ESPERAS) {
+  for (const espera of CORTE || BARRA ? [] : ESPERAS) {
     const suyas = vueltas.filter((v) => v.espera === espera);
     const bien = suyas.filter((v) => v.salio && v.toques.length === 1).length;
     comprobar(`al unirse a los ${espera} s de pedida la página, cuenta el primer toque`, bien === suyas.length, `${bien} de ${suyas.length}`);
   }
   const otra = vueltas.filter((v) => v.toques.length > 1);
-  if (otra.length && !CORTE) comprobar('cuando el primer toque no cuenta, cuenta el segundo', otra.every((v) => v.salio), `${otra.filter((v) => v.salio).length} de ${otra.length}`);
+  if (otra.length && !CORTE && !BARRA) comprobar('cuando el primer toque no cuenta, cuenta el segundo', otra.every((v) => v.salio), `${otra.filter((v) => v.salio).length} de ${otra.length}`);
   const conClick = vueltas.filter((v) => v.toques.some((t) => t.conClick));
-  if (!AJENA && !CORTE) comprobar('cada `click` que llega a la página saca su petición', conClick.every((v) => v.salio), `${conClick.filter((v) => v.salio).length} de ${conClick.length}`);
+  if (!AJENA && !CORTE && !BARRA) comprobar('cada `click` que llega a la página saca su petición', conClick.every((v) => v.salio), `${conClick.filter((v) => v.salio).length} de ${conClick.length}`);
 } catch (error) {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);

@@ -7,6 +7,7 @@ import { Ensayo } from './ensayo.mjs';
 import { decir, esperar, esperarA } from './entorno.mjs';
 import { Iphone } from './ios.mjs';
 import { PUERTO_FRENTE } from './frente.mjs';
+import { rastroDelUltimoToque, rastroDicho } from './rastro.mjs';
 import { confiarEn } from './simulador.mjs';
 
 export const EN_IPHONE = Boolean(process.env.UDID);
@@ -111,52 +112,23 @@ export async function unirseConElQr(telefono, url) {
 }
 
 /**
- * Toca «Unirme a la mesa» y mira qué le llegó a la página. Si a los 4 s no hubo `click` y el botón sigue ahí, toca otra
- * vez, como cualquiera, y lo dice: la persona habría perdido un toque. Devuelve un renglón por toque. Sin ningún suceso,
- * el toque no le llegó del teléfono; con el dedo y sin `click`, lo descartó el navegador; con `click` en el botón y sin
- * petición, es de Carta. `antes` corre entre empezar a escuchar y tocar.
+ * Toca «Unirme a la mesa» (u otro botón) y mira qué le llegó a la página. Si a los 4 s no hubo `click` en él y sigue ahí,
+ * toca otra vez, como cualquiera, y lo dice: la persona habría perdido un toque. Devuelve un renglón por toque, con su
+ * rastro (`rastro.mjs`). `antes` corre justo antes de tocar.
  */
 export async function tocarUnirme(telefono, { boton = 'Unirme a la mesa', antes = async () => undefined, toques = 2 } = {}) {
   const hechos = [];
   for (let vez = 1; vez <= toques; vez += 1) {
-    await telefono.mirar(anotarToques, boton);
     await antes();
     await telefono.tocar({ boton }, { plazo: 60_000 });
-    const conClick = await esperarA(() => telefono.mirar(() => window.__toques.sucesos.some((s) => s.startsWith('click '))), { plazo: 4000 });
-    const rastro = await telefono.mirar(() => window.__toques.ver()).catch(() => null);
+    const conClick = await esperarA(() => telefono.mirar(() => !window.__toques || window.__toques.ver().suClick), { plazo: 4000 });
+    const rastro = await rastroDelUltimoToque(telefono);
     hechos.push({ vez, conClick, rastro });
     if (conClick || !(await telefono.hay({ boton }))) break;
     decir(`    (el toque ${vez} en «${boton}» no llegó como click) ${JSON.stringify(rastro)}`);
+    await rastroDicho(telefono);
   }
   return hechos;
-}
-
-/** Sólo escucha: cada toque que llega a la página, qué había bajo el dedo y dónde estaba el botón. */
-function anotarToques(etiqueta) {
-  window.__toques?.quitar();
-  const desde = performance.now();
-  const instalado = Date.now();
-  const boton = () => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === etiqueta);
-  const caja = () => {
-    const r = boton()?.getBoundingClientRect();
-    return r ? [Math.round(r.top), Math.round(r.bottom)] : null;
-  };
-  const nombre = (e) => (e?.closest?.('button')?.textContent ?? e?.nodeName ?? 'nada').trim().slice(0, 30);
-  const sucesos = [];
-  const oir = (e) => {
-    const dedo = e.changedTouches?.[0] ?? e;
-    const punto = [Math.round(dedo.clientX), Math.round(dedo.clientY)];
-    sucesos.push(`${e.type} ${Math.round(performance.now() - desde)} ms, en «${nombre(e.target)}», bajo el dedo «${nombre(document.elementFromPoint(...punto))}» ${punto}, botón ${caja()}`);
-  };
-  const tipos = ['pointerdown', 'touchstart', 'touchend', 'touchcancel', 'pointerup', 'pointercancel', 'click'];
-  const como = { capture: true, passive: true };
-  for (const tipo of tipos) document.addEventListener(tipo, oir, como);
-  const antes = caja();
-  window.__toques = {
-    sucesos,
-    quitar: () => tipos.forEach((t) => document.removeEventListener(t, oir, como)),
-    ver: () => ({ instalado, botonAlEmpezar: antes, botonAhora: caja(), sucesos }),
-  };
 }
 
 /** Corre un paso, dice cuánto tardó y, si falla, deja la foto de lo que se veía. */
@@ -174,6 +146,8 @@ export function pasosDe(telefono, carpeta) {
     } catch (error) {
       decir(`  ✗ ${nombre}: ${error.message}`);
       await telefono()?.captura(carpeta, 'fallo').catch(() => undefined);
+      const rastro = telefono() && (await rastroDelUltimoToque(telefono()));
+      if (rastro) decir(`    el último toque: ${JSON.stringify(rastro)}`);
       throw error;
     }
   }

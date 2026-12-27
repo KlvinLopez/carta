@@ -10,6 +10,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
+import { prepararRastro, revisarUltimoToque } from './rastro.mjs';
 import { esperar } from './webdriver.mjs';
 
 const correr = promisify(execFile);
@@ -163,6 +164,7 @@ export class Android {
     if (await this.tecladoALaVista()) await this.orden('input keyevent 4');
   }
   async cerrar() {
+    await revisarUltimoToque(this);
     await this.orden(`am force-stop ${CHROME}`);
   }
 
@@ -222,6 +224,8 @@ export class Android {
   }
   /** Toca un control de la página. Si no se ve (o lo tapa el teclado), desliza dentro de lo que sí se ve. */
   async tocar(que, opciones) {
+    await this.buscar(que, opciones);
+    await prepararRastro(this, que);
     let antes = null;
     let quieto = 0;
     let alDeslizar = null;

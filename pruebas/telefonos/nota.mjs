@@ -18,10 +18,12 @@ import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, PRODUCTO, SALIDA } from './entorno.mjs';
 import { distRoto } from './roto.mjs';
-import { abrirTelefono, EN_IPHONE, escanear, pasosDe, unirseConElQr } from './telefono.mjs';
+import { abrirTelefono, EN_IPHONE, escanear, pasosDe, tocarUnirme, unirseConElQr } from './telefono.mjs';
 
 const PASOS = (process.env.PASOS || 'notas').split(',');
-const vueltas = PASOS.includes('notas') ? Number(process.env.VUELTAS ?? '5') : 0;
+/** `PASOS=notas,largo`: 26 rondas, para contar los toques en «Pedir otra vez» con la hoja abierta, donde se perdió uno. */
+const LARGO = PASOS.includes('largo');
+const vueltas = PASOS.includes('notas') ? Number(process.env.VUELTAS ?? (LARGO ? '13' : '5')) : 0;
 /** La mitad confirma al final y la otra mitad confirma primero. */
 const VAIVENES = PASOS.includes('vaiven') ? Number(process.env.VAIVENES ?? '10') : 0;
 const PLATILLO = 'Guacamole de la casa';
@@ -59,6 +61,8 @@ const tropiezos = [];
 let toques;
 /** Lo que le llegó a la página en cada «Pedir otra vez»: una vez, el toque no hizo nada y la ronda siguiente no empezó. */
 const alPedirOtraVez = [];
+/** Los que no contaron a la primera, o contaron sin cerrar la hoja. */
+const sinEfecto = [];
 const vaivenes = [];
 let aparte = null;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
@@ -70,7 +74,11 @@ const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 const pedirOtraVez = async () => {
   await telefono.mirar(() => void [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Pedir otra vez')?.scrollIntoView({ block: 'center' }));
   await esperar(600);
-  alPedirOtraVez.push(await tocarUnirme(telefono, { boton: 'Pedir otra vez' }));
+  const toques = await tocarUnirme(telefono, { boton: 'Pedir otra vez' });
+  const cerro = await esperarA(() => telefono.mirar(() => !document.querySelector('[role="dialog"]')), { plazo: 6000 });
+  alPedirOtraVez.push(toques);
+  if (toques.length > 1 || !cerro) sinEfecto.push({ vez: alPedirOtraVez.length, cerro, toques });
+  if (!cerro) decir(`    (tocado «Pedir otra vez», la hoja NO se cerró) ${JSON.stringify(toques)}`);
 };
 
 try {
@@ -252,7 +260,7 @@ try {
   if (telefono?.fuente) writeFileSync(join(SALIDA, 'fallo.xml'), comun.limpio(await telefono.fuente().catch(() => '')));
   decir(error.stack);
 } finally {
-  writeFileSync(join(SALIDA, 'nota.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', producto: PRODUCTO, resultados, vaivenes, tropiezos, toques, alPedirOtraVez, soloLectura: aparte, pasos }, null, 1)));
+  writeFileSync(join(SALIDA, 'nota.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', producto: PRODUCTO, resultados, vaivenes, tropiezos, toques, alPedirOtraVez, sinEfecto, soloLectura: aparte, pasos }, null, 1)));
   await telefono?.cerrar().catch(() => undefined);
   await apagar();
 }
@@ -262,4 +270,4 @@ const cuenta = (lista) => `${lista.filter((r) => r.llego).length} de ${lista.len
 if (vueltas) decir(`\nCerrando antes el teclado (control): llegan ${cuenta(de(true))}.\nSin cerrarlo: llegan ${cuenta(de(false))}.`);
 const valen = vaivenes.filter((v) => v.sirve);
 if (VAIVENES) decir(`Escrita, borrada y vuelta a escribir en un viaje: llega ${valen.filter((v) => v.llego).length} de ${valen.length} (${VAIVENES - valen.length} no contaron).`);
-process.exit(!(toques?.length > 1) && !alPedirOtraVez.some((t) => t.length > 1) && resultados.length === vueltas * 2 && resultados.every((r) => r.llego) && (!VAIVENES || (valen.length > 0 && valen.every((v) => v.llego))) ? 0 : 1);
+process.exit(!(toques?.length > 1) && !sinEfecto.length && resultados.length === vueltas * 2 && resultados.every((r) => r.llego) && (!VAIVENES || (valen.length > 0 && valen.every((v) => v.llego))) ? 0 : 1);

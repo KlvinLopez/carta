@@ -28,8 +28,10 @@ export function comprobaciones(datos) {
   ].map(([nombre, cuales]) => [nombre, datos.resultados.filter(cuales)]);
   // Sólo cuando hizo falta otro: un toque que la persona habría perdido no se queda detrás de un verde.
   const toque = datos.toques?.length > 1 ? [{ nombre: 'al unirse con el QR, cuenta el primer toque', bien: false, detalle: `${datos.toques.length} toques` }] : [];
-  const sinEfecto = datos.alPedirOtraVez?.filter((t) => t.length > 1).length;
-  if (sinEfecto) toque.push({ nombre: 'al tocar «Pedir otra vez», cuenta el primer toque', bien: false, detalle: `${sinEfecto} de ${datos.alPedirOtraVez.length} no contaron` });
+  const pedidos = datos.alPedirOtraVez?.length ?? 0;
+  const sinEfecto = datos.sinEfecto?.length ?? datos.alPedirOtraVez?.filter((t) => t.length > 1).length ?? 0;
+  // Con pocos sólo se dice si falló; en la corrida larga, que es para contarlos, siempre.
+  if (sinEfecto || pedidos > 20) toque.push({ nombre: 'al tocar «Pedir otra vez», cuenta el primer toque', bien: !sinEfecto, detalle: `${pedidos - sinEfecto} de ${pedidos}` });
   const vaivenes = [
     ['con la red lenta, escrita, borrada y vuelta a escribir antes de confirmar: llega la del campo', (v) => !v.confirmaPrimero],
     ['con la red lenta, corregida después de tocar «Confirmar»: llega la del campo', (v) => v.confirmaPrimero],
