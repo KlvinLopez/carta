@@ -90,7 +90,10 @@ const mediana = (l) => {
   const s = l.filter((x) => x !== null && x !== undefined).sort((a, b) => a - b);
   return s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : null;
 };
-const seg = (ms) => (ms === null || ms === undefined ? '—' : `${(ms / 1000).toFixed(1)} s`);
+const hay = (x) => x !== null && x !== undefined;
+const seg = (ms) => (hay(ms) ? `${(ms / 1000).toFixed(1)} s` : '—');
+/** Si no salen todas las vueltas, la cifra lo dice: una mediana sola parece igual de buena que la de todas. */
+const deCuantas = (texto, con, total) => (con === 0 ? '—' : con < total ? `${texto}, de ${con} de ${total}` : texto);
 const contar = (lista) => {
   const n = new Map();
   for (const x of lista) n.set(x, (n.get(x) ?? 0) + 1);
@@ -150,30 +153,35 @@ const persona = (lista) =>
   tabla(
     ['Caso', 'Código', 'Vueltas', 'De volver la red a ver el menú: mediana', 'Desde el cambio: mediana', 'El menú que se vio llegó de', 'Cada vuelta, de menor a mayor (s)', 'No se vio en 90 s', 'Peticiones del menú que llegaron tras el cambio (por vuelta)', 'Con el worker al mando', ''],
     lista.map((g) => {
-      const ms = g.vueltas.map((v) => v.msHastaElMenu).filter((x) => x !== null).sort((a, b) => a - b);
-      const deDonde = g.vueltas.map((v) => {
+      const visto = g.vueltas.filter((v) => hay(v.msHastaElMenu));
+      const ms = visto.map((v) => v.msHastaElMenu).sort((a, b) => a - b);
+      const desdeElCambio = `${(mediana(visto.map((v) => v.msDesdeElCambio)) / 1000).toFixed(2)} s`;
+      const deDonde = visto.map((v) => {
         const ultima = v.delMenu.filter((u) => u.como === 'contestó').at(-1);
         return !ultima ? 'ninguna parte' : ultima.copia ? 'la copia' : 'el servidor';
       });
-      return [CASO[g.caso], codigo(g.rama), g.vueltas.length, seg(mediana(ms)), `${(mediana(g.vueltas.map((v) => v.msDesdeElCambio)) / 1000).toFixed(2)} s`, contar(deDonde), ms.map((x) => (x / 1000).toFixed(1)).join(' · ') || '—', g.vueltas.length - ms.length, contar(g.vueltas.map((v) => `${v.pedidasDespues}`)), g.vueltas.filter((v) => v.controlada).length, enlace(g)];
+      return [CASO[g.caso], codigo(g.rama), g.vueltas.length, deCuantas(seg(mediana(ms)), visto.length, g.vueltas.length), deCuantas(desdeElCambio, visto.length, g.vueltas.length), contar(deDonde), ms.map((x) => (x / 1000).toFixed(1)).join(' · ') || '—', g.vueltas.length - ms.length, contar(g.vueltas.map((v) => `${v.pedidasDespues}`)), g.vueltas.filter((v) => v.controlada).length, enlace(g)];
     }),
   );
 
 /** Más de esto, desde que vuelve la red, se cuenta aparte (la demora puesta a cada petición es de 3 s). */
 const LENTA_MS = 10_000;
+const lenta = (v) => !hay(v.msHastaElMenu) || v.msHastaElMenu > LENTA_MS;
+const SIN_MENU = 'no se vio en 90 s';
 /** Las vueltas lentas en que hubo aviso de la red, contadas paso a paso: en la red callada no hay ninguno y son todas. */
 function lentas() {
   const filas = grupos(2)
     .filter((g) => !g.caso.startsWith('callada'))
     .flatMap((g) =>
       g.vueltas
-        .filter((v) => v.msHastaElMenu > LENTA_MS)
+        .filter(lenta)
         .map((v) => {
           const [enCamino, ...siguientes] = v.delMenu.slice(1);
-          const acaba = (u) => (u.tardo === null || u.salio === null ? null : u.salio + u.tardo);
+          const acaba = (u) => (!u || u.tardo === null || u.salio === null ? null : u.salio + u.tardo);
           const online = v.avisos.find((a) => a[1] === 'online')?.[0];
           // En milisegundos: lo que importa es cuál de los dos llegó antes, y se llevan decenas.
-          return [CASO[g.caso], codigo(g.rama), seg(v.msHastaElMenu), `${online ?? '—'} ms`, `${como(enCamino)} a los ${acaba(enCamino) ?? '—'} ms`, siguientes.map((u) => `sale a los ${seg(u.salio)}: ${como(u)}`).join(' → '), enlace(g)];
+          const fue = acaba(enCamino) === null ? como(enCamino) : `${como(enCamino)} a los ${acaba(enCamino)} ms`;
+          return [CASO[g.caso], codigo(g.rama), hay(v.msHastaElMenu) ? seg(v.msHastaElMenu) : SIN_MENU, hay(online) ? `${online} ms` : '—', fue, siguientes.map((u) => `sale a los ${seg(u.salio)}: ${como(u)}`).join(' → ') || '—', enlace(g)];
         }),
     );
   return tabla(['Caso', 'Código', 'Al menú, desde que vuelve la red', '`online`, desde el cambio', 'La que iba en camino, desde el cambio', 'Las siguientes, desde el cambio', ''], filas);
@@ -193,7 +201,7 @@ function orden_del_fallo() {
         const fallos = g.vueltas.flatMap((v) => {
           const [enCamino, siguiente] = parte === 2 ? v.delMenu.slice(1) : v.delMenu;
           const online = v.avisos.find((a) => a[1] === 'online')?.[0];
-          if (online === undefined || enCamino.como !== 'falló' || /ABORTED/.test(enCamino.error ?? '')) return [];
+          if (online === undefined || enCamino?.como !== 'falló' || /ABORTED/.test(enCamino.error ?? '')) return [];
           const acaba = enCamino.salio + enCamino.tardo;
           return [{ despues: acaba - online, alMomento: Boolean(siguiente) && siguiente.salio - Math.max(acaba, online) < AL_MOMENTO_MS }];
         });
@@ -221,7 +229,7 @@ function tercero() {
           const llego = v.servidor.find((p) => p.llego >= sale - 50)?.llego;
           return llego === undefined ? [] : [llego - sale];
         });
-        return [codigo(g.rama), ms.length, ms.length ? `${seg(mediana(ms))} (${seg(Math.min(...ms))} – ${seg(Math.max(...ms))})` : '—', enlace(g)];
+        return [codigo(g.rama), ms.length < g.vueltas.length ? `${ms.length} de ${g.vueltas.length}` : ms.length, ms.length ? `${seg(mediana(ms))} (${seg(Math.min(...ms))} – ${seg(Math.max(...ms))})` : '—', enlace(g)];
       }),
   );
 }
@@ -235,7 +243,11 @@ function resumen() {
       if (!por.has(clave)) por.set(clave, { caso: v.caso, rama: t.rama, vueltas: [] });
       por.get(clave).vueltas.push(v);
     }
-  const tres = (lista) => ['contestó', 'falló'].map((c) => lista.filter((u) => u?.como === c).length).concat(lista.filter((u) => u && u.como !== 'contestó' && u.como !== 'falló').length).join(' / ');
+  const tres = (lista) => {
+    const vistas = lista.filter(Boolean);
+    const cuentas = ['contestó', 'falló'].map((c) => vistas.filter((u) => u.como === c).length).concat(vistas.filter((u) => u.como !== 'contestó' && u.como !== 'falló').length).join(' / ');
+    return vistas.length < lista.length ? `${cuentas} · no se vio ${lista.length - vistas.length}` : cuentas;
+  };
   return tabla(
     ['Caso', 'Código', 'Petición sin plazo: contestó / falló / colgada', 'Menú sin copia: contestó / falló / colgada', 'Con `offline` u `online` en la página'],
     [...por.values()].sort((a, b) => orden.indexOf(a.caso) - orden.indexOf(b.caso) || String(a.rama).localeCompare(String(b.rama))).map((g) => {
@@ -252,15 +264,20 @@ function calladaConCopia() {
     ['Caso', 'Código', 'Vueltas', 'Veces que la página volvió a pedir el menú (por vuelta)', 'Llegaron al servidor, además de la retenida', 'De la llegada de la retenida a la última de esas peticiones', ''],
     grupos(1)
       .filter((g) => g.forma === 'con-copia' && g.caso.startsWith('callada'))
-      .map((g) => [
-        CASO[g.caso],
-        codigo(g.rama),
-        g.vueltas.length,
-        rango(g.vueltas.map((v) => v.delMenu.length - 1), String),
-        g.vueltas.reduce((n, v) => n + v.servidor.length - 1, 0),
-        rango(g.vueltas.map((v) => Math.max(...v.delMenu.map((u) => u.salio)) - v.servidor[0].llego), seg),
-        enlace(g),
-      ]),
+      .map((g) => {
+        const con = g.vueltas.filter((v) => v.delMenu.length && v.servidor.length);
+        const vueltas = con.length < g.vueltas.length ? `${con.length} de ${g.vueltas.length}` : con.length;
+        if (!con.length) return [CASO[g.caso], codigo(g.rama), vueltas, '—', '—', '—', enlace(g)];
+        return [
+          CASO[g.caso],
+          codigo(g.rama),
+          vueltas,
+          rango(con.map((v) => v.delMenu.length - 1), String),
+          con.reduce((n, v) => n + v.servidor.length - 1, 0),
+          rango(con.map((v) => Math.max(...v.delMenu.map((u) => u.salio)) - v.servidor[0].llego), seg),
+          enlace(g),
+        ];
+      }),
   );
 }
 
@@ -269,14 +286,18 @@ function calladaConCopia() {
  * reintento. Es la petición del menú de la parte 1, la primera carga; el menú se cuenta al llegar a la página.
  */
 function calladaEspera() {
-  const tres = (l) => (l.length ? `${seg(mediana(l))} (${seg(Math.min(...l))} – ${seg(Math.max(...l))})` : '—');
+  const tres = (l) => {
+    const con = l.filter(hay);
+    return con.length ? `${seg(mediana(con))} (${seg(Math.min(...con))} – ${seg(Math.max(...con))})` : '—';
+  };
   return tabla(
     ['Caso', 'Código', 'Vueltas', 'De mandar la petición a que la app la corta: mediana (mín – máx)', 'De volver la red a que llega el menú: mediana (mín – máx)', 'Sin menú 30 s después de volver la red', ''],
     grupos(1)
       .filter((g) => g.forma === 'sin-copia' && g.caso.startsWith('callada'))
       .map((g) => {
-        const llego = g.vueltas.map((v) => v.delMenu.find((u) => u.como === 'contestó')?.ms).filter((x) => x !== undefined);
-        return [CASO[g.caso], codigo(g.rama), g.vueltas.length, tres(g.vueltas.map((v) => v.menu.tardo)), tres(llego), g.vueltas.length - llego.length, enlace(g)];
+        const llego = g.vueltas.map((v) => v.delMenu.find((u) => u.como === 'contestó')?.ms).filter(hay);
+        const corto = g.vueltas.map((v) => v.menu?.tardo).filter(hay);
+        return [CASO[g.caso], codigo(g.rama), g.vueltas.length, deCuantas(tres(corto), corto.length, g.vueltas.length), tres(llego), g.vueltas.length - llego.length, enlace(g)];
       }),
   );
 }
@@ -285,16 +306,18 @@ function calladaEspera() {
 function causas() {
   const gs = grupos(2).filter((g) => g.caso === 'wifi-a-datos');
   const causa = (v) => {
-    if (!(v.msHastaElMenu > LENTA_MS)) return null;
+    if (!lenta(v)) return null;
+    if (!hay(v.msHastaElMenu)) return 'sinMenu';
     const enCamino = v.delMenu[1];
     const online = v.avisos.find((a) => a[1] === 'online')?.[0];
-    if (online < enCamino.salio + enCamino.tardo) return 'antes';
+    if (hay(enCamino?.tardo) && online < enCamino.salio + enCamino.tardo) return 'antes';
     return v.delMenu[2]?.como === 'falló' ? 'reintento' : 'otra';
   };
   const NOMBRES = {
     antes: '`online` llegó antes de que fallara lo que iba en camino, y se perdió',
     reintento: 'El reintento que salió al oír `online` falló, y no hubo otro aviso',
     otra: 'Otra',
+    sinMenu: `El menú ${SIN_MENU}`,
   };
   return tabla(
     ['Causa de la vuelta lenta (WiFi → datos)', ...gs.map((g) => codigo(g.rama))],
