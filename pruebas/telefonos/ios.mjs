@@ -1,6 +1,7 @@
 /** Un iPhone simulado, manejado como lo haría una persona: tocar lo que se ve y escribir con el teclado en pantalla (T-4.100). */
 import { execFileSync } from 'node:child_process';
 
+import { prepararRastro, revisarUltimoToque } from './rastro.mjs';
 import { esperar, Sesion } from './webdriver.mjs';
 
 const comillas = (texto) => `"${String(texto).replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
@@ -135,6 +136,10 @@ export class Iphone {
    * dentro de lo que se ve, hasta tenerlo a la vista. Devuelve cuántas veces hubo que deslizar.
    */
   async tocar(que, opciones) {
+    if (typeof que !== 'string') {
+      await this.buscar(que, opciones);
+      await prepararRastro(this, que);
+    }
     const { height: alto, width: ancho } = await this.ventana();
     let antes = null;
     let asomado = false;
@@ -320,7 +325,8 @@ export class Iphone {
   fuente() {
     return this.sesion.fuente();
   }
-  cerrar() {
+  async cerrar() {
+    await revisarUltimoToque(this);
     return this.sesion.cerrar();
   }
 

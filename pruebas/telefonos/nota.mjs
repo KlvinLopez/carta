@@ -11,17 +11,19 @@
  * sigue en camino, y confirma. A la cocina tiene que llegar la que se ve en el campo. Su control fue el código de
  * antes de ese arreglo (`00a0ea83`), que en el iPhone mandó la orden sin nota 5 de 5 veces. Para repetirlo: LEEME, «el código de otra rama».
  *
- * `ROTO=1` es el control: Carta manda el cambio de la nota vacío, así que ninguna llega. Sale con 1 si alguna nota no llegó.
+ * `ROTO=1` es el control: Carta da por vacía toda nota al mandarla, así que ninguna llega. Sale con 1 si alguna nota no llegó.
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, PRODUCTO, SALIDA } from './entorno.mjs';
 import { distRoto } from './roto.mjs';
-import { abrirTelefono, EN_IPHONE, escanear, pasosDe, unirseConElQr } from './telefono.mjs';
+import { abrirTelefono, EN_IPHONE, escanear, pasosDe, tocarUnirme, unirseConElQr } from './telefono.mjs';
 
 const PASOS = (process.env.PASOS || 'notas').split(',');
-const vueltas = PASOS.includes('notas') ? Number(process.env.VUELTAS ?? '5') : 0;
+/** `PASOS=notas,largo`: 26 rondas, para contar los toques en «Pedir otra vez» con la hoja abierta, donde se perdió uno. */
+const LARGO = PASOS.includes('largo');
+const vueltas = PASOS.includes('notas') ? Number(process.env.VUELTAS ?? (LARGO ? '13' : '5')) : 0;
 /** La mitad confirma al final y la otra mitad confirma primero. */
 const VAIVENES = PASOS.includes('vaiven') ? Number(process.env.VAIVENES ?? '10') : 0;
 const PLATILLO = 'Guacamole de la casa';
@@ -36,13 +38,48 @@ const anotarSucesos = () => {
   return [];
 };
 
-const { frente, servidor, apagar } = await levantar({ dist: process.env.ROTO === '1' ? distRoto([[/\{notas:\w+\.trim\(\)\}/g, '{}']]) : undefined });
+// Lo que se rompe es `notaParaEnviar` (`comensal/orden/nota.ts`): el fin de la función, que devuelve la nota si tiene algo que se vea.
+const SIN_NOTA = [/return ([\w$]+)\.test\(([\w$]+)\)\?\2:``\}/g, 'return``}', 1];
+/** Hasta dónde llega la hoja, si sigue acomodada para el teclado y si «Pedir otra vez» se ve sin deslizar. Sólo mira. */
+const dondeQuedoLaHoja = () => {
+  const hoja = document.querySelector('[role="dialog"]');
+  const boton = [...hoja.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Pedir otra vez');
+  const r = boton?.getBoundingClientRect();
+  return {
+    teclado: hoja.parentElement.dataset.teclado ?? null,
+    abajo: Math.round(hoja.getBoundingClientRect().bottom),
+    pagina: innerHeight,
+    visible: Math.round(visualViewport.height),
+    pedirOtraVezALaVista: Boolean(r && boton.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))),
+  };
+};
+
+const { frente, servidor, apagar } = await levantar({ dist: process.env.ROTO === '1' ? distRoto([SIN_NOTA]) : undefined });
 let telefono;
 const resultados = [];
 const tropiezos = [];
+let toques;
+/** Lo que le llegó a la página en cada «Pedir otra vez»: una vez, el toque no hizo nada y la ronda siguiente no empezó. */
+const alPedirOtraVez = [];
+/** Los que no contaron a la primera, o contaron sin cerrar la hoja. */
+const sinEfecto = [];
 const vaivenes = [];
 let aparte = null;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
+
+/**
+ * Al confirmar con el teclado abierto la hoja puede quedarse abajo, con «Pedir otra vez» detrás de su título, y `tocar`
+ * mide contra la pantalla, no contra la hoja: primero se sube hasta verlo, como haría una persona.
+ */
+const pedirOtraVez = async () => {
+  await telefono.mirar(() => void [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Pedir otra vez')?.scrollIntoView({ block: 'center' }));
+  await esperar(600);
+  const toques = await tocarUnirme(telefono, { boton: 'Pedir otra vez' });
+  const cerro = await esperarA(() => telefono.mirar(() => !document.querySelector('[role="dialog"]')), { plazo: 6000 });
+  alPedirOtraVez.push(toques);
+  if (toques.length > 1 || !cerro) sinEfecto.push({ vez: alPedirOtraVez.length, cerro, toques });
+  if (!cerro) decir(`    (tocado «Pedir otra vez», la hoja NO se cerró) ${JSON.stringify(toques)}`);
+};
 
 try {
   const mesero = await comun.PersonalDeGuion.entrar(servidor);
@@ -52,7 +89,7 @@ try {
   await paso('escanear la mesa', () => escanear(telefono, `${frente.carta}/m/${mesa.codigo}`, mesa.numero));
   await foto('menu');
   // Con el QR del mesero y no con las cifras: aquí se prueba el teclado de la nota (el de las cifras, en `mesa.mjs`).
-  await paso('unirse con el QR que enseña el mesero', async () => unirseConElQr(telefono, `${frente.carta}${(await mesero.darEntrada(mesa.numero)).rutaLlave}`));
+  toques = await paso('unirse con el QR que enseña el mesero', async () => unirseConElQr(telefono, `${frente.carta}${(await mesero.darEntrada(mesa.numero)).rutaLlave}`));
   await foto('en-la-mesa');
 
   const ultima = () => Number(servidor.sql('select coalesce(max(secuencia), 0) from comanda'));
@@ -87,6 +124,10 @@ try {
     const tecladoAlTocar = await telefono.tecladoALaVista();
     const deslices = await paso('tocar «Confirmar mi orden»', () => telefono.tocar({ boton: 'Confirmar mi orden' }));
     await paso('la ronda salió', () => telefono.buscar({ boton: 'Pedir otra vez' }));
+    // La pantalla de un Android simulado va atrasada respecto a la página: se espera antes de la foto, y se anota dónde quedó la hoja.
+    await esperar(1500);
+    const hoja = await telefono.mirar(dondeQuedoLaHoja);
+    decir(`    la hoja, ya enviada: ${JSON.stringify(hoja)}`);
     await foto(`ronda${ronda}-confirmada`);
     const sucesos = await telefono.mirar(anotarSucesos);
     const mandado = frente.peticiones
@@ -100,11 +141,11 @@ try {
     // El teclado del teléfono pone mayúscula al empezar: lo que cuenta es que sea la misma nota.
     const vista = JSON.stringify(piso).toLowerCase().includes(nota);
     const llego = enLaBase.toLowerCase().includes(nota) && vista;
-    resultados.push({ ronda, cierra, nota, escrito, tecladoAlTocar, enLaBase, laVeElMesero: vista, llego, deslices, sucesos, mandado });
+    resultados.push({ ronda, cierra, nota, escrito, tecladoAlTocar, enLaBase, laVeElMesero: vista, llego, deslices, hoja, sucesos, mandado });
     decir(`  ${llego ? '✓' : '✗'} se escribió «${escrito}»; en la comanda: «${enLaBase || '(sin nota)'}»; el mesero ${vista ? 'la ve' : 'NO la ve'}; teclado al tocar: ${tecladoAlTocar ? 'abierto' : 'cerrado'}`);
     for (const s of sucesos) decir(`      ${s}`);
     for (const m of mandado) decir(`      ⇢ ${m}`);
-    await paso('pedir otra vez', () => telefono.tocar({ boton: 'Pedir otra vez' }));
+    await paso('pedir otra vez', pedirOtraVez);
   };
   const NOTA_CORTA = 'sal';
   const CAMPO = { campo: 'Nota para la cocina' };
@@ -161,7 +202,7 @@ try {
     vaivenes.push({ vez, confirmaPrimero, sirve, viaje, enElCampo, salio, enLaBase, laVeElMesero: vista, llego, mandado });
     decir(`  ${!sirve ? '–' : llego ? '✓' : '✗'} el campo decía «${enElCampo}»; en la comanda: «${enLaBase || '(sin nota)'}»; el viaje duró ${viaje} ms${sirve ? '' : ' (no cuenta: no fue un solo viaje, o no se escribió bien)'}`);
     for (const m of mandado) decir(`      ⇢ ${m}`);
-    await telefono.tocar({ boton: 'Pedir otra vez' });
+    await pedirOtraVez();
   };
   /** Si el campo se vuelve de sólo lectura con el teclado abierto (lo preguntó la maestra): se mira y se dice, sin juzgarlo. */
   const soloLectura = async () => {
@@ -219,7 +260,7 @@ try {
   if (telefono?.fuente) writeFileSync(join(SALIDA, 'fallo.xml'), comun.limpio(await telefono.fuente().catch(() => '')));
   decir(error.stack);
 } finally {
-  writeFileSync(join(SALIDA, 'nota.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', producto: PRODUCTO, resultados, vaivenes, tropiezos, soloLectura: aparte, pasos }, null, 1)));
+  writeFileSync(join(SALIDA, 'nota.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', producto: PRODUCTO, resultados, vaivenes, tropiezos, toques, alPedirOtraVez, sinEfecto, soloLectura: aparte, pasos }, null, 1)));
   await telefono?.cerrar().catch(() => undefined);
   await apagar();
 }
@@ -229,4 +270,4 @@ const cuenta = (lista) => `${lista.filter((r) => r.llego).length} de ${lista.len
 if (vueltas) decir(`\nCerrando antes el teclado (control): llegan ${cuenta(de(true))}.\nSin cerrarlo: llegan ${cuenta(de(false))}.`);
 const valen = vaivenes.filter((v) => v.sirve);
 if (VAIVENES) decir(`Escrita, borrada y vuelta a escribir en un viaje: llega ${valen.filter((v) => v.llego).length} de ${valen.length} (${VAIVENES - valen.length} no contaron).`);
-process.exit(resultados.length === vueltas * 2 && resultados.every((r) => r.llego) && (!VAIVENES || (valen.length > 0 && valen.every((v) => v.llego))) ? 0 : 1);
+process.exit(!(toques?.length > 1) && !sinEfecto.length && resultados.length === vueltas * 2 && resultados.every((r) => r.llego) && (!VAIVENES || (valen.length > 0 && valen.every((v) => v.llego))) ? 0 : 1);
