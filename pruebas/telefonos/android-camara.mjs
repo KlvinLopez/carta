@@ -38,6 +38,17 @@ const enLaCamara = () =>
     return (await new BarcodeDetector({ formats: ['qr_code'] }).detect(video)).map((q) => q.rawValue);
   });
 const campo = () => telefono.mirar(() => [...document.querySelectorAll('input')].find((i) => /Código del aparato/.test(i.labels?.[0]?.textContent ?? ''))?.value ?? null);
+/** Toca «Escanear» y no sigue hasta que la cámara abre: una vez el toque cayó en el campo del nombre y se esperó a una cámara apagada. */
+const abrirLaCamara = async () => {
+  for (let toque = 1; ; toque += 1) {
+    await telefono.tocar({ boton: 'Escanear el QR con la cámara' });
+    if (await esperarA(async () => (await telefono.mirar(() => document.querySelector('video')?.hidden === false)) || Boolean(await campo()), { plazo: 8000, paso: 200 })) return;
+    if (toque === 3) throw new Error('La cámara no abrió con tres toques.');
+    decir(`    (el toque ${toque} en «Escanear» no abrió la cámara: se toca otra vez)`);
+    await telefono.mirar(() => document.activeElement?.blur()); // si cayó en un campo, se guarda el teclado
+    await esperar(1000);
+  }
+};
 
 /** Lo que hizo el sistema (instalador, Play Store, qué procesos murieron y cómo), sin nada de lo que dice la página. */
 const DEL_SISTEMA = /Finsky|PackageInstaller|PackageManager|Zygote|AndroidRuntime|lowmemorykiller|lmkd|Chimera|Dynamite|TransparencyService|am_(proc_died|proc_start|kill|crash|anr|mem_factor)|ActivityManager: (Process |Killing |Force )|VM exiting|Fatal signal|com\.google\.android\.gms\] reported/;
@@ -87,7 +98,7 @@ try {
     const codigo = secreto(aparato.datos.codigo, 'codigo-de-aparato');
     const nombre = `Tableta ${v}`;
     await paso(`leer con la cámara el código del aparato ${v} y autorizarlo`, async () => {
-      if (await telefono.hay({ boton: 'Escanear el QR con la cámara' })) await telefono.tocar({ boton: 'Escanear el QR con la cámara' });
+      if (await telefono.hay({ boton: 'Escanear el QR con la cámara' })) await abrirLaCamara();
       await colgar(codigo);
       const en = Date.now();
       const leido = await esperarA(async () => ((await campo()) ?? '').replace('-', '') === codigo.replace('-', ''), { plazo: 20_000, paso: 200 });
