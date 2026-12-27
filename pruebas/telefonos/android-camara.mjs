@@ -39,8 +39,13 @@ const enLaCamara = () =>
   });
 const campo = () => telefono.mirar(() => [...document.querySelectorAll('input')].find((i) => /Código del aparato/.test(i.labels?.[0]?.textContent ?? ''))?.value ?? null);
 
+/** Lo que hizo el sistema (instalador, Play Store, qué procesos murieron y cómo), sin nada de lo que dice la página. */
+const DEL_SISTEMA = /Finsky|PackageInstaller|PackageManager|Zygote|AndroidRuntime|lowmemorykiller|lmkd|Chimera|Dynamite|TransparencyService|am_(proc_died|proc_start|kill|crash|anr|mem_factor)|ActivityManager: (Process |Killing |Force )|VM exiting|Fatal signal|com\.google\.android\.gms\] reported/;
+
 try {
   telefono = await paso('Chrome abierto', () => abrirTelefono(frente));
+  // De serie el registro da la vuelta en segundos y lo de hace un minuto ya no está.
+  await telefono.orden('logcat -G 16M');
   await paso('la dueña entra a su panel', () => entrarAlPanel(telefono, frente));
   const lector = await telefono.mirar(async () => (typeof BarcodeDetector === 'function' ? BarcodeDetector.getSupportedFormats() : null));
   comprobar('este Chrome trae lector de QR', Array.isArray(lector) && lector.includes('qr_code'), JSON.stringify(lector));
@@ -102,6 +107,9 @@ try {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);
 } finally {
+  // También cuando sale bien: sin el de una corrida verde no se puede saber si lo que se ve en una roja es la causa.
+  const registro = await telefono?.orden('logcat -b main,system,events,crash -d -v threadtime').catch((e) => e.message);
+  if (registro) writeFileSync(join(SALIDA, 'registro-sistema.txt'), registro.split('\n').filter((l) => DEL_SISTEMA.test(l) && !/chromium|cr_|dat=|https?:/.test(l)).join('\n'));
   writeFileSync(join(SALIDA, 'camara-resultados.json'), JSON.stringify({ resultados, pasos }, null, 1));
   await telefono?.cerrar().catch(() => undefined);
   await apagar();
