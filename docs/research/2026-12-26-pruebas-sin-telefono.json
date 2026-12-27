@@ -356,7 +356,19 @@
     "bien": true,
     "detalle": "4 de 4"
    }
-  ]
+  ],
+  "deslizada": {
+   "abierto": {
+    "rondas": 4,
+    "fuera": [
+     7
+    ]
+   },
+   "cerrado": {
+    "rondas": 5,
+    "fuera": []
+   }
+  }
  },
  {
   "id": "ios-nota",
@@ -715,7 +727,20 @@
     "bien": false,
     "detalle": "0 de 5"
    }
-  ]
+  ],
+  "deslizada": {
+   "abierto": {
+    "rondas": 5,
+    "fuera": [
+     7,
+     9
+    ]
+   },
+   "cerrado": {
+    "rondas": 5,
+    "fuera": []
+   }
+  }
  },
  {
   "id": "ios-nota-18",
@@ -792,7 +817,21 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "deslizada": {
+   "abierto": {
+    "rondas": 5,
+    "fuera": [
+     5,
+     7,
+     9
+    ]
+   },
+   "cerrado": {
+    "rondas": 5,
+    "fuera": []
+   }
+  }
  },
  {
   "id": "ios-hoja",
@@ -5611,7 +5650,17 @@
     "bien": true,
     "detalle": "5 de 5"
    }
-  ]
+  ],
+  "deslizada": {
+   "abierto": {
+    "rondas": 5,
+    "fuera": []
+   },
+   "cerrado": {
+    "rondas": 5,
+    "fuera": []
+   }
+  }
  },
  {
   "id": "android-nota-rota",
@@ -5692,7 +5741,17 @@
     "bien": false,
     "detalle": "0 de 5"
    }
-  ]
+  ],
+  "deslizada": {
+   "abierto": {
+    "rondas": 5,
+    "fuera": []
+   },
+   "cerrado": {
+    "rondas": 5,
+    "fuera": []
+   }
+  }
  },
  {
   "id": "android-mesero",

@@ -43,6 +43,17 @@ function campanasDe(dir, datos) {
   });
 }
 
+/** En qué rondas, ya enviada, «Pedir otra vez» quedó fuera de la vista: según si se confirmó con el teclado abierto. */
+function deslizadaDe(datos) {
+  const con = datos?.resultados?.filter((r) => r.hoja);
+  if (!con?.length) return undefined;
+  const de = (abierto) => {
+    const suyas = con.filter((r) => Boolean(r.tecladoAlTocar) === abierto);
+    return { rondas: suyas.length, fuera: suyas.filter((r) => !r.hoja.pedirOtraVezALaVista).map((r) => r.ronda) };
+  };
+  return { abierto: de(true), cerrado: de(false) };
+}
+
 const trabajos = (existsSync(DATOS) ? JSON.parse(readFileSync(DATOS, 'utf8')) : []).filter((t) => !corridas.some((c) => t.enlace.includes(`/runs/${c}/`)));
 for (const corrida of corridas) {
   const { head_sha: sha } = gh(`${REPO}/actions/runs/${corrida}`);
@@ -63,6 +74,7 @@ for (const corrida of corridas) {
       guion_s: Math.round(((s) => (s ? (Date.parse(s.completed_at) - Date.parse(s.started_at)) / 1000 : 0))(job.steps?.find((p) => p.name === 'El guion'))),
       comprobaciones: comprobaciones(datos),
       campanas: campanasDe(join(carpeta, sha.slice(0, 8), id), datos),
+      deslizada: deslizadaDe(datos),
     });
   }
 }
@@ -111,8 +123,14 @@ const tramo = (lista) => (lista.length ? `${(Math.min(...lista) / 1000).toFixed(
 /** Cada corrida con registro, no sólo la última: para saber si una campana falta a veces hacen falta todas. */
 const conCampanas = trabajos.filter((t) => t.campanas?.length && !t.cae);
 const retrasos = conCampanas.flatMap((t) => t.campanas.filter((c) => c.pedida !== null && c.grabada !== null).map((c) => c.grabada - c.pedida));
+const enFuera = ({ rondas, fuera }) => (fuera.length ? `${fuera.length} de ${rondas} (desde la ${fuera[0]}.ª)` : `ninguna de ${rondas}`);
 const tablas = {
   cifras,
+  deslizada: [
+    '| Corrida | Confirmando con el teclado abierto | Cerrándolo antes |',
+    '|---|---|---|',
+    ...trabajos.filter((t) => t.deslizada && !t.cae).map((t) => `| [${celda(t.que)}](${t.enlace}) | ${enFuera(t.deslizada.abierto)} | ${enFuera(t.deslizada.cerrado)} |`),
+  ],
   campanas: [
     '| Corrida | Comandas | La página pidió el tono | Grabadas una vez | Pidió el tono a los | Se grabó a los |',
     '|---|---|---|---|---|---|',

@@ -431,6 +431,24 @@ Se probó en los dos sentidos, en iOS 18 y en iOS 26: con el corte de 6 s volvi�
 
 No explica los toques que no hicieron nada sin ningún aviso.
 
+### «Mi orden» se queda deslizada tras confirmar con el teclado abierto
+
+En el iPhone, en iOS 18 y en iOS 26, al confirmar la orden sin cerrar el teclado, la hoja «Mi orden» puede quedar deslizada hasta abajo cuando la ronda ya salió: «Pedir otra vez» queda fuera de la vista y hay que subir para alcanzarlo. Pasa cuando la lista de rondas ya es larga. Cerrando el teclado antes de confirmar no pasa. Queda como tarea para después de la v0.3.0.
+
+![«Mi orden» deslizada, en iOS 18 y en iOS 26](2026-12-26-mi-orden-deslizada.png)
+
+Rondas en que «Pedir otra vez» quedó fuera de la vista:
+
+<!-- tabla:deslizada -->
+
+| Corrida | Confirmando con el teclado abierto | Cerrándolo antes |
+|---|---|---|
+| [iPhone · la nota](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586632) | 1 de 4 (desde la 7.ª) | ninguna de 5 |
+| [iPhone · la nota, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586560) | 3 de 5 (desde la 5.ª) | ninguna de 5 |
+| [Android · la nota](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843317653) | ninguna de 5 | ninguna de 5 |
+
+<!-- /tabla:deslizada -->
+
 ### Cuánto tarda y cuánto cuesta
 
 <!-- tabla:minutos -->
