@@ -50,6 +50,7 @@ Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con
 | `cancela.mjs` | Por qué el navegador cancela un toque: cuatro páginas que cambian una sola cosa, alternadas en el mismo iPhone, sin que Appium entre a la página |
 | `audio-chrome.mjs` | Lo que Chrome dice de su audio: tonos pedidos, estado y reloj, para saber de quién es un silencio |
 | `qr.mjs` | El QR que se le pone enfrente a la cámara |
+| `sistema.mjs` | Del registro de Android: instalaciones, qué procesos murieron y por qué, y memoria. Lo dejan cámara y avisos en `registro-sistema.txt`, también en verde |
 | `roto.mjs` | Carta rota a propósito, para los controles |
 | `ensayo.mjs` | El Chromium que hace de teléfono en un ensayo. `hoja.mjs` también vale ahí: desliza con un dedo de verdad |
 | `nota.mjs`, `teclado.mjs`, `mesero.mjs`, `mesa.mjs`, `cambio.mjs`, `panel.mjs` | Los guiones que corren en los dos teléfonos |
@@ -101,4 +102,6 @@ Las tablas del informe se rehacen con `node pruebas/telefonos/juntar.mjs <carpet
 - **iOS 26 va en la máquina de macOS 15** (`IOS_26` en `matriz.mjs`): en la de macOS 26 el mismo iPhone tarda casi el doble.
 - **Un rojo puede ser de la máquina.** El Mac de GitHub tiene tres núcleos y el simulador lo llena: `maquina.log` dice cada 12 s quién se lo come. Un control que tarda más de 25 s en responder lo dice en el registro. Antes de culpar a Carta, mira la captura y ese archivo.
 - **Lo que se comprueba es lo que se ve o lo que quedó en la base**, nunca que el toque «haya salido».
+- **Donde Play Store se queda encendida (cámara y avisos), unos minutos después de encender actualiza los servicios de Google**, y el Chrome que ya los usa se reinicia solo («forcing restart») a media prueba. `encender-android.sh` espera a que acabe antes de abrirlo, sin apagar nada (T-4.111). Se vio en el registro del sistema; en las dos primeras caídas de la cámara la actualización coincide, pero su registro no llega a la línea del cierre.
+- **Sin resolver, en `android-avisos`:** con sueño profundo y Chrome sin límite de batería, unos avisos llegan a los 29–57 s y otros no llegan en el minuto. De las 4 corridas que alcanzaron esa comprobación hasta el 27-dic-2026, 3 salieron en rojo ahí, dos de ellas en corridas anteriores a este cambio (una, la de la v0.3.0). No se sabe por qué.
 - **Nada de staging.** Sin secretos en el flujo y sin direcciones de verdad.
