@@ -60,6 +60,24 @@ for serie in "${series[@]}"; do
   encender "$serie" "$([ "$serie" = emulator-5554 ] && echo "$BOCINA" || echo "$CARTA_SALIDA/$serie.wav")"
   esperar_y_preparar "$serie" $!
 done
+# Donde Play Store se queda encendida, a los pocos minutos actualiza los servicios de Google, y el Chrome que ya los está
+# usando se reinicia solo («forcing restart») a media prueba (T-4.111). Se espera a que acabe antes de abrirlo: no se apaga
+# nada, el teléfono queda como uno al día. Si no llega en 5 minutos se sigue y se dice; la prueba lo comprueba al final.
+case "${GUION:-}" in
+  android-camara | android-avisos)
+    for serie in "${series[@]}"; do
+      desde=$SECONDS
+      until [[ "$("$adb" -s "$serie" shell pm path com.google.android.gms)" == *package:/data/app/* ]] || [ $((SECONDS - desde)) -gt 300 ]; do sleep 5; done
+      if [[ "$("$adb" -s "$serie" shell pm path com.google.android.gms)" == *package:/data/app/* ]]; then
+        echo "Servicios de Google ya actualizados (se esperó $((SECONDS - desde)) s)"
+        sleep 30 # lo que los usaba se reinicia unos segundos después
+      else
+        echo "Sin actualización de los servicios de Google tras $((SECONDS - desde)) s: puede llegar a media prueba"
+      fi
+      "$adb" -s "$serie" shell dumpsys package com.google.android.gms | grep -m1 versionName || true # `grep` cierra antes de que acabe
+    done
+    ;;
+esac
 # Recién encendido pone a trabajar todo a la vez: se espera a que la máquina tenga la mitad libre.
 libre() { vmstat 1 4 | tail -3 | awk '{ s += $15 } END { print int(s / 3) }'; }
 calma=$((SECONDS + 120))

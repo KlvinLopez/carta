@@ -13,6 +13,7 @@ import { join } from 'node:path';
 
 import { decir, esperar, esperarA, levantar, PRODUCTO, SALIDA } from './entorno.mjs';
 import { entrarAlPanel } from './duena.mjs';
+import { agrandarRegistro, guardarRegistro, vigilarGoogle } from './sistema.mjs';
 import { abrirTelefono, pasosDe } from './telefono.mjs';
 
 const ROTO = process.env.ROTO === '1';
@@ -36,6 +37,7 @@ function build() {
 const { frente, servidor, duena, apagar } = await levantar({ duena: true, avisos: true, dist: build() });
 if (ROTO) rmSync(join(SALIDA, 'dist-roto'), { recursive: true, force: true });
 let telefono;
+let cambioGoogle = null;
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 const resultados = [];
 const comprobar = (nombre, bien, detalle = '') => {
@@ -128,6 +130,8 @@ const enSegundos = (lista) => lista.map((r) => (r.ms === null ? 'no llegó' : `$
 
 try {
   telefono = await paso('Chrome abierto', () => abrirTelefono(frente));
+  await agrandarRegistro(telefono);
+  cambioGoogle = await vigilarGoogle(telefono);
   await paso('la dueña entra a su panel con el enlace de su correo', () => entrarAlPanel(telefono, frente));
   await foto('panel');
   const rid = servidor.sql(`select id from restaurante where slug = 'la-ceiba'`);
@@ -269,7 +273,9 @@ try {
   decir(error.stack);
   await foto('fallo-final').catch(() => undefined);
 } finally {
-  writeFileSync(join(SALIDA, 'avisos-resultados.json'), JSON.stringify({ roto: ROTO, resultados, pasos }, null, 1));
+  const googleCambio = cambioGoogle ? await cambioGoogle() : null;
+  if (telefono) await guardarRegistro(telefono, SALIDA);
+  writeFileSync(join(SALIDA, 'avisos-resultados.json'), JSON.stringify({ roto: ROTO, resultados, pasos, googleCambio }, null, 1));
   await telefono?.cerrar().catch(() => undefined);
   await apagar();
 }

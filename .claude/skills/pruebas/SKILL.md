@@ -379,6 +379,16 @@ Safari de iOS y Chrome de Android de verdad, en las máquinas de GitHub, contra 
 - **Un guion de Node que le habla directo a uvicorn no reutiliza conexiones** (`http.globalAgent` con `keepAlive: false`, en `entorno.mjs`): uvicorn cierra la que lleva 5 s sin uso, y si Node la toma en ese instante el guion cae con «socket hang up». Medido: 15 de 250 antes, 0 de 250 después. `frontend/scripts/comun.mjs` hace lo mismo desde el PR 246.
 - **Lo publicado lo ve cualquiera:** el registro de Appium copia cada dirección que se abre, con su código. Todo artefacto nuevo pasa por `limpiar.mjs`.
 
+**Para medir en ellos, no sólo comprobar (T-4.111):**
+
+- **Lleva un caso «nada cambia».** Fue lo que delató un guion que tomaba cualquier suceso de red de Chrome por un fallo: por el WebSocket crudo del depurador llegan todos, y sólo `Network.loadingFailed` es uno.
+- **El ensayo tiene que escuchar por el mismo camino que el teléfono.** El de entonces pedía sólo cuatro sucesos y salía en verde con el fallo dentro.
+- **Para cortar la red del Android de verdad,** llega a Carta por `10.0.2.2`, no por `adb reverse`, que no pasa por su WiFi.
+- **Una petición colgada sobrevive a la vuelta:** la página corta la suya, el service worker no, y Chrome retiene unos 20 s otra a la misma dirección. Arranca Chrome de nuevo antes de cada vuelta, **también el del ensayo**: el suyo conservaba los workers muertos, el depurador tomaba uno y ningún ensayo vio nunca la petición del worker.
+- **Cada vuelta se descarta si no puede haber medido lo que dice** (`red-reglas.mjs`), y en el ensayo una descartada es un fallo. Sin eso, un guion roto sale en verde con cifras imposibles.
+- **Antes de explicar algo de la red, mira cuántas conexiones había ocupadas.** Con HTTP/1.1 Chrome abre 6 al mismo servidor; con las 6 colgadas no llega nada más, y eso es del montaje, no de producción.
+- **La CI no corre estos guiones; sólo mira con `tsc` que no usen un nombre sin definir** (`frontend/node_modules/.bin/tsc -p pruebas/telefonos/tsconfig.json`). Lo que Chrome trae y TypeScript no conoce se declara en `navegador.d.ts`.
+
 ## Al quitar una ruta de `contrato.py` (trampas de T-3.3)
 
 1. Saca también la ruta de `RUTAS_DE_CONTRATO` en `tests/unit/test_contrato_ciclo.py` (la suite completa lo avisa con tres fallos `test_con_credencial_una_ruta_de_contrato_es_un_404`; el archivo de la tarea no).

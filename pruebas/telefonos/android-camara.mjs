@@ -12,6 +12,8 @@ import { join } from 'node:path';
 import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
 import { entrarAlPanel } from './duena.mjs';
 import { pintarQr } from './qr.mjs';
+import { rastroDelUltimoToque, rastroDicho } from './rastro.mjs';
+import { agrandarRegistro, guardarRegistro, vigilarGoogle } from './sistema.mjs';
 import { abrirTelefono, pasosDe } from './telefono.mjs';
 
 const VUELTAS = Number(process.env.VUELTAS ?? '5');
@@ -24,6 +26,9 @@ const comprobar = (nombre, bien, detalle = '') => {
   decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
 };
 let carteles = 0;
+let cambioGoogle = null;
+/** Los toques en «Escanear» que no abrieron la cámara: un dato, con lo que la página recibió. */
+const toquesSinCamara = [];
 /** Cambia lo que está colgado en el cuarto, por la consola del emulador. */
 const colgar = async (texto) => {
   // Cada cartel en su archivo: con el mismo nombre, el emulador sigue enseñando el que ya había cargado.
@@ -38,9 +43,26 @@ const enLaCamara = () =>
     return (await new BarcodeDetector({ formats: ['qr_code'] }).detect(video)).map((q) => q.rawValue);
   });
 const campo = () => telefono.mirar(() => [...document.querySelectorAll('input')].find((i) => /Código del aparato/.test(i.labels?.[0]?.textContent ?? ''))?.value ?? null);
+/** Toca «Escanear» y no sigue hasta que la cámara abre: una vez el toque cayó en el campo del nombre y se esperó a una cámara apagada. */
+const abrirLaCamara = async () => {
+  for (let toque = 1; ; toque += 1) {
+    await telefono.tocar({ boton: 'Escanear el QR con la cámara' });
+    if (await esperarA(async () => (await telefono.mirar(() => document.querySelector('video')?.hidden === false)) || Boolean(await campo()), { plazo: 8000, paso: 200 })) return;
+    const rastro = await rastroDelUltimoToque(telefono);
+    const foco = await telefono.mirar(() => document.activeElement?.labels?.[0]?.textContent ?? document.activeElement?.nodeName);
+    toquesSinCamara.push({ toque, foco, rastro });
+    decir(`    (el toque ${toque} en «Escanear» no abrió la cámara; el foco quedó en «${foco}») ${JSON.stringify(rastro)}`);
+    await rastroDicho(telefono);
+    if (toque === 3) throw new Error('La cámara no abrió con tres toques.');
+    await telefono.mirar(() => document.activeElement?.blur()); // si cayó en un campo, se guarda el teclado
+    await esperar(1000);
+  }
+};
 
 try {
   telefono = await paso('Chrome abierto', () => abrirTelefono(frente));
+  await agrandarRegistro(telefono);
+  cambioGoogle = await vigilarGoogle(telefono);
   await paso('la dueña entra a su panel', () => entrarAlPanel(telefono, frente));
   const lector = await telefono.mirar(async () => (typeof BarcodeDetector === 'function' ? BarcodeDetector.getSupportedFormats() : null));
   comprobar('este Chrome trae lector de QR', Array.isArray(lector) && lector.includes('qr_code'), JSON.stringify(lector));
@@ -82,7 +104,7 @@ try {
     const codigo = secreto(aparato.datos.codigo, 'codigo-de-aparato');
     const nombre = `Tableta ${v}`;
     await paso(`leer con la cámara el código del aparato ${v} y autorizarlo`, async () => {
-      if (await telefono.hay({ boton: 'Escanear el QR con la cámara' })) await telefono.tocar({ boton: 'Escanear el QR con la cámara' });
+      if (await telefono.hay({ boton: 'Escanear el QR con la cámara' })) await abrirLaCamara();
       await colgar(codigo);
       const en = Date.now();
       const leido = await esperarA(async () => ((await campo()) ?? '').replace('-', '') === codigo.replace('-', ''), { plazo: 20_000, paso: 200 });
@@ -102,10 +124,13 @@ try {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);
 } finally {
-  writeFileSync(join(SALIDA, 'camara-resultados.json'), JSON.stringify({ resultados, pasos }, null, 1));
+  const googleCambio = cambioGoogle ? await cambioGoogle() : null;
+  if (telefono) await guardarRegistro(telefono, SALIDA);
+  writeFileSync(join(SALIDA, 'camara-resultados.json'), JSON.stringify({ resultados, pasos, toquesSinCamara, googleCambio }, null, 1));
   await telefono?.cerrar().catch(() => undefined);
   await apagar();
 }
 const mal = resultados.filter((r) => !r.bien);
+decir(`Toques en «Escanear» que no abrieron la cámara: ${toquesSinCamara.length}.`);
 decir(`\n${resultados.length - mal.length} de ${resultados.length} comprobaciones bien.`);
 process.exit(mal.length ? 1 : 0);

@@ -89,11 +89,20 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
       cuerpo: null,
     };
     peticiones.push(anotada);
+    // Con `estado.anotarCierres` (T-4.111): por qué conexión llegó y cuándo se cerró su respuesta, entera o cortada.
+    if (estado.anotarCierres) {
+      anotada.conexion = peticion.socket.remotePort;
+      salida.once('close', () => Object.assign(anotada, { cerrada: Date.now(), completa: salida.writableFinished }));
+    }
     if (estado.callado) return undefined;
     if (retencion?.cual(anotada)) {
       anotada.retenida = true;
       return retencion.esperan.push(() => peticion.destroyed || pasar(peticion, salida, anotada));
     }
+    // Con `estado.demorar` (T-4.111): cada una tarda lo suyo desde que llegó, como con una red lenta.
+    const demora = estado.demorar?.(anotada) ?? 0;
+    // Si al tocarle contestar la red está callada, su respuesta se pierde entera, también las cabeceras.
+    if (demora > 0) return setTimeout(() => peticion.destroyed || estado.callado || pasar(peticion, salida, anotada), demora);
     return pasar(peticion, salida, anotada);
   };
   const pasar = (peticion, salida, anotada) => {
