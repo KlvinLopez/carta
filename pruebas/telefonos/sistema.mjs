@@ -21,8 +21,13 @@ export const agrandarRegistro = (telefono) => telefono.orden(`logcat -b ${BUFERE
 export async function guardarRegistro(telefono, carpeta) {
   const partes = [];
   for (const bufer of BUFERES) {
-    const todo = await telefono.orden(`logcat -b ${bufer} -d -v threadtime`).catch((e) => e.message);
-    partes.push(`== búfer ${bufer}`, ...todo.split('\n').filter((l) => DEL_SISTEMA.test(l) && !DE_LA_PAGINA.test(l)));
+    partes.push(`== búfer ${bufer}`);
+    try {
+      const todo = await telefono.orden(`logcat -b ${bufer} -d -v threadtime`);
+      partes.push(...todo.split('\n').filter((l) => DEL_SISTEMA.test(l) && !DE_LA_PAGINA.test(l)));
+    } catch (error) {
+      partes.push(`(no se pudo leer este búfer: ${error.message.split('\n')[0]})`);
+    }
   }
   writeFileSync(join(carpeta, 'registro-sistema.txt'), `${partes.join('\n')}\n`);
 }
