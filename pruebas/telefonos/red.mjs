@@ -456,6 +456,8 @@ async function vuelta(nombre, forma) {
     const tipo = await telefono.mirar(anotarAvisos);
     await telefono.mirar(sondear, datos.vueltas.length);
     if (!(await esperarA(() => tomadas.sonda.length, { plazo: 10_000 }))) throw new Error('La sonda no llegó.');
+    // Que el depurador ya las haya anotado: su aviso puede llegar después que la petición al servidor.
+    await esperarA(() => enPagina.de('menu') && enPagina.de('sonda'), { plazo: 5000, paso: 50 });
     const antes = red ? await red.activa() : null;
     const { t0, tRed, volvio } = await cambiar(caso);
     if (!volvio) throw new Error('La red no volvió en 60 s.');

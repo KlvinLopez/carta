@@ -29,14 +29,16 @@ const CON_OFFLINE = new Set(['avion-1', 'avion-5', 'wifi-apagado']);
 /** Salió antes del cambio y seguía sin acabar cuando se hizo (los tiempos cuentan desde el cambio). */
 const enCamino = (u) => Boolean(u) && u.salio !== null && u.salio < 0 && (u.tardo === null || u.salio + u.tardo > 0);
 
+const tiempos = (u) => (u ? `salió a ${u.salio} ms del cambio y duró ${u.tardo ?? '—'}` : 'el depurador no la vio');
+
 /** `null` si la vuelta mide lo que dice; si no, por qué es imposible que lo haga. `v` es una vuelta `resumida`. */
 export function porQueNoVale(v, parte) {
   if (!Array.isArray(v.avisos)) return 'No se leyeron los avisos de la página.';
   if (CON_OFFLINE.has(v.caso) && !v.avisos.some((a) => a[1] === 'offline')) return 'La página no recibió `offline`: la red no se quitó.';
   if (parte === 1) {
-    if (!enCamino(v.menu)) return 'La petición del menú no iba en camino al cambiar la red.';
-    if (!enCamino(v.sonda)) return 'La petición sin plazo no iba en camino al cambiar la red.';
-    if (v.forma === 'con-copia' && !enCamino(v.worker)) return 'Con copia y sin una petición del worker en camino que mirar.';
+    if (!enCamino(v.menu)) return `La petición del menú no iba en camino al cambiar la red (${tiempos(v.menu)}).`;
+    if (!enCamino(v.sonda)) return `La petición sin plazo no iba en camino al cambiar la red (${tiempos(v.sonda)}).`;
+    if (v.forma === 'con-copia' && !enCamino(v.worker)) return `Con copia y sin una petición del worker en camino que mirar (${tiempos(v.worker)}).`;
     return null;
   }
   // El primer intento y el reintento llegaron antes del cambio; el último de ellos es el que tiene que seguir abierto.
