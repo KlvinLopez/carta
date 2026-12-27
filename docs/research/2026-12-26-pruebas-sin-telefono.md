@@ -15,9 +15,9 @@ Tarea T-4.100, 26 de diciembre de 2026. Calvin preguntó si lo que hoy pide su t
 
 <!-- tabla:cifras -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 65 minutos por el reloj, sin que nadie la mire. Son 35 pruebas y 421 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 19.13 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 4 pruebas de iPhone, 5.18 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 65 minutos por el reloj, sin que nadie la mire. Son 35 pruebas y 419 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 19.01 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 4 pruebas de iPhone, 5.06 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras -->
 
@@ -43,7 +43,7 @@ Con el teléfono en uso, recién bloqueado o con Chrome cerrado, el aviso llega 
 
 **Medido, forzando el sueño** con una orden de Android: 0 de 5 en el ligero y 0 de 5 en el profundo mientras durmió. Salieron en 2 o 3 segundos al encender la pantalla.
 
-**Con Chrome en «Sin restricciones» de batería mejora mucho, sin quedar perfecto.** Medido con el sueño profundo forzado: 8 de 10 avisos llegaron en menos de un segundo, en dos corridas (5 de 5 y 3 de 5). De los otros dos, uno tardó 50 segundos y otro no llegó en minuto y medio; esa demora fue de Google al teléfono, no de Chrome. **No probado:** los 42 minutos sin forzar con ese ajuste. Se intentó dos veces y las dos falló la preparación, no la medida.
+**Con Chrome en «Sin restricciones» de batería mejora mucho, sin quedar perfecto.** Medido con el sueño profundo forzado: 8 de 10 avisos llegaron en menos de un segundo, en dos corridas (5 de 5 y 3 de 5). De los otros dos, uno tardó 50 segundos y otro no llegó en minuto y medio; esa demora fue de Google al teléfono, no de Chrome. En la vuelta de la v0.3.0 salió bastante peor: la mayoría no llegó en un minuto y los que llegaron tardaron (fila «sueño profundo, con Chrome sin límite de batería» de la tabla «Lo que comprobó»). **No probado:** los 42 minutos sin forzar con ese ajuste. Se intentó dos veces y las dos falló la preparación, no la medida.
 
 El ajuste está en **Ajustes → Aplicaciones → Chrome → Batería** ([Google](https://developer.android.com/topic/performance/background-optimization)); cada marca lo nombra a su manera. Gasta algo más de batería. Carta no puede cambiarlo sola: tendría que pedirlo al activar los avisos.
 
@@ -134,8 +134,8 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 | [iPhone · el teclado y las seis cifras, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52014073891/job/160823244550) | con el teclado abierto se ven enteras las seis cifras | Sí | 5 de 5 |
 |  | y «Entrar a la mesa» | Sí | 5 de 5 |
 |  | que contesta al primer toque, sin deslizar ni guardar el teclado | Sí | 5 de 5 |
-| [iPhone · la nota](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586632) | cerrando antes el teclado (control), la nota llega | Sí | 5 de 5 |
-|  | sin cerrar el teclado, la nota llega | Sí | 4 de 4 |
+| [iPhone · la nota](https://github.com/KlvinLopez/carta/actions/runs/52031627830/job/160879496532) | cerrando antes el teclado (control), la nota llega | Sí | 5 de 5 |
+|  | sin cerrar el teclado, la nota llega | Sí | 5 de 5 |
 | [iPhone · la nota, con el arreglo de T-4.97](https://github.com/KlvinLopez/carta/actions/runs/51980743423/job/160716726967) | cerrando antes el teclado (control), la nota llega | Sí | 5 de 5 |
 |  | sin cerrar el teclado, la nota llega | Sí | 5 de 5 |
 | [iPhone · la nota, con el arreglo de T-4.97, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/51980743423/job/160716727042) | cerrando antes el teclado (control), la nota llega | Sí | 5 de 5 |
@@ -460,6 +460,7 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 | Corrida | Confirmando con el teclado abierto | Cerrándolo antes |
 |---|---|---|
 | [iPhone · la nota](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586632) | 1 de 4 (desde la 7.ª) | ninguna de 5 |
+| [iPhone · la nota](https://github.com/KlvinLopez/carta/actions/runs/52031627830/job/160879496532) | 2 de 5 (desde la 7.ª) | ninguna de 5 |
 | [iPhone · la nota, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586560) | 3 de 5 (desde la 5.ª) | ninguna de 5 |
 | [iPhone · «Pedir otra vez» con la hoja abierta, 26 veces](https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993864) | 10 de 13 (desde la 7.ª) | ninguna de 13 |
 | [iPhone · «Pedir otra vez» con la hoja abierta, 26 veces, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993878) | 11 de 13 (desde la 5.ª) | ninguna de 13 |
@@ -479,7 +480,7 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.107 (aparte) | 12.1 | 3.7 | 1 |
 | iPhone · el teclado y las seis cifras, con el arreglo de T-4.107, en iOS 18 (aparte) | 10.5 | 2.9 | 1 |
 | iPhone · el teclado y las seis cifras, en iOS 18 | 9.3 | 2.6 | 2 |
-| iPhone · la nota | 17.5 | 9.1 | 10 |
+| iPhone · la nota | 15.3 | 8.0 | 11 |
 | iPhone · la nota, con el arreglo de T-4.97 (aparte) | 18.5 | 11.7 | 9 |
 | iPhone · la nota, con el arreglo de T-4.97, en iOS 18 (aparte) | 17.7 | 11.6 | 1 |
 | iPhone · la nota corregida con la red lenta, con el arreglo de T-4.97 (aparte) | 17.6 | 10.3 | 3 |
@@ -557,7 +558,7 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 | Android · los avisos con el teléfono quieto 42 minutos (aparte) | 45.7 | 43.7 | 1 |
 | Android · los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones (aparte) | 5.1 | 1.4 | 2 |
 | Android · la cámara lee el QR | 4.7 | 1.5 | 13 |
-| **Una vuelta de todo** | **421** (288 de Mac y 133 de Linux) | | |
+| **Una vuelta de todo** | **419** (286 de Mac y 133 de Linux) | | |
 
 Lo que dice «aparte» sólo corre si se pide por su nombre.
 
@@ -730,9 +731,9 @@ No hace falta instalar el complemento. Lo que ibas a buscar con él ya lo hacen 
 
 <!-- tabla:cifras2 -->
 
-- **Cuánto tarda una vuelta completa:** cerca de 65 minutos por el reloj, sin que nadie la mire. Son 35 pruebas y 421 minutos de máquina.
-- **Cuánto costaría con el repositorio privado (B12):** 19.13 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
-- **La vuelta corta:** todo lo de Android y 4 pruebas de iPhone, 5.18 dólares. Casi todo el costo es de las Mac.
+- **Cuánto tarda una vuelta completa:** cerca de 65 minutos por el reloj, sin que nadie la mire. Son 35 pruebas y 419 minutos de máquina.
+- **Cuánto costaría con el repositorio privado (B12):** 19.01 dólares por vuelta. Hoy, nada. Los 12 dólares al mes del plan gratis no alcanzan para una, y de ahí sale también la CI de siempre.
+- **La vuelta corta:** todo lo de Android y 4 pruebas de iPhone, 5.06 dólares. Casi todo el costo es de las Mac.
 
 <!-- /tabla:cifras2 -->
 
