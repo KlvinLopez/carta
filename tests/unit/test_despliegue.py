@@ -1177,3 +1177,11 @@ def test_una_descarga_parada_se_corta_y_cabe_en_el_plazo_de_cada_trabajo_de_la_c
     }
     assert plazos
     assert {n: p for n, p in plazos.items() if p <= peor + 60} == {}
+
+
+def test_cada_telefono_simulado_tiene_el_plazo_que_pide_su_fila() -> None:
+    """`matriz.mjs` puede pedir más de 45 minutos, y al principio sólo los Android lo respetaban."""
+    flujo = yaml.safe_load((RAIZ / ".github/workflows/telefonos.yml").read_text(encoding="utf-8"))
+    for sistema in ("ios", "android"):
+        plazo = flujo["jobs"][sistema]["timeout-minutes"]
+        assert plazo == "${{ matrix.minutos || 45 }}", sistema
