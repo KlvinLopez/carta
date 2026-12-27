@@ -18,7 +18,8 @@
  * Deja `red.json` con los controles (`resultados`) y cada vuelta. Sale con 1 sólo si falla un control: la medida no vale.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { get } from 'node:https';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -414,13 +415,28 @@ function retener(cuantas = 1) {
   return { tomadas, soltar };
 }
 
+/** Una petición de esta máquina al frente, que con la red callada no debe recibir nada en un segundo. */
+const nadieContesta = () =>
+  new Promise((listo) => {
+    const pide = get({ host: '127.0.0.1', port: PUERTO_FRENTE, servername: HOST_CARTA, path: '/silencio', headers: { host: frente.dominio }, ca: readFileSync(frente.raiz), agent: false }, (r) => {
+      r.resume();
+      listo(false);
+    });
+    pide.setTimeout(1000, () => {
+      pide.destroy();
+      listo(true);
+    });
+    pide.on('error', () => listo(false));
+  });
+
 /** Cambia la red (o la calla) y dice cuándo volvió. */
 async function cambiar(caso) {
   const t0 = Date.now();
   if (caso.callada) {
     frente.estado.callado = true;
-    await esperar(caso.callada);
+    const [, callo] = await Promise.all([esperar(caso.callada), nadieContesta()]);
     frente.estado.callado = false;
+    if (!callo) throw new Error('La red «callada» contestó: no se calló.');
     return { t0, tRed: Date.now(), volvio: true };
   }
   await caso.cambiar(red);

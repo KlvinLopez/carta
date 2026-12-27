@@ -39,6 +39,14 @@ El guion es `pruebas/telefonos/red.mjs`; los trabajos, `android-red-*` en `matri
 - **Lo que se pide y lo que se tarda no es lo mismo:** el guion pide cortes de 1, 5 o 20 s, pero las órdenes de `adb` tardan; lo que de verdad estuvo sin red está en la columna «Sin red» (en el control no se corta nada: esa cifra es sólo lo que tarda `adb`).
 - **Parte 2:** el primer intento no se contesta nunca; la app lo rinde y reintenta sola. Desde ese reintento, cada petición del menú tarda 3 s en contestarse (supuesto), así que cancelar la que iba en camino cuesta lo que cuesta: la nueva empieza de cero. Con el reintento en camino se cambia la red y se cuentan los segundos, desde el cambio, hasta que se lee un platillo en la pantalla.
 
+- **Cuándo no vale una vuelta** (`red-reglas.mjs`): si no pudo haber medido lo que dice (la petición no iba en camino al cambiar la red, la red no se quitó, la «callada» contestó…). Estas reglas se añadieron **después** de las corridas, por la revisión; pasadas por lo guardado:
+
+<!-- tabla:reglas -->
+| Vueltas guardadas | Las que hoy se descartarían |
+|---|---|
+| 240 | 0 |
+<!-- /tabla:reglas -->
+
 ### Los controles
 
 <!-- tabla:controles -->

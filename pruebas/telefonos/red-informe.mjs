@@ -12,7 +12,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { TRABAJOS } from './matriz.mjs';
-import { resumida } from './red-reglas.mjs';
+import { porQueNoVale, resumida } from './red-reglas.mjs';
 
 const [carpeta, informe, ...corridas] = process.argv.slice(2);
 if (!informe) throw new Error('Uso: red-informe.mjs <carpeta de artefactos> <informe.md> <id de corrida>…');
@@ -28,7 +28,7 @@ function sinContestar(registro) {
   let antes = -Infinity;
   for (const linea of registro.split('\n')) {
     const m = /^(\S+) \S+ GET (\S+) → sin respuesta/.exec(linea);
-    if (!m || m[2].startsWith('/api/')) continue;
+    if (!m || m[2].startsWith('/api/') || m[2] === '/silencio') continue; // `/silencio` la manda el guion, no el teléfono
     const t = Date.parse(m[1]);
     if (t - antes > 25_000) tandas.push([]);
     tandas.at(-1).push(m[2].endsWith('.webp') ? 'una foto' : `\`${m[2]}\``);
@@ -332,7 +332,14 @@ function testigos() {
   return tabla(['Vueltas con las dos horas', 'Diferencia: mediana', 'Diferencia: máxima'], d.length ? [[d.length, `${mediana(d)} ms`, `${Math.max(...d)} ms`]] : []);
 }
 
+/** Las reglas con las que el guion descarta hoy una vuelta, pasadas por las guardadas. */
+function reglas() {
+  const todas = trabajos.flatMap((t) => t.vueltas.map((v) => porQueNoVale(v, t.parte)));
+  return tabla(['Vueltas guardadas', 'Las que hoy se descartarían'], [[todas.length, todas.filter(Boolean).length]]);
+}
+
 const bloques = {
+  reglas: reglas(),
   seis: seis(),
   despuesdeonline: despuesDeOnline(),
   testigos: testigos(),
