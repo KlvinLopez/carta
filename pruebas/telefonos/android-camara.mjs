@@ -12,6 +12,8 @@ import { join } from 'node:path';
 import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
 import { entrarAlPanel } from './duena.mjs';
 import { pintarQr } from './qr.mjs';
+import { rastroDelUltimoToque, rastroDicho } from './rastro.mjs';
+import { agrandarRegistro, guardarRegistro, vigilarGoogle } from './sistema.mjs';
 import { abrirTelefono, pasosDe } from './telefono.mjs';
 
 const VUELTAS = Number(process.env.VUELTAS ?? '5');
@@ -24,6 +26,9 @@ const comprobar = (nombre, bien, detalle = '') => {
   decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
 };
 let carteles = 0;
+let cambioGoogle = null;
+/** Los toques en «Escanear» que no abrieron la cámara: un dato, con lo que la página recibió. */
+const toquesSinCamara = [];
 /** Cambia lo que está colgado en el cuarto, por la consola del emulador. */
 const colgar = async (texto) => {
   // Cada cartel en su archivo: con el mismo nombre, el emulador sigue enseñando el que ya había cargado.
@@ -43,20 +48,21 @@ const abrirLaCamara = async () => {
   for (let toque = 1; ; toque += 1) {
     await telefono.tocar({ boton: 'Escanear el QR con la cámara' });
     if (await esperarA(async () => (await telefono.mirar(() => document.querySelector('video')?.hidden === false)) || Boolean(await campo()), { plazo: 8000, paso: 200 })) return;
+    const rastro = await rastroDelUltimoToque(telefono);
+    const foco = await telefono.mirar(() => document.activeElement?.labels?.[0]?.textContent ?? document.activeElement?.nodeName);
+    toquesSinCamara.push({ toque, foco, rastro });
+    decir(`    (el toque ${toque} en «Escanear» no abrió la cámara; el foco quedó en «${foco}») ${JSON.stringify(rastro)}`);
+    await rastroDicho(telefono);
     if (toque === 3) throw new Error('La cámara no abrió con tres toques.');
-    decir(`    (el toque ${toque} en «Escanear» no abrió la cámara: se toca otra vez)`);
     await telefono.mirar(() => document.activeElement?.blur()); // si cayó en un campo, se guarda el teclado
     await esperar(1000);
   }
 };
 
-/** Lo que hizo el sistema (instalador, Play Store, qué procesos murieron y cómo), sin nada de lo que dice la página. */
-const DEL_SISTEMA = /Finsky|PackageInstaller|PackageManager|Zygote|AndroidRuntime|lowmemorykiller|lmkd|Chimera|Dynamite|TransparencyService|am_(proc_died|proc_start|kill|crash|anr|mem_factor)|ActivityManager: (Process |Killing |Force )|VM exiting|Fatal signal|com\.google\.android\.gms\] reported/;
-
 try {
   telefono = await paso('Chrome abierto', () => abrirTelefono(frente));
-  // De serie el registro da la vuelta en segundos y lo de hace un minuto ya no está.
-  await telefono.orden('logcat -G 16M');
+  await agrandarRegistro(telefono);
+  cambioGoogle = await vigilarGoogle(telefono);
   await paso('la dueña entra a su panel', () => entrarAlPanel(telefono, frente));
   const lector = await telefono.mirar(async () => (typeof BarcodeDetector === 'function' ? BarcodeDetector.getSupportedFormats() : null));
   comprobar('este Chrome trae lector de QR', Array.isArray(lector) && lector.includes('qr_code'), JSON.stringify(lector));
@@ -118,13 +124,13 @@ try {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);
 } finally {
-  // También cuando sale bien: sin el de una corrida verde no se puede saber si lo que se ve en una roja es la causa.
-  const registro = await telefono?.orden('logcat -b main,system,events,crash -d -v threadtime').catch((e) => e.message);
-  if (registro) writeFileSync(join(SALIDA, 'registro-sistema.txt'), registro.split('\n').filter((l) => DEL_SISTEMA.test(l) && !/chromium|cr_|dat=|https?:/.test(l)).join('\n'));
-  writeFileSync(join(SALIDA, 'camara-resultados.json'), JSON.stringify({ resultados, pasos }, null, 1));
+  const googleCambio = cambioGoogle ? await cambioGoogle() : null;
+  if (telefono) await guardarRegistro(telefono, SALIDA);
+  writeFileSync(join(SALIDA, 'camara-resultados.json'), JSON.stringify({ resultados, pasos, toquesSinCamara, googleCambio }, null, 1));
   await telefono?.cerrar().catch(() => undefined);
   await apagar();
 }
 const mal = resultados.filter((r) => !r.bien);
+decir(`Toques en «Escanear» que no abrieron la cámara: ${toquesSinCamara.length}.`);
 decir(`\n${resultados.length - mal.length} de ${resultados.length} comprobaciones bien.`);
 process.exit(mal.length ? 1 : 0);
