@@ -813,7 +813,9 @@ Cuando una persona pide que se quiten sus datos ([Spec 010](../specs/010-los-dat
 | `comprobacion_correo` | Los correos que se le mandaron, menos un «No es para mí» (90 días) |
 
 - **Si pide sólo que no contemos el uso** (AC-48.13), se borran `visita_analitica`, `lote_analitica`, `evento_analitica` y `minutos_menu`, y lo demás se queda.
-- **Lo que todavía hace falta no se quita:** una nota que la cocina no ha servido (AC-48.3).
+- **Lo que todavía hace falta no se quita:** la nota de un platillo que no se ha servido, en una mesa abierta (AC-48.3; la respuesta de Calvin está pendiente en B55).
+- **Un aparato que quizá lleva su nombre no se toca, y se dice:** «Barra» si se apellida así, «Li», o uno que se le parece. Lo decide el dueño. Si ya no lo ve en «Personal» (de baja, vencido o con el restaurante cerrado), sí se renombra: nadie más podría.
+- **Corregir no es quitar** (AC-48.14): cambia `miembro_sesion.alias` de una persona cuya mesa ya se liberó, nunca de quien ya no tiene.
 - **Quién lo hizo se queda** (`atendida_por_personal_id`, `autor_usuario_id` y las demás): apunta a una fila que ya no tiene nombre.
 - **Lo que no alcanza:** lo que otra persona haya escrito de ella en su propia nota (se vacía sola a los 30 días) y los respaldos, donde sigue hasta 30 días. Por eso se vuelve a quitar después de restaurar uno (`deploy/README.md`, «Después de restaurar una copia»).
 

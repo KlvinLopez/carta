@@ -1,6 +1,6 @@
 # ADR-026 — La nota de un pedido confirmado se puede vaciar, nunca escribir
 
-**Estado:** aceptada (Calvin, 2026-12-26, tarjeta B48: «Sí a los cuatro, desde ahora»; el cómo lo escribió T-4.108 y lo revisa la maestra) · **Fecha:** 2026-12-26 · **Ajusta por segunda vez:** INV-3 (la primera, [ADR-017](ADR-017-el-personal-lleva-el-ciclo.md), punto 8) · **No cambia:** INV-4 ni su puerta ([03 §5.1](../../plan/03_Datos_v1.md)) · **Especificación:** [Spec 010](../../specs/010-los-datos-de-quien-come/spec.md) (US-48, AC-48.1 a AC-48.7 y AC-48.13)
+**Estado:** aceptada (Calvin, 2026-12-26, tarjeta B48: «Sí a los cuatro, desde ahora»; el cómo lo escribió T-4.108 y lo revisa la maestra) · **Fecha:** 2026-12-26 · **Ajusta por segunda vez:** INV-3 (la primera, [ADR-017](ADR-017-el-personal-lleva-el-ciclo.md), punto 8) · **No cambia:** INV-4 ni su puerta ([03 §5.1](../../plan/03_Datos_v1.md)) · **Especificación:** [Spec 010](../../specs/010-los-datos-de-quien-come/spec.md) (US-48, AC-48.1 a AC-48.7, AC-48.13 y AC-48.14)
 
 ## Contexto
 
@@ -14,7 +14,7 @@
 2. **La puerta es propia:** `SET LOCAL carta.vaciar_notas = 'si'`, hasta el final de la transacción, y `fn_puerta_de_las_notas()` la lee. Tiene la forma de la de `0015`, con la misma lección: si alguien la abre con `SET` a secas, la función cierra ese valor al usarla, para que no se quede en la conexión del pool.
 3. **La abre sólo `app/services/derechos.py`**, para dos cosas: quitar los datos de **una** persona que lo pide, y vaciar las notas **30 días** [supuesto] después de confirmar el pedido (la de uno que nadie confirmó, que no necesita la puerta, 30 días después de que la persona se fue, dejó su cuenta en la mesa o la mesa terminó). Una prueba que lee el código falla si la nombra otro archivo, o si otro usa las funciones que la abren.
 4. **Vaciar notas de una mesa que ya terminó no despierta ninguna pantalla.** `fn_avisar_cambio` deja de avisar por un ítem cuya sesión está `cerrada`: ninguna pantalla los enseña, y al cerrarse la sesión ya avisó. Con cualquier otro estado avisa como siempre, porque ahí la nota puede estar en la memoria de otro worker. **La regla nombra el estado que calla, no los que avisan:** uno nuevo cae del lado de avisar, porque un aviso que falta es una comanda que no suena.
-5. **La nota que la cocina todavía necesita no se quita a petición**, ni insistiendo: está en un pedido confirmado que nadie ha servido, en una mesa que sigue abierta. Puede ser una alergia. Volver a quitar en una copia restaurada no pasa por ahí.
+5. **La nota de un platillo que todavía no se sirve no se quita a petición**, ni insistiendo, mientras la mesa siga abierta: la de uno que alguien que sigue ahí todavía arma, la de uno confirmado, y la de uno que la cocina ya atendió y no ha salido. Puede ser una alergia. Volver a quitar en una copia restaurada no pasa por ahí. Este punto **espera la respuesta de Calvin** (B55).
 6. **Lo quitado se vuelve a quitar con una constancia** que se guarda fuera de la base: de qué clase de persona se trata, el número interno de su fila y el día. No lleva apodo, nombre, nota, mesa ni restaurante.
 
 ## Alternativas descartadas

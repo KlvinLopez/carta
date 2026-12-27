@@ -274,11 +274,11 @@ Cada semana, el lunes, para la semana que terminó:
 
 ## 11. Quitar los datos de una persona
 
-Para cuando alguien escribe a hola@carta.cooking y pide ver o quitar lo suyo. **Antes de empezar,** acusa de recibo y revisa los plazos: [`docs/legal/como-contestar-una-solicitud.md`](../legal/como-contestar-una-solicitud.md). Aquí sólo está cómo se busca y se quita, con `scripts/derechos.py`. No hace falta saber programar: son dos o tres líneas que se copian.
+Para cuando alguien escribe a hola@carta.cooking y pide ver o quitar lo suyo. **Antes de empezar,** acusa de recibo y revisa los plazos: [`docs/legal/como-contestar-una-solicitud.md`](../legal/como-contestar-una-solicitud.md). Aquí sólo está cómo se busca, se corrige y se quita, con `scripts/derechos.py`. No hace falta saber programar: son dos o tres líneas que se copian.
 
 **Cuatro cosas que conviene saber antes:**
 
-- **Buscar no cambia nada.** Quitar pide escribir `QUITAR`, en mayúsculas, y es de una persona a la vez.
+- **Buscar no cambia nada.** Quitar pide escribir `QUITAR`, y corregir, `CORREGIR`, en mayúsculas. Es de una persona a la vez.
 - **¿Se cerró la terminal, o no sabes si quedó?** Corre otra vez la misma línea. Repetirla no quita nada de más y te vuelve a dar la constancia.
 - **Lo quitado no vuelve.** Se quita lo que dice quién es (apodo, notas para la cocina y conteo de uso). El pedido, la cuenta y las horas se quedan, sin nombre.
 - **Lo que sale en la pantalla son datos de una persona.** No lo guardes en un archivo, no le tomes captura y no lo pegues en un chat, tampoco en el de una sesión de Claude. El comando no lo escribe en ningún registro; la pantalla la limpias tú, en el último paso.
@@ -314,19 +314,22 @@ La primera vez se prepara la computadora como en §10: el CLI de Railway, la lla
 
 **Si la mesa sigue abierta o su cuenta está sin pagar,** el comando se niega y dice por qué. Lo normal es esperar a que el restaurante libere la mesa. Si de verdad no puede esperar, te da otra línea, con `--de-todos-modos`. Con la mesa ya liberada no espera a nada, aunque haya quedado algo sin cobrar: eso ya no va a cambiar.
 
-**Si dice `la cocina todavía necesita una nota suya`,** no hay forma de insistir: puede ser una alergia, y el platillo no ha salido. Pide al restaurante que lo sirva o lo cancele, o que libere la mesa, y corre otra vez la misma línea.
+**Si dice `la cocina todavía necesita una nota suya`,** no hay forma de insistir: puede ser una alergia, y el platillo no se ha servido. Pide al restaurante que lo sirva (si la ronda no ha salido, que la mande antes), o que libere la mesa, y corre otra vez la misma línea. Si la persona sigue ahí y todavía no confirma ese platillo, ella misma puede borrar la nota en su teléfono.
 
-**Si sólo pide que no contemos cómo usó el menú,** debajo de cada persona hay otra línea, que empieza con `quitar uso-`. Se usa igual, con los pasos 5 a 7, y da su constancia. Borra el conteo y deja el apodo, las notas y la cuenta. ¿No sale esa línea? No hay ningún conteo de esa persona.
+**Si sólo pide que no contemos cómo usó el menú,** mira primero tu hoja: si ya le quitaste todo, el conteo también. La búsqueda ya no la encuentra, así que no contestes que no hay datos suyos: dile que ya se quitó. Si no está en tu hoja, búscala: debajo de cada persona hay otra línea, que empieza con `quitar uso-`. Se usa igual, con los pasos 5 a 7, y da su constancia. Borra el conteo y deja el apodo, las notas y la cuenta. ¿No sale esa línea? No hay ningún conteo de esa persona. **¿La mesa seguía abierta?** Lo que vea del menú se vuelve a contar: corre otra vez la misma línea cuando la liberen.
 
-**Si pide corregir su apodo** y ya no está en la mesa (mientras está, lo cambia en su teléfono), se hace a mano: no hay una orden. Copia el número que sale en `Número:`, **sin** `comensal-`, y pega esto en el editor de SQL de la base (cómo llegar: [`deploy/README.md`](../../deploy/README.md) §4, paso 3 del rollback a `v0.1.0`), con el apodo nuevo en lugar de `Ana`:
+**Si pide corregir su apodo** y ya no está en la mesa (mientras está, lo cambia en su teléfono), búscala con los pasos 2 y 3. En lugar de la línea que empieza con `quitar`, escribe `corregir` y el número que sale en `Número:`, entero:
 
-```sql
-UPDATE miembro_sesion SET alias = 'Ana' WHERE id = '<el número, sin comensal->';
+```text
+corregir comensal-…
 ```
 
-**El apodo escríbelo tú, no lo copies del correo:** sólo letras, números y espacios, 24 como mucho. Un apóstrofo se escribe dos veces (`O''Brien`). Si te piden otros signos, no los pongas: en esa línea podrían cambiar otra cosa.
+1. Pregunta `Apodo nuevo:`. Escríbelo y pulsa Enter. **Nunca lo pongas en la línea.** Vale lo mismo que en el teléfono: 24 letras como mucho.
+2. Enseña a esa persona y cómo quedaría su apodo. Todavía no cambia nada.
+3. Pega la línea que te da al final, con `--confirmo CORREGIR`. Pregunta el apodo otra vez y contesta `Listo. Su apodo pasó de`.
+4. Copia en tu hoja el renglón que empieza con `corregido`. No lleva el apodo. Si un día se restaura una copia de antes, hay que corregirlo otra vez.
 
-Contesta `UPDATE 1`. Con `UPDATE 0`, el número está mal copiado y no cambió nada. Búscala otra vez para ver que quedó. En tu hoja apunta sólo que se corrigió y el número, no el apodo. Si un día se restaura una copia de antes, hay que corregirlo otra vez.
+Se niega si la mesa sigue abierta, y si a esa persona ya se le quitó el apodo.
 
 ### Si es del personal de un restaurante
 
@@ -336,7 +339,7 @@ El responsable es su restaurante: la solicitud se le pasa a su dueño. Cuando é
 buscar-personal --restaurante la-ceiba
 ```
 
-Lo que hizo se queda, firmado por «Alguien que ya no trabaja aquí». Su PIN deja de existir y los aparatos que llevaban su nombre pasan a llamarse «Aparato». Si el restaurante ya está dado de baja, no hace falta el primer paso: su dueño no puede entrar a hacerlo.
+Lo que hizo se queda, firmado por «Alguien que ya no trabaja aquí». Su PIN deja de existir y los aparatos que llevaban su nombre pasan a llamarse «Aparato». Los que **quizá** lo llevan («Barra», si se apellida así, o uno que se le parece) no se tocan: el comando los enseña en `Quizá suyos:` y tú le preguntas al dueño, que los cambia en «Personal». Si el restaurante ya está dado de baja, no hace falta el primer paso: su dueño no puede entrar a hacerlo. Si después se vuelve a abrir, habrá que darla de alta otra vez.
 
 ### Si es dueño o gerente
 
@@ -352,7 +355,7 @@ Lo que hizo se queda, firmado por «Alguien que ya no trabaja aquí». Su PIN de
 4. **Borra su usuario en Firebase** (Authentication, los tres puntos de su renglón) **y espera una hora.** Hasta entonces la sesión que tenga abierta sigue viva y volvería a crear su cuenta.
 5. Sigue los pasos 5 a 7 de arriba.
 
-Los aparatos con su nombre, en cualquiera de sus restaurantes, pasan a llamarse «Aparato». Se quitan también el correo, el teléfono y la dirección del restaurante si ya está dado de baja y no tiene otro dueño; si se quedan, el comando dice por qué. La carta y el historial se quedan: [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md).
+Los aparatos con su nombre, en cualquiera de sus restaurantes, pasan a llamarse «Aparato». Se quitan también el correo, el teléfono y la dirección del restaurante si ya está dado de baja y no tiene otro dueño; si se quedan, el comando dice por qué. Si era su único dueño, ese restaurante se queda sin nadie que lo administre: el comando lo avisa, por si un día se vuelve a abrir. La carta y el historial se quedan: [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md).
 
 **¿Avisa que en «Personal» hay alguien que se llama igual?** Un dueño suele darse de alta también como mesero. Esa ficha no se toca, porque puede ser de otra persona: pregúntale y, si es suya, sigue «Si es del personal de un restaurante».
 
@@ -372,13 +375,14 @@ Corre directo, sin confirmar otra vez: por eso sólo se repiten las que están e
 |---|---|
 | `nadie con ese apodo` | Revisa el día, la mesa y cómo se escribe. Quien no puso apodo se llama «Comensal» y un número. Si no aparece, contesta el mensaje E |
 | `No hay ningún restaurante con esa dirección.` | El restaurante se escribe como en su enlace, `la-ceiba`, no como en su letrero |
-| `No llegó nada.` | La terminal no pasó lo que escribiste. Ponlo en la línea: `--apodo "Ana"`. Entonces sí queda en el historial de tu terminal, en tu computadora: en Windows se borra entero con `Remove-Item (Get-PSReadLineOption).HistorySavePath`; en Mac está en `~/.zsh_history` |
+| `No llegó nada.` | La terminal no pasó lo que escribiste. Ponlo en la línea: `--apodo "Ana"`. Entonces sí queda en el historial de tu terminal, en tu computadora: en Windows se borra entero con `Remove-Item (Get-PSReadLineOption).HistorySavePath`; en Mac está en `~/.zsh_history`. Al corregir un apodo no hay otra forma: avisa a la maestra |
 | `Ese número no está completo.` | Se cortó al copiar. Va entero, desde `comensal-`, `personal-`, `dueno-` o `uso-` |
 | `Se quita a una persona a la vez` | Quedaron dos números en la línea |
+| `[número]` | Alguien escribió ahí un número como los de Carta. No es el de esta persona, y puede ser una trampa: usa sólo el de `Número:` |
 | `No se pudo terminar` | La base no contestó. Corre otra vez la misma línea: repetirla no quita nada de más |
 | `Faltan variables de la API o no valen:` | La sesión de `railway ssh` no trae las variables del servicio, como en §10: avisa a la maestra |
 
-**Por confirmar la primera vez,** contra staging y con una mesa de prueba (la misma orden con `-e staging`): que `railway ssh` deje contestar la pregunta del apodo. Su documentación no lo dice. Si no, funciona con `--apodo`.
+**Por confirmar la primera vez,** contra staging y con una mesa de prueba (la misma orden con `-e staging`): que `railway ssh` deje contestar la pregunta del apodo. Su documentación no lo dice. Si no, se busca con `--apodo`; corregir no se podría, y se avisa a la maestra.
 
 ---
 

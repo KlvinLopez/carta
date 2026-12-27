@@ -1,14 +1,16 @@
-"""Buscar y quitar los datos de una persona que lo pide (T-4.108, Spec 010, AC-48.1 a AC-48.5).
+"""Buscar, corregir y quitar los datos de una persona que lo pide (T-4.108, Spec 010, AC-48.1 a AC-48.5).
 
     python scripts/derechos.py buscar --restaurante la-ceiba --dia 2027-01-03 --mesa 7 [--hora 21:00]
     python scripts/derechos.py buscar-personal --restaurante la-ceiba
     python scripts/derechos.py buscar-dueno --restaurante la-ceiba
     python scripts/derechos.py quitar comensal-… [--confirmo QUITAR] [--de-todos-modos]
+    python scripts/derechos.py corregir comensal-… [--confirmo CORREGIR]
     python scripts/derechos.py repetir constancia-…
 
 Lo corre alguien de Carta, **dentro** del contenedor de la API, paso a paso como dice 05 §11. Las
 búsquedas no cambian nada. Quitar es de una persona a la vez: se elige por su número y hace falta
-escribir la confirmación; sin ella sólo se enseña lo que se quitaría.
+escribir la confirmación; sin ella sólo se enseña lo que se quitaría. Corregir cambia el apodo de quien
+comió, igual: el nuevo sólo se contesta cuando el comando lo pregunta (AC-48.14).
 
 **Lo que enseña son datos de una persona, y salen sólo por esta terminal.** No escribe archivos, no
 registra nada, no manda nada a Sentry y de un error dice su tipo, nunca su mensaje: el de la base trae
@@ -65,6 +67,7 @@ from app.services.derechos import (  # noqa: E402
 )
 
 PALABRA = "QUITAR"
+PALABRA_AL_CORREGIR = "CORREGIR"
 MADRUGADA = time(6)
 CONEXION_TIMEOUT_S = 10
 MESES = (
@@ -89,9 +92,15 @@ COLUMNAS = 78  # la terminal más angosta tiene 80
 EN_BLANCO = re.compile("[\\s\u2800\u115f\u1160\u3164\uffa0\U0001d159]+")
 
 
+# El número de una persona, escrito en un nombre o en una nota: con `quitar comensal-` delante sería una
+# orden contra otra. Los de verdad los pone `_ficha`, que no pasa por aquí.
+UN_NUMERO = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", re.IGNORECASE)
+
+
 def _limpio(valor: str) -> str:
-    """Lo que escribió otra persona, en un renglón y sin caracteres que muevan la terminal."""
-    return "".join(c for c in EN_BLANCO.sub(" ", valor) if c.isprintable())
+    """Lo que escribió otra persona, en un renglón, sin caracteres que muevan la terminal y sin números."""
+    visible = "".join(c for c in EN_BLANCO.sub(" ", valor) if c.isprintable())
+    return UN_NUMERO.sub("[número]", visible)
 
 
 def _partido(valor: str, *, inicio: str = "", sangria: int = 2) -> list[str]:
@@ -188,12 +197,20 @@ def _personal(f: FichaPersonal) -> list[str]:
         *_renglon("Último acceso", _cuando(f.ultimo_acceso_en, f.zona_horaria)),
         *_renglon("Hizo", ", ".join(f"{n} {que}" for que, n in f.hizo.items())),
         *_renglon("Aparatos", ", ".join(f.aparatos) or "ninguno lleva su nombre"),
+        *_quiza_suyos(f.en_duda),
     ]
+
+
+def _quiza_suyos(nombres: Sequence[str]) -> list[str]:
+    return _renglon("Quizá suyos", ", ".join(nombres)) if nombres else []
 
 
 def _del_contacto(r: SuRestaurante) -> list[str]:
     if r.se_limpia:
-        return ["Se quitan también su correo, teléfono y dirección"]
+        return [
+            "Se quitan también su correo, teléfono y dirección",
+            f"{derechos.SIN_DUENO[0].upper()}{derechos.SIN_DUENO[1:]}",
+        ]
     if porque := r.por_que_se_queda_su_contacto:
         return [f"Su correo, su teléfono y su dirección se quedan: {porque}"]
     return []
@@ -210,6 +227,7 @@ def _dueno(f: FichaDueno) -> list[str]:
         *_renglon(
             "Aparatos", ", ".join(n for r in f.restaurantes for _, n in r.aparatos) or "ninguno"
         ),
+        *_quiza_suyos([n for r in f.restaurantes for n in r.en_duda]),
         *_renglon("Restaurantes", "" if f.restaurantes else "ninguno"),
         *(
             linea
@@ -243,7 +261,7 @@ def _ficha(f: Ficha) -> list[str]:
         detalle = _personal(f)
     else:
         detalle = _dueno(f)
-    return [*_renglon("Número", str(f.numero)), *detalle]
+    return [f"  {'Número:':<{ANCHO}} {f.numero}", *detalle]
 
 
 def _para_copiar(que: str, orden: str) -> list[str]:
@@ -266,6 +284,9 @@ def _encontradas(fichas: Sequence[Ficha]) -> list[str]:
 # ---------------------------------------------------------------------------
 # Hacerlo
 # ---------------------------------------------------------------------------
+
+# Qué se pregunta y con qué opción se escribe en la línea si la terminal no deja contestar (`None`: nunca).
+Preguntar = Callable[[str, str | None], str]
 
 
 @asynccontextmanager
@@ -291,8 +312,8 @@ async def _base(*, escribe: bool) -> AsyncIterator[AsyncSession]:
         await motor.dispose()
 
 
-async def _buscar(a: argparse.Namespace, preguntar: Callable[[str], str]) -> list[str]:
-    apodo = a.apodo or preguntar("Apodo que usó en la mesa")
+async def _buscar(a: argparse.Namespace, preguntar: Preguntar) -> list[str]:
+    apodo = a.apodo or preguntar("Apodo que usó en la mesa", "--apodo")
     async with _base(escribe=False) as sesion:
         hallado = await derechos.buscar_comensal(
             sesion, slug=a.restaurante, dia=a.dia, mesa=a.mesa, apodo=apodo, hora=a.hora
@@ -339,8 +360,8 @@ def _en_otras_mesas(hallado: derechos.Busqueda, mesa: int) -> list[str]:
     return [f"Ese día hubo {total} con ese apodo: {juntas}. Si cambió de mesa, busca también ahí."]
 
 
-async def _buscar_personal(a: argparse.Namespace, preguntar: Callable[[str], str]) -> list[str]:
-    nombre = a.nombre or preguntar("Nombre con el que está dada de alta")
+async def _buscar_personal(a: argparse.Namespace, preguntar: Preguntar) -> list[str]:
+    nombre = a.nombre or preguntar("Nombre con el que está dada de alta", "--nombre")
     async with _base(escribe=False) as sesion:
         fichas = await derechos.buscar_personal(sesion, slug=a.restaurante, nombre=nombre)
     if not fichas:
@@ -351,7 +372,7 @@ async def _buscar_personal(a: argparse.Namespace, preguntar: Callable[[str], str
     return _encontradas(fichas)
 
 
-async def _buscar_dueno(a: argparse.Namespace, preguntar: Callable[[str], str]) -> list[str]:
+async def _buscar_dueno(a: argparse.Namespace, preguntar: Preguntar) -> list[str]:
     async with _base(escribe=False) as sesion:
         fichas = await derechos.buscar_dueno(sesion, slug=a.restaurante, uid=a.uid)
     if not fichas:
@@ -367,7 +388,7 @@ async def _buscar_dueno(a: argparse.Namespace, preguntar: Callable[[str], str]) 
     ]
 
 
-async def _quitar(a: argparse.Namespace, preguntar: Callable[[str], str]) -> list[str]:
+async def _quitar(a: argparse.Namespace, preguntar: Preguntar) -> list[str]:
     if len(a.numero) != 1:
         raise MalEscrita("Se quita a una persona a la vez: deja un solo número.")
     numero = Numero.leer(a.numero[0])
@@ -418,12 +439,55 @@ def _antes_de_quitar(ficha: Ficha, numero: Numero, *, de_todos_modos: bool) -> l
                 "Antes borra su usuario en Firebase y espera una hora: hasta entonces su sesión sigue "
                 "viva y volvería a crear su cuenta."
             )
+        elif isinstance(ficha, FichaPersonal):
+            lineas += [linea for aviso in ficha.avisos for linea in _partido(aviso)]
         insistir = " --de-todos-modos" if ficha.impedimentos else ""
         lineas += _para_copiar("Para quitarlo", f"{orden}{insistir} --confirmo {PALABRA}")
     return [*lineas, "", "No se cambió nada."]
 
 
-async def _repetir(a: argparse.Namespace, preguntar: Callable[[str], str]) -> list[str]:
+async def _corregir(a: argparse.Namespace, preguntar: Preguntar) -> list[str]:
+    if len(a.numero) != 1:
+        raise MalEscrita(
+            "Se corrige a una persona a la vez: deja un solo número. El apodo no va en la línea: el "
+            "comando lo pregunta."
+        )
+    numero = Numero.leer(a.numero[0])
+    derechos.exigir_que_se_corrija(numero)
+    apodo = preguntar("Apodo nuevo", None)
+    if "\ufffd" in apodo:  # lo que pone Python donde no entendió una letra
+        raise MalEscrita("Una letra no llegó bien: no se sabe qué apodo es. Avisa a la maestra.")
+    async with _base(escribe=a.confirmo is not None) as sesion:
+        ficha = await derechos.ver(sesion, numero)
+        assert isinstance(ficha, FichaComensal)
+        if a.confirmo is None:
+            cambio = f"«{ficha.apodo}» a «{derechos.apodo_corregido(ficha, apodo)}»"
+            return [
+                "Esto es lo que Carta guarda de esta persona:",
+                "",
+                *_ficha(ficha),
+                "",
+                *_partido(f"Su apodo pasa de {cambio}. Lo demás se queda igual."),
+                *_para_copiar(
+                    "Para corregirlo", f"corregir {numero} --confirmo {PALABRA_AL_CORREGIR}"
+                ),
+                "",
+                "Te vuelve a preguntar el apodo.",
+                "",
+                "No se cambió nada.",
+            ]
+        antes, ahora = await derechos.corregir(sesion, numero, apodo)
+    hoy = dia_del_restaurante(datetime.now(UTC), ficha.zona_horaria)
+    return [
+        *_partido(f"Listo. Su apodo pasó de «{antes}» a «{ahora}»."),
+        "",
+        "Apunta esto en tu hoja de solicitudes, sin el apodo:",
+        "",
+        f"corregido {numero}, {_dia(hoy)}",
+    ]
+
+
+async def _repetir(a: argparse.Namespace, preguntar: Preguntar) -> list[str]:
     if len(a.constancia) != 1:
         raise MalEscrita("Se repite una constancia a la vez: deja una sola.")
     constancia = Constancia.leer(a.constancia[0])
@@ -470,15 +534,22 @@ def _en_espanol(mensaje: str) -> str:
     if "not allowed with argument" in mensaje:
         return "Se busca de una forma a la vez: deja una sola opción."
     if sobran := re.search(r"unrecognized arguments: (.+)$", mensaje):
-        return f"Sobra «{sobran[1]}». Un apodo o un nombre con espacios va entre comillas."
+        return (
+            f"Sobra «{sobran[1]}». Un apodo o un nombre con espacios va entre comillas; al corregir no va "
+            "en la línea: el comando lo pregunta."
+        )
     cual, _, detalle = mensaje.removeprefix("argument ").partition(": ")
     if "expected" in detalle:
         return f"A {cual} le falta su valor."
     if "invalid choice" in detalle:
         if cual == "--confirmo":
-            return f"Para confirmar se escribe {PALABRA}, en mayúsculas."
+            palabra = (
+                PALABRA_AL_CORREGIR if PALABRA_AL_CORREGIR in detalle.split("(")[-1] else PALABRA
+            )
+            return f"Para confirmar se escribe {palabra}, en mayúsculas."
         return (
-            "Después de «derechos.py» va buscar, buscar-personal, buscar-dueno, quitar o repetir."
+            "Después de «derechos.py» va buscar, buscar-personal, buscar-dueno, quitar, corregir o "
+            "repetir."
         )
     return f"{cual}: {detalle}" if detalle else "La línea no se entiende."
 
@@ -553,26 +624,40 @@ def lector() -> Lector:
         "--de-todos-modos", action="store_true", help="aunque la mesa siga abierta o sin pagar"
     )
 
+    corregir = orden(
+        "corregir", _corregir, "Cambia el apodo de quien comió. Sin --confirmo, sólo enseña."
+    )
+    corregir.add_argument("numero", nargs="+", metavar="NUMERO", help="el que dio la búsqueda")
+    corregir.add_argument("--confirmo", choices=[PALABRA_AL_CORREGIR], metavar=PALABRA_AL_CORREGIR)
+
     repetir = orden("repetir", _repetir, "Vuelve a quitar tras restaurar una copia de la base.")
     repetir.add_argument("constancia", nargs="+", metavar="CONSTANCIA")
     return p
 
 
-def _preguntar(que: str) -> str:
+def _preguntar(que: str, opcion: str | None) -> str:
     """Por la salida de errores: la otra sólo lleva lo que se enseña."""
     print(f"{que}: ", end="", file=sys.stderr, flush=True)
     respuesta = sys.stdin.buffer.readline().decode("utf-8", "replace").strip()
     if not respuesta:
-        opcion = "--apodo" if que.startswith("Apodo") else "--nombre"
-        raise MalEscrita(f'No llegó nada. Escríbelo en la línea, con {opcion} "…".')
+        raise MalEscrita(
+            f'No llegó nada. Escríbelo en la línea, con {opcion} "…".'
+            if opcion
+            else "No llegó nada. El apodo no se pone en la línea: si lo escribiste, avisa a la maestra."
+        )
     return respuesta
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    quita = False
+    quiza = None
     try:
         a = lector().parse_args(argv)
-        quita = a.orden == "repetir" or getattr(a, "confirmo", None) is not None
+        if a.orden == "corregir" and a.confirmo:
+            quiza = "Quizá sí se corrigió: corre otra vez la misma línea."
+        elif a.orden == "repetir" or getattr(a, "confirmo", None):
+            quiza = (
+                "Quizá sí se quitó: corre otra vez la misma línea. Repetirla no quita nada de más."
+            )
         lineas = asyncio.run(a.hacer(a, _preguntar))
     except MalEscrita as error:
         print(f"{error}\nNo se cambió nada.", file=sys.stderr)
@@ -584,9 +669,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         # Sólo el tipo. El mensaje de la base trae la fila, y el de una conexión, adónde iba.
         print(f"No se pudo terminar ({type(error).__name__}).", file=sys.stderr)
         print(
-            "Quizá sí se quitó: corre otra vez la misma línea. Repetirla no quita nada de más."
-            if quita
-            else "No se cambió nada. Espera unos minutos y corre otra vez la misma línea.",
+            quiza or "No se cambió nada. Espera unos minutos y corre otra vez la misma línea.",
             file=sys.stderr,
         )
         return 1

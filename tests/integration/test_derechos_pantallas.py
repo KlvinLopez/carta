@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Restaurante, Usuario
 from app.services import derechos
-from app.services.derechos import Clase, Constancia, Numero
+from app.services.derechos import Clase, Constancia, Numero, Rechazo
 from tests.auth_pruebas import cabecera_de
 from tests.conftest import Fabrica
 from tests.invitado_pruebas import con_token
@@ -73,6 +73,40 @@ async def test_quien_sigue_en_la_mesa_recarga_y_todas_la_leen_sin_apodo(
         f"{P}/miembro", json={"alias": "Anita"}, headers=con_token(ana)
     )
     assert (otra.status_code, otra.json()["alias"]) == (200, "Anita")
+
+
+@pytest.mark.ac("AC-48.3")
+async def test_tras_atender_la_cocina_conserva_la_nota_aunque_se_insista_y_servida_ya_no(
+    ceiba: Ceiba,  # noqa: F811
+) -> None:
+    """«Atender» es que la cocina empezó: el platillo sigue ahí y la pantalla enseña su nota."""
+    ana = await ceiba.comensal()
+    agregado = await ceiba.cliente.post(
+        f"{P}/orden/items",
+        json={"platillo_id": str(ceiba.platillo_id), "cantidad": 1, "notas": "sin nuez, por favor"},
+        headers=con_token(ana),
+    )
+    assert agregado.status_code == 201, agregado.text
+    assert (await ceiba.confirma(ana)).status_code == 200
+    numero = Numero(Clase.comensal, UUID(ceiba.miembro(ana)))
+
+    async def en_la_cocina() -> str:
+        lista = await ceiba.cliente.get(f"{OP}/comandas", headers=ceiba.marisol)
+        assert lista.status_code == 200, lista.text
+        return lista.text
+
+    (comanda,) = (await ceiba.cliente.get(f"{OP}/comandas", headers=ceiba.marisol)).json()[
+        "comandas"
+    ]
+    assert (await ceiba.accion(f"/comandas/{comanda['id']}/atender")).status_code == 200
+    with pytest.raises(Rechazo, match="la cocina todavía necesita una nota suya"):
+        await derechos.quitar(ceiba.sesion, numero, hoy=HOY, de_todos_modos=True)
+    await ceiba.sesion.rollback()
+    assert "sin nuez, por favor" in await en_la_cocina()
+
+    assert (await ceiba.accion(f"/comandas/{comanda['id']}/servir")).status_code == 200
+    hecho = await derechos.quitar(ceiba.sesion, numero, hoy=HOY, de_todos_modos=True)
+    assert dict(hecho.cuentas)["notas para la cocina"] == 1
 
 
 # ---------------------------------------------------------------------------

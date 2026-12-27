@@ -449,7 +449,7 @@ Una copia de antes trae de vuelta los datos de quien ya había pedido que se qui
 3. **Repítelas una por una**, con el comando de [05 §11](../docs/plan/05_Operacion.md), «Volver a quitar después de restaurar una copia». Cada una contesta `Listo. Se quitó:` o `Ya no quedaba nada que quitar de esta persona.` ¿Se cerró la terminal? Repite la misma.
 4. **¿Dice que es la única dueña o el único dueño de un restaurante que sigue abierto?** Lo dio de baja después de la copia, y la copia lo trajo abierto. Suspéndelo primero («Suspender un restaurante», aquí arriba) y repite la constancia.
 
-5. **¿Corregiste a mano el apodo de alguien desde el día anterior al de la copia?** Está en tu hoja, sin constancia: corrígelo otra vez, como en 05 §11.
+5. **¿Corregiste el apodo de alguien desde el día anterior al de la copia?** En tu hoja el renglón empieza con `corregido` y no dice el apodo: búscalo en su solicitud y corrígelo otra vez, como en 05 §11.
 
 Las notas para la cocina de hace más de 30 días se vacían solas en cuanto la aplicación arranca: de ésas no hay que hacer nada.
 

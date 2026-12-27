@@ -3,6 +3,7 @@ que nada de lo que enseña sale por otro lado. Con la base, `tests/integration/t
 
 from __future__ import annotations
 
+import io
 import logging
 import os
 import re
@@ -60,6 +61,7 @@ FICHA = FichaComensal(
     eventos=0,
     impedimentos=(),
     la_cocina_la_necesita=False,
+    se_le_sigue_guardando=False,
 )
 BUSCAR = ("buscar", "--restaurante", "la-ceiba", "--dia", "2027-01-03", "--mesa", "7")
 
@@ -70,7 +72,7 @@ BUSCAR = ("buscar", "--restaurante", "la-ceiba", "--dia", "2027-01-03", "--mesa"
         ((), "Falta ORDEN."),
         (
             ("borrar",),
-            "Después de «derechos.py» va buscar, buscar-personal, buscar-dueno, quitar o",
+            "Después de «derechos.py» va buscar, buscar-personal, buscar-dueno, quitar, corregir o",
         ),
         (("buscar", "--restaurante", "la-ceiba"), "Falta --dia y --mesa."),
         ((*BUSCAR[:4], "3/1/2027", *BUSCAR[5:]), "--dia: el día se escribe año-mes-día"),
@@ -94,6 +96,14 @@ BUSCAR = ("buscar", "--restaurante", "la-ceiba", "--dia", "2027-01-03", "--mesa"
         (("quitar", str(ANA), "--confirmo", "quitar"), "Para confirmar se escribe QUITAR, en"),
         (("quitar", str(ANA), "--confirmo"), "A --confirmo le falta su valor."),
         (("quitar", str(ANA), "--confirm", "QUITAR"), "Sobra «--confirm QUITAR»."),
+        (("corregir",), "Falta NUMERO."),
+        (
+            ("corregir", str(ANA), "Anita"),
+            "Se corrige a una persona a la vez: deja un solo número. El apodo no va en la línea",
+        ),
+        (("corregir", str(ANA), "--apodo", "Anita"), "Sobra «--apodo Anita»."),
+        (("corregir", str(ANA), "--confirmo", "QUITAR"), "Para confirmar se escribe CORREGIR, en"),
+        (("quitar", str(ANA), "--confirmo", "CORREGIR"), "Para confirmar se escribe QUITAR, en"),
         (("repetir", "a", "b"), "Se repite una constancia a la vez: deja una sola."),
     ],
 )
@@ -183,6 +193,50 @@ def test_un_fallo_cualquiera_dice_su_tipo_y_nunca_lo_que_traia(
 CONSTANCIA = Constancia(ANA, date(2027, 1, 3))
 
 
+@pytest.mark.ac("AC-48.14")
+@pytest.mark.parametrize(
+    ("llega", "dice"),
+    [
+        (
+            b"",
+            "No llegó nada. El apodo no se pone en la línea: si lo escribiste, avisa a la maestra.",
+        ),
+        (b"Jos\xe9\n", "Una letra no llegó bien: no se sabe qué apodo es. Avisa a la maestra."),
+    ],
+)
+def test_un_apodo_que_no_llega_entero_no_corrige_nada(
+    llega: bytes,
+    dice: str,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(guion, "_base", _nadie_la_abre)
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(llega), "utf-8"))
+    assert guion.main(("corregir", str(ANA), "--confirmo", "CORREGIR")) == 2
+    salida = capsys.readouterr()
+    assert (salida.out, salida.err) == ("", f"Apodo nuevo: {dice}\nNo se cambió nada.\n")
+
+
+@pytest.mark.ac("AC-48.14")
+def test_si_corregir_falla_a_la_mitad_dice_que_quiza_si(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def ver(*_: object) -> FichaComensal:
+        return FICHA
+
+    async def rota(*_: object) -> None:
+        raise OSError
+
+    monkeypatch.setattr(guion, "_base", _la_que_se_pide([]))
+    monkeypatch.setattr(guion, "_preguntar", lambda *_: "Anita")
+    monkeypatch.setattr(derechos, "ver", ver)
+    monkeypatch.setattr(derechos, "corregir", rota)
+    assert guion.main(("corregir", str(ANA), "--confirmo", "CORREGIR")) == 1
+    dicho = capsys.readouterr().err
+    assert "Quizá sí se corrigió: corre otra vez la misma línea." in dicho
+    assert "Anita" not in dicho and "Anastasia" not in dicho
+
+
 @pytest.mark.ac("AC-48.4")
 def test_si_repetir_falla_a_la_mitad_dice_que_quiza_si(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
@@ -218,6 +272,8 @@ def _la_que_se_pide(pedidas: list[bool]) -> Any:
         (("quitar", str(ANA), "--de-todos-modos"), False),
         (("quitar", str(ANA), "--confirmo", "QUITAR"), True),
         (("repetir", str(CONSTANCIA)), True),
+        (("corregir", str(ANA)), False),
+        (("corregir", str(ANA), "--confirmo", "CORREGIR"), True),
     ],
 )
 def test_solo_lo_que_quita_abre_una_conexion_que_escribe(
@@ -239,8 +295,13 @@ def test_solo_lo_que_quita_abre_una_conexion_que_escribe(
     async def hecho(*_: object, **__: object) -> Quitado:
         return Quitado(CONSTANCIA, (("apodo", 1),))
 
+    async def corregido(*_: object, **__: object) -> tuple[str, str]:
+        return "Ana", "Anita"
+
     monkeypatch.setattr(guion, "_base", _la_que_se_pide(pedidas))
+    monkeypatch.setattr(guion, "_preguntar", lambda *_: "Anita")
     for que, doble in (
+        ("corregir", corregido),
         ("ver", ver),
         ("buscar_comensal", nadie),
         ("buscar_personal", ninguna),
@@ -254,6 +315,7 @@ def test_solo_lo_que_quita_abre_una_conexion_que_escribe(
 
 
 ORDEN = f"quitar {ANA} --confirmo QUITAR"
+SIN_NUMERO = "quitar comensal-[número] --confirmo QUITAR"
 RELLENOS = {
     "espacios": " " * 60,
     "Braille en blanco": "\u2800" * 60,
@@ -274,7 +336,8 @@ RELLENOS = {
 )
 def test_lo_que_escribio_otro_no_parece_una_orden(donde: str, relleno: str) -> None:
     """Quien corre el comando copia renglones que empiezan con `quitar`. Una nota bien rellenada haría
-    que la terminal, al partirla, pusiera uno así al principio de un renglón."""
+    que la terminal, al partirla, pusiera uno así al principio de un renglón. Y ninguno de los nuestros
+    lo deja entero: el número de otra persona no se enseña."""
     malo = f"ok{RELLENOS[relleno]}{ORDEN}"
     ficha = replace(
         FICHA,
@@ -297,13 +360,25 @@ def test_lo_que_escribio_otro_no_parece_una_orden(donde: str, relleno: str) -> N
         nombre, aparato = (malo, "Caja") if donde == "personal" else ("Marisol", malo)
         lineas = guion._ficha(
             FichaPersonal(
-                ANA, nombre, "La Ceiba", "mesero", "UTC", False, HOY, HOY, {}, (aparato,), ()
+                ANA,
+                nombre,
+                "La Ceiba",
+                "mesero",
+                "UTC",
+                False,
+                True,
+                HOY,
+                HOY,
+                {},
+                (aparato,),
+                (),
+                (),
             )
         )
     elif donde in ("dueño", "suyo"):
         nombre, suyo = (malo, "La Ceiba") if donde == "dueño" else ("Ramona", malo)
         restaurante = SuRestaurante(
-            ANA.id, suyo, "UTC", "propietario", False, True, False, True, (), 0
+            ANA.id, suyo, "UTC", "propietario", False, True, False, True, (), (), 0
         )
         lineas = guion._ficha(
             FichaDueno(ANA, nombre, "uid", "UTC", HOY, HOY, (restaurante,), 0, {}, ())
@@ -316,9 +391,38 @@ def test_lo_que_escribio_otro_no_parece_una_orden(donde: str, relleno: str) -> N
     assert not [c for x in en_pantalla for c in x if not c.isprintable()]
     # Nada que no se ve la separa de lo que va antes: la terminal la enseñaría sola en su renglón.
     assert not re.search("[\u2800\u115f\u1160\u3164\uffa0\U0001d159]", "".join(en_pantalla))
-    # Partido, pero entero: es lo que se le manda a quien pidió ver sus datos.
+    # Partido, pero entero: es lo que se le manda a quien pidió ver sus datos. Menos el número.
     junto = re.sub(r"\s", "", "".join(en_pantalla))
-    assert re.sub(r"\s", "", ORDEN) in junto
+    assert re.sub(r"\s", "", SIN_NUMERO) in junto
+    nuestros = [x for x in en_pantalla if str(ANA) in x]
+    assert nuestros == ([] if donde == "restaurante" else [f"  Número:        {ANA}"])
+
+
+@pytest.mark.ac("AC-48.1")
+@pytest.mark.parametrize(
+    "numero",
+    [
+        str(ANA.id),
+        str(ANA.id).upper(),
+        "\u200b".join(str(ANA.id)),
+        "\x1b".join(str(ANA.id)),
+        f"0{ANA.id}0",
+        f"{str(ANA.id)[:20]}{ANA.id}{str(ANA.id)[20:]}",
+    ],
+    ids=[
+        "tal cual",
+        "mayúsculas",
+        "con blancos sin ancho",
+        "con escapes",
+        "con más",
+        "uno en otro",
+    ],
+)
+def test_ningun_texto_ajeno_enseña_un_numero(numero: str) -> None:
+    """También con lo que se quita al limpiar en medio: se mira lo que queda."""
+    dicho = "\n".join(guion._partido(f"ok quitar comensal-{numero} --confirmo QUITAR"))
+    assert "[número]" in dicho
+    assert not re.search(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", dicho, re.IGNORECASE)
 
 
 def _columnas(renglon: str) -> int:
@@ -371,27 +475,32 @@ GUIA = (
 def test_toda_linea_que_la_guia_manda_copiar_se_entiende() -> None:
     en_bloques = "\n".join(re.findall(r"```\w+\n(.*?)```", GUIA, re.S))
     ordenes = re.findall(
-        r"^\s*(?:railway ssh .*?derechos\.py )?((?:buscar|quitar|repetir)\S* .+)$", en_bloques, re.M
+        r"^\s*(?:railway ssh .*?derechos\.py )?((?:buscar|quitar|corregir|repetir)\S* .+)$",
+        en_bloques,
+        re.M,
     )
-    assert len(ordenes) == 5
+    assert len(ordenes) == 6
     leidas = [guion.lector().parse_args(shlex.split(o)) for o in ordenes]
     assert [a.orden for a in leidas] == [
         "buscar",
         "buscar",
+        "corregir",
         "buscar-personal",
         "buscar-dueno",
         "repetir",
     ]
     # La del ejemplo va cortada: una entera parecería de alguien (`test_despliegue.py` no deja un UUID).
+    assert leidas[2].numero == ["comensal-…"]
     ejemplo = leidas[-1].constancia[0]
     assert ejemplo.endswith("…")
     assert str(Constancia(ANA, date(2027, 1, 5))).startswith(ejemplo.rstrip("…"))
-    assert guion.PALABRA in GUIA
+    assert guion.PALABRA in GUIA and guion.PALABRA_AL_CORREGIR in GUIA
+    assert "UPDATE" not in GUIA, "nada se cambia pegando SQL"
 
 
 def test_lo_que_la_guia_dice_que_contesta_es_lo_que_contesta() -> None:
     tabla = re.findall(r"^\| `(.+?)` \|", GUIA.split("### Si algo sale mal", 1)[1], re.M)
-    assert len(tabla) == 7
+    assert len(tabla) == 8
     # En el código los textos van partidos en renglones: se juntan antes de buscar.
     codigo = "".join(
         (RAIZ / r).read_text("utf-8") for r in ("scripts/derechos.py", "app/services/derechos.py")
@@ -402,6 +511,9 @@ def test_lo_que_la_guia_dice_que_contesta_es_lo_que_contesta() -> None:
         "Apodo que usó en la mesa",
         "quitar {f.numero}",
         "--confirmo {PALABRA}",
+        "Listo. Su apodo pasó de",
+        "corregido {numero}",
+        "Quizá suyos",
     )
     assert {m for m in (*tabla, *pasos) if m not in junto} == set()
     # En la guía va sin el principio de la frase; y la línea del conteo la arma `Numero`.
