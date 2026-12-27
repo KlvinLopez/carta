@@ -314,7 +314,7 @@ La primera vez se prepara la computadora como en §10: el CLI de Railway, la lla
 
 **Si la mesa sigue abierta o su cuenta está sin pagar,** el comando se niega y dice por qué. Lo normal es esperar a que el restaurante libere la mesa. Si de verdad no puede esperar, te da otra línea, con `--de-todos-modos`. Con la mesa ya liberada no espera a nada, aunque haya quedado algo sin cobrar: eso ya no va a cambiar.
 
-**Si dice `la cocina todavía necesita una nota suya`,** no hay forma de insistir: puede ser una alergia, y el platillo no se ha servido. Pide al restaurante que lo sirva (si la ronda no ha salido, que la mande antes), o que libere la mesa, y corre otra vez la misma línea. Si la persona sigue ahí y todavía no confirma ese platillo, ella misma puede borrar la nota en su teléfono.
+**Si dice `la cocina todavía necesita una nota suya`,** no hay forma de insistir (espera la respuesta de Calvin: B55): puede ser una alergia, y el platillo no se ha servido. Pide al restaurante que lo sirva (si la ronda no ha salido, que la mande antes), o que libere la mesa, y corre otra vez la misma línea. **Si dice `esa persona sigue en la mesa y todavía no pide`** ese platillo, el restaurante no puede mandarlo: dile que borre la nota en su teléfono, o espera a que liberen la mesa.
 
 **Si sólo pide que no contemos cómo usó el menú,** mira primero tu hoja: si ya le quitaste todo, el conteo también. La búsqueda ya no la encuentra, así que no contestes que no hay datos suyos: dile que ya se quitó. Si no está en tu hoja, búscala: debajo de cada persona hay otra línea, que empieza con `quitar uso-`. Se usa igual, con los pasos 5 a 7, y da su constancia. Borra el conteo y deja el apodo, las notas y la cuenta. ¿No sale esa línea? No hay ningún conteo de esa persona. **¿La mesa seguía abierta?** Lo que vea del menú se vuelve a contar: corre otra vez la misma línea cuando la liberen.
 
@@ -339,7 +339,23 @@ El responsable es su restaurante: la solicitud se le pasa a su dueño. Cuando é
 buscar-personal --restaurante la-ceiba
 ```
 
-Lo que hizo se queda, firmado por «Alguien que ya no trabaja aquí». Su PIN deja de existir y los aparatos que llevaban su nombre pasan a llamarse «Aparato». Los que **quizá** lo llevan («Barra», si se apellida así, o uno que se le parece) no se tocan: el comando los enseña en `Quizá suyos:` y tú le preguntas al dueño, que los cambia en «Personal». Si el restaurante ya está dado de baja, no hace falta el primer paso: su dueño no puede entrar a hacerlo. Si después se vuelve a abrir, habrá que darla de alta otra vez.
+Lo que hizo se queda, firmado por «Alguien que ya no trabaja aquí». Su PIN deja de existir. Si el restaurante ya está dado de baja, no hace falta el primer paso: su dueño no puede entrar a hacerlo. Si después se vuelve a abrir, habrá que darla de alta otra vez.
+
+**Mira sus aparatos antes de quitar.** El dueño les pone nombre como quiere («iPhoneMarisol», «Cel de Carlitos»), y el comando no siempre los reconoce. Los enseña todos, cada uno con su código, en tres grupos:
+
+- `Se renombran`: llevan su nombre y pasan a llamarse «Aparato».
+- `Quizá suyos`: se le parecen, llevan también el nombre de alguien que sigue, o Carta no tiene un nombre con que comparar. No se tocan.
+- `Los demás`: tampoco se tocan. **Léelos igual**, por si alguno es suyo.
+
+¿Dudas de quién es uno? Pregúntale al dueño. ¿Alguno de los dos últimos grupos es suyo? Añade a la línea `--aparato` y su código, una vez por cada uno. Vale también con el restaurante dado de baja:
+
+```text
+quitar personal-… --aparato aparato-3f1c0a52
+```
+
+El comando lo pasa a `Se renombran` y te da la línea para confirmar. **La constancia sale con esos códigos al final: cópiala entera.** Si añades otro después, guarda también la nueva.
+
+**¿Sólo pidió ver sus datos?** De los aparatos, cópiale nada más los suyos: los otros llevan nombres de otras personas.
 
 ### Si es dueño o gerente
 
@@ -355,7 +371,7 @@ Lo que hizo se queda, firmado por «Alguien que ya no trabaja aquí». Su PIN de
 4. **Borra su usuario en Firebase** (Authentication, los tres puntos de su renglón) **y espera una hora.** Hasta entonces la sesión que tenga abierta sigue viva y volvería a crear su cuenta.
 5. Sigue los pasos 5 a 7 de arriba.
 
-Los aparatos con su nombre, en cualquiera de sus restaurantes, pasan a llamarse «Aparato». Se quitan también el correo, el teléfono y la dirección del restaurante si ya está dado de baja y no tiene otro dueño; si se quedan, el comando dice por qué. Si era su único dueño, ese restaurante se queda sin nadie que lo administre: el comando lo avisa, por si un día se vuelve a abrir. La carta y el historial se quedan: [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md).
+**Mira sus aparatos** como con alguien del personal: salen los de todos sus restaurantes, y también se añaden con `--aparato`. Si Google no nos dio su nombre, salen casi todos en `Quizá suyos`. Se quitan también el correo, el teléfono y la dirección del restaurante si ya está dado de baja y no tiene otro dueño; si se quedan, el comando dice por qué. Si era su único dueño, ese restaurante se queda sin nadie que lo administre: el comando lo avisa, por si un día se vuelve a abrir. La carta y el historial se quedan: [ADR-024](../mvp/adr/ADR-024-baja-de-un-restaurante.md).
 
 **¿Avisa que en «Personal» hay alguien que se llama igual?** Un dueño suele darse de alta también como mesero. Esa ficha no se toca, porque puede ser de otra persona: pregúntale y, si es suya, sigue «Si es del personal de un restaurante».
 
@@ -367,6 +383,8 @@ Una copia de antes trae de vuelta lo que ya se había quitado. Con cada constanc
 repetir constancia-comensal-…
 ```
 
+Si la línea de tu hoja termina con `--aparato` y un código, cópiala con eso: son los que tú dijiste que eran suyos. Si en la copia no está uno de ellos, el comando lo dice y sigue.
+
 Corre directo, sin confirmar otra vez: por eso sólo se repiten las que están en tu hoja, **nunca una que te llegó por correo o por chat**. Repetir una que ya estaba quitada no toca a nadie más. Cuándo toca: [`deploy/README.md`](../../deploy/README.md), «Después de restaurar una copia».
 
 ### Si algo sale mal
@@ -377,6 +395,7 @@ Corre directo, sin confirmar otra vez: por eso sólo se repiten las que están e
 | `No hay ningún restaurante con esa dirección.` | El restaurante se escribe como en su enlace, `la-ceiba`, no como en su letrero |
 | `No llegó nada.` | La terminal no pasó lo que escribiste. Ponlo en la línea: `--apodo "Ana"`. Entonces sí queda en el historial de tu terminal, en tu computadora: en Windows se borra entero con `Remove-Item (Get-PSReadLineOption).HistorySavePath`; en Mac está en `~/.zsh_history`. Al corregir un apodo no hay otra forma: avisa a la maestra |
 | `Ese número no está completo.` | Se cortó al copiar. Va entero, desde `comensal-`, `personal-`, `dueno-` o `uso-` |
+| `no es de un solo aparato de su restaurante` | El código no es de esa ficha. Cópialo del renglón del aparato, con `aparato-` |
 | `Se quita a una persona a la vez` | Quedaron dos números en la línea |
 | `[número]` | Alguien escribió ahí un número como los de Carta. No es el de esta persona, y puede ser una trampa: usa sólo el de `Número:` |
 | `No se pudo terminar` | La base no contestó. Corre otra vez la misma línea: repetirla no quita nada de más |

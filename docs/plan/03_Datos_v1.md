@@ -790,7 +790,7 @@ Cuando una persona pide que se quiten sus datos ([Spec 010](../specs/010-los-dat
 | `personal_restaurante.nombre` | «Alguien que ya no trabaja aquí» |
 | `personal_restaurante.pin_hash` | El hash de algo que nadie conoce |
 | `personal_restaurante.ultimo_acceso_en` | Nada |
-| `aparato_personal.nombre` | «Aparato», si llevaba su nombre |
+| `aparato_personal.nombre` | «Aparato», si llevaba su nombre o se incluyó a mano |
 | `usuario.nombre_display` | Nada |
 | `usuario.firebase_uid` | «retirado:» y su id |
 | `usuario.ultimo_login` | La fecha de alta |
@@ -814,7 +814,7 @@ Cuando una persona pide que se quiten sus datos ([Spec 010](../specs/010-los-dat
 
 - **Si pide sólo que no contemos el uso** (AC-48.13), se borran `visita_analitica`, `lote_analitica`, `evento_analitica` y `minutos_menu`, y lo demás se queda.
 - **Lo que todavía hace falta no se quita:** la nota de un platillo que no se ha servido, en una mesa abierta (AC-48.3; la respuesta de Calvin está pendiente en B55).
-- **Un aparato que quizá lleva su nombre no se toca, y se dice:** «Barra» si se apellida así, «Li», o uno que se le parece. Lo decide el dueño. Si ya no lo ve en «Personal» (de baja, vencido o con el restaurante cerrado), sí se renombra: nadie más podría.
+- **De quién es un aparato lo decide quien lee.** La ficha enseña todos los del restaurante, con un código cada uno (las ocho primeras cifras de su id); sólo calla los que ya no valen y se llaman «Aparato». Se renombra solo el que lleva una palabra de su nombre que no es de un lugar ni de nadie que siga ahí. Uno que se le parece va en «Quizá suyos» y no se toca, salvo que el dueño ya no lo vea en «Personal» (de baja, vencido o con el restaurante cerrado). El que lleva también el nombre de alguien que sigue no se renombra solo nunca. Cualquiera se incluye a mano (`--aparato`), y su código se guarda junto a la constancia.
 - **Corregir no es quitar** (AC-48.14): cambia `miembro_sesion.alias` de una persona cuya mesa ya se liberó, nunca de quien ya no tiene.
 - **Quién lo hizo se queda** (`atendida_por_personal_id`, `autor_usuario_id` y las demás): apunta a una fila que ya no tiene nombre.
 - **Lo que no alcanza:** lo que otra persona haya escrito de ella en su propia nota (se vacía sola a los 30 días) y los respaldos, donde sigue hasta 30 días. Por eso se vuelve a quitar después de restaurar uno (`deploy/README.md`, «Después de restaurar una copia»).

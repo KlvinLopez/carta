@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import unicodedata
@@ -23,6 +24,8 @@ import pytest
 
 from app.services import derechos
 from app.services.derechos import (
+    Aparato,
+    Aparatos,
     Clase,
     Constancia,
     FichaComensal,
@@ -60,9 +63,10 @@ FICHA = FichaComensal(
     navegadores=(),
     eventos=0,
     impedimentos=(),
-    la_cocina_la_necesita=False,
+    por_que_se_queda_la_nota=None,
     se_le_sigue_guardando=False,
 )
+MARISOL = Numero(Clase.personal, ANA.id)
 BUSCAR = ("buscar", "--restaurante", "la-ceiba", "--dia", "2027-01-03", "--mesa", "7")
 
 
@@ -105,6 +109,32 @@ BUSCAR = ("buscar", "--restaurante", "la-ceiba", "--dia", "2027-01-03", "--mesa"
         (("corregir", str(ANA), "--confirmo", "QUITAR"), "Para confirmar se escribe CORREGIR, en"),
         (("quitar", str(ANA), "--confirmo", "CORREGIR"), "Para confirmar se escribe QUITAR, en"),
         (("repetir", "a", "b"), "Se repite una constancia a la vez: deja una sola."),
+        (("quitar", str(MARISOL), "--aparato"), "A --aparato le falta su valor."),
+        *(
+            (
+                ("quitar", str(MARISOL), "--aparato", malo),
+                "--aparato: se copia entero de la ficha, como aparato-3f1c0a52",
+            )
+            for malo in (
+                "Caja",
+                "aparato-3f1c0a5",
+                "3f1c0a52",
+                "aparato-3f1c0a52-",
+                "aparato-٣f1c0a52",
+            )
+        ),
+        *(
+            (
+                ("quitar", f"{clase}-{ANA.id}", "--aparato", "aparato-3f1c0a52"),
+                "Quien comió no tiene aparatos: deja la línea sin --aparato.",
+            )
+            for clase in ("comensal", "uso")
+        ),
+        (
+            ("repetir", str(Constancia(ANA, date(2027, 1, 3))), "--aparato", "aparato-3f1c0a52"),
+            "Quien comió no tiene aparatos: deja la línea sin --aparato.",
+        ),
+        (("corregir", str(ANA), "--aparato", "aparato-3f1c0a52"), "Sobra «--aparato"),
     ],
 )
 def test_una_linea_mal_escrita_dice_que_cambiar_y_no_hace_nada(
@@ -154,11 +184,11 @@ def test_la_constancia_va_y_vuelve_y_no_dice_quien_es() -> None:
             Constancia.leer(mala)
 
 
-@pytest.mark.parametrize("quita", [False, True])
+@pytest.mark.parametrize("cuando", ["al enseñar", "antes de quitar", "al quitar"])
 @pytest.mark.parametrize("fallo", [ValueError, KeyboardInterrupt])
 def test_un_fallo_cualquiera_dice_su_tipo_y_nunca_lo_que_traia(
     fallo: type[BaseException],
-    quita: bool,
+    cuando: str,
     capsys: pytest.CaptureFixture[str],
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
@@ -174,10 +204,12 @@ def test_un_fallo_cualquiera_dice_su_tipo_y_nunca_lo_que_traia(
         raise fallo(f"{FICHA.apodo}: {FICHA.pidio[0].nota}")
 
     monkeypatch.setattr(guion, "_base", base)
+    quita = cuando == "al quitar"
     monkeypatch.setattr(derechos, "ver", ver if quita else rota)
     monkeypatch.setattr(derechos, "quitar", rota)
     caplog.set_level(logging.DEBUG)
-    linea = ("quitar", str(ANA), *(("--confirmo", "QUITAR") if quita else ()))
+    confirmo = () if cuando == "al enseñar" else ("--confirmo", "QUITAR")
+    linea = ("quitar", str(ANA), *confirmo)
     assert guion.main(linea) == 1
     salida = capsys.readouterr()
     assert salida.out == ""
@@ -237,13 +269,74 @@ def test_si_corregir_falla_a_la_mitad_dice_que_quiza_si(
     assert "Anita" not in dicho and "Anastasia" not in dicho
 
 
+SIN_BASE = {
+    "ENTORNO": "pruebas",
+    "DATABASE_URL": "postgresql+asyncpg://nadie:" + "nada@127.0.0.1:1/nada",
+}
+
+
+@pytest.mark.parametrize(
+    "linea",
+    [
+        ("corregir", str(ANA), "--confirmo", "CORREGIR"),
+        ("quitar", str(ANA), "--confirmo", "QUITAR"),
+        ("repetir", str(CONSTANCIA)),
+    ],
+    ids=lambda linea: linea[0],
+)
+def test_si_no_hubo_conexion_no_dice_que_quiza_si(linea: tuple[str, ...]) -> None:
+    r = subprocess.run(
+        [sys.executable, str(RAIZ / "scripts" / "derechos.py"), *linea],
+        env=dict(os.environ) | SIN_BASE,
+        input="Anita\n",
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert (r.returncode, r.stdout) == (1, "")
+    assert r.stderr.splitlines()[-1] == (
+        "No se cambió nada. Espera unos minutos y corre otra vez la misma línea."
+    )
+    assert "Quizá" not in r.stderr
+
+
+@pytest.mark.ac("AC-48.14")
+def test_con_ctrl_c_en_la_pregunta_termina_y_no_cambio_nada() -> None:
+    """`asyncio` se queda con el primer Ctrl-C y la pregunta seguía esperando."""
+    with subprocess.Popen(
+        [
+            sys.executable,
+            str(RAIZ / "scripts" / "derechos.py"),
+            *("corregir", str(ANA), "--confirmo", "CORREGIR"),
+        ],
+        env=dict(os.environ) | SIN_BASE,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    ) as p:
+        assert p.stderr is not None and p.stdout is not None
+        pregunta = "Apodo nuevo: "
+        assert p.stderr.read(len(pregunta)).decode() == pregunta
+        p.send_signal(signal.SIGINT)
+        try:
+            assert p.wait(15) == 1
+        finally:
+            p.kill()
+        assert p.stdout.read() == b""
+        assert p.stderr.read().decode().splitlines() == [
+            "No se pudo terminar (KeyboardInterrupt).",
+            "No se cambió nada. Espera unos minutos y corre otra vez la misma línea.",
+        ]
+
+
 @pytest.mark.ac("AC-48.4")
 def test_si_repetir_falla_a_la_mitad_dice_que_quiza_si(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """No lleva `--confirmo`, y aun así escribe: «no se cambió nada» sería mentira."""
 
-    async def rota(*_: object) -> None:
+    async def rota(*_: object, **__: object) -> None:
         raise OSError
 
     monkeypatch.setattr(guion, "_base", _la_que_se_pide([]))
@@ -370,15 +463,15 @@ def test_lo_que_escribio_otro_no_parece_una_orden(donde: str, relleno: str) -> N
                 HOY,
                 HOY,
                 {},
-                (aparato,),
-                (),
+                # En los tres grupos: el nombre de un aparato también lo escribió alguien.
+                Aparatos(*[(Aparato(ANA.id, aparato, visible, visible),) for visible in (1, 0, 1)]),
                 (),
             )
         )
     elif donde in ("dueño", "suyo"):
         nombre, suyo = (malo, "La Ceiba") if donde == "dueño" else ("Ramona", malo)
         restaurante = SuRestaurante(
-            ANA.id, suyo, "UTC", "propietario", False, True, False, True, (), (), 0
+            ANA.id, suyo, "UTC", "propietario", False, True, False, True, Aparatos(), 0
         )
         lineas = guion._ficha(
             FichaDueno(ANA, nombre, "uid", "UTC", HOY, HOY, (restaurante,), 0, {}, ())
@@ -479,18 +572,20 @@ def test_toda_linea_que_la_guia_manda_copiar_se_entiende() -> None:
         en_bloques,
         re.M,
     )
-    assert len(ordenes) == 6
+    assert len(ordenes) == 7
     leidas = [guion.lector().parse_args(shlex.split(o)) for o in ordenes]
     assert [a.orden for a in leidas] == [
         "buscar",
         "buscar",
         "corregir",
         "buscar-personal",
+        "quitar",
         "buscar-dueno",
         "repetir",
     ]
     # La del ejemplo va cortada: una entera parecería de alguien (`test_despliegue.py` no deja un UUID).
     assert leidas[2].numero == ["comensal-…"]
+    assert leidas[4].aparato == ["aparato-3f1c0a52"]
     ejemplo = leidas[-1].constancia[0]
     assert ejemplo.endswith("…")
     assert str(Constancia(ANA, date(2027, 1, 5))).startswith(ejemplo.rstrip("…"))
@@ -500,7 +595,7 @@ def test_toda_linea_que_la_guia_manda_copiar_se_entiende() -> None:
 
 def test_lo_que_la_guia_dice_que_contesta_es_lo_que_contesta() -> None:
     tabla = re.findall(r"^\| `(.+?)` \|", GUIA.split("### Si algo sale mal", 1)[1], re.M)
-    assert len(tabla) == 8
+    assert len(tabla) == 9
     # En el código los textos van partidos en renglones: se juntan antes de buscar.
     codigo = "".join(
         (RAIZ / r).read_text("utf-8") for r in ("scripts/derechos.py", "app/services/derechos.py")
@@ -513,12 +608,17 @@ def test_lo_que_la_guia_dice_que_contesta_es_lo_que_contesta() -> None:
         "--confirmo {PALABRA}",
         "Listo. Su apodo pasó de",
         "corregido {numero}",
+        "Se renombran",
         "Quizá suyos",
+        "Los demás",
+        "¿Algún otro es suyo?",
     )
     assert {m for m in (*tabla, *pasos) if m not in junto} == set()
     # En la guía va sin el principio de la frase; y la línea del conteo la arma `Numero`.
     assert "`la cocina todavía necesita una nota suya`" in GUIA
     assert derechos.FALTA_LA_COCINA.startswith("la cocina todavía necesita una nota suya.")
+    assert "`esa persona sigue en la mesa y todavía no pide`" in GUIA
+    assert derechos.TODAVIA_LO_ARMA.startswith("esa persona sigue en la mesa y todavía no pide ")
     assert "`quitar uso-`" in GUIA and str(Numero(Clase.uso, ANA.id)).startswith("uso-")
     for texto in (derechos.NOMBRE_NEUTRO, derechos.APARATO_NEUTRO):
         assert f"«{texto}»" in GUIA

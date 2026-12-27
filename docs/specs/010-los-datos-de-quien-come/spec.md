@@ -1,6 +1,6 @@
 # Spec 010 — Los datos de quien come: quitarlos, no guardarlos de más y poder decir que no
 
-**Fecha:** 2026-12-26 · **Estado:** aprobada (Calvin, 26 de diciembre de 2026: B48, «Sí a los cuatro, desde ahora»). Después se añadieron AC-48.13, AC-48.14 y la segunda frase de AC-48.3, que **espera su respuesta** (B55) · **Pedida por:** la investigación legal de T-4.101 · **Historia:** US-48 (nueva) · **Insumo:** [lo que falta antes de publicar los textos](../../legal/LEEME.md), filas 1, 2, 11, 14 y 16 · [qué le exige la ley a Carta](../../research/2026-12-26-marco-legal-de-carta.md)
+**Fecha:** 2026-12-26 · **Estado:** aprobada (Calvin, 26 de diciembre de 2026: B48, «Sí a los cuatro, desde ahora»). Después se añadieron AC-48.13, AC-48.14 y la segunda frase de AC-48.3. Esa frase **espera su respuesta** (B55); los otros dos no son una pregunta, van contados en esa tarjeta · **Pedida por:** la investigación legal de T-4.101 · **Historia:** US-48 (nueva) · **Insumo:** [lo que falta antes de publicar los textos](../../legal/LEEME.md), filas 1, 2, 11, 14 y 16 · [qué le exige la ley a Carta](../../research/2026-12-26-marco-legal-de-carta.md)
 
 ## Problema
 
@@ -82,6 +82,7 @@ Los avisos de privacidad se pueden publicar porque Carta ya hace lo que prometen
 5. **Una nota de un platillo que todavía no se sirve no se quita** (AC-48.3): puede ser una alergia, y el riesgo es para quien la escribió. Cuenta desde que lo arma alguien que sigue en la mesa hasta que se sirve, también después de «Atender». Se quita en cuanto se sirve o se cancela, si la persona se fue sin pedirlo, o al liberar la mesa. Al volver a quitar en una copia restaurada no se espera, porque ya se decidió. **Calvin todavía no la contesta** (B55).
 6. **Una mesa liberada sin cobrar** no pide esperar ni insistir: ya no va a cambiar.
 7. **Corregir un apodo** después de irse lo hace quien opera Carta con una orden (AC-48.14), cuando la mesa ya se liberó. El apodo nuevo sigue las reglas del teléfono y sólo se contesta cuando el comando lo pregunta. No se pega en una sentencia de SQL: con un apóstrofo cambiaba el apodo de todos.
+8. **De quién es un aparato** (AC-48.5) lo decide quien lee: el dueño les pone nombre como quiere. El comando enseña todos los del restaurante, cambia solos los que no dejan duda y los demás se incluyen a mano, con su código, que queda junto a la constancia.
 
 ## Impacto en el plan
 

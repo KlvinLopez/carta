@@ -446,7 +446,7 @@ Una copia de antes trae de vuelta los datos de quien ya había pedido que se qui
 
 1. **Abre tu hoja de solicitudes** ([cómo se contesta una solicitud](../docs/legal/como-contestar-una-solicitud.md)) y mira la hora de la copia que restauraste. Sólo se repiten las constancias de esa hoja, **nunca una que te llegó por correo o por chat**: quitan sin preguntar otra vez.
 2. **Apunta las constancias desde el día anterior al de la copia.** La copia lleva la hora UTC y la constancia el día del restaurante: lo que se quitó el 3 a las 20:30 en México falta en una copia que se llama del día 4. Lo de antes ya viene quitado. Si dudas, ponla: repetir de más no toca a nadie más.
-3. **Repítelas una por una**, con el comando de [05 §11](../docs/plan/05_Operacion.md), «Volver a quitar después de restaurar una copia». Cada una contesta `Listo. Se quitó:` o `Ya no quedaba nada que quitar de esta persona.` ¿Se cerró la terminal? Repite la misma.
+3. **Repítelas una por una**, enteras, también si terminan con `--aparato` y un código, con el comando de [05 §11](../docs/plan/05_Operacion.md), «Volver a quitar después de restaurar una copia». Cada una contesta `Listo. Se quitó:` o `Ya no quedaba nada que quitar de esta persona.` ¿Se cerró la terminal? Repite la misma.
 4. **¿Dice que es la única dueña o el único dueño de un restaurante que sigue abierto?** Lo dio de baja después de la copia, y la copia lo trajo abierto. Suspéndelo primero («Suspender un restaurante», aquí arriba) y repite la constancia.
 
 5. **¿Corregiste el apodo de alguien desde el día anterior al de la copia?** En tu hoja el renglón empieza con `corregido` y no dice el apodo: búscalo en su solicitud y corrígelo otra vez, como en 05 §11.

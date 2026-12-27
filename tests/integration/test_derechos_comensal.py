@@ -845,16 +845,23 @@ async def test_ni_insistiendo_se_quita_una_nota_de_un_platillo_que_no_se_ha_serv
         await s.commit()
     antes = await _foto(noche)
     ver = await comando(tmp_path, url_bd, "quitar", _numero(v), "--de-todos-modos")
-    porque = "la cocina todavía necesita una nota suya"
-    assert f"Todavía no se puede quitar: {porque}" in ver.stdout and "--confirmo" not in ver.stdout
+    # Mientras lo arma, el restaurante no puede mandar esa ronda (409): la nota la borra ella.
+    porque = (
+        "esa persona sigue en la mesa y todavía no pide un platillo con una nota suya. Dile que borre "
+        "la nota en su teléfono, o espera a que el restaurante libere la mesa, y corre otra vez la "
+        "misma línea."
+        if orden == "armando"
+        else "la cocina todavía necesita una nota suya. Pide al restaurante que sirva ese platillo (si "
+        "la ronda no ha salido, que la mande antes), o que libere la mesa, y corre otra vez la misma "
+        "línea."
+    )
+    assert f"Todavía no se puede quitar: {porque}\n" in ver.stdout
+    assert "--confirmo" not in ver.stdout
     r = await comando(
         tmp_path, url_bd, "quitar", _numero(v), "--de-todos-modos", "--confirmo", "QUITAR"
     )
     assert (r.returncode, r.stdout) == (1, "")
-    assert r.stderr == (
-        f"No se quitó nada: {porque}. Pide al restaurante que sirva ese platillo (si la ronda no ha "
-        "salido, que la mande antes), o que libere la mesa, y corre otra vez la misma línea.\n"
-    )
+    assert r.stderr == f"No se quitó nada: {porque}\n"
     assert await _foto(noche) == antes
     async with noche.fabrica() as s:  # la de Beto no lleva nota: no estorba
         assert (await _insistir(s, beto)).habia

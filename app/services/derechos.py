@@ -14,6 +14,10 @@ borrar **sólo su conteo de uso** (`uso-…`, AC-48.13), que es lo que promete e
 del dueño: el nombre, con qué entraban y cómo encontrarlos; cada acción conserva su hora y su autor,
 sin nombre. Qué tabla guarda qué está en 03 §5.2, y una prueba falla con una columna sin clasificar.
 
+**De quién es un aparato** lo decide quien lee: su nombre lo escribe el dueño como quiere, y ninguna
+regla acierta con todos. La ficha los enseña todos, se renombran solos los que no dejan duda y los demás
+se incluyen a mano, con su código.
+
 **Corregir** (AC-48.14): sólo el apodo de quien comió, cuando su mesa ya se liberó. Nunca le pone uno a
 quien ya se le quitó.
 
@@ -108,22 +112,23 @@ MARGEN_DE_LA_HORA = timedelta(hours=2)
 NOMBRE_NEUTRO = "Alguien que ya no trabaja aquí"
 APARATO_NEUTRO = "Aparato"
 LETRAS_DE_UN_NOMBRE = 3  # con menos («Li») puede ser otra cosa
+# Sin acentos, como las deja `_palabras`: partículas, tratamientos y modelos («iPhone 15 Pro Max»).
 PALABRAS_DE_NADIE = frozenset(
-    {"de", "la", "el", "del", "las", "los", "san", "dos", "das", "von", "van", "der"}
-)
+    {
+        "de", "la", "el", "del", "las", "los", "san", "dos", "das", "von", "van", "der",
+        "don", "dona", "sr", "sra", "srta", "senor", "senora", "chef", "jefe", "jefa",
+        "max", "pro", "plus", "mini", "ultra", "lite",
+    }
+)  # fmt: skip
 # Hay quien se apellida así, y así se llama también lo que está en la barra.
 PALABRAS_DE_UN_LUGAR = frozenset(
     {
-        "bar", "barra", "bodega", "caja", "capitan", "celular", "centro", "chef", "cocina", "entrada",
+        "bar", "barra", "bodega", "caja", "capitan", "celular", "centro", "cocina", "entrada",
         "fondo", "jardin", "mesa", "mesero", "norte", "patio", "piso", "puerta", "sala", "salon", "sur",
         "tableta", "telefono", "terraza",
     }
 )  # fmt: skip
 
-OTRO_NOMBRE_AL_APARATO = (
-    f"Los aparatos que llevaban su nombre ahora se llaman «{APARATO_NEUTRO}»: el dueño les pone otro en "
-    "«Personal»."
-)
 OTRA_ALTA = (
     "Su restaurante está dado de baja: si se vuelve a abrir y esta persona sigue ahí, hay que darla de "
     "alta otra vez."
@@ -135,6 +140,11 @@ MESA_ABIERTA = "la mesa sigue abierta"
 FALTA_LA_COCINA = (
     "la cocina todavía necesita una nota suya. Pide al restaurante que sirva ese platillo (si la ronda "
     "no ha salido, que la mande antes), o que libere la mesa, y corre otra vez la misma línea."
+)
+# El restaurante no puede mandar una ronda que nadie ha confirmado (409 `SIN_ORDENES_CONFIRMADAS`).
+TODAVIA_LO_ARMA = (
+    "esa persona sigue en la mesa y todavía no pide un platillo con una nota suya. Dile que borre la "
+    "nota en su teléfono, o espera a que el restaurante libere la mesa, y corre otra vez la misma línea."
 )
 
 
@@ -221,6 +231,12 @@ class Quitado:
     constancia: Constancia
     cuentas: tuple[tuple[str, int], ...]
     avisos: tuple[str, ...] = ()
+    aparatos: tuple[str, ...] = ()  # los códigos que se incluyeron a mano
+
+    @property
+    def para_guardar(self) -> str:
+        """La constancia, y con ella lo que se incluyó a mano: en una copia nadie lo volvería a decir."""
+        return " ".join([str(self.constancia), *(f"--aparato {c}" for c in self.aparatos)])
 
     @property
     def habia(self) -> bool:
@@ -384,7 +400,7 @@ class FichaComensal:
     navegadores: tuple[str, ...]
     eventos: int  # su conteo de antes de T-4.28
     impedimentos: tuple[str, ...]  # los que se saltan insistiendo
-    la_cocina_la_necesita: bool  # éste, no
+    por_que_se_queda_la_nota: str | None  # éste, no
     se_le_sigue_guardando: bool  # sigue en una mesa abierta: su teléfono escribe y cuenta
 
     @property
@@ -568,8 +584,11 @@ async def _ficha_comensal(sesion: AsyncSession, miembro_id: UUID) -> FichaComens
         navegadores=tuple(n for n in navegadores.all() if n),
         eventos=eventos or 0,
         impedimentos=_impedimentos(estado, cuenta, miembro.pago_validado_en),
-        la_cocina_la_necesita=estado in servicio_sesion.ESTADOS_VIVOS
-        and await _falta_en_la_cocina(sesion, miembro.sesion_id, miembro_id),
+        por_que_se_queda_la_nota=await _por_que_se_queda_la_nota(
+            sesion, miembro.sesion_id, miembro_id
+        )
+        if estado in servicio_sesion.ESTADOS_VIVOS
+        else None,
         # Quien dejó su cuenta (`flotante`) todavía lee la mesa y su teléfono cuenta (`analitica`).
         se_le_sigue_guardando=estado in servicio_sesion.ESTADOS_VIVOS
         and miembro.estado != "retirado",
@@ -586,48 +605,49 @@ def _impedimentos(estado_mesa: str, cuenta: int, pagada_en: datetime | None) -> 
     return (MESA_ABIERTA,)
 
 
-async def _falta_en_la_cocina(sesion: AsyncSession, sesion_id: UUID, miembro_id: UUID) -> bool:
-    """Si un platillo suyo con nota no se ha servido: en la cocina, también ya atendido (la pantalla
-    enseña la nota hasta «Servida»); confirmado y esperando a que salga la ronda; o en una orden que
-    alguien que sigue pidiendo todavía arma. Quitar un «soy alérgica» antes hace daño, y la persona no
-    lo sabría."""
-    return bool(
-        await sesion.scalar(
-            select(
-                exists()
-                .where(ItemOrden.orden_id == OrdenPersonal.id)
-                .where(
-                    OrdenPersonal.sesion_id == sesion_id,
-                    ItemOrden.notas.is_not(None),
-                    ItemOrden.estado == "vigente",
-                    _lo_que_pidio(miembro_id),
-                    or_(
-                        OrdenPersonal.estado == "confirmada",
-                        and_(
-                            OrdenPersonal.estado == "armando",
-                            OrdenPersonal.miembro_id.in_(
-                                select(MiembroSesion.id).where(
-                                    MiembroSesion.sesion_id == sesion_id,
-                                    no_en_fijos(
-                                        MiembroSesion.estado,
-                                        servicio_sesion.ESTADOS_MIEMBRO_SIN_LUGAR,
-                                    ),
-                                )
-                            ),
-                        ),
-                        OrdenPersonal.id.in_(
-                            select(ComandaOrden.orden_id)
-                            .join(Comanda, Comanda.id == ComandaOrden.comanda_id)
-                            .where(
-                                Comanda.sesion_id == sesion_id,
-                                en_fijos(Comanda.estado, ESTADOS_COMANDA_NO_TERMINAL),
-                            )
-                        ),
-                    ),
-                )
-            )
+async def _por_que_se_queda_la_nota(
+    sesion: AsyncSession, sesion_id: UUID, miembro_id: UUID
+) -> str | None:
+    """Si un platillo suyo con nota no se ha servido, qué hay que hacer antes. En la cocina, también ya
+    atendido (la pantalla enseña la nota hasta «Servida»); confirmado y esperando a que salga la ronda; o
+    en una orden que alguien que sigue pidiendo todavía arma. Quitar un «soy alérgica» antes hace daño, y
+    la persona no lo sabría."""
+    con_nota = (
+        exists()
+        .where(ItemOrden.orden_id == OrdenPersonal.id)
+        .where(
+            OrdenPersonal.sesion_id == sesion_id,
+            ItemOrden.notas.is_not(None),
+            ItemOrden.estado == "vigente",
+            _lo_que_pidio(miembro_id),
         )
     )
+    en_la_cocina = con_nota.where(
+        or_(
+            OrdenPersonal.estado == "confirmada",
+            OrdenPersonal.id.in_(
+                select(ComandaOrden.orden_id)
+                .join(Comanda, Comanda.id == ComandaOrden.comanda_id)
+                .where(
+                    Comanda.sesion_id == sesion_id,
+                    en_fijos(Comanda.estado, ESTADOS_COMANDA_NO_TERMINAL),
+                )
+            ),
+        )
+    )
+    la_arma = con_nota.where(
+        OrdenPersonal.estado == "armando",
+        OrdenPersonal.miembro_id.in_(
+            select(MiembroSesion.id).where(
+                MiembroSesion.sesion_id == sesion_id,
+                no_en_fijos(MiembroSesion.estado, servicio_sesion.ESTADOS_MIEMBRO_SIN_LUGAR),
+            )
+        ),
+    )
+    cocina, armando = (await sesion.execute(select(en_la_cocina, la_arma))).one()
+    if cocina:
+        return FALTA_LA_COCINA
+    return TODAVIA_LO_ARMA if armando else None
 
 
 async def _tomar_su_lugar(sesion: AsyncSession, miembro_id: UUID) -> tuple[UUID, FichaComensal]:
@@ -705,8 +725,8 @@ async def _quitar_comensal(
 ) -> Quitado:
     miembro_id = numero.id
     sesion_id, ficha = await _tomar_su_lugar(sesion, miembro_id)
-    if ficha.la_cocina_la_necesita and not repetir:
-        raise Rechazo(f"No se quitó nada: {FALTA_LA_COCINA}")
+    if ficha.por_que_se_queda_la_nota and not repetir:
+        raise Rechazo(f"No se quitó nada: {ficha.por_que_se_queda_la_nota}")
     if ficha.impedimentos and not de_todos_modos:
         raise Rechazo(
             f"No se quitó nada: {' y '.join(ficha.impedimentos)}.", se_puede_insistir=True
@@ -817,6 +837,187 @@ async def corregir(sesion: AsyncSession, numero: Numero, apodo: str) -> tuple[st
 
 
 # ---------------------------------------------------------------------------
+# De quién es un aparato
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, repr=False)
+class Aparato:
+    id: UUID
+    nombre: str
+    vigente: bool
+    lo_cambia_el_dueno: bool  # lo ve en «Personal»: está vigente y su restaurante, abierto
+
+    @property
+    def codigo(self) -> str:
+        """Para nombrarlo en la línea. Ocho cifras de su id: no dice de quién es."""
+        return f"aparato-{str(self.id)[:8]}"
+
+    @property
+    def dice_algo(self) -> bool:
+        return _palabras(self.nombre) != _palabras(APARATO_NEUTRO)
+
+
+@dataclass(frozen=True, repr=False)
+class Aparatos:
+    """Los de un restaurante. El dueño les pone nombre y suele usar el de alguien («Teléfono de
+    Marisol»), como quiere: «iPhoneMarisol», «Cel de Carlitos». Por eso van todos, y decide quien lee."""
+
+    suyos: tuple[Aparato, ...] = ()  # se renombran
+    quiza: tuple[Aparato, ...] = ()  # sólo se dicen
+    demas: tuple[Aparato, ...] = ()
+    a_ciegas: bool = False  # no hay un nombre con que comparar
+    a_mano: tuple[str, ...] = ()  # los códigos pedidos que son de uno de éstos
+
+    @property
+    def se_pueden_incluir(self) -> bool:
+        return any(a.dice_algo for a in (*self.quiza, *self.demas))
+
+
+def _juntos(varios: Sequence[Aparatos]) -> Aparatos:
+    return Aparatos(
+        tuple(x for a in varios for x in a.suyos),
+        tuple(x for a in varios for x in a.quiza),
+        tuple(x for a in varios for x in a.demas),
+        any(a.a_ciegas for a in varios),
+        tuple(c for a in varios for c in a.a_mano),
+    )
+
+
+def _de_un_nombre(valor: str | None) -> set[str]:
+    """Las palabras con que se reconoce a alguien: sin partículas, tratamientos ni letras sueltas."""
+    return {p for p in _palabras(valor or "") if len(p) > 1} - PALABRAS_DE_NADIE
+
+
+def _se_parecen(una: str, otra: str) -> bool:
+    """Dos palabras: una empieza con la otra («Mari» y «Marisol») o cambia, sobra o falta una letra."""
+    corta, larga = sorted((una, otra), key=len)
+    if larga.startswith(corta):
+        return len(corta) >= LETRAS_DE_UN_NOMBRE
+    igual = next(n for n, letra in enumerate(corta) if letra != larga[n])
+    resto = corta[igual + 1 :] if len(corta) == len(larga) else corta[igual:]
+    return len(corta) > LETRAS_DE_UN_NOMBRE and resto == larga[igual + 1 :]
+
+
+async def _aparatos_de(
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    nombre: str | None,
+    a_mano: Sequence[str],
+    *,
+    persona_id: UUID | None = None,
+    usuario_id: UUID | None = None,
+) -> Aparatos:
+    """Todos los de ese restaurante, menos los que ya no valen y no dicen nada.
+
+    **Suyo** es el que se pidió a mano, o el que dice una palabra de su nombre que no es de un lugar ni de
+    nadie más que siga ahí (del personal o del panel), y no lleva además el nombre de otra persona que
+    sigue. **Quizá**, el que dice otra palabra de su nombre o una que se le parece; sin un nombre con que
+    comparar, cualquiera que diga algo.
+
+    Uno que quizá es suyo lo cambia el dueño. Si ya no lo ve, y no lleva el nombre de alguien que sigue,
+    cuenta como suyo: a nadie le sirve cómo se llama."""
+    suyas = _de_un_nombre(nombre)
+    del_personal = select(PersonalRestaurante.nombre).where(
+        PersonalRestaurante.restaurante_id == restaurante.id,
+        PersonalRestaurante.activo.is_(True),
+        PersonalRestaurante.id.is_distinct_from(persona_id),
+    )
+    del_panel = (
+        select(Usuario.nombre_display)
+        .join(OperadorRestaurante, OperadorRestaurante.usuario_id == Usuario.id)
+        .where(
+            OperadorRestaurante.restaurante_id == restaurante.id,
+            OperadorRestaurante.activo.is_(True),
+            Usuario.id.is_distinct_from(usuario_id),
+        )
+    )
+    de_quien_sigue: set[str] = set()
+    for otros in (del_personal, del_panel):
+        de_quien_sigue.update(*map(_de_un_nombre, await sesion.scalars(otros)))
+    seguras = {p for p in suyas if len(p) >= LETRAS_DE_UN_NOMBRE}
+    seguras -= PALABRAS_DE_UN_LUGAR | de_quien_sigue
+    filas = await sesion.execute(
+        select(
+            AparatoPersonal.id,
+            AparatoPersonal.nombre,
+            and_(*servicio_aparatos.vigente()).label("vigente"),
+        )
+        .where(AparatoPersonal.restaurante_id == restaurante.id)
+        .order_by(AparatoPersonal.nombre, AparatoPersonal.id)
+    )
+    suyos, quiza, demas, pedidos = [], [], [], []
+    for f in filas.all():
+        a = Aparato(f.id, f.nombre, f.vigente, f.vigente and restaurante.activo)
+        if a.codigo in a_mano:
+            pedidos.append(a.codigo)
+        palabras = _de_un_nombre(a.nombre)
+        de_otro = palabras & de_quien_sigue
+        if not a.dice_algo:
+            if a.vigente:
+                demas.append(a)
+        elif a.codigo in a_mano or (seguras & palabras and de_otro <= suyas):
+            suyos.append(a)
+        elif not suyas:
+            quiza.append(a)
+        elif any(p == s or _se_parecen(p, s) for p in palabras for s in suyas):
+            (quiza if a.lo_cambia_el_dueno or de_otro else suyos).append(a)
+        else:
+            demas.append(a)
+    return Aparatos(tuple(suyos), tuple(quiza), tuple(demas), not suyas, tuple(pedidos))
+
+
+def _revisar_a_mano(
+    a_mano: Sequence[str], aparatos: Aparatos, *, repetir: bool = False
+) -> tuple[str, ...]:
+    """Cada código pedido es de un aparato suyo, y de uno solo. En una copia de antes puede no estar: se
+    autorizó después, y eso se dice sin detener lo demás."""
+    faltan = []
+    for codigo in a_mano:
+        cuantos = aparatos.a_mano.count(codigo)
+        if cuantos == 0 and repetir:
+            faltan.append(f"En esta copia no está {codigo}: no había nada que cambiarle.")
+        elif cuantos != 1:
+            raise Rechazo(
+                f"No se quitó nada: {codigo} no es de un solo aparato de su restaurante. Cópialo de la "
+                "ficha."
+            )
+    return tuple(faltan)
+
+
+def _avisos_de_aparatos(aparatos: Aparatos) -> Iterator[str]:
+    if aparatos.suyos:
+        el_dueno = any(a.lo_cambia_el_dueno for a in aparatos.suyos)
+        yield (
+            f"Los aparatos que llevaban su nombre ahora se llaman «{APARATO_NEUTRO}»"
+            + (": el dueño les pone otro en «Personal»." if el_dueno else ".")
+        )
+    if aparatos.quiza:
+        cuales = ", ".join(f"«{a.nombre}» ({a.codigo})" for a in aparatos.quiza)
+        el_dueno = all(a.lo_cambia_el_dueno for a in aparatos.quiza)
+        yield (
+            (
+                "Por su nombre no se sabe qué aparatos son suyos"
+                if aparatos.a_ciegas
+                else "Quizá otros aparatos también llevan su nombre"
+            )
+            + f", y no se tocaron: {cuales}. Pregunta de quién son. Si alguno es suyo, "
+            + ("el dueño le pone otro en «Personal», o " if el_dueno else "")
+            + "corre otra vez la línea con --aparato y su código."
+        )
+
+
+async def _renombrar(sesion: AsyncSession, aparatos: Sequence[Aparato]) -> None:
+    if aparatos:
+        await sesion.execute(
+            update(AparatoPersonal)
+            .where(AparatoPersonal.id.in_([a.id for a in aparatos]))
+            .values(nombre=APARATO_NEUTRO)
+            .execution_options(synchronize_session=False)
+        )
+
+
+# ---------------------------------------------------------------------------
 # El personal (AC-48.5)
 # ---------------------------------------------------------------------------
 
@@ -833,8 +1034,7 @@ class FichaPersonal:
     alta_en: datetime
     ultimo_acceso_en: datetime | None
     hizo: dict[str, int]
-    aparatos: tuple[str, ...]  # los que llevan su nombre
-    en_duda: tuple[str, ...]  # los que quizá
+    aparatos: Aparatos
     impedimentos: tuple[str, ...]
 
     @property
@@ -861,107 +1061,13 @@ async def buscar_personal(
     return tuple(f for f in fichas if f is not None)
 
 
-@dataclass(frozen=True, repr=False)
-class Aparatos:
-    """El dueño le pone nombre a cada aparato y suele usar el de alguien («Teléfono de Marisol»)."""
-
-    suyos: tuple[tuple[UUID, str], ...] = ()  # se renombran
-    en_duda: tuple[str, ...] = ()  # quizá no son suyos: sólo se dicen
-
-
-def _se_parecen(una: str, otra: str) -> bool:
-    """Dos palabras: una empieza con la otra («Mari» y «Marisol») o cambia, sobra o falta una letra."""
-    corta, larga = sorted((una, otra), key=len)
-    if larga.startswith(corta):
-        return len(corta) >= LETRAS_DE_UN_NOMBRE
-    igual = next(n for n, letra in enumerate(corta) if letra != larga[n])
-    resto = corta[igual + 1 :] if len(corta) == len(larga) else corta[igual:]
-    return len(corta) > LETRAS_DE_UN_NOMBRE and resto == larga[igual + 1 :]
-
-
-async def _aparatos_con_su_nombre(
-    sesion: AsyncSession,
-    restaurante: Restaurante,
-    nombre: str | None,
-    *,
-    persona_id: UUID | None = None,
-    usuario_id: UUID | None = None,
-) -> Aparatos:
-    """Es suyo el que dice una palabra de su nombre que no es de nadie más que siga ahí, del personal o
-    del panel, ni de un lugar. Es dudoso el que dice otra palabra de su nombre, o una que se le parece.
-
-    Uno dudoso lo decide el dueño, que lo ve en «Personal». Si ya no lo ve (el aparato está de baja o
-    vencido, o su restaurante cerró) nadie más podría cambiarlo, y a nadie le sirve cómo se llama: se
-    cuenta como suyo."""
-    suyas = {p for p in _palabras(nombre or "") if len(p) > 1} - PALABRAS_DE_NADIE
-    if not suyas:
-        return Aparatos()
-    del_personal = select(PersonalRestaurante.nombre).where(
-        PersonalRestaurante.restaurante_id == restaurante.id,
-        PersonalRestaurante.activo.is_(True),
-        PersonalRestaurante.id.is_distinct_from(persona_id),
-    )
-    del_panel = (
-        select(Usuario.nombre_display)
-        .join(OperadorRestaurante, OperadorRestaurante.usuario_id == Usuario.id)
-        .where(
-            OperadorRestaurante.restaurante_id == restaurante.id,
-            OperadorRestaurante.activo.is_(True),
-            Usuario.id.is_distinct_from(usuario_id),
-        )
-    )
-    seguras = {p for p in suyas if len(p) >= LETRAS_DE_UN_NOMBRE} - PALABRAS_DE_UN_LUGAR
-    for otros in (del_personal, del_panel):
-        seguras -= {p for otro in await sesion.scalars(otros) for p in _palabras(otro or "")}
-    aparatos = await sesion.execute(
-        select(
-            AparatoPersonal.id,
-            AparatoPersonal.nombre,
-            and_(*servicio_aparatos.vigente()).label("vigente"),
-        )
-        .where(AparatoPersonal.restaurante_id == restaurante.id)
-        .order_by(AparatoPersonal.id)
-    )
-    suyos, en_duda = [], []
-    for a in aparatos.all():
-        palabras = set(_palabras(a.nombre))
-        if not (seguras & palabras):
-            if not any(p == s or _se_parecen(p, s) for p in palabras for s in suyas):
-                continue
-            if a.vigente and restaurante.activo:
-                en_duda.append(a.nombre)
-                continue
-        suyos.append((a.id, a.nombre))
-    return Aparatos(tuple(suyos), tuple(en_duda))
-
-
-def _avisos_de_aparatos(suyos: Sequence[object], en_duda: Sequence[str]) -> Iterator[str]:
-    if suyos:
-        yield OTRO_NOMBRE_AL_APARATO
-    if en_duda:
-        yield (
-            f"Quizá otros aparatos también llevan su nombre, y no se tocaron: "
-            f"{', '.join(f'«{n}»' for n in en_duda)}. Pregúntale al dueño; si es así, les pone otro en "
-            "«Personal»."
-        )
-
-
-async def _renombrar(sesion: AsyncSession, aparatos: Sequence[tuple[UUID, str]]) -> None:
-    if aparatos:
-        await sesion.execute(
-            update(AparatoPersonal)
-            .where(AparatoPersonal.id.in_([i for i, _ in aparatos]))
-            .values(nombre=APARATO_NEUTRO)
-            .execution_options(synchronize_session=False)
-        )
-
-
-async def _ficha_personal(sesion: AsyncSession, persona_id: UUID) -> FichaPersonal | None:
+async def _ficha_personal(
+    sesion: AsyncSession, persona_id: UUID, a_mano: Sequence[str] = ()
+) -> FichaPersonal | None:
     persona = await sesion.get(PersonalRestaurante, persona_id, populate_existing=True)
     if persona is None:
         return None
     restaurante = await sesion.get_one(Restaurante, persona.restaurante_id, populate_existing=True)
-    aparatos = await _los_de(sesion, restaurante, persona)
     return FichaPersonal(
         numero=Numero(Clase.personal, persona_id),
         nombre=persona.nombre,
@@ -983,21 +1089,18 @@ async def _ficha_personal(sesion: AsyncSession, persona_id: UUID) -> FichaPerson
                 "pasos de la mesa": MarcaCiclo.autor_personal_id,
             },
         ),
-        aparatos=tuple(n for _, n in aparatos.suyos),
-        en_duda=aparatos.en_duda,
+        aparatos=await _aparatos_de(
+            sesion,
+            restaurante,
+            None if persona.datos_quitados else persona.nombre,  # si no, el neutro
+            a_mano,
+            persona_id=persona_id,
+        ),
         # En un restaurante dado de baja el panel no abre: ya nadie podría darla de baja.
         impedimentos=("sigue de alta (primero el dueño la da de baja en «Personal»)",)
         if persona.activo and restaurante.activo
         else (),
     )
-
-
-async def _los_de(
-    sesion: AsyncSession, restaurante: Restaurante, persona: PersonalRestaurante
-) -> Aparatos:
-    if persona.datos_quitados:  # se llama como todas a las que se les quitó
-        return Aparatos()
-    return await _aparatos_con_su_nombre(sesion, restaurante, persona.nombre, persona_id=persona.id)
 
 
 async def _lo_que_hizo(
@@ -1011,7 +1114,12 @@ async def _lo_que_hizo(
 
 
 async def _quitar_personal(
-    sesion: AsyncSession, numero: Numero, constancia: Constancia, *, repetir: bool
+    sesion: AsyncSession,
+    numero: Numero,
+    constancia: Constancia,
+    a_mano: Sequence[str],
+    *,
+    repetir: bool,
 ) -> Quitado:
     """`repetir`: la copia restaurada puede tenerla de alta todavía. Ya se había ido cuando se le quitó
     el nombre, así que también se da de baja."""
@@ -1028,16 +1136,15 @@ async def _quitar_personal(
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    ficha = await _ficha_personal(sesion, numero.id)
+    ficha = await _ficha_personal(sesion, numero.id, a_mano)
     if persona is None or ficha is None:
         raise _no_esta()
     if ficha.impedimentos and not repetir:
         raise Rechazo(
             "No se quitó nada: esa persona sigue de alta. Primero el dueño la da de baja en «Personal»."
         )
+    faltan = _revisar_a_mano(a_mano, ficha.aparatos, repetir=repetir)
     con_nombre = not persona.datos_quitados
-    restaurante = await sesion.get_one(Restaurante, restaurante_id)
-    aparatos = (await _los_de(sesion, restaurante, persona)).suyos
     if con_nombre or persona.activo:
         await sesion.execute(
             update(PersonalRestaurante)
@@ -1053,13 +1160,18 @@ async def _quitar_personal(
             )
             .execution_options(synchronize_session=False)
         )
-    await _renombrar(sesion, aparatos)
+    await _renombrar(sesion, ficha.aparatos.suyos)
     await sesion.commit()
     avisos.memoria_piso.invalidar(restaurante_id)
     return Quitado(
         constancia,
-        (("nombre", int(con_nombre)), ("aparatos con su nombre", len(aparatos))),
-        (*_avisos_de_aparatos(ficha.aparatos, ficha.en_duda), *ficha.avisos),
+        (("nombre", int(con_nombre)), ("aparatos con su nombre", len(ficha.aparatos.suyos))),
+        (
+            *faltan,
+            *_avisos_de_aparatos(ficha.aparatos),
+            *ficha.avisos,
+        ),
+        tuple(a_mano),
     )
 
 
@@ -1078,8 +1190,7 @@ class SuRestaurante:
     unico_dueno: bool
     con_otro_dueno: bool
     con_contacto: bool  # tiene correo, teléfono o dirección
-    aparatos: tuple[tuple[UUID, str], ...]  # los que llevan su nombre
-    en_duda: tuple[str, ...]  # los que quizá
+    aparatos: Aparatos
     tocayos: int  # filas de «Personal» que se llaman como esta persona
 
     @property
@@ -1112,6 +1223,10 @@ class FichaDueno:
     telefonos: int  # los que reciben sus avisos
     hizo: dict[str, int]  # lo que se queda, sin su nombre
     impedimentos: tuple[str, ...]
+
+    @property
+    def aparatos(self) -> Aparatos:
+        return _juntos([r.aparatos for r in self.restaurantes])
 
 
 _CON_CONTACTO = or_(
@@ -1157,7 +1272,7 @@ async def _tocayos(sesion: AsyncSession, restaurante_id: UUID, nombre: str | Non
 
 
 async def _sus_restaurantes(
-    sesion: AsyncSession, usuario_id: UUID, nombre: str | None
+    sesion: AsyncSession, usuario_id: UUID, nombre: str | None, a_mano: Sequence[str]
 ) -> tuple[SuRestaurante, ...]:
     otro = OperadorRestaurante.__table__.alias("otro")
     con_otro_dueno = exists().where(
@@ -1182,7 +1297,6 @@ async def _sus_restaurantes(
     suyos = []
     for f in filas.all():
         r: Restaurante = f.Restaurante
-        aparatos = await _aparatos_con_su_nombre(sesion, r, nombre, usuario_id=usuario_id)
         suyos.append(
             SuRestaurante(
                 id=r.id,
@@ -1193,19 +1307,20 @@ async def _sus_restaurantes(
                 unico_dueno=f.rol in permisos.ROLES_DUENO and f.sigue and not f.con_otro,
                 con_otro_dueno=f.con_otro,
                 con_contacto=f.con_contacto,
-                aparatos=aparatos.suyos,
-                en_duda=aparatos.en_duda,
+                aparatos=await _aparatos_de(sesion, r, nombre, a_mano, usuario_id=usuario_id),
                 tocayos=await _tocayos(sesion, r.id, nombre),
             )
         )
     return tuple(suyos)
 
 
-async def _ficha_dueno(sesion: AsyncSession, usuario_id: UUID) -> FichaDueno | None:
+async def _ficha_dueno(
+    sesion: AsyncSession, usuario_id: UUID, a_mano: Sequence[str] = ()
+) -> FichaDueno | None:
     usuario = await sesion.get(Usuario, usuario_id, populate_existing=True)
     if usuario is None:
         return None
-    restaurantes = await _sus_restaurantes(sesion, usuario_id, usuario.nombre_display)
+    restaurantes = await _sus_restaurantes(sesion, usuario_id, usuario.nombre_display, a_mano)
     telefonos = await sesion.scalar(
         select(func.count()).where(SuscripcionAviso.usuario_id == usuario_id)
     )
@@ -1256,7 +1371,14 @@ async def _tomar_restaurantes(sesion: AsyncSession, ids: Sequence[UUID]) -> None
     )
 
 
-async def _quitar_dueno(sesion: AsyncSession, numero: Numero, constancia: Constancia) -> Quitado:
+async def _quitar_dueno(
+    sesion: AsyncSession,
+    numero: Numero,
+    constancia: Constancia,
+    a_mano: Sequence[str],
+    *,
+    repetir: bool,
+) -> Quitado:
     usuario_id = numero.id
     vistos = await _donde_esta(sesion, usuario_id)
     await _tomar_restaurantes(sesion, vistos)
@@ -1268,7 +1390,7 @@ async def _quitar_dueno(sesion: AsyncSession, numero: Numero, constancia: Consta
     )
     if usuario is None:
         raise _no_esta()
-    restaurantes = await _sus_restaurantes(sesion, usuario_id, usuario.nombre_display)
+    restaurantes = await _sus_restaurantes(sesion, usuario_id, usuario.nombre_display, a_mano)
     if [r.id for r in restaurantes] != vistos:
         raise Rechazo(
             "No se quitó nada: sus restaurantes cambiaron mientras tanto. Repite la línea."
@@ -1278,6 +1400,8 @@ async def _quitar_dueno(sesion: AsyncSession, numero: Numero, constancia: Consta
             "No se quitó nada: es la única dueña o el único dueño de un restaurante que sigue abierto. "
             "Primero da de baja el restaurante (panel, Ajustes)."
         )
+    aparatos = _juntos([r.aparatos for r in restaurantes])
+    faltan = _revisar_a_mano(a_mano, aparatos, repetir=repetir)
     retirado = f"retirado:{usuario_id}"
     ya = usuario.firebase_uid == retirado and usuario.nombre_display is None
     await sesion.execute(
@@ -1329,8 +1453,7 @@ async def _quitar_dueno(sesion: AsyncSession, numero: Numero, constancia: Consta
             )
         )
     )
-    aparatos = [a for r in restaurantes for a in r.aparatos]
-    await _renombrar(sesion, aparatos)
+    await _renombrar(sesion, aparatos.suyos)
     await sesion.commit()
     for r in restaurantes:
         avisos.memoria_piso.invalidar(r.id)
@@ -1340,12 +1463,14 @@ async def _quitar_dueno(sesion: AsyncSession, numero: Numero, constancia: Consta
             ("nombre y cuenta", int(not ya)),
             ("teléfonos con avisos", _filas(telefonos)),
             ("restaurantes sin sus datos de contacto", _filas(contacto)),
-            ("aparatos con su nombre", len(aparatos)),
+            ("aparatos con su nombre", len(aparatos.suyos)),
         ),
         (
-            *_avisos_de_aparatos(aparatos, [n for r in restaurantes for n in r.en_duda]),
+            *faltan,
+            *_avisos_de_aparatos(aparatos),
             *_avisos_del_dueno(restaurantes),
         ),
+        tuple(a_mano),
     )
 
 
@@ -1384,22 +1509,30 @@ def _no_esta() -> Rechazo:
     return Rechazo("Ese número no es de nadie en esta base. No se cambió nada.")
 
 
-async def ver(sesion: AsyncSession, numero: Numero) -> Ficha:
-    """Lo que se va a quitar, antes de quitarlo. No escribe."""
+async def ver(sesion: AsyncSession, numero: Numero, aparatos: Sequence[str] = ()) -> Ficha:
+    """Lo que se va a quitar, antes de quitarlo. No escribe. `aparatos`: los códigos de los que se
+    incluyen a mano, sólo del personal y del dueño."""
     ficha: Ficha | None
     if numero.clase in (Clase.comensal, Clase.uso):
         ficha = await _ficha_comensal(sesion, numero.id)
     elif numero.clase is Clase.personal:
-        ficha = await _ficha_personal(sesion, numero.id)
+        ficha = await _ficha_personal(sesion, numero.id, aparatos)
     else:
-        ficha = await _ficha_dueno(sesion, numero.id)
+        ficha = await _ficha_dueno(sesion, numero.id, aparatos)
     if ficha is None:
         raise _no_esta()
+    if not isinstance(ficha, FichaComensal):
+        _revisar_a_mano(aparatos, ficha.aparatos)
     return ficha
 
 
 async def _quitar(
-    sesion: AsyncSession, constancia: Constancia, *, de_todos_modos: bool, repetir: bool
+    sesion: AsyncSession,
+    constancia: Constancia,
+    aparatos: Sequence[str],
+    *,
+    de_todos_modos: bool,
+    repetir: bool,
 ) -> Quitado:
     numero = constancia.numero
     await _plazos(sesion)
@@ -1410,21 +1543,28 @@ async def _quitar(
     if numero.clase is Clase.uso:
         return await _quitar_uso(sesion, numero, constancia)
     if numero.clase is Clase.personal:
-        return await _quitar_personal(sesion, numero, constancia, repetir=repetir)
-    return await _quitar_dueno(sesion, numero, constancia)
+        return await _quitar_personal(sesion, numero, constancia, aparatos, repetir=repetir)
+    return await _quitar_dueno(sesion, numero, constancia, aparatos, repetir=repetir)
 
 
 async def quitar(
-    sesion: AsyncSession, numero: Numero, *, hoy: date, de_todos_modos: bool = False
+    sesion: AsyncSession,
+    numero: Numero,
+    *,
+    hoy: date,
+    de_todos_modos: bool = False,
+    aparatos: Sequence[str] = (),
 ) -> Quitado:
     """Quita los datos de **una** persona y confirma (AC-48.2, AC-48.5). `Rechazo` si no se puede, sin
     cambiar nada. Repetirlo no cambia nada más y regresa la misma constancia, con la fecha de hoy."""
     return await _quitar(
-        sesion, Constancia(numero, hoy), de_todos_modos=de_todos_modos, repetir=False
+        sesion, Constancia(numero, hoy), aparatos, de_todos_modos=de_todos_modos, repetir=False
     )
 
 
-async def repetir(sesion: AsyncSession, constancia: Constancia) -> Quitado:
+async def repetir(
+    sesion: AsyncSession, constancia: Constancia, aparatos: Sequence[str] = ()
+) -> Quitado:
     """Vuelve a quitar lo mismo en una copia restaurada (AC-48.4). Ya se decidió la primera vez, así que
     no se detiene porque en la copia la mesa siga abierta, ni por una nota que ya se había quitado."""
-    return await _quitar(sesion, constancia, de_todos_modos=True, repetir=True)
+    return await _quitar(sesion, constancia, aparatos, de_todos_modos=True, repetir=True)

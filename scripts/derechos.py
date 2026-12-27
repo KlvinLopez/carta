@@ -4,8 +4,9 @@
     python scripts/derechos.py buscar-personal --restaurante la-ceiba
     python scripts/derechos.py buscar-dueno --restaurante la-ceiba
     python scripts/derechos.py quitar comensal-… [--confirmo QUITAR] [--de-todos-modos]
+    python scripts/derechos.py quitar personal-… [--aparato aparato-…]… [--confirmo QUITAR]
     python scripts/derechos.py corregir comensal-… [--confirmo CORREGIR]
-    python scripts/derechos.py repetir constancia-…
+    python scripts/derechos.py repetir constancia-… [--aparato aparato-…]…
 
 Lo corre alguien de Carta, **dentro** del contenedor de la API, paso a paso como dice 05 §11. Las
 búsquedas no cambian nada. Quitar es de una persona a la vez: se elige por su número y hace falta
@@ -26,6 +27,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import re
+import signal
 import sys
 import unicodedata
 from collections.abc import AsyncIterator, Callable, Sequence
@@ -55,6 +57,8 @@ except ValidationError as error:
 from app.services import derechos  # noqa: E402
 from app.services.analitica import dia_del_restaurante, zona_de  # noqa: E402
 from app.services.derechos import (  # noqa: E402
+    Aparato,
+    Aparatos,
     Clase,
     Constancia,
     Ficha,
@@ -196,13 +200,34 @@ def _personal(f: FichaPersonal) -> list[str]:
         *_renglon("Alta", _cuando(f.alta_en, f.zona_horaria)),
         *_renglon("Último acceso", _cuando(f.ultimo_acceso_en, f.zona_horaria)),
         *_renglon("Hizo", ", ".join(f"{n} {que}" for que, n in f.hizo.items())),
-        *_renglon("Aparatos", ", ".join(f.aparatos) or "ninguno lleva su nombre"),
-        *_quiza_suyos(f.en_duda),
+        *_aparatos(f.aparatos),
     ]
 
 
-def _quiza_suyos(nombres: Sequence[str]) -> list[str]:
-    return _renglon("Quizá suyos", ", ".join(nombres)) if nombres else []
+def _aparatos(todos: Aparatos) -> list[str]:
+    """Los del restaurante, cada uno con el código con que se incluye a mano: por el nombre no siempre
+    se acierta, así que decide quien lee."""
+    if not (todos.suyos or todos.quiza or todos.demas):
+        return _renglon("Aparatos", "no hay ninguno")
+    lineas = [*_renglon("Se renombran", "" if todos.suyos else "ninguno"), *_uno_a_uno(todos.suyos)]
+    if todos.quiza:
+        nota = "por su nombre no se sabe: mira si alguno lo es" if todos.a_ciegas else ""
+        lineas += [*_renglon("Quizá suyos", nota), *_uno_a_uno(todos.quiza)]
+    if todos.demas:
+        lineas += [*_renglon("Los demás", ""), *_uno_a_uno(todos.demas)]
+    return lineas
+
+
+def _uno_a_uno(aparatos: Sequence[Aparato]) -> list[str]:
+    return [
+        linea
+        for a in aparatos
+        for linea in _partido(
+            a.nombre + ("" if a.vigente else " (ya sin autorización)"),
+            inicio=f"    {a.codigo}  ",
+            sangria=6,
+        )
+    ]
 
 
 def _del_contacto(r: SuRestaurante) -> list[str]:
@@ -224,10 +249,7 @@ def _dueno(f: FichaDueno) -> list[str]:
         *_renglon("Último acceso", _cuando(f.ultimo_acceso_en, f.zona_horaria)),
         *_renglon("Avisos", _veces(f.telefonos, "teléfono", "teléfonos")),
         *_renglon("Hizo", ", ".join(f"{n} {que}" for que, n in f.hizo.items())),
-        *_renglon(
-            "Aparatos", ", ".join(n for r in f.restaurantes for _, n in r.aparatos) or "ninguno"
-        ),
-        *_quiza_suyos([n for r in f.restaurantes for n in r.en_duda]),
+        *_aparatos(f.aparatos),
         *_renglon("Restaurantes", "" if f.restaurantes else "ninguno"),
         *(
             linea
@@ -285,13 +307,16 @@ def _encontradas(fichas: Sequence[Ficha]) -> list[str]:
 # Hacerlo
 # ---------------------------------------------------------------------------
 
+QUIZA_SE_QUITO = "Quizá sí se quitó: corre otra vez la misma línea. Repetirla no quita nada de más."
+
 # Qué se pregunta y con qué opción se escribe en la línea si la terminal no deja contestar (`None`: nunca).
 Preguntar = Callable[[str, str | None], str]
 
 
 @asynccontextmanager
 async def _base(*, escribe: bool) -> AsyncIterator[AsyncSession]:
-    """Una conexión propia, fuera del pool, con plazo; de sólo lectura si no va a quitar nada."""
+    """Una conexión propia, fuera del pool, con plazo; de sólo lectura si no va a quitar nada. Se abre
+    aquí: quien falla al conectar no llegó a escribir."""
     motor = create_async_engine(
         settings.DATABASE_URL,
         poolclass=NullPool,
@@ -307,6 +332,7 @@ async def _base(*, escribe: bool) -> AsyncIterator[AsyncSession]:
     )
     try:
         async with AsyncSession(motor) as sesion:
+            await sesion.connection()
             yield sesion
     finally:
         await motor.dispose()
@@ -392,19 +418,29 @@ async def _quitar(a: argparse.Namespace, preguntar: Preguntar) -> list[str]:
     if len(a.numero) != 1:
         raise MalEscrita("Se quita a una persona a la vez: deja un solo número.")
     numero = Numero.leer(a.numero[0])
-    orden = f"quitar {numero}"
+    aparatos = _los_pedidos(a, numero)
     async with _base(escribe=a.confirmo is not None) as sesion:
-        ficha = await derechos.ver(sesion, numero)
+        ficha = await derechos.ver(sesion, numero, aparatos)
         if a.confirmo is None:
-            return _antes_de_quitar(ficha, numero, de_todos_modos=a.de_todos_modos)
+            return _antes_de_quitar(ficha, numero, aparatos, de_todos_modos=a.de_todos_modos)
         hoy = dia_del_restaurante(datetime.now(UTC), ficha.zona_horaria)
+        a.quiza = QUIZA_SE_QUITO
         try:
-            hecho = await derechos.quitar(sesion, numero, hoy=hoy, de_todos_modos=a.de_todos_modos)
+            hecho = await derechos.quitar(
+                sesion, numero, hoy=hoy, de_todos_modos=a.de_todos_modos, aparatos=aparatos
+            )
         except Rechazo as error:
             if not error.se_puede_insistir:
                 raise
-            raise Rechazo("\n".join([str(error), *_si_aun_asi(orden)])) from None
+            raise Rechazo("\n".join([str(error), *_si_aun_asi(f"quitar {numero}")])) from None
     return _lo_hecho(hecho)
+
+
+def _los_pedidos(a: argparse.Namespace, numero: Numero) -> tuple[str, ...]:
+    """Los aparatos que se incluyen a mano, una vez cada uno."""
+    if a.aparato and numero.clase in (Clase.comensal, Clase.uso):
+        raise MalEscrita("Quien comió no tiene aparatos: deja la línea sin --aparato.")
+    return tuple(dict.fromkeys(a.aparato))
 
 
 def _si_aun_asi(orden: str) -> list[str]:
@@ -414,8 +450,10 @@ def _si_aun_asi(orden: str) -> list[str]:
     )
 
 
-def _antes_de_quitar(ficha: Ficha, numero: Numero, *, de_todos_modos: bool) -> list[str]:
-    orden = f"quitar {numero}"
+def _antes_de_quitar(
+    ficha: Ficha, numero: Numero, aparatos: Sequence[str], *, de_todos_modos: bool
+) -> list[str]:
+    orden = " ".join([f"quitar {numero}", *(f"--aparato {c}" for c in aparatos)])
     lineas = ["Esto es lo que Carta guarda de esta persona:", "", *_ficha(ficha), ""]
     if numero.clase is Clase.uso:
         lineas.append(
@@ -423,8 +461,8 @@ def _antes_de_quitar(ficha: Ficha, numero: Numero, *, de_todos_modos: bool) -> l
             "deshacer."
         )
         lineas += _para_copiar("Para borrarlo", f"{orden} --confirmo {PALABRA}")
-    elif isinstance(ficha, FichaComensal) and ficha.la_cocina_la_necesita:
-        lineas.append(f"Todavía no se puede quitar: {derechos.FALTA_LA_COCINA}")
+    elif isinstance(ficha, FichaComensal) and ficha.por_que_se_queda_la_nota:
+        lineas.append(f"Todavía no se puede quitar: {ficha.por_que_se_queda_la_nota}")
     elif ficha.impedimentos and not de_todos_modos:
         lineas += _partido(f"Todavía no se puede quitar: {' y '.join(ficha.impedimentos)}.")
         # Los del personal y del dueño no se saltan: los resuelve el panel.
@@ -441,6 +479,10 @@ def _antes_de_quitar(ficha: Ficha, numero: Numero, *, de_todos_modos: bool) -> l
             )
         elif isinstance(ficha, FichaPersonal):
             lineas += [linea for aviso in ficha.avisos for linea in _partido(aviso)]
+        if not isinstance(ficha, FichaComensal) and ficha.aparatos.se_pueden_incluir:
+            lineas.append(
+                "¿Algún otro es suyo? Añade a la línea --aparato y su código, uno por cada aparato."
+            )
         insistir = " --de-todos-modos" if ficha.impedimentos else ""
         lineas += _para_copiar("Para quitarlo", f"{orden}{insistir} --confirmo {PALABRA}")
     return [*lineas, "", "No se cambió nada."]
@@ -476,6 +518,7 @@ async def _corregir(a: argparse.Namespace, preguntar: Preguntar) -> list[str]:
                 "",
                 "No se cambió nada.",
             ]
+        a.quiza = "Quizá sí se corrigió: corre otra vez la misma línea."
         antes, ahora = await derechos.corregir(sesion, numero, apodo)
     hoy = dia_del_restaurante(datetime.now(UTC), ficha.zona_horaria)
     return [
@@ -491,8 +534,10 @@ async def _repetir(a: argparse.Namespace, preguntar: Preguntar) -> list[str]:
     if len(a.constancia) != 1:
         raise MalEscrita("Se repite una constancia a la vez: deja una sola.")
     constancia = Constancia.leer(a.constancia[0])
+    aparatos = _los_pedidos(a, constancia.numero)
     async with _base(escribe=True) as sesion:
-        return _lo_hecho(await derechos.repetir(sesion, constancia))
+        a.quiza = QUIZA_SE_QUITO
+        return _lo_hecho(await derechos.repetir(sesion, constancia, aparatos))
 
 
 def _lo_hecho(hecho: derechos.Quitado) -> list[str]:
@@ -506,7 +551,7 @@ def _lo_hecho(hecho: derechos.Quitado) -> list[str]:
         "Guarda esta constancia en tu hoja de solicitudes. No dice quién es, y sirve para volver a "
         "quitar lo mismo si un día se restaura una copia de antes:",
         "",
-        str(hecho.constancia),
+        hecho.para_guardar,
     ]
 
 
@@ -582,6 +627,13 @@ def _leer_mesa(valor: str) -> int:
     return int(valor)
 
 
+def _leer_aparato(valor: str) -> str:
+    codigo = valor.strip().lower()
+    if not re.fullmatch(r"aparato-[0-9a-f]{8}", codigo):
+        raise argparse.ArgumentTypeError("se copia entero de la ficha, como aparato-3f1c0a52")
+    return codigo
+
+
 def lector() -> Lector:
     p = Lector(
         prog="derechos.py",
@@ -594,6 +646,16 @@ def lector() -> Lector:
         o = ordenes.add_parser(nombre, help=ayuda, description=ayuda, allow_abbrev=False)
         o.set_defaults(hacer=hacer)
         return o
+
+    def con_aparatos(o: argparse.ArgumentParser) -> None:
+        o.add_argument(
+            "--aparato",
+            action="append",
+            default=[],
+            type=_leer_aparato,
+            metavar="CODIGO",
+            help="otro aparato suyo, con el código de la ficha; se puede repetir",
+        )
 
     def de_un_restaurante(o: argparse.ArgumentParser) -> None:
         o.add_argument("--restaurante", required=True, metavar="SLUG", help="como en /staff/<slug>")
@@ -623,6 +685,7 @@ def lector() -> Lector:
     quitar.add_argument(
         "--de-todos-modos", action="store_true", help="aunque la mesa siga abierta o sin pagar"
     )
+    con_aparatos(quitar)
 
     corregir = orden(
         "corregir", _corregir, "Cambia el apodo de quien comió. Sin --confirmo, sólo enseña."
@@ -632,13 +695,19 @@ def lector() -> Lector:
 
     repetir = orden("repetir", _repetir, "Vuelve a quitar tras restaurar una copia de la base.")
     repetir.add_argument("constancia", nargs="+", metavar="CONSTANCIA")
+    con_aparatos(repetir)
     return p
 
 
 def _preguntar(que: str, opcion: str | None) -> str:
     """Por la salida de errores: la otra sólo lleva lo que se enseña."""
-    print(f"{que}: ", end="", file=sys.stderr, flush=True)
-    respuesta = sys.stdin.buffer.readline().decode("utf-8", "replace").strip()
+    # `asyncio` se queda con el primer Ctrl-C para cancelar la tarea, y ésta espera la respuesta.
+    antes = signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        print(f"{que}: ", end="", file=sys.stderr, flush=True)
+        respuesta = sys.stdin.buffer.readline().decode("utf-8", "replace").strip()
+    finally:
+        signal.signal(signal.SIGINT, antes)
     if not respuesta:
         raise MalEscrita(
             f'No llegó nada. Escríbelo en la línea, con {opcion} "…".'
@@ -649,15 +718,9 @@ def _preguntar(que: str, opcion: str | None) -> str:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    quiza = None
+    a = argparse.Namespace(quiza=None)  # lo pone cada orden justo antes de escribir en la base
     try:
-        a = lector().parse_args(argv)
-        if a.orden == "corregir" and a.confirmo:
-            quiza = "Quizá sí se corrigió: corre otra vez la misma línea."
-        elif a.orden == "repetir" or getattr(a, "confirmo", None):
-            quiza = (
-                "Quizá sí se quitó: corre otra vez la misma línea. Repetirla no quita nada de más."
-            )
+        lector().parse_args(argv, a)
         lineas = asyncio.run(a.hacer(a, _preguntar))
     except MalEscrita as error:
         print(f"{error}\nNo se cambió nada.", file=sys.stderr)
@@ -669,7 +732,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         # Sólo el tipo. El mensaje de la base trae la fila, y el de una conexión, adónde iba.
         print(f"No se pudo terminar ({type(error).__name__}).", file=sys.stderr)
         print(
-            quiza or "No se cambió nada. Espera unos minutos y corre otra vez la misma línea.",
+            a.quiza or "No se cambió nada. Espera unos minutos y corre otra vez la misma línea.",
             file=sys.stderr,
         )
         return 1

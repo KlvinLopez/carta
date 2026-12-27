@@ -6,6 +6,7 @@ Como con quien comió, lo que cambia se compara fila por fila contra toda la bas
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import AsyncIterator, Callable, Coroutine
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -142,6 +143,43 @@ async def _quitar(sala: Sala, clase: Clase, quien: UUID) -> Quitado:
         return await _quita(clase, quien)(s)
 
 
+def _aparatos(ficha: str) -> dict[str, set[str]]:
+    """Los que enseña la ficha, por grupo. Cada uno va en su renglón, detrás de su código."""
+    grupos: dict[str, set[str]] = {}
+    grupo = ""
+    for renglon in ficha.splitlines():
+        if rotulo := re.match(r"  (\S[^:]*):", renglon):
+            grupo = rotulo[1]
+        elif suyo := re.fullmatch(r"    aparato-[0-9a-f]{8}  (.+)", renglon):
+            grupos.setdefault(grupo, set()).add(suyo[1])
+    return grupos
+
+
+def _codigo(ficha: str, nombre: str) -> str:
+    (codigo,) = re.findall(rf"^    (aparato-[0-9a-f]{{8}})  {re.escape(nombre)}$", ficha, re.M)
+    return str(codigo)
+
+
+async def _nombres(sala: Sala) -> set[str]:
+    return {f["nombre"] for (t, _), f in (await sala.foto()).items() if t == "aparato_personal"}
+
+
+async def _solo_estos(sala: Sala, quien: str, *aparatos: str) -> None:
+    """La persona se llama `quien` y ya no trabaja ahí; el restaurante tiene esos aparatos y dos de
+    siempre."""
+    await sala.baja()
+    await sala.hacer(
+        "UPDATE aparato_personal SET nombre = 'x' WHERE restaurante_id = :r", r=sala.local.id
+    )
+    await sala.hacer(
+        "UPDATE personal_restaurante SET nombre = :n WHERE id = :p",
+        n=quien,
+        p=sala.local.persona_id,
+    )
+    for aparato in aparatos:
+        await _aparato(sala, aparato)
+
+
 async def _comando(donde: Path, url: str, *argumentos: str, entrada: str = "") -> str:
     r = await comando(donde, url, *argumentos, entrada=entrada)
     assert (r.returncode, r.stderr.partition(": ")[2] if entrada else r.stderr) == (0, ""), r.stderr
@@ -160,10 +198,14 @@ async def test_del_personal_se_quita_el_nombre_y_se_conserva_lo_que_hizo(
     antes = await sala.foto()
     buscar = ("buscar-personal", "--restaurante", sala.local.slug)
     visto = await _comando(tmp_path, url_bd, *buscar, entrada="marisol\n")
-    assert "Persona 1 de 1" in visto and "José" not in visto
+    assert "Persona 1 de 1" in visto and "Nombre:        José" not in visto
     assert "Nombre:        Marisol\n" in visto
     assert "Hizo:          1 comandas que atendió, 0 comandas que sirvió" in visto
-    assert "Aparatos:      Teléfono de MARISOL\n" in visto
+    assert _aparatos(visto) == {
+        "Se renombran": {"Teléfono de MARISOL"},
+        "Quizá suyos": {"Mar y sol"},
+        "Los demás": {"Tablet de José", "Caja"},
+    }
     assert f"\nquitar {_de_marisol(sala)}\n" in visto
     assert await sala.foto() == antes
 
@@ -258,24 +300,28 @@ async def test_un_aparato_de_alguien_del_panel_que_se_llama_igual_se_queda_si_si
 
 
 # «el» y «y» no las tiene nadie más de la sala: José de la Peña ya cuida «de» y «la».
-@pytest.mark.parametrize("palabra", ["de", "del", "los", "las", "la", "San", "el", "y"])
+@pytest.mark.parametrize(
+    "palabra",
+    [
+        *("de", "del", "los", "las", "la", "San", "el", "y"),
+        *("Don", "Doña", "Sr.", "Sra.", "Srta.", "Señor", "SEÑORA", "Chef", "Jefe", "Jefa"),
+        *("Max", "Pro", "Plus", "mini", "Ultra", "Lite"),  # de los modelos
+    ],
+)
 async def test_una_palabra_que_no_es_de_nadie_no_cuenta_como_su_nombre(
-    sala: Sala, palabra: str
+    sala: Sala, url_bd: str, tmp_path: Path, palabra: str
 ) -> None:
-    await sala.baja()
-    await sala.hacer(
-        "UPDATE personal_restaurante SET nombre = :n WHERE id = :p",
-        n=f"Eva {palabra} Ríos",
-        p=sala.local.persona_id,
-    )
-    for nombre in (f"Caja {palabra} jueves", "Tableta de EVA", "Barra Rios"):
-        await _aparato(sala, nombre)
+    """Quitar a «Doña Lupe» renombraba «Teléfono de Doña Chayo»."""
+    ajeno = f"Teléfono {palabra} Chayo"
+    await _solo_estos(sala, f"{palabra} Eva Ríos", ajeno, "Tableta de EVA", "Barra Rios")
+    ver = await _comando(tmp_path, url_bd, "quitar", _de_marisol(sala))
+    assert _aparatos(ver) == {
+        "Se renombran": {"Tableta de EVA", "Barra Rios"},
+        "Los demás": {ajeno, "x"},
+    }
     hecho = await _quitar(sala, Clase.personal, sala.local.persona_id)
     assert dict(hecho.cuentas)["aparatos con su nombre"] == 2
-    nombres = {
-        f.get("nombre") for (t, _), f in (await sala.foto()).items() if t == "aparato_personal"
-    }
-    assert f"Caja {palabra} jueves" in nombres and "Tableta de EVA" not in nombres
+    assert await _nombres(sala) == {ajeno, "x", "Aparato"}
 
 
 async def test_con_el_restaurante_dado_de_baja_no_hace_falta_que_el_dueno_la_de_de_baja(
@@ -297,7 +343,8 @@ async def test_con_el_restaurante_dado_de_baja_no_hace_falta_que_el_dueno_la_de_
     persona = (await sala.foto())["personal_restaurante", str(sala.local.persona_id)]
     assert persona["activo"] is False
     # Ya no hay a quién darle de alta.
-    assert (await _quitar(sala, Clase.personal, sala.local.persona_id)).avisos == ()
+    otra_vez = await _quitar(sala, Clase.personal, sala.local.persona_id)
+    assert not [a for a in otra_vez.avisos if "de alta" in a]
 
 
 @pytest.mark.parametrize("abierto", [True, False])
@@ -310,71 +357,298 @@ async def test_a_quien_ya_no_trabajaba_ahi_no_se_le_habla_de_otra_alta(
     assert not [a for a in hecho.avisos if "de alta otra vez" in a]
 
 
-# Nombre de la persona → aparatos que se renombran y aparatos que sólo se dicen; lo demás, ni se menciona.
+# Nombre de la persona → los que se renombran, los que quizá son suyos y los demás.
 APARATOS = {
     "corto": ("Li Wei", {"Caja de Wei"}, {"Teléfono de Li", "LI"}, {"Lila", "Tablet"}),
     "de un lugar": (
         "Ana Barra",
         {"iPad de Ana"},
         {"Barra", "Tablet barra 2"},
-        {"Barrio", "iPad de Ada"},
+        {"Barrio", "iPad de Ada", "Teléfono de Anita"},
     ),
     "parecido": ("Marisol", {"MARISOL"}, {"Teléfono de Mari", "Marysol"}, {"Mario", "Caja sol"}),
     "partículas": ("Eva de la O", {"Eva"}, {"Evangelina"}, {"Caja de la entrada", "Bar o cocina"}),
+    "pegado": ("Marisol", {"Tel Marisol"}, set(), {"iPhoneMarisol"}),
+    "de cariño": ("Carlos", {"Tel Carlos"}, set(), {"Cel de Carlitos"}),
+    "empieza igual que un tratamiento": (
+        "Donato Delfín",
+        {"Tel Donato"},
+        set(),
+        {"Teléfono de Doña Chayo", "Caja del jueves"},
+    ),
+    "ninguno": ("Marisol", set(), set(), {"Caja", "iPhoneMarisol"}),
 }
 
 
 @pytest.mark.parametrize("caso", APARATOS)
-async def test_un_aparato_que_quiza_lleva_su_nombre_se_dice_y_no_se_toca(
+async def test_la_ficha_ensena_todos_los_aparatos_y_solo_renombra_los_seguros(
     sala: Sala, url_bd: str, tmp_path: Path, caso: str
 ) -> None:
-    nombre, suyos, quiza, ajenos = APARATOS[caso]
-    await sala.baja()
-    await sala.hacer(
-        "UPDATE aparato_personal SET nombre = 'x' WHERE restaurante_id = :r", r=sala.local.id
-    )
-    await sala.hacer(
-        "UPDATE personal_restaurante SET nombre = :n WHERE id = :p",
-        n=nombre,
-        p=sala.local.persona_id,
-    )
-    for aparato in suyos | quiza | ajenos:
-        await _aparato(sala, aparato)
-    ver = _seguido(await _comando(tmp_path, url_bd, "quitar", _de_marisol(sala)))
-    en_duda = ver.split("Quizá suyos: ", 1)[1].split(" Esto", 1)[0].split(" Se quita", 1)[0]
-    assert set(en_duda.split(", ")) == quiza
+    """Por el nombre no siempre se acierta: el que no se reconoce también está a la vista."""
+    nombre, suyos, quiza, demas = APARATOS[caso]
+    await _solo_estos(sala, nombre, *suyos, *quiza, *demas)
+    ver = await _comando(tmp_path, url_bd, "quitar", _de_marisol(sala))
+    esperado = {"Se renombran": suyos, "Quizá suyos": quiza, "Los demás": demas | {"x"}}
+    assert _aparatos(ver) == {grupo: a for grupo, a in esperado.items() if a}
+    assert ("  Se renombran:  ninguno\n" in ver) == (not suyos)
     hecho = await _quitar(sala, Clase.personal, sala.local.persona_id)
     assert dict(hecho.cuentas)["aparatos con su nombre"] == len(suyos)
-    (aviso,) = [a for a in hecho.avisos if a.startswith("Quizá")]
-    assert {n for n in suyos | quiza | ajenos if f"«{n}»" in aviso} == quiza
-    quedan = {f["nombre"] for (t, _), f in (await sala.foto()).items() if t == "aparato_personal"}
-    assert quedan == {"x", "Aparato"} | quiza | ajenos
+    aviso = " ".join(a for a in hecho.avisos if a.startswith("Quizá"))
+    assert {n for n in suyos | quiza | demas if f"«{n}»" in aviso} == quiza
+    assert await _nombres(sala) == {"x"} | ({"Aparato"} if suyos else set()) | quiza | demas
 
 
-@pytest.mark.parametrize("como", ["de baja", "vencido", "restaurante cerrado"])
+# Lo que hace que el dueño ya no vea un aparato en «Personal».
+YA_NO_LO_VE = {
+    "de baja": "UPDATE aparato_personal SET activo = false, baja_en = now(), motivo_baja = 'dueno' "
+    "WHERE restaurante_id = :r",
+    "vencido": "UPDATE aparato_personal SET autorizado_en = now() - interval '9 days', "
+    "ultimo_uso_en = now() - interval '4 days' WHERE restaurante_id = :r",
+    "restaurante cerrado": "UPDATE restaurante SET activo = false WHERE id = :r",
+}
+
+
+@pytest.mark.parametrize("como", YA_NO_LO_VE)
 async def test_uno_dudoso_que_el_dueno_ya_no_ve_se_renombra(
     sala: Sala, url_bd: str, tmp_path: Path, como: str
 ) -> None:
     """Nadie más podría cambiarlo después, y a nadie le sirve cómo se llama."""
     await sala.baja()
     await _aparato(sala, "Teléfono de Mari")
-    await sala.hacer(
-        {
-            "de baja": "UPDATE aparato_personal SET activo = false, baja_en = now(), "
-            "motivo_baja = 'dueno' WHERE restaurante_id = :r",
-            "vencido": "UPDATE aparato_personal SET autorizado_en = now() - interval '9 days', "
-            "ultimo_uso_en = now() - interval '4 days' WHERE restaurante_id = :r",
-            "restaurante cerrado": "UPDATE restaurante SET activo = false WHERE id = :r",
-        }[como],
-        r=sala.local.id,
-    )
-    ver = await _comando(tmp_path, url_bd, "quitar", _de_marisol(sala))
-    assert "Teléfono de Mari" in ver and "Quizá" not in ver
+    await sala.hacer(YA_NO_LO_VE[como], r=sala.local.id)
+    ver = _aparatos(await _comando(tmp_path, url_bd, "quitar", _de_marisol(sala)))
+    sin_uso = "" if como == "restaurante cerrado" else " (ya sin autorización)"
+    assert ver == {
+        "Se renombran": {
+            f"{n}{sin_uso}" for n in ("Teléfono de MARISOL", "Teléfono de Mari", "Mar y sol")
+        },
+        "Los demás": {f"{n}{sin_uso}" for n in ("Tablet de José", "Caja")},
+    }
     hecho = await _quitar(sala, Clase.personal, sala.local.persona_id)
     assert not [a for a in hecho.avisos if a.startswith("Quizá")]
+    assert await _nombres(sala) == {"Aparato", "Tablet de José", "Caja"}
+
+
+# A quién se quita, quién sigue, el aparato y en qué grupo sale.
+TAMBIEN_DE_QUIEN_SIGUE = {
+    "se le parece": ("Mario", "María", "Tablet de María", "Quizá suyos"),
+    "se llama igual": ("Marisol", "Marisol Ruiz", "Tablet de Marisol", "Quizá suyos"),
+    "de los dos": ("Marisol", "Beto Ruiz", "Marisol y Beto", "Quizá suyos"),
+    "con el mismo tratamiento": ("Don Chuy", "Don Beto", "Tablet de Don Beto", "Los demás"),
+    "sólo el apellido": ("Marisol Pérez", "Beto Pérez", "Tel Marisol Pérez", "Se renombran"),
+    "sólo una partícula": ("Marisol", "Beto de Anda", "Tablet de Marisol", "Se renombran"),
+}
+
+
+@pytest.mark.parametrize("como", ["a la vista", *YA_NO_LO_VE])
+@pytest.mark.parametrize("caso", TAMBIEN_DE_QUIEN_SIGUE)
+async def test_el_que_tambien_lleva_el_nombre_de_quien_sigue_no_se_renombra_solo(
+    sala: Sala, caso: str, como: str
+) -> None:
+    """Tampoco cuando el dueño ya no lo ve: con el restaurante cerrado se le quitaba a María."""
+    quien, sigue, aparato, grupo = TAMBIEN_DE_QUIEN_SIGUE[caso]
+    await _solo_estos(sala, quien, aparato)
+    await _alta(sala, sigue)
+    if como != "a la vista":
+        await sala.hacer(YA_NO_LO_VE[como], r=sala.local.id)
+    hecho = await _quitar(sala, Clase.personal, sala.local.persona_id)
+    se_va = grupo == "Se renombran"
+    assert dict(hecho.cuentas)["aparatos con su nombre"] == int(se_va)
+    assert await _nombres(sala) == {"x", "Aparato" if se_va else aparato}
+    dicho = " ".join(a for a in hecho.avisos if a.startswith("Quizá"))
+    assert (f"«{aparato}»" in dicho) is (grupo == "Quizá suyos")
+
+
+async def test_los_de_baja_que_ya_no_dicen_nada_no_salen(
+    sala: Sala, url_bd: str, tmp_path: Path
+) -> None:
+    """Uno vigente sale aunque se llame «Aparato»: es de los que el dueño ve."""
+    await _solo_estos(sala, "Marisol", "aparato", "Aparato 2")
+    await sala.hacer(YA_NO_LO_VE["de baja"], r=sala.local.id)
+    await _aparato(sala, "Aparato")
+    ver = await _comando(tmp_path, url_bd, "quitar", _de_marisol(sala))
+    assert _aparatos(ver) == {
+        "Los demás": {"Aparato", "Aparato 2 (ya sin autorización)", "x (ya sin autorización)"}
+    }
+
+
+async def test_un_restaurante_sin_aparatos_lo_dice(sala: Sala, url_bd: str, tmp_path: Path) -> None:
+    await sala.baja()
+    await sala.hacer(YA_NO_LO_VE["de baja"], r=sala.local.id)
+    await sala.hacer(
+        "UPDATE aparato_personal SET nombre = 'Aparato' WHERE restaurante_id = :r", r=sala.local.id
+    )
+    ver = await _comando(tmp_path, url_bd, "quitar", _de_marisol(sala))
+    assert "  Aparatos:      no hay ninguno\n" in ver
+    assert "--aparato" not in ver, "no hay cuál añadir"
+
+
+# --- Incluir uno a mano -----------------------------------------------------
+
+
+@pytest.mark.parametrize("como", ["a la vista", *YA_NO_LO_VE])
+async def test_un_aparato_se_incluye_a_mano_con_su_codigo(
+    sala: Sala, url_bd: str, tmp_path: Path, como: str
+) -> None:
+    """El que el comando no reconoce lo dice quien lee, también si el dueño ya no puede cambiarlo."""
+    await _solo_estos(sala, "Marisol", "iPhoneMarisol", "Marysol", "Caja")
+    if como != "a la vista":
+        await sala.hacer(YA_NO_LO_VE[como], r=sala.local.id)
+        await _alta(sala, "Marysol Ruiz")  # para que no se renombre solo
+    antes = await sala.foto()
+    ver = (await _comando(tmp_path, url_bd, "quitar", _de_marisol(sala))).replace(
+        " (ya sin autorización)", ""
+    )
+    assert "¿Algún otro es suyo? Añade a la línea --aparato y su código" in _seguido(ver)
+    uno_, dos = _codigo(ver, "iPhoneMarisol"), _codigo(ver, "Marysol")
+
+    # En mayúsculas o repetido es el mismo.
+    con = (
+        "quitar",
+        _de_marisol(sala),
+        "--aparato",
+        uno_,
+        "--aparato",
+        dos.upper(),
+        "--aparato",
+        uno_,
+    )
+    ver = (await _comando(tmp_path, url_bd, *con)).replace(" (ya sin autorización)", "")
+    assert _aparatos(ver) == {
+        "Se renombran": {"iPhoneMarisol", "Marysol"},
+        "Los demás": {"Caja", "x"},
+    }
+    opciones = f"--aparato {uno_} --aparato {dos}"
+    linea = f"quitar {_de_marisol(sala)} {opciones} --confirmo QUITAR"
+    assert f"\n{linea}\n" in ver
+    assert await sala.foto() == antes
+
+    hecho = await _comando(tmp_path, url_bd, *linea.split())
+    assert "nombre (1), aparatos con su nombre (2)" in hecho and "Quizá" not in hecho
+    assert await _nombres(sala) == {"Aparato", "Caja", "x"}
+    guarda = hecho.splitlines()[-1]
+    assert guarda.startswith(f"constancia-{_de_marisol(sala)}-") and guarda.endswith(f" {opciones}")
+
+    # La misma línea otra vez no cambia nada y da lo mismo que guardar.
     despues = await sala.foto()
-    assert donde_dice(despues, "Teléfono de Mari", "MARISOL", "Mar y sol") == set()
-    assert donde_dice(despues, "Tablet de José", "Caja") == {"aparato_personal.nombre"}
+    otra_vez = await _comando(tmp_path, url_bd, *linea.split())
+    assert otra_vez.startswith("Ya no quedaba nada que quitar de esta persona.\n")
+    assert otra_vez.splitlines()[-1] == guarda and await sala.foto() == despues
+
+
+@pytest.mark.ac("AC-48.4")
+async def test_lo_incluido_a_mano_se_vuelve_a_quitar_en_una_copia(
+    sala: Sala, url_bd: str, tmp_path: Path
+) -> None:
+    """La constancia lleva los códigos, que no dicen de quién son. Uno que la copia todavía no tenía no
+    detiene lo demás."""
+    await _solo_estos(sala, "Marisol", "iPhoneMarisol")
+    codigo = _codigo(await _comando(tmp_path, url_bd, "quitar", _de_marisol(sala)), "iPhoneMarisol")
+    antes = await sala.foto()  # como en la copia
+    constancia = Constancia(Numero(Clase.personal, sala.local.persona_id), datetime.now(UTC).date())
+    falta = "aparato-00000000"
+    hecho = await _comando(
+        tmp_path,
+        url_bd,
+        *("repetir", str(constancia), "--aparato", codigo, "--aparato", falta),
+    )
+    assert "nombre (1), aparatos con su nombre (1)" in hecho
+    assert f"En esta copia no está {falta}: no había nada que cambiarle." in _seguido(hecho)
+    assert hecho.splitlines()[-1] == f"{constancia} --aparato {codigo} --aparato {falta}"
+    assert await _nombres(sala) == {"Aparato", "x"}
+    assert donde_dice(antes, "iPhoneMarisol") == {"aparato_personal.nombre"}
+
+
+async def test_a_mano_tampoco_se_toca_un_aparato_de_otro_restaurante(
+    sala: Sala, url_bd: str, tmp_path: Path
+) -> None:
+    await sala.baja()
+    async with escena(sala.motor) as otra:
+        await _aparato(sala, "Tablet ajena", otra.local.id)
+        async with sala.fabrica() as s:
+            ajeno = await uno(
+                s, "SELECT id FROM aparato_personal WHERE restaurante_id = :r", r=otra.local.id
+            )
+        antes = await sala.foto()
+        codigo = f"aparato-{str(ajeno)[:8]}"
+        for confirmo in ((), ("--confirmo", "QUITAR")):
+            r = await comando(
+                tmp_path, url_bd, "quitar", _de_marisol(sala), "--aparato", codigo, *confirmo
+            )
+            assert (r.returncode, r.stdout) == (1, "")
+            assert r.stderr == (
+                f"No se quitó nada: {codigo} no es de un solo aparato de su restaurante. Cópialo de la "
+                "ficha.\n"
+            )
+        assert await sala.foto() == antes
+
+
+@pytest.mark.parametrize("clase", [Clase.personal, Clase.dueno])
+async def test_un_codigo_que_es_de_dos_aparatos_no_elige_por_su_cuenta(
+    sala: Sala, clase: Clase
+) -> None:
+    """Son ocho cifras de un número al azar: casi imposible, y aun así no se le cambia a otro."""
+    await sala.baja()
+    await _tambien_lo_administra(sala)
+    quien = sala.local.persona_id if clase is Clase.personal else sala.local.dueno_id
+    for fin in "12":
+        await sala.hacer(
+            "INSERT INTO aparato_personal (id, restaurante_id, nombre, secreto_hash) VALUES "
+            f"(CAST('abcdef01-0000-4000-8000-00000000000{fin}' AS uuid), :r, 'Caja {fin}', {HEX})",
+            r=sala.local.id,
+        )
+    antes = await sala.foto()
+    numero, hoy, a_mano = Numero(clase, quien), datetime.now(UTC).date(), ("aparato-abcdef01",)
+    async with sala.fabrica() as s:
+        with pytest.raises(Rechazo, match=a_mano[0]):
+            await derechos.quitar(s, numero, hoy=hoy, aparatos=a_mano)
+    async with sala.fabrica() as s:
+        with pytest.raises(Rechazo, match=a_mano[0]):
+            await derechos.repetir(s, Constancia(numero, hoy), a_mano)
+    assert await sala.foto() == antes
+
+
+async def test_repetirlo_vuelve_a_ensenar_los_que_quiza_son_suyos(
+    sala: Sala, url_bd: str, tmp_path: Path
+) -> None:
+    """Se cerró la terminal antes de leerlos. Su nombre ya no está para comparar, así que son todos los
+    que digan algo."""
+    await _solo_estos(sala, "Marisol", "Marysol", "iPhoneMarisol", "Aparato", "Tel Marisol")
+    linea = ("quitar", _de_marisol(sala), "--confirmo", "QUITAR")
+    assert "«Marysol»" in await _comando(tmp_path, url_bd, *linea)
+    despues = await sala.foto()
+    otra_vez = await _comando(tmp_path, url_bd, *linea)
+    assert otra_vez.startswith("Ya no quedaba nada que quitar de esta persona.\n")
+    dicho = _seguido(otra_vez)
+    assert "Por su nombre no se sabe qué aparatos son suyos, y no se tocaron: " in dicho
+    assert {n for n in await _nombres(sala) if f"«{n}» (aparato-" in dicho} == {
+        "Marysol",
+        "iPhoneMarisol",
+        "x",
+    }
+    ver = await _comando(tmp_path, url_bd, "quitar", _de_marisol(sala))
+    assert _aparatos(ver) == {
+        "Quizá suyos": {"Marysol", "iPhoneMarisol", "x"},
+        "Los demás": {"Aparato"},
+    }
+    assert await sala.foto() == despues
+
+
+@pytest.mark.parametrize("como", ["a la vista", *YA_NO_LO_VE])
+async def test_el_consejo_de_cambiarlo_en_personal_sale_solo_si_el_dueno_puede(
+    sala: Sala, como: str
+) -> None:
+    await _solo_estos(sala, "Mario", "Tablet de María", "Tel Mario")
+    await _alta(sala, "María")
+    if como != "a la vista":
+        await sala.hacer(YA_NO_LO_VE[como], r=sala.local.id)
+    hecho = await _quitar(sala, Clase.personal, sala.local.persona_id)
+    renombrados, quiza = hecho.avisos[:2]
+    assert renombrados.startswith("Los aparatos que llevaban su nombre ahora se llaman «Aparato»")
+    assert quiza.startswith("Quizá otros aparatos también llevan su nombre, y no se tocaron: ")
+    puede = como == "a la vista"
+    assert ("«Personal»" in renombrados) is ("«Personal»" in quiza) is puede
+    assert "corre otra vez la línea con --aparato y su código" in quiza
 
 
 async def test_si_la_dan_de_alta_mientras_tanto_no_se_quita(sala: Sala) -> None:
@@ -698,13 +972,17 @@ async def test_los_aparatos_con_el_nombre_del_dueno_dejan_de_decirlo(
         await _aparato(sala, "Tableta RAMONA", otro.local.id)
         await _aparato(sala, "Tableta de Ramona", ajeno.local.id)
         ver = await _comando(tmp_path, url_bd, "quitar", _del_dueno(sala))
-        assert "Tableta RAMONA" in ver and "iPhone de Ramona" in ver
-        assert "Tableta de Ramona" not in ver and "Caja del fondo" not in ver
-        assert "Quizá suyos:   Tablet Romona\n" in ver
+        assert _aparatos(ver) == {
+            "Se renombran": {"Tableta RAMONA", "iPhone de Ramona"},
+            "Quizá suyos": {"Tablet Romona"},
+            "Los demás": {
+                *("Teléfono de MARISOL", "Tablet de José", "Caja", "Mar y sol", "Caja del fondo")
+            },
+        }
         hecho = await _comando(tmp_path, url_bd, "quitar", _del_dueno(sala), "--confirmo", "QUITAR")
         assert "aparatos con su nombre (2)" in hecho
         assert "ahora se llaman «Aparato»" in _seguido(hecho)
-        assert "y no se tocaron: «Tablet Romona»." in _seguido(hecho)
+        assert "y no se tocaron: «Tablet Romona» (aparato-" in _seguido(hecho)
         despues = await sala.foto()
         de = {f["restaurante_id"] for (t, _), f in despues.items() if f.get("nombre") == "Aparato"}
         assert de == {str(sala.local.id), str(otro.local.id)}
@@ -734,7 +1012,44 @@ async def test_avisa_si_en_personal_hay_alguien_con_su_nombre_y_no_lo_toca(
     donde = {"personal_restaurante.nombre"} | ({"aparato_personal.nombre"} if activo else set())
     assert donde_dice(despues, "Ramona") == donde  # el aparato puede ser de quien sigue
     otra_vez = await _quitar(sala, Clase.dueno, sala.local.dueno_id)
-    assert not otra_vez.habia and otra_vez.avisos[1:] == ()
+    assert not otra_vez.habia
+    assert not [a for a in otra_vez.avisos if "«Personal» que se llama" in a]
+
+
+async def test_de_un_dueno_sin_nombre_se_ensenan_todos_y_se_incluye_a_mano(
+    sala: Sala, url_bd: str, tmp_path: Path
+) -> None:
+    """Con el enlace del correo Google no da ningún nombre: no hay con qué comparar, y se callaban
+    todos. A mano vale el de cualquiera de sus restaurantes, y sólo de los suyos."""
+    await sala.hacer(
+        "UPDATE usuario SET nombre_display = NULL WHERE id = :u", u=sala.local.dueno_id
+    )
+    await _tambien_lo_administra(sala)
+    async with escena(sala.motor) as otro:
+        await sala.hacer(
+            "INSERT INTO operador_restaurante (usuario_id, restaurante_id, rol) "
+            "VALUES (:u, :r, 'gerente')",
+            u=sala.local.dueno_id,
+            r=otro.local.id,
+        )
+        await _aparato(sala, "iPhone de Ramona", otro.local.id)
+        await _aparato(sala, "Aparato", otro.local.id)
+        ver = await _comando(tmp_path, url_bd, "quitar", _del_dueno(sala))
+        todos = {"Teléfono de MARISOL", "Tablet de José", "Caja", "Mar y sol", "iPhone de Ramona"}
+        assert _aparatos(ver) == {"Quizá suyos": todos, "Los demás": {"Aparato"}}
+        assert "Quizá suyos:   por su nombre no se sabe: mira si alguno lo es\n" in ver
+        codigo = _codigo(ver, "iPhone de Ramona")
+        linea = ("quitar", _del_dueno(sala), "--aparato", codigo, "--confirmo", "QUITAR")
+        hecho = await _comando(tmp_path, url_bd, *linea)
+        constancia = hecho.splitlines()[-1]
+        assert constancia.endswith(f" --aparato {codigo}")
+        assert "nombre y cuenta (1), aparatos con su nombre (1)" in hecho
+        assert await _nombres(sala) == (todos - {"iPhone de Ramona"}) | {"Aparato"}
+        falta = "aparato-00000000"
+        otra_vez = await _comando(
+            tmp_path, url_bd, "repetir", *constancia.split(), "--aparato", falta
+        )
+        assert f"En esta copia no está {falta}: " in _seguido(otra_vez)
 
 
 # --- La cuenta sin restaurante (menor 9) ------------------------------------
