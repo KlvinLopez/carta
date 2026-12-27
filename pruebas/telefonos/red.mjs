@@ -17,7 +17,8 @@
  *
  * Deja `red.json` con los controles (`resultados`) y cada vuelta. Sale con 1 sólo si falla un control: la medida no vale.
  */
-import { writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -26,6 +27,7 @@ import { Android } from './android.mjs';
 import { Ensayo } from './ensayo.mjs';
 import { comun, decir, esperar, esperarA, levantar, PRODUCTO, SALIDA } from './entorno.mjs';
 import { HOST_CARTA, HOST_PANEL, PUERTO_FRENTE } from './frente.mjs';
+import { porQueNoVale, resumida } from './red-reglas.mjs';
 import { Vigia } from './vigia.mjs';
 
 const ENSAYO = Boolean(process.env.ENSAYO);
@@ -84,14 +86,21 @@ const comprobar = (nombre, bien, detalle = '') => {
 /** El frontend de otro commit, con la misma configuración de acceso de mentira que `preparar-linux.sh`. */
 function distDe(sha) {
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('`rama=` pide el SHA completo.');
-  const carpeta = join(process.env.RUNNER_TEMP ?? tmpdir(), `carta-${sha.slice(0, 8)}`);
   const git = (...args) => execFileSync('git', args, { cwd: PRODUCTO, stdio: ['ignore', 'pipe', 'inherit'], timeout: 180_000 });
-  git('fetch', '--quiet', '--depth=1', 'origin', sha);
+  try {
+    execFileSync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd: PRODUCTO, stdio: 'ignore' });
+  } catch {
+    // Sólo en la CI, cuya copia ya viene recortada: en la de una persona, `--depth` le recortaría la historia.
+    git('fetch', '--quiet', ...(process.env.CI ? ['--depth=1'] : []), 'origin', sha);
+  }
+  // Una carpeta nueva cada vez, que se quita al salir: una fija chocaba en la segunda corrida.
+  const carpeta = mkdtempSync(join(process.env.RUNNER_TEMP ?? tmpdir(), `carta-${sha.slice(0, 8)}-`));
   git('worktree', 'add', '--quiet', '--detach', carpeta, sha);
+  process.once('exit', () => git('worktree', 'remove', '--force', carpeta));
   const npm = (...args) =>
     execFileSync('npm', ['--prefix', join(carpeta, 'frontend'), ...args], {
       cwd: carpeta,
-      stdio: 'ignore',
+      stdio: 'inherit', // si falla, que se vea por qué
       timeout: 600_000,
       env: { ...process.env, VITE_FIREBASE_API_KEY: 'clave-falsa-de-guion', VITE_FIREBASE_AUTH_DOMAIN: 'carta-guion.firebaseapp.com', VITE_FIREBASE_PROJECT_ID: 'carta-guion', VITE_FIREBASE_APP_ID: '1:1:web:guion' },
     });
@@ -138,19 +147,28 @@ class RedAndroid {
   }
 }
 
-/** En el ensayo no hay teléfono: el «modo avión» es el `offline` de Chromium, y lo demás no hace nada. */
+/** En el ensayo no hay teléfono: sin red (avión, o sin WiFi ni datos) es el `offline` de Chromium. */
 class RedEnsayo {
   constructor(telefono) {
-    Object.assign(this, { telefono, sinRed: false, porDatos: false });
+    Object.assign(this, { telefono, sinRed: false, porDatos: false, enAvion: false, conWifi: true, conDatos: true });
   }
-  async avion(si) {
-    this.sinRed = si;
-    await this.telefono.pagina.context().setOffline(si);
+  async poner(cambio) {
+    Object.assign(this, cambio);
+    const sinRed = this.enAvion || (!this.conWifi && !this.conDatos);
+    this.porDatos = !this.conWifi;
+    if (sinRed === this.sinRed) return;
+    this.sinRed = sinRed;
+    await this.telefono.pagina.context().setOffline(sinRed);
   }
-  async wifi(si) {
-    this.porDatos = !si;
+  avion(si) {
+    return this.poner({ enAvion: si });
   }
-  async datos() {}
+  wifi(si) {
+    return this.poner({ conWifi: si });
+  }
+  datos(si) {
+    return this.poner({ conDatos: si });
+  }
   async llega() {
     return !this.sinRed;
   }
@@ -327,7 +345,15 @@ async function conectarLaPagina() {
  * la caché del navegador y la siguiente la esperaría: se mediría la vuelta de antes. El worker y sus copias se quedan.
  */
 async function chromeNuevo() {
-  if (ENSAYO) return;
+  if (ENSAYO) {
+    // Como en el teléfono. Sin reiniciarlo quedaban los workers de las vueltas anteriores y el depurador tomaba uno muerto.
+    const { enAvion, conWifi, conDatos } = red;
+    cdp.cerrar();
+    await telefono.cerrar();
+    await abrirElTelefono();
+    await red.poner({ enAvion, conWifi, conDatos });
+    return;
+  }
   await irA('about:blank').catch(() => undefined);
   cdp.cerrar();
   await telefono.orden('am force-stop com.android.chrome');
@@ -495,7 +521,6 @@ async function vueltaPersona(nombre) {
     const enCamino = delMenuEnElServidor().at(-1);
     const { t0, tRed, volvio } = await cambiar(caso);
     if (!volvio) throw new Error('La red no volvió en 60 s.');
-    if (t0 - enCamino.t >= DEMORA_MS) throw new Error('El reintento ya se había contestado cuando cambió la red.');
     const ms = await vigia.tardo(DEL_MENU, t0, { plazo: PERSONA_MS });
     return {
       caso: nombre,
@@ -567,6 +592,9 @@ try {
       while (hechas < VUELTAS && malas < 4) {
         try {
           const v = persona ? await vueltaPersona(nombre) : await vuelta(nombre, forma);
+          // Una vuelta que no puede haber medido lo que dice no se guarda.
+          const imposible = porQueNoVale(resumida(v), datos.parte);
+          if (imposible) throw new Error(imposible);
           datos.vueltas.push(v);
           hechas += 1;
           decir(`  ${nombre} ${forma} ${hechas}/${VUELTAS}: ${resumenDe(v)}`);
@@ -581,6 +609,8 @@ try {
       comprobar(`${nombre} · ${forma}: ${VUELTAS} vueltas que valen`, hechas === VUELTAS, `${hechas} buenas, ${malas} que no`);
     }
   }
+  // En el ensayo no hay teléfono que falle: una vuelta descartada es un error del guion.
+  if (ENSAYO) comprobar('en el ensayo ninguna vuelta se descarta', !datos.invalidas.length, datos.invalidas.map((i) => `${i.caso}: ${i.por}`).join('; '));
   await controles('al terminar');
 } catch (error) {
   comprobar('el guion llegó al final', false, error.message);

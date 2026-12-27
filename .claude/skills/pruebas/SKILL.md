@@ -384,7 +384,10 @@ Safari de iOS y Chrome de Android de verdad, en las máquinas de GitHub, contra 
 - **Lleva un caso «nada cambia».** Fue lo que delató un guion que tomaba cualquier suceso de red de Chrome por un fallo: por el WebSocket crudo del depurador llegan todos, y sólo `Network.loadingFailed` es uno.
 - **El ensayo tiene que escuchar por el mismo camino que el teléfono.** El de entonces pedía sólo cuatro sucesos y salía en verde con el fallo dentro.
 - **Para cortar la red del Android de verdad,** llega a Carta por `10.0.2.2`, no por `adb reverse`, que no pasa por su WiFi.
-- **Una petición colgada sobrevive a la vuelta:** la página corta la suya, el service worker no, y Chrome retiene unos 20 s otra a la misma dirección. Arranca Chrome de nuevo antes de cada vuelta.
+- **Una petición colgada sobrevive a la vuelta:** la página corta la suya, el service worker no, y Chrome retiene unos 20 s otra a la misma dirección. Arranca Chrome de nuevo antes de cada vuelta, **también el del ensayo**: el suyo conservaba los workers muertos, el depurador tomaba uno y ningún ensayo vio nunca la petición del worker.
+- **Cada vuelta se descarta si no puede haber medido lo que dice** (`red-reglas.mjs`), y en el ensayo una descartada es un fallo. Sin eso, un guion roto sale en verde con cifras imposibles.
+- **Antes de explicar algo de la red, mira cuántas conexiones había ocupadas.** Con HTTP/1.1 Chrome abre 6 al mismo servidor; con las 6 colgadas no llega nada más, y eso es del montaje, no de producción.
+- **La CI no corre estos guiones; sólo mira con `tsc` que no usen un nombre sin definir** (`frontend/node_modules/.bin/tsc -p pruebas/telefonos/tsconfig.json`). Lo que Chrome trae y TypeScript no conoce se declara en `navegador.d.ts`.
 
 ## Al quitar una ruta de `contrato.py` (trampas de T-3.3)
 

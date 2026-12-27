@@ -12,30 +12,30 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { TRABAJOS } from './matriz.mjs';
+import { resumida } from './red-reglas.mjs';
 
 const [carpeta, informe, ...corridas] = process.argv.slice(2);
 if (!informe) throw new Error('Uso: red-informe.mjs <carpeta de artefactos> <informe.md> <id de corrida>…');
 const DATOS = informe.replace(/\.md$/, '.json');
 const gh = (ruta) => JSON.parse(execFileSync('gh', ['api', `repos/klvinlopez/carta/${ruta}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
 
-const fin = (u) => (u ? { como: u.como, error: u.error ?? null, copia: Boolean(u.copia), ms: u.msDesdeLaRed ?? null, salio: u.salio ?? null, tardo: u.msDesdeQueSalio ?? null } : null);
-const resumida = (v) => ({
-  caso: v.caso,
-  forma: v.forma,
-  controlada: v.controlada ?? null,
-  msSinRed: v.msSinRed,
-  red: v.red ? [v.red.antes, v.red.despues] : null,
-  avisos: v.avisos?.map(([ms, tipo]) => [ms, tipo]) ?? null,
-  menu: fin(v.menu),
-  worker: fin(v.menuDelWorker),
-  sonda: fin(v.sonda) ?? (v.sondaEnLaPagina ? { como: v.sondaEnLaPagina.como, error: v.sondaEnLaPagina.error ?? null, ms: v.sondaEnLaPagina.msDesdeLaRed ?? null } : null),
-  delMenu: v.delMenu?.map(fin) ?? null,
-  msHastaElMenu: v.msHastaElMenu,
-  msDesdeElCambio: v.msHastaElMenuDesdeElCambio,
-  pedidasDespues: v.pedidasDespues,
-  menuALaVista: v.menuALaVista ?? null,
-  servidor: v.servidor.map((p) => ({ llego: p.llego, retenida: p.retenida, estado: p.estado, cerrada: p.cerrada, completa: p.completa })),
-});
+/**
+ * Del registro del servidor, las tandas de peticiones que nadie contestó sin contar las de la API (el menú): fotos y
+ * `sw.js`. Con la red callada y la copia a la vista hay una tanda por vuelta.
+ */
+function sinContestar(registro) {
+  const tandas = [];
+  let antes = -Infinity;
+  for (const linea of registro.split('\n')) {
+    const m = /^(\S+) \S+ GET (\S+) → sin respuesta/.exec(linea);
+    if (!m || m[2].startsWith('/api/')) continue;
+    const t = Date.parse(m[1]);
+    if (t - antes > 25_000) tandas.push([]);
+    tandas.at(-1).push(m[2].endsWith('.webp') ? 'una foto' : `\`${m[2]}\``);
+    antes = t;
+  }
+  return tandas;
+}
 
 const guardado = existsSync(DATOS) ? JSON.parse(readFileSync(DATOS, 'utf8')) : [];
 const trabajos = guardado.filter((t) => !corridas.includes(t.corrida));
@@ -46,6 +46,9 @@ for (const corrida of corridas) {
     const archivo = join(carpeta, corrida, id, 'red.json');
     if (!existsSync(archivo)) continue;
     const datos = JSON.parse(readFileSync(archivo, 'utf8'));
+    const conCopiaCallada = datos.vueltas.filter((v) => v.forma === 'con-copia' && v.caso.startsWith('callada')).length;
+    const colgadas = conCopiaCallada ? sinContestar(readFileSync(join(carpeta, corrida, id, 'peticiones.txt'), 'utf8')) : null;
+    if (colgadas && colgadas.length !== conCopiaCallada) throw new Error(`${id}: ${colgadas.length} tandas sin contestar para ${conCopiaCallada} vueltas con copia.`);
     const job = jobs.find((j) => j.name.endsWith(` · ${TRABAJOS[id]?.que}`));
     if (!job) throw new Error(`La corrida ${corrida} no tiene el trabajo ${id}.`);
     trabajos.push({
@@ -60,6 +63,7 @@ for (const corrida of corridas) {
       controles: datos.resultados,
       invalidas: datos.invalidas,
       vueltas: datos.vueltas.map(resumida),
+      colgadas,
     });
   }
 }
@@ -121,13 +125,14 @@ const peticion = (lista) =>
   );
 const vistos = (lista) =>
   tabla(
-    ['Caso', 'Forma', 'Sin red (mediana)', 'Red antes → después', 'Avisos que recibió la página (en cuántas vueltas)', 'La retenida, en el servidor', 'Peticiones del menú que llegaron (por vuelta)'],
+    ['Caso', 'Forma', 'Código', 'Sin red (mediana)', 'Red antes → después', 'Avisos que recibió la página (en cuántas vueltas)', 'La retenida, en el servidor', 'Peticiones del menú que llegaron (por vuelta)'],
     lista.map((g) => {
       const tipos = g.vueltas.flatMap((v) => [...new Set((v.avisos ?? []).map((a) => a[1]))]);
       const retenidas = g.vueltas.map((v) => v.servidor.find((p) => p.retenida));
       return [
         CASO[g.caso],
         FORMA[g.forma],
+        codigo(g.rama),
         seg(mediana(g.vueltas.map((v) => v.msSinRed))),
         contar(g.vueltas.map((v) => (v.red?.[0] ? `${v.red[0]} → ${v.red[1]}` : '—'))),
         contar(tipos),
@@ -141,10 +146,14 @@ const NOMBRE_DE_RAMA = { d7916217: 'PR 248 ' };
 const codigo = (rama) => (rama ? `${NOMBRE_DE_RAMA[rama.slice(0, 8)] ?? ''}(\`${rama.slice(0, 8)}\`)` : '`master`');
 const persona = (lista) =>
   tabla(
-    ['Caso', 'Código', 'Vueltas', 'De volver la red a ver el menú: mediana', 'Cada vuelta, de menor a mayor (s)', 'No se vio en 90 s', 'Peticiones del menú que llegaron tras el cambio (por vuelta)', 'Con el worker al mando', ''],
+    ['Caso', 'Código', 'Vueltas', 'De volver la red a ver el menú: mediana', 'Desde el cambio: mediana', 'El menú que se vio llegó de', 'Cada vuelta, de menor a mayor (s)', 'No se vio en 90 s', 'Peticiones del menú que llegaron tras el cambio (por vuelta)', 'Con el worker al mando', ''],
     lista.map((g) => {
       const ms = g.vueltas.map((v) => v.msHastaElMenu).filter((x) => x !== null).sort((a, b) => a - b);
-      return [CASO[g.caso], codigo(g.rama), g.vueltas.length, seg(mediana(ms)), ms.map((x) => (x / 1000).toFixed(1)).join(' · ') || '—', g.vueltas.length - ms.length, contar(g.vueltas.map((v) => `${v.pedidasDespues}`)), g.vueltas.filter((v) => v.controlada).length, enlace(g)];
+      const deDonde = g.vueltas.map((v) => {
+        const ultima = v.delMenu.filter((u) => u.como === 'contestó').at(-1);
+        return !ultima ? 'ninguna parte' : ultima.copia ? 'la copia' : 'el servidor';
+      });
+      return [CASO[g.caso], codigo(g.rama), g.vueltas.length, seg(mediana(ms)), `${(mediana(g.vueltas.map((v) => v.msDesdeElCambio)) / 1000).toFixed(2)} s`, contar(deDonde), ms.map((x) => (x / 1000).toFixed(1)).join(' · ') || '—', g.vueltas.length - ms.length, contar(g.vueltas.map((v) => `${v.pedidasDespues}`)), g.vueltas.filter((v) => v.controlada).length, enlace(g)];
     }),
   );
 
@@ -218,13 +227,18 @@ function tercero() {
 /** La pregunta de la tarea, por caso: contestó, falló o se quedó colgada. Que la app la corte a los 15 s es colgada. */
 function resumen() {
   const por = new Map();
-  for (const t of trabajos.filter((t) => t.parte === 1)) for (const v of t.vueltas) por.set(v.caso, [...(por.get(v.caso) ?? []), v]);
+  for (const t of trabajos.filter((t) => t.parte === 1))
+    for (const v of t.vueltas) {
+      const clave = `${v.caso}|${t.rama ?? ''}`;
+      if (!por.has(clave)) por.set(clave, { caso: v.caso, rama: t.rama, vueltas: [] });
+      por.get(clave).vueltas.push(v);
+    }
   const tres = (lista) => ['contestó', 'falló'].map((c) => lista.filter((u) => u?.como === c).length).concat(lista.filter((u) => u && u.como !== 'contestó' && u.como !== 'falló').length).join(' / ');
   return tabla(
-    ['Caso', 'Petición sin plazo: contestó / falló / colgada', 'Menú sin copia: contestó / falló / colgada', 'Con `offline` u `online` en la página'],
-    orden.filter((c) => por.has(c)).map((c) => {
-      const vs = por.get(c);
-      return [CASO[c], tres(vs.map((v) => v.sonda)), tres(vs.filter((v) => v.forma === 'sin-copia').map((v) => v.menu)), `${vs.filter((v) => (v.avisos ?? []).some((a) => a[1] === 'offline' || a[1] === 'online')).length} de ${vs.length}`];
+    ['Caso', 'Código', 'Petición sin plazo: contestó / falló / colgada', 'Menú sin copia: contestó / falló / colgada', 'Con `offline` u `online` en la página'],
+    [...por.values()].sort((a, b) => orden.indexOf(a.caso) - orden.indexOf(b.caso) || String(a.rama).localeCompare(String(b.rama))).map((g) => {
+      const vs = g.vueltas;
+      return [CASO[g.caso], codigo(g.rama), tres(vs.map((v) => v.sonda)), tres(vs.filter((v) => v.forma === 'sin-copia').map((v) => v.menu)), `${vs.filter((v) => (v.avisos ?? []).some((a) => a[1] === 'offline' || a[1] === 'online')).length} de ${vs.length}`];
     }),
   );
 }
@@ -233,11 +247,12 @@ function resumen() {
 function calladaConCopia() {
   const rango = (l, f) => (Math.min(...l) === Math.max(...l) ? f(l[0]) : `${f(Math.min(...l))} – ${f(Math.max(...l))}`);
   return tabla(
-    ['Caso', 'Vueltas', 'Veces que la página volvió a pedir el menú (por vuelta)', 'Llegaron al servidor, además de la retenida', 'De la llegada de la retenida a la última de esas peticiones', ''],
+    ['Caso', 'Código', 'Vueltas', 'Veces que la página volvió a pedir el menú (por vuelta)', 'Llegaron al servidor, además de la retenida', 'De la llegada de la retenida a la última de esas peticiones', ''],
     grupos(1)
       .filter((g) => g.forma === 'con-copia' && g.caso.startsWith('callada'))
       .map((g) => [
         CASO[g.caso],
+        codigo(g.rama),
         g.vueltas.length,
         rango(g.vueltas.map((v) => v.delMenu.length - 1), String),
         g.vueltas.reduce((n, v) => n + v.servidor.length - 1, 0),
@@ -254,12 +269,12 @@ function calladaConCopia() {
 function calladaEspera() {
   const tres = (l) => (l.length ? `${seg(mediana(l))} (${seg(Math.min(...l))} – ${seg(Math.max(...l))})` : '—');
   return tabla(
-    ['Caso', 'Vueltas', 'De mandar la petición a que la app la corta: mediana (mín – máx)', 'De volver la red a que llega el menú: mediana (mín – máx)', 'Sin menú 30 s después de volver la red', ''],
+    ['Caso', 'Código', 'Vueltas', 'De mandar la petición a que la app la corta: mediana (mín – máx)', 'De volver la red a que llega el menú: mediana (mín – máx)', 'Sin menú 30 s después de volver la red', ''],
     grupos(1)
       .filter((g) => g.forma === 'sin-copia' && g.caso.startsWith('callada'))
       .map((g) => {
         const llego = g.vueltas.map((v) => v.delMenu.find((u) => u.como === 'contestó')?.ms).filter((x) => x !== undefined);
-        return [CASO[g.caso], g.vueltas.length, tres(g.vueltas.map((v) => v.menu.tardo)), tres(llego), g.vueltas.length - llego.length, enlace(g)];
+        return [CASO[g.caso], codigo(g.rama), g.vueltas.length, tres(g.vueltas.map((v) => v.menu.tardo)), tres(llego), g.vueltas.length - llego.length, enlace(g)];
       }),
   );
 }
@@ -287,7 +302,40 @@ function causas() {
   );
 }
 
+/** Lo que había sin contestar con la red callada y la copia a la vista, además del menú y la petición sin plazo. */
+function seis() {
+  return tabla(
+    ['Código', 'Vueltas con copia', 'Peticiones más sin contestar (por vuelta)', 'De qué eran', ''],
+    trabajos
+      .filter((t) => t.colgadas)
+      .map((t) => [codigo(t.rama), t.colgadas.length, contar(t.colgadas.map((c) => `${c.length}`)), contar(t.colgadas.flat()), `[corrida](${t.enlace})`]),
+  );
+}
+
+/** Parte 1: peticiones del menú posteriores a la primera que no acabaron, en vueltas en que la página oyó `online`. */
+function despuesDeOnline() {
+  return tabla(
+    ['Trabajo', 'Vuelta del `.json` (desde 0)', 'Caso', 'Forma'],
+    trabajos
+      .filter((t) => t.parte === 1)
+      .flatMap((t) =>
+        t.vueltas.flatMap((v, i) =>
+          (v.avisos ?? []).some((a) => a[1] === 'online') && v.delMenu.slice(1).some((u) => u.como === 'colgada') ? [[`[${t.id}](${t.enlace})`, i, CASO[v.caso], FORMA[v.forma]]] : [],
+        ),
+      ),
+  );
+}
+
+/** La petición sin plazo, vista por el depurador y por la página: cuánto se separan las horas de su final. */
+function testigos() {
+  const d = trabajos.flatMap((t) => t.vueltas.map((v) => v.testigos)).filter((x) => x !== null && x !== undefined).map(Math.abs);
+  return tabla(['Vueltas con las dos horas', 'Diferencia: mediana', 'Diferencia: máxima'], d.length ? [[d.length, `${mediana(d)} ms`, `${Math.max(...d)} ms`]] : []);
+}
+
 const bloques = {
+  seis: seis(),
+  despuesdeonline: despuesDeOnline(),
+  testigos: testigos(),
   causas: causas(),
   calladaespera: calladaEspera(),
   calladacopia: calladaConCopia(),
