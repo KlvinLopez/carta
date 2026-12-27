@@ -10,6 +10,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { escucharAudio } from './audio-chrome.mjs';
 import { comun, decir, esperar, esperarA, levantar, SALIDA, secreto } from './entorno.mjs';
 import { Oido } from './oido.mjs';
 import { distRoto } from './roto.mjs';
@@ -25,9 +26,13 @@ const { frente, servidor, duena, apagar } = await levantar({ duena: true, dist: 
 let telefono;
 let vigia;
 let oido = null;
+let audio = null;
+const decirAudio = async (desde, cuando = '') => audio && decir(`    audio de Chrome${cuando}: ${await audio.resumen(desde)}`);
 const { paso, foto, pasos } = pasosDe(() => telefono, SALIDA);
 const resultados = [];
 const sinProbar = [];
+/** En Android, por comanda y en ms desde que se confirmó: cuándo pidió la página el tono y cuándo lo oyó el grabador. */
+const campanasDe = [];
 const comprobar = (nombre, bien, detalle = '') => {
   resultados.push({ nombre, bien, detalle });
   decir(`  ${bien ? '✓' : '✗'} ${nombre}${detalle ? `: ${detalle}` : ''}`);
@@ -103,6 +108,8 @@ try {
     await telefono.abrir(`${frente.carta}/staff/${comun.SLUG}`);
     await esperarA(async () => Boolean(await codigoEnPantalla().catch(() => null)), { plazo: 40_000 });
   });
+  // Aquí y no antes: abrir la dirección cambia de pestaña.
+  if (!EN_IPHONE) audio = await escucharAudio(telefono).catch((error) => (decir(`  (sin el registro del audio de Chrome: ${error.message})`), null));
   await foto('codigo');
   comprobar('sin autorizar se ve un código y ningún nombre', !(await telefono.hay({ boton: `Entrar como ${PERSONA}` })));
   let { aparato, tardo } = await paso('la dueña lo aprueba y pasa solo a los nombres', autorizar);
@@ -148,7 +155,13 @@ try {
       vio.push(await vigia.tardo(COMANDA, en - 500));
       await esperar(1500);
       const campanas = oido?.entre(en - 500) ?? [];
-      if (oido) oyo.push(campanas.length === 1 ? Math.max(0, campanas[0].t - en) : null);
+      // Que suene una sola vez lo dice el grabador; en cuánto, la hora en que la página pidió el tono, porque lo grabado llega
+      // además con el retraso del emulador (unos 450 ms de mediana). Sin ese registro se mide hasta lo grabado, que es más duro.
+      const pedida = audio?.pedidas(en - 500)[0];
+      if (oido) oyo.push(campanas.length === 1 ? Math.max(0, (pedida ?? campanas[0].t) - en) : null);
+      if (audio && oido) campanasDe.push({ pedida: pedida ? pedida - en : null, grabada: campanas[0] ? campanas[0].t - en : null, veces: campanas.length });
+      if (pedida && campanas.length === 1) decir(`    el tono se pidió a los ${pedida - en} ms y se grabó ${campanas[0].t - pedida} ms después`);
+      await decirAudio(en - 500);
       if (v === 1) await foto('comanda');
       await servir();
     }
@@ -172,6 +185,7 @@ try {
     const alDia = [];
     const segundos = [...Array(VUELTAS - 1).fill(20), Number(process.env.BLOQUEO_LARGO_S ?? '300')];
     for (const [i, s] of segundos.entries()) {
+      await decirAudio(Date.now(), ', antes de bloquear');
       await telefono.bloquear();
       await esperar((s * 1000) / 2);
       if (telefono.bloqueado && !(await telefono.bloqueado())) decir('    (ojo: el teléfono no está bloqueado)');
@@ -181,6 +195,7 @@ try {
       await telefono.desbloquear();
       const despierto = Date.now();
       alDia.push(await vigia.tardo(COMANDA, despierto)); // desde que se ve la página, ya con el número escrito
+      await decirAudio(en, ', al desbloquear');
       decir(`    ${s} s bloqueado; desbloquear tardó ${despierto - en} ms${vigia.recargas ? `; la página se ha vuelto a cargar ${vigia.recargas} veces` : ''}`);
       if (i === segundos.length - 1) await foto('desbloqueado');
       await servir();
@@ -205,6 +220,7 @@ try {
       await esperar(1500);
       const campanas = oido?.entre(en) ?? [];
       suena.push(campanas.length === 1 ? campanas[0].t - en : null);
+      await decirAudio(en);
       await servir();
     }
     comprobar('dice «Sin conexión. Reintentando…» en un minuto o menos', enMenosDe(letrero, 60_000), lista(letrero));
@@ -267,8 +283,10 @@ try {
   comprobar('el guion llegó al final', false, error.message);
   decir(error.stack);
 } finally {
-  writeFileSync(join(SALIDA, 'mesero.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', roto: ROTO, resultados, sinProbar, pasos }, null, 1)));
+  writeFileSync(join(SALIDA, 'mesero.json'), comun.limpio(JSON.stringify({ telefono: EN_IPHONE ? 'iPhone' : 'Android', roto: ROTO, resultados, sinProbar, pasos, ...(campanasDe.length && { campanas: campanasDe }) }, null, 1)));
   await oido?.parar(join(SALIDA, 'bocina.wav')).catch?.(() => undefined);
+  if (audio) writeFileSync(join(SALIDA, 'audio-chrome.json'), JSON.stringify({ sucesos: audio.sucesos, sonidos: oido?.sonidos ?? [] }, null, 1));
+  audio?.cerrar();
   await telefono?.cerrar().catch(() => undefined);
   await apagar();
 }

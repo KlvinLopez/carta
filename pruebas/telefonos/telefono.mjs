@@ -7,6 +7,7 @@ import { Ensayo } from './ensayo.mjs';
 import { decir, esperar, esperarA } from './entorno.mjs';
 import { Iphone } from './ios.mjs';
 import { PUERTO_FRENTE } from './frente.mjs';
+import { rastroDelUltimoToque, rastroDicho } from './rastro.mjs';
 import { confiarEn } from './simulador.mjs';
 
 export const EN_IPHONE = Boolean(process.env.UDID);
@@ -100,8 +101,34 @@ export async function tocarHasta(telefono, que, listo, { toques = 3 } = {}) {
 /** El otro camino: apuntar la cámara al QR que enseña el teléfono del mesero. Se abre su dirección y se toca «Unirme a la mesa». */
 export async function unirseConElQr(telefono, url) {
   await telefono.abrir(url);
-  await telefono.tocar({ boton: 'Unirme a la mesa' }, { plazo: 60_000 });
-  await telefono.tocar({ boton: 'Ver el menú' }, { plazo: 60_000 });
+  await telefono.buscar({ boton: 'Unirme a la mesa' }, { plazo: 60_000 });
+  const toques = await tocarUnirme(telefono);
+  try {
+    await telefono.tocar({ boton: 'Ver el menú' }, { plazo: 60_000 });
+  } catch (error) {
+    throw new Error(`${error.message} · lo que la página recibió al tocar «Unirme»: ${JSON.stringify(toques)}`);
+  }
+  return toques;
+}
+
+/**
+ * Toca «Unirme a la mesa» (u otro botón) y mira qué le llegó a la página. Si a los 4 s no hubo `click` en él y sigue ahí,
+ * toca otra vez, como cualquiera, y lo dice: la persona habría perdido un toque. Devuelve un renglón por toque, con su
+ * rastro (`rastro.mjs`). `antes` corre justo antes de tocar.
+ */
+export async function tocarUnirme(telefono, { boton = 'Unirme a la mesa', antes = async () => undefined, toques = 2 } = {}) {
+  const hechos = [];
+  for (let vez = 1; vez <= toques; vez += 1) {
+    await antes();
+    await telefono.tocar({ boton }, { plazo: 60_000 });
+    const conClick = await esperarA(() => telefono.mirar(() => !window.__toques || window.__toques.ver().suClick), { plazo: 4000 });
+    const rastro = await rastroDelUltimoToque(telefono);
+    hechos.push({ vez, conClick, rastro });
+    if (conClick || !(await telefono.hay({ boton }))) break;
+    decir(`    (el toque ${vez} en «${boton}» no llegó como click) ${JSON.stringify(rastro)}`);
+    await rastroDicho(telefono);
+  }
+  return hechos;
 }
 
 /** Corre un paso, dice cuánto tardó y, si falla, deja la foto de lo que se veía. */
@@ -119,6 +146,8 @@ export function pasosDe(telefono, carpeta) {
     } catch (error) {
       decir(`  ✗ ${nombre}: ${error.message}`);
       await telefono()?.captura(carpeta, 'fallo').catch(() => undefined);
+      const rastro = telefono() && (await rastroDelUltimoToque(telefono()));
+      if (rastro) decir(`    el último toque: ${JSON.stringify(rastro)}`);
       throw error;
     }
   }

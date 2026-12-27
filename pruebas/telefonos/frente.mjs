@@ -119,6 +119,10 @@ export async function abrirFrente({ puerto = PUERTO_FRENTE, google = null } = {}
   const escuchar = (en, donde) =>
     new Promise((listo, falla) => {
       const uno = createServer({ key, cert }, atender);
+      // Una conexión sin uso dura lo que entre el teléfono y Cloudflare, 400 s (developers.cloudflare.com/fundamentals/
+      // reference/connection-limits, 26 de diciembre de 2026). Con los 5 s de Node (y 1 de margen), un toque que caía justo al
+      // cerrarse daba «Sin conexión», que un teléfono de verdad no ve. `CORTE_OCIOSO_S` lo cambia para reproducirlo.
+      uno.keepAliveTimeout = Number(process.env.CORTE_OCIOSO_S ?? 400) * 1000;
       uno.once('error', falla);
       uno.listen(en, donde, () => listo(servidores.push(uno)));
     });
