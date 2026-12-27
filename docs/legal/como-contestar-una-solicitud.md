@@ -2,7 +2,7 @@
 
 Guía para quien opera Carta. Una persona sola puede seguirla. Cumple los plazos que promete la sección 8 del [aviso de privacidad](aviso-de-privacidad.md); los días son **hábiles**. Las fuentes están en [Qué le exige la ley a Carta](../research/2026-12-26-marco-legal-de-carta.md), §2.
 
-> **Todavía no se puede completar el paso 4 para quien comió en un restaurante.** El apodo y el conteo de uso se pueden quitar de la base. La nota para la cocina de un pedido confirmado no: la base rechaza el cambio (INV-3). Hace falta la herramienta de la fila 1 de [lo que falta antes de publicar](LEEME.md). El aviso no se publica antes.
+> **Todavía no se puede completar el paso 4 para quien comió en un restaurante.** El apodo y el conteo de uso se pueden quitar de la base. La nota para la cocina de un pedido confirmado no: la base rechaza el cambio (INV-3). Hace falta la herramienta de la fila 1 de [lo que falta antes de publicar](LEEME.md). El aviso no se publica antes. Está construida (T-4.108) y entra después de la v0.3.0.
 
 ## Los pasos
 
@@ -30,9 +30,11 @@ Si de verdad no alcanza el tiempo, avisa antes de que se cumpla el plazo, di por
 | Ver sus datos | Apodo, lo que pidió, notas, propina, horas y conteo de uso. **Nada de las demás personas de la mesa** | Su cuenta, su restaurante y su actividad. Su carta la descarga en el panel |
 | Corregir | Su apodo. El pedido y la cuenta se corrigen con el restaurante, con la mesa abierta | Lo cambia en Ajustes; su nombre viene de Google |
 | Quitar | El apodo pasa a «Comensal», las notas se vacían y el conteo se borra, con los minutos que vio el menú. El pedido se queda sin nombre | Se quitan su nombre y los datos de contacto, y se borra su usuario de Firebase. Antes, que descargue su carta. Dile qué se conserva, por qué y hasta cuándo |
-| No contar el uso | Se borra su conteo, con los minutos que vio el menú | No aplica |
+| No contar el uso | Desde ese momento, lo apaga en «Mis ajustes». Lo ya contado se borra, con los minutos que vio el menú | No aplica |
 
-**No** se quitan datos si la mesa sigue abierta o la cuenta sin pagar, si hay un juicio o una autoridad los pidió, o si afectan a otra persona. En ese caso di la razón.
+**Lo de quien comió se quita después de que el restaurante libera su mesa, nunca antes,** aunque insista (decisión de Calvin, registro B55). Vale para el apodo, las notas y el conteo: la nota es para preparar su comida y puede decir una alergia. Si escribe todavía sentado, acusas recibo ese mismo día con el mensaje A y lo haces cuando la mesa se libere. Los plazos no cambian. Ningún reloj libera una mesa: si al acercarse el día 20 sigue abierta, llama al restaurante para que la libere. Ya liberada, se quita aunque la cuenta haya quedado sin cobrar.
+
+**No** se quitan datos si hay un juicio o una autoridad los pidió, o si afectan a otra persona. En ese caso di la razón.
 
 Lo que quites queda **bloqueado** hasta 30 días: sólo está en las copias de seguridad y nadie lo usa. La ley pide decírselo a la persona en la respuesta (mensaje C). Si en ese tiempo hay que restaurar una, vuelve a quitarlo: por eso anotas la fecha y qué quitaste.
 

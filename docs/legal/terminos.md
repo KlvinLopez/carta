@@ -6,7 +6,7 @@ Este es el contrato entre [NOMBRE DEL RESPONSABLE], con domicilio en [DOMICILIO]
 
 ## 1. Cuándo empieza
 
-El contrato empieza cuando aceptas estos términos al crear tu restaurante en Carta. Quien acepta declara que es mayor de edad y que puede firmar por el restaurante.
+El contrato empieza cuando aceptas estos términos, al crear tu restaurante en Carta o después en tu panel. Quien acepta declara que es mayor de edad y que puede firmar por el restaurante.
 
 ## 2. Qué hace Carta
 
@@ -43,6 +43,7 @@ Con Carta subes tu carta en PDF, revisas el menú que proponemos y lo publicas. 
 4. No se sirve alcohol a menores de edad, aunque lo pidan por Carta. Tu personal lo revisa.
 5. Ten a la vista tu domicilio y un teléfono para aclaraciones, y ponlos también en Ajustes.
 6. Cumples con las reglas de sanidad, de consumo y de trabajo que te corresponden.
+7. Usar Carta es decisión de cada comensal. A quien no quiera usarla lo atiendes igual: con un menú físico, si lo tienes, o tomándole el pedido de palabra.
 
 ## 7. Datos personales
 
@@ -88,7 +89,7 @@ El programa, el diseño y el nombre de Carta son nuestros. Te damos permiso de u
 
 ## 14. Si cambian estos términos
 
-Te avisamos por correo al menos 30 días antes y te decimos qué cambia. Si no estás de acuerdo, puedes irte antes de esa fecha y siguen valiendo los anteriores hasta que te vayas. Un cambio nunca aplica a lo que ya pasó. La versión vigente está siempre en carta.cooking/terminos, con su fecha.
+Te avisamos en tu panel y por correo al menos 30 días antes y te decimos qué cambia. Si no estás de acuerdo, puedes irte antes de esa fecha y siguen valiendo los anteriores hasta que te vayas. Un cambio nunca aplica a lo que ya pasó. La versión vigente está siempre en carta.cooking/terminos, con su fecha.
 
 ## 15. Ley y tribunales
 

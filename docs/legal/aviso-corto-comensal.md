@@ -8,8 +8,8 @@
 
 **Para qué:** para que el restaurante te atienda y te cobre, y para cuidar el servicio. Lo ven tu mesa y el restaurante.
 
-**Y algo que no es necesario y sólo hacemos con tu consentimiento:** contar cuánto se usa el menú y cuántas personas entran desde la red del restaurante. Lo das al unirte. Si no quieres, escribe a hola@carta.cooking.
+**Y dos cosas que no son necesarias y sólo hacemos con tu consentimiento:** contar cuánto se usa el menú y cuántas personas entran desde la red del restaurante. Lo das al unirte. Las dos se apagan aquí mismo o en «Mis ajustes», al pie del menú, también antes de unirte.
 
-Usamos una cookie necesaria para recordar tu lugar. Si prefieres no unirte, puedes ver el menú y pedir de palabra.
+Usamos una cookie necesaria para recordar tu lugar. Si no estás de acuerdo, no te unas: pide un menú físico, si el restaurante tiene, o dile a tu mesero qué quieres. Si después quieres que quitemos tus datos, escribe a hola@carta.cooking: lo hacemos cuando el restaurante cierre tu mesa.
 
 Aviso completo y tus derechos: carta.cooking/privacidad
