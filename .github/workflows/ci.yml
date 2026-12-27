@@ -465,13 +465,15 @@ jobs:
           grep -lr 'carta-ci\.firebaseapp' frontend/dist/panel-assets
 
       # Los guiones de `pruebas/telefonos/` no corren aquí: un nombre sin definir salía hasta gastar una máquina (T-4.111).
-      # `tsc` encuentra además muchos errores de tipos que no importan: sólo se miran los de nombre, los de sintaxis y los suyos.
+      # `tsc` encuentra además muchos errores de tipos que no importan: sólo se miran los de nombre e import, los de sintaxis y
+      # los suyos. Un nombre que falta sale con códigos distintos según cómo se escriba (`{ x }`, un import, `this.x`, `test`).
+      # `require` y `module` sueltos en un `.mjs` no los ve: los tipos de Node los declaran.
       - name: Nombres sin definir en pruebas/telefonos
         if: ${{ !cancelled() }}
         run: |
           codigo=0
           salida="$(frontend/node_modules/.bin/tsc -p pruebas/telefonos/tsconfig.json 2>&1)" || codigo=$?
-          if [ "$codigo" -gt 2 ] || printf '%s\n' "$salida" | grep -E '^error TS|error TS(2304|2552|18003|[156][0-9]{3}):'; then
+          if [ "$codigo" -gt 2 ] || printf '%s\n' "$salida" | grep -E '^error TS|error TS(2304|2305|2307|2459|2460|2552|258[0-5]|259[123]|2613|2614|2662|2663|2724|18003|18004|[156][0-9]{3}):'; then
             echo "::error title=Guiones de teléfono::Un nombre sin definir, o tsc no pudo comprobarlos."
             exit 1
           fi

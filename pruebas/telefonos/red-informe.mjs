@@ -47,8 +47,10 @@ for (const corrida of corridas) {
     if (!existsSync(archivo)) continue;
     const datos = JSON.parse(readFileSync(archivo, 'utf8'));
     const conCopiaCallada = datos.vueltas.filter((v) => v.forma === 'con-copia' && v.caso.startsWith('callada')).length;
-    const colgadas = conCopiaCallada ? sinContestar(readFileSync(join(carpeta, corrida, id, 'peticiones.txt'), 'utf8')) : null;
-    if (colgadas && colgadas.length !== conCopiaCallada) throw new Error(`${id}: ${colgadas.length} tandas sin contestar para ${conCopiaCallada} vueltas con copia.`);
+    const tandas = conCopiaCallada ? sinContestar(readFileSync(join(carpeta, corrida, id, 'peticiones.txt'), 'utf8')) : null;
+    // Una vuelta descartada ya con la red callada deja su tanda en el registro y no está en `vueltas`: no se sabe cuál
+    // sobra. No se tira la corrida: ese trabajo se queda sin esa cuenta y la tabla lo dice.
+    const colgadas = tandas && tandas.length !== conCopiaCallada ? { tandas: tandas.length, vueltas: conCopiaCallada } : tandas;
     const job = jobs.find((j) => j.name.endsWith(` · ${TRABAJOS[id]?.que}`));
     if (!job) throw new Error(`La corrida ${corrida} no tiene el trabajo ${id}.`);
     trabajos.push({
@@ -308,7 +310,13 @@ function seis() {
     ['Código', 'Vueltas con copia', 'Peticiones más sin contestar (por vuelta)', 'De qué eran', ''],
     trabajos
       .filter((t) => t.colgadas)
-      .map((t) => [codigo(t.rama), t.colgadas.length, contar(t.colgadas.map((c) => `${c.length}`)), contar(t.colgadas.flat()), `[corrida](${t.enlace})`]),
+      .map((t) => [
+        codigo(t.rama),
+        ...(Array.isArray(t.colgadas)
+          ? [t.colgadas.length, contar(t.colgadas.map((c) => `${c.length}`)), contar(t.colgadas.flat())]
+          : [t.colgadas.vueltas, 'no se puede saber', `el registro trae ${t.colgadas.tandas} tandas para ${t.colgadas.vueltas} vueltas`]),
+        `[corrida](${t.enlace})`,
+      ]),
   );
 }
 
