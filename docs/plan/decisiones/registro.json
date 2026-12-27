@@ -872,13 +872,16 @@
       "problema": [
         "Cuando aprobaste estas reglas (B48), podías insistir siempre. Al construirlo y revisarlo salió este caso, y cambia una frase de la regla. Por eso te lo enseño antes de que entre.",
         "La ley da 20 días hábiles para contestar, así que esperar a que salga el plato cabe de sobra.",
-        "También se añadió una orden que borra sólo el conteo de uso y deja lo demás. El aviso de privacidad que aprobaste en B47 ya lo ofrece."
+        "También se añadieron dos órdenes: una borra sólo el conteo de uso, que el aviso de privacidad de B47 ya ofrece, y otra corrige el apodo de quien lo pida después de irse."
       ],
       "opciones": [
         {
           "t": "Sí, se espera a que salga",
           "rec": true,
-          "efectos": ["Nadie pierde el aviso de una alergia por una solicitud.", "Ya está construido así."]
+          "efectos": [
+            "Nadie pierde el aviso de una alergia por una solicitud.",
+            "Está construido así en su rama, en la última revisión. Entra después de la v0.3.0."
+          ]
         },
         {
           "t": "Que se pueda insistir también ahí",
