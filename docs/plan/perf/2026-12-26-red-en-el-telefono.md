@@ -231,7 +231,7 @@ En WiFi → datos, Chrome a veces da por fallida la petición **después** de av
 ## Lo que esto no mide
 
 - **El iPhone: no medido.** Al simulador de iOS no se le puede cambiar la red (usa la de la Mac, que no se apaga), así que sólo se podía imitar la red callada; y sin un `online` que simular, esa medida no distingue `master` del PR 248. Nada de lo de arriba se traslada a un iPhone.
-- **`v0.2.0`: no medida.** Su pantalla une a la mesa al escanear y no enseña el menú sin unirse; el servidor de estos guiones pide la llave para unirse, así que no se llega al menú. Su forma de reintentar no se comparó.
+- **`v0.2.0`: no medida.** Su pantalla une a la mesa al escanear y pide el menú sólo cuando ya se unió; el servidor de estos guiones pide la llave para unirse, así que no llega a pedirlo (ensayo del 27 de diciembre con `rama=` en `v0.2.0`: ninguna petición del menú). Su forma de reintentar no se comparó.
 - **Cambiar de app y volver: no medido.** **Leído** en `compartido/eventos/sondeo.ts`: con la página oculta el reintento solo cancela lo que va en camino, y al mostrarse vuelve a pedir. Eso vale para el reintento, no para la primera carga.
 - **Un radio de verdad.** La red del emulador es virtual: no hay antenas, cambio de torre, ni señal débil. El modo avión, el WiFi y los datos son los interruptores de Android de verdad; lo que hay al otro lado, no.
 - **La red callada** se hace en el servidor: deja de contestar sin cerrar. No imita las retransmisiones de TCP contra un camino muerto, porque del teléfono al emulador todo sigue llegando.
