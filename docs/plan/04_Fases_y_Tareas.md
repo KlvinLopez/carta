@@ -2634,6 +2634,24 @@ Que un toque en «Confirmar» no le quite el foco al campo en un iPhone es un **
 **Verificar:** `npm --prefix frontend test`; `npx tsc -b`; `npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; `node frontend/scripts/verificar-pwa.mjs` (paso t; en WebKit, en la CI); el iPhone simulado de T-4.100.
 **Marcha atrás:** la versión anterior; no toca la base ni el contrato.
 
+### T-4.106 — La primera pantalla de quien escanea vuelve a intentarlo sola
+**Depende de:** T-4.105 (su gancho `comensal/menu/useReintentoSolo.ts`), T-4.123 (cambia ese gancho) y T-4.36 · **Carril:** E, y sólo: `frontend/src/comensal/entrada/`, el reintento de la copia en `frontend/src/comensal/SesionMesa.tsx`, `menu/useReintentoSolo.ts` si le falta algo, `frontend/src/comensal/menu-sin-conexion.test.tsx` y un paso de un `verificar-*` · **Modelo:** Sonnet `high` · **Cuándo:** antes del piloto; no detiene la v0.3.0
+**Criterios:** AC-01.1, AC-42.1.
+
+**Problema** (lo vio T-4.105). Escaneas el QR, falla la señal un momento y sale «Sin conexión… lo intentamos de nuevo en cuanto vuelva». No se intenta: `entrada/useEntrada.ts` sólo oye `online`, y un corte breve, un plazo vencido (15 s) o volver a la pestaña no lo disparan. Con un 5xx o un 429 tampoco se repite nada. Sólo se repite si el teléfono tiene la copia del menú, porque de eso se ocupa otro reintento, en `SesionMesa.tsx` (T-4.36). Quien escanea por primera vez no tiene copia.
+
+**Entregable**
+1. Con un fallo pasajero de la entrada (`esPasajero`) y sin que la persona toque nada, se vuelve a **ver** la mesa y, si ya era comensal, a reanudarla: a los 8 s y hasta 60 s con azar, sin adelantarse al `Retry-After`; `online` y volver a la pestaña lo adelantan si lo que falló fue la red. Vale también para `/m/mesa` (el pase) y para la reentrada tras un 401 que acaba en un fallo pasajero.
+2. **Nunca sale solo un `entrar` con llave, cifras o `cambiarme`**, ni nada que siente a alguien que no lo estaba: lo que repite es `ver` y, sólo si contesta `soy_comensal`, reanudar.
+3. En silencio: mientras no haya respuesta distinta no hay esqueleto, ni foco movido, ni otro anuncio del `role="alert"`; el botón conserva su cuenta atrás. «Reintentar» sigue enseñando la carga y, si hay un intento en camino, no lanza otro.
+4. **Un solo reintento de la entrada.** Hoy la copia lleva el suyo en `SesionMesa.tsx`; con éste serían dos. Se queda uno y con él un solo juego de esperas (la prueba que ataba los dos sobra). Lo que la copia hace hoy no cambia: `menu-sin-conexion.test.tsx` sigue en verde, y si una prueba tiene que cambiar se dice cuál y por qué.
+5. Una respuesta definitiva (mesa que no existe, cerrada, otra mesa) quita el aviso, enseña su pantalla y se deja de preguntar. Oculta, sin red o desmontada, no sale nada.
+
+**Pruebas primero,** en rojo con el código de hoy, con reloj simulado y contando peticiones: cada clase de fallo pasajero y cada definitivo; la respuesta tardía de un intento de antes no pisa lo que la persona hizo después (tocó «Reintentar», cambió de mesa, se unió); StrictMode y dos montajes no duplican el intento; con copia y sin copia sale el mismo número de peticiones. En Chromium y WebKit, un paso que corte la red **sin** que haya evento `online` y compruebe que lo hubo y que la mesa aparece sin tocar.
+**Verificar:** `npm --prefix frontend test`; `npx tsc -b`; `npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; `node frontend/scripts/verificar-pwa.mjs`; el `verificar-*` del paso nuevo en los dos motores.
+**Límites:** ningún `.module.css`, `HojaInferior.*`, `comensal/llave/`, `useControladorMenu.ts` ni `usePlatillo.ts`. Los textos de las pantallas no cambian.
+**Marcha atrás:** la versión anterior; no toca la base ni el contrato.
+
 ### T-4.107 — Con una hoja abierta, el menú de atrás no se mueve
 **Depende de:** T-4.104 · **Carril:** C (`frontend/src/compartido/componentes/HojaInferior.*`) y, sólo para el aviso de la nota larga, `comensal/orden/` · **Modelo:** Sonnet `high` · **Cuándo:** **antes de la v0.3.0**: la detiene
 **Criterios:** AC-10.6, AC-42.6.
@@ -2747,6 +2765,33 @@ Los trabajos llevan `aparte: '1'` en `matriz.mjs`; no se tocan `hoja.mjs`, `junt
 
 **Verificar:** los controles del punto 1 en verde, la tabla con 10 vueltas por caso y el enlace de cada corrida; `npx vitest run` y la CI de la rama en verde.
 **Marcha atrás:** no cambia el producto.
+
+### T-4.123 — Con mala red, el menú se vuelve a pedir a tiempo
+**Depende de:** T-4.111 (sus medidas; su guion corre la comprobación en Android) · **Carril:** E (`frontend/src/comensal/menu/useReintentoSolo.ts` y quien lo monta en `comensal/menu/`, `frontend/src/sw.ts`, `frontend/src/pwa/rutas.ts`, el `export` de `PLAZO_MS` en `comensal/entrada/servicio.ts`, sus pruebas y un paso en `frontend/scripts/verificar-pwa.mjs`) · **Modelo:** Sonnet `high` · **Cuándo:** después de la v0.3.0 y antes del primer restaurante real
+**Criterios:** AC-42.1
+
+Medido el 26 de diciembre en Android 16 simulado (Chrome 133, corridas 52018127395 y 52021501422 de `telefonos.yml`), salvo lo que se dice de Chromium de escritorio. En iPhone no está medido.
+
+**Problema 1: al pasar de WiFi a datos, 3 de 20 vueltas tardaron de 16.8 a 22.4 s; las otras 17, de 3.3 a 3.4 s** (con 3 s de demora por petición, puestos a propósito). Hay dos causas:
+- **El aviso se pierde** (1 vuelta). `online` llegó 35 ms **antes** de que fallara lo que iba en camino, y `useReintentoSolo` lo ignora con una petición en camino. En la primera carga del menú pasa igual, porque el reintento todavía no escucha: 19 y 56 ms antes en 2 de sus 3 fallos. La hora del fallo lleva hasta 35 ms de error; lo que sí se ve en las tres es que no se volvió a pedir al momento.
+- **El reintento inmediato también falla** (2 vueltas). Salió de 11 a 13 ms después de `online` y falló a los 10 y 17 ms, porque la red seguía cambiando. Desde ahí esperó el retroceso entero, de 13 a 17 s.
+
+**Problema 2: el worker retiene la dirección.** La página cancela la petición del menú a los 15 s, pero el service worker no cancela la suya. Mientras siga colgada, Chromium retiene 20 s la siguiente a la misma dirección, y la página se rinde antes.
+- Medido en Chromium 159 de escritorio con un servidor mínimo (`docs/plan/perf/2026-12-27-peticion-retenida.mjs`): con la primera colgada, la que la página pide a los 12 s llega al servidor a los 12 s sin worker, a los 32 s con el de hoy y a los 12 s si el worker corta la suya. Sale igual con HTTP/1.1 y con HTTP/2 (producción va detrás de Cloudflare, con HTTP/2 o HTTP/3; con HTTP/3 no está medido). La página canceló 6 y `event.request.signal` no avisó al worker de ninguna.
+- En Android simulado, quien no tiene copia: el tercer intento llegó al servidor 20.5 s después de salir en 20 de 20 vueltas de red callada.
+- En Android simulado, con la copia a la vista, no llegó **ninguna** petición en 36 a 52 s. Eso tiene otra causa, y es del montaje: con HTTP/1.1 Chrome abre 6 conexiones a la vez al mismo servidor, y las seis estaban colgadas (la del menú, la de control y 4 fotos o `sw.js`, en 20 de 20 vueltas). Con HTTP/2 no pasa. Si el worker corta la suya, la siguiente sale al momento con los dos.
+
+**Entregable**
+1. **El aviso se recuerda.** Si la red volvió después de que salió la petición y ésta falla **por la red**, se vuelve a pedir ya, también en la primera carga. No se cancela nada que siga en camino: en 12 de 20 vueltas la petición del menú contestó bien después de `online`. El aviso se olvida al salir una petición nueva.
+2. **Recién vuelta la red, un fallo por la red no espera el retroceso entero.** Se repite a 1 s y a 2 s más [supuesto], y después sigue el retroceso de siempre. Un 429 o un 503 respetan su `Retry-After` en todos los casos, y una red que parpadea (tres `online` seguidos) no saca tres peticiones a la vez ni una ráfaga sin fin.
+3. **La petición del menú en el worker lleva su propio plazo, menor que el de la página** (`PLAZO_MS`, 15 s): si vencen a la vez, el intento siguiente puede encontrar la dirección tomada. Al vencer se cancela. Una prueba ata los dos números. Con `cache: 'no-store'` se perdería el 304 del menú: no se usa.
+4. **Lo que no se pierde:** con copia, a los 4 s se enseña la copia (AC-42.1), y una respuesta que llega entre los 4 s y el plazo la sigue actualizando. Un caso para cada una.
+5. Se mide en el WebKit de Playwright si `event.request.signal` sí avisa, y se anota. El reloj se queda, porque Chromium no avisa.
+6. **¿Lo tiene producción?** El problema 2 contra el build de `v0.2.0`, que `verificar-panel.mjs` ya sabe construir, con su número.
+7. En 04 §11 lo medido con la red callada va aparte: es un modelo en que el servidor nunca contesta esa petición. Sus 74 a 89 s no se presentan como lo que tarda el menú con mala señal, y acaban en la copia que el worker guardó del tercer intento, no en una respuesta del servidor.
+
+**Verificar:** `npm --prefix frontend test`; `npx tsc -b`; `npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; `node frontend/scripts/verificar-pwa.mjs` en Chromium, con un paso nuevo que deja colgada una petición del menú con el worker al mando, mide cuándo llega la siguiente al servidor y sale en rojo sin el arreglo (`PASOS` se suma a lo que haya en `master`). La comprobación en Android la corre la maestra con el guion de T-4.111 sobre la punta y, en la misma corrida, sobre `master`; cuenta que el menú llegue del servidor, no de la copia.
+**Marcha atrás:** la versión anterior; el worker nuevo no cambia nombres de caché ni lo guardado.
 
 ### T-4.8 — Lanzamiento beta
 **Depende de:** T-4.7 · **Entregable:** etiqueta `v0.1.0` desplegada a producción; `README.md` y `docs/plan/README.md` con el estado; primer reporte semanal entregado; lista de "qué pedimos a los siguientes 4 restaurantes".
