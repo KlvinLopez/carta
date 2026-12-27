@@ -2748,12 +2748,13 @@ Que un toque en «Confirmar» no le quite el foco al campo en un iPhone es un **
 Medido el 26 de diciembre en Android 16 simulado (Chrome 133, corridas 52018127395 y 52021501422 de `telefonos.yml`), salvo lo que se dice de Chromium de escritorio. En iPhone no está medido.
 
 **Problema 1: al pasar de WiFi a datos, 3 de 20 vueltas tardaron de 16.8 a 22.4 s; las otras 17, de 3.3 a 3.4 s** (con 3 s de demora por petición, puestos a propósito). Hay dos causas:
-- **El aviso se pierde** (1 vuelta). `online` llegó 35 ms **antes** de que fallara lo que iba en camino, y `useReintentoSolo` lo ignora con una petición en camino. En la primera carga del menú pasa igual, porque el reintento todavía no escucha: 19 y 56 ms antes en 2 de sus 3 fallos.
+- **El aviso se pierde** (1 vuelta). `online` llegó 35 ms **antes** de que fallara lo que iba en camino, y `useReintentoSolo` lo ignora con una petición en camino. En la primera carga del menú pasa igual, porque el reintento todavía no escucha: 19 y 56 ms antes en 2 de sus 3 fallos. La hora del fallo lleva hasta 35 ms de error; lo que sí se ve en las tres es que no se volvió a pedir al momento.
 - **El reintento inmediato también falla** (2 vueltas). Salió de 11 a 13 ms después de `online` y falló a los 10 y 17 ms, porque la red seguía cambiando. Desde ahí esperó el retroceso entero, de 13 a 17 s.
 
 **Problema 2: el worker retiene la dirección.** La página cancela la petición del menú a los 15 s, pero el service worker no cancela la suya. Mientras siga colgada, Chromium retiene 20 s la siguiente a la misma dirección, y la página se rinde antes.
-- Medido en Chromium 159 de escritorio con un servidor mínimo: la segunda petición llega al servidor a los 2 ms sin worker, a los 20,008 ms con el de hoy y a los 3 ms si el worker cancela la suya. `event.request.signal` no avisa al worker (0 avisos).
-- En Android simulado, el tercer intento llegó al servidor 20.5 s después de salir en 20 de 20 vueltas de red callada.
+- Medido en Chromium 159 de escritorio con un servidor mínimo: la segunda petición llega al servidor a los 2 ms sin worker, a los 20,008 ms con el de hoy y a los 3 ms si el worker cancela la suya. Con HTTP/2 y la copia a la vista también tarda 20 s (producción va detrás de Cloudflare, con HTTP/2 o HTTP/3; con HTTP/3 no está medido). `event.request.signal` no avisa al worker (0 avisos).
+- En Android simulado, quien no tiene copia: el tercer intento llegó al servidor 20.5 s después de salir en 20 de 20 vueltas de red callada.
+- En Android simulado, con la copia a la vista, no llegó **ninguna** petición en 36 a 52 s. Eso tiene otra causa, y es del montaje: con HTTP/1.1 Chrome abre 6 conexiones a la vez al mismo servidor, y las seis estaban colgadas (la del menú, la de control y 4 fotos o `sw.js`, en 20 de 20 vueltas). Con HTTP/2 no pasa. Si el worker corta la suya, la siguiente sale al momento con los dos.
 
 **Entregable**
 1. **El aviso se recuerda.** Si la red volvió después de que salió la petición y ésta falla **por la red**, se vuelve a pedir ya, también en la primera carga. No se cancela nada que siga en camino: en 12 de 20 vueltas la petición del menú contestó bien después de `online`. El aviso se olvida al salir una petición nueva.
@@ -2762,9 +2763,9 @@ Medido el 26 de diciembre en Android 16 simulado (Chrome 133, corridas 520181273
 4. **Lo que no se pierde:** con copia, a los 4 s se enseña la copia (AC-42.1), y una respuesta que llega entre los 4 s y el plazo la sigue actualizando. Un caso para cada una.
 5. Se mide en el WebKit de Playwright si `event.request.signal` sí avisa, y se anota. El reloj se queda, porque Chromium no avisa.
 6. **¿Lo tiene producción?** El problema 2 contra el build de `v0.2.0`, que `verificar-panel.mjs` ya sabe construir, con su número.
-7. En 04 §11 lo medido con la red callada va aparte: es un modelo en que el servidor nunca contesta esa petición. Sus 74 a 89 s no se presentan como lo que tarda el menú con mala señal.
+7. En 04 §11 lo medido con la red callada va aparte: es un modelo en que el servidor nunca contesta esa petición. Sus 74 a 89 s no se presentan como lo que tarda el menú con mala señal, y acaban en la copia que el worker guardó del tercer intento, no en una respuesta del servidor.
 
-**Verificar:** `npm --prefix frontend test`; `npx tsc -b`; `npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; `node frontend/scripts/verificar-pwa.mjs` en Chromium, con un paso nuevo que deja colgada una petición del menú con el worker al mando, mide cuándo llega la siguiente al servidor y sale en rojo sin el arreglo (`PASOS` se suma a lo que haya en `master`). La comprobación en Android la corre la maestra con el guion de T-4.111 sobre la punta.
+**Verificar:** `npm --prefix frontend test`; `npx tsc -b`; `npm --prefix frontend run build && node frontend/scripts/presupuesto.mjs`; `node frontend/scripts/verificar-pwa.mjs` en Chromium, con un paso nuevo que deja colgada una petición del menú con el worker al mando, mide cuándo llega la siguiente al servidor y sale en rojo sin el arreglo (`PASOS` se suma a lo que haya en `master`). La comprobación en Android la corre la maestra con el guion de T-4.111 sobre la punta y, en la misma corrida, sobre `master`; cuenta que el menú llegue del servidor, no de la copia.
 **Marcha atrás:** la versión anterior; el worker nuevo no cambia nombres de caché ni lo guardado.
 
 ### T-4.8 — Lanzamiento beta
