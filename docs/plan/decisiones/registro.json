@@ -2,7 +2,7 @@
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-27",
   "actualizado_texto": "27 de diciembre de 2026: ya no hay preguntas, contestaste las siete. De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Las dos primeras son lo que le falta a la v0.3.0. Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7)",
-  "edicion": "2026-12-27-2",
+  "edicion": "2026-12-27-3",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
     "comensal": {"nombre": "Comensal", "color": "#8A5A00"},
@@ -2929,25 +2929,6 @@
           "copia": "¡Qué onda! ¿Me echas la mano con algo de Carta? Son como 15 minutos y necesito a alguien que sepa de cocina.\n\nYa sabes que quien tiene una alergia puede quitar del menú los platillos que la llevan. Para eso la app reconoce palabras: si la carta dice «queso», avisa de lácteos. Esa lista la hicimos nosotros y nadie de cocina la ha visto. ¿Qué le falta y qué le sobra? Contéstame como se te haga fácil, hasta en audio.\n\nDos cosas antes:\n• Cuentan los ingredientes, no los nombres de platillos: «mole» o «milanesa» no avisan de nada.\n• Si hay duda, preferimos avisar de más.\n\n*LA LISTA*\n\n*Lácteos:* leche, queso, quesillo, panela, requesón, asadero, manchego, cotija, parmesano, mozzarella, cheddar, gouda, provolone, ricotta, mascarpone, burrata, feta, brie, roquefort, gorgonzola, crema, chantilly, mantequilla, ghee, nata, yogur, jocoque, kéfir, cuajada, helado, cajeta, lactosuero, caseína.\n\n*Huevo:* huevo, blanquillo, yema, claras, albúmina, mayonesa, alioli, merengue.\n\n*Gluten:* trigo, harina, pan, pasta, galleta, fideo, hojaldre, empanizado, panko, sémola, cuscús, bulgur, cebada, centeno, avena, espelta, malta, salvado, seitán, cereal, cerveza.\n\n*Cacahuate:* cacahuate, maní, mazapán.\n\n*Nueces y frutos secos:* nuez, almendra, pistache, avellana, macadamia, pecana, piñón, nuez de la India (anacardo, marañón), castaña, praliné, mazapán.\n\n*Mariscos:* camarón, langostino, gamba, langosta, jaiba, cangrejo, acocil, krill, pulpo, calamar, sepia, chipirón, ostión, almeja, mejillón, callo de hacha, percebe, erizo, abulón, caracol, surimi.\n\n*Pescado:* pescado, atún, salmón, robalo, huachinango, bacalao, sardina, anchoa, boquerón, trucha, mojarra, tilapia, marlin, lenguado, pargo, merluza, cazón, bagre, charal, corvina, jurel, anguila, arenque, macarela, mantarraya, mahi mahi, hueva, caviar, surimi.\n\n*Soya:* soya, tofu, edamame, miso, tempeh, tamari, teriyaki, ponzu, natto.\n\n*Ajonjolí:* ajonjolí, sésamo, tahini.\n\nMostaza, apio, coco, lupino y sulfitos también los reconoce, cada uno por su lado. No puse los plurales ni las otras formas de escribirlas: ésas ya están.\n\n*LO QUE NO AVISA AUNQUE LLEVE LA PALABRA*\n\n• De lácteos: leche de coco, de almendra, de soya, de avena, de arroz o de tigre; crema de cacahuate o de coco; mantequilla de cacahuate o de almendra; queso de puerco; té helado; café helado.\n• De huevo: cerveza clara.\n• De gluten: harina de maíz, de arroz, de almendra, de coco o de garbanzo; pasta de achiote, de tamarindo, de ajonjolí o de almendra.\n• De nueces: nuez moscada.\n• «Suero» y «vino» no avisan de nada.\n\nSi la frase nombra otro alérgeno, ése sí avisa: «crema de cacahuate» avisa de cacahuate.\n\n*PALABRAS QUE HOY NO AVISAN*\n\n¿Cuáles meterías? Varias son platillos, así que dime en cuáles casi siempre lo lleva.\n\n• Lácteos: gratinado, gratín, quesadilla, quesabirria, cremoso, parmesana, latte, capuchino, malteada, bechamel, natilla, rompope, Oaxaca (sin decir «queso»), philadelphia, cottage, gruyere, comté.\n• Huevo: omelette, mayo, holandesa, bearnesa, tártara, carbonara, rompope.\n• Gluten: bolillo, telera, birote, baguette, brioche, chapata, crutón, espagueti, ravioles, lasaña, macarrón, ramen, udon, crepa, waffle, hot cakes, cuernito, empanada, michelada, pasta filo.\n• Cacahuate: encacahuatado.\n• Nueces: nogada, garapiñado, pesto, romesco, granola, nutella, amaretto.\n• Mariscos: aguachile, mariscada, clamato, campechana, pata de mula.\n• Pescado: pescadilla, basa, cabrilla, kampachi.\n• Otros: hummus (ajonjolí), salsa macha, cocada, dijon, hoisin.\n• En inglés: cheese, butter, cream, milk, bread, egg, peanut, almond, shrimp, fish.\n\n*OCHO PREGUNTAS RÁPIDAS*\n\n1. La salsa de soya, el teriyaki y el ponzu avisan sólo de soya. ¿Casi siempre llevan trigo? Si sí, también avisarían de gluten.\n2. Capeado, rebozado y tempura no avisan de nada. ¿Los pongo en huevo y en gluten?\n3. La leche de tigre y la salsa inglesa no avisan de pescado. ¿Deberían? ¿Qué otra salsa o caldo lleva pescado o mariscos sin que el menú lo diga?\n4. «Pan» avisa de gluten. ¿Qué otros panes salen en un menú sin decir «pan»?\n5. «Omelette sin yema», ¿avisa de huevo? La clara también es huevo.\n6. «Pasta de jitomate» y «pasta de chile» avisan de gluten, por si fuera pasta de la que se come. ¿Lo dejo o sobra?\n7. «Crema de almendra» avisa de lácteos, por si es la sopa. ¿Lo dejo o sobra?\n8. «Suero» en una carta, ¿alguna vez es el de leche?\n\nY si ves una palabra mal, o falta una que usas a diario, dime cuál y por qué. ¡Gracias, te debo una!"
         },
         "Cuando conteste, pégame su respuesta como venga."
-      ]
-    },
-    {
-      "id": "P23",
-      "tanda": "legal",
-      "corto": "los dos acuerdos de datos",
-      "titulo": "Firmar los acuerdos de datos de Railway y de Sentry",
-      "tiempo": "10 min",
-      "con": "Navegador",
-      "por_que": "Los dos guardan datos de Carta. Su acuerdo dice qué pueden hacer con ellos, y ninguno aplica solo por tener la cuenta. No vi que cobren por firmarlo. Con Cloudflare no hay nada que firmar: es una pregunta que ya va en la hoja para legal.",
-      "sirve": "Hace falta antes del primer restaurante real.",
-      "pasos": [
-        {"parte": "Sentry"},
-        "[sentry.io](https://sentry.io) → tu organización → **Settings** → **Legal & Compliance**. Ahí está el «Data Processing Addendum». Ábrelo y acéptalo. Sólo puede hacerlo quien es Owner o Billing, y tú eres Owner.",
-        {"parte": "Railway"},
-        "Abre [railway.com/legal/dpa](https://railway.com/legal/dpa) y baja casi hasta el final, a «Execution of this DPA». Toca el enlace del formulario de DocuSign.",
-        "Llénalo con tus datos: en el lugar de la empresa («Customer») va tu nombre completo, si Carta es tuya como persona física. Pide también tu cargo («Title»: Owner), domicilio y correo. Fírmalo y envíalo. Queda completo cuando Railway firme de su lado.",
-        "Guarda las copias que te lleguen. No me las mandes: traen tu domicilio.",
-        "Escribe «acuerdos firmados» y lo que haya sido distinto."
       ]
     },
     {
