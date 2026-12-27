@@ -222,6 +222,14 @@ Las tablas de esta sección las escribe [`juntar.mjs`](../../pruebas/telefonos/j
 | [iPhone · «Pedir otra vez» con la hoja abierta, 26 veces, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52028740834/job/160869993878) | al tocar «Pedir otra vez», cuenta el primer toque | Sí | 26 de 26 |
 |  | cerrando antes el teclado (control), la nota llega | Sí | 13 de 13 |
 |  | sin cerrar el teclado, la nota llega | Sí | 13 de 13 |
+| [iPhone · por qué se cancela un toque, cuatro páginas](https://github.com/KlvinLopez/carta/actions/runs/52035384086/job/160891735105) | A, el menú de Carta, como está: todos los toques cuentan | Sí | 0 cancelados de 49 (página de 2.0 a 3.9 s, mediana 2.8); no cuentan: 1 antes de tiempo |
+|  | B, una página ajena con un botón: todos los toques cuentan | **No** | 1 cancelados de 50 (página de 1.8 a 3.7 s, mediana 2.6) |
+|  | C, una página ajena larga, con barra fija y carrusel: todos los toques cuentan | Sí | 0 cancelados de 50 (página de 1.3 a 3.5 s, mediana 2.6) |
+|  | D, el menú de Carta sin carrusel que deslice: todos los toques cuentan | Sí | 0 cancelados de 49 (página de 2.0 a 3.9 s, mediana 2.8); no cuentan: 1 antes de tiempo |
+| [iPhone · por qué se cancela un toque, cuatro páginas, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52035384086/job/160891735080) | A, el menú de Carta, como está: todos los toques cuentan | Sí | 0 cancelados de 49 (página de 1.6 a 3.9 s, mediana 2.8); no cuentan: 1 antes de tiempo |
+|  | B, una página ajena con un botón: todos los toques cuentan | Sí | 0 cancelados de 50 (página de 1.1 a 3.5 s, mediana 2.6) |
+|  | C, una página ajena larga, con barra fija y carrusel: todos los toques cuentan | Sí | 0 cancelados de 50 (página de 1.1 a 3.5 s, mediana 2.7) |
+|  | D, el menú de Carta sin carrusel que deslice: todos los toques cuentan | Sí | 0 cancelados de 49 (página de 1.9 a 4.4 s, mediana 2.7); no cuentan: 1 antes de tiempo |
 | [iPhone · el ícono del personal y «Usar este teléfono»](https://github.com/KlvinLopez/carta/actions/runs/52020426013/job/160843586504) | sin autorizar se ve un código con su QR y ningún nombre | Sí | — |
 |  | en 10 segundos o menos | Sí | 3312 ms |
 |  | el ícono abre la entrada del personal | **No** | otra cosa: C Carta Escanea el QR de tu mesa para ver el menú y pedir con quienes te acompañan. Sin cuentas, sin instalar nada. |
@@ -443,9 +451,22 @@ En la vuelta de la v0.3.0 hubo toques en el iPhone que no hicieron nada y sin ni
 
 - **En el botón de la barra del menú volvió a pasar en las dos versiones.** El dedo llegó al botón y el navegador canceló el toque (`pointercancel` y `touchcancel`) antes de convertirlo en `click`. El botón no se movió, la página no se deslizó, no había peticiones en camino, y el segundo toque abrió la hoja.
 - En «Pedir otra vez» no se perdió ninguno.
-- En una página que no es de Carta tampoco, pero esa página no se desliza ni tiene carrusel, y los toques que se le dieron son pocos para la tasa vista: no sirve para descartar que sea de Carta.
+- En la primera página de control, que no es de Carta, no se perdió ninguno; con la tasa vista, sus toques eran pocos para descartar nada.
 
-Por qué lo cancela el navegador está **en estudio**. Las cuentas, en las filas «en la barra del menú» y «Pedir otra vez» de la tabla «Lo que comprobó».
+Las cuentas, en las filas «en la barra del menú» y «Pedir otra vez» de la tabla «Lo que comprobó».
+
+Después se alternaron en el mismo iPhone cuatro páginas con el botón en el mismo sitio (`cancela.mjs`), tocando a los pocos segundos de abrir la pestaña y sin que Appium entrara a la página:
+
+<!-- tabla:cancela -->
+
+| Toques cancelados | A · el menú de Carta | B · ajena, un solo botón | C · ajena, larga, con barra fija y carrusel | D · el menú sin carrusel |
+|---|---|---|---|---|
+| [iPhone · por qué se cancela un toque, cuatro páginas](https://github.com/KlvinLopez/carta/actions/runs/52035384086/job/160891735105) | 0 de 49 | 1 de 50 | 0 de 50 | 0 de 49 |
+| [iPhone · por qué se cancela un toque, cuatro páginas, en iOS 18](https://github.com/KlvinLopez/carta/actions/runs/52035384086/job/160891735080) | 0 de 49 | 0 de 50 | 0 de 50 | 0 de 49 |
+
+<!-- /tabla:cancela -->
+
+**El navegador cancela toques también en una página que no es de Carta**: una con un solo botón, sin código de Carta, sin animaciones y sin nada que deslizar, perdió uno con el mismo rastro (el dedo en el botón, `pointercancel` y `touchcancel`, sin `click`). Es de Safari o del simulador, y se cierra ahí: no hay nada que cambiar en Carta. Con un solo caso no se sabe cada cuánto pasa, ni si los dos de la barra del menú salieron de lo mismo; en esas corridas, además, Appium entraba a la página justo antes de tocar.
 
 ### «Mi orden» se queda deslizada tras confirmar con el teclado abierto
 
@@ -519,6 +540,8 @@ Rondas en que «Pedir otra vez» quedó fuera de la vista:
 | iPhone · el «Unirme a la mesa» de la barra del menú, 25 veces, en iOS 18 (aparte) | 9.9 | 4.1 | 1 |
 | iPhone · «Pedir otra vez» con la hoja abierta, 26 veces (aparte) | 24.3 | 17.8 | 1 |
 | iPhone · «Pedir otra vez» con la hoja abierta, 26 veces, en iOS 18 (aparte) | 17.2 | 13.4 | 1 |
+| iPhone · por qué se cancela un toque, cuatro páginas (aparte) | 26.6 | 18.5 | 1 |
+| iPhone · por qué se cancela un toque, cuatro páginas, en iOS 18 (aparte) | 26.4 | 18.4 | 1 |
 | iPhone · el ícono del personal y «Usar este teléfono» | 15.9 | 6.3 | 6 |
 | iPhone · una mesa, y el mesero en un navegador | 12.4 | 5.3 | 8 |
 | iPhone · control: la mesa, sin avisos | 17.0 | 7.0 | 3 |
