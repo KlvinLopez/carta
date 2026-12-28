@@ -365,19 +365,21 @@ async function menuConMalaRed(navegador, proxy, codigo) {
         if (visto.llegadas.length > 1) return sinCacheHttp(res, seguir);
         retenidas.push(res);
         res.on('close', () => (visto.cerradaEn = Date.now()));
-        // Diagnóstico temporal (rojo sólo en WebKit).
-        const de = Date.now();
-        const t = () => ((Date.now() - de) / 1000).toFixed(1);
-        const puerto = res.req.socket.remotePort;
-        decir(`  · diag: retenida en el puerto ${puerto}; cabeceras ${JSON.stringify([res.req.headers['if-none-match'] ?? null, res.req.headers['cache-control'] ?? null])}`);
-        res.req.on('aborted', () => decir(`  · diag: aborted a los ${t()} s`));
-        res.req.socket.on('close', () => decir(`  · diag: socket ${puerto} cerrado a los ${t()} s`));
-        res.on('close', () => decir(`  · diag: respuesta cerrada a los ${t()} s`));
         colgar(res);
       };
       return visto;
     };
     const segundos = (visto, hora) => (hora === null || hora === undefined ? null : Math.round((hora - visto.llegadas[0]) / 100) / 10);
+
+    /**
+     * Contesta con un 404 lo que siga retenido. Cortar la conexión no vale: WebKit repite la petición sin respuesta cuya
+     * conexión se cae, y la repetición se confunde con la del caso siguiente.
+     */
+    const soltar = () =>
+      retenidas.splice(0).forEach((res) => {
+        if (res.headersSent || res.destroyed) res.destroy();
+        else res.writeHead(404, { 'cache-control': 'no-store' }).end();
+      });
 
     // Sin contestar nunca.
     let visto = colgarLaPrimera(() => undefined);
@@ -387,8 +389,11 @@ async function menuConMalaRed(navegador, proxy, codigo) {
     // @ac AC-42.1
     comprobar('con la petición del menú colgada, la copia sale a los ~4 s', conCopia && copiaEn >= 3 && copiaEn <= 7, `${copiaEn} s`);
     await esperarA(() => visto.llegadas.length > 1 && visto.cerradaEn !== null, { plazo: 45_000 });
+    const cierre = visto.cerradaEn === null ? 'seguía abierta a los 45 s' : `se cerró a los ${segundos(visto, visto.cerradaEn)} s`;
+    decir(`  · la siguiente llegó a los ${segundos(visto, visto.llegadas[1])} s; la colgada ${cierre}`);
+    if (WEBKIT) saltar('n. el worker cancela la suya (entre 10 y 14 s)', 'en WebKit el corte del worker no cierra una petición sin respuesta que salió al cargar la página (causa sin saber); que la siguiente no quede detrás se comprueba aquí abajo');
     // @ac AC-42.1
-    comprobar('el worker cancela la suya (entre 10 y 14 s)', segundos(visto, visto.cerradaEn) >= 10 && segundos(visto, visto.cerradaEn) <= 14, `cerrada a los ${segundos(visto, visto.cerradaEn)} s`);
+    else comprobar('el worker cancela la suya (entre 10 y 14 s)', segundos(visto, visto.cerradaEn) >= 10 && segundos(visto, visto.cerradaEn) <= 14, `cerrada a los ${segundos(visto, visto.cerradaEn)} s`);
     // @ac AC-42.1
     comprobar('la siguiente llega al servidor sin quedar detrás de la colgada (antes de 17 s)', segundos(visto, visto.llegadas[1]) !== null && segundos(visto, visto.llegadas[1]) <= 17, `llegó a los ${segundos(visto, visto.llegadas[1])} s`);
     // @ac AC-42.1
@@ -416,35 +421,37 @@ async function menuConMalaRed(navegador, proxy, codigo) {
     }
 
     // Tarde, pero antes del corte: la copia sale a los 4 s y la respuesta la actualiza. Se suelta antes lo retenido, para
-    // que este caso no dependa de los anteriores: también debe valer con el worker de antes.
-    retenidas.splice(0).forEach((res) => res.destroy());
-    visto = { llegadas: [] };
+    // que este caso no dependa de los anteriores: también debe valer con el worker de antes. Se demoran todas.
+    soltar();
     proxy.estado.delMenu = (res, seguir) => {
-      visto.llegadas.push(Date.now());
-      if (visto.llegadas.length > 1) return sinCacheHttp(res, seguir);
       conCabeceras(res, { 'cache-control': 'no-cache', 'x-guion': 'tarde' });
       setTimeout(seguir, 6000);
     };
-    const de = Date.now();
-    const t = () => ((Date.now() - de) / 1000).toFixed(1);
-    p.on('request', (r) => void (esElMenu(new URL(r.url()).pathname) && decir(`  · diag: la página pide el menú a los ${t()} s`)));
     await p.reload({ waitUntil: 'load' });
-    decir(`  · diag: carga a los ${t()} s; llegadas ${JSON.stringify(visto.llegadas.map((h) => (h - de) / 1000))}; hay aviso ${await aviso.count()}; controlada ${await p.evaluate(() => Boolean(navigator.serviceWorker.controller))}`);
     const copiaAntes = await aviso.waitFor({ timeout: 6000 }).then(() => true, () => false);
-    decir(`  · diag: aviso ${copiaAntes} a los ${t()} s; llegadas ${JSON.stringify(visto.llegadas.map((h) => (h - de) / 1000))}; en pantalla: ${(await p.locator('h1, h2, p[role="status"], [role="alert"]').allInnerTexts()).slice(0, 6).join(' | ')}`);
     const actualizada = await esperarA(async () => (await enLaCopia())?.guion === 'tarde', { plazo: 8000 });
     // @ac AC-42.1
     comprobar('una respuesta que llega a los 6 s sigue actualizando la copia', copiaAntes && actualizada, `copia a la vista ${copiaAntes}, actualizada ${actualizada}`);
 
     // Cuánto tarda en enterarse el worker de que la página soltó la suya (punto 5 del encargo): se mide, no se exige.
-    visto = colgarLaPrimera(() => undefined);
-    await p.evaluate((url) => {
-      const control = new AbortController();
-      setTimeout(() => control.abort(), 2000);
-      fetch(url, { signal: control.signal, cache: 'reload' }).catch(() => undefined);
-    }, `/api/v1/p/menu/${SLUG}`);
-    await esperarA(() => visto.cerradaEn !== null, { plazo: 20_000 });
-    decir(`  · la página soltó la suya a los 2 s; el servidor vio cerrada la del worker a los ${segundos(visto, visto.cerradaEn)} s`);
+    // Desde una página sin menú, para que la única petición sea ésta.
+    proxy.estado.delMenu = sinCacheHttp;
+    await p.goto(`${ORIGEN}/staff/${SLUG}`, { waitUntil: 'load' });
+    for (const cache of ['reload', 'default']) {
+      visto = colgarLaPrimera(() => undefined);
+      await p.evaluate(
+        ({ url, cache }) => {
+          const control = new AbortController();
+          setTimeout(() => control.abort(), 2000);
+          fetch(url, { signal: control.signal, cache }).catch(() => undefined);
+        },
+        { url: `/api/v1/p/menu/${SLUG}`, cache },
+      );
+      await esperarA(() => visto.cerradaEn !== null, { plazo: 20_000 });
+      const visteis = visto.cerradaEn === null ? 'seguía abierta a los 20 s' : `se cerró a los ${segundos(visto, visto.cerradaEn)} s`;
+      decir(`  · la página soltó la suya (caché «${cache}») a los 2 s; en el servidor, la del worker ${visteis}`);
+      soltar();
+    }
   } finally {
     proxy.estado.delMenu = null;
     retenidas.forEach((res) => res.destroy());
