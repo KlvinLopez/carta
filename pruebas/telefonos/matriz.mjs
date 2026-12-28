@@ -82,6 +82,13 @@ export const TRABAJOS = {
   // Parte 2: cuánto tarda en verse el menú si el cambio cae con el reintento en camino. La segunda, con el frontend del PR 248.
   'android-red-persona': { que: 'el menú con el reintento en camino', aparte: '1', guion: 'red', pasos: 'persona,avion-1,wifi-a-datos,datos-a-wifi,callada-5', minutos: 75 },
   'android-red-persona-248': { que: 'el menú con el reintento en camino, con el PR 248', aparte: '1', guion: 'red', pasos: 'persona,rama=d791621793309edd72e8372f3f8a41770588bfa0,avion-1,wifi-a-datos,datos-a-wifi,callada-5', minutos: 75 },
+  // T-4.123, el arreglo en el teléfono, cada uno con su igual sobre `master`. Los quita quien una el arreglo a `master`.
+  'android-red-arreglo': { que: 'el arreglo, con el reintento en camino', aparte: '1', guion: 'red', pasos: 'persona,rama=0c37928eeb4bbf7d9b35cd9e38160c14b886412c,callada-5', minutos: 75 },
+  'android-red-arreglo-base': { que: 'control: master, con el reintento en camino', aparte: '1', guion: 'red', pasos: 'persona,callada-5', minutos: 75 },
+  'android-red-arreglo-copia': { que: 'el arreglo, con la copia a la vista', aparte: '1', guion: 'red', pasos: 'con-copia,rama=0c37928eeb4bbf7d9b35cd9e38160c14b886412c,callada-5,callada-20', minutos: 75 },
+  'android-red-arreglo-copia-base': { que: 'control: master, con la copia a la vista', aparte: '1', guion: 'red', pasos: 'con-copia,callada-5,callada-20', minutos: 75 },
+  'android-red-arreglo-aviso': { que: 'el arreglo, con modo avión y de WiFi a datos', aparte: '1', guion: 'red', pasos: 'persona,rama=0c37928eeb4bbf7d9b35cd9e38160c14b886412c,avion-1,wifi-a-datos', minutos: 75 },
+  'android-red-arreglo-aviso-base': { que: 'control: master, con modo avión y de WiFi a datos', aparte: '1', guion: 'red', pasos: 'persona,avion-1,wifi-a-datos', minutos: 75 },
 };
 
 /** Cada código que se prueba, con su build. */
