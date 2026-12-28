@@ -317,7 +317,6 @@ const crecerArriba = (pagina) =>
     return { antes, despues, enVista: antes.top < window.innerHeight };
   });
 
-/** g. Lo que Chromium dice que impide instalar la app (CDP, con un perfil de verdad). */
 /** En WebKit de Playwright el corte del worker no siempre cierra la conexión (en la CI, unas veces a los 12 s y otras no). */
 const SIN_CIERRE_EN_WEBKIT = 'en WebKit el corte del worker no siempre cierra la conexión (causa sin saber); que la siguiente no quede detrás y que la copia siga entera sí se comprueba';
 
@@ -550,6 +549,7 @@ async function menuConMalaRed(navegador, proxy, codigo) {
   }
 }
 
+/** g. Lo que Chromium dice que impide instalar la app (CDP, con un perfil de verdad). */
 async function instalabilidad() {
   const perfil = mkdtempSync(join(tmpdir(), 'pwa-perfil-'));
   const persistente = await abrirPerfil(perfil, { viewport: { width: 390, height: 844 } });

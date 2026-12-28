@@ -343,6 +343,70 @@ describe('AC-42.1: la escalera no se salta lo que pide el servidor (T-4.123)', (
   });
 
   // @ac AC-42.1
+  it('un 503 sin `Retry-After` a media escalera la cierra: ni lo de 1 s ni lo de 2 s', async () => {
+    const m = await montarMenu();
+    await m.fallarLaUltima();
+    await avanzar(3_000);
+    await vuelveLaRed();
+    await m.fallarLaUltima();
+    await avanzar(1_000);
+    await m.fallarLaUltima(errorSimulado(503, 'SERVICIO_OCUPADO'));
+    await avanzar(3_000);
+    expect(m.horas()).toEqual([0, 3, 4]);
+  });
+
+  // @ac AC-42.1
+  it('tras ese 503, un fallo por la red sigue el retroceso y no lo que quedaba de la escalera', async () => {
+    const m = await montarMenu();
+    await m.fallarLaUltima();
+    await avanzar(3_000);
+    await vuelveLaRed();
+    await m.fallarLaUltima();
+    await avanzar(1_000);
+    await m.fallarLaUltima(errorSimulado(503, 'SERVICIO_OCUPADO'));
+    await avanzar(16_000);
+    expect(m.horas()).toEqual([0, 3, 4, 20]);
+    await m.fallarLaUltima();
+    await avanzar(31_999);
+    expect(m.peticiones).toHaveLength(4);
+    await avanzar(1);
+    expect(m.horas()).toEqual([0, 3, 4, 20, 52]);
+  });
+
+  // @ac AC-42.1
+  it('tras un 503, un `online` con la petición en camino que cae por la red abre la escalera: ya, a 1 s y a 2 s', async () => {
+    const m = await montarMenu();
+    await m.fallarLaUltima(errorSimulado(503, 'SERVICIO_OCUPADO'));
+    await avanzar(8_000);
+    await avanzar(1_500);
+    await vuelveLaRed(); // con la petición en camino
+    await m.fallarLaUltima();
+    await asentar();
+    await m.fallarLaUltima();
+    await avanzar(1_000);
+    await m.fallarLaUltima();
+    await avanzar(2_000);
+    expect(m.horas()).toEqual([0, 8, 9.5, 10.5, 12.5]);
+  });
+
+  // @ac AC-42.1
+  it('un `online` durante la espera de un 503 no deja una escalera guardada', async () => {
+    const m = await montarMenu();
+    await m.fallarLaUltima(errorSimulado(503, 'SERVICIO_OCUPADO'));
+    await avanzar(8_000);
+    await m.fallarLaUltima(errorSimulado(503, 'SERVICIO_OCUPADO')); // el segundo: la espera es de 16 s
+    await avanzar(3_000);
+    await vuelveLaRed(); // no adelanta nada: un `online` no dice que el servidor se recuperó
+    await avanzar(13_000);
+    expect(m.horas()).toEqual([0, 8, 24]);
+    await m.fallarLaUltima(); // ahora sí por la red, sin ningún aviso de por medio
+    await avanzar(31_999);
+    expect(m.peticiones).toHaveLength(3);
+    await avanzar(1);
+    expect(m.horas()).toEqual([0, 8, 24, 56]);
+  });
+
+  // @ac AC-42.1
   it('una respuesta definitiva a media escalera la termina', async () => {
     const m = await montarMenu();
     await m.fallarLaUltima();
@@ -531,8 +595,9 @@ async function parpadeo(modelo: Modelo, arriba: number, abajo: number, demora: n
 }
 
 describe('AC-42.1: con una red que parpadea el menú llega, y en un plazo (T-4.123)', () => {
-  // Cota: hasta el primer corte, un ciclo entero y la demora de una respuesta, con 1.5 s de holgura. `sobrevive` llega a la
-  // demora: nada la cancela. Las combinaciones con `demora` mayor que `arriba` sólo se miden con `sobrevive`: en los otros
+  // Cota: hasta el primer corte, un ciclo entero y la demora de una respuesta, con 1.5 s de holgura. Los casos `sobrevive`
+  // salen verdes también sin el gancho: son la guarda de que no se rompa lo que ya llegaba, porque llega a la demora
+  // mientras nada lo cancele. Las combinaciones con `demora` mayor que `arriba` sólo se miden con `sobrevive`: en los otros
   // dos modelos ninguna petición cabe entera entre dos cortes, con o sin este cambio.
   const casos: [Modelo, number, number, number][] = [];
   for (const [arriba, abajo] of [[4_000, 500], [6_000, 1_000], [10_000, 2_000], [20_000, 300]] as const) {

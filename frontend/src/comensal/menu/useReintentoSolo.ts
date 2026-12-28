@@ -68,7 +68,7 @@ export interface OpcionesReintentoSolo<T> {
  * nada.
  *
  * El `online` que llega con algo en camino no cancela nada (con una red que parpadea no llegaría nunca): se recuerda, y
- * si lo que iba falla por la red se pide ya, o al cumplirse 1 s desde que salió. Tras un `online`, los fallos por la red
+ * si lo que iba falla por la red se pide ya (un reintento, no antes de 1 s desde que salió). Tras un `online`, los fallos por la red
  * se repiten según `ESPERAS_TRAS_VOLVER_MS`. Un `Retry-After` se respeta siempre.
  */
 export function useReintentoSolo<T>({ fallo, pedir, alLlegar, alRendirse }: OpcionesReintentoSolo<T>): void {
