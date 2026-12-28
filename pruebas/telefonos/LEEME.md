@@ -12,6 +12,7 @@ Prueba Carta en Safari de verdad (dentro del simulador de iOS) y en Chrome de ve
   ```
 
   Para correr sólo algo, un commit en esa rama con una línea en el mensaje: `Teléfonos: ios-nota, android-camara`. Los nombres están en `matriz.mjs`; `corta` es una vuelta corta: todo lo de Android y los iPhone que más enseñan. Otra vuelta pide otra rama u otro commit.
+  **Cada push a la rama corre otra vuelta,** también el del commit de un informe, y sin esa línea corre **entera**. Para que corra la CI sin gastarla, termina ese commit con un solo trabajo corto (`Teléfonos: android-panel`); `[skip ci]` salta las dos cosas.
 - **A mano**, sólo una persona: Actions → Teléfonos simulados → Run workflow, y en «solo», los mismos nombres. A una sesión, GitHub le contesta 403 (comprobado el 26 de diciembre de 2026).
 - **En ensayo**, sin teléfono: `ENSAYO=1 CARTA_SALIDA=<carpeta> node pruebas/telefonos/mesa.mjs`, con el Chromium de siempre. Sirve para que el guion no tenga errores tontos antes de gastar una máquina. **No prueba nada de un teléfono.** `CARTA_DIST` usa un build que ya tengas.
 
@@ -85,11 +86,11 @@ Al subir Appium: se cambia `herramientas/package.json`, se rehace el candado con
 
 Antes de gastar una máquina, el ensayo local (Chromium de escritorio: prueba el guion, no el teléfono; en él una vuelta descartada ya es un fallo): `ENSAYO=1 VUELTAS=1 PASOS=persona,rama=<SHA>,callada-5 node pruebas/telefonos/red.mjs`. Con qué comparar: las corridas de `docs/plan/perf/2026-12-26-red-en-el-telefono.md`.
 
-**Arreglado se ve así**, y siempre contra su igual sobre `master`: con el reintento en camino, el menú se ve antes **y llega del servidor, no de la copia** (columna «El menú que se vio llegó de»; hoy, con la red callada, es la copia); con la copia a la vista, al servidor llegan peticiones además de la retenida.
+**Arreglado se ve así**, y siempre contra su igual sobre `master`: con el reintento en camino, el menú se ve antes **y llega del servidor, no de la copia** (columna «El menú que se vio llegó de»; hoy, con la red callada, es la copia); con la copia a la vista, al servidor llegan peticiones además de la retenida. **El informe de la red no se rehace con `juntar.mjs` sino con `red-informe.mjs`** (mismos argumentos), que saca los trabajos `android-red-arreglo*` en su propia sección.
 
-Se quitan de `matriz.mjs` cuando el arreglo entra a `master`: desde ahí lo comprueba el trabajo de siempre. **Antes de quitarlos se suma su corrida al informe:** `juntar.mjs` reconoce un trabajo por la matriz, y a uno que ya no está se lo salta sin decir nada.
+Se quitan de `matriz.mjs` cuando el arreglo entra a `master`: desde ahí lo comprueba el trabajo de siempre. **Antes de quitarlos se suma su corrida al informe:** `juntar.mjs`, como `red-informe.mjs`, reconoce un trabajo por la matriz, y a uno que ya no está se lo salta sin decir nada.
 
-Las tablas del informe se rehacen con `node pruebas/telefonos/juntar.mjs <carpeta de artefactos> <informe.md> <id de corrida>…`; sin corridas (`juntar.mjs - <informe.md>`), con los datos que ya están en su `.json`.
+Las tablas del informe de las demás vueltas (no el de la red) se rehacen con `node pruebas/telefonos/juntar.mjs <carpeta de artefactos> <informe.md> <id de corrida>…`; sin corridas (`juntar.mjs - <informe.md>`), con los datos que ya están en su `.json`.
 
 ## Reglas para un guion nuevo
 

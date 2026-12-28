@@ -72,6 +72,11 @@ for (const corrida of corridas) {
 trabajos.sort((a, b) => a.corrida.localeCompare(b.corrida) || a.id.localeCompare(b.id));
 if (corridas.length) writeFileSync(DATOS, `${JSON.stringify(trabajos)}\n`);
 
+/** Los trabajos que comparan el arreglo de T-4.123 con `master` van en su sección: las de T-4.111 no se mezclan con ellos. */
+const esDelArreglo = (t) => t.id.startsWith('android-red-arreglo');
+/** Los trabajos que mira la tabla que se esté armando. */
+let mirados = trabajos.filter((t) => !esDelArreglo(t));
+
 // ── Las tablas ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const CASO = {
@@ -113,7 +118,7 @@ const tabla = (cabeza, filas) => (filas.length ? [`| ${cabeza.join(' | ')} |`, `
 /** Las vueltas de una parte, juntas por lo que se diga, en el orden de los casos; cada grupo con su corrida. */
 function grupos(parte) {
   const por = new Map();
-  for (const t of trabajos.filter((t) => t.parte === parte))
+  for (const t of mirados.filter((t) => t.parte === parte))
     for (const v of t.vueltas) {
       const clave = `${orden.indexOf(v.caso)}|${v.forma}|${t.rama ?? ''}|${t.corrida}`;
       if (!por.has(clave)) por.set(clave, { caso: v.caso, forma: v.forma, rama: t.rama, enlace: t.enlace, corrida: t.corrida, vueltas: [] });
@@ -147,7 +152,7 @@ const vistos = (lista) =>
     }),
   );
 /** El frontend de la rama de la corrida es el de `master`: la tarea no lo toca. */
-const NOMBRE_DE_RAMA = { d7916217: 'PR 248 ' };
+const NOMBRE_DE_RAMA = { d7916217: 'PR 248 ', '0c37928e': 'T-4.123 ' };
 const codigo = (rama) => (rama ? `${NOMBRE_DE_RAMA[rama.slice(0, 8)] ?? ''}(\`${rama.slice(0, 8)}\`)` : '`master`');
 const persona = (lista) =>
   tabla(
@@ -166,15 +171,15 @@ const persona = (lista) =>
 
 /** Más de esto, desde que vuelve la red, se cuenta aparte (la demora puesta a cada petición es de 3 s). */
 const LENTA_MS = 10_000;
-const lenta = (v) => !hay(v.msHastaElMenu) || v.msHastaElMenu > LENTA_MS;
+const lenta = (v, masDe = LENTA_MS) => !hay(v.msHastaElMenu) || v.msHastaElMenu > masDe;
 const SIN_MENU = 'no se vio en 90 s';
 /** Las vueltas lentas en que hubo aviso de la red, contadas paso a paso: en la red callada no hay ninguno y son todas. */
-function lentas() {
+function lentas(masDe = LENTA_MS) {
   const filas = grupos(2)
     .filter((g) => !g.caso.startsWith('callada'))
     .flatMap((g) =>
       g.vueltas
-        .filter(lenta)
+        .filter((v) => lenta(v, masDe))
         .map((v) => {
           const [enCamino, ...siguientes] = v.delMenu.slice(1);
           const acaba = (u) => (!u || u.tardo === null || u.salio === null ? null : u.salio + u.tardo);
@@ -237,7 +242,7 @@ function tercero() {
 /** La pregunta de la tarea, por caso: contestó, falló o se quedó colgada. Que la app la corte a los 15 s es colgada. */
 function resumen() {
   const por = new Map();
-  for (const t of trabajos.filter((t) => t.parte === 1))
+  for (const t of mirados.filter((t) => t.parte === 1))
     for (const v of t.vueltas) {
       const clave = `${v.caso}|${t.rama ?? ''}`;
       if (!por.has(clave)) por.set(clave, { caso: v.caso, rama: t.rama, vueltas: [] });
@@ -331,7 +336,7 @@ function causas() {
 function seis() {
   return tabla(
     ['Código', 'Vueltas con copia', 'Peticiones más sin contestar (por vuelta)', 'De qué eran', ''],
-    trabajos
+    mirados
       .filter((t) => t.colgadas)
       .map((t) => [
         codigo(t.rama),
@@ -347,7 +352,7 @@ function seis() {
 function despuesDeOnline() {
   return tabla(
     ['Trabajo', 'Vuelta del `.json` (desde 0)', 'Caso', 'Forma'],
-    trabajos
+    mirados
       .filter((t) => t.parte === 1)
       .flatMap((t) =>
         t.vueltas.flatMap((v, i) =>
@@ -359,14 +364,69 @@ function despuesDeOnline() {
 
 /** La petición sin plazo, vista por el depurador y por la página: cuánto se separan las horas de su final. */
 function testigos() {
-  const d = trabajos.flatMap((t) => t.vueltas.map((v) => v.testigos)).filter((x) => x !== null && x !== undefined).map(Math.abs);
+  const d = mirados.flatMap((t) => t.vueltas.map((v) => v.testigos)).filter((x) => x !== null && x !== undefined).map(Math.abs);
   return tabla(['Vueltas con las dos horas', 'Diferencia: mediana', 'Diferencia: máxima'], d.length ? [[d.length, `${mediana(d)} ms`, `${Math.max(...d)} ms`]] : []);
 }
 
 /** Las reglas con las que el guion descarta hoy una vuelta, pasadas por las guardadas. */
 function reglas() {
-  const todas = trabajos.flatMap((t) => t.vueltas.map((v) => porQueNoVale(v, t.parte)));
+  const todas = mirados.flatMap((t) => t.vueltas.map((v) => porQueNoVale(v, t.parte)));
   return tabla(['Vueltas guardadas', 'Las que hoy se descartarían'], [[todas.length, todas.filter(Boolean).length]]);
+}
+
+/**
+ * T-4.123, con la copia a la vista: en cuántas vueltas llegó al servidor algo del menú además de la retenida, y en cuántas
+ * la página recibió un menú que no era la copia. La última columna junta eso con lo que había colgado además (fotos y
+ * `sw.js`, del registro del servidor): con HTTP/1.1 son las que ocupan las conexiones.
+ */
+function copiaArreglada() {
+  const filas = mirados.flatMap((t) => {
+    const suyas = t.vueltas.filter((v) => v.forma === 'con-copia' && v.caso.startsWith('callada'));
+    return [...new Set(suyas.map((v) => v.caso))].map((caso) => {
+      const con = suyas.map((v, i) => ({ v, colgadas: Array.isArray(t.colgadas) ? t.colgadas[i].length : null })).filter((x) => x.v.caso === caso);
+      const llegaron = (x) => x.v.servidor.some((p) => !p.retenida);
+      const delServidor = con.map((x) => x.v.delMenu.find((u) => u.como === 'contestó' && !u.copia)?.ms).filter(hay);
+      const porColgadas = [...new Set(con.map((x) => x.colgadas))].sort().map((n) => {
+        const l = con.filter((x) => x.colgadas === n);
+        return `${n ?? '?'}: ${l.filter(llegaron).length} de ${l.length}`;
+      });
+      return {
+        caso,
+        rama: t.rama,
+        celdas: [
+          CASO[caso],
+          codigo(t.rama),
+          contar(con.map((x) => como(x.v.worker))),
+          seg(mediana(con.map((x) => x.v.worker?.tardo))),
+          `${con.filter(llegaron).length} de ${con.length}`,
+          con.reduce((n, x) => n + x.v.servidor.filter((p) => !p.retenida).length, 0),
+          `${delServidor.length} de ${con.length}`,
+          delServidor.length ? `${seg(mediana(delServidor))} (${seg(Math.min(...delServidor))} – ${seg(Math.max(...delServidor))})` : '—',
+          porColgadas.join(' · '),
+          `[corrida](${t.enlace})`,
+        ],
+      };
+    });
+  });
+  filas.sort((a, b) => orden.indexOf(a.caso) - orden.indexOf(b.caso) || String(a.rama).localeCompare(String(b.rama)));
+  return tabla(
+    ['Caso', 'Código', 'La petición del menú del worker', 'Cuánto duró desde que salió (mediana)', 'Vueltas en que llegó al servidor alguna petición además de la retenida', 'Esas peticiones, en total', 'Vueltas en que la página recibió un menú del servidor', 'De volver la red a ese menú: mediana (mín – máx)', 'Por número de otras peticiones colgadas: en cuántas llegó alguna', ''],
+    filas.map((f) => f.celdas),
+  );
+}
+
+function controles() {
+  return tabla(
+    ['Trabajo', 'Android · Chrome', 'Controles que salieron', 'Los que no', 'Vueltas que no valieron', 'Código'],
+    mirados.map((t) => [
+      `[${t.id}](${t.enlace})${t.parte === 2 ? ' (parte 2)' : ''}`,
+      t.equipo.android ? `${t.equipo.android} · ${t.equipo.chrome}` : '—',
+      `${t.controles.filter((c) => c.bien).length} de ${t.controles.length}`,
+      t.controles.filter((c) => !c.bien).map((c) => c.nombre).join('; ') || '—',
+      t.invalidas.length ? contar(t.invalidas.map((i) => `${i.caso} ${i.forma}: ${i.por}`.replaceAll('|', '/'))) : '—',
+      `\`${t.sha}\``,
+    ]),
+  );
 }
 
 const bloques = {
@@ -378,17 +438,7 @@ const bloques = {
   calladaespera: calladaEspera(),
   calladacopia: calladaConCopia(),
   resumen: resumen(),
-  controles: tabla(
-    ['Trabajo', 'Android · Chrome', 'Controles que salieron', 'Los que no', 'Vueltas que no valieron', 'Código'],
-    trabajos.map((t) => [
-      `[${t.id}](${t.enlace})${t.parte === 2 ? ' (parte 2)' : ''}`,
-      t.equipo.android ? `${t.equipo.android} · ${t.equipo.chrome}` : '—',
-      `${t.controles.filter((c) => c.bien).length} de ${t.controles.length}`,
-      t.controles.filter((c) => !c.bien).map((c) => c.nombre).join('; ') || '—',
-      t.invalidas.length ? contar(t.invalidas.map((i) => `${i.caso} ${i.forma}: ${i.por}`.replaceAll('|', '/'))) : '—',
-      `\`${t.sha}\``,
-    ]),
-  ),
+  controles: controles(),
   parte1: peticion(grupos(1)),
   parte1vistos: vistos(grupos(1)),
   parte2: persona(grupos(2)),
@@ -396,6 +446,18 @@ const bloques = {
   orden: orden_del_fallo(),
   tercero: tercero(),
 };
+// La sección de T-4.123: las mismas tablas, sólo con sus trabajos.
+mirados = trabajos.filter(esDelArreglo);
+/** Sin cambiar de red, el menú llega a los 3 s de demora puesta: lo que pase de aquí, desde que vuelve la red, se enseña aparte. */
+const MAS_QUE_LA_DEMORA_MS = 3500;
+Object.assign(bloques, {
+  'arreglo-persona': persona(grupos(2)),
+  'arreglo-tercero': tercero(),
+  'arreglo-copia': copiaArreglada(),
+  'arreglo-orden': orden_del_fallo(),
+  'arreglo-lentas': lentas(MAS_QUE_LA_DEMORA_MS),
+  'arreglo-controles': controles(),
+});
 
 let texto = readFileSync(informe, 'utf8');
 for (const [nombre, contenido] of Object.entries(bloques)) {
