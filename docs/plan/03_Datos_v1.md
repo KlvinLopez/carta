@@ -813,7 +813,7 @@ Cuando una persona pide que se quiten sus datos ([Spec 010](../specs/010-los-dat
 | `comprobacion_correo` | Los correos que se le mandaron, menos un «No es para mí» (90 días) |
 
 - **Si pide sólo que no contemos el uso** (AC-48.13), se borran `visita_analitica`, `lote_analitica`, `evento_analitica` y `minutos_menu`, y lo demás se queda.
-- **Lo que todavía hace falta no se quita:** la nota de un platillo que no se ha servido, en una mesa abierta (AC-48.3; la respuesta de Calvin está pendiente en B55).
+- **De quien comió, nada se quita con su mesa abierta** (AC-48.3; decisión de Calvin, registro B55), tampoco sólo el conteo y tampoco si ya se fue: se espera a que `sesion_grupal` salga de sus cuatro estados vivos (`sesion.ESTADOS_VIVOS`). Con la mesa liberada se quita, aunque la cuenta quedara sin cobrar. Volver a quitar con la constancia no espera.
 - **De quién es un aparato lo decide quien lee.** La ficha enseña todos los del restaurante, con un código cada uno (las ocho primeras cifras de su id); sólo calla los que ya no valen y se llaman «Aparato». Se renombra solo el que lleva una palabra de su nombre que no es de un lugar ni de nadie que siga ahí. Uno que se le parece va en «Quizá suyos» y no se toca, salvo que el dueño ya no lo vea en «Personal» (de baja, vencido o con el restaurante cerrado). El que lleva también el nombre de alguien que sigue no se renombra solo nunca. Cualquiera se incluye a mano (`--aparato`), y su código se guarda junto a la constancia.
 - **Corregir no es quitar** (AC-48.14): cambia `miembro_sesion.alias` de una persona cuya mesa ya se liberó, nunca de quien ya no tiene.
 - **Quién lo hizo se queda** (`atendida_por_personal_id`, `autor_usuario_id` y las demás): apunta a una fila que ya no tiene nombre.

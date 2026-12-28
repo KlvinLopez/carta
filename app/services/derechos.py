@@ -14,12 +14,16 @@ borrar **sólo su conteo de uso** (`uso-…`, AC-48.13), que es lo que promete e
 del dueño: el nombre, con qué entraban y cómo encontrarlos; cada acción conserva su hora y su autor,
 sin nombre. Qué tabla guarda qué está en 03 §5.2, y una prueba falla con una columna sin clasificar.
 
+**De quien comió nada se quita con su mesa abierta** (AC-48.3), tampoco su conteo, y no hay cómo insistir:
+una nota puede ser una alergia que la cocina todavía lee. Cuenta la mesa y no si la persona sigue en ella.
+Liberada, se quita aunque quedara sin cobrar. Sólo `repetir` no espera: ya se quitó una vez.
+
 **De quién es un aparato** lo decide quien lee: su nombre lo escribe el dueño como quiere, y ninguna
 regla acierta con todos. La ficha los enseña todos, se renombran solos los que no dejan duda y los demás
 se incluyen a mano, con su código.
 
-**Corregir** (AC-48.14): sólo el apodo de quien comió, cuando su mesa ya se liberó. Nunca le pone uno a
-quien ya se le quitó.
+**Corregir** (AC-48.14): sólo el apodo de quien comió, también con su mesa ya liberada. Nunca le pone uno
+a quien ya se le quitó.
 
 **De una en una.** Se busca, se elige un número y se quita. Nada se quita por apodo: dos personas se
 pueden llamar igual. Las búsquedas no escriben, y ni el apodo ni el nombre viajan a la base: se comparan
@@ -62,7 +66,6 @@ from app.db.models import (
     AparatoPersonal,
     ClaveIdempotencia,
     Comanda,
-    ComandaOrden,
     ComprobacionCorreo,
     EventoAnalitica,
     ItemOrden,
@@ -88,8 +91,6 @@ from app.services import aparatos as servicio_aparatos
 from app.services import avisos, orden, permisos
 from app.services import sesion as servicio_sesion
 from app.services.analitica import ZONA_POR_OMISION, zona_de
-from app.services.ciclo import ESTADOS_COMANDA_NO_TERMINAL
-from app.services.listas_fijas import en_fijos, no_en_fijos
 from app.services.metricas import limites
 
 log = logging.getLogger("carta.derechos")
@@ -136,25 +137,13 @@ OTRA_ALTA = (
 
 SIN_DUENO = "se queda sin dueño: si se vuelve a abrir, antes hay que darle otro"
 
-MESA_ABIERTA = "la mesa sigue abierta"
-FALTA_LA_COCINA = (
-    "la cocina todavía necesita una nota suya. Pide al restaurante que sirva ese platillo (si la ronda "
-    "no ha salido, que la mande antes), o que libere la mesa, y corre otra vez la misma línea."
-)
-# El restaurante no puede mandar una ronda que nadie ha confirmado (409 `SIN_ORDENES_CONFIRMADAS`).
-TODAVIA_LO_ARMA = (
-    "esa persona sigue en la mesa y todavía no pide un platillo con una nota suya. Dile que borre la "
-    "nota en su teléfono, o espera a que el restaurante libere la mesa, y corre otra vez la misma línea."
+MESA_ABIERTA = (
+    "la mesa sigue abierta. Pide al restaurante que la libere y corre otra vez la misma línea"
 )
 
 
 class Rechazo(Exception):
-    """No se hizo nada; el mensaje es para quien corre el comando y no lleva datos de nadie.
-    `se_puede_insistir`: si `de_todos_modos` lo salta."""
-
-    def __init__(self, mensaje: str, *, se_puede_insistir: bool = False) -> None:
-        super().__init__(mensaje)
-        self.se_puede_insistir = se_puede_insistir
+    """No se hizo nada; el mensaje es para quien corre el comando y no lleva datos de nadie."""
 
 
 # ---------------------------------------------------------------------------
@@ -399,8 +388,7 @@ class FichaComensal:
     veces: dict[str, int]  # su conteo de uso, sumados sus días
     navegadores: tuple[str, ...]
     eventos: int  # su conteo de antes de T-4.28
-    impedimentos: tuple[str, ...]  # los que se saltan insistiendo
-    por_que_se_queda_la_nota: str | None  # éste, no
+    impedimentos: tuple[str, ...]
     se_le_sigue_guardando: bool  # sigue en una mesa abierta: su teléfono escribe y cuenta
 
     @property
@@ -498,6 +486,7 @@ async def _ficha_comensal(sesion: AsyncSession, miembro_id: UUID) -> FichaComens
     if fila is None:
         return None
     miembro, estado, fin, mesa, restaurante = fila
+    abierta = estado in servicio_sesion.ESTADOS_VIVOS
     pidio = (
         await sesion.execute(
             select(
@@ -583,71 +572,17 @@ async def _ficha_comensal(sesion: AsyncSession, miembro_id: UUID) -> FichaComens
         veces=dict(zip(("menu", "platillo", "busqueda", "filtro"), map(int, veces), strict=True)),
         navegadores=tuple(n for n in navegadores.all() if n),
         eventos=eventos or 0,
-        impedimentos=_impedimentos(estado, cuenta, miembro.pago_validado_en),
-        por_que_se_queda_la_nota=await _por_que_se_queda_la_nota(
-            sesion, miembro.sesion_id, miembro_id
-        )
-        if estado in servicio_sesion.ESTADOS_VIVOS
-        else None,
+        impedimentos=(MESA_ABIERTA,) if abierta else (),
         # Quien dejó su cuenta (`flotante`) todavía lee la mesa y su teléfono cuenta (`analitica`).
-        se_le_sigue_guardando=estado in servicio_sesion.ESTADOS_VIVOS
-        and miembro.estado != "retirado",
+        se_le_sigue_guardando=abierta and miembro.estado != "retirado",
     )
 
 
-def _impedimentos(estado_mesa: str, cuenta: int, pagada_en: datetime | None) -> tuple[str, ...]:
-    """AC-48.3: por qué todavía no se quita, si algo lo impide. Una mesa ya liberada no impide nada,
-    aunque haya quedado sin cobrar: esa cuenta ya no va a cambiar y esperar no sirve."""
-    if estado_mesa not in servicio_sesion.ESTADOS_VIVOS:
-        return ()
-    if cuenta > 0 and pagada_en is None:
-        return (MESA_ABIERTA, "su cuenta no está pagada")
-    return (MESA_ABIERTA,)
-
-
-async def _por_que_se_queda_la_nota(
-    sesion: AsyncSession, sesion_id: UUID, miembro_id: UUID
-) -> str | None:
-    """Si un platillo suyo con nota no se ha servido, qué hay que hacer antes. En la cocina, también ya
-    atendido (la pantalla enseña la nota hasta «Servida»); confirmado y esperando a que salga la ronda; o
-    en una orden que alguien que sigue pidiendo todavía arma. Quitar un «soy alérgica» antes hace daño, y
-    la persona no lo sabría."""
-    con_nota = (
-        exists()
-        .where(ItemOrden.orden_id == OrdenPersonal.id)
-        .where(
-            OrdenPersonal.sesion_id == sesion_id,
-            ItemOrden.notas.is_not(None),
-            ItemOrden.estado == "vigente",
-            _lo_que_pidio(miembro_id),
-        )
-    )
-    en_la_cocina = con_nota.where(
-        or_(
-            OrdenPersonal.estado == "confirmada",
-            OrdenPersonal.id.in_(
-                select(ComandaOrden.orden_id)
-                .join(Comanda, Comanda.id == ComandaOrden.comanda_id)
-                .where(
-                    Comanda.sesion_id == sesion_id,
-                    en_fijos(Comanda.estado, ESTADOS_COMANDA_NO_TERMINAL),
-                )
-            ),
-        )
-    )
-    la_arma = con_nota.where(
-        OrdenPersonal.estado == "armando",
-        OrdenPersonal.miembro_id.in_(
-            select(MiembroSesion.id).where(
-                MiembroSesion.sesion_id == sesion_id,
-                no_en_fijos(MiembroSesion.estado, servicio_sesion.ESTADOS_MIEMBRO_SIN_LUGAR),
-            )
-        ),
-    )
-    cocina, armando = (await sesion.execute(select(en_la_cocina, la_arma))).one()
-    if cocina:
-        return FALTA_LA_COCINA
-    return TODAVIA_LO_ARMA if armando else None
+def _exigir_mesa_liberada(ficha: FichaComensal) -> None:
+    """AC-48.3. La ficha es la que se leyó con la mesa ya tomada (`_tomar_su_lugar`): se pudo liberar, o
+    abrir, mientras se esperaba."""
+    if ficha.impedimentos:
+        raise Rechazo(f"No se quitó nada: {MESA_ABIERTA}.")
 
 
 async def _tomar_su_lugar(sesion: AsyncSession, miembro_id: UUID) -> tuple[UUID, FichaComensal]:
@@ -693,9 +628,13 @@ async def _borrar_su_uso(sesion: AsyncSession, miembro_id: UUID) -> int:
     return _filas(visitas) + _filas(eventos)
 
 
-async def _quitar_uso(sesion: AsyncSession, numero: Numero, constancia: Constancia) -> Quitado:
-    """AC-48.13: sólo cómo usó el menú. Nada lo impide: ni la cuenta ni la cocina lo miran."""
+async def _quitar_uso(
+    sesion: AsyncSession, numero: Numero, constancia: Constancia, *, repetir: bool
+) -> Quitado:
+    """AC-48.13: sólo cómo usó el menú. También espera a que se libere la mesa."""
     sesion_id, ficha = await _tomar_su_lugar(sesion, numero.id)
+    if not repetir:
+        _exigir_mesa_liberada(ficha)
     con_minutos = ficha.minutos_menu is not None
     if con_minutos:
         await sesion.execute(
@@ -716,21 +655,12 @@ async def _quitar_uso(sesion: AsyncSession, numero: Numero, constancia: Constanc
 
 
 async def _quitar_comensal(
-    sesion: AsyncSession,
-    numero: Numero,
-    constancia: Constancia,
-    *,
-    de_todos_modos: bool,
-    repetir: bool,
+    sesion: AsyncSession, numero: Numero, constancia: Constancia, *, repetir: bool
 ) -> Quitado:
     miembro_id = numero.id
     sesion_id, ficha = await _tomar_su_lugar(sesion, miembro_id)
-    if ficha.por_que_se_queda_la_nota and not repetir:
-        raise Rechazo(f"No se quitó nada: {ficha.por_que_se_queda_la_nota}")
-    if ficha.impedimentos and not de_todos_modos:
-        raise Rechazo(
-            f"No se quitó nada: {' y '.join(ficha.impedimentos)}.", se_puede_insistir=True
-        )
+    if not repetir:
+        _exigir_mesa_liberada(ficha)
     con_apodo, con_minutos = ficha.apodo is not None, ficha.minutos_menu is not None
     if con_apodo or con_minutos:
         await sesion.execute(
@@ -780,6 +710,7 @@ async def _quitar_comensal(
 
 
 def _se_vuelve_a(que: str) -> str:
+    """Sólo al repetir en una copia con la mesa abierta: su teléfono todavía entra."""
     return f"Su mesa sigue abierta: lo que {que}. Cuando la liberen, corre otra vez la misma línea."
 
 
@@ -1527,21 +1458,14 @@ async def ver(sesion: AsyncSession, numero: Numero, aparatos: Sequence[str] = ()
 
 
 async def _quitar(
-    sesion: AsyncSession,
-    constancia: Constancia,
-    aparatos: Sequence[str],
-    *,
-    de_todos_modos: bool,
-    repetir: bool,
+    sesion: AsyncSession, constancia: Constancia, aparatos: Sequence[str], *, repetir: bool
 ) -> Quitado:
     numero = constancia.numero
     await _plazos(sesion)
     if numero.clase is Clase.comensal:
-        return await _quitar_comensal(
-            sesion, numero, constancia, de_todos_modos=de_todos_modos, repetir=repetir
-        )
+        return await _quitar_comensal(sesion, numero, constancia, repetir=repetir)
     if numero.clase is Clase.uso:
-        return await _quitar_uso(sesion, numero, constancia)
+        return await _quitar_uso(sesion, numero, constancia, repetir=repetir)
     if numero.clase is Clase.personal:
         return await _quitar_personal(sesion, numero, constancia, aparatos, repetir=repetir)
     return await _quitar_dueno(sesion, numero, constancia, aparatos, repetir=repetir)
@@ -1552,19 +1476,16 @@ async def quitar(
     numero: Numero,
     *,
     hoy: date,
-    de_todos_modos: bool = False,
     aparatos: Sequence[str] = (),
 ) -> Quitado:
     """Quita los datos de **una** persona y confirma (AC-48.2, AC-48.5). `Rechazo` si no se puede, sin
     cambiar nada. Repetirlo no cambia nada más y regresa la misma constancia, con la fecha de hoy."""
-    return await _quitar(
-        sesion, Constancia(numero, hoy), aparatos, de_todos_modos=de_todos_modos, repetir=False
-    )
+    return await _quitar(sesion, Constancia(numero, hoy), aparatos, repetir=False)
 
 
 async def repetir(
     sesion: AsyncSession, constancia: Constancia, aparatos: Sequence[str] = ()
 ) -> Quitado:
     """Vuelve a quitar lo mismo en una copia restaurada (AC-48.4). Ya se decidió la primera vez, así que
-    no se detiene porque en la copia la mesa siga abierta, ni por una nota que ya se había quitado."""
-    return await _quitar(sesion, constancia, aparatos, de_todos_modos=True, repetir=True)
+    no se detiene porque en la copia la mesa siga abierta."""
+    return await _quitar(sesion, constancia, aparatos, repetir=True)

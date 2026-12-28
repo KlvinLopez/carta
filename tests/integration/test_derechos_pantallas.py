@@ -1,5 +1,5 @@
-"""T-4.108: lo que contestan las pantallas después de quitar los datos de una persona. Quien sigue en una
-mesa abierta la lee sin apodo, y la fila de quien ya no trabaja ahí no la vuelve a usar nadie.
+"""T-4.108: lo que contestan las pantallas antes y después de quitar los datos de una persona. En una copia
+con la mesa abierta todas la leen sin apodo, y la fila de quien ya no trabaja ahí no la vuelve a usar nadie.
 """
 
 from __future__ import annotations
@@ -26,19 +26,15 @@ HOY = date(2026, 1, 3)
 
 
 @pytest.mark.ac("AC-48.2", "AC-48.4")
-@pytest.mark.parametrize("como", ["quitar", "repetir"])
 async def test_quien_sigue_en_la_mesa_recarga_y_todas_la_leen_sin_apodo(
     ceiba: Ceiba,  # noqa: F811
     fabrica_operador: Fabrica,
-    como: str,
 ) -> None:
+    """Sólo pasa en una copia restaurada: `quitar` espera a que se libere la mesa."""
     ana, beto = await ceiba.comensales(2)
     await ceiba.ronda([ana, beto], cocina="atendida")
     numero = Numero(Clase.comensal, UUID(ceiba.miembro(ana)))
-    if como == "quitar":
-        await derechos.quitar(ceiba.sesion, numero, hoy=HOY, de_todos_modos=True)
-    else:
-        await derechos.repetir(ceiba.sesion, Constancia(numero, HOY))
+    await derechos.repetir(ceiba.sesion, Constancia(numero, HOY))
 
     recarga = await ceiba.cliente.post(
         f"{P}/sesion/entrar", json={"codigo_mesa": ceiba.codigo}, headers=con_token(ana)
@@ -76,10 +72,17 @@ async def test_quien_sigue_en_la_mesa_recarga_y_todas_la_leen_sin_apodo(
 
 
 @pytest.mark.ac("AC-48.3")
-async def test_tras_atender_la_cocina_conserva_la_nota_aunque_se_insista_y_servida_ya_no(
+async def test_la_cocina_conserva_la_nota_y_se_quita_cuando_el_dueno_libera_sin_cobrar(
     ceiba: Ceiba,  # noqa: F811
+    fabrica_operador: Fabrica,
 ) -> None:
-    """«Atender» es que la cocina empezó: el platillo sigue ahí y la pantalla enseña su nota."""
+    """«Atender» es que la cocina empezó: el platillo sigue ahí y la pantalla enseña su nota. Ya servido,
+    la mesa sigue abierta."""
+    usuario = await ceiba.sesion.get_one(
+        Usuario, (await fabrica_operador(ceiba.restaurante)).usuario_id
+    )
+    dueno = cabecera_de(usuario.firebase_uid)
+    mesa = f"/api/v1/admin/restaurantes/{ceiba.restaurante.id}/pedidos/mesas/{ceiba.mesa_id}"
     ana = await ceiba.comensal()
     agregado = await ceiba.cliente.post(
         f"{P}/orden/items",
@@ -99,14 +102,26 @@ async def test_tras_atender_la_cocina_conserva_la_nota_aunque_se_insista_y_servi
         "comandas"
     ]
     assert (await ceiba.accion(f"/comandas/{comanda['id']}/atender")).status_code == 200
-    with pytest.raises(Rechazo, match="la cocina todavía necesita una nota suya"):
-        await derechos.quitar(ceiba.sesion, numero, hoy=HOY, de_todos_modos=True)
-    await ceiba.sesion.rollback()
+    await _espera(ceiba, numero)
     assert "sin nuez, por favor" in await en_la_cocina()
 
     assert (await ceiba.accion(f"/comandas/{comanda['id']}/servir")).status_code == 200
-    hecho = await derechos.quitar(ceiba.sesion, numero, hoy=HOY, de_todos_modos=True)
+    await _espera(ceiba, numero)
+
+    libre = await ceiba.cliente.post(
+        f"{mesa}/liberar",
+        json={"sesion_id": ceiba.sesion_id(ana), "con_cargos": True},
+        headers=dueno,
+    )
+    assert libre.status_code == 200, libre.text
+    hecho = await derechos.quitar(ceiba.sesion, numero, hoy=HOY)
     assert dict(hecho.cuentas)["notas para la cocina"] == 1
+
+
+async def _espera(ceiba: Ceiba, numero: Numero) -> None:  # noqa: F811
+    with pytest.raises(Rechazo, match="la mesa sigue abierta"):
+        await derechos.quitar(ceiba.sesion, numero, hoy=HOY)
+    await ceiba.sesion.rollback()
 
 
 # ---------------------------------------------------------------------------

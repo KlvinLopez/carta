@@ -41,6 +41,7 @@ from tests.derechos_pruebas import (
     foto,
     hace,
     local,
+    pagar_y_liberar,
     sentar,
     uno,
 )
@@ -244,15 +245,11 @@ async def test_del_personal_se_quita_el_nombre_y_se_conserva_lo_que_hizo(
     assert await sala.foto() == despues
 
 
-async def test_quien_sigue_de_alta_no_se_quita_ni_insistiendo(
-    sala: Sala, url_bd: str, tmp_path: Path
-) -> None:
+async def test_quien_sigue_de_alta_no_se_quita(sala: Sala, url_bd: str, tmp_path: Path) -> None:
     antes = await sala.foto()
     ver = await _comando(tmp_path, url_bd, "quitar", _de_marisol(sala))
     assert "Todavía no se puede quitar: sigue de alta" in ver and "--confirmo" not in ver
-    r = await comando(
-        tmp_path, url_bd, "quitar", _de_marisol(sala), "--de-todos-modos", "--confirmo", "QUITAR"
-    )
+    r = await comando(tmp_path, url_bd, "quitar", _de_marisol(sala), "--confirmo", "QUITAR")
     assert (r.returncode, r.stdout) == (1, "")
     assert r.stderr == (
         "No se quitó nada: esa persona sigue de alta. Primero el dueño la da de baja en «Personal».\n"
@@ -809,9 +806,7 @@ async def test_no_se_quita_al_unico_dueno_de_un_restaurante_abierto(
     assert "    La Prueba: propietario, abierto\n" in ver
     ver = await _comando(tmp_path, url_bd, "quitar", _del_dueno(sala))
     assert "Todavía no se puede quitar: «La Prueba» sigue abierto y no tiene otro dueño" in ver
-    r = await comando(
-        tmp_path, url_bd, "quitar", _del_dueno(sala), "--de-todos-modos", "--confirmo", "QUITAR"
-    )
+    r = await comando(tmp_path, url_bd, "quitar", _del_dueno(sala), "--confirmo", "QUITAR")
     assert (r.returncode, r.stdout) == (1, "")
     assert "restaurante que sigue abierto" in r.stderr
     assert await sala.foto() == antes
@@ -1214,14 +1209,15 @@ async def test_lo_que_este_proceso_tenia_en_memoria_deja_de_valer(
     if clase is Clase.dueno:
         await sala.hacer("UPDATE restaurante SET activo = false WHERE id = :r", r=sala.local.id)
     async with sala.fabrica() as s:
+        await pagar_y_liberar(s, sala.visita.sesion_id)
+        await s.commit()
+    async with sala.fabrica() as s:
         visto: list[tuple[str, UUID, bool]] = []
         for que, memoria in (("mesa", sesion.cache_estados), ("piso", avisos.memoria_piso)):
             monkeypatch.setattr(
                 memoria, "invalidar", lambda i, que=que: visto.append((que, i, s.in_transaction()))
             )
-        await derechos.quitar(
-            s, Numero(clase, quien), hoy=datetime.now(UTC).date(), de_todos_modos=True
-        )
+        await derechos.quitar(s, Numero(clase, quien), hoy=datetime.now(UTC).date())
     piso = ("piso", sala.local.id, False)
     mesa = ("mesa", sala.visita.sesion_id, False)
     assert visto == ([mesa, piso] if clase in (Clase.comensal, Clase.uso) else [piso])

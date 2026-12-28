@@ -3,7 +3,7 @@
     python scripts/derechos.py buscar --restaurante la-ceiba --dia 2027-01-03 --mesa 7 [--hora 21:00]
     python scripts/derechos.py buscar-personal --restaurante la-ceiba
     python scripts/derechos.py buscar-dueno --restaurante la-ceiba
-    python scripts/derechos.py quitar comensal-… [--confirmo QUITAR] [--de-todos-modos]
+    python scripts/derechos.py quitar comensal-… [--confirmo QUITAR]
     python scripts/derechos.py quitar personal-… [--aparato aparato-…]… [--confirmo QUITAR]
     python scripts/derechos.py corregir comensal-… [--confirmo CORREGIR]
     python scripts/derechos.py repetir constancia-… [--aparato aparato-…]…
@@ -422,18 +422,10 @@ async def _quitar(a: argparse.Namespace, preguntar: Preguntar) -> list[str]:
     async with _base(escribe=a.confirmo is not None) as sesion:
         ficha = await derechos.ver(sesion, numero, aparatos)
         if a.confirmo is None:
-            return _antes_de_quitar(ficha, numero, aparatos, de_todos_modos=a.de_todos_modos)
+            return _antes_de_quitar(ficha, numero, aparatos)
         hoy = dia_del_restaurante(datetime.now(UTC), ficha.zona_horaria)
         a.quiza = QUIZA_SE_QUITO
-        try:
-            hecho = await derechos.quitar(
-                sesion, numero, hoy=hoy, de_todos_modos=a.de_todos_modos, aparatos=aparatos
-            )
-        except Rechazo as error:
-            if not error.se_puede_insistir:
-                raise
-            raise Rechazo("\n".join([str(error), *_si_aun_asi(f"quitar {numero}")])) from None
-    return _lo_hecho(hecho)
+        return _lo_hecho(await derechos.quitar(sesion, numero, hoy=hoy, aparatos=aparatos))
 
 
 def _los_pedidos(a: argparse.Namespace, numero: Numero) -> tuple[str, ...]:
@@ -443,30 +435,17 @@ def _los_pedidos(a: argparse.Namespace, numero: Numero) -> tuple[str, ...]:
     return tuple(dict.fromkeys(a.aparato))
 
 
-def _si_aun_asi(orden: str) -> list[str]:
-    return _para_copiar(
-        "Lo normal es esperar. Si aun así hay que quitarlo ya",
-        f"{orden} --de-todos-modos --confirmo {PALABRA}",
-    )
-
-
-def _antes_de_quitar(
-    ficha: Ficha, numero: Numero, aparatos: Sequence[str], *, de_todos_modos: bool
-) -> list[str]:
+def _antes_de_quitar(ficha: Ficha, numero: Numero, aparatos: Sequence[str]) -> list[str]:
     orden = " ".join([f"quitar {numero}", *(f"--aparato {c}" for c in aparatos)])
     lineas = ["Esto es lo que Carta guarda de esta persona:", "", *_ficha(ficha), ""]
-    if numero.clase is Clase.uso:
+    if ficha.impedimentos:
+        lineas += _partido(f"Todavía no se puede quitar: {' y '.join(ficha.impedimentos)}.")
+    elif numero.clase is Clase.uso:
         lineas.append(
             "Se borra sólo su conteo de uso. Su apodo, sus notas y su cuenta se quedan. No se puede "
             "deshacer."
         )
         lineas += _para_copiar("Para borrarlo", f"{orden} --confirmo {PALABRA}")
-    elif isinstance(ficha, FichaComensal) and ficha.por_que_se_queda_la_nota:
-        lineas.append(f"Todavía no se puede quitar: {ficha.por_que_se_queda_la_nota}")
-    elif ficha.impedimentos and not de_todos_modos:
-        lineas += _partido(f"Todavía no se puede quitar: {' y '.join(ficha.impedimentos)}.")
-        # Los del personal y del dueño no se saltan: los resuelve el panel.
-        lineas += _si_aun_asi(orden) if isinstance(ficha, FichaComensal) else []
     else:
         lineas.append(
             "Se quita lo que dice quién es. Lo que pidió o hizo se queda, sin su nombre. "
@@ -483,8 +462,7 @@ def _antes_de_quitar(
             lineas.append(
                 "¿Algún otro es suyo? Añade a la línea --aparato y su código, uno por cada aparato."
             )
-        insistir = " --de-todos-modos" if ficha.impedimentos else ""
-        lineas += _para_copiar("Para quitarlo", f"{orden}{insistir} --confirmo {PALABRA}")
+        lineas += _para_copiar("Para quitarlo", f"{orden} --confirmo {PALABRA}")
     return [*lineas, "", "No se cambió nada."]
 
 
@@ -682,9 +660,6 @@ def lector() -> Lector:
     )
     quitar.add_argument("numero", nargs="+", metavar="NUMERO", help="el que dio la búsqueda")
     quitar.add_argument("--confirmo", choices=[PALABRA], metavar=PALABRA)
-    quitar.add_argument(
-        "--de-todos-modos", action="store_true", help="aunque la mesa siga abierta o sin pagar"
-    )
     con_aparatos(quitar)
 
     corregir = orden(

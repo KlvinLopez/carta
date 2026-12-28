@@ -26,7 +26,7 @@ from app.services.derechos import Clase, Constancia, Numero, Rechazo
 from app.services.entrada import AutorPersonal
 from scripts import derechos as guion
 from tests.bd_pruebas import alembic, base_desechable
-from tests.carreras_pruebas import conexion, corre, espera_a, terminan
+from tests.carreras_pruebas import corre, espera_a, terminan
 from tests.carreras_pruebas import testigo as con_candado
 from tests.derechos_pruebas import (
     Escena,
@@ -54,6 +54,7 @@ SERVIR = (
     "UPDATE comanda SET estado = 'servida', atendida_en = now(), servida_en = now() "
     "WHERE sesion_id = :s"
 )
+COCINA = {"atendida": ATENDER, "servida": SERVIR}
 
 
 def _a_las(hora: int, minuto: int = 0, *, dia: int = 3) -> datetime:
@@ -662,7 +663,7 @@ async def test_lo_suyo_es_lo_que_pidio_aunque_este_en_la_orden_de_otra_persona(
 
 @pytest.mark.ac("AC-48.2")
 async def test_en_una_mesa_abierta_su_lugar_dice_comensal(noche: Noche) -> None:
-    """Lo que leen las pantallas después de quitarla, con lo de Beto como estaba."""
+    """Lo que leen las pantallas de una copia después de repetir, con lo de Beto como estaba."""
     from app.services import comanda as servicio_comanda
 
     async with noche.fabrica() as s:
@@ -673,7 +674,7 @@ async def test_en_una_mesa_abierta_su_lugar_dice_comensal(noche: Noche) -> None:
         await ejecutar(s, SERVIR, s=mesa)
         await s.commit()
     async with noche.fabrica() as s:
-        await _insistir(s, ana)
+        await _repetir(s, ana)
     async with noche.fabrica() as s:
         detalle = await servicio_comanda.detalle_de_mesa(s, noche.local.id, noche.local.mesa_id)
     dicho = detalle.model_dump_json()
@@ -689,11 +690,11 @@ MARCAS = {
 }
 
 
-async def _en_una_mesa(noche: Noche, estado: str = "activa", *, pagada: bool = False) -> Visita:
+async def _en_una_mesa(noche: Noche, estado: str = "activa", *, cuenta: str = "debe") -> Visita:
     async with noche.fabrica() as s:
         mesa = await abrir_mesa(s, noche.local, hace(0))
-        v = await sentar(s, noche.local, mesa, "Eva", ("sin gluten",))
-        if pagada:
+        v = await sentar(s, noche.local, mesa, "Eva", () if cuenta == "de $0" else ("sin gluten",))
+        if cuenta == "pagada":
             await ejecutar(
                 s,
                 "UPDATE miembro_sesion SET estado = 'pagada', cuenta_cerrada_en = now(), "
@@ -710,96 +711,110 @@ async def _en_una_mesa(noche: Noche, estado: str = "activa", *, pagada: bool = F
     return v
 
 
-@pytest.mark.ac("AC-48.3")
-@pytest.mark.parametrize("estado", MARCAS)
-@pytest.mark.parametrize("pagada", [False, True])
-async def test_con_la_mesa_abierta_no_se_quita_salvo_que_se_insista(
-    noche: Noche, estado: str, pagada: bool
-) -> None:
-    """Abierta es también con la cuenta cerrada o pagada: hasta que el personal la libera."""
-    assert set(MARCAS) == set(sesion.ESTADOS_VIVOS)
-    v = await _en_una_mesa(noche, estado, pagada=pagada)
-    motivo = "la mesa sigue abierta" + ("" if pagada else " y su cuenta no está pagada")
+async def _liberar_sin_cobrar(noche: Noche, v: Visita) -> None:
+    async with noche.fabrica() as s:
+        await ejecutar(
+            s,
+            "UPDATE sesion_grupal SET estado = 'cerrada', fin = now() WHERE id = :s",
+            s=v.sesion_id,
+        )
+        await s.commit()
+
+
+async def _quitar(s: AsyncSession, v: Visita, clase: Clase = Clase.comensal) -> derechos.Quitado:
+    return await derechos.quitar(s, Numero(clase, v.miembro_id), hoy=_a_las(1).date())
+
+
+async def _repetir(s: AsyncSession, v: Visita, clase: Clase = Clase.comensal) -> derechos.Quitado:
+    return await derechos.repetir(s, Constancia(Numero(clase, v.miembro_id), _a_las(1).date()))
+
+
+async def _se_niega(noche: Noche, v: Visita, clase: Clase) -> None:
+    """Lo dice y no cambia nada en toda la base."""
     antes = await _foto(noche)
     async with noche.fabrica() as s:
         with pytest.raises(Rechazo) as fallo:
-            await derechos.quitar(s, Numero(Clase.comensal, v.miembro_id), hoy=_a_las(1).date())
-    assert (str(fallo.value), fallo.value.se_puede_insistir) == (
-        f"No se quitó nada: {motivo}.",
-        True,
-    )
+            await _quitar(s, v, clase)
+    assert str(fallo.value) == f"No se quitó nada: {SIGUE_ABIERTA}"
     assert await _foto(noche) == antes
-    async with noche.fabrica() as s:
-        hecho = await _insistir(s, v)
-    assert hecho.avisos == (
-        "Su mesa sigue abierta: lo que escriba o vea del menú desde ahora se vuelve a guardar. Cuando la "
-        "liberen, corre otra vez la misma línea.",
-    )
-    assert await noche.notas(v) == [None]
 
 
-@pytest.mark.ac("AC-48.2", "AC-48.13")
-@pytest.mark.parametrize("clase", [Clase.comensal, Clase.uso])
-@pytest.mark.parametrize("estado", ["activo", "flotante", "retirado"])
-async def test_a_quien_ya_salio_de_una_mesa_abierta_no_se_le_sigue_guardando(
+SIGUE_ABIERTA = (
+    "la mesa sigue abierta. Pide al restaurante que la libere y corre otra vez la misma línea."
+)
+DE_QUIEN_COMIO = [Clase.comensal, Clase.uso]
+
+
+@pytest.mark.ac("AC-48.3", "AC-48.13")
+@pytest.mark.parametrize("estado", MARCAS)
+@pytest.mark.parametrize("cuenta", ["debe", "pagada", "de $0"])
+async def test_con_la_mesa_abierta_no_se_quita_nada_de_quien_comio(
+    noche: Noche, estado: str, cuenta: str
+) -> None:
+    """Abierta es también con la cuenta cerrada o pagada: hasta que el personal la libera. Cómo va su
+    cuenta no cambia nada, ni el motivo."""
+    assert set(MARCAS) == set(sesion.ESTADOS_VIVOS)
+    v = await _en_una_mesa(noche, estado, cuenta=cuenta)
+    for clase in DE_QUIEN_COMIO:
+        await _se_niega(noche, v, clase)
+
+
+@pytest.mark.ac("AC-48.3", "AC-48.13")
+@pytest.mark.parametrize("clase", DE_QUIEN_COMIO)
+@pytest.mark.parametrize("estado", ["flotante", "retirado"])
+async def test_a_quien_ya_se_fue_tambien_lo_detiene_su_mesa_abierta(
     noche: Noche, clase: Clase, estado: str
 ) -> None:
-    """Quien dejó su cuenta todavía lee la mesa, y su teléfono cuenta (`analitica`); quien salió, no."""
+    """Lo que cuenta es la mesa: se fue, y Beto sigue ahí."""
     async with noche.fabrica() as s:
         mesa = await abrir_mesa(s, noche.local, hace(0))
         v = await sentar(s, noche.local, mesa, "Eva")
         await sentar(s, noche.local, mesa, "Beto")
-        se_fue = "now()" if estado == "retirado" else "NULL"
-        await ejecutar(
-            s,
-            f"UPDATE miembro_sesion SET estado = :e, retirado_en = {se_fue} WHERE id = :m",
-            e=estado,
-            m=v.miembro_id,
-        )
+        await _se_va(s, v, estado)
         await s.commit()
-        hecho = await derechos.quitar(
-            s, Numero(clase, v.miembro_id), hoy=_a_las(1).date(), de_todos_modos=True
-        )
-    assert hecho.habia
-    assert bool(hecho.avisos) is (estado != "retirado")
+    await _se_niega(noche, v, clase)
+    await _liberar_sin_cobrar(noche, v)
+    async with noche.fabrica() as s:
+        hecho = await _quitar(s, v, clase)
+    assert hecho.habia and not hecho.avisos
 
 
-@pytest.mark.ac("AC-48.3")
-async def test_el_comando_dice_por_que_no_y_da_la_linea_para_insistir(
-    noche: Noche, url_bd: str, tmp_path: Path
+async def _se_va(s: AsyncSession, v: Visita, estado: str) -> None:
+    se_fue = "now()" if estado == "retirado" else "NULL"
+    await ejecutar(
+        s,
+        f"UPDATE miembro_sesion SET estado = :e, retirado_en = {se_fue} WHERE id = :m",
+        e=estado,
+        m=v.miembro_id,
+    )
+
+
+@pytest.mark.ac("AC-48.3", "AC-48.13")
+@pytest.mark.parametrize("clase", DE_QUIEN_COMIO)
+async def test_el_comando_dice_que_la_mesa_sigue_abierta_y_que_hacer(
+    noche: Noche, url_bd: str, tmp_path: Path, clase: Clase
 ) -> None:
     v = await _en_una_mesa(noche)
-    motivo = "la mesa sigue abierta y su cuenta no está pagada"
-    insistir = f"quitar {_numero(v)} --de-todos-modos --confirmo QUITAR"
+    linea = ("quitar", f"{clase}-{v.miembro_id}")
     antes = await _foto(noche)
-    ver = await comando(tmp_path, url_bd, "quitar", _numero(v))
+    ver = await comando(tmp_path, url_bd, *linea)
     assert (ver.returncode, ver.stderr) == (0, "")
-    assert f"\nTodavía no se puede quitar: {motivo}.\n" in ver.stdout
-    r = await comando(tmp_path, url_bd, "quitar", _numero(v), "--confirmo", "QUITAR")
+    # La línea que quita no se da, así que nadie la copia.
+    assert " ".join(ver.stdout.split()).endswith(
+        f" Todavía no se puede quitar: {SIGUE_ABIERTA} No se cambió nada."
+    )
+    r = await comando(tmp_path, url_bd, *linea, "--confirmo", "QUITAR")
     assert (r.returncode, r.stdout) == (1, "")
-    assert r.stderr.startswith(f"No se quitó nada: {motivo}.\n")
-    # Insistir sin confirmar enseña lo mismo y da la línea entera, con las dos opciones.
-    ya = await comando(tmp_path, url_bd, "quitar", _numero(v), "--de-todos-modos")
-    assert "Todavía no se puede" not in ya.stdout
-    for salida in (ver.stdout, r.stderr, ya.stdout):
-        assert insistir in salida.splitlines()
+    assert r.stderr == f"No se quitó nada: {SIGUE_ABIERTA}\n"
+    # Y no hay con qué insistir: la opción no existe.
+    r = await comando(tmp_path, url_bd, *linea, "--de-todos-modos", "--confirmo", "QUITAR")
+    assert (r.returncode, r.stdout) == (2, "")
     assert await _foto(noche) == antes
-    r = await comando(tmp_path, url_bd, *insistir.split())
-    assert (r.returncode, r.stderr) == (0, "")
-    assert await noche.notas(v) == [None]
 
-
-@pytest.mark.ac("AC-48.3")
-async def test_a_quien_no_debe_nada_solo_lo_detiene_la_mesa(noche: Noche) -> None:
-    async with noche.fabrica() as s:
-        mesa = await abrir_mesa(s, noche.local, hace(0))
-        eva, leo = [await sentar(s, noche.local, mesa, *quien) for quien in (("Eva", ()), ("Leo",))]
-        await s.commit()
-        fichas = [await derechos.ver(s, Numero(Clase.comensal, v.miembro_id)) for v in (eva, leo)]
-    assert [f.impedimentos for f in fichas] == [
-        ("la mesa sigue abierta",),
-        ("la mesa sigue abierta", "su cuenta no está pagada"),
-    ]
+    await _liberar_sin_cobrar(noche, v)
+    r = await comando(tmp_path, url_bd, *linea, "--confirmo", "QUITAR")
+    assert (r.returncode, r.stderr) == (0, ""), "la misma línea, ya con la mesa libre"
+    assert await noche.notas(v) == [None if clase is Clase.comensal else "sin gluten"]
 
 
 @pytest.mark.ac("AC-48.3")
@@ -808,13 +823,8 @@ async def test_una_mesa_liberada_sin_cobrar_no_pide_esperar(
     noche: Noche, url_bd: str, tmp_path: Path, notas: tuple[str, ...]
 ) -> None:
     """Esa cuenta ya no va a cambiar: esperar no serviría de nada."""
-    async with noche.fabrica() as s:
-        mesa = await abrir_mesa(s, noche.local, hace(0))
-        v = await sentar(s, noche.local, mesa, "Eva", notas)
-        await ejecutar(
-            s, "UPDATE sesion_grupal SET estado = 'cerrada', fin = now() WHERE id = :s", s=mesa
-        )
-        await s.commit()
+    v = await _en_una_mesa(noche, cuenta="debe" if notas else "de $0")
+    await _liberar_sin_cobrar(noche, v)
     ver = await comando(tmp_path, url_bd, "quitar", _numero(v))
     assert (
         "Pagada:        no\n" if notas else "Pagada:        no había nada que pagar"
@@ -826,108 +836,85 @@ async def test_una_mesa_liberada_sin_cobrar_no_pide_esperar(
     assert "Su mesa sigue abierta" not in r.stdout
 
 
-@pytest.mark.ac("AC-48.3")
-@pytest.mark.parametrize("orden", ["armando", "confirmada", "abierta", "atendida"])
-async def test_ni_insistiendo_se_quita_una_nota_de_un_platillo_que_no_se_ha_servido(
-    noche: Noche, url_bd: str, tmp_path: Path, orden: str
+@pytest.mark.ac("AC-48.3", "AC-48.4")
+@pytest.mark.parametrize("orden", ["armando", "confirmada", "abierta", "atendida", "servida"])
+async def test_una_nota_para_la_cocina_se_queda_mientras_la_mesa_siga_abierta(
+    noche: Noche, orden: str
 ) -> None:
-    """«Soy alérgica» vale hasta que el platillo sale: mientras lo arma, ya confirmado y esperando a los
-    demás, sin atender y en la cocina."""
+    """«Soy alérgica»: mientras la arma, ya confirmada y esperando a los demás, sin atender, en la cocina
+    y también con el platillo ya servido. `repetir` no espera: esa nota ya se quitó una vez."""
     async with noche.fabrica() as s:
         mesa = await abrir_mesa(s, noche.local, hace(0))
         como = orden if orden in ("armando", "confirmada") else "enviada"
         v = await sentar(s, noche.local, mesa, "Eva", (NOTA_DE_ANA, None), estado=como)
-        beto = await sentar(s, noche.local, mesa, "Beto", (None,), estado=como)
         if como == "enviada":
-            await comandar(s, noche.local, v, beto)
-        if orden == "atendida":
-            await ejecutar(s, ATENDER, s=mesa)
+            await comandar(s, noche.local, v)
+        if orden in COCINA:
+            await ejecutar(s, COCINA[orden], s=mesa)
         await s.commit()
-    antes = await _foto(noche)
-    ver = await comando(tmp_path, url_bd, "quitar", _numero(v), "--de-todos-modos")
-    # Mientras lo arma, el restaurante no puede mandar esa ronda (409): la nota la borra ella.
-    porque = (
-        "esa persona sigue en la mesa y todavía no pide un platillo con una nota suya. Dile que borre "
-        "la nota en su teléfono, o espera a que el restaurante libere la mesa, y corre otra vez la "
-        "misma línea."
-        if orden == "armando"
-        else "la cocina todavía necesita una nota suya. Pide al restaurante que sirva ese platillo (si "
-        "la ronda no ha salido, que la mande antes), o que libere la mesa, y corre otra vez la misma "
-        "línea."
-    )
-    assert f"Todavía no se puede quitar: {porque}\n" in ver.stdout
-    assert "--confirmo" not in ver.stdout
-    r = await comando(
-        tmp_path, url_bd, "quitar", _numero(v), "--de-todos-modos", "--confirmo", "QUITAR"
-    )
-    assert (r.returncode, r.stdout) == (1, "")
-    assert r.stderr == f"No se quitó nada: {porque}\n"
-    assert await _foto(noche) == antes
-    async with noche.fabrica() as s:  # la de Beto no lleva nota: no estorba
-        assert (await _insistir(s, beto)).habia
-    async with noche.fabrica() as s:  # y `repetir` no se niega: esa nota ya se quitó una vez
-        numero = Numero(Clase.comensal, v.miembro_id)
-        assert (await derechos.repetir(s, Constancia(numero, _a_las(1).date()))).habia
+    await _se_niega(noche, v, Clase.comensal)
+    async with noche.fabrica() as s:
+        assert (await _repetir(s, v)).habia
     assert await noche.notas(v) == [None, None]
 
 
-@pytest.mark.ac("AC-48.3")
-@pytest.mark.parametrize(
-    "que", ["servida", "cancelado", "mesa liberada", "se fue sin pedirlo", "dejó su cuenta"]
-)
-async def test_en_cuanto_la_cocina_ya_no_la_necesita_se_quita_insistiendo(
-    noche: Noche, que: str
+@pytest.mark.ac("AC-48.4", "AC-48.13")
+@pytest.mark.parametrize("clase", DE_QUIEN_COMIO)
+@pytest.mark.parametrize("estado", ["activo", "flotante", "retirado"])
+async def test_la_constancia_no_espera_y_avisa_si_se_le_sigue_guardando(
+    noche: Noche, clase: Clase, estado: str
 ) -> None:
-    """También lo que armaba quien ya no está en la mesa: ese pedido no va a salir."""
+    """En una copia con la mesa todavía abierta. Quien dejó su cuenta aún lee la mesa y su teléfono
+    cuenta (`analitica`); quien salió, no."""
+    v = await _en_una_mesa(noche)
     async with noche.fabrica() as s:
-        mesa = await abrir_mesa(s, noche.local, hace(0))
-        sin_pedir = que in ("se fue sin pedirlo", "dejó su cuenta")
-        como = "armando" if sin_pedir else "enviada"
-        v = await sentar(s, noche.local, mesa, "Eva", (NOTA_DE_ANA,), estado=como)
-        if not sin_pedir:
-            await comandar(s, noche.local, v)
-        sql = {
-            "se fue sin pedirlo": "UPDATE miembro_sesion SET estado = 'retirado', "
-            "retirado_en = now() WHERE id = :m",
-            "dejó su cuenta": "UPDATE miembro_sesion SET estado = 'flotante' WHERE id = :m",
-            "servida": SERVIR,
-            "cancelado": "UPDATE item_orden SET estado = 'cancelado_personal', cancelado_en = now(), "
-            "cancelado_por_usuario_id = :u WHERE orden_id = :o",
-            "mesa liberada": "UPDATE sesion_grupal SET estado = 'cerrada', fin = now() WHERE id = :s",
-        }[que]
-        valores = {"s": mesa, "u": noche.local.dueno_id, "o": v.orden_id, "m": v.miembro_id}
-        await ejecutar(s, sql, **{k: x for k, x in valores.items() if f":{k}" in sql})
+        await _se_va(s, v, estado)
         await s.commit()
-    async with noche.fabrica() as s:
-        assert (await _insistir(s, v)).habia
-    assert await noche.notas(v) == [None]
-
-
-async def _insistir(s: AsyncSession, v: Visita) -> derechos.Quitado:
-    return await derechos.quitar(
-        s, Numero(Clase.comensal, v.miembro_id), hoy=_a_las(1).date(), de_todos_modos=True
+        hecho = await _repetir(s, v, clase)
+    assert hecho.habia
+    que = {
+        Clase.comensal: "escriba o vea del menú desde ahora se vuelve a guardar",
+        Clase.uso: "vea del menú desde ahora se vuelve a contar",
+    }[clase]
+    aviso = (
+        f"Su mesa sigue abierta: lo que {que}. Cuando la liberen, corre otra vez la misma línea."
     )
+    assert hecho.avisos == (() if estado == "retirado" else (aviso,))
+    assert await noche.notas(v) == [None if clase is Clase.comensal else "sin gluten"]
 
 
-@pytest.mark.ac("AC-48.3")
-async def test_lo_que_lo_impide_se_mira_con_la_mesa_ya_tomada(noche: Noche) -> None:
-    """Alguien libera la mesa mientras el comando espera su turno: lo que cuenta es cómo quedó."""
-    async with noche.fabrica() as s:
-        mesa = await abrir_mesa(s, noche.local, hace(0))
-        v = await sentar(s, noche.local, mesa, "Eva", ("sin gluten",))
-        await s.commit()
-    numero = Numero(Clase.comensal, v.miembro_id)
+@pytest.mark.ac("AC-48.3", "AC-48.13")
+@pytest.mark.parametrize("clase", DE_QUIEN_COMIO)
+@pytest.mark.parametrize("que", ["se libera", "se abre"])
+async def test_la_mesa_se_mira_cuando_ya_esta_tomada(noche: Noche, clase: Clase, que: str) -> None:
+    """Cambia mientras el comando espera su turno: lo que cuenta es cómo quedó. Ninguna pantalla vuelve a
+    abrir una mesa liberada; quien arregla algo a mano en la base, sí."""
+    v = await _en_una_mesa(noche)
+    if que == "se abre":
+        await _liberar_sin_cobrar(noche, v)
+    antes = await _foto(noche)
 
     async def quitar(s: AsyncSession) -> derechos.Quitado:
-        return await derechos.quitar(s, numero, hoy=datetime.now(UTC).date())
+        return await _quitar(s, v, clase)
 
-    async with conexion(noche) as quien_libera:
-        await pagar_y_liberar(quien_libera.s, mesa)
+    async with con_candado(
+        noche,
+        "UPDATE sesion_grupal SET estado = 'cerrada', fin = now() WHERE id = :s"
+        if que == "se libera"
+        else "UPDATE sesion_grupal SET estado = 'activa', fin = NULL WHERE id = :s",
+        s=v.sesion_id,
+    ) as otro:
         async with corre(noche, quitar) as quita:
-            await espera_a(noche, quita.c, quien_libera)
-            await quien_libera.s.commit()
-            (hecho,) = await terminan(quita)
-    assert isinstance(hecho, derechos.Quitado) and hecho.habia
+            await espera_a(noche, quita.c, otro)
+            await otro.s.commit()
+            if que == "se libera":
+                (hecho,) = await terminan(quita)
+                assert isinstance(hecho, derechos.Quitado) and hecho.habia
+            else:
+                with pytest.raises(Rechazo, match="la mesa sigue abierta"):
+                    await terminan(quita)
+                cambio = cambios(antes, await _foto(noche))
+                assert {t for t, _ in cambio} == {"sesion_grupal"}, "no se quitó nada"
 
 
 async def test_quitar_y_cancelar_a_la_vez_no_se_abrazan(noche: Noche) -> None:
@@ -940,7 +927,7 @@ async def test_quitar_y_cancelar_a_la_vez_no_se_abrazan(noche: Noche) -> None:
     dueno = AutorPersonal(usuario_id=noche.local.dueno_id)
     numero = Numero(Clase.comensal, v.miembro_id)
 
-    async def quitar() -> None:  # `repetir`: con la comanda abierta, `quitar` se niega
+    async def quitar() -> None:  # `repetir`: con la mesa abierta, `quitar` se niega
         async with noche.fabrica() as s:
             await derechos.repetir(s, Constancia(numero, datetime.now(UTC).date()))
 
@@ -971,12 +958,11 @@ async def test_toma_la_mesa_y_despues_a_la_persona_y_quita_lo_que_haya_entonces(
         await ejecutar(
             s, "UPDATE miembro_sesion SET minutos_menu = NULL WHERE id = :m", m=v.miembro_id
         )
+        await pagar_y_liberar(s, mesa)
         await s.commit()
 
     async def quitar(s: AsyncSession) -> derechos.Quitado:
-        return await derechos.quitar(
-            s, Numero(clase, v.miembro_id), hoy=_a_las(1).date(), de_todos_modos=True
-        )
+        return await _quitar(s, v, clase)
 
     async with con_candado(
         noche,
@@ -1133,23 +1119,6 @@ async def test_se_borra_solo_su_conteo_y_se_puede_repetir(
     assert r.stdout.startswith("Listo. Se quitó: minutos que vio el menú (1), filas de su")
     assert r.stdout.splitlines()[-1] == constancia
     assert await _foto(noche) == despues
-
-
-@pytest.mark.ac("AC-48.13")
-async def test_borrar_el_conteo_no_espera_a_que_cierre_la_mesa(noche: Noche) -> None:
-    """A la cuenta no le hace nada. Sólo se avisa de que su teléfono sigue contando."""
-    async with noche.fabrica() as s:
-        mesa = await abrir_mesa(s, noche.local, hace(0))
-        v = await sentar(s, noche.local, mesa, "Eva", ("sin gluten",))
-        await comandar(s, noche.local, v)
-        await s.commit()
-    async with noche.fabrica() as s:
-        hecho = await derechos.quitar(s, Numero(Clase.uso, v.miembro_id), hoy=_a_las(1).date())
-    assert hecho.habia and hecho.avisos == (
-        "Su mesa sigue abierta: lo que vea del menú desde ahora se vuelve a contar. Cuando la liberen, "
-        "corre otra vez la misma línea.",
-    )
-    assert await noche.notas(v) == ["sin gluten"]
 
 
 # ---------------------------------------------------------------------------
