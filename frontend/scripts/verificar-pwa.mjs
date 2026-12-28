@@ -73,7 +73,7 @@ const SOLO_F = process.argv.includes('--solo-f');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 130;
+const PASOS = 131;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -318,6 +318,64 @@ const crecerArriba = (pagina) =>
   });
 
 /** g. Lo que Chromium dice que impide instalar la app (CDP, con un perfil de verdad). */
+/** En WebKit de Playwright el corte del worker no siempre cierra la conexión (en la CI, unas veces a los 12 s y otras no). */
+const SIN_CIERRE_EN_WEBKIT = 'en WebKit el corte del worker no siempre cierra la conexión (causa sin saber); que la siguiente no quede detrás y que la copia siga entera sí se comprueba';
+
+/**
+ * Se antepone al `sw.js` de la copia para la medida del punto 5: avisa si al worker le llega que la página soltó la suya.
+ * Va delante porque el `respondWith` de Workbox corta a los oyentes que le siguen.
+ */
+const OYENTE_DE_LA_SENAL = `
+self.addEventListener('fetch', (e) => {
+  if (new URL(e.request.url).pathname !== '/api/v1/p/menu/${SLUG}') return;
+  fetch('/api/v1/p/menu/guion-senal-oida');
+  e.request.signal.addEventListener('abort', () => fetch('/api/v1/p/menu/guion-senal-soltada'));
+});
+`;
+
+/**
+ * ¿Le llega a `event.request.signal`, en este motor, que la página soltó su petición (T-4.123, punto 5)? Con el menú sin
+ * contestar, la página lo pide y lo cancela a los 2 s. Se mide y se dice; no se exige.
+ */
+async function medirLaSenal(navegador, proxy) {
+  const sw = join(servidor.dist, 'sw.js');
+  const original = readFileSync(sw, 'utf8');
+  writeFileSync(sw, OYENTE_DE_LA_SENAL + original);
+  const contexto = await contextoNuevo(navegador);
+  const retenidas = [];
+  try {
+    const p = await contexto.newPage();
+    // Una página de la carta que no pide el menú: la única petición es la de la medida.
+    await p.goto(`${ORIGEN}/staff/${SLUG}`, { waitUntil: 'load' });
+    await esperarA(() => p.evaluate(() => Boolean(navigator.serviceWorker.controller)));
+    const avisos = {};
+    let pedida = 0;
+    proxy.estado.delMenu = (res) => {
+      const [, aviso] = /guion-senal-(\w+)$/.exec(res.req.url) ?? [];
+      if (aviso) {
+        avisos[aviso] ??= Date.now();
+        res.writeHead(204).end();
+      } else {
+        pedida ||= Date.now();
+        retenidas.push(res);
+      }
+    };
+    await p.evaluate((url) => {
+      const control = new AbortController();
+      setTimeout(() => control.abort(), 2000);
+      fetch(url, { signal: control.signal }).catch(() => undefined);
+    }, `/api/v1/p/menu/${SLUG}`);
+    await espera(6000);
+    const resultado = !avisos.oida || !pedida ? 'medida sin valor: el oyente no llegó a correr' : avisos.soltada ? `sí avisó, ${((avisos.soltada - pedida) / 1000).toFixed(1)} s después de salir` : 'no avisó';
+    decir(`  · la página soltó su petición a los 2 s; a \`event.request.signal\` del worker: ${resultado}`);
+  } finally {
+    proxy.estado.delMenu = null;
+    retenidas.forEach((res) => res.destroy());
+    await contexto.close();
+    writeFileSync(sw, original);
+  }
+}
+
 /** Añade cabeceras a lo que la API conteste por `res`. */
 function conCabeceras(res, extra) {
   const escribir = res.writeHead.bind(res);
@@ -391,7 +449,7 @@ async function menuConMalaRed(navegador, proxy, codigo) {
     await esperarA(() => visto.llegadas.length > 1 && visto.cerradaEn !== null, { plazo: 45_000 });
     const cierre = visto.cerradaEn === null ? 'seguía abierta a los 45 s' : `se cerró a los ${segundos(visto, visto.cerradaEn)} s`;
     decir(`  · la siguiente llegó a los ${segundos(visto, visto.llegadas[1])} s; la colgada ${cierre}`);
-    if (WEBKIT) saltar('n. el worker cancela la suya (entre 10 y 14 s)', 'en WebKit el corte del worker no cierra una petición sin respuesta que salió al cargar la página (causa sin saber); que la siguiente no quede detrás se comprueba aquí abajo');
+    if (WEBKIT) saltar('n. el worker cancela la suya (entre 10 y 14 s)', SIN_CIERRE_EN_WEBKIT);
     // @ac AC-42.1
     else comprobar('el worker cancela la suya (entre 10 y 14 s)', segundos(visto, visto.cerradaEn) >= 10 && segundos(visto, visto.cerradaEn) <= 14, `cerrada a los ${segundos(visto, visto.cerradaEn)} s`);
     // @ac AC-42.1
@@ -409,11 +467,10 @@ async function menuConMalaRed(navegador, proxy, codigo) {
     await espera(1000);
     const trasMedias = await enLaCopia();
     // @ac AC-42.1
-    comprobar(
-      'un menú a medias se cancela (entre 10 y 14 s) y no pisa la copia',
-      segundos(visto, visto.cerradaEn) >= 10 && segundos(visto, visto.cerradaEn) <= 14 && trasMedias !== null && trasMedias.guion !== 'a-medias' && trasMedias.categorias > 0,
-      `cerrada a los ${segundos(visto, visto.cerradaEn)} s; copia ${JSON.stringify(trasMedias)}`,
-    );
+    comprobar('un menú a medias no pisa la copia', trasMedias !== null && trasMedias.guion !== 'a-medias' && trasMedias.categorias > 0, JSON.stringify(trasMedias));
+    if (WEBKIT) saltar('n. y el worker lo cancela (entre 10 y 14 s)', SIN_CIERRE_EN_WEBKIT);
+    // @ac AC-42.1
+    else comprobar('y el worker lo cancela (entre 10 y 14 s)', segundos(visto, visto.cerradaEn) >= 10 && segundos(visto, visto.cerradaEn) <= 14, `cerrada a los ${segundos(visto, visto.cerradaEn)} s`);
     if (WEBKIT) saltar('n. sin rechazos sin atender en el worker', 'Playwright sólo deja mirar dentro de un service worker en Chromium');
     else {
       const sinAtender = await sueltos[0]();
@@ -433,30 +490,13 @@ async function menuConMalaRed(navegador, proxy, codigo) {
     // @ac AC-42.1
     comprobar('una respuesta que llega a los 6 s sigue actualizando la copia', copiaAntes && actualizada, `copia a la vista ${copiaAntes}, actualizada ${actualizada}`);
 
-    // Cuánto tarda en enterarse el worker de que la página soltó la suya (punto 5 del encargo): se mide, no se exige.
-    // Desde una página sin menú, para que la única petición sea ésta.
-    proxy.estado.delMenu = sinCacheHttp;
-    await p.goto(`${ORIGEN}/staff/${SLUG}`, { waitUntil: 'load' });
-    for (const cache of ['reload', 'default']) {
-      visto = colgarLaPrimera(() => undefined);
-      await p.evaluate(
-        ({ url, cache }) => {
-          const control = new AbortController();
-          setTimeout(() => control.abort(), 2000);
-          fetch(url, { signal: control.signal, cache }).catch(() => undefined);
-        },
-        { url: `/api/v1/p/menu/${SLUG}`, cache },
-      );
-      await esperarA(() => visto.cerradaEn !== null, { plazo: 20_000 });
-      const visteis = visto.cerradaEn === null ? 'seguía abierta a los 20 s' : `se cerró a los ${segundos(visto, visto.cerradaEn)} s`;
-      decir(`  · la página soltó la suya (caché «${cache}») a los 2 s; en el servidor, la del worker ${visteis}`);
-      soltar();
-    }
   } finally {
     proxy.estado.delMenu = null;
     retenidas.forEach((res) => res.destroy());
     await contexto.close();
   }
+
+  await medirLaSenal(navegador, proxy);
 
   // El aviso antes que el fallo, con la red de verdad del navegador y sin worker de por medio.
   const sinWorker = await contextoNuevo(navegador, 'block');
