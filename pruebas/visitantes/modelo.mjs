@@ -44,6 +44,9 @@ export function entornoAislado(base, { config, crudos }) {
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
     CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO: '1',
     CLAUDE_CODE_DISABLE_CURRENT_DATE: '1',
+    // Sin «Message Threads»: hablando con la API de verdad, el CLI manda tras la primera petición sólo lo nuevo, y lo que
+    // no se manda entero no se puede revisar (en la primera corrida quedaron 26 de 27 sin mirar).
+    CLAUDE_CODE_TETHER_LIVE: '0',
     CLAUDE_CODE_ENABLE_TELEMETRY: '1',
     OTEL_LOG_RAW_API_BODIES: `file:${crudos}`,
     OTEL_LOGS_EXPORTER: 'none',
@@ -144,8 +147,32 @@ export function ajenoEnPeticion(cuerpo, { sistema, primero, esperadas }) {
   return [...new Set(ajeno)];
 }
 
-/** La conversación del visitante es la que lleva las acciones del teléfono; otra petición del CLI no le llega a él. */
-export const esDelVisitante = (cuerpo) => (cuerpo.tools ?? []).some((t) => t.name.startsWith(`mcp__${NOMBRE}__`));
+/** Una petición que sólo lleva lo nuevo de la conversación («thread»): no dice todo lo que el modelo lee. */
+const esIncremento = (cuerpo) => cuerpo.thread?.type === 'continue';
+
+/**
+ * Una petición se sabe revisar si lleva las acciones del teléfono y la conversación entera. La que no, **no se da por
+ * buena**: se cuenta aparte.
+ */
+export const esDelVisitante = (cuerpo) => !esIncremento(cuerpo) && (cuerpo.tools ?? []).some((t) => t.name.startsWith(`mcp__${NOMBRE}__`));
+
+/** La forma de una petición que no se pudo revisar, **sin nada de su contenido**: para saber qué era. */
+export function formaDe(cuerpo) {
+  const bloques = (cuerpo.messages ?? []).flatMap((m) => (Array.isArray(m.content) ? m.content.map((b) => `${m.role}:${b.type}`) : [`${m.role}:texto`]));
+  const cuenta = {};
+  for (const b of bloques) cuenta[b] = (cuenta[b] ?? 0) + 1;
+  return { claves: Object.keys(cuerpo).sort(), herramientas: cuerpo.tools?.length ?? null, mensajes: cuerpo.messages?.length ?? null, bloques: cuenta };
+}
+
+/** `{ peticiones, sinRevisar, ajeno }` de todo lo que el CLI dejó escrito. */
+export function revisar(todas, esperado) {
+  const revisables = todas.filter(esDelVisitante);
+  return {
+    peticiones: revisables.length,
+    sinRevisar: todas.filter((p) => !esDelVisitante(p)).map(formaDe),
+    ajeno: [...new Set(revisables.flatMap((p) => ajenoEnPeticion(p, esperado)))],
+  };
+}
 
 /** Las peticiones que el CLI dejó en `carpeta`, de la más vieja a la más nueva. */
 export function peticionesDe(carpeta) {
@@ -234,6 +261,8 @@ export async function correrModelo({ sistema, primero, mcp, modelo, esfuerzo, en
           if (de.length) cortar(`llegó al visitante algo de fuera: ${de.join('; ')}`);
         }
       }
+      // Si los hilos volvieran, se corta en la segunda petición: no se paga una corrida que no se podrá comprobar.
+      if (peticionesDe(crudos).some(esIncremento)) cortar('el CLI mandó sólo lo nuevo de la conversación: no se puede revisar');
       if (porMensaje.size > respuestasMax) cortar(`pasó de ${respuestasMax} respuestas`);
       for (const bloque of content ?? []) if (bloque.type === 'text' && bloque.text.trim()) dicho.push(bloque.text.trim());
     } else if (evento.type === 'result') {
@@ -252,20 +281,15 @@ export async function correrModelo({ sistema, primero, mcp, modelo, esfuerzo, en
       });
       hijo.on('close', listo);
     });
-    const todas = peticionesDe(crudos);
-    const peticiones = todas.filter(esDelVisitante);
-    revision = {
-      peticiones: peticiones.length,
-      aparte: todas.filter((p) => !esDelVisitante(p)).map((p) => p.model),
-      ajeno: [...new Set(peticiones.flatMap((p) => ajenoEnPeticion(p, esperado)))],
-    };
+    revision = revisar(peticionesDe(crudos), esperado);
     if (!corte && (codigo !== 0 || resultado?.is_error)) {
       const porque = String(resultado?.result ?? errores).trim().split('\n').slice(-5).join(' · ').slice(0, 600);
       corte = `el CLI salió con ${codigo}: ${porque}`;
     }
     // Sin haber podido mirar lo que se mandó no se puede decir que el visitante no vio nada más.
-    if (!corte && peticiones.length === 0) corte = 'el CLI no dejó las peticiones: no se pudo revisar lo que recibió';
+    if (!corte && revision.peticiones === 0) corte = 'el CLI no dejó las peticiones: no se pudo revisar lo que recibió';
     if (!corte && revision.ajeno.length) corte = `llegó al visitante algo de fuera: ${revision.ajeno.join('; ')}`;
+    if (!corte && revision.sinRevisar.length) corte = `${revision.sinRevisar.length} peticiones no se pudieron revisar: la corrida acabó, pero no está comprobado qué recibió`;
   } finally {
     clearTimeout(reloj);
     process.off('exit', alSalir);

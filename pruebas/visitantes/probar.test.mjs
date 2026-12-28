@@ -18,7 +18,7 @@ import { loQueNoDebeSalir } from '../../frontend/scripts/verificar-todo.mjs';
 
 import { abrirApiDeMentira } from './api-de-mentira.mjs';
 import { abrirMcp } from './mcp.mjs';
-import { ajenoEnPeticion, correrModelo, entornoAislado } from './modelo.mjs';
+import { ajenoEnPeticion, correrModelo, entornoAislado, revisar } from './modelo.mjs';
 import { instrucciones, PERSONAJES } from './personajes.mjs';
 import { herramientas, Telefono } from './telefono.mjs';
 import { leerArgumentos, tachar, tacharTodo } from './visitante.mjs';
@@ -84,7 +84,7 @@ const PANTALLA = 'PANTALLA-DE-PRUEBA';
  * El CLI de verdad contra la API de mentira, en una casa de juguete con una memoria, una cuenta con correo y una carpeta
  * «de la sesión que lanza» sembradas de señuelos.
  */
-async function lanzar({ entorno = {}, conSenuelos = true } = {}) {
+async function lanzar({ entorno = () => ({}), conSenuelos = true } = {}) {
   const casa = temporal();
   const sesion = temporal();
   mkdirSync(join(casa, '.claude'), { recursive: true });
@@ -112,7 +112,7 @@ async function lanzar({ entorno = {}, conSenuelos = true } = {}) {
         CLAUDE_CODE_USER_EMAIL: 'senuelo-variable@ejemplo.com',
         CLAUDE_ADDITIONAL_DIRECTORIES: sesion,
         CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1',
-        ...entorno,
+        ...entorno(api.url),
       },
     });
     return { corrida, cuerpos: api.cuerpos };
@@ -128,7 +128,7 @@ test('el modelo recibe sólo el personaje, las acciones del teléfono y lo que e
   assert.equal(corrida.corte, null);
   assert.equal(cuerpos.length, 2);
   assert.equal(corrida.revision.peticiones, 2);
-  assert.deepEqual(corrida.revision.aparte, []);
+  assert.deepEqual(corrida.revision.sinRevisar, []);
   assert.deepEqual(corrida.revision.ajeno, []);
   const [primera, segunda] = cuerpos;
   assert.deepEqual(
@@ -143,6 +143,27 @@ test('el modelo recibe sólo el personaje, las acciones del teléfono y lo que e
 });
 
 // @ac AC-46.6
+test('hablando como con la API de verdad, cada petición sigue llevando la conversación entera', { timeout: 120_000 }, async () => {
+  // El CLI cree que habla con Anthropic (por HTTP, y el intermediario es la API de mentira) y trae los hilos encendidos.
+  const { corrida, cuerpos } = await lanzar({
+    entorno: (mentira) => ({
+      ANTHROPIC_BASE_URL: 'http://api.anthropic.com',
+      ANTHROPIC_API_KEY: ['de', 'mentira'].join('-'),
+      CLAUDE_CODE_OAUTH_TOKEN: undefined,
+      HTTP_PROXY: mentira,
+      HTTPS_PROXY: mentira,
+      NO_PROXY: '127.0.0.1,localhost',
+      CLAUDE_CODE_TETHER_LIVE: '1',
+    }),
+  });
+  assert.equal(corrida.corte, null);
+  assert.equal(cuerpos.length, 2);
+  assert.equal(corrida.revision.peticiones, 2);
+  assert.deepEqual(corrida.revision.sinRevisar, []);
+  assert.match(JSON.stringify(cuerpos[1].messages), /Empieza\./);
+});
+
+// @ac AC-46.6
 test('si al visitante le llegara algo de fuera, la corrida se corta y lo dice', () => {
   const esperado = { sistema: 'S', primero: 'P', esperadas: ['mcp__telefono__mirar'] };
   const limpia = { system: [{ type: 'text', text: 'S' }], tools: [{ name: 'mcp__telefono__mirar' }], messages: [{ role: 'user', content: 'P' }] };
@@ -153,6 +174,19 @@ test('si al visitante le llegara algo de fuera, la corrida se corta y lo dice', 
   assert.ok(con({ messages: [{ role: 'user', content: [{ type: 'text', text: '<system-reminder>…' }, { type: 'text', text: 'P' }] }] }).length);
   assert.ok(con({ messages: [...limpia.messages, { role: 'system', content: 'USD budget' }] }).length);
   assert.ok(con({ messages: [...limpia.messages, { role: 'user', content: [{ type: 'tool_result', content: [{ type: 'text', text: 'ok <system-reminder>x</system-reminder>' }] }] }] }).length);
+});
+
+// @ac AC-46.6
+test('una petición que no se sabe revisar no se da por buena: se cuenta y se guarda su forma, sin contenido', () => {
+  const esperado = { sistema: 'S', primero: 'P', esperadas: ['mcp__telefono__mirar'] };
+  const limpia = { system: [{ type: 'text', text: 'S' }], tools: [{ name: 'mcp__telefono__mirar' }], messages: [{ role: 'user', content: 'P' }] };
+  const rara = { messages: [{ role: 'user', content: [{ type: 'text', text: 'SENUELO' }] }] };
+  const revision = revisar([limpia, rara], esperado);
+  assert.equal(revision.peticiones, 1);
+  assert.deepEqual(revision.sinRevisar, [{ claves: ['messages'], herramientas: null, mensajes: 1, bloques: { 'user:text': 1 } }]);
+  // Una que sólo trae lo nuevo («thread») tampoco, aunque lleve las acciones.
+  assert.equal(revisar([limpia, { ...limpia, thread: { type: 'continue' } }], esperado).sinRevisar.length, 1);
+  assert.doesNotMatch(JSON.stringify(revision), /SENUELO/);
 });
 
 test('el entorno del visitante no arrastra el de quien lo lanza', () => {
