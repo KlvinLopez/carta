@@ -1,6 +1,6 @@
 import type { components } from '../compartido/api';
 
-type Resultado = components['schemas']['ResultadoImportacion-Output'];
+type Resultado = components['schemas']['ResultadoImportacion'];
 
 /**
  * Borrador de ejemplo con la forma de `ResultadoImportacion` (app/schemas/importacion.py), basado en

@@ -8,6 +8,7 @@ import { CODIGO_SEMILLA, crearServicioEntradaSimulado, type OpcionesEntradaSimul
 import { crearMenuSemilla, crearServicioMenuSimulado, type OpcionesMenuSimulado } from '../../mocks/servicioMenuComensalSimulado';
 import { crearServicioPlatilloSimulado, type OpcionesPlatilloSimulado } from '../../mocks/servicioPlatilloSimulado';
 import type { Analitica } from '../analitica/cola';
+import type { Filtros } from '../menu/filtros';
 import type { MenuPublico } from '../menu/servicioMenu';
 import { almacenEnMemoria, analiticaFalsa } from '../menu/utilesPrueba';
 import { SesionMesa } from '../SesionMesa';
@@ -87,12 +88,14 @@ export interface OpcionesMontaje {
   servicioPlatillo?: ServicioPlatillo;
   /** Otra cola de analítica (p. ej. la real); por omisión, una falsa. */
   analitica?: Analitica;
+  /** Los filtros guardados en el teléfono al llegar. */
+  filtros?: Filtros;
   /** Deja pendiente la primera respuesta de estos servicios (se suelta con `soltarMenu()` / `soltarDetalle()`). */
   retener?: ('menu' | 'detalle')[];
 }
 
 /** La sesión del comensal completa (entrada, menú y detalle) con los tres servicios simulados. */
-export function montarSesion(ruta: string, { entrada, platillo, estricto = false, retener = [], menu: opcionesMenu, servicioPlatillo, analitica }: OpcionesMontaje = {}) {
+export function montarSesion(ruta: string, { entrada, platillo, estricto = false, retener = [], menu: opcionesMenu, servicioPlatillo, analitica, filtros }: OpcionesMontaje = {}) {
   const sim = crearServicioEntradaSimulado(entrada);
   const menu = crearServicioMenuSimulado(opcionesMenu);
   const detalle = crearServicioPlatilloSimulado(platillo);
@@ -112,7 +115,7 @@ export function montarSesion(ruta: string, { entrada, platillo, estricto = false
               servicioMenu={menu.servicio}
               servicioPlatillo={servicioPlatillo ?? detalle.servicio}
               analitica={analitica ?? cola.analitica}
-              almacenFiltros={almacenEnMemoria().almacen}
+              almacenFiltros={almacenEnMemoria(filtros).almacen}
             />
           }
         />

@@ -454,6 +454,8 @@ class Platillo(Base):
     categoria_id: Mapped[uuid.UUID | None] = _uuid_nulo()
     nombre: Mapped[str] = mapped_column(String(200), nullable=False)
     descripcion: Mapped[str | None] = mapped_column(Text)
+    # «¿Qué lleva?», con las palabras del dueño (`0025`, Spec 009). Nulo es «no lo dijo»: nunca vacío.
+    que_lleva: Mapped[str | None] = mapped_column(Text)
     precio: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     # Imagen: foto (recomendada) → ilustración por categoría → generada (v1.1). ADR-011.
     foto_url: Mapped[str | None] = mapped_column(String(500))
@@ -471,6 +473,11 @@ class Platillo(Base):
         JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
     )
     etiquetas: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
+    # Lo que el dueño contestó «No lo lleva», con el trozo de texto por el que se le preguntó (`0024`,
+    # Spec 009): `[{"alergeno": "huevo", "trozo": "mayonesa"}]`. Sólo del panel: nunca sale en `/p`.
+    no_lo_lleva: Mapped[list[dict[str, str]]] = mapped_column(
         JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
     )
     calorias: Mapped[int | None] = mapped_column(Integer)
@@ -507,6 +514,12 @@ class Platillo(Base):
         CheckConstraint("nivel_picante BETWEEN 0 AND 5", name="ck_platillo_nivel_picante"),
         CheckConstraint("jsonb_typeof(alergenos) = 'array'", name="ck_platillo_alergenos_lista"),
         CheckConstraint("jsonb_typeof(etiquetas) = 'array'", name="ck_platillo_etiquetas_lista"),
+        CheckConstraint(
+            "jsonb_typeof(no_lo_lleva) = 'array'", name="ck_platillo_no_lo_lleva_lista"
+        ),
+        CheckConstraint(
+            r"char_length(que_lleva) <= 300 AND que_lleva ~ '\S'", name="ck_platillo_que_lleva"
+        ),
         Index("idx_platillo_restaurante", "restaurante_id"),
         Index("idx_platillo_no_disponible_por", "no_disponible_por"),
         Index("idx_platillo_categoria_orden", "categoria_id", "orden"),

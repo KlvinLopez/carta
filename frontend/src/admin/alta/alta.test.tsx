@@ -301,8 +301,8 @@ describe('paso 3 · revisa', () => {
     await u.click(within(gringa).getByRole('button', { name: 'Quitar Gluten de alérgenos' }));
     await u.type(within(gringa).getByRole('textbox', { name: 'Alérgenos' }), 'Frutos secos{Enter}');
     const chips = within(within(gringa).getByRole('list', { name: 'Alérgenos' }));
-    expect(chips.getByText('Lacteos')).toBeInTheDocument();
-    expect(chips.getByText('Frutos secos')).toBeInTheDocument();
+    expect(chips.getByText('Lácteos')).toBeInTheDocument();
+    expect(chips.getByText('Nueces y frutos secos')).toBeInTheDocument();
     expect(chips.queryByText('Gluten')).not.toBeInTheDocument();
     // Etiqueta desde una sugerencia.
     await u.click(within(gringa).getByRole('textbox', { name: 'Etiquetas' }));
@@ -333,6 +333,8 @@ describe('paso 3 · revisa', () => {
       await u.click(screen.getByRole('button', { name: 'Subir Postres' }));
     }
     expect((screen.getAllByLabelText('Categoría')[0] as HTMLInputElement).value).toBe('Postres');
+    // «Cerveza» marcó Gluten hace un momento: un toque pegado a ese aviso no cuenta (AC-47.20).
+    await avanzar(600);
     // Una categoría sin platillos no llega al menú: se descarta al confirmar.
     await u.click(screen.getByRole('button', { name: 'Continuar' }));
     expect(await screen.findByRole('heading', { name: '¿Todo listo para crear tu menú?' })).toBeInTheDocument();

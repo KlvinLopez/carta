@@ -48,6 +48,13 @@
   user-select: none;
 }
 
+/* Letra grande en un teléfono: la caja del renglón no rebasa el círculo. Con la normal, las iniciales no se mueven (T-4.90). */
+@container (max-width: 15rem) {
+  .interior {
+    line-height: 1;
+  }
+}
+
 .foto {
   width: 100%;
   height: 100%;

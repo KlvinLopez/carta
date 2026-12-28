@@ -83,4 +83,6 @@ uv run pytest -q tests/unit/test_modelos.py
 
 El guard de Bash bloquea `alembic downgrade base` fuera de pruebas; contra la base local usa `downgrade -1` las veces necesarias. También bloquea cualquier comando cuyo texto contenga la llamada prohibida de la regla 3, aunque sea un script de exploración del scratchpad: escríbelo con Write y crea las tablas con DDL crudo.
 
+**Una prueba que baja la base a una revisión vieja lee sólo las columnas que le importan** (`select(Platillo.id, Platillo.foto_url)`), nunca el modelo entero: el modelo trae las columnas de hoy, y la siguiente que se añada a esa tabla rompe la prueba de otra migración (T-4.84 con la de la 0016).
+
 Si cambias una migración que ya aplicaste en local (o la mutas a mano para comprobar que una prueba falla), la base queda con restos que su `downgrade` no conoce: quítalos a mano (`DROP TRIGGER ...`) y rehaz bajar/subir en `carta_db` **y** en `carta_test` (`uv run alembic -x url=$TEST_DATABASE_URL ...`).

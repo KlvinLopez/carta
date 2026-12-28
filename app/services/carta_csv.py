@@ -1,7 +1,7 @@
 """La carta de un restaurante en un archivo que abre Excel (T-4.47, AC-44.23). Sin FastAPI.
 
-Una fila por platillo, en el orden del menú: categoría, platillo, descripción, precio, alérgenos y
-etiquetas. Van los agotados y no lo dado de baja; una categoría vacía sale con su nombre y nada más.
+Una fila por platillo, en el orden del menú: categoría, platillo, descripción, «¿Qué lleva?», precio,
+alérgenos y etiquetas. Van los agotados y no lo dado de baja; una categoría vacía sale con su nombre y nada más.
 UTF-8 con BOM, que es como Excel reconoce los acentos, y todas las celdas entre comillas.
 
 **Ninguna celda se ejecuta.** Excel toma por fórmula lo que empieza con `=`, `+`, `-` o `@`, y una
@@ -25,7 +25,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import CategoriaMenu, Platillo
 
-ENCABEZADO = ("Categoría", "Platillo", "Descripción", "Precio", "Alérgenos", "Etiquetas")
+ENCABEZADO = (
+    "Categoría",
+    "Platillo",
+    "Descripción",
+    "¿Qué lleva?",
+    "Precio",
+    "Alérgenos",
+    "Etiquetas",
+)
 
 _CORTE = r"(?:\A|[;\t\r\n])"
 # Los saltos y el tabulador no van aquí: ya son un corte. En los dos sitios, cada uno de una fila de
@@ -52,6 +60,7 @@ async def carta_en_csv(sesion: AsyncSession, restaurante_id: UUID) -> bytes:
             CategoriaMenu.nombre.label("categoria"),
             Platillo.nombre.label("platillo"),
             Platillo.descripcion,
+            Platillo.que_lleva,
             Platillo.precio,
             Platillo.alergenos,
             Platillo.etiquetas,
@@ -83,6 +92,7 @@ async def carta_en_csv(sesion: AsyncSession, restaurante_id: UUID) -> bytes:
                 celda(fila.categoria),
                 celda(fila.platillo or ""),
                 celda(fila.descripcion or ""),
+                celda(fila.que_lleva or ""),
                 "" if fila.precio is None else f"{fila.precio:.2f}",
                 celda(_claves(fila.alergenos or [])),
                 celda(_claves(fila.etiquetas or [])),

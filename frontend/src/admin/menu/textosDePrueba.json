@@ -1,0 +1,17 @@
+[
+  { "escrito": "chile ancho", "nombre": "chile ancho", "texto": "chile ancho" },
+  { "escrito": "chile\u200b ancho", "nombre": "chile ancho", "texto": "chile ancho" },
+  { "escrito": "\ufeff chile ancho \u200b ", "nombre": "chile ancho", "texto": "chile ancho" },
+  { "escrito": "que\u00adso", "nombre": "queso", "texto": "queso" },
+  { "escrito": "\u202echile\u202c", "nombre": "chile", "texto": "chile" },
+  { "escrito": "Mole  negro", "nombre": "Mole negro", "texto": "Mole  negro" },
+  { "escrito": "Mole\u00a0negro", "nombre": "Mole negro", "texto": "Mole\u00a0negro" },
+  { "escrito": "Mole \u200b negro", "nombre": "Mole negro", "texto": "Mole  negro" },
+  { "escrito": "\u2003Mole\u2009negro\u3000", "nombre": "Mole negro", "texto": "Mole\u2009negro" },
+  { "escrito": "\u0085Mole\u0085", "nombre": "Mole", "texto": "Mole" },
+  { "escrito": "\u200d \u200cMole \u200d", "nombre": "Mole", "texto": "Mole" },
+  { "escrito": "👨‍👩‍👧 familiar", "nombre": "👨‍👩‍👧 familiar", "texto": "👨‍👩‍👧 familiar" },
+  { "escrito": "🏴\udb40\udc67\udb40\udc62\udb40\udc73\udb40\udc63\udb40\udc74\udb40\udc7f whisky", "nombre": "🏴\udb40\udc67\udb40\udc62\udb40\udc73\udb40\udc63\udb40\udc74\udb40\udc7f whisky", "texto": "🏴\udb40\udc67\udb40\udc62\udb40\udc73\udb40\udc63\udb40\udc74\udb40\udc7f whisky" },
+  { "escrito": "chile\nancho", "nombre": null, "texto": "chile\nancho" },
+  { "escrito": "  \nchile \n ancho\n", "nombre": null, "texto": "chile \n ancho" }
+]

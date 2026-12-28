@@ -1,6 +1,6 @@
 # Spec 009 — Los ingredientes del platillo
 
-**Fecha:** 2026-12-25 · **Estado:** aprobada (Calvin, 25 de diciembre de 2026: tarjeta E1, con B33, B34, B35 y B36; enmendada ese día con B37 a B40) · **Pedida por:** Calvin (tarjeta E1, aceptada el 12 de noviembre de 2026 «como alcance por especificar») · **Historia:** US-47 (nueva) · **ADR:** no pide ninguno
+**Fecha:** 2026-12-25 · **Estado:** aprobada (Calvin, 25 de diciembre de 2026: tarjeta E1, con B33, B34, B35 y B36; enmendada ese día con B37 a B40, y el 26 con B43) · **Pedida por:** Calvin (tarjeta E1, aceptada el 12 de noviembre de 2026 «como alcance por especificar») · **Historia:** US-47 (nueva) · **ADR:** no pide ninguno
 
 ---
 
@@ -77,7 +77,7 @@ Son cuatro cosas distintas, y E1 pide sólo la primera.
 - **AC-47.3** — MIENTRAS haya un filtro de alérgeno puesto, SI un platillo no tiene marcado ese alérgeno y su texto lo nombra (reglas 1 a 4), dice que no lo lleva, o habla de una leche o una harina de otra cosa (regla 10), ENTONCES EL sistema DEBERÁ enseñar, en su tarjeta y al abrirlo, la palabra o la frase que lo dice, como la escribió el restaurante, y pedir que se pregunte.
 - **AC-47.4** — Retirado antes de aprobarse: lo cubre T-4.76. El número no se reutiliza.
 - **AC-47.5** — CUANDO el dueño salga de un campo o toque Guardar y el texto del platillo nombre un alérgeno sin marcar ni contestar, EL sistema DEBERÁ marcarlo a la vista, decir por qué palabra y ofrecer «No lo lleva».
-- **AC-47.6** — CUANDO el dueño conteste «No lo lleva», EL sistema NO DEBERÁ volver a marcar ni a preguntar por ese alérgeno en ese platillo mientras no cambie el trozo de texto que lo nombra (regla 8).
+- **AC-47.6** — CUANDO el dueño conteste «No lo lleva», EL sistema NO DEBERÁ volver a marcar ni a preguntar por ese alérgeno en ese platillo mientras no cambie el trozo de texto que lo nombra (regla 8), y DEBERÁ quitar de «¿Qué lleva?» sólo lo que sea exactamente la palabra: lo demás se queda como se escribió (regla 7; Calvin, 26 de diciembre de 2026, B43).
 - **AC-47.7** — EL sistema NO DEBERÁ enseñarle al comensal la respuesta «No lo lleva», ni como «sin lácteos» ni de otra forma. La frase «sin queso» que enseña AC-47.3 es de la carta, sale haya o no respuesta, y siempre con «pregunta».
 - **AC-47.8** — CUANDO el dueño revise el borrador de su PDF, EL sistema DEBERÁ traer ya marcados los alérgenos que la carta nombra, también en las variantes, y decir arriba, una sola vez, en cuántos platillos lo hizo.
 - **AC-47.9** — MIENTRAS haya platillos publicados que nombran un alérgeno sin marcar ni contestar, o con una contradicción (regla 9), EL sistema DEBERÁ enseñarle al dueño cuáles son y por qué, con una sola pregunta por alérgeno y platillo, sin cambiar nada publicado hasta que el dueño lo toque.
@@ -102,10 +102,10 @@ Dicen cuándo un texto «nombra» un alérgeno. Las usan igual el panel y el tel
 | 4 | Las excepciones del anexo no marcan. Ante cualquier otra duda, se marca | «Crema de cacahuate» marca Cacahuate, no Lácteos |
 | 5 | Una pregunta por alérgeno y platillo, aunque lo nombren varias palabras. Está marcado si alguno de sus alérgenos cae en esa opción del filtro (T-4.76) | «Queso panela, crema» pregunta una vez por Lácteos; con «queso fresco» marcado, ninguna |
 | 6 | Una marca del panel que aún no se guarda se va cuando ya ninguna palabra del platillo la nombra. Una ya guardada la quita sólo el dueño | Borrar «queso» antes de guardar quita Lácteos, si no queda «crema» |
-| 7 | Quitar con la × un alérgeno que el texto nombra vale como «No lo lleva». Si lo nombraba «¿Qué lleva?», esa cosa sale también del renglón, salvo que nombre otro alérgeno que sí lleva | Dice que no lleva soya: «soya» se borra de «almendra, soya». «Mazapán» sin cacahuate se queda, con Nueces marcado |
-| 8 | «No lo lleva» vale para los trozos que lo nombran. Un trozo va entre comas, puntos, «·» o renglones, y sus cifras y el «$» no cuentan. Si un trozo cambia o aparece otro, se pregunta de nuevo. Si desaparece, su respuesta se olvida: al volver, se pregunta | Contestó por «Crema de elote»; si añade «con un toque de crema ácida», se le pregunta. Si sólo cambia un precio, no |
-| 9 | Se contradicen: «Sin gluten» con Gluten; «Vegano» con Huevo, Lácteos, Pescado o Mariscos; «Vegetariano» con Pescado o Mariscos. Quedarse con la etiqueta vale como «No lo lleva» | Esquites «Vegano» con «mayonesa»: el dueño escoge «Lleva huevo» o «Es vegano» |
-| 10 | Lo que no marca por la regla 3, o por ser otra leche u otra harina, se le enseña a quien filtra ese alérgeno. Sale la frase desde «sin» o «libre de» hasta la palabra que lo nombra, o la frase del anexo. Son las excepciones que empiezan con «leche» (coco, almendra, soya, avena, arroz y tigre) y con «harina» (arroz, maíz, almendra, coco y garbanzo); las demás, no. Si en el platillo lo nombra otra palabra que no empieza una de esas frases, sale sólo esa palabra. Una de esas frases sale entera aunque marque, como «Leche de almendra +$10». En el panel no cambia nada: no marca ni pregunta | Con Lácteos: «Dice "sin queso": pregunta», «Dice "leche de coco": pregunta». Con Gluten, el pan sin gluten: «Dice "sin gluten": pregunta». Con Huevo, «cerveza clara», nada |
+| 7 | Quitar con la × un alérgeno que el texto nombra vale como «No lo lleva». Igual con el botón y con «Es vegano». De «¿Qué lleva?» sale **sólo lo que es exactamente la palabra**, también en mayúsculas, sin acento, en plural o en diminutivo, salvo que nombre otro alérgeno que sí lleva. Lo demás se queda como se escribió, con su respuesta guardada (regla 8): decidido por Calvin el 26 de diciembre de 2026 (B43). Lo que trae algo entre paréntesis o corchetes no es sólo la palabra: se mira lo de dentro y, si se va entero, se va también | Sin lácteos, «crema, almendra» queda en «almendra» y «crema de kiwi, almendra» se queda igual: quien es alérgico al kiwi lo lee, y quien evita Lácteos lee «Dice "crema": pregunta». «Mazapán» sin cacahuate se queda, con Nueces marcado. Sin gluten, «pan (trigo y huevo), sal» queda en «pan (huevo), sal», y «pan (trigo), sal», en «sal» |
+| 8 | «No lo lleva» vale para los trozos que lo nombran. Un trozo va entre comas, puntos, «·», «•» o renglones, y sus cifras y el «$» no cuentan. Si un trozo cambia o aparece otro, se pregunta de nuevo. Si desaparece, su respuesta se olvida: al volver, se pregunta | Contestó por «Crema de elote»; si añade «con un toque de crema ácida», se le pregunta. Si sólo cambia un precio, no |
+| 9 | Se contradicen: «Sin gluten» con Gluten; «Vegano» con Huevo, Lácteos, Pescado o Mariscos; «Vegetariano» con Pescado o Mariscos. Quedarse con la etiqueta vale como «No lo lleva». Si la marca es del dueño y el texto la nombra, el aviso dice con qué palabra: por ella contesta | Esquites «Vegano» con «mayonesa»: el dueño escoge «Lleva huevo» o «Es vegano». Si Huevo ya lo había marcado él: «Está marcado Huevo y dice "mayonesa", pero tiene la etiqueta «Vegano».» |
+| 10 | Lo que no marca por la regla 3, o por ser otra leche u otra harina, se le enseña a quien filtra ese alérgeno. Sale la frase desde «sin» o «libre de» hasta la palabra que lo nombra, o la frase del anexo. Son las excepciones que empiezan con «leche» (coco, almendra, soya, avena, arroz y tigre) y con «harina» (arroz, maíz, almendra, coco y garbanzo); las demás, no. Si en el platillo lo nombra otra palabra que no empieza una de esas frases, sale sólo esa palabra. Una de esas frases sale entera aunque marque, como «Leche de almendra +$10». Si en esa misma frase la carta ofrece además otra leche u otra harina que sí puede llevarlo (como «leche de coco o entera» o «harina de arroz o la tradicional»), sale sólo la palabra que avisa: «leche» o «harina», como la escribió el restaurante. Ante la duda de si la ofrece, también. En el panel no cambia nada: no marca ni pregunta | Con Lácteos: «Dice "sin queso": pregunta», «Dice "leche de coco": pregunta». Con Gluten, el pan sin gluten: «Dice "sin gluten": pregunta». Con Huevo, «cerveza clara», nada |
 
 **Parte 2 · «¿Qué lleva?»**
 
@@ -154,7 +154,7 @@ Dicen cuándo un texto «nombra» un alérgeno. Las usan igual el panel y el tel
   | «Leche de coco», con Lácteos ya marcado | Lácteos | No sale en la lista: el filtro lo quita |
 
 - **AC-47.5** · Dado que Doña Lupe edita los esquites · Cuando escribe «mayonesa de chile pasilla» y sale del campo · Entonces aparece Huevo marcado y «Marcamos Huevo porque escribiste "mayonesa"», con «No lo lleva» al lado. Mientras escribe no aparece nada.
-- **AC-47.6** · Dado que contestó «No lo lleva» por la mayonesa de los esquites (es vegana) · Cuando otro día les cambia el precio · Entonces nadie le pregunta; si cambia «mayonesa de chile pasilla» por «mayonesa de la casa», sí.
+- **AC-47.6** · Dado que contestó «No lo lleva» por la mayonesa de los esquites (es vegana) · Cuando otro día les cambia el precio · Entonces nadie le pregunta; si cambia «mayonesa de chile pasilla» por «mayonesa de la casa», sí. Y dado «crema de kiwi, almendra» en «¿Qué lleva?» · Cuando contesta que no lleva lácteos · Entonces el renglón se queda igual y no se le vuelve a preguntar; si lo cambia a «crema de mamey», sí. Con «crema, almendra» queda «almendra».
 - **AC-47.7** · Dada esa misma respuesta · Cuando Ana abre los esquites · Entonces no lee «sin huevo» en ninguna parte.
 - **AC-47.8** · Dado el PDF de prueba de La Ceiba, donde cinco platillos nombran un alérgeno que el lector no sugirió, y una torta añadida con la variante «Camarón» · Cuando el dueño llega a la revisión · Entonces los seis ya lo tienen marcado y arriba lee «Marcamos alérgenos en 6 platillos por lo que dice tu carta. Lo que tu carta no dice, no lo sabemos.»
 - **AC-47.9** · Dada La Ceiba publicada como hoy · Cuando Doña Lupe abre Menú · Entonces ve los cinco platillos con sus palabras, y la sopa («queso», «panela», «crema») con una sola pregunta; la sopa sigue publicada sin lácteos marcados hasta que ella toca «Marcar».
@@ -209,7 +209,7 @@ La última fila es el riesgo que queda. La única defensa es que la pantalla no 
 2. **Una lista fija de palabras, no un modelo.** Tiene palabras que nombran el alimento (queso, robalo, harina), nunca nombres de platillos (mole, milanesa). De «milanesa» se deduce el pan; de «queso» no se deduce nada, lo dice. Está completa en el anexo.
 3. **Una frase, no fichas.** Tres fichas sueltas parecen un resumen oficial del platillo. Una frase puede terminar en «No es todo».
 4. **«¿Qué lleva?», no «Ingredientes».** La palabra «Ingredientes» le pide al dueño la receta completa y le promete al comensal una lista completa. La ayuda dice: «Opcional. Te lo recomendamos en moles, salsas y empanizados. Pon lo que siempre lleva y tu descripción no dice, como la almendra del mole. Si no estás seguro de algo, no lo pongas.» Así se cumple «opcionales y muy recomendados al restaurante»: se recomienda donde más falta hace y no se pide.
-5. **El dato viaja con el menú, no aparte.** Así se ve sin red (AC-47.17). Cuesta 352 bytes comprimidos en una carta de 50 platillos.
+5. **El dato viaja con el menú, no aparte.** Así se ve sin red (AC-47.17). En una carta de 50 platillos cuesta 375 bytes comprimidos si lo llenan diez, y 1,156 si lo llenan todos con textos distintos («Qué se comprobó, y cómo»).
 6. **«No lo lleva» nunca se publica.** Sería una promesa («sin lácteos») que Carta no puede sostener.
 7. **Las propuestas son preguntas, no un texto que se acepta.** Con un botón que aceptaba la lista entera, la dueña simulada pasó por alto que al mole le faltaba el cacahuate. Una ficha por cosa cuesta un toque y se lee.
 8. **Sólo se pregunta con palabras de nuestra lista, conteste lo que conteste el modelo.** Lo que propone se lee con las reglas 1 a 4 y la pantalla pinta la palabra del anexo, nunca la suya: así un PDF preparado no puede poner una frase en el menú. De paso, pregunta por lo que puede dar alergia y no por el limón de la limonada. El chocolate del mole lo escribe el dueño.
@@ -298,11 +298,11 @@ Ninguna. Calvin contestó las cuatro el 25 de diciembre de 2026, en la página d
 
 Todo el 25 de diciembre de 2026, en la máquina de la sesión: sobre `2b23e37`, y las palabras otra vez sobre `88e8060`, con la lista ya unida. Los guiones no se guardaron en el repositorio.
 
-- **Escrito y sin marcar:** las reglas y el anexo (210 palabras y 27 excepciones), ejecutados sobre el nombre, la descripción y las variantes. En la semilla, 5 de 22 platillos: esquites (mayonesa), sopa de tortilla (queso, panela, crema), pescado zarandeado (robalo), pastel de elote (helado) y churros (cajeta). En los dos PDF de prueba, 9 de 37. Ninguna carta trae contradicciones de etiqueta, y ninguna es de un restaurante real. Con la lista sin unir (81 palabras) salían los mismos. También se ejecutaron 39 casos difíciles, con los ejemplos de las reglas 1 a 5 dentro; las reglas 6 a 9 son de pantalla y no hay nada que ejecutar todavía.
+- **Escrito y sin marcar:** las reglas y el anexo (210 palabras y 24 excepciones), ejecutados sobre el nombre, la descripción y las variantes. En la semilla, 5 de 22 platillos: esquites (mayonesa), sopa de tortilla (queso, panela, crema), pescado zarandeado (robalo), pastel de elote (helado) y churros (cajeta). En los dos PDF de prueba, 9 de 37. Ninguna carta trae contradicciones de etiqueta, y ninguna es de un restaurante real. Con la lista sin unir (81 palabras) salían los mismos. También se ejecutaron 39 casos difíciles, con los ejemplos de las reglas 1 a 5 dentro; las reglas 6 a 9 son de pantalla y no hay nada que ejecutar todavía.
 - **Sin ningún alérgeno marcado:** 15 de los 22 platillos de la semilla.
 - **Descripciones que ya enumeran algo:** 14 de 22 (traen al menos una coma).
 - **Conteos del filtro (AC-47.2):** el buscador y los filtros de hoy, ejecutados sobre los 22 platillos de la semilla: 18, 17, 2, 4 y 1.
-- **Tamaño del menú,** con gzip: La Ceiba, 3,140 bytes. Con 50 platillos, 5,047 bytes sin el dato y 5,399 con él en todos (81 letras de promedio, inventadas). Sin comprimir crece 5 KB. Los 50 repiten los 22 de la semilla: una carta real comprime algo menos.
+- **Tamaño del menú,** medido otra vez el 26 de diciembre al construir T-4.82: la respuesta de `GET /p/menu/{slug}` armada con su esquema, con gzip de nivel 6 y una foto con dirección al azar en cada platillo. La Ceiba, 3,472 bytes sin el campo y 3,509 como quedó (sólo el mole lo trae). Con 50 platillos, 6,073 sin el campo. A eso se le suman 25 si está vacío en todos, 375 si lo traen diez y 1,156 si lo traen los 50 con textos distintos de 82 letras de promedio, inventados. Los 50 repiten los 22 de la semilla: una carta real comprime algo menos. La cifra de antes, 352 con el dato en todos, no se pudo repetir: sólo se acerca si los textos se repiten (629 con ocho ingredientes en total).
 - **La lista unida** es palabra por palabra la de T-4.76, más «claras»: se comparó con `filtros.ts`.
 - **Trabajo del dueño con 50 platillos:** obligatorio, ninguno. A la tasa de La Ceiba serían unos 11 por contestar (50 × 5 ÷ 22), un minuto o dos en total [supuesto del dueño simulado]. Escribir qué lleva, de uno a dos minutos cada uno [supuesto suyo]: los 6 a 10 que dijo que llenaría son de 6 a 20 minutos. Cuánto baja con las fichas no lo sabemos.
 
@@ -331,7 +331,7 @@ Todo el 25 de diciembre de 2026, en la máquina de la sesión: sobre `2b23e37`, 
 
   Leer el PDF de una carta de 40 platillos cuesta unos 2 MXN, con los mismos precios y tipo de cambio ([costo por restaurante §3.5](../../research/2026-11-13-planes-y-costo-por-restaurante.md), 13 de noviembre de 2026). El razonamiento del modelo no está contado. **El límite es 8,000 tokens de salida** [supuesto]: alcanza para unos 200 platillos, que costarían 3.8 MXN. Una carta más larga se corta ahí y sale sin propuestas; lo más que gastaría, con los 1,000 platillos que se pueden confirmar, son 6.8 MXN. Sus tokens se suman a los de la importación, y la cuota de 10 lecturas al día no cambia.
 - **Copia sin conexión:** el teléfono ya guarda el menú completo, así que el dato va incluido.
-- **Peso de la página:** la lista ya viaja con la carta desde T-4.76; se suman 27 excepciones y unas frases. `presupuesto.mjs` lo vigila.
+- **Peso de la página:** la lista ya viaja con la carta desde T-4.76; se suman 24 excepciones y unas frases. `presupuesto.mjs` lo vigila.
 - **Textos legales:** `docs/legal/terminos.md` (líneas 40, 41, 72 y 114) y `docs/piloto/acuerdo.md` (43, 88 y 105) hablan de alérgenos. Habría que sumar qué lleva el platillo, con el abogado. La que más importa es la 105: el restaurante responde de los alérgenos que confirmó, y ahora algunos los marcará el panel. Hay que preguntar quién responde de uno que el panel marcó de más o dejó sin marcar, y de un «¿Qué lleva?» que propuso el modelo y el dueño tocó.
 - **Criterios que se tocan:** AC-44.23 se amplía con una columna. AC-05.2 y AC-05.3 no cambian: siguen el conteo y el aviso permanente. Las reglas las aplican el panel y el teléfono, no el servidor.
 
@@ -379,7 +379,7 @@ La parte 1 no se da por terminada hasta que alguien de cocina lea el anexo (paso
 
 ## Anexo — La lista de palabras
 
-Es una sola para todo: la que ya usa el filtro del comensal (T-4.76) y la de esta spec, unidas. En el código vive en un solo archivo, y una prueba lo compara con este anexo. Son 213 palabras; 210 valen también en el texto de un platillo.
+Es una sola para todo: la que ya usa el filtro del comensal (T-4.76) y la de esta spec, unidas. En el código vive en un solo archivo, y una prueba lo compara con este anexo. Son 216 palabras; 213 valen también en el texto de un platillo.
 
 **Todas valen en los dos sitios:** cuando el dueño las escribe como alérgeno y cuando salen en el texto de un platillo. **Las tres en negritas, no:** en un texto casi siempre son otra cosa, así que sólo cuentan escritas como alérgeno.
 - **clara:** «cerveza clara». «Claras» sí avisa, por el omelette de claras.
@@ -388,11 +388,11 @@ Es una sola para todo: la que ya usa el filtro del comensal (T-4.76) y la de est
 
 | Alérgeno | Palabras |
 |---|---|
-| Lácteos | lácteo, láctea, lactosa, leche, lechera, queso, quesito, quesillo, panela, requesón, mozzarella, mozarella, mozzarela, mozarela, parmesano, manchego, cotija, asadero, cheddar, gouda, ricotta, mascarpone, feta, brie, provolone, burrata, roquefort, gorgonzola, crema, chantilly, mantequilla, ghee, nata, yogur, yogurt, yoghurt, yogourt, yogurth, jocoque, kéfir, cuajada, helado, cajeta, **suero**, lactosuero, caseína, caseinato |
+| Lácteos | lácteo, láctea, lactosa, leche, lechera, queso, quesito, quesillo, panela, requesón, mozzarella, mozarella, mozzarela, mozarela, parmesano, manchego, manchega, cotija, asadero, cheddar, gouda, ricotta, mascarpone, feta, brie, provolone, burrata, roquefort, gorgonzola, crema, chantilly, mantequilla, ghee, nata, yogur, yogurt, yoghurt, yogourt, yogurth, jocoque, kéfir, cuajada, helado, cajeta, **suero**, lactosuero, caseína, caseinato |
 | Huevo | huevo, huevito, blanquillo, yema, claras, **clara**, albúmina, ovoalbúmina, mayonesa, mahonesa, alioli, aioli, merengue |
-| Gluten | gluten, trigo, cebada, centeno, avena, espelta, kamut, sémola, semolina, cuscús, couscous, seitán, bulgur, malta, triticale, farro, salvado, harina, pan, pasta, galleta, cerveza, empanizado, empanizada, panko, fideo, hojaldre, cereal |
+| Gluten | gluten, trigo, cebada, centeno, avena, espelta, kamut, sémola, semolina, cuscús, couscous, seitán, bulgur, malta, triticale, farro, salvado, harina, pan, panecillo, pasta, galleta, cerveza, empanizado, empanizada, panko, fideo, hojaldre, cereal |
 | Cacahuate | cacahuate, cacaguate, cacahuete, cacahuet, maní, maníes, oleaginosa, mazapán |
-| Nueces y frutos secos | frutos secos, fruto seco, frutos de cáscara, fruto de cáscara, frutas secas, fruta seca, oleaginosa, nuez, almendra, almendrado, pistache, pistacho, avellana, macadamia, pecana, piñón, anacardo, marañón, castaña, praliné, mazapán |
+| Nueces y frutos secos | frutos secos, fruto seco, frutos de cáscara, fruto de cáscara, frutas secas, fruta seca, oleaginosa, nuez, almendra, almendrado, almendrada, pistache, pistacho, avellana, macadamia, pecana, piñón, anacardo, marañón, castaña, praliné, mazapán |
 | Soya | soya, soja, tofu, edamame, miso, tempeh, tamari, shoyu, teriyaki, ponzu, natto |
 | Ajonjolí | ajonjolí, sésamo, tahini, tahina, tahín, tahine, gomasio |
 | Pescado | pescado, pescadito, pez, atún, salmón, robalo, huachinango, guachinango, bacalao, sardina, anchoa, boquerón, trucha, mojarra, tilapia, marlin, lenguado, pargo, merluza, cazón, tiburón, bagre, charal, corvina, curvina, jurel, anguila, arenque, caballa, macarela, esmedregal, mantarraya, mahi mahi, hueva, caviar, surimi, kanikama |
@@ -405,13 +405,15 @@ Es una sola para todo: la que ya usa el filtro del comensal (T-4.76) y la de est
 
 Las palabras van en singular; el plural sale solo, también en las frases de abajo: «cerveza clara» vale para «cervezas claras».
 
+**El diminutivo también sale solo** (T-4.82): «galletitas», «panecito», «lechita», «cremita», «frutitos secos». En las frases de abajo no: «lechita de coco» avisa de Lácteos, ante la duda. **El femenino, no,** porque casi siempre es otra cosa: «pulpa», «coca», «helada», «hueva». El que vale está en la tabla («láctea», «empanizada», «almendrada»); los demás, en una lista cerrada con su motivo, en `frontend/src/compartido/alergenos/formas.test.ts`.
+
 **Lo que no avisa aunque lleve la palabra.** Vale sólo para los textos: si el dueño escribe «leche de coco» como alérgeno, el filtro de Lácteos lo quita, a propósito (T-4.76).
 
 | No marca | Cuando dice |
 |---|---|
-| Lácteos | leche de coco, leche de almendra, leche de soya, leche de avena, leche de arroz, leche de tigre, crema de cacahuate, crema de coco, crema de almendra, mantequilla de cacahuate, mantequilla de almendra, queso de puerco, té helado, café helado |
+| Lácteos | leche de coco, leche de almendra, leche de soya, leche de avena, leche de arroz, leche de tigre, crema de cacahuate, crema de coco, mantequilla de cacahuate, mantequilla de almendra, queso de puerco, té helado, café helado |
 | Huevo | cerveza clara |
-| Gluten | harina de arroz, harina de maíz, harina de almendra, harina de coco, harina de garbanzo, pasta de chile, pasta de achiote, pasta de tamarindo, pasta de jitomate, pasta de ajonjolí, pasta de almendra |
+| Gluten | harina de arroz, harina de maíz, harina de almendra, harina de coco, harina de garbanzo, pasta de achiote, pasta de tamarindo, pasta de ajonjolí, pasta de almendra |
 | Nueces y frutos secos | nuez moscada |
 
 Si el mismo trozo nombra otro alérgeno, ése sí avisa: «leche de almendra» avisa de Nueces.

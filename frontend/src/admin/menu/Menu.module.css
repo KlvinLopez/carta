@@ -67,6 +67,15 @@
   font-size: 0.9375rem;
 }
 
+/* Con un botón de texto: si no cabe al lado, baja. */
+.avisoConBoton {
+  flex-wrap: wrap;
+}
+
+.avisoConBoton > span {
+  flex: 1 1 10rem;
+}
+
 .cerrarAviso {
   flex: none;
   width: var(--tactil);
@@ -100,6 +109,7 @@
 
 /* ── Categoría ────────────────────────────────────────────────────────────────────────── */
 .grupo {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--esp-3);
@@ -299,10 +309,20 @@
   color: var(--vino);
 }
 
+.abriendo {
+  font-size: 0.875rem;
+  color: var(--carbon-suave);
+}
+
 .etiquetas {
   display: flex;
   flex-wrap: wrap;
   gap: var(--esp-1);
+}
+/* «Nueces y frutos secos» al 200 % no cabe en un renglón a 320 px: la ficha crece en alto. */
+.etiquetas > * {
+  max-width: 100%;
+  white-space: normal;
 }
 
 .controles {
@@ -453,6 +473,7 @@
   flex-direction: column;
   gap: var(--esp-4);
   padding-bottom: var(--esp-2);
+  overflow-anchor: none; /* el editor compensa solo lo que entra encima de «Guardar» */
 }
 
 .selector {
@@ -675,5 +696,35 @@
   .pista,
   .chevron {
     transition: none;
+  }
+}
+
+/* Letra grande en un teléfono: el nombre pide todo el ancho, debajo de su foto, y se lee entero. */
+@container (max-width: 15rem) {
+  /* La pista no parte en renglones: crece sólo hasta donde se lee entera. */
+  .busqueda::placeholder {
+    font-size: min(1rem, 6cqi);
+  }
+  .alternar {
+    flex-wrap: wrap;
+  }
+  .nombreGrupo {
+    flex-basis: 100%;
+  }
+  .principal {
+    flex-wrap: wrap;
+  }
+  .cuerpo {
+    flex-basis: 100%;
+  }
+  .nombre {
+    display: block;
+  }
+  .bloqueFoto {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .guia {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

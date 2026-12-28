@@ -34,6 +34,11 @@ class PlatilloPublico(Esquema):
     categoria_id: UUID | None = None
     nombre: str = Field(examples=["Guacamole de la casa"])
     descripcion: str | None = None
+    que_lleva: str | None = Field(
+        None,
+        description="«Algo de lo que lleva», con las palabras del restaurante. Nunca es todo lo que lleva.",
+        examples=["almendra, cacahuate, ajonjolí, chocolate"],
+    )
     precio: Precio
     disponible: bool = Field(description="`false` = «Agotado hoy»: se ve atenuado, no se pide.")
     imagen_tipo: TipoImagen

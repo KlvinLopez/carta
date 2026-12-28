@@ -55,10 +55,10 @@ describe('contrato de confirmar (app/schemas/importacion.py)', () => {
     }
   });
 
-  it('el cuerpo valida contra el esquema ResultadoImportacion del OpenAPI de la API', () => {
+  it('el cuerpo valida contra el esquema ConfirmarImportacion del OpenAPI de la API', () => {
     const ajv = new Ajv2020({ strict: false, validateFormats: false });
     const validarEsquema = ajv.compile({
-      $ref: '#/components/schemas/ResultadoImportacion-Input',
+      $ref: '#/components/schemas/ConfirmarImportacion',
       components: { schemas: esquemas },
     });
     const { resultado } = resultadoDeEjemplo();
@@ -71,7 +71,7 @@ describe('contrato de confirmar (app/schemas/importacion.py)', () => {
   it('TOPES coincide con los límites del esquema publicado', () => {
     const categoria = resuelto('CategoriaImportada-Input').properties;
     const platillo = resuelto('PlatilloImportado-Input').properties;
-    const resultado = resuelto('ResultadoImportacion-Input').properties;
+    const resultado = resuelto('ConfirmarImportacion').properties;
     expect(resultado.categorias.maxItems).toBe(TOPES.categorias);
     expect(categoria.nombre.maxLength).toBe(TOPES.nombreCategoria);
     expect(categoria.platillos.maxItems).toBe(TOPES.platillosPorCategoria);
@@ -97,6 +97,7 @@ describe('validar: lo que el servidor rechazaría', () => {
       moneda: 'MXN',
       avisos: [],
       notas: [],
+      marcados: 0,
       categorias: Array.from({ length: n }, (_, i) => {
         const c = categoriaVacia(nombre(i));
         c.platillos = [{ ...platilloVacio(), nombre: `P${i}`, precio: '10' }];

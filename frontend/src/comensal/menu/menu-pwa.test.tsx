@@ -328,6 +328,40 @@ describe('el reloj del menú (AC-04.4)', () => {
     expect(menu.llamadas).toHaveLength(3);
   });
 
+  // @ac AC-04.4
+  it('con la página oculta `online` no pide el menú, tampoco al vencer la espera; al volver sí se lee', async () => {
+    const { menu } = montar(RUTA_MENU);
+    const vuelveLaRed = () => act(() => void window.dispatchEvent(new Event('online')));
+    await asentar();
+    await avanzar(2_000);
+    ocultarPestana(true);
+    vuelveLaRed(); // hace menos de 5 s de la última lectura: espera
+    await avanzar(3_000);
+    expect(menu.llamadas).toHaveLength(1);
+    await avanzar(10_000);
+    vuelveLaRed(); // y ahora hace más
+    await asentar();
+    expect(menu.llamadas).toHaveLength(1);
+    ocultarPestana(false);
+    await asentar();
+    expect(menu.llamadas).toHaveLength(2);
+  });
+
+  // @ac AC-04.4
+  it('la red vuelve con la página oculta y la persona regresa antes de los 5 s: esa lectura no se pierde', async () => {
+    const { menu } = montar(RUTA_MENU);
+    await asentar();
+    await avanzar(1_000);
+    ocultarPestana(true);
+    act(() => void window.dispatchEvent(new Event('online')));
+    await avanzar(1_000);
+    ocultarPestana(false);
+    await avanzar(2_999);
+    expect(menu.llamadas).toHaveLength(1);
+    await avanzar(1);
+    expect(menu.llamadas).toHaveLength(2);
+  });
+
   it('un refresco que devuelve la copia (red lenta) no sustituye un menú de la red ni enciende el aviso', async () => {
     const { menu } = montar(RUTA_MENU);
     await asentar();

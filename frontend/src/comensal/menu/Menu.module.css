@@ -82,6 +82,9 @@
   font-weight: 600;
   color: var(--carbon-suave);
 }
+.conteoFrase {
+  font-weight: 400;
+}
 
 /* ── Top 3 y categorías ───────────────────────────────────────────────────────────────── */
 .seccion {
@@ -170,11 +173,12 @@
 }
 .platillo {
   display: flex;
-  gap: var(--esp-4);
+  flex-wrap: wrap;
+  gap: var(--esp-2) var(--esp-4);
   padding: var(--esp-4);
 }
 .platilloDestacado {
-  flex-direction: column;
+  flex-flow: column nowrap;
   gap: var(--esp-3);
   padding: var(--esp-3) var(--esp-3) var(--esp-4);
 }
@@ -215,8 +219,40 @@
   color: var(--vino);
 }
 .alergenosDelPlatillo {
+  overflow-wrap: anywhere;
   font-size: 0.8125rem;
   color: var(--carbon-suave);
+}
+/* «Dice "queso": pregunta»: una por alérgeno filtrado. No es un control: no lleva sombra ni forma de botón. Va bajo la
+   foto, a lo ancho de la tarjeta: junto a ella, a 320 px y con el texto al 200 %, la palabra se partía. */
+.porPreguntar {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-1) var(--esp-2);
+}
+.porPreguntar p {
+  padding: var(--esp-1) var(--esp-2);
+  border-radius: var(--radio);
+  background: var(--aviso-tenue);
+  color: var(--aviso);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Las mismas, en el pie del platillo abierto (T-4.91): su caja es `.avisos` de Platillo.module.css. */
+.enElPie {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+}
+.enElPie p {
+  color: var(--aviso);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 /* Agotado: se ve y se lee, pero la foto se apaga y no hay nada que tocar. El texto conserva su contraste. */

@@ -14,6 +14,7 @@ import json
 import logging
 import time
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -300,6 +301,20 @@ async def test_crear_platillo_completo(
     fila = await sesion.get(Platillo, UUID(cuerpo["id"]))
     assert fila is not None
     assert (fila.restaurante_id, fila.precio) == (restaurante.id, Decimal("145.50"))
+
+
+@pytest.mark.ac("AC-47.5")
+async def test_dos_platillos_pueden_llamarse_igual(
+    cliente: AsyncClient, restaurante: Restaurante, cabecera_operador: dict[str, str]
+) -> None:
+    """Nada lo impide: por eso el panel, si no supo si un alta quedó, lo mira antes de repetirla."""
+    ruta = f"{A}/restaurantes/{restaurante.id}/platillos"
+    altas = [
+        await cliente.post(ruta, json={"nombre": "Gringa", "precio": 60}, headers=cabecera_operador)
+        for _ in range(2)
+    ]
+    assert [x.status_code for x in altas] == [201, 201]
+    assert altas[0].json()["id"] != altas[1].json()["id"]
 
 
 @pytest.mark.ac("AC-16.1")
@@ -1503,3 +1518,379 @@ async def test_el_formato_invisible_de_una_categoria_se_quita_y_choca_con_la_lim
     assert uno.status_code == 201 and uno.json()["nombre"] == "Postres"
     dos = await cliente.post(ruta, json={"nombre": "Postres\u200d"}, headers=cabecera_operador)
     assert dos.status_code == 409
+
+
+# ===========================================================================
+# T-4.84 · «No lo lleva»: lo que el dueño contestó, sólo para el panel (Spec 009)
+# ===========================================================================
+
+HUEVO = {"alergeno": "huevo", "trozo": "mayonesa de chile pasilla"}
+
+
+@pytest.mark.ac("AC-47.6")
+async def test_no_lo_lleva_se_guarda_al_crear_al_editar_y_sale_en_el_panel(
+    cliente: AsyncClient, restaurante: Restaurante, cabecera_operador: dict[str, str]
+) -> None:
+    ruta = f"{A}/restaurantes/{restaurante.id}/platillos"
+    alta = await cliente.post(
+        ruta,
+        json={"nombre": "Esquites", "precio": 85, "no_lo_lleva": [HUEVO, HUEVO]},
+        headers=cabecera_operador,
+    )
+    assert alta.status_code == 201, alta.text
+    assert alta.json()["no_lo_lleva"] == [HUEVO]  # repetida, una vez
+    crema = {"alergeno": "lacteos", "trozo": "crema de rancho"}
+    editado = await cliente.patch(
+        f"{A}/platillos/{alta.json()['id']}",
+        json={"no_lo_lleva": [HUEVO, crema]},
+        headers=cabecera_operador,
+    )
+    assert editado.status_code == 200, editado.text
+    assert editado.json()["no_lo_lleva"] == [HUEVO, crema]
+    (listado,) = (await cliente.get(ruta, headers=cabecera_operador)).json()
+    assert listado["no_lo_lleva"] == [HUEVO, crema]
+    # Uno que nadie ha contestado trae la lista vacía, no `null`.
+    otro = await cliente.post(
+        ruta, json={"nombre": "Flan", "precio": 60}, headers=cabecera_operador
+    )
+    assert otro.json()["no_lo_lleva"] == []
+
+
+@pytest.mark.ac("AC-47.6", "AC-47.21")
+@pytest.mark.parametrize(
+    "cambios",
+    [
+        {"precio": 90},
+        {"descripcion": "Con mayonesa de la casa"},
+        {"alergenos": ["huevo"], "etiquetas": ["vegano"]},
+        {"disponible": False},
+        {"activo": False},
+    ],
+    ids=["precio", "descripcion", "contradiccion", "agotado", "baja"],
+)
+async def test_un_cambio_sin_las_respuestas_no_las_borra_ni_se_detiene(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    platillo: Platillo,
+    cabecera_operador: dict[str, str],
+    cambios: dict[str, Any],
+) -> None:
+    """Un panel de antes, abierto todo el día, no manda el campo (ADR-016). Y nada de esto detiene marcar
+    agotado, tampoco en un platillo que se contradice."""
+    platillo.no_lo_lleva = [HUEVO]
+    platillo.alergenos, platillo.etiquetas = ["huevo"], ["vegano"]
+    await sesion.commit()
+    respuesta = await cliente.patch(
+        f"{A}/platillos/{platillo.id}", json=cambios, headers=cabecera_operador
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.json()["no_lo_lleva"] == [HUEVO]
+    for campo, valor in cambios.items():
+        assert respuesta.json()[campo] == valor
+
+
+@pytest.mark.ac("AC-47.6")
+@pytest.mark.parametrize(
+    "respuestas",
+    [
+        None,
+        "huevo",
+        [{"alergeno": "huevo"}],
+        [{"alergeno": "", "trozo": "mayonesa"}],
+        [{"alergeno": "huevo", "trozo": " \u200b "}],
+        [{"alergeno": "huevo", "trozo": "x" * 1001}],
+        [{"alergeno": "huevo", "trozo": "\u200b" * 2001}],
+        [{**HUEVO, "restaurante_id": UUID_X}],
+        [{"alergeno": "huevo", "trozo": f"pan {n}"} for n in range(301)],
+    ],
+    ids=[
+        "nulo",
+        "no-es-lista",
+        "sin-trozo",
+        "sin-alergeno",
+        "trozo-en-blanco",
+        "trozo-largo",
+        "trozo-de-invisibles",
+        "campo-extra",
+        "mas-de-300",
+    ],
+)
+async def test_unas_respuestas_mal_formadas_son_422(
+    cliente: AsyncClient,
+    platillo: Platillo,
+    cabecera_operador: dict[str, str],
+    respuestas: object,
+) -> None:
+    respuesta = await cliente.patch(
+        f"{A}/platillos/{platillo.id}", json={"no_lo_lleva": respuestas}, headers=cabecera_operador
+    )
+    assert respuesta.status_code == 422, respuesta.text
+
+
+@pytest.mark.ac("AC-47.6")
+async def test_caben_todas_las_respuestas_de_un_platillo_y_se_vuelven_a_leer(
+    cliente: AsyncClient, platillo: Platillo, cabecera_operador: dict[str, str]
+) -> None:
+    """Lo más grande que se puede guardar cabe en el cuerpo de `/admin` y en la respuesta."""
+    todas = [{"alergeno": f"a{n}", "trozo": "ñ" * 1000} for n in range(14)]
+    todas += [{"alergeno": "gluten", "trozo": f"pan {n}"} for n in range(286)]
+    respuesta = await cliente.patch(
+        f"{A}/platillos/{platillo.id}", json={"no_lo_lleva": todas}, headers=cabecera_operador
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.json()["no_lo_lleva"] == todas
+
+
+@pytest.mark.ac("AC-47.6")
+async def test_el_trozo_se_limpia_como_el_texto_del_que_salio(
+    cliente: AsyncClient, platillo: Platillo, cabecera_operador: dict[str, str]
+) -> None:
+    """Un texto que se acepta no puede quedarse sin guardar por su trozo. Que la limpieza no haga
+    preguntar otra vez lo vigila `loEscrito.test.ts`: el panel compara palabras."""
+    escrito = "  mayo\u00adnesa\u00a0de\u202e chile\t"
+    respuesta = await cliente.patch(
+        f"{A}/platillos/{platillo.id}",
+        json={"no_lo_lleva": [{"alergeno": "huevo", "trozo": escrito}]},
+        headers=cabecera_operador,
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.json()["no_lo_lleva"] == [
+        {"alergeno": "huevo", "trozo": "mayonesa\u00a0de chile"}
+    ]
+
+
+@pytest.mark.ac("AC-47.7")
+async def test_no_lo_lleva_no_sale_en_ninguna_parte_del_menu_publico(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    platillo: Platillo,
+    cabecera_operador: dict[str, str],
+    cloudflare: CloudflareFalso,
+) -> None:
+    respuesta = await cliente.patch(
+        f"{A}/platillos/{platillo.id}",
+        json={"no_lo_lleva": [{"alergeno": "alergenosecreto", "trozo": "trozosecreto"}]},
+        headers=cabecera_operador,
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    for ruta in (f"/api/v1/p/menu/{restaurante.slug}", f"/api/v1/p/platillos/{platillo.id}"):
+        publico = await cliente.get(ruta)
+        assert publico.status_code == 200, publico.text
+        assert platillo.nombre in publico.text  # es el platillo, no una respuesta vacía
+        for secreto in ("secreto", "no_lo_lleva"):
+            assert secreto not in publico.text, (ruta, secreto)
+            assert secreto not in str(publico.headers)
+
+
+@pytest.mark.ac("AC-47.7")
+def test_solo_el_contrato_del_panel_conoce_no_lo_lleva() -> None:
+    """Todo esquema que lo lleva, y toda ruta que usa uno, es del panel."""
+    from app.main import app
+
+    contrato = app.openapi()
+    esquemas = contrato["components"]["schemas"]
+    con_el = {n for n, e in esquemas.items() if "no_lo_lleva" in e.get("properties", {})}
+    assert con_el == {
+        "PlatilloRespuesta",
+        "PlatilloCrear",
+        "PlatilloCambios",
+        "ConfirmarImportacion",
+    }
+    # Opcional en la respuesta: un servidor de antes no la manda y el panel lo tiene que aguantar.
+    assert "no_lo_lleva" not in esquemas["PlatilloRespuesta"]["required"]
+    for ruta, operaciones in contrato["paths"].items():
+        usa = any(f'schemas/{n}"' in json.dumps(operaciones) for n in con_el)
+        assert not usa or ruta.startswith("/api/v1/admin/"), ruta
+
+
+@pytest.mark.ac("AC-47.7")
+async def test_una_respuesta_no_rehace_el_menu_publico(
+    cliente: AsyncClient,
+    restaurante: Restaurante,
+    platillo: Platillo,
+    cabecera_operador: dict[str, str],
+    cloudflare: CloudflareFalso,
+) -> None:
+    """Contestar «No lo lleva» no cambia lo publicado: ni se olvida la copia ni se purga el borde. Con
+    cualquier otro cambio en la misma petición, sí."""
+    ruta = f"{A}/platillos/{platillo.id}"
+    for cambios, se_olvida in (
+        ({"no_lo_lleva": [HUEVO]}, False),
+        ({"no_lo_lleva": [], "categoria_id": None}, True),
+        ({"no_lo_lleva": [HUEVO], "alergenos": []}, True),
+    ):
+        cache_menu.guardar(restaurante.slug, {"menu": 1})
+        antes = len(cloudflare.peticiones)
+        respuesta = await cliente.patch(ruta, json=cambios, headers=cabecera_operador)
+        assert respuesta.status_code == 200, respuesta.text
+        await cache_menu.esperar_purgas()
+        assert (cache_menu.obtener(restaurante.slug) is None) is se_olvida, cambios
+        assert (len(cloudflare.peticiones) > antes) is se_olvida, cambios
+
+
+@pytest.mark.ac("AC-47.7")
+async def test_una_respuesta_no_mueve_ni_la_hora_ni_la_version_del_menu_publico(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    restaurante: Restaurante,
+    platillo: Platillo,
+    cabecera_operador: dict[str, str],
+    cloudflare: CloudflareFalso,
+) -> None:
+    """Con la copia ya vencida: si `actualizado_en` cambiara, cualquiera sabría que se contestó algo."""
+    ruta = f"{A}/platillos/{platillo.id}"
+    menu, detalle = f"/api/v1/p/menu/{restaurante.slug}", f"/api/v1/p/platillos/{platillo.id}"
+    # Horas de antes: la prueba es una sola transacción y en ella `now()` no se mueve. La del menú es
+    # la más reciente de las del restaurante y sus platillos.
+    for fila in (restaurante, platillo):
+        fila.actualizado_en = datetime(2026, 1, 1, tzinfo=UTC)
+    await sesion.commit()
+    cache_menu.vaciar()
+    version = (await cliente.get(menu)).headers["etag"]
+    antes = (await cliente.get(detalle)).json()
+    for respuestas in ([HUEVO], []):
+        respuesta = await cliente.patch(
+            ruta, json={"no_lo_lleva": respuestas}, headers=cabecera_operador
+        )
+        assert respuesta.json()["no_lo_lleva"] == respuestas, respuesta.text
+        cache_menu.vaciar()
+        otra = await cliente.get(menu, headers={"If-None-Match": version})
+        assert otra.status_code == 304, otra.text
+        assert (await cliente.get(detalle)).json() == antes
+    # Lo que sí se publica, sí la mueve.
+    await cliente.patch(ruta, json={"alergenos": ["huevo"]}, headers=cabecera_operador)
+    cache_menu.vaciar()
+    publico = await cliente.get(menu, headers={"If-None-Match": version})
+    assert publico.status_code == 200
+
+
+# ===========================================================================
+# T-4.82 · «¿Qué lleva?»: el renglón opcional del platillo (Spec 009, parte 2)
+# ===========================================================================
+
+MOLE = "almendra, cacahuate, ajonjolí, chocolate"
+
+
+@pytest.mark.ac("AC-47.15")
+async def test_que_lleva_se_escribe_se_cambia_y_se_borra_y_nunca_se_exige(
+    cliente: AsyncClient, restaurante: Restaurante, cabecera_operador: dict[str, str]
+) -> None:
+    ruta = f"{A}/restaurantes/{restaurante.id}/platillos"
+    # Con nombre y precio basta: se guarda y se publica.
+    sin_el = await cliente.post(
+        ruta, json={"nombre": "Limonada", "precio": 55}, headers=cabecera_operador
+    )
+    assert sin_el.status_code == 201, sin_el.text
+    assert sin_el.json()["que_lleva"] is None and sin_el.json()["activo"] is True
+
+    alta = await cliente.post(
+        ruta, json={"nombre": "Mole", "precio": 385, "que_lleva": MOLE}, headers=cabecera_operador
+    )
+    assert alta.status_code == 201, alta.text
+    assert alta.json()["que_lleva"] == MOLE
+    platillo = f"{A}/platillos/{alta.json()['id']}"
+    for escrito, queda in (
+        ("almendra", "almendra"),
+        (None, None),
+        (MOLE, MOLE),
+        ("", None),
+        (MOLE, MOLE),
+        (" \n  ", None),
+    ):
+        editado = await cliente.patch(
+            platillo, json={"que_lleva": escrito}, headers=cabecera_operador
+        )
+        assert editado.status_code == 200, editado.text
+        assert editado.json()["que_lleva"] == queda, repr(escrito)
+        listado = (await cliente.get(ruta, headers=cabecera_operador)).json()
+        assert {p["nombre"]: p["que_lleva"] for p in listado} == {"Limonada": None, "Mole": queda}
+
+
+@pytest.mark.ac("AC-47.15")
+async def test_que_lleva_vacio_al_crear_es_nulo(
+    cliente: AsyncClient, restaurante: Restaurante, cabecera_operador: dict[str, str]
+) -> None:
+    respuesta = await cliente.post(
+        f"{A}/restaurantes/{restaurante.id}/platillos",
+        json={"nombre": "Limonada", "precio": 55, "que_lleva": "  "},
+        headers=cabecera_operador,
+    )
+    assert respuesta.status_code == 201, respuesta.text
+    assert respuesta.json()["que_lleva"] is None
+
+
+@pytest.mark.ac("AC-47.15")
+async def test_que_lleva_se_limpia_como_los_demas_textos(
+    cliente: AsyncClient, platillo: Platillo, cabecera_operador: dict[str, str]
+) -> None:
+    ruta = f"{A}/platillos/{platillo.id}"
+    for escrito, queda in (
+        ("  almen\u00addra,\u202e cacahuate\najonjolí  ", "almendra, cacahuate\najonjolí"),
+        ("ñ" * 300, "ñ" * 300),
+        ("🥜" * 300, "🥜" * 300),  # se cuentan letras, no bytes
+    ):
+        respuesta = await cliente.patch(
+            ruta, json={"que_lleva": escrito}, headers=cabecera_operador
+        )
+        assert respuesta.status_code == 200, respuesta.text
+        assert respuesta.json()["que_lleva"] == queda
+    for malo in ("x" * 301, "almendra\x00", "almendra\x07", "\u200b", 5, ["almendra"]):
+        respuesta = await cliente.patch(ruta, json={"que_lleva": malo}, headers=cabecera_operador)
+        assert respuesta.status_code == 422, repr(malo)
+        [error] = respuesta.json()["error"]["detalles"]["errores"]
+        assert error["campo"] == "body.que_lleva", repr(malo)
+
+
+@pytest.mark.ac("AC-47.15")
+@pytest.mark.parametrize(
+    "cambios",
+    [
+        {"precio": 90},
+        {"descripcion": None},
+        {"alergenos": ["huevo"], "no_lo_lleva": [HUEVO]},
+        {"disponible": False},
+        {"activo": False},
+    ],
+    ids=["precio", "descripcion", "alergenos", "agotado", "baja"],
+)
+async def test_un_panel_de_antes_que_guarda_otro_cambio_no_borra_que_lleva(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    platillo: Platillo,
+    cabecera_operador: dict[str, str],
+    cambios: dict[str, Any],
+) -> None:
+    """Abierto todo el día, no conoce el campo y no lo manda (ADR-016)."""
+    platillo.que_lleva = MOLE
+    await sesion.commit()
+    respuesta = await cliente.patch(
+        f"{A}/platillos/{platillo.id}", json=cambios, headers=cabecera_operador
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.json()["que_lleva"] == MOLE
+
+
+@pytest.mark.ac("AC-47.12", "AC-47.15")
+async def test_cambiar_que_lleva_rehace_el_menu_publico(
+    cliente: AsyncClient,
+    restaurante: Restaurante,
+    platillo: Platillo,
+    cabecera_operador: dict[str, str],
+    cloudflare: CloudflareFalso,
+) -> None:
+    menu = f"/api/v1/p/menu/{restaurante.slug}"
+    version = (await cliente.get(menu)).headers["etag"]
+    for escrito in (MOLE, None):
+        antes = len(cloudflare.peticiones)
+        respuesta = await cliente.patch(
+            f"{A}/platillos/{platillo.id}", json={"que_lleva": escrito}, headers=cabecera_operador
+        )
+        assert respuesta.status_code == 200, respuesta.text
+        await cache_menu.esperar_purgas()
+        assert len(cloudflare.peticiones) > antes
+        publico = await cliente.get(menu, headers={"If-None-Match": version})
+        assert publico.status_code == 200, publico.text
+        [publicado] = publico.json()["categorias"][0]["platillos"]
+        assert publicado["que_lleva"] == escrito
+        version = publico.headers["etag"]

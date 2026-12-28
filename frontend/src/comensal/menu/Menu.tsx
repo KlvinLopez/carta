@@ -9,7 +9,15 @@ import { PantallaError } from '../entrada/PantallaError';
 import { useFocoEnTitulo } from '../entrada/useFocoEnTitulo';
 import { AVISO_ALERGENOS } from './avisos';
 import { coincide, pajarDe } from './busqueda';
-import { ALERGENOS_COMUNES, ETIQUETAS_COMUNES, cumpleFiltros, hayFiltros, opcionesDe, sinRepetir, totalFiltros, type AlmacenFiltros, type Filtros } from './filtros';
+import {
+  ETIQUETAS_COMUNES,
+  cumpleFiltros,
+  fraseDeLoQuitado,
+  hayFiltros,
+  totalFiltros,
+  type AlmacenFiltros,
+  type Filtros,
+} from './filtros';
 import { HojaFiltros } from './HojaFiltros';
 import estilos from './Menu.module.css';
 import { servicioMenuReal, type MenuPublico, type PlatilloPublico, type ServicioMenu } from './servicioMenu';
@@ -84,7 +92,7 @@ function unir(comunes: string[], presentes: Iterable<string>, elegidos: string[]
 function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, cerrado = false }: Omit<PropsMenuVista, 'controlador'> & { menu: MenuPublico; controlador: ControladorMenu }) {
   const titulo = useFocoEnTitulo();
   const idTop = useId();
-  const { escrito, setEscrito, consulta, filtros, aplicarFiltros, limpiarTodo, cierres } = controlador;
+  const { escrito, setEscrito, consulta, filtros, aplicarFiltros, limpiarTodo, alergenosOpciones, descartados, porPreguntar: porPreguntarDe, cierres } = controlador;
   const [hojaAbierta, setHojaAbierta] = useState(false);
   // Se ajusta al pintar, no en un efecto: la hoja de filtros se va en el mismo paso en que entra la de la cuenta (si se
   // fuera después, devolvería el foco y quitaría el `inert` que acaba de poner la nueva).
@@ -97,19 +105,16 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, c
   // El texto de cada platillo se normaliza una sola vez por menú cargado.
   const indice = useMemo(() => {
     const porId = new Map<string, Indexado>();
-    const alergenos = new Set<string>();
     const etiquetas = new Set<string>();
     let total = 0;
     for (const c of menu.categorias) {
       for (const p of c.platillos) {
         porId.set(p.id, { platillo: p, pajar: pajarDe(p.nombre, p.descripcion) });
-        // Opciones del filtro, no claves: «nueces» y «almendra» son una sola.
-        p.alergenos.forEach((a) => opcionesDe(a).forEach((o) => alergenos.add(o)));
         p.etiquetas.forEach((t) => etiquetas.add(t));
         total += 1;
       }
     }
-    return { porId, alergenos, etiquetas, total };
+    return { porId, etiquetas, total };
   }, [menu]);
 
   /** Los platillos que pasan los filtros y la búsqueda dados. */
@@ -124,6 +129,16 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, c
     [indice],
   );
   const visibles = useMemo(() => visiblesCon(filtros, consulta), [visiblesCon, filtros, consulta]);
+  const porPreguntar = useMemo(() => {
+    const frases = new Map<string, string[]>();
+    if (descartados.length === 0) return frases;
+    for (const [id, { platillo }] of indice.porId) {
+      const suyas = porPreguntarDe(platillo);
+      // Sin nada que preguntar no se le pasa nada: la tarjeta es `memo` y no se vuelve a pintar.
+      if (suyas.length > 0) frases.set(id, suyas);
+    }
+    return frases;
+  }, [indice, descartados, porPreguntarDe]);
 
   function aplicar(nuevos: Filtros) {
     setHojaAbierta(false);
@@ -155,7 +170,7 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, c
           .slice(0, 4)
           .find((p) => p.imagen_tipo === 'foto' && p.foto_thumb_url)?.id ?? null);
   const conteo = visibles.size === 0 ? 'Sin resultados' : visibles.size === 1 ? '1 platillo' : `${visibles.size} platillos`;
-  const alergenosOpciones = sinRepetir(unir(ALERGENOS_COMUNES, indice.alergenos, filtros.alergenos));
+  const frase = descartados.length > 0 && visibles.size > 0 ? fraseDeLoQuitado(descartados) : '';
   const etiquetasOpciones = unir(ETIQUETAS_COMUNES, indice.etiquetas, filtros.etiquetas);
 
   return (
@@ -221,8 +236,15 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, c
       <p className={estilos.aviso}>{AVISO_ALERGENOS}</p>
 
       {indice.total > 0 && (
-        <p className={estilos.conteo} role="status" aria-live="polite">
-          {activo ? conteo : ''}
+        <p className={estilos.conteo}>
+          <span role="status" aria-live="polite">
+            {activo ? conteo : ''}
+          </span>
+          {frase && '. '}
+          {/* AC-47.2: en su propia zona. El número cambia con cada letra que se busca y la frase no se vuelve a leer. */}
+          <span className={estilos.conteoFrase} aria-live="polite" aria-atomic="true">
+            {frase}
+          </span>
         </p>
       )}
 
@@ -261,7 +283,7 @@ function MenuListo({ menu, controlador, mesa, aviso = null, onVolver, onAbrir, c
           <ul className={estilos.lista}>
             {c.platillos.map((p) => (
               <li key={p.id}>
-                <TarjetaPlatillo platillo={p} onAbrir={onAbrir} prioridad={p.id === idPrimeraFoto} />
+                <TarjetaPlatillo platillo={p} onAbrir={onAbrir} prioridad={p.id === idPrimeraFoto} porPreguntar={porPreguntar.get(p.id)} />
               </li>
             ))}
           </ul>
