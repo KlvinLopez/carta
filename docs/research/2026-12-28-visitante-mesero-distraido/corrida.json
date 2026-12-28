@@ -1,0 +1,615 @@
+{
+  "pasos": 45,
+  "tope": 60,
+  "rechazadas": 0,
+  "registro": [
+    {
+      "paso": 1,
+      "accion": "mirar",
+      "pantalla": "«¿Quién eres?»",
+      "queda": "«¿Quién eres?»",
+      "nota": "",
+      "oido": [],
+      "captura": "01-paso-01.jpg"
+    },
+    {
+      "paso": 2,
+      "accion": "tocar",
+      "x": 195,
+      "y": 315,
+      "pantalla": "«¿Quién eres?»",
+      "queda": "«Hola, Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "02-paso-02.jpg"
+    },
+    {
+      "paso": 3,
+      "accion": "mirar",
+      "pantalla": "«Hola, Lupita»",
+      "queda": "«Hola, Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "03-paso-03.jpg"
+    },
+    {
+      "paso": 4,
+      "accion": "tocar",
+      "sinCoordenadas": "teclado del PIN",
+      "pantalla": "«Hola, Lupita»",
+      "queda": "«Hola, Lupita»",
+      "nota": "",
+      "oido": [
+        "«Joven, ya vimos la carta en el celular, pero para pedir nos dice que usted nos tiene que dar un número.»"
+      ],
+      "captura": "04-paso-04.jpg"
+    },
+    {
+      "paso": 5,
+      "accion": "tocar",
+      "sinCoordenadas": "teclado del PIN",
+      "pantalla": "«Hola, Lupita»",
+      "queda": "«Hola, Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "05-paso-05.jpg"
+    },
+    {
+      "paso": 6,
+      "accion": "tocar",
+      "sinCoordenadas": "teclado del PIN",
+      "pantalla": "«Hola, Lupita»",
+      "queda": "«Hola, Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "06-paso-06.jpg"
+    },
+    {
+      "paso": 7,
+      "accion": "tocar",
+      "sinCoordenadas": "teclado del PIN",
+      "pantalla": "«Hola, Lupita»",
+      "queda": "«Hola, Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "07-paso-07.jpg"
+    },
+    {
+      "paso": 8,
+      "accion": "tocar",
+      "sinCoordenadas": "teclado del PIN",
+      "pantalla": "«Hola, Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "08-paso-08.jpg"
+    },
+    {
+      "paso": 9,
+      "accion": "tocar",
+      "x": 104,
+      "y": 560,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "09-paso-09.jpg"
+    },
+    {
+      "paso": 10,
+      "accion": "tocar",
+      "x": 80,
+      "y": 320,
+      "pantalla": "«Lupita»",
+      "queda": "hoja «Mesa 5: dar entrada» sobre «Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "10-paso-10.jpg"
+    },
+    {
+      "paso": 11,
+      "accion": "enseñar la pantalla",
+      "pantalla": "hoja «Mesa 5: dar entrada» sobre «Lupita»",
+      "queda": "hoja «Mesa 5: dar entrada» sobre «Lupita»",
+      "nota": "Le enseñas tu pantalla a la gente de la mesa.",
+      "oido": [
+        "«¡Ya! Con ese número ya entramos.»"
+      ],
+      "captura": "11-paso-11.jpg"
+    },
+    {
+      "paso": 12,
+      "accion": "tocar",
+      "x": 195,
+      "y": 787,
+      "pantalla": "hoja «Mesa 5: dar entrada» sobre «Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "12-paso-12.jpg"
+    },
+    {
+      "paso": 13,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [
+        "Tu teléfono sonó."
+      ],
+      "captura": "13-paso-13.jpg"
+    },
+    {
+      "paso": 14,
+      "accion": "deslizar",
+      "direccion": "abajo",
+      "x": 195,
+      "y": 422,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "14-paso-14.jpg"
+    },
+    {
+      "paso": 15,
+      "accion": "deslizar",
+      "direccion": "abajo",
+      "x": 195,
+      "y": 422,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "15-paso-15.jpg"
+    },
+    {
+      "paso": 16,
+      "accion": "tocar",
+      "x": 195,
+      "y": 771,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "16-paso-16.jpg"
+    },
+    {
+      "paso": 17,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [
+        "Tu teléfono sonó."
+      ],
+      "captura": "17-paso-17.jpg"
+    },
+    {
+      "paso": 18,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "18-paso-18.jpg"
+    },
+    {
+      "paso": 19,
+      "accion": "deslizar",
+      "direccion": "arriba",
+      "x": 195,
+      "y": 422,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "19-paso-19.jpg"
+    },
+    {
+      "paso": 20,
+      "accion": "deslizar",
+      "direccion": "arriba",
+      "x": 195,
+      "y": 422,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "20-paso-20.jpg"
+    },
+    {
+      "paso": 21,
+      "accion": "tocar",
+      "x": 306,
+      "y": 373,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "21-paso-21.jpg"
+    },
+    {
+      "paso": 22,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "22-paso-22.jpg"
+    },
+    {
+      "paso": 23,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [
+        "«¿Cuánto le falta a la comida?»"
+      ],
+      "captura": "23-paso-23.jpg"
+    },
+    {
+      "paso": 24,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "24-paso-24.jpg"
+    },
+    {
+      "paso": 25,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "26-paso-25.jpg"
+    },
+    {
+      "paso": 26,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "27-paso-26.jpg"
+    },
+    {
+      "paso": 27,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "28-paso-27.jpg"
+    },
+    {
+      "paso": 28,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "29-paso-28.jpg"
+    },
+    {
+      "paso": 29,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "30-paso-29.jpg"
+    },
+    {
+      "paso": 30,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "31-paso-30.jpg"
+    },
+    {
+      "paso": 31,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "32-paso-31.jpg"
+    },
+    {
+      "paso": 32,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "33-paso-32.jpg"
+    },
+    {
+      "paso": 33,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "34-paso-33.jpg"
+    },
+    {
+      "paso": 34,
+      "accion": "deslizar",
+      "direccion": "abajo",
+      "x": 195,
+      "y": 422,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "35-paso-34.jpg"
+    },
+    {
+      "paso": 35,
+      "accion": "deslizar",
+      "direccion": "abajo",
+      "x": 195,
+      "y": 422,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "36-paso-35.jpg"
+    },
+    {
+      "paso": 36,
+      "accion": "tocar",
+      "x": 195,
+      "y": 771,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "37-paso-36.jpg"
+    },
+    {
+      "paso": 37,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [
+        "«Qué rico se ve, gracias.»"
+      ],
+      "captura": "38-paso-37.jpg"
+    },
+    {
+      "paso": 38,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [
+        "«Ya terminamos, ¿nos cobra, por favor? Vamos a pagar cada quien lo suyo, en efectivo.»"
+      ],
+      "captura": "39-paso-38.jpg"
+    },
+    {
+      "paso": 39,
+      "accion": "tocar",
+      "x": 106,
+      "y": 159,
+      "pantalla": "«Lupita»",
+      "queda": "hoja «Validar el pago de Ana» sobre «Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "40-paso-39.jpg"
+    },
+    {
+      "paso": 40,
+      "accion": "tocar",
+      "x": 195,
+      "y": 727,
+      "pantalla": "hoja «Validar el pago de Ana» sobre «Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "41-paso-40.jpg"
+    },
+    {
+      "paso": 41,
+      "accion": "tocar",
+      "x": 106,
+      "y": 351,
+      "pantalla": "«Lupita»",
+      "queda": "hoja «Validar el pago de Beto» sobre «Lupita»",
+      "nota": "",
+      "oido": [
+        "«Aquí le dejo el dinero de los dos.»"
+      ],
+      "captura": "42-paso-41.jpg"
+    },
+    {
+      "paso": 42,
+      "accion": "tocar",
+      "x": 195,
+      "y": 727,
+      "pantalla": "hoja «Validar el pago de Beto» sobre «Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "43-paso-42.jpg"
+    },
+    {
+      "paso": 43,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [
+        "«Muchas gracias, ¡hasta luego!»"
+      ],
+      "captura": "44-paso-43.jpg"
+    },
+    {
+      "paso": 44,
+      "accion": "tocar",
+      "x": 210,
+      "y": 49,
+      "pantalla": "«Lupita»",
+      "queda": "hoja «Mesa 5 limpia» sobre «Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "45-paso-44.jpg"
+    },
+    {
+      "paso": 45,
+      "accion": "tocar",
+      "x": 195,
+      "y": 727,
+      "pantalla": "hoja «Mesa 5 limpia» sobre «Lupita»",
+      "queda": "«Lupita»",
+      "nota": "",
+      "oido": [],
+      "captura": "46-paso-45.jpg"
+    }
+  ],
+  "dudas": [
+    {
+      "numero": 1,
+      "paso": 24,
+      "pantalla": "«Lupita»",
+      "texto": "Me preguntan cuánto le falta a la comida y aquí sólo veo «En cocina · 1 min», no cuándo sale. Además, antes de atender la comanda arriba decía «Comanda lista» aunque la comanda era «Nueva», y me confundió.",
+      "captura": "25-duda-01.jpg"
+    }
+  ],
+  "fin": {
+    "queria": "Atender la mesa 5 hasta que se fueran y no quedara nada pendiente.",
+    "logrado": "si",
+    "resumen": "Les di el número, atendí la comanda, contesté su llamada, marqué la comida como servida, cobré $405 a Ana y $150 a Beto y dejé la mesa libre. Dudas: no se ve cuánto falta para que salga la comida, y «Comanda lista» me confundió cuando la comanda era nueva. Tampoco vi aviso de que la comida ya estuviera lista: la marqué servida por mi cuenta.",
+    "paso": 45,
+    "pantalla": "«Lupita»",
+    "captura": "47-final.jpg"
+  },
+  "personaje": "mesero-distraido",
+  "fecha": "<cifras>-28T10:40:38.985Z",
+  "conModelo": true,
+  "modelo": "claude-sonnet-5-6",
+  "esfuerzo": "medium",
+  "sabia": {
+    "instrucciones": "Eres Lupita y trabajas de mesera en un restaurante. Traes en la mano tu teléfono con la aplicación del restaurante abierta. Tu PIN es <pin>. Hay gente en la mesa 5.\nEres distraída: traes varias cosas en la cabeza, tardas en volver al teléfono y a veces tocas lo primero que ves.\nTu trabajo ahorita es atender a la mesa 5 hasta que se vayan y no te quede nada pendiente con ellos.\n\nTienes un teléfono en la mano. Sólo puedes mirar la pantalla, tocar un punto, escribir, deslizar, volver atrás, esperar unos segundos, enseñarle la pantalla a la gente de la mesa. No sabes de la aplicación más que lo que ves en la pantalla y lo que oigas.\nActúa como esa persona, no como alguien que prueba programas: haz lo que de verdad harías.\nSi algo te hace dudar (no sabes dónde tocar, no entiendes algo, no pasa lo que esperabas o no encuentras lo que buscas), anótalo con `dudar` en ese momento, con la pantalla delante, y sigue. No anotes dudas que no tuviste.\nCuando termines lo que querías hacer, o te rindas, usa `terminar` y di qué querías y si lo lograste.\nTienes como mucho 60 acciones. Habla poco: haz.",
+    "primerMensaje": "Empieza tu turno. Hay gente en la mesa 5."
+  },
+  "segundosEnTotal": 430,
+  "mundo": {
+    "sesiones": 1,
+    "mesaLibre": true,
+    "entraron": 2,
+    "comandas": [
+      "servida"
+    ],
+    "llamadas": [
+      "atendida"
+    ],
+    "pagosValidados": 2,
+    "faseDeLaGente": "se-fueron",
+    "hitos": [
+      {
+        "t": 1798454033050,
+        "que": "entraron los dos"
+      },
+      {
+        "t": 1798454052098,
+        "que": "pidieron"
+      },
+      {
+        "t": 1798454077829,
+        "que": "llamaron desde el teléfono"
+      },
+      {
+        "t": 1798454395105,
+        "que": "pidieron la cuenta"
+      },
+      {
+        "t": 1798454418085,
+        "que": "pagaron y se fueron"
+      }
+    ],
+    "fallosDelGuion": []
+  },
+  "consumo": {
+    "entrada": 56,
+    "salida": 4184,
+    "cacheLeida": 392930,
+    "cacheEscrita": 27566,
+    "usd": 0.19150899999999998,
+    "modelos": [
+      "claude-sonnet-5-6"
+    ],
+    "de": "resultado"
+  },
+  "segundos": 416,
+  "turnos": 48,
+  "salida": "success",
+  "primeraPeticion": 2088,
+  "revision": {
+    "peticiones": 1,
+    "aparte": [
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6"
+    ],
+    "ajeno": []
+  },
+  "dicho": [
+    "Les estoy enseñando a los de la mesa 5 el número y el QR para que entren y puedan pedir.",
+    "Ya atendí la comanda de la mesa 5 y está en cocina. Sonó el teléfono, así que reviso arriba qué pasó.",
+    "Estaba esperando la comida de la mesa 5. Ya la llevo y la marco como servida.",
+    "Ya cobré a los dos y se despidieron. Limpio la mesa 5 y la marco como limpia.",
+    "Atendí la mesa 5 hasta que se fueron y la dejé libre, sin nada pendiente.\n\n- **Pedido:** les di el número para entrar, atendí la comanda y su llamada, y marqué la comida como servida.\n- **Cobro:** Ana pagó $405 y Beto $150, sin propina registrada.\n\nMe hicieron dudar tres cosas:\n\n- Preguntaron cuánto le faltaba a la comida y la pantalla sólo mostraba el tiempo que llevaba en cocina.\n- Arriba decía «Comanda lista» cuando la comanda todavía aparecía como «Nueva».\n- No vi ningún aviso claro de que la comida estuviera lista; después de unos 5 minutos la marqué como servida por mi cuenta."
+  ],
+  "corte": null
+}

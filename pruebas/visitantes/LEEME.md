@@ -48,6 +48,21 @@ fecha, el presupuesto y **el correo de la cuenta**. `modelo.mjs` apaga cada cosa
 configuración vacía y **revisa cada petición** que salió; si lleva algo más, la corrida se corta. Con otra versión del
 CLI, `probar.test.mjs` dice si algo nuevo se coló.
 
+**Lo que no se manda entero no se puede revisar.** Hablando con la API de verdad, el CLI usa «Message Threads»: tras la
+primera petición sólo manda lo nuevo. En la corrida del 28 de diciembre quedaron así 26 de 27 sin mirar. Ahora se apaga
+(`CLAUDE_CODE_TETHER_LIVE=0`), la corrida se corta en la segunda si volviera y una corrida con peticiones sin revisar no
+se da por buena. Una API de mentira en `127.0.0.1` no basta para verlo: el modo sólo se enciende cuando el CLI cree que
+habla con Anthropic, así que la prueba la usa de intermediario HTTP.
+
+## El informe
+
+```bash
+node pruebas/visitantes/informe.mjs <carpeta de la corrida> docs/research/<fecha>-visitante-<quién>.md
+```
+
+Antes, en la carpeta del informe (mismo nombre sin `.md`) va `juicio.json`: las sospechas con su gravedad, lo que se
+supone, cómo repetirlas y los límites. Las cifras salen de `corrida.json`; con `-` en vez de la carpeta se regenera.
+
 ## Qué se guarda (AC-46.10)
 
 Las capturas salen con cifras, QR, códigos y campos tapados (la lista de la noche, `TAPAR`). De los toques sobre el
@@ -65,6 +80,7 @@ teclado del PIN no se guardan las coordenadas. `corrida.json` se escribe ya tach
 | `mundo.mjs` | El servidor local, el aparato autorizado y la gente con guion |
 | `robot.mjs` | El recorrido sin modelo |
 | `api-de-mentira.mjs` | Para ver qué manda el CLI sin gastar nada |
+| `informe.mjs` | El informe, desde la corrida y el juicio |
 
 Si un texto o un botón de la app cambia, `robot.mjs` y `mundo.mjs` pueden fallar; el visitante con modelo no, porque no
 los conoce.

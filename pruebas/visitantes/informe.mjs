@@ -36,9 +36,19 @@ export function redactar(corrida, juicio, { carpeta, pesos }) {
   const ordenadas = [...juicio.sospechas].sort((a, b) => GRAVEDAD.indexOf(a.gravedad) - GRAVEDAD.indexOf(b.gravedad));
   const imagen = (nombre, texto) => (nombre ? `<img src="${carpeta}/${nombre}" alt="${texto}" width="260">` : '*(sin captura)*');
 
+  const { revision } = corrida;
+  // La primera corrida guardó los modelos de las no revisadas en `aparte`; desde entonces es `sinRevisar`.
+  const sinRevisar = (revision.sinRevisar ?? revision.aparte ?? []).length;
+
   const l = [];
   l.push(`# Visitante sin guion: ${juicio.titulo} (T-4.68)`, '');
   l.push(`> Lo genera \`pruebas/visitantes/informe.mjs\` con \`${carpeta}/corrida.json\` (la corrida) y \`${carpeta}/juicio.json\` (lo que juzga quien la revisó). Son **sospechas**, no fallos: cada una se repite a mano antes de anotarla.`, '');
+  if (sinRevisar) {
+    l.push('## Antes de creerle: el aislamiento no está comprobado entero (AC-46.6)', '');
+    l.push(`De lo que el CLI le mandó al modelo, la revisión miró **${revision.peticiones}** petición y dejó **${sinRevisar} sin mirar**, que después se borraron. ${juicio.sinRevisar.que}`, '');
+    l.push(`**Indicio, no prueba:** todo lo que entró en su contexto en la corrida (encargo, acciones, capturas y lo que escribió) suma ${miles(consumo.cacheEscrita)} tokens de caché escritos. El \`CLAUDE.md\` del repositorio, que es lo que más daño haría colado, pesa unos ${miles(Math.round(juicio.sinRevisar.claudeMdBytes / 4))} [supuesto: 4 letras por token], así que no pudo entrar entero; unas líneas sueltas sí cabrían.`, '');
+    l.push(`**Arreglo:** ${juicio.sinRevisar.arreglo}`, '');
+  }
   l.push('## En corto', '');
   l.push(`- **Qué quería (sus palabras):** ${fin ? fin.queria : '*no usó «terminar»*'}`);
   l.push(`- **Si lo logró (según él):** ${fin ? `${LOGRADO[fin.logrado] ?? fin.logrado}. ${fin.resumen}` : '*no lo dijo*'}`);
@@ -46,15 +56,18 @@ export function redactar(corrida, juicio, { carpeta, pesos }) {
   l.push(`- **Acciones:** ${corrida.pasos} de ${corrida.tope}; dudas que anotó: ${corrida.dudas.length}; duró ${minutos(corrida.segundos)}.`);
   l.push(`- **Consumo del visitante:** ${consumo.usd === null ? 'sin costo estimado' : `${usd(consumo.usd)} (estimación del CLI, no una factura)`}.`, '');
 
+  l.push('## Qué se le dijo', '', cita(`${corrida.sabia.instrucciones}\n\n${corrida.sabia.primerMensaje}`), '');
+
   l.push('## Sospechas, de la más grave a la menos', '');
   l.push('La gravedad es juicio mío. «Vio» sale del registro; «Supongo» es mi lectura y puede estar mal.', '');
   ordenadas.forEach((s, i) => {
     const duda = s.duda ? corrida.dudas.find((d) => d.numero === s.duda) : null;
     const paso = duda?.paso ?? s.paso;
-    const pantalla = duda?.pantalla ?? corrida.registro.find((r) => r.paso === paso)?.queda ?? '';
+    // El título de la pantalla del personal es el nombre de quien entró: el juicio puede decir cuál era de verdad.
+    const pantalla = s.pantalla ?? duda?.pantalla ?? corrida.registro.find((r) => r.paso === paso)?.queda ?? '';
     l.push(`### ${i + 1}. ${s.titulo} · gravedad ${s.gravedad}`, '');
     l.push(`**Dónde:** acción ${paso}, pantalla ${pantalla}.`, '');
-    l.push(duda ? `**Vio y anotó (sus palabras):**\n\n${cita(duda.texto)}` : `**Vio (él no lo anotó como duda):** ${s.vio}`, '');
+    l.push(duda ? `**Vio y anotó (sus palabras):**\n\n${cita(duda.texto)}` : `**Vio (del registro):** ${s.vio}`, '');
     l.push(`**Supongo:** ${s.supongo}`, '');
     l.push(`**Para repetirlo:** ${s.repetir}`, '');
     l.push(imagen(capturaDe(corrida, s), s.titulo), '');
@@ -76,14 +89,14 @@ export function redactar(corrida, juicio, { carpeta, pesos }) {
   l.push(`| Tokens de caché escritos | ${miles(consumo.cacheEscrita)} |`);
   l.push(`| Costo estimado por el CLI | ${consumo.usd === null ? '—' : usd(consumo.usd)} |`);
   l.push(`| Primera petición | ${miles(corrida.primeraPeticion)} tokens |`);
-  l.push(`| Peticiones revisadas / con algo de fuera | ${corrida.revision.peticiones} / ${corrida.revision.ajeno.length} |`);
+  l.push(`| Peticiones revisadas / sin revisar / con algo de fuera | ${revision.peticiones} / ${sinRevisar} / ${revision.ajeno.length} |`);
   l.push(`| Tiempo del visitante / con montar y desmontar | ${minutos(corrida.segundos)} / ${minutos(corrida.segundosEnTotal)} |`);
   l.push(`| Peso de las capturas guardadas aquí | ${miles(Math.round(pesos.guardadas / 1024))} KB (${pesos.cuantas}) |`, '');
 
   if (consumo.usd !== null) {
     const porAccion = consumo.usd / corrida.pasos;
     l.push('## Lo que costarían los otros cuatro (supuesto)', '');
-    l.push(`No se han corrido. **Supongo** que cada uno cuesta como éste: entre lo mismo (${usd(consumo.usd)}) y lo que daría llegar al tope de ${corrida.tope} acciones a ${porAccion.toFixed(3)} USD por acción (${usd(porAccion * corrida.tope)}). Los cuatro juntos: **de ${usd(4 * consumo.usd)} a ${usd(4 * porAccion * corrida.tope)}**. La cuenta se queda corta si la caché rinde menos, porque cada acción carga las pantallas anteriores y las corridas largas pesan más por acción. **Dato por conseguir:** correrlos (una vez cada uno).`, '');
+    l.push(`No se han corrido. **Supongo** que cada uno cuesta como éste (${usd(consumo.usd)}) y que, en el peor caso, llega al tope de ${corrida.tope} acciones a ${porAccion.toFixed(4)} USD por acción (${usd(porAccion * corrida.tope)}). Los cuatro juntos: **unos ${usd(4 * consumo.usd)}, y hasta ${usd(4 * porAccion * corrida.tope)} si todos llegan al tope**. La cuenta se queda corta si la caché rinde menos, porque cada acción carga las pantallas anteriores y las corridas largas pesan más por acción. **Dato por conseguir:** correrlos (una vez cada uno).`, '');
   }
   if (juicio.construccion) {
     const c = juicio.construccion;
