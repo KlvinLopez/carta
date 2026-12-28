@@ -28,6 +28,7 @@ from tests import (
     fabricas,
 )
 from tests.aparato_pruebas import autorizar
+from tests.borrado_pruebas import borrado_fisico
 from tests.carreras_pruebas import corre, detenida, espera_a, sin_confirmar, terminan
 from tests.comanda_pruebas import MesaReal, mesa_confirmada
 from tests.fabricas import hash_de_pin_de_prueba
@@ -306,20 +307,28 @@ async def test_autorizarse_en_otro_restaurante_no_espera_a_la_baja_del_primero(
     async with e.mesa.fabrica() as s:
         fila, valor = await autorizar(s, e.mesa.restaurante_id)
     actual = CredencialAparato(fila.id, valor.partition(".")[2])
-    async with mesa_confirmada(motor_pruebas) as otra:
-        async with otra.fabrica() as s:
-            restaurante = await s.get_one(Restaurante, otra.restaurante_id)
-            dueno = (await fabricas.crear_operador(s, restaurante)).usuario_id
-            pase = await aparatos.pedir_pase(s, otra.restaurante_id, dueno)
-        toma = "SELECT 1 FROM restaurante WHERE id = :r FOR UPDATE"
-        async with (
-            carreras_pruebas.testigo(e, toma, r=e.mesa.restaurante_id),
-            otra.fabrica() as s,
-        ):
-            await s.execute(text("SET lock_timeout = '500ms'"))
-            await aparatos.canjear_pase(s, pase.secreto, pase.slug, actual)
+    dueno: UUID | None = None
+    try:
+        async with mesa_confirmada(motor_pruebas) as otra:
+            async with otra.fabrica() as s:
+                restaurante = await s.get_one(Restaurante, otra.restaurante_id)
+                dueno = (await fabricas.crear_operador(s, restaurante)).usuario_id
+                pase = await aparatos.pedir_pase(s, otra.restaurante_id, dueno)
+            toma = "SELECT 1 FROM restaurante WHERE id = :r FOR UPDATE"
+            async with (
+                carreras_pruebas.testigo(e, toma, r=e.mesa.restaurante_id),
+                otra.fabrica() as s,
+            ):
+                await s.execute(text("SET lock_timeout = '500ms'"))
+                await aparatos.canjear_pase(s, pase.secreto, pase.slug, actual)
+            async with e.mesa.fabrica() as s:
+                assert not (await s.get_one(AparatoPersonal, fila.id)).activo
+    finally:
+        # Un usuario no cuelga de su restaurante: se quedaba en la base en cada corrida.
         async with e.mesa.fabrica() as s:
-            assert not (await s.get_one(AparatoPersonal, fila.id)).activo
+            async with borrado_fisico(s):
+                await s.execute(text("DELETE FROM usuario WHERE id = :u"), {"u": dueno})
+            await s.commit()
 
 
 async def test_un_aparato_ocupado_no_deja_esperando(

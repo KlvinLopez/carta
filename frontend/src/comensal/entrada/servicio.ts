@@ -65,6 +65,7 @@ export interface ServicioEntrada {
 /** Sin mesa ni sesión en la ruta: salen de la cookie (regla dura 5). */
 export const RUTA_EVENTOS_COMENSAL = '/api/v1/p/sesion/eventos';
 
+/** Lo que la página espera cada petición. El worker corta la del menú antes (`MENU_CORTE_RED_MS`, T-4.123). */
 export const PLAZO_MS = 15_000;
 const MENSAJE_SIN_RED = 'No pudimos conectar con Carta. Revisa tu conexión e inténtalo de nuevo.';
 const MENSAJE_GENERICO = 'Algo salió mal de nuestro lado. Inténtalo de nuevo en un momento.';

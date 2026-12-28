@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ErrorApi } from '../../compartido/http';
 import { claseDeError, type ClaseError } from '../entrada/errores';
 import type { PlatilloPublico } from '../menu/servicioMenu';
-import { esPasajero, useReintentoSolo } from '../menu/useReintentoSolo';
+import { esPasajero, regresosDeLaRed, useReintentoSolo } from '../menu/useReintentoSolo';
 import { ID_PLATILLO, type PlatilloDetalle, type ServicioPlatillo } from './servicioPlatillo';
 
 export type EstadoPlatillo =
@@ -30,11 +30,12 @@ export interface OpcionesPlatillo {
 type Respuesta =
   | { tipo: 'detalle'; detalle: PlatilloDetalle }
   | { tipo: 'no_existe' }
-  | { tipo: 'fallo'; clase: ClaseError; reintentarEn: number | null; pasajero: boolean };
+  | { tipo: 'fallo'; clase: ClaseError; reintentarEn: number | null; pasajero: boolean; salida: number | undefined };
 
-function deFallo(error: unknown): Respuesta {
+/** `salida`: `regresosDeLaRed()` antes de pedir lo que falló (`useReintentoSolo`). */
+function deFallo(error: unknown, salida?: number): Respuesta {
   if (error instanceof ErrorApi && error.estado === 404) return { tipo: 'no_existe' };
-  return { tipo: 'fallo', clase: claseDeError(error), reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null, pasajero: esPasajero(error) };
+  return { tipo: 'fallo', clase: claseDeError(error), reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null, pasajero: esPasajero(error), salida };
 }
 
 /**
@@ -52,13 +53,14 @@ export function usePlatillo({ id, servicio, enMemoria = null }: OpcionesPlatillo
     if (!idValido) return;
     const control = new AbortController();
     setRespuesta((anterior) => (anterior?.tipo === 'fallo' ? null : anterior));
+    const salida = regresosDeLaRed();
     servicio.platillo(id, control.signal).then(
       (detalle) => {
         if (control.signal.aborted) return;
         setRespuesta({ tipo: 'detalle', detalle });
       },
       (error: unknown) => {
-        if (!control.signal.aborted) setRespuesta(deFallo(error));
+        if (!control.signal.aborted) setRespuesta(deFallo(error, salida));
       },
     );
     return () => control.abort();

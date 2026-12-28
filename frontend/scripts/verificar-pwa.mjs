@@ -45,6 +45,18 @@
  *   l. (T-4.106) un teléfono sin copia del menú abre su mesa con la API cortada y ve «Sin conexión»; la red vuelve sin que
  *      el navegador mande `online` y, sin tocar nada, aparece la mesa: en el primer escaneo, con «Unirme» y sin sentar a
  *      nadie; a quien ya estaba, la suya (reanuda, no se une de nuevo).
+ *   n. (T-4.123, AC-42.1) con mala red, el menú se vuelve a pedir a tiempo: con la petición del menú colgada y el worker al
+ *      mando, sale la copia a los ~4 s, el worker cancela la suya a los ~12 s y la siguiente llega al servidor sin quedar
+ *      detrás de ella; un menú que llega a medias no pisa la copia ni deja un rechazo sin atender en el worker; el que
+ *      llega a los 6 s sigue actualizando la copia; y un `online` con la petición en camino, que luego falla, la repite ya.
+ *   m. (T-4.121, AC-04.3) quien desliza 60, 150 o 250 px mientras el menú se ve en esqueleto sigue a la misma altura
+ *      cuando llega, mirando y ya en la mesa; y con el menú puesto la página se sigue anclando (algo que crece arriba no
+ *      mueve lo que se ve). En Chromium el dedo va por CDP; en WebKit, que no tiene ese protocolo, se desplaza por programa.
+ *   u. (T-4.107) con una hoja abierta, un dedo que arrastra en cualquier parte de ella (fondo, asa, encabezado, lista,
+ *      botón, espacio de abajo) no mueve el menú de atrás; al cerrar, el menú está donde estaba y vuelve a moverse. Toques
+ *      de verdad por CDP, así que **sólo en Chromium**; Safari lo mide T-4.100 en un iPhone simulado.
+ *      Y a 1280 px con la barra de desplazamiento a la vista, abrir una hoja no mueve la página de lado.
+ *      Y si la ventana se mueve con un campo de la hoja enfocado (iOS lo hace solo), al cerrar vuelve a donde estaba.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request as peticionHttp } from 'node:http';
@@ -64,7 +76,7 @@ const SOLO_F = process.argv.includes('--solo-f');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 98;
+const PASOS = 139;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -99,10 +111,11 @@ const contestar503 = (res) => {
 
 /** En WebKit el proxy es el propio frente con HTTPS: otro puerto delante no sería un origen que la API admita. */
 function proxyEnElFrente() {
-  const estado = { menu503: false, demoraMenuMs: 0 };
+  const estado = { menu503: false, demoraMenuMs: 0, delMenu: null };
   servidor.frente.estado.interceptar = (req, res, seguir) => {
     if (!esElMenu(req.url)) return false;
-    if (estado.menu503) contestar503(res);
+    if (estado.delMenu) estado.delMenu(res, seguir);
+    else if (estado.menu503) contestar503(res);
     else if (estado.demoraMenuMs) setTimeout(seguir, estado.demoraMenuMs);
     else return false;
     return true;
@@ -114,7 +127,7 @@ function proxyEnElFrente() {
 function levantarProxy() {
   if (WEBKIT) return proxyEnElFrente();
   const destino = new URL(servidor.origen);
-  const estado = { menu503: false, demoraMenuMs: 0 };
+  const estado = { menu503: false, demoraMenuMs: 0, delMenu: null };
   const frente = createServer((req, res) => {
     if (estado.menu503 && esElMenu(req.url)) {
       contestar503(res);
@@ -131,7 +144,8 @@ function levantarProxy() {
       });
       req.pipe(saliente);
     };
-    if (estado.demoraMenuMs && esElMenu(req.url)) setTimeout(reenviar, estado.demoraMenuMs);
+    if (estado.delMenu && esElMenu(req.url)) estado.delMenu(res, reenviar);
+    else if (estado.demoraMenuMs && esElMenu(req.url)) setTimeout(reenviar, estado.demoraMenuMs);
     else reenviar();
   });
   return new Promise((listo) => frente.listen(0, '127.0.0.1', () => listo({ frente, estado, origen: `http://localhost:${frente.address().port}` })));
@@ -187,6 +201,22 @@ function tecladoDeMentira({ tapa, desplazada }) {
   window.addEventListener('click', () => void (window.__teclado.bajadoAntesDelClick = !arriba), true);
 }
 
+/**
+ * La hoja terminó de entrar y está en su sitio. No basta con que la animación diga `finished`: en la CI, WebKit con la
+ * máquina cargada dio por terminada la entrada con la hoja todavía 31 px abajo (nace a 40). Se mira también dónde está.
+ */
+const hojaQuieta = (pagina) =>
+  esperarA(() =>
+    pagina.evaluate(() => {
+      const enMarcha = document.getAnimations().some((a) => a.playState !== 'finished' && a.effect.getComputedTiming().iterations !== Infinity);
+      const enSuSitio = [...document.querySelectorAll('[role="dialog"]')].every((hoja) => {
+        const { transform } = getComputedStyle(hoja);
+        return transform === 'none' || new DOMMatrix(transform).isIdentity;
+      });
+      return !enMarcha && enSuSitio;
+    }),
+  );
+
 /** Las casillas y el botón: ¿enteros dentro de lo que se ve, sin que la hoja ni su contenido los recorten? */
 const medirUnirme = (pagina) =>
   pagina.evaluate(() => {
@@ -217,6 +247,310 @@ const medirUnirme = (pagina) =>
       detalle: `visible ${Math.round(techo)}–${Math.round(suelo)}, casillas ${Math.round(piezas[0].top)}–${Math.round(piezas[0].bottom)}, botón ${Math.round(b.top)}–${Math.round(b.bottom)}, hoja hasta ${Math.round(dialogo.getBoundingClientRect().bottom)} de ${Math.round(vista.offsetTop + vista.height)}, teclado ${window.__teclado.arriba() ? 'arriba' : 'abajo'}`,
     };
   });
+
+/**
+ * m. Abre `ruta` con el menú retenido, desliza `dedo` px sobre el esqueleto, suelta el menú y dice dónde estaba la página
+ * antes y dónde quedó. `barra` es el botón de la barra de abajo: con él a la vista ya está puesto lo que hay bajo el
+ * esqueleto, que es lo que la página seguía.
+ */
+async function deslizarSobreElEsqueleto(contexto, { ruta, barra, dedo }) {
+  const p = await contexto.newPage();
+  let soltar;
+  const compuerta = new Promise((sigue) => {
+    soltar = sigue;
+  });
+  await p.route(/\/api\/v1\/p\/menu\//, async (r) => {
+    await compuerta;
+    await r.continue().catch(() => {});
+  });
+  await p.goto(`${ORIGEN}${ruta}`, { waitUntil: 'load' });
+  const esqueleto = p.getByText('Preparando el menú…', { exact: true });
+  await esqueleto.waitFor({ state: 'attached', timeout: 20_000 });
+  await p.getByRole('button', { name: barra }).waitFor({ timeout: 20_000 });
+  await espera(400);
+  const donde = () => p.evaluate(() => ({ y: Math.round(window.scrollY), alto: document.documentElement.scrollHeight }));
+  if (WEBKIT) await p.evaluate((top) => window.scrollBy({ top, behavior: 'instant' }), dedo);
+  else {
+    const cdp = await contexto.newCDPSession(p);
+    const { width, height } = p.viewportSize();
+    const y = height - 100;
+    const toque = (type, hasta) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: hasta === null ? [] : [{ x: width / 2, y: hasta }] });
+    await toque('touchStart', y);
+    for (let i = 1; i <= 8; i++) {
+      await toque('touchMove', y - (dedo * i) / 8);
+      await espera(16);
+    }
+    // Quieto antes de levantarse: sin inercia, lo que se mida después no es del dedo.
+    await espera(100);
+    await toque('touchMove', y - dedo);
+    await toque('touchEnd', null);
+  }
+  await espera(500);
+  const antes = await donde();
+  const seguiaElEsqueleto = await esqueleto.isVisible();
+  soltar();
+  await p.getByRole('button', { name: 'Filtros', exact: true }).waitFor({ timeout: 20_000 });
+  await espera(900);
+  const despues = await donde();
+  return {
+    pagina: p,
+    // El dedo la movió, todavía sobre el esqueleto; el menú llegó (la página creció mucho) y no se movió.
+    quieta: seguiaElEsqueleto && antes.y > 0 && despues.alto > antes.alto + 1000 && Math.abs(despues.y - antes.y) <= 1,
+    detalle: `esqueleto ${seguiaElEsqueleto ? 'a la vista' : 'fuera'}, estaba en ${antes.y} de ${antes.alto}, quedó en ${despues.y} de ${despues.alto}`,
+  };
+}
+
+/** m. Con el menú puesto y desplazado, crece un bloque arriba: dónde quedó, en la pantalla, el platillo que se miraba. */
+const crecerArriba = (pagina) =>
+  pagina.evaluate(async () => {
+    const cuadros = () => new Promise((sigue) => requestAnimationFrame(() => requestAnimationFrame(sigue)));
+    const bloque = document.createElement('div');
+    document.querySelector('main').prepend(bloque);
+    window.scrollTo({ top: 1200, behavior: 'instant' });
+    // Las categorías se miden al entrar en la ventana: se espera a que la página deje de cambiar de alto.
+    for (let alto = 0; alto !== document.documentElement.scrollHeight; ) {
+      alto = document.documentElement.scrollHeight;
+      await new Promise((sigue) => setTimeout(sigue, 200));
+    }
+    const mirado = [...document.querySelectorAll('section[id^="categoria-"] h3')].find((h) => h.getBoundingClientRect().top > 100);
+    const antes = { top: mirado.getBoundingClientRect().top, y: window.scrollY, alto: document.documentElement.scrollHeight };
+    bloque.style.height = '200px';
+    await cuadros();
+    const despues = { top: mirado.getBoundingClientRect().top, y: window.scrollY, alto: document.documentElement.scrollHeight };
+    return { antes, despues, enVista: antes.top < window.innerHeight };
+  });
+
+/** En WebKit de Playwright el corte del worker no siempre cierra la conexión (en la CI, unas veces a los 12 s y otras no). */
+const SIN_CIERRE_EN_WEBKIT = 'en WebKit el corte del worker no siempre cierra la conexión (causa sin saber); que la siguiente no quede detrás y que la copia siga entera sí se comprueba';
+
+/**
+ * Se antepone al `sw.js` de la copia para la medida del punto 5: avisa si al worker le llega que la página soltó la suya.
+ * Va delante porque el `respondWith` de Workbox corta a los oyentes que le siguen.
+ */
+const OYENTE_DE_LA_SENAL = `
+self.addEventListener('fetch', (e) => {
+  if (new URL(e.request.url).pathname !== '/api/v1/p/menu/${SLUG}') return;
+  fetch('/api/v1/p/menu/guion-senal-oida');
+  e.request.signal.addEventListener('abort', () => fetch('/api/v1/p/menu/guion-senal-soltada'));
+});
+`;
+
+/**
+ * ¿Le llega a `event.request.signal`, en este motor, que la página soltó su petición (T-4.123, punto 5)? Con el menú sin
+ * contestar, la página lo pide y lo cancela a los 2 s. Se mide y se dice; no se exige.
+ */
+async function medirLaSenal(navegador, proxy) {
+  const sw = join(servidor.dist, 'sw.js');
+  const original = readFileSync(sw, 'utf8');
+  writeFileSync(sw, OYENTE_DE_LA_SENAL + original);
+  const contexto = await contextoNuevo(navegador);
+  const retenidas = [];
+  try {
+    const p = await contexto.newPage();
+    // Una página de la carta que no pide el menú: la única petición es la de la medida.
+    await p.goto(`${ORIGEN}/staff/${SLUG}`, { waitUntil: 'load' });
+    await esperarA(() => p.evaluate(() => Boolean(navigator.serviceWorker.controller)));
+    const avisos = {};
+    let pedida = 0;
+    proxy.estado.delMenu = (res) => {
+      const [, aviso] = /guion-senal-(\w+)$/.exec(res.req.url) ?? [];
+      if (aviso) {
+        avisos[aviso] ??= Date.now();
+        res.writeHead(204).end();
+      } else {
+        pedida ||= Date.now();
+        retenidas.push(res);
+      }
+    };
+    await p.evaluate((url) => {
+      const control = new AbortController();
+      setTimeout(() => control.abort(), 2000);
+      fetch(url, { signal: control.signal }).catch(() => undefined);
+    }, `/api/v1/p/menu/${SLUG}`);
+    await espera(6000);
+    const resultado = !avisos.oida || !pedida ? 'medida sin valor: el oyente no llegó a correr' : avisos.soltada ? `sí avisó, ${((avisos.soltada - pedida) / 1000).toFixed(1)} s después de salir` : 'no avisó';
+    decir(`  · la página soltó su petición a los 2 s; a \`event.request.signal\` del worker: ${resultado}`);
+  } finally {
+    proxy.estado.delMenu = null;
+    retenidas.forEach((res) => res.destroy());
+    await contexto.close();
+    writeFileSync(sw, original);
+  }
+}
+
+/** Añade cabeceras a lo que la API conteste por `res`. */
+function conCabeceras(res, extra) {
+  const escribir = res.writeHead.bind(res);
+  res.writeHead = (estado, cabeceras) => escribir(estado, { ...cabeceras, ...extra });
+}
+
+/** Paso n (T-4.123): la petición del menú que no contesta, la que llega tarde y el `online` que llega antes que el fallo. */
+async function menuConMalaRed(navegador, proxy, codigo) {
+  decir('n. con mala red, el menú se vuelve a pedir a tiempo');
+  const contexto = await contextoNuevo(navegador);
+  const p = await contexto.newPage();
+  const retenidas = [];
+  try {
+    // Sin `max-age=30`: si no, la caché HTTP del navegador contesta las siguientes y no llegan al servidor.
+    const sinCacheHttp = (res, seguir) => {
+      conCabeceras(res, { 'cache-control': 'no-cache' });
+      seguir();
+    };
+    proxy.estado.delMenu = sinCacheHttp;
+    await p.goto(`${ORIGEN}/m/${codigo}/menu`, { waitUntil: 'load' });
+    await menuDeLaCeiba(p).waitFor({ timeout: 20000 });
+    const hayCopia = await esperarA(async () => (await p.evaluate(() => Boolean(navigator.serviceWorker.controller))) && (await copiaDelMenu(p)), { plazo: 40_000 });
+    comprobar('el service worker está al mando y hay copia del menú', hayCopia);
+    const sueltos = [];
+    if (!WEBKIT) {
+      const [trabajador] = contexto.serviceWorkers();
+      await trabajador.evaluate(() => {
+        self.__sueltos = [];
+        self.addEventListener('unhandledrejection', (e) => self.__sueltos.push(String(e.reason)));
+      });
+      sueltos.push(async () => trabajador.evaluate(() => self.__sueltos));
+    }
+    const aviso = p.getByText(/última copia guardada del menú/);
+    const enLaCopia = () =>
+      p.evaluate(async (url) => {
+        const r = await caches.match(url);
+        return r ? { guion: r.headers.get('x-guion'), categorias: (await r.json()).categorias.length } : null;
+      }, `${ORIGEN}/api/v1/p/menu/${SLUG}`);
+
+    /** La primera petición del menú se queda como diga `colgar`; las demás pasan. Devuelve las horas de llegada y de cierre. */
+    const colgarLaPrimera = (colgar) => {
+      const visto = { llegadas: [], cerradaEn: null };
+      proxy.estado.delMenu = (res, seguir) => {
+        visto.llegadas.push(Date.now());
+        if (visto.llegadas.length > 1) return sinCacheHttp(res, seguir);
+        retenidas.push(res);
+        res.on('close', () => (visto.cerradaEn = Date.now()));
+        colgar(res);
+      };
+      return visto;
+    };
+    const segundos = (visto, hora) => (hora === null || hora === undefined ? null : Math.round((hora - visto.llegadas[0]) / 100) / 10);
+
+    /**
+     * Contesta con un 404 lo que siga retenido. Cortar la conexión no vale: WebKit repite la petición sin respuesta cuya
+     * conexión se cae, y la repetición se confunde con la del caso siguiente.
+     */
+    const soltar = () =>
+      retenidas.splice(0).forEach((res) => {
+        if (res.headersSent || res.destroyed) res.destroy();
+        else res.writeHead(404, { 'cache-control': 'no-store' }).end();
+      });
+
+    // Sin contestar nunca.
+    let visto = colgarLaPrimera(() => undefined);
+    await p.reload({ waitUntil: 'load' });
+    const conCopia = await aviso.waitFor({ timeout: 10_000 }).then(() => true, () => false);
+    const copiaEn = visto.llegadas.length ? segundos(visto, Date.now()) : null;
+    // @ac AC-42.1
+    comprobar('con la petición del menú colgada, la copia sale a los ~4 s', conCopia && copiaEn >= 3 && copiaEn <= 7, `${copiaEn} s`);
+    await esperarA(() => visto.llegadas.length > 1 && visto.cerradaEn !== null, { plazo: 45_000 });
+    const cierre = visto.cerradaEn === null ? 'seguía abierta a los 45 s' : `se cerró a los ${segundos(visto, visto.cerradaEn)} s`;
+    decir(`  · la siguiente llegó a los ${segundos(visto, visto.llegadas[1])} s; la colgada ${cierre}`);
+    if (WEBKIT) saltar('n. el worker cancela la suya (entre 10 y 14 s)', SIN_CIERRE_EN_WEBKIT);
+    // @ac AC-42.1
+    else comprobar('el worker cancela la suya (entre 10 y 14 s)', segundos(visto, visto.cerradaEn) >= 10 && segundos(visto, visto.cerradaEn) <= 14, `cerrada a los ${segundos(visto, visto.cerradaEn)} s`);
+    // @ac AC-42.1
+    comprobar('la siguiente llega al servidor sin quedar detrás de la colgada (antes de 17 s)', segundos(visto, visto.llegadas[1]) !== null && segundos(visto, visto.llegadas[1]) <= 17, `llegó a los ${segundos(visto, visto.llegadas[1])} s`);
+    // @ac AC-42.1
+    comprobar('y el menú vuelve a ser el del servidor', await aviso.waitFor({ state: 'detached', timeout: 20_000 }).then(() => true, () => false));
+
+    // A medias: cabeceras y medio cuerpo, y nada más.
+    visto = colgarLaPrimera((res) => {
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache', 'x-guion': 'a-medias' });
+      res.write('{"restaurante":');
+    });
+    await p.reload({ waitUntil: 'load' });
+    await esperarA(() => visto.cerradaEn !== null, { plazo: 25_000 });
+    await espera(1000);
+    const trasMedias = await enLaCopia();
+    // @ac AC-42.1
+    comprobar('un menú a medias no pisa la copia', trasMedias !== null && trasMedias.guion !== 'a-medias' && trasMedias.categorias > 0, JSON.stringify(trasMedias));
+    if (WEBKIT) saltar('n. y el worker lo cancela al plazo de la página (entre 13 y 17 s)', SIN_CIERRE_EN_WEBKIT);
+    // @ac AC-42.1
+    else comprobar('y el worker lo cancela al plazo de la página (entre 13 y 17 s)', segundos(visto, visto.cerradaEn) >= 13 && segundos(visto, visto.cerradaEn) <= 17, `cerrada a los ${segundos(visto, visto.cerradaEn)} s`);
+    if (WEBKIT) saltar('n. sin rechazos sin atender en el worker', 'Playwright sólo deja mirar dentro de un service worker en Chromium');
+    else {
+      const sinAtender = await sueltos[0]();
+      comprobar('sin rechazos sin atender en el worker', sinAtender.length === 0, limpio(sinAtender.join(' | ')));
+    }
+
+    // Tarde, pero antes del corte: la copia sale a los 4 s y la respuesta la actualiza. Se suelta antes lo retenido, para
+    // que este caso no dependa de los anteriores: también debe valer con el worker de antes. Se demoran todas.
+    soltar();
+    proxy.estado.delMenu = (res, seguir) => {
+      conCabeceras(res, { 'cache-control': 'no-cache', 'x-guion': 'tarde' });
+      setTimeout(seguir, 6000);
+    };
+    await p.reload({ waitUntil: 'load' });
+    const copiaAntes = await aviso.waitFor({ timeout: 6000 }).then(() => true, () => false);
+    const actualizada = await esperarA(async () => (await enLaCopia())?.guion === 'tarde', { plazo: 8000 });
+    // @ac AC-42.1
+    comprobar('una respuesta que llega a los 6 s sigue actualizando la copia', copiaAntes && actualizada, `copia a la vista ${copiaAntes}, actualizada ${actualizada}`);
+
+    // Con las cabeceras ya en camino, el cuerpo que tarda no se parte (ronda de T-4.123): el menú de verdad, en dos mitades.
+    const menuDeVerdad = await p.evaluate(async (url) => (await caches.match(url)).text(), `${ORIGEN}/api/v1/p/menu/${SLUG}`);
+    const enDosMitades = (cabecerasEn, finEn, guion) => (res) => {
+      const mitad = Math.floor(menuDeVerdad.length / 2);
+      setTimeout(() => {
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache', 'x-guion': guion });
+        res.write(menuDeVerdad.slice(0, mitad));
+      }, cabecerasEn);
+      setTimeout(() => res.destroyed || res.end(menuDeVerdad.slice(mitad)), finEn);
+    };
+
+    visto = colgarLaPrimera(enDosMitades(11_000, 13_000, 'lenta'));
+    await p.reload({ waitUntil: 'load' });
+    const lenta = await esperarA(async () => (await enLaCopia())?.guion === 'lenta', { plazo: 20_000 });
+    // @ac AC-42.1
+    comprobar('con copia, una respuesta que empieza a los 11 s y acaba a los 13 la actualiza', lenta, `copia ${JSON.stringify(await enLaCopia())}`);
+
+    await p.evaluate(() => caches.delete('carta-menu-v1'));
+    visto = colgarLaPrimera(enDosMitades(1_000, 13_000, 'sin-copia'));
+    await p.reload({ waitUntil: 'load' });
+    const seVe = await menuDeLaCeiba(p).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+    const vistoEn = segundos(visto, Date.now());
+    // @ac AC-42.1
+    comprobar('sin copia, un menú con cabeceras a 1 s que acaba a los 13 se ve, con esa sola petición', seVe && vistoEn <= 16 && visto.llegadas.length === 1, `visto ${seVe} a los ${vistoEn} s con ${visto.llegadas.length} petición(es)`);
+
+  } finally {
+    proxy.estado.delMenu = null;
+    retenidas.forEach((res) => res.destroy());
+    await contexto.close();
+  }
+
+  await medirLaSenal(navegador, proxy);
+
+  // El aviso antes que el fallo, con la red de verdad del navegador y sin worker de por medio.
+  const sinWorker = await contextoNuevo(navegador, 'block');
+  try {
+    const q = await sinWorker.newPage();
+    const llegadas = [];
+    let retenida = null;
+    await q.route('**/api/v1/p/menu/**', (ruta) => {
+      llegadas.push(Date.now());
+      if (llegadas.length === 1) retenida = ruta;
+      else void ruta.continue();
+    });
+    await q.goto(`${ORIGEN}/m/${codigo}/menu`, { waitUntil: 'load' });
+    await esperarA(() => retenida !== null);
+    await q.evaluate(() => void window.dispatchEvent(new Event('online')));
+    await espera(100);
+    const fallo = Date.now();
+    await retenida.abort('failed');
+    await esperarA(() => llegadas.length > 1, { plazo: 12_000 });
+    const tardo = llegadas.length > 1 ? llegadas[1] - fallo : null;
+    // @ac AC-42.1
+    comprobar('con `online` antes del fallo, el menú se vuelve a pedir ya (antes de 2 s)', tardo !== null && tardo <= 2000, `${tardo} ms`);
+    comprobar('y aparece', await menuDeLaCeiba(q).waitFor({ timeout: 10_000 }).then(() => true, () => false));
+  } finally {
+    await sinWorker.close();
+  }
+}
 
 /** g. Lo que Chromium dice que impide instalar la app (CDP, con un perfil de verdad). */
 async function instalabilidad() {
@@ -251,6 +585,171 @@ async function main() {
 
   try {
   const pasoF = async () => {
+    // ── u. detrás de una hoja el menú no se mueve (T-4.107) ──────────────────
+    decir('u. con una hoja abierta, un dedo en cualquier parte de ella no mueve el menú de atrás');
+    {
+      // Dos teléfonos: uno donde la hoja de filtros se desplaza y otro donde cabe entera (ahí nada más detiene el dedo).
+      const tamanos = [
+        { nombre: '375×548', viewport: { width: 375, height: 548 } },
+        { nombre: '412×915', viewport: { width: 412, height: 915 } },
+      ];
+      const sitios = ['el fondo oscuro', 'el asa', 'el encabezado', 'la lista', 'un botón', 'el espacio de abajo'];
+      const nombres = (t) => [
+        `${t.nombre}: sin hoja el dedo mueve el menú`,
+        ...sitios.map((sitio) => `${t.nombre}: desde ${sitio} el menú no se mueve`),
+        `${t.nombre}: al cerrar, el menú está donde estaba`,
+        `${t.nombre}: y vuelve a moverse con el dedo`,
+      ];
+      for (const t of tamanos) {
+        if (WEBKIT) {
+          for (const paso of nombres(t)) saltar(`u. ${paso}`, 'arrastrar con el dedo sólo se puede por el protocolo de depuración de Chromium (CDP); en Safari lo mide T-4.100 en un iPhone simulado');
+          continue;
+        }
+        const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: t.viewport, isMobile: true, hasTouch: true, locale: 'es-MX', serviceWorkers: 'block' });
+        try {
+          const p = await contexto.newPage();
+          await p.goto(`${ORIGEN}/m/${codigo}`, { waitUntil: 'load' });
+          await p.getByRole('button', { name: 'Filtros', exact: true }).waitFor({ timeout: 20_000 });
+          const cdp = await contexto.newCDPSession(p);
+          const arriba = () => p.evaluate(() => Math.round(window.scrollY));
+          const arrastrar = async (x, y, cuanto) => {
+            const dedo = (type, hasta) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: hasta === null ? [] : [{ x, y: hasta }] });
+            await dedo('touchStart', y);
+            for (let i = 1; i <= 8; i++) {
+              await dedo('touchMove', y + (cuanto * i) / 8);
+              await espera(16);
+            }
+            // Quieto antes de levantarse: sin inercia, lo que mida el siguiente gesto es sólo suyo.
+            await espera(100);
+            await dedo('touchMove', y + cuanto);
+            await dedo('touchEnd', null);
+            await espera(400);
+          };
+          const si = nombres(t);
+          await p.evaluate(() => window.scrollTo({ top: 400, behavior: 'instant' }));
+          await arrastrar(t.viewport.width / 2, t.viewport.height - 100, -150);
+          comprobar(si[0], (await arriba()) > 450, `scrollY ${await arriba()}`);
+          // Bajada, pero con «Filtros» a la vista: si el clic tuviera que desplazar la página, no se sabría dónde estaba.
+          const filtros = p.getByRole('button', { name: 'Filtros', exact: true });
+          await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+          const alto = (await filtros.boundingBox()).y;
+          await p.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), Math.max(0, Math.round(alto - 40)));
+          await filtros.click();
+          const hoja = p.getByRole('dialog');
+          await hojaQuieta(p);
+          const puesto = await arriba();
+          const caja = await hoja.boundingBox();
+          const lista = await hoja.evaluate((e) => e.lastElementChild.getBoundingClientRect().toJSON());
+          const boton = await hoja.getByRole('button', { name: /^Ver \d+ platillos?$/ }).boundingBox();
+          const medio = caja.x + caja.width / 2;
+          const puntos = [
+            [medio, caja.y / 2],
+            [medio, caja.y + 10],
+            [caja.x + 60, caja.y + 40],
+            [medio, lista.top + lista.height / 2],
+            [medio, boton.y + boton.height / 2],
+            [medio, caja.y + caja.height - 10],
+          ];
+          for (const [i, [x, y]] of puntos.entries()) {
+            const movido = [];
+            for (const cuanto of [-150, 150]) {
+              const antes = await arriba();
+              await arrastrar(x, y, cuanto);
+              movido.push((await arriba()) - antes);
+              await p.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), puesto);
+            }
+            comprobar(si[1 + i], movido.every((n) => n === 0), `el menú se movió ${movido.join(' y ')}`);
+          }
+          let n = 1 + sitios.length;
+          await p.keyboard.press('Escape');
+          await hoja.waitFor({ state: 'hidden' });
+          comprobar(si[n++], (await arriba()) === puesto, `scrollY ${await arriba()}, era ${puesto}`);
+          await arrastrar(t.viewport.width / 2, t.viewport.height - 100, -150);
+          comprobar(si[n], (await arriba()) > puesto + 50, `scrollY ${await arriba()}, era ${puesto}`);
+        } finally {
+          await contexto.close();
+        }
+      }
+    }
+
+    // iOS desplaza la ventana para enseñar el campo que se enfoca, aunque la página esté detenida, y no la regresa. Aquí no
+    // hay quien lo haga solo: se mueve por programa, que es lo mismo que le llega a la hoja.
+    {
+      const nombre = 'si la ventana se mueve mientras se escribe en una hoja (como en iOS), al cerrarla el menú vuelve a donde estaba';
+      const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 375, height: 548 }, hasTouch: true, locale: 'es-MX', serviceWorkers: 'block' });
+      try {
+        const p = await contexto.newPage();
+        await p.goto(`${ORIGEN}/m/${codigo}`, { waitUntil: 'load' });
+        const unirme = p.getByRole('button', { name: /^Unirme a la mesa \d+$/ });
+        // «Unirme» ya se ve con el esqueleto: sin esperar al menú, la página se baja antes de que exista y al llegar se mueve sola.
+        await p.getByRole('button', { name: 'Filtros', exact: true }).waitFor({ timeout: 20_000 });
+        await unirme.waitFor({ timeout: 20_000 });
+        await p.evaluate(() => window.scrollTo({ top: 300, behavior: 'instant' }));
+        await unirme.click();
+        const hoja = p.getByRole('dialog');
+        await hojaQuieta(p);
+        const arriba = () => p.evaluate(() => Math.round(window.scrollY));
+        const puesto = await arriba();
+        await hoja.getByLabel('Las seis cifras de la entrada').focus();
+        await p.evaluate(() => window.scrollBy({ top: 200, behavior: 'instant' }));
+        const movido = await arriba();
+        await p.keyboard.press('Escape');
+        await hoja.waitFor({ state: 'hidden' });
+        const alCerrar = await arriba();
+        comprobar(`u. ${nombre}`, puesto > 0 && movido > puesto && alCerrar === puesto, `estaba en ${puesto}, se movió a ${movido}, quedó en ${alCerrar}`);
+      } finally {
+        await contexto.close();
+      }
+    }
+
+    // La barra de una computadora (Windows) ocupa sitio: esconderla al abrir una hoja no puede mover la página.
+    {
+      const nombre = '1280 px con la barra a la vista: abrir y cerrar una hoja no mueve la página ni un instante, el fondo la cubre entera y el foco vuelve';
+      if (WEBKIT) saltar(`u. ${nombre}`, 'el Chromium de estos guiones es el único que se puede arrancar con las barras a la vista (`--hide-scrollbars`)');
+      else {
+        const conBarra = await abrirNavegador({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+        try {
+          const contexto = await conBarra.newContext({ reducedMotion: 'reduce', viewport: { width: 1280, height: 720 }, locale: 'es-MX', serviceWorkers: 'block' });
+          const p = await contexto.newPage();
+          await p.goto(`${ORIGEN}/m/${codigo}`, { waitUntil: 'load' });
+          const filtros = p.getByRole('button', { name: 'Filtros', exact: true });
+          await filtros.waitFor({ timeout: 20_000 });
+          const barra = await p.evaluate(() => window.innerWidth - document.documentElement.clientWidth);
+          // Dónde está «Filtros» desde el toque, sin saltarse un instante: con movimiento reducido el hueco de la barra
+          // tardaba 1 ms en salir y se pintaba un cuadro corrido de lado. Mirar sólo al final lo veía una vez de cada varias.
+          const recorrido = (que) =>
+            filtros.evaluate(async (boton, que) => {
+              const sitios = [boton.getBoundingClientRect().x];
+              const anotar = () => {
+                const { x } = boton.getBoundingClientRect();
+                if (x !== sitios.at(-1)) sitios.push(x);
+              };
+              if (que === 'abrir') {
+                boton.focus(); // un `click()` no enfoca, y la hoja devuelve el foco a lo que lo tenía
+                boton.click();
+              } else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+              for (let i = 0; i < 40; i++) {
+                await new Promise((sigue) => setTimeout(sigue, 0));
+                anotar();
+              }
+              await new Promise((sigue) => requestAnimationFrame(() => requestAnimationFrame(sigue)));
+              anotar();
+              return sitios;
+            }, que);
+          const alAbrir = await recorrido('abrir');
+          await p.getByRole('dialog').waitFor();
+          const fondo = (await p.getByTestId('fondo-hoja').boundingBox()).width;
+          const alCerrar = await recorrido('cerrar');
+          const cerro = (await p.getByRole('dialog').count()) === 0;
+          // La página se suelta antes de devolver el foco: a algo `inert` no se le puede dar y caería en `body`.
+          const conFoco = await filtros.evaluate((boton) => document.activeElement === boton);
+          comprobar(nombre, barra > 0 && alAbrir.length === 1 && alCerrar.length === 1 && cerro && conFoco && fondo === 1280, `barra ${barra}, x al abrir ${alAbrir.join(' → ')}, al cerrar ${alCerrar.join(' → ')}, cerró ${cerro}, el foco volvió ${conFoco}, fondo ${fondo}`);
+        } finally {
+          await conBarra.close();
+        }
+      }
+    }
+
     // ── f. un platillo agotado se ve en ≤ 60 s ──────────────────────────────
     decir('f. un platillo agotado se ve en ≤ 60 s, sin recargar');
     // Se elige un platillo disponible y se busca por su nombre completo: ningún otro platillo (agotado o no) casa con esa búsqueda.
@@ -703,7 +1202,7 @@ async function main() {
           const seVe = async (cuando) => {
             await esperarA(async () => (await medirUnirme(p)).abierto);
             // La hoja entra con un resorte que la mueve hacia arriba: sin movimiento reducido se mide cuando terminó.
-            await esperarA(() => p.evaluate(() => !document.getAnimations().some((a) => a.playState !== 'finished' && a.effect.getComputedTiming().iterations !== Infinity)));
+            await hojaQuieta(p);
             await espera(100);
             const m = await medirUnirme(p);
             comprobar(`${t.nombre} ${cuando}: seis casillas y «Entrar a la mesa» enteros sobre el teclado`, m.abierto && m.sobreElTeclado && m.casillas === 6 && m.fuera === 0, m.detalle);
@@ -731,6 +1230,54 @@ async function main() {
         }
       }
     }
+
+    // ── m. el menú no salta si alguien desliza mientras carga (T-4.121) ───────
+    decir('m. deslizar sobre el esqueleto del menú no salta al llegar el menú');
+    {
+      const nuevo = (movimiento) =>
+        navegador.newContext({ reducedMotion: movimiento, viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true, locale: 'es-MX', serviceWorkers: 'block' });
+      for (const movimiento of ['reduce', 'no-preference']) {
+        for (const dedo of [60, 150, 250]) {
+          const contexto = await nuevo(movimiento);
+          try {
+            const r = await deslizarSobreElEsqueleto(contexto, { ruta: `/m/${codigo}/menu`, barra: /^Unirme a la mesa \d+$/, dedo });
+            // @ac AC-04.3
+            comprobar(`mirando, ${dedo} px, movimiento ${movimiento}: la página sigue a la misma altura`, r.quieta, r.detalle);
+            if (movimiento === 'reduce' && dedo === 150) {
+              const anclado = 'con el menú puesto, algo que crece arriba no mueve lo que se ve';
+              if (!(await r.pagina.evaluate(() => CSS.supports('overflow-anchor', 'auto')))) saltar(`m. ${anclado}`, 'este motor no tiene `overflow-anchor`: no ancla la página');
+              else {
+                const c = await crecerArriba(r.pagina);
+                // @ac AC-04.3
+                comprobar(
+                  anclado,
+                  c.enVista && c.despues.alto - c.antes.alto >= 200 && Math.abs(c.despues.top - c.antes.top) <= 1 && c.despues.y - c.antes.y >= 199,
+                  JSON.stringify(c),
+                );
+              }
+            }
+          } finally {
+            await contexto.close();
+          }
+        }
+      }
+      // Ya en la mesa, lo que hay bajo el esqueleto es la barra «Mi orden».
+      const mesa = servidor.mesas()[3];
+      const contexto = await nuevo('reduce');
+      try {
+        const p = await contexto.newPage();
+        await p.goto(`${ORIGEN}/m/${mesa.codigo}`, { waitUntil: 'load' });
+        await unirseEnPantalla(p, (await personal.darEntrada(mesa.numero)).cifras);
+        await p.close();
+        const r = await deslizarSobreElEsqueleto(contexto, { ruta: `/m/${mesa.codigo}/menu`, barra: /^Mi orden/, dedo: 150 });
+        // @ac AC-04.3
+        comprobar('en la mesa, 150 px: la página sigue a la misma altura', r.quieta, r.detalle);
+      } finally {
+        await contexto.close();
+      }
+    }
+
+    await menuConMalaRed(navegador, proxy, codigo);
 
     await pasoF();
   } finally {

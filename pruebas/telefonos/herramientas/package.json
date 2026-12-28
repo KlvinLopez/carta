@@ -1,0 +1,10 @@
+{
+  "name": "carta-telefonos-simulados",
+  "private": true,
+  "description": "Appium y su controlador del iPhone, con versión y suma fijas (T-4.100). Lo instalan las dos máquinas de GitHub con npm ci; Appium sólo se usa en la de macOS.",
+  "dependencies": {
+    "appium": "4.1.0",
+    "appium-xcuitest-driver": "13.11.1",
+    "playwright": "1.63.0"
+  }
+}

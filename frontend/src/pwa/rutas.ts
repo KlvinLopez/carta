@@ -25,6 +25,15 @@ export const MENU_MAX_EDAD_S = 12 * 60 * 60;
 export const MENU_MAX_ENTRADAS = 20;
 /** Si la red no responde en este plazo se sirve la copia (mientras, la petición sigue y la actualiza). */
 export const MENU_PLAZO_RED_S = 4;
+/**
+ * Lo que la petición del menú que hace el worker espera **las cabeceras** (T-4.123). Sin plazo, la que la página ya había
+ * soltado seguía viva aquí, y mientras tanto Chromium retiene la siguiente a la misma dirección (20 s). Menor que el de
+ * la página, para que el intento siguiente la encuentre libre, y mayor que `MENU_PLAZO_RED_S`, para que una respuesta que
+ * llega tarde siga actualizando la copia. Supuesto: 12 s. Con cabeceras el plazo es `PLAZO_PAGINA_MS`.
+ */
+export const MENU_CORTE_RED_MS = 12_000;
+/** El plazo de la página (`PLAZO_MS` de `comensal/entrada/servicio.ts`, que aquí no se puede importar: una prueba los ata). */
+export const PLAZO_PAGINA_MS = 15_000;
 export const ESTATICOS_MAX_ENTRADAS = 80;
 
 /** ¿Es una petición que el worker puede responder desde la copia del menú? */

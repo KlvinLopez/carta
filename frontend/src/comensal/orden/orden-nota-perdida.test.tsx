@@ -229,6 +229,27 @@ describe('confirmar guarda antes la nota que está escrita (AC-10.6)', () => {
 
 describe('una nota que no cabe no se corta ni se manda (AC-10.1)', () => {
   // @ac AC-10.1
+  it('mientras se escribe de más, el aviso de ese campo se pone a la vista; el de otro, no', async () => {
+    const aLaVista: Element[] = [];
+    const previo = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      aLaVista.push(this);
+    };
+    try {
+      const m = await conPlatillos([PLATILLO_A, PLATILLO_B]);
+      const avisos = () => aLaVista.filter((el) => /letras: sobra/.test(el.textContent ?? ''));
+      escribir(campos(m.hoja)[1]!, 'y'.repeat(150));
+      expect(avisos()).toHaveLength(0);
+      campo(m.hoja).focus();
+      escribir(campo(m.hoja), 'x'.repeat(141));
+      expect(avisos()).toHaveLength(1);
+      expect(avisos()[0]).toHaveTextContent('sobra 1.');
+    } finally {
+      Element.prototype.scrollIntoView = previo;
+    }
+  });
+
+  // @ac AC-10.1
   it('el texto pegado entra entero y abajo dice cuántas sobran, ligado al campo', async () => {
     const m = await conPlatillos();
     const texto = 'x'.repeat(152);

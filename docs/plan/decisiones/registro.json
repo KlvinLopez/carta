@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-26",
-  "actualizado_texto": "26 de diciembre de 2026: no te queda ninguna pregunta por contestar. Los textos legales se quedan como están (B47) y ya se construye lo que les falta a Carta para cumplirlos (B48). La nota para la cocina ya está arreglada en staging (B45 y B46). La v0.3.0 espera dos arreglos que se vieron en un iPhone simulado: el teclado que tapaba las seis cifras y el menú que se mueve detrás de una hoja abierta. De tu lado, ya puedes mandar el Word a legal (P7), dar de baja un restaurante (P15) y probar los avisos (P18). Las pruebas con teléfono (P11, P1, P22 y P10) van a salir más cortas: espera a que te avise",
+  "actualizado_texto": "27 de diciembre de 2026: hay siete preguntas. De los teléfonos: si para la v0.3.0 bastan los simulados y 20 minutos con tu iPhone (B49), y si Carta pide el ajuste que hace sonar a tiempo a un Android dormido (B50). De los textos legales en sus pantallas: dónde va el aviso al unirse (B51), cómo se avisa un cambio (B52), si un interruptor apaga los dos conteos (B53) y si lo construyo ya, apagado (B54). Y una de quien pide que quites sus datos con su platillo en la cocina (B55). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Las dos primeras son lo que le falta a la v0.3.0",
   "edicion": "2026-12-25-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -23,11 +23,12 @@
     "detalles": "Detalles"
   },
   "tandas": {
-    "navegador": "Primero: cortos y sólo con el navegador",
+    "telefono": "Primero: con tu iPhone en la mano, unos 45 minutos",
+    "navegador": "Cortos y sólo con el navegador",
     "cuentas": "Después: tres cuentas gratis y su prueba",
     "legal": "Empiézalo pronto: tarda por otra persona, no por ti",
     "laptop": "Cuando tengas la laptop y un rato",
-    "final": "Al final: la prueba con teléfonos y publicar"
+    "final": "Al final: publicar"
   },
   "secciones": [
     {
@@ -402,6 +403,497 @@
       "decision": "Se construyen mientras legal revisa: quitar los datos de una persona, vaciar solas las notas a los 30 días, poder decir que no al conteo de uso, y el domicilio y el teléfono del restaurante al pie del menú. Entran después de la v0.3.0 y antes del primer restaurante real.",
       "quien": "La maestra, con tres tareas en paralelo: T-4.108 (quitar datos y vaciar notas), T-4.109 (decir que no al conteo) y T-4.110 (domicilio y teléfono).",
       "tu_parte": "Nada por ahora. Cuando estén, te digo cómo se corre el comando si alguien te escribe."
+    },
+    {
+      "id": "B49", "seccion": "decidir", "grupo": "mesa",
+      "corto": "Los teléfonos simulados y 20 minutos tuyos",
+      "titulo": "Para la v0.3.0, ¿bastan los teléfonos simulados y 20 minutos con tu iPhone?",
+      "cuando": "Decide cuándo sale la v0.3.0",
+      "escena": {
+        "titulo": "La prueba de una mesa completa, antes de publicar",
+        "pasos": [
+          {
+            "a": "carta",
+            "como": "Dos Android y un iPhone simulados",
+            "t": "Escanean, entran con la llave, piden, mandan otra ronda, pagan y se van. Tocan la pantalla como una persona, y al final se revisa que las cuentas estén pagadas y la mesa, libre."
+          },
+          {
+            "a": "calvin",
+            "como": "Tú, con tu iPhone",
+            "t": "Miras lo que una máquina no puede: entrar con tu cuenta de Google, la cámara, si suena y si se oiría en un restaurante lleno."
+          },
+          {
+            "a": "comensal",
+            "como": "El primer restaurante",
+            "t": "Ahí se ve por primera vez a varias personas de verdad usándola a la vez. Eso es lo que esta prueba no enseña.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Las dos maneras",
+          "columnas": ["Como estaba", "Con los simulados"],
+          "filas": [
+            ["Tu tiempo para la v0.3.0", "2 horas y 35 minutos (P11 y P1)", "20 minutos (P11 y P1) [estimación]"],
+            ["Qué juntas", "Cuatro aparatos y dos personas", "Tu iPhone y tu computadora"],
+            [
+              "Quién revisa la mesa completa",
+              "Ustedes tres, una vez",
+              "Las máquinas de GitHub, antes de cada versión. La vuelta de la v0.3.0 tardó 55 minutos y nadie la miró"
+            ],
+            [
+              "El complemento que mandaste (D14)",
+              "45 minutos tuyos (P10)",
+              "Ya no hace falta: no toca un Safari de verdad, y los simulados sí"
+            ],
+            [
+              "Cuánto cuesta",
+              "Nada",
+              "Nada mientras el repositorio sea público. En privado (B12), 19.01 dólares la vuelta completa y 5.06 una corta"
+            ]
+          ]
+        }
+      ],
+      "problema": [
+        "Ya sirvieron. Encontraron cuatro fallas que ninguna otra prueba veía: el teclado que tapaba las seis cifras, el menú que se movía detrás de una hoja, la carta que no se volvía a pedir, y el menú que queda más abajo después de escribir una nota. Las cuatro ya están arregladas.",
+        "Un simulador no es un teléfono: no saca sonido en iPhone, no recibe avisos en iPhone y no conoce los cambios de Samsung ni de Xiaomi.",
+        "El complemento de D14 salió el 9 de diciembre, pide permiso para correr órdenes en tu computadora y su autor dice que no sustituye a un iPhone. Elegiste usarlo: por eso te pregunto antes de quitarlo."
+      ],
+      "opciones": [
+        {
+          "t": "Sí, así, y sin el complemento",
+          "rec": true,
+          "efectos": [
+            "Para la v0.3.0 te quedan P11 y P1, en la versión corta que ya está en tus pasos.",
+            "Quito P10. Los simulados corren solos antes de cada versión."
+          ]
+        },
+        {
+          "t": "Sí, pero también quiero correr el complemento",
+          "efectos": ["Igual que la primera, y P10 se queda: 45 minutos tuyos."]
+        },
+        {
+          "t": "No: junto los cuatro aparatos",
+          "efectos": [
+            "Regresa la prueba larga, de 2 horas y cuarto, con dos personas que te ayuden.",
+            "La v0.3.0 espera a ese día."
+          ]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "docs/research/2026-12-26-pruebas-sin-telefono.md, §1 a §7 y §9, 26 de diciembre de 2026; .github/workflows/telefonos.yml; docs/plan/04_Fases_y_Tareas.md §8 (T-4.100)"
+    },
+    {
+      "id": "B50", "seccion": "decidir", "grupo": "mesa",
+      "corto": "Un Android dormido tarda en sonar",
+      "titulo": "Un aviso a un Android en la bolsa puede tardar un cuarto de hora: ¿Carta pide el ajuste que lo mejora?",
+      "cuando": "Antes de encender los avisos al personal",
+      "escena": {
+        "titulo": "Sábado a las 9 de la noche, una comanda olvidada",
+        "pasos": [
+          {"a": "comensal", "como": "La mesa 4", "t": "Mandó su comanda hace 10 minutos y nadie la ha atendido."},
+          {"a": "carta", "como": "Carta", "t": "Le manda el aviso al teléfono de Luis."},
+          {
+            "a": "mesero",
+            "como": "Luis, mesero",
+            "t": "Trae su Android en la bolsa, con la pantalla apagada desde hace rato y sin cargador. El teléfono está dormido y se guarda el aviso.",
+            "tipo": "alerta"
+          },
+          {
+            "a": "mesero",
+            "como": "Luis, mesero",
+            "t": "Le suena cuando el teléfono despierta. En el peor caso medido, 17 minutos después: la mesa lleva 27 esperando.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Lo medido en un Android simulado",
+          "columnas": ["Como viene de fábrica", "Con Chrome en «Sin restricciones» de batería"],
+          "filas": [
+            ["En uso, recién bloqueado o con Chrome cerrado", "Llega en 1 segundo", "No se midió aparte"],
+            [
+              "Dormido",
+              "7 de 19 llegaron en menos de 4 minutos; el que más esperó, 17.3 minutos",
+              "Llegaron los 10: 5 en menos de 1 segundo y 5 entre 39 segundos y 3 minutos"
+            ],
+            [
+              "Cómo se midió",
+              "42 minutos sin tocarlo, sin forzar nada",
+              "Obligándolo a dormir, en dos corridas de 5 avisos. Sin el ajuste, dormido así, no salió ninguno hasta despertarlo. La prueba de 42 minutos falta"
+            ],
+            ["La batería", "Igual", "Gasta algo más"],
+            ["Quién lo pone", "—", "Cada quien, una vez, en su teléfono. Carta no puede cambiarlo"]
+          ]
+        }
+      ],
+      "problema": [
+        "El ajuste no lo hace inmediato siempre: en una corrida los avisos llegaron al instante, y en la otra el teléfono sólo recibía de Google cada 3 minutos. No sabemos por qué unas veces sí y otras no.",
+        "Es una regla de Android, no de Carta: con la pantalla apagada y sin cargador, a los pocos minutos sólo deja salir avisos de rato en rato. Conectado al cargador no se duerme.",
+        "En Samsung y en Xiaomi no está probado, y aprietan más la batería.",
+        "En un iPhone no se pudo medir: eso lo dice tu prueba (P22)."
+      ],
+      "opciones": [
+        {
+          "t": "Que Carta lo pida al activar los avisos",
+          "rec": true,
+          "efectos": [
+            "Sólo en Android: dos renglones con el camino del ajuste, y qué pasa si no se hace. También dice que enchufado no se duerme.",
+            "Es una tarea chica y entra antes de encender los avisos."
+          ]
+        },
+        {
+          "t": "Dejarlo así",
+          "efectos": [
+            "Nadie toca sus ajustes.",
+            "A un mesero con el teléfono en la bolsa el aviso le puede llegar tarde. La comanda sigue en la pantalla de los demás, y a los 25 minutos se le avisa al dueño."
+          ]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "docs/research/2026-12-26-pruebas-sin-telefono.md, §2 («Un aviso al Android dormido espera») y §9, medido hasta el 27 de diciembre de 2026; docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §10; docs/plan/04_Fases_y_Tareas.md §8 (T-4.61 y T-4.100)"
+    },
+    {
+      "id": "B51", "seccion": "decidir", "grupo": "datos",
+      "corto": "Dónde va el aviso al unirse a la mesa",
+      "titulo": "Cuando alguien se une a la mesa, ¿el aviso de privacidad va junto al botón o antes de las cifras?",
+      "cuando": "Antes de construir los textos en sus pantallas",
+      "escena": {
+        "titulo": "Viernes, 21:00: Ana escanea la mesa 7",
+        "pasos": [
+          {
+            "a": "mesero",
+            "como": "Marisol, mesera",
+            "t": "De pie junto a la mesa, le enseña a Ana las seis cifras en su teléfono."
+          },
+          {
+            "a": "comensal",
+            "como": "Ana",
+            "t": "Las escribe con el teclado abierto, que tapa la mitad de abajo de la pantalla."
+          },
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "Tiene que decirle, antes de que se una, quién guarda su apodo y para qué. La ley lo pide en ese momento.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Lo que vería Ana",
+          "columnas": ["Junto al botón", "Antes de las cifras"],
+          "filas": [
+            ["Toques de más", "Ninguno", "Uno, para cada persona y cada vez"],
+            [
+              "Qué lee mientras escribe",
+              "Unos renglones arriba del botón: qué acepta y quién ve lo suyo",
+              "Nada: ya pasó el aviso"
+            ],
+            [
+              "Dónde está el aviso entero",
+              "Debajo del botón, en la misma hoja. El teclado lo tapa hasta que lo guarda",
+              "En una pantalla propia, con «Seguir»"
+            ],
+            ["Con 40 mesas entrando a la vez", "Igual que hoy", "Marisol espera un toque más en cada teléfono"]
+          ]
+        }
+      ],
+      "problema": [
+        "En los dos casos el menú se ve sin ningún aviso delante: sólo aparece al unirse.",
+        "Si el aviso no llegó por mala señal, la persona entra igual, lo ve en la mesa y mientras tanto no se cuenta su uso.",
+        "La pregunta también va para quien revise lo legal. Si pide el otro, cambia sólo esa hoja."
+      ],
+      "opciones": [
+        {
+          "t": "Junto al botón",
+          "rec": true,
+          "efectos": [
+            "Unos renglones entre las cifras y el botón, y el aviso corto entero debajo.",
+            "Entrar a la mesa cuesta lo mismo que hoy."
+          ]
+        },
+        {
+          "t": "Antes de las cifras",
+          "efectos": ["Nadie puede decir que no lo vio.", "Un toque más para cada persona, con el mesero esperando."]
+        },
+        {
+          "t": "Antes la primera vez, junto al botón después",
+          "efectos": ["Un toque más sólo la primera vez en cada teléfono.", "En modo privado se olvida y vuelve a salir."]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "propuesta de la Spec 011, 26 de diciembre de 2026; docs/research/2026-12-26-marco-legal-de-carta.md, §2 (Ley de datos, arts. 16 y 58); prototipo/js/ (ninguna pantalla del comensal tiene aviso)"
+    },
+    {
+      "id": "B52", "seccion": "decidir", "grupo": "datos",
+      "corto": "Cómo se avisa un cambio de los términos",
+      "titulo": "Si cambias los términos, ¿cómo se entera cada restaurante?",
+      "cuando": "Antes de publicar los textos",
+      "escena": {
+        "titulo": "El 19 de febrero decides cambiar los términos",
+        "pasos": [
+          {"a": "calvin", "como": "Tú", "t": "Quieres que valgan desde el 22 de marzo."},
+          {"a": "carta", "como": "Los términos, sección 14", "t": "Le prometen a Doña Lupe un correo 30 días antes."},
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "No manda correos: los dejaste apagados cuando quitaste Resend.",
+            "tipo": "alerta"
+          },
+          {"a": "dueno", "como": "Doña Lupe", "t": "Si no abre su panel en un mes, no se entera."}
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Las tres maneras",
+          "columnas": ["Qué haces tú", "Se cumple lo que prometen los términos"],
+          "filas": [
+            ["Panel y un correo tuyo", "Un correo por restaurante. La lista te la da un comando", "Sí"],
+            [
+              "Correos automáticos",
+              "Abrir la cuenta que dejaste fuera",
+              "Sí, y ese servicio entra al aviso de privacidad"
+            ],
+            ["Sólo el panel", "Nada", "No: hay que cambiar la sección 14"]
+          ]
+        }
+      ],
+      "problema": [
+        "Los términos también dicen que nada cambia antes de 30 días. Carta no dejaría publicar un cambio con menos.",
+        "Con uno a tres restaurantes son uno a tres correos cada vez que cambien los términos."
+      ],
+      "opciones": [
+        {
+          "t": "En su panel, y además les escribo yo",
+          "rec": true,
+          "efectos": [
+            "Una franja en el panel con la fecha y qué cambia.",
+            "Tú escribes desde hola@carta.cooking con la lista que te da el comando."
+          ]
+        },
+        {
+          "t": "Encender los correos automáticos",
+          "efectos": [
+            "Abres la cuenta de Resend, y su nombre se suma a los proveedores del aviso.",
+            "Sirve cuando haya muchos restaurantes."
+          ]
+        },
+        {
+          "t": "Sólo en su panel",
+          "efectos": [
+            "Cambia la sección 14 de los términos, y quien revise lo legal tiene que verlo.",
+            "Quien no abra su panel no se entera."
+          ]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "propuesta de la Spec 011, 26 de diciembre de 2026; docs/legal/terminos.md, sección 14; docs/plan/decisiones/registro.json (B31)"
+    },
+    {
+      "id": "B53", "seccion": "decidir", "grupo": "datos",
+      "corto": "Un solo interruptor para decir que no",
+      "titulo": "Si alguien apaga «Contar cómo uso el menú», ¿tampoco se cuenta que entró desde el wifi del local?",
+      "cuando": "Antes de publicar los textos",
+      "escena": {
+        "titulo": "Ana dijo que no la cuenten",
+        "pasos": [
+          {"a": "comensal", "como": "Ana", "t": "Apagó «Contar cómo uso el menú» al pie del menú."},
+          {"a": "comensal", "como": "Ana", "t": "Se une a la mesa 7 con el wifi de La Ceiba."},
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "Le suma uno a «personas que entraron hoy desde la red del local». Es sólo un número, sin nada de Ana.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Los dos conteos",
+          "columnas": ["Qué cuenta", "Hoy se apaga"],
+          "filas": [
+            ["Uso del menú", "Qué platillos se abren y cuántas veces", "Con el interruptor"],
+            [
+              "Red del local",
+              "Cuántas personas entran desde el wifi del restaurante. Nos dice si esa red sirve para cuidar la entrada",
+              "Sólo escribiendo un correo"
+            ]
+          ]
+        }
+      ],
+      "problema": [
+        "En B48 dijiste que el conteo de la red se quita al cerrar el piloto. Al escribir los textos salió que la ley pide poder negarse antes y por el mismo medio, no por correo.",
+        "Quien lo apague deja de contar desde ese momento. No cambia quién puede entrar."
+      ],
+      "opciones": [
+        {
+          "t": "Sí, un interruptor para los dos",
+          "rec": true,
+          "efectos": [
+            "Es una tarea chica. Cambian el nombre del interruptor y dos textos.",
+            "El número del piloto sale un poco más bajo."
+          ]
+        },
+        {
+          "t": "No, se queda hasta cerrar el piloto",
+          "efectos": ["Es lo que decidiste en B48.", "Hay que corregir la hoja para legal, que propone lo contrario."]
+        },
+        {
+          "t": "Quitar ya el conteo de la red",
+          "efectos": [
+            "Nada que explicar en los textos.",
+            "Se pierde el dato para decidir si la red del local ayuda a cuidar la entrada (A1)."
+          ]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "propuesta de la Spec 011, 26 de diciembre de 2026; docs/legal/hoja-para-revisar.md, punto 4; docs/specs/010-los-datos-de-quien-come/spec.md (AC-48.8 y AC-48.9)"
+    },
+    {
+      "id": "B54", "seccion": "decidir", "grupo": "datos",
+      "corto": "Los textos legales en sus pantallas",
+      "titulo": "¿Construyo ya el sitio de los textos legales, apagado hasta que tú lo enciendas?",
+      "cuando": "Después de la v0.3.0, antes del primer restaurante real",
+      "escena": {
+        "titulo": "El día que legal te contesta",
+        "pasos": [
+          {"a": "calvin", "como": "Tú", "t": "Me pasas sus correcciones. Se cambian en un solo lugar."},
+          {
+            "a": "calvin",
+            "como": "Tú",
+            "t": "Escribes en Railway tu nombre, tu domicilio y tu ciudad, eliges la fecha y enciendes."
+          },
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "Ese día aparecen las páginas, los avisos y el botón «Acepto y sigo». Hasta entonces se ve como hoy."
+          },
+          {
+            "a": "dueno",
+            "como": "Doña Lupe",
+            "t": "Acepta los términos al crear su restaurante. Queda guardado 10 años."
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Lo que verá cada quien",
+          "columnas": ["Qué ve", "Qué le cuesta"],
+          "filas": [
+            [
+              "Quien come",
+              "Cuatro enlaces al pie del menú y el aviso al unirse",
+              "Nada. Donde el restaurante eligió entrar sin cifras, un toque más"
+            ],
+            ["Quien atiende", "El aviso de su restaurante en la pantalla del PIN", "Nada"],
+            [
+              "Quien tiene el restaurante",
+              "El aviso al entrar al panel y «Acepto y sigo» al crear su restaurante. Si ya lo tenía, una franja se lo pide",
+              "Un toque, y nunca le detiene el servicio"
+            ],
+            ["Cualquiera", "Las páginas de privacidad, términos, «Acerca de Carta» y reclamar una foto", "—"]
+          ]
+        }
+      ],
+      "problema": [
+        "Tu domicilio lo va a leer cada persona que se una a una mesa, no sólo quien abra la página: la ley lo pide también en el aviso corto. No tiene que ser tu casa; pregúntale a quien revise cuál otro vale.",
+        "Tu nombre, tu domicilio y tu ciudad los escribes sólo tú, en Railway. No pasan por el chat, ni por el repositorio, ni por ningún registro.",
+        "Es todo o nada: si falta un dato o una fecha no se publica ninguno, Carta sigue como hoy y te dice qué falta.",
+        "Todo cambio de los términos espera 30 días. Para que no se escape uno, el despliegue a producción lo revisa después de tu aprobación. Es un cambio en ese flujo y por eso te lo pido aquí.",
+        "La página para reclamar una foto conviene que esté el 2 de febrero de 2027. Si legal no ha contestado para entonces, no estará; sin restaurantes reales no hay fotos de nadie más [supuesto, va como pregunta para legal]."
+      ],
+      "opciones": [
+        {
+          "t": "Sí, constrúyelo así",
+          "rec": true,
+          "efectos": [
+            "Siete tareas después de la v0.3.0, y una más si en B53 dices que sí.",
+            "Te doy otro Word para legal, con las frases que piden las pantallas."
+          ]
+        },
+        {
+          "t": "Espera a que conteste legal",
+          "efectos": [
+            "No se construye nada hasta tener los textos corregidos.",
+            "El primer restaurante real espera las semanas de legal y después las tareas."
+          ]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "propuesta de la Spec 011, 26 de diciembre de 2026; docs/legal/LEEME.md, «Antes de publicar», filas 2, 3, 4, 6, 8 y 12; docs/legal/terminos.md, secciones 1 y 14; prototipo/js/login.jsx y admin-onboarding.jsx"
+    },
+    {
+      "id": "B55", "seccion": "decidir", "grupo": "datos",
+      "corto": "Quitar una nota que la cocina todavía necesita",
+      "titulo": "Alguien pide que quites sus datos y su platillo sigue en la cocina: ¿su nota se queda hasta que salga?",
+      "cuando": "Antes del primer restaurante real, sin prisa para la v0.3.0",
+      "escena": {
+        "titulo": "Viernes, 21:10: el mole de Ana está en la cocina",
+        "pasos": [
+          {"a": "comensal", "como": "Ana", "t": "Pidió mole con la nota «soy alérgica al cacahuate»."},
+          {"a": "comensal", "como": "Ana", "t": "Desde la mesa te escribe: «quiten todo lo mío, ahora»."},
+          {
+            "a": "calvin",
+            "como": "Tú",
+            "t": "Corres la orden que quita sus datos, e insistes porque la mesa sigue abierta."
+          },
+          {
+            "a": "carta",
+            "como": "Carta",
+            "t": "Si obedece, la nota desaparece de la pantalla del mesero antes de que salga el plato.",
+            "tipo": "alerta"
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Qué pasa si insistes",
+          "columnas": ["Se espera", "Se obedece"],
+          "filas": [
+            ["Mesa abierta o cuenta sin pagar", "Se puede insistir, como aprobaste", "Igual"],
+            [
+              "Nota de un platillo que no ha salido",
+              "No se quita, aunque insistas. Te dice qué falta",
+              "Se quita, y la cocina deja de verla"
+            ],
+            ["Hasta cuándo", "Hasta que el platillo se sirve, se cancela o se libera la mesa", "—"]
+          ]
+        }
+      ],
+      "problema": [
+        "Cuando aprobaste estas reglas (B48), podías insistir siempre. Al construirlo y revisarlo salió este caso, y cambia una frase de la regla. Por eso te lo enseño antes de que entre.",
+        "La ley da 20 días hábiles para contestar, así que esperar a que salga el plato cabe de sobra.",
+        "También se añadieron dos órdenes: una borra sólo el conteo de uso, que el aviso de privacidad de B47 ya ofrece, y otra corrige el apodo de quien lo pida después de irse."
+      ],
+      "opciones": [
+        {
+          "t": "Sí, se espera a que salga",
+          "rec": true,
+          "efectos": [
+            "Nadie pierde el aviso de una alergia por una solicitud.",
+            "Está construido así en su rama, en la última revisión. Entra después de la v0.3.0."
+          ]
+        },
+        {
+          "t": "Que se pueda insistir también ahí",
+          "efectos": [
+            "Se cumple al momento lo que pide la persona.",
+            "La cocina puede quedarse sin una alergia. Hay que quitar la regla y sus pruebas."
+          ]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "revisión de T-4.108, 26 de diciembre de 2026; docs/specs/010-los-datos-de-quien-come/spec.md (AC-48.3); docs/legal/como-contestar-una-solicitud.md (los plazos)"
     },
     {
       "id": "B37", "seccion": "por_hacer", "grupo": "mesa",
@@ -960,12 +1452,12 @@
       "tu_respuesta": "Quiero ambas opciones: primero validar con el plugin y luego yo revalido. Correr nuestras pasadas también con el motor de Safari, y probar web-agent-testers en mi laptop.",
       "decision": "Nuestras pasadas de navegador corren también en el motor de Safari, en cada cambio. Y antes de tu prueba con teléfonos, los agentes de web-agent-testers recorren staging desde tu laptop.",
       "quien": "Lo primero ya está hecho (T-4.51) y corre en cada cambio. Lo segundo lo corres tú.",
-      "tu_parte": "P10, antes de P1.",
+      "tu_parte": "Nada hasta que contestes B49. Si lo quitas, P10 se va de tus pasos.",
       "problema": [
         "Ninguna de las dos es un iPhone: el teclado, la cámara y los gestos sólo se ven en el tuyo.",
-        "El 26 de diciembre pediste que esto corra solo. Una sesión ya investiga y prueba el simulador de iPhone y el emulador de Android que presta GitHub. Con lo que salga te propongo cuánto queda de P1, P11, P22 y P10."
+        "El 26 de diciembre pediste que esto corra solo, y ya corre: Safari en un iPhone simulado y Chrome en un Android simulado, en las máquinas de GitHub. Con lo que salió te propongo quitar el complemento (B49)."
       ],
-      "cuando": "Antes de P1",
+      "cuando": "Lo decide B49",
       "fuente": "github.com/pierridotite/web-agent-testers (versión 0.2.0, 19 de diciembre de 2026); docs/plan/04_Fases_y_Tareas.md §8 (T-4.51)"
     },
     {
@@ -1500,11 +1992,11 @@
       "tu_respuesta": "El panel en su propio subdominio antes de v0.3.0. Sí a todo, con el nombre panel.carta.cooking; la app del personal se queda en carta.cooking por ahora; la revisión tras publicar la corre el despliegue; subir a Railway Pro sólo si Railway no me deja.",
       "decision": "El panel del dueño se muda a panel.carta.cooking, con las reglas de la Spec 005. Una falla en la página de los comensales ya no llega a la sesión del dueño. La app del personal no se mueve. Después de publicar, el despliegue comprueba solo las cabeceras de seguridad. Railway Pro (de 10 a 15 USD más al mes al principio) sólo si Hobby no admite la dirección nueva.",
       "quien": "La maestra, con cinco tareas: T-4.39 a T-4.43. Las tres primeras y la que comprueba las cabeceras tras cada despliegue (T-4.43) ya están en staging desde el 24 de diciembre. La última, que un texto nunca se convierta en código (T-4.42), está en staging desde el 25 de diciembre.",
-      "tu_parte": "P11: las seis pruebas en staging. La víspera de publicar v0.3.0, los mismos pasos en producción.",
+      "tu_parte": "P11: entrar a tu panel con tu cuenta, desde tu iPhone. La víspera de publicar v0.3.0, lo mismo en producción.",
       "cuando": "Antes de v0.3.0 (la retrasa)",
       "problema": [
         "v0.3.0 espera a esta mudanza (P5).",
-        "Falta probar Google con una cuenta real y Safari: van en tus pruebas de staging, al final de P11."
+        "Lo demás del panel ya lo comprobaron un iPhone y un Android simulados. Falta entrar con una cuenta de Google de verdad."
       ],
       "relacion": [],
       "fuente": "docs/specs/005-panel-en-su-subdominio/spec.md (aprobada el 23 de diciembre de 2026, §6 y §13); docs/mvp/adr/ADR-023-panel-en-su-subdominio.md; docs/plan/04_Fases_y_Tareas.md §8 (T-4.39 a T-4.43)",
@@ -2414,21 +2906,70 @@
   "pasos": [
     {
       "id": "P11",
-      "tanda": "navegador",
-      "corto": "seis pruebas del panel nuevo, en staging",
-      "titulo": "Seis pruebas del panel en su propia dirección, en staging",
-      "tiempo": "20 min",
-      "con": "Tu iPhone y tu computadora",
-      "por_que": "El panel ya vive en su dirección nueva en staging, y yo comprobé lo que se puede ver sin un teléfono. Faltan las seis cosas que sólo se ven con uno de verdad. Ningún restaurante lo nota.",
+      "tanda": "telefono",
+      "corto": "entrar a tu panel desde tu iPhone",
+      "titulo": "Entrar a tu panel desde tu iPhone, en staging",
+      "tiempo": "5 min",
+      "con": "Tu iPhone",
+      "por_que": "El panel ya vive en su dirección nueva en staging. Lo demás lo comprobó un iPhone simulado: que la dirección de antes te lleve, el enlace del personal, el código escrito a mano y que la comanda aparezca sola. Falta lo que ninguna máquina tiene: tu cuenta de Google. Ningún restaurante lo nota.",
       "sirve": "Va antes de {P1} y de {P5}.",
       "pasos": [
-        "Prueba 1. En el iPhone abre [staging.carta.cooking/admin](https://staging.carta.cooking/admin): debe llevarte a panel-staging.carta.cooking y decir que tu panel estrena dirección.",
-        "Prueba 2. Entra con Google. Si dice «The requested action is invalid», avísame y sigue con la 3. Sal, y entra otra vez con el enlace por correo.",
-        "Prueba 3. En **Ajustes**, copia el enlace «Entrada del personal»: debe empezar con staging.carta.cooking.",
-        "Prueba 4. Abre ese enlace en una ventana privada de la computadora: enseña un código y su QR. En el iPhone, dentro del panel → **Personal** → «Aparatos autorizados»: debe decirte que ese navegador no lee códigos con la cámara y dejarte escribirlo. Si tienes a la mano un Android, haz lo mismo ahí: ése sí debe leer el QR con la cámara.",
-        "Prueba 5. En la computadora deja abierto **Pedidos** en el panel. Con el iPhone escanea el QR de una mesa, dale entrada desde Pedidos, pide algo y confirma: la comanda debe aparecer sola.",
-        "Prueba 6. En el iPhone, lo de siempre: menú, orden y cuenta.",
-        "Escribe «6 de 6», o el número que falló y lo que viste. Si no tenías un Android: «6 de 6, falta la cámara»."
+        "En el iPhone abre [staging.carta.cooking/admin](https://staging.carta.cooking/admin). Debe llevarte a panel-staging.carta.cooking.",
+        "Entra con Google. Debes ver tu menú. Si dice «The requested action is invalid», apúntalo y sigue.",
+        "Ve a **Ajustes** y, hasta abajo, toca **Salir**. Entra otra vez, ahora con el enlace que llega a tu correo. Debes ver tu menú otra vez.",
+        "Escribe «panel listo». Si algo no salió: «panel falló», con cuál de los dos y qué decía la pantalla."
+      ]
+    },
+    {
+      "id": "P1",
+      "tanda": "telefono",
+      "antes": ["P11"],
+      "corto": "lo que sólo tu iPhone sabe",
+      "titulo": "Lo que sólo tu iPhone sabe, en staging",
+      "tiempo": "15 min",
+      "con": "Tu iPhone y tu computadora",
+      "por_que": "Unos teléfonos simulados ya se sentaron, pidieron, pagaron y liberaron la mesa. No tienen tu cámara, tu bocina ni tu bolsillo. Es la versión corta que te propongo en B49: si ahí prefieres juntar los cuatro aparatos, no hagas ésta y te pongo la larga.",
+      "sirve": "Va antes de {P5}.",
+      "pasos": [
+        "En la computadora abre [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) → **Mesas** → **Descargar QR (PDF)** y deja el PDF en pantalla. En otra pestaña del panel, abre **Pedidos**.",
+        "Con la cámara del iPhone lee el QR de la primera mesa. Debe abrirse el menú. En la computadora, en **Pedidos**, abre esa mesa y toca **Dar entrada**. En el iPhone toca **Unirme a la mesa** y escribe las seis cifras: debes verlas mientras las escribes, y quedar sentado.",
+        "Agrega un platillo y abre «Mi orden». Desliza hacia arriba con el pulgar en la orilla de abajo de la hoja: el menú de atrás no debe moverse. Escribe «sin cebolla» en «Nota para la cocina» y toca **Confirmar mi orden** sin cerrar el teclado. En **Pedidos** debe verse «sin cebolla». Cierra la hoja: el menú debe estar donde lo dejaste.",
+        "Ahora el iPhone va a ser el del mesero. Abre en él [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) → **Personal** → **Usar este teléfono** → **Sí, usarlo**. Debes ver la lista de nombres. Elige uno y escribe su PIN.",
+        "Con la lista de mesas a la vista, sube el volumen y toca una vez la palabra **Mesas**, arriba. No pasa nada que se vea: con ese toque Safari permite que la página suene.",
+        "En la computadora vas a hacer de cliente en otra mesa. **Mesas** → la última mesa → **Regenerar código**, y sale su dirección nueva. Usa la última porque su QR de antes deja de servir. Abre esa dirección en una ventana privada. En el iPhone abre esa mesa y toca **Dar entrada**; en la computadora toca **Unirme a la mesa** y escribe las seis cifras. Pide algo y confirma: el iPhone debe sonar. Apunta si lo oirías en un restaurante lleno.",
+        "Pon el interruptor de silencio, toca **Mesas** otra vez en el iPhone y pide otra cosa desde la computadora. Apunta si suena: no sé qué va a pasar, por eso la pregunta.",
+        "Bloquea el iPhone 5 minutos. Mientras, pide algo más desde la computadora. Desbloquéalo: en 3 segundos debe verse lo nuevo.",
+        "Escribe «iPhone listo», con cuál iPhone es, si suena, si se oiría con ruido y si suena en silencio. Si un toque no hizo nada y el segundo sí, dime en qué botón: el iPhone simulado lo hizo 2 veces de 50 en «Unirme a la mesa». Si algo no salió: «iPhone falló en el paso» y su número, con lo que viste."
+      ]
+    },
+    {
+      "id": "P22",
+      "tanda": "telefono",
+      "antes": ["P11"],
+      "corto": "los avisos en tu iPhone",
+      "titulo": "Que tu iPhone suene con la app cerrada, en staging",
+      "tiempo": "25 min",
+      "con": "Computadora con PowerShell y tu iPhone",
+      "por_que": "El servidor y las pantallas de los avisos ya están en staging, apagados. En Android ya se probó con los avisos de Google de verdad. Falta el iPhone: Apple sólo se los manda a uno real.",
+      "sirve": "Con esto enciendo lo que sigue: que una comanda olvidada le suene al personal y después al dueño.",
+      "pasos": [
+        {"parte": "A · La llave de los avisos (10 min)"},
+        {
+          "t": "Abre PowerShell (tecla Windows → escribe PowerShell → Enter) y pega esta línea. Sale una línea de 44 caracteres que termina en =. Ésa es la llave: cópiala entera, con el =, y guárdala en tu gestor de contraseñas como «Carta AVISOS_LLAVE staging». No me la mandes.",
+          "copia": "$b = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)"
+        },
+        {
+          "t": "[railway.com](https://railway.com) → **carta** → arriba, **staging** → **api** → **Variables** → **New Variable**. Con este nombre, pega la llave → **Add** → **⋮** → **Seal**. La franja de arriba debe hablar sólo de api. **Deploy**.",
+          "copia": "AVISOS_LLAVE"
+        },
+        "En **Deployments**, espera a que el de más arriba diga **Active**. Si sale en rojo, sigue corriendo lo de antes y lo más probable es que la llave quedara incompleta: **⋮** → **Edit**, pégala otra vez y **Deploy**. Si vuelve a salir en rojo, escríbeme «llave en rojo».",
+        {"parte": "B · El iPhone (15 min)"},
+        "Quita el modo silencio y «No molestar». En la computadora abre [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) → **Ajustes** → **Avisos** y toca **Conectar un iPhone**: sale un QR.",
+        "Léelo con la cámara del iPhone y ábrelo en Safari → **Compartir** → **Agregar a Inicio** → **Agregar**. Si ves **Abrir como app web**, déjalo encendido. Debe quedar el ícono «Carta Avisos».",
+        "Ábrelo desde el ícono → **Activar** → **Permitir**. Sale un código de 8: escríbelo en la computadora. En unos segundos le llega al iPhone una notificación con un número de 2 cifras: escríbelo también. La computadora debe decir «Activado».",
+        "Bloquea el iPhone. En la computadora toca **Mandar una de prueba**: debe sonar en menos de un minuto. Apunta si se lee con el teléfono bloqueado o sólo cuando reconoce tu cara.",
+        "Toca la notificación y ahí **Abrir mi panel**. Apunta si se abre ya con tu cuenta o te pide entrar.",
+        "Escribe «avisos del iPhone listos», con en cuántos segundos sonó, si se leía con el teléfono bloqueado y si al tocarla se abrió con tu cuenta o te pidió entrar. Si no llegó: «avisos del iPhone fallaron», con qué decía la pantalla de avisos."
       ]
     },
     {
@@ -2540,7 +3081,7 @@
       "titulo": "Que alguien de legal revise el aviso de privacidad y los términos",
       "tiempo": "15 min tuyos; quien revise, semanas",
       "con": "Navegador y teléfono",
-      "por_que": "Los textos ya están completos, con sus fundamentos: a quien revise sólo le toca contestar «sí» o corregir. No valen hasta que los revise. Es poco para ti y largo para quien revisa: por eso conviene mandarlo pronto.",
+      "por_que": "Si todavía no mandas el Word, contesta antes B51 a B54: te doy uno con las frases que faltan y quien revise lo lee una sola vez. Los textos ya están completos, con sus fundamentos: a quien revise sólo le toca contestar «sí» o corregir. No valen hasta que los revise. Es poco para ti y largo para quien revisa: por eso conviene mandarlo pronto.",
       "sirve": "Hace falta antes del primer restaurante real.",
       "pasos": [
         "Busca a alguien que trabaje con protección de datos personales en México. Si no conoces a nadie, dímelo y te armo una lista de dónde buscar y qué preguntar antes de contratar.",
@@ -2549,40 +3090,6 @@
         "Los demás son del restaurante o de la fecha de publicación. Déjalos así: se llenan al firmar el piloto.",
         "Mándale el Word. Que empiece por la hoja, que son tres páginas: ahí contesta. No me mandes a mí los datos que llenaste.",
         "Cuando conteste, pégame sus respuestas, sin tus datos personales, y corrijo los textos."
-      ]
-    },
-    {
-      "id": "P22",
-      "tanda": "laptop",
-      "antes": ["P11"],
-      "corto": "los avisos en tus teléfonos",
-      "titulo": "Que tu teléfono suene con la app cerrada, en staging",
-      "tiempo": "30 min, y media hora con el Android quieto",
-      "con": "Computadora con PowerShell, tu iPhone y un Android",
-      "por_que": "El servidor y las pantallas de los avisos ya están en staging, apagados. Falta lo que sólo se ve en un teléfono de verdad: que suene bloqueado y con todo cerrado.",
-      "sirve": "Con esto enciendo lo que sigue: que una comanda olvidada le suene al personal y después al dueño.",
-      "pasos": [
-        {"parte": "A · La llave de los avisos (10 min)"},
-        {
-          "t": "Abre PowerShell (tecla Windows → escribe PowerShell → Enter) y pega esta línea. Sale una línea de 44 caracteres que termina en =. Ésa es la llave: cópiala entera, con el =, y guárdala en tu gestor de contraseñas como «Carta AVISOS_LLAVE staging». No me la mandes.",
-          "copia": "$b = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)"
-        },
-        {
-          "t": "[railway.com](https://railway.com) → **carta** → arriba, **staging** → **api** → **Variables** → **New Variable**. Con este nombre, pega la llave → **Add** → **⋮** → **Seal**. La franja de arriba debe hablar sólo de api. **Deploy**.",
-          "copia": "AVISOS_LLAVE"
-        },
-        "En **Deployments**, espera a que el de más arriba diga **Active**. Si sale en rojo, sigue corriendo lo de antes y lo más probable es que la llave quedara incompleta: **⋮** → **Edit**, pégala otra vez y **Deploy**. Si vuelve a salir en rojo, escríbeme «llave en rojo».",
-        {"parte": "B · El iPhone (15 min)"},
-        "Quita el modo silencio y «No molestar». En la computadora abre [panel-staging.carta.cooking/admin](https://panel-staging.carta.cooking/admin) → **Ajustes** → **Avisos** y toca **Conectar un iPhone**: sale un QR.",
-        "Léelo con la cámara del iPhone y ábrelo en Safari → **Compartir** → **Agregar a Inicio** → **Agregar**. Si ves **Abrir como app web**, déjalo encendido. Debe quedar el ícono «Carta Avisos».",
-        "Ábrelo desde el ícono → **Activar** → **Permitir**. Sale un código de 8: escríbelo en la computadora. En unos segundos le llega al iPhone una notificación con un número de 2 cifras: escríbelo también. La computadora debe decir «Activado».",
-        "Bloquea el iPhone. En la computadora toca **Mandar una de prueba**: debe sonar en menos de un minuto. Apunta si se lee con el teléfono bloqueado o sólo cuando reconoce tu cara.",
-        "Toca la notificación y ahí **Abrir mi panel**. Apunta si se abre ya con tu cuenta o te pide entrar.",
-        {"parte": "C · El Android (5 min, y 30 esperando)"},
-        "Abre el panel de staging en Chrome y entra con tu cuenta → **Ajustes** → **Avisos** → **Activar en este teléfono** → **Permitir**.",
-        "Cierra Chrome (deslízalo fuera de las apps recientes), bloquea el teléfono y déjalo quieto 30 minutos. En la computadora, **Mandar una de prueba**: debe sonar en menos de 4 minutos. Pasados los 4, ya no llega.",
-        "En el Android, toca **Salir** en el panel. En la computadora, recarga: ese teléfono ya no debe estar en la lista.",
-        "Escríbeme «teléfonos listos», lo que apuntaste y lo que haya sido distinto. Si no tienes un Android a la mano, haz lo demás y dímelo."
       ]
     },
     {
@@ -2643,45 +3150,6 @@
       ]
     },
     {
-      "id": "P10",
-      "tanda": "laptop",
-      "corto": "los agentes de prueba",
-      "titulo": "Los agentes que recorren la carta como comensales",
-      "tiempo": "45 min",
-      "con": "Laptop con Claude Code y tu teléfono",
-      "por_que": "Elegiste validar primero con este plugin y después revalidar tú. Siete agentes con distinto carácter recorren la página y te dan un informe con capturas. Usan tu plan de Claude: en la corrida que publica su autor fueron 88 segundos y 0.48 USD. Es un programa de un tercero: si te pide algo raro, detente y pégame el mensaje.",
-      "sirve": "Va antes de {P1}: lo que encuentre se corrige antes de que juntes los teléfonos.",
-      "pasos": [
-        "En el panel de staging → **Mesas**, crea una mesa sólo para esto y descarga su QR. Escanéalo con tu teléfono y pásate la dirección a la laptop: empieza con https://staging.carta.cooking/m/. Nunca uses una de producción.",
-        {
-          "t": "Abre PowerShell y mira qué Node tienes. Hace falta 22.18 o más nuevo; si es más viejo, instala el actual desde [nodejs.org](https://nodejs.org).",
-          "copia": "node --version"
-        },
-        {
-          "t": "Crea una carpeta aparte y abre ahí Claude Code.",
-          "copia": "mkdir \"$HOME\\pruebas-carta\" -Force | Out-Null; cd \"$HOME\\pruebas-carta\"; claude"
-        },
-        {
-          "t": "Si dice que no reconoce claude, instálalo con esta línea, cierra PowerShell, ábrelo otra vez y repite el paso anterior.",
-          "copia": "irm https://claude.ai/install.ps1 | iex"
-        },
-        {
-          "t": "Dentro de Claude Code, estos dos comandos, uno por uno.",
-          "copia": [
-            "/plugin marketplace add pierridotite/web-agent-testers",
-            "/plugin install web-agent-testers@web-agent-testers"
-          ]
-        },
-        {
-          "t": "Ahora éste, un espacio y la dirección de la mesa. La primera vez te ofrece instalar navegadores: acéptalo. Deja encendidas las preguntas de permiso y lee cada una. Si no reconoce el comando, cierra Claude Code y ábrelo otra vez.",
-          "copia": "/web-agent-testers:test-site"
-        },
-        "Pueden ver el menú, buscar, filtrar y armar su orden, pero no pedir: para eso hace falta la llave de la mesa. Con eso basta.",
-        "Al terminar, abre el informe: carpeta pruebas-carta → **web-agent-testers** → **report** → **index.html**. Copia aquí lo que dice el archivo REPORT de la carpeta web-agent-testers, sin la dirección de la mesa si aparece.",
-        "Da de baja esa mesa en el panel. No subas la carpeta a ningún lado: sus capturas pueden traer la dirección de la mesa."
-      ]
-    },
-    {
       "id": "P9",
       "tanda": "laptop",
       "corto": "restaurar un respaldo",
@@ -2734,51 +3202,42 @@
       ]
     },
     {
-      "id": "P1",
-      "tanda": "final",
-      "antes": ["P11", "P10"],
-      "corto": "la prueba con teléfonos",
-      "titulo": "La prueba con teléfonos de verdad, en staging",
-      "tiempo": "2 horas y cuarto",
-      "con": "Cuatro aparatos y dos personas que te ayuden",
-      "por_que": "Es la última prueba antes de publicar v0.3.0: lo que ningún navegador simulado enseña, como el sonido, el bloqueo del iPhone o tres personas pidiendo a la vez.",
-      "sirve": "Va antes de {P5}.",
+      "id": "P10",
+      "tanda": "laptop",
+      "corto": "los agentes de prueba",
+      "titulo": "Los agentes que recorren la carta como comensales",
+      "tiempo": "45 min",
+      "con": "Laptop con Claude Code y tu teléfono",
+      "por_que": "Te propongo no hacerlo: contesta antes la tarjeta B49. Elegiste validar primero con este plugin y después revalidar tú. Siete agentes con distinto carácter recorren la página y te dan un informe con capturas. Usan tu plan de Claude: en la corrida que publica su autor fueron 88 segundos y 0.48 USD. Es un programa de un tercero: si te pide algo raro, detente y pégame el mensaje.",
+      "sirve": "Sólo si en B49 eliges correrlo. No detiene ningún otro paso.",
       "pasos": [
-        {"parte": "A · Preparar (15 min)"},
-        "Escríbeme «empiezo la prueba de los teléfonos». Mientras dura miro los registros de staging y no publico nada ahí.",
-        "Junta cuatro aparatos: tres de comensal (tu iPhone y al menos un Android) y uno de mesero, que puede ser otro teléfono, una tableta o tu computadora.",
-        "En el panel de staging → **Ajustes**, copia el enlace «Entrada del personal» y ábrelo en el aparato del mesero: enseña un código. En el panel → **Personal** → «Aparatos autorizados», aprueba ese código. En el aparato, elige el nombre y escribe el PIN.",
-        {"parte": "B · Tres personas piden juntas (45 min)"},
-        "Los tres escanean el QR de la misma mesa: ven el menú, pero todavía no están sentados. El mesero abre esa mesa y toca **Dar entrada**; cada teléfono escribe las seis cifras o lee el QR de su pantalla.",
-        "Uno agrega un platillo. Los otros dos deben verlo en 1 segundo o menos. Si puedes, graba las dos pantallas juntas en un video.",
-        "En el iPhone abre «Mi orden», escribe «sin cebolla» en «Nota para la cocina» y toca **Confirmar mi orden** sin cerrar el teclado. Apunta si esa nota se ve en la comanda del mesero: debe verse.",
-        "Los otros dos confirman. El aparato del mesero debe sonar en 1 segundo o menos.",
-        "El mesero toca **Atender** y luego **Servida**. Bloquea el iPhone 5 minutos mientras otro agrega algo. Al desbloquearlo, debe estar al día en 3 segundos o menos.",
-        "Los tres piden una segunda ronda y confirman.",
-        "Durante todo eso mira la tarjeta de la mesa en el aparato del mesero. Debe ir diciendo: «Ordenando · 1 de 3 listos», «Comanda lista», «En cocina», «Atendida». Apunta cualquier momento en que diga algo que no corresponde, ahí o en los teléfonos.",
-        "Cada uno cierra su cuenta: la tarjeta dice «Pagando». El mesero valida los tres pagos: «Por limpiar». Y libera la mesa.",
-        {"parte": "C · Cambiarse de mesa (10 min)"},
-        "Con un teléfono sentado en una mesa y sin nada pedido, escanea el QR de otra y entra (el mesero le da entrada). Debe decir que ya estás en otra mesa, con «Seguir en la mesa…» y «Cambiarme a esta mesa». Toca **Cambiarme a esta mesa**: te cambia.",
-        "Repite con algo ya pedido: debe dejarte donde estabas y decirte por qué.",
-        {"parte": "D · El iPhone como aparato del personal (20 min)"},
-        "En el iPhone abre en Safari el enlace «Entrada del personal»: debe verse un código con su QR, sin nombres. Toca **Compartir** → **Agregar a inicio**.",
-        "Aprueba ese código en el panel, con el nombre iPhone de prueba. El iPhone debe pasar solo a la lista de nombres en 10 segundos o menos.",
-        "Cierra Safari y abre Carta desde el icono de la pantalla de inicio. Apunta si entra directo o si pide otro código; si lo pide, apruébalo también. Entra con tu PIN.",
-        "En el panel, da de baja ese aparato con tu sesión abierta en el iPhone. Debe volver solo a la pantalla del código.",
-        "En el mismo iPhone abre el panel en Safari → **Personal** → **Usar este teléfono** → **Sí, usarlo**: debe llevarte a la lista de nombres sin escribir ningún código. Si abres Carta desde el icono, apunta si pide el suyo: se autoriza aparte.",
-        {"parte": "E · El aviso de una mesa sin movimiento (20 min)"},
-        "En el panel → **Ajustes** → «Mesas sin movimiento», pon 1, 2, 3 y 4 minutos, en ese orden, con el sonido del tercero encendido. Guarda.",
-        "En el iPhone, con la app del personal abierta, toca la pantalla una vez: Safari no deja sonar antes. Con otro teléfono siéntate en una mesa, pide algo y no toques nada más. Entre los 3 minutos y los 3 y medio debe sonar una sola vez y salir la mesa arriba de la lista.",
-        "Toca **Todo bien**: la fila se quita. Espera 2 minutos, bloquea el iPhone hasta pasar los 3 y desbloquéalo: la fila se ve y no suena.",
-        "Repite lo del sonido con el interruptor de silencio del iPhone puesto, y apunta si suena.",
-        "Regresa los tiempos a 20, 40, 80 y 120, y guarda.",
-        {"parte": "F · El wifi se queda sin internet (15 min)"},
-        "En el aparato del mesero apaga los datos móviles y deja el wifi. En un teléfono de comensal haz lo contrario: apaga el wifi y deja los datos.",
-        "Con la lista de mesas abierta en el aparato del mesero, desconecta del módem el cable por donde entra el internet, sin apagar el módem. Con el teléfono de datos, pide algo y confirma.",
-        "No toques el aparato del mesero. En un minuto o menos debe decir «Sin conexión. Reintentando…». Apunta cuántos segundos tardó.",
-        "Conecta el cable otra vez y espera a que haya internet en el wifi. La comanda debe aparecer y sonar sola en unos 10 segundos, y el letrero se quita. Apunta cuánto tardó.",
-        {"parte": "G · Contármelo"},
-        "Escríbeme la fecha, los modelos de los teléfonos con su versión, los tres tiempos (ver el platillo, oír la comanda, ponerse al día) y todo lo que apuntaste, aunque parezca chico."
+        "En el panel de staging → **Mesas**, crea una mesa sólo para esto y descarga su QR. Escanéalo con tu teléfono y pásate la dirección a la laptop: empieza con https://staging.carta.cooking/m/. Nunca uses una de producción.",
+        {
+          "t": "Abre PowerShell y mira qué Node tienes. Hace falta 22.18 o más nuevo; si es más viejo, instala el actual desde [nodejs.org](https://nodejs.org).",
+          "copia": "node --version"
+        },
+        {
+          "t": "Crea una carpeta aparte y abre ahí Claude Code.",
+          "copia": "mkdir \"$HOME\\pruebas-carta\" -Force | Out-Null; cd \"$HOME\\pruebas-carta\"; claude"
+        },
+        {
+          "t": "Si dice que no reconoce claude, instálalo con esta línea, cierra PowerShell, ábrelo otra vez y repite el paso anterior.",
+          "copia": "irm https://claude.ai/install.ps1 | iex"
+        },
+        {
+          "t": "Dentro de Claude Code, estos dos comandos, uno por uno.",
+          "copia": [
+            "/plugin marketplace add pierridotite/web-agent-testers",
+            "/plugin install web-agent-testers@web-agent-testers"
+          ]
+        },
+        {
+          "t": "Ahora éste, un espacio y la dirección de la mesa. La primera vez te ofrece instalar navegadores: acéptalo. Deja encendidas las preguntas de permiso y lee cada una. Si no reconoce el comando, cierra Claude Code y ábrelo otra vez.",
+          "copia": "/web-agent-testers:test-site"
+        },
+        "Pueden ver el menú, buscar, filtrar y armar su orden, pero no pedir: para eso hace falta la llave de la mesa. Con eso basta.",
+        "Al terminar, abre el informe: carpeta pruebas-carta → **web-agent-testers** → **report** → **index.html**. Copia aquí lo que dice el archivo REPORT de la carpeta web-agent-testers, sin la dirección de la mesa si aparece.",
+        "Da de baja esa mesa en el panel. No subas la carpeta a ningún lado: sus capturas pueden traer la dirección de la mesa."
       ]
     },
     {
