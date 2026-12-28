@@ -21,6 +21,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.db.models import MiembroSesion
 from app.services import correcciones, derechos, sesion
 from app.services.derechos import Clase, Constancia, Numero, Rechazo
 from app.services.entrada import AutorPersonal
@@ -746,7 +747,8 @@ async def _se_niega(noche: Noche, v: Visita, clase: Clase) -> None:
 
 
 SIGUE_ABIERTA = (
-    "la mesa sigue abierta. Pide al restaurante que la libere y corre otra vez la misma línea."
+    "la mesa sigue abierta. Espera a que el restaurante la libere, cuando terminen, y corre otra vez la "
+    "misma línea."
 )
 DE_QUIEN_COMIO = [Clase.comensal, Clase.uso]
 
@@ -1207,6 +1209,23 @@ async def test_si_se_lo_quitan_mientras_tanto_tampoco_se_le_pone(noche: Noche) -
             await otro.s.commit()
             with pytest.raises(Rechazo, match="ya se le quitó el apodo"):
                 await terminan(corrige)
+    assert donde_dice(await _foto(noche), "Anita") == set()
+
+
+@pytest.mark.ac("AC-48.14")
+async def test_corregir_no_se_queda_con_el_apodo_que_ya_leyo(noche: Noche) -> None:
+    """Se lo quitan entre enseñar y corregir, y la sesión todavía tiene a la persona cargada: cuenta lo
+    que hay en la base. Hoy el comando la suelta al terminar `ver`, así que aquí se conserva a propósito:
+    sin eso la prueba pasa también sin `populate_existing`."""
+    ana = Numero(Clase.comensal, noche.ana.miembro_id)
+    async with noche.fabrica() as s, noche.fabrica() as otra:
+        cargada = await s.get_one(MiembroSesion, ana.id)
+        ficha = await derechos.ver(s, ana)
+        assert isinstance(ficha, derechos.FichaComensal) and ficha.apodo == "Ana"
+        await derechos.quitar(otra, ana, hoy=_a_las(1).date())
+        with pytest.raises(Rechazo, match="ya se le quitó el apodo"):
+            await derechos.corregir(s, ana, "Anita")
+        assert cargada.alias is None
     assert donde_dice(await _foto(noche), "Anita") == set()
 
 

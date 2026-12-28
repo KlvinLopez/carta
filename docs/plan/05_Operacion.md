@@ -312,7 +312,11 @@ La primera vez se prepara la computadora como en §10: el CLI de Railway, la lla
 6. **Quítalo.** Al final, el comando te da la misma línea con `--confirmo QUITAR`. Pégala igual. Contesta `Listo. Se quitó:` y una línea que empieza con `constancia-`. **Copia la constancia** en tu hoja de solicitudes, con la fecha. No dice quién es, y es lo único que sirve para volver a quitarlo si un día se restaura una copia de antes.
 7. **Cierra la ventana de la terminal** y, en otra, corre `railway logout`. Contesta a la persona con el mensaje C.
 
-**Si dice `la mesa sigue abierta`,** todavía no se quita nada de esa persona, aunque ya se haya ido: una nota suya puede ser una alergia. Pide al restaurante que libere la mesa y corre otra vez la misma línea. Da igual si la cuenta quedó sin cobrar.
+**Si dice `la mesa sigue abierta`,** todavía no se quita nada de ese lugar, aunque la persona ya se haya ido: una nota suya puede ser una alergia. Si estuvo en otra mesa que ya se liberó, lo de ésa sí se quita.
+
+- **Espera. No llames para que la liberen mientras comen:** se cierra la mesa de todos. Si al acercarse el día 20 sigue abierta, ya nadie está ahí; entonces sí, llama ([Cómo se contesta una solicitud](../legal/como-contestar-una-solicitud.md)).
+- **Mientras tanto,** copia en tu hoja la línea que empieza con `quitar` (no dice quién es) y cierra la ventana (paso 7): ahí quedan sus datos a la vista.
+- **Otro día,** sigue desde el paso 5 con esa línea. Al comando le da igual que la cuenta quedara sin cobrar; en el restaurante, una mesa así sólo la libera el dueño, o el capitán si el dueño se lo permitió.
 
 **Si sólo pide que no contemos cómo usó el menú,** mira primero tu hoja: si ya le quitaste todo, el conteo también. La búsqueda ya no la encuentra, así que no contestes que no hay datos suyos: dile que ya se quitó. Si no está en tu hoja, búscala: debajo de cada persona hay otra línea, que empieza con `quitar uso-`. Se usa igual, con los pasos 5 a 7, y da su constancia. Borra el conteo y deja el apodo, las notas y la cuenta. ¿No sale esa línea? No hay ningún conteo de esa persona. También espera a que se libere la mesa.
 
@@ -383,7 +387,7 @@ repetir constancia-comensal-…
 
 Si la línea de tu hoja termina con `--aparato` y un código, cópiala con eso: son los que tú dijiste que eran suyos. Si en la copia no está uno de ellos, el comando lo dice y sigue.
 
-Corre directo, sin confirmar otra vez: por eso sólo se repiten las que están en tu hoja, **nunca una que te llegó por correo o por chat**. Repetir una que ya estaba quitada no toca a nadie más. Cuándo toca: [`deploy/README.md`](../../deploy/README.md), «Después de restaurar una copia».
+Corre directo, sin confirmar otra vez: por eso sólo se repiten las que están en tu hoja, **nunca una que te llegó por correo o por chat**. **Es sólo para una copia restaurada:** no espera a que se libere la mesa, así que en otro momento le quitaría la nota a alguien que sigue comiendo. Repetir una que ya estaba quitada no toca a nadie más. Cuándo toca: [`deploy/README.md`](../../deploy/README.md), «Después de restaurar una copia».
 
 ### Si algo sale mal
 

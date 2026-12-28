@@ -618,7 +618,8 @@ def test_lo_que_la_guia_dice_que_contesta_es_lo_que_contesta() -> None:
     assert {m for m in (*tabla, *pasos) if m not in junto} == set()
     # En la guía va sin el principio de la frase; y la línea del conteo la arma `Numero`.
     assert "`la mesa sigue abierta`" in GUIA
-    assert derechos.MESA_ABIERTA.startswith("la mesa sigue abierta.")
+    assert derechos.MESA_ABIERTA.startswith("la mesa sigue abierta. Espera ")
+    assert "No llames para que la liberen mientras comen" in GUIA
     assert "`quitar uso-`" in GUIA and str(Numero(Clase.uso, ANA.id)).startswith("uso-")
     for texto in (derechos.NOMBRE_NEUTRO, derechos.APARATO_NEUTRO):
         assert f"«{texto}»" in GUIA

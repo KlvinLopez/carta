@@ -22,8 +22,8 @@ Liberada, se quita aunque quedara sin cobrar. Sólo `repetir` no espera: ya se q
 regla acierta con todos. La ficha los enseña todos, se renombran solos los que no dejan duda y los demás
 se incluyen a mano, con su código.
 
-**Corregir** (AC-48.14): sólo el apodo de quien comió, también con su mesa ya liberada. Nunca le pone uno
-a quien ya se le quitó.
+**Corregir** (AC-48.14): sólo el apodo de quien comió, cuando su mesa ya se liberó. Nunca le pone uno a
+quien ya se le quitó.
 
 **De una en una.** Se busca, se elige un número y se quita. Nada se quita por apodo: dos personas se
 pueden llamar igual. Las búsquedas no escriben, y ni el apodo ni el nombre viajan a la base: se comparan
@@ -137,8 +137,10 @@ OTRA_ALTA = (
 
 SIN_DUENO = "se queda sin dueño: si se vuelve a abrir, antes hay que darle otro"
 
+# Nunca «pide que la liberen»: a media cena cerraría la mesa de todos, con lo de la cocina sin servir.
 MESA_ABIERTA = (
-    "la mesa sigue abierta. Pide al restaurante que la libere y corre otra vez la misma línea"
+    "la mesa sigue abierta. Espera a que el restaurante la libere, cuando terminen, y corre otra vez la "
+    "misma línea"
 )
 
 
