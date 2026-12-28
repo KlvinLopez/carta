@@ -95,6 +95,8 @@ TABLA: tuple[Fila, ...] = (
     # el comensal nuevo se queda sin menú sin conexión, sin que nada lo avise.
     Fila("/index.html", SOLO_CARTA),
     Fila("/manifest.webmanifest", SOLO_CARTA),
+    # La imagen de la vista previa de un enlace en un chat (T-4.118): los dos documentos la piden aquí.
+    Fila("/compartir.png", SOLO_CARTA),
     Fila("/openapi.json", SOLO_CARTA),
     Fila("/metrics", SOLO_CARTA, prefijo=True),
     # El panel del dueño.

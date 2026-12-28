@@ -53,6 +53,7 @@ ESPERADO = {
     "/index.html": "c",
     "/sw.js": "cp",  # en el panel, el de apagado (AC-43.14)
     "/manifest.webmanifest": "c",
+    "/compartir.png": "c",  # la vista previa de los chats (T-4.118)
     "/icono.svg": "cp",
     "/icono-180.png": "cp",
     "/icono-192.png": "cp",
