@@ -30,7 +30,7 @@ export interface OpcionesPlatillo {
 type Respuesta =
   | { tipo: 'detalle'; detalle: PlatilloDetalle }
   | { tipo: 'no_existe' }
-  | { tipo: 'fallo'; clase: ClaseError; reintentarEn: number | null; pasajero: boolean; salida?: number };
+  | { tipo: 'fallo'; clase: ClaseError; reintentarEn: number | null; pasajero: boolean; salida: number | undefined };
 
 /** `salida`: `regresosDeLaRed()` antes de pedir lo que falló (`useReintentoSolo`). */
 function deFallo(error: unknown, salida?: number): Respuesta {

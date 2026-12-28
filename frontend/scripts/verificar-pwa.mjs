@@ -73,7 +73,7 @@ const SOLO_F = process.argv.includes('--solo-f');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 131;
+const PASOS = 133;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -463,14 +463,14 @@ async function menuConMalaRed(navegador, proxy, codigo) {
       res.write('{"restaurante":');
     });
     await p.reload({ waitUntil: 'load' });
-    await esperarA(() => visto.cerradaEn !== null, { plazo: 20_000 });
+    await esperarA(() => visto.cerradaEn !== null, { plazo: 25_000 });
     await espera(1000);
     const trasMedias = await enLaCopia();
     // @ac AC-42.1
     comprobar('un menú a medias no pisa la copia', trasMedias !== null && trasMedias.guion !== 'a-medias' && trasMedias.categorias > 0, JSON.stringify(trasMedias));
-    if (WEBKIT) saltar('n. y el worker lo cancela (entre 10 y 14 s)', SIN_CIERRE_EN_WEBKIT);
+    if (WEBKIT) saltar('n. y el worker lo cancela al plazo de la página (entre 13 y 17 s)', SIN_CIERRE_EN_WEBKIT);
     // @ac AC-42.1
-    else comprobar('y el worker lo cancela (entre 10 y 14 s)', segundos(visto, visto.cerradaEn) >= 10 && segundos(visto, visto.cerradaEn) <= 14, `cerrada a los ${segundos(visto, visto.cerradaEn)} s`);
+    else comprobar('y el worker lo cancela al plazo de la página (entre 13 y 17 s)', segundos(visto, visto.cerradaEn) >= 13 && segundos(visto, visto.cerradaEn) <= 17, `cerrada a los ${segundos(visto, visto.cerradaEn)} s`);
     if (WEBKIT) saltar('n. sin rechazos sin atender en el worker', 'Playwright sólo deja mirar dentro de un service worker en Chromium');
     else {
       const sinAtender = await sueltos[0]();
@@ -489,6 +489,31 @@ async function menuConMalaRed(navegador, proxy, codigo) {
     const actualizada = await esperarA(async () => (await enLaCopia())?.guion === 'tarde', { plazo: 8000 });
     // @ac AC-42.1
     comprobar('una respuesta que llega a los 6 s sigue actualizando la copia', copiaAntes && actualizada, `copia a la vista ${copiaAntes}, actualizada ${actualizada}`);
+
+    // Con las cabeceras ya en camino, el cuerpo que tarda no se parte (ronda de T-4.123): el menú de verdad, en dos mitades.
+    const menuDeVerdad = await p.evaluate(async (url) => (await caches.match(url)).text(), `${ORIGEN}/api/v1/p/menu/${SLUG}`);
+    const enDosMitades = (cabecerasEn, finEn, guion) => (res) => {
+      const mitad = Math.floor(menuDeVerdad.length / 2);
+      setTimeout(() => {
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache', 'x-guion': guion });
+        res.write(menuDeVerdad.slice(0, mitad));
+      }, cabecerasEn);
+      setTimeout(() => res.destroyed || res.end(menuDeVerdad.slice(mitad)), finEn);
+    };
+
+    visto = colgarLaPrimera(enDosMitades(11_000, 13_000, 'lenta'));
+    await p.reload({ waitUntil: 'load' });
+    const lenta = await esperarA(async () => (await enLaCopia())?.guion === 'lenta', { plazo: 20_000 });
+    // @ac AC-42.1
+    comprobar('con copia, una respuesta que empieza a los 11 s y acaba a los 13 la actualiza', lenta, `copia ${JSON.stringify(await enLaCopia())}`);
+
+    await p.evaluate(() => caches.delete('carta-menu-v1'));
+    visto = colgarLaPrimera(enDosMitades(1_000, 13_000, 'sin-copia'));
+    await p.reload({ waitUntil: 'load' });
+    const seVe = await menuDeLaCeiba(p).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+    const vistoEn = segundos(visto, Date.now());
+    // @ac AC-42.1
+    comprobar('sin copia, un menú con cabeceras a 1 s que acaba a los 13 se ve, con esa sola petición', seVe && vistoEn <= 16 && visto.llegadas.length === 1, `visto ${seVe} a los ${vistoEn} s con ${visto.llegadas.length} petición(es)`);
 
   } finally {
     proxy.estado.delMenu = null;

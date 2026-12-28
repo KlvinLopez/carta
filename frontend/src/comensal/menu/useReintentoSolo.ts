@@ -50,9 +50,10 @@ export function esPasajero(error: unknown): boolean {
 export interface OpcionesReintentoSolo<T> {
   /**
    * El fallo pasajero que se ve; `null` si no hay nada que reintentar. Un objeto nuevo empieza la espera de cero.
-   * `salida` es `regresosDeLaRed()` leído justo antes de pedir lo que falló.
+   * `salida` es `regresosDeLaRed()` leído justo antes de pedir lo que falló, o `undefined` si no se sabe. La clave es
+   * obligatoria para que quien monte el gancho no se la salte: sin ella se pierde el `online` de la primera carga.
    */
-  fallo: { clase: ClaseError; reintentarEn: number | null; salida?: number } | null;
+  fallo: { clase: ClaseError; reintentarEn: number | null; salida: number | undefined } | null;
   pedir: (signal: AbortSignal) => Promise<T>;
   alLlegar: (dato: T) => void;
   /** Un reintento recibió una respuesta definitiva: se enseña y ya no se pide más. */

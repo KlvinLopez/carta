@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PLAZO_MS } from '../comensal/entrada/servicio';
-import { MENU_CORTE_RED_MS, MENU_PLAZO_RED_S } from './rutas';
+import { MENU_CORTE_RED_MS, MENU_PLAZO_RED_S, PLAZO_PAGINA_MS } from './rutas';
 
 const rutas: { coincide: (a: { request: Request; url: URL }) => boolean; estrategia: unknown }[] = [];
 const estrategias: { tipo: string; opciones: Record<string, unknown> }[] = [];
@@ -59,9 +59,10 @@ type Plugin = {
   cacheWillUpdate?: (a: { response: Response }) => Promise<Response | null>;
   cacheKeyWillBeUsed?: (a: { request: Request }) => Promise<Request>;
   cachedResponseWillBeUsed?: (a: { cachedResponse?: Response }) => Promise<Response | null>;
-  fetchDidSucceed?: (a: { request: Request; response: Response }) => Promise<Response>;
+  fetchDidSucceed?: (a: { request: Request; response: Response; state?: object }) => Promise<Response>;
+  fetchDidFail?: (a: { state: object }) => Promise<void>;
   handlerDidError?: (a: { request: Request }) => Promise<Response | undefined>;
-  requestWillFetch?: (a: { request: Request }) => Promise<Request>;
+  requestWillFetch?: (a: { request: Request; state: object }) => Promise<Request>;
 };
 
 beforeEach(async () => {
@@ -144,7 +145,7 @@ describe('sw.ts: el menú', () => {
   });
 
   it.each([502, 503, 429])('un %i del servidor cuenta como fallo de red (hay copia); sin copia llega la respuesta original', async (estado) => {
-    const p = plugins().find((x) => x.fetchDidSucceed)!;
+    const p = plugins().find((x) => x.handlerDidError)!;
     const request = new Request(`${origen()}/api/v1/p/menu/la-ceiba`);
     const mala = new Response('{"error":1}', { status: estado, headers: { 'Retry-After': '12' } });
     await expect(p.fetchDidSucceed!({ request, response: mala })).rejects.toThrow();
@@ -155,7 +156,7 @@ describe('sw.ts: el menú', () => {
   });
 
   it('un 200, un 304 o un 404 son respuestas de verdad: pasan tal cual', async () => {
-    const p = plugins().find((x) => x.fetchDidSucceed)!;
+    const p = plugins().find((x) => x.handlerDidError)!;
     const request = new Request(`${origen()}/api/v1/p/menu/la-ceiba`);
     for (const estado of [200, 404]) {
       const r = new Response('{}', { status: estado });
@@ -169,17 +170,36 @@ describe('sw.ts: la petición del menú lleva su plazo (T-4.123)', () => {
   const pedida = (senal?: AbortSignal) =>
     new Request(`${origen()}/api/v1/p/menu/la-ceiba`, { headers: { 'If-None-Match': '"v1"' }, signal: senal });
 
+  /** Una petición por los ganchos de Workbox, en su orden, con el `state` que él guarda por petición. */
+  const salir = async (senal?: AbortSignal) => {
+    const state = {};
+    const sale = await corte().requestWillFetch!({ request: pedida(senal), state });
+    return {
+      sale,
+      llegan: () => corte().fetchDidSucceed!({ request: sale, response: new Response('{}'), state }),
+      falla: () => corte().fetchDidFail!({ state }),
+    };
+  };
+  const conReloj = async (probar: () => Promise<void>) => {
+    vi.useFakeTimers();
+    try {
+      await probar();
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+
   // @ac AC-42.1
-  it('el plazo del worker es mayor que el de la copia y vence antes que el de la página', () => {
+  it('el plazo del worker es mayor que el de la copia y vence antes que el de la página, que es el de `PLAZO_MS`', () => {
     expect(MENU_CORTE_RED_MS).toBeGreaterThan(MENU_PLAZO_RED_S * 1000);
+    expect(PLAZO_PAGINA_MS).toBe(PLAZO_MS);
     expect(PLAZO_MS - MENU_CORTE_RED_MS).toBeGreaterThanOrEqual(2_000);
   });
 
   // @ac AC-42.1
-  it('al vencer cancela la petición; antes, no, y lo demás viaja igual', async () => {
-    vi.useFakeTimers();
-    try {
-      const sale = await corte().requestWillFetch!({ request: pedida() });
+  it('sin cabeceras, cancela la petición a los 12 s; antes, no, y lo demás viaja igual', () =>
+    conReloj(async () => {
+      const { sale } = await salir();
       expect(sale.url).toBe(`${origen()}/api/v1/p/menu/la-ceiba`);
       expect(sale.headers.get('If-None-Match')).toBe('"v1"'); // sin él no hay 304
       expect(sale.cache).toBe('default');
@@ -187,19 +207,58 @@ describe('sw.ts: la petición del menú lleva su plazo (T-4.123)', () => {
       expect(sale.signal.aborted).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
       expect(sale.signal.aborted).toBe(true);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    }));
+
+  // @ac AC-42.1
+  it.each([1_000, 2_000, 11_000])('con las cabeceras a los %i ms, un cuerpo que acaba a los 13 s no se parte', (cabeceras) =>
+    conReloj(async () => {
+      const { sale, llegan } = await salir();
+      await vi.advanceTimersByTimeAsync(cabeceras);
+      await llegan();
+      await vi.advanceTimersByTimeAsync(13_000 - cabeceras);
+      expect(sale.signal.aborted).toBe(false);
+    }),
+  );
+
+  // @ac AC-42.1
+  it.each([1_000, 11_000])('con las cabeceras a los %i ms y un cuerpo que no acaba, corta a los 15 s de haber salido', (cabeceras) =>
+    conReloj(async () => {
+      const { sale, llegan } = await salir();
+      await vi.advanceTimersByTimeAsync(cabeceras);
+      await llegan();
+      await vi.advanceTimersByTimeAsync(PLAZO_PAGINA_MS - cabeceras - 1);
+      expect(sale.signal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sale.signal.aborted).toBe(true);
+    }),
+  );
+
+  // @ac AC-42.1
+  it('si falla antes de las cabeceras no queda ningún reloj', () =>
+    conReloj(async () => {
+      const { falla } = await salir();
+      await falla();
+      expect(vi.getTimerCount()).toBe(0);
+    }));
+
+  // @ac AC-42.1
+  it('un 5xx llega con cabeceras y lo rechaza otro gancho: su cuerpo sigue teniendo plazo', () =>
+    conReloj(async () => {
+      const { sale, llegan, falla } = await salir();
+      await llegan();
+      await falla();
+      await vi.advanceTimersByTimeAsync(PLAZO_PAGINA_MS);
+      expect(sale.signal.aborted).toBe(true);
+    }));
 
   // @ac AC-42.1
   it('si la página cancela la suya y el navegador lo avisa, se cancela también', async () => {
     const pagina = new AbortController();
-    const sale = await corte().requestWillFetch!({ request: pedida(pagina.signal) });
+    const { sale } = await salir(pagina.signal);
     expect(sale.signal.aborted).toBe(false);
     pagina.abort();
     expect(sale.signal.aborted).toBe(true);
-    const yaCancelada = await corte().requestWillFetch!({ request: pedida(pagina.signal) });
+    const { sale: yaCancelada } = await salir(pagina.signal);
     expect(yaCancelada.signal.aborted).toBe(true);
   });
 

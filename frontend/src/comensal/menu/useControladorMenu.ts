@@ -12,7 +12,7 @@ import { esPasajero, regresosDeLaRed, useReintentoSolo } from './useReintentoSol
 export type EstadoMenu =
   | { fase: 'cargando' }
   | { fase: 'listo'; menu: MenuLeido }
-  | { fase: 'error'; clase: ClaseError; reintentarEn: number | null; pasajero: boolean; salida?: number };
+  | { fase: 'error'; clase: ClaseError; reintentarEn: number | null; pasajero: boolean; salida: number | undefined };
 
 /**
  * Mientras el menú está a la vista se vuelve a pedir cada 25 s (AC-04.4: un platillo agotado se ve en ≤ 60 s). La
