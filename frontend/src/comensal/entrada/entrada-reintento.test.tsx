@@ -677,17 +677,43 @@ describe('AC-01.1: la reentrada tras un 401 que acaba en un fallo pasajero', () 
     expect(veces(sim, 'ver')).toBe(3);
     nuncaSeUne(sim);
   });
+
+  // @ac AC-01.1
+  it('y con `online` 35 ms antes del fallo de la reentrada, se pide ya (T-4.123)', async () => {
+    const sim = crearServicioEntradaSimulado({ errores: { estado: errorSimulado(401, 'TOKEN_INVALIDO') } });
+    let n = 0;
+    let fallar!: (error: unknown) => void;
+    const servicio: Sim['servicio'] = {
+      ...sim.servicio,
+      ver: async (codigo, signal) => {
+        if ((n += 1) === 2) await new Promise<void>((_bien, mal) => (fallar = mal));
+        return sim.servicio.ver(codigo, signal);
+      },
+    };
+    render(<PantallaEntrada codigo={CODIGO_SEMILLA} servicio={servicio} />);
+    await asentar();
+    await avanzar(3_100); // el estado da 401: la reentrada queda en camino
+    expect(n).toBe(2);
+    await redDe(false);
+    await redDe(true);
+    await avanzar(35);
+    await act(async () => fallar(sinRed()));
+    await asentar();
+    expect(n).toBe(3);
+    nuncaSeUne(sim);
+  });
 });
 
 /**
- * La mesa de siempre con **un** `ver` que se cuelga (el `cual`-ésimo): como `fetch`, sólo lo suelta su señal. `sordo`: la
- * respuesta ya venía de camino y llega aunque la señal se haya cancelado.
+ * La mesa de siempre con **un** `ver` que se cuelga (el `cual`-ésimo): como `fetch`, sólo lo suelta su señal, hasta que se
+ * le contesta (`soltar`) o falla (`fallar`). `sordo`: la respuesta ya venía de camino y llega aunque la señal se cancele.
  */
 function trabada({ cual = 2, sordo = false, primero = sinRed() } = {}) {
   const sim = crearServicioEntradaSimulado();
   sim.fallarUnaVez('ver', primero);
   const senales: AbortSignal[] = [];
   let soltar!: () => void;
+  let fallar!: (error: unknown) => void;
   const servicio: Sim['servicio'] = {
     ...sim.servicio,
     ver: async (codigo, signal) => {
@@ -695,12 +721,13 @@ function trabada({ cual = 2, sordo = false, primero = sinRed() } = {}) {
       if (senales.length !== cual) return sim.servicio.ver(codigo, signal);
       await new Promise<void>((bien, mal) => {
         soltar = bien;
+        fallar = mal;
         if (!sordo) signal!.addEventListener('abort', () => mal(new DOMException('cancelado', 'AbortError')));
       });
       return sim.servicio.ver(codigo);
     },
   };
-  return { sim, servicio, senales, canceladas: () => senales.map((s) => s.aborted), soltar: () => act(async () => soltar()) };
+  return { sim, servicio, senales, canceladas: () => senales.map((s) => s.aborted), soltar: () => act(async () => soltar()), fallar: () => act(async () => fallar(sinRed())) };
 }
 
 /** Falla la primera, el reintento de los 8 s se cuelga y pasan 2 s más. */
@@ -728,14 +755,35 @@ const seTapaYVuelve = async () => {
   await pestana(false);
 };
 
-describe('AC-01.1: con un intento trabado', () => {
+describe('AC-01.1: con un intento en camino', () => {
   // @ac AC-01.1
-  it.each([
-    ['vuelve la red (`online`)', seCortaYVuelve],
-    ['vuelve a la pestaña', seTapaYVuelve],
-  ])('%s: se pide ya, el trabado se cancela y nunca hay dos vivos', async (_nombre, volver) => {
+  it('que vuelva la red no lo cancela ni pide otro: su respuesta entra', async () => {
     const t = await conElReintentoTrabado();
-    await volver();
+    for (let i = 0; i < 20; i += 1) await seCortaYVuelve();
+    await avanzar(5_000);
+    expect(t.canceladas()).toEqual([false, false]);
+    await t.soltar();
+    await asentar();
+    bienvenida();
+    expect(veces(t.sim, 'entrar')).toBe(1);
+    nuncaSeUne(t.sim);
+  });
+
+  // @ac AC-01.1
+  it('y si después falla por la red, se pide ya', async () => {
+    const t = await conElReintentoTrabado();
+    await seCortaYVuelve();
+    await t.fallar();
+    await asentar();
+    expect(t.senales).toHaveLength(3);
+    bienvenida();
+    nuncaSeUne(t.sim);
+  });
+
+  // @ac AC-01.1
+  it('al ocultar la página se cancela, y al volver sale otro: nunca dos vivos', async () => {
+    const t = await conElReintentoTrabado();
+    await seTapaYVuelve();
     await asentar();
     expect(t.canceladas()).toEqual([false, true, false]);
     bienvenida();
@@ -743,18 +791,6 @@ describe('AC-01.1: con un intento trabado', () => {
     nuncaSeUne(t.sim);
     await avanzar(300_000);
     expect(t.senales).toHaveLength(3);
-  });
-
-  // @ac AC-01.1
-  it.each([
-    // `online` no dice que el servidor se haya recuperado: el trabado sigue. Al ocultar la página se canceló, así que al volver sale otro.
-    ['`online`', seCortaYVuelve, [false, false]],
-    ['volver a la pestaña', seTapaYVuelve, [false, true, false]],
-  ])('si fue el servidor, con %s nunca hay dos vivos', async (_nombre, volver, canceladas) => {
-    const t = await conElReintentoTrabado({ primero: servidor(503) });
-    await volver();
-    await asentar();
-    expect(t.canceladas()).toEqual(canceladas);
   });
 
   // @ac AC-01.1
@@ -771,33 +807,7 @@ describe('AC-01.1: con un intento trabado', () => {
   });
 
   // @ac AC-01.1
-  it('una ráfaga de `online` pide una vez, no una por evento', async () => {
-    const t = await conElReintentoTrabado();
-    const soltar = t.sim.retener('ver');
-    await redDe(false); // el corte es de antes del intento que sale ahora: no lo vuelve sospechoso
-    for (let i = 0; i < 20; i += 1) await redDe(true);
-    await avanzar(5_000);
-    expect(t.canceladas()).toEqual([false, true, false]);
-    await act(async () => soltar());
-  });
-
-  // @ac AC-01.1
-  it('si la red se corta y vuelve recién mandado el intento, se pide otro al cumplirse 1 s', async () => {
-    const t = trabada();
-    render(<PantallaEntrada codigo={CODIGO_SEMILLA} servicio={t.servicio} />);
-    await asentar();
-    await avanzar(8_200);
-    await redDe(false);
-    await avanzar(300);
-    await redDe(true);
-    expect(t.senales).toHaveLength(2);
-    await avanzar(500);
-    expect(t.canceladas()).toEqual([false, true, false]);
-    bienvenida();
-  });
-
-  // @ac AC-01.1
-  it('«Reintentar» se engancha al trabado y nadie se lo cancela', async () => {
+  it('«Reintentar» se engancha al que va en camino y nadie se lo cancela', async () => {
     const t = await conElReintentoTrabado({ sordo: true });
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     await asentar();
@@ -810,19 +820,22 @@ describe('AC-01.1: con un intento trabado', () => {
 
   // @ac AC-01.1
   it.each([
-    ['vuelve la red', seCortaYVuelve],
-    ['vuelve a la pestaña', seTapaYVuelve],
-  ])('dos pantallas de la misma mesa, y %s: sigue habiendo un solo intento, y es nuevo', async (_nombre, volver) => {
+    ['vuelve la red', seCortaYVuelve, [false, false]],
+    ['vuelve a la pestaña', seTapaYVuelve, [false, true, false]],
+  ])('dos pantallas de la misma mesa, y %s: nunca hay dos intentos vivos', async (_nombre, volver, canceladas) => {
     const t = await conElReintentoTrabado({}, 2);
     await volver();
     await asentar();
-    expect(t.canceladas()).toEqual([false, true, false]);
+    expect(t.canceladas()).toEqual(canceladas);
+    if (t.senales.length === 2) await t.soltar();
+    await asentar();
     expect(screen.getAllByRole('heading', { name: 'Estás en la mesa 7' })).toHaveLength(2);
+    expect(veces(t.sim, 'entrar')).toBe(1);
   });
 
   // @ac AC-01.1
   it('si se va una de las dos pantallas, la otra no pierde el suyo', async () => {
-    const t = trabada({ sordo: false });
+    const t = trabada();
     const una = render(<PantallaEntrada codigo={CODIGO_SEMILLA} servicio={t.servicio} />);
     render(<PantallaEntrada codigo={CODIGO_SEMILLA} servicio={t.servicio} />);
     await asentar();
@@ -833,5 +846,174 @@ describe('AC-01.1: con un intento trabado', () => {
     await t.soltar();
     await asentar();
     bienvenida();
+  });
+});
+
+/**
+ * Quien escanea (`modo: 'llave'`, sólo ve el menú) o quien ya estaba (reanuda). Las peticiones `metodo` de `cuales` se
+ * quedan en camino hasta que la prueba las hace fallar.
+ */
+async function conUnaEnCamino(metodo: 'ver' | 'entrar', { cuales = [1], comensal = metodo === 'entrar' } = {}) {
+  const sim = crearServicioEntradaSimulado(comensal ? {} : { modo: 'llave' });
+  let n = 0;
+  let fallar!: (error: unknown) => void;
+  const original = sim.servicio[metodo];
+  const servicio: Sim['servicio'] = {
+    ...sim.servicio,
+    [metodo]: async (codigo: string, signal?: AbortSignal) => {
+      n += 1;
+      if (cuales.includes(n)) await new Promise<void>((_bien, mal) => (fallar = mal));
+      return original(codigo, signal);
+    },
+  };
+  render(<PantallaEntrada codigo={CODIGO_SEMILLA} servicio={servicio} />);
+  await asentar();
+  return { sim, pedidas: () => n, fallar: (error = sinRed()) => act(async () => fallar(error)) };
+}
+/** Quien sólo mira no tiene pantalla aquí (la app pinta el menú): se fue la de «Sin conexión». */
+const enLaMesa = (comensal: boolean) => (comensal ? bienvenida() : sinTitulo('Sin conexión'));
+
+describe('AC-01.1: la red vuelve justo antes de que falle lo que iba en camino (T-4.123)', () => {
+  // @ac AC-01.1
+  it.each([
+    ['la primera entrada de quien escanea (`ver`)', 'ver' as const, false],
+    ['la primera entrada de quien ya estaba (`ver`)', 'ver' as const, true],
+    ['la reanudación (`entrar`)', 'entrar' as const, true],
+  ])('%s: con `online` 35 ms antes del fallo, se pide ya y sin sentar a nadie', async (_nombre, metodo, comensal) => {
+    const t = await conUnaEnCamino(metodo, { comensal });
+    await redDe(false);
+    await redDe(true);
+    await avanzar(35);
+    await t.fallar();
+    await asentar();
+    expect(t.pedidas()).toBe(2); // ya, sin esperar los 8 s
+    enLaMesa(comensal);
+    expect(veces(t.sim, 'unirse')).toBe(0);
+    if (!comensal) expect(veces(t.sim, 'entrar')).toBe(0);
+  });
+
+  // @ac AC-01.1
+  it('también la reanudación de un reintento solo: al cumplirse 1 s desde que salió', async () => {
+    const t = await conUnaEnCamino('entrar', { cuales: [1, 2] });
+    await t.fallar(); // la primera: la red
+    await avanzar(8_000);
+    expect(t.pedidas()).toBe(2);
+    await redDe(false);
+    await redDe(true);
+    await avanzar(35);
+    await t.fallar();
+    await avanzar(1_000);
+    expect(t.pedidas()).toBe(3);
+    bienvenida();
+    nuncaSeUne(t.sim);
+  });
+
+  // @ac AC-01.1
+  it('un 503 con `online` en camino respeta la espera', async () => {
+    const t = await conUnaEnCamino('ver');
+    await redDe(false);
+    await redDe(true);
+    await t.fallar(servidor(503));
+    await avanzar(7_999);
+    expect(t.pedidas()).toBe(1);
+    await avanzar(1);
+    expect(t.pedidas()).toBe(2);
+    nuncaSeUne(t.sim);
+  });
+
+  // @ac AC-01.1
+  it('un `online` en la primera espera tras un 503 tampoco la adelanta', async () => {
+    const { sim } = await montar({ primero: servidor(503) });
+    await avanzar(3_000);
+    await seCortaYVuelve();
+    await avanzar(4_999);
+    expect(veces(sim, 'ver')).toBe(1);
+    await avanzar(1);
+    expect(veces(sim, 'ver')).toBe(2);
+    nuncaSeUne(sim);
+  });
+
+  // @ac AC-01.1
+  it('tras un 503, si la espera se cumple sin red, se pide en cuanto vuelve', async () => {
+    const { sim } = await montar({ primero: servidor(503) });
+    await avanzar(1_000);
+    await redDe(false);
+    await avanzar(10_000);
+    expect(veces(sim, 'ver')).toBe(1);
+    await redDe(true);
+    expect(veces(sim, 'ver')).toBe(2);
+  });
+});
+
+/** La entrada que no llegó y después contesta a los `tarda` s. Con `mata`, un corte hace fallar lo que esté en camino. */
+async function conRedQueParpadea(tarda: number, { mata = false } = {}) {
+  const sim = crearServicioEntradaSimulado({ modo: 'llave' });
+  const cuenta = { pedidas: 0, vivas: 0, maxVivas: 0, canceladas: 0, llego: null as number | null };
+  const inicio = Date.now();
+  const servicio: Sim['servicio'] = {
+    ...sim.servicio,
+    async ver(codigo, signal) {
+      if ((cuenta.pedidas += 1) === 1) throw sinRed();
+      cuenta.maxVivas = Math.max(cuenta.maxVivas, (cuenta.vivas += 1));
+      try {
+        await new Promise<void>((bien, mal) => {
+          const t = setTimeout(bien, tarda * 1000);
+          const soltar = (error: unknown) => {
+            clearTimeout(t);
+            mal(error);
+          };
+          signal!.addEventListener('abort', () => {
+            cuenta.canceladas += 1;
+            soltar(new DOMException('cancelado', 'AbortError'));
+          });
+          if (mata) window.addEventListener('offline', () => soltar(sinRed()), { once: true });
+        });
+      } finally {
+        cuenta.vivas -= 1;
+      }
+      cuenta.llego ??= (Date.now() - inicio) / 1000;
+      return sim.servicio.ver(codigo);
+    },
+  };
+  render(<PantallaEntrada codigo={CODIGO_SEMILLA} servicio={servicio} />);
+  await asentar();
+  return {
+    sim,
+    cuenta,
+    /** Un corte de 0.3 s cada `cada` s, hasta que llegue o pase un minuto. */
+    async parpadea(cada: number) {
+      for (let k = 1; cuenta.llego === null && k * cada <= 60; k += 1) {
+        await avanzar(k * cada * 1000 - (Date.now() - inicio));
+        if (cuenta.llego !== null) break;
+        await redDe(false);
+        await avanzar(300);
+        await redDe(true);
+      }
+    },
+  };
+}
+
+describe('AC-01.1: con la red yendo y viniendo, la mesa aparece igual y nada se cancela', () => {
+  // Corte cada tantos segundos, lo que tarda la respuesta, para cuándo tiene que estar (s) y con cuántas peticiones.
+  // @ac AC-01.1
+  it.each([
+    [1, 2, 4, 2, false],
+    [1, 6, 8, 2, false],
+    [2, 4, 7, 2, false],
+    [3, 6, 10, 2, false],
+    [5, 2, 8, 2, false],
+    [5, 2, 8, 2, true],
+    [8, 6, 15, 3, true],
+  ])('un corte cada %i s y una respuesta de %i s: antes de %i s con %i peticiones como mucho (el corte la mata: %s)', async (cada, tarda, antesDe, comoMucho, mata) => {
+    const t = await conRedQueParpadea(tarda, { mata });
+    await t.parpadea(cada);
+    expect(t.cuenta.llego).not.toBeNull();
+    expect(t.cuenta.llego!).toBeLessThanOrEqual(antesDe);
+    expect(t.cuenta.pedidas).toBeLessThanOrEqual(comoMucho);
+    expect(t.cuenta.canceladas).toBe(0);
+    expect(t.cuenta.maxVivas).toBe(1);
+    enLaMesa(false);
+    expect(veces(t.sim, 'unirse')).toBe(0);
+    expect(veces(t.sim, 'entrar')).toBe(0);
   });
 });

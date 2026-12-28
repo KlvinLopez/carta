@@ -58,6 +58,8 @@ export interface OpcionesReintentoSolo<T> {
   alLlegar: (dato: T) => void;
   /** Un reintento recibió una respuesta definitiva: se enseña y ya no se pide más. */
   alRendirse: (error: unknown) => void;
+  /** Qué fallos de un reintento se siguen preguntando; por omisión, los pasajeros. */
+  seRepite?: (error: unknown) => boolean;
 }
 
 /**
@@ -71,9 +73,9 @@ export interface OpcionesReintentoSolo<T> {
  * si lo que iba falla por la red se pide ya (un reintento, no antes de 1 s desde que salió). Tras un `online`, los fallos por la red
  * se repiten según `ESPERAS_TRAS_VOLVER_MS`. Un `Retry-After` se respeta siempre.
  */
-export function useReintentoSolo<T>({ fallo, pedir, alLlegar, alRendirse }: OpcionesReintentoSolo<T>): void {
-  const ultimas = useRef({ pedir, alLlegar, alRendirse });
-  ultimas.current = { pedir, alLlegar, alRendirse };
+export function useReintentoSolo<T>({ fallo, pedir, alLlegar, alRendirse, seRepite = esPasajero }: OpcionesReintentoSolo<T>): void {
+  const ultimas = useRef({ pedir, alLlegar, alRendirse, seRepite });
+  ultimas.current = { pedir, alLlegar, alRendirse, seRepite };
 
   useEffect(() => {
     if (!fallo) return;
@@ -100,10 +102,15 @@ export function useReintentoSolo<T>({ fallo, pedir, alLlegar, alRendirse }: Opci
         retryAfterComoMinimo: true,
         primeraLecturaTrasCada: !yaMismo,
         pedidoAlEmpezarS: pedidoS,
+        // Sin esto el sondeo oye `online` por su cuenta y, en su primera espera, se adelanta al servidor que falló.
+        onlineAdelanta: () => porRed,
         leer: async (_etag, signal) => {
           // Las esperas cortas se hacen aquí dentro: así el sondeo sigue «leyendo» y ocultar la página las cancela.
           for (;;) {
-            if (!navigator.onLine) return { tipo: 'ok', etag: null }; // no sale nada: `online` avisa
+            if (!navigator.onLine) {
+              porRed = true; // no sale nada, y lo que ahora lo impide es la red: `online` avisa
+              return { tipo: 'ok', etag: null };
+            }
             enCamino = signal;
             ultimaLectura = Date.now();
             const salida = regresosDeLaRed();
@@ -113,7 +120,7 @@ export function useReintentoSolo<T>({ fallo, pedir, alLlegar, alRendirse }: Opci
               return { tipo: 'detenida' };
             } catch (error) {
               if (signal.aborted) return { tipo: 'detenida' }; // el sondeo ya no escucha
-              if (!esPasajero(error)) {
+              if (!ultimas.current.seRepite(error)) {
                 ultimas.current.alRendirse(error);
                 return { tipo: 'detenida' };
               }

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { iniciarCanal, type Canal, type Lectura } from '../../compartido/eventos/canal';
 import { ErrorApi } from '../../compartido/http';
 import { intervaloPorFase } from '../canal/fase';
-import { esPasajero, useReintentoSolo } from '../menu/useReintentoSolo';
+import { esPasajero, regresosDeLaRed, useReintentoSolo } from '../menu/useReintentoSolo';
 import { crearEscrituras } from '../orden/escrituras';
 import { SE_DICEN_EN_LA_HOJA, useCambio } from './cambio';
 import { crearClaveDeIntento } from './claveDeIntento';
@@ -45,6 +45,8 @@ export interface FalloEntrada {
   clase: ClaseError;
   reintentarEn: number | null;
   pasajero: boolean;
+  /** `regresosDeLaRed()` al pedir lo que falló (`useReintentoSolo`); `undefined` si no se sabe. */
+  salida: number | undefined;
 }
 
 export type ResultadoSalir =
@@ -91,10 +93,10 @@ type ResultadoEntrada = { tipo: 'dentro'; respuesta: EntrarRespuesta } | { tipo:
 interface EnVuelo {
   promesa: Promise<ResultadoEntrada>;
   control: AbortController;
+  /** `regresosDeLaRed()` al pedirla: si al fallar cambió, la red volvió con ella en camino (T-4.123). */
+  salida: number;
   /** Cuántos la esperan. Sólo el reintento solo se va antes de que responda, con su señal. */
   esperan: number;
-  /** Uno se fue y otro sigue (dos pantallas): quien pregunte ahora la pide de nuevo, no se engancha a la de antes. */
-  dejada: boolean;
 }
 const enVuelo = new WeakMap<ServicioEntrada, Map<string, EnVuelo>>();
 const CLAVE_PASE = '\u0000pase';
@@ -117,51 +119,47 @@ async function entrarPorPase(servicio: ServicioEntrada, pase: PaseInicial, espej
   };
 }
 
-/** La entrada en vuelo de ese código, o una nueva. */
-function vueloDe(servicio: ServicioEntrada, codigo: string | null, pase: PaseInicial, espejo: Espejo): { vuelo: EnVuelo; porCodigo: Map<string, EnVuelo> } {
+/**
+ * La entrada, compartida: la que va en camino para ese código, o una nueva. Con `dejar` (el reintento solo, que no la pidió
+ * nadie) se deja de esperar al cancelarse la señal (la página se ocultó) y, si no la espera nadie más, se cancela en ese
+ * momento: el siguiente la pide de nuevo. Lo que pidió la persona o el montaje no la deja, así que ningún reintento se lo
+ * cancela.
+ */
+function entrarUnica(servicio: ServicioEntrada, codigo: string | null, pase: PaseInicial, espejo: Espejo, dejar?: AbortSignal): EnVuelo {
   const clave = codigo ?? CLAVE_PASE;
   let porCodigo = enVuelo.get(servicio);
   if (!porCodigo) enVuelo.set(servicio, (porCodigo = new Map()));
-  const actual = porCodigo.get(clave);
-  if (actual && !actual.dejada) return { vuelo: actual, porCodigo };
-  const control = new AbortController();
-  const hacer = async (): Promise<ResultadoEntrada> => {
-    if (codigo === null) return entrarPorPase(servicio, pase, espejo, control.signal);
-    const mesa = await servicio.ver(codigo, control.signal);
-    if (!mesa.soy_comensal) return { tipo: 'viendo', mesa };
-    // La respuesta ya venía y ya nadie la espera (la página se ocultó): no se reanuda (T-4.106).
-    if (control.signal.aborted) throw new DOMException('cancelado', 'AbortError');
-    return { tipo: 'dentro', respuesta: await servicio.entrar(codigo, control.signal) };
-  };
-  const promesa = hacer().finally(() => {
-    if (porCodigo.get(clave)?.promesa === promesa) porCodigo.delete(clave);
-  });
-  const vuelo: EnVuelo = { promesa, control, esperan: 0, dejada: false };
-  porCodigo.set(clave, vuelo);
-  return { vuelo, porCodigo };
-}
-
-/**
- * La entrada, compartida. Con `dejar` (el reintento solo, que no la pidió nadie) se deja de esperar al cancelarse la señal
- * y, si no la espera nadie más, se cancela en ese momento: el siguiente la pide de nuevo. Lo que pidió la persona o el
- * montaje no la deja, así que ningún reintento se lo cancela.
- */
-function entrarUnica(servicio: ServicioEntrada, codigo: string | null, pase: PaseInicial, espejo: Espejo, dejar?: AbortSignal): Promise<ResultadoEntrada> {
-  const { vuelo, porCodigo } = vueloDe(servicio, codigo, pase, espejo);
-  vuelo.esperan += 1;
+  let vuelo = porCodigo.get(clave);
+  if (!vuelo) {
+    const control = new AbortController();
+    const salida = regresosDeLaRed();
+    const hacer = async (): Promise<ResultadoEntrada> => {
+      if (codigo === null) return entrarPorPase(servicio, pase, espejo, control.signal);
+      const mesa = await servicio.ver(codigo, control.signal);
+      if (!mesa.soy_comensal) return { tipo: 'viendo', mesa };
+      // La respuesta ya venía y ya nadie la espera (la página se ocultó): no se reanuda (T-4.106).
+      if (control.signal.aborted) throw new DOMException('cancelado', 'AbortError');
+      return { tipo: 'dentro', respuesta: await servicio.entrar(codigo, control.signal) };
+    };
+    const promesa = hacer().finally(() => {
+      if (porCodigo.get(clave)?.promesa === promesa) porCodigo.delete(clave);
+    });
+    vuelo = { promesa, control, salida, esperan: 0 };
+    porCodigo.set(clave, vuelo);
+  }
+  const esperado = vuelo;
+  esperado.esperan += 1;
   dejar?.addEventListener(
     'abort',
     () => {
-      vuelo.esperan -= 1;
-      if (vuelo.esperan > 0) vuelo.dejada = true;
-      else {
-        vuelo.control.abort();
-        if (porCodigo.get(codigo ?? CLAVE_PASE) === vuelo) porCodigo.delete(codigo ?? CLAVE_PASE);
-      }
+      esperado.esperan -= 1;
+      if (esperado.esperan > 0) return;
+      esperado.control.abort();
+      if (porCodigo.get(clave) === esperado) porCodigo.delete(clave);
     },
     { once: true },
   );
-  return vuelo.promesa;
+  return esperado;
 }
 
 function cancelarEntrada(servicio: ServicioEntrada, codigo: string | null) {
@@ -218,7 +216,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   const [escrituras] = useState(crearEscrituras);
 
   const fallar = useCallback(
-    (error: unknown) => {
+    (error: unknown, salida?: number) => {
       const crudo = claseDeError(error);
       // `/m/mesa` sin un pase que sirva no es un navegador que bloquea cookies: ya no es comensal (A5).
       const clase = codigo === null && crudo === 'credencial' ? 'sin_pase' : crudo;
@@ -227,7 +225,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       const espera = error instanceof ErrorApi ? error.reintentarEn : null;
       const detalles = detallesDeRechazo(error);
       faseRef.current = 'error';
-      const fallo = { clase, reintentarEn: espera, pasajero: esPasajero(error) };
+      const fallo = { clase, reintentarEn: espera, pasajero: esPasajero(error), salida };
       setVista({ fase: 'error', clase, restaurante: detalles.restauranteNombre ?? restaurante.current, reintentarEn: espera, detalles, fallo });
     },
     [espejo, codigo],
@@ -268,11 +266,12 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
   const entrar = useCallback(async () => {
     const mio = ++intento.current;
     setVista({ fase: 'cargando' });
+    const vuelo = entrarUnica(servicio, codigo, pase, espejo);
     try {
-      const r = await entrarUnica(servicio, codigo, pase, espejo);
+      const r = await vuelo.promesa;
       if (vivo.current && mio === intento.current) pintar(r);
     } catch (error) {
-      if (vivo.current && mio === intento.current) fallar(error);
+      if (vivo.current && mio === intento.current) fallar(error, vuelo.salida);
     }
   }, [servicio, codigo, pase, espejo, pintar, fallar]);
 
@@ -305,8 +304,9 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
       return;
     }
     const mio = ++intento.current;
+    const vuelo = entrarUnica(servicio, codigo, SIN_PASE, espejo);
     try {
-      const r = await entrarUnica(servicio, codigo, SIN_PASE, espejo);
+      const r = await vuelo.promesa;
       if (!vivo.current || mio !== intento.current) return;
       if (r.tipo === 'viendo') {
         // El pase venció y ya no es comensal: vuelve a ver el menú; para pedir necesita otra llave (Spec 004).
@@ -317,7 +317,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
         setCiclo((c) => c + 1);
       }
     } catch (error) {
-      if (vivo.current && mio === intento.current) fallar(error);
+      if (vivo.current && mio === intento.current) fallar(error, vuelo.salida);
     }
   }, [servicio, codigo, espejo, aplicar, fallar]);
 
@@ -415,7 +415,7 @@ export function useEntrada(codigo: string | null, servicio: ServicioEntrada, esp
     fallo: falloVisto && seRepite(falloVisto.pasajero, falloVisto.clase) ? falloVisto : null,
     pedir: async (signal) => {
       try {
-        return await entrarUnica(servicio, codigo, pase, espejo, signal);
+        return await entrarUnica(servicio, codigo, pase, espejo, signal).promesa;
       } catch (error) {
         // El aviso de la copia dice lo último que falló (la red o el servidor); sin copia la pantalla no cambia.
         const clase = claseDeError(error);
