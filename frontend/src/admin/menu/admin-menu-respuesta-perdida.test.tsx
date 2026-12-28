@@ -1,12 +1,13 @@
 // T-4.82, vuelta adversarial: al tocar «Guardar cambios», o queda en la base lo que la hoja enseña, o la hoja se queda abierta y lo dice.
 // Aquí, cuando la respuesta de un guardado se pierde y cuando el dueño quita algo y lo vuelve a poner (Spec 009, reglas 5 a 8).
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
-import { platilloDe } from '../../mocks/servicioMenuSimulado';
+import { crearServicioMenuSimulado, platilloDe } from '../../mocks/servicioMenuSimulado';
 import type { CambiosPlatillo, Platillo } from './tipos';
-import { conLaHoja, MOLE, montarMenu, NO_SABEMOS, perder, SIN_RED, SIN_SABER, type M } from './utilesPrueba';
+import { useMenu } from './useMenu';
+import { conLaHoja, MOLE, montarMenu, NO_SABEMOS, perder, RESTAURANTE, SIN_RED, SIN_SABER, type M } from './utilesPrueba';
 
 const {
   abrir,
@@ -947,6 +948,49 @@ describe('T-4.82 · cerrar la hoja sin saber si se guardó', () => {
         await agregar(m);
         await cerrada();
         expect(precios(m)).toEqual([21, 75, 60]);
+      });
+
+      // @ac AC-47.5
+      it('el nombre se compara como lo guarda el servidor, también si a `guardar` le llega sin limpiar', async () => {
+        // El editor ya lo manda limpio: por eso se prueba sin él.
+        const { servicio, platillos, llamadasDe } = crearServicioMenuSimulado({ platillos: [platilloDe(1, MOLE)] });
+        const real = servicio.crearPlatillo;
+        servicio.crearPlatillo = async (rid, datos) => {
+          await real(rid, { ...datos, nombre: 'Taco al pastor' });
+          throw SIN_RED();
+        };
+        const { result } = renderHook(() => useMenu(servicio, RESTAURANTE.id));
+        await waitFor(() => expect(result.current.estado.tipo).toBe('listo'));
+        const conDosEspacios = { nombre: 'Taco  al pastor', descripcion: null, que_lleva: null, precio: 60, categoria_id: null, alergenos: [], etiquetas: [], no_lo_lleva: [] };
+        const guardarlo = () => act(() => result.current.guardar(null, conDosEspacios, null, new Set()));
+        await expect(guardarlo()).rejects.toThrow('No sabemos si se guardó');
+        await guardarlo();
+        expect(platillos.map((x) => x.nombre)).toEqual(['Mole negro', 'Taco al pastor']);
+        expect(llamadasDe('crearPlatillo')).toHaveLength(1);
+      });
+
+      // @ac AC-47.5
+      it('si una lectura lo trae mientras su alta sigue en camino, sigue siendo el que se mandó', async () => {
+        const m = await crearSinSaber(); // la Gringa: al cerrar se busca, y esa lectura trae también el Volcán
+        const real = m.sim.servicio.listarPlatillos;
+        let leer = () => {};
+        m.sim.servicio.listarPlatillos = async (...a) => {
+          m.sim.servicio.listarPlatillos = real;
+          await new Promise<void>((sigue) => (leer = sigue));
+          return real(...a);
+        };
+        await descartar(m);
+        let noContesta = () => {};
+        perderElAlta(m, true, new Promise((sigue) => (noContesta = sigue)));
+        await llenar(m, 'Volcán');
+        await agregar(m);
+        await act(async () => leer());
+        expect(await screen.findAllByRole('button', { name: 'Editar Volcán', hidden: true })).toHaveLength(1);
+        await act(async () => noContesta());
+        await loDice(SIN_SABER_NUEVO);
+        await agregar(m);
+        await cerrada();
+        expect(nombres(m)).toEqual(['Mole negro', 'Gringa', 'Volcán']);
       });
 
       // @ac AC-47.20
