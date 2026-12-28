@@ -7,12 +7,12 @@ import { consultaEfectiva } from './busqueda';
 import { almacenFiltrosLocal, FILTROS_VACIOS, hayFiltros, mismosFiltros, type AlmacenFiltros, type Filtros } from './filtros';
 import { tarjetaAbierta } from './posicion';
 import type { MenuLeido, ServicioMenu } from './servicioMenu';
-import { esPasajero, useReintentoSolo } from './useReintentoSolo';
+import { esPasajero, regresosDeLaRed, useReintentoSolo } from './useReintentoSolo';
 
 export type EstadoMenu =
   | { fase: 'cargando' }
   | { fase: 'listo'; menu: MenuLeido }
-  | { fase: 'error'; clase: ClaseError; reintentarEn: number | null; pasajero: boolean };
+  | { fase: 'error'; clase: ClaseError; reintentarEn: number | null; pasajero: boolean; salida?: number };
 
 /**
  * Mientras el menú está a la vista se vuelve a pedir cada 25 s (AC-04.4: un platillo agotado se ve en ≤ 60 s). La
@@ -32,8 +32,9 @@ function mismoMenu(a: MenuLeido, b: MenuLeido): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-function deFallo(error: unknown): EstadoMenu {
-  return { fase: 'error', clase: claseDeError(error), reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null, pasajero: esPasajero(error) };
+/** `salida`: `regresosDeLaRed()` antes de pedir lo que falló (`useReintentoSolo`). */
+function deFallo(error: unknown, salida?: number): EstadoMenu {
+  return { fase: 'error', clase: claseDeError(error), reintentarEn: error instanceof ErrorApi ? error.reintentarEn : null, pasajero: esPasajero(error), salida };
 }
 
 /** Lo pedido sin un worker que controle la página no pasó por él: no quedó copia para cuando falte la red (ADR-016). */
@@ -92,12 +93,13 @@ export function useControladorMenu({ slug, servicio, analitica, almacen = almace
     const control = new AbortController();
     setEstado({ fase: 'cargando' });
     const sinCopia = sinWorker();
+    const salida = regresosDeLaRed();
     servicio.menu(slug, control.signal).then(
       (menu) => {
         if (!control.signal.aborted) recibir(menu, sinCopia);
       },
       (error: unknown) => {
-        if (!control.signal.aborted) setEstado(deFallo(error));
+        if (!control.signal.aborted) setEstado(deFallo(error, salida));
       },
     );
     return () => control.abort();

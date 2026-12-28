@@ -42,6 +42,10 @@
  *      `click`. **Los navegadores de escritorio no tienen teclado de pantalla:** la página sustituye `visualViewport` por
  *      uno de mentira que sube con el foco en un campo de texto y baja, en el acto, al perderlo. Cuánto tapa un iPhone de
  *      verdad, y su barra flotante, no lo dice este paso.
+ *   n. (T-4.123, AC-42.1) con mala red, el menú se vuelve a pedir a tiempo: con la petición del menú colgada y el worker al
+ *      mando, sale la copia a los ~4 s, el worker cancela la suya a los ~12 s y la siguiente llega al servidor sin quedar
+ *      detrás de ella; un menú que llega a medias no pisa la copia ni deja un rechazo sin atender en el worker; el que
+ *      llega a los 6 s sigue actualizando la copia; y un `online` con la petición en camino, que luego falla, la repite ya.
  *   m. (T-4.121, AC-04.3) quien desliza 60, 150 o 250 px mientras el menú se ve en esqueleto sigue a la misma altura
  *      cuando llega, mirando y ya en la mesa; y con el menú puesto la página se sigue anclando (algo que crece arriba no
  *      mueve lo que se ve). En Chromium el dedo va por CDP; en WebKit, que no tiene ese protocolo, se desplaza por programa.
@@ -69,7 +73,7 @@ const SOLO_F = process.argv.includes('--solo-f');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 120;
+const PASOS = 130;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -104,10 +108,11 @@ const contestar503 = (res) => {
 
 /** En WebKit el proxy es el propio frente con HTTPS: otro puerto delante no sería un origen que la API admita. */
 function proxyEnElFrente() {
-  const estado = { menu503: false, demoraMenuMs: 0 };
+  const estado = { menu503: false, demoraMenuMs: 0, delMenu: null };
   servidor.frente.estado.interceptar = (req, res, seguir) => {
     if (!esElMenu(req.url)) return false;
-    if (estado.menu503) contestar503(res);
+    if (estado.delMenu) estado.delMenu(res, seguir);
+    else if (estado.menu503) contestar503(res);
     else if (estado.demoraMenuMs) setTimeout(seguir, estado.demoraMenuMs);
     else return false;
     return true;
@@ -119,7 +124,7 @@ function proxyEnElFrente() {
 function levantarProxy() {
   if (WEBKIT) return proxyEnElFrente();
   const destino = new URL(servidor.origen);
-  const estado = { menu503: false, demoraMenuMs: 0 };
+  const estado = { menu503: false, demoraMenuMs: 0, delMenu: null };
   const frente = createServer((req, res) => {
     if (estado.menu503 && esElMenu(req.url)) {
       contestar503(res);
@@ -136,7 +141,8 @@ function levantarProxy() {
       });
       req.pipe(saliente);
     };
-    if (estado.demoraMenuMs && esElMenu(req.url)) setTimeout(reenviar, estado.demoraMenuMs);
+    if (estado.delMenu && esElMenu(req.url)) estado.delMenu(res, reenviar);
+    else if (estado.demoraMenuMs && esElMenu(req.url)) setTimeout(reenviar, estado.demoraMenuMs);
     else reenviar();
   });
   return new Promise((listo) => frente.listen(0, '127.0.0.1', () => listo({ frente, estado, origen: `http://localhost:${frente.address().port}` })));
@@ -312,6 +318,153 @@ const crecerArriba = (pagina) =>
   });
 
 /** g. Lo que Chromium dice que impide instalar la app (CDP, con un perfil de verdad). */
+/** Añade cabeceras a lo que la API conteste por `res`. */
+function conCabeceras(res, extra) {
+  const escribir = res.writeHead.bind(res);
+  res.writeHead = (estado, cabeceras) => escribir(estado, { ...cabeceras, ...extra });
+}
+
+/** Paso n (T-4.123): la petición del menú que no contesta, la que llega tarde y el `online` que llega antes que el fallo. */
+async function menuConMalaRed(navegador, proxy, codigo) {
+  decir('n. con mala red, el menú se vuelve a pedir a tiempo');
+  const contexto = await contextoNuevo(navegador);
+  const p = await contexto.newPage();
+  const retenidas = [];
+  try {
+    // Sin `max-age=30`: si no, la caché HTTP del navegador contesta las siguientes y no llegan al servidor.
+    const sinCacheHttp = (res, seguir) => {
+      conCabeceras(res, { 'cache-control': 'no-cache' });
+      seguir();
+    };
+    proxy.estado.delMenu = sinCacheHttp;
+    await p.goto(`${ORIGEN}/m/${codigo}/menu`, { waitUntil: 'load' });
+    await menuDeLaCeiba(p).waitFor({ timeout: 20000 });
+    const hayCopia = await esperarA(async () => (await p.evaluate(() => Boolean(navigator.serviceWorker.controller))) && (await copiaDelMenu(p)), { plazo: 40_000 });
+    comprobar('el service worker está al mando y hay copia del menú', hayCopia);
+    const sueltos = [];
+    if (!WEBKIT) {
+      const [trabajador] = contexto.serviceWorkers();
+      await trabajador.evaluate(() => {
+        self.__sueltos = [];
+        self.addEventListener('unhandledrejection', (e) => self.__sueltos.push(String(e.reason)));
+      });
+      sueltos.push(async () => trabajador.evaluate(() => self.__sueltos));
+    }
+    const aviso = p.getByText(/última copia guardada del menú/);
+    const enLaCopia = () =>
+      p.evaluate(async (url) => {
+        const r = await caches.match(url);
+        return r ? { guion: r.headers.get('x-guion'), categorias: (await r.json()).categorias.length } : null;
+      }, `${ORIGEN}/api/v1/p/menu/${SLUG}`);
+
+    /** La primera petición del menú se queda como diga `colgar`; las demás pasan. Devuelve las horas de llegada y de cierre. */
+    const colgarLaPrimera = (colgar) => {
+      const visto = { llegadas: [], cerradaEn: null };
+      proxy.estado.delMenu = (res, seguir) => {
+        visto.llegadas.push(Date.now());
+        if (visto.llegadas.length > 1) return sinCacheHttp(res, seguir);
+        retenidas.push(res);
+        res.on('close', () => (visto.cerradaEn = Date.now()));
+        colgar(res);
+      };
+      return visto;
+    };
+    const segundos = (visto, hora) => (hora === null || hora === undefined ? null : Math.round((hora - visto.llegadas[0]) / 100) / 10);
+
+    // Sin contestar nunca.
+    let visto = colgarLaPrimera(() => undefined);
+    await p.reload({ waitUntil: 'load' });
+    const conCopia = await aviso.waitFor({ timeout: 10_000 }).then(() => true, () => false);
+    const copiaEn = visto.llegadas.length ? segundos(visto, Date.now()) : null;
+    // @ac AC-42.1
+    comprobar('con la petición del menú colgada, la copia sale a los ~4 s', conCopia && copiaEn >= 3 && copiaEn <= 7, `${copiaEn} s`);
+    await esperarA(() => visto.llegadas.length > 1 && visto.cerradaEn !== null, { plazo: 45_000 });
+    // @ac AC-42.1
+    comprobar('el worker cancela la suya (entre 10 y 14 s)', segundos(visto, visto.cerradaEn) >= 10 && segundos(visto, visto.cerradaEn) <= 14, `cerrada a los ${segundos(visto, visto.cerradaEn)} s`);
+    // @ac AC-42.1
+    comprobar('la siguiente llega al servidor sin quedar detrás de la colgada (antes de 17 s)', segundos(visto, visto.llegadas[1]) !== null && segundos(visto, visto.llegadas[1]) <= 17, `llegó a los ${segundos(visto, visto.llegadas[1])} s`);
+    // @ac AC-42.1
+    comprobar('y el menú vuelve a ser el del servidor', await aviso.waitFor({ state: 'detached', timeout: 20_000 }).then(() => true, () => false));
+
+    // A medias: cabeceras y medio cuerpo, y nada más.
+    visto = colgarLaPrimera((res) => {
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache', 'x-guion': 'a-medias' });
+      res.write('{"restaurante":');
+    });
+    await p.reload({ waitUntil: 'load' });
+    await esperarA(() => visto.cerradaEn !== null, { plazo: 20_000 });
+    await espera(1000);
+    const trasMedias = await enLaCopia();
+    // @ac AC-42.1
+    comprobar(
+      'un menú a medias se cancela (entre 10 y 14 s) y no pisa la copia',
+      segundos(visto, visto.cerradaEn) >= 10 && segundos(visto, visto.cerradaEn) <= 14 && trasMedias !== null && trasMedias.guion !== 'a-medias' && trasMedias.categorias > 0,
+      `cerrada a los ${segundos(visto, visto.cerradaEn)} s; copia ${JSON.stringify(trasMedias)}`,
+    );
+    if (WEBKIT) saltar('n. sin rechazos sin atender en el worker', 'Playwright sólo deja mirar dentro de un service worker en Chromium');
+    else {
+      const sinAtender = await sueltos[0]();
+      comprobar('sin rechazos sin atender en el worker', sinAtender.length === 0, limpio(sinAtender.join(' | ')));
+    }
+
+    // Tarde, pero antes del corte: la copia sale a los 4 s y la respuesta la actualiza. Se suelta antes lo retenido, para
+    // que este caso no dependa de los anteriores: también debe valer con el worker de antes.
+    retenidas.splice(0).forEach((res) => res.destroy());
+    visto = { llegadas: [] };
+    proxy.estado.delMenu = (res, seguir) => {
+      visto.llegadas.push(Date.now());
+      if (visto.llegadas.length > 1) return sinCacheHttp(res, seguir);
+      conCabeceras(res, { 'cache-control': 'no-cache', 'x-guion': 'tarde' });
+      setTimeout(seguir, 6000);
+    };
+    await p.reload({ waitUntil: 'load' });
+    const copiaAntes = await aviso.waitFor({ timeout: 6000 }).then(() => true, () => false);
+    const actualizada = await esperarA(async () => (await enLaCopia())?.guion === 'tarde', { plazo: 8000 });
+    // @ac AC-42.1
+    comprobar('una respuesta que llega a los 6 s sigue actualizando la copia', copiaAntes && actualizada, `copia a la vista ${copiaAntes}, actualizada ${actualizada}`);
+
+    // Cuánto tarda en enterarse el worker de que la página soltó la suya (punto 5 del encargo): se mide, no se exige.
+    visto = colgarLaPrimera(() => undefined);
+    await p.evaluate((url) => {
+      const control = new AbortController();
+      setTimeout(() => control.abort(), 2000);
+      fetch(url, { signal: control.signal, cache: 'reload' }).catch(() => undefined);
+    }, `/api/v1/p/menu/${SLUG}`);
+    await esperarA(() => visto.cerradaEn !== null, { plazo: 20_000 });
+    decir(`  · la página soltó la suya a los 2 s; el servidor vio cerrada la del worker a los ${segundos(visto, visto.cerradaEn)} s`);
+  } finally {
+    proxy.estado.delMenu = null;
+    retenidas.forEach((res) => res.destroy());
+    await contexto.close();
+  }
+
+  // El aviso antes que el fallo, con la red de verdad del navegador y sin worker de por medio.
+  const sinWorker = await contextoNuevo(navegador, 'block');
+  try {
+    const q = await sinWorker.newPage();
+    const llegadas = [];
+    let retenida = null;
+    await q.route('**/api/v1/p/menu/**', (ruta) => {
+      llegadas.push(Date.now());
+      if (llegadas.length === 1) retenida = ruta;
+      else void ruta.continue();
+    });
+    await q.goto(`${ORIGEN}/m/${codigo}/menu`, { waitUntil: 'load' });
+    await esperarA(() => retenida !== null);
+    await q.evaluate(() => void window.dispatchEvent(new Event('online')));
+    await espera(100);
+    const fallo = Date.now();
+    await retenida.abort('failed');
+    await esperarA(() => llegadas.length > 1, { plazo: 12_000 });
+    const tardo = llegadas.length > 1 ? llegadas[1] - fallo : null;
+    // @ac AC-42.1
+    comprobar('con `online` antes del fallo, el menú se vuelve a pedir ya (antes de 2 s)', tardo !== null && tardo <= 2000, `${tardo} ms`);
+    comprobar('y aparece', await menuDeLaCeiba(q).waitFor({ timeout: 10_000 }).then(() => true, () => false));
+  } finally {
+    await sinWorker.close();
+  }
+}
+
 async function instalabilidad() {
   const perfil = mkdtempSync(join(tmpdir(), 'pwa-perfil-'));
   const persistente = await abrirPerfil(perfil, { viewport: { width: 390, height: 844 } });
@@ -980,6 +1133,8 @@ async function main() {
         await contexto.close();
       }
     }
+
+    await menuConMalaRed(navegador, proxy, codigo);
 
     await pasoF();
   } finally {

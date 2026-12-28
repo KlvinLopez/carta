@@ -3,6 +3,9 @@
 // navegador real prueba (que el worker evalúe y se active) lo hace `scripts/verificar-pwa.mjs`.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PLAZO_MS } from '../comensal/entrada/servicio';
+import { MENU_CORTE_RED_MS, MENU_PLAZO_RED_S } from './rutas';
+
 const rutas: { coincide: (a: { request: Request; url: URL }) => boolean; estrategia: unknown }[] = [];
 const estrategias: { tipo: string; opciones: Record<string, unknown> }[] = [];
 const expiraciones: Record<string, unknown>[] = [];
@@ -58,6 +61,7 @@ type Plugin = {
   cachedResponseWillBeUsed?: (a: { cachedResponse?: Response }) => Promise<Response | null>;
   fetchDidSucceed?: (a: { request: Request; response: Response }) => Promise<Response>;
   handlerDidError?: (a: { request: Request }) => Promise<Response | undefined>;
+  requestWillFetch?: (a: { request: Request }) => Promise<Request>;
 };
 
 beforeEach(async () => {
@@ -116,7 +120,7 @@ describe('sw.ts: el menú', () => {
     expect(expiraciones).toContainEqual(expect.objectContaining({ maxEntries: 20, maxAgeSeconds: 43_200 }));
     // Los estáticos: tope de 80 y sin caducidad por tiempo.
     expect(expiraciones).toContainEqual(expect.objectContaining({ maxEntries: 80 }));
-    expect((nf.opciones.plugins as unknown[]).length).toBe(4); // guardable, fallos del servidor, caducidad, marca de copia
+    expect((nf.opciones.plugins as unknown[]).length).toBe(5); // corte de red, guardable, fallos del servidor, caducidad, marca de copia
   });
 
   it('sólo guarda un 200 JSON sin no-store, con la clave sin query', async () => {
@@ -157,6 +161,64 @@ describe('sw.ts: el menú', () => {
       const r = new Response('{}', { status: estado });
       expect(await p.fetchDidSucceed!({ request, response: r })).toBe(r);
     }
+  });
+});
+
+describe('sw.ts: la petición del menú lleva su plazo (T-4.123)', () => {
+  const corte = () => plugins().find((p) => p.requestWillFetch)!;
+  const pedida = (senal?: AbortSignal) =>
+    new Request(`${origen()}/api/v1/p/menu/la-ceiba`, { headers: { 'If-None-Match': '"v1"' }, signal: senal });
+
+  // @ac AC-42.1
+  it('el plazo del worker es mayor que el de la copia y vence antes que el de la página', () => {
+    expect(MENU_CORTE_RED_MS).toBeGreaterThan(MENU_PLAZO_RED_S * 1000);
+    expect(PLAZO_MS - MENU_CORTE_RED_MS).toBeGreaterThanOrEqual(2_000);
+  });
+
+  // @ac AC-42.1
+  it('al vencer cancela la petición; antes, no, y lo demás viaja igual', async () => {
+    vi.useFakeTimers();
+    try {
+      const sale = await corte().requestWillFetch!({ request: pedida() });
+      expect(sale.url).toBe(`${origen()}/api/v1/p/menu/la-ceiba`);
+      expect(sale.headers.get('If-None-Match')).toBe('"v1"'); // sin él no hay 304
+      expect(sale.cache).toBe('default');
+      await vi.advanceTimersByTimeAsync(MENU_CORTE_RED_MS - 1);
+      expect(sale.signal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sale.signal.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // @ac AC-42.1
+  it('si la página cancela la suya y el navegador lo avisa, se cancela también', async () => {
+    const pagina = new AbortController();
+    const sale = await corte().requestWillFetch!({ request: pedida(pagina.signal) });
+    expect(sale.signal.aborted).toBe(false);
+    pagina.abort();
+    expect(sale.signal.aborted).toBe(true);
+    const yaCancelada = await corte().requestWillFetch!({ request: pedida(pagina.signal) });
+    expect(yaCancelada.signal.aborted).toBe(true);
+  });
+
+  // @ac AC-42.1
+  it('un 200 cuyo cuerpo quedó a medias no se guarda: `cache.put` rechazaría sin nadie que lo atienda', async () => {
+    const guardable = plugins().find((p) => p.cacheWillUpdate)!;
+    const partido = new Response(
+      new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode('{"a":'));
+          c.error(new DOMException('cortada', 'AbortError'));
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+    expect(await guardable.cacheWillUpdate!({ response: partido })).toBeNull();
+    const entero = new Response('{"a":1}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    const guardada = await guardable.cacheWillUpdate!({ response: entero });
+    expect(await guardada!.json()).toEqual({ a: 1 }); // mirar el cuerpo no lo gasta
   });
 });
 

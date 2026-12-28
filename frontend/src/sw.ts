@@ -10,7 +10,8 @@
 //    (`/m/<código>` es una credencial: ninguna clave de Cache Storage la contiene).
 //  - `/assets/` y `/fonts/` con hash: caché primero, al usarse (así los trozos de /admin no se bajan solos).
 //  - `GET /api/v1/p/menu/{slug}`: red primero con plazo corto y, si falla, la última copia (con la
-//    cabecera `X-Carta-Copia` para que la pantalla lo diga). Es lo ÚNICO de la API que se guarda.
+//    cabecera `X-Carta-Copia` para que la pantalla lo diga). Es lo ÚNICO de la API que se guarda. Su petición se cancela
+//    a los `MENU_CORTE_RED_MS`, antes de que la página suelte la suya.
 //  - Todo lo demás (`/api` restante, otros orígenes, POST…) pasa a la red sin tocar.
 //
 // Actualización: sin `skipWaiting`. Una versión nueva se instala y espera a que ninguna pestaña dependa de la
@@ -30,6 +31,7 @@ import {
   CACHE_ESTATICOS,
   CACHE_MENU,
   ESTATICOS_MAX_ENTRADAS,
+  MENU_CORTE_RED_MS,
   MENU_MAX_EDAD_S,
   MENU_MAX_ENTRADAS,
   MENU_PLAZO_RED_S,
@@ -86,9 +88,34 @@ registerRoute(
   }),
 );
 
+/**
+ * La petición del menú lleva su propio plazo (T-4.123): la página suelta la suya a los 15 s, pero Chromium no se lo
+ * avisa al worker, y mientras aquí siga viva retiene la siguiente a la misma dirección. Con un reloj y no con
+ * `AbortSignal.timeout`, que no tienen los Safari de iOS 15. Al vencer con la copia ya servida no pasa nada más.
+ */
+const corteDeRed: WorkboxPlugin = {
+  requestWillFetch: async ({ request }) => {
+    const corte = new AbortController();
+    const cortar = () => corte.abort();
+    setTimeout(cortar, MENU_CORTE_RED_MS); // sobre una respuesta ya leída no hace nada
+    request.signal.addEventListener('abort', cortar);
+    if (request.signal.aborted) cortar();
+    return new Request(request, { signal: corte.signal });
+  },
+};
+
 /** Guarda sólo lo que `esGuardable` admite, con una clave sin query (el slug basta). */
 const soloMenuGuardable: WorkboxPlugin = {
-  cacheWillUpdate: async ({ response }) => (esGuardable(response) ? response : null),
+  cacheWillUpdate: async ({ response }) => {
+    if (!esGuardable(response)) return null;
+    // Sólo un cuerpo entero: si el corte (o la red) lo partió, `cache.put` rechaza y Workbox deja ese rechazo sin atender.
+    try {
+      await response.clone().arrayBuffer();
+    } catch {
+      return null;
+    }
+    return response;
+  },
   cacheKeyWillBeUsed: async ({ request }) => {
     const url = new URL(request.url);
     return new Request(url.origin + url.pathname);
@@ -133,6 +160,7 @@ registerRoute(
     cacheName: CACHE_MENU,
     networkTimeoutSeconds: MENU_PLAZO_RED_S,
     plugins: [
+      corteDeRed,
       soloMenuGuardable,
       fallosDelServidor,
       new ExpirationPlugin({ maxEntries: MENU_MAX_ENTRADAS, maxAgeSeconds: MENU_MAX_EDAD_S, purgeOnQuotaError: true }),

@@ -267,15 +267,17 @@ describe('AC-04.4: cuándo se pide y cuándo no', () => {
 
   // @ac AC-04.4
   it.each([
-    ['`online`', vuelveLaRed],
+    // Tras `online`, además, las esperas cortas de T-4.123: en esos 30 s salen a 1 s, 2 s más, 8 s más y 16 s más.
+    ['`online`', vuelveLaRed, 8],
     [
       'volver la pestaña',
       async () => {
         await pestana(true);
         await pestana(false);
       },
+      5,
     ],
-  ])('tras varios fallos, con %s no se espera el retroceso', async (_nombre, volver) => {
+  ])('tras varios fallos, con %s no se espera el retroceso', async (_nombre, volver, alCabo) => {
     const { sim } = await montarMenu({ error: sinRed() });
     await avanzar(8_000 + 16_000 + 2_000); // lo siguiente sería 30 s después
     expect(sim.llamadas).toHaveLength(3);
@@ -283,7 +285,7 @@ describe('AC-04.4: cuándo se pide y cuándo no', () => {
     expect(sim.llamadas).toHaveLength(4);
     // Y la espera vuelve a empezar, sin dos relojes.
     await avanzar(30_000);
-    expect(sim.llamadas).toHaveLength(5);
+    expect(sim.llamadas).toHaveLength(alCabo);
   });
 
   // @ac AC-04.4
