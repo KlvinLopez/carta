@@ -39,7 +39,7 @@ export const TIEMPOS = {
 };
 
 /** Sólo nombres que se ven en el menú de la semilla; el guion pide los primeros disponibles. */
-const PLATILLOS_POR_PERSONA = 2;
+export const PLATILLOS_POR_PERSONA = 2;
 
 const sinProxy = () => Object.fromEntries(Object.entries(process.env).filter(([nombre]) => !/proxy/i.test(nombre)));
 /** El navegador del visitante sólo resuelve nombres de esta máquina (AC-46.9). */
@@ -62,7 +62,7 @@ function relojes(ritmo) {
   };
 }
 
-const consultas = (servidor) => ({
+export const consultas = (servidor) => ({
   mesa: (numero) => servidor.sql(`select m.id from mesa m join restaurante r on r.id = m.restaurante_id where r.slug = '${SLUG}' and m.numero = ${Number(numero)}`),
   sesion: (mesaId) => servidor.sql(`select id from sesion_grupal where mesa_id = '${mesaId}' and fin is null`),
   terminada: (sesion) => servidor.sql(`select fin is not null from sesion_grupal where id = '${sesion}'`) === 't',
@@ -80,7 +80,7 @@ const filas = (texto) => texto.split('\n').filter(Boolean).map((f) => f.split('|
 
 const comensalDe = (servidor) => new ComensalHttp(new ClienteHttp(`${servidor.origen}/api/v1/p`, servidor.puerto));
 
-async function pedirLoSuyo(comensal, platillos, desde) {
+export async function pedirLoSuyo(comensal, platillos, desde) {
   for (let i = 0; i < PLATILLOS_POR_PERSONA; i += 1) await comensal.agregar(platillos[(desde + i * 3) % platillos.length]);
   await comensal.confirmar();
 }
@@ -402,7 +402,7 @@ export async function prepararMundo(personaje, { carpeta, tope, ritmo = 1 }) {
 }
 
 /** El aparato ya autorizado, como lo dejaría el dueño: la app del personal enseña su código y el dueño lo aprueba. */
-async function autorizarAparato(servidor, pagina, nombre) {
+export async function autorizarAparato(servidor, pagina, nombre) {
   await pagina.goto(`${servidor.origen}/staff/${SLUG}`);
   const qr = pagina.getByRole('img', { name: /^Código QR de / });
   await qr.waitFor({ timeout: 30_000 });

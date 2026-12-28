@@ -10,6 +10,7 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const GRAVEDAD = ['alta', 'media', 'baja'];
 const LOGRADO = { si: 'Sí', a_medias: 'A medias', no: 'No' };
@@ -25,7 +26,21 @@ function capturaDe(corrida, sospecha) {
   return corrida.registro.find((r) => r.paso === sospecha.paso)?.captura;
 }
 
-export function redactar(corrida, juicio, { carpeta, pesos }) {
+/** Lo que midió `repetir-mesero.mjs`, sin modelo. */
+function seccionDeRepeticion(r) {
+  const l = ['## Repetido a mano, sin modelo', ''];
+  l.push(`Lo mide \`pruebas/visitantes/repetir-mesero.mjs\` (teléfono de ${r.ancho} × ${r.alto}, Lupita dentro, Chromium) sobre el código de \`${r.commit}\`, el ${r.fecha}. Son guiones: repiten lo que se ve, no lo que una persona entiende.`, '');
+  l.push(`**Cuánto hay que bajar para llegar a «Atender»** (una ronda sin atender y ${r.platillosPorPersona} platillos por persona):`, '');
+  l.push('| Comensales | Desde el inicio de la página hasta el botón |', '|---|---|');
+  for (const h of r.alturas) l.push(`| ${h.comensales} | ${miles(h.hastaAtender)} px |`);
+  l.push('', `**Con el detalle de la mesa ${r.mesaAbierta} abierto, ${r.segundosTrasElAviso} s después de cada aviso:**`, '');
+  l.push('| Aviso | Dónde estaba la pantalla | ¿Sonó? | Texto visible |', '|---|---|---|---|');
+  for (const a of r.avisos) l.push(`| ${a.que} | ${a.pantalla} | ${a.sono ? 'sí' : 'no'} | ${a.igual ? 'idéntico' : `cambió: ${a.cambio}`} |`);
+  l.push('');
+  return l;
+}
+
+export function redactar(corrida, juicio, { carpeta, pesos, repeticion = null }) {
   const { consumo, mundo, fin } = corrida;
   const sinUsar = corrida.dudas.filter((d) => !juicio.sospechas.some((s) => s.duda === d.numero));
   if (sinUsar.length) throw new Error(`Faltan en el juicio las dudas ${sinUsar.map((d) => d.numero).join(', ')}.`);
@@ -73,6 +88,7 @@ export function redactar(corrida, juicio, { carpeta, pesos }) {
     l.push(imagen(capturaDe(corrida, s), s.titulo), '');
   });
 
+  if (repeticion) l.push(...seccionDeRepeticion(repeticion));
   if (juicio.observaciones?.length) {
     l.push('## Otras cosas del registro', '');
     juicio.observaciones.forEach((o) => l.push(`- ${o}`));
@@ -98,13 +114,6 @@ export function redactar(corrida, juicio, { carpeta, pesos }) {
     l.push('## Lo que costarían los otros cuatro (supuesto)', '');
     l.push(`No se han corrido. **Supongo** que cada uno cuesta como éste (${usd(consumo.usd)}) y que, en el peor caso, llega al tope de ${corrida.tope} acciones a ${porAccion.toFixed(4)} USD por acción (${usd(porAccion * corrida.tope)}). Los cuatro juntos: **unos ${usd(4 * consumo.usd)}, y hasta ${usd(4 * porAccion * corrida.tope)} si todos llegan al tope**. La cuenta se queda corta si la caché rinde menos, porque cada acción carga las pantallas anteriores y las corridas largas pesan más por acción. **Dato por conseguir:** correrlos (una vez cada uno).`, '');
   }
-  if (juicio.construccion) {
-    const c = juicio.construccion;
-    l.push('## Lo que gastó construir la herramienta', '');
-    l.push(`Aparte del visitante. ${c.como}`, '');
-    l.push('| Tokens | Valor |', '|---|---|');
-    l.push(`| Entrada | ${miles(c.entrada)} |`, `| Salida | ${miles(c.salida)} |`, `| Caché leídos | ${miles(c.cacheLeida)} |`, `| Caché escritos | ${miles(c.cacheEscrita)} |`, '');
-  }
   l.push('## Límites de esta corrida', '');
   juicio.limites.forEach((t) => l.push(`- ${t}`));
   l.push('');
@@ -128,8 +137,11 @@ function main([origen, destino]) {
     if (!existsSync(aqui)) throw new Error(`Falta la captura ${nombre}.`);
     guardadas += statSync(aqui).size;
   }
-  writeFileSync(informe, redactar(corrida, juicio, { carpeta: basename(carpeta), pesos: { guardadas, cuantas: usadas.length } }));
+  // Lo que se repitió a mano, si se hizo: `repetir-mesero.mjs` lo deja junto al juicio.
+  const aMano = join(carpeta, 'repeticion.json');
+  const repeticion = existsSync(aMano) ? JSON.parse(readFileSync(aMano, 'utf8')) : null;
+  writeFileSync(informe, redactar(corrida, juicio, { carpeta: basename(carpeta), pesos: { guardadas, cuantas: usadas.length }, repeticion }));
   console.log(`${informe}: ${juicio.sospechas.length} sospechas, ${usadas.length} capturas, ${Math.round(guardadas / 1024)} KB`);
 }
 
-main(process.argv.slice(2));
+if (process.argv[1] === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

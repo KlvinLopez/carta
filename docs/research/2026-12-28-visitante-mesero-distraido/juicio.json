@@ -10,7 +10,7 @@
       "titulo": "La llamada de la mesa suena y, con la pantalla abajo, no se ve nada",
       "gravedad": "alta",
       "paso": 17,
-      "vio": "Oyó «Tu teléfono sonó» con la mesa 5 abierta y la pantalla abajo, en la comanda. Nada de lo visible cambió. Esperó otros 20 s (acción 18), subió (19 y 20) y entonces encontró «La mesa llama» y tocó «Atender» (21).",
+      "vio": "Oyó «Tu teléfono sonó» (acción 17) con la mesa 5 abierta y la pantalla abajo, en la comanda. Esperó otros 20 s (18), subió (19 y 20) y entonces encontró «La mesa llama» y tocó «Atender» (21). No lo anotó como duda. Que lo visible no cambiara al sonar **no sale del registro de esta corrida**: sale de repetirlo sin modelo (abajo, «Repetido a mano»).",
       "supongo": "El aviso de la llamada es una tarjeta arriba del detalle de la mesa; no hay nada fijo a la vista. Alguien con prisa puede oír el sonido, no ver por qué y seguir en lo suyo.",
       "repetir": "Mesa 5 con dos comensales y la comanda atendida; en el teléfono del mesero, bajar hasta «Servida»; desde un comensal, «Llamar al mesero»; mirar si cambia algo de lo visible.",
       "pantalla": "detalle de la mesa 5"
@@ -21,15 +21,15 @@
       "paso": 13,
       "vio": "Al sonar el teléfono, arriba de la mesa decía «Comanda lista · 0 min»; más abajo, la comanda decía «Nueva». Lo anotó dentro de su duda (acción 24) y lo repitió al terminar.",
       "supongo": "El nombre es el de AC-30.10 (decisión C3 de Calvin): la mesa terminó de armar el pedido y falta atenderlo. A quien no lo sabe le suena a que la cocina ya terminó. Cambiarlo es de Calvin.",
-      "repetir": "Con una ronda recién enviada, preguntar a alguien que no conozca la app qué cree que significa «Comanda lista».",
+      "repetir": "Con una ronda recién enviada, preguntar a un mesero de verdad qué cree que significa «Comanda lista». Es de una sola corrida: un guion no puede repetir lo que alguien entiende.",
       "pantalla": "detalle de la mesa 5"
     },
     {
-      "titulo": "Para atender la comanda nueva hay que bajar dos pantallas",
+      "titulo": "La comanda nueva llega al pie de la primera pantalla y hay que bajar para atenderla",
       "gravedad": "media",
       "paso": 13,
-      "vio": "Sonó en la acción 13; deslizó en la 14 y la 15 y tocó «Atender» en la 16. Antes de la comanda van el encabezado, los botones de la mesa y una tarjeta por comensal.",
-      "supongo": "Con más comensales queda todavía más abajo. No falló: encontró el botón.",
+      "vio": "Sonó en la acción 13. La captura de esa acción ya enseña «Comanda 1 · Nueva» al pie, sin su botón; deslizó media pantalla dos veces (14 y 15) y tocó «Atender» en la 16. Antes de la comanda van el encabezado, los botones de la mesa y una tarjeta por comensal.",
+      "supongo": "Con más comensales queda más abajo: las alturas medidas están en «Repetido a mano». No falló: encontró el botón.",
       "repetir": "Mesa con cuatro comensales y una ronda sin atender, en un teléfono de 390 × 844.",
       "pantalla": "detalle de la mesa 5"
     },
@@ -48,15 +48,9 @@
     "Tocó «Sí, cobré $405.00» (acción 40) antes de recibir la frase «Aquí le dejo el dinero de los dos» (acción 41). Puede ser sólo el orden en que le llegan las frases del guion: no lo cuento como sospecha.",
     "Lo mío, no suyo: en las capturas, el encabezado («Agotado», «Cambiar de persona», «Salir», «← Mesas») se lleva cerca de un tercio de la pantalla antes de «Mesa 5»."
   ],
-  "construccion": {
-    "como": "Sumado de la transcripción de la sesión que la construyó, hasta las 10:49 UTC del 28 de diciembre (incluye la herramienta, las pruebas, las dos corridas y casi todo este informe; no la puerta de calidad ni la revisión). No incluye al visitante, que va en su propia cuenta.",
-    "entrada": 214,
-    "salida": 190601,
-    "cacheLeida": 32030495,
-    "cacheEscrita": 883289
-  },
   "limites": [
     "Una corrida de un personaje: lo que no tropezó no está descartado.",
+    "Las sospechas primera y tercera se repitieron sin modelo (`pruebas/visitantes/repetir-mesero.mjs`); la de «Comanda lista» es de una sola corrida.",
     "Los dos comensales son guion, sin modelo: sus tiempos y frases son los que se les escribieron.",
     "Es Chromium en la nube con ancho de teléfono, no un teléfono: ni el sonido ni la vibración se comprueban; «Tu teléfono sonó» se lo dice la herramienta cuando la app lanza su alerta.",
     "La primera corrida se cortó antes de la primera petición (el CLI cargaba un plugin que la herramienta no apagaba) y no costó tokens; la que se informa es la repetición permitida."

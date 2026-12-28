@@ -15,6 +15,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
 
 import { NOMBRE } from './mcp.mjs';
 
@@ -23,6 +24,23 @@ export const ESFUERZO = 'medium'; // [supuesto] el de una persona que no le da m
 export const PLAZO_MS = 30 * 60_000; // [supuesto]
 /** Respuestas del modelo antes de cortarlo: el tope de acciones no cuenta las dudas ni lo que sólo dice. [supuesto] */
 export const RESPUESTAS_MAX = 160;
+/** Cuánto más que el plazo espera el vigía: el corte de quien lanza, que dice por qué, va primero. [supuesto] */
+export const MARGEN_DEL_VIGIA_MS = 5000;
+const VIGIA = fileURLToPath(new URL('./vigia.mjs', import.meta.url));
+
+const SENALES = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
+/**
+ * Salir de verdad con estas señales, para que corran los `exit` que matan al visitante y al servidor. Sin esto Node no
+ * sale: Playwright las atiende para cerrar su navegador y con `SIGHUP` y `SIGTERM` el proceso sigue. Devuelve cómo quitarlo.
+ */
+export function salirConSenales() {
+  const puestas = Object.entries(SENALES).map(([senal, numero]) => {
+    const salir = () => process.exit(128 + numero);
+    process.on(senal, salir);
+    return [senal, salir];
+  });
+  return () => puestas.forEach(([senal, salir]) => process.off(senal, salir));
+}
 
 /** Lo que de la sesión que lanza no debe llegar al visitante: carpetas y memorias con contexto, identidad y canales. */
 export const QUITAR_DEL_ENTORNO = [
@@ -65,11 +83,13 @@ const PLUGINS_INTEGRADOS = [
 ];
 export const AJUSTES = { autoMemoryEnabled: false, enabledPlugins: Object.fromEntries(PLUGINS_INTEGRADOS.map((n) => [`cc-plugin-${n}@builtin`, false])) };
 
-export function argumentos({ sistema, primero, mcpUrl, modelo = MODELO, esfuerzo = ESFUERZO }) {
+export function argumentos({ sistema, primero, mcpUrl, modelo = MODELO, esfuerzo = ESFUERZO, respuestasMax = RESPUESTAS_MAX }) {
   return [
     '-p', primero,
     '--model', modelo,
     '--effort', esfuerzo,
+    // El propio CLI se detiene aunque nadie lo mire. Uno más que el corte de `correrModelo`, que dice por qué.
+    '--max-turns', String(respuestasMax + 1),
     '--system-prompt', sistema,
     '--tools', '',
     '--mcp-config', JSON.stringify({ mcpServers: { [NOMBRE]: { type: 'http', url: mcpUrl } } }),
@@ -154,10 +174,11 @@ const esIncremento = (cuerpo) => cuerpo.thread?.type === 'continue';
  * Una petición se sabe revisar si lleva las acciones del teléfono y la conversación entera. La que no, **no se da por
  * buena**: se cuenta aparte.
  */
-export const esDelVisitante = (cuerpo) => !esIncremento(cuerpo) && (cuerpo.tools ?? []).some((t) => t.name.startsWith(`mcp__${NOMBRE}__`));
+export const esDelVisitante = (cuerpo) => !cuerpo.ilegible && !esIncremento(cuerpo) && (cuerpo.tools ?? []).some((t) => t.name.startsWith(`mcp__${NOMBRE}__`));
 
 /** La forma de una petición que no se pudo revisar, **sin nada de su contenido**: para saber qué era. */
 export function formaDe(cuerpo) {
+  if (cuerpo.ilegible) return { ilegible: true };
   const bloques = (cuerpo.messages ?? []).flatMap((m) => (Array.isArray(m.content) ? m.content.map((b) => `${m.role}:${b.type}`) : [`${m.role}:texto`]));
   const cuenta = {};
   for (const b of bloques) cuenta[b] = (cuenta[b] ?? 0) + 1;
@@ -174,7 +195,10 @@ export function revisar(todas, esperado) {
   };
 }
 
-/** Las peticiones que el CLI dejó en `carpeta`, de la más vieja a la más nueva. */
+/**
+ * Las peticiones que el CLI dejó en `carpeta`, de la más vieja a la más nueva. La que no se puede leer (a medio
+ * escribir, o rota) sale como `{ ilegible: true }`: no desaparece de la cuenta.
+ */
 export function peticionesDe(carpeta) {
   let nombres = [];
   try {
@@ -185,11 +209,12 @@ export function peticionesDe(carpeta) {
   return nombres
     .map((n) => join(carpeta, String(n)))
     .sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs)
-    .flatMap((ruta) => {
+    .map((ruta) => {
       try {
-        return [JSON.parse(readFileSync(ruta, 'utf8'))];
+        const cuerpo = JSON.parse(readFileSync(ruta, 'utf8'));
+        return cuerpo && typeof cuerpo === 'object' ? cuerpo : { ilegible: true };
       } catch {
-        return []; // a medio escribir: se revisa al final
+        return { ilegible: true };
       }
     });
 }
@@ -198,6 +223,8 @@ export function peticionesDe(carpeta) {
  * Corre al visitante. Devuelve `{ consumo, segundos, turnos, salida, primeraPeticion, revision, dicho, corte }`: `corte`
  * dice por qué se detuvo a la fuerza (`null` si acabó solo) y `revision`, cuántas peticiones se miraron y qué llevaban
  * de más. `entorno` y `programa` son para la prueba.
+ *
+ * El CLI corre bajo `vigia.mjs`, en su propio grupo: si este proceso muere o se cuelga, no sigue solo.
  */
 export async function correrModelo({ sistema, primero, mcp, modelo, esfuerzo, entorno = process.env, programa = 'claude', plazoMs = PLAZO_MS, respuestasMax = RESPUESTAS_MAX }) {
   const trabajo = mkdtempSync(join(tmpdir(), 'telefono-'));
@@ -207,7 +234,8 @@ export async function correrModelo({ sistema, primero, mcp, modelo, esfuerzo, en
   });
   const esperado = { sistema, primero, esperadas: mcp.nombres };
   const inicio = Date.now();
-  const hijo = spawn(programa, argumentos({ sistema, primero, mcpUrl: mcp.url, modelo, esfuerzo }), {
+  const delCli = argumentos({ sistema, primero, mcpUrl: mcp.url, modelo, esfuerzo, respuestasMax });
+  const hijo = spawn(process.execPath, [VIGIA, String(process.pid), String(plazoMs + MARGEN_DEL_VIGIA_MS), trabajo, programa, ...delCli], {
     cwd: carpeta,
     env: entornoAislado(entorno, { config, crudos }),
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -225,6 +253,7 @@ export async function correrModelo({ sistema, primero, mcp, modelo, esfuerzo, en
     rmSync(trabajo, { recursive: true, force: true });
   };
   process.once('exit', alSalir);
+  const quitarSenales = salirConSenales();
   let corte = null;
   const cortar = (porque) => {
     corte ??= porque;
@@ -237,6 +266,7 @@ export async function correrModelo({ sistema, primero, mcp, modelo, esfuerzo, en
   let resultado = null;
   let arranco = false;
   const porMensaje = new Map();
+  const respuestas = new Set(); // los mensajes que dijo el modelo; los «<synthetic>» los escribe el CLI sin preguntarle
   const lineas = createInterface({ input: hijo.stdout });
   lineas.on('line', (linea) => {
     let evento;
@@ -250,8 +280,9 @@ export async function correrModelo({ sistema, primero, mcp, modelo, esfuerzo, en
       const mal = revisarArranque(evento, mcp.nombres);
       if (mal) cortar(mal);
     } else if (evento.type === 'assistant') {
-      const { id, usage, content } = evento.message ?? {};
+      const { id, usage, content, model } = evento.message ?? {};
       if (usage) porMensaje.set(id, usage);
+      if (model !== '<synthetic>') respuestas.add(id);
       if (!arranco) cortar('el CLI no anunció con qué arrancaba');
       if (!primeraRevisada) {
         const primera = peticionesDe(crudos).find(esDelVisitante);
@@ -263,7 +294,7 @@ export async function correrModelo({ sistema, primero, mcp, modelo, esfuerzo, en
       }
       // Si los hilos volvieran, se corta en la segunda petición: no se paga una corrida que no se podrá comprobar.
       if (peticionesDe(crudos).some(esIncremento)) cortar('el CLI mandó sólo lo nuevo de la conversación: no se puede revisar');
-      if (porMensaje.size > respuestasMax) cortar(`pasó de ${respuestasMax} respuestas`);
+      if (respuestas.size > respuestasMax) cortar(`pasó de ${respuestasMax} respuestas`);
       for (const bloque of content ?? []) if (bloque.type === 'text' && bloque.text.trim()) dicho.push(bloque.text.trim());
     } else if (evento.type === 'result') {
       resultado = evento;
@@ -290,8 +321,12 @@ export async function correrModelo({ sistema, primero, mcp, modelo, esfuerzo, en
     if (!corte && revision.peticiones === 0) corte = 'el CLI no dejó las peticiones: no se pudo revisar lo que recibió';
     if (!corte && revision.ajeno.length) corte = `llegó al visitante algo de fuera: ${revision.ajeno.join('; ')}`;
     if (!corte && revision.sinRevisar.length) corte = `${revision.sinRevisar.length} peticiones no se pudieron revisar: la corrida acabó, pero no está comprobado qué recibió`;
+    // Cada respuesta salió de una petición: si hay menos revisadas, alguna no quedó escrita.
+    if (!corte && revision.peticiones < respuestas.size) corte = `hubo ${respuestas.size} respuestas y sólo ${revision.peticiones} peticiones revisadas: no está comprobado qué recibió`;
   } finally {
     clearTimeout(reloj);
+    quitarSenales();
+    matar(); // nada del grupo sobrevive a la corrida
     process.off('exit', alSalir);
     rmSync(trabajo, { recursive: true, force: true });
   }

@@ -40,7 +40,7 @@ La gravedad es juicio mío. «Vio» sale del registro; «Supongo» es mi lectura
 
 **Dónde:** acción 17, pantalla detalle de la mesa 5.
 
-**Vio (del registro):** Oyó «Tu teléfono sonó» con la mesa 5 abierta y la pantalla abajo, en la comanda. Nada de lo visible cambió. Esperó otros 20 s (acción 18), subió (19 y 20) y entonces encontró «La mesa llama» y tocó «Atender» (21).
+**Vio (del registro):** Oyó «Tu teléfono sonó» (acción 17) con la mesa 5 abierta y la pantalla abajo, en la comanda. Esperó otros 20 s (18), subió (19 y 20) y entonces encontró «La mesa llama» y tocó «Atender» (21). No lo anotó como duda. Que lo visible no cambiara al sonar **no sale del registro de esta corrida**: sale de repetirlo sin modelo (abajo, «Repetido a mano»).
 
 **Supongo:** El aviso de la llamada es una tarjeta arriba del detalle de la mesa; no hay nada fijo a la vista. Alguien con prisa puede oír el sonido, no ver por qué y seguir en lo suyo.
 
@@ -56,21 +56,21 @@ La gravedad es juicio mío. «Vio» sale del registro; «Supongo» es mi lectura
 
 **Supongo:** El nombre es el de AC-30.10 (decisión C3 de Calvin): la mesa terminó de armar el pedido y falta atenderlo. A quien no lo sabe le suena a que la cocina ya terminó. Cambiarlo es de Calvin.
 
-**Para repetirlo:** Con una ronda recién enviada, preguntar a alguien que no conozca la app qué cree que significa «Comanda lista».
+**Para repetirlo:** Con una ronda recién enviada, preguntar a un mesero de verdad qué cree que significa «Comanda lista». Es de una sola corrida: un guion no puede repetir lo que alguien entiende.
 
 <img src="2026-12-28-visitante-mesero-distraido/13-paso-13.jpg" alt="«Comanda lista» se lee como «comida lista» cuando la comanda es nueva" width="260">
 
-### 3. Para atender la comanda nueva hay que bajar dos pantallas · gravedad media
+### 3. La comanda nueva llega al pie de la primera pantalla y hay que bajar para atenderla · gravedad media
 
 **Dónde:** acción 13, pantalla detalle de la mesa 5.
 
-**Vio (del registro):** Sonó en la acción 13; deslizó en la 14 y la 15 y tocó «Atender» en la 16. Antes de la comanda van el encabezado, los botones de la mesa y una tarjeta por comensal.
+**Vio (del registro):** Sonó en la acción 13. La captura de esa acción ya enseña «Comanda 1 · Nueva» al pie, sin su botón; deslizó media pantalla dos veces (14 y 15) y tocó «Atender» en la 16. Antes de la comanda van el encabezado, los botones de la mesa y una tarjeta por comensal.
 
-**Supongo:** Con más comensales queda todavía más abajo. No falló: encontró el botón.
+**Supongo:** Con más comensales queda más abajo: las alturas medidas están en «Repetido a mano». No falló: encontró el botón.
 
 **Para repetirlo:** Mesa con cuatro comensales y una ronda sin atender, en un teléfono de 390 × 844.
 
-<img src="2026-12-28-visitante-mesero-distraido/13-paso-13.jpg" alt="Para atender la comanda nueva hay que bajar dos pantallas" width="260">
+<img src="2026-12-28-visitante-mesero-distraido/13-paso-13.jpg" alt="La comanda nueva llega al pie de la primera pantalla y hay que bajar para atenderla" width="260">
 
 ### 4. No se sabe cuánto falta para que salga la comida · gravedad baja
 
@@ -85,6 +85,26 @@ La gravedad es juicio mío. «Vio» sale del registro; «Supongo» es mi lectura
 **Para repetirlo:** No hace falta: es lo que la app hace hoy.
 
 <img src="2026-12-28-visitante-mesero-distraido/25-duda-01.jpg" alt="No se sabe cuánto falta para que salga la comida" width="260">
+
+## Repetido a mano, sin modelo
+
+Lo mide `pruebas/visitantes/repetir-mesero.mjs` (teléfono de 390 × 844, Lupita dentro, Chromium) sobre el código de `cc09354`, el 2026-12-28. Son guiones: repiten lo que se ve, no lo que una persona entiende.
+
+**Cuánto hay que bajar para llegar a «Atender»** (una ronda sin atender y 2 platillos por persona):
+
+| Comensales | Desde el inicio de la página hasta el botón |
+|---|---|
+| 1 | 907 px |
+| 2 | 1,229 px |
+| 4 | 1,873 px |
+
+**Con el detalle de la mesa 2 abierto, 4 s después de cada aviso:**
+
+| Aviso | Dónde estaba la pantalla | ¿Sonó? | Texto visible |
+|---|---|---|---|
+| Llama la misma mesa | al final | sí | idéntico |
+| Llama otra mesa | arriba | sí | idéntico |
+| Otra mesa manda una comanda | arriba | sí | idéntico |
 
 ## Otras cosas del registro
 
@@ -116,20 +136,10 @@ La gravedad es juicio mío. «Vio» sale del registro; «Supongo» es mi lectura
 
 No se han corrido. **Supongo** que cada uno cuesta como éste (0.19 USD) y que, en el peor caso, llega al tope de 60 acciones a 0.0043 USD por acción (0.26 USD). Los cuatro juntos: **unos 0.77 USD, y hasta 1.02 USD si todos llegan al tope**. La cuenta se queda corta si la caché rinde menos, porque cada acción carga las pantallas anteriores y las corridas largas pesan más por acción. **Dato por conseguir:** correrlos (una vez cada uno).
 
-## Lo que gastó construir la herramienta
-
-Aparte del visitante. Sumado de la transcripción de la sesión que la construyó, hasta las 10:49 UTC del 28 de diciembre (incluye la herramienta, las pruebas, las dos corridas y casi todo este informe; no la puerta de calidad ni la revisión). No incluye al visitante, que va en su propia cuenta.
-
-| Tokens | Valor |
-|---|---|
-| Entrada | 214 |
-| Salida | 190,601 |
-| Caché leídos | 32,030,495 |
-| Caché escritos | 883,289 |
-
 ## Límites de esta corrida
 
 - Una corrida de un personaje: lo que no tropezó no está descartado.
+- Las sospechas primera y tercera se repitieron sin modelo (`pruebas/visitantes/repetir-mesero.mjs`); la de «Comanda lista» es de una sola corrida.
 - Los dos comensales son guion, sin modelo: sus tiempos y frases son los que se les escribieron.
 - Es Chromium en la nube con ancho de teléfono, no un teléfono: ni el sonido ni la vibración se comprueban; «Tu teléfono sonó» se lo dice la herramienta cuando la app lanza su alerta.
 - La primera corrida se cortó antes de la primera petición (el CLI cargaba un plugin que la herramienta no apagaba) y no costó tokens; la que se informa es la repetición permitida.

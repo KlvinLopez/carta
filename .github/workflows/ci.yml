@@ -444,6 +444,12 @@ jobs:
       - name: Pruebas (vitest; el código de salida decide, aunque todas pasen)
         run: npm --prefix frontend test -- --run
 
+      # Nada más en la CI carga esta carpeta (no corre: gasta del plan). Importarla ve un nombre que dejó de exportarse
+      # en `frontend/scripts/`, que fallaría con `SyntaxError` el día que alguien quiera correr un visitante (T-4.68).
+      - name: Los visitantes sin guion cargan
+        if: ${{ !cancelled() }}
+        run: node --input-type=module -e "for (const n of ['mundo', 'robot', 'visitante', 'modelo']) await import('./pruebas/visitantes/' + n + '.mjs')"
+
       - name: Build (tsc -b + vite)
         run: npm --prefix frontend run build
 

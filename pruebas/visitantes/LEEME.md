@@ -15,7 +15,7 @@ npm --prefix frontend ci && npm --prefix frontend run build
 # Gratis: el robot prueba la herramienta entera, sin modelo
 NODE_PATH="$(npm root -g)" node pruebas/visitantes/visitante.mjs mesero-distraido --robot --ritmo 0.3
 
-# Gasta del plan de Claude
+# Gasta del plan de Claude. **Antes de cada visitante, el robot**: si algo de la app cambió, se ve gratis
 NODE_PATH="$(npm root -g)" node pruebas/visitantes/visitante.mjs mesero-distraido --con-modelo --salida /tmp/visita
 
 # Las pruebas de la herramienta (sin modelo, sin credenciales, sin base)
@@ -24,12 +24,18 @@ NODE_PATH="$(npm root -g)" node --test pruebas/visitantes/probar.test.mjs
 
 | Opción | Qué hace |
 |---|---|
-| `--salida CARPETA` | Dónde quedan `corrida.json` y las capturas. Vacía; si no se da, una temporal |
+| `--salida CARPETA` | Dónde quedan `corrida.json` y las capturas. Vacía y de una sola corrida (deja un candado); si no se da, una temporal |
 | `--tope N` | Acciones como mucho (60, supuesto) |
 | `--ritmo R` | Encoge los tiempos de la gente con guion (para el robot) |
 | `--modelo`, `--esfuerzo` | `claude-sonnet-5-6` y `medium` (supuesto) |
 
-**No recibe ninguna dirección** (AC-46.9): levanta su propio servidor con una base nueva. No corre en la CI.
+**No recibe ninguna dirección** (AC-46.9): levanta su propio servidor con una base nueva. Sólo corre en Chromium (el
+candado de red es de su navegador) y pide decir `--robot` o `--con-modelo`. No corre en la CI, que sólo comprueba que
+sus piezas cargan.
+
+**No sigue gastando solo.** El CLI corre bajo `vigia.mjs`: si el guion muere (también con `kill -9`) o se queda colgado
+pasado el plazo, mata al grupo entero y borra la carpeta temporal. Con `SIGHUP`, `SIGTERM` o `SIGINT` el guion sale. Y el
+CLI lleva su propio tope (`--max-turns`).
 
 ## Los cinco personajes (`personajes.mjs`)
 
@@ -45,14 +51,29 @@ gente («¿Sí les llegó nuestro pedido?»).
 
 El CLI, sin que nadie lo pida, le añadía seis plugins integrados (uno lee `AGENTS.md`), un bloque sobre la máquina, la
 fecha, el presupuesto y **el correo de la cuenta**. `modelo.mjs` apaga cada cosa, corre al visitante con una carpeta de
-configuración vacía y **revisa cada petición** que salió; si lleva algo más, la corrida se corta. Con otra versión del
-CLI, `probar.test.mjs` dice si algo nuevo se coló.
+configuración vacía y **revisa cada petición** que salió; si lleva algo más, si alguna no se puede leer o si hay menos
+revisadas que respuestas, la corrida no se da por buena. Con otra versión del CLI, `probar.test.mjs` dice si algo nuevo
+se coló.
+
+La prueba siembra señuelos y antes comprueba que un CLI **sin** protecciones sí los manda: la memoria de la casa, el
+`CLAUDE.md` y la ruta de la carpeta desde donde se lanza, el correo de la cuenta y la fecha. **No se han visto llegar**
+(y por eso la prueba no dice nada de ellos) el `CLAUDE.md` de una carpeta adicional ni la variable
+`CLAUDE_CODE_USER_EMAIL`, aunque la herramienta las quita igual.
 
 **Lo que no se manda entero no se puede revisar.** Hablando con la API de verdad, el CLI usa «Message Threads»: tras la
 primera petición sólo manda lo nuevo. En la corrida del 28 de diciembre quedaron así 26 de 27 sin mirar. Ahora se apaga
 (`CLAUDE_CODE_TETHER_LIVE=0`), la corrida se corta en la segunda si volviera y una corrida con peticiones sin revisar no
 se da por buena. Una API de mentira en `127.0.0.1` no basta para verlo: el modo sólo se enciende cuando el CLI cree que
 habla con Anthropic, así que la prueba la usa de intermediario HTTP.
+
+## Repetir a mano (AC-46.8)
+
+```bash
+NODE_PATH="$(npm root -g)" node pruebas/visitantes/repetir-mesero.mjs docs/research/<informe>/repeticion.json
+```
+
+Sin modelo, en un teléfono con Lupita dentro: cuánto hay que bajar hasta «Atender» con 1, 2 y 4 comensales, y qué
+texto cambia en la ventana al llegar cada aviso con el detalle de una mesa abierto. El informe enseña lo que mida.
 
 ## El informe
 
@@ -77,6 +98,9 @@ teclado del PIN no se guardan las coordenadas. `corrida.json` se escribe ya tach
 | `telefono.mjs` | Lo que se puede hacer con un teléfono, y lo que se anota |
 | `mcp.mjs` | El teléfono como servidor MCP en 127.0.0.1 |
 | `modelo.mjs` | El CLI aislado, la revisión de lo que recibe y el consumo |
+| `vigia.mjs` | Mata al CLI si quien lo lanzó muere o se cuelga |
+| `repetir-mesero.mjs` | La repetición a mano de lo que sospechó el mesero |
+| `cli-falso.mjs` | Para probar los cortes sin modelo |
 | `mundo.mjs` | El servidor local, el aparato autorizado y la gente con guion |
 | `robot.mjs` | El recorrido sin modelo |
 | `api-de-mentira.mjs` | Para ver qué manda el CLI sin gastar nada |

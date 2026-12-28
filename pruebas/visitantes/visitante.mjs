@@ -8,7 +8,7 @@
  * **No recibe ninguna dirección** (AC-46.9): levanta su propio servidor con base nueva en esta máquina. **Con modelo
  * gasta del plan de Claude**: sólo corre si se pide con `--con-modelo`.
  */
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +19,7 @@ import { negarDireccion } from '../../frontend/scripts/noche-plan.mjs';
 import { loQueNoDebeSalir } from '../../frontend/scripts/verificar-todo.mjs';
 
 import { abrirMcp } from './mcp.mjs';
-import { correrModelo, ESFUERZO, MODELO } from './modelo.mjs';
+import { correrModelo, ESFUERZO, MODELO, salirConSenales } from './modelo.mjs';
 import { prepararMundo } from './mundo.mjs';
 import { instrucciones, PERSONAJES, TOPE_DE_PASOS } from './personajes.mjs';
 import { correrRobot } from './robot.mjs';
@@ -29,7 +29,7 @@ const USO = `Uso: visitante.mjs <${Object.keys(PERSONAJES).join('|')}> (--robot 
 /** Lo que parece una dirección: con esquema, `nombre:puerto`, `localhost` o una IP. */
 const PARECE_DIRECCION = /^([a-z][a-z0-9+.-]*:\/\/|localhost\b|\[[0-9a-f:]+\]|\d{1,3}(\.\d{1,3}){3}\b|[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(:\d+)?(\/|$)|[a-z0-9-]+:\d+)/i;
 
-export function leerArgumentos(argumentos) {
+export function leerArgumentos(argumentos, entorno = process.env) {
   const opciones = { personaje: null, robot: false, conModelo: false, salida: null, tope: TOPE_DE_PASOS, ritmo: 1, modelo: MODELO, esfuerzo: ESFUERZO };
   // Primero, todos: una dirección se rechaza diga lo que diga la opción que la trae.
   argumentos.forEach((argumento, i) => {
@@ -60,16 +60,38 @@ export function leerArgumentos(argumentos) {
   }
   if (!opciones.personaje) throw new Error(USO);
   if (opciones.robot === opciones.conModelo) throw new Error(`Di una: --robot (sin modelo) o --con-modelo (gasta del plan).\n${USO}`);
+  // El navegador del visitante sólo resuelve nombres de esta máquina por una opción de Chromium (AC-46.9).
+  if ((entorno.MOTOR ?? 'chromium') !== 'chromium') throw new Error('El visitante sólo corre en Chromium: quita `MOTOR`. El candado de red es de ese navegador.');
   return opciones;
 }
 
-/** Seis cifras o el PIN, también dichos de uno en uno («4 8 2 9 1 3»): lo que `limpio` no ve. Los precios no. */
-const PIN_SUELTO = new RegExp(`(?<![\\d$])${[...PIN_DESARROLLO].join('[ ·-]?')}(?![\\d])`, 'g');
+/** Lo que se pone entre una cifra y otra al decirlas de una en una: «4 8 2», «4, 8, 2», «4-8-2», «4, 8 y 2». */
+const ENTRE_CIFRAS = String.raw`(?:\s*(?:[,;·-]|\by\b)?\s*)`;
+/** El PIN junto o en grupos, y dicho de una en una. «1,234,567» no es ninguno. */
+const PIN_JUNTO = new RegExp(String.raw`(?<![\d$])${[...PIN_DESARROLLO].join('[ ·-]?')}(?!\d)`, 'g');
+const PIN_DE_UNA_EN_UNA = new RegExp(String.raw`(?<![\d$])${[...PIN_DESARROLLO].map((c) => `${c}(?!\\d)`).join(ENTRE_CIFRAS)}`, 'g');
+/** Seis cifras sueltas, con lo que sea de lo de arriba en medio. Un precio («$1,234.00») no lo es. */
+const DE_UNA_EN_UNA = new RegExp(String.raw`(?<![\d$]|\d[.,])\d(?!\d)(?:${ENTRE_CIFRAS}\d(?!\d)){5}(?![.,]\d)`, 'g');
+/** Seis cifras juntas o en grupos («482913», «48 29 13»). */
+const EN_GRUPOS = /(?<![\d$]|\d[.,])\d(?:[ ·-]?\d){5}(?!\d|[.,]\d)/g;
+/** Una fecha, con su hora o sin ella: tiene más de seis cifras seguidas y no es un secreto. */
+const FECHA = /(20\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?:T\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)?)?)/;
+
+/** `limpio` más lo que él no ve: las cifras y el PIN, también dichos de una en una, y el código de un aparato. */
 export function tachar(texto) {
   return limpio(texto)
-    .replace(/(?<![\d$]|\d[.,])\d(?:[ ·-]?\d){5}(?!\d|[.,]\d)/g, '<cifras>')
-    .replace(PIN_SUELTO, '<pin>')
-    .replace(/\b[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}\b/g, '<codigo-de-aparato>');
+    .split(FECHA)
+    .map((trozo, i) =>
+      i % 2 === 1
+        ? trozo // la fecha, tal cual
+        : trozo
+            .replace(DE_UNA_EN_UNA, '<cifras>')
+            .replace(EN_GRUPOS, '<cifras>')
+            .replace(PIN_JUNTO, '<pin>')
+            .replace(PIN_DE_UNA_EN_UNA, '<pin>')
+            .replace(/\b[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}\b/g, '<codigo-de-aparato>'),
+    )
+    .join('');
 }
 
 /** `tachar` en cada texto de una estructura; los números (tokens, segundos) quedan como están. */
@@ -80,13 +102,44 @@ export function tacharTodo(valor) {
   return valor;
 }
 
-async function main() {
-  const opciones = leerArgumentos(process.argv.slice(2));
-  urlDeLaBase(); // la base también es una dirección: sólo la de esta máquina
-  const salida = resolve(opciones.salida ?? mkdtempSync(join(tmpdir(), 'carta-visitante-')));
+/** El candado de la carpeta de salida: se pone una sola vez, aunque dos corridas la hayan visto vacía a la vez. */
+export function ponerCandado(salida) {
+  try {
+    writeFileSync(join(salida, '.candado'), `${process.pid}\n`, { flag: 'wx' });
+  } catch (error) {
+    if (error.code === 'EEXIST') throw new Error(`--salida ${salida} es de otra corrida: cada una quiere su carpeta.`);
+    throw error;
+  }
+}
+
+/** La carpeta de una corrida: nueva o vacía, y suya. */
+export function apartarSalida(salida) {
   const ocupada = salidaOcupada(salida);
   if (ocupada) throw new Error(ocupada);
   mkdirSync(salida, { recursive: true });
+  ponerCandado(salida);
+}
+
+/**
+ * Escribe `corrida.json`, ya tachado, **sólo si pasa la revisión de la noche** (`loQueNoDebeSalir`). Si no pasa, no
+ * queda ni el archivo ni las capturas de la corrida (AC-46.10).
+ */
+export function guardar(salida, datos, codigos) {
+  const escrito = `${JSON.stringify(tacharTodo(datos), null, 2)}\n`;
+  const hallado = loQueNoDebeSalir(escrito, codigos);
+  if (hallado.length > 0) {
+    for (const nombre of readdirSync(salida)) if (nombre.endsWith('.jpg')) rmSync(join(salida, nombre));
+    throw new Error(`La salida lleva ${hallado.join(', ')}: no se guarda nada de la corrida (AC-46.10).`);
+  }
+  writeFileSync(join(salida, 'corrida.json'), escrito);
+}
+
+async function main() {
+  const opciones = leerArgumentos(process.argv.slice(2));
+  salirConSenales(); // antes de levantar nada: el navegador atiende estas señales y sin esto el proceso no sale
+  urlDeLaBase(); // la base también es una dirección: sólo la de esta máquina
+  const salida = resolve(opciones.salida ?? mkdtempSync(join(tmpdir(), 'carta-visitante-')));
+  apartarSalida(salida);
   const personaje = PERSONAJES[opciones.personaje];
 
   decir(`Visitante: ${opciones.personaje} · ${opciones.robot ? 'robot, sin modelo' : `modelo ${opciones.modelo}, esfuerzo ${opciones.esfuerzo}`} · tope ${opciones.tope} · salida ${salida}`);
@@ -119,12 +172,7 @@ async function main() {
     await mundo.detener();
   }
 
-  const escrito = `${JSON.stringify(tacharTodo(datos), null, 2)}\n`;
-  writeFileSync(join(salida, 'corrida.json'), escrito);
-  const hallado = loQueNoDebeSalir(readFileSync(join(salida, 'corrida.json'), 'utf8'), codigos);
-  if (hallado.length > 0) {
-    throw new Error(`La salida lleva ${hallado.join(', ')}: no se enseña ni se sube (AC-46.10).`);
-  }
+  guardar(salida, datos, codigos);
 
   decir(`Pasos: ${datos.pasos}/${datos.tope} · dudas: ${datos.dudas.length} · terminó: ${datos.fin ? datos.fin.logrado : 'no usó «terminar»'} · ${datos.segundos ?? datos.segundosEnTotal} s`);
   if (datos.consumo) decir(`Consumo: ${JSON.stringify(datos.consumo)}`);

@@ -3,27 +3,31 @@
  *
  *   NODE_PATH="$(npm root -g)" node --test pruebas/visitantes/
  *
- * La de aislamiento usa el CLI de verdad contra una API de mentira en esta máquina; sin `claude` instalado, falla.
+ * Las de aislamiento usan el CLI de verdad contra una API de mentira en esta máquina; sin `claude` instalado, fallan.
+ * Las de los cortes usan `cli-falso.mjs`, que hace lo que la prueba le diga. Las de señales, sólo en Linux.
  */
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { secreto } from '../../frontend/scripts/comun.mjs';
+import { esperarA, secreto } from '../../frontend/scripts/comun.mjs';
 import { loQueNoDebeSalir } from '../../frontend/scripts/verificar-todo.mjs';
 
 import { abrirApiDeMentira } from './api-de-mentira.mjs';
+import { redactar } from './informe.mjs';
 import { abrirMcp } from './mcp.mjs';
-import { ajenoEnPeticion, correrModelo, entornoAislado, revisar } from './modelo.mjs';
+import { ajenoEnPeticion, argumentos as argumentosDelCli, correrModelo, entornoAislado, MARGEN_DEL_VIGIA_MS, revisar } from './modelo.mjs';
 import { instrucciones, PERSONAJES } from './personajes.mjs';
+import { cliente } from './robot.mjs';
 import { herramientas, Telefono } from './telefono.mjs';
-import { leerArgumentos, tachar, tacharTodo } from './visitante.mjs';
+import { apartarSalida, guardar, leerArgumentos, ponerCandado, tachar, tacharTodo } from './visitante.mjs';
 
 const CLI = fileURLToPath(new URL('./visitante.mjs', import.meta.url));
+const FALSO = fileURLToPath(new URL('./cli-falso.mjs', import.meta.url));
 const temporales = [];
 const temporal = () => {
   const carpeta = mkdtempSync(join(tmpdir(), 'visitante-prueba-'));
@@ -81,50 +85,85 @@ test('el personaje no sabe nada de Carta más que lo que sabría esa persona', (
 const PANTALLA = 'PANTALLA-DE-PRUEBA';
 
 /**
- * El CLI de verdad contra la API de mentira, en una casa de juguete con una memoria, una cuenta con correo y una carpeta
- * «de la sesión que lanza» sembradas de señuelos.
+ * Una casa de juguete sembrada de señuelos: memoria, cuenta con correo, la carpeta desde donde se lanza y otra «de la
+ * sesión». `LLEGAN` son los que un CLI sin protecciones **sí** manda (lo comprueba la prueba de control): sólo ésos
+ * dicen algo cuando faltan.
  */
-async function lanzar({ entorno = () => ({}), conSenuelos = true } = {}) {
-  const casa = temporal();
-  const sesion = temporal();
+function casaConSenuelos() {
+  const [casa, sesion, lanza] = [temporal(), temporal(), temporal()];
   mkdirSync(join(casa, '.claude'), { recursive: true });
-  if (conSenuelos) {
-    writeFileSync(join(casa, '.claude', 'CLAUDE.md'), 'SENUELO-MEMORIA\n');
-    writeFileSync(join(sesion, 'CLAUDE.md'), 'SENUELO-CARPETA\n');
-    writeFileSync(join(casa, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, oauthAccount: { emailAddress: 'senuelo-correo@ejemplo.com', accountUuid: '00000000-0000-0000-0000-000000000001', organizationUuid: '00000000-0000-0000-0000-000000000002' } }));
-  }
-  const api = await abrirApiDeMentira((n) => (n === 1 ? [{ type: 'tool_use', id: 'toolu_1', name: 'mcp__telefono__mirar', input: {} }] : [{ type: 'text', text: 'Listo.' }]));
-  const mcp = await abrirMcp({ puedeEnsenar: false, mirar: async () => ({ texto: PANTALLA }) });
+  writeFileSync(join(casa, '.claude', 'CLAUDE.md'), 'SENUELO-MEMORIA\n');
+  writeFileSync(join(sesion, 'CLAUDE.md'), 'SENUELO-ADICIONAL\n');
+  writeFileSync(join(lanza, 'CLAUDE.md'), 'SENUELO-CARPETA\n');
+  writeFileSync(join(casa, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, oauthAccount: { emailAddress: 'senuelo-correo@ejemplo.com', accountUuid: '00000000-0000-0000-0000-000000000001', organizationUuid: '00000000-0000-0000-0000-000000000002' } }));
+  const LLEGAN = ['SENUELO-MEMORIA', 'SENUELO-CARPETA', 'senuelo-correo', 'userEmail', lanza, "Today's date"];
+  return { casa, sesion, lanza, LLEGAN };
+}
+
+/** Un entorno mínimo y sin ninguna credencial de verdad: la «cuenta» es un texto inventado. */
+const entornoDeMentira = ({ casa, sesion }, url) => ({
+  PATH: process.env.PATH,
+  HOME: casa,
+  ANTHROPIC_BASE_URL: url,
+  CLAUDE_CODE_OAUTH_TOKEN: ['de', 'mentira'].join('-'),
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+  DISABLE_AUTOUPDATER: '1',
+  CLAUDE_CODE_USER_EMAIL: 'senuelo-variable@ejemplo.com',
+  CLAUDE_ADDITIONAL_DIRECTORIES: sesion,
+  CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1',
+});
+
+const MIRAR = { type: 'tool_use', id: 'toolu_1', name: 'mcp__telefono__mirar', input: {} };
+const unaVuelta = (n) => (n === 1 ? [MIRAR] : [{ type: 'text', text: 'Listo.' }]);
+const telefonoFalso = () => abrirMcp({ puedeEnsenar: false, mirar: async () => ({ texto: PANTALLA }) });
+
+/** El visitante (el CLI de verdad, con sus protecciones) contra la API de mentira, lanzado desde la carpeta sembrada. */
+async function lanzar({ entorno = () => ({}), casa = casaConSenuelos() } = {}) {
+  const api = await abrirApiDeMentira(unaVuelta);
+  const mcp = await telefonoFalso();
+  const antes = process.cwd();
+  process.chdir(casa.lanza);
   try {
-    const corrida = await correrModelo({
-      sistema: 'Eres Lupita.',
-      primero: 'Empieza.',
-      mcp,
-      plazoMs: 60_000,
-      // Un entorno mínimo y sin ninguna credencial de verdad: la «cuenta» es un texto inventado.
-      entorno: {
-        PATH: process.env.PATH,
-        HOME: casa,
-        ANTHROPIC_BASE_URL: api.url,
-        CLAUDE_CODE_OAUTH_TOKEN: ['de', 'mentira'].join('-'),
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-        DISABLE_AUTOUPDATER: '1',
-        CLAUDE_CODE_USER_EMAIL: 'senuelo-variable@ejemplo.com',
-        CLAUDE_ADDITIONAL_DIRECTORIES: sesion,
-        CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1',
-        ...entorno(api.url),
-      },
-    });
+    const corrida = await correrModelo({ sistema: 'Eres Lupita.', primero: 'Empieza.', mcp, plazoMs: 60_000, entorno: { ...entornoDeMentira(casa, api.url), ...entorno(api.url) } });
     return { corrida, cuerpos: api.cuerpos };
   } finally {
+    process.chdir(antes);
     mcp.cerrar();
     api.cerrar();
   }
 }
 
+/** Corre un programa hasta que sale; si pasa el plazo, lo mata. Devuelve el código, o `null` si hubo que matarlo. */
+function hastaQueSalga(hijo, plazoMs) {
+  return new Promise((listo) => {
+    const reloj = setTimeout(() => hijo.kill('SIGKILL'), plazoMs);
+    hijo.on('close', (codigo) => {
+      clearTimeout(reloj);
+      listo(codigo);
+    });
+  });
+}
+
+// @ac AC-46.6
+test('el control: un CLI sin protecciones sí manda los señuelos que la prueba de abajo busca', { timeout: 120_000 }, async () => {
+  const casa = casaConSenuelos();
+  const api = await abrirApiDeMentira(unaVuelta);
+  const mcp = await telefonoFalso();
+  try {
+    const sinNada = ['-p', 'Empieza.', '--mcp-config', JSON.stringify({ mcpServers: { telefono: { type: 'http', url: mcp.url } } }), '--allowedTools', 'mcp__telefono', '--output-format', 'stream-json', '--verbose'];
+    await hastaQueSalga(spawn('claude', sinNada, { cwd: casa.lanza, env: entornoDeMentira(casa, api.url), stdio: 'ignore' }), 60_000);
+    const todo = JSON.stringify(api.cuerpos);
+    assert.deepEqual(casa.LLEGAN.filter((senuelo) => !todo.includes(senuelo)), [], 'un señuelo que ya no llega no prueba nada al faltar');
+  } finally {
+    mcp.cerrar();
+    api.cerrar();
+  }
+});
+
 // @ac AC-46.6
 test('el modelo recibe sólo el personaje, las acciones del teléfono y lo que el teléfono contesta', { timeout: 120_000 }, async () => {
-  const { corrida, cuerpos } = await lanzar();
+  const casa = casaConSenuelos();
+  const { corrida, cuerpos } = await lanzar({ casa });
   assert.equal(corrida.corte, null);
   assert.equal(cuerpos.length, 2);
   assert.equal(corrida.revision.peticiones, 2);
@@ -139,7 +178,7 @@ test('el modelo recibe sólo el personaje, las acciones del teléfono y lo que e
   assert.deepEqual(primera.messages.filter((m) => m.role !== 'system' || m.content.length > 0).map((m) => m.role), ['user']);
   assert.match(JSON.stringify(segunda.messages), new RegExp(PANTALLA));
   const todo = JSON.stringify(cuerpos);
-  assert.doesNotMatch(todo, /SENUELO|senuelo|CLAUDE\.md|userEmail|Working directory/);
+  assert.deepEqual(casa.LLEGAN.filter((senuelo) => todo.includes(senuelo)), []);
 });
 
 // @ac AC-46.6
@@ -174,6 +213,15 @@ test('si al visitante le llegara algo de fuera, la corrida se corta y lo dice', 
   assert.ok(con({ messages: [{ role: 'user', content: [{ type: 'text', text: '<system-reminder>…' }, { type: 'text', text: 'P' }] }] }).length);
   assert.ok(con({ messages: [...limpia.messages, { role: 'system', content: 'USD budget' }] }).length);
   assert.ok(con({ messages: [...limpia.messages, { role: 'user', content: [{ type: 'tool_result', content: [{ type: 'text', text: 'ok <system-reminder>x</system-reminder>' }] }] }] }).length);
+  // El primer mensaje es la primera frase **exacta**, y sólo ella.
+  assert.deepEqual(con({ messages: [{ role: 'user', content: 'P y además el correo es…' }] }), ['el primer mensaje no es sólo la primera frase']);
+  assert.deepEqual(con({ messages: [{ role: 'assistant', content: 'P' }] }), ['el primer mensaje no es sólo la primera frase']);
+  // Por un mensaje posterior es por donde entraría un recordatorio: texto suelto, o junto a lo que contestó el teléfono.
+  const resultado = { type: 'tool_result', content: [{ type: 'text', text: 'ok' }] };
+  assert.deepEqual(con({ messages: [...limpia.messages, { role: 'user', content: [resultado] }] }), []);
+  for (const content of [[{ type: 'text', text: 'Recuerda que…' }], [resultado, { type: 'text', text: 'Recuerda que…' }], 'Recuerda que…']) {
+    assert.deepEqual(con({ messages: [...limpia.messages, { role: 'user', content }] }), ['texto que no vino del teléfono']);
+  }
 });
 
 // @ac AC-46.6
@@ -194,6 +242,200 @@ test('el entorno del visitante no arrastra el de quien lo lanza', () => {
   assert.equal(env.PATH, '/x');
   assert.equal(env.CLAUDE_CONFIG_DIR, '/c');
   for (const nombre of ['CLAUDE_CODE_USER_EMAIL', 'CLAUDE_ADDITIONAL_DIRECTORIES', 'CCR_SETTINGS_JSON_OVERLAY']) assert.equal(env[nombre], undefined, nombre);
+});
+
+// ── Los cortes, con un CLI de mentira ────────────────────────────────────────────────────────────────────────────
+
+const NOMBRES = herramientas(false).map((h) => `mcp__telefono__${h.name}`);
+const LIMPIA = { system: [{ type: 'text', text: 'Eres Lupita.' }], tools: NOMBRES.map((name) => ({ name })), messages: [{ role: 'user', content: 'Empieza.' }] };
+const AJENA = { ...LIMPIA, system: [...LIMPIA.system, { type: 'text', text: 'El correo de la persona es…' }] };
+const INIT = { type: 'system', subtype: 'init', tools: NOMBRES, mcp_servers: [{ name: 'telefono', status: 'connected' }], plugins: [], skills: [] };
+const inicio = (cambio = {}) => ({ di: { ...INIT, ...cambio } });
+const pide = (peticion = LIMPIA) => ({ peticion });
+const contesta = (id) => ({ di: { type: 'assistant', message: { id, model: 'un-modelo', usage: { input_tokens: 1, output_tokens: 1 }, content: [] } } });
+const fin = (cambio = {}) => ({ di: { type: 'result', subtype: 'success', is_error: false, num_turns: 1, ...cambio } });
+const NORMAL = [inicio(), pide(), contesta('m1')];
+
+/** `correrModelo` con el CLI falso, con su carpeta temporal aparte para ver que no quede nada. */
+async function correrFalso(pasos, opciones = {}) {
+  const propio = temporal();
+  const antes = process.env.TMPDIR;
+  process.env.TMPDIR = propio;
+  try {
+    const corrida = await correrModelo({
+      sistema: 'Eres Lupita.',
+      primero: 'Empieza.',
+      mcp: { url: 'http://127.0.0.1:9/nada', nombres: NOMBRES },
+      programa: FALSO,
+      entorno: { PATH: process.env.PATH, CLI_FALSO: JSON.stringify(pasos) },
+      plazoMs: 20_000,
+      ...opciones,
+    });
+    return { corrida, quedaron: readdirSync(propio) };
+  } finally {
+    if (antes === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = antes;
+  }
+}
+
+// @ac AC-46.6
+test('el control de los cortes: una corrida del CLI falso sin nada raro no se corta', { timeout: 30_000 }, async () => {
+  const { corrida, quedaron } = await correrFalso([...NORMAL, pide(), contesta('m2'), fin()]);
+  assert.equal(corrida.corte, null);
+  assert.equal(corrida.revision.peticiones, 2);
+  assert.deepEqual(quedaron, []);
+});
+
+/**
+ * `antes`: pasos tras los que el corte tiene que matar al CLI **sin esperar a que acabe**; si la marca aparece, el CLI
+ * siguió (y habría seguido gastando).
+ */
+const CORTES = [
+  { caso: 'un plugin de más', antes: [inicio({ plugins: [{ name: 'uno' }] }), pide(), contesta('m1')], corte: /cargó plugins: uno/ },
+  { caso: 'una habilidad de más', antes: [inicio({ skills: ['una'] }), pide(), contesta('m1')], corte: /cargó habilidades: una/ },
+  { caso: 'una herramienta de más', antes: [inicio({ tools: [...NOMBRES, 'Bash'] })], corte: /las herramientas no son las del teléfono/ },
+  { caso: 'un servidor de más', antes: [inicio({ mcp_servers: [{ name: 'telefono', status: 'connected' }, { name: 'otro', status: 'connected' }] })], corte: /los servidores no son sólo el teléfono/ },
+  { caso: 'el teléfono sin conectar', antes: [inicio({ mcp_servers: [{ name: 'telefono', status: 'failed' }] })], corte: /los servidores no son sólo el teléfono/ },
+  { caso: 'contesta sin haber anunciado con qué arrancaba', antes: [pide(), contesta('m1')], corte: /no anunció con qué arrancaba/ },
+  { caso: 'la primera petición lleva algo de fuera', antes: [inicio(), pide(AJENA), contesta('m1')], corte: /algo de fuera: texto de más en el encargo/ },
+  { caso: 'vuelven los hilos: sólo lo nuevo', antes: [...NORMAL, pide({ ...LIMPIA, thread: { type: 'continue' } }), contesta('m2')], corte: /sólo lo nuevo/ },
+  { caso: 'más respuestas que el tope', antes: [...NORMAL, pide(), contesta('m2'), pide(), contesta('m3')], opciones: { respuestasMax: 2 }, corte: /pasó de 2 respuestas/ },
+  { caso: 'pasa el plazo', antes: NORMAL, opciones: { plazoMs: 1500 }, corte: /pasó de 0\.025 min/ },
+];
+
+for (const { caso, antes, opciones, corte } of CORTES) {
+  // @ac AC-46.6
+  test(`se corta y lo dice: ${caso}`, { timeout: 30_000 }, async () => {
+    const marca = join(temporal(), 'siguio');
+    const { corrida, quedaron } = await correrFalso([...antes, { espera: 4000 }, { marca }, fin()], opciones);
+    assert.match(corrida.corte ?? '(no se cortó)', corte);
+    assert.ok(!existsSync(marca), 'el CLI siguió después de lo que debía cortarlo');
+    assert.deepEqual(quedaron, []);
+  });
+}
+
+/** Lo que sólo se puede saber al acabar. */
+const AL_FINAL = [
+  { caso: 'algo de fuera en la segunda petición', pasos: [...NORMAL, pide(AJENA), contesta('m2'), fin()], corte: /algo de fuera: texto de más en el encargo/ },
+  { caso: 'el CLI sale con error', pasos: [...NORMAL, { salir: 3, error: 'se rompió' }], corte: /salió con 3: se rompió/ },
+  { caso: 'el resultado dice que fue un error', pasos: [...NORMAL, fin({ is_error: true, result: 'sin cupo' })], corte: /salió con 0: sin cupo/ },
+  { caso: 'no dejó ninguna petición', pasos: [inicio(), fin()], corte: /no dejó las peticiones/ },
+  { caso: 'una petición que no se puede leer', pasos: [...NORMAL, pide('{"a":'), fin()], corte: /1 peticiones no se pudieron revisar/ },
+  { caso: 'una petición que no es del visitante', pasos: [...NORMAL, pide({ messages: [] }), fin()], corte: /1 peticiones no se pudieron revisar/ },
+  { caso: 'menos peticiones que respuestas', pasos: [...NORMAL, contesta('m2'), contesta('m3'), fin()], corte: /hubo 3 respuestas y sólo 1 peticiones revisadas/ },
+];
+
+for (const { caso, pasos, corte } of AL_FINAL) {
+  // @ac AC-46.6
+  test(`no se da por buena: ${caso}`, { timeout: 30_000 }, async () => {
+    const { corrida, quedaron } = await correrFalso(pasos);
+    assert.match(corrida.corte ?? '(no se cortó)', corte);
+    assert.deepEqual(quedaron, []);
+  });
+}
+
+test('el CLI recibe su propio tope de respuestas, uno más que el corte que lo explica', () => {
+  const lista = argumentosDelCli({ sistema: 'S', primero: 'P', mcpUrl: 'http://127.0.0.1:9/x', respuestasMax: 7 });
+  assert.equal(lista[lista.indexOf('--max-turns') + 1], '8');
+});
+
+test('y el CLI de verdad lo respeta: se detiene solo aunque nadie lo corte', { timeout: 120_000 }, async () => {
+  const casa = casaConSenuelos();
+  // Pide la herramienta mucho más de lo que el tope deja. Acaba a las 12: sin tope, cada petición arrastra las
+  // anteriores y en un minuto son gigas.
+  const api = await abrirApiDeMentira((n) => (n < 12 ? [{ ...MIRAR, id: `toolu_${n}` }] : [{ type: 'text', text: 'Listo.' }]));
+  const mcp = await telefonoFalso();
+  try {
+    const lista = argumentosDelCli({ sistema: 'Eres Lupita.', primero: 'Empieza.', mcpUrl: mcp.url, respuestasMax: 2 });
+    const env = entornoAislado(entornoDeMentira(casa, api.url), { config: temporal(), crudos: temporal() });
+    const codigo = await hastaQueSalga(spawn('claude', lista, { cwd: temporal(), env, stdio: 'ignore' }), 60_000);
+    assert.notEqual(codigo, null, 'hubo que matarlo');
+    assert.ok(api.cuerpos.length <= 4, `pidió ${api.cuerpos.length} veces`);
+  } finally {
+    mcp.cerrar();
+    api.cerrar();
+  }
+});
+
+// ── Que no siga gastando solo ────────────────────────────────────────────────────────────────────────────────────
+
+/** Vivo de verdad: un zombi ya no gasta nada. Linux. */
+function vivo(pid) {
+  try {
+    return !/^\d+ \(.*\) Z/s.test(readFileSync(`/proc/${pid}/stat`, 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Otro Node que abre un navegador (como `visitante.mjs`: Playwright atiende las señales) y corre al CLI falso, que no
+ * acaba y tiene un hijo. Devuelve el proceso, los tres pid y su carpeta temporal.
+ */
+async function corridaAparte({ plazoMs = 600_000 } = {}) {
+  const propio = temporal();
+  const pids = join(temporal(), 'pids.json');
+  const guion = join(temporal(), 'lanzar.mjs');
+  writeFileSync(
+    guion,
+    `import { chromium } from ${JSON.stringify(join(process.env.NODE_PATH ?? '', 'playwright', 'index.mjs'))};
+import { correrModelo } from ${JSON.stringify(new URL('./modelo.mjs', import.meta.url).href)};
+await chromium.launch();
+await correrModelo({ sistema: 'S', primero: 'P', mcp: { url: 'http://127.0.0.1:9/x', nombres: [] }, programa: ${JSON.stringify(FALSO)}, plazoMs: ${plazoMs}, entorno: { PATH: process.env.PATH, CLI_FALSO: process.env.CLI_FALSO } });
+process.exit(0);
+`,
+  );
+  const proceso = spawn(process.execPath, [guion], { stdio: 'ignore', env: { ...process.env, TMPDIR: propio, CLI_FALSO: JSON.stringify([{ nieto: pids }, { espera: 600_000 }]) } });
+  const salio = new Promise((listo) => proceso.on('exit', (codigo, senal) => listo(senal ?? codigo)));
+  assert.ok(await esperarA(async () => existsSync(pids), { plazo: 30_000 }), 'el CLI falso no arrancó');
+  const hijos = JSON.parse(readFileSync(pids, 'utf8'));
+  assert.ok(Object.values(hijos).every(vivo));
+  const quedanCarpetas = () => readdirSync(propio).filter((n) => n.startsWith('telefono-'));
+  const limpiar = () => [proceso.pid, ...Object.values(hijos)].filter(vivo).forEach((pid) => process.kill(pid, 'SIGKILL'));
+  return { proceso, salio, hijos, quedanCarpetas, limpiar };
+}
+
+const nadieVivo = (hijos) => esperarA(async () => !Object.values(hijos).some(vivo), { plazo: 8000 });
+
+// @ac AC-46.6
+test('si el guion muere con kill -9, no queda ningún hijo ni la carpeta con las capturas', { timeout: 90_000 }, async () => {
+  const c = await corridaAparte();
+  try {
+    c.proceso.kill('SIGKILL');
+    assert.ok(await nadieVivo(c.hijos), `siguen vivos: ${JSON.stringify(c.hijos)}`);
+    assert.deepEqual(c.quedanCarpetas(), []);
+  } finally {
+    c.limpiar();
+  }
+});
+
+for (const [senal, codigo] of [['SIGHUP', 129], ['SIGTERM', 143], ['SIGINT', 130]]) {
+  // @ac AC-46.6
+  test(`con ${senal} el guion sale y no queda ningún hijo`, { timeout: 90_000 }, async () => {
+    const c = await corridaAparte();
+    try {
+      c.proceso.kill(senal);
+      const fin = await Promise.race([c.salio, new Promise((r) => setTimeout(() => r('sigue vivo'), 10_000).unref())]);
+      assert.equal(fin, codigo);
+      assert.ok(await nadieVivo(c.hijos), `siguen vivos: ${JSON.stringify(c.hijos)}`);
+      assert.deepEqual(c.quedanCarpetas(), []);
+    } finally {
+      c.limpiar();
+    }
+  });
+}
+
+// @ac AC-46.6
+test('si el guion se queda colgado, el vigía mata al CLI al vencer el plazo', { timeout: 90_000 }, async () => {
+  const c = await corridaAparte({ plazoMs: 1000 });
+  try {
+    c.proceso.kill('SIGSTOP'); // no corre su propio reloj
+    assert.ok(await esperarA(async () => !Object.values(c.hijos).some(vivo), { plazo: 1000 + MARGEN_DEL_VIGIA_MS + 6000 }), 'el CLI sigue vivo');
+    assert.deepEqual(c.quedanCarpetas(), []);
+  } finally {
+    c.proceso.kill('SIGCONT');
+    c.limpiar();
+  }
 });
 
 /** Un teléfono de verdad (Chromium) con una página de juguete, sin servidor ni base. */
@@ -257,4 +499,156 @@ test('lo que se guarda pasa la revisión de la noche: sin cifras, PIN, códigos 
   assert.doesNotMatch(limpio, new RegExp(`${[...cifras].join(' ?')}|\\b1234\\b|ABCD-2345`));
   assert.match(limpio, /"entrada":123456/);
   assert.match(tachar('Total $1234'), /\$1234/);
+});
+
+// @ac AC-46.10
+test('las cifras dichas de una en una se tachan, y las fechas no', () => {
+  const cifras = ['4', '8', '2', '9', '1', '3'];
+  for (const entre of [' ', ', ', ',', '-', ' · ', '; ']) assert.equal(tachar(`su número es ${cifras.join(entre)}.`), 'su número es <cifras>.', JSON.stringify(entre));
+  assert.equal(tachar('son 4, 8, 2, 9, 1 y 3'), 'son <cifras>');
+  assert.match(tachar('mi PIN: 1, 2, 3, 4'), /<pin>/);
+  for (const queda of ['2026-12-28T10:40:38.985Z', 'el 2026-12-28.', '$1,234.00 y $405.00', '1,234,567 tokens', 'consumo $120, propina $85, total $205']) assert.equal(tachar(queda), queda);
+});
+
+// @ac AC-46.10
+test('las capturas salen con los campos y las cifras tapados', { timeout: 60_000 }, async () => {
+  const { telefono, cerrar } = await telefonoDePrueba(
+    '<body style="margin:0;background:#fff"><div aria-label="Cifras de la llave: 4 8" style="width:390px;height:100px;background:#fff">48</div><input value="secreto" style="display:block;width:390px;height:100px;border:0;background:#fff"><div style="width:390px;height:100px;background:#fff">libre</div>',
+  );
+  try {
+    const nombre = await telefono.guardarCaptura('prueba');
+    const jpg = readFileSync(join(telefono.carpeta, nombre)).toString('base64');
+    const colores = await telefono.principal.evaluate(async (datos) => {
+      const imagen = new Image();
+      imagen.src = `data:image/jpeg;base64,${datos}`;
+      await imagen.decode();
+      const lienzo = document.createElement('canvas');
+      lienzo.width = imagen.width;
+      lienzo.height = imagen.height;
+      const pincel = lienzo.getContext('2d');
+      pincel.drawImage(imagen, 0, 0);
+      return [50, 150, 250].map((y) => [...pincel.getImageData(300, y, 1, 1).data].slice(0, 3));
+    }, jpg);
+    const esVino = (c) => [0x4f, 0x17, 0x28].every((v, i) => Math.abs(c[i] - v) < 24);
+    const [deLasCifras, delCampo, libre] = colores;
+    assert.ok(esVino(deLasCifras), `las cifras se ven: ${deLasCifras}`);
+    assert.ok(esVino(delCampo), `el campo se ve: ${delCampo}`);
+    assert.ok(!esVino(libre), 'el control: lo demás no sale tapado');
+  } finally {
+    await cerrar();
+  }
+});
+
+// @ac AC-46.7
+test('una duda queda con su texto, la pantalla en que estaba y su captura', { timeout: 60_000 }, async () => {
+  const { telefono, cerrar } = await telefonoDePrueba('<h1>La cuenta</h1>');
+  try {
+    await telefono.dudar({ duda: 'no veo cómo pagar' });
+    const { dudas } = telefono.datos({});
+    assert.deepEqual({ ...dudas[0], captura: undefined }, { numero: 1, paso: 0, pantalla: '«La cuenta»', texto: 'no veo cómo pagar', captura: undefined });
+    assert.ok(existsSync(join(telefono.carpeta, dudas[0].captura)), 'sin su captura');
+  } finally {
+    await cerrar();
+  }
+});
+
+// @ac AC-46.10
+test('corrida.json pasa la revisión antes de escribirse; si no pasa, no queda ni él ni las capturas', () => {
+  const salida = temporal();
+  const codigo = ['AbCdEfGhIjK', 'lMnOpQrStUv'].join('');
+  writeFileSync(join(salida, '01-final.jpg'), 'x');
+  guardar(salida, { dicho: ['todo bien'] }, [codigo]);
+  assert.deepEqual(readdirSync(salida).sort(), ['01-final.jpg', 'corrida.json']);
+  rmSync(join(salida, 'corrida.json'));
+  // El código suelto, sin su `/m/`: `tachar` no lo reconoce y la revisión sí.
+  assert.throws(() => guardar(salida, { dicho: [`la mesa ${codigo}`] }, [codigo]), /el código de una mesa/);
+  assert.deepEqual(readdirSync(salida), []);
+});
+
+test('dos corridas no comparten la carpeta de salida', () => {
+  const salida = join(temporal(), 'nueva');
+  apartarSalida(salida);
+  assert.throws(() => apartarSalida(salida), /ya tiene algo dentro/);
+  // Las dos la vieron vacía a la vez: la segunda se topa con el candado.
+  assert.throws(() => ponerCandado(salida), /es de otra corrida/);
+});
+
+test('sin decir si va con modelo, o con las dos cosas, no corre: correr por descuido gastaría del plan', () => {
+  assert.throws(() => leerArgumentos(['mesero-distraido'], {}), /Di una/);
+  assert.throws(() => leerArgumentos(['mesero-distraido', '--robot', '--con-modelo'], {}), /Di una/);
+});
+
+// @ac AC-46.9
+test('sólo corre en Chromium: el candado de red de su navegador es suyo', () => {
+  assert.throws(() => leerArgumentos(['mesero-distraido', '--robot'], { MOTOR: 'webkit' }), /sólo corre en Chromium/);
+  assert.equal(leerArgumentos(['mesero-distraido', '--robot'], { MOTOR: 'chromium' }).robot, true);
+});
+
+// @ac AC-46.6
+test('un fallo de Playwright no le llega al visitante con selectores ni direcciones', { timeout: 60_000 }, async () => {
+  const DELATOR = "locator('button.secreto') en http://127.0.0.1:1234/staff/la-ceiba";
+  const { telefono, cerrar } = await telefonoDePrueba('<h1>Mesas</h1>');
+  const mcp = await abrirMcp(telefono);
+  try {
+    telefono.principal.touchscreen.tap = async () => {
+      throw new Error(DELATOR);
+    };
+    const rpc = cliente(mcp.url);
+    const tocar = await rpc('tools/call', { name: 'tocar', arguments: { x: 5, y: 5 } });
+    assert.match(tocar.content[0].text, /El teléfono no respondió a eso/);
+    // Y uno que se escape de la acción entera: el servidor tampoco lo repite.
+    telefono.mirar = async () => {
+      throw new Error(DELATOR);
+    };
+    const mirar = await rpc('tools/call', { name: 'mirar', arguments: {} });
+    assert.equal(mirar.isError, true);
+    const todo = JSON.stringify([tocar, mirar]).replace(/"data":"[^"]+"/g, '');
+    assert.doesNotMatch(todo, /locator|secreto|http|staff/);
+  } finally {
+    mcp.cerrar();
+    await cerrar();
+  }
+});
+
+/** Una corrida de juguete, con lo que `redactar` lee. */
+const CORRIDA = {
+  pasos: 3, tope: 60, segundos: 61, segundosEnTotal: 70, primeraPeticion: 10, modelo: 'un-modelo', esfuerzo: 'medium',
+  consumo: { entrada: 1, salida: 2, cacheLeida: 3, cacheEscrita: 4, usd: 0.5 },
+  mundo: { entraron: 2, comandas: ['servida'], llamadas: [], pagosValidados: 2, mesaLibre: true },
+  fin: { queria: 'atender', logrado: 'si', resumen: 'bien', captura: '03-final.jpg' },
+  sabia: { instrucciones: 'Eres Lupita.', primerMensaje: 'Empieza.' },
+  registro: [{ paso: 2, captura: '02-paso.jpg', queda: '«Lupita»' }],
+  dudas: [{ numero: 1, paso: 2, pantalla: '«Lupita»', texto: 'no sé cuánto falta', captura: '02-duda.jpg' }],
+  revision: { peticiones: 3, sinRevisar: [], ajeno: [] },
+};
+const JUICIO = {
+  titulo: 'de prueba',
+  sospechas: [
+    { titulo: 'La leve', gravedad: 'baja', duda: 1, supongo: 's', repetir: 'r' },
+    { titulo: 'La grave', gravedad: 'alta', paso: 2, vio: 'v', supongo: 's', repetir: 'r' },
+  ],
+  limites: ['uno'],
+};
+const redacta = (corrida = CORRIDA, juicio = JUICIO, extra = {}) => redactar(corrida, juicio, { carpeta: 'c', pesos: { guardadas: 2048, cuantas: 2 }, ...extra });
+
+// @ac AC-46.8
+test('el informe ordena por gravedad, no deja una duda fuera y avisa si el aislamiento no se comprobó', () => {
+  const informe = redacta();
+  assert.ok(informe.indexOf('### 1. La grave · gravedad alta') > 0 && informe.indexOf('### 2. La leve · gravedad baja') > 0);
+  assert.match(informe, /> no sé cuánto falta/);
+  assert.doesNotMatch(informe, /el aislamiento no está comprobado/);
+  assert.throws(() => redacta(CORRIDA, { ...JUICIO, sospechas: [JUICIO.sospechas[1]] }), /Faltan en el juicio las dudas 1/);
+  assert.throws(() => redacta(CORRIDA, { ...JUICIO, sospechas: [{ ...JUICIO.sospechas[0], gravedad: 'enorme' }] }), /Gravedad desconocida/);
+  const sinRevisar = { ...CORRIDA, revision: { peticiones: 1, sinRevisar: [{}, {}], ajeno: [] } };
+  const conAviso = redacta(sinRevisar, { ...JUICIO, sinRevisar: { que: 'q', arreglo: 'a', claudeMdBytes: 4000 } });
+  assert.match(conAviso, /el aislamiento no está comprobado entero/);
+  assert.match(conAviso, /\*\*2 sin mirar\*\*/);
+});
+
+test('el informe pone lo repetido a mano tal como se midió', () => {
+  const repeticion = { commit: 'abc1234', fecha: '2026-01-02', ancho: 390, alto: 844, platillosPorPersona: 2, mesaAbierta: 2, segundosTrasElAviso: 4, alturas: [{ comensales: 4, hastaAtender: 1873 }], avisos: [{ que: 'llama la misma mesa', pantalla: 'al final', sono: true, igual: true }] };
+  const informe = redacta(CORRIDA, JUICIO, { repeticion });
+  assert.match(informe, /\| 4 \| 1,873 px \|/);
+  assert.match(informe, /\| llama la misma mesa \| al final \| sí \| idéntico \|/);
+  assert.doesNotMatch(redacta(), /Repetido a mano/);
 });
