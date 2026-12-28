@@ -993,7 +993,7 @@ async function conRedQueParpadea(tarda: number, { mata = false } = {}) {
   };
 }
 
-describe('AC-01.1: con la red yendo y viniendo, la mesa aparece igual y nada se cancela', () => {
+describe('AC-01.1: con la red yendo y viniendo, la mesa aparece igual, callada y sin cancelar nada', () => {
   // Corte cada tantos segundos, lo que tarda la respuesta, para cuándo tiene que estar (s) y con cuántas peticiones.
   // @ac AC-01.1
   it.each([
@@ -1006,7 +1006,12 @@ describe('AC-01.1: con la red yendo y viniendo, la mesa aparece igual y nada se 
     [8, 6, 15, 3, true],
   ])('un corte cada %i s y una respuesta de %i s: antes de %i s con %i peticiones como mucho (el corte la mata: %s)', async (cada, tarda, antesDe, comoMucho, mata) => {
     const t = await conRedQueParpadea(tarda, { mata });
+    const cambios = vigilarPantalla();
     await t.parpadea(cada);
+    const cargas = cambios()
+      .flatMap((r) => [...r.addedNodes])
+      .filter((n) => n.textContent?.includes('Buscando tu mesa…'));
+    expect(cargas).toHaveLength(0);
     expect(t.cuenta.llego).not.toBeNull();
     expect(t.cuenta.llego!).toBeLessThanOrEqual(antesDe);
     expect(t.cuenta.pedidas).toBeLessThanOrEqual(comoMucho);
