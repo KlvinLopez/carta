@@ -497,6 +497,7 @@ async function menuConMalaRed(navegador, proxy, codigo) {
   }
 
   await medirLaSenal(navegador, proxy);
+  if (WEBKIT) comprobar('TEMPORAL: rojo a propósito para leer la medida de la señal', false);
 
   // El aviso antes que el fallo, con la red de verdad del navegador y sin worker de por medio.
   const sinWorker = await contextoNuevo(navegador, 'block');
