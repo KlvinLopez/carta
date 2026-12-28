@@ -54,7 +54,13 @@ SERVIR = (
     "UPDATE comanda SET estado = 'servida', atendida_en = now(), servida_en = now() "
     "WHERE sesion_id = :s"
 )
-COCINA = {"atendida": ATENDER, "servida": SERVIR}
+CANCELAR = (
+    "UPDATE item_orden SET estado = 'cancelado_personal', cancelado_en = now(), "
+    "cancelado_por_usuario_id = (SELECT o.usuario_id FROM operador_restaurante o "
+    "JOIN sesion_grupal g ON g.restaurante_id = o.restaurante_id WHERE g.id = :s) "
+    "WHERE orden_id IN (SELECT id FROM orden_personal WHERE sesion_id = :s)"
+)
+COCINA = {"atendida": ATENDER, "servida": SERVIR, "cancelado": CANCELAR}
 
 
 def _a_las(hora: int, minuto: int = 0, *, dia: int = 3) -> datetime:
@@ -837,12 +843,14 @@ async def test_una_mesa_liberada_sin_cobrar_no_pide_esperar(
 
 
 @pytest.mark.ac("AC-48.3", "AC-48.4")
-@pytest.mark.parametrize("orden", ["armando", "confirmada", "abierta", "atendida", "servida"])
+@pytest.mark.parametrize(
+    "orden", ["armando", "confirmada", "abierta", "atendida", "servida", "cancelado"]
+)
 async def test_una_nota_para_la_cocina_se_queda_mientras_la_mesa_siga_abierta(
     noche: Noche, orden: str
 ) -> None:
     """«Soy alérgica»: mientras la arma, ya confirmada y esperando a los demás, sin atender, en la cocina
-    y también con el platillo ya servido. `repetir` no espera: esa nota ya se quitó una vez."""
+    y también con el platillo ya servido o cancelado. `repetir` no espera: esa nota ya se quitó una vez."""
     async with noche.fabrica() as s:
         mesa = await abrir_mesa(s, noche.local, hace(0))
         como = orden if orden in ("armando", "confirmada") else "enviada"
