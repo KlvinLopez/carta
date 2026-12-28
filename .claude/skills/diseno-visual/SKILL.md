@@ -43,6 +43,7 @@ La interfaz es el marco; la comida es el arte. Calidez de comedor fino con preci
 10. **Sin estilos en línea** (`style={{…}}`): convención del proyecto para que todo lo visual viva en los módulos CSS (la CSP no restringe los estilos puestos por CSSOM, pero mezclar estilos en JSX rompe la trazabilidad de los tokens). Lo que varía (color del avatar, tamaño, tono) se expresa con clases del módulo CSS o atributos `data-*`.
 11. **Chips tocables** miden 36 px visibles; el pseudo-elemento `::after` extiende el área táctil a 44 px sin engordar el chip. Un botón real siempre mide ≥ 44 px.
 12. **Lo fijo va en un portal** (como `HojaInferior`) o fuera de cualquier elemento animado con `transform`: un `transform` residual (`animation-fill-mode: both`) convierte al ancestro en bloque contenedor y una barra `position: fixed; bottom: 0` queda fuera del viewport. `.pantalla` anima con `backwards`; no lo cambies a `both`.
+    El hueco que una barra deja en la página (`.espaciador`) lleva `overflow-anchor: none`, como todo lo que siga en el flujo cuando un esqueleto se vuelve contenido: Chromium lo toma de ancla y lo sigue hasta el final (T-4.121). Se mide con el dedo (CDP) y la respuesta retenida: paso «m» de `verificar-pwa.mjs`.
 13. **Hojas y foco:** al abrir, foco al diálogo sólo si no está ya dentro (deps `[abierta]`, nunca la lambda `onCerrar`); el resto de la página `inert`; Tab circula dentro; al cerrar el foco vuelve al disparador. `HojaInferior` ya lo hace: no reimplementes hojas.
 14. **Dentro de una `Tarjeta` tocable** sí pueden ir chips o botones (es un `div role="button"`, no un `<button>`), pero un clic que nace en el control anidado no dispara la tarjeta. Nunca anides `<button>` dentro de `<button>`. Si la acción anidada importa (no es un adorno), usa dos botones hermanos en una `Tarjeta` sin `onClick`: para ARIA lo de dentro de un `role="button"` es presentación y un lector de pantalla puede no llegar (T-4.56).
 
@@ -57,6 +58,14 @@ La interfaz es el marco; la comida es el arte. Calidez de comedor fino con preci
     - La prueba es `node frontend/scripts/verificar-letra.mjs`: compara las cajas de los textos entre sí; el `scrollWidth` de la página no ve dos rótulos encimados.
 
 Un título o una frase que lleva un nombre que escribe alguien (restaurante, persona) se prueba a 320 px con una palabra larga sin espacios: dentro de un `flex` hacen falta `min-width: 0` y `overflow-wrap: anywhere` (T-4.48: el título de una hoja sacaba la «×»). En una hoja, un título larguísimo deja sin sitio al contenido: `HojaInferior` tiene `tituloRecortado` (3 líneas a la vista). El peor caso es el máximo de letras con la más ancha (`'W'.repeat(200)`): con palabras largas de ancho normal la comprobación pasaba sin el arreglo. Y una frase con un nombre no supone su género: «{nombre} está de baja», no «dada de baja».
+
+## Detrás de una hoja, nada se mueve (T-4.107)
+
+- La página se detiene con `overflow: hidden` en `<html>` (`HojaInferior`), no en `body`: `html` ya fija `overflow-x` y el de `body` no llega a la ventana.
+- Lo que la hoja le pone a la página (desplazamiento, `inert`) se cuenta entre todas las hojas y se quita con la última. Al esconder la barra de una computadora se le deja el hueco (`padding-right`), o todo salta de lado.
+- iOS desplaza la ventana para enseñar el campo que se enfoca aunque la página esté detenida, y no la regresa. `HojaInferior` la repone al soltar la última hoja, sólo si hubo un campo y la ruta no cambió: lo que la pantalla quiera mover al cerrar va en un efecto suyo, que corre después.
+- Un aviso que aparece bajo un campo mientras se escribe llama a `scrollIntoView({ block: 'nearest' })`: el teclado sólo coloca el campo al enfocarlo.
+- Se prueba arrastrando de verdad (`Input.dispatchTouchEvent`, con el dedo quieto antes de levantarlo para que no haya inercia): leer `style.overflow` salía verde con el fallo.
 
 ## El teclado del teléfono (T-4.104)
 

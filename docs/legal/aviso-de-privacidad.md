@@ -34,12 +34,12 @@ Para darte el servicio que pides. Es necesario, así que no requiere tu consenti
 - aclarar un pedido o una cuenta si hay una duda;
 - cuidar que nadie abuse del servicio y arreglarlo cuando falla.
 
-Aparte, para dos cosas que no son necesarias y que sí requieren tu consentimiento. Lo das al unirte a una mesa después de ver el aviso corto:
+Aparte, para dos cosas que no son necesarias y que sí requieren tu consentimiento. Lo das al tocar el botón para unirte a una mesa, que tiene debajo el aviso corto:
 
 - contar cuánto se usa el menú, para mejorarlo;
 - contar cuántas personas entran a las mesas desde la red del restaurante, para saber si esa red ayuda a cuidar la entrada. Guardamos sólo el número del día, sin nada que diga quiénes fueron.
 
-Si no quieres, escribe a hola@carta.cooking como dice la sección 8 y borramos tu conteo de uso. Del otro no guardamos nada tuyo que borrar. No cambia nada de tu servicio. Si sólo miras el menú y nunca te unes a la mesa, no contamos nada.
+Si no las quieres, apágalas en «Mis ajustes», al pie del menú, o en la pantalla donde te unes a la mesa. Un solo interruptor apaga las dos. Desde ese momento tu teléfono deja de mandar el conteo del menú y tira lo que todavía no había mandado, y al unirte a una mesa no te contamos entre quienes entran desde la red del restaurante. Tu elección se queda en tu teléfono y vale en cualquier restaurante. Para que borremos lo que ya se contó del menú, escribe a hola@carta.cooking como dice la sección 8; del conteo de la red no guardamos nada tuyo que borrar. Apagarlas no cambia tu servicio. Si sólo miras el menú y nunca te unes a la mesa, no contamos nada.
 
 No usamos tus datos para publicidad, no los vendemos y no hacemos perfiles de nadie.
 
@@ -62,6 +62,7 @@ Lo demás de tu mesa se guarda para poder aclarar una cuenta. Nos pusimos un lí
 - **Tu restaurante.** Nombre, dirección, teléfono, correo de contacto, logo, horario, mesas y carta. Si el restaurante está a tu nombre, estos también son datos tuyos.
 - **Lo que haces en el panel y en las mesas.** Qué comandas atiendes, qué cuentas cierras o cobras y qué aparatos autorizas.
 - **Tus avisos,** si los activas en tu teléfono: la dirección que tu navegador nos da para mandarte avisos y si es iPhone o Android.
+- **Los términos que aceptaste.** Qué versión, el día y la hora, tu restaurante y un identificador de tu cuenta.
 - **Tu dirección IP.** La usamos un momento para frenar abusos. Mientras conectas un teléfono a los avisos guardamos una clave de tu red, que no deja ver la dirección.
 
 ### Para qué los usamos
@@ -70,7 +71,7 @@ Para que entres a tu panel, para operar tu restaurante en Carta, para avisarte d
 
 ### Quién los ve
 
-Tu personal ve tu nombre cuando atiendes una mesa. Los comensales nunca lo ven: para ellos eres «El encargado». El nombre, la carta y el logo de tu restaurante son públicos.
+Tu personal ve tu nombre cuando atiendes una mesa. Los comensales nunca lo ven: para ellos eres «El encargado». El aviso de privacidad que lee tu personal lleva el domicilio y el correo de contacto de tu restaurante, si los escribes. El nombre, la carta y el logo de tu restaurante son públicos, y también su domicilio y su teléfono si los escribes: salen al pie del menú.
 
 ### Cuánto los guardamos
 
@@ -78,6 +79,7 @@ Tu personal ve tu nombre cuando atiendes una mesa. Los comensales nunca lo ven: 
 - El PDF de tu carta se borra solo a los 90 días de que la confirmas, o a los 30 días de subirla si nadie la confirma.
 - Una foto que quitas o cambias se borra sola a los 35 días. La de un platillo que quitas de tu carta se queda guardada con él.
 - Los avisos de un teléfono se dejan de guardar cuando los quitas.
+- Qué términos aceptaste se guarda 10 años, porque es la prueba del contrato. Se conserva aunque pidas que quitemos tus datos, sin tu nombre.
 
 Dar de baja tu restaurante lo apaga y no borra tus datos: quedan guardados, sin usarse, para que puedas volver a abrirlo. Si quieres que los quitemos, pídelo como dice la sección 8. Te diremos qué quitamos, qué tenemos que conservar, por qué y hasta cuándo.
 
@@ -122,7 +124,7 @@ Usamos sólo cookies nuestras y necesarias para que Carta funcione. No hay cooki
 | carta_aparato_codigo | Personal | Esperar a que el dueño autorice el aparato | 20 minutos |
 | carta_linea_panel | Dueño | Recibir los pedidos en vivo en el panel | 30 minutos |
 
-Además, tu teléfono guarda tu lugar en la mesa, tus filtros, tu propina preferida, lo que estás armando con sus notas, si ya viste que cerraron tu cuenta, cuándo puedes volver a llamar al mesero y una copia del menú para verlo sin internet. Lo que armas se manda cuando te unes a la mesa; los filtros no salen nunca de tu teléfono. El panel del restaurante guarda en tu navegador tu sesión, que ya entraste ahí, qué restaurante elegiste, hasta dónde llegaste al crearlo y, si activas los avisos, de qué cuenta son y el último que recibiste. Todo se borra al borrar los datos del sitio en tu navegador.
+Además, tu teléfono guarda tu lugar en la mesa, tus filtros, tu propina preferida, si apagaste el conteo de uso, qué aviso de privacidad ya te enseñamos, lo que estás armando con sus notas, si ya viste que cerraron tu cuenta, cuándo puedes volver a llamar al mesero y una copia del menú para verlo sin internet. Lo que armas se manda cuando te unes a la mesa; los filtros no salen nunca de tu teléfono. El panel del restaurante guarda en tu navegador tu sesión, que ya entraste ahí, qué cambios de estos textos ya leíste, qué restaurante elegiste, hasta dónde llegaste al crearlo y, si activas los avisos, de qué cuenta son y el último que recibiste. Todo se borra al borrar los datos del sitio en tu navegador.
 
 ## 8. Qué puedes pedirnos
 
@@ -143,15 +145,17 @@ Puedes pedirnos ver los datos tuyos que tenemos, corregirlos, que los quitemos o
 
 Si el caso lo justifica, cada plazo se puede alargar una sola vez, por el mismo tiempo, y te avisamos.
 
-**Qué quitamos.** Si comiste en un restaurante, quitamos tu apodo, tus notas y el conteo de uso. El pedido se queda, sin nada que diga que fue tuyo, porque es parte de la cuenta del restaurante. Si tu mesa sigue abierta o tu cuenta está sin pagar, esperamos a que se cierre. Si administras un restaurante, quitamos tu nombre, tu cuenta y los teléfonos donde recibes avisos; también el correo, el teléfono y la dirección del restaurante, si ya está dado de baja y no tiene otro dueño. Lo que hiciste en las mesas se queda, sin tu nombre. Lo que quitemos queda bloqueado: sigue hasta 30 días en las copias de seguridad cifradas, sin que nadie lo use, y después se borra.
+**Cuándo se quita lo de una mesa.** Puedes pedirlo cuando quieras, pero lo hacemos después de que el restaurante cierra tu mesa. Mientras estás ahí, la cocina necesita tus notas para preparar tu comida y el restaurante necesita tu cuenta para cobrarte. Los plazos de arriba son los mismos.
+
+**Qué quitamos.** Si comiste en un restaurante, quitamos tu apodo, tus notas y el conteo de uso. El pedido se queda, sin nada que diga que fue tuyo, porque es parte de la cuenta del restaurante. Si administras un restaurante, quitamos tu nombre, tu cuenta y los teléfonos donde recibes avisos; también el correo, el teléfono y la dirección del restaurante, si ya está dado de baja y no tiene otro dueño. Lo que hiciste en las mesas se queda, sin tu nombre. Lo que quitemos queda bloqueado: sigue hasta 30 días en las copias de seguridad cifradas, sin que nadie lo use, y después se borra.
 
 **Si no quedas conforme** con la respuesta, o si no te contestamos, puedes presentar una solicitud de protección de derechos ante la Secretaría Anticorrupción y Buen Gobierno. Tienes 15 días hábiles desde que recibes nuestra respuesta. Si no te contestamos, puedes hacerlo desde que se cumple el plazo.
 
 ## 9. Cómo limitar el uso de tus datos
 
-- Puedes ver el menú sin unirte a la mesa y pedir de palabra a tu mesero.
+- Si no estás de acuerdo con este aviso o con las condiciones de uso, no te unas a la mesa. Puedes pedirle al restaurante un menú físico, si tiene, o decirle a tu mesero qué quieres para que tome tu pedido. También puedes ver el menú en Carta sin unirte.
 - Puedes usar un apodo que no diga quién eres, y cambiarlo mientras estás en la mesa.
-- Puedes pedirnos que borremos el conteo de uso del menú, como dice la sección 8.
+- Puedes apagar los dos conteos de la sección 2 con un solo interruptor, en «Mis ajustes», al pie del menú, y pedirnos que borremos lo que ya se contó del menú, como dice la sección 8.
 - Si tienes un restaurante, los datos de contacto y los avisos en tu teléfono son opcionales, y se quitan en Ajustes.
 
 ## 10. Menores de edad

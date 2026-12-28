@@ -42,6 +42,14 @@
  *      `click`. **Los navegadores de escritorio no tienen teclado de pantalla:** la página sustituye `visualViewport` por
  *      uno de mentira que sube con el foco en un campo de texto y baja, en el acto, al perderlo. Cuánto tapa un iPhone de
  *      verdad, y su barra flotante, no lo dice este paso.
+ *   m. (T-4.121, AC-04.3) quien desliza 60, 150 o 250 px mientras el menú se ve en esqueleto sigue a la misma altura
+ *      cuando llega, mirando y ya en la mesa; y con el menú puesto la página se sigue anclando (algo que crece arriba no
+ *      mueve lo que se ve). En Chromium el dedo va por CDP; en WebKit, que no tiene ese protocolo, se desplaza por programa.
+ *   u. (T-4.107) con una hoja abierta, un dedo que arrastra en cualquier parte de ella (fondo, asa, encabezado, lista,
+ *      botón, espacio de abajo) no mueve el menú de atrás; al cerrar, el menú está donde estaba y vuelve a moverse. Toques
+ *      de verdad por CDP, así que **sólo en Chromium**; Safari lo mide T-4.100 en un iPhone simulado.
+ *      Y a 1280 px con la barra de desplazamiento a la vista, abrir una hoja no mueve la página de lado.
+ *      Y si la ventana se mueve con un campo de la hoja enfocado (iOS lo hace solo), al cerrar vuelve a donde estaba.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request as peticionHttp } from 'node:http';
@@ -61,7 +69,7 @@ const SOLO_F = process.argv.includes('--solo-f');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 92;
+const PASOS = 120;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -184,6 +192,22 @@ function tecladoDeMentira({ tapa, desplazada }) {
   window.addEventListener('click', () => void (window.__teclado.bajadoAntesDelClick = !arriba), true);
 }
 
+/**
+ * La hoja terminó de entrar y está en su sitio. No basta con que la animación diga `finished`: en la CI, WebKit con la
+ * máquina cargada dio por terminada la entrada con la hoja todavía 31 px abajo (nace a 40). Se mira también dónde está.
+ */
+const hojaQuieta = (pagina) =>
+  esperarA(() =>
+    pagina.evaluate(() => {
+      const enMarcha = document.getAnimations().some((a) => a.playState !== 'finished' && a.effect.getComputedTiming().iterations !== Infinity);
+      const enSuSitio = [...document.querySelectorAll('[role="dialog"]')].every((hoja) => {
+        const { transform } = getComputedStyle(hoja);
+        return transform === 'none' || new DOMMatrix(transform).isIdentity;
+      });
+      return !enMarcha && enSuSitio;
+    }),
+  );
+
 /** Las casillas y el botón: ¿enteros dentro de lo que se ve, sin que la hoja ni su contenido los recorten? */
 const medirUnirme = (pagina) =>
   pagina.evaluate(() => {
@@ -213,6 +237,78 @@ const medirUnirme = (pagina) =>
       centro: { x: b.x + b.width / 2, y: b.y + b.height / 2 },
       detalle: `visible ${Math.round(techo)}–${Math.round(suelo)}, casillas ${Math.round(piezas[0].top)}–${Math.round(piezas[0].bottom)}, botón ${Math.round(b.top)}–${Math.round(b.bottom)}, hoja hasta ${Math.round(dialogo.getBoundingClientRect().bottom)} de ${Math.round(vista.offsetTop + vista.height)}, teclado ${window.__teclado.arriba() ? 'arriba' : 'abajo'}`,
     };
+  });
+
+/**
+ * m. Abre `ruta` con el menú retenido, desliza `dedo` px sobre el esqueleto, suelta el menú y dice dónde estaba la página
+ * antes y dónde quedó. `barra` es el botón de la barra de abajo: con él a la vista ya está puesto lo que hay bajo el
+ * esqueleto, que es lo que la página seguía.
+ */
+async function deslizarSobreElEsqueleto(contexto, { ruta, barra, dedo }) {
+  const p = await contexto.newPage();
+  let soltar;
+  const compuerta = new Promise((sigue) => {
+    soltar = sigue;
+  });
+  await p.route(/\/api\/v1\/p\/menu\//, async (r) => {
+    await compuerta;
+    await r.continue().catch(() => {});
+  });
+  await p.goto(`${ORIGEN}${ruta}`, { waitUntil: 'load' });
+  const esqueleto = p.getByText('Preparando el menú…', { exact: true });
+  await esqueleto.waitFor({ state: 'attached', timeout: 20_000 });
+  await p.getByRole('button', { name: barra }).waitFor({ timeout: 20_000 });
+  await espera(400);
+  const donde = () => p.evaluate(() => ({ y: Math.round(window.scrollY), alto: document.documentElement.scrollHeight }));
+  if (WEBKIT) await p.evaluate((top) => window.scrollBy({ top, behavior: 'instant' }), dedo);
+  else {
+    const cdp = await contexto.newCDPSession(p);
+    const { width, height } = p.viewportSize();
+    const y = height - 100;
+    const toque = (type, hasta) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: hasta === null ? [] : [{ x: width / 2, y: hasta }] });
+    await toque('touchStart', y);
+    for (let i = 1; i <= 8; i++) {
+      await toque('touchMove', y - (dedo * i) / 8);
+      await espera(16);
+    }
+    // Quieto antes de levantarse: sin inercia, lo que se mida después no es del dedo.
+    await espera(100);
+    await toque('touchMove', y - dedo);
+    await toque('touchEnd', null);
+  }
+  await espera(500);
+  const antes = await donde();
+  const seguiaElEsqueleto = await esqueleto.isVisible();
+  soltar();
+  await p.getByRole('button', { name: 'Filtros', exact: true }).waitFor({ timeout: 20_000 });
+  await espera(900);
+  const despues = await donde();
+  return {
+    pagina: p,
+    // El dedo la movió, todavía sobre el esqueleto; el menú llegó (la página creció mucho) y no se movió.
+    quieta: seguiaElEsqueleto && antes.y > 0 && despues.alto > antes.alto + 1000 && Math.abs(despues.y - antes.y) <= 1,
+    detalle: `esqueleto ${seguiaElEsqueleto ? 'a la vista' : 'fuera'}, estaba en ${antes.y} de ${antes.alto}, quedó en ${despues.y} de ${despues.alto}`,
+  };
+}
+
+/** m. Con el menú puesto y desplazado, crece un bloque arriba: dónde quedó, en la pantalla, el platillo que se miraba. */
+const crecerArriba = (pagina) =>
+  pagina.evaluate(async () => {
+    const cuadros = () => new Promise((sigue) => requestAnimationFrame(() => requestAnimationFrame(sigue)));
+    const bloque = document.createElement('div');
+    document.querySelector('main').prepend(bloque);
+    window.scrollTo({ top: 1200, behavior: 'instant' });
+    // Las categorías se miden al entrar en la ventana: se espera a que la página deje de cambiar de alto.
+    for (let alto = 0; alto !== document.documentElement.scrollHeight; ) {
+      alto = document.documentElement.scrollHeight;
+      await new Promise((sigue) => setTimeout(sigue, 200));
+    }
+    const mirado = [...document.querySelectorAll('section[id^="categoria-"] h3')].find((h) => h.getBoundingClientRect().top > 100);
+    const antes = { top: mirado.getBoundingClientRect().top, y: window.scrollY, alto: document.documentElement.scrollHeight };
+    bloque.style.height = '200px';
+    await cuadros();
+    const despues = { top: mirado.getBoundingClientRect().top, y: window.scrollY, alto: document.documentElement.scrollHeight };
+    return { antes, despues, enVista: antes.top < window.innerHeight };
   });
 
 /** g. Lo que Chromium dice que impide instalar la app (CDP, con un perfil de verdad). */
@@ -248,6 +344,171 @@ async function main() {
 
   try {
   const pasoF = async () => {
+    // ── u. detrás de una hoja el menú no se mueve (T-4.107) ──────────────────
+    decir('u. con una hoja abierta, un dedo en cualquier parte de ella no mueve el menú de atrás');
+    {
+      // Dos teléfonos: uno donde la hoja de filtros se desplaza y otro donde cabe entera (ahí nada más detiene el dedo).
+      const tamanos = [
+        { nombre: '375×548', viewport: { width: 375, height: 548 } },
+        { nombre: '412×915', viewport: { width: 412, height: 915 } },
+      ];
+      const sitios = ['el fondo oscuro', 'el asa', 'el encabezado', 'la lista', 'un botón', 'el espacio de abajo'];
+      const nombres = (t) => [
+        `${t.nombre}: sin hoja el dedo mueve el menú`,
+        ...sitios.map((sitio) => `${t.nombre}: desde ${sitio} el menú no se mueve`),
+        `${t.nombre}: al cerrar, el menú está donde estaba`,
+        `${t.nombre}: y vuelve a moverse con el dedo`,
+      ];
+      for (const t of tamanos) {
+        if (WEBKIT) {
+          for (const paso of nombres(t)) saltar(`u. ${paso}`, 'arrastrar con el dedo sólo se puede por el protocolo de depuración de Chromium (CDP); en Safari lo mide T-4.100 en un iPhone simulado');
+          continue;
+        }
+        const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: t.viewport, isMobile: true, hasTouch: true, locale: 'es-MX', serviceWorkers: 'block' });
+        try {
+          const p = await contexto.newPage();
+          await p.goto(`${ORIGEN}/m/${codigo}`, { waitUntil: 'load' });
+          await p.getByRole('button', { name: 'Filtros', exact: true }).waitFor({ timeout: 20_000 });
+          const cdp = await contexto.newCDPSession(p);
+          const arriba = () => p.evaluate(() => Math.round(window.scrollY));
+          const arrastrar = async (x, y, cuanto) => {
+            const dedo = (type, hasta) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: hasta === null ? [] : [{ x, y: hasta }] });
+            await dedo('touchStart', y);
+            for (let i = 1; i <= 8; i++) {
+              await dedo('touchMove', y + (cuanto * i) / 8);
+              await espera(16);
+            }
+            // Quieto antes de levantarse: sin inercia, lo que mida el siguiente gesto es sólo suyo.
+            await espera(100);
+            await dedo('touchMove', y + cuanto);
+            await dedo('touchEnd', null);
+            await espera(400);
+          };
+          const si = nombres(t);
+          await p.evaluate(() => window.scrollTo({ top: 400, behavior: 'instant' }));
+          await arrastrar(t.viewport.width / 2, t.viewport.height - 100, -150);
+          comprobar(si[0], (await arriba()) > 450, `scrollY ${await arriba()}`);
+          // Bajada, pero con «Filtros» a la vista: si el clic tuviera que desplazar la página, no se sabría dónde estaba.
+          const filtros = p.getByRole('button', { name: 'Filtros', exact: true });
+          await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+          const alto = (await filtros.boundingBox()).y;
+          await p.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), Math.max(0, Math.round(alto - 40)));
+          await filtros.click();
+          const hoja = p.getByRole('dialog');
+          await hojaQuieta(p);
+          const puesto = await arriba();
+          const caja = await hoja.boundingBox();
+          const lista = await hoja.evaluate((e) => e.lastElementChild.getBoundingClientRect().toJSON());
+          const boton = await hoja.getByRole('button', { name: /^Ver \d+ platillos?$/ }).boundingBox();
+          const medio = caja.x + caja.width / 2;
+          const puntos = [
+            [medio, caja.y / 2],
+            [medio, caja.y + 10],
+            [caja.x + 60, caja.y + 40],
+            [medio, lista.top + lista.height / 2],
+            [medio, boton.y + boton.height / 2],
+            [medio, caja.y + caja.height - 10],
+          ];
+          for (const [i, [x, y]] of puntos.entries()) {
+            const movido = [];
+            for (const cuanto of [-150, 150]) {
+              const antes = await arriba();
+              await arrastrar(x, y, cuanto);
+              movido.push((await arriba()) - antes);
+              await p.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), puesto);
+            }
+            comprobar(si[1 + i], movido.every((n) => n === 0), `el menú se movió ${movido.join(' y ')}`);
+          }
+          let n = 1 + sitios.length;
+          await p.keyboard.press('Escape');
+          await hoja.waitFor({ state: 'hidden' });
+          comprobar(si[n++], (await arriba()) === puesto, `scrollY ${await arriba()}, era ${puesto}`);
+          await arrastrar(t.viewport.width / 2, t.viewport.height - 100, -150);
+          comprobar(si[n], (await arriba()) > puesto + 50, `scrollY ${await arriba()}, era ${puesto}`);
+        } finally {
+          await contexto.close();
+        }
+      }
+    }
+
+    // iOS desplaza la ventana para enseñar el campo que se enfoca, aunque la página esté detenida, y no la regresa. Aquí no
+    // hay quien lo haga solo: se mueve por programa, que es lo mismo que le llega a la hoja.
+    {
+      const nombre = 'si la ventana se mueve mientras se escribe en una hoja (como en iOS), al cerrarla el menú vuelve a donde estaba';
+      const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 375, height: 548 }, hasTouch: true, locale: 'es-MX', serviceWorkers: 'block' });
+      try {
+        const p = await contexto.newPage();
+        await p.goto(`${ORIGEN}/m/${codigo}`, { waitUntil: 'load' });
+        const unirme = p.getByRole('button', { name: /^Unirme a la mesa \d+$/ });
+        // «Unirme» ya se ve con el esqueleto: sin esperar al menú, la página se baja antes de que exista y al llegar se mueve sola.
+        await p.getByRole('button', { name: 'Filtros', exact: true }).waitFor({ timeout: 20_000 });
+        await unirme.waitFor({ timeout: 20_000 });
+        await p.evaluate(() => window.scrollTo({ top: 300, behavior: 'instant' }));
+        await unirme.click();
+        const hoja = p.getByRole('dialog');
+        await hojaQuieta(p);
+        const arriba = () => p.evaluate(() => Math.round(window.scrollY));
+        const puesto = await arriba();
+        await hoja.getByLabel('Las seis cifras de la entrada').focus();
+        await p.evaluate(() => window.scrollBy({ top: 200, behavior: 'instant' }));
+        const movido = await arriba();
+        await p.keyboard.press('Escape');
+        await hoja.waitFor({ state: 'hidden' });
+        const alCerrar = await arriba();
+        comprobar(`u. ${nombre}`, puesto > 0 && movido > puesto && alCerrar === puesto, `estaba en ${puesto}, se movió a ${movido}, quedó en ${alCerrar}`);
+      } finally {
+        await contexto.close();
+      }
+    }
+
+    // La barra de una computadora (Windows) ocupa sitio: esconderla al abrir una hoja no puede mover la página.
+    {
+      const nombre = '1280 px con la barra a la vista: abrir y cerrar una hoja no mueve la página ni un instante, el fondo la cubre entera y el foco vuelve';
+      if (WEBKIT) saltar(`u. ${nombre}`, 'el Chromium de estos guiones es el único que se puede arrancar con las barras a la vista (`--hide-scrollbars`)');
+      else {
+        const conBarra = await abrirNavegador({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+        try {
+          const contexto = await conBarra.newContext({ reducedMotion: 'reduce', viewport: { width: 1280, height: 720 }, locale: 'es-MX', serviceWorkers: 'block' });
+          const p = await contexto.newPage();
+          await p.goto(`${ORIGEN}/m/${codigo}`, { waitUntil: 'load' });
+          const filtros = p.getByRole('button', { name: 'Filtros', exact: true });
+          await filtros.waitFor({ timeout: 20_000 });
+          const barra = await p.evaluate(() => window.innerWidth - document.documentElement.clientWidth);
+          // Dónde está «Filtros» desde el toque, sin saltarse un instante: con movimiento reducido el hueco de la barra
+          // tardaba 1 ms en salir y se pintaba un cuadro corrido de lado. Mirar sólo al final lo veía una vez de cada varias.
+          const recorrido = (que) =>
+            filtros.evaluate(async (boton, que) => {
+              const sitios = [boton.getBoundingClientRect().x];
+              const anotar = () => {
+                const { x } = boton.getBoundingClientRect();
+                if (x !== sitios.at(-1)) sitios.push(x);
+              };
+              if (que === 'abrir') {
+                boton.focus(); // un `click()` no enfoca, y la hoja devuelve el foco a lo que lo tenía
+                boton.click();
+              } else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+              for (let i = 0; i < 40; i++) {
+                await new Promise((sigue) => setTimeout(sigue, 0));
+                anotar();
+              }
+              await new Promise((sigue) => requestAnimationFrame(() => requestAnimationFrame(sigue)));
+              anotar();
+              return sitios;
+            }, que);
+          const alAbrir = await recorrido('abrir');
+          await p.getByRole('dialog').waitFor();
+          const fondo = (await p.getByTestId('fondo-hoja').boundingBox()).width;
+          const alCerrar = await recorrido('cerrar');
+          const cerro = (await p.getByRole('dialog').count()) === 0;
+          // La página se suelta antes de devolver el foco: a algo `inert` no se le puede dar y caería en `body`.
+          const conFoco = await filtros.evaluate((boton) => document.activeElement === boton);
+          comprobar(nombre, barra > 0 && alAbrir.length === 1 && alCerrar.length === 1 && cerro && conFoco && fondo === 1280, `barra ${barra}, x al abrir ${alAbrir.join(' → ')}, al cerrar ${alCerrar.join(' → ')}, cerró ${cerro}, el foco volvió ${conFoco}, fondo ${fondo}`);
+        } finally {
+          await conBarra.close();
+        }
+      }
+    }
+
     // ── f. un platillo agotado se ve en ≤ 60 s ──────────────────────────────
     decir('f. un platillo agotado se ve en ≤ 60 s, sin recargar');
     // Se elige un platillo disponible y se busca por su nombre completo: ningún otro platillo (agotado o no) casa con esa búsqueda.
@@ -645,7 +906,7 @@ async function main() {
           const seVe = async (cuando) => {
             await esperarA(async () => (await medirUnirme(p)).abierto);
             // La hoja entra con un resorte que la mueve hacia arriba: sin movimiento reducido se mide cuando terminó.
-            await esperarA(() => p.evaluate(() => !document.getAnimations().some((a) => a.playState !== 'finished' && a.effect.getComputedTiming().iterations !== Infinity)));
+            await hojaQuieta(p);
             await espera(100);
             const m = await medirUnirme(p);
             comprobar(`${t.nombre} ${cuando}: seis casillas y «Entrar a la mesa» enteros sobre el teclado`, m.abierto && m.sobreElTeclado && m.casillas === 6 && m.fuera === 0, m.detalle);
@@ -671,6 +932,52 @@ async function main() {
         } finally {
           await contexto.close();
         }
+      }
+    }
+
+    // ── m. el menú no salta si alguien desliza mientras carga (T-4.121) ───────
+    decir('m. deslizar sobre el esqueleto del menú no salta al llegar el menú');
+    {
+      const nuevo = (movimiento) =>
+        navegador.newContext({ reducedMotion: movimiento, viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true, locale: 'es-MX', serviceWorkers: 'block' });
+      for (const movimiento of ['reduce', 'no-preference']) {
+        for (const dedo of [60, 150, 250]) {
+          const contexto = await nuevo(movimiento);
+          try {
+            const r = await deslizarSobreElEsqueleto(contexto, { ruta: `/m/${codigo}/menu`, barra: /^Unirme a la mesa \d+$/, dedo });
+            // @ac AC-04.3
+            comprobar(`mirando, ${dedo} px, movimiento ${movimiento}: la página sigue a la misma altura`, r.quieta, r.detalle);
+            if (movimiento === 'reduce' && dedo === 150) {
+              const anclado = 'con el menú puesto, algo que crece arriba no mueve lo que se ve';
+              if (!(await r.pagina.evaluate(() => CSS.supports('overflow-anchor', 'auto')))) saltar(`m. ${anclado}`, 'este motor no tiene `overflow-anchor`: no ancla la página');
+              else {
+                const c = await crecerArriba(r.pagina);
+                // @ac AC-04.3
+                comprobar(
+                  anclado,
+                  c.enVista && c.despues.alto - c.antes.alto >= 200 && Math.abs(c.despues.top - c.antes.top) <= 1 && c.despues.y - c.antes.y >= 199,
+                  JSON.stringify(c),
+                );
+              }
+            }
+          } finally {
+            await contexto.close();
+          }
+        }
+      }
+      // Ya en la mesa, lo que hay bajo el esqueleto es la barra «Mi orden».
+      const mesa = servidor.mesas()[3];
+      const contexto = await nuevo('reduce');
+      try {
+        const p = await contexto.newPage();
+        await p.goto(`${ORIGEN}/m/${mesa.codigo}`, { waitUntil: 'load' });
+        await unirseEnPantalla(p, (await personal.darEntrada(mesa.numero)).cifras);
+        await p.close();
+        const r = await deslizarSobreElEsqueleto(contexto, { ruta: `/m/${mesa.codigo}/menu`, barra: /^Mi orden/, dedo: 150 });
+        // @ac AC-04.3
+        comprobar('en la mesa, 150 px: la página sigue a la misma altura', r.quieta, r.detalle);
+      } finally {
+        await contexto.close();
       }
     }
 

@@ -39,7 +39,7 @@ function anotarEnvio(rid: string) {
 }
 
 /** Un 4xx: el servidor contestó que no. Con 408 o 429, sin red, con un 5xx o con algo ilegible, no se sabe. */
-const dijoQueNo = (error: unknown): error is ErrorApi =>
+export const dijoQueNo = (error: unknown): error is ErrorApi =>
   error instanceof ErrorApi && error.estado >= 400 && error.estado < 500 && error.estado !== 408 && error.estado !== 429;
 
 interface Opciones<R, C> {

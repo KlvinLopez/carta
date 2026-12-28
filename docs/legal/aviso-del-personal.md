@@ -12,7 +12,7 @@ Versión 1. Última actualización: [FECHA DE PUBLICACIÓN].
 
 **Para qué:** para que entres, para atender las mesas y para aclarar después quién atendió, cobró o cambió algo. Todo es necesario para tu trabajo ahí, así que no requiere tu consentimiento.
 
-**Quién lo ve:** tus compañeros y el dueño. El comensal puede ver tu nombre si cierras su cuenta, validas su pago o cancelas algo que pidió.
+**Quién lo ve:** tus compañeros, el dueño y los gerentes. El comensal puede ver tu nombre si cierras su cuenta, validas su pago o cancelas algo que pidió.
 
 **Puedes limitar su uso:** pide a tu restaurante que tu nombre sea un apodo.
 

@@ -262,6 +262,11 @@ function FilaItem({
   const idSobran = useId();
   const nota = notaALaVista(item, controlador.notas);
   const sobran = sobranEnLaNota(nota);
+  const refSobran = useRef<HTMLParagraphElement>(null);
+  // El aviso nace debajo del campo mientras se escribe: con el teclado del teléfono quedaba detrás de él (T-4.107).
+  useEffect(() => {
+    if (sobran > 0 && document.activeElement?.id === idNota) refSobran.current?.scrollIntoView?.({ block: "nearest" });
+  }, [sobran, idNota]);
   return (
     <li className={estilos.item}>
       <div className={estilos.itemFila}>
@@ -339,7 +344,7 @@ function FilaItem({
             La leen tu mesa y el personal.
           </p>
           {sobran > 0 && (
-            <p id={idSobran} className={estilos.aviso}>
+            <p ref={refSobran} id={idSobran} className={estilos.aviso}>
               {fraseDeSobran(MAX_NOTA, sobran)}
             </p>
           )}
