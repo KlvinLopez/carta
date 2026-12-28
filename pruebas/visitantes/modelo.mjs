@@ -55,7 +55,11 @@ export function entornoAislado(base, { config, crudos }) {
  * Los plugins que el CLI trae encendidos aun sin ajustes (medido: uno lee `AGENTS.md`). Uno nuevo en otra versión no
  * está aquí y `revisarArranque` corta antes de la primera petición.
  */
-const PLUGINS_INTEGRADOS = ['agents-md', 'privacy', 'plugin-authoring', 'flag-gate', 'flag', 'verbs'];
+const PLUGINS_INTEGRADOS = [
+  'agents-md', 'btw', 'buddy', 'claude-test', 'diff', 'easel', 'example-prompts', 'flag', 'flag-gate', 'hipaa-default', 'keep-awake',
+  'mermaid', 'mods-guide', 'plan', 'plugin-authoring', 'privacy', 'promos', 'responsive-mode', 'sec-default', 'telemetry',
+  'terminal-progress', 'tips', 'title-mark', 'verbs', 'you-should-know',
+];
 export const AJUSTES = { autoMemoryEnabled: false, enabledPlugins: Object.fromEntries(PLUGINS_INTEGRADOS.map((n) => [`cc-plugin-${n}@builtin`, false])) };
 
 export function argumentos({ sistema, primero, mcpUrl, modelo = MODELO, esfuerzo = ESFUERZO }) {
@@ -97,7 +101,11 @@ export function revisarArranque(inicio, esperadas) {
 }
 
 /** Lo único que el CLI pone en `system` además del encargo: su cabecera de cobro y su frase de identidad. */
-const DEL_CLI = [/^x-anthropic-billing-header: /, /^You are a Claude agent, built on Anthropic's Claude Agent SDK\.$/];
+const DEL_CLI = [
+  /^x-anthropic-billing-header: /,
+  /^You are a Claude agent, built on Anthropic's Claude Agent SDK\.$/,
+  /^You are Claude Code, Anthropic's official CLI for Claude(, running within the Claude Agent SDK)?\.$/,
+];
 /** Una herramienta de relleno del CLI, que no hace nada («never call this tool»). */
 const RELLENO = 'DeferredToolPlaceholder';
 
@@ -135,6 +143,9 @@ export function ajenoEnPeticion(cuerpo, { sistema, primero, esperadas }) {
   }
   return [...new Set(ajeno)];
 }
+
+/** La conversación del visitante es la que lleva las acciones del teléfono; otra petición del CLI no le llega a él. */
+export const esDelVisitante = (cuerpo) => (cuerpo.tools ?? []).some((t) => t.name.startsWith(`mcp__${NOMBRE}__`));
 
 /** Las peticiones que el CLI dejó en `carpeta`, de la más vieja a la más nueva. */
 export function peticionesDe(carpeta) {
@@ -216,7 +227,7 @@ export async function correrModelo({ sistema, primero, mcp, modelo, esfuerzo, en
       if (usage) porMensaje.set(id, usage);
       if (!arranco) cortar('el CLI no anunció con qué arrancaba');
       if (!primeraRevisada) {
-        const [primera] = peticionesDe(crudos);
+        const primera = peticionesDe(crudos).find(esDelVisitante);
         if (primera) {
           primeraRevisada = true;
           const de = ajenoEnPeticion(primera, esperado);
@@ -241,8 +252,13 @@ export async function correrModelo({ sistema, primero, mcp, modelo, esfuerzo, en
       });
       hijo.on('close', listo);
     });
-    const peticiones = peticionesDe(crudos);
-    revision = { peticiones: peticiones.length, ajeno: [...new Set(peticiones.flatMap((p) => ajenoEnPeticion(p, esperado)))] };
+    const todas = peticionesDe(crudos);
+    const peticiones = todas.filter(esDelVisitante);
+    revision = {
+      peticiones: peticiones.length,
+      aparte: todas.filter((p) => !esDelVisitante(p)).map((p) => p.model),
+      ajeno: [...new Set(peticiones.flatMap((p) => ajenoEnPeticion(p, esperado)))],
+    };
     if (!corte && (codigo !== 0 || resultado?.is_error)) {
       const porque = String(resultado?.result ?? errores).trim().split('\n').slice(-5).join(' · ').slice(0, 600);
       corte = `el CLI salió con ${codigo}: ${porque}`;

@@ -128,6 +128,7 @@ test('el modelo recibe sólo el personaje, las acciones del teléfono y lo que e
   assert.equal(corrida.corte, null);
   assert.equal(cuerpos.length, 2);
   assert.equal(corrida.revision.peticiones, 2);
+  assert.deepEqual(corrida.revision.aparte, []);
   assert.deepEqual(corrida.revision.ajeno, []);
   const [primera, segunda] = cuerpos;
   assert.deepEqual(
