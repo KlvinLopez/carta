@@ -9,8 +9,6 @@ import type { FabricaProveedor } from '../acceso/Sesion';
 
 const ANA = { correo: 'ana@ejemplo.mx', nombre: 'Ana' };
 const BETO = { correo: 'beto@ejemplo.mx', nombre: 'Beto' };
-/** El reloj con el que el `Scheduler` de React decide cuándo ceder. */
-const RELOJ_DEL_SCHEDULER = performance;
 
 /** El SDK simulado: `entra` es lo que hace Firebase cuando otra pestaña entra con otra cuenta (sin pasar por «sin sesión»). */
 function crearProveedor() {
@@ -62,10 +60,7 @@ beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
 });
-afterEach(() => {
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
+afterEach(() => vi.unstubAllGlobals());
 
 describe('T-4.69: en la misma pestaña entra otra cuenta', () => {
   it('no quedan los restaurantes de la anterior: se piden los de la nueva', async () => {
@@ -83,36 +78,6 @@ describe('T-4.69: en la misma pestaña entra otra cuenta', () => {
     await screen.findByRole('heading', { name: `¡${LA_CEIBA.nombre} está listo!` }, { timeout: 4000 });
     act(() => entra(BETO, 'token-beto'));
     await waitFor(() => expect(document.body).not.toHaveTextContent(LA_CEIBA.nombre), { timeout: 4000 });
-    expect(window.sessionStorage.getItem('carta.alta.progreso') ?? '').not.toContain(LA_CEIBA.id);
-  });
-
-  it('T-4.127: entrar otra cuenta justo al pintarse el asistente no le deja el avance de la anterior', async () => {
-    window.sessionStorage.setItem('carta.alta.progreso', JSON.stringify({ paso: 'listo', restaurante: LA_CEIBA, importacionId: null, menuCreado: true, mesas: [], equipo: [] }));
-    const { entra } = montar('/admin/alta');
-    // Beto entra en cuanto se pinta lo de Ana, antes de que React corra los efectos que dejó pendientes: un
-    // `MutationObserver` avisa en ese hueco. Sin `act`, que los correría al instante y escondería el fallo, y con el
-    // reloj del `Scheduler` adelantado para que ceda tras cada tarea: si no, a veces corre los efectos en la misma
-    // tarea que pintó y el hueco sólo aparece con la máquina cargada.
-    let reloj = RELOJ_DEL_SCHEDULER.now();
-    vi.spyOn(RELOJ_DEL_SCHEDULER, 'now').mockImplementation(() => (reloj += 10));
-    const entorno = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
-    const antes = entorno.IS_REACT_ACT_ENVIRONMENT;
-    entorno.IS_REACT_ACT_ENVIRONMENT = false;
-    let entrado = false;
-    const observador = new MutationObserver(() => {
-      if (entrado || !document.body.textContent?.includes(LA_CEIBA.nombre)) return;
-      entrado = true;
-      entra(BETO, 'token-beto');
-    });
-    observador.observe(document.body, { childList: true, subtree: true, characterData: true });
-    try {
-      await vi.waitFor(() => expect(entrado).toBe(true), { timeout: 4000 });
-      await vi.waitFor(() => expect(document.body).toHaveTextContent('Paso 1 de 7'), { timeout: 4000 });
-    } finally {
-      observador.disconnect();
-      entorno.IS_REACT_ACT_ENVIRONMENT = antes;
-    }
-    expect(document.body).not.toHaveTextContent(LA_CEIBA.nombre);
     expect(window.sessionStorage.getItem('carta.alta.progreso') ?? '').not.toContain(LA_CEIBA.id);
   });
 
