@@ -2,6 +2,87 @@
 
 26 de diciembre de 2026. Las tablas las escribe `pruebas/telefonos/red-informe.mjs` con lo que dejó cada corrida (resumido en el `.json` de al lado): ninguna cifra va a mano. Todo lo medido es en un **Android simulado** con su Chrome, contra una copia local con la semilla; ningún aparato de verdad. Es una medición: no cambia nada de Carta.
 
+## El arreglo de T-4.123, en el teléfono
+
+28 de diciembre de 2026. El frontend del arreglo (`0c37928e`) contra el de `master` (`b82f5bc`), cada caso con su control en [la misma corrida](https://github.com/KlvinLopez/carta/actions/runs/52302345070), con el servidor de `master` en los dos. Android simulado. Las cifras, en las tablas de abajo.
+
+- **Con el reintento en camino y la red callada, el menú se ve mucho antes que en `master`, y llega del servidor**; en `master` lo que se ve es la copia.
+- **Con la copia a la vista, sí llegan al servidor peticiones además de la retenida, salvo en las vueltas con una petición ajena más colgada**; en `master` sólo llegaron en la vuelta con una ajena menos, y ahí la página siguió con la copia.
+- **Con modo avión y de WiFi a datos, desde que vuelve la red las medianas no se distinguen de las de `master`**, y el caso que el arreglo cambia (`online` antes del fallo) salió una vez con el arreglo (volvió a pedir al momento) y ninguna en `master`, así que aquí no quedó comparado.
+- **Peor que en `master`: una vuelta de WiFi a datos tardó más que cualquiera de `master` en esta corrida.** El reintento que salió al oír `online` falló y el arreglo lo repitió poco después; `master` no se topó con ese caso aquí (**leído**: le pasaría igual y sin repetir; el PR 248, que no repetía, tardó mucho más en él, parte 2).
+- **No se midió** un iPhone, ni cuánto se parece «la red callada» a una mala señal: es un modelo en que el servidor nunca contesta lo que iba en camino, sin pérdida de paquetes ni retransmisiones. Tampoco HTTP/2 ni HTTP/3, ni un menú que tarde en empezar a llegar más que el corte del worker.
+
+De los tres supuestos del arreglo (**leídos** en `useReintentoSolo.ts` y `pwa/rutas.ts`), el corte del worker a los 12 s actuó en las vueltas de la red callada, la repetición a 1 s se usó en una sola vuelta y la de 2 s en ninguna.
+
+### Con el reintento en camino
+
+Se cuenta como en la parte 2. Lo que aún espera el arreglo con la red callada es el retroceso del reintento solo: ahí no hay `online` que oír (**leído**).
+
+<!-- tabla:arreglo-persona -->
+| Caso | Código | Vueltas | De volver la red a ver el menú: mediana | Desde el cambio: mediana | El menú que se vio llegó de | Cada vuelta, de menor a mayor (s) | No se vio en 90 s | Peticiones del menú que llegaron tras el cambio (por vuelta) | Con el worker al mando |  |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Modo avión 1 s | T-4.123 (`0c37928e`) | 10 | 2.9 s | 6.26 s | el servidor ×10 | 2.8 · 2.9 · 2.9 · 2.9 · 2.9 · 2.9 · 2.9 · 3.0 · 3.0 · 3.0 | 0 | 1 ×10 | 10 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176394) |
+| Modo avión 1 s | `master` | 10 | 2.9 s | 6.23 s | el servidor ×10 | 2.9 · 2.9 · 2.9 · 2.9 · 2.9 · 2.9 · 3.0 · 3.0 · 3.0 · 3.0 | 0 | 1 ×10 | 10 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176466) |
+| WiFi → datos | T-4.123 (`0c37928e`) | 10 | 2.9 s | 3.33 s | el servidor ×10 | 2.9 · 2.9 · 2.9 · 2.9 · 2.9 · 2.9 · 3.0 · 3.0 · 3.0 · 4.0 | 0 | 1 ×10 | 10 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176394) |
+| WiFi → datos | `master` | 10 | 3.0 s | 3.32 s | el servidor ×10 | 2.9 · 3.0 · 3.0 · 3.0 · 3.0 · 3.0 · 3.0 · 3.0 · 3.0 · 3.0 | 0 | 1 ×10 | 10 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176466) |
+| Red callada 5 s | T-4.123 (`0c37928e`) | 10 | 24.6 s | 29.61 s | el servidor ×10 | 21.9 · 22.3 · 22.6 · 23.4 · 24.1 · 25.2 · 25.5 · 26.3 · 26.5 · 27.9 | 0 | 1 ×10 | 10 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176379) |
+| Red callada 5 s | `master` | 10 | 78.7 s | 83.66 s | la copia ×10 | 71.2 · 74.3 · 76.5 · 77.5 · 78.0 · 79.4 · 79.9 · 80.5 · 81.0 · 82.3 | 0 | 1 ×10 | 10 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176477) |
+<!-- /tabla:arreglo-persona -->
+
+El tercer intento ya no espera detrás del que el worker no cortaba:
+
+<!-- tabla:arreglo-tercero -->
+| Código | Vueltas | De salir de la página el tercer intento a llegar al servidor: mediana (mín – máx) |  |
+|---|---|---|---|
+| T-4.123 (`0c37928e`) | 10 | 0.0 s (0.0 s – 0.0 s) | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176379) |
+| `master` | 10 | 20.0 s (20.0 s – 20.5 s) | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176477) |
+<!-- /tabla:arreglo-tercero -->
+
+### Con la copia a la vista
+
+La columna de la derecha es del montaje: con HTTP/1.1 las fotos y `sw.js` sin contestar ocupan conexiones (parte 1). «Ajenas» son ésas.
+
+<!-- tabla:arreglo-copia -->
+| Caso | Código | La petición del menú del worker | Cuánto duró desde que salió (mediana) | Vueltas en que llegó al servidor alguna petición además de la retenida | Esas peticiones, en total | Vueltas en que la página recibió un menú del servidor | De volver la red a ese menú: mediana (mín – máx) | Por número de otras peticiones colgadas: en cuántas llegó alguna |  |
+|---|---|---|---|---|---|---|---|---|---|
+| Red callada 5 s | T-4.123 (`0c37928e`) | falló `net::ERR_ABORTED` ×10 | 12.0 s | 10 de 10 | 10 | 10 de 10 | 5.7 s (5.3 s – 5.8 s) | 4: 10 de 10 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176449) |
+| Red callada 5 s | `master` | colgada ×10 | — | 0 de 10 | 0 | 0 de 10 | — | 4: 0 de 10 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176401) |
+| Red callada 20 s | T-4.123 (`0c37928e`) | falló `net::ERR_ABORTED` ×10 | 12.0 s | 8 de 10 | 18 | 8 de 10 | 6.2 s (6.1 s – 6.3 s) | 4: 8 de 8 · 5: 0 de 2 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176449) |
+| Red callada 20 s | `master` | colgada ×10 | — | 1 de 10 | 3 | 0 de 10 | — | 3: 1 de 1 · 4: 0 de 9 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176401) |
+<!-- /tabla:arreglo-copia -->
+
+### `online` y el fallo
+
+<!-- tabla:arreglo-orden -->
+| Caso | Código | Parte | Fallaron | Falló antes de `online`: volvió a pedir al momento | Falló después: volvió a pedir al momento | Cada una de las de después |  |
+|---|---|---|---|---|---|---|---|
+| Modo avión 1 s | T-4.123 (`0c37928e`) | 2 | 10 | 10 de 10 | — | — | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176394) |
+| Modo avión 1 s | `master` | 2 | 10 | 10 de 10 | — | — | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176466) |
+| WiFi → datos | T-4.123 (`0c37928e`) | 2 | 4 | 3 de 3 | 1 de 1 | 20 ms: sí | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176394) |
+| WiFi → datos | `master` | 2 | 3 | 3 de 3 | — | — | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176466) |
+<!-- /tabla:arreglo-orden -->
+
+Las vueltas de modo avión y WiFi → datos que tardaron más que la demora puesta:
+
+<!-- tabla:arreglo-lentas -->
+| Caso | Código | Al menú, desde que vuelve la red | `online`, desde el cambio | La que iba en camino, desde el cambio | Las siguientes, desde el cambio |  |
+|---|---|---|---|---|---|---|
+| WiFi → datos | T-4.123 (`0c37928e`) | 4.0 s | 313 ms | falló `net::ERR_FAILED` a los 306 ms | sale a los 0.3 s: falló `net::ERR_FAILED` → sale a los 1.3 s: contestó | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176394) |
+<!-- /tabla:arreglo-lentas -->
+
+### Controles de esta corrida
+
+<!-- tabla:arreglo-controles -->
+| Trabajo | Android · Chrome | Controles que salieron | Los que no | Vueltas que no valieron | Código |
+|---|---|---|---|---|---|
+| [android-red-arreglo](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176379) (parte 2) | 16 · 133.0.6943.137 | 9 de 9 | — | — | `57d4facb` |
+| [android-red-arreglo-aviso](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176394) (parte 2) | 16 · 133.0.6943.137 | 10 de 10 | — | — | `57d4facb` |
+| [android-red-arreglo-aviso-base](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176466) (parte 2) | 16 · 133.0.6943.137 | 10 de 10 | — | — | `57d4facb` |
+| [android-red-arreglo-base](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176477) (parte 2) | 16 · 133.0.6943.137 | 9 de 9 | — | — | `57d4facb` |
+| [android-red-arreglo-copia](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176449) | 16 · 133.0.6943.137 | 10 de 10 | — | — | `57d4facb` |
+| [android-red-arreglo-copia-base](https://github.com/KlvinLopez/carta/actions/runs/52302345070/job/161752176401) | 16 · 133.0.6943.137 | 10 de 10 | — | — | `57d4facb` |
+<!-- /tabla:arreglo-controles -->
+
 ## En corto
 
 Android simulado. Cifras, en las tablas.
@@ -10,7 +91,7 @@ Android simulado. Cifras, en las tablas.
 - **El caso para el que se hizo el PR 248 (colgada y llega `online`) no salió en las tres peticiones que el guion vigila:** donde hubo `online`, ninguna quedó colgada; donde quedaron colgadas, no hubo aviso. Fuera de esas tres, una petición posterior del menú quedó sin cerrar tras `online` (parte 1).
 - **En el tiempo hasta ver el menú, `master` y el PR 248 no se distinguen** (parte 2).
 - **`online` puede llegar antes de que falle lo que iba en camino** (WiFi → datos), y entonces `master` no vuelve a pedir al momento. La hora del fallo lleva error (parte 2); lo firme es si se volvió a pedir o no. El PR 248 lo evitaría (leído), pero en las mismas vueltas tuvo su propia espera: el reintento inmediato falló.
-- **Aparte del PR 248:** con la red callada (un modelo: el servidor nunca contesta), quien acaba de escanear puede esperar mucho después de que la red vuelve. Con la copia a la vista no llegó ninguna petición más del menú en lo observado, y eso es del montaje (HTTP/1.1: las seis conexiones de Chrome estaban colgadas). Lo que sí se repite con HTTP/2 es que Chrome retiene unos 20 s otra petición a la misma dirección detrás de la que el service worker no cortó (parte 1).
+- **Aparte del PR 248:** con la red callada (un modelo: el servidor nunca contesta), quien acaba de escanear puede esperar mucho después de que la red vuelve. Con la copia a la vista no llegó ninguna petición más del menú en lo observado, y eso es del montaje (HTTP/1.1: las seis conexiones de Chrome estaban colgadas; en la corrida de T-4.123, una vuelta de `master` con una libre sí llegó). Lo que sí se repite con HTTP/2 es que Chrome retiene unos 20 s otra petición a la misma dirección detrás de la que el service worker no cortó (parte 1).
 
 <!-- tabla:resumen -->
 | Caso | Código | Petición sin plazo: contestó / falló / colgada | Menú sin copia: contestó / falló / colgada | Con `offline` u `online` en la página |
@@ -143,7 +224,7 @@ El teléfono no se entera solo: quien corta es el plazo de la app (`PLAZO_MS`, *
 | Red callada 20 s | `master` | 10 | 15.0 s (14.8 s – 15.0 s) | 1.8 s (0.2 s – 3.3 s) | 1 | [corrida](https://github.com/KlvinLopez/carta/actions/runs/52018127395/job/160835951548) |
 <!-- /tabla:calladaespera -->
 
-### Red callada con la copia a la vista: ninguna petición más del menú llega al servidor
+### Red callada con la copia a la vista: en esta medición, ninguna petición más del menú llegó al servidor
 
 Cada vez que la página volvió a pedir el menú y dio tiempo a contestarle, recibió la copia; ninguna de esas peticiones llegó al servidor antes de acabar la vuelta, y no se sabe cuánto más habría durado.
 
