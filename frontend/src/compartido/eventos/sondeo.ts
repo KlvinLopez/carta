@@ -60,6 +60,8 @@ export function iniciarSondeo({ leer, cada = SONDEO_CADA_MS, primeraLecturaTrasC
   let ultimaVuelta = -Infinity;
   /** Hasta cuándo el servidor pidió esperar (`Retry-After`) o el retroceso manda: ni volver a verse lo adelanta. */
   let proximoPermitidoEn = 0;
+  /** Cuánto se pidió esperar la última vez: tope de lo que falta, que con el reloj del aparato atrasado saldría en horas. */
+  let esperaPedida = 0;
   const oculto = () => documento.visibilityState === 'hidden';
 
   function limpiar() {
@@ -104,6 +106,7 @@ export function iniciarSondeo({ leer, cada = SONDEO_CADA_MS, primeraLecturaTrasC
         const pedida = loPedido(lectura.reintentarEnS);
         const retroceso = () => conAzar(Math.min(cada * 2 ** fallos, retrocesoMax));
         const espera = pedida === null ? retroceso() : retryAfterComoMinimo ? Math.max(pedida, retroceso()) : pedida;
+        esperaPedida = espera;
         proximoPermitidoEn = Date.now() + espera;
         programar(espera);
         return;
@@ -120,15 +123,15 @@ export function iniciarSondeo({ leer, cada = SONDEO_CADA_MS, primeraLecturaTrasC
   function alMostrar() {
     if (parado || oculto()) return;
     const ahora = Date.now();
-    const hasta = Math.max(ultimaVuelta + SONDEO_GUARDA_MS, proximoPermitidoEn);
-    if (ahora < hasta) {
+    const falta = Math.max(Math.min(ultimaVuelta + SONDEO_GUARDA_MS - ahora, SONDEO_GUARDA_MS), Math.min(proximoPermitidoEn - ahora, esperaPedida));
+    if (falta > 0) {
       // Dentro de la guarda (o de la espera que pidió el servidor): si algo sigue vivo, ése lee; si no, se programa.
       if (control || temporizador !== null) return;
       temporizador = setTimeout(() => {
         temporizador = null;
         ultimaVuelta = Date.now();
         void ronda();
-      }, hasta - ahora);
+      }, falta);
       return;
     }
     ultimaVuelta = ahora;
@@ -166,7 +169,10 @@ export function iniciarSondeo({ leer, cada = SONDEO_CADA_MS, primeraLecturaTrasC
 
   // La primera lectura es inmediata si se ve; si nace oculta, espera a verse. Lo que pidió el servidor vale en los dos casos.
   const pedida = primeraLecturaTrasCada ? loPedido(pedidoAlEmpezarS) : null;
-  if (pedida !== null) proximoPermitidoEn = Date.now() + pedida;
+  if (pedida !== null) {
+    esperaPedida = pedida;
+    proximoPermitidoEn = Date.now() + pedida;
+  }
   if (!oculto()) {
     ultimaVuelta = Date.now();
     if (primeraLecturaTrasCada) programar(Math.max(pedida ?? 0, conAzar(cada)));

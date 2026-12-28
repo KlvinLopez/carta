@@ -297,4 +297,26 @@ describe('retroceso más largo y azar (el reintento del comensal que mira la cop
     expect(leer).toHaveBeenCalledTimes(lecturas);
     s.detener();
   });
+
+  // Con el reloj del aparato atrasado una hora, lo que falta se calculaba en más de una hora (T-4.106).
+  it.each([
+    ['tras un fallo', { tipo: 'fallo', reintentarEnS: 20 } as Lectura, null, 20_000],
+    ['tras un fallo sin `Retry-After`', { tipo: 'fallo', reintentarEnS: null } as Lectura, null, 16_000],
+    ['tras una lectura buena (la guarda)', { tipo: 'ok', etag: null } as Lectura, null, SONDEO_GUARDA_MS],
+    ['nacido oculto con `pedidoAlEmpezarS`', null, 120, 120_000],
+  ])('con el reloj atrasado una hora, al volver a verse %s no espera más de lo pedido', async (_, lectura, pedidoAlEmpezarS, tope) => {
+    if (lectura === null) visibilidad = 'hidden';
+    const leer = vi.fn(async (): Promise<Lectura> => lectura ?? { tipo: 'ok', etag: null });
+    const s = iniciarSondeo({ leer, cada: 8000, primeraLecturaTrasCada: lectura === null, pedidoAlEmpezarS });
+    await avanzar(0);
+    if (lectura !== null) ocultar('hidden');
+    const antes = leer.mock.calls.length;
+    vi.setSystemTime(Date.now() - 3_600_000);
+    ocultar('visible');
+    await avanzar(tope - 1);
+    expect(leer).toHaveBeenCalledTimes(antes);
+    await avanzar(1);
+    expect(leer).toHaveBeenCalledTimes(antes + 1);
+    s.detener();
+  });
 });
