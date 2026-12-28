@@ -365,6 +365,14 @@ async function menuConMalaRed(navegador, proxy, codigo) {
         if (visto.llegadas.length > 1) return sinCacheHttp(res, seguir);
         retenidas.push(res);
         res.on('close', () => (visto.cerradaEn = Date.now()));
+        // Diagnóstico temporal (rojo sólo en WebKit).
+        const de = Date.now();
+        const t = () => ((Date.now() - de) / 1000).toFixed(1);
+        const puerto = res.req.socket.remotePort;
+        decir(`  · diag: retenida en el puerto ${puerto}; cabeceras ${JSON.stringify([res.req.headers['if-none-match'] ?? null, res.req.headers['cache-control'] ?? null])}`);
+        res.req.on('aborted', () => decir(`  · diag: aborted a los ${t()} s`));
+        res.req.socket.on('close', () => decir(`  · diag: socket ${puerto} cerrado a los ${t()} s`));
+        res.on('close', () => decir(`  · diag: respuesta cerrada a los ${t()} s`));
         colgar(res);
       };
       return visto;
@@ -417,8 +425,13 @@ async function menuConMalaRed(navegador, proxy, codigo) {
       conCabeceras(res, { 'cache-control': 'no-cache', 'x-guion': 'tarde' });
       setTimeout(seguir, 6000);
     };
+    const de = Date.now();
+    const t = () => ((Date.now() - de) / 1000).toFixed(1);
+    p.on('request', (r) => void (esElMenu(new URL(r.url()).pathname) && decir(`  · diag: la página pide el menú a los ${t()} s`)));
     await p.reload({ waitUntil: 'load' });
+    decir(`  · diag: carga a los ${t()} s; llegadas ${JSON.stringify(visto.llegadas.map((h) => (h - de) / 1000))}; hay aviso ${await aviso.count()}; controlada ${await p.evaluate(() => Boolean(navigator.serviceWorker.controller))}`);
     const copiaAntes = await aviso.waitFor({ timeout: 6000 }).then(() => true, () => false);
+    decir(`  · diag: aviso ${copiaAntes} a los ${t()} s; llegadas ${JSON.stringify(visto.llegadas.map((h) => (h - de) / 1000))}; en pantalla: ${(await p.locator('h1, h2, p[role="status"], [role="alert"]').allInnerTexts()).slice(0, 6).join(' | ')}`);
     const actualizada = await esperarA(async () => (await enLaCopia())?.guion === 'tarde', { plazo: 8000 });
     // @ac AC-42.1
     comprobar('una respuesta que llega a los 6 s sigue actualizando la copia', copiaAntes && actualizada, `copia a la vista ${copiaAntes}, actualizada ${actualizada}`);
