@@ -11,7 +11,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { comun, decir, esperar, esperarA, levantar, SALIDA } from './entorno.mjs';
-import { abrirTelefono, EN_IPHONE, escanear, pasosDe } from './telefono.mjs';
+import { abrirTelefono, EN_IPHONE, escanear, pasosDe, tocarUnirme } from './telefono.mjs';
 
 const VUELTAS = Number(process.env.VUELTAS ?? '5');
 const CAMPO = { campo: 'seis cifras' };
@@ -64,7 +64,7 @@ try {
     const otras = `${(Number(cifras[0]) + 1) % 10}${cifras.slice(1)}`;
     const intentos = () => frente.peticiones.filter((p) => p.metodo === 'POST' && p.ruta.endsWith('/sesion/entrar')).length;
     await paso('escanear', () => escanear(telefono, `${frente.carta}/m/${mesa.codigo}`, mesa.numero));
-    await telefono.tocar({ boton: `Unirme a la mesa ${mesa.numero}` });
+    const toques = await tocarUnirme(telefono, { boton: `Unirme a la mesa ${mesa.numero}` });
     const solo = await esperarA(() => telefono.tecladoALaVista(), { plazo: 10_000 });
     if (!solo) {
       await telefono.tocar(CAMPO);
@@ -84,7 +84,7 @@ try {
     const contesto = deslices !== null && (await esperarA(() => intentos() > previos, { plazo: 5000 }));
     await esperar(1200);
     await foto(`mesa${mesa.numero}-tras-el-toque`);
-    const vuelta = { mesa: mesa.numero, solo, antes, escritas, libre, deslices, contesto, tecladoDespues: await telefono.tecladoALaVista() };
+    const vuelta = { mesa: mesa.numero, toques, solo, antes, escritas, libre, deslices, contesto, tecladoDespues: await telefono.tecladoALaVista() };
     vueltas.push(vuelta);
     if (i === 0) decir(JSON.stringify(vuelta.escritas, null, 1));
     const p = escritas.pantalla;
@@ -93,6 +93,7 @@ try {
   }
   const cuantas = (f) => vueltas.filter(f).length;
   const de = (f) => [cuantas(f) === VUELTAS, `${cuantas(f)} de ${VUELTAS}`];
+  comprobar('«Unirme a la mesa» abre la hoja al primer toque', ...de((v) => v.toques.length === 1));
   comprobar('con el teclado abierto se ven enteras las seis cifras', ...de((v) => seVe(v.escritas.pantalla.cifras, v.escritas.loPrimeroQueTapa)));
   comprobar('y «Entrar a la mesa»', ...de((v) => seVe(v.escritas.pantalla.boton, v.escritas.loPrimeroQueTapa)));
   comprobar('que contesta al primer toque, sin deslizar ni guardar el teclado', ...de((v) => v.deslices === 0 && v.contesto));

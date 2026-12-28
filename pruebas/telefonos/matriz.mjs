@@ -26,6 +26,23 @@ export const TRABAJOS = {
   'ios-hoja': { que: 'deslizar una hoja abierta', corta: '1', guion: 'hoja', ...IOS_26 },
   'ios-hoja-18': { que: 'deslizar una hoja abierta, en iOS 18', guion: 'hoja', ...IOS_18 },
   'ios-hoja-suelta': { que: 'control: deslizar una hoja, con el fondo suelto', guion: 'hoja', pasos: 'paginas', cae: 'el fondo suelto · el encabezado: lo de atrás no se mueve', ...IOS_26 },
+  'ios-unirme': { que: 'el toque en «Unirme a la mesa», veinte veces', aparte: '1', guion: 'unirme', ...IOS_26 },
+  'ios-unirme-18': { que: 'el toque en «Unirme a la mesa», veinte veces, en iOS 18', aparte: '1', guion: 'unirme', ...IOS_18 },
+  'ios-unirme-ajena': { que: 'control: veinte toques en una página que no es de Carta', aparte: '1', guion: 'unirme', pasos: 'pagina', ...IOS_26 },
+  'ios-unirme-ajena-18': { que: 'control: veinte toques en una página que no es de Carta, en iOS 18', aparte: '1', guion: 'unirme', pasos: 'pagina', ...IOS_18 },
+  // Si el corte a los 6 s del servidor de prueba es lo que deja un «Sin conexión»: con él y con 400 s.
+  'ios-corte': { que: 'el toque cuando el servidor está por cerrar la conexión', aparte: '1', guion: 'unirme', pasos: 'corte', ...IOS_26 },
+  'ios-corte-18': { que: 'el toque cuando el servidor está por cerrar la conexión, en iOS 18', aparte: '1', guion: 'unirme', pasos: 'corte', ...IOS_18 },
+  'ios-corte-largo': { que: 'lo mismo, sin cortar la conexión en 400 s', aparte: '1', guion: 'unirme', pasos: 'corte,largo', ...IOS_26 },
+  'ios-corte-largo-18': { que: 'lo mismo, sin cortar la conexión en 400 s, en iOS 18', aparte: '1', guion: 'unirme', pasos: 'corte,largo', ...IOS_18 },
+  // Cien toques con registro en los dos sitios donde uno se perdió sin aviso.
+  'ios-barra': { que: 'el «Unirme a la mesa» de la barra del menú, 25 veces', aparte: '1', guion: 'unirme', pasos: 'barra', ...IOS_26 },
+  'ios-barra-18': { que: 'el «Unirme a la mesa» de la barra del menú, 25 veces, en iOS 18', aparte: '1', guion: 'unirme', pasos: 'barra', ...IOS_18 },
+  'ios-pedir': { que: '«Pedir otra vez» con la hoja abierta, 26 veces', aparte: '1', guion: 'nota', pasos: 'notas,largo', ...IOS_26 },
+  'ios-pedir-18': { que: '«Pedir otra vez» con la hoja abierta, 26 veces, en iOS 18', aparte: '1', guion: 'nota', pasos: 'notas,largo', ...IOS_18 },
+  // Por qué el navegador cancela un toque: cuatro páginas que cambian una sola cosa, alternadas en el mismo iPhone.
+  'ios-cancela': { que: 'por qué se cancela un toque, cuatro páginas', aparte: '1', guion: 'cancela', minutos: 75, ...IOS_26 },
+  'ios-cancela-18': { que: 'por qué se cancela un toque, cuatro páginas, en iOS 18', aparte: '1', guion: 'cancela', minutos: 75, ...IOS_18 },
   'ios-personal': { que: 'el ícono del personal y «Usar este teléfono»', guion: 'iphone-personal', ...IOS_26 },
   'ios-mesa': { que: 'una mesa, y el mesero en un navegador', corta: '1', guion: 'mesa', ...IOS_26 },
   'ios-mesa-rota': { que: 'control: la mesa, sin avisos', guion: 'mesa', roto: '1', cae: 'en 1 segundo o menos', ...IOS_26 },
@@ -41,6 +58,9 @@ export const TRABAJOS = {
   'android-nota': { que: 'la nota', guion: 'nota' },
   'android-nota-rota': { que: 'control: la nota, sin guardarla', guion: 'nota', roto: '1', cae: 'sin cerrar el teclado, la nota llega' },
   'android-mesero': { que: 'el teléfono del mesero', guion: 'mesero' },
+  'android-mesero-bis': { que: 'el teléfono del mesero, otra vez', aparte: '1', guion: 'mesero' },
+  // Ocho emuladores recién arrancados, sólo con las comandas: si una campana no se graba, para saber si la página la pidió.
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`android-campana-${n}`, { que: `cada comanda se ve y suena, emulador ${n} de 8`, aparte: '1', guion: 'mesero', pasos: 'comandas' }])),
   'android-mesero-roto': { que: 'control: el mesero, sin avisos ni sonido', guion: 'mesero', roto: '1', cae: 'la comanda se ve en 1 segundo', pasos: 'comandas' },
   'android-quieta': { que: 'una mesa sin movimiento', guion: 'mesero', pasos: 'quieta' },
   'android-quieta-rota': { que: 'control: una mesa sin movimiento, sin sonido', guion: 'mesero', roto: '1', cae: 'la mesa quieta suena una sola vez', pasos: 'quieta' },
@@ -55,6 +75,13 @@ export const TRABAJOS = {
   'android-reposo': { que: 'los avisos con el teléfono quieto 42 minutos', aparte: '1', guion: 'android-avisos', pasos: 'reposo', minutos: 65 },
   'android-reposo-sin-limite': { que: 'los avisos con el teléfono quieto 42 minutos y Chrome sin restricciones', aparte: '1', guion: 'android-avisos', pasos: 'sin-restricciones,reposo', minutos: 65 },
   'android-camara': { que: 'la cámara lee el QR', guion: 'android-camara' },
+  // T-4.111, una medición: qué pasa con lo que iba en camino cuando cambia la red. Unos 40 minutos cada uno.
+  'android-red-avion': { que: 'la red cambia a media petición: modo avión', aparte: '1', guion: 'red', pasos: 'sin-cambio,avion-1,avion-5', minutos: 75 },
+  'android-red-cambio': { que: 'la red cambia a media petición: WiFi y datos', aparte: '1', guion: 'red', pasos: 'wifi-a-datos,datos-a-wifi,wifi-apagado', minutos: 75 },
+  'android-red-callada': { que: 'la red se queda callada a media petición', aparte: '1', guion: 'red', pasos: 'callada-5,callada-20', minutos: 75 },
+  // Parte 2: cuánto tarda en verse el menú si el cambio cae con el reintento en camino. La segunda, con el frontend del PR 248.
+  'android-red-persona': { que: 'el menú con el reintento en camino', aparte: '1', guion: 'red', pasos: 'persona,avion-1,wifi-a-datos,datos-a-wifi,callada-5', minutos: 75 },
+  'android-red-persona-248': { que: 'el menú con el reintento en camino, con el PR 248', aparte: '1', guion: 'red', pasos: 'persona,rama=d791621793309edd72e8372f3f8a41770588bfa0,avion-1,wifi-a-datos,datos-a-wifi,callada-5', minutos: 75 },
 };
 
 /** Cada código que se prueba, con su build. */

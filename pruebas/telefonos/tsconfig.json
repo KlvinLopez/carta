@@ -1,0 +1,18 @@
+{
+  "//": "Sólo para que la CI vea nombres sin definir en estos guiones (ci.yml): de los demás errores de tipos no se hace caso.",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": true,
+    "strict": false,
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "es2022",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "typeRoots": ["../../frontend/node_modules/@types"],
+    "types": ["node"],
+    "skipLibCheck": true,
+    "noUncheckedSideEffectImports": true
+  },
+  "include": ["*.mjs", "*.d.ts"]
+}

@@ -83,7 +83,7 @@ jobs:
     if: ${{ needs.elegir.outputs.ios != '[]' }}
     name: iPhone · ${{ matrix.que }}
     runs-on: ${{ matrix.maquina || 'macos-26' }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.minutos || 45 }}
     strategy:
       fail-fast: false
       matrix:

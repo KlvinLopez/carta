@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-26",
-  "actualizado_texto": "26 de diciembre de 2026: hay siete preguntas. De los teléfonos: si para la v0.3.0 bastan los simulados y 20 minutos con tu iPhone (B49), y si Carta pide el ajuste que hace sonar a tiempo a un Android dormido (B50). De los textos legales en sus pantallas: dónde va el aviso al unirse (B51), cómo se avisa un cambio (B52), si un interruptor apaga los dos conteos (B53) y si lo construyo ya, apagado (B54). Y una de quien pide que quites sus datos con su platillo en la cocina (B55). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Las dos primeras son lo que le falta a la v0.3.0",
+  "actualizado_texto": "27 de diciembre de 2026: hay siete preguntas. De los teléfonos: si para la v0.3.0 bastan los simulados y 20 minutos con tu iPhone (B49), y si Carta pide el ajuste que hace sonar a tiempo a un Android dormido (B50). De los textos legales en sus pantallas: dónde va el aviso al unirse (B51), cómo se avisa un cambio (B52), si un interruptor apaga los dos conteos (B53) y si lo construyo ya, apagado (B54). Y una de quien pide que quites sus datos con su platillo en la cocina (B55). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Las dos primeras son lo que le falta a la v0.3.0",
   "edicion": "2026-12-25-7",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -441,7 +441,7 @@
             [
               "Quién revisa la mesa completa",
               "Ustedes tres, una vez",
-              "Las máquinas de GitHub, antes de cada versión. Una vuelta tarda cerca de 53 minutos y nadie la mira"
+              "Las máquinas de GitHub, antes de cada versión. La vuelta de la v0.3.0 tardó 55 minutos y nadie la miró"
             ],
             [
               "El complemento que mandaste (D14)",
@@ -451,7 +451,7 @@
             [
               "Cuánto cuesta",
               "Nada",
-              "Nada mientras el repositorio sea público. En privado (B12), 15.94 dólares la vuelta completa y 4.47 una corta"
+              "Nada mientras el repositorio sea público. En privado (B12), 19.01 dólares la vuelta completa y 5.06 una corta"
             ]
           ]
         }
@@ -519,12 +519,12 @@
             [
               "Dormido",
               "7 de 19 llegaron en menos de 4 minutos; el que más esperó, 17.3 minutos",
-              "8 de 10 en menos de 1 segundo; uno tardó 50 segundos y otro no llegó en minuto y medio"
+              "Llegaron los 10: 5 en menos de 1 segundo y 5 entre 39 segundos y 3 minutos"
             ],
             [
               "Cómo se midió",
               "42 minutos sin tocarlo, sin forzar nada",
-              "Obligándolo a dormir: no es la misma prueba, y la de 42 minutos falta"
+              "Obligándolo a dormir, en dos corridas de 5 avisos. Sin el ajuste, dormido así, no salió ninguno hasta despertarlo. La prueba de 42 minutos falta"
             ],
             ["La batería", "Igual", "Gasta algo más"],
             ["Quién lo pone", "—", "Cada quien, una vez, en su teléfono. Carta no puede cambiarlo"]
@@ -532,6 +532,7 @@
         }
       ],
       "problema": [
+        "El ajuste no lo hace inmediato siempre: en una corrida los avisos llegaron al instante, y en la otra el teléfono sólo recibía de Google cada 3 minutos. No sabemos por qué unas veces sí y otras no.",
         "Es una regla de Android, no de Carta: con la pantalla apagada y sin cargador, a los pocos minutos sólo deja salir avisos de rato en rato. Conectado al cargador no se duerme.",
         "En Samsung y en Xiaomi no está probado, y aprietan más la batería.",
         "En un iPhone no se pudo medir: eso lo dice tu prueba (P22)."
@@ -554,7 +555,7 @@
         },
         {"t": "Otra (di cuál)", "otra": true}
       ],
-      "fuente": "docs/research/2026-12-26-pruebas-sin-telefono.md, §2 («Un aviso al Android dormido espera») y §9, 26 de diciembre de 2026; docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §10; docs/plan/04_Fases_y_Tareas.md §8 (T-4.61 y T-4.100)"
+      "fuente": "docs/research/2026-12-26-pruebas-sin-telefono.md, §2 («Un aviso al Android dormido espera») y §9, medido hasta el 27 de diciembre de 2026; docs/mvp/adr/ADR-025-avisos-fuera-del-panel.md §10; docs/plan/04_Fases_y_Tareas.md §8 (T-4.61 y T-4.100)"
     },
     {
       "id": "B51", "seccion": "decidir", "grupo": "datos",
@@ -872,13 +873,16 @@
       "problema": [
         "Cuando aprobaste estas reglas (B48), podías insistir siempre. Al construirlo y revisarlo salió este caso, y cambia una frase de la regla. Por eso te lo enseño antes de que entre.",
         "La ley da 20 días hábiles para contestar, así que esperar a que salga el plato cabe de sobra.",
-        "También se añadió una orden que borra sólo el conteo de uso y deja lo demás. El aviso de privacidad que aprobaste en B47 ya lo ofrece."
+        "También se añadieron dos órdenes: una borra sólo el conteo de uso, que el aviso de privacidad de B47 ya ofrece, y otra corrige el apodo de quien lo pida después de irse."
       ],
       "opciones": [
         {
           "t": "Sí, se espera a que salga",
           "rec": true,
-          "efectos": ["Nadie pierde el aviso de una alergia por una solicitud.", "Ya está construido así."]
+          "efectos": [
+            "Nadie pierde el aviso de una alergia por una solicitud.",
+            "Está construido así en su rama, en la última revisión. Entra después de la v0.3.0."
+          ]
         },
         {
           "t": "Que se pueda insistir también ahí",
@@ -2935,7 +2939,7 @@
         "En la computadora vas a hacer de cliente en otra mesa. **Mesas** → la última mesa → **Regenerar código**, y sale su dirección nueva. Usa la última porque su QR de antes deja de servir. Abre esa dirección en una ventana privada. En el iPhone abre esa mesa y toca **Dar entrada**; en la computadora toca **Unirme a la mesa** y escribe las seis cifras. Pide algo y confirma: el iPhone debe sonar. Apunta si lo oirías en un restaurante lleno.",
         "Pon el interruptor de silencio, toca **Mesas** otra vez en el iPhone y pide otra cosa desde la computadora. Apunta si suena: no sé qué va a pasar, por eso la pregunta.",
         "Bloquea el iPhone 5 minutos. Mientras, pide algo más desde la computadora. Desbloquéalo: en 3 segundos debe verse lo nuevo.",
-        "Escribe «iPhone listo», con cuál iPhone es, si suena, si se oiría con ruido y si suena en silencio. Si algo no salió: «iPhone falló en el paso» y su número, con lo que viste."
+        "Escribe «iPhone listo», con cuál iPhone es, si suena, si se oiría con ruido y si suena en silencio. Si un toque no hizo nada y el segundo sí, dime en qué botón: el iPhone simulado lo hizo 2 veces de 50 en «Unirme a la mesa». Si algo no salió: «iPhone falló en el paso» y su número, con lo que viste."
       ]
     },
     {
