@@ -1,5 +1,5 @@
 // T-4.84: la lista de lo ya publicado que nombra un alérgeno sin marcar o que se contradice (Spec 009, AC-47.9, .10, .11, .21).
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
@@ -245,6 +245,132 @@ describe('T-4.82 · lo que se contesta sobre un platillo que ya no es el que se 
     expect(await within(lista()!).findByRole('alert')).toHaveTextContent('cambió en otra pantalla');
     expect(cambios(m)).toEqual([]);
   });
+});
+
+describe('T-4.82 · lo que se contesta y el servidor no responde', () => {
+  type M = Awaited<ReturnType<typeof montar>>;
+  const TARDO = 'Carta tardó demasiado en responder. Inténtalo de nuevo.';
+  const NO_SE_SABE = `${TARDO} No sabemos si se guardó. Contesta otra vez para asegurarte.`;
+  const MARCAR = 'Marcar Huevo: Esquites';
+  const NO_LO_LLEVA = 'No lo lleva: Huevo, Esquites';
+  const MARCADO: Partial<Platillo> = { alergenos: ['huevo'], no_lo_lleva: [] };
+  const CONTESTADO: Partial<Platillo> = { alergenos: [], no_lo_lleva: [{ alergeno: 'huevo', trozo: 'Con mayonesa' }] };
+
+  type Cuelga = 'la lectura' | 'el guardado, que no quedó' | 'el guardado, que sí quedó';
+  /** La próxima petición se queda colgada: ni contesta ni falla. */
+  function colgar(m: M, que: Cuelga) {
+    const metodo = que === 'la lectura' ? 'listarPlatillos' : 'cambiarPlatillo';
+    const real = m.sim.servicio[metodo] as (...a: unknown[]) => Promise<unknown>;
+    const visto: { senal?: AbortSignal } = {};
+    const colgada = async (...a: unknown[]) => {
+      Object.assign(m.sim.servicio, { [metodo]: real });
+      visto.senal = a[2] as AbortSignal | undefined;
+      if (que === 'el guardado, que sí quedó') await real(...a);
+      return new Promise(() => {});
+    };
+    Object.assign(m.sim.servicio, { [metodo]: colgada });
+    return visto;
+  }
+  /** Toca y deja pasar el plazo. Los 15 s escritos: con la constante importada, cambiarla no se notaría. */
+  async function tocarYEsperar(toque: string) {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.click(boton(toque));
+      await act(() => vi.advanceTimersByTimeAsync(14_000));
+      expect(boton(toque)).toBeDisabled();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(1_100));
+    } finally {
+      vi.useRealTimers();
+    }
+    pasaUnRato();
+  }
+
+  // @ac AC-47.9
+  it.each<[cuelga: Cuelga, toque: string, dice: string, queda: Partial<Platillo>, guardados: number]>([
+    ['la lectura', MARCAR, TARDO, MARCADO, 1],
+    ['la lectura', NO_LO_LLEVA, TARDO, CONTESTADO, 1],
+    ['el guardado, que no quedó', MARCAR, NO_SE_SABE, MARCADO, 1],
+    ['el guardado, que no quedó', NO_LO_LLEVA, NO_SE_SABE, CONTESTADO, 1],
+    // Si quedó, el segundo toque lo ve al leer y no escribe.
+    ['el guardado, que sí quedó', MARCAR, NO_SE_SABE, MARCADO, 1],
+    ['el guardado, que sí quedó', NO_LO_LLEVA, NO_SE_SABE, CONTESTADO, 1],
+  ])('se cuelga %s (%s): a los 15 s dice lo que sabe, y tocar otra vez sirve', async (cuelga, toque, dice, queda, guardados) => {
+    const m = await montar(ESQUITES);
+    const visto = colgar(m, cuelga);
+    await tocarYEsperar(toque);
+    expect(within(lista()!).getByRole('alert').textContent).toBe(dice);
+    if (cuelga !== 'la lectura') expect(visto.senal?.aborted).toBe(true);
+    await m.u.click(boton(toque));
+    expect(await screen.findByText(CIERRE)).toBeInTheDocument();
+    expect(m.sim.platillos[0]).toMatchObject(queda);
+    expect(cambios(m)).toHaveLength(guardados);
+  });
+
+  // @ac AC-47.9 AC-47.11
+  it.each<[toque: string, queda: Partial<Platillo>]>([
+    ['Lleva huevo: Esquites', { alergenos: ['huevo'], etiquetas: [] }],
+    ['Es vegano: Esquites', { alergenos: [], etiquetas: ['vegano'] }],
+  ])('también al escoger «%s»', async (toque, queda) => {
+    const m = await montar({ ...ESQUITES, alergenos: ['huevo'], etiquetas: ['vegano'] });
+    colgar(m, 'el guardado, que sí quedó');
+    await tocarYEsperar(toque);
+    expect(within(lista()!).getByRole('alert').textContent).toBe(NO_SE_SABE);
+    await m.u.click(boton(toque));
+    expect(await screen.findByText(CIERRE)).toBeInTheDocument();
+    expect(m.sim.platillos[0]).toMatchObject(queda);
+    expect(cambios(m)).toHaveLength(1);
+  });
+
+  // @ac AC-47.9
+  it('un no del servidor se dice tal cual: ahí sí se sabe', async () => {
+    const m = await montar(ESQUITES);
+    m.sim.fallar('cambiarPlatillo', new ErrorApi(422, 'VALIDACION', 'Eso no se puede guardar.'));
+    await m.u.click(boton(MARCAR));
+    expect((await within(lista()!).findByRole('alert')).textContent).toBe('Eso no se puede guardar.');
+  });
+
+  // @ac AC-47.9 AC-47.21
+  it.each([MARCAR, NO_LO_LLEVA])('«%s» que sí quedó y ya se ve en la lista: no se dice que no se guardó', async (toque) => {
+    const m = await montar(ESQUITES);
+    colgar(m, 'el guardado, que sí quedó');
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.click(boton(toque));
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      fireEvent.click(screen.getByRole('switch', { name: /Disponible/ })); // su respuesta trae ya lo contestado
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(lista()).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(14_000));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText(CIERRE)).toBeInTheDocument();
+  });
+
+  // @ac AC-47.9 AC-47.5
+  it.each<Cuelga>(['la lectura', 'el guardado, que no quedó', 'el guardado, que sí quedó'])(
+    'se cuelga %s al marcar: después se guarda otro alérgeno desde la hoja, y el marcado sigue',
+    async (cuelga) => {
+      const m = await montar(ESQUITES);
+      colgar(m, cuelga);
+      await tocarYEsperar(MARCAR);
+      await m.u.click(boton('Editar Esquites'));
+      const hoja = await screen.findByRole('dialog');
+      const guardar = async () => {
+        pasaUnRato();
+        await m.u.click(within(hoja).getByRole('button', { name: 'Guardar cambios' }));
+      };
+      expect(within(hoja).queryByRole('button', { name: /Quitar.*Huevo/i })).not.toBeInTheDocument(); // enseña la lista vieja
+      pasaUnRato();
+      await m.u.type(within(hoja).getByRole('textbox', { name: 'Alérgenos' }), 'Cacahuate{Enter}');
+      await guardar();
+      if (screen.queryByRole('dialog')) await guardar(); // la hoja marcó Huevo por el texto y pide otro toque
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect([...m.sim.platillos[0]!.alergenos].sort()).toEqual(['cacahuate', 'huevo']);
+    },
+  );
 });
 
 describe('T-4.84 · al terminar', () => {

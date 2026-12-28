@@ -35,9 +35,10 @@ const SIN_DONDE_GUARDARLA = 'Por ahora no podemos guardar esa respuesta: la preg
 const GUARDAR = 'Guardar cambios';
 const AGREGAR = 'Agregar platillo';
 
-/** `boton`: el que hay que tocar otra vez. */
-function noSabemos(error: unknown, boton: string): ErrorApi {
-  const texto = [error instanceof ErrorApi && error.message, sinSaber(boton)].filter(Boolean).join(' ');
+/** `boton`: el que hay que tocar otra vez. `null`: una respuesta de la lista, que se da con cuatro botones distintos. */
+function noSabemos(error: unknown, boton: string | null): ErrorApi {
+  const queHacer = boton === null ? 'No sabemos si se guardó. Contesta otra vez para asegurarte.' : sinSaber(boton);
+  const texto = [error instanceof ErrorApi && error.message, queHacer].filter(Boolean).join(' ');
   const deLimite = error instanceof ErrorApi && error.estado === 429; // éste dice cuánto esperar
   return new ErrorApi(0, SIN_SABER, deLimite ? conSuEspera(error, texto) : texto);
 }
@@ -411,34 +412,46 @@ export function useMenu(servicio: ServicioMenu, rid: string) {
 
   /**
    * Lo que el dueño contestó en la lista de lo ya publicado (AC-47.9). Relee antes de escribir: la respuesta vale por lo que se
-   * le enseñó, y la lista puede llevar abierta todo el día. Devuelve por qué no quedó, o `null` si quedó.
+   * le enseñó, y la lista puede llevar abierta todo el día. Devuelve qué decir, o `null` si quedó. Sin respuesta al guardar no se sabe:
+   * contestar otra vez vuelve a leer y, si ya quedó, no escribe.
    */
   const contestarAlergeno = useCallback(
     async (id: string, pregunta: Pregunta, siLoLleva: boolean): Promise<string | null> => {
       if (contestando.current.has(id) || enVuelo.current.has(id)) return 'Espera un momento: se está guardando otro cambio.';
       contestando.current.add(id);
+      /** Lo que falta escribir para que `p` quede como se contestó, y si ya está así. */
+      const loQueFalta = (p: Platillo) => {
+        const igual = preguntasDe(p).find((x) => x.huella === pregunta.huella) ?? (siLoLleva ? sobreElDeHoy(p, pregunta) : undefined);
+        const porEscribir = igual ? cambiosPorRespuesta(p, igual, siLoLleva) : {};
+        const nada = Object.keys(porEscribir).length === 0;
+        return { porEscribir, nada, yaEsta: nada && (igual !== undefined || (!siLoLleva && yaDiceQueNo(p, pregunta))) };
+      };
       try {
-        const leido = await releer(id);
+        const leido = await conPlazo(() => releer(id));
         if (!leido) return 'Este platillo cambió en otra pantalla. Vuelve a cargar esta página para verlo.';
         const hoy = conLoVisto(leido, refPlatillos.current.find((p) => p.id === id));
-        const igual = preguntasDe(hoy).find((x) => x.huella === pregunta.huella) ?? (siLoLleva ? sobreElDeHoy(hoy, pregunta) : undefined);
-        const { no_lo_lleva: respuestas, ...cambios } = igual ? cambiosPorRespuesta(hoy, igual, siLoLleva) : {};
-        if (!respuestas && Object.keys(cambios).length === 0) {
+        const { porEscribir, nada, yaEsta } = loQueFalta(hoy);
+        if (nada) {
           // Nada que escribir. Sin tocar lo demás: «Disponible» puede estar guardándose.
           aplicar(id, { nombre: hoy.nombre, descripcion: hoy.descripcion, ...lasMarcas(hoy) });
-          const yaEstaComoPidio = igual || (!siLoLleva && yaDiceQueNo(hoy, pregunta));
-          return yaEstaComoPidio ? null : 'Este platillo cambió en otra pantalla: míralo otra vez.';
+          return yaEsta ? null : 'Este platillo cambió en otra pantalla: míralo otra vez.';
         }
+        const { no_lo_lleva: respuestas, ...cambios } = porEscribir;
         const lasConoce = leido.no_lo_lleva !== undefined;
         // «Marcar» sí lo guarda la versión anterior; quitar algo sin poder guardar por qué lo dejaría publicado sin decirlo.
         if (!lasConoce && !siLoLleva) return SIN_DONDE_GUARDARLA;
         const mandado = lasConoce && respuestas ? { ...cambios, no_lo_lleva: respuestas } : cambios;
-        const editado = conLoVisto(normalizar(await servicio.cambiarPlatillo(id, mandado)), hoy);
+        const guardado = await conPlazo((signal) => servicio.cambiarPlatillo(id, mandado, signal)).catch((error: unknown) => {
+          throw dijoQueNo(error) ? error : noSabemos(error, null);
+        });
+        const editado = conLoVisto(normalizar(guardado), hoy);
         contestaciones.current.set(id, (contestaciones.current.get(id) ?? 0) + 1);
         aplicar(id, { ...lasMarcas(editado), actualizado_en: editado.actualizado_en });
         return null;
       } catch (error) {
-        return mensajeDe(error);
+        // Mientras se esperaba, otra respuesta («Disponible») pudo traerlo ya contestado: la pregunta se fue, y no hay nada que repetir.
+        const ahora = refPlatillos.current.find((p) => p.id === id);
+        return ahora && loQueFalta(ahora).yaEsta ? null : mensajeDe(error);
       } finally {
         contestando.current.delete(id);
       }

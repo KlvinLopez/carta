@@ -345,10 +345,11 @@ export function cambiosPorRespuesta(p: Publicado, x: Pregunta, lleva: boolean): 
       ? antes
       : { ...antes, alergenos: [...p.alergenos, x.alergeno] };
   const respuestas = respuestasPorGuardar({ ...m, noLoLleva: vigentes(m, textos) });
+  const etiquetas = lleva && x.choque ? quedaElAlergeno(p.etiquetas, x.choque) : p.etiquetas;
   return {
     ...(m.queLleva === antes.queLleva ? {} : { que_lleva: m.queLleva || null }),
     ...(iguales(m.alergenos, p.alergenos) ? {} : { alergenos: m.alergenos }),
-    ...(lleva && x.choque ? { etiquetas: quedaElAlergeno(p.etiquetas, x.choque) } : {}),
+    ...(iguales(etiquetas, p.etiquetas) ? {} : { etiquetas }),
     ...(mismasRespuestas(respuestas, p.no_lo_lleva ?? []) ? {} : { no_lo_lleva: respuestas }),
   };
 }
