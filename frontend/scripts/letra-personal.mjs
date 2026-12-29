@@ -1,11 +1,33 @@
 /**
  * Las pantallas del personal que mide `verificar-letra.mjs` (T-4.130), contra la API real y en su propio servidor.
  *
- * **Una pantalla u hoja nueva del personal entra aquí.**
+ * **Una pantalla u hoja nueva del personal entra aquí**, con su nombre en `PANTALLAS`: en WebKit no se miden y sus pasos se
+ * saltan por nombre.
  */
 import { ComensalHttp, PIN_DESARROLLO, PersonalDeGuion, secreto, SLUG } from './comun.mjs';
 
+const PANTALLAS = [
+  'el personal sin autorizar',
+  'quién eres',
+  'el PIN',
+  'las mesas del personal',
+  'una mesa con comanda',
+  'una mesa con una llamada',
+  'dar entrada',
+  'agotado',
+  'el turno',
+];
+
+/** `servidor` falta en el motor que no mide estas pantallas. */
 export function escenariosDelPersonal(servidor) {
+  if (!servidor) {
+    return [
+      async (g) => {
+        g.titulo('15. El personal');
+        for (const nombre of PANTALLAS) g.saltarPantalla(nombre);
+      },
+    ];
+  }
   const { origen, sql } = servidor;
   const rid = sql(`select id from restaurante where slug = '${SLUG}'`);
   const platilloId = (nombre) => sql(`select id from platillo where restaurante_id = '${rid}' and nombre = '${nombre}'`);

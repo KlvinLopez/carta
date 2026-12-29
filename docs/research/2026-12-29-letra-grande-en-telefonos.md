@@ -20,13 +20,14 @@ no son de Carta dicen si el ajuste se aplicó de verdad.
 |---|---|---|---|
 | iPhone, letra del sistema `extra-extra-extra-large` | 16 px | **ninguno** (0 de 27, 28, 37 y 164) | sólo crece el texto con `font: -apple-system-body`, ×1.27 |
 | iPhone, letra del sistema `accessibility-extra-large` | 16 px | **ninguno** | sólo ése, ×2.23 |
-| iPhone, «aA» de Safari | pendiente | pendiente | pendiente |
+| iPhone, «aA» de Safari (tres toques en «A» grande, 150 %) | 16 px | **todos**, ×1.5 (alguno de las mesas y del panel no se pudo emparejar) | crecen los tres, ×1.5 |
 | Android, letra del sistema (`font_scale` 1.3) | 16 px | **ninguno** (0 de 27, 28, 36 y 164) | crece ×1.31 **sólo** la página sin `text-size-adjust` |
 | Android, letra del sistema (`font_scale` 2.0) | 16 px | **ninguno** | crece ×2.02 sólo esa página (el campo no) |
 | Android, zoom de Chrome (Accesibilidad → zoom predeterminado, 231 %) | 16 px | **todos**, ×2.15 a ×2.35 (panel ×1.82 a ×2.35) | crecen los tres, ×1.75 a ×1.77 |
 
-- **Ningún ajuste de letra de estos teléfonos pasó por la raíz.** El zoom de Chrome amplía la página entera: la página de
-  412 px pasa a medir 178 px de ancho, sin desbordar a lo ancho.
+- **Ningún ajuste de letra de estos teléfonos pasó por la raíz.** El zoom de Chrome y el «aA» de Safari amplían la página
+  entera: en Android la página de 412 px pasa a medir 178 px de ancho; en el iPhone, la de 402 px pasa a 268 (la de 393, a
+  262). En ninguna se desbordó a lo ancho.
 - **`text-size-adjust: 100%` (`base.css`) es lo que impide que la letra del sistema de Android llegue**: la única página de
   control que creció es la que no lo lleva. En iPhone no cambia nada.
 - `<meta name="text-scale" content="scale">` no hizo nada en Chrome 133 ni en Safari, y `env(preferred-text-scale)` no

@@ -44,6 +44,8 @@ const ALTO = 844;
 /** WebKit tarda bastante más que Chromium: mide 320 y 390 en todas las pantallas; 375 lo mide Chromium (T-4.92). */
 const omitido = (ancho) => WEBKIT && ancho === 375;
 const POR_QUE_SIN_375 = 'WebKit mide 320 y 390; 375 lo mide Chromium.';
+/** Con las dos cosas, WebKit pasaba del plazo del guion (383 s antes, más de 600 s después, en la CI del 29 de diciembre). */
+const POR_QUE_EN_CHROMIUM = 'El crecimiento de la letra y las pantallas del personal los mide Chromium: es el mismo CSS.';
 
 const fallos = [];
 let corridos = 0;
@@ -657,11 +659,13 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
           continue;
         }
         await acomodar(pagina, ancho, letra);
-        // Con todo pintado: lo que `content-visibility` salta conserva el estilo de la medida anterior.
-        await pagina.evaluate(TODO_PINTADO);
-        if (letra === 100) await pagina.evaluate(anotarLetra, NO_CRECEN.map((e) => e.selector));
-        else for (const uno of await pagina.evaluate(sinCrecer, CRECE)) quietos.add(uno);
-        await pagina.evaluate(SIN_TODO_PINTADO);
+        if (!WEBKIT) {
+          // Con todo pintado: lo que `content-visibility` salta conserva el estilo de la medida anterior.
+          await pagina.evaluate(TODO_PINTADO);
+          if (letra === 100) await pagina.evaluate(anotarLetra, NO_CRECEN.map((e) => e.selector));
+          else for (const uno of await pagina.evaluate(sinCrecer, CRECE)) quietos.add(uno);
+          await pagina.evaluate(SIN_TODO_PINTADO);
+        }
         const faltas = (await faltasEn(pagina, raiz, comensal)) ?? [`no está ${raiz}`];
         const sobra = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         if (sobra > 1) faltas.push(`la página desborda ${sobra} px`);
@@ -669,7 +673,8 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
         if (CAPTURAS) await retratar(`${archivo}-${ancho}x${letra}`, enHoja, comensal);
       }
     }
-    comprobar(`${nombre}: todo texto crece con la letra`, quietos.size === 0, [...quietos].join(', '));
+    if (WEBKIT) saltar(`${nombre}: todo texto crece con la letra`, POR_QUE_EN_CHROMIUM);
+    else comprobar(`${nombre}: todo texto crece con la letra`, quietos.size === 0, [...quietos].join(', '));
     // Con la letra normal y más ancho, para comparar antes y después: ahí nada debe moverse.
     if (CAPTURAS) {
       for (const ancho of [430, 768, 1100]) {
@@ -679,6 +684,12 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
     }
     await ponerLetra(pagina, 100);
     await pagina.setViewportSize({ width: 390, height: ALTO });
+  }
+  /** Una pantalla que este motor no mide: sus pasos se saltan uno por uno, y el número sigue siendo el mismo. */
+  function saltarPantalla(nombre) {
+    saltar(`${nombre}: se abre`, POR_QUE_EN_CHROMIUM);
+    for (const ancho of ANCHOS) for (const letra of LETRAS) saltar(`${nombre}, ${ancho} px al ${letra} %`, POR_QUE_EN_CHROMIUM);
+    saltar(`${nombre}: todo texto crece con la letra`, POR_QUE_EN_CHROMIUM);
   }
   /** Una hoja no crece más del 88 % de la ventana: se retrata con una ventana muy alta, para verla entera. */
   async function retratar(archivo, enHoja, comensal) {
@@ -756,7 +767,7 @@ async function abrirGrupo({ navegador, google, origenPanel, comensal: delComensa
   };
   const boton = (nombre) => pagina.getByRole('button', { name: nombre });
 
-  return { pagina, titulo, decirTodo, pantalla, medirBarraYTabla, ir, tocar, boton, hoja, esperarUnRato: () => esperar(RATO_MS) };
+  return { pagina, titulo, decirTodo, pantalla, saltarPantalla, medirBarraYTabla, ir, tocar, boton, hoja, esperarUnRato: () => esperar(RATO_MS) };
 }
 
 // ── El panel ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -777,7 +788,7 @@ async function main() {
     servidor = await prepararServidor({ dist, token, entorno: { ...POLITICA_DE_ACCESO, AVISOS_LLAVE: randomBytes(32).toString('base64') } });
     // El del comensal, aparte: lo que hacen sus teléfonos no cambia las pantallas del panel mientras se miden.
     servidorComensal = await prepararServidor({ dist, workers: 1 });
-    servidorPersonal = await prepararServidor({ dist, workers: 1 });
+    if (!WEBKIT) servidorPersonal = await prepararServidor({ dist, workers: 1 });
     const { origenPanel, sql } = servidor;
     const rid = sql(`select id from restaurante where slug = '${SLUG}'`);
     const mesaId = sql(`select id from mesa where restaurante_id = '${rid}' order by numero limit 1`);
