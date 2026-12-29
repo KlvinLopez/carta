@@ -11,6 +11,7 @@ import { ComensalHttp, PersonalDeGuion, secreto, unirseEnPantalla, irALaMesa, SL
 const ALIAS_LARGO = 'Maximiliano Alejandro';
 const ALIAS_PEOR = 'W'.repeat(24);
 const RESTAURANTE_LARGO = 'Cocina de la Abuela Refugio y Compañía';
+const PLATILLO_LARGO = 'Chile en nogada de temporada con granada y nuez de Castilla';
 
 export function escenariosDelComensal(servidor) {
   const { origen, sql } = servidor;
@@ -265,15 +266,29 @@ export function escenariosDelComensal(servidor) {
     });
     await largo.confirmar();
     await peor.confirmar();
+    // T-4.131 (AC-12.7): debajo de la ronda, lo que pidió esta persona, con uno cancelado y un nombre largo.
+    const suyo = await detalle(personal, 3);
+    const guacamole = suyo.miembros
+      .filter((m) => ![ALIAS_LARGO, ALIAS_PEOR].includes(m.alias))
+      .flatMap((m) => m.cuenta.partidas)
+      .find((p) => p.nombre === 'Guacamole de la casa');
+    await delPersonal(personal, `/items/${guacamole.item_id}/cancelar`, { sesion_id: suyo.mesa.sesion_id });
     await pantalla('mi orden, la ronda enviada', async () => {
       await miOrden();
       await hoja.getByText('Ronda 1:').waitFor();
     });
     await atenderComandas(personal, 3);
+    const chile = platilloId('Chile en nogada');
+    const renombrar = (nombre) => sql(`update platillo set nombre = '${nombre}' where id = '${chile}'`);
+    renombrar(PLATILLO_LARGO);
     await pantalla('mi orden, la ronda en preparación', async () => {
       await miOrden();
       await hoja.getByText('En preparación').waitFor();
+      const pedido = hoja.getByRole('list', { name: 'Lo que pediste en la ronda 1' });
+      await pedido.getByText(PLATILLO_LARGO).waitFor();
+      await pedido.getByText(/cancelado por el personal/).waitFor();
     });
+    renombrar('Chile en nogada');
     await pantalla('el mesero avisado', async () => {
       await miOrden();
       await hoja.getByRole('button', { name: 'Llamar al mesero' }).click();
@@ -390,7 +405,11 @@ export function escenariosDelComensal(servidor) {
       await boton(/^Mi cuenta/).click();
       await hoja.getByRole('region', { name: 'Para enseñar al mesero' }).waitFor();
     };
-    await pantalla('la cuenta cerrada', abrirCuenta);
+    await pantalla('la cuenta cerrada', async () => {
+      await abrirCuenta();
+      // T-4.131 (AC-37.10).
+      await hoja.getByText('Enséñale esta pantalla a tu mesero para pagar.').waitFor();
+    });
     await pantalla('avisaste que pagaste', async () => {
       await abrirCuenta();
       await hoja.getByRole('button', { name: 'Ya pagué' }).click();

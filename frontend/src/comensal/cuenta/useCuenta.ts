@@ -41,6 +41,8 @@ export interface PropsUseCuenta {
   servicio: ServicioCuenta;
   /** La hoja de la cuenta está abierta: se lee la cuenta aunque todavía no esté cerrada. */
   activa: boolean;
+  /** «Mi orden» está a la vista: con una ronda enviada sus partidas dicen qué pidió en cada una (AC-12.7). */
+  ordenALaVista?: boolean;
   /** 410: la mesa se cerró. */
   alCerrarse?: () => void;
   /** 403 `FUERA_DE_LA_MESA`: el personal ya no lo tiene en la mesa. */
@@ -66,10 +68,11 @@ export function estadoDeMiCuenta(estado: SesionEstado | null): 'pidiendo' | 'cue
 
 /**
  * La cuenta del comensal. La verdad está en el servidor: llega con `GET /p/cuenta` (con su ETag) cada vez que el
- * canal entrega un estado nuevo de la mesa y la cuenta se ve o ya está cerrada, y con la respuesta de cada acción.
+ * canal entrega un estado nuevo de la mesa y la cuenta se ve, ya está cerrada o «Mi orden» enseña rondas, y con la
+ * respuesta de cada acción.
  * Una cuenta que sólo cambia por el personal (la cerró, validó el pago) cambia el ETag de la mesa y llega igual.
  */
-export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMesa }: PropsUseCuenta) {
+export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alCerrarse, alSalirDeLaMesa }: PropsUseCuenta) {
   const [cuenta, setCuenta] = useState<CuentaComensal | null>(null);
   const [cargando, setCargando] = useState(false);
   /** `deLectura`: es de una lectura que falló. Si no, es de algo que la persona quiso hacer, y `vista` es la cuenta que veía. */
@@ -100,6 +103,7 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
   const yo = estado?.yo ?? null;
   const miCuenta = estadoDeMiCuenta(estado);
   const leer = activa || miCuenta !== 'pidiendo';
+  const rondasALaVista = ordenALaVista && (estado?.comandas?.length ?? 0) > 0;
   // Lo respondido a la persona vale mientras la cuenta sea la de `vista`: con otra a la vista, «sigue como estaba» sería
   // falso (la respuesta se perdió y sí se hizo, o la cerró alguien más).
   const firma = JSON.stringify(cuenta);
@@ -197,10 +201,16 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `estado` es lo que cambia con cada aviso del canal
   }, [leer, estado, refrescar]);
 
+  // AC-12.7: con las rondas a la vista, cada estado nuevo de la mesa vuelve a preguntar. Va aparte de `leer` para que abrir
+  // la cuenta desde «Mi orden» la siga leyendo, y después del efecto de reapertura, que descarta lo leído antes.
+  useEffect(() => {
+    if (rondasALaVista && !leer && estado) void refrescar();
+  }, [rondasALaVista, leer, estado, refrescar]);
+
   // T-4.57: una lectura fallida se repite sola cuando sin ella se queda algo en falso, porque el canal no vuelve a avisar:
   // con la cuenta cerrada no se sabe quién la cerró (el teléfono que despierta con la red a medias), con el pago validado
   // la hoja seguiría diciendo «por pagar», y con la hoja abierta el aviso se quedaría puesto (T-4.96).
-  const reintenta = fallida && (activa || miCuenta !== 'pidiendo' || vigilada);
+  const reintenta = fallida && (activa || rondasALaVista || miCuenta !== 'pidiendo' || vigilada);
   useEffect(() => {
     if (!reintenta) return;
     const faltaS = () => Math.max(0, noAntes.current - performance.now()) / 1000;

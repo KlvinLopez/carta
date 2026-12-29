@@ -5121,6 +5121,11 @@ export interface components {
              */
             pidio: string | null;
             /**
+             * Ronda
+             * @description Ronda de la mesa en que salió (la `secuencia` de su comanda, AC-12.7). `null` mientras la orden esté confirmada y sin enviar.
+             */
+            ronda?: number | null;
+            /**
              * Origen
              * @default comensal
              * @enum {string}

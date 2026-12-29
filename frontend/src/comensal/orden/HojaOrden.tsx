@@ -11,6 +11,7 @@ import {
   useEnfriamientoTrasCambio,
 } from "../../compartido/componentes";
 import { fraseDeSobran } from "../../compartido/letras";
+import type { Partida } from "../cuenta/servicioCuenta";
 import type { SesionEstado } from "../entrada/servicio";
 import { enMinutos } from "./espera";
 import { Reloj } from "./Reloj";
@@ -27,6 +28,8 @@ export interface PropsHojaOrden {
   onCerrar: () => void;
   controlador: ControladorOrden;
   estado: SesionEstado | null;
+  /** Las partidas de mi cuenta, para decir debajo de cada ronda qué pedí en ella (AC-12.7); sin leer aún, no hay renglones. */
+  partidas?: Partida[];
   /** Lleva al menú para pedir otra ronda. */
   onPedir: () => void;
   /** Abre el detalle de un platillo de la orden de otro (modo consulta, AC-09.1). */
@@ -57,6 +60,7 @@ export function HojaOrden({
   onCerrar,
   controlador,
   estado,
+  partidas,
   onPedir,
   onAbrirPlatillo,
   onCerrarCuenta,
@@ -250,7 +254,7 @@ export function HojaOrden({
           </section>
         )}
 
-        {ultima && <EstadoRonda comandas={comandas} />}
+        {ultima && <EstadoRonda comandas={comandas} mias={partidas?.filter((p) => p.pidio === estado?.yo) ?? []} />}
 
         {!previa && !enLaMesa?.conMesero && <LlamarMesero controlador={controlador} />}
 
@@ -395,12 +399,16 @@ export function SesionGrupal({ estado, onAbrirPlatillo }: { estado: SesionEstado
   const idLista = useId();
   // El servidor ya no manda a los retirados en `miembros` (T-3.2); este filtro es sólo defensa ante un estado desconocido.
   const visibles = estado.miembros.filter((m) => ESTADOS_EN_LA_MESA.includes(m.estado));
+  // AC-11.6: «N de M listos» sólo dice algo antes de la primera comanda o con algo sin enviar; salida la ronda, vuelve a 0.
+  const contar = (estado.comandas ?? []).length === 0 || estado.miembros.some((m) => (m.items?.length ?? 0) > 0);
   const otro = visibles.find((m) => m.id === elegido) ?? null;
   return (
     <section aria-label="La mesa" className={estilos.seccion}>
-      <Rebota como="p" role="status" valor={estado.listos} className={estilos.listos}>
-        {estado.listos} de {estado.total_miembros} listos
-      </Rebota>
+      {contar && (
+        <Rebota como="p" role="status" valor={estado.listos} className={estilos.listos}>
+          {estado.listos} de {estado.total_miembros} listos
+        </Rebota>
+      )}
       <div className={estilos.avatares} role="group" aria-label="Comensales en la mesa">
         {visibles.map((m) => (
           <button
@@ -464,11 +472,15 @@ export function SesionGrupal({ estado, onAbrirPlatillo }: { estado: SesionEstado
 
 function EstadoRonda({
   comandas,
+  mias,
 }: {
   comandas: NonNullable<SesionEstado["comandas"]>;
+  /** Las partidas que pidió esta persona, de todas las rondas. */
+  mias: Partida[];
 }) {
   return (
-    <section aria-label="Las rondas de la mesa" className={estilos.seccion} role="status">
+    // `aria-atomic` sólo en el renglón de cada ronda: al cambiar se lee «Ronda 1: Servida», no todo lo pedido.
+    <section aria-label="Las rondas de la mesa" className={estilos.seccion} role="status" aria-atomic="false">
       <ul className={estilos.rondas}>
         {comandas.map((c) => (
           <li key={c.id} className={estilos.ronda} data-estado={c.estado}>
@@ -483,7 +495,7 @@ function EstadoRonda({
                 }
               />
             </span>
-            <span>
+            <span aria-atomic="true">
               Ronda {c.secuencia}:{" "}
               <Rebota como="strong" valor={c.estado}>
                 {etiquetaDeComanda(c.estado)}
@@ -491,10 +503,40 @@ function EstadoRonda({
             </span>
             {/* «En preparación»: brillo indeterminado. Sin porcentaje: no hay dato de avance real. */}
             {c.estado === "atendida" && <span className={estilos.preparando} aria-hidden="true" />}
+            <LoPedido ronda={c.secuencia} partidas={mias.filter((p) => p.ronda === c.secuencia)} />
           </li>
         ))}
       </ul>
     </section>
+  );
+}
+
+/**
+ * Lo que pedí en una ronda (AC-12.7): cantidad, nombre, precio y lo que suma. Lo cancelado se dice y no suma; sin partidas
+ * (no pedí, o aún no se leen) no se pinta nada, tampoco un $0. Los importes son los del servidor, en centavos.
+ */
+function LoPedido({ ronda, partidas }: { ronda: number; partidas: Partida[] }) {
+  if (partidas.length === 0) return null;
+  const vigentes = partidas.filter((p) => p.estado === "vigente");
+  const suma = vigentes.reduce((t, p) => t + p.subtotal_centavos, 0);
+  return (
+    <ul className={estilos.pedido} aria-label={`Lo que pediste en la ronda ${ronda}`}>
+      {partidas.map((p) => (
+        <li key={p.item_id} className={estilos.itemFila}>
+          <span className={estilos.pedidoNombre}>
+            {p.cantidad} × {p.nombre}
+            {p.estado !== "vigente" && " (cancelado por el personal)"}
+          </span>
+          <span className={estilos.pedidoImporte}>{p.estado === "vigente" ? pesos(p.subtotal_centavos / 100) : "no se cobra"}</span>
+        </li>
+      ))}
+      {vigentes.length > 0 && (
+        <li className={estilos.itemFila}>
+          <span className={estilos.pedidoNombre}>Lo tuyo</span>
+          <strong className={estilos.pedidoImporte}>{pesos(suma / 100)}</strong>
+        </li>
+      )}
+    </ul>
   );
 }
 

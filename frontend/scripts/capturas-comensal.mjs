@@ -483,7 +483,8 @@ try {
     await ir('orden-hoja-12', () => pagina.getByRole('button', { name: /^Mi orden/ }).waitFor());
     await pagina.getByRole('button', { name: /^Mi orden/ }).first().click();
     await pagina.getByRole('dialog').waitFor();
-    await pagina.getByText(/de 12 listos/).waitFor();
+    // Con una ronda enviada y nada sin enviar ya no sale «N de M listos» (AC-11.6): la mesa se ve por sus avatares.
+    await pagina.getByRole('group', { name: 'Comensales en la mesa' }).getByRole('button').nth(11).waitFor();
     await pagina.waitForTimeout(500);
     await guardar(`orden-hoja-${ancho}x${alto}`);
     await medir(`orden-hoja ${etiqueta}`);

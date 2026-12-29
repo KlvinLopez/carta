@@ -223,6 +223,26 @@
   align-items: center;
   gap: var(--esp-3);
 }
+/* Lo que pedí en esa ronda (AC-12.7): todo el ancho, debajo de cómo va. */
+.pedido {
+  display: flex;
+  flex-direction: column;
+  flex-basis: 100%;
+  gap: var(--esp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pedido > li {
+  align-items: baseline;
+}
+.pedidoNombre {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pedidoImporte {
+  white-space: nowrap;
+}
 /* Brillo indeterminado de «En preparación»: una barra fina cuyo destello cruza de lado a lado con `transform`
    (regla 19). Es una espera, no un control: el bucle está permitido (regla 22). */
 .preparando {

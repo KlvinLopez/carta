@@ -387,6 +387,7 @@ function CuentaCerrada({ cuenta, controlador, sinPedir, refTitulo, llamarMesero 
             {sinPedir && <p className={estilos.aviso}>Lo que no habías confirmado no se pidió.</p>}
           </>
         )}
+        {!validado && !avisado && cuenta.total_a_cobrar_centavos > 0 && <p className={estilos.paraPagar}>Enséñale esta pantalla a tu mesero para pagar.</p>}
         <Totales consumo={cuenta.consumo_centavos} propina={cuenta.propina_centavos ?? null} />
         {validado && (
           <p className={estilos.exito} role="status">

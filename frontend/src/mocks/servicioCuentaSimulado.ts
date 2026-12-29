@@ -14,9 +14,22 @@ export const MIEMBRO_CUENTA = '00000000-0000-4000-8000-000000000001';
 
 let comprobarCuenta: ReturnType<typeof validador> | null = null;
 
+/** Una partida de la cuenta como la arma quien escribe una prueba. */
+export interface PartidaSimulada {
+  nombre: string;
+  cantidad: number;
+  subtotalCentavos: number;
+  /** La ronda en que salió (AC-12.7); `null` = sin enviar. Sin ella, como el servidor de antes: el campo no viaja. */
+  ronda?: number | null;
+  /** Quién lo pidió; por omisión, el dueño de la cuenta. */
+  pidio?: string;
+  /** La canceló el personal: se dice y no suma. */
+  cancelada?: boolean;
+}
+
 export interface OpcionesCuentaSimulado {
   /** Lo que se consumió (centavos por partida); por omisión $480: dos platillos de $145 y $190. */
-  partidas?: { nombre: string; cantidad: number; subtotalCentavos: number }[];
+  partidas?: PartidaSimulada[];
   /** Ítems sin confirmar de mi orden: sin `pendientes` el cierre da 409 `PENDIENTES_SIN_CONFIRMAR`. */
   pendientesSinConfirmar?: number;
   /** Lo que suman los platillos sin confirmar al confirmarlos al cerrar (centavos): el consumo sube. */
@@ -68,7 +81,7 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
   /** Acciones que el servidor aplica y cuya respuesta no llega. */
   const perdidas: Partial<Record<Metodo, number>> = {};
 
-  const partidas: Partida[] = (opciones.partidas ?? PARTIDAS_BASE).map((p) => ({
+  const armarPartidas = (dadas: PartidaSimulada[]): Partida[] => dadas.map((p) => ({
     item_id: `00000000-0000-4000-8000-0000000b${String(++n).padStart(4, '0')}`,
     platillo_id: `00000000-0000-4000-8000-0000000f${String(n).padStart(4, '0')}`,
     nombre: p.nombre,
@@ -76,13 +89,16 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
     notas: null,
     precio_unitario: p.subtotalCentavos / p.cantidad / 100,
     subtotal_centavos: p.subtotalCentavos,
-    pidio: MIEMBRO_CUENTA,
+    pidio: p.pidio ?? MIEMBRO_CUENTA,
+    ...(p.ronda === undefined ? {} : { ronda: p.ronda }),
     origen: 'comensal',
-    estado: 'vigente',
-    cancelada: null,
+    estado: p.cancelada ? 'cancelado_personal' : 'vigente',
+    cancelada: p.cancelada ? { en: '2026-12-29T20:20:00Z', por: { tipo: 'personal', nombre: 'Marisol' } } : null,
     responde: [{ miembro_id: MIEMBRO_CUENTA, parte_pb: 10000, importe_centavos: p.subtotalCentavos }],
   }));
-  const consumo = partidas.reduce((t, p) => t + p.subtotal_centavos, 0);
+  const sumar = (lista: Partida[]) => lista.filter((p) => p.estado === 'vigente').reduce((t, p) => t + p.subtotal_centavos, 0);
+  const partidas = armarPartidas(opciones.partidas ?? PARTIDAS_BASE);
+  const consumo = sumar(partidas);
   let cuenta: CuentaComensal = {
     miembro_id: MIEMBRO_CUENTA,
     estado: 'pidiendo',
@@ -286,6 +302,15 @@ export function crearServicioCuentaSimulado(opciones: OpcionesCuentaSimulado = {
       avisarMesa();
     },
     enLaMesa: () => structuredClone(enLaMesa),
+    /** Cambia lo que trae la cuenta (le cancelaron o le agregaron algo); el aviso de la mesa lo da quien llama. */
+    cambiarPartidas(dadas: PartidaSimulada[]) {
+      const nuevas = armarPartidas(dadas);
+      cuenta = { ...cuenta, partidas: nuevas, consumo_centavos: sumar(nuevas), total_a_cobrar_centavos: sumar(nuevas) + (cuenta.propina_centavos ?? 0) };
+      version += 1;
+      comprobarCuenta ??= validador('CuentaComensal');
+      const { valido, errores } = comprobarCuenta(cuenta);
+      if (!valido) throw new Error(`La cuenta simulada no cumple el contrato: ${errores}`);
+    },
     fijarPendientes(cantidad: number) {
       pendientes = cantidad;
     },
