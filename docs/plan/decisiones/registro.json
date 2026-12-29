@@ -2670,7 +2670,7 @@
       "tu_respuesta": "Antes del piloto.",
       "decision": "Terminar la película antes del piloto.",
       "quien": "Las frases ya están regrabadas (25 y 29 de diciembre). Falta que la oigas. Antes de cualquier uso comercial se vuelven a grabar todas con un plan de pago.",
-      "tu_parte": "Oír la película (5:36) y decir si las voces, el ritmo y la música van: paso {P24}.",
+      "tu_parte": "Oír la película entera (5:36) y decir si el ritmo, la música y la frase de 0:50 van: paso {P24}. Las dos frases nuevas ya las dejaste.",
       "cuando": "Antes del piloto",
       "fuente": "docs/informes/2026-11-14-planos-de-carta-v4/voz/LEEME.md; 04 §11, fila del 25 de diciembre de T-4.75"
     },
@@ -3317,11 +3317,11 @@
       "titulo": "Oír la película de Carta con las voces nuevas",
       "tiempo": "8 min",
       "con": "Laptop con sonido o audífonos",
-      "por_que": "La película quedó completa, con 23 frases regrabadas, y nadie la ha oído. Si una voz suena rara o la música estorba, sólo se nota oyéndola.",
+      "por_que": "La película quedó completa, con 23 frases regrabadas, y falta oírla entera. Si una voz suena rara o la música estorba, sólo se nota oyéndola.",
       "sirve": "Con tu visto bueno, la película queda lista para enseñarla antes del piloto.",
       "pasos": [
         "Abre [la página de los planos](https://claude.ai/artifact/9totXBNjt4uNLtc6NnDuis), sube el volumen y toca **Ver con sonido**. Dura 5 minutos y 36 segundos.",
-        "Fíjate en tres momentos: 0:50, donde una frase podría sonar a susurro; 1:36, cuando el mesero ofrece la carta; y 1:45, cuando Ana escanea. Las de estos dos últimos se grabaron hoy, 29 de diciembre.",
+        "Fíjate en 0:50, donde una frase podría sonar a susurro, y en si la música y el ritmo acompañan. Las dos frases nuevas, 1:36 y 1:45, ya las dejaste como están.",
         "Si todo va bien, escribe en el chat: «película lista». Si algo no te gusta, escribe el minuto y qué cambiarías."
       ]
     },
