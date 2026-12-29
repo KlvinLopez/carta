@@ -241,6 +241,8 @@ DEL_ENLACE = {f"{A}/correo/{que}" for que in ("ver", "aceptar", "rechazar")}
 # La de los avisos del iPhone y su worker (T-4.59), que no tienen sesión. No dan 404: ante algo que no
 # existe contestan lo de siempre, para no decir si es de alguien.
 DE_LOS_AVISOS = {f"{A}/avisos/{que}" for que in ("llave", "codigo", "sigo", "acuse")}
+# Los textos legales (T-4.112): sin sesión, sin id y sin nada que validar. Sólo el límite de tasa.
+DE_LOS_TEXTOS = {f"{A}/textos"}
 
 
 def test_ninguna_operacion_publica_el_error_de_validacion_de_fastapi(
@@ -256,8 +258,13 @@ def test_toda_operacion_del_operador_declara_401_404_y_422_con_la_envoltura(
     operaciones = _operaciones_admin(openapi)
     assert len(operaciones) >= len(CONTRATO_FASE_1)
     sin_sesion = {ruta for _, ruta, operacion in operaciones if "401" not in operacion["responses"]}
-    assert sin_sesion == DEL_ENLACE | DE_LOS_AVISOS
+    assert sin_sesion == DEL_ENLACE | DE_LOS_AVISOS | DE_LOS_TEXTOS
     for metodo, ruta, operacion in operaciones:
+        if ruta in DE_LOS_TEXTOS:
+            assert set(operacion["responses"]) == {"200", "304", "429"}, (metodo, ruta)
+            esquema = operacion["responses"]["429"]["content"]["application/json"]["schema"]
+            assert esquema["$ref"].endswith("/ErrorRespuesta")
+            continue
         assert ("404" in operacion["responses"]) == (ruta not in DE_LOS_AVISOS), (metodo, ruta)
         for codigo in {"401", "404", "422"} & set(operacion["responses"]) | {"422"}:
             esquema = operacion["responses"][codigo]["content"]["application/json"]["schema"]
