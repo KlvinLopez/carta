@@ -662,3 +662,10 @@ async with async_session() as s:
 
 - **Un guion de mutaciones restaura también con `SIGTERM` y corre en segundo plano:** cortado por tiempo deja el archivo mutado. Antes de un commit se comprueba que no quedó ninguna. En una copia de trabajo lleva `PYTHONPATH=<copia>`: sin eso, lo que se lanza como proceso aparte importa el código de `/home/user/carta` y la línea base falla.
 - **Un guion que toca un punto medido espera a que la página se quede quieta** y comprueba que debajo está lo que va a tocar; si no, un toque al aire se lee como un botón que no contesta.
+
+## Lo que llega tarde a una pantalla (T-4.117)
+
+1. **«No se movió» se mide en lo que está a la vista y en lo de abajo, con decimales, y el mensaje dice qué bloque se corrió** (`nadaSeMueve` en `frontend/scripts/textos-del-panel.mjs`). WebKit sólo corre en la CI: un «de 3357 a 3359 px» no decía de dónde salían los dos píxeles.
+2. **Para vaciar un almacén del navegador no se pasa por `/health`** en un guion que escucha a la política: WebKit pinta un documento de texto con un `style` suyo y sale un aviso de `style-src-attr` que no es de Carta. Se pasa por otra pantalla del mismo sitio.
+3. **`GET /admin/textos` se guarda 5 minutos en el navegador:** un guion que cambia de versión en segundos pone una ruta de paso (`contexto.route(…, (r) => r.continue())`), que evita esa copia.
+4. **Con los textos publicados, la franja acaba de llegar cuando el guion toca:** lo de abajo no atiende un toque durante 600 ms. El guion acepta los términos antes (`aceptarPorLaApi`) o espera; no se quita la guarda.
