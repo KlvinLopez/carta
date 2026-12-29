@@ -589,6 +589,7 @@
 
 /* El aviso de privacidad de quien atiende (T-4.115): va al final de la pantalla del PIN, en letra chica y sin empujar nada. */
 .avisoLegal {
+  container-type: inline-size; /* con la letra grande, «Aviso de privacidad» pasa a dos renglones (T-4.90) */
   display: flex;
   flex-direction: column;
   gap: var(--esp-3);

@@ -72,12 +72,16 @@
  *      se toca (AC-13.7, AC-13.8); «Turno» lleva al turno, recargar ahí da la app y no un 404, «atrás» vuelve a la mesa y
  *      «← Mesas» lleva a la lista, y dos toques seguidos en «Mesas» no pasan de ella (T-4.129).
  *
+ *   AA. con los textos legales publicados, en un teléfono de 390×844 y en su propio servidor (T-4.115, AC-49.13): el
+ *      aviso corto llega con los nombres sin mover el teclado del PIN respecto a con los textos apagados; «Aviso de
+ *      privacidad» abre el completo en una hoja sin perder el nombre ni los dígitos, y se entra igual.
+ *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
 import {
   abrirIntermediario, abrirNavegador, arrancarAtrasada, ATRASO_DEL_AVISO_MS, callarTrasUnLatido, ComensalHttp, desviarLecturas, enSuMemoria,
   esperar as espera, esperarA, limpio, pedir, PersonalDeGuion, PIN_DESARROLLO as PIN, prepararServidor, resumirMotor, secreto, sinEnterarse,
-  sinPlazoDeSilencio, SLUG, unirseEnPantalla, WEBKIT,
+  sinPlazoDeSilencio, SLUG, TEXTOS_ENCENDIDOS, unirseEnPantalla, WEBKIT,
 } from './comun.mjs';
 import { abrirTabletaAtrasada } from './linea-atrasada.mjs';
 import { vigilarTelefono } from './lo-que-vio.mjs';
@@ -86,7 +90,7 @@ const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 26;
+const PASOS = 27;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -219,6 +223,59 @@ async function lineaCallada(navegador, pagina, numero, confirmar) {
   await callada.contexto.close();
   await control.contexto.close();
   inter.dejar();
+}
+
+/** AA. Un teléfono nuevo de 390×844 hasta el teclado del PIN de Marisol en `srv`. */
+async function hastaElPin(navegador, srv) {
+  const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, ...(WEBKIT && { serviceWorkers: 'block' }) });
+  const pagina = await contexto.newPage();
+  const avisos = [];
+  pagina.on('request', (r) => r.url().endsWith(`/op/personal/${SLUG}/aviso`) && avisos.push(r.url()));
+  await pagina.goto(`${srv.origen}/staff/${SLUG}`);
+  await pagina.getByRole('img', { name: /^Código QR de / }).waitFor({ timeout: 8000 });
+  const codigo = (await pagina.locator('body').innerText()).match(CODIGO_DE_APARATO)?.[0];
+  await srv.aprobarAparato(secreto(codigo, 'codigo-de-aparato'), 'Teléfono del aviso');
+  await pagina.getByRole('heading', { name: '¿Quién eres?' }).waitFor({ timeout: 15_000 });
+  const enNombres = await pagina.locator('body').innerText();
+  await pagina.getByRole('button', { name: 'Entrar como Marisol' }).click();
+  const uno = pagina.getByRole('button', { name: '1', exact: true });
+  await uno.waitFor();
+  return { contexto, pagina, avisos, enNombres, tecla: await uno.boundingBox() };
+}
+
+/** AA. El aviso de quien atiende con los textos publicados: necesita su propio servidor. */
+async function avisoDelPersonal(navegador) {
+  const publicado = await prepararServidor({ entorno: TEXTOS_ENCENDIDOS, workers: 1 });
+  try {
+    const sin = await hastaElPin(navegador, servidor);
+    const con = await hastaElPin(navegador, publicado);
+    const { pagina } = con;
+    const faltas = [];
+    const corto = 'Tus datos en este aparato';
+    if (!con.enNombres.includes(corto) || !con.enNombres.includes('Texto en revisión')) faltas.push('el aviso corto no está con los nombres');
+    if (sin.enNombres.includes(corto) || (await sin.pagina.getByRole('button', { name: 'Aviso de privacidad' }).count()) !== 0) faltas.push('con los textos apagados sale el aviso');
+    if (JSON.stringify(con.tecla) !== JSON.stringify(sin.tecla)) faltas.push(`el teclado se movió: ${JSON.stringify(sin.tecla)} → ${JSON.stringify(con.tecla)}`);
+    if (con.avisos.length !== 0) faltas.push('el completo se pidió sin tocarlo');
+    for (const d of PIN.slice(0, 2)) await pagina.getByRole('button', { name: d, exact: true }).click();
+    const abrir = pagina.getByRole('button', { name: 'Aviso de privacidad' });
+    await abrir.click();
+    const hoja = pagina.getByRole('dialog', { name: 'Aviso de privacidad' });
+    await hoja.getByRole('heading', { name: '1. Quién es responsable' }).waitFor({ timeout: 8000 });
+    if (/\[|\]/.test(await hoja.innerText())) faltas.push('el completo enseña un hueco sin llenar');
+    const ancho = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (ancho > 1) faltas.push(`la página desborda ${ancho} px`);
+    await hoja.getByRole('button', { name: 'Cerrar' }).click();
+    await hoja.waitFor({ state: 'detached' });
+    if ((await pagina.getByRole('img', { name: '2 dígitos tecleados' }).count()) !== 1) faltas.push('se perdieron los dígitos');
+    if ((await pagina.getByRole('heading', { name: 'Hola, Marisol' }).count()) !== 1) faltas.push('se perdió el nombre elegido');
+    for (const d of PIN.slice(2)) await pagina.getByRole('button', { name: d, exact: true }).click();
+    await pagina.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await pagina.getByRole('heading', { name: 'Mesas' }).waitFor();
+    await Promise.all([sin.contexto.close(), con.contexto.close()]);
+    anotar('AA. con los textos publicados, el aviso del PIN no mueve el teclado y el completo se abre sin perder nada', faltas.length === 0, faltas.join('; '));
+  } finally {
+    await publicado.detener();
+  }
 }
 
 async function main() {
@@ -1106,6 +1163,8 @@ async function main() {
       );
       await pagina.setViewportSize({ width: 820, height: 1180 });
     }
+
+    await avisoDelPersonal(navegador);
   } catch (error) {
     await alFallar?.();
     if (process.env.VERBOSO) console.log(limpio(await pagina.locator('body').innerText().catch(() => '')).slice(0, 1500));

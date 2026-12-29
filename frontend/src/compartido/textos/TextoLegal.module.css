@@ -40,9 +40,17 @@
 }
 
 .enlace {
+  position: relative;
   color: var(--vino);
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+/* Un enlace dentro de un párrafo mide un renglón: el dedo tiene 44 px sin separar el texto. */
+.enlace::after {
+  content: '';
+  position: absolute;
+  inset: -0.875rem 0;
 }
 
 .tabla {

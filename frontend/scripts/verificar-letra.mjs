@@ -30,7 +30,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { abrirNavegador, decir, esperar, limpio, pedir, PersonalDeGuion, prepararServidor, RAIZ, resumirMotor, saltar, SLUG, WEBKIT } from './comun.mjs';
+import { abrirNavegador, decir, esperar, limpio, pedir, PersonalDeGuion, prepararServidor, RAIZ, resumirMotor, saltar, SLUG, TEXTOS_ENCENDIDOS, WEBKIT } from './comun.mjs';
 import { construir } from './construccion.mjs';
 import { CORREO_DE_LA_DUENA, POLITICA_DE_ACCESO, proveedor, PROVEEDOR_FALSO, tokenDeDuena } from './frente.mjs';
 import { DE_GOOGLE_CODIGO } from './google.mjs';
@@ -52,7 +52,7 @@ const POR_QUE_OMITIDO = 'WebKit mide 320 px al 200 % y 390 px; lo demás lo mide
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 821;
+const PASOS = 837;
 
 // ── Las cuentas, fijas ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -820,10 +820,11 @@ async function main() {
     const token = tokenDeDuena();
     const google = proveedor({ token, uid: 'duena', dominios: ['panel.localhost'] });
     // Con la llave de los avisos, Ajustes trae también «Avisos» y «Conectar un iPhone».
-    servidor = await prepararServidor({ dist, token, entorno: { ...POLITICA_DE_ACCESO, AVISOS_LLAVE: randomBytes(32).toString('base64') } });
+    // Con los textos legales publicados, Personal y Ajustes traen además lo del aviso del equipo (T-4.115).
+    servidor = await prepararServidor({ dist, token, entorno: { ...POLITICA_DE_ACCESO, ...TEXTOS_ENCENDIDOS, AVISOS_LLAVE: randomBytes(32).toString('base64') } });
     // El del comensal, aparte: lo que hacen sus teléfonos no cambia las pantallas del panel mientras se miden.
     servidorComensal = await prepararServidor({ dist, workers: 1 });
-    servidorPersonal = await prepararServidor({ dist, workers: 1 });
+    servidorPersonal = await prepararServidor({ dist, entorno: TEXTOS_ENCENDIDOS, workers: 1 });
     const { origenPanel, sql } = servidor;
     const rid = sql(`select id from restaurante where slug = '${SLUG}'`);
     const mesaId = sql(`select id from mesa where restaurante_id = '${rid}' order by numero limit 1`);
@@ -983,6 +984,10 @@ async function main() {
           },
           '[role="dialog"]',
         );
+      await pantalla('el aviso que leerá tu equipo', async () => {
+        await personal();
+        await tocar(boton('Leer el aviso'), pagina.getByRole('heading', { name: 'En la pantalla del PIN' }));
+      });
       await hojaDelPersonal('agregar a una persona', () => boton('Agregar persona'));
       await hojaDelPersonal('editar a una persona', () => boton('Editar a Marisol'));
       await hojaDelPersonal('cambiar un PIN', () => boton('Cambiar el PIN de Marisol'));
