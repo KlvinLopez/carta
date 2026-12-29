@@ -13,8 +13,11 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
 from app.core import textos_legales, versiones_legales
+from app.core.config import settings
+from app.core.datos_legales import VARIABLES_DE_LOS_DATOS, tachar_datos
 from app.core.markdown_legal import ErrorTexto
 from app.core.versiones_legales import TEXTOS, Version, anteriores, por_venir, vigente
 from scripts.congelar_texto import congelar
@@ -73,7 +76,18 @@ def test_con_dos_de_los_tres_datos_no_se_publica(carpeta: Path, falta: str) -> N
 
 @pytest.mark.ac("AC-49.6")
 @pytest.mark.parametrize(
-    "valor", ["x" * 10_000, "x" * 301, "[DOMICILIO]", "[NOMBRE DEL RESPONSABLE]", "{lugar}"]
+    "valor",
+    [
+        "x" * 10_000,
+        "x" * 301,
+        "abcd",
+        "[DOMICILIO]",
+        "[NOMBRE DEL RESPONSABLE]",
+        "[tu calle y número]",
+        "<tu domicilio>",
+        "Calle <número> 4",
+        "{lugar}",
+    ],
 )
 def test_un_dato_que_no_vale_no_se_publica_y_se_dice_cual(carpeta: Path, valor: str) -> None:
     congelar_todo(carpeta, HOY)
@@ -81,6 +95,17 @@ def test_un_dato_que_no_vale_no_se_publica_y_se_dice_cual(carpeta: Path, valor: 
     assert not publicacion.publicados
     assert publicacion.motivos == ("no vale LEGAL_DOMICILIO",)
     assert valor not in " ".join(publicacion.motivos)
+
+
+@pytest.mark.ac("AC-49.6")
+@pytest.mark.ac("AC-49.7")
+def test_el_dato_mas_corto_que_se_publica_tambien_se_tacha(
+    carpeta: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    congelar_todo(carpeta, HOY)
+    assert estado(carpeta, LEGAL_LUGAR="Zzyzx").publicados
+    monkeypatch.setattr(settings, "LEGAL_LUGAR", SecretStr("Zzyzx"))
+    assert tachar_datos("en Zzyzx hoy") == "en <dato> hoy"
 
 
 @pytest.mark.ac("AC-49.6")
@@ -324,6 +349,191 @@ def test_el_comando_de_congelar_corre_como_se_documenta() -> None:
         cwd=RAIZ,
     )
     assert ayuda.returncode == 0 and "--desde" in ayuda.stdout
+
+
+# ── Una versión que no se puede leer ────────────────────────────────────────────────────────────
+
+
+def _que_no_se_leen(carpeta: Path, dia: date) -> list[str]:
+    """Cada versión congelada que Carta no puede leer, también las que todavía no valen. Las de antes
+    tienen página; las frases no, así que de ellas se miran la de hoy y las que vienen."""
+    biblioteca = textos_legales.Biblioteca(carpeta)
+    frases = textos_legales.FRASES_DE_LAS_PANTALLAS
+    actual = vigente(biblioteca.versiones, frases, dia)
+    miradas = [v for v in biblioteca.versiones if v.texto != frases]
+    miradas += [actual] if actual else []
+    miradas += por_venir(biblioteca.versiones, frases, dia)
+    datos = {marcador: "Dato de prueba" for marcador in VARIABLES_DE_LOS_DATOS}
+    mal = []
+    for version in miradas:
+        try:
+            textos_legales.comprobar_texto(biblioteca.congelado(version), datos)
+        except ErrorTexto:
+            mal.append(f"{version.texto} {version.version}")
+    return mal
+
+
+def _congelar_a_mano(carpeta: Path, texto: str, numero: int, desde: date, escrito: str) -> None:
+    """Como si el lector de hoy ya no entendiera algo que se congeló: `congelar` no lo dejaría."""
+    archivo = carpeta / "versiones" / texto / f"{numero}.md"
+    archivo.write_text(escrito, encoding="utf-8")
+    nueva = Version(
+        texto, numero, desde, HOY, versiones_legales.huella(archivo.read_bytes()),
+        "cambio", None, False, "Algo",
+    )  # fmt: skip
+    (carpeta / "versiones" / "indice.json").write_text(
+        versiones_legales.escribir_indice([*indice(carpeta), nueva]), encoding="utf-8"
+    )
+
+
+@pytest.mark.ac("AC-49.23")
+def test_todas_las_versiones_congeladas_del_repositorio_se_leen() -> None:
+    assert _que_no_se_leen(textos_legales.RAIZ_LEGAL, versiones_legales.hoy()) == []
+
+
+@pytest.mark.ac("AC-49.23")
+def test_una_version_por_venir_que_no_se_lee_se_nota_antes_de_su_dia(carpeta: Path) -> None:
+    congelar_todo(carpeta, HOY)
+    assert _que_no_se_leen(carpeta, HOY) == []
+    manana = HOY + timedelta(days=1)
+    _congelar_a_mano(carpeta, "acerca", 2, manana, "Ver *esto*.\n")
+    _congelar_a_mano(carpeta, "frases-de-las-pantallas", 2, manana, "## Otro título\n\nNada.\n")
+    assert _que_no_se_leen(carpeta, HOY) == ["acerca 2", "frases-de-las-pantallas 2"]
+
+
+@pytest.mark.ac("AC-49.6")
+def test_el_dia_que_una_version_los_apaga_sale_una_linea_y_una_sola(
+    carpeta: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    congelar_todo(carpeta, HOY)
+    _congelar_a_mano(carpeta, "acerca", 2, HOY + timedelta(days=1), "Ver *esto*.\n")
+    textos_legales.olvidar()
+
+    def mirar(dia: date) -> bool:
+        return textos_legales.publicacion(de_produccion(), dia, carpeta=carpeta).publicados
+
+    with caplog.at_level(logging.DEBUG, logger="carta.textos"):
+        assert mirar(HOY) and caplog.records == []
+        for _ in range(3):
+            assert not mirar(HOY + timedelta(days=1))
+        (registro,) = caplog.records
+        assert registro.levelno == logging.WARNING
+        linea = registro.getMessage()
+        assert linea.startswith("textos legales: sin publicar; no se pudo armar acerca")
+        assert not any(dato in linea for dato in DATOS.values())
+        assert not mirar(HOY + timedelta(days=2))
+    assert len(caplog.records) == 2
+
+
+@pytest.mark.ac("AC-49.6")
+def test_un_archivo_que_no_se_pudo_leer_una_vez_no_los_deja_apagados(carpeta: Path) -> None:
+    congelar_todo(carpeta, HOY)
+    textos_legales.olvidar()
+    archivo = carpeta / "versiones" / "terminos" / "1.md"
+    aparte = archivo.with_suffix(".aparte")
+    archivo.rename(aparte)
+
+    def mirar() -> textos_legales.Publicacion:
+        return textos_legales.publicacion(de_produccion(), HOY, carpeta=carpeta)
+
+    assert mirar().motivos == ("no se pudo leer docs/legal (FileNotFoundError)",)
+    aparte.rename(archivo)
+    assert mirar().publicados  # sin olvidar nada
+
+
+# ── Lo que ya salió en una etiqueta ─────────────────────────────────────────────────────────────
+
+
+def _git(repositorio: Path, *orden: str) -> str:
+    return subprocess.run(
+        ["git", "-c", "user.name=Prueba", "-c", "user.email=prueba@ejemplo.invalid", *orden],
+        cwd=repositorio,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    ).stdout
+
+
+RUTA_DEL_INDICE = "docs/legal/versiones/indice.json"
+
+
+def _reescritas(repositorio: Path, actual: tuple[Version, ...], dia: date) -> list[str]:
+    """Lo que alguna etiqueta `v*` ya publicó y el índice de hoy cambió: otra huella, otro `desde`
+    que ya había llegado, o ya no está."""
+    ahora = {(v.texto, v.version): v for v in actual}
+    mal = []
+    for etiqueta in _git(repositorio, "tag", "--list", "v*").split():
+        if not _git(repositorio, "ls-tree", "--name-only", etiqueta, "--", RUTA_DEL_INDICE):
+            continue  # anterior a los textos
+        # Sólo estos cuatro campos: un índice de antes puede tener menos que el de hoy.
+        for antes in json.loads(_git(repositorio, "show", f"{etiqueta}:{RUTA_DEL_INDICE}"))[
+            "versiones"
+        ]:
+            quien = f"{antes['texto']} {antes['version']} ({etiqueta})"
+            hoy_esta = ahora.get((antes["texto"], antes["version"]))
+            desde = date.fromisoformat(antes["desde"])
+            if hoy_esta is None:
+                mal.append(f"{quien}: ya no está en el índice")
+            elif hoy_esta.huella != antes["huella"]:
+                mal.append(f"{quien}: cambió su texto (otra huella)")
+            elif desde <= dia and hoy_esta.desde != desde:
+                mal.append(f"{quien}: cambió su `desde`, que ya había llegado")
+    return mal
+
+
+@pytest.mark.ac("AC-49.23")
+def test_ninguna_version_publicada_en_una_etiqueta_se_reescribio() -> None:
+    assert _git(RAIZ, "tag", "--list", "v*"), (
+        "Faltan las etiquetas en el clon (la CI y el hook de sesión las traen): "
+        "`git fetch --no-tags origin '+refs/tags/v*:refs/tags/v*'`"
+    )
+    actual = textos_legales.Biblioteca(textos_legales.RAIZ_LEGAL).versiones
+    assert _reescritas(RAIZ, actual, versiones_legales.hoy()) == []
+
+
+@pytest.mark.ac("AC-49.23")
+def test_cambiar_la_huella_o_una_fecha_que_ya_llego_de_algo_etiquetado_se_nota(
+    tmp_path: Path,
+) -> None:
+    ayer, manana = HOY - timedelta(days=1), HOY + timedelta(days=1)
+    pasada = Version("terminos", 1, ayer, ayer, "a" * 64, "primera", None, True, None)
+    futura = Version("acerca", 2, manana, ayer, "b" * 64, "cambio", None, False, "Algo")
+    archivo = tmp_path / RUTA_DEL_INDICE
+    archivo.parent.mkdir(parents=True)
+    _git(tmp_path, "init", "--quiet")
+
+    def etiquetar(nombre: str, *versiones: Version) -> None:
+        archivo.write_text(versiones_legales.escribir_indice(versiones), encoding="utf-8")
+        _git(tmp_path, "add", "-A")
+        _git(
+            tmp_path, "-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "x"
+        )
+        _git(tmp_path, "-c", "tag.gpgsign=false", "tag", nombre)
+
+    (tmp_path / "antes").write_text("sin textos\n", encoding="utf-8")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "antes")
+    _git(tmp_path, "-c", "tag.gpgsign=false", "tag", "v0.1.0")
+    etiquetar("v9.0.0", pasada, futura)
+    etiquetar("otra-cosa", replace(pasada, huella="c" * 64))  # no es una versión de Carta
+
+    def mal(*actual: Version) -> list[str]:
+        return _reescritas(tmp_path, actual, HOY)
+
+    assert mal(pasada, futura) == []
+    # Lo que todavía no empieza sí se puede mover; su texto, no.
+    assert mal(pasada, replace(futura, desde=manana + timedelta(days=9))) == []
+    assert mal(pasada, replace(futura, huella="c" * 64)) == [
+        "acerca 2 (v9.0.0): cambió su texto (otra huella)"
+    ]
+    assert mal(replace(pasada, huella="c" * 64), futura) == [
+        "terminos 1 (v9.0.0): cambió su texto (otra huella)"
+    ]
+    assert mal(replace(pasada, desde=HOY), futura) == [
+        "terminos 1 (v9.0.0): cambió su `desde`, que ya había llegado"
+    ]
+    assert mal(pasada) == ["acerca 2 (v9.0.0): ya no está en el índice"]
 
 
 # ── Lo que está en el repositorio ───────────────────────────────────────────────────────────────

@@ -7,7 +7,9 @@ rutas de los textos (`GET /p/textos`, `GET /admin/textos`) y las páginas.
 **Publicados** = interruptor encendido, los tres datos válidos y todos los textos con una versión
 que ya llegó a su fecha y se puede leer. Fuera de producción se admite un texto sin fecha: sale la
 copia de trabajo, `en_revision`. Nada de esto impide arrancar; si el interruptor está puesto y
-falta algo, al arrancar sale una línea con su nombre (`registrar_estado`), nunca con un valor.
+falta algo, sale una línea con su nombre, nunca con un valor: al arrancar (`registrar_estado`) y la
+primera vez de cada día que se mira y no salen, porque una versión que empieza hoy los puede apagar
+sin que nada reinicie.
 
 Los archivos se leen una vez por proceso; la versión vigente se decide en cada petición con la fecha.
 """
@@ -251,8 +253,8 @@ def _publicacion(
     los_textos = biblioteca(carpeta)
     try:
         documentos = {t: los_textos.documento(t, dia, produccion=produccion) for t in TEXTOS}
-    except (ErrorTexto, OSError, UnicodeError) as error:
-        # De un `OSError` sólo el tipo: su mensaje lleva la ruta del equipo.
+    except (ErrorTexto, UnicodeError) as error:
+        # Un `OSError` no se atrapa aquí: puede ser de un momento, y esto se guarda.
         detalle = str(error) if isinstance(error, ErrorTexto) else type(error).__name__
         return _sin_publicar(f"no se pudo leer docs/legal ({detalle})")
     if sin_version := [t for t, d in documentos.items() if d is None]:
@@ -266,6 +268,7 @@ def _publicacion(
 
 
 APAGADOS = _sin_publicar()
+_dias_avisados: set[date] = set()  # los días en que ya salió la línea, en este proceso
 
 
 def publicacion(
@@ -279,16 +282,24 @@ def publicacion(
         *([f"falta {', '.join(faltan)}"] if faltan else []),
         *([f"no vale {', '.join(no_valen)}"] if no_valen else []),
     ]
-    resultado = _publicacion(
-        carpeta or RAIZ_LEGAL,
-        dia or versiones_.hoy(),
-        ajustes.ENTORNO == "produccion",
-        tuple(sorted(datos.items())),
-    )
+    dia = dia or versiones_.hoy()
+    try:
+        resultado = _publicacion(
+            carpeta or RAIZ_LEGAL,
+            dia,
+            ajustes.ENTORNO == "produccion",
+            tuple(sorted(datos.items())),
+        )
+    except OSError as error:
+        # Sólo el tipo: su mensaje lleva la ruta del equipo.
+        resultado = _sin_publicar(f"no se pudo leer docs/legal ({type(error).__name__})")
     if motivos:
         # Con un dato de menos ningún texto se puede armar: se dice el dato, no cada texto.
         otros = [m for m in resultado.motivos if not m.startswith(_NO_SE_PUDO_ARMAR)]
-        return _sin_publicar(*motivos, *otros)
+        resultado = _sin_publicar(*motivos, *otros)
+    if not resultado.publicados and dia not in _dias_avisados:
+        _dias_avisados.add(dia)
+        log.warning("textos legales: sin publicar; %s", "; ".join(resultado.motivos))
     return resultado
 
 
@@ -296,6 +307,7 @@ def olvidar() -> None:
     """Suelta lo leído de los archivos (las pruebas)."""
     biblioteca.cache_clear()
     _publicacion.cache_clear()
+    _dias_avisados.clear()
 
 
 def registrar_estado(ajustes: Settings) -> None:
@@ -306,6 +318,4 @@ def registrar_estado(ajustes: Settings) -> None:
     if not encendido(ajustes):
         log.warning("textos legales: sin publicar; %s sólo vale «si»", INTERRUPTOR)
         return
-    estado = publicacion(ajustes)
-    if not estado.publicados:
-        log.warning("textos legales: sin publicar; %s", "; ".join(estado.motivos))
+    publicacion(ajustes)  # si no salen, la línea la escribe ella
