@@ -8,11 +8,13 @@ import { useRestauranteActivo, type Restaurante } from '../armazon/RestauranteAc
 import c from '../gestion/Gestion.module.css';
 import { LimiteGestion } from '../gestion/LimiteGestion';
 import { crearServicioAparatos, type ServicioAparatos } from './aparatos';
+import { AvisoDelEquipo } from './AvisoDelEquipo';
 import { crearServicioCapitanLibera, type ServicioCapitanLibera } from './capitanLibera';
 import { SeccionAparatos } from './SeccionAparatos';
 import { SeccionCapitan } from './SeccionCapitan';
 import { HojaAlta, HojaBajaPersona, HojaEditar, HojaPin } from './HojaPersona';
 import { crearServicioPersonal, TOPES_PERSONAL, type Personal, type ServicioPersonal } from './servicio';
+import { crearServicioAvisoEquipo, type ServicioAvisoEquipo } from './servicioAviso';
 import { usePersonal } from './usePersonal';
 
 type Vista = 'activos' | 'bajas';
@@ -82,9 +84,12 @@ export function PantallaPersonalConServicio({
   servicio,
   servicioAparatos,
   servicioCapitan,
+  servicioAviso,
   restaurante,
 }: {
   servicio: ServicioPersonal;
+  /** Sin él no hay «El aviso que leerá tu equipo» (T-4.115). */
+  servicioAviso?: ServicioAvisoEquipo;
   /** Sin él no hay sección de aparatos (las pruebas de personal no la necesitan). */
   servicioAparatos?: ServicioAparatos;
   /** Sin él no hay interruptor del capitán (T-4.46). */
@@ -137,6 +142,7 @@ export function PantallaPersonalConServicio({
     alBaja: (x: Personal) => setHoja({ tipo: 'baja', id: x.id }),
     alReactivar: (x: Personal) => void p.ponerActivo(x, true),
   };
+  const aviso = servicioAviso && <AvisoDelEquipo servicio={servicioAviso} restauranteId={restaurante.id} />;
   const grupo = (titulo: string, lista: Personal[]) =>
     lista.length > 0 && (
       <section aria-label={titulo}>
@@ -155,13 +161,16 @@ export function PantallaPersonalConServicio({
     <>
       {encabezado}
       {p.personal.length === 0 ? (
-        <EstadoVacio
-          glifo="P"
-          titulo="Aún no hay personal"
-          accion={<Boton onClick={() => setHoja({ tipo: 'alta' })}>Agregar persona</Boton>}
-        >
-          Da de alta a tu equipo con un PIN para que reciba las comandas.
-        </EstadoVacio>
+        <>
+          <EstadoVacio
+            glifo="P"
+            titulo="Aún no hay personal"
+            accion={<Boton onClick={() => setHoja({ tipo: 'alta' })}>Agregar persona</Boton>}
+          >
+            Da de alta a tu equipo con un PIN para que reciba las comandas.
+          </EstadoVacio>
+          {aviso}
+        </>
       ) : (
         <div className={c.pantalla}>
           <div className={c.barra}>
@@ -172,6 +181,8 @@ export function PantallaPersonalConServicio({
               Agregar persona
             </Boton>
           </div>
+
+          {aviso}
 
           <div className={c.vistas} role="group" aria-label="Qué personas ver">
             <Chip activo={vista === 'activos'} onClick={() => setVista('activos')}>
@@ -262,10 +273,17 @@ export default function PantallaPersonal() {
   const servicio = useMemo(() => crearServicioPersonal(api), [api]);
   const servicioAparatos = useMemo(() => crearServicioAparatos(api), [api]);
   const servicioCapitan = useMemo(() => crearServicioCapitanLibera(api), [api]);
+  const servicioAviso = useMemo(() => crearServicioAvisoEquipo(api), [api]);
   if (!activo) return null;
   return (
     <LimiteGestion key={activo.id} nombre="tu equipo">
-      <PantallaPersonalConServicio servicio={servicio} servicioAparatos={servicioAparatos} servicioCapitan={servicioCapitan} restaurante={activo} />
+      <PantallaPersonalConServicio
+        servicio={servicio}
+        servicioAparatos={servicioAparatos}
+        servicioCapitan={servicioCapitan}
+        servicioAviso={servicioAviso}
+        restaurante={activo}
+      />
     </LimiteGestion>
   );
 }

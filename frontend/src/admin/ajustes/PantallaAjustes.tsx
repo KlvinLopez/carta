@@ -7,6 +7,7 @@ import { estilosPantalla as e } from '../../compartido/pantalla/Pantalla';
 import { useSesion } from '../acceso/Sesion';
 import { useRestauranteActivo, type Restaurante } from '../armazon/RestauranteActivo';
 import { Campo } from '../alta/Campo';
+import { crearServicioAvisoEquipo, useAvisoDelEquipo, type ServicioAvisoEquipo } from '../personal/servicioAviso';
 import { AvisosDeAjustes } from './Avisos';
 import { CopiarEnlace } from '../gestion/CopiarEnlace';
 import c from '../gestion/Gestion.module.css';
@@ -38,6 +39,9 @@ export { cambiosDe };
 
 type Errores = Partial<Record<Campos, string>>;
 const SOLO_EL_DUENO = 'Sólo el dueño puede cambiarlo.';
+/** Con los textos publicados, el equipo lee los dos en su aviso de privacidad (T-4.115). */
+const LO_LEE_TU_EQUIPO = 'Tu equipo lo lee en su aviso de privacidad.';
+const AVISO_INCOMPLETO = 'Sin él, el aviso de privacidad de tu equipo está incompleto.';
 
 /**
  * Un correo guardado antes de T-4.29 puede no ser una dirección: así no le llega ningún aviso, pero no es motivo para
@@ -130,8 +134,11 @@ export function PantallaAjustesConServicio({
   pie,
   soloDueno,
   avisos,
+  avisoEquipo,
 }: {
   servicio: ServicioAjustes;
+  /** Sin él no se dice nada del aviso del equipo. */
+  avisoEquipo?: ServicioAvisoEquipo;
   restaurante: Restaurante;
   alGuardar: (nuevo: Restaurante) => void;
   /** Lo que va al final de la pantalla (la cuenta y «Salir»). */
@@ -158,6 +165,10 @@ export function PantallaAjustesConServicio({
   // Sólo lo que se escribió aquí: lo guardado puede cambiar debajo (otra persona) y guardar no lo debe regresar.
   const [escrito, setEscrito] = useState<Partial<Valores>>(() => escritoDe(g.duda));
   const correo = useCorreo(servicio, restaurante, alGuardar);
+  // Con lo guardado, no con lo escrito: el equipo lee lo que ya quedó.
+  const delEquipo = useAvisoDelEquipo(avisoEquipo, rid, `${restaurante.direccion ?? ''}\n${restaurante.email ?? ''}`);
+  const conEquipo = (ayuda: string) => (delEquipo?.publicados ? `${ayuda} ${LO_LEE_TU_EQUIPO}` : ayuda);
+  const falta = delEquipo?.publicados ? delEquipo.falta : [];
   // A quien no es el dueño, lo que haya escrito en el correo antes de saberlo no le cuenta (AC-45.6).
   const v = { ...valores(restaurante), ...escrito, ...(correo.soloVer && { email: restaurante.email ?? '' }) };
   const [errores, setErrores] = useState<Errores>({});
@@ -220,7 +231,8 @@ export function PantallaAjustesConServicio({
         </h2>
         {loQueFalta(restaurante) && <p className={c.ayuda}>{loQueFalta(restaurante)}</p>}
         <Campo etiqueta="Nombre" value={v.nombre} readOnly={g.ocupado} onChange={poner('nombre')} error={errores.nombre} autoComplete="organization" />
-        <Campo etiqueta="Domicilio" value={v.direccion} readOnly={g.ocupado} onChange={poner('direccion')} error={errores.direccion} autoComplete="street-address" ayuda={QUIEN_LOS_VE} />
+        <Campo etiqueta="Domicilio" value={v.direccion} readOnly={g.ocupado} onChange={poner('direccion')} error={errores.direccion} autoComplete="street-address" ayuda={conEquipo(QUIEN_LOS_VE)} />
+        {falta.includes('domicilio') && <p className={c.ayuda}>Falta tu domicilio. {AVISO_INCOMPLETO}</p>}
         <Campo
           etiqueta="Teléfono"
           type="tel"
@@ -241,8 +253,9 @@ export function PantallaAjustesConServicio({
           onChange={poner('email')}
           error={correo.soloVer ? null : (errores.email ?? avisoDelCorreoGuardado(restaurante, v))}
           autoComplete="email"
-          ayuda={correo.soloVer ? SOLO_EL_DUENO : ayudaDelCorreo(correo.visto?.puede_mandar)}
+          ayuda={conEquipo(correo.soloVer ? SOLO_EL_DUENO : ayudaDelCorreo(correo.visto?.puede_mandar))}
         />
+        {falta.includes('correo') && <p className={c.ayuda}>Falta tu correo. {AVISO_INCOMPLETO}</p>}
         {/* Con el correo en duda lo guardado puede ser otro: de ése no se dice «comprobado». */}
         <EstadoDelCorreo control={correo} callado={v.email.trim() !== (restaurante.email ?? '').trim() || (!!g.duda && 'email' in g.duda)} />
         <Campo
@@ -308,12 +321,14 @@ export default function PantallaAjustes() {
   const { activo, reemplazar } = useRestauranteActivo();
   const servicio = useMemo(() => crearServicioAjustes(api), [api]);
   const avisos = useMemo(() => crearServicioAvisos(api), [api]);
+  const avisoEquipo = useMemo(() => crearServicioAvisoEquipo(api), [api]);
   if (!activo || estado.tipo !== 'con-sesion') return null;
   const cuenta = estado.usuario.correo ?? '';
   return (
     <LimiteGestion key={activo.id} nombre="tus ajustes">
       <PantallaAjustesConServicio
         servicio={servicio}
+        avisoEquipo={avisoEquipo}
         restaurante={activo}
         alGuardar={reemplazar}
         pie={<Cuenta />}

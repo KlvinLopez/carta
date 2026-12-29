@@ -586,3 +586,25 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* El aviso de privacidad de quien atiende (T-4.115): va al final de la pantalla del PIN, en letra chica y sin empujar nada. */
+.avisoLegal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  margin-top: var(--esp-4);
+  padding: var(--esp-4);
+  border-radius: var(--radio-grande);
+  background: var(--crema-baja);
+  color: var(--carbon-suave);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere; /* el domicilio y el nombre los escribe el dueño */
+}
+.enRevision {
+  font-weight: 600;
+  color: var(--aviso);
+}
+.ayuda {
+  color: var(--carbon-suave);
+  font-size: 0.875rem;
+}

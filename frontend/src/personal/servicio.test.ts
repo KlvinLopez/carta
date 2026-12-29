@@ -49,6 +49,35 @@ describe('el mock del personal cumple el contrato (Ajv contra mocks/openapi.json
   });
 });
 
+describe('el aviso de privacidad del personal (T-4.115)', () => {
+  // @ac AC-49.13
+  it('el corto y el completo del mock cumplen el contrato, y el completo se pide por su ruta', async () => {
+    const op = crearServicioOpSimulado({ avisoDelEquipo: true });
+    const lista = await op.servicio.personal(SLUG_SIMULADO);
+    const completo = await op.servicio.avisoPersonal(SLUG_SIMULADO);
+    for (const [nombre, valor] of [['PersonalDelRestaurante', lista], ['AvisoPersonal', completo]] as const) {
+      const r = validador(nombre)(valor);
+      expect(r.valido, `${nombre}: ${r.errores}`).toBe(true);
+    }
+    const buscar = vi.fn(async () => json(completo));
+    await crearServicioOp(buscar as unknown as typeof fetch).avisoPersonal('la-ceiba');
+    const [url, init] = buscar.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('/api/v1/op/personal/la-ceiba/aviso');
+    expect(init.method).toBe('GET');
+  });
+
+  // @ac AC-49.13
+  it.each([{ version: 1 }, { version: 1, en_revision: false, bloques: 'no' }, 'texto', 7])(
+    'un aviso que no se entiende (%o) se quita y la lista de nombres sale igual',
+    async (aviso) => {
+      const personas = [{ id: '1', nombre: 'Marisol' }];
+      const buscar = vi.fn(async () => json({ restaurante_nombre: 'La Ceiba', personas, aviso }));
+      const lista = await crearServicioOp(buscar as unknown as typeof fetch).personal('la-ceiba');
+      expect(lista).toEqual({ restaurante_nombre: 'La Ceiba', personas });
+    },
+  );
+});
+
 describe('cliente de /api/v1/op', () => {
   const mesas = async () => {
     const r = await crearServicioOpSimulado().servicio.mesas(null);
@@ -233,7 +262,7 @@ describe('las 14 acciones sobre la mesa: método, URL y cuerpo exactos', () => {
     const metodos = Object.keys(crearServicioOp((async () => json({})) as unknown as typeof fetch)).sort();
     expect(metodos).toEqual(
       [
-        'personal', 'entrar', 'salir', 'mesas', 'comandas', 'mesa', 'atenderComanda', 'servirComanda', 'atenderLlamada', 'platillos',
+        'personal', 'avisoPersonal', 'entrar', 'salir', 'mesas', 'comandas', 'mesa', 'atenderComanda', 'servirComanda', 'atenderLlamada', 'platillos',
         'marcarDisponible', 'resumen', 'pedirCodigoAparato', 'consultarCodigoAparato', 'mirarPase', 'canjearPase', 'abrirLinea', 'darEntrada',
         // Las 14 acciones de arriba.
         'cerrarCuentasMesa', 'mesaLimpia', 'reabrirMesa', 'liberar', 'todoBien', 'mandarRonda', 'cambiarEntrada',

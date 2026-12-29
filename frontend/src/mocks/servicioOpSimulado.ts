@@ -1,5 +1,6 @@
 import { ErrorApi } from '../compartido/http';
 import type {
+  AvisoPersonal,
   ComandaOp,
   ComandasOp,
   LlamadaOp,
@@ -24,6 +25,36 @@ import { SIN_MOVIMIENTO_DE_FABRICA } from './sinMovimientoSimulado';
 /** PIN de las personas simuladas (sólo de pruebas y capturas; el real sólo existe como hash Argon2id). */
 export const PIN_SIMULADO = '1234';
 export const SLUG_SIMULADO = 'la-ceiba';
+
+const parrafo = (texto: string): AvisoPersonal['bloques'][number] => ({ tipo: 'parrafo', trozos: [{ texto, negrita: false, enlace: null }] });
+const titulo = (nivel: number, texto: string): AvisoPersonal['bloques'][number] => ({
+  tipo: 'titulo',
+  nivel,
+  trozos: [{ texto, negrita: false, enlace: null }],
+});
+/** Un aviso del personal como lo arma el servidor, abreviado y con datos inventados (T-4.115): el texto de verdad vive en `docs/legal/`. */
+export const AVISO_SIMULADO: { corto: AvisoPersonal; completo: AvisoPersonal } = {
+  corto: {
+    version: 1,
+    en_revision: true,
+    bloques: [
+      { tipo: 'parrafo', trozos: [{ texto: 'Tus datos en este aparato', negrita: true, enlace: null }] },
+      parrafo('La Ceiba, con domicilio en Calle Inventada 1, es responsable de tus datos. Carta los guarda por encargo del restaurante.'),
+    ],
+  },
+  completo: {
+    version: 1,
+    en_revision: true,
+    bloques: [
+      titulo(1, 'Aviso de privacidad para el personal del restaurante'),
+      parrafo('Versión 1. Última actualización: sin fecha.'),
+      titulo(3, '1. Quién es responsable'),
+      parrafo('La Ceiba, con domicilio en Calle Inventada 1, decide a quién da de alta.'),
+      titulo(3, '7. Qué puedes pedir'),
+      parrafo('Pídelo al restaurante, en persona con el dueño o en caja@laceiba.example.'),
+    ],
+  },
+};
 
 /** Un `ETag` corto y siempre igual para lo mismo, como el del servidor de verdad: el canal no admite más de 200 caracteres. */
 function huella(texto: string): string {
@@ -87,6 +118,10 @@ export interface OpcionesOpSimulado {
   servidorDeAntes?: boolean;
   /** Un servidor anterior a T-4.87: las comandas no dicen de qué versión del piso son. */
   comandasSinVersion?: boolean;
+  /** Los textos legales publicados (T-4.115): la lista de nombres trae el aviso corto y hay completo. Por omisión, no. */
+  avisoDelEquipo?: boolean;
+  /** `false`: el aviso es de una versión con fecha, sin «Texto en revisión». */
+  avisoEnRevision?: boolean;
 }
 
 export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
@@ -327,11 +362,22 @@ export function crearServicioOpSimulado(opciones: OpcionesOpSimulado = {}) {
     return x;
   };
 
+  const avisoDe = (cual: 'corto' | 'completo'): AvisoPersonal => ({
+    ...structuredClone(AVISO_SIMULADO[cual]),
+    en_revision: opciones.avisoEnRevision ?? true,
+  });
+
   const servicio: ServicioOp = {
     async personal(slug) {
       await entrar('personal', slug);
       if (slug !== SLUG_SIMULADO) throw new ErrorApi(404, 'RESTAURANTE_NO_ENCONTRADO', 'No encontrado.');
-      return { restaurante_nombre: 'La Ceiba', personas: structuredClone(personas) };
+      const aviso = opciones.avisoDelEquipo ? { aviso: avisoDe('corto') } : {};
+      return { restaurante_nombre: 'La Ceiba', personas: structuredClone(personas), ...aviso };
+    },
+    async avisoPersonal(slug) {
+      await entrar('avisoPersonal', slug);
+      if (slug !== SLUG_SIMULADO || !opciones.avisoDelEquipo) throw new ErrorApi(404, 'RECURSO_NO_ENCONTRADO', 'No existe.');
+      return avisoDe('completo');
     },
     async entrar(slug, personalId, pin) {
       await entrar('entrar', slug, personalId, '***');
