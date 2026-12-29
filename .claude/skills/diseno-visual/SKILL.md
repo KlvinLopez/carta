@@ -57,6 +57,8 @@ La interfaz es el marco; la comida es el arte. Calidez de comedor fino con preci
     - En un `.module.css` no escribas `:is(a, b)` con elementos: `movimiento.test.ts` parte los selectores por las comas y lo pone en rojo.
     - La prueba es `node frontend/scripts/verificar-letra.mjs`: compara las cajas de los textos entre sí; el `scrollWidth` de la página no ve dos rótulos encimados.
 
+18. **Fijo al pie dentro del panel (T-4.128).** En un teléfono la navegación del panel ocupa el pie: lo que se pegue abajo (`position: sticky`) suma `var(--pie-fijo, 0px)`, que pone `admin/pedidos/useAltoDeLaBarra.ts` midiendo la barra. Se mira en una captura a 390 px: jsdom no lo ve. Comprueba con `capturas-franja.mjs` que «Atender» queda dentro de la ventana.
+
 Un título o una frase que lleva un nombre que escribe alguien (restaurante, persona) se prueba a 320 px con una palabra larga sin espacios: dentro de un `flex` hacen falta `min-width: 0` y `overflow-wrap: anywhere` (T-4.48: el título de una hoja sacaba la «×»). En una hoja, un título larguísimo deja sin sitio al contenido: `HojaInferior` tiene `tituloRecortado` (3 líneas a la vista). El peor caso es el máximo de letras con la más ancha (`'W'.repeat(200)`): con palabras largas de ancho normal la comprobación pasaba sin el arreglo. Y una frase con un nombre no supone su género: «{nombre} está de baja», no «dada de baja».
 
 ## Detrás de una hoja, nada se mueve (T-4.107)
