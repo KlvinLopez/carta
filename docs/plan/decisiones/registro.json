@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-29",
-  "actualizado_texto": "29 de diciembre de 2026: ya no hay preguntas aquí. Con tu sí, quien ya pidió seguirá viendo qué pidió y sabrá cómo pagar (B59), y la app del mesero dirá cuándo tocar «Servida» (B60). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Con P11 y P1 la v0.3.0 está lista para publicarse. Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7), comparar el movimiento (P2) y oír la película (P24)",
+  "actualizado_texto": "29 de diciembre de 2026: hay una pregunta nueva, sin prisa, sobre la letra grande del teléfono (B61). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Con P11 y P1 la v0.3.0 está lista para publicarse. Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7), comparar el movimiento (P2) y oír la película (P24)",
   "edicion": "2026-12-29-2",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -348,9 +348,63 @@
       "tarjeta": "B60",
       "archivo": "frontend/src/personal/Mesas.tsx",
       "contiene": "`Entraron ${m.llave_en_curso.entradas} de ${m.llave_en_curso.cupo}`"
-    }
+    },
+    {"tarjeta": "B61", "archivo": "frontend/src/compartido/base.css", "contiene": "text-size-adjust: 100%"}
   ],
   "tarjetas": [
+    {
+      "id": "B61", "seccion": "decidir", "grupo": "detalles",
+      "corto": "La letra grande del teléfono",
+      "titulo": "Quien agranda la letra en los ajustes de su teléfono ve a Carta del mismo tamaño. ¿Lo cambiamos ya?",
+      "cuando": "Sin prisa: después de la v0.3.0",
+      "escena": {
+        "titulo": "Don Luis tiene la letra de su teléfono al máximo",
+        "pasos": [
+          {"a": "comensal", "como": "Don Luis", "t": "Escanea el código de la mesa 4. Sus mensajes se leen enormes."},
+          {"a": "carta", "como": "Carta en su teléfono", "t": "Sale con la letra de siempre.", "tipo": "alerta"},
+          {
+            "a": "comensal",
+            "como": "Don Luis",
+            "t": "Si agranda la página desde el navegador, sí la ve grande, y nada se sale de la pantalla."
+          }
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "comparar",
+          "titulo": "Lo que se midió en un iPhone y un Android simulados",
+          "columnas": ["iPhone", "Android"],
+          "filas": [
+            ["La letra de los ajustes del teléfono", "No le llega a Carta", "No le llega a Carta"],
+            ["El tamaño que se cambia en el navegador", "Todo crece y cabe", "Todo crece y cabe"]
+          ]
+        }
+      ],
+      "problema": [
+        "En el iPhone las páginas web no siguen la letra del teléfono, a menos que la página la pida. Carta no la pide.",
+        "En Android es Carta quien la frena, con una regla de su diseño. Sin esa regla, el texto crecería hasta el doble, pero los botones y las tarjetas no, y habría que revisar pantalla por pantalla.",
+        "Nadie sabe todavía cuántos comensales usan la letra grande. En el piloto se puede ver."
+      ],
+      "opciones": [
+        {
+          "t": "Dejarlo así hasta el piloto",
+          "rec": true,
+          "efectos": [
+            "No se toca nada. En el piloto se pregunta a los meseros si alguien no podía leer la carta.",
+            "Con ese dato se decide si vale la pena."
+          ]
+        },
+        {
+          "t": "Hacerlo después de la v0.3.0",
+          "efectos": [
+            "Carta seguiría la letra del teléfono en iPhone y en Android.",
+            "Hay que volver a medir todas las pantallas: es una tarea grande."
+          ]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "docs/research/2026-12-29-letra-grande-en-telefonos.md (rama agente/integracion-tras-v0.3.0, 29 de diciembre de 2026: iOS 26, iOS 18 y Android 16 con Chrome 133, simulados); frontend/src/compartido/base.css (text-size-adjust)"
+    },
     {
       "id": "B59", "seccion": "por_hacer", "grupo": "mesa",
       "corto": "Lo que ve quien ya pidió, y cómo paga",
