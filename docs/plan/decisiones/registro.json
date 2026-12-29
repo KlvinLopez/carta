@@ -1,7 +1,7 @@
 {
   "titulo": "Decisiones de Carta",
   "actualizado": "2026-12-29",
-  "actualizado_texto": "29 de diciembre de 2026: hay dos preguntas, las dos sin prisa: si cada publicación anota qué versión salió (B62) y la letra grande del teléfono (B61). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Con P11 y P1 la v0.3.0 está lista para publicarse. Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7), comparar el movimiento (P2) y oír la película (P24)",
+  "actualizado_texto": "29 de diciembre de 2026: hay tres preguntas, todas sin prisa: qué lee el mesero de los alérgenos que nadie marcó (B63), si cada publicación anota qué versión salió (B62) y la letra grande del teléfono (B61). De tu lado, con el iPhone y en este orden: P11, P1 y P22, unos 45 minutos. Con P11 y P1 la v0.3.0 está lista para publicarse. Sin prisa: mandarle el Word nuevo a quien revise lo legal (P7), comparar el movimiento (P2) y oír la película (P24)",
   "edicion": "2026-12-29-2",
   "regla": "Único lugar de las decisiones de Calvin: lo que falta decidir, lo decidido que falta hacer y lo que se queda así. 04 §11 guarda cómo se llegó; aquí sólo el estado vigente.",
   "actores": {
@@ -354,9 +354,91 @@
       "tarjeta": "B62",
       "archivo": ".github/workflows/publicar.yml",
       "contiene": "gh workflow run deploy.yml --ref master"
+    },
+    {
+      "tarjeta": "B63",
+      "archivo": "docs/specs/009-ingredientes-del-platillo/spec.md",
+      "contiene": "Si nadie marcó alérgenos, en lugar de «Contiene» lee «El restaurante no dijo qué alérgenos lleva.»"
     }
   ],
   "tarjetas": [
+    {
+      "id": "B63", "seccion": "decidir", "grupo": "mesa",
+      "corto": "Alérgenos: lo que lee el mesero",
+      "titulo": "Cuando el restaurante marcó sólo algunos alérgenos, ¿el mesero lee también que de los demás no dijo nada?",
+      "cuando": "Sin prisa: después de la v0.3.0",
+      "escena": {
+        "titulo": "Ana pregunta por el cacahuate",
+        "pasos": [
+          {
+            "a": "comensal",
+            "como": "Ana, alérgica al cacahuate",
+            "t": "En el mole lee «Contiene: Gluten. De los demás alérgenos el restaurante no dijo nada: pregunta.» Llama a Marisol."
+          },
+          {"a": "mesero", "como": "Marisol", "t": "Abre el mole en su teléfono y lee sólo «Contiene: Gluten»."},
+          {
+            "a": "mesero",
+            "como": "Marisol",
+            "t": "Entiende que ésa es la lista completa y contesta que no lleva cacahuate.",
+            "tipo": "alerta"
+          },
+          {"a": "comensal", "como": "Ana", "t": "Lo pide. Nadie le preguntó a la cocina.", "tipo": "alerta"}
+        ]
+      },
+      "visual": [
+        {
+          "tipo": "telefonos",
+          "titulo": "El mole, en el teléfono del mesero",
+          "items": [
+            {
+              "quien": "mesero",
+              "titulo": "Como está pedido",
+              "nota": "Parece la lista completa",
+              "tarjetas": [
+                {"t": "Mole de la casa", "d": "Disponible"},
+                {"t": "Contiene: Gluten", "color": "rojo"},
+                {"t": "Si es por una alergia, pregunta en la cocina antes de contestar."}
+              ]
+            },
+            {
+              "quien": "mesero",
+              "titulo": "Con la frase",
+              "nota": "Dice que falta saber",
+              "tarjetas": [
+                {"t": "Mole de la casa", "d": "Disponible"},
+                {"t": "Contiene: Gluten. De los demás alérgenos el restaurante no dijo nada.", "color": "verde"},
+                {"t": "Si es por una alergia, pregunta en la cocina antes de contestar."}
+              ]
+            }
+          ]
+        }
+      ],
+      "problema": [
+        "El 25 de diciembre aprobaste que el mesero vea los alérgenos marcados y qué lleva cada platillo. Así se construyó, y todavía no está en staging.",
+        "Al revisarlo salió que el comensal lee una advertencia que el mesero no: que de los demás alérgenos no se sabe nada. Y es al mesero a quien le preguntan.",
+        "La línea de la cocina sí le sale siempre. El riesgo es que lea «Contiene: Gluten» y no siga leyendo.",
+        "Es agregar una frase. Cambia un ejemplo que ya habías aprobado, por eso te lo pregunto."
+      ],
+      "opciones": [
+        {
+          "t": "Sí, que también la lea",
+          "rec": true,
+          "efectos": [
+            "El mesero y el comensal leen lo mismo.",
+            "Un renglón más en su pantalla, sólo en los platillos con algún alérgeno marcado."
+          ]
+        },
+        {
+          "t": "No, dejarlo como está",
+          "efectos": [
+            "La pantalla del mesero queda más corta.",
+            "Lo único que lo detiene antes de contestar es la línea de la cocina."
+          ]
+        },
+        {"t": "Otra (di cuál)", "otra": true}
+      ],
+      "fuente": "docs/specs/009-ingredientes-del-platillo/spec.md (AC-47.19 y su escenario); frontend/src/personal/Agotado.tsx y frontend/src/comensal/platillo/Platillo.tsx (rama agente/T-4.83-mesero-alergenos, 29 de diciembre de 2026). El caso de Ana es un supuesto: nadie lo ha probado con meseros"
+    },
     {
       "id": "B62", "seccion": "decidir", "grupo": "datos",
       "corto": "Qué versión se publicó",
