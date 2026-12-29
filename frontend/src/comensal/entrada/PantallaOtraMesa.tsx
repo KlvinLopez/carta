@@ -6,6 +6,8 @@ import { Pantalla, estilosPantalla as e } from '../../compartido/pantalla/Pantal
 import { claveDeLlamada, enMinutos, useCuentaAtras, type ClaveDeLlamada } from '../orden/espera';
 import { Reloj } from '../orden/Reloj';
 import { servicioOrdenReal, type ServicioOrden } from '../orden/servicioOrden';
+import type { Analitica } from '../analitica/cola';
+import { AlUnirse, useAlUnirse } from '../textos/AlUnirse';
 import estilos from './Entrada.module.css';
 import { PIDEN_OTRO_CODIGO, type Cambio, type MotivoDeRechazo, type ResultadoCambio } from './cambio';
 import { claseDeError, esTransitorio, type DetallesRechazo } from './errores';
@@ -73,6 +75,7 @@ export interface PropsPantallaOtraMesa extends Cambio {
   /** Vuelve a correr `entrar` en la mesa nueva: la otra mesa ya no es suya (401, 403 o 410 al llamar). */
   onVolverAEntrar?: () => void;
   servicioOrden?: ServicioOrden;
+  analitica?: Analitica;
 }
 
 /**
@@ -84,7 +87,7 @@ export interface PropsPantallaOtraMesa extends Cambio {
  * Si no llega la respuesta no afirma ni una cosa ni la otra: repite el mismo cambio durante unos minutos (`repetirCambio.ts`) y,
  * si nadie contesta, lo dice y deja de insistir: «Intentarlo ahora» o «Ver mi mesa».
  */
-export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio, onOtroCodigo, onSeguir = irAMesaPorOmision, onVerMiMesa, onVolverAEntrar, servicioOrden = servicioOrdenReal }: PropsPantallaOtraMesa) {
+export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio, onOtroCodigo, onSeguir = irAMesaPorOmision, onVerMiMesa, onVolverAEntrar, servicioOrden = servicioOrdenReal, analitica }: PropsPantallaOtraMesa) {
   const [paso, setPaso] = useState<Paso>({ tipo: 'pregunta' });
   const titulo = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -133,8 +136,11 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
     else setPaso({ tipo: 'sigue', motivo: r.motivo, sigueEn: r.sigueEn, mesaNueva: r.mesaNueva });
   };
 
+  // Las dos pantallas con «Cambiarme a esta mesa»: la que pregunta y la que dice que no se pudo por algo pasajero.
+  const conCambiarme = paso.tipo === 'sigue' ? paso.motivo === 'generico' : puedeCambiarse && paso.tipo === 'pregunta';
+  const alTocar = useAlUnirse(conCambiarme);
   const cambiarse = async () => {
-    if (cambiandoYa.current) return; // un segundo toque no lanza otro cambio
+    if (cambiandoYa.current || !alTocar()) return; // un segundo toque no lanza otro cambio
     cambiandoYa.current = true;
     setCambiando(true);
     setAviso(null);
@@ -297,10 +303,12 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
               {paso.motivo === 'llave_necesaria' ? 'Escribir el código' : 'Escribir el código otra vez'}
             </Boton>
           )}
-          {paso.motivo === 'generico' && (
-            <Boton variante="secundario" cargando={cambiando} onClick={() => void cambiarse()}>
-              Cambiarme a esta mesa
-            </Boton>
+          {conCambiarme && (
+            <AlUnirse analitica={analitica} nivel={2}>
+              <Boton variante="secundario" cargando={cambiando} onClick={() => void cambiarse()}>
+                Cambiarme a esta mesa
+              </Boton>
+            </AlUnirse>
           )}
         </div>
       </Pantalla>
@@ -330,42 +338,44 @@ export function PantallaOtraMesa({ restaurante, detalles, cambiarse: pedirCambio
         <Boton disabled={cambiando} onClick={seguir}>
           {seguirEn}
         </Boton>
-        {puedeCambiarse && (
-          <Boton variante="secundario" cargando={cambiando} onClick={() => void cambiarse()}>
-            Cambiarme a esta mesa
-          </Boton>
-        )}
-        {puedeLlamar && (
-          <Boton variante="secundario" cargando={llamando} onClick={() => void llamar()}>
-            {llamado ? 'Volver a llamar' : 'Llamar a mi mesero'}
-          </Boton>
-        )}
-        {confirmado && !aviso && (
-          <p className={estilos.aviso} role="status">
-            {`Avisamos al personal de ${donde}: va para allá.`}
-          </p>
-        )}
-        {reciente && !aviso && (
-          <p className={estilos.error} role="alert">
-            Ya avisamos a tu mesero hace un momento
-            {reciente.minutos !== null && (
-              <>
-                ; podrás volver a llamar en{' '}
-                {/* La cuenta se ve; al lector se le dicen los minutos una vez, al anunciar el aviso (no cada segundo). */}
-                <span aria-hidden="true">
-                  <Reloj segundos={segundos} />
-                </span>
-                <span className={estilos['solo-lectores']}>{reciente.minutos}</span>
-              </>
-            )}
-            .
-          </p>
-        )}
-        {alerta && (
-          <p className={estilos.error} role="alert">
-            {alerta}
-          </p>
-        )}
+        <AlUnirse activo={conCambiarme} analitica={analitica} nivel={2}>
+          {puedeCambiarse && (
+            <Boton variante="secundario" cargando={cambiando} onClick={() => void cambiarse()}>
+              Cambiarme a esta mesa
+            </Boton>
+          )}
+          {puedeLlamar && (
+            <Boton variante="secundario" cargando={llamando} onClick={() => void llamar()}>
+              {llamado ? 'Volver a llamar' : 'Llamar a mi mesero'}
+            </Boton>
+          )}
+          {confirmado && !aviso && (
+            <p className={estilos.aviso} role="status">
+              {`Avisamos al personal de ${donde}: va para allá.`}
+            </p>
+          )}
+          {reciente && !aviso && (
+            <p className={estilos.error} role="alert">
+              Ya avisamos a tu mesero hace un momento
+              {reciente.minutos !== null && (
+                <>
+                  ; podrás volver a llamar en{' '}
+                  {/* La cuenta se ve; al lector se le dicen los minutos una vez, al anunciar el aviso (no cada segundo). */}
+                  <span aria-hidden="true">
+                    <Reloj segundos={segundos} />
+                  </span>
+                  <span className={estilos['solo-lectores']}>{reciente.minutos}</span>
+                </>
+              )}
+              .
+            </p>
+          )}
+          {alerta && (
+            <p className={estilos.error} role="alert">
+              {alerta}
+            </p>
+          )}
+        </AlUnirse>
       </div>
     </Pantalla>
   );

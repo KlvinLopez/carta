@@ -15,7 +15,13 @@
  *
  * **Aquí, y sólo aquí, se decide si se cuenta** (AC-48.8, AC-48.9): con «Contar cómo uso el menú» apagado no se guarda ni se
  * manda nada, y lo pendiente se tira. Se vuelve a mirar al anotar y al mandar: lo pudo apagar otra pestaña.
+ *
+ * Con los textos legales publicados, además, **nada sale antes de que se le enseñe el aviso** (AC-49.11, T-4.114): ni los
+ * lotes, ni los minutos que viajan en `entrar`, ni la cabecera con la que el servidor cuenta su llegada. Mientras no se sepa
+ * si están publicados se guarda. A quien ya estaba en la mesa cuando se le enseñó se le tira lo de antes; a quien se le
+ * enseñó junto al botón de unirse, no: al tocarlo aceptó el conteo de lo que miró (ADR-027 §4).
  */
+import { textosDelComensal } from '../textos/textosDelComensal';
 import { crearAlmacenConteo, type AlmacenConteo } from './preferencia';
 
 export type TipoEvento = 'menu_view' | 'dish_view' | 'search' | 'filter';
@@ -39,7 +45,23 @@ export interface Analitica {
   contar(si: boolean): void;
   /** De los minutos que miró el menú (AC-42.24), los que pueden salir al unirse; `undefined`, ninguno. */
   minutos(vistos: number): number | undefined;
+  /** `X-Carta-Conteo` al unirse: qué versión del aviso se le enseñó; `undefined`, ninguna (y el servidor no cuenta su llegada). */
+  conteo(): string | undefined;
 }
+
+/**
+ * En qué va el aviso de privacidad en este teléfono. `no_hace_falta`: los textos no están publicados. `por_ensenar`: lo están
+ * y esta persona no lo ha visto.
+ */
+export type Aviso = { estado: 'no_se_sabe' | 'no_hace_falta' | 'por_ensenar' } | { estado: 'ensenado'; version: number };
+
+/** Quién lo sabe: `textos/textosDelComensal.ts`. */
+export interface FuenteDelAviso {
+  aviso(): Aviso;
+  suscribir(alCambiar: () => void): () => void;
+}
+
+const SIN_AVISO: FuenteDelAviso = { aviso: () => ({ estado: 'no_hace_falta' }), suscribir: () => () => undefined };
 
 export interface OpcionesEnvio {
   keepalive: boolean;
@@ -86,6 +108,8 @@ export interface OpcionesCola {
   nuevoLoteId?: () => string;
   /** Dónde guarda el teléfono «Contar cómo uso el menú». */
   conteo?: AlmacenConteo;
+  /** Por omisión, sin textos publicados. */
+  aviso?: FuenteDelAviso;
   /** Dónde escuchar «se ocultó la página». */
   documento?: Pick<Document, 'addEventListener' | 'removeEventListener' | 'visibilityState'>;
   ventana?: Pick<Window, 'addEventListener' | 'removeEventListener'>;
@@ -98,6 +122,7 @@ export function crearColaAnalitica({
   ahora = () => new Date(),
   nuevoLoteId = idDeLote,
   conteo = crearAlmacenConteo(),
+  aviso = SIN_AVISO,
   documento = typeof document === 'undefined' ? undefined : document,
   ventana = typeof window === 'undefined' ? undefined : window,
 }: OpcionesCola): Analitica {
@@ -107,6 +132,10 @@ export function crearColaAnalitica({
   let restaurante: string | null = null; // de quién es lo que hay en la cola
   const vistos = new Map<string, number>(); // platillo → cuándo se contó su último dish_view
   let apagados = conteo.leer().apagados; // cuántos «no» había cuando se anotó lo que hay en la cola
+
+  let avisoVisto = aviso.aviso().estado;
+  /** Si lo que hay puede salir del teléfono: no hace falta el aviso, o ya se le enseñó. */
+  const puedeSalir = () => avisoVisto === 'no_hace_falta' || avisoVisto === 'ensenado';
 
   /** Si se cuenta. De paso tira lo pendiente que no puede salir: apagado, o anotado antes de un «no» (de otra pestaña). */
   function alDia(): boolean {
@@ -123,7 +152,7 @@ export function crearColaAnalitica({
     clearTimeout(temporizador);
     temporizador = undefined;
     alDia();
-    if (!enLaMesa) return;
+    if (!enLaMesa || !puedeSalir()) return;
     while (cola.length > 0) {
       const lote = cola.slice(0, MAXIMO_POR_LOTE);
       cola = cola.slice(MAXIMO_POR_LOTE);
@@ -135,6 +164,21 @@ export function crearColaAnalitica({
       }
     }
   }
+
+  const programar = () => {
+    if (enLaMesa) temporizador ??= setTimeout(() => mandar(false), intervaloMs);
+  };
+
+  const soltarAviso = aviso.suscribir(() => {
+    const antes = avisoVisto;
+    avisoVisto = aviso.aviso().estado;
+    // Se unió sin que llegara: lo de antes de verlo no se cuenta (AC-49.11).
+    if (antes === 'por_ensenar' && avisoVisto === 'ensenado' && enLaMesa) {
+      cola = [];
+      vistos.clear();
+    }
+    if (cola.length > 0) programar();
+  });
 
   const alCambiarVisibilidad = () => {
     if (documento?.visibilityState === 'hidden') mandar(true);
@@ -157,7 +201,7 @@ export function crearColaAnalitica({
       const evento: EventoAnalitica = { tipo, ocurrido_en: ahora().toISOString() };
       if (tipo === 'dish_view' && platilloId) evento.platillo_id = platilloId;
       cola.push(evento);
-      if (enLaMesa) temporizador ??= setTimeout(() => mandar(false), intervaloMs);
+      programar();
     },
     situar(slug, dentro) {
       if (slug !== null) {
@@ -187,11 +231,16 @@ export function crearColaAnalitica({
     },
     minutos(vistosEnElMenu) {
       const { contar, desde } = conteo.leer();
-      if (!contar) return undefined;
+      if (!contar || !puedeSalir()) return undefined;
       // Vuelto a encender: cuenta desde ese momento, nunca lo de antes.
       return desde === null ? vistosEnElMenu : Math.min(vistosEnElMenu, Math.max(0, Math.round((ahora().getTime() - desde) / 60_000)));
     },
+    conteo() {
+      const visto = aviso.aviso();
+      return visto.estado === 'ensenado' ? `aviso/${visto.version}` : undefined;
+    },
     detener() {
+      soltarAviso();
       clearTimeout(temporizador);
       temporizador = undefined;
       cola = [];
@@ -216,6 +265,6 @@ let compartida: Analitica | null = null;
 
 /** Una sola cola por pestaña (T-2.6 le suma `dish_view`). Se crea al primer uso, no al importar. */
 export function analiticaDelComensal(): Analitica {
-  compartida ??= crearColaAnalitica({ enviar: enviarLoteReal, enLaMesa: false });
+  compartida ??= crearColaAnalitica({ enviar: enviarLoteReal, enLaMesa: false, aviso: textosDelComensal });
   return compartida;
 }

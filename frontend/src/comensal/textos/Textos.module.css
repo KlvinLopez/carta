@@ -1,0 +1,56 @@
+/* Los textos legales donde los lee quien come (T-4.114). Sin bordes de 1 px, radios ≥ 20 px, áreas táctiles ≥ 44 px. */
+.renglones {
+  margin: 0;
+  width: 100%;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--carbon-suave);
+}
+.renglones a {
+  color: var(--vino);
+  text-underline-offset: 2px;
+}
+
+.aviso {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  width: 100%;
+  min-width: 0;
+  padding: var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--crema-baja);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  text-align: left; /* también en una pantalla centrada */
+  color: var(--carbon);
+}
+.enRevision {
+  margin: 0;
+  font-weight: 600;
+  color: var(--aviso);
+}
+
+.hoja {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-5);
+  font-size: 1rem; /* crece con la letra grande (`body` va en px) */
+}
+
+.enlaces {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: var(--esp-4);
+  width: 100%;
+}
+.enlace {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tactil);
+  color: var(--vino);
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

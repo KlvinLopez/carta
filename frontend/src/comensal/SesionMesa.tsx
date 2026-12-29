@@ -38,6 +38,9 @@ import { HojaOrden, LlamarMesero } from './orden/HojaOrden';
 import { servicioOrdenReal, type MiOrden, type ServicioOrden } from './orden/servicioOrden';
 import { textoDeAviso } from './orden/textos';
 import { useOrden } from './orden/useOrden';
+import { HojaAvisoTardio, TarjetaAvisoTardio } from './textos/AvisoTardio';
+import { usePedirTextos } from './textos/servicioTextos';
+import { useEstadoTextos, useTextosDelComensal } from './textos/textosDelComensal';
 import estilosCapa from './platillo/Platillo.module.css';
 import { CapaPlatillo, EsqueletoPlatillo, PlatilloNoExiste, PlatilloVista } from './platillo/Platillo';
 import { servicioPlatilloReal, type ServicioPlatillo } from './platillo/servicioPlatillo';
@@ -48,6 +51,8 @@ import { servicioPlatilloReal, type ServicioPlatillo } from './platillo/servicio
  * un 429 y lo genérico (5xx, un 200 ilegible del portal del wifi) se vuelven a preguntar.
  */
 const CONSERVAN_LA_COPIA: readonly ClaseError[] = ['sin_conexion', 'limite', 'generico'];
+/** Lo que al unirse sin cifras no dice que haga falta una llave: se queda en la misma hoja y se vuelve a tocar. */
+const PUEDE_REPETIRSE: readonly string[] = ['ocupado', 'sin_conexion', 'limite', 'generico'];
 /** Sin mesa no hay orden donde guardar: se dice por qué en vez de perder el platillo diciendo «Agregado». */
 function porQueNoSeAgrega(clase: ClaseError): string {
   if (clase === 'llena') return 'Esta mesa ya está completa. Pide al mesero que te ayude a sumarte.';
@@ -99,6 +104,8 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   const [ordenAbierta, setOrdenAbierta] = useState(false);
   const [unirmeAbierta, setUnirmeAbierta] = useState(false);
   const [avisoUnirme, setAvisoUnirme] = useState<string | null>(null);
+  /** La hoja sin casillas: la entrada sin código, con los textos publicados (AC-49.8). */
+  const [unirmeSinCifras, setUnirmeSinCifras] = useState(false);
   const [agregarAbierta, setAgregarAbierta] = useState(false);
   const [noSubieron, setNoSubieron] = useState<string[]>(noSubieronInicial ?? []);
   /** Lo que `/m/llave` no mandó porque su nota no cabe: llega con la navegación; mal formado se ignora. */
@@ -222,6 +229,10 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
   const veniaDeCopia = useRef(false);
   if (hayCopia) veniaDeCopia.current = true;
   const faseDelMenu = menu.estado.fase;
+  // Los textos legales, después de pintar el menú, que no los espera (o de que se sepa que aquí no hay menú que pintar).
+  usePedirTextos(faseDelMenu !== 'cargando' || vista.fase === 'error');
+  const textos = useTextosDelComensal();
+  const { publicados, aviso: avisoDeDatos } = useEstadoTextos();
   const { reintentar: pedirElMenu } = menu;
   useEffect(() => {
     if (!conMesa || !veniaDeCopia.current || faseDelMenu === 'cargando') return;
@@ -284,7 +295,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     else if (r.motivo === 'otra_pantalla') {
       if (SE_DICEN_EN_LA_HOJA.includes(r.clase)) {
         setAvisoUnirme((MENSAJES_UNIRSE as Record<string, string>)[r.clase] ?? null);
-        setUnirmeAbierta(true);
+        abrirUnirme();
       } else if (CLASES_CON_MENU.includes(r.clase)) {
         // Llena o cerrando su cuenta dejan ver el menú, que taparía el motivo. Los demás ya se leen aquí: navegar montaría dos
         // veces la misma pantalla, y el lector la diría dos veces.
@@ -308,16 +319,29 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     const larga = armado.notaQueNoCabe();
     if (larga !== null) return irALaNota(larga);
     cerrarHojaOrden();
-    if (vista.mesa.variante === 'comoda') {
+    if (vista.mesa.variante === 'comoda' && textos.leer().publicados === null) {
       const r = await unirse({});
       if (!r.ok) {
         setAvisoUnirme(r.motivo === 'llave_necesaria' || r.motivo === 'ocupado' ? MENSAJES_UNIRSE.llave_necesaria : MENSAJES_UNIRSE[r.motivo]);
-        setUnirmeAbierta(true);
+        abrirUnirme();
       }
       return;
     }
     setAvisoUnirme(null);
+    // Publicados, antes de unirse se leen los renglones: la misma hoja, sin casillas (AC-49.8).
+    abrirUnirme(vista.mesa.variante === 'comoda');
+  };
+  const abrirUnirme = (sinCifras = false) => {
+    setUnirmeSinCifras(sinCifras);
     setUnirmeAbierta(true);
+  };
+  /** Desde la hoja sin casillas. Si ya no se puede sin llave, la misma hoja pide las cifras y dice por qué. */
+  const unirseSinCifras = async (): Promise<ResultadoUnirse> => {
+    const r = await unirse({});
+    if (r.ok || PUEDE_REPETIRSE.includes(r.motivo)) return r;
+    setAvisoUnirme(MENSAJES_UNIRSE[r.motivo as keyof typeof MENSAJES_UNIRSE]);
+    setUnirmeSinCifras(false);
+    return { ok: false, motivo: 'ocupado' }; // ya se dijo arriba: la hoja no lo repite
   };
   /** Con las cifras de la llave y el código de la mesa que se escaneó (AC-42.6). */
   const unirseConCifras = (cifras: string) => {
@@ -332,9 +356,10 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     // Vuelve a ver la mesa que se escaneó, con las casillas ya abiertas.
     onOtroCodigo: () => {
       setAvisoUnirme(null);
-      setUnirmeAbierta(true);
+      abrirUnirme();
       void entrada.reintentar();
     },
+    analitica,
   };
 
   // Al volver del detalle el menú se coloca solo donde estaba: el navegador no debe adelantarse.
@@ -377,6 +402,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     cerrarHojaOrden();
     setAgregarAbierta(false);
     setAjustesAbiertos(false);
+    setAvisoAbierto(false);
     menu.quitarLoDeEncima();
     if (enDetalle) {
       // Como «Volver»: al regresar en el historial, «atrás» no vuelve a un platillo que ya no se puede pedir.
@@ -408,6 +434,15 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     setEnfocarNota(null);
     tomar.olvidarResultado();
   }
+  // Se unió sin que el aviso llegara (AC-49.11): una tarjeta en la mesa y, al abrirla, el aviso entero. Abierto ya se enseñó.
+  const [avisoAbierto, setAvisoAbierto] = useState(false);
+  const [avisoPospuesto, setAvisoPospuesto] = useState(false);
+  const leerElAviso = () => {
+    textos.ensenado();
+    setAvisoAbierto(true);
+  };
+  /** Las otras dos pilas de arriba van en el mismo sitio: la tarjeta espera su turno. */
+  const otroAvisoArriba = noSubieron.length > 0 || notaLarga.length > 0 || orden.notasPerdidas.length > 0 || tomar.pasadas.length > 0;
   const conCuentaDejada = tomar.cuentas.length > 0 || tomar.intento !== null;
   // Lo que se dejó de pagar y sí pasó: en «Mi orden» el foco va a ello desde aquí, que corre después de la hoja.
   const refPasoEnOrden = useRef<HTMLDivElement>(null);
@@ -525,12 +560,17 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
             navigate(`${base}/menu`);
           }}
         />
-        <HojaUnirme abierta={unirmeAbierta} onCerrar={() => setUnirmeAbierta(false)} numeroMesa={vista.mesa.mesa_numero} aviso={avisoUnirme} onUnirse={unirseConCifras} />
+        <HojaUnirme abierta={unirmeAbierta} onCerrar={() => setUnirmeAbierta(false)} numeroMesa={vista.mesa.mesa_numero} aviso={avisoUnirme} sinCifras={unirmeSinCifras} onUnirse={unirmeSinCifras ? unirseSinCifras : unirseConCifras} analitica={analitica} />
       </>
     )}
     {vista.fase === 'lista' && (
-      <AvisosDeLaMesa key={vista.sesion.id} estado={vista.estado} servicio={servicio} alSalirDeLaMesa={entrada.fueraDeLaMesa} alCerrarse={entrada.cerrarMesa} />
+      <AvisosDeLaMesa key={vista.sesion.id} estado={vista.estado} servicio={servicio} alSalirDeLaMesa={entrada.fueraDeLaMesa} alCerrarse={entrada.cerrarMesa}>
+        {publicados && avisoDeDatos.estado === 'por_ensenar' && !avisoPospuesto && !otroAvisoArriba && (
+          <TarjetaAvisoTardio textos={publicados} onLeer={leerElAviso} onAhoraNo={() => setAvisoPospuesto(true)} />
+        )}
+      </AvisosDeLaMesa>
     )}
+    <HojaAvisoTardio textos={publicados} abierta={avisoAbierto && enLaMesa} onCerrar={() => setAvisoAbierto(false)} analitica={analitica ?? analiticaDelComensal()} />
     {vista.fase === 'lista' && !ordenAbierta && !cuentaAbierta && <AvisoYaPasoEnElMenu tomar={tomar} />}
     {vista.fase === 'lista' && (
       <AvisoNoSubieron

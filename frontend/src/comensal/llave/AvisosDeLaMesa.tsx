@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
 import { ErrorApi } from '../../compartido/http';
 import { claseDeError } from '../entrada/errores';
@@ -23,6 +23,8 @@ export interface PropsAvisosDeLaMesa {
   alSalirDeLaMesa?: () => void;
   /** 410 de la acción: la mesa se cerró. */
   alCerrarse?: () => void;
+  /** Otra tarjeta para la misma pila, después de las suyas: cada pila va fija arriba y dos se taparían. */
+  children?: ReactNode;
 }
 
 /**
@@ -31,7 +33,7 @@ export interface PropsAvisosDeLaMesa {
  * es el segundo. Los dos votos son sólo sobre quien entró a la mesa después que yo (AC-42.27, A16): «Entró» no sale de quien
  * llegó antes o a la vez, y la pregunta tampoco. Nada de esto se guarda: lo ya visto sólo vive mientras la página está abierta.
  */
-export function AvisosDeLaMesa({ estado, servicio, ahora = Date.now, alSalirDeLaMesa, alCerrarse }: PropsAvisosDeLaMesa) {
+export function AvisosDeLaMesa({ estado, servicio, ahora = Date.now, alSalirDeLaMesa, alCerrarse, children }: PropsAvisosDeLaMesa) {
   const [vistos, setVistos] = useState<ReadonlySet<string>>(new Set());
   const [dichos, setDichos] = useState<ReadonlyMap<string, string>>(new Map());
   const [enCurso, setEnCurso] = useState<string | null>(null);
@@ -96,7 +98,7 @@ export function AvisosDeLaMesa({ estado, servicio, ahora = Date.now, alSalirDeLa
   const cerrar = (clave: string) => setVistos((v) => new Set(v).add(clave));
 
   const visibles = tarjetas.filter((t) => !vistos.has(t.clave));
-  if (visibles.length === 0) return null;
+  if (visibles.length === 0 && !children) return null;
   return (
     <div className={estilos.avisos} role="region" aria-label="Avisos de la mesa">
       {visibles.map((t) => {
@@ -123,6 +125,7 @@ export function AvisosDeLaMesa({ estado, servicio, ahora = Date.now, alSalirDeLa
           </div>
         );
       })}
+      {children}
     </div>
   );
 }

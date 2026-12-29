@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { Boton, HojaInferior } from '../../compartido/componentes';
+import type { Analitica } from '../analitica/cola';
 import type { ResultadoUnirse } from '../entrada/useEntrada';
+import { AlUnirse, useAlUnirse } from '../textos/AlUnirse';
 import { CasillasCifras } from './CasillasCifras';
 import { CIFRAS_DE_LA_LLAVE } from './cifras';
 import estilos from './Llave.module.css';
@@ -24,7 +26,10 @@ export interface PropsHojaUnirme {
   numeroMesa: number | null;
   /** Lo que ya se sabe al abrir (la variante cómoda ya no admitió sin llave): se explica sin borrar nada. */
   aviso?: string | null;
+  /** La entrada sin código (variante cómoda) con los textos publicados: la misma hoja, sin casillas (AC-49.8). */
+  sinCifras?: boolean;
   onUnirse: (cifras: string) => Promise<ResultadoUnirse>;
+  analitica?: Analitica;
 }
 
 /**
@@ -32,11 +37,12 @@ export interface PropsHojaUnirme {
  * página (`camera=()` del comensal, T-4.17): la cámara del teléfono abre el enlace del QR y el enlace abre Carta. Las cifras
  * sólo viven en este estado mientras la hoja está abierta.
  */
-export function HojaUnirme({ abierta, onCerrar, numeroMesa, aviso = null, onUnirse }: PropsHojaUnirme) {
+export function HojaUnirme({ abierta, onCerrar, numeroMesa, aviso = null, sinCifras = false, onUnirse, analitica }: PropsHojaUnirme) {
   const [cifras, setCifras] = useState('');
   const [problema, setProblema] = useState<string | null>(null);
   const [enCurso, setEnCurso] = useState(false);
   const yaEnviando = useRef(false);
+  const alTocar = useAlUnirse(abierta);
   useEffect(() => {
     if (!abierta) {
       setCifras('');
@@ -44,9 +50,9 @@ export function HojaUnirme({ abierta, onCerrar, numeroMesa, aviso = null, onUnir
     }
   }, [abierta]);
 
-  const completa = cifras.length === CIFRAS_DE_LA_LLAVE;
+  const completa = sinCifras || cifras.length === CIFRAS_DE_LA_LLAVE;
   const enviar = async () => {
-    if (!completa || yaEnviando.current) return;
+    if (!completa || yaEnviando.current || !alTocar()) return;
     yaEnviando.current = true;
     setEnCurso(true);
     setProblema(null);
@@ -71,18 +77,24 @@ export function HojaUnirme({ abierta, onCerrar, numeroMesa, aviso = null, onUnir
             {aviso}
           </p>
         )}
-        <p className={estilos.texto}>Pídele a tu mesero, o a alguien de tu mesa, que te dé la entrada y escribe las seis cifras que ve en su pantalla.</p>
-        <CasillasCifras valor={cifras} onCambio={(c) => (setCifras(c), setProblema(null))} onEnviar={() => void enviar()} disabled={enCurso} />
-        <p className={estilos.ayuda}>O apunta la cámara de tu teléfono al QR de su pantalla.</p>
+        {!sinCifras && (
+          <>
+            <p className={estilos.texto}>Pídele a tu mesero, o a alguien de tu mesa, que te dé la entrada y escribe las seis cifras que ve en su pantalla.</p>
+            <CasillasCifras valor={cifras} onCambio={(c) => (setCifras(c), setProblema(null))} onEnviar={() => void enviar()} disabled={enCurso} />
+            <p className={estilos.ayuda}>O apunta la cámara de tu teléfono al QR de su pantalla.</p>
+          </>
+        )}
         {problema && (
           <p className={estilos.error} role="alert">
             {problema}
           </p>
         )}
-        {/* Con el teclado abierto se deja a la vista junto con las casillas (T-4.104). */}
-        <Boton ancho cargando={enCurso} disabled={!completa} onClick={() => void enviar()} data-junto-al-campo>
-          Entrar a la mesa
-        </Boton>
+        <AlUnirse analitica={analitica}>
+          {/* Con el teclado abierto se deja a la vista junto con las casillas (T-4.104) y los renglones (AC-49.9). */}
+          <Boton ancho cargando={enCurso} disabled={!completa} onClick={() => void enviar()} data-junto-al-campo>
+            Entrar a la mesa
+          </Boton>
+        </AlUnirse>
       </div>
     </HojaInferior>
   );
