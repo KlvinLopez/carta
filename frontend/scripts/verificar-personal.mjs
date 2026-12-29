@@ -74,7 +74,10 @@
  *
  *   AA. con los textos legales publicados, en un teléfono de 390×844 y en su propio servidor (T-4.115, AC-49.13): el
  *      aviso corto llega con los nombres sin mover el teclado del PIN respecto a con los textos apagados; «Aviso de
- *      privacidad» abre el completo en una hoja sin perder el nombre ni los dígitos, y se entra igual.
+ *      privacidad» abre el completo en una hoja sin perder el nombre ni los dígitos, y se entra igual;
+ *   AB. con doce nombres en un teléfono de 390×664 y los textos publicados, al tocar el último nombre el teclado empieza
+ *      arriba con sus diez cifras a la vista, «Atrás» deja los nombres arriba, y a 320×568 con la letra al doble el saludo
+ *      queda a la vista (T-4.115).
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
@@ -90,7 +93,7 @@ const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 27;
+const PASOS = 28;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -225,6 +228,13 @@ async function lineaCallada(navegador, pagina, numero, confirmar) {
   inter.dejar();
 }
 
+/** La pantalla entra creciendo (0.96 → 1) y las letras pueden llegar tarde: se mide ya quieta, o todo sale de otro tamaño. */
+const asentada = (pagina) =>
+  pagina.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+  });
+
 /** AA. Un teléfono nuevo de 390×844 hasta el teclado del PIN de Marisol en `srv`. */
 async function hastaElPin(navegador, srv) {
   const contexto = await navegador.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, ...(WEBKIT && { serviceWorkers: 'block' }) });
@@ -240,11 +250,7 @@ async function hastaElPin(navegador, srv) {
   await pagina.getByRole('button', { name: 'Entrar como Marisol' }).click();
   const uno = pagina.getByRole('button', { name: '1', exact: true });
   await uno.waitFor();
-  // La pantalla entra creciendo (0.96 → 1) y las letras pueden llegar tarde: se mide ya quieta, o la tecla sale de otro tamaño.
-  await pagina.evaluate(async () => {
-    await document.fonts.ready;
-    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
-  });
+  await asentada(pagina);
   return { contexto, pagina, avisos, enNombres, tecla: await uno.boundingBox() };
 }
 
@@ -267,6 +273,9 @@ async function avisoDelPersonal(navegador) {
     const hoja = pagina.getByRole('dialog', { name: 'Aviso de privacidad' });
     await hoja.getByRole('heading', { name: '1. Quién es responsable' }).waitFor({ timeout: 8000 });
     if (/\[|\]/.test(await hoja.innerText())) faltas.push('el completo enseña un hueco sin llenar');
+    const revision = await hoja.getByText('Texto en revisión: todavía no vale.').boundingBox();
+    const aire = (await hoja.getByRole('heading').nth(1).boundingBox()).y - (revision.y + revision.height);
+    if (aire < 12) faltas.push(`«Texto en revisión» va pegado al título del aviso: ${aire.toFixed(1)} px`);
     const ancho = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (ancho > 1) faltas.push(`la página desborda ${ancho} px`);
     await hoja.getByRole('button', { name: 'Cerrar' }).click();
@@ -278,9 +287,51 @@ async function avisoDelPersonal(navegador) {
     await pagina.getByRole('heading', { name: 'Mesas' }).waitFor();
     await Promise.all([sin.contexto.close(), con.contexto.close()]);
     anotar('AA. con los textos publicados, el aviso del PIN no mueve el teclado y el completo se abre sin perder nada', faltas.length === 0, faltas.join('; '));
+    await muchosNombres(navegador, publicado);
   } finally {
     await publicado.detener();
   }
+}
+
+/** AB. Con muchos nombres, el desplazamiento de la lista no puede dejar el teclado fuera de la pantalla. */
+async function muchosNombres(navegador, srv) {
+  srv.sql(
+    "insert into personal_restaurante (id, restaurante_id, nombre, rol, pin_hash) select gen_random_uuid(), restaurante_id, 'Persona ' || n, 'mesero', pin_hash from personal_restaurante, generate_series(1, 9) n where nombre = 'Marisol'",
+  );
+  const { contexto, pagina } = await hastaElPin(navegador, srv);
+  await pagina.setViewportSize({ width: 390, height: 664 });
+  const faltas = [];
+  await pagina.getByRole('button', { name: 'Atrás' }).click();
+  const nombres = pagina.getByRole('button', { name: /^Entrar como / });
+  if ((await nombres.count()) !== 12) faltas.push(`se esperaban 12 nombres y hay ${await nombres.count()}`);
+  const tocarElUltimo = async () => {
+    await nombres.last().scrollIntoViewIfNeeded();
+    const antes = await pagina.evaluate(() => window.scrollY);
+    if (antes <= 0) faltas.push('la lista no se desplazó: la medida no prueba nada');
+    await nombres.last().click();
+    await pagina.getByRole('button', { name: '1', exact: true }).waitFor();
+    await asentada(pagina);
+  };
+  await tocarElUltimo();
+  let fuera = 0;
+  for (const d of '1234567890') {
+    const caja = await pagina.getByRole('button', { name: d, exact: true }).boundingBox();
+    if (caja.y < 0 || caja.y + caja.height > 664) fuera += 1;
+  }
+  if (fuera) faltas.push(`${fuera} de las 10 cifras quedan fuera de la pantalla`);
+  await pagina.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await pagina.getByRole('button', { name: 'Atrás' }).click();
+  await nombres.first().waitFor();
+  const alVolver = await pagina.evaluate(() => window.scrollY);
+  if (alVolver !== 0) faltas.push(`«Atrás» deja los nombres desplazados ${alVolver} px`);
+
+  await pagina.setViewportSize({ width: 320, height: 568 });
+  await pagina.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+  await tocarElUltimo();
+  const saludo = await pagina.getByRole('heading', { name: /^Hola, / }).boundingBox();
+  if (saludo.y < 0 || saludo.y + saludo.height > 568) faltas.push(`a 320×568 con la letra al doble el saludo queda fuera: y=${saludo.y.toFixed(0)}`);
+  await contexto.close();
+  anotar('AB. con doce nombres el teclado empieza arriba, con sus diez cifras a la vista, y «Atrás» también', faltas.length === 0, faltas.join('; '));
 }
 
 async function main() {

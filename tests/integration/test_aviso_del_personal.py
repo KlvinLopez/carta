@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
+from datetime import date
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
@@ -17,13 +19,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import aviso_del_personal, textos_legales
 from app.core.config import settings
+from app.core.errores import mensaje_por_http
 from app.db.models import Restaurante, RolOperador, Usuario
 from app.services import aviso_del_equipo
+from scripts.congelar_texto import congelar
 from tests import fabricas
 from tests.aparato_pruebas import SIN_APARATO, autorizar, con_cookie_aparato
 from tests.auth_pruebas import cabecera_de as cabecera_del_token
 from tests.sitios_pruebas import SITIO_CARTA
-from tests.textos_pruebas import DATOS
+from tests.textos_pruebas import DATOS, carpeta_legal, congelar_todo
 
 OP = "/api/v1/op/personal"
 A = "/api/v1/admin/restaurantes"
@@ -131,6 +135,10 @@ async def test_apagados_no_hay_completo_ni_vista_del_dueno(
     r = await ceiba(sesion)
     completo = await cliente.get(f"{OP}/{r.slug}/aviso")
     assert completo.status_code == 404
+    # El 404 de siempre, sin decir por qué.
+    error = completo.json()["error"]
+    assert error["codigo"] == "RECURSO_NO_ENCONTRADO"
+    assert error["mensaje"] == mensaje_por_http(404)
     assert CORREO not in completo.text and DOMICILIO not in completo.text
 
     vista = await cliente.get(f"{A}/{restaurante.id}/aviso-del-equipo", headers=cabecera_operador)
@@ -419,6 +427,9 @@ async def test_quien_administra_lee_lo_mismo_que_leera_su_equipo(
         ({"direccion": None}, ["domicilio"]),
         ({"email": ""}, ["correo"]),
         ({"direccion": " \n ", "email": None}, ["domicilio", "correo"]),
+        # Lo que `.strip()` daría por escrito y en un renglón no queda nada.
+        ({"direccion": ",\n , "}, ["domicilio"]),
+        ({"direccion": "\u200b,\u2066"}, ["domicilio"]),
     ],
 )
 async def test_el_dueno_sabe_que_le_falta(
@@ -452,3 +463,67 @@ async def test_la_vista_del_dueno_es_solo_de_su_restaurante(
         f"{A}/{ajeno.id}/aviso-del-equipo", headers={**cabecera_operador, "Host": SITIO_CARTA}
     )
     assert en_la_carta.status_code == 410
+
+
+# ── La versión con fecha ──────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.ac("AC-49.13")
+async def test_con_una_version_en_vigor_dice_su_numero_y_no_dice_en_revision(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    encendidos: None,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    carpeta = carpeta_legal(tmp_path)
+    congelar_todo(carpeta, date(2020, 1, 1))
+    texto = carpeta / f"{aviso_del_personal.TEXTO}.md"
+    texto.write_text(texto.read_text(encoding="utf-8") + "\nUna línea más.\n", encoding="utf-8")
+    congelar(
+        carpeta,
+        texto=aviso_del_personal.TEXTO,
+        desde=date(2021, 1, 1),
+        motivo="cambio",
+        anunciada_el=date(2020, 12, 1),
+        que_cambia="Una línea más.",
+    )
+    monkeypatch.setattr(textos_legales, "RAIZ_LEGAL", carpeta)
+    textos_legales.olvidar()
+    r = await ceiba(sesion)
+    cabecera = await del_operador(sesion, r)
+
+    corto = (await lista(cliente, r)).json()["aviso"]
+    completo = (await cliente.get(f"{OP}/{r.slug}/aviso")).json()
+    for aviso in (corto, completo):
+        assert aviso["version"] == 2 and aviso["en_revision"] is False
+    vista = (await cliente.get(f"{A}/{r.id}/aviso-del-equipo", headers=cabecera)).json()
+    assert vista["publicados"] is True and vista["en_revision"] is False
+
+
+# ── El nombre del restaurante ─────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("nombre", [",", " , , ", "\u200b,"])
+async def test_un_nombre_que_queda_vacio_en_un_renglon_no_se_puede_guardar(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    cabecera_operador: dict[str, str],
+    nombre: str,
+) -> None:
+    creado = await cliente.post(A, json={"nombre": "La Ceiba"}, headers=cabecera_operador)
+    assert creado.status_code == 201, creado.text
+    rid = creado.json()["id"]
+    antes = (await cliente.get(A, headers=cabecera_operador)).json()
+
+    nuevo = await cliente.post(A, json={"nombre": nombre}, headers=cabecera_operador)
+    cambiado = await cliente.patch(f"{A}/{rid}", json={"nombre": nombre}, headers=cabecera_operador)
+
+    for respuesta in (nuevo, cambiado):
+        assert respuesta.status_code == 422, respuesta.text
+        (error,) = respuesta.json()["error"]["detalles"]["errores"]
+        assert error["campo"] == "body.nombre"
+        assert error["mensaje"] == (
+            "Escribe el nombre de tu restaurante: con sólo comas se queda vacío."
+        )
+    assert (await cliente.get(A, headers=cabecera_operador)).json() == antes

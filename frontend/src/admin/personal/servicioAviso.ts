@@ -40,16 +40,22 @@ export function useAvisoDelEquipo(servicio: ServicioAvisoEquipo | undefined, rid
   const [, anotar] = useRepetirLectura((signal) => leer(signal));
   const vigente = useRef(clave);
   vigente.current = clave;
+  /** El restaurante del que ya se supo que no hay textos: no se vuelve a preguntar mientras siga la pantalla (AC-49.5). */
+  const apagado = useRef<string | null>(null);
 
   async function leer(signal: AbortSignal) {
-    if (!servicio) return;
+    if (!servicio || apagado.current === rid) return;
     const suya = vigente.current;
     try {
       const aviso = await servicio.leer(rid, signal);
+      // Aunque lo guardado haya cambiado mientras tanto: que no haya textos no depende de eso.
+      if (!aviso.publicados) apagado.current = rid;
       if (signal.aborted || suya !== vigente.current) return;
       setLeido({ clave: suya, aviso });
       anotar(null);
     } catch (error) {
+      // Un 404 es un servidor anterior: igual que sin publicar.
+      if (error instanceof ErrorApi && error.estado === 404) apagado.current = rid;
       if (!signal.aborted && suya === vigente.current) anotar(error);
     }
   }

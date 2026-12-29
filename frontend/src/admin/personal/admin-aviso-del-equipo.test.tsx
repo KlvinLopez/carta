@@ -8,7 +8,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorApi } from '../../compartido/http';
-import { crearServicioAjustesSimulado, restauranteSemilla } from '../../mocks/servicioAjustesSimulado';
+import { crearServicioAjustesSimulado, restauranteSemilla, type OpcionesAjustesSimulado } from '../../mocks/servicioAjustesSimulado';
+import { crearServicioAparatosSimulado } from '../../mocks/servicioAparatosSimulado';
 import { avisoDelEquipoSimulado, crearServicioAvisoEquipoSimulado } from '../../mocks/servicioAvisoEquipoSimulado';
 import { crearServicioPersonalSimulado } from '../../mocks/servicioPersonalSimulado';
 import { PantallaAjustesConServicio } from '../ajustes/PantallaAjustes';
@@ -82,6 +83,36 @@ describe('Personal: el aviso que leerá tu equipo', () => {
     expect(sim.cuantas()).toBe(2);
   });
 
+  // @ac AC-49.15
+  it('publicados y sin texto se dice sin tocar nada', async () => {
+    const sim = crearServicioAvisoEquipoSimulado();
+    personal({ leer: async () => ({ ...avisoDelEquipoSimulado(), corto: null, completo: null }) });
+    expect(await screen.findByText('No pudimos armar el aviso de tu equipo.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Leer el aviso' })).not.toBeInTheDocument();
+    expect(sim.cuantas()).toBe(0);
+  });
+
+  // @ac AC-49.15
+  it('va después de todo lo que ya se podía tocar: al llegar no lo mueve', async () => {
+    const sim = crearServicioAvisoEquipoSimulado();
+    const equipo = crearServicioPersonalSimulado();
+    const aparatos = crearServicioAparatosSimulado();
+    render(
+      <PantallaPersonalConServicio
+        servicio={equipo.servicio}
+        servicioAparatos={aparatos.servicio}
+        servicioAviso={sim.servicio}
+        restaurante={RESTAURANTE}
+      />,
+    );
+    const titulo = await screen.findByRole('heading', { name: TITULO });
+    await screen.findByRole('heading', { name: /^Aparatos autorizados/ });
+    const seccion = titulo.closest('section')!;
+    const fuera = screen.getAllByRole('button').filter((boton) => !seccion.contains(boton));
+    expect(fuera.length).toBeGreaterThan(3);
+    for (const boton of fuera) expect(boton.compareDocumentPosition(seccion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   // @ac AC-49.5
   it('un servidor anterior (404) es como sin publicar y no se insiste', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -95,10 +126,10 @@ describe('Personal: el aviso que leerá tu equipo', () => {
   });
 });
 
-function ajustes(aviso: ReturnType<typeof crearServicioAvisoEquipoSimulado>, inicial: Partial<Restaurante> = {}) {
+function ajustes(aviso: ReturnType<typeof crearServicioAvisoEquipoSimulado>, inicial: Partial<Restaurante> = {}, rol?: 'otro', errores?: OpcionesAjustesSimulado['errores']) {
   olvidarLoQueEstaEnDuda();
   const restaurante = { ...restauranteSemilla, ...inicial };
-  const sim = crearServicioAjustesSimulado({ restaurante });
+  const sim = crearServicioAjustesSimulado({ restaurante, rol, errores });
   function Anfitrion() {
     const [r, setR] = useState<Restaurante>(restaurante);
     return <PantallaAjustesConServicio servicio={sim.servicio} avisoEquipo={aviso.servicio} restaurante={r} alGuardar={setR} />;
@@ -124,6 +155,17 @@ describe('Ajustes: quién lee el domicilio y el correo', () => {
   });
 
   // @ac AC-49.14
+  it('a quien no puede cambiar el correo no se le pide que lo escriba', async () => {
+    const sim = crearServicioAvisoEquipoSimulado();
+    ajustes(sim, { direccion: null, email: null }, 'otro');
+    expect(
+      await screen.findByText('Falta el correo del restaurante: lo escribe el dueño. Sin él, el aviso de privacidad de tu equipo está incompleto.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(FALTA_CORREO)).not.toBeInTheDocument();
+    expect(screen.getByText(FALTA_DOMICILIO)).toBeInTheDocument();
+  });
+
+  // @ac AC-49.14
   it('al guardar el domicilio deja de decir que falta', async () => {
     const sim = crearServicioAvisoEquipoSimulado({ falta: ['domicilio'] });
     const { u } = ajustes(sim, { direccion: null, email: 'caja@laceiba.example' });
@@ -141,13 +183,32 @@ describe('Ajustes: quién lee el domicilio y el correo', () => {
   });
 
   // @ac AC-49.5
-  it('con los textos sin publicar Ajustes se ve como antes', async () => {
+  it('con los textos sin publicar Ajustes se ve como antes, y guardar no vuelve a preguntar', async () => {
     const sim = crearServicioAvisoEquipoSimulado({ publicados: false });
-    ajustes(sim, { direccion: null, email: null });
+    const { u } = ajustes(sim, { direccion: null, email: null });
     await asentar();
     expect(sim.cuantas()).toBe(1);
     expect(screen.queryByText(/equipo está incompleto/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Tu equipo lo lee/)).not.toBeInTheDocument();
+    for (const domicilio of ['Calle Nueva 3', ' y 4']) {
+      await u.type(screen.getByLabelText('Domicilio'), domicilio);
+      await u.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+      await screen.findByText('Cambios guardados.');
+      await asentar();
+    }
+    expect(sim.cuantas()).toBe(1);
+  });
+
+  // @ac AC-49.14
+  it('el 422 del nombre se pinta en su campo', async () => {
+    const sim = crearServicioAvisoEquipoSimulado();
+    const mensaje = 'Escribe el nombre de tu restaurante: con sólo comas se queda vacío.';
+    const { u } = ajustes(sim, {}, undefined, { cambiar: new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Revisa los datos.', { errores: [{ campo: 'body.nombre', mensaje, tipo: 'nombre_sin_letras' }] }) });
+    await u.clear(screen.getByLabelText('Nombre'));
+    await u.type(screen.getByLabelText('Nombre'), ',');
+    await u.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(await screen.findByText(mensaje)).toBeInTheDocument();
+    expect(screen.getByLabelText('Nombre')).toHaveAccessibleDescription(mensaje);
   });
 });
 

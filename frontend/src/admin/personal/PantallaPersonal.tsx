@@ -142,7 +142,6 @@ export function PantallaPersonalConServicio({
     alBaja: (x: Personal) => setHoja({ tipo: 'baja', id: x.id }),
     alReactivar: (x: Personal) => void p.ponerActivo(x, true),
   };
-  const aviso = servicioAviso && <AvisoDelEquipo servicio={servicioAviso} restauranteId={restaurante.id} />;
   const grupo = (titulo: string, lista: Personal[]) =>
     lista.length > 0 && (
       <section aria-label={titulo}>
@@ -161,16 +160,13 @@ export function PantallaPersonalConServicio({
     <>
       {encabezado}
       {p.personal.length === 0 ? (
-        <>
-          <EstadoVacio
-            glifo="P"
-            titulo="Aún no hay personal"
-            accion={<Boton onClick={() => setHoja({ tipo: 'alta' })}>Agregar persona</Boton>}
-          >
-            Da de alta a tu equipo con un PIN para que reciba las comandas.
-          </EstadoVacio>
-          {aviso}
-        </>
+        <EstadoVacio
+          glifo="P"
+          titulo="Aún no hay personal"
+          accion={<Boton onClick={() => setHoja({ tipo: 'alta' })}>Agregar persona</Boton>}
+        >
+          Da de alta a tu equipo con un PIN para que reciba las comandas.
+        </EstadoVacio>
       ) : (
         <div className={c.pantalla}>
           <div className={c.barra}>
@@ -181,8 +177,6 @@ export function PantallaPersonalConServicio({
               Agregar persona
             </Boton>
           </div>
-
-          {aviso}
 
           <div className={c.vistas} role="group" aria-label="Qué personas ver">
             <Chip activo={vista === 'activos'} onClick={() => setVista('activos')}>
@@ -237,6 +231,8 @@ export function PantallaPersonalConServicio({
 
       {servicioCapitan && <SeccionCapitan servicio={servicioCapitan} rid={restaurante.id} hayCapitan={capitanes.length > 0} />}
       {servicioAparatos && <SeccionAparatos servicio={servicioAparatos} rid={restaurante.id} />}
+      {/* Al final: llega después que la pantalla y así no le mueve a nadie lo que iba a tocar (T-4.115). */}
+      {servicioAviso && <AvisoDelEquipo servicio={servicioAviso} restauranteId={restaurante.id} />}
 
       {hoja?.tipo === 'alta' && <HojaAlta alCrear={p.crear} alCerrar={() => setHoja(null)} />}
       {hoja?.tipo === 'editar' && enHoja && (

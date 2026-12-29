@@ -9,8 +9,10 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from pydantic import AfterValidator, Field, StringConstraints, computed_field, model_validator
+from pydantic_core import PydanticCustomError
 
 from app.core.enlaces import url_del_personal
+from app.core.markdown_legal import un_renglon
 from app.schemas.comun import (
     SIN_CONTROL,
     SIN_CONTROL_SALVO_SALTOS,
@@ -193,10 +195,24 @@ Direccion = Annotated[
 ]
 
 
+def _que_se_lea(nombre: str) -> str:
+    """Un nombre de sólo comas queda vacío donde se escribe en un renglón: el aviso del personal no
+    se puede armar y su equipo se queda sin él (T-4.115). Sólo en la entrada."""
+    if not un_renglon(nombre):
+        raise PydanticCustomError(
+            "nombre_sin_letras",
+            "Escribe el nombre de tu restaurante: con sólo comas se queda vacío.",
+        )
+    return nombre
+
+
+NombreDeRestaurante = Annotated[Nombre200, AfterValidator(_que_se_lea)]
+
+
 class RestauranteCrear(Entrada):
     """`POST /admin/restaurantes`. Sin `slug`, se deriva del nombre (único, con sufijo)."""
 
-    nombre: Nombre200
+    nombre: NombreDeRestaurante
     slug: Slug | None = Field(
         default=None, description="Si ya existe, 409 `CONFLICTO`. Sin él se deriva del nombre."
     )
@@ -209,7 +225,7 @@ class RestauranteCrear(Entrada):
 class RestauranteCambios(Entrada):
     """`PATCH /admin/restaurantes/{rid}`: sólo los campos enviados cambian."""
 
-    nombre: Nombre200 | None = None
+    nombre: NombreDeRestaurante | None = None
     slug: Slug | None = None
     direccion: Direccion | None = None
     telefono: Telefono | None = None

@@ -137,8 +137,8 @@ export function PantallaAjustesConServicio({
   avisoEquipo,
 }: {
   servicio: ServicioAjustes;
-  /** Sin él no se dice nada del aviso del equipo. */
-  avisoEquipo?: ServicioAvisoEquipo;
+  /** Obligatorio, para que la pantalla de verdad no lo pierda sin que nadie lo note. `null`: no se dice nada del aviso. */
+  avisoEquipo: ServicioAvisoEquipo | null;
   restaurante: Restaurante;
   alGuardar: (nuevo: Restaurante) => void;
   /** Lo que va al final de la pantalla (la cuenta y «Salir»). */
@@ -166,7 +166,7 @@ export function PantallaAjustesConServicio({
   const [escrito, setEscrito] = useState<Partial<Valores>>(() => escritoDe(g.duda));
   const correo = useCorreo(servicio, restaurante, alGuardar);
   // Con lo guardado, no con lo escrito: el equipo lee lo que ya quedó.
-  const delEquipo = useAvisoDelEquipo(avisoEquipo, rid, `${restaurante.direccion ?? ''}\n${restaurante.email ?? ''}`);
+  const delEquipo = useAvisoDelEquipo(avisoEquipo ?? undefined, rid, `${restaurante.direccion ?? ''}\n${restaurante.email ?? ''}`);
   const conEquipo = (ayuda: string) => (delEquipo?.publicados ? `${ayuda} ${LO_LEE_TU_EQUIPO}` : ayuda);
   const falta = delEquipo?.publicados ? delEquipo.falta : [];
   // A quien no es el dueño, lo que haya escrito en el correo antes de saberlo no le cuenta (AC-45.6).
@@ -255,7 +255,12 @@ export function PantallaAjustesConServicio({
           autoComplete="email"
           ayuda={conEquipo(correo.soloVer ? SOLO_EL_DUENO : ayudaDelCorreo(correo.visto?.puede_mandar))}
         />
-        {falta.includes('correo') && <p className={c.ayuda}>Falta tu correo. {AVISO_INCOMPLETO}</p>}
+        {/* A quien no lo puede cambiar no se le pide que lo escriba; mientras no se sabe quién mira, nada. */}
+        {falta.includes('correo') && (correo.soloVer || correo.visto) && (
+          <p className={c.ayuda}>
+            {correo.soloVer ? 'Falta el correo del restaurante: lo escribe el dueño.' : 'Falta tu correo.'} {AVISO_INCOMPLETO}
+          </p>
+        )}
         {/* Con el correo en duda lo guardado puede ser otro: de ése no se dice «comprobado». */}
         <EstadoDelCorreo control={correo} callado={v.email.trim() !== (restaurante.email ?? '').trim() || (!!g.duda && 'email' in g.duda)} />
         <Campo

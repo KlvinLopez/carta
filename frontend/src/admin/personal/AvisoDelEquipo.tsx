@@ -21,24 +21,25 @@ export function AvisoDelEquipo({ servicio, restauranteId }: { servicio: Servicio
       <h2 id={titulo} className={c.subtitulo}>
         El aviso que leerá tu equipo
       </h2>
-      <p className={c.ayuda}>Es lo que cada persona ve donde escribe su PIN. Puedes leerlo y enseñárselo antes de darla de alta.</p>
-      <Boton variante="secundario" ancho aria-expanded={abierto} aria-controls={texto} onClick={() => setAbierto((v) => !v)}>
-        {abierto ? 'Ocultar el aviso' : 'Leer el aviso'}
-      </Boton>
-      {abierto && (
-        <div id={texto} className={c.avisoLegal}>
-          {aviso.en_revision && <p className={c.ayuda}>Texto en revisión: todavía no vale.</p>}
-          {aviso.corto && aviso.completo ? (
-            <>
+      {aviso.corto && aviso.completo ? (
+        <>
+          <p className={c.ayuda}>Es lo que cada persona ve donde escribe su PIN. Puedes leerlo y enseñárselo antes de darla de alta.</p>
+          <Boton variante="secundario" ancho aria-expanded={abierto} aria-controls={texto} onClick={() => setAbierto((v) => !v)}>
+            {abierto ? 'Ocultar el aviso' : 'Leer el aviso'}
+          </Boton>
+          {abierto && (
+            <div id={texto} className={c.avisoLegal}>
+              {aviso.en_revision && <p className={c.ayuda}>Texto en revisión: todavía no vale.</p>}
               <h3 className={c.subtitulo}>En la pantalla del PIN</h3>
               <TextoLegal bloques={aviso.corto} nivel={4} />
               <h3 className={c.subtitulo}>Al tocar «Aviso de privacidad»</h3>
               <TextoLegal bloques={aviso.completo} nivel={4} />
-            </>
-          ) : (
-            <p className={c.ayuda}>No pudimos armar el aviso de tu equipo.</p>
+            </div>
           )}
-        </div>
+        </>
+      ) : (
+        // Sin tocar nada: el dueño tiene que saber que su equipo no lo está viendo.
+        <p className={c.ayuda}>No pudimos armar el aviso de tu equipo.</p>
       )}
     </section>
   );

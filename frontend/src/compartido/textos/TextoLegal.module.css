@@ -46,11 +46,10 @@
   text-underline-offset: 2px;
 }
 
-/* Un enlace dentro de un párrafo mide un renglón: el dedo tiene 44 px sin separar el texto. */
-.enlace::after {
-  content: '';
-  position: absolute;
-  inset: -0.875rem 0;
+/* Un enlace dentro de un párrafo mide un renglón. Si es el único, el dedo tiene 44 px en cada renglón que ocupe: el
+   relleno de un elemento en línea crece su área sin separar el texto, y `position: relative` la deja por encima. */
+.amplio {
+  padding: 0.875rem 0;
 }
 
 .tabla {
