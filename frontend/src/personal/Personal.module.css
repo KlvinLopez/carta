@@ -332,7 +332,6 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--esp-2);
   min-height: var(--tactil);
   overflow-wrap: anywhere;
 }
@@ -343,21 +342,22 @@
 .nombrePlatillo > div {
   min-width: 0;
 }
-/* La flecha dice que el nombre se abre; gira en su sitio. Por su `transform` se pinta encima del botón: sin dejar pasar el
+/* La flecha dice que el nombre se abre; gira en su sitio. Va en el renglón del nombre, detrás de su última palabra: a un lado le
+   quitaba ancho y con la letra grande partía una palabra. Por su `transform` se pinta encima del botón: sin dejar pasar el
    toque, tocar justo en ella no haría nada. */
-.nombrePlatillo::after {
+.conFlecha::after {
   content: '';
   pointer-events: none;
-  flex: none;
+  display: inline-block;
   width: 0.5rem;
   height: 0.5rem;
-  margin: 0 var(--esp-1);
+  margin: 0 0.125rem 0.125rem var(--esp-3);
   border-right: 2px solid var(--carbon-suave);
   border-bottom: 2px solid var(--carbon-suave);
   transform: rotate(45deg);
   transition: transform var(--duracion-corta) var(--resorte);
 }
-.abierto::after {
+.nombrePlatillo > button[aria-expanded='true'] ~ div .conFlecha::after {
   transform: rotate(225deg);
 }
 .fichaPlatillo {

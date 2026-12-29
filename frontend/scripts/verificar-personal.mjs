@@ -1146,10 +1146,12 @@ async function main() {
           await nombreDe(n).scrollIntoViewIfNeeded();
           await espera(700);
           const antesDeAbrir = await lugares(n);
-          /** La flecha se pinta encima del botón: tampoco ahí se puede perder el toque. */
+          /** La flecha se pinta encima del botón: tampoco ahí se puede perder el toque. El nombre enorme no cabe en la ventana. */
           const tapado = await nombreDe(n).evaluate((b) => {
             const r = b.getBoundingClientRect();
-            return Array.from({ length: Math.floor(r.width / 4) }, (_, i) => document.elementFromPoint(r.x + 2 + i * 4, r.y + r.height / 2)).filter((e) => e !== b).length;
+            const puntos = [];
+            if (r.height < 200) for (let y = r.top + 2; y < r.bottom - 1; y += 3) for (let x = r.left + 2; x < r.right - 1; x += 3) puntos.push([x, y]);
+            return puntos.filter(([x, y]) => document.elementFromPoint(x, y) !== b).length;
           });
           const pedidas = peticiones;
           // Los dos toques, seguidos: con una espera en medio, una máquina ocupada pasa de los 600 ms y el segundo ya vale.

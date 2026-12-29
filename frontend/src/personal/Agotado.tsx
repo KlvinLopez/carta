@@ -142,7 +142,7 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
           {platillos?.length === 0 && <p className={estilos.vacio}>No encontramos ese platillo.</p>}
           {platillos?.map((p) => (
             <div key={p.id} className={estilos.platillo}>
-              <div className={`${estilos.nombrePlatillo} ${abiertos.has(p.id) ? estilos.abierto : ''}`}>
+              <div className={estilos.nombrePlatillo}>
                 {/* Vacío y encima del texto: su nombre es sólo el del platillo, y lo demás se lee como descripción. */}
                 <button
                   type="button"
@@ -153,7 +153,7 @@ export function Agotado({ servicio, abierta, onCerrar, alNoAutorizado }: Props) 
                   onClick={siNoVienePegado(() => alternar(p.id))}
                 />
                 <div>
-                  {p.nombre}
+                  <span className={estilos.conFlecha}>{p.nombre}</span>
                   <div id={`datos-${p.id}`}>
                     {p.categoria && <small>{p.categoria}</small>}
                     {!p.disponible && p.no_disponible_por && <small>Lo marcó {p.no_disponible_por}</small>}
