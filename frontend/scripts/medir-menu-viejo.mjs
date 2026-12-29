@@ -31,10 +31,10 @@ const DESFASE_MS = 14_000;
 /** Desde que se agota: las dos copias viejas ya cumplieron sus 30 s. */
 const DURA_MS = 34_000;
 const GRUPOS = [
-  { nombre: 'Perfil en disco, sin service worker', perfil: true, worker: false, telefonos: 4 },
-  { nombre: 'Perfil en disco, segunda visita, con el service worker al mando', perfil: true, worker: true, telefonos: 4 },
-  { nombre: 'Sesión sólo en memoria, sin service worker', perfil: false, worker: false, telefonos: 3 },
-  { nombre: 'Control: el navegador no guarda nada', perfil: false, worker: false, telefonos: 3, control: true },
+  { clave: 'disco', nombre: 'Perfil en disco, sin service worker', perfil: true, worker: false, telefonos: 4 },
+  { clave: 'disco-worker', nombre: 'Perfil en disco, segunda visita, con el service worker al mando', perfil: true, worker: true, telefonos: 4 },
+  { clave: 'memoria', nombre: 'Sesión sólo en memoria, sin service worker', perfil: false, worker: false, telefonos: 3 },
+  { clave: 'control', nombre: 'Control: el navegador no guarda nada', perfil: false, worker: false, telefonos: 3, control: true },
 ];
 const EN_MEMORIA = 2;
 const RUTA_MENU = `/api/v1/p/menu/${SLUG}`;
@@ -167,7 +167,7 @@ export async function medirMenuViejo(servidor, { vueltas = VUELTAS } = {}) {
     const disponibles = servidor
       .sql(`select p.id from platillo p join restaurante r on r.id = p.restaurante_id where r.slug = '${SLUG}' and p.disponible and p.activo order by p.nombre`)
       .split('\n');
-    const cuentas = GRUPOS.map(() => ({ vieron: 0, conLoViejoVivo: 0, regresaron: 0, pedidos: 0 }));
+    const cuentas = GRUPOS.map(({ clave }) => ({ clave, vieron: 0, conLoViejoVivo: 0, regresaron: 0, pedidos: 0 }));
     const viejoS = [];
     const inicio = Date.now();
     frente.pedidos.clear();
@@ -266,7 +266,11 @@ ${filas.join('\n')}
 
 if (process.argv[1] && resolve(process.argv[1]) === ESTE) {
   const [destino, ...registros] = process.argv.slice(2);
-  const motores = registros.map((registro) => JSON.parse(/RESULTADO (\{.*\})/.exec(readFileSync(registro, 'utf8'))[1]));
+  const motores = registros.map((registro) => {
+    const medido = JSON.parse(/RESULTADO (\{.*\})/.exec(readFileSync(registro, 'utf8'))[1]);
+    if (GRUPOS.some(({ clave }, g) => medido.cuentas[g]?.clave !== clave)) throw new Error(`${registro}: es de otra versión del guion, con otros grupos.`);
+    return medido;
+  });
   if (motores.every(({ motor }) => motor !== MOTOR)) {
     const servidor = await prepararServidor();
     try {
