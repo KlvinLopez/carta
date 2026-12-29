@@ -180,7 +180,14 @@ export function esMesaDetalleOp(v: unknown): v is MesaDetalleOp {
   );
 }
 
-const esPlatillo = (p: unknown): p is PlatilloOp => esObjetoJson(p) && esTextoJson(p.id) && esTextoJson(p.nombre) && typeof p.disponible === 'boolean';
+/** Los alérgenos y qué lleva pueden no venir (un servidor anterior a T-4.83); si vienen, con su forma: se leen para contestar por una alergia. */
+const esPlatillo = (p: unknown): p is PlatilloOp =>
+  esObjetoJson(p) &&
+  esTextoJson(p.id) &&
+  esTextoJson(p.nombre) &&
+  typeof p.disponible === 'boolean' &&
+  (p.alergenos == null || (esLista(p.alergenos) && p.alergenos.every(esTextoJson))) &&
+  (p.que_lleva == null || esTextoJson(p.que_lleva));
 const esListaDePlatillos = (v: unknown): v is PlatilloOp[] => esLista(v) && v.every(esPlatillo);
 
 export function esResumenTurno(v: unknown): v is ResumenTurno {

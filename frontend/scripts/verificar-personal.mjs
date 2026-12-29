@@ -70,7 +70,11 @@
  *   Y. atender con el teclado deja el foco en «Servida», aunque la comanda baje debajo del otro pedido (AC-13.7);
  *   Z. con esa mesa abierta en un teléfono de 390×844, «Atender» del otro pedido sigue a la vista y «Servida» dice cuándo
  *      se toca (AC-13.7, AC-13.8); «Turno» lleva al turno, recargar ahí da la app y no un 404, «atrás» vuelve a la mesa y
- *      «← Mesas» lleva a la lista, y dos toques seguidos en «Mesas» no pasan de ella (T-4.129).
+ *      «← Mesas» lleva a la lista, y dos toques seguidos en «Mesas» no pasan de ella (T-4.129);
+ *   AA. en «Agotado», tocar el nombre, en cualquier punto de su ancho, dice los alérgenos, qué lleva y que se pregunte en
+ *      la cocina, sin mover el nombre ni su interruptor y sin pedir nada: a 390, 360 y 320 px y a 320 con la letra al
+ *      200 %, con el nombre más largo que admite el contrato y con un solo platillo en la lista. Ningún doble toque, al
+ *      abrir o al cerrar con la hoja hasta el final, marca un platillo (T-4.83, AC-47.19).
  *
  * El primer aparato (el que corre A y B) se autoriza igual antes de A, sin contar como paso.
  */
@@ -86,7 +90,7 @@ const CODIGO_DE_APARATO = /[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/;
 let servidor;
 const resultados = [];
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 26;
+const PASOS = 27;
 const anotar = (nombre, bien, detalle = '') => {
   resultados.push(bien);
   console.log(limpio(`${bien ? 'ok' : 'FALLO'} — ${nombre}${!bien && detalle ? ` (${detalle})` : ''}`));
@@ -1103,6 +1107,94 @@ async function main() {
         'Z. «Atender» a la vista junto a un pedido en cocina que dice cuándo tocar «Servida»; «Turno», recargar, «atrás» y «← Mesas»',
         cabeAtender && descripcion === 'Tócalo cuando la lleves a la mesa.' && llego && recargo && volvio && lista && doble,
         `a la vista ${cabeAtender}, descripción «${descripcion}», turno ${llego}, recarga ${recarga?.status()} ${recargo}, atrás ${volvio}, lista ${lista}, doble toque ${doble}`,
+      );
+
+      // AA. El peor platillo: el nombre y «qué lleva» más largos del contrato, sin un espacio donde partirse.
+      const LARGO = `A${'W'.repeat(199)}`; // con «A», la primera de la lista: la última es de tamaño normal
+      const deLaCeiba = `restaurante_id = (select id from restaurante where slug = '${SLUG}')`;
+      servidor.sql(`update platillo set nombre = '${LARGO}', que_lleva = '${'m'.repeat(300)}', alergenos = '["gluten", "huevo", "soya"]' where id = '${disponibles[0].id}'`);
+      const enLaBase = () => servidor.sql(`select string_agg(id::text, ',' order by id) from platillo where ${deLaCeiba} and not disponible`);
+      const agotadosAntes = enLaBase();
+      const hoja = pagina.getByRole('dialog');
+      const nombreDe = (n) => hoja.getByRole('button', { name: n, exact: true });
+      const interruptorDe = (n) => hoja.getByRole('switch', { name: `${n}: agotado`, exact: true });
+      const COCINA = 'Si es por una alergia, pregunta en la cocina antes de contestar.';
+      const malAA = [];
+      let peticiones = 0;
+      let bajoElDedo = 0; // cuántas veces quedó un interruptor donde cae el segundo toque: sin eso no se probó nada
+      const contar = (r) => (peticiones += /\/op\/platillos/.test(r.url()) ? 1 : 0);
+      pagina.on('request', contar);
+      const lugares = async (n) => {
+        const [a, b] = [await nombreDe(n).boundingBox(), await interruptorDe(n).boundingBox()];
+        return [a.y, a.height, b.x, b.y, b.width, b.height];
+      };
+      for (const [ancho, alto, letra] of [[390, 844, 100], [360, 740, 100], [320, 568, 100], [320, 568, 200]]) {
+        const donde = `${ancho} px al ${letra} %`;
+        await pagina.setViewportSize({ width: ancho, height: alto });
+        await pagina.goto(`${ORIGEN}/staff/${SLUG}`);
+        await pagina.getByRole('button', { name: 'Agotado', exact: true }).waitFor();
+        await pagina.evaluate((pct) => document.documentElement.style.setProperty('font-size', `${pct}%`, 'important'), letra);
+        await pagina.getByRole('button', { name: 'Agotado', exact: true }).click();
+        for (const [busca, n, contiene] of [
+          ['', LARGO, 'Contiene: '],
+          ['Mole negro', 'Mole negro de Oaxaca', 'Contiene: '],
+          ['Agua del día', 'Agua del día', 'El restaurante no dijo qué alérgenos lleva.'],
+        ]) {
+          await hoja.getByLabel('Buscar platillo').fill(busca);
+          const cuantos = busca ? 1 : disponibles.length;
+          await pagina.waitForFunction((c) => (c === 1 ? document.querySelectorAll('[role=dialog] [role=switch]').length === 1 : document.querySelectorAll('[role=dialog] [role=switch]').length >= c), cuantos);
+          await nombreDe(n).scrollIntoViewIfNeeded();
+          await espera(700);
+          const antesDeAbrir = await lugares(n);
+          /** La flecha se pinta encima del botón: tampoco ahí se puede perder el toque. */
+          const tapado = await nombreDe(n).evaluate((b) => {
+            const r = b.getBoundingClientRect();
+            return Array.from({ length: Math.floor(r.width / 4) }, (_, i) => document.elementFromPoint(r.x + 2 + i * 4, r.y + r.height / 2)).filter((e) => e !== b).length;
+          });
+          const pedidas = peticiones;
+          // Los dos toques, seguidos: con una espera en medio, una máquina ocupada pasa de los 600 ms y el segundo ya vale.
+          await pagina.mouse.dblclick(...(await centro(nombreDe(n))));
+          await espera(200);
+          const corrido = Math.max(...(await lugares(n)).map((v, i) => Math.abs(v - antesDeAbrir[i])));
+          const dice = await interruptorDe(n).evaluate((b) => [...b.parentElement.querySelectorAll('[aria-live] p')].map((x) => x.textContent));
+          const seSale = await hoja.evaluate((h) => [...h.querySelectorAll('header ~ *, header ~ * *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline' && e.clientWidth > 1).map((e) => `${e.tagName}.${e.className}`));
+          const tactil = antesDeAbrir[1] >= 44 && antesDeAbrir[5] >= 44;
+          if (corrido > 1 || !dice[0]?.startsWith(contiene) || dice.at(-1) !== COCINA || seSale.length || !tactil || tapado || peticiones !== pedidas)
+            malAA.push(`${donde}, «${n.slice(0, 12)}»: se corrió ${corrido} px, dice ${JSON.stringify(dice).slice(0, 160)}, se salen ${seSale}, táctil ${tactil}, puntos tapados ${tapado}, peticiones ${peticiones - pedidas}`);
+        }
+        // Con la hoja hasta el final, cerrar la última ficha baja la lista: el segundo toque da en otra fila. Con la letra al
+        // 200 % el nombre ya no se ve desde el final: no hay qué tocar.
+        if (letra !== 100) continue;
+        await hoja.getByLabel('Buscar platillo').fill('');
+        await pagina.waitForFunction(() => document.querySelectorAll('[role=dialog] [role=switch]').length > 1);
+        await espera(700);
+        const ultimo = hoja.locator('button[aria-expanded]').last();
+        await ultimo.click();
+        await espera(700);
+        await hoja.getByRole('switch').last().evaluate((b) => b.parentElement.scrollIntoView({ block: 'end' }));
+        await espera(100);
+        const elUltimo = await centro(ultimo);
+        const suInterruptor = [(await centro(hoja.getByRole('switch').last()))[0], elUltimo[1]];
+        await pagina.mouse.click(...elUltimo);
+        await pagina.waitForFunction(() => [...document.querySelectorAll('[role=dialog] button[aria-expanded]')].at(-1)?.getAttribute('aria-expanded') === 'false', null, { polling: 20, timeout: 4000 }).catch(() => {});
+        const llego = await pagina.evaluate(([x, y]) => document.elementFromPoint(x, y)?.getAttribute('aria-label') ?? '', suInterruptor);
+        if (llego.endsWith(': agotado')) bajoElDedo += 1;
+        await pagina.mouse.click(...suInterruptor);
+        await espera(400);
+        if ((await ultimo.getAttribute('aria-expanded')) !== 'false') malAA.push(`${donde}: la última ficha no se cerró`);
+      }
+      pagina.off('request', contar);
+      const agotadosDespues = enLaBase();
+      // Y el interruptor sigue a un toque, con su ficha abierta o cerrada.
+      await espera(700);
+      await interruptorDe('Agua del día').click();
+      await pagina.waitForFunction(() => document.querySelector('[role=switch][aria-label="Agua del día: agotado"]')?.getAttribute('aria-checked') === 'true');
+      await espera(500);
+      const marco = enLaBase() !== agotadosDespues;
+      anotar(
+        'AA. «Agotado» dice los alérgenos y qué lleva al tocar el nombre, sin mover su interruptor, sin pedir nada y sin marcar nada por un doble toque',
+        malAA.length === 0 && bajoElDedo === 3 && agotadosDespues === agotadosAntes && marco,
+        `${malAA.join(' · ') || 'todo en su sitio'}; interruptores bajo el segundo toque: ${bajoElDedo}; marcados sin querer: ${agotadosDespues !== agotadosAntes}; el interruptor marca: ${marco}`,
       );
       await pagina.setViewportSize({ width: 820, height: 1180 });
     }

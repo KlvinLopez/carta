@@ -2000,8 +2000,8 @@ def _sin_acentos(texto: str) -> str:
 async def _platillos_op(
     sesion: AsyncSession, filas: Sequence[tuple[Platillo, str | None]]
 ) -> list[PlatilloOp]:
-    """Lo que contestan la búsqueda **y** el interruptor: la hoja pinta la respuesta del segundo en
-    lugar de la fila, así que un campo que sólo traiga una de las dos se pierde al marcar."""
+    """Lo que contestan la búsqueda **y** el interruptor, con los mismos campos: la hoja pinta la
+    respuesta del segundo encima de la fila que trajo la primera."""
     nombres = await _nombres_personal(
         sesion, {p.no_disponible_por for p, _ in filas if p.no_disponible_por}
     )
