@@ -15,7 +15,7 @@
 | | `sesion_grupal` | Fase 1 | estados `activa` · `lista_para_enviar` · `cerrada` · `cancelada`; + `ultima_actividad_en`; + `cerrada_por_personal_id UUID NULL`. **Fase 3 (T-3.0):** + estados **vivos** «cuenta cerrada» y «pagada» (INV-1 y `uq_sesion_viva_por_mesa` los cubren); + entrada cerrada; + marca «liberada sin pago verificado»; sin cierre automático desde T-3.18 (§2.4). **T-3.12 (`0006`):** + `ultima_accion_en` (la última acción de comensales o personal, para el estatus: la copia de `ultima_actividad_en` la hace un trigger salvo al reanudar `entrar`, y avisa) |
 | | `miembro_sesion` | Fase 1 | + `alias VARCHAR(24)`, + `color_avatar VARCHAR(7)`; `usuario_id` siempre nulo en v1. **Fase 3 (T-3.0):** estado del miembro y de su cuenta (`activo` · `cuenta_cerrada` · `pagada` · `flotante` · `retirado`), propina declarada, quién validó el pago y cuándo (§2.4) |
 | Orden | `orden_personal` | Fase 1 | + `bloqueada BOOLEAN NOT NULL DEFAULT false`, + `confirmada_en` |
-| | `item_orden` | Fase 1 | trigger de inmutabilidad (INV-3). **Fase 3 (T-3.0):** + quién lo pidió, + origen (`comensal` · `personal`), + estado «cancelado por el personal» con autor y hora (INV-3 ajustada, §5). **Fase 4 (T-4.108, `0027`):** la nota se puede vaciar, nunca escribir (§5.2), y un índice de los que tienen nota (§7) |
+| | `item_orden` | Fase 1 | trigger de inmutabilidad (INV-3). **Fase 3 (T-3.0):** + quién lo pidió, + origen (`comensal` · `personal`), + estado «cancelado por el personal» con autor y hora (INV-3 ajustada, §5). **Fase 4 (T-4.108, `0027`):** la nota se puede vaciar, nunca escribir (§5.2), y un índice de los que tienen nota (§7). **T-4.132 (`0030`):** + `agregado_en`, a qué hora se agregó; ordena toda lista que se enseña (§3) |
 | | `comanda` | Agosto | estados `abierta` · `atendida` · `servida` · `cancelada`; + `servida_en`; `atendida_por` pasa a `atendida_por_personal_id UUID NULL REFERENCES personal_restaurante` |
 | | `comanda_orden` | Agosto | sin cambios |
 | | `llamada_mesero` | Agosto | + `atendida_por_personal_id UUID NULL` |
@@ -613,6 +613,12 @@ ALTER TABLE orden_personal ADD CONSTRAINT ck_orden_bloqueada_coherente CHECK (bl
 ALTER TABLE item_orden ADD CONSTRAINT ck_item_orden_notas CHECK (notas IS NULL OR length(notas) <= 140);  -- AC-10.1
 ALTER TABLE item_orden ADD CONSTRAINT ck_item_orden_precio CHECK (precio_unitario >= 0);
 ALTER TABLE item_orden ADD CONSTRAINT ck_item_orden_subtotal CHECK (subtotal >= 0);
+-- 0030 (T-4.132): a qué hora se agregó. La pone la base y nadie la manda ni la cambia: INV-3 compara la fila entera.
+-- Nula en lo de antes. Toda lista que alguien lee va por (agregado_en NULLS FIRST, id), con
+-- `app/services/como_se_agregaron.py`; los candados y las sumas, por id. En dos sentencias: con el valor en el
+-- ADD COLUMN se reescribiría la tabla y lo de antes llevaría la hora del despliegue. Sin índice.
+ALTER TABLE item_orden ADD COLUMN agregado_en TIMESTAMPTZ;
+ALTER TABLE item_orden ALTER COLUMN agregado_en SET DEFAULT clock_timestamp();
 CREATE UNIQUE INDEX uq_orden_viva_por_miembro ON orden_personal (miembro_id)
     WHERE estado IN ('armando','confirmada');
 
@@ -825,6 +831,7 @@ Cuando una persona pide que se quiten sus datos ([Spec 010](../specs/010-los-dat
 - **De quien comió, nada se quita con su mesa abierta** (AC-48.3; decisión de Calvin, registro B55), tampoco sólo el conteo y tampoco si ya se fue: se espera a que `sesion_grupal` salga de sus cuatro estados vivos (`sesion.ESTADOS_VIVOS`). Con la mesa liberada se quita, aunque la cuenta quedara sin cobrar. Volver a quitar con la constancia no espera.
 - **De quién es un aparato lo decide quien lee.** La ficha enseña todos los del restaurante, con un código cada uno (las ocho primeras cifras de su id); sólo calla los que ya no valen y se llaman «Aparato». Se renombra solo el que lleva una palabra de su nombre que no es de un lugar ni de nadie que siga ahí. Uno que se le parece va en «Quizá suyos» y no se toca, salvo que el dueño ya no lo vea en «Personal» (de baja, vencido o con el restaurante cerrado). El que lleva también el nombre de alguien que sigue no se renombra solo nunca. Cualquiera se incluye a mano (`--aparato`), y su código se guarda junto a la constancia.
 - **Corregir no es quitar** (AC-48.14): cambia `miembro_sesion.alias` de una persona cuya mesa ya se liberó, nunca de quien ya no tiene.
+- **A qué hora se queda**, como la de cada paso: la de cada platillo (`item_orden.agregado_en`, T-4.132) dice qué pasó y no de quién. Mientras la persona tenga su apodo, sale en su copia.
 - **Quién lo hizo se queda** (`atendida_por_personal_id`, `autor_usuario_id` y las demás): apunta a una fila que ya no tiene nombre.
 - **Lo que no alcanza:** lo que otra persona haya escrito de ella en su propia nota (se vacía sola a los 30 días) y los respaldos, donde sigue hasta 30 días. Por eso se vuelve a quitar después de restaurar uno (`deploy/README.md`, «Después de restaurar una copia»).
 

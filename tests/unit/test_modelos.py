@@ -2676,7 +2676,9 @@ async def test_0027_baja_a_la_anterior_y_vuelve_a_subir(url_bd: str) -> None:
                 antes = await _definiciones(conexion)
                 donde = await local(conexion)
                 mesa = await abrir_mesa(conexion, donde, hace(0))
-                await sentar(conexion, donde, mesa, "Ana", ("una", "otra", "tercera"))
+                await sentar(
+                    conexion, donde, mesa, "Ana", ("una", "otra", "tercera"), agregados=None
+                )
             for vuelta, nota in enumerate(("una", "otra"), start=1):  # sube, baja y vuelve a subir
                 alembic("upgrade", guion.revision, url=url)
                 async with motor.begin() as conexion:

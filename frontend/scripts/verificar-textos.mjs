@@ -527,6 +527,9 @@ async function main() {
         [...document.querySelectorAll('button')].find((b) => b.textContent.startsWith('Agregar a mi orden')).click();
       });
       await alergico.getByRole('alert').filter({ hasText: 'Sin conexión' }).waitFor({ state: 'attached' });
+      // La caja vuelve arriba sola un instante después de que el aviso existe. Sólo se mira, sin moverla: medir la mueve, y
+      // repetir la medida taparía una caja que no vuelve.
+      await esperarA(() => alergico.getByRole('group', { name: 'Avisos de este platillo' }).evaluate((el) => el.scrollTop === 0), { plazo: 2000, paso: 50 });
       const faltas = await faltasEnElPlatillo(alergico, { conFallo: true });
       // @ac AC-47.3
       comprobar(`el platillo a ${ancho} × ${alto} px y al ${letra} %, si no se pudo agregar: el aviso se lee y no tapa nada`, faltas.length === 0, faltas.join('; '));

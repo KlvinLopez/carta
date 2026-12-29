@@ -1058,6 +1058,11 @@ class ItemOrden(Base):
     cancelado_por_usuario_id: Mapped[uuid.UUID | None] = _fk_uuid(
         "usuario.id", ondelete="SET NULL", nullable=True
     )
+    # Cuándo se agregó (`0030`, T-4.132): la pone la base y ordena toda lista que se enseña
+    # (`app/services/como_se_agregaron.py`). Nula en lo de antes.
+    agregado_en: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
 
     orden: Mapped[OrdenPersonal] = relationship(back_populates="items")
     platillo: Mapped[Platillo] = relationship()

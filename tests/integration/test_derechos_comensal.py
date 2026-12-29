@@ -306,6 +306,49 @@ async def test_dice_en_que_otras_mesas_hubo_alguien_con_ese_apodo(
 
 
 @pytest.mark.ac("AC-48.1")
+async def test_dice_a_que_hora_agrego_cada_platillo_y_en_que_orden(
+    motor_pruebas: AsyncEngine, url_bd: str, tmp_path: Path
+) -> None:
+    """La hora de cada platillo se guarda desde T-4.132, así que es suya y sale en su copia. Los de antes
+    no la tienen y no se inventa: van primero, por su nota, como salían."""
+    async with escena(motor_pruebas) as e:
+        async with e.fabrica() as s:
+            comida = await abrir_mesa(s, e.local, _a_las(14))
+            await sentar(
+                s,
+                e.local,
+                comida,
+                "Ana",
+                ("sin sal", "término medio", "a punto"),
+                llego=_a_las(14, 2),
+                confirmada=_a_las(14, 10),
+                agregados=(_a_las(14, 5), _a_las(14, 3), _a_las(14, 8)),
+            )
+            await pagar_y_liberar(s, comida, fin=_a_las(15))
+            cena = await abrir_mesa(s, e.local, _a_las(21))
+            await sentar(
+                s,
+                e.local,
+                cena,
+                "Ana",
+                ("sin sal", "a punto"),
+                llego=_a_las(21, 2),
+                confirmada=_a_las(21, 10),
+            )
+            await pagar_y_liberar(s, cena, fin=_a_las(22))
+            await s.commit()
+        buscar = ("buscar", "--restaurante", e.local.slug, "--dia", "2026-01-03", "--mesa", "7")
+        r = await comando(tmp_path, url_bd, *buscar, "--apodo", "Ana")
+    assert re.findall(r"^    \d\d:\d\d  .*(?:\n {11}.*)*", r.stdout, re.MULTILINE) == [
+        "    14:10  1 × Mole negro, $385.00, agregado a las 14:03. Nota: «término\n           medio»",
+        "    14:10  1 × Mole negro, $385.00, agregado a las 14:05. Nota: «sin sal»",
+        "    14:10  1 × Mole negro, $385.00, agregado a las 14:08. Nota: «a punto»",
+        "    21:10  1 × Mole negro, $385.00. Nota: «a punto»",
+        "    21:10  1 × Mole negro, $385.00. Nota: «sin sal»",
+    ]
+
+
+@pytest.mark.ac("AC-48.1")
 async def test_el_dia_y_las_horas_son_los_del_restaurante(
     motor_pruebas: AsyncEngine, url_bd: str, tmp_path: Path
 ) -> None:
