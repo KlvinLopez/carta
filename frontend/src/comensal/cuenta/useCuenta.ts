@@ -5,7 +5,7 @@ import { ErrorApi } from '../../compartido/http';
 import { claseDeError, esTransitorio } from '../entrada/errores';
 import type { SesionEstado } from '../entrada/servicio';
 import type { CuentaComensal, PendientesAlCerrar, ServicioCuenta } from './servicioCuenta';
-import { useLecturaDeLasRondas } from './useLecturaDeLasRondas';
+import { useLecturaDeLasRondas, useLecturaPorComandaNueva } from './useLecturaDeLasRondas';
 
 export type AvisoCuenta = 'sin_conexion' | 'limite' | 'credencial' | 'generico';
 
@@ -211,6 +211,7 @@ export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alC
   // la siga leyendo, y después del efecto de reapertura, que descarta lo leído antes.
   const rondas = rondasALaVista && !leer && estado ? JSON.stringify(estado.comandas?.map((c) => [c.id, c.estado])) : null;
   useLecturaDeLasRondas(rondas, estado, refrescar);
+  useLecturaPorComandaNueva(yo, estado?.comandas, leer || ordenALaVista, refrescar);
 
   // T-4.57: una lectura fallida se repite sola cuando sin ella se queda algo en falso, porque el canal no vuelve a avisar:
   // con la cuenta cerrada no se sabe quién la cerró (el teléfono que despierta con la red a medias), con el pago validado

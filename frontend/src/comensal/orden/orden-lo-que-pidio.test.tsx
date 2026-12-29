@@ -1,13 +1,13 @@
 /**
  * T-4.131 (decisión B59): quien ya pidió ve debajo de cada ronda lo que pidió, y «N de M listos» sólo sale mientras cuenta algo.
  */
-import { act, screen, within } from '@testing-library/react';
+import { act, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CODIGO_SEMILLA, errorSimulado } from '../../mocks/servicioEntradaSimulado';
 import type { OpcionesCuentaSimulado, PartidaSimulada } from '../../mocks/servicioCuentaSimulado';
 import { abrirMiOrden, avanzar, montarMesa } from './utilesPrueba';
-import { ENTRE_LECTURAS_DE_LAS_RONDAS_MS } from '../cuenta/useLecturaDeLasRondas';
+import { ENTRE_LECTURAS_DE_LAS_RONDAS_MS, useLecturaPorComandaNueva } from '../cuenta/useLecturaDeLasRondas';
 
 const RUTA = `/m/${CODIGO_SEMILLA}/menu`;
 const OTRA_PERSONA = '00000000-0000-4000-8000-000000000099';
@@ -195,8 +195,8 @@ describe('debajo de cada ronda, lo que pedí en ella (AC-12.7)', () => {
   // @ac AC-12.7
   it('mientras llegan las partidas la ronda se ve como antes, y luego aparecen', async () => {
     const mesa = await montarMesa(RUTA, { cuenta: { partidas: [GUACAMOLE] } });
-    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
     const soltar = mesa.cuenta.retener('obtener');
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
     await abrirMiOrden(mesa.u);
     expect(within(rondas()).getByText('Enviada al mesero')).toBeInTheDocument();
     expect(rondas()).not.toHaveTextContent('$');
@@ -207,16 +207,17 @@ describe('debajo de cada ronda, lo que pedí en ella (AC-12.7)', () => {
   // @ac AC-12.7
   it('si la lectura falla la ronda se ve como antes y se vuelve a pedir sola', async () => {
     const mesa = await montarMesa(RUTA, { cuenta: { partidas: [GUACAMOLE] } });
-    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
     mesa.cuenta.fallarUnaVez('obtener', errorSimulado(503, 'SERVICIO_OCUPADO'));
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')])); // la adelantada falla
+    mesa.cuenta.fallarUnaVez('obtener', errorSimulado(503, 'SERVICIO_OCUPADO')); // y la de al abrir
     await abrirMiOrden(mesa.u);
     await avanzar(0);
-    expect(lecturas(mesa)).toBe(1);
+    expect(lecturas(mesa)).toBe(2);
     expect(loPedido(1)).toBeNull();
     expect(rondas()).not.toHaveTextContent('$');
     await avanzar(5_000);
     expect(renglones(1).at(-1)).toBe('Lo tuyo$145.00');
-    expect(lecturas(mesa)).toBe(2);
+    expect(lecturas(mesa)).toBe(3);
   });
 
   // @ac AC-12.7
@@ -231,7 +232,7 @@ describe('debajo de cada ronda, lo que pedí en ella (AC-12.7)', () => {
       mesa.entrada.fijarComandas([comanda(1, 'abierta')]);
     });
     await avanzar(ENTRE_LECTURAS_DE_LAS_RONDAS_MS);
-    expect(lecturas(mesa)).toBe(2);
+    expect(lecturas(mesa)).toBe(3);
     await act(async () => soltarLaNueva());
     expect(renglones(1).at(-1)).toBe('Lo tuyo$145.00');
     await act(async () => soltarLaVieja());
@@ -254,11 +255,11 @@ describe('los renglones no le ponen otro botón bajo el dedo (T-4.131)', () => {
     return (ms: number) => void (ahora += ms);
   }
 
-  /** «Mi orden» abierta hace rato, con la ronda enviada y la cuenta todavía en camino. */
+  /** «Mi orden» abierta hace rato, con la ronda enviada y la cuenta todavía en camino: red lenta. */
   async function esperandoLosRenglones() {
     const mesa = await montarMesa(RUTA, { cuenta: { partidas: [GUACAMOLE, TOSTADAS] } });
-    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
     const soltar = mesa.cuenta.retener('obtener');
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
     await abrirMiOrden(mesa.u);
     await avanzar(2_000);
     expect(loPedido(1)).toBeNull();
@@ -391,7 +392,7 @@ describe('si la lectura falla no quedan los renglones de antes (AC-12.7)', () =>
     const soltar = mesa.cuenta.retener('obtener');
     await act(async () => mesa.entrada.fijarComandas([comanda(1, 'atendida')]));
     await avanzar(0);
-    expect(lecturas(mesa)).toBe(2);
+    expect(lecturas(mesa)).toBe(3);
     expect(renglones(1).at(-1)).toBe('Lo tuyo$145.00');
     await act(async () => soltar());
   });
@@ -401,13 +402,13 @@ describe('las peticiones que añade (T-4.131)', () => {
   const PLAZO = ENTRE_LECTURAS_DE_LAS_RONDAS_MS;
   /** Otro agrega, se une o confirma: llega un estado nuevo de la mesa con las mismas rondas. */
   const cambioDeOtro = (mesa: { entrada: { fijarComandas: (c: ReturnType<typeof comanda>[]) => void } }) => act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
-  /** La hoja abierta y la primera lectura hecha hace más de un plazo. */
+  /** La hoja abierta y su lectura hecha hace más de un plazo: dos, la adelantada y la de al abrir. */
   async function conOtro() {
     const mesa = await montarMesa(RUTA, { cuenta: { partidas: [GUACAMOLE, TOSTADAS] } });
     await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
     await abrirMiOrden(mesa.u);
     await avanzar(PLAZO + 1_000);
-    expect(lecturas(mesa)).toBe(1);
+    expect(lecturas(mesa)).toBe(2);
     return mesa;
   }
 
@@ -420,8 +421,8 @@ describe('las peticiones que añade (T-4.131)', () => {
       await avanzar(42_000 / 65);
     }
     await avanzar(PLAZO);
-    expect(lecturas(mesa) - 1).toBeLessThanOrEqual(10);
-    expect(lecturas(mesa) - 1).toBeGreaterThanOrEqual(8); // no es que dejara de leer
+    expect(lecturas(mesa) - 2).toBeLessThanOrEqual(10);
+    expect(lecturas(mesa) - 2).toBeGreaterThanOrEqual(8); // no es que dejara de leer
     expect(renglones(1).at(-1)).toBe('Lo tuyo$145.00');
   });
 
@@ -430,15 +431,15 @@ describe('las peticiones que añade (T-4.131)', () => {
     const mesa = await conOtro();
     await cambioDeOtro(mesa);
     await avanzar(0);
-    expect(lecturas(mesa)).toBe(2);
+    expect(lecturas(mesa)).toBe(3);
     await cambioDeOtro(mesa);
     await avanzar(1_000);
-    expect(lecturas(mesa)).toBe(2); // dentro del plazo, queda pendiente
+    expect(lecturas(mesa)).toBe(3); // dentro del plazo, queda pendiente
     await act(async () => mesa.entrada.fijarComandas([comanda(1, 'atendida')]));
     await avanzar(0);
-    expect(lecturas(mesa)).toBe(3);
+    expect(lecturas(mesa)).toBe(4);
     await avanzar(PLAZO);
-    expect(lecturas(mesa)).toBe(3); // la pendiente iba en ésa
+    expect(lecturas(mesa)).toBe(4); // la pendiente iba en ésa
   });
 
   // @ac AC-12.7
@@ -447,10 +448,10 @@ describe('las peticiones que añade (T-4.131)', () => {
     await cambioDeOtro(mesa);
     await cambioDeOtro(mesa);
     await avanzar(0);
-    expect(lecturas(mesa)).toBe(2);
+    expect(lecturas(mesa)).toBe(3);
     await mesa.u.click(screen.getByRole('button', { name: 'Cerrar mi orden' }));
     await avanzar(PLAZO * 3);
-    expect(lecturas(mesa)).toBe(2);
+    expect(lecturas(mesa)).toBe(3);
   });
 
   // @ac AC-12.7
@@ -459,13 +460,13 @@ describe('las peticiones que añade (T-4.131)', () => {
     await cambioDeOtro(mesa);
     await cambioDeOtro(mesa);
     await avanzar(0);
-    expect(lecturas(mesa)).toBe(2); // la segunda quedó pendiente
+    expect(lecturas(mesa)).toBe(3); // la segunda quedó pendiente
     await act(async () => {
       mesa.entrada.expirarToken();
       mesa.entrada.fijarComandas([comanda(1, 'abierta')]);
     });
     await avanzar(500);
-    expect(lecturas(mesa)).toBe(3);
+    expect(lecturas(mesa)).toBe(4);
   });
 
   // @ac AC-12.7
@@ -474,38 +475,32 @@ describe('las peticiones que añade (T-4.131)', () => {
     await cambioDeOtro(mesa);
     await cambioDeOtro(mesa);
     await avanzar(0);
-    expect(lecturas(mesa)).toBe(2);
+    expect(lecturas(mesa)).toBe(3);
     const visibilidad = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
     await avanzar(PLAZO * 3);
-    expect(lecturas(mesa)).toBe(2);
+    expect(lecturas(mesa)).toBe(3);
     visibilidad.mockReturnValue('visible');
     await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
     await avanzar(0);
-    expect(lecturas(mesa)).toBe(3);
+    expect(lecturas(mesa)).toBe(4);
   });
 
   // @ac AC-12.7
-  it('una al abrir «Mi orden» con una ronda enviada y una por cada cambio de las rondas; sin sondeo y sin la hoja, ninguna', async () => {
+  it('una al abrir «Mi orden» con una ronda enviada y una por cada cambio de las rondas, sin sondeo', async () => {
     const mesa = await montarMesa(RUTA, { cuenta: { partidas: [GUACAMOLE] } });
     await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
     await avanzar(120_000);
-    expect(lecturas(mesa)).toBe(0); // con la hoja cerrada
-
+    expect(lecturas(mesa)).toBe(1); // la adelantada
     await abrirMiOrden(mesa.u);
     await avanzar(0);
-    expect(lecturas(mesa)).toBe(1);
+    expect(lecturas(mesa)).toBe(2);
     await avanzar(120_000);
-    expect(lecturas(mesa)).toBe(1); // nada se repite con el reloj
+    expect(lecturas(mesa)).toBe(2); // nada se repite con el reloj
 
     await act(async () => mesa.entrada.fijarComandas([comanda(1, 'atendida')]));
     await avanzar(0);
-    expect(lecturas(mesa)).toBe(2);
-
-    await mesa.u.click(screen.getByRole('button', { name: 'Cerrar mi orden' }));
-    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'servida')]));
-    await avanzar(1_000);
-    expect(lecturas(mesa)).toBe(2);
+    expect(lecturas(mesa)).toBe(3);
   });
 
   // @ac AC-12.7
@@ -519,16 +514,16 @@ describe('las peticiones que añade (T-4.131)', () => {
   // @ac AC-12.7
   it('con la página oculta no sale ninguna, y al volver sí', async () => {
     const mesa = await conRondas([GUACAMOLE]);
-    expect(lecturas(mesa)).toBe(1);
+    expect(lecturas(mesa)).toBe(2);
     const visibilidad = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
     await act(async () => mesa.entrada.fijarComandas([comanda(1, 'atendida')]));
     await avanzar(120_000);
-    expect(lecturas(mesa)).toBe(1);
+    expect(lecturas(mesa)).toBe(2);
     visibilidad.mockReturnValue('visible');
     await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
     await avanzar(2_000);
-    expect(lecturas(mesa)).toBe(2);
+    expect(lecturas(mesa)).toBe(3);
     expect(within(rondas()).getByText('En preparación')).toBeInTheDocument();
   });
 });
@@ -566,9 +561,11 @@ describe('lo que «Mi orden» deja leído no se enseña como cierto en otro lado
   it('otra persona en este teléfono no recibe la cuenta que iba en camino', async () => {
     const mesa = await montarMesa(RUTA, { cuenta: { partidas: [GUACAMOLE] } });
     await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
+    await avanzar(0);
+    mesa.cuenta.cambiarPartidas([GUACAMOLE]); // la de al abrir trae un 200, no un 304
     const soltar = mesa.cuenta.retener('obtener');
     await abrirMiOrden(mesa.u);
-    expect(lecturas(mesa)).toBe(1);
+    expect(lecturas(mesa)).toBe(2); // la adelantada y la de al abrir, que es la retenida
     // Vence el pase: se vuelve a entrar como otro miembro, en una mesa sin rondas enviadas.
     await act(async () => {
       mesa.entrada.expirarToken();
@@ -584,5 +581,112 @@ describe('lo que «Mi orden» deja leído no se enseña como cierto en otro lado
     await avanzar(0);
     expect(lecturas(mesa)).toBeGreaterThan(lasDeAntes);
     expect(within(screen.getByRole('dialog', { name: /cuenta/i })).queryAllByText(/145\.00/)).toEqual([]);
+  });
+});
+
+describe('los renglones ya están cuando se abre «Mi orden» (AC-12.7)', () => {
+  const lista = () => loPedido(1);
+  const llamadasAlMesero = (mesa: { orden: { llamadas: { metodo: string }[] } }) => mesa.orden.llamadas.filter((l) => l.metodo === 'llamarMesero').length;
+  const tocarLlamar = async (mesa: { u: { click: (e: Element) => Promise<void> } }) => {
+    await mesa.u.click(within(screen.getByRole('dialog', { name: 'Mi orden' })).getByRole('button', { name: 'Llamar al mesero' }));
+    await avanzar(0);
+  };
+
+  // @ac AC-12.7
+  it('con la hoja cerrada: una al cargar una mesa con rondas, una por comanda nueva y ninguna por lo demás', async () => {
+    const mesa = await montarMesa(RUTA, { cuenta: { partidas: [GUACAMOLE] }, entrada: { ocupados: 1 }, preparar: ({ entrada }) => entrada.fijarComandas([comanda(1, 'abierta')]) });
+    await avanzar(0);
+    expect(lecturas(mesa)).toBe(1);
+    for (const estado of ['atendida', 'servida'] as const) await act(async () => mesa.entrada.fijarComandas([comanda(1, estado)]));
+    await act(async () => mesa.entrada.fijarMiembro(mesa.entrada.miembros()[0]!.id, { items: [{ platillo_id: '00000000-0000-4000-8000-0000000f0001', nombre: 'Flan', cantidad: 1, notas: null }] }));
+    await avanzar(60_000);
+    expect(lecturas(mesa)).toBe(1);
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'servida'), comanda(2, 'abierta')]));
+    await avanzar(60_000);
+    expect(lecturas(mesa)).toBe(2);
+  });
+
+  // @ac AC-12.7
+  it('se pintan en el mismo pintado en que se abre, y el primer toque ya cuenta', async () => {
+    const mesa = await montarMesa(RUTA, { cuenta: { partidas: [GUACAMOLE] } });
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
+    await avanzar(0);
+    mesa.cuenta.retener('obtener'); // la de al abrir no llega: lo que se ve es lo adelantado
+    await abrirMiOrden(mesa.u);
+    expect(lista()).not.toBeNull();
+    await tocarLlamar(mesa);
+    expect(llamadasAlMesero(mesa)).toBe(1);
+  });
+
+  // @ac AC-12.7
+  it.each([
+    ['un 304', false],
+    ['un 200 que dice lo mismo', true],
+  ])('%s al abrir no mueve nada: el toque pasa', async (_nombre, conOtraVersion) => {
+    const mesa = await montarMesa(RUTA, { cuenta: { partidas: [GUACAMOLE] } });
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
+    await avanzar(0);
+    if (conOtraVersion) mesa.cuenta.cambiarPartidas([GUACAMOLE]);
+    const soltar = mesa.cuenta.retener('obtener');
+    await abrirMiOrden(mesa.u);
+    let ahora = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => ahora);
+    await act(async () => soltar());
+    ahora += 1;
+    expect(lecturas(mesa)).toBe(2);
+    await tocarLlamar(mesa);
+    expect(llamadasAlMesero(mesa)).toBe(1);
+  });
+
+  // @ac AC-12.7
+  it('si la adelantada falla no se insiste con la hoja cerrada: se lee al abrir', async () => {
+    const mesa = await montarMesa(RUTA, { cuenta: { partidas: [GUACAMOLE] } });
+    mesa.cuenta.fallarUnaVez('obtener', errorSimulado(503, 'SERVICIO_OCUPADO'));
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
+    await avanzar(120_000);
+    expect(lecturas(mesa)).toBe(1);
+    await abrirMiOrden(mesa.u);
+    await avanzar(0);
+    expect(lecturas(mesa)).toBe(2);
+    expect(lista()).not.toBeNull();
+  });
+
+  // @ac AC-12.7
+  it('con la página oculta no sale, y al volver sí', async () => {
+    const mesa = await montarMesa(RUTA, { cuenta: { partidas: [GUACAMOLE] } });
+    const visibilidad = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
+    await avanzar(120_000);
+    expect(lecturas(mesa)).toBe(0);
+    visibilidad.mockReturnValue('visible');
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    await avanzar(2_000);
+    expect(lecturas(mesa)).toBe(1);
+  });
+
+  // @ac AC-12.7
+  it('con la página oculta no lee, aunque llegue una comanda nueva; la lee con la siguiente que llegue a la vista', () => {
+    const leer = vi.fn(() => Promise.resolve());
+    const visibilidad = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const { rerender } = renderHook((p: { comandas: { id: string }[] }) => useLecturaPorComandaNueva('yo', p.comandas, false, leer), { initialProps: { comandas: [comanda(1, 'abierta')] } });
+    expect(leer).not.toHaveBeenCalled();
+    visibilidad.mockReturnValue('visible');
+    rerender({ comandas: [comanda(1, 'abierta')] });
+    expect(leer).toHaveBeenCalledTimes(1);
+  });
+
+  // @ac AC-12.7
+  it('a otra persona en este teléfono se le adelanta la suya', async () => {
+    const mesa = await montarMesa(RUTA, { cuenta: { partidas: [GUACAMOLE] } });
+    await act(async () => mesa.entrada.fijarComandas([comanda(1, 'abierta')]));
+    await avanzar(0);
+    expect(lecturas(mesa)).toBe(1);
+    await act(async () => {
+      mesa.entrada.expirarToken();
+      mesa.entrada.fijarComandas([comanda(1, 'abierta')]);
+    });
+    await avanzar(5_000);
+    expect(lecturas(mesa)).toBe(2);
   });
 });

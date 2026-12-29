@@ -62,3 +62,20 @@ export function useLecturaDeLasRondas(rondas: string | null, estado: unknown, le
     else t.reloj = setTimeout(salir, falta);
   }, [rondas, estado, salir]);
 }
+
+/**
+ * La lectura adelantada (AC-12.7, T-4.131): una comanda que no se conocía se lee ya, con la hoja cerrada, para que al abrir
+ * «Mi orden» sus renglones estén ahí y no empujen ningún botón. Sólo por comandas nuevas (por su id). Con otra lectura a
+ * cargo (`otraLee`: la hoja de la orden o la de la cuenta) sólo se apuntan. Con la página oculta no sale, y si falla no se
+ * insiste: se lee al abrir.
+ */
+export function useLecturaPorComandaNueva(quien: string | null, comandas: readonly { id: string }[] | undefined, otraLee: boolean, leer: () => Promise<void>) {
+  const conocidas = useRef({ quien, ids: new Set<string>() });
+  useEffect(() => {
+    if (conocidas.current.quien !== quien) conocidas.current = { quien, ids: new Set() };
+    const nuevas = (comandas ?? []).filter((c) => !conocidas.current.ids.has(c.id));
+    if (nuevas.length === 0 || (!otraLee && document.visibilityState === 'hidden')) return;
+    for (const c of nuevas) conocidas.current.ids.add(c.id);
+    if (!otraLee) void leer();
+  }, [quien, comandas, otraLee, leer]);
+}

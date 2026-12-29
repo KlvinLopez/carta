@@ -250,7 +250,8 @@ describe('rondas y estado de la mesa', () => {
     expect(await within(hoja).findByText('En preparación')).toBeInTheDocument();
     entrada.fijarComandas([fila('servida')]);
     expect(await within(hoja).findByText('Servida')).toBeInTheDocument();
-    await avanzar(600); // T-4.131: la ronda acaba de cambiar de alto, y la hoja ignora los toques ese rato
+    // T-4.131: la ronda acaba de cambiar con la hoja abierta (se quita la barra de «en preparación»), y la hoja ignora los toques ese rato.
+    await avanzar(600);
     await u.click(within(hoja).getByRole('button', { name: 'Pedir otra vez' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
