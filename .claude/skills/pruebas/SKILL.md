@@ -670,3 +670,6 @@ async with async_session() as s:
 - **Un guion que toca un punto medido espera a que la página se quede quieta** y comprueba que debajo está lo que va a tocar; si no, un toque al aire se lee como un botón que no contesta.
 - **httpx esconde el cuerpo de un `HEAD`** (y uvicorn no lo manda): una prueba con `ASGITransport` no puede fallar por eso. Se mira en el cable, con un `socket` contra uvicorn (T-4.113).
 - **`(cd X && VAR=y nohup prog & echo $! > pid)` guarda el PID del intérprete, no el del programa:** al matarlo, la API sigue viva y su trabajo de fondo corre contra tu base de pruebas. El `cd` va antes, en su propia orden, y después de matar se comprueba con `ps`.
+- **Una medición que da 0 no prueba nada si no cuenta las ocasiones** en que pudo fallar y no lleva su control (T-4.125).
+- **Quien toque la lista del menú del panel corre `admin-menu-al-azar.test.tsx` con `SECUENCIAS=6000`** (10 minutos): la CI corre unas pocas.
+- **Un doble toque de guion no espera un tiempo fijo:** pregunta qué hay bajo el punto hasta que deje de ser lo que se tocó, con un tope menor que la guarda que prueba (`tocarYVerQueQueda`, `verificar-personal.mjs`).

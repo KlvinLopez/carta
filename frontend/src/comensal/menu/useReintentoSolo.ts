@@ -5,8 +5,8 @@ import { ErrorApi } from '../../compartido/http';
 import { claseDeError, esTransitorio, type ClaseError } from '../entrada/errores';
 
 /**
- * Las mismas esperas de la copia del menú (`SesionMesa.tsx`, T-4.36): primero a los 8 s, doblando hasta 60 s, ±20 %
- * (supuestos). Repetidas y no importadas de allá, que importa a quien usa esto; una prueba las ata.
+ * Las esperas de todo lo que el comensal vuelve a pedir solo: el menú, el platillo y la entrada, también con la copia del
+ * menú a la vista (T-4.106). Primero a los 8 s, doblando hasta 60 s, ±20 % (supuestos).
  */
 export const REINTENTO_SOLO_MS = 8_000;
 export const REINTENTO_SOLO_MAX_MS = 60_000;

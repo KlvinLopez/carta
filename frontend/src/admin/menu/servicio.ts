@@ -19,8 +19,8 @@ export interface ServicioMenu {
   cambiarPlatillo(id: string, cambios: CambiosPlatillo, signal?: AbortSignal): Promise<Platillo>;
   /** Baja lógica (`activo = false`): nunca se borra nada (regla dura 9). */
   darDeBaja(id: string, signal?: AbortSignal): Promise<void>;
-  /** Los ids de **una** categoría en el orden nuevo. */
-  reordenarPlatillos(rid: string, ids: string[], signal?: AbortSignal): Promise<void>;
+  /** Los ids de **una** categoría en el orden nuevo. Contesta con todos los de esa categoría, también los de baja, que no se mandan. */
+  reordenarPlatillos(rid: string, ids: string[], signal?: AbortSignal): Promise<Platillo[]>;
   /** `POST /admin/platillos/{id}/foto`, multipart con el campo `archivo` (T-1.4). */
   subirFoto(id: string, archivo: Blob, nombre: string, signal?: AbortSignal): Promise<Platillo>;
   quitarFoto(id: string, signal?: AbortSignal): Promise<Platillo>;
@@ -44,8 +44,8 @@ export function crearServicioMenu(api: ClienteHttp): ServicioMenu {
     async darDeBaja(id, signal) {
       await api.solicitar<void>('DELETE', platillo(id), { signal });
     },
-    async reordenarPlatillos(rid, ids, signal) {
-      await api.solicitar<unknown>('POST', `${base(rid)}/platillos/reordenar`, { cuerpo: { ids }, signal });
+    reordenarPlatillos(rid, ids, signal) {
+      return api.solicitar<Platillo[]>('POST', `${base(rid)}/platillos/reordenar`, { cuerpo: { ids }, signal });
     },
     subirFoto(id, archivo, nombre, signal) {
       const formulario = new FormData();

@@ -18,7 +18,8 @@ describe('servicio del menú', () => {
     expect(crearMenuSemilla().categorias.flatMap((c) => c.platillos).filter((p) => !p.disponible)).toHaveLength(1);
   });
 
-  it('pide el menú público por slug con la cookie del propio origen, sin Authorization ni If-None-Match', async () => {
+  // @ac AC-04.4
+  it('pide el menú público por slug con la cookie del propio origen y la caché del navegador, sin Authorization ni If-None-Match', async () => {
     const buscar = vi.fn(async () => json(crearMenuSemilla()));
     const menu = await crearServicioMenu(buscar as unknown as typeof fetch).menu('la-ceiba');
     expect(menu.restaurante.nombre).toBe('La Ceiba');
@@ -29,6 +30,7 @@ describe('servicio del menú', () => {
     const cabeceras = init.headers as Record<string, string>;
     expect(cabeceras.Authorization).toBeUndefined();
     expect(cabeceras['If-None-Match']).toBeUndefined();
+    expect(init.cache ?? 'default').toBe('default'); // sin ella puede regresar un menú viejo (T-4.125)
   });
 
   it('el slug se codifica: no puede cambiar la ruta', async () => {

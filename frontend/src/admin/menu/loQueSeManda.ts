@@ -3,6 +3,7 @@
 // hecho ni por perdido. Aquí, qué se manda después; quién guarda las dudas y cuándo se lee, en `useMenu.ts`.
 import {
   CAMPOS,
+  constaQueSi,
   cosasDeLista,
   ESCRITOS,
   LISTAS,
@@ -39,6 +40,52 @@ const loPuesto = (completo: Completo, puesto: Cosas): string[] =>
 /** Si hay que saber cómo está hoy antes de mandar, también cuando la hoja se ve igual que al abrirse. */
 export const hayQueLeer = (completo: Completo, abierto: Platillo, puesto: Cosas, enDuda: Envio[]): boolean =>
   seMezcla(loQueCambio(completo, abierto)) || loPuesto(completo, puesto).length > 0 || enDuda.length > 0;
+
+/** Una respuesta de la lista de lo ya publicado que se mandó y no contestó (T-4.125). */
+export interface RespuestaEnDuda {
+  siLoLleva: boolean;
+  mandado: CambiosPlatillo;
+}
+
+/** Lo que se contestó de un alérgeno de un platillo y no quedó, o no se sabe. **Manda lo último que se dijo.** */
+export interface SinConstar {
+  /** Lo último que se contestó. Si es que sí, su pregunta sigue a la vista con el mensaje (AC-47.9). */
+  siLoLleva: boolean;
+  /** Por qué no quedó. */
+  mensaje: string;
+  /** Cuántas veces no quedó: el lector de pantalla lo vuelve a decir aunque el mensaje sea el mismo. */
+  veces: number;
+  enDuda: RespuestaEnDuda[];
+}
+/** Lo de un platillo, por alérgeno. */
+export type SinConstarDe = ReadonlyMap<string, SinConstar>;
+
+/** Si el platillo de hoy ya dice lo que se contestó. */
+export const yaConsta = (alergeno: string, { siLoLleva, mandado }: RespuestaEnDuda, hoy: Platillo): boolean =>
+  siLoLleva ? constaQueSi(hoy, alergeno) : quedoEntero(mandado, hoy);
+
+/**
+ * Lo que se manda con una respuesta de la lista (`cambios`) si otras del mismo platillo quedaron en duda: pueden entrar después de esta
+ * lectura, y cada lista viaja entera. Lo que llevaba una de la **misma pregunta** sale otra vez, como está `hoy`: sin eso, «Es vegano»
+ * entraba tarde detrás de «Lleva huevo» y dejaba el platillo sin la marca. Y la marca de un «sí» a **otro** alérgeno va en la lista que
+ * se mande, que si no se la llevaría; no, si después se dijo que no. Con «No lo lleva» nunca sale `alergenos` por una duda: la marca que
+ * entre tarde se queda.
+ */
+export function conLoEnDuda(
+  cambios: CambiosPlatillo,
+  { alergeno, siLoLleva }: { alergeno: string; siLoLleva: boolean },
+  sinConstar: SinConstarDe,
+  hoy: Platillo,
+): CambiosPlatillo {
+  const campos = (sinConstar.get(alergeno)?.enDuda ?? [])
+    .filter((x) => !yaConsta(alergeno, x, hoy))
+    .flatMap((x) => Object.keys(x.mandado) as (keyof CambiosPlatillo & keyof Platillo)[])
+    .filter((x) => siLoLleva || x !== 'alergenos');
+  const todo: CambiosPlatillo = { ...Object.fromEntries(campos.map((x) => [x, hoy[x]])), ...cambios };
+  if (!todo.alergenos) return todo;
+  const marcas = [...sinConstar].filter(([otro, x]) => otro !== alergeno && x.siLoLleva && x.enDuda.some((y) => y.siLoLleva)).map(([otro]) => otro);
+  return { ...todo, alergenos: [...new Set([...todo.alergenos, ...marcas])] };
+}
 
 /** Si todo lo que se mandó está hoy tal cual. Lo que el servidor de hoy no conoce (una versión anterior) no cuenta. */
 export function quedoEntero(mandado: CambiosPlatillo, hoy: Platillo): boolean {

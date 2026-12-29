@@ -14,6 +14,7 @@ La v1 necesita que el comensal siga viendo el menú si pierde la señal a media 
    **Precisión de T-4.36 (22 de diciembre de 2026):** lo mismo vale cuando la que no contesta es la mesa (`/p/mesa/ver`, `/p/sesion/entrar`). A quien ya escaneó esa mesa, sin red, un 429, un 5xx o una respuesta ilegible le dejan la copia a la vista, con su aviso y sin poder agregar, y el teléfono vuelve a preguntar solo; únicamente una respuesta definitiva del servidor (el código ya no vale, la mesa se cerró, ya no tiene lugar) la quita. La mesa se reconoce por su huella, nunca por su código (punto 4).
 6. **Marcha atrás:** `VITE_SW_APAGADO=1` construye un worker de apagado que se da de baja y vacía las cachés en una carga (`deploy/README.md`).
 7. **El menú se vuelve a pedir cada 25 s** mientras se ve. Con el borde y el servidor a 30 s como mucho (T-2.2), un cambio se ve en ≤ 55 s (AC-04.4).
+   **Nota de T-4.125 (29 de diciembre de 2026):** lo que ya se vio no regresa, aunque otro worker conteste todavía con su copia de antes. Lo evita la caché del navegador, que vence después que ella, y con el worker al mando pasa igual: su «red primero» la usa. Por eso ni el worker ni la app piden el menú con `no-store`. Donde el navegador no la reúsa sí puede regresar un turno; se descartó que el servidor diga cuándo leyó la base para que el teléfono compare, porque lo viejo no pasa nunca de los 60 s de AC-04.4. De qué depende y su límite: 02 §4.
 
 ## Alternativas consideradas
 | Alternativa | Por qué no |

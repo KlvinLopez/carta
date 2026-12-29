@@ -12,7 +12,8 @@ export type MenuLeido = MenuPublico & { deCopia?: true };
 export interface ServicioMenu {
   /**
    * `GET /p/menu/{slug}`: público, con `ETag` y `Cache-Control: public, max-age=30`. No se manda
-   * `If-None-Match` a mano: el navegador revalida solo y la app ve siempre un 200.
+   * `If-None-Match` a mano ni se toca `cache`: el navegador revalida solo y la app ve siempre un 200. Y de su caché
+   * depende que un menú viejo no regrese (02 §4): con cualquiera de los dos dejaría de usarla.
    */
   menu(slug: string, signal?: AbortSignal): Promise<MenuLeido>;
 }
