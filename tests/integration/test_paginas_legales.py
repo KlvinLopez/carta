@@ -25,7 +25,7 @@ from scripts.congelar_texto import congelar
 from tests.cabeceras_pruebas import comprobar_carta, comprobar_panel, poner_firebase
 from tests.dist_pruebas import construir_dist
 from tests.sitios_pruebas import SITIO_CARTA, SITIO_PANEL
-from tests.textos_pruebas import DATOS, carpeta_legal, congelar_todo
+from tests.textos_pruebas import DATOS, carpeta_legal, congelar_todo, poner_numero
 
 LAS_DOS = (SITIO_CARTA, SITIO_PANEL)
 PAGINAS = ("/privacidad", "/privacidad/personal", "/terminos", "/acerca", "/derechos-de-autor")
@@ -211,6 +211,7 @@ async def test_la_que_se_anuncia_pasa_a_valer_a_la_medianoche_sin_reiniciar_nada
     nueva = DIA + timedelta(days=40)
     archivo = publicados / "terminos.md"
     archivo.write_text(archivo.read_text("utf-8") + "\nLo nuevo.\n", encoding="utf-8")
+    poner_numero(publicados, "terminos", 2)
     congelar(
         publicados,
         texto="terminos",
@@ -282,7 +283,7 @@ async def test_un_fallo_no_lleva_un_pedazo_de_la_pagina_a_ningun_lado(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """El registro tacha los datos tal cual, pero no como quedan escapados en HTML."""
-    malo = "Calle <Uno> & \"Dos\" 3, Colonia 'Cuatro'"
+    malo = "Calle <Uno & \"Dos\" 3, Colonia 'Cuatro'"
     encender(monkeypatch, LEGAL_DOMICILIO=malo)
     de_verdad = paginas_legales.a_html
 

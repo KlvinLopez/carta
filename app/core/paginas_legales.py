@@ -130,9 +130,8 @@ _LA_HOJA = _pagina(_ESTILO, "text/css; charset=utf-8", CACHE_DE_LA_HOJA)
 
 def pagina(ruta: str, ajustes: Settings) -> Pagina | None:
     """Lo que hay en `ruta` hoy, o `None`: sin publicar, un número que no existe u otra cosa."""
-    dia = (
-        versiones_.hoy()
-    )  # una sola vez: a medianoche, el estado y sus versiones son del mismo día
+    # Una sola vez: a medianoche, el estado y sus versiones son del mismo día.
+    dia = versiones_.hoy()
     publicacion = textos_legales.publicacion(ajustes, dia)
     if not publicacion.publicados:
         return None

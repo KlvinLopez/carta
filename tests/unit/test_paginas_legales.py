@@ -24,7 +24,9 @@ from tests.textos_pruebas import (
     carpeta_legal,
     congelar_todo,
     de_produccion,
+    indice,
     plano,
+    poner_numero,
 )
 
 PRIMERA = date(2027, 2, 8)
@@ -63,6 +65,7 @@ def ponte_en(monkeypatch: pytest.MonkeyPatch, dia: date) -> None:
 def nueva_version(carpeta: Path, texto: str, desde: date, agrega: str = "Lo nuevo.") -> None:
     archivo = carpeta / f"{texto}.md"
     archivo.write_text(archivo.read_text("utf-8") + f"\n{agrega}\n", encoding="utf-8")
+    poner_numero(carpeta, texto, len(versiones_legales.de(indice(carpeta), texto)) + 1)
     congelar(
         carpeta,
         texto=texto,
@@ -251,12 +254,13 @@ def test_canonical_apunta_a_la_carta(carpeta: Path) -> None:
 
 @pytest.mark.ac("AC-49.3")
 def test_un_dato_con_signos_sale_escapado_y_no_cambia_la_pagina(carpeta: Path) -> None:
-    malo = "Calle <script>alert(1)</script> \"2\" 'b' & <img src=x onerror=y>"
+    # Sin `>`: con él, el dato no vale y los textos no se publican (T-4.112).
+    malo = "Calle <script src=x onerror=y \"2\" 'b' & &lt;img 3"
     los_ajustes = de_produccion(LEGAL_NOMBRE=malo, LEGAL_DOMICILIO=malo, LEGAL_LUGAR=malo)
     for ruta in PAGINAS:
         documento = abrir(ruta, los_ajustes)
         assert not documento.xpath("//script | //img | //*[@onerror]"), ruta
-        assert "<script" not in crudo(ruta, los_ajustes) and "<img" not in crudo(ruta, los_ajustes)
+        assert "<script" not in crudo(ruta, los_ajustes)
         assert len(list(documento.iter())) == len(list(abrir(ruta).iter())), ruta
     assert malo in leer(abrir("/privacidad", los_ajustes))
 
@@ -275,6 +279,12 @@ def test_las_tablas_dicen_en_cada_celda_de_que_columna_son(carpeta: Path) -> Non
 
 
 # ── Las versiones ───────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.ac("AC-49.23")
+def test_todo_texto_con_pagina_tiene_que_decir_su_version() -> None:
+    en_una_pagina = {s.texto for hoja in paginas_legales.HOJAS.values() for s in hoja.sitios}
+    assert en_una_pagina == set(versiones_legales.CON_PAGINA)
 
 
 @pytest.mark.ac("AC-49.23")

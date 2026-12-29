@@ -5,8 +5,9 @@
         --motivo cambio --que-cambia "…"
 
 **Congelar no publica**: eso es el PR que lo lleva a producción, con el interruptor encendido.
-Se niega, sin escribir nada, si el texto no se puede leer entero o si rompe una regla (30 días de
-anticipación, números seguidos…). Nunca reescribe una versión ya congelada.
+Se niega, sin escribir nada, si el texto no se puede leer entero, si no dice el número con que se
+congela («Versión 2.», en su segundo renglón) o si rompe una regla (30 días de anticipación, números
+seguidos…). Nunca reescribe una versión ya congelada.
 
 Sale con 0 si la congeló y con 2 si algo no vale.
 """
@@ -61,7 +62,10 @@ def congelar(
         pide_aceptar=pide_aceptar or (texto == v.TERMINOS and numero == 1),
         que_cambia=que_cambia or None,
     )
-    comprobar_texto(Documento(texto, numero, desde, contenido.decode("utf-8")), _DATOS_DE_MUESTRA)
+    escrito = contenido.decode("utf-8")
+    comprobar_texto(Documento(texto, numero, desde, escrito), _DATOS_DE_MUESTRA)
+    if mal := v.version_mal_escrita(texto, numero, escrito):
+        raise ErrorTexto(f"{texto}.md: {mal}. Corrígelo ahí y vuelve a congelar")
     archivo = carpeta / nueva.archivo
     archivo.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -70,9 +74,9 @@ def congelar(
     except FileExistsError:
         raise ErrorTexto(f"{nueva.archivo} ya existe: una versión congelada no cambia") from None
     todas = (*anteriores, nueva)
-    if mal := v.problemas(todas, carpeta):
+    if problemas := v.problemas(todas, carpeta):
         archivo.unlink()  # el que se acaba de crear
-        raise ErrorTexto("; ".join(mal))
+        raise ErrorTexto("; ".join(problemas))
     indice.write_text(v.escribir_indice(todas), encoding="utf-8")
     return replace(nueva)
 

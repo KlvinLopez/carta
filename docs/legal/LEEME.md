@@ -53,6 +53,7 @@ Escribe un Word con todo y uno por documento. Cada uno empieza con la lista de l
 uv run python scripts/congelar_texto.py --texto terminos --desde AAAA-MM-DD --motivo primera
 ```
 
+- **Antes, cambia el número en el texto:** el segundo renglón dice «Versión 2.» si va a ser la segunda. Con otro número no se congela, y el mensaje dice qué renglón corregir. Los avisos cortos y las frases no lo llevan.
 - `--desde` es el primer día que vale, en la hora del centro de México. Desde la versión 2 se pide `--que-cambia "…"` y `--motivo cambio`, `proveedor` o `uso_nuevo`.
 - Los términos, y un cambio de proveedor, van con 30 días o más desde `--anunciada-el` (hoy). Sólo un proveedor puede ser `--urgente "<por qué>"`. `--pide-aceptar` es sólo de los términos.
 - **Un cambio de proveedor se congela con `--motivo proveedor`.** Con `--motivo cambio` no pide los 30 días.

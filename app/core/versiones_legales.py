@@ -34,6 +34,15 @@ TEXTOS = (
     "frases-de-las-pantallas",
 )
 TERMINOS = "terminos"
+# Los que salen en una página: dicen su versión en el segundo renglón («Versión 2.»). Los avisos
+# cortos y las frases no la dicen.
+CON_PAGINA = (
+    "aviso-de-privacidad",
+    "aviso-del-personal",
+    "terminos",
+    "condiciones-del-comensal",
+    "acerca",
+)
 MOTIVOS = ("primera", "cambio", "proveedor", "uso_nuevo")
 # Con cuánta anticipación se avisa un cambio de los términos o de un proveedor (AC-49.24 y .27).
 DIAS_DE_AVISO = 30
@@ -41,6 +50,7 @@ ZONA = ZoneInfo("America/Mexico_City")
 CARPETA_DE_VERSIONES = "versiones"
 INDICE = "indice.json"
 _HUELLA = re.compile(r"[0-9a-f]{64}")
+_VERSION_ESCRITA = re.compile(r"Versión (\d+)\.")
 
 
 @dataclass(frozen=True)
@@ -171,6 +181,20 @@ def por_venir(versiones: Sequence[Version], texto: str, dia: date) -> list[Versi
     )
 
 
+def version_mal_escrita(texto: str, numero: int, contenido: str) -> str | None:
+    """Qué renglón corregir si el texto no dice que es la versión `numero`; `None` si está bien.
+    Quien lo lee ve ese número, y con él la busca después."""
+    escritos = [(k, r) for k, r in enumerate(contenido.splitlines(), start=1) if r.strip()]
+    donde, segundo = escritos[1] if len(escritos) > 1 else (len(escritos) + 1, "")
+    dice = _VERSION_ESCRITA.match(segundo)
+    if dice is None:
+        falta = f"en el renglón {donde} falta «Versión {numero}.»"
+        return falta if texto in CON_PAGINA else None
+    if dice[1] == str(numero):
+        return None
+    return f"el renglón {donde} dice «Versión {dice[1]}.» y es la {numero}"
+
+
 def problemas(versiones: Sequence[Version], carpeta: Path) -> list[str]:
     """Lo que no puede fallar en el índice y sus archivos; vacío si está bien."""
     salida: list[str] = []
@@ -200,8 +224,12 @@ def problemas(versiones: Sequence[Version], carpeta: Path) -> list[str]:
         archivo = carpeta / v.archivo
         if not archivo.is_file():
             salida.append(f"{quien}: no está el archivo {v.archivo}")
-        elif huella(archivo.read_bytes()) != v.huella:
+            continue
+        contenido = archivo.read_bytes()
+        if huella(contenido) != v.huella:
             salida.append(f"{quien}: el texto congelado cambió (no coincide su huella)")
+        if mal := version_mal_escrita(v.texto, v.version, contenido.decode("utf-8", "replace")):
+            salida.append(f"{quien}: {mal}")
     anotados = {v.archivo for v in versiones}
     for archivo in sorted((carpeta / CARPETA_DE_VERSIONES).rglob("*.md")):
         relativo = archivo.relative_to(carpeta).as_posix()

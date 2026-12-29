@@ -29,6 +29,7 @@ from tests.textos_pruebas import (
     congelar_todo,
     de_produccion,
     indice,
+    poner_numero,
 )
 
 HOY = date(2027, 3, 1)
@@ -159,7 +160,9 @@ def test_fuera_de_produccion_sale_la_copia_de_trabajo_en_revision(carpeta: Path)
 @pytest.mark.ac("AC-49.23")
 def test_una_version_con_fecha_de_manana_no_se_sirve_hoy(carpeta: Path) -> None:
     congelar_todo(carpeta, HOY)
-    (carpeta / "acerca.md").write_text("# Acerca de Carta\n\nLo nuevo.\n", encoding="utf-8")
+    (carpeta / "acerca.md").write_text(
+        "# Acerca de Carta\n\nVersión 2.\n\nLo nuevo.\n", encoding="utf-8"
+    )
     congelar(
         carpeta,
         texto="acerca",
@@ -200,6 +203,7 @@ def test_la_version_vigente_cambia_con_la_fecha_sin_reiniciar(
     carpeta: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     congelar_todo(carpeta, HOY)
+    poner_numero(carpeta, "acerca", 2)
     congelar(
         carpeta,
         texto="acerca",
@@ -222,6 +226,7 @@ def test_la_version_vigente_cambia_con_la_fecha_sin_reiniciar(
 
 
 def _nueva(carpeta: Path, texto: str, dias: int, motivo: str = "cambio", **mas: object) -> Version:
+    poner_numero(carpeta, texto, 2)
     return congelar(
         carpeta,
         texto=texto,
@@ -246,6 +251,7 @@ def _foto(carpeta: Path) -> dict[str, bytes]:
 )
 def test_a_29_dias_no_se_congela_y_a_30_si(carpeta: Path, texto: str, motivo: str) -> None:
     congelar_todo(carpeta, HOY)
+    poner_numero(carpeta, texto, 2)
     antes = _foto(carpeta)
     with pytest.raises(ErrorTexto, match="menos de 30 días"):
         _nueva(carpeta, texto, 29, motivo)
@@ -272,6 +278,54 @@ def test_una_version_congelada_que_cambia_una_letra_se_nota(carpeta: Path) -> No
     archivo.write_bytes(archivo.read_bytes().replace(b"Carta", b"Carte", 1))
     assert versiones_legales.problemas(indice(carpeta), carpeta) == [
         "terminos 1: el texto congelado cambió (no coincide su huella)"
+    ]
+
+
+@pytest.mark.ac("AC-49.23")
+def test_no_se_congela_un_texto_que_dice_otro_numero(
+    carpeta: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """«Versión 1.» en la 2 enseñaría en la página un número que no es el suyo, y para siempre."""
+    congelar_todo(carpeta, HOY)
+    antes = _foto(carpeta)
+    for texto in versiones_legales.CON_PAGINA:
+        dentro_de_un_mes = (HOY + timedelta(days=30)).isoformat()
+        argumentos = ["--texto", texto, "--desde", dentro_de_un_mes, "--motivo", "cambio"]
+        argumentos += ["--anunciada-el", HOY.isoformat(), "--que-cambia", "Un punto"]
+        assert congelar_por_consola(argumentos, carpeta=carpeta) == 2
+        assert capsys.readouterr().err == (
+            f"No se congeló: {texto}.md: el renglón 3 dice «Versión 1.» y es la 2. "
+            "Corrígelo ahí y vuelve a congelar\n"
+        )
+        assert _foto(carpeta) == antes, texto  # nada escrito
+        poner_numero(carpeta, texto, 2)
+        assert congelar_por_consola(argumentos, carpeta=carpeta) == 0
+        antes = _foto(carpeta)
+        capsys.readouterr()
+
+
+@pytest.mark.ac("AC-49.23")
+def test_el_numero_solo_lo_exige_un_texto_con_pagina(carpeta: Path) -> None:
+    """Un aviso corto o las frases no dicen su versión; uno con página, siempre."""
+    congelar_todo(carpeta, HOY)
+    for texto in versiones_legales.TEXTOS:
+        if texto in versiones_legales.CON_PAGINA:
+            continue
+        assert "Versión" not in (carpeta / f"{texto}.md").read_text("utf-8").split("\n\n")[1]
+        assert _nueva(carpeta, texto, 1).version == 2
+    acerca = carpeta / "acerca.md"
+    acerca.write_text("# Acerca de Carta\n\nLo nuevo.\n", encoding="utf-8")
+    with pytest.raises(ErrorTexto, match=r"^acerca\.md: en el renglón 3 falta «Versión 2\.»"):
+        _nueva(carpeta, "acerca", 1)
+
+
+@pytest.mark.ac("AC-49.23")
+def test_una_congelada_con_otro_numero_se_nota_aunque_valga_despues(carpeta: Path) -> None:
+    congelar_todo(carpeta, HOY)
+    texto = "# Acerca de Carta\n\nVersión 1. Última actualización: [FECHA DE PUBLICACIÓN].\n"
+    _congelar_a_mano(carpeta, "acerca", 2, HOY + timedelta(days=90), texto)
+    assert versiones_legales.problemas(indice(carpeta), carpeta) == [
+        "acerca 2: el renglón 3 dice «Versión 1.» y es la 2"
     ]
 
 
