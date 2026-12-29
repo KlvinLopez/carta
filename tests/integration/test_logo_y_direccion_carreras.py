@@ -228,6 +228,27 @@ async def test_las_dos_filas_se_toman_por_id(escena: Escena, quien: int) -> None
         assert await terminan(a) == [None]
 
 
+async def test_con_los_tiempos_el_orden_sigue_siendo_el_mismo(escena: Escena) -> None:
+    """Las dos filas de `restaurante`, después `ajuste_restaurante` y al final la foto."""
+    e, (dueno, quien, _) = escena, escena.r
+    await e.logos((quien, e.foto(dueno)))
+    cambios = {"logo_url": None, "slug": nueva(), "mesas_sin_movimiento": {"rojo_min": 45}}
+    ajuste = "SELECT 1 FROM ajuste_restaurante WHERE restaurante_id = :r FOR NO KEY UPDATE"
+    async with (
+        carreras_pruebas.testigo(e, ajuste, r=quien.rid) as los_tiempos,
+        e.con_las_fotos(dueno) as la_foto,
+        corre(e, e.cambia(quien, **cambios)) as a,
+    ):
+        await espera_a(e, a.c, los_tiempos)
+        assert [await e.libre(x) for x in (dueno, quien)] == [False, False]
+        await los_tiempos.s.rollback()
+        await espera_a(e, a.c, la_foto)
+        await la_foto.s.rollback()
+        assert await terminan(a) == [None]
+    assert await e.guardado(quien) == (None, cambios["slug"])
+    assert await e.anotadas() == {e.fotos[dueno.rid]}
+
+
 @pytest.mark.parametrize(
     ("logo", "cambios"),
     [
