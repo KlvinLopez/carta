@@ -818,11 +818,13 @@ No cambies `SECRET_KEY`, salvo por un ataque (8.1): echa a todo el mundo.
 
 1. **La pestaña Data sale vacía** en su tarjeta y en cualquier copia suya (A o B): enseña otra base, `railway`. No faltan datos. Los de una copia se miran con la terminal: 8.6, pasos 1, 3 y 4 **en la tarjeta de la copia, nunca en la que está en uso** (la carta de hoy se ve en el panel del dueño), `$BASE = "carta_restauracion_…"` con ese mismo nombre, y la orden del paso 7. Aunque te detengas a la mitad, cierra la puerta (paso 8).
 2. **En 8.7, paso 2, con A o B** usa la línea larga y termínala con ese mismo nombre.
-3. **La lista de lo que se perdió** (8.8) se corre igual, con la terminal, en la tarjeta **de antes** y con la aplicación ya apagada (8.7, paso 1). En una sola línea y con tu hora:
+3. **La lista de lo que se perdió** (8.8) se corre igual, con la terminal, en la tarjeta **de antes**: 8.6, pasos 1, 3 y 4 ahí (la llave y los `.env` no hacen falta), y `$BASE = "carta_restauracion_…"` con el nombre **de antes** (el del valor que guardaste en 8.7, paso 3; si aún no lo cambias, el de `DATABASE_URL`). Se hace con la aplicación apagada (8.7, paso 1); **si ya la encendiste sobre la base nueva, no la apagues**: sale lo mismo. En una sola línea y con tu hora:
 
    ```text
    docker run --rm -e PGHOST -e PGPORT -e PGPASSWORD -e PGUSER=postgres -e PGSSLMODE=require -v "${PWD}:/repo:ro" -w /repo/deploy/recuperacion carta-respaldo psql -d "$BASE" -P pager=off -v corte=2026-12-22T04:00:15Z -f que_se_perdio.sql
    ```
+
+   Apunta lo que salió, cierra la puerta (8.6, paso 8, sin seguir con el 9) y vuelve al paso que te mandó aquí.
 
 **`PGHOST` de la tarjeta nueva lleva el nombre de la de antes** (8.5, «Comprueba»): en 8.7, paso 2, usa la línea larga con `RAILWAY_PRIVATE_DOMAIN` en lugar de `PGHOST` y `railway` al final **[ensayo]**. Sin eso la aplicación volvería a la base de antes.
 
