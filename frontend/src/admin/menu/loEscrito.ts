@@ -39,7 +39,14 @@ export interface Marcas {
 }
 
 /** Todo lo que se lee de un platillo (regla 2). */
-export const loEscrito = (textos: Textos, { queLleva }: Pick<Marcas, 'queLleva'>): Textos => [...textos, queLleva];
+export const loEscrito = (textos: Textos, { queLleva }: Pick<Marcas, 'queLleva'>): Textos =>
+  [...textos, queLleva].map((texto) => texto && textoGuardado(texto));
+
+/** Con el renglón como se va a guardar; el mismo objeto si ya lo está. */
+function conRenglonGuardado(m: Marcas): Marcas {
+  const queLleva = m.queLleva && textoGuardado(m.queLleva);
+  return queLleva === m.queLleva ? m : { ...m, queLleva };
+}
 
 /** Las respuestas que caben en un platillo (`MAX_NO_LO_LLEVA` del servidor). */
 export const MAXIMO_DE_RESPUESTAS = 300;
@@ -146,7 +153,8 @@ const iguales = (a: string[], b: string[]): boolean => a.length === b.length && 
  * Al salir de un campo o al guardar: olvida las respuestas de lo que ya no está escrito, quita las marcas del panel que ya
  * ninguna palabra pide y pone las que faltan. Devuelve **el mismo objeto** si no cambia nada.
  */
-export function revisar(m: Marcas, textos: Textos): Marcas {
+export function revisar(marcas: Marcas, textos: Textos): Marcas {
+  const m = conRenglonGuardado(marcas);
   // Sólo las marcas del dueño dicen que algo ya está resuelto: una del panel puede irse en esta misma vuelta.
   const delDueno = m.alergenos.filter((a) => !m.puestas.some((p) => p.alergeno === a));
   const noLoLleva = vigentes({ ...m, alergenos: delDueno }, textos);
@@ -192,8 +200,9 @@ function conSuTrozoDeHoy(noLoLleva: Respuesta[], quedan: Cosa[], queda: string, 
  * sí lleva (regla 7). Lo demás se queda como se escribió, con su respuesta guardada. La de lo que se fue del renglón se va con él
  * (regla 8): si después se escribe en la descripción, se pregunta.
  */
-function negar(m: Marcas, negadas: string[], textos: Textos): Marcas {
-  if (negadas.length === 0) return m;
+function negar(marcas: Marcas, negadas: string[], textos: Textos): Marcas {
+  if (negadas.length === 0) return marcas;
+  const m = conRenglonGuardado(marcas);
   const contestado = { ...m, noLoLleva: contestar(m.noLoLleva, negadas, loEscrito(textos, m)) };
   const seDijoQueNo = dijoQueNo(contestado);
   // Lo que sólo se quedaba por lo que traía entre paréntesis se va con ello, aunque se contestara antes.

@@ -12,9 +12,10 @@ import { ErrorApi } from '../../compartido/http';
 import openapi from '../../mocks/openapi.json';
 import { crearServicioSimulado } from '../../mocks/servicioSimulado';
 import { contradicciones, preguntasDe } from '../menu/loEscrito';
+import TEXTOS from '../menu/textosDePrueba.json';
 import { pararElReloj } from '../menu/utilesPrueba';
 import { AsistenteConServicio } from './Asistente';
-import { aBorrador, aResultado, operaciones, type Borrador } from './borrador';
+import { aBorrador, aResultado, operaciones, validar, type Borrador } from './borrador';
 import PasoRevision from './PasoRevision';
 import { descripcionPublicada } from './publicada';
 import { TOPES } from './tipos';
@@ -475,6 +476,23 @@ describe('T-4.84 · al confirmar', () => {
 
 describe('T-4.84 · el borrador', () => {
   const primero = (b: Borrador) => b.categorias[0]!.platillos[0]!;
+
+  // @ac AC-47.8
+  it('lee y manda cada texto como se va a guardar: un carácter raro no cuesta la carta ni calla un alérgeno', () => {
+    for (const { escrito, nombre, texto } of TEXTOS.filter((t) => t.nombre !== null)) {
+      const leida = carta({ nombre: escrito, descripcion: escrito, variantes: [{ nombre: escrito, precio: 1 }] });
+      leida.categorias[0]!.nombre = escrito;
+      const [categoria] = aResultado(aBorrador(leida)).categorias;
+      expect([categoria!.nombre, categoria!.platillos[0]!.nombre, categoria!.platillos[0]!.variantes![0]!.nombre]).toEqual([nombre, nombre, nombre]);
+      expect(categoria!.platillos[0]!.descripcion).toBe(texto);
+    }
+    for (const donde of ['nombre', 'descripcion']) {
+      const b = aBorrador(carta({ [donde]: 'pan\tcon que\u0007so' }));
+      expect(b.categorias[0]!.platillos[0]!.alergenos).toEqual(['gluten', 'lacteos']);
+    }
+    // Sólo con caracteres que no se guardan, no hay nombre.
+    expect(validar(aBorrador(carta({ nombre: '\u0007\t' }))).map((p) => p.mensaje)).toEqual(['Ponle nombre al platillo.']);
+  });
 
   // @ac AC-47.8
   it('marca también lo que nombra el nombre del platillo', () => {

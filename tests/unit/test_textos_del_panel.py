@@ -27,7 +27,13 @@ VARIANTES = _casos("alta/variantesDePrueba.json")
 @pytest.mark.ac("AC-47.15")
 @pytest.mark.parametrize("caso", TEXTOS, ids=[ascii(c["escrito"]) for c in TEXTOS])
 def test_el_servidor_guarda_los_textos_como_dice_el_panel(caso: dict[str, Any]) -> None:
+    """`soloLimpio`: el editor lo rechaza tal cual; el panel lo manda ya limpio."""
     escrito, nombre, texto = caso["escrito"], caso["nombre"], caso["texto"]
+    if caso.get("soloLimpio"):
+        for campo in ("nombre", "descripcion", "que_lleva"):
+            with pytest.raises(ValidationError):
+                PlatilloCambios.model_validate({campo: escrito})
+        escrito = texto
     guardado = PlatilloCambios(descripcion=escrito, que_lleva=escrito)
     assert (guardado.descripcion, guardado.que_lleva) == (texto, texto)
     if nombre is None:  # un salto de línea no cabe en un nombre

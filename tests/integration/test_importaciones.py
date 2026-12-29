@@ -2335,6 +2335,38 @@ def _carta_con_variante() -> dict[str, Any]:
     }
 
 
+@pytest.mark.ac("AC-25.3")
+@pytest.mark.parametrize("donde", ["categoria", "platillo", "variante"])
+async def test_un_nombre_con_un_tabulador_es_422_y_como_lo_manda_el_panel_se_publica(
+    cliente: AsyncClient,
+    sesion: AsyncSession,
+    fabrica_importacion: Fabrica,
+    restaurante: Restaurante,
+    usuario: Usuario,
+    cabecera_operador: dict[str, str],
+    donde: str,
+) -> None:
+    """Aquí los nombres son estrictos: el panel los limpia antes (`nombreGuardado`; los mismos casos, en
+    `textosDePrueba.json`)."""
+    importacion = await _lista(fabrica_importacion, restaurante, usuario)
+
+    async def confirmar(nombre: str) -> Any:
+        carta = _carta_con_variante()
+        torta = carta["categorias"][0]["platillos"][1]
+        {
+            "categoria": carta["categorias"][0],
+            "platillo": torta,
+            "variante": torta["variantes"][0],
+        }[donde]["nombre"] = nombre
+        ruta = _ruta(restaurante, importacion.id, "confirmar")
+        return await cliente.post(ruta, json=carta, headers=cabecera_operador)
+
+    assert (await confirmar("chile ancho\tcomino")).status_code == 422
+    assert await _platillos(sesion, restaurante) == []
+    assert (await confirmar("chile ancho comino")).status_code == 200
+    assert len(await _platillos(sesion, restaurante)) == 4
+
+
 @pytest.mark.ac("AC-47.6", "AC-47.8")
 async def test_los_no_lo_lleva_de_la_revision_llegan_a_su_platillo_y_no_al_borrador(
     cliente: AsyncClient,

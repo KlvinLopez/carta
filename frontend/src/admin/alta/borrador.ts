@@ -1,5 +1,5 @@
 import { fraseDeSobran, letrasQueSobran } from '../../compartido/letras';
-import { textoGuardado } from '../menu/comoLoGuarda';
+import { nombreGuardado, textoGuardado } from '../menu/comoLoGuarda';
 import {
   cambiarAlergenos,
   claveDelTrozo,
@@ -232,7 +232,7 @@ export function validar(borrador: Borrador): Problema[] {
   }
   let platillos = 0;
   for (const categoria of efectivas) {
-    const nombre = categoria.nombre.trim();
+    const nombre = nombreGuardado(categoria.nombre);
     if (!nombre) {
       problemas.push({ clave: categoria.clave, campo: 'nombre', mensaje: 'Ponle nombre a la categoría.' });
     } else if (largo(nombre) > TOPES.nombreCategoria) {
@@ -247,13 +247,13 @@ export function validar(borrador: Borrador): Problema[] {
     }
     for (const p of categoria.platillos) {
       platillos += 1;
-      const nombrePlatillo = p.nombre.trim();
+      const nombrePlatillo = nombreGuardado(p.nombre);
       if (!nombrePlatillo) {
         problemas.push({ clave: p.clave, campo: 'nombre', mensaje: 'Ponle nombre al platillo.' });
       } else if (largo(nombrePlatillo) > TOPES.nombrePlatillo) {
         problemas.push({ clave: p.clave, campo: 'nombre', mensaje: 'El nombre es muy largo (máximo 200 letras).' });
       }
-      if (largo(p.descripcion.trim()) > TOPES.descripcion) {
+      if (largo(textoGuardado(p.descripcion)) > TOPES.descripcion) {
         problemas.push({ clave: p.clave, campo: 'descripcion', mensaje: 'La descripción es muy larga (máximo 1000 letras).' });
       }
       const sobran = letrasQueSobran(textoGuardado(p.queLleva), TOPES.queLleva);
@@ -266,7 +266,7 @@ export function validar(borrador: Borrador): Problema[] {
         });
       }
       for (const v of p.variantes) {
-        const nombreVariante = v.nombre.trim();
+        const nombreVariante = nombreGuardado(v.nombre);
         if (!nombreVariante || largo(nombreVariante) > TOPES.nombreVariante || leerPrecio(v.precio) === null) {
           problemas.push({
             clave: p.clave,
@@ -302,7 +302,7 @@ export function contarPlatillos(borrador: Borrador): number {
 
 /**
  * Borrador revisado → cuerpo de `POST …/confirmar` (`ResultadoImportacion`). Supone `validar`
- * sin problemas. Quita espacios, descarta chips vacíos o repetidos y categorías sin platillos, y
+ * sin problemas. Manda cada texto como se va a guardar (el servidor rechaza un nombre con un tabulador), descarta chips vacíos o repetidos y categorías sin platillos, y
  * numera las que quedan.
  */
 export function aResultado(borrador: Borrador): Resultado {
@@ -326,14 +326,14 @@ export function aResultado(borrador: Borrador): Resultado {
     moneda: borrador.moneda,
     avisos: borrador.avisos,
     categorias: categorias.map((c, i) => ({
-      nombre: c.nombre.trim(),
+      nombre: nombreGuardado(c.nombre),
       orden: i + 1,
       platillos: c.platillos.map((p) => ({
-        nombre: p.nombre.trim(),
-        descripcion: p.descripcion.trim() || null,
+        nombre: nombreGuardado(p.nombre),
+        descripcion: textoGuardado(p.descripcion) || null,
         precio: leerPrecio(p.precio),
         precio_confianza: p.precioRevisado ? 'alta' : p.precioConfianza,
-        variantes: p.variantes.map((v) => ({ nombre: v.nombre.trim(), precio: leerPrecio(v.precio) ?? 0 })),
+        variantes: p.variantes.map((v) => ({ nombre: nombreGuardado(v.nombre), precio: leerPrecio(v.precio) ?? 0 })),
         alergenos_sugeridos: normalizarLista(p.alergenos).claves,
         etiquetas_sugeridas: normalizarLista(p.etiquetas).claves,
         pagina: p.pagina,

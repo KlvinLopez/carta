@@ -781,6 +781,25 @@ describe('T-4.82 · el panel compara los textos como los guarda el servidor', ()
   });
 
   // @ac AC-47.15
+  it.each([
+    ['partida por un carácter que se quita', 'que\u0007so', 'queso', ['lacteos']],
+    ['pegada de una tabla', 'queso\tpan', 'queso pan', ['lacteos', 'gluten']],
+    ['negada con un tabulador', 'sin\tqueso', 'sin queso', []],
+    ['dos palabras que juntas dirían otra cosa', 'que so', 'que so', []],
+  ])('busca en el texto que se va a guardar, nunca en el que se tecleó: %s', (_caso, escrito, guardado, alergenos) => {
+    const vacias = { alergenos: [], puestas: [], noLoLleva: [], queLleva: '' };
+    for (const textos of [[escrito, ''], ['Mole', escrito]]) expect(revisar(vacias, textos).alergenos).toEqual(alergenos);
+    expect(revisar({ ...vacias, queLleva: escrito }, ['Mole', ''])).toMatchObject({ alergenos, queLleva: guardado });
+  });
+
+  // @ac AC-47.15
+  it('«No lo lleva» saca del renglón la palabra que se va a guardar, también si el cursor seguía ahí', () => {
+    const escrito = { alergenos: ['lacteos'], puestas: [], noLoLleva: [], queLleva: 'pato, que\u0007so' };
+    const m = cambiarAlergenos(escrito, [], ['Mole', '']);
+    expect([m.queLleva, m.alergenos]).toEqual(['pato', []]);
+  });
+
+  // @ac AC-47.15
   it('vacío, nulo y ausente son lo mismo, y el precio se compara como número', () => {
     expect(quedaIgual('que_lleva', null, undefined)).toBe(true);
     expect(quedaIgual('descripcion', '\u200b', null)).toBe(true);
