@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { vi, type Mock } from 'vitest';
 
+import { analiticaSimulada } from '../../mocks/analiticaSimulada';
 import { crearMenuSemilla, crearServicioMenuSimulado, type OpcionesMenuSimulado } from '../../mocks/servicioMenuComensalSimulado';
 import type { Analitica, TipoEvento } from '../analitica/cola';
 import { FILTROS_VACIOS, type AlmacenFiltros, type Filtros } from './filtros';
@@ -12,7 +13,7 @@ import type { MenuPublico } from './servicioMenu';
 
 export function analiticaFalsa(): { analitica: Analitica; registrar: Mock<(tipo: TipoEvento, platilloId?: string) => void> } {
   const registrar = vi.fn<(tipo: TipoEvento, platilloId?: string) => void>();
-  const analitica: Analitica = { registrar, situar: vi.fn(), vaciar: vi.fn(), detener: vi.fn() };
+  const analitica: Analitica = { ...analiticaSimulada(), registrar, situar: vi.fn(), vaciar: vi.fn(), detener: vi.fn(), contar: vi.fn() };
   return { analitica, registrar };
 }
 

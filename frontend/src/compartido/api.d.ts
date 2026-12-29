@@ -5936,6 +5936,16 @@ export interface components {
              * @example vino
              */
             tema: string;
+            /**
+             * Direccion
+             * @description El domicilio, como lo escribió el dueño; puede traer saltos de línea (AC-48.10).
+             */
+            direccion?: string | null;
+            /**
+             * Telefono
+             * @description El teléfono, como lo escribió el dueño. Uno guardado antes de T-4.110 puede no poder marcarse: quien lo pinte decide si es enlace.
+             */
+            telefono?: string | null;
         };
         /**
          * RestauranteRespuesta

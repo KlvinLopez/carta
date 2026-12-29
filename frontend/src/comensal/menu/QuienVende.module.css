@@ -1,0 +1,32 @@
+/* Quién vende, dentro del pie del menú (T-4.110). Lo separa el espacio, sin línea. */
+.quienVende {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-2);
+  color: var(--carbon-suave);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+.nombre,
+.telefono,
+.domicilio {
+  margin: 0;
+}
+.nombre {
+  font-weight: 700;
+  color: var(--carbon);
+}
+.domicilio {
+  font-style: normal;
+  white-space: pre-line;
+}
+.llamar {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  color: var(--vino);
+  font-weight: 600;
+}

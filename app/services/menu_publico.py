@@ -172,6 +172,8 @@ async def _armar(sesion: AsyncSession, slug: str) -> MenuPublico:
             slug=restaurante.slug,
             logo_url=restaurante.logo_url,
             tema=restaurante.tema,
+            direccion=(restaurante.direccion or "").strip() or None,
+            telefono=(restaurante.telefono or "").strip() or None,
         ),
         categorias=list(categorias.values()),
         destacados=destacados,

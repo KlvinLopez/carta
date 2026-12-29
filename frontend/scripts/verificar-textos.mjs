@@ -34,7 +34,7 @@ import { DE_GOOGLE_CODIGO } from './google.mjs';
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 89;
+const PASOS = 91;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -78,9 +78,9 @@ const TEXTOS = {
 };
 
 const R = '/api/v1/admin/restaurantes';
-const DEL_RESTAURANTE = { nombre: 'restaurante', direccion: 'direccion', telefono: 'telefono', email: 'correo' };
+const DEL_RESTAURANTE = { nombre: 'restaurante', direccion: 'direccion', telefono: { no: 'telefono' }, email: 'correo' };
 /** Los que no se guardan ni se pintan: qué son. La API los compara con lo que ya tiene; `rechazos` lo comprueba. */
-const NO_SE_GUARDA = { precio: 'un precio', pase: 'el pase de un correo', enlace: 'el secreto del enlace de un teléfono', codigo: 'el código de un aparato', slug: 'la dirección de un restaurante', mesa: 'el código de una mesa', cifras: 'las cifras de una llave', llave: 'el secreto de una llave', zona: 'una zona horaria de la lista IANA', repetir: 'el nombre, repetido para confirmar', suscripcion: 'la suscripción de un navegador a los avisos', acuse: 'el acuse de un aviso', codigoDeAvisos: 'el código de un iPhone', numero: 'el número que llega a un iPhone' };
+const NO_SE_GUARDA = { precio: 'un precio', pase: 'el pase de un correo', enlace: 'el secreto del enlace de un teléfono', codigo: 'el código de un aparato', slug: 'la dirección de un restaurante', mesa: 'el código de una mesa', cifras: 'las cifras de una llave', llave: 'el secreto de una llave', zona: 'una zona horaria de la lista IANA', repetir: 'el nombre, repetido para confirmar', suscripcion: 'la suscripción de un navegador a los avisos', acuse: 'el acuse de un aviso', codigoDeAvisos: 'el código de un iPhone', numero: 'el número que llega a un iPhone', telefono: 'un teléfono que no se puede marcar' };
 /** Lo que se contesta igual valga o no, a propósito: el acuse de un teléfono, que no tiene cuenta (ADR-025 §5). */
 const CONTESTA_IGUAL = { acuse: 204 };
 const no = (que) => ({ no: que });
@@ -406,14 +406,16 @@ async function main() {
     }
 
     // ── Lo que cada quien escribe ──
-    await admin('PATCH', `/restaurantes/${rid}`, { nombre: TEXTOS.restaurante, direccion: TEXTOS.direccion, telefono: TEXTOS.telefono, email: TEXTOS.correo, logo_url: TEXTOS.logo });
+    await admin('PATCH', `/restaurantes/${rid}`, { nombre: TEXTOS.restaurante, direccion: TEXTOS.direccion, email: TEXTOS.correo, logo_url: TEXTOS.logo });
+    // Un teléfono guardado antes de que se exigiera que se pueda marcar (T-4.110): hoy la API no lo deja escribir.
+    sql(`update restaurante set telefono = $t$${TEXTOS.telefono}$t$ where id = '${rid}'`);
     const personaId = sql(`select id from personal_restaurante where nombre = 'Marisol' and restaurante_id = '${rid}'`);
     await admin('PATCH', `/personal/${personaId}`, { nombre: TEXTOS.persona });
     const categoria = await admin('POST', `/restaurantes/${rid}/categorias`, { nombre: TEXTOS.categoria });
     const platillo = await admin('POST', `/restaurantes/${rid}/platillos`, { categoria_id: categoria.id, nombre: TEXTOS.platillo, descripcion: TEXTOS.descripcion, que_lleva: TEXTOS.queLleva, precio: 145, alergenos: [TEXTOS.alergeno], etiquetas: [TEXTOS.etiqueta], no_lo_lleva: [{ alergeno: CALLADO, trozo: CALLADO }] });
     const conCinco = await admin('POST', `/restaurantes/${rid}/platillos`, { categoria_id: categoria.id, ...CINCO, precio: 145 });
     const conMarcado = await admin('POST', `/restaurantes/${rid}/platillos`, { categoria_id: categoria.id, nombre: 'Tostada', descripcion: `Frijol, sin ${imagen('ng')} ni pescado`, precio: 90 });
-    const otro = await admin('POST', '/restaurantes', { nombre: TEXTOS.otroRestaurante, direccion: TEXTOS.direccion, telefono: TEXTOS.telefono });
+    const otro = await admin('POST', '/restaurantes', { nombre: TEXTOS.otroRestaurante, direccion: TEXTOS.direccion });
     // El PDF: lo que el modelo devolvería, ya guardado como borrador en la importación de la semilla.
     const importacion = sql(`select id from importacion_menu where restaurante_id = '${rid}' order by creado_en desc limit 1`);
     const borrador = {
@@ -468,7 +470,9 @@ async function main() {
       comprobar(`${donde}: el navegador rechaza el marcado y lo avisa`, lanzo === 'TypeError' && aviso, `${lanzo} ${JSON.stringify(apuntes.avisos)}`);
       await pagina.context().close();
     }
-    await mirar('la carta, al escanear', comensal, ['restaurante', 'categoria', 'platillo', 'descripcion', 'categoriaDelPdf', 'platilloDelPdf', 'descripcionDelPdf', 'varianteDelPdf']);
+    await mirar('la carta, al escanear', comensal, ['restaurante', 'direccion', 'telefono', 'categoria', 'platillo', 'descripcion', 'categoriaDelPdf', 'platilloDelPdf', 'descripcionDelPdf', 'varianteDelPdf']);
+    // @ac AC-48.10
+    comprobar('un teléfono que no se puede marcar se lee al pie, sin enlace', (await comensal.locator('[data-quien-vende] a').count()) === 0);
     await comensal.getByRole('button', { name: /^Filtros/ }).click();
     await mirar('los filtros', comensal, ['alergeno', 'etiqueta', 'alergenoDelPdf', 'etiquetaDelPdf']);
     await comensal.goto(`${origen}/m/${mesa.codigo}/platillo/${platillo.id}`);
@@ -835,6 +839,7 @@ async function main() {
       acuse: () => conElToken('/avisos/acuse', { acuse: codigoMalo }),
       codigoDeAvisos: () => conElToken(`/avisos/${rid}/telefonos/codigo`, { codigo: codigoMalo }),
       numero: () => conElToken(`/avisos/${rid}/telefonos/${rid}/numero`, { numero: codigoMalo }),
+      telefono: () => servidor.admin('PATCH', `/restaurantes/${rid}`, { telefono: TEXTOS.telefono }),
     };
     for (const [clave, que] of Object.entries(NO_SE_GUARDA)) {
       const { estado } = await rechazos[clave]();

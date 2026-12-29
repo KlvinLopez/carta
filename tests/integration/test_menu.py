@@ -108,6 +108,8 @@ async def test_el_menu_es_publico_y_sale_con_el_contrato(
         "slug": restaurante.slug,
         "logo_url": None,
         "tema": "vino",
+        "direccion": None,
+        "telefono": None,
     }
     [grupo] = cuerpo["categorias"]
     assert set(grupo) == {"id", "nombre", "orden", "platillos"}
@@ -156,8 +158,6 @@ async def test_ningun_campo_interno_sale_en_el_menu(
         "creado_en",
         str(restaurante.id),
         "original.jpg",
-        "direccion",
-        "telefono",
         "email",
     ):
         assert prohibido not in texto, prohibido

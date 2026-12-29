@@ -119,6 +119,41 @@ describe('paso 1 · tu restaurante', () => {
     expect(avance).not.toContain('hola@lacocina.mx');
   });
 
+  // @ac AC-48.11
+  it('pide el domicilio y el teléfono diciendo quién los va a ver, y no los exige (T-4.110)', async () => {
+    const { sim, u } = montar();
+    for (const nombre of ['Domicilio', 'Teléfono']) {
+      expect(screen.getByLabelText(nombre)).toHaveAccessibleDescription('Lo ven tus comensales al pie del menú.');
+    }
+    await u.type(screen.getByLabelText('Nombre del restaurante'), 'La Cocina');
+    await u.type(screen.getByLabelText('Teléfono'), '12345');
+    await u.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(screen.getByLabelText('Teléfono')).toHaveAccessibleDescription(
+      'Escribe un teléfono que se pueda marcar, como 55 1234 5678: sólo el número, sin extensión.',
+    );
+    expect(sim.veces('crearRestaurante')).toBe(0);
+    await u.clear(screen.getByLabelText('Teléfono'));
+    await u.type(screen.getByLabelText('Teléfono'), ' 55 1234 5678 ');
+    await u.type(screen.getByLabelText('Domicilio'), 'Calle 1, Centro');
+    await u.click(screen.getByRole('button', { name: 'Continuar' }));
+    await screen.findByRole('heading', { name: 'Sube tu carta' });
+    expect(sim.ultima('crearRestaurante')!.argumentos[0]).toMatchObject({ direccion: 'Calle 1, Centro', telefono: '55 1234 5678' });
+  });
+
+  it('lo que el servidor rechaza del teléfono se dice en su campo (T-4.110)', async () => {
+    const { sim, u } = montar();
+    sim.fallarUnaVez(
+      'crearRestaurante',
+      new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Datos inválidos', {
+        errores: [{ campo: 'body.telefono', mensaje: 'Ese teléfono es muy largo.', tipo: 'string_too_long' }],
+      }),
+    );
+    await u.type(screen.getByLabelText('Nombre del restaurante'), 'La Cocina');
+    await u.type(screen.getByLabelText('Teléfono'), '55 1234 5678');
+    await u.click(screen.getByRole('button', { name: 'Continuar' }));
+    await waitFor(() => expect(screen.getByLabelText('Teléfono')).toHaveAccessibleDescription('Ese teléfono es muy largo.'));
+  });
+
   it('en el tope de la cuenta dice que los dados de baja también cuentan (T-4.48)', async () => {
     const { sim, u } = montar();
     sim.fallarUnaVez('crearRestaurante', new ErrorApi(409, 'TOPE_DE_RESTAURANTES', 'Ya tienes el máximo de restaurantes que permite una cuenta.'));

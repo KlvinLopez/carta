@@ -2,6 +2,7 @@ import type { components } from '../../compartido/api';
 import type { FuenteEventos } from '../../compartido/eventos/canal';
 import { CABECERA_VERSION, ErrorApi, ESTADO_SIN_RED } from '../../compartido/http';
 import { CABECERA_COPIA } from '../../pwa/rutas';
+import { analiticaDelComensal } from '../analitica/cola';
 
 export type EntrarRespuesta = components['schemas']['EntrarRespuesta'];
 export type SesionResumen = components['schemas']['SesionResumen'];
@@ -237,7 +238,11 @@ export function crearPeticion(buscar: typeof fetch = (...args) => fetch(...args)
 }
 
 /** Lo que la pantalla de entrada necesita de la API: `entrar`, el estado de la mesa y el alias. */
-export function crearServicioEntrada(buscar: typeof fetch = (...args) => fetch(...args)): ServicioEntrada {
+export function crearServicioEntrada(
+  buscar: typeof fetch = (...args) => fetch(...args),
+  // Los minutos que miró el menú son parte del conteo: lo decide la cola, al mandarlos (AC-48.9).
+  minutosQueSalen: (vistos: number) => number | undefined = (vistos) => analiticaDelComensal().minutos(vistos),
+): ServicioEntrada {
   const pedir = crearPeticion(buscar);
   return {
     async ver(codigo, signal) {
@@ -250,7 +255,7 @@ export function crearServicioEntrada(buscar: typeof fetch = (...args) => fetch(.
     },
     async unirse({ codigo, cifras, llave, minutosMenu, orden, cambiarme }, clave, signal) {
       // Con el QR de la llave no se manda el código de la mesa: la llave vale sin importar el QR escaneado (AC-42.6).
-      const cuerpo: Record<string, unknown> = { minutos_menu: minutosMenu, orden };
+      const cuerpo: Record<string, unknown> = { minutos_menu: minutosQueSalen(minutosMenu), orden };
       if (llave !== undefined) cuerpo.llave = llave;
       else {
         if (codigo !== undefined) cuerpo.codigo_mesa = codigo;

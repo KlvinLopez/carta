@@ -59,6 +59,9 @@
  *      de verdad por CDP, así que **sólo en Chromium**; Safari lo mide T-4.100 en un iPhone simulado.
  *      Y a 1280 px con la barra de desplazamiento a la vista, abrir una hoja no mueve la página de lado.
  *      Y si la ventana se mueve con un campo de la hoja enfocado (iOS lo hace solo), al cerrar vuelve a donde estaba.
+ *   o. (T-4.109, AC-48.8 y AC-48.9) «Contar cómo uso el menú»: apagado antes de unirse desde el pie del menú, no sale
+ *      ninguna petición a /p/eventos, ni al unirse, ni al ocultarse la página, ni en la visita siguiente; encendido, sí
+ *      sale (el control).
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request as peticionHttp } from 'node:http';
@@ -78,7 +81,7 @@ const SOLO_F = process.argv.includes('--solo-f');
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 142;
+const PASOS = 146;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   if (condicion) decir('  ✓', nombre);
@@ -571,6 +574,25 @@ async function instalabilidad() {
     await persistente.close();
     rmSync(perfil, { recursive: true, force: true });
   }
+}
+
+/**
+ * El pie de la carta, al final y quieto. Las categorías de arriba no se pintan hasta que se acercan (`content-visibility`):
+ * unos cuadros después de bajar crecen y empujan el pie (medido en Chromium: 122 px al tercer cuadro). Un toque medido
+ * antes del salto cae en «Unirme a la mesa», que queda donde estaba el botón (T-4.109, rojo en WebKit).
+ */
+async function pieQuieto(pagina) {
+  await pagina.getByRole('button', { name: 'Mis ajustes' }).waitFor({ timeout: 10000 });
+  await pagina.evaluate(async () => {
+    let alto = 0;
+    for (let cuadro = 0, quietos = 0; cuadro < 600 && quietos < 10; cuadro += 1) {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      await new Promise((ok) => requestAnimationFrame(ok));
+      quietos = document.documentElement.scrollHeight === alto ? quietos + 1 : 0;
+      alto = document.documentElement.scrollHeight;
+    }
+  });
+  return pagina.getByRole('button', { name: 'Mis ajustes' });
 }
 
 async function main() {
@@ -1293,6 +1315,59 @@ async function main() {
         const r = await deslizarSobreElEsqueleto(contexto, { ruta: `/m/${mesa.codigo}/menu`, barra: /^Mi orden/, dedo: 150 });
         // @ac AC-04.3
         comprobar('en la mesa, 150 px: la página sigue a la misma altura', r.quieta, r.detalle);
+      } finally {
+        await contexto.close();
+      }
+    }
+
+    // ── o. «Contar cómo uso el menú» apagado no manda nada (T-4.109) ───────────
+    decir('o. el conteo de uso: encendido sale al unirse; apagado, nada');
+    for (const encendido of [true, false]) {
+      const contexto = await contextoNuevo(navegador);
+      const conteos = [];
+      contexto.on('request', (r) => {
+        if (new URL(r.url()).pathname === '/api/v1/p/eventos') conteos.push(r.method());
+      });
+      const abrirUnPlatilloYOcultar = async (p) => {
+        await p.locator('#app:not([inert])').waitFor({ timeout: 10000 });
+        await p.locator('[data-platillo]').first().click();
+        await p.waitForURL(/\/platillo\//, { timeout: 10000 });
+        await espera(6000); // pasa el turno de 5 s de la cola
+        await p.evaluate(() => {
+          Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+          document.dispatchEvent(new Event('visibilitychange'));
+          window.dispatchEvent(new Event('pagehide'));
+        });
+        await espera(500);
+      };
+      try {
+        const p = await contexto.newPage();
+        await p.goto(`${ORIGEN}/m/${mesaDos.codigo}`, { waitUntil: 'load' });
+        await menuDeLaCeiba(p).waitFor({ timeout: 20000 });
+        if (!encendido) {
+          await (await pieQuieto(p)).click();
+          const hoja = p.getByRole('dialog', { name: 'Mis ajustes' });
+          const interruptor = hoja.getByRole('switch', { name: 'Contar cómo uso el menú' });
+          await interruptor.click();
+          // @ac AC-48.9
+          comprobar('antes de unirse se apaga desde el pie del menú, sin «Salir de la mesa»', (await interruptor.getAttribute('aria-checked')) === 'false' && (await hoja.getByRole('button', { name: 'Salir de la mesa' }).count()) === 0);
+          await hoja.getByRole('button', { name: 'Cerrar mis ajustes' }).click();
+          await hoja.waitFor({ state: 'hidden', timeout: 10000 });
+        }
+        await unirseEnPantalla(p, (await personal.darEntrada(mesaDos.numero)).cifras);
+        await abrirUnPlatilloYOcultar(p);
+        if (encendido) {
+          comprobar('control: encendido, el conteo sí sale a /p/eventos', conteos.length > 0, `${conteos.length} peticiones`);
+        } else {
+          // @ac AC-48.8
+          comprobar('apagado, ninguna petición a /p/eventos: ni lo de antes de unirse, ni lo de después, ni al ocultarse', conteos.length === 0, `${conteos.length} peticiones`);
+          // La visita siguiente (una carga nueva): sigue apagado.
+          await p.goto(`${ORIGEN}/m/${mesaDos.codigo}/menu`, { waitUntil: 'load' });
+          await menuDeLaCeiba(p).waitFor({ timeout: 20000 });
+          await abrirUnPlatilloYOcultar(p);
+          // @ac AC-48.8
+          comprobar('en la visita siguiente sigue apagado y tampoco sale nada', conteos.length === 0, `${conteos.length} peticiones`);
+        }
       } finally {
         await contexto.close();
       }

@@ -55,11 +55,80 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
+/** La línea de lo que falta, encima de los campos. */
+const falta = () => screen.queryByText(/^(Falta|Faltan) tus? /);
+
+describe('domicilio y teléfono (T-4.110)', () => {
+  const sin = (cambios: Partial<Restaurante>): OpcionesAjustesSimulado => ({ restaurante: { ...restauranteSemilla, ...cambios } });
+
+  // @ac AC-48.11
+  it('los dos campos dicen quién los va a ver', () => {
+    montar();
+    for (const nombre of ['Domicilio', 'Teléfono']) {
+      expect(campo(nombre)).toHaveAccessibleDescription('Lo ven tus comensales al pie del menú.');
+    }
+  });
+
+  // @ac AC-48.12
+  it.each([
+    [{ direccion: null, telefono: null }, 'Faltan tu domicilio y tu teléfono: sin ellos, tus comensales no ven al pie del menú dónde estás ni cómo llamarte.'],
+    [{ direccion: '', telefono: '55 1234 5678' }, 'Falta tu domicilio: sin él, tus comensales no ven al pie del menú dónde estás.'],
+    [{ direccion: 'Calle 1', telefono: '' }, 'Falta tu teléfono: sin él, tus comensales no ven al pie del menú cómo llamarte.'],
+  ])('con %o dice cuál falta y por qué, y deja guardar lo demás', async (datos, linea) => {
+    const { sim, u } = montar(sin(datos));
+    expect(screen.getByText(linea)).toBeInTheDocument();
+    await u.clear(campo('Nombre'));
+    await u.type(campo('Nombre'), 'Otro');
+    await u.click(guardar());
+    await screen.findByText('Cambios guardados.');
+    expect(sim.ultima('cambiar')!.argumentos[0]).toStrictEqual({ nombre: 'Otro' });
+  });
+
+  // @ac AC-48.12
+  it('con los dos no dice nada, y la línea se quita al guardar el que faltaba', async () => {
+    const completo = montar();
+    expect(falta()).toBeNull();
+    completo.unmount();
+    const { u } = montar(sin({ telefono: null }));
+    await u.type(campo('Teléfono'), '55 9999 0000');
+    expect(falta()).not.toBeNull(); // habla de lo guardado, no de lo que se está escribiendo
+    await u.click(guardar());
+    await screen.findByText('Cambios guardados.');
+    expect(falta()).toBeNull();
+  });
+
+  // @ac AC-48.11
+  it('no manda un teléfono que no se puede marcar', async () => {
+    const { sim, u } = montar();
+    await u.clear(campo('Teléfono'));
+    await u.type(campo('Teléfono'), '55 1234 5678 ext 2');
+    await u.click(guardar());
+    expect(campo('Teléfono')).toHaveAttribute('aria-invalid', 'true');
+    expect(campo('Teléfono')).toHaveAccessibleDescription(
+      'Escribe un teléfono que se pueda marcar, como 55 1234 5678: sólo el número, sin extensión.',
+    );
+    expect(sim.veces('cambiar')).toBe(0);
+  });
+
+  // @ac AC-48.11
+  it('un teléfono guardado antes que no se puede marcar avisa y no impide guardar lo demás', async () => {
+    const { sim, u } = montar(sin({ telefono: 'pregunta por Ana' }));
+    expect(campo('Teléfono')).toHaveAccessibleDescription(
+      'Tus comensales lo leen, pero no pueden tocarlo para llamar. Escribe sólo el número, como 55 1234 5678.',
+    );
+    await u.clear(campo('Domicilio'));
+    await u.type(campo('Domicilio'), 'Calle 2');
+    await u.click(guardar());
+    await screen.findByText('Cambios guardados.');
+    expect(sim.ultima('cambiar')!.argumentos[0]).toStrictEqual({ direccion: 'Calle 2' });
+  });
+});
+
 describe('datos del restaurante (US-21)', () => {
   it('muestra lo que hay y deja «Guardar cambios» apagado hasta que algo cambie', async () => {
     montar();
     expect(campo('Nombre')).toHaveValue('Taquería El Paso');
-    expect(campo('Dirección')).toHaveValue('Av. Juárez 120, Centro');
+    expect(campo('Domicilio')).toHaveValue('Av. Juárez 120, Centro');
     expect(campo('Teléfono')).toHaveValue('55 1234 5678');
     expect(campo('Correo')).toHaveValue('hola@elpaso.mx');
     expect(campo(/Logo/)).toHaveValue('');
@@ -70,7 +139,7 @@ describe('datos del restaurante (US-21)', () => {
     const { sim, u, guardados } = montar();
     await u.clear(campo('Teléfono'));
     await u.type(campo('Teléfono'), '55 9999 0000');
-    await u.clear(campo('Dirección'));
+    await u.clear(campo('Domicilio'));
     await u.click(guardar());
     expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
     expect(sim.ultima('cambiar')!.argumentos[0]).toStrictEqual({ telefono: '55 9999 0000', direccion: null });
@@ -78,7 +147,7 @@ describe('datos del restaurante (US-21)', () => {
     expect(guardados[0]!.telefono).toBe('55 9999 0000');
     // Tras guardar, el formulario parte de lo guardado y vuelve a apagarse.
     expect(guardar()).toBeDisabled();
-    expect(campo('Dirección')).toHaveValue('');
+    expect(campo('Domicilio')).toHaveValue('');
   });
 
   it('cambiosDe ignora espacios sobrantes y no manda lo que no cambió', () => {
@@ -177,7 +246,7 @@ describe('datos del restaurante (US-21)', () => {
       }),
     );
     await u.clear(campo('Teléfono'));
-    await u.type(campo('Teléfono'), '55');
+    await u.type(campo('Teléfono'), '55 9999 0000');
     await u.click(guardar());
     await waitFor(() => expect(campo('Teléfono')).toHaveAttribute('aria-invalid', 'true'));
     expect(campo('Teléfono')).toHaveAccessibleDescription('Ese teléfono es muy largo.');
@@ -303,7 +372,7 @@ describe('CopiarEnlace', () => {
 describe('largos por puntos de código (B5)', () => {
   it('los campos no llevan maxLength del DOM y un nombre de 200 emojis cabe, 201 no', async () => {
     const { sim, u } = montar();
-    for (const nombre of ['Nombre', 'Dirección', 'Teléfono', 'Correo', /Logo/]) expect(campo(nombre)).not.toHaveAttribute('maxlength');
+    for (const nombre of ['Nombre', 'Domicilio', 'Teléfono', 'Correo', /Logo/]) expect(campo(nombre)).not.toHaveAttribute('maxlength');
     await u.clear(campo('Nombre'));
     await u.click(campo('Nombre'));
     await u.paste('😀'.repeat(201));

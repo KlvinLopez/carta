@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import { ErrorApi } from '../../compartido/http';
-import { PARA_QUE_EL_CORREO, problemaDelCorreo } from '../ajustes/servicio';
+import { PARA_QUE_EL_CORREO, problemaDelCorreo, problemaDelTelefono, QUIEN_LOS_VE, TOPES_AJUSTES } from '../ajustes/servicio';
+import { errorDeCampo, largoEnPuntos } from '../gestion/mensajes';
 import c from './Alta.module.css';
 import { Campo } from './Campo';
 import type { ServicioAlta } from './servicio';
@@ -17,7 +18,10 @@ function logoValido(texto: string): boolean {
   }
 }
 
-/** Paso 1 · Tu restaurante: nombre y, si los tiene, el correo de los avisos (T-4.29) y el enlace a su logo. */
+/**
+ * Paso 1 · Tu restaurante: nombre; el domicilio y el teléfono que ven sus comensales (T-4.110, AC-48.11); y, si los
+ * tiene, el correo de los avisos (T-4.29) y el enlace a su logo. Sólo el nombre es obligatorio para seguir.
+ */
 export default function PasoRestaurante({
   servicio,
   alCrear,
@@ -26,10 +30,14 @@ export default function PasoRestaurante({
   alCrear: (restaurante: Restaurante) => void;
 }) {
   const [nombre, setNombre] = useState('');
+  const [domicilio, setDomicilio] = useState('');
+  const [telefono, setTelefono] = useState('');
   const [correo, setCorreo] = useState('');
   const [logo, setLogo] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [errorNombre, setErrorNombre] = useState<string | null>(null);
+  const [errorDomicilio, setErrorDomicilio] = useState<string | null>(null);
+  const [errorTelefono, setErrorTelefono] = useState<string | null>(null);
   const [errorCorreo, setErrorCorreo] = useState<string | null>(null);
   const [errorLogo, setErrorLogo] = useState<string | null>(null);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
@@ -37,26 +45,42 @@ export default function PasoRestaurante({
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
     const nombreLimpio = nombre.trim();
+    const domicilioLimpio = domicilio.trim();
+    const telefonoLimpio = telefono.trim();
     const logoLimpio = logo.trim();
     const malNombre = nombreLimpio ? null : 'Escribe el nombre de tu restaurante.';
+    const malDomicilio =
+      largoEnPuntos(domicilioLimpio) > TOPES_AJUSTES.direccion ? `Admite hasta ${TOPES_AJUSTES.direccion} caracteres.` : null;
+    const malTelefono =
+      largoEnPuntos(telefonoLimpio) > TOPES_AJUSTES.telefono
+        ? `Admite hasta ${TOPES_AJUSTES.telefono} caracteres.`
+        : problemaDelTelefono(telefonoLimpio);
     const malCorreo = problemaDelCorreo(correo);
     const malLogo = logoLimpio && !logoValido(logoLimpio) ? 'Pega un enlace que empiece con https://' : null;
     setErrorNombre(malNombre);
+    setErrorDomicilio(malDomicilio);
+    setErrorTelefono(malTelefono);
     setErrorCorreo(malCorreo);
     setErrorLogo(malLogo);
     setErrorEnvio(null);
-    if (malNombre || malCorreo || malLogo) return;
+    if (malNombre || malDomicilio || malTelefono || malCorreo || malLogo) return;
     setEnviando(true);
     try {
       alCrear(
         await servicio.crearRestaurante({
           nombre: nombreLimpio,
+          direccion: domicilioLimpio || undefined,
+          telefono: telefonoLimpio || undefined,
           email: correo.trim() || undefined,
           logo_url: logoLimpio || undefined,
         }),
       );
     } catch (e) {
       const mensaje = e instanceof ErrorApi ? e.message : 'No pudimos crear tu restaurante. Inténtalo de nuevo.';
+      if (e instanceof ErrorApi) {
+        setErrorDomicilio(errorDeCampo(e, 'direccion') ?? null);
+        setErrorTelefono(errorDeCampo(e, 'telefono') ?? null);
+      }
       // Quien dio de baja uno no lo ve en su lista y no sabe que sigue contando (T-4.48).
       const enElTope = e instanceof ErrorApi && e.codigo === 'TOPE_DE_RESTAURANTES';
       setErrorEnvio(enElTope ? `${mensaje} Los dados de baja también cuentan.` : mensaje);
@@ -78,6 +102,24 @@ export default function PasoRestaurante({
         autoComplete="organization"
         autoFocus
         error={errorNombre}
+      />
+      <Campo
+        etiqueta="Domicilio"
+        value={domicilio}
+        onChange={(e) => setDomicilio(e.target.value)}
+        autoComplete="street-address"
+        error={errorDomicilio}
+        ayuda={QUIEN_LOS_VE}
+      />
+      <Campo
+        etiqueta="Teléfono"
+        type="tel"
+        inputMode="tel"
+        value={telefono}
+        onChange={(e) => setTelefono(e.target.value)}
+        autoComplete="tel"
+        error={errorTelefono}
+        ayuda={QUIEN_LOS_VE}
       />
       <Campo
         etiqueta="Correo (opcional)"
