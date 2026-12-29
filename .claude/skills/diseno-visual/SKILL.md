@@ -71,6 +71,7 @@ Un título o una frase que lleva un nombre que escribe alguien (restaurante, per
 - Lo que la hoja le pone a la página (desplazamiento, `inert`) se cuenta entre todas las hojas y se quita con la última. Al esconder la barra de una computadora se le deja el hueco (`padding-right`), o todo salta de lado.
 - iOS desplaza la ventana para enseñar el campo que se enfoca aunque la página esté detenida, y no la regresa. `HojaInferior` la repone al soltar la última hoja, sólo si hubo un campo y la ruta no cambió: lo que la pantalla quiera mover al cerrar va en un efecto suyo, que corre después.
 - Un aviso que aparece bajo un campo mientras se escribe llama a `scrollIntoView({ block: 'nearest' })`: el teclado sólo coloca el campo al enfocarlo.
+- (T-4.124) **Si el contenido de una hoja se sustituye por otro, decide dónde queda el desplazamiento:** el navegador conserva el de antes y lo nuevo queda arriba, fuera de la vista. Con el teclado abierto la persona baja hasta el botón que queda tapado. `HojaOrden` la regresa arriba una vez, al salir la ronda, antes de pintar y nunca con el dedo apretado. jsdom no desliza: la prueba pone `scrollTop` a mano (`orden-ronda-arriba.test.tsx`).
 - Se prueba arrastrando de verdad (`Input.dispatchTouchEvent`, con el dedo quieto antes de levantarlo para que no haya inercia): leer `style.overflow` salía verde con el fallo.
 
 ## El teclado del teléfono (T-4.104)

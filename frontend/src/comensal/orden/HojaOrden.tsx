@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import {
   Avatar,
@@ -96,6 +96,36 @@ export function HojaOrden({
   useEffect(() => {
     if (abierta) refAviso.current?.scrollIntoView?.({ block: "nearest" });
   }, [aviso?.tipo, controlador.enCierre, abierta]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Al salir la ronda desaparecen la lista y la nota, pero la hoja seguía desplazada: quien bajó hasta «Confirmar», que
+  // queda bajo el teclado, se quedaba con «Pedir otra vez» arriba, fuera de la vista (T-4.124). Vuelve arriba una sola vez,
+  // antes de pintar: lo que la persona deslice después ya no se toca. Con el dedo apretado no se mueve.
+  const conDedo = useRef(false);
+  useEffect(() => {
+    if (!abierta) return;
+    const anotar = (e: TouchEvent) => {
+      conDedo.current = e.touches.length > 0;
+    };
+    const tipos = ["touchstart", "touchend", "touchcancel"] as const;
+    const como = { capture: true, passive: true };
+    for (const tipo of tipos) document.addEventListener(tipo, anotar, como);
+    return () => {
+      for (const tipo of tipos) document.removeEventListener(tipo, anotar, como);
+      conDedo.current = false;
+    };
+  }, [abierta]);
+  const armandose = armando || confirmada;
+  const conPlatillos = armandose && Boolean(orden?.items.length);
+  const tenia = useRef(false);
+  useLayoutEffect(() => {
+    const salio = tenia.current && !armandose;
+    tenia.current = conPlatillos;
+    if (!salio || conDedo.current) return;
+    // Lo que se desliza es el contenido de la hoja o, con muy poco a la vista, la hoja entera (`teclado.ts`).
+    for (let caja = refOrden.current?.parentElement; caja; caja = caja.parentElement) {
+      caja.scrollTop = 0;
+      if (caja.getAttribute("role") === "dialog") break;
+    }
+  }, [armandose, conPlatillos]);
   const enfocar = (itemId: string) => {
     const campo = refOrden.current?.querySelector<HTMLInputElement>(`input[data-nota="${itemId}"]`);
     campo?.focus();
