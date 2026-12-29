@@ -1,0 +1,60 @@
+{
+  "titulo": "una persona de 74 años con la letra grande",
+  "sospechas": [
+    {
+      "titulo": "«0 de 1 listos» sigue ahí con el pedido ya enviado, y también servido",
+      "gravedad": "media",
+      "supongo": "El contador cuenta órdenes confirmadas que todavía no salen: al salir la ronda vuelve a 0, y con una sola persona nunca pasa de 0. Se lee «lo tuyo no está listo». Calvin ya lo vio en la primera mesa real (15 de diciembre) y en B1 dejó el contador sólo mientras piden; se corrigió en la app del personal, no en el teléfono de quien come.",
+      "repetir": "Con una y con dos personas, mirar «Mi orden» en cada fase. Repetido el 29 de diciembre sin modelo con `pruebas/visitantes/repetir-cuatro.mjs`. Sale igual: «0 de 1» y «0 de 2» con la ronda enviada, en preparación y servida.",
+      "pantalla": "hoja «Mi orden»",
+      "duda": 3,
+      "vio": "Con la comida ya servida, arriba seguía diciendo «0 de 1 listos»."
+    },
+    {
+      "titulo": "Después de confirmar, «Mi orden» ya no dice qué pidió ni cuánto es",
+      "gravedad": "media",
+      "duda": 2,
+      "vio": "Al confirmar quedó «Ronda 1: Enviada al mesero», sin el platillo ni el precio. Tampoco entendió el círculo «C1».",
+      "supongo": "Lo pedido sólo se vuelve a ver en «Cerrar mi cuenta», y nadie va ahí para revisar su pedido. El prototipo tampoco lo enseña en esa pantalla, sólo los pasos («Orden enviada», «En cocina», «Servida»): es una idea nueva, y la decide Calvin.",
+      "repetir": "Mirar «Mi orden» en cada fase y tocar el círculo propio. Repetido el 29 de diciembre sin modelo con `pruebas/visitantes/repetir-cuatro.mjs`. Sale igual con una y con dos personas; tocar el círculo tampoco lo enseña.",
+      "pantalla": "hoja «Mi orden»"
+    },
+    {
+      "titulo": "Al cerrar la cuenta no dice cómo se paga",
+      "gravedad": "media",
+      "supongo": "AC-37.10 pide una vista «para enseñar al mesero», y así se llama para el lector de pantalla, pero a la vista sólo dice «Cerraste tu cuenta.». Quien no lo sabe duda entre esperar, ir a la caja o tocar «Ya pagué» sin haber pagado. Los dos comensales lo anotaron por separado y los dos llamaron al mesero.",
+      "repetir": "Cerrar la cuenta y leer lo que queda a la vista. Repetido el 29 de diciembre sin modelo con `pruebas/visitantes/repetir-cuatro.mjs`. Sale igual: ningún texto dice quién cobra ni cómo.",
+      "pantalla": "hoja «Mi cuenta»",
+      "duda": 4,
+      "vio": "Leyó «Cerraste tu cuenta», no supo si venía el mesero o iba a la caja, y lo llamó."
+    },
+    {
+      "titulo": "Con la letra grande, parte del texto se queda chico",
+      "gravedad": "media",
+      "paso": 24,
+      "vio": "No lo anotó. En sus capturas, el nombre del platillo, el precio y «Consumo» van más chicos que lo que tienen al lado.",
+      "supongo": "`base.css` fija la letra del cuerpo en 16 px y todo lo que la hereda no crece; lo demás sí. Falta medirlo en un teléfono de verdad: aquí se agranda la letra del navegador.",
+      "repetir": "Las mismas hojas con la letra al 100 % y al 150 %. Repetido el 29 de diciembre sin modelo con `pruebas/visitantes/repetir-cuatro.mjs`. En «Cerrar mi cuenta» y en «Mi cuenta», algo más de un tercio de los textos no crece.",
+      "pantalla": "hoja «Cerrar mi cuenta»"
+    },
+    {
+      "titulo": "La carta no dice qué pica",
+      "gravedad": "baja",
+      "duda": 1,
+      "vio": "Buscó algo que no picara y no encontró dónde lo dijera. Lo resolvió con una nota: «Sin picante, por favor».",
+      "supongo": "No es un fallo: Carta enseña «Picante» si el restaurante lo marca, y en la carta de prueba ningún platillo lo trae. Lo que falta es que el dueño sepa que puede marcarlo.",
+      "repetir": "Contar en la base cuántos platillos lo traen: ninguno.",
+      "pantalla": "el platillo"
+    }
+  ],
+  "observaciones": [
+    "Entrar a la mesa le tomó cuatro acciones, y la nota para la cocina la encontró sin ayuda.",
+    "La propina y el total los entendió a la primera."
+  ],
+  "limites": [
+    "Una corrida de un personaje: lo que no tropezó no está descartado.",
+    "La gente de la mesa es guion, sin modelo: sus tiempos y frases son los que se les escribieron, y van más rápido que una cena.",
+    "Es Chromium en la nube con ancho de teléfono, no un teléfono.",
+    "La herramienta no enseña lo que dura poco: espera a que acaben las animaciones antes de la captura. Un aviso de dos segundos nunca lo ve el visitante."
+  ]
+}

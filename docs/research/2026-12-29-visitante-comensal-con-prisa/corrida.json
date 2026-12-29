@@ -1,0 +1,369 @@
+{
+  "pasos": 24,
+  "tope": 60,
+  "rechazadas": 0,
+  "registro": [
+    {
+      "paso": 1,
+      "accion": "mirar",
+      "pantalla": "«La Ceiba»",
+      "queda": "«La Ceiba»",
+      "nota": "",
+      "oido": [],
+      "captura": "01-paso-01.jpg"
+    },
+    {
+      "paso": 2,
+      "accion": "tocar",
+      "x": 194,
+      "y": 807,
+      "pantalla": "«La Ceiba»",
+      "queda": "hoja «Unirme a la mesa 5» sobre «La Ceiba»",
+      "nota": "",
+      "oido": [],
+      "captura": "02-paso-02.jpg"
+    },
+    {
+      "paso": 3,
+      "accion": "tocar",
+      "x": 351,
+      "y": 468,
+      "pantalla": "hoja «Unirme a la mesa 5» sobre «La Ceiba»",
+      "queda": "«La Ceiba»",
+      "nota": "",
+      "oido": [],
+      "captura": "04-paso-03.jpg"
+    },
+    {
+      "paso": 4,
+      "accion": "tocar",
+      "x": 140,
+      "y": 470,
+      "pantalla": "«La Ceiba»",
+      "queda": "«La Ceiba»",
+      "nota": "",
+      "oido": [],
+      "captura": "05-paso-04.jpg"
+    },
+    {
+      "paso": 5,
+      "accion": "tocar",
+      "x": 194,
+      "y": 751,
+      "pantalla": "«La Ceiba»",
+      "queda": "«La Ceiba»",
+      "nota": "",
+      "oido": [],
+      "captura": "06-paso-05.jpg"
+    },
+    {
+      "paso": 6,
+      "accion": "tocar",
+      "x": 268,
+      "y": 810,
+      "pantalla": "«La Ceiba»",
+      "queda": "hoja «Mi orden» sobre «La Ceiba»",
+      "nota": "",
+      "oido": [
+        "«Buenas, bienvenido. Si quiere pedir desde el celular, su número es <cifras>.»"
+      ],
+      "captura": "07-paso-06.jpg"
+    },
+    {
+      "paso": 7,
+      "accion": "tocar",
+      "x": 194,
+      "y": 771,
+      "pantalla": "hoja «Mi orden» sobre «La Ceiba»",
+      "queda": "hoja «Unirme a la mesa 5» sobre «La Ceiba»",
+      "nota": "",
+      "oido": [],
+      "captura": "08-paso-07.jpg"
+    },
+    {
+      "paso": 8,
+      "accion": "escribir",
+      "texto": "<cifras>",
+      "borrar_antes": false,
+      "pantalla": "hoja «Unirme a la mesa 5» sobre «La Ceiba»",
+      "queda": "hoja «Unirme a la mesa 5» sobre «La Ceiba»",
+      "nota": "No hay dónde escribir: no está abierto el teclado. Toca primero donde quieras escribir.",
+      "oido": [],
+      "captura": "09-paso-08.jpg"
+    },
+    {
+      "paso": 9,
+      "accion": "tocar",
+      "x": 50,
+      "y": 630,
+      "pantalla": "hoja «Unirme a la mesa 5» sobre «La Ceiba»",
+      "queda": "hoja «Unirme a la mesa 5» sobre «La Ceiba»",
+      "nota": "",
+      "oido": [],
+      "captura": "10-paso-09.jpg"
+    },
+    {
+      "paso": 10,
+      "accion": "escribir",
+      "texto": "<cifras>",
+      "borrar_antes": false,
+      "pantalla": "hoja «Unirme a la mesa 5» sobre «La Ceiba»",
+      "queda": "hoja «Unirme a la mesa 5» sobre «La Ceiba»",
+      "nota": "",
+      "oido": [],
+      "captura": "11-paso-10.jpg"
+    },
+    {
+      "paso": 11,
+      "accion": "tocar",
+      "x": 194,
+      "y": 771,
+      "pantalla": "hoja «Unirme a la mesa 5» sobre «La Ceiba»",
+      "queda": "«La Ceiba»",
+      "nota": "",
+      "oido": [],
+      "captura": "12-paso-11.jpg"
+    },
+    {
+      "paso": 12,
+      "accion": "tocar",
+      "x": 268,
+      "y": 810,
+      "pantalla": "«La Ceiba»",
+      "queda": "hoja «Mi orden» sobre «La Ceiba»",
+      "nota": "",
+      "oido": [],
+      "captura": "13-paso-12.jpg"
+    },
+    {
+      "paso": 13,
+      "accion": "tocar",
+      "x": 194,
+      "y": 577,
+      "pantalla": "hoja «Mi orden» sobre «La Ceiba»",
+      "queda": "hoja «Mi orden» sobre «La Ceiba»",
+      "nota": "",
+      "oido": [],
+      "captura": "14-paso-13.jpg"
+    },
+    {
+      "paso": 14,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "hoja «Mi orden» sobre «La Ceiba»",
+      "queda": "hoja «Mi orden» sobre «La Ceiba»",
+      "nota": "",
+      "oido": [],
+      "captura": "16-paso-14.jpg"
+    },
+    {
+      "paso": 15,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "hoja «Mi orden» sobre «La Ceiba»",
+      "queda": "hoja «Mi orden» sobre «La Ceiba»",
+      "nota": "",
+      "oido": [
+        "«Aquí tiene, buen provecho.»"
+      ],
+      "captura": "17-paso-15.jpg"
+    },
+    {
+      "paso": 16,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "hoja «Mi orden» sobre «La Ceiba»",
+      "queda": "hoja «Mi orden» sobre «La Ceiba»",
+      "nota": "",
+      "oido": [],
+      "captura": "18-paso-16.jpg"
+    },
+    {
+      "paso": 17,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "hoja «Mi orden» sobre «La Ceiba»",
+      "queda": "hoja «Mi orden» sobre «La Ceiba»",
+      "nota": "",
+      "oido": [],
+      "captura": "19-paso-17.jpg"
+    },
+    {
+      "paso": 18,
+      "accion": "tocar",
+      "x": 194,
+      "y": 711,
+      "pantalla": "hoja «Mi orden» sobre «La Ceiba»",
+      "queda": "hoja «Cerrar mi cuenta» sobre «La Ceiba»",
+      "nota": "",
+      "oido": [],
+      "captura": "20-paso-18.jpg"
+    },
+    {
+      "paso": 19,
+      "accion": "tocar",
+      "x": 55,
+      "y": 340,
+      "pantalla": "hoja «Cerrar mi cuenta» sobre «La Ceiba»",
+      "queda": "hoja «Cerrar mi cuenta» sobre «La Ceiba»",
+      "nota": "",
+      "oido": [],
+      "captura": "21-paso-19.jpg"
+    },
+    {
+      "paso": 20,
+      "accion": "tocar",
+      "x": 194,
+      "y": 705,
+      "pantalla": "hoja «Cerrar mi cuenta» sobre «La Ceiba»",
+      "queda": "hoja «Mi cuenta» sobre «La Ceiba»",
+      "nota": "",
+      "oido": [],
+      "captura": "22-paso-20.jpg"
+    },
+    {
+      "paso": 21,
+      "accion": "tocar",
+      "x": 194,
+      "y": 433,
+      "pantalla": "hoja «Mi cuenta» sobre «La Ceiba»",
+      "queda": "hoja «Mi cuenta» sobre «La Ceiba»",
+      "nota": "",
+      "oido": [],
+      "captura": "24-paso-21.jpg"
+    },
+    {
+      "paso": 22,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "hoja «Mi cuenta» sobre «La Ceiba»",
+      "queda": "hoja «Mi cuenta» sobre «La Ceiba»",
+      "nota": "",
+      "oido": [
+        "«Listo, ya quedó su pago. Muchas gracias.»",
+        "«¿Me llamó? Dígame, ¿qué se le ofrece?»"
+      ],
+      "captura": "25-paso-22.jpg"
+    },
+    {
+      "paso": 23,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "hoja «Mi cuenta» sobre «La Ceiba»",
+      "queda": "«La mesa se cerró»",
+      "nota": "",
+      "oido": [],
+      "captura": "26-paso-23.jpg"
+    },
+    {
+      "paso": 24,
+      "accion": "esperar",
+      "segundos": 20,
+      "pantalla": "«La mesa se cerró»",
+      "queda": "«La mesa se cerró»",
+      "nota": "",
+      "oido": [],
+      "captura": "27-paso-24.jpg"
+    }
+  ],
+  "dudas": [
+    {
+      "numero": 1,
+      "paso": 2,
+      "pantalla": "hoja «Unirme a la mesa 5» sobre «La Ceiba»",
+      "texto": "Vengo solo y para unirme me piden seis cifras de la pantalla del mesero o de alguien de la mesa. No tengo código, no hay mesero a la vista ni un botón aquí para llamarlo.",
+      "captura": "03-duda-01.jpg"
+    },
+    {
+      "numero": 2,
+      "paso": 13,
+      "pantalla": "hoja «Mi orden» sobre «La Ceiba»",
+      "texto": "Ya confirmé y arriba dice «0 de 1 listos»: no sé si es que mi platillo no está listo o si falta que alguien confirme. «C1» tampoco me dice nada.",
+      "captura": "15-duda-02.jpg"
+    },
+    {
+      "numero": 3,
+      "paso": 20,
+      "pantalla": "hoja «Mi cuenta» sobre «La Ceiba»",
+      "texto": "Cerré la cuenta y no sé cómo pagar: no dice si viene el mesero, si pago en caja o aquí. Solo veo «Llamar al mesero» y «Ya pagué», y todavía no he pagado.",
+      "captura": "23-duda-03.jpg"
+    }
+  ],
+  "fin": {
+    "queria": "Pedir algo, comer, pagar e irme en veinte minutos.",
+    "logrado": "si",
+    "resumen": "Pedí el guacamole, llegó, cerré la cuenta con 10 % de propina ($159.50) y Chema validó el pago. Me frenó al principio que pidieran un código que no tenía, hasta que oí al mesero decirlo. Después de agregar el platillo no quedaba claro qué había pasado. No entendí «0 de 1 listos» y al cerrar la cuenta no decía cómo pagar.",
+    "paso": 24,
+    "pantalla": "«La mesa se cerró»",
+    "captura": "28-final.jpg"
+  },
+  "personaje": "comensal-con-prisa",
+  "fecha": "2026-12-29T04:27:09.332Z",
+  "conModelo": true,
+  "modelo": "claude-sonnet-5-6",
+  "esfuerzo": "medium",
+  "sabia": {
+    "instrucciones": "Entraste solo a un restaurante, te sentaste en la mesa 5 y leíste con tu teléfono el código de la mesa: la pantalla es la que se abrió.\nTraes prisa: tienes veinte minutos y no lees lo que no hace falta.\nQuieres pedir algo, comer, pagar e irte.\n\nTienes un teléfono en la mano. Sólo puedes mirar la pantalla, tocar un punto, escribir, deslizar, volver atrás, esperar unos segundos. No sabes de la aplicación más que lo que ves en la pantalla y lo que oigas.\nActúa como esa persona, no como alguien que prueba programas: haz lo que de verdad harías.\nSi algo te hace dudar (no sabes dónde tocar, no entiendes algo, no pasa lo que esperabas o no encuentras lo que buscas), anótalo con `dudar` en ese momento, con la pantalla delante, y sigue. No anotes dudas que no tuviste.\nCuando termines lo que querías hacer, o te rindas, usa `terminar` y di qué querías y si lo lograste.\nTienes como mucho 60 acciones. Habla poco: haz.",
+    "primerMensaje": "Acabas de sentarte."
+  },
+  "segundosEnTotal": 188,
+  "mundo": {
+    "entro": 1,
+    "comandas": [
+      "servida"
+    ],
+    "cuentasCerradas": 1,
+    "pagosValidados": 1,
+    "hitos": [
+      {
+        "t": 1798518261492,
+        "que": "el mesero le dijo el número"
+      },
+      {
+        "t": 1798518283506,
+        "que": "el mesero vio el pedido"
+      },
+      {
+        "t": 1798518314529,
+        "que": "el mesero sirvió"
+      },
+      {
+        "t": 1798518376634,
+        "que": "el mesero cobró"
+      },
+      {
+        "t": 1798518383554,
+        "que": "el mesero contestó la llamada"
+      },
+      {
+        "t": 1798518392631,
+        "que": "el mesero limpió la mesa"
+      }
+    ],
+    "fallosDelGuion": []
+  },
+  "consumo": {
+    "entrada": 42,
+    "salida": 2612,
+    "cacheLeida": 147594,
+    "cacheEscrita": 14547,
+    "usd": 0.0991514,
+    "modelos": [
+      "claude-sonnet-5-6"
+    ],
+    "de": "resultado"
+  },
+  "segundos": 178,
+  "turnos": 29,
+  "salida": "success",
+  "primeraPeticion": 1807,
+  "revision": {
+    "peticiones": 20,
+    "sinRevisar": [],
+    "ajeno": []
+  },
+  "dicho": [
+    "Pedí el guacamole de la casa, llegó a la mesa, cerré la cuenta con 10 % de propina ($159.50) y Chema validó el pago. La mesa ya quedó cerrada."
+  ],
+  "corte": null
+}

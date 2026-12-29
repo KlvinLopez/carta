@@ -1,0 +1,215 @@
+{
+  "pasos": 13,
+  "tope": 60,
+  "rechazadas": 0,
+  "registro": [
+    {
+      "paso": 1,
+      "accion": "mirar",
+      "pantalla": "«Tu restaurante, listo en minutos»",
+      "queda": "«Tu restaurante, listo en minutos»",
+      "nota": "",
+      "oido": [],
+      "captura": "01-paso-01.jpg"
+    },
+    {
+      "paso": 2,
+      "accion": "tocar",
+      "x": 194,
+      "y": 358,
+      "pantalla": "«Tu restaurante, listo en minutos»",
+      "queda": "«Menú»",
+      "nota": "",
+      "oido": [],
+      "captura": "02-paso-02.jpg"
+    },
+    {
+      "paso": 3,
+      "accion": "mirar",
+      "pantalla": "«Menú»",
+      "queda": "«Menú»",
+      "nota": "",
+      "oido": [],
+      "captura": "03-paso-03.jpg"
+    },
+    {
+      "paso": 4,
+      "accion": "tocar",
+      "x": 255,
+      "y": 680,
+      "pantalla": "«Menú»",
+      "queda": "hoja «Editar platillo» sobre «Menú»",
+      "nota": "",
+      "oido": [],
+      "captura": "04-paso-04.jpg"
+    },
+    {
+      "paso": 5,
+      "accion": "tocar",
+      "x": 195,
+      "y": 507,
+      "pantalla": "hoja «Editar platillo» sobre «Menú»",
+      "queda": "hoja «Editar platillo» sobre «Menú»",
+      "nota": "",
+      "oido": [],
+      "captura": "05-paso-05.jpg"
+    },
+    {
+      "paso": 6,
+      "accion": "escribir",
+      "texto": "<cifras>",
+      "borrar_antes": true,
+      "pantalla": "hoja «Editar platillo» sobre «Menú»",
+      "queda": "hoja «Editar platillo» sobre «Menú»",
+      "nota": "",
+      "oido": [],
+      "captura": "06-paso-06.jpg"
+    },
+    {
+      "paso": 7,
+      "accion": "deslizar",
+      "direccion": "abajo",
+      "x": 195,
+      "y": 422,
+      "pantalla": "hoja «Editar platillo» sobre «Menú»",
+      "queda": "hoja «Editar platillo» sobre «Menú»",
+      "nota": "",
+      "oido": [],
+      "captura": "07-paso-07.jpg"
+    },
+    {
+      "paso": 8,
+      "accion": "tocar",
+      "x": 195,
+      "y": 719,
+      "pantalla": "hoja «Editar platillo» sobre «Menú»",
+      "queda": "«Menú»",
+      "nota": "",
+      "oido": [],
+      "captura": "08-paso-08.jpg"
+    },
+    {
+      "paso": 9,
+      "accion": "deslizar",
+      "direccion": "abajo",
+      "x": 195,
+      "y": 422,
+      "pantalla": "«Menú»",
+      "queda": "«Menú»",
+      "nota": "",
+      "oido": [],
+      "captura": "09-paso-09.jpg"
+    },
+    {
+      "paso": 10,
+      "accion": "tocar",
+      "x": 61,
+      "y": 501,
+      "pantalla": "«Menú»",
+      "queda": "«Menú»",
+      "nota": "",
+      "oido": [],
+      "captura": "10-paso-10.jpg"
+    },
+    {
+      "paso": 11,
+      "accion": "tocar",
+      "x": 269,
+      "y": 807,
+      "pantalla": "«Menú»",
+      "queda": "«Pedidos»",
+      "nota": "",
+      "oido": [],
+      "captura": "11-paso-11.jpg"
+    },
+    {
+      "paso": 12,
+      "accion": "tocar",
+      "x": 104,
+      "y": 426,
+      "pantalla": "«Pedidos»",
+      "queda": "«Pedidos»",
+      "nota": "",
+      "oido": [],
+      "captura": "13-paso-12.jpg"
+    },
+    {
+      "paso": 13,
+      "accion": "deslizar",
+      "direccion": "abajo",
+      "x": 195,
+      "y": 422,
+      "pantalla": "«Pedidos»",
+      "queda": "«Pedidos»",
+      "nota": "",
+      "oido": [],
+      "captura": "14-paso-13.jpg"
+    }
+  ],
+  "dudas": [
+    {
+      "numero": 1,
+      "paso": 11,
+      "pantalla": "«Pedidos»",
+      "texto": "En la mesa 3 dice «2 comensales» y abajo «Entraron 1 de 4». No entiendo cuántas personas hay sentadas. Tampoco sé qué es «0 min sin acciones».",
+      "captura": "12-duda-01.jpg"
+    }
+  ],
+  "fin": {
+    "queria": "Subirle diez pesos a un platillo, marcar otro como agotado y ver qué está pidiendo la gente que está cenando.",
+    "logrado": "si",
+    "resumen": "Subí el Guacamole de la casa de $145 a $155, puse las Tostadas de atún como agotadas y vi la mesa 3: un Agua del día y unos Churros, en cocina. Me salió fácil. Sólo me confundió lo de «2 comensales» junto a «Entraron 1 de 4» y «0 min sin acciones».",
+    "paso": 13,
+    "pantalla": "«Pedidos»",
+    "captura": "15-final.jpg"
+  },
+  "personaje": "duena-sin-tecnologia",
+  "fecha": "2026-12-29T04:15:20.357Z",
+  "conModelo": true,
+  "modelo": "claude-sonnet-5-6",
+  "esfuerzo": "medium",
+  "sabia": {
+    "instrucciones": "Eres la dueña de un restaurante, La Ceiba. Traes en la mano tu teléfono con la página para dueños abierta. Tu correo es duena@ejemplo.com, el de la cuenta de Google de este teléfono.\nSabes mucho de tu negocio y poco de tecnología.\nQuieres subirle diez pesos a un platillo, marcar otro como agotado porque se acabó y ver qué está pidiendo la gente que está cenando.\n\nTienes un teléfono en la mano. Sólo puedes mirar la pantalla, tocar un punto, escribir, deslizar, volver atrás, esperar unos segundos. No sabes de la aplicación más que lo que ves en la pantalla y lo que oigas.\nActúa como esa persona, no como alguien que prueba programas: haz lo que de verdad harías.\nSi algo te hace dudar (no sabes dónde tocar, no entiendes algo, no pasa lo que esperabas o no encuentras lo que buscas), anótalo con `dudar` en ese momento, con la pantalla delante, y sigue. No anotes dudas que no tuviste.\nCuando termines lo que querías hacer, o te rindas, usa `terminar` y di qué querías y si lo lograste.\nTienes como mucho 60 acciones. Habla poco: haz.",
+    "primerMensaje": "Es la hora de la cena y hay gente en tu restaurante."
+  },
+  "segundosEnTotal": 34,
+  "mundo": {
+    "entro": 2,
+    "comandas": [
+      "atendida"
+    ],
+    "cuentasCerradas": 0,
+    "pagosValidados": 0,
+    "hitos": [
+      {
+        "t": 1798517710317,
+        "que": "el mesero vio el pedido"
+      }
+    ],
+    "fallosDelGuion": []
+  },
+  "consumo": {
+    "entrada": 26,
+    "salida": 1584,
+    "cacheLeida": 62736,
+    "cacheEscrita": 9358,
+    "usd": 0.0595976,
+    "modelos": [
+      "claude-sonnet-5-6"
+    ],
+    "de": "resultado"
+  },
+  "segundos": 21,
+  "turnos": 16,
+  "salida": "success",
+  "primeraPeticion": 1866,
+  "revision": {
+    "peticiones": 12,
+    "sinRevisar": [],
+    "ajeno": []
+  },
+  "dicho": [
+    "Pude hacer las tres cosas:\n\n- **Precio:** el Guacamole de la casa subió de $145 a $155.\n- **Agotado:** las Tostadas de atún ya aparecen como «Agotado».\n- **Pedidos:** la mesa 3 pidió un Agua del día y unos Churros, $135 en total, y está en cocina.\n\nSólo me confundió que la mesa 3 diga «2 comensales» y a la vez «Entraron 1 de 4». Tampoco entendí qué es «0 min sin acciones»."
+  ],
+  "corte": null
+}
