@@ -154,6 +154,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
     estado: vista.fase === 'lista' ? vista.estado : null,
     servicio: servicioCuenta,
     activa: cuentaAbierta,
+    ordenALaVista: ordenAbierta,
     alCerrarse: entrada.cerrarMesa,
     alSalirDeLaMesa: entrada.fueraDeLaMesa,
   });
@@ -550,6 +551,7 @@ export function SesionMesa({ codigo, pase, noSubieron: noSubieronInicial, almace
         onCerrar={cerrarHojaOrden}
         controlador={orden}
         estado={vista.estado}
+        partidas={cuenta.partidasAlDia}
         enfocarNota={enfocarNota}
         enLaMesa={enLaMesaDeLaOrden}
         onAbrirPlatillo={(id) => {

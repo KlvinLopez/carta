@@ -5,6 +5,7 @@ import { ErrorApi } from '../../compartido/http';
 import { claseDeError, esTransitorio } from '../entrada/errores';
 import type { SesionEstado } from '../entrada/servicio';
 import type { CuentaComensal, PendientesAlCerrar, ServicioCuenta } from './servicioCuenta';
+import { useLecturaDeLasRondas, useLecturaPorComandaNueva } from './useLecturaDeLasRondas';
 
 export type AvisoCuenta = 'sin_conexion' | 'limite' | 'credencial' | 'generico';
 
@@ -41,6 +42,8 @@ export interface PropsUseCuenta {
   servicio: ServicioCuenta;
   /** La hoja de la cuenta está abierta: se lee la cuenta aunque todavía no esté cerrada. */
   activa: boolean;
+  /** «Mi orden» está a la vista: con una ronda enviada sus partidas dicen qué pidió en cada una (AC-12.7). */
+  ordenALaVista?: boolean;
   /** 410: la mesa se cerró. */
   alCerrarse?: () => void;
   /** 403 `FUERA_DE_LA_MESA`: el personal ya no lo tiene en la mesa. */
@@ -66,14 +69,17 @@ export function estadoDeMiCuenta(estado: SesionEstado | null): 'pidiendo' | 'cue
 
 /**
  * La cuenta del comensal. La verdad está en el servidor: llega con `GET /p/cuenta` (con su ETag) cada vez que el
- * canal entrega un estado nuevo de la mesa y la cuenta se ve o ya está cerrada, y con la respuesta de cada acción.
+ * canal entrega un estado nuevo de la mesa y la cuenta se ve, ya está cerrada o «Mi orden» enseña rondas, y con la
+ * respuesta de cada acción.
  * Una cuenta que sólo cambia por el personal (la cerró, validó el pago) cambia el ETag de la mesa y llega igual.
  */
-export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMesa }: PropsUseCuenta) {
+export function useCuenta({ estado, servicio, activa, ordenALaVista = false, alCerrarse, alSalirDeLaMesa }: PropsUseCuenta) {
   const [cuenta, setCuenta] = useState<CuentaComensal | null>(null);
   const [cargando, setCargando] = useState(false);
   /** `deLectura`: es de una lectura que falló. Si no, es de algo que la persona quiso hacer, y `vista` es la cuenta que veía. */
   const [visto, setAviso] = useState<{ aviso: AvisoCuenta; deLectura: boolean; vista?: string } | null>(null);
+  /** La última lectura que terminó contestó bien: sin eso, lo que se pidió en cada ronda puede ser de antes. */
+  const [leida, setLeida] = useState(true);
   /** La última lectura falló por algo que se repite (`seRepite`). */
   const [fallida, setFallida] = useState(false);
   /** Hay un «Yo pago la de Ana» sin saber: mi cuenta tiene que leerse aunque su hoja no se vea. */
@@ -88,6 +94,8 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
   const enCurso = useRef(false);
   /** Lo mismo que `enCurso`, para pintarlo: un botón que paga se ve ocupado en vez de no responder. */
   const [ocupado, setOcupado] = useState(false);
+  /** Va en camino el «Cerrar mi cuenta» de esta persona. */
+  const [cerrando, setCerrando] = useState(false);
   /** Sube al empezar y al terminar cada acción: una lectura pedida antes de ellas llega vieja y no se pinta. */
   const secuencia = useRef(0);
   /** Sube en cada reapertura: la respuesta de una acción que salió antes ya no dice cómo está la cuenta. */
@@ -99,7 +107,10 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
   alSalirRef.current = alSalirDeLaMesa;
   const yo = estado?.yo ?? null;
   const miCuenta = estadoDeMiCuenta(estado);
+  const miCuentaRef = useRef(miCuenta);
+  miCuentaRef.current = miCuenta;
   const leer = activa || miCuenta !== 'pidiendo';
+  const rondasALaVista = ordenALaVista && (estado?.comandas?.length ?? 0) > 0;
   // Lo respondido a la persona vale mientras la cuenta sea la de `vista`: con otra a la vista, «sigue como estaba» sería
   // falso (la respuesta se perdió y sí se hizo, o la cerró alguien más).
   const firma = JSON.stringify(cuenta);
@@ -114,8 +125,9 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     };
   }, []);
 
-  // Otra persona en este teléfono (reentrada): nada de la cuenta anterior se queda.
+  // Otra persona en este teléfono (reentrada): nada de la cuenta anterior se queda, ni lo que iba en camino.
   useEffect(() => {
+    secuencia.current += 1;
     setCuenta(null);
     setAviso(null);
     etag.current = null;
@@ -167,12 +179,14 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
       pendiente.current = false;
       noAntes.current = 0;
       setFallida(false);
+      setLeida(true);
       if (!r.sinCambios) {
         etag.current = r.etag;
         setCuenta(r.cuenta);
       }
     } catch (error) {
       if (!vivo.current || turno !== pedidas.current) return;
+      setLeida(false);
       const a = alFallar(error);
       // Ni la sustituye una que falla: la siguiente que contestara se la llevaría.
       if (a) setAviso((v) => (v && !v.deLectura ? v : { aviso: a, deLectura: true }));
@@ -197,10 +211,16 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `estado` es lo que cambia con cada aviso del canal
   }, [leer, estado, refrescar]);
 
+  // AC-12.7: con las rondas a la vista se vuelve a preguntar. Va aparte de `leer` para que abrir la cuenta desde «Mi orden»
+  // la siga leyendo, y después del efecto de reapertura, que descarta lo leído antes.
+  const rondas = rondasALaVista && !leer && estado ? JSON.stringify(estado.comandas?.map((c) => [c.id, c.estado])) : null;
+  useLecturaDeLasRondas(rondas, estado, refrescar);
+  useLecturaPorComandaNueva(yo, estado?.comandas, leer || ordenALaVista, refrescar);
+
   // T-4.57: una lectura fallida se repite sola cuando sin ella se queda algo en falso, porque el canal no vuelve a avisar:
   // con la cuenta cerrada no se sabe quién la cerró (el teléfono que despierta con la red a medias), con el pago validado
   // la hoja seguiría diciendo «por pagar», y con la hoja abierta el aviso se quedaría puesto (T-4.96).
-  const reintenta = fallida && (activa || miCuenta !== 'pidiendo' || vigilada);
+  const reintenta = fallida && (activa || rondasALaVista || miCuenta !== 'pidiendo' || vigilada);
   useEffect(() => {
     if (!reintenta) return;
     const faltaS = () => Math.max(0, noAntes.current - performance.now()) / 1000;
@@ -224,7 +244,7 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
 
   /** Una acción con candado: un doble toque no sale dos veces. La respuesta es la cuenta nueva. */
   const accion = useCallback(
-    async (llamar: () => Promise<CuentaComensal>, traducir: (error: unknown) => ResultadoCuenta | null, sola = false): Promise<ResultadoCuenta> => {
+    async (llamar: () => Promise<CuentaComensal>, traducir: (error: unknown) => ResultadoCuenta | null, sola = false, cierra = false): Promise<ResultadoCuenta> => {
       if (enCurso.current) return { ok: false, motivo: 'ocupado' };
       enCurso.current = true;
       setOcupado(true);
@@ -233,8 +253,11 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
       if (!sola) setAviso(null);
       const epoca = reaperturas.current;
       const alTocar = firmaRef.current;
+      if (cierra) setCerrando(true);
+      let contestada = false;
       try {
         const nueva = await llamar();
+        contestada = true;
         // Reabierta mientras iba: la respuesta es de antes y no se pinta.
         if (vivo.current && epoca === reaperturas.current) setCuenta(nueva);
         // El ETag guardado era de la cuenta anterior: la siguiente lectura la trae completa.
@@ -254,9 +277,12 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
       } finally {
         secuencia.current += 1;
         enCurso.current = false;
-        if (vivo.current) setOcupado(false);
-        // Ya con la secuencia al día: lo leído mientras la acción iba pudo descartarse.
-        if (epoca !== reaperturas.current) void refrescar();
+        if (vivo.current) {
+          setOcupado(false);
+          if (cierra) setCerrando(false);
+        }
+        // Ya con la secuencia al día: lo leído mientras la acción iba pudo descartarse (también la de un cierre sin respuesta).
+        if (epoca !== reaperturas.current || (cierra && !contestada && miCuentaRef.current !== 'pidiendo')) void refrescar();
       }
     },
     [alFallar, refrescar],
@@ -280,6 +306,8 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
           if (codigo === 'TOTAL_FUERA_DE_RANGO') return { ok: false, motivo: 'rango' };
           return null;
         },
+        false,
+        true,
       ),
     [accion, servicio],
   );
@@ -354,7 +382,14 @@ export function useCuenta({ estado, servicio, activa, alCerrarse, alSalirDeLaMes
     [accion, servicio, refrescar],
   );
 
-  return { cuenta, cargando, aviso: visto?.aviso ?? null, avisoDeLectura: visto?.deLectura ?? false, miCuenta, ocupado, cerrar, cambiarPropina, yaPague, tomar, refrescar, vigilar };
+  /** Lo que se pinta debajo de cada ronda: sólo si la última lectura contestó (200 o 304). */
+  const partidasAlDia = leida ? cuenta?.partidas : undefined;
+
+  // T-4.131: con la mesa diciendo que mi cuenta ya no está «pidiendo», lo leído así es de antes (la cerró el personal y su
+  // lectura no llegó o falló): es una cuenta sin leer. Salvo mientras va mi «Cerrar», cuyo botón no se desmonta.
+  const vieja = cuenta?.estado === 'pidiendo' && miCuenta !== 'pidiendo' && !cerrando;
+
+  return { cuenta: vieja ? null : cuenta, partidasAlDia, cargando, aviso: visto?.aviso ?? null, avisoDeLectura: visto?.deLectura ?? false, miCuenta, ocupado, cerrar, cambiarPropina, yaPague, tomar, refrescar, vigilar };
 }
 
 export type ControladorCuenta = ReturnType<typeof useCuenta>;

@@ -408,6 +408,7 @@ describe('ronda de la maestra', () => {
   // @ac AC-29.6
   it('al cambiar de identidad (reentrada) no se pinta ni un instante la cuenta de la anterior', async () => {
     const sim = crearServicioCuentaSimulado();
+    sim.cerrarPorPersonal('Marisol'); // la cuenta va con lo que dice la mesa: cerrada (T-4.131)
     const estadoDe = (yo: string) => ({ id: 'S', yo, miembros: [{ id: yo, alias: 'x', estado: 'cuenta_cerrada' }], total_miembros: 1, listos: 0 }) as unknown as SesionEstado;
     const { result, rerender } = renderHook((p: { estado: SesionEstado }) => useCuenta({ estado: p.estado, servicio: sim.servicio, activa: false }), { initialProps: { estado: estadoDe('a') } });
     await waitFor(() => expect(result.current.cuenta).not.toBeNull());

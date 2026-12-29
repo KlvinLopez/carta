@@ -47,7 +47,7 @@ const MENSAJES: Record<string, string> = {
   generico: 'No pudimos completar la acción. Inténtalo de nuevo.',
 };
 
-/** Con un pago sin saber no se puede decir que «tu cuenta sigue como estaba». */
+/** Con un pago sin saber, o cerrada y sin leer, no se puede decir que «tu cuenta sigue como estaba». */
 const SIN_CONEXION_EN_DUDA = 'Sin conexión. Revisa tu red e inténtalo otra vez.';
 
 /** La propina declarada de una cuenta cerrada, vista como lo que el comensal pudo haber elegido. */
@@ -126,8 +126,10 @@ export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onA
     if (abierta && tomar.pasadas.length > 0) refPaso.current?.focus();
   }, [abierta, tomar.pasadas.length]);
 
+  /** La mesa dice que está cerrada y su cuenta todavía no llega. */
+  const cerradaSinLeer = !cuenta && miCuenta !== 'pidiendo';
   const miCierre = miCuenta === 'pidiendo' ? null : cerrada ? quienCerro(cuenta) : 'Tu cuenta está cerrada.';
-  const titulo = confirmando ? 'Pagar otra cuenta' : cerrada ? 'Mi cuenta' : 'Cerrar mi cuenta';
+  const titulo = confirmando ? 'Pagar otra cuenta' : cerrada || cerradaSinLeer ? 'Mi cuenta' : 'Cerrar mi cuenta';
   return (
     <HojaInferior abierta={abierta} onCerrar={onCerrar} titulo={titulo} etiquetaCerrar="Cerrar la hoja de mi cuenta">
       <AvisoYaPaso tomar={tomar} refAviso={refPaso} />
@@ -136,7 +138,7 @@ export function HojaCuenta({ abierta, onCerrar, controlador, almacenPropina, onA
       <div className={estilos.hoja} hidden={confirmando !== null}>
         {aviso && !(callado && aviso !== 'credencial') && (
           <p className={estilos.aviso} role="alert">
-            {aviso === 'sin_conexion' && dudaViva ? SIN_CONEXION_EN_DUDA : MENSAJES[aviso]}
+            {aviso === 'sin_conexion' && (dudaViva || (avisoDeLectura && cerradaSinLeer)) ? SIN_CONEXION_EN_DUDA : MENSAJES[aviso]}
           </p>
         )}
         {resultado && !confirmando && (
@@ -387,6 +389,7 @@ function CuentaCerrada({ cuenta, controlador, sinPedir, refTitulo, llamarMesero 
             {sinPedir && <p className={estilos.aviso}>Lo que no habías confirmado no se pidió.</p>}
           </>
         )}
+        {!validado && !avisado && cuenta.total_a_cobrar_centavos > 0 && <p className={estilos.paraPagar}>Enséñale esta pantalla a tu mesero para pagar.</p>}
         <Totales consumo={cuenta.consumo_centavos} propina={cuenta.propina_centavos ?? null} />
         {validado && (
           <p className={estilos.exito} role="status">

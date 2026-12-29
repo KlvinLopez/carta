@@ -11,6 +11,8 @@ import { ComensalHttp, PersonalDeGuion, secreto, unirseEnPantalla, irALaMesa, SL
 const ALIAS_LARGO = 'Maximiliano Alejandro';
 const ALIAS_PEOR = 'W'.repeat(24);
 const RESTAURANTE_LARGO = 'Cocina de la Abuela Refugio y Compañía';
+// Con una palabra que no cabe sola en un renglón: sin `overflow-wrap` en lo pedido, se sale de la hoja.
+const PLATILLO_LARGO = 'Chile en nogada extraordinariamentepoblano de temporada con nuez de Castilla';
 
 export function escenariosDelComensal(servidor) {
   const { origen, sql } = servidor;
@@ -265,15 +267,36 @@ export function escenariosDelComensal(servidor) {
     });
     await largo.confirmar();
     await peor.confirmar();
+    // T-4.131 (AC-12.7): debajo de la ronda, lo que pidió esta persona, con uno cancelado y un nombre largo.
+    const suyo = await detalle(personal, 3);
+    const guacamole = suyo.miembros
+      .filter((m) => ![ALIAS_LARGO, ALIAS_PEOR].includes(m.alias))
+      .flatMap((m) => m.cuenta.partidas)
+      .find((p) => p.nombre === 'Guacamole de la casa');
+    await delPersonal(personal, `/items/${guacamole.item_id}/cancelar`, { sesion_id: suyo.mesa.sesion_id });
     await pantalla('mi orden, la ronda enviada', async () => {
       await miOrden();
       await hoja.getByText('Ronda 1:').waitFor();
     });
     await atenderComandas(personal, 3);
+    // El nombre largo se pone sólo en lo que lee este teléfono: cambiarlo en la base se colaba a las pantallas de las otras
+    // secciones, que corren a la vez.
+    const conNombreLargo = async (ruta) => {
+      const r = await ruta.fetch({ headers: { ...ruta.request().headers(), 'if-none-match': '' } });
+      if (r.status() !== 200) return ruta.fulfill({ response: r });
+      const cuenta = await r.json();
+      for (const p of cuenta.partidas) if (p.nombre === 'Chile en nogada') p.nombre = PLATILLO_LARGO;
+      await ruta.fulfill({ response: r, json: cuenta });
+    };
+    await pagina.route('**/api/v1/p/cuenta', conNombreLargo);
     await pantalla('mi orden, la ronda en preparación', async () => {
       await miOrden();
       await hoja.getByText('En preparación').waitFor();
+      const pedido = hoja.getByRole('list', { name: 'Lo que pediste en la ronda 1' });
+      await pedido.getByText(PLATILLO_LARGO).waitFor();
+      await pedido.getByText(/cancelado por el personal/).waitFor();
     });
+    await pagina.unroute('**/api/v1/p/cuenta', conNombreLargo);
     await pantalla('el mesero avisado', async () => {
       await miOrden();
       await hoja.getByRole('button', { name: 'Llamar al mesero' }).click();
@@ -390,7 +413,11 @@ export function escenariosDelComensal(servidor) {
       await boton(/^Mi cuenta/).click();
       await hoja.getByRole('region', { name: 'Para enseñar al mesero' }).waitFor();
     };
-    await pantalla('la cuenta cerrada', abrirCuenta);
+    await pantalla('la cuenta cerrada', async () => {
+      await abrirCuenta();
+      // T-4.131 (AC-37.10).
+      await hoja.getByText('Enséñale esta pantalla a tu mesero para pagar.').waitFor();
+    });
     await pantalla('avisaste que pagaste', async () => {
       await abrirCuenta();
       await hoja.getByRole('button', { name: 'Ya pagué' }).click();
