@@ -502,7 +502,7 @@ La propina **no es dinero que Carta reciba**: es un cálculo en el teléfono y, 
 - **AC-37.7** — CUANDO el personal valide el pago de una cuenta, EL sistema DEBERÁ anotar la propina declarada a quien validó (la persona del personal, o el dueño si valida desde su panel).
 - **AC-37.8** — MIENTRAS el personal no haya validado el pago, EL sistema DEBERÁ permitir al comensal cambiar su propina declarada, y el personal DEBERÁ ver el total actualizado; una vez validado, NO DEBERÁ permitir cambiarla.
 - **AC-37.9** — EL sistema NO DEBERÁ cobrar, custodiar ni repartir la propina, ni producir su reporte (los informes del restaurante siguen fuera de la v1; aquí sólo se guarda el dato, como las marcas de tiempo de US-35).
-- **AC-37.10** — CUANDO el comensal cierre su cuenta, EL sistema DEBERÁ mostrarle consumo, propina y total en una vista para enseñar al mesero.
+- **AC-37.10** — CUANDO el comensal cierre su cuenta, EL sistema DEBERÁ mostrarle consumo, propina y total en una vista para enseñar al mesero. *Enmienda del 29 de diciembre de 2026 (decisión B59 de Calvin):* y, MIENTRAS no se haya validado el pago ni el comensal haya avisado que pagó, DEBERÁ decirle a la vista que se la enseñe a su mesero para pagar.
 - **AC-37.11** — En la v1 no existen descuentos ni cupones; cuando existan, serán lo único que pueda bajar el total a cobrar por debajo del consumo más la propina.
 
 **Escenarios**
@@ -515,7 +515,7 @@ La propina **no es dinero que Carta reciba**: es un cálculo en el teléfono y, 
 - **AC-37.7** · Dado que Marisol valida el pago de Beto · Entonces la propina de $72 queda anotada a Marisol; si valida Doña Lupe desde su panel, a Doña Lupe.
 - **AC-37.8** · Dado que Beto cambia a $100 tras cerrar y antes de que valide Marisol · Entonces Marisol ve «cobrar $580»; después de validar, Beto no puede cambiarla.
 - **AC-37.9** · Dado cualquier petición · Entonces no existe ruta que cobre, reparta ni reporte propinas.
-- **AC-37.10** · Dado Beto con la cuenta cerrada · Entonces ve consumo $480, propina $72 y total $552 para mostrarle a Marisol.
+- **AC-37.10** · Dado Beto con la cuenta cerrada · Entonces lee «Enséñale esta pantalla a tu mesero para pagar.» y ve consumo $480, propina $72 y total $552 para mostrarle a Marisol.
 - **AC-37.11** · Dado un restaurante en la v1 · Entonces no hay forma de capturar un descuento; el total a cobrar nunca baja del consumo.
 
 **Lecturas de la spec (propuesta):** (1) la propina se anota a quien **valida** el pago (Calvin lo confirmó); si valida el dueño, queda a su nombre, límite aceptado porque la v1 no asigna mesas. (2) El dato lleva consumo, propina, quién validó y cuándo, nada más. (3) Mientras el comensal no cierra su cuenta no hay propina declarada y el personal ve sólo el consumo.
