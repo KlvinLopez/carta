@@ -132,6 +132,9 @@ jobs:
               exit 1
             fi
           }
+          # Todas las `v*`: el índice de los textos legales se compara con el de cada una (T-4.112).
+          # Antes que `traer`, que vuelve a traer las del rollback y comprueba su commit.
+          git fetch --no-tags --depth=1 origin "+refs/tags/v*:refs/tags/v*"
           traer v0.1.0 e80a39d882bd057c412bd838130e2b3c6fbfd298
           traer v0.2.0 cf12d50be36fa42a5a607c0669bac1c4377067af
 

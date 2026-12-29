@@ -417,6 +417,101 @@ def test_un_archivo_que_no_se_pudo_leer_una_vez_no_los_deja_apagados(carpeta: Pa
     assert mirar().publicados  # sin olvidar nada
 
 
+# ── Lo que ya salió en una etiqueta ─────────────────────────────────────────────────────────────
+
+
+def _git(repositorio: Path, *orden: str) -> str:
+    return subprocess.run(
+        ["git", "-c", "user.name=Prueba", "-c", "user.email=prueba@ejemplo.invalid", *orden],
+        cwd=repositorio,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    ).stdout
+
+
+RUTA_DEL_INDICE = "docs/legal/versiones/indice.json"
+
+
+def _reescritas(repositorio: Path, actual: tuple[Version, ...], dia: date) -> list[str]:
+    """Lo que alguna etiqueta `v*` ya publicó y el índice de hoy cambió: otra huella, otro `desde`
+    que ya había llegado, o ya no está."""
+    ahora = {(v.texto, v.version): v for v in actual}
+    mal = []
+    for etiqueta in _git(repositorio, "tag", "--list", "v*").split():
+        if not _git(repositorio, "ls-tree", "--name-only", etiqueta, "--", RUTA_DEL_INDICE):
+            continue  # anterior a los textos
+        # Sólo estos cuatro campos: un índice de antes puede tener menos que el de hoy.
+        for antes in json.loads(_git(repositorio, "show", f"{etiqueta}:{RUTA_DEL_INDICE}"))[
+            "versiones"
+        ]:
+            quien = f"{antes['texto']} {antes['version']} ({etiqueta})"
+            hoy_esta = ahora.get((antes["texto"], antes["version"]))
+            desde = date.fromisoformat(antes["desde"])
+            if hoy_esta is None:
+                mal.append(f"{quien}: ya no está en el índice")
+            elif hoy_esta.huella != antes["huella"]:
+                mal.append(f"{quien}: cambió su texto (otra huella)")
+            elif desde <= dia and hoy_esta.desde != desde:
+                mal.append(f"{quien}: cambió su `desde`, que ya había llegado")
+    return mal
+
+
+@pytest.mark.ac("AC-49.23")
+def test_ninguna_version_publicada_en_una_etiqueta_se_reescribio() -> None:
+    assert _git(RAIZ, "tag", "--list", "v*"), (
+        "Faltan las etiquetas en el clon (la CI y el hook de sesión las traen): "
+        "`git fetch --no-tags origin '+refs/tags/v*:refs/tags/v*'`"
+    )
+    actual = textos_legales.Biblioteca(textos_legales.RAIZ_LEGAL).versiones
+    assert _reescritas(RAIZ, actual, versiones_legales.hoy()) == []
+
+
+@pytest.mark.ac("AC-49.23")
+def test_cambiar_la_huella_o_una_fecha_que_ya_llego_de_algo_etiquetado_se_nota(
+    tmp_path: Path,
+) -> None:
+    ayer, manana = HOY - timedelta(days=1), HOY + timedelta(days=1)
+    pasada = Version("terminos", 1, ayer, ayer, "a" * 64, "primera", None, True, None)
+    futura = Version("acerca", 2, manana, ayer, "b" * 64, "cambio", None, False, "Algo")
+    archivo = tmp_path / RUTA_DEL_INDICE
+    archivo.parent.mkdir(parents=True)
+    _git(tmp_path, "init", "--quiet")
+
+    def etiquetar(nombre: str, *versiones: Version) -> None:
+        archivo.write_text(versiones_legales.escribir_indice(versiones), encoding="utf-8")
+        _git(tmp_path, "add", "-A")
+        _git(
+            tmp_path, "-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "x"
+        )
+        _git(tmp_path, "-c", "tag.gpgsign=false", "tag", nombre)
+
+    (tmp_path / "antes").write_text("sin textos\n", encoding="utf-8")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "antes")
+    _git(tmp_path, "-c", "tag.gpgsign=false", "tag", "v0.1.0")
+    etiquetar("v9.0.0", pasada, futura)
+    etiquetar("otra-cosa", replace(pasada, huella="c" * 64))  # no es una versión de Carta
+
+    def mal(*actual: Version) -> list[str]:
+        return _reescritas(tmp_path, actual, HOY)
+
+    assert mal(pasada, futura) == []
+    # Lo que todavía no empieza sí se puede mover; su texto, no.
+    assert mal(pasada, replace(futura, desde=manana + timedelta(days=9))) == []
+    assert mal(pasada, replace(futura, huella="c" * 64)) == [
+        "acerca 2 (v9.0.0): cambió su texto (otra huella)"
+    ]
+    assert mal(replace(pasada, huella="c" * 64), futura) == [
+        "terminos 1 (v9.0.0): cambió su texto (otra huella)"
+    ]
+    assert mal(replace(pasada, desde=HOY), futura) == [
+        "terminos 1 (v9.0.0): cambió su `desde`, que ya había llegado"
+    ]
+    assert mal(pasada) == ["acerca 2 (v9.0.0): ya no está en el índice"]
+
+
 # ── Lo que está en el repositorio ───────────────────────────────────────────────────────────────
 
 
