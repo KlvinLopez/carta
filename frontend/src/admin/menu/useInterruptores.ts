@@ -28,9 +28,6 @@ export function notaDe(notas: ReadonlyMap<string, Nota>, id: string): Nota | und
   return suyas.find((nota) => nota.sinLeer) ?? suyas[0];
 }
 
-/** Con ésta, la fila del platillo acaba de volver a la lista de la que «Activo» la había sacado. */
-export const notaDeActivo = (notas: ReadonlyMap<string, Nota>, id: string): boolean => notas.has(claveDe(id, 'activo'));
-
 /** Lo que se tocó y todavía no consta. */
 interface Toque {
   /** Lo último que se tocó. */
@@ -53,6 +50,8 @@ interface Opciones {
   aplicar: (id: string, parche: Partial<Platillo>) => void;
   /** Pone el platillo entero en la lista. */
   reemplazar: (nuevo: Platillo) => void;
+  /** Su lugar en la carta, que uno que vuelve a estar activo pudo cambiar sin verse. */
+  suLugar: (nuevo: Platillo) => Partial<Platillo>;
   releer: (id: string) => Promise<Platillo | undefined>;
 }
 
@@ -66,7 +65,7 @@ interface Opciones {
  *
  * Lo que no cubre: una escritura dada por perdida a los 15 s que entre **después** de la siguiente (cuánto puede tardar: 02 §10.4).
  */
-export function useInterruptores({ servicio, platillos, aplicar, reemplazar, releer }: Opciones) {
+export function useInterruptores({ servicio, platillos, aplicar, reemplazar, suLugar, releer }: Opciones) {
   const toques = useRef(new Map<string, Toque>());
   /** Cuántas veces cambió la fila de cada platillo, por un toque o por algo que se guardó: una respuesta que salió antes puede ser vieja. */
   const cambios = useRef(new Map<string, number>());
@@ -98,6 +97,18 @@ export function useInterruptores({ servicio, platillos, aplicar, reemplazar, rel
   );
   const hayEnCamino = useCallback((id: string) => suyos(id, (t) => !t.sinLeer).length > 0, [suyos]);
 
+  /**
+   * Se llama al pedir algo de ese platillo. Lo que devuelve dice si desde entonces nada suyo cambió ni tiene un interruptor sin
+   * confirmar: sólo así vale entera una respuesta. Si no, puede traerlo como estaba antes.
+   */
+  const desdeAqui = useCallback(
+    (id: string) => {
+      const salio = cambios.current.get(id);
+      return () => cambios.current.get(id) === salio && suyos(id, () => true).length === 0;
+    },
+    [suyos],
+  );
+
   /** Ya consta cómo está: se olvida lo que se tocó y lo que decía la fila. */
   const consta = useCallback(
     (id: string, campo: Campo) => {
@@ -115,6 +126,7 @@ export function useInterruptores({ servicio, platillos, aplicar, reemplazar, rel
     async (id: string, campo: Campo, t: Toque, error?: unknown): Promise<void> => {
       const clave = claveDe(id, campo);
       const vuelta = t.vuelta;
+      const salio = cambios.current.get(id);
       const hoy = await conPlazo(() => releer(id)).catch(() => undefined);
       if (t.vuelta !== vuelta || toques.current.get(clave) !== t) return; // se tocó otra vez, o ya consta
       const loDice = dijoQueNo(error) || (error instanceof ErrorApi && error.estado === 429); // éste, cuánto esperar
@@ -125,13 +137,14 @@ export function useInterruptores({ servicio, platillos, aplicar, reemplazar, rel
         anotar(clave, { texto: loDice ? `${mensajeDe(error, '')} ${NO_SE_SABE}` : NO_SE_SABE, sinLeer: true });
         return;
       }
+      const suOrden = campo === 'activo' && cambios.current.get(id) === salio ? suLugar(hoy) : {}; // si no, el orden pudo guardarse entretanto
       consta(id, campo);
-      aplicar(id, { [campo]: hoy[campo] });
+      aplicar(id, { [campo]: hoy[campo], ...suOrden });
       if (hoy[campo] !== t.pedido) {
         anotar(clave, { texto: loDice ? mensajeDe(error, SIN_CONFIRMAR) : SIN_CONFIRMAR, sinLeer: false });
       }
     },
-    [anotar, aplicar, consta, marcar, releer],
+    [anotar, aplicar, consta, marcar, releer, suLugar],
   );
 
   /** Manda lo último que se tocó, hasta que conste o ya no se sepa. */
@@ -203,7 +216,7 @@ export function useInterruptores({ servicio, platillos, aplicar, reemplazar, rel
 
   /**
    * Para la respuesta de otro guardado del mismo platillo (la hoja, la foto). Se llama al mandarlo y devuelve lo que se pone en la lista
-   * con lo que contestó: si entretanto se tocó un interruptor, puede traerlo como estaba antes.
+   * con lo que contestó: si entretanto se tocó un interruptor o se guardó el orden, puede traerlo como estaba antes.
    */
   const alGuardarOtraCosa = useCallback(
     (id: string) => {
@@ -212,7 +225,10 @@ export function useInterruptores({ servicio, platillos, aplicar, reemplazar, rel
         const seToco = cambios.current.get(id) !== salio || hayEnCamino(id);
         cambio(id);
         const p = platillos.current.find((x) => x.id === id);
-        if (seToco && p) return { ...nuevo, disponible: p.disponible, activo: p.activo };
+        if (seToco && p) {
+          const orden = p.categoria_id === nuevo.categoria_id ? p.orden : nuevo.orden; // en otra categoría, el lugar es el que le dieron
+          return { ...nuevo, disponible: p.disponible, activo: p.activo, orden };
+        }
         CAMPOS.forEach((campo) => consta(id, campo)); // el servidor acaba de decir cómo están
         return nuevo;
       };
@@ -224,6 +240,7 @@ export function useInterruptores({ servicio, platillos, aplicar, reemplazar, rel
     poner,
     reintentar,
     alGuardarOtraCosa,
+    desdeAqui,
     /** Se guardó otra cosa de ese platillo: lo que salió antes puede traerla como estaba. */
     cambio,
     /** ¿Tiene una escritura en camino? Lo demás del platillo espera a que conteste. */
@@ -231,7 +248,10 @@ export function useInterruptores({ servicio, platillos, aplicar, reemplazar, rel
     /** Los interruptores (`claveDe`) de los que todavía no consta nada. */
     enCamino,
     notas,
-    /** Quita lo que dice la fila. */
-    cerrarNota: useCallback((id: string) => CAMPOS.forEach((campo) => anotar(claveDe(id, campo), null)), [anotar]),
+    /** Quita lo que dice la fila, y sólo eso: si los dos interruptores dicen algo distinto, el otro todavía no se ha leído. */
+    cerrarNota: useCallback((id: string, texto: string) => {
+      const suyas = CAMPOS.map((campo) => claveDe(id, campo));
+      setNotas((antes) => new Map([...antes].filter(([clave, nota]) => !suyas.includes(clave) || nota.texto !== texto)));
+    }, []),
   };
 }

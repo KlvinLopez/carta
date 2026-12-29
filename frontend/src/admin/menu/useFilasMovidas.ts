@@ -2,41 +2,42 @@ import { useCallback, useLayoutEffect, useRef } from 'react';
 
 import { ESPERA_TRAS_CAMBIO_MS } from './useToquePegado';
 
-/** Un aviso que ocupa lugar en la pantalla. */
-export interface AvisoALaVista {
+/** Algo que ocupa lugar en la pantalla, de arriba abajo: un aviso, el título de una categoría, la fila de un platillo. */
+export interface Bloque {
   clave: string;
-  /** El platillo en cuya fila va. `null`: arriba de la lista. */
-  fila: string | null;
-  /** Esa fila acaba de volver a la lista, donde había otra: «Activo» no quedó. */
-  volvio?: boolean;
+  /** El platillo, si es una fila. */
+  fila?: string;
+  /** Lo que cambia su alto **por debajo** de sus controles: la nota de una fila, lo que dice un aviso. */
+  alto?: string;
 }
 
-const filaDe = (id: string) =>
-  [...document.querySelectorAll<HTMLElement>('[data-fila]')].find((fila) => fila.dataset.id === id);
-
 /**
- * Los avisos de la lista salen y se van **solos**, segundos después del toque, y mueven las filas de abajo (T-4.125): el dedo que iba a
- * un interruptor caería en el de otro platillo, y lo agotaría en público. Devuelve una función que dice si esa fila se acaba de mover
- * (`ESPERA_TRAS_CAMBIO_MS`). La que lleva el aviso no se mueve: su interruptor acepta otro toque de inmediato (AC-47.21).
+ * Lo que se pinta arriba de una fila sale y se va **solo**, segundos después del toque (T-4.125): un aviso, otro platillo que se dio de
+ * baja, la lista de alérgenos que se encoge. El dedo que iba a un interruptor caería en el de otro platillo, y lo agotaría en público.
+ *
+ * `seMovio(id)` dice si esa fila cambió de lugar hace menos de `ESPERA_TRAS_CAMBIO_MS`: se comparan los bloques de antes y los de ahora,
+ * y cuentan las filas desde el primero distinto. Cada fila guarda su hora, así que un segundo aviso no borra lo que movió el primero. La
+ * que sigue en su sitio acepta otro toque de inmediato, también si lo que cambió es su propia nota (AC-47.21).
+ *
+ * `hecho`: lo que la persona hizo a propósito para que cambie la lista (buscar, abrir una categoría, mover un platillo). Eso no es que se
+ * mueva sola, y no hace esperar a nadie.
  */
-export function useFilasMovidas(avisos: AvisoALaVista[]): (id: string) => boolean {
-  const vistos = useRef(avisos);
-  const cambio = useRef<{ hora: number; aviso: AvisoALaVista | null }>({ hora: -Infinity, aviso: null });
+export function useFilasMovidas(bloques: Bloque[], hecho: string): { seMovio: (id: string) => boolean; seMovieronTodas: () => void } {
+  const antes = useRef({ bloques, hecho });
+  const horas = useRef(new Map<string, number>());
+  const todas = useRef(-Infinity);
   useLayoutEffect(() => {
-    const faltan = (en: AvisoALaVista[], de: AvisoALaVista[]) => de.filter((x) => en.every((y) => y.clave !== x.clave));
-    const salieron = faltan(vistos.current, avisos);
-    const seFueron = faltan(avisos, vistos.current).map((x) => ({ ...x, volvio: false }));
-    vistos.current = avisos;
-    const cambiaron = [...salieron, ...seFueron];
-    // Con varios a la vez, o si su fila ya no está, cuentan todas.
-    if (cambiaron.length > 0) cambio.current = { hora: performance.now(), aviso: cambiaron.length === 1 ? cambiaron[0]! : null };
-  });
-  return useCallback((id: string) => {
-    const { hora, aviso } = cambio.current;
-    if (performance.now() - hora >= ESPERA_TRAS_CAMBIO_MS) return false;
-    const [suya, tocada] = [aviso?.fila ? filaDe(aviso.fila) : undefined, filaDe(id)];
-    if (!suya || !tocada) return true;
-    if (suya === tocada) return aviso?.volvio === true;
-    return Boolean(suya.compareDocumentPosition(tocada) & Node.DOCUMENT_POSITION_FOLLOWING);
-  }, []);
+    const previo = antes.current;
+    antes.current = { bloques, hecho };
+    if (previo.bloques === bloques || previo.hecho !== hecho) return;
+    const primero = bloques.findIndex((x, i) => x.clave !== previo.bloques[i]?.clave || x.alto !== previo.bloques[i]?.alto);
+    if (primero < 0) return; // sólo se fue algo de hasta abajo
+    const suyo = bloques[primero]!.clave === previo.bloques[primero]?.clave;
+    const ahora = performance.now();
+    for (const { fila } of bloques.slice(suyo ? primero + 1 : primero)) if (fila) horas.current.set(fila, ahora);
+  }, [bloques, hecho]);
+  return {
+    seMovio: useCallback((id: string) => performance.now() - Math.max(todas.current, horas.current.get(id) ?? -Infinity) < ESPERA_TRAS_CAMBIO_MS, []),
+    seMovieronTodas: useCallback(() => void (todas.current = performance.now()), []),
+  };
 }

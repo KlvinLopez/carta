@@ -1,4 +1,4 @@
-import { memo, type KeyboardEvent, type PointerEvent } from 'react';
+import { memo, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 
 import { Chip } from '../../compartido/componentes';
 import { nombreDeClave } from '../../comensal/menu/filtros';
@@ -7,6 +7,7 @@ import c from './Menu.module.css';
 import { Miniatura } from './Miniatura';
 import { AvisoDelPlatillo } from './SinComprobar';
 import { formatearPrecio, type Platillo } from './tipos';
+import { useFocoAlIrse } from './useFocoAlIrse';
 import type { Nota } from './useInterruptores';
 
 export interface AccionesFila {
@@ -15,7 +16,7 @@ export interface AccionesFila {
   alActivo: (id: string, valor: boolean, conDedo: boolean) => void;
   /** Lee cómo quedó lo que dice su nota. */
   alReintentar: (id: string) => Promise<unknown>;
-  alCerrarNota: (id: string) => void;
+  alCerrarNota: (id: string, texto: string) => void;
   alIniciarArrastre: (evento: PointerEvent<HTMLButtonElement>, id: string) => void;
   alTeclearAsa: (evento: KeyboardEvent<HTMLButtonElement>, id: string) => void;
 }
@@ -52,6 +53,8 @@ export const FilaPlatillo = memo(function FilaPlatillo({
   acciones: AccionesFila;
 }) {
   const { id, nombre } = platillo;
+  const refControles = useRef<HTMLDivElement>(null);
+  const foco = useFocoAlIrse(() => refControles.current?.querySelector<HTMLElement>('[role="switch"]'));
   // Tolerante: un campo de lista ausente en la respuesta no tumba la pantalla.
   const todos = platillo.alergenos ?? [];
   const alergenos = todos.slice(0, MAX_ALERGENOS);
@@ -117,7 +120,7 @@ export const FilaPlatillo = memo(function FilaPlatillo({
           )}
         </div>
       </div>
-      <div className={c.controles}>
+      <div ref={refControles} className={c.controles}>
         <Interruptor
           etiqueta="Disponible"
           platillo={nombre}
@@ -134,8 +137,8 @@ export const FilaPlatillo = memo(function FilaPlatillo({
         />
       </div>
       {nota && (
-        <div className={c.nota}>
-          <AvisoDelPlatillo nombre={nombre} nota={nota} alReintentar={() => acciones.alReintentar(id)} alCerrar={() => acciones.alCerrarNota(id)} />
+        <div className={c.nota} {...foco}>
+          <AvisoDelPlatillo nombre={nombre} nota={nota} alReintentar={() => acciones.alReintentar(id)} alCerrar={() => acciones.alCerrarNota(id, nota.texto)} />
         </div>
       )}
     </li>

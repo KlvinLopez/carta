@@ -141,6 +141,10 @@ export function crearServicioMenuSimulado(opciones: OpcionesMenuSimulado = {}) {
     async cambiarPlatillo(id, cambios) {
       registrar('cambiarPlatillo', id, cambios);
       const p = buscar(id);
+      if (cambios.categoria_id !== undefined && cambios.categoria_id !== p.categoria_id) {
+        // Como `_siguiente_orden` en `app/services/menu.py`: en otra categoría queda al final.
+        p.orden = Math.max(0, ...platillos.filter((x) => x.categoria_id === cambios.categoria_id).map((x) => x.orden)) + 1;
+      }
       for (const [clave, valor] of Object.entries(cambios)) {
         if (valor === undefined) continue;
         (p as Record<string, unknown>)[clave] = clave === 'precio' ? Number(valor) : valor;
@@ -158,7 +162,11 @@ export function crearServicioMenuSimulado(opciones: OpcionesMenuSimulado = {}) {
       if (new Set(elegidos.map((p) => p.categoria_id)).size > 1) {
         throw new ErrorApi(422, 'PAYLOAD_INVALIDO', 'Sólo se reordenan platillos de una misma categoría.');
       }
-      elegidos.forEach((p, i) => {
+      // Como `_ordenar` en `app/services/menu.py`: los que no se mandaron (los de baja también) quedan después, en el orden que tenían.
+      const demas = platillos
+        .filter((p) => p.categoria_id === elegidos[0]!.categoria_id && !elegidos.includes(p))
+        .sort((a, b) => a.orden - b.orden || (a.id < b.id ? -1 : 1));
+      [...elegidos, ...demas].forEach((p, i) => {
         p.orden = i + 1;
       });
     },

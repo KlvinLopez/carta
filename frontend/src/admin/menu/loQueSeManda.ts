@@ -3,12 +3,11 @@
 // hecho ni por perdido. Aquí, qué se manda después; quién guarda las dudas y cuándo se lee, en `useMenu.ts`.
 import {
   CAMPOS,
-  contradicciones,
+  constaQueSi,
   cosasDeLista,
   ESCRITOS,
   LISTAS,
   loQueCambio,
-  loTieneMarcado,
   loQueTieneDeMas,
   quedaIgual,
   seMezcla,
@@ -51,7 +50,7 @@ export interface RespuestaEnDuda {
 
 /** Si el platillo de hoy ya dice lo que se contestó: esa duda se acabó. */
 export const yaConsta = ({ alergeno, siLoLleva, mandado }: RespuestaEnDuda, hoy: Platillo): boolean =>
-  siLoLleva ? loTieneMarcado(hoy, alergeno) && contradicciones([alergeno], hoy.etiquetas).length === 0 : quedoEntero(mandado, hoy);
+  siLoLleva ? constaQueSi(hoy, alergeno) : quedoEntero(mandado, hoy);
 
 /**
  * Lo que se manda con una respuesta de la lista (`cambios`) si otras del mismo platillo quedaron en duda: pueden entrar después de esta

@@ -19,6 +19,11 @@
   max-width: 760px;
 }
 
+/* Los avisos van sueltos en la columna, como si no los envolviera nada. */
+.avisos {
+  display: contents;
+}
+
 /* ── Barra: búsqueda y alta ───────────────────────────────────────────────────────────── */
 .barra {
   display: flex;

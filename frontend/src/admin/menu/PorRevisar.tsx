@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 
 import { Boton } from '../../compartido/componentes';
 import { nombreDeClave } from '../../comensal/menu/filtros';
 import { TOPES } from '../alta/tipos';
 import { Escoger } from './AvisosDeAlergenos';
 import c from './AvisosDeAlergenos.module.css';
-import { loQuePasa, preguntasDe, type Pregunta } from './loEscrito';
+import { loQuePasa, preguntasConSies, preguntasDe, type Pregunta } from './loEscrito';
 import type { Platillo } from './tipos';
+import type { SiPendiente } from './useMenu';
 import { useToquePegado } from './useToquePegado';
 
 /** Una vez por platillo: marcar uno agotado no vuelve a leer los textos de toda la carta. */
@@ -16,6 +17,8 @@ function loQueFalta(p: Platillo): Pregunta[] {
   LEIDOS.set(p, leido);
   return leido;
 }
+
+const NINGUNO: SiPendiente[] = [];
 
 /** Por qué no quedó una respuesta. `reciente`: todavía no se ha mirado si su fila sigue ahí. */
 interface Fallo {
@@ -34,22 +37,38 @@ export const PLATILLOS_A_LA_VISTA = 5;
  */
 export function PorRevisar({
   platillos,
+  sinQuedar,
+  arriba,
   oculta,
   alContestar,
+  alMoverse,
 }: {
   /** Los activos, en el orden del menú. */
   platillos: Platillo[];
+  /** Por platillo, los «sí lo lleva» que no quedaron. */
+  sinQuedar: ReadonlyMap<string, SiPendiente[]>;
+  /** Lo que se pinta encima: si cambia, esta lista se mueve entera. */
+  arriba: string;
   /** Mientras se busca o se ven las bajas: no estorba a quien va a marcar un agotado (AC-47.21). */
   oculta: boolean;
   /** Devuelve por qué no quedó, o `null`. */
   alContestar: (id: string, pregunta: Pregunta, lleva: boolean) => Promise<string | null>;
+  /** Esta lista cambió de alto: lo de abajo se movió. */
+  alMoverse: () => void;
 }) {
   const pendientes = useMemo(
     () =>
       platillos
-        .map((p) => ({ id: p.id, nombre: p.nombre, llenos: p.alergenos.length >= TOPES.sugeridos, preguntas: loQueFalta(p) }))
+        .map((p) => {
+          const sies = sinQuedar.get(p.id) ?? NINGUNO;
+          const preguntas = preguntasConSies(p, sies.map((x) => x.alergeno), loQueFalta(p)).map((x) => ({
+            ...x,
+            si: sies.find((y) => y.alergeno === x.alergeno) ?? null,
+          }));
+          return { id: p.id, nombre: p.nombre, llenos: p.alergenos.length >= TOPES.sugeridos, preguntas };
+        })
         .filter((p) => p.preguntas.length > 0),
-    [platillos],
+    [platillos, sinQuedar],
   );
   /** Hubo algo por revisar desde que se abrió la pantalla: sólo entonces se dice que ya no queda nada (AC-47.10). */
   const [hubo, setHubo] = useState(false);
@@ -67,8 +86,21 @@ export function PorRevisar({
     setFallo(seFue ? null : { ...fallo, reciente: false });
   }
 
-  const aLaVista = todos ? pendientes : pendientes.slice(0, PLATILLOS_A_LA_VISTA);
-  const pegado = useToquePegado(JSON.stringify([escogiendo, aLaVista.map((p) => [p.id, p.preguntas.map((x) => x.huella)]), sinLeer.length]));
+  const aLaVista = todos ? pendientes : pendientes.filter((p, i) => i < PLATILLOS_A_LA_VISTA || p.preguntas.some((x) => x.si));
+  // Lo que le da su alto, de arriba abajo.
+  const contenido = JSON.stringify([
+    escogiendo,
+    aLaVista.map((p) => [p.id, p.preguntas.map((x) => [x.huella, x.si?.mensaje]), fallo?.id === p.id && fallo.mensaje]),
+    sinLeer.map((x) => [x.id, x.mensaje]),
+  ]);
+  const pegado = useToquePegado(`${arriba} ${contenido}`);
+  const visto = useRef({ contenido, oculta });
+  useLayoutEffect(() => {
+    // Al ocultarla o enseñarla (se busca, se ven las bajas) lo hizo la persona: no se movió sola.
+    const seMovio = visto.current.contenido !== contenido && !visto.current.oculta && !oculta;
+    visto.current = { contenido, oculta };
+    if (seMovio) alMoverse();
+  }, [alMoverse, contenido, oculta]);
 
   // Al contestar, el botón que tenía el foco se va: sin esto, el teclado y el lector vuelven al principio de la página.
   const refTitulo = useRef<HTMLElement | null>(null);
@@ -99,6 +131,7 @@ export function PorRevisar({
         compacto
         aria-label={`Entendido: ${x.nombre}`}
         onClick={() => {
+          if (pegado()) return; // al irse el de arriba, el siguiente ocupa su lugar: el doble toque lo cerraría sin leer
           setSinLeer((otros) => otros.filter((otro) => otro.id !== x.id));
           setToques((n) => n + 1);
         }}
@@ -145,7 +178,8 @@ export function PorRevisar({
                     setFallo({ id: p.id, nombre: p.nombre, mensaje: `Ya tiene ${TOPES.sugeridos} alérgenos: edítalo y quita uno que no lleve.` });
                   } else void contestar(p, x, lleva);
                 };
-                const escoger = x.choque && (x.marcado || escogiendo === llave) ? x.choque : null;
+                // Si ya contestó que sí, no hay que preguntarle otra vez si lo marca: sólo qué es cierto.
+                const escoger = x.choque && (x.marcado || x.si || escogiendo === llave) ? x.choque : null;
                 return (
                   <div key={x.huella} className={c.pregunta}>
                     <p className={c.texto}>
@@ -182,6 +216,11 @@ export function PorRevisar({
                           No lo lleva
                         </Boton>
                       </div>
+                    )}
+                    {x.si && (
+                      <p key={x.si.veces} className={c.fallo} role="alert">
+                        {x.si.mensaje}
+                      </p>
                     )}
                   </div>
                 );

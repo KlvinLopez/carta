@@ -216,7 +216,7 @@ async function main() {
     const cambiado = (await porRevisar()).find((n) => n.startsWith('Churros'));
     const suyos = guardado(cambiado).alergenos.join();
     servidor.sql(`update platillo set descripcion = 'Con chile' where nombre = '${cambiado}'`);
-    await lista.getByRole('button', { name: new RegExp(`^Marcar .*${cambiado}`) }).tap();
+    await lista.getByRole('button', { name: new RegExp(`^No lo lleva: .*${cambiado}`) }).tap();
     const sinLeer = pagina.getByRole('alert').filter({ hasText: `${cambiado}. Este platillo cambió en otra pantalla: míralo otra vez.` });
     // @ac AC-47.9
     comprobar('si el platillo cambió en otra pantalla, la fila se va y el aviso no', (await ve(sinLeer)) && !(await porRevisar()).includes(cambiado) && guardado(cambiado).alergenos.join() === suyos, (await porRevisar()).join(', '));

@@ -18,8 +18,9 @@ import { AvisoCerrable, AvisoDelPlatillo, SinComprobar } from './SinComprobar';
 import c from './Menu.module.css';
 import { crearServicioMenu, type ServicioMenu } from './servicio';
 import { claveBusqueda, TOPES_MENU, type Categoria, type Platillo } from './tipos';
-import { useFilasMovidas, type AvisoALaVista } from './useFilasMovidas';
-import { notaDe, notaDeActivo } from './useInterruptores';
+import { useFilasMovidas, type Bloque } from './useFilasMovidas';
+import { useFocoAlIrse } from './useFocoAlIrse';
+import { notaDe } from './useInterruptores';
 import { useMenu } from './useMenu';
 
 /** Con más platillos que esto, la pantalla arranca con las categorías cerradas salvo la primera. */
@@ -143,16 +144,43 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
     [cerradas, grupos, q],
   );
   const { notas } = menu.interruptores;
-  const conNota = notas.size === 0 ? [] : platillos.flatMap(({ id, nombre }) => {
-    const nota = notaDe(notas, id);
-    return nota ? [{ id, nombre, nota, suelto: !aLaVista.has(id) }] : [];
-  });
-  const seMovio = useFilasMovidas([
-    ...[...menu.sinComprobar.keys(), ...(menu.aviso ? ['aviso'] : [])].map((x): AvisoALaVista => ({ clave: `arriba ${x}`, fila: null })),
-    ...conNota.map(({ id, suelto }): AvisoALaVista =>
-      suelto ? { clave: `suelto ${id}`, fila: null } : { clave: id, fila: id, volvio: notaDeActivo(notas, id) },
-    ),
-  ]);
+  const sueltos = useMemo(
+    () =>
+      platillos.flatMap(({ id, nombre }) => {
+        const nota = aLaVista.has(id) ? undefined : notaDe(notas, id);
+        return nota ? [{ id, nombre, nota }] : [];
+      }),
+    [aLaVista, notas, platillos],
+  );
+  const mostrarAyuda = vista === 'activos' && !q && grupos.some((g) => g.filas.length > 1);
+  /** Los avisos de arriba, y lo que dicen: de eso depende su alto. */
+  const arriba = useMemo(
+    (): Bloque[] => [
+      ...[...menu.sinComprobar].map(([id, texto]) => ({ clave: `sin comprobar ${id}`, alto: texto })),
+      ...sueltos.map(({ id, nota }) => ({ clave: `suelto ${id}`, alto: nota.texto })),
+      ...(menu.aviso ? [{ clave: 'aviso', alto: menu.aviso }] : []),
+    ],
+    [menu.aviso, menu.sinComprobar, sueltos],
+  );
+  const bloques = useMemo(
+    (): Bloque[] => [
+      ...arriba,
+      ...(mostrarAyuda ? [{ clave: 'ayuda' }] : []),
+      ...grupos.flatMap((g) => [
+        { clave: `grupo ${g.categoriaId ?? CLAVE_SIN_CATEGORIA}` },
+        ...(estaAbierto(g, q, cerradas) ? g.filas.map(({ id }) => ({ clave: id, fila: id, alto: notaDe(notas, id)?.texto })) : []),
+      ]),
+    ],
+    [arriba, cerradas, grupos, mostrarAyuda, notas, q],
+  );
+  /** Cuántas veces movió un platillo: ese orden lo puso la persona. */
+  const [movidos, setMovidos] = useState(0);
+  const { seMovio, seMovieronTodas } = useFilasMovidas(
+    bloques,
+    JSON.stringify([menu.estado.tipo, vista, q, cerradas && [...cerradas], movidos]),
+  );
+  const refVistas = useRef<HTMLDivElement>(null);
+  const focoDeArriba = useFocoAlIrse(() => refVistas.current?.querySelector<HTMLElement>('[aria-pressed="true"]'));
   const acciones = useMemo(
     () => ({
       alEditar: (id: string) => void editar(id),
@@ -175,7 +203,10 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
     return (clave: string, categoriaId: string | null) => {
       let fn = porCategoria.get(clave);
       if (!fn) {
-        fn = (ids: string[], agrupar: boolean) => reordenar(categoriaId, ids, agrupar);
+        fn = (ids: string[], agrupar: boolean) => {
+          setMovidos((n) => n + 1);
+          reordenar(categoriaId, ids, agrupar);
+        };
         porCategoria.set(clave, fn);
       }
       return fn;
@@ -223,21 +254,25 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
   }
 
   const sinNada = platillos.length === 0;
-  const mostrarAyuda = vista === 'activos' && !q && grupos.some((g) => g.filas.length > 1);
 
   // También con la carta vacía: el primer platillo es el que más se agrega con mala señal.
-  const avisos = (
-    <>
+  const avisos = arriba.length > 0 && (
+    <div className={c.avisos} {...focoDeArriba}>
       {[...menu.sinComprobar].map(([id, texto]) => (
         <SinComprobar key={id} texto={texto} alReintentar={() => menu.comprobar(id)} />
       ))}
-      {conNota
-        .filter((x) => x.suelto)
-        .map(({ id, nombre, nota }) => (
-          <AvisoDelPlatillo key={`suelto ${id}`} suelto nombre={nombre} nota={nota} alReintentar={() => reintentar(id)} alCerrar={() => cerrarNota(id)} />
-        ))}
+      {sueltos.map(({ id, nombre, nota }) => (
+        <AvisoDelPlatillo
+          key={`suelto ${id}`}
+          suelto
+          nombre={nombre}
+          nota={nota}
+          alReintentar={() => reintentar(id)}
+          alCerrar={() => cerrarNota(id, nota.texto)}
+        />
+      ))}
       {menu.aviso && <AvisoCerrable texto={menu.aviso} alCerrar={menu.descartarAviso} />}
-    </>
+    </div>
   );
 
   return (
@@ -283,7 +318,7 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
             </Boton>
           </div>
 
-          <div className={c.vistas} role="group" aria-label="Qué platillos ver">
+          <div ref={refVistas} className={c.vistas} role="group" aria-label="Qué platillos ver">
             <Chip activo={vista === 'activos'} onClick={() => setVista('activos')}>
               Activos ({activos.length})
             </Chip>
@@ -300,7 +335,14 @@ export function PantallaMenuConServicio({ servicio, restaurante, resumen }: Prop
 
           {avisos}
 
-          <PorRevisar platillos={enOrden} oculta={q !== '' || vista !== 'activos'} alContestar={menu.contestarAlergeno} />
+          <PorRevisar
+            platillos={enOrden}
+            sinQuedar={menu.sinQuedar}
+            arriba={JSON.stringify(arriba)}
+            oculta={q !== '' || vista !== 'activos'}
+            alContestar={menu.contestarAlergeno}
+            alMoverse={seMovieronTodas}
+          />
 
           <p id="ayuda-reordenar" className={mostrarAyuda ? c.ayudaLista : c.srSolo}>
             Arrastra el asa de un platillo para cambiar su orden dentro de la categoría, o enfócala y usa las flechas ↑ ↓.

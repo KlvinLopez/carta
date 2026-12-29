@@ -428,6 +428,7 @@ describe('si su fila no está a la vista, el aviso sale arriba con el nombre del
     delete m.sim.errores.listarPlatillos;
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar: Mole' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(`«Mole»: ${SIGUE_LO_DE_ANTES}`));
+    avanzar(600); // lo que dice acaba de cambiar: antes, la × no lo cierra
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar aviso: Mole' }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });

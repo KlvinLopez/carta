@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { Boton } from '../../compartido/componentes';
 import c from './Menu.module.css';
 import type { Nota } from './useInterruptores';
+import { useToquePegado } from './useToquePegado';
 
 /** No se sabe si quedó un cambio, y tampoco se pudo ver (T-4.82). Se quita solo en cuanto la lista está al día. */
 export function SinComprobar({ texto, de, alReintentar }: { texto: ReactNode; de?: string; alReintentar: () => Promise<unknown> }) {
@@ -56,6 +57,8 @@ export function AvisoDelPlatillo({
   alReintentar: () => Promise<unknown>;
   alCerrar: () => void;
 }) {
+  // Con una nota de cada interruptor, al cerrar la primera sale la otra en el mismo lugar: el doble toque no la cierra sin leerla.
+  const pegado = useToquePegado(nota.texto);
   const texto = (
     <>
       <span className={suelto ? undefined : c.srSolo}>{suelto ? `«${nombre}»: ` : `${nombre}: `}</span>
@@ -65,6 +68,6 @@ export function AvisoDelPlatillo({
   return nota.sinLeer ? (
     <SinComprobar texto={texto} de={nombre} alReintentar={alReintentar} />
   ) : (
-    <AvisoCerrable texto={texto} de={nombre} alCerrar={alCerrar} />
+    <AvisoCerrable texto={texto} de={nombre} alCerrar={() => pegado() || alCerrar()} />
   );
 }

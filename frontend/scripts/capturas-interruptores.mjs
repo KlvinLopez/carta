@@ -7,6 +7,7 @@
  *   node frontend/scripts/capturas-interruptores.mjs [carpeta]     menos de un minuto y medio; con carpeta, deja las capturas
  *
  * Comprueba además que un aviso que sale o se va solo no hace caer el toque en otro platillo (`elementFromPoint` y un toque de verdad),
+ * ni contesta otra pregunta de «Por revisar»; que un doble toque en «Dados de baja» reactiva uno solo;
  * que cabe a 320 px con la letra al 200 %, y que funciona lo que dice el mensaje de un alérgeno que ya quedó marcado. A mano, no en la CI.
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -83,6 +84,7 @@ try {
     await p.route('**/api/v1/admin/**', async (ruta) => {
       const pet = ruta.request();
       if (!red.caso) return ruta.continue();
+      await red.caso.hasta;
       const como = pet.method() === 'GET' ? red.caso.lectura : red.caso.escritura;
       red.peticiones.push(pet.method());
       if (como === 'bien') return ruta.continue();
@@ -245,9 +247,85 @@ try {
     await cerrar();
   }
 
-  // Uno tras otro: los dos miran toda la base.
+  /** Lo que hay hoy en ese punto de la pantalla. */
+  const queHay = (p, { x, y }) => p.evaluate(([a, b]) => document.elementFromPoint(a, b)?.closest('button')?.getAttribute('aria-label') ?? null, [x, y]);
+  /** El centro y las orillas: el dedo no cae siempre en medio. */
+  const puntosDe = async (cual) => {
+    const { x, y, width, height } = await cual.boundingBox();
+    return [0.5, 0.05, 0.95].map((parte) => ({ x: x + width / 2, y: y + height * parte }));
+  };
+
+  /** Un aviso sale encima de «Por revisar» cuando el dedo ya iba a una respuesta. */
+  async function elToqueQueIbaAUnaPregunta() {
+    const { p, red, cerrar } = await abrir({ ancho: 360, alto: 1400 }); // sin desplazar: Chromium compensaría lo que sale arriba, y Safari no
+    const lista = p.getByRole('list', { name: 'Platillos por revisar' });
+    const respuestas = () => servidor.sql(`select string_agg(nombre || alergenos::text || no_lo_lleva::text, ' ' order by nombre) from platillo`);
+    let cortar;
+    red.caso = { escritura: 'cortada', lectura: 'bien', hasta: new Promise((ya) => (cortar = ya)) };
+    // El de nombre más largo: su aviso ocupa un renglón más, y con eso un botón queda donde estaba otro.
+    const id = await p.evaluate(() => {
+      const largo = (f) => f.querySelector('[role=switch]').getAttribute('aria-label').length;
+      return [...document.querySelectorAll('[data-fila]')].sort((a, b) => largo(b) - largo(a))[0].dataset.id;
+    });
+    const fila = p.locator(`[data-fila][data-id="${id}"]`);
+    await fila.getByRole('switch', { name: /^Disponible/ }).click();
+    await p.locator('section', { has: fila }).getByRole('button', { expanded: true }).first().click(); // su categoría, cerrada: el aviso sale arriba
+    await p.evaluate(() => scrollTo(0, 0));
+    await esperar(700);
+    const puntos = [];
+    for (const cual of await lista.getByRole('button', { name: /^(No lo lleva|Marcar)/ }).all()) {
+      const de = await cual.getAttribute('aria-label');
+      puntos.push(...(await puntosDe(cual)).map((x) => ({ de, ...x })));
+    }
+    const antes = respuestas();
+    cortar();
+    await p.getByRole('alert').waitFor();
+    let caso = null;
+    for (const punto of puntos) {
+      const ahora = await queHay(p, punto);
+      if (ahora && ahora !== punto.de && puntos.some((x) => x.de === ahora)) caso ??= { ...punto, ahora };
+    }
+    red.caso = null;
+    if (caso) await p.touchscreen.tap(caso.x, caso.y);
+    await esperar(500);
+    comprobar('360 px, sale un aviso arriba de «Por revisar»: hay ocasión de contestar otra pregunta', caso !== null, caso ? `donde estaba «${caso.de}» ahora está «${caso.ahora}»` : '');
+    comprobar('y ese toque no contesta nada', respuestas() === antes);
+    await captura(p, '360-aviso-sobre-por-revisar');
+    await cerrar();
+  }
+
+  /** Doble toque en «Activo» de un dado de baja: su fila se va y la siguiente sube a su lugar. */
+  async function elDobleToqueEnLasBajas() {
+    const [uno, otro, tercero] = servidor
+      .sql(`select nombre from (select nombre, orden, count(*) over (partition by categoria_id) as n, categoria_id from platillo where activo and disponible and alergenos::text in ('{}', '[]')) x where n >= 3 order by categoria_id, orden limit 3`)
+      .split('\n');
+    servidor.sql(`update platillo set activo = false where nombre in ('${uno}', '${otro}', '${tercero}')`);
+    const { p, cerrar } = await abrir({ ancho: 390 });
+    await p.getByRole('button', { name: /^Dados de baja/ }).click();
+    const primero = p.getByRole('switch', { name: /^Activo: / }).first();
+    const nombre = (await primero.getAttribute('aria-label')).replace('Activo: ', '');
+    const puntos = await puntosDe(primero);
+    await p.touchscreen.tap(puntos[0].x, puntos[0].y);
+    await interruptor(p, 'Activo', nombre).waitFor({ state: 'detached' });
+    let [punto, ahora] = [puntos[0], null];
+    for (const x of puntos) {
+      const hay = await queHay(p, x);
+      if (!ahora && hay?.startsWith('Activo: ')) [punto, ahora] = [x, hay];
+    }
+    await p.touchscreen.tap(punto.x, punto.y);
+    await esperar(700);
+    const siguen = [uno, otro, tercero].filter((n) => !deLaBase(n).activo);
+    comprobar('390 px, doble toque en «Activo» de un dado de baja: el segundo cae en otro platillo', ahora !== null && ahora !== `Activo: ${nombre}`, `«${ahora}»`);
+    comprobar('y sólo se reactiva el que se tocó', deLaBase(nombre).activo && siguen.length === 2, `siguen de baja: ${siguen.join(', ')}`);
+    await cerrar();
+    regresar([uno, otro, tercero]);
+  }
+
+  // Uno tras otro: miran toda la base.
   // En teléfono, a 360 px y no a 390: ahí el aviso empuja 133 px y las filas miden 147, así que el toque cae en la de junto (a 390 son 100).
   for (const ancho of [360, 1280]) await elToqueQueIbaAOtro(ancho);
+  await elToqueQueIbaAUnaPregunta();
+  await elDobleToqueEnLasBajas();
   await Promise.all([conLetraGrande(tomar()), loQueDiceElMensaje()]);
   const toques = [390, 1280].flatMap((ancho) => ['Disponible', 'Activo'].flatMap((etiqueta) => CASOS.map((caso) => [ancho, etiqueta, caso])));
   // De cuatro en cuatro. Cada uno en su platillo y, al terminar, como estaba.

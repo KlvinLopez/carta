@@ -67,6 +67,45 @@ export function perder(m: M, seAplica: 'antes' | 'nunca' | 'tarde' = 'antes', er
   };
 }
 
+type Metodo = 'cambiarPlatillo' | 'darDeBaja' | 'reordenarPlatillos' | 'listarPlatillos';
+/** Qué le pasa a una petición: `real` la hace de verdad. */
+export type Como = (real: () => Promise<unknown>) => Promise<unknown>;
+export const quedoSinRespuesta: Como = async (real) => {
+  await real();
+  throw SIN_RED();
+};
+export const nuncaLlego: Como = async () => {
+  throw SIN_RED();
+};
+/** Se queda en camino hasta `soltar()`. `antes`: lo que pasa al salir; la respuesta (o el fallo) llega al soltarla. */
+export function enCamino(antes: Como = (real) => real()): { como: Como; soltar: () => Promise<void> } {
+  let abrir = () => {};
+  const puerta = new Promise<void>((r) => (abrir = r));
+  return {
+    como: async (real) => {
+      const [listo] = await Promise.allSettled([antes(real).then((x) => structuredClone(x))]);
+      await puerta;
+      if (listo.status === 'rejected') throw listo.reason;
+      return listo.value;
+    },
+    soltar: () =>
+      act(async () => {
+        abrir();
+        for (let i = 0; i < 20; i += 1) await Promise.resolve();
+      }),
+  };
+}
+/** Lo que le pasa a cada llamada de ese método, en orden; de ahí en adelante, las de verdad. */
+export function laRed(m: M, metodo: Metodo, ...como: Como[]) {
+  const real = m.sim.servicio[metodo].bind(m.sim.servicio) as (...a: unknown[]) => Promise<unknown>;
+  Object.assign(m.sim.servicio, {
+    [metodo]: (...a: unknown[]) => {
+      const este = como.shift();
+      return este ? este(() => real(...a)) : real(...a);
+    },
+  });
+}
+
 /** Una carta de un platillo y su hoja, con el reloj parado. Se llama una vez, arriba del archivo. */
 export function conLaHoja() {
   let avanzar: (ms: number) => void;
