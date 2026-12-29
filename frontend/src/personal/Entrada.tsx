@@ -4,6 +4,7 @@ import { Avatar, Boton, Sacudida, Tarjeta } from '../compartido/componentes';
 import { ErrorApi, ESTADO_SIN_RED } from '../compartido/http';
 import { Cargando } from '../compartido/pantalla/Cargando';
 import { Pantalla, estilosPantalla as e } from '../compartido/pantalla/Pantalla';
+import { AvisoDelPin } from './AvisoDelPin';
 import estilos from './Personal.module.css';
 import type { PersonalDelRestaurante, PersonaParaEntrar, ServicioOp, SesionPersonal } from './servicio';
 
@@ -66,6 +67,12 @@ export function Entrada({ servicio, slug, motivo = null, onEntrar }: Props) {
     );
   }
 
+  /** Los nombres y el teclado empiezan arriba: con muchos nombres, el desplazamiento de uno dejaba fuera al otro. */
+  const elegir = (quien: PersonaParaEntrar | null) => {
+    setPersona(quien);
+    window.scrollTo?.(0, 0);
+  };
+
   if (persona) {
     return (
       <TecladoPin
@@ -73,7 +80,8 @@ export function Entrada({ servicio, slug, motivo = null, onEntrar }: Props) {
         slug={slug}
         persona={persona}
         restaurante={lista.datos.restaurante_nombre}
-        onVolver={() => setPersona(null)}
+        aviso={lista.datos.aviso}
+        onVolver={() => elegir(null)}
         onEntrar={onEntrar}
       />
     );
@@ -97,7 +105,7 @@ export function Entrada({ servicio, slug, motivo = null, onEntrar }: Props) {
       ) : (
         <div className={e.lista}>
           {lista.datos.personas.map((p) => (
-            <Tarjeta key={p.id} accion={{ nombre: `Entrar como ${p.nombre}`, alTocar: () => setPersona(p) }}>
+            <Tarjeta key={p.id} accion={{ nombre: `Entrar como ${p.nombre}`, alTocar: () => elegir(p) }}>
               <div className={e.fila}>
                 <Avatar nombre={p.nombre} />
                 <h3>{p.nombre}</h3>
@@ -106,6 +114,7 @@ export function Entrada({ servicio, slug, motivo = null, onEntrar }: Props) {
           ))}
         </div>
       )}
+      {lista.datos.aviso && <AvisoDelPin servicio={servicio} slug={slug} aviso={lista.datos.aviso} />}
     </Pantalla>
   );
 }
@@ -115,6 +124,7 @@ interface PropsPin {
   slug: string;
   persona: PersonaParaEntrar;
   restaurante: string;
+  aviso: PersonalDelRestaurante['aviso'];
   onVolver: () => void;
   onEntrar: (sesion: SesionPersonal) => void;
 }
@@ -133,7 +143,7 @@ function mensajeDeError(error: unknown): string {
   return 'No pudimos entrar. Inténtalo de nuevo en un momento.';
 }
 
-function TecladoPin({ servicio, slug, persona, restaurante, onVolver, onEntrar }: PropsPin) {
+function TecladoPin({ servicio, slug, persona, restaurante, aviso, onVolver, onEntrar }: PropsPin) {
   // El PIN vive sólo en este estado: nunca en el almacenamiento, la URL ni un log.
   const [pin, setPin] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -176,6 +186,9 @@ function TecladoPin({ servicio, slug, persona, restaurante, onVolver, onEntrar }
   useEffect(() => {
     const alTeclear = (ev: globalThis.KeyboardEvent) => {
       if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      // Con una hoja abierta (el aviso de privacidad) lo que se teclea no es el PIN, venga de donde venga la tecla: si el
+      // botón que tenía el foco desaparece, la siguiente llega desde `body`.
+      if (document.querySelector('[role="dialog"]')) return;
       const sobreBoton = ev.target instanceof HTMLButtonElement;
       if (/^[0-9]$/.test(ev.key)) teclas.current.agregar(ev.key);
       else if (ev.key === 'Backspace') teclas.current.borrar();
@@ -228,6 +241,7 @@ function TecladoPin({ servicio, slug, persona, restaurante, onVolver, onEntrar }
           Entrar
         </Boton>
       </div>
+      {aviso && <AvisoDelPin servicio={servicio} slug={slug} aviso={aviso} />}
     </Pantalla>
   );
 }

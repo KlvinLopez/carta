@@ -21,6 +21,7 @@ function montar(opciones: OpcionesAjustesSimulado = {}) {
     const [r, setR] = useState<Restaurante>(opciones.restaurante ?? restauranteSemilla);
     return (
       <PantallaAjustesConServicio
+      avisoEquipo={null}
         servicio={sim.servicio}
         restaurante={r}
         alGuardar={(n) => {

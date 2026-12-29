@@ -16,7 +16,8 @@ const OTRO = 'caja@elpaso.example';
 
 function Anfitrion({ sim, inicial }: { sim: ReturnType<typeof crearServicioAjustesSimulado>; inicial: typeof restauranteSemilla }) {
   const [r, setR] = useState(inicial);
-  return <PantallaAjustesConServicio servicio={sim.servicio} restaurante={r} alGuardar={setR} />;
+  return <PantallaAjustesConServicio
+      avisoEquipo={null} servicio={sim.servicio} restaurante={r} alGuardar={setR} />;
 }
 
 function montar({ email = OTRO as string | null, ...opciones }: OpcionesAjustesSimulado & { email?: string | null } = {}) {

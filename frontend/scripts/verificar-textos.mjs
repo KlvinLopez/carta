@@ -35,7 +35,7 @@ import { nadaSeMueve } from './textos-del-panel.mjs';
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 97;
+const PASOS = 99;
 function comprobar(nombre, condicion, detalle = '') {
   corridos += 1;
   decir(`  ${condicion ? '✓' : '✗'} ${nombre}${!condicion && detalle ? ` — ${detalle}` : ''}`);
@@ -664,9 +664,14 @@ async function main() {
     const codigo = (await mesero.locator('body').innerText()).match(/[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}/)[0];
     await servidor.aprobarAparato(codigo, 'Tableta de la barra');
     await mesero.getByRole('heading', { name: '¿Quién eres?' }).waitFor();
-    await mirar('¿quién eres?', mesero, ['persona']);
+    // Con los textos publicados, el aviso de quien atiende lleva lo que escribió el dueño (T-4.115).
+    await mirar('¿quién eres?', mesero, ['persona', 'restaurante', 'direccion']);
     await mesero.getByRole('button', { name: /^Entrar como Eva/ }).click();
-    await mirar('el PIN', mesero, ['persona']);
+    await mirar('el PIN', mesero, ['persona', 'restaurante', 'direccion']);
+    await mesero.getByRole('button', { name: 'Aviso de privacidad' }).click();
+    await mirar('el aviso completo del personal', mesero, ['restaurante', 'direccion', 'correo']);
+    await mesero.keyboard.press('Escape');
+    await mesero.getByRole('dialog').waitFor({ state: 'detached' });
     for (const digito of PIN_DESARROLLO) await mesero.getByRole('button', { name: digito, exact: true }).click();
     await mesero.getByRole('button', { name: 'Entrar', exact: true }).click();
     await mesero.getByRole('heading', { name: 'Mesas' }).waitFor();
@@ -788,6 +793,8 @@ async function main() {
 
     await duena.goto(`${origenPanel}/admin/personal`);
     await mirar('el personal y sus aparatos', duena, ['persona', 'aparato']);
+    await duena.getByRole('button', { name: 'Leer el aviso' }).click();
+    await mirar('el aviso que leerá el equipo', duena, ['restaurante', 'direccion', 'correo']);
     await duena.getByRole('button', { name: /^Editar a Eva </ }).click();
     await mirar('editar a una persona', duena, ['persona']);
     await duena.keyboard.press('Escape');

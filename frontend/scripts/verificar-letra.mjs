@@ -53,7 +53,7 @@ const POR_QUE_OMITIDO = 'WebKit mide 320 px al 200 % y 390 px; lo demás lo mide
 const fallos = [];
 let corridos = 0;
 /** Cuántos pasos corre este guion, corridos más saltados: si no salen éstos, está en rojo. Quien añade uno, cambia el número. */
-const PASOS = 829;
+const PASOS = 845;
 
 // ── Las cuentas, fijas ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -825,7 +825,7 @@ async function main() {
     servidor = await prepararServidor({ dist, token, entorno: { ...POLITICA_DE_ACCESO, ...TEXTOS_ENCENDIDOS, AVISOS_LLAVE: randomBytes(32).toString('base64') } });
     // El del comensal, aparte: lo que hacen sus teléfonos no cambia las pantallas del panel mientras se miden.
     servidorComensal = await prepararServidor({ dist, workers: 1 });
-    servidorPersonal = await prepararServidor({ dist, workers: 1 });
+    servidorPersonal = await prepararServidor({ dist, entorno: TEXTOS_ENCENDIDOS, workers: 1 });
     const { origenPanel, sql } = servidor;
     const rid = sql(`select id from restaurante where slug = '${SLUG}'`);
     const mesaId = sql(`select id from mesa where restaurante_id = '${rid}' order by numero limit 1`);
@@ -987,6 +987,10 @@ async function main() {
           },
           '[role="dialog"]',
         );
+      await pantalla('el aviso que leerá tu equipo', async () => {
+        await personal();
+        await tocar(boton('Leer el aviso'), pagina.getByRole('heading', { name: 'En la pantalla del PIN' }));
+      });
       await hojaDelPersonal('agregar a una persona', () => boton('Agregar persona'));
       await hojaDelPersonal('editar a una persona', () => boton('Editar a Marisol'));
       await hojaDelPersonal('cambiar un PIN', () => boton('Cambiar el PIN de Marisol'));

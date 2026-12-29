@@ -8,11 +8,13 @@ import { useRestauranteActivo, type Restaurante } from '../armazon/RestauranteAc
 import c from '../gestion/Gestion.module.css';
 import { LimiteGestion } from '../gestion/LimiteGestion';
 import { crearServicioAparatos, type ServicioAparatos } from './aparatos';
+import { AvisoDelEquipo } from './AvisoDelEquipo';
 import { crearServicioCapitanLibera, type ServicioCapitanLibera } from './capitanLibera';
 import { SeccionAparatos } from './SeccionAparatos';
 import { SeccionCapitan } from './SeccionCapitan';
 import { HojaAlta, HojaBajaPersona, HojaEditar, HojaPin } from './HojaPersona';
 import { crearServicioPersonal, TOPES_PERSONAL, type Personal, type ServicioPersonal } from './servicio';
+import { crearServicioAvisoEquipo, type ServicioAvisoEquipo } from './servicioAviso';
 import { usePersonal } from './usePersonal';
 
 type Vista = 'activos' | 'bajas';
@@ -82,9 +84,12 @@ export function PantallaPersonalConServicio({
   servicio,
   servicioAparatos,
   servicioCapitan,
+  servicioAviso,
   restaurante,
 }: {
   servicio: ServicioPersonal;
+  /** Sin él no hay «El aviso que leerá tu equipo» (T-4.115). */
+  servicioAviso?: ServicioAvisoEquipo;
   /** Sin él no hay sección de aparatos (las pruebas de personal no la necesitan). */
   servicioAparatos?: ServicioAparatos;
   /** Sin él no hay interruptor del capitán (T-4.46). */
@@ -226,6 +231,8 @@ export function PantallaPersonalConServicio({
 
       {servicioCapitan && <SeccionCapitan servicio={servicioCapitan} rid={restaurante.id} hayCapitan={capitanes.length > 0} />}
       {servicioAparatos && <SeccionAparatos servicio={servicioAparatos} rid={restaurante.id} />}
+      {/* Al final: llega después que la pantalla y así no le mueve a nadie lo que iba a tocar (T-4.115). */}
+      {servicioAviso && <AvisoDelEquipo servicio={servicioAviso} restauranteId={restaurante.id} />}
 
       {hoja?.tipo === 'alta' && <HojaAlta alCrear={p.crear} alCerrar={() => setHoja(null)} />}
       {hoja?.tipo === 'editar' && enHoja && (
@@ -262,10 +269,17 @@ export default function PantallaPersonal() {
   const servicio = useMemo(() => crearServicioPersonal(api), [api]);
   const servicioAparatos = useMemo(() => crearServicioAparatos(api), [api]);
   const servicioCapitan = useMemo(() => crearServicioCapitanLibera(api), [api]);
+  const servicioAviso = useMemo(() => crearServicioAvisoEquipo(api), [api]);
   if (!activo) return null;
   return (
     <LimiteGestion key={activo.id} nombre="tu equipo">
-      <PantallaPersonalConServicio servicio={servicio} servicioAparatos={servicioAparatos} servicioCapitan={servicioCapitan} restaurante={activo} />
+      <PantallaPersonalConServicio
+        servicio={servicio}
+        servicioAparatos={servicioAparatos}
+        servicioCapitan={servicioCapitan}
+        servicioAviso={servicioAviso}
+        restaurante={activo}
+      />
     </LimiteGestion>
   );
 }

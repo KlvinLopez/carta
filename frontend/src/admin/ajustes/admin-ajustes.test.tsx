@@ -21,6 +21,7 @@ function Anfitrion({ sim, inicial, guardados }: { sim: AjustesSimulado; inicial:
   const [restaurante, setRestaurante] = useState(inicial);
   return (
     <PantallaAjustesConServicio
+      avisoEquipo={null}
       servicio={sim.servicio}
       restaurante={restaurante}
       alGuardar={(r) => {
