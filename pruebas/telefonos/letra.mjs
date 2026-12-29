@@ -225,8 +225,8 @@ const enElIphone = async () => {
 const DE_LA_PAGINA = 'type == "XCUIElementTypeButton" AND visible == 1 AND (name IN {"PageFormatMenuButton", "PageMenuButton"} OR label IN {"Menú de página", "Page Menu", "Configuración de la página", "Page Settings"})';
 const MAS = 'type == "XCUIElementTypeButton" AND visible == 1 AND (name IN {"MoreMenuButton", "OverflowMenuButton"} OR label IN {"Más", "More"})';
 const abrirMenuDePagina = async (que) => telefono.tocarBarra((await telefono.hay(DE_LA_PAGINA)) ? DE_LA_PAGINA : MAS, { que });
-/** El control de la letra de la página («A» grande, «A» chica): por el nombre o lo que dice. */
-const AGRANDAR = '(name CONTAINS[c] "increase" OR label CONTAINS[c] "increase" OR label CONTAINS[c] "aumentar" OR label CONTAINS[c] "agrandar" OR name CONTAINS[c] "zoomin" OR label CONTAINS[c] "acercar" OR label CONTAINS[c] "más grande") AND visible == 1';
+/** El control de la letra de la página («Tamaño del texto»): en iOS 18 y 26 el de agrandar se llama `Increment`. */
+const AGRANDAR = '(name == "Increment" OR label == "textformat.size.larger" OR name CONTAINS[c] "increase" OR label CONTAINS[c] "increase" OR label CONTAINS[c] "aumentar" OR label CONTAINS[c] "agrandar" OR name CONTAINS[c] "zoomin" OR label CONTAINS[c] "acercar" OR label CONTAINS[c] "más grande") AND visible == 1';
 
 const botonesDe = (xml) =>
   [...xml.matchAll(/<XCUIElementType(Button|Cell|MenuItem|Slider|Stepper|StaticText)\b([^>]*)>/g)]
@@ -264,6 +264,7 @@ const letraDeSafari = async () => {
       await esperar(1200);
     }
     await ver('agrandada');
+    await telefono.tocarEn(200, 200); // fuera del menú, para cerrarlo
     const ancho = await mirarLaVisible(() => innerWidth);
     anotar(`ios-safari-aa: tocado tres veces «agrandar»; la página de control mide ahora ${ancho} de ancho`);
     // El ajuste de Safari es por sitio: la carta y el panel son dos, y cada uno se pone por su lado.
@@ -276,6 +277,8 @@ const letraDeSafari = async () => {
       await telefono.tocarBarra(AGRANDAR, { que: 'agrandar la letra en Safari, en el panel' });
       await esperar(1200);
     }
+    await ver('agrandada-panel');
+    await telefono.tocarEn(200, 200);
     const panel = await mirarLaVisible(() => innerWidth);
     anotar(`ios-safari-aa: en el panel la página mide ${panel} de ancho`);
     Object.assign((medidas['ios-safari-aa'] ??= {}), await soloUna('ios-safari-aa', 'menu-panel'));
